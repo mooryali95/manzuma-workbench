@@ -177,38 +177,32 @@ function renderShellHeader(rootHeader) {
     </div>
   `;
 
-  /* قائمة الأدوات: فتح/إغلاق نظيف بلا تسريب مستمعين */
-  const toolsBtn = rootHeader.querySelector('#btn-tools');
-  const toolsPop = rootHeader.querySelector('#tools-pop');
-  if (toolsBtn && toolsPop) {
-    const closePop = () => { toolsPop.hidden = true; toolsBtn.setAttribute('aria-expanded', 'false'); };
-    const openPop  = () => { toolsPop.hidden = false; toolsBtn.setAttribute('aria-expanded', 'true'); };
-    toolsBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      toolsPop.hidden ? openPop() : closePop();
+  /* قائمة الأدوات: تفويض كامل عبر مستمع document واحد —
+     يعمل مهما أُعيد رسم الترويسة، ويبحث عن العناصر بالـ id الحيّ.
+     (الزر والقائمة قد يُستبدلان عند كل render؛ لذا لا نربط عليهما مباشرة) */
+  if (!window._toolsPopGlobalBound) {
+    window._toolsPopGlobalBound = true;
+    const closePop = () => {
+      const pop = document.getElementById('tools-pop');
+      const btn = document.getElementById('btn-tools');
+      if (pop) pop.hidden = true;
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    };
+    document.addEventListener('click', (e) => {
+      const btn = document.getElementById('btn-tools');
+      const pop = document.getElementById('tools-pop');
+      if (!pop) return;
+      const onBtn  = btn && (e.target === btn || btn.contains(e.target));
+      const onItem = pop.contains(e.target);
+      if (onBtn) {                                   /* نقر الزر: قلب الحالة */
+        pop.hidden = !pop.hidden;
+        btn.setAttribute('aria-expanded', String(!pop.hidden));
+      } else {                                        /* نقر عنصر بداخلها أو خارجها: أغلق */
+        closePop();
+      }
     });
-    toolsPop.addEventListener('click', () => closePop());           /* أي عنصر يُغلق */
-    /* مستمع document واحد فقط (يُسجَّل مرة عبر العَلَم) */
-    if (!window._toolsPopGlobalBound) {
-      window._toolsPopGlobalBound = true;
-      document.addEventListener('click', (e) => {
-        const pop = document.getElementById('tools-pop');
-        const btn = document.getElementById('btn-tools');
-        if (pop && !pop.hidden && !pop.contains(e.target) && e.target !== btn && !btn?.contains(e.target)) {
-          pop.hidden = true; btn?.setAttribute('aria-expanded', 'false');
-        }
-      });
-      document.addEventListener('keydown', (e) => {
-        if (e.key === 'Escape') {
-          const pop = document.getElementById('tools-pop');
-          if (pop) { pop.hidden = true; document.getElementById('btn-tools')?.setAttribute('aria-expanded','false'); }
-        }
-      });
-      window.addEventListener('hashchange', () => {
-        const pop = document.getElementById('tools-pop');
-        if (pop) pop.hidden = true;
-      });
-    }
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
+    window.addEventListener('hashchange', closePop);
   }
 
   /* الحالة النشطة لروابط التنقل (مبدأ Visibility of System Status) */
