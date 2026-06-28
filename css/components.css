@@ -489,6 +489,7 @@ body[data-wb-role="viewer"] [data-edit]{
   box-shadow:var(--shadow-3);
   display:flex; flex-direction:column; gap:2px;
 }
+
 .tools-item{
   border:none; background:none; cursor:pointer; text-align:right;
   padding:9px 12px; border-radius:var(--r-sm); font-size:var(--fs-sm); color:var(--ink-1);

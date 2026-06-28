@@ -184,3 +184,6 @@ body{
 }
 *::-webkit-scrollbar-thumb:hover{ background:rgba(138,109,47,0.5); background-clip:padding-box; }
 *::-webkit-scrollbar-track{ background:transparent; }
+
+/* v5.7.2: خاصية hidden يجب أن تتغلّب على أي display صريح (معيار HTML) */
+[hidden]{ display:none !important; }
