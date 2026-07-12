@@ -628,3 +628,86 @@ body[data-wb-role="viewer"] [data-edit]{
 .prop-payload{ font-size:var(--fs-2xs); color:var(--ink-2); background:rgba(0,0,0,0.03);
   padding:8px; border-radius:var(--r-sm); white-space:pre-wrap; direction:ltr; text-align:left; }
 .prop-actions{ display:flex; gap:8px; justify-content:flex-start; margin-top:10px; }
+
+/* ═══ v5.8 — نظام تقييم النضج ═══════════════════════════════════ */
+
+.assess-overlay{
+  position:fixed; inset:0; z-index:calc(var(--z-modal) + 10);
+  background:rgba(0,0,0,0.45); display:flex; align-items:center; justify-content:center;
+  padding:16px;
+}
+.assess-modal{
+  background:#fff; border-radius:18px; width:min(720px, 96vw);
+  max-height:90vh; overflow-y:auto; box-shadow:0 24px 60px rgba(0,0,0,0.25);
+}
+.assess-head{
+  display:flex; align-items:center; justify-content:space-between; gap:12px;
+  padding:18px 24px; border-bottom:1px solid var(--line);
+}
+.assess-head h3{ font-size:var(--fs-lg); font-weight:800; }
+.assess-type-badge{
+  font-size:var(--fs-2xs); font-weight:700; padding:4px 12px;
+  border-radius:var(--r-pill); background:rgba(0,0,0,0.05);
+}
+.assess-body{
+  display:grid; grid-template-columns:200px 1fr; gap:24px;
+  padding:20px 24px;
+}
+@media(max-width:600px){ .assess-body{ grid-template-columns:1fr; } }
+
+.assess-chart-col{ text-align:center; position:sticky; top:20px; align-self:start; }
+.assess-overall{ margin-top:8px; }
+.assess-overall-num{ font-size:28px; font-weight:800; }
+.assess-overall-label{ display:block; font-size:var(--fs-xs); color:var(--ink-3); margin-top:2px; }
+
+.assess-form-col{ display:flex; flex-direction:column; gap:16px; }
+.assess-dim{ }
+.assess-dim-head{ display:flex; justify-content:space-between; align-items:center; font-size:var(--fs-sm); font-weight:700; margin-bottom:4px; }
+.assess-dim-val{ font-size:var(--fs-xl); font-weight:800; }
+.assess-slider{
+  -webkit-appearance:none; appearance:none; width:100%; height:8px;
+  border-radius:var(--r-pill); background:rgba(0,0,0,0.08); outline:none; cursor:pointer;
+}
+.assess-slider::-webkit-slider-thumb{
+  -webkit-appearance:none; width:22px; height:22px; border-radius:50%;
+  background:var(--sl-color, var(--brand-gold)); border:3px solid #fff;
+  box-shadow:0 2px 8px rgba(0,0,0,0.2); cursor:grab;
+}
+.assess-slider::-moz-range-thumb{
+  width:22px; height:22px; border-radius:50%;
+  background:var(--sl-color, var(--brand-gold)); border:3px solid #fff;
+  box-shadow:0 2px 8px rgba(0,0,0,0.2); cursor:grab;
+}
+.assess-dim-desc{ font-size:var(--fs-2xs); color:var(--ink-3); margin-top:4px; }
+.assess-notes-label{ font-size:var(--fs-sm); font-weight:700; margin-bottom:4px; display:block; }
+.assess-notes{
+  width:100%; font-size:var(--fs-sm); padding:10px; border:1px solid var(--line);
+  border-radius:var(--r-sm); resize:vertical; font-family:inherit;
+}
+
+.assess-foot{
+  display:flex; gap:10px; justify-content:flex-end;
+  padding:14px 24px; border-top:1px solid var(--line);
+}
+.assess-history{ padding:0 24px 12px; font-size:var(--fs-xs); }
+.assess-history summary{ cursor:pointer; font-weight:700; color:var(--ink-2); padding:8px 0; }
+.assess-hist-row{ display:flex; gap:12px; padding:5px 0; border-bottom:1px dashed var(--line); }
+.assess-hist-date{ min-width:80px; color:var(--ink-3); }
+.assess-hist-score{ font-weight:700; min-width:100px; }
+.assess-hist-by{ color:var(--ink-4); }
+
+/* المخطط الشعاعي */
+.radar-svg{ display:block; margin:0 auto; }
+.radar-ring{ fill:none; stroke:rgba(0,0,0,0.08); stroke-width:0.8; }
+.radar-axis{ stroke:rgba(0,0,0,0.08); stroke-width:0.5; }
+.radar-fill{ fill:rgba(201,162,39,0.2); }
+.radar-stroke{ fill:none; stroke:var(--brand-gold); stroke-width:2; stroke-linejoin:round; }
+.radar-label{ font-size:14px; text-anchor:middle; dominant-baseline:central; }
+
+/* شارة النضج */
+.maturity-badge{
+  display:inline-flex; align-items:center; justify-content:center;
+  min-width:26px; height:20px; padding:0 6px; border-radius:var(--r-pill);
+  font-size:var(--fs-2xs); font-weight:800;
+}
+.maturity-badge.m-none{ background:rgba(0,0,0,0.06); color:var(--ink-4); }

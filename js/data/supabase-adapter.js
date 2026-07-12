@@ -232,6 +232,28 @@ export class SupabaseAdapter extends DataAdapter {
     return true;
   }
 
+  /* ─── Assessments (v5.8) ─────────────────────────────────────── */
+  async createAssessment(row) {
+    const { data, error } = await this.client.from('wb_assessments').insert(row).select().single();
+    if (error) throw error;
+    return data;
+  }
+  async listAssessments(targetType, targetId) {
+    const { data, error } = await this.client.from('wb_assessments')
+      .select('*').eq('target_type', targetType).eq('target_id', targetId)
+      .order('created_at', { ascending: false });
+    if (error) throw error;
+    return data || [];
+  }
+  async latestAssessments() {
+    /* أحدث تقييم لكل هدف (DISTINCT ON) — Postgres-specific */
+    const { data, error } = await this.client.rpc('wb_latest_assessments');
+    if (!error && data) return data;
+    /* fallback: جلب الكل */
+    const r = await this.client.from('wb_assessments').select('*').order('created_at',{ascending:false});
+    return r.data || [];
+  }
+
   /* ─── Proposals (v5.6) ───────────────────────────────────────── */
   async createProposal(p) {
     const { data, error } = await this.client.from('wb_proposals').insert(p).select().single();

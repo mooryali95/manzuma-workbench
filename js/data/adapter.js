@@ -42,6 +42,11 @@ export class DataAdapter {
   async listBaselines() { throw new Error('listBaselines() not implemented'); }
   async deleteBaseline(id) { throw new Error('deleteBaseline() not implemented'); }
 
+  /* ─── Assessments (optional) ─── */
+  async createAssessment() { throw new Error('not implemented'); }
+  async listAssessments() { return []; }
+  async latestAssessments() { return []; }
+
   /* ─── Proposals (optional) ─── */
   async createProposal() { throw new Error('المقترحات تتطلب Supabase'); }
   async listProposals() { return []; }

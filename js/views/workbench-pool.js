@@ -10,6 +10,7 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { uid, SECTORS, ENTITY_KINDS } from '../models.js';
 import { escapeText, escapeAttr, svgPerson, svgBuilding } from '../utils.js';
 import { renderWorkbench } from './workbench.js';
+import { openAssessmentModal } from '../components/assessment.js';
 
 export function renderPool(store, router, viewRoot) {
   const pool = document.createElement('aside');
@@ -107,6 +108,15 @@ export function renderPool(store, router, viewRoot) {
   };
   pool.querySelector('[data-act="add-item"]').addEventListener('click', () => addItemFromPool(null));
   pool.querySelector('[data-act="add-project"]').addEventListener('click', () => addItemFromPool('مشروع'));
+
+  /* v5.8: تفويض أزرار التقييم */
+  pool.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-act^="assess-"]');
+    if (!btn) return;
+    e.stopPropagation();
+    const type = btn.dataset.act === 'assess-ind' ? 'individual' : 'entity';
+    openAssessmentModal(store, type, btn.dataset.id, btn.dataset.name);
+  });
 
   /* زر الطي/التوسيع */
   pool.querySelector('.pool-toggle').addEventListener('click', () => {
