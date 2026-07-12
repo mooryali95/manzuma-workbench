@@ -201,11 +201,16 @@ function renderPoolInd(ind, store, viewRoot, router) {
       ${escapeText(ind.name_ar)}
     </span>
     <span style="display:inline-flex;gap:2px;">
+      <span data-assess style="font-size:12px;cursor:pointer;padding:0 4px;" title="تقييم النضج">📊</span>
       <span data-edit style="font-size:11px;color:var(--ink-3);cursor:pointer;font-weight:700;padding:0 4px;" title="تعديل">✎</span>
       <span data-del style="font-size:12px;color:var(--danger);cursor:pointer;font-weight:700;padding:0 4px;" title="حذف">×</span>
     </span>
   `;
   wireDraggable(el, { type:'individual', id: ind.id });
+  el.querySelector('[data-assess]').addEventListener('click', (e) => {
+    e.stopPropagation();
+    openAssessmentModal(store, 'individual', ind.id, ind.name_ar);
+  });
   el.querySelector('[data-edit]').addEventListener('click', (e) => {
     e.stopPropagation();
     editIndividual(ind, store, viewRoot, router);
@@ -242,11 +247,16 @@ function renderPoolEnt(ent, store, viewRoot, router) {
       ${escapeText(ent.name_ar)}
     </span>
     <span style="display:inline-flex;gap:2px;">
+      <span data-assess style="font-size:12px;cursor:pointer;padding:0 4px;" title="تقييم النضج">📊</span>
       <span data-edit style="font-size:11px;color:var(--ink-3);cursor:pointer;font-weight:700;padding:0 4px;" title="تعديل">✎</span>
       <span data-del style="font-size:12px;color:var(--danger);cursor:pointer;font-weight:700;padding:0 4px;" title="حذف">×</span>
     </span>
   `;
   wireDraggable(el, { type:'entity', id: ent.id });
+  el.querySelector('[data-assess]').addEventListener('click', (e) => {
+    e.stopPropagation();
+    openAssessmentModal(store, 'entity', ent.id, ent.name_ar);
+  });
   el.querySelector('[data-edit]').addEventListener('click', (e) => {
     e.stopPropagation();
     editEntity(ent, store, viewRoot, router);
