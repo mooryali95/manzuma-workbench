@@ -711,3 +711,58 @@ body[data-wb-role="viewer"] [data-edit]{
   font-size:var(--fs-2xs); font-weight:800;
 }
 .maturity-badge.m-none{ background:rgba(0,0,0,0.06); color:var(--ink-4); }
+
+/* ═══ v5.8.2 — تبويبات التقييم + Hints + الدرجة الشاملة ═══ */
+
+.assess-tabs{
+  display:flex; border-bottom:2px solid var(--line); padding:0 24px;
+}
+.assess-tab{
+  padding:10px 18px; font-size:var(--fs-sm); font-weight:700; color:var(--ink-3);
+  border:none; background:none; cursor:pointer; position:relative;
+  border-bottom:2px solid transparent; margin-bottom:-2px;
+}
+.assess-tab:hover{ color:var(--ink-1); }
+.assess-tab.active{ color:var(--brand-green); border-bottom-color:var(--brand-green); }
+
+.assess-pane{ display:none; }
+.assess-pane.active{
+  display:grid; grid-template-columns:190px 1fr; gap:24px; padding:20px 24px;
+}
+@media(max-width:600px){ .assess-pane.active{ grid-template-columns:1fr; } }
+
+/* Hint trigger */
+.hint-trigger{
+  display:inline-flex; align-items:center; justify-content:center;
+  width:18px; height:18px; border-radius:50%; font-size:11px;
+  background:rgba(0,0,0,0.06); color:var(--ink-3); cursor:help;
+  margin-inline-start:5px; font-style:normal; vertical-align:middle;
+}
+.hint-trigger:hover{ background:rgba(0,0,0,0.12); color:var(--ink-1); }
+
+/* Hint popup */
+.hint-popup{
+  position:fixed; z-index:9999; max-width:280px;
+  background:#1A1A1A; color:#fff; font-size:var(--fs-xs); line-height:1.7;
+  padding:12px 16px; border-radius:var(--r-md);
+  box-shadow:0 8px 24px rgba(0,0,0,0.3); white-space:pre-line;
+  pointer-events:none;
+}
+
+/* الدرجة الشاملة */
+.assess-combined{ padding:0 24px 14px; }
+.combined-bar{
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  padding:12px 16px; border-radius:var(--r-md);
+  background:linear-gradient(90deg, rgba(22,58,44,0.04), rgba(201,162,39,0.06));
+  border:1px solid var(--line);
+}
+.combined-label{ font-size:var(--fs-sm); font-weight:800; color:var(--ink-1); }
+.combined-formula{ font-size:var(--fs-2xs); color:var(--ink-3); flex:1; }
+.combined-num{ font-size:var(--fs-xl); font-weight:800; }
+.combined-lbl{
+  font-size:var(--fs-2xs); font-weight:800; color:#fff;
+  padding:3px 12px; border-radius:var(--r-pill);
+}
+
+.assess-score-box{ text-align:center; margin-top:8px; }
