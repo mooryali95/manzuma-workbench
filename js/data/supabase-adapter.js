@@ -232,6 +232,25 @@ export class SupabaseAdapter extends DataAdapter {
     return true;
   }
 
+  /* ─── Planner Integration (v5.9) ────────────────────────────── */
+  async listPlans() {
+    const { data, error } = await this.client.rpc('wb_list_plans');
+    if (error) throw error;
+    return data || [];
+  }
+  async getPlan(planId) {
+    const { data, error } = await this.client
+      .from('planner_projects').select('data').eq('id', planId).single();
+    if (error) throw error;
+    return data?.data || null;
+  }
+  async linkPlan(itemId, planId) {
+    const { error } = await this.client
+      .from('wb_items').update({ planner_project_id: planId }).eq('id', itemId);
+    if (error) throw error;
+    return true;
+  }
+
   /* ─── Assessments (v5.8) ─────────────────────────────────────── */
   async createAssessment(row) {
     const { data, error } = await this.client.from('wb_assessments').insert(row).select().single();

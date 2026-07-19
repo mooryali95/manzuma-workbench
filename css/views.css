@@ -870,3 +870,57 @@
 .tree-tools.theatre-tools #oc-expand,
 .tree-tools.theatre-tools #oc-collapse,
 .tree-tools.theatre-tools #oc-layouts{ display:none; }
+
+/* ═══ v5.9 — عرض خطة المخطط (للقراءة) ═══════════════════════════ */
+.plan-section{ margin-top:24px; }
+.plan-header{
+  display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+  padding:12px 16px; background:rgba(0,0,0,0.025); border:1px solid var(--line);
+  border-radius:var(--r-md) var(--r-md) 0 0;
+}
+.plan-title{ font-size:var(--fs-md); font-weight:800; }
+.plan-meta{ font-size:var(--fs-xs); color:var(--ink-3); }
+.plan-actions{ margin-inline-start:auto; display:flex; gap:6px; }
+
+.plan-empty{
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+  padding:18px; font-size:var(--fs-sm); color:var(--ink-3);
+  border:1px dashed var(--line); border-radius:var(--r-md);
+}
+.plan-loading, .plan-error{
+  padding:20px; text-align:center; font-size:var(--fs-sm); color:var(--ink-3);
+}
+
+.plan-table-wrap{
+  overflow-x:auto; border:1px solid var(--line); border-top:none;
+  border-radius:0 0 var(--r-md) var(--r-md);
+}
+.plan-table{
+  width:100%; border-collapse:collapse; font-size:var(--fs-xs);
+}
+.plan-table th{
+  background:#F6F3EC; padding:8px 10px; text-align:right;
+  font-size:var(--fs-2xs); font-weight:700; color:var(--ink-3);
+  border-bottom:1px solid var(--line);
+}
+.plan-table td{
+  padding:6px 10px; border-bottom:1px solid rgba(0,0,0,0.04);
+  white-space:nowrap;
+}
+.plan-table .row-summary td{ font-weight:700; background:rgba(0,0,0,0.015); }
+.plan-table .row-mile td{ font-style:italic; color:var(--brand-gold-deep); }
+.plan-table .row-crit td{ color:var(--danger); }
+
+.plan-gantt-cell{ position:relative; height:16px; }
+.plan-bar{
+  position:absolute; top:2px; height:12px; border-radius:6px;
+  background:var(--brand-gold-soft); border:1px solid rgba(0,0,0,0.08);
+  overflow:hidden;
+}
+.plan-bar.crit{ background:#FFCDD2; border-color:#E57373; }
+.plan-bar-fill{ height:100%; background:var(--brand-gold); border-radius:6px; }
+.plan-bar.crit .plan-bar-fill{ background:#E57373; }
+.plan-milestone{
+  position:absolute; top:1px; font-size:10px; color:var(--brand-gold-deep);
+  transform:translateX(50%);
+}

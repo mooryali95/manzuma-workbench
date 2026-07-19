@@ -42,6 +42,11 @@ export class DataAdapter {
   async listBaselines() { throw new Error('listBaselines() not implemented'); }
   async deleteBaseline(id) { throw new Error('deleteBaseline() not implemented'); }
 
+  /* ─── Planner (optional) ─── */
+  async listPlans() { return []; }
+  async getPlan() { return null; }
+  async linkPlan() { return false; }
+
   /* ─── Assessments (optional) ─── */
   async createAssessment() { throw new Error('not implemented'); }
   async listAssessments() { return []; }
