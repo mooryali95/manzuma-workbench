@@ -23,6 +23,36 @@ export class Store {
     this.lastLocalWriteAt = 0;   /* realtime self-echo suppression */
     this._rtTimer = null;
     this.auth = null;            /* v4.4: AuthManager (null = local mode) */
+    this._idx = null;            /* v6.0: فهارس بحث O(1) تُبنى كسولاً وتُبطل مع كل emit */
+    this._rtPending = false;     /* v6.0: تحديث حي مؤجّل أثناء إخفاء التبويب */
+  }
+
+  /* ─── Indexes (v6.0) ─────────────────────────────────────────
+     المحددات كانت تمسح المصفوفات خطياً لكل استدعاء (O(n×m) في الشجرة).
+     الفهارس تُبنى مرة واحدة لكل حالة وتُبطل عند emit/reload. */
+  invalidate() { this._idx = null; }
+  get idx() {
+    if (this._idx) return this._idx;
+    const s = this.state || {};
+    const byId = (arr) => new Map((arr || []).map(r => [String(r.id), r]));
+    const groupBy = (arr, key) => {
+      const m = new Map();
+      for (const r of (arr || [])) {
+        const k = String(r[key]);
+        let a = m.get(k); if (!a) m.set(k, a = []);
+        a.push(r);
+      }
+      return m;
+    };
+    return this._idx = {
+      concepts:    byId(s.concepts),
+      portfolios:  byId(s.portfolios),
+      individuals: byId(s.individuals),
+      entities:    byId(s.entities),
+      members:     groupBy(s.formation_members, 'formation_id'),
+      formEnts:    groupBy(s.formation_entities, 'formation_id'),
+      phases:      groupBy(s.project_phases, 'item_id')
+    };
   }
 
   /* v4.4: يُستدعى مرة بعد المصادقة الناجحة */
@@ -93,6 +123,7 @@ export class Store {
   async reload() {
     const raw = await this.adapter.loadAll();
     this.state = migrate(raw);
+    this.invalidate();
     this.emit();
     return this.state;
   }
@@ -103,6 +134,7 @@ export class Store {
     return () => this.subscribers.delete(fn);
   }
   emit() {
+    this.invalidate();
     this.subscribers.forEach(fn => { try { fn(this.state); } catch(e){ console.error(e); } });
   }
 
@@ -123,14 +155,14 @@ export class Store {
       .filter(f => String(f.concept_id) === String(conceptId));
   }
   membersOfFormation(formationId) {
-    const links = (this.state.formation_members || []).filter(m => m.formation_id === formationId);
-    const map = new Map((this.state.individuals||[]).map(i => [i.id, i]));
-    return links.map(l => map.get(l.individual_id)).filter(Boolean);
+    const { members, individuals } = this.idx;
+    return (members.get(String(formationId)) || [])
+      .map(l => individuals.get(String(l.individual_id))).filter(Boolean);
   }
   entitiesOfFormation(formationId) {
-    const links = (this.state.formation_entities || []).filter(e => e.formation_id === formationId);
-    const map = new Map((this.state.entities||[]).map(e => [e.id, e]));
-    return links.map(l => map.get(l.entity_id)).filter(Boolean);
+    const { formEnts, entities } = this.idx;
+    return (formEnts.get(String(formationId)) || [])
+      .map(l => entities.get(String(l.entity_id))).filter(Boolean);
   }
   productsOfFormation(formationId) {
     /* Products, initiatives AND projects (v4.7) can be linked to a
@@ -153,6 +185,7 @@ export class Store {
       const moved = arrOld.splice(idx, 1)[0];
       moved.entity_type = AR[newKindUi];
       (this.state[TBL[newKindUi]] ??= []).push(moved);
+      this.emit();
     }
     await this.logAudit({
       action:'item_convert', entity_type:newKindUi, entity_id:String(item.id),
@@ -181,10 +214,10 @@ export class Store {
     return out;
   }
   conceptById(id) {
-    return (this.state.concepts || []).find(c => String(c.id) === String(id)) || null;
+    return this.idx.concepts.get(String(id)) || null;
   }
   portfolioById(id) {
-    return (this.state.portfolios || []).find(p => String(p.id) === String(id)) || null;
+    return this.idx.portfolios.get(String(id)) || null;
   }
   /* portfolio_override_id إن وُجد، وإلا محفظة المفهوم الأم */
   effectivePortfolioId(item) {
@@ -194,17 +227,17 @@ export class Store {
   }
   /* عناصر واردة لمحفظة عبر التجاوز (مفهومها الأم في محفظة أخرى) */
   incomingItemsOfPortfolio(pfId) {
+    const target = String(pfId);
     return this.allItems().filter(i => {
-      if (!i.portfolio_override_id || String(i.portfolio_override_id) !== String(pfId)) return false;
+      if (!i.portfolio_override_id || String(i.portfolio_override_id) !== target) return false;
       const home = this.conceptById(i.parent_id)?.portfolio_id;
-      return String(home) !== String(pfId);
+      return String(home) !== target;
     });
   }
 
   phasesOfProject(projectId) {
-    return (this.state.project_phases || [])
-      .filter(p => String(p.item_id) === String(projectId))
-      .sort((a,b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    return (this.idx.phases.get(String(projectId)) || [])
+      .slice().sort((a,b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   }
   childrenOf(parentId) {
     /* All bot_entities whose parent is this id, of any kind */
@@ -320,6 +353,8 @@ export class Store {
     if (!this.adapter.subscribe) return false;
     const ok = await this.adapter.subscribe(() => {
       if (Date.now() - this.lastLocalWriteAt < 2500) return;  /* own echo */
+      /* v6.0: التبويب المخفي لا يعيد التحميل؛ يؤجّل لحين العودة */
+      if (document.hidden) { this._rtPending = true; return; }
       clearTimeout(this._rtTimer);
       this._rtTimer = setTimeout(async () => {
         try {
@@ -328,6 +363,15 @@ export class Store {
         } catch (e) { console.warn('realtime reload failed:', e.message); }
       }, 600);
     });
+    if (ok && !this._rtVisBound) {
+      this._rtVisBound = true;
+      document.addEventListener('visibilitychange', async () => {
+        if (document.hidden || !this._rtPending) return;
+        this._rtPending = false;
+        try { await this.reload(); onRemoteChange?.(); }
+        catch (e) { console.warn('deferred reload failed:', e.message); }
+      });
+    }
     return ok;
   }
 

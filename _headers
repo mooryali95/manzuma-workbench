@@ -1,3 +1,11 @@
+# v6.0: ترويسات أمان عامة
+/*
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: strict-origin-when-cross-origin
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+
 # Cloudflare Pages — منع تقادم ملفات الكود بعد كل نشر
 # no-cache = يعيد التحقق عبر ETag (رخيص: 304 إن لم يتغير، جديد إن تغيّر)
 

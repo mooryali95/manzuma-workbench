@@ -638,7 +638,9 @@ async function boot() {
   /* v5.6: شارة المقترحات المعلّقة (للمالك) + تحديث دوري خفيف */
   if (auth?.isOwner) {
     refreshPendingBadge();
-    setInterval(refreshPendingBadge, 60000);
+    /* v6.0: لا استطلاع أثناء إخفاء التبويب؛ تحديث فوري عند العودة */
+    setInterval(() => { if (!document.hidden) refreshPendingBadge(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPendingBadge(); });
   }
 
   /* Realtime (v4.3) — تحديث حي بين الأجهزة */

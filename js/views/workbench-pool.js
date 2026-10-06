@@ -226,6 +226,7 @@ function renderPoolInd(ind, store, viewRoot, router) {
         try {
           await store.actRemove('individuals', ind.id);
           store.state.formation_members = (store.state.formation_members || []).filter(m => m.individual_id !== ind.id);
+          store.invalidate();
           await store.logAudit({ action:'individual_remove', entity_type:'individual', summary_ar:`حذف فرد «${ind.name_ar}»` });
           toastSuccess('تم الحذف');
           renderWorkbench(viewRoot, store, router, {});
@@ -272,6 +273,7 @@ function renderPoolEnt(ent, store, viewRoot, router) {
         try {
           await store.actRemove('entities', ent.id);
           store.state.formation_entities = (store.state.formation_entities || []).filter(x => x.entity_id !== ent.id);
+          store.invalidate();
           await store.logAudit({ action:'entity_remove', entity_type:'entity', summary_ar:`حذف كيان «${ent.name_ar}»` });
           toastSuccess('تم الحذف');
           renderWorkbench(viewRoot, store, router, {});
