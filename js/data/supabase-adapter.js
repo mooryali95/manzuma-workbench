@@ -37,7 +37,8 @@ const TBL = {
   project_phases:     'wb_project_phases',
   audit_log:          'wb_audit_log',
   baselines:          'wb_baselines',
-  concepts:           'wb_concepts'
+  concepts:           'wb_concepts',
+  councils:           'wb_councils'    /* v6.1 */
 };
 
 /* Item categories share wb_items; entity_type distinguishes them */
@@ -62,6 +63,7 @@ export class SupabaseAdapter extends DataAdapter {
 
   async loadAll() {
     const c = this.client;
+    const councilsP = c.from('wb_councils').select('*').order('sort_order');   /* بالتوازي */
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -86,6 +88,10 @@ export class SupabaseAdapter extends DataAdapter {
     ].find(r => r.error);
     if (failed) throw new Error('Load failed: ' + failed.error.message);
 
+    /* v6.1: المجالس — اختيارية حتى يُطبَّق ترحيلها؛ غيابها لا يكسر الإقلاع */
+    const councils = await councilsP;
+    this.hasCouncils = !councils.error;
+
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
 
@@ -102,7 +108,8 @@ export class SupabaseAdapter extends DataAdapter {
       projects:           by('مشروع'),
       project_phases:     phases.data || [],
       audit_log:          auditLog.data || [],
-      baselines:          baselines.data || []
+      baselines:          baselines.data || [],
+      councils:           this.hasCouncils ? (councils.data || []) : undefined
     };
   }
 
@@ -310,7 +317,8 @@ export class SupabaseAdapter extends DataAdapter {
     const tables = [
       'wb_portfolios','wb_concepts','wb_items','wb_project_phases',
       'wb_formations','wb_formation_members','wb_formation_entities',
-      'wb_individuals','wb_entities'
+      'wb_individuals','wb_entities',
+      ...(this.hasCouncils ? ['wb_councils'] : [])
     ];
     let ch = this.client.channel('wb-realtime');
     for (const table of tables) {

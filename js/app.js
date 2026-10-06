@@ -23,6 +23,7 @@ import { renderPortfolioDetail } from './views/portfolio.js';
 import { renderProjectDetail } from './views/project.js';
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
+import { renderCouncils } from './views/councils.js';
 import { renderAuditList } from './views/portfolios.js';
 import { AuthManager, ROLE_LABELS } from './auth.js';
 import { renderLogin, renderPending } from './views/login.js';
@@ -78,6 +79,10 @@ class Router {
     if (!this.appRoot || !store?.state) return;
     let { view, params } = this.currentRoute;
 
+    /* v6.1: ?council=ID في أي مسار يبدّل المجلس الحالي */
+    if (params.council) store.setCouncil(params.council);
+    syncCouncilTitle();
+
     /* v5.2: انتقال صفحات ناعم (يحترم تقليل الحركة) */
     this.appRoot.classList.remove('view-enter');
     void this.appRoot.offsetWidth;
@@ -99,6 +104,9 @@ class Router {
     this.appRoot.classList.add('fade-up');
 
     switch (view) {
+      case 'councils':
+        renderCouncils(this.appRoot, store, this);
+        break;
       case 'tree':
         renderTree(this.appRoot, store, this);
         break;
@@ -149,7 +157,7 @@ function renderShellHeader(rootHeader) {
 
   rootHeader.innerHTML = `
     <div class="lhs">
-      <h1 class="h1">${escape(APP.name_ar)}</h1>
+      <h1 class="h1" id="app-title">${escape(store?.currentCouncil?.name_ar || APP.name_ar)}</h1>
       <p class="sub">v${APP.version} · مرتبط بـ Supabase Manzuma DB</p>
     </div>
     <div class="rhs">
@@ -159,6 +167,7 @@ function renderShellHeader(rootHeader) {
       </div>
       ${userChip}
       <nav class="main-nav" aria-label="التنقل الرئيسي">
+        <a class="nav-link" data-nav="councils" href="#councils">🏛 <span>المجالس</span></a>
         ${!auth || auth.canSee('tree') ? '<a class="nav-link" data-nav="tree" href="#tree">🌳 <span>الشجرة</span></a>' : ''}
         ${!auth || auth.canSee('portfolios') ? '<a class="nav-link" data-nav="portfolios" href="#portfolios">📊 <span>المحافظ</span></a>' : ''}
         ${!auth || auth.canSee('workbench') ? '<a class="nav-link" data-nav="workbench" href="#workbench">🛠 <span>الورشة</span></a>' : ''}
@@ -208,7 +217,7 @@ function renderShellHeader(rootHeader) {
   /* الحالة النشطة لروابط التنقل (مبدأ Visibility of System Status) */
   const markActiveNav = () => {
     const KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
-                  project:'portfolios', workbench:'workbench' };
+                  project:'portfolios', workbench:'workbench', councils:'councils' };
     const current = KEY[(location.hash.slice(1) || APP.default_view).split('?')[0]] || '';
     rootHeader.querySelectorAll('.nav-link').forEach(a => {
       const active = a.dataset.nav === current;
@@ -522,6 +531,14 @@ function closeAuditModal() {
   if (bd) bd.dataset.open = 'false';
 }
 
+/* v6.1: عنوان الترويسة = المجلس الحالي (يُحدَّث دون إعادة رسم الترويسة) */
+function syncCouncilTitle() {
+  const el = document.getElementById('app-title');
+  const name = store?.currentCouncil?.name_ar || APP.name_ar;
+  if (el && el.textContent !== name) el.textContent = name;
+  document.title = name;
+}
+
 function setConn(state, text) {
   const conn = document.getElementById('conn');
   if (!conn) return;
@@ -630,6 +647,11 @@ async function boot() {
     if (KEY[current] && !auth.canSee(KEY[current])) {
       location.hash = auth.firstAllowedView();
     }
+  }
+
+  /* v6.1: مع وجود أكثر من مجلس تكون صفحة المجالس هي البداية */
+  if (!location.hash && !window.__INITIAL_VIEW && store.councils.length > 1) {
+    location.hash = 'councils';
   }
 
   /* Initial route */

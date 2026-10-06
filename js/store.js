@@ -12,12 +12,34 @@
 
 import { migrate } from './schema.js';
 import { toastSuccess } from './components/toast.js';
+import { APP } from '../config.js';
+
+/* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
+   (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
+export const DEFAULT_COUNCIL = 'council_manzuma';
+const COUNCIL_KEY = 'manzuma.council';
+/* الجداول المحصورة بمجلس؛ ما عداها (الأفراد، الكيانات، السجل…) مشترك */
+const SCOPED = ['portfolios','concepts','products','initiatives','projects',
+                'formations','formation_members','formation_entities','project_phases'];
+const ITEM_TABLES = ['products','initiatives','projects'];
+const KIND_TABLE = { 'منتج':'products', 'مبادرة':'initiatives', 'مشروع':'projects' };
+const DB_TABLE = {
+  wb_portfolios:'portfolios', wb_concepts:'concepts', wb_project_phases:'project_phases',
+  wb_formations:'formations', wb_formation_members:'formation_members',
+  wb_formation_entities:'formation_entities', wb_individuals:'individuals',
+  wb_entities:'entities', wb_councils:'councils'
+};
+const rowKey = (table, r) =>
+  table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
+  table === 'formation_entities' ? `${r.formation_id}|${r.entity_id}` : String(r.id);
 
 export class Store {
 
   constructor(adapter) {
     this.adapter = adapter;
-    this.state = null;
+    this.state = null;        /* v6.1: إسقاط المجلس الحالي (ما تقرؤه الواجهات) */
+    this.full = null;         /* v6.1: كل البيانات عبر كل المجالس (مصدر الحقيقة) */
+    this.councilId = DEFAULT_COUNCIL;
     this.baseline = null;     /* snapshot for change tracking */
     this.subscribers = new Set();
     this.lastLocalWriteAt = 0;   /* realtime self-echo suppression */
@@ -80,7 +102,8 @@ export class Store {
     const dbTable = ITEM_KIND[table] ? 'wb_items'
                   : ({ concepts:'wb_concepts', portfolios:'wb_portfolios',
                        individuals:'wb_individuals', entities:'wb_entities',
-                       formations:'wb_formations', project_phases:'wb_project_phases' }[table] || table);
+                       formations:'wb_formations', project_phases:'wb_project_phases',
+                       councils:'wb_councils' }[table] || table);
     let payload = op === 'create' ? { ...recordOrId } : { ...patch };
     if (ITEM_KIND[table] && op === 'create') payload.entity_type = ITEM_KIND[table];
     const recordId = op === 'create' ? (recordOrId.id || null) : recordOrId;
@@ -105,7 +128,10 @@ export class Store {
   /* ─── Lifecycle ─────────────────────────────────────────────── */
   async boot() {
     const raw = await this.adapter.loadAll();
-    this.state = migrate(raw);
+    this.full = migrate(raw);
+    try { this.councilId = localStorage.getItem(COUNCIL_KEY) || DEFAULT_COUNCIL; } catch {}
+    if (!this.councils.some(c => c.id === this.councilId)) this.councilId = this.councils[0].id;
+    this._project();
     /* Hydrate latest baseline snapshot so diffFromBaseline() works
        immediately (loadAll intentionally excludes the heavy JSONB). */
     try {
@@ -122,11 +148,65 @@ export class Store {
 
   async reload() {
     const raw = await this.adapter.loadAll();
-    this.state = migrate(raw);
-    this.invalidate();
+    this.full = migrate(raw);
     this.emit();
     return this.state;
   }
+
+  /* ─── المجالس (v6.1) ─────────────────────────────────────────
+     كل مجلس عالم مستقل: محافظه ومفاهيمه وعناصره ومراحله وتشكيلاته.
+     الأفراد والكيانات مشتركون (الشخص قد يعمل في أكثر من مجلس). */
+  get councilsEnabled() { return Array.isArray(this.full?.councils); }
+  get councils() {
+    const list = (this.full?.councils || []).filter(c => c.is_active !== false)
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    if (!list.some(c => c.id === DEFAULT_COUNCIL)) {
+      list.unshift({ id: DEFAULT_COUNCIL, name_ar: APP.name_ar, icon: '🏛', color: '#8B6914', _virtual: true });
+    }
+    return list;
+  }
+  get currentCouncil() {
+    return this.councils.find(c => c.id === this.councilId) || this.councils[0];
+  }
+  setCouncil(id) {
+    if (!this.councils.some(c => c.id === id) || id === this.councilId) return false;
+    this.councilId = id;
+    try { localStorage.setItem(COUNCIL_KEY, id); } catch {}
+    this.emit();
+    return true;
+  }
+  /* إسقاط بيانات مجلس واحد من الكل — يُستخدم للمجلس الحالي ولإحصاءات صفحة المجالس */
+  scopeFor(councilId, src = this.full) {
+    const f = src || {};
+    const mine = (r) => (r.council_id || DEFAULT_COUNCIL) === councilId;
+    const out = { ...f };
+    out.portfolios = (f.portfolios || []).filter(mine);
+    const pfIds = new Set(out.portfolios.map(p => String(p.id)));
+    out.concepts = (f.concepts || []).filter(c =>
+      c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c));
+    const cIds = new Set(out.concepts.map(c => String(c.id)));
+    const itemIn = (i) => cIds.has(String(i.parent_id)) ||
+      (i.portfolio_override_id && pfIds.has(String(i.portfolio_override_id))) ||
+      (!i.parent_id && mine(i));
+    ITEM_TABLES.forEach(t => out[t] = (f[t] || []).filter(itemIn));
+    const iIds = new Set(ITEM_TABLES.flatMap(t => out[t].map(i => String(i.id))));
+    out.project_phases = (f.project_phases || []).filter(p => iIds.has(String(p.item_id)));
+    out.formations = (f.formations || []).filter(x => cIds.has(String(x.concept_id)) || (!x.concept_id && mine(x)));
+    const fIds = new Set(out.formations.map(x => String(x.id)));
+    out.formation_members  = (f.formation_members  || []).filter(m => fIds.has(String(m.formation_id)));
+    out.formation_entities = (f.formation_entities || []).filter(m => fIds.has(String(m.formation_id)));
+    return out;
+  }
+  _project() { if (this.full) this.state = this.scopeFor(this.councilId); }
+  /* السجلات الجذرية الجديدة تُختم بالمجلس الحالي (بعد تطبيق الترحيل فقط) */
+  _stamp(table, record) {
+    if (this.councilsEnabled && ['portfolios','concepts','formations'].includes(table) && record && !record.council_id) {
+      return { ...record, council_id: this.councilId };
+    }
+    return record;
+  }
+  /* المصفوفة الكاملة لجدول (للكتابة) */
+  _arr(table) { return (this.full[table] ??= []); }
 
   /* ─── Subscriptions ─────────────────────────────────────────── */
   subscribe(fn) {
@@ -134,6 +214,7 @@ export class Store {
     return () => this.subscribers.delete(fn);
   }
   emit() {
+    this._project();
     this.invalidate();
     this.subscribers.forEach(fn => { try { fn(this.state); } catch(e){ console.error(e); } });
   }
@@ -179,12 +260,12 @@ export class Store {
     this.assertWrite();
     await this.actUpdate(TBL[oldKindUi], item.id, { entity_type: AR[newKindUi] });
     /* نقل السجل بين السلال في الذاكرة */
-    const arrOld = this.state[TBL[oldKindUi]] || [];
+    const arrOld = this._arr(TBL[oldKindUi]);
     const idx = arrOld.findIndex(p => String(p.id) === String(item.id));
     if (idx > -1) {
       const moved = arrOld.splice(idx, 1)[0];
       moved.entity_type = AR[newKindUi];
-      (this.state[TBL[newKindUi]] ??= []).push(moved);
+      this._arr(TBL[newKindUi]).push(moved);
       this.emit();
     }
     await this.logAudit({
@@ -259,13 +340,13 @@ export class Store {
 
   /* ─── Actions: create / update / remove ─────────────────────── */
   async actCreate(table, record, summary) {
+    record = this._stamp(table, record);
     if (await this._maybePropose('create', table, record, null, summary)) return null;
     this.assertWrite();
     this.markLocalWrite();
     const row = await this.adapter.create(table, record);
     if (row) {
-      this.state[table] ??= [];
-      this.state[table].push(row);
+      this._arr(table).push(row);
       this.emit();
     }
     return row;
@@ -276,7 +357,7 @@ export class Store {
     this.markLocalWrite();
     const row = await this.adapter.update(table, id, patch);
     if (row) {
-      const arr = this.state[table] || [];
+      const arr = this._arr(table);
       const idx = arr.findIndex(r => String(r.id) === String(id));
       if (idx > -1) arr[idx] = { ...arr[idx], ...row };
       this.emit();
@@ -289,11 +370,11 @@ export class Store {
     await this.adapter.remove(table, id);
     if (['concepts','products','initiatives','projects'].includes(table)) {
       /* soft delete — mark inactive in local cache */
-      const arr = this.state[table] || [];
+      const arr = this._arr(table);
       const idx = arr.findIndex(r => String(r.id) === String(id));
       if (idx > -1) arr[idx].is_active = false;
     } else {
-      this.state[table] = (this.state[table] || []).filter(r => String(r.id) !== String(id));
+      this.full[table] = this._arr(table).filter(r => String(r.id) !== String(id));
     }
     this.emit();
     return true;
@@ -306,9 +387,8 @@ export class Store {
     if (this.adapter.addMember) {
       await this.adapter.addMember(formationId, individualId);
     }
-    this.state.formation_members ??= [];
-    if (!this.state.formation_members.find(m => m.formation_id === formationId && m.individual_id === individualId)) {
-      this.state.formation_members.push({ formation_id:formationId, individual_id:individualId });
+    if (!this._arr('formation_members').find(m => m.formation_id === formationId && m.individual_id === individualId)) {
+      this.full.formation_members.push({ formation_id:formationId, individual_id:individualId });
     }
     this.emit();
   }
@@ -318,7 +398,7 @@ export class Store {
     if (this.adapter.removeMember) {
       await this.adapter.removeMember(formationId, individualId);
     }
-    this.state.formation_members = (this.state.formation_members || [])
+    this.full.formation_members = this._arr('formation_members')
       .filter(m => !(m.formation_id === formationId && m.individual_id === individualId));
     this.emit();
   }
@@ -328,9 +408,8 @@ export class Store {
     if (this.adapter.addFormationEntity) {
       await this.adapter.addFormationEntity(formationId, entityId);
     }
-    this.state.formation_entities ??= [];
-    if (!this.state.formation_entities.find(e => e.formation_id === formationId && e.entity_id === entityId)) {
-      this.state.formation_entities.push({ formation_id:formationId, entity_id:entityId });
+    if (!this._arr('formation_entities').find(e => e.formation_id === formationId && e.entity_id === entityId)) {
+      this.full.formation_entities.push({ formation_id:formationId, entity_id:entityId });
     }
     this.emit();
   }
@@ -340,7 +419,7 @@ export class Store {
     if (this.adapter.removeFormationEntity) {
       await this.adapter.removeFormationEntity(formationId, entityId);
     }
-    this.state.formation_entities = (this.state.formation_entities || [])
+    this.full.formation_entities = this._arr('formation_entities')
       .filter(e => !(e.formation_id === formationId && e.entity_id === entityId));
     this.emit();
   }
@@ -351,33 +430,84 @@ export class Store {
      2.5s are treated as self-echo and ignored. */
   async startRealtime(onRemoteChange) {
     if (!this.adapter.subscribe) return false;
-    const ok = await this.adapter.subscribe(() => {
-      if (Date.now() - this.lastLocalWriteAt < 2500) return;  /* own echo */
-      /* v6.0: التبويب المخفي لا يعيد التحميل؛ يؤجّل لحين العودة */
+    /* v6.1: تحديث تزايدي — يُطبَّق السجل المتغيّر وحده بدل إعادة تحميل
+       الجداول كلها. التطبيق idempotent فصدى كتابات هذا التبويب لا يغيّر شيئاً.
+       الدفعات تُجمع وتُرسم مرة واحدة؛ التبويب المخفي يؤجل الرسم لحين العودة. */
+    const flush = () => {
       if (document.hidden) { this._rtPending = true; return; }
+      this._rtPending = false;
+      this.emit();
+      onRemoteChange?.();
+    };
+    const ok = await this.adapter.subscribe((payload) => {
+      let changed;
+      try { changed = this.applyRemote(payload); }
+      catch (e) { console.warn('realtime patch failed, full reload:', e.message); changed = null; }
+      if (changed === false) return;              /* صدى أو لا جديد */
       clearTimeout(this._rtTimer);
       this._rtTimer = setTimeout(async () => {
-        try {
-          await this.reload();
-          onRemoteChange?.();
-        } catch (e) { console.warn('realtime reload failed:', e.message); }
-      }, 600);
+        if (changed === null) {                   /* حدث غير معروف: تحميل كامل احتياطي */
+          try { const raw = await this.adapter.loadAll(); this.full = migrate(raw); }
+          catch (e) { console.warn('realtime reload failed:', e.message); return; }
+        }
+        flush();
+      }, 250);
     });
     if (ok && !this._rtVisBound) {
       this._rtVisBound = true;
-      document.addEventListener('visibilitychange', async () => {
-        if (document.hidden || !this._rtPending) return;
-        this._rtPending = false;
-        try { await this.reload(); onRemoteChange?.(); }
-        catch (e) { console.warn('deferred reload failed:', e.message); }
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && this._rtPending) flush();
       });
     }
     return ok;
   }
 
+  /* يطبّق حدث postgres_changes على this.full.
+     يعيد true إن تغيّر شيء، false إن لم يتغيّر، null إن تعذّر فهمه. */
+  applyRemote(payload) {
+    const db = payload?.table;
+    const ev = payload?.eventType;
+    const nw = payload?.new && Object.keys(payload.new).length ? payload.new : null;
+    const old = payload?.old && Object.keys(payload.old).length ? payload.old : null;
+    if (!db || !ev) return null;
+
+    if (db === 'wb_items') {
+      const id = String((nw || old)?.id ?? '');
+      if (!id) return null;
+      let prev = null;
+      for (const t of ITEM_TABLES) {
+        const arr = this._arr(t);
+        const i = arr.findIndex(r => String(r.id) === id);
+        if (i > -1) { prev = arr[i]; arr.splice(i, 1); }
+      }
+      const keep = ev !== 'DELETE' && nw && nw.is_active !== false && KIND_TABLE[nw.entity_type];
+      if (keep) this._arr(KIND_TABLE[nw.entity_type]).push(prev ? { ...prev, ...nw } : nw);
+      return !(keep && prev && JSON.stringify(prev) === JSON.stringify({ ...prev, ...nw }));
+    }
+
+    const table = DB_TABLE[db];
+    if (!table) return null;
+    const arr = this._arr(table);
+    const ref = nw || old;
+    if (!ref) return null;
+    const key = rowKey(table, ref);
+    const i = arr.findIndex(r => rowKey(table, r) === key);
+    if (ev === 'DELETE' || (table === 'concepts' && nw?.is_active === false)) {
+      if (i === -1) return false;
+      arr.splice(i, 1);
+      return true;
+    }
+    if (!nw) return null;
+    if (i === -1) { arr.push(nw); return true; }
+    const merged = { ...arr[i], ...nw };
+    if (JSON.stringify(arr[i]) === JSON.stringify(merged)) return false;
+    arr[i] = merged;
+    return true;
+  }
+
   /* ─── Export / Import (v4.3) ────────────────────────────────── */
   exportSnapshot() {
-    const data = structuredClone(this.state);
+    const data = structuredClone(this.full);   /* v6.1: كل المجالس */
     delete data.baselines;   /* history stays server-side */
     delete data.audit_log;
     return {
@@ -409,11 +539,10 @@ export class Store {
       created_at: new Date().toISOString()
     });
     if (row) {
-      this.state.audit_log ??= [];
-      this.state.audit_log.unshift(row);
-      if (this.state.audit_log.length > 200) {
-        this.state.audit_log.length = 200;
-      }
+      const log = this._arr('audit_log');
+      log.unshift(row);
+      if (log.length > 200) log.length = 200;
+      this.state.audit_log = log;
     }
     return row;
   }
@@ -421,13 +550,12 @@ export class Store {
   /* ─── Baseline ──────────────────────────────────────────────── */
   async setBaseline(name='', description='') {
     this.assertWrite();
-    const snapshot = structuredClone(this.state);
+    const snapshot = structuredClone(this.full);   /* v6.1: لقطة شاملة؛ المقارنة تُحصر بالمجلس */
     delete snapshot.baselines;
     delete snapshot.audit_log;
     const bl = await this.adapter.saveBaseline(name || ('Baseline ' + new Date().toLocaleDateString('ar-SA')), snapshot, description);
     this.baseline = snapshot;
-    this.state.baselines ??= [];
-    this.state.baselines.unshift({ id: bl.id, name: bl.name, description: bl.description, created_at: bl.created_at });
+    this._arr('baselines').unshift({ id: bl.id, name: bl.name, description: bl.description, created_at: bl.created_at });
     this.emit();
     return bl;
   }
@@ -436,9 +564,10 @@ export class Store {
   diffFromBaseline() {
     if (!this.baseline) return [];
     const changes = [];
+    const baseScoped = this.scopeFor(this.councilId, this.baseline);
     const tables = ['concepts','products','initiatives','projects','formations','individuals','entities','project_phases'];
     for (const t of tables) {
-      const base = new Map((this.baseline[t] || []).map(x => [String(x.id), x]));
+      const base = new Map((baseScoped[t] || []).map(x => [String(x.id), x]));
       const curr = new Map((this.state[t] || []).map(x => [String(x.id), x]));
       /* additions */
       for (const [id, row] of curr) {

@@ -291,7 +291,7 @@ function drawChart(wrap, model, store, router) {
         <span class="ring-num tnum" data-count="${R.avg}">0</span>
       </div>
       <div class="oc-root-text">
-        <div class="oc-root-name">🏛 ${escapeText(APP.name_ar)}</div>
+        <div class="oc-root-name">${escapeText(store.currentCouncil?.icon || '🏛')} ${escapeText(store.currentCouncil?.name_ar || APP.name_ar)}</div>
         <div class="oc-root-meta">
           <b class="tnum" data-count="${R.total}">0</b> عنصر ·
           <b class="tnum" data-count="${R.phases}">0</b> مرحلة
