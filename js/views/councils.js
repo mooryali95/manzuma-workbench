@@ -37,7 +37,11 @@ function councilStats(store, council) {
   const risks = [];
   for (const it of items) {
     const ph = phasesBy.get(String(it.id)) || [];
-    if (!ph.length) continue;
+    if (!ph.length) {
+      const plan = store.planOf(it);          /* v6.2: الخطة التفصيلية كمصدر بديل */
+      if (plan) { progSum += Number(plan.overall_pct) || 0; progN++; }
+      continue;
+    }
     const prog = Math.round(ph.reduce((a, p) => a + (p.progress || 0), 0) / ph.length);
     progSum += prog; progN++;
     const late = ph.filter(p => p.status !== 'completed' && p.end_date && p.end_date < t).length;

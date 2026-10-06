@@ -24,6 +24,7 @@ import { renderProjectDetail } from './views/project.js';
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
+import { initCommandPalette } from './components/command-palette.js';
 import { renderAuditList } from './views/portfolios.js';
 import { AuthManager, ROLE_LABELS } from './auth.js';
 import { renderLogin, renderPending } from './views/login.js';
@@ -166,6 +167,7 @@ function renderShellHeader(rootHeader) {
         <span id="conn-text">جارٍ الاتصال…</span>
       </div>
       ${userChip}
+      <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
         <a class="nav-link" data-nav="councils" href="#councils">🏛 <span>المجالس</span></a>
         ${!auth || auth.canSee('tree') ? '<a class="nav-link" data-nav="tree" href="#tree">🌳 <span>الشجرة</span></a>' : ''}
@@ -331,6 +333,16 @@ async function openUsersModal() {
 
   if (!users.length) { toastError('لا يوجد مستخدمون بعد'); return; }
 
+  /* v6.2: صلاحيات المجالس (بلا اختيار = كل المجالس) */
+  const councils = store.councilsEnabled ? store.councils : [];
+  let access = [];
+  if (councils.length > 1 && store.adapter.listCouncilAccess) {
+    try { access = await store.adapter.listCouncilAccess(); }
+    catch (e) { console.warn('council access unavailable:', e.message); }
+  }
+  const councilsOf = (uid) => access.filter(a => a.user_id === uid).map(a => a.council_id).sort();
+  const councilOpts = councils.map(c => ({ value: c.id, label: `${c.icon || '🏛'} ${c.name_ar}` }));
+
   const roleOpts = Object.entries(ROLE_LABELS).map(([v, l]) => ({ value: v, label: l }));
   const VIEW_PRESETS = {
     all:             { label:'كل الصفحات',        views:null },
@@ -362,7 +374,14 @@ async function openUsersModal() {
       type: 'select',
       value: presetOf(u.allowed_views),
       options: viewOpts
-    }
+    },
+    ...(councilOpts.length > 1 && u.role !== 'owner' ? [{
+      name: u.user_id + '::councils',
+      label: '↳ المجالس المتاحة (بلا تحديد = الكل)',
+      type: 'checks',
+      value: councilsOf(u.user_id),
+      options: councilOpts
+    }] : [])
   ]);
 
   openForm({
@@ -375,7 +394,13 @@ async function openUsersModal() {
         const v = data[u.user_id + '::views'];
         return v && v !== presetOf(u.allowed_views);
       });
-      if (!roleChanges.length && !viewChanges.length) { toastSuccess('لا تغييرات'); return; }
+      const councilChanges = users.filter(u => {
+        const v = data[u.user_id + '::councils'];
+        if (!v) return false;
+        const norm = v.length === councilOpts.length ? [] : [...v].sort();
+        return norm.join('|') !== councilsOf(u.user_id).join('|');
+      });
+      if (!roleChanges.length && !viewChanges.length && !councilChanges.length) { toastSuccess('لا تغييرات'); return; }
       try {
         for (const u of roleChanges) {
           await store.adapter.setUserRole(u.user_id, data[u.user_id]);
@@ -392,7 +417,17 @@ async function openUsersModal() {
             summary_ar: `صفحات ${u.email}: ${preset.label}`
           });
         }
-        toastSuccess(`تم الحفظ (${roleChanges.length + viewChanges.length} تغيير)`);
+        for (const u of councilChanges) {
+          const v = data[u.user_id + '::councils'];
+          const ids = v.length === councilOpts.length ? [] : v;
+          await store.adapter.setUserCouncils(u.user_id, ids);
+          const names = ids.length ? councils.filter(c => ids.includes(c.id)).map(c => c.name_ar).join('، ') : 'كل المجالس';
+          await store.logAudit({
+            action: 'councils_change', entity_type: 'user', entity_id: u.user_id,
+            summary_ar: `مجالس ${u.email}: ${names}`
+          });
+        }
+        toastSuccess(`تم الحفظ (${roleChanges.length + viewChanges.length + councilChanges.length} تغيير)`);
       } catch (e) { toastError('فشل: ' + e.message); }
     }
   });
@@ -656,6 +691,7 @@ async function boot() {
 
   /* Initial route */
   router.init(appRoot);
+  initCommandPalette(store, router);
 
   /* v5.6: شارة المقترحات المعلّقة (للمالك) + تحديث دوري خفيف */
   if (auth?.isOwner) {

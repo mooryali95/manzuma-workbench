@@ -188,11 +188,14 @@ function buildModel(store) {
     const phases = store.phasesOfProject(raw.id);
     const overdue = phases.filter(p =>
       p.status !== 'completed' && p.end_date && p.end_date < t).length;
+    const plan = store.planOf(raw);
     return {
       item: raw,
       phases,
       overdue,
-      progress: phases.length ? projectProgress(store, raw.id) : null,
+      plan,
+      progress: phases.length ? projectProgress(store, raw.id)
+              : (plan ? Number(plan.overall_pct) || 0 : null),
       status: phases.length ? projectStatus(store, raw.id) : 'not_started'
     };
   };
@@ -538,6 +541,7 @@ function itemRowHtml(n, card, pf, store, hit) {
     ${card.kind === 'incoming' && n.homeConcept
       ? `<span class="tn-tag">↩ ${escapeText(n.homeConcept.name)}</span>` : ''}
     <span class="oc-item-meta tnum">
+      ${n.plan ? '<span title="مربوط بخطة في المخطِّط">📋</span>' : ''}
       ${n.progress !== null ? n.progress + '%' : '—'}
       ${n.overdue ? ` · <b class="late">⚠${n.overdue}</b>` : ''}
     </span>

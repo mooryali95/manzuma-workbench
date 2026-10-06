@@ -130,8 +130,9 @@ export class Store {
     const raw = await this.adapter.loadAll();
     this.full = migrate(raw);
     try { this.councilId = localStorage.getItem(COUNCIL_KEY) || DEFAULT_COUNCIL; } catch {}
-    if (!this.councils.some(c => c.id === this.councilId)) this.councilId = this.councils[0].id;
+    if (!this.councils.some(c => c.id === this.councilId)) this.councilId = this.councils[0]?.id || DEFAULT_COUNCIL;
     this._project();
+    this.loadPlans();   /* v6.2: ملخصات خطط المخطِّط (غير حاجب) */
     /* Hydrate latest baseline snapshot so diffFromBaseline() works
        immediately (loadAll intentionally excludes the heavy JSONB). */
     try {
@@ -160,7 +161,7 @@ export class Store {
   get councils() {
     const list = (this.full?.councils || []).filter(c => c.is_active !== false)
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-    if (!list.some(c => c.id === DEFAULT_COUNCIL)) {
+    if (!this.councilsEnabled && !list.some(c => c.id === DEFAULT_COUNCIL)) {
       list.unshift({ id: DEFAULT_COUNCIL, name_ar: APP.name_ar, icon: '🏛', color: '#8B6914', _virtual: true });
     }
     return list;
@@ -207,6 +208,22 @@ export class Store {
   }
   /* المصفوفة الكاملة لجدول (للكتابة) */
   _arr(table) { return (this.full[table] ??= []); }
+
+  /* ─── مُخطِّط بصيرة (v6.2) ─────────────────────────────────────
+     planner.sunkvalue.com يكتب في نفس القاعدة (planner_projects).
+     نحمّل ملخص كل خطة (الاسم، عدد المهام، نسبة الإنجاز) مرة عند الإقلاع
+     ونعرضها بجانب العناصر المربوطة؛ التفاصيل تُجلب عند فتح المشروع. */
+  async loadPlans() {
+    this.plans = new Map();
+    if (!this.adapter.listPlans) return;
+    try {
+      for (const p of await this.adapter.listPlans()) this.plans.set(String(p.id), p);
+      this.emit();
+    } catch (e) { console.warn('plans unavailable:', e.message); }
+  }
+  planOf(item) {
+    return item?.planner_project_id ? (this.plans?.get(String(item.planner_project_id)) || null) : null;
+  }
 
   /* ─── Subscriptions ─────────────────────────────────────────── */
   subscribe(fn) {

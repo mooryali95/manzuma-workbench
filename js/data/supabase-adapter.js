@@ -239,6 +239,18 @@ export class SupabaseAdapter extends DataAdapter {
     return true;
   }
 
+  /* ─── صلاحيات المجالس (v6.2) ─── */
+  async listCouncilAccess() {
+    const { data, error } = await this.client.from('wb_council_access').select('user_id, council_id');
+    if (error) throw error;
+    return data || [];
+  }
+  async setUserCouncils(userId, councils) {
+    const { error } = await this.client.rpc('wb_set_user_councils', { target: userId, councils });
+    if (error) throw error;
+    return true;
+  }
+
   /* ─── Planner Integration (v5.9) ────────────────────────────── */
   async listPlans() {
     const { data, error } = await this.client.rpc('wb_list_plans');
