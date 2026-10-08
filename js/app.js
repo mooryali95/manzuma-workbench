@@ -23,6 +23,10 @@ import { renderPortfolioDetail } from './views/portfolio.js';
 import { renderProjectDetail } from './views/project.js';
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
+import { renderCouncils } from './views/councils.js';
+import { renderOrbit } from './views/orbit.js';
+import { initCommandPalette } from './components/command-palette.js';
+import { resolvePendingPlans } from './components/planner-view.js';
 import { renderAuditList } from './views/portfolios.js';
 import { AuthManager, ROLE_LABELS } from './auth.js';
 import { renderLogin, renderPending } from './views/login.js';
@@ -78,6 +82,11 @@ class Router {
     if (!this.appRoot || !store?.state) return;
     let { view, params } = this.currentRoute;
 
+    /* v6.1: ?council=ID في أي مسار يبدّل المجلس الحالي */
+    if (params.council) store.setCouncil(params.council);
+    else if (view === 'orbit' && params.c) store.setCouncil(params.c);
+    syncCouncilTitle();
+
     /* v5.2: انتقال صفحات ناعم (يحترم تقليل الحركة) */
     this.appRoot.classList.remove('view-enter');
     void this.appRoot.offsetWidth;
@@ -99,6 +108,12 @@ class Router {
     this.appRoot.classList.add('fade-up');
 
     switch (view) {
+      case 'councils':
+        renderCouncils(this.appRoot, store, this);
+        break;
+      case 'orbit':
+        renderOrbit(this.appRoot, store, this, params);
+        break;
       case 'tree':
         renderTree(this.appRoot, store, this);
         break;
@@ -149,7 +164,7 @@ function renderShellHeader(rootHeader) {
 
   rootHeader.innerHTML = `
     <div class="lhs">
-      <h1 class="h1">${escape(APP.name_ar)}</h1>
+      <h1 class="h1" id="app-title">${escape(store?.currentCouncil?.name_ar || APP.name_ar)}</h1>
       <p class="sub">v${APP.version} · مرتبط بـ Supabase Manzuma DB</p>
     </div>
     <div class="rhs">
@@ -158,7 +173,10 @@ function renderShellHeader(rootHeader) {
         <span id="conn-text">جارٍ الاتصال…</span>
       </div>
       ${userChip}
+      <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
+        <a class="nav-link" data-nav="orbit" href="#orbit">🪐 <span>المدار</span></a>
+        <a class="nav-link" data-nav="councils" href="#councils">🏛 <span>المجالس</span></a>
         ${!auth || auth.canSee('tree') ? '<a class="nav-link" data-nav="tree" href="#tree">🌳 <span>الشجرة</span></a>' : ''}
         ${!auth || auth.canSee('portfolios') ? '<a class="nav-link" data-nav="portfolios" href="#portfolios">📊 <span>المحافظ</span></a>' : ''}
         ${!auth || auth.canSee('workbench') ? '<a class="nav-link" data-nav="workbench" href="#workbench">🛠 <span>الورشة</span></a>' : ''}
@@ -208,7 +226,7 @@ function renderShellHeader(rootHeader) {
   /* الحالة النشطة لروابط التنقل (مبدأ Visibility of System Status) */
   const markActiveNav = () => {
     const KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
-                  project:'portfolios', workbench:'workbench' };
+                  project:'portfolios', workbench:'workbench', councils:'councils', orbit:'orbit' };
     const current = KEY[(location.hash.slice(1) || APP.default_view).split('?')[0]] || '';
     rootHeader.querySelectorAll('.nav-link').forEach(a => {
       const active = a.dataset.nav === current;
@@ -322,6 +340,16 @@ async function openUsersModal() {
 
   if (!users.length) { toastError('لا يوجد مستخدمون بعد'); return; }
 
+  /* v6.2: صلاحيات المجالس (بلا اختيار = كل المجالس) */
+  const councils = store.councilsEnabled ? store.councils : [];
+  let access = [];
+  if (councils.length > 1 && store.adapter.listCouncilAccess) {
+    try { access = await store.adapter.listCouncilAccess(); }
+    catch (e) { console.warn('council access unavailable:', e.message); }
+  }
+  const councilsOf = (uid) => access.filter(a => a.user_id === uid).map(a => a.council_id).sort();
+  const councilOpts = councils.map(c => ({ value: c.id, label: `${c.icon || '🏛'} ${c.name_ar}` }));
+
   const roleOpts = Object.entries(ROLE_LABELS).map(([v, l]) => ({ value: v, label: l }));
   const VIEW_PRESETS = {
     all:             { label:'كل الصفحات',        views:null },
@@ -353,7 +381,14 @@ async function openUsersModal() {
       type: 'select',
       value: presetOf(u.allowed_views),
       options: viewOpts
-    }
+    },
+    ...(councilOpts.length > 1 && u.role !== 'owner' ? [{
+      name: u.user_id + '::councils',
+      label: '↳ المجالس المتاحة (بلا تحديد = الكل)',
+      type: 'checks',
+      value: councilsOf(u.user_id),
+      options: councilOpts
+    }] : [])
   ]);
 
   openForm({
@@ -366,7 +401,13 @@ async function openUsersModal() {
         const v = data[u.user_id + '::views'];
         return v && v !== presetOf(u.allowed_views);
       });
-      if (!roleChanges.length && !viewChanges.length) { toastSuccess('لا تغييرات'); return; }
+      const councilChanges = users.filter(u => {
+        const v = data[u.user_id + '::councils'];
+        if (!v) return false;
+        const norm = v.length === councilOpts.length ? [] : [...v].sort();
+        return norm.join('|') !== councilsOf(u.user_id).join('|');
+      });
+      if (!roleChanges.length && !viewChanges.length && !councilChanges.length) { toastSuccess('لا تغييرات'); return; }
       try {
         for (const u of roleChanges) {
           await store.adapter.setUserRole(u.user_id, data[u.user_id]);
@@ -383,7 +424,17 @@ async function openUsersModal() {
             summary_ar: `صفحات ${u.email}: ${preset.label}`
           });
         }
-        toastSuccess(`تم الحفظ (${roleChanges.length + viewChanges.length} تغيير)`);
+        for (const u of councilChanges) {
+          const v = data[u.user_id + '::councils'];
+          const ids = v.length === councilOpts.length ? [] : v;
+          await store.adapter.setUserCouncils(u.user_id, ids);
+          const names = ids.length ? councils.filter(c => ids.includes(c.id)).map(c => c.name_ar).join('، ') : 'كل المجالس';
+          await store.logAudit({
+            action: 'councils_change', entity_type: 'user', entity_id: u.user_id,
+            summary_ar: `مجالس ${u.email}: ${names}`
+          });
+        }
+        toastSuccess(`تم الحفظ (${roleChanges.length + viewChanges.length + councilChanges.length} تغيير)`);
       } catch (e) { toastError('فشل: ' + e.message); }
     }
   });
@@ -522,6 +573,14 @@ function closeAuditModal() {
   if (bd) bd.dataset.open = 'false';
 }
 
+/* v6.1: عنوان الترويسة = المجلس الحالي (يُحدَّث دون إعادة رسم الترويسة) */
+function syncCouncilTitle() {
+  const el = document.getElementById('app-title');
+  const name = store?.currentCouncil?.name_ar || APP.name_ar;
+  if (el && el.textContent !== name) el.textContent = name;
+  document.title = name;
+}
+
 function setConn(state, text) {
   const conn = document.getElementById('conn');
   if (!conn) return;
@@ -632,13 +691,26 @@ async function boot() {
     }
   }
 
+  /* v6.1: مع وجود أكثر من مجلس تكون صفحة المجالس هي البداية */
+  if (!location.hash && !window.__INITIAL_VIEW && store.councils.length > 1) {
+    location.hash = 'councils';
+  }
+
   /* Initial route */
   router.init(appRoot);
+  initCommandPalette(store, router);
+
+  /* v6.6: ربط الخطط المنشأة في المخطِّط تلقائياً عند الإقلاع وعند العودة للتبويب */
+  const linkPending = () => resolvePendingPlans(store).then(n => { if (n) router.refresh(); });
+  linkPending();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) linkPending(); });
 
   /* v5.6: شارة المقترحات المعلّقة (للمالك) + تحديث دوري خفيف */
   if (auth?.isOwner) {
     refreshPendingBadge();
-    setInterval(refreshPendingBadge, 60000);
+    /* v6.0: لا استطلاع أثناء إخفاء التبويب؛ تحديث فوري عند العودة */
+    setInterval(() => { if (!document.hidden) refreshPendingBadge(); }, 60000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPendingBadge(); });
   }
 
   /* Realtime (v4.3) — تحديث حي بين الأجهزة */

@@ -84,6 +84,10 @@ function collectFormData() {
   modalEl.querySelectorAll('[data-name]').forEach(inp => {
     out[inp.dataset.name] = inp.value.trim ? inp.value.trim() : inp.value;
   });
+  /* v6.2: حقول الاختيار المتعدد → مصفوفة القيم المؤشَّرة */
+  modalEl.querySelectorAll('[data-checks]').forEach(box => {
+    out[box.dataset.checks] = [...box.querySelectorAll('input:checked')].map(i => i.value);
+  });
   return out;
 }
 
@@ -125,6 +129,11 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
         return `<option value="${escapeAttr(v)}"${sel}>${escapeText(l)}</option>`;
       }).join('');
       inputHtml = `<select data-name="${escapeAttr(f.name)}">${opts}</select>`;
+    } else if (f.type === 'checks') {
+      const chosen = new Set((Array.isArray(f.value) ? f.value : []).map(String));
+      inputHtml = `<div class="field-checks" data-checks="${escapeAttr(f.name)}">${
+        (f.options || []).map(o => `<label class="check-chip"><input type="checkbox" value="${escapeAttr(o.value)}"${chosen.has(String(o.value)) ? ' checked' : ''}> ${escapeText(o.label)}</label>`).join('')
+      }</div>`;
     } else if (f.type === 'textarea') {
       inputHtml = `<textarea data-name="${escapeAttr(f.name)}" placeholder="${escapeAttr(f.placeholder||'')}">${escapeText(val)}</textarea>`;
     } else if (f.type === 'date') {

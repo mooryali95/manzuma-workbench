@@ -6,9 +6,88 @@
 
 import { escapeText } from '../utils.js';
 import { openForm } from './modal.js';
-import { toastSuccess, toastError } from './toast.js';
+import { toastSuccess, toastError, toastInfo } from './toast.js';
 
 const PLANNER_URL = 'https://planner.sunkvalue.com';
+const PENDING_KEY = 'manzuma.pendingPlans';
+const PENDING_TTL = 7 * 86400000;
+
+/* ─── إنشاء خطة لمشروع مع ربط تلقائي (v6.6) ───────────────────────
+   المخطِّط مصدر حقيقة الخطط ولا نكتب في جدوله. لذلك:
+   1) نفتح المخطِّط ونمرّر اسم المشروع ومعرّفه في الرابط
+   2) نحفظ «ربطاً معلّقاً» محلياً
+   3) عند العودة للتبويب نبحث عن خطة جديدة بنفس الاسم غير مربوطة
+      فنربطها تلقائياً. التطابق يجب أن يكون وحيداً، وإلا نترك الاختيار للمستخدم. */
+const normName = (s) => String(s ?? '').trim().replace(/\s+/g, ' ')
+  .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652]/g, '');
+
+function readPending() {
+  try {
+    const list = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]');
+    return list.filter(p => p && p.itemId && Date.now() - p.at < PENDING_TTL);
+  } catch { return []; }
+}
+function writePending(list) {
+  try { localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch {}
+}
+function findItem(store, id) {
+  for (const tb of ['projects', 'initiatives', 'products']) {
+    const item = (store.full?.[tb] || []).find(r => String(r.id) === String(id));
+    if (item) return { tb, item };
+  }
+  return null;
+}
+
+export function createPlanFor(store, item) {
+  const name = String(item.name || '').trim();
+  const list = readPending().filter(p => String(p.itemId) !== String(item.id));
+  list.push({ itemId: String(item.id), name, at: Date.now() });
+  writePending(list);
+  const qs = `new=1&name=${encodeURIComponent(name)}&ref=manzuma&item=${encodeURIComponent(item.id)}`;
+  window.open(`${PLANNER_URL}#${qs}`, '_blank');
+  toastInfo(`أنشئ الخطة في المخطِّط باسم «${name}»، وستُربط بالمشروع تلقائياً عند عودتك`, 6000);
+}
+
+export function pendingPlanFor(item) {
+  return readPending().find(p => String(p.itemId) === String(item.id)) || null;
+}
+
+/* يُستدعى عند الإقلاع وعند العودة للتبويب. يعيد عدد ما رُبط. */
+let resolving = false;
+export async function resolvePendingPlans(store) {
+  const pending = readPending();
+  if (!pending.length || resolving || !store.canWrite || !store.adapter.listPlans) { writePending(pending); return 0; }
+  resolving = true;
+  let linked = 0;
+  try {
+    const plans = await store.adapter.listPlans();
+    const taken = new Set();
+    for (const tb of ['projects', 'initiatives', 'products']) {
+      for (const r of store.full?.[tb] || []) if (r.planner_project_id) taken.add(String(r.planner_project_id));
+    }
+    const keep = [];
+    for (const p of pending) {
+      const found = findItem(store, p.itemId);
+      if (!found || found.item.is_active === false || found.item.planner_project_id) continue;   /* انتهى أمره */
+      const matches = plans.filter(pl => !taken.has(String(pl.id)) && normName(pl.name) === normName(p.name));
+      if (matches.length === 1) {
+        await store.actUpdate(found.tb, found.item.id, { planner_project_id: matches[0].id },
+          `ربط خطة «${matches[0].name}» تلقائياً`);
+        taken.add(String(matches[0].id));
+        linked++;
+        toastSuccess(`رُبطت خطة «${matches[0].name}» بالمشروع تلقائياً`);
+      } else {
+        if (matches.length > 1) toastInfo(`وُجدت ${matches.length} خطط بالاسم «${p.name}»، اختر الصحيحة من «ربط خطة»`, 6000);
+        keep.push(p);
+      }
+    }
+    writePending(keep);
+    if (linked) await store.loadPlans();
+  } catch (e) {
+    console.warn('pending plans:', e.message);
+  } finally { resolving = false; }
+  return linked;
+}
 
 /* ── فتح المخطط في تبويب جديد ── */
 export function openInPlanner(planId) {
@@ -23,18 +102,8 @@ export async function openLinkPlanModal(store, item, onDone) {
   catch (e) { toastError('تعذّر جلب الخطط: ' + e.message); return; }
 
   if (!plans.length) {
-    openForm({
-      title: '📋 ربط خطة',
-      fields: [],
-      html: `<div style="text-align:center;padding:20px;color:var(--ink-3)">
-        <div style="font-size:32px;margin-bottom:12px">📋</div>
-        <div style="font-weight:700;margin-bottom:8px">لا توجد خطط في المخطط بعد</div>
-        <div style="font-size:var(--fs-xs)">أنشئ خطة في مُخطِّط بصيرة أولاً، وستظهر هنا تلقائياً.</div>
-        <button class="btn sm" style="margin-top:14px" onclick="window.open('${PLANNER_URL}','_blank')">🔗 فتح المخطط</button>
-      </div>`,
-      confirmLabel: 'إغلاق',
-      confirm: () => {}
-    });
+    /* لا خطط بعد: أنشئ واحدة لهذا المشروع مع ربط تلقائي عند العودة */
+    createPlanFor(store, item);
     return;
   }
 
@@ -58,8 +127,10 @@ export async function openLinkPlanModal(store, item, onDone) {
     confirm: async (data) => {
       const planId = data.plan_id || null;
       try {
+        store.assertWrite();
         await store.adapter.linkPlan(item.id, planId);
         item.planner_project_id = planId;
+        store.loadPlans();
         toastSuccess(planId ? 'تم ربط الخطة' : 'أُزيل الربط');
         if (onDone) onDone();
       } catch (e) { toastError('فشل الربط: ' + e.message); return false; }
@@ -73,9 +144,14 @@ export async function renderPlanView(container, store, item) {
     container.innerHTML = `
       <div class="plan-empty">
         <span>📋</span> لا توجد خطة مربوطة
-        <button class="btn sm plan-link-btn" id="plan-link-btn">🔗 ربط خطة</button>
-        <button class="btn sm" onclick="window.open('${PLANNER_URL}','_blank')">➕ أنشئ خطة جديدة</button>
+        ${store.canWrite ? '<button class="btn sm plan-link-btn" id="plan-link-btn">🔗 ربط خطة</button>' : ''}
+        ${store.canWrite ? `<button class="btn sm primary" id="plan-create-btn">➕ ${pendingPlanFor(item) ? 'متابعة إنشاء الخطة' : 'أنشئ خطة لهذا المشروع'}</button>` : ''}
+        ${pendingPlanFor(item) ? '<span class="plan-pending">بانتظار إنشاء الخطة في المخطِّط، ستُربط تلقائياً</span>' : ''}
       </div>`;
+    container.querySelector('#plan-create-btn')?.addEventListener('click', () => {
+      createPlanFor(store, item);
+      renderPlanView(container, store, item);
+    });
     container.querySelector('#plan-link-btn')?.addEventListener('click', () =>
       openLinkPlanModal(store, item, () => renderPlanView(container, store, item)));
     return;
@@ -127,7 +203,7 @@ export async function renderPlanView(container, store, item) {
       <span class="plan-meta tnum">${tasks.length} مهمة · ${summaryPct}% إنجاز</span>
       <span class="plan-actions">
         <button class="btn sm" id="plan-open">🔗 فتح في المخطط</button>
-        <button class="btn sm" id="plan-relink">⚙ تغيير الخطة</button>
+        ${store.canWrite ? '<button class="btn sm" id="plan-relink">⚙ تغيير الخطة</button>' : ''}
       </span>
     </div>
     <div class="plan-table-wrap">

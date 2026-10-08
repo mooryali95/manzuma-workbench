@@ -766,3 +766,32 @@ body[data-wb-role="viewer"] [data-edit]{
 }
 
 .assess-score-box{ text-align:center; margin-top:8px; }
+
+/* v6.2: حقل الاختيار المتعدد */
+.field-checks{ display:flex; flex-wrap:wrap; gap:6px; }
+.check-chip{ display:inline-flex; align-items:center; gap:6px; font-size:var(--fs-xs); color:var(--ink-2);
+  background:var(--softer); border:1px solid var(--line); border-radius:var(--r-pill); padding:5px 10px; cursor:pointer; }
+.check-chip:has(input:checked){ background:var(--gold-bg); border-color:var(--gold-mid); color:var(--ink-1); }
+.check-chip input{ margin:0; accent-color:var(--gold-icon); }
+
+/* v6.2: البحث السريع (Ctrl+K) */
+.cmdk-backdrop{ position:fixed; inset:0; z-index:1200; background:rgba(26,24,21,.38); backdrop-filter:blur(3px);
+  display:flex; justify-content:center; align-items:flex-start; padding:12vh 16px 16px; }
+.cmdk-backdrop[hidden]{ display:none; }
+.cmdk{ width:min(640px, 100%); background:var(--paper); border-radius:var(--r-lg); box-shadow:var(--shadow-3);
+  border:1px solid var(--line); overflow:hidden; display:flex; flex-direction:column; max-height:70vh; }
+.cmdk-input{ border:0; border-bottom:1px solid var(--line); padding:16px 18px; font:inherit; font-size:var(--fs-lg);
+  background:transparent; color:var(--ink-1); outline:none; }
+.cmdk-list{ overflow-y:auto; padding:6px; }
+.cmdk-row{ display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; gap:10px;
+  padding:9px 12px; border-radius:var(--r-md); cursor:pointer; }
+.cmdk-row.on, .cmdk-row:hover{ background:var(--gold-bg); }
+.cmdk-name{ font-size:var(--fs-md); color:var(--ink-1); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cmdk-kind{ font-size:var(--fs-2xs); color:var(--ink-3); background:var(--soft); padding:2px 8px; border-radius:var(--r-pill); }
+.cmdk-sub{ font-size:var(--fs-2xs); color:var(--ink-3); white-space:nowrap; }
+.cmdk-empty{ padding:24px; text-align:center; color:var(--ink-3); font-size:var(--fs-sm); }
+.cmdk-foot{ border-top:1px solid var(--line); padding:8px 14px; font-size:var(--fs-2xs); color:var(--ink-3); }
+.cmdk-foot kbd{ font:inherit; background:var(--soft); border:1px solid var(--line); border-radius:4px; padding:0 5px; margin:0 2px; }
+.btn-search{ display:inline-flex; align-items:center; gap:8px; }
+.btn-search kbd{ font:inherit; font-size:var(--fs-2xs); color:var(--ink-3); background:var(--soft); border-radius:4px; padding:0 5px; }
+@media (max-width:640px){ .cmdk-row{ grid-template-columns:auto 1fr auto; } .cmdk-sub{ display:none; } .btn-search kbd{ display:none; } }

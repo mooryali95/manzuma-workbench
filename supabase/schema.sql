@@ -213,3 +213,11 @@ CREATE INDEX IF NOT EXISTS idx_wb_phases_depends
 -- دور contributor + جدول wb_proposals (RLS: المقترِح يرى مقترحاته، المالك الكل)
 -- RPCs (المالك): wb_approve_proposal / wb_reject_proposal / wb_pending_count
 -- الاعتماد يطبّق العملية على الجدول الفعلي ويسجّل في wb_audit_log.
+
+-- v6.1 (migration: supabase/migrations/v6_1_councils.sql):
+-- wb_councils + council_id على wb_portfolios / wb_concepts / wb_formations
+-- (افتراضي council_manzuma). العناصر والمراحل والتشكيلات ترث المجلس عبر المفهوم.
+
+-- v6.2 (migration: supabase/migrations/v6_2_council_access.sql):
+-- wb_council_access(user_id, council_id) + wb_can_see_council + RPC wb_set_user_councils
+-- سياسات RESTRICTIVE تحصر كل جداول المجلس؛ بلا صفوف = كل المجالس.

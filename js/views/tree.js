@@ -188,11 +188,14 @@ function buildModel(store) {
     const phases = store.phasesOfProject(raw.id);
     const overdue = phases.filter(p =>
       p.status !== 'completed' && p.end_date && p.end_date < t).length;
+    const plan = store.planOf(raw);
     return {
       item: raw,
       phases,
       overdue,
-      progress: phases.length ? projectProgress(store, raw.id) : null,
+      plan,
+      progress: phases.length ? projectProgress(store, raw.id)
+              : (plan ? Number(plan.overall_pct) || 0 : null),
       status: phases.length ? projectStatus(store, raw.id) : 'not_started'
     };
   };
@@ -291,7 +294,7 @@ function drawChart(wrap, model, store, router) {
         <span class="ring-num tnum" data-count="${R.avg}">0</span>
       </div>
       <div class="oc-root-text">
-        <div class="oc-root-name">🏛 ${escapeText(APP.name_ar)}</div>
+        <div class="oc-root-name">${escapeText(store.currentCouncil?.icon || '🏛')} ${escapeText(store.currentCouncil?.name_ar || APP.name_ar)}</div>
         <div class="oc-root-meta">
           <b class="tnum" data-count="${R.total}">0</b> عنصر ·
           <b class="tnum" data-count="${R.phases}">0</b> مرحلة
@@ -538,6 +541,7 @@ function itemRowHtml(n, card, pf, store, hit) {
     ${card.kind === 'incoming' && n.homeConcept
       ? `<span class="tn-tag">↩ ${escapeText(n.homeConcept.name)}</span>` : ''}
     <span class="oc-item-meta tnum">
+      ${n.plan ? '<span title="مربوط بخطة في المخطِّط">📋</span>' : ''}
       ${n.progress !== null ? n.progress + '%' : '—'}
       ${n.overdue ? ` · <b class="late">⚠${n.overdue}</b>` : ''}
     </span>

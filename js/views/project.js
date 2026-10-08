@@ -14,6 +14,7 @@ import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
 import { escapeText, addMonths } from '../utils.js';
+import { renderPlanView } from '../components/planner-view.js';
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
   linkAuditEntry, clickupPanelHtml
@@ -132,6 +133,14 @@ export function renderProjectDetail(root, store, router, params) {
   /* ─── Gantt ─── */
   const ganttContainer = document.createElement('div');
   root.appendChild(ganttContainer);
+
+  /* v6.2: الخطة التفصيلية من مُخطِّط بصيرة (WBS + Gantt) */
+  if (store.adapter.getPlan) {
+    const planSec = document.createElement('section');
+    planSec.className = 'plan-section card';
+    root.appendChild(planSec);
+    renderPlanView(planSec, store, project);
+  }
   renderGantt(ganttContainer, phases, {
     onAddPhase: () => addPhaseModal(store, router, project, root),
     onPhaseClick: (phase) => editPhaseModal(store, router, project, phase, root)

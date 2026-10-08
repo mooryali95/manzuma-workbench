@@ -12,17 +12,70 @@
 
 import { migrate } from './schema.js';
 import { toastSuccess } from './components/toast.js';
+import { APP } from '../config.js';
+
+/* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
+   (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
+export const DEFAULT_COUNCIL = 'council_manzuma';
+const COUNCIL_KEY = 'manzuma.council';
+/* الجداول المحصورة بمجلس؛ ما عداها (الأفراد، الكيانات، السجل…) مشترك */
+const SCOPED = ['portfolios','concepts','products','initiatives','projects',
+                'formations','formation_members','formation_entities','project_phases'];
+const ITEM_TABLES = ['products','initiatives','projects'];
+const KIND_TABLE = { 'منتج':'products', 'مبادرة':'initiatives', 'مشروع':'projects' };
+const DB_TABLE = {
+  wb_portfolios:'portfolios', wb_concepts:'concepts', wb_project_phases:'project_phases',
+  wb_formations:'formations', wb_formation_members:'formation_members',
+  wb_formation_entities:'formation_entities', wb_individuals:'individuals',
+  wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages'
+};
+const rowKey = (table, r) =>
+  table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
+  table === 'formation_entities' ? `${r.formation_id}|${r.entity_id}` :
+  table === 'orbit_stages'       ? String(r.key) : String(r.id);
 
 export class Store {
 
   constructor(adapter) {
     this.adapter = adapter;
-    this.state = null;
+    this.state = null;        /* v6.1: إسقاط المجلس الحالي (ما تقرؤه الواجهات) */
+    this.full = null;         /* v6.1: كل البيانات عبر كل المجالس (مصدر الحقيقة) */
+    this.councilId = DEFAULT_COUNCIL;
     this.baseline = null;     /* snapshot for change tracking */
     this.subscribers = new Set();
     this.lastLocalWriteAt = 0;   /* realtime self-echo suppression */
     this._rtTimer = null;
     this.auth = null;            /* v4.4: AuthManager (null = local mode) */
+    this._idx = null;            /* v6.0: فهارس بحث O(1) تُبنى كسولاً وتُبطل مع كل emit */
+    this._rtPending = false;     /* v6.0: تحديث حي مؤجّل أثناء إخفاء التبويب */
+  }
+
+  /* ─── Indexes (v6.0) ─────────────────────────────────────────
+     المحددات كانت تمسح المصفوفات خطياً لكل استدعاء (O(n×m) في الشجرة).
+     الفهارس تُبنى مرة واحدة لكل حالة وتُبطل عند emit/reload. */
+  invalidate() { this._idx = null; }
+  get idx() {
+    if (this._idx) return this._idx;
+    const s = this.state || {};
+    const byId = (arr) => new Map((arr || []).map(r => [String(r.id), r]));
+    const groupBy = (arr, key) => {
+      const m = new Map();
+      for (const r of (arr || [])) {
+        const k = String(r[key]);
+        let a = m.get(k); if (!a) m.set(k, a = []);
+        a.push(r);
+      }
+      return m;
+    };
+    return this._idx = {
+      concepts:    byId(s.concepts),
+      portfolios:  byId(s.portfolios),
+      individuals: byId(s.individuals),
+      entities:    byId(s.entities),
+      members:     groupBy(s.formation_members, 'formation_id'),
+      formEnts:    groupBy(s.formation_entities, 'formation_id'),
+      phases:      groupBy(s.project_phases, 'item_id')
+    };
   }
 
   /* v4.4: يُستدعى مرة بعد المصادقة الناجحة */
@@ -50,7 +103,8 @@ export class Store {
     const dbTable = ITEM_KIND[table] ? 'wb_items'
                   : ({ concepts:'wb_concepts', portfolios:'wb_portfolios',
                        individuals:'wb_individuals', entities:'wb_entities',
-                       formations:'wb_formations', project_phases:'wb_project_phases' }[table] || table);
+                       formations:'wb_formations', project_phases:'wb_project_phases',
+                       councils:'wb_councils' }[table] || table);
     let payload = op === 'create' ? { ...recordOrId } : { ...patch };
     if (ITEM_KIND[table] && op === 'create') payload.entity_type = ITEM_KIND[table];
     const recordId = op === 'create' ? (recordOrId.id || null) : recordOrId;
@@ -75,7 +129,11 @@ export class Store {
   /* ─── Lifecycle ─────────────────────────────────────────────── */
   async boot() {
     const raw = await this.adapter.loadAll();
-    this.state = migrate(raw);
+    this.full = migrate(raw);
+    try { this.councilId = localStorage.getItem(COUNCIL_KEY) || DEFAULT_COUNCIL; } catch {}
+    if (!this.councils.some(c => c.id === this.councilId)) this.councilId = this.councils[0]?.id || DEFAULT_COUNCIL;
+    this._project();
+    this.loadPlans();   /* v6.2: ملخصات خطط المخطِّط (غير حاجب) */
     /* Hydrate latest baseline snapshot so diffFromBaseline() works
        immediately (loadAll intentionally excludes the heavy JSONB). */
     try {
@@ -92,9 +150,98 @@ export class Store {
 
   async reload() {
     const raw = await this.adapter.loadAll();
-    this.state = migrate(raw);
+    this.full = migrate(raw);
     this.emit();
     return this.state;
+  }
+
+  /* ─── المجالس (v6.1) ─────────────────────────────────────────
+     كل مجلس عالم مستقل: محافظه ومفاهيمه وعناصره ومراحله وتشكيلاته.
+     الأفراد والكيانات مشتركون (الشخص قد يعمل في أكثر من مجلس). */
+  get councilsEnabled() { return Array.isArray(this.full?.councils); }
+  get councils() {
+    const list = (this.full?.councils || []).filter(c => c.is_active !== false)
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    if (!this.councilsEnabled && !list.some(c => c.id === DEFAULT_COUNCIL)) {
+      list.unshift({ id: DEFAULT_COUNCIL, name_ar: APP.name_ar, icon: '🏛', color: '#8B6914', _virtual: true });
+    }
+    return list;
+  }
+  get currentCouncil() {
+    return this.councils.find(c => c.id === this.councilId) || this.councils[0];
+  }
+  setCouncil(id) {
+    if (!this.councils.some(c => c.id === id) || id === this.councilId) return false;
+    this.councilId = id;
+    try { localStorage.setItem(COUNCIL_KEY, id); } catch {}
+    this.emit();
+    return true;
+  }
+  /* إسقاط بيانات مجلس واحد من الكل — يُستخدم للمجلس الحالي ولإحصاءات صفحة المجالس */
+  scopeFor(councilId, src = this.full) {
+    const f = src || {};
+    const mine = (r) => (r.council_id || DEFAULT_COUNCIL) === councilId;
+    const out = { ...f };
+    out.portfolios = (f.portfolios || []).filter(mine);
+    const pfIds = new Set(out.portfolios.map(p => String(p.id)));
+    out.concepts = (f.concepts || []).filter(c =>
+      c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c));
+    const cIds = new Set(out.concepts.map(c => String(c.id)));
+    const itemIn = (i) => cIds.has(String(i.parent_id)) ||
+      (i.portfolio_override_id && pfIds.has(String(i.portfolio_override_id))) ||
+      (!i.parent_id && mine(i));
+    ITEM_TABLES.forEach(t => out[t] = (f[t] || []).filter(itemIn));
+    const iIds = new Set(ITEM_TABLES.flatMap(t => out[t].map(i => String(i.id))));
+    out.project_phases = (f.project_phases || []).filter(p => iIds.has(String(p.item_id)));
+    out.formations = (f.formations || []).filter(x => cIds.has(String(x.concept_id)) || (!x.concept_id && mine(x)));
+    const fIds = new Set(out.formations.map(x => String(x.id)));
+    out.formation_members  = (f.formation_members  || []).filter(m => fIds.has(String(m.formation_id)));
+    out.formation_entities = (f.formation_entities || []).filter(m => fIds.has(String(m.formation_id)));
+    return out;
+  }
+  _project() { if (this.full) this.state = this.scopeFor(this.councilId); }
+  /* السجلات الجذرية الجديدة تُختم بالمجلس الحالي (بعد تطبيق الترحيل فقط) */
+  _stamp(table, record) {
+    if (this.councilsEnabled && ['portfolios','concepts','formations'].includes(table) && record && !record.council_id) {
+      return { ...record, council_id: this.councilId };
+    }
+    return record;
+  }
+  /* المصفوفة الكاملة لجدول (للكتابة) */
+  _arr(table) { return (this.full[table] ??= []); }
+
+  /* ─── مُخطِّط بصيرة (v6.2) ─────────────────────────────────────
+     planner.sunkvalue.com يكتب في نفس القاعدة (planner_projects).
+     نحمّل ملخص كل خطة (الاسم، عدد المهام، نسبة الإنجاز) مرة عند الإقلاع
+     ونعرضها بجانب العناصر المربوطة؛ التفاصيل تُجلب عند فتح المشروع. */
+  async loadPlans() {
+    this.plans = new Map();
+    if (!this.adapter.listPlans) return;
+    try {
+      for (const p of await this.adapter.listPlans()) this.plans.set(String(p.id), p);
+      this.emit();
+    } catch (e) { console.warn('plans unavailable:', e.message); }
+  }
+  /* v6.5: إشارات الخطط للمدار (آخر مَعلَم، المهام الحرجة المتأخرة).
+     تُجلب دفعة واحدة للخطط المربوطة التي لم تُقرأ بعد؛ تعيد true إن جُلب جديد. */
+  async loadPlanSignals(planSignalsFn) {
+    if (!this.adapter.getPlans) return false;
+    this.planSignals ??= new Map();
+    const ids = new Set();
+    for (const tb of ['products', 'initiatives', 'projects']) {
+      for (const i of this.full?.[tb] || []) {
+        if (i.planner_project_id && !this.planSignals.has(String(i.planner_project_id))) ids.add(String(i.planner_project_id));
+      }
+    }
+    if (!ids.size) return false;
+    try {
+      const plans = await this.adapter.getPlans([...ids]);
+      for (const id of ids) this.planSignals.set(id, plans.has(id) ? planSignalsFn(plans.get(id)) : null);
+      return true;
+    } catch (e) { console.warn('plan signals unavailable:', e.message); return false; }
+  }
+  planOf(item) {
+    return item?.planner_project_id ? (this.plans?.get(String(item.planner_project_id)) || null) : null;
   }
 
   /* ─── Subscriptions ─────────────────────────────────────────── */
@@ -103,6 +250,8 @@ export class Store {
     return () => this.subscribers.delete(fn);
   }
   emit() {
+    this._project();
+    this.invalidate();
     this.subscribers.forEach(fn => { try { fn(this.state); } catch(e){ console.error(e); } });
   }
 
@@ -123,14 +272,14 @@ export class Store {
       .filter(f => String(f.concept_id) === String(conceptId));
   }
   membersOfFormation(formationId) {
-    const links = (this.state.formation_members || []).filter(m => m.formation_id === formationId);
-    const map = new Map((this.state.individuals||[]).map(i => [i.id, i]));
-    return links.map(l => map.get(l.individual_id)).filter(Boolean);
+    const { members, individuals } = this.idx;
+    return (members.get(String(formationId)) || [])
+      .map(l => individuals.get(String(l.individual_id))).filter(Boolean);
   }
   entitiesOfFormation(formationId) {
-    const links = (this.state.formation_entities || []).filter(e => e.formation_id === formationId);
-    const map = new Map((this.state.entities||[]).map(e => [e.id, e]));
-    return links.map(l => map.get(l.entity_id)).filter(Boolean);
+    const { formEnts, entities } = this.idx;
+    return (formEnts.get(String(formationId)) || [])
+      .map(l => entities.get(String(l.entity_id))).filter(Boolean);
   }
   productsOfFormation(formationId) {
     /* Products, initiatives AND projects (v4.7) can be linked to a
@@ -147,12 +296,13 @@ export class Store {
     this.assertWrite();
     await this.actUpdate(TBL[oldKindUi], item.id, { entity_type: AR[newKindUi] });
     /* نقل السجل بين السلال في الذاكرة */
-    const arrOld = this.state[TBL[oldKindUi]] || [];
+    const arrOld = this._arr(TBL[oldKindUi]);
     const idx = arrOld.findIndex(p => String(p.id) === String(item.id));
     if (idx > -1) {
       const moved = arrOld.splice(idx, 1)[0];
       moved.entity_type = AR[newKindUi];
-      (this.state[TBL[newKindUi]] ??= []).push(moved);
+      this._arr(TBL[newKindUi]).push(moved);
+      this.emit();
     }
     await this.logAudit({
       action:'item_convert', entity_type:newKindUi, entity_id:String(item.id),
@@ -181,10 +331,10 @@ export class Store {
     return out;
   }
   conceptById(id) {
-    return (this.state.concepts || []).find(c => String(c.id) === String(id)) || null;
+    return this.idx.concepts.get(String(id)) || null;
   }
   portfolioById(id) {
-    return (this.state.portfolios || []).find(p => String(p.id) === String(id)) || null;
+    return this.idx.portfolios.get(String(id)) || null;
   }
   /* portfolio_override_id إن وُجد، وإلا محفظة المفهوم الأم */
   effectivePortfolioId(item) {
@@ -194,17 +344,17 @@ export class Store {
   }
   /* عناصر واردة لمحفظة عبر التجاوز (مفهومها الأم في محفظة أخرى) */
   incomingItemsOfPortfolio(pfId) {
+    const target = String(pfId);
     return this.allItems().filter(i => {
-      if (!i.portfolio_override_id || String(i.portfolio_override_id) !== String(pfId)) return false;
+      if (!i.portfolio_override_id || String(i.portfolio_override_id) !== target) return false;
       const home = this.conceptById(i.parent_id)?.portfolio_id;
-      return String(home) !== String(pfId);
+      return String(home) !== target;
     });
   }
 
   phasesOfProject(projectId) {
-    return (this.state.project_phases || [])
-      .filter(p => String(p.item_id) === String(projectId))
-      .sort((a,b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+    return (this.idx.phases.get(String(projectId)) || [])
+      .slice().sort((a,b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   }
   childrenOf(parentId) {
     /* All bot_entities whose parent is this id, of any kind */
@@ -226,13 +376,13 @@ export class Store {
 
   /* ─── Actions: create / update / remove ─────────────────────── */
   async actCreate(table, record, summary) {
+    record = this._stamp(table, record);
     if (await this._maybePropose('create', table, record, null, summary)) return null;
     this.assertWrite();
     this.markLocalWrite();
     const row = await this.adapter.create(table, record);
     if (row) {
-      this.state[table] ??= [];
-      this.state[table].push(row);
+      this._arr(table).push(row);
       this.emit();
     }
     return row;
@@ -243,7 +393,7 @@ export class Store {
     this.markLocalWrite();
     const row = await this.adapter.update(table, id, patch);
     if (row) {
-      const arr = this.state[table] || [];
+      const arr = this._arr(table);
       const idx = arr.findIndex(r => String(r.id) === String(id));
       if (idx > -1) arr[idx] = { ...arr[idx], ...row };
       this.emit();
@@ -256,11 +406,11 @@ export class Store {
     await this.adapter.remove(table, id);
     if (['concepts','products','initiatives','projects'].includes(table)) {
       /* soft delete — mark inactive in local cache */
-      const arr = this.state[table] || [];
+      const arr = this._arr(table);
       const idx = arr.findIndex(r => String(r.id) === String(id));
       if (idx > -1) arr[idx].is_active = false;
     } else {
-      this.state[table] = (this.state[table] || []).filter(r => String(r.id) !== String(id));
+      this.full[table] = this._arr(table).filter(r => String(r.id) !== String(id));
     }
     this.emit();
     return true;
@@ -273,9 +423,8 @@ export class Store {
     if (this.adapter.addMember) {
       await this.adapter.addMember(formationId, individualId);
     }
-    this.state.formation_members ??= [];
-    if (!this.state.formation_members.find(m => m.formation_id === formationId && m.individual_id === individualId)) {
-      this.state.formation_members.push({ formation_id:formationId, individual_id:individualId });
+    if (!this._arr('formation_members').find(m => m.formation_id === formationId && m.individual_id === individualId)) {
+      this.full.formation_members.push({ formation_id:formationId, individual_id:individualId });
     }
     this.emit();
   }
@@ -285,7 +434,7 @@ export class Store {
     if (this.adapter.removeMember) {
       await this.adapter.removeMember(formationId, individualId);
     }
-    this.state.formation_members = (this.state.formation_members || [])
+    this.full.formation_members = this._arr('formation_members')
       .filter(m => !(m.formation_id === formationId && m.individual_id === individualId));
     this.emit();
   }
@@ -295,9 +444,8 @@ export class Store {
     if (this.adapter.addFormationEntity) {
       await this.adapter.addFormationEntity(formationId, entityId);
     }
-    this.state.formation_entities ??= [];
-    if (!this.state.formation_entities.find(e => e.formation_id === formationId && e.entity_id === entityId)) {
-      this.state.formation_entities.push({ formation_id:formationId, entity_id:entityId });
+    if (!this._arr('formation_entities').find(e => e.formation_id === formationId && e.entity_id === entityId)) {
+      this.full.formation_entities.push({ formation_id:formationId, entity_id:entityId });
     }
     this.emit();
   }
@@ -307,7 +455,7 @@ export class Store {
     if (this.adapter.removeFormationEntity) {
       await this.adapter.removeFormationEntity(formationId, entityId);
     }
-    this.state.formation_entities = (this.state.formation_entities || [])
+    this.full.formation_entities = this._arr('formation_entities')
       .filter(e => !(e.formation_id === formationId && e.entity_id === entityId));
     this.emit();
   }
@@ -318,22 +466,84 @@ export class Store {
      2.5s are treated as self-echo and ignored. */
   async startRealtime(onRemoteChange) {
     if (!this.adapter.subscribe) return false;
-    const ok = await this.adapter.subscribe(() => {
-      if (Date.now() - this.lastLocalWriteAt < 2500) return;  /* own echo */
+    /* v6.1: تحديث تزايدي — يُطبَّق السجل المتغيّر وحده بدل إعادة تحميل
+       الجداول كلها. التطبيق idempotent فصدى كتابات هذا التبويب لا يغيّر شيئاً.
+       الدفعات تُجمع وتُرسم مرة واحدة؛ التبويب المخفي يؤجل الرسم لحين العودة. */
+    const flush = () => {
+      if (document.hidden) { this._rtPending = true; return; }
+      this._rtPending = false;
+      this.emit();
+      onRemoteChange?.();
+    };
+    const ok = await this.adapter.subscribe((payload) => {
+      let changed;
+      try { changed = this.applyRemote(payload); }
+      catch (e) { console.warn('realtime patch failed, full reload:', e.message); changed = null; }
+      if (changed === false) return;              /* صدى أو لا جديد */
       clearTimeout(this._rtTimer);
       this._rtTimer = setTimeout(async () => {
-        try {
-          await this.reload();
-          onRemoteChange?.();
-        } catch (e) { console.warn('realtime reload failed:', e.message); }
-      }, 600);
+        if (changed === null) {                   /* حدث غير معروف: تحميل كامل احتياطي */
+          try { const raw = await this.adapter.loadAll(); this.full = migrate(raw); }
+          catch (e) { console.warn('realtime reload failed:', e.message); return; }
+        }
+        flush();
+      }, 250);
     });
+    if (ok && !this._rtVisBound) {
+      this._rtVisBound = true;
+      document.addEventListener('visibilitychange', () => {
+        if (!document.hidden && this._rtPending) flush();
+      });
+    }
     return ok;
+  }
+
+  /* يطبّق حدث postgres_changes على this.full.
+     يعيد true إن تغيّر شيء، false إن لم يتغيّر، null إن تعذّر فهمه. */
+  applyRemote(payload) {
+    const db = payload?.table;
+    const ev = payload?.eventType;
+    const nw = payload?.new && Object.keys(payload.new).length ? payload.new : null;
+    const old = payload?.old && Object.keys(payload.old).length ? payload.old : null;
+    if (!db || !ev) return null;
+
+    if (db === 'wb_items') {
+      const id = String((nw || old)?.id ?? '');
+      if (!id) return null;
+      let prev = null;
+      for (const t of ITEM_TABLES) {
+        const arr = this._arr(t);
+        const i = arr.findIndex(r => String(r.id) === id);
+        if (i > -1) { prev = arr[i]; arr.splice(i, 1); }
+      }
+      const keep = ev !== 'DELETE' && nw && nw.is_active !== false && KIND_TABLE[nw.entity_type];
+      if (keep) this._arr(KIND_TABLE[nw.entity_type]).push(prev ? { ...prev, ...nw } : nw);
+      return !(keep && prev && JSON.stringify(prev) === JSON.stringify({ ...prev, ...nw }));
+    }
+
+    const table = DB_TABLE[db];
+    if (!table) return null;
+    const arr = this._arr(table);
+    const ref = nw || old;
+    if (!ref) return null;
+    const key = rowKey(table, ref);
+    const i = arr.findIndex(r => rowKey(table, r) === key);
+    if (ev === 'DELETE' || (table === 'concepts' && nw?.is_active === false)) {
+      if (i === -1) return false;
+      arr.splice(i, 1);
+      return true;
+    }
+    if (!nw) return null;
+    if (i === -1) { arr.push(nw); return true; }
+    const merged = { ...arr[i], ...nw };
+    if (JSON.stringify(arr[i]) === JSON.stringify(merged)) return false;
+    arr[i] = merged;
+    return true;
   }
 
   /* ─── Export / Import (v4.3) ────────────────────────────────── */
   exportSnapshot() {
-    const data = structuredClone(this.state);
+    const data = structuredClone(this.full);   /* v6.1: كل المجالس */
     delete data.baselines;   /* history stays server-side */
     delete data.audit_log;
     return {
@@ -365,11 +575,10 @@ export class Store {
       created_at: new Date().toISOString()
     });
     if (row) {
-      this.state.audit_log ??= [];
-      this.state.audit_log.unshift(row);
-      if (this.state.audit_log.length > 200) {
-        this.state.audit_log.length = 200;
-      }
+      const log = this._arr('audit_log');
+      log.unshift(row);
+      if (log.length > 200) log.length = 200;
+      this.state.audit_log = log;
     }
     return row;
   }
@@ -377,13 +586,12 @@ export class Store {
   /* ─── Baseline ──────────────────────────────────────────────── */
   async setBaseline(name='', description='') {
     this.assertWrite();
-    const snapshot = structuredClone(this.state);
+    const snapshot = structuredClone(this.full);   /* v6.1: لقطة شاملة؛ المقارنة تُحصر بالمجلس */
     delete snapshot.baselines;
     delete snapshot.audit_log;
     const bl = await this.adapter.saveBaseline(name || ('Baseline ' + new Date().toLocaleDateString('ar-SA')), snapshot, description);
     this.baseline = snapshot;
-    this.state.baselines ??= [];
-    this.state.baselines.unshift({ id: bl.id, name: bl.name, description: bl.description, created_at: bl.created_at });
+    this._arr('baselines').unshift({ id: bl.id, name: bl.name, description: bl.description, created_at: bl.created_at });
     this.emit();
     return bl;
   }
@@ -392,9 +600,10 @@ export class Store {
   diffFromBaseline() {
     if (!this.baseline) return [];
     const changes = [];
+    const baseScoped = this.scopeFor(this.councilId, this.baseline);
     const tables = ['concepts','products','initiatives','projects','formations','individuals','entities','project_phases'];
     for (const t of tables) {
-      const base = new Map((this.baseline[t] || []).map(x => [String(x.id), x]));
+      const base = new Map((baseScoped[t] || []).map(x => [String(x.id), x]));
       const curr = new Map((this.state[t] || []).map(x => [String(x.id), x]));
       /* additions */
       for (const [id, row] of curr) {

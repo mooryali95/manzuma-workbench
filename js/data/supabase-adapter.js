@@ -37,7 +37,8 @@ const TBL = {
   project_phases:     'wb_project_phases',
   audit_log:          'wb_audit_log',
   baselines:          'wb_baselines',
-  concepts:           'wb_concepts'
+  concepts:           'wb_concepts',
+  councils:           'wb_councils'    /* v6.1 */
 };
 
 /* Item categories share wb_items; entity_type distinguishes them */
@@ -62,6 +63,8 @@ export class SupabaseAdapter extends DataAdapter {
 
   async loadAll() {
     const c = this.client;
+    const councilsP = c.from('wb_councils').select('*').order('sort_order');   /* بالتوازي */
+    const stagesP = c.from('wb_orbit_stages').select('*').order('sort_order');  /* v6.4 */
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -86,6 +89,12 @@ export class SupabaseAdapter extends DataAdapter {
     ].find(r => r.error);
     if (failed) throw new Error('Load failed: ' + failed.error.message);
 
+    /* v6.1: المجالس — اختيارية حتى يُطبَّق ترحيلها؛ غيابها لا يكسر الإقلاع */
+    const councils = await councilsP;
+    this.hasCouncils = !councils.error;
+    const stages = await stagesP;
+    this.hasStages = !stages.error;
+
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
 
@@ -102,7 +111,9 @@ export class SupabaseAdapter extends DataAdapter {
       projects:           by('مشروع'),
       project_phases:     phases.data || [],
       audit_log:          auditLog.data || [],
-      baselines:          baselines.data || []
+      baselines:          baselines.data || [],
+      councils:           this.hasCouncils ? (councils.data || []) : undefined,
+      orbit_stages:       this.hasStages ? (stages.data || []) : undefined
     };
   }
 
@@ -232,6 +243,25 @@ export class SupabaseAdapter extends DataAdapter {
     return true;
   }
 
+  /* ─── محطات المدار (v6.4) ─── */
+  async saveOrbitStages(stages, moves) {
+    const { error } = await this.client.rpc('wb_orbit_save_stages', { stages, moves });
+    if (error) throw error;
+    return true;
+  }
+
+  /* ─── صلاحيات المجالس (v6.2) ─── */
+  async listCouncilAccess() {
+    const { data, error } = await this.client.from('wb_council_access').select('user_id, council_id');
+    if (error) throw error;
+    return data || [];
+  }
+  async setUserCouncils(userId, councils) {
+    const { error } = await this.client.rpc('wb_set_user_councils', { target: userId, councils });
+    if (error) throw error;
+    return true;
+  }
+
   /* ─── Planner Integration (v5.9) ────────────────────────────── */
   async listPlans() {
     const { data, error } = await this.client.rpc('wb_list_plans');
@@ -243,6 +273,13 @@ export class SupabaseAdapter extends DataAdapter {
       .from('planner_projects').select('data').eq('id', planId).single();
     if (error) throw error;
     return data?.data || null;
+  }
+  /* v6.5: قراءة دفعة خطط في استعلام واحد (للمدار) */
+  async getPlans(ids) {
+    if (!ids.length) return new Map();
+    const { data, error } = await this.client.from('planner_projects').select('id, data').in('id', ids);
+    if (error) throw error;
+    return new Map((data || []).map(r => [String(r.id), r.data]));
   }
   async linkPlan(itemId, planId) {
     const { error } = await this.client
@@ -310,7 +347,9 @@ export class SupabaseAdapter extends DataAdapter {
     const tables = [
       'wb_portfolios','wb_concepts','wb_items','wb_project_phases',
       'wb_formations','wb_formation_members','wb_formation_entities',
-      'wb_individuals','wb_entities'
+      'wb_individuals','wb_entities',
+      ...(this.hasCouncils ? ['wb_councils'] : []),
+      ...(this.hasStages ? ['wb_orbit_stages'] : [])
     ];
     let ch = this.client.channel('wb-realtime');
     for (const table of tables) {
