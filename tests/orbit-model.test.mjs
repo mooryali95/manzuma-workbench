@@ -77,3 +77,21 @@ test('محطات مخصّصة: التقدير بالموضع، والأخيرة 
     assert.equal(resolveStage({ orbit_stage: 'review' }).stage, 'review');
   } finally { applyStages(null); }
 });
+
+test('إشارات الخطة: آخر مَعلَم مكتمل يقصّر أيام الوقوف، والحرجة المتأخرة تُعدّ', async () => {
+  const { planSignals } = await import('../js/orbit-model.js');
+  const plan = { tasks: [
+    { name: 'مرحلة', level: 0 },
+    { name: 'م1', level: 1, milestone: true, percent: 100, finish: '2026-09-20' },
+    { name: 'م2', level: 1, milestone: true, percent: 100, finish: '2026-10-03' },
+    { name: 'م3', level: 1, milestone: true, percent: 0, finish: '2026-10-05' },
+    { name: 'ح1', level: 1, critical: true, percent: 40, finish: '2026-10-01' },
+    { name: 'ح2', level: 1, critical: true, percent: 100, finish: '2026-10-01' },
+    { name: 'ح3', level: 1, critical: true, percent: 0, finish: '2026-12-01' } ] };
+  const sig = planSignals(plan, NOW);
+  assert.deepEqual(sig, { lastMilestone: '2026-10-03', criticalLate: 1 });
+  const base = { id: 1, name: 'س', orbit_stage: 'execute', planner_project_id: 'p' };
+  assert.equal(toInitiative({ ...base, orbit_stage_at: ago(30) }, { tb: 'projects', sector: 's', planSignal: sig }, NOW).days, 5);
+  assert.equal(toInitiative({ ...base, orbit_stage_at: ago(2) }, { tb: 'projects', sector: 's', planSignal: sig }, NOW).days, 2);
+  assert.equal(planSignals(null).criticalLate, 0);
+});

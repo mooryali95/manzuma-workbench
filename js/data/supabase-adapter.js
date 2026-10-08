@@ -274,6 +274,13 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return data?.data || null;
   }
+  /* v6.5: قراءة دفعة خطط في استعلام واحد (للمدار) */
+  async getPlans(ids) {
+    if (!ids.length) return new Map();
+    const { data, error } = await this.client.from('planner_projects').select('id, data').in('id', ids);
+    if (error) throw error;
+    return new Map((data || []).map(r => [String(r.id), r.data]));
+  }
   async linkPlan(itemId, planId) {
     const { error } = await this.client
       .from('wb_items').update({ planner_project_id: planId }).eq('id', itemId);

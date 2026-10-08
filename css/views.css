@@ -1106,3 +1106,9 @@
 .ob-st-moves select{ font:inherit; padding:6px 8px; border:1px solid var(--line-strong); border-radius:var(--r-sm); }
 .ob-card.still{ animation:none; }
 .ob-stages [data-add]{ justify-self:start; }
+/* v6.5: إشارات الخطة */
+.ob-dot .crit-badge{ fill:var(--ob-late); stroke:#fff; stroke-width:1.2; }
+.ob-legend .sw.crit{ width:7px; height:7px; background:var(--ob-late); }
+.ob-card-signals{ display:flex; flex-wrap:wrap; gap:6px 16px; font-size:var(--fs-xs); color:var(--ink-2);
+  background:var(--softest); border:1px solid var(--line); border-radius:var(--r-md); padding:10px 12px; }
+.ob-card-signals .warn b{ color:var(--ob-late); }

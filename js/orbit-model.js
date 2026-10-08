@@ -47,11 +47,35 @@ export function resolveStage(item, phases = [], hasPlan = false) {
   return { stage, estimated: true };
 }
 
+/* إشارات الخطة من المخطِّط (قراءة فقط):
+   آخر مَعلَم اكتمل وتاريخه، وعدد المهام الحرجة المتأخرة (إنذار مبكر) */
+export function planSignals(plan, now = Date.now()) {
+  const tasks = plan?.tasks || [];
+  const today = new Date(now).toISOString().slice(0, 10);
+  let lastMilestone = null;
+  let criticalLate = 0;
+  tasks.forEach((t, i) => {
+    const done = (t.percent || 0) >= 100;
+    if (t.milestone && done) {
+      const d = t.finish || t.start;
+      if (d && (!lastMilestone || d > lastMilestone)) lastMilestone = d;
+    }
+    const isSummary = tasks[i + 1] && (tasks[i + 1].level || 0) > (t.level || 0);
+    if (t.critical && !done && !isSummary && t.finish && t.finish < today) criticalLate++;
+  });
+  return { lastMilestone, criticalLate };
+}
+
 /* تحويل عنصر خام إلى مبادرة في القرص */
 export function toInitiative(raw, ctx, now = Date.now()) {
   const { stage, estimated } = resolveStage(raw, ctx.phases || [], !!raw.planner_project_id);
   const decision = (raw.orbit_decision || '').trim() || null;
   const imp = Number(raw.orbit_importance);
+  /* أيام الوقوف: منذ آخر تغيّر في المحطة أو آخر مَعلَم اكتمل في الخطة، أيهما أحدث */
+  const sig = ctx.planSignal || null;
+  const stageAt = raw.orbit_stage_at || raw.updated_at || raw.created_at;
+  const since = sig?.lastMilestone && (!stageAt || new Date(sig.lastMilestone) > new Date(stageAt))
+    ? sig.lastMilestone : stageAt;
   return {
     id: String(raw.id),
     name: raw.name || raw.name_ar || '',
@@ -60,7 +84,9 @@ export function toInitiative(raw, ctx, now = Date.now()) {
     sector: ctx.sector,
     council: ctx.council, portfolio: ctx.portfolio || null, concept: ctx.concept || null,
     stage, estimated,
-    days: daysSince(raw.orbit_stage_at || raw.updated_at || raw.created_at, now),
+    days: daysSince(since, now),
+    lastMilestone: sig?.lastMilestone || null,
+    criticalLate: sig?.criticalLate || 0,
     importance: imp >= 1 && imp <= 3 ? imp : 2,
     decision,
     decisionDays: decision ? daysSince(raw.orbit_decision_at || raw.updated_at, now) : 0,
@@ -142,7 +168,8 @@ export function buildOrbit(store, level, now = Date.now()) {
             color: council.color || '#8B6914', wip: ORBIT.wipDefault, drill: null });
         }
         items.push(toInitiative(raw, { tb, sector, council, portfolio, concept,
-          phases: phasesBy.get(String(raw.id)) || [] }, now));
+          phases: phasesBy.get(String(raw.id)) || [],
+          planSignal: raw.planner_project_id ? store.planSignals?.get(String(raw.planner_project_id)) : null }, now));
       }
     }
   }

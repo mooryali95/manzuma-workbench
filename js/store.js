@@ -222,6 +222,24 @@ export class Store {
       this.emit();
     } catch (e) { console.warn('plans unavailable:', e.message); }
   }
+  /* v6.5: إشارات الخطط للمدار (آخر مَعلَم، المهام الحرجة المتأخرة).
+     تُجلب دفعة واحدة للخطط المربوطة التي لم تُقرأ بعد؛ تعيد true إن جُلب جديد. */
+  async loadPlanSignals(planSignalsFn) {
+    if (!this.adapter.getPlans) return false;
+    this.planSignals ??= new Map();
+    const ids = new Set();
+    for (const tb of ['products', 'initiatives', 'projects']) {
+      for (const i of this.full?.[tb] || []) {
+        if (i.planner_project_id && !this.planSignals.has(String(i.planner_project_id))) ids.add(String(i.planner_project_id));
+      }
+    }
+    if (!ids.size) return false;
+    try {
+      const plans = await this.adapter.getPlans([...ids]);
+      for (const id of ids) this.planSignals.set(id, plans.has(id) ? planSignalsFn(plans.get(id)) : null);
+      return true;
+    } catch (e) { console.warn('plan signals unavailable:', e.message); return false; }
+  }
   planOf(item) {
     return item?.planner_project_id ? (this.plans?.get(String(item.planner_project_id)) || null) : null;
   }

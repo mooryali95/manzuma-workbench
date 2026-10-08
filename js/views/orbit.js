@@ -8,7 +8,7 @@
  */
 
 import { ORBIT, applyStages } from '../orbit-config.js';
-import { buildOrbit, verdict, ageBand, nextSteps, daysAr } from '../orbit-model.js';
+import { buildOrbit, verdict, ageBand, nextSteps, daysAr, planSignals } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { openInPlanner } from '../components/planner-view.js';
@@ -70,6 +70,12 @@ export function renderOrbit(root, store, router, params = {}) {
     </section>`;
 
   wire(root, store, router, m, level);
+  /* إشارات الخطط تُجلب مرة في الخلفية ثم يُعاد الرسم إن بقي المستخدم في المدار */
+  store.loadPlanSignals(planSignals).then(fresh => {
+    if (fresh && root.isConnected && root.querySelector('.ob') && location.hash.startsWith('#orbit')) {
+      renderOrbit(root, store, router, params);
+    }
+  });
   root.querySelector('#ob-stages')?.addEventListener('click', () =>
     openStagesEditor(store, () => renderOrbit(root, store, router, routeParams(level))));
   animateIn(root);
@@ -178,6 +184,7 @@ function dialSvg(m, isOwner) {
         aria-label="${escapeAttr(`${it.name}، ${dotA11y(it)}`)}" style="--x:${x.toFixed(1)}px;--y:${y.toFixed(1)}px;--c:${escapeAttr(sectorColor(m, it))}">
         ${band === 'late' || band === 'decision' ? `<circle class="halo" r="${R + 4}"/>` : ''}
         <circle class="core" r="${R}"/>
+        ${it.criticalLate ? `<circle class="crit-badge" cx="${(R * 0.75).toFixed(1)}" cy="${(-R * 0.75).toFixed(1)}" r="3.4"/>` : ''}
         <title>${escapeText(it.name)} · ${escapeText(dotA11y(it))}</title></g>`);
     });
   }
@@ -196,7 +203,7 @@ function sectorColor(m, it) { return m.sectors.find(s => s.id === it.sector)?.co
 function stageLabel(k) { return ORBIT.stages.find(s => s.key === k)?.label || k; }
 function dotA11y(it) {
   if (it.decision) return `ينتظر قراراً منذ ${daysAr(it.decisionDays)}`;
-  return `${stageLabel(it.stage)}${it.estimated ? ' (مقدّرة)' : ''}، واقفة ${daysAr(it.days)}، أهمية ${ORBIT.importance[it.importance]}`;
+  return `${stageLabel(it.stage)}${it.estimated ? ' (مقدّرة)' : ''}، واقفة ${daysAr(it.days)}، أهمية ${ORBIT.importance[it.importance]}${it.criticalLate ? `، ${it.criticalLate} مهام حرجة متأخرة` : ''}`;
 }
 const trim = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
@@ -206,7 +213,8 @@ function legendHtml(m) {
       <span><i class="sw normal"></i>حتى ${ORBIT.age.normal} أيام</span>
       <span><i class="sw medium"></i>${ORBIT.age.normal + 1} إلى ${ORBIT.age.medium}</span>
       <span><i class="sw late"></i>${ORBIT.age.medium + 1} فأكثر (بطوق)</span>
-      <span><i class="sw decision"></i>ينتظر قراراً</span></div>
+      <span><i class="sw decision"></i>ينتظر قراراً</span>
+      <span><i class="sw crit"></i>نقطة حمراء صغيرة: مهام حرجة متأخرة في الخطة</span></div>
     <div class="ob-lg-group"><b>حجم النقطة · الأهمية</b>
       <span><i class="sz s1"></i>عادية</span><span><i class="sz s2"></i>مهمة</span><span><i class="sz s3"></i>حرجة</span></div>
     <div class="ob-lg-group"><b>الطوق الخارجي</b><span>امتلاء حدّ العمل الجاري؛ يحمرّ عند التجاوز</span></div>
@@ -288,6 +296,10 @@ function openCard(it, store, router, refresh) {
         <div><span>أيام الوقوف</span><b class="tnum ${ageBand(it.days)}">${it.days}</b></div>
         <div><span>الأهمية</span><b>${ORBIT.importance[it.importance]}</b></div>
       </div>
+      ${it.planId ? `<div class="ob-card-signals">
+        <span>آخر مَعلَم مكتمل: <b class="tnum">${escapeText(it.lastMilestone || 'لا يوجد بعد')}</b></span>
+        <span class="${it.criticalLate ? 'warn' : ''}">مهام حرجة متأخرة: <b class="tnum">${it.criticalLate}</b></span>
+      </div>` : ''}
       ${it.decision ? `<div class="ob-card-decision"><span>القرار المنتظر · منذ ${daysAr(it.decisionDays)}</span><p>${escapeText(it.decision)}</p></div>` : ''}
       <section class="ob-card-steps"><h4>الخطوات الثلاث التالية</h4><div data-steps>${it.planId ? '<p class="ob-none">جارٍ القراءة من المخطِّط…</p>' : '<p class="ob-none">لا خطة مربوطة. اربطها من صفحة المشروع.</p>'}</div></section>
       ${canEdit ? `

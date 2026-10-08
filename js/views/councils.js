@@ -218,13 +218,16 @@ function councilForm(store, router, c = null) {
       { name:'description_ar', label:'الوصف', type:'textarea', value:c?.description_ar || '' },
       { name:'icon', label:'الأيقونة', type:'select', value:c?.icon || '🏛', options:ICONS },
       { name:'color', label:'اللون', type:'select', value:c?.color || COLORS[0].value, options:COLORS },
-      { name:'sort_order', label:'الترتيب', type:'number', value:c?.sort_order ?? store.councils.length + 1 }
+      { name:'sort_order', label:'الترتيب', type:'number', value:c?.sort_order ?? store.councils.length + 1 },
+      { name:'wip_limit', label:'حدّ العمل الجاري (أقصى عدد مبادرات مفتوحة)', type:'number', min:1, max:30,
+        value:c?.wip_limit ?? 5, help:'تجاوزه يحمّر طرف المجلس في طوق المدار' }
     ],
     confirm: async (d) => {
       if (!d.name_ar?.trim()) return false;
       const rec = {
         name_ar: d.name_ar.trim(), description_ar: d.description_ar || null,
-        icon: d.icon, color: d.color, sort_order: Number(d.sort_order) || 0
+        icon: d.icon, color: d.color, sort_order: Number(d.sort_order) || 0,
+        wip_limit: Math.min(30, Math.max(1, Number(d.wip_limit) || 5))
       };
       try {
         if (c) {
