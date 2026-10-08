@@ -24,6 +24,7 @@ import { renderProjectDetail } from './views/project.js';
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
+import { renderOrbit } from './views/orbit.js';
 import { initCommandPalette } from './components/command-palette.js';
 import { renderAuditList } from './views/portfolios.js';
 import { AuthManager, ROLE_LABELS } from './auth.js';
@@ -82,6 +83,7 @@ class Router {
 
     /* v6.1: ?council=ID في أي مسار يبدّل المجلس الحالي */
     if (params.council) store.setCouncil(params.council);
+    else if (view === 'orbit' && params.c) store.setCouncil(params.c);
     syncCouncilTitle();
 
     /* v5.2: انتقال صفحات ناعم (يحترم تقليل الحركة) */
@@ -107,6 +109,9 @@ class Router {
     switch (view) {
       case 'councils':
         renderCouncils(this.appRoot, store, this);
+        break;
+      case 'orbit':
+        renderOrbit(this.appRoot, store, this, params);
         break;
       case 'tree':
         renderTree(this.appRoot, store, this);
@@ -169,6 +174,7 @@ function renderShellHeader(rootHeader) {
       ${userChip}
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
+        <a class="nav-link" data-nav="orbit" href="#orbit">🪐 <span>المدار</span></a>
         <a class="nav-link" data-nav="councils" href="#councils">🏛 <span>المجالس</span></a>
         ${!auth || auth.canSee('tree') ? '<a class="nav-link" data-nav="tree" href="#tree">🌳 <span>الشجرة</span></a>' : ''}
         ${!auth || auth.canSee('portfolios') ? '<a class="nav-link" data-nav="portfolios" href="#portfolios">📊 <span>المحافظ</span></a>' : ''}
@@ -219,7 +225,7 @@ function renderShellHeader(rootHeader) {
   /* الحالة النشطة لروابط التنقل (مبدأ Visibility of System Status) */
   const markActiveNav = () => {
     const KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
-                  project:'portfolios', workbench:'workbench', councils:'councils' };
+                  project:'portfolios', workbench:'workbench', councils:'councils', orbit:'orbit' };
     const current = KEY[(location.hash.slice(1) || APP.default_view).split('?')[0]] || '';
     rootHeader.querySelectorAll('.nav-link').forEach(a => {
       const active = a.dataset.nav === current;
