@@ -1,0 +1,63 @@
+/* اختبارات طبقة حساب المدار — تشغيل:
+   node --test tests/ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { resolveStage, bottleneck, toInitiative, buildOrbit, verdict, nextSteps, ageBand } from '../js/orbit-model.js';
+
+globalThis.localStorage ??= { getItem: () => null, setItem() {} };
+globalThis.document ??= { hidden: false, addEventListener() {} };
+const { Store } = await import('../js/store.js');
+
+const NOW = Date.parse('2026-10-08T12:00:00Z');
+const ago = (d) => new Date(NOW - d * 86400000).toISOString();
+const ini = (o) => ({ decision: null, stage: 'execute', days: 0, sector: 's', ...o });
+
+test('مبادرة بلا معالم ولا مراحل: محطة مقدّرة «تعريف»، وبخطة «تخطيط»', () => {
+  assert.deepEqual(resolveStage({}, [], false), { stage: 'define', estimated: true });
+  assert.deepEqual(resolveStage({}, [], true), { stage: 'plan', estimated: true });
+  assert.deepEqual(resolveStage({ orbit_stage: 'review' }), { stage: 'review', estimated: false });
+});
+
+test('مبادرة مكتملة: كل المراحل مكتملة → تسليم، ولا تُحسب في العنق', () => {
+  assert.equal(resolveStage({}, [{ status: 'completed' }, { status: 'completed' }]).stage, 'deliver');
+  assert.equal(bottleneck([ini({ stage: 'deliver', days: 99 })]), null);
+});
+
+test('قرار منتظر: يُستثنى من العنق ويُحسب عمره من تاريخ القرار', () => {
+  const it = toInitiative({ id: 1, name: 'س', orbit_stage: 'plan', orbit_stage_at: ago(30),
+    orbit_decision: 'اعتماد الميزانية', orbit_decision_at: ago(4) }, { tb: 'projects', sector: 's' }, NOW);
+  assert.equal(it.days, 30);
+  assert.equal(it.decisionDays, 4);
+  assert.equal(bottleneck([it]), null);
+});
+
+test('تعادل محطتين في مجموع الأيام: الأكثر مبادرات ثم الأسبق في التدفق', () => {
+  assert.equal(bottleneck([ini({ stage: 'review', days: 10 }), ini({ stage: 'plan', days: 5 }), ini({ stage: 'plan', days: 5 })]).stage, 'plan');
+  assert.equal(bottleneck([ini({ stage: 'review', days: 10 }), ini({ stage: 'plan', days: 10 })]).stage, 'plan');
+});
+
+test('مسار فارغ: يظهر قطاعاً بلا نقاط، والحكم لا ينهار', async () => {
+  const data = { councils: [{ id: 'council_manzuma', name_ar: 'منظومة' }, { id: 'c2', name_ar: 'مهر' }],
+    portfolios: [{ id: 'p1' }], concepts: [{ id: 'k1', portfolio_id: 'p1' }],
+    products: [], initiatives: [], projects: [{ id: 'x', name: 'م', parent_id: 'k1', orbit_stage: 'execute', orbit_stage_at: ago(20) }],
+    project_phases: [], formations: [], formation_members: [], formation_entities: [], individuals: [], entities: [] };
+  const s = new Store({ loadAll: async () => structuredClone(data) });
+  await s.boot();
+  const m = buildOrbit(s, { type: 'all' }, NOW);
+  assert.equal(m.sectors.length, 2);
+  assert.equal(m.sectors.find(x => x.id === 'c2').open, 0);
+  assert.equal(m.items.length, 1);
+  assert.equal(m.neck.stage, 'execute');
+  assert.match(verdict(m), /العنق في «تنفيذ».*بمجموع وقوف 20 يوماً/);
+  assert.equal(verdict(buildOrbit(s, { type: 'council', councilId: 'c2' }, NOW)), 'لا مبادرات في هذا المستوى بعد.');
+});
+
+test('حدود العمر والخطوات الثلاث التالية', () => {
+  assert.deepEqual([7, 8, 14, 15].map(ageBand), ['normal', 'medium', 'medium', 'late']);
+  const plan = { tasks: [
+    { name: 'ملخص', level: 0 }, { name: 'أ', level: 1, start: '2026-11-01', percent: 0 },
+    { name: 'ب', level: 1, start: '2026-12-01', percent: 0, critical: true },
+    { name: 'ج', level: 1, start: '2026-10-01', percent: 100 }, { name: 'د', level: 1, start: '2026-10-15', percent: 50 },
+    { name: 'هـ', level: 1, start: '2027-01-01', percent: 0 } ] };
+  assert.deepEqual(nextSteps(plan).map(t => t.name), ['ب', 'د', 'أ']);
+});
