@@ -471,7 +471,7 @@
 .tree-summary .l{ font-size:var(--fs-2xs); color:var(--ink-3); margin-top:2px; }
 .tree-summary .is-late .v{ color:var(--danger); }
 
-.tree-tools{ display:flex; gap:8px; align-items:center; margin-bottom:12px; }
+.tree-tools{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:12px; }
 .tree-tools input[type="search"]{
   flex:1; max-width:320px; padding:8px 12px; font-size:var(--fs-sm);
   border:1px solid var(--line); border-radius:var(--r-sm); background:#FFF;

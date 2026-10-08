@@ -21,7 +21,8 @@ const EMPTY_STATE = {
   projects: [],
   project_phases: [],
   audit_log: [],
-  baselines: []
+  baselines: [],
+  councils: []      /* v6.1 */
 };
 
 function readStore() {
@@ -45,6 +46,11 @@ const DEFAULT_PORTFOLIOS = [
   { id:'pf_zero_one',   key:'zero_to_one', name_ar:'محفظة 0/1',    description_ar:'الابتكارات والاختراقات',     color:'#3C3489', bg_color:'#EEEDFE', sort_order:3 }
 ];
 
+/* v6.1: مرآة بذرة wb_councils — السجلات بلا council_id تنتمي لهذا المجلس */
+const DEFAULT_COUNCILS = [
+  { id:'council_manzuma', name_ar:'المجلس التنفيذي لمنظومة', icon:'🏛', color:'#8B6914', sort_order:1, is_active:true }
+];
+
 export class LocalAdapter extends DataAdapter {
 
   async init() {
@@ -58,6 +64,10 @@ export class LocalAdapter extends DataAdapter {
        layout matches Supabase even when offline. */
     if (!s.portfolios || s.portfolios.length === 0) {
       s.portfolios = structuredClone(DEFAULT_PORTFOLIOS);
+      writeStore(s);
+    }
+    if (!s.councils || s.councils.length === 0) {
+      s.councils = structuredClone(DEFAULT_COUNCILS);
       writeStore(s);
     }
     return s;
