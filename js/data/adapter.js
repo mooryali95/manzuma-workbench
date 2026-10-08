@@ -46,6 +46,14 @@ export class DataAdapter {
   async listPlans() { return []; }
   async getPlan() { return null; }
   async linkPlan() { return false; }
+  /* v6.0: جلب عدة خطط دفعة واحدة → { planId: data } */
+  async getPlans(ids = []) {
+    const out = {};
+    await Promise.all(ids.map(async id => {
+      try { out[id] = await this.getPlan(id); } catch { out[id] = null; }
+    }));
+    return out;
+  }
 
   /* ─── Assessments (optional) ─── */
   async createAssessment() { throw new Error('not implemented'); }

@@ -11,6 +11,7 @@
  *   #portfolio?pf=ID&focus=ID     → Portfolio detail
  *   #project?id=ID                → Project detail (with Gantt)
  *   #workbench[?concept=ID]       → Formations workbench
+ *   #radar                        → Executive portfolio radar (v6.0)
  */
 
 import { BACKEND, APP } from '../config.js';
@@ -23,6 +24,7 @@ import { renderPortfolioDetail } from './views/portfolio.js';
 import { renderProjectDetail } from './views/project.js';
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
+import { renderRadar } from './views/radar.js';
 import { renderAuditList } from './views/portfolios.js';
 import { AuthManager, ROLE_LABELS } from './auth.js';
 import { renderLogin, renderPending } from './views/login.js';
@@ -85,7 +87,7 @@ class Router {
 
     /* v4.8: حارس الصفحات المسموحة */
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
-                       project:'portfolios', workbench:'workbench' };
+                       project:'portfolios', workbench:'workbench', radar:'tree' };
     if (auth && VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view])) {
       const fallback = auth.firstAllowedView();
       toastInfo('هذه الصفحة غير متاحة لحسابك');
@@ -101,6 +103,9 @@ class Router {
     switch (view) {
       case 'tree':
         renderTree(this.appRoot, store, this);
+        break;
+      case 'radar':
+        renderRadar(this.appRoot, store, this);
         break;
       case 'portfolios':
         renderPortfolios(this.appRoot, store, this);
@@ -159,6 +164,7 @@ function renderShellHeader(rootHeader) {
       </div>
       ${userChip}
       <nav class="main-nav" aria-label="التنقل الرئيسي">
+        ${!auth || auth.canSee('tree') ? '<a class="nav-link" data-nav="radar" href="#radar">🧭 <span>المشهد</span></a>' : ''}
         ${!auth || auth.canSee('tree') ? '<a class="nav-link" data-nav="tree" href="#tree">🌳 <span>الشجرة</span></a>' : ''}
         ${!auth || auth.canSee('portfolios') ? '<a class="nav-link" data-nav="portfolios" href="#portfolios">📊 <span>المحافظ</span></a>' : ''}
         ${!auth || auth.canSee('workbench') ? '<a class="nav-link" data-nav="workbench" href="#workbench">🛠 <span>الورشة</span></a>' : ''}
@@ -208,7 +214,7 @@ function renderShellHeader(rootHeader) {
   /* الحالة النشطة لروابط التنقل (مبدأ Visibility of System Status) */
   const markActiveNav = () => {
     const KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
-                  project:'portfolios', workbench:'workbench' };
+                  project:'portfolios', workbench:'workbench', radar:'radar' };
     const current = KEY[(location.hash.slice(1) || APP.default_view).split('?')[0]] || '';
     rootHeader.querySelectorAll('.nav-link').forEach(a => {
       const active = a.dataset.nav === current;
@@ -626,7 +632,7 @@ async function boot() {
   if (auth && !auth.isOwner && auth.allowedViews) {
     const current = (location.hash.slice(1) || APP.default_view).split('?')[0];
     const KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
-                  project:'portfolios', workbench:'workbench' };
+                  project:'portfolios', workbench:'workbench', radar:'tree' };
     if (KEY[current] && !auth.canSee(KEY[current])) {
       location.hash = auth.firstAllowedView();
     }

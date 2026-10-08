@@ -8,12 +8,15 @@ import { escapeText } from '../utils.js';
 import { openForm } from './modal.js';
 import { toastSuccess, toastError } from './toast.js';
 
-const PLANNER_URL = 'https://planner.sunkvalue.com';
+export const PLANNER_URL = 'https://planner.sunkvalue.com';
+
+export function plannerUrl(planId) {
+  return planId ? `${PLANNER_URL}#project=${encodeURIComponent(planId)}` : PLANNER_URL;
+}
 
 /* ── فتح المخطط في تبويب جديد ── */
 export function openInPlanner(planId) {
-  const url = planId ? `${PLANNER_URL}#project=${planId}` : PLANNER_URL;
-  window.open(url, '_blank');
+  window.open(plannerUrl(planId), '_blank', 'noopener');
 }
 
 /* ── نافذة ربط خطة بعنصر ── */
@@ -69,12 +72,14 @@ export async function openLinkPlanModal(store, item, onDone) {
 
 /* ── عرض الخطة للقراءة (يُحقن في صفحة المشروع/العنصر) ── */
 export async function renderPlanView(container, store, item) {
+  /* الربط تعديل مباشر على wb_items — للمحررين فقط (لا يمر عبر المقترحات) */
+  const canLink = store.canWrite && !store.isProposer;
   if (!item.planner_project_id) {
     container.innerHTML = `
       <div class="plan-empty">
         <span>📋</span> لا توجد خطة مربوطة
-        <button class="btn sm plan-link-btn" id="plan-link-btn">🔗 ربط خطة</button>
-        <button class="btn sm" onclick="window.open('${PLANNER_URL}','_blank')">➕ أنشئ خطة جديدة</button>
+        ${canLink ? `<button class="btn sm plan-link-btn" id="plan-link-btn">🔗 ربط خطة</button>
+        <button class="btn sm" onclick="window.open('${PLANNER_URL}','_blank')">➕ أنشئ خطة جديدة</button>` : ''}
       </div>`;
     container.querySelector('#plan-link-btn')?.addEventListener('click', () =>
       openLinkPlanModal(store, item, () => renderPlanView(container, store, item)));
@@ -127,7 +132,7 @@ export async function renderPlanView(container, store, item) {
       <span class="plan-meta tnum">${tasks.length} مهمة · ${summaryPct}% إنجاز</span>
       <span class="plan-actions">
         <button class="btn sm" id="plan-open">🔗 فتح في المخطط</button>
-        <button class="btn sm" id="plan-relink">⚙ تغيير الخطة</button>
+        ${canLink ? '<button class="btn sm" id="plan-relink">⚙ تغيير الخطة</button>' : ''}
       </span>
     </div>
     <div class="plan-table-wrap">

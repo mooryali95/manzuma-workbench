@@ -14,6 +14,7 @@ import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
 import { escapeText, addMonths } from '../utils.js';
+import { renderPlanView } from '../components/planner-view.js';
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
   linkAuditEntry, clickupPanelHtml
@@ -104,6 +105,7 @@ export function renderProjectDetail(root, store, router, params) {
       </div>
     `;
     root.appendChild(card);
+    mountPlanSection(root, store, project);
     return;
   }
 
@@ -169,6 +171,16 @@ export function renderProjectDetail(root, store, router, params) {
     rowsRoot.firstChild.style.borderTop = 'none';
     root.appendChild(listCard);
   }
+
+  mountPlanSection(root, store, project);
+}
+
+/* v6.0: خطة مُخطِّط بصيرة المربوطة (للقراءة) */
+function mountPlanSection(root, store, project) {
+  const sec = document.createElement('section');
+  sec.className = 'plan-section';
+  root.appendChild(sec);
+  renderPlanView(sec, store, project);
 }
 
 function findProject(store, id) {
