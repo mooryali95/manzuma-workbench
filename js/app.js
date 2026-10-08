@@ -26,6 +26,7 @@ import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
 import { renderOrbit } from './views/orbit.js';
 import { initCommandPalette } from './components/command-palette.js';
+import { resolvePendingPlans } from './components/planner-view.js';
 import { renderAuditList } from './views/portfolios.js';
 import { AuthManager, ROLE_LABELS } from './auth.js';
 import { renderLogin, renderPending } from './views/login.js';
@@ -698,6 +699,11 @@ async function boot() {
   /* Initial route */
   router.init(appRoot);
   initCommandPalette(store, router);
+
+  /* v6.6: ربط الخطط المنشأة في المخطِّط تلقائياً عند الإقلاع وعند العودة للتبويب */
+  const linkPending = () => resolvePendingPlans(store).then(n => { if (n) router.refresh(); });
+  linkPending();
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) linkPending(); });
 
   /* v5.6: شارة المقترحات المعلّقة (للمالك) + تحديث دوري خفيف */
   if (auth?.isOwner) {

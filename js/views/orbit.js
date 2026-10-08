@@ -11,7 +11,7 @@ import { ORBIT, applyStages } from '../orbit-config.js';
 import { buildOrbit, verdict, ageBand, nextSteps, daysAr, planSignals } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from '../components/toast.js';
-import { openInPlanner } from '../components/planner-view.js';
+import { openInPlanner, createPlanFor, pendingPlanFor } from '../components/planner-view.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -301,7 +301,7 @@ function openCard(it, store, router, refresh) {
         <span class="${it.criticalLate ? 'warn' : ''}">مهام حرجة متأخرة: <b class="tnum">${it.criticalLate}</b></span>
       </div>` : ''}
       ${it.decision ? `<div class="ob-card-decision"><span>القرار المنتظر · منذ ${daysAr(it.decisionDays)}</span><p>${escapeText(it.decision)}</p></div>` : ''}
-      <section class="ob-card-steps"><h4>الخطوات الثلاث التالية</h4><div data-steps>${it.planId ? '<p class="ob-none">جارٍ القراءة من المخطِّط…</p>' : '<p class="ob-none">لا خطة مربوطة. اربطها من صفحة المشروع.</p>'}</div></section>
+      <section class="ob-card-steps"><h4>الخطوات الثلاث التالية</h4><div data-steps>${it.planId ? '<p class="ob-none">جارٍ القراءة من المخطِّط…</p>' : (pendingPlanFor(it.raw) ? '<p class="ob-none">بانتظار إنشاء الخطة في المخطِّط، ستُربط تلقائياً عند عودتك.</p>' : '<p class="ob-none">لا خطة مربوطة بعد.</p>') + (store.canWrite ? '<button class="btn sm primary" data-create-plan>➕ أنشئ خطة لهذا المشروع</button>' : '')}</div></section>
       ${canEdit ? `
       <form class="ob-card-edit" data-edit>
         <label>المحطة<select name="orbit_stage">${ORBIT.stages.map(s => `<option value="${s.key}"${s.key === it.stage && !it.estimated ? ' selected' : ''}>${s.label}</option>`).join('')}${it.estimated ? '<option value="" selected>غير محددة</option>' : ''}</select></label>
@@ -325,6 +325,7 @@ function openCard(it, store, router, refresh) {
     close(); store.setCouncil(it.council.id); router.navigate('project', { id: it.id });
   });
   bg.querySelector('[data-plan]')?.addEventListener('click', () => openInPlanner(it.planId));
+  bg.querySelector('[data-create-plan]')?.addEventListener('click', () => { createPlanFor(store, it.raw); close(); });
 
   if (it.planId && store.adapter.getPlan) {
     store.adapter.getPlan(it.planId).then(plan => {
