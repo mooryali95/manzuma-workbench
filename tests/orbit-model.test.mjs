@@ -61,3 +61,19 @@ test('حدود العمر والخطوات الثلاث التالية', () => {
     { name: 'هـ', level: 1, start: '2027-01-01', percent: 0 } ] };
   assert.deepEqual(nextSteps(plan).map(t => t.name), ['ب', 'د', 'أ']);
 });
+
+test('محطات مخصّصة: التقدير بالموضع، والأخيرة تُستثنى من العنق', async () => {
+  const { applyStages } = await import('../js/orbit-config.js');
+  applyStages([{ key: 'a', label: 'فكرة', sort_order: 1 }, { key: 'b', label: 'بناء', sort_order: 2 },
+               { key: 'c', label: 'اختبار', sort_order: 3 }, { key: 'd', label: 'إطلاق', sort_order: 4 }]);
+  try {
+    assert.equal(resolveStage({}, [], false).stage, 'a');
+    assert.equal(resolveStage({}, [], true).stage, 'b');
+    assert.equal(resolveStage({}, [{ status: 'in_progress' }]).stage, 'c');
+    assert.equal(resolveStage({}, [{ status: 'completed' }]).stage, 'd');
+    assert.equal(resolveStage({ orbit_stage: 'review' }).estimated, true);   /* مفتاح محذوف → تقدير */
+    assert.equal(bottleneck([ini({ stage: 'd', days: 50 }), ini({ stage: 'b', days: 1 })]).stage, 'b');
+    applyStages([{ key: 'a', label: 'س' }]);   /* أقل من الحد الأدنى → الافتراضي */
+    assert.equal(resolveStage({ orbit_stage: 'review' }).stage, 'review');
+  } finally { applyStages(null); }
+});

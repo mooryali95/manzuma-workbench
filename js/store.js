@@ -27,11 +27,12 @@ const DB_TABLE = {
   wb_portfolios:'portfolios', wb_concepts:'concepts', wb_project_phases:'project_phases',
   wb_formations:'formations', wb_formation_members:'formation_members',
   wb_formation_entities:'formation_entities', wb_individuals:'individuals',
-  wb_entities:'entities', wb_councils:'councils'
+  wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages'
 };
 const rowKey = (table, r) =>
   table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
-  table === 'formation_entities' ? `${r.formation_id}|${r.entity_id}` : String(r.id);
+  table === 'formation_entities' ? `${r.formation_id}|${r.entity_id}` :
+  table === 'orbit_stages'       ? String(r.key) : String(r.id);
 
 export class Store {
 

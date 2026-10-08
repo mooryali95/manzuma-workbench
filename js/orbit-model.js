@@ -10,10 +10,9 @@
  *   portfolio → القطاعات = نماذج (مفاهيم) المحفظة
  */
 
-import { ORBIT } from './orbit-config.js';
+import { ORBIT, stageKeys, finalStage } from './orbit-config.js';
 
 const DAY = 86400000;
-const STAGE_KEYS = ORBIT.stages.map(s => s.key);
 
 export function daysSince(iso, now = Date.now()) {
   if (!iso) return 0;
@@ -37,11 +36,14 @@ export function ageBand(days) {
 
 /* المحطة المسجّلة، أو تقدير من المراحل والخطة حين لا تُسجَّل */
 export function resolveStage(item, phases = [], hasPlan = false) {
-  if (STAGE_KEYS.includes(item.orbit_stage)) return { stage: item.orbit_stage, estimated: false };
-  let stage = 'define';
-  if (phases.length && phases.every(p => p.status === 'completed')) stage = 'deliver';
-  else if (phases.some(p => p.status === 'in_progress' || p.status === 'completed')) stage = 'execute';
-  else if (hasPlan || phases.length) stage = 'plan';
+  const keys = stageKeys();
+  if (keys.includes(item.orbit_stage)) return { stage: item.orbit_stage, estimated: false };
+  /* التقدير بالموضع لا بالاسم، فيصمد أمام إعادة تسمية المحطات أو تغيير عددها:
+     الأولى بداية، الثانية تخطيط، الوسطى تنفيذ، الأخيرة تسليم */
+  let stage = keys[0];
+  if (phases.length && phases.every(p => p.status === 'completed')) stage = keys[keys.length - 1];
+  else if (phases.some(p => p.status === 'in_progress' || p.status === 'completed')) stage = keys[Math.floor(keys.length / 2)];
+  else if (hasPlan || phases.length) stage = keys[1];
   return { stage, estimated: true };
 }
 
@@ -69,14 +71,15 @@ export function toInitiative(raw, ctx, now = Date.now()) {
 /* عنق الزجاجة: المحطة ذات أعلى مجموع أيام وقوف، باستثناء ما ينتظر قراراً.
    التعادل: الأكثر مبادرات، ثم الأسبق في التدفق (لأن المنبع يحبس ما بعده). */
 export function bottleneck(items) {
-  const acc = new Map(STAGE_KEYS.map(k => [k, { stage: k, days: 0, count: 0 }]));
+  const keys = stageKeys(), last = finalStage();
+  const acc = new Map(keys.map(k => [k, { stage: k, days: 0, count: 0 }]));
   for (const it of items) {
-    if (it.decision || it.stage === 'deliver') continue;
+    if (it.decision || it.stage === last) continue;
     const a = acc.get(it.stage); a.days += it.days; a.count++;
   }
   const ranked = [...acc.values()].filter(a => a.count)
     .sort((x, y) => y.days - x.days || y.count - x.count
-      || STAGE_KEYS.indexOf(x.stage) - STAGE_KEYS.indexOf(y.stage));
+      || keys.indexOf(x.stage) - keys.indexOf(y.stage));
   return ranked[0] || null;
 }
 
@@ -144,10 +147,11 @@ export function buildOrbit(store, level, now = Date.now()) {
     }
   }
 
-  for (const it of items) if (it.stage !== 'deliver') sectors.get(it.sector).open++;
+  const last = finalStage();
+  for (const it of items) if (it.stage !== last) sectors.get(it.sector).open++;
   const sectorList = [...sectors.values()];
   const decisions = items.filter(i => i.decision).sort((a, b) => b.decisionDays - a.decisionDays);
-  const longest = items.filter(i => !i.decision && i.stage !== 'deliver')
+  const longest = items.filter(i => !i.decision && i.stage !== last)
     .sort((a, b) => b.days - a.days).slice(0, 7);
   const neck = bottleneck(items);
   let neckSector = null;
@@ -160,7 +164,7 @@ export function buildOrbit(store, level, now = Date.now()) {
   return {
     level, sectors: sectorList, items, decisions, longest, neck, neckSector,
     overWip: sectorList.filter(s => s.open > s.wip),
-    late: items.filter(i => !i.decision && i.stage !== 'deliver' && ageBand(i.days) === 'late').length
+    late: items.filter(i => !i.decision && i.stage !== last && ageBand(i.days) === 'late').length
   };
 }
 

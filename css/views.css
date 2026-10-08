@@ -1091,3 +1091,18 @@
 .ob-card footer{ display:flex; gap:8px; flex-wrap:wrap; }
 @media (max-width:900px){ .ob-stage{ grid-template-columns:1fr; } .ob-lists{ grid-template-columns:1fr; } }
 @media (max-width:480px){ .ob-dial-wrap{ padding:4px; } .ob-verdict{ font-size:var(--fs-md); } .ob-card-facts{ grid-template-columns:1fr 1fr 1fr; } }
+/* v6.4: إدارة المحطات */
+.ob-title-row{ display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.ob-st-list{ list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.ob-st-list li{ display:grid; grid-template-columns:24px 1fr auto auto auto auto; align-items:center; gap:6px; }
+.ob-st-n{ font-weight:800; color:var(--ink-3); text-align:center; }
+.ob-st-list input{ font:inherit; font-size:var(--fs-md); padding:8px 10px; border:1px solid var(--line-strong); border-radius:var(--r-sm); min-width:0; }
+.ob-st-list input:focus{ outline:2px solid var(--gold-mid); border-color:var(--gold-icon); }
+.ob-st-c{ font-size:var(--fs-2xs); background:var(--soft); color:var(--ink-2); border-radius:var(--r-pill); padding:2px 8px; }
+.ob-st-list li:last-child input{ border-color:var(--gold-mid); background:var(--gold-bg); }
+.ob-st-moves{ background:var(--softest); border:1px solid var(--line); border-radius:var(--r-md); padding:12px; display:grid; gap:8px; }
+.ob-st-moves h4{ margin:0; font-size:var(--fs-sm); }
+.ob-st-moves label{ display:grid; gap:4px; font-size:var(--fs-xs); color:var(--ink-2); }
+.ob-st-moves select{ font:inherit; padding:6px 8px; border:1px solid var(--line-strong); border-radius:var(--r-sm); }
+.ob-card.still{ animation:none; }
+.ob-stages [data-add]{ justify-self:start; }

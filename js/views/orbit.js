@@ -7,7 +7,7 @@
  *   المركز (القرارات) · منطقة الانتظار · خمس حلقات للمحطات · طوق الحِمل
  */
 
-import { ORBIT } from '../orbit-config.js';
+import { ORBIT, applyStages } from '../orbit-config.js';
 import { buildOrbit, verdict, ageBand, nextSteps, daysAr } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from '../components/toast.js';
@@ -15,7 +15,7 @@ import { openInPlanner } from '../components/planner-view.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
-const RING_OUT = G.ringIn + G.ringW * ORBIT.stages.length;   /* 270 */
+const RING_OUT = 270;   /* ثابت: عرض الحلقة يتكيّف مع عدد المحطات */
 const DOT_R = { 1: 5, 2: 7, 3: 9.5 };
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -24,6 +24,8 @@ let lastLevelKey = '';
 
 export function renderOrbit(root, store, router, params = {}) {
   const isOwner = !store.auth || store.auth.isOwner;
+  applyStages(store.full?.orbit_stages);
+  G.ringW = (RING_OUT - G.ringIn) / ORBIT.stages.length;
   const level = resolveLevel(store, params);
   if (level.councilId) store.setCouncil(level.councilId);   /* الترويسة والتنقل يتبعان المستوى */
   const levelKey = JSON.stringify(level);
@@ -36,7 +38,11 @@ export function renderOrbit(root, store, router, params = {}) {
     <section class="ob">
       <nav class="ob-crumbs" aria-label="مستويات المدار">${crumbs(store, level)}</nav>
       <header class="ob-head">
-        <h2 class="ob-title">${escapeText(title)}</h2>
+        <div class="ob-title-row">
+          <h2 class="ob-title">${escapeText(title)}</h2>
+          ${isOwner && store.full?.orbit_stages && store.adapter.saveOrbitStages
+            ? '<button class="btn sm" id="ob-stages">⚙ إدارة المحطات</button>' : ''}
+        </div>
         <p class="ob-verdict" role="status">${escapeText(verdict(m, isOwner))}</p>
       </header>
 
@@ -64,6 +70,8 @@ export function renderOrbit(root, store, router, params = {}) {
     </section>`;
 
   wire(root, store, router, m, level);
+  root.querySelector('#ob-stages')?.addEventListener('click', () =>
+    openStagesEditor(store, () => renderOrbit(root, store, router, routeParams(level))));
   animateIn(root);
 }
 
@@ -338,4 +346,119 @@ function openCard(it, store, router, refresh) {
       toastError(/orbit_/.test(err.message) ? 'طبّق ترحيل المدار أولاً في قاعدة البيانات' : 'فشل: ' + err.message);
     }
   });
+}
+
+/* ─── إدارة المحطات (للمالك) ───────────────────────────────────────
+   إعادة تسمية، ترتيب بالأسهم، إضافة، وحذف آمن: المحطة التي فيها
+   مبادرات لا تُحذف قبل اختيار محطة تنتقل إليها. الحفظ ذرّي في القاعدة. */
+function openStagesEditor(store, refresh) {
+  document.querySelector('.ob-card-bg')?.remove();
+  const counts = new Map();
+  for (const c of store.councils) {
+    const s = store.scopeFor(c.id);
+    for (const tb of ORBIT.kinds) for (const i of s[tb] || []) {
+      if (i.is_active !== false && i.orbit_stage) counts.set(i.orbit_stage, (counts.get(i.orbit_stage) || 0) + 1);
+    }
+  }
+  let rows = ORBIT.stages.map(s => ({ key: s.key, label: s.label, isNew: false }));
+  const removed = [];   /* [{key,label,count,moveTo}] */
+  const newKey = () => 'st_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+
+  const bg = document.createElement('div');
+  bg.className = 'ob-card-bg';
+  document.body.appendChild(bg);
+  const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+
+  let drawn = false;   /* حركة الدخول مرة واحدة فقط، لا مع كل إعادة رسم */
+  const draw = () => {
+    const opts = rows.map(r => `<option value="${escapeAttr(r.key)}">${escapeText(r.label || 'بلا اسم')}</option>`).join('');
+    bg.innerHTML = `
+      <article class="ob-card ob-stages${drawn ? ' still' : ''}" role="dialog" aria-modal="true" aria-label="إدارة المحطات">
+        <header>
+          <div><p class="ob-card-path">المدار · لكل المجالس</p><h3>إدارة المحطات</h3></div>
+          <button class="btn-icon" data-close aria-label="إغلاق">✕</button>
+        </header>
+        <p class="ob-hint">الترتيب من مركز القرص إلى خارجه. الأولى بداية الرحلة والأخيرة هي التسليم، وتُستثنى من العنق والحِمل. بين ${ORBIT.minStages} و${ORBIT.maxStages} محطات.</p>
+        <ol class="ob-st-list">
+          ${rows.map((r, i) => `
+            <li data-i="${i}">
+              <span class="ob-st-n tnum">${i + 1}</span>
+              <input type="text" maxlength="30" value="${escapeAttr(r.label)}" aria-label="اسم المحطة ${i + 1}" data-label>
+              <span class="ob-st-c tnum" title="مبادرات مسجّلة في هذه المحطة">${counts.get(r.key) || 0}</span>
+              <button class="btn-icon sm" data-up ${i === 0 ? 'disabled' : ''} aria-label="أعلى">↑</button>
+              <button class="btn-icon sm" data-down ${i === rows.length - 1 ? 'disabled' : ''} aria-label="أسفل">↓</button>
+              <button class="btn-icon sm" data-del ${rows.length <= ORBIT.minStages ? 'disabled' : ''} aria-label="حذف">✕</button>
+            </li>`).join('')}
+        </ol>
+        <button class="btn sm" data-add ${rows.length >= ORBIT.maxStages ? 'disabled' : ''}>+ محطة جديدة</button>
+        ${removed.filter(r => r.count).length ? `
+          <section class="ob-st-moves"><h4>نقل مبادرات المحطات المحذوفة</h4>
+            ${removed.filter(r => r.count).map(r => `
+              <label>«${escapeText(r.label)}» فيها ${r.count} ← إلى
+                <select data-move="${escapeAttr(r.key)}">
+                  <option value="">غير محددة (تُقدَّر تلقائياً)</option>${opts}
+                </select></label>`).join('')}
+          </section>` : ''}
+        <footer>
+          <button class="btn primary sm" data-save>حفظ المحطات</button>
+          <button class="btn sm" data-reset>الأسماء الافتراضية</button>
+        </footer>
+      </article>`;
+    drawn = true;
+    removed.forEach(r => { const sel = bg.querySelector(`[data-move="${CSS.escape(r.key)}"]`); if (sel) sel.value = r.moveTo || ''; });
+    bind();
+  };
+
+  const sync = () => bg.querySelectorAll('[data-label]').forEach((inp, i) => { rows[i].label = inp.value; });
+  const bind = () => {
+    bg.querySelector('[data-close]').addEventListener('click', close);
+    bg.querySelectorAll('[data-move]').forEach(sel => sel.addEventListener('change', () => {
+      removed.find(r => r.key === sel.dataset.move).moveTo = sel.value;
+    }));
+    bg.querySelectorAll('.ob-st-list li').forEach(li => {
+      const i = +li.dataset.i;
+      li.querySelector('[data-up]').addEventListener('click', () => { sync(); [rows[i - 1], rows[i]] = [rows[i], rows[i - 1]]; draw(); });
+      li.querySelector('[data-down]').addEventListener('click', () => { sync(); [rows[i + 1], rows[i]] = [rows[i], rows[i + 1]]; draw(); });
+      li.querySelector('[data-del]').addEventListener('click', () => {
+        sync();
+        const [r] = rows.splice(i, 1);
+        if (!r.isNew) removed.push({ key: r.key, label: r.label, count: counts.get(r.key) || 0, moveTo: rows[Math.min(i, rows.length - 1)].key });
+        draw();
+      });
+    });
+    bg.querySelector('[data-add]').addEventListener('click', () => {
+      sync(); rows.splice(rows.length - 1, 0, { key: newKey(), label: '', isNew: true }); draw();
+      const inputs = bg.querySelectorAll('[data-label]'); inputs[inputs.length - 2]?.focus();
+    });
+    bg.querySelector('[data-reset]').addEventListener('click', () => {
+      sync();
+      const byPos = ['تعريف', 'تخطيط', 'تنفيذ', 'مراجعة', 'تسليم'];
+      if (rows.length === byPos.length) rows.forEach((r, i) => { r.label = byPos[i]; });
+      draw();
+    });
+    bg.querySelector('[data-save]').addEventListener('click', async (e) => {
+      sync();
+      const labels = rows.map(r => r.label.trim());
+      if (labels.some(l => !l)) return toastError('كل محطة تحتاج اسماً');
+      if (new Set(labels).size !== labels.length) return toastError('أسماء المحطات يجب ألا تتكرر');
+      const moves = Object.fromEntries(removed.map(r => [r.key, r.moveTo || '']));
+      e.target.disabled = true; e.target.textContent = 'جارٍ الحفظ…';
+      try {
+        await store.adapter.saveOrbitStages(rows.map(r => ({ key: r.key, label: r.label.trim() })), moves);
+        await store.logAudit({ action: 'orbit_stages', entity_type: 'system',
+          summary_ar: `تحديث محطات المدار: ${labels.join(' ‹ ')}` });
+        await store.reload();
+        toastSuccess('حُفظت المحطات');
+        close(); refresh();
+      } catch (err) {
+        e.target.disabled = false; e.target.textContent = 'حفظ المحطات';
+        toastError(/function|does not exist/.test(err.message) ? 'طبّق ترحيل المحطات أولاً' : 'فشل: ' + err.message);
+      }
+    });
+  };
+  draw();
+  bg.querySelector('[data-label]')?.focus();
 }
