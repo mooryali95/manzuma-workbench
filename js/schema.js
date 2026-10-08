@@ -15,9 +15,13 @@ export const SCHEMA = {
   current_version: APP.schema_version,   /* bumped when migration added */
 
   tables: {
+    councils: {    /* v6.1: wb_councils — كل مجلس عالم مستقل */
+      pk: 'id',
+      fields: ['id','name_ar','description_ar','icon','color','sort_order','is_active','created_at','updated_at']
+    },
     portfolios: {
       pk: 'id',
-      fields: ['id','key','name_ar','description_ar','color','bg_color','sort_order','created_at','updated_at']
+      fields: ['id','council_id','key','name_ar','description_ar','color','bg_color','sort_order','created_at','updated_at']
     },
     individuals: {
       pk: 'id',
@@ -29,7 +33,7 @@ export const SCHEMA = {
     },
     formations: {
       pk: 'id',
-      fields: ['id','concept_id','name_ar','sort_order','created_at','updated_at']
+      fields: ['id','council_id','concept_id','name_ar','sort_order','created_at','updated_at']
     },
     formation_members: {
       pk: ['formation_id','individual_id'],
@@ -41,7 +45,7 @@ export const SCHEMA = {
     },
     concepts: {    /* workbench-native: wb_concepts */
       pk: 'id',
-      fields: ['id','name','description','portfolio_id','linked_bot_entity_id','sort_order','is_active','created_at','updated_at']
+      fields: ['id','council_id','name','description','portfolio_id','linked_bot_entity_id','sort_order','is_active','created_at','updated_at']
     },
     /* products / initiatives / projects share wb_items (entity_type column) */
     products:   { pk:'id', fields:['id','name','description','owner','entity_type','parent_id','parent_item_id','formation_id','linked_bot_entity_id','portfolio_override_id','sort_order','is_active'] },
