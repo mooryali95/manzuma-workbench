@@ -12,9 +12,15 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { uid } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { followUp } from '../decisions-model.js';
+import { buildOrbit, verdict, planSignals, daysAr } from '../orbit-model.js';
+import { renderFilterPanel } from '../components/filter-panel.js';
+import { getFilter, saveFilter, presetFilter, sortCouncils, textMatch } from '../filter-model.js';
+import { todayISO } from '../tasks-model.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const today = () => new Date().toISOString().slice(0, 10);
+const cnFilter = getFilter('councils');   /* v6.14 */
+let cnSort = (() => { try { return localStorage.getItem('cn_sort') || 'risk'; } catch { return 'risk'; } })();
 
 const COLORS = [
   { value:'#8B6914', label:'ذهبي' },  { value:'#085041', label:'أخضر' },
@@ -71,58 +77,155 @@ function councilStats(store, council) {
 
 function health(st) {
   if (st.blocked || st.overdue >= 5) return { key:'danger', label:'يحتاج تدخل' };
-  if (st.overdue)                   return { key:'warn',   label:'تحت المراقبة' };
+  if (st.overdue || st.overWip)     return { key:'warn',   label:'تحت المراقبة' };
   if (!st.tracked)                  return { key:'idle',   label:'بلا خطة زمنية' };
   return { key:'good', label:'على المسار' };
 }
 
-/* ─── الرسم ──────────────────────────────────────────────────────── */
+/* ─── الرسم (v6.14: لوحة قيادة) ─────────────────────────────────
+   الترتيب من السؤال إلى التفصيل: جملة الحكم ← ما يحتاج انتباهك الآن
+   ← أربعة مؤشرات ← المجالس (فلترة وترتيب) ← أبرز المخاطر. */
 export function renderCouncils(root, store, router) {
   const councils = store.councils;
-  const rows = councils.map(c => ({ c, st: councilStats(store, c) }));
+  const isOwner = !store.auth || store.auth.isOwner;
+  const om = buildOrbit(store, { type: 'all' });
+  const orbitBy = new Map(om.sectors.map(sc => [sc.id, sc]));
+  const rows = councils.map(c => {
+    const st = councilStats(store, c);
+    const sec = orbitBy.get(c.id);
+    const its = om.items.filter(i => i.council?.id === c.id);
+    st.open = sec?.open || 0; st.wip = sec?.wip || 0; st.overWip = !!sec && sec.open > sec.wip;
+    st.decisions = its.filter(i => i.decision).length;
+    st.critical = its.reduce((a, i) => a + (i.criticalLate || 0), 0);
+    return { c, st, h: health(st) };
+  });
   const sum = (k) => rows.reduce((a, r) => a + r.st[k], 0);
   const tracked = sum('tracked');
   const avgAll = tracked
     ? Math.round(rows.reduce((a, r) => a + r.st.avg * r.st.tracked, 0) / tracked) : 0;
-  const risks = rows.flatMap(r => r.st.risks)
-    .sort((a, b) => b.late - a.late || a.prog - b.prog).slice(0, 8);
   const canWrite = store.canWrite && store.councilsEnabled;
   /* v6.14.1: إنشاء مجلس قرار حوكمي للمالك وحده */
   const isOwner = !store.auth || store.auth.isOwner;
 
+  /* ما يحتاج انتباهك: كل بطاقة تفتح مكانها بالفلتر المناسب */
+  const t0 = todayISO();
+  const myOpen = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
+  const myLate = myOpen.filter(t => t.due_date && t.due_date < t0).length;
+  const myToday = myOpen.filter(t => t.due_date === t0).length;
+  const critical = sum('critical');
+  const attention = [
+    { key: 'decision', n: om.decisions.length, label: isOwner ? 'قرارات تنتظرك' : 'قرارات تنتظر المكتب الأم', tone: 'decision',
+      sub: om.decisions.length ? `أقدمها منذ ${daysAr(om.decisions[0].decisionDays)}` : 'لا قرارات معلّقة', go: 'orbit' },
+    { key: 'late', n: om.late, label: 'مبادرات متأخرة الوقوف', tone: 'danger',
+      sub: om.longest[0] ? `أطولها «${trimText(om.longest[0].name, 26)}» ${daysAr(om.longest[0].days)}` : 'لا مبادرات واقفة', go: 'orbit' },
+    { key: 'critical', n: critical, label: 'مهام حرجة متأخرة في الخطط', tone: 'danger',
+      sub: critical ? 'على المسار الحرج في المخطِّط' : (store.planSignals || !store.adapter.getPlans ? 'المسار الحرج سليم' : 'جارٍ قراءة الخطط…'), go: 'orbit' },
+    ...(store.tasksEnabled ? [{ key: 'tasks', n: myLate + myToday, label: 'مهامي اليوم والمتأخرة', tone: myLate ? 'danger' : 'warn',
+      sub: myLate ? `${myLate} متأخرة · ${myToday} اليوم` : (myToday ? `${myToday} لليوم` : 'لا شيء لليوم'), go: 'tasks' }] : [])
+  ];
+
+  const fpred = (r) => textMatch(cnFilter.q, r.c.name_ar, r.c.description_ar)
+    && (!cnFilter.sets.health?.length || cnFilter.sets.health.includes(r.h.key));
+  const visible = sortCouncils(rows.filter(fpred), cnSort);
+  const visIds = new Set(visible.map(r => r.c.id));
+  const risks = rows.filter(r => visIds.has(r.c.id)).flatMap(r => r.st.risks)
+    .sort((a, b) => b.late - a.late || a.prog - b.prog).slice(0, 8);
+  const dateStr = new Date().toLocaleDateString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long' });
+
   root.innerHTML = `
-    <section class="cn-hero">
-      <div>
+    <section class="db-hero">
+      <div class="db-hero-text">
+        <p class="db-date">${escapeText(dateStr)}</p>
         <h2 class="cn-title">المجالس التنفيذية</h2>
-        <p class="cn-sub">رؤية موحّدة لكل المجالس ومحافظها وبرامجها ومشاريعها · اختر مجلساً للدخول إلى عالمه</p>
+        <p class="db-verdict" role="status">${escapeText(verdict(om, isOwner))}</p>
       </div>
-      ${canWrite && isOwner ? '<button class="btn primary" id="cn-add">+ مجلس جديد</button>' : ''}
+      <div class="db-hero-actions">
+        <a class="btn sm" href="#orbit">🪐 المدار</a>
+        ${canWrite && isOwner ? '<button class="btn sm primary" id="cn-add">+ مجلس جديد</button>' : ''}
+      </div>
     </section>
 
-    <section class="kpi-strip cn-kpis">
-      ${kpi('المجالس', councils.length)}
-      ${kpi('المحافظ', rows.reduce((a, r) => a + r.st.portfolios.length, 0))}
-      ${kpi('المفاهيم', sum('concepts'))}
-      ${kpi('المشاريع', sum('projects'))}
-      ${kpi('المبادرات', sum('initiatives'))}
-      ${kpi('المنتجات', sum('products'))}
+    <section class="db-attn" aria-label="يحتاج انتباهك الآن">
+      ${attention.map(a => `
+        <button class="db-tile ${a.n ? 't-' + a.tone : 'calm'}" data-go="${a.go}" data-flag="${a.key}">
+          <span class="db-tile-n tnum">${a.n ? a.n : '✓'}</span>
+          <span class="db-tile-l">${escapeText(a.label)}</span>
+          <span class="db-tile-s">${escapeText(a.sub)}</span>
+        </button>`).join('')}
+    </section>
+
+    <section class="kpi-strip cn-kpis db-kpis">
+      ${kpi('مبادرات مفتوحة', sum('open'))}
       ${kpi('متوسط الإنجاز', avgAll + '%')}
       ${kpi('مراحل متأخرة', sum('overdue'), sum('overdue') ? 'danger' : '')}
+      ${kpi('تجاوز حدّ العمل', rows.filter(r => r.st.overWip).length, rows.some(r => r.st.overWip) ? 'danger' : '')}
     </section>
+    <p class="db-structure tnum">
+      <span><b>${councils.length}</b> مجالس</span><span><b>${rows.reduce((a, r) => a + r.st.portfolios.length, 0)}</b> محافظ</span>
+      <span><b>${sum('concepts')}</b> مفاهيم</span><span><b>${sum('products')}</b> منتجات</span>
+      <span><b>${sum('initiatives')}</b> مبادرات</span><span><b>${sum('projects')}</b> مشاريع</span>
+    </p>
 
-    <section class="cn-grid">
-      ${rows.map(({ c, st }) => cardHtml(c, st, store, canWrite)).join('')}
+    <section class="db-section">
+      <header class="db-sec-head">
+        <h3 class="cn-h3">المجالس</h3>
+        <div class="db-sort" role="group" aria-label="الترتيب">
+          ${[['risk', 'الأشد أولاً'], ['progress', 'الإنجاز'], ['name', 'الاسم'], ['order', 'الترتيب']].map(([k, l]) =>
+            `<button class="db-sort-btn${cnSort === k ? ' on' : ''}" data-sort="${k}" aria-pressed="${cnSort === k}">${l}</button>`).join('')}
+        </div>
+      </header>
+      ${councils.length > 3 ? '<div id="cn-filters"></div>' : ''}
+      <div class="cn-grid">
+        ${visible.map(({ c, st, h }) => cardHtml(c, st, store, canWrite, h)).join('')
+          || '<div class="cn-empty idle">لا مجالس تطابق الفلاتر.</div>'}
+      </div>
     </section>
 
     ${!store.councilsEnabled ? `
       <p class="cn-note">لإضافة مجالس جديدة طبّق ترحيل قاعدة البيانات <code>supabase/migrations/v6_1_councils.sql</code> مرة واحدة.</p>` : ''}
 
     <section class="cn-risks">
-      <h3 class="cn-h3">أبرز المخاطر عبر المجالس</h3>
+      <h3 class="cn-h3">أبرز المخاطر${visible.length < rows.length ? ' في المجالس المعروضة' : ' عبر المجالس'}</h3>
       ${risks.length ? `<div class="cn-risk-list">${risks.map(riskHtml).join('')}</div>`
-        : '<div class="cn-empty">لا مراحل متأخرة في أي مجلس ✓</div>'}
+        : '<div class="cn-empty">لا مراحل متأخرة ✓</div>'}
     </section>
   `;
+
+  const host = root.querySelector('#cn-filters');
+  if (host) {
+    const cnt = (k) => rows.filter(r => r.h.key === k).length;
+    renderFilterPanel(host, { id: 'councils', state: cnFilter,
+      search: councils.length > 5 ? { placeholder: 'ابحث باسم المجلس…' } : null,
+      flags: [],
+      groups: [{ key: 'health', label: 'الحالة', options: [
+        { value: 'danger', label: 'يحتاج تدخل', count: cnt('danger') },
+        { value: 'warn', label: 'تحت المراقبة', count: cnt('warn') },
+        { value: 'good', label: 'على المسار', count: cnt('good') },
+        { value: 'idle', label: 'بلا خطة زمنية', count: cnt('idle') }].filter(o => o.count) }],
+      onChange: (st) => { saveFilter('councils', st); renderCouncils(root, store, router); }
+    }).setCount(visible.length, rows.length, 'مجلس');
+  }
+  root.querySelectorAll('[data-sort]').forEach(b => b.addEventListener('click', () => {
+    cnSort = b.dataset.sort;
+    try { localStorage.setItem('cn_sort', cnSort); } catch {}
+    renderCouncils(root, store, router);
+  }));
+  root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.go === 'tasks') {
+      presetFilter('tasks', { sets: { due: ['overdue', 'today'] } });
+      return router.navigate('tasks');
+    }
+    /* يفتح المدار مفلتراً على السؤال نفسه */
+    presetFilter('orbit', { flags: { [b.dataset.flag]: true } });
+    router.navigate('orbit');
+  }));
+
+  /* إشارات الخطط (المهام الحرجة) تُجلب مرة في الخلفية ثم يُعاد الرسم */
+  store.loadPlanSignals(planSignals).then(fresh => {
+    if (fresh && root.isConnected && root.querySelector('.db-attn') && (location.hash || '#councils').startsWith('#councils')) {
+      renderCouncils(root, store, router);
+    }
+  });
 
   const enter = (id, view = 'tree') => {
     store.setCouncil(id);
@@ -154,12 +257,13 @@ export function renderCouncils(root, store, router) {
     }));
 }
 
+const trimText = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
+
 function kpi(label, value, tone = '') {
   return `<div class="kpi ${tone}"><div class="kpi-label">${escapeText(label)}</div><div class="kpi-value tnum">${escapeText(String(value))}</div></div>`;
 }
 
-function cardHtml(c, st, store, canWrite) {
-  const h = health(st);
+function cardHtml(c, st, store, canWrite, h = health(st)) {
   const color = c.color || '#8B6914';
   const R = 22, C = 2 * Math.PI * R;
   const current = c.id === store.councilId;
@@ -190,6 +294,14 @@ function cardHtml(c, st, store, canWrite) {
         <span><b class="tnum">${st.projects}</b> مشاريع</span>
         <span><b class="tnum">${st.initiatives}</b> مبادرات</span>
         <span><b class="tnum">${st.products}</b> منتجات</span>
+      </div>
+
+      <div class="cn-flow">
+        <span class="cn-wip${st.overWip ? ' over' : ''}" title="المبادرات المفتوحة مقابل حدّ العمل الجاري">
+          <i style="width:${st.wip ? Math.min(100, Math.round(st.open / st.wip * 100)) : 0}%"></i></span>
+        <span class="tnum"><b>${st.open}</b>/${st.wip || '—'} مفتوحة</span>
+        ${st.decisions ? `<span class="cn-dec tnum">${st.decisions} قرار</span>` : ''}
+        ${st.critical ? `<span class="cn-crit tnum">${st.critical} حرجة متأخرة</span>` : ''}
       </div>
 
       ${st.portfolios.length ? `

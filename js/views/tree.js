@@ -11,6 +11,8 @@
 import { escapeText } from '../utils.js';
 import { projectProgress, projectStatus, statusLabelAr } from '../models.js';
 import { APP } from '../../config.js';
+import { renderFilterPanel } from '../components/filter-panel.js';
+import { treePredicate, textMatch, getFilter, saveFilter } from '../filter-model.js';
 
 const KIND_LABEL = { product:'منتج', initiative:'مبادرة', project:'مشروع' };
 const KIND_ICON  = { product:'📦', initiative:'🚀', project:'🏗' };
@@ -35,6 +37,7 @@ const ocState = {
   theatre: false   /* وضع العرض — لا يُحفظ: التطبيق يفتح فاتحاً دائماً */
 };
 let _ro = null;  /* ResizeObserver */
+const trFilter = getFilter('tree');   /* v6.14: فلاتر الشجرة (البحث نفسه ocState.search) */
 
 export function renderTree(root, store, router) {
   root.innerHTML = '';
@@ -44,7 +47,6 @@ export function renderTree(root, store, router) {
   const tools = document.createElement('div');
   tools.className = 'tree-tools';
   tools.innerHTML = `
-    <input type="search" id="oc-search" placeholder="🔎 بحث…" value="${escapeText(ocState.search)}">
     <span class="oc-seg" id="oc-layouts">
       <button data-l="auto"  class="btn sm">تلقائي</button>
       <button data-l="wide"  class="btn sm">🖥 شجرة</button>
@@ -61,19 +63,23 @@ export function renderTree(root, store, router) {
     <button class="btn sm" id="oc-collapse">⊟ إغلاق</button>
     <button class="btn sm oc-theatre-btn" id="oc-theatre">🎦 وضع العرض</button>
   `;
+  const fhost = document.createElement('div');
+  fhost.className = 'tree-filters';
+  root.appendChild(fhost);
   root.appendChild(tools);
 
   const wrap = document.createElement('div');
   wrap.className = 'oc-wrap';
   root.appendChild(wrap);
 
-  const draw = () => drawChart(wrap, model, store, router);
+  const draw = () => {
+    const r = drawChart(wrap, model, store, router);
+    fp?.setCount(r.shown, r.total, 'عنصر');
+  };
+  trFilter.q = ocState.search;
+  const fp = mountTreeFilters(fhost, model, store, () => { ocState.search = (trFilter.q || '').trim(); saveFilter('tree', trFilter); draw(); });
   draw();
 
-  tools.querySelector('#oc-search').addEventListener('input', (e) => {
-    ocState.search = e.target.value.trim();
-    draw();
-  });
   tools.querySelector('#oc-expand').addEventListener('click', () => {
     model.portfolios.forEach(p => {
       p.cards.forEach(c => ocState.openCards.add(c.key));
@@ -217,7 +223,7 @@ function buildModel(store) {
   const portfolios = [...(store.state.portfolios || [])]
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
-  const model = { portfolios: [], rootAgg: null };
+  const model = { portfolios: [], rootAgg: null, aggregate };
   const allEff = [];
 
   for (const pf of portfolios) {
@@ -264,22 +270,35 @@ function buildModel(store) {
 
 /* ─── الرسم ──────────────────────────────────────────────────────── */
 function drawChart(wrap, model, store, router) {
-  const q = ocState.search.toLowerCase();
-  const hit = (txt) => q && (txt || '').toLowerCase().includes(q);
+  const q = ocState.search;
+  const hit = (txt) => !!q && textMatch(q, txt);
+  const pred = treePredicate(trFilter);   /* فلاتر الحالة والنوع والخطة: تُبقي العناصر المطابقة فقط */
+
+  /* v6.14: البطاقات تُعرض بعناصرها المطابقة، والأرقام تُحسب على المعروض */
+  const filtered = !pred ? model : {
+    ...model,
+    portfolios: model.portfolios.map(p => {
+      const cards = p.cards.map(c => { const nodes = c.nodes.filter(pred); return { ...c, nodes, agg: model.aggregate(nodes) }; })
+        .filter(c => c.nodes.length);
+      return { ...p, cards, agg: model.aggregate(cards.flatMap(c => c.nodes)) };
+    }).filter(p => p.cards.length)
+  };
+  if (pred) filtered.rootAgg = model.aggregate(filtered.portfolios.flatMap(p => p.cards.flatMap(c => c.nodes)));
 
   const cardMatches = (card) =>
     !q ||
     (card.kind === 'concept' && hit(card.concept.name)) ||
     card.nodes.some(n => hit(n.item.name));
 
-  const visPortfolios = model.portfolios
+  const visPortfolios = filtered.portfolios
     .map(p => ({ ...p, visCards: p.cards.filter(cardMatches) }))
     .filter(p => !q || hit(p.pf.name_ar) || p.visCards.length);
+  const autoOpen = !!pred;
 
   const layout = resolveLayout(wrap);
   wrap.dataset.layout = layout;
 
-  const R = model.rootAgg;
+  const R = filtered.rootAgg;
   const RING_R = 26, CIRC = 2 * Math.PI * RING_R;
   const rootCard = `
     <div class="oc-root">
@@ -311,7 +330,7 @@ function drawChart(wrap, model, store, router) {
       <div class="oc-content oc-stack">
         ${rootCard}
         ${visPortfolios.map(p => {
-          const open = q ? true : ocState.openPfs.has(String(p.pf.id));
+          const open = q || autoOpen ? true : ocState.openPfs.has(String(p.pf.id));
           return `
           <div class="oc-acc ${open ? 'open' : ''}">
             <div class="oc-pf-head" style="--pfc:${escapeText(p.pf.color || '#8A6D2F')};--pfbg:${escapeText(p.pf.bg_color || '#F6F1E4')}"
@@ -344,6 +363,40 @@ function drawChart(wrap, model, store, router) {
     drawConnectors(wrap);
     animateIn(wrap);
   });
+  const count = (ps) => ps.reduce((a, p) => a + (p.visCards || p.cards).reduce((b, c) =>
+    b + (q && !(c.kind === 'concept' && hit(c.concept.name)) ? c.nodes.filter(n => hit(n.item.name)).length : c.nodes.length), 0), 0);
+  return { shown: count(visPortfolios), total: model.portfolios.reduce((a, p) => a + p.cards.reduce((b, c) => b + c.nodes.length, 0), 0) };
+}
+
+/* ─── فلاتر الشجرة (v6.14) ─── */
+function mountTreeFilters(host, model, store, onChange) {
+  const nodes = model.portfolios.flatMap(p => p.cards.flatMap(c => c.nodes));
+  const cnt = (fn) => nodes.filter(fn).length;
+  const groups = [
+    { key: 'kind', label: 'النوع', options: [['product', 'منتجات'], ['initiative', 'مبادرات'], ['project', 'مشاريع']]
+      .map(([v, l]) => ({ value: v, label: l, count: cnt(n => n.item._kind === v) })) },
+    { key: 'status', label: 'الحالة', options: ['in_progress', 'not_started', 'blocked', 'completed']
+      .map(v => ({ value: v, label: statusLabelAr(v), count: cnt(n => n.status === v) })) }
+  ];
+  if (store.brandsEnabled && store.brands.length) {
+    groups.push({ key: 'brand', label: 'البراند', options: [
+      ...store.brands.map(b => ({ value: String(b.id), label: b.name, dot: b.color || null, count: cnt(n => String(n.item.brand_id) === String(b.id)) })).filter(o => o.count),
+      { value: '_none', label: 'بلا براند', count: cnt(n => !n.item.brand_id) }] });
+  }
+  const flags = [
+    { key: 'late', label: 'فيها مراحل متأخرة', tone: 'danger', count: cnt(n => n.overdue > 0) },
+    { key: 'decision', label: 'ينتظر قراراً', tone: 'decision', count: cnt(n => (n.item.orbit_decision || '').trim()) },
+    { key: 'plan', label: 'مربوط بخطة', count: cnt(n => n.plan) },
+    { key: 'noPlan', label: 'بلا خطة', count: cnt(n => !n.plan) }
+  ].filter(f => f.count || trFilter.flags[f.key]);
+  let fp;
+  const mount = () => {
+    fp = renderFilterPanel(host, { id: 'tree', state: trFilter, groups, flags,
+      search: { placeholder: 'ابحث في المحافظ والمفاهيم والعناصر…' },
+      onChange: () => { mount(); onChange(); } });
+  };
+  mount();
+  return { setCount: (...a) => fp.setCount(...a) };
 }
 
 /* ─── حركات غرفة القيادة (تحترم prefers-reduced-motion) ─────────── */
@@ -485,8 +538,9 @@ function columnHtml(p, store, q, hit) {
 }
 
 function cardHtml(card, pf, store, q, hit) {
-  const open = q ? card.nodes.some(n => hit(n.item.name)) || ocState.openCards.has(card.key)
-                 : ocState.openCards.has(card.key);
+  const open = (treePredicate(trFilter) && card.nodes.length <= 6) ||
+    (q ? card.nodes.some(n => hit(n.item.name)) || ocState.openCards.has(card.key)
+       : ocState.openCards.has(card.key));
   const a = card.agg;
   const late = a.overdue > 0;
   const isIncoming = card.kind === 'incoming';

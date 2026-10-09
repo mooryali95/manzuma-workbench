@@ -48,8 +48,14 @@ test('مسار فارغ: يظهر قطاعاً بلا نقاط، والحكم ل
   assert.equal(m.sectors.find(x => x.id === 'c2').open, 0);
   assert.equal(m.items.length, 1);
   assert.equal(m.neck.stage, 'execute');
-  assert.match(verdict(m), /العنق في «تنفيذ».*بمجموع وقوف 20 يوماً/);
+  assert.match(verdict(m), /العنق في «تنفيذ».*مبادرة واقفة 20 يوماً/);
   assert.equal(verdict(buildOrbit(s, { type: 'council', councilId: 'c2' }, NOW)), 'لا مبادرات في هذا المستوى بعد.');
+  /* v6.14: الفلتر يُفرغ القوائم لكن حِمل القطاع يبقى على الكل */
+  const f = buildOrbit(s, { type: 'all' }, NOW, () => false);
+  assert.equal(f.items.length, 0);
+  assert.equal(f.total, 1);
+  assert.equal(f.sectors.find(x => x.id === 'council_manzuma').open, 1);
+  assert.equal(verdict(f), 'لا مبادرات تطابق الفلاتر الحالية.');
 });
 
 test('حدود العمر والخطوات الثلاث التالية', () => {
