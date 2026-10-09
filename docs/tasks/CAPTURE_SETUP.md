@@ -9,7 +9,7 @@
 في Supabase ← SQL Editor، شغّل الملف:
 
 ```
-supabase/migrations/v6_8_brands_tasks.sql
+supabase/migrations/v6_10_brands_tasks.sql
 ```
 
 يضيف جداول البراندات والمهام ومفاتيح الالتقاط. إضافات فقط، ولا يحذف شيئاً.

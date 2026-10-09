@@ -39,8 +39,8 @@ const TBL = {
   baselines:          'wb_baselines',
   concepts:           'wb_concepts',
   councils:           'wb_councils',   /* v6.1 */
-  brands:             'wb_brands',     /* v6.8 */
-  tasks:              'wb_tasks'       /* v6.8: مهام عارضة شخصية (RLS بالمالك) */
+  brands:             'wb_brands',     /* v6.10 */
+  tasks:              'wb_tasks'       /* v6.10: مهام عارضة شخصية (RLS بالمالك) */
 };
 
 /* Item categories share wb_items; entity_type distinguishes them */
@@ -67,7 +67,7 @@ export class SupabaseAdapter extends DataAdapter {
     const c = this.client;
     const councilsP = c.from('wb_councils').select('*').order('sort_order');   /* بالتوازي */
     const stagesP = c.from('wb_orbit_stages').select('*').order('sort_order');  /* v6.4 */
-    /* v6.8: البراندات والمهام — اختيارية حتى يُطبَّق ترحيلها */
+    /* v6.10: البراندات والمهام — اختيارية حتى يُطبَّق ترحيلها */
     const brandsP = c.from('wb_brands').select('*').eq('is_active', true).order('sort_order');
     const tasksP  = c.from('wb_tasks').select('*').order('created_at', { ascending:false }).limit(1000);
     const [
@@ -299,7 +299,7 @@ export class SupabaseAdapter extends DataAdapter {
     return true;
   }
 
-  /* ─── مفاتيح الالتقاط (v6.8) — يُخزَّن تجزيء SHA-256 فقط ─── */
+  /* ─── مفاتيح الالتقاط (v6.10) — يُخزَّن تجزيء SHA-256 فقط ─── */
   async listCaptureTokens() {
     const { data, error } = await this.client.from('wb_capture_tokens')
       .select('token_hash, label, created_at, last_used_at').order('created_at', { ascending:false });

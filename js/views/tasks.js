@@ -1,5 +1,5 @@
 /**
- * views/tasks.js  (v6.8)
+ * views/tasks.js  (v6.10)
  * «مهامي»: المهام العارضة بجانب مهام الخطط، عبر كل المجالس.
  *  - موجز «منذ آخر زيارة»: كل ما التُقط ولم تؤكده بعد، والملتبس أولاً
  *  - التقاط سريع بالنص مع معاينة الربط قبل الحفظ
@@ -89,7 +89,7 @@ export function renderTasks(root, store, router, params = {}) {
       <section class="tk-hero"><div><h2 class="tk-h">مهامي</h2>
       <p class="tk-sub">المهام العارضة والتقاطها بسيري والصورة.</p></div></section>
       <div class="tk-setup">لتفعيل المهام والبراندات طبّق ترحيل قاعدة البيانات
-        <code>supabase/migrations/v6_8_brands_tasks.sql</code> مرة واحدة، ثم أعد تحميل الصفحة.</div>`;
+        <code>supabase/migrations/v6_10_brands_tasks.sql</code> مرة واحدة، ثم أعد تحميل الصفحة.</div>`;
     return;
   }
   const H = store.hierarchy;

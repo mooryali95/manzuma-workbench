@@ -30,7 +30,7 @@ const DB_TABLE = {
   wb_formations:'formations', wb_formation_members:'formation_members',
   wb_formation_entities:'formation_entities', wb_individuals:'individuals',
   wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages',
-  wb_brands:'brands', wb_tasks:'tasks'    /* v6.8 */
+  wb_brands:'brands', wb_tasks:'tasks'    /* v6.10 */
 };
 const rowKey = (table, r) =>
   table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
@@ -247,7 +247,7 @@ export class Store {
     return item?.planner_project_id ? (this.plans?.get(String(item.planner_project_id)) || null) : null;
   }
 
-  /* ─── البراندات والمهام العارضة (v6.8) ─────────────────────────
+  /* ─── البراندات والمهام العارضة (v6.10) ─────────────────────────
      المهام شخصية (RLS بالمالك) وعابرة للمجالس، فتُقرأ من this.full مباشرة
      ولا تمر ببوابة المقترحات. الهيكل يُبنى من كل المجالس ويُبطل مع كل emit. */
   get tasksEnabled()  { return Array.isArray(this.full?.tasks); }

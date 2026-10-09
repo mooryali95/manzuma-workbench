@@ -117,10 +117,10 @@ class Router {
       case 'orbit':
         renderOrbit(this.appRoot, store, this, params);
         break;
-      case 'tasks':                                   /* v6.8 */
+      case 'tasks':                                   /* v6.10 */
         renderTasks(this.appRoot, store, this, params);
         break;
-      case 'brands':                                  /* v6.8 */
+      case 'brands':                                  /* v6.10 */
         renderBrands(this.appRoot, store, this, params);
         break;
       case 'tree':
@@ -604,7 +604,7 @@ function syncCouncilTitle() {
   document.title = `${APP.brand} · ${label.replace(/^\S+\s/, '')}`;
 }
 
-/* v6.8: شارة «مهامي» = ما التُقط ولم يُؤكَّد بعد (الموجز) */
+/* v6.10: شارة «مهامي» = ما التُقط ولم يُؤكَّد بعد (الموجز) */
 function syncTasksBadge() {
   const b = document.getElementById('nav-tasks-badge');
   if (!b || !store?.tasksEnabled) return;

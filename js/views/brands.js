@@ -1,5 +1,5 @@
 /**
- * views/brands.js  (v6.8)
+ * views/brands.js  (v6.10)
  * البراندات: وسم عابر للسلسلة (مثل «بناء الأهلية»).
  *  - تطبيقات البراند عبر كل المجالس، وجهة كل تطبيق
  *  - براند + جهة = مبادرة «البراند – الجهة» (إنشاء جديد أو تحويل عنصر قائم)
@@ -17,7 +17,7 @@ const TABLE_OF = { product: 'products', initiative: 'initiatives', project: 'pro
 export function renderBrands(root, store, router, params = {}) {
   if (!store.brandsEnabled) {
     root.innerHTML = `<section class="tk-hero"><div><h2 class="tk-h">البراندات</h2></div></section>
-      <div class="tk-setup">لتفعيل البراندات طبّق ترحيل <code>supabase/migrations/v6_8_brands_tasks.sql</code> ثم أعد التحميل.</div>`;
+      <div class="tk-setup">لتفعيل البراندات طبّق ترحيل <code>supabase/migrations/v6_10_brands_tasks.sql</code> ثم أعد التحميل.</div>`;
     return;
   }
   const brands = store.brands;

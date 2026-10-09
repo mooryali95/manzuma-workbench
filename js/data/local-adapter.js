@@ -66,7 +66,7 @@ export class LocalAdapter extends DataAdapter {
       s.portfolios = structuredClone(DEFAULT_PORTFOLIOS);
       writeStore(s);
     }
-    s.tasks ??= [];     /* v6.8 */
+    s.tasks ??= [];     /* v6.10 */
     s.brands ??= [];
     if (!s.councils || s.councils.length === 0) {
       s.councils = structuredClone(DEFAULT_COUNCILS);
@@ -87,7 +87,7 @@ export class LocalAdapter extends DataAdapter {
     const s = readStore();
     const rows = (s[table] ??= []);
     let idx = rows.findIndex(r => r.id === id);
-    /* v6.8: العناصر الثلاثة جدول واحد في القاعدة (wb_items)؛ بعد تحويل النوع
+    /* v6.10: العناصر الثلاثة جدول واحد في القاعدة (wb_items)؛ بعد تحويل النوع
        قد يكون السجل ما زال في سلة نوعه القديم محلياً — يُنقل للسلة المطلوبة */
     if (idx === -1 && ['products','initiatives','projects'].includes(table)) {
       for (const t of ['products','initiatives','projects']) {
