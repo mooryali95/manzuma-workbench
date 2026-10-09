@@ -1,0 +1,466 @@
+/**
+ * views/tasks.js  (v6.10)
+ * «مهامي»: المهام العارضة بجانب مهام الخطط، عبر كل المجالس.
+ *  - موجز «منذ آخر زيارة»: كل ما التُقط ولم تؤكده بعد، والملتبس أولاً
+ *  - التقاط سريع بالنص مع معاينة الربط قبل الحفظ
+ *  - الربط بأي مستوى (المكتب الأم · مجلس · محفظة · مفهوم · عنصر · براند)
+ *  - نقل فردي وجماعي مع تراجع وسجل لكل نقل
+ *  - نطاق جهة: #tasks?node=council:ID (هذا المستوى فقط / وكل ما تحته)
+ *  - مهام الخطط القريبة من المخطِّط (قراءة فقط)
+ *  - مفاتيح سيري والصورة
+ */
+
+import {
+  LEVEL, taskKey, pathOf, nodeLabel, isUnder, matchNodes,
+  briefOf, groupTasks, nearPlanTasks, todayISO
+} from '../tasks-model.js';
+import { cleanTitle } from '../tasks-match.js';
+import { toastSuccess, toastFail, toastInfo } from '../components/toast.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
+const ui = { bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false };
+
+/* ─── أدوات العرض ─────────────────────────────────────────────── */
+function pathHtml(store, key, { link = true } = {}) {
+  if (!key) return '<span class="tk-path tk-path-inbox">☐ صندوق الالتقاط</span>';
+  const H = store.hierarchy;
+  const p = pathOf(H.nodes, key);
+  if (!p.length) return '<span class="tk-path tk-path-lost">⚠ الجهة المربوطة لم تعد موجودة</span>';
+  const last = p[p.length - 1];
+  const brand = last.brandId ? H.nodes.get('brand:' + last.brandId) : null;
+  const inner = `<span class="tk-lv" aria-hidden="true">${LEVEL[last.kind]?.icon || '●'}</span>${p.map(n => esc(nodeLabel(n))).join('<i class="tk-sep">›</i>')}`;
+  return `${link ? `<a class="tk-path" href="#tasks?node=${attr(encodeURIComponent(key))}">${inner}</a>` : `<span class="tk-path">${inner}</span>`}${
+    brand ? ` <a class="tk-brand" href="#brands?b=${attr(brand.id)}">◆ ${esc(brand.name)}</a>` : ''}`;
+}
+
+function dueLabel(d) {
+  if (!d) return '';
+  const t0 = todayISO();
+  if (d === t0) return 'اليوم';
+  const diff = Math.round((Date.parse(d) - Date.parse(t0)) / 86400000);
+  if (diff === 1) return 'غداً';
+  if (diff === -1) return 'أمس';
+  if (diff < 0) return `متأخرة ${-diff} يوم`;
+  if (diff < 7) return new Date(d).toLocaleDateString('ar-SA', { weekday: 'long' });
+  return new Date(d).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' });
+}
+
+function taskRow(store, t, { brief = false } = {}) {
+  const key = taskKey(t);
+  const late = t.due_date && !t.done && t.due_date < todayISO();
+  const alts = t.confidence === 'low' && Array.isArray(t.alts) && t.alts.length > 1
+    ? `<div class="tk-suggest">⚠ الربط غير مؤكد. هل تقصد:
+        ${t.alts.map(a => {
+          const k = a.level === 'cmo' ? 'cmo:cmo' : `${a.level}:${a.id}`;
+          const n = store.hierarchy.nodes.get(k);
+          return n ? `<button class="tk-alt" data-quick="${attr(t.id)}" data-key="${attr(k)}">${LEVEL[n.kind]?.icon || ''} ${esc(nodeLabel(n))}</button>` : '';
+        }).join('<span class="tk-or">أو</span>')}</div>` : '';
+  const hist = Array.isArray(t.history) && t.history.length ? `<div class="tk-hist">↺ ${esc(t.history[t.history.length - 1].text || '')}</div>` : '';
+  return `
+  <li class="tk-row${t.done ? ' is-done' : ''}${t.confidence === 'low' ? ' is-low' : ''}" data-id="${attr(t.id)}">
+    ${ui.bulk && !brief
+      ? `<input type="checkbox" class="tk-check" data-sel="${attr(t.id)}" ${ui.sel.has(String(t.id)) ? 'checked' : ''} aria-label="تحديد المهمة">`
+      : `<input type="checkbox" class="tk-check" data-done="${attr(t.id)}" ${t.done ? 'checked' : ''} aria-label="تمّت">`}
+    <div class="tk-body">
+      <div class="tk-title">${esc(t.title)}${t.assignee ? `<span class="tk-assignee">← ${esc(t.assignee)}</span>` : ''}</div>
+      <div class="tk-meta">${pathHtml(store, key)}</div>
+      ${alts}
+      <div class="tk-tags">
+        <span class="tk-tag tk-src-${attr(t.source)}">${SRC[t.source] || 'يدوي'}</span>
+        <label class="tk-due${late ? ' late' : ''}" title="الموعد">
+          <span>${t.due_date ? esc(dueLabel(t.due_date)) : '＋ موعد'}</span>
+          <input type="date" data-due="${attr(t.id)}" value="${attr(t.due_date || '')}" aria-label="تغيير الموعد">
+        </label>
+        <button class="tk-act" data-move="${attr(t.id)}">✎ ${key ? 'انقل' : 'اربط'}</button>
+        ${t.promoted ? '<span class="tk-tag">أُرسلت للخطة</span>'
+          : key && t.link_level === 'item' ? `<button class="tk-act" data-promote="${attr(t.id)}" title="إرسالها للمخطِّط كطلب إضافة">↑ للخطة</button>` : ''}
+        <button class="tk-act tk-del" data-del="${attr(t.id)}" aria-label="حذف المهمة">حذف</button>
+      </div>
+      ${hist}
+    </div>
+  </li>`;
+}
+
+/* ─── الرسم ───────────────────────────────────────────────────── */
+export function renderTasks(root, store, router, params = {}) {
+  if (!store.tasksEnabled) {
+    root.innerHTML = `
+      <section class="tk-hero"><div><h2 class="tk-h">مهامي</h2>
+      <p class="tk-sub">المهام العارضة والتقاطها بسيري والصورة.</p></div></section>
+      <div class="tk-setup">لتفعيل المهام والبراندات طبّق ترحيل قاعدة البيانات
+        <code>supabase/migrations/v6_10_brands_tasks.sql</code> مرة واحدة، ثم أعد تحميل الصفحة.</div>`;
+    return;
+  }
+  const H = store.hierarchy;
+  const scopeKey = params.node && H.nodes.has(params.node) ? params.node : null;
+  const scopeSelf = params.scope === 'self';
+  const inScope = (t) => !scopeKey || (scopeSelf ? taskKey(t) === scopeKey : isUnder(H.nodes, taskKey(t), scopeKey));
+  const all = store.tasks.filter(inScope);
+  const brief = scopeKey ? { fresh: [] } : briefOf(all);
+  const freshIds = new Set(brief.fresh.map(t => String(t.id)));
+  const g = groupTasks(all.filter(t => !freshIds.has(String(t.id))));
+  const scopeNode = scopeKey ? H.nodes.get(scopeKey) : null;
+
+  const section = (title, list, cls = '') => list.length ? `
+    <section class="tk-group ${cls}"><h3 class="tk-gh">${title}<span class="tk-count">${list.length}</span></h3>
+      <ul class="tk-list">${list.map(t => taskRow(store, t)).join('')}</ul></section>` : '';
+
+  root.innerHTML = `
+    <section class="tk-hero">
+      <div>
+        <h2 class="tk-h">${scopeNode ? `${LEVEL[scopeNode.kind]?.icon || ''} ${esc(nodeLabel(scopeNode))}` : 'مهامي'}</h2>
+        ${scopeNode ? `<p class="tk-sub">${pathHtml(store, scopeKey, { link: false })}</p>`
+          : '<p class="tk-sub">ما التقطته اليوم، مربوطاً بجهته، بجانب ما تقترب مواعيده في الخطط.</p>'}
+      </div>
+      <div class="tk-hero-actions">
+        ${scopeNode ? `
+          <div class="tk-seg" role="group" aria-label="النطاق">
+            <a class="tk-seg-btn${!scopeSelf ? ' on' : ''}" href="#tasks?node=${attr(encodeURIComponent(scopeKey))}">وكل ما تحته</a>
+            <a class="tk-seg-btn${scopeSelf ? ' on' : ''}" href="#tasks?node=${attr(encodeURIComponent(scopeKey))}&scope=self">هذا المستوى فقط</a>
+          </div>
+          <a class="btn sm" href="#tasks">← كل مهامي</a>` : ''}
+        <button class="btn sm" id="tk-bulk" aria-pressed="${ui.bulk}">${ui.bulk ? 'إنهاء التحديد' : 'تحديد عدة مهام'}</button>
+      </div>
+    </section>
+
+    <form class="tk-capture" id="tk-capture" autocomplete="off">
+      <span class="tk-capture-icon" aria-hidden="true">＋</span>
+      <input id="tk-cap-in" type="text" maxlength="300" placeholder="التقط مهمة… اذكر اسم الجهة ليُربط تلقائياً، مثل: «مجلس مهر: جدولة الاجتماع»" aria-label="مهمة جديدة">
+      <button class="btn primary sm" type="submit">التقط</button>
+      <div class="tk-cap-preview" id="tk-cap-preview" aria-live="polite"></div>
+    </form>
+
+    ${brief.fresh.length ? `
+    <section class="tk-brief">
+      <header class="tk-brief-head">
+        <div>
+          <h3 class="tk-gh">منذ آخر زيارة<span class="tk-count">${brief.fresh.length}</span></h3>
+          <p class="tk-brief-stats">
+            <span class="ok">✓ ${brief.sure.length} مربوطة بثقة</span>
+            <span class="warn">⚠ ${brief.low.length} تحتاج تأكيد</span>
+            <span class="idle">☐ ${brief.inbox.length} بلا ربط</span>
+          </p>
+        </div>
+        ${brief.sure.length ? `<button class="btn sm primary" id="tk-confirm-all">${brief.low.length || brief.inbox.length ? 'أكّد المربوط بثقة' : 'كله صحيح ✓'}</button>` : ''}
+      </header>
+      <ul class="tk-list">${[...brief.low, ...brief.inbox, ...brief.sure].map(t => taskRow(store, t, { brief: true })).join('')}</ul>
+    </section>` : (!scopeKey ? '<p class="tk-allclear">✓ لا جديد منذ آخر زيارة، وكل الروابط مؤكدة.</p>' : '')}
+
+    ${section('متأخرة', g.overdue, 'is-overdue')}
+    ${section('اليوم', g.today)}
+    ${section('قادمة', g.upcoming)}
+    ${section('بلا موعد', g.undated)}
+    ${!g.overdue.length && !g.today.length && !g.upcoming.length && !g.undated.length && !brief.fresh.length
+      ? `<div class="tk-empty">لا مهام عارضة ${scopeNode ? 'في هذا النطاق' : 'مفتوحة'}. التقط أول مهمة من الحقل أعلاه.</div>` : ''}
+    ${g.done.length ? `<details class="tk-done-wrap"${ui.showDone ? ' open' : ''}><summary>منجزة هذا الأسبوع (${g.done.length})</summary>
+      <ul class="tk-list">${g.done.map(t => taskRow(store, t)).join('')}</ul></details>` : ''}
+
+    <section class="tk-plans" id="tk-plans">
+      <h3 class="tk-gh">من الخطط <span class="tk-sub-inline">مهام تنتهي خلال ٧ أيام أو متأخرة · من المخطِّط</span></h3>
+      <div id="tk-plans-body"><div class="tk-plans-loading">جارٍ قراءة الخطط…</div></div>
+    </section>
+
+    ${!scopeKey ? captureSettingsHtml(store) : ''}
+
+    ${ui.bulk ? `<div class="tk-bulkbar"><span>${ui.sel.size} محددة</span>
+      <button class="btn sm" id="tk-bulk-move" ${ui.sel.size ? '' : 'disabled'}>انقل المحدد إلى…</button>
+      <button class="btn sm" id="tk-bulk-done" ${ui.sel.size ? '' : 'disabled'}>تمّت</button></div>` : ''}
+  `;
+
+  bind(root, store, router, params);
+  renderPlans(root, store, scopeKey, scopeSelf);
+}
+
+/* ─── الربط والتفاعل ───────────────────────────────────────────── */
+function bind(root, store, router, params) {
+  const H = store.hierarchy;
+  const refresh = () => router.refresh();
+
+  /* معاينة الربط أثناء الكتابة */
+  const inp = root.querySelector('#tk-cap-in');
+  const prev = root.querySelector('#tk-cap-preview');
+  inp?.addEventListener('input', () => {
+    const v = inp.value.trim();
+    if (!v) { prev.innerHTML = ''; return; }
+    const m = matchNodes(v, H);
+    prev.innerHTML = m
+      ? `سيُربط بـ ${pathHtml(store, m.level === 'cmo' ? 'cmo:cmo' : `${m.level}:${m.id}`, { link: false })}${m.confidence === 'low' ? ' <span class="warn">· غير مؤكد</span>' : ''}`
+      : '<span class="idle">لم يُذكر اسم جهة معروف: ستذهب لصندوق الالتقاط</span>';
+  });
+  root.querySelector('#tk-capture')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const v = inp.value.trim();
+    if (!v) return;
+    let m = matchNodes(v, H);
+    /* داخل نطاق جهة: ما لم يُذكر اسم آخر يُربط بها */
+    if (!m && params.node && H.nodes.has(params.node)) {
+      const n = H.nodes.get(params.node);
+      m = { level: n.level, id: n.id, said: null, confidence: 'confirmed', alts: null };
+    }
+    try {
+      await store.taskCreate({
+        title: cleanTitle(v, m?.said),
+        link_level: m?.level || null, link_id: m ? m.id : null,
+        confidence: m?.confidence || 'confirmed', alts: m?.alts || null,
+        due_date: m ? todayISO() : null, source: 'manual'
+      });
+      inp.value = ''; prev.innerHTML = '';
+      refresh();
+      setTimeout(() => root.querySelector('#tk-cap-in')?.focus(), 0);
+    } catch (err) { toastFail('حفظ المهمة', err); }
+  });
+
+  root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
+    try { await store.taskUpdate(c.dataset.done, { done: c.checked, done_at: c.checked ? new Date().toISOString() : null, is_new: false }); refresh(); }
+    catch (err) { toastFail('تحديث المهمة', err); refresh(); }
+  }));
+  root.querySelectorAll('[data-due]').forEach(d => d.addEventListener('change', async () => {
+    try { await store.taskUpdate(d.dataset.due, { due_date: d.value || null }); refresh(); }
+    catch (err) { toastFail('تغيير الموعد', err); }
+  }));
+  root.querySelectorAll('[data-quick]').forEach(b => b.addEventListener('click', () =>
+    moveTasks(store, router, [b.dataset.quick], b.dataset.key)));
+  root.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () =>
+    openPicker(store, (key) => moveTasks(store, router, [b.dataset.move], key))));
+  root.querySelectorAll('[data-promote]').forEach(b => b.addEventListener('click', async () => {
+    try {
+      await store.taskUpdate(b.dataset.promote, { promoted: true });
+      toastSuccess('عُلّمت كطلب إضافة للخطة. أضفها في المخطِّط حين تعتمدها');
+      refresh();
+    } catch (err) { toastFail('الإرسال للخطة', err); }
+  }));
+  root.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', async () => {
+    const t = store.tasks.find(x => String(x.id) === b.dataset.del);
+    if (!t) return;
+    try {
+      await store.taskRemove(t.id);
+      refresh();
+      undoBar('حُذفت المهمة', async () => {
+        const { id, ...rest } = t;
+        await store.taskCreate({ ...rest, is_new: false });
+        refresh();
+      });
+    } catch (err) { toastFail('الحذف', err); }
+  }));
+  root.querySelector('#tk-confirm-all')?.addEventListener('click', async () => {
+    const sure = briefOf(store.tasks).sure;
+    try {
+      await Promise.all(sure.map(t => store.taskUpdate(t.id, { is_new: false, confidence: 'confirmed' })));
+      toastSuccess(`أُكّدت ${sure.length} مهام`);
+      refresh();
+    } catch (err) { toastFail('التأكيد', err); }
+  });
+
+  root.querySelector('#tk-bulk')?.addEventListener('click', () => { ui.bulk = !ui.bulk; ui.sel.clear(); refresh(); });
+  root.querySelectorAll('[data-sel]').forEach(c => c.addEventListener('change', () => {
+    c.checked ? ui.sel.add(c.dataset.sel) : ui.sel.delete(c.dataset.sel);
+    const bar = root.querySelector('.tk-bulkbar span');
+    if (bar) bar.textContent = `${ui.sel.size} محددة`;
+    root.querySelectorAll('#tk-bulk-move, #tk-bulk-done').forEach(x => x.disabled = !ui.sel.size);
+  }));
+  root.querySelector('#tk-bulk-move')?.addEventListener('click', () =>
+    openPicker(store, (key) => { const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear(); moveTasks(store, router, ids, key); }));
+  root.querySelector('#tk-bulk-done')?.addEventListener('click', async () => {
+    const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear();
+    try { await Promise.all(ids.map(id => store.taskUpdate(id, { done: true, done_at: new Date().toISOString(), is_new: false }))); refresh(); }
+    catch (err) { toastFail('التحديث', err); refresh(); }
+  });
+  root.querySelector('.tk-done-wrap')?.addEventListener('toggle', (e) => { ui.showDone = e.target.open; });
+
+  bindCaptureSettings(root, store, router);
+}
+
+/* نقل مهمة أو أكثر إلى عقدة، مع سجل وتراجع */
+async function moveTasks(store, router, ids, key) {
+  const H = store.hierarchy;
+  const n = H.nodes.get(key);
+  if (!n) return;
+  const before = [];
+  try {
+    for (const id of ids) {
+      const t = store.tasks.find(x => String(x.id) === String(id));
+      if (!t) continue;
+      before.push({ id, link_level: t.link_level, link_id: t.link_id, confidence: t.confidence, alts: t.alts, history: t.history || [], due_date: t.due_date, is_new: t.is_new });
+      const fromKey = taskKey(t);
+      const from = fromKey ? pathOf(H.nodes, fromKey).map(nodeLabel).join(' › ') : 'الصندوق';
+      const to = pathOf(H.nodes, key).map(nodeLabel).join(' › ');
+      const entry = { at: new Date().toISOString(), from: fromKey, to: key, text: `نُقلت من «${from}» إلى «${to}»` };
+      await store.taskUpdate(id, {
+        link_level: n.level, link_id: n.id, confidence: 'confirmed', alts: null, is_new: false,
+        due_date: t.due_date || todayISO(),
+        history: fromKey === key ? (t.history || []) : [...(t.history || []), entry]
+      });
+    }
+    router.refresh();
+    undoBar(`نُقلت ${ids.length > 1 ? ids.length + ' مهام' : 'المهمة'} إلى ${nodeLabel(n)}`, async () => {
+      for (const b of before) { const { id, ...patch } = b; await store.taskUpdate(id, patch); }
+      router.refresh();
+    });
+  } catch (err) { toastFail('النقل', err); router.refresh(); }
+}
+
+/* ─── منتقي الجهة: شجرة كل المستويات مع بحث ─────────────────────── */
+function openPicker(store, onPick) {
+  document.getElementById('tk-picker')?.remove();
+  const H = store.hierarchy;
+  const order = [];
+  const kids = new Map();
+  for (const n of H.list) {
+    if (n.level === 'brand') continue;
+    const k = n.parentKey || '';
+    (kids.get(k) || kids.set(k, []).get(k)).push(n);
+  }
+  const walk = (key, depth) => {
+    for (const n of (kids.get(key) || []).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))) {
+      order.push({ n, depth }); walk(n.key, depth + 1);
+    }
+  };
+  walk('', 0);
+  const brands = H.list.filter(n => n.level === 'brand');
+
+  const wrap = document.createElement('div');
+  wrap.id = 'tk-picker';
+  wrap.className = 'tk-picker-wrap';
+  wrap.innerHTML = `
+    <div class="tk-picker" role="dialog" aria-modal="true" aria-label="اختر الجهة">
+      <header><h3>اربط المهمة بـ</h3><button class="btn-icon sm" data-close aria-label="إغلاق">✕</button></header>
+      <input type="search" id="tk-pq" placeholder="ابحث في كل المستويات…" aria-label="بحث">
+      <ul class="tk-picker-list" id="tk-pl"></ul>
+    </div>`;
+  document.body.appendChild(wrap);
+  const list = wrap.querySelector('#tk-pl');
+  const draw = (q) => {
+    const nq = q.trim();
+    const rows = [
+      ...order.filter(({ n }) => !nq || pathOf(H.nodes, n.key).map(x => x.name).join(' ').includes(nq)),
+      ...(brands.length ? [{ sep: true }] : []),
+      ...brands.filter(n => !nq || n.name.includes(nq)).map(n => ({ n, depth: 0 }))
+    ];
+    list.innerHTML = rows.map(r => r.sep ? '<li class="tk-pl-sep">البراندات</li>' : `
+      <li><button data-key="${attr(r.n.key)}" style="padding-inline-start:${nq ? 10 : 10 + r.depth * 16}px">
+        <span class="tk-lv">${LEVEL[r.n.kind]?.icon || ''}</span>${esc(nq ? pathOf(H.nodes, r.n.key).map(nodeLabel).join(' › ') : nodeLabel(r.n))}
+        ${['product','initiative','project'].includes(r.n.kind) ? '' : `<small>${LEVEL[r.n.kind]?.label || ''}</small>`}
+      </button></li>`).join('') || '<li class="tk-pl-empty">لا نتائج</li>';
+  };
+  draw('');
+  const close = () => wrap.remove();
+  wrap.addEventListener('click', (e) => {
+    if (e.target === wrap || e.target.closest('[data-close]')) return close();
+    const b = e.target.closest('[data-key]');
+    if (b) { close(); onPick(b.dataset.key); }
+  });
+  wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
+  const q = wrap.querySelector('#tk-pq');
+  q.addEventListener('input', () => draw(q.value));
+  q.focus();
+}
+
+/* شريط تراجع (٧ ثوانٍ) */
+function undoBar(text, onUndo) {
+  document.getElementById('tk-undo')?.remove();
+  const el = document.createElement('div');
+  el.id = 'tk-undo';
+  el.className = 'tk-undo';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<span>${esc(text)}</span><button class="btn sm">تراجع</button>`;
+  document.body.appendChild(el);
+  const t = setTimeout(() => el.remove(), 7000);
+  window.addEventListener('hashchange', () => el.remove(), { once: true });
+  el.querySelector('button').addEventListener('click', async () => {
+    clearTimeout(t); el.remove();
+    try { await onUndo(); toastInfo('تم التراجع'); } catch (err) { toastFail('التراجع', err); }
+  });
+}
+
+/* ─── مهام الخطط القريبة (من المخطِّط، قراءة فقط) ──────────────── */
+async function renderPlans(root, store, scopeKey, scopeSelf) {
+  const body = root.querySelector('#tk-plans-body');
+  if (!body) return;
+  const H = store.hierarchy;
+  const items = H.list.filter(n => n.level === 'item' && n.planId &&
+    (!scopeKey || (scopeSelf ? n.key === scopeKey : isUnder(H.nodes, n.key, scopeKey))));
+  if (!items.length) { body.innerHTML = '<div class="tk-empty sm">لا خطط مربوطة في هذا النطاق.</div>'; return; }
+  if (!store.adapter.getPlans) { body.innerHTML = '<div class="tk-empty sm">الخطط تتطلب الاتصال بالقاعدة.</div>'; return; }
+  try {
+    const need = items.map(n => String(n.planId)).filter(id => !ui.planCache?.has(id));
+    if (need.length && !ui.planBusy) {
+      ui.planBusy = true;
+      const got = await store.adapter.getPlans([...new Set(need)]);
+      ui.planCache ??= new Map();
+      for (const id of need) ui.planCache.set(id, got.get(id) || null);
+      ui.planBusy = false;
+    }
+  } catch (e) { ui.planBusy = false; body.innerHTML = `<div class="tk-empty sm">تعذّرت قراءة الخطط: ${esc(e.message)}</div>`; return; }
+  if (!root.isConnected || !root.querySelector('#tk-plans-body')) return;
+  const blocks = items.map(n => ({ n, rows: nearPlanTasks(ui.planCache?.get(String(n.planId))) }))
+    .filter(b => b.rows.length)
+    .sort((a, b) => b.rows.filter(r => r.late).length - a.rows.filter(r => r.late).length);
+  root.querySelector('#tk-plans-body').innerHTML = blocks.length ? blocks.map(({ n, rows }) => `
+    <div class="tk-plan">
+      <div class="tk-plan-head">${pathHtml(store, n.key)}
+        ${n.table === 'projects' ? `<a class="tk-act" href="#project?id=${attr(n.id)}">الخطة ←</a>` : ''}</div>
+      <ul class="tk-plan-list">${rows.slice(0, 6).map(r => `
+        <li class="${r.late ? 'late' : ''}">
+          <span class="tk-plan-name">${r.critical ? '<b class="tk-crit" title="مسار حرج">◆</b>' : ''}${esc(r.name)}${r.resource ? ` <small>· ${esc(r.resource)}</small>` : ''}</span>
+          <span class="tk-plan-due">${esc(dueLabel(r.finish))} · ${r.percent}%</span>
+        </li>`).join('')}${rows.length > 6 ? `<li class="more">و${rows.length - 6} أخرى</li>` : ''}</ul>
+    </div>`).join('') : '<div class="tk-empty sm">لا مهام خطة قريبة أو متأخرة ✓</div>';
+}
+
+/* ─── مفاتيح سيري والصورة ──────────────────────────────────────── */
+function captureSettingsHtml(store) {
+  if (!store.adapter.listCaptureTokens) return '';
+  return `
+    <details class="tk-keys" id="tk-keys">
+      <summary>🎙 الالتقاط بسيري والصورة</summary>
+      <div class="tk-keys-body">
+        <p>أنشئ مفتاحاً شخصياً وضعه في اختصار «سجّل مهمة» على الآيفون. المفتاح يكتب مهامك فقط، ويمكنك إلغاؤه في أي وقت.
+          خطوات الاختصار في <code>docs/tasks/CAPTURE_SETUP.md</code>.</p>
+        <div id="tk-keys-list" class="tk-keys-list"></div>
+        <button class="btn sm primary" id="tk-key-new">إنشاء مفتاح جديد</button>
+        <div id="tk-key-once"></div>
+      </div>
+    </details>`;
+}
+function bindCaptureSettings(root, store, router) {
+  const det = root.querySelector('#tk-keys');
+  if (!det) return;
+  const load = async () => {
+    const box = root.querySelector('#tk-keys-list');
+    try {
+      const rows = await store.adapter.listCaptureTokens();
+      box.innerHTML = rows.length ? rows.map(r => `
+        <div class="tk-key"><span>🔑 ${esc(r.label)} · أُنشئ ${new Date(r.created_at).toLocaleDateString('ar-SA')}
+          ${r.last_used_at ? ` · آخر استخدام ${new Date(r.last_used_at).toLocaleDateString('ar-SA')}` : ' · لم يُستخدم بعد'}</span>
+          <button class="tk-act tk-del" data-revoke="${attr(r.token_hash)}">إلغاء</button></div>`).join('')
+        : '<p class="tk-sub">لا مفاتيح بعد.</p>';
+      box.querySelectorAll('[data-revoke]').forEach(b => b.addEventListener('click', async () => {
+        try { await store.adapter.deleteCaptureToken(b.dataset.revoke); toastSuccess('أُلغي المفتاح'); load(); }
+        catch (err) { toastFail('إلغاء المفتاح', err); }
+      }));
+    } catch (err) { box.innerHTML = `<p class="tk-sub">تعذّر جلب المفاتيح: ${esc(err.message)}</p>`; }
+  };
+  det.addEventListener('toggle', () => { if (det.open) load(); });
+  root.querySelector('#tk-key-new')?.addEventListener('click', async () => {
+    try {
+      const bytes = crypto.getRandomValues(new Uint8Array(24));
+      const token = 'mi_' + [...bytes].map(b => b.toString(16).padStart(2, '0')).join('');
+      const hash = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)))]
+        .map(b => b.toString(16).padStart(2, '0')).join('');
+      await store.adapter.createCaptureToken(hash, 'سيري');
+      const once = root.querySelector('#tk-key-once');
+      once.innerHTML = `
+        <div class="tk-once">
+          <b>انسخ المفتاح الآن، فلن يظهر مرة أخرى:</b>
+          <code dir="ltr" id="tk-tok">${esc(token)}</code>
+          <b>عنوان الالتقاط:</b>
+          <code dir="ltr">${esc(store.adapter.captureUrl)}</code>
+          <button class="btn sm" id="tk-copy">نسخ المفتاح</button>
+        </div>`;
+      once.querySelector('#tk-copy').addEventListener('click', () =>
+        navigator.clipboard.writeText(token).then(() => toastSuccess('نُسخ'), () => toastInfo('انسخه يدوياً من المربع')));
+      load();
+    } catch (err) { toastFail('إنشاء المفتاح', err); }
+  });
+}

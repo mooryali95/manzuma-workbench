@@ -1,0 +1,252 @@
+/**
+ * views/matrix.js  (v6.11)
+ * مصفوفة البراندات: أين يقف كل عنصر، وأين يختنق المجلس كله.
+ *   #matrix            المكتب الأم: المجالس صفوفاً بمؤشرات موحّدة + حكم عبر الكل
+ *   #matrix?c=ID       المجلس: العناصر × مسارات العمل (من خطط المخطِّط)
+ *   #matrix?b=ID       البراند: كل تطبيقاته عبر المجالس × مساراتها
+ *   &cell=ROW|COL      تفاصيل خلية: مهام المسار، المتأخر أولاً
+ * قراءة الصف: أين يقف هذا العنصر. قراءة العمود: أين يختنق المجلس.
+ */
+
+import { buildMatrix, matrixVerdict, cellTasks, arCount, OTHER } from '../matrix-model.js';
+import { pathOf, nodeLabel, isUnder, taskKey, todayISO, LEVEL } from '../tasks-model.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+const plans = { cache: new Map(), busy: null };
+const ST_LABEL = { red: 'متعثر', amber: 'تأخر بسيط', green: 'يسير', done: 'اكتمل', idle: 'لم يبدأ' };
+
+/* تحميل خطط العناصر المربوطة دفعة واحدة (مرة لكل جلسة، مع تحديث يدوي) */
+async function ensurePlans(store, ids, force = false) {
+  const need = ids.filter(id => force || !plans.cache.has(id));
+  if (!need.length) return false;
+  if (!store.adapter.getPlans) { need.forEach(id => plans.cache.set(id, null)); return true; }   /* الوضع المحلي: بلا خطط */
+  if (plans.busy) { await plans.busy; return ensurePlans(store, ids, force); }
+  plans.busy = store.adapter.getPlans([...new Set(need)]).then(got => {
+    for (const id of need) plans.cache.set(id, got.get(id) || null);
+  }).finally(() => { plans.busy = null; });
+  await plans.busy;
+  return true;
+}
+
+function councilOf(H, key) { return pathOf(H.nodes, key).find(n => n.level === 'council') || null; }
+
+function itemRows(store, filter) {
+  const H = store.hierarchy;
+  const open = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
+  return H.list.filter(n => n.level === 'item' && filter(n)).map(n => {
+    const p = pathOf(H.nodes, n.key);
+    const concept = p.find(x => x.kind === 'concept');
+    return {
+      key: n.key, label: n.name, ref: n,
+      sub: `${LEVEL[n.kind].label}${concept ? ' · ' + concept.name : ''}`,
+      plan: n.planId ? plans.cache.get(String(n.planId)) || null : null,
+      adhoc: open.filter(t => isUnder(H.nodes, taskKey(t), n.key)).length
+    };
+  }).sort((a, b) => (b.plan ? 1 : 0) - (a.plan ? 1 : 0) || String(a.label).localeCompare(String(b.label), 'ar'));
+}
+
+/* ─── الرسم ───────────────────────────────────────────────────── */
+export function renderMatrix(root, store, router, params = {}) {
+  const H = store.hierarchy;
+  const council = params.c ? H.nodes.get('council:' + params.c) : null;
+  const brand = params.b ? H.nodes.get('brand:' + params.b) : null;
+  const planIds = H.list.filter(n => n.level === 'item' && n.planId &&
+    (!council || councilOf(H, n.key)?.id === council.id) && (!brand || n.brandId === brand.id)).map(n => String(n.planId));
+
+  const loaded = planIds.every(id => plans.cache.has(id));
+  if (!loaded) {
+    root.innerHTML = shell(store, council, brand) + `
+      <div class="mx-loading" aria-busy="true"><div class="sk sk-block"></div><p>جارٍ قراءة ${planIds.length} خطة من المخطِّط…</p></div>`;
+    ensurePlans(store, planIds).then(() => { if (location.hash.startsWith('#matrix')) router.refresh(); })
+      .catch(e => { const el = root.querySelector('.mx-loading p'); if (el) el.textContent = 'تعذّرت قراءة الخطط: ' + e.message; });
+    bindShell(root, store, router, planIds);
+    return;
+  }
+  if (council || brand) renderGrid(root, store, router, params, council, brand);
+  else renderTop(root, store, router);
+  bindShell(root, store, router, planIds);
+}
+
+function shell(store, council, brand) {
+  const brands = store.brandsEnabled ? store.brands : [];
+  const title = council ? `${esc(council.name)}` : brand ? `◆ ${esc(brand.name)}` : 'مصفوفة المحفظة';
+  return `
+    <section class="tk-hero">
+      <div>
+        <nav class="mx-crumbs" aria-label="المسار">
+          <a href="#matrix">المكتب الأم</a>${council ? ` <i>›</i> <span>${esc(council.name)}</span>` : ''}${brand ? ` <i>›</i> <span>براند</span>` : ''}
+        </nav>
+        <h2 class="tk-h">${title}</h2>
+        <p class="tk-sub">${council || brand
+          ? 'قراءة الصف: أين يقف العنصر. قراءة العمود: أين يختنق المسار عبر الكل.'
+          : 'أين يقف كل مجلس، وأين يختنق العمل، من خطط المخطِّط مباشرة.'}</p>
+      </div>
+      <div class="tk-hero-actions">
+        ${brands.length && !council ? `<select class="mx-brand" id="mx-brand" aria-label="عرض حسب البراند">
+          <option value="">كل البراندات</option>${brands.map(b => `<option value="${attr(b.id)}" ${brand?.id === b.id ? 'selected' : ''}>◆ ${esc(b.name)}</option>`).join('')}</select>` : ''}
+        <button class="btn sm" id="mx-reload" title="إعادة قراءة الخطط من المخطِّط">⟳ تحديث الخطط</button>
+      </div>
+    </section>`;
+}
+
+function bindShell(root, store, router, planIds) {
+  root.querySelector('#mx-brand')?.addEventListener('change', (e) =>
+    router.navigate('matrix', e.target.value ? { b: e.target.value } : {}));
+  root.querySelector('#mx-reload')?.addEventListener('click', async (e) => {
+    e.target.disabled = true; e.target.textContent = 'جارٍ القراءة…';
+    try { await ensurePlans(store, planIds, true); } finally { router.refresh(); }
+  });
+}
+
+function verdictHtml(v) {
+  return `<section class="mx-verdict tone-${v.tone}"><b>${esc(v.text)}</b>${v.sub ? `<span>${esc(v.sub)}</span>` : ''}</section>`;
+}
+
+/* ─── المستوى الأعلى: المجالس ─────────────────────────────────── */
+function renderTop(root, store, router) {
+  const H = store.hierarchy;
+  const today = todayISO();
+  const councils = H.list.filter(n => n.level === 'council');
+  const allRows = itemRows(store, () => true);
+  const all = buildMatrix(allRows, { today });
+  const per = councils.map(c => {
+    const rows = itemRows(store, n => councilOf(H, n.key)?.id === c.id);
+    const m = buildMatrix(rows, { today });
+    const withPlan = m.rows.filter(r => r.hasPlan);
+    const red = withPlan.filter(r => Object.values(r.cells).some(x => x?.status === 'red')).length;
+    const worstCol = m.columns.filter(x => x.key !== OTHER && x.present).sort((a, b) => b.red - a.red || b.late - a.late)[0];
+    const pct = withPlan.length ? Math.round(withPlan.reduce((a, r) => a + r.pct, 0) / withPlan.length) : null;
+    return { c, items: rows.length, withPlan: withPlan.length, red, late: withPlan.reduce((a, r) => a + r.late, 0),
+             adhoc: rows.reduce((a, r) => a + r.adhoc, 0), worstCol: worstCol && (worstCol.red || worstCol.amber) ? worstCol : null, pct };
+  });
+  const tone = (p) => p.red ? 'red' : p.late ? 'amber' : p.withPlan ? 'green' : 'idle';
+
+  root.innerHTML = shell(store, null, null) + verdictHtml(matrixVerdict(all, 'عنصراً')) + `
+    <div class="mx-scroll"><table class="mx-table mx-top">
+      <thead><tr>
+        <th scope="col" class="mx-rowh">المجلس</th>
+        <th scope="col">بخطط</th><th scope="col">متعثرة</th><th scope="col">مهام متأخرة</th>
+        <th scope="col">الإنجاز</th><th scope="col">عوارض مفتوحة</th><th scope="col" class="mx-wide">أشد مسار</th>
+      </tr></thead>
+      <tbody>${per.map(p => `
+        <tr class="mx-click" data-go="${attr(p.c.id)}" tabindex="0" aria-label="فتح مصفوفة ${attr(p.c.name)}">
+          <th scope="row" class="mx-rowh"><span class="mx-dot tone-${tone(p)}"></span>${esc(p.c.name)}<small>${arCount(p.items, ['عنصر', 'عنصران', 'عناصر', 'عنصراً'])}</small></th>
+          <td class="tnum">${p.withPlan}</td>
+          <td class="tnum ${p.red ? 'is-red' : ''}">${p.red}</td>
+          <td class="tnum ${p.late ? 'is-amber' : ''}">${p.late}</td>
+          <td>${p.pct == null ? '<span class="mx-na">—</span>' : `<div class="mx-bar"><i style="width:${p.pct}%"></i></div><span class="tnum">${p.pct}%</span>`}</td>
+          <td class="tnum">${p.adhoc || '<span class="mx-na">0</span>'}</td>
+          <td class="mx-wide">${p.worstCol ? `<span class="mx-chip tone-${p.worstCol.red ? 'red' : 'amber'}">${esc(p.worstCol.name)} · ${p.worstCol.red || p.worstCol.amber}/${p.worstCol.present}</span>` : '<span class="mx-na">لا تعثر</span>'}</td>
+        </tr>`).join('')}</tbody>
+    </table></div>
+    ${legend()}
+    <p class="tk-sub sm">العنصر «متعثر» إن كان فيه مسار أحمر واحد على الأقل. اضغط أي مجلس لرؤية عناصره ومساراته.</p>`;
+
+  root.querySelectorAll('[data-go]').forEach(tr => {
+    const go = () => router.navigate('matrix', { c: tr.dataset.go });
+    tr.addEventListener('click', go);
+    tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
+  });
+}
+
+/* ─── مصفوفة المجلس أو البراند ─────────────────────────────────── */
+function renderGrid(root, store, router, params, council, brand) {
+  const H = store.hierarchy;
+  const today = todayISO();
+  const rows = itemRows(store, n => (council ? councilOf(H, n.key)?.id === council.id : true) && (brand ? n.brandId === brand.id : true));
+  const m = buildMatrix(rows, { today });
+  const withPlan = m.rows.filter(r => r.hasPlan);
+  const noPlan = m.rows.filter(r => !r.hasPlan);
+  const [selRow, selCol] = (params.cell || '').split('|');
+  const base = council ? { c: council.id } : { b: brand.id };
+
+  const cellBtn = (r, col) => {
+    const c = r.cells[col.key];
+    if (!c) return `<td class="mx-cell"><span class="mx-none" title="لا يوجد هذا المسار في خطته">·</span></td>`;
+    const on = selRow === r.key && selCol === col.key;
+    const txt = c.status === 'done' ? '✓' : c.late ? c.late : c.status === 'idle' ? '—' : `${c.pct}%`;
+    return `<td class="mx-cell"><button class="mx-c st-${c.status}${on ? ' on' : ''}" data-cell="${attr(r.key)}|${attr(col.key)}"
+      aria-label="${attr(r.label)} · ${attr(col.name)}: ${ST_LABEL[c.status]}${c.late ? `، ${c.late} متأخرة` : ''}"
+      title="${attr(col.name)}: ${ST_LABEL[c.status]} · إنجاز ${c.pct}%${c.late ? ` · ${c.late} متأخرة` : ''}">${txt}</button></td>`;
+  };
+
+  let detail = '';
+  if (selRow && selCol) {
+    const r = m.rows.find(x => x.key === selRow);
+    const col = m.columns.find(x => x.key === selCol);
+    const cell = r?.cells[selCol];
+    if (r && col && cell) {
+      const list = cellTasks(cell, today);
+      const n = r.ref;
+      detail = `
+      <section class="mx-detail" id="mx-detail" tabindex="-1">
+        <header>
+          <div><h3>${esc(r.label)} <i>›</i> ${esc(col.key === OTHER ? cell.names.join('، ') : col.name)}</h3>
+            <p class="tk-sub">${ST_LABEL[cell.status]} · إنجاز ${cell.pct}% · ${cell.done}/${cell.total} مهام مكتملة${cell.late ? ` · <b class="is-red">${cell.late} متأخرة</b>` : ''}</p></div>
+          <a class="btn-icon sm" href="#matrix?${new URLSearchParams(base)}" aria-label="إغلاق">✕</a>
+        </header>
+        <ul class="tk-plan-list">${list.map(t => `
+          <li class="${t.late ? 'late' : ''}${t.done ? ' done' : ''}">
+            <span class="tk-plan-name">${t.critical ? '<b class="tk-crit" title="مسار حرج">◆</b>' : ''}${esc(t.name)}${t.resource ? ` <small>· ${esc(t.resource)}</small>` : ''}</span>
+            <span class="tk-plan-due">${t.done ? 'تمت' : t.finish ? esc(new Date(t.finish).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' })) : '—'} · ${t.percent}%</span>
+          </li>`).join('') || '<li>لا مهام في هذا المسار.</li>'}</ul>
+        <div class="mx-detail-actions">
+          ${n.table === 'projects' ? `<a class="btn sm primary" href="#project?id=${attr(n.id)}">الخطة كاملة ←</a>` : ''}
+          <a class="btn sm" href="#tasks?node=${attr(encodeURIComponent(n.key))}">مهام العنصر${r.adhoc ? ` (${r.adhoc} عارضة)` : ''}</a>
+        </div>
+      </section>`;
+    }
+  }
+
+  root.innerHTML = shell(store, council, brand) + verdictHtml(matrixVerdict(m, brand ? 'تطبيقاً' : 'عنصراً')) + `
+    ${withPlan.length ? `
+    <div class="mx-scroll"><table class="mx-table">
+      <thead><tr>
+        <th scope="col" class="mx-rowh">${brand ? 'التطبيق' : 'العنصر'}</th>
+        ${m.columns.map(c => `<th scope="col" class="mx-colh${c.jam ? ' jam' : ''}" title="${attr(c.name)}"><span>${esc(c.name)}</span></th>`).join('')}
+        <th scope="col" class="mx-colh mx-meta"><span>الإنجاز</span></th>
+        <th scope="col" class="mx-colh mx-meta"><span>عوارض</span></th>
+      </tr></thead>
+      <tbody>
+        ${withPlan.map(r => `
+        <tr>
+          <th scope="row" class="mx-rowh"><a href="#tasks?node=${attr(encodeURIComponent(r.key))}">${esc(r.label)}</a>
+            <small>${esc(brand ? (councilOf(H, r.key)?.name || '') : r.sub)}</small></th>
+          ${m.columns.map(c => cellBtn(r, c)).join('')}
+          <td class="mx-meta"><div class="mx-bar"><i style="width:${r.pct}%"></i></div><span class="tnum">${r.pct}%</span></td>
+          <td class="mx-meta tnum">${r.adhoc ? `<a href="#tasks?node=${attr(encodeURIComponent(r.key))}" class="mx-adhoc${r.adhoc >= 5 ? ' hot' : ''}" title="مهام عارضة مفتوحة">${r.adhoc}</a>` : '<span class="mx-na">0</span>'}</td>
+        </tr>`).join('')}
+      </tbody>
+      <tfoot><tr>
+        <th scope="row" class="mx-rowh">متعثر</th>
+        ${m.columns.map(c => `<td class="mx-foot${c.jam ? ' jam' : ''}">${c.present ? `${c.red}/${c.present}${c.jam ? ' ▲' : ''}` : '—'}</td>`).join('')}
+        <td></td><td></td>
+      </tr></tfoot>
+    </table></div>
+    ${legend(true)}` : ''}
+    ${detail}
+    ${noPlan.length ? `
+    <details class="mx-noplan"${withPlan.length ? '' : ' open'}>
+      <summary>${arCount(noPlan.length, ['عنصر', 'عنصران', 'عناصر', 'عنصراً'])}${withPlan.length ? ' بلا خطة مربوطة' : '، ولا خطة مربوطة بعد'}</summary>
+      <ul>${noPlan.map(r => `<li><span>${esc(r.label)} <small>${esc(r.sub)}</small></span>
+        ${r.ref.table === 'projects' ? `<a class="tk-act" href="#project?id=${attr(r.ref.id)}">اربط خطة ←</a>` : ''}</li>`).join('')}</ul>
+    </details>` : ''}
+    ${!m.rows.length ? '<div class="tk-empty">لا عناصر هنا بعد.</div>' : ''}`;
+
+  root.querySelectorAll('[data-cell]').forEach(b => b.addEventListener('click', () => {
+    const v = b.dataset.cell === `${selRow}|${selCol}` ? null : b.dataset.cell;
+    router.navigate('matrix', { ...base, ...(v ? { cell: v } : {}) });
+  }));
+  if (detail) setTimeout(() => {
+    const d = root.querySelector('#mx-detail');
+    if (d && d.getBoundingClientRect().top > innerHeight * 0.6) d.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+  }, 0);
+}
+
+function legend(grid = false) {
+  return `<div class="mx-legend">
+    <span><i class="st-red"></i>متعثر</span><span><i class="st-amber"></i>تأخر بسيط</span>
+    <span><i class="st-green"></i>يسير</span><span><i class="st-done"></i>اكتمل</span><span><i class="st-idle"></i>لم يبدأ</span>
+    ${grid ? '<span>الرقم = مهام متأخرة · ▲ مسار متعثر في ٤٠٪ من العناصر أو أكثر · «·» لا يوجد المسار في الخطة</span>' : ''}
+  </div>`;
+}

@@ -241,7 +241,7 @@ export async function openAssessmentModal(store, targetType, targetId, targetNam
   const close = () => overlay.remove();
   overlay.querySelector('#assess-cancel').addEventListener('click', close);
 
-  /* v6.8.2: التقييم كتابة، فمن لا يملكها يرى آخر تقييم للعرض فقط */
+  /* v6.14.1: التقييم كتابة، فمن لا يملكها يرى آخر تقييم للعرض فقط */
   if (!store.canWrite) {
     overlay.querySelectorAll('input, textarea').forEach(el => { el.disabled = true; });
     overlay.querySelector('#assess-save').remove();

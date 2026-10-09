@@ -1,0 +1,237 @@
+<title>الالتقاط والمهام</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Aref+Ruqaa&display=swap">
+<style>
+/* Layout: جوال أولاً — تبويبات (الرئيسية · سيري · صورة · صفحة الجهة) ← موجز ما بعد آخر زيارة ← المهام بعمود واحد */
+:root{
+  --bg:#f2f4f3; --surface:#fff; --ink:#132126; --muted:#5d6d70; --line:#d9e1e0; --accent:#0f6b6f; --accent-s:#dcefee;
+  --red:#c2412b; --amb:#b07a14; --amb-s:#f7ecd2; --grn:#2e7d4f; --paper:#fbf8ef; --pen:#1d3b8a; --plan:#3a5fa0; --adhoc:#a0633a;
+  --display:"Readex Pro","IBM Plex Sans Arabic",Tahoma,sans-serif; --body:"IBM Plex Sans Arabic",Tahoma,sans-serif; --hand:"Aref Ruqaa","IBM Plex Sans Arabic",serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1618; --surface:#162124; --ink:#e3ebea; --muted:#94a6a7; --line:#29393c; --accent:#4fb3b0; --accent-s:#173335;
+  --red:#ec7a62; --amb:#e0ac4c; --amb-s:#372d17; --grn:#62bb88; --paper:#e9e4d6; --pen:#1d3b8a; --plan:#7fa2e0; --adhoc:#dd9a6c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1618; --surface:#162124; --ink:#e3ebea; --muted:#94a6a7; --line:#29393c; --accent:#4fb3b0; --accent-s:#173335;
+  --red:#ec7a62; --amb:#e0ac4c; --amb-s:#372d17; --grn:#62bb88; --paper:#e9e4d6; --pen:#1d3b8a; --plan:#7fa2e0; --adhoc:#dd9a6c; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.6;direction:rtl;padding:16px 16px 96px}
+.wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1{font-family:var(--display);font-size:24px;margin:0}
+h2{font-family:var(--display);font-size:17px;margin:0 0 8px}
+h3{font-family:var(--display);font-size:14px;margin:12px 0 4px;color:var(--muted)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.proto{font-size:12px;color:var(--amb);border:1px dashed var(--amb);padding:1px 10px;border-radius:99px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button,.btn{font-family:var(--body);font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 14px;border-radius:8px;cursor:pointer}
+.tabs button[aria-pressed="true"],.btn.pri,.btn[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.btn.sm{font-size:12px;padding:2px 10px}
+.btn.link{border:0;background:none;color:var(--accent);padding:0 4px;font-size:12px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.brief{border:1.5px solid var(--amb);background:var(--amb-s)}
+.brief .stat{display:flex;gap:14px;flex-wrap:wrap;font-size:14px;margin-bottom:6px}
+.muted{color:var(--muted);font-size:13px}
+.task{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line)}
+.task:last-child{border:0}
+.task input[type=checkbox]{margin-top:5px;width:18px;height:18px;accent-color:var(--accent);flex:none}
+.task .b{flex:1;min-width:0}
+.task .t{font-weight:500}
+.task.done .t{text-decoration:line-through;color:var(--muted)}
+.path{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.ic{font-size:11px;margin-inline-end:3px}
+.tag{font-size:11px;padding:0 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.tag.plan{color:var(--plan)} .tag.adhoc{color:var(--adhoc)} .tag.late{color:var(--red)} .tag.src{color:var(--muted)} .tag.low{color:var(--amb)} .tag.ok{color:var(--grn)}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.suggest{font-size:12px;color:var(--amb);margin-top:3px}
+.picker{border:1.5px solid var(--accent);border-radius:10px;padding:10px;margin-top:8px;background:var(--bg)}
+.picker input{width:100%}
+.picker ul{list-style:none;margin:8px 0 0;padding:0;max-height:240px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.picker li button{all:unset;display:block;width:100%;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:13px}
+.picker li button:hover,.picker li button:focus-visible{background:var(--accent-s)}
+select,input[type=text]{font-family:var(--body);font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:7px;padding:5px 8px;max-width:100%}
+.siri{display:flex;flex-direction:column;gap:10px}
+.bubble{align-self:flex-start;background:var(--accent-s);border-radius:14px 14px 14px 4px;padding:8px 12px;max-width:90%}
+.bubble.me{align-self:flex-end;background:var(--line);border-radius:14px 14px 4px 14px}
+.inrow{display:flex;gap:6px}
+.inrow input{flex:1;min-width:0}
+.paper{background:var(--paper);color:#222;border-radius:4px;padding:18px 20px;font-family:var(--hand);font-size:19px;line-height:1.9;box-shadow:0 8px 20px rgba(0,0,0,.08);transform:rotate(-.6deg);background-image:repeating-linear-gradient(transparent 0 35px,#c9d4e0 35px 36px)}
+.paper .pen{color:var(--pen)} .paper .hd{font-size:22px;text-align:center}
+.bulkbar{position:sticky;bottom:calc(8px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);border-radius:10px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.bulkbar .btn{font-size:13px;padding:3px 10px}
+.toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));inset-inline:16px;max-width:560px;margin:auto;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;font-size:14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;z-index:5}
+.toast .btn{background:transparent;color:var(--bg);border-color:var(--bg);font-size:12px;padding:2px 10px}
+.hist{font-size:11px;color:var(--muted);margin-top:2px}
+</style>
+
+<div class="wrap">
+  <div class="top"><h1>الالتقاط والمهام</h1><span class="proto">نموذج v3.1 · بيانات تجريبية</span></div>
+  <nav class="tabs" id="tabs">
+    <button data-t="home" aria-pressed="true">الرئيسية</button>
+    <button data-t="siri" aria-pressed="false">التقاط بسيري</button>
+    <button data-t="photo" aria-pressed="false">التقاط بالصورة</button>
+    <button data-t="node" aria-pressed="false">صفحة الجهة</button>
+  </nav>
+  <main id="view" style="display:flex;flex-direction:column;gap:14px"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/* ===== الهيكل: المكتب الأم › مجلس › محفظة › براند › عنصر ===== */
+const LV={cmo:{ic:'★',l:'المكتب الأم'},council:{ic:'◼',l:'مجلس'},portfolio:{ic:'▤',l:'محفظة'},brand:{ic:'◆',l:'براند'},item:{ic:'●',l:''}};
+const N=[];const add=(id,lvl,n,parent,al=[],kind)=>N.push({id,lvl,n,parent,al,kind});
+add('cmo','cmo','المكتب الأم',null,['المكتب الام','الـ cmo','cmo']);
+add('c1','council','مجلس منظومة','cmo',['منظومة']);add('c2','council','مجلس مهر','cmo',['مهر']);add('c3','council','مجلس رواد','cmo',['رواد']);add('c4','council','مجلس بصيرة','cmo',['بصيرة']);
+add('p1','portfolio','التحول الرقمي','c1');add('p2','portfolio','الظهور الرقمي','c1');add('p3','portfolio','الإطلاق التجاري','c2');add('p4','portfolio','الشراكات','c2');add('p5','portfolio','برامج القيادة','c3');add('p6','portfolio','منتجات بصيرة','c4');
+add('b0','brand','منظومة','p1',[]);add('b1','brand','منظومة أكاديمي','p1');add('b2','brand','منظومة ميديا','p2');add('b3','brand','مهر للمنتجات','p3');add('b4','brand','مهر للشراكات','p4');add('b5','brand','برنامج القادة','p5');add('b6','brand','مخطِّط بصيرة','p6',['المخطط']);
+add('i1','item','المنصة','b1',[],'منتج');add('i2','item','الهوية البصرية','b1',[],'مشروع');add('i3','item','برنامج المدربين','b1',[],'مبادرة');
+add('i4','item','الموقع التعريفي','b2',[],'مشروع');add('i5','item','حملة رمضان','b2',[],'مبادرة');
+add('i6','item','نموذج التسعير','b3',[],'منتج');add('i7','item','متجر مهر','b3',[],'مشروع');add('i8','item','عقد الموزّع','b4',[],'مشروع');
+add('i9','item','الدفعة الثالثة','b5',[],'مبادرة');add('i10','item','تقرير الأثر','b5',[],'مشروع');add('i11','item','تطبيق الجوال','b6',[],'منتج');
+const node=id=>N.find(x=>x.id===id);
+const chain=id=>{const a=[];let x=node(id);while(x){a.unshift(x);x=node(x.parent)}return a};
+const label=x=>x.lvl==='item'?x.kind+': '+x.n:x.n;
+const isUnder=(id,anc)=>chain(id).some(x=>x.id===anc);
+function pathHtml(id){if(!id)return '';const c=chain(id).filter(x=>x.lvl!=='cmo'||id==='cmo');const last=c[c.length-1];
+  return `<div class="path"><span class="ic">${LV[last.lvl].ic}</span>${c.map(label).join(' › ')}</div>`}
+const pathText=id=>chain(id).filter(x=>x.lvl!=='cmo'||id==='cmo').map(label).join(' › ');
+
+/* ===== المطابقة عبر كل المستويات ===== */
+const norm=s=>s.replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ًٌٍَُِّْـ]/g,'').toLowerCase();
+function match(text){
+  const t=norm(text);let best=0,c=[];
+  N.forEach(x=>[x.n,...x.al].forEach(nm=>{const k=norm(nm);if(k&&t.includes(k)){if(k.length>best){best=k.length;c=[{x,nm}]}else if(k.length===best&&!c.some(o=>o.x.id===x.id))c.push({x,nm})}}));
+  if(!c.length)return null;
+  const depth=x=>chain(x.id).length;c.sort((a,b)=>depth(b.x)-depth(a.x));
+  return{id:c[0].x.id,conf:c.length>1?'low':'high',alts:c.map(o=>o.x.id),said:c[0].nm};
+}
+const cleanTitle=(text,m)=>{let s=text.replace(/^(يا\s*)?سيري[،,\s]*/,'').replace(/^مهمة\s*/,'');
+  if(m)s=s.replace(new RegExp('(ل|لـ)?\\s*'+m.said.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')),'');
+  return s.replace(/^[\s:：،,\-]+/,'').trim()||text;};
+
+/* ===== البيانات ===== */
+let uid=0;const T=(o)=>({id:++uid,kind:'adhoc',conf:'confirmed',hist:[],...o});
+let tasks=[
+ T({t:'اعتماد الدليل البصري',kind:'plan',link:'i2',due:'اليوم',late:3,src:'المخطِّط'}),
+ T({t:'رفع النسخة التجريبية للمختبرين',kind:'plan',link:'i1',due:'الثلاثاء',src:'المخطِّط'}),
+ T({t:'مراجعة مسودة تقرير الأثر',kind:'plan',link:'i10',due:'الأربعاء',src:'المخطِّط'}),
+ T({t:'تجهيز هيكل الحوكمة المشترك',link:'cmo',due:'اليوم',src:'يدوي'}),
+ T({t:'جدولة اجتماع المجلس الشهري',link:'c2',due:'الثلاثاء',src:'سيري',conf:'high',isNew:true}),
+ T({t:'الاتصال بالمصمم بخصوص الشعار',link:'i1',due:'اليوم',src:'سيري',conf:'high',isNew:true}),
+ T({t:'اجتماع مراجعة الربع',link:'b0',due:'اليوم',src:'سيري',conf:'low',alts:['b0','c1'],isNew:true}),
+ T({t:'تجهيز صور المنتجات',link:'b3',due:'الأربعاء',src:'صورة محضر',conf:'low',alts:['b3','i7'],isNew:true}),
+ T({t:'فكرة: شراكة مع جامعة محلية',link:null,src:'سيري',isNew:true}),
+];
+let S={tab:'home',moving:null,q:'',sel:new Set(),bulk:false,chat:[],photo:null,node:'c2',scope:'all'};
+
+/* ===== أدوات ===== */
+function toast(html,acts=[]){const el=document.getElementById('toast');el.innerHTML=`<span>${html}</span><span class="row">${acts.map((a,i)=>`<button class="btn" data-ta="${i}">${a[0]}</button>`).join('')}</span>`;el.hidden=false;
+  el.querySelectorAll('[data-ta]').forEach(b=>b.onclick=()=>{acts[+b.dataset.ta][1]();el.hidden=true});clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,acts.length?7000:2600)}
+const byId=id=>tasks.find(x=>x.id===id);
+function move(ids,to){
+  const prev=ids.map(id=>[id,byId(id).link,byId(id).conf]);
+  ids.forEach(id=>{const x=byId(id);x.hist.push(`نُقلت من «${x.link?pathText(x.link):'الصندوق'}» إلى «${pathText(to)}»`);x.link=to;x.conf='confirmed';x.alts=null;x.isNew=false;if(!x.due)x.due='اليوم'});
+  S.moving=null;S.sel.clear();S.bulk=false;render();
+  toast(`نُقلت ${ids.length>1?ids.length+' مهام':'المهمة'} إلى ${label(node(to))}`,[['تراجع',()=>{prev.forEach(([id,l,c])=>{const x=byId(id);x.link=l;x.conf=c;x.hist.pop()});render()}]]);
+}
+function picker(){
+  const q=norm(S.q||'');const list=N.filter(x=>!q||norm(pathText(x.id)).includes(q));
+  return `<div class="picker"><input type="text" id="pq" placeholder="ابحث في كل المستويات…" value="${S.q||''}" autocomplete="off" aria-label="بحث">
+   <ul>${list.map(x=>`<li><button data-to="${x.id}" style="padding-inline-start:${(chain(x.id).length-1)*12+6}px"><span class="ic">${LV[x.lvl].ic}</span>${label(x)} <span class="muted">${x.lvl==='item'?'':LV[x.lvl].l}</span></button></li>`).join('')}</ul>
+   <button class="btn sm" id="pcancel" style="margin-top:6px">إلغاء</button></div>`;
+}
+function taskHtml(x,opts={}){
+  const mv=S.moving===x.id;
+  const sugg=x.conf==='low'&&x.alts?`<div class="suggest">⚠ الربط غير مؤكد. هل تقصد: ${x.alts.map(a=>`<button class="btn link" data-quick="${x.id}:${a}"><span class="ic">${LV[node(a).lvl].ic}</span>${label(node(a))}</button>`).join(' أو ')}</div>`:'';
+  return `<div class="task ${x.done?'done':''}">
+  ${S.bulk?`<input type="checkbox" data-sel="${x.id}" ${S.sel.has(x.id)?'checked':''} aria-label="تحديد">`:`<input type="checkbox" data-done="${x.id}" ${x.done?'checked':''} aria-label="تمّت">`}
+  <div class="b"><div class="t">${x.t}</div>${x.link?pathHtml(x.link):'<div class="path">☐ صندوق الالتقاط</div>'}${sugg}
+  <div class="row" style="margin-top:3px"><span class="tag ${x.kind}">${x.kind==='plan'?'خطة':'عارضة'}</span>${x.late?`<span class="tag late">متأخرة ${x.late} أيام</span>`:''}<span class="tag src">${x.src}</span>${x.due?`<span class="muted">${x.due}</span>`:''}
+  ${x.kind==='adhoc'?`<button class="btn link" data-move="${x.id}">✎ ${x.link?'انقل':'اربط'}</button>`:''}
+  ${opts.promote&&x.kind==='adhoc'&&x.link&&node(x.link).lvl==='item'?(x.promoted?'<span class="muted">· أُرسلت كطلب للخطة</span>':`<button class="btn link" data-promote="${x.id}">ارفع للخطة</button>`):''}</div>
+  ${x.hist.length?`<div class="hist">↺ ${x.hist[x.hist.length-1]}</div>`:''}
+  ${mv?picker():''}</div></div>`;
+}
+
+/* ===== الرئيسية: موجز منذ آخر زيارة + المهام ===== */
+function home(){
+  const nw=tasks.filter(x=>x.isNew);const low=nw.filter(x=>x.conf==='low'),box=nw.filter(x=>!x.link),ok=nw.filter(x=>x.link&&x.conf!=='low');
+  const brief=nw.length?`<section class="panel brief"><h2>منذ آخر زيارة: ${nw.length} مهام التُقطت</h2>
+   <div class="stat"><span>✓ ${ok.length} مربوطة بثقة</span><span style="color:var(--amb)">⚠ ${low.length} تحتاج تأكيد</span><span>☐ ${box.length} بلا ربط</span></div>
+   ${[...low,...box,...ok].map(x=>taskHtml(x)).join('')}
+   <div class="row" style="margin-top:10px"><button class="btn pri" id="allok">${low.length||box.length?'أكّد المربوط وأبقِ الباقي':'كله صحيح ✓'}</button></div></section>`
+   :`<section class="panel"><p class="muted" style="margin:0">✓ لا جديد منذ آخر زيارة. كل الروابط مؤكدة.</p></section>`;
+  const rest=tasks.filter(x=>!x.isNew&&x.link);const groups=['اليوم','الثلاثاء','الأربعاء'];
+  return brief+`<section class="panel"><div class="row" style="justify-content:space-between"><h2 style="margin:0">مهامي</h2><button class="btn sm" id="bulk" aria-pressed="${S.bulk}">${S.bulk?'إلغاء التحديد':'تحديد عدة مهام'}</button></div>
+   ${groups.map(g=>{const gs=rest.filter(x=>(x.due||'اليوم')===g);return gs.length?`<h3>${g}</h3>${gs.map(x=>taskHtml(x)).join('')}`:''}).join('')}</section>
+   ${S.bulk?`<div class="bulkbar"><span>${S.sel.size} محددة</span><span class="row"><button class="btn" id="bulkmove" ${S.sel.size?'':'disabled'}>انقل المحدد إلى…</button></span></div>${S.moving==='bulk'?`<section class="panel">${picker()}</section>`:''}`:''}`;
+}
+
+/* ===== سيري ===== */
+function siri(){
+  return `<section class="panel"><h2>محاكاة سيري</h2><p class="muted" style="margin:-4px 0 10px">اذكر أي مستوى: المكتب الأم، أو مجلس، أو محفظة، أو براند، أو منتج. يُختار أدق اسم، وإن التبس الاسم يسألك.</p>
+  <div class="siri">${S.chat.map(m=>`<div class="bubble ${m.me?'me':''}">${m.html}</div>`).join('')||'<div class="bubble">ما المهمة؟</div>'}</div>
+  <form class="inrow" id="sf" style="margin-top:10px"><input type="text" id="sin" placeholder="مثلاً: مهمة لمجلس رواد، تحديد موعد الاجتماع" autocomplete="off"><button class="btn pri">أرسل</button></form>
+  <div class="row" style="margin-top:8px">${['مهمة لمجلس رواد: تحديد موعد الاجتماع','مهمة للمكتب الأم: مراجعة الميزانية الموحدة','مهمة لمتجر مهر: تجهيز صور المنتجات','مهمة لمنظومة: اجتماع مراجعة الربع','مهمة: شراء هدية'].map(e=>`<button class="btn sm" data-ex="${e}">${e}</button>`).join('')}</div></section>`;
+}
+function siriSend(text){
+  if(!text.trim())return;const m=match(text);
+  const x=T({t:cleanTitle(text,m),link:m?m.id:null,due:m?'اليوم':'',src:'سيري',conf:m?m.conf:'confirmed',alts:m&&m.conf==='low'?m.alts:null,isNew:true});tasks.push(x);
+  S.chat.push({me:true,html:text});
+  S.chat.push({html:!m?'سُجّلت في <b>صندوق الالتقاط</b>. لم أجد اسماً معروفاً.':m.conf==='low'?`سُجّلت مؤقتاً لـ <b>${label(node(m.id))}</b>، لكن الاسم يطابق أكثر من مستوى. هل تقصد:<div class="row" style="margin-top:4px">${m.alts.map(a=>`<button class="btn sm" data-quick="${x.id}:${a}"><span class="ic">${LV[node(a).lvl].ic}</span>${label(node(a))}</button>`).join('')}</div>`:`سُجّلت لـ <b>${label(node(m.id))}</b>${pathHtml(m.id)}`});
+  render();
+  if(m&&m.conf==='high')toast(`✓ «${x.t}» ← ${label(node(m.id))}`,[['صحيح',()=>{x.conf='confirmed';x.isNew=false;render()}],['انقل',()=>{S.tab='home';S.moving=x.id;render()}]]);
+}
+
+/* ===== الصورة ===== */
+const PHOTO=[{t:'إرسال العرض المالي للموزّع',owner:'المدير المالي',due:'الثلاثاء',m:'i8'},{t:'تجهيز صور المنتجات للمتجر',owner:'مسؤول المحتوى',due:'الثلاثاء',m:'i7'},{t:'اعتماد قائمة أسعار الإطلاق',owner:'أنت',due:'الأربعاء',m:'i6'},{t:'جدولة الاجتماع القادم للمجلس',owner:'أنت',due:'الأربعاء',m:'c2'},{t:'التواصل مع ثلاث جامعات للشراكة',owner:'مدير الشراكات',due:'',m:null}];
+function photo(){
+  if(!S.photo)return `<section class="panel"><h2>التقاط بالصورة</h2><p class="muted" style="margin:-4px 0 10px">صوّر محضراً أو ورقة. تُستخرج المهام مع المسؤول والموعد والربط المقترح، ثم تراجعها قبل الحفظ.</p>
+   <div class="paper" aria-label="محضر تجريبي"><div class="hd">محضر اجتماع مجلس مهر · الخميس</div>١- <span class="pen">المالية</span>: إرسال العرض المالي للموزّع<br>٢- المحتوى يجهّز صور المنتجات للمتجر<br>٣- <span class="pen">اعتماد قائمة أسعار الإطلاق</span> ← الأربعاء<br>٤- جدولة الاجتماع القادم للمجلس<br>٥- الشراكات: التواصل مع ٣ جامعات</div>
+   <div class="row" style="margin-top:16px"><button class="btn pri" id="scan">اقرأ المهام من الصورة</button></div></section>`;
+  return `<section class="panel"><h2>${S.photo.length} مهام في المحضر</h2><p class="muted" style="margin:-4px 0 8px">راجع الربط، ثم احفظ.</p>
+  ${S.photo.map((x,i)=>`<div class="task"><input type="checkbox" data-pk="${i}" ${x.keep?'checked':''} aria-label="احفظ"><div class="b"><div class="t">${x.t}</div>${x.m?pathHtml(x.m):'<div class="path">☐ سيذهب لصندوق الالتقاط</div>'}
+   <div class="row" style="margin-top:3px"><span class="tag src">${x.owner}</span>${x.due?`<span class="muted">${x.due}</span>`:''}<button class="btn link" data-pmv="${i}">✎ ${x.m?'غيّر الربط':'اربط'}</button></div>${S.moving==='p'+i?picker():''}</div></div>`).join('')}
+  <div class="row" style="margin-top:10px"><button class="btn pri" id="savep">احفظ المحدد</button><button class="btn" id="resetp">صورة أخرى</button></div></section>`;
+}
+
+/* ===== صفحة الجهة: أي مستوى + نطاق ===== */
+function nodePage(){
+  const n=node(S.node);const own=tasks.filter(x=>x.link&&(S.scope==='self'?x.link===n.id:isUnder(x.link,n.id)));
+  const plan=own.filter(x=>x.kind==='plan'),ad=own.filter(x=>x.kind==='adhoc');
+  return `<section class="panel">${pathHtml(n.id)}<h2 style="margin:4px 0 8px">${LV[n.lvl].ic} ${label(n)}</h2>
+   <div class="row"><select id="pick" aria-label="اختر جهة">${N.map(x=>`<option value="${x.id}" ${x.id===n.id?'selected':''}>${'— '.repeat(chain(x.id).length-1)}${label(x)}</option>`).join('')}</select></div>
+   ${n.lvl!=='item'?`<div class="row" style="margin-top:10px"><button class="btn sm" data-scope="self" aria-pressed="${S.scope==='self'}">على مستوى ${LV[n.lvl].l} فقط</button><button class="btn sm" data-scope="all" aria-pressed="${S.scope==='all'}">${LV[n.lvl].l} وكل ما تحته</button></div>`:''}</section>
+   <section class="panel"><h2>مهام الخطة <span class="muted">من المخطِّط</span></h2>${plan.map(x=>taskHtml(x)).join('')||'<p class="muted">لا مهام خطة في هذا النطاق.</p>'}</section>
+   <section class="panel"><h2>مهام عارضة <span class="muted">${ad.filter(x=>!x.done).length} مفتوحة</span></h2>${ad.map(x=>taskHtml(x,{promote:1})).join('')||'<p class="muted">لا عوارض في هذا النطاق.</p>'}</section>`;
+}
+
+/* ===== الرسم والربط ===== */
+function render(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===S.tab));
+  const v=document.getElementById('view');
+  v.innerHTML=S.tab==='home'?home():S.tab==='siri'?siri():S.tab==='photo'?photo():nodePage();
+  const on=(sel,fn,ev='onclick')=>v.querySelectorAll(sel).forEach(el=>el[ev]=()=>fn(el));
+  on('[data-done]',c=>{byId(+c.dataset.done).done=c.checked;render()},'onchange');
+  on('[data-sel]',c=>{const id=+c.dataset.sel;c.checked?S.sel.add(id):S.sel.delete(id);render()},'onchange');
+  on('[data-move]',b=>{const id=+b.dataset.move;S.moving=S.moving===id?null:id;S.q='';render();document.getElementById('pq')?.focus()});
+  on('[data-quick]',b=>{const[id,to]=b.dataset.quick.split(':');move([+id],to)});
+  on('[data-promote]',b=>{byId(+b.dataset.promote).promoted=true;toast('أُرسلت للمخطِّط كطلب إضافة');render()});
+  on('[data-to]',b=>{const to=b.dataset.to;if(S.moving==='bulk')move([...S.sel],to);else if(String(S.moving).startsWith('p')){S.photo[+S.moving.slice(1)].m=to;S.moving=null;render()}else move([S.moving],to)});
+  on('#pcancel',()=>{S.moving=null;render()});
+  const pq=document.getElementById('pq');if(pq)pq.oninput=()=>{S.q=pq.value;const pos=pq.selectionStart;render();const n=document.getElementById('pq');n.focus();n.setSelectionRange(pos,pos)};
+  on('#allok',()=>{tasks.filter(x=>x.isNew&&x.link&&x.conf!=='low').forEach(x=>{x.conf='confirmed';x.isNew=false});render();toast('أُكّدت الروابط')});
+  on('#bulk',()=>{S.bulk=!S.bulk;S.sel.clear();S.moving=null;render()});
+  on('#bulkmove',()=>{S.moving='bulk';S.q='';render()});
+  on('[data-ex]',b=>siriSend(b.dataset.ex));
+  const sf=document.getElementById('sf');if(sf)sf.onsubmit=e=>{e.preventDefault();siriSend(document.getElementById('sin').value)};
+  on('#scan',()=>{S.photo=PHOTO.map(x=>({...x,keep:true}));render()});
+  on('[data-pk]',c=>S.photo[+c.dataset.pk].keep=c.checked,'onchange');
+  on('[data-pmv]',b=>{S.moving='p'+b.dataset.pmv;S.q='';render()});
+  on('#savep',()=>{const k=S.photo.filter(x=>x.keep);k.forEach(x=>tasks.push(T({t:x.t+(x.owner!=='أنت'?' ← '+x.owner:''),link:x.m,due:x.m?x.due||'اليوم':'',src:'صورة محضر',conf:'confirmed',isNew:true})));S.photo=null;S.tab='home';render();toast(`حُفظت ${k.length} مهام. تظهر في موجز الرئيسية`)});
+  on('#resetp',()=>{S.photo=null;render()});
+  const pk=document.getElementById('pick');if(pk)pk.onchange=()=>{S.node=pk.value;render()};
+  on('[data-scope]',b=>{S.scope=b.dataset.scope;render()});
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;S.moving=null;render()});
+render();
+</script>
