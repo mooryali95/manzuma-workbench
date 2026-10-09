@@ -12,6 +12,7 @@ import { buildOrbit, verdict, ageBand, nextSteps, daysAr, planSignals } from '..
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { openInPlanner, createPlanFor, pendingPlanFor } from '../components/planner-view.js';
+import { openMeeting } from '../components/meeting-mode.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -40,8 +41,11 @@ export function renderOrbit(root, store, router, params = {}) {
       <header class="ob-head">
         <div class="ob-title-row">
           <h2 class="ob-title">${escapeText(title)}</h2>
+          <span class="ob-actions">
+          ${m.items.length ? '<button class="btn sm primary" id="ob-meeting">▶ وضع الاجتماع</button>' : ''}
           ${isOwner && store.full?.orbit_stages && store.adapter.saveOrbitStages
             ? '<button class="btn sm" id="ob-stages">⚙ إدارة المحطات</button>' : ''}
+          </span>
         </div>
         <p class="ob-verdict" role="status">${escapeText(verdict(m, isOwner))}</p>
       </header>
@@ -76,6 +80,10 @@ export function renderOrbit(root, store, router, params = {}) {
       renderOrbit(root, store, router, params);
     }
   });
+  root.querySelector('#ob-meeting')?.addEventListener('click', () => openMeeting(m, {
+    title, isOwner,
+    onOpenItem: (it) => openCard(it, store, router, () => renderOrbit(root, store, router, routeParams(level)))
+  }));
   root.querySelector('#ob-stages')?.addEventListener('click', () =>
     openStagesEditor(store, () => renderOrbit(root, store, router, routeParams(level))));
   animateIn(root);
