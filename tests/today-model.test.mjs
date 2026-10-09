@@ -1,0 +1,71 @@
+/* اختبارات صفحة «اليوم» (v6.17) — تشغيل: node --test tests/ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildToday, headline, councilLine, greeting, countAr } from '../js/today-model.js';
+import { todayISO } from '../js/tasks-model.js';
+
+const NOW = Date.parse('2026-10-09T09:00:00');
+const T0 = todayISO(NOW);
+const Y = todayISO(NOW - 86400000);
+const task = (id, o = {}) => ({ id, title: 't' + id, link_level: 'item', link_id: 'j1', done: false, created_at: '2026-10-01', ...o });
+const orbit = (o = {}) => ({ items: [], sectors: [], decisions: [], late: 0, neck: null, ...o });
+
+test('greeting follows the hour', () => {
+  assert.equal(greeting(Date.parse('2026-10-09T08:00:00')), 'صباح الخير');
+  assert.equal(greeting(Date.parse('2026-10-09T19:00:00')), 'مساء الخير');
+});
+
+test('countAr uses dual forms', () => {
+  const f = ['قرار واحد', 'قراران', 'قرارات'];
+  assert.equal(countAr(1, f), 'قرار واحد');
+  assert.equal(countAr(2, f), 'قراران');
+  assert.equal(countAr(5, f), '5 قرارات');
+});
+
+test('focus: decisions first, then overdue, then today; unsure captures collapse into one row', () => {
+  const tasks = [
+    task(1, { due_date: T0 }),
+    task(2, { due_date: Y }),
+    task(3, { due_date: '2026-12-01' }),
+    task(4, { is_new: true, link_level: null, link_id: null }),
+    task(5, { is_new: true, confidence: 'low', due_date: Y }),
+    task(6, { due_date: Y, done: true })
+  ];
+  const all = orbit({ decisions: [{ id: 'd1', decision: 'اعتماد', decisionDays: 3 }] });
+  const m = buildToday({ tasks, all, now: NOW });
+  assert.deepEqual(m.focus.map(f => f.kind), ['decision', 'overdue', 'today', 'unsure']);
+  assert.equal(m.focus[1].task.id, 2);
+  assert.equal(m.counts.unsure, 2);
+  assert.equal(m.counts.overdue, 1, 'low-confidence capture is not counted as overdue');
+  assert.equal(m.headline, 'قرار واحد تنتظرك، مهمة متأخرة، مهمة اليوم.');
+});
+
+test('non-owner does not get decisions in focus', () => {
+  const all = orbit({ decisions: [{ id: 'd1', decision: 'x', decisionDays: 0 }] });
+  const m = buildToday({ tasks: [], all, isOwner: false, now: NOW });
+  assert.equal(m.focus.length, 0);
+  assert.match(m.headline, /تنتظر المكتب الأم/);
+});
+
+test('limit caps focus and reports the rest', () => {
+  const tasks = Array.from({ length: 9 }, (_, i) => task(i, { due_date: Y }));
+  const m = buildToday({ tasks, now: NOW, limit: 6 });
+  assert.equal(m.focus.length, 6);
+  assert.equal(m.more, 3);
+});
+
+test('calm day headline', () => {
+  assert.equal(headline({ decisions: 0, overdue: 0, today: 0, unsure: 0 }), 'لا شيء عاجل اليوم. كل شيء في مساره.');
+  assert.match(headline({ decisions: 0, overdue: 0, today: 0, unsure: 2 }), /راجع ما التقطته/);
+});
+
+test('councils: the one needing attention sorts first', () => {
+  const calm = { council: { id: 'a', name_ar: 'أ' }, model: orbit({ items: [{}], sectors: [{ open: 2 }] }) };
+  const hot = { council: { id: 'b', name_ar: 'ب' }, model: orbit({ items: [{}], sectors: [{ open: 1 }], decisions: [{}, {}], late: 1 }) };
+  const m = buildToday({ councils: [calm, hot], now: NOW });
+  assert.deepEqual(m.councils.map(c => c.id), ['b', 'a']);
+  assert.equal(m.councils[0].tone, 'warn');
+  assert.deepEqual(m.councils[0].facts, ['قراران معلّقان', 'مبادرة متأخرة']);
+  assert.deepEqual(m.councils[1].facts, ['يتحرك بلا اختناق']);
+  assert.equal(councilLine({ id: 'c', name_ar: 'ج' }, orbit()).tone, 'idle');
+});

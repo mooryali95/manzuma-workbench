@@ -26,6 +26,7 @@ import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
 import { renderOrbit } from './views/orbit.js';
 import { renderTasks } from './views/tasks.js';
+import { renderToday } from './views/today.js';
 import { renderBrands } from './views/brands.js';
 import { renderMatrix } from './views/matrix.js';
 import { initCommandPalette } from './components/command-palette.js';
@@ -112,6 +113,9 @@ class Router {
 
     syncTasksBadge();
     switch (view) {
+      case 'today':                                   /* v6.17 */
+        renderToday(this.appRoot, store, this);
+        break;
       case 'councils':
         renderCouncils(this.appRoot, store, this);
         break;
@@ -191,6 +195,7 @@ function renderShellHeader(rootHeader) {
       ${userChip}
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
+        <a class="nav-link" data-nav="today" href="#today">☀ <span>اليوم</span></a>
         <a class="nav-link" data-nav="tasks" href="#tasks">✓ <span>مهامي</span><span class="nav-badge" id="nav-tasks-badge" hidden></span></a>
         <a class="nav-link" data-nav="matrix" href="#matrix">▦ <span>المصفوفة</span></a>
         <a class="nav-link" data-nav="orbit" href="#orbit">🪐 <span>المدار</span></a>
@@ -246,7 +251,7 @@ function renderShellHeader(rootHeader) {
   const markActiveNav = () => {
     const KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
                   project:'portfolios', workbench:'workbench', councils:'councils', orbit:'orbit',
-                  tasks:'tasks', brands:'brands', matrix:'matrix' };
+                  tasks:'tasks', brands:'brands', matrix:'matrix', today:'today' };
     const current = KEY[(location.hash.slice(1) || APP.default_view).split('?')[0]] || '';
     rootHeader.querySelectorAll('.nav-link').forEach(a => {
       const active = a.dataset.nav === current;
@@ -727,10 +732,6 @@ async function boot() {
     }
   }
 
-  /* v6.1: مع وجود أكثر من مجلس تكون صفحة المجالس هي البداية */
-  if (!location.hash && !window.__INITIAL_VIEW && store.councils.length > 1) {
-    location.hash = 'councils';
-  }
 
   /* Initial route */
   router.init(appRoot);
