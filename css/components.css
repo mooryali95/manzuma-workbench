@@ -408,6 +408,10 @@
 .auth-switch{ margin-top:16px; font-size:var(--fs-sm); color:var(--ink-3); }
 .auth-switch a{ color:var(--c3-ink, var(--brand-gold-deep)); font-weight:700; text-decoration:none; }
 .auth-note{ margin-top:10px; font-size:var(--fs-xs); color:var(--ink-4, var(--ink-3)); line-height:1.7; }
+/* v6.9: استعادة كلمة المرور */
+.auth-forgot{ display:inline-block; margin-top:6px; font-size:var(--fs-xs); color:var(--ink-3); text-decoration:none; }
+.auth-forgot:hover{ color:var(--c3-ink, var(--brand-gold-deep)); text-decoration:underline; }
+.auth-hint{ margin-top:4px; font-size:var(--fs-xs); color:var(--ink-4, var(--ink-3)); }
 
 /* شريحة المستخدم في الترويسة */
 .user-chip{

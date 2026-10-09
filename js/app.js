@@ -34,8 +34,8 @@ import { renderMatrix } from './views/matrix.js';
 import { initCommandPalette } from './components/command-palette.js';
 import { resolvePendingPlans } from './components/planner-view.js';
 import { renderAuditList } from './views/portfolios.js';
-import { AuthManager, ROLE_LABELS } from './auth.js';
-import { renderLogin, renderPending } from './views/login.js';
+import { AuthManager, ROLE_LABELS, readAuthLink } from './auth.js';
+import { renderLogin, renderPending, renderSetPassword } from './views/login.js';
 import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
@@ -700,6 +700,9 @@ async function boot() {
     adapter = new SupabaseAdapter();
   }
 
+  /* v6.9: نتيجة رابط البريد تُقرأ قبل إنشاء العميل لأنه يمسح العنوان بعد قراءته */
+  const authLink = readAuthLink(location.hash, location.search);
+
   /* Init adapter (creates the Supabase client; no data reads yet) */
   try {
     await adapter.init();
@@ -717,11 +720,20 @@ async function boot() {
     auth = new AuthManager(adapter.client);
     setConn('loading', 'التحقق من الجلسة…');
     await auth.restore();
+    if (authLink) history.replaceState(null, '', location.pathname);
+
+    /* v6.9: رابط استعادة صالح → كلمة مرور جديدة قبل أي شيء آخر */
+    if (authLink?.kind === 'recovery' && auth.user) {
+      setConn('local', 'تعيين كلمة المرور');
+      await new Promise((resolve) => renderSetPassword(appRoot, auth, resolve));
+      toastSuccess('تم تحديث كلمة المرور');
+    }
 
     if (!auth.user) {
       setConn('local', 'غير مسجّل');
       await new Promise((resolve) => {
-        renderLogin(appRoot, auth, () => resolve());
+        renderLogin(appRoot, auth, () => resolve(),
+          { notice: authLink?.kind === 'error' ? authLink.message : '' });
       });
     }
 
