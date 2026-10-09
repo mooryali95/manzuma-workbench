@@ -1,0 +1,181 @@
+/**
+ * tasks-model.js  (v6.8)
+ * طبقة حساب المهام والهيكل — دوال نقية تقرأ بيانات كل المجالس (store.full).
+ *
+ * السلسلة: المكتب الأم › مجلس › محفظة › مفهوم › منتج › مبادرة › مشروع
+ *   كل حلقة بعد المحفظة اختيارية؛ العنصر يتبع عنصراً أعلى منه رتبةً فقط
+ *   (parent_item_id) وإلا يتبع مفهومه (parent_id).
+ * البراند وسم عابر للسلسلة (brand_id على العنصر)، والمهمة قد تُربط به مباشرة.
+ */
+
+import { matchText } from './tasks-match.js';
+
+export const ITEM_TABLES = ['products', 'initiatives', 'projects'];
+export const KIND_OF = { products: 'product', initiatives: 'initiative', projects: 'project' };
+export const RANK = { cmo: 0, council: 1, portfolio: 2, concept: 3, product: 4, initiative: 5, project: 6 };
+export const LEVEL = {
+  cmo:        { icon: '★', label: 'المكتب الأم' },
+  council:    { icon: '◼', label: 'مجلس' },
+  portfolio:  { icon: '▤', label: 'محفظة' },
+  concept:    { icon: '◇', label: 'مفهوم' },
+  product:    { icon: '●', label: 'منتج' },
+  initiative: { icon: '●', label: 'مبادرة' },
+  project:    { icon: '●', label: 'مشروع' },
+  brand:      { icon: '◆', label: 'براند' }
+};
+export const CMO_ID = 'cmo';
+const DEFAULT_COUNCIL = 'council_manzuma';
+
+/* الابن يجب أن يكون أدنى رتبة من أبيه (لا منتج تحت مشروع) */
+export function canNest(parentKind, childKind) {
+  return RANK[parentKind] != null && RANK[childKind] != null && RANK[childKind] > RANK[parentKind];
+}
+
+/* اسم مختصر للمجلس يُطابَق في الكلام: «المجلس التنفيذي لمنظومة» ← «منظومة» */
+function councilAliases(name) {
+  const short = String(name || '').replace(/^(ال)?مجلس\s+(ال)?تنفيذي\s+(ل|لـ)?/, '').replace(/^مجلس\s+/, '').trim();
+  return short && short !== name ? [short, 'مجلس ' + short] : [];
+}
+
+/**
+ * يبني فهرس العقد من البيانات الكاملة.
+ * يعيد { nodes: Map(key → node), list: node[] } حيث key = `${level}:${id}`
+ * و level للعناصر هو 'item' (ونوعها في kind).
+ */
+export function buildHierarchy(full, councils = []) {
+  const f = full || {};
+  const nodes = new Map();
+  const add = (n) => { nodes.set(n.key, n); return n; };
+  add({ key: 'cmo:' + CMO_ID, level: 'cmo', kind: 'cmo', id: CMO_ID, name: 'المكتب الأم',
+        aliases: ['المكتب الام', 'المكتب', 'cmo'], parentKey: null });
+
+  const cList = councils.length ? councils : (f.councils || []);
+  for (const c of cList) {
+    add({ key: 'council:' + c.id, level: 'council', kind: 'council', id: c.id, name: c.name_ar,
+          aliases: councilAliases(c.name_ar), icon: c.icon, color: c.color, parentKey: 'cmo:' + CMO_ID });
+  }
+  const councilKey = (cid) => {
+    const k = 'council:' + (cid || DEFAULT_COUNCIL);
+    return nodes.has(k) ? k : 'cmo:' + CMO_ID;
+  };
+  for (const p of f.portfolios || []) {
+    add({ key: 'portfolio:' + p.id, level: 'portfolio', kind: 'portfolio', id: p.id, name: p.name_ar,
+          color: p.color, parentKey: councilKey(p.council_id) });
+  }
+  for (const c of (f.concepts || []).filter(x => x.is_active !== false)) {
+    const pk = c.portfolio_id && nodes.has('portfolio:' + c.portfolio_id) ? 'portfolio:' + c.portfolio_id : councilKey(c.council_id);
+    add({ key: 'concept:' + c.id, level: 'concept', kind: 'concept', id: c.id, name: c.name, parentKey: pk });
+  }
+  const items = [];
+  for (const tb of ITEM_TABLES) {
+    for (const i of (f[tb] || []).filter(x => x.is_active !== false)) {
+      items.push(add({ key: 'item:' + i.id, level: 'item', kind: KIND_OF[tb], table: tb, id: i.id, name: i.name,
+        brandId: i.brand_id || null, entityId: i.entity_id || null, planId: i.planner_project_id || null,
+        raw: i, parentKey: null }));
+    }
+  }
+  /* الأب: عنصر أعلى رتبة إن وُجد، وإلا المفهوم، وإلا المجلس الافتراضي */
+  for (const n of items) {
+    const pi = n.raw.parent_item_id && nodes.get('item:' + n.raw.parent_item_id);
+    if (pi && canNest(pi.kind, n.kind)) n.parentKey = pi.key;
+    else if (n.raw.parent_id && nodes.has('concept:' + n.raw.parent_id)) n.parentKey = 'concept:' + n.raw.parent_id;
+    else n.parentKey = councilKey(null);
+  }
+  for (const b of (f.brands || []).filter(x => x.is_active !== false)) {
+    add({ key: 'brand:' + b.id, level: 'brand', kind: 'brand', id: b.id, name: b.name, color: b.color,
+          description: b.description, parentKey: null });
+  }
+  /* العمق (للمطابقة: الأعمق أدق) */
+  for (const n of nodes.values()) n.depth = chain(nodes, n.key).length;
+  return { nodes, list: [...nodes.values()] };
+}
+
+export function chain(nodes, key) {
+  const out = [];
+  let n = nodes.get(key);
+  const seen = new Set();
+  while (n && !seen.has(n.key)) { seen.add(n.key); out.unshift(n); n = n.parentKey ? nodes.get(n.parentKey) : null; }
+  return out;
+}
+
+export const taskKey = (t) => !t?.link_level ? null : t.link_level === 'cmo' ? 'cmo:' + CMO_ID : `${t.link_level}:${t.link_id}`;
+
+export function nodeLabel(n) {
+  if (!n) return '';
+  return ['product', 'initiative', 'project'].includes(n.kind) ? `${LEVEL[n.kind].label}: ${n.name}` : n.name;
+}
+
+/* المسار المعروض: بلا «المكتب الأم» إلا إن كان هو المستوى المربوط */
+export function pathOf(nodes, key) {
+  const c = chain(nodes, key);
+  return c.length > 1 ? c.filter(n => n.level !== 'cmo') : c;
+}
+
+/* هل العقدة key داخل نطاق العقدة scopeKey؟ (البراند: كل ما يحمله وما تحته) */
+export function isUnder(nodes, key, scopeKey) {
+  if (!key || !scopeKey) return false;
+  if (key === scopeKey) return true;
+  const sc = nodes.get(scopeKey);
+  const c = chain(nodes, key);
+  if (sc?.level === 'brand') return c.some(n => n.brandId === sc.id);
+  return c.some(n => n.key === scopeKey);
+}
+
+/* مطابقة نص الالتقاط بكل المستويات */
+export function matchNodes(text, hierarchy) {
+  const pool = hierarchy.list.map(n => ({ id: n.key, level: n.level, name: n.name, aliases: n.aliases, depth: n.depth }));
+  const m = matchText(text, pool);
+  if (!m) return null;
+  const toLink = (key) => { const n = hierarchy.nodes.get(key); return { level: n.level, id: n.id }; };
+  return { ...toLink(m.id), said: m.said, confidence: m.confidence, alts: m.alts ? m.alts.map(a => toLink(a.id)) : null };
+}
+
+/* ─── المهام: تصنيف الموجز والقوائم ─────────────────────────────── */
+export function todayISO(now = Date.now()) {
+  const d = new Date(now);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+}
+
+export function briefOf(tasks) {
+  const fresh = (tasks || []).filter(t => t.is_new && !t.done);
+  return {
+    fresh,
+    low: fresh.filter(t => t.link_level && t.confidence === 'low'),
+    inbox: fresh.filter(t => !t.link_level),
+    sure: fresh.filter(t => t.link_level && t.confidence !== 'low')
+  };
+}
+
+/* مجموعات «مهامي»: متأخرة · اليوم · قادمة · بلا موعد · منجزة مؤخراً */
+export function groupTasks(tasks, now = Date.now()) {
+  const t0 = todayISO(now);
+  const open = (tasks || []).filter(t => !t.done && t.link_level);
+  const by = (a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999') || String(a.created_at).localeCompare(String(b.created_at));
+  const weekAgo = new Date(now - 7 * 86400000).toISOString();
+  return {
+    overdue:  open.filter(t => t.due_date && t.due_date < t0).sort(by),
+    today:    open.filter(t => t.due_date === t0).sort(by),
+    upcoming: open.filter(t => t.due_date && t.due_date > t0).sort(by),
+    undated:  open.filter(t => !t.due_date).sort(by),
+    done:     (tasks || []).filter(t => t.done && (t.done_at || '') >= weekAgo)
+                .sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)))
+  };
+}
+
+/* مهام الخطة القريبة من خطة المخطِّط: ورقية، غير مكتملة، تنتهي خلال days أو متأخرة */
+export function nearPlanTasks(plan, now = Date.now(), days = 7) {
+  const tasks = plan?.tasks || [];
+  const t0 = todayISO(now);
+  const until = todayISO(now + days * 86400000);
+  const out = [];
+  tasks.forEach((t, i) => {
+    const isSummary = tasks[i + 1] && (tasks[i + 1].level || 0) > (t.level || 0);
+    if (isSummary || t.milestone || (t.percent || 0) >= 100 || !t.finish) return;
+    if (t.finish <= until) out.push({ name: t.name, finish: t.finish, percent: t.percent || 0,
+      critical: !!t.critical, late: t.finish < t0, resource: t.resource || t.owner || t.assignee || null });
+  });
+  return out.sort((a, b) => (b.late - a.late) || (b.critical - a.critical) || a.finish.localeCompare(b.finish));
+}
+
+/* اسم المبادرة المتولدة: «البراند – الجهة» */
+export const brandInitiativeName = (brandName, entityName) => `${brandName} – ${entityName}`;

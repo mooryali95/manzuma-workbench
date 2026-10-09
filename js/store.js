@@ -13,6 +13,8 @@
 import { migrate } from './schema.js';
 import { toastSuccess } from './components/toast.js';
 import { APP } from '../config.js';
+import { buildHierarchy } from './tasks-model.js';
+import { uid } from './models.js';
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
@@ -27,7 +29,8 @@ const DB_TABLE = {
   wb_portfolios:'portfolios', wb_concepts:'concepts', wb_project_phases:'project_phases',
   wb_formations:'formations', wb_formation_members:'formation_members',
   wb_formation_entities:'formation_entities', wb_individuals:'individuals',
-  wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages'
+  wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages',
+  wb_brands:'brands', wb_tasks:'tasks'    /* v6.8 */
 };
 const rowKey = (table, r) =>
   table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
@@ -53,7 +56,7 @@ export class Store {
   /* ─── Indexes (v6.0) ─────────────────────────────────────────
      المحددات كانت تمسح المصفوفات خطياً لكل استدعاء (O(n×m) في الشجرة).
      الفهارس تُبنى مرة واحدة لكل حالة وتُبطل عند emit/reload. */
-  invalidate() { this._idx = null; }
+  invalidate() { this._idx = null; this._hier = null; }
   get idx() {
     if (this._idx) return this._idx;
     const s = this.state || {};
@@ -104,7 +107,7 @@ export class Store {
                   : ({ concepts:'wb_concepts', portfolios:'wb_portfolios',
                        individuals:'wb_individuals', entities:'wb_entities',
                        formations:'wb_formations', project_phases:'wb_project_phases',
-                       councils:'wb_councils' }[table] || table);
+                       councils:'wb_councils', brands:'wb_brands' }[table] || table);
     let payload = op === 'create' ? { ...recordOrId } : { ...patch };
     if (ITEM_KIND[table] && op === 'create') payload.entity_type = ITEM_KIND[table];
     const recordId = op === 'create' ? (recordOrId.id || null) : recordOrId;
@@ -242,6 +245,48 @@ export class Store {
   }
   planOf(item) {
     return item?.planner_project_id ? (this.plans?.get(String(item.planner_project_id)) || null) : null;
+  }
+
+  /* ─── البراندات والمهام العارضة (v6.8) ─────────────────────────
+     المهام شخصية (RLS بالمالك) وعابرة للمجالس، فتُقرأ من this.full مباشرة
+     ولا تمر ببوابة المقترحات. الهيكل يُبنى من كل المجالس ويُبطل مع كل emit. */
+  get tasksEnabled()  { return Array.isArray(this.full?.tasks); }
+  get brandsEnabled() { return Array.isArray(this.full?.brands); }
+  get tasks()  { return this.full?.tasks || []; }
+  get brands() { return (this.full?.brands || []).filter(b => b.is_active !== false)
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar')); }
+  get hierarchy() { return this._hier ??= buildHierarchy(this.full, this.councils); }
+
+  async taskCreate(rec) {
+    this.markLocalWrite();
+    const now = new Date().toISOString();
+    const row = await this.adapter.create('tasks', {
+      id: uid('task'), confidence: 'confirmed', source: 'manual', is_new: true, done: false,
+      history: [], created_at: now, updated_at: now, ...rec
+    });
+    if (row) { this._arr('tasks').unshift(row); this.emit(); }
+    return row;
+  }
+  async taskUpdate(id, patch) {
+    this.markLocalWrite();
+    const arr = this._arr('tasks');
+    const i = arr.findIndex(t => String(t.id) === String(id));
+    const prev = i > -1 ? { ...arr[i] } : null;
+    if (i > -1) { arr[i] = { ...arr[i], ...patch }; this.emit(); }   /* تفاؤلي */
+    try {
+      const row = await this.adapter.update('tasks', id, patch);
+      if (row && i > -1) arr[i] = { ...arr[i], ...row };
+      return row;
+    } catch (e) {
+      if (prev && i > -1) { arr[i] = prev; this.emit(); }
+      throw e;
+    }
+  }
+  async taskRemove(id) {
+    this.markLocalWrite();
+    await this.adapter.remove('tasks', id);
+    this.full.tasks = this._arr('tasks').filter(t => String(t.id) !== String(id));
+    this.emit();
   }
 
   /* ─── Subscriptions ─────────────────────────────────────────── */

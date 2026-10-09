@@ -1,0 +1,214 @@
+// ═══════════════════════════════════════════════════════════════
+// capture (v6.8) · الالتقاط من اختصار سيري: نص أو صورة محضر
+//
+// POST /functions/v1/capture
+//   { "token": "mi_…", "text": "مهمة لمجلس مهر: جدولة الاجتماع" }
+//   { "token": "mi_…", "image": "<base64>", "media_type": "image/jpeg" }
+// الرد: { ok, speech, tasks:[…] } — «speech» جملة يقرؤها سيري.
+//
+// المفتاح شخصي: يُطابَق تجزيؤه في wb_capture_tokens ويُكتب باسم صاحبه فقط.
+// النص يُطابَق بأسماء الهيكل (tasks-match.js المشترك مع التطبيق).
+// الصورة تُقرأ بـ Claude وتُستخرج مهامها، وتصل كلها «جديدة» لتراجعها
+// في موجز «منذ آخر زيارة» قبل اعتمادها.
+//
+// النشر:  supabase functions deploy capture --no-verify-jwt
+// الأسرار: ANTHROPIC_API_KEY (للصورة فقط). SUPABASE_URL و SUPABASE_SERVICE_ROLE_KEY
+//          متاحان تلقائياً داخل دوال Supabase.
+// ═══════════════════════════════════════════════════════════════
+
+import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import Anthropic from "npm:@anthropic-ai/sdk";
+import { matchText, cleanTitle } from "../_shared/tasks-match.js";
+
+const CORS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const RANK: Record<string, number> = { "منتج": 0, "مبادرة": 1, "مشروع": 2 };
+
+async function sha256(s: string) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/* تاريخ اليوم بتوقيت الرياض */
+const todayRiyadh = () => new Date(Date.now() + 3 * 3600_000).toISOString().slice(0, 10);
+
+type Node = { id: string; level: string; name: string; aliases: string[]; depth: number; label: string };
+
+/* عقد المطابقة بكل المستويات، مع احترام صلاحيات المجالس للمستخدم */
+async function loadNodes(db: ReturnType<typeof createClient>, userId: string): Promise<Node[]> {
+  const [cs, acc, ps, ks, its, bs] = await Promise.all([
+    db.from("wb_councils").select("id,name_ar").eq("is_active", true),
+    db.from("wb_council_access").select("council_id").eq("user_id", userId),
+    db.from("wb_portfolios").select("id,name_ar,council_id"),
+    db.from("wb_concepts").select("id,name,council_id,portfolio_id").eq("is_active", true),
+    db.from("wb_items").select("id,name,entity_type,parent_id").eq("is_active", true),
+    db.from("wb_brands").select("id,name").eq("is_active", true),
+  ]);
+  const allowed = new Set((acc.data || []).map((a: { council_id: string }) => a.council_id));
+  const okCouncil = (cid: string | null) => !allowed.size || allowed.has(cid || "council_manzuma");
+  const nodes: Node[] = [{ id: "cmo", level: "cmo", name: "المكتب الأم", aliases: ["المكتب الام", "المكتب", "cmo"], depth: 1, label: "المكتب الأم" }];
+  for (const c of cs.data || []) {
+    if (!okCouncil(c.id)) continue;
+    const short = String(c.name_ar).replace(/^(ال)?مجلس\s+(ال)?تنفيذي\s+(ل|لـ)?/, "").replace(/^مجلس\s+/, "").trim();
+    nodes.push({ id: c.id, level: "council", name: c.name_ar, aliases: short && short !== c.name_ar ? [short, "مجلس " + short] : [], depth: 2, label: c.name_ar });
+  }
+  const pfCouncil = new Map<string, string>();
+  for (const p of ps.data || []) {
+    pfCouncil.set(p.id, p.council_id);
+    if (okCouncil(p.council_id)) nodes.push({ id: p.id, level: "portfolio", name: p.name_ar, aliases: [], depth: 3, label: "محفظة " + p.name_ar });
+  }
+  const conceptOk = new Set<string>();
+  for (const k of ks.data || []) {
+    const cid = k.portfolio_id ? pfCouncil.get(k.portfolio_id) : k.council_id;
+    if (!okCouncil(cid ?? null)) continue;
+    conceptOk.add(k.id);
+    nodes.push({ id: k.id, level: "concept", name: k.name, aliases: [], depth: 4, label: "مفهوم " + k.name });
+  }
+  for (const i of its.data || []) {
+    if (i.parent_id && !conceptOk.has(i.parent_id)) continue;
+    nodes.push({ id: i.id, level: "item", name: i.name, aliases: [], depth: 5 + (RANK[i.entity_type] ?? 0), label: `${i.entity_type} ${i.name}` });
+  }
+  for (const b of bs.data || []) nodes.push({ id: b.id, level: "brand", name: b.name, aliases: [], depth: 1, label: "براند " + b.name });
+  return nodes;
+}
+
+function link(text: string, nodes: Node[]) {
+  const m = matchText(text, nodes.map((n) => ({ ...n, id: `${n.level}:${n.id}` })));
+  if (!m) return null;
+  const split = (k: string) => { const i = k.indexOf(":"); return { level: k.slice(0, i), id: k.slice(i + 1) }; };
+  const top = split(m.id);
+  const node = nodes.find((n) => n.level === top.level && n.id === top.id)!;
+  return { ...top, said: m.said, confidence: m.confidence, alts: m.alts ? m.alts.map((a: { id: string }) => split(a.id)) : null, label: node.label };
+}
+
+/* ─── قراءة صورة المحضر بـ Claude ─── */
+const TASKS_SCHEMA = {
+  type: "object",
+  additionalProperties: false,
+  required: ["tasks"],
+  properties: {
+    tasks: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["title", "assignee", "due_date", "context"],
+        properties: {
+          title: { type: "string", description: "نص المهمة مختصراً بالعربية، فعل وموضوع" },
+          assignee: { type: ["string", "null"], description: "المسؤول كما ورد في الورقة، أو null" },
+          due_date: { type: ["string", "null"], description: "YYYY-MM-DD إن ذُكر موعد صريح، وإلا null" },
+          context: { type: ["string", "null"], description: "اسم المجلس أو المشروع أو الجهة المذكورة في العنوان أو بجانب المهمة، أو null" },
+        },
+      },
+    },
+  },
+};
+
+async function extractTasks(image: string, mediaType: string) {
+  const client = new Anthropic({ apiKey: Deno.env.get("ANTHROPIC_API_KEY") });
+  const res = await client.beta.messages.create({
+    model: "claude-opus-5-5",
+    max_tokens: 8000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort: "low", format: { type: "json_schema", schema: TASKS_SCHEMA } },
+    messages: [{
+      role: "user",
+      content: [
+        { type: "image", source: { type: "base64", media_type: mediaType, data: image } },
+        {
+          type: "text",
+          text: `هذه صورة محضر اجتماع أو ورقة مكتوبة (قد تكون بخط اليد). استخرج كل مهمة أو إجراء مطلوب فيها.
+اليوم ${todayRiyadh()}. حوّل المواعيد النسبية (الأحد، الأسبوع القادم) إلى تاريخ إن أمكن.
+إن كان عنوان الورقة يذكر مجلساً أو مشروعاً فضعه في context لكل مهمة لا تذكر جهة أخرى.
+لا تخترع مهاماً غير موجودة في الصورة.`,
+        },
+      ],
+    }],
+  } as never);
+  const r = res as { stop_reason: string; content: Array<{ type: string; text?: string }> };
+  if (r.stop_reason === "refusal") throw new Error("تعذّرت قراءة الصورة");
+  const text = r.content.find((b) => b.type === "text")?.text || "{}";
+  const parsed = JSON.parse(text);
+  return Array.isArray(parsed.tasks) ? parsed.tasks : [];
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+  if (req.method !== "POST") return json({ ok: false, speech: "طلب غير صالح" }, 405);
+
+  let body: { token?: string; text?: string; image?: string; media_type?: string };
+  try { body = await req.json(); } catch { return json({ ok: false, speech: "تعذّر قراءة الطلب" }, 400); }
+  const token = String(body.token || "").trim();
+  if (!/^mi_[0-9a-f]{48}$/.test(token)) return json({ ok: false, speech: "المفتاح غير صالح" }, 401);
+
+  const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
+  const hash = await sha256(token);
+  const { data: tok } = await db.from("wb_capture_tokens").select("user_id").eq("token_hash", hash).maybeSingle();
+  if (!tok) return json({ ok: false, speech: "المفتاح غير معروف أو أُلغي" }, 401);
+  await db.from("wb_capture_tokens").update({ last_used_at: new Date().toISOString() }).eq("token_hash", hash);
+
+  const nodes = await loadNodes(db, tok.user_id);
+  const today = todayRiyadh();
+
+  /* ─── نص (سيري) ─── */
+  if (body.text) {
+    const text = String(body.text).trim().slice(0, 300);
+    if (!text) return json({ ok: false, speech: "لم أسمع المهمة" }, 400);
+    const m = link(text, nodes);
+    const row = {
+      owner_id: tok.user_id, title: cleanTitle(text, m?.said), source: "siri",
+      link_level: m?.level ?? null, link_id: m ? m.id : null,
+      confidence: m?.confidence ?? "confirmed", alts: m?.alts ?? null,
+      due_date: m ? today : null, is_new: true,
+    };
+    const { data, error } = await db.from("wb_tasks").insert(row).select("id,title").single();
+    if (error) return json({ ok: false, speech: "تعذّر حفظ المهمة" }, 500);
+    const speech = !m ? "سُجّلت في صندوق الالتقاط، صنّفها لاحقاً"
+      : m.confidence === "low" ? `سُجّلت مؤقتاً لـ ${m.label}، والاسم ملتبس فراجعها في التطبيق`
+      : `سُجّلت لـ ${m.label}`;
+    return json({ ok: true, speech, tasks: [data] });
+  }
+
+  /* ─── صورة محضر ─── */
+  if (body.image) {
+    const mediaType = ["image/jpeg", "image/png", "image/webp", "image/gif"].includes(String(body.media_type)) ? String(body.media_type) : "image/jpeg";
+    const image = String(body.image).replace(/^data:[^,]+,/, "").replace(/\s/g, "");
+    if (image.length * 0.75 > MAX_IMAGE_BYTES) return json({ ok: false, speech: "الصورة أكبر من ٥ ميغابايت، صغّرها وأعد المحاولة" }, 413);
+    if (!Deno.env.get("ANTHROPIC_API_KEY")) return json({ ok: false, speech: "قراءة الصور غير مفعّلة بعد" }, 503);
+    let found: Array<{ title: string; assignee: string | null; due_date: string | null; context: string | null }>;
+    try { found = await extractTasks(image, mediaType); }
+    catch (e) { console.error(e); return json({ ok: false, speech: "تعذّرت قراءة الصورة" }, 502); }
+    if (!found.length) return json({ ok: true, speech: "لم أجد مهاماً في الصورة", tasks: [] });
+
+    const rows = found.slice(0, 40).map((t) => {
+      const m = link(`${t.context || ""} ${t.title}`, nodes);
+      const due = t.due_date && /^\d{4}-\d{2}-\d{2}$/.test(t.due_date) ? t.due_date : null;
+      return {
+        owner_id: tok.user_id, title: String(t.title).slice(0, 300), assignee: t.assignee || null, source: "photo",
+        link_level: m?.level ?? null, link_id: m ? m.id : null,
+        /* الصورة تُراجع دائماً: لا شيء منها «مؤكد» تلقائياً */
+        confidence: m ? (m.confidence === "high" ? "high" : "low") : "confirmed",
+        alts: m?.alts ?? null, due_date: due || (m ? today : null), is_new: true,
+      };
+    });
+    const { data, error } = await db.from("wb_tasks").insert(rows).select("id,title");
+    if (error) return json({ ok: false, speech: "تعذّر حفظ المهام" }, 500);
+    const linked = rows.filter((r) => r.link_level).length;
+    return json({
+      ok: true,
+      speech: `قُرئت ${rows.length} مهام، ${linked} منها مربوطة. راجعها في موجز التطبيق`,
+      tasks: data,
+    });
+  }
+
+  return json({ ok: false, speech: "أرسل نص المهمة أو صورة" }, 400);
+});
+
