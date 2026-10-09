@@ -352,6 +352,15 @@ function openCard(it, store, router, refresh) {
     if (st) patch.orbit_stage = st;
     try {
       await store.actUpdate(it.tb, it.raw.id, patch, `تحديث المدار: «${it.name}»`);
+      /* v6.7: سجل القرارات — كل طلب قرار وكل حسم يُحفظ في سجل التغييرات */
+      const before = it.decision || null, after = patch.orbit_decision;
+      if (before !== after && store.canWrite) {
+        const summary = !after ? `حُسم قرار «${before}» في «${it.name}» بعد ${daysAr(it.decisionDays)}`
+          : !before ? `طُلب قرار في «${it.name}»: ${after}`
+          : `عُدّل القرار المنتظر في «${it.name}»: ${after}`;
+        store.logAudit({ action: !after ? 'decision_resolved' : 'decision_requested',
+          entity_type: 'orbit', entity_id: String(it.raw.id), summary_ar: summary }).catch(() => {});
+      }
       toastSuccess('حُفظ');
       close(); refresh();
     } catch (err) {
