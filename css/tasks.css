@@ -176,3 +176,27 @@ a.tk-path:hover{ color:var(--brand-green); text-decoration:underline; }
   .br-card:first-child{ grid-row:auto; }
 }
 @media (prefers-reduced-motion:reduce){ .tk-undo{ animation:none; } }
+
+/* ─── v6.12: رحلة البراند ─── */
+.br-backfill{ display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;
+  background:var(--gold-bg); border:1px solid var(--gold-mid); border-radius:var(--r-md); padding:10px 14px; margin-bottom:16px; font-size:var(--fs-sm); }
+.br-journey{ background:var(--paper); border:1px solid var(--line); border-radius:var(--r-lg); padding:16px; margin-bottom:16px; }
+.br-stats{ display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-bottom:16px; }
+.br-stats div{ background:var(--softest); border-radius:var(--r-md); padding:8px 10px; text-align:center; }
+.br-stats b{ display:block; font-size:var(--fs-2xl); font-weight:800; color:var(--ink-1); line-height:1.2; }
+.br-stats span{ font-size:var(--fs-2xs); color:var(--ink-3); }
+.br-steps{ list-style:none; margin:0 0 10px; padding:0; display:grid; gap:0; }
+.br-steps li{ display:grid; grid-template-columns:30px 1fr; gap:10px; position:relative; padding-bottom:14px; opacity:.55; }
+.br-steps li.on{ opacity:1; }
+.br-steps li:not(:last-child)::after{ content:''; position:absolute; inset-inline-start:14px; top:28px; bottom:0; width:2px; background:var(--line-strong); }
+.br-steps li.on:not(:last-child)::after{ background:var(--brand-gold); }
+.br-step-ic{ width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-size:12px;
+  background:var(--soft); color:var(--ink-3); position:relative; z-index:1; }
+.br-steps li.on .br-step-ic{ background:var(--brand-green); color:var(--brand-gold-soft); }
+.br-steps small{ display:block; font-size:var(--fs-2xs); color:var(--ink-3); }
+.br-steps b{ font-size:var(--fs-md); font-weight:700; color:var(--ink-1); display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+.br-steps b a{ color:inherit; }
+.br-steps em{ font-style:normal; font-size:var(--fs-xs); color:var(--ink-3); }
+.br-pill{ font-size:var(--fs-xs); font-weight:600; background:var(--gold-bg); border:1px solid var(--gold-mid); color:var(--ink-1) !important;
+  border-radius:var(--r-pill); padding:1px 10px; text-decoration:none; }
+.br-origin{ font-size:var(--fs-2xs); font-weight:800; color:var(--brand-green); background:var(--good-bg); border-radius:var(--r-pill); padding:1px 8px; }

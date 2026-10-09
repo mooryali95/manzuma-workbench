@@ -1,5 +1,6 @@
 /**
- * views/brands.js  (v6.10)
+ * views/brands.js  (v6.12)
+ *  v6.12: كل منتج براند — المنتج أصل البراند، ورحلة البراند من المفهوم إلى المخرجات
  * البراندات: وسم عابر للسلسلة (مثل «بناء الأهلية»).
  *  - تطبيقات البراند عبر كل المجالس، وجهة كل تطبيق
  *  - براند + جهة = مبادرة «البراند – الجهة» (إنشاء جديد أو تحويل عنصر قائم)
@@ -33,13 +34,26 @@ export function renderBrands(root, store, router, params = {}) {
   const parents = H.list.filter(n => n.kind === 'concept' || n.kind === 'product');
   const untagged = H.list.filter(n => n.level === 'item' && !n.brandId);
   const bTasks = b ? store.tasks.filter(t => !t.done && isUnder(H.nodes, taskKey(t), 'brand:' + b.id)) : [];
+  const origin = b ? store.brandOrigin(b.id) : null;
+  const originNode = origin ? H.nodes.get('item:' + origin.id) : null;
+  const conceptNode = originNode ? pathOf(H.nodes, originNode.key).find(x => x.kind === 'concept') : null;
+  const unbranded = (store.full.products || []).filter(p => p.is_active !== false && !p.brand_id);
+  const pctOf = (n) => { const pl = store.planOf(n.raw); return pl ? Math.round(Number(pl.overall_pct) || 0) : null; };
+  const apps2 = apps.filter(n => n.key !== originNode?.key);
+  const withEnt = apps2.filter(n => n.entityId);
+  const outputs = apps2.filter(n => pctOf(n) >= 100);
 
   root.innerHTML = `
     <section class="tk-hero">
       <div><h2 class="tk-h">البراندات</h2>
-        <p class="tk-sub">البراند فكرة قابلة للتكرار. تطبيقه لجهة يُنشئ مبادرة باسم «البراند – الجهة».</p></div>
+        <p class="tk-sub">كل منتج براند. المنتج أصله، وتطبيقه لكل جهة مبادرة باسم «البراند – الجهة».</p></div>
       ${canWrite ? '<button class="btn primary" id="br-new">+ براند جديد</button>' : ''}
     </section>
+    ${canWrite && unbranded.length ? `
+    <div class="br-backfill">
+      <span>${unbranded.length === 1 ? 'منتج واحد' : unbranded.length === 2 ? 'منتجان' : unbranded.length + (unbranded.length <= 10 ? ' منتجات' : ' منتجاً')} بلا براند، أُنشئ قبل تفعيل «كل منتج براند».</span>
+      <button class="btn sm primary" id="br-backfill">أنشئ براندها الآن</button>
+    </div>` : ''}
 
     ${brands.length ? `<nav class="br-tabs" aria-label="البراندات">${brands.map(x => `
       <a class="br-tab${b && x.id === b.id ? ' on' : ''}" href="#brands?b=${attr(x.id)}" style="--br:${attr(x.color || 'var(--brand-gold-deep)')}">
@@ -58,6 +72,26 @@ export function renderBrands(root, store, router, params = {}) {
       </div>
     </section>
 
+
+    <section class="br-journey" aria-label="رحلة البراند">
+      <div class="br-stats">
+        <div><b class="tnum">${withEnt.length}</b><span>جهات مطبَّق لها</span></div>
+        <div><b class="tnum">${outputs.length}</b><span>تطبيقات اكتملت</span></div>
+        <div><b class="tnum">${bTasks.length}</b><span>مهام مفتوحة</span></div>
+      </div>
+      <ol class="br-steps">
+        <li class="${conceptNode ? 'on' : ''}"><span class="br-step-ic">◇</span><div><small>المفهوم</small>
+          <b>${conceptNode ? esc(conceptNode.name) : '—'}</b></div></li>
+        <li class="${originNode ? 'on' : ''}"><span class="br-step-ic">●</span><div><small>المنتج الأصل</small>
+          <b>${originNode ? `<a href="#tasks?node=${attr(encodeURIComponent(originNode.key))}">${esc(originNode.name)}</a>` : 'لم يُحدَّد'}</b>
+          ${originNode && pctOf(originNode) != null ? `<em>${pctOf(originNode)}% من خطته</em>` : ''}</div></li>
+        <li class="${apps2.length ? 'on' : ''}"><span class="br-step-ic">⟡</span><div><small>التطبيقات</small>
+          <b>${apps2.length ? apps2.map(n => `<a class="br-pill" href="#tasks?node=${attr(encodeURIComponent(n.key))}" title="${attr(n.name)}">${esc(n.entityId ? entName(n.entityId) : n.name)}${pctOf(n) != null ? ` · ${pctOf(n)}%` : ''}</a>`).join('') : 'لا تطبيقات بعد'}</b></div></li>
+        <li class="${outputs.length ? 'on' : ''}"><span class="br-step-ic">✓</span><div><small>المخرجات</small>
+          <b>${outputs.length ? outputs.map(n => esc(n.entityId ? entName(n.entityId) : n.name)).join('، ') : 'لم يكتمل تطبيق بعد'}</b></div></li>
+      </ol>
+      <a class="tk-act" href="#matrix?b=${attr(b.id)}">مصفوفة البراند ←</a>
+    </section>
     <div class="br-grid">
       <section class="br-card">
         <h3 class="tk-gh">التطبيقات<span class="tk-count">${apps.length}</span></h3>
@@ -66,9 +100,10 @@ export function renderBrands(root, store, router, params = {}) {
             <div class="br-app-main">
               <a class="tk-path" href="#tasks?node=${attr(encodeURIComponent(n.key))}">
                 <span class="tk-lv">${LEVEL[n.kind].icon}</span>${pathOf(H.nodes, n.key).map(x => esc(nodeLabel(x))).join('<i class="tk-sep">›</i>')}</a>
-              <div class="br-ent">${n.entityId ? `الجهة: <b>${esc(entName(n.entityId))}</b>` : '<span class="idle">بلا جهة بعد</span>'}</div>
+              <div class="br-ent">${n.key === originNode?.key ? '<span class="idle">المنتج الذي تُطبَّق منه نسخ البراند</span>' : n.entityId ? `الجهة: <b>${esc(entName(n.entityId))}</b>` : '<span class="idle">بلا جهة بعد</span>'}</div>
             </div>
-            ${canWrite && !n.entityId && freeEnts.length ? `
+            ${n.key === originNode?.key ? '<span class="br-origin">الأصل</span>' : ''}
+            ${canWrite && !n.entityId && n.key !== originNode?.key && freeEnts.length ? `
               <select class="br-sel" data-convert="${attr(n.key)}" aria-label="اربط بجهة">
                 <option value="">اربط بجهة…</option>
                 ${freeEnts.map(e => `<option value="${attr(e.id)}">${esc(e.name_ar)}</option>`).join('')}
@@ -85,7 +120,7 @@ export function renderBrands(root, store, router, params = {}) {
             <select id="br-ent">${freeEnts.length ? '<option value="">اختر الجهة…</option>' + freeEnts.map(e => `<option value="${attr(e.id)}">${esc(e.name_ar)}</option>`).join('')
               : '<option value="">كل الجهات مطبَّق لها هذا البراند</option>'}</select></label>
           <label class="field-lbl">تحت
-            <select id="br-par">${parents.map(n => `<option value="${attr(n.key)}">${esc(pathOf(H.nodes, n.key).map(nodeLabel).join(' › '))}</option>`).join('')}</select></label>
+            <select id="br-par">${parents.map(n => `<option value="${attr(n.key)}" ${n.key === originNode?.key ? 'selected' : ''}>${esc(pathOf(H.nodes, n.key).map(nodeLabel).join(' › '))}</option>`).join('')}</select></label>
           <button class="btn primary sm" id="br-apply" ${freeEnts.length && parents.length ? '' : 'disabled'}>أنشئ المبادرة</button>
         </div>
         <p class="tk-sub sm">الجهات تُدار من «الورشة» ← الكيانات.</p>
@@ -104,6 +139,14 @@ export function renderBrands(root, store, router, params = {}) {
     </div>` : ''}
   `;
 
+  root.querySelector('#br-backfill')?.addEventListener('click', async (e) => {
+    e.target.disabled = true; e.target.textContent = 'جارٍ الإنشاء…';
+    let n = 0;
+    for (const p of unbranded) { if (await store.ensureProductBrand(p)) n++; }
+    await store.logAudit({ action: 'brand_backfill', entity_type: 'brand', summary_ar: `إنشاء براند لـ ${n} منتجات قائمة` });
+    toastSuccess(`أُنشئ براند لـ ${n} من ${unbranded.length}`);
+    router.refresh();
+  });
   root.querySelector('#br-new')?.addEventListener('click', () => brandForm(store, router));
   root.querySelector('#br-edit')?.addEventListener('click', () => brandForm(store, router, b));
 
