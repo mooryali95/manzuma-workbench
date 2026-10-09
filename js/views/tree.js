@@ -11,6 +11,7 @@
 import { escapeText } from '../utils.js';
 import { projectProgress, projectStatus, statusLabelAr } from '../models.js';
 import { APP } from '../../config.js';
+import { renderBigTree } from './bigtree.js';
 
 const KIND_LABEL = { product:'منتج', initiative:'مبادرة', project:'مشروع' };
 const KIND_ICON  = { product:'📦', initiative:'🚀', project:'🏗' };
@@ -36,7 +37,9 @@ const ocState = {
 };
 let _ro = null;  /* ResizeObserver */
 
-export function renderTree(root, store, router) {
+export function renderTree(root, store, router, params = {}) {
+  /* v6.13: الشجرة الكبرى هي العرض الافتراضي؛ البطاقات عرض ثانٍ للمجلس الحالي */
+  if (params.mode !== 'cards') return renderBigTree(root, store, router, params);
   root.innerHTML = '';
   const model = buildModel(store);
 
@@ -44,6 +47,10 @@ export function renderTree(root, store, router) {
   const tools = document.createElement('div');
   tools.className = 'tree-tools';
   tools.innerHTML = `
+    <span class="tk-seg" role="group" aria-label="طريقة العرض">
+      <a class="tk-seg-btn" href="#tree">🌳 الشجرة الكبرى</a>
+      <a class="tk-seg-btn on" href="#tree?mode=cards">▦ البطاقات</a>
+    </span>
     <input type="search" id="oc-search" placeholder="🔎 بحث…" value="${escapeText(ocState.search)}">
     <span class="oc-seg" id="oc-layouts">
       <button data-l="auto"  class="btn sm">تلقائي</button>

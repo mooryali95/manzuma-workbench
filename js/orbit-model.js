@@ -110,7 +110,7 @@ export function bottleneck(items) {
 }
 
 /* بناء نموذج القرص لمستوى معيّن */
-export function buildOrbit(store, level, now = Date.now()) {
+export function buildOrbit(store, level, now = Date.now(), include = null) {   /* v6.13: include(raw) للفلترة */
   const councils = store.councils;
   const items = [];
   const sectors = new Map();
@@ -155,6 +155,7 @@ export function buildOrbit(store, level, now = Date.now()) {
         const portfolio = pfId ? pfById.get(pfId) || null : null;
         let sector;
         if (seen.has(String(raw.id))) continue;   /* عنصر محوَّل لمحفظة مجلس آخر يُحسب مرة واحدة */
+        if (include && !include(raw)) continue;
         seen.add(String(raw.id));
         if (level.type === 'all') sector = council.id;
         else if (level.type === 'council') {

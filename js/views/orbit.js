@@ -10,6 +10,9 @@
 import { ORBIT, applyStages } from '../orbit-config.js';
 import { buildOrbit, verdict, ageBand, nextSteps, daysAr, planSignals } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
+import { parseFilters, serializeFilters, rawMatcher, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
+let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق كل تنقل داخل المدار */
+const fqs = () => { const q = new URLSearchParams(serializeFilters(curF)).toString(); return q ? '&' + q : ''; };
 import { toastSuccess, toastError } from '../components/toast.js';
 import { openInPlanner, createPlanFor, pendingPlanFor } from '../components/planner-view.js';
 import { openMeeting } from '../components/meeting-mode.js';
@@ -32,7 +35,8 @@ export function renderOrbit(root, store, router, params = {}) {
   const levelKey = JSON.stringify(level);
   if (levelKey !== lastLevelKey) { isolated = null; lastLevelKey = levelKey; }
 
-  const m = buildOrbit(store, level);
+  curF = parseFilters(params);
+  const m = buildOrbit(store, level, Date.now(), rawMatcher(store, curF));
   const title = levelTitle(store, level);
 
   root.innerHTML = `
@@ -49,6 +53,7 @@ export function renderOrbit(root, store, router, params = {}) {
         </div>
         <p class="ob-verdict" role="status">${escapeText(verdict(m, isOwner))}</p>
       </header>
+      ${filterBarHtml(store, curF, { fields: level.type === 'portfolio' ? ['b', 'e', 'k', 's'] : level.type === 'council' ? ['pf', 'b', 'e', 'k', 's'] : ['c', 'pf', 'b', 'e', 'k', 's'], count: m.items.length })}
 
       <div class="ob-stage">
         <div class="ob-dial-wrap">
@@ -74,6 +79,8 @@ export function renderOrbit(root, store, router, params = {}) {
     </section>`;
 
   wire(root, store, router, m, level);
+  bindFilterBar(root, curF, (nf) => router.navigate('orbit', { ...routeParams(level, false), ...serializeFilters(nf) }));
+  restoreSearchFocus(root);
   /* إشارات الخطط تُجلب مرة في الخلفية ثم يُعاد الرسم إن بقي المستخدم في المدار */
   store.loadPlanSignals(planSignals).then(fresh => {
     if (fresh && root.isConnected && root.querySelector('.ob') && location.hash.startsWith('#orbit')) {
@@ -107,11 +114,11 @@ function levelTitle(store, lv) {
 }
 function crumbs(store, lv) {
   const out = [];
-  if (store.councils.length > 1) out.push(lv.type === 'all' ? '<span class="on">المكتب الأم</span>' : '<a href="#orbit">المكتب الأم</a>');
+  if (store.councils.length > 1) out.push(lv.type === 'all' ? '<span class="on">المكتب الأم</span>' : `<a href="#orbit${fqs().replace('&', '?')}">المكتب الأم</a>`);
   if (lv.type !== 'all') {
     const c = store.councils.find(x => x.id === lv.councilId);
     out.push(lv.type === 'council' ? `<span class="on">${escapeText(c?.name_ar || '')}</span>`
-      : `<a href="#orbit?c=${encodeURIComponent(lv.councilId)}">${escapeText(c?.name_ar || '')}</a>`);
+      : `<a href="#orbit?c=${encodeURIComponent(lv.councilId)}${fqs()}">${escapeText(c?.name_ar || '')}</a>`);
   }
   if (lv.type === 'portfolio') out.push(`<span class="on">${escapeText(levelTitle(store, lv))}</span>`);
   return out.join('<span class="sep">‹</span>');
@@ -262,8 +269,8 @@ function wire(root, store, router, m, level) {
     if (isolated === id) {   /* الضغطة الثانية: ادخل المستوى أو ألغِ العزل */
       const s = m.sectors.find(x => x.id === id);
       isolated = null;
-      if (s?.drill) return router.navigate('orbit', s.drill.type === 'council'
-        ? { c: s.drill.councilId } : { c: s.drill.councilId, pf: s.drill.portfolioId });
+      if (s?.drill) return router.navigate('orbit', { ...(s.drill.type === 'council'
+        ? { c: s.drill.councilId } : { c: s.drill.councilId, pf: s.drill.portfolioId }), ...serializeFilters(curF) });
     } else isolated = id;
     renderOrbit(root, store, router, routeParams(level));
   }));
@@ -274,7 +281,8 @@ function wire(root, store, router, m, level) {
   const center = root.querySelector('[data-center]');
   if (center) act(center, () => root.querySelector('#ob-decisions')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth' }));
 }
-const routeParams = (lv) => lv.type === 'all' ? {} : lv.type === 'council' ? { c: lv.councilId } : { c: lv.councilId, pf: lv.portfolioId };
+const routeParams = (lv, withF = true) => ({ ...(lv.type === 'all' ? {} : lv.type === 'council' ? { c: lv.councilId } : { c: lv.councilId, pf: lv.portfolioId }),
+  ...(withF ? serializeFilters(curF) : {}) });
 
 /* حركة الدخول الواحدة: من المركز إلى المواضع */
 function animateIn(root) {
