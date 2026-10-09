@@ -12,8 +12,9 @@ import { buildOrbit, verdict, ageBand, nextSteps, daysAr, planSignals } from '..
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { openInPlanner, createPlanFor, pendingPlanFor } from '../components/planner-view.js';
-import { followUp, historyOf } from '../decisions-model.js';
+import { followUp, historyOf, dueAr, minutesText } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, actionRowHtml, bindDoneToggles } from '../components/decisions-ui.js';
+import { openMeeting } from '../components/meeting-mode.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -46,10 +47,10 @@ export function renderOrbit(root, store, router, params = {}) {
       <header class="ob-head">
         <div class="ob-title-row">
           <h2 class="ob-title">${escapeText(title)}</h2>
-          <span class="ob-title-acts">
-            ${m.items.length ? '<button class="btn sm primary" id="ob-meeting" title="عرض متتابع لجدول الأعمال واتخاذ القرارات">▶ اجتماع المجلس</button>' : ''}
-            ${isOwner && store.full?.orbit_stages && store.adapter.saveOrbitStages
-              ? '<button class="btn sm" id="ob-stages">⚙ إدارة المحطات</button>' : ''}
+          <span class="ob-actions">
+          ${m.items.length ? '<button class="btn sm primary" id="ob-meeting">▶ وضع الاجتماع</button>' : ''}
+          ${isOwner && store.full?.orbit_stages && store.adapter.saveOrbitStages
+            ? '<button class="btn sm" id="ob-stages">⚙ إدارة المحطات</button>' : ''}
           </span>
         </div>
         <p class="ob-verdict" role="status">${escapeText(verdict(m, isOwner) + fuVerdict)}</p>
@@ -94,7 +95,26 @@ export function renderOrbit(root, store, router, params = {}) {
       renderOrbit(root, store, router, params);
     }
   });
-  root.querySelector('#ob-meeting')?.addEventListener('click', () => router.navigate('meeting', routeParams(level)));
+  const startMeeting = () => {
+    /* v6.8.3: التكليفات المفتوحة والمحضر من سجل القرارات، إن كان مفعّلاً */
+    const since = new Date(Date.now() - 60000).toISOString();   /* هامش لفرق ساعة الخادم */
+    const ids = new Set(m.items.map(i => String(i.id)));
+    const nameOf = (id) => m.items.find(i => String(i.id) === String(id))?.name || '';
+    const STATE = { overdue: 'متأخر', soon: 'قريب', open: 'مفتوح' };
+    openMeeting(m, {
+      title, isOwner,
+      onOpenItem: (it) => openCard(it, store, router, () => renderOrbit(root, store, router, routeParams(level))),
+      followUp: store.decisionsEnabled ? () => followUp(store.decisions, ids).open
+        .map(a => ({ ...a, itemName: nameOf(a.item_id), stateLabel: a.action_due ? dueAr(a) : STATE[a.state] })) : null,
+      minutes: store.decisionsEnabled ? () => {
+        const made = (store.decisions || []).filter(d => ids.has(String(d.item_id)) && String(d.decided_at || '') >= since);
+        const names = new Map(m.items.map(i => [String(i.id), i.name]));
+        return { count: made.length, text: minutesText({ title, date: new Date().toLocaleDateString('ar-SA-u-nu-latn'), decisions: made, names }) };
+      } : null
+    });
+  };
+  root.querySelector('#ob-meeting')?.addEventListener('click', startMeeting);
+  if (params.meet) startMeeting();
   bindDoneToggles(root, store, () => renderOrbit(root, store, router, params));
   root.querySelector('#ob-stages')?.addEventListener('click', () =>
     openStagesEditor(store, () => renderOrbit(root, store, router, routeParams(level))));
@@ -392,6 +412,15 @@ function openCard(it, store, router, refresh) {
     if (st) patch.orbit_stage = st;
     try {
       await store.actUpdate(it.tb, it.raw.id, patch, `تحديث المدار: «${it.name}»`);
+      /* v6.7: سجل القرارات — كل طلب قرار وكل حسم يُحفظ في سجل التغييرات */
+      const before = it.decision || null, after = patch.orbit_decision;
+      if (before !== after && store.canWrite) {
+        const summary = !after ? `حُسم قرار «${before}» في «${it.name}» بعد ${daysAr(it.decisionDays)}`
+          : !before ? `طُلب قرار في «${it.name}»: ${after}`
+          : `عُدّل القرار المنتظر في «${it.name}»: ${after}`;
+        store.logAudit({ action: !after ? 'decision_resolved' : 'decision_requested',
+          entity_type: 'orbit', entity_id: String(it.raw.id), summary_ar: summary }).catch(() => {});
+      }
       toastSuccess('حُفظ');
       close(); refresh();
     } catch (err) {

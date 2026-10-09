@@ -1,0 +1,142 @@
+/**
+ * components/meeting-mode.js (v6.8، v6.8.3 متابعة التكليفات والمحضر)
+ * وضع اجتماع المجلس: عرض متتابع بملء الشاشة يغني عن تجهيز عرض تقديمي.
+ * الشريحة الأولى حكم المستوى، ثم شريحة لكل قطاع، ثم خلاصة القرارات المطلوبة.
+ * التنقل: الأسهم أو المسافة أو النقر · Esc للخروج. سمة فاتحة.
+ */
+
+import { ORBIT } from '../orbit-config.js';
+import { meetingSlides, verdict, daysAr, ageBand } from '../orbit-model.js';
+import { escapeText, escapeAttr } from '../utils.js';
+
+const stageLabel = (k) => ORBIT.stages.find(s => s.key === k)?.label || k;
+
+export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }) {
+  /* v6.8.3: التكليفات المفتوحة أول الاجتماع، والمحضر آخره (حين يتوفر سجل القرارات) */
+  const slides = [
+    { kind: 'cover' },
+    ...(followUp && followUp().length ? [{ kind: 'follow' }] : []),
+    ...meetingSlides(m).map(s => ({ kind: 'sector', s })),
+    { kind: 'decisions' },
+    ...(minutes ? [{ kind: 'minutes' }] : [])
+  ];
+  let i = 0;
+  const el = document.createElement('div');
+  el.className = 'mt';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-modal', 'true');
+  el.setAttribute('aria-label', 'وضع الاجتماع');
+  document.body.appendChild(el);
+  document.body.classList.add('mt-open');
+
+  const close = () => {
+    document.removeEventListener('keydown', onKey);
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    el.remove(); document.body.classList.remove('mt-open');
+  };
+  const go = (d) => { i = Math.max(0, Math.min(slides.length - 1, i + d)); draw(); };
+  const onKey = (e) => {
+    if (e.key === 'Escape') close();
+    else if (e.key === 'ArrowLeft' || e.key === ' ' || e.key === 'PageDown') { e.preventDefault(); go(1); }   /* اتجاه عربي */
+    else if (e.key === 'ArrowRight' || e.key === 'PageUp') { e.preventDefault(); go(-1); }
+    else if (e.key === 'Home') { i = 0; draw(); } else if (e.key === 'End') { i = slides.length - 1; draw(); }
+  };
+  document.addEventListener('keydown', onKey);
+  /* ملء الشاشة على الصفحة كلها (لا على العنصر) لتظهر بطاقة المبادرة فوقه */
+  document.documentElement.requestFullscreen?.().catch(() => {});
+
+  const itemRow = (it, meta) => `
+    <button class="mt-row" data-item="${escapeAttr(it.id)}">
+      <span class="mt-row-name">${escapeText(it.name)}</span>
+      <span class="mt-row-meta">${meta}</span></button>`;
+
+  const body = () => {
+    const sl = slides[i];
+    if (sl.kind === 'cover') {
+      return `<div class="mt-cover">
+        <p class="mt-kicker">${escapeText(new Date().toLocaleDateString('ar-SA-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' }))}</p>
+        <h1>${escapeText(title)}</h1>
+        <p class="mt-verdict">${escapeText(verdict(m, isOwner))}</p>
+        <div class="mt-kpis">
+          ${kpi('مبادرة', m.items.length)}
+          ${kpi(isOwner ? 'قرار ينتظرك' : 'قرار منتظر', m.decisions.length, m.decisions.length ? 'decision' : '')}
+          ${kpi('متأخرة الوقوف', m.late, m.late ? 'late' : '')}
+          ${kpi('تجاوز حدّ العمل', m.overWip.length, m.overWip.length ? 'late' : '')}
+        </div></div>`;
+    }
+    if (sl.kind === 'follow') {
+      const acts = followUp();
+      return `<div class="mt-sector">
+        <header><h2>متابعة تكليفات الاجتماعات السابقة</h2><span class="mt-sub">${acts.length} مفتوح، الأقرب موعداً أولاً</span></header>
+        <div class="mt-list wide">${acts.map(a => `
+          <button class="mt-row" data-item="${escapeAttr(a.item_id)}">
+            <span class="mt-row-name">${escapeText(a.action)}</span>
+            <span class="mt-row-meta">${escapeText(a.itemName || '')}${a.action_owner ? ` · ${escapeText(a.action_owner)}` : ''} · <b class="${a.state === 'overdue' ? 'late' : ''}">${escapeText(a.stateLabel)}</b></span>
+          </button>`).join('')}</div></div>`;
+    }
+    if (sl.kind === 'minutes') {
+      const mn = minutes();
+      return `<div class="mt-sector">
+        <header><h2>محضر الاجتماع</h2><span class="mt-sub">${mn.count ? `${mn.count} قرار سُجّل في هذا الاجتماع` : 'لم يُسجَّل قرار بعد'}</span></header>
+        ${mn.count ? `<pre class="mt-minutes">${escapeText(mn.text)}</pre>
+          <p><button class="btn primary" data-copy>📋 نسخ المحضر</button></p>`
+          : '<p class="mt-empty">افتح أي مبادرة من شريحة القرارات واضغط «اتخاذ القرار» ليُسجَّل هنا.</p>'}</div>`;
+    }
+    if (sl.kind === 'decisions') {
+      return `<div class="mt-sector">
+        <header><h2>القرارات المطلوبة في هذا الاجتماع</h2><span class="mt-sub">${m.decisions.length ? `${m.decisions.length} قرار، الأقدم أولاً` : ''}</span></header>
+        ${m.decisions.length ? `<div class="mt-list wide">${m.decisions.map(it => itemRow(it,
+          `<em>${escapeText(it.decision)}</em> · ${escapeText(it.council?.name_ar || '')} · <b>${daysAr(it.decisionDays)}</b>`)).join('')}</div>`
+          : '<p class="mt-empty">لا قرارات معلّقة ✓</p>'}</div>`;
+    }
+    const s = sl.s;
+    return `<div class="mt-sector" style="--c:${escapeAttr(s.sector.color)}">
+      <header><h2>${escapeText(`${s.sector.icon} ${s.sector.name}`)}</h2>
+        <span class="mt-sub">${s.neck && s.neck.days ? `العنق في «${escapeText(stageLabel(s.neck.stage))}» بمجموع وقوف ${daysAr(s.neck.days)}` : (s.total ? 'لا اختناق ظاهر' : 'لا مبادرات بعد')}</span></header>
+      <div class="mt-kpis">
+        ${kpi('مفتوحة من حدّ ' + s.sector.wip, s.open, s.overWip ? 'late' : '')}
+        ${kpi('قرارات منتظرة', s.decisions.length, s.decisions.length ? 'decision' : '')}
+        ${kpi('متأخرة الوقوف', s.late, s.late ? 'late' : '')}
+        ${kpi('مهام حرجة متأخرة', s.criticalLate, s.criticalLate ? 'late' : '')}
+      </div>
+      <div class="mt-cols">
+        <section><h3>ينتظر قراراً</h3>${s.decisions.length ? `<div class="mt-list">${s.decisions.map(it =>
+          itemRow(it, `<em>${escapeText(it.decision)}</em> · <b>${daysAr(it.decisionDays)}</b>`)).join('')}</div>` : '<p class="mt-empty">لا شيء ✓</p>'}</section>
+        <section><h3>الأطول وقوفاً</h3>${s.longest.length ? `<div class="mt-list">${s.longest.map(it =>
+          itemRow(it, `${escapeText(stageLabel(it.stage))} · <b class="${ageBand(it.days)}">${daysAr(it.days)}</b>`)).join('')}</div>` : '<p class="mt-empty">لا شيء</p>'}</section>
+      </div></div>`;
+  };
+
+  const draw = () => {
+    el.innerHTML = `
+      <div class="mt-bar">
+        <span class="mt-brand" dir="ltr">MI</span>
+        <span class="mt-title">${escapeText(title)}</span>
+        <span class="mt-pos tnum">${i + 1} / ${slides.length}</span>
+        <button class="btn sm" data-x aria-label="خروج من وضع الاجتماع">✕ خروج</button>
+      </div>
+      <main class="mt-stage" aria-live="polite">${body()}</main>
+      <nav class="mt-nav">
+        <button class="btn" data-prev ${i === 0 ? 'disabled' : ''} aria-label="السابق">→ السابق</button>
+        <div class="mt-dots">${slides.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
+        <button class="btn primary" data-next ${i === slides.length - 1 ? 'disabled' : ''} aria-label="التالي">التالي ←</button>
+      </nav>`;
+    el.querySelector('[data-x]').onclick = close;
+    el.querySelector('[data-prev]').onclick = () => go(-1);
+    el.querySelector('[data-next]').onclick = () => go(1);
+    el.querySelectorAll('[data-item]').forEach(b => b.onclick = () => {
+      const it = m.items.find(x => String(x.id) === b.dataset.item);
+      if (it && onOpenItem) onOpenItem(it);
+    });
+    el.querySelector('[data-copy]')?.addEventListener('click', async (e) => {
+      try { await navigator.clipboard.writeText(minutes().text); e.target.textContent = '✓ نُسخ'; }
+      catch { e.target.textContent = 'تعذّر النسخ، حدّد النص وانسخه'; }
+    });
+    el.querySelector('[data-next]:not([disabled])')?.focus();
+  };
+  draw();
+}
+
+function kpi(label, value, tone = '') {
+  return `<div class="mt-kpi ${tone}"><b class="tnum">${value}</b><span>${escapeText(label)}</span></div>`;
+}
