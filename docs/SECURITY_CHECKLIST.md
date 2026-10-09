@@ -4,8 +4,9 @@
 
 ## 1. قاعدة البيانات
 1. SQL Editor: شغّل `supabase/migrations/v6_9_security.sql` (آمن للتكرار).
-2. SQL Editor: شغّل `supabase/security_audit.sql`. النتيجة المطلوبة: لا صفوف. أي صف في البند 6 دالة يجب أن تضاف لها فحص دور.
-3. Advisors › Security: عالج كل تحذير بمستوى ERROR أو WARN، عدا `wb_capture_history` المعروفة سابقاً.
+2. SQL Editor: شغّل `supabase/migrations/v6_9b_lock_anon.sql` (آمن للتكرار).
+3. SQL Editor: شغّل `supabase/security_audit.sql`. النتيجة المطلوبة: لا صفوف. أي صف في البند 6 دالة يجب أن تضاف لها فحص دور.
+4. Advisors › Security: عالج كل تحذير بمستوى ERROR أو WARN، عدا `wb_capture_history` المعروفة سابقاً.
 
 ## 2. المصادقة (Authentication)
 1. URL Configuration › Site URL: رابط الإنتاج.
