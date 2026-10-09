@@ -120,3 +120,9 @@ test('نسخة المطابقة في دالة الالتقاط مطابقة حر
 test('«للمكتب الأم» تُطابق وتُحذف من العنوان', () => {
   assert.equal(cleanTitle('مهمة للمكتب الأم: مراجعة الميزانية', 'المكتب الأم'), 'مراجعة الميزانية');
 });
+
+test('نسخة الملف الواحد للوحة Supabase تحمل المطابقة الحالية', () => {
+  const m = readFileSync(new URL('../js/tasks-match.js', import.meta.url), 'utf8').replace(/export function/g, 'function');
+  const one = readFileSync(new URL('../supabase/functions/capture/dashboard-single-file.ts', import.meta.url), 'utf8');
+  assert.ok(one.includes(m), 'أعد توليد dashboard-single-file.ts');
+});
