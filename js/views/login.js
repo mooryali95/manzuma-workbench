@@ -20,7 +20,7 @@ export function renderLogin(root, auth, onSuccess) {
       <div class="auth-wrap">
         <div class="auth-card">
           <div class="auth-logo">🏛</div>
-          <h1 class="auth-title">${escapeText(APP.name_ar)}</h1>
+          <h1 class="auth-title" dir="ltr">${escapeText(APP.brand)}</h1>
           <p class="auth-sub">${mode === 'signin' ? 'سجّل دخولك للمتابعة' : 'أنشئ حساباً جديداً'}</p>
 
           <div class="field">
