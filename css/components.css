@@ -524,9 +524,44 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 
 /* الترويسة تلتف بأناقة على الشاشات الضيقة: أيقونات فقط */
 @media (max-width:760px){
-  .nav-link span{ display:none; }
-  .nav-link{ padding:7px 11px; font-size:var(--fs-lg); }
   .user-email{ display:none; }
+}
+
+/* v6.9.1: الجوال: ترويسة بسطر واحد، والتنقل الرئيسي شريط سفلي بأسماء واضحة
+   في متناول الإبهام (كان خمس أيقونات بلا أسماء تأخذ ربع الشاشة الأولى) */
+@media (max-width:760px){
+  .app-header{ gap:8px 10px; padding-bottom:12px; margin-bottom:16px; flex-wrap:nowrap; }
+  .app-header .lhs{ display:flex; align-items:center; gap:10px; min-width:0; flex:1; }
+  .app-header .h1.brand{ font-size:22px; margin:0; }
+  .brand-sub{ min-width:0; }
+  .brand-sub .ver{ display:none; }
+  .council-chip{ font-size:var(--fs-sm); padding:3px 10px; max-width:52vw;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; }
+  .app-header .rhs{ flex-wrap:nowrap; gap:6px; flex:none; }
+  .app-header .conn{ display:none; }
+  .btn-search span, .btn-search kbd{ display:none; }
+  #btn-tools{ font-size:0; }
+  #btn-tools::before{ content:'⚙'; font-size:var(--fs-lg); }
+  .user-chip .user-role{ display:none; }
+
+  .main-nav{
+    position:fixed; inset-inline:0; bottom:0; z-index:calc(var(--z-modal) - 2);
+    display:flex; justify-content:space-around; gap:0; border-radius:0;
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom));
+    background:rgba(255,255,255,.96); backdrop-filter:blur(10px);
+    border-top:1px solid var(--line); box-shadow:0 -4px 16px rgba(0,0,0,.05);
+  }
+  /* ثماني صفحات لا تتسع لعرض الهاتف: الشريط يُمرَّر أفقياً بدل أن تتزاحم الأسماء */
+  .main-nav{ justify-content:flex-start; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x proximity; }
+  .main-nav::-webkit-scrollbar{ display:none; }
+  .nav-link{ flex:1 0 64px; flex-direction:column; gap:2px; padding:6px 4px; min-height:52px; position:relative;
+    justify-content:center; font-size:var(--fs-lg); border-radius:var(--r-md); scroll-snap-align:start; }
+  .nav-link span:not(.nav-badge){ display:block; font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; }
+  .nav-link .nav-badge{ position:absolute; top:2px; inset-inline-end:8px; }
+  .nav-link.active{ background:var(--brand-green); }
+  body{ padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
+  body.mt-open .main-nav{ display:none; }
+  .tools-pop{ inset-inline-start:auto; inset-inline-end:0; max-width:calc(100vw - 32px); }
 }
 
 /* CTA الحالة الفارغة في الشجرة */
