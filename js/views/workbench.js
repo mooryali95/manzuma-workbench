@@ -150,7 +150,7 @@ function renderFormation(formation, concept, store, router, viewRoot) {
   card.querySelector('[data-act="remove-formation"]').addEventListener('click', () => {
     confirmDialog({
       title: 'حذف التشكيل',
-      message: `هل أنت متأكد من حذف «${formation.name_ar}»؟ سيتم إزالة كل الأفراد والكيانات المرتبطة به (لكنها تبقى في الـ pool).`,
+      message: `هل أنت متأكد من حذف «${formation.name_ar}»؟ سيتمت إزالة كل الأفراد والكيانات المرتبطة به (ويبقون متاحين في القائمة الجانبية).`,
       danger: true,
       confirmLabel: 'حذف',
       onConfirm: async () => {
