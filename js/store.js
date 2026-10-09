@@ -353,6 +353,10 @@ export class Store {
       action:'item_convert', entity_type:newKindUi, entity_id:String(item.id),
       summary_ar:`تحويل «${item.name}»: ${AR[oldKindUi]} ← ${AR[newKindUi]}`
     });
+    if (newKindUi === 'product') {                     /* v6.12: المنتج المحوَّل يأخذ براندَه */
+      const p = (this.full.products || []).find(r => String(r.id) === String(item.id));
+      if (p && !p.brand_id) await this.ensureProductBrand(p);
+    }
     return true;
   }
   productsOfConcept(conceptId) {
@@ -429,19 +433,55 @@ export class Store {
     if (row) {
       this._arr(table).push(row);
       this.emit();
+      if (table === 'products' && !row.brand_id) await this.ensureProductBrand(row);   /* v6.12 */
     }
     return row;
   }
+
+  /* v6.12: كل منتج براند. المنتج أصل البراند (أول منتج يحمله)،
+     وتطبيقاته لكل جهة مبادرات «البراند – الجهة». يعيد البراند أو null. */
+  async ensureProductBrand(product) {
+    if (!this.brandsEnabled || !product || product.brand_id) return null;
+    try {
+      const existing = this.brands.find(b => String(b.name).trim() === String(product.name).trim());
+      const brand = existing || await this.adapter.create('brands', {
+        id: uid('brand'), name: String(product.name).trim(), description: product.description || null,
+        color: null, sort_order: this.brands.length + 1, is_active: true
+      });
+      if (!brand) return null;
+      if (!existing) this._arr('brands').push(brand);
+      const upd = await this.adapter.update('products', product.id, { brand_id: brand.id });
+      const arr = this._arr('products');
+      const i = arr.findIndex(r => String(r.id) === String(product.id));
+      if (i > -1) arr[i] = { ...arr[i], ...(upd || {}), brand_id: brand.id };
+      this.emit();
+      return brand;
+    } catch (e) { console.warn('auto brand skipped:', e.message); return null; }
+  }
+  /* أصل البراند: أقدم منتج يحمله */
+  brandOrigin(brandId) {
+    return (this.full?.products || []).filter(p => p.is_active !== false && String(p.brand_id) === String(brandId))
+      .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))[0] || null;
+  }
+
   async actUpdate(table, id, patch, summary) {
     if (await this._maybePropose('update', table, id, patch, summary)) return null;
     this.assertWrite();
     this.markLocalWrite();
+    const before = table === 'products' ? (this.full.products || []).find(r => String(r.id) === String(id)) : null;
     const row = await this.adapter.update(table, id, patch);
     if (row) {
       const arr = this._arr(table);
       const idx = arr.findIndex(r => String(r.id) === String(id));
       if (idx > -1) arr[idx] = { ...arr[idx], ...row };
       this.emit();
+    }
+    /* v6.12: إعادة تسمية المنتج الأصل تُعيد تسمية براندِه إن كان يحمل اسمه */
+    if (row && before && patch.name && before.brand_id && this.brandsEnabled) {
+      const b = (this.full.brands || []).find(x => String(x.id) === String(before.brand_id));
+      if (b && b.name === before.name && this.brandOrigin(b.id)?.id === before.id) {
+        try { await this.actUpdate('brands', b.id, { name: patch.name }); } catch (e) { console.warn('brand rename skipped:', e.message); }
+      }
     }
     return row;
   }
