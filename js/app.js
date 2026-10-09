@@ -30,7 +30,7 @@ import { resolvePendingPlans } from './components/planner-view.js';
 import { renderAuditList } from './views/portfolios.js';
 import { AuthManager, ROLE_LABELS } from './auth.js';
 import { renderLogin, renderPending } from './views/login.js';
-import { toastError, toastSuccess, toastInfo } from './components/toast.js';
+import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
 
@@ -47,9 +47,9 @@ class Router {
   }
   init(appRoot) {
     this.appRoot = appRoot;
-    /* workbench.html sets window.__INITIAL_VIEW — must be honored here,
+    /* workbench.html sets data-initial-view on <html> (v6.7: بلا سكربت مضمّن لأجل CSP) — must be honored here,
        BEFORE the default is applied (was previously dead code) */
-    if (!location.hash) location.hash = (window.__INITIAL_VIEW || APP.default_view);
+    if (!location.hash) location.hash = (document.documentElement.dataset.initialView || APP.default_view);
     this.handle();
   }
   /* Re-render the current route without changing the hash.
@@ -165,7 +165,7 @@ function renderShellHeader(rootHeader) {
   rootHeader.innerHTML = `
     <div class="lhs">
       <h1 class="h1" id="app-title">${escape(store?.currentCouncil?.name_ar || APP.name_ar)}</h1>
-      <p class="sub">v${APP.version} · مرتبط بـ Supabase Manzuma DB</p>
+      <p class="sub">لوحة الحوكمة التنفيذية</p>
     </div>
     <div class="rhs">
       <div class="conn" id="conn" data-state="loading">
@@ -186,7 +186,7 @@ function renderShellHeader(rootHeader) {
         <div class="tools-pop" id="tools-pop" hidden>
           <button class="tools-item" id="btn-export">⇩ تصدير نسخة احتياطية</button>
           ${canWrite ? '<button class="tools-item" id="btn-import">⇪ استيراد نسخة احتياطية</button>' : ''}
-          ${canWrite ? '<button class="tools-item" id="btn-baseline">🎯 تثبيت Baseline</button>' : ''}
+          ${canWrite ? '<button class="tools-item" id="btn-baseline">🎯 تثبيت خط الأساس</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-proposals">📥 المقترحات <span class="pending-badge" id="pending-badge" hidden></span></button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-audit">📜 سجل التغييرات</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-users">👥 المستخدمون</button>' : ''}
@@ -314,16 +314,16 @@ function renderShellHeader(rootHeader) {
 
   rootHeader.querySelector('#btn-baseline')?.addEventListener('click', () => {
     openForm({
-      title: 'تثبيت Baseline جديد',
+      title: 'تثبيت خط أساس جديد',
       fields: [
-        { name:'name', label:'اسم الـ Baseline', required:true, placeholder:'مثل: «Q1-2026»' },
+        { name:'name', label:'اسم خط الأساس', required:true, placeholder:'مثل: «الربع الأول 2026»', help:'لقطة للحالة الحالية تُقارن بها التغييرات لاحقاً' },
         { name:'description', label:'وصف (اختياري)', type:'textarea' }
       ],
       confirm: async (data) => {
         if (!data.name) return false;
         try {
           const bl = await store.setBaseline(data.name, data.description);
-          toastSuccess(`تم تثبيت: ${bl.name}`);
+          toastSuccess(`ثُبّت خط الأساس: ${bl.name}`);
           router.refresh();
         } catch (e) { toastError('فشل: ' + e.message); }
       }
@@ -453,17 +453,25 @@ async function openProposalsModal() {
     list.innerHTML = '<div class="prop-empty">لا مقترحات معلّقة 🎉</div>';
   } else {
     const OP = { create:'إضافة', update:'تعديل', delete:'حذف' };
+    /* v6.7: أسماء الحقول بالعربية بدل أسماء الأعمدة */
+    const FIELD = { name:'الاسم', name_ar:'الاسم', description:'الوصف', description_ar:'الوصف',
+      status:'الحالة', progress:'نسبة الإنجاز', start_date:'تاريخ البدء', end_date:'تاريخ الانتهاء',
+      owner:'المسؤول', notes:'ملاحظات', parent_id:'المفهوم', portfolio_id:'المحفظة',
+      portfolio_override_id:'المحفظة الفعلية', formation_id:'التشكيل', entity_type:'النوع',
+      orbit_stage:'المحطة', orbit_decision:'القرار المنتظر', orbit_importance:'الأهمية',
+      planner_project_id:'الخطة', sort_order:'الترتيب', color:'اللون', icon:'الأيقونة',
+      is_active:'نشط', wip_limit:'حدّ العمل الجاري' };
     list.innerHTML = props.map(p => {
       const fields = p.op === 'update'
         ? Object.keys(p.payload || {}).map(k =>
-            `<div class="prop-diff"><span class="k">${escape(k)}</span>
+            `<div class="prop-diff"><span class="k">${escape(FIELD[k] || k)}</span>
              <span class="before">${escape(String(p.before_data?.[k] ?? '—'))}</span>
              <span class="arrow">←</span>
              <span class="after">${escape(String(p.payload[k]))}</span></div>`).join('')
         : `<div class="prop-payload">${escape(JSON.stringify(p.payload, null, 1).slice(0, 300))}</div>`;
-      return `<div class="prop-card" data-pid="${p.id}">
+      return `<div class="prop-card" data-pid="${escape(String(p.id))}">
         <div class="prop-head">
-          <span class="prop-op prop-op-${p.op}">${OP[p.op] || p.op}</span>
+          <span class="prop-op prop-op-${escape(p.op)}">${escape(OP[p.op] || p.op)}</span>
           <span class="prop-summary">${escape(p.summary_ar || p.target_table)}</span>
         </div>
         <div class="prop-meta">من: ${escape(p.proposer_email || '—')} · ${timeAgoSafe(p.created_at)}</div>
@@ -489,14 +497,20 @@ async function openProposalsModal() {
       }));
     list.querySelectorAll('[data-prop-reject]').forEach(b =>
       b.addEventListener('click', async () => {
-        const note = prompt('سبب الرفض (اختياري):') || null;
-        b.disabled = true;
-        try {
-          await store.adapter.rejectProposal(Number(b.dataset.propReject), note);
-          toastSuccess('تم الرفض');
-          openProposalsModal();
-          refreshPendingBadge();
-        } catch (e) { toastError('فشل الرفض: ' + e.message); b.disabled = false; }
+        /* v6.7: نافذة الواجهة بدل prompt() الأصلية في المتصفح */
+        openForm({
+          title: 'رفض المقترح', confirmLabel: 'رفض',
+          fields: [{ name:'note', label:'سبب الرفض (اختياري، يصل للمقترِح)', type:'textarea' }],
+          confirm: async (d) => {
+            b.disabled = true;
+            try {
+              await store.adapter.rejectProposal(Number(b.dataset.propReject), d.note || null);
+              toastSuccess('تم الرفض');
+              openProposalsModal();
+              refreshPendingBadge();
+            } catch (e) { toastError('فشل الرفض: ' + e.message); b.disabled = false; return false; }
+          }
+        });
       }));
   }
   m.dataset.open = 'true';
@@ -581,6 +595,31 @@ function syncCouncilTitle() {
   document.title = name;
 }
 
+/* v6.7: شاشة خطأ إقلاع واضحة مع إعادة المحاولة */
+function showFatal(appRoot, title, desc) {
+  appRoot.innerHTML = `<div class="empty-state" role="alert"><div class="icon">⚠️</div>
+    <div class="title">${escape(title)}</div><div class="desc">${escape(desc)}</div>
+    <div style="margin-top:14px"><button class="btn primary" id="btn-retry">⟳ إعادة المحاولة</button></div></div>`;
+  appRoot.querySelector('#btn-retry').addEventListener('click', () => location.reload());
+}
+
+/* v6.7: انقطاع الشبكة يظهر فوراً، والعودة تُحدّث البيانات */
+function watchNetwork() {
+  let wasOffline = false;
+  window.addEventListener('offline', () => {
+    wasOffline = true;
+    setConn('error', 'غير متصل بالإنترنت');
+    toastWarn('انقطع الاتصال. التعديلات لن تُحفظ حتى يعود');
+  });
+  window.addEventListener('online', async () => {
+    if (!wasOffline) return;
+    wasOffline = false;
+    setConn('loading', 'إعادة الاتصال…');
+    try { await store?.reload(); router?.refresh(); setConn('ok', 'متصل'); toastSuccess('عاد الاتصال وحُدّثت البيانات'); }
+    catch { setConn('error', 'تعذّر التحديث'); }
+  });
+}
+
 function setConn(state, text) {
   const conn = document.getElementById('conn');
   if (!conn) return;
@@ -610,7 +649,7 @@ async function boot() {
   let adapter;
   if (BACKEND === 'local') {
     adapter = new LocalAdapter();
-    setConn('local', 'محلي (localStorage)');
+    setConn('local', 'وضع محلي على هذا الجهاز');
   } else {
     adapter = new SupabaseAdapter();
   }
@@ -619,12 +658,12 @@ async function boot() {
   try {
     await adapter.init();
   } catch (e) {
+    /* v6.7: لا تحوّل صامت للوضع المحلي: كان يُظهر بيانات قديمة ويحفظ
+       التعديلات في المتصفح وحده فتضيع. نعرض الخطأ مع إعادة المحاولة. */
     console.error('Adapter init failed:', e);
-    toastError('فشل الاتصال بـ Supabase — التحول إلى الوضع المحلي');
-    setConn('error', 'فشل الاتصال');
-    adapter = new LocalAdapter();
-    await adapter.init();
-    setConn('local', 'محلي (احتياطي)');
+    setConn('error', 'غير متصل');
+    showFatal(appRoot, 'تعذّر الاتصال بالخادم', 'تحقق من اتصال الإنترنت ثم أعد المحاولة. لم يُحفظ أي تعديل خارج الخادم.');
+    return;
   }
 
   /* ─── بوابة المصادقة (v4.4) — قبل أي تحميل للبيانات ─── */
@@ -647,11 +686,15 @@ async function boot() {
       return;
     }
 
-    setConn('ok', 'متصل بـ Supabase');
+    setConn('ok', 'متصل');
     /* خروج من تبويب آخر → عودة لشاشة الدخول */
     auth.onChange((event) => { if (event === 'SIGNED_OUT') location.reload(); });
   }
 
+  /* v6.7: التذييل كان «Powered by» بلا اسم؛ صار يعرض الإصدار */
+  const foot = document.querySelector('.shell-footer');
+  if (foot) foot.innerHTML = `<span class="pb-label">${escape(APP.name_ar)}</span><span class="pb-name">الإصدار ${escape(APP.version)}</span>`;
+  if (BACKEND === 'supabase') watchNetwork();
   store = new Store(adapter);
   if (auth) store.attachAuth(auth);
   document.body.dataset.wbRole = auth ? auth.role : 'editor';
@@ -659,7 +702,7 @@ async function boot() {
 
   /* أعد رسم الترويسة الآن بعد توفر المستخدم والدور */
   renderShellHeader(document.getElementById('shell-header'));
-  if (BACKEND === 'supabase' && auth) setConn('ok', 'متصل بـ Supabase');
+  if (BACKEND === 'supabase' && auth) setConn('ok', 'متصل');
 
   /* v5.2: هيكل انتظار (Skeleton) — إدراك أداء أفضل من الفراغ */
   appRoot.innerHTML = `
@@ -676,7 +719,7 @@ async function boot() {
     await store.boot();
   } catch (e) {
     console.error('Store boot failed:', e);
-    appRoot.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="title">فشل تحميل البيانات</div><div class="desc">${escape(e.message)}</div></div>`;
+    showFatal(appRoot, 'تعذّر تحميل البيانات', friendlyError('تفاصيل: ' + (e.message || e)));
     setConn('error', 'خطأ في التحميل');
     return;
   }
@@ -692,7 +735,7 @@ async function boot() {
   }
 
   /* v6.1: مع وجود أكثر من مجلس تكون صفحة المجالس هي البداية */
-  if (!location.hash && !window.__INITIAL_VIEW && store.councils.length > 1) {
+  if (!location.hash && !document.documentElement.dataset.initialView && store.councils.length > 1) {
     location.hash = 'councils';
   }
 
