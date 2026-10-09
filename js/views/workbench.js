@@ -7,7 +7,7 @@
  *  - Drag from pool to formation; drag inside formation to reorder
  */
 
-import { wireDraggable, wireDropZone } from '../components/drag-drop.js';
+import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError, toastInfo } from '../components/toast.js';
 import { uid, SECTORS, ENTITY_KINDS, formationKind } from '../models.js';
@@ -168,7 +168,7 @@ function renderFormation(formation, concept, store, router, viewRoot) {
   const membersZone = card.querySelector('[data-zone="members"]');
   const membersItems = membersZone.querySelector('.dropzone-items');
   if (members.length === 0) {
-    membersItems.innerHTML = `<span class="dropzone-empty">اسحب أفراداً من العمود الجانبي</span>`;
+    membersItems.innerHTML = `<span class="dropzone-empty">${TOUCH ? 'اضغط مطولاً على فرد من القائمة ثم انقر هنا' : 'اسحب أفراداً من العمود الجانبي'}</span>`;
   } else {
     members.forEach(m => membersItems.appendChild(renderInd(m, formation, store, viewRoot, router)));
   }
@@ -185,7 +185,7 @@ function renderFormation(formation, concept, store, router, viewRoot) {
   const entitiesZone = card.querySelector('[data-zone="entities"]');
   const entitiesItems = entitiesZone.querySelector('.dropzone-items');
   if (ents.length === 0) {
-    entitiesItems.innerHTML = `<span class="dropzone-empty">اسحب كياناً من العمود الجانبي</span>`;
+    entitiesItems.innerHTML = `<span class="dropzone-empty">${TOUCH ? 'اضغط مطولاً على كيان من القائمة ثم انقر هنا' : 'اسحب كياناً من العمود الجانبي'}</span>`;
   } else {
     ents.forEach(e => entitiesItems.appendChild(renderEnt(e, formation, store, viewRoot, router)));
   }
@@ -202,7 +202,7 @@ function renderFormation(formation, concept, store, router, viewRoot) {
   const productsZone = card.querySelector('[data-zone="products"]');
   const productsItems = productsZone.querySelector('.dropzone-items');
   if (products.length === 0) {
-    productsItems.innerHTML = `<span class="dropzone-empty">اسحب منتجاً/مبادرة لربطه بهذا التشكيل</span>`;
+    productsItems.innerHTML = `<span class="dropzone-empty">${TOUCH ? 'اضغط مطولاً على منتج أو مبادرة ثم انقر هنا' : 'اسحب منتجاً/مبادرة لربطه بهذا التشكيل'}</span>`;
   } else {
     products.forEach(p => productsItems.appendChild(renderProd(p, formation, store, viewRoot, router)));
   }

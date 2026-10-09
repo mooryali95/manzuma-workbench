@@ -803,3 +803,22 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 .btn-search{ display:inline-flex; align-items:center; gap:8px; }
 .btn-search kbd{ font:inherit; font-size:var(--fs-2xs); color:var(--ink-3); background:var(--soft); border-radius:4px; padding:0 5px; }
 @media (max-width:640px){ .cmdk-row{ grid-template-columns:auto 1fr auto; } .cmdk-sub{ display:none; } .btn-search kbd{ display:none; } }
+
+/* v6.16.1: الالتقاط باللمس بديلاً عن السحب */
+@media (pointer:coarse){
+  [draggable="true"]{ -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+}
+.dd-picked{ outline:2px solid var(--brand-gold); outline-offset:2px; box-shadow:0 6px 18px rgba(138,109,47,.25); }
+body.dd-picking [data-drop-ready="true"]{
+  outline:2px dashed var(--brand-green); outline-offset:3px; background:rgba(22,58,44,.05);
+  animation:dd-pulse 1.4s ease-in-out infinite; cursor:pointer;
+}
+@keyframes dd-pulse{ 50%{ outline-color:transparent; } }
+@media (prefers-reduced-motion:reduce){ body.dd-picking [data-drop-ready="true"]{ animation:none; } }
+.dd-hint{
+  position:fixed; inset-inline:16px; bottom:calc(84px + env(safe-area-inset-bottom)); z-index:var(--z-modal);
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  background:var(--brand-green); color:#fff; border-radius:var(--r-lg); padding:10px 14px;
+  font-size:var(--fs-sm); font-weight:700; box-shadow:var(--shadow-3);
+}
+@media (min-width:761px){ .dd-hint{ bottom:24px; inset-inline:auto 24px; } }

@@ -6,12 +6,79 @@
  *   - Call wireDraggable(el, payload) on each draggable card
  *   - Call wireDropZone(el, acceptedTypes, onDrop) on each drop zone
  *   - payload is an object { type, id, source } available in onDrop
+ *
+ * v6.16.1: اللمس. السحب الأصلي لا يعمل على الجوال، فالضغط المطوّل على أي
+ * عنصر قابل للسحب «يلتقطه»، فتتوهج الوجهات المقبولة، والنقر على إحداها يُفلته
+ * فيها. النقر في أي مكان آخر أو Esc يلغي. النقرة القصيرة تبقى كما هي.
  */
 
+/* جهاز لمسي أساساً: تتغير نصوص الإرشاد */
+export const TOUCH = typeof matchMedia === 'function' && matchMedia('(pointer:coarse)').matches;
+
 let currentDrag = null;
+const zones = new Set();           /* { el, types, onDrop } */
+let picked = null;                 /* { payload, el } */
+const LONG_PRESS_MS = 450;
+
+function clearPick() {
+  if (!picked) return;
+  picked.el.classList.remove('dd-picked');
+  zones.forEach(z => { delete z.el.dataset.dropReady; });
+  document.body.classList.remove('dd-picking');
+  picked = null;
+  hint?.remove(); hint = null;
+}
+
+let hint = null;
+function pick(el, payload) {
+  clearPick();
+  zones.forEach(z => { if (!z.el.isConnected) zones.delete(z); });
+  const ready = [...zones].filter(z => z.el.isConnected && z.types.includes(payload.type));
+  if (!ready.length) return;
+  picked = { payload, el };
+  el.classList.add('dd-picked');
+  ready.forEach(z => { z.el.dataset.dropReady = 'true'; });
+  document.body.classList.add('dd-picking');
+  hint = document.createElement('div');
+  hint.className = 'dd-hint'; hint.setAttribute('role', 'status');
+  hint.innerHTML = '<span>اختر الوجهة المضيئة</span><button type="button" class="btn sm">إلغاء</button>';
+  hint.querySelector('button').addEventListener('click', clearPick);
+  document.body.appendChild(hint);
+  navigator.vibrate?.(15);
+}
+
+/* نقرة واحدة على مستوى المستند: إفلات في وجهة مضيئة أو إلغاء */
+if (typeof document !== 'undefined') document.addEventListener('click', (e) => {
+  if (!picked) return;
+  if (hint?.contains(e.target)) return;
+  const z = [...zones].find(z => z.el.dataset.dropReady === 'true' && z.el.contains(e.target));
+  e.preventDefault(); e.stopPropagation();
+  const payload = picked.payload;
+  clearPick();
+  if (z) { try { z.onDrop(payload, e); } catch (err) { console.error('drop handler', err); } }
+}, true);
+if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && picked) clearPick(); });
 
 export function wireDraggable(el, payload) {
   el.draggable = true;
+  /* ضغط مطوّل باللمس = التقاط */
+  let timer = null, sx = 0, sy = 0;
+  const cancel = () => { clearTimeout(timer); timer = null; };
+  el.addEventListener('touchstart', (e) => {
+    const t = e.touches[0]; sx = t.clientX; sy = t.clientY;
+    cancel();
+    timer = setTimeout(() => { timer = null; el.dataset.ddJustPicked = '1'; pick(el, payload); }, LONG_PRESS_MS);
+  }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    const t = e.touches[0];
+    if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) cancel();
+  }, { passive: true });
+  el.addEventListener('touchend', (e) => {
+    cancel();
+    /* النقرة التي تلي الالتقاط لا تُحتسب إفلاتاً ولا فتحاً */
+    if (el.dataset.ddJustPicked) { e.preventDefault(); delete el.dataset.ddJustPicked; }
+  });
+  el.addEventListener('contextmenu', (e) => { if (picked?.el === el) e.preventDefault(); });
   el.addEventListener('dragstart', (e) => {
     currentDrag = payload;
     el.classList.add('dragging');
@@ -30,6 +97,8 @@ export function wireDraggable(el, payload) {
 
 export function wireDropZone(el, acceptedTypes, onDrop) {
   const types = Array.isArray(acceptedTypes) ? acceptedTypes : [acceptedTypes];
+  /* سجل الوجهات للّمس. الوجهة تُسجَّل قبل إلحاقها بالصفحة، فالتنظيف عند الالتقاط */
+  zones.add({ el, types, onDrop });
 
   el.addEventListener('dragover', (e) => {
     if (!currentDrag) return;
