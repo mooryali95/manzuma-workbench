@@ -94,7 +94,7 @@ export function renderProjectDetail(root, store, router, params) {
       .catch(() => { cuRoot.innerHTML = '<div class="cu-panel"><div class="cu-panel-note">تعذّر تحميل بيانات ClickUp.</div></div>'; });
   }
 
-  /* ─── v6.8: الخطة المربوطة هي مصدر الحالة والمراحل ─── */
+  /* ─── v6.10: الخطة المربوطة هي مصدر الحالة والمراحل ─── */
   const planPhases = store.planPhasesOf(project);
   if (planPhases) {
     renderPlanStatus(root, store, project, planPhases);

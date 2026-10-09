@@ -242,7 +242,7 @@ export class Store {
       return true;
     } catch (e) { console.warn('plan signals unavailable:', e.message); return false; }
   }
-  /* v6.8: الخطط الكاملة للعناصر المربوطة — مراحلها الأساسية تُستورد تلقائياً.
+  /* v6.10: الخطط الكاملة للعناصر المربوطة — مراحلها الأساسية تُستورد تلقائياً.
      دفعة واحدة، وتُعاد عند العودة للتبويب بحد أدنى دقيقة بين القراءتين. */
   async loadPlanData(force = false) {
     if (!this.adapter.getPlans) return false;
@@ -389,7 +389,7 @@ export class Store {
   }
 
   phasesOfProject(projectId) {
-    /* v6.8: الخطة المربوطة هي مصدر المراحل حين تتوفر */
+    /* v6.10: الخطة المربوطة هي مصدر المراحل حين تتوفر */
     const fromPlan = this.planPhasesOf(this.idx.items.get(String(projectId)));
     if (fromPlan) return fromPlan.slice();
     return this.manualPhasesOf(projectId);

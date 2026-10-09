@@ -142,7 +142,7 @@ function renderShellHeader(rootHeader) {
   if (!authed) {
     rootHeader.innerHTML = `
       <div class="lhs">
-        <h1 class="h1">${escape(APP.name_ar)}</h1>
+        <h1 class="h1 brand" dir="ltr">${escape(APP.brand)}</h1>
         <p class="sub">v${APP.version}</p>
       </div>
       <div class="rhs">
@@ -164,8 +164,11 @@ function renderShellHeader(rootHeader) {
 
   rootHeader.innerHTML = `
     <div class="lhs">
-      <h1 class="h1" id="app-title">${escape(store?.currentCouncil?.name_ar || APP.name_ar)}</h1>
-      <p class="sub">v${APP.version} · مرتبط بـ Supabase Manzuma DB</p>
+      <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس">${escape(APP.brand)}</a></h1>
+      <p class="sub brand-sub">
+        <a href="#councils" class="council-chip" id="app-title" title="تبديل المجلس">${escape(councilLabel())}</a>
+        <span class="ver">v${APP.version}</span>
+      </p>
     </div>
     <div class="rhs">
       <div class="conn" id="conn" data-state="loading">
@@ -574,11 +577,19 @@ function closeAuditModal() {
 }
 
 /* v6.1: عنوان الترويسة = المجلس الحالي (يُحدَّث دون إعادة رسم الترويسة) */
+/* v6.7: «MI» عنوان ثابت، وتحته المجلس الحالي (أو «كل المجالس» في المستوى الأعلى) */
+function councilLabel() {
+  const view = (location.hash.slice(1) || '').split('?')[0];
+  const top = view === 'councils' || (view === 'orbit' && !/[?&]c=/.test(location.hash));
+  if (top && store?.councils?.length > 1) return '◎ كل المجالس';
+  const c = store?.currentCouncil;
+  return `${c?.icon || '🏛'} ${c?.name_ar || APP.name_ar}`;
+}
 function syncCouncilTitle() {
   const el = document.getElementById('app-title');
-  const name = store?.currentCouncil?.name_ar || APP.name_ar;
-  if (el && el.textContent !== name) el.textContent = name;
-  document.title = name;
+  const label = councilLabel();
+  if (el && el.textContent !== label) el.textContent = label;
+  document.title = `${APP.brand} · ${label.replace(/^\S+\s/, '')}`;
 }
 
 function setConn(state, text) {
@@ -705,7 +716,7 @@ async function boot() {
   linkPending();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) linkPending(); });
 
-  /* v6.8: استيراد الخطط المربوطة كمراحل أساسية، وتحديثها عند العودة من المخطِّط */
+  /* v6.10: استيراد الخطط المربوطة كمراحل أساسية، وتحديثها عند العودة من المخطِّط */
   const syncPlans = (force) => store.loadPlanData(force).then(changed => { if (changed) router.refresh(); });
   syncPlans(true);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPlans(false); });
