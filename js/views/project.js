@@ -17,6 +17,7 @@ import { escapeText, addMonths } from '../utils.js';
 import { renderPlanView } from '../components/planner-view.js';
 import { historyOf } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, bindDoneToggles } from '../components/decisions-ui.js';
+import { renderPlanStatus, planSyncingBanner } from '../components/plan-status.js';
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
   linkAuditEntry, clickupPanelHtml
@@ -101,6 +102,16 @@ export function renderProjectDetail(root, store, router, params) {
     dec.className = 'card dc-section';
     root.appendChild(dec);
     renderDecisionsSection(dec, store, router, project, isProject ? 'projects' : 'initiatives');
+  }
+
+  /* ─── v6.13: الخطة المربوطة هي مصدر الحالة والمراحل ─── */
+  const planPhases = store.planPhasesOf(project);
+  if (planPhases) {
+    renderPlanStatus(root, store, project, planPhases);
+    return;
+  }
+  if (project.planner_project_id && store.adapter.getPlans && !store.planData) {
+    root.appendChild(planSyncingBanner());
   }
 
   if (isInitiative) {

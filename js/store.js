@@ -10,6 +10,7 @@
  *  - Track baseline + diff
  */
 
+import { planToPhases, todayIso } from './plan-phases.js';
 import { migrate } from './schema.js';
 import { toastSuccess } from './components/toast.js';
 import { APP } from '../config.js';
@@ -78,7 +79,8 @@ export class Store {
       entities:    byId(s.entities),
       members:     groupBy(s.formation_members, 'formation_id'),
       formEnts:    groupBy(s.formation_entities, 'formation_id'),
-      phases:      groupBy(s.project_phases, 'item_id')
+      phases:      groupBy(s.project_phases, 'item_id'),
+      items:       byId([...(s.products || []), ...(s.initiatives || []), ...(s.projects || [])])
     };
   }
 
@@ -251,6 +253,40 @@ export class Store {
       for (const id of ids) this.planSignals.set(id, plans.has(id) ? planSignalsFn(plans.get(id)) : null);
       return true;
     } catch (e) { console.warn('plan signals unavailable:', e.message); return false; }
+  }
+  /* v6.13: الخطط الكاملة للعناصر المربوطة — مراحلها الأساسية تُستورد تلقائياً.
+     دفعة واحدة، وتُعاد عند العودة للتبويب بحد أدنى دقيقة بين القراءتين. */
+  async loadPlanData(force = false) {
+    if (!this.adapter.getPlans) return false;
+    if (!force && this._planDataAt && Date.now() - this._planDataAt < 60000) return false;
+    const ids = new Set();
+    for (const tb of ['products', 'initiatives', 'projects']) {
+      for (const i of this.full?.[tb] || []) if (i.planner_project_id && i.is_active !== false) ids.add(String(i.planner_project_id));
+    }
+    this._planDataAt = Date.now();
+    if (!ids.size) { const had = !!this.planData?.size; this.planData = new Map(); this._planPhases = new Map(); return had; }
+    try {
+      const got = await this.adapter.getPlans([...ids]);
+      const map = got instanceof Map ? got : new Map(Object.entries(got || {}));
+      const before = JSON.stringify([...(this.planData || new Map())]);
+      this.planData = new Map([...map].map(([k, v]) => [String(k), v]));
+      this._planPhases = new Map();
+      return before !== JSON.stringify([...this.planData]);
+    } catch (e) { console.warn('plan data unavailable:', e.message); return false; }
+  }
+  /* بيانات الخطة الكاملة لعنصر (null إن لم تُربط أو لم تُحمّل بعد) */
+  planDataOf(item) {
+    return item?.planner_project_id ? (this.planData?.get(String(item.planner_project_id)) || null) : null;
+  }
+  /* المراحل الأساسية المستوردة من الخطة (null إن لم توجد) */
+  planPhasesOf(item) {
+    const data = this.planDataOf(item);
+    if (!data?.tasks?.length) return null;
+    const key = `${item.planner_project_id}|${item.id}`;
+    this._planPhases ??= new Map();
+    if (!this._planPhases.has(key)) this._planPhases.set(key, planToPhases(data, item.id, todayIso()));
+    const phases = this._planPhases.get(key);
+    return phases.length ? phases : null;
   }
   planOf(item) {
     return item?.planner_project_id ? (this.plans?.get(String(item.planner_project_id)) || null) : null;
@@ -442,6 +478,13 @@ export class Store {
   }
 
   phasesOfProject(projectId) {
+    /* v6.13: الخطة المربوطة هي مصدر المراحل حين تتوفر */
+    const fromPlan = this.planPhasesOf(this.idx.items.get(String(projectId)));
+    if (fromPlan) return fromPlan.slice();
+    return this.manualPhasesOf(projectId);
+  }
+  /* المراحل المسجّلة يدوياً في الورشة (wb_project_phases) */
+  manualPhasesOf(projectId) {
     return (this.idx.phases.get(String(projectId)) || [])
       .slice().sort((a,b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   }
