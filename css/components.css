@@ -437,7 +437,7 @@ body[data-wb-role="viewer"] [data-edit]{
   display:none !important;
 }
 
-/* v6.8.2: المقترِح يقترح الإضافة والتعديل فقط؛ الحذف وتعديل التشكيلات للمحرر والمالك */
+/* v6.14.1: المقترِح يقترح الإضافة والتعديل فقط؛ الحذف وتعديل التشكيلات للمحرر والمالك */
 body[data-wb-role="contributor"] [data-del],
 body[data-wb-role="contributor"] [data-remove],
 body[data-wb-role="contributor"] [data-zone="members"] .dropzone-empty,
@@ -551,9 +551,13 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
     background:rgba(255,255,255,.96); backdrop-filter:blur(10px);
     border-top:1px solid var(--line); box-shadow:0 -4px 16px rgba(0,0,0,.05);
   }
-  .nav-link{ flex:1; flex-direction:column; gap:2px; padding:6px 2px; min-height:52px;
-    justify-content:center; font-size:var(--fs-lg); border-radius:var(--r-md); }
-  .nav-link span{ display:block; font-size:11px; font-weight:700; line-height:1.2; }
+  /* ثماني صفحات لا تتسع لعرض الهاتف: الشريط يُمرَّر أفقياً بدل أن تتزاحم الأسماء */
+  .main-nav{ justify-content:flex-start; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x proximity; }
+  .main-nav::-webkit-scrollbar{ display:none; }
+  .nav-link{ flex:1 0 64px; flex-direction:column; gap:2px; padding:6px 4px; min-height:52px; position:relative;
+    justify-content:center; font-size:var(--fs-lg); border-radius:var(--r-md); scroll-snap-align:start; }
+  .nav-link span:not(.nav-badge){ display:block; font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; }
+  .nav-link .nav-badge{ position:absolute; top:2px; inset-inline-end:8px; }
   .nav-link.active{ background:var(--brand-green); }
   body{ padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
   body.mt-open .main-nav{ display:none; }

@@ -1,0 +1,186 @@
+<title>مصفوفة البراندات</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
+<style>
+/* Layout: عمود واحد للجوال أولاً — مسار تنقّل ← ملخص بجملة ← مصفوفة (صفوف × مسارات) ← تفاصيل الخلية ← قراراتي ومهامي */
+:root{
+  --bg:#f2f4f3; --surface:#fff; --ink:#132126; --muted:#5d6d70; --line:#d9e1e0; --accent:#0f6b6f;
+  --red:#c2412b; --red-s:#f8e1db; --amb:#b07a14; --amb-s:#f7ecd2; --grn:#2e7d4f; --grn-s:#dcefe3; --off:#e6eaea;
+  --display:"Readex Pro","IBM Plex Sans Arabic",Tahoma,sans-serif; --body:"IBM Plex Sans Arabic",Tahoma,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1618; --surface:#162124; --ink:#e3ebea; --muted:#94a6a7; --line:#29393c; --accent:#4fb3b0;
+  --red:#ec7a62; --red-s:#3b221d; --amb:#e0ac4c; --amb-s:#372d17; --grn:#62bb88; --grn-s:#17311f; --off:#223033; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1618; --surface:#162124; --ink:#e3ebea; --muted:#94a6a7; --line:#29393c; --accent:#4fb3b0;
+  --red:#ec7a62; --red-s:#3b221d; --amb:#e0ac4c; --amb-s:#372d17; --grn:#62bb88; --grn-s:#17311f; --off:#223033; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.6;direction:rtl;padding:16px 16px 48px}
+.wrap{max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1{font-family:var(--display);font-size:24px;margin:0}
+h2{font-family:var(--display);font-size:17px;margin:0 0 8px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.proto{font-size:12px;color:var(--amb);border:1px dashed var(--amb);padding:1px 10px;border-radius:99px}
+.crumbs{display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:14px;color:var(--muted)}
+.crumbs button{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.verdict{border-inline-start:5px solid var(--red);font-size:16px}
+.verdict b{font-family:var(--display)}
+.verdict .why{color:var(--muted);font-size:14px;margin-top:4px}
+.mx{overflow-x:auto}
+table{border-collapse:separate;border-spacing:4px;width:100%;font-variant-numeric:tabular-nums}
+th{font-weight:500;font-size:12px;color:var(--muted);padding:2px;text-align:center;line-height:1.3}
+th.jam{color:var(--red);font-weight:700}
+th.row{text-align:start;font-size:14px;color:var(--ink);font-weight:600;white-space:nowrap;padding-inline-end:6px}
+th.row button{all:unset;cursor:pointer}
+th.row button:hover{color:var(--accent)}
+td{padding:0}
+td button{width:100%;min-width:40px;height:40px;border-radius:7px;border:0;cursor:pointer;font-family:var(--body);font-size:12px;font-weight:600}
+.s-r{background:var(--red-s);color:var(--red);box-shadow:inset 0 0 0 1.5px var(--red)}
+.s-a{background:var(--amb-s);color:var(--amb)}
+.s-g{background:var(--grn-s);color:var(--grn)}
+.s-o{background:var(--off);color:var(--muted)}
+td button[aria-pressed="true"]{outline:3px solid var(--accent);outline-offset:1px}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+tr.colsum th{font-size:11px;padding-top:4px}
+.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-2px;margin-inline-end:4px}
+.ms{display:flex;flex-direction:column;gap:12px}
+.ms h3{font-family:var(--display);font-size:14px;margin:0 0 4px;display:flex;justify-content:space-between;gap:8px}
+.ms ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:4px}
+.ms li{display:flex;justify-content:space-between;gap:8px;font-size:14px;padding:4px 0;border-bottom:1px dashed var(--line)}
+.pill{font-size:12px;padding:0 8px;border-radius:99px;white-space:nowrap;border:1px solid currentColor;align-self:center}
+.p-r{color:var(--red)} .p-a{color:var(--amb)} .p-g{color:var(--grn)} .p-o{color:var(--muted)}
+.muted{color:var(--muted);font-size:13px}
+.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.list li{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.list li:last-child{border:0}
+.btns{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
+.btn{font-family:var(--body);font-size:13px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:4px 12px;border-radius:7px;cursor:pointer}
+.btn.pri{background:var(--accent);color:var(--bg);border-color:var(--accent)}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.tpl{display:flex;flex-wrap:wrap;gap:6px}
+.tpl span{font-size:13px;border:1px solid var(--line);border-radius:6px;padding:2px 10px}
+</style>
+
+<div class="wrap">
+  <div class="top"><h1>مصفوفة البراندات</h1><span class="proto">نموذج v2 · بيانات تجريبية</span></div>
+  <nav class="crumbs" id="crumbs"></nav>
+  <main id="view" style="display:flex;flex-direction:column;gap:14px"></main>
+</div>
+
+<script>
+const WS=['هوية','بناء','ظهور رقمي','تشغيل','مالية','سوق'];
+const WSF=['الهوية والعلامة','البناء والمنتج','الظهور الرقمي','التشغيل والفريق','المالية والقانون','الشراكات والسوق'];
+const COUNCILS=[
+ {id:'manzuma',n:'مجلس منظومة',brands:['منظومة','منظومة أكاديمي','منظومة للاستشارات','بوابة الأعضاء','منظومة ميديا','مختبر الابتكار','منظومة للفعاليات','دليل الحوكمة','منظومة للتدريب','صندوق المبادرات']},
+ {id:'basira',n:'بصيرة',brands:['بصيرة','مخطِّط بصيرة','بصيرة للتحليلات','بصيرة للأبحاث']},
+ {id:'mohr',n:'مجلس مهر',brands:['مهر','مهر للشراكات','مهر للمنتجات','مهر للأعمال','مهر ديجيتال','مهر للتوريد']},
+ {id:'rowad',n:'مجلس رواد',brands:['رواد','برنامج القادة','رواد ألبانيا','رواد للمنح','رواد المجتمع']},
+];
+const MS={هوية:['الدليل البصري','الشعار والتطبيقات'],بناء:['النسخة الأولى','الاختبار والإطلاق'],'ظهور رقمي':['الموقع التعريفي','خطة المحتوى','حسابات التواصل'],تشغيل:['الهيكل والأدوار','الإجراءات'],مالية:['الميزانية','العقود والتسجيل'],سوق:['قائمة الشركاء','أول عميل']};
+const TASKS=['مسودة أولى','مراجعة المالك','اعتماد المجلس','تنفيذ','تسليم'];
+const ar=n=>n.toLocaleString('ar-EG');
+let seed=7;const rnd=()=>(seed=(seed*9301+49297)%233280)/233280;
+
+// build plans: council -> brand -> ws -> milestones -> tasks
+COUNCILS.forEach(c=>{c.rows=c.brands.map((b,bi)=>({n:b,cells:WS.map((w,wi)=>{
+  let bias=0;
+  if(w==='ظهور رقمي'&&c.id!=='basira')bias=.35;          // عمود مختنق متكرر
+  if(c.id==='mohr'&&(w==='مالية'||w==='سوق'))bias+=.3;
+  if(rnd()<.14&&wi>3)return{st:'o',ms:[]};                  // لم يبدأ
+  const ms=MS[w].map(m=>({n:m,tasks:TASKS.slice(0,3+Math.floor(rnd()*3)).map(t=>{
+    const r=rnd()-bias*.6;const st=r>.55?'done':r>.22?'open':'late';
+    return{n:t,st,owner:['مدير المشروع','مسؤول المحتوى','المدير المالي','مدير التسويق'][Math.floor(rnd()*4)],late:st==='late'?Math.ceil(rnd()*18):0}})}));
+  const all=ms.flatMap(m=>m.tasks),late=all.filter(t=>t.st==='late'),done=all.filter(t=>t.st==='done');
+  const maxLate=Math.max(0,...late.map(t=>t.late));
+  const st=late.length>=3||maxLate>12?'r':late.length?'a':'g';
+  return{st,ms,late:late.length,pct:Math.round(done.length/all.length*100)};
+})}));});
+
+const DECIDE=[
+ {t:'اعتماد نموذج التسعير',w:'مجلس مهر · مهر للمنتجات · مالية',d:14,b:4},
+ {t:'توظيف مسؤول محتوى ثانٍ',w:'كل المجالس · ظهور رقمي',d:9,b:11},
+ {t:'اختيار شريك التقنية',w:'مجلس مهر · مهر ديجيتال · بناء',d:6,b:2},
+];
+const MINE=[
+ {t:'مراجعة خطط مجلس رواد الفصلية',due:'الأحد',st:'late'},
+ {t:'اجتماع المتابعة مع مجلس منظومة',due:'الثلاثاء',st:'open'},
+ {t:'إقرار هيكل مجلس بصيرة',due:'الخميس',st:'open'},
+ {t:'تحديث دليل الحوكمة المشترك',due:'الأسبوع القادم',st:'open'},
+];
+
+let S={lvl:'cmo',c:null,b:null,w:null};
+const cls=s=>({r:'s-r',a:'s-a',g:'s-g',o:'s-o'})[s];
+const worst=arr=>arr.includes('r')?'r':arr.includes('a')?'a':arr.every(x=>x==='o')?'o':'g';
+
+function colJam(rows){return WS.map((_,wi)=>{const v=rows.map(r=>r.cells[wi].st);const bad=v.filter(x=>x==='r').length;return{bad,jam:bad/rows.length>=.4}})}
+
+function matrix(rows,onRow,onCell,sel){
+  const cj=colJam(rows);
+  return `<div class="mx"><table><thead><tr><th></th>${WS.map((w,i)=>`<th class="${cj[i].jam?'jam':''}">${w}</th>`).join('')}</tr></thead><tbody>
+  ${rows.map((r,ri)=>`<tr><th class="row"><button data-r="${ri}">${r.n}</button></th>${r.cells.map((c,wi)=>`<td><button class="${cls(c.st)}" data-r="${ri}" data-w="${wi}" aria-pressed="${sel&&sel[0]===ri&&sel[1]===wi}" aria-label="${r.n} · ${WSF[wi]}">${c.st==='o'?'—':c.late?ar(c.late):'✓'}</button></td>`).join('')}</tr>`).join('')}
+  <tr class="colsum"><th class="row muted">متعثر</th>${cj.map(x=>`<th class="${x.jam?'jam':''}">${ar(x.bad)}${x.jam?' ▲':''}</th>`).join('')}</tr>
+  </tbody></table></div>
+  <div class="legend"><span><i class="s-r"></i>متعثر (الرقم = مهام متأخرة)</span><span><i class="s-a"></i>تأخر بسيط</span><span><i class="s-g"></i>يسير</span><span><i class="s-o"></i>لم يبدأ</span><span style="color:var(--red)">▲ عمود مختنق في أكثر من ٤٠٪ من الصفوف</span></div>`;
+}
+
+function verdict(rows,label){
+  const cj=colJam(rows);const j=cj.map((x,i)=>({...x,i})).sort((a,b)=>b.bad-a.bad)[0];
+  const worstRow=rows.map(r=>({n:r.n,red:r.cells.filter(c=>c.st==='r').length})).sort((a,b)=>b.red-a.red)[0];
+  return `<section class="panel verdict"><b>الاختناق الأكبر: ${WSF[j.i]}</b>، متعثر في ${ar(j.bad)} من ${ar(rows.length)} ${label}.
+  <div class="why">الأكثر تعثراً: ${worstRow.n} (${ar(worstRow.red)} مسارات حمراء). اضغط أي خلية لترى المعالم والمهام المتأخرة.</div></section>`;
+}
+
+function cellDetail(cell,title){
+  if(cell.st==='o')return `<section class="panel"><h2>${title}</h2><p class="muted">لم يبدأ هذا المسار بعد. <button class="btn">أضف معالمه من القالب</button></p></section>`;
+  return `<section class="panel"><h2>${title}</h2><p class="muted" style="margin:-4px 0 10px">إنجاز ${ar(cell.pct)}٪ · ${ar(cell.late)} مهام متأخرة · من خطة المخطِّط</p><div class="ms">
+  ${cell.ms.map(m=>{const l=m.tasks.filter(t=>t.st==='late').length;return `<div><h3><span>◆ ${m.n}</span><span class="pill ${l?'p-r':'p-g'}">${l?ar(l)+' متأخرة':'على المسار'}</span></h3><ul>
+   ${m.tasks.slice().sort((a,b)=>b.late-a.late).map(t=>`<li><span>${t.n}<span class="muted"> · ${t.owner}</span></span><span class="pill ${t.st==='late'?'p-r':t.st==='done'?'p-g':'p-o'}">${t.st==='late'?'متأخرة '+ar(t.late)+' يوم':t.st==='done'?'تمت':'جارية'}</span></li>`).join('')}</ul></div>`}).join('')}
+  </div><div class="btns"><button class="btn pri" disabled>افتح في المخطِّط</button><button class="btn" id="x">إغلاق</button></div></section>`;
+}
+
+function cmo(){
+  const rows=COUNCILS.map(c=>({n:c.n,cells:WS.map((_,wi)=>{const v=c.rows.map(r=>r.cells[wi]);return{st:worst(v.map(x=>x.st)),late:v.filter(x=>x.st==='r').length,isAgg:true}})}));
+  return verdict(COUNCILS.flatMap(c=>c.rows),'براند عبر كل المجالس')+
+  `<section class="panel"><h2>المجالس × المسارات</h2><p class="muted" style="margin:-4px 0 8px">الرقم = عدد البراندات المتعثرة في هذا المسار. اضغط اسم المجلس للدخول.</p>${matrix(rows,null,null)}</section>
+  <div class="split">
+   <section class="panel"><h2>قراراتي المعلّقة</h2><ul class="list">${DECIDE.map(d=>`<li><div>${d.t}<div class="muted">${d.w} · يحبس ${ar(d.b)}</div><div class="btns"><button class="btn pri">اعتمد</button><button class="btn">فوّض</button></div></div><span class="pill ${d.d>7?'p-r':'p-a'}">${ar(d.d)} يوم</span></li>`).join('')}</ul></section>
+   <section class="panel"><h2>مهامي ومتابعاتي</h2><p class="muted" style="margin:-4px 0 4px">من خطة «تشغيل المكتب الأم»</p><ul class="list">${MINE.map(m=>`<li><span>${m.t}</span><span class="pill ${m.st==='late'?'p-r':'p-o'}">${m.due}</span></li>`).join('')}</ul></section>
+  </div>
+  <section class="panel"><h2>القالب الموحّد لكل براند</h2><div class="tpl">${WSF.map(w=>`<span>${w}</span>`).join('')}</div><p class="muted" style="margin:6px 0 0">كل خطة جديدة في المخطِّط تبدأ بهذه المسارات الستة، فتُجمع المصفوفة تلقائياً.</p></section>`;
+}
+
+function council(){
+  const c=COUNCILS[S.c];
+  const sel=S.b!=null&&S.w!=null?[S.b,S.w]:null;
+  return verdict(c.rows,'براند')+`<section class="panel"><h2>${c.n}: ${ar(c.rows.length)} براندات × ${ar(WS.length)} مسارات</h2>${matrix(c.rows,1,1,sel)}</section>`+
+   (sel?cellDetail(c.rows[S.b].cells[S.w],`${c.rows[S.b].n} · ${WSF[S.w]}`):'');
+}
+
+function brand(){
+  const c=COUNCILS[S.c],r=c.rows[S.b];
+  return `<section class="panel"><h2>${r.n}</h2><p class="muted" style="margin:-4px 0 10px">خطة واحدة في المخطِّط، بستة مسارات</p><ul class="list">
+  ${r.cells.map((x,wi)=>`<li><button class="btn" data-w="${wi}" style="border:0;padding:0;background:none;text-align:start">${WSF[wi]}</button><span class="pill ${({r:'p-r',a:'p-a',g:'p-g',o:'p-o'})[x.st]}">${x.st==='o'?'لم يبدأ':ar(x.pct)+'٪'+(x.late?' · '+ar(x.late)+' متأخرة':'')}</span></li>`).join('')}</ul></section>`+
+  (S.w!=null?cellDetail(r.cells[S.w],WSF[S.w]):'');
+}
+
+function render(){
+  const cr=[`<button data-go="cmo">المكتب الأم</button>`];
+  if(S.c!=null)cr.push(`‹ <button data-go="council">${COUNCILS[S.c].n}</button>`);
+  if(S.lvl==='brand')cr.push(`‹ <span>${COUNCILS[S.c].rows[S.b].n}</span>`);
+  document.getElementById('crumbs').innerHTML=cr.join(' ');
+  const v=document.getElementById('view');
+  v.innerHTML=S.lvl==='cmo'?cmo():S.lvl==='council'?council():brand();
+  document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{if(b.dataset.go==='cmo')S={lvl:'cmo',c:null,b:null,w:null};else S={lvl:'council',c:S.c,b:null,w:null};render()});
+  if(S.lvl==='cmo'){
+    v.querySelectorAll('th.row button,td button').forEach(b=>b.onclick=()=>{S={lvl:'council',c:+b.dataset.r,b:null,w:null};render();scrollTo({top:0})});
+  }else if(S.lvl==='council'){
+    v.querySelectorAll('td button').forEach(b=>b.onclick=()=>{S.b=+b.dataset.r;S.w=+b.dataset.w;render();document.querySelector('.ms')?.closest('.panel').scrollIntoView({behavior:'smooth'})});
+    v.querySelectorAll('th.row button').forEach(b=>b.onclick=()=>{S={lvl:'brand',c:S.c,b:+b.dataset.r,w:null};render();scrollTo({top:0})});
+  }else{
+    v.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{S.w=+b.dataset.w;render()});
+  }
+  const x=document.getElementById('x');if(x)x.onclick=()=>{S.w=null;if(S.lvl==='council')S.b=null;render()};
+}
+render();
+</script>
