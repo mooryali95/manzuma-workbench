@@ -44,7 +44,7 @@ export function createPlanFor(store, item) {
   list.push({ itemId: String(item.id), name, at: Date.now() });
   writePending(list);
   const qs = `new=1&name=${encodeURIComponent(name)}&ref=manzuma&item=${encodeURIComponent(item.id)}`;
-  window.open(`${PLANNER_URL}#${qs}`, '_blank');
+  window.open(`${PLANNER_URL}#${qs}`, '_blank', 'noopener');
   toastInfo(`أنشئ الخطة في المخطِّط باسم «${name}»، وستُربط بالمشروع تلقائياً عند عودتك`, 6000);
 }
 
@@ -91,8 +91,8 @@ export async function resolvePendingPlans(store) {
 
 /* ── فتح المخطط في تبويب جديد ── */
 export function openInPlanner(planId) {
-  const url = planId ? `${PLANNER_URL}#project=${planId}` : PLANNER_URL;
-  window.open(url, '_blank');
+  const url = planId ? `${PLANNER_URL}#project=${encodeURIComponent(planId)}` : PLANNER_URL;
+  window.open(url, '_blank', 'noopener');
 }
 
 /* ── نافذة ربط خطة بعنصر ── */
@@ -224,7 +224,7 @@ export async function renderPlanView(container, store, item) {
             const indent = (t.level || 0) * 16;
             const isSummary = tasks[i+1] && (tasks[i+1].level||0) > (t.level||0);
             return `<tr class="${t.milestone ? 'row-mile' : ''} ${isSummary ? 'row-summary' : ''} ${t.critical ? 'row-crit' : ''}">
-              <td class="tnum">${t.wbs || ''}</td>
+              <td class="tnum">${escapeText(t.wbs || '')}</td>
               <td style="padding-right:${indent + 8}px">${t.milestone ? '◆ ' : ''}${escapeText(t.name || '')}</td>
               <td class="tnum">${t.milestone ? '0' : (t.duration || '')}</td>
               <td class="tnum">${t.start ? t.start.slice(5) : ''}</td>

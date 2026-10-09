@@ -162,7 +162,7 @@ export async function openAssessmentModal(store, targetType, targetId, targetNam
 
       <div class="assess-dim" style="padding:0 24px 12px">
         <label class="assess-notes-label">ملاحظات (اختياري)</label>
-        <textarea class="assess-notes" id="assess-notes" rows="2">${latest.notes || ''}</textarea>
+        <textarea class="assess-notes" id="assess-notes" rows="2">${escapeText(latest.notes || '')}</textarea>
       </div>
 
       ${historyHtml}
