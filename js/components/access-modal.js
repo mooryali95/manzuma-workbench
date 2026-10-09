@@ -1,0 +1,323 @@
+/**
+ * components/access-modal.js  (v6.18)
+ * «الصلاحيات»: نافذة المالك لإدارة كل شخص ودعوة.
+ *  - لكل مستخدم أو دعوة ثلاثة مستويات: الدور العام · الدور في كل مجلس · الصفحات
+ *  - الدعوة بالبريد: تُحفظ صلاحياتها قبل أن يملك صاحبها حساباً، وتُطبَّق
+ *    تلقائياً حين يدخل أول مرة (برابط الدعوة أو بأي طريقة أخرى)
+ *  - ملخص بشري بسطر لكل شخص، ومعاينة حيّة أثناء التعديل
+ */
+
+import {
+  ROLE_INFO, GRANTABLE, PAGES, RANK,
+  grantsFromChoice, choiceFromGrants, accessSummary, validEmail
+} from '../access-model.js';
+import { toastSuccess, toastError, toastWarn } from './toast.js';
+import { escapeText as esc, escapeAttr as attr, timeAgo } from '../utils.js';
+
+const ID = 'acc';
+
+export async function openAccessModal({ store, auth }) {
+  const adapter = store.adapter;
+  const councils = store.councilsEnabled ? store.councils : [];
+  const councilIds = councils.map(c => c.id);
+  const st = { users: [], access: [], invites: [], invitesOn: true, editing: null, draft: null, q: '', busy: false };
+
+  async function load() {
+    const [users, access, invites] = await Promise.all([
+      adapter.listUsers(),
+      adapter.listCouncilAccess ? adapter.listCouncilAccess().catch(() => []) : [],
+      adapter.listInvites ? adapter.listInvites().catch(() => null) : null
+    ]);
+    st.users = users || [];
+    st.access = access || [];
+    st.invitesOn = Array.isArray(invites) && adapter.permissionsV2 !== false;
+    st.invites = (invites || []).filter(i => !i.accepted_at);
+  }
+
+  try { await load(); }
+  catch (e) { toastError('تعذّر جلب المستخدمين: ' + e.message); return; }
+
+  const m = mount();
+  const body = m.querySelector('.acc-body');
+
+  /* ─── النماذج ─── */
+  const rowsOf = (uid) => st.access.filter(a => a.user_id === uid).map(a => ({ council_id: a.council_id, role: a.role }));
+  const people = () => [
+    ...st.invites.map(i => ({ kind: 'invite', key: 'i:' + i.email, email: i.email, role: i.role,
+      views: i.views ?? null, rows: i.grants || [], invite: i })),
+    ...st.users.map(u => ({ kind: 'user', key: 'u:' + u.user_id, email: u.email, role: u.role,
+      views: u.allowed_views ?? null, rows: rowsOf(u.user_id), user: u }))
+  ];
+
+  const draftOf = (p) => ({
+    email: p?.email || '', role: p?.role && p.role !== 'pending' ? p.role : (p ? 'pending' : 'viewer'),
+    choice: choiceFromGrants(p?.rows || [], councilIds),
+    views: p?.views ?? null, send: true
+  });
+
+  /* ─── الرسم ─── */
+  function statusChip(p) {
+    if (p.kind === 'invite') {
+      const left = Math.ceil((Date.parse(p.invite.expires_at) - Date.now()) / 86400000);
+      return `<span class="acc-chip acc-chip-invite">دعوة معلّقة${left > 0 ? ` · تنتهي بعد ${left} يوم` : ' · منتهية'}</span>`;
+    }
+    if (p.role === 'pending') return '<span class="acc-chip acc-chip-pending">بانتظار التفعيل</span>';
+    if (!p.user.last_sign_in_at) return '<span class="acc-chip">لم يدخل بعد</span>';
+    return `<span class="acc-chip acc-chip-ok">آخر دخول ${esc(timeAgo(p.user.last_sign_in_at))}</span>`;
+  }
+
+  function personRow(p) {
+    const open = st.editing === p.key;
+    return `<li class="acc-person${open ? ' is-open' : ''}" data-key="${attr(p.key)}">
+      <button class="acc-p-head" data-edit="${attr(p.key)}" aria-expanded="${open}">
+        <span class="acc-avatar" aria-hidden="true">${esc((p.email || '?').slice(0, 1).toUpperCase())}</span>
+        <span class="acc-p-main">
+          <span class="acc-email" dir="ltr">${esc(p.email)}</span>
+          <span class="acc-summary">${esc(accessSummary({ role: p.role, rows: p.rows, views: p.views }, councils))}</span>
+        </span>
+        ${statusChip(p)}
+      </button>
+      ${open ? editorHtml(p) : ''}
+    </li>`;
+  }
+
+  function editorHtml(p) {
+    const d = st.draft;
+    const isInvite = !p || p.kind === 'invite';
+    const isNew = !p;
+    const isOwnerRow = p?.role === 'owner';
+    const self = p?.user?.user_id === auth.user?.id;
+    const roles = isInvite ? GRANTABLE : ['owner', ...GRANTABLE, 'pending'];
+    const roleLocked = self;   /* لا يغيّر المالك دوره بنفسه كي لا يفقد الإدارة */
+
+    const councilRows = councils.length > 1 && d.role !== 'owner' && d.role !== 'pending' ? `
+      <fieldset class="acc-fs">
+        <legend>المجالس <span class="acc-legend-hint">الدور داخل المجلس لا يتجاوز الدور العام</span></legend>
+        <div class="acc-councils">
+          ${councils.map(c => {
+            const v = d.choice[c.id] || 'inherit';
+            return `<label class="acc-council">
+              <span class="acc-c-name">${esc(c.icon || '🏛')} ${esc(c.name_ar)}</span>
+              <select data-council="${attr(c.id)}" aria-label="الدور في ${attr(c.name_ar)}">
+                <option value="inherit"${v === 'inherit' ? ' selected' : ''}>بالدور العام (${esc(ROLE_INFO[d.role]?.label || '')})</option>
+                ${GRANTABLE.filter(r => RANK[r] < RANK[d.role]).map(r =>
+                  `<option value="${r}"${v === r ? ' selected' : ''}>${esc(ROLE_INFO[r].label)} فقط</option>`).join('')}
+                <option value="none"${v === 'none' ? ' selected' : ''}>بلا وصول</option>
+              </select>
+            </label>`;
+          }).join('')}
+        </div>
+      </fieldset>` : '';
+
+    const allPages = d.views === null;
+    const pages = d.role !== 'owner' && d.role !== 'pending' ? `
+      <fieldset class="acc-fs">
+        <legend>الصفحات</legend>
+        <label class="acc-check"><input type="checkbox" data-allpages ${allPages ? 'checked' : ''}> كل الصفحات</label>
+        ${allPages ? '' : `<div class="acc-pages">${PAGES.map(pg => `
+          <label class="acc-check"><input type="checkbox" data-page="${pg.key}" ${d.views.includes(pg.key) ? 'checked' : ''}> ${esc(pg.label)}</label>`).join('')}
+          <span class="acc-legend-hint">«اليوم» والمدار ومهامي والمجالس متاحة لكل حساب نشط</span></div>`}
+      </fieldset>` : '';
+
+    const preview = accessSummary({ role: d.role, rows: grantsFromChoice(d.choice, councilIds, d.role), views: d.views }, councils);
+
+    return `<div class="acc-editor">
+      ${isNew ? `<div class="field"><label for="acc-email">البريد الإلكتروني</label>
+        <input type="email" id="acc-email" dir="ltr" placeholder="name@example.com" value="${attr(d.email)}" autocomplete="off"></div>` : ''}
+      <fieldset class="acc-fs">
+        <legend>الدور العام</legend>
+        ${isOwnerRow && !self ? '<p class="acc-legend-hint">تغيير دور مالك آخر يتم من هنا بحذر: سيفقد إدارة الصلاحيات.</p>' : ''}
+        <div class="acc-roles" role="radiogroup">
+          ${roles.map(r => `<label class="acc-role${d.role === r ? ' on' : ''}${roleLocked && r !== d.role ? ' off' : ''}">
+            <input type="radio" name="acc-role" value="${r}" ${d.role === r ? 'checked' : ''} ${roleLocked && r !== d.role ? 'disabled' : ''}>
+            <b>${esc(ROLE_INFO[r].label)}</b><span>${esc(ROLE_INFO[r].hint)}</span></label>`).join('')}
+        </div>
+        ${roleLocked ? '<p class="acc-legend-hint">لا يمكنك تغيير دورك بنفسك.</p>' : ''}
+      </fieldset>
+      ${councilRows}
+      ${pages}
+      <p class="acc-preview" role="status"><span>الخلاصة:</span> ${esc(preview)}</p>
+      ${isInvite ? `<label class="acc-check acc-send"><input type="checkbox" data-send ${d.send ? 'checked' : ''}>
+        ${isNew ? 'أرسل له رابط الدخول الآن' : 'أعد إرسال رابط الدخول'}</label>` : ''}
+      <div class="acc-actions">
+        ${p?.kind === 'invite' ? '<button class="btn ghost acc-danger" data-revoke>إلغاء الدعوة</button>' : ''}
+        <span class="acc-spacer"></span>
+        <button class="btn" data-cancel>إلغاء</button>
+        <button class="btn primary" data-save ${st.busy ? 'disabled' : ''}>${isNew ? 'حفظ وإرسال الدعوة' : 'حفظ'}</button>
+      </div>
+    </div>`;
+  }
+
+  function draw() {
+    const list = people().filter(p => !st.q || p.email.toLowerCase().includes(st.q));
+    const counts = { users: st.users.filter(u => u.role !== 'pending').length, pending: st.users.filter(u => u.role === 'pending').length, invites: st.invites.length };
+    body.innerHTML = `
+      ${st.invitesOn ? '' : `<div class="acc-setup">لتفعيل أدوار المجالس والدعوات طبّق
+        <code>supabase/migrations/v6_18_permissions.sql</code> مرة واحدة. الإدارة الحالية تعمل كما هي حتى ذلك.</div>`}
+      <div class="acc-top">
+        <input type="search" class="acc-search" placeholder="ابحث بالبريد" value="${attr(st.q)}" aria-label="بحث">
+        ${st.invitesOn ? `<button class="btn primary" data-new ${st.editing === 'new' ? 'disabled' : ''}>＋ دعوة بالبريد</button>` : ''}
+      </div>
+      <p class="acc-stats">${counts.users} نشط · ${counts.pending} بانتظار التفعيل · ${counts.invites} دعوة معلّقة</p>
+      ${st.editing === 'new' ? `<div class="acc-person is-open acc-new"><div class="acc-new-h">دعوة جديدة</div>${editorHtml(null)}</div>` : ''}
+      <ul class="acc-list">${list.map(personRow).join('') || '<li class="acc-none">لا نتائج</li>'}</ul>`;
+    wire();
+  }
+
+  function wire() {
+    body.querySelector('.acc-search')?.addEventListener('input', (e) => {
+      st.q = e.target.value.trim().toLowerCase();
+      const pos = e.target.selectionStart;
+      draw();
+      const s = body.querySelector('.acc-search'); s.focus(); s.setSelectionRange(pos, pos);
+    });
+    body.querySelector('[data-new]')?.addEventListener('click', () => {
+      st.editing = 'new'; st.draft = draftOf(null); draw();
+      body.querySelector('#acc-email')?.focus();
+    });
+    body.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
+      const key = b.dataset.edit;
+      if (st.editing === key) { st.editing = null; draw(); return; }
+      const p = people().find(x => x.key === key);
+      st.editing = key; st.draft = draftOf(p); draw();
+    }));
+    const ed = body.querySelector('.acc-editor');
+    if (!ed) return;
+    ed.querySelector('#acc-email')?.addEventListener('input', (e) => { st.draft.email = e.target.value; });
+    ed.querySelectorAll('input[name="acc-role"]').forEach(r => r.addEventListener('change', () => {
+      st.draft.role = r.value;
+      /* الأدوار الأعلى من الجديد تعود «بالدور العام» */
+      for (const id of councilIds) {
+        const v = st.draft.choice[id];
+        if (GRANTABLE.includes(v) && RANK[v] >= RANK[r.value]) st.draft.choice[id] = 'inherit';
+      }
+      draw();
+    }));
+    ed.querySelectorAll('[data-council]').forEach(s => s.addEventListener('change', () => {
+      st.draft.choice[s.dataset.council] = s.value; draw();
+    }));
+    ed.querySelector('[data-allpages]')?.addEventListener('change', (e) => {
+      st.draft.views = e.target.checked ? null : PAGES.map(p => p.key); draw();
+    });
+    ed.querySelectorAll('[data-page]').forEach(c => c.addEventListener('change', () => {
+      st.draft.views = [...ed.querySelectorAll('[data-page]:checked')].map(x => x.dataset.page); draw();
+    }));
+    ed.querySelector('[data-send]')?.addEventListener('change', (e) => { st.draft.send = e.target.checked; });
+    ed.querySelector('[data-cancel]').addEventListener('click', () => { st.editing = null; draw(); });
+    ed.querySelector('[data-revoke]')?.addEventListener('click', revoke);
+    ed.querySelector('[data-save]').addEventListener('click', save);
+  }
+
+  /* ─── الحفظ ─── */
+  async function save() {
+    const d = st.draft;
+    const p = st.editing === 'new' ? null : people().find(x => x.key === st.editing);
+    const grants = (d.role === 'owner' || d.role === 'pending') ? [] : grantsFromChoice(d.choice, councilIds, d.role);
+    const views = d.role === 'owner' ? null : d.views;
+    if (councils.length > 1 && grants.length === 0 && Object.values(d.choice).every(v => v === 'none')
+        && d.role !== 'owner' && d.role !== 'pending') {
+      toastWarn('اختر مجلساً واحداً على الأقل، أو اجعل الدور «بانتظار التفعيل»'); return;
+    }
+    st.busy = true; draw();
+    try {
+      if (!p || p.kind === 'invite') {
+        const email = (p ? p.email : d.email).trim().toLowerCase();
+        if (!validEmail(email)) { toastWarn('أدخل بريداً صحيحاً'); return; }
+        if (!GRANTABLE.includes(d.role)) { toastWarn('الدعوة تمنح دور محرر أو مقترِح أو مشاهد'); return; }
+        if (!p && st.users.some(u => (u.email || '').toLowerCase() === email && u.role === 'owner')) {
+          toastWarn('هذا البريد لمالك قائم'); return;
+        }
+        const res = await adapter.saveInvite({ email, role: d.role, views, grants });
+        await store.logAudit({ action: 'invite', entity_type: 'user', entity_id: email,
+          summary_ar: `دعوة ${email}: ${accessSummary({ role: d.role, rows: grants, views }, councils)}` });
+        if (res === 'applied') {
+          toastSuccess('للبريد حساب قائم: طُبّقت الصلاحيات عليه مباشرة');
+        } else if (d.send) {
+          try {
+            await auth.sendLoginLink(email, { create: true });
+            toastSuccess(`أُرسلت الدعوة إلى ${email}`);
+          } catch (e) {
+            toastWarn(`حُفظت الدعوة، ولم يُرسل البريد: ${e.message}. ستُطبَّق حين ينشئ حسابه بهذا البريد.`);
+          }
+        } else {
+          toastSuccess('حُفظت الدعوة. تُطبَّق حين ينشئ حسابه بهذا البريد');
+        }
+      } else {
+        const u = p.user;
+        const changes = [];
+        if (d.role !== u.role) {
+          await adapter.setUserRole(u.user_id, d.role);
+          changes.push(`الدور ${ROLE_INFO[u.role]?.label} ← ${ROLE_INFO[d.role]?.label}`);
+        }
+        const sameViews = JSON.stringify(views ?? null) === JSON.stringify(u.allowed_views ?? null);
+        if (!sameViews && d.role !== 'owner') {
+          await adapter.setUserViews(u.user_id, views);
+          changes.push('الصفحات');
+        }
+        const before = JSON.stringify(rowsOf(u.user_id).sort((a, b) => a.council_id.localeCompare(b.council_id)));
+        const after = JSON.stringify([...grants].sort((a, b) => a.council_id.localeCompare(b.council_id)));
+        if (before !== after && councils.length > 1) {
+          if (adapter.permissionsV2 !== false && adapter.setUserCouncilRoles) await adapter.setUserCouncilRoles(u.user_id, grants);
+          else await adapter.setUserCouncils(u.user_id, grants.map(g => g.council_id));
+          changes.push('المجالس');
+        }
+        if (!changes.length) { toastSuccess('لا تغييرات'); st.editing = null; return; }
+        await store.logAudit({ action: 'access_change', entity_type: 'user', entity_id: u.user_id,
+          summary_ar: `صلاحيات ${u.email}: ${changes.join('، ')} · ${accessSummary({ role: d.role, rows: grants, views }, councils)}` });
+        toastSuccess('حُفظت الصلاحيات. تسري عند تحديث صفحته');
+      }
+      st.editing = null;
+      await load();
+    } catch (e) {
+      toastError('تعذّر الحفظ: ' + e.message);
+    } finally {
+      st.busy = false; draw();
+    }
+  }
+
+  async function revoke() {
+    const p = people().find(x => x.key === st.editing);
+    if (!p || p.kind !== 'invite') return;
+    try {
+      await adapter.revokeInvite(p.email);
+      await store.logAudit({ action: 'invite_revoke', entity_type: 'user', entity_id: p.email, summary_ar: `إلغاء دعوة ${p.email}` });
+      toastSuccess('أُلغيت الدعوة');
+      st.editing = null; await load(); draw();
+    } catch (e) { toastError('تعذّر الإلغاء: ' + e.message); }
+  }
+
+  draw();
+  open(m);
+}
+
+/* ─── الإطار ─── */
+function mount() {
+  let m = document.getElementById(ID + '-modal');
+  if (m) return m;
+  const bd = document.createElement('div');
+  bd.className = 'backdrop'; bd.id = ID + '-backdrop';
+  bd.addEventListener('click', () => close());
+  document.body.appendChild(bd);
+  m = document.createElement('div');
+  m.className = 'modal acc-modal'; m.id = ID + '-modal';
+  m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'acc-title');
+  m.innerHTML = `
+    <div class="modal-head"><div><h3 id="acc-title">👥 الصلاحيات</h3>
+      <p class="acc-sub">لكل شخص دور عام، ودور داخل كل مجلس، وصفحات محددة. الخادم يفرضها، لا الواجهة وحدها.</p></div>
+      <button class="btn ghost" data-close aria-label="إغلاق">✕</button></div>
+    <div class="modal-body acc-body"></div>`;
+  document.body.appendChild(m);
+  m.querySelector('[data-close]').addEventListener('click', () => close());
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && m.dataset.open === 'true') close(); });
+  return m;
+}
+function open(m) {
+  m.dataset.open = 'true';
+  document.getElementById(ID + '-backdrop').dataset.open = 'true';
+}
+function close() {
+  const m = document.getElementById(ID + '-modal');
+  if (m) m.dataset.open = 'false';
+  const bd = document.getElementById(ID + '-backdrop');
+  if (bd) bd.dataset.open = 'false';
+}

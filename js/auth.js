@@ -11,11 +11,14 @@
  * First-ever signup is auto-promoted to owner by a DB trigger.
  */
 
+import { effectiveRole } from './access-model.js';
+
 export class AuthManager {
   constructor(client) {
     this.client = client;     /* supabase-js client (persistSession: true) */
     this.user = null;         /* { id, email } */
     this.role = null;         /* owner | editor | viewer | pending | null */
+    this.councilRows = [];    /* v6.18: [{council_id, role|null}] */
   }
 
   /* Returns the current session user (or null) and hydrates role. */
@@ -36,6 +39,15 @@ export class AuthManager {
     if (error) { console.warn('role fetch failed:', error.message); this.role = null; return null; }
     this.role = data?.role || 'pending';
     this.allowedViews = data?.allowed_views || null;   /* null = الكل */
+    /* v6.18: أدوار المجالس (صفوفه فقط؛ RLS يسمح له بقراءتها) */
+    const acc = await this.client.from('wb_council_access').select('council_id, role').eq('user_id', this.user.id);
+    if (acc.error) {
+      /* قبل ترحيل v6.18 لا يوجد عمود role: نكتفي بالمجالس */
+      const old = await this.client.from('wb_council_access').select('council_id').eq('user_id', this.user.id);
+      this.councilRows = (old.data || []).map(r => ({ council_id: r.council_id, role: null }));
+    } else {
+      this.councilRows = acc.data || [];
+    }
     return this.role;
   }
 
@@ -98,6 +110,49 @@ export class AuthManager {
     });
   }
 
+  /* v6.18: الدور الفعلي داخل مجلس (يطابق wb_council_role في الخادم) */
+  roleIn(councilId)       { return effectiveRole(this.role, this.councilRows, councilId); }
+  canWriteIn(councilId)   { return ['owner', 'editor'].includes(this.roleIn(councilId)); }
+  canProposeIn(councilId) { return this.roleIn(councilId) === 'contributor'; }
+
+  /* ─── v6.18: مفاتيح المرور ─── */
+  static get passkeySupported() {
+    return typeof window !== 'undefined' && !!window.PublicKeyCredential && !!navigator.credentials;
+  }
+  async signInWithPasskey({ conditional = false, signal } = {}) {
+    if (!this.client.auth.signInWithPasskey) throw new Error('مفاتيح المرور غير متاحة في هذا الإصدار');
+    const { data, error } = await this.client.auth.signInWithPasskey(
+      { options: { ...(conditional ? { mediation: 'conditional' } : {}), ...(signal ? { signal } : {}) } });
+    if (error) throw passkeyError(error);
+    const u = data?.user || data?.session?.user;
+    if (!u) throw new Error('تعذّر الدخول بمفتاح المرور');
+    this.user = { id: u.id, email: u.email };
+    await this.fetchRole();
+    return this.user;
+  }
+  async registerPasskey() {
+    const { data, error } = await this.client.auth.registerPasskey();
+    if (error) throw passkeyError(error);
+    return data;
+  }
+  async listPasskeys() {
+    const { data, error } = await this.client.auth.passkey.list();
+    if (error) throw passkeyError(error);
+    return data || [];
+  }
+  async deletePasskey(passkeyId) {
+    const { error } = await this.client.auth.passkey.delete({ passkeyId });
+    if (error) throw passkeyError(error);
+  }
+
+  /* v6.18: رابط دخول بالبريد. create=true يُنشئ الحساب إن لم يوجد (للدعوة) */
+  async sendLoginLink(email, { create = false } = {}) {
+    const { error } = await this.client.auth.signInWithOtp({
+      email, options: { shouldCreateUser: create, emailRedirectTo: location.origin + location.pathname }
+    });
+    if (error) throw new Error(translateAuthError(error.message));
+  }
+
   get canRead()    { return ['owner','editor','contributor','viewer'].includes(this.role); }
   get canWrite()   { return ['owner','editor'].includes(this.role); }
   get canPropose() { return this.role === 'contributor'; }   /* يقترح فقط */
@@ -135,7 +190,22 @@ export function readAuthLink(hash = '', search = '') {
       : 'تعذّر التحقق من الرابط. اطلب رابطاً جديداً' };
   }
   if ((h.get('type') || q.get('type')) === 'recovery') return { kind: 'recovery' };
+  /* v6.18: دخول من رابط بريد (دعوة أو رابط دخول): فرصة لعرض إضافة مفتاح مرور */
+  if (['magiclink', 'invite', 'signup'].includes(h.get('type') || q.get('type'))) return { kind: 'link' };
   return null;
+}
+
+/* v6.18: أخطاء مفاتيح المرور. الإلغاء من المستخدم يُعاد بعلامة cancelled كي لا يظهر كخطأ */
+export function passkeyError(err) {
+  const raw = `${err?.code || ''} ${err?.name || ''} ${err?.message || ''}`;
+  const e = new Error('');
+  if (/NotAllowed|ABORT|cancel|timed out|timeout/i.test(raw)) { e.cancelled = true; e.message = 'أُلغي طلب مفتاح المرور'; return e; }
+  if (/not.?enabled|passkey.*disabled|webauthn.*disabled/i.test(raw)) { e.message = 'مفاتيح المرور غير مفعّلة بعد في إعدادات Supabase'; return e; }
+  if (/InvalidState|already registered|exclude/i.test(raw)) { e.message = 'هذا الجهاز مسجّل بمفتاح مرور لحسابك مسبقاً'; return e; }
+  if (/not.?found|no.?credential|unknown credential/i.test(raw)) { e.message = 'لا يوجد مفتاح مرور لهذا الحساب على هذا الجهاز. ادخل بكلمة المرور ثم أضفه'; return e; }
+  if (/does not support|SecurityError|rp.?id|origin/i.test(raw)) { e.message = 'هذا المتصفح أو النطاق لا يدعم مفاتيح المرور لهذا الموقع'; return e; }
+  e.message = translateAuthError(err?.message || 'تعذّر إكمال مفتاح المرور');
+  return e;
 }
 
 /* ترجمة أشهر رسائل أخطاء Supabase Auth */
@@ -150,6 +220,7 @@ function translateAuthError(msg = '') {
   if (m.includes('should be different')) return 'اختر كلمة مرور مختلفة عن السابقة';
   if (m.includes('weak') || m.includes('pwned') || m.includes('easy to guess')) return 'كلمة المرور ضعيفة أو مسرّبة سابقاً، اختر غيرها';
   if (m.includes('for security purposes')) return 'لأسباب أمنية انتظر دقيقة قبل طلب رابط جديد';
+  if (m.includes('signups not allowed') || m.includes('signup is disabled')) return 'إنشاء الحسابات مغلق: أرسل الدعوة من لوحة Supabase';
   if (m.includes('auth session missing')) return 'انتهت جلسة الاستعادة، اطلب رابطاً جديداً';
   return msg;
 }
