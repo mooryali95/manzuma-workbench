@@ -22,7 +22,8 @@ const EMPTY_STATE = {
   project_phases: [],
   audit_log: [],
   baselines: [],
-  councils: []      /* v6.1 */
+  councils: [],     /* v6.1 */
+  decisions: []     /* v6.7 */
 };
 
 function readStore() {
@@ -96,6 +97,28 @@ export class LocalAdapter extends DataAdapter {
     if (s[table]) s[table] = s[table].filter(r => r.id !== id);
     writeStore(s);
     return true;
+  }
+
+  /* v6.7: اتخاذ القرار — يحفظه في السجل ويمسح السؤال من المبادرة */
+  async recordDecision(tb, itemId, d) {
+    const s = readStore();
+    const item = (s[tb] || []).find(r => String(r.id) === String(itemId));
+    if (!item) throw new Error('item not found');
+    const now = new Date().toISOString();
+    const pf = (s.portfolios || []).find(p => String(p.id) === String(item.portfolio_override_id));
+    const concept = (s.concepts || []).find(c => String(c.id) === String(item.parent_id));
+    const row = {
+      id: 'dc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      item_id: String(itemId), council_id: pf?.council_id || concept?.council_id || item.council_id || 'council_manzuma',
+      question: item.orbit_decision || null, outcome: String(d.outcome).trim(),
+      action: (d.action || '').trim() || null, action_owner: (d.owner || '').trim() || null,
+      action_due: d.due || null, action_done_at: null,
+      decided_by: null, decided_at: now, updated_at: now
+    };
+    (s.decisions ||= []).unshift(row);
+    item.orbit_decision = null; item.orbit_decision_at = null;
+    writeStore(s);
+    return row;
   }
 
   async logAudit(entry) {

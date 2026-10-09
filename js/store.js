@@ -27,7 +27,8 @@ const DB_TABLE = {
   wb_portfolios:'portfolios', wb_concepts:'concepts', wb_project_phases:'project_phases',
   wb_formations:'formations', wb_formation_members:'formation_members',
   wb_formation_entities:'formation_entities', wb_individuals:'individuals',
-  wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages'
+  wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages',
+  wb_decisions:'decisions'
 };
 const rowKey = (table, r) =>
   table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
@@ -197,6 +198,7 @@ export class Store {
     const fIds = new Set(out.formations.map(x => String(x.id)));
     out.formation_members  = (f.formation_members  || []).filter(m => fIds.has(String(m.formation_id)));
     out.formation_entities = (f.formation_entities || []).filter(m => fIds.has(String(m.formation_id)));
+    out.decisions = (f.decisions || []).filter(mine);   /* v6.7 */
     return out;
   }
   _project() { if (this.full) this.state = this.scopeFor(this.councilId); }
@@ -242,6 +244,37 @@ export class Store {
   }
   planOf(item) {
     return item?.planner_project_id ? (this.plans?.get(String(item.planner_project_id)) || null) : null;
+  }
+
+  /* ─── سجل القرارات والتكليفات (v6.7) ─────────────────────────
+     القرار المنتظر على المبادرة سؤال؛ اتخاذه يحفظه في السجل بصاحبه
+     وتاريخه ومعه تكليف اختياري، ويمسح السؤال من المبادرة ذرّياً. */
+  get decisionsEnabled() { return Array.isArray(this.full?.decisions) && !!this.adapter.recordDecision; }
+  get decisions() { return this.full?.decisions || []; }
+  async recordDecision(tb, item, input) {
+    this.assertWrite();
+    this.markLocalWrite();
+    const row = await this.adapter.recordDecision(tb, item.id, input);
+    const log = this._arr('decisions');
+    const i = log.findIndex(d => String(d.id) === String(row.id));
+    if (i > -1) log[i] = row; else log.unshift(row);
+    const arr = this._arr(tb);
+    const k = arr.findIndex(r => String(r.id) === String(item.id));
+    if (k > -1) arr[k] = { ...arr[k], orbit_decision: null, orbit_decision_at: null };
+    this.emit();
+    await this.logAudit({ action: 'decision', entity_type: tb, entity_id: String(item.id),
+      summary_ar: `قرار في «${item.name || ''}»: ${row.outcome}${row.action ? ` · تكليف: ${row.action}` : ''}` });
+    return row;
+  }
+  async setActionDone(id, done = true) {
+    this.assertWrite();
+    this.markLocalWrite();
+    const row = await this.adapter.update('decisions', id, { action_done_at: done ? new Date().toISOString() : null });
+    const log = this._arr('decisions');
+    const i = log.findIndex(d => String(d.id) === String(id));
+    if (i > -1 && row) log[i] = { ...log[i], ...row };
+    this.emit();
+    return row;
   }
 
   /* ─── Subscriptions ─────────────────────────────────────────── */

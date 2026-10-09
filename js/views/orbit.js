@@ -12,6 +12,8 @@ import { buildOrbit, verdict, ageBand, nextSteps, daysAr, planSignals } from '..
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { openInPlanner, createPlanFor, pendingPlanFor } from '../components/planner-view.js';
+import { followUp, historyOf } from '../decisions-model.js';
+import { decideFormHtml, bindDecideForm, historyHtml, actionRowHtml, bindDoneToggles } from '../components/decisions-ui.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -33,6 +35,10 @@ export function renderOrbit(root, store, router, params = {}) {
 
   const m = buildOrbit(store, level);
   const title = levelTitle(store, level);
+  /* v6.7: متابعة تكليفات القرارات في هذا المستوى */
+  const fu = store.decisionsEnabled ? followUp(store.decisions, m.items.map(i => i.id)) : null;
+  const itemById = new Map(m.items.map(i => [i.id, i]));
+  const fuVerdict = !fu?.overdue ? '' : fu.overdue === 1 ? ' تكليف واحد متأخر عن موعده.' : ` ${fu.overdue} تكليفات متأخرة عن موعدها.`;
 
   root.innerHTML = `
     <section class="ob">
@@ -40,10 +46,13 @@ export function renderOrbit(root, store, router, params = {}) {
       <header class="ob-head">
         <div class="ob-title-row">
           <h2 class="ob-title">${escapeText(title)}</h2>
-          ${isOwner && store.full?.orbit_stages && store.adapter.saveOrbitStages
-            ? '<button class="btn sm" id="ob-stages">⚙ إدارة المحطات</button>' : ''}
+          <span class="ob-title-acts">
+            ${m.items.length ? '<button class="btn sm primary" id="ob-meeting" title="عرض متتابع لجدول الأعمال واتخاذ القرارات">▶ اجتماع المجلس</button>' : ''}
+            ${isOwner && store.full?.orbit_stages && store.adapter.saveOrbitStages
+              ? '<button class="btn sm" id="ob-stages">⚙ إدارة المحطات</button>' : ''}
+          </span>
         </div>
-        <p class="ob-verdict" role="status">${escapeText(verdict(m, isOwner))}</p>
+        <p class="ob-verdict" role="status">${escapeText(verdict(m, isOwner) + fuVerdict)}</p>
       </header>
 
       <div class="ob-stage">
@@ -66,6 +75,15 @@ export function renderOrbit(root, store, router, params = {}) {
           ${m.longest.length ? m.longest.map(i => rowHtml(i, 'days', level)).join('')
             : '<p class="ob-none">لا مبادرات مفتوحة</p>'}
         </section>
+        ${fu ? `<section class="ob-list" id="ob-actions">
+          <h3>تكليفات قيد المتابعة <span class="ob-count tnum${fu.overdue ? ' warn' : ''}">${fu.open.length}</span></h3>
+          ${fu.open.length ? fu.open.slice(0, 8).map(a => {
+              const it = itemById.get(String(a.item_id));
+              const where = level.type === 'all' ? it?.council?.name_ar : (it?.portfolio?.name_ar || '');
+              return actionRowHtml(a, it?.name, where, store.canWrite);
+            }).join('') + (fu.open.length > 8 ? `<p class="ob-none">و${fu.open.length - 8} أخرى في وضع الاجتماع.</p>` : '')
+            : '<p class="ob-none">لا تكليفات مفتوحة ✓</p>'}
+        </section>` : ''}
       </div>
     </section>`;
 
@@ -76,13 +94,15 @@ export function renderOrbit(root, store, router, params = {}) {
       renderOrbit(root, store, router, params);
     }
   });
+  root.querySelector('#ob-meeting')?.addEventListener('click', () => router.navigate('meeting', routeParams(level)));
+  bindDoneToggles(root, store, () => renderOrbit(root, store, router, params));
   root.querySelector('#ob-stages')?.addEventListener('click', () =>
     openStagesEditor(store, () => renderOrbit(root, store, router, routeParams(level))));
   animateIn(root);
 }
 
 /* ─── المستوى من الرابط ─── */
-function resolveLevel(store, p) {
+export function resolveLevel(store, p) {
   const councils = store.councils;
   const single = councils.length === 1;
   if (p.pf && p.c) return { type: 'portfolio', councilId: p.c, portfolioId: p.pf };
@@ -90,7 +110,7 @@ function resolveLevel(store, p) {
   if (single) return { type: 'council', councilId: councils[0].id };
   return { type: 'all' };
 }
-function levelTitle(store, lv) {
+export function levelTitle(store, lv) {
   if (lv.type === 'all') return 'مدار المحفظة · كل المسارات';
   const c = store.councils.find(x => x.id === lv.councilId);
   if (lv.type === 'council') return c?.name_ar || '';
@@ -200,7 +220,7 @@ function dialSvg(m, isOwner) {
 }
 
 function sectorColor(m, it) { return m.sectors.find(s => s.id === it.sector)?.color || '#8B6914'; }
-function stageLabel(k) { return ORBIT.stages.find(s => s.key === k)?.label || k; }
+export function stageLabel(k) { return ORBIT.stages.find(s => s.key === k)?.label || k; }
 function dotA11y(it) {
   if (it.decision) return `ينتظر قراراً منذ ${daysAr(it.decisionDays)}`;
   return `${stageLabel(it.stage)}${it.estimated ? ' (مقدّرة)' : ''}، واقفة ${daysAr(it.days)}، أهمية ${ORBIT.importance[it.importance]}${it.criticalLate ? `، ${it.criticalLate} مهام حرجة متأخرة` : ''}`;
@@ -266,7 +286,7 @@ function wire(root, store, router, m, level) {
   const center = root.querySelector('[data-center]');
   if (center) act(center, () => root.querySelector('#ob-decisions')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth' }));
 }
-const routeParams = (lv) => lv.type === 'all' ? {} : lv.type === 'council' ? { c: lv.councilId } : { c: lv.councilId, pf: lv.portfolioId };
+export const routeParams = (lv) => lv.type === 'all' ? {} : lv.type === 'council' ? { c: lv.councilId } : { c: lv.councilId, pf: lv.portfolioId };
 
 /* حركة الدخول الواحدة: من المركز إلى المواضع */
 function animateIn(root) {
@@ -300,8 +320,10 @@ function openCard(it, store, router, refresh) {
         <span>آخر مَعلَم مكتمل: <b class="tnum">${escapeText(it.lastMilestone || 'لا يوجد بعد')}</b></span>
         <span class="${it.criticalLate ? 'warn' : ''}">مهام حرجة متأخرة: <b class="tnum">${it.criticalLate}</b></span>
       </div>` : ''}
-      ${it.decision ? `<div class="ob-card-decision"><span>القرار المنتظر · منذ ${daysAr(it.decisionDays)}</span><p>${escapeText(it.decision)}</p></div>` : ''}
+      ${it.decision ? `<div class="ob-card-decision" data-decision-box><span>القرار المنتظر · منذ ${daysAr(it.decisionDays)}</span><p>${escapeText(it.decision)}</p>
+        ${store.canWrite && store.decisionsEnabled ? '<button class="btn sm primary" data-decide-open>✓ اتخذ القرار</button>' : ''}</div>` : ''}
       <section class="ob-card-steps"><h4>الخطوات الثلاث التالية</h4><div data-steps>${it.planId ? '<p class="ob-none">جارٍ القراءة من المخطِّط…</p>' : (pendingPlanFor(it.raw) ? '<p class="ob-none">بانتظار إنشاء الخطة في المخطِّط، ستُربط تلقائياً عند عودتك.</p>' : '<p class="ob-none">لا خطة مربوطة بعد.</p>') + (store.canWrite ? '<button class="btn sm primary" data-create-plan>➕ أنشئ خطة لهذا المشروع</button>' : '')}</div></section>
+      ${store.decisionsEnabled ? `<section class="ob-card-hist"><h4>سجل القرارات</h4><div data-hist>${historyHtml(historyOf(store.decisions, it.id), store.canWrite)}</div></section>` : ''}
       ${canEdit ? `
       <form class="ob-card-edit" data-edit>
         <label>المحطة<select name="orbit_stage">${ORBIT.stages.map(s => `<option value="${s.key}"${s.key === it.stage && !it.estimated ? ' selected' : ''}>${s.label}</option>`).join('')}${it.estimated ? '<option value="" selected>غير محددة</option>' : ''}</select></label>
@@ -326,6 +348,24 @@ function openCard(it, store, router, refresh) {
   });
   bg.querySelector('[data-plan]')?.addEventListener('click', () => openInPlanner(it.planId));
   bg.querySelector('[data-create-plan]')?.addEventListener('click', () => { createPlanFor(store, it.raw); close(); });
+
+  /* v6.7: اتخاذ القرار من البطاقة نفسها */
+  const box = bg.querySelector('[data-decision-box]');
+  const keep = box?.innerHTML;
+  const openDecide = () => {
+    box.innerHTML = `<span>القرار المنتظر · منذ ${daysAr(it.decisionDays)}</span>` + decideFormHtml(it.decision);
+    bindDecideForm(box.querySelector('[data-decide]'), store, it, {
+      onDone: () => { close(); refresh(); },
+      onCancel: () => { box.innerHTML = keep; box.querySelector('[data-decide-open]')?.addEventListener('click', openDecide); }
+    });
+  };
+  box?.querySelector('[data-decide-open]')?.addEventListener('click', openDecide);
+  const hist = bg.querySelector('[data-hist]');
+  const bindHist = () => bindDoneToggles(hist, store, () => {
+    hist.innerHTML = historyHtml(historyOf(store.decisions, it.id), store.canWrite);
+    bindHist(); refresh();
+  });
+  if (hist) bindHist();
 
   if (it.planId && store.adapter.getPlan) {
     store.adapter.getPlan(it.planId).then(plan => {

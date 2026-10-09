@@ -11,6 +11,8 @@
  *   #portfolio?pf=ID&focus=ID     → Portfolio detail
  *   #project?id=ID                → Project detail (with Gantt)
  *   #workbench[?concept=ID]       → Formations workbench
+ *   #orbit[?c=ID[&pf=ID]]         → المدار
+ *   #meeting[?c=ID[&pf=ID]]       → اجتماع المجلس (v6.7)
  */
 
 import { BACKEND, APP } from '../config.js';
@@ -25,6 +27,7 @@ import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
 import { renderOrbit } from './views/orbit.js';
+import { renderMeeting } from './views/meeting.js';
 import { initCommandPalette } from './components/command-palette.js';
 import { resolvePendingPlans } from './components/planner-view.js';
 import { renderAuditList } from './views/portfolios.js';
@@ -84,7 +87,7 @@ class Router {
 
     /* v6.1: ?council=ID في أي مسار يبدّل المجلس الحالي */
     if (params.council) store.setCouncil(params.council);
-    else if (view === 'orbit' && params.c) store.setCouncil(params.c);
+    else if ((view === 'orbit' || view === 'meeting') && params.c) store.setCouncil(params.c);
     syncCouncilTitle();
 
     /* v5.2: انتقال صفحات ناعم (يحترم تقليل الحركة) */
@@ -113,6 +116,9 @@ class Router {
         break;
       case 'orbit':
         renderOrbit(this.appRoot, store, this, params);
+        break;
+      case 'meeting':
+        renderMeeting(this.appRoot, store, this, params);
         break;
       case 'tree':
         renderTree(this.appRoot, store, this);
@@ -226,7 +232,7 @@ function renderShellHeader(rootHeader) {
   /* الحالة النشطة لروابط التنقل (مبدأ Visibility of System Status) */
   const markActiveNav = () => {
     const KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
-                  project:'portfolios', workbench:'workbench', councils:'councils', orbit:'orbit' };
+                  project:'portfolios', workbench:'workbench', councils:'councils', orbit:'orbit', meeting:'orbit' };
     const current = KEY[(location.hash.slice(1) || APP.default_view).split('?')[0]] || '';
     rootHeader.querySelectorAll('.nav-link').forEach(a => {
       const active = a.dataset.nav === current;

@@ -15,6 +15,8 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
 import { escapeText, addMonths } from '../utils.js';
 import { renderPlanView } from '../components/planner-view.js';
+import { historyOf } from '../decisions-model.js';
+import { decideFormHtml, bindDecideForm, historyHtml, bindDoneToggles } from '../components/decisions-ui.js';
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
   linkAuditEntry, clickupPanelHtml
@@ -91,6 +93,14 @@ export function renderProjectDetail(root, store, router, params) {
     loadClickUpBridge(store)
       .then(() => { cuRoot.innerHTML = clickupPanelHtml(store, project); })
       .catch(() => { cuRoot.innerHTML = '<div class="cu-panel"><div class="cu-panel-note">تعذّر تحميل بيانات ClickUp.</div></div>'; });
+  }
+
+  /* v6.7: القرارات والتكليفات (المدار يرفع السؤال، والمجلس يقرر ويكلّف) */
+  if (project.orbit_decision || historyOf(store.decisions, project.id).length) {
+    const dec = document.createElement('section');
+    dec.className = 'card dc-section';
+    root.appendChild(dec);
+    renderDecisionsSection(dec, store, router, project, isProject ? 'projects' : 'initiatives');
   }
 
   if (isInitiative) {
@@ -432,4 +442,30 @@ function kpiCard(label, value, meta='', color='') {
     <div class="kpi-value" ${color ? `style="color:${color}"`:''}>${escapeText(value)}</div>
     ${meta ? `<div class="kpi-meta">${escapeText(meta)}</div>` : ''}
   </div>`;
+}
+
+/* ─── v6.7: قسم القرارات في صفحة المشروع ─── */
+function renderDecisionsSection(sec, store, router, project, tb) {
+  const hist = historyOf(store.decisions, project.id);
+  const canDecide = store.canWrite && store.decisionsEnabled;
+  const q = project.orbit_decision;
+  sec.innerHTML = `
+    <div class="dc-section-head">
+      <h3 class="h3">القرارات والتكليفات</h3>
+      <a class="btn sm" href="#orbit?c=${encodeURIComponent(store.councilId)}">🪐 في المدار</a>
+    </div>
+    ${q ? `<div class="ob-card-decision" data-box><span>قرار منتظر</span><p>${escapeText(q)}</p>
+      ${canDecide ? '<button class="btn sm primary" data-decide-open>✓ اتخذ القرار</button>' : ''}</div>` : ''}
+    ${store.decisionsEnabled ? `<div data-hist>${historyHtml(hist, store.canWrite, 10)}</div>` : ''}`;
+  const rerender = () => renderDecisionsSection(sec, store, router, project, tb);
+  sec.querySelector('[data-decide-open]')?.addEventListener('click', () => {
+    const box = sec.querySelector('[data-box]');
+    box.innerHTML = '<span>قرار منتظر</span>' + decideFormHtml(q);
+    bindDecideForm(box.querySelector('[data-decide]'), store, { tb, id: project.id, raw: project, name: project.name }, {
+      onDone: () => { project.orbit_decision = null; rerender(); },
+      onCancel: rerender
+    });
+  });
+  const h = sec.querySelector('[data-hist]');
+  if (h) bindDoneToggles(h, store, rerender);
 }

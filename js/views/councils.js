@@ -11,6 +11,7 @@ import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { uid } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
+import { followUp } from '../decisions-model.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -50,6 +51,9 @@ function councilStats(store, council) {
     if (ph.every(p => p.status === 'completed')) done++;
     if (late) risks.push({ item: it, late, prog, council });
   }
+  /* v6.7: ما ينتظر المجلس في اجتماعه */
+  const pending = items.filter(i => (i._tb === 'projects' || i._tb === 'initiatives') && String(i.orbit_decision || '').trim()).length;
+  const fu = followUp(s.decisions || [], null);
   const pfs = (s.portfolios || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   const pfCount = (pf) => (s.concepts || []).filter(c => String(c.portfolio_id) === String(pf.id) && c.is_active !== false).length;
   return {
@@ -60,7 +64,8 @@ function councilStats(store, council) {
     projects: (s.projects || []).filter(i => i.is_active !== false).length,
     items: items.length,
     avg: progN ? Math.round(progSum / progN) : 0,
-    tracked: progN, overdue, blocked, done, risks
+    tracked: progN, overdue, blocked, done, risks,
+    pending, actionsOpen: fu.open.length, actionsLate: fu.overdue
   };
 }
 
@@ -136,6 +141,8 @@ export function renderCouncils(root, store, router) {
       router.navigate(el.dataset.tb === 'projects' ? 'project' : 'tree',
         el.dataset.tb === 'projects' ? { id: el.dataset.risk } : {});
     }));
+  root.querySelectorAll('[data-meeting]').forEach(el =>
+    el.addEventListener('click', (e) => { e.stopPropagation(); router.navigate('meeting', { c: el.dataset.meeting }); }));
   root.querySelector('#cn-add')?.addEventListener('click', () => councilForm(store, router));
   root.querySelectorAll('[data-edit]').forEach(el =>
     el.addEventListener('click', (e) => {
@@ -187,6 +194,13 @@ function cardHtml(c, st, store, canWrite) {
         <div class="cn-pfbar" aria-label="توزيع المفاهيم على المحافظ">
           ${st.portfolios.map(({ pf, n }) => n ? `<i style="flex:${n / totalPf};background:${escapeAttr(pf.color || color)}" title="${escapeAttr(pf.name_ar)}: ${n}"></i>` : '').join('')}
         </div>` : '<div class="cn-pfbar empty"></div>'}
+
+      ${st.pending || st.actionsOpen ? `
+        <div class="cn-agenda">
+          ${st.pending ? `<span class="cn-ag decision"><b class="tnum">${st.pending}</b> ${st.pending === 1 ? 'قرار ينتظر' : 'قرارات تنتظر'}</span>` : ''}
+          ${st.actionsOpen ? `<span class="cn-ag${st.actionsLate ? ' late' : ''}"><b class="tnum">${st.actionsOpen}</b> تكليفات مفتوحة${st.actionsLate ? ` · ${st.actionsLate} متأخرة` : ''}</span>` : ''}
+          <button class="btn sm" data-meeting="${escapeAttr(c.id)}">▶ اجتماع</button>
+        </div>` : ''}
 
       <footer class="cn-foot">
         <span class="cn-health ${h.key}">${h.label}${st.overdue ? ` · ${st.overdue} متأخرة` : ''}</span>

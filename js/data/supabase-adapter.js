@@ -38,7 +38,8 @@ const TBL = {
   audit_log:          'wb_audit_log',
   baselines:          'wb_baselines',
   concepts:           'wb_concepts',
-  councils:           'wb_councils'    /* v6.1 */
+  councils:           'wb_councils',   /* v6.1 */
+  decisions:          'wb_decisions'   /* v6.7 */
 };
 
 /* Item categories share wb_items; entity_type distinguishes them */
@@ -65,6 +66,7 @@ export class SupabaseAdapter extends DataAdapter {
     const c = this.client;
     const councilsP = c.from('wb_councils').select('*').order('sort_order');   /* بالتوازي */
     const stagesP = c.from('wb_orbit_stages').select('*').order('sort_order');  /* v6.4 */
+    const decisionsP = c.from('wb_decisions').select('*').order('decided_at', { ascending:false }).limit(1000);  /* v6.7 */
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -94,6 +96,8 @@ export class SupabaseAdapter extends DataAdapter {
     this.hasCouncils = !councils.error;
     const stages = await stagesP;
     this.hasStages = !stages.error;
+    const decisions = await decisionsP;
+    this.hasDecisions = !decisions.error;
 
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
@@ -113,7 +117,8 @@ export class SupabaseAdapter extends DataAdapter {
       audit_log:          auditLog.data || [],
       baselines:          baselines.data || [],
       councils:           this.hasCouncils ? (councils.data || []) : undefined,
-      orbit_stages:       this.hasStages ? (stages.data || []) : undefined
+      orbit_stages:       this.hasStages ? (stages.data || []) : undefined,
+      decisions:          this.hasDecisions ? (decisions.data || []) : undefined
     };
   }
 
@@ -250,6 +255,16 @@ export class SupabaseAdapter extends DataAdapter {
     return true;
   }
 
+  /* ─── سجل القرارات (v6.7): اتخاذ القرار ذرّياً في القاعدة ─── */
+  async recordDecision(_tb, itemId, d) {
+    const { data, error } = await this.client.rpc('wb_record_decision', {
+      p_item: String(itemId), p_outcome: d.outcome,
+      p_action: d.action || null, p_owner: d.owner || null, p_due: d.due || null
+    });
+    if (error) throw error;
+    return Array.isArray(data) ? data[0] : data;
+  }
+
   /* ─── صلاحيات المجالس (v6.2) ─── */
   async listCouncilAccess() {
     const { data, error } = await this.client.from('wb_council_access').select('user_id, council_id');
@@ -349,7 +364,8 @@ export class SupabaseAdapter extends DataAdapter {
       'wb_formations','wb_formation_members','wb_formation_entities',
       'wb_individuals','wb_entities',
       ...(this.hasCouncils ? ['wb_councils'] : []),
-      ...(this.hasStages ? ['wb_orbit_stages'] : [])
+      ...(this.hasStages ? ['wb_orbit_stages'] : []),
+      ...(this.hasDecisions ? ['wb_decisions'] : [])
     ];
     let ch = this.client.channel('wb-realtime');
     for (const table of tables) {
