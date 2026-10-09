@@ -775,13 +775,6 @@ async function boot() {
     }
   }
 
-<<<<<<< HEAD
-=======
-  /* v6.1: مع وجود أكثر من مجلس تكون صفحة المجالس هي البداية */
-  if (!location.hash && !document.documentElement.dataset.initialView && store.councils.length > 1) {
-    location.hash = 'councils';
-  }
->>>>>>> origin/main
 
   /* Initial route */
   router.init(appRoot);
