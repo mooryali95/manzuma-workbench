@@ -6,19 +6,24 @@
 
 import { APP } from '../../config.js';
 import { escapeText } from '../utils.js';
-import { ROLE_LABELS, passwordProblem, PASSWORD_MIN } from '../auth.js';
+import { ROLE_LABELS, passwordProblem, PASSWORD_MIN, AuthManager } from '../auth.js';
 
 /**
  * renderLogin(root, auth, onSuccess)
  * onSuccess(user) is called after a successful sign-in/up WITH a session.
  */
 export function renderLogin(root, auth, onSuccess, { notice = '' } = {}) {
-  let mode = 'signin';   /* signin | signup | forgot */
+  let mode = 'signin';   /* signin | signup | forgot | link */
   let lastEmail = '';
+  let pkAbort = null;     /* v6.18: طلب مفتاح المرور الصامت (الملء التلقائي) */
+  const passkeys = AuthManager.passkeySupported && !!auth.client?.auth?.signInWithPasskey;
 
   const SUB    = { signin: 'سجّل دخولك للمتابعة', signup: 'أنشئ حساباً جديداً',
-                   forgot: 'أدخل بريدك وسنرسل لك رابطاً لتعيين كلمة مرور جديدة' };
-  const ACTION = { signin: 'تسجيل الدخول', signup: 'إنشاء الحساب', forgot: 'إرسال الرابط' };
+                   forgot: 'أدخل بريدك وسنرسل لك رابطاً لتعيين كلمة مرور جديدة',
+                   link: 'أدخل بريدك وسنرسل لك رابط دخول مباشر' };
+  const ACTION = { signin: 'تسجيل الدخول', signup: 'إنشاء الحساب', forgot: 'إرسال الرابط', link: 'إرسال رابط الدخول' };
+  const stopSilent = () => { try { pkAbort?.abort(); } catch {} pkAbort = null; };
+  const done = (user) => { stopSilent(); onSuccess(user); };
 
   const draw = () => {
     root.innerHTML = `
@@ -29,17 +34,26 @@ export function renderLogin(root, auth, onSuccess, { notice = '' } = {}) {
           <p class="auth-sub">${SUB[mode]}</p>
           ${notice ? `<div class="auth-error" role="alert">${escapeText(notice)}</div>` : ''}
 
+          ${mode === 'signin' && passkeys ? `
+          <button class="btn primary auth-submit auth-passkey" id="auth-passkey">
+            <span aria-hidden="true">🔑</span> الدخول بمفتاح المرور</button>
+          <div class="auth-hint auth-passkey-hint">بالبصمة أو الوجه أو رمز الجهاز</div>
+          <div class="auth-or"><span>أو بالبريد</span></div>` : ''}
+
           <div class="field">
             <label for="auth-email">البريد الإلكتروني</label>
-            <input type="email" id="auth-email" dir="ltr" placeholder="name@example.com" autocomplete="email"
+            <input type="email" id="auth-email" dir="ltr" placeholder="name@example.com"
+                   autocomplete="${mode === 'signin' && passkeys ? 'username webauthn' : 'email'}"
                    value="${escapeText(lastEmail)}">
           </div>
-          ${mode !== 'forgot' ? `
+          ${mode !== 'forgot' && mode !== 'link' ? `
           <div class="field">
             <label for="auth-pass">كلمة المرور</label>
             <input type="password" id="auth-pass" dir="ltr" placeholder="••••••••"
                    autocomplete="${mode === 'signin' ? 'current-password' : 'new-password'}">
-            ${mode === 'signin' ? '<a href="#" class="auth-forgot" id="auth-forgot">نسيت كلمة المرور؟</a>' : ''}
+            ${mode === 'signin' ? `<div class="auth-links">
+              <a href="#" class="auth-forgot" id="auth-forgot">نسيت كلمة المرور؟</a>
+              <a href="#" class="auth-forgot" id="auth-link">رابط دخول بالبريد</a></div>` : ''}
           </div>` : ''}
           ${mode === 'signup' ? `
           <div class="field">
@@ -50,7 +64,7 @@ export function renderLogin(root, auth, onSuccess, { notice = '' } = {}) {
 
           <div class="auth-error" id="auth-error" role="alert" hidden></div>
 
-          <button class="btn primary auth-submit" id="auth-submit">${ACTION[mode]}</button>
+          <button class="btn ${mode === 'signin' && passkeys ? '' : 'primary '}auth-submit" id="auth-submit">${ACTION[mode]}</button>
 
           <div class="auth-switch">
             ${mode === 'signin'
@@ -88,7 +102,7 @@ export function renderLogin(root, auth, onSuccess, { notice = '' } = {}) {
       const pass  = passEl?.value ?? '';
       errEl.hidden = true;
       if (!email) { showError('أدخل البريد الإلكتروني'); return; }
-      if (mode !== 'forgot' && !pass) { showError('أدخل كلمة المرور'); return; }
+      if (mode !== 'forgot' && mode !== 'link' && !pass) { showError('أدخل كلمة المرور'); return; }
       if (mode === 'signup') {
         const problem = passwordProblem(pass, pass2El.value);
         if (problem) { showError(problem); return; }
@@ -98,7 +112,11 @@ export function renderLogin(root, auth, onSuccess, { notice = '' } = {}) {
       try {
         if (mode === 'signin') {
           const user = await auth.signIn(email, pass);
-          onSuccess(user);
+          done(user);
+        } else if (mode === 'link') {
+          await auth.sendLoginLink(email, { create: false });
+          card('✉️', 'تحقق من بريدك',
+            `إن كان <b dir="ltr">${escapeText(email)}</b> مسجّلاً فستصلك رسالة فيها رابط دخول.<br>افتح الرابط من هذا الجهاز.`);
         } else if (mode === 'forgot') {
           await auth.requestPasswordReset(email);
           /* رسالة واحدة سواء كان البريد مسجلاً أم لا، كي لا تكشف الحسابات */
@@ -110,7 +128,7 @@ export function renderLogin(root, auth, onSuccess, { notice = '' } = {}) {
             card('✉️', 'تحقق من بريدك',
               `أرسلنا رابط تأكيد إلى<br><b dir="ltr">${escapeText(email)}</b><br>بعد التأكيد عُد وسجّل دخولك.`);
           } else {
-            onSuccess(res.user);
+            done(res.user);
           }
         }
       } catch (e) {
@@ -130,13 +148,32 @@ export function renderLogin(root, auth, onSuccess, { notice = '' } = {}) {
       notice = '';
       draw();
     });
-    root.querySelector('#auth-forgot')?.addEventListener('click', (e) => {
+    root.querySelectorAll('#auth-forgot, #auth-link').forEach(a => a.addEventListener('click', (e) => {
       e.preventDefault();
       lastEmail = emailEl.value.trim();
-      mode = 'forgot';
+      mode = e.currentTarget.id === 'auth-link' ? 'link' : 'forgot';
       notice = '';
       draw();
+    }));
+
+    /* v6.18: مفتاح المرور. الزر صريح، والملء التلقائي يعرض المفاتيح عند لمس حقل البريد */
+    const pkBtn = root.querySelector('#auth-passkey');
+    pkBtn?.addEventListener('click', async () => {
+      errEl.hidden = true;
+      stopSilent();
+      pkBtn.disabled = true;
+      try { done(await auth.signInWithPasskey()); }
+      catch (e) { if (!e.cancelled) showError(e.message); pkBtn.disabled = false; startSilent(); }
     });
+    const startSilent = async () => {
+      if (mode !== 'signin' || !passkeys || pkAbort) return;
+      try { if (!(await window.PublicKeyCredential.isConditionalMediationAvailable?.())) return; } catch { return; }
+      pkAbort = new AbortController();
+      const signal = pkAbort.signal;
+      try { done(await auth.signInWithPasskey({ conditional: true, signal })); }
+      catch (e) { if (!signal.aborted && !e.cancelled) showError(e.message); if (pkAbort?.signal === signal) pkAbort = null; }
+    };
+    if (mode === 'signin') startSilent(); else stopSilent();
     setTimeout(() => (lastEmail && passEl ? passEl : emailEl).focus(), 80);
   };
 

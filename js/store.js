@@ -85,7 +85,11 @@ export class Store {
   /* v4.4: يُستدعى مرة بعد المصادقة الناجحة */
   attachAuth(auth) { this.auth = auth; }
 
-  get canWrite() { return this.auth ? this.auth.canWrite : true; }
+  /* v6.18: الصلاحية بحسب دوره في المجلس الحالي (السقف دوره العام) */
+  get canWrite() {
+    if (!this.auth) return true;
+    return this.auth.canWriteIn ? this.auth.canWriteIn(this.councilId) : this.auth.canWrite;
+  }
 
   assertWrite() {
     if (!this.canWrite) {
@@ -96,7 +100,10 @@ export class Store {
     }
   }
 
-  get isProposer() { return this.auth ? this.auth.canPropose : false; }
+  get isProposer() {
+    if (!this.auth) return false;
+    return this.auth.canProposeIn ? this.auth.canProposeIn(this.councilId) : this.auth.canPropose;
+  }
 
   /* بوابة المقترحات (v5.6): إن كان المستخدم مقترِحاً، حوّل الكتابة لمقترح
      معلّق بدل تطبيقها. يرمي PROPOSAL_SUBMITTED ليعرض UI رسالة مناسبة. */

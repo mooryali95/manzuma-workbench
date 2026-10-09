@@ -16,7 +16,7 @@ test('كلمة المرور: الطول والحروف والأرقام والت
 test('رابط الاستعادة يُعرف من العنوان قبل أن يمسحه العميل', () => {
   assert.deepEqual(readAuthLink('#access_token=x&refresh_token=y&type=recovery'), { kind: 'recovery' });
   assert.deepEqual(readAuthLink('', '?code=abc&type=recovery'), { kind: 'recovery' });
-  assert.equal(readAuthLink('#access_token=x&type=signup'), null);
+  assert.deepEqual(readAuthLink('#access_token=x&type=signup'), { kind: 'link' });   /* v6.18: يعرض إضافة مفتاح مرور */
   assert.equal(readAuthLink('#portfolios'), null);
   assert.equal(readAuthLink('#project?id=p1'), null);
 });
