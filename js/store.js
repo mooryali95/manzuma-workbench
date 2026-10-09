@@ -14,6 +14,8 @@ import { planToPhases, todayIso } from './plan-phases.js';
 import { migrate } from './schema.js';
 import { toastSuccess } from './components/toast.js';
 import { APP } from '../config.js';
+import { buildHierarchy } from './tasks-model.js';
+import { uid } from './models.js';
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
@@ -28,7 +30,8 @@ const DB_TABLE = {
   wb_portfolios:'portfolios', wb_concepts:'concepts', wb_project_phases:'project_phases',
   wb_formations:'formations', wb_formation_members:'formation_members',
   wb_formation_entities:'formation_entities', wb_individuals:'individuals',
-  wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages'
+  wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages',
+  wb_brands:'brands', wb_tasks:'tasks'    /* v6.10 */
 };
 const rowKey = (table, r) =>
   table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
@@ -54,7 +57,7 @@ export class Store {
   /* ─── Indexes (v6.0) ─────────────────────────────────────────
      المحددات كانت تمسح المصفوفات خطياً لكل استدعاء (O(n×m) في الشجرة).
      الفهارس تُبنى مرة واحدة لكل حالة وتُبطل عند emit/reload. */
-  invalidate() { this._idx = null; }
+  invalidate() { this._idx = null; this._hier = null; }
   get idx() {
     if (this._idx) return this._idx;
     const s = this.state || {};
@@ -106,7 +109,7 @@ export class Store {
                   : ({ concepts:'wb_concepts', portfolios:'wb_portfolios',
                        individuals:'wb_individuals', entities:'wb_entities',
                        formations:'wb_formations', project_phases:'wb_project_phases',
-                       councils:'wb_councils' }[table] || table);
+                       councils:'wb_councils', brands:'wb_brands' }[table] || table);
     let payload = op === 'create' ? { ...recordOrId } : { ...patch };
     if (ITEM_KIND[table] && op === 'create') payload.entity_type = ITEM_KIND[table];
     const recordId = op === 'create' ? (recordOrId.id || null) : recordOrId;
@@ -242,7 +245,7 @@ export class Store {
       return true;
     } catch (e) { console.warn('plan signals unavailable:', e.message); return false; }
   }
-  /* v6.10: الخطط الكاملة للعناصر المربوطة — مراحلها الأساسية تُستورد تلقائياً.
+  /* v6.13: الخطط الكاملة للعناصر المربوطة — مراحلها الأساسية تُستورد تلقائياً.
      دفعة واحدة، وتُعاد عند العودة للتبويب بحد أدنى دقيقة بين القراءتين. */
   async loadPlanData(force = false) {
     if (!this.adapter.getPlans) return false;
@@ -278,6 +281,48 @@ export class Store {
   }
   planOf(item) {
     return item?.planner_project_id ? (this.plans?.get(String(item.planner_project_id)) || null) : null;
+  }
+
+  /* ─── البراندات والمهام العارضة (v6.10) ─────────────────────────
+     المهام شخصية (RLS بالمالك) وعابرة للمجالس، فتُقرأ من this.full مباشرة
+     ولا تمر ببوابة المقترحات. الهيكل يُبنى من كل المجالس ويُبطل مع كل emit. */
+  get tasksEnabled()  { return Array.isArray(this.full?.tasks); }
+  get brandsEnabled() { return Array.isArray(this.full?.brands); }
+  get tasks()  { return this.full?.tasks || []; }
+  get brands() { return (this.full?.brands || []).filter(b => b.is_active !== false)
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar')); }
+  get hierarchy() { return this._hier ??= buildHierarchy(this.full, this.councils); }
+
+  async taskCreate(rec) {
+    this.markLocalWrite();
+    const now = new Date().toISOString();
+    const row = await this.adapter.create('tasks', {
+      id: uid('task'), confidence: 'confirmed', source: 'manual', is_new: true, done: false,
+      history: [], created_at: now, updated_at: now, ...rec
+    });
+    if (row) { this._arr('tasks').unshift(row); this.emit(); }
+    return row;
+  }
+  async taskUpdate(id, patch) {
+    this.markLocalWrite();
+    const arr = this._arr('tasks');
+    const i = arr.findIndex(t => String(t.id) === String(id));
+    const prev = i > -1 ? { ...arr[i] } : null;
+    if (i > -1) { arr[i] = { ...arr[i], ...patch }; this.emit(); }   /* تفاؤلي */
+    try {
+      const row = await this.adapter.update('tasks', id, patch);
+      if (row && i > -1) arr[i] = { ...arr[i], ...row };
+      return row;
+    } catch (e) {
+      if (prev && i > -1) { arr[i] = prev; this.emit(); }
+      throw e;
+    }
+  }
+  async taskRemove(id) {
+    this.markLocalWrite();
+    await this.adapter.remove('tasks', id);
+    this.full.tasks = this._arr('tasks').filter(t => String(t.id) !== String(id));
+    this.emit();
   }
 
   /* ─── Subscriptions ─────────────────────────────────────────── */
@@ -344,6 +389,10 @@ export class Store {
       action:'item_convert', entity_type:newKindUi, entity_id:String(item.id),
       summary_ar:`تحويل «${item.name}»: ${AR[oldKindUi]} ← ${AR[newKindUi]}`
     });
+    if (newKindUi === 'product') {                     /* v6.12: المنتج المحوَّل يأخذ براندَه */
+      const p = (this.full.products || []).find(r => String(r.id) === String(item.id));
+      if (p && !p.brand_id) await this.ensureProductBrand(p);
+    }
     return true;
   }
   productsOfConcept(conceptId) {
@@ -389,7 +438,7 @@ export class Store {
   }
 
   phasesOfProject(projectId) {
-    /* v6.10: الخطة المربوطة هي مصدر المراحل حين تتوفر */
+    /* v6.13: الخطة المربوطة هي مصدر المراحل حين تتوفر */
     const fromPlan = this.planPhasesOf(this.idx.items.get(String(projectId)));
     if (fromPlan) return fromPlan.slice();
     return this.manualPhasesOf(projectId);
@@ -427,19 +476,55 @@ export class Store {
     if (row) {
       this._arr(table).push(row);
       this.emit();
+      if (table === 'products' && !row.brand_id) await this.ensureProductBrand(row);   /* v6.12 */
     }
     return row;
   }
+
+  /* v6.12: كل منتج براند. المنتج أصل البراند (أول منتج يحمله)،
+     وتطبيقاته لكل جهة مبادرات «البراند – الجهة». يعيد البراند أو null. */
+  async ensureProductBrand(product) {
+    if (!this.brandsEnabled || !product || product.brand_id) return null;
+    try {
+      const existing = this.brands.find(b => String(b.name).trim() === String(product.name).trim());
+      const brand = existing || await this.adapter.create('brands', {
+        id: uid('brand'), name: String(product.name).trim(), description: product.description || null,
+        color: null, sort_order: this.brands.length + 1, is_active: true
+      });
+      if (!brand) return null;
+      if (!existing) this._arr('brands').push(brand);
+      const upd = await this.adapter.update('products', product.id, { brand_id: brand.id });
+      const arr = this._arr('products');
+      const i = arr.findIndex(r => String(r.id) === String(product.id));
+      if (i > -1) arr[i] = { ...arr[i], ...(upd || {}), brand_id: brand.id };
+      this.emit();
+      return brand;
+    } catch (e) { console.warn('auto brand skipped:', e.message); return null; }
+  }
+  /* أصل البراند: أقدم منتج يحمله */
+  brandOrigin(brandId) {
+    return (this.full?.products || []).filter(p => p.is_active !== false && String(p.brand_id) === String(brandId))
+      .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')))[0] || null;
+  }
+
   async actUpdate(table, id, patch, summary) {
     if (await this._maybePropose('update', table, id, patch, summary)) return null;
     this.assertWrite();
     this.markLocalWrite();
+    const before = table === 'products' ? (this.full.products || []).find(r => String(r.id) === String(id)) : null;
     const row = await this.adapter.update(table, id, patch);
     if (row) {
       const arr = this._arr(table);
       const idx = arr.findIndex(r => String(r.id) === String(id));
       if (idx > -1) arr[idx] = { ...arr[idx], ...row };
       this.emit();
+    }
+    /* v6.12: إعادة تسمية المنتج الأصل تُعيد تسمية براندِه إن كان يحمل اسمه */
+    if (row && before && patch.name && before.brand_id && this.brandsEnabled) {
+      const b = (this.full.brands || []).find(x => String(x.id) === String(before.brand_id));
+      if (b && b.name === before.name && this.brandOrigin(b.id)?.id === before.id) {
+        try { await this.actUpdate('brands', b.id, { name: patch.name }); } catch (e) { console.warn('brand rename skipped:', e.message); }
+      }
     }
     return row;
   }

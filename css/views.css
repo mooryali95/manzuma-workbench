@@ -1114,7 +1114,7 @@
 .ob-card-signals .warn b{ color:var(--ob-late); }
 .plan-pending{ font-size:var(--fs-xs); color:var(--gold-ink); background:var(--gold-bg); border-radius:var(--r-pill); padding:3px 10px; }
 
-/* ═══ v6.10 — حالة المشروع مستوردة من المخطِّط ═══════════════════ */
+/* ═══ v6.13 — حالة المشروع مستوردة من المخطِّط ═══════════════════ */
 .ps-hero{
   --h: var(--good); --h-bg: var(--good-bg);
   display:flex; align-items:center; justify-content:space-between; gap:var(--s-6);

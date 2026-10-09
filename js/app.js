@@ -25,6 +25,9 @@ import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
 import { renderOrbit } from './views/orbit.js';
+import { renderTasks } from './views/tasks.js';
+import { renderBrands } from './views/brands.js';
+import { renderMatrix } from './views/matrix.js';
 import { initCommandPalette } from './components/command-palette.js';
 import { resolvePendingPlans } from './components/planner-view.js';
 import { renderAuditList } from './views/portfolios.js';
@@ -107,12 +110,22 @@ class Router {
     void this.appRoot.offsetWidth;  /* re-trigger animation */
     this.appRoot.classList.add('fade-up');
 
+    syncTasksBadge();
     switch (view) {
       case 'councils':
         renderCouncils(this.appRoot, store, this);
         break;
       case 'orbit':
         renderOrbit(this.appRoot, store, this, params);
+        break;
+      case 'tasks':                                   /* v6.10 */
+        renderTasks(this.appRoot, store, this, params);
+        break;
+      case 'brands':                                  /* v6.10 */
+        renderBrands(this.appRoot, store, this, params);
+        break;
+      case 'matrix':                                  /* v6.11 */
+        renderMatrix(this.appRoot, store, this, params);
         break;
       case 'tree':
         renderTree(this.appRoot, store, this);
@@ -178,11 +191,14 @@ function renderShellHeader(rootHeader) {
       ${userChip}
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
+        <a class="nav-link" data-nav="tasks" href="#tasks">✓ <span>مهامي</span><span class="nav-badge" id="nav-tasks-badge" hidden></span></a>
+        <a class="nav-link" data-nav="matrix" href="#matrix">▦ <span>المصفوفة</span></a>
         <a class="nav-link" data-nav="orbit" href="#orbit">🪐 <span>المدار</span></a>
         <a class="nav-link" data-nav="councils" href="#councils">🏛 <span>المجالس</span></a>
         ${!auth || auth.canSee('tree') ? '<a class="nav-link" data-nav="tree" href="#tree">🌳 <span>الشجرة</span></a>' : ''}
         ${!auth || auth.canSee('portfolios') ? '<a class="nav-link" data-nav="portfolios" href="#portfolios">📊 <span>المحافظ</span></a>' : ''}
         ${!auth || auth.canSee('workbench') ? '<a class="nav-link" data-nav="workbench" href="#workbench">🛠 <span>الورشة</span></a>' : ''}
+        <a class="nav-link" data-nav="brands" href="#brands">◆ <span>البراندات</span></a>
       </nav>
       <div class="tools-menu">
         <button class="btn" id="btn-tools" aria-haspopup="true" aria-expanded="false" aria-label="قائمة الأدوات">⚙ أدوات</button>
@@ -229,7 +245,8 @@ function renderShellHeader(rootHeader) {
   /* الحالة النشطة لروابط التنقل (مبدأ Visibility of System Status) */
   const markActiveNav = () => {
     const KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
-                  project:'portfolios', workbench:'workbench', councils:'councils', orbit:'orbit' };
+                  project:'portfolios', workbench:'workbench', councils:'councils', orbit:'orbit',
+                  tasks:'tasks', brands:'brands', matrix:'matrix' };
     const current = KEY[(location.hash.slice(1) || APP.default_view).split('?')[0]] || '';
     rootHeader.querySelectorAll('.nav-link').forEach(a => {
       const active = a.dataset.nav === current;
@@ -592,6 +609,14 @@ function syncCouncilTitle() {
   document.title = `${APP.brand} · ${label.replace(/^\S+\s/, '')}`;
 }
 
+/* v6.10: شارة «مهامي» = ما التُقط ولم يُؤكَّد بعد (الموجز) */
+function syncTasksBadge() {
+  const b = document.getElementById('nav-tasks-badge');
+  if (!b || !store?.tasksEnabled) return;
+  const n = store.tasks.filter(t => t.is_new && !t.done).length;
+  b.textContent = n; b.hidden = n === 0;
+}
+
 function setConn(state, text) {
   const conn = document.getElementById('conn');
   if (!conn) return;
@@ -716,7 +741,7 @@ async function boot() {
   linkPending();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) linkPending(); });
 
-  /* v6.10: استيراد الخطط المربوطة كمراحل أساسية، وتحديثها عند العودة من المخطِّط */
+  /* v6.13: استيراد الخطط المربوطة كمراحل أساسية، وتحديثها عند العودة من المخطِّط */
   const syncPlans = (force) => store.loadPlanData(force).then(changed => { if (changed) router.refresh(); });
   syncPlans(true);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPlans(false); });
