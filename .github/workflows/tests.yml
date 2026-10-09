@@ -1,0 +1,21 @@
+# v6.9: فحص آلي على كل طلب دمج وكل دفع إلى main
+name: tests
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: فحص صياغة كل ملفات الكود
+        run: find js config.js -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: الاختبارات
+        run: node --test 'tests/*.test.mjs'

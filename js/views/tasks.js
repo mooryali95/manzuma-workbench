@@ -12,14 +12,26 @@
 
 import {
   LEVEL, taskKey, pathOf, nodeLabel, isUnder, matchNodes,
-  briefOf, groupTasks, nearPlanTasks, todayISO
+  briefOf, groupTasks, nearPlanTasks, todayISO, chain, parseCapture, postponeTo
 } from '../tasks-model.js';
+import { renderFilterPanel } from '../components/filter-panel.js';
+import { taskPredicate, getFilter, saveFilter, activeCount } from '../filter-model.js';
 import { cleanTitle } from '../tasks-match.js';
 import { toastSuccess, toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
 const ui = { bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false };
+const tkFilter = getFilter('tasks');   /* v6.14 */
+
+/* المجلس الذي تقع فيه المهمة (للفلترة)، والمسار نصاً (للبحث) */
+function taskCtx(store) {
+  const N = store.hierarchy.nodes;
+  return {
+    councilOf: (t) => { const k = taskKey(t); return k ? chain(N, k).find(n => n.level === 'council')?.id || null : null; },
+    pathText: (t) => { const k = taskKey(t); return k ? pathOf(N, k).map(n => n.name).join(' ') : ''; }
+  };
+}
 
 /* ─── أدوات العرض ─────────────────────────────────────────────── */
 function pathHtml(store, key, { link = true } = {}) {
@@ -73,6 +85,9 @@ function taskRow(store, t, { brief = false } = {}) {
           <input type="date" data-due="${attr(t.id)}" value="${attr(t.due_date || '')}" aria-label="تغيير الموعد">
         </label>
         <button class="tk-act" data-move="${attr(t.id)}">✎ ${key ? 'انقل' : 'اربط'}</button>
+        ${!t.done ? `<label class="tk-act tk-snooze" title="تأجيل">⏭ أجّل<select data-snooze="${attr(t.id)}" aria-label="تأجيل المهمة">
+          <option value="">أجّل إلى…</option><option value="tomorrow">غداً</option><option value="2d">بعد يومين</option>
+          <option value="sunday">الأحد القادم</option><option value="week">بعد أسبوع</option></select></label>` : ''}
         ${t.promoted ? '<span class="tk-tag">أُرسلت للخطة</span>'
           : key && t.link_level === 'item' ? `<button class="tk-act" data-promote="${attr(t.id)}" title="إرسالها للمخطِّط كطلب إضافة">↑ للخطة</button>` : ''}
         <button class="tk-act tk-del" data-del="${attr(t.id)}" aria-label="حذف المهمة">حذف</button>
@@ -96,7 +111,10 @@ export function renderTasks(root, store, router, params = {}) {
   const scopeKey = params.node && H.nodes.has(params.node) ? params.node : null;
   const scopeSelf = params.scope === 'self';
   const inScope = (t) => !scopeKey || (scopeSelf ? taskKey(t) === scopeKey : isUnder(H.nodes, taskKey(t), scopeKey));
-  const all = store.tasks.filter(inScope);
+  const ctx = taskCtx(store);
+  const scoped = store.tasks.filter(inScope);
+  const fpred = taskPredicate(tkFilter, ctx);
+  const all = fpred ? scoped.filter(fpred) : scoped;
   const brief = scopeKey ? { fresh: [] } : briefOf(all);
   const freshIds = new Set(brief.fresh.map(t => String(t.id)));
   const g = groupTasks(all.filter(t => !freshIds.has(String(t.id))));
@@ -126,10 +144,12 @@ export function renderTasks(root, store, router, params = {}) {
 
     <form class="tk-capture" id="tk-capture" autocomplete="off">
       <span class="tk-capture-icon" aria-hidden="true">＋</span>
-      <input id="tk-cap-in" type="text" maxlength="300" placeholder="التقط مهمة… اذكر اسم الجهة ليُربط تلقائياً، مثل: «مجلس مهر: جدولة الاجتماع»" aria-label="مهمة جديدة">
+      <input id="tk-cap-in" type="text" maxlength="300" placeholder="التقط مهمة… مثل: «مجلس مهر: جدولة الاجتماع غداً @سارة»" aria-label="مهمة جديدة">
       <button class="btn primary sm" type="submit">التقط</button>
       <div class="tk-cap-preview" id="tk-cap-preview" aria-live="polite"></div>
     </form>
+
+    <div id="tk-filters"></div>
 
     ${brief.fresh.length ? `
     <section class="tk-brief">
@@ -152,7 +172,8 @@ export function renderTasks(root, store, router, params = {}) {
     ${section('قادمة', g.upcoming)}
     ${section('بلا موعد', g.undated)}
     ${!g.overdue.length && !g.today.length && !g.upcoming.length && !g.undated.length && !brief.fresh.length
-      ? `<div class="tk-empty">لا مهام عارضة ${scopeNode ? 'في هذا النطاق' : 'مفتوحة'}. التقط أول مهمة من الحقل أعلاه.</div>` : ''}
+      ? (fpred ? '<div class="tk-empty">لا مهام تطابق الفلاتر. <button class="fp-link" data-fclear>مسح الفلاتر</button></div>'
+        : `<div class="tk-empty">لا مهام عارضة ${scopeNode ? 'في هذا النطاق' : 'مفتوحة'}. التقط أول مهمة من الحقل أعلاه.</div>`) : ''}
     ${g.done.length ? `<details class="tk-done-wrap"${ui.showDone ? ' open' : ''}><summary>منجزة هذا الأسبوع (${g.done.length})</summary>
       <ul class="tk-list">${g.done.map(t => taskRow(store, t)).join('')}</ul></details>` : ''}
 
@@ -169,7 +190,40 @@ export function renderTasks(root, store, router, params = {}) {
   `;
 
   bind(root, store, router, params);
+  mountTaskFilters(root, store, router, scoped, all.filter(t => !t.done).length, ctx);
   renderPlans(root, store, scopeKey, scopeSelf);
+}
+
+/* ─── فلاتر مهامي (v6.14) ─── */
+function mountTaskFilters(root, store, router, scoped, shownOpen, ctx) {
+  const host = root.querySelector('#tk-filters');
+  const open = scoped.filter(t => !t.done);
+  if (!host || (!open.length && !activeCount(tkFilter))) return;
+  const cnt = (fn) => open.filter(fn).length;
+  const councils = store.councils.map(c => ({ value: c.id, label: `${c.icon || '🏛'} ${c.name_ar}`, count: cnt(t => ctx.councilOf(t) === c.id) }))
+    .filter(o => o.count);
+  const people = [...new Set(open.map(t => t.assignee).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+  const groups = [
+    { key: 'due', label: 'الموعد', options: [
+      { value: 'overdue', label: 'متأخرة', count: cnt(t => t.due_date && t.due_date < todayISO()) },
+      { value: 'today', label: 'اليوم', count: cnt(t => t.due_date === todayISO()) },
+      { value: 'week', label: 'خلال أسبوع' },
+      { value: 'undated', label: 'بلا موعد', count: cnt(t => !t.due_date) }] },
+    ...(councils.length > 1 ? [{ key: 'council', label: 'المجلس', options: [...councils,
+      { value: '_none', label: 'المكتب الأم وبلا ربط', count: cnt(t => !ctx.councilOf(t)) }] }] : []),
+    ...(people.length ? [{ key: 'assignee', label: 'المسؤول', options: [
+      ...people.map(p => ({ value: p, label: p, count: cnt(t => t.assignee === p) })),
+      { value: '_none', label: 'أنا', count: cnt(t => !t.assignee) }] }] : []),
+    { key: 'source', label: 'المصدر', options: Object.entries(SRC).map(([v, l]) => ({ value: v, label: l, count: cnt(t => (t.source || 'manual') === v) }))
+      .filter(o => o.count) }
+  ];
+  const flags = [
+    { key: 'unsure', label: 'تحتاج تأكيد الربط', tone: 'decision', count: cnt(t => t.confidence === 'low' || !t.link_level) }
+  ].filter(f => f.count || tkFilter.flags[f.key]);
+  const fp = renderFilterPanel(host, { id: 'tasks', state: tkFilter, groups, flags,
+    search: { placeholder: 'ابحث في العناوين والجهات والمسؤولين…' },
+    onChange: (st) => { saveFilter('tasks', st); router.refresh(); } });
+  fp.setCount(shownOpen, open.length, 'مفتوحة');
 }
 
 /* ─── الربط والتفاعل ───────────────────────────────────────────── */
@@ -183,15 +237,20 @@ function bind(root, store, router, params) {
   inp?.addEventListener('input', () => {
     const v = inp.value.trim();
     if (!v) { prev.innerHTML = ''; return; }
-    const m = matchNodes(v, H);
-    prev.innerHTML = m
+    const pc = parseCapture(v);
+    const m = matchNodes(pc.text, H);
+    const extra = (pc.due ? `<span class="tk-cap-chip">📅 ${esc(dueLabel(pc.due))}</span>` : '')
+      + (pc.assignee ? `<span class="tk-cap-chip">← ${esc(pc.assignee)}</span>` : '');
+    prev.innerHTML = (m
       ? `سيُربط بـ ${pathHtml(store, m.level === 'cmo' ? 'cmo:cmo' : `${m.level}:${m.id}`, { link: false })}${m.confidence === 'low' ? ' <span class="warn">· غير مؤكد</span>' : ''}`
-      : '<span class="idle">لم يُذكر اسم جهة معروف: ستذهب لصندوق الالتقاط</span>';
+      : '<span class="idle">لم يُذكر اسم جهة معروف: ستذهب لصندوق الالتقاط</span>') + extra;
   });
   root.querySelector('#tk-capture')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const v = inp.value.trim();
-    if (!v) return;
+    const raw = inp.value.trim();
+    if (!raw) return;
+    const pc = parseCapture(raw);   /* v6.14: «غداً»، «الأحد»، «@سارة» */
+    const v = pc.text || raw;
     let m = matchNodes(v, H);
     /* داخل نطاق جهة: ما لم يُذكر اسم آخر يُربط بها */
     if (!m && params.node && H.nodes.has(params.node)) {
@@ -203,7 +262,7 @@ function bind(root, store, router, params) {
         title: cleanTitle(v, m?.said),
         link_level: m?.level || null, link_id: m ? m.id : null,
         confidence: m?.confidence || 'confirmed', alts: m?.alts || null,
-        due_date: m ? todayISO() : null, source: 'manual'
+        due_date: pc.due || (m ? todayISO() : null), assignee: pc.assignee || null, source: 'manual'
       });
       inp.value = ''; prev.innerHTML = '';
       refresh();
@@ -219,6 +278,18 @@ function bind(root, store, router, params) {
     try { await store.taskUpdate(d.dataset.due, { due_date: d.value || null }); refresh(); }
     catch (err) { toastFail('تغيير الموعد', err); }
   }));
+  root.querySelectorAll('[data-snooze]').forEach(sel => sel.addEventListener('change', async () => {
+    const to = postponeTo(sel.value);
+    if (!to) return;
+    try {
+      await store.taskUpdate(sel.dataset.snooze, { due_date: to, is_new: false });
+      toastInfo(`أُجّلت إلى ${dueLabel(to)}`);
+      refresh();
+    } catch (err) { toastFail('التأجيل', err); }
+  }));
+  root.querySelector('[data-fclear]')?.addEventListener('click', () => {
+    tkFilter.q = ''; tkFilter.sets = {}; tkFilter.flags = {}; saveFilter('tasks', tkFilter); refresh();
+  });
   root.querySelectorAll('[data-quick]').forEach(b => b.addEventListener('click', () =>
     moveTasks(store, router, [b.dataset.quick], b.dataset.key)));
   root.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () =>

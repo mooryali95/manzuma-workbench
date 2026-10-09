@@ -408,6 +408,10 @@
 .auth-switch{ margin-top:16px; font-size:var(--fs-sm); color:var(--ink-3); }
 .auth-switch a{ color:var(--c3-ink, var(--brand-gold-deep)); font-weight:700; text-decoration:none; }
 .auth-note{ margin-top:10px; font-size:var(--fs-xs); color:var(--ink-4, var(--ink-3)); line-height:1.7; }
+/* v6.9: استعادة كلمة المرور */
+.auth-forgot{ display:inline-block; margin-top:6px; font-size:var(--fs-xs); color:var(--ink-3); text-decoration:none; }
+.auth-forgot:hover{ color:var(--c3-ink, var(--brand-gold-deep)); text-decoration:underline; }
+.auth-hint{ margin-top:4px; font-size:var(--fs-xs); color:var(--ink-4, var(--ink-3)); }
 
 /* شريحة المستخدم في الترويسة */
 .user-chip{
@@ -520,9 +524,44 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 
 /* الترويسة تلتف بأناقة على الشاشات الضيقة: أيقونات فقط */
 @media (max-width:760px){
-  .nav-link span{ display:none; }
-  .nav-link{ padding:7px 11px; font-size:var(--fs-lg); }
   .user-email{ display:none; }
+}
+
+/* v6.9.1: الجوال: ترويسة بسطر واحد، والتنقل الرئيسي شريط سفلي بأسماء واضحة
+   في متناول الإبهام (كان خمس أيقونات بلا أسماء تأخذ ربع الشاشة الأولى) */
+@media (max-width:760px){
+  .app-header{ gap:8px 10px; padding-bottom:12px; margin-bottom:16px; flex-wrap:nowrap; }
+  .app-header .lhs{ display:flex; align-items:center; gap:10px; min-width:0; flex:1; }
+  .app-header .h1.brand{ font-size:22px; margin:0; }
+  .brand-sub{ min-width:0; }
+  .brand-sub .ver{ display:none; }
+  .council-chip{ font-size:var(--fs-sm); padding:3px 10px; max-width:52vw;
+    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; }
+  .app-header .rhs{ flex-wrap:nowrap; gap:6px; flex:none; }
+  .app-header .conn{ display:none; }
+  .btn-search span, .btn-search kbd{ display:none; }
+  #btn-tools{ font-size:0; }
+  #btn-tools::before{ content:'⚙'; font-size:var(--fs-lg); }
+  .user-chip .user-role{ display:none; }
+
+  .main-nav{
+    position:fixed; inset-inline:0; bottom:0; z-index:calc(var(--z-modal) - 2);
+    display:flex; justify-content:space-around; gap:0; border-radius:0;
+    padding:6px 4px calc(6px + env(safe-area-inset-bottom));
+    background:rgba(255,255,255,.96); backdrop-filter:blur(10px);
+    border-top:1px solid var(--line); box-shadow:0 -4px 16px rgba(0,0,0,.05);
+  }
+  /* ثماني صفحات لا تتسع لعرض الهاتف: الشريط يُمرَّر أفقياً بدل أن تتزاحم الأسماء */
+  .main-nav{ justify-content:flex-start; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x proximity; }
+  .main-nav::-webkit-scrollbar{ display:none; }
+  .nav-link{ flex:1 0 64px; flex-direction:column; gap:2px; padding:6px 4px; min-height:52px; position:relative;
+    justify-content:center; font-size:var(--fs-lg); border-radius:var(--r-md); scroll-snap-align:start; }
+  .nav-link span:not(.nav-badge){ display:block; font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; }
+  .nav-link .nav-badge{ position:absolute; top:2px; inset-inline-end:8px; }
+  .nav-link.active{ background:var(--brand-green); }
+  body{ padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
+  body.mt-open .main-nav{ display:none; }
+  .tools-pop{ inset-inline-start:auto; inset-inline-end:0; max-width:calc(100vw - 32px); }
 }
 
 /* CTA الحالة الفارغة في الشجرة */
@@ -803,3 +842,115 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 .btn-search{ display:inline-flex; align-items:center; gap:8px; }
 .btn-search kbd{ font:inherit; font-size:var(--fs-2xs); color:var(--ink-3); background:var(--soft); border-radius:4px; padding:0 5px; }
 @media (max-width:640px){ .cmdk-row{ grid-template-columns:auto 1fr auto; } .cmdk-sub{ display:none; } .btn-search kbd{ display:none; } }
+
+/* v6.16.1: الالتقاط باللمس بديلاً عن السحب */
+@media (pointer:coarse){
+  [draggable="true"]{ -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+}
+.dd-picked{ outline:2px solid var(--brand-gold); outline-offset:2px; box-shadow:0 6px 18px rgba(138,109,47,.25); }
+body.dd-picking [data-drop-ready="true"]{
+  outline:2px dashed var(--brand-green); outline-offset:3px; background:rgba(22,58,44,.05);
+  animation:dd-pulse 1.4s ease-in-out infinite; cursor:pointer;
+}
+@keyframes dd-pulse{ 50%{ outline-color:transparent; } }
+@media (prefers-reduced-motion:reduce){ body.dd-picking [data-drop-ready="true"]{ animation:none; } }
+.dd-hint{
+  position:fixed; inset-inline:16px; bottom:calc(84px + env(safe-area-inset-bottom)); z-index:var(--z-modal);
+  display:flex; align-items:center; justify-content:space-between; gap:10px;
+  background:var(--brand-green); color:#fff; border-radius:var(--r-lg); padding:10px 14px;
+  font-size:var(--fs-sm); font-weight:700; box-shadow:var(--shadow-3);
+}
+@media (min-width:761px){ .dd-hint{ bottom:24px; inset-inline:auto 24px; } }
+
+/* ═══ v6.18: مفتاح المرور في الدخول ═══ */
+.auth-passkey{ gap:8px; font-size:var(--fs-lg); padding:12px; }
+.auth-passkey-hint{ text-align:center; margin:6px 0 2px; }
+.auth-or{ display:flex; align-items:center; gap:10px; margin:14px 0 12px; font-size:var(--fs-xs); color:var(--ink-3); }
+.auth-or::before, .auth-or::after{ content:''; flex:1; height:1px; background:var(--line); }
+.auth-links{ display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+
+/* ═══ v6.18: نافذة الصلاحيات ═══ */
+.modal.acc-modal{ width:720px; }
+.acc-sub{ margin:4px 0 0; font-size:var(--fs-xs); color:var(--ink-3); line-height:1.7; }
+.acc-setup{ background:var(--warn-bg); color:var(--ink-1); border-radius:var(--r-md); padding:10px 12px; font-size:var(--fs-sm); margin-bottom:12px; line-height:1.8; }
+.acc-top{ display:flex; gap:8px; align-items:center; }
+.acc-search{ flex:1; min-width:0; font:inherit; font-size:var(--fs-md); padding:8px 12px; border:1px solid var(--line-strong); border-radius:var(--r-md); background:var(--paper); }
+.acc-search:focus{ outline:none; border-color:var(--brand-gold); box-shadow:0 0 0 3px var(--brand-gold-soft); }
+.acc-stats{ font-size:var(--fs-xs); color:var(--ink-3); margin:8px 0 10px; }
+.acc-list{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+.acc-none{ font-size:var(--fs-sm); color:var(--ink-3); padding:12px; text-align:center; }
+.acc-person{ border:1px solid var(--line); border-radius:var(--r-md); background:var(--paper); }
+.acc-person.is-open{ border-color:var(--gold-mid); box-shadow:var(--shadow-md); }
+.acc-new{ margin-bottom:10px; padding:12px 14px 0; }
+.acc-new-h{ font-weight:800; font-size:var(--fs-md); color:var(--gold-ink); }
+.acc-p-head{ all:unset; box-sizing:border-box; width:100%; display:flex; align-items:center; gap:10px; padding:10px 12px; cursor:pointer; border-radius:var(--r-md); }
+.acc-p-head:focus-visible{ outline:2px solid var(--brand-gold); outline-offset:2px; }
+.acc-p-head:hover .acc-email{ color:var(--brand-green); }
+.acc-avatar{ width:32px; height:32px; flex:none; border-radius:50%; display:grid; place-items:center; background:var(--brand-green); color:var(--brand-gold-soft); font-weight:800; font-size:var(--fs-md); }
+.acc-p-main{ flex:1; min-width:0; display:flex; flex-direction:column; text-align:start; }
+.acc-email{ font-size:var(--fs-md); font-weight:700; color:var(--ink-1); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:right; }
+.acc-summary{ font-size:var(--fs-xs); color:var(--ink-3); line-height:1.6; }
+.acc-chip{ flex:none; font-size:var(--fs-2xs); color:var(--ink-3); background:var(--soft); border-radius:var(--r-pill); padding:2px 9px; white-space:nowrap; }
+.acc-chip-ok{ color:var(--good); background:var(--good-bg); }
+.acc-chip-pending{ color:var(--warn); background:var(--warn-bg); }
+.acc-chip-invite{ color:var(--info); background:var(--info-bg); }
+.acc-editor{ padding:4px 14px 14px; border-top:1px solid var(--line); }
+.acc-new .acc-editor{ border-top:0; padding:8px 0 14px; }
+.acc-fs{ border:0; padding:0; margin:12px 0 0; }
+.acc-fs legend{ font-size:var(--fs-sm); font-weight:800; color:var(--ink-1); margin-bottom:6px; padding:0; }
+.acc-legend-hint{ font-size:var(--fs-2xs); font-weight:400; color:var(--ink-3); margin:4px 0 0; }
+.acc-roles{ display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:6px; }
+.acc-role{ position:relative; display:flex; flex-direction:column; gap:2px; padding:8px 10px; border:1px solid var(--line-strong); border-radius:var(--r-md); cursor:pointer; background:var(--paper); }
+.acc-role input{ position:absolute; opacity:0; pointer-events:none; }
+.acc-role b{ font-size:var(--fs-sm); color:var(--ink-1); }
+.acc-role span{ font-size:var(--fs-2xs); color:var(--ink-3); line-height:1.5; }
+.acc-role.on{ border-color:var(--brand-green); background:var(--pf-growth-bg); box-shadow:inset 0 0 0 1px var(--brand-green); }
+.acc-role.off{ opacity:.45; cursor:not-allowed; }
+.acc-role:has(input:focus-visible){ outline:2px solid var(--brand-gold); outline-offset:2px; }
+.acc-councils{ display:flex; flex-direction:column; border:1px solid var(--line); border-radius:var(--r-md); }
+.acc-council{ display:flex; align-items:center; justify-content:space-between; gap:10px; padding:7px 10px; border-bottom:1px solid var(--line); }
+.acc-council:last-child{ border-bottom:0; }
+.acc-c-name{ font-size:var(--fs-sm); color:var(--ink-1); min-width:0; }
+.acc-council select{ font:inherit; font-size:var(--fs-sm); padding:4px 8px; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--paper); max-width:55%; }
+.acc-pages{ display:flex; flex-wrap:wrap; gap:6px 16px; margin-top:6px; align-items:center; }
+.acc-check{ display:inline-flex; align-items:center; gap:6px; font-size:var(--fs-sm); color:var(--ink-2); cursor:pointer; }
+.acc-check input{ accent-color:var(--brand-green); width:16px; height:16px; }
+.acc-preview{ margin:14px 0 0; padding:8px 10px; border-radius:var(--r-md); background:var(--gold-bg); font-size:var(--fs-sm); color:var(--ink-1); line-height:1.7; }
+.acc-preview span{ font-weight:800; color:var(--gold-ink); }
+.acc-send{ margin-top:10px; }
+.acc-actions{ display:flex; align-items:center; gap:8px; margin-top:14px; }
+.acc-spacer{ flex:1; }
+.acc-danger{ color:var(--danger); }
+
+/* ═══ v6.18: مفاتيح المرور ═══ */
+.modal.pk-modal{ width:460px; }
+.pk-lead{ font-size:var(--fs-sm); color:var(--ink-2); line-height:1.8; margin:0 0 12px; }
+.pk-list{ list-style:none; margin:0 0 12px; padding:0; border:1px solid var(--line); border-radius:var(--r-md); }
+.pk-item{ display:flex; align-items:center; gap:10px; padding:10px 12px; border-bottom:1px solid var(--line); }
+.pk-item:last-child{ border-bottom:0; }
+.pk-main{ flex:1; min-width:0; display:flex; flex-direction:column; }
+.pk-main b{ font-size:var(--fs-md); color:var(--ink-1); }
+.pk-main span{ font-size:var(--fs-xs); color:var(--ink-3); }
+.pk-del{ color:var(--danger); }
+.pk-empty{ font-size:var(--fs-sm); color:var(--ink-3); margin:0 0 12px; }
+.pk-err{ font-size:var(--fs-sm); color:var(--danger); }
+.pk-add{ width:100%; justify-content:center; padding:10px; }
+.pk-note{ font-size:var(--fs-xs); color:var(--ink-3); margin:10px 0 0; line-height:1.7; }
+.pk-nudge{ position:fixed; inset-inline:16px; bottom:16px; margin-inline:auto; max-width:560px; z-index:calc(var(--z-modal) - 3);
+  display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:12px 14px; background:var(--paper);
+  border:1px solid var(--gold-mid); border-radius:var(--r-lg); box-shadow:var(--shadow-xl); animation:pk-in .3s var(--easing); }
+.pk-nudge-ico{ font-size:22px; }
+.pk-nudge-text{ flex:1; min-width:180px; display:flex; flex-direction:column; }
+.pk-nudge-text b{ font-size:var(--fs-md); color:var(--ink-1); }
+.pk-nudge-text span{ font-size:var(--fs-xs); color:var(--ink-3); }
+@keyframes pk-in{ from{ transform:translateY(12px); opacity:0; } }
+@media (prefers-reduced-motion: reduce){ .pk-nudge{ animation:none; } }
+@media (max-width:760px){
+  .pk-nudge{ bottom:84px; }   /* فوق شريط التنقل السفلي */
+  .acc-chip{ display:none; }
+  .acc-council{ flex-direction:column; align-items:stretch; }
+  .acc-council select{ max-width:none; }
+}
+/* نوافذ الصلاحيات والمفاتيح تحت نافذة التأكيد العامة كي يظهر «حذف؟» فوقها */
+.modal.acc-modal, .modal.pk-modal{ z-index:calc(var(--z-modal) - 1); }
+#acc-backdrop, #pk-backdrop{ z-index:calc(var(--z-modal) - 2); }

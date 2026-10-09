@@ -4,7 +4,7 @@
  * Drag concepts between columns to assign portfolio.
  */
 
-import { wireDraggable, wireDropZone } from '../components/drag-drop.js';
+import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { openForm } from '../components/modal.js';
 import { linkBadgeHtml } from '../components/clickup-link.js';
@@ -79,7 +79,7 @@ export function renderPortfolios(root, store, router) {
     if (conceptsHere.length === 0) {
       const hint = document.createElement('div');
       hint.className = 'dropzone-hint';
-      hint.textContent = pf.id === UNCAT ? 'لا توجد مفاهيم غير مصنفة' : 'اسحب مفهوماً هنا';
+      hint.textContent = pf.id === UNCAT ? 'لا توجد مفاهيم غير مصنفة' : (TOUCH ? 'اضغط مطولاً على مفهوم ثم انقر هنا' : 'اسحب مفهوماً هنا');
       body.appendChild(hint);
     } else {
       conceptsHere.forEach(c => body.appendChild(renderConceptCard(c, store, router)));

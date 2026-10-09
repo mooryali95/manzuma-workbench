@@ -17,10 +17,10 @@ export const SUPABASE = {
 export const APP = {
   brand: 'MI',                          /* v6.7: اسم المنصة الجامعة لكل المجالس */
   name_ar: 'المجلس التنفيذي لمنظومة',   /* اسم المجلس الافتراضي (قبل تحميل المجالس) */
-  version: '6.14.1',
+  version: '6.19.0',
   schema_version: 4,
   locale: 'ar-SA',
-  default_view: 'portfolios'   // 'portfolios' | 'workbench'
+  default_view: 'today'        // v6.17: «اليوم» هي البداية
 };
 
 /* ClickUp integration — stub config for future use */

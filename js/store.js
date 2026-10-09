@@ -10,6 +10,7 @@
  *  - Track baseline + diff
  */
 
+import { planToPhases, todayIso } from './plan-phases.js';
 import { migrate } from './schema.js';
 import { toastSuccess } from './components/toast.js';
 import { APP } from '../config.js';
@@ -30,6 +31,7 @@ const DB_TABLE = {
   wb_formations:'formations', wb_formation_members:'formation_members',
   wb_formation_entities:'formation_entities', wb_individuals:'individuals',
   wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages',
+  wb_decisions:'decisions',
   wb_brands:'brands', wb_tasks:'tasks'    /* v6.10 */
 };
 const rowKey = (table, r) =>
@@ -77,14 +79,19 @@ export class Store {
       entities:    byId(s.entities),
       members:     groupBy(s.formation_members, 'formation_id'),
       formEnts:    groupBy(s.formation_entities, 'formation_id'),
-      phases:      groupBy(s.project_phases, 'item_id')
+      phases:      groupBy(s.project_phases, 'item_id'),
+      items:       byId([...(s.products || []), ...(s.initiatives || []), ...(s.projects || [])])
     };
   }
 
   /* v4.4: يُستدعى مرة بعد المصادقة الناجحة */
   attachAuth(auth) { this.auth = auth; }
 
-  get canWrite() { return this.auth ? this.auth.canWrite : true; }
+  /* v6.18: الصلاحية بحسب دوره في المجلس الحالي (السقف دوره العام) */
+  get canWrite() {
+    if (!this.auth) return true;
+    return this.auth.canWriteIn ? this.auth.canWriteIn(this.councilId) : this.auth.canWrite;
+  }
 
   assertWrite() {
     if (!this.canWrite) {
@@ -95,7 +102,10 @@ export class Store {
     }
   }
 
-  get isProposer() { return this.auth ? this.auth.canPropose : false; }
+  get isProposer() {
+    if (!this.auth) return false;
+    return this.auth.canProposeIn ? this.auth.canProposeIn(this.councilId) : this.auth.canPropose;
+  }
 
   /* بوابة المقترحات (v5.6): إن كان المستخدم مقترِحاً، حوّل الكتابة لمقترح
      معلّق بدل تطبيقها. يرمي PROPOSAL_SUBMITTED ليعرض UI رسالة مناسبة. */
@@ -200,6 +210,7 @@ export class Store {
     const fIds = new Set(out.formations.map(x => String(x.id)));
     out.formation_members  = (f.formation_members  || []).filter(m => fIds.has(String(m.formation_id)));
     out.formation_entities = (f.formation_entities || []).filter(m => fIds.has(String(m.formation_id)));
+    out.decisions = (f.decisions || []).filter(mine);   /* v6.7 */
     return out;
   }
   _project() { if (this.full) this.state = this.scopeFor(this.councilId); }
@@ -243,8 +254,73 @@ export class Store {
       return true;
     } catch (e) { console.warn('plan signals unavailable:', e.message); return false; }
   }
+  /* v6.13: الخطط الكاملة للعناصر المربوطة — مراحلها الأساسية تُستورد تلقائياً.
+     دفعة واحدة، وتُعاد عند العودة للتبويب بحد أدنى دقيقة بين القراءتين. */
+  async loadPlanData(force = false) {
+    if (!this.adapter.getPlans) return false;
+    if (!force && this._planDataAt && Date.now() - this._planDataAt < 60000) return false;
+    const ids = new Set();
+    for (const tb of ['products', 'initiatives', 'projects']) {
+      for (const i of this.full?.[tb] || []) if (i.planner_project_id && i.is_active !== false) ids.add(String(i.planner_project_id));
+    }
+    this._planDataAt = Date.now();
+    if (!ids.size) { const had = !!this.planData?.size; this.planData = new Map(); this._planPhases = new Map(); return had; }
+    try {
+      const got = await this.adapter.getPlans([...ids]);
+      const map = got instanceof Map ? got : new Map(Object.entries(got || {}));
+      const before = JSON.stringify([...(this.planData || new Map())]);
+      this.planData = new Map([...map].map(([k, v]) => [String(k), v]));
+      this._planPhases = new Map();
+      return before !== JSON.stringify([...this.planData]);
+    } catch (e) { console.warn('plan data unavailable:', e.message); return false; }
+  }
+  /* بيانات الخطة الكاملة لعنصر (null إن لم تُربط أو لم تُحمّل بعد) */
+  planDataOf(item) {
+    return item?.planner_project_id ? (this.planData?.get(String(item.planner_project_id)) || null) : null;
+  }
+  /* المراحل الأساسية المستوردة من الخطة (null إن لم توجد) */
+  planPhasesOf(item) {
+    const data = this.planDataOf(item);
+    if (!data?.tasks?.length) return null;
+    const key = `${item.planner_project_id}|${item.id}`;
+    this._planPhases ??= new Map();
+    if (!this._planPhases.has(key)) this._planPhases.set(key, planToPhases(data, item.id, todayIso()));
+    const phases = this._planPhases.get(key);
+    return phases.length ? phases : null;
+  }
   planOf(item) {
     return item?.planner_project_id ? (this.plans?.get(String(item.planner_project_id)) || null) : null;
+  }
+
+  /* ─── سجل القرارات والتكليفات (v6.7) ─────────────────────────
+     القرار المنتظر على المبادرة سؤال؛ اتخاذه يحفظه في السجل بصاحبه
+     وتاريخه ومعه تكليف اختياري، ويمسح السؤال من المبادرة ذرّياً. */
+  get decisionsEnabled() { return Array.isArray(this.full?.decisions) && !!this.adapter.recordDecision; }
+  get decisions() { return this.full?.decisions || []; }
+  async recordDecision(tb, item, input) {
+    this.assertWrite();
+    this.markLocalWrite();
+    const row = await this.adapter.recordDecision(tb, item.id, input);
+    const log = this._arr('decisions');
+    const i = log.findIndex(d => String(d.id) === String(row.id));
+    if (i > -1) log[i] = row; else log.unshift(row);
+    const arr = this._arr(tb);
+    const k = arr.findIndex(r => String(r.id) === String(item.id));
+    if (k > -1) arr[k] = { ...arr[k], orbit_decision: null, orbit_decision_at: null };
+    this.emit();
+    await this.logAudit({ action: 'decision', entity_type: tb, entity_id: String(item.id),
+      summary_ar: `قرار في «${item.name || ''}»: ${row.outcome}${row.action ? ` · تكليف: ${row.action}` : ''}` });
+    return row;
+  }
+  async setActionDone(id, done = true) {
+    this.assertWrite();
+    this.markLocalWrite();
+    const row = await this.adapter.update('decisions', id, { action_done_at: done ? new Date().toISOString() : null });
+    const log = this._arr('decisions');
+    const i = log.findIndex(d => String(d.id) === String(id));
+    if (i > -1 && row) log[i] = { ...log[i], ...row };
+    this.emit();
+    return row;
   }
 
   /* ─── البراندات والمهام العارضة (v6.10) ─────────────────────────
@@ -402,6 +478,13 @@ export class Store {
   }
 
   phasesOfProject(projectId) {
+    /* v6.13: الخطة المربوطة هي مصدر المراحل حين تتوفر */
+    const fromPlan = this.planPhasesOf(this.idx.items.get(String(projectId)));
+    if (fromPlan) return fromPlan.slice();
+    return this.manualPhasesOf(projectId);
+  }
+  /* المراحل المسجّلة يدوياً في الورشة (wb_project_phases) */
+  manualPhasesOf(projectId) {
     return (this.idx.phases.get(String(projectId)) || [])
       .slice().sort((a,b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   }

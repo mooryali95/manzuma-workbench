@@ -10,9 +10,16 @@
 import { ORBIT, applyStages } from '../orbit-config.js';
 import { buildOrbit, verdict, ageBand, nextSteps, daysAr, planSignals } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
+import { parseFilters, serializeFilters, rawMatcher, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
+let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق كل تنقل داخل المدار */
+const fqs = () => { const q = new URLSearchParams(serializeFilters(curF)).toString(); return q ? '&' + q : ''; };
 import { toastSuccess, toastError } from '../components/toast.js';
 import { openInPlanner, createPlanFor, pendingPlanFor } from '../components/planner-view.js';
+import { followUp, historyOf, dueAr, minutesText } from '../decisions-model.js';
+import { decideFormHtml, bindDecideForm, historyHtml, actionRowHtml, bindDoneToggles } from '../components/decisions-ui.js';
 import { openMeeting } from '../components/meeting-mode.js';
+import { renderFilterPanel } from '../components/filter-panel.js';
+import { orbitPredicate, getFilter, saveFilter } from '../filter-model.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -22,6 +29,9 @@ const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)
 
 let isolated = null;   /* القطاع المعزول (يبقى عبر إعادة الرسم في نفس المستوى) */
 let lastLevelKey = '';
+const obFilter = getFilter('orbit');
+let legendOpen = false;
+const canClassify = (store) => store.canWrite || store.isProposer;   /* v6.14: الفلاتر تبقى عبر المستويات خلال الجلسة */
 
 export function renderOrbit(root, store, router, params = {}) {
   const isOwner = !store.auth || store.auth.isOwner;
@@ -32,8 +42,19 @@ export function renderOrbit(root, store, router, params = {}) {
   const levelKey = JSON.stringify(level);
   if (levelKey !== lastLevelKey) { isolated = null; lastLevelKey = levelKey; }
 
-  const m = buildOrbit(store, level);
+  /* v6.13 نطاق (المجلس/المحفظة/الجهة من الرابط) + v6.14 فلاتر المدار، بمعنى «و» */
+  curF = parseFilters(params);
+  const scope = rawMatcher(store, curF);
+  const scopePred = scope ? (i) => scope(i.raw || i) : null;
+  const all = buildOrbit(store, level, Date.now(), scopePred);
+  const pred0 = orbitPredicate(obFilter);
+  const pred = pred0 ? (scopePred ? (i) => scopePred(i) && pred0(i) : pred0) : null;
+  const m = pred ? buildOrbit(store, level, Date.now(), pred) : all;
   const title = levelTitle(store, level);
+  /* v6.7: متابعة تكليفات القرارات في هذا المستوى */
+  const fu = store.decisionsEnabled ? followUp(store.decisions, m.items.map(i => i.id)) : null;
+  const itemById = new Map(m.items.map(i => [i.id, i]));
+  const fuVerdict = !fu?.overdue ? '' : fu.overdue === 1 ? ' تكليف واحد متأخر عن موعده.' : ` ${fu.overdue} تكليفات متأخرة عن موعدها.`;
 
   root.innerHTML = `
     <section class="ob">
@@ -47,16 +68,20 @@ export function renderOrbit(root, store, router, params = {}) {
             ? '<button class="btn sm" id="ob-stages">⚙ إدارة المحطات</button>' : ''}
           </span>
         </div>
-        <p class="ob-verdict" role="status">${escapeText(verdict(m, isOwner))}</p>
+        <p class="ob-verdict" role="status">${pred ? '<span class="ob-filtered">حسب الفلاتر</span> ' : ''}${escapeText(verdict(m, isOwner) + fuVerdict)}</p>
       </header>
+      ${filterBarHtml(store, curF, { fields: level.type === 'portfolio' ? ['e'] : level.type === 'council' ? ['pf', 'e'] : ['c', 'pf', 'e'] })}
+      <div id="ob-filters"></div>
+      ${all.items.length ? kpisHtml(all, m, canClassify(store)) : ''}
 
       <div class="ob-stage">
         <div class="ob-dial-wrap">
           ${m.items.length || m.sectors.length ? dialSvg(m, isOwner) : emptyHtml()}
         </div>
-        <aside class="ob-legend" aria-label="مفتاح القراءة">
+        <details class="ob-legend" aria-label="مفتاح القراءة"${legendOpen ? ' open' : ''}>
+          <summary>مفتاح القراءة</summary>
           ${legendHtml(m)}
-        </aside>
+        </details>
       </div>
 
       <div class="ob-lists">
@@ -70,27 +95,89 @@ export function renderOrbit(root, store, router, params = {}) {
           ${m.longest.length ? m.longest.map(i => rowHtml(i, 'days', level)).join('')
             : '<p class="ob-none">لا مبادرات مفتوحة</p>'}
         </section>
+        ${fu ? `<section class="ob-list" id="ob-actions">
+          <h3>تكليفات قيد المتابعة <span class="ob-count tnum${fu.overdue ? ' warn' : ''}">${fu.open.length}</span></h3>
+          ${fu.open.length ? fu.open.slice(0, 8).map(a => {
+              const it = itemById.get(String(a.item_id));
+              const where = level.type === 'all' ? it?.council?.name_ar : (it?.portfolio?.name_ar || '');
+              return actionRowHtml(a, it?.name, where, store.canWrite);
+            }).join('') + (fu.open.length > 8 ? `<p class="ob-none">و${fu.open.length - 8} أخرى في وضع الاجتماع.</p>` : '')
+            : '<p class="ob-none">لا تكليفات مفتوحة ✓</p>'}
+        </section>` : ''}
       </div>
     </section>`;
 
   wire(root, store, router, m, level);
+  mountFilters(root, store, router, all, m, level);
+  bindFilterBar(root, curF, (nf) => router.navigate('orbit', { ...routeParams(level, false), ...serializeFilters(nf) }));
+  restoreSearchFocus(root);
   /* إشارات الخطط تُجلب مرة في الخلفية ثم يُعاد الرسم إن بقي المستخدم في المدار */
   store.loadPlanSignals(planSignals).then(fresh => {
     if (fresh && root.isConnected && root.querySelector('.ob') && location.hash.startsWith('#orbit')) {
       renderOrbit(root, store, router, params);
     }
   });
-  root.querySelector('#ob-meeting')?.addEventListener('click', () => openMeeting(m, {
-    title, isOwner,
-    onOpenItem: (it) => openCard(it, store, router, () => renderOrbit(root, store, router, routeParams(level)))
-  }));
+  const startMeeting = () => {
+    /* v6.8.3: التكليفات المفتوحة والمحضر من سجل القرارات، إن كان مفعّلاً */
+    const since = new Date(Date.now() - 60000).toISOString();   /* هامش لفرق ساعة الخادم */
+    const ids = new Set(m.items.map(i => String(i.id)));
+    const nameOf = (id) => m.items.find(i => String(i.id) === String(id))?.name || '';
+    const STATE = { overdue: 'متأخر', soon: 'قريب', open: 'مفتوح' };
+    openMeeting(m, {
+      title, isOwner,
+      onOpenItem: (it) => openCard(it, store, router, () => renderOrbit(root, store, router, routeParams(level))),
+      followUp: store.decisionsEnabled ? () => followUp(store.decisions, ids).open
+        .map(a => ({ ...a, itemName: nameOf(a.item_id), stateLabel: a.action_due ? dueAr(a) : STATE[a.state] })) : null,
+      minutes: store.decisionsEnabled ? () => {
+        const made = (store.decisions || []).filter(d => ids.has(String(d.item_id)) && String(d.decided_at || '') >= since);
+        const names = new Map(m.items.map(i => [String(i.id), i.name]));
+        return { count: made.length, text: minutesText({ title, date: new Date().toLocaleDateString('ar-SA-u-nu-latn'), decisions: made, names }) };
+      } : null
+    });
+  };
+  root.querySelector('#ob-meeting')?.addEventListener('click', startMeeting);
+  if (params.meet) startMeeting();
+  bindDoneToggles(root, store, () => renderOrbit(root, store, router, params));
   root.querySelector('#ob-stages')?.addEventListener('click', () =>
     openStagesEditor(store, () => renderOrbit(root, store, router, routeParams(level))));
   animateIn(root);
 }
 
+/* ─── الفلاتر (v6.14) ─── */
+function mountFilters(root, store, router, all, m, level) {
+  const host = root.querySelector('#ob-filters');
+  if (!host || !all.items.length) return;
+  const cnt = (fn) => all.items.filter(fn).length;
+  const groups = [
+    { key: 'importance', label: 'الأهمية', options: [3, 2, 1].map(v => ({ value: String(v), label: ORBIT.importance[v], count: cnt(i => i.importance === v) })) },
+    { key: 'stage', label: 'المحطة', options: ORBIT.stages.map(s => ({ value: s.key, label: s.label, count: cnt(i => i.stage === s.key) })) },
+    { key: 'kind', label: 'النوع', options: [
+      { value: 'projects', label: 'مشاريع', count: cnt(i => i.tb === 'projects') },
+      { value: 'initiatives', label: 'مبادرات', count: cnt(i => i.tb === 'initiatives') }] }
+  ];
+  if (store.brandsEnabled && store.brands.length) {
+    groups.push({ key: 'brand', label: 'البراند', options: [
+      ...store.brands.map(b => ({ value: String(b.id), label: b.name, dot: b.color || null, count: cnt(i => String(i.raw?.brand_id) === String(b.id)) }))
+        .filter(o => o.count),
+      { value: '_none', label: 'بلا براند', count: cnt(i => !i.raw?.brand_id) }] });
+  }
+  const flags = [
+    { key: 'decision', label: 'ينتظر قراراً', tone: 'decision', count: all.decisions.length },
+    { key: 'late', label: 'متأخرة الوقوف', tone: 'danger', count: all.late },
+    { key: 'critical', label: 'مهام حرجة متأخرة', tone: 'danger', count: cnt(i => i.criticalLate > 0) },
+    { key: 'estimated', label: 'محطة مقدّرة', count: cnt(i => i.estimated) },
+    { key: 'noPlan', label: 'بلا خطة', count: cnt(i => !i.planId) }
+  ].filter(f => f.count || obFilter.flags[f.key]);
+  const fp = renderFilterPanel(host, {
+    id: 'orbit', state: obFilter, groups, flags,
+    search: { placeholder: 'ابحث باسم المبادرة أو القرار…' },
+    onChange: (st) => { saveFilter('orbit', st); renderOrbit(root, store, router, routeParams(level)); }
+  });
+  fp.setCount(m.items.length, all.items.length, 'مبادرة');
+}
+
 /* ─── المستوى من الرابط ─── */
-function resolveLevel(store, p) {
+export function resolveLevel(store, p) {
   const councils = store.councils;
   const single = councils.length === 1;
   if (p.pf && p.c) return { type: 'portfolio', councilId: p.c, portfolioId: p.pf };
@@ -98,7 +185,7 @@ function resolveLevel(store, p) {
   if (single) return { type: 'council', councilId: councils[0].id };
   return { type: 'all' };
 }
-function levelTitle(store, lv) {
+export function levelTitle(store, lv) {
   if (lv.type === 'all') return 'مدار المحفظة · كل المسارات';
   const c = store.councils.find(x => x.id === lv.councilId);
   if (lv.type === 'council') return c?.name_ar || '';
@@ -107,11 +194,11 @@ function levelTitle(store, lv) {
 }
 function crumbs(store, lv) {
   const out = [];
-  if (store.councils.length > 1) out.push(lv.type === 'all' ? '<span class="on">المكتب الأم</span>' : '<a href="#orbit">المكتب الأم</a>');
+  if (store.councils.length > 1) out.push(lv.type === 'all' ? '<span class="on">المكتب الأم</span>' : `<a href="#orbit${fqs().replace('&', '?')}">المكتب الأم</a>`);
   if (lv.type !== 'all') {
     const c = store.councils.find(x => x.id === lv.councilId);
     out.push(lv.type === 'council' ? `<span class="on">${escapeText(c?.name_ar || '')}</span>`
-      : `<a href="#orbit?c=${encodeURIComponent(lv.councilId)}">${escapeText(c?.name_ar || '')}</a>`);
+      : `<a href="#orbit?c=${encodeURIComponent(lv.councilId)}${fqs()}">${escapeText(c?.name_ar || '')}</a>`);
   }
   if (lv.type === 'portfolio') out.push(`<span class="on">${escapeText(levelTitle(store, lv))}</span>`);
   return out.join('<span class="sep">‹</span>');
@@ -127,9 +214,23 @@ function arcPath(r1, r2, a1, a2) {
        + `L${x3.toFixed(1)} ${y3.toFixed(1)} A${r1} ${r1} 0 ${large} 0 ${x4.toFixed(1)} ${y4.toFixed(1)}Z`;
 }
 
+/* v6.14: زاوية القطاع بحجم مبادراته، والقطاع الفارغ شريحة رفيعة لا نصف القرص */
+function sectorAngles(m) {
+  const n = m.sectors.length;
+  if (!n) return [];
+  const count = new Map(m.sectors.map(s => [s.id, 0]));
+  for (const it of m.items) count.set(it.sector, (count.get(it.sector) || 0) + 1);
+  const total = m.items.length;
+  const minShare = n === 1 ? 1 : Math.min(0.12, 0.5 / n);
+  const raw = m.sectors.map(s => total ? Math.max(count.get(s.id) / total, minShare) : 1 / n);
+  const sum = raw.reduce((a, b) => a + b, 0);
+  let a = 0;
+  return raw.map(r => { const a1 = a; a += (r / sum) * 2 * Math.PI; return [a1, a]; });
+}
+
 function dialSvg(m, isOwner) {
   const n = Math.max(1, m.sectors.length);
-  const span = (2 * Math.PI) / n;
+  const angles = sectorAngles(m);
   const gap = n > 1 ? 0.025 : 0;
   const neckIdx = m.neck ? ORBIT.stages.findIndex(s => s.key === m.neck.stage) : -1;
   const parts = [];
@@ -141,7 +242,7 @@ function dialSvg(m, isOwner) {
   });
   /* القطاعات + طوق الحِمل + الأسماء */
   m.sectors.forEach((s, i) => {
-    const a1 = i * span + gap, a2 = (i + 1) * span - gap;
+    const a1 = angles[i][0] + gap, a2 = angles[i][1] - gap;
     const iso = isolated && isolated !== s.id ? ' dim' : '';
     parts.push(`<path class="ob-sector${iso}" data-sector="${escapeAttr(s.id)}" d="${arcPath(G.waitIn, RING_OUT, a1, a2)}" style="--c:${escapeAttr(s.color)}"/>`);
     const load = Math.min(1, s.open / s.wip);
@@ -171,14 +272,29 @@ function dialSvg(m, isOwner) {
     const k = `${sectorIdx.get(it.sector)}|${ring}`;
     (cells.get(k) || cells.set(k, []).get(k)).push(it);
   }
-  for (const [k, list] of cells) {
+  for (const [k, full] of cells) {
     const [si, ring] = k.split('|').map(Number);
-    const a1 = si * span + gap * 2, a2 = (si + 1) * span - gap * 2;
+    const a1 = angles[si][0] + gap * 2, a2 = angles[si][1] - gap * 2;
     const rIn = ring < 0 ? G.waitIn : G.ringIn + G.ringW * ring;
     const rW = ring < 0 ? G.waitOut - G.waitIn : G.ringW;
-    list.sort((x, y) => y.importance - x.importance || y.days - x.days);
-    const rows = Math.min(3, Math.max(1, Math.ceil(list.length * 22 / ((a2 - a1) * (rIn + rW / 2)))));
-    const perRow = Math.ceil(list.length / rows);
+    full.sort((x, y) => y.importance - x.importance || y.days - x.days);
+    /* السعة: نقاط لا تتراكب. الزائد يُجمع في فقاعة عدد تفتح قائمته */
+    const maxRows = Math.max(1, Math.floor(rW / 17));
+    const perRowCap = Math.max(1, Math.floor((a2 - a1) * (rIn + rW / 2) / 21));
+    const cap = maxRows * perRowCap;
+    const list = full.length > cap ? full.slice(0, cap - 1) : full;
+    const rest = full.slice(list.length);
+    const rows = Math.min(maxRows, Math.max(1, Math.ceil((list.length + (rest.length ? 1 : 0)) / perRowCap)));
+    const perRow = Math.ceil((list.length + (rest.length ? 1 : 0)) / rows);
+    if (rest.length) {
+      const j = list.length, row = Math.floor(j / perRow), col = j % perRow;
+      const inRow = Math.min(perRow, list.length + 1 - row * perRow);
+      const [x, y] = polar(rIn + rW * (row + 0.5) / rows, a1 + (a2 - a1) * (col + 0.5) / inRow);
+      const iso = isolated && isolated !== m.sectors[si]?.id ? ' dim' : '';
+      parts.push(`<g class="ob-cluster${iso}" data-cluster="${escapeAttr(k)}" tabindex="0" role="button"
+        aria-label="${rest.length} مبادرات أخرى، اعرضها" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+        <rect x="-15" y="-9" width="30" height="18" rx="9"/><text text-anchor="middle" dy="4">+${rest.length}</text></g>`);
+    }
     list.forEach((it, j) => {
       const row = Math.floor(j / perRow), col = j % perRow;
       const inRow = Math.min(perRow, list.length - row * perRow);
@@ -208,7 +324,7 @@ function dialSvg(m, isOwner) {
 }
 
 function sectorColor(m, it) { return m.sectors.find(s => s.id === it.sector)?.color || '#8B6914'; }
-function stageLabel(k) { return ORBIT.stages.find(s => s.key === k)?.label || k; }
+export function stageLabel(k) { return ORBIT.stages.find(s => s.key === k)?.label || k; }
 function dotA11y(it) {
   if (it.decision) return `ينتظر قراراً منذ ${daysAr(it.decisionDays)}`;
   return `${stageLabel(it.stage)}${it.estimated ? ' (مقدّرة)' : ''}، واقفة ${daysAr(it.days)}، أهمية ${ORBIT.importance[it.importance]}${it.criticalLate ? `، ${it.criticalLate} مهام حرجة متأخرة` : ''}`;
@@ -227,12 +343,90 @@ function legendHtml(m) {
       <span><i class="sz s1"></i>عادية</span><span><i class="sz s2"></i>مهمة</span><span><i class="sz s3"></i>حرجة</span></div>
     <div class="ob-lg-group"><b>الطوق الخارجي</b><span>امتلاء حدّ العمل الجاري؛ يحمرّ عند التجاوز</span></div>
     <div class="ob-lg-group"><b>المحطات من الداخل</b><span>${ORBIT.stages.map(s => s.label).join(' ‹ ')}</span></div>
-    <div class="ob-lg-group ob-lg-sum">
-      <span><b class="tnum">${m.items.length}</b> مبادرة</span>
-      <span><b class="tnum">${m.late}</b> متأخرة الوقوف</span>
-      <span><b class="tnum">${m.items.filter(i => i.estimated).length}</b> محطتها مقدّرة</span>
-    </div>
     <p class="ob-hint">اضغط اسم القطاع لعزله، واضغطه ثانيةً للدخول إلى مستواه. اضغط نقطة لبطاقتها.</p>`;
+}
+
+/* شريط أرقام علوي: يقرأه المدير قبل القرص */
+function kpisHtml(all, m, canEdit) {
+  const est = all.items.filter(i => i.estimated).length;
+  const k = (n, label, tone = '', act = '') => `<div class="ob-kpi ${tone}"${act}><b class="tnum">${n}</b><span>${label}</span></div>`;
+  return `<div class="ob-kpis">
+    ${k(m.filtered ? `${m.items.length}<small>/${all.items.length}</small>` : all.items.length, 'مبادرة')}
+    ${k(m.decisions.length, 'ينتظر قراراً', m.decisions.length ? 'decision' : '')}
+    ${k(m.late, 'متأخرة الوقوف', m.late ? 'danger' : '')}
+    ${k(all.overWip.length, 'تجاوز حدّ العمل', all.overWip.length ? 'danger' : '')}
+    ${est ? `<div class="ob-kpi est"><b class="tnum">${est}</b><span>محطتها مقدّرة</span>
+      ${canEdit ? '<button class="btn sm primary" id="ob-classify">صنّف المحطات</button>' : ''}</div>` : ''}
+  </div>`;
+}
+
+/* قائمة الفقاعة: المبادرات التي لم تتسع لها الخلية */
+function openList(items, title, level, onPick) {
+  document.querySelector('.ob-card-bg')?.remove();
+  const bg = document.createElement('div');
+  bg.className = 'ob-card-bg';
+  bg.innerHTML = `<article class="ob-card ob-cluster-list" role="dialog" aria-modal="true" aria-label="${escapeAttr(title)}">
+    <header><div><h3>${escapeText(title)}</h3></div><button class="btn-icon" data-close aria-label="إغلاق">✕</button></header>
+    <div class="ob-list">${items.map(i => rowHtml(i, i.decision ? 'decision' : 'days', level)).join('')}</div></article>`;
+  document.body.appendChild(bg);
+  const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+  bg.querySelector('[data-close]').addEventListener('click', close);
+  bg.querySelector('[data-close]').focus();
+  bg.querySelectorAll('[data-item]').forEach(b => b.addEventListener('click', () => {
+    const it = items.find(x => x.id === b.dataset.item);
+    close(); if (it) onPick(it);
+  }));
+}
+
+/* تصنيف سريع: تسجيل محطة كل مبادرة مقدّرة دفعة واحدة، فيتوزع القرص على الواقع */
+function openClassifier(items, store, refresh) {
+  document.querySelector('.ob-card-bg')?.remove();
+  const list = items.filter(i => i.estimated)
+    .sort((a, b) => String(a.council?.name_ar).localeCompare(String(b.council?.name_ar), 'ar') || a.name.localeCompare(b.name, 'ar'));
+  const opts = (sel) => ORBIT.stages.map(s => `<option value="${s.key}"${s.key === sel ? ' selected' : ''}>${escapeText(s.label)}</option>`).join('');
+  const bg = document.createElement('div');
+  bg.className = 'ob-card-bg';
+  bg.innerHTML = `<article class="ob-card ob-classify" role="dialog" aria-modal="true" aria-label="تصنيف المحطات">
+    <header><div><p class="ob-card-path">${list.length} مبادرة محطتها مقدّرة من المراحل والخطة</p><h3>صنّف المحطات</h3></div>
+      <button class="btn-icon" data-close aria-label="إغلاق">✕</button></header>
+    <p class="ob-hint">التقدير يضع أغلب المبادرات في المحطة الأولى. اختر المحطة الفعلية لكل مبادرة، أو اضبطها للكل ثم عدّل الاستثناءات.</p>
+    <label class="ob-cl-all">للكل: <select data-all><option value="">اختر…</option>${opts('')}</select></label>
+    <ul class="ob-cl-list">${list.map(i => `<li>
+      <span class="ob-cl-name"><b>${escapeText(i.name)}</b><small>${escapeText([i.council?.name_ar, i.portfolio?.name_ar].filter(Boolean).join(' ‹ '))}</small></span>
+      <select data-cl="${escapeAttr(i.id)}" aria-label="محطة ${escapeAttr(i.name)}">${opts(i.stage)}</select></li>`).join('')}</ul>
+    <footer><button class="btn primary sm" data-save>حفظ المحطات</button><span class="ob-cl-note" data-note></span></footer></article>`;
+  document.body.appendChild(bg);
+  const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  bg.addEventListener('mousedown', (e) => { if (e.target === bg) close(); });
+  bg.querySelector('[data-close]').addEventListener('click', close);
+  bg.querySelector('[data-all]').addEventListener('change', (e) => {
+    if (e.target.value) bg.querySelectorAll('[data-cl]').forEach(sel => { sel.value = e.target.value; });
+  });
+  bg.querySelector('[data-save]').addEventListener('click', async (e) => {
+    const btn = e.target, note = bg.querySelector('[data-note]');
+    btn.disabled = true;
+    let done = 0;
+    try {
+      for (const sel of bg.querySelectorAll('[data-cl]')) {
+        const it = list.find(x => x.id === sel.dataset.cl);
+        note.textContent = `جارٍ الحفظ ${++done} من ${list.length}…`;
+        await store.actUpdate(it.tb, it.raw.id, { orbit_stage: sel.value }, `تصنيف محطة «${it.name}»`);
+      }
+      store.logAudit?.({ action: 'orbit_classify', entity_type: 'orbit',
+        summary_ar: `تصنيف محطات ${list.length} مبادرة دفعة واحدة` }).catch?.(() => {});
+      toastSuccess(`سُجّلت محطات ${list.length} مبادرة`);
+      close(); refresh();
+    } catch (err) {
+      btn.disabled = false; note.textContent = '';
+      if (err.code === 'PROPOSAL_SUBMITTED') { close(); return; }
+      toastError(`حُفظ ${done - 1} ثم تعذّر الباقي: ${err.message}`);
+    }
+  });
 }
 
 function rowHtml(it, mode, level) {
@@ -262,8 +456,8 @@ function wire(root, store, router, m, level) {
     if (isolated === id) {   /* الضغطة الثانية: ادخل المستوى أو ألغِ العزل */
       const s = m.sectors.find(x => x.id === id);
       isolated = null;
-      if (s?.drill) return router.navigate('orbit', s.drill.type === 'council'
-        ? { c: s.drill.councilId } : { c: s.drill.councilId, pf: s.drill.portfolioId });
+      if (s?.drill) return router.navigate('orbit', { ...(s.drill.type === 'council'
+        ? { c: s.drill.councilId } : { c: s.drill.councilId, pf: s.drill.portfolioId }), ...serializeFilters(curF) });
     } else isolated = id;
     renderOrbit(root, store, router, routeParams(level));
   }));
@@ -271,10 +465,24 @@ function wire(root, store, router, m, level) {
     const it = byId.get(el.dataset.item);
     if (it) openCard(it, store, router, () => renderOrbit(root, store, router, routeParams(level)));
   }));
+  const reopen = () => renderOrbit(root, store, router, routeParams(level));
+  root.querySelectorAll('[data-cluster]').forEach(el => act(el, () => {
+    const [si, ring] = el.dataset.cluster.split('|').map(Number);
+    const sec = m.sectors[si];
+    const list = m.items.filter(i => i.sector === sec?.id &&
+      (ring < 0 ? !!i.decision : !i.decision && ORBIT.stages.findIndex(s => s.key === i.stage) === ring))
+      .sort((x, y) => y.importance - x.importance || y.days - x.days);
+    const where = ring < 0 ? 'ينتظر قراراً' : stageLabel(ORBIT.stages[ring]?.key);
+    openList(list, `${sec?.name || ''} · ${where}`, level, (it) => openCard(it, store, router, reopen));
+  }));
+  root.querySelector('#ob-classify')?.addEventListener('click', () =>
+    openClassifier(buildOrbit(store, level).items, store, reopen));
+  root.querySelector('.ob-legend')?.addEventListener('toggle', (e) => { legendOpen = e.target.open; });
   const center = root.querySelector('[data-center]');
   if (center) act(center, () => root.querySelector('#ob-decisions')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth' }));
 }
-const routeParams = (lv) => lv.type === 'all' ? {} : lv.type === 'council' ? { c: lv.councilId } : { c: lv.councilId, pf: lv.portfolioId };
+export const routeParams = (lv, withF = true) => ({ ...(lv.type === 'all' ? {} : lv.type === 'council' ? { c: lv.councilId } : { c: lv.councilId, pf: lv.portfolioId }),
+  ...(withF ? serializeFilters(curF) : {}) });
 
 /* حركة الدخول الواحدة: من المركز إلى المواضع */
 function animateIn(root) {
@@ -308,8 +516,10 @@ function openCard(it, store, router, refresh) {
         <span>آخر مَعلَم مكتمل: <b class="tnum">${escapeText(it.lastMilestone || 'لا يوجد بعد')}</b></span>
         <span class="${it.criticalLate ? 'warn' : ''}">مهام حرجة متأخرة: <b class="tnum">${it.criticalLate}</b></span>
       </div>` : ''}
-      ${it.decision ? `<div class="ob-card-decision"><span>القرار المنتظر · منذ ${daysAr(it.decisionDays)}</span><p>${escapeText(it.decision)}</p></div>` : ''}
+      ${it.decision ? `<div class="ob-card-decision" data-decision-box><span>القرار المنتظر · منذ ${daysAr(it.decisionDays)}</span><p>${escapeText(it.decision)}</p>
+        ${store.canWrite && store.decisionsEnabled ? '<button class="btn sm primary" data-decide-open>✓ اتخذ القرار</button>' : ''}</div>` : ''}
       <section class="ob-card-steps"><h4>الخطوات الثلاث التالية</h4><div data-steps>${it.planId ? '<p class="ob-none">جارٍ القراءة من المخطِّط…</p>' : (pendingPlanFor(it.raw) ? '<p class="ob-none">بانتظار إنشاء الخطة في المخطِّط، ستُربط تلقائياً عند عودتك.</p>' : '<p class="ob-none">لا خطة مربوطة بعد.</p>') + (store.canWrite ? '<button class="btn sm primary" data-create-plan>➕ أنشئ خطة لهذا المشروع</button>' : '')}</div></section>
+      ${store.decisionsEnabled ? `<section class="ob-card-hist"><h4>سجل القرارات</h4><div data-hist>${historyHtml(historyOf(store.decisions, it.id), store.canWrite)}</div></section>` : ''}
       ${canEdit ? `
       <form class="ob-card-edit" data-edit>
         <label>المحطة<select name="orbit_stage">${ORBIT.stages.map(s => `<option value="${s.key}"${s.key === it.stage && !it.estimated ? ' selected' : ''}>${s.label}</option>`).join('')}${it.estimated ? '<option value="" selected>غير محددة</option>' : ''}</select></label>
@@ -334,6 +544,24 @@ function openCard(it, store, router, refresh) {
   });
   bg.querySelector('[data-plan]')?.addEventListener('click', () => openInPlanner(it.planId));
   bg.querySelector('[data-create-plan]')?.addEventListener('click', () => { createPlanFor(store, it.raw); close(); });
+
+  /* v6.7: اتخاذ القرار من البطاقة نفسها */
+  const box = bg.querySelector('[data-decision-box]');
+  const keep = box?.innerHTML;
+  const openDecide = () => {
+    box.innerHTML = `<span>القرار المنتظر · منذ ${daysAr(it.decisionDays)}</span>` + decideFormHtml(it.decision);
+    bindDecideForm(box.querySelector('[data-decide]'), store, it, {
+      onDone: () => { close(); refresh(); },
+      onCancel: () => { box.innerHTML = keep; box.querySelector('[data-decide-open]')?.addEventListener('click', openDecide); }
+    });
+  };
+  box?.querySelector('[data-decide-open]')?.addEventListener('click', openDecide);
+  const hist = bg.querySelector('[data-hist]');
+  const bindHist = () => bindDoneToggles(hist, store, () => {
+    hist.innerHTML = historyHtml(historyOf(store.decisions, it.id), store.canWrite);
+    bindHist(); refresh();
+  });
+  if (hist) bindHist();
 
   if (it.planId && store.adapter.getPlan) {
     store.adapter.getPlan(it.planId).then(plan => {

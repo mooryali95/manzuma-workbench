@@ -11,6 +11,8 @@
 import { buildMatrix, matrixVerdict, cellTasks, arCount, OTHER } from '../matrix-model.js';
 import { pathOf, nodeLabel, isUnder, taskKey, todayISO, LEVEL } from '../tasks-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { parseFilters, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
+let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق التنقل داخل المصفوفة */
 
 const plans = { cache: new Map(), busy: null };
 const ST_LABEL = { red: 'متعثر', amber: 'تأخر بسيط', green: 'يسير', done: 'اكتمل', idle: 'لم يبدأ' };
@@ -33,7 +35,8 @@ function councilOf(H, key) { return pathOf(H.nodes, key).find(n => n.level === '
 function itemRows(store, filter) {
   const H = store.hierarchy;
   const open = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
-  return H.list.filter(n => n.level === 'item' && filter(n)).map(n => {
+  const fOn = activeCount(curF) > 0;
+  return H.list.filter(n => n.level === 'item' && filter(n) && (!fOn || matchItem(store, H, n, curF))).map(n => {
     const p = pathOf(H.nodes, n.key);
     const concept = p.find(x => x.kind === 'concept');
     return {
@@ -48,6 +51,7 @@ function itemRows(store, filter) {
 /* ─── الرسم ───────────────────────────────────────────────────── */
 export function renderMatrix(root, store, router, params = {}) {
   const H = store.hierarchy;
+  curF = parseFilters(params);
   const council = params.c ? H.nodes.get('council:' + params.c) : null;
   const brand = params.b ? H.nodes.get('brand:' + params.b) : null;
   const planIds = H.list.filter(n => n.level === 'item' && n.planId &&
@@ -64,6 +68,14 @@ export function renderMatrix(root, store, router, params = {}) {
   }
   if (council || brand) renderGrid(root, store, router, params, council, brand);
   else renderTop(root, store, router);
+  const fields = council ? ['pf', 'b', 'e', 'k', 's'] : brand ? ['c', 'pf', 'e', 'k', 's'] : ['c', 'pf', 'b', 'e', 'k', 's'];
+  const anchor = root.querySelector('.mx-verdict');
+  if (anchor) {
+    anchor.insertAdjacentHTML('beforebegin', filterBarHtml(store, curF, { fields }));
+    bindFilterBar(root, curF, (nf) => router.navigate('matrix', {
+      ...(council ? { c: council.id } : brand ? { b: brand.id } : {}), ...serializeFilters(nf) }));
+    restoreSearchFocus(root);
+  }
   bindShell(root, store, router, planIds);
 }
 
@@ -106,7 +118,7 @@ function verdictHtml(v) {
 function renderTop(root, store, router) {
   const H = store.hierarchy;
   const today = todayISO();
-  const councils = H.list.filter(n => n.level === 'council');
+  const councils = H.list.filter(n => n.level === 'council' && (!curF.c.length || curF.c.includes(String(n.id))));
   const allRows = itemRows(store, () => true);
   const all = buildMatrix(allRows, { today });
   const per = councils.map(c => {
@@ -143,7 +155,7 @@ function renderTop(root, store, router) {
     <p class="tk-sub sm">العنصر «متعثر» إن كان فيه مسار أحمر واحد على الأقل. اضغط أي مجلس لرؤية عناصره ومساراته.</p>`;
 
   root.querySelectorAll('[data-go]').forEach(tr => {
-    const go = () => router.navigate('matrix', { c: tr.dataset.go });
+    const go = () => router.navigate('matrix', { c: tr.dataset.go, ...serializeFilters({ ...curF, c: [] }) });
     tr.addEventListener('click', go);
     tr.addEventListener('keydown', (e) => { if (e.key === 'Enter') go(); });
   });
@@ -158,7 +170,7 @@ function renderGrid(root, store, router, params, council, brand) {
   const withPlan = m.rows.filter(r => r.hasPlan);
   const noPlan = m.rows.filter(r => !r.hasPlan);
   const [selRow, selCol] = (params.cell || '').split('|');
-  const base = council ? { c: council.id } : { b: brand.id };
+  const base = { ...(council ? { c: council.id } : { b: brand.id }), ...serializeFilters(curF) };
 
   const cellBtn = (r, col) => {
     const c = r.cells[col.key];

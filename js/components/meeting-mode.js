@@ -1,5 +1,5 @@
 /**
- * components/meeting-mode.js (v6.8)
+ * components/meeting-mode.js (v6.8، v6.8.3 متابعة التكليفات والمحضر)
  * وضع اجتماع المجلس: عرض متتابع بملء الشاشة يغني عن تجهيز عرض تقديمي.
  * الشريحة الأولى حكم المستوى، ثم شريحة لكل قطاع، ثم خلاصة القرارات المطلوبة.
  * التنقل: الأسهم أو المسافة أو النقر · Esc للخروج. سمة فاتحة.
@@ -11,11 +11,14 @@ import { escapeText, escapeAttr } from '../utils.js';
 
 const stageLabel = (k) => ORBIT.stages.find(s => s.key === k)?.label || k;
 
-export function openMeeting(m, { title, isOwner, onOpenItem }) {
+export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }) {
+  /* v6.8.3: التكليفات المفتوحة أول الاجتماع، والمحضر آخره (حين يتوفر سجل القرارات) */
   const slides = [
     { kind: 'cover' },
+    ...(followUp && followUp().length ? [{ kind: 'follow' }] : []),
     ...meetingSlides(m).map(s => ({ kind: 'sector', s })),
-    { kind: 'decisions' }
+    { kind: 'decisions' },
+    ...(minutes ? [{ kind: 'minutes' }] : [])
   ];
   let i = 0;
   const el = document.createElement('div');
@@ -61,6 +64,24 @@ export function openMeeting(m, { title, isOwner, onOpenItem }) {
           ${kpi('تجاوز حدّ العمل', m.overWip.length, m.overWip.length ? 'late' : '')}
         </div></div>`;
     }
+    if (sl.kind === 'follow') {
+      const acts = followUp();
+      return `<div class="mt-sector">
+        <header><h2>متابعة تكليفات الاجتماعات السابقة</h2><span class="mt-sub">${acts.length} مفتوح، الأقرب موعداً أولاً</span></header>
+        <div class="mt-list wide">${acts.map(a => `
+          <button class="mt-row" data-item="${escapeAttr(a.item_id)}">
+            <span class="mt-row-name">${escapeText(a.action)}</span>
+            <span class="mt-row-meta">${escapeText(a.itemName || '')}${a.action_owner ? ` · ${escapeText(a.action_owner)}` : ''} · <b class="${a.state === 'overdue' ? 'late' : ''}">${escapeText(a.stateLabel)}</b></span>
+          </button>`).join('')}</div></div>`;
+    }
+    if (sl.kind === 'minutes') {
+      const mn = minutes();
+      return `<div class="mt-sector">
+        <header><h2>محضر الاجتماع</h2><span class="mt-sub">${mn.count ? `${mn.count} قرار سُجّل في هذا الاجتماع` : 'لم يُسجَّل قرار بعد'}</span></header>
+        ${mn.count ? `<pre class="mt-minutes">${escapeText(mn.text)}</pre>
+          <p><button class="btn primary" data-copy>📋 نسخ المحضر</button></p>`
+          : '<p class="mt-empty">افتح أي مبادرة من شريحة القرارات واضغط «اتخاذ القرار» ليُسجَّل هنا.</p>'}</div>`;
+    }
     if (sl.kind === 'decisions') {
       return `<div class="mt-sector">
         <header><h2>القرارات المطلوبة في هذا الاجتماع</h2><span class="mt-sub">${m.decisions.length ? `${m.decisions.length} قرار، الأقدم أولاً` : ''}</span></header>
@@ -104,8 +125,12 @@ export function openMeeting(m, { title, isOwner, onOpenItem }) {
     el.querySelector('[data-prev]').onclick = () => go(-1);
     el.querySelector('[data-next]').onclick = () => go(1);
     el.querySelectorAll('[data-item]').forEach(b => b.onclick = () => {
-      const it = m.items.find(x => x.id === b.dataset.item);
+      const it = m.items.find(x => String(x.id) === b.dataset.item);
       if (it && onOpenItem) onOpenItem(it);
+    });
+    el.querySelector('[data-copy]')?.addEventListener('click', async (e) => {
+      try { await navigator.clipboard.writeText(minutes().text); e.target.textContent = '✓ نُسخ'; }
+      catch { e.target.textContent = 'تعذّر النسخ، حدّد النص وانسخه'; }
     });
     el.querySelector('[data-next]:not([disabled])')?.focus();
   };

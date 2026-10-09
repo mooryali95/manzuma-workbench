@@ -64,12 +64,12 @@ export function buildHierarchy(full, councils = []) {
   }
   for (const c of (f.concepts || []).filter(x => x.is_active !== false)) {
     const pk = c.portfolio_id && nodes.has('portfolio:' + c.portfolio_id) ? 'portfolio:' + c.portfolio_id : councilKey(c.council_id);
-    add({ key: 'concept:' + c.id, level: 'concept', kind: 'concept', id: c.id, name: c.name, parentKey: pk });
+    add({ key: 'concept:' + c.id, level: 'concept', kind: 'concept', id: c.id, name: c.name || c.name_ar || '', parentKey: pk });
   }
   const items = [];
   for (const tb of ITEM_TABLES) {
     for (const i of (f[tb] || []).filter(x => x.is_active !== false)) {
-      items.push(add({ key: 'item:' + i.id, level: 'item', kind: KIND_OF[tb], table: tb, id: i.id, name: i.name,
+      items.push(add({ key: 'item:' + i.id, level: 'item', kind: KIND_OF[tb], table: tb, id: i.id, name: i.name || i.name_ar || '',
         brandId: i.brand_id || null, entityId: i.entity_id || null, planId: i.planner_project_id || null,
         raw: i, parentKey: null }));
     }
@@ -179,3 +179,53 @@ export function nearPlanTasks(plan, now = Date.now(), days = 7) {
 
 /* اسم المبادرة المتولدة: «البراند – الجهة» */
 export const brandInitiativeName = (brandName, entityName) => `${brandName} – ${entityName}`;
+
+/* ─── v6.14: فهم الموعد والمسؤول من نص الالتقاط ──────────────────
+   «غداً»، «بعد غد»، «بعد ٣ أيام»، «الأحد» (القادم)، «الأسبوع القادم»، «اليوم»
+   و«@أحمد» للمسؤول. تعيد النص بعد حذف ما فُهم، فلا يتكرر في العنوان. */
+const WEEKDAYS = [
+  ['الاحد', 'الأحد'], ['الاثنين', 'الإثنين'], ['الثلاثاء', 'الثلاثا'], ['الاربعاء', 'الأربعاء'],
+  ['الخميس'], ['الجمعه', 'الجمعة'], ['السبت']
+];
+const toLatinDigits = (s) => String(s).replace(/[٠-٩]/g, d => '٠١٢٣٤٥٦٧٨٩'.indexOf(d));
+
+export function parseCapture(text, now = Date.now()) {
+  let s = ' ' + toLatinDigits(String(text || '')) + ' ';
+  let due = null, assignee = null;
+  const at = (days) => todayISO(now + days * 86400000);
+  const take = (re, fn) => {
+    if (due) return;
+    const m = s.match(re);
+    if (!m) return;
+    due = fn(m);
+    s = s.replace(m[0], ' ');
+  };
+  const pre = '(?:\\s(?:في|يوم|موعدها|قبل)\\s*)?';
+  take(new RegExp(pre + '\\sبعد\\s+(\\d{1,3})\\s*(?:يوم|أيام|ايام|يوما|يوماً)(?=\\s)'), m => at(Number(m[1])));
+  take(new RegExp(pre + '\\sبعد\\s+يومين(?=\\s)'), () => at(2));
+  take(new RegExp(pre + '\\sبعد\\s+(?:غد|غدا|غداً|بكرة|بكره)(?=\\s)'), () => at(2));
+  take(new RegExp(pre + '\\s(?:غدا|غداً|بكرة|بكره)(?=[\\s،,.])'), () => at(1));
+  take(new RegExp(pre + '\\s(?:الأسبوع|الاسبوع)\\s+(?:القادم|الجاي|المقبل)(?=\\s)'), () => at(7));
+  take(new RegExp(pre + '\\sاليوم(?=[\\s،,.])'), () => at(0));
+  if (!due) {
+    const names = WEEKDAYS.flat().map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    take(new RegExp(pre + '\\s(' + names + ')(?:\\s+(?:القادم|الجاي|المقبل))?(?=[\\s،,.])'), m => {
+      const idx = WEEKDAYS.findIndex(ws => ws.includes(m[1]));
+      const d = new Date(now).getDay();
+      return at(((idx - d + 7) % 7) || 7);
+    });
+  }
+  const a = s.match(/\s@([^\s،,.@]{2,30})/);
+  if (a) { assignee = a[1].replace(/_/g, ' '); s = s.replace(a[0], ' '); }
+  return { text: s.replace(/\s+/g, ' ').replace(/[\s،,]+$/, '').trim(), due, assignee };
+}
+
+/* تأجيل: غداً · بعد يومين · الأحد القادم (بداية أسبوع العمل) · بعد أسبوع */
+export function postponeTo(kind, now = Date.now()) {
+  const at = (days) => todayISO(now + days * 86400000);
+  if (kind === 'tomorrow') return at(1);
+  if (kind === '2d') return at(2);
+  if (kind === 'sunday') { const d = new Date(now).getDay(); return at(((0 - d + 7) % 7) || 7); }
+  if (kind === 'week') return at(7);
+  return null;
+}

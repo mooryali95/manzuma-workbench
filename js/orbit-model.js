@@ -98,10 +98,10 @@ export function toInitiative(raw, ctx, now = Date.now()) {
    التعادل: الأكثر مبادرات، ثم الأسبق في التدفق (لأن المنبع يحبس ما بعده). */
 export function bottleneck(items) {
   const keys = stageKeys(), last = finalStage();
-  const acc = new Map(keys.map(k => [k, { stage: k, days: 0, count: 0 }]));
+  const acc = new Map(keys.map(k => [k, { stage: k, days: 0, count: 0, max: 0 }]));
   for (const it of items) {
     if (it.decision || it.stage === last) continue;
-    const a = acc.get(it.stage); a.days += it.days; a.count++;
+    const a = acc.get(it.stage); a.days += it.days; a.count++; a.max = Math.max(a.max, it.days);
   }
   const ranked = [...acc.values()].filter(a => a.count)
     .sort((x, y) => y.days - x.days || y.count - x.count
@@ -109,10 +109,12 @@ export function bottleneck(items) {
   return ranked[0] || null;
 }
 
-/* بناء نموذج القرص لمستوى معيّن */
-export function buildOrbit(store, level, now = Date.now()) {
+/* بناء نموذج القرص لمستوى معيّن.
+   filter (اختياري، v6.14): دالة تُبقي المبادرات المطابقة فقط في القرص والقوائم والعنق.
+   حِمل القطاع (حدّ العمل الجاري) يُحسب دائماً على الكل، لأنه قيد حقيقي لا يتغير بالفلترة. */
+export function buildOrbit(store, level, now = Date.now(), filter = null) {
   const councils = store.councils;
-  const items = [];
+  let items = [];
   const sectors = new Map();
   const addSector = (s) => { if (!sectors.has(s.id)) sectors.set(s.id, { ...s, open: 0 }); return s.id; };
 
@@ -176,6 +178,8 @@ export function buildOrbit(store, level, now = Date.now()) {
 
   const last = finalStage();
   for (const it of items) if (it.stage !== last) sectors.get(it.sector).open++;
+  const total = items.length;
+  if (filter) items = items.filter(filter);
   const sectorList = [...sectors.values()];
   const decisions = items.filter(i => i.decision).sort((a, b) => b.decisionDays - a.decisionDays);
   const longest = items.filter(i => !i.decision && i.stage !== last)
@@ -189,7 +193,7 @@ export function buildOrbit(store, level, now = Date.now()) {
     neckSector = top ? sectorList.find(s => s.id === top[0]) : null;
   }
   return {
-    level, sectors: sectorList, items, decisions, longest, neck, neckSector,
+    level, sectors: sectorList, items, total, filtered: !!filter, decisions, longest, neck, neckSector,
     overWip: sectorList.filter(s => s.open > s.wip),
     late: items.filter(i => !i.decision && i.stage !== last && ageBand(i.days) === 'late').length
   };
@@ -198,14 +202,17 @@ export function buildOrbit(store, level, now = Date.now()) {
 /* جملة الحكم أعلى الصفحة */
 export function verdict(m, isOwner = true) {
   const stageLabel = (k) => ORBIT.stages.find(s => s.key === k)?.label || k;
-  if (!m.items.length) return 'لا مبادرات في هذا المستوى بعد.';
+  if (!m.items.length) return m.filtered ? 'لا مبادرات تطابق الفلاتر الحالية.' : 'لا مبادرات في هذا المستوى بعد.';
   const parts = [];
   if (m.decisions.length) {
     const who = isOwner ? 'تنتظرك' : 'تنتظر قرار المكتب الأم';
     parts.push(`${m.decisions.length} ${m.decisions.length === 1 ? 'قرار' : 'قرارات'} ${who}، أقدمها ${m.decisions[0].decisionDays ? 'منذ ' + daysAr(m.decisions[0].decisionDays) : 'من اليوم'}`);
   }
   if (m.neck && m.neck.days > 0) {
-    parts.push(`العنق في «${stageLabel(m.neck.stage)}»${m.neckSector ? ` لدى «${m.neckSector.name}»` : ''} بمجموع وقوف ${daysAr(m.neck.days)}`);
+    /* v6.14: المتوسط والأقدم يُقرآن أسرع من مجموع الأيام */
+    const n = m.neck.count, avg = Math.round(m.neck.days / n);
+    parts.push(`العنق في «${stageLabel(m.neck.stage)}»${m.neckSector ? ` لدى «${m.neckSector.name}»` : ''}: `
+      + (n === 1 ? `مبادرة واقفة ${daysAr(m.neck.days)}` : `${n} مبادرات بمتوسط وقوف ${daysAr(avg)}، أقدمها ${daysAr(m.neck.max)}`));
   }
   if (m.overWip.length) parts.push(`${m.overWip.map(s => `«${s.name}»`).join(' و')} ${m.overWip.length > 1 ? 'تجاوزت' : 'تجاوز'} حدّ العمل الجاري`);
   if (!parts.length) return 'المحفظة تتحرك بلا اختناق ظاهر.';

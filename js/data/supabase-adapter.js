@@ -24,7 +24,7 @@
 import { DataAdapter } from './adapter.js';
 import { SUPABASE } from '../../config.js';
 
-const SUPABASE_ESM = 'https://esm.sh/@supabase/supabase-js@2.45.4';
+const SUPABASE_ESM = 'https://esm.sh/@supabase/supabase-js@2.117.2';   /* v6.18: مفاتيح المرور تتطلب ≥ 2.105 */
 
 /* In-app table → DB table (1:1 tables) */
 const TBL = {
@@ -39,6 +39,7 @@ const TBL = {
   baselines:          'wb_baselines',
   concepts:           'wb_concepts',
   councils:           'wb_councils',   /* v6.1 */
+  decisions:          'wb_decisions',   /* v6.7 */
   brands:             'wb_brands',     /* v6.10 */
   tasks:              'wb_tasks'       /* v6.10: مهام عارضة شخصية (RLS بالمالك) */
 };
@@ -67,6 +68,7 @@ export class SupabaseAdapter extends DataAdapter {
     const c = this.client;
     const councilsP = c.from('wb_councils').select('*').order('sort_order');   /* بالتوازي */
     const stagesP = c.from('wb_orbit_stages').select('*').order('sort_order');  /* v6.4 */
+    const decisionsP = c.from('wb_decisions').select('*').order('decided_at', { ascending:false }).limit(1000);  /* v6.7 */
     /* v6.10: البراندات والمهام — اختيارية حتى يُطبَّق ترحيلها */
     const brandsP = c.from('wb_brands').select('*').eq('is_active', true).order('sort_order');
     const tasksP  = c.from('wb_tasks').select('*').order('created_at', { ascending:false }).limit(1000);
@@ -99,6 +101,8 @@ export class SupabaseAdapter extends DataAdapter {
     this.hasCouncils = !councils.error;
     const stages = await stagesP;
     this.hasStages = !stages.error;
+    const decisions = await decisionsP;
+    this.hasDecisions = !decisions.error;
     const brands = await brandsP;
     this.hasBrands = !brands.error;
     const tasks = await tasksP;
@@ -123,6 +127,7 @@ export class SupabaseAdapter extends DataAdapter {
       baselines:          baselines.data || [],
       councils:           this.hasCouncils ? (councils.data || []) : undefined,
       orbit_stages:       this.hasStages ? (stages.data || []) : undefined,
+      decisions:          this.hasDecisions ? (decisions.data || []) : undefined,
       brands:             this.hasBrands ? (brands.data || []) : undefined,
       tasks:              this.hasTasks ? (tasks.data || []) : undefined
     };
@@ -261,11 +266,52 @@ export class SupabaseAdapter extends DataAdapter {
     return true;
   }
 
+  /* ─── سجل القرارات (v6.7): اتخاذ القرار ذرّياً في القاعدة ─── */
+  async recordDecision(_tb, itemId, d) {
+    const { data, error } = await this.client.rpc('wb_record_decision', {
+      p_item: String(itemId), p_outcome: d.outcome,
+      p_action: d.action || null, p_owner: d.owner || null, p_due: d.due || null
+    });
+    if (error) throw error;
+    return Array.isArray(data) ? data[0] : data;
+  }
+
   /* ─── صلاحيات المجالس (v6.2) ─── */
   async listCouncilAccess() {
-    const { data, error } = await this.client.from('wb_council_access').select('user_id, council_id');
+    /* v6.18: مع دور المجلس؛ قبل الترحيل يُرجع المجالس فقط */
+    let { data, error } = await this.client.from('wb_council_access').select('user_id, council_id, role');
+    if (error) {
+      ({ data, error } = await this.client.from('wb_council_access').select('user_id, council_id'));
+      if (error) throw error;
+      this.permissionsV2 = false;
+      return (data || []).map(r => ({ ...r, role: null }));
+    }
+    this.permissionsV2 = true;
+    return data || [];
+  }
+  /* v6.18: grants = [{council_id, role|null}]؛ فارغة = كل المجالس */
+  async setUserCouncilRoles(userId, grants) {
+    const { error } = await this.client.rpc('wb_set_user_council_roles', { target: userId, grants });
+    if (error) throw error;
+    return true;
+  }
+
+  /* ─── الدعوات (v6.18 — المالك) ─── */
+  async listInvites() {
+    const { data, error } = await this.client.from('wb_invites').select('*').order('created_at', { ascending: false });
     if (error) throw error;
     return data || [];
+  }
+  async saveInvite({ email, role, views, grants, note }) {
+    const { data, error } = await this.client.rpc('wb_invite_save',
+      { p_email: email, p_role: role, p_views: views, p_grants: grants, p_note: note || null });
+    if (error) throw error;
+    return data;   /* 'applied' | 'pending' */
+  }
+  async revokeInvite(email) {
+    const { error } = await this.client.rpc('wb_invite_revoke', { p_email: email });
+    if (error) throw error;
+    return true;
   }
   async setUserCouncils(userId, councils) {
     const { error } = await this.client.rpc('wb_set_user_councils', { target: userId, councils });
@@ -380,6 +426,7 @@ export class SupabaseAdapter extends DataAdapter {
       'wb_individuals','wb_entities',
       ...(this.hasCouncils ? ['wb_councils'] : []),
       ...(this.hasStages ? ['wb_orbit_stages'] : []),
+      ...(this.hasDecisions ? ['wb_decisions'] : []),
       ...(this.hasBrands ? ['wb_brands'] : []),
       ...(this.hasTasks ? ['wb_tasks'] : [])
     ];
