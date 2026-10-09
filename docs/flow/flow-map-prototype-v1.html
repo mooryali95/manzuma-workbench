@@ -1,0 +1,260 @@
+<title>خريطة التدفق</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
+<style>
+/* Layout: شريط طبقات علوي ← النهر بعرض كامل ← شبكة لوحات (القرارات، الاعتماديات، الحِمل، الموجز) */
+:root{
+  --bg:#f3f5f4; --surface:#ffffff; --ink:#14232a; --muted:#5c6e72; --line:#d8e0df;
+  --accent:#0f6b6f; --dam:#b4442c; --dam-soft:#f6e3dd; --warn:#a8741a; --ok:#2f7d4f;
+  --e1:#0f6b6f; --e2:#7a5aa6; --e3:#c0812a; --e4:#3a76b8;
+  --display:"Readex Pro","IBM Plex Sans Arabic",Tahoma,sans-serif;
+  --body:"IBM Plex Sans Arabic",Tahoma,sans-serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1719; --surface:#172225; --ink:#e4ecea; --muted:#93a5a6; --line:#2a3a3d;
+  --accent:#4fb3b0; --dam:#e0775c; --dam-soft:#3a2420; --warn:#d9a54a; --ok:#5fb884;
+  --e1:#4fb3b0; --e2:#a98ad6; --e3:#e0a85a; --e4:#6fa3e0; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1719; --surface:#172225; --ink:#e4ecea; --muted:#93a5a6; --line:#2a3a3d;
+  --accent:#4fb3b0; --dam:#e0775c; --dam-soft:#3a2420; --warn:#d9a54a; --ok:#5fb884;
+  --e1:#4fb3b0; --e2:#a98ad6; --e3:#e0a85a; --e4:#6fa3e0; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.6;direction:rtl;padding:24px 16px 48px}
+.wrap{max-width:1180px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px}
+h1{font-family:var(--display);font-size:28px;margin:0;text-wrap:balance}
+h2{font-family:var(--display);font-size:17px;margin:0 0 10px}
+.sub{color:var(--muted);margin:2px 0 0;font-size:14px}
+.proto{font-size:12px;color:var(--warn);border:1px dashed var(--warn);padding:2px 10px;border-radius:99px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button,.chipbtn{font-family:var(--body);font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:7px 14px;border-radius:8px;cursor:pointer}
+.tabs button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.crumbs{color:var(--muted);font-size:14px}
+.crumbs a{color:var(--accent);cursor:pointer;text-decoration:underline}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;min-width:0}
+.river-box{overflow-x:auto}
+.river-box svg{width:100%;min-width:640px;height:auto;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;vertical-align:-1px;margin-inline-end:5px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.kpi b{font-family:var(--display);font-size:24px;display:block;font-variant-numeric:tabular-nums}
+.kpi span{color:var(--muted);font-size:13px}
+.kpi.bad b{color:var(--dam)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+ul.list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+ul.list li{display:flex;gap:10px;align-items:flex-start;justify-content:space-between;border-bottom:1px solid var(--line);padding-bottom:8px}
+ul.list li:last-child{border-bottom:0}
+.who{color:var(--muted);font-size:13px}
+.pill{font-size:12px;padding:1px 9px;border-radius:99px;white-space:nowrap;font-variant-numeric:tabular-nums;border:1px solid currentColor}
+.pill.dam{color:var(--dam)} .pill.warn{color:var(--warn)} .pill.ok{color:var(--ok)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-inline-end:6px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:4px}
+.bar>div{height:100%}
+.cols{display:grid;grid-template-columns:repeat(5,minmax(170px,1fr));gap:10px;overflow-x:auto}
+.col h3{font-family:var(--display);font-size:14px;margin:0 0 8px;display:flex;justify-content:space-between}
+.col.jam h3{color:var(--dam)}
+.card{border:1px solid var(--line);border-inline-start:4px solid var(--c);border-radius:8px;padding:8px 10px;margin-bottom:8px;cursor:pointer;background:var(--surface);width:100%;text-align:start;font-family:var(--body);color:var(--ink)}
+.card:hover{border-color:var(--accent)}
+.card .t{font-weight:600;font-size:14px}
+.card .m{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.drawer{border:2px solid var(--accent)}
+.steps{counter-reset:s;list-style:none;padding:0;margin:8px 0;display:flex;flex-direction:column;gap:8px}
+.steps li{counter-increment:s;display:flex;gap:10px;align-items:center}
+.steps li::before{content:counter(s);font-family:var(--display);width:26px;height:26px;border-radius:50%;background:var(--accent);color:var(--bg);display:grid;place-items:center;font-size:13px;flex:none}
+.brief p{margin:0 0 6px}
+.brief .e{font-family:var(--display);font-weight:600}
+.en{direction:ltr;unicode-bidi:isolate;font-size:12px;color:var(--muted)}
+svg text{font-family:var(--body);fill:var(--ink)}
+svg .muted{fill:var(--muted)}
+svg .stream{cursor:pointer;transition:opacity .2s}
+svg .stream:hover{opacity:.85}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+@keyframes pulse{0%,100%{opacity:.9}50%{opacity:.45}}
+.damglow{animation:pulse 2.4s ease-in-out infinite}
+</style>
+
+<div class="wrap">
+  <header>
+    <div>
+      <h1>خريطة التدفق</h1>
+      <p class="sub">محفظة المكتب الأم: أين نقف، وأين يضيق النهر، ومن يحبسه</p>
+    </div>
+    <span class="proto">نموذج أولي ببيانات تجريبية</span>
+  </header>
+
+  <nav class="tabs" aria-label="الطبقات">
+    <button id="t-cmo" aria-pressed="true">١. المكتب الأم</button>
+    <button id="t-council" aria-pressed="false">٢. المجلس</button>
+    <button id="t-me" aria-pressed="false">٣. مساري</button>
+  </nav>
+  <div class="crumbs" id="crumbs"></div>
+
+  <main id="view" style="display:flex;flex-direction:column;gap:16px"></main>
+</div>
+
+<script>
+const STAGES=['تعريف','تخطيط','تنفيذ','مراجعة','تسليم'];
+const LIMITS=[12,12,18,8,99];
+const E=[
+ {id:'manzuma',name:'منظومة',c:'--e1',counts:[3,4,6,5,2],flow:3,
+  portfolios:[{n:'التحول الرقمي',c:[2,2,4,3,1]},{n:'الخدمات المؤسسية',c:[1,2,2,2,1]}]},
+ {id:'basira',name:'بصيرة',c:'--e2',counts:[2,3,5,1,1],flow:2,
+  portfolios:[{n:'المخطِّط',c:[1,2,3,1,1]},{n:'التحليلات',c:[1,1,2,0,0]}]},
+ {id:'mohr',name:'مهر',c:'--e3',counts:[4,6,2,1,0],flow:0,
+  portfolios:[{n:'الإطلاق التجاري',c:[2,4,1,1,0]},{n:'الشراكات',c:[2,2,1,0,0]}]},
+ {id:'rowad',name:'رواد',c:'--e4',counts:[1,2,3,4,1],flow:1,
+  portfolios:[{n:'برنامج القادة',c:[1,1,2,3,1]},{n:'ألبانيا',c:[0,1,1,1,0]}]},
+];
+const NAMES=['منصة الهوية','دليل الحوكمة','بوابة الشركاء','نموذج التسعير','لوحة الأداء','برنامج التدريب','عقد التشغيل','حملة الإطلاق','تقرير الأثر','سياسة البيانات','نظام الطلبات','ورشة المجلس','خطة التوظيف','دراسة السوق','الموقع التعريفي','اتفاقية الشراكة','دليل العلامة','نظام التقارير','الهيكل التنظيمي','خطة التمويل','منتج الاشتراك'];
+const DECISIONS=[
+ {t:'اعتماد نموذج التسعير',e:'mohr',who:'المكتب الأم',d:14,b:4},
+ {t:'اختيار شريك التقنية',e:'mohr',who:'المكتب الأم',d:9,b:3},
+ {t:'إقرار ميزانية الربع الرابع',e:'manzuma',who:'المجلس التنفيذي',d:7,b:2},
+ {t:'اعتماد مخرجات المراجعة',e:'rowad',who:'المكتب الأم',d:6,b:3},
+ {t:'إقرار سياسة البيانات',e:'basira',who:'المجلس التنفيذي',d:3,b:1},
+];
+const DEPS=[
+ {from:'mohr',to:'manzuma',t:'بوابة الشركاء تنتظر منصة الهوية',d:11},
+ {from:'rowad',to:'basira',t:'تقرير الأثر ينتظر لوحة الأداء',d:5},
+ {from:'basira',to:'manzuma',t:'التحليلات تنتظر سياسة البيانات',d:2},
+];
+const PEOPLE=[
+ {n:'مدير التسويق',councils:['manzuma','mohr','rowad'],tasks:17,cap:10},
+ {n:'مدير المشاريع',councils:['manzuma','basira'],tasks:11,cap:12},
+ {n:'المدير المالي',councils:['mohr','rowad','basira','manzuma'],tasks:9,cap:8},
+ {n:'مسؤول المحتوى',councils:['rowad'],tasks:6,cap:10},
+];
+const STEPS=['إغلاق مراجعة النطاق مع المالك','تسليم المسودة الأولى للمجلس','جدولة ورشة الاعتماد','تحديث الميزانية في الخطة','رفع المخاطر للمكتب الأم','تجهيز ملف التسليم'];
+const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const ent=id=>E.find(e=>e.id===id);
+const ar=n=>n.toLocaleString('ar-EG');
+
+// initiatives per entity (deterministic)
+let k=0;
+E.forEach(e=>{e.items=[];e.counts.forEach((cnt,s)=>{for(let i=0;i<cnt;i++){
+  const stuck=((k*7+s*5)%19)+1 + (e.id==='mohr'&&s===1?12:0);
+  e.items.push({name:NAMES[k%NAMES.length],stage:s,stuck,crit:stuck>14,
+    dec:DECISIONS.find(d=>d.e===e.id&&(k%3===0))?.t||'',steps:[STEPS[k%6],STEPS[(k+2)%6],STEPS[(k+4)%6]]});k++;}});});
+
+let state={layer:'cmo',ent:'mohr',item:null};
+
+function river(series,limits,onPick){
+  const W=1000,H=330,top=58,mx=70,usable=H-top-30;
+  const tot=STAGES.map((_,s)=>series.reduce((a,x)=>a+x.c[s],0));
+  const unit=usable/Math.max(...tot,1)*0.92;
+  const xs=STAGES.map((_,i)=>W-mx-i*(W-2*mx)/(STAGES.length-1));
+  const mid=top+usable/2;
+  let g='';
+  // dam columns
+  STAGES.forEach((st,i)=>{const over=tot[i]>limits[i];
+    if(over) g+=`<rect class="damglow" x="${xs[i]-48}" y="${top-6}" width="96" height="${usable+12}" rx="10" fill="${css('--dam-soft')}"/>`;
+    g+=`<line x1="${xs[i]}" x2="${xs[i]}" y1="${top-4}" y2="${top+usable+4}" stroke="${css('--line')}" stroke-dasharray="3 4"/>`;
+    g+=`<text x="${xs[i]}" y="22" text-anchor="middle" font-weight="600" font-size="15">${st}</text>`;
+    const lim=limits[i]<99?` / ${ar(limits[i])}`:'';
+    g+=`<text x="${xs[i]}" y="42" text-anchor="middle" font-size="12" style="fill:${over?css('--dam'):css('--muted')}">${ar(tot[i])}${lim}${over?' · اختناق':''}</text>`;
+  });
+  // stacked streams
+  const off=STAGES.map((_,s)=>mid-tot[s]*unit/2);
+  series.forEach((x)=>{
+    const t=[],b=[];
+    STAGES.forEach((_,s)=>{t.push([xs[s],off[s]]);off[s]+=Math.max(x.c[s]*unit,1.5);b.push([xs[s],off[s]]);});
+    const curve=(p,move)=>p.map((q,i)=>{if(i===0)return `${move?'M':'L'}${q[0]},${q[1]}`;const pr=p[i-1],cx=(pr[0]+q[0])/2;return `C${cx},${pr[1]} ${cx},${q[1]} ${q[0]},${q[1]}`}).join(' ');
+    const d=curve(t,true)+' '+curve(b.slice().reverse(),false)+' Z';
+    g+=`<path class="stream" data-id="${x.id||''}" d="${d}" fill="${css(x.col)}" fill-opacity=".82" stroke="${css('--surface')}" stroke-width="1.5"><title>${x.name}: ${x.c.map((v,i)=>STAGES[i]+' '+ar(v)).join(' · ')}</title></path>`;
+    const y=(t[0][1]+b[0][1])/2;
+    g+=`<text x="${W-mx+14}" y="${y+5}" font-size="13" font-weight="600" text-anchor="start" style="fill:${css(x.col)}">${x.name}</text>`;
+  });
+  const svg=`<svg viewBox="-10 0 ${W+20} ${H}" role="img" aria-label="نهر المحفظة عبر المحطات">${g}</svg>`;
+  setTimeout(()=>document.querySelectorAll('.stream').forEach(p=>p.onclick=()=>onPick&&p.dataset.id&&onPick(p.dataset.id)),0);
+  return svg;
+}
+const legend=s=>`<div class="legend">${s.map(x=>`<span><i style="background:var(${x.col})"></i>${x.name}</span>`).join('')}<span><i style="background:var(--dam-soft);border:1px solid var(--dam)"></i>محطة تجاوزت حدّ العمل الجاري</span></div>`;
+
+function cmo(){
+  const series=E.map(e=>({id:e.id,name:e.name,col:e.c,c:e.counts}));
+  const total=E.reduce((a,e)=>a+e.items.length,0);
+  const waiting=DECISIONS.reduce((a,d)=>a+d.b,0);
+  const flow=E.reduce((a,e)=>a+e.flow,0);
+  return `
+  <section class="kpis">
+    <div class="kpi"><b>${ar(total)}</b><span>مبادرة في النهر</span></div>
+    <div class="kpi bad"><b>${ar(DECISIONS.length)}</b><span>قرار ينتظرك، يحبس ${ar(waiting)} مبادرة</span></div>
+    <div class="kpi"><b>${ar(flow)}</b><span>مبادرة عبرت محطة هذا الأسبوع</span></div>
+    <div class="kpi bad"><b>${ar(2)}</b><span>محطتان مختنقتان: تخطيط ومراجعة</span></div>
+  </section>
+  <section class="panel">
+    <h2>نهر المحفظة</h2>
+    <p class="sub" style="margin:-6px 0 8px">عرض الرافد = عدد المبادرات في المحطة. اضغط أي رافد للدخول إلى مجلسه.</p>
+    <div class="river-box">${river(series,LIMITS,id=>{state.layer='council';state.ent=id;state.item=null;render()})}</div>
+    ${legend(series)}
+  </section>
+  <section class="grid">
+    <div class="panel"><h2>طابور القرارات</h2><ul class="list">${DECISIONS.slice().sort((a,b)=>b.d*b.b-a.d*a.b).map(d=>`
+      <li><div><span class="dot" style="background:var(${ent(d.e).c})"></span>${d.t}<div class="who">${ent(d.e).name} · بيد ${d.who}</div></div>
+      <div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end"><span class="pill ${d.d>7?'dam':'warn'}">${ar(d.d)} يوم</span><span class="who">يحبس ${ar(d.b)}</span></div></li>`).join('')}</ul></div>
+    <div class="panel"><h2>الاعتماديات بين الجهات</h2><ul class="list">${DEPS.map(x=>`
+      <li><div>${x.t}<div class="who"><span class="dot" style="background:var(${ent(x.from).c})"></span>${ent(x.from).name} ← تنتظر ← <span class="dot" style="background:var(${ent(x.to).c})"></span>${ent(x.to).name}</div></div>
+      <span class="pill ${x.d>7?'dam':'ok'}">${ar(x.d)} يوم</span></li>`).join('')}</ul></div>
+    <div class="panel"><h2>حِمل الأشخاص المشتركين</h2><ul class="list">${PEOPLE.map(p=>{const r=p.tasks/p.cap;return `
+      <li style="display:block"><div style="display:flex;justify-content:space-between"><span>${p.n} <span class="who">· ${ar(p.councils.length)} مجالس</span></span><span class="pill ${r>1.2?'dam':r>1?'warn':'ok'}">${ar(p.tasks)} / ${ar(p.cap)}</span></div>
+      <div class="bar"><div style="width:${Math.min(r,1)*100}%;background:var(${r>1.2?'--dam':r>1?'--warn':'--ok'})"></div></div></li>`}).join('')}</ul></div>
+    <div class="panel brief"><h2>موجز الأحد</h2>${E.map(e=>{const st=e.items.filter(i=>i.crit).length;return `
+      <p><span class="e" style="color:var(${e.c})">${e.name}:</span> تحرّك ${ar(e.flow)}، توقّف ${ar(st)}${DECISIONS.some(d=>d.e===e.id)?'، وينتظر قراراً':''}.</p>`}).join('')}
+      <p class="who">يُرسل آلياً كل أحد لكل مجلس.</p></div>
+  </section>`;
+}
+
+function council(){
+  const e=ent(state.ent);
+  const pal=[e.c,'--muted'];
+  const series=e.portfolios.map((p,i)=>({name:p.n,col:pal[i%2],c:p.c}));
+  const lim=LIMITS.map(l=>l<99?Math.round(l/3):99);
+  const sw=E.map(x=>`<button class="chipbtn" aria-pressed="${x.id===e.id}" data-e="${x.id}" style="${x.id===e.id?`background:var(${x.c});color:var(--bg);border-color:var(${x.c})`:''}">${x.name}</button>`).join('');
+  const it=state.item!=null?e.items[state.item]:null;
+  return `
+  <div class="tabs" id="esw">${sw}</div>
+  <section class="panel"><h2>نهر مجلس ${e.name}</h2>
+    <div class="river-box">${river(series,lim)}</div>${legend(series)}</section>
+  ${it?`<section class="panel drawer"><h2>${it.name}</h2>
+     <div class="m" style="display:flex;gap:8px;flex-wrap:wrap"><span class="pill">${STAGES[it.stage]}</span><span class="pill ${it.crit?'dam':'ok'}">واقفة ${ar(it.stuck)} يوم</span>${it.dec?`<span class="pill warn">تنتظر: ${it.dec}</span>`:''}</div>
+     <p class="who" style="margin:10px 0 0">الخطوات الثلاث التالية من الخطة (المسار الحرج أولاً):</p>
+     <ol class="steps">${it.steps.map(s=>`<li>${s}</li>`).join('')}</ol>
+     <button class="chipbtn" disabled>افتح الخطة في المخطِّط</button> <button class="chipbtn" id="close">إغلاق</button></section>`:''}
+  <section class="panel"><h2>المبادرات حسب المحطة</h2><div class="cols">${STAGES.map((st,s)=>{
+     const its=e.items.map((x,i)=>({...x,i})).filter(x=>x.stage===s).sort((a,b)=>b.stuck-a.stuck);
+     const jam=e.counts[s]>lim[s];
+     return `<div class="col ${jam?'jam':''}"><h3><span>${st}</span><span>${ar(its.length)}${jam?' · اختناق':''}</span></h3>${its.map(x=>`
+       <button class="card" style="--c:var(${x.crit?'--dam':e.c})" data-i="${x.i}"><div class="t">${x.name}</div>
+       <div class="m"><span class="pill ${x.crit?'dam':x.stuck>7?'warn':'ok'}">${ar(x.stuck)} يوم</span>${x.dec?'<span class="pill warn">قرار</span>':''}</div></button>`).join('')||'<p class="who">لا شيء</p>'}</div>`}).join('')}</div></section>`;
+}
+
+function me(){
+  const p=PEOPLE[state.person||0];
+  const mine=E.filter(e=>p.councils.includes(e.id)).flatMap(e=>e.items.filter(i=>i.crit||i.stuck>9).slice(0,2).map(i=>({...i,e})));
+  return `
+  <div class="tabs" id="psw">${PEOPLE.map((x,i)=>`<button class="chipbtn" data-p="${i}" aria-pressed="${x===p}" style="${x===p?'background:var(--accent);color:var(--bg);border-color:var(--accent)':''}">${x.n}</button>`).join('')}</div>
+  <section class="panel"><h2>خطواتك الثلاث القادمة</h2>
+    <p class="sub" style="margin:-6px 0 4px">لا شيء غيرها هذا الأسبوع. مرتبة بالمسار الحرج عبر كل المجالس.</p>
+    <ol class="steps">${mine.slice(0,3).map(x=>`<li><div><b>${x.steps[0]}</b><div class="who"><span class="dot" style="background:var(${x.e.c})"></span>${x.e.name} · ${x.name} · ${STAGES[x.stage]}</div></div></li>`).join('')}</ol></section>
+  <section class="panel"><h2>وما بعدها</h2><ul class="list">${mine.slice(3).map(x=>`<li><div>${x.steps[1]}<div class="who">${x.e.name} · ${x.name}</div></div><span class="pill ${x.crit?'dam':'warn'}">${ar(x.stuck)} يوم</span></li>`).join('')||'<li class="who">لا شيء</li>'}</ul></section>`;
+}
+
+function render(){
+  ['cmo','council','me'].forEach(l=>document.getElementById('t-'+l).setAttribute('aria-pressed',state.layer===l));
+  const c=document.getElementById('crumbs');
+  c.innerHTML=state.layer==='council'?`<a id="back">المكتب الأم</a> ‹ مجلس ${ent(state.ent).name}`:state.layer==='me'?'مسار المنفّذ':'كل الجهات';
+  document.getElementById('view').innerHTML=state.layer==='cmo'?cmo():state.layer==='council'?council():me();
+  const b=document.getElementById('back');if(b)b.onclick=()=>{state.layer='cmo';render()};
+  document.querySelectorAll('#esw button').forEach(x=>x.onclick=()=>{state.ent=x.dataset.e;state.item=null;render()});
+  document.querySelectorAll('.card').forEach(x=>x.onclick=()=>{state.item=+x.dataset.i;render();window.scrollTo({top:200,behavior:'smooth'})});
+  const cl=document.getElementById('close');if(cl)cl.onclick=()=>{state.item=null;render()};
+  document.querySelectorAll('#psw button').forEach(x=>x.onclick=()=>{state.person=+x.dataset.p;render()});
+}
+document.getElementById('t-cmo').onclick=()=>{state.layer='cmo';render()};
+document.getElementById('t-council').onclick=()=>{state.layer='council';render()};
+document.getElementById('t-me').onclick=()=>{state.layer='me';render()};
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',render);
+new MutationObserver(render).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+render();
+</script>
