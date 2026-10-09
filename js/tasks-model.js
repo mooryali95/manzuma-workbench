@@ -64,12 +64,12 @@ export function buildHierarchy(full, councils = []) {
   }
   for (const c of (f.concepts || []).filter(x => x.is_active !== false)) {
     const pk = c.portfolio_id && nodes.has('portfolio:' + c.portfolio_id) ? 'portfolio:' + c.portfolio_id : councilKey(c.council_id);
-    add({ key: 'concept:' + c.id, level: 'concept', kind: 'concept', id: c.id, name: c.name, parentKey: pk });
+    add({ key: 'concept:' + c.id, level: 'concept', kind: 'concept', id: c.id, name: c.name || c.name_ar || '', parentKey: pk });
   }
   const items = [];
   for (const tb of ITEM_TABLES) {
     for (const i of (f[tb] || []).filter(x => x.is_active !== false)) {
-      items.push(add({ key: 'item:' + i.id, level: 'item', kind: KIND_OF[tb], table: tb, id: i.id, name: i.name,
+      items.push(add({ key: 'item:' + i.id, level: 'item', kind: KIND_OF[tb], table: tb, id: i.id, name: i.name || i.name_ar || '',
         brandId: i.brand_id || null, entityId: i.entity_id || null, planId: i.planner_project_id || null,
         raw: i, parentKey: null }));
     }

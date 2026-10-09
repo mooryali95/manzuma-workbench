@@ -1,0 +1,153 @@
+/**
+ * views/today.js  (v6.17)
+ * «اليوم»: الصفحة الأولى لصاحب القرار.
+ *  - جملة واحدة تلخص ما يحتاجه الآن
+ *  - «ابدأ بهذا»: القرارات المعلّقة ثم المهام المتأخرة ثم مهام اليوم
+ *  - حال كل مجلس بسطر، الأحوج للانتباه أولاً
+ *  - تعريف قصير بالتطبيق للمستخدم الجديد (يُخفى بعد «فهمت»)
+ */
+
+import { applyStages } from '../orbit-config.js';
+import { buildOrbit, daysAr, planSignals } from '../orbit-model.js';
+import { buildToday, greeting, countAr } from '../today-model.js';
+import { taskKey, pathOf, nodeLabel, todayISO } from '../tasks-model.js';
+import { toastFail } from '../components/toast.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+const WELCOME_KEY = 'mi_welcome_done';
+const welcomeDone = () => { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch { return false; } };
+const markWelcome = () => { try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* التخزين محجوب: يظهر التعريف مجدداً فقط */ } };
+
+function dateLine(now = Date.now()) {
+  return new Date(now).toLocaleDateString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+function lateBy(d) {
+  const diff = Math.round((Date.parse(todayISO()) - Date.parse(d)) / 86400000);
+  return diff === 1 ? 'منذ أمس' : `متأخرة ${daysAr(diff)}`;
+}
+
+function whereOf(store, t) {
+  const key = taskKey(t);
+  if (!key) return '';
+  const p = pathOf(store.hierarchy.nodes, key);
+  return p.length ? nodeLabel(p[p.length - 1]) : '';
+}
+
+function focusRow(store, f) {
+  if (f.kind === 'decision') {
+    const it = f.item;
+    return `<li class="td-row">
+      <span class="td-mark td-mark-decision" aria-hidden="true">◆</span>
+      <a class="td-body" href="#orbit?c=${attr(it.council?.id || '')}">
+        <span class="td-title">${esc(it.decision)}</span>
+        <span class="td-meta">${esc(it.name)}${it.council ? ` · ${esc(it.council.name_ar)}` : ''}</span>
+      </a>
+      <span class="td-when">${it.decisionDays ? 'منذ ' + esc(daysAr(it.decisionDays)) : 'اليوم'}</span>
+    </li>`;
+  }
+  if (f.kind === 'unsure') {
+    return `<li class="td-row td-row-unsure">
+      <span class="td-mark" aria-hidden="true">?</span>
+      <a class="td-body" href="#tasks">
+        <span class="td-title">${esc(countAr(f.count, ['التقاط واحد', 'التقاطان', 'التقاطات']))} ${f.count > 2 ? 'تحتاج' : 'يحتاج'} تأكيد جهته</span>
+        <span class="td-meta">راجعه في مهامي ليُربط بمكانه الصحيح</span>
+      </a>
+    </li>`;
+  }
+  const t = f.task;
+  const where = whereOf(store, t);
+  return `<li class="td-row">
+    <input type="checkbox" class="tk-check" data-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}" ${store.canWrite ? '' : 'disabled'}>
+    <a class="td-body" href="#tasks">
+      <span class="td-title">${esc(t.title)}${t.assignee ? `<span class="tk-assignee">← ${esc(t.assignee)}</span>` : ''}</span>
+      ${where ? `<span class="td-meta">${esc(where)}</span>` : ''}
+    </a>
+    <span class="td-when${f.kind === 'overdue' ? ' late' : ''}">${f.kind === 'overdue' ? esc(lateBy(t.due_date)) : 'اليوم'}</span>
+  </li>`;
+}
+
+function councilCard(c) {
+  return `<a class="td-council td-${c.tone}" href="#orbit?c=${attr(c.id)}"${c.color ? ` style="--cc:${attr(c.color)}"` : ''}>
+    <span class="td-c-icon" aria-hidden="true">${esc(c.icon)}</span>
+    <span class="td-c-body">
+      <span class="td-c-name">${esc(c.name)}</span>
+      <span class="td-c-facts">${c.facts.map(esc).join(' · ')}</span>
+    </span>
+    <span class="td-c-open tnum" title="مبادرات مفتوحة">${c.open}</span>
+  </a>`;
+}
+
+function welcomeHtml() {
+  return `<section class="td-welcome" aria-label="تعريف بالمنصة">
+    <div class="td-w-head">
+      <h3>أهلاً بك في منظومة المجالس</h3>
+      <button class="btn primary" id="td-welcome-ok">فهمت</button>
+    </div>
+    <ol class="td-steps">
+      <li><b>اليوم</b><span>تبدأ هنا كل مرة: ما ينتظر قرارك وما تأخر من مهامك.</span></li>
+      <li><b>المدار</b><span>كل مبادرة في محطتها، وأين يقف العمل ولماذا.</span></li>
+      <li><b>مهامي</b><span>اكتب المهمة بجملة واحدة، وتُربط بجهتها تلقائياً.</span></li>
+    </ol>
+  </section>`;
+}
+
+export function renderToday(root, store, router) {
+  const isOwner = !store.auth || store.auth.isOwner;
+  applyStages(store.full?.orbit_stages);
+  const councils = store.councils;
+  const all = councils.length ? buildOrbit(store, { type: 'all' }) : null;
+  const perCouncil = councils.length > 1
+    ? councils.map(c => ({ council: c, model: buildOrbit(store, { type: 'council', councilId: c.id }) }))
+    : [];
+  const m = buildToday({ tasks: store.tasksEnabled ? store.tasks : [], all, councils: perCouncil, isOwner });
+  const clear = !m.focus.length;
+
+  root.innerHTML = `
+    <section class="td">
+      <header class="td-hero">
+        <p class="td-date">${esc(dateLine())}</p>
+        <h2 class="td-h">${esc(greeting())}</h2>
+        <p class="td-headline" role="status">${esc(m.headline)}</p>
+      </header>
+
+      ${welcomeDone() ? '' : welcomeHtml()}
+
+      <section class="td-sec" aria-labelledby="td-focus-h">
+        <h3 class="td-sh" id="td-focus-h">ابدأ بهذا</h3>
+        ${clear ? `<p class="td-clear">✓ لا قرارات معلّقة ولا مهام متأخرة.</p>`
+          : `<ul class="td-list">${m.focus.map(f => focusRow(store, f)).join('')}</ul>
+             ${m.more ? `<a class="td-more" href="#tasks">و${esc(countAr(m.more, ['بند آخر', 'بندان آخران', 'بنود أخرى']))} في مهامي ←</a>` : ''}`}
+      </section>
+
+      ${m.councils.length ? `
+      <section class="td-sec" aria-labelledby="td-c-h">
+        <h3 class="td-sh" id="td-c-h">المجالس <a class="td-sh-link" href="#councils">كل المجالس ←</a></h3>
+        <div class="td-councils">${m.councils.map(councilCard).join('')}</div>
+      </section>` : ''}
+
+      <nav class="td-jump" aria-label="انتقال سريع">
+        <a href="#tasks">✓ التقط مهمة</a>
+        <a href="#orbit">🪐 افتح المدار</a>
+        <a href="#matrix">▦ المصفوفة</a>
+      </nav>
+    </section>`;
+
+  root.querySelector('#td-welcome-ok')?.addEventListener('click', () => {
+    markWelcome();
+    root.querySelector('.td-welcome')?.remove();
+  });
+  root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
+    try {
+      await store.taskUpdate(c.dataset.done, { done: c.checked, done_at: c.checked ? new Date().toISOString() : null, is_new: false });
+      router.refresh();
+    } catch (err) { toastFail('تحديث المهمة', err); router.refresh(); }
+  }));
+
+  /* أيام الوقوف تتدقق بإشارات الخطط: تُجلب مرة ثم يعاد الرسم إن بقي المستخدم هنا */
+  store.loadPlanSignals?.(planSignals).then(fresh => {
+    if (fresh && root.isConnected && root.querySelector('.td') && (location.hash || '#today').startsWith('#today')) {
+      renderToday(root, store, router);
+    }
+  }).catch(() => {});
+}

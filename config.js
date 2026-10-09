@@ -20,7 +20,7 @@ export const APP = {
   version: '6.16.0',
   schema_version: 4,
   locale: 'ar-SA',
-  default_view: 'portfolios'   // 'portfolios' | 'workbench'
+  default_view: 'today'        // v6.17: «اليوم» هي البداية
 };
 
 /* ClickUp integration — stub config for future use */
