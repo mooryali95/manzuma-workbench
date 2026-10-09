@@ -433,6 +433,14 @@ body[data-wb-role="viewer"] [data-edit]{
   display:none !important;
 }
 
+/* v6.9.1: المقترِح يقترح الإضافة والتعديل فقط؛ الحذف وتعديل التشكيلات للمحرر والمالك */
+body[data-wb-role="contributor"] [data-del],
+body[data-wb-role="contributor"] [data-remove],
+body[data-wb-role="contributor"] [data-zone="members"] .dropzone-empty,
+body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
+  display:none !important;
+}
+
 
 /* ─── الفوتر (v4.7) ─────────────────────────────────────────────── */
 .shell-footer{
