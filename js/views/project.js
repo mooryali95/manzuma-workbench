@@ -15,6 +15,7 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
 import { escapeText, addMonths } from '../utils.js';
 import { renderPlanView } from '../components/planner-view.js';
+import { renderPlanStatus, planSyncingBanner } from '../components/plan-status.js';
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
   linkAuditEntry, clickupPanelHtml
@@ -91,6 +92,16 @@ export function renderProjectDetail(root, store, router, params) {
     loadClickUpBridge(store)
       .then(() => { cuRoot.innerHTML = clickupPanelHtml(store, project); })
       .catch(() => { cuRoot.innerHTML = '<div class="cu-panel"><div class="cu-panel-note">تعذّر تحميل بيانات ClickUp.</div></div>'; });
+  }
+
+  /* ─── v6.8: الخطة المربوطة هي مصدر الحالة والمراحل ─── */
+  const planPhases = store.planPhasesOf(project);
+  if (planPhases) {
+    renderPlanStatus(root, store, project, planPhases);
+    return;
+  }
+  if (project.planner_project_id && store.adapter.getPlans && !store.planData) {
+    root.appendChild(planSyncingBanner());
   }
 
   if (isInitiative) {

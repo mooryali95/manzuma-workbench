@@ -705,6 +705,12 @@ async function boot() {
   linkPending();
   document.addEventListener('visibilitychange', () => { if (!document.hidden) linkPending(); });
 
+  /* v6.8: استيراد الخطط المربوطة كمراحل أساسية، وتحديثها عند العودة من المخطِّط */
+  const syncPlans = (force) => store.loadPlanData(force).then(changed => { if (changed) router.refresh(); });
+  syncPlans(true);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncPlans(false); });
+  window.addEventListener('manzuma:plans-changed', () => syncPlans(true));
+
   /* v5.6: شارة المقترحات المعلّقة (للمالك) + تحديث دوري خفيف */
   if (auth?.isOwner) {
     refreshPendingBadge();

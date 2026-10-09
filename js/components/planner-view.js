@@ -82,7 +82,7 @@ export async function resolvePendingPlans(store) {
       }
     }
     writePending(keep);
-    if (linked) await store.loadPlans();
+    if (linked) { await store.loadPlans(); window.dispatchEvent(new Event('manzuma:plans-changed')); }
   } catch (e) {
     console.warn('pending plans:', e.message);
   } finally { resolving = false; }
@@ -131,6 +131,7 @@ export async function openLinkPlanModal(store, item, onDone) {
         await store.adapter.linkPlan(item.id, planId);
         item.planner_project_id = planId;
         store.loadPlans();
+        window.dispatchEvent(new Event('manzuma:plans-changed'));
         toastSuccess(planId ? 'تم ربط الخطة' : 'أُزيل الربط');
         if (onDone) onDone();
       } catch (e) { toastError('فشل الربط: ' + e.message); return false; }
