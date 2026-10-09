@@ -1,0 +1,91 @@
+/* اختبارات الفلاتر الموحّدة وفهم الالتقاط (v6.14) — تشغيل: node --test 'tests/*.test.mjs' */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  emptyFilter, activeCount, textMatch, orbitPredicate, treePredicate, taskPredicate,
+  dueWindow, sortCouncils, getFilter, presetFilter
+} from '../js/filter-model.js';
+import { parseCapture, postponeTo } from '../js/tasks-model.js';
+
+const NOW = Date.parse('2026-10-09T09:00:00');   /* جمعة */
+const day = (n) => new Date(NOW + n * 86400000).toISOString().slice(0, 10);
+
+test('العدّ والبحث المتسامح مع الهمزات', () => {
+  assert.equal(activeCount(emptyFilter()), 0);
+  assert.equal(activeCount({ q: ' x ', sets: { a: ['1'], b: [] }, flags: { c: true, d: false } }), 3);
+  assert.ok(textMatch('اكاديمي منظومه', 'منظومة أكاديمي'));
+  assert.ok(!textMatch('مهر', 'منظومة'));
+  assert.ok(textMatch('', 'أي شيء'));
+});
+
+test('فلتر المدار: المجموعات «أو» داخلها و«و» بينها، والمفاتيح السريعة', () => {
+  const it = (o) => ({ name: 'م', importance: 2, stage: 'plan', tb: 'projects', days: 3, decision: null,
+    criticalLate: 0, estimated: false, planId: 'p', raw: {}, ...o });
+  assert.equal(orbitPredicate(emptyFilter()), null);
+  const p = orbitPredicate({ q: '', sets: { importance: ['3', '2'], stage: ['plan'] }, flags: {} });
+  assert.ok(p(it({})));
+  assert.ok(!p(it({ importance: 1 })));
+  assert.ok(!p(it({ stage: 'execute' })));
+  const late = orbitPredicate({ q: '', sets: {}, flags: { late: true } });
+  assert.ok(late(it({ days: 40 })));
+  assert.ok(!late(it({ days: 40, decision: 'اعتماد' })), 'ما ينتظر قراراً ليس متأخر وقوف');
+  assert.ok(orbitPredicate({ q: 'اعتماد', sets: {}, flags: {} })(it({ decision: 'اعتماد الميزانية' })));
+  assert.ok(orbitPredicate({ q: '', sets: { brand: ['_none'] }, flags: {} })(it({})));
+  assert.ok(!orbitPredicate({ q: '', sets: {}, flags: { noPlan: true } })(it({})));
+});
+
+test('فلتر الشجرة يتجاهل البحث (يُطبَّق منفصلاً)', () => {
+  assert.equal(treePredicate({ q: 'شيء', sets: {}, flags: {} }), null);
+  const p = treePredicate({ q: '', sets: { kind: ['project'] }, flags: { late: true } });
+  assert.ok(p({ item: { _kind: 'project' }, status: 'in_progress', overdue: 2, plan: null }));
+  assert.ok(!p({ item: { _kind: 'project' }, status: 'in_progress', overdue: 0, plan: null }));
+  assert.ok(!p({ item: { _kind: 'product' }, status: 'in_progress', overdue: 2, plan: null }));
+});
+
+test('فلتر مهامي: نافذة الموعد والمجلس والمسؤول', () => {
+  assert.equal(dueWindow(null, NOW), 'undated');
+  assert.equal(dueWindow(day(-1), NOW), 'overdue');
+  assert.equal(dueWindow(day(0), NOW), 'today');
+  assert.equal(dueWindow(day(3), NOW), 'week');
+  assert.equal(dueWindow(day(20), NOW), 'later');
+  const ctx = { councilOf: (t) => t.c || null, pathText: () => 'مجلس مهر' };
+  const week = taskPredicate({ q: '', sets: { due: ['week'] }, flags: {} }, ctx, NOW);
+  assert.ok(week({ title: 'x', due_date: day(-2) }), '«خلال أسبوع» يشمل المتأخر واليوم');
+  assert.ok(!week({ title: 'x', due_date: day(20) }));
+  const c = taskPredicate({ q: 'مهر', sets: { council: ['c1'], assignee: ['_none'] }, flags: {} }, ctx, NOW);
+  assert.ok(c({ title: 'x', c: 'c1' }));
+  assert.ok(!c({ title: 'x', c: 'c1', assignee: 'سارة' }));
+  assert.ok(!c({ title: 'x', c: 'c2' }));
+});
+
+test('ترتيب المجالس: الأشد أولاً', () => {
+  const r = (id, key, overdue, avg) => ({ c: { id, name_ar: id }, h: { key }, st: { overdue, decisions: 0, avg } });
+  const out = sortCouncils([r('a', 'good', 0, 90), r('b', 'danger', 6, 40), r('c', 'warn', 1, 50), r('d', 'danger', 9, 40)]);
+  assert.deepEqual(out.map(x => x.c.id), ['d', 'b', 'c', 'a']);
+  assert.deepEqual(sortCouncils(out, 'progress').map(x => x.c.id)[0], 'a');
+});
+
+test('الضبط المسبق يعدّل النسخة الحيّة نفسها', () => {
+  const f = getFilter('t_live');
+  presetFilter('t_live', { flags: { decision: true } });
+  assert.equal(getFilter('t_live'), f);
+  assert.deepEqual(f.flags, { decision: true });
+  assert.equal(f.q, '');
+});
+
+test('فهم الموعد والمسؤول من نص الالتقاط', () => {
+  assert.deepEqual(parseCapture('مجلس مهر: جدولة الاجتماع غداً', NOW), { text: 'مجلس مهر: جدولة الاجتماع', due: day(1), assignee: null });
+  assert.deepEqual(parseCapture('اتصل بالمورد بعد ٣ أيام @سارة', NOW), { text: 'اتصل بالمورد', due: day(3), assignee: 'سارة' });
+  assert.equal(parseCapture('مراجعة العرض يوم الأحد', NOW).due, day(2));
+  assert.equal(parseCapture('الجمعة القادم مراجعة', NOW).due, day(7), 'اليوم نفسه يعني الأسبوع القادم');
+  assert.equal(parseCapture('بعد غد اجتماع', NOW).due, day(2));
+  assert.deepEqual(parseCapture('مهمة بلا تاريخ', NOW), { text: 'مهمة بلا تاريخ', due: null, assignee: null });
+  assert.equal(parseCapture('تقرير اليومية', NOW).due, null, 'لا يُقتطع جزء من كلمة');
+});
+
+test('التأجيل', () => {
+  assert.equal(postponeTo('tomorrow', NOW), day(1));
+  assert.equal(postponeTo('sunday', NOW), day(2));
+  assert.equal(postponeTo('week', NOW), day(7));
+  assert.equal(postponeTo('x', NOW), null);
+});
