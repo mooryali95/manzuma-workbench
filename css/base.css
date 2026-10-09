@@ -187,3 +187,13 @@ body{
 
 /* v5.7.2: خاصية hidden يجب أن تتغلّب على أي display صريح (معيار HTML) */
 [hidden]{ display:none !important; }
+
+/* v6.7: هوية «MI» وشريحة المجلس الحالي */
+.app-header .h1.brand{ font-size:30px; font-weight:800; letter-spacing:.06em; line-height:1; margin:0 0 6px; }
+.app-header .h1.brand a{ color:var(--ink-1); text-decoration:none; }
+.app-header .h1.brand a:hover{ color:var(--gold-icon); }
+.brand-sub{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0; }
+.council-chip{ font-size:var(--fs-md); font-weight:700; color:var(--ink-1); text-decoration:none;
+  background:var(--gold-bg); border:1px solid var(--gold-mid); border-radius:var(--r-pill); padding:3px 12px; }
+.council-chip:hover{ border-color:var(--gold-icon); }
+.brand-sub .ver{ font-size:var(--fs-2xs); color:var(--ink-4); }

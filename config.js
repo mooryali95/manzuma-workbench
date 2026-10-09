@@ -7,7 +7,7 @@
  * Same data model is preserved across backends — only the adapter changes.
  */
 
-export const BACKEND = 'supabase';   // 'supabase' | 'local'
+export const BACKEND = 'local';   // 'supabase' | 'local'
 
 export const SUPABASE = {
   url:  'https://urdgaplsjirwqovpncbn.supabase.co',
@@ -15,7 +15,8 @@ export const SUPABASE = {
 };
 
 export const APP = {
-  name_ar: 'المجلس التنفيذي',
+  brand: 'MI',                          /* v6.7: اسم المنصة الجامعة لكل المجالس */
+  name_ar: 'المجلس التنفيذي لمنظومة',   /* اسم المجلس الافتراضي (قبل تحميل المجالس) */
   version: '6.9.0',
   schema_version: 4,
   locale: 'ar-SA',

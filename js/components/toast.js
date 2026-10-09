@@ -13,14 +13,49 @@ function ensureContainer() {
     containerEl.className = 'toast-container';
     document.body.appendChild(containerEl);
   }
+  /* v6.7: قارئ الشاشة يعلن الرسائل دون مقاطعة */
+  containerEl.setAttribute('role', 'status');
+  containerEl.setAttribute('aria-live', 'polite');
   return containerEl;
+}
+
+/* v6.7: ترجمة أخطاء الخادم والشبكة الشائعة إلى عربية مفهومة.
+   الرسالة الأصلية تبقى في الكونسول للتشخيص. */
+const FRIENDLY = [
+  [/failed to fetch|networkerror|network request failed|load failed|err_internet/i, 'تعذّر الوصول للخادم. تحقق من اتصال الإنترنت ثم أعد المحاولة'],
+  [/jwt expired|invalid jwt|refresh token|not authenticated|session.*(missing|expired)/i, 'انتهت جلستك. أعد تحميل الصفحة وسجّل الدخول مجدداً'],
+  [/row-level security|permission denied|not allowed|owner only|write access required|42501/i, 'ليست لديك صلاحية لهذه العملية'],
+  [/duplicate key|already exists|23505/i, 'يوجد سجل بالقيمة نفسها مسبقاً'],
+  [/violates foreign key|23503/i, 'السجل مرتبط بعناصر أخرى، انقلها أو احذفها أولاً'],
+  [/violates check constraint|23514/i, 'إحدى القيم خارج النطاق المسموح'],
+  [/value too long|22001/i, 'أحد النصوص أطول من المسموح'],
+  [/timeout|timed out|57014/i, 'استغرق الطلب وقتاً أطول من المعتاد، أعد المحاولة'],
+  [/too many requests|rate limit|429/i, 'طلبات كثيرة في وقت قصير، انتظر لحظة ثم أعد المحاولة']
+];
+export function friendlyError(message) {
+  const m = String(message ?? '');
+  if (!/[A-Za-z]{4,}/.test(m)) return m;          /* عربية أصلاً */
+  /* السياق العربي قبل النقطتين («فشل الحفظ: …»)، أو لا سياق إن بدأت الرسالة بالإنجليزية */
+  const sep = m.match(/^([^A-Za-z]*?)\s*[:—]\s*[A-Za-z]/);
+  if (!sep && !/^\s*[A-Za-z]/.test(m)) return m;   /* عربية فيها اسم ملف أو رمز تقني */
+  const prefix = (sep?.[1] || '').trim();
+  const withPrefix = (ar) => (prefix.length > 2 ? `${prefix}: ${ar}` : ar);
+  for (const [re, ar] of FRIENDLY) {
+    if (re.test(m)) { console.warn('[error]', m); return withPrefix(ar); }
+  }
+  /* رسالة تقنية بلا أي عربية بعد السياق: عبارة عامة بدل نص إنجليزي خام */
+  if (!/[\u0600-\u06FF]/.test(m.slice(prefix.length))) {
+    console.warn('[error]', m);
+    return withPrefix('حدث خطأ غير متوقع. أعد المحاولة، وإن تكرر فأبلغ مالك النظام');
+  }
+  return m;
 }
 
 export function toast(message, kind = 'info', ms = 2800) {
   const c = ensureContainer();
   const t = document.createElement('div');
   t.className = 'toast ' + kind;
-  t.textContent = message;
+  t.textContent = kind === 'danger' ? friendlyError(message) : message;
   c.appendChild(t);
   setTimeout(() => {
     t.style.animation = 'toast-out 0.25s ease forwards';
@@ -36,4 +71,4 @@ export const toastInfo    = (m) => toast(m, 'info');
 
 /* v5.3: مساعد موحّد لأخطاء العمليات — رسالة عربية متسقة + سياق اختياري */
 export const toastFail = (context, err) =>
-  toast(`تعذّر ${context}${err?.message ? ' — ' + err.message : ''}`, 'danger', 4500);
+  toast(`تعذّر ${context}${err?.message ? ': ' + friendlyError(err.message) : ''}`, 'danger', 4500);

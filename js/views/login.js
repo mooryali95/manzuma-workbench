@@ -25,7 +25,7 @@ export function renderLogin(root, auth, onSuccess, { notice = '' } = {}) {
       <div class="auth-wrap">
         <div class="auth-card">
           <div class="auth-logo">🏛</div>
-          <h1 class="auth-title">${escapeText(APP.name_ar)}</h1>
+          <h1 class="auth-title" dir="ltr">${escapeText(APP.brand)}</h1>
           <p class="auth-sub">${SUB[mode]}</p>
           ${notice ? `<div class="auth-error" role="alert">${escapeText(notice)}</div>` : ''}
 
@@ -198,7 +198,7 @@ export function renderPending(root, auth, onSignOut) {
         <h1 class="auth-title">حسابك بانتظار التفعيل</h1>
         <p class="auth-sub">
           مرحباً <b dir="ltr">${escapeText(auth.user?.email || '')}</b><br>
-          تم إنشاء حسابك بنجاح بدور «${escapeText(ROLE_LABELS.pending)}».<br>
+          أُنشئ حسابك بنجاح بدور «${escapeText(ROLE_LABELS.pending)}».<br>
           اطلب من مالك النظام تفعيلك من نافذة «المستخدمون»، ثم حدّث الصفحة.
         </p>
         <button class="btn auth-submit" id="auth-refresh">🔄 تحقّق من التفعيل</button>

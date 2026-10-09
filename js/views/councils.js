@@ -82,6 +82,8 @@ export function renderCouncils(root, store, router) {
   const risks = rows.flatMap(r => r.st.risks)
     .sort((a, b) => b.late - a.late || a.prog - b.prog).slice(0, 8);
   const canWrite = store.canWrite && store.councilsEnabled;
+  /* v6.8.2: إنشاء مجلس قرار حوكمي للمالك وحده */
+  const isOwner = !store.auth || store.auth.isOwner;
 
   root.innerHTML = `
     <section class="cn-hero">
@@ -89,7 +91,7 @@ export function renderCouncils(root, store, router) {
         <h2 class="cn-title">المجالس التنفيذية</h2>
         <p class="cn-sub">رؤية موحّدة لكل المجالس ومحافظها وبرامجها ومشاريعها · اختر مجلساً للدخول إلى عالمه</p>
       </div>
-      ${canWrite ? '<button class="btn primary" id="cn-add">+ مجلس جديد</button>' : ''}
+      ${canWrite && isOwner ? '<button class="btn primary" id="cn-add">+ مجلس جديد</button>' : ''}
     </section>
 
     <section class="kpi-strip cn-kpis">

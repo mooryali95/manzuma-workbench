@@ -162,7 +162,7 @@ export async function openAssessmentModal(store, targetType, targetId, targetNam
 
       <div class="assess-dim" style="padding:0 24px 12px">
         <label class="assess-notes-label">ملاحظات (اختياري)</label>
-        <textarea class="assess-notes" id="assess-notes" rows="2">${latest.notes || ''}</textarea>
+        <textarea class="assess-notes" id="assess-notes" rows="2">${escapeText(latest.notes || '')}</textarea>
       </div>
 
       ${historyHtml}
@@ -240,6 +240,15 @@ export async function openAssessmentModal(store, targetType, targetId, targetNam
   /* ── أزرار ── */
   const close = () => overlay.remove();
   overlay.querySelector('#assess-cancel').addEventListener('click', close);
+
+  /* v6.8.2: التقييم كتابة، فمن لا يملكها يرى آخر تقييم للعرض فقط */
+  if (!store.canWrite) {
+    overlay.querySelectorAll('input, textarea').forEach(el => { el.disabled = true; });
+    overlay.querySelector('#assess-save').remove();
+    overlay.querySelector('#assess-cancel').textContent = 'إغلاق';
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
+    return;
+  }
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 
   overlay.querySelector('#assess-save').addEventListener('click', async () => {
