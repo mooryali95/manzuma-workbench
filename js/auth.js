@@ -1,5 +1,5 @@
 /**
- * auth.js  (v4.4)
+ * auth.js  (v4.4, v6.9 استعادة كلمة المرور)
  * Auth manager over the Supabase client.
  *
  * Roles (wb_user_roles, enforced server-side by RLS):
@@ -59,7 +59,9 @@ export class AuthManager {
   }
 
   async signUp(email, password) {
-    const { data, error } = await this.client.auth.signUp({ email, password });
+    const { data, error } = await this.client.auth.signUp({
+      email, password, options: { emailRedirectTo: location.origin + location.pathname }
+    });
     if (error) throw new Error(translateAuthError(error.message));
     /* If email confirmation is OFF, a session is returned immediately. */
     if (data.session?.user) {
@@ -68,6 +70,18 @@ export class AuthManager {
       return { user: this.user, needsConfirmation: false };
     }
     return { user: null, needsConfirmation: true };
+  }
+
+  /* v6.9: استعادة كلمة المرور. الرابط يعيد المستخدم لنفس الصفحة بجلسة استعادة */
+  async requestPasswordReset(email) {
+    const redirectTo = location.origin + location.pathname;
+    const { error } = await this.client.auth.resetPasswordForEmail(email, { redirectTo });
+    if (error) throw new Error(translateAuthError(error.message));
+  }
+
+  async updatePassword(password) {
+    const { error } = await this.client.auth.updateUser({ password });
+    if (error) throw new Error(translateAuthError(error.message));
   }
 
   async signOut() {
@@ -98,14 +112,44 @@ export const ROLE_LABELS = {
   pending:     'بانتظار التفعيل'
 };
 
+/* v6.9: سياسة كلمة المرور في الواجهة (الخادم يفرض حدّه الأدنى أيضاً).
+   تعيد نص الخطأ أو null إن كانت مقبولة. */
+export const PASSWORD_MIN = 8;
+export function passwordProblem(pass, confirm) {
+  const p = String(pass ?? '');
+  if (p.length < PASSWORD_MIN) return `كلمة المرور ${PASSWORD_MIN} أحرف على الأقل`;
+  if (!/[A-Za-z\u0600-\u06FF]/.test(p) || !/\d/.test(p)) return 'اجمع في كلمة المرور بين حروف وأرقام';
+  if (confirm !== undefined && p !== confirm) return 'كلمتا المرور غير متطابقتين';
+  return null;
+}
+
+/* v6.9: قراءة نتيجة رابط البريد (استعادة أو تأكيد) من عنوان الصفحة قبل أن يمسحه العميل */
+export function readAuthLink(hash = '', search = '') {
+  const h = new URLSearchParams(String(hash).replace(/^#/, ''));
+  const q = new URLSearchParams(String(search).replace(/^\?/, ''));
+  const err = h.get('error_code') || h.get('error') || q.get('error_code') || q.get('error');
+  if (err) {
+    const expired = /expired|otp/i.test(err + ' ' + (h.get('error_description') || q.get('error_description') || ''));
+    return { kind: 'error', message: expired
+      ? 'انتهت صلاحية الرابط أو استُخدم من قبل. اطلب رابطاً جديداً'
+      : 'تعذّر التحقق من الرابط. اطلب رابطاً جديداً' };
+  }
+  if ((h.get('type') || q.get('type')) === 'recovery') return { kind: 'recovery' };
+  return null;
+}
+
 /* ترجمة أشهر رسائل أخطاء Supabase Auth */
 function translateAuthError(msg = '') {
   const m = msg.toLowerCase();
   if (m.includes('invalid login credentials')) return 'بيانات الدخول غير صحيحة';
   if (m.includes('email not confirmed'))       return 'البريد لم يُؤكَّد بعد — افحص صندوق الوارد';
   if (m.includes('user already registered'))   return 'هذا البريد مسجّل مسبقاً — جرّب تسجيل الدخول';
-  if (m.includes('password should be at least')) return 'كلمة المرور قصيرة — 6 أحرف على الأقل';
+  if (m.includes('password should be at least')) return 'كلمة المرور أقصر من المسموح';
   if (m.includes('rate limit') || m.includes('too many')) return 'محاولات كثيرة — انتظر قليلاً ثم أعد المحاولة';
   if (m.includes('invalid email') || m.includes('unable to validate email')) return 'صيغة البريد غير صحيحة';
+  if (m.includes('should be different')) return 'اختر كلمة مرور مختلفة عن السابقة';
+  if (m.includes('weak') || m.includes('pwned') || m.includes('easy to guess')) return 'كلمة المرور ضعيفة أو مسرّبة سابقاً، اختر غيرها';
+  if (m.includes('for security purposes')) return 'لأسباب أمنية انتظر دقيقة قبل طلب رابط جديد';
+  if (m.includes('auth session missing')) return 'انتهت جلسة الاستعادة، اطلب رابطاً جديداً';
   return msg;
 }

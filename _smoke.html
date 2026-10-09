@@ -1,0 +1,9 @@
+<!doctype html><html dir="rtl"><head><meta charset="utf-8"><link rel="stylesheet" href="css/tokens.css"><link rel="stylesheet" href="css/components.css"></head><body><div id="r"></div>
+<script type="module">
+import { renderLogin, renderSetPassword } from './js/views/login.js';
+const calls=[]; window.calls=calls;
+const auth={ user:{email:'a@b.co'}, requestPasswordReset: async e=>calls.push(['reset',e]), updatePassword: async p=>calls.push(['upd',p]), signIn: async()=>{throw new Error('x')} };
+const r=document.getElementById('r');
+if (location.hash==='#set') renderSetPassword(r, auth, ()=>calls.push(['done']));
+else renderLogin(r, auth, ()=>{}, {notice: location.hash==='#exp' ? 'انتهت صلاحية الرابط' : ''});
+</script></body></html>
