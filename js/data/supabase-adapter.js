@@ -39,7 +39,9 @@ const TBL = {
   baselines:          'wb_baselines',
   concepts:           'wb_concepts',
   councils:           'wb_councils',   /* v6.1 */
-  decisions:          'wb_decisions'   /* v6.7 */
+  decisions:          'wb_decisions',   /* v6.7 */
+  brands:             'wb_brands',     /* v6.10 */
+  tasks:              'wb_tasks'       /* v6.10: مهام عارضة شخصية (RLS بالمالك) */
 };
 
 /* Item categories share wb_items; entity_type distinguishes them */
@@ -67,6 +69,9 @@ export class SupabaseAdapter extends DataAdapter {
     const councilsP = c.from('wb_councils').select('*').order('sort_order');   /* بالتوازي */
     const stagesP = c.from('wb_orbit_stages').select('*').order('sort_order');  /* v6.4 */
     const decisionsP = c.from('wb_decisions').select('*').order('decided_at', { ascending:false }).limit(1000);  /* v6.7 */
+    /* v6.10: البراندات والمهام — اختيارية حتى يُطبَّق ترحيلها */
+    const brandsP = c.from('wb_brands').select('*').eq('is_active', true).order('sort_order');
+    const tasksP  = c.from('wb_tasks').select('*').order('created_at', { ascending:false }).limit(1000);
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -98,6 +103,10 @@ export class SupabaseAdapter extends DataAdapter {
     this.hasStages = !stages.error;
     const decisions = await decisionsP;
     this.hasDecisions = !decisions.error;
+    const brands = await brandsP;
+    this.hasBrands = !brands.error;
+    const tasks = await tasksP;
+    this.hasTasks = !tasks.error;
 
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
@@ -118,7 +127,9 @@ export class SupabaseAdapter extends DataAdapter {
       baselines:          baselines.data || [],
       councils:           this.hasCouncils ? (councils.data || []) : undefined,
       orbit_stages:       this.hasStages ? (stages.data || []) : undefined,
-      decisions:          this.hasDecisions ? (decisions.data || []) : undefined
+      decisions:          this.hasDecisions ? (decisions.data || []) : undefined,
+      brands:             this.hasBrands ? (brands.data || []) : undefined,
+      tasks:              this.hasTasks ? (tasks.data || []) : undefined
     };
   }
 
@@ -303,6 +314,25 @@ export class SupabaseAdapter extends DataAdapter {
     return true;
   }
 
+  /* ─── مفاتيح الالتقاط (v6.10) — يُخزَّن تجزيء SHA-256 فقط ─── */
+  async listCaptureTokens() {
+    const { data, error } = await this.client.from('wb_capture_tokens')
+      .select('token_hash, label, created_at, last_used_at').order('created_at', { ascending:false });
+    if (error) throw error;
+    return data || [];
+  }
+  async createCaptureToken(token_hash, label) {
+    const { error } = await this.client.from('wb_capture_tokens').insert({ token_hash, label });
+    if (error) throw error;
+    return true;
+  }
+  async deleteCaptureToken(token_hash) {
+    const { error } = await this.client.from('wb_capture_tokens').delete().eq('token_hash', token_hash);
+    if (error) throw error;
+    return true;
+  }
+  get captureUrl() { return SUPABASE.url + '/functions/v1/capture'; }
+
   /* ─── Assessments (v5.8) ─────────────────────────────────────── */
   async createAssessment(row) {
     const { data, error } = await this.client.from('wb_assessments').insert(row).select().single();
@@ -365,7 +395,9 @@ export class SupabaseAdapter extends DataAdapter {
       'wb_individuals','wb_entities',
       ...(this.hasCouncils ? ['wb_councils'] : []),
       ...(this.hasStages ? ['wb_orbit_stages'] : []),
-      ...(this.hasDecisions ? ['wb_decisions'] : [])
+      ...(this.hasDecisions ? ['wb_decisions'] : []),
+      ...(this.hasBrands ? ['wb_brands'] : []),
+      ...(this.hasTasks ? ['wb_tasks'] : [])
     ];
     let ch = this.client.channel('wb-realtime');
     for (const table of tables) {
