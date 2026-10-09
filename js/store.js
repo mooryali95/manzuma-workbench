@@ -190,6 +190,13 @@ export class Store {
     this.emit();
     return true;
   }
+  /* v6.20: مجلس أي عنصر (منتج/مبادرة/مشروع) من الهرم الكامل — مستقل عن المجلس الحالي */
+  councilOfItem(id) {
+    const H = this.hierarchy;
+    let n = H?.nodes?.get('item:' + id);
+    while (n && n.level !== 'council') n = H.nodes.get(n.parentKey);
+    return n ? n.id : null;
+  }
   /* إسقاط بيانات مجلس واحد من الكل — يُستخدم للمجلس الحالي ولإحصاءات صفحة المجالس */
   scopeFor(councilId, src = this.full) {
     const f = src || {};

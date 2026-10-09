@@ -9,11 +9,12 @@ import { AuthManager } from '../auth.js';
 import { toastSuccess, toastError } from './toast.js';
 import { confirm as confirmDialog } from './modal.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { dualDate } from '../dates.js';
 
 const NUDGE_KEY = 'mi_pk_nudge';
 const ID = 'pk';
 
-const fmt = (d) => d ? new Date(d).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+const fmt = (d) => dualDate(d);
 
 export async function openPasskeysModal(auth) {
   const m = mount();

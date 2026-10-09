@@ -10,7 +10,7 @@
 import { ORBIT, applyStages } from '../orbit-config.js';
 import { buildOrbit, verdict, ageBand, nextSteps, daysAr, planSignals } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
-import { parseFilters, serializeFilters, rawMatcher, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
+import { parseFilters, parseScoped, serializeFilters, rawMatcher, filterBarHtml, bindFilterBar } from '../filters.js';
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق كل تنقل داخل المدار */
 const fqs = () => { const q = new URLSearchParams(serializeFilters(curF)).toString(); return q ? '&' + q : ''; };
 import { toastSuccess, toastError } from '../components/toast.js';
@@ -18,8 +18,8 @@ import { openInPlanner, createPlanFor, pendingPlanFor } from '../components/plan
 import { followUp, historyOf, dueAr, minutesText } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, actionRowHtml, bindDoneToggles } from '../components/decisions-ui.js';
 import { openMeeting } from '../components/meeting-mode.js';
-import { renderFilterPanel } from '../components/filter-panel.js';
 import { orbitPredicate, getFilter, saveFilter } from '../filter-model.js';
+import { dualDate } from '../dates.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -43,8 +43,12 @@ export function renderOrbit(root, store, router, params = {}) {
   if (levelKey !== lastLevelKey) { isolated = null; lastLevelKey = levelKey; }
 
   /* v6.13 نطاق (المجلس/المحفظة/الجهة من الرابط) + v6.14 فلاتر المدار، بمعنى «و» */
-  curF = parseFilters(params);
-  const scope = rawMatcher(store, curF);
+  curF = parseScoped(params);
+  delete obFilter.sets?.brand;   /* v6.20: البراند صار ضمن النطاق الموحّد */
+  const obFields = level.type === 'portfolio' ? ['b', 'e'] : level.type === 'council' ? ['pf', 'b', 'e'] : ['c', 'pf', 'b', 'e'];
+  /* المستوى يحدد المجلس/المحفظة؛ نطاق غير ظاهر هنا يُحفظ ولا يُطبَّق */
+  const effF = { ...curF, q: '', k: [], s: [], ...Object.fromEntries(['c', 'pf', 'b', 'e'].filter(k => !obFields.includes(k)).map(k => [k, []])) };
+  const scope = rawMatcher(store, effF);
   const scopePred = scope ? (i) => scope(i.raw || i) : null;
   const all = buildOrbit(store, level, Date.now(), scopePred);
   const pred0 = orbitPredicate(obFilter);
@@ -70,8 +74,7 @@ export function renderOrbit(root, store, router, params = {}) {
         </div>
         <p class="ob-verdict" role="status">${pred ? '<span class="ob-filtered">حسب الفلاتر</span> ' : ''}${escapeText(verdict(m, isOwner) + fuVerdict)}</p>
       </header>
-      ${filterBarHtml(store, curF, { fields: level.type === 'portfolio' ? ['e'] : level.type === 'council' ? ['pf', 'e'] : ['c', 'pf', 'e'] })}
-      <div id="ob-filters"></div>
+      ${filterBarHtml(store, curF, { fields: obFields })}
       ${all.items.length ? kpisHtml(all, m, canClassify(store)) : ''}
 
       <div class="ob-stage">
@@ -109,8 +112,6 @@ export function renderOrbit(root, store, router, params = {}) {
 
   wire(root, store, router, m, level);
   mountFilters(root, store, router, all, m, level);
-  bindFilterBar(root, curF, (nf) => router.navigate('orbit', { ...routeParams(level, false), ...serializeFilters(nf) }));
-  restoreSearchFocus(root);
   /* إشارات الخطط تُجلب مرة في الخلفية ثم يُعاد الرسم إن بقي المستخدم في المدار */
   store.loadPlanSignals(planSignals).then(fresh => {
     if (fresh && root.isConnected && root.querySelector('.ob') && location.hash.startsWith('#orbit')) {
@@ -131,7 +132,7 @@ export function renderOrbit(root, store, router, params = {}) {
       minutes: store.decisionsEnabled ? () => {
         const made = (store.decisions || []).filter(d => ids.has(String(d.item_id)) && String(d.decided_at || '') >= since);
         const names = new Map(m.items.map(i => [String(i.id), i.name]));
-        return { count: made.length, text: minutesText({ title, date: new Date().toLocaleDateString('ar-SA-u-nu-latn'), decisions: made, names }) };
+        return { count: made.length, text: minutesText({ title, date: dualDate(new Date()), decisions: made, names }) };
       } : null
     });
   };
@@ -143,10 +144,10 @@ export function renderOrbit(root, store, router, params = {}) {
   animateIn(root);
 }
 
-/* ─── الفلاتر (v6.14) ─── */
+/* ─── الفلاتر (v6.14، وفي v6.20 شريط واحد: النطاق + فلاتر المدار) ─── */
 function mountFilters(root, store, router, all, m, level) {
-  const host = root.querySelector('#ob-filters');
-  if (!host || !all.items.length) return;
+  const nav = (nf) => router.navigate('orbit', { ...routeParams(level, false), ...serializeFilters(nf) });
+  if (!all.items.length) { bindFilterBar(root, curF, nav); return; }
   const cnt = (fn) => all.items.filter(fn).length;
   const groups = [
     { key: 'importance', label: 'الأهمية', options: [3, 2, 1].map(v => ({ value: String(v), label: ORBIT.importance[v], count: cnt(i => i.importance === v) })) },
@@ -155,12 +156,6 @@ function mountFilters(root, store, router, all, m, level) {
       { value: 'projects', label: 'مشاريع', count: cnt(i => i.tb === 'projects') },
       { value: 'initiatives', label: 'مبادرات', count: cnt(i => i.tb === 'initiatives') }] }
   ];
-  if (store.brandsEnabled && store.brands.length) {
-    groups.push({ key: 'brand', label: 'البراند', options: [
-      ...store.brands.map(b => ({ value: String(b.id), label: b.name, dot: b.color || null, count: cnt(i => String(i.raw?.brand_id) === String(b.id)) }))
-        .filter(o => o.count),
-      { value: '_none', label: 'بلا براند', count: cnt(i => !i.raw?.brand_id) }] });
-  }
   const flags = [
     { key: 'decision', label: 'ينتظر قراراً', tone: 'decision', count: all.decisions.length },
     { key: 'late', label: 'متأخرة الوقوف', tone: 'danger', count: all.late },
@@ -168,12 +163,12 @@ function mountFilters(root, store, router, all, m, level) {
     { key: 'estimated', label: 'محطة مقدّرة', count: cnt(i => i.estimated) },
     { key: 'noPlan', label: 'بلا خطة', count: cnt(i => !i.planId) }
   ].filter(f => f.count || obFilter.flags[f.key]);
-  const fp = renderFilterPanel(host, {
+  bindFilterBar(root, curF, nav, {
     id: 'orbit', state: obFilter, groups, flags,
     search: { placeholder: 'ابحث باسم المبادرة أو القرار…' },
-    onChange: (st) => { saveFilter('orbit', st); renderOrbit(root, store, router, routeParams(level)); }
+    count: m.items.length, total: all.items.length, noun: 'مبادرة',
+    onChange: (st) => { obFilter.q = st.q; obFilter.sets = st.sets; obFilter.flags = st.flags; saveFilter('orbit', obFilter); }
   });
-  fp.setCount(m.items.length, all.items.length, 'مبادرة');
 }
 
 /* ─── المستوى من الرابط ─── */

@@ -8,7 +8,7 @@
 
 import { pathOf, todayISO } from './tasks-model.js';
 import { normalizeAr } from './tasks-match.js';
-import { escapeText as esc, escapeAttr as attr } from './utils.js';
+import { renderFilterPanel } from './components/filter-panel.js';
 
 export const FIELDS = {
   c:  { param: 'f_c',  label: 'المجلس' },
@@ -86,84 +86,73 @@ export function filterOptions(store, f) {
   return { c: councils, pf: pfs, b: brands, e: ents, k: KINDS, s: STATUSES };
 }
 
-/* ─── شريط الفلترة ─────────────────────────────────────────────── */
-export function filterBarHtml(store, f, { fields = ['c', 'pf', 'b', 'e', 'k', 's'], count = null, total = null } = {}) {
+/* ─── شريط الفلترة (v6.20: مكوّن واحد هو filter-panel لكل الصفحات) ─── */
+/* filterBarHtml يضع حاوية فقط، وbindFilterBar يرسم فيها شريط filter-panel.
+   النطاق (مجلس/محفظة/براند/جهة) يُحفظ في الرابط ويرافقك بين الصفحات (rememberScope). */
+let pending = null;
+export function filterBarHtml(store, f, { fields = ['c', 'pf', 'b', 'e', 'k', 's'], count = null, total = null, search = true } = {}) {
+  pending = { store, fields, count, total, search };
+  return '<div class="fb-host"></div>';
+}
+
+/* extra (اختياري): فلاتر خاصة بالصفحة تُدمج في الشريط نفسه
+   { state:{q,sets,flags}, groups, flags, search, noun, count, total, onChange(st) } */
+export function bindFilterBar(root, f, onChange, extra = null) {
+  const host = root.querySelector('.fb-host');
+  if (!host || !pending) return;
+  const { store, fields, count, total, search } = pending;
+  pending = null;
   const opts = filterOptions(store, f);
-  const nameOf = (k, id) => opts[k].find(o => String(o.id) === String(id))?.name || id;
-  const chips = fields.flatMap(k => f[k].map(id => `
-    <button class="fb-chip" data-rm="${k}:${attr(id)}" aria-label="إزالة ${attr(nameOf(k, id))}">
-      <small>${FIELDS[k].label}</small>${esc(nameOf(k, id))}<span aria-hidden="true">✕</span></button>`)).join('');
-  return `
-  <div class="fb" role="search" aria-label="فلترة">
-    <div class="fb-row">
-      ${fields.filter(k => opts[k].length).map(k => `
-        <div class="fb-dd" data-dd="${k}">
-          <button class="fb-btn${f[k].length ? ' on' : ''}" data-open="${k}" aria-haspopup="true" aria-expanded="false">
-            ${FIELDS[k].label}${f[k].length ? ` <b>${f[k].length}</b>` : ''} <span aria-hidden="true">▾</span></button>
-          <div class="fb-pop" hidden>
-            ${opts[k].length > 7 ? `<input type="search" class="fb-search" placeholder="ابحث…" aria-label="بحث في ${FIELDS[k].label}">` : ''}
-            <ul>${opts[k].map(o => `
-              <li><label><input type="checkbox" value="${attr(o.id)}" ${f[k].includes(String(o.id)) ? 'checked' : ''}>
-                <span>${esc(o.name)}</span>${o.hint ? `<small>${esc(o.hint)}</small>` : ''}</label></li>`).join('')}</ul>
-            <footer><button class="btn sm" data-clear="${k}">مسح</button><button class="btn sm primary" data-apply="${k}">تطبيق</button></footer>
-          </div>
-        </div>`).join('')}
-      <label class="fb-q"><span aria-hidden="true">🔍</span>
-        <input type="search" id="fb-q" value="${attr(f.q)}" placeholder="بحث بالاسم…" aria-label="بحث بالاسم"></label>
-      ${activeCount(f) ? '<button class="fb-reset" id="fb-reset">✕ مسح الكل</button>' : ''}
-      ${count != null ? `<span class="fb-count tnum">${total == null || count === total ? `${count} عنصراً` : `${count} من ${total}`}</span>` : ''}
-    </div>
-    ${chips ? `<div class="fb-chips">${chips}</div>` : ''}
-  </div>`;
-}
-
-/* يربط الشريط: onChange(newFilters) */
-export function bindFilterBar(root, f, onChange) {
-  const bar = root.querySelector('.fb');
-  if (!bar) return;
-  const closeAll = () => bar.querySelectorAll('.fb-pop').forEach(p => { p.hidden = true; p.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
-  bar.querySelectorAll('[data-open]').forEach(btn => btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const pop = btn.nextElementSibling;
-    const wasOpen = !pop.hidden;
-    closeAll();
-    if (!wasOpen) { pop.hidden = false; btn.setAttribute('aria-expanded', 'true'); pop.querySelector('.fb-search, input')?.focus(); }
+  const groups = fields.filter(k => opts[k].length || f[k].length).map(k => ({
+    key: k, label: FIELDS[k].label,
+    options: opts[k].map(o => ({ value: String(o.id), label: o.hint ? `${o.name} · ${o.hint}` : o.name }))
   }));
-  bar.querySelectorAll('.fb-pop').forEach(pop => {
-    pop.addEventListener('click', (e) => e.stopPropagation());
-    pop.querySelector('.fb-search')?.addEventListener('input', (e) => {
-      const q = normalizeAr(e.target.value);
-      pop.querySelectorAll('li').forEach(li => { li.hidden = q && !normalizeAr(li.textContent).includes(q); });
-    });
+  const ex = extra?.state || null;
+  const state = {
+    q: ex ? ex.q || '' : f.q,
+    sets: { ...(ex?.sets || {}), ...Object.fromEntries(fields.filter(k => f[k].length).map(k => [k, [...f[k]]])) },
+    flags: { ...(ex?.flags || {}) }
+  };
+  const fp = renderFilterPanel(host, {
+    id: 'scope-' + (extra?.id || 'main'), state,
+    groups: [...groups, ...(extra?.groups || [])], flags: extra?.flags || [],
+    search: ex ? extra.search : (search ? { placeholder: 'بحث بالاسم…' } : null),
+    onChange: (st) => {
+      const nf = { q: ex ? f.q : (st.q || '').trim() };
+      for (const k of Object.keys(FIELDS)) nf[k] = !fields.includes(k) ? [...f[k]] : st.sets[k] ? [...st.sets[k]] : [];   /* غير الظاهر يبقى كما هو */
+      if (nf.c.join() !== f.c.join()) nf.pf = nf.pf.filter(id => opts.pf.some(o => String(o.id) === id && (!nf.c.length || nf.c.includes(String(councilOfPf(store, id))))));
+      if (ex) {
+        const rest = Object.fromEntries(Object.entries(st.sets).filter(([k]) => !(k in FIELDS)));
+        extra.onChange({ q: st.q || '', sets: rest, flags: { ...st.flags } }, true);
+      }
+      rememberScope(nf);
+      const before = location.hash;
+      onChange(nf);
+      /* الرابط لم يتغيّر (فلتر خاص بالصفحة، أو مسح نطاق مستعاد): أعد الرسم */
+      if (location.hash === before) window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }
   });
-  const apply = (k, vals) => onChange({ ...f, [k]: vals, ...(k === 'c' ? { pf: [] } : {}) });
-  bar.querySelectorAll('[data-apply]').forEach(b => b.addEventListener('click', () => {
-    const k = b.dataset.apply;
-    apply(k, [...b.closest('.fb-pop').querySelectorAll('input[type=checkbox]:checked')].map(x => x.value));
-  }));
-  bar.querySelectorAll('[data-clear]').forEach(b => b.addEventListener('click', () => apply(b.dataset.clear, [])));
-  bar.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => {
-    const [k, id] = b.dataset.rm.split(/:(.*)/s);
-    onChange({ ...f, [k]: f[k].filter(x => x !== id) });
-  }));
-  bar.querySelector('#fb-reset')?.addEventListener('click', () => onChange(parseFilters({})));
-  const q = bar.querySelector('#fb-q');
-  let t;
-  const fire = () => { pendingFocus = q.selectionStart; onChange({ ...f, q: q.value.trim() }); };
-  q?.addEventListener('input', () => { clearTimeout(t); t = setTimeout(fire, 350); });
-  q?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { clearTimeout(t); fire(); } });
-  if (!window._fbDocBound) {
-    window._fbDocBound = true;
-    document.addEventListener('click', () => document.querySelectorAll('.fb-pop').forEach(p => p.hidden = true));
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') document.querySelectorAll('.fb-pop').forEach(p => p.hidden = true); });
-  }
+  fp.setCount(extra?.count ?? count ?? 0, extra?.total ?? total, extra?.noun || (total != null ? 'عنصراً' : ''));
 }
+const councilOfPf = (store, id) => pathOf(store.hierarchy.nodes, 'portfolio:' + id).find(x => x.level === 'council')?.id;
 
-/* يعيد التركيز لحقل البحث بعد إعادة الرسم (حتى لا تنقطع الكتابة) */
-let pendingFocus = null;
-export function restoreSearchFocus(root) {
-  if (pendingFocus == null) return;
-  const q = root.querySelector('#fb-q');
-  if (q) { q.focus(); try { q.setSelectionRange(pendingFocus, pendingFocus); } catch {} }
-  pendingFocus = null;
+/* توافق: التركيز يستعيده filter-panel بنفسه */
+export function restoreSearchFocus() {}
+
+/* ─── النطاق يرافقك بين الصفحات ───────────────────────────────── */
+const SCOPE = ['c', 'pf', 'b', 'e'];
+const SKEY = 'mi_scope';
+export function rememberScope(f) {
+  try { sessionStorage.setItem(SKEY, JSON.stringify(Object.fromEntries(SCOPE.map(k => [k, f[k] || []])))); } catch {}
+}
+/* إن جاء الرابط بلا أي فلتر: يُستعاد آخر نطاق اخترته؛ وإن جاء بفلتر: يُحفظ هو */
+export function parseScoped(params = {}) {
+  const f = parseFilters(params);
+  const explicit = Object.values(FIELDS).some(d => d.param in params) || 'q' in params;
+  if (explicit) { rememberScope(f); return f; }
+  try {
+    const s = JSON.parse(sessionStorage.getItem(SKEY) || 'null');
+    if (s) for (const k of SCOPE) f[k] = Array.isArray(s[k]) ? s[k].map(String) : [];
+  } catch {}
+  return f;
 }

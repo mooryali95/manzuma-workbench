@@ -19,6 +19,7 @@ import { taskPredicate, getFilter, saveFilter, activeCount } from '../filter-mod
 import { cleanTitle } from '../tasks-match.js';
 import { toastSuccess, toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { dualDate, shortDate, weekdayName } from '../dates.js';
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
 const ui = { bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false };
@@ -54,8 +55,8 @@ function dueLabel(d) {
   if (diff === 1) return 'غداً';
   if (diff === -1) return 'أمس';
   if (diff < 0) return `متأخرة ${-diff} يوم`;
-  if (diff < 7) return new Date(d).toLocaleDateString('ar-SA', { weekday: 'long' });
-  return new Date(d).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' });
+  if (diff < 7) return weekdayName(d);
+  return shortDate(d);
 }
 
 function taskRow(store, t, { brief = false } = {}) {
@@ -502,8 +503,8 @@ function bindCaptureSettings(root, store, router) {
     try {
       const rows = await store.adapter.listCaptureTokens();
       box.innerHTML = rows.length ? rows.map(r => `
-        <div class="tk-key"><span>🔑 ${esc(r.label)} · أُنشئ ${new Date(r.created_at).toLocaleDateString('ar-SA')}
-          ${r.last_used_at ? ` · آخر استخدام ${new Date(r.last_used_at).toLocaleDateString('ar-SA')}` : ' · لم يُستخدم بعد'}</span>
+        <div class="tk-key"><span>🔑 ${esc(r.label)} · أُنشئ ${dualDate(r.created_at)}
+          ${r.last_used_at ? ` · آخر استخدام ${dualDate(r.last_used_at)}` : ' · لم يُستخدم بعد'}</span>
           <button class="tk-act tk-del" data-revoke="${attr(r.token_hash)}">إلغاء</button></div>`).join('')
         : '<p class="tk-sub">لا مفاتيح بعد.</p>';
       box.querySelectorAll('[data-revoke]').forEach(b => b.addEventListener('click', async () => {

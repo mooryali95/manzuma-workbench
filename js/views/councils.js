@@ -16,6 +16,7 @@ import { buildOrbit, verdict, planSignals, daysAr } from '../orbit-model.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, saveFilter, presetFilter, sortCouncils, textMatch } from '../filter-model.js';
 import { todayISO } from '../tasks-model.js';
+import { dualDate } from '../dates.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const today = () => new Date().toISOString().slice(0, 10);
@@ -128,7 +129,7 @@ export function renderCouncils(root, store, router) {
   const visIds = new Set(visible.map(r => r.c.id));
   const risks = rows.filter(r => visIds.has(r.c.id)).flatMap(r => r.st.risks)
     .sort((a, b) => b.late - a.late || a.prog - b.prog).slice(0, 8);
-  const dateStr = new Date().toLocaleDateString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long' });
+  const dateStr = dualDate(new Date(), { weekday: true, year: false });
 
   root.innerHTML = `
     <section class="db-hero">

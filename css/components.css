@@ -492,6 +492,10 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   box-shadow:0 2px 8px rgba(22,58,44,0.3);
 }
 
+/* v6.20: ثلاث مجموعات (يومي · المحفظة · الإدارة) يفصلها خط رفيع */
+.nav-group{ display:inline-flex; gap:2px; align-items:center; }
+.nav-group + .nav-group{ margin-inline-start:4px; padding-inline-start:6px; border-inline-start:1px solid rgba(0,0,0,.12); }
+
 /* قائمة الأدوات المنسدلة */
 .tools-menu{ position:relative; }
 .tools-pop{
@@ -559,6 +563,8 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   .nav-link span:not(.nav-badge){ display:block; font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap; }
   .nav-link .nav-badge{ position:absolute; top:2px; inset-inline-end:8px; }
   .nav-link.active{ background:var(--brand-green); }
+  .nav-group{ display:contents; }
+  .nav-group + .nav-group > .nav-link:first-child{ border-inline-start:1px solid var(--line); border-start-start-radius:0; border-end-start-radius:0; }
   body{ padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
   body.mt-open .main-nav{ display:none; }
   .tools-pop{ inset-inline-start:auto; inset-inline-end:0; max-width:calc(100vw - 32px); }

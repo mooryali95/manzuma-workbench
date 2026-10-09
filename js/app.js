@@ -93,6 +93,11 @@ class Router {
     /* v6.1: ?council=ID في أي مسار يبدّل المجلس الحالي */
     if (params.council) store.setCouncil(params.council);
     else if ((view === 'orbit' || view === 'meeting') && params.c) store.setCouncil(params.c);
+    else if (view === 'project' && params.id) {
+      /* v6.20: صفحة المشروع تعمل من أي مكان — تنتقل لمجلس المشروع إن لم يكن الحالي */
+      const cid = store.councilOfItem?.(params.id);
+      if (cid) store.setCouncil(cid);
+    }
     syncCouncilTitle();
     syncRoleAttr();
 
@@ -203,15 +208,21 @@ function renderShellHeader(rootHeader) {
       ${userChip}
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
-        <a class="nav-link" data-nav="today" href="#today">☀ <span>اليوم</span></a>
-        <a class="nav-link" data-nav="tasks" href="#tasks">✓ <span>مهامي</span><span class="nav-badge" id="nav-tasks-badge" hidden></span></a>
-        <a class="nav-link" data-nav="matrix" href="#matrix">▦ <span>المصفوفة</span></a>
-        <a class="nav-link" data-nav="orbit" href="#orbit">🪐 <span>المدار</span></a>
-        <a class="nav-link" data-nav="councils" href="#councils">🏛 <span>المجالس</span></a>
-        ${!auth || auth.canSee('tree') ? '<a class="nav-link" data-nav="tree" href="#tree">🌳 <span>الشجرة</span></a>' : ''}
-        ${!auth || auth.canSee('portfolios') ? '<a class="nav-link" data-nav="portfolios" href="#portfolios">📊 <span>المحافظ</span></a>' : ''}
-        ${!auth || auth.canSee('workbench') ? '<a class="nav-link" data-nav="workbench" href="#workbench">🛠 <span>الورشة</span></a>' : ''}
-        <a class="nav-link" data-nav="brands" href="#brands">◆ <span>البراندات</span></a>
+        <span class="nav-group" role="group" aria-label="يومي">
+          <a class="nav-link" data-nav="today" href="#today">☀ <span>اليوم</span></a>
+          <a class="nav-link" data-nav="tasks" href="#tasks">✓ <span>مهامي</span><span class="nav-badge" id="nav-tasks-badge" hidden></span></a>
+        </span>
+        <span class="nav-group" role="group" aria-label="المحفظة: أين نقف">
+          <a class="nav-link" data-nav="matrix" href="#matrix">▦ <span>المصفوفة</span></a>
+          ${!auth || auth.canSee('tree') ? '<a class="nav-link" data-nav="tree" href="#tree">🌳 <span>الشجرة</span></a>' : ''}
+          <a class="nav-link" data-nav="orbit" href="#orbit">🪐 <span>المدار</span></a>
+          <a class="nav-link" data-nav="councils" href="#councils">🏛 <span>المجالس</span></a>
+        </span>
+        <span class="nav-group" role="group" aria-label="الإدارة: البناء والتعديل">
+          ${!auth || auth.canSee('portfolios') ? '<a class="nav-link" data-nav="portfolios" href="#portfolios">📊 <span>المحافظ</span></a>' : ''}
+          <a class="nav-link" data-nav="brands" href="#brands">◆ <span>البراندات</span></a>
+          ${!auth || auth.canSee('workbench') ? '<a class="nav-link" data-nav="workbench" href="#workbench">🛠 <span>الورشة</span></a>' : ''}
+        </span>
       </nav>
       <div class="tools-menu">
         <button class="btn" id="btn-tools" aria-haspopup="true" aria-expanded="false" aria-label="قائمة الأدوات">⚙ أدوات</button>
