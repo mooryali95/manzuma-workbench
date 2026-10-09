@@ -1,0 +1,204 @@
+<title>الالتقاط والمهام</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Readex+Pro:wght@400;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Reem+Kufi+Ink&family=Aref+Ruqaa&display=swap">
+<style>
+/* Layout: جوال أولاً — شريط تبويبات (مهامي · التقاط · صفحة المنتج) ← محتوى بعمود واحد */
+:root{
+  --bg:#f2f4f3; --surface:#fff; --ink:#132126; --muted:#5d6d70; --line:#d9e1e0; --accent:#0f6b6f; --accent-s:#dcefee;
+  --red:#c2412b; --amb:#b07a14; --grn:#2e7d4f; --paper:#fbf8ef; --pen:#1d3b8a; --plan:#3a5fa0; --adhoc:#a0633a;
+  --display:"Readex Pro","IBM Plex Sans Arabic",Tahoma,sans-serif; --body:"IBM Plex Sans Arabic",Tahoma,sans-serif; --hand:"Aref Ruqaa","IBM Plex Sans Arabic",serif;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1618; --surface:#162124; --ink:#e3ebea; --muted:#94a6a7; --line:#29393c; --accent:#4fb3b0; --accent-s:#173335;
+  --red:#ec7a62; --amb:#e0ac4c; --grn:#62bb88; --paper:#e9e4d6; --pen:#1d3b8a; --plan:#7fa2e0; --adhoc:#dd9a6c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1618; --surface:#162124; --ink:#e3ebea; --muted:#94a6a7; --line:#29393c; --accent:#4fb3b0; --accent-s:#173335;
+  --red:#ec7a62; --amb:#e0ac4c; --grn:#62bb88; --paper:#e9e4d6; --pen:#1d3b8a; --plan:#7fa2e0; --adhoc:#dd9a6c; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:15px;line-height:1.6;direction:rtl;padding:16px 16px 48px}
+.wrap{max-width:720px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1{font-family:var(--display);font-size:24px;margin:0}
+h2{font-family:var(--display);font-size:17px;margin:0 0 8px}
+h3{font-family:var(--display);font-size:14px;margin:12px 0 6px;color:var(--muted)}
+.top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.proto{font-size:12px;color:var(--amb);border:1px dashed var(--amb);padding:1px 10px;border-radius:99px}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button,.btn{font-family:var(--body);font-size:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:6px 14px;border-radius:8px;cursor:pointer}
+.tabs button[aria-pressed="true"],.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.btn.sm{font-size:12px;padding:2px 10px}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;min-width:0}
+.muted{color:var(--muted);font-size:13px}
+.task{display:flex;gap:10px;align-items:flex-start;padding:9px 0;border-bottom:1px solid var(--line)}
+.task:last-child{border:0}
+.task input[type=checkbox]{margin-top:5px;width:18px;height:18px;accent-color:var(--accent);flex:none}
+.task .b{flex:1;min-width:0}
+.task .t{font-weight:500}
+.task.done .t{text-decoration:line-through;color:var(--muted)}
+.path{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.path button{all:unset;cursor:pointer;color:var(--accent)}
+.tag{font-size:11px;padding:0 8px;border-radius:99px;border:1px solid currentColor;white-space:nowrap}
+.tag.plan{color:var(--plan)} .tag.adhoc{color:var(--adhoc)} .tag.late{color:var(--red)} .tag.src{color:var(--muted)}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:6px}
+.filters button{font-size:13px;padding:2px 12px}
+select,input[type=text]{font-family:var(--body);font-size:14px;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:7px;padding:5px 8px;max-width:100%}
+.siri{display:flex;flex-direction:column;gap:10px}
+.bubble{align-self:flex-start;background:var(--accent-s);border-radius:14px 14px 14px 4px;padding:8px 12px;max-width:90%}
+.bubble.me{align-self:flex-end;background:var(--line);border-radius:14px 14px 4px 14px}
+.inrow{display:flex;gap:6px}
+.inrow input{flex:1;min-width:0}
+.examples{display:flex;gap:6px;flex-wrap:wrap}
+.paper{background:var(--paper);color:#222;border-radius:4px;padding:18px 20px;font-family:var(--hand);font-size:19px;line-height:1.9;box-shadow:0 2px 0 var(--line),0 8px 20px rgba(0,0,0,.08);transform:rotate(-.6deg);background-image:repeating-linear-gradient(transparent 0 35px,#c9d4e0 35px 36px)}
+.paper .pen{color:var(--pen)}
+.paper .hd{font-size:22px;text-align:center}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;counter-reset:f}
+.flow div{border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:13px;counter-increment:f}
+.flow div::before{content:counter(f) " · ";font-family:var(--display);color:var(--accent)}
+.split{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.toast{position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));inset-inline:16px;max-width:520px;margin:auto;background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:10px;font-size:14px}
+</style>
+
+<div class="wrap">
+  <div class="top"><h1>الالتقاط والمهام</h1><span class="proto">نموذج v3 · بيانات تجريبية</span></div>
+  <nav class="tabs" id="tabs">
+    <button data-t="mine" aria-pressed="true">مهامي</button>
+    <button data-t="siri" aria-pressed="false">التقاط بسيري</button>
+    <button data-t="photo" aria-pressed="false">التقاط بالصورة</button>
+    <button data-t="item" aria-pressed="false">صفحة المنتج</button>
+  </nav>
+  <main id="view" style="display:flex;flex-direction:column;gap:14px"></main>
+</div>
+<div class="toast" id="toast" hidden></div>
+
+<script>
+/* الهيكل: مجلس › محفظة › براند › عنصر (مشروع · مبادرة · منتج) */
+const H=[
+ {c:'مجلس منظومة',p:'التحول الرقمي',b:'منظومة أكاديمي',items:[['منتج','المنصة'],['مشروع','الهوية البصرية'],['مبادرة','برنامج المدربين']]},
+ {c:'مجلس منظومة',p:'الظهور الرقمي',b:'منظومة ميديا',items:[['مشروع','الموقع التعريفي'],['مبادرة','حملة رمضان']]},
+ {c:'مجلس مهر',p:'الإطلاق التجاري',b:'مهر للمنتجات',items:[['منتج','نموذج التسعير'],['مشروع','متجر مهر']]},
+ {c:'مجلس مهر',p:'الشراكات',b:'مهر للشراكات',items:[['مشروع','عقد الموزّع']]},
+ {c:'مجلس رواد',p:'برامج القيادة',b:'برنامج القادة',items:[['مبادرة','الدفعة الثالثة'],['مشروع','تقرير الأثر']]},
+ {c:'بصيرة',p:'المنتجات',b:'مخطِّط بصيرة',items:[['منتج','تطبيق الجوال']]},
+];
+const norm=s=>s.replace(/[أإآ]/g,'ا').replace(/ة/g,'ه').replace(/ى/g,'ي').replace(/[ًٌٍَُِّْـ]/g,'').toLowerCase();
+const ITEMS=H.flatMap(b=>b.items.map(([k,n])=>({...b,k,n})));
+function match(text){
+  const t=norm(text);
+  const it=ITEMS.filter(i=>t.includes(norm(i.n))).sort((a,b)=>b.n.length-a.n.length)[0];
+  if(it)return{lvl:'item',ref:it};
+  const br=H.filter(b=>t.includes(norm(b.b))||t.includes(norm(b.b.split(' ')[0]))).sort((a,b)=>b.b.length-a.b.length)[0];
+  if(br)return{lvl:'brand',ref:br};
+  return null;
+}
+const pathOf=m=>!m?null:m.lvl==='item'?[m.ref.c,m.ref.p,m.ref.b,m.ref.k+': '+m.ref.n]:[m.ref.c,m.ref.p,m.ref.b];
+const cleanTitle=(text,m)=>{let s=text.replace(/^(يا\s*)?سيري[،,\s]*/,'').replace(/^مهمة[:：،,\s]*/,'');
+  if(m){const name=m.lvl==='item'?m.ref.n:m.ref.b;s=s.replace(new RegExp('^(ل|لـ)?\\s*'+name+'\\s*[،,:-]?\\s*'),'');}
+  return s.trim()||text;};
+
+let tasks=[
+ {t:'اعتماد الدليل البصري',kind:'plan',path:pathOf({lvl:'item',ref:ITEMS[1]}),due:'اليوم',late:3,src:'المخطِّط'},
+ {t:'الاتصال بالمصمم بخصوص الشعار',kind:'adhoc',path:pathOf({lvl:'item',ref:ITEMS[0]}),due:'اليوم',src:'سيري'},
+ {t:'متابعة توقيع عقد الموزّع',kind:'adhoc',path:pathOf({lvl:'item',ref:ITEMS.find(i=>i.n==='عقد الموزّع')}),due:'اليوم',src:'صورة محضر'},
+ {t:'رفع النسخة التجريبية للمختبرين',kind:'plan',path:pathOf({lvl:'item',ref:ITEMS[0]}),due:'الثلاثاء',src:'المخطِّط'},
+ {t:'مراجعة مسودة تقرير الأثر',kind:'plan',path:pathOf({lvl:'item',ref:ITEMS.find(i=>i.n==='تقرير الأثر')}),due:'الأربعاء',src:'المخطِّط'},
+ {t:'فكرة: شراكة مع جامعة محلية',kind:'adhoc',path:null,due:'',src:'سيري'},
+ {t:'حجز قاعة ورشة المدربين',kind:'adhoc',path:null,due:'',src:'سيري'},
+];
+let S={tab:'mine',filter:'all',chat:[],photo:null,promoted:new Set()};
+
+function toast(m){const el=document.getElementById('toast');el.textContent=m;el.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>el.hidden=true,2600)}
+function pathHtml(p){return p?`<div class="path">${p.map((x,i)=>i===p.length-1?`<button data-goitem="${x.split(': ').pop()}">${x}</button>`:x).join(' › ')}</div>`:''}
+function taskHtml(x,i,opts={}){
+  return `<div class="task ${x.done?'done':''}"><input type="checkbox" data-done="${i}" ${x.done?'checked':''} aria-label="تمّت">
+  <div class="b"><div class="t">${x.t}</div>${pathHtml(x.path)}
+  <div class="row" style="margin-top:3px"><span class="tag ${x.kind}">${x.kind==='plan'?'خطة':'عارضة'}</span>${x.late?`<span class="tag late">متأخرة ${x.late} أيام</span>`:''}<span class="tag src">${x.src}</span>${x.due?`<span class="muted">${x.due}</span>`:''}
+  ${opts.promote&&x.kind==='adhoc'?(x.promoted?'<span class="muted">· أُرسلت كطلب إضافة للخطة</span>':`<button class="btn sm" data-promote="${i}">ارفع للخطة</button>`):''}</div></div></div>`;
+}
+const brandOptions=()=>`<option value="">اختر البراند أو العنصر…</option>`+H.map((b,bi)=>`<optgroup label="${b.c} › ${b.b}"><option value="b${bi}">${b.b} (البراند)</option>${b.items.map((it,ii)=>`<option value="i${bi}.${ii}">${it[0]}: ${it[1]}</option>`).join('')}</optgroup>`).join('');
+
+function mine(){
+  const f=S.filter;const list=tasks.map((x,i)=>({x,i})).filter(o=>o.x.path&&(f==='all'||o.x.kind===f));
+  const inbox=tasks.map((x,i)=>({x,i})).filter(o=>!o.x.path);
+  const groups=['اليوم','الثلاثاء','الأربعاء'];
+  return `<section class="panel"><h2>مهامي</h2>
+  <div class="filters">${[['all','الكل'],['plan','خطة'],['adhoc','عارضة']].map(([k,l])=>`<button class="btn" data-f="${k}" aria-pressed="${f===k}" style="${f===k?'background:var(--accent);color:var(--bg);border-color:var(--accent)':''}">${l}</button>`).join('')}</div>
+  ${groups.map(g=>{const gs=list.filter(o=>(o.x.due||'اليوم')===g);return gs.length?`<h3>${g}</h3>${gs.map(o=>taskHtml(o.x,o.i)).join('')}`:''}).join('')}</section>
+  <section class="panel"><h2>صندوق الالتقاط <span class="muted">(${inbox.length} بلا تصنيف)</span></h2>
+  ${inbox.length?inbox.map(o=>`<div class="task"><div class="b"><div class="t">${o.x.t}</div><div class="row" style="margin-top:6px"><select data-assign="${o.i}" aria-label="ربط بالبراند">${brandOptions()}</select><button class="btn sm" data-personal="${o.i}">شخصية</button><button class="btn sm" data-del="${o.i}">احذف</button></div></div></div>`).join(''):'<p class="muted">الصندوق فارغ. كل ما التقطته مصنّف.</p>'}</section>`;
+}
+
+function siri(){
+  return `<section class="panel"><h2>محاكاة سيري</h2><p class="muted" style="margin:-4px 0 10px">اكتب ما ستقوله لسيري. الخادم يبحث عن اسم البراند أو المشروع أو المنتج في كلامك ويربط المهمة به، وإلا تذهب لصندوق الالتقاط.</p>
+  <div class="siri" id="chat">${S.chat.map(m=>`<div class="bubble ${m.me?'me':''}">${m.html}</div>`).join('')||'<div class="bubble">ما المهمة؟</div>'}</div>
+  <form class="inrow" id="sf" style="margin-top:10px"><input type="text" id="sin" placeholder="مثلاً: مهمة لمتجر مهر، تجهيز صور المنتجات" autocomplete="off"><button class="btn pri">أرسل</button></form>
+  <div class="examples" style="margin-top:8px">${['مهمة: منظومة أكاديمي، الاتصال بالمصمم بخصوص الشعار','مهمة لحملة رمضان، كتابة نصوص الإعلانات','مهمة: نموذج التسعير، مقارنة أسعار المنافسين','مهمة: شراء هدية للوالدة'].map(e=>`<button class="btn sm" data-ex="${e}">${e}</button>`).join('')}</div></section>
+  <section class="panel"><h2>كيف يعمل فعلياً</h2><div class="flow"><div>«يا سيري، مهمة …»</div><div>اختصار Shortcuts يرسل النص بمفتاحك الشخصي</div><div>دالة على الخادم تطابق الأسماء</div><div>تُحفظ كعارضة مربوطة أو في الصندوق</div><div>سيري يرد: «سُجّلت لـ …»</div></div></section>`;
+}
+function siriSend(text){
+  if(!text.trim())return;
+  const m=match(text),title=cleanTitle(text,m),p=pathOf(m);
+  tasks.push({t:title,kind:'adhoc',path:p,due:p?'اليوم':'',src:'سيري'});
+  S.chat.push({me:true,html:text});
+  S.chat.push({html:p?`سُجّلت لـ <b>${m.lvl==='item'?m.ref.n:m.ref.b}</b><div class="path">${p.join(' › ')}</div>`:`سُجّلت في <b>صندوق الالتقاط</b>. لم أجد اسم براند أو مشروع، صنّفها لاحقاً.`});
+  render();
+}
+
+const PHOTO=[
+ {t:'إرسال العرض المالي للموزّع',owner:'المدير المالي',due:'الأحد',m:'عقد الموزّع'},
+ {t:'تجهيز صور المنتجات لمتجر مهر',owner:'مسؤول المحتوى',due:'الثلاثاء',m:'متجر مهر'},
+ {t:'اعتماد قائمة أسعار الإطلاق',owner:'أنت',due:'الخميس',m:'نموذج التسعير'},
+ {t:'التواصل مع ثلاث جامعات للشراكة',owner:'مدير الشراكات',due:'',m:null},
+];
+function photo(){
+  if(!S.photo)return `<section class="panel"><h2>التقاط بالصورة</h2><p class="muted" style="margin:-4px 0 10px">تقول «يا سيري، صوّر مهام» أو تشارك صورة من الألبوم مع الاختصار. الصورة تُقرأ، وتُستخرج منها المهام مع المسؤول والموعد، ثم تراجعها قبل الحفظ.</p>
+   <div class="paper" aria-label="صورة محضر اجتماع تجريبية"><div class="hd">محضر اجتماع مجلس مهر · الخميس</div>
+   ١- <span class="pen">المالية</span>: إرسال العرض المالي للموزّع قبل الأحد<br>
+   ٢- المحتوى يجهّز صور المنتجات للمتجر (الثلاثاء)<br>
+   ٣- <span class="pen">اعتماد قائمة أسعار الإطلاق</span> ← عمر، الخميس<br>
+   ٤- الشراكات: التواصل مع ٣ جامعات</div>
+   <div class="row" style="margin-top:16px"><button class="btn pri" id="scan">اقرأ المهام من الصورة</button><span class="muted">في النموذج: صورة تجريبية ثابتة</span></div></section>`;
+  return `<section class="panel"><h2>${PHOTO.length} مهام في المحضر</h2><p class="muted" style="margin:-4px 0 8px">راجع الربط ثم احفظ. لا يُحفظ شيء دون تأكيدك.</p>
+  ${S.photo.map((x,i)=>`<div class="task"><input type="checkbox" data-pk="${i}" ${x.keep?'checked':''} aria-label="احفظ"><div class="b"><div class="t">${x.t}</div>
+   <div class="row" style="margin-top:4px"><span class="tag src">${x.owner}</span>${x.due?`<span class="muted">${x.due}</span>`:''}</div>
+   <div class="row" style="margin-top:6px"><select data-pm="${i}" aria-label="الربط">${brandOptions().replace(`>${x.sel}<`,` selected>${x.sel}<`)}</select>${x.m?'<span class="muted">مطابقة تلقائية</span>':'<span class="tag late">بلا ربط: ستذهب للصندوق</span>'}</div></div></div>`).join('')}
+  <div class="row" style="margin-top:10px"><button class="btn pri" id="savep">احفظ المحدد</button><button class="btn" id="resetp">صورة أخرى</button></div></section>`;
+}
+
+function itemPage(){
+  const name=S.item||'المنصة';const it=ITEMS.find(i=>i.n===name)||ITEMS[0];
+  const own=tasks.map((x,i)=>({x,i})).filter(o=>o.x.path&&o.x.path[3]===it.k+': '+it.n);
+  const plan=own.filter(o=>o.x.kind==='plan'),ad=own.filter(o=>o.x.kind==='adhoc');
+  return `<section class="panel"><div class="path">${it.c} › ${it.p} › ${it.b}</div><h2 style="margin-top:4px">${it.k}: ${it.n}</h2>
+   <div class="row"><select id="pick" aria-label="اختر عنصراً">${ITEMS.map(i=>`<option ${i.n===it.n?'selected':''}>${i.n}</option>`).join('')}</select></div></section>
+  <div class="split">
+   <section class="panel"><h2>مهام الخطة <span class="muted">من المخطِّط</span></h2>${plan.map(o=>taskHtml(o.x,o.i)).join('')||'<p class="muted">لا مهام قريبة في الخطة.</p>'}<button class="btn sm" disabled>افتح الخطة في المخطِّط</button></section>
+   <section class="panel"><h2>مهام عارضة <span class="muted">${ad.filter(o=>!o.x.done).length} مفتوحة</span></h2>${ad.map(o=>taskHtml(o.x,o.i,{promote:1})).join('')||'<p class="muted">لا عوارض. جرّب التقاط مهمة بسيري باسم هذا العنصر.</p>'}</section>
+  </div>`;
+}
+
+function render(){
+  document.querySelectorAll('#tabs button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.t===S.tab));
+  const v=document.getElementById('view');
+  v.innerHTML=S.tab==='mine'?mine():S.tab==='siri'?siri():S.tab==='photo'?photo():itemPage();
+  v.querySelectorAll('[data-done]').forEach(c=>c.onchange=()=>{tasks[+c.dataset.done].done=c.checked;render()});
+  v.querySelectorAll('[data-f]').forEach(b=>b.onclick=()=>{S.filter=b.dataset.f;render()});
+  v.querySelectorAll('[data-goitem]').forEach(b=>b.onclick=()=>{S.item=b.dataset.goitem;S.tab='item';render();scrollTo({top:0})});
+  v.querySelectorAll('[data-assign]').forEach(s=>s.onchange=()=>{const v2=s.value;if(!v2)return;const x=tasks[+s.dataset.assign];
+    if(v2[0]==='b'){const b=H[+v2.slice(1)];x.path=[b.c,b.p,b.b]}else{const[bi,ii]=v2.slice(1).split('.').map(Number);x.path=pathOf({lvl:'item',ref:{...H[bi],k:H[bi].items[ii][0],n:H[bi].items[ii][1]}})}
+    x.due='اليوم';toast('رُبطت بـ '+x.path[x.path.length-1]);render()});
+  v.querySelectorAll('[data-personal]').forEach(b=>b.onclick=()=>{tasks.splice(+b.dataset.personal,1);toast('نُقلت لمهامك الشخصية، ولا تظهر لأحد');render()});
+  v.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{tasks.splice(+b.dataset.del,1);toast('حُذفت');render()});
+  v.querySelectorAll('[data-promote]').forEach(b=>b.onclick=()=>{tasks[+b.dataset.promote].promoted=true;toast('أُرسلت للمخطِّط كطلب إضافة، والخطة لا تتغير إلا باعتماده');render()});
+  v.querySelectorAll('[data-ex]').forEach(b=>b.onclick=()=>siriSend(b.dataset.ex));
+  const sf=document.getElementById('sf');if(sf)sf.onsubmit=e=>{e.preventDefault();siriSend(document.getElementById('sin').value)};
+  const sc=document.getElementById('scan');if(sc)sc.onclick=()=>{S.photo=PHOTO.map(x=>{const it=x.m&&ITEMS.find(i=>i.n===x.m);return{...x,keep:true,sel:it?it.k+': '+it.n:''}});render()};
+  v.querySelectorAll('[data-pk]').forEach(c=>c.onchange=()=>S.photo[+c.dataset.pk].keep=c.checked);
+  v.querySelectorAll('[data-pm]').forEach(s=>s.onchange=()=>{const o=s.options[s.selectedIndex];S.photo[+s.dataset.pm].sel=o.textContent;S.photo[+s.dataset.pm].m=o.value?'x':null;render()});
+  const sp=document.getElementById('savep');if(sp)sp.onclick=()=>{let n=0;S.photo.filter(x=>x.keep).forEach(x=>{const it=ITEMS.find(i=>(i.k+': '+i.n)===x.sel);tasks.push({t:x.t+(x.owner!=='أنت'?' ← '+x.owner:''),kind:'adhoc',path:it?pathOf({lvl:'item',ref:it}):null,due:it?(x.due&&['الثلاثاء','الأربعاء'].includes(x.due)?x.due:'اليوم'):'',src:'صورة محضر'});n++});S.photo=null;S.tab='mine';toast('حُفظت '+n+' مهام من المحضر');render()};
+  const rp=document.getElementById('resetp');if(rp)rp.onclick=()=>{S.photo=null;render()};
+  const pk=document.getElementById('pick');if(pk)pk.onchange=()=>{S.item=pk.value;render()};
+  const ch=document.getElementById('chat');if(ch)ch.scrollTop=ch.scrollHeight;
+}
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{S.tab=b.dataset.t;render()});
+render();
+</script>
