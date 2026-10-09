@@ -95,3 +95,16 @@ test('إشارات الخطة: آخر مَعلَم مكتمل يقصّر أيا�
   assert.equal(toInitiative({ ...base, orbit_stage_at: ago(2) }, { tb: 'projects', sector: 's', planSignal: sig }, NOW).days, 2);
   assert.equal(planSignals(null).criticalLate, 0);
 });
+
+test('وضع الاجتماع: شريحة لكل قطاع، والفارغة في الآخر', async () => {
+  const { meetingSlides } = await import('../js/orbit-model.js');
+  const m = { sectors: [{ id: 'a', wip: 1 }, { id: 'b', wip: 5 }, { id: 'c', wip: 5 }],
+    items: [ini({ sector: 'b', days: 20 }), ini({ sector: 'c', stage: 'plan', days: 3, decision: 'س', decisionDays: 2 }),
+            ini({ sector: 'c', days: 1 }), ini({ sector: 'c', days: 2 })] };
+  const sl = meetingSlides(m);
+  assert.deepEqual(sl.map(x => x.sector.id), ['b', 'c', 'a']);
+  assert.equal(sl[0].late, 1);
+  assert.equal(sl[1].decisions.length, 1);
+  assert.equal(sl[1].longest.length, 2);
+  assert.equal(sl[2].total, 0);
+});

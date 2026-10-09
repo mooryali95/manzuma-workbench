@@ -222,3 +222,25 @@ export function nextSteps(plan, n = 3) {
       || String(a.start || '9999').localeCompare(String(b.start || '9999')))
     .slice(0, n);
 }
+
+/* وضع الاجتماع: شريحة لكل قطاع بمؤشراته وعنقه وقراراته وأطول وقوفه.
+   القطاعات الفارغة تُطوى في الآخر حتى لا تضيع وقت الاجتماع. */
+export function meetingSlides(m) {
+  const last = finalStage();
+  const slides = m.sectors.map(s => {
+    const items = m.items.filter(i => i.sector === s.id);
+    const open = items.filter(i => i.stage !== last);
+    return {
+      sector: s,
+      total: items.length,
+      open: open.length,
+      overWip: open.length > s.wip,
+      late: open.filter(i => !i.decision && ageBand(i.days) === 'late').length,
+      criticalLate: items.reduce((a, i) => a + (i.criticalLate || 0), 0),
+      neck: bottleneck(items),
+      decisions: items.filter(i => i.decision).sort((a, b) => b.decisionDays - a.decisionDays),
+      longest: open.filter(i => !i.decision).sort((a, b) => b.days - a.days).slice(0, 3)
+    };
+  });
+  return [...slides.filter(x => x.total), ...slides.filter(x => !x.total)];
+}
