@@ -140,7 +140,7 @@ class Router {
         renderMatrix(this.appRoot, store, this, params);
         break;
       case 'tree':
-        renderTree(this.appRoot, store, this);
+        renderTree(this.appRoot, store, this, params);
         break;
       case 'portfolios':
         renderPortfolios(this.appRoot, store, this);
