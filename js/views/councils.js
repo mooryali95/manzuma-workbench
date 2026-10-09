@@ -104,8 +104,6 @@ export function renderCouncils(root, store, router) {
   const avgAll = tracked
     ? Math.round(rows.reduce((a, r) => a + r.st.avg * r.st.tracked, 0) / tracked) : 0;
   const canWrite = store.canWrite && store.councilsEnabled;
-  /* v6.14.1: إنشاء مجلس قرار حوكمي للمالك وحده */
-  const isOwner = !store.auth || store.auth.isOwner;
 
   /* ما يحتاج انتباهك: كل بطاقة تفتح مكانها بالفلتر المناسب */
   const t0 = todayISO();
