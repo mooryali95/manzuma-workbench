@@ -82,7 +82,7 @@ export function renderCouncils(root, store, router) {
   const risks = rows.flatMap(r => r.st.risks)
     .sort((a, b) => b.late - a.late || a.prog - b.prog).slice(0, 8);
   const canWrite = store.canWrite && store.councilsEnabled;
-  /* v6.9.1: إنشاء مجلس قرار حوكمي للمالك وحده */
+  /* v6.8.2: إنشاء مجلس قرار حوكمي للمالك وحده */
   const isOwner = !store.auth || store.auth.isOwner;
 
   root.innerHTML = `
