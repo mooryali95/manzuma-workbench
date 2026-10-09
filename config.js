@@ -7,7 +7,7 @@
  * Same data model is preserved across backends — only the adapter changes.
  */
 
-export const BACKEND = 'supabase';   // 'supabase' | 'local'
+export const BACKEND = 'local';   // 'supabase' | 'local'
 
 export const SUPABASE = {
   url:  'https://urdgaplsjirwqovpncbn.supabase.co',

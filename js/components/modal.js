@@ -4,9 +4,13 @@
  */
 
 import { escapeText, escapeAttr } from '../utils.js';
+import { toastError, toastInfo } from './toast.js';
 
 let modalEl = null, backdropEl = null;
 let onConfirm = null, onCancel = null;
+let dirty = false;            /* v6.7: حماية ما كُتب من الإغلاق العرضي */
+let isDanger = false;         /* v6.7: Enter لا يؤكد فعلاً خطراً */
+let returnFocus = null;       /* v6.7: يعود التركيز لما فتح النافذة */
 
 function ensure() {
   if (modalEl) return;
@@ -16,6 +20,9 @@ function ensure() {
 
   modalEl = document.createElement('div');
   modalEl.className = 'modal';
+  modalEl.setAttribute('role', 'dialog');
+  modalEl.setAttribute('aria-modal', 'true');
+  modalEl.setAttribute('aria-labelledby', 'modal-title');
   modalEl.innerHTML = `
     <div class="modal-head">
       <h3 id="modal-title">إضافة</h3>
@@ -28,7 +35,15 @@ function ensure() {
   `;
   document.body.appendChild(modalEl);
 
-  backdropEl.addEventListener('click', () => close());
+  /* نقرة خارج النافذة أو Esc لا تُضيّع ما كُتب: تنبيه بدل الإغلاق */
+  const softClose = () => {
+    if (!dirty) return close();
+    modalEl.classList.remove('shake'); void modalEl.offsetWidth;
+    modalEl.classList.add('shake');
+    toastInfo('لديك تعديلات غير محفوظة. اضغط «إلغاء» لتجاهلها');
+  };
+  backdropEl.addEventListener('click', softClose);
+  modalEl.addEventListener('input', () => { dirty = true; });
   modalEl.querySelector('#modal-cancel').addEventListener('click', () => close());
   modalEl.querySelector('#modal-confirm').addEventListener('click', async () => {
     const btn = modalEl.querySelector('#modal-confirm');
@@ -60,7 +75,12 @@ function ensure() {
       } catch (err) {
         if (err && err.code === 'PROPOSAL_SUBMITTED') {
           /* مقترِح: أُرسل كمقترح معلّق — نغلق بهدوء (المستدعي يعرض التوست) */
-        } else { throw err; }
+        } else {
+          /* خطأ لم يلتقطه المستدعي: يُعرض والنافذة تبقى بما فيها */
+          console.error(err);
+          toastError('فشل الحفظ: ' + (err?.message || err));
+          return;
+        }
       } finally {
         btn.dataset.busy = '';
         btn.textContent = oldLabel;
@@ -71,9 +91,19 @@ function ensure() {
   });
   document.addEventListener('keydown', (e) => {
     if (modalEl.dataset.open === 'true') {
-      if (e.key === 'Escape') close();
-      if (e.key === 'Enter' && !e.shiftKey && e.target.tagName !== 'TEXTAREA') {
+      if (e.key === 'Escape') softClose();
+      if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !isDanger
+          && !/TEXTAREA|BUTTON|SELECT/.test(e.target.tagName)) {
+        e.preventDefault();
         modalEl.querySelector('#modal-confirm').click();
+      }
+      /* حصر التنقل بـ Tab داخل النافذة */
+      if (e.key === 'Tab') {
+        const f = [...modalEl.querySelectorAll('input, select, textarea, button')].filter(x => !x.disabled && x.offsetParent);
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
       }
     }
   });
@@ -95,9 +125,22 @@ export function close() {
   if (!modalEl) return;
   backdropEl.dataset.open = 'false';
   modalEl.dataset.open = 'false';
-  if (onCancel) onCancel();
+  const cb = onCancel;
   onConfirm = null;
   onCancel  = null;
+  dirty = false;
+  if (cb) cb();
+  if (returnFocus?.isConnected) returnFocus.focus();
+  returnFocus = null;
+}
+
+function openShell() {
+  if (modalEl.dataset.open !== 'true') returnFocus = document.activeElement;
+  dirty = false;
+  /* فوق أي نافذة أخرى مفتوحة (مثل لوحة المقترحات) */
+  document.body.append(backdropEl, modalEl);
+  backdropEl.dataset.open = 'true';
+  modalEl.dataset.open = 'true';
 }
 
 /**
@@ -160,9 +203,9 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
     if (confirm) return confirm(data);
   };
   onCancel = cancel;
+  isDanger = false;
 
-  backdropEl.dataset.open = 'true';
-  modalEl.dataset.open = 'true';
+  openShell();
   setTimeout(() => {
     const first = body.querySelector('[data-name]');
     if (first) first.focus();
@@ -175,12 +218,14 @@ export function confirm({ title='تأكيد', message='هل أنت متأكد؟'
   const body = modalEl.querySelector('#modal-body');
   body.innerHTML = `<p style="margin:0;font-size:13px;color:var(--ink-2);line-height:1.7;white-space:pre-line">${escapeText(message)}</p>`;
   modalEl.querySelector('#modal-confirm').textContent = confirmLabel;
-  const isDanger = danger || /حذف|إزالة/.test(confirmLabel) || /حذف/.test(title);
+  isDanger = danger || /حذف|إزالة/.test(confirmLabel) || /حذف/.test(title);
   modalEl.querySelector('#modal-confirm').className = 'btn ' + (isDanger ? 'danger' : 'primary');
   modalEl.querySelector('#modal-cancel').textContent = cancelLabel;
-  onConfirm = () => { if (cb) cb(); };
-  backdropEl.dataset.open = 'true';
-  modalEl.dataset.open = 'true';
+  onConfirm = () => { if (cb) return cb(); };
+  onCancel = null;
+  openShell();
+  /* الفعل الخطر لا يكون الافتراضي: التركيز على «إلغاء» */
+  setTimeout(() => modalEl.querySelector(isDanger ? '#modal-cancel' : '#modal-confirm')?.focus(), 50);
 }
 
 

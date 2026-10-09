@@ -41,11 +41,11 @@ export function renderPortfolios(root, store, router) {
   if (baseline) {
     const ago = timeAgo(baseline.created_at);
     bl.innerHTML = `
-      <span>🎯 آخر Baseline: ${escapeText(baseline.name)} · ${ago}</span>
+      <span>🎯 آخر خط أساس: ${escapeText(baseline.name)} · ${ago}</span>
       <span class="changes" id="bl-changes-count">— تغييرات</span>
     `;
   } else {
-    bl.innerHTML = `<span>لم يتم تثبيت Baseline بعد</span><span style="font-size:10px">ابدأ بتثبيت Baseline لتتبع التغييرات</span>`;
+    bl.innerHTML = `<span>لم يُثبَّت خط أساس بعد</span><span style="font-size:10px">ثبّته من «⚙ أدوات» لتتبع التغييرات منذ تلك اللحظة</span>`;
   }
   root.appendChild(bl);
 
@@ -222,7 +222,7 @@ function openAddConceptModal(store, router, pf, root) {
           action:'concept_create', entity_type:'concept', entity_id:String(row.id),
           summary_ar:`إنشاء مفهوم «${data.name}»`
         });
-        toastSuccess(`تم إنشاء «${data.name}»`);
+        toastSuccess(`أُنشئ «${data.name}»`);
         renderPortfolios(root, store, router);
       } catch (e) { toastError('فشل الإنشاء: ' + e.message); }
     }
