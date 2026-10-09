@@ -133,7 +133,7 @@ export function renderPortfolioDetail(root, store, router, params) {
 
   if (params.focus) {
     setTimeout(() => {
-      const sec = sectionsRoot.querySelector(`[data-concept-id="${params.focus}"]`);
+      const sec = sectionsRoot.querySelector(`[data-concept-id="${CSS.escape(String(params.focus))}"]`);
       if (sec) sec.scrollIntoView({ behavior:'smooth', block:'center' });
     }, 100);
   }
@@ -349,7 +349,7 @@ function openAddProjectModal(store, router, concept) {
           after_data: row,
           summary_ar: `إضافة ${data.kind}: «${data.name}»`
         });
-        toastSuccess(`تم إضافة ${data.kind}: ${data.name}`);
+        toastSuccess(`تمت إضافة ${data.kind}: ${data.name}`);
         router.refresh();
       } catch (e) {
         toastError('فشل الإنشاء: ' + e.message);

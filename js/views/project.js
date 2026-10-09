@@ -276,7 +276,7 @@ function addPhaseModal(store, router, project, root) {
           action:'phase_create', entity_type:'phase',
           summary_ar:`إضافة مرحلة «${data.name_ar}» للمشروع «${project.name}»`
         });
-        toastSuccess('تم إضافة المرحلة');
+        toastSuccess('تمت إضافة المرحلة');
         renderProjectDetail(root, store, router, { id: project.id });
       } catch (e) { toastError('فشل: ' + e.message); }
     }
@@ -420,7 +420,7 @@ async function editProject(store, router, project, root) {
 function deleteProject(store, router, project) {
   confirmDialog({
     title: 'حذف المشروع',
-    message: `هل أنت متأكد من حذف «${project.name}»؟ سيتم إخفاؤه (soft-delete).`,
+    message: `هل أنت متأكد من حذف «${project.name}»؟ سيُخفى من الواجهة ويبقى محفوظاً في قاعدة البيانات.`,
     danger: true,
     confirmLabel: 'حذف',
     onConfirm: async () => {

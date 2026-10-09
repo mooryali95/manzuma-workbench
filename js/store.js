@@ -707,7 +707,7 @@ export class Store {
     const snapshot = structuredClone(this.full);   /* v6.1: لقطة شاملة؛ المقارنة تُحصر بالمجلس */
     delete snapshot.baselines;
     delete snapshot.audit_log;
-    const bl = await this.adapter.saveBaseline(name || ('Baseline ' + new Date().toLocaleDateString('ar-SA')), snapshot, description);
+    const bl = await this.adapter.saveBaseline(name || ('خط الأساس ' + new Date().toISOString().slice(0, 10)), snapshot, description);
     this.baseline = snapshot;
     this._arr('baselines').unshift({ id: bl.id, name: bl.name, description: bl.description, created_at: bl.created_at });
     this.emit();
