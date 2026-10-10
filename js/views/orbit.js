@@ -25,6 +25,7 @@ import { orbitPredicate, getFilter, saveFilter } from '../filter-model.js';
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
 const RING_OUT = 270;   /* ثابت: عرض الحلقة يتكيّف مع عدد المحطات */
 const DOT_R = { 1: 5, 2: 7, 3: 9.5 };
+const narrow = () => !!window.matchMedia?.('(max-width:760px)').matches;
 const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 let isolated = null;   /* القطاع المعزول (يبقى عبر إعادة الرسم في نفس المستوى) */
@@ -229,6 +230,8 @@ function sectorAngles(m) {
 }
 
 function dialSvg(m, isOwner) {
+  /* على الجوال يُصغَّر القرص لنحو نصف حجمه، فتُكبَّر اللافتات كي تبقى مقروءة */
+  const LB = narrow() ? { w: 196, h: 44, dy: 8, chars: 13 } : { w: 124, h: 26, dy: 4.5, chars: 18 };
   const n = Math.max(1, m.sectors.length);
   const angles = sectorAngles(m);
   const gap = n > 1 ? 0.025 : 0;
@@ -250,11 +253,14 @@ function dialSvg(m, isOwner) {
     parts.push(`<path class="ob-load-bg${iso}" d="${arcPath(G.loadIn, G.loadIn + G.loadW, a1, a2)}"/>`);
     if (load > 0) parts.push(`<path class="ob-load${over ? ' over' : ''}${iso}" style="--c:${escapeAttr(s.color)}" d="${arcPath(G.loadIn, G.loadIn + G.loadW, a1, a1 + (a2 - a1) * load)}"><title>${escapeAttr(s.name)}: ${s.open} مفتوحة من حدّ ${s.wip}</title></path>`);
     const mid = (a1 + a2) / 2;
-    const [lx, ly] = polar(G.labelR, mid);
+    let [lx, ly] = polar(G.labelR, mid);
+    /* اللافتة لا تخرج من حدود القرص (تُقصّ على الجوال حيث هي أعرض) */
+    const lim = G.labelR + 30 - LB.w / 2 - 4;
+    lx = Math.max(-lim, Math.min(lim, lx));
     parts.push(`<g class="ob-label${iso}${isolated === s.id ? ' on' : ''}" data-isolate="${escapeAttr(s.id)}" tabindex="0" role="button"
       aria-pressed="${isolated === s.id}" aria-label="عزل ${escapeAttr(s.name)}" transform="translate(${lx.toFixed(1)} ${ly.toFixed(1)})">
-      <rect x="-62" y="-13" width="124" height="26" rx="13"/>
-      <text text-anchor="middle" dy="4.5">${escapeText(trim(`${s.icon} ${s.name}`, 18))}${over ? ' ⚠' : ''}</text></g>`);
+      <rect x="${-LB.w / 2}" y="${-LB.h / 2}" width="${LB.w}" height="${LB.h}" rx="${LB.h / 2}"/>
+      <text text-anchor="middle" dy="${LB.dy}">${escapeText(trim(`${s.icon} ${s.name}`, LB.chars))}${over ? ' ⚠' : ''}</text></g>`);
   });
   /* أسماء المحطات على المحور العلوي */
   ORBIT.stages.forEach((st, i) => {
