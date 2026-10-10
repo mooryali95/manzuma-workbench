@@ -328,7 +328,7 @@ export class Store {
      ولا تمر ببوابة المقترحات. الهيكل يُبنى من كل المجالس ويُبطل مع كل emit. */
   get tasksEnabled()  { return Array.isArray(this.full?.tasks); }
   get brandsEnabled() { return Array.isArray(this.full?.brands); }
-  /* v6.21: يتفعّلان بعد ترحيل v6_21_owners_priority.sql */
+  /* v6.22: يتفعّلان بعد ترحيل v6_22_owners_priority.sql */
   get ownersEnabled()       { return !!this.full?.features?.owners; }
   get taskPriorityEnabled() { return this.tasksEnabled && !!this.full?.features?.taskPriority; }
   get tasks()  { return this.full?.tasks || []; }

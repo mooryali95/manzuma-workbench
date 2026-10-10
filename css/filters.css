@@ -162,11 +162,11 @@ details.ob-legend > .ob-lg-group, details.ob-legend > .ob-hint{ padding-inline:1
 }
 @media (prefers-reduced-motion:reduce){ .db-tile{ transition:none; } }
 
-/* ─── v6.21: المسؤول، الأولوية، التكرار ─── */
+/* ─── v6.22: المسؤول، الأولوية، التكرار ─── */
 .tk-prio, .tk-recur{ position:relative; cursor:pointer; }
 .tk-prio select, .tk-recur select{ position:absolute; inset:0; opacity:0; cursor:pointer; font-size:16px; }
 .tk-prio.p3{ color:var(--danger); font-weight:800; }
-.tk-prio.p1{ color:var(--ink-4); }
+.tk-prio.p1{ color:var(--ink-3); }
 .tk-recur.on{ color:var(--brand-green); font-weight:700; }
 .tk-row.is-urgent{ box-shadow:inset -3px 0 0 var(--danger); }
 .tk-cap-chip.urgent{ background:var(--danger-bg); color:var(--danger); }

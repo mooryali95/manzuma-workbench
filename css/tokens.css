@@ -19,7 +19,7 @@
   /* ─── Ink (text) ─── */
   --ink-1:         #1A1815;
   --ink-2:         #4A4640;
-  --ink-3:         #857F75;
+  --ink-3:         #6F695F;   /* v6.20: تباين ≥4.6:1 على كل الأسطح (كان 3.7) */
   --ink-4:         #B5AFA3;
 
   /* ─── Portfolio colors ─── */
@@ -53,7 +53,7 @@
   --gold-icon: #9B7B2C;
 
   /* ─── Status / Signal ─── */
-  --good:      #639922;
+  --good:      #4A7A12;   /* v6.20: نص مقروء ≥4.8:1 */
   --good-bg:   #EAF3DE;
   --warn:      #BA7517;
   --warn-bg:   #FAEEDA;

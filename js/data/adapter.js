@@ -53,7 +53,7 @@ export class DataAdapter {
   async latestAssessments() { return []; }
 
   /* ─── Proposals (optional) ─── */
-  async createProposal() { throw new Error('المقترحات تتطلب Supabase'); }
+  async createProposal() { throw new Error('المقترحات تتطلب الاتصال بقاعدة البيانات'); }
   async listProposals() { return []; }
   async approveProposal() { throw new Error('not implemented'); }
   async rejectProposal() { throw new Error('not implemented'); }

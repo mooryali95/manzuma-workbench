@@ -196,4 +196,4 @@ body{
 .council-chip{ font-size:var(--fs-md); font-weight:700; color:var(--ink-1); text-decoration:none;
   background:var(--gold-bg); border:1px solid var(--gold-mid); border-radius:var(--r-pill); padding:3px 12px; }
 .council-chip:hover{ border-color:var(--gold-icon); }
-.brand-sub .ver{ font-size:var(--fs-2xs); color:var(--ink-4); }
+.brand-sub .ver{ font-size:var(--fs-2xs); color:var(--ink-3); }

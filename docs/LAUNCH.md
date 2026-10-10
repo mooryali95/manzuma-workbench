@@ -6,7 +6,7 @@
 
 1. افتح Supabase › SQL Editor وشغّل `supabase/launch_check.sql`.
 2. كل سطر ✗ يذكر الملف الذي يلزم تشغيله. شغّل الملفات الناقصة بترتيبها:
-   `v6_7_decisions` ثم `v6_9b_lock_anon` ثم `v6_18_permissions` ثم `v6_21_owners_priority`.
+   `v6_7_decisions` ثم `v6_9b_lock_anon` ثم `v6_18_permissions` ثم `v6_22_owners_priority`.
 3. أعد تشغيل الفحص حتى تصبح كل الأسطر ✓.
 4. Authentication › Passkeys: فعّلها، واجعل RP ID `manzuma-workbench.pages.dev`،
    والأصل `https://manzuma-workbench.pages.dev`.

@@ -162,7 +162,7 @@ function mountFilters(root, store, router, all, m, level) {
         .filter(o => o.count),
       { value: '_none', label: 'بلا براند', count: cnt(i => !i.raw?.brand_id) }] });
   }
-  if (store.ownersEnabled) {   /* v6.21: المسؤول */
+  if (store.ownersEnabled) {   /* v6.22: المسؤول */
     const owners = [...new Set(all.items.map(i => i.raw?.orbit_owner).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
     groups.push({ key: 'owner', label: 'المسؤول', options: [
       ...owners.map(o => ({ value: o, label: o, count: cnt(i => i.raw?.orbit_owner === o) })),
@@ -332,7 +332,7 @@ function dialSvg(m, isOwner) {
     <text class="l" text-anchor="middle" dy="20">${isOwner ? 'قراراتك' : 'بانتظار المكتب'}</text></g>`);
 
   const V = G.labelR + 30;
-  return `<svg class="ob-dial" viewBox="${-V} ${-V} ${V * 2} ${V * 2}" role="img" aria-label="قرص المدار">${parts.join('')}</svg>`;
+  return `<svg class="ob-dial" viewBox="${-V} ${-V} ${V * 2} ${V * 2}" role="group" aria-label="قرص المدار: اضغط اسم القطاع لعزله، والنقطة لبطاقتها">${parts.join('')}</svg>`;
 }
 
 function sectorColor(m, it) { return m.sectors.find(s => s.id === it.sector)?.color || '#8B6914'; }

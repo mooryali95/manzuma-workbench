@@ -371,7 +371,7 @@ function bind(root, store, router, params) {
   bindCaptureSettings(root, store, router);
 }
 
-/* إنجاز مهمة؛ المتكررة تولّد التالية بموعدها (v6.21) */
+/* إنجاز مهمة؛ المتكررة تولّد التالية بموعدها (v6.22) */
 async function completeTask(store, id, { quiet = false } = {}) {
   const t = store.tasks.find(x => String(x.id) === String(id));
   await store.taskUpdate(id, { done: true, done_at: new Date().toISOString(), is_new: false });

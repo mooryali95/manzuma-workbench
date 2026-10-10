@@ -267,9 +267,8 @@ function cardHtml(c, st, store, canWrite, h = health(st)) {
   const current = c.id === store.councilId;
   const totalPf = st.portfolios.reduce((a, p) => a + p.n, 0) || 1;
   return `
-    <article class="cn-card${current ? ' current' : ''}" tabindex="0" role="button"
-      data-enter="${escapeAttr(c.id)}" style="--cn:${escapeAttr(color)}"
-      aria-label="دخول ${escapeAttr(c.name_ar)}">
+    <article class="cn-card${current ? ' current' : ''}"
+      data-enter="${escapeAttr(c.id)}" style="--cn:${escapeAttr(color)}">
       <header class="cn-card-head">
         <span class="cn-icon">${escapeText(c.icon || '🏛')}</span>
         <div class="cn-name-wrap">
