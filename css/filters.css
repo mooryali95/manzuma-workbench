@@ -161,3 +161,16 @@ details.ob-legend > .ob-lg-group, details.ob-legend > .ob-hint{ padding-inline:1
   .db-verdict{ font-size:var(--fs-md); }
 }
 @media (prefers-reduced-motion:reduce){ .db-tile{ transition:none; } }
+
+/* ─── v6.20: المسؤول، الأولوية، التكرار ─── */
+.tk-prio, .tk-recur{ position:relative; cursor:pointer; }
+.tk-prio select, .tk-recur select{ position:absolute; inset:0; opacity:0; cursor:pointer; font-size:16px; }
+.tk-prio.p3{ color:var(--danger); font-weight:800; }
+.tk-prio.p1{ color:var(--ink-4); }
+.tk-recur.on{ color:var(--brand-green); font-weight:700; }
+.tk-row.is-urgent{ box-shadow:inset -3px 0 0 var(--danger); }
+.tk-cap-chip.urgent{ background:var(--danger-bg); color:var(--danger); }
+.ob-card-facts:has(.ob-owner){ grid-template-columns:repeat(2,1fr); }
+.ob-owner{ font-size:var(--fs-md) !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ob-card-edit input{ font:inherit; font-size:var(--fs-sm); padding:7px 9px; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--paper); }
+.oc-owner{ color:var(--ink-3); font-weight:400; font-size:var(--fs-2xs); }

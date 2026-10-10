@@ -12,7 +12,8 @@
 
 import {
   LEVEL, taskKey, pathOf, nodeLabel, isUnder, matchNodes,
-  briefOf, groupTasks, nearPlanTasks, todayISO, chain, parseCapture, postponeTo
+  briefOf, groupTasks, nearPlanTasks, todayISO, chain, parseCapture, postponeTo,
+  PRIORITY, RECUR, nextOccurrence
 } from '../tasks-model.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { taskPredicate, getFilter, saveFilter, activeCount } from '../filter-model.js';
@@ -69,8 +70,14 @@ function taskRow(store, t, { brief = false } = {}) {
           return n ? `<button class="tk-alt" data-quick="${attr(t.id)}" data-key="${attr(k)}">${LEVEL[n.kind]?.icon || ''} ${esc(nodeLabel(n))}</button>` : '';
         }).join('<span class="tk-or">أو</span>')}</div>` : '';
   const hist = Array.isArray(t.history) && t.history.length ? `<div class="tk-hist">↺ ${esc(t.history[t.history.length - 1].text || '')}</div>` : '';
+  const P = store.taskPriorityEnabled;
+  const pr = Number(t.priority) || 2;
+  const prioCtl = P && !t.done ? `<label class="tk-act tk-prio p${pr}" title="الأولوية">${pr === 3 ? '▲ ' : ''}${PRIORITY[pr]}
+      <select data-prio="${attr(t.id)}" aria-label="أولوية المهمة">${[3, 2, 1].map(v => `<option value="${v}"${v === pr ? ' selected' : ''}>${PRIORITY[v]}</option>`).join('')}</select></label>` : '';
+  const recurCtl = P && !t.done ? `<label class="tk-act tk-recur${t.recur ? ' on' : ''}" title="التكرار">↻ ${t.recur ? RECUR[t.recur] : 'تكرار'}
+      <select data-recur="${attr(t.id)}" aria-label="تكرار المهمة"><option value="">بلا تكرار</option>${Object.entries(RECUR).map(([k, l]) => `<option value="${k}"${k === t.recur ? ' selected' : ''}>${l}</option>`).join('')}</select></label>` : '';
   return `
-  <li class="tk-row${t.done ? ' is-done' : ''}${t.confidence === 'low' ? ' is-low' : ''}" data-id="${attr(t.id)}">
+  <li class="tk-row${t.done ? ' is-done' : ''}${t.confidence === 'low' ? ' is-low' : ''}${P && pr === 3 && !t.done ? ' is-urgent' : ''}" data-id="${attr(t.id)}">
     ${ui.bulk && !brief
       ? `<input type="checkbox" class="tk-check" data-sel="${attr(t.id)}" ${ui.sel.has(String(t.id)) ? 'checked' : ''} aria-label="تحديد المهمة">`
       : `<input type="checkbox" class="tk-check" data-done="${attr(t.id)}" ${t.done ? 'checked' : ''} aria-label="تمّت">`}
@@ -79,11 +86,13 @@ function taskRow(store, t, { brief = false } = {}) {
       <div class="tk-meta">${pathHtml(store, key)}</div>
       ${alts}
       <div class="tk-tags">
+        ${prioCtl}
         <span class="tk-tag tk-src-${attr(t.source)}">${SRC[t.source] || 'يدوي'}</span>
         <label class="tk-due${late ? ' late' : ''}" title="الموعد">
           <span>${t.due_date ? esc(dueLabel(t.due_date)) : '＋ موعد'}</span>
           <input type="date" data-due="${attr(t.id)}" value="${attr(t.due_date || '')}" aria-label="تغيير الموعد">
         </label>
+        ${recurCtl}
         <button class="tk-act" data-move="${attr(t.id)}">✎ ${key ? 'انقل' : 'اربط'}</button>
         ${!t.done ? `<label class="tk-act tk-snooze" title="تأجيل">⏭ أجّل<select data-snooze="${attr(t.id)}" aria-label="تأجيل المهمة">
           <option value="">أجّل إلى…</option><option value="tomorrow">غداً</option><option value="2d">بعد يومين</option>
@@ -144,7 +153,7 @@ export function renderTasks(root, store, router, params = {}) {
 
     <form class="tk-capture" id="tk-capture" autocomplete="off">
       <span class="tk-capture-icon" aria-hidden="true">＋</span>
-      <input id="tk-cap-in" type="text" maxlength="300" placeholder="التقط مهمة… مثل: «مجلس مهر: جدولة الاجتماع غداً @سارة»" aria-label="مهمة جديدة">
+      <input id="tk-cap-in" type="text" maxlength="300" placeholder="التقط مهمة… مثل: «مجلس مهر: جدولة الاجتماع غداً @سارة عاجل»" aria-label="مهمة جديدة">
       <button class="btn primary sm" type="submit">التقط</button>
       <div class="tk-cap-preview" id="tk-cap-preview" aria-live="polite"></div>
     </form>
@@ -214,11 +223,14 @@ function mountTaskFilters(root, store, router, scoped, shownOpen, ctx) {
     ...(people.length ? [{ key: 'assignee', label: 'المسؤول', options: [
       ...people.map(p => ({ value: p, label: p, count: cnt(t => t.assignee === p) })),
       { value: '_none', label: 'أنا', count: cnt(t => !t.assignee) }] }] : []),
+    ...(store.taskPriorityEnabled ? [{ key: 'priority', label: 'الأولوية', options: [3, 2, 1].map(v =>
+      ({ value: String(v), label: PRIORITY[v], count: cnt(t => (Number(t.priority) || 2) === v) })).filter(o => o.count) }] : []),
     { key: 'source', label: 'المصدر', options: Object.entries(SRC).map(([v, l]) => ({ value: v, label: l, count: cnt(t => (t.source || 'manual') === v) }))
       .filter(o => o.count) }
   ];
   const flags = [
-    { key: 'unsure', label: 'تحتاج تأكيد الربط', tone: 'decision', count: cnt(t => t.confidence === 'low' || !t.link_level) }
+    { key: 'unsure', label: 'تحتاج تأكيد الربط', tone: 'decision', count: cnt(t => t.confidence === 'low' || !t.link_level) },
+    ...(store.taskPriorityEnabled ? [{ key: 'recur', label: 'متكررة', count: cnt(t => !!t.recur) }] : [])
   ].filter(f => f.count || tkFilter.flags[f.key]);
   const fp = renderFilterPanel(host, { id: 'tasks', state: tkFilter, groups, flags,
     search: { placeholder: 'ابحث في العناوين والجهات والمسؤولين…' },
@@ -240,7 +252,9 @@ function bind(root, store, router, params) {
     const pc = parseCapture(v);
     const m = matchNodes(pc.text, H);
     const extra = (pc.due ? `<span class="tk-cap-chip">📅 ${esc(dueLabel(pc.due))}</span>` : '')
-      + (pc.assignee ? `<span class="tk-cap-chip">← ${esc(pc.assignee)}</span>` : '');
+      + (pc.assignee ? `<span class="tk-cap-chip">← ${esc(pc.assignee)}</span>` : '')
+      + (store.taskPriorityEnabled && pc.priority ? `<span class="tk-cap-chip urgent">▲ ${PRIORITY[pc.priority]}</span>` : '')
+      + (store.taskPriorityEnabled && pc.recur ? `<span class="tk-cap-chip">↻ ${RECUR[pc.recur]}</span>` : '');
     prev.innerHTML = (m
       ? `سيُربط بـ ${pathHtml(store, m.level === 'cmo' ? 'cmo:cmo' : `${m.level}:${m.id}`, { link: false })}${m.confidence === 'low' ? ' <span class="warn">· غير مؤكد</span>' : ''}`
       : '<span class="idle">لم يُذكر اسم جهة معروف: ستذهب لصندوق الالتقاط</span>') + extra;
@@ -262,7 +276,8 @@ function bind(root, store, router, params) {
         title: cleanTitle(v, m?.said),
         link_level: m?.level || null, link_id: m ? m.id : null,
         confidence: m?.confidence || 'confirmed', alts: m?.alts || null,
-        due_date: pc.due || (m ? todayISO() : null), assignee: pc.assignee || null, source: 'manual'
+        due_date: pc.due || (m ? todayISO() : null), assignee: pc.assignee || null, source: 'manual',
+        ...(store.taskPriorityEnabled ? { priority: pc.priority || 2, recur: pc.recur || null } : {})
       });
       inp.value = ''; prev.innerHTML = '';
       refresh();
@@ -271,8 +286,22 @@ function bind(root, store, router, params) {
   });
 
   root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
-    try { await store.taskUpdate(c.dataset.done, { done: c.checked, done_at: c.checked ? new Date().toISOString() : null, is_new: false }); refresh(); }
-    catch (err) { toastFail('تحديث المهمة', err); refresh(); }
+    try {
+      if (c.checked) await completeTask(store, c.dataset.done);
+      else await store.taskUpdate(c.dataset.done, { done: false, done_at: null, is_new: false });
+      refresh();
+    } catch (err) { toastFail('تحديث المهمة', err); refresh(); }
+  }));
+  root.querySelectorAll('[data-prio]').forEach(sel => sel.addEventListener('change', async () => {
+    try { await store.taskUpdate(sel.dataset.prio, { priority: Number(sel.value) }); refresh(); }
+    catch (err) { toastFail('تغيير الأولوية', err); refresh(); }
+  }));
+  root.querySelectorAll('[data-recur]').forEach(sel => sel.addEventListener('change', async () => {
+    const t = store.tasks.find(x => String(x.id) === sel.dataset.recur);
+    const patch = { recur: sel.value || null };
+    if (sel.value && !t?.due_date) patch.due_date = todayISO();   /* المتكررة تحتاج موعداً تبدأ منه */
+    try { await store.taskUpdate(sel.dataset.recur, patch); refresh(); }
+    catch (err) { toastFail('تغيير التكرار', err); refresh(); }
   }));
   root.querySelectorAll('[data-due]').forEach(d => d.addEventListener('change', async () => {
     try { await store.taskUpdate(d.dataset.due, { due_date: d.value || null }); refresh(); }
@@ -334,12 +363,26 @@ function bind(root, store, router, params) {
     openPicker(store, (key) => { const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear(); moveTasks(store, router, ids, key); }));
   root.querySelector('#tk-bulk-done')?.addEventListener('click', async () => {
     const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear();
-    try { await Promise.all(ids.map(id => store.taskUpdate(id, { done: true, done_at: new Date().toISOString(), is_new: false }))); refresh(); }
+    try { for (const id of ids) await completeTask(store, id, { quiet: true }); refresh(); }
     catch (err) { toastFail('التحديث', err); refresh(); }
   });
   root.querySelector('.tk-done-wrap')?.addEventListener('toggle', (e) => { ui.showDone = e.target.open; });
 
   bindCaptureSettings(root, store, router);
+}
+
+/* إنجاز مهمة؛ المتكررة تولّد التالية بموعدها (v6.20) */
+async function completeTask(store, id, { quiet = false } = {}) {
+  const t = store.tasks.find(x => String(x.id) === String(id));
+  await store.taskUpdate(id, { done: true, done_at: new Date().toISOString(), is_new: false });
+  if (!t?.recur || !store.taskPriorityEnabled) return;
+  const due = nextOccurrence(t.due_date, t.recur);
+  await store.taskCreate({
+    title: t.title, link_level: t.link_level, link_id: t.link_id, confidence: 'confirmed',
+    assignee: t.assignee || null, source: t.source || 'manual', priority: Number(t.priority) || 2,
+    recur: t.recur, due_date: due, is_new: false
+  });
+  if (!quiet) toastInfo(`↻ التالية ${dueLabel(due)}`);
 }
 
 /* نقل مهمة أو أكثر إلى عقدة، مع سجل وتراجع */

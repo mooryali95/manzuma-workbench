@@ -328,6 +328,9 @@ export class Store {
      ولا تمر ببوابة المقترحات. الهيكل يُبنى من كل المجالس ويُبطل مع كل emit. */
   get tasksEnabled()  { return Array.isArray(this.full?.tasks); }
   get brandsEnabled() { return Array.isArray(this.full?.brands); }
+  /* v6.20: يتفعّلان بعد ترحيل v6_20_owners_priority.sql */
+  get ownersEnabled()       { return !!this.full?.features?.owners; }
+  get taskPriorityEnabled() { return this.tasksEnabled && !!this.full?.features?.taskPriority; }
   get tasks()  { return this.full?.tasks || []; }
   get brands() { return (this.full?.brands || []).filter(b => b.is_active !== false)
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar')); }

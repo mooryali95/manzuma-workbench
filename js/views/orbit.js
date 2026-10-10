@@ -161,6 +161,12 @@ function mountFilters(root, store, router, all, m, level) {
         .filter(o => o.count),
       { value: '_none', label: 'بلا براند', count: cnt(i => !i.raw?.brand_id) }] });
   }
+  if (store.ownersEnabled) {   /* v6.20: المسؤول */
+    const owners = [...new Set(all.items.map(i => i.raw?.orbit_owner).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+    groups.push({ key: 'owner', label: 'المسؤول', options: [
+      ...owners.map(o => ({ value: o, label: o, count: cnt(i => i.raw?.orbit_owner === o) })),
+      { value: '_none', label: 'بلا مسؤول', count: cnt(i => !i.raw?.orbit_owner) }] });
+  }
   const flags = [
     { key: 'decision', label: 'ينتظر قراراً', tone: 'decision', count: all.decisions.length },
     { key: 'late', label: 'متأخرة الوقوف', tone: 'danger', count: all.late },
@@ -429,6 +435,14 @@ function openClassifier(items, store, refresh) {
   });
 }
 
+/* أسماء مقترحة للمسؤول: المسجّلون سابقاً ثم أفراد الورشة */
+function ownerSuggestions(store) {
+  const names = new Set();
+  for (const tb of ORBIT.kinds) for (const i of store.full?.[tb] || []) if (i.orbit_owner) names.add(i.orbit_owner);
+  for (const p of store.full?.individuals || []) if (p.name_ar) names.add(p.name_ar);
+  return [...names].sort((a, b) => a.localeCompare(b, 'ar')).slice(0, 200);
+}
+
 function rowHtml(it, mode, level) {
   const where = level.type === 'all' ? it.council?.name_ar : (it.portfolio?.name_ar || it.concept?.name || '');
   const meta = mode === 'decision'
@@ -436,7 +450,7 @@ function rowHtml(it, mode, level) {
     : `<span class="ob-row-q">${escapeText(stageLabel(it.stage))}${it.estimated ? ' (مقدّرة)' : ''}</span><span class="ob-row-n tnum ${ageBand(it.days)}">${daysAr(it.days)}</span>`;
   return `<button class="ob-row" data-item="${escapeAttr(it.id)}">
     <span class="ob-row-name">${escapeText(it.name)}</span>
-    <span class="ob-row-where">${escapeText(where || '')}</span>${meta}</button>`;
+    <span class="ob-row-where">${escapeText(where || '')}${it.raw?.orbit_owner ? ` · ${escapeText(it.raw.orbit_owner)}` : ''}</span>${meta}</button>`;
 }
 
 function emptyHtml() {
@@ -511,6 +525,7 @@ function openCard(it, store, router, refresh) {
         <div><span>المحطة</span><b>${escapeText(stageLabel(it.stage))}${it.estimated ? ' <em>مقدّرة</em>' : ''}</b></div>
         <div><span>أيام الوقوف</span><b class="tnum ${ageBand(it.days)}">${it.days}</b></div>
         <div><span>الأهمية</span><b>${ORBIT.importance[it.importance]}</b></div>
+        ${store.ownersEnabled ? `<div><span>المسؤول</span><b class="ob-owner">${escapeText(it.raw?.orbit_owner || '—')}</b></div>` : ''}
       </div>
       ${it.planId ? `<div class="ob-card-signals">
         <span>آخر مَعلَم مكتمل: <b class="tnum">${escapeText(it.lastMilestone || 'لا يوجد بعد')}</b></span>
@@ -524,6 +539,8 @@ function openCard(it, store, router, refresh) {
       <form class="ob-card-edit" data-edit>
         <label>المحطة<select name="orbit_stage">${ORBIT.stages.map(s => `<option value="${s.key}"${s.key === it.stage && !it.estimated ? ' selected' : ''}>${s.label}</option>`).join('')}${it.estimated ? '<option value="" selected>غير محددة</option>' : ''}</select></label>
         <label>الأهمية<select name="orbit_importance">${[1, 2, 3].map(v => `<option value="${v}"${v === it.importance ? ' selected' : ''}>${ORBIT.importance[v]}</option>`).join('')}</select></label>
+        ${store.ownersEnabled ? `<label class="wide">المسؤول<input name="orbit_owner" list="ob-owners" maxlength="80" value="${escapeAttr(it.raw?.orbit_owner || '')}" placeholder="اسم المسؤول عن المبادرة">
+          <datalist id="ob-owners">${ownerSuggestions(store).map(n => `<option value="${escapeAttr(n)}"></option>`).join('')}</datalist></label>` : ''}
         <label class="wide">القرار المنتظر (اتركه فارغاً إن لا شيء)<textarea name="orbit_decision" rows="2" maxlength="280">${escapeText(it.decision || '')}</textarea></label>
         <button class="btn primary sm" type="submit">حفظ</button>
       </form>` : ''}
@@ -584,6 +601,7 @@ function openCard(it, store, router, refresh) {
       orbit_importance: Number(f.get('orbit_importance')),
       orbit_decision: String(f.get('orbit_decision') || '').trim() || null
     };
+    if (store.ownersEnabled) patch.orbit_owner = String(f.get('orbit_owner') || '').trim().slice(0, 80) || null;
     const st = f.get('orbit_stage');
     if (st) patch.orbit_stage = st;
     try {
