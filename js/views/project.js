@@ -61,7 +61,6 @@ export function renderProjectDetail(root, store, router, params) {
   const header = document.createElement('header');
   header.className = 'app-header';
   const kindLabel = isProject ? '📂 مشروع' : '💡 مبادرة';
-  const kindColor = isProject ? 'var(--info)' : 'var(--warn)';
 
   const prog = isProject ? projectProgress(store, project.id) : 0;
   const stat = isProject ? projectStatus(store, project.id) : 'not_started';
@@ -70,7 +69,7 @@ export function renderProjectDetail(root, store, router, params) {
     <div class="lhs">
       <h1 class="h1" style="display:flex;align-items:center;gap:10px;">
         ${escapeText(project.name)}
-        <span style="font-size:11px;padding:3px 10px;border-radius:999px;background:${kindColor};color:#fff;font-weight:500;">${kindLabel}</span>
+        <span class="kind-badge" data-kind="${isProject ? 'project' : 'initiative'}">${kindLabel}</span>
       </h1>
       <p class="sub">${escapeText(concept.name || '—')} · ${escapeText(portfolio.name_ar)}</p>
     </div>
@@ -89,11 +88,11 @@ export function renderProjectDetail(root, store, router, params) {
   /* ─── ClickUp live panel (phase 2 — read-only) ─── */
   if (project.linked_bot_entity_id) {
     const cuRoot = document.createElement('div');
-    cuRoot.innerHTML = '<div class="cu-panel"><div class="cu-panel-note">جارٍ تحميل بيانات ClickUp…</div></div>';
+    cuRoot.innerHTML = '<div class="cu-panel"><div class="cu-panel-note">جارٍ تحميل بيانات كليك أب…</div></div>';
     root.appendChild(cuRoot);
     loadClickUpBridge(store)
       .then(() => { cuRoot.innerHTML = clickupPanelHtml(store, project); })
-      .catch(() => { cuRoot.innerHTML = '<div class="cu-panel"><div class="cu-panel-note">تعذّر تحميل بيانات ClickUp.</div></div>'; });
+      .catch(() => { cuRoot.innerHTML = '<div class="cu-panel"><div class="cu-panel-note">تعذّر تحميل بيانات كليك أب.</div></div>'; });
   }
 
   /* v6.7: القرارات والتكليفات (المدار يرفع السؤال، والمجلس يقرر ويكلّف) */
@@ -260,7 +259,7 @@ function addPhaseModal(store, router, project, root) {
       { name:'progress', label:'نسبة الإنجاز (%)', type:'number', value:0, min:0, max:100 },
       { name:'depends_on_phase_id', label:'تعتمد على (مرحلة سابقة)', type:'select',
         value:'', options: dependencyOptions(phases, null),
-        help:'لا تبدأ هذه المرحلة منطقياً قبل اكتمال المرحلة المختارة — يظهر الربط كسهم في Gantt.' },
+        help:'لا تبدأ هذه المرحلة منطقياً قبل اكتمال المرحلة المختارة — يظهر الربط كسهم في المخطط الزمني.' },
       { name:'description_ar', label:'وصف (اختياري)', type:'textarea' }
     ],
     confirm: async (data) => {

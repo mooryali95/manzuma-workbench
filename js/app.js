@@ -168,7 +168,7 @@ function renderShellHeader(rootHeader) {
     rootHeader.innerHTML = `
       <div class="lhs">
         <h1 class="h1 brand" dir="ltr">${escape(APP.brand)}</h1>
-        <p class="sub">v${APP.version}</p>
+        <p class="sub">الإصدار ${APP.version}</p>
       </div>
       <div class="rhs">
         <div class="conn" id="conn" data-state="loading">
@@ -192,7 +192,7 @@ function renderShellHeader(rootHeader) {
       <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس">${escape(APP.brand)}</a></h1>
       <p class="sub brand-sub">
         <a href="#councils" class="council-chip" id="app-title" title="تبديل المجلس">${escape(councilLabel())}</a>
-        <span class="ver">v${APP.version}</span>
+        <span class="ver">الإصدار ${APP.version}</span>
       </p>
     </div>
     <div class="rhs">
@@ -313,7 +313,7 @@ function renderShellHeader(rootHeader) {
       reader.onload = () => {
         let parsed;
         try { parsed = JSON.parse(reader.result); }
-        catch { toastError('ملف JSON غير صالح'); return; }
+        catch { toastError('ملف النسخة الاحتياطية غير صالح'); return; }
         if (parsed?.meta?.app !== 'manzuma-workbench' || !parsed.data) {
           toastError('الملف ليس نسخة احتياطية من الورشة');
           return;
@@ -326,7 +326,7 @@ function renderShellHeader(rootHeader) {
           `${n('products') + n('initiatives') + n('projects')} عنصر · ` +
           `${n('project_phases')} مرحلة · ${n('formations')} تشكيل · ` +
           `${n('individuals')} فرد · ${n('entities')} كيان.\n` +
-          `سيتم الدمج بالمعرّف (Upsert) — السجلات المطابقة تُستبدل والجديدة تُضاف، ولا يُحذف شيء.`;
+          `سيتم الدمج بالمعرّف: السجلات المطابقة تُستبدل والجديدة تُضاف، ولا يُحذف شيء.`;
         confirmDialog({
           title: 'استيراد نسخة احتياطية',
           message: summary,
@@ -335,7 +335,7 @@ function renderShellHeader(rootHeader) {
             try {
               await store.importSnapshot(parsed);
               await store.logAudit({ action:'import_json', entity_type:'system',
-                summary_ar:'استيراد نسخة احتياطية JSON ودمجها' });
+                summary_ar:'استيراد نسخة احتياطية ودمجها' });
               toastSuccess('تم الاستيراد والدمج');
               router.refresh();
             } catch (e) { toastError('فشل الاستيراد: ' + e.message); }

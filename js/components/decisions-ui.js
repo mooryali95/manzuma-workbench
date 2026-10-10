@@ -70,7 +70,7 @@ export function bindDecideForm(form, store, it, { onDone, onCancel, autofocus = 
     } catch (e2) {
       btn.disabled = false; btn.textContent = '✓ اعتماد القرار';
       toastError(/wb_record_decision|wb_decisions|function/.test(e2.message || '')
-        ? 'طبّق ترحيل سجل القرارات أولاً (v6_7_decisions.sql)' : 'فشل: ' + e2.message);
+        ? 'طبّق ترحيل سجل القرارات أولاً' : 'فشل: ' + e2.message);
     }
   });
 }

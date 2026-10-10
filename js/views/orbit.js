@@ -326,7 +326,7 @@ function dialSvg(m, isOwner) {
     <text class="l" text-anchor="middle" dy="20">${isOwner ? 'قراراتك' : 'بانتظار المكتب'}</text></g>`);
 
   const V = G.labelR + 30;
-  return `<svg class="ob-dial" viewBox="${-V} ${-V} ${V * 2} ${V * 2}" role="img" aria-label="قرص المدار">${parts.join('')}</svg>`;
+  return `<svg class="ob-dial" viewBox="${-V} ${-V} ${V * 2} ${V * 2}" role="group" aria-label="قرص المدار: اضغط اسم القطاع لعزله، والنقطة لبطاقتها">${parts.join('')}</svg>`;
 }
 
 function sectorColor(m, it) { return m.sectors.find(s => s.id === it.sector)?.color || '#8B6914'; }
