@@ -74,12 +74,12 @@ test('الضبط المسبق يعدّل النسخة الحيّة نفسها', 
 });
 
 test('فهم الموعد والمسؤول من نص الالتقاط', () => {
-  assert.deepEqual(parseCapture('مجلس مهر: جدولة الاجتماع غداً', NOW), { text: 'مجلس مهر: جدولة الاجتماع', due: day(1), assignee: null });
-  assert.deepEqual(parseCapture('اتصل بالمورد بعد ٣ أيام @سارة', NOW), { text: 'اتصل بالمورد', due: day(3), assignee: 'سارة' });
+  assert.deepEqual(parseCapture('مجلس مهر: جدولة الاجتماع غداً', NOW), { text: 'مجلس مهر: جدولة الاجتماع', due: day(1), assignee: null, priority: null, recur: null });
+  assert.deepEqual(parseCapture('اتصل بالمورد بعد ٣ أيام @سارة', NOW), { text: 'اتصل بالمورد', due: day(3), assignee: 'سارة', priority: null, recur: null });
   assert.equal(parseCapture('مراجعة العرض يوم الأحد', NOW).due, day(2));
   assert.equal(parseCapture('الجمعة القادم مراجعة', NOW).due, day(7), 'اليوم نفسه يعني الأسبوع القادم');
   assert.equal(parseCapture('بعد غد اجتماع', NOW).due, day(2));
-  assert.deepEqual(parseCapture('مهمة بلا تاريخ', NOW), { text: 'مهمة بلا تاريخ', due: null, assignee: null });
+  assert.deepEqual(parseCapture('مهمة بلا تاريخ', NOW), { text: 'مهمة بلا تاريخ', due: null, assignee: null, priority: null, recur: null });
   assert.equal(parseCapture('تقرير اليومية', NOW).due, null, 'لا يُقتطع جزء من كلمة');
 });
 
@@ -88,4 +88,41 @@ test('التأجيل', () => {
   assert.equal(postponeTo('sunday', NOW), day(2));
   assert.equal(postponeTo('week', NOW), day(7));
   assert.equal(postponeTo('x', NOW), null);
+});
+
+test('v6.22: فلتر المسؤول والأولوية والتكرار', () => {
+  const it = (o) => ({ name: 'م', importance: 2, stage: 'plan', tb: 'projects', days: 1, raw: {}, ...o });
+  const own = orbitPredicate({ q: '', sets: { owner: ['سارة'] }, flags: {} });
+  assert.ok(own(it({ raw: { orbit_owner: 'سارة' } })));
+  assert.ok(!own(it({})));
+  assert.ok(orbitPredicate({ q: 'ساره', sets: {}, flags: {} })(it({ raw: { orbit_owner: 'سارة' } })), 'البحث يشمل المسؤول');
+  assert.ok(orbitPredicate({ q: '', sets: { owner: ['_none'] }, flags: {} })(it({})));
+  const tr = treePredicate({ q: '', sets: { owner: ['أحمد'] }, flags: {} });
+  assert.ok(tr({ item: { _kind: 'project', orbit_owner: 'أحمد' }, status: 'x', overdue: 0 }));
+  const ctx = { councilOf: () => null };
+  const urgent = taskPredicate({ q: '', sets: { priority: ['3'] }, flags: {} }, ctx, NOW);
+  assert.ok(urgent({ title: 'x', priority: 3 }));
+  assert.ok(!urgent({ title: 'x' }), 'الافتراضي «مهمة»');
+  assert.ok(taskPredicate({ q: '', sets: { priority: ['2'] }, flags: {} }, ctx, NOW)({ title: 'x' }));
+  assert.ok(!taskPredicate({ q: '', sets: {}, flags: { recur: true } }, ctx, NOW)({ title: 'x' }));
+});
+
+test('v6.22: الأولوية والتكرار من نص الالتقاط، والموعد التالي', async () => {
+  const { nextOccurrence, groupTasks } = await import('../js/tasks-model.js');
+  assert.deepEqual(parseCapture('تقرير المجلس كل أحد', NOW), { text: 'تقرير المجلس', due: day(2), assignee: null, priority: null, recur: 'weekly' });
+  assert.equal(parseCapture('مراجعة الميزانية عاجل غداً', NOW).priority, 3);
+  assert.equal(parseCapture('اتصل بالمورد!', NOW).priority, 3);
+  const d = parseCapture('المتابعة كل يوم', NOW);
+  assert.equal(d.recur, 'daily'); assert.equal(d.due, day(0));
+  assert.equal(parseCapture('تقرير اليومية', NOW).recur, null);
+  assert.equal(nextOccurrence(day(-21), 'weekly', NOW), day(7), 'المتأخرة لا تولّد سلسلة متأخرة');
+  assert.equal(nextOccurrence('2026-01-31', 'monthly', Date.parse('2026-01-31T09:00:00')), '2026-02-28');
+  assert.equal(nextOccurrence(day(0), 'daily', NOW), day(1));
+  assert.equal(nextOccurrence(day(0), 'x', NOW), null);
+  const g = groupTasks([
+    { id: 'a', title: 'a', link_level: 'cmo', due_date: day(0), priority: 1, created_at: '1' },
+    { id: 'b', title: 'b', link_level: 'cmo', due_date: day(0), priority: 3, created_at: '2' },
+    { id: 'c', title: 'c', link_level: 'cmo', due_date: day(0), created_at: '0' }
+  ], NOW);
+  assert.deepEqual(g.today.map(t => t.id), ['b', 'c', 'a'], 'العاجلة أولاً');
 });

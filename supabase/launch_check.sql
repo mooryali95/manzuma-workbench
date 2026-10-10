@@ -54,7 +54,13 @@ WITH checks(ord, item, ok, fix) AS (VALUES
   (13, 'المجالس الخمسة مسجّلة',
       CASE WHEN to_regclass('public.wb_councils') IS NULL THEN false
            ELSE pg_temp.n('select count(*) from public.wb_councils') >= 5 END,
-      'أضف المجالس الناقصة من صفحة «المجالس» في التطبيق')
+      'أضف المجالس الناقصة من صفحة «المجالس» في التطبيق'),
+  (14, 'المسؤول وأولوية المهام وتكرارها (v6.22)',
+      EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema='public' AND table_name='wb_items' AND column_name='orbit_owner')
+      AND EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_schema='public' AND table_name='wb_tasks' AND column_name='recur'),
+      'شغّل migrations/v6_22_owners_priority.sql')
 )
 SELECT ord AS "#", CASE WHEN ok THEN '✓' ELSE '✗' END AS "الحال", item AS "البند",
        CASE WHEN ok THEN '' ELSE fix END AS "المطلوب"

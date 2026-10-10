@@ -390,6 +390,12 @@ function mountTreeFilters(host, model, store, onChange) {
       ...store.brands.map(b => ({ value: String(b.id), label: b.name, dot: b.color || null, count: cnt(n => String(n.item.brand_id) === String(b.id)) })).filter(o => o.count),
       { value: '_none', label: 'بلا براند', count: cnt(n => !n.item.brand_id) }] });
   }
+  if (store.ownersEnabled) {   /* v6.22 */
+    const owners = [...new Set(nodes.map(n => n.item.orbit_owner).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+    groups.push({ key: 'owner', label: 'المسؤول', options: [
+      ...owners.map(o => ({ value: o, label: o, count: cnt(n => n.item.orbit_owner === o) })),
+      { value: '_none', label: 'بلا مسؤول', count: cnt(n => !n.item.orbit_owner) }] });
+  }
   const flags = [
     { key: 'late', label: 'فيها مراحل متأخرة', tone: 'danger', count: cnt(n => n.overdue > 0) },
     { key: 'decision', label: 'ينتظر قراراً', tone: 'decision', count: cnt(n => (n.item.orbit_decision || '').trim()) },
@@ -598,7 +604,7 @@ function itemRowHtml(n, card, pf, store, hit) {
        role="link" tabindex="0"
        title="${escapeText(KIND_LABEL[n.item._kind] || '')} · ${escapeText(statusLabelAr(n.status))}${n.progress !== null ? ' · ' + n.progress + '%' : ''}${n.overdue ? ' · ' + n.overdue + ' متأخرة' : ''}">
     <span class="oc-item-icon" aria-label="${escapeText(KIND_LABEL[n.item._kind] || '')}">${KIND_ICON[n.item._kind] || '▫️'}</span>
-    <span class="oc-item-name">${escapeText(n.item.name)}</span>
+    <span class="oc-item-name">${escapeText(n.item.name)}${n.item.orbit_owner ? `<small class="oc-owner"> · ${escapeText(n.item.orbit_owner)}</small>` : ''}</span>
     ${card.kind === 'incoming' && n.homeConcept
       ? `<span class="tn-tag">↩ ${escapeText(n.homeConcept.name)}</span>` : ''}
     <span class="oc-item-meta tnum">

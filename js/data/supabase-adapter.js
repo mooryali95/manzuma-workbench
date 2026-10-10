@@ -72,6 +72,9 @@ export class SupabaseAdapter extends DataAdapter {
     /* v6.10: البراندات والمهام — اختيارية حتى يُطبَّق ترحيلها */
     const brandsP = c.from('wb_brands').select('*').eq('is_active', true).order('sort_order');
     const tasksP  = c.from('wb_tasks').select('*').order('created_at', { ascending:false }).limit(1000);
+    /* v6.22: فحص أعمدة الترحيل (المسؤول، الأولوية، التكرار) دون كسر الإقلاع قبله */
+    const ownersP = c.from('wb_items').select('orbit_owner').limit(1);
+    const prioP   = c.from('wb_tasks').select('priority, recur').limit(1);
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -107,6 +110,7 @@ export class SupabaseAdapter extends DataAdapter {
     this.hasBrands = !brands.error;
     const tasks = await tasksP;
     this.hasTasks = !tasks.error;
+    const features = { owners: !(await ownersP).error, taskPriority: this.hasTasks && !(await prioP).error };
 
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
@@ -129,7 +133,8 @@ export class SupabaseAdapter extends DataAdapter {
       orbit_stages:       this.hasStages ? (stages.data || []) : undefined,
       decisions:          this.hasDecisions ? (decisions.data || []) : undefined,
       brands:             this.hasBrands ? (brands.data || []) : undefined,
-      tasks:              this.hasTasks ? (tasks.data || []) : undefined
+      tasks:              this.hasTasks ? (tasks.data || []) : undefined,
+      features
     };
   }
 

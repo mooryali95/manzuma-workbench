@@ -152,11 +152,15 @@ export function groupTasks(tasks, now = Date.now()) {
   const open = (tasks || []).filter(t => !t.done && t.link_level);
   const by = (a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999') || String(a.created_at).localeCompare(String(b.created_at));
   const weekAgo = new Date(now - 7 * 86400000).toISOString();
+  /* v6.22: العاجلة أولاً داخل «متأخرة» و«اليوم» و«بلا موعد»؛ القادمة بالتاريخ ثم الأولوية */
+  const pr = (t) => Number(t.priority) || 2;
+  const byPrio = (a, b) => pr(b) - pr(a) || by(a, b);
+  const byDate = (a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999') || pr(b) - pr(a) || by(a, b);
   return {
-    overdue:  open.filter(t => t.due_date && t.due_date < t0).sort(by),
-    today:    open.filter(t => t.due_date === t0).sort(by),
-    upcoming: open.filter(t => t.due_date && t.due_date > t0).sort(by),
-    undated:  open.filter(t => !t.due_date).sort(by),
+    overdue:  open.filter(t => t.due_date && t.due_date < t0).sort(byPrio),
+    today:    open.filter(t => t.due_date === t0).sort(byPrio),
+    upcoming: open.filter(t => t.due_date && t.due_date > t0).sort(byDate),
+    undated:  open.filter(t => !t.due_date).sort(byPrio),
     done:     (tasks || []).filter(t => t.done && (t.done_at || '') >= weekAgo)
                 .sort((a, b) => String(b.done_at).localeCompare(String(a.done_at)))
   };
@@ -217,7 +221,50 @@ export function parseCapture(text, now = Date.now()) {
   }
   const a = s.match(/\s@([^\s،,.@]{2,30})/);
   if (a) { assignee = a[1].replace(/_/g, ' '); s = s.replace(a[0], ' '); }
-  return { text: s.replace(/\s+/g, ' ').replace(/[\s،,]+$/, '').trim(), due, assignee };
+  /* v6.22: «عاجل» أو «!» للأولوية، و«كل أسبوع» أو «أسبوعياً» للتكرار */
+  let priority = null, recur = null;
+  const u = s.match(/\s(?:عاجل|عاجلة|عاجله|ضروري)(?=[\s،,.!])|!+(?=\s*$)/);
+  if (u) { priority = 3; s = s.replace(u[0], ' '); }
+  const R = [['daily', /\s(?:كل\s+يوم|يوميا|يومياً)(?=[\s،,.])/], ['weekly', /\s(?:كل\s+(?:أسبوع|اسبوع)|أسبوعيا|أسبوعياً|اسبوعيا|اسبوعياً)(?=[\s،,.])/],
+             ['monthly', /\s(?:كل\s+شهر|شهريا|شهرياً)(?=[\s،,.])/]];
+  for (const [k, re] of R) { const m = s.match(re); if (m) { recur = k; s = s.replace(m[0], ' '); break; } }
+  if (!recur) {   /* «كل أحد» = أسبوعي وموعده الأحد القادم */
+    const names = WEEKDAYS.flat().map(w => w.replace(/^ال/, '')).join('|');
+    const m = s.match(new RegExp('\\sكل\\s+(' + names + ')(?=[\\s،,.])'));
+    if (m) {
+      recur = 'weekly'; s = s.replace(m[0], ' ');
+      if (!due) {
+        const idx = WEEKDAYS.findIndex(ws => ws.some(w => w.replace(/^ال/, '') === m[1]));
+        const d = new Date(now).getDay();
+        due = at(((idx - d + 7) % 7) || 7);
+      }
+    }
+  }
+  if (recur && !due) due = at(0);
+  return { text: s.replace(/\s+/g, ' ').replace(/[\s،,]+$/, '').trim(), due, assignee, priority, recur };
+}
+
+export const PRIORITY = { 3: 'عاجلة', 2: 'مهمة', 1: 'عادية' };
+export const RECUR = { daily: 'يومياً', weekly: 'أسبوعياً', monthly: 'شهرياً' };
+
+/* الموعد التالي لمهمة متكررة: يُبنى على موعدها ويتقدم حتى يتجاوز اليوم،
+   فإنجاز مهمة أسبوعية متأخرة ثلاثة أسابيع لا يولّد ثلاث مهام متأخرة. */
+export function nextOccurrence(due, recur, now = Date.now()) {
+  if (!RECUR[recur]) return null;
+  const t0 = todayISO(now);
+  const d = new Date((due || t0) + 'T12:00:00Z');
+  const step = () => {
+    if (recur === 'daily') d.setUTCDate(d.getUTCDate() + 1);
+    else if (recur === 'weekly') d.setUTCDate(d.getUTCDate() + 7);
+    else {
+      const day = d.getUTCDate();
+      d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + 1);
+      const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+      d.setUTCDate(Math.min(day, last));   /* ٣١ يناير ← ٢٨ فبراير */
+    }
+  };
+  do step(); while (d.toISOString().slice(0, 10) <= t0);
+  return d.toISOString().slice(0, 10);
 }
 
 /* تأجيل: غداً · بعد يومين · الأحد القادم (بداية أسبوع العمل) · بعد أسبوع */
