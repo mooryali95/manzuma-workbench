@@ -85,7 +85,7 @@
 .ob-cluster text{ font-size:10.5px; font-weight:800; fill:#fff; }
 .ob-cluster:hover rect, .ob-cluster:focus-visible rect{ fill:var(--brand-gold-deep); }
 details.ob-legend{ display:block; padding:0; }
-.ob-stage:has(details.ob-legend:not([open])){ grid-template-columns:minmax(0,1fr) 160px; }
+@media (min-width:901px){ .ob-stage:has(details.ob-legend:not([open])){ grid-template-columns:minmax(0,1fr) 160px; } }   /* على الشاشات الضيقة يبقى عموداً واحداً */
 details.ob-legend > summary{ cursor:pointer; list-style:none; padding:12px 14px; font-size:var(--fs-sm); font-weight:700; color:var(--ink-1);
   display:flex; justify-content:space-between; align-items:center; }
 details.ob-legend > summary::-webkit-details-marker{ display:none; }
