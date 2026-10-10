@@ -390,7 +390,7 @@ function mountTreeFilters(host, model, store, onChange) {
       ...store.brands.map(b => ({ value: String(b.id), label: b.name, dot: b.color || null, count: cnt(n => String(n.item.brand_id) === String(b.id)) })).filter(o => o.count),
       { value: '_none', label: 'بلا براند', count: cnt(n => !n.item.brand_id) }] });
   }
-  if (store.ownersEnabled) {   /* v6.20 */
+  if (store.ownersEnabled) {   /* v6.21 */
     const owners = [...new Set(nodes.map(n => n.item.orbit_owner).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
     groups.push({ key: 'owner', label: 'المسؤول', options: [
       ...owners.map(o => ({ value: o, label: o, count: cnt(n => n.item.orbit_owner === o) })),

@@ -90,7 +90,7 @@ test('التأجيل', () => {
   assert.equal(postponeTo('x', NOW), null);
 });
 
-test('v6.20: فلتر المسؤول والأولوية والتكرار', () => {
+test('v6.21: فلتر المسؤول والأولوية والتكرار', () => {
   const it = (o) => ({ name: 'م', importance: 2, stage: 'plan', tb: 'projects', days: 1, raw: {}, ...o });
   const own = orbitPredicate({ q: '', sets: { owner: ['سارة'] }, flags: {} });
   assert.ok(own(it({ raw: { orbit_owner: 'سارة' } })));
@@ -107,7 +107,7 @@ test('v6.20: فلتر المسؤول والأولوية والتكرار', () =>
   assert.ok(!taskPredicate({ q: '', sets: {}, flags: { recur: true } }, ctx, NOW)({ title: 'x' }));
 });
 
-test('v6.20: الأولوية والتكرار من نص الالتقاط، والموعد التالي', async () => {
+test('v6.21: الأولوية والتكرار من نص الالتقاط، والموعد التالي', async () => {
   const { nextOccurrence, groupTasks } = await import('../js/tasks-model.js');
   assert.deepEqual(parseCapture('تقرير المجلس كل أحد', NOW), { text: 'تقرير المجلس', due: day(2), assignee: null, priority: null, recur: 'weekly' });
   assert.equal(parseCapture('مراجعة الميزانية عاجل غداً', NOW).priority, 3);

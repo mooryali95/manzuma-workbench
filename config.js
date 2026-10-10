@@ -7,7 +7,7 @@
  * Same data model is preserved across backends — only the adapter changes.
  */
 
-export const BACKEND = 'local';   // 'supabase' | 'local'
+export const BACKEND = 'supabase';   // 'supabase' | 'local'
 
 export const SUPABASE = {
   url:  'https://urdgaplsjirwqovpncbn.supabase.co',
@@ -17,10 +17,11 @@ export const SUPABASE = {
 export const APP = {
   brand: 'MI',                          /* v6.7: اسم المنصة الجامعة لكل المجالس */
   name_ar: 'المجلس التنفيذي لمنظومة',   /* اسم المجلس الافتراضي (قبل تحميل المجالس) */
-  version: '6.20.0',
+  version: '6.21.0',
   schema_version: 4,
   locale: 'ar-SA',
-  default_view: 'today'        // v6.17: «اليوم» هي البداية
+  default_view: 'today',       // v6.17: «اليوم» هي البداية
+  allow_signup: false          // v6.20: الدخول بدعوة فقط (الدعوة تُنشئ الحساب برابط البريد)
 };
 
 /* ClickUp integration — stub config for future use */

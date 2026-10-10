@@ -68,7 +68,7 @@ export class LocalAdapter extends DataAdapter {
       writeStore(s);
     }
     s.tasks ??= [];     /* v6.10 */
-    s.features = { owners: true, taskPriority: true };   /* v6.20: المحلي يقبل أي عمود */
+    s.features = { owners: true, taskPriority: true };   /* v6.21: المحلي يقبل أي عمود */
     s.brands ??= [];
     if (!s.councils || s.councils.length === 0) {
       s.councils = structuredClone(DEFAULT_COUNCILS);

@@ -72,7 +72,7 @@ export class SupabaseAdapter extends DataAdapter {
     /* v6.10: البراندات والمهام — اختيارية حتى يُطبَّق ترحيلها */
     const brandsP = c.from('wb_brands').select('*').eq('is_active', true).order('sort_order');
     const tasksP  = c.from('wb_tasks').select('*').order('created_at', { ascending:false }).limit(1000);
-    /* v6.20: فحص أعمدة الترحيل (المسؤول، الأولوية، التكرار) دون كسر الإقلاع قبله */
+    /* v6.21: فحص أعمدة الترحيل (المسؤول، الأولوية، التكرار) دون كسر الإقلاع قبله */
     const ownersP = c.from('wb_items').select('orbit_owner').limit(1);
     const prioP   = c.from('wb_tasks').select('priority, recur').limit(1);
     const [

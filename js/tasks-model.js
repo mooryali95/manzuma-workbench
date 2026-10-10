@@ -152,7 +152,7 @@ export function groupTasks(tasks, now = Date.now()) {
   const open = (tasks || []).filter(t => !t.done && t.link_level);
   const by = (a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999') || String(a.created_at).localeCompare(String(b.created_at));
   const weekAgo = new Date(now - 7 * 86400000).toISOString();
-  /* v6.20: العاجلة أولاً داخل «متأخرة» و«اليوم» و«بلا موعد»؛ القادمة بالتاريخ ثم الأولوية */
+  /* v6.21: العاجلة أولاً داخل «متأخرة» و«اليوم» و«بلا موعد»؛ القادمة بالتاريخ ثم الأولوية */
   const pr = (t) => Number(t.priority) || 2;
   const byPrio = (a, b) => pr(b) - pr(a) || by(a, b);
   const byDate = (a, b) => (a.due_date || '9999').localeCompare(b.due_date || '9999') || pr(b) - pr(a) || by(a, b);
@@ -221,7 +221,7 @@ export function parseCapture(text, now = Date.now()) {
   }
   const a = s.match(/\s@([^\s،,.@]{2,30})/);
   if (a) { assignee = a[1].replace(/_/g, ' '); s = s.replace(a[0], ' '); }
-  /* v6.20: «عاجل» أو «!» للأولوية، و«كل أسبوع» أو «أسبوعياً» للتكرار */
+  /* v6.21: «عاجل» أو «!» للأولوية، و«كل أسبوع» أو «أسبوعياً» للتكرار */
   let priority = null, recur = null;
   const u = s.match(/\s(?:عاجل|عاجلة|عاجله|ضروري)(?=[\s،,.!])|!+(?=\s*$)/);
   if (u) { priority = 3; s = s.replace(u[0], ' '); }
