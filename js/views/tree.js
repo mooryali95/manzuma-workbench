@@ -332,7 +332,7 @@ function drawChart(wrap, model, store, router) {
   if (layout === 'stack') {
     /* ☰ أكورديون عمودي للجوال */
     wrap.innerHTML = `
-      ${ocState.theatre ? '<button class="oc-exit-fab" id="oc-exit" aria-label="خروج من وضع العرض">✕ خروج (Esc)</button>' : ''}
+      ${ocState.theatre ? '<button class="oc-exit-fab" id="oc-exit" aria-label="خروج من وضع العرض">✕ خروج (زر الهروب)</button>' : ''}
       ${legendHtml()}
       <div class="oc-content oc-stack">
         ${rootCard}
@@ -352,7 +352,7 @@ function drawChart(wrap, model, store, router) {
   } else {
     /* 🖥 شجرة (موصلات SVG) أو ▦ شبكة */
     wrap.innerHTML = `
-      ${ocState.theatre ? '<button class="oc-exit-fab" id="oc-exit" aria-label="خروج من وضع العرض">✕ خروج (Esc)</button>' : ''}
+      ${ocState.theatre ? '<button class="oc-exit-fab" id="oc-exit" aria-label="خروج من وضع العرض">✕ خروج (زر الهروب)</button>' : ''}
       ${legendHtml()}
       <div class="oc-content oc-${layout}">
         <div class="oc-root-row">${rootCard}</div>

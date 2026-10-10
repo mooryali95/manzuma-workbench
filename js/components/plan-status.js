@@ -113,7 +113,7 @@ export function renderPlanStatus(root, store, project, phases) {
   /* ─── الخطة التفصيلية ─── */
   const det = document.createElement('details');
   det.className = 'ps-wbs card';
-  det.innerHTML = `<summary>الخطة التفصيلية (WBS) <span class="ps-k tnum">${o.taskCount} مهمة</span></summary><div class="plan-section"></div>`;
+  det.innerHTML = `<summary>الخطة التفصيلية <span class="ps-k tnum">${o.taskCount} مهمة</span></summary><div class="plan-section"></div>`;
   root.appendChild(det);
   let wbsLoaded = false;
   det.addEventListener('toggle', () => {

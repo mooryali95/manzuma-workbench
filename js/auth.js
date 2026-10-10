@@ -200,7 +200,7 @@ export function passkeyError(err) {
   const raw = `${err?.code || ''} ${err?.name || ''} ${err?.message || ''}`;
   const e = new Error('');
   if (/NotAllowed|ABORT|cancel|timed out|timeout/i.test(raw)) { e.cancelled = true; e.message = 'أُلغي طلب مفتاح المرور'; return e; }
-  if (/not.?enabled|passkey.*disabled|webauthn.*disabled/i.test(raw)) { e.message = 'مفاتيح المرور غير مفعّلة بعد في إعدادات Supabase'; return e; }
+  if (/not.?enabled|passkey.*disabled|webauthn.*disabled/i.test(raw)) { e.message = 'مفاتيح المرور غير مفعّلة بعد في إعدادات قاعدة البيانات'; return e; }
   if (/InvalidState|already registered|exclude/i.test(raw)) { e.message = 'هذا الجهاز مسجّل بمفتاح مرور لحسابك مسبقاً'; return e; }
   if (/not.?found|no.?credential|unknown credential/i.test(raw)) { e.message = 'لا يوجد مفتاح مرور لهذا الحساب على هذا الجهاز. ادخل بكلمة المرور ثم أضفه'; return e; }
   if (/does not support|SecurityError|rp.?id|origin/i.test(raw)) { e.message = 'هذا المتصفح أو النطاق لا يدعم مفاتيح المرور لهذا الموقع'; return e; }
@@ -220,7 +220,7 @@ function translateAuthError(msg = '') {
   if (m.includes('should be different')) return 'اختر كلمة مرور مختلفة عن السابقة';
   if (m.includes('weak') || m.includes('pwned') || m.includes('easy to guess')) return 'كلمة المرور ضعيفة أو مسرّبة سابقاً، اختر غيرها';
   if (m.includes('for security purposes')) return 'لأسباب أمنية انتظر دقيقة قبل طلب رابط جديد';
-  if (m.includes('signups not allowed') || m.includes('signup is disabled')) return 'إنشاء الحسابات مغلق: أرسل الدعوة من لوحة Supabase';
+  if (m.includes('signups not allowed') || m.includes('signup is disabled')) return 'إنشاء الحسابات مغلق: أرسل الدعوة من لوحة إدارة قاعدة البيانات';
   if (m.includes('auth session missing')) return 'انتهت جلسة الاستعادة، اطلب رابطاً جديداً';
   return msg;
 }

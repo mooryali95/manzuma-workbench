@@ -71,13 +71,13 @@ export function clickupLinkField(store, currentLinkedId) {
   }
   return {
     name: 'linked_bot_entity_id',
-    label: 'الربط بـ ClickUp (قراءة فقط)',
+    label: 'الربط بكليك أب (قراءة فقط)',
     type: 'select',
     value: currentLinkedId !== null && currentLinkedId !== undefined ? String(currentLinkedId) : '',
     options,
     help: entities.length
-      ? 'يربط هذا العنصر بكيان تشغيلي في ClickUp لعرض إحصاءات مهامه الحية — دون أي تعديل على بيانات ClickUp.'
-      : 'تعذّر تحميل دليل ClickUp حالياً — يمكنك الربط لاحقاً.'
+      ? 'يربط هذا العنصر بكيان تشغيلي في كليك أب لعرض إحصاءات مهامه الحية — دون أي تعديل على بيانات كليك أب.'
+      : 'تعذّر تحميل دليل كليك أب حالياً — يمكنك الربط لاحقاً.'
   };
 }
 
@@ -97,9 +97,9 @@ export function linkAuditEntry(kind, record, store, nextId) {
   const target = clickupEntityById(store, nextId);
   return nextId === null
     ? { action: 'clickup_unlink', entity_type: kind, entity_id: String(record.id),
-        summary_ar: `فك ربط «${record.name}» عن ClickUp` }
+        summary_ar: `فك ربط «${record.name}» عن كليك أب` }
     : { action: 'clickup_link', entity_type: kind, entity_id: String(record.id),
-        summary_ar: `ربط «${record.name}» بكيان ClickUp «${target ? target.name : nextId}»` };
+        summary_ar: `ربط «${record.name}» بكيان كليك أب «${target ? target.name : nextId}»` };
 }
 
 /* ─── Presentational helpers ─────────────────────────────────────── */
@@ -107,7 +107,7 @@ export function linkAuditEntry(kind, record, store, nextId) {
 export function linkBadgeHtml(store, record) {
   if (!record?.linked_bot_entity_id) return '';
   const cu = clickupEntityById(store, record.linked_bot_entity_id);
-  const title = cu ? `مرتبط بـ ClickUp: ${cu.name}` : 'مرتبط بـ ClickUp';
+  const title = cu ? `مرتبط بكليك أب: ${cu.name}` : 'مرتبط بكليك أب';
   return `<span class="cu-badge" title="${escapeText(title)}">🔗 ClickUp</span>`;
 }
 
@@ -118,7 +118,7 @@ export function clickupPanelHtml(store, record) {
     return `<div class="cu-panel">
       <div class="cu-panel-head"><span class="cu-badge">🔗 ClickUp</span>
       <span class="cu-panel-name">كيان غير معروف (#${escapeText(record.linked_bot_entity_id)})</span></div>
-      <div class="cu-panel-note">تعذّر العثور على الكيان في الدليل — ربما عُطِّل في ClickUp.</div>
+      <div class="cu-panel-note">تعذّر العثور على الكيان في الدليل — ربما عُطِّل في كليك أب.</div>
     </div>`;
   }
   const st = statsForEntity(store, cu);
@@ -127,7 +127,7 @@ export function clickupPanelHtml(store, record) {
 
   let body;
   if (!st) {
-    body = `<div class="cu-panel-note">لا توجد قائمة مهام مرتبطة بهذا الكيان في آخر Snapshot.</div>`;
+    body = `<div class="cu-panel-note">لا توجد قائمة مهام مرتبطة بهذا الكيان في آخر لقطة محفوظة.</div>`;
   } else {
     body = `<div class="cu-stats">
       ${statCell('الإجمالي', st.total)}
