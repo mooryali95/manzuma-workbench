@@ -67,9 +67,11 @@ export function renderLogin(root, auth, onSuccess, { notice = '' } = {}) {
           <button class="btn ${mode === 'signin' && passkeys ? '' : 'primary '}auth-submit" id="auth-submit">${ACTION[mode]}</button>
 
           <div class="auth-switch">
-            ${mode === 'signin'
-              ? 'لا تملك حساباً؟ <a href="#" id="auth-toggle" data-to="signup">إنشاء حساب</a>'
-              : '<a href="#" id="auth-toggle" data-to="signin">العودة لتسجيل الدخول</a>'}
+            ${mode !== 'signin'
+              ? '<a href="#" id="auth-toggle" data-to="signin">العودة لتسجيل الدخول</a>'
+              : APP.allow_signup
+                ? 'لا تملك حساباً؟ <a href="#" id="auth-toggle" data-to="signup">إنشاء حساب</a>'
+                : '<span class="auth-invite">الدخول بدعوة. لا تملك دعوة؟ اطلبها من مسؤول المنصة.</span>'}
           </div>
           <div class="auth-note">
             ${mode === 'signup'

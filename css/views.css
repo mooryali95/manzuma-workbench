@@ -1352,3 +1352,8 @@ body.mt-open{ overflow:hidden; }
 @media (max-width:560px){ .dc-form{ grid-template-columns:1fr; } }
 .mt-minutes{ white-space:pre-wrap; font-family:inherit; font-size:var(--fs-md); line-height:1.9; color:var(--ink-1);
   background:var(--softest); border:1px solid var(--line); border-radius:var(--r-lg); padding:16px 18px; max-height:50vh; overflow:auto; }
+/* v6.20: قرص المدار على الجوال: يُعرض بنحو نصف حجمه، فتُكبَّر نصوصه */
+@media (max-width:760px){
+  .ob-label text{ font-size:21px; }
+  .ob-stage-name{ font-size:19px; stroke-width:5px; }
+}
