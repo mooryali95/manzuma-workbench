@@ -182,3 +182,16 @@ details.ob-legend > .ob-lg-group, details.ob-legend > .ob-hint{ padding-inline:1
 .tk-dec-dot{ color:#5B4BB8; font-size:var(--fs-sm); padding-top:2px; }
 .tk-dec-why{ margin:4px 0 0; font-size:var(--fs-xs); color:var(--ink-3); overflow-wrap:anywhere; }
 .tk-dec-why b{ color:var(--ink-2); font-weight:700; }
+/* v6.25: المدار على الجوال: القرص أولاً. الفلاتر مطوية خلف زر، والمؤشرات صف واحد مضغوط */
+.ob-ftoggle{ display:none; }
+@media (max-width:760px){
+  .ob-ftoggle{ display:inline-flex; align-items:center; gap:6px; margin:0 0 10px; }
+  .ob-ftoggle.on{ border-color:var(--brand-green); color:var(--brand-green); }
+  .ob-ftoggle b{ background:var(--brand-green); color:#fff; border-radius:999px; padding:0 7px; font-size:var(--fs-xs); }
+  .ob-fwrap[data-open="0"]{ display:none; }
+  .ob-kpis{ grid-template-columns:repeat(4, 1fr); gap:6px; }
+  .ob-kpi{ padding:8px 6px; text-align:center; }
+  .ob-kpi b{ font-size:var(--fs-xl); }
+  .ob-kpi span{ font-size:11px; line-height:1.3; }
+  .ob-kpi.est{ grid-column:1 / -1; text-align:start; }
+}

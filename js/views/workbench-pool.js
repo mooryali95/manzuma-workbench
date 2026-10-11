@@ -162,7 +162,7 @@ export function renderPool(store, router, viewRoot) {
       el.className = 'card-item';
       el.dataset.kind = isInit ? 'initiative' : 'product';
       el.style.cssText = 'padding:7px 10px;font-size:11.5px;text-align:right;display:flex;justify-content:space-between;align-items:center;gap:6px;';
-      el.innerHTML = `<span style="flex:1">${escapeText(p.name)}</span><span style="font-size:8px;color:var(--ink-4);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
+      el.innerHTML = `<span style="flex:1">${escapeText(p.name)}</span><span style="font-size:10px;color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
       wireDraggable(el, { type:'product', id:p.id, kind: isInit ? 'initiative' : 'product' });
       prodItems.appendChild(el);
     });
@@ -181,7 +181,7 @@ export function renderPool(store, router, viewRoot) {
       el.className = 'card-item';
       el.dataset.kind = 'project';
       el.style.cssText = 'padding:7px 10px;font-size:11.5px;text-align:right;display:flex;justify-content:space-between;align-items:center;gap:6px;';
-      el.innerHTML = `<span style="flex:1">${escapeText(p.name)}</span><span style="font-size:8px;color:var(--ink-4);">مشروع</span>`;
+      el.innerHTML = `<span style="flex:1">${escapeText(p.name)}</span><span style="font-size:10px;color:var(--ink-3);">مشروع</span>`;
       wireDraggable(el, { type:'product', id:p.id, kind:'project' });
       projItems.appendChild(el);
     });

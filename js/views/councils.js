@@ -12,7 +12,7 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { uid } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { followUp } from '../decisions-model.js';
-import { buildOrbit, verdict, planSignals, daysAr } from '../orbit-model.js';
+import { buildOrbit, verdict, planSignals, daysAr, countAr } from '../orbit-model.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, saveFilter, presetFilter, sortCouncils, textMatch } from '../filter-model.js';
 import { todayISO } from '../tasks-model.js';
@@ -308,8 +308,8 @@ function cardHtml(c, st, store, canWrite, h = health(st)) {
 
       ${st.pending || st.actionsOpen ? `
         <div class="cn-agenda">
-          ${st.pending ? `<span class="cn-ag decision"><b class="tnum">${st.pending}</b> ${st.pending === 1 ? 'قرار ينتظر' : 'قرارات تنتظر'}</span>` : ''}
-          ${st.actionsOpen ? `<span class="cn-ag${st.actionsLate ? ' late' : ''}"><b class="tnum">${st.actionsOpen}</b> تكليفات مفتوحة${st.actionsLate ? ` · ${st.actionsLate} متأخرة` : ''}</span>` : ''}
+          ${st.pending ? `<span class="cn-ag decision">${countAr(st.pending, ['قرار ينتظر', 'قراران ينتظران', 'قرارات تنتظر', 'قراراً ينتظر'])}</span>` : ''}
+          ${st.actionsOpen ? `<span class="cn-ag${st.actionsLate ? ' late' : ''}">${countAr(st.actionsOpen, ['تكليف مفتوح', 'تكليفان مفتوحان', 'تكليفات مفتوحة', 'تكليفاً مفتوحاً'])}${st.actionsLate ? ` · ${st.actionsOpen === 1 ? 'متأخر' : countAr(st.actionsLate, ['واحد متأخر', 'اثنان متأخران', 'متأخرة', 'متأخراً'])}` : ''}</span>` : ''}
           <button class="btn sm" data-meeting="${escapeAttr(c.id)}">▶ اجتماع</button>
         </div>` : ''}
 

@@ -5,7 +5,7 @@
  */
 
 import { briefOf, groupTasks } from './tasks-model.js';
-import { daysAr } from './orbit-model.js';
+import { daysAr, countAr } from './orbit-model.js';
 
 /* تحية بحسب الساعة المحلية */
 export function greeting(now = Date.now()) {
@@ -14,11 +14,7 @@ export function greeting(now = Date.now()) {
 }
 
 /* عدّ عربي مختصر: ١ قرار · ٢ قراران · ٣ قرارات */
-export function countAr(n, [one, two, many]) {
-  if (n === 1) return one;
-  if (n === 2) return two;
-  return `${n} ${many}`;
-}
+export { countAr };   /* v6.25: نُقلت إلى orbit-model لتُستخدم في كل الواجهات */
 
 /**
  * يبني نموذج «اليوم».

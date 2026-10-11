@@ -59,7 +59,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
         <p class="mt-verdict">${escapeText(verdict(m, isOwner))}</p>
         <div class="mt-kpis">
           ${kpi('مبادرة', m.items.length)}
-          ${kpi(isOwner ? 'قرار ينتظرك' : 'قرار منتظر', m.decisions.length, m.decisions.length ? 'decision' : '')}
+          ${kpi(isOwner ? 'ينتظر قرارك' : 'ينتظر قراراً', m.decisions.length, m.decisions.length ? 'decision' : '')}
           ${kpi('متأخرة الوقوف', m.late, m.late ? 'late' : '')}
           ${kpi('تجاوز حدّ العمل', m.overWip.length, m.overWip.length ? 'late' : '')}
         </div></div>`;
