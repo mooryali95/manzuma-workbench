@@ -268,7 +268,7 @@ function renderProd(prod, formation, store, viewRoot, router) {
   el.className = 'card-item';
   el.dataset.kind = isInit ? 'initiative' : 'product';
   el.style.cssText = 'border-top:2px solid var(--c2-mid);padding:7px 10px;font-size:11.5px;text-align:right;background:#fff;display:inline-flex;align-items:center;gap:6px;';
-  el.innerHTML = `${escapeText(prod.name)} <span style="font-size:8px;color:var(--ink-4);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
+  el.innerHTML = `${escapeText(prod.name)} <span style="font-size:10px;color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
   wireDraggable(el, { type:'product', id: prod.id, kind: isInit ? 'initiative' : 'product' });
   el.addEventListener('click', (e) => {
     e.preventDefault();

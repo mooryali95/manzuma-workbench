@@ -28,6 +28,14 @@ export function daysAr(n) {
   return `${n} يوماً`;
 }
 
+/* العدد مع المعدود: واحد، مثنى، 3 إلى 10 جمع، ومن 11 مفرد منصوب إن أُعطي (11 قراراً) */
+export function countAr(n, [one, two, many, eleven]) {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n > 10 && eleven) return `${n} ${eleven}`;
+  return `${n} ${many}`;
+}
+
 export function ageBand(days) {
   if (days <= ORBIT.age.normal) return 'normal';
   if (days <= ORBIT.age.medium) return 'medium';
@@ -206,13 +214,13 @@ export function verdict(m, isOwner = true) {
   const parts = [];
   if (m.decisions.length) {
     const who = isOwner ? 'تنتظرك' : 'تنتظر قرار المكتب الأم';
-    parts.push(`${m.decisions.length} ${m.decisions.length === 1 ? 'قرار' : 'قرارات'} ${who}، أقدمها ${m.decisions[0].decisionDays ? 'منذ ' + daysAr(m.decisions[0].decisionDays) : 'من اليوم'}`);
+    parts.push(`${countAr(m.decisions.length, ['قرار واحد', 'قراران', 'قرارات', 'قراراً'])} ${who}، أقدمها ${m.decisions[0].decisionDays ? 'منذ ' + daysAr(m.decisions[0].decisionDays) : 'من اليوم'}`);
   }
   if (m.neck && m.neck.days > 0) {
     /* v6.14: المتوسط والأقدم يُقرآن أسرع من مجموع الأيام */
     const n = m.neck.count, avg = Math.round(m.neck.days / n);
     parts.push(`العنق في «${stageLabel(m.neck.stage)}»${m.neckSector ? ` لدى «${m.neckSector.name}»` : ''}: `
-      + (n === 1 ? `مبادرة واقفة ${daysAr(m.neck.days)}` : `${n} مبادرات بمتوسط وقوف ${daysAr(avg)}، أقدمها ${daysAr(m.neck.max)}`));
+      + (n === 1 ? `مبادرة واقفة ${daysAr(m.neck.days)}` : `${countAr(n, ['مبادرة', 'مبادرتان', 'مبادرات', 'مبادرة'])} بمتوسط وقوف ${daysAr(avg)}، أقدمها ${daysAr(m.neck.max)}`));
   }
   if (m.overWip.length) parts.push(`${m.overWip.map(s => `«${s.name}»`).join(' و')} ${m.overWip.length > 1 ? 'تجاوزت' : 'تجاوز'} حدّ العمل الجاري`);
   if (!parts.length) return 'المحفظة تتحرك بلا اختناق ظاهر.';

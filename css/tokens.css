@@ -57,6 +57,7 @@
   --good-bg:   #EAF3DE;
   --warn:      #BA7517;
   --warn-bg:   #FAEEDA;
+  --warn-ink:  #8A560F;   /* v6.25: نص تحذيري بتباين ≥5:1 (--warn للحدود والنقاط) */
   --danger:    #A32D2D;
   --danger-bg: #FCEBEB;
   --info:      #378ADD;

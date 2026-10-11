@@ -80,7 +80,7 @@ a.tk-path:hover{ color:var(--brand-green); text-decoration:underline; }
 .tk-due input{ position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }
 .tk-act{ font:inherit; font-size:var(--fs-xs); color:var(--brand-green); background:none; border:0; padding:0; cursor:pointer; text-decoration:none; }
 .tk-act:hover{ text-decoration:underline; }
-.tk-del{ color:var(--ink-4); }
+.tk-del{ color:var(--ink-3); }
 .tk-del:hover{ color:var(--danger); }
 .tk-hist{ font-size:var(--fs-2xs); color:var(--ink-4); margin-top:4px; }
 .tk-empty{ font-size:var(--fs-sm); color:var(--ink-3); background:var(--softest); border:1px dashed var(--line-strong);
@@ -248,7 +248,7 @@ a.tk-path:hover{ color:var(--brand-green); text-decoration:underline; }
 .td-c-body{ flex:1; min-width:0; display:flex; flex-direction:column; }
 .td-c-name{ font-size:var(--fs-md); font-weight:700; color:var(--ink-1); }
 .td-c-facts{ font-size:var(--fs-xs); color:var(--ink-3); }
-.td-warn .td-c-facts{ color:var(--warn); }
+.td-warn .td-c-facts{ color:var(--warn-ink); }
 .td-ok .td-c-facts{ color:var(--good); }
 .td-c-open{ font-size:var(--fs-lg); font-weight:800; color:var(--ink-2); }
 

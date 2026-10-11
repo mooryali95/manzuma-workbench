@@ -64,7 +64,7 @@
 .bt-st{ display:inline-block; width:9px; height:9px; border-radius:50%; }
 .st-late{ background:var(--danger); } .st-plan{ background:var(--good); } .st-none{ background:var(--ink-4); }
 .bt-adhoc{ font-size:var(--fs-2xs); font-weight:700; background:var(--soft); color:var(--ink-2); border-radius:var(--r-pill); padding:0 7px; }
-.bt-n{ font-size:var(--fs-2xs); color:var(--ink-4); }
+.bt-n{ font-size:var(--fs-2xs); color:var(--ink-3); }
 .bt-node.hit > .bt-row .bt-name{ font-weight:700; }
 .bt-node.lit > .bt-row{ background:var(--gold-bg); box-shadow:inset 3px 0 0 var(--brand-gold); }
 .bt-hl{ font-size:var(--fs-sm); background:var(--gold-bg); border:1px solid var(--gold-mid); border-radius:var(--r-md);

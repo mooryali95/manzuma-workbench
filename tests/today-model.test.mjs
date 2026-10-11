@@ -69,3 +69,10 @@ test('councils: the one needing attention sorts first', () => {
   assert.deepEqual(m.councils[1].facts, ['يتحرك بلا اختناق']);
   assert.equal(councilLine({ id: 'c', name_ar: 'ج' }, orbit()).tone, 'idle');
 });
+
+test('countAr: من 11 فصاعداً مفرد منصوب حين يُعطى', () => {
+  const f = ['قرار واحد', 'قراران', 'قرارات', 'قراراً'];
+  assert.equal(countAr(10, f), '10 قرارات');
+  assert.equal(countAr(11, f), '11 قراراً');
+  assert.equal(countAr(11, f.slice(0, 3)), '11 قرارات');
+});

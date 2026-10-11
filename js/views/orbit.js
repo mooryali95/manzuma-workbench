@@ -10,8 +10,9 @@
 import { ORBIT, applyStages } from '../orbit-config.js';
 import { buildOrbit, verdict, ageBand, nextSteps, daysAr, planSignals } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
-import { parseFilters, serializeFilters, rawMatcher, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
+import { parseFilters, serializeFilters, rawMatcher, filterBarHtml, bindFilterBar, restoreSearchFocus, activeCount as scopeActive } from '../filters.js';
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق كل تنقل داخل المدار */
+let filtersOpen = false;      /* v6.25: الجوال: لوحة الفلاتر مطوية حتى تُطلب أو يُفعّل فلتر */
 const fqs = () => { const q = new URLSearchParams(serializeFilters(curF)).toString(); return q ? '&' + q : ''; };
 import { toastSuccess, toastError } from '../components/toast.js';
 import { openInPlanner, createPlanFor, pendingPlanFor } from '../components/planner-view.js';
@@ -19,7 +20,7 @@ import { followUp, historyOf, dueAr, minutesText } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, actionRowHtml, bindDoneToggles } from '../components/decisions-ui.js';
 import { openMeeting } from '../components/meeting-mode.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
-import { orbitPredicate, getFilter, saveFilter } from '../filter-model.js';
+import { orbitPredicate, getFilter, saveFilter, activeCount as fpActive } from '../filter-model.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -45,6 +46,7 @@ export function renderOrbit(root, store, router, params = {}) {
 
   /* v6.13 نطاق (المجلس/المحفظة/الجهة من الرابط) + v6.14 فلاتر المدار، بمعنى «و» */
   curF = parseFilters(params);
+  curF.q = '';   /* v6.25: بحث واحد في المدار (لوحة الفلاتر)، فلا يبقى بحث خفي من رابط قديم */
   const scope = rawMatcher(store, curF);
   const scopePred = scope ? (i) => scope(i.raw || i) : null;
   const all = buildOrbit(store, level, Date.now(), scopePred);
@@ -55,8 +57,9 @@ export function renderOrbit(root, store, router, params = {}) {
   /* v6.7: متابعة تكليفات القرارات في هذا المستوى */
   const fu = store.decisionsEnabled ? followUp(store.decisions, m.items.map(i => i.id)) : null;
   const itemById = new Map(m.items.map(i => [i.id, i]));
-  const fuVerdict = !fu?.overdue ? '' : fu.overdue === 1 ? ' تكليف واحد متأخر عن موعده.' : ` ${fu.overdue} تكليفات متأخرة عن موعدها.`;
+  const fuVerdict = !fu?.overdue ? '' : fu.overdue === 1 ? ' تكليف واحد متأخر عن موعده.' : fu.overdue === 2 ? ' تكليفان متأخران عن موعدهما.' : ` ${fu.overdue} ${fu.overdue > 10 ? 'تكليفاً متأخراً' : 'تكليفات متأخرة'} عن موعدها.`;
 
+  const fActive = scopeActive(curF) + fpActive(obFilter);
   root.innerHTML = `
     <section class="ob">
       <nav class="ob-crumbs" aria-label="مستويات المدار">${crumbs(store, level)}</nav>
@@ -71,8 +74,11 @@ export function renderOrbit(root, store, router, params = {}) {
         </div>
         <p class="ob-verdict" role="status">${pred ? '<span class="ob-filtered">حسب الفلاتر</span> ' : ''}${escapeText(verdict(m, isOwner) + fuVerdict)}</p>
       </header>
-      ${filterBarHtml(store, curF, { fields: level.type === 'portfolio' ? ['e'] : level.type === 'council' ? ['pf', 'e'] : ['c', 'pf', 'e'] })}
-      <div id="ob-filters"></div>
+      <button class="btn ob-ftoggle${fActive ? ' on' : ''}" id="ob-ftoggle" aria-expanded="${filtersOpen || fActive ? 'true' : 'false'}" aria-controls="ob-fwrap">⚲ الفلاتر${fActive ? ` <b class="tnum">${fActive}</b>` : ''}</button>
+      <div class="ob-fwrap" id="ob-fwrap" data-open="${filtersOpen || fActive ? '1' : '0'}">
+        ${filterBarHtml(store, curF, { search: false, fields: level.type === 'portfolio' ? ['e'] : level.type === 'council' ? ['pf', 'e'] : ['c', 'pf', 'e'] })}
+        <div id="ob-filters"></div>
+      </div>
       ${all.items.length ? kpisHtml(all, m, canClassify(store)) : ''}
 
       <div class="ob-stage">
@@ -110,6 +116,13 @@ export function renderOrbit(root, store, router, params = {}) {
 
   wire(root, store, router, m, level);
   mountFilters(root, store, router, all, m, level);
+  root.querySelector('#ob-ftoggle')?.addEventListener('click', (e) => {
+    const w = root.querySelector('#ob-fwrap');
+    const open = w.dataset.open !== '1';
+    w.dataset.open = open ? '1' : '0';
+    e.currentTarget.setAttribute('aria-expanded', String(open));
+    filtersOpen = open;
+  });
   bindFilterBar(root, curF, (nf) => router.navigate('orbit', { ...routeParams(level, false), ...serializeFilters(nf) }));
   restoreSearchFocus(root);
   /* إشارات الخطط تُجلب مرة في الخلفية ثم يُعاد الرسم إن بقي المستخدم في المدار */

@@ -87,7 +87,7 @@ export function filterOptions(store, f) {
 }
 
 /* ─── شريط الفلترة ─────────────────────────────────────────────── */
-export function filterBarHtml(store, f, { fields = ['c', 'pf', 'b', 'e', 'k', 's'], count = null, total = null } = {}) {
+export function filterBarHtml(store, f, { fields = ['c', 'pf', 'b', 'e', 'k', 's'], count = null, total = null, search = true } = {}) {
   const opts = filterOptions(store, f);
   const nameOf = (k, id) => opts[k].find(o => String(o.id) === String(id))?.name || id;
   const chips = fields.flatMap(k => f[k].map(id => `
@@ -108,8 +108,8 @@ export function filterBarHtml(store, f, { fields = ['c', 'pf', 'b', 'e', 'k', 's
             <footer><button class="btn sm" data-clear="${k}">مسح</button><button class="btn sm primary" data-apply="${k}">تطبيق</button></footer>
           </div>
         </div>`).join('')}
-      <label class="fb-q"><span aria-hidden="true">🔍</span>
-        <input type="search" id="fb-q" value="${attr(f.q)}" placeholder="بحث بالاسم…" aria-label="بحث بالاسم"></label>
+      ${search ? `<label class="fb-q"><span aria-hidden="true">🔍</span>
+        <input type="search" id="fb-q" value="${attr(f.q)}" placeholder="بحث بالاسم…" aria-label="بحث بالاسم"></label>` : ''}
       ${activeCount(f) ? '<button class="fb-reset" id="fb-reset">✕ مسح الكل</button>' : ''}
       ${count != null ? `<span class="fb-count tnum">${total == null || count === total ? `${count} عنصراً` : `${count} من ${total}`}</span>` : ''}
     </div>
