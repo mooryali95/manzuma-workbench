@@ -1,67 +1,161 @@
 -- ═══════════════════════════════════════════════════════════════
--- v6.20 — فحص جاهزية الإطلاق
+-- v6.23 — فحص جاهزية الإطلاق (شامل لكل الترحيلات)
 -- قراءة فقط: لا يغيّر شيئاً. شغّله في Supabase SQL Editor.
 -- كل سطر ✓ أو ✗ ومعه ما يلزم إن كان ✗.
+-- القسم «أساس» ترحيلات قديمة طُبّقت من لوحة Supabase وليس لها ملف هنا؛
+-- إن ظهر فيها ✗ فالخلل في قاعدة البيانات لا في ملف ناقص.
+-- ترتيب التشغيل عند الحاجة: حسب رقم الإصدار من الأصغر إلى الأكبر.
 -- ═══════════════════════════════════════════════════════════════
--- عدّاد آمن: لا يفشل الفحص كله إن غاب جدول (يُحذف تلقائياً بنهاية الجلسة)
+-- أدوات مساعدة مؤقتة (تُحذف تلقائياً بنهاية الجلسة)
 CREATE OR REPLACE FUNCTION pg_temp.n(q text) RETURNS bigint LANGUAGE plpgsql AS
 $$ DECLARE r bigint; BEGIN EXECUTE q INTO r; RETURN r; END $$;
+CREATE OR REPLACE FUNCTION pg_temp.t(tbl text) RETURNS boolean LANGUAGE sql AS
+$$ SELECT to_regclass('public.' || tbl) IS NOT NULL $$;
+CREATE OR REPLACE FUNCTION pg_temp.c(tbl text, col text) RETURNS boolean LANGUAGE sql AS
+$$ SELECT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema='public' AND table_name=tbl AND column_name=col) $$;
+CREATE OR REPLACE FUNCTION pg_temp.f(fn text) RETURNS boolean LANGUAGE sql AS
+$$ SELECT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace s ON s.oid=p.pronamespace
+                  WHERE s.nspname='public' AND p.proname=fn) $$;
+CREATE OR REPLACE FUNCTION pg_temp.fsrc(fn text, needle text) RETURNS boolean LANGUAGE sql AS
+$$ SELECT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace s ON s.oid=p.pronamespace
+                  WHERE s.nspname='public' AND p.proname=fn AND p.prosrc LIKE '%' || needle || '%') $$;
+CREATE OR REPLACE FUNCTION pg_temp.tg(tbl text, trg text) RETURNS boolean LANGUAGE sql AS
+$$ SELECT EXISTS (SELECT 1 FROM pg_trigger g JOIN pg_class r ON r.oid=g.tgrelid
+                  JOIN pg_namespace s ON s.oid=r.relnamespace
+                  WHERE s.nspname='public' AND r.relname=tbl AND g.tgname=trg AND NOT g.tgisinternal) $$;
+CREATE OR REPLACE FUNCTION pg_temp.p(tbl text, pol text) RETURNS boolean LANGUAGE sql AS
+$$ SELECT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public' AND tablename=tbl AND policyname=pol) $$;
+CREATE OR REPLACE FUNCTION pg_temp.k(tbl text, con text) RETURNS boolean LANGUAGE sql AS
+$$ SELECT EXISTS (SELECT 1 FROM pg_constraint x JOIN pg_class r ON r.oid=x.conrelid
+                  JOIN pg_namespace s ON s.oid=r.relnamespace
+                  WHERE s.nspname='public' AND r.relname=tbl AND x.conname=con) $$;
 
-WITH checks(ord, item, ok, fix) AS (VALUES
-  (1, 'المجالس (v6.1)',
-      to_regclass('public.wb_councils') IS NOT NULL,
+WITH checks(ord, grp, item, ok, fix) AS (VALUES
+  -- ─── أساس (v4 إلى v5.9، طُبّقت من لوحة Supabase) ───
+  (1, 'أساس', 'جداول الورشة الأساسية',
+      pg_temp.t('wb_portfolios') AND pg_temp.t('wb_concepts') AND pg_temp.t('wb_items')
+      AND pg_temp.t('wb_formations') AND pg_temp.t('wb_formation_members') AND pg_temp.t('wb_formation_entities')
+      AND pg_temp.t('wb_individuals') AND pg_temp.t('wb_entities') AND pg_temp.t('wb_project_phases')
+      AND pg_temp.t('wb_audit_log') AND pg_temp.t('wb_baselines'),
+      'قاعدة البيانات ليست قاعدة الورشة؛ راجع supabase/schema.sql'),
+  (2, 'أساس', 'الأدوار والمستخدمون (v4.4 / v4.8)',
+      pg_temp.t('wb_user_roles') AND pg_temp.c('wb_user_roles','allowed_views')
+      AND pg_temp.f('wb_current_role') AND pg_temp.f('wb_list_users')
+      AND pg_temp.f('wb_set_user_role') AND pg_temp.f('wb_set_user_views'),
+      'ترحيلات v4.4/v4.8 ناقصة؛ راجع supabase/schema.sql'),
+  (3, 'أساس', 'تبعية المراحل وتجاوز المحفظة (v4.3 / v4.5)',
+      pg_temp.c('wb_project_phases','depends_on_phase_id') AND pg_temp.c('wb_items','portfolio_override_id'),
+      'ترحيلات v4.3/v4.5 ناقصة'),
+  (4, 'أساس', 'المقترحات (v5.6)',
+      pg_temp.t('wb_proposals') AND pg_temp.f('wb_approve_proposal')
+      AND pg_temp.f('wb_reject_proposal') AND pg_temp.f('wb_pending_count'),
+      'ترحيل v5.6 ناقص'),
+  (5, 'أساس', 'التقييمات (v5.8)',
+      pg_temp.t('wb_assessments') AND pg_temp.f('wb_latest_assessments'),
+      'ترحيل v5.8 ناقص'),
+  (6, 'أساس', 'ربط المخطِّط (v5.9)',
+      pg_temp.c('wb_items','planner_project_id') AND pg_temp.f('wb_list_plans') AND pg_temp.t('planner_projects'),
+      'ترحيل v5.9 ناقص'),
+
+  -- ─── ملفات supabase/migrations ───
+  (10, 'v6.1', 'جدول المجالس',
+      pg_temp.t('wb_councils'),
       'شغّل migrations/v6_1_councils.sql'),
-  (2, 'وصول المجالس (v6.2)',
-      to_regclass('public.wb_council_access') IS NOT NULL,
+  (11, 'v6.1', 'عمود المجلس على المحافظ والمفاهيم والتشكيلات',
+      pg_temp.c('wb_portfolios','council_id') AND pg_temp.c('wb_concepts','council_id')
+      AND pg_temp.c('wb_formations','council_id'),
+      'شغّل migrations/v6_1_councils.sql'),
+  (12, 'v6.2', 'وصول المجالس ودوالّه',
+      pg_temp.t('wb_council_access') AND pg_temp.f('wb_can_see_council') AND pg_temp.f('wb_set_user_councils'),
       'شغّل migrations/v6_2_council_access.sql'),
-  (3, 'المدار (v6.3)',
-      EXISTS (SELECT 1 FROM information_schema.columns
-              WHERE table_schema='public' AND column_name='orbit_stage'),
+  (13, 'v6.2', 'حصر المجلس على الجداول الثمانية',
+      pg_temp.p('wb_councils','wb_council_scope') AND pg_temp.p('wb_portfolios','wb_council_scope')
+      AND pg_temp.p('wb_concepts','wb_council_scope') AND pg_temp.p('wb_formations','wb_council_scope')
+      AND pg_temp.p('wb_items','wb_council_scope') AND pg_temp.p('wb_project_phases','wb_council_scope')
+      AND pg_temp.p('wb_formation_members','wb_council_scope') AND pg_temp.p('wb_formation_entities','wb_council_scope'),
+      'شغّل migrations/v6_2_council_access.sql'),
+  (14, 'v6.3', 'أعمدة المدار وحد العمل الجاري',
+      pg_temp.c('wb_items','orbit_stage') AND pg_temp.c('wb_items','orbit_stage_at')
+      AND pg_temp.c('wb_items','orbit_decision') AND pg_temp.c('wb_items','orbit_decision_at')
+      AND pg_temp.c('wb_items','orbit_importance') AND pg_temp.c('wb_councils','wip_limit'),
       'شغّل migrations/v6_3_orbit.sql'),
-  (4, 'محطات المدار (v6.4)',
-      to_regclass('public.wb_orbit_stages') IS NOT NULL,
+  (15, 'v6.3', 'ختم أوقات المدار تلقائياً',
+      pg_temp.tg('wb_items','trg_wb_orbit_stamp'),
+      'شغّل migrations/v6_3_orbit.sql'),
+  (16, 'v6.4', 'محطات المدار القابلة للتعديل',
+      pg_temp.t('wb_orbit_stages') AND pg_temp.f('wb_orbit_save_stages')
+      AND pg_temp.k('wb_items','wb_items_orbit_stage_fk'),
       'شغّل migrations/v6_4_orbit_stages.sql'),
-  (5, 'سجل القرارات (v6.7)',
-      to_regclass('public.wb_decisions') IS NOT NULL,
+  (17, 'v6.7', 'سجل القرارات',
+      pg_temp.t('wb_decisions') AND pg_temp.f('wb_record_decision')
+      AND pg_temp.tg('wb_decisions','trg_wb_decisions_stamp') AND pg_temp.p('wb_decisions','wb_council_scope'),
       'شغّل migrations/v6_7_decisions.sql'),
-  (6, 'العلامات والمهام (v6.10)',
-      to_regclass('public.wb_tasks') IS NOT NULL AND to_regclass('public.wb_brands') IS NOT NULL,
+  (18, 'v6.9', 'دالتا ClickUp تشترطان دوراً فعّالاً',
+      pg_temp.fsrc('wb_list_clickup_entities','wb_current_role')
+      AND pg_temp.fsrc('wb_clickup_list_stats','wb_current_role'),
+      'شغّل migrations/v6_9_security.sql'),
+  (19, 'v6.9', 'لا دالة wb_* بصلاحية المالك متاحة للزوار',
+      NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace s ON s.oid=p.pronamespace
+                  WHERE s.nspname='public' AND p.proname LIKE 'wb\_%' AND p.prosecdef
+                    AND has_function_privilege('anon', p.oid, 'EXECUTE')),
+      'شغّل migrations/v6_9_security.sql (وأعده بعد أي ترحيل يضيف دوال)'),
+  (20, 'v6.10', 'العلامات والمهام ومفاتيح الالتقاط',
+      pg_temp.t('wb_brands') AND pg_temp.t('wb_tasks') AND pg_temp.t('wb_capture_tokens'),
       'شغّل migrations/v6_10_brands_tasks.sql'),
-  (7, 'إغلاق الزوار عن جداول الورشة (v6.15ب)',
-      NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                  WHERE n.nspname='public' AND c.relkind='r' AND c.relname LIKE 'wb\_%'
+  (21, 'v6.10', 'ربط العنصر بالعلامة والكيان',
+      pg_temp.c('wb_items','brand_id') AND pg_temp.c('wb_items','entity_id')
+      AND pg_temp.tg('wb_tasks','trg_wb_tasks_touch') AND pg_temp.tg('wb_brands','trg_wb_brands_touch'),
+      'شغّل migrations/v6_10_brands_tasks.sql'),
+  (22, 'v6.15ب', 'إغلاق الزوار عن جداول الورشة',
+      NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace
+                  WHERE s.nspname='public' AND c.relkind='r' AND c.relname LIKE 'wb\_%'
                     AND has_table_privilege('anon', c.oid, 'SELECT')),
       'شغّل migrations/v6_9b_lock_anon.sql'),
-  (8, 'الدعوات (v6.18)',
-      to_regclass('public.wb_invites') IS NOT NULL,
+  (23, 'v6.15ب', 'سجل النضج للمسجّلين فقط',
+      CASE WHEN NOT pg_temp.t('maturity_history') THEN true
+           ELSE NOT has_table_privilege('anon', 'public.maturity_history', 'SELECT')
+                AND NOT EXISTS (SELECT 1 FROM pg_policies WHERE schemaname='public'
+                                AND tablename='maturity_history' AND 'public' = ANY(roles)) END,
+      'شغّل migrations/v6_9b_lock_anon.sql'),
+  (24, 'v6.18', 'الدور داخل كل مجلس',
+      pg_temp.c('wb_council_access','role') AND pg_temp.f('wb_council_role')
+      AND pg_temp.f('wb_set_user_council_roles'),
       'شغّل migrations/v6_18_permissions.sql'),
-  (9, 'الدور داخل كل مجلس (v6.18)',
-      EXISTS (SELECT 1 FROM information_schema.columns
-              WHERE table_schema='public' AND table_name='wb_council_access' AND column_name='role'),
+  (25, 'v6.18', 'حماية الكتابة حسب المجلس',
+      pg_temp.f('wb_council_can_write') AND pg_temp.p('wb_items','wb_council_write_upd')
+      AND pg_temp.p('wb_councils','wb_council_write_upd') AND pg_temp.p('wb_concepts','wb_council_write_ins'),
       'شغّل migrations/v6_18_permissions.sql'),
-  (10, 'حماية الكتابة حسب المجلس (v6.18)',
-      EXISTS (SELECT 1 FROM pg_proc WHERE proname='wb_council_can_write'),
+  (26, 'v6.18', 'حماية كتابة القرارات حسب المجلس',
+      NOT pg_temp.t('wb_decisions') OR pg_temp.p('wb_decisions','wb_council_write_ins'),
+      'أعد تشغيل migrations/v6_18_permissions.sql بعد v6_7'),
+  (27, 'v6.18', 'الدعوات وتطبيقها عند التسجيل',
+      pg_temp.t('wb_invites') AND pg_temp.f('wb_invite_save') AND pg_temp.f('wb_invite_revoke')
+      AND pg_temp.tg('wb_user_roles','wb_apply_invite'),
       'شغّل migrations/v6_18_permissions.sql'),
-  (11, 'RLS مفعّل على كل جداول الورشة',
-      NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace
-                  WHERE n.nspname='public' AND c.relkind='r' AND c.relname LIKE 'wb\_%'
+  (28, 'v6.22', 'مسؤول المشروع في المدار',
+      pg_temp.c('wb_items','orbit_owner') AND pg_temp.k('wb_items','wb_items_orbit_owner_len'),
+      'شغّل migrations/v6_22_owners_priority.sql'),
+  (29, 'v6.22', 'أولوية المهام وتكرارها',
+      pg_temp.c('wb_tasks','priority') AND pg_temp.c('wb_tasks','recur')
+      AND pg_temp.k('wb_tasks','wb_tasks_priority_range') AND pg_temp.k('wb_tasks','wb_tasks_recur_kind'),
+      'شغّل migrations/v6_22_owners_priority.sql'),
+
+  -- ─── إعدادات الإطلاق ───
+  (40, 'إطلاق', 'RLS مفعّل على كل جداول الورشة',
+      NOT EXISTS (SELECT 1 FROM pg_class c JOIN pg_namespace s ON s.oid=c.relnamespace
+                  WHERE s.nspname='public' AND c.relkind='r' AND c.relname LIKE 'wb\_%'
                     AND NOT c.relrowsecurity),
       'فعّل RLS على الجدول الناقص (Table Editor › RLS)'),
-  (12, 'مالك واحد على الأقل',
-      CASE WHEN to_regclass('public.wb_user_roles') IS NULL THEN false
+  (41, 'إطلاق', 'مالك واحد على الأقل',
+      CASE WHEN NOT pg_temp.t('wb_user_roles') THEN false
            ELSE pg_temp.n('select count(*) from public.wb_user_roles where role = ''owner''') > 0 END,
       'ارفع حسابك إلى owner في wb_user_roles'),
-  (13, 'المجالس الخمسة مسجّلة',
-      CASE WHEN to_regclass('public.wb_councils') IS NULL THEN false
+  (42, 'إطلاق', 'المجالس الخمسة مسجّلة',
+      CASE WHEN NOT pg_temp.t('wb_councils') THEN false
            ELSE pg_temp.n('select count(*) from public.wb_councils') >= 5 END,
-      'أضف المجالس الناقصة من صفحة «المجالس» في التطبيق'),
-  (14, 'المسؤول وأولوية المهام وتكرارها (v6.22)',
-      EXISTS (SELECT 1 FROM information_schema.columns
-              WHERE table_schema='public' AND table_name='wb_items' AND column_name='orbit_owner')
-      AND EXISTS (SELECT 1 FROM information_schema.columns
-              WHERE table_schema='public' AND table_name='wb_tasks' AND column_name='recur'),
-      'شغّل migrations/v6_22_owners_priority.sql')
+      'أضف المجالس الناقصة من صفحة «المجالس» في التطبيق')
 )
-SELECT ord AS "#", CASE WHEN ok THEN '✓' ELSE '✗' END AS "الحال", item AS "البند",
-       CASE WHEN ok THEN '' ELSE fix END AS "المطلوب"
+SELECT ord AS "#", grp AS "الإصدار", CASE WHEN ok THEN '✓' ELSE '✗' END AS "الحال",
+       item AS "البند", CASE WHEN ok THEN '' ELSE fix END AS "المطلوب"
 FROM checks ORDER BY ord;
