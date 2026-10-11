@@ -126,3 +126,25 @@ test('v6.22: الأولوية والتكرار من نص الالتقاط، وا
   ], NOW);
   assert.deepEqual(g.today.map(t => t.id), ['b', 'c', 'a'], 'العاجلة أولاً');
 });
+
+test('v6.24: تكليفات القرارات بشكل المهمة وتمرّ بفلاتر مهامي', async () => {
+  const { decisionTasks, taskKey } = await import('../js/tasks-model.js');
+  const { taskPredicate } = await import('../js/filter-model.js');
+  const ds = [
+    { id: 'd1', item_id: 'p1', outcome: 'اعتماد', action: 'إرسال العقد', action_owner: 'سارة', action_due: '2026-10-20', decided_at: '2026-10-01' },
+    { id: 'd2', item_id: 'p2', outcome: 'تأجيل', action: 'إعادة التسعير', action_due: '2026-10-05', decided_at: '2026-10-02' },
+    { id: 'd3', item_id: 'p1', outcome: 'رفض' },
+    { id: 'd4', item_id: 'p1', outcome: 'تم', action: 'منجز', action_done_at: '2026-10-03' },
+    { id: 'd5', item_id: 'p3', outcome: 'لاحقاً', action: 'بلا موعد' }
+  ];
+  const a = decisionTasks(ds);
+  assert.deepEqual(a.map(x => x.decisionId), ['d2', 'd1', 'd5']);
+  assert.equal(taskKey(a[1]), 'item:p1');
+  assert.equal(a[1].assignee, 'سارة');
+  assert.equal(a[1].source, 'decision');
+  const bySrc = taskPredicate({ q: '', sets: { source: ['decision'] }, flags: {} });
+  assert.equal(a.filter(bySrc).length, 3);
+  const byQ = taskPredicate({ q: 'العقد', sets: {}, flags: {} });
+  assert.deepEqual(a.filter(byQ).map(x => x.decisionId), ['d1']);
+  assert.deepEqual(decisionTasks(null), []);
+});

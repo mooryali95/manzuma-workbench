@@ -8,13 +8,15 @@
  *  - نطاق جهة: #tasks?node=council:ID (هذا المستوى فقط / وكل ما تحته)
  *  - مهام الخطط القريبة من المخطِّط (قراءة فقط)
  *  - مفاتيح سيري والصورة
+ *  - v6.24: تكليفات القرارات المفتوحة في النطاق نفسه، تُنجز من هنا
  */
 
 import {
   LEVEL, taskKey, pathOf, nodeLabel, isUnder, matchNodes,
   briefOf, groupTasks, nearPlanTasks, todayISO, chain, parseCapture, postponeTo,
-  PRIORITY, RECUR, nextOccurrence
+  PRIORITY, RECUR, nextOccurrence, decisionTasks
 } from '../tasks-model.js';
+import { statePill, bindDoneToggles } from '../components/decisions-ui.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { taskPredicate, getFilter, saveFilter, activeCount } from '../filter-model.js';
 import { cleanTitle } from '../tasks-match.js';
@@ -22,6 +24,7 @@ import { toastSuccess, toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
+const SRC_F = { ...SRC, decision: 'قرار' };   /* v6.24: فلتر المصدر يشمل تكليفات القرارات */
 const ui = { bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false };
 const tkFilter = getFilter('tasks');   /* v6.14 */
 
@@ -107,6 +110,26 @@ function taskRow(store, t, { brief = false } = {}) {
 }
 
 /* ─── الرسم ───────────────────────────────────────────────────── */
+/* v6.24: صف تكليف ناتج عن قرار؛ يُنجز من هنا ويفتح مبادرته */
+function actionRow(store, a) {
+  const d = { action: a.title, action_due: a.due_date, action_done_at: null };
+  const late = a.due_date && a.due_date < todayISO();
+  const n = store.hierarchy.nodes.get('item:' + a.link_id);
+  return `
+  <li class="tk-row tk-dec${late ? ' is-late' : ''}" data-id="${attr(a.id)}">
+    ${store.canWrite ? `<input type="checkbox" class="tk-check" data-dec="${attr(a.decisionId)}" aria-label="أُنجز التكليف: ${attr(a.title)}">` : '<span class="tk-dec-dot" aria-hidden="true">◆</span>'}
+    <div class="tk-body">
+      <div class="tk-title">${esc(a.title)}${a.assignee ? `<span class="tk-assignee">← ${esc(a.assignee)}</span>` : ''}</div>
+      <div class="tk-meta">${pathHtml(store, 'item:' + a.link_id)}</div>
+      ${a.outcome ? `<p class="tk-dec-why"><b>القرار:</b> ${esc(a.outcome)}</p>` : ''}
+      <div class="tk-tags">
+        ${statePill(d)}
+        ${n?.table === 'projects' ? `<a class="tk-act" href="#project?id=${attr(n.id)}">صفحة المشروع ←</a>` : ''}
+      </div>
+    </div>
+  </li>`;
+}
+
 export function renderTasks(root, store, router, params = {}) {
   if (!store.tasksEnabled) {
     root.innerHTML = `
@@ -124,6 +147,9 @@ export function renderTasks(root, store, router, params = {}) {
   const scoped = store.tasks.filter(inScope);
   const fpred = taskPredicate(tkFilter, ctx);
   const all = fpred ? scoped.filter(fpred) : scoped;
+  /* v6.24: تكليفات القرارات المفتوحة في النطاق نفسه وبالفلاتر نفسها */
+  const scopedActs = store.decisionsEnabled ? decisionTasks(store.decisions).filter(a => H.nodes.has('item:' + a.link_id) && inScope(a)) : [];
+  const acts = fpred ? scopedActs.filter(fpred) : scopedActs;
   const brief = scopeKey ? { fresh: [] } : briefOf(all);
   const freshIds = new Set(brief.fresh.map(t => String(t.id)));
   const g = groupTasks(all.filter(t => !freshIds.has(String(t.id))));
@@ -176,11 +202,15 @@ export function renderTasks(root, store, router, params = {}) {
       <ul class="tk-list">${[...brief.low, ...brief.inbox, ...brief.sure].map(t => taskRow(store, t, { brief: true })).join('')}</ul>
     </section>` : (!scopeKey ? '<p class="tk-allclear">✓ لا جديد منذ آخر زيارة، وكل الروابط مؤكدة.</p>' : '')}
 
+    ${acts.length ? `
+    <section class="tk-group tk-acts" id="tk-acts"><h3 class="tk-gh">تكليفات القرارات<span class="tk-count">${acts.length}</span>
+      <span class="tk-sub-inline">ما قرّره المجلس ويُتابَع حتى يُنجز</span></h3>
+      <ul class="tk-list">${acts.map(a => actionRow(store, a)).join('')}</ul></section>` : ''}
     ${section('متأخرة', g.overdue, 'is-overdue')}
     ${section('اليوم', g.today)}
     ${section('قادمة', g.upcoming)}
     ${section('بلا موعد', g.undated)}
-    ${!g.overdue.length && !g.today.length && !g.upcoming.length && !g.undated.length && !brief.fresh.length
+    ${!g.overdue.length && !g.today.length && !g.upcoming.length && !g.undated.length && !brief.fresh.length && !acts.length
       ? (fpred ? '<div class="tk-empty">لا مهام تطابق الفلاتر. <button class="fp-link" data-fclear>مسح الفلاتر</button></div>'
         : `<div class="tk-empty">لا مهام عارضة ${scopeNode ? 'في هذا النطاق' : 'مفتوحة'}. التقط أول مهمة من الحقل أعلاه.</div>`) : ''}
     ${g.done.length ? `<details class="tk-done-wrap"${ui.showDone ? ' open' : ''}><summary>منجزة هذا الأسبوع (${g.done.length})</summary>
@@ -199,7 +229,9 @@ export function renderTasks(root, store, router, params = {}) {
   `;
 
   bind(root, store, router, params);
-  mountTaskFilters(root, store, router, scoped, all.filter(t => !t.done).length, ctx);
+  const actsHost = root.querySelector('#tk-acts');
+  if (actsHost) bindDoneToggles(actsHost, store, () => router.refresh(), 'data-dec');
+  mountTaskFilters(root, store, router, [...scoped, ...scopedActs], all.filter(t => !t.done).length + acts.length, ctx);
   renderPlans(root, store, scopeKey, scopeSelf);
 }
 
@@ -225,7 +257,7 @@ function mountTaskFilters(root, store, router, scoped, shownOpen, ctx) {
       { value: '_none', label: 'أنا', count: cnt(t => !t.assignee) }] }] : []),
     ...(store.taskPriorityEnabled ? [{ key: 'priority', label: 'الأولوية', options: [3, 2, 1].map(v =>
       ({ value: String(v), label: PRIORITY[v], count: cnt(t => (Number(t.priority) || 2) === v) })).filter(o => o.count) }] : []),
-    { key: 'source', label: 'المصدر', options: Object.entries(SRC).map(([v, l]) => ({ value: v, label: l, count: cnt(t => (t.source || 'manual') === v) }))
+    { key: 'source', label: 'المصدر', options: Object.entries(SRC_F).map(([v, l]) => ({ value: v, label: l, count: cnt(t => (t.source || 'manual') === v) }))
       .filter(o => o.count) }
   ];
   const flags = [
