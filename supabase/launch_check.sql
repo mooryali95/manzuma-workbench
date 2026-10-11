@@ -53,7 +53,7 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
       'ترحيل v5.6 ناقص'),
   (5, 'أساس', 'التقييمات (v5.8)',
       pg_temp.t('wb_assessments') AND pg_temp.f('wb_latest_assessments'),
-      'ترحيل v5.8 ناقص'),
+      'شغّل migrations/v5_8_assessments.sql'),
   (6, 'أساس', 'ربط المخطِّط (v5.9)',
       pg_temp.c('wb_items','planner_project_id') AND pg_temp.f('wb_list_plans') AND pg_temp.t('planner_projects'),
       'ترحيل v5.9 ناقص'),
