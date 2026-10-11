@@ -37,6 +37,7 @@ import { renderAuditList } from './views/portfolios.js';
 import { AuthManager, ROLE_LABELS, readAuthLink } from './auth.js';
 import { renderLogin, renderPending, renderSetPassword } from './views/login.js';
 import { openAccessModal } from './components/access-modal.js';
+import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { buildNav, navKeyOf, activeMore } from './nav-model.js';
 import { openGuide } from './components/guide.js';
@@ -224,6 +225,7 @@ function renderShellHeader(rootHeader) {
           ${auth?.isOwner ? '<button class="tools-item" id="btn-proposals">📥 المقترحات <span class="pending-badge" id="pending-badge" hidden></span></button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-audit">📜 سجل التغييرات</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-users">👥 الصلاحيات</button>' : ''}
+          ${auth?.isOwner ? '<button class="tools-item" id="btn-brief-mail">✉ الموجز بالبريد</button>' : ''}
           ${auth?.user ? '<button class="tools-item" id="btn-passkeys">🔑 مفاتيح المرور</button>' : ''}
           <button class="tools-item" id="btn-guide">📘 دليل سريع</button>
         </div>
@@ -326,6 +328,7 @@ function renderShellHeader(rootHeader) {
 
   /* إدارة المستخدمين (owner) */
   rootHeader.querySelector('#btn-users')?.addEventListener('click', () => openAccessModal({ store, auth }));
+  rootHeader.querySelector('#btn-brief-mail')?.addEventListener('click', () => openBriefMailer(store));
   rootHeader.querySelector('#btn-passkeys')?.addEventListener('click', () => openPasskeysModal(auth));
 
   /* تصدير JSON (v4.3) */
