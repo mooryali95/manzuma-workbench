@@ -10,6 +10,7 @@
 import { applyStages } from '../orbit-config.js';
 import { buildOrbit, daysAr, planSignals } from '../orbit-model.js';
 import { buildToday, greeting, countAr } from '../today-model.js';
+import { openBrief } from '../components/brief.js';
 import { taskKey, pathOf, nodeLabel, todayISO } from '../tasks-model.js';
 import { toastFail } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -109,6 +110,7 @@ export function renderToday(root, store, router) {
         <p class="td-date">${esc(dateLine())}</p>
         <h2 class="td-h">${esc(greeting())}</h2>
         <p class="td-headline" role="status">${esc(m.headline)}</p>
+        ${all?.items.length ? '<button class="btn td-brief" id="td-brief">📋 الموجز الأسبوعي</button>' : ''}
       </header>
 
       ${welcomeDone() ? '' : welcomeHtml()}
@@ -133,6 +135,7 @@ export function renderToday(root, store, router) {
       </nav>
     </section>`;
 
+  root.querySelector('#td-brief')?.addEventListener('click', () => openBrief(store, { type: 'all' }, councils.length > 1 ? 'كل المجالس' : (councils[0]?.name_ar || '')));
   root.querySelector('#td-welcome-ok')?.addEventListener('click', () => {
     markWelcome();
     root.querySelector('.td-welcome')?.remove();
