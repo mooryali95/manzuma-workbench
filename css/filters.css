@@ -174,3 +174,11 @@ details.ob-legend > .ob-lg-group, details.ob-legend > .ob-hint{ padding-inline:1
 .ob-owner{ font-size:var(--fs-md) !important; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ob-card-edit input{ font:inherit; font-size:var(--fs-sm); padding:7px 9px; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--paper); }
 .oc-owner{ color:var(--ink-3); font-weight:400; font-size:var(--fs-2xs); }
+
+/* ── v6.24: تكليفات القرارات داخل «مهامي» ── */
+.tk-acts .tk-gh{ flex-wrap:wrap; }
+.tk-row.tk-dec{ box-shadow:inset -3px 0 0 #5B4BB8; }
+.tk-row.tk-dec.is-late{ box-shadow:inset -3px 0 0 var(--danger); }
+.tk-dec-dot{ color:#5B4BB8; font-size:var(--fs-sm); padding-top:2px; }
+.tk-dec-why{ margin:4px 0 0; font-size:var(--fs-xs); color:var(--ink-3); overflow-wrap:anywhere; }
+.tk-dec-why b{ color:var(--ink-2); font-weight:700; }

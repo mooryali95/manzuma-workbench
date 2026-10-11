@@ -167,6 +167,20 @@ export function groupTasks(tasks, now = Date.now()) {
 }
 
 /* مهام الخطة القريبة من خطة المخطِّط: ورقية، غير مكتملة، تنتهي خلال days أو متأخرة */
+/* v6.24: تكليفات القرارات المفتوحة بشكل المهمة، لتمرّ بالنطاق والفلاتر نفسها.
+   المتأخر والأقرب أولاً، وما بلا موعد آخراً. */
+export function decisionTasks(decisions) {
+  return (decisions || []).filter(d => d.action && !d.action_done_at && d.item_id != null)
+    .map(d => ({
+      id: 'dec:' + d.id, decisionId: d.id, title: d.action, outcome: d.outcome || '',
+      assignee: d.action_owner || null, due_date: d.action_due || null,
+      link_level: 'item', link_id: d.item_id, source: 'decision', priority: 2,
+      decided_at: d.decided_at || null, done: false
+    }))
+    .sort((a, b) => (a.due_date || '\uffff').localeCompare(b.due_date || '\uffff')
+      || String(a.decided_at || '').localeCompare(String(b.decided_at || '')));
+}
+
 export function nearPlanTasks(plan, now = Date.now(), days = 7) {
   const tasks = plan?.tasks || [];
   const t0 = todayISO(now);

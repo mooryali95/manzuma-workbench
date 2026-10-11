@@ -117,12 +117,12 @@ export function actionRowHtml(a, itemName, where = '', canWrite = false) {
 }
 
 /* يربط مربعات «أُنجز» داخل جذر معيّن */
-export function bindDoneToggles(root, store, onChange) {
-  root.querySelectorAll('input[data-done]').forEach(cb => cb.addEventListener('change', async (e) => {
+export function bindDoneToggles(root, store, onChange, attrName = 'data-done') {
+  root.querySelectorAll(`input[${attrName}]`).forEach(cb => cb.addEventListener('change', async (e) => {
     e.stopPropagation();
     cb.disabled = true;
     try {
-      await store.setActionDone(cb.dataset.done, cb.checked);
+      await store.setActionDone(cb.getAttribute(attrName), cb.checked);
       if (cb.checked) toastSuccess('أُنجز التكليف');
       onChange?.();
     } catch (err) {
