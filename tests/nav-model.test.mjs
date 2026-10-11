@@ -1,0 +1,61 @@
+/* اختبارات التنقل المبسط ودليل العضو (v6.23) — تشغيل: node --test tests/ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildNav, navKeyOf, activeMore, PRIMARY } from '../js/nav-model.js';
+import { guideFor } from '../js/guide-model.js';
+
+const keys = (arr) => arr.map(i => i.key);
+const acc = (o = {}) => ({ canSee: () => true, canWrite: false, canPropose: false, restricted: false, ...o });
+
+test('الصفحات الأساسية أربع وثابتة لكل الأدوار', () => {
+  for (const a of [null, acc(), acc({ canWrite: true }), acc({ canPropose: true })]) {
+    assert.deepEqual(keys(buildNav(a).primary), ['today', 'orbit', 'councils', 'tasks']);
+  }
+  assert.equal(PRIMARY.length, 4);
+});
+
+test('المحرر يرى كل أدوات العمل في «المزيد»', () => {
+  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).more), ['matrix', 'brands', 'tree', 'portfolios', 'workbench']);
+});
+
+test('المقترِح يرى الشجرة والمحافظ ولا يرى الورشة', () => {
+  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).more), ['matrix', 'brands', 'tree', 'portfolios']);
+});
+
+test('المشاهد بلا حصر لا يرى أدوات العمل', () => {
+  assert.deepEqual(keys(buildNav(acc()).more), ['matrix', 'brands']);
+});
+
+test('المشاهد المحصور في الشجرة يراها لأن المالك منحه إياها', () => {
+  const a = acc({ restricted: true, canSee: k => k === 'tree' });
+  assert.deepEqual(keys(buildNav(a).more), ['matrix', 'brands', 'tree']);
+});
+
+test('الصفحة المحجوبة لا تظهر حتى للمحرر', () => {
+  const a = acc({ canWrite: true, restricted: true, canSee: k => k !== 'workbench' });
+  assert.ok(!keys(buildNav(a).more).includes('workbench'));
+});
+
+test('بلا مصادقة: كل شيء ظاهر', () => {
+  assert.equal(buildNav(null).more.length, 5);
+});
+
+test('المسار يُبرز الزر الصحيح', () => {
+  assert.equal(navKeyOf('meeting?c=x'), 'orbit');
+  assert.equal(navKeyOf('project?id=3'), 'portfolios');
+  assert.equal(navKeyOf('unknown'), '');
+  const nav = buildNav(acc({ canWrite: true }));
+  assert.equal(activeMore(nav, 'portfolio?id=1').label, 'المحافظ');
+  assert.equal(activeMore(nav, 'today'), null);
+});
+
+test('الدليل: خمس مهام بعد الدخول، وتتغير بحسب الدور', () => {
+  const ed = guideFor('editor'), vw = guideFor('viewer'), co = guideFor('contributor'), ow = guideFor('owner');
+  for (const g of [ed, vw, co, ow]) assert.equal(g.steps.length, 6);
+  assert.equal(ed.steps[3].title, 'سجّل قراراً');
+  assert.equal(vw.steps[3].title, 'تابع القرارات');
+  assert.match(co.steps[5].title, /اقترح/);
+  assert.match(vw.steps[5].title, /صلاحية/);
+  assert.match(ow.lead, /المالك/);
+  assert.equal(guideFor(null).lead, ed.lead);
+});
