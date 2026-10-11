@@ -369,6 +369,35 @@ export class SupabaseAdapter extends DataAdapter {
   }
   get captureUrl() { return SUPABASE.url + '/functions/v1/capture'; }
 
+  /* ─── الموجز بالبريد (v6.27) — المالك وحده (RLS) ─── */
+  async getBriefSettings() {
+    const { data, error } = await this.client.from('wb_brief_settings').select('*').eq('id', 1).maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+  async saveBriefSettings(patch) {
+    const { data, error } = await this.client.from('wb_brief_settings').update(patch).eq('id', 1).select().single();
+    if (error) throw error;
+    return data;
+  }
+  async listBriefLog(limit = 10) {
+    const { data, error } = await this.client.from('wb_brief_log').select('*').order('sent_at', { ascending:false }).limit(limit);
+    if (error) throw error;
+    return data || [];
+  }
+  /* mode: test | now | preview. أخطاء الدالة تعود برسالة عربية في error */
+  async invokeBrief(mode) {
+    const { data, error } = await this.client.functions.invoke('brief-mailer', { body: { mode } });
+    if (error) {
+      let msg = error.message;
+      try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* نص عام */ }
+      if (/Failed to send|FunctionsFetchError|404/i.test(msg)) msg = 'دالة الإرسال غير منشورة بعد. راجع docs/BRIEF_MAILER.md';
+      throw new Error(msg);
+    }
+    if (data && data.ok === false) throw new Error(data.error || 'تعذّر الإرسال');
+    return data;
+  }
+
   /* ─── Assessments (v5.8) ─────────────────────────────────────── */
   async createAssessment(row) {
     const { data, error } = await this.client.from('wb_assessments').insert(row).select().single();

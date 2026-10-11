@@ -1,0 +1,94 @@
+/**
+ * brief-model.js  (v6.26)
+ * الموجز الأسبوعي: ما حدث في المجالس خلال سبعة أيام وما ينتظر، في صفحة واحدة
+ * تُقرأ في دقيقة وتُنسخ أو تُطبع قبل الاجتماع. دوال نقية (tests/brief-model.test.mjs).
+ *
+ *  m:         نموذج المدار للمستوى (buildOrbit بلا فلتر)
+ *  decisions: سجل القرارات كاملاً (يُحصر هنا بمبادرات المستوى)
+ */
+
+import { openActions } from './decisions-model.js';
+import { ageBand, countAr, daysAr } from './orbit-model.js';
+import { finalStage } from './orbit-config.js';
+
+const DAY = 86400000;
+const TOP = 5;
+
+const inWindow = (iso, from, to) => { const t = Date.parse(iso || ''); return t >= from && t <= to; };
+const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+
+export function buildBrief({ m, decisions = [], now = Date.now(), days = 7, title = '' } = {}) {
+  const to = now, from = now - days * DAY;
+  const byId = new Map((m?.items || []).map(i => [String(i.id), i]));
+  const scoped = (decisions || []).filter(d => byId.has(String(d.item_id)));
+  const where = (d) => {
+    const it = byId.get(String(d.item_id));
+    return { name: it?.name || '', council: it?.council?.name_ar || '' };
+  };
+
+  const decided = scoped.filter(d => inWindow(d.decided_at, from, to))
+    .sort((a, b) => String(b.decided_at).localeCompare(String(a.decided_at)))
+    .map(d => ({ ...d, ...where(d) }));
+  const done = scoped.filter(d => d.action && inWindow(d.action_done_at, from, to))
+    .map(d => ({ ...d, ...where(d) }));
+  const open = openActions(scoped, now).map(d => ({ ...d, ...where(d) }));
+  const overdue = open.filter(a => a.state === 'overdue');
+  const soon = open.filter(a => a.state === 'soon');
+
+  const last = finalStage();
+  const waiting = (m?.decisions || []).slice(0, TOP);
+  const late = (m?.items || []).filter(i => !i.decision && i.stage !== last && ageBand(i.days) === 'late')
+    .sort((a, b) => b.days - a.days);
+  const stalled = late.slice(0, TOP);
+  const moved = (m?.items || []).filter(i => !i.estimated && i.raw?.orbit_stage_at && inWindow(i.raw.orbit_stage_at, from, to)).length;
+
+  const brief = {
+    title, from: isoDay(from), to: isoDay(to), days,
+    counts: {
+      decided: decided.length, done: done.length, overdue: overdue.length, soon: soon.length,
+      waiting: m?.decisions?.length || 0, stalled: late.length,
+      moved
+    },
+    decided: decided.slice(0, 8), decidedMore: Math.max(0, decided.length - 8),
+    done, overdue: overdue.slice(0, 8), overdueMore: Math.max(0, overdue.length - 8),
+    soon: soon.slice(0, TOP), waiting, stalled,
+    neck: m?.neck || null
+  };
+  brief.headline = briefHeadline(brief);
+  return brief;
+}
+
+/* جملة الأسبوع: الإنجاز أولاً ثم ما يحتاج تدخلاً */
+export function briefHeadline(b) {
+  const c = b.counts;
+  const good = [];
+  if (c.decided) good.push(countAr(c.decided, ['قرار واحد اتُّخذ', 'قراران اتُّخذا', 'قرارات اتُّخذت', 'قراراً اتُّخذ']));
+  if (c.done) good.push(countAr(c.done, ['تكليف واحد أُنجز', 'تكليفان أُنجزا', 'تكليفات أُنجزت', 'تكليفاً أُنجز']));
+  if (c.moved) good.push(countAr(c.moved, ['مبادرة واحدة تقدمت', 'مبادرتان تقدمتا', 'مبادرات تقدمت', 'مبادرة تقدمت']));
+  const bad = [];
+  if (c.overdue) bad.push(countAr(c.overdue, ['تكليف متأخر', 'تكليفان متأخران', 'تكليفات متأخرة', 'تكليفاً متأخراً']));
+  if (c.waiting) bad.push(countAr(c.waiting, ['قرار ينتظر', 'قراران ينتظران', 'قرارات تنتظر', 'قراراً ينتظر']));
+  if (c.stalled) bad.push(countAr(c.stalled, ['مبادرة متوقفة', 'مبادرتان متوقفتان', 'مبادرات متوقفة', 'مبادرة متوقفة']));
+  const a = good.length ? `هذا الأسبوع: ${good.join('، ')}.` : 'أسبوع بلا قرارات أو إنجازات مسجلة.';
+  const z = bad.length ? ` يحتاج تدخلاً: ${bad.join('، ')}.` : ' لا شيء متأخر أو معلّق.';
+  return a + z;
+}
+
+/* الموجز نصاً عادياً للنسخ أو الإرسال */
+export function briefText(b) {
+  const L = [`الموجز الأسبوعي${b.title ? ': ' + b.title : ''}`, `من ${b.from} إلى ${b.to}`, '', b.headline];
+  const sec = (head, rows, fmt, more = 0) => {
+    if (!rows.length) return;
+    L.push('', head);
+    rows.forEach((r, i) => L.push(`${i + 1}. ${fmt(r)}`));
+    if (more) L.push(`و${more} أخرى في التطبيق.`);
+  };
+  const at = (r) => [r.name, r.council].filter(Boolean).join(' · ');
+  sec('قرارات الأسبوع', b.decided, r => `${at(r)}: ${r.outcome}${r.action ? ` (تكليف: ${r.action}${r.action_owner ? '، ' + r.action_owner : ''})` : ''}`, b.decidedMore);
+  sec('تكليفات متأخرة', b.overdue, r => `${r.action}${r.action_owner ? ' · ' + r.action_owner : ''} · متأخر ${daysAr(-r.left)} · ${at(r)}`, b.overdueMore);
+  sec('تستحق خلال أيام', b.soon, r => `${r.action}${r.action_owner ? ' · ' + r.action_owner : ''} · ${r.action_due} · ${at(r)}`);
+  sec('قرارات تنتظر المجلس', b.waiting, r => `${r.name}: ${r.decision} · منذ ${daysAr(r.decisionDays)}`);
+  sec('الأطول توقفاً', b.stalled, r => `${r.name} · ${daysAr(r.days)} في محطتها${r.council?.name_ar ? ' · ' + r.council.name_ar : ''}`);
+  sec('تكليفات أُنجزت', b.done, r => `${r.action}${r.action_owner ? ' · ' + r.action_owner : ''}`);
+  return L.join('\n');
+}
