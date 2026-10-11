@@ -38,6 +38,8 @@ import { AuthManager, ROLE_LABELS, readAuthLink } from './auth.js';
 import { renderLogin, renderPending, renderSetPassword } from './views/login.js';
 import { openAccessModal } from './components/access-modal.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
+import { buildNav, navKeyOf, activeMore } from './nav-model.js';
+import { openGuide } from './components/guide.js';
 import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
@@ -187,6 +189,8 @@ function renderShellHeader(rootHeader) {
         <button class="btn-icon sm" id="btn-signout" title="تسجيل الخروج" aria-label="تسجيل الخروج">⎋</button>
       </div>` : '';
 
+  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews } : null);
+
   rootHeader.innerHTML = `
     <div class="lhs">
       <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس">${escape(APP.brand)}</a></h1>
@@ -203,15 +207,13 @@ function renderShellHeader(rootHeader) {
       ${userChip}
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
-        <a class="nav-link" data-nav="today" href="#today">☀ <span>اليوم</span></a>
-        <a class="nav-link" data-nav="tasks" href="#tasks">✓ <span>مهامي</span><span class="nav-badge" id="nav-tasks-badge" hidden></span></a>
-        <a class="nav-link" data-nav="matrix" href="#matrix">▦ <span>المصفوفة</span></a>
-        <a class="nav-link" data-nav="orbit" href="#orbit">🪐 <span>المدار</span></a>
-        <a class="nav-link" data-nav="councils" href="#councils">🏛 <span>المجالس</span></a>
-        ${!auth || auth.canSee('tree') ? '<a class="nav-link" data-nav="tree" href="#tree">🌳 <span>الشجرة</span></a>' : ''}
-        ${!auth || auth.canSee('portfolios') ? '<a class="nav-link" data-nav="portfolios" href="#portfolios">📊 <span>المحافظ</span></a>' : ''}
-        ${!auth || auth.canSee('workbench') ? '<a class="nav-link" data-nav="workbench" href="#workbench">🛠 <span>الورشة</span></a>' : ''}
-        <a class="nav-link" data-nav="brands" href="#brands">◆ <span>البراندات</span></a>
+        ${nav.primary.map(i => `<a class="nav-link" data-nav="${i.key}" href="#${i.key}">${i.icon} <span>${i.label}</span>${i.key === 'tasks' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
+        ${nav.more.length ? `<div class="nav-more">
+          <button class="nav-link nav-more-btn" id="btn-nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-pop">⋯ <span id="nav-more-label">المزيد</span></button>
+          <div class="nav-more-pop" id="nav-more-pop" hidden>
+            ${nav.more.map(i => `<a class="nav-more-item" data-nav="${i.key}" href="#${i.key}"><span class="nmi-ico" aria-hidden="true">${i.icon}</span><span class="nmi-main"><b>${i.label}</b><span>${i.hint}</span></span></a>`).join('')}
+          </div>
+        </div>` : ''}
       </nav>
       <div class="tools-menu">
         <button class="btn" id="btn-tools" aria-haspopup="true" aria-expanded="false" aria-label="قائمة الأدوات">⚙ أدوات</button>
@@ -223,6 +225,7 @@ function renderShellHeader(rootHeader) {
           ${auth?.isOwner ? '<button class="tools-item" id="btn-audit">📜 سجل التغييرات</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-users">👥 الصلاحيات</button>' : ''}
           ${auth?.user ? '<button class="tools-item" id="btn-passkeys">🔑 مفاتيح المرور</button>' : ''}
+          <button class="tools-item" id="btn-guide">📘 دليل سريع</button>
         </div>
       </div>
     </div>
@@ -256,20 +259,58 @@ function renderShellHeader(rootHeader) {
     window.addEventListener('hashchange', closePop);
   }
 
-  /* الحالة النشطة لروابط التنقل (مبدأ Visibility of System Status) */
+  /* الحالة النشطة لروابط التنقل (مبدأ Visibility of System Status).
+     صفحة من «المزيد» تُبرز الزر نفسه ويحمل اسمها */
   const markActiveNav = () => {
-    const KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
-                  project:'portfolios', workbench:'workbench', councils:'councils', orbit:'orbit',
-                  tasks:'tasks', brands:'brands', matrix:'matrix', meeting:'orbit', today:'today' };
-    const current = KEY[(location.hash.slice(1) || APP.default_view).split('?')[0]] || '';
-    rootHeader.querySelectorAll('.nav-link').forEach(a => {
+    const route = location.hash.slice(1) || APP.default_view;
+    const current = navKeyOf(route);
+    const header = rootHeader;
+    header.querySelectorAll('.nav-link[data-nav], .nav-more-item').forEach(a => {
       const active = a.dataset.nav === current;
       a.classList.toggle('active', active);
       if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
+    const btn = header.querySelector('#btn-nav-more');
+    if (btn) {
+      const m = activeMore(nav, route);
+      btn.classList.toggle('active', !!m);
+      header.querySelector('#nav-more-label').textContent = m ? m.label : 'المزيد';
+    }
   };
   markActiveNav();
+  if (window._markActiveNav) window.removeEventListener('hashchange', window._markActiveNav);
+  window._markActiveNav = markActiveNav;
   window.addEventListener('hashchange', markActiveNav);
+
+  /* قائمة «المزيد»: تُفتح وتُغلق بالزر، وتُغلق بأي نقر خارجها أو Escape أو تنقل */
+  if (!window._navMoreBound) {
+    window._navMoreBound = true;
+    const closeMore = () => {
+      const pop = document.getElementById('nav-more-pop');
+      const btn = document.getElementById('btn-nav-more');
+      if (pop) pop.hidden = true;
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    };
+    document.addEventListener('click', (e) => {
+      const btn = document.getElementById('btn-nav-more');
+      const pop = document.getElementById('nav-more-pop');
+      if (!pop || !btn) return;
+      if (btn.contains(e.target)) {
+        pop.hidden = !pop.hidden;
+        btn.setAttribute('aria-expanded', String(!pop.hidden));
+        if (!pop.hidden) pop.querySelector('.nav-more-item')?.focus();
+      } else closeMore();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      const pop = document.getElementById('nav-more-pop');
+      if (pop && !pop.hidden) { closeMore(); document.getElementById('btn-nav-more')?.focus(); }
+    });
+    window.addEventListener('hashchange', closeMore);
+  }
+
+  /* دليل سريع */
+  rootHeader.querySelector('#btn-guide')?.addEventListener('click', () => openGuide(auth));
 
   /* تسجيل الخروج */
   rootHeader.querySelector('#btn-signout')?.addEventListener('click', async () => {
