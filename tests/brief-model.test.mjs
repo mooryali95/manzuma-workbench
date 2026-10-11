@@ -1,0 +1,67 @@
+/* اختبارات الموجز الأسبوعي (v6.26) — تشغيل: node --test tests/ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildBrief, briefHeadline, briefText } from '../js/brief-model.js';
+
+const NOW = Date.parse('2026-10-11T12:00:00Z');
+const ago = (d) => new Date(NOW - d * 86400000).toISOString();
+const day = (d) => new Date(NOW + d * 86400000).toISOString().slice(0, 10);
+const council = { name_ar: 'مهر' };
+const it = (o) => ({ id: 'i1', name: 'منصة الولاء', council, stage: 'execute', days: 3, decision: null, estimated: false, raw: {}, ...o });
+
+const m = {
+  items: [
+    it({ id: 'i1', raw: { orbit_stage_at: ago(2) } }),
+    it({ id: 'i2', name: 'بوابة الموردين', days: 40 }),
+    it({ id: 'i3', name: 'تطبيق العملاء', decision: 'اعتماد الميزانية', decisionDays: 5 }),
+    it({ id: 'i4', name: 'مكتمل', stage: 'deliver', days: 90 })
+  ],
+  decisions: [it({ id: 'i3', name: 'تطبيق العملاء', decision: 'اعتماد الميزانية', decisionDays: 5 })],
+  neck: null
+};
+const decisions = [
+  { id: 'd1', item_id: 'i1', outcome: 'اعتماد المرحلة', decided_at: ago(2), action: 'خطة التنفيذ', action_owner: 'سارة', action_due: day(-1) },
+  { id: 'd2', item_id: 'i2', outcome: 'قديم', decided_at: ago(20), action: 'تقرير', action_done_at: ago(1) },
+  { id: 'd3', item_id: 'i2', outcome: 'متابعة', decided_at: ago(10), action: 'عرض', action_due: day(2) },
+  { id: 'd4', item_id: 'zz', outcome: 'خارج النطاق', decided_at: ago(1), action: 'x', action_due: day(-5) }
+];
+
+test('الموجز يحصر القرارات بمبادرات المستوى ويقسمها بالأسبوع', () => {
+  const b = buildBrief({ m, decisions, now: NOW, title: 'مهر' });
+  assert.deepEqual(b.decided.map(d => d.id), ['d1']);
+  assert.deepEqual(b.done.map(d => d.id), ['d2']);
+  assert.deepEqual(b.overdue.map(d => d.id), ['d1']);
+  assert.deepEqual(b.soon.map(d => d.id), ['d3']);
+  assert.equal(b.decided[0].name, 'منصة الولاء');
+  assert.equal(b.decided[0].council, 'مهر');
+});
+
+test('المتوقف: متأخر الوقوف بلا قرار منتظر ولا في المحطة الأخيرة', () => {
+  const b = buildBrief({ m, decisions, now: NOW });
+  assert.deepEqual(b.stalled.map(i => i.id), ['i2']);
+  assert.equal(b.counts.waiting, 1);
+  assert.equal(b.counts.moved, 1);
+});
+
+test('جملة الأسبوع: الإنجاز ثم ما يحتاج تدخلاً، بصياغة عربية', () => {
+  const b = buildBrief({ m, decisions, now: NOW });
+  assert.equal(b.headline, 'هذا الأسبوع: قرار واحد اتُّخذ، تكليف واحد أُنجز، مبادرة واحدة تقدمت. يحتاج تدخلاً: تكليف متأخر، قرار ينتظر، مبادرة متوقفة.');
+  assert.equal(briefHeadline({ counts: { decided: 0, done: 0, moved: 0, overdue: 0, waiting: 0, stalled: 0 } }),
+    'أسبوع بلا قرارات أو إنجازات مسجلة. لا شيء متأخر أو معلّق.');
+  assert.match(briefHeadline({ counts: { decided: 12, done: 0, moved: 0, overdue: 2, waiting: 0, stalled: 0 } }), /12 قراراً اتُّخذ.*تكليفان متأخران/);
+});
+
+test('النص المنسوخ يحمل الفترة والأقسام', () => {
+  const t = briefText(buildBrief({ m, decisions, now: NOW, title: 'مهر' }));
+  assert.match(t, /^الموجز الأسبوعي: مهر\nمن 2026-10-04 إلى 2026-10-11/);
+  assert.match(t, /قرارات الأسبوع\n1\. منصة الولاء · مهر: اعتماد المرحلة \(تكليف: خطة التنفيذ، سارة\)/);
+  assert.match(t, /تكليفات متأخرة\n1\. خطة التنفيذ · سارة · متأخر يوم واحد/);
+  assert.match(t, /قرارات تنتظر المجلس\n1\. تطبيق العملاء: اعتماد الميزانية · منذ 5 أيام/);
+  assert.doesNotMatch(t, /خارج النطاق/);
+});
+
+test('مستوى فارغ لا ينهار', () => {
+  const b = buildBrief({ m: { items: [], decisions: [] }, decisions: [], now: NOW });
+  assert.equal(b.counts.decided, 0);
+  assert.match(briefText(b), /أسبوع بلا قرارات/);
+});

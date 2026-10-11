@@ -998,3 +998,48 @@ body.dd-picking [data-drop-ready="true"]{
   .gd-main{ flex-basis:calc(100% - 40px); }
   .gd-go{ align-self:auto; margin-inline-start:40px; min-height:36px; }
 }
+
+/* v6.26: الموجز الأسبوعي */
+.modal.br-modal{ width:640px; }
+.br-modal .modal-head{ gap:8px; }
+.br-actions{ display:inline-flex; align-items:center; gap:6px; }
+.br-period{ font-size:var(--fs-xs); color:var(--ink-3); margin:0 0 6px; }
+.br-headline{ font-size:var(--fs-md); line-height:1.8; color:var(--ink-1); margin:0 0 14px; text-wrap:pretty; }
+.br-kpis{ display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:0 0 16px; }
+.br-kpi{ border:1px solid var(--line); border-radius:var(--r-md); padding:10px; display:grid; gap:2px; text-align:center; background:var(--paper); }
+.br-kpi b{ font-size:var(--fs-2xl); font-weight:800; color:var(--ink-1); line-height:1.1; }
+.br-kpi span{ font-size:11px; color:var(--ink-3); }
+.br-kpi.good b{ color:var(--good); }
+.br-kpi.late b{ color:var(--danger); }
+.br-kpi.decision b{ color:#5B4BB8; }
+.br-sec{ margin:0 0 14px; border-inline-start:3px solid var(--line-strong); padding-inline-start:12px; }
+.br-sec.late{ border-color:var(--danger); }
+.br-sec.decision{ border-color:#5B4BB8; }
+.br-sec.good{ border-color:var(--good); }
+.br-sec h4{ margin:0 0 6px; font-size:var(--fs-sm); color:var(--ink-1); display:flex; gap:6px; align-items:center; }
+.br-sec h4 span{ font-size:var(--fs-xs); color:var(--ink-3); font-weight:500; }
+.br-sec ul{ list-style:none; margin:0; padding:0; }
+.br-sec li{ display:flex; gap:10px; align-items:baseline; padding:6px 0; border-bottom:1px solid var(--line); }
+.br-sec li:last-child{ border-bottom:0; }
+.br-main{ flex:1; min-width:0; display:flex; flex-direction:column; }
+.br-main b{ font-size:var(--fs-sm); font-weight:600; color:var(--ink-1); overflow-wrap:anywhere; }
+.br-main small{ font-size:var(--fs-xs); color:var(--ink-3); overflow-wrap:anywhere; }
+.br-end{ flex:none; font-size:var(--fs-xs); color:var(--ink-2); white-space:nowrap; }
+.br-more, .br-empty{ font-size:var(--fs-xs); color:var(--ink-3); margin:6px 0 0; }
+.td-brief{ margin-top:12px; }
+@media (max-width:760px){
+  .modal.br-modal{ width:94vw; }
+  .br-kpis{ gap:6px; }
+  .br-kpi{ padding:8px 4px; }
+  .br-kpi b{ font-size:var(--fs-xl); }
+  .br-actions .btn.sm{ padding-inline:8px; }
+}
+@media print{
+  body.br-printing > *:not(#brief-modal){ display:none !important; }
+  body.br-printing{ background:#fff; padding:0; }
+  body.br-printing #brief-modal{ display:flex !important; position:static; transform:none; opacity:1; width:auto; max-width:none; max-height:none;
+    box-shadow:none; border-radius:0; }
+  body.br-printing #brief-modal .br-actions{ display:none; }
+  body.br-printing #brief-modal .modal-body{ overflow:visible; }
+  body.br-printing .br-sec, body.br-printing .br-kpis{ break-inside:avoid; }
+}

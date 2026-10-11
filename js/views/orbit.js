@@ -20,6 +20,7 @@ import { followUp, historyOf, dueAr, minutesText } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, actionRowHtml, bindDoneToggles } from '../components/decisions-ui.js';
 import { openMeeting } from '../components/meeting-mode.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
+import { openBrief } from '../components/brief.js';
 import { orbitPredicate, getFilter, saveFilter, activeCount as fpActive } from '../filter-model.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
@@ -68,6 +69,7 @@ export function renderOrbit(root, store, router, params = {}) {
           <h2 class="ob-title">${escapeText(title)}</h2>
           <span class="ob-actions">
           ${m.items.length ? '<button class="btn sm primary" id="ob-meeting">▶ وضع الاجتماع</button>' : ''}
+          ${all.items.length ? '<button class="btn sm" id="ob-brief">📋 الموجز الأسبوعي</button>' : ''}
           ${isOwner && store.full?.orbit_stages && store.adapter.saveOrbitStages
             ? '<button class="btn sm" id="ob-stages">⚙ إدارة المحطات</button>' : ''}
           </span>
@@ -116,6 +118,7 @@ export function renderOrbit(root, store, router, params = {}) {
 
   wire(root, store, router, m, level);
   mountFilters(root, store, router, all, m, level);
+  root.querySelector('#ob-brief')?.addEventListener('click', () => openBrief(store, level, title));
   root.querySelector('#ob-ftoggle')?.addEventListener('click', (e) => {
     const w = root.querySelector('#ob-fwrap');
     const open = w.dataset.open !== '1';
