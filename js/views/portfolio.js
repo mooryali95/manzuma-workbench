@@ -18,6 +18,7 @@ import {
   linkAuditEntry, linkBadgeHtml
 } from '../components/clickup-link.js';
 import { workFields, readWork } from '../components/work-fields.js';
+import { deleteConceptSafely, runConceptAction } from '../components/concept-actions.js';
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
@@ -202,6 +203,9 @@ function renderConceptSections(root, store, router, concepts) {
           <a class="btn ghost sm" href="#workbench?concept=${encodeURIComponent(c.id)}">🛠 ورشة الهيكل</a>
           <button class="btn ghost sm" data-act="add-project" data-concept-id="${c.id}">+ عنصر جديد</button>
           <button class="btn ghost sm" data-act="edit-concept" title="تعديل المفهوم">✎</button>
+          <button class="btn ghost sm" data-act="move-concept" title="نقل إلى محفظة أخرى">🗂 نقل</button>
+          <button class="btn ghost sm" data-act="reshape-concept" title="نقل محتواه أو بعضه إلى مفهوم آخر">⇄</button>
+          ${store.conceptArchiveEnabled ? '<button class="btn ghost sm" data-act="archive-concept" title="أرشفة المفهوم">🗄</button>' : ''}
           <button class="btn ghost sm" data-act="del-concept" title="حذف المفهوم" style="color:var(--danger)">حذف</button>
           <button class="toggle" aria-label="طيّ">▾</button>
         </div>
@@ -233,6 +237,12 @@ function renderConceptSections(root, store, router, concepts) {
       e.stopPropagation();
       deleteConcept(store, router, c);
     });
+    for (const [act, a] of [['move-concept', 'move'], ['reshape-concept', 'reshape'], ['archive-concept', 'archive']]) {
+      sec.querySelector(`[data-act="${act}"]`)?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        runConceptAction(a, store, router, c, () => router.refresh());
+      });
+    }
 
     /* Items grid */
     const grid = sec.querySelector('.items-grid');
@@ -404,21 +414,9 @@ export async function openEditConceptModal(store, router, concept) {
   });
 }
 
+/* v6.41: الحذف الآمن — تحذير بما في المفهوم، والأرشفة أو النقل قبل الحذف */
 export function deleteConcept(store, router, concept) {
-  confirmDialog({
-    title: 'حذف المفهوم',
-    message: `هل أنت متأكد من حذف «${concept.name}»؟ سيُخفى المفهوم وكل محتواه من الواجهة (يبقى محفوظاً في قاعدة البيانات).`,
-    danger: true,
-    confirmLabel: 'حذف',
-    onConfirm: async () => {
-      try {
-        await store.actRemove('concepts', concept.id);
-        await store.logAudit({ action:'concept_remove', entity_type:'concept', entity_id:String(concept.id), summary_ar:`حذف مفهوم «${concept.name}»` });
-        toastSuccess('تم الحذف');
-        router.refresh();
-      } catch (e) { toastError('فشل: ' + e.message); }
-    }
-  });
+  deleteConceptSafely(store, concept, () => router.refresh());
 }
 
 /* ─── Item edit / delete ─── */

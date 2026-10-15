@@ -33,6 +33,7 @@ import { renderOrbit } from './views/orbit.js';
 import { renderTasks } from './views/tasks.js';
 import { renderToday } from './views/today.js';
 import { renderBrands } from './views/brands.js';
+import { renderArchive } from './views/archive.js';
 import { renderMatrix } from './views/matrix.js';
 import { initCommandPalette, setPaletteAccess, rememberVisit } from './components/command-palette.js';
 import { resolvePendingPlans } from './components/planner-view.js';
@@ -42,7 +43,7 @@ import { renderLogin, renderPending, renderSetPassword } from './views/login.js'
 import { openAccessModal } from './components/access-modal.js';
 import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
-import { buildNav, navKeyOf, activeMore, shortcutTarget } from './nav-model.js';
+import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, isHubTab } from './nav-model.js';
 import { openGuide } from './components/guide.js';
 import { openStructure } from './components/structure.js';
 import { saveSnapshot, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
@@ -115,7 +116,7 @@ class Router {
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
                        workbench:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
-    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap'].includes(view);
+    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'archive'].includes(view);
     if (auth && ((VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view]))
         || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')))) {
       const fallback = auth.firstAllowedView();
@@ -148,6 +149,9 @@ class Router {
         break;
       case 'tasks':                                   /* v6.10 */
         renderTasks(this.appRoot, store, this, params);
+        break;
+      case 'archive':                                 /* v6.41 */
+        renderArchive(this.appRoot, store, this);
         break;
       case 'brands':                                  /* v6.10 */
         renderBrands(this.appRoot, store, this, params);
@@ -187,6 +191,9 @@ class Router {
     }
   }
 }
+
+/* v6.41: آخر تبويب في مساحة المحفظة (قد يُمنع التخزين في وضع التصفح الخاص) */
+function lastHub() { try { return localStorage.getItem('wb_last_hub') || ''; } catch { return ''; } }
 
 /* ─── Header (global app header outside the view) ───────────────── */
 function renderShellHeader(rootHeader) {
@@ -233,7 +240,7 @@ function renderShellHeader(rootHeader) {
       ${userChip}
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
-        ${nav.primary.map(i => `<a class="nav-link" data-nav="${i.key}" href="${i.href || '#' + i.key}">${i.icon} <span>${i.label}</span>${i.key === 'tasks' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
+        ${nav.primary.map(i => `<a class="nav-link" data-nav="${i.key}" href="${i.key === 'hub' ? hubHref(lastHub()) : (i.href || '#' + i.key)}">${i.icon} <span>${i.label}</span>${i.key === 'tasks' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
         ${nav.more.length ? `<div class="nav-more">
           <button class="nav-link nav-more-btn" id="btn-nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-pop">⋯ <span id="nav-more-label">المزيد</span></button>
           <div class="nav-more-pop" id="nav-more-pop" hidden>
@@ -296,6 +303,11 @@ function renderShellHeader(rootHeader) {
     const route = location.hash.slice(1) || APP.default_view;
     const current = navKeyOf(route, nav.hub);
     const header = rootHeader;
+    /* v6.41: «المحفظة» تعود إلى آخر تبويب زاره الحساب فيها */
+    if (isHubTab(route)) {
+      try { localStorage.setItem('wb_last_hub', route); } catch {}
+      header.querySelector('.nav-link[data-nav="hub"]')?.setAttribute('href', hubHref(route));
+    }
     header.querySelectorAll('.nav-link[data-nav], .nav-more-item').forEach(a => {
       const active = a.dataset.nav === current;
       a.classList.toggle('active', active);

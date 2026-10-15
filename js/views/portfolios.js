@@ -13,6 +13,7 @@ import { escapeText, escapeAttr, timeAgo } from '../utils.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
 import { portfolioContents, contentsSummary, deletionPlan } from '../portfolio-model.js';
 import { growthPortfolio } from '../nav-model.js';
+import { conceptMenuHtml, runConceptAction } from '../components/concept-actions.js';
 
 const UNCAT = 'uncat';
 
@@ -119,7 +120,7 @@ export function renderPortfolios(root, store, router, params = {}) {
       hint.textContent = pf.id === UNCAT ? 'لا توجد مفاهيم غير مصنفة' : (TOUCH ? 'اضغط مطولاً على مفهوم ثم انقر هنا' : 'اسحب مفهوماً هنا');
       body.appendChild(hint);
     } else {
-      conceptsHere.forEach(c => body.appendChild(renderConceptCard(c, store, router)));
+      conceptsHere.forEach(c => body.appendChild(renderConceptCard(c, store, router, canWrite, rerender)));
     }
 
     /* Wire the column as a drop zone */
@@ -257,7 +258,7 @@ function deletePortfolio(store, pf, done) {
   });
 }
 
-function renderConceptCard(concept, store, router) {
+function renderConceptCard(concept, store, router, canWrite = false, rerender = () => {}) {
   const card = document.createElement('div');
   card.className = 'concept-card';
   card.dataset.conceptId = concept.id;
@@ -267,6 +268,7 @@ function renderConceptCard(concept, store, router) {
     <div class="cc-head">
       <div class="cc-name">${escapeText(concept.name)}</div>
       ${linkBadgeHtml(store, concept)}
+      ${canWrite ? conceptMenuHtml(concept.name) : ''}
     </div>
     <div class="cc-stats">
       <span><b>${counts.formations}</b> تشكيل</span>
@@ -278,8 +280,29 @@ function renderConceptCard(concept, store, router) {
 
   wireDraggable(card, { type:'concept', id: String(concept.id) });
 
-  card.addEventListener('click', () => {
-    router.navigate('portfolio', { pf: concept.portfolio_id || UNCAT, focus: concept.id });
+  /* v6.41: قائمة ⋯ لإدارة المفهوم (نقل، إعادة تشكيل، أرشفة، حذف) */
+  const menu = card.querySelector('.ca-menu');
+  if (menu) {
+    const btn = menu.querySelector('.pf-menu-btn'), pop = menu.querySelector('.pf-menu-pop');
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      document.querySelectorAll('.pf-menu-pop').forEach(p => { if (p !== pop) p.hidden = true; });
+      pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden));
+      if (!pop.hidden) pop.querySelector('button')?.focus();
+    });
+    pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { pop.hidden = true; btn.focus(); } });
+    pop.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const a = e.target.closest('[data-ca]')?.dataset.ca;
+      if (!a) return;
+      pop.hidden = true;
+      runConceptAction(a, store, router, concept, rerender);
+    });
+    document.addEventListener('click', (e) => { if (!menu.contains(e.target)) pop.hidden = true; });
+  }
+  card.addEventListener('click', (e) => {
+    if (e.target.closest('.ca-menu')) return;
+    router.navigate('concept', { id: concept.id });   /* v6.41: صفحة المفهوم مباشرة */
   });
   return card;
 }

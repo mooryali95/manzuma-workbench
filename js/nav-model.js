@@ -5,17 +5,22 @@
  * إلا إن حُصرت صفحاته فيها صراحة. وحدة نقية بلا DOM (مختبرة).
  */
 
+/* v6.41: الترتيب من الشخصي إلى المؤسسي: يومي ومهامي، ثم المحفظة، ثم المدار والمجالس */
 export const PRIMARY = [
   { key: 'today',    icon: '☀',  label: 'اليوم' },
+  { key: 'tasks',    icon: '✓',  label: 'مهامي' },
   { key: 'orbit',    icon: '🪐', label: 'المدار' },
-  { key: 'councils', icon: '🏛', label: 'المجالس' },
-  { key: 'tasks',    icon: '✓',  label: 'مهامي' }
+  { key: 'councils', icon: '🏛', label: 'المجالس' }
 ];
 
 /* v6.41: «المحفظة» زر رئيسي خامس يفتح مساحتها (الهيكل · المحافظ · النمو · البراندات · الخطة الشاملة)،
    فلم تعد صفحاتها مبعثرة في «المزيد». يظهر لمن يرى الهيكل أو المحافظ. */
-export const HUB = { key: 'hub', icon: '🗂', label: 'المحفظة', href: '#structure' };
-const HUB_ROUTES = new Set(['structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'project', 'item', 'concept']);
+export const HUB = { key: 'hub', icon: '🗂', label: 'المحفظة', href: '#portfolios' };
+const HUB_ROUTES = new Set(['structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'archive', 'project', 'item', 'concept']);
+/* تبويبات المساحة التي يعود إليها زر «المحفظة» (آخر ما زاره الحساب) */
+const HUB_TABS = new Set(['structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'archive']);
+export const isHubTab = (route) => HUB_TABS.has(String(route || '').split('?')[0]);
+export const hubHref = (last = '') => isHubTab(last) ? '#' + String(last).replace(/^#/, '') : HUB.href;
 
 export const MORE = [
   { key: 'matrix',     icon: '▦',  label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد' },
@@ -54,7 +59,7 @@ export function buildNav(access = null) {
     return true;
   });
   const primary = PRIMARY.slice();
-  if (hub) primary.splice(3, 0, HUB);
+  if (hub) primary.splice(2, 0, HUB);
   return { primary, more, hub };
 }
 
@@ -74,7 +79,8 @@ export const SHORTCUTS = [
   { keys: 'g p', label: 'المحافظ',      href: '#portfolios', gate: 'portfolios' },
   { keys: 'g b', label: 'البراندات',    href: '#brands' },
   { keys: 'g r', label: 'الخطة الشاملة', href: '#roadmap',    hub: true },
-  { keys: 'g x', label: 'المصفوفة',     href: '#matrix' }
+  { keys: 'g x', label: 'المصفوفة',     href: '#matrix' },
+  { keys: 'g a', label: 'الأرشيف',      href: '#archive',    hub: true }
 ];
 /* الحرف الثاني بعد g ← الوجهة المسموحة (أو null) */
 export function shortcutTarget(key, access = null) {
@@ -99,14 +105,16 @@ export function hubTabs(portfolios = [], route = '', canSee = null) {
   const growth = growthPortfolio(portfolios);
   const see = (k) => !canSee || canSee(k);
   const structureOk = see('tree') || see('portfolios');
+  /* v6.41: من الأعم إلى الأخص: المحافظ ← محفظة النمو ← الهيكل ← البراندات ← الخطة الشاملة، والأرشيف آخراً */
   const tabs = [
-    structureOk && { key: 'structure', icon: '🧭', label: 'الهيكل', hint: 'المفاهيم والمنتجات والأعمال', href: '#structure' },
     see('portfolios') && { key: 'portfolios', icon: '🗂', label: 'المحافظ', hint: 'كل المحافظ ومفاهيمها', href: '#portfolios' },
     see('portfolios') && growth && { key: 'growth', icon: '🌱', label: growth.name_ar || 'محفظة النمو', hint: 'المفاهيم في طور التوسع', href: `#portfolio?pf=${encodeURIComponent(growth.id)}` },
+    structureOk && { key: 'structure', icon: '🧭', label: 'الهيكل', hint: 'المفاهيم والمنتجات والأعمال', href: '#structure' },
     structureOk && { key: 'brands', icon: '◆', label: 'البراندات', hint: 'منتجات اخترتها براندات', href: '#brands' },
-    structureOk && { key: 'roadmap', icon: '🗓', label: 'الخطة الشاملة', hint: 'جانت المحفظة كلها', href: '#roadmap' }
+    structureOk && { key: 'roadmap', icon: '🗓', label: 'الخطة الشاملة', hint: 'جانت المحفظة كلها', href: '#roadmap' },
+    structureOk && { key: 'archive', icon: '🗄', label: 'الأرشيف', hint: 'المفاهيم المؤرشفة', href: '#archive', minor: true }
   ].filter(Boolean);
   const active = view === 'portfolio' ? (growth && String(pf) === String(growth.id) ? 'growth' : 'portfolios')
-    : ({ structure: 'structure', portfolios: 'portfolios', roadmap: 'roadmap', brands: 'brands' }[view] || '');
+    : ({ structure: 'structure', portfolios: 'portfolios', roadmap: 'roadmap', brands: 'brands', archive: 'archive' }[view] || '');
   return tabs.map(t => ({ ...t, active: t.key === active }));
 }

@@ -197,8 +197,9 @@ export class Store {
     const out = { ...f };
     out.portfolios = (f.portfolios || []).filter(mine);
     const pfIds = new Set(out.portfolios.map(p => String(p.id)));
-    out.concepts = (f.concepts || []).filter(c =>
-      c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c));
+    /* v6.41: المفهوم المؤرشف وما تحته خارج الصفحات؛ يُقرأ من archivedConcepts() */
+    out.concepts = (f.concepts || []).filter(c => !c.archived_at &&
+      (c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c)));
     const cIds = new Set(out.concepts.map(c => String(c.id)));
     const itemIn = (i) => cIds.has(String(i.parent_id)) ||
       (i.portfolio_override_id && pfIds.has(String(i.portfolio_override_id))) ||
@@ -578,6 +579,16 @@ export class Store {
     const b = (this.full?.brands || []).find(x => String(x.id) === id);
     const tasks = (this.full?.tasks || []).filter(t => !t.done && t.link_level === 'brand' && String(t.link_id) === id);
     return { tagged, plan: b?.planner_project_id || null, tasks };
+  }
+  get conceptArchiveEnabled() { return !!this.full?.features?.conceptArchive; }
+  /* v6.41: مفاهيم المجلس الحالي المؤرشفة (النشطة غير المحذوفة)، الأحدث أولاً */
+  archivedConcepts(councilId = this.councilId) {
+    const f = this.full || {};
+    const mine = (r) => (r.council_id || DEFAULT_COUNCIL) === councilId;
+    const pfIds = new Set((f.portfolios || []).filter(mine).map(p => String(p.id)));
+    return (f.concepts || []).filter(c => c.archived_at && c.is_active !== false &&
+      (c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c)))
+      .sort((a, b) => String(b.archived_at).localeCompare(String(a.archived_at)));
   }
   get brandPlansEnabled() { return this.brandsEnabled && !!this.full?.features?.brandPlans; }
 

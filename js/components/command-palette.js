@@ -76,6 +76,10 @@ function pagesIndex() {
   const pages = SHORTCUTS.filter(s => shortcutTarget(s.keys.slice(2), access))
     .map(s => ({ kind: 'page', name: s.label, sub: '', hint: s.keys, href: s.href }));
   if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة', sub: '', href: '#tree' });
+  if (hub) for (const [name, h] of [['المتأخرة عن خطتها', 'late'], ['المعرّضة للخطر', 'at_risk'], ['الأعمال بلا خطة', 'noplan']]) {
+    pages.push({ kind: 'page', name, sub: 'الخطة الشاملة مصفّاة', href: '#roadmap?h=' + h });
+  }
+  if (hub) pages.push({ kind: 'page', name: 'الأرشيف', sub: 'المفاهيم المؤرشفة', href: '#archive' });
   if (!access || access.canWrite) {
     pages.push({ kind: 'action', name: 'إضافة جديد', sub: 'مفهوم، منتج، مبادرة، مشروع، مهمة', run: () => document.getElementById('btn-new')?.click() });
     if (hub && see('portfolios')) pages.push({ kind: 'action', name: 'محفظة جديدة', sub: 'من صفحة المحافظ', href: '#portfolios?new=1' });
@@ -96,7 +100,7 @@ function buildIndex() {
       if (k.is_active === false) continue;
       conceptPf.set(String(k.id), k.portfolio_id || 'uncat');
       out.push({ kind:'concept', name:k.name || k.name_ar, sub, council:c.id,
-        go:['portfolio', { pf:k.portfolio_id || 'uncat', focus:k.id }] });
+        go:['concept', { id:k.id }] });   /* v6.41: صفحة المفهوم */
     }
     for (const [tb, kind] of [['products','product'], ['initiatives','initiative'], ['projects','project']]) {
       for (const i of s[tb] || []) {
@@ -111,7 +115,7 @@ function buildIndex() {
   }
   for (const x of out) if (!x.ref) {
     const [view, p] = x.go;
-    x.ref = view === 'item' ? 'item:' + p.id : x.kind === 'concept' ? 'concept:' + p.focus : x.kind === 'portfolio' ? 'portfolio:' + p.pf : '';
+    x.ref = view === 'item' ? 'item:' + p.id : x.kind === 'concept' ? 'concept:' + p.id : x.kind === 'portfolio' ? 'portfolio:' + p.pf : '';
   }
   return [...out, ...pagesIndex()].filter(x => x.name).map(x => ({ ...x, key: norm(x.name) }));
 }

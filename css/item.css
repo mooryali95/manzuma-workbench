@@ -238,10 +238,13 @@ a.sx-row:hover{ background:#FBF8EF; }
 }
 
 /* ═══ v6.40: مساحة المحفظة — تبويبات الهيكل والمحافظ ومحفظة النمو والخطة الشاملة ═══ */
-.hub-tabs{ display:grid; grid-auto-flow:column; grid-auto-columns:minmax(0, 1fr); gap:6px; padding:6px; margin:4px 0 18px;
+.hub-tabs{ display:flex; gap:6px; padding:6px; margin:4px 0 18px;
   background:linear-gradient(135deg, var(--brand-green-deep), var(--brand-green)); border-radius:var(--r-lg); box-shadow:var(--shadow-2); }
 .hub-tab{ display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:var(--r-md); color:rgba(246,241,227,.82);
-  text-decoration:none; transition:background .15s, color .15s; min-width:0; }
+  text-decoration:none; transition:background .15s, color .15s; min-width:0; flex:1 1 0; }
+.hub-tab.minor{ flex:0 0 auto; border-inline-start:1px solid rgba(255,255,255,.14); border-start-start-radius:0; border-end-start-radius:0; }
+.hub-tab.minor.on{ border-radius:var(--r-md); }
+.hub-n{ font-style:normal; font-size:11px; min-width:18px; text-align:center; display:inline-block; line-height:16px; font-weight:800; background:var(--brand-gold); color:var(--brand-green-deep); border-radius:var(--r-pill); padding:0 6px; vertical-align:middle; }
 .hub-tab:hover{ background:rgba(255,255,255,.08); color:#FFF; }
 .hub-tab:focus-visible{ outline:2px solid var(--brand-gold-bright); outline-offset:1px; }
 .hub-ic{ font-size:20px; flex:none; }
@@ -523,3 +526,17 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
   .bx-card{ flex:0 0 78%; scroll-snap-align:start; }
   .pf-manage-tx{ display:none; }
 }
+
+/* ═══ v6.41: الأرشيف وإدارة المفهوم ═══ */
+.ar-list{ display:grid; gap:10px; }
+.ar-card{ display:flex; gap:16px; align-items:flex-start; justify-content:space-between; flex-wrap:wrap; padding:14px 16px; background:var(--paper);
+  border:1px solid var(--line); border-inline-start:4px solid var(--ink-4); border-radius:var(--r-lg); box-shadow:var(--shadow-1); }
+.ar-main{ flex:1 1 320px; min-width:0; }
+.ar-name{ margin:0; font-size:var(--fs-lg); font-weight:800; color:var(--ink-1); }
+.ar-meta{ margin:4px 0 0; font-size:var(--fs-xs); color:var(--ink-3); }
+.ar-sum{ margin:6px 0 0; font-size:var(--fs-sm); color:var(--ink-2); font-weight:600; }
+.ar-acts{ display:flex; gap:8px; flex:none; align-items:center; }
+.ca-note{ margin:0; font-size:var(--fs-sm); color:var(--ink-2); line-height:1.8; background:var(--softest); border:1px solid var(--line); border-radius:var(--r-md); padding:10px 12px; }
+.concept-card .ca-menu{ position:relative; top:auto; inset-inline-end:auto; flex:none; margin:-4px -6px 0 0; }
+.concept-card .ca-menu .pf-menu-pop{ z-index:30; }
+.it-manage{ display:inline-flex; gap:6px; flex-wrap:wrap; margin-inline-start:auto; }

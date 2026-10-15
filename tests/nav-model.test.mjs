@@ -1,7 +1,7 @@
 /* اختبارات التنقل المبسط ودليل العضو (v6.23) — تشغيل: node --test tests/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNav, navKeyOf, activeMore, PRIMARY, hubTabs, growthPortfolio, shortcutTarget } from '../js/nav-model.js';
+import { buildNav, navKeyOf, activeMore, PRIMARY, hubTabs, growthPortfolio, shortcutTarget, hubHref } from '../js/nav-model.js';
 import { guideFor } from '../js/guide-model.js';
 
 const keys = (arr) => arr.map(i => i.key);
@@ -9,11 +9,14 @@ const acc = (o = {}) => ({ canSee: () => true, canWrite: false, canPropose: fals
 
 test('الصفحات الأساسية: الأربع الثابتة و«المحفظة» لمن يرى الهيكل (v6.41)', () => {
   for (const a of [null, acc(), acc({ canWrite: true }), acc({ canPropose: true })]) {
-    assert.deepEqual(keys(buildNav(a).primary), ['today', 'orbit', 'councils', 'hub', 'tasks']);
+    assert.deepEqual(keys(buildNav(a).primary), ['today', 'tasks', 'hub', 'orbit', 'councils']);
   }
   assert.equal(PRIMARY.length, 4);
   const blind = acc({ restricted: true, canSee: k => k === 'workbench' });
-  assert.deepEqual(keys(buildNav(blind).primary), ['today', 'orbit', 'councils', 'tasks'], 'من لا يرى الهيكل ولا المحافظ لا يرى «المحفظة»');
+  assert.deepEqual(keys(buildNav(blind).primary), ['today', 'tasks', 'orbit', 'councils'], 'من لا يرى الهيكل ولا المحافظ لا يرى «المحفظة»');
+  assert.equal(hubHref(''), '#portfolios', 'زر المحفظة يبدأ بالمحافظ');
+  assert.equal(hubHref('roadmap?h=late'), '#roadmap?h=late', 'ثم يعود إلى آخر تبويب زاره');
+  assert.equal(hubHref('today'), '#portfolios', 'ولا يعود إلى صفحة خارج المساحة');
   assert.ok(keys(buildNav(blind).more).includes('brands'), 'وتبقى له البراندات في «المزيد»');
 });
 
@@ -66,19 +69,20 @@ test('الدليل: خمس مهام بعد الدخول، وتتغير بحسب 
   assert.equal(guideFor(null).lead, ed.lead);
 });
 
-test('مساحة المحفظة (v6.40، v6.41): خمسة تبويبات والنشط بحسب المسار', () => {
+test('مساحة المحفظة (v6.40، v6.41): ستة تبويبات من الأعم إلى الأخص، والنشط بحسب المسار', () => {
   const pfs = [{ id: 'pf_foundation', key: 'foundation', name_ar: 'محفظة التأسيس' }, { id: 'pf_growth', key: 'growth', name_ar: 'محفظة النمو' }];
   assert.equal(growthPortfolio(pfs).id, 'pf_growth');
   assert.equal(growthPortfolio([{ id: 'x', name_ar: 'محفظة النمو' }]).id, 'x');
   const keys = (route) => hubTabs(pfs, route).map(t => t.key + (t.active ? '*' : ''));
-  assert.deepEqual(keys('structure?tab=product'), ['structure*', 'portfolios', 'growth', 'brands', 'roadmap']);
-  assert.deepEqual(keys('portfolio?pf=pf_growth'), ['structure', 'portfolios', 'growth*', 'brands', 'roadmap']);
-  assert.deepEqual(keys('portfolio?pf=pf_foundation'), ['structure', 'portfolios*', 'growth', 'brands', 'roadmap']);
-  assert.deepEqual(keys('roadmap?h=late'), ['structure', 'portfolios', 'growth', 'brands', 'roadmap*']);
-  assert.deepEqual(keys('brands?b=x&pick=1'), ['structure', 'portfolios', 'growth', 'brands*', 'roadmap']);
+  assert.deepEqual(keys('structure?tab=product'), ['portfolios', 'growth', 'structure*', 'brands', 'roadmap', 'archive']);
+  assert.deepEqual(keys('portfolio?pf=pf_growth'), ['portfolios', 'growth*', 'structure', 'brands', 'roadmap', 'archive']);
+  assert.deepEqual(keys('portfolio?pf=pf_foundation'), ['portfolios*', 'growth', 'structure', 'brands', 'roadmap', 'archive']);
+  assert.deepEqual(keys('roadmap?h=late'), ['portfolios', 'growth', 'structure', 'brands', 'roadmap*', 'archive']);
+  assert.deepEqual(keys('brands?b=x&pick=1'), ['portfolios', 'growth', 'structure', 'brands*', 'roadmap', 'archive']);
+  assert.deepEqual(keys('archive'), ['portfolios', 'growth', 'structure', 'brands', 'roadmap', 'archive*']);
   assert.equal(hubTabs(pfs, 'roadmap').find(t => t.key === 'growth').href, '#portfolio?pf=pf_growth');
-  assert.deepEqual(hubTabs([], 'roadmap').map(t => t.key), ['structure', 'portfolios', 'brands', 'roadmap'], 'بلا محفظة نمو: لا تبويب لها');
-  assert.deepEqual(hubTabs(pfs, 'roadmap', (k) => k === 'tree').map(t => t.key), ['structure', 'brands', 'roadmap'], 'من لا يرى المحافظ لا يرى تبويباتها');
+  assert.deepEqual(hubTabs([], 'roadmap').map(t => t.key), ['portfolios', 'structure', 'brands', 'roadmap', 'archive'], 'بلا محفظة نمو: لا تبويب لها');
+  assert.deepEqual(hubTabs(pfs, 'roadmap', (k) => k === 'tree').map(t => t.key), ['structure', 'brands', 'roadmap', 'archive'], 'من لا يرى المحافظ لا يرى تبويباتها');
 });
 
 test('اختصارات g (v6.41): الوجهة بحسب الصلاحية', () => {
@@ -92,4 +96,5 @@ test('اختصارات g (v6.41): الوجهة بحسب الصلاحية', () =>
   const blind = acc({ restricted: true, canSee: () => false });
   assert.equal(shortcutTarget('r', blind), null);
   assert.equal(shortcutTarget('t', blind), '#today');
+  assert.equal(shortcutTarget('a'), '#archive');
 });

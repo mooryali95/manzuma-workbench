@@ -22,10 +22,11 @@ export function hubTabsHtml(store) {
     if (a.left < b.left) bar.scrollLeft -= b.left - a.left + 6;
     else if (a.right > b.right) bar.scrollLeft += a.right - b.right + 6;
   });
+  const archived = store.conceptArchiveEnabled ? store.archivedConcepts().length : 0;
   return `<nav class="hub-tabs" aria-label="مساحة المحفظة">
-    ${tabs.map(t => `<a class="hub-tab${t.active ? ' on' : ''}" href="${attr(t.href)}"${t.active ? ' aria-current="page"' : ''}>
+    ${tabs.map(t => `<a class="hub-tab${t.active ? ' on' : ''}${t.minor ? ' minor' : ''}" href="${attr(t.href)}"${t.active ? ' aria-current="page"' : ''} title="${attr(t.hint)}">
       <span class="hub-ic" aria-hidden="true">${t.icon}</span>
-      <span class="hub-tx"><b>${esc(t.label)}</b><small>${esc(t.hint)}</small></span>
+      <span class="hub-tx"><b>${esc(t.label)}${t.key === 'archive' && archived ? ` <i class="hub-n tnum">${archived}</i>` : ''}</b>${t.minor ? '' : `<small>${esc(t.hint)}</small>`}</span>
     </a>`).join('')}
   </nav>`;
 }

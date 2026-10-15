@@ -135,7 +135,7 @@ export function renderBrands(root, store, router, params = {}) {
     <section class="br-card bx-plancard" aria-label="خطة البراند">
       <h3 class="tk-gh">📋 خطة البراند<span class="tk-sub-inline">مستقلة عن خطة المنتج، من مُخطِّط بصيرة</span></h3>
       ${store.brandPlansEnabled ? '<div id="bx-plan"></div>'
-        : '<div class="tk-setup">لربط خطة بكل براند طبّق ترحيل <code>supabase/migrations/v6_41_brand_plans.sql</code> ثم أعد التحميل.</div>'}
+        : '<div class="tk-setup">لربط خطة بكل براند طبّق ترحيل <code>supabase/migrations/v6_41_brands_archive.sql</code> ثم أعد التحميل.</div>'}
     </section>
 
     <section class="br-journey" aria-label="رحلة البراند">
