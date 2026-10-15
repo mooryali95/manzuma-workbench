@@ -333,18 +333,37 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return data || [];
   }
+  /* v6.30: الخطط تُقرأ من نسختها المزامَنة (wb_plans)؛ قبل الترحيل من planner_projects القديم */
   async getPlan(planId) {
-    const { data, error } = await this.client
-      .from('planner_projects').select('data').eq('id', planId).single();
-    if (error) throw error;
-    return data?.data || null;
+    const m = await this.getPlans([planId]);
+    return m.get(String(planId)) || null;
   }
-  /* v6.5: قراءة دفعة خطط في استعلام واحد (للمدار) */
   async getPlans(ids) {
     if (!ids.length) return new Map();
-    const { data, error } = await this.client.from('planner_projects').select('id, data').in('id', ids);
-    if (error) throw error;
-    return new Map((data || []).map(r => [String(r.id), r.data]));
+    const { data, error } = await this.client.from('wb_plans').select('id, data').in('id', ids.map(String));
+    if (!error) return new Map((data || []).map(r => [String(r.id), r.data]));
+    if (!/wb_plans|PGRST205|42P01|schema cache/i.test(error.message || '')) throw error;
+    const old = await this.client.from('planner_projects').select('id, data').in('id', ids);
+    if (old.error) throw old.error;
+    return new Map((old.data || []).map(r => [String(r.id), r.data]));
+  }
+  /* حال آخر مزامنة (null قبل الترحيل) */
+  async getPlanSync() {
+    const { data, error } = await this.client.from('wb_plan_sync').select('*').eq('id', 1).maybeSingle();
+    if (error) return null;
+    return data;
+  }
+  /* mode: now | check. الأخطاء تعود برسالة عربية */
+  async syncPlans(mode = 'now') {
+    const { data, error } = await this.client.functions.invoke('planner-sync', { body: { mode } });
+    if (error) {
+      let msg = error.message;
+      try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* نص عام */ }
+      if (/Failed to send|FunctionsFetchError|404/i.test(msg)) msg = 'دالة المزامنة غير منشورة بعد. راجع docs/PLANNER_SYNC.md';
+      throw new Error(msg);
+    }
+    if (data && data.ok === false) throw new Error(data.error || 'تعذّرت المزامنة');
+    return data;
   }
   async linkPlan(itemId, planId) {
     const { error } = await this.client

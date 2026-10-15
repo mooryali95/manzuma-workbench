@@ -54,9 +54,9 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
   (5, 'أساس', 'التقييمات (v5.8)',
       pg_temp.t('wb_assessments') AND pg_temp.f('wb_latest_assessments'),
       'شغّل migrations/v5_8_assessments.sql'),
-  (6, 'أساس', 'ربط المخطِّط (v5.9)',
-      pg_temp.c('wb_items','planner_project_id') AND pg_temp.f('wb_list_plans') AND pg_temp.t('planner_projects'),
-      'ترحيل v5.9 ناقص'),
+  (6, 'أساس', 'عمود ربط الخطة على العناصر (v5.9)',
+      pg_temp.c('wb_items','planner_project_id'),
+      'ترحيل v5.9 ناقص: ALTER TABLE wb_items ADD COLUMN planner_project_id text'),
 
   -- ─── ملفات supabase/migrations ───
   (10, 'v6.1', 'جدول المجالس',
@@ -151,6 +151,18 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
       AND pg_temp.c('wb_entities','contact') AND pg_temp.k('wb_items','wb_items_client_status_kind')
       AND pg_temp.f('wb_items_client_rule'),
       'شغّل migrations/v6_29_structure_clients.sql'),
+  (33, 'v6.30', 'مزامنة المخطِّط (نسخة الخطط والمؤقت)',
+      pg_temp.t('wb_plans') AND pg_temp.t('wb_plan_sync') AND pg_temp.f('wb_list_plans')
+      AND pg_temp.f('wb_planner_sync_secret')
+      AND to_regclass('cron.job') IS NOT NULL
+      AND coalesce((xpath('/row/ok/text()', query_to_xml(
+        'SELECT count(*) > 0 AS ok FROM cron.job WHERE jobname = ''wb-planner-sync''', false, true, '')))[1]::text = 'true', false),
+      'انشر دالة planner-sync ثم شغّل migrations/v6_30_planner_sync.sql (docs/PLANNER_SYNC.md)'),
+  (34, 'v6.30', 'آخر مزامنة ناجحة خلال يوم',
+      to_regclass('public.wb_plan_sync') IS NOT NULL
+      AND coalesce((xpath('/row/ok/text()', query_to_xml(
+        'SELECT coalesce(last_ok > now() - interval ''1 day'', false) AS ok FROM public.wb_plan_sync WHERE id = 1', false, true, '')))[1]::text = 'true', false),
+      'افتح «⟳ حدّث الآن» في صفحة أي مشروع، أو راجع SELECT * FROM wb_plan_sync'),
 
   -- ─── إعدادات الإطلاق ───
   (40, 'إطلاق', 'RLS مفعّل على كل جداول الورشة',

@@ -60,6 +60,7 @@ export async function resolvePendingPlans(store) {
   resolving = true;
   let linked = 0;
   try {
+    await syncPlansNow(store, { quiet: true });   /* v6.30: الخطة الجديدة في المخطِّط تصل أولاً */
     const plans = await store.adapter.listPlans();
     const taken = new Set();
     for (const tb of ['projects', 'initiatives', 'products']) {
@@ -89,6 +90,63 @@ export async function resolvePendingPlans(store) {
   return linked;
 }
 
+/* ─── المزامنة مع المخطِّط (v6.30) ─────────────────────────────
+   المخطِّط على قاعدة أخرى؛ دالة planner-sync تنسخ خططه إلى wb_plans كل 15 دقيقة،
+   وهنا زر «حدّث الآن» وسطر يقول متى كانت آخر مزامنة. */
+export function agoAr(iso, now = Date.now()) {
+  const m = Math.max(0, Math.round((now - Date.parse(iso)) / 60000));
+  if (!Number.isFinite(m)) return '';
+  if (m < 1) return 'الآن';
+  if (m === 1) return 'قبل دقيقة';
+  if (m === 2) return 'قبل دقيقتين';
+  if (m < 60) return `قبل ${m} ${m <= 10 ? 'دقائق' : 'دقيقة'}`;
+  const h = Math.round(m / 60);
+  if (h === 1) return 'قبل ساعة';
+  if (h === 2) return 'قبل ساعتين';
+  if (h < 24) return `قبل ${h} ${h <= 10 ? 'ساعات' : 'ساعة'}`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'قبل يوم' : d === 2 ? 'قبل يومين' : `قبل ${d} ${d <= 10 ? 'أيام' : 'يوماً'}`;
+}
+
+let syncing = null;
+/* مزامنة الآن (تُدمج الطلبات المتزامنة في طلب واحد). تعيد true إن تغيّر شيء */
+export async function syncPlansNow(store, { quiet = false } = {}) {
+  if (!store.adapter.syncPlans) return false;
+  if (syncing) return syncing;
+  syncing = (async () => {
+    try {
+      const r = await store.adapter.syncPlans('now');
+      if (!quiet) toastSuccess(r.throttled ? 'حُدِّثت للتو' : `حُدِّثت ${r.plans} خطة${r.changed ? `، تغيّر منها ${r.changed}` : ''}`);
+      if (r.changed) { await store.loadPlans(); window.dispatchEvent(new Event('manzuma:plans-changed')); }
+      return !!r.changed;
+    } catch (e) {
+      if (!quiet) toastError(e.message || 'تعذّرت المزامنة');
+      return false;
+    } finally { syncing = null; }
+  })();
+  return syncing;
+}
+
+/* سطر الحال وزر التحديث؛ يُحقن أعلى قسم الخطة */
+export async function renderSyncBar(el, store, onSynced) {
+  if (!store.adapter.getPlanSync) { el.remove(); return; }
+  const st = await store.adapter.getPlanSync();
+  if (!st) { el.innerHTML = '<span class="ps-note">المزامنة مع المخطِّط لم تُفعَّل بعد (v6_30_planner_sync.sql)</span>'; return; }
+  const stale = !st.last_ok || Date.now() - Date.parse(st.last_ok) > 86400000;
+  const bad = st.ok === false;
+  el.className = 'plan-sync' + (bad ? ' bad' : stale ? ' stale' : '');
+  el.innerHTML = `
+    <span class="ps-note" role="status">${bad ? '⚠ ' + escapeText(st.detail || 'فشلت آخر مزامنة')
+      : st.last_ok ? `حُدِّث من المخطِّط ${agoAr(st.last_ok)}${stale ? ' · قديم' : ''}` : 'لم تتم أي مزامنة بعد'}</span>
+    <button class="btn sm ghost" data-sync aria-label="حدّث الخطط من المخطِّط الآن">⟳ حدّث الآن</button>`;
+  el.querySelector('[data-sync]').addEventListener('click', async (e) => {
+    e.target.disabled = true; e.target.textContent = '⟳ جارٍ التحديث…';
+    const changed = await syncPlansNow(store);
+    await renderSyncBar(el, store, onSynced);
+    if (onSynced) onSynced(changed);
+  });
+}
+
 /* ── فتح المخطط في تبويب جديد ── */
 export function openInPlanner(planId) {
   const url = planId ? `${PLANNER_URL}#project=${encodeURIComponent(planId)}` : PLANNER_URL;
@@ -98,6 +156,9 @@ export function openInPlanner(planId) {
 /* ── نافذة ربط خطة بعنصر ── */
 export async function openLinkPlanModal(store, item, onDone) {
   let plans = [];
+  /* v6.30: نسخة الخطط قد تكون أقدم من خطة أُنشئت للتو؛ نحدّثها أولاً بهدوء */
+  const st = await store.adapter.getPlanSync?.().catch(() => null);
+  if (st && (!st.last_ok || Date.now() - Date.parse(st.last_ok) > 60000)) await syncPlansNow(store, { quiet: true });
   try { plans = await store.adapter.listPlans(); }
   catch (e) { toastError('تعذّر جلب الخطط: ' + e.message); return; }
 
@@ -121,7 +182,7 @@ export async function openLinkPlanModal(store, item, onDone) {
       { name: 'plan_id', label: 'اختر الخطة', type: 'select',
         value: item.planner_project_id || '',
         options: opts,
-        help: 'الخطط تُجلب تلقائياً من مُخطِّط بصيرة المتصل بنفس القاعدة.' }
+        help: 'الخطط تُنسخ من مُخطِّط بصيرة كل 15 دقيقة، وحُدِّثت قبل فتح هذه النافذة.' }
     ],
     confirmLabel: '🔗 ربط',
     confirm: async (data) => {
@@ -141,6 +202,12 @@ export async function openLinkPlanModal(store, item, onDone) {
 
 /* ── عرض الخطة للقراءة (يُحقن في صفحة المشروع/العنصر) ── */
 export async function renderPlanView(container, store, item) {
+  const withBar = () => {
+    const bar = document.createElement('div');
+    bar.className = 'plan-sync';
+    container.prepend(bar);
+    renderSyncBar(bar, store, (changed) => { if (changed) renderPlanView(container, store, item); });
+  };
   if (!item.planner_project_id) {
     container.innerHTML = `
       <div class="plan-empty">
@@ -155,6 +222,7 @@ export async function renderPlanView(container, store, item) {
     });
     container.querySelector('#plan-link-btn')?.addEventListener('click', () =>
       openLinkPlanModal(store, item, () => renderPlanView(container, store, item)));
+    withBar();
     return;
   }
 
@@ -162,10 +230,13 @@ export async function renderPlanView(container, store, item) {
 
   let plan;
   try { plan = await store.adapter.getPlan(item.planner_project_id); }
-  catch { container.innerHTML = '<div class="plan-error">تعذّر تحميل الخطة</div>'; return; }
+  catch { container.innerHTML = '<div class="plan-error">تعذّر تحميل الخطة</div>'; withBar(); return; }
 
   if (!plan || !plan.tasks?.length) {
-    container.innerHTML = '<div class="plan-empty"><span>📋</span> الخطة فارغة — أضف مهاماً في المخطط</div>';
+    container.innerHTML = plan
+      ? '<div class="plan-empty"><span>📋</span> الخطة فارغة — أضف مهاماً في المخطط</div>'
+      : '<div class="plan-empty"><span>📋</span> الخطة المربوطة لم تصل بعد من المخطِّط. اضغط «حدّث الآن»</div>';
+    withBar();
     return;
   }
 
@@ -192,7 +263,7 @@ export async function renderPlanView(container, store, item) {
     </div>`;
   };
 
-  const summaryPct = Math.round(
+  const summaryPct = Number.isFinite(Number(plan.overall_pct)) ? Math.round(plan.overall_pct) : Math.round(
     tasks.filter(t => !t.milestone && t.level === 0)
          .reduce((s,t) => s + (t.percent||0), 0) /
     Math.max(1, tasks.filter(t => !t.milestone && t.level === 0).length)
@@ -201,7 +272,7 @@ export async function renderPlanView(container, store, item) {
   container.innerHTML = `
     <div class="plan-header">
       <span class="plan-title">📋 ${escapeText(plan.name || 'الخطة')}</span>
-      <span class="plan-meta tnum">${tasks.length} مهمة · ${summaryPct}% إنجاز</span>
+      <span class="plan-meta tnum">${plan.task_count || tasks.length} مهمة · ${summaryPct}% إنجاز${plan.dates === 'summary' ? ' · المراحل من ملخص المخطِّط' : plan.dates === 'computed' ? ' · تواريخ تقديرية' : ''}</span>
       <span class="plan-actions">
         <button class="btn sm" id="plan-open">🔗 فتح في المخطط</button>
         ${store.canWrite ? '<button class="btn sm" id="plan-relink">⚙ تغيير الخطة</button>' : ''}
@@ -239,6 +310,7 @@ export async function renderPlanView(container, store, item) {
     </div>
   `;
 
+  withBar();
   container.querySelector('#plan-open')?.addEventListener('click', () =>
     openInPlanner(item.planner_project_id));
   container.querySelector('#plan-relink')?.addEventListener('click', () =>
