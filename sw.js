@@ -8,7 +8,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.40.0';
+const VERSION = '6.41.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -51,6 +51,7 @@ const ASSETS = [
   '/js/components/meeting-mode.js',
   '/js/components/modal.js',
   '/js/components/passkeys.js',
+  '/js/components/plan-editor.js',
   '/js/components/plan-status.js',
   '/js/components/planner-view.js',
   '/js/components/quick-create.js',
@@ -75,8 +76,15 @@ const ASSETS = [
   '/js/orbit-config.js',
   '/js/orbit-model.js',
   '/js/plan-normalize.js',
+  '/js/plan-ops.js',
   '/js/plan-phases.js',
   '/js/plan-pick.js',
+  '/js/planner-engine/activity.js',
+  '/js/planner-engine/ids.js',
+  '/js/planner-engine/links.js',
+  '/js/planner-engine/planSummary.js',
+  '/js/planner-engine/progress.js',
+  '/js/planner-engine/scheduler.js',
   '/js/report-model.js',
   '/js/roadmap-model.js',
   '/js/schema.js',
