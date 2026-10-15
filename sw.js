@@ -4,11 +4,13 @@
  *
  * • ملفات المنصة: الشبكة أولاً (التحديث يصل فوراً)، والنسخة المخزنة عند الانقطاع.
  * • المكتبات من esm.sh والخطوط: المخزن أولاً (روابطها مثبّتة الإصدار فلا تتغير).
+ * • v6.43.1: مكتبة Supabase محلية ضمن ASSETS؛ التثبيت يتجاوز مخزن HTTP (cache: reload) فلا تُخزَّن نسخة قديمة
+ *   باسم الإصدار الجديد، ولا يُخزَّن رد فاشل أو معاد توجيهه، والصفحة تُبلَّغ حين يتولى إصدار أحدث.
  * • طلبات Supabase لا تُعترض ولا تُخزَّن أبداً: البيانات دون اتصال تأتي من offline.js
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.43.0';
+const VERSION = '6.43.1';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -98,6 +100,7 @@ const ASSETS = [
   '/js/tasks-model.js',
   '/js/today-model.js',
   '/js/utils.js',
+  '/js/vendor/supabase-js-2.117.2.js',
   '/js/views/archive.js',
   '/js/views/bigtree.js',
   '/js/views/brands.js',
@@ -119,7 +122,9 @@ const ASSETS = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE)
+    .then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (e) => {
@@ -135,7 +140,7 @@ self.addEventListener('fetch', (e) => {
 
   if (url.origin === self.location.origin) {
     e.respondWith(fetch(req).then(res => {
-      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      if (res.ok && !res.redirected && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
       return res;
     }).catch(async () => (await caches.match(req, { ignoreSearch: true }))
       || (req.mode === 'navigate' ? caches.match('/') : Response.error())));
@@ -147,7 +152,7 @@ self.addEventListener('fetch', (e) => {
       const hit = await c.match(req);
       if (hit) return hit;
       const res = await fetch(req);
-      if (res.ok || res.type === 'opaque') c.put(req, res.clone());
+      if (res.ok || (res.type === 'opaque' && /fonts\./.test(url.hostname))) c.put(req, res.clone());
       return res;
     }));
   }

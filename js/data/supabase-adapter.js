@@ -24,7 +24,11 @@
 import { DataAdapter } from './adapter.js';
 import { SUPABASE } from '../../config.js';
 
-const SUPABASE_ESM = 'https://esm.sh/@supabase/supabase-js@2.117.2';   /* v6.18: مفاتيح المرور تتطلب ≥ 2.105 */
+/* v6.18: مفاتيح المرور تتطلب ≥ 2.105.
+   v6.43.1: المكتبة مجمّعة محلياً (js/vendor) ومخزنة مع ملفات المنصة، فلا يتوقف الإقلاع على esm.sh؛
+   esm.sh احتياط فقط إن تعذّر الملف المحلي. */
+const SUPABASE_LOCAL = '../vendor/supabase-js-2.117.2.js';
+const SUPABASE_ESM = 'https://esm.sh/@supabase/supabase-js@2.117.2';
 
 /* In-app table → DB table (1:1 tables) */
 const TBL = {
@@ -55,7 +59,9 @@ export class SupabaseAdapter extends DataAdapter {
   }
 
   async init() {
-    const mod = await import(SUPABASE_ESM);
+    let mod;
+    try { mod = await import(SUPABASE_LOCAL); }
+    catch (e) { console.warn('local supabase-js failed, using esm.sh:', e.message); mod = await import(SUPABASE_ESM); }
     this.client = mod.createClient(SUPABASE.url, SUPABASE.anon, {
       auth: { persistSession: true, autoRefreshToken: true }
     });

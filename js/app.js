@@ -46,7 +46,7 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, isHubTab } from './nav-model.js';
 import { openGuide } from './components/guide.js';
 import { openStructure } from './components/structure.js';
-import { saveSnapshot, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
+import { autoSnapshot, persistStorage, stampAr, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
 import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
@@ -702,10 +702,10 @@ async function offlineBoot(appRoot, snap, reason = '') {
   const serverDown = navigator.onLine;   /* الشبكة سليمة: العطل في التحميل من الخادم لا في الاتصال */
   if (serverDown) setConn('error', 'تعذّر التحميل · للقراءة');
   bar.innerHTML = serverDown
-    ? `<b>تعذّر التحميل من الخادم</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}. التعديل متوقف، ونعيد المحاولة تلقائياً.
+    ? `<b>تعذّر التحميل من الخادم</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}${stampAr(snap.at) ? ` (${escape(stampAr(snap.at))})` : ''}. التعديل متوقف، ونعيد المحاولة تلقائياً.
        ${reason ? `<code class="offline-reason" dir="ltr">${escape(String(reason).slice(0, 240))}</code>` : ''}
        <button class="btn sm" type="button">⟳ أعد المحاولة</button>`
-    : `<b>دون اتصال</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}. التعديل متوقف حتى يعود الاتصال.
+    : `<b>دون اتصال</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}${stampAr(snap.at) ? ` (${escape(stampAr(snap.at))})` : ''}. التعديل متوقف حتى يعود الاتصال.
        <button class="btn sm" type="button">⟳ أعد المحاولة</button>`;
   bar.querySelector('button').addEventListener('click', () => location.reload());
   document.querySelector('.shell')?.prepend(bar);
@@ -737,7 +737,25 @@ const pause = (ms) => new Promise(r => setTimeout(r, ms));
 function registerServiceWorker() {
   if (!('serviceWorker' in navigator) || BACKEND !== 'supabase') return;
   if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
-  navigator.serviceWorker.register('/sw.js').catch(e => console.warn('sw:', e.message));
+  /* v6.43.1: إصدار جديد يتولى والتبويب مفتوح → شريط هادئ «تحديث جاهز» بدل خليط من ملفات إصدارين */
+  const hadController = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) showUpdateBar(); });
+  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(reg => {
+    /* التبويب المفتوح طويلاً يكتشف النشر الجديد عند العودة إليه، وكل ساعة */
+    const check = () => { if (!document.hidden && navigator.onLine) reg.update().catch(() => {}); };
+    document.addEventListener('visibilitychange', check);
+    setInterval(check, 3600000);
+  }).catch(e => console.warn('sw:', e.message));
+}
+function showUpdateBar() {
+  if (document.querySelector('.update-bar')) return;
+  const bar = document.createElement('div');
+  bar.className = 'offline-bar update-bar';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = `<b>تحديث جديد للمنصة جاهز</b> حدّث الصفحة لتعمل بالإصدار الأحدث. ما حفظته لن يضيع.
+    <button class="btn sm" type="button">⟳ حدّث الآن</button>`;
+  bar.querySelector('button').addEventListener('click', () => location.reload());
+  document.querySelector('.shell')?.prepend(bar);
 }
 
 async function boot() {
@@ -878,12 +896,10 @@ async function boot() {
   router.init(appRoot);
   initCommandPalette(store, router);
 
-  /* v6.32: نسخة للقراءة دون اتصال: بعد الإقلاع (ومعها الخطط)، وعند مغادرة التبويب، وكل 5 دقائق */
+  /* v6.32: نسخة للقراءة دون اتصال. v6.43.1: تُحفظ بعد كل تغيير، وعند مغادرة التبويب، وكل 5 دقائق */
   if (BACKEND === 'supabase' && auth?.user) {
-    const snap = () => saveSnapshot(store, auth);
-    setTimeout(snap, 4000);
-    setInterval(() => { if (!document.hidden) snap(); }, 300000);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) snap(); });
+    autoSnapshot(store, auth);
+    persistStorage();
   }
 
   /* v6.6: ربط الخطط المنشأة في المخطِّط تلقائياً عند الإقلاع وعند العودة للتبويب */
