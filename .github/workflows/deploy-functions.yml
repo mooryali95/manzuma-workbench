@@ -35,9 +35,11 @@ jobs:
         run: supabase functions deploy planner-sync --no-verify-jwt --project-ref "$PROJECT_REF"
       - name: نشر brief-mailer (الموجز بالبريد)
         run: supabase functions deploy brief-mailer --no-verify-jwt --project-ref "$PROJECT_REF"
-      - name: التحقق من أن الدالتين تعملان
+      - name: نشر plan-edit (تعديل الخطة من اللوحة)
+        run: supabase functions deploy plan-edit --no-verify-jwt --project-ref "$PROJECT_REF"
+      - name: التحقق من أن الدوال تعمل
         run: |
-          for f in planner-sync brief-mailer; do
+          for f in planner-sync brief-mailer plan-edit; do
             code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "https://$PROJECT_REF.supabase.co/functions/v1/$f")
             echo "$f → $code"
             if [ "$code" = "404" ]; then echo "::error::$f لم تُنشر"; exit 1; fi
