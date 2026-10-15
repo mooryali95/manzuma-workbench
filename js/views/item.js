@@ -58,12 +58,7 @@ export function renderItem(root, store, router, params = {}) {
   const stIdx = Math.max(0, ORBIT.stages.findIndex(s => s.key === stage));
 
   /* ─── المسار ─── */
-  const bc = document.createElement('nav');
-  bc.className = 'breadcrumb it-bc';
-  bc.setAttribute('aria-label', 'المسار');
-  bc.innerHTML = [...ctx.path.map(p => `<a href="${attr(p.href)}">${esc(p.label)}</a>`), `<span class="current">${esc(ctx.title)}</span>`]
-    .join('<span class="sep" aria-hidden="true">›</span>');
-  root.appendChild(bc);
+  root.appendChild(pathBar(ctx.path, { level: kind, label: ctx.title }));
 
   /* ─── الواجهة ─── */
   const hero = document.createElement('header');
@@ -227,12 +222,7 @@ export function renderConcept(root, store, router, params = {}) {
   const pcts = works.map(w => store.planOf(w)?.overall_pct).filter(v => Number.isFinite(Number(v)));
   const pct = pcts.length ? Math.round(pcts.reduce((a, b) => a + Number(b), 0) / pcts.length) : null;
 
-  const bc = document.createElement('nav');
-  bc.className = 'breadcrumb it-bc';
-  bc.setAttribute('aria-label', 'المسار');
-  bc.innerHTML = [...ctx.path.map(p => `<a href="${attr(p.href)}">${esc(p.label)}</a>`), `<span class="current">${esc(concept.name)}</span>`]
-    .join('<span class="sep" aria-hidden="true">›</span>');
-  root.appendChild(bc);
+  root.appendChild(pathBar(ctx.path, { level: 'concept', label: concept.name }));
 
   const hero = document.createElement('header');
   hero.className = 'it-hero';
@@ -313,4 +303,26 @@ function productsHtml(store, products, canWrite) {
       <span class="sx-card-p">${v === null ? '<span class="it-muted">لا خطط بعد</span>' : `<span class="bt-pbar"><i style="width:${v}%"></i></span> <span class="tnum">${v}%</span>`}</span>
     </a>`;
   }).join('')}</div>`;
+}
+
+/* v6.37: شريط الهيكل: كل حلقة باسم مستواها وأيقونته، فيُقرأ المسار هيكلاً لا روابط متتابعة */
+const LEVEL_UI = {
+  council:    { icon: '🏛', ar: 'المجلس' },
+  portfolio:  { icon: '🗂', ar: 'المحفظة' },
+  concept:    { icon: '💡', ar: 'المفهوم' },
+  product:    { icon: '📦', ar: 'المنتج' },
+  initiative: { icon: '🚀', ar: 'المبادرة' },
+  project:    { icon: '🏗', ar: 'المشروع' }
+};
+function pathBar(path, current) {
+  const nav = document.createElement('nav');
+  nav.className = 'it-path';
+  nav.setAttribute('aria-label', 'موقعه في الهيكل');
+  const seg = (p, here) => {
+    const L = LEVEL_UI[p.level] || { icon: '•', ar: '' };
+    const inner = `<span class="it-path-lv"><span aria-hidden="true">${L.icon}</span> ${L.ar}</span><span class="it-path-nm">${esc(p.label)}</span>`;
+    return here ? `<li class="is-here" aria-current="page">${inner}</li>` : `<li><a href="${attr(p.href)}">${inner}</a></li>`;
+  };
+  nav.innerHTML = `<ol>${[...path.map(p => seg(p, false)), seg(current, true)].join('')}</ol>`;
+  return nav;
 }
