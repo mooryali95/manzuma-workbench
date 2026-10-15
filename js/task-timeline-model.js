@@ -93,23 +93,99 @@ export function patchFor(next, hasStart) {
   return { start_date: next.start < next.end ? next.start : null, due_date: next.end };
 }
 
-/* المجموعات: المجلس، ثم المكتب الأم وصندوق الالتقاط. داخلها بالبداية ثم الأولوية ثم العنوان. */
-export function timelineGroups(tasks, { councilOf, councils = [] } = {}) {
+/* ─── الفلترة الزمنية والتجميع والترتيب (v6.47) ─────────────────── */
+
+/* فترات سريعة: الأسبوع يبدأ الأحد. null = كل الفترات */
+export const PERIODS = {
+  '':      { label: 'كل الفترات' },
+  week:    { label: 'هذا الأسبوع' },
+  next14:  { label: 'أسبوعان' },
+  month:   { label: 'هذا الشهر' },
+  next30:  { label: '٣٠ يوماً' },
+  quarter: { label: 'هذا الربع' }
+};
+export const periodOf = (k) => (k && PERIODS[k] ? k : '');
+
+export function periodRange(key, today) {
+  const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)) - 1;
+  const iso = (Y, M, D) => toIso(Date.UTC(Y, M, D));
+  if (key === 'week') { const s = addDays(today, -weekday(today)); return { start: s, end: addDays(s, 6) }; }
+  if (key === 'next14') return { start: today, end: addDays(today, 13) };
+  if (key === 'month') return { start: iso(y, m, 1), end: iso(y, m + 1, 0) };
+  if (key === 'next30') return { start: today, end: addDays(today, 29) };
+  if (key === 'quarter') { const q = Math.floor(m / 3) * 3; return { start: iso(y, q, 1), end: iso(y, q + 3, 0) }; }
+  return null;
+}
+
+/* المهمة داخل الفترة إن تقاطع امتدادها معها (لا إن وقع موعدها فيها فقط) */
+export const overlaps = (span, r) => !r || (!!span && span.start <= r.end && span.end >= r.start);
+
+/* المحور مضبوطاً على فترة: هامش صغير، ومحاذاة للأحد أو أول الشهر */
+export function fitRange(r, zoom) {
+  if (zoom === 'month') {
+    const from = r.start.slice(0, 8) + '01';
+    const m = new Date(toMs(r.end.slice(0, 8) + '01'));
+    const to = toIso(Date.UTC(m.getUTCFullYear(), m.getUTCMonth() + 1, 0));
+    return { from, days: diffDays(from, to) + 1 };
+  }
+  const from = addDays(r.start, -weekday(r.start));
+  const to = addDays(r.end, 6 - weekday(r.end) + (zoom === 'day' ? 0 : 7));
+  return { from, days: diffDays(from, to) + 1 };
+}
+
+export const GROUP_BY = { council: 'المجلس', assignee: 'المسؤول', priority: 'الأولوية', link: 'الجهة', none: 'بلا تجميع' };
+export const SORT_BY = { start: 'البداية', due: 'الموعد', priority: 'الأولوية', title: 'العنوان' };
+export const groupOf = (k) => (GROUP_BY[k] ? k : 'council');
+export const sortOf = (k) => (SORT_BY[k] ? k : 'start');
+
+const PR_LABEL = { 3: 'عاجلة', 2: 'مهمة', 1: 'عادية' };
+const pr = (t) => Number(t.priority) || 2;
+
+export function sorter(by) {
+  const s = (t) => spanOf(t);
+  const title = (a, b) => String(a.title).localeCompare(String(b.title), 'ar');
+  if (by === 'due') return (a, b) => s(a).end.localeCompare(s(b).end) || pr(b) - pr(a) || title(a, b);
+  if (by === 'priority') return (a, b) => pr(b) - pr(a) || s(a).start.localeCompare(s(b).start) || title(a, b);
+  if (by === 'title') return title;
+  return (a, b) => s(a).start.localeCompare(s(b).start) || pr(b) - pr(a) || s(a).end.localeCompare(s(b).end) || title(a, b);
+}
+
+/* المجموعات. ctx: { councilOf, councils, linkOf(t) → { key, label, icon } }.
+   كل مجموعة تحمل امتدادها الكلي (أول بداية ← آخر موعد) لشريط الملخّص. */
+export function timelineGroups(tasks, { councilOf, councils = [], linkOf, by = 'council', sort = 'start' } = {}) {
   const dated = [], undated = [];
   for (const t of tasks || []) (spanOf(t) ? dated : undated).push(t);
+  const meta = new Map();
+  const keyOf = (t) => {
+    if (by === 'none') return ['_all', 'كل المهام', '▤', 0];
+    if (by === 'priority') { const p = pr(t); return ['p' + p, PR_LABEL[p], p === 3 ? '▲' : p === 1 ? '▽' : '◆', 4 - p]; }
+    if (by === 'assignee') return t.assignee ? ['a:' + t.assignee, t.assignee, '👤', 1] : ['_me', 'أنا', '★', 0];
+    if (by === 'link') {
+      const l = t.link_level ? linkOf?.(t) : null;
+      return l ? ['l:' + l.key, l.label, l.icon || '●', 1] : ['_inbox', 'صندوق الالتقاط', '☐', 9];
+    }
+    if (!t.link_level) return ['_inbox', 'صندوق الالتقاط', '☐', 999];
+    const c = councilOf?.(t);
+    const i = councils.findIndex(x => x.id === c);
+    return c && i > -1 ? [c, councils[i].name_ar, councils[i].icon || '◼', i] : ['_cmo', 'المكتب الأم', '★', 998];
+  };
   const byKey = new Map();
-  const keyOf = (t) => (!t.link_level ? '_inbox' : councilOf?.(t) || '_cmo');
-  for (const t of dated) { const k = keyOf(t); (byKey.get(k) || byKey.set(k, []).get(k)).push(t); }
-  const pr = (t) => Number(t.priority) || 2;
-  const sort = (a, b) => spanOf(a).start.localeCompare(spanOf(b).start) || pr(b) - pr(a)
-    || spanOf(a).end.localeCompare(spanOf(b).end) || String(a.title).localeCompare(String(b.title), 'ar');
-  const order = [...councils.map(c => c.id), '_cmo', '_inbox'];
-  const label = (k) => k === '_cmo' ? 'المكتب الأم' : k === '_inbox' ? 'صندوق الالتقاط'
-    : (councils.find(c => c.id === k)?.name_ar || 'مجلس');
+  for (const t of dated) {
+    const [k, label, icon, rank] = keyOf(t);
+    if (!byKey.has(k)) { byKey.set(k, []); meta.set(k, { label, icon, rank }); }
+    byKey.get(k).push(t);
+  }
+  const cmp = sorter(sort);
   const groups = [...byKey.keys()]
-    .sort((a, b) => (order.indexOf(a) + 1 || 99) - (order.indexOf(b) + 1 || 99))
-    .map(k => ({ key: k, label: label(k), icon: councils.find(c => c.id === k)?.icon || (k === '_inbox' ? '☐' : k === '_cmo' ? '★' : '◼'),
-      tasks: byKey.get(k).sort(sort) }));
+    .sort((a, b) => meta.get(a).rank - meta.get(b).rank || String(meta.get(a).label).localeCompare(String(meta.get(b).label), 'ar'))
+    .map(k => {
+      const list = byKey.get(k).sort(cmp);
+      const sp = list.map(spanOf);
+      return { key: k, ...meta.get(k), tasks: list,
+        start: sp.reduce((m, x) => x.start < m ? x.start : m, sp[0].start),
+        end: sp.reduce((m, x) => x.end > m ? x.end : m, sp[0].end),
+        urgent: list.filter(t => pr(t) === 3).length };
+    });
   const prU = (a, b) => pr(b) - pr(a) || String(b.created_at).localeCompare(String(a.created_at));
   return { groups, undated: undated.sort(prU) };
 }

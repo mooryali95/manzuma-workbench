@@ -5,20 +5,41 @@
  *  - اسحب مهمة «بلا موعد» من الدُرج إلى يومها لتُجدول
  *  - لوحة المفاتيح: ←/→ يوم، Ctrl أسبوع، Shift الموعد، Alt البداية؛ Enter للتفاصيل
  *  - تكبير يوم · أسبوع · شهر، وزر «اليوم»، وتراجع بعد كل نقل
+ *  - v6.47: فترات سريعة (المحور ينضبط عليها)، تجميع وترتيب، طيّ المجموعات بشريط ملخّص،
+ *    كثافة مريحة/مضغوطة، و«التركيز» يُبقي غير المطابق باهتاً بدل إخفائه، وانتقال سلس بين الحالات
  * المهمة تبقى مهمة: الشريط بلون أولويتها، بلا حكم تأخر أو صحة.
  */
 
-import { spanOf, axisRange, axisTicks, applyDrag, patchFor, timelineGroups, addDays, diffDays, fmtDay, ZOOM, zoomOf } from '../task-timeline-model.js';
+import {
+  spanOf, axisRange, axisTicks, applyDrag, patchFor, timelineGroups, addDays, diffDays, fmtDay, ZOOM, zoomOf,
+  PERIODS, periodOf, periodRange, overlaps, fitRange, GROUP_BY, SORT_BY, groupOf, sortOf
+} from '../task-timeline-model.js';
 import { LEVEL, taskKey, pathOf, nodeLabel, todayISO, PRIORITY, RECUR } from '../tasks-model.js';
 import { wireTimelineDrag } from '../components/timeline-drag.js';
 import { toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
-const ZKEY = 'tk_tl_zoom';
-const tl = {
-  zoom: (() => { try { return zoomOf(localStorage.getItem(ZKEY)); } catch { return 'week'; } })(),
-  scroll: null, focusId: null, drag: null, keyTimer: 0, keyPending: null
-};
+/* تفضيلات العرض تُتذكّر على الجهاز */
+const PKEY = 'tk_tl';
+const prefs = (() => {
+  let p = {};
+  try { p = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch { /* محجوب */ }
+  try { p.zoom ??= localStorage.getItem('tk_tl_zoom'); } catch { /* v6.44 */ }
+  return { zoom: zoomOf(p.zoom), period: periodOf(p.period), group: groupOf(p.group), sort: sortOf(p.sort),
+    dense: !!p.dense, focus: p.focus !== false, collapsed: p.collapsed && typeof p.collapsed === 'object' ? p.collapsed : {} };
+})();
+const savePrefs = () => { try { localStorage.setItem(PKEY, JSON.stringify(prefs)); } catch { /* يبقى للجلسة */ } };
+const tl = { scroll: null, focusId: null, drag: null, keyTimer: 0, keyPending: null };
+
+/* انتقال سلس بين حالات العرض حيث يدعمه المتصفح، ودونه تبديل مباشر */
+export function smoothly(fn) {
+  const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!document.startViewTransition || calm) return fn();
+  document.documentElement.classList.add('tl-vt');
+  const vt = document.startViewTransition(fn);
+  vt.finished.finally(() => document.documentElement.classList.remove('tl-vt'));
+}
+const vtName = (id) => 'tlb-' + String(id).replace(/[^a-zA-Z0-9_-]/g, '_');
 
 const nights = (n) => n === 1 ? 'يوم واحد' : n === 2 ? 'يومان' : n <= 10 ? `${n} أيام` : `${n} يوماً`;
 
@@ -30,22 +51,41 @@ function shortPath(store, t) {
   return last ? `${LEVEL[last.kind]?.icon || ''} ${esc(p.slice(-2).map(nodeLabel).join(' › '))}` : '';
 }
 
-export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, complete }) {
+/* tasks: مهام النطاق قبل الفلاتر؛ match: شرط الفلاتر (أو null). «التركيز» يرسم غير المطابق باهتاً. */
+export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, complete, match = null, clearFilters }) {
   tl.drag?.destroy(); tl.drag = null;
   const hasStart = !!store.taskStartEnabled;
   const today = todayISO();
-  const zoom = tl.zoom;
+  const zoom = prefs.zoom;
   const px = ZOOM[zoom].px;
-  const open = tasks.filter(t => !t.done);
-  const { groups, undated } = timelineGroups(open, { councilOf: ctx.councilOf, councils: store.councils });
+  const period = periodRange(prefs.period, today);
+  const scopedOpen = tasks.filter(t => !t.done);
+  const focusMode = !!match && prefs.focus;
+  const isMatch = (t) => !match || match(t);
+  const open = focusMode ? scopedOpen : scopedOpen.filter(isMatch);
+  const inPeriod = open.filter(t => !spanOf(t) || overlaps(spanOf(t), period));
+  const linkOf = (t) => {
+    const k = taskKey(t); const p = k ? pathOf(store.hierarchy.nodes, k) : [];
+    const last = p[p.length - 1];
+    return last ? { key: last.key, label: nodeLabel(last), icon: LEVEL[last.kind]?.icon } : null;
+  };
+  const { groups, undated: undatedAll } = timelineGroups(inPeriod, { councilOf: ctx.councilOf, councils: store.councils, linkOf,
+    by: prefs.group, sort: prefs.sort });
+  const undated = undatedAll.filter(isMatch);   /* الدُرج يعرض المطابق فقط */
+  const collapsed = new Set(prefs.collapsed[prefs.group] || []);
   const spans = groups.flatMap(g => g.tasks.map(spanOf));
-  const { from, days } = axisRange(spans, zoom, today);
+  const fit = period ? fitRange(period, zoom) : axisRange(spans, zoom, today);
+  /* المحور يملأ عرض الحاوية دائماً، فلا يبقى فراغ أبيض بعد آخر يوم */
+  const from = fit.from, days = Math.max(fit.days, Math.ceil(Math.max(0, (host.clientWidth || 900) - 270) / px) + 1);
   const { top, bottom } = axisTicks(from, days, zoom);
   const W = days * px;
   const at = (iso) => diffDays(from, iso) * px;
   const byId = new Map(open.map(t => [String(t.id), t]));
   const P = store.taskPriorityEnabled;
   const count = groups.reduce((s, g) => s + g.tasks.length, 0);
+  const shown = groups.reduce((s, g) => s + g.tasks.filter(isMatch).length, 0);
+  const datedAll = scopedOpen.filter(t => spanOf(t)).length;
+  const animate = count <= 160;   /* أسماء الانتقال لكل شريط: تُترك في القوائم الطويلة جداً */
 
   const barHtml = (t) => {
     const s = spanOf(t);
@@ -53,7 +93,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
     const tip = `${t.title} · ${s.days > 1 ? `${fmtDay(s.start)} ← ${fmtDay(s.end)} · ${nights(s.days)}` : fmtDay(s.end)}`;
     return `
       <div class="tl-bar p${pr}${s.days === 1 ? ' is-one' : ''}" role="button" tabindex="0" data-tl-bar="${attr(t.id)}"
-        style="inset-inline-start:${at(s.start)}px;width:${s.days * px}px" title="${attr(tip)}"
+        style="inset-inline-start:${at(s.start)}px;width:${s.days * px}px${animate ? `;view-transition-name:${vtName(t.id)}` : ''}" title="${attr(tip)}"
         aria-label="${attr(tip)}. اسحب أو استخدم الأسهم للتحريك${hasStart ? '، وShift أو Alt مع الأسهم لتغيير المدة' : ''}">
         ${hasStart ? '<span class="tl-h tl-h-s" data-tl-handle="start" aria-hidden="true"></span><span class="tl-h tl-h-e" data-tl-handle="end" aria-hidden="true"></span>' : ''}
       </div>
@@ -61,8 +101,8 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   };
 
   const rowHtml = (t) => `
-    <div class="tl-row" data-row="${attr(t.id)}">
-      <div class="tl-name">
+    <div class="tl-row${focusMode && !isMatch(t) ? ' is-dim' : ''}" data-row="${attr(t.id)}">
+      <div class="tl-name"${animate ? ` style="view-transition-name:${vtName(t.id)}-n"` : ''}>
         <input type="checkbox" class="tk-check" data-tl-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}">
         <div class="tl-txt">
           <span class="tl-nm">${P && Number(t.priority) === 3 ? '<b class="tl-urg" title="عاجلة">▲</b>' : ''}${esc(t.title)}</span>
@@ -72,21 +112,44 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
       <div class="tl-track" data-tl-track>${barHtml(t)}</div>
     </div>`;
 
+  const sel = (key, label, opts, cur) => `
+    <label class="tl-pick${cur !== Object.keys(opts)[0] ? ' on' : ''}"><span>${label}</span><b>${esc(opts[cur])}</b><i aria-hidden="true">▾</i>
+      <select data-tl-pref="${key}" aria-label="${attr(label)}">${Object.entries(opts).map(([k, l]) =>
+        `<option value="${k}"${k === cur ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`;
+  const allCollapsed = groups.length > 1 && groups.every(g => collapsed.has(g.key));
+
   host.innerHTML = `
-    <div class="tl-ctl">
-      <div class="tk-seg" role="group" aria-label="التكبير">
-        ${Object.entries(ZOOM).map(([k, z]) => `<button type="button" class="tk-seg-btn${k === zoom ? ' on' : ''}" data-tl-zoom="${k}" aria-pressed="${k === zoom}">${z.label}</button>`).join('')}
+    <div class="tl-ctl" role="toolbar" aria-label="أدوات الخط الزمني">
+      <div class="tl-periods" role="group" aria-label="الفترة">
+        ${Object.entries(PERIODS).map(([k, p]) => `<button type="button" class="tl-per${k === prefs.period ? ' on' : ''}" data-tl-period="${k}" aria-pressed="${k === prefs.period}">${esc(p.label)}</button>`).join('')}
       </div>
-      <button type="button" class="btn sm" id="tl-today">◎ اليوم</button>
-      <p class="tl-hint">${hasStart
-        ? 'اسحب الشريط لتحريك المهمة، وطرفيه لتغيير بدايتها أو موعدها.'
-        : 'اسحب الشريط لتغيير موعد المهمة. لإعطاء المهام مدة (بداية ونهاية) طبّق ترحيل <code>v6_44_task_start.sql</code>.'}</p>
+      <div class="tl-ctl-end">
+        <div class="tk-seg" role="group" aria-label="التكبير">
+          ${Object.entries(ZOOM).map(([k, z]) => `<button type="button" class="tk-seg-btn${k === zoom ? ' on' : ''}" data-tl-zoom="${k}" aria-pressed="${k === zoom}">${z.label}</button>`).join('')}
+        </div>
+        <button type="button" class="btn sm" id="tl-today">◎ اليوم</button>
+      </div>
     </div>
-    <div class="tl-layout">
+    <div class="tl-ctl2">
+      ${sel('group', 'تجميع', GROUP_BY, prefs.group)}
+      ${sel('sort', 'ترتيب', SORT_BY, prefs.sort)}
+      <button type="button" class="tl-tog${prefs.dense ? ' on' : ''}" data-tl-toggle="dense" aria-pressed="${prefs.dense}" title="كثافة الصفوف">☰ ${prefs.dense ? 'مضغوط' : 'مريح'}</button>
+      ${match ? `<button type="button" class="tl-tog${prefs.focus ? ' on' : ''}" data-tl-toggle="focus" aria-pressed="${prefs.focus}"
+        title="إبقاء ما لا يطابق الفلاتر باهتاً في مكانه بدل إخفائه">◉ التركيز</button>` : ''}
+      ${groups.length > 1 && prefs.group !== 'none' ? `<button type="button" class="tl-tog" data-tl-collapse-all>${allCollapsed ? '⊞ فتح الكل' : '⊟ طيّ الكل'}</button>` : ''}
+      <span class="tl-sum-txt" aria-live="polite">${
+        match || period ? `<b class="tnum">${shown}</b> من ${datedAll} مهمة${period ? ` · ${esc(PERIODS[prefs.period].label)}` : ''}${focusMode && shown < count ? ` · ${count - shown} باهتة` : ''}`
+          : `<b class="tnum">${count}</b> مهمة على الخط`}
+        ${period || match ? '<button type="button" class="fp-link" data-tl-reset>عرض الكل</button>' : ''}</span>
+    </div>
+    <p class="tl-hint">${hasStart
+      ? 'اسحب الشريط لتحريك المهمة، وطرفيه لتغيير بدايتها أو موعدها. الأسهم تحرّكها، وShift أو Alt معها يغيّران المدة.'
+      : 'اسحب الشريط لتغيير موعد المهمة. لإعطاء المهام مدة (بداية ونهاية) طبّق ترحيل <code>v6_44_task_start.sql</code>.'}</p>
+    <div class="tl-layout${prefs.dense ? ' is-dense' : ''}">
       <div class="tl-wrap" id="tl-wrap" tabindex="-1">
         <div class="tl-grid" style="--tw:${W}px">
           <div class="tl-head">
-            <div class="tl-name tl-corner">المهام<small>${count} على الخط${undated.length ? ` · ${undated.length} بلا موعد` : ''}</small></div>
+            <div class="tl-name tl-corner">${prefs.group === 'none' ? 'المهام' : `المهام حسب ${esc(GROUP_BY[prefs.group])}`}<small>${count} على الخط${undated.length ? ` · ${undated.length} بلا موعد` : ''}</small></div>
             <div class="tl-track tl-axis">
               <div class="tl-top">${top.map(x => `<span class="tl-tt" style="inset-inline-start:${x.at * px}px;width:${x.span * px}px"><em>${esc(x.label)}</em></span>`).join('')}</div>
               <div class="tl-bot">${bottom.map(x => `<span class="tl-bt${x.weekend ? ' we' : ''}${x.iso === today || (zoom !== 'day' && x.at <= diffDays(from, today) && diffDays(from, today) < x.at + x.span) ? ' now' : ''}${x.first ? ' y0' : ''}" style="inset-inline-start:${x.at * px}px;width:${x.span * px}px">${esc(x.label)}</span>`).join('')}</div>
@@ -94,18 +157,33 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
           </div>
           <div class="tl-body">
             <div class="tl-lines" aria-hidden="true">
+              ${period ? `<i class="tl-period" style="inset-inline-start:${at(period.start)}px;width:${(diffDays(period.start, period.end) + 1) * px}px"></i>` : ''}
               ${zoom === 'day' ? bottom.filter(x => x.weekend).map(x => `<i class="tl-we" style="inset-inline-start:${x.at * px}px;width:${px}px"></i>`).join('') : ''}
               ${(zoom === 'day' ? top : bottom).map(x => `<i class="tl-gl${x.first ? ' y0' : ''}" style="inset-inline-start:${x.at * px}px"></i>`).join('')}
               <i class="tl-today" style="inset-inline-start:${at(today) + px / 2}px"></i>
             </div>
-            ${groups.map(g => `
-              <div class="tl-row tl-grp">
-                <div class="tl-name"><span class="tl-gi" aria-hidden="true">${esc(g.icon)}</span><b>${esc(g.label)}</b><span class="tk-count">${g.tasks.length}</span></div>
-                <div class="tl-track" data-tl-track></div>
-              </div>
-              ${g.tasks.map(rowHtml).join('')}`).join('')}
-            ${!count ? `<div class="tl-row tl-empty-row"><div class="tl-name"><span class="tl-meta">لا مهام بموعد بعد</span></div>
-              <div class="tl-track" data-tl-track><span class="tl-drop-hint">${undated.length ? 'اسحب مهمة من «بلا موعد» إلى يومها هنا' : 'التقط مهمة بموعد لتظهر هنا'}</span></div></div>` : ''}
+            ${groups.map(g => {
+              const shut = collapsed.has(g.key) && prefs.group !== 'none';
+              const n = g.tasks.filter(isMatch).length;
+              return `
+              ${prefs.group === 'none' ? '' : `<div class="tl-row tl-grp${shut ? ' is-shut' : ''}${focusMode && !n ? ' is-dim' : ''}" data-grp="${attr(g.key)}">
+                <div class="tl-name">
+                  <button type="button" class="tl-fold" data-tl-fold="${attr(g.key)}" aria-expanded="${!shut}" aria-label="${shut ? 'فتح' : 'طيّ'} ${attr(g.label)}"><i aria-hidden="true">▾</i></button>
+                  <span class="tl-gi" aria-hidden="true">${esc(g.icon)}</span><b>${esc(g.label)}</b>
+                  <span class="tk-count">${focusMode && n < g.tasks.length ? `${n}/${g.tasks.length}` : g.tasks.length}</span>
+                  ${P && g.urgent ? `<span class="tl-gurg" title="عاجلة">▲ ${g.urgent}</span>` : ''}
+                </div>
+                <div class="tl-track" data-tl-track>
+                  <span class="tl-sum" style="inset-inline-start:${at(g.start)}px;width:${(diffDays(g.start, g.end) + 1) * px}px"
+                    title="${attr(`${g.label}: ${fmtDay(g.start)} ← ${fmtDay(g.end)}`)}"></span>
+                  ${shut ? `<span class="tl-blbl tl-sum-lbl" style="inset-inline-start:${at(g.start) + (diffDays(g.start, g.end) + 1) * px + 6}px">${g.tasks.length} ${g.tasks.length > 2 && g.tasks.length < 11 ? 'مهام' : 'مهمة'} · ${fmtDay(g.start)} ← ${fmtDay(g.end)}</span>` : ''}
+                </div>
+              </div>`}
+              ${shut ? '' : g.tasks.map(rowHtml).join('')}`;
+            }).join('')}
+            ${!count ? `<div class="tl-row tl-empty-row"><div class="tl-name"><span class="tl-meta">${period || match ? 'لا مهام تطابق' : 'لا مهام بموعد بعد'}</span></div>
+              <div class="tl-track" data-tl-track><span class="tl-drop-hint">${period || match ? 'وسّع الفترة أو امسح الفلاتر، أو اسحب مهمة من «بلا موعد» إلى هنا'
+                : undated.length ? 'اسحب مهمة من «بلا موعد» إلى يومها هنا' : 'التقط مهمة بموعد لتظهر هنا'}</span></div></div>` : ''}
           </div>
         </div>
       </div>
@@ -137,14 +215,29 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
     wrap.scrollTo({ left: -Math.max(0, x), behavior: smooth ? 'smooth' : 'auto' });
   };
   if (tl.scroll && tl.scroll.zoom === zoom && tl.scroll.from === from) wrap.scrollLeft = tl.scroll.left;
+  else if (period) wrap.scrollLeft = 0;   /* الفترة تبدأ من أول المحور */
   else centerToday(false);
   wrap.addEventListener('scroll', () => { tl.scroll = { zoom, from, left: wrap.scrollLeft }; }, { passive: true });
 
-  host.querySelectorAll('[data-tl-zoom]').forEach(b => b.addEventListener('click', () => {
-    tl.zoom = b.dataset.tlZoom; tl.scroll = null;
-    try { localStorage.setItem(ZKEY, tl.zoom); } catch { /* محجوب: يبقى للجلسة */ }
-    refresh();
+  /* ─── أدوات العرض: كل تغيير يُحفظ ويُرسم بانتقال سلس ─── */
+  const apply = (fn) => { fn(); savePrefs(); smoothly(refresh); };
+  host.querySelectorAll('[data-tl-zoom]').forEach(b => b.addEventListener('click', () =>
+    apply(() => { prefs.zoom = zoomOf(b.dataset.tlZoom); tl.scroll = null; })));
+  host.querySelectorAll('[data-tl-period]').forEach(b => b.addEventListener('click', () =>
+    apply(() => { prefs.period = periodOf(b.dataset.tlPeriod); tl.scroll = null; })));
+  host.querySelectorAll('[data-tl-pref]').forEach(sl => sl.addEventListener('change', () =>
+    apply(() => { prefs[sl.dataset.tlPref] = sl.dataset.tlPref === 'group' ? groupOf(sl.value) : sortOf(sl.value); })));
+  host.querySelectorAll('[data-tl-toggle]').forEach(b => b.addEventListener('click', () =>
+    apply(() => { prefs[b.dataset.tlToggle] = !prefs[b.dataset.tlToggle]; })));
+  host.querySelectorAll('[data-tl-fold]').forEach(b => b.addEventListener('click', () => apply(() => {
+    const k = b.dataset.tlFold;
+    collapsed.has(k) ? collapsed.delete(k) : collapsed.add(k);
+    prefs.collapsed[prefs.group] = [...collapsed];
+  })));
+  host.querySelector('[data-tl-collapse-all]')?.addEventListener('click', () => apply(() => {
+    prefs.collapsed[prefs.group] = allCollapsed ? [] : groups.map(g => g.key);
   }));
+  host.querySelector('[data-tl-reset]')?.addEventListener('click', () => apply(() => { prefs.period = ''; tl.scroll = null; clearFilters?.(); }));
   host.querySelector('#tl-today').addEventListener('click', () => centerToday(true));
 
   /* ─── المعاينة أثناء السحب ─── */

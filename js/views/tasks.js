@@ -23,7 +23,7 @@ import { taskPredicate, getFilter, saveFilter, activeCount } from '../filter-mod
 import { cleanTitle } from '../tasks-match.js';
 import { toastSuccess, toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { renderTaskTimeline } from './tasks-timeline.js';
+import { renderTaskTimeline, smoothly } from './tasks-timeline.js';
 import { duePatch, spanOf, addDays } from '../task-timeline-model.js';
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
@@ -32,6 +32,7 @@ const VKEY = 'tk_view';
 const ui = { bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false,
   view: (() => { try { return localStorage.getItem(VKEY) === 'timeline' ? 'timeline' : 'list'; } catch { return 'list'; } })() };
 const tkFilter = getFilter('tasks');   /* v6.14 */
+let lastQ = tkFilter.q;
 
 /* المجلس الذي تقع فيه المهمة (للفلترة)، والمسار نصاً (للبحث) */
 function taskCtx(store) {
@@ -244,8 +245,9 @@ export function renderTasks(root, store, router, params = {}) {
   const actsHost = root.querySelector('#tk-acts');
   if (actsHost) bindDoneToggles(actsHost, store, () => router.refresh(), 'data-dec');
   mountTaskFilters(root, store, router, [...scoped, ...scopedActs], all.filter(t => !t.done).length + acts.length, ctx);
-  if (isTl) renderTaskTimeline(root.querySelector('#tk-tl'), store, all, {
-    ctx, refresh: () => router.refresh(), undoBar, complete: (id) => completeTask(store, id) });
+  if (isTl) renderTaskTimeline(root.querySelector('#tk-tl'), store, scoped, {
+    ctx, match: fpred, refresh: () => router.refresh(), undoBar, complete: (id) => completeTask(store, id),
+    clearFilters: () => { tkFilter.q = ''; tkFilter.sets = {}; tkFilter.flags = {}; saveFilter('tasks', tkFilter); } });
   else renderPlans(root, store, scopeKey, scopeSelf);
 }
 
@@ -280,7 +282,12 @@ function mountTaskFilters(root, store, router, scoped, shownOpen, ctx) {
   ].filter(f => f.count || tkFilter.flags[f.key]);
   const fp = renderFilterPanel(host, { id: 'tasks', state: tkFilter, groups, flags,
     search: { placeholder: 'ابحث في العناوين والجهات والمسؤولين…' },
-    onChange: (st) => { saveFilter('tasks', st); router.refresh(); } });
+    /* v6.47: في الخط الزمني تتحرك الأشرطة بانتقال سلس (عدا الكتابة في البحث كي لا يتقطع) */
+    onChange: (st) => {
+      const typing = st.q !== lastQ; lastQ = st.q;
+      saveFilter('tasks', st);
+      ui.view === 'timeline' && !typing ? smoothly(() => router.refresh()) : router.refresh();
+    } });
   fp.setCount(shownOpen, open.length, 'مفتوحة');
 }
 
