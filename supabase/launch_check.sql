@@ -99,7 +99,7 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
       NOT EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace s ON s.oid=p.pronamespace
                   WHERE s.nspname='public' AND p.proname LIKE 'wb\_%' AND p.prosecdef
                     AND has_function_privilege('anon', p.oid, 'EXECUTE')),
-      'شغّل migrations/v6_9_security.sql (وأعده بعد أي ترحيل يضيف دوال)'),
+      'شغّل migrations/v6_30b_lock_functions.sql (وأعده بعد أي ترحيل يضيف دوال)'),
   (20, 'v6.10', 'العلامات والمهام ومفاتيح الالتقاط',
       pg_temp.t('wb_brands') AND pg_temp.t('wb_tasks') AND pg_temp.t('wb_capture_tokens'),
       'شغّل migrations/v6_10_brands_tasks.sql'),
