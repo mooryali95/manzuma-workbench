@@ -302,8 +302,8 @@ function renderItemCard(item, store, router) {
   });
 
   card.addEventListener('click', () => {
-    if (item._kind === 'project' || item._kind === 'initiative') {
-      router.navigate('project', { id: item.id });
+    if (item._kind) {   /* v6.33: المنتج أيضاً له صفحة */
+      router.navigate('item', { id: item.id });
     } else {
       /* product → workbench focused on this concept */
       router.navigate('workbench', { concept: item.parent_id });
@@ -313,7 +313,7 @@ function renderItemCard(item, store, router) {
   return card;
 }
 
-function openAddProjectModal(store, router, concept) {
+export function openAddProjectModal(store, router, concept, { productId = null } = {}) {
   openForm({
     title: `إضافة ضمن «${concept.name}»`,
     fields: [
@@ -327,7 +327,7 @@ function openAddProjectModal(store, router, concept) {
       },
       { name:'owner', label:'المالك (اختياري)' },
       { name:'description', label:'الوصف (اختياري)', type:'textarea' },
-      ...workFields(store, concept.id)
+      ...workFields(store, concept.id, productId ? { parent_item_id: productId } : null)
     ],
     confirm: async (data) => {
       if (!data.name) return false;
@@ -414,7 +414,7 @@ function deleteConcept(store, router, concept) {
 }
 
 /* ─── Item edit / delete ─── */
-async function openEditItemModal(store, router, item) {
+export async function openEditItemModal(store, router, item) {
   await loadClickUpBridge(store).catch(() => {});
   openForm({
     title: `تعديل «${item.name}»`,
@@ -479,7 +479,7 @@ async function openEditItemModal(store, router, item) {
   });
 }
 
-function deleteItem(store, router, item) {
+export function deleteItem(store, router, item) {
   confirmDialog({
     title: 'حذف العنصر',
     message: `هل أنت متأكد من حذف «${item.name}»؟`,

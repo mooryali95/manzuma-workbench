@@ -22,7 +22,8 @@ import { SupabaseAdapter } from './data/supabase-adapter.js';
 import { ClickUpAdapter } from './data/clickup-adapter.js';
 import { renderPortfolios } from './views/portfolios.js';
 import { renderPortfolioDetail } from './views/portfolio.js';
-import { renderProjectDetail } from './views/project.js';
+import { renderItem } from './views/item.js';
+import { renderStructure } from './views/structure.js';
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
@@ -109,8 +110,11 @@ class Router {
 
     /* v4.8: حارس الصفحات المسموحة */
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
-                       project:'portfolios', workbench:'workbench' };
-    if (auth && VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view])) {
+                       workbench:'workbench' };
+    /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
+    const itemView = ['item', 'project', 'structure'].includes(view);
+    if (auth && ((VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view]))
+        || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')))) {
       const fallback = auth.firstAllowedView();
       toastInfo('هذه الصفحة غير متاحة لحسابك');
       this.navigate(fallback);
@@ -154,8 +158,14 @@ class Router {
       case 'portfolio':
         renderPortfolioDetail(this.appRoot, store, this, params);
         break;
-      case 'project':
-        renderProjectDetail(this.appRoot, store, this, params);
+      case 'project':   /* v6.33: الروابط القديمة تفتح الصفحة الموحّدة على تبويب الخطة */
+        renderItem(this.appRoot, store, this, { tab: 'plan', ...params });
+        break;
+      case 'item':
+        renderItem(this.appRoot, store, this, params);
+        break;
+      case 'structure':
+        renderStructure(this.appRoot, store, this, params);
         break;
       case 'workbench':
         renderWorkbench(this.appRoot, store, this, params);

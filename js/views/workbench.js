@@ -270,11 +270,11 @@ function renderProd(prod, formation, store, viewRoot, router) {
   el.style.cssText = 'border-top:2px solid var(--c2-mid);padding:7px 10px;font-size:11.5px;text-align:right;background:#fff;display:inline-flex;align-items:center;gap:6px;';
   el.innerHTML = `${escapeText(prod.name)} <span style="font-size:10px;color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
   wireDraggable(el, { type:'product', id: prod.id, kind: isInit ? 'initiative' : 'product' });
+  /* v6.33: كل عنصر يفتح صفحته (المنتج كان لا يستجيب) */
+  el.title = 'افتح صفحة العنصر';
   el.addEventListener('click', (e) => {
     e.preventDefault();
-    if (isInit || prod.entity_type === 'مشروع') {
-      router.navigate('project', { id: prod.id });
-    }
+    router.navigate('item', { id: prod.id });
   });
   return el;
 }

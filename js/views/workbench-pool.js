@@ -164,6 +164,8 @@ export function renderPool(store, router, viewRoot) {
       el.style.cssText = 'padding:7px 10px;font-size:11.5px;text-align:right;display:flex;justify-content:space-between;align-items:center;gap:6px;';
       el.innerHTML = `<span style="flex:1">${escapeText(p.name)}</span><span style="font-size:10px;color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
       wireDraggable(el, { type:'product', id:p.id, kind: isInit ? 'initiative' : 'product' });
+      el.title = 'اسحبه إلى تشكيل، أو اضغط لفتح صفحته';
+      el.addEventListener('click', () => router.navigate('item', { id: p.id }));   /* v6.33 */
       prodItems.appendChild(el);
     });
   }
@@ -183,6 +185,8 @@ export function renderPool(store, router, viewRoot) {
       el.style.cssText = 'padding:7px 10px;font-size:11.5px;text-align:right;display:flex;justify-content:space-between;align-items:center;gap:6px;';
       el.innerHTML = `<span style="flex:1">${escapeText(p.name)}</span><span style="font-size:10px;color:var(--ink-3);">مشروع</span>`;
       wireDraggable(el, { type:'product', id:p.id, kind:'project' });
+      el.title = 'اسحبه إلى تشكيل، أو اضغط لفتح صفحته';
+      el.addEventListener('click', () => router.navigate('item', { id: p.id }));   /* v6.33 */
       projItems.appendChild(el);
     });
   }

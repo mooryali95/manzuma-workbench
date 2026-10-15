@@ -46,7 +46,15 @@ export function renderProjectDetail(root, store, router, params) {
   const isProject = project.entity_type === 'مشروع';
   const isInitiative = project.entity_type === 'مبادرة';
 
+  /* v6.33: مضمَّنة داخل صفحة العنصر الموحّدة (تبويب «الخطة والجدول الزمني»)
+     فلا مسار ولا ترويسة ولا قرارات هنا: الصفحة الأم تعرضها */
+  const embedded = !!params.embedded;
+  const isProduct = project.entity_type === 'منتج';
+  const prog = isProject || isProduct ? projectProgress(store, project.id) : 0;
+  const stat = isProject || isProduct ? projectStatus(store, project.id) : 'not_started';
+
   /* ─── Breadcrumb ─── */
+  if (!embedded) {
   const bc = document.createElement('nav');
   bc.className = 'breadcrumb';
   bc.innerHTML = `
@@ -61,9 +69,6 @@ export function renderProjectDetail(root, store, router, params) {
   const header = document.createElement('header');
   header.className = 'app-header';
   const kindLabel = isProject ? '📂 مشروع' : '💡 مبادرة';
-
-  const prog = isProject ? projectProgress(store, project.id) : 0;
-  const stat = isProject ? projectStatus(store, project.id) : 'not_started';
 
   header.innerHTML = `
     <div class="lhs">
@@ -84,9 +89,10 @@ export function renderProjectDetail(root, store, router, params) {
   header.querySelector('[data-act="toggle-kind"]').addEventListener('click', () => toggleKind(store, router, project));
   header.querySelector('[data-act="edit"]').addEventListener('click', () => editProject(store, router, project, root));
   header.querySelector('[data-act="delete"]').addEventListener('click', () => deleteProject(store, router, project));
+  }
 
   /* ─── ClickUp live panel (phase 2 — read-only) ─── */
-  if (project.linked_bot_entity_id) {
+  if (!embedded && project.linked_bot_entity_id) {
     const cuRoot = document.createElement('div');
     cuRoot.innerHTML = '<div class="cu-panel"><div class="cu-panel-note">جارٍ تحميل بيانات كليك أب…</div></div>';
     root.appendChild(cuRoot);
@@ -96,7 +102,7 @@ export function renderProjectDetail(root, store, router, params) {
   }
 
   /* v6.7: القرارات والتكليفات (المدار يرفع السؤال، والمجلس يقرر ويكلّف) */
-  if (project.orbit_decision || historyOf(store.decisions, project.id).length) {
+  if (!embedded && (project.orbit_decision || historyOf(store.decisions, project.id).length)) {
     const dec = document.createElement('section');
     dec.className = 'card dc-section';
     root.appendChild(dec);
@@ -114,17 +120,17 @@ export function renderProjectDetail(root, store, router, params) {
   }
 
   if (isInitiative) {
-    /* ─── Initiative view (idea/proposal, no timeline) ─── */
-    const card = document.createElement('div');
-    card.className = 'card';
-    card.style.cssText = 'padding:24px 28px;background:var(--c3-tint);border:1px dashed var(--c3-line);';
-    card.innerHTML = `
-      <div style="font-size:14px;color:var(--c3-ink);line-height:1.7;">
-        <strong style="font-size:13px;font-weight:700;">هذه مبادرة (فكرة/اقتراح)</strong> — لم تبدأ بعد ولا تحتوي على جدول زمني.
-        <br><br>عند البدء، اضغط زر «تحويل إلى مشروع» في الأعلى لإضافة المراحل والجدول الزمني.
-      </div>
-    `;
-    root.appendChild(card);
+    /* v6.33: المبادرة (عميل محتمل) يمكن ربطها بخطة أيضاً؛ وإلا فلا جدول زمني يدوي */
+    const note = document.createElement('p');
+    note.className = 'it-note';
+    note.textContent = 'مبادرة: عميلها محتمل. اربطها بخطة من المخطِّط إن بدأ تخطيطها، وتصبح مشروعاً حين يتأكد التعاقد.';
+    root.appendChild(note);
+    if (store.adapter.getPlan) {
+      const planSec = document.createElement('section');
+      planSec.className = 'plan-section card';
+      root.appendChild(planSec);
+      renderPlanView(planSec, store, project);
+    }
     return;
   }
 
@@ -150,17 +156,18 @@ export function renderProjectDetail(root, store, router, params) {
   `;
   root.appendChild(kpiStrip);
 
-  /* ─── Gantt ─── */
-  const ganttContainer = document.createElement('div');
-  root.appendChild(ganttContainer);
-
-  /* v6.2: الخطة التفصيلية من مُخطِّط بصيرة (WBS + Gantt) */
+  /* v6.2: الخطة التفصيلية من مُخطِّط بصيرة (WBS + Gantt).
+     v6.33: قبل الجدول اليدوي: ربط الخطة هو الطريق الأساسي، والمراحل اليدوية بديل */
   if (store.adapter.getPlan) {
     const planSec = document.createElement('section');
     planSec.className = 'plan-section card';
     root.appendChild(planSec);
     renderPlanView(planSec, store, project);
   }
+
+  /* ─── Gantt ─── */
+  const ganttContainer = document.createElement('div');
+  root.appendChild(ganttContainer);
   renderGantt(ganttContainer, phases, {
     onAddPhase: () => addPhaseModal(store, router, project, root),
     onPhaseClick: (phase) => editPhaseModal(store, router, project, phase, root)
@@ -203,7 +210,8 @@ export function renderProjectDetail(root, store, router, params) {
 function findProject(store, id) {
   /* Look in both projects and initiatives */
   return (store.state.projects || []).find(p => String(p.id) === String(id))
-      || (store.state.initiatives || []).find(p => String(p.id) === String(id));
+      || (store.state.initiatives || []).find(p => String(p.id) === String(id))
+      || (store.state.products || []).find(p => String(p.id) === String(id));   /* v6.33 */
 }
 
 /* ─── Phase dependency helpers (v4.3) ─── */
@@ -455,7 +463,7 @@ function kpiCard(label, value, meta='', color='') {
 }
 
 /* ─── v6.7: قسم القرارات في صفحة المشروع ─── */
-function renderDecisionsSection(sec, store, router, project, tb) {
+export function renderDecisionsSection(sec, store, router, project, tb) {
   const hist = historyOf(store.decisions, project.id);
   const canDecide = store.canWrite && store.decisionsEnabled;
   const q = project.orbit_decision;

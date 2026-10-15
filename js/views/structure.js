@@ -1,0 +1,126 @@
+/**
+ * views/structure.js (v6.33)
+ * «الهيكل»: كل المفاهيم والمنتجات والمبادرات والمشاريع في جداول واضحة،
+ * تبويب لكل مستوى، مع بحث وتصفية بالمفهوم. كل صف يفتح صفحة العنصر الموحّدة.
+ *
+ * #structure?tab=concept|product|initiative|project&concept=…&q=…
+ */
+
+import { structureRows, structureCounts, KIND } from '../item-model.js';
+import { rollupProgress } from '../hierarchy-model.js';
+import { buildHierarchy } from '../tasks-model.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { openStructure } from '../components/structure.js';
+import { openAddProjectModal } from './portfolio.js';
+
+const TABS = [
+  { key: 'concept',    label: 'المفاهيم',  icon: '💡' },
+  { key: 'product',    label: 'المنتجات',  icon: KIND.product.icon },
+  { key: 'initiative', label: 'المبادرات', icon: KIND.initiative.icon },
+  { key: 'project',    label: 'المشاريع',  icon: KIND.project.icon }
+];
+
+export function renderStructure(root, store, router, params = {}) {
+  const st = store.state;
+  const tab = TABS.some(t => t.key === params.tab) ? params.tab : (params.concept ? 'product' : 'product');
+  const conceptId = params.concept || '';
+  const q = params.q || '';
+  const counts = structureCounts(st);
+  const canWrite = store.canWrite && !store.isProposer;
+  const pctOf = (r) => { const p = store.planOf(r); return p ? Number(p.overall_pct) || 0 : null; };
+  const concept = conceptId ? (st.concepts || []).find(c => String(c.id) === String(conceptId)) : null;
+  const go = (patch) => router.navigate('structure', { ...(tab ? { tab } : {}), ...(conceptId ? { concept: conceptId } : {}), ...(q ? { q } : {}), ...patch });
+
+  root.innerHTML = `
+    <section class="sx-hero">
+      <div>
+        <h2 class="sx-h">الهيكل</h2>
+        <p class="sx-sub">مفهوم ← منتج ← مبادرة (عميل محتمل) أو مشروع (عميل متعاقد). اضغط أي صف لفتح صفحته.</p>
+      </div>
+      <div class="sx-actions">
+        ${canWrite ? '<button class="btn" type="button" data-a="fix">🧭 ضبط الهيكلة والعملاء</button>' : ''}
+        <a class="btn ghost" href="#tree">🌳 الشجرة الكبرى</a>
+      </div>
+    </section>
+    <nav class="sx-tabs" role="tablist" aria-label="مستويات الهيكل">
+      ${TABS.map(t => `<button role="tab" type="button" class="sx-tab${t.key === tab ? ' on' : ''}" aria-selected="${t.key === tab}" data-tab="${t.key}">
+        <span aria-hidden="true">${t.icon}</span> ${t.label} <small class="tnum">${counts[t.key]}</small></button>`).join('')}
+    </nav>
+    <div class="sx-bar">
+      <label class="sx-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث بالاسم أو العميل أو المسؤول" value="${attr(q)}" aria-label="بحث"></label>
+      ${tab !== 'concept' ? `<select class="sx-concept" aria-label="المفهوم">
+        <option value="">كل المفاهيم</option>
+        ${(st.concepts || []).filter(c => c.is_active !== false).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))
+          .map(c => `<option value="${attr(c.id)}"${String(c.id) === String(conceptId) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
+      </select>` : ''}
+      ${concept ? `<span class="sx-filter">المفهوم: <b>${esc(concept.name)}</b> <button type="button" data-a="clear" aria-label="إزالة التصفية">✕</button></span>` : ''}
+    </div>
+    <div class="sx-body"></div>`;
+
+  const body = root.querySelector('.sx-body');
+  body.innerHTML = tab === 'concept' ? conceptsHtml(store, q) : rowsHtml(structureRows(st, { kind: tab, conceptId, q, pctOf }), tab, canWrite && tab !== 'product' && concept);
+
+  root.querySelector('.sx-tabs').addEventListener('click', (e) => {
+    const t = e.target.closest('[data-tab]'); if (t) go({ tab: t.dataset.tab });
+  });
+  const inp = root.querySelector('.sx-search input');
+  let timer;
+  inp.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => { go({ q: inp.value.trim() || undefined }); }, 250);
+  });
+  if (q) { inp.focus(); inp.setSelectionRange(q.length, q.length); }
+  root.querySelector('.sx-concept')?.addEventListener('change', (e) => go({ concept: e.target.value || undefined }));
+  root.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-a]')?.dataset.a;
+    if (a === 'fix') openStructure(store, { onChange: () => router.refresh() });
+    else if (a === 'clear') go({ concept: undefined });
+    else if (a === 'add' && concept) openAddProjectModal(store, router, concept);
+  });
+}
+
+function rowsHtml(rows, kind, canAdd) {
+  const K = KIND[kind];
+  if (!rows.length) return `<div class="it-empty">لا ${K.plural} هنا${canAdd ? '' : ''}.</div>`;
+  const isProduct = kind === 'product';
+  return `${canAdd ? '<div class="it-toolbar"><button class="btn primary sm" type="button" data-a="add">＋ إضافة في هذا المفهوم</button></div>' : ''}
+  <div class="sx-table" role="table" aria-label="${K.plural}">
+    <div class="sx-row sx-head" role="row">
+      <span role="columnheader">${K.ar}</span>
+      <span role="columnheader">${isProduct ? 'المفهوم' : 'المنتج · المفهوم'}</span>
+      <span role="columnheader">${isProduct ? 'الأعمال' : 'العميل'}</span>
+      <span role="columnheader">المسؤول</span>
+      <span role="columnheader">الإنجاز</span>
+    </div>
+    ${rows.map(r => `
+    <a class="sx-row" role="row" href="${attr(r.href)}">
+      <span role="cell" class="sx-name">${esc(r.name)}${r.hasPlan ? ' <span class="sx-plan" title="مربوط بخطة">📋</span>' : ''}</span>
+      <span role="cell" class="sx-path">${isProduct ? esc(r.concept) : `${r.product ? esc(r.product) : '<span class="it-muted">بلا منتج</span>'} <small>· ${esc(r.concept)}</small>`}</span>
+      <span role="cell">${isProduct ? `<span class="tnum">${r.children}</span>` : r.client ? `${esc(r.client)} <small>${esc(r.clientStatus)}</small>` : '<span class="it-muted">—</span>'}</span>
+      <span role="cell">${r.owner ? esc(r.owner) : '<span class="it-muted">—</span>'}</span>
+      <span role="cell" class="sx-pct tnum">${r.pct === null ? '<span class="it-muted">—</span>' : `<span class="bt-pbar"><i style="width:${r.pct}%"></i></span> ${r.pct}%`}</span>
+    </a>`).join('')}
+  </div>`;
+}
+
+function conceptsHtml(store, q) {
+  const st = store.state;
+  const H = buildHierarchy(st, st.councils || []);
+  const roll = rollupProgress(H.list.filter(n => n.level !== 'brand'),
+    (n) => n.level === 'item' && n.planId ? store.planOf(n.raw)?.overall_pct ?? null : null);
+  const norm = (s) => String(s ?? '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
+  const live = (a) => (a || []).filter(r => r.is_active !== false);
+  const list = live(st.concepts).filter(c => !q || norm(c.name).includes(norm(q)))
+    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
+  if (!list.length) return '<div class="it-empty">لا مفاهيم هنا.</div>';
+  return `<div class="sx-cards">${list.map(c => {
+    const prods = live(st.products).filter(p => String(p.parent_id) === String(c.id));
+    const works = [...live(st.initiatives), ...live(st.projects)].filter(w => String(w.parent_id) === String(c.id));
+    const r = roll.get('concept:' + c.id);
+    return `<a class="sx-card" href="#structure?tab=product&concept=${attr(c.id)}">
+      <span class="sx-card-h">💡 ${esc(c.name)}</span>
+      <span class="sx-card-m"><span><b class="tnum">${prods.length}</b> منتج</span><span><b class="tnum">${works.filter(w => w.entity_type === 'مشروع').length}</b> مشروع</span><span><b class="tnum">${works.filter(w => w.entity_type === 'مبادرة').length}</b> مبادرة</span></span>
+      <span class="sx-card-p">${r ? `<span class="bt-pbar"><i style="width:${r.pct}%"></i></span> <span class="tnum">${r.pct}%</span>` : '<span class="it-muted">لا خطط بعد</span>'}</span>
+    </a>`;
+  }).join('')}</div>`;
+}
