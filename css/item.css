@@ -147,3 +147,17 @@ a.sx-row:hover{ background:#FBF8EF; }
   .sx-row > .sx-pct{ grid-column:2; grid-row:1 / span 4; }
 }
 @media (prefers-reduced-motion: reduce){ .it-work, .sx-card{ transition:none; } .it-work:hover, .sx-card:hover{ transform:none; } }
+
+/* ─── v6.34: «＋ جديد» ─── */
+.qc-btn{ font-weight:700; }
+.modal.qc-modal{ width:560px; }
+.qc-lead{ margin:0 0 12px; color:var(--ink-2); }
+.qc-grid{ display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:10px; }
+.qc-card{ display:grid; gap:4px; justify-items:start; text-align:start; padding:16px; border-radius:var(--r-md);
+  border:1px solid var(--line-strong); background:var(--surface, #fff); font:inherit; cursor:pointer; transition:border-color .15s, box-shadow .15s; }
+.qc-card:hover, .qc-card:focus-visible{ border-color:var(--brand-gold); box-shadow:var(--shadow-2); outline:none; }
+.qc-ic{ font-size:22px; }
+.qc-card b{ font-size:var(--fs-lg); color:var(--ink-1); }
+.qc-card small{ color:var(--ink-3); font-size:var(--fs-sm); line-height:1.6; }
+.qc-path{ margin:14px 0 0; font-size:var(--fs-sm); color:var(--ink-3); text-align:center; }
+@media (max-width: 520px){ .qc-grid{ grid-template-columns:1fr; } }

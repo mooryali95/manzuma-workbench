@@ -11,8 +11,9 @@ import { rollupProgress } from '../hierarchy-model.js';
 import { buildHierarchy } from '../tasks-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openStructure } from '../components/structure.js';
-import { openAddProjectModal } from './portfolio.js';
+import { openQuickCreate } from '../components/quick-create.js';
 
+const ADD_LABEL = { concept: 'مفهوم جديد', product: 'منتج جديد', initiative: 'مبادرة جديدة', project: 'مشروع جديد' };
 const TABS = [
   { key: 'concept',    label: 'المفاهيم',  icon: '💡' },
   { key: 'product',    label: 'المنتجات',  icon: KIND.product.icon },
@@ -58,7 +59,8 @@ export function renderStructure(root, store, router, params = {}) {
     <div class="sx-body"></div>`;
 
   const body = root.querySelector('.sx-body');
-  body.innerHTML = tab === 'concept' ? conceptsHtml(store, q) : rowsHtml(structureRows(st, { kind: tab, conceptId, q, pctOf }), tab, canWrite && tab !== 'product' && concept);
+  body.innerHTML = (canWrite ? `<div class="it-toolbar"><button class="btn primary sm" type="button" data-a="add">＋ ${ADD_LABEL[tab]}</button></div>` : '')
+    + (tab === 'concept' ? conceptsHtml(store, q) : rowsHtml(structureRows(st, { kind: tab, conceptId, q, pctOf }), tab, false));
 
   root.querySelector('.sx-tabs').addEventListener('click', (e) => {
     const t = e.target.closest('[data-tab]'); if (t) go({ tab: t.dataset.tab });
@@ -71,12 +73,14 @@ export function renderStructure(root, store, router, params = {}) {
   });
   if (q) { inp.focus(); inp.setSelectionRange(q.length, q.length); }
   root.querySelector('.sx-concept')?.addEventListener('change', (e) => go({ concept: e.target.value || undefined }));
-  root.addEventListener('click', (e) => {
+  /* على عناصر الصفحة لا على الحاوية المشتركة (مستمعها يبقى بعد مغادرة الصفحة) */
+  const onAct = (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'fix') openStructure(store, { onChange: () => router.refresh() });
     else if (a === 'clear') go({ concept: undefined });
-    else if (a === 'add' && concept) openAddProjectModal(store, router, concept);
-  });
+    else if (a === 'add') openQuickCreate(store, router, { level: tab, ...(tab === 'product' && conceptId ? { parentId: conceptId } : conceptId ? { conceptId } : {}) });
+  };
+  for (const el of root.querySelectorAll('.sx-hero, .sx-bar, .sx-body')) el.addEventListener('click', onAct);
 }
 
 function rowsHtml(rows, kind, canAdd) {
@@ -117,7 +121,7 @@ function conceptsHtml(store, q) {
     const prods = live(st.products).filter(p => String(p.parent_id) === String(c.id));
     const works = [...live(st.initiatives), ...live(st.projects)].filter(w => String(w.parent_id) === String(c.id));
     const r = roll.get('concept:' + c.id);
-    return `<a class="sx-card" href="#structure?tab=product&concept=${attr(c.id)}">
+    return `<a class="sx-card" href="#concept?id=${attr(c.id)}">
       <span class="sx-card-h">💡 ${esc(c.name)}</span>
       <span class="sx-card-m"><span><b class="tnum">${prods.length}</b> منتج</span><span><b class="tnum">${works.filter(w => w.entity_type === 'مشروع').length}</b> مشروع</span><span><b class="tnum">${works.filter(w => w.entity_type === 'مبادرة').length}</b> مبادرة</span></span>
       <span class="sx-card-p">${r ? `<span class="bt-pbar"><i style="width:${r.pct}%"></i></span> <span class="tnum">${r.pct}%</span>` : '<span class="it-muted">لا خطط بعد</span>'}</span>

@@ -63,3 +63,23 @@ test('صفوف الهيكل: الاسم الكامل للمنتج، والعمي
 test('أعداد التبويبات تستثني المؤرشف', () => {
   assert.deepEqual(structureCounts(S), { concept: 1, product: 1, initiative: 1, project: 2 });
 });
+
+import { conceptContext, parentOptions, CREATE_LEVELS } from '../js/item-model.js';
+test('سياق المفهوم: المنتجات بأعمالها، والأعمال بلا منتج، والأعداد', () => {
+  const c = conceptContext(S, 'c');
+  assert.equal(c.products.length, 1);
+  assert.equal(c.products[0]._label, 'الأيتام');
+  assert.deepEqual(c.products[0]._works.map(w => w.id).sort(), ['i', 'j']);
+  assert.deepEqual(c.orphans.map(w => w.id), ['o']);
+  assert.deepEqual(c.counts, { products: 1, projects: 2, initiatives: 1 });
+  assert.deepEqual(c.path.map(p => p.level), ['council', 'portfolio']);
+  assert.equal(conceptContext(S, 'nope'), null);
+  assert.equal(itemContext(S, 'p').path.find(p => p.level === 'concept').href, '#concept?id=c');
+});
+
+test('«＋ جديد»: الأب المناسب لكل مستوى', () => {
+  assert.deepEqual(CREATE_LEVELS.map(l => l.parent), ['portfolio', 'concept', 'product', 'product']);
+  assert.deepEqual(parentOptions(S, 'concept'), [{ value: 'pf', label: 'محفظة التأسيس' }]);
+  assert.deepEqual(parentOptions(S, 'product'), [{ value: 'c', label: 'بناء الأهلية (الرواد)' }]);
+  assert.deepEqual(parentOptions(S, 'project'), [{ value: 'p', label: 'بناء الأهلية (الرواد) · الأيتام' }]);
+});

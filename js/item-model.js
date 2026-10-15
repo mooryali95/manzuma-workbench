@@ -50,7 +50,7 @@ export function itemContext(state, id) {
   const path = [
     council && { level: 'council', label: council.name_ar, href: '#councils' },
     portfolio && { level: 'portfolio', label: portfolio.name_ar, href: `#portfolio?pf=${encodeURIComponent(portfolio.id)}` },
-    concept && { level: 'concept', label: concept.name, href: `#structure?concept=${encodeURIComponent(concept.id)}` },
+    concept && { level: 'concept', label: concept.name, href: `#concept?id=${encodeURIComponent(concept.id)}` },
     product && { level: 'product', label: productTail(concept?.name, product.name), href: `#item?id=${encodeURIComponent(product.id)}` }
   ].filter(Boolean);
   return { ...f, concept, product, portfolio, council, children, title, path };
@@ -100,4 +100,57 @@ export function structureCounts(state) {
     initiative: live(state.initiatives).length,
     project: live(state.projects).length
   };
+}
+
+/* ─── v6.34: صفحة المفهوم ─── */
+
+/**
+ * سياق المفهوم: محفظته ومجلسه، ومنتجاته (مع عدد أعمال كل منها)، وكل أعماله.
+ * يعيد { concept, portfolio, council, products, works, orphans, path, counts }
+ */
+export function conceptContext(state, id) {
+  const concept = byId(live(state.concepts), id);
+  if (!concept) return null;
+  const portfolio = byId(state.portfolios, concept.portfolio_id);
+  const council = byId(state.councils, concept.council_id || portfolio?.council_id);
+  const works = [
+    ...live(state.projects).map(r => ({ ...r, _kind: 'project' })),
+    ...live(state.initiatives).map(r => ({ ...r, _kind: 'initiative' }))
+  ].filter(w => String(w.parent_id) === String(concept.id));
+  const products = live(state.products).filter(p => String(p.parent_id) === String(concept.id))
+    .map(p => ({ ...p, _kind: 'product', _label: productTail(concept.name, p.name),
+      _works: works.filter(w => String(w.parent_item_id) === String(p.id)) }))
+    .sort((a, b) => b._works.length - a._works.length || a._label.localeCompare(b._label, 'ar'));
+  const pIds = new Set(products.map(p => String(p.id)));
+  const orphans = works.filter(w => !pIds.has(String(w.parent_item_id)));
+  const path = [
+    council && { level: 'council', label: council.name_ar, href: '#councils' },
+    portfolio && { level: 'portfolio', label: portfolio.name_ar, href: `#portfolio?pf=${encodeURIComponent(portfolio.id)}` }
+  ].filter(Boolean);
+  return {
+    concept, portfolio, council, products, works, orphans, path,
+    counts: { products: products.length, projects: works.filter(w => w._kind === 'project').length,
+              initiatives: works.filter(w => w._kind === 'initiative').length }
+  };
+}
+
+/* ─── v6.34: «＋ جديد» — الأب المطلوب لكل مستوى ─── */
+export const CREATE_LEVELS = [
+  { key: 'concept',    icon: '💡', ar: 'مفهوم',  hint: 'فكرة أم تجمع منتجات',              parent: 'portfolio' },
+  { key: 'product',    icon: '📦', ar: 'منتج',   hint: 'نسخة من المفهوم لفئة محددة',        parent: 'concept' },
+  { key: 'initiative', icon: '🚀', ar: 'مبادرة', hint: 'عمل تحت منتج، عميله محتمل',         parent: 'product' },
+  { key: 'project',    icon: '🏗', ar: 'مشروع',  hint: 'عمل تحت منتج، عميله متعاقد',        parent: 'product' }
+];
+
+/* خيارات الأب لمستوى: [{ value, label }] مرتبة بالاسم */
+export function parentOptions(state, level) {
+  const parent = CREATE_LEVELS.find(l => l.key === level)?.parent;
+  const byName = (a, b) => a.label.localeCompare(b.label, 'ar');
+  if (parent === 'portfolio') return (state.portfolios || []).map(p => ({ value: String(p.id), label: p.name_ar })).sort(byName);
+  if (parent === 'concept') return live(state.concepts).map(c => ({ value: String(c.id), label: c.name })).sort(byName);
+  if (parent === 'product') {
+    const concepts = new Map((state.concepts || []).map(c => [String(c.id), c]));
+    return live(state.products).map(p => ({ value: String(p.id), label: productLabel(concepts.get(String(p.parent_id))?.name, p.name) })).sort(byName);
+  }
+  return [];
 }
