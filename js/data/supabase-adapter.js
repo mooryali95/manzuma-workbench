@@ -76,7 +76,8 @@ export class SupabaseAdapter extends DataAdapter {
     const stagesP = c.from('wb_orbit_stages').select('*').order('sort_order');  /* v6.4 */
     const decisionsP = c.from('wb_decisions').select('*').order('decided_at', { ascending:false }).limit(1000);  /* v6.7 */
     /* v6.10: البراندات والمهام — اختيارية حتى يُطبَّق ترحيلها */
-    const brandsP = c.from('wb_brands').select('*').eq('is_active', true).order('sort_order');
+    /* v6.48: كل البراندات (المُلغى اختيارها يبقى ليُعاد كما كان؛ store.brands يعرض النشط) */
+    const brandsP = c.from('wb_brands').select('*').order('sort_order');
     const tasksP  = c.from('wb_tasks').select('*').order('created_at', { ascending:false }).limit(1000);
     /* v6.22: فحص أعمدة الترحيل (المسؤول، الأولوية، التكرار) دون كسر الإقلاع قبله */
     const ownersP = c.from('wb_items').select('orbit_owner').limit(1);
@@ -86,6 +87,8 @@ export class SupabaseAdapter extends DataAdapter {
     const clientsP = c.from('wb_items').select('client_status').limit(1);
     const brandPlansP = c.from('wb_brands').select('planner_project_id').limit(1);   /* v6.41 */
     const archiveP = c.from('wb_concepts').select('archived_at').limit(1);
+    const trashP = c.from('wb_portfolios').select('deleted_at, deleted_batch').limit(1);   /* v6.48 */
+    const settingsP = c.from('wb_settings').select('key, value');
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -126,7 +129,18 @@ export class SupabaseAdapter extends DataAdapter {
     this.hasTasks = !tasks.error;
     const features = { owners: !(await ownersP).error, taskPriority: this.hasTasks && !(await prioP).error,
       clients: !(await clientsP).error, brandPlans: !(await brandPlansP).error,
-      conceptArchive: !(await archiveP).error, taskStart: this.hasTasks && !(await startP).error };
+      conceptArchive: !(await archiveP).error, taskStart: this.hasTasks && !(await startP).error, trash: !(await trashP).error };
+    /* v6.48: المفاهيم والعناصر المحذوفة (is_active=false) تُحمَّل للمحذوفات ما دام deleted_at مختوماً */
+    if (features.trash) {
+      const [tc, ti] = await Promise.all([
+        c.from('wb_concepts').select('*').eq('is_active', false).not('deleted_at', 'is', null),
+        c.from('wb_items').select('*').eq('is_active', false).not('deleted_at', 'is', null)
+      ]);
+      if (!tc.error) concepts.data = [...(concepts.data || []), ...(tc.data || [])];
+      if (!ti.error) items.data = [...(items.data || []), ...(ti.data || [])];
+    }
+    const st = await settingsP;
+    const settings = Object.fromEntries((st.error ? [] : st.data || []).map(r => [r.key, r.value]));
 
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
@@ -150,6 +164,7 @@ export class SupabaseAdapter extends DataAdapter {
       decisions:          this.hasDecisions ? (decisions.data || []) : undefined,
       brands:             this.hasBrands ? (brands.data || []) : undefined,
       tasks:              this.hasTasks ? (tasks.data || []) : undefined,
+      settings,
       features
     };
   }
@@ -198,6 +213,20 @@ export class SupabaseAdapter extends DataAdapter {
     const dbTbl = TBL[table];
     if (!dbTbl) throw new Error('Unknown table: ' + table);
     const { error } = await this.client.from(dbTbl).delete().eq('id', id);
+    if (error) throw error;
+    return true;
+  }
+
+  /* v6.48: الحذف النهائي من المحذوفات */
+  async purge(table, id) {
+    const dbTbl = ITEM_KIND[table] ? 'wb_items' : TBL[table];
+    if (!dbTbl) throw new Error('Unknown table: ' + table);
+    const { error } = await this.client.from(dbTbl).delete().eq('id', id);
+    if (error) throw error;
+    return true;
+  }
+  async setSetting(key, value) {
+    const { error } = await this.client.from('wb_settings').upsert({ key, value, updated_at: new Date().toISOString() });
     if (error) throw error;
     return true;
   }

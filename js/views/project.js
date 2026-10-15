@@ -12,6 +12,7 @@
 import { renderGantt } from '../components/gantt.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
+import { offerUndoDelete } from '../components/undo.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
 import { escapeText, addMonths } from '../utils.js';
 import { renderPlanView } from '../components/planner-view.js';
@@ -438,7 +439,7 @@ async function editProject(store, router, project, root) {
 function deleteProject(store, router, project) {
   confirmDialog({
     title: 'حذف المشروع',
-    message: `هل أنت متأكد من حذف «${project.name}»؟ سيُخفى من الواجهة ويبقى محفوظاً في قاعدة البيانات.`,
+    message: `حذف «${project.name}»؟\n${store.trashNote}`,
     danger: true,
     confirmLabel: 'حذف',
     onConfirm: async () => {
@@ -446,7 +447,7 @@ function deleteProject(store, router, project) {
       try {
         await store.actRemove(tbl, project.id);
         await store.logAudit({ action:'project_remove', entity_type:tbl.replace(/s$/,''), summary_ar:`حذف «${project.name}»` });
-        toastSuccess('تم الحذف');
+        offerUndoDelete(store, tbl, project.id, project.name, () => router.navigate('project', { id: project.id }));
         router.navigate('portfolios');
       } catch (e) { toastError('فشل: ' + e.message); }
     }

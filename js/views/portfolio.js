@@ -10,6 +10,7 @@
 import { renderFilterBar } from '../components/filter-bar.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
+import { offerUndoEdit, offerUndoDelete } from '../components/undo.js';
 import { countsForConcept, projectProgress, projectStatus, uid } from '../models.js';
 import { escapeText } from '../utils.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
@@ -18,7 +19,8 @@ import {
   linkAuditEntry, linkBadgeHtml
 } from '../components/clickup-link.js';
 import { workFields, readWork } from '../components/work-fields.js';
-import { deleteConceptSafely, runConceptAction } from '../components/concept-actions.js';
+import { deleteConceptSafely, runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
+import { gearHtml, wireGears } from '../components/gear.js';
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
@@ -202,12 +204,7 @@ function renderConceptSections(root, store, router, concepts) {
         <div style="display:flex; gap:6px; align-items:center;">
           <a class="btn ghost sm" href="#workbench?concept=${encodeURIComponent(c.id)}">🛠 ورشة الهيكل</a>
           <button class="btn ghost sm" data-act="add-project" data-concept-id="${c.id}">+ عنصر جديد</button>
-          <button class="btn ghost sm" data-act="edit-concept" title="تعديل المفهوم">✎</button>
-          ${store.canWrite && !store.isProposer ? `
-          <button class="btn ghost sm" data-act="move-concept" title="نقل إلى محفظة أخرى">🗂 نقل</button>
-          <button class="btn ghost sm" data-act="reshape-concept" title="نقل محتواه أو بعضه إلى مفهوم آخر">⇄</button>
-          ${store.conceptArchiveEnabled ? '<button class="btn ghost sm" data-act="archive-concept" title="أرشفة المفهوم">🗄</button>' : ''}
-          <button class="btn ghost sm" data-act="del-concept" title="حذف المفهوم" style="color:var(--danger)">حذف</button>` : ''}
+          ${store.canWrite && !store.isProposer ? conceptGearHtml(c, store) : ''}
           <button class="toggle" aria-label="طيّ">▾</button>
         </div>
       </div>
@@ -219,7 +216,7 @@ function renderConceptSections(root, store, router, concepts) {
     /* Toggle */
     const head = sec.querySelector('.concept-section-head');
     head.addEventListener('click', (e) => {
-      if (e.target.closest('button.btn') || e.target.closest('a')) return;
+      if (e.target.closest('button.btn') || e.target.closest('a') || e.target.closest('.gear')) return;
       sec.dataset.collapsed = sec.dataset.collapsed === 'true' ? 'false' : 'true';
     });
 
@@ -230,20 +227,8 @@ function renderConceptSections(root, store, router, concepts) {
     });
 
     /* Edit / delete concept */
-    sec.querySelector('[data-act="edit-concept"]').addEventListener('click', (e) => {
-      e.stopPropagation();
-      openEditConceptModal(store, router, c);
-    });
-    sec.querySelector('[data-act="del-concept"]')?.addEventListener('click', (e) => {
-      e.stopPropagation();
-      deleteConcept(store, router, c);
-    });
-    for (const [act, a] of [['move-concept', 'move'], ['reshape-concept', 'reshape'], ['archive-concept', 'archive']]) {
-      sec.querySelector(`[data-act="${act}"]`)?.addEventListener('click', (e) => {
-        e.stopPropagation();
-        runConceptAction(a, store, router, c, () => router.refresh());
-      });
-    }
+    /* v6.48: ⚙ المفهوم */
+    wireGears(sec.querySelector('.concept-section-head'), (a) => a === 'edit' ? openEditConceptModal(store, router, c) : runConceptAction(a, store, router, c, () => router.refresh()));
 
     /* Items grid */
     const grid = sec.querySelector('.items-grid');
@@ -390,6 +375,7 @@ export async function openEditConceptModal(store, router, concept) {
   await loadClickUpBridge(store).catch(() => {});
   openForm({
     title: `تعديل «${concept.name}»`,
+    edit: true, confirmLabel: 'حفظ التعديلات',
     fields: [
       { name:'name', label:'الاسم', required:true, value: concept.name },
       { name:'description', label:'الوصف', type:'textarea', value: concept.description || '' },
@@ -399,16 +385,13 @@ export async function openEditConceptModal(store, router, concept) {
       if (!data.name) return false;
       try {
         const link = parseLinkChange(concept, data.linked_bot_entity_id);
-        await store.actUpdate('concepts', concept.id, {
-          name: data.name,
-          description: data.description || null,
-          linked_bot_entity_id: link.next
-        });
+        const patch = { name: data.name, description: data.description || null, linked_bot_entity_id: link.next };
+        const saved = await store.actUpdate('concepts', concept.id, patch);
         await store.logAudit({ action:'concept_update', entity_type:'concept', entity_id:String(concept.id), summary_ar:`تعديل مفهوم «${data.name}»` });
         if (link.changed) {
           await store.logAudit(linkAuditEntry('concept', { ...concept, name: data.name }, store, link.next));
         }
-        toastSuccess('تم التحديث');
+        if (saved) offerUndoEdit(store, 'concepts', concept, patch, data.name, () => router.refresh());
         router.refresh();
       } catch (e) { toastError('فشل: ' + e.message); }
     }
@@ -425,6 +408,7 @@ export async function openEditItemModal(store, router, item) {
   await loadClickUpBridge(store).catch(() => {});
   openForm({
     title: `تعديل «${item.name}»`,
+    edit: true, confirmLabel: 'حفظ التعديلات',
     fields: [
       { name:'name', label:'الاسم', required:true, value: item.name },
       { name:'_kind', label:'النوع', type:'select', value: item._kind,
@@ -454,14 +438,9 @@ export async function openEditItemModal(store, router, item) {
         const link = parseLinkChange(item, data.linked_bot_entity_id);
         const newPf = data.portfolio_override_id || null;
         const pfChanged = String(newPf || '') !== String(item.portfolio_override_id || '');
-        await store.actUpdate(TBL_BY_KIND[item._kind], item.id, {
-          name: data.name,
-          owner: data.owner || null,
-          description: data.description || null,
-          portfolio_override_id: newPf,
-          linked_bot_entity_id: link.next,
-          ...work.patch
-        });
+        const patch = { name: data.name, owner: data.owner || null, description: data.description || null,
+          portfolio_override_id: newPf, linked_bot_entity_id: link.next, ...work.patch };
+        const saved = await store.actUpdate(TBL_BY_KIND[item._kind], item.id, patch);
         if (work.patch.client_status === 'contracted' && item.client_status !== 'contracted') {
           await store.logAudit({ action:'item_contract', entity_type:'project', entity_id:String(item.id),
             summary_ar:`تأكّد التعاقد: «${data.name}» أصبح مشروعاً` });
@@ -479,7 +458,9 @@ export async function openEditItemModal(store, router, item) {
         if (link.changed) {
           await store.logAudit(linkAuditEntry(item._kind, { ...item, name: data.name }, store, link.next));
         }
-        toastSuccess('تم التحديث');
+        /* التراجع لما لم يغيّر النوع (تحويل النوع ينقل العنصر بين الجداول) */
+        if (saved && !(data._kind && data._kind !== item._kind)) offerUndoEdit(store, TBL_BY_KIND[item._kind], item, patch, data.name, () => router.refresh());
+        else toastSuccess('تم التحديث');
         router.refresh();
       } catch (e) { toastError('فشل: ' + e.message); }
     }
@@ -487,16 +468,22 @@ export async function openEditItemModal(store, router, item) {
 }
 
 export function deleteItem(store, router, item) {
+  /* v6.48: المنتج يُحذف مع أعماله في دفعة واحدة فيُستعادان معاً، بدل أن تبقى أعماله معلّقة */
+  const works = item._kind === 'product' ? ['initiatives', 'projects'].flatMap(tb => (store.full[tb] || [])
+    .filter(w => w.is_active !== false && String(w.parent_item_id) === String(item.id)).map(w => ({ ...w, _tb: tb }))) : [];
   confirmDialog({
-    title: 'حذف العنصر',
-    message: `هل أنت متأكد من حذف «${item.name}»؟`,
+    title: `حذف «${item.name}»`,
+    message: `${works.length ? `يُحذف معه ${works.length === 1 ? 'عمل واحد تحته' : `${works.length} أعمال تحته`}: ${works.slice(0, 5).map(w => w.name).join('، ')}${works.length > 5 ? '…' : ''}.\n` : ''}${store.trashNote}`,
     danger: true,
-    confirmLabel: 'حذف',
+    confirmLabel: works.length ? 'حذف المنتج وأعماله' : 'حذف',
     onConfirm: async () => {
       try {
-        await store.actRemove(TBL_BY_KIND[item._kind], item.id);
+        await store.withBatch(async () => {
+          for (const w of works) await store.actRemove(w._tb, w.id);
+          await store.actRemove(TBL_BY_KIND[item._kind], item.id);
+        });
         await store.logAudit({ action:'item_remove', entity_type:item._kind, entity_id:String(item.id), summary_ar:`حذف «${item.name}»` });
-        toastSuccess('تم الحذف');
+        offerUndoDelete(store, TBL_BY_KIND[item._kind], item.id, item.name, () => router.refresh());
         router.refresh();
       } catch (e) { toastError('فشل: ' + e.message); }
     }

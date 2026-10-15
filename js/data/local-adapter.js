@@ -68,7 +68,8 @@ export class LocalAdapter extends DataAdapter {
       writeStore(s);
     }
     s.tasks ??= [];     /* v6.10 */
-    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true };   /* v6.22: المحلي يقبل أي عمود */
+    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true };   /* v6.22: المحلي يقبل أي عمود */
+    s.settings ??= {};
     s.brands ??= [];
     if (!s.councils || s.councils.length === 0) {
       s.councils = structuredClone(DEFAULT_COUNCILS);
@@ -102,6 +103,9 @@ export class LocalAdapter extends DataAdapter {
     writeStore(s);
     return rows[idx];
   }
+
+  async purge(table, id) { return this.remove(table, id); }   /* v6.48 */
+  async setSetting(key, value) { const s = readStore(); (s.settings ||= {})[key] = value; writeStore(s); return true; }
 
   async remove(table, id) {
     const s = readStore();

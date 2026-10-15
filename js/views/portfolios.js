@@ -6,6 +6,7 @@
 
 import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
 import { toastSuccess, toastError } from '../components/toast.js';
+import { offerUndoDelete, offerUndoEdit } from '../components/undo.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { linkBadgeHtml } from '../components/clickup-link.js';
 import { countsForConcept, uid } from '../models.js';
@@ -13,7 +14,9 @@ import { escapeText, escapeAttr, timeAgo } from '../utils.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
 import { portfolioContents, contentsSummary, deletionPlan } from '../portfolio-model.js';
 import { growthPortfolio } from '../nav-model.js';
-import { conceptMenuHtml, runConceptAction } from '../components/concept-actions.js';
+import { conceptGearHtml, runConceptAction } from '../components/concept-actions.js';
+import { gearHtml, wireGears } from '../components/gear.js';
+import { openEditConceptModal } from './portfolio.js';
 
 const UNCAT = 'uncat';
 
@@ -70,7 +73,7 @@ export function renderPortfolios(root, store, router, params = {}) {
   if (canWrite) {
     const bar = document.createElement('div');
     bar.className = 'pf-manage';
-    bar.innerHTML = `<span class="pf-manage-tx">اسحب المفاهيم بين المحافظ. لكل محفظة قائمة ⋯ للتعديل أو الحذف.</span>
+    bar.innerHTML = `<span class="pf-manage-tx">اسحب المفاهيم بين المحافظ. ⚙ على رأس كل محفظة وبطاقة يجمع التعديل والنقل والأرشفة والحذف، وما يُحذف تجده في «🗄 الأرشيف ← المحذوفات».</span>
       <button class="btn sm primary" type="button" data-pfa="new">＋ محفظة جديدة</button>`;
     bar.querySelector('[data-pfa="new"]').addEventListener('click', () => portfolioForm(store, null, rerender));
     root.appendChild(bar);
@@ -92,27 +95,23 @@ export function renderPortfolios(root, store, router, params = {}) {
       <div class="column-head"${pf.color && !['pf_foundation', 'pf_growth', 'pf_zero_one', UNCAT].includes(pf.id) ? ` style="color:${escapeAttr(pf.color)};border-bottom-color:${escapeAttr(pf.color)}"` : ''}>
         <div class="pf-name">${escapeText(pf.name_ar)}</div>
         <div class="pf-count">${conceptsHere.length} مفهوم</div>
-        ${manage ? `<div class="pf-menu">
-          <button class="btn-icon sm pf-menu-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="خيارات ${escapeAttr(pf.name_ar)}">⋯</button>
-          <div class="pf-menu-pop" hidden>
-            <button type="button" data-pfa="edit">✎ تعديل الاسم واللون</button>
-            <button type="button" data-pfa="del" class="danger">🗑 حذف المحفظة…</button>
-          </div></div>` : ''}
+        ${manage ? gearHtml([
+          { a: 'pf-open', icon: '↗', label: 'فتح المحفظة' },
+          { a: 'pf-edit', icon: '✎', label: 'تعديل الاسم واللون' },
+          { a: 'pf-concept', icon: '＋', label: 'مفهوم جديد فيها' },
+          { sep: true },
+          { a: 'pf-del', icon: '🗑', label: 'حذف المحفظة…', danger: true }
+        ], pf.name_ar, { id: pf.id }, { size: 'sm' }) : ''}
       </div>
       <div class="column-body" data-body="${pf.id}"></div>
     `;
-    if (manage) {
-      const btn = col.querySelector('.pf-menu-btn'), pop = col.querySelector('.pf-menu-pop');
-      const shut = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        root.querySelectorAll('.pf-menu-pop').forEach(p => { if (p !== pop) p.hidden = true; });
-        pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden));
-        if (!pop.hidden) pop.querySelector('button')?.focus();
+    if (manage) {   /* v6.48: ⚙ واحد على رأس العمود يجمع أفعال المحفظة */
+      wireGears(col.querySelector('.column-head'), (a) => {
+        if (a === 'pf-open') router.navigate('portfolio', { pf: pf.id });
+        else if (a === 'pf-edit') portfolioForm(store, pf, rerender);
+        else if (a === 'pf-concept') openAddConceptModal(store, router, pf, root);
+        else if (a === 'pf-del') deletePortfolio(store, pf, rerender);
       });
-      pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(); btn.focus(); } });
-      pop.querySelector('[data-pfa="edit"]').addEventListener('click', () => { shut(); portfolioForm(store, pf, rerender); });
-      pop.querySelector('[data-pfa="del"]').addEventListener('click', () => { shut(); deletePortfolio(store, pf, rerender); });
     }
 
     const body = col.querySelector('[data-body]');
@@ -182,15 +181,17 @@ function portfolioForm(store, pf, done) {
       { name: 'description_ar', label: 'الوصف (اختياري)', type: 'textarea', value: pf?.description_ar || '' },
       { name: 'color', label: 'اللون', type: 'select', value: pf?.color || PF_COLORS[0].value, options: PF_COLORS }
     ],
-    confirmLabel: pf ? 'حفظ' : 'إنشاء المحفظة',
+    confirmLabel: pf ? 'حفظ التعديلات' : 'إنشاء المحفظة',
+    edit: !!pf,
     confirm: async (d) => {
       const name = d.name_ar?.trim();
       if (!name) return false;
       const bg = PF_COLORS.find(c => c.value === d.color)?.bg || null;
       try {
         if (pf) {
-          await store.actUpdate('portfolios', pf.id, { name_ar: name, description_ar: d.description_ar || null, color: d.color, bg_color: bg },
-            `تعديل محفظة «${pf.name_ar}»`);
+          const patch = { name_ar: name, description_ar: d.description_ar || null, color: d.color, bg_color: bg };
+          const saved = await store.actUpdate('portfolios', pf.id, patch, `تعديل محفظة «${pf.name_ar}»`);
+          if (saved) offerUndoEdit(store, 'portfolios', pf, patch, name, done);
           await store.logAudit({ action: 'portfolio_update', entity_type: 'portfolio', entity_id: String(pf.id), summary_ar: `تعديل محفظة «${name}»` });
         } else {
           const n = (store.state.portfolios || []).length;
@@ -199,7 +200,7 @@ function portfolioForm(store, pf, done) {
           if (!row) return;
           await store.logAudit({ action: 'portfolio_create', entity_type: 'portfolio', entity_id: String(row.id), summary_ar: `إنشاء محفظة «${name}»` });
         }
-        toastSuccess(pf ? 'حُفظت المحفظة' : `أُنشئت «${name}»`);
+        if (!pf) toastSuccess(`أُنشئت «${name}»`);
         done();
       } catch (e) { if (e.code !== 'PROPOSAL_SUBMITTED') toastError('فشل الحفظ: ' + e.message); }
     }
@@ -221,13 +222,14 @@ function deletePortfolio(store, pf, done) {
     await store.logAudit({ action: 'portfolio_remove', entity_type: 'portfolio', entity_id: String(pf.id),
       before_data: { name_ar: pf.name_ar }, after_data: c.empty ? null : { moved_to: target, concepts: c.concepts.map(x => x.id) },
       summary_ar: c.empty ? `حذف محفظة «${pf.name_ar}» (فارغة)` : `حذف محفظة «${pf.name_ar}» ونقل ${contentsSummary(c)} إلى «${dest}»` });
-    toastSuccess(c.empty ? `حُذفت «${pf.name_ar}»` : `حُذفت «${pf.name_ar}» ونُقل محتواها إلى «${dest}»`);
+    if (c.empty) offerUndoDelete(store, 'portfolios', pf.id, pf.name_ar, done);
+    else toastSuccess(`حُذفت «${pf.name_ar}» ونُقل محتواها إلى «${dest}». تستعيدها فارغة من المحذوفات`);
     done();
   };
   if (c.empty) {
     confirmDialog({
       title: `حذف «${pf.name_ar}»`,
-      message: `المحفظة فارغة: لا مفاهيم ولا عناصر فيها.${isGrowth ? '\nهي «محفظة النمو»، فسيختفي تبويبها من مساحة المحفظة.' : ''}\nلا يمكن التراجع عن الحذف.`,
+      message: `المحفظة فارغة: لا مفاهيم ولا عناصر فيها.${isGrowth ? '\nهي «محفظة النمو»، فسيختفي تبويبها من مساحة المحفظة.' : ''}\n${store.trashNote}`,
       confirmLabel: 'حذف المحفظة', danger: true,
       onConfirm: () => run(null).catch(e => toastError('فشل الحذف: ' + e.message))
     });
@@ -245,6 +247,7 @@ function deletePortfolio(store, pf, done) {
         ${names ? `<ul class="pf-del-list">${names}</ul>` : ''}
         ${c.overrides.length ? '<p class="sm">العناصر المُسندة إليها بالتجاوز تعود إلى محفظة مفهومها.</p>' : ''}
         ${isGrowth ? '<p class="sm">هي «محفظة النمو»، فسيختفي تبويبها من مساحة المحفظة.</p>' : ''}
+        <p class="sm">المحفظة نفسها ${escapeText(store.trashNote.replace(/^ينتقل/, 'تنتقل'))}</p>
       </div>`,
     fields: [
       { name: 'target', label: 'انقل المحتوى إلى', type: 'select', value: others[0]?.id || UNCAT,
@@ -286,7 +289,7 @@ function renderConceptCard(concept, store, router, canWrite = false, rerender = 
     <div class="cc-head">
       <div class="cc-name">${escapeText(concept.name)}</div>
       ${linkBadgeHtml(store, concept)}
-      ${canWrite ? conceptMenuHtml(concept.name) : ''}
+      ${canWrite ? conceptGearHtml(concept, store) : ''}
     </div>
     <div class="cc-stats">
       <span><b>${counts.formations}</b> تشكيل</span>
@@ -298,27 +301,10 @@ function renderConceptCard(concept, store, router, canWrite = false, rerender = 
 
   wireDraggable(card, { type:'concept', id: String(concept.id) });
 
-  /* v6.41: قائمة ⋯ لإدارة المفهوم (نقل، إعادة تشكيل، أرشفة، حذف) */
-  const menu = card.querySelector('.ca-menu');
-  if (menu) {
-    const btn = menu.querySelector('.pf-menu-btn'), pop = menu.querySelector('.pf-menu-pop');
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      document.querySelectorAll('.pf-menu-pop').forEach(p => { if (p !== pop) p.hidden = true; });
-      pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden));
-      if (!pop.hidden) pop.querySelector('button')?.focus();
-    });
-    pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { pop.hidden = true; btn.focus(); } });
-    pop.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const a = e.target.closest('[data-ca]')?.dataset.ca;
-      if (!a) return;
-      pop.hidden = true;
-      runConceptAction(a, store, router, concept, rerender);
-    });
-  }
+  /* v6.48: ⚙ المفهوم (فتح، تعديل، نقل، إعادة تشكيل، أرشفة، حذف) */
+  wireGears(card, (a) => a === 'edit' ? openEditConceptModal(store, router, concept) : runConceptAction(a, store, router, concept, rerender));
   card.addEventListener('click', (e) => {
-    if (e.target.closest('.ca-menu')) return;
+    if (e.target.closest('.gear')) return;
     router.navigate('concept', { id: concept.id });   /* v6.41: صفحة المفهوم مباشرة */
   });
   return card;

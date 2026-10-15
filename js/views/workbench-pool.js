@@ -7,6 +7,15 @@
 import { wireDraggable } from '../components/drag-drop.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
+import { offerUndoDelete } from '../components/undo.js';
+import { gearHtml, wireGears } from '../components/gear.js';
+
+const POOL_ACTIONS = [
+  { a: 'assess', icon: '📊', label: 'تقييم النضج' },
+  { a: 'edit', icon: '✎', label: 'تعديل…' },
+  { sep: true },
+  { a: 'del', icon: '🗑', label: 'حذف…', danger: true }
+];
 import { uid, SECTORS, ENTITY_KINDS } from '../models.js';
 import { escapeText, escapeAttr, svgPerson, svgBuilding } from '../utils.js';
 import { renderWorkbench } from './workbench.js';
@@ -204,40 +213,38 @@ function renderPoolInd(ind, store, viewRoot, router) {
       ${ ind.sector ? `<span class="sector">${escapeText(ind.sector)}</span>` : '' }
       ${escapeText(ind.name_ar)}
     </span>
-    <span style="display:inline-flex;gap:2px;">
-      <span data-assess style="font-size:12px;cursor:pointer;padding:0 4px;" title="تقييم النضج">📊</span>
-      <span data-edit style="font-size:11px;color:var(--ink-3);cursor:pointer;font-weight:700;padding:0 4px;" title="تعديل">✎</span>
-      <span data-del style="font-size:12px;color:var(--danger);cursor:pointer;font-weight:700;padding:0 4px;" title="حذف">×</span>
-    </span>
+    ${gearHtml(POOL_ACTIONS, ind.name_ar, {}, { size: 'sm', inButton: true })}
   `;
   wireDraggable(el, { type:'individual', id: ind.id });
-  el.querySelector('[data-assess]').addEventListener('click', (e) => {
+  const onAssess = ((e) => {
     e.stopPropagation();
     openAssessmentModal(store, 'individual', ind.id, ind.name_ar);
   });
-  el.querySelector('[data-edit]').addEventListener('click', (e) => {
+  const onEdit = ((e) => {
     e.stopPropagation();
     editIndividual(ind, store, viewRoot, router);
   });
-  el.querySelector('[data-del]').addEventListener('click', (e) => {
+  const onDel = ((e) => {
     e.stopPropagation();
     confirmDialog({
       title: 'حذف فرد',
-      message: `حذف «${ind.name_ar}» نهائياً؟ سيُزال من كل التشكيلات المرتبط بها.`,
+      message: `حذف «${ind.name_ar}»؟ يغيب عن كل التشكيلات المرتبط بها.\n${store.trashNote}`,
       danger: true,
       confirmLabel: 'حذف',
       onConfirm: async () => {
         try {
           await store.actRemove('individuals', ind.id);
-          store.full.formation_members = (store.full.formation_members || []).filter(m => m.individual_id !== ind.id);
-          store.emit();
+          if (!store.trashEnabled) { store.full.formation_members = (store.full.formation_members || []).filter(m => m.individual_id !== ind.id); store.emit(); }
           await store.logAudit({ action:'individual_remove', entity_type:'individual', summary_ar:`حذف فرد «${ind.name_ar}»` });
-          toastSuccess('تم الحذف');
+          offerUndoDelete(store, 'individuals', ind.id, ind.name_ar, () => renderWorkbench(viewRoot, store, router, {}));
           renderWorkbench(viewRoot, store, router, {});
         } catch (err) { toastError('فشل: ' + err.message); }
       }
     });
   });
+  /* v6.48: ⚙ واحد يجمع التقييم والتعديل والحذف */
+  const noop = { stopPropagation() {} };
+  wireGears(el, (a) => ({ assess: onAssess, edit: onEdit, del: onDel })[a]?.(noop));
   return el;
 }
 
@@ -251,40 +258,38 @@ function renderPoolEnt(ent, store, viewRoot, router) {
       ${ ent.kind ? `<span class="kind">${escapeText(ent.kind)}</span>` : '' }
       ${escapeText(ent.name_ar)}
     </span>
-    <span style="display:inline-flex;gap:2px;">
-      <span data-assess style="font-size:12px;cursor:pointer;padding:0 4px;" title="تقييم النضج">📊</span>
-      <span data-edit style="font-size:11px;color:var(--ink-3);cursor:pointer;font-weight:700;padding:0 4px;" title="تعديل">✎</span>
-      <span data-del style="font-size:12px;color:var(--danger);cursor:pointer;font-weight:700;padding:0 4px;" title="حذف">×</span>
-    </span>
+    ${gearHtml(POOL_ACTIONS, ent.name_ar, {}, { size: 'sm', inButton: true })}
   `;
   wireDraggable(el, { type:'entity', id: ent.id });
-  el.querySelector('[data-assess]').addEventListener('click', (e) => {
+  const onAssess = ((e) => {
     e.stopPropagation();
     openAssessmentModal(store, 'entity', ent.id, ent.name_ar);
   });
-  el.querySelector('[data-edit]').addEventListener('click', (e) => {
+  const onEdit = ((e) => {
     e.stopPropagation();
     editEntity(ent, store, viewRoot, router);
   });
-  el.querySelector('[data-del]').addEventListener('click', (e) => {
+  const onDel = ((e) => {
     e.stopPropagation();
     confirmDialog({
       title: 'حذف كيان',
-      message: `حذف «${ent.name_ar}» نهائياً؟ سيُزال من كل التشكيلات المرتبط بها.`,
+      message: `حذف «${ent.name_ar}»؟ يغيب عن كل التشكيلات المرتبط بها.\n${store.trashNote}`,
       danger: true,
       confirmLabel: 'حذف',
       onConfirm: async () => {
         try {
           await store.actRemove('entities', ent.id);
-          store.full.formation_entities = (store.full.formation_entities || []).filter(x => x.entity_id !== ent.id);
-          store.emit();
+          if (!store.trashEnabled) { store.full.formation_entities = (store.full.formation_entities || []).filter(x => x.entity_id !== ent.id); store.emit(); }
           await store.logAudit({ action:'entity_remove', entity_type:'entity', summary_ar:`حذف كيان «${ent.name_ar}»` });
-          toastSuccess('تم الحذف');
+          offerUndoDelete(store, 'entities', ent.id, ent.name_ar, () => renderWorkbench(viewRoot, store, router, {}));
           renderWorkbench(viewRoot, store, router, {});
         } catch (err) { toastError('فشل: ' + err.message); }
       }
     });
   });
+  /* v6.48: ⚙ واحد يجمع التقييم والتعديل والحذف */
+  const noop = { stopPropagation() {} };
+  wireGears(el, (a) => ({ assess: onAssess, edit: onEdit, del: onDel })[a]?.(noop));
   return el;
 }
 

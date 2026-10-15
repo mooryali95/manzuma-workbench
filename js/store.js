@@ -16,6 +16,7 @@ import { toastSuccess } from './components/toast.js';
 import { APP } from '../config.js';
 import { buildHierarchy } from './tasks-model.js';
 import { uid } from './models.js';
+import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf } from './trash-model.js';
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
@@ -210,12 +211,15 @@ export class Store {
     out.project_phases = (f.project_phases || []).filter(p => iIds.has(String(p.item_id)));
     out.formations = (f.formations || []).filter(x => cIds.has(String(x.concept_id)) || (!x.concept_id && mine(x)));
     const fIds = new Set(out.formations.map(x => String(x.id)));
-    out.formation_members  = (f.formation_members  || []).filter(m => fIds.has(String(m.formation_id)));
-    out.formation_entities = (f.formation_entities || []).filter(m => fIds.has(String(m.formation_id)));
+    /* v6.48: الفرد أو الكيان المحذوف (في المحذوفات) يغيب عن التشكيلات ويعود باستعادته */
+    const liveInd = new Set((f.individuals || []).map(x => String(x.id)));
+    const liveEnt = new Set((f.entities || []).map(x => String(x.id)));
+    out.formation_members  = (f.formation_members  || []).filter(m => fIds.has(String(m.formation_id)) && (!f.individuals || liveInd.has(String(m.individual_id))));
+    out.formation_entities = (f.formation_entities || []).filter(m => fIds.has(String(m.formation_id)) && (!f.entities || liveEnt.has(String(m.entity_id))));
     out.decisions = (f.decisions || []).filter(mine);   /* v6.7 */
     return out;
   }
-  _project() { if (this.full) this.state = this.scopeFor(this.councilId); }
+  _project() { if (this.full) { sweepTrash(this.full); this.state = this.scopeFor(this.councilId); } }
   /* السجلات الجذرية الجديدة تُختم بالمجلس الحالي (بعد تطبيق الترحيل فقط) */
   _stamp(table, record) {
     if (this.councilsEnabled && ['portfolios','concepts','formations'].includes(table) && record && !record.council_id) {
@@ -624,9 +628,85 @@ export class Store {
     }
     return row;
   }
+  /* ─── 🗑 المحذوفات (v6.48) ─────────────────────────────────────
+     الحذف يختم السجل deleted_at فينتقل إلى المحذوفات، ويُستعاد خلال مدة الاحتفاظ ثم يُحذف نهائياً.
+     ما يُحذف داخل withBatch يحمل دفعة واحدة فيُستعاد معاً (مفهوم وأعماله). */
+  get trashEnabled() { return !!this.full?.features?.trash; }
+  get retentionDays() { return normRetention(this.full?.settings?.trash_retention_days); }
+  get trashNote() {
+    return this.trashEnabled ? `ينتقل إلى 🗑 المحذوفات، وتستطيع استعادته خلال ${this.retentionDays} يوماً ثم يُحذف نهائياً.` : 'لا يمكن التراجع عن الحذف.';
+  }
+  /* محذوفات المجلس الحالي، والعامة (الأفراد والكيانات والبراندات) */
+  trash(councilId = this.councilId) {
+    const f = this.full || {};
+    return (f.trash || []).filter(t => { const c = councilOf(f, t, DEFAULT_COUNCIL); return c == null || c === councilId; });
+  }
+  async withBatch(fn) {
+    const outer = this._batch;
+    this._batch = outer || uid('del');
+    try { return await fn(); } finally { this._batch = outer; }
+  }
+  async restoreTrash(entry) {
+    this.assertWrite();
+    this.markLocalWrite();
+    const rows = batchOf(this.full.trash || [], entry);
+    for (const t of rows) {
+      const patch = { deleted_at: null, deleted_by: null, deleted_batch: null, ...(SOFT_TABLES.has(t._tb) ? { is_active: true } : {}) };
+      await this.adapter.update(t._tb, t.id, patch);
+      Object.assign(t, patch);
+    }
+    this.emit();
+    await this.logAudit({ action: 'trash_restore', entity_type: entry._tb, entity_id: String(entry.id),
+      summary_ar: `استعادة «${nameOf(entry)}» من المحذوفات${rows.length > 1 ? ` مع ${rows.length - 1} حُذفت معه` : ''}` });
+    return rows.length;
+  }
+  /* الحذف النهائي (بلا رجعة): الأبناء قبل الآباء */
+  async purgeTrash(entries, { audit = true } = {}) {
+    this.assertWrite();
+    this.markLocalWrite();
+    const done = [];
+    for (const t of purgeOrder(entries)) {
+      try { await (this.adapter.purge ? this.adapter.purge(t._tb, t.id) : this.adapter.remove(t._tb, t.id)); done.push(t); }
+      catch (e) { console.warn('purge failed:', t._tb, t.id, e.message); }
+    }
+    const gone = new Set(done.map(t => t._tb + ':' + t.id));
+    this.full.trash = (this.full.trash || []).filter(t => !gone.has(t._tb + ':' + t.id));
+    this.emit();
+    if (audit && done.length) await this.logAudit({ action: 'trash_purge', entity_type: 'trash',
+      summary_ar: done.length === 1 ? `حذف «${nameOf(done[0])}» نهائياً` : `حذف ${done.length} عناصر من المحذوفات نهائياً` });
+    return { done: done.length, failed: entries.length - done.length };
+  }
+  /* ما تجاوز مدة الاحتفاظ يُحذف نهائياً عند إقلاع المالك */
+  async purgeExpired(now = Date.now()) {
+    if (!this.trashEnabled || (this.auth && !this.auth.isOwner)) return 0;   /* المالك وحده، لأنها تشمل كل المجالس */
+    const old = (this.full.trash || []).filter(t => isExpired(t, this.retentionDays, now));
+    if (!old.length) return 0;
+    const r = await this.purgeTrash(old, { audit: false });
+    if (r.done) await this.logAudit({ action: 'trash_auto_purge', entity_type: 'trash',
+      summary_ar: `حذف نهائي تلقائي لـ ${r.done} من المحذوفات بعد ${this.retentionDays} يوماً` });
+    return r.done;
+  }
+  async setRetention(days) {
+    this.assertWrite();
+    const v = normRetention(days);
+    if (this.adapter.setSetting) await this.adapter.setSetting('trash_retention_days', v);
+    (this.full.settings ||= {}).trash_retention_days = v;
+    this.emit();
+    await this.logAudit({ action: 'trash_retention', entity_type: 'settings', summary_ar: `مدة الاحتفاظ بالمحذوفات: ${v} يوماً` });
+  }
+
   async actRemove(table, id) {
     this.assertWrite();
     this.markLocalWrite();
+    if (this.trashEnabled && TRASH_TABLES.includes(table)) {
+      const patch = { deleted_at: new Date().toISOString(), deleted_by: this.auth?.user?.email || null,
+        deleted_batch: this._batch || uid('del'), ...(SOFT_TABLES.has(table) ? { is_active: false } : {}) };
+      await this.adapter.update(table, id, patch);
+      const row = this._arr(table).find(r => String(r.id) === String(id));
+      if (row) Object.assign(row, patch);
+      this.emit();
+      return true;
+    }
     await this.adapter.remove(table, id);
     if (['concepts','products','initiatives','projects'].includes(table)) {
       /* soft delete — mark inactive in local cache */
@@ -735,12 +815,15 @@ export class Store {
       const id = String((nw || old)?.id ?? '');
       if (!id) return null;
       let prev = null;
+      /* v6.48: المحذوف يعود سجلاً عادياً هنا ثم يكنسه _project إلى المحذوفات */
+      const ti = (this.full.trash || []).findIndex(t => ITEM_TABLES.includes(t._tb) && String(t.id) === id);
+      if (ti > -1) { const { _tb, ...row } = this.full.trash[ti]; prev = row; this.full.trash.splice(ti, 1); }
       for (const t of ITEM_TABLES) {
         const arr = this._arr(t);
         const i = arr.findIndex(r => String(r.id) === id);
         if (i > -1) { prev = arr[i]; arr.splice(i, 1); }
       }
-      const keep = ev !== 'DELETE' && nw && nw.is_active !== false && KIND_TABLE[nw.entity_type];
+      const keep = ev !== 'DELETE' && nw && (nw.is_active !== false || nw.deleted_at) && KIND_TABLE[nw.entity_type];
       if (keep) this._arr(KIND_TABLE[nw.entity_type]).push(prev ? { ...prev, ...nw } : nw);
       return !(keep && prev && JSON.stringify(prev) === JSON.stringify({ ...prev, ...nw }));
     }
@@ -751,9 +834,12 @@ export class Store {
     const ref = nw || old;
     if (!ref) return null;
     const key = rowKey(table, ref);
+    const tr = this.full.trash || [];
+    const ti = tr.findIndex(t => t._tb === table && rowKey(table, t) === key);
+    if (ti > -1) { const { _tb, ...row } = tr[ti]; tr.splice(ti, 1); if (ev !== 'DELETE') arr.push(row); }
     const i = arr.findIndex(r => rowKey(table, r) === key);
-    if (ev === 'DELETE' || (table === 'concepts' && nw?.is_active === false)) {
-      if (i === -1) return false;
+    if (ev === 'DELETE' || (table === 'concepts' && nw?.is_active === false && !nw.deleted_at)) {
+      if (i === -1) return ti > -1;
       arr.splice(i, 1);
       return true;
     }

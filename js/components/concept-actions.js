@@ -6,8 +6,10 @@
 
 import { openForm, confirm as confirmDialog } from './modal.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
+import { offerUndoDelete } from './undo.js';
 import { conceptContents, conceptSummary, reshapePlan } from '../concept-model.js';
 import { escapeText as esc } from '../utils.js';
+import { gearHtml } from './gear.js';
 
 const UNCAT = 'uncat';
 const pfName = (store, id) => (store.state.portfolios || []).find(p => String(p.id) === String(id))?.name_ar || 'غير مصنف';
@@ -124,18 +126,19 @@ export async function unarchiveConcept(store, concept, done) {
 /* ─── الحذف: فوراً إن كان فارغاً، وإلا تحذير بما فيه وخيارات ─── */
 export function deleteConceptSafely(store, concept, done) {
   const c = contentsOf(store, concept);
-  const remove = async (withItems) => {
+  /* دفعة واحدة: المفهوم وأعماله يُستعادان معاً من المحذوفات */
+  const remove = (withItems) => store.withBatch(async () => {
     if (withItems) for (const i of c.items) await store.actRemove(i._tb, i.id);
     await store.actRemove('concepts', concept.id);
     await store.logAudit({ action: 'concept_remove', entity_type: 'concept', entity_id: String(concept.id),
       summary_ar: withItems ? `حذف مفهوم «${concept.name}» مع ${conceptSummary(c)}` : `حذف مفهوم «${concept.name}»` });
-  };
+  });
   if (!c.total) {
     confirmDialog({
       title: `حذف «${concept.name}»`,
-      message: `المفهوم فارغ: لا منتجات ولا أعمال فيه.${c.formations.length ? `\nتشكيلاته (${c.formations.length}) تُخفى معه.` : ''}`,
+      message: `المفهوم فارغ: لا منتجات ولا أعمال فيه.${c.formations.length ? `\nتشكيلاته (${c.formations.length}) تُخفى معه.` : ''}\n${store.trashNote}`,
       confirmLabel: 'حذف المفهوم', danger: true,
-      onConfirm: async () => { try { await remove(false); toastSuccess(`حُذف «${concept.name}»`); done?.('gone'); } catch (e) { fail('الحذف')(e); } }
+      onConfirm: async () => { try { await remove(false); offerUndoDelete(store, 'concepts', concept.id, concept.name, () => done?.()); done?.('gone'); } catch (e) { fail('الحذف')(e); } }
     });
     return;
   }
@@ -150,7 +153,8 @@ export function deleteConceptSafely(store, concept, done) {
     title: `حذف «${concept.name}»`,
     danger: true,
     intro: `<div class="pf-del-warn" role="alert"><b>⚠ المفهوم ليس فارغاً</b>
-      <p>فيه ${esc(conceptSummary(c))}. اختر ما يحدث لمحتواه.</p>${listHtml(c)}</div>`,
+      <p>فيه ${esc(conceptSummary(c))}. اختر ما يحدث لمحتواه.</p>${listHtml(c)}
+      ${store.trashEnabled ? `<p class="sm">ما يُحذف ${esc(store.trashNote.replace(/^ينتقل/, 'ينتقل كله'))}</p>` : ''}</div>`,
     fields: [
       { name: 'action', label: 'المحتوى', type: 'select', value: actions[0].value, options: actions },
       ...(targets.length ? [{ name: 'target', label: 'المفهوم الوجهة (عند النقل)', type: 'select', value: targets[0].id,
@@ -166,11 +170,24 @@ export function deleteConceptSafely(store, concept, done) {
           for (const x of reshapePlan(store.full, concept.id, d.target)) await store.actUpdate(x.table, x.id, x.patch);
           await remove(false);
           toastSuccess(`نُقل المحتوى وحُذف «${concept.name}»`);
-        } else { await remove(true); toastSuccess(`حُذف «${concept.name}» ومحتواه`); }
+        } else { await remove(true); offerUndoDelete(store, 'concepts', concept.id, concept.name, () => done?.()); }
         done?.('gone');
       } catch (e) { fail('الحذف')(e); }
     }
   });
+}
+
+/* ─── v6.48: ⚙ المفهوم: كل أفعاله في قائمة واحدة، والحذف آخرها ─── */
+export function conceptGearHtml(concept, store, { open = true, edit = true } = {}) {
+  return gearHtml([
+    open && { a: 'open', icon: '↗', label: 'فتح المفهوم' },
+    edit && { a: 'edit', icon: '✎', label: 'تعديل الاسم والوصف' },
+    { a: 'move', icon: '🗂', label: 'نقل إلى محفظة أخرى…' },
+    { a: 'reshape', icon: '⇄', label: 'إعادة التشكيل…', hint: 'نقل محتواه أو بعضه إلى مفهوم آخر' },
+    store?.conceptArchiveEnabled && !concept.archived_at && { a: 'archive', icon: '🗄', label: 'أرشفة' },
+    { sep: true },
+    { a: 'delete', icon: '🗑', label: 'حذف…', danger: true }
+  ], concept.name, { id: concept.id, k: 'concept' });
 }
 
 /* ─── قائمة ⋯ لبطاقة المفهوم ─── */

@@ -19,7 +19,8 @@ import { projectProgress } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { renderProjectDetail, renderDecisionsSection } from './project.js';
 import { openEditItemModal, deleteItem, openEditConceptModal } from './portfolio.js';
-import { runConceptAction } from '../components/concept-actions.js';
+import { runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
+import { gearHtml, wireGears } from '../components/gear.js';
 import { openQuickCreate } from '../components/quick-create.js';
 import { openLinkPlanModal, openInPlanner, createPlanFor } from '../components/planner-view.js';
 
@@ -85,7 +86,13 @@ export function renderItem(root, store, router, params = {}) {
           : canWrite ? '<button class="btn" type="button" data-a="link-plan">🔗 ربط خطة</button>' : ''}
         ${canWrite && kind === 'product' ? '<button class="btn" type="button" data-a="add-work">＋ مبادرة أو مشروع</button>' : ''}
         <a class="btn ghost" href="#tasks?node=${attr('item:' + item.id)}">✓ المهام</a>
-        ${canWrite ? '<button class="btn ghost danger" type="button" data-a="delete" aria-label="حذف">حذف</button>' : ''}
+        ${canWrite ? gearHtml([
+          { a: 'edit', icon: '✎', label: 'تعديل…' },
+          item.planner_project_id ? { a: 'open-plan', icon: '↗', label: 'فتح في المخطِّط' } : { a: 'link-plan', icon: '🔗', label: 'ربط خطة…' },
+          kind === 'product' && { a: 'add-work', icon: '＋', label: 'مبادرة أو مشروع تحته' },
+          { sep: true },
+          { a: 'delete', icon: '🗑', label: kind === 'product' && children.length ? 'حذف المنتج وأعماله…' : 'حذف…', danger: true }
+        ], item.name) : ''}
       </div>
     </div>
     ${ringHtml(pct)}`;
@@ -130,14 +137,15 @@ export function renderItem(root, store, router, params = {}) {
 
   /* ─── الأفعال ─── */
   const withKind = { ...item, _kind: kind };
-  hero.addEventListener('click', (e) => {
-    const a = e.target.closest('[data-a]')?.dataset.a;
+  const heroAct = (a) => {
     if (a === 'edit') openEditItemModal(store, router, withKind);
     else if (a === 'delete') deleteItem(store, { refresh: () => router.navigate('structure', {}) }, withKind);
     else if (a === 'open-plan') openInPlanner(item.planner_project_id);
     else if (a === 'link-plan') openLinkPlanModal(store, item, () => router.refresh());
     else if (a === 'add-work') openQuickCreate(store, router, { level: 'initiative', parentId: item.id });
-  });
+  };
+  hero.addEventListener('click', (e) => { if (e.target.closest('.gear')) return; const a = e.target.closest('[data-a]')?.dataset.a; if (a) heroAct(a); });
+  wireGears(hero, heroAct);
   panel.addEventListener('click', (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'add-work') openQuickCreate(store, router, { level: 'initiative', parentId: item.id });
@@ -244,11 +252,7 @@ export function renderConcept(root, store, router, params = {}) {
         ${canWrite && products.length ? '<button class="btn" type="button" data-a="add-work">＋ مبادرة أو مشروع</button>' : ''}
         ${canWrite ? '<button class="btn" type="button" data-a="edit">✎ تعديل</button>' : ''}
         <a class="btn ghost" href="#workbench?concept=${attr(concept.id)}">🛠 التشكيلات</a>
-        ${canWrite ? `<span class="it-manage">
-          <button class="btn ghost" type="button" data-a="move" title="نقل المفهوم إلى محفظة أخرى">🗂 نقل</button>
-          <button class="btn ghost" type="button" data-a="reshape" title="نقل محتواه أو بعضه إلى مفهوم آخر">⇄ إعادة التشكيل</button>
-          ${store.conceptArchiveEnabled ? '<button class="btn ghost" type="button" data-a="archive">🗄 أرشفة</button>' : ''}
-          <button class="btn ghost danger" type="button" data-a="delete">حذف</button></span>` : ''}
+        ${canWrite ? conceptGearHtml(concept, store, { open: false }) : ''}
       </div>
     </div>
     ${ringHtml(pct)}`;
@@ -295,7 +299,8 @@ export function renderConcept(root, store, router, params = {}) {
     }
   };
   /* على عناصر الصفحة لا على الحاوية المشتركة: مستمع الحاوية يبقى بعد مغادرة الصفحة */
-  for (const el of [hero, panel]) el.addEventListener('click', (e) => { const a = e.target.closest('[data-a]')?.dataset.a; if (a) act(a); });
+  for (const el of [hero, panel]) el.addEventListener('click', (e) => { if (e.target.closest('.gear')) return; const a = e.target.closest('[data-a]')?.dataset.a; if (a) act(a); });
+  wireGears(hero, act);
 }
 
 function productsHtml(store, products, canWrite) {

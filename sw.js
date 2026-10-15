@@ -10,7 +10,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.47.0';
+const VERSION = '6.48.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -49,6 +49,7 @@ const ASSETS = [
   '/js/components/filter-bar.js',
   '/js/components/filter-panel.js',
   '/js/components/gantt.js',
+  '/js/components/gear.js',
   '/js/components/guide.js',
   '/js/components/hub-tabs.js',
   '/js/components/meeting-mode.js',
@@ -63,6 +64,7 @@ const ASSETS = [
   '/js/components/structure.js',
   '/js/components/timeline-drag.js',
   '/js/components/toast.js',
+  '/js/components/undo.js',
   '/js/components/work-fields.js',
   '/js/concept-model.js',
   '/js/data/adapter.js',
@@ -101,6 +103,7 @@ const ASSETS = [
   '/js/tasks-match.js',
   '/js/tasks-model.js',
   '/js/today-model.js',
+  '/js/trash-model.js',
   '/js/utils.js',
   '/js/vendor/supabase-js-2.117.2.js',
   '/js/views/archive.js',
