@@ -94,16 +94,18 @@ function welcomeHtml() {
 }
 
 /* v6.39: شريط صحة الأعمال: ما يحتاج تدخلاً أولاً، وكل خانة تفتح الخطة الشاملة */
-function healthHtml(all) {
+function healthHtml(all, oneCouncil = true) {
   const h = workHealth(all?.items || []);
   if (!h.total) return '';
-  const tile = (n, label, tone, hint) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" href="#roadmap" title="${esc(hint)}">
+  /* v6.41: مع مجلس واحد تفتح كل خانة الخطة الشاملة مصفّاة بحالتها. مع عدة مجالس فالعدد لكلها
+     والخطة الشاملة لمجلس واحد، فتفتحها بلا تصفية كي لا يختلف العدد عمّا يظهر */
+  const tile = (n, label, tone, hint, h) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" href="#roadmap${oneCouncil ? '?h=' + h : ''}" title="${esc(hint)}">
     <b class="tnum">${n}</b><span>${label}</span></a>`;
   return `<section class="td-health" aria-label="صحة الأعمال المفتوحة">
-    ${tile(h.late, 'متأخرة عن خطتها', 'bad', 'من صحة الخطة في المخطِّط أو مهامها الحرجة المتأخرة')}
-    ${tile(h.risk, 'معرّضة للخطر', 'warn', 'تحتاج متابعة قبل أن تتأخر')}
-    ${tile(h.ok, 'في مسار خططها', 'good', 'لا تحتاج تدخلاً')}
-    ${tile(h.noPlan, 'بلا خطة', 'muted', 'اربطها بخطة لتُتابَع زمنياً')}
+    ${tile(h.late, 'متأخرة عن خطتها', 'bad', 'من صحة الخطة في المخطِّط أو مهامها الحرجة المتأخرة', 'late')}
+    ${tile(h.risk, 'معرّضة للخطر', 'warn', 'تحتاج متابعة قبل أن تتأخر', 'at_risk')}
+    ${tile(h.ok, 'في مسار خططها', 'good', 'لا تحتاج تدخلاً', 'on_track')}
+    ${tile(h.noPlan, 'بلا خطة', 'muted', 'اربطها بخطة لتُتابَع زمنياً', 'noplan')}
   </section>`;
 }
 
@@ -127,7 +129,7 @@ export function renderToday(root, store, router) {
         ${all?.items.length ? '<button class="btn td-brief" id="td-brief">📋 الموجز الأسبوعي</button>' : ''}
       </header>
 
-      ${healthHtml(all)}
+      ${healthHtml(all, councils.length <= 1)}
 
       ${welcomeDone() ? '' : welcomeHtml()}
 

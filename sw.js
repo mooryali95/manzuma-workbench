@@ -8,7 +8,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.41.0';
+const VERSION = '6.42.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -41,6 +41,7 @@ const ASSETS = [
   '/js/components/brief.js',
   '/js/components/clickup-link.js',
   '/js/components/command-palette.js',
+  '/js/components/concept-actions.js',
   '/js/components/decisions-ui.js',
   '/js/components/drag-drop.js',
   '/js/components/filter-bar.js',
@@ -59,6 +60,7 @@ const ASSETS = [
   '/js/components/structure.js',
   '/js/components/toast.js',
   '/js/components/work-fields.js',
+  '/js/concept-model.js',
   '/js/data/adapter.js',
   '/js/data/clickup-adapter.js',
   '/js/data/local-adapter.js',
@@ -85,6 +87,7 @@ const ASSETS = [
   '/js/planner-engine/planSummary.js',
   '/js/planner-engine/progress.js',
   '/js/planner-engine/scheduler.js',
+  '/js/portfolio-model.js',
   '/js/report-model.js',
   '/js/roadmap-model.js',
   '/js/schema.js',
@@ -93,6 +96,7 @@ const ASSETS = [
   '/js/tasks-model.js',
   '/js/today-model.js',
   '/js/utils.js',
+  '/js/views/archive.js',
   '/js/views/bigtree.js',
   '/js/views/brands.js',
   '/js/views/councils.js',

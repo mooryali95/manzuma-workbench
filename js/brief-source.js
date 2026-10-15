@@ -38,11 +38,13 @@ export function miniStore(rows = {}) {
       const out = {};
       out.portfolios = full.portfolios.filter(mine);
       const pfIds = new Set(out.portfolios.map(p => String(p.id)));
-      out.concepts = full.concepts.filter(c => c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c));
+      /* v6.41: المفهوم المؤرشف وما تحته خارج الموجز */
+      out.concepts = full.concepts.filter(c => !c.archived_at && (c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c)));
       const cIds = new Set(out.concepts.map(c => String(c.id)));
-      const itemIn = (i) => cIds.has(String(i.parent_id)) ||
+      const archived = new Set(full.concepts.filter(c => c.archived_at).map(c => String(c.id)));
+      const itemIn = (i) => !archived.has(String(i.parent_id)) && (cIds.has(String(i.parent_id)) ||
         (i.portfolio_override_id && pfIds.has(String(i.portfolio_override_id))) ||
-        (!i.parent_id && mine(i));
+        (!i.parent_id && mine(i)));
       ITEM_TABLES.forEach(t => out[t] = full[t].filter(itemIn));
       const iIds = new Set(ITEM_TABLES.flatMap(t => out[t].map(i => String(i.id))));
       out.project_phases = full.project_phases.filter(p => iIds.has(String(p.item_id)));

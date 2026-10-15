@@ -1,32 +1,40 @@
 /**
- * views/brands.js  (v6.12)
- *  v6.12: كل منتج براند — المنتج أصل البراند، ورحلة البراند من المفهوم إلى المخرجات
- * البراندات: وسم عابر للسلسلة (مثل «بناء الأهلية»).
- *  - تطبيقات البراند عبر كل المجالس، وجهة كل تطبيق
+ * views/brands.js  (v6.12، أُعيد تصميمها v6.41)
+ *  v6.41: البراند هو المنتج. لا يُضاف البراند منفصلاً: تُختار المنتجات التي تكون براندات من قائمة اختيار،
+ *         ولكل براند خطة احترافية مستقلة من المخطِّط، ومعرض يُظهر البراندات كلها بخطتها وتطبيقاتها.
+ *  - إلغاء اختيار المنتج يُخفي براندَه ولا يمسح وسومه ولا خطته (وإعادة اختياره تُرجعه كما كان)
  *  - براند + جهة = مبادرة «البراند – الجهة» (إنشاء جديد أو تحويل عنصر قائم)
  *  - وسم عنصر قائم بالبراند، ومهام البراند
  */
 
 import { LEVEL, pathOf, nodeLabel, isUnder, taskKey, brandInitiativeName, canNest } from '../tasks-model.js';
-import { openForm } from '../components/modal.js';
+import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastFail } from '../components/toast.js';
 import { uid } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { hubTabsHtml } from '../components/hub-tabs.js';
+import { renderPlanView } from '../components/planner-view.js';
+import { HEALTH, norm } from '../plan-pick.js';
 
 const TABLE_OF = { product: 'products', initiative: 'initiatives', project: 'projects' };
+let pickQuery = '';
 
 export function renderBrands(root, store, router, params = {}) {
   if (!store.brandsEnabled) {
-    root.innerHTML = `<section class="tk-hero"><div><h2 class="tk-h">البراندات</h2></div></section>
+    root.innerHTML = `${hubTabsHtml(store)}<section class="tk-hero"><div><h2 class="tk-h">◆ البراندات</h2></div></section>
       <div class="tk-setup">لتفعيل البراندات طبّق ترحيل <code>supabase/migrations/v6_10_brands_tasks.sql</code> ثم أعد التحميل.</div>`;
     return;
   }
   const brands = store.brands;
   const H = store.hierarchy;
   const canWrite = store.canWrite;
+  /* اختيار البراندات ينشئ براندات ويحدّث المنتجات مباشرة، فهو للمحرر لا للمقترِح */
+  const canPick = canWrite && !store.isProposer;
+  const picking = canPick && !!params.pick;
   const b = brands.find(x => String(x.id) === String(params.b)) || brands[0] || null;
   const entities = (store.full.entities || []).slice().sort((x, y) => String(x.name_ar).localeCompare(String(y.name_ar), 'ar'));
   const entName = (id) => entities.find(e => String(e.id) === String(id))?.name_ar || '—';
+  const go = (patch) => router.navigate('brands', { ...(params.b && b ? { b: b.id } : {}), ...(picking ? { pick: 1 } : {}), ...patch });
 
   const apps = b ? H.list.filter(n => n.level === 'item' && String(n.brandId) === String(b.id)) : [];
   const usedEnts = new Set(apps.map(n => String(n.entityId)).filter(x => x !== 'null'));
@@ -37,28 +45,81 @@ export function renderBrands(root, store, router, params = {}) {
   const origin = b ? store.brandOrigin(b.id) : null;
   const originNode = origin ? H.nodes.get('item:' + origin.id) : null;
   const conceptNode = originNode ? pathOf(H.nodes, originNode.key).find(x => x.kind === 'concept') : null;
-  const unbranded = (store.full.products || []).filter(p => p.is_active !== false && !p.brand_id);
   const pctOf = (n) => { const pl = store.planOf(n.raw); return pl ? Math.round(Number(pl.overall_pct) || 0) : null; };
   const apps2 = apps.filter(n => n.key !== originNode?.key);
   const withEnt = apps2.filter(n => n.entityId);
   const outputs = apps2.filter(n => pctOf(n) >= 100);
 
-  root.innerHTML = `
-    <section class="tk-hero">
-      <div><h2 class="tk-h">البراندات</h2>
-        <p class="tk-sub">كل منتج براند. المنتج أصله، وتطبيقه لكل جهة مبادرة باسم «البراند – الجهة».</p></div>
-      ${canWrite ? '<button class="btn primary" id="br-new">+ براند جديد</button>' : ''}
-    </section>
-    ${canWrite && unbranded.length ? `
-    <div class="br-backfill">
-      <span>${unbranded.length === 1 ? 'منتج واحد' : unbranded.length === 2 ? 'منتجان' : unbranded.length + (unbranded.length <= 10 ? ' منتجات' : ' منتجاً')} بلا براند، أُنشئ قبل تفعيل «كل منتج براند».</span>
-      <button class="btn sm primary" id="br-backfill">أنشئ براندها الآن</button>
-    </div>` : ''}
+  /* بطاقة كل براند في المعرض: منتجه ومفهومه ومحفظته، وخطته، وتطبيقاته */
+  const brandCard = (x) => {
+    const o = store.brandOrigin(x.id);
+    const on = H.nodes.get('item:' + o?.id);
+    const path = on ? pathOf(H.nodes, on.key) : [];
+    const concept = path.find(n => n.kind === 'concept'), pf = path.find(n => n.kind === 'portfolio');
+    const plan = x.planner_project_id ? store.planOf(x) : null;
+    const pct = plan && Number.isFinite(Number(plan.overall_pct)) && plan.overall_pct !== null && plan.overall_pct !== '' ? Math.round(Number(plan.overall_pct)) : null;
+    const h = HEALTH[plan?.health];
+    const nApps = H.list.filter(n => n.level === 'item' && String(n.brandId) === String(x.id) && n.key !== on?.key).length;
+    return `<a class="bx-card${b && x.id === b.id ? ' on' : ''}" href="#brands?b=${attr(x.id)}" style="--br:${attr(x.color || '#8A6D2F')}"${b && x.id === b.id ? ' aria-current="true"' : ''}>
+      <span class="bx-top"><b class="bx-name">◆ ${esc(x.name)}</b>${!o ? '<span class="bx-tag">بلا منتج</span>' : ''}</span>
+      <span class="bx-path">${concept ? `💡 ${esc(concept.name)}` : ''}${pf ? ` <i>·</i> 🗂 ${esc(pf.name)}` : ''}${!concept && !pf ? (o ? `📦 ${esc(o.name)}` : 'براند قديم بلا منتج أصل') : ''}</span>
+      <span class="bx-plan">${x.planner_project_id
+        ? `<span class="bx-bar"><i style="width:${pct ?? 0}%"></i></span><span class="tnum">${pct !== null ? pct + '%' : '—'}</span>${h ? `<span class="pp-h ${h.cls}">${h.label}</span>` : ''}`
+        : '<span class="bx-noplan">بلا خطة بعد</span>'}</span>
+      <span class="bx-meta tnum">${nApps ? `${nApps} ${nApps === 1 ? 'تطبيق' : nApps === 2 ? 'تطبيقان' : 'تطبيقات'}` : 'لا تطبيقات بعد'}</span>
+    </a>`;
+  };
 
-    ${brands.length ? `<nav class="br-tabs" aria-label="البراندات">${brands.map(x => `
-      <a class="br-tab${b && x.id === b.id ? ' on' : ''}" href="#brands?b=${attr(x.id)}" style="--br:${attr(x.color || 'var(--brand-gold-deep)')}">
-        ◆ ${esc(x.name)}<span class="tk-count">${H.list.filter(n => String(n.brandId) === String(x.id)).length}</span></a>`).join('')}</nav>`
-      : '<div class="tk-empty">لا براندات بعد. أنشئ أول براند، مثل «بناء الأهلية».</div>'}
+  /* قائمة اختيار البراندات: منتجات المجلس الحالي مجمّعة بمفاهيمها */
+  const pickerHtml = () => {
+    const prods = (store.state.products || []).filter(p => p.is_active !== false);
+    const nq = norm(pickQuery);
+    const concepts = new Map((store.state.concepts || []).map(c => [String(c.id), c]));
+    const groups = new Map();
+    for (const p of prods) {
+      const c = concepts.get(String(p.parent_id));
+      if (nq && !norm(p.name).includes(nq) && !norm(c?.name || '').includes(nq)) continue;
+      const k = c ? String(c.id) : '';
+      if (!groups.has(k)) groups.set(k, { name: c?.name || 'بلا مفهوم', items: [] });
+      groups.get(k).items.push(p);
+    }
+    const chosen = prods.filter(p => store.productBrand(p)).length;
+    const sorted = [...groups.values()].sort((x, y) => x.name.localeCompare(y.name, 'ar'));
+    return `<section class="bx-pick" aria-label="اختيار البراندات">
+      <div class="bx-pick-head">
+        <div><h3 class="tk-gh">☑ اختر البراندات من منتجاتك</h3>
+          <p class="tk-sub">كل منتج قابل لأن يكون برانداً. أشّر على ما يحمل هوية مستقلة ويستحق خطته الخاصة. إلغاء التأشير يُخفي البراند ولا يحذف شيئاً.</p></div>
+        <span class="bx-count tnum"><b>${chosen}</b> براند من ${prods.length} منتج</span>
+      </div>
+      <label class="sx-search bx-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث باسم منتج أو مفهوم" value="${attr(pickQuery)}" aria-label="ابحث في المنتجات"></label>
+      ${sorted.length ? sorted.map(g => `<fieldset class="bx-group"><legend>💡 ${esc(g.name)}</legend>
+        ${g.items.sort((x, y) => String(x.name).localeCompare(String(y.name), 'ar')).map(p => {
+          const pb = store.productBrand(p);
+          const other = !pb && p.brand_id ? brands.find(x => String(x.id) === String(p.brand_id)) : null;
+          const fp = pb ? store.brandFootprint(pb.id) : null;
+          return `<label class="bx-row${pb ? ' on' : ''}">
+            <input type="checkbox" data-prod="${attr(p.id)}"${pb ? ' checked' : ''}>
+            <span class="bx-row-main"><b>📦 ${esc(p.name)}</b>
+              <small>${pb ? `◆ براند${fp.plan ? ' · له خطة' : ''}${fp.tagged.length ? ` · ${fp.tagged.length} تطبيق` : ''}` : other ? `يحمل وسم ◆ ${esc(other.name)}` : 'منتج'}</small></span>
+          </label>`;
+        }).join('')}</fieldset>`).join('')
+        : `<div class="tk-empty sm">${prods.length ? 'لا منتج يطابق البحث.' : 'لا منتجات في هذا المجلس بعد. أضف منتجاً من «＋ جديد».'}</div>`}
+      <div class="bx-pick-foot"><button class="btn primary sm" type="button" data-a="pick-done">تم</button></div>
+    </section>`;
+  };
+
+  root.innerHTML = `${hubTabsHtml(store)}
+    <section class="tk-hero">
+      <div><h2 class="tk-h">◆ البراندات</h2>
+        <p class="tk-sub">البراند منتج اخترته ليحمل هوية مستقلة. لكل براند خطته، وتطبيقه لكل جهة مبادرة باسم «البراند – الجهة».</p></div>
+      <div class="tk-hero-actions">
+        ${canPick ? `<button class="btn ${picking ? '' : 'primary'}" type="button" data-a="pick" aria-pressed="${picking}">☑ ${picking ? 'إخفاء قائمة الاختيار' : 'اختر البراندات'}</button>` : ''}
+      </div>
+    </section>
+    ${picking ? pickerHtml() : ''}
+
+    ${brands.length ? `<section class="bx-gallery" aria-label="كل البراندات">${brands.map(brandCard).join('')}</section>`
+      : `<div class="tk-empty">لا براندات بعد. ${canPick ? 'اختر من منتجاتك ما يكون برانداً من «☑ اختر البراندات».' : 'يختارها المحرر من المنتجات.'}</div>`}
 
     ${b ? `
     <section class="br-head" style="--br:${attr(b.color || 'var(--brand-gold-deep)')}">
@@ -67,11 +128,17 @@ export function renderBrands(root, store, router, params = {}) {
         ${b.description ? `<p class="tk-sub">${esc(b.description)}</p>` : ''}
       </div>
       <div class="tk-hero-actions">
+        ${originNode ? `<a class="btn sm" href="#item?id=${attr(encodeURIComponent(originNode.id))}">📦 صفحة المنتج</a>` : ''}
         <a class="btn sm" href="#tasks?node=${attr(encodeURIComponent('brand:' + b.id))}">مهام البراند (${bTasks.length})</a>
         ${canWrite ? `<button class="btn sm" id="br-edit">تعديل</button>` : ''}
       </div>
     </section>
 
+    <section class="br-card bx-plancard" aria-label="خطة البراند">
+      <h3 class="tk-gh">📋 خطة البراند<span class="tk-sub-inline">مستقلة عن خطة المنتج، من مُخطِّط بصيرة</span></h3>
+      ${store.brandPlansEnabled ? '<div id="bx-plan"></div>'
+        : '<div class="tk-setup">لربط خطة بكل براند طبّق ترحيل <code>supabase/migrations/v6_41_brands_archive.sql</code> ثم أعد التحميل.</div>'}
+    </section>
 
     <section class="br-journey" aria-label="رحلة البراند">
       <div class="br-stats">
@@ -139,15 +206,55 @@ export function renderBrands(root, store, router, params = {}) {
     </div>` : ''}
   `;
 
-  root.querySelector('#br-backfill')?.addEventListener('click', async (e) => {
-    e.target.disabled = true; e.target.textContent = 'جارٍ الإنشاء…';
-    let n = 0;
-    for (const p of unbranded) { if (await store.ensureProductBrand(p)) n++; }
-    await store.logAudit({ action: 'brand_backfill', entity_type: 'brand', summary_ar: `إنشاء براند لـ ${n} منتجات قائمة` });
-    toastSuccess(`أُنشئ براند لـ ${n} من ${unbranded.length}`);
-    router.refresh();
+  /* ─── v6.41: قائمة الاختيار ─── */
+  root.querySelector('[data-a="pick"]')?.addEventListener('click', () => go({ pick: picking ? undefined : 1 }));
+  root.querySelector('[data-a="pick-done"]')?.addEventListener('click', () => go({ pick: undefined }));
+  const pin = root.querySelector('.bx-search input');
+  let timer;
+  pin?.addEventListener('input', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      pickQuery = pin.value; const at = pin.selectionStart;
+      renderBrands(root, store, router, params);
+      const n = root.querySelector('.bx-search input'); n?.focus(); n?.setSelectionRange(at, at);
+    }, 200);
   });
-  root.querySelector('#br-new')?.addEventListener('click', () => brandForm(store, router));
+  root.querySelectorAll('[data-prod]').forEach(cb => cb.addEventListener('change', async () => {
+    const p = (store.full.products || []).find(r => String(r.id) === cb.dataset.prod);
+    if (!p) return;
+    const on = cb.checked;
+    const apply = async () => {
+      cb.disabled = true;
+      try {
+        const br = await store.setProductBrand(p, on);
+        await store.logAudit({ action: on ? 'brand_choose' : 'brand_unchoose', entity_type: 'brand', entity_id: String(br?.id || ''),
+          summary_ar: on ? `اختيار «${p.name}» برانداً` : `إلغاء «${p.name}» كبراند` });
+        toastSuccess(on ? `◆ «${p.name}» صار برانداً` : `أُلغي «${p.name}» كبراند`);
+        const scroll = window.scrollY, before = location.hash;
+        router.navigate('brands', { ...(on && br ? { b: br.id } : b && String(b.id) !== String(br?.id) ? { b: b.id } : {}), pick: 1 });
+        if (location.hash === before) router.refresh();
+        requestAnimationFrame(() => window.scrollTo(0, scroll));
+      } catch (err) { cb.checked = !on; cb.disabled = false; if (err.code !== 'PROPOSAL_SUBMITTED') toastFail(on ? 'اختيار البراند' : 'إلغاء البراند', err); }
+    };
+    if (on) return apply();
+    /* الإلغاء: تحذير إن كان للبراند تطبيقات أو خطة أو مهام */
+    const pb = store.productBrand(p);
+    const fp = pb ? store.brandFootprint(pb.id) : null;
+    const bits = fp ? [fp.tagged.length && `${fp.tagged.length} تطبيق أو عنصر موسوم`, fp.plan && 'خطة مربوطة', fp.tasks.length && `${fp.tasks.length} مهمة مفتوحة`].filter(Boolean) : [];
+    if (!bits.length) return apply();
+    cb.checked = true;
+    confirmDialog({
+      title: `إلغاء «${p.name}» كبراند`,
+      message: `لهذا البراند: ${bits.join('، ')}.\nسيختفي من البراندات ومن تصفيتها، ولن يُحذف شيء: الوسوم والخطة والمهام تبقى، وإعادة اختياره تُرجعه كما كان.`,
+      confirmLabel: 'إلغاء البراند', cancelLabel: 'إبقاؤه', danger: true,
+      onConfirm: () => { cb.checked = false; return apply(); }
+    });
+  }));
+
+  /* ─── v6.41: خطة البراند المستقلة ─── */
+  const planBox = root.querySelector('#bx-plan');
+  if (b && planBox) renderPlanView(planBox, store, b, { kind: 'brand', onChange: () => router.refresh() });
+
   root.querySelector('#br-edit')?.addEventListener('click', () => brandForm(store, router, b));
 
   root.querySelector('#br-apply')?.addEventListener('click', async () => {
@@ -204,26 +311,22 @@ export function renderBrands(root, store, router, params = {}) {
   });
 }
 
-function brandForm(store, router, brand = null) {
+/* v6.41: البراند لا يُنشأ هنا (يُختار من المنتجات)؛ يُعدَّل وصفه ولونه واسمه فقط */
+function brandForm(store, router, brand) {
   openForm({
-    title: brand ? `تعديل «${brand.name}»` : 'براند جديد',
+    title: `تعديل «${brand.name}»`,
     fields: [
-      { name: 'name', label: 'اسم البراند', required: true, value: brand?.name || '', placeholder: 'مثل: بناء الأهلية' },
-      { name: 'description', label: 'الوصف', type: 'textarea', value: brand?.description || '' },
-      { name: 'color', label: 'اللون', type: 'select', value: brand?.color || '#8A6D2F', options: [
+      { name: 'name', label: 'اسم البراند', required: true, value: brand.name || '' },
+      { name: 'description', label: 'الوصف', type: 'textarea', value: brand.description || '' },
+      { name: 'color', label: 'اللون', type: 'select', value: brand.color || '#8A6D2F', options: [
         { value: '#8A6D2F', label: 'ذهبي' }, { value: '#163A2C', label: 'أخضر' }, { value: '#3C3489', label: 'بنفسجي' },
         { value: '#8A2C2C', label: 'عنابي' }, { value: '#1F4E79', label: 'أزرق' } ] }
     ],
-    confirmLabel: brand ? 'حفظ' : 'إنشاء',
+    confirmLabel: 'حفظ',
     confirm: async (d) => {
       if (!d.name?.trim()) return false;
       try {
-        if (brand) await store.actUpdate('brands', brand.id, { name: d.name.trim(), description: d.description || null, color: d.color });
-        else {
-          const row = await store.actCreate('brands', { id: uid('brand'), name: d.name.trim(), description: d.description || null,
-            color: d.color, sort_order: store.brands.length + 1, is_active: true });
-          if (row) router.navigate('brands', { b: row.id });
-        }
+        await store.actUpdate('brands', brand.id, { name: d.name.trim(), description: d.description || null, color: d.color });
         toastSuccess('تم الحفظ');
         router.refresh();
       } catch (err) { if (err.code !== 'PROPOSAL_SUBMITTED') toastFail('حفظ البراند', err); }

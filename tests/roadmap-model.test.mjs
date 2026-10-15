@@ -1,7 +1,7 @@
 /* اختبارات الخطة الشاملة (v6.38). تشغيل: node --test tests/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planSpan, healthOf, buildRoadmap, visibleRows, timeline, phaseSpan, filterTree } from '../js/roadmap-model.js';
+import { planSpan, healthOf, buildRoadmap, visibleRows, timeline, phaseSpan, filterTree, brandsOnly } from '../js/roadmap-model.js';
 
 const DATA = {
   A: { tasks: [{ name: 'أ', start: '2026-09-01', finish: '2026-09-30', percent: 100, duration: 20 },
@@ -48,7 +48,7 @@ test('الشجرة: مفهوم ← منتج ← أعمال، والتجميع، 
   const n = p.children.find(w => w.id === 'n');
   assert.equal(n.start, null); assert.equal(n.health, null, 'بلا خطة: لا حكم');
   assert.equal(c.children[1].level, 'loose');
-  assert.deepEqual(r.counts, { works: 4, planned: 2, late: 1, at_risk: 0, on_track: 1, done: 0, noPlan: 2, manual: 0, products: 1, concepts: 1 });
+  assert.deepEqual(r.counts, { works: 4, planned: 2, late: 1, at_risk: 0, on_track: 1, done: 0, noPlan: 2, manual: 0, products: 1, concepts: 1, brands: 0, brandPlans: 0 });
   assert.deepEqual([r.start, r.finish], ['2026-09-01', '2027-01-31']);
 });
 
@@ -104,4 +104,27 @@ test('التصفية بالصحة والبحث تُبقي الآباء', () => {
   assert.equal(filterTree(tree, { q: 'الايتام' })[0].children[0].children.length, 3, 'اسم المنتج يُبقي كل أعماله، والهمزة لا تهم');
   assert.equal(filterTree(tree, { q: 'لا يوجد' }).length, 0);
   assert.equal(filterTree(tree, {}), tree);
+});
+
+test('البراند (v6.41): شارة على المنتج، وخطته صف مستقل بلا حكم ولا يغيّر مدى المنتج', () => {
+  const C = { tasks: [{ name: 'هوية', start: '2026-08-01', finish: '2027-03-31', percent: 30, duration: 100 }] };
+  const brand = { id: 'b1', name: 'الأيتام', color: '#8A6D2F', planner_project_id: 'C' };
+  const o = { ...opts, planDataOf: (r) => ({ ...DATA, C })[r.planner_project_id] || null,
+    brandOf: (p) => p.id === 'p' ? brand : null, portfolioId: 'pf' };
+  const r = buildRoadmap(S, o);
+  const p = r.tree[0].children.find(n => n.level === 'product');
+  assert.deepEqual(p.brand, { id: 'b1', name: 'الأيتام', color: '#8A6D2F' });
+  const br = p.children[0];
+  assert.equal(br.level, 'brand');
+  assert.deepEqual([br.start, br.finish, br.actual, br.health], ['2026-08-01', '2027-03-31', 30, null]);
+  const plain = buildRoadmap(S, { ...opts, portfolioId: 'pf' }).tree[0].children.find(n => n.level === 'product');
+  assert.deepEqual([p.start, p.finish, p.actual], [plain.start, plain.finish, plain.actual], 'خطة البراند لا تدخل مدى المنتج');
+  assert.equal(r.counts.brands, 1);
+  assert.equal(r.counts.brandPlans, 1);
+  assert.equal(r.counts.works, buildRoadmap(S, { ...opts, portfolioId: 'pf' }).counts.works, 'ولا تُعدّ عملاً');
+  assert.equal(filterTree(r.tree, { health: 'late' })[0].children[0].children.some(n => n.level === 'brand'), false);
+  const only = brandsOnly(r.tree);
+  assert.equal(only.length, 1);
+  assert.deepEqual(only[0].children.map(n => n.level), ['product']);
+  assert.deepEqual(brandsOnly(buildRoadmap(S, opts).tree), [], 'بلا براندات: لا شيء');
 });

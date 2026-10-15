@@ -148,16 +148,18 @@ function openShell() {
  *
  * fields: [{ name, label, type?, value?, options?, placeholder?, required? }]
  */
-export function openForm({ title='إضافة', fields=[], confirm, cancel, confirmLabel='حفظ', cancelLabel='إلغاء' }) {
+export function openForm({ title='إضافة', fields=[], confirm, cancel, confirmLabel='حفظ', cancelLabel='إلغاء', intro='', danger=false }) {
   ensure();
   modalEl.querySelector('#modal-title').textContent = title;
   const cbtn = modalEl.querySelector('#modal-confirm');
   cbtn.textContent = confirmLabel;
-  cbtn.className = 'btn primary';                   /* لا يرث لون خطر سابقاً */
+  cbtn.className = danger ? 'btn danger' : 'btn primary';   /* لا يرث لون خطر سابقاً */
   modalEl.querySelector('#modal-cancel').textContent  = cancelLabel;
 
   const body = modalEl.querySelector('#modal-body');
   body.innerHTML = '';
+  /* v6.41: مقدمة HTML موثوقة (يبنيها المستدعي مهرَّبة) فوق الحقول، مثل تحذير الحذف */
+  if (intro) body.insertAdjacentHTML('beforeend', `<div class="modal-intro">${intro}</div>`);
   for (const f of fields) {
     const wrap = document.createElement('div');
     wrap.className = 'field';
@@ -203,7 +205,7 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
     if (confirm) return confirm(data);
   };
   onCancel = cancel;
-  isDanger = false;
+  isDanger = !!danger;
 
   openShell();
   setTimeout(() => {
