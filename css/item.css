@@ -642,3 +642,32 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .pe-gm.drag{ cursor:grab; touch-action:none; }
 .pe-tip{ position:absolute; bottom:calc(100% + 4px); inset-inline-end:0; background:var(--ink-1); color:#fff; font-size:10px; padding:1px 6px; border-radius:4px; white-space:nowrap; pointer-events:none; }
 .pe-remote{ color:var(--warn-ink); font-weight:700; }
+
+/* v6.45: المحرر على الجوال: كل مهمة بطاقة، وتفاصيلها لوحة سفلية */
+.pe-close{ display:none; margin-inline-start:auto; }
+@media (max-width: 720px){
+  .pe-tools{ flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .pe-tools .btn{ flex:none; min-height:40px; }
+  .pe-table-wrap{ border:0; background:transparent; overflow:visible; }
+  .pe-table, .pe-table tbody{ display:block; }
+  .pe-table thead, .pe-table .pe-g, .pe-table .pe-n{ display:none; }
+  .pe-table tr{ display:grid; grid-template-columns:1fr 1fr; gap:6px 10px; margin-bottom:8px; padding:10px 12px; border:1px solid var(--line); border-radius:var(--r-md); background:#fff; }
+  .pe-table tr.on{ border-color:var(--brand-gold); box-shadow:0 0 0 2px rgba(201,162,39,.25); }
+  .pe-table tr.on td, .pe-table tr:hover td{ background:transparent; }
+  .pe-table tr.on td:first-child{ box-shadow:none; }
+  .pe-table td{ display:block; border:0; padding:0; width:auto !important; min-width:0; }
+  .pe-table td[data-l]::before{ content:attr(data-l); display:block; font-size:11px; color:var(--ink-3); margin-bottom:2px; }
+  .pe-table td.pe-name{ grid-column:1 / -1; min-width:0; padding-inline-start:0 !important; }
+  .pe-table tr.pe-sum{ background:var(--softest, #FBFAF6); }
+  .pe-table tr.pe-sum td.pe-d, .pe-table tr.pe-sum td.pe-deps{ display:none; }
+  .pe-table input{ min-height:42px; font-size:16px; border-color:var(--line); background:#fff; }
+  .pe-table .pe-dt input{ width:calc(100% - 30px); }
+  .pe-x{ width:28px; min-height:40px; font-size:18px; }
+  .pe-calc{ display:inline-block; min-height:24px; padding:0; }
+  .pe-close{ display:inline-flex; }
+  .pe-detail{ position:fixed; inset-inline:0; bottom:0; z-index:60; margin:0; max-height:70vh; overflow:auto; border-radius:16px 16px 0 0; background:#FCFBF6; box-shadow:0 -10px 30px rgba(15,46,34,.22); padding:14px 14px calc(14px + env(safe-area-inset-bottom)); }
+  .pe-grid{ grid-template-columns:1fr 1fr; }
+  .pe-grid input, .pe-grid textarea{ font-size:16px; min-height:42px; }
+  .pe-cf > span{ min-width:0; width:100%; }
+  .pe-foot{ flex-wrap:wrap; }
+}
