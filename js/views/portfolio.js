@@ -270,7 +270,7 @@ function renderItemCard(item, store, router) {
       </div>`;
   }
 
-  const kindLabel = { product:'منتج', initiative:'مبادرة', project:'مشروع' }[item._kind] || item._kind;
+  const kindLabel = { product:'📦 منتج', initiative:'🚀 مبادرة', project:'🏗 مشروع' }[item._kind] || item._kind;
 
   card.innerHTML = `
     <div class="head">

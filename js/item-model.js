@@ -61,7 +61,7 @@ export function itemContext(state, id) {
  * opts: { kind, conceptId, q, pctOf(item)→number|null, entities }
  * كل صف: { id, kind, name, concept, product, client, clientStatus, owner, pct, hasPlan, href }
  */
-export function structureRows(state, { kind, conceptId = '', q = '', pctOf = () => null } = {}) {
+export function structureRows(state, { kind, conceptId = '', portfolioId = '', q = '', pctOf = () => null } = {}) {
   const concepts = new Map((state.concepts || []).map(c => [String(c.id), c]));
   const products = new Map(live(state.products).map(p => [String(p.id), p]));
   const ents = new Map((state.entities || []).map(e => [String(e.id), e]));
@@ -69,6 +69,8 @@ export function structureRows(state, { kind, conceptId = '', q = '', pctOf = () 
   const nq = norm(q);
   return live(state[KIND[kind].table])
     .filter(r => !conceptId || String(r.parent_id) === String(conceptId))
+    /* v6.35: المحفظة الفعلية: تجاوز العنصر إن وُجد، وإلا محفظة مفهومه */
+    .filter(r => !portfolioId || String(r.portfolio_override_id || concepts.get(String(r.parent_id))?.portfolio_id || '') === String(portfolioId))
     .map(r => {
       const c = concepts.get(String(r.parent_id));
       const p = kind === 'product' ? null : products.get(String(r.parent_item_id));

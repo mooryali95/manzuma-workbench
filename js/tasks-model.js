@@ -17,10 +17,10 @@ export const LEVEL = {
   cmo:        { icon: '★', label: 'المكتب الأم' },
   council:    { icon: '◼', label: 'مجلس' },
   portfolio:  { icon: '▤', label: 'محفظة' },
-  concept:    { icon: '◇', label: 'مفهوم' },
-  product:    { icon: '●', label: 'منتج' },
-  initiative: { icon: '●', label: 'مبادرة' },
-  project:    { icon: '●', label: 'مشروع' },
+  concept:    { icon: '💡', label: 'مفهوم' },   /* v6.35: أيقونات موحّدة في كل الواجهة */
+  product:    { icon: '📦', label: 'منتج' },
+  initiative: { icon: '🚀', label: 'مبادرة' },
+  project:    { icon: '🏗', label: 'مشروع' },
   brand:      { icon: '◆', label: 'براند' }
 };
 export const CMO_ID = 'cmo';

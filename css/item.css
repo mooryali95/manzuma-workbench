@@ -161,3 +161,8 @@ a.sx-row:hover{ background:#FBF8EF; }
 .qc-card small{ color:var(--ink-3); font-size:var(--fs-sm); line-height:1.6; }
 .qc-path{ margin:14px 0 0; font-size:var(--fs-sm); color:var(--ink-3); text-align:center; }
 @media (max-width: 520px){ .qc-grid{ grid-template-columns:1fr; } }
+
+/* ─── v6.35: سطر الورشة ─── */
+.wb-hint{ margin:0 0 14px; padding:10px 14px; border-radius:var(--r-md); background:var(--gold-bg); border:1px solid var(--line);
+  color:var(--ink-2); font-size:var(--fs-sm); line-height:1.8; }
+.wb-hint b{ color:var(--ink-1); }

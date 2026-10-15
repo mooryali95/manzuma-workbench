@@ -25,12 +25,14 @@ export function renderStructure(root, store, router, params = {}) {
   const st = store.state;
   const tab = TABS.some(t => t.key === params.tab) ? params.tab : (params.concept ? 'product' : 'product');
   const conceptId = params.concept || '';
+  const portfolioId = params.pf || '';
   const q = params.q || '';
   const counts = structureCounts(st);
   const canWrite = store.canWrite && !store.isProposer;
   const pctOf = (r) => { const p = store.planOf(r); return p ? Number(p.overall_pct) || 0 : null; };
   const concept = conceptId ? (st.concepts || []).find(c => String(c.id) === String(conceptId)) : null;
-  const go = (patch) => router.navigate('structure', { ...(tab ? { tab } : {}), ...(conceptId ? { concept: conceptId } : {}), ...(q ? { q } : {}), ...patch });
+  const go = (patch) => router.navigate('structure', { ...(tab ? { tab } : {}), ...(portfolioId ? { pf: portfolioId } : {}), ...(conceptId ? { concept: conceptId } : {}), ...(q ? { q } : {}), ...patch });
+  const pfs = (st.portfolios || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
   root.innerHTML = `
     <section class="sx-hero">
@@ -49,9 +51,13 @@ export function renderStructure(root, store, router, params = {}) {
     </nav>
     <div class="sx-bar">
       <label class="sx-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث بالاسم أو العميل أو المسؤول" value="${attr(q)}" aria-label="بحث"></label>
+      ${pfs.length ? `<select class="sx-concept sx-pf" aria-label="المحفظة">
+        <option value="">كل المحافظ</option>
+        ${pfs.map(p => `<option value="${attr(p.id)}"${String(p.id) === String(portfolioId) ? ' selected' : ''}>${esc(p.name_ar)}</option>`).join('')}
+      </select>` : ''}
       ${tab !== 'concept' ? `<select class="sx-concept" aria-label="المفهوم">
         <option value="">كل المفاهيم</option>
-        ${(st.concepts || []).filter(c => c.is_active !== false).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))
+        ${(st.concepts || []).filter(c => c.is_active !== false && (!portfolioId || String(c.portfolio_id) === String(portfolioId))).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))
           .map(c => `<option value="${attr(c.id)}"${String(c.id) === String(conceptId) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
       </select>` : ''}
       ${concept ? `<span class="sx-filter">المفهوم: <b>${esc(concept.name)}</b> <button type="button" data-a="clear" aria-label="إزالة التصفية">✕</button></span>` : ''}
@@ -60,7 +66,7 @@ export function renderStructure(root, store, router, params = {}) {
 
   const body = root.querySelector('.sx-body');
   body.innerHTML = (canWrite ? `<div class="it-toolbar"><button class="btn primary sm" type="button" data-a="add">＋ ${ADD_LABEL[tab]}</button></div>` : '')
-    + (tab === 'concept' ? conceptsHtml(store, q) : rowsHtml(structureRows(st, { kind: tab, conceptId, q, pctOf }), tab, false));
+    + (tab === 'concept' ? conceptsHtml(store, q, portfolioId) : rowsHtml(structureRows(st, { kind: tab, conceptId, portfolioId, q, pctOf }), tab, false));
 
   root.querySelector('.sx-tabs').addEventListener('click', (e) => {
     const t = e.target.closest('[data-tab]'); if (t) go({ tab: t.dataset.tab });
@@ -72,7 +78,8 @@ export function renderStructure(root, store, router, params = {}) {
     timer = setTimeout(() => { go({ q: inp.value.trim() || undefined }); }, 250);
   });
   if (q) { inp.focus(); inp.setSelectionRange(q.length, q.length); }
-  root.querySelector('.sx-concept')?.addEventListener('change', (e) => go({ concept: e.target.value || undefined }));
+  root.querySelector('.sx-concept:not(.sx-pf)')?.addEventListener('change', (e) => go({ concept: e.target.value || undefined }));
+  root.querySelector('.sx-pf')?.addEventListener('change', (e) => go({ pf: e.target.value || undefined, concept: undefined }));
   /* على عناصر الصفحة لا على الحاوية المشتركة (مستمعها يبقى بعد مغادرة الصفحة) */
   const onAct = (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
@@ -107,14 +114,14 @@ function rowsHtml(rows, kind, canAdd) {
   </div>`;
 }
 
-function conceptsHtml(store, q) {
+function conceptsHtml(store, q, portfolioId = '') {
   const st = store.state;
   const H = buildHierarchy(st, st.councils || []);
   const roll = rollupProgress(H.list.filter(n => n.level !== 'brand'),
     (n) => n.level === 'item' && n.planId ? store.planOf(n.raw)?.overall_pct ?? null : null);
   const norm = (s) => String(s ?? '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
   const live = (a) => (a || []).filter(r => r.is_active !== false);
-  const list = live(st.concepts).filter(c => !q || norm(c.name).includes(norm(q)))
+  const list = live(st.concepts).filter(c => (!q || norm(c.name).includes(norm(q))) && (!portfolioId || String(c.portfolio_id) === String(portfolioId)))
     .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
   if (!list.length) return '<div class="it-empty">لا مفاهيم هنا.</div>';
   return `<div class="sx-cards">${list.map(c => {

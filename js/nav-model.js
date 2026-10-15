@@ -18,7 +18,7 @@ export const MORE = [
   { key: 'brands',     icon: '◆',  label: 'البراندات',  hint: 'هوية كل منتج' },
   { key: 'tree',       icon: '🌳', label: 'الشجرة',     hint: 'الهيكل الكامل للمجلس',   tool: true, gate: 'tree' },
   { key: 'portfolios', icon: '📊', label: 'المحافظ',    hint: 'المحافظ ومشاريعها',      tool: true, gate: 'portfolios' },
-  { key: 'workbench',  icon: '🛠', label: 'الورشة',     hint: 'ترتيب العناصر بالسحب',   tool: true, gate: 'workbench', writers: true }
+  { key: 'workbench',  icon: '🛠', label: 'الورشة',     hint: 'التشكيلات: من يصنع ماذا، بالسحب',   tool: true, gate: 'workbench', writers: true }
 ];
 
 /* المسار الحالي → مفتاح التنقل الذي يُبرز */

@@ -28,25 +28,34 @@
 
 4. اضغط **Save**.
 
-## 3. انشر دالة المزامنة (مرة واحدة)
+## 3. انشر دالة المزامنة (تلقائياً من GitHub، مرة واحدة للإعداد)
 
-**الطريقة أ: من لوحة Supabase، بلا أدوات**
-1. مشروع **طاولة العمل** ← **Edge Functions** ← **Deploy a new function** ← **Via Editor**.
-   الرابط المباشر: https://supabase.com/dashboard/project/urdgaplsjirwqovpncbn/functions
-2. اسم الدالة: `planner-sync` (بالحرف).
-3. امسح المحتوى الافتراضي في `index.ts`، والصق محتوى الملف
-   `supabase/functions/planner-sync/index.ts` من المستودع.
-   الملف واحد ومكتمل؛ لا ملفات أخرى. رابطه:
-   https://github.com/mooryali95/manzuma-workbench/blob/main/supabase/functions/planner-sync/index.ts
-   (اضغط زر النسخ «Copy raw file» أعلى الملف).
-5. اضغط **Deploy function**.
-6. افتح الدالة ← **Details** (أو **Settings**) ← أطفئ **Enforce JWT verification** (أو **Verify JWT**) واحفظ.
-   الدالة تتحقق بنفسها: المؤقت بسرّه، والأعضاء بجلستهم.
+النشر صار آلياً: كل دمج يغيّر الدوال ينشرها GitHub بنفسه. يلزمه سرّ واحد:
 
-**الطريقة ب: بسطر أوامر Supabase CLI**
-```
-supabase functions deploy planner-sync --no-verify-jwt --project-ref urdgaplsjirwqovpncbn
-```
+1. **أنشئ رمز وصول لحسابك في Supabase:**
+   https://supabase.com/dashboard/account/tokens ← **Generate new token** ← سمّه `github-deploy` ← انسخه.
+2. **ضعه في GitHub:**
+   https://github.com/mooryali95/manzuma-workbench/settings/secrets/actions/new
+   - Name: `SUPABASE_ACCESS_TOKEN`
+   - Secret: الرمز ← **Add secret**.
+3. **شغّل النشر الأول:**
+   https://github.com/mooryali95/manzuma-workbench/actions/workflows/deploy-functions.yml ← **Run workflow** ← **Run workflow**.
+   بعد دقيقة تقريباً تظهر علامة ✓ خضراء، وآخر خطوة فيها تقول `planner-sync → 200`.
+
+بعدها لا نسخ ولا لصق: أي تعديل على الدوال يُنشر وحده عند الدمج.
+
+<details><summary>بديل يدوي (إن لم ترد إضافة السر)</summary>
+
+- **بسطر أوامر Supabase CLI:**
+  ```
+  supabase functions deploy planner-sync --no-verify-jwt --project-ref urdgaplsjirwqovpncbn
+  ```
+- **من لوحة Supabase:**
+  1. افتح **Edge Functions** ← **Deploy a new function** ← **Via Editor**.
+  2. سمّها `planner-sync` بالحرف. الاسم الافتراضي يكون عشوائياً، فغيّره.
+  3. الصق `supabase/functions/planner-sync/index.ts` كاملاً واضغط **Deploy**.
+  4. من إعدادات الدالة أطفئ **Enforce JWT verification**.
+</details>
 
 ## 4. شغّل الترحيل
 **SQL Editor** في مشروع طاولة العمل ← الصق `supabase/migrations/v6_30_planner_sync.sql` ← **Run**.
