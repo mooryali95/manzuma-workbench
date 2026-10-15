@@ -18,13 +18,20 @@
  *   onDropChip(id, dayIndex, track)  إفلات عنصر بلا تاريخ على يوم
  *   onChipOver(id, dayIndex|null, x, y)  أثناء سحب العنصر: اليوم تحت المؤشر لمعاينته
  *   onKey(id, mode, delta)      أسهم لوحة المفاتيح على شريط مركّز
+ *   onDraw(track, d0, d1)       v6.49: رسم امتداد جديد على مسار فارغ (فأرة أو قلم)
+ *   onDrawEnd(track, d0, d1, x, y)  عند الإفلات بعد الرسم
  * }) → { destroy }
+ *
+ * v6.49: اللمس. السحب يبدأ بضغطة مطوّلة (٣٥٠ م.ث) على الشريط، فالمرور بالإصبع يمرّر المحور
+ * كالعادة؛ وبعد التقاطه يُمنع التمرير حتى الإفلات.
  *
  * الاتجاه من dir الحاوية: في RTL يجري الزمن من اليمين لليسار، فالسحب يساراً = لاحقاً.
  */
 
 const THRESHOLD = 4;      /* بكسل قبل أن تُعدّ الحركة سحباً */
 const EDGE = 48;          /* قرب الحافة الذي يبدأ عنده التمرير التلقائي */
+const HOLD_MS = 350;      /* الضغطة المطوّلة باللمس قبل الالتقاط */
+const HOLD_SLOP = 8;      /* حركة الإصبع المسموحة أثناء الانتظار، وما زاد تمرير */
 
 export function wireTimelineDrag(scroller, opts) {
   const rtl = getComputedStyle(scroller).direction === 'rtl';
@@ -32,19 +39,42 @@ export function wireTimelineDrag(scroller, opts) {
   let s = null;   /* حالة السحب الجارية */
   let raf = 0;
 
+  const dayIn = (t, x) => {
+    const r = t.getBoundingClientRect();
+    return Math.max(0, Math.floor((rtl ? r.right - x : x - r.left) / opts.px));
+  };
+
   function down(e) {
     if (e.button !== undefined && e.button !== 0) return;
+    const touch = e.pointerType === 'touch';
     const chip = e.target.closest('[data-tl-chip]');
     const bar = chip ? null : e.target.closest('[data-tl-bar]');
-    if (!bar && !chip) return;
+    const track = !bar && !chip && !touch && opts.onDraw ? e.target.closest('[data-tl-track]') : null;
+    if (!bar && !chip && !(track && scroller.contains(track))) return;
+    if (e.target.closest('input, select, button:not([data-tl-bar])')) return;
     const handle = e.target.closest('[data-tl-handle]');
     s = {
-      el: bar || chip, chip: !!chip, id: (bar || chip).dataset[chip ? 'tlChip' : 'tlBar'],
-      mode: handle?.dataset.tlHandle || 'move', x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY,
-      scroll0: scroller.scrollLeft, started: false, delta: 0, pid: e.pointerId, ghost: null
+      el: bar || chip || track, chip: !!chip, draw: !!track, id: bar ? bar.dataset.tlBar : chip ? chip.dataset.tlChip : null,
+      mode: track ? 'draw' : handle?.dataset.tlHandle || 'move', x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY,
+      scroll0: scroller.scrollLeft, started: false, delta: 0, pid: e.pointerId, ghost: null,
+      touch, armed: !touch, hold: 0, d0: track ? dayIn(track, e.clientX) : 0
     };
+    if (touch) {
+      /* الإصبع: لا التقاط قبل الضغطة المطوّلة، كي يبقى التمرير طبيعياً */
+      s.hold = setTimeout(() => {
+        if (!s) return;
+        s.armed = true;
+        s.el.classList.add('is-armed');
+        s.el.setPointerCapture?.(s.pid);
+        navigator.vibrate?.(12);
+      }, HOLD_MS);
+      return;
+    }
     s.el.setPointerCapture?.(e.pointerId);
   }
+
+  /* بعد الالتقاط باللمس: أول حركة لا تصير تمريراً */
+  const touchMove = (e) => { if (s?.touch && s.armed) e.preventDefault(); };
 
   function start() {
     s.started = true;
@@ -66,7 +96,9 @@ export function wireTimelineDrag(scroller, opts) {
     if (!s || e.pointerId !== s.pid) return;
     s.x = e.clientX; s.y = e.clientY;
     if (!s.started) {
-      if (Math.hypot(s.x - s.x0, s.y - s.y0) < THRESHOLD) return;
+      const dist = Math.hypot(s.x - s.x0, s.y - s.y0);
+      if (!s.armed) { if (dist > HOLD_SLOP) { clearTimeout(s.hold); s = null; } return; }   /* تمرير لا سحب */
+      if (dist < THRESHOLD) return;
       start();
     }
     e.preventDefault();
@@ -81,6 +113,11 @@ export function wireTimelineDrag(scroller, opts) {
   }
 
   function update() {
+    if (s.draw) {
+      const d1 = dayIn(s.el, s.x);
+      if (d1 !== s.d1) { s.d1 = d1; opts.onDraw?.(s.el, Math.min(s.d0, d1), Math.max(s.d0, d1)); }
+      return;
+    }
     if (s.chip) {
       s.ghost.style.transform = `translate(${s.x - s.dx}px, ${s.y - s.dy}px)`;
       const t = trackUnder();
@@ -93,11 +130,6 @@ export function wireTimelineDrag(scroller, opts) {
     const d = Math.round(((s.x - s.x0) + (scroller.scrollLeft - s.scroll0)) * sign / opts.px);
     if (d !== s.delta) { s.delta = d; opts.onPreview?.(s.id, s.mode, d); }
   }
-
-  const dayIn = (t, x) => {
-    const r = t.getBoundingClientRect();
-    return Math.max(0, Math.floor((rtl ? r.right - x : x - r.left) / opts.px));
-  };
 
   /* تمرير تلقائي عند الاقتراب من حافة الحاوية (العنصر المسحوب من الدُرج: من داخلها فقط) */
   function tick() {
@@ -115,9 +147,16 @@ export function wireTimelineDrag(scroller, opts) {
   function end(commit) {
     if (!s) return;
     const st = s; s = null;
+    clearTimeout(st.hold);
     cancelAnimationFrame(raf);
     document.body.classList.remove('tl-dragging', `tl-drag-${st.mode}`);
-    st.el.classList.remove('is-dragging');
+    st.el.classList.remove('is-dragging', 'is-armed');
+    if (st.draw) {
+      if (st.started && commit) opts.onDrawEnd?.(st.el, Math.min(st.d0, st.d1 ?? st.d0), Math.max(st.d0, st.d1 ?? st.d0), st.x, st.y);
+      else opts.onDraw?.(st.el, null, null);
+      return;
+    }
+    if (st.touch && !st.armed) { if (commit) opts.onClick?.(st.id, st.el); return; }   /* نقرة بالإصبع */
     st.ghost?.remove();
     scroller.querySelectorAll('.tl-drop-on').forEach(x => x.classList.remove('tl-drop-on'));
     if (!st.started) { if (commit) opts.onClick?.(st.id, st.el); return; }
@@ -152,6 +191,7 @@ export function wireTimelineDrag(scroller, opts) {
   scroller.addEventListener('pointerup', up);
   scroller.addEventListener('pointercancel', cancel);
   scroller.addEventListener('keydown', key);
+  scroller.addEventListener('touchmove', touchMove, { passive: false });
   document.addEventListener('keydown', esc);
   /* السحب من خارج الحاوية (عنصر بلا تاريخ في الدُرج) */
   const outer = opts.chipHost;
@@ -159,6 +199,7 @@ export function wireTimelineDrag(scroller, opts) {
   outer?.addEventListener('pointermove', move);
   outer?.addEventListener('pointerup', up);
   outer?.addEventListener('pointercancel', cancel);
+  outer?.addEventListener('touchmove', touchMove, { passive: false });
 
   return {
     destroy() {
@@ -168,6 +209,7 @@ export function wireTimelineDrag(scroller, opts) {
       scroller.removeEventListener('pointerup', up);
       scroller.removeEventListener('pointercancel', cancel);
       scroller.removeEventListener('keydown', key);
+      scroller.removeEventListener('touchmove', touchMove);
       document.removeEventListener('keydown', esc);
       outer?.removeEventListener('pointerdown', down);
       outer?.removeEventListener('pointermove', move);

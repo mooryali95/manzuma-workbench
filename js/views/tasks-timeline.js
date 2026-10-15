@@ -7,6 +7,8 @@
  *  - تكبير يوم · أسبوع · شهر، وزر «اليوم»، وتراجع بعد كل نقل
  *  - v6.47: فترات سريعة (المحور ينضبط عليها)، تجميع وترتيب، طيّ المجموعات بشريط ملخّص،
  *    كثافة مريحة/مضغوطة، و«التركيز» يُبقي غير المطابق باهتاً بدل إخفائه، وانتقال سلس بين الحالات
+ *  - v6.49: ارسم على صف لإنشاء مهمة بجانبه (تُورث جهته)، والمنجزة هذا الأسبوع اختيارياً،
+ *    وباللمس ضغطة مطوّلة للسحب كي يبقى التمرير بالإصبع طبيعياً
  * المهمة تبقى مهمة: الشريط بلون أولويتها، بلا حكم تأخر أو صحة.
  */
 
@@ -16,6 +18,7 @@ import {
 } from '../task-timeline-model.js';
 import { LEVEL, taskKey, pathOf, nodeLabel, todayISO, PRIORITY, RECUR } from '../tasks-model.js';
 import { wireTimelineDrag } from '../components/timeline-drag.js';
+import { TOUCH } from '../components/drag-drop.js';
 import { toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
@@ -26,7 +29,7 @@ const prefs = (() => {
   try { p = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch { /* محجوب */ }
   try { p.zoom ??= localStorage.getItem('tk_tl_zoom'); } catch { /* v6.44 */ }
   return { zoom: zoomOf(p.zoom), period: periodOf(p.period), group: groupOf(p.group), sort: sortOf(p.sort),
-    dense: !!p.dense, focus: p.focus !== false, collapsed: p.collapsed && typeof p.collapsed === 'object' ? p.collapsed : {} };
+    dense: !!p.dense, focus: p.focus !== false, done: !!p.done, collapsed: p.collapsed && typeof p.collapsed === 'object' ? p.collapsed : {} };
 })();
 const savePrefs = () => { try { localStorage.setItem(PKEY, JSON.stringify(prefs)); } catch { /* يبقى للجلسة */ } };
 const tl = { scroll: null, focusId: null, drag: null, keyTimer: 0, keyPending: null };
@@ -60,10 +63,13 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   const px = ZOOM[zoom].px;
   const period = periodRange(prefs.period, today);
   const scopedOpen = tasks.filter(t => !t.done);
+  const weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+  const recentDone = prefs.done ? tasks.filter(t => t.done && spanOf(t) && (t.done_at || '') >= weekAgo) : [];
   const focusMode = !!match && prefs.focus;
   const isMatch = (t) => !match || match(t);
   const open = focusMode ? scopedOpen : scopedOpen.filter(isMatch);
-  const inPeriod = open.filter(t => !spanOf(t) || overlaps(spanOf(t), period));
+  const shownDone = focusMode ? recentDone : recentDone.filter(isMatch);
+  const inPeriod = [...open, ...shownDone].filter(t => !spanOf(t) || overlaps(spanOf(t), period));
   const linkOf = (t) => {
     const k = taskKey(t); const p = k ? pathOf(store.hierarchy.nodes, k) : [];
     const last = p[p.length - 1];
@@ -90,6 +96,10 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   const barHtml = (t) => {
     const s = spanOf(t);
     const pr = P ? Number(t.priority) || 2 : 2;
+    if (t.done) return `
+      <div class="tl-bar is-done${s.days === 1 ? ' is-one' : ''}" style="inset-inline-start:${at(s.start)}px;width:${s.days * px}px"
+        title="${attr(`✓ ${t.title}`)}"><span aria-hidden="true">✓</span></div>
+      <span class="tl-blbl is-done" style="inset-inline-start:${at(s.start) + s.days * px + 6}px">${esc(t.title)}</span>`;
     const tip = `${t.title} · ${s.days > 1 ? `${fmtDay(s.start)} ← ${fmtDay(s.end)} · ${nights(s.days)}` : fmtDay(s.end)}`;
     return `
       <div class="tl-bar p${pr}${s.days === 1 ? ' is-one' : ''}" role="button" tabindex="0" data-tl-bar="${attr(t.id)}"
@@ -101,9 +111,10 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   };
 
   const rowHtml = (t) => `
-    <div class="tl-row${focusMode && !isMatch(t) ? ' is-dim' : ''}" data-row="${attr(t.id)}">
+    <div class="tl-row${focusMode && !isMatch(t) ? ' is-dim' : ''}${t.done ? ' is-done' : ''}" data-row="${attr(t.id)}">
       <div class="tl-name"${animate ? ` style="view-transition-name:${vtName(t.id)}-n"` : ''}>
-        <input type="checkbox" class="tk-check" data-tl-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}">
+        ${t.done ? `<input type="checkbox" class="tk-check" checked data-tl-undone="${attr(t.id)}" aria-label="أعدها مفتوحة: ${attr(t.title)}">`
+          : `<input type="checkbox" class="tk-check" data-tl-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}">`}
         <div class="tl-txt">
           <span class="tl-nm">${P && Number(t.priority) === 3 ? '<b class="tl-urg" title="عاجلة">▲</b>' : ''}${esc(t.title)}</span>
           <span class="tl-meta">${[shortPath(store, t), t.assignee ? `← ${esc(t.assignee)}` : ''].filter(Boolean).join(' · ') || '☐ بلا ربط'}</span>
@@ -111,6 +122,26 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
       </div>
       <div class="tl-track" data-tl-track>${barHtml(t)}</div>
     </div>`;
+
+  /* المهمة المرسومة ترث سياق صفها: جهة المهمة المجاورة، أو مفتاح المجموعة */
+  const allById = new Map(tasks.map(t => [String(t.id), t]));
+  const baseFor = (track) => {
+    const row = track.closest('.tl-row');
+    const sib = row?.dataset.row ? allById.get(row.dataset.row) : null;
+    if (sib) return {
+      link: sib.link_level ? { link_level: sib.link_level, link_id: sib.link_id } : {},
+      ...(prefs.group === 'assignee' && sib.assignee ? { assignee: sib.assignee } : {}),
+      ...(prefs.group === 'priority' && P ? { priority: Number(sib.priority) || 2 } : {}),
+      where: shortPath(store, sib) || '☐ صندوق الالتقاط'
+    };
+    const k = row?.dataset.grp || '';
+    if (k === '_cmo') return { link: { link_level: 'cmo', link_id: 'cmo' }, where: '★ المكتب الأم' };
+    if (k.startsWith('a:')) return { link: {}, assignee: k.slice(2), where: `← ${esc(k.slice(2))}` };
+    if (/^p[123]$/.test(k) && P) return { link: {}, priority: Number(k[1]), where: '☐ صندوق الالتقاط' };
+    const node = k.startsWith('l:') ? store.hierarchy.nodes.get(k.slice(2)) : store.councils.some(c => c.id === k) ? store.hierarchy.nodes.get('council:' + k) : null;
+    if (node) return { link: { link_level: node.level, link_id: node.id }, where: `${LEVEL[node.kind]?.icon || ''} ${esc(nodeLabel(node))}` };
+    return { link: {}, where: '☐ صندوق الالتقاط' };
+  };
 
   const sel = (key, label, opts, cur) => `
     <label class="tl-pick${cur !== Object.keys(opts)[0] ? ' on' : ''}"><span>${label}</span><b>${esc(opts[cur])}</b><i aria-hidden="true">▾</i>
@@ -136,6 +167,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
       <button type="button" class="tl-tog${prefs.dense ? ' on' : ''}" data-tl-toggle="dense" aria-pressed="${prefs.dense}" title="كثافة الصفوف">☰ ${prefs.dense ? 'مضغوط' : 'مريح'}</button>
       ${match ? `<button type="button" class="tl-tog${prefs.focus ? ' on' : ''}" data-tl-toggle="focus" aria-pressed="${prefs.focus}"
         title="إبقاء ما لا يطابق الفلاتر باهتاً في مكانه بدل إخفائه">◉ التركيز</button>` : ''}
+      <button type="button" class="tl-tog${prefs.done ? ' on' : ''}" data-tl-toggle="done" aria-pressed="${prefs.done}" title="المنجزة خلال ٧ أيام، باهتة">✓ المنجزة</button>
       ${groups.length > 1 && prefs.group !== 'none' ? `<button type="button" class="tl-tog" data-tl-collapse-all>${allCollapsed ? '⊞ فتح الكل' : '⊟ طيّ الكل'}</button>` : ''}
       <span class="tl-sum-txt" aria-live="polite">${
         match || period ? `<b class="tnum">${shown}</b> من ${datedAll} مهمة${period ? ` · ${esc(PERIODS[prefs.period].label)}` : ''}${focusMode && shown < count ? ` · ${count - shown} باهتة` : ''}`
@@ -143,8 +175,8 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
         ${period || match ? '<button type="button" class="fp-link" data-tl-reset>عرض الكل</button>' : ''}</span>
     </div>
     <p class="tl-hint">${hasStart
-      ? 'اسحب الشريط لتحريك المهمة، وطرفيه لتغيير بدايتها أو موعدها. الأسهم تحرّكها، وShift أو Alt معها يغيّران المدة.'
-      : 'اسحب الشريط لتغيير موعد المهمة. لإعطاء المهام مدة (بداية ونهاية) طبّق ترحيل <code>v6_44_task_start.sql</code>.'}</p>
+      ? `اسحب الشريط لتحريك المهمة، وطرفيه لتغيير بدايتها أو موعدها${TOUCH ? ' (ضغطة مطوّلة ثم اسحب)' : '، وارسم على أي صف لإنشاء مهمة بجانبه'}. الأسهم تحرّكها، وShift أو Alt معها يغيّران المدة.`
+      : `اسحب الشريط لتغيير موعد المهمة${TOUCH ? ' (ضغطة مطوّلة ثم اسحب)' : '، وارسم على أي صف لإنشاء مهمة بجانبه'}. لإعطاء المهام مدة (بداية ونهاية) طبّق ترحيل <code>v6_44_task_start.sql</code>.`}</p>
     <div class="tl-layout${prefs.dense ? ' is-dense' : ''}">
       <div class="tl-wrap" id="tl-wrap" tabindex="-1">
         <div class="tl-grid" style="--tw:${W}px">
@@ -283,7 +315,33 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
     onPreview: (id, mode, d) => { const t = byId.get(id); if (t) place(id, applyDrag(spanOf(t), mode, d)); },
     onCancel: restore,
     onCommit: (id, mode, d) => { tl.focusId = id; commit(id, applyDrag(spanOf(byId.get(id)), mode, d)); },
-    onClick: (id, el) => openCard(store, byId.get(id), el, { hasStart, refresh, commit, complete }),
+    onClick: (id, el) => {
+      const t = byId.get(id);
+      if (t && !spanOf(t)) { el.querySelector('input[type=date]')?.showPicker?.(); return; }   /* عنصر الدُرج: اختيار موعد */
+      openCard(store, t, el, { hasStart, refresh, commit, complete });
+    },
+    /* الرسم على مسار فارغ: مسودة شريط ثم بطاقة إنشاء. قبل ترحيل البداية يوم واحد (حيث أُفلت) */
+    onDraw: (track, d0, d1) => {
+      wrap.querySelectorAll('.tl-draft').forEach(x => x.remove());
+      if (d0 == null) { tip.hidden = true; return; }
+      if (!hasStart) d0 = d1;
+      const el = document.createElement('span');
+      el.className = 'tl-draft';
+      el.style.insetInlineStart = d0 * px + 'px';
+      el.style.width = (d1 - d0 + 1) * px + 'px';
+      track.appendChild(el);
+      const r = el.getBoundingClientRect(), a = addDays(from, d0), b = addDays(from, d1);
+      tip.hidden = false;
+      tip.textContent = d1 > d0 ? `＋ ${fmtDay(a)} ← ${fmtDay(b)} · ${nights(d1 - d0 + 1)}` : `＋ ${fmtDay(b)}`;
+      tip.style.top = `${r.top - 34}px`;
+      tip.style.left = `${Math.min(Math.max(8, r.left + r.width / 2), innerWidth - 8)}px`;
+    },
+    onDrawEnd: (track, d0, d1) => {
+      tip.hidden = true;
+      const start = addDays(from, hasStart ? d0 : d1), end = addDays(from, d1);
+      openCreate(store, track.querySelector('.tl-draft') || track, { start, end, hasStart, base: baseFor(track), refresh, undoBar,
+        onClose: () => wrap.querySelectorAll('.tl-draft').forEach(x => x.remove()) });
+    },
     onChipOver: (id, day, x, y) => {
       if (day == null) { tip.hidden = true; return; }
       tip.hidden = false;
@@ -310,6 +368,11 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
     if (bar && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openCard(store, byId.get(bar.dataset.tlBar), bar, { hasStart, refresh, commit, complete }); }
   });
   wrap.addEventListener('focusout', () => { if (!tl.keyPending) tip.hidden = true; });
+
+  host.querySelectorAll('[data-tl-undone]').forEach(c => c.addEventListener('change', async () => {
+    try { await store.taskUpdate(c.dataset.tlUndone, { done: false, done_at: null }); refresh(); }
+    catch (err) { toastFail('تحديث المهمة', err); refresh(); }
+  }));
 
   /* إنجاز من الخط، وموعد من الدُرج */
   host.querySelectorAll('[data-tl-done]').forEach(c => c.addEventListener('change', async () => {
@@ -378,4 +441,54 @@ function openCard(store, t, anchor, { hasStart, refresh, commit, complete }) {
     catch (err) { toastFail('تحديث المهمة', err); }
   });
   el.querySelector('input')?.focus();
+}
+
+/* ─── بطاقة الإنشاء بعد الرسم ─── */
+function openCreate(store, anchor, { start, end, hasStart, base, refresh, undoBar, onClose }) {
+  document.getElementById('tl-card')?.remove();
+  const P = store.taskPriorityEnabled;
+  const n = diffDays(start, end) + 1;
+  const el = document.createElement('form');
+  el.id = 'tl-card';
+  el.className = 'tl-card tl-create';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'مهمة جديدة');
+  el.innerHTML = `
+    <header><b>＋ مهمة جديدة</b><button type="button" class="btn-icon sm" data-close aria-label="إلغاء">✕</button></header>
+    <p class="tl-card-path">${n > 1 ? `${fmtDay(start)} ← ${fmtDay(end)} · ${nights(n)}` : fmtDay(end)} · ${base.where}${base.assignee && !base.where.includes('←') ? ` · ← ${esc(base.assignee)}` : ''}</p>
+    <input class="tl-create-in" name="title" maxlength="300" required placeholder="ما المهمة؟" aria-label="عنوان المهمة" autocomplete="off">
+    ${P ? `<div class="tl-create-pr" role="radiogroup" aria-label="الأولوية">${[3, 2, 1].map(v => `
+      <label class="tl-prc p${v}"><input type="radio" name="pr" value="${v}" ${v === (base.priority || 2) ? 'checked' : ''}><span>${v === 3 ? '▲ ' : ''}${PRIORITY[v]}</span></label>`).join('')}</div>` : ''}
+    <footer><button class="btn sm primary" type="submit">إضافة</button><span class="tl-create-k">Enter للإضافة · Esc للإلغاء</span></footer>`;
+  document.body.appendChild(el);
+  const r = anchor.getBoundingClientRect();
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.top = `${Math.max(8, Math.min(r.bottom + 10, innerHeight - h - 8))}px`;
+  el.style.left = `${Math.min(Math.max(8, r.left + r.width / 2 - w / 2), innerWidth - w - 8)}px`;
+  const close = () => { el.remove(); document.removeEventListener('pointerdown', outside, true); document.removeEventListener('keydown', onEsc); onClose?.(); };
+  const outside = (e) => { if (!el.contains(e.target)) close(); };
+  const onEsc = (e) => { if (e.key === 'Escape') close(); };
+  setTimeout(() => document.addEventListener('pointerdown', outside, true), 0);
+  document.addEventListener('keydown', onEsc);
+  window.addEventListener('hashchange', close, { once: true });
+  el.querySelector('[data-close]').addEventListener('click', close);
+  el.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = el.querySelector('.tl-create-in').value.trim();
+    if (!title) return;
+    const pr = Number(el.querySelector('input[name=pr]:checked')?.value) || 2;
+    close();
+    try {
+      const row = await store.taskCreate({
+        title, ...base.link, assignee: base.assignee || null, due_date: end,
+        ...(hasStart && start < end ? { start_date: start } : {}),
+        confidence: 'confirmed', source: 'manual', is_new: false,
+        ...(P ? { priority: pr } : {})
+      });
+      if (row) tl.focusId = row.id;
+      refresh();
+      if (row) undoBar(`أُضيفت «${title}»`, async () => { await store.taskRemove(row.id); refresh(); });
+    } catch (err) { toastFail('إضافة المهمة', err); }
+  });
+  el.querySelector('.tl-create-in').focus();
 }
