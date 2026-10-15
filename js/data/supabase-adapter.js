@@ -97,11 +97,14 @@ export class SupabaseAdapter extends DataAdapter {
       c.from('wb_baselines').select('id, name, description, created_by, created_at').order('created_at', { ascending:false })
     ]);
 
-    const failed = [
-      portfolios, individuals, entities, formations, formMembers,
-      formEntities, concepts, items, phases, auditLog, baselines
-    ].find(r => r.error);
-    if (failed) throw new Error('Load failed: ' + failed.error.message);
+    /* v6.42.1: السجل والخطوط الأساسية ليست شرطاً للإقلاع؛ والخطأ يذكر الجدول ليُعرف السبب */
+    const core = { wb_portfolios: portfolios, wb_individuals: individuals, wb_entities: entities,
+      wb_formations: formations, wb_formation_members: formMembers, wb_formation_entities: formEntities,
+      wb_concepts: concepts, wb_items: items, wb_project_phases: phases };
+    const failed = Object.entries(core).find(([, r]) => r.error);
+    if (failed) throw new Error(`Load failed (${failed[0]}): ${failed[1].error.message}`);
+    if (auditLog.error) console.warn('audit log unavailable:', auditLog.error.message);
+    if (baselines.error) console.warn('baselines unavailable:', baselines.error.message);
 
     /* v6.1: المجالس — اختيارية حتى يُطبَّق ترحيلها؛ غيابها لا يكسر الإقلاع */
     const councils = await councilsP;

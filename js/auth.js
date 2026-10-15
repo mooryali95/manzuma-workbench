@@ -36,7 +36,8 @@ export class AuthManager {
     const { data, error } = await this.client
       .from('wb_user_roles').select('role, allowed_views')
       .eq('user_id', this.user.id).maybeSingle();
-    if (error) { console.warn('role fetch failed:', error.message); this.role = null; return null; }
+    if (error) { console.warn('role fetch failed:', error.message); this.roleError = error.message; this.role = null; return null; }
+    this.roleError = '';
     this.role = data?.role || 'pending';
     this.allowedViews = data?.allowed_views || null;   /* null = الكل */
     /* v6.18: أدوار المجالس (صفوفه فقط؛ RLS يسمح له بقراءتها) */
