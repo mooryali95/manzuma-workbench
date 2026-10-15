@@ -160,12 +160,12 @@ function renderOverview(panel, store, ctx, { pct, pctSrc, decisions, openActions
   panel.innerHTML = `
     ${nextStep}
     <dl class="it-kpis">
-      <div><dt>الإنجاز</dt><dd class="tnum">${pct === null ? '—' : pct + '%'}</dd><small>${pctSrc}</small></div>
+      <div><dt>الإنجاز</dt><dd class="tnum">${pct === null ? '—' : pct + '%'}<small>${pctSrc}</small></dd></div>
       ${kind === 'product'
-        ? `<div><dt>الأعمال</dt><dd class="tnum">${children.length}</dd><small>${children.filter(c => c._kind === 'project').length} مشروع · ${children.filter(c => c._kind === 'initiative').length} مبادرة</small></div>
-           <div><dt>المكتمل</dt><dd class="tnum">${done}</dd><small>من ${children.length}</small></div>`
-        : `<div><dt>العميل</dt><dd>${esc(ent?.name_ar || '—')}</dd><small>${CLIENT_STATUS[item.client_status] || 'لم يُحدَّد'}</small></div>`}
-      <div><dt>القرارات</dt><dd class="tnum">${decisions.length}</dd><small>${openActions ? `${openActions} تكليف مفتوح` : 'لا تكليفات مفتوحة'}</small></div>
+        ? `<div><dt>الأعمال</dt><dd class="tnum">${children.length}<small>${children.filter(c => c._kind === 'project').length} مشروع · ${children.filter(c => c._kind === 'initiative').length} مبادرة</small></dd></div>
+           <div><dt>المكتمل</dt><dd class="tnum">${done}<small>من ${children.length}</small></dd></div>`
+        : `<div><dt>العميل</dt><dd>${esc(ent?.name_ar || '—')}<small>${CLIENT_STATUS[item.client_status] || 'لم يُحدَّد'}</small></dd></div>`}
+      <div><dt>القرارات</dt><dd class="tnum">${decisions.length}<small>${openActions ? `${openActions} تكليف مفتوح` : 'لا تكليفات مفتوحة'}</small></dd></div>
     </dl>
     ${item.orbit_decision ? `<div class="it-pending"><b>قرار منتظر</b> ${esc(item.orbit_decision)}</div>` : ''}
     <div class="it-desc card"><h3>الوصف</h3><p>${item.description ? esc(item.description) : '<span class="it-muted">لا وصف بعد.</span>'}</p></div>
@@ -272,9 +272,9 @@ export function renderConcept(root, store, router, params = {}) {
         : '';
     panel.innerHTML = `${next}
       <dl class="it-kpis">
-        <div><dt>الإنجاز</dt><dd class="tnum">${pct === null ? '—' : pct + '%'}</dd><small>${pcts.length ? `متوسط ${pcts.length} عمل بخطة` : 'لا خطط مربوطة بعد'}</small></div>
-        <div><dt>المنتجات</dt><dd class="tnum">${counts.products}</dd><small>نسخ المفهوم لفئاته</small></div>
-        <div><dt>الأعمال</dt><dd class="tnum">${works.length}</dd><small>${counts.projects} مشروع · ${counts.initiatives} مبادرة</small></div>
+        <div><dt>الإنجاز</dt><dd class="tnum">${pct === null ? '—' : pct + '%'}<small>${pcts.length ? `متوسط ${pcts.length} عمل بخطة` : 'لا خطط مربوطة بعد'}</small></dd></div>
+        <div><dt>المنتجات</dt><dd class="tnum">${counts.products}<small>نسخ المفهوم لفئاته</small></dd></div>
+        <div><dt>الأعمال</dt><dd class="tnum">${works.length}<small>${counts.projects} مشروع · ${counts.initiatives} مبادرة</small></dd></div>
       </dl>
       <div class="it-desc card"><h3>الوصف</h3><p>${concept.description ? esc(concept.description) : '<span class="it-muted">لا وصف بعد.</span>'}</p></div>
       ${products.length ? `<h3 class="it-h3">المنتجات</h3>${productsHtml(store, products, false)}` : ''}
@@ -324,5 +324,7 @@ function pathBar(path, current) {
     return here ? `<li class="is-here" aria-current="page">${inner}</li>` : `<li><a href="${attr(p.href)}">${inner}</a></li>`;
   };
   nav.innerHTML = `<ol>${[...path.map(p => seg(p, false)), seg(current, true)].join('')}</ol>`;
+  /* على الجوال يُمرَّر الشريط ليظهر العنصر الحالي (آخر الحلقات) */
+  requestAnimationFrame(() => nav.querySelector('.is-here')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   return nav;
 }

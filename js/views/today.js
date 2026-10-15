@@ -9,7 +9,7 @@
 
 import { applyStages } from '../orbit-config.js';
 import { buildOrbit, daysAr, planSignals } from '../orbit-model.js';
-import { buildToday, greeting, countAr } from '../today-model.js';
+import { buildToday, greeting, countAr, workHealth } from '../today-model.js';
 import { openBrief } from '../components/brief.js';
 import { taskKey, pathOf, nodeLabel, todayISO } from '../tasks-model.js';
 import { toastFail } from '../components/toast.js';
@@ -93,6 +93,20 @@ function welcomeHtml() {
   </section>`;
 }
 
+/* v6.39: شريط صحة الأعمال: ما يحتاج تدخلاً أولاً، وكل خانة تفتح الخطة الشاملة */
+function healthHtml(all) {
+  const h = workHealth(all?.items || []);
+  if (!h.total) return '';
+  const tile = (n, label, tone, hint) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" href="#roadmap" title="${esc(hint)}">
+    <b class="tnum">${n}</b><span>${label}</span></a>`;
+  return `<section class="td-health" aria-label="صحة الأعمال المفتوحة">
+    ${tile(h.late, 'متأخرة عن خطتها', 'bad', 'من صحة الخطة في المخطِّط أو مهامها الحرجة المتأخرة')}
+    ${tile(h.risk, 'معرّضة للخطر', 'warn', 'تحتاج متابعة قبل أن تتأخر')}
+    ${tile(h.ok, 'في مسار خططها', 'good', 'لا تحتاج تدخلاً')}
+    ${tile(h.noPlan, 'بلا خطة', 'muted', 'اربطها بخطة لتُتابَع زمنياً')}
+  </section>`;
+}
+
 export function renderToday(root, store, router) {
   const isOwner = !store.auth || store.auth.isOwner;
   applyStages(store.full?.orbit_stages);
@@ -113,6 +127,8 @@ export function renderToday(root, store, router) {
         ${all?.items.length ? '<button class="btn td-brief" id="td-brief">📋 الموجز الأسبوعي</button>' : ''}
       </header>
 
+      ${healthHtml(all)}
+
       ${welcomeDone() ? '' : welcomeHtml()}
 
       <section class="td-sec" aria-labelledby="td-focus-h">
@@ -131,7 +147,8 @@ export function renderToday(root, store, router) {
       <nav class="td-jump" aria-label="انتقال سريع">
         <a href="#tasks">✓ التقط مهمة</a>
         <a href="#orbit">🪐 افتح المدار</a>
-        <a href="#matrix">▦ المصفوفة</a>
+        <a href="#roadmap">🗓 الخطة الشاملة</a>
+        <a href="#structure">🧭 الهيكل</a>
       </nav>
     </section>`;
 

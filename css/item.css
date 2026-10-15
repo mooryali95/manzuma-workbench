@@ -228,10 +228,13 @@ a.sx-row:hover{ background:#FBF8EF; }
 .it-path li.is-here{ background:linear-gradient(135deg, var(--brand-green-deep), var(--brand-green)); }
 .it-path li.is-here .it-path-lv{ color:var(--brand-gold-bright); }
 .it-path li.is-here .it-path-nm{ color:#FFF; font-weight:800; }
+/* v6.39: على الجوال سطر واحد يُمرَّر أفقياً، والحالي ظاهر أولاً */
 @media (max-width: 720px){
-  .it-path ol{ flex-direction:column; }
-  .it-path li + li::before{ inset-inline-start:16px; inset-inline-end:16px; top:0; bottom:auto; border-inline-start:0; border-top:1px solid var(--line); }
-  .it-path a, .it-path li.is-here{ grid-template-columns:90px 1fr; align-items:center; width:100%; }
+  .it-path ol{ flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x proximity; }
+  .it-path ol::-webkit-scrollbar{ display:none; }
+  .it-path li{ flex:none; scroll-snap-align:start; }
+  .it-path a, .it-path li.is-here{ padding:7px 12px; }
+  .it-path-nm{ font-size:var(--fs-sm); white-space:nowrap; max-width:46vw; overflow:hidden; text-overflow:ellipsis; }
 }
 
 /* ═══ v6.38: الخطة الشاملة (جانت المحفظة) ═══ */
@@ -307,3 +310,24 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
   .rm-wrap{ max-height:none; overflow:visible; box-shadow:none; }
   .rm-head{ position:static; }
 }
+
+/* ─── v6.39: صحة الأعمال في «اليوم» ─── */
+.td-health{ display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:10px; margin:6px 0 18px; }
+.td-h-tile{ display:grid; gap:2px; padding:14px 16px; border-radius:var(--r-md); border:1px solid var(--line); background:var(--surface, #fff);
+  text-decoration:none; color:inherit; box-shadow:var(--shadow-1); border-top:3px solid var(--line-strong); transition:transform .15s, box-shadow .15s; }
+.td-h-tile:hover{ transform:translateY(-1px); box-shadow:var(--shadow-2); }
+.td-h-tile b{ font-size:26px; font-weight:800; line-height:1.1; }
+.td-h-tile span{ font-size:var(--fs-sm); color:var(--ink-3); }
+.td-h-tile.bad{ border-top-color:#B4412B; } .td-h-tile.bad b{ color:#B4412B; }
+.td-h-tile.warn{ border-top-color:#C08A1E; } .td-h-tile.warn b{ color:#8A5A00; }
+.td-h-tile.good{ border-top-color:#2F7D4F; } .td-h-tile.good b{ color:#2F7D4F; }
+.td-h-tile.muted b{ color:var(--ink-3); }
+.td-h-tile.zero{ opacity:.7; }
+@media (max-width: 560px){ .td-health{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+@media (prefers-reduced-motion: reduce){ .td-h-tile{ transition:none; } .td-h-tile:hover{ transform:none; } }
+
+/* ─── v6.39: إصلاحات إتاحة الوصول ─── */
+.it-kpis dd small{ display:block; margin-top:2px; font-size:var(--fs-xs); font-weight:400; color:var(--ink-3); }
+.ps-chip.is-done{ opacity:1; color:var(--ink-3); }   /* كانت شفافية .6 تُسقط التباين دون 4.5 */
+.dropzone-hint{ color:var(--ink-3) !important; }
+.ps-gantt:focus-visible{ outline:2px solid var(--brand-gold); outline-offset:2px; }

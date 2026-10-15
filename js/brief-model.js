@@ -68,7 +68,7 @@ export function briefHeadline(b) {
   const bad = [];
   if (c.overdue) bad.push(countAr(c.overdue, ['تكليف متأخر', 'تكليفان متأخران', 'تكليفات متأخرة', 'تكليفاً متأخراً']));
   if (c.waiting) bad.push(countAr(c.waiting, ['قرار ينتظر', 'قراران ينتظران', 'قرارات تنتظر', 'قراراً ينتظر']));
-  if (c.stalled) bad.push(countAr(c.stalled, ['مبادرة متوقفة', 'مبادرتان متوقفتان', 'مبادرات متوقفة', 'مبادرة متوقفة']));
+  if (c.stalled) bad.push(countAr(c.stalled, ['عمل متأخر عن خطته', 'عملان متأخران عن خطتيهما', 'أعمال متأخرة عن خططها', 'عملاً متأخراً عن خطته']));
   const a = good.length ? `هذا الأسبوع: ${good.join('، ')}.` : 'أسبوع بلا قرارات أو إنجازات مسجلة.';
   const z = bad.length ? ` يحتاج تدخلاً: ${bad.join('، ')}.` : ' لا شيء متأخر أو معلّق.';
   return a + z;
@@ -88,7 +88,7 @@ export function briefText(b) {
   sec('تكليفات متأخرة', b.overdue, r => `${r.action}${r.action_owner ? ' · ' + r.action_owner : ''} · متأخر ${daysAr(-r.left)} · ${at(r)}`, b.overdueMore);
   sec('تستحق خلال أيام', b.soon, r => `${r.action}${r.action_owner ? ' · ' + r.action_owner : ''} · ${r.action_due} · ${at(r)}`);
   sec('قرارات تنتظر المجلس', b.waiting, r => `${r.name}: ${r.decision} · منذ ${daysAr(r.decisionDays)}`);
-  sec('الأطول توقفاً', b.stalled, r => `${r.name} · ${daysAr(r.days)} في محطتها${r.council?.name_ar ? ' · ' + r.council.name_ar : ''}`);
+  sec('متأخرة عن خطتها', b.stalled, r => `${r.name}${r.criticalLate ? ` · ${r.criticalLate} مهام حرجة متأخرة` : ''}${r.council?.name_ar ? ' · ' + r.council.name_ar : ''}`);
   sec('تكليفات أُنجزت', b.done, r => `${r.action}${r.action_owner ? ' · ' + r.action_owner : ''}`);
   return L.join('\n');
 }

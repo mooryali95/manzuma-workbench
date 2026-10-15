@@ -60,7 +60,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
         <div class="mt-kpis">
           ${kpi('مبادرة', m.items.length)}
           ${kpi(isOwner ? 'ينتظر قرارك' : 'ينتظر قراراً', m.decisions.length, m.decisions.length ? 'decision' : '')}
-          ${kpi('متأخرة الوقوف', m.late, m.late ? 'late' : '')}
+          ${kpi('متأخرة عن خطتها', m.late, m.late ? 'late' : '')}
           ${kpi('تجاوز حدّ العمل', m.overWip.length, m.overWip.length ? 'late' : '')}
         </div></div>`;
     }
@@ -96,7 +96,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
       <div class="mt-kpis">
         ${kpi('مفتوحة من حدّ ' + s.sector.wip, s.open, s.overWip ? 'late' : '')}
         ${kpi('قرارات منتظرة', s.decisions.length, s.decisions.length ? 'decision' : '')}
-        ${kpi('متأخرة الوقوف', s.late, s.late ? 'late' : '')}
+        ${kpi('متأخرة عن خطتها', s.late, s.late ? 'late' : '')}
         ${kpi('مهام حرجة متأخرة', s.criticalLate, s.criticalLate ? 'late' : '')}
       </div>
       <div class="mt-cols">
