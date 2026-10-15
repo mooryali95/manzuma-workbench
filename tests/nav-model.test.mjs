@@ -1,34 +1,42 @@
 /* اختبارات التنقل المبسط ودليل العضو (v6.23) — تشغيل: node --test tests/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNav, navKeyOf, activeMore, PRIMARY, hubTabs, growthPortfolio } from '../js/nav-model.js';
+import { buildNav, navKeyOf, activeMore, PRIMARY, hubTabs, growthPortfolio, hubHref } from '../js/nav-model.js';
 import { guideFor } from '../js/guide-model.js';
 
 const keys = (arr) => arr.map(i => i.key);
 const acc = (o = {}) => ({ canSee: () => true, canWrite: false, canPropose: false, restricted: false, ...o });
 
-test('الصفحات الأساسية أربع وثابتة لكل الأدوار', () => {
+test('الصفحات الأساسية خمس، و«المحفظة» لمن يرى الشجرة أو المحافظ', () => {
   for (const a of [null, acc(), acc({ canWrite: true }), acc({ canPropose: true })]) {
-    assert.deepEqual(keys(buildNav(a).primary), ['today', 'orbit', 'councils', 'tasks']);
+    assert.deepEqual(keys(buildNav(a).primary), ['today', 'orbit', 'councils', 'tasks', 'hub']);
   }
-  assert.equal(PRIMARY.length, 4);
+  assert.equal(PRIMARY.length, 5);
+  assert.deepEqual(keys(buildNav(acc({ canSee: k => k === 'today' })).primary), ['today', 'orbit', 'councils', 'tasks']);
+});
+
+test('«المحفظة» تعود إلى آخر تبويب فيها', () => {
+  assert.equal(hubHref(''), '#roadmap');
+  assert.equal(hubHref('portfolio?pf=pf_growth'), '#portfolio?pf=pf_growth');
+  assert.equal(hubHref('structure?tab=project'), '#structure?tab=project');
+  assert.equal(hubHref('tasks'), '#roadmap');
 });
 
 test('المحرر يرى كل أدوات العمل في «المزيد»', () => {
-  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).more), ['structure', 'roadmap', 'matrix', 'brands', 'tree', 'portfolios', 'workbench']);
+  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).more), ['matrix', 'brands', 'tree', 'workbench']);
 });
 
 test('المقترِح يرى الشجرة والمحافظ ولا يرى الورشة', () => {
-  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).more), ['structure', 'roadmap', 'matrix', 'brands', 'tree', 'portfolios']);
+  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).more), ['matrix', 'brands', 'tree']);
 });
 
 test('المشاهد بلا حصر لا يرى أدوات العمل', () => {
-  assert.deepEqual(keys(buildNav(acc()).more), ['structure', 'roadmap', 'matrix', 'brands']);
+  assert.deepEqual(keys(buildNav(acc()).more), ['matrix', 'brands']);
 });
 
 test('المشاهد المحصور في الشجرة يراها لأن المالك منحه إياها', () => {
   const a = acc({ restricted: true, canSee: k => k === 'tree' });
-  assert.deepEqual(keys(buildNav(a).more), ['structure', 'roadmap', 'matrix', 'brands', 'tree']);
+  assert.deepEqual(keys(buildNav(a).more), ['matrix', 'brands', 'tree']);
 });
 
 test('الصفحة المحجوبة لا تظهر حتى للمحرر', () => {
@@ -37,16 +45,18 @@ test('الصفحة المحجوبة لا تظهر حتى للمحرر', () => {
 });
 
 test('بلا مصادقة: كل شيء ظاهر', () => {
-  assert.equal(buildNav(null).more.length, 7);
+  assert.equal(buildNav(null).more.length, 4);
 });
 
 test('المسار يُبرز الزر الصحيح', () => {
   assert.equal(navKeyOf('meeting?c=x'), 'orbit');
-  assert.equal(navKeyOf('project?id=3'), 'structure');
-  assert.equal(navKeyOf('item?id=3'), 'structure');
+  assert.equal(navKeyOf('project?id=3'), 'hub');
+  assert.equal(navKeyOf('item?id=3'), 'hub');
   assert.equal(navKeyOf('unknown'), '');
   const nav = buildNav(acc({ canWrite: true }));
-  assert.equal(activeMore(nav, 'portfolio?id=1').label, 'المحافظ');
+  assert.equal(navKeyOf('roadmap?h=late'), 'hub');
+  assert.equal(activeMore(nav, 'portfolio?id=1'), null, 'المحافظ صارت في «المحفظة» لا في «المزيد»');
+  assert.equal(activeMore(nav, 'tree').label, 'الشجرة');
   assert.equal(activeMore(nav, 'today'), null);
 });
 

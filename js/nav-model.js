@@ -9,22 +9,22 @@ export const PRIMARY = [
   { key: 'today',    icon: '☀',  label: 'اليوم' },
   { key: 'orbit',    icon: '🪐', label: 'المدار' },
   { key: 'councils', icon: '🏛', label: 'المجالس' },
-  { key: 'tasks',    icon: '✓',  label: 'مهامي' }
+  { key: 'tasks',    icon: '✓',  label: 'مهامي' },
+  /* v6.41: مساحة المحفظة في التنقل الرئيسي (الهيكل · المحافظ · محفظة النمو · الخطة الشاملة).
+     الرابط يفتح آخر تبويب زاره الحساب فيها، والخطة الشاملة أولاً */
+  { key: 'hub',      icon: '🗂', label: 'المحفظة', href: '#roadmap', gate: 'structure' }
 ];
 
 export const MORE = [
-  { key: 'structure',  icon: '🧭', label: 'الهيكل',     hint: 'المفاهيم والمنتجات والمبادرات والمشاريع', gate: 'structure' },
-  { key: 'roadmap',    icon: '🗓', label: 'الخطة الشاملة', hint: 'جانت المحفظة كلها: المفاهيم والمنتجات والأعمال', gate: 'structure' },
   { key: 'matrix',     icon: '▦',  label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد' },
   { key: 'brands',     icon: '◆',  label: 'البراندات',  hint: 'هوية كل منتج' },
   { key: 'tree',       icon: '🌳', label: 'الشجرة',     hint: 'الهيكل الكامل للمجلس',   tool: true, gate: 'tree' },
-  { key: 'portfolios', icon: '📊', label: 'المحافظ',    hint: 'المحافظ ومشاريعها',      tool: true, gate: 'portfolios' },
   { key: 'workbench',  icon: '🛠', label: 'الورشة',     hint: 'التشكيلات: من يصنع ماذا، بالسحب',   tool: true, gate: 'workbench', writers: true }
 ];
 
 /* المسار الحالي → مفتاح التنقل الذي يُبرز */
 const ROUTE_KEY = {
-  tree: 'tree', portfolios: 'portfolios', portfolio: 'portfolios', project: 'structure', item: 'structure', concept: 'structure', structure: 'structure', roadmap: 'roadmap',
+  tree: 'tree', portfolios: 'hub', portfolio: 'hub', project: 'hub', item: 'hub', concept: 'hub', structure: 'hub', roadmap: 'hub',
   workbench: 'workbench', councils: 'councils', orbit: 'orbit', meeting: 'orbit',
   tasks: 'tasks', brands: 'brands', matrix: 'matrix', today: 'today'
 };
@@ -35,18 +35,20 @@ export const navKeyOf = (route) => ROUTE_KEY[String(route || '').split('?')[0]] 
  *   restricted = المالك حصر صفحاته (allowed_views ليست null)
  * null = بلا مصادقة (الوضع المحلي): كل شيء ظاهر.
  */
+const structureOk = (a) => !a || a.canSee('tree') || a.canSee('portfolios');
+
 export function buildNav(access = null) {
   const a = access;
+  const primary = PRIMARY.filter(i => i.gate !== 'structure' || structureOk(a));
   const more = MORE.filter(item => {
     if (!a) return true;
-    if (item.gate === 'structure') { if (!a.canSee('tree') && !a.canSee('portfolios')) return false; }
-    else if (item.gate && !a.canSee(item.gate)) return false;
+    if (item.gate && !a.canSee(item.gate)) return false;
     if (item.writers && !a.canWrite) return false;
     /* أدوات العمل للمشاهد: فقط إن منحه المالك إياها صراحة */
     if (item.tool && !a.canWrite && !a.canPropose && !a.restricted) return false;
     return true;
   });
-  return { primary: PRIMARY.slice(), more };
+  return { primary, more };
 }
 
 /* هل الصفحة الحالية من «المزيد»؟ يعيد عنصرها ليعرض الزر اسمها */
@@ -78,4 +80,10 @@ export function hubTabs(portfolios = [], route = '', canSee = null) {
   const active = view === 'portfolio' ? (growth && String(pf) === String(growth.id) ? 'growth' : 'portfolios')
     : ({ structure: 'structure', portfolios: 'portfolios', roadmap: 'roadmap' }[view] || '');
   return tabs.map(t => ({ ...t, active: t.key === active }));
+}
+
+/* v6.41: آخر تبويب زاره الحساب في مساحة المحفظة — رابط «المحفظة» يعود إليه */
+export function hubHref(lastRoute = '') {
+  const v = String(lastRoute || '').split('?')[0];
+  return ['structure', 'portfolios', 'portfolio', 'roadmap'].includes(v) ? '#' + lastRoute : '#roadmap';
 }

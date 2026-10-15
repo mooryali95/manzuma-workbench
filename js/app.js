@@ -42,7 +42,7 @@ import { renderLogin, renderPending, renderSetPassword } from './views/login.js'
 import { openAccessModal } from './components/access-modal.js';
 import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
-import { buildNav, navKeyOf, activeMore } from './nav-model.js';
+import { buildNav, navKeyOf, activeMore, hubHref } from './nav-model.js';
 import { openGuide } from './components/guide.js';
 import { openStructure } from './components/structure.js';
 import { saveSnapshot, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
@@ -186,6 +186,9 @@ class Router {
   }
 }
 
+/* v6.41: آخر تبويب في مساحة المحفظة (قد يُمنع التخزين في وضع التصفح الخاص) */
+function lastHub() { try { return localStorage.getItem('wb_last_hub') || ''; } catch { return ''; } }
+
 /* ─── Header (global app header outside the view) ───────────────── */
 function renderShellHeader(rootHeader) {
   /* v4.4.1: قبل اكتمال المصادقة تُعرض ترويسة مصغّرة بلا أدوات */
@@ -231,7 +234,7 @@ function renderShellHeader(rootHeader) {
       ${userChip}
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
-        ${nav.primary.map(i => `<a class="nav-link" data-nav="${i.key}" href="#${i.key}">${i.icon} <span>${i.label}</span>${i.key === 'tasks' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
+        ${nav.primary.map(i => `<a class="nav-link" data-nav="${i.key}" href="${i.key === 'hub' ? hubHref(lastHub()) : (i.href || '#' + i.key)}">${i.icon} <span>${i.label}</span>${i.key === 'tasks' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
         ${nav.more.length ? `<div class="nav-more">
           <button class="nav-link nav-more-btn" id="btn-nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-pop">⋯ <span id="nav-more-label">المزيد</span></button>
           <div class="nav-more-pop" id="nav-more-pop" hidden>
@@ -294,6 +297,12 @@ function renderShellHeader(rootHeader) {
     const route = location.hash.slice(1) || APP.default_view;
     const current = navKeyOf(route);
     const header = rootHeader;
+    /* v6.41: «المحفظة» تعود إلى آخر تبويب زاره الحساب فيها */
+    if (['structure', 'portfolios', 'portfolio', 'roadmap'].includes(route.split('?')[0])) {
+      try { localStorage.setItem('wb_last_hub', route); } catch {}
+      const hub = header.querySelector('.nav-link[data-nav="hub"]');
+      if (hub) hub.setAttribute('href', hubHref(route));
+    }
     header.querySelectorAll('.nav-link[data-nav], .nav-more-item').forEach(a => {
       const active = a.dataset.nav === current;
       a.classList.toggle('active', active);

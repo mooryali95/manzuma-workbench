@@ -97,13 +97,14 @@ function welcomeHtml() {
 function healthHtml(all) {
   const h = workHealth(all?.items || []);
   if (!h.total) return '';
-  const tile = (n, label, tone, hint) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" href="#roadmap" title="${esc(hint)}">
+  /* v6.41: كل خانة تفتح الخطة الشاملة مصفّاة بحالتها */
+  const tile = (n, label, tone, hint, h) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" href="#roadmap?h=${h}" title="${esc(hint)}">
     <b class="tnum">${n}</b><span>${label}</span></a>`;
   return `<section class="td-health" aria-label="صحة الأعمال المفتوحة">
-    ${tile(h.late, 'متأخرة عن خطتها', 'bad', 'من صحة الخطة في المخطِّط أو مهامها الحرجة المتأخرة')}
-    ${tile(h.risk, 'معرّضة للخطر', 'warn', 'تحتاج متابعة قبل أن تتأخر')}
-    ${tile(h.ok, 'في مسار خططها', 'good', 'لا تحتاج تدخلاً')}
-    ${tile(h.noPlan, 'بلا خطة', 'muted', 'اربطها بخطة لتُتابَع زمنياً')}
+    ${tile(h.late, 'متأخرة عن خطتها', 'bad', 'من صحة الخطة في المخطِّط أو مهامها الحرجة المتأخرة', 'late')}
+    ${tile(h.risk, 'معرّضة للخطر', 'warn', 'تحتاج متابعة قبل أن تتأخر', 'at_risk')}
+    ${tile(h.ok, 'في مسار خططها', 'good', 'لا تحتاج تدخلاً', 'on_track')}
+    ${tile(h.noPlan, 'بلا خطة', 'muted', 'اربطها بخطة لتُتابَع زمنياً', 'noplan')}
   </section>`;
 }
 

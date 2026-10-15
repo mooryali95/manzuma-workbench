@@ -13,7 +13,8 @@ const KIND = {
   concept:    { icon:'💡', label:'مفهوم' },
   product:    { icon:'📦', label:'منتج' },
   initiative: { icon:'🚀', label:'مبادرة' },
-  project:    { icon:'🏗', label:'مشروع' }
+  project:    { icon:'🏗', label:'مشروع' },
+  page:       { icon:'↗',  label:'صفحة' }
 };
 const norm = (s) => String(s ?? '').toLowerCase()
   .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ً-ْ]/g, '');
@@ -33,8 +34,27 @@ export function initCommandPalette(_store, _router) {
   });
 }
 
+/* v6.41: الصفحات والتصفيات الأكثر استعمالاً، تظهر أولاً قبل الكتابة */
+const PAGES = [
+  ['🗓 الخطة الشاملة', 'جانت المحفظة كلها', 'roadmap', {}],
+  ['🔴 المتأخرة عن خطتها', 'الخطة الشاملة مصفّاة', 'roadmap', { h: 'late' }],
+  ['🟠 المعرّضة للخطر', 'الخطة الشاملة مصفّاة', 'roadmap', { h: 'at_risk' }],
+  ['⚪ الأعمال بلا خطة', 'الخطة الشاملة مصفّاة', 'roadmap', { h: 'noplan' }],
+  ['🧭 الهيكل', 'المفاهيم والمنتجات والأعمال', 'structure', {}],
+  ['🗂 المحافظ', 'كل المحافظ ومفاهيمها', 'portfolios', {}],
+  ['🌱 محفظة النمو', 'المفاهيم في طور التوسع', 'portfolio', { pf: 'growth' }],
+  ['☀ اليوم', 'ما يحتاجك اليوم', 'today', {}],
+  ['✓ مهامي', 'مهامك المفتوحة', 'tasks', {}]
+];
+
 function buildIndex() {
   const out = [];
+  const pfs = store.state?.portfolios || [];
+  const growth = pfs.find(p => p.key === 'growth') || pfs.find(p => /النمو/.test(p.name_ar || ''));
+  for (const [name, sub, view, params] of PAGES) {
+    if (params.pf === 'growth' && !growth) continue;
+    out.push({ kind: 'page', name, sub, council: null, go: [view, params.pf === 'growth' ? { pf: growth.id } : params] });
+  }
   for (const c of store.councils) {
     const s = store.scopeFor(c.id);
     const sub = `${c.icon || '🏛'} ${c.name_ar}`;
@@ -45,7 +65,7 @@ function buildIndex() {
       if (k.is_active === false) continue;
       conceptPf.set(String(k.id), k.portfolio_id || 'uncat');
       out.push({ kind:'concept', name:k.name || k.name_ar, sub, council:c.id,
-        go:['portfolio', { pf:k.portfolio_id || 'uncat', focus:k.id }] });
+        go:['concept', { id:k.id }] });   /* v6.41: صفحة المفهوم */
     }
     for (const [tb, kind] of [['products','product'], ['initiatives','initiative'], ['projects','project']]) {
       for (const i of s[tb] || []) {
@@ -101,7 +121,8 @@ function draw(q) {
   const nq = norm(q.trim());
   const cur = store.councilId;
   if (!nq) {
-    hits = entries.filter(x => x.kind === 'council' || (x.council === cur && (x.kind === 'project' || x.kind === 'portfolio'))).slice(0, 12);
+    hits = [...entries.filter(x => x.kind === 'page'),
+      ...entries.filter(x => x.kind === 'council' || (x.council === cur && (x.kind === 'project' || x.kind === 'portfolio'))).slice(0, 8)];
   } else {
     hits = entries
       .map(x => ({ x, i: x.key.indexOf(nq) }))
@@ -132,7 +153,7 @@ function mark() {
 function pick(h) {
   if (!h) return;
   closePalette();
-  store.setCouncil(h.council);
+  if (h.council) store.setCouncil(h.council);
   const [view, params] = h.go;
   const before = location.hash;
   router.navigate(view, params);
