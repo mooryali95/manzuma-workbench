@@ -166,3 +166,51 @@ a.sx-row:hover{ background:#FBF8EF; }
 .wb-hint{ margin:0 0 14px; padding:10px 14px; border-radius:var(--r-md); background:var(--gold-bg); border:1px solid var(--line);
   color:var(--ink-2); font-size:var(--fs-sm); line-height:1.8; }
 .wb-hint b{ color:var(--ink-1); }
+
+/* ═══ v6.36: منتقي الخطط ═══ */
+.modal.pp-modal{ width:680px; max-width:calc(100vw - 32px); max-height:calc(100vh - 48px); display:flex; flex-direction:column; padding:0; overflow:hidden; }
+.pp-head{ display:flex; align-items:flex-start; justify-content:space-between; gap:12px; padding:22px 24px 14px;
+  background:linear-gradient(135deg, var(--brand-green-deep), var(--brand-green)); color:#F6F1E3; }
+.pp-head h3{ margin:0; font-size:20px; color:#FFF; }
+.pp-for{ margin:2px 0 0; font-size:var(--fs-lg); font-weight:700; color:var(--brand-gold-bright); }
+.pp-sub{ margin:6px 0 0; font-size:var(--fs-sm); color:rgba(246,241,227,.75); }
+.pp-head .btn{ color:#F6F1E3; border-color:rgba(255,255,255,.25); background:transparent; }
+.pp-search{ display:flex; align-items:center; gap:8px; margin:14px 24px 4px; padding:0 14px; min-height:44px;
+  border:1px solid var(--line-strong); border-radius:var(--r-pill); background:var(--surface, #fff); }
+.pp-search:focus-within{ border-color:var(--brand-gold); box-shadow:0 0 0 3px rgba(201,162,39,.15); }
+.pp-search input{ flex:1; border:0; outline:0; font:inherit; background:transparent; min-height:42px; }
+.pp-body{ flex:1; overflow:auto; padding:4px 24px 12px; }
+.pp-loading{ display:flex; align-items:center; gap:8px; padding:28px 0; justify-content:center; color:var(--ink-3); }
+.pp-h4{ margin:14px 0 8px; font-size:var(--fs-sm); color:var(--ink-3); font-weight:700; }
+.pp-h4 small{ font-weight:400; }
+.pp-list{ display:grid; gap:8px; }
+.pp-card{ display:grid; grid-template-columns:20px 1fr 140px; gap:12px; align-items:center; width:100%; text-align:start;
+  padding:12px 14px; border-radius:var(--r-md); border:1px solid var(--line); background:var(--surface, #fff); font:inherit; cursor:pointer;
+  transition:border-color .12s, box-shadow .12s; }
+.pp-card:hover{ border-color:var(--gold-mid); }
+.pp-card:focus-visible{ outline:none; border-color:var(--brand-gold); box-shadow:0 0 0 3px rgba(201,162,39,.18); }
+.pp-card.on{ border-color:var(--brand-green); box-shadow:0 0 0 2px rgba(22,58,44,.18); background:#FBFAF4; }
+.pp-card.is-taken{ opacity:.78; }
+.pp-radio{ width:18px; height:18px; border-radius:50%; border:2px solid var(--line-vstrong); }
+.pp-card.on .pp-radio{ border-color:var(--brand-green); background:radial-gradient(circle, var(--brand-green) 0 45%, transparent 50%); }
+.pp-main{ display:grid; gap:3px; min-width:0; }
+.pp-name{ font-weight:700; color:var(--ink-1); overflow-wrap:anywhere; }
+.pp-sug, .pp-cur{ display:inline-block; font-size:10px; font-weight:700; border-radius:var(--r-pill); padding:1px 8px; margin-inline-end:6px; vertical-align:middle; }
+.pp-sug{ background:var(--gold-bg); color:var(--gold-ink); border:1px solid var(--gold-mid); }
+.pp-cur{ background:var(--brand-green); color:#FFF; }
+.pp-meta{ font-size:var(--fs-sm); color:var(--ink-3); }
+.pp-h.is-bad, .pp-taken{ color:var(--danger); }
+.pp-h.is-warn{ color:var(--warn-ink, #8a5a00); }
+.pp-h.is-good{ color:var(--success, #2f7d4f); }
+.pp-pct{ display:flex; align-items:center; gap:8px; justify-content:flex-end; font-size:var(--fs-sm); }
+.pp-bar{ width:80px; height:6px; border-radius:3px; background:var(--line); overflow:hidden; }
+.pp-bar i{ display:block; height:100%; background:var(--brand-gold); }
+.pp-warn{ margin:0 24px; padding:8px 12px; border-radius:var(--r-sm); background:var(--c5-tint); color:var(--c5-ink); font-size:var(--fs-sm); }
+.pp-foot{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:14px 24px; border-top:1px solid var(--line); background:#FBFAF4; }
+.pp-spacer{ flex:1; }
+@media (max-width: 560px){
+  .pp-card{ grid-template-columns:20px 1fr; }
+  .pp-pct{ grid-column:2; justify-content:flex-start; }
+  .pp-foot .pp-spacer{ display:none; }
+  .pp-foot [data-pp="create"]{ width:100%; }
+}

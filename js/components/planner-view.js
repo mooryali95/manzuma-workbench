@@ -5,7 +5,7 @@
  */
 
 import { escapeText } from '../utils.js';
-import { openForm } from './modal.js';
+import { rankPlans, HEALTH } from '../plan-pick.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
 
 const PLANNER_URL = 'https://planner.sunkvalue.com';
@@ -155,49 +155,144 @@ export function openInPlanner(planId) {
 
 /* ── نافذة ربط خطة بعنصر ── */
 export async function openLinkPlanModal(store, item, onDone) {
+  /* v6.36: منتقي خطط فاخر: بحث، ومقترحة أولاً، وبطاقة لكل خطة بإنجازها وصحتها،
+     وتنبيه إن كانت مربوطة بعنصر آخر. يحل محل القائمة المنسدلة الطويلة. */
+  const m = pickerShell(item);
+  const body = m.querySelector('.pp-body');
+  body.innerHTML = '<div class="pp-loading"><span class="ps-live" aria-hidden="true"></span> جارٍ جلب الخطط من المخطِّط…</div>';
+
+  /* نسخة الخطط قد تكون أقدم من خطة أُنشئت للتو؛ نحدّثها أولاً بهدوء */
+  const st0 = await store.adapter.getPlanSync?.().catch(() => null);
+  if (st0 && (!st0.last_ok || Date.now() - Date.parse(st0.last_ok) > 60000)) await syncPlansNow(store, { quiet: true });
   let plans = [];
-  /* v6.30: نسخة الخطط قد تكون أقدم من خطة أُنشئت للتو؛ نحدّثها أولاً بهدوء */
-  const st = await store.adapter.getPlanSync?.().catch(() => null);
-  if (st && (!st.last_ok || Date.now() - Date.parse(st.last_ok) > 60000)) await syncPlansNow(store, { quiet: true });
   try { plans = await store.adapter.listPlans(); }
-  catch (e) { toastError('تعذّر جلب الخطط: ' + e.message); return; }
+  catch (e) { body.innerHTML = `<div class="it-empty">تعذّر جلب الخطط: ${escapeText(e.message)}</div>`; return; }
+  const st = await store.adapter.getPlanSync?.().catch(() => null);
+  if (st?.last_ok) m.querySelector('.pp-sub').textContent = `خطط مُخطِّط بصيرة · ${plans.length} خطة · حُدِّثت ${agoAr(st.last_ok)}`;
 
-  if (!plans.length) {
-    /* لا خطط بعد: أنشئ واحدة لهذا المشروع مع ربط تلقائي عند العودة */
-    createPlanFor(store, item);
-    return;
-  }
-
-  const opts = [
-    { value: '', label: '— بلا خطة —' },
-    ...plans.map(p => ({
-      value: p.id,
-      label: `${p.name || 'بلا اسم'} · ${p.task_count} مهمة · ${p.overall_pct}%`
-    }))
-  ];
-
-  openForm({
-    title: `📋 ربط خطة بـ «${item.name}»`,
-    fields: [
-      { name: 'plan_id', label: 'اختر الخطة', type: 'select',
-        value: item.planner_project_id || '',
-        options: opts,
-        help: 'الخطط تُنسخ من مُخطِّط بصيرة كل 15 دقيقة، وحُدِّثت قبل فتح هذه النافذة.' }
-    ],
-    confirmLabel: '🔗 ربط',
-    confirm: async (data) => {
-      const planId = data.plan_id || null;
-      try {
-        store.assertWrite();
-        await store.adapter.linkPlan(item.id, planId);
-        item.planner_project_id = planId;
-        store.loadPlans();
-        window.dispatchEvent(new Event('manzuma:plans-changed'));
-        toastSuccess(planId ? 'تم ربط الخطة' : 'أُزيل الربط');
-        if (onDone) onDone();
-      } catch (e) { toastError('فشل الربط: ' + e.message); return false; }
+  /* من يملك كل خطة الآن، وسياق العنصر للاقتراح */
+  const linkedBy = new Map();
+  for (const tb of ['products', 'initiatives', 'projects']) {
+    for (const r of store.full?.[tb] || []) {
+      if (r.planner_project_id && r.is_active !== false && String(r.id) !== String(item.id)) linkedBy.set(String(r.planner_project_id), r.name);
     }
+  }
+  const concept = (store.full?.concepts || []).find(c => String(c.id) === String(item.parent_id));
+  const product = (store.full?.products || []).find(p => String(p.id) === String(item.parent_item_id));
+  const context = [product?.name, concept?.name];
+
+  let q = '', selected = item.planner_project_id ? String(item.planner_project_id) : '';
+  const confirmBtn = m.querySelector('[data-pp="link"]');
+  const unlinkBtn = m.querySelector('[data-pp="unlink"]');
+  unlinkBtn.hidden = !item.planner_project_id;
+
+  const card = (r, sug) => {
+    const p = r.plan, pct = Math.max(0, Math.min(100, Math.round(Number(p.overall_pct) || 0)));
+    const h = HEALTH[p.health];
+    return `<button type="button" role="option" class="pp-card${String(p.id) === selected ? ' on' : ''}${r.linkedTo ? ' is-taken' : ''}"
+        aria-selected="${String(p.id) === selected}" data-id="${escapeText(p.id)}">
+      <span class="pp-radio" aria-hidden="true"></span>
+      <span class="pp-main">
+        <span class="pp-name">${sug ? '<span class="pp-sug">✨ مقترحة</span>' : ''}${r.current ? '<span class="pp-cur">الحالية</span>' : ''}${escapeText(p.name || 'بلا اسم')}</span>
+        <span class="pp-meta"><span class="tnum">${Number(p.task_count) || 0}</span> مهمة${h ? ` · <span class="pp-h ${h.cls}">${h.label}</span>` : ''}${r.linkedTo ? ` · <span class="pp-taken">مربوطة بـ «${escapeText(r.linkedTo)}»</span>` : ''}</span>
+      </span>
+      <span class="pp-pct"><span class="pp-bar"><i style="width:${pct}%"></i></span><b class="tnum">${pct}%</b></span>
+    </button>`;
+  };
+
+  const render = () => {
+    const { suggested, others } = rankPlans(plans, { item, context, linkedBy, q });
+    body.innerHTML = `
+      ${suggested.length ? `<h4 class="pp-h4">مقترحة لهذا العمل</h4><div class="pp-list" role="listbox" aria-label="خطط مقترحة">${suggested.map(r => card(r, true)).join('')}</div>` : ''}
+      <h4 class="pp-h4">${q ? `نتائج «${escapeText(q)}»` : 'كل الخطط'} <small class="tnum">${others.length}</small></h4>
+      ${others.length ? `<div class="pp-list" role="listbox" aria-label="كل الخطط">${others.map(r => card(r, false)).join('')}</div>`
+        : `<div class="it-empty">لا خطة بهذا الاسم. أنشئها في المخطِّط من الزر أدناه.</div>`}`;
+    const taken = selected && linkedBy.get(selected);
+    confirmBtn.disabled = !selected || selected === String(item.planner_project_id || '');
+    confirmBtn.textContent = taken ? '🔗 ربط على أي حال' : '🔗 ربط الخطة';
+    m.querySelector('.pp-warn').hidden = !taken;
+    if (taken) m.querySelector('.pp-warn').textContent = `هذه الخطة مربوطة بـ «${taken}». ربطها هنا يجعل العنصرين يعرضان الخطة نفسها.`;
+  };
+  render();
+
+  const search = m.querySelector('.pp-search input');
+  search.addEventListener('input', () => { q = search.value.trim(); render(); });
+  search.focus();
+  body.addEventListener('click', (e) => {
+    const c = e.target.closest('[data-id]');
+    if (!c) return;
+    selected = c.dataset.id;
+    render();
+    body.querySelector(`[data-id="${CSS.escape(selected)}"]`)?.focus();
   });
+  body.addEventListener('dblclick', (e) => { if (e.target.closest('[data-id]') && !confirmBtn.disabled) confirmBtn.click(); });
+  body.addEventListener('keydown', (e) => {
+    if (!['ArrowDown', 'ArrowUp'].includes(e.key)) return;
+    const all = [...body.querySelectorAll('[data-id]')];
+    const i = all.indexOf(document.activeElement);
+    const next = all[Math.max(0, Math.min(all.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)))];
+    if (next) { e.preventDefault(); next.focus(); }
+  });
+
+  const save = async (planId) => {
+    try {
+      store.assertWrite();
+      await store.adapter.linkPlan(item.id, planId);
+      item.planner_project_id = planId;
+      for (const tb of ['products', 'initiatives', 'projects']) {
+        const r = (store.full?.[tb] || []).find(x => String(x.id) === String(item.id));
+        if (r) r.planner_project_id = planId;
+      }
+      const name = planId ? plans.find(p => String(p.id) === String(planId))?.name : null;
+      try {
+        await store.logAudit({ action: planId ? 'plan_link' : 'plan_unlink', entity_type: 'item', entity_id: String(item.id),
+          summary_ar: planId ? `ربط «${item.name}» بخطة «${name || planId}»` : `إزالة ربط خطة «${item.name}»` });
+      } catch { /* السجل لا يوقف الربط */ }
+      store.loadPlans();
+      window.dispatchEvent(new Event('manzuma:plans-changed'));
+      toastSuccess(planId ? `رُبطت خطة «${name || ''}»` : 'أُزيل ربط الخطة');
+      closePicker();
+      if (onDone) onDone();
+    } catch (e) { toastError('فشل الربط: ' + (e.message || e)); }
+  };
+  confirmBtn.onclick = () => selected && save(selected);
+  unlinkBtn.onclick = () => save(null);
+  m.querySelector('[data-pp="create"]').onclick = () => { closePicker(); createPlanFor(store, item); };
+}
+
+function pickerShell(item) {
+  closePicker();
+  const bd = document.createElement('div');
+  bd.className = 'backdrop'; bd.id = 'pp-backdrop'; bd.dataset.open = 'true';
+  const m = document.createElement('div');
+  m.className = 'modal pp-modal'; m.id = 'pp-modal'; m.dataset.open = 'true';
+  m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'pp-t');
+  m.innerHTML = `
+    <div class="pp-head">
+      <div><h3 id="pp-t">📋 ربط خطة</h3><p class="pp-for">بـ «${escapeText(item.name)}»</p><p class="pp-sub">خطط مُخطِّط بصيرة</p></div>
+      <button class="btn ghost" type="button" data-pp="x" aria-label="إغلاق">✕</button>
+    </div>
+    <label class="pp-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث باسم الخطة" aria-label="ابحث باسم الخطة"></label>
+    <div class="pp-body"></div>
+    <p class="pp-warn" role="status" hidden></p>
+    <div class="pp-foot">
+      <button class="btn ghost" type="button" data-pp="create">＋ أنشئ خطة جديدة في المخطِّط</button>
+      <span class="pp-spacer"></span>
+      <button class="btn ghost danger" type="button" data-pp="unlink" hidden>إزالة الربط</button>
+      <button class="btn" type="button" data-pp="x">إلغاء</button>
+      <button class="btn primary" type="button" data-pp="link" disabled>🔗 ربط الخطة</button>
+    </div>`;
+  document.body.append(bd, m);
+  bd.addEventListener('click', closePicker);
+  m.querySelectorAll('[data-pp="x"]').forEach(b => b.addEventListener('click', closePicker));
+  document.addEventListener('keydown', escClose);
+  return m;
+}
+function escClose(e) { if (e.key === 'Escape') closePicker(); }
+function closePicker() {
+  document.getElementById('pp-modal')?.remove();
+  document.getElementById('pp-backdrop')?.remove();
+  document.removeEventListener('keydown', escClose);
 }
 
 /* ── عرض الخطة للقراءة (يُحقن في صفحة المشروع/العنصر) ── */
