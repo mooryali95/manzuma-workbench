@@ -1,0 +1,132 @@
+/*
+ * sw.js (v6.32) · عامل الخدمة
+ * يفتح المنصة دون اتصال ويتيح تثبيتها على الشاشة الرئيسية.
+ *
+ * • ملفات المنصة: الشبكة أولاً (التحديث يصل فوراً)، والنسخة المخزنة عند الانقطاع.
+ * • المكتبات من esm.sh والخطوط: المخزن أولاً (روابطها مثبّتة الإصدار فلا تتغير).
+ * • طلبات Supabase لا تُعترض ولا تُخزَّن أبداً: البيانات دون اتصال تأتي من offline.js
+ *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
+ * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs.
+ */
+const VERSION = '6.32.0';
+const CACHE = 'mi-' + VERSION;
+const LIBS = 'mi-libs-v1';
+const ASSETS = [
+  '/',
+  '/config.js',
+  '/manifest.webmanifest',
+  '/icons/icon-192.png',
+  '/icons/icon-512.png',
+  '/icons/apple-touch-icon.png',
+  '/css/base.css',
+  '/css/components.css',
+  '/css/explore.css',
+  '/css/filters.css',
+  '/css/gantt.css',
+  '/css/matrix.css',
+  '/css/tasks.css',
+  '/css/tokens.css',
+  '/css/views.css',
+  '/js/access-model.js',
+  '/js/app.js',
+  '/js/auth.js',
+  '/js/brief-email.js',
+  '/js/brief-model.js',
+  '/js/brief-schedule.js',
+  '/js/brief-source.js',
+  '/js/components/access-modal.js',
+  '/js/components/assessment.js',
+  '/js/components/brief-mailer.js',
+  '/js/components/brief.js',
+  '/js/components/clickup-link.js',
+  '/js/components/command-palette.js',
+  '/js/components/decisions-ui.js',
+  '/js/components/drag-drop.js',
+  '/js/components/filter-bar.js',
+  '/js/components/filter-panel.js',
+  '/js/components/gantt.js',
+  '/js/components/guide.js',
+  '/js/components/meeting-mode.js',
+  '/js/components/modal.js',
+  '/js/components/passkeys.js',
+  '/js/components/plan-status.js',
+  '/js/components/planner-view.js',
+  '/js/components/reports.js',
+  '/js/components/structure.js',
+  '/js/components/toast.js',
+  '/js/components/work-fields.js',
+  '/js/data/adapter.js',
+  '/js/data/clickup-adapter.js',
+  '/js/data/local-adapter.js',
+  '/js/data/supabase-adapter.js',
+  '/js/decisions-model.js',
+  '/js/filter-model.js',
+  '/js/filters.js',
+  '/js/guide-model.js',
+  '/js/hierarchy-model.js',
+  '/js/matrix-model.js',
+  '/js/models.js',
+  '/js/nav-model.js',
+  '/js/offline.js',
+  '/js/orbit-config.js',
+  '/js/orbit-model.js',
+  '/js/plan-normalize.js',
+  '/js/plan-phases.js',
+  '/js/report-model.js',
+  '/js/schema.js',
+  '/js/store.js',
+  '/js/tasks-match.js',
+  '/js/tasks-model.js',
+  '/js/today-model.js',
+  '/js/utils.js',
+  '/js/views/bigtree.js',
+  '/js/views/brands.js',
+  '/js/views/councils.js',
+  '/js/views/login.js',
+  '/js/views/matrix.js',
+  '/js/views/orbit.js',
+  '/js/views/portfolio.js',
+  '/js/views/portfolios.js',
+  '/js/views/project.js',
+  '/js/views/tasks.js',
+  '/js/views/today.js',
+  '/js/views/tree.js',
+  '/js/views/workbench-pool.js',
+  '/js/views/workbench.js'
+];
+
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+});
+
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys()
+    .then(keys => Promise.all(keys.filter(k => k.startsWith('mi-') && k !== CACHE && k !== LIBS).map(k => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+
+self.addEventListener('fetch', (e) => {
+  const req = e.request;
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+
+  if (url.origin === self.location.origin) {
+    e.respondWith(fetch(req).then(res => {
+      if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
+      return res;
+    }).catch(async () => (await caches.match(req, { ignoreSearch: true }))
+      || (req.mode === 'navigate' ? caches.match('/') : Response.error())));
+    return;
+  }
+
+  if (/^(esm\.sh|fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(url.hostname)) {
+    e.respondWith(caches.open(LIBS).then(async c => {
+      const hit = await c.match(req);
+      if (hit) return hit;
+      const res = await fetch(req);
+      if (res.ok || res.type === 'opaque') c.put(req, res.clone());
+      return res;
+    }));
+  }
+  /* غير ذلك (Supabase وغيره): الشبكة كما هي */
+});

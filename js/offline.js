@@ -1,0 +1,126 @@
+/**
+ * offline.js (v6.32)
+ * القراءة دون اتصال: آخر بيانات حُمِّلت تُحفظ على هذا الجهاز (IndexedDB)،
+ * وعند انقطاع الشبكة تُفتح المنصة منها للقراءة فقط مع شريط يذكر عمرها.
+ *
+ * • النسخة لمستخدم واحد: تُمسح عند تسجيل الخروج، ولا تُفتح لمستخدم آخر.
+ * • لا كتابة دون اتصال: OfflineAuth يمنعها، وSnapshotAdapter يرفضها برسالة واضحة.
+ * • الدوال النقية (snapshotFrom، snapshotUsable، ageAr) مختبرة في tests/offline.test.mjs.
+ */
+
+import { AuthManager } from './auth.js';
+import { DataAdapter } from './data/adapter.js';
+
+const DB = 'manzuma-offline', STORE = 'snap', KEY = 'last';
+export const SNAPSHOT_VERSION = 1;
+export const MAX_AGE_DAYS = 30;   /* أقدم من ذلك لا يُعرض: الأفضل رسالة صريحة من بيانات مضللة */
+
+/* ─── دوال نقية ─── */
+
+/* لقطة قابلة للحفظ من حال المتجر والمصادقة (نسخ عميقة عبر JSON، بلا دوال) */
+export function snapshotFrom(store, auth, now = Date.now()) {
+  if (!auth?.user || !store?.full) return null;
+  return JSON.parse(JSON.stringify({
+    v: SNAPSHOT_VERSION, at: now,
+    user: { id: auth.user.id, email: auth.user.email },
+    role: auth.role, allowedViews: auth.allowedViews ?? null, councilRows: auth.councilRows || [],
+    data: store.full,
+    plans: [...(store.plans || new Map())],
+    planData: [...(store.planData || new Map())]
+  }));
+}
+
+/* هل تصلح اللقطة لهذا المستخدم الآن؟ userId null = أي مستخدم (حين تعذّرت استعادة الجلسة دون اتصال) */
+export function snapshotUsable(snap, userId = null, now = Date.now()) {
+  if (!snap || snap.v !== SNAPSHOT_VERSION || !snap.data || !snap.user?.id) return false;
+  if (userId && snap.user.id !== userId) return false;
+  if (!['owner', 'editor', 'contributor', 'viewer'].includes(snap.role)) return false;
+  return now - snap.at <= MAX_AGE_DAYS * 86400000;
+}
+
+export function ageAr(at, now = Date.now()) {
+  const m = Math.max(0, Math.floor((now - at) / 60000));
+  if (m < 1) return 'الآن';
+  if (m < 60) return m === 1 ? 'قبل دقيقة' : m === 2 ? 'قبل دقيقتين' : `قبل ${m} ${m <= 10 ? 'دقائق' : 'دقيقة'}`;
+  const h = Math.round(m / 60);
+  if (h < 24) return h === 1 ? 'قبل ساعة' : h === 2 ? 'قبل ساعتين' : `قبل ${h} ${h <= 10 ? 'ساعات' : 'ساعة'}`;
+  const d = Math.round(h / 24);
+  return d === 1 ? 'قبل يوم' : d === 2 ? 'قبل يومين' : `قبل ${d} ${d <= 10 ? 'أيام' : 'يوماً'}`;
+}
+
+/* ─── التخزين (IndexedDB؛ كل خطأ صامت: التخزين تحسين لا شرط) ─── */
+
+function open() {
+  return new Promise((resolve, reject) => {
+    if (typeof indexedDB === 'undefined') return reject(new Error('no idb'));
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+async function tx(mode, fn) {
+  const db = await open();
+  try {
+    return await new Promise((resolve, reject) => {
+      const t = db.transaction(STORE, mode);
+      const req = fn(t.objectStore(STORE));
+      t.oncomplete = () => resolve(req?.result);
+      t.onerror = () => reject(t.error);
+    });
+  } finally { db.close(); }
+}
+
+export async function saveSnapshot(store, auth) {
+  try {
+    const snap = snapshotFrom(store, auth);
+    if (snap) await tx('readwrite', s => s.put(snap, KEY));
+  } catch (e) { console.warn('offline snapshot skipped:', e.message); }
+}
+export async function loadSnapshot() {
+  try { return (await tx('readonly', s => s.get(KEY))) || null; } catch { return null; }
+}
+export async function clearSnapshot() {
+  try { await tx('readwrite', s => s.delete(KEY)); } catch { /* لا شيء */ }
+}
+
+/* ─── المصادقة والبيانات دون اتصال ─── */
+
+/* الدور والصفحات كما كانت، والكتابة والاقتراح موقوفان، وأدوات المالك مخفية */
+export class OfflineAuth extends AuthManager {
+  constructor(snap) {
+    super(null);
+    this.user = snap.user;
+    this.role = snap.role;
+    this.allowedViews = snap.allowedViews;
+    this.councilRows = snap.councilRows || [];
+    this.offline = true;
+  }
+  get canWrite()   { return false; }
+  get canPropose() { return false; }
+  get isOwner()    { return false; }
+  canWriteIn()     { return false; }
+  canProposeIn()   { return false; }
+  async signOut()  { await clearSnapshot(); this.user = null; this.role = null; }
+  onChange()       { /* لا أحداث دون اتصال */ }
+}
+
+const OFF = () => { throw new Error('غير متصل: التعديل متوقف حتى يعود الاتصال'); };
+export class SnapshotAdapter extends DataAdapter {
+  constructor(snap) {
+    super();
+    this.snap = snap;
+    this.planMap = new Map(snap.planData || []);
+    this.offline = true;
+  }
+  async init() { return true; }
+  async loadAll() { return JSON.parse(JSON.stringify(this.snap.data)); }
+  async listPlans() { return (this.snap.plans || []).map(([, p]) => p); }
+  async getPlans(ids) { return new Map(ids.map(String).filter(i => this.planMap.has(i)).map(i => [i, this.planMap.get(i)])); }
+  async getPlan(id) { return this.planMap.get(String(id)) || null; }
+  async create() { OFF(); }
+  async update() { OFF(); }
+  async remove() { OFF(); }
+  async logAudit() { return null; }
+  async saveBaseline() { OFF(); }
+}

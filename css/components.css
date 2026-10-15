@@ -1170,3 +1170,9 @@ body.dd-picking [data-drop-ready="true"]{
 .bt-pct{ display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--ink-2); margin-inline-end:6px; }
 .bt-pbar{ width:46px; height:5px; border-radius:3px; background:var(--line); overflow:hidden; display:inline-block; }
 .bt-pbar i{ display:block; height:100%; background:var(--gold-icon, #b8862b); }
+
+/* ─── v6.32: شريط «دون اتصال» ─── */
+.offline-bar{ position:sticky; top:0; z-index:60; display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;
+  padding:10px 16px; margin-bottom:12px; border-radius:var(--r-md); background:var(--gold-bg); border:1px solid var(--gold-mid); color:var(--gold-ink); font-size:var(--fs-sm); line-height:1.6; }
+.offline-bar b{ color:var(--ink-1); }
+.offline-bar .btn{ margin-inline-start:auto; }
