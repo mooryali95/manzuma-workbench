@@ -146,6 +146,11 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
   (31, 'v6.28', 'مراقبة الأخطاء وملاحظات الأعضاء',
       pg_temp.t('wb_reports') AND pg_temp.f('wb_report') AND pg_temp.f('wb_reports_open_count'),
       'شغّل migrations/v6_28_reports.sql'),
+  (32, 'v6.29', 'الهيكلة والعملاء (حالة العميل وقاعدة النوع)',
+      pg_temp.c('wb_items','client_status') AND pg_temp.c('wb_items','contracted_at')
+      AND pg_temp.c('wb_entities','contact') AND pg_temp.k('wb_items','wb_items_client_status_kind')
+      AND pg_temp.f('wb_items_client_rule'),
+      'شغّل migrations/v6_29_structure_clients.sql'),
 
   -- ─── إعدادات الإطلاق ───
   (40, 'إطلاق', 'RLS مفعّل على كل جداول الورشة',

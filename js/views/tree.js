@@ -8,6 +8,7 @@
  * في محفظته الفعلية ضمن بطاقة «↩ عناصر واردة».
  */
 
+import { orderHierarchy, productTail, CLIENT_STATUS } from '../hierarchy-model.js';
 import { escapeText } from '../utils.js';
 import { projectProgress, projectStatus, statusLabelAr } from '../models.js';
 import { APP } from '../../config.js';
@@ -16,6 +17,14 @@ import { treePredicate, textMatch, getFilter, saveFilter } from '../filter-model
 import { renderBigTree } from './bigtree.js';
 
 const KIND_LABEL = { product:'منتج', initiative:'مبادرة', project:'مشروع' };
+/* v6.29: العميل وحالته بجانب المبادرة والمشروع */
+function clientChip(item, store) {
+  if (item._kind === 'product' || !item.entity_id) return '';
+  const e = (store.state.entities || []).find(x => String(x.id) === String(item.entity_id));
+  if (!e) return '';
+  const st = CLIENT_STATUS[item.client_status] || '';
+  return ` <small class="oc-client ${item.client_status || ''}" title="العميل${st ? ' · ' + st : ''}">🤝 ${escapeText(e.name_ar)}${st ? ' · ' + st : ''}</small>`;
+}
 const KIND_ICON  = { product:'📦', initiative:'🚀', project:'🏗' };
 /* مفتاح الرموز — ترميز مزدوج (أيقونة + لون) وفق أفضل ممارسات Data Viz */
 const LEGEND = [
@@ -567,8 +576,7 @@ function cardHtml(card, pf, store, q, hit) {
 
   const itemsList = !open ? '' : `
     <div class="oc-items">
-      ${card.nodes.map(n => itemRowHtml(n, card, pf, store, hit)).join('') ||
-        '<div class="oc-empty">بلا عناصر</div>'}
+      ${hierRows(card, pf, store, hit) || '<div class="oc-empty">بلا عناصر</div>'}
     </div>`;
 
   return `
@@ -593,10 +601,24 @@ function cardHtml(card, pf, store, q, hit) {
   </div>`;
 }
 
-function itemRowHtml(n, card, pf, store, hit) {
+/* v6.29: المنتج ثم أعماله تحته، ثم ما لا منتج له تحت فاصل «بلا منتج» */
+function hierRows(card, pf, store, hit) {
+  if (card.kind === 'incoming') return card.nodes.map(n => itemRowHtml(n, card, pf, store, hit)).join('');
+  let sep = false;
+  return orderHierarchy(card.nodes).map(({ node, depth, group }) => {
+    let pre = '';
+    if (group === 'orphan' && !sep && card.nodes.some(n => n.item._kind === 'product')) {
+      sep = true;
+      pre = '<div class="oc-sep" role="separator">بلا منتج · يحتاج ضبطاً</div>';
+    }
+    return pre + itemRowHtml(node, card, pf, store, hit, depth);
+  }).join('');
+}
+
+function itemRowHtml(n, card, pf, store, hit, depth = 0) {
   const effPf = store.effectivePortfolioId(n.item);
   return `
-  <div class="oc-item ${hit(n.item.name) ? 'is-hit' : ''}"
+  <div class="oc-item ${hit(n.item.name) ? 'is-hit' : ''} ${depth ? 'oc-child' : ''} ${n.item._kind === 'product' ? 'oc-product' : ''}"
        data-nav-item="${escapeText(n.item.id)}"
        data-nav-kind="${escapeText(n.item._kind)}"
        data-nav-pf="${escapeText(effPf || pf.id)}"
@@ -604,7 +626,7 @@ function itemRowHtml(n, card, pf, store, hit) {
        role="link" tabindex="0"
        title="${escapeText(KIND_LABEL[n.item._kind] || '')} · ${escapeText(statusLabelAr(n.status))}${n.progress !== null ? ' · ' + n.progress + '%' : ''}${n.overdue ? ' · ' + n.overdue + ' متأخرة' : ''}">
     <span class="oc-item-icon" aria-label="${escapeText(KIND_LABEL[n.item._kind] || '')}">${KIND_ICON[n.item._kind] || '▫️'}</span>
-    <span class="oc-item-name">${escapeText(n.item.name)}${n.item.orbit_owner ? `<small class="oc-owner"> · ${escapeText(n.item.orbit_owner)}</small>` : ''}</span>
+    <span class="oc-item-name">${escapeText(n.item._kind === 'product' && card.concept ? productTail(card.concept.name, n.item.name) : n.item.name)}${n.item.orbit_owner ? `<small class="oc-owner"> · ${escapeText(n.item.orbit_owner)}</small>` : ''}${clientChip(n.item, store)}</span>
     ${card.kind === 'incoming' && n.homeConcept
       ? `<span class="tn-tag">↩ ${escapeText(n.homeConcept.name)}</span>` : ''}
     <span class="oc-item-meta tnum">

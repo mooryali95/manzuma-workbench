@@ -41,6 +41,7 @@ import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { buildNav, navKeyOf, activeMore } from './nav-model.js';
 import { openGuide } from './components/guide.js';
+import { openStructure } from './components/structure.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
 import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
@@ -223,6 +224,7 @@ function renderShellHeader(rootHeader) {
           <button class="tools-item" id="btn-export">⇩ تصدير نسخة احتياطية</button>
           ${canWrite ? '<button class="tools-item" id="btn-import">⇪ استيراد نسخة احتياطية</button>' : ''}
           ${canWrite ? '<button class="tools-item" id="btn-baseline">🎯 تثبيت خط الأساس</button>' : ''}
+          ${canWrite ? '<button class="tools-item" id="btn-structure">🧭 الهيكلة والعملاء</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-proposals">📥 المقترحات <span class="pending-badge" id="pending-badge" hidden></span></button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-audit">📜 سجل التغييرات</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-users">👥 الصلاحيات</button>' : ''}
@@ -332,6 +334,7 @@ function renderShellHeader(rootHeader) {
   /* إدارة المستخدمين (owner) */
   rootHeader.querySelector('#btn-users')?.addEventListener('click', () => openAccessModal({ store, auth }));
   rootHeader.querySelector('#btn-brief-mail')?.addEventListener('click', () => openBriefMailer(store));
+  rootHeader.querySelector('#btn-structure')?.addEventListener('click', () => openStructure(store, { onChange: () => router?.refresh() }));
   rootHeader.querySelector('#btn-reports')?.addEventListener('click', () => openReports(store.adapter));
   rootHeader.querySelector('#btn-feedback')?.addEventListener('click', () => openFeedback(store.adapter));
   rootHeader.querySelector('#btn-passkeys')?.addEventListener('click', () => openPasskeysModal(auth));

@@ -16,6 +16,7 @@ import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
   linkAuditEntry, linkBadgeHtml
 } from '../components/clickup-link.js';
+import { workFields, readWork } from '../components/work-fields.js';
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
@@ -319,20 +320,25 @@ function openAddProjectModal(store, router, concept) {
       { name:'name', label:'الاسم', required:true, placeholder:'مثل: «أيتام ألبانيا»' },
       { name:'kind', label:'النوع', type:'select', value:'مبادرة',
         options: [
-          { value:'مبادرة', label:'مبادرة (فكرة لم تبدأ)' },
-          { value:'مشروع',  label:'مشروع (بدأ التنفيذ)' },
+          { value:'مبادرة', label:'مبادرة (عميل محتمل)' },
+          { value:'مشروع',  label:'مشروع (عميل متعاقد)' },
           { value:'منتج',   label:'منتج' }
         ]
       },
       { name:'owner', label:'المالك (اختياري)' },
-      { name:'description', label:'الوصف (اختياري)', type:'textarea' }
+      { name:'description', label:'الوصف (اختياري)', type:'textarea' },
+      ...workFields(store, concept.id)
     ],
     confirm: async (data) => {
       if (!data.name) return false;
       try {
-        const tbl = data.kind === 'مشروع' ? 'projects'
-                  : data.kind === 'منتج'  ? 'products'
-                  : 'initiatives';
+        /* v6.29: حالة العميل تحدد النوع (محتمل ← مبادرة، متعاقد ← مشروع) */
+        const KIND = { 'منتج':'product', 'مبادرة':'initiative', 'مشروع':'project' };
+        const AR = { product:'منتج', initiative:'مبادرة', project:'مشروع' };
+        const work = await readWork(store, data, KIND[data.kind] || 'initiative');
+        if (!work) return false;
+        data.kind = AR[work.kind];
+        const tbl = TBL_BY_KIND[work.kind];
         const row = await store.actCreate(tbl, {
           id: uid('itm'),
           name: data.name,
@@ -340,8 +346,10 @@ function openAddProjectModal(store, router, concept) {
           entity_type: data.kind,
           owner: data.owner || null,
           description: data.description || null,
-          is_active: true
+          is_active: true,
+          ...work.patch
         });
+        if (!row) return;
         await store.logAudit({
           action: 'item_create',
           entity_type: tbl.replace(/s$/,''),
@@ -426,11 +434,16 @@ async function openEditItemModal(store, router, item) {
         options: [{ value:'', label:'— حسب المفهوم الأم (افتراضي) —' },
                   ...store.state.portfolios.map(p => ({ value:String(p.id), label:p.name_ar }))],
         help:'انقل هذا العنصر وحده لمرحلة نضج مختلفة — يبقى ابن مفهومه ويُحتسب في المحفظة المختارة.' },
-      clickupLinkField(store, item.linked_bot_entity_id)
+      clickupLinkField(store, item.linked_bot_entity_id),
+      ...(item._kind === 'product' ? [] : workFields(store, item.parent_id, item))
     ],
     confirm: async (data) => {
       if (!data.name) return false;
       try {
+        /* v6.29: المنتج والعميل وحالته؛ الحالة تشتق النوع */
+        const work = await readWork(store, data, data._kind || item._kind);
+        if (!work) return false;
+        data._kind = work.kind;
         const link = parseLinkChange(item, data.linked_bot_entity_id);
         const newPf = data.portfolio_override_id || null;
         const pfChanged = String(newPf || '') !== String(item.portfolio_override_id || '');
@@ -439,8 +452,13 @@ async function openEditItemModal(store, router, item) {
           owner: data.owner || null,
           description: data.description || null,
           portfolio_override_id: newPf,
-          linked_bot_entity_id: link.next
+          linked_bot_entity_id: link.next,
+          ...work.patch
         });
+        if (work.patch.client_status === 'contracted' && item.client_status !== 'contracted') {
+          await store.logAudit({ action:'item_contract', entity_type:'project', entity_id:String(item.id),
+            summary_ar:`تأكّد التعاقد: «${data.name}» أصبح مشروعاً` });
+        }
         if (pfChanged) {
           const pfName = newPf ? (store.portfolioById(newPf)?.name_ar || newPf) : 'حسب المفهوم الأم';
           await store.logAudit({ action:'item_portfolio_move', entity_type:item._kind, entity_id:String(item.id),

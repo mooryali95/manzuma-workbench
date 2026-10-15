@@ -1117,3 +1117,27 @@ body.dd-picking [data-drop-ready="true"]{
 .rp-meta{ font-size:var(--fs-sm); color:var(--ink-3); overflow-wrap:anywhere; }
 .rp-item pre{ font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--bg-2, #f6f4ee); padding:8px; border-radius:var(--r-sm, 6px); max-height:200px; overflow:auto; }
 .rp-item .btn{ justify-self:start; }
+
+/* ─── v6.29: الهيكلة والعملاء ─── */
+.st-modal{ width:680px; }
+.st-body{ display:grid; gap:10px; }
+.st-sec h4{ margin:8px 0 2px; font-size:var(--fs-md, 15px); }
+.st-sec h4 small, .rp-tabs small{ color:var(--ink-3); font-weight:400; }
+.st-list{ list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.st-row, .st-client{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; border:1px solid var(--line); border-radius:var(--r-md); padding:8px 10px; }
+.st-name{ display:grid; flex:1 1 200px; min-width:0; }
+.st-name small{ color:var(--ink-3); font-size:var(--fs-sm); }
+.st-sel{ flex:1 1 220px; max-width:100%; min-height:36px; }
+.st-counts{ display:flex; gap:4px; }
+.st-client details{ flex-basis:100%; font-size:var(--fs-sm); }
+.st-works{ margin:6px 0 0; padding-inline-start:18px; }
+.st-tools{ display:flex; gap:8px; }
+.st-q{ flex:1; min-height:36px; }
+.st-ok{ font-weight:600; color:var(--success, #2f7d4f); }
+/* الشجرة: المنتج ثم أعماله تحته */
+.oc-item.oc-product .oc-item-name{ font-weight:600; }
+.oc-item.oc-child{ padding-inline-start:22px; position:relative; }
+.oc-item.oc-child::before{ content:''; position:absolute; inset-inline-start:10px; top:0; bottom:50%; width:8px; border-inline-start:1px solid var(--line); border-bottom:1px solid var(--line); }
+.oc-sep{ font-size:11px; color:var(--warn-ink, #8a5a00); padding:6px 4px 2px; border-top:1px dashed var(--line); margin-top:4px; }
+.oc-client{ color:var(--ink-3); }
+.oc-client.contracted{ color:var(--success, #2f7d4f); }
