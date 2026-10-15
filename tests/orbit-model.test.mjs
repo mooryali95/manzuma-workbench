@@ -105,7 +105,7 @@ test('إشارات الخطة: آخر مَعلَم مكتمل يقصّر أيا�
 test('وضع الاجتماع: شريحة لكل قطاع، والفارغة في الآخر', async () => {
   const { meetingSlides } = await import('../js/orbit-model.js');
   const m = { sectors: [{ id: 'a', wip: 1 }, { id: 'b', wip: 5 }, { id: 'c', wip: 5 }],
-    items: [ini({ sector: 'b', days: 20 }), ini({ sector: 'c', stage: 'plan', days: 3, decision: 'س', decisionDays: 2 }),
+    items: [ini({ sector: 'b', days: 20, planId: 'p', planHealth: 'late' }), ini({ sector: 'c', stage: 'plan', days: 3, decision: 'س', decisionDays: 2 }),
             ini({ sector: 'c', days: 1 }), ini({ sector: 'c', days: 2 })] };
   const sl = meetingSlides(m);
   assert.deepEqual(sl.map(x => x.sector.id), ['b', 'c', 'a']);
@@ -113,4 +113,14 @@ test('وضع الاجتماع: شريحة لكل قطاع، والفارغة ف�
   assert.equal(sl[1].decisions.length, 1);
   assert.equal(sl[1].longest.length, 2);
   assert.equal(sl[2].total, 0);
+});
+
+test('v6.38: التأخير من الخطة فقط', async () => {
+  const { planBand, isLate } = await import('../js/orbit-model.js');
+  assert.equal(planBand({ days: 90 }), 'noplan');
+  assert.equal(planBand({ planId: 'p', planHealth: 'on_track', days: 90 }), 'normal');
+  assert.equal(planBand({ planId: 'p', planHealth: 'at_risk' }), 'medium');
+  assert.equal(planBand({ planId: 'p', planHealth: 'late' }), 'late');
+  assert.equal(planBand({ planId: 'p', criticalLate: 1 }), 'late');
+  assert.equal(isLate({ planId: 'p', planHealth: 'late', decision: 'س' }), false);
 });

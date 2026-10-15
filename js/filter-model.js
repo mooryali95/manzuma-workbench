@@ -10,7 +10,7 @@
  */
 
 import { normalizeAr } from './tasks-match.js';
-import { ageBand } from './orbit-model.js';
+import { isLate } from './orbit-model.js';
 import { todayISO } from './tasks-model.js';
 
 export const emptyFilter = () => ({ q: '', sets: {}, flags: {} });
@@ -49,7 +49,7 @@ export function orbitPredicate(f) {
     if (!inSet(f, 'brand', it.raw?.brand_id || '_none')) return false;
     if (!inSet(f, 'owner', it.raw?.orbit_owner || '_none')) return false;   /* v6.22 */
     if (fl.decision && !it.decision) return false;
-    if (fl.late && (it.decision || ageBand(it.days) !== 'late')) return false;
+    if (fl.late && !isLate(it)) return false;   /* v6.38: متأخر عن خطته */
     if (fl.critical && !it.criticalLate) return false;
     if (fl.estimated && !it.estimated) return false;
     if (fl.noPlan && it.planId) return false;

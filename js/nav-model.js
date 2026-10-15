@@ -14,6 +14,7 @@ export const PRIMARY = [
 
 export const MORE = [
   { key: 'structure',  icon: '🧭', label: 'الهيكل',     hint: 'المفاهيم والمنتجات والمبادرات والمشاريع', gate: 'structure' },
+  { key: 'roadmap',    icon: '🗓', label: 'الخطة الشاملة', hint: 'جانت المحفظة كلها: المفاهيم والمنتجات والأعمال', gate: 'structure' },
   { key: 'matrix',     icon: '▦',  label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد' },
   { key: 'brands',     icon: '◆',  label: 'البراندات',  hint: 'هوية كل منتج' },
   { key: 'tree',       icon: '🌳', label: 'الشجرة',     hint: 'الهيكل الكامل للمجلس',   tool: true, gate: 'tree' },
@@ -23,7 +24,7 @@ export const MORE = [
 
 /* المسار الحالي → مفتاح التنقل الذي يُبرز */
 const ROUTE_KEY = {
-  tree: 'tree', portfolios: 'portfolios', portfolio: 'portfolios', project: 'structure', item: 'structure', concept: 'structure', structure: 'structure',
+  tree: 'tree', portfolios: 'portfolios', portfolio: 'portfolios', project: 'structure', item: 'structure', concept: 'structure', structure: 'structure', roadmap: 'roadmap',
   workbench: 'workbench', councils: 'councils', orbit: 'orbit', meeting: 'orbit',
   tasks: 'tasks', brands: 'brands', matrix: 'matrix', today: 'today'
 };

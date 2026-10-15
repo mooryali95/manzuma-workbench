@@ -42,6 +42,18 @@ export function ageBand(days) {
   return 'late';
 }
 
+/* v6.38: التأخير والصحة للأعمال المربوطة بخطة فقط، ومن الخطة نفسها:
+   صحتها كما يحسبها المخطِّط (planHealth)، أو مهامها الحرجة المتأخرة.
+   العمل بلا خطة «بلا خطة» لا «متأخر»، وأيام الوقوف تبقى معلومة لا حكماً.
+   المهام العارضة لا تدخل هذا الحساب أبداً: المهام تبقى مهام. */
+export function planBand(it) {
+  if (!it?.planId) return 'noplan';
+  if (it.criticalLate || it.planHealth === 'late') return 'late';
+  if (it.planHealth === 'at_risk') return 'medium';
+  return 'normal';
+}
+export const isLate = (it) => !it?.decision && planBand(it) === 'late';
+
 /* المحطة المسجّلة، أو تقدير من المراحل والخطة حين لا تُسجَّل */
 export function resolveStage(item, phases = [], hasPlan = false) {
   const keys = stageKeys();
@@ -95,6 +107,7 @@ export function toInitiative(raw, ctx, now = Date.now()) {
     days: daysSince(since, now),
     lastMilestone: sig?.lastMilestone || null,
     criticalLate: sig?.criticalLate || 0,
+    planHealth: ctx.planHealth || null,
     importance: imp >= 1 && imp <= 3 ? imp : 2,
     decision,
     decisionDays: decision ? daysSince(raw.orbit_decision_at || raw.updated_at, now) : 0,
@@ -179,7 +192,8 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
         }
         items.push(toInitiative(raw, { tb, sector, council, portfolio, concept,
           phases: phasesBy.get(String(raw.id)) || [],
-          planSignal: raw.planner_project_id ? store.planSignals?.get(String(raw.planner_project_id)) : null }, now));
+          planSignal: raw.planner_project_id ? store.planSignals?.get(String(raw.planner_project_id)) : null,
+          planHealth: raw.planner_project_id ? store.plans?.get?.(String(raw.planner_project_id))?.health || null : null }, now));
       }
     }
   }
@@ -203,7 +217,8 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
   return {
     level, sectors: sectorList, items, total, filtered: !!filter, decisions, longest, neck, neckSector,
     overWip: sectorList.filter(s => s.open > s.wip),
-    late: items.filter(i => !i.decision && i.stage !== last && ageBand(i.days) === 'late').length
+    late: items.filter(i => i.stage !== last && isLate(i)).length,
+    noPlan: items.filter(i => i.stage !== last && !i.planId).length
   };
 }
 
@@ -250,7 +265,7 @@ export function meetingSlides(m) {
       total: items.length,
       open: open.length,
       overWip: open.length > s.wip,
-      late: open.filter(i => !i.decision && ageBand(i.days) === 'late').length,
+      late: open.filter(isLate).length,
       criticalLate: items.reduce((a, i) => a + (i.criticalLate || 0), 0),
       neck: bottleneck(items),
       decisions: items.filter(i => i.decision).sort((a, b) => b.decisionDays - a.decisionDays),

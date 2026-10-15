@@ -1,0 +1,146 @@
+/**
+ * roadmap-model.js (v6.38)
+ * «الخطة الشاملة»: جانت المحفظة كلها — دوال نقية بلا DOM.
+ *
+ * الصفوف هرمية: مفهوم ← منتج ← مبادرة أو مشروع.
+ *  • العمل المربوط بخطة: مداه من مهام خطته، وإنجازه وصحته من المخطِّط، ومعالمه.
+ *  • العمل بلا خطة: صف بلا شريط («بلا خطة»)، ولا يدخل في حساب التأخير.
+ *  • المنتج والمفهوم: مداهما يجمع ما تحتهما، وإنجازهما موزون بمدة أعمالهما.
+ */
+
+import { productTail } from './hierarchy-model.js';
+
+const DAY = 86400000;
+const t = (d) => Date.parse(d + 'T00:00:00Z');
+const iso = (ms) => new Date(ms).toISOString().slice(0, 10);
+const days = (a, b) => Math.round((t(b) - t(a)) / DAY);
+const live = (a) => (a || []).filter(r => r && r.is_active !== false);
+
+/* مدى خطة ونقاطها من بياناتها المطبّعة */
+export function planSpan(data, today) {
+  const tasks = (data?.tasks || []).filter(Boolean);
+  const st = tasks.map(x => x.start).filter(Boolean).sort();
+  const fn = tasks.map(x => x.finish).filter(Boolean).sort();
+  if (!st.length || !fn.length) return null;
+  const leaves = tasks.filter((x, i) => !(tasks[i + 1] && (tasks[i + 1].level || 0) > (x.level || 0)));
+  const work = leaves.filter(x => !x.milestone);
+  let n = 0, d = 0, pn = 0;
+  for (const x of work) {
+    const w = Math.max(1, Number(x.duration) || (x.start && x.finish ? days(x.start, x.finish) + 1 : 1));
+    const exp = !x.start || !x.finish || today < x.start ? 0 : today >= x.finish ? 100 : (days(x.start, today) + 1) / Math.max(1, days(x.start, x.finish) + 1) * 100;
+    n += Math.max(0, Math.min(100, Number(x.percent) || 0)) * w; pn += exp * w; d += w;
+  }
+  return {
+    start: st[0], finish: fn[fn.length - 1],
+    actual: d ? Math.round(n / d) : 0, planned: d ? Math.round(pn / d) : 0,
+    milestones: leaves.filter(x => x.milestone && (x.finish || x.start))
+      .map(x => ({ name: x.name || '—', date: x.finish || x.start, done: (Number(x.percent) || 0) >= 100 }))
+  };
+}
+
+/* الصحة إن لم يذكرها المخطِّط: من الفرق بين الفعلي والمخطط */
+export function healthOf(span, given = null) {
+  if (given) return given;
+  if (!span) return null;
+  if (span.actual >= 100) return 'done';
+  const gap = span.actual - span.planned;
+  return gap <= -15 ? 'late' : gap <= -5 ? 'at_risk' : 'on_track';
+}
+
+function rollup(kids) {
+  const withSpan = kids.filter(k => k.start);
+  if (!withSpan.length) return { start: null, finish: null, actual: null, planned: null, health: null };
+  let n = 0, pn = 0, d = 0;
+  for (const k of withSpan) { const w = Math.max(1, days(k.start, k.finish) + 1); n += k.actual * w; pn += k.planned * w; d += w; }
+  const order = { late: 3, at_risk: 2, on_track: 1, done: 0 };
+  const worst = withSpan.map(k => k.health).filter(Boolean).sort((a, b) => (order[b] ?? 0) - (order[a] ?? 0))[0] || null;
+  return {
+    start: withSpan.map(k => k.start).sort()[0],
+    finish: withSpan.map(k => k.finish).sort().pop(),
+    actual: Math.round(n / d), planned: Math.round(pn / d), health: worst
+  };
+}
+
+/**
+ * buildRoadmap(state, { planOf(item)→{overall_pct, health}|null, planDataOf(item)→data|null, portfolioId, today })
+ * ← { tree: [concept…], start, finish, counts }
+ * concept: { key, level:'concept', id, name, href, ...span, children:[product…] }
+ * product: { key, level:'product', ..., children:[work…] }
+ * work:    { key, level:'initiative'|'project', ..., hasPlan, milestones }
+ */
+export function buildRoadmap(state, { planOf = () => null, planDataOf = () => null, portfolioId = '', today = iso(Date.now()) } = {}) {
+  const concepts = live(state.concepts)
+    .filter(c => !portfolioId || String(c.portfolio_id) === String(portfolioId))
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar'));
+  const works = [...live(state.projects).map(r => ({ r, k: 'project' })), ...live(state.initiatives).map(r => ({ r, k: 'initiative' }))];
+  const counts = { works: 0, planned: 0, late: 0, noPlan: 0 };
+
+  const workRow = ({ r, k }) => {
+    const sum = planOf(r);
+    const span = r.planner_project_id ? planSpan(planDataOf(r), today) : null;
+    const actual = sum && Number.isFinite(Number(sum.overall_pct)) ? Math.round(Number(sum.overall_pct)) : span?.actual ?? null;
+    const row = {
+      key: 'w:' + r.id, level: k, id: String(r.id), name: r.name, href: `#item?id=${encodeURIComponent(r.id)}`,
+      hasPlan: !!r.planner_project_id, start: span?.start || null, finish: span?.finish || null,
+      actual: span ? actual : null, planned: span?.planned ?? null,
+      health: span ? (actual >= 100 ? 'done' : healthOf(span ? { ...span, actual } : null, sum?.health || null)) : null,
+      milestones: span?.milestones || [], children: []
+    };
+    counts.works++;
+    if (row.start) counts.planned++; else counts.noPlan++;
+    if (row.health === 'late') counts.late++;
+    return row;
+  };
+
+  const tree = concepts.map(c => {
+    const cWorks = works.filter(w => String(w.r.parent_id) === String(c.id));
+    const prods = live(state.products).filter(p => String(p.parent_id) === String(c.id))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))
+      .map(p => {
+        const kids = cWorks.filter(w => String(w.r.parent_item_id) === String(p.id)).map(workRow)
+          .sort((a, b) => (a.start || '9999').localeCompare(b.start || '9999') || a.name.localeCompare(b.name, 'ar'));
+        return { key: 'p:' + p.id, level: 'product', id: String(p.id), name: productTail(c.name, p.name),
+          href: `#item?id=${encodeURIComponent(p.id)}`, ...rollup(kids), children: kids };
+      });
+    const pIds = new Set(prods.map(p => p.id));
+    const loose = cWorks.filter(w => !pIds.has(String(w.r.parent_item_id))).map(workRow);
+    const children = [...prods, ...(loose.length ? [{ key: 'x:' + c.id, level: 'loose', id: '', name: 'بلا منتج', href: '',
+      ...rollup(loose), children: loose }] : [])];
+    return { key: 'c:' + c.id, level: 'concept', id: String(c.id), name: c.name, href: `#concept?id=${encodeURIComponent(c.id)}`,
+      ...rollup(children), children };
+  });
+
+  const all = tree.flatMap(function walk(n) { return [n, ...n.children.flatMap(walk)]; }).filter(n => n.start);
+  const start = all.length ? all.map(n => n.start).sort()[0] : null;
+  const finish = all.length ? all.map(n => n.finish).sort().pop() : null;
+  return { tree, start, finish, counts };
+}
+
+/* الصفوف الظاهرة بحسب الطيّ: [{ node, depth }] */
+export function visibleRows(tree, collapsed = new Set()) {
+  const out = [];
+  const walk = (n, depth) => { out.push({ node: n, depth }); if (!collapsed.has(n.key)) n.children.forEach(c => walk(c, depth + 1)); };
+  tree.forEach(n => walk(n, 0));
+  return out;
+}
+
+/* محور الزمن: من أول الشهر قبل البداية إلى آخر الشهر بعد النهاية (مع اليوم دائماً)، وعلامات شهر أو ربع */
+export function timeline(start, finish, today, zoom = 'month') {
+  const lo = [start, today].filter(Boolean).sort()[0];
+  const hi = [finish, today].filter(Boolean).sort().pop();
+  if (!lo || !hi) return null;
+  const a = new Date(t(lo)); a.setUTCDate(1);
+  const b = new Date(t(hi)); b.setUTCMonth(b.getUTCMonth() + 1, 1);
+  if (zoom === 'quarter') { a.setUTCMonth(Math.floor(a.getUTCMonth() / 3) * 3); b.setUTCMonth(Math.ceil(b.getUTCMonth() / 3) * 3); }
+  const from = iso(a.getTime()), to = iso(b.getTime());
+  const span = Math.max(1, days(from, to));
+  const ticks = [];
+  const c = new Date(a);
+  const step = zoom === 'quarter' ? 3 : 1;
+  while (c.getTime() < b.getTime()) {
+    const d = iso(c.getTime());
+    ticks.push({ date: d, pos: days(from, d) / span, month: c.getUTCMonth(), year: c.getUTCFullYear() });
+    c.setUTCMonth(c.getUTCMonth() + step);
+  }
+  return { from, to, span, ticks, pos: (d) => Math.max(0, Math.min(1, days(from, d) / span)) };
+}

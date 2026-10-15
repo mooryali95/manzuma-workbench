@@ -1357,3 +1357,8 @@ body.mt-open{ overflow:hidden; }
   .ob-label text{ font-size:21px; }
   .ob-stage-name{ font-size:19px; stroke-width:5px; }
 }
+
+/* v6.38: بلا خطة = لا حكم بالتأخير (رمادي بإطار متقطع) */
+.ob-dot.noplan .core{ fill:#D9D4C8; stroke:#9A9384; stroke-width:1.2; stroke-dasharray:2 2; }
+.ob-legend .sw.noplan{ background:#D9D4C8; outline:1.5px dashed #9A9384; outline-offset:-1px; }
+.ob-row-n.noplan, .ob-card-facts b.noplan, .mt-row-meta b.noplan{ color:var(--ink-3); }

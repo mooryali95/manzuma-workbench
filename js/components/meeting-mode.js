@@ -6,7 +6,7 @@
  */
 
 import { ORBIT } from '../orbit-config.js';
-import { meetingSlides, verdict, daysAr, ageBand } from '../orbit-model.js';
+import { meetingSlides, verdict, daysAr, planBand } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 
 const stageLabel = (k) => ORBIT.stages.find(s => s.key === k)?.label || k;
@@ -103,7 +103,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
         <section><h3>ينتظر قراراً</h3>${s.decisions.length ? `<div class="mt-list">${s.decisions.map(it =>
           itemRow(it, `<em>${escapeText(it.decision)}</em> · <b>${daysAr(it.decisionDays)}</b>`)).join('')}</div>` : '<p class="mt-empty">لا شيء ✓</p>'}</section>
         <section><h3>الأطول وقوفاً</h3>${s.longest.length ? `<div class="mt-list">${s.longest.map(it =>
-          itemRow(it, `${escapeText(stageLabel(it.stage))} · <b class="${ageBand(it.days)}">${daysAr(it.days)}</b>`)).join('')}</div>` : '<p class="mt-empty">لا شيء</p>'}</section>
+          itemRow(it, `${escapeText(stageLabel(it.stage))} · <b class="${planBand(it)}">${daysAr(it.days)}</b>`)).join('')}</div>` : '<p class="mt-empty">لا شيء</p>'}</section>
       </div></div>`;
   };
 

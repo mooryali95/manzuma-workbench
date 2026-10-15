@@ -1176,3 +1176,4 @@ body.dd-picking [data-drop-ready="true"]{
   padding:10px 16px; margin-bottom:12px; border-radius:var(--r-md); background:var(--gold-bg); border:1px solid var(--gold-mid); color:var(--gold-ink); font-size:var(--fs-sm); line-height:1.6; }
 .offline-bar b{ color:var(--ink-1); }
 .offline-bar .btn{ margin-inline-start:auto; }
+.status-pill[data-s="noplan"]{ background:transparent; color:var(--ink-3); border:1px dashed var(--line-vstrong); }
