@@ -203,7 +203,14 @@ export function passkeyError(err) {
   if (/not.?enabled|passkey.*disabled|webauthn.*disabled/i.test(raw)) { e.message = 'مفاتيح المرور غير مفعّلة بعد في إعدادات قاعدة البيانات'; return e; }
   if (/InvalidState|already registered|exclude/i.test(raw)) { e.message = 'هذا الجهاز مسجّل بمفتاح مرور لحسابك مسبقاً'; return e; }
   if (/not.?found|no.?credential|unknown credential/i.test(raw)) { e.message = 'لا يوجد مفتاح مرور لهذا الحساب على هذا الجهاز. ادخل بكلمة المرور ثم أضفه'; return e; }
-  if (/does not support|SecurityError|rp.?id|origin/i.test(raw)) { e.message = 'هذا المتصفح أو النطاق لا يدعم مفاتيح المرور لهذا الموقع'; return e; }
+  if (/does not support|SecurityError|rp.?id|origin/i.test(raw)) {
+    /* v6.30: السبب الأشيع أن النطاق المفتوح لا يطابق إعداد Supabase › Passkeys؛ نذكره صراحةً */
+    const host = typeof location !== 'undefined' ? location.hostname : '';
+    console.warn('passkey domain error:', raw);
+    e.domain = true;
+    e.message = `مفاتيح المرور لا تعمل على هذا العنوان (${host}). افتح المنصة من رابطها الرسمي، أو ادخل برابط البريد`;
+    return e;
+  }
   e.message = translateAuthError(err?.message || 'تعذّر إكمال مفتاح المرور');
   return e;
 }
