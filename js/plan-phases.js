@@ -89,6 +89,7 @@ export function planToPhases(plan, itemId, today = todayIso()) {
       depends_on_phase_id: null,
       _from_plan: true,
       _wbs: g.head.wbs || '',
+      _taskId: g.head.id != null ? String(g.head.id) : null,   /* v6.31: لمطابقة خط الأساس */
       _taskCount: leaves.length,
       _late: late.length,
       _critLate: critLate,

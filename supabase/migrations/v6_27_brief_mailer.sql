@@ -77,4 +77,4 @@ REVOKE ALL ON public.wb_brief_settings FROM anon;
 REVOKE ALL ON public.wb_brief_log      FROM anon;
 GRANT SELECT, UPDATE ON public.wb_brief_settings TO authenticated;
 GRANT SELECT         ON public.wb_brief_log      TO authenticated;
-REVOKE EXECUTE ON FUNCTION public.wb_brief_settings_stamp() FROM anon, authenticated;
+REVOKE EXECUTE ON FUNCTION public.wb_brief_settings_stamp() FROM public, anon, authenticated;

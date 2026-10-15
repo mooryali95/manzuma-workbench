@@ -148,3 +148,64 @@ export function normalizePlan(doc, summary = null) {
     health: summary?.health || null
   };
 }
+
+/* ─── v6.31: المخطط والفعلي وخط الأساس (يستعملها التطبيق والدالة معاً) ─── */
+
+const leafAt = (tasks, i) => !isSummaryAt(tasks, i);
+const dayDiff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / DAY);
+
+/* المتوقع إنجازه من مهمة حتى يوم ما (خطي بين بدايتها ونهايتها) */
+function expectedAt(t, day) {
+  if (!t.start || !t.finish || day < t.start) return 0;
+  if (day >= t.finish) return 100;
+  return (dayDiff(t.start, day) + 1) / Math.max(1, dayDiff(t.start, t.finish) + 1) * 100;
+}
+function workOf(plan) {
+  const tasks = plan?.tasks || [];
+  return tasks.filter((t, i) => leafAt(tasks, i) && !t.milestone);
+}
+const weightOf = (t) => Math.max(1, Number(t.duration) || (t.start && t.finish ? dayDiff(t.start, t.finish) + 1 : 1));
+
+/** المخطط والفعلي ليوم واحد: { planned, actual } بالنسبة المئوية الصحيحة */
+export function plannedActual(plan, day) {
+  const work = workOf(plan);
+  let n = 0, a = 0, d = 0;
+  for (const t of work) { const w = weightOf(t); n += expectedAt(t, day) * w; a += pct(t.percent) * w; d += w; }
+  return { planned: d ? Math.round(n / d) : 0, actual: d ? Math.round(a / d) : 0 };
+}
+
+/** منحنى المخطط: نقطة لكل فترة من بداية الخطة إلى نهايتها (steps نقاط على الأكثر) */
+export function plannedCurve(plan, steps = 24) {
+  const tasks = plan?.tasks || [];
+  const st = tasks.map(t => t.start).filter(Boolean).sort();
+  const fn = tasks.map(t => t.finish).filter(Boolean).sort();
+  if (!st.length || !fn.length) return [];
+  const a = st[0], b = fn[fn.length - 1];
+  const span = Math.max(1, dayDiff(a, b));
+  const n = Math.max(2, Math.min(steps, span + 1));
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const day = new Date(Date.parse(a + 'T00:00:00Z') + Math.round(span * i / (n - 1)) * DAY).toISOString().slice(0, 10);
+    out.push({ day, planned: plannedActual(plan, day).planned });
+  }
+  return out;
+}
+
+/** لقطة خط الأساس: تواريخ كل مهمة الآن */
+export function baselineOf(plan, at = isoDay(Date.now())) {
+  return { at, end: (plan?.tasks || []).map(t => t.finish).filter(Boolean).sort().pop() || null,
+    tasks: (plan?.tasks || []).filter(t => t.id).map(t => ({ id: t.id, start: t.start, finish: t.finish })) };
+}
+
+/** الانزياح عن خط الأساس بالأيام: للمشروع كله ولكل مهمة لها id. موجب = تأخر */
+export function baselineShift(plan, baseline) {
+  if (!baseline?.tasks?.length) return null;
+  const base = new Map(baseline.tasks.map(t => [String(t.id), t]));
+  const byTask = new Map();
+  for (const t of plan?.tasks || []) {
+    const b = base.get(String(t.id));
+    if (b?.finish && t.finish) byTask.set(String(t.id), dayDiff(b.finish, t.finish));
+  }
+  const end = (plan?.tasks || []).map(t => t.finish).filter(Boolean).sort().pop();
+  return { end: baseline.end && end ? dayDiff(baseline.end, end) : null, byTask, at: baseline.at || null };
+}

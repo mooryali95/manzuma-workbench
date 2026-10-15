@@ -347,6 +347,20 @@ export class SupabaseAdapter extends DataAdapter {
     if (old.error) throw old.error;
     return new Map((old.data || []).map(r => [String(r.id), r.data]));
   }
+  /* v6.31: خط الأساس وسجل الإنجاز اليومي لخطة (null قبل ترحيل v6.31) */
+  async getPlanExtras(planId) {
+    const [b, h] = await Promise.all([
+      this.client.from('wb_plans').select('baseline, baseline_at, baseline_by').eq('id', String(planId)).maybeSingle(),
+      this.client.from('wb_plan_history').select('day, planned, actual').eq('plan_id', String(planId)).order('day').limit(400)
+    ]);
+    if (b.error || h.error) return null;
+    return { baseline: b.data?.baseline || null, baseline_at: b.data?.baseline_at || null, baseline_by: b.data?.baseline_by || null, history: h.data || [] };
+  }
+  async setPlanBaseline(planId) {
+    const { data, error } = await this.client.rpc('wb_plan_set_baseline', { p_plan: String(planId) });
+    if (error) throw error;
+    return data;
+  }
   /* حال آخر مزامنة (null قبل الترحيل) */
   async getPlanSync() {
     const { data, error } = await this.client.from('wb_plan_sync').select('*').eq('id', 1).maybeSingle();

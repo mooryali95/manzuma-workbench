@@ -65,3 +65,16 @@ test('العملاء: الملخص والبحث', () => {
   assert.equal(s.find(r => r.entity.id === 'e2').projects.length, 1);
   assert.deepEqual(matchClient(STATE.entities, 'الايتام').map(e => e.id), ['e3']);
 });
+
+import { rollupProgress } from '../js/hierarchy-model.js';
+test('تجميع الإنجاز صعوداً: المتوسط على ما له خطة فقط', () => {
+  const nodes = [
+    { key: 'c', parentKey: null }, { key: 'p', parentKey: 'c' },
+    { key: 'a', parentKey: 'p', v: 40 }, { key: 'b', parentKey: 'p', v: 80 }, { key: 'x', parentKey: 'p', v: null },
+    { key: 'q', parentKey: 'c' }, { key: 'd', parentKey: 'q', v: 0 }];
+  const r = rollupProgress(nodes, n => n.v ?? null);
+  assert.deepEqual(r.get('p'), { pct: 60, n: 2 });
+  assert.deepEqual(r.get('c'), { pct: 40, n: 3 });
+  assert.deepEqual(r.get('q'), { pct: 0, n: 1 });
+  assert.equal(r.get('x'), undefined);
+});

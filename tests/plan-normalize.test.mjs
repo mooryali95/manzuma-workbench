@@ -80,3 +80,30 @@ test('الترحيل: لا كتابة للأعضاء على نسخة الخطط�
   const fn = readFileSync(new URL('../supabase/functions/planner-sync/index.ts', import.meta.url), 'utf8');
   assert.ok(!/\.(insert|update|upsert|delete)\(/.test(fn.split('\n').filter(l => /planner\./.test(l)).join('\n')), 'لا كتابة في المخطِّط');
 });
+
+import { plannedActual, plannedCurve, baselineOf, baselineShift } from '../js/plan-normalize.js';
+const P = { tasks: [
+  { id: 'a', name: 'أ', level: 0, start: '2026-10-01', finish: '2026-10-10', percent: 100, duration: 10 },
+  { id: 'b', name: 'ب', level: 0, start: '2026-10-11', finish: '2026-10-20', percent: 20, duration: 10 },
+  { id: 'm', name: 'م', level: 0, start: '2026-10-20', finish: '2026-10-20', milestone: true }] };
+
+test('المخطط والفعلي ليوم، والمنحنى من البداية للنهاية', () => {
+  assert.deepEqual(plannedActual(P, '2026-10-15'), { planned: 75, actual: 60 });
+  assert.deepEqual(plannedActual(P, '2026-09-01'), { planned: 0, actual: 60 });
+  const c = plannedCurve(P, 5);
+  assert.equal(c.length, 5);
+  assert.equal(c[0].day, '2026-10-01');
+  assert.equal(c[4].planned, 100);
+  assert.deepEqual(plannedCurve({ tasks: [] }), []);
+});
+
+test('خط الأساس: لقطة ثم انزياح بالأيام', () => {
+  const base = baselineOf(P, '2026-10-01');
+  assert.equal(base.end, '2026-10-20');
+  const moved = { tasks: P.tasks.map(t => t.id === 'b' ? { ...t, finish: '2026-10-25' } : t) };
+  const s = baselineShift(moved, base);
+  assert.equal(s.end, 5);
+  assert.equal(s.byTask.get('b'), 5);
+  assert.equal(s.byTask.get('a'), 0);
+  assert.equal(baselineShift(P, null), null);
+});

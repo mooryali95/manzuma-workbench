@@ -12,7 +12,7 @@
 import { LEVEL, pathOf, isUnder, taskKey } from '../tasks-model.js';
 import { parseFilters, serializeFilters, activeCount, matchItem, itemStatus, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { productTail, CLIENT_STATUS } from '../hierarchy-model.js';
+import { productTail, CLIENT_STATUS, rollupProgress } from '../hierarchy-model.js';
 
 /* v6.29: العميل وحالته بجانب المبادرة والمشروع */
 function btClient(n, store) {
@@ -64,6 +64,15 @@ export function renderBigTree(root, store, router, params = {}) {
   if (hb) for (const n of items) if (String(n.brandId) === hb) { lit.add(n.key); pathOf(H.nodes, n.key).forEach(a => a.key !== n.key && forceOpen.add(a.key)); }
   const isOpen = (k) => open.has(k) || ((filtering || hb) && forceOpen.has(k) && !closedByUser.has(k));
 
+  /* v6.31: الإنجاز من الخطط مُجمَّعاً صعوداً (المتوسط على ما له خطة) */
+  const roll = rollupProgress(H.list.filter(n => n.level !== 'brand'),
+    (n) => n.level === 'item' && n.planId ? store.planOf(n.raw)?.overall_pct ?? null : null);
+  const pctHtml = (n) => {
+    const r = roll.get(n.key);
+    if (!r) return '';
+    const t = n.level === 'item' ? `الإنجاز من الخطة ${r.pct}%` : `متوسط إنجاز ${r.n} ${r.n === 1 ? 'عنصر' : 'عناصر'} بخطة تحته: ${r.pct}%`;
+    return `<span class="bt-pct tnum" title="${attr(t)}"><span class="bt-pbar"><i style="width:${r.pct}%"></i></span>${r.pct}%</span>`;
+  };
   const openTasks = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
   const descItems = (key) => items.filter(n => visible.has(n.key) && n.key !== key && isUnder(H.nodes, n.key, key)).length;
   const brandName = (id) => H.nodes.get('brand:' + id)?.name || '';
@@ -87,6 +96,7 @@ export function renderBigTree(root, store, router, params = {}) {
         ${n.brandId ? `<button class="bt-brand${hb === String(n.brandId) ? ' on' : ''}" data-hb="${attr(n.brandId)}"
             title="${sp > 1 ? `منتشر في ${sp} مجالس — اضغط لإبراز كل مواضعه` : 'اضغط لإبراز كل مواضع البراند'}">◆ ${esc(brandName(n.brandId))}${sp > 1 ? ` <b>${sp}</b>` : ''}</button>` : ''}
         <span class="bt-meta">
+          ${pctHtml(n)}
           ${isItem ? `<span class="bt-st st-${ST[st].cls}" title="${ST[st].t}"></span>${adhoc ? `<span class="bt-adhoc" title="مهام عارضة مفتوحة">${adhoc}</span>` : ''}`
             : `<span class="bt-n tnum" title="عناصر تحته">${descItems(n.key)}</span>`}
         </span>
