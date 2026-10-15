@@ -151,12 +151,12 @@ export async function openPlanEditor(store, item, onSaved) {
               ${t.locked ? '<span class="pe-tag" title="معلَم مقفل على موعده في المخطِّط">🔒</span>' : ''}
               ${extra.get(t.id)?.comments ? `<span class="pe-tag" title="تعليقات">💬${extra.get(t.id).comments}</span>` : ''}
             </td>
-            <td class="pe-d${cell(t, 'duration')}">${t.milestone || sum ? `<span class="tnum pe-calc">${sum ? '' : '0'}</span>` : `<input data-f="duration" type="number" min="0" max="3650" value="${t.duration}" ${lock || t.locked ? 'disabled' : ''} aria-label="المدة بالأيام">`}</td>
-            <td class="pe-dt${cell(t, 'manualStart')}">${sum ? `<span class="tnum pe-calc">${t.start || ''}</span>` :
+            <td data-l="المدة" class="pe-d${cell(t, 'duration')}">${t.milestone || sum ? `<span class="tnum pe-calc">${sum ? '' : '0'}</span>` : `<input data-f="duration" type="number" min="0" max="3650" value="${t.duration}" ${lock || t.locked ? 'disabled' : ''} aria-label="المدة بالأيام">`}</td>
+            <td data-l="البداية" class="pe-dt${cell(t, 'manualStart')}">${sum ? `<span class="tnum pe-calc">${t.start || ''}</span>` :
               `<input data-f="manualStart" type="date" value="${t.manualStart || t.start || ''}" class="${t.manualStart ? 'pe-man' : 'pe-auto'}" ${lock || t.locked ? 'disabled' : ''} aria-label="البداية" title="${t.manualStart ? 'بداية يدوية' : 'محسوبة من السوابق، غيّرها لتثبيتها'}">${t.manualStart && !lock ? '<button class="pe-x" data-act="clearStart" title="أعد البداية للحساب التلقائي" aria-label="أعد البداية للحساب التلقائي">↺</button>' : ''}`}</td>
-            <td class="pe-dt"><span class="tnum pe-calc">${t.finish || ''}</span></td>
-            <td class="pe-p${cell(t, 'percent')}">${sum ? `<span class="tnum pe-calc">${t.percent}%</span>` : `<input data-f="percent" type="number" min="0" max="100" step="5" value="${t.percent}" ${lock ? 'disabled' : ''} aria-label="نسبة الإنجاز">`}</td>
-            <td class="pe-deps${cell(t, 'deps')}">${sum ? '' : `<input data-f="deps" value="${escapeText(depTxt(t))}" placeholder="مثل 3، 5SS+2" ${lock || t.locked ? 'disabled' : ''} aria-label="السوابق بأرقام الأسطر">`}</td>
+            <td data-l="النهاية" class="pe-dt"><span class="tnum pe-calc">${t.finish || ''}</span></td>
+            <td data-l="الإنجاز" class="pe-p${cell(t, 'percent')}">${sum ? `<span class="tnum pe-calc">${t.percent}%</span>` : `<input data-f="percent" type="number" min="0" max="100" step="5" value="${t.percent}" ${lock ? 'disabled' : ''} aria-label="نسبة الإنجاز">`}</td>
+            <td data-l="السوابق" class="pe-deps${cell(t, 'deps')}">${sum ? '' : `<input data-f="deps" value="${escapeText(depTxt(t))}" placeholder="مثل 3، 5SS+2" ${lock || t.locked ? 'disabled' : ''} aria-label="السوابق بأرقام الأسطر">`}</td>
             <td class="pe-g">${gBar(t, lock || t.locked)}</td>
           </tr>`;
         }).join('')}</tbody>
@@ -184,7 +184,7 @@ export async function openPlanEditor(store, item, onSaved) {
     const ro = !st.canEdit || t.linked;
     const last = extra.get(t.id)?.last;
     return `<div class="pe-detail">
-      <div class="pe-dh"><b>${escapeText(t.name)}</b>${last ? `<span class="pe-last">آخر تعديل: ${escapeText(last.by || '')} · ${escapeText(last.label || '')}</span>` : ''}</div>
+      <div class="pe-dh"><b>${escapeText(t.name)}</b><button class="btn ghost sm pe-close" data-act="unsel" aria-label="إغلاق التفاصيل">✕</button>${last ? `<span class="pe-last">آخر تعديل: ${escapeText(last.by || '')} · ${escapeText(last.label || '')}</span>` : ''}</div>
       <div class="pe-grid">
         <label>البداية الفعلية<input data-d="actualStart" type="date" value="${t.actualStart || ''}" ${ro ? 'disabled' : ''}></label>
         <label>النهاية الفعلية<input data-d="actualFinish" type="date" value="${t.actualFinish || ''}" ${ro ? 'disabled' : ''}></label>
@@ -278,6 +278,7 @@ export async function openPlanEditor(store, item, onSaved) {
   }
 
   function wireDetail() {
+    body.querySelector('[data-act="unsel"]')?.addEventListener('click', () => select(null));
     body.querySelectorAll('[data-d]').forEach(inp => {
       if (inp.dataset.d === 'comment') {
         const send = () => { const v = inp.value.trim(); if (v) push({ op: 'comment', id: st.sel, text: v }); };
