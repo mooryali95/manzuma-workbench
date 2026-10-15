@@ -395,6 +395,13 @@ export class SupabaseAdapter extends DataAdapter {
   }
   loadPlanForEdit(planId) { return this.planEdit({ action: 'load', planId: String(planId) }); }
   savePlanOps(planId, base, ops) { return this.planEdit({ action: 'save', planId: String(planId), base, ops }); }
+  /* v6.43: جرس الإشعارات. قبل ترحيل v6.43 يعيد قائمة فارغة بصمت */
+  async listPlanEvents(sinceIso, limit = 200) {
+    const { data, error } = await this.client.from('wb_plan_events')
+      .select('plan_id, at, by, kind, task_name, label, from_txt, to_txt, via')
+      .gte('at', sinceIso).order('at', { ascending: false }).limit(limit);
+    return error ? [] : (data || []);
+  }
   async listPlanEdits(planId, limit = 8) {
     const { data, error } = await this.client.from('wb_audit_log').select('actor, summary_ar, created_at')
       .eq('entity_type', 'plan').eq('entity_id', String(planId)).order('created_at', { ascending: false }).limit(limit);
@@ -556,6 +563,15 @@ export class SupabaseAdapter extends DataAdapter {
       ch.subscribe((status) => resolve(status === 'SUBSCRIBED'));
       setTimeout(() => resolve(false), 8000);  /* never hang boot */
     });
+  }
+
+  /* v6.43: قناة الخطط وحدها — تغيّر خطة أو حدث جديد فيها (بعد ترحيل v6.43 وتنبيه المخطِّط) */
+  subscribePlans(onEvent, onPlan) {
+    if (this.planChannel) return;
+    this.planChannel = this.client.channel('wb-plans-rt')
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'wb_plan_events' }, (p) => onEvent?.(p.new))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'wb_plans' }, (p) => onPlan?.(String(p.new?.id || '')))
+      .subscribe();
   }
 
   async unsubscribe() {

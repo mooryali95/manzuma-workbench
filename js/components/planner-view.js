@@ -421,8 +421,21 @@ export async function renderPlanView(container, store, item, opts = {}) {
   container.querySelector('#plan-edit')?.addEventListener('click', () =>
     openPlanEditor(store, item, () => renderPlanView(container, store, item)));
   renderPlanEdits(container.querySelector('.plan-edits'), store, item.planner_project_id);
+  watchPlan(container, store, item);
   container.querySelector('#plan-relink')?.addEventListener('click', () =>
     openLinkPlanModal(store, item, opts.onChange || again, { kind }));
+}
+
+/* v6.43: الخطة المعروضة تُعاد رسمها حين تتغيّر في المخطِّط (إلا والمحرر مفتوح) */
+function watchPlan(container, store, item) {
+  if (container._planWatch) window.removeEventListener('plan:changed', container._planWatch);
+  let t = null;
+  container._planWatch = (e) => {
+    if (!container.isConnected) { window.removeEventListener('plan:changed', container._planWatch); return; }
+    if (String(e.detail?.planId) !== String(item.planner_project_id) || document.getElementById('pe-modal')) return;
+    clearTimeout(t); t = setTimeout(() => renderPlanView(container, store, item), 1500);
+  };
+  window.addEventListener('plan:changed', container._planWatch);
 }
 
 /* v6.41: آخر ما عُدِّل في الخطة من اللوحة، ومن عدّله */

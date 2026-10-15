@@ -10,6 +10,7 @@
 
 import { escapeText } from '../utils.js';
 import { applyOps, viewOf, sameValue, FIELD_AR } from '../plan-ops.js';
+import { Engine } from '../planner-engine/scheduler.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
 
 const DEP_RE = /^(\d+)\s*(FS|SS|FF|SF)?\s*(?:([+-])\s*(\d+))?$/i;
@@ -101,10 +102,27 @@ export async function openPlanEditor(store, item, onSaved) {
     const ro = !st.canEdit;
     const depTxt = (t) => t.deps.map(d => `${numOf.get(d.id) ?? '?'}${d.type !== 'FS' ? d.type : ''}${d.lag ? (d.lag > 0 ? '+' : '') + d.lag : ''}`).join('، ');
     const cell = (t, f) => changed.has(`${t.key}|${f}`) ? ' pe-chg' : '';
+    /* الجانت: الزمن من اليمين إلى اليسار، والشريط يُسحب لتغيير البداية ويُمدّ من طرفه لتغيير المدة */
+    const ds = rows.flatMap(t => [t.start, t.finish]).filter(Boolean).sort();
+    const g0 = ds.length ? addDays(ds[0], -3) : null, g1 = ds.length ? addDays(ds[ds.length - 1], 7) : null;
+    const span = g0 ? Math.max(14, dayDiff(g0, g1)) : 1;
+    st.g = { g0, span };
+    const pos = (d) => (dayDiff(g0, d) / span * 100);
+    const today = new Date().toISOString().slice(0, 10);
+    const gHead = () => g0 ? `<span class="pe-gh"><span>${g0.slice(5)}</span><span>${g1.slice(5)}</span></span>` : 'الجدول';
+    const gBar = (t, lock) => {
+      if (!g0 || !t.start) return '';
+      const r = pos(t.start), w = Math.max(0.8, pos(addDays(t.finish || t.start, 1)) - r);
+      const now = today >= g0 && today <= g1 ? `<span class="pe-today" style="right:${pos(today)}%"></span>` : '';
+      if (t.milestone) return `<div class="pe-gt">${now}<span class="pe-gm${lock ? '' : ' drag'}" data-g="move" style="right:${r}%" title="${t.start}">◆</span></div>`;
+      return `<div class="pe-gt">${now}<span class="pe-gb${t.isSummary ? ' sum' : ''}${t.critical ? ' crit' : ''}${lock || t.isSummary ? '' : ' drag'}" data-g="move" style="right:${r}%;width:${w}%" title="${t.start} ← ${t.finish}">
+        <span class="pe-gf" style="width:${t.percent}%"></span>${lock || t.isSummary ? '' : '<span class="pe-gr" data-g="size" aria-hidden="true"></span>'}</span></div>`;
+    };
 
     m.querySelector('.pe-state').innerHTML = ro
       ? `<span class="pe-ro">🔒 ${escapeText(st.note || 'قراءة فقط')}</span>`
-      : dirty ? `<b>${dirty}</b> تعديل لم يُحفظ` : 'كل التعديلات محفوظة في المخطِّط';
+      : (dirty ? `<b>${dirty}</b> تعديل لم يُحفظ` : 'كل التعديلات محفوظة في المخطِّط')
+        + (st.remote ? ' · <span class="pe-remote">تغيّرت الخطة في المخطِّط الآن، وسيُدمج تعديلك معها عند الحفظ</span>' : '');
     const save = m.querySelector('[data-pe="save"]');
     save.disabled = ro || !dirty || st.saving || st.conflicts.some(c => !c.done);
     save.textContent = st.saving ? 'جارٍ الحفظ…' : `💾 حفظ في المخطِّط${dirty ? ` (${dirty})` : ''}`;
@@ -119,6 +137,7 @@ export async function openPlanEditor(store, item, onSaved) {
         <thead><tr>
           <th class="pe-n">#</th><th>المهمة</th><th class="pe-d">المدة</th><th class="pe-dt">البداية</th>
           <th class="pe-dt">النهاية</th><th class="pe-p">الإنجاز</th><th class="pe-deps">السوابق</th>
+          <th class="pe-g">${gHead()}</th>
         </tr></thead>
         <tbody>${rows.map((t, i) => {
           const lock = ro || t.linked;
@@ -138,6 +157,7 @@ export async function openPlanEditor(store, item, onSaved) {
             <td class="pe-dt"><span class="tnum pe-calc">${t.finish || ''}</span></td>
             <td class="pe-p${cell(t, 'percent')}">${sum ? `<span class="tnum pe-calc">${t.percent}%</span>` : `<input data-f="percent" type="number" min="0" max="100" step="5" value="${t.percent}" ${lock ? 'disabled' : ''} aria-label="نسبة الإنجاز">`}</td>
             <td class="pe-deps${cell(t, 'deps')}">${sum ? '' : `<input data-f="deps" value="${escapeText(depTxt(t))}" placeholder="مثل 3، 5SS+2" ${lock || t.locked ? 'disabled' : ''} aria-label="السوابق بأرقام الأسطر">`}</td>
+            <td class="pe-g">${gBar(t, lock || t.locked)}</td>
           </tr>`;
         }).join('')}</tbody>
       </table></div>
@@ -210,6 +230,7 @@ export async function openPlanEditor(store, item, onSaved) {
         else setField(k, f, inp.value);
       }));
       tr.querySelector('[data-act="clearStart"]')?.addEventListener('click', () => setField(k, 'manualStart', null));
+      tr.querySelector('.pe-gb.drag, .pe-gm.drag')?.addEventListener('pointerdown', (e) => dragBar(e, rows.find(r => r.key === k)));
     });
     wireDetail();
     body.querySelectorAll('[data-cf]').forEach(b => b.addEventListener('click', () => {
@@ -222,6 +243,38 @@ export async function openPlanEditor(store, item, onSaved) {
       }
       recompute(); render();
     }));
+  }
+
+  /* سحب الشريط: يوم لكل خطوة، ويُحفظ عند الإفلات بقيمة واحدة */
+  function dragBar(e, t) {
+    if (!t || !st.g?.g0 || e.button > 0) return;
+    e.preventDefault(); e.stopPropagation();
+    select(t.key);
+    const bar = e.currentTarget, track = bar.parentElement;
+    const mode = e.target.dataset.g === 'size' ? 'size' : 'move';
+    const pxDay = track.getBoundingClientRect().width / st.g.span;
+    const x0 = e.clientX, w0 = bar.getBoundingClientRect().width;
+    let days = 0;
+    const tip = document.createElement('span'); tip.className = 'pe-tip'; bar.appendChild(tip);
+    bar.setPointerCapture(e.pointerId); bar.classList.add('dragging');
+    const onMove = (ev) => {
+      days = Math.round((x0 - ev.clientX) / pxDay);          /* لليسار = أبعد زمناً */
+      if (mode === 'move') { bar.style.transform = bar.classList.contains('pe-gm') ? `translateX(calc(50% + ${-days * pxDay}px))` : `translateX(${-days * pxDay}px)`; tip.textContent = addDays(t.start, days); }
+      else { bar.style.width = `${Math.max(pxDay, w0 + days * pxDay)}px`; tip.textContent = addDays(t.finish, days); }
+    };
+    const onUp = () => {
+      bar.removeEventListener('pointermove', onMove); bar.removeEventListener('pointerup', onUp); bar.removeEventListener('pointercancel', onUp);
+      if (!days) { render(); return; }
+      if (mode === 'move') setField(t.key, 'manualStart', addDays(t.start, days));
+      else {
+        const cal = st.meta.calendar || { weekendDays: [5, 6], holidays: [] };
+        Engine.configureCalendar(cal);
+        const fin = addDays(t.finish, days);
+        const wd = fin < t.start ? 1 : Engine.workingDaysBetween(new Date(t.start + 'T00:00:00'), new Date(fin + 'T00:00:00'));
+        setField(t.key, 'duration', Math.max(1, wd));
+      }
+    };
+    bar.addEventListener('pointermove', onMove); bar.addEventListener('pointerup', onUp); bar.addEventListener('pointercancel', onUp);
   }
 
   function wireDetail() {
@@ -292,6 +345,13 @@ export async function openPlanEditor(store, item, onSaved) {
   m.querySelector('[data-pe="undo"]').onclick = () => { st.ops = JSON.parse(st.history.pop() || '[]'); recompute(); render(); };
   m.querySelector('[data-pe="reset"]').onclick = () => { if (confirm('تجاهل كل التعديلات غير المحفوظة؟')) { st.ops = []; st.history = []; st.conflicts = []; recompute(); render(); } };
   m._dirty = () => st.ops.length > 0;
+  /* تغيّرت الخطة في المخطِّط والمحرر مفتوح: يُقال، والحفظ يدمج ما لا تعارض فيه */
+  const onRemote = (e) => {
+    if (!m.isConnected) return window.removeEventListener('plan:changed', onRemote);
+    if (String(e.detail?.planId) !== String(planId) || st.saving) return;
+    st.remote = true; render();
+  };
+  window.addEventListener('plan:changed', onRemote);
 
   m.querySelector('[data-pe="save"]').onclick = async () => {
     st.saving = true; render();
@@ -300,7 +360,7 @@ export async function openPlanEditor(store, item, onSaved) {
     if (r?.ok) {
       st.base = r.tasks; st.meta.updated = r.updated; st.meta.uid = r.uid ?? st.meta.uid; keepExtra(r.tasks);
       if (st.sel && r.refs?.[st.sel]) st.sel = r.refs[st.sel];
-      st.ops = []; st.history = []; st.conflicts = []; recompute(); render();
+      st.ops = []; st.history = []; st.conflicts = []; st.remote = false; recompute(); render();
       toastSuccess(`حُفظ في المخطِّط${r.merged ? '، ودُمج مع تعديلات أحدث فيه' : ''}`);
       onSaved?.();
       return;
@@ -318,6 +378,9 @@ export async function openPlanEditor(store, item, onSaved) {
 
   recompute(); render();
 }
+
+const dayDiff = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+const addDays = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 
 function shell(item) {
   closeEditor(true);
