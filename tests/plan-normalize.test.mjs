@@ -67,8 +67,9 @@ test('خطة فارغة أو تالفة لا تكسر المزامنة', () => {
 
 test('نسخة الدالة مطابقة لملف التطبيق', () => {
   const a = readFileSync(new URL('../js/plan-normalize.js', import.meta.url), 'utf8');
-  const b = readFileSync(new URL('../supabase/functions/planner-sync/plan-normalize.js', import.meta.url), 'utf8');
-  assert.equal(a, b, 'انسخ js/plan-normalize.js إلى supabase/functions/planner-sync/');
+  const fn = readFileSync(new URL('../supabase/functions/planner-sync/index.ts', import.meta.url), 'utf8');
+  const b = fn.split(/\/\/ ─── BEGIN plan-normalize\.js.*\n/)[1]?.split('// ─── END plan-normalize.js ───')[0];
+  assert.equal(b, a, 'انسخ js/plan-normalize.js بين علامتي BEGIN وEND في planner-sync/index.ts');
 });
 
 test('الترحيل: لا كتابة للأعضاء على نسخة الخطط، والسر محصور في service_role', () => {

@@ -36,8 +36,9 @@
 2. اسم الدالة: `planner-sync` (بالحرف).
 3. امسح المحتوى الافتراضي في `index.ts`، والصق محتوى الملف
    `supabase/functions/planner-sync/index.ts` من المستودع.
-4. أضف ملفاً ثانياً (زر **+** أو **Add file**) باسم `plan-normalize.js`، والصق فيه
-   `supabase/functions/planner-sync/plan-normalize.js`.
+   الملف واحد ومكتمل؛ لا ملفات أخرى. رابطه:
+   https://github.com/mooryali95/manzuma-workbench/blob/main/supabase/functions/planner-sync/index.ts
+   (اضغط زر النسخ «Copy raw file» أعلى الملف).
 5. اضغط **Deploy function**.
 6. افتح الدالة ← **Details** (أو **Settings**) ← أطفئ **Enforce JWT verification** (أو **Verify JWT**) واحفظ.
    الدالة تتحقق بنفسها: المؤقت بسرّه، والأعضاء بجلستهم.
