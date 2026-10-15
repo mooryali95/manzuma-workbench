@@ -10,8 +10,10 @@
    ثم `v6_27_brief_mailer` و`v6_27b_brief_cron` ثم `v6_28_reports` ثم `v6_29_structure_clients`،
    ثم بعد نشر دالة `planner-sync`: `v6_30_planner_sync` (`docs/PLANNER_SYNC.md`).
 3. أعد تشغيل الفحص حتى تصبح كل الأسطر ✓.
-4. Authentication › Passkeys: فعّلها، واجعل RP ID `manzuma-workbench.pages.dev`،
-   والأصل `https://manzuma-workbench.pages.dev`.
+4. Authentication › Passkeys: فعّلها، واجعل **Relying Party ID** `manzoma.sa`،
+   و**Relying Party Origins** `https://dash.manzoma.sa`.
+   الدومين الرسمي `dash.manzoma.sa`؛ مفاتيح المرور لا تعمل على `pages.dev` بعد ذلك (والدخول بالبريد يعمل في كليهما).
+   وفي Authentication › URL Configuration: Site URL `https://dash.manzoma.sa`، وأضف `https://dash.manzoma.sa/**` إلى Redirect URLs.
 5. Authentication › Email Templates › Magic Link: نص عربي قصير يدعو للدخول
    (هي نفسها رسالة الدعوة، انظر `docs/PERMISSIONS.md`).
 6. اترك «Allow new users to sign up» مفعّلاً في Supabase: الدعوة تُنشئ الحساب
