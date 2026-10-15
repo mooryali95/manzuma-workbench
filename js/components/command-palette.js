@@ -50,9 +50,7 @@ function buildIndex() {
     for (const [tb, kind] of [['products','product'], ['initiatives','initiative'], ['projects','project']]) {
       for (const i of s[tb] || []) {
         if (i.is_active === false) continue;
-        const go = kind === 'product'
-          ? ['portfolio', { pf: i.portfolio_override_id || conceptPf.get(String(i.parent_id)) || 'uncat', focus:i.parent_id }]
-          : ['project', { id:i.id }];
+        const go = ['item', { id: i.id }];   /* v6.33: صفحة موحّدة لكل عنصر */
         out.push({ kind, name:i.name, sub, council:c.id, go });
       }
     }

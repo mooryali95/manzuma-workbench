@@ -6,9 +6,9 @@
  * • المكتبات من esm.sh والخطوط: المخزن أولاً (روابطها مثبّتة الإصدار فلا تتغير).
  * • طلبات Supabase لا تُعترض ولا تُخزَّن أبداً: البيانات دون اتصال تأتي من offline.js
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
- * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs.
+ * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.32.0';
+const VERSION = '6.33.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -23,6 +23,7 @@ const ASSETS = [
   '/css/explore.css',
   '/css/filters.css',
   '/css/gantt.css',
+  '/css/item.css',
   '/css/matrix.css',
   '/css/tasks.css',
   '/css/tokens.css',
@@ -64,6 +65,7 @@ const ASSETS = [
   '/js/filters.js',
   '/js/guide-model.js',
   '/js/hierarchy-model.js',
+  '/js/item-model.js',
   '/js/matrix-model.js',
   '/js/models.js',
   '/js/nav-model.js',
@@ -82,12 +84,14 @@ const ASSETS = [
   '/js/views/bigtree.js',
   '/js/views/brands.js',
   '/js/views/councils.js',
+  '/js/views/item.js',
   '/js/views/login.js',
   '/js/views/matrix.js',
   '/js/views/orbit.js',
   '/js/views/portfolio.js',
   '/js/views/portfolios.js',
   '/js/views/project.js',
+  '/js/views/structure.js',
   '/js/views/tasks.js',
   '/js/views/today.js',
   '/js/views/tree.js',

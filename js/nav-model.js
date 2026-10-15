@@ -13,6 +13,7 @@ export const PRIMARY = [
 ];
 
 export const MORE = [
+  { key: 'structure',  icon: '🧭', label: 'الهيكل',     hint: 'المفاهيم والمنتجات والمبادرات والمشاريع', gate: 'structure' },
   { key: 'matrix',     icon: '▦',  label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد' },
   { key: 'brands',     icon: '◆',  label: 'البراندات',  hint: 'هوية كل منتج' },
   { key: 'tree',       icon: '🌳', label: 'الشجرة',     hint: 'الهيكل الكامل للمجلس',   tool: true, gate: 'tree' },
@@ -22,7 +23,7 @@ export const MORE = [
 
 /* المسار الحالي → مفتاح التنقل الذي يُبرز */
 const ROUTE_KEY = {
-  tree: 'tree', portfolios: 'portfolios', portfolio: 'portfolios', project: 'portfolios',
+  tree: 'tree', portfolios: 'portfolios', portfolio: 'portfolios', project: 'structure', item: 'structure', structure: 'structure',
   workbench: 'workbench', councils: 'councils', orbit: 'orbit', meeting: 'orbit',
   tasks: 'tasks', brands: 'brands', matrix: 'matrix', today: 'today'
 };
@@ -37,7 +38,8 @@ export function buildNav(access = null) {
   const a = access;
   const more = MORE.filter(item => {
     if (!a) return true;
-    if (item.gate && !a.canSee(item.gate)) return false;
+    if (item.gate === 'structure') { if (!a.canSee('tree') && !a.canSee('portfolios')) return false; }
+    else if (item.gate && !a.canSee(item.gate)) return false;
     if (item.writers && !a.canWrite) return false;
     /* أدوات العمل للمشاهد: فقط إن منحه المالك إياها صراحة */
     if (item.tool && !a.canWrite && !a.canPropose && !a.restricted) return false;

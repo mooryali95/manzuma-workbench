@@ -15,20 +15,20 @@ test('الصفحات الأساسية أربع وثابتة لكل الأدوا�
 });
 
 test('المحرر يرى كل أدوات العمل في «المزيد»', () => {
-  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).more), ['matrix', 'brands', 'tree', 'portfolios', 'workbench']);
+  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).more), ['structure', 'matrix', 'brands', 'tree', 'portfolios', 'workbench']);
 });
 
 test('المقترِح يرى الشجرة والمحافظ ولا يرى الورشة', () => {
-  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).more), ['matrix', 'brands', 'tree', 'portfolios']);
+  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).more), ['structure', 'matrix', 'brands', 'tree', 'portfolios']);
 });
 
 test('المشاهد بلا حصر لا يرى أدوات العمل', () => {
-  assert.deepEqual(keys(buildNav(acc()).more), ['matrix', 'brands']);
+  assert.deepEqual(keys(buildNav(acc()).more), ['structure', 'matrix', 'brands']);
 });
 
 test('المشاهد المحصور في الشجرة يراها لأن المالك منحه إياها', () => {
   const a = acc({ restricted: true, canSee: k => k === 'tree' });
-  assert.deepEqual(keys(buildNav(a).more), ['matrix', 'brands', 'tree']);
+  assert.deepEqual(keys(buildNav(a).more), ['structure', 'matrix', 'brands', 'tree']);
 });
 
 test('الصفحة المحجوبة لا تظهر حتى للمحرر', () => {
@@ -37,12 +37,13 @@ test('الصفحة المحجوبة لا تظهر حتى للمحرر', () => {
 });
 
 test('بلا مصادقة: كل شيء ظاهر', () => {
-  assert.equal(buildNav(null).more.length, 5);
+  assert.equal(buildNav(null).more.length, 6);
 });
 
 test('المسار يُبرز الزر الصحيح', () => {
   assert.equal(navKeyOf('meeting?c=x'), 'orbit');
-  assert.equal(navKeyOf('project?id=3'), 'portfolios');
+  assert.equal(navKeyOf('project?id=3'), 'structure');
+  assert.equal(navKeyOf('item?id=3'), 'structure');
   assert.equal(navKeyOf('unknown'), '');
   const nav = buildNav(acc({ canWrite: true }));
   assert.equal(activeMore(nav, 'portfolio?id=1').label, 'المحافظ');

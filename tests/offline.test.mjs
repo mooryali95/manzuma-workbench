@@ -52,13 +52,13 @@ test('دون اتصال: لا كتابة ولا اقتراح، والقراءة 
 
 test('عامل الخدمة: الإصدار يطابق التطبيق، والقائمة تطابق ملفات js وcss', () => {
   const sw = readFileSync(new URL('../sw.js', import.meta.url), 'utf8');
-  assert.equal(sw.match(/const VERSION = '([^']+)'/)[1], APP.version, 'حدّث VERSION في sw.js');
+  assert.equal(sw.match(/const VERSION = '([^']+)'/)[1], APP.version, 'شغّل node scripts/gen-sw.mjs');
   const listed = new Set([...sw.matchAll(/^\s+'(\/[^']*)',?$/gm)].map(m => m[1]));
   const walk = (d) => readdirSync(d).flatMap(f => statSync(`${d}/${f}`).isDirectory() ? walk(`${d}/${f}`) : [`${d}/${f}`]);
   const root = new URL('..', import.meta.url).pathname;
   const files = [...walk(root + 'js').filter(f => f.endsWith('.js')), ...walk(root + 'css').filter(f => f.endsWith('.css'))]
     .map(f => '/' + f.slice(root.length));
-  for (const f of files) assert.ok(listed.has(f), `أضف ${f} إلى ASSETS في sw.js`);
+  for (const f of files) assert.ok(listed.has(f), `شغّل node scripts/gen-sw.mjs (${f} ناقص)`);
   for (const f of listed) if (/^\/(js|css)\//.test(f)) assert.ok(files.includes(f), `${f} في ASSETS غير موجود`);
   assert.ok(!/supabase\.co/.test(sw.split('const ASSETS')[1].split('];')[0]), 'لا تخزين لطلبات Supabase');
 });

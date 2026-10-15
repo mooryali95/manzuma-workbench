@@ -241,8 +241,7 @@ export function renderCouncils(root, store, router) {
   root.querySelectorAll('[data-risk]').forEach(el =>
     el.addEventListener('click', () => {
       store.setCouncil(el.dataset.council);
-      router.navigate(el.dataset.tb === 'projects' ? 'project' : 'tree',
-        el.dataset.tb === 'projects' ? { id: el.dataset.risk } : {});
+      router.navigate(el.dataset.tb ? 'item' : 'tree', el.dataset.tb ? { id: el.dataset.risk } : {});
     }));
   root.querySelectorAll('[data-meeting]').forEach(el =>
     el.addEventListener('click', (e) => { e.stopPropagation(); router.navigate('meeting', { c: el.dataset.meeting }); }));
