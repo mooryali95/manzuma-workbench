@@ -71,6 +71,33 @@ async function tx(mode, fn) {
   } finally { db.close(); }
 }
 
+/* v6.43.1: الساعة والتاريخ بصيغة المستخدم («الخميس 3:12 م») لشريط النسخة المحفوظة */
+export function stampAr(at) {
+  try {
+    return new Date(at).toLocaleString('ar-SA-u-ca-gregory-nu-latn',
+      { weekday: 'long', hour: 'numeric', minute: '2-digit' });
+  } catch { return ''; }
+}
+
+/* v6.43.1: الحفظ بعد كل تغيير (مؤجّل قليلاً كي يُجمع)، لا كل 5 دقائق فقط؛ فالنسخة لا تتأخر عن آخر ما رآه المستخدم */
+export function autoSnapshot(store, auth, delay = 5000) {
+  let t = null;
+  const save = () => { clearTimeout(t); t = null; return saveSnapshot(store, auth); };
+  const later = () => { clearTimeout(t); t = setTimeout(save, delay); };
+  const off = store.subscribe(later);
+  later();
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+  window.addEventListener('pagehide', save);
+  setInterval(() => { if (!document.hidden) save(); }, 300000);
+  return { save, off };
+}
+
+/* v6.43.1: يطلب من المتصفح ألا يمسح النسخة المحفوظة ومخزن المنصة عند ضيق المساحة */
+export async function persistStorage() {
+  try { if (navigator.storage?.persist && !(await navigator.storage.persisted())) await navigator.storage.persist(); }
+  catch { /* تحسين لا شرط */ }
+}
+
 export async function saveSnapshot(store, auth) {
   try {
     const snap = snapshotFrom(store, auth);
