@@ -48,7 +48,7 @@ function bodyHtml(b) {
   const body = [
     sec('تكليفات متأخرة', c.overdue, b.overdue.map(r => li(esc(r.action), [r.action_owner && esc(r.action_owner), at(r)].filter(Boolean).join(' · '), esc(dueAr(r)))), 'late', b.overdueMore),
     sec('قرارات تنتظر المجلس', c.waiting, b.waiting.map(r => li(esc(r.name), esc(r.decision), r.decisionDays ? 'منذ ' + esc(daysAr(r.decisionDays)) : 'اليوم')), 'decision'),
-    sec('الأطول توقفاً', c.stalled, b.stalled.map(r => li(esc(r.name), esc(r.council?.name_ar || ''), esc(daysAr(r.days)))), 'late'),
+    sec('متأخرة عن خطتها', c.stalled, b.stalled.map(r => li(esc(r.name), esc(r.council?.name_ar || ''), r.criticalLate ? `${r.criticalLate} حرجة` : '')), 'late'),
     sec('قرارات الأسبوع', c.decided, b.decided.map(r => li(esc(r.outcome), at(r) + (r.action ? ` · تكليف: ${esc(r.action)}` : ''))), 'good', b.decidedMore),
     sec('تستحق خلال أيام', c.soon, b.soon.map(r => li(esc(r.action), [r.action_owner && esc(r.action_owner), at(r)].filter(Boolean).join(' · '), esc(dueAr(r))))),
     sec('تكليفات أُنجزت', c.done, b.done.map(r => li(esc(r.action), [r.action_owner && esc(r.action_owner), at(r)].filter(Boolean).join(' · '))), 'good')

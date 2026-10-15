@@ -12,7 +12,7 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { uid } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { followUp } from '../decisions-model.js';
-import { buildOrbit, verdict, planSignals, daysAr, countAr } from '../orbit-model.js';
+import { buildOrbit, verdict, planSignals, daysAr, countAr, isLate } from '../orbit-model.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, saveFilter, presetFilter, sortCouncils, textMatch } from '../filter-model.js';
 import { todayISO } from '../tasks-model.js';
@@ -114,8 +114,8 @@ export function renderCouncils(root, store, router) {
   const attention = [
     { key: 'decision', n: om.decisions.length, label: isOwner ? 'قرارات تنتظرك' : 'قرارات تنتظر المكتب الأم', tone: 'decision',
       sub: om.decisions.length ? `أقدمها منذ ${daysAr(om.decisions[0].decisionDays)}` : 'لا قرارات معلّقة', go: 'orbit' },
-    { key: 'late', n: om.late, label: 'مبادرات متأخرة الوقوف', tone: 'danger',
-      sub: om.longest[0] ? `أطولها «${trimText(om.longest[0].name, 26)}» ${daysAr(om.longest[0].days)}` : 'لا مبادرات واقفة', go: 'orbit' },
+    { key: 'late', n: om.late, label: 'متأخرة عن خطتها', tone: 'danger',
+      sub: om.late ? `منها «${trimText((om.items.find(isLate) || {}).name || '', 26)}»` : (om.noPlan ? `${om.noPlan} بلا خطة: لا حكم بالتأخير` : 'كل الأعمال في مسار خططها'), go: 'roadmap' },
     { key: 'critical', n: critical, label: 'مهام حرجة متأخرة في الخطط', tone: 'danger',
       sub: critical ? 'على المسار الحرج في المخطِّط' : (store.planSignals || !store.adapter.getPlans ? 'المسار الحرج سليم' : 'جارٍ قراءة الخطط…'), go: 'orbit' },
     ...(store.tasksEnabled ? [{ key: 'tasks', n: myLate + myToday, label: 'مهامي اليوم والمتأخرة', tone: myLate ? 'danger' : 'warn',

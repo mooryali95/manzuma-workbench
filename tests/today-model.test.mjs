@@ -76,3 +76,12 @@ test('countAr: من 11 فصاعداً مفرد منصوب حين يُعطى', ()
   assert.equal(countAr(11, f), '11 قراراً');
   assert.equal(countAr(11, f.slice(0, 3)), '11 قرارات');
 });
+
+test('v6.39: صحة الأعمال المفتوحة من خططها', async () => {
+  const { workHealth } = await import('../js/today-model.js');
+  const h = workHealth([
+    { stage: 'execute', planId: 'a', planHealth: 'late' }, { stage: 'execute', planId: 'b', criticalLate: 2 },
+    { stage: 'plan', planId: 'c', planHealth: 'at_risk' }, { stage: 'plan', planId: 'd', planHealth: 'on_track' },
+    { stage: 'define' }, { stage: 'deliver', planId: 'e', planHealth: 'late' }]);
+  assert.deepEqual(h, { late: 2, risk: 1, ok: 1, noPlan: 1, total: 5 });
+});

@@ -5,7 +5,21 @@
  */
 
 import { briefOf, groupTasks } from './tasks-model.js';
-import { daysAr, countAr } from './orbit-model.js';
+import { daysAr, countAr, planBand } from './orbit-model.js';
+import { finalStage } from './orbit-config.js';
+
+/* v6.39: صحة الأعمال المفتوحة من خططها (بلا خطة: لا حكم) */
+export function workHealth(items = []) {
+  const last = finalStage();
+  const h = { late: 0, risk: 0, ok: 0, noPlan: 0, total: 0 };
+  for (const it of items) {
+    if (it.stage === last) continue;
+    h.total++;
+    const b = planBand(it);
+    if (b === 'late') h.late++; else if (b === 'medium') h.risk++; else if (b === 'normal') h.ok++; else h.noPlan++;
+  }
+  return h;
+}
 
 /* تحية بحسب الساعة المحلية */
 export function greeting(now = Date.now()) {

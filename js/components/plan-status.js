@@ -119,6 +119,9 @@ export function renderPlanStatus(root, store, project, phases) {
   /* ─── Gantt للمراحل ─── */
   const gantt = document.createElement('div');
   gantt.className = 'ps-gantt';
+  gantt.tabIndex = 0;   /* v6.39: منطقة قابلة للتمرير تصلها لوحة المفاتيح */
+  gantt.setAttribute('role', 'region');
+  gantt.setAttribute('aria-label', 'الجدول الزمني للمراحل');
   root.appendChild(gantt);
   renderGantt(gantt, phases, { onPhaseClick: () => openInPlanner(pid) });
 

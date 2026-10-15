@@ -45,7 +45,7 @@ test('المتوقف: متأخر عن خطته فقط (بلا خطة لا حكم
 
 test('جملة الأسبوع: الإنجاز ثم ما يحتاج تدخلاً، بصياغة عربية', () => {
   const b = buildBrief({ m, decisions, now: NOW });
-  assert.equal(b.headline, 'هذا الأسبوع: قرار واحد اتُّخذ، تكليف واحد أُنجز، مبادرة واحدة تقدمت. يحتاج تدخلاً: تكليف متأخر، قرار ينتظر، مبادرة متوقفة.');
+  assert.equal(b.headline, 'هذا الأسبوع: قرار واحد اتُّخذ، تكليف واحد أُنجز، مبادرة واحدة تقدمت. يحتاج تدخلاً: تكليف متأخر، قرار ينتظر، عمل متأخر عن خطته.');
   assert.equal(briefHeadline({ counts: { decided: 0, done: 0, moved: 0, overdue: 0, waiting: 0, stalled: 0 } }),
     'أسبوع بلا قرارات أو إنجازات مسجلة. لا شيء متأخر أو معلّق.');
   assert.match(briefHeadline({ counts: { decided: 12, done: 0, moved: 0, overdue: 2, waiting: 0, stalled: 0 } }), /12 قراراً اتُّخذ.*تكليفان متأخران/);

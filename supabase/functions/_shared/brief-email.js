@@ -59,7 +59,7 @@ export function briefEmail(b, { appUrl = '', prefix = 'الموجز الأسبو
 <tr><td style="padding:0 22px 8px;text-align:right;"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
   ${sec('تكليفات متأخرة', c.overdue, C.late, b.overdue.map(r => row(esc(r.action), who(r), esc(dueAr(r)))), b.overdueMore)}
   ${sec('قرارات تنتظر المجلس', c.waiting, C.decision, b.waiting.map(r => row(esc(r.name), esc(r.decision), r.decisionDays ? 'منذ ' + esc(daysAr(r.decisionDays)) : 'اليوم')))}
-  ${sec('الأطول توقفاً', c.stalled, C.late, b.stalled.map(r => row(esc(r.name), esc(r.council?.name_ar || ''), esc(daysAr(r.days)))))}
+  ${sec('متأخرة عن خطتها', c.stalled, C.late, b.stalled.map(r => row(esc(r.name), esc(r.council?.name_ar || ''), r.criticalLate ? `${r.criticalLate} حرجة` : '')))}
   ${sec('قرارات الأسبوع', c.decided, C.good, b.decided.map(r => row(esc(r.outcome), at(r) + (r.action ? ` · تكليف: ${esc(r.action)}` : ''))), b.decidedMore)}
   ${sec('تستحق خلال أيام', c.soon, C.ink3, b.soon.map(r => row(esc(r.action), who(r), esc(dueAr(r)))))}
   ${sec('تكليفات أُنجزت', c.done, C.good, b.done.map(r => row(esc(r.action), who(r))))}
