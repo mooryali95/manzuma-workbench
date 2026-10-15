@@ -10,7 +10,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.44.0';
+const VERSION = '6.45.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -61,6 +61,7 @@ const ASSETS = [
   '/js/components/quick-create.js',
   '/js/components/reports.js',
   '/js/components/structure.js',
+  '/js/components/timeline-drag.js',
   '/js/components/toast.js',
   '/js/components/work-fields.js',
   '/js/concept-model.js',
@@ -96,6 +97,7 @@ const ASSETS = [
   '/js/roadmap-model.js',
   '/js/schema.js',
   '/js/store.js',
+  '/js/task-timeline-model.js',
   '/js/tasks-match.js',
   '/js/tasks-model.js',
   '/js/today-model.js',
@@ -114,6 +116,7 @@ const ASSETS = [
   '/js/views/project.js',
   '/js/views/roadmap.js',
   '/js/views/structure.js',
+  '/js/views/tasks-timeline.js',
   '/js/views/tasks.js',
   '/js/views/today.js',
   '/js/views/tree.js',
