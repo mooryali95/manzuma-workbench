@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  spanOf, axisRange, axisTicks, applyDrag, patchFor, timelineGroups, dayAtX, duePatch, addDays, diffDays
+  spanOf, axisRange, axisTicks, applyDrag, patchFor, timelineGroups, dayAtX, duePatch, addDays, diffDays,
+  periodRange, overlaps, fitRange, sorter, groupOf, periodOf
 } from '../js/task-timeline-model.js';
 
 test('الامتداد: بلا موعد لا شريط، وبلا بداية يوم واحد، والبداية بعد الموعد تُهمل', () => {
@@ -85,4 +86,46 @@ test('اليوم تحت المؤشر في RTL وLTR', () => {
   assert.equal(dayAtX(495, rect, 16, true), 0);
   assert.equal(dayAtX(500 - 33, rect, 16, true), 2);
   assert.equal(dayAtX(100 + 33, rect, 16, false), 2);
+});
+
+test('الفترات: الأسبوع من الأحد، والشهر والربع بحدودهما، والقادمة من اليوم', () => {
+  assert.deepEqual(periodRange('week', '2026-10-15'), { start: '2026-10-11', end: '2026-10-17' });
+  assert.deepEqual(periodRange('month', '2026-02-10'), { start: '2026-02-01', end: '2026-02-28' });
+  assert.deepEqual(periodRange('quarter', '2026-11-03'), { start: '2026-10-01', end: '2026-12-31' });
+  assert.deepEqual(periodRange('next30', '2026-10-15'), { start: '2026-10-15', end: '2026-11-13' });
+  assert.equal(periodRange('', '2026-10-15'), null);
+  assert.equal(periodOf('bogus'), '');
+  assert.equal(groupOf('bogus'), 'council');
+});
+
+test('التقاطع: مهمة تمتد عبر حد الفترة تظهر فيها', () => {
+  const r = { start: '2026-10-11', end: '2026-10-17' };
+  assert.equal(overlaps({ start: '2026-10-05', end: '2026-10-11' }, r), true);
+  assert.equal(overlaps({ start: '2026-10-17', end: '2026-10-30' }, r), true);
+  assert.equal(overlaps({ start: '2026-10-01', end: '2026-10-10' }, r), false);
+  assert.equal(overlaps({ start: '2026-10-01', end: '2026-10-10' }, null), true);
+});
+
+test('المحور على الفترة: يبدأ الأحد ويغطيها كلها', () => {
+  const f = fitRange({ start: '2026-10-15', end: '2026-11-13' }, 'week');
+  assert.equal(new Date(f.from + 'T00:00:00Z').getUTCDay(), 0);
+  assert.ok(addDays(f.from, f.days - 1) >= '2026-11-13');
+  const m = fitRange({ start: '2026-10-01', end: '2026-12-31' }, 'month');
+  assert.deepEqual(m, { from: '2026-10-01', days: 92 });
+});
+
+test('التجميع بالمسؤول والأولوية وبلا تجميع، وامتداد كل مجموعة', () => {
+  const T = [
+    { id: 1, title: 'أ', due_date: '2026-10-20', start_date: '2026-10-12', link_level: 'cmo', assignee: 'سارة', priority: 3 },
+    { id: 2, title: 'ب', due_date: '2026-10-25', link_level: 'cmo', assignee: 'سارة', priority: 1 },
+    { id: 3, title: 'ج', due_date: '2026-10-18', link_level: 'cmo', priority: 2 }
+  ];
+  const a = timelineGroups(T, { by: 'assignee' }).groups;
+  assert.deepEqual(a.map(g => g.label), ['أنا', 'سارة']);
+  assert.deepEqual([a[1].start, a[1].end, a[1].urgent], ['2026-10-12', '2026-10-25', 1]);
+  assert.deepEqual(timelineGroups(T, { by: 'priority' }).groups.map(g => g.label), ['عاجلة', 'مهمة', 'عادية']);
+  const n = timelineGroups(T, { by: 'none', sort: 'due' }).groups;
+  assert.equal(n.length, 1);
+  assert.deepEqual(n[0].tasks.map(t => t.id), [3, 1, 2]);
+  assert.deepEqual(T.slice().sort(sorter('priority')).map(t => t.id), [1, 3, 2]);
 });
