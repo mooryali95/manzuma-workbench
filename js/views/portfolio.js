@@ -10,7 +10,7 @@
 import { renderFilterBar } from '../components/filter-bar.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
-import { countsForConcept, projectProgress, projectStatus, statusLabelAr, uid } from '../models.js';
+import { countsForConcept, projectProgress, projectStatus, uid } from '../models.js';
 import { escapeText } from '../utils.js';
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
@@ -260,10 +260,16 @@ function renderItemCard(item, store, router) {
   card.dataset.kind = item._kind;
 
   let statusBadge = '', progressBar = '';
-  if (item._kind === 'project') {
-    const prog = projectProgress(store, item.id);
-    const stat = projectStatus(store, item.id);
-    statusBadge = `<span class="status-pill" data-s="${stat}">${statusLabelAr(stat)} · ${prog}%</span>`;
+  /* v6.38: الحالة والتأخير للمبادرة والمشروع المربوطين بخطة فقط، ومن الخطة نفسها */
+  const plan = item._kind !== 'product' ? store.planOf(item) : null;
+  if (item._kind !== 'product' && !plan) {
+    statusBadge = '<span class="status-pill" data-s="noplan" title="بلا خطة مربوطة: لا حكم بالتأخير">بلا خطة</span>';
+  }
+  if (plan) {
+    const prog = Math.round(Number(plan.overall_pct) || 0);
+    const H = { late: ['blocked', 'متأخرة عن خطتها'], at_risk: ['in_progress', 'معرّضة للخطر'], on_track: ['completed', 'في المسار'] };
+    const [stat, label] = prog >= 100 ? ['completed', 'مكتملة'] : H[plan.health] || ['in_progress', 'بخطة'];
+    statusBadge = `<span class="status-pill" data-s="${stat}">${label} · ${prog}%</span>`;
     progressBar = `
       <div style="height:3px;background:rgba(0,0,0,0.05);border-radius:2px;margin-top:8px;overflow:hidden;">
         <div style="height:100%;background:var(--good);width:${prog}%"></div>

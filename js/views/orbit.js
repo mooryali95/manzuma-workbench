@@ -8,7 +8,7 @@
  */
 
 import { ORBIT, applyStages } from '../orbit-config.js';
-import { buildOrbit, verdict, ageBand, nextSteps, daysAr, planSignals } from '../orbit-model.js';
+import { buildOrbit, verdict, planBand, nextSteps, daysAr, planSignals } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { parseFilters, serializeFilters, rawMatcher, filterBarHtml, bindFilterBar, restoreSearchFocus, activeCount as scopeActive } from '../filters.js';
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق كل تنقل داخل المدار */
@@ -186,7 +186,7 @@ function mountFilters(root, store, router, all, m, level) {
   }
   const flags = [
     { key: 'decision', label: 'ينتظر قراراً', tone: 'decision', count: all.decisions.length },
-    { key: 'late', label: 'متأخرة الوقوف', tone: 'danger', count: all.late },
+    { key: 'late', label: 'متأخرة عن خطتها', tone: 'danger', count: all.late },
     { key: 'critical', label: 'مهام حرجة متأخرة', tone: 'danger', count: cnt(i => i.criticalLate > 0) },
     { key: 'estimated', label: 'محطة مقدّرة', count: cnt(i => i.estimated) },
     { key: 'noPlan', label: 'بلا خطة', count: cnt(i => !i.planId) }
@@ -329,7 +329,7 @@ function dialSvg(m, isOwner) {
       const a = a1 + (a2 - a1) * (col + 0.5) / inRow;
       const r = rIn + rW * (row + 0.5) / rows;
       const [x, y] = polar(r, a);
-      const band = it.decision ? 'decision' : ageBand(it.days);
+      const band = it.decision ? 'decision' : planBand(it);
       const iso = isolated && isolated !== it.sector ? ' dim' : '';
       const R = DOT_R[it.importance];
       parts.push(`<g class="ob-dot ${band}${iso}${it.estimated ? ' est' : ''}" data-item="${escapeAttr(it.id)}" tabindex="0" role="button"
@@ -361,10 +361,11 @@ const trim = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
 function legendHtml(m) {
   return `
-    <div class="ob-lg-group"><b>لون النقطة · أيام الوقوف</b>
-      <span><i class="sw normal"></i>حتى ${ORBIT.age.normal} أيام</span>
-      <span><i class="sw medium"></i>${ORBIT.age.normal + 1} إلى ${ORBIT.age.medium}</span>
-      <span><i class="sw late"></i>${ORBIT.age.medium + 1} فأكثر (بطوق)</span>
+    <div class="ob-lg-group"><b>لون النقطة · صحة الخطة</b>
+      <span><i class="sw normal"></i>في المسار</span>
+      <span><i class="sw medium"></i>معرّضة للخطر</span>
+      <span><i class="sw late"></i>متأخرة عن خطتها (بطوق)</span>
+      <span><i class="sw noplan"></i>بلا خطة: لا حكم بالتأخير</span>
       <span><i class="sw decision"></i>ينتظر قراراً</span>
       <span><i class="sw crit"></i>نقطة حمراء صغيرة: مهام حرجة متأخرة في الخطة</span></div>
     <div class="ob-lg-group"><b>حجم النقطة · الأهمية</b>
@@ -381,7 +382,7 @@ function kpisHtml(all, m, canEdit) {
   return `<div class="ob-kpis">
     ${k(m.filtered ? `${m.items.length}<small>/${all.items.length}</small>` : all.items.length, 'مبادرة')}
     ${k(m.decisions.length, 'ينتظر قراراً', m.decisions.length ? 'decision' : '')}
-    ${k(m.late, 'متأخرة الوقوف', m.late ? 'danger' : '')}
+    ${k(m.late, 'متأخرة عن خطتها', m.late ? 'danger' : '')}
     ${k(all.overWip.length, 'تجاوز حدّ العمل', all.overWip.length ? 'danger' : '')}
     ${est ? `<div class="ob-kpi est"><b class="tnum">${est}</b><span>محطتها مقدّرة</span>
       ${canEdit ? '<button class="btn sm primary" id="ob-classify">صنّف المحطات</button>' : ''}</div>` : ''}
@@ -469,7 +470,7 @@ function rowHtml(it, mode, level) {
   const where = level.type === 'all' ? it.council?.name_ar : (it.portfolio?.name_ar || it.concept?.name || '');
   const meta = mode === 'decision'
     ? `<span class="ob-row-q">${escapeText(it.decision)}</span><span class="ob-row-n tnum">${daysAr(it.decisionDays)}</span>`
-    : `<span class="ob-row-q">${escapeText(stageLabel(it.stage))}${it.estimated ? ' (مقدّرة)' : ''}</span><span class="ob-row-n tnum ${ageBand(it.days)}">${daysAr(it.days)}</span>`;
+    : `<span class="ob-row-q">${escapeText(stageLabel(it.stage))}${it.estimated ? ' (مقدّرة)' : ''}</span><span class="ob-row-n tnum ${planBand(it)}">${daysAr(it.days)}</span>`;
   return `<button class="ob-row" data-item="${escapeAttr(it.id)}">
     <span class="ob-row-name">${escapeText(it.name)}</span>
     <span class="ob-row-where">${escapeText(where || '')}${it.raw?.orbit_owner ? ` · ${escapeText(it.raw.orbit_owner)}` : ''}</span>${meta}</button>`;
@@ -545,7 +546,7 @@ function openCard(it, store, router, refresh) {
       </header>
       <div class="ob-card-facts">
         <div><span>المحطة</span><b>${escapeText(stageLabel(it.stage))}${it.estimated ? ' <em>مقدّرة</em>' : ''}</b></div>
-        <div><span>أيام الوقوف</span><b class="tnum ${ageBand(it.days)}">${it.days}</b></div>
+        <div><span>أيام الوقوف</span><b class="tnum ${planBand(it)}">${it.days}</b></div>
         <div><span>الأهمية</span><b>${ORBIT.importance[it.importance]}</b></div>
         ${store.ownersEnabled ? `<div><span>المسؤول</span><b class="ob-owner">${escapeText(it.raw?.orbit_owner || '—')}</b></div>` : ''}
       </div>

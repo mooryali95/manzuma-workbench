@@ -25,6 +25,7 @@ import { renderPortfolioDetail } from './views/portfolio.js';
 import { renderItem, renderConcept } from './views/item.js';
 import { openQuickCreate } from './components/quick-create.js';
 import { renderStructure } from './views/structure.js';
+import { renderRoadmap } from './views/roadmap.js';
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
@@ -113,7 +114,7 @@ class Router {
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
                        workbench:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
-    const itemView = ['item', 'project', 'structure', 'concept'].includes(view);
+    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap'].includes(view);
     if (auth && ((VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view]))
         || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')))) {
       const fallback = auth.firstAllowedView();
@@ -170,6 +171,9 @@ class Router {
         break;
       case 'structure':
         renderStructure(this.appRoot, store, this, params);
+        break;
+      case 'roadmap':   /* v6.38: جانت المحفظة الشامل */
+        renderRoadmap(this.appRoot, store, this, params);
         break;
       case 'workbench':
         renderWorkbench(this.appRoot, store, this, params);

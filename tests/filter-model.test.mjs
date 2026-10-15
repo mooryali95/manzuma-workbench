@@ -27,8 +27,11 @@ test('فلتر المدار: المجموعات «أو» داخلها و«و» �
   assert.ok(!p(it({ importance: 1 })));
   assert.ok(!p(it({ stage: 'execute' })));
   const late = orbitPredicate({ q: '', sets: {}, flags: { late: true } });
-  assert.ok(late(it({ days: 40 })));
-  assert.ok(!late(it({ days: 40, decision: 'اعتماد' })), 'ما ينتظر قراراً ليس متأخر وقوف');
+  assert.ok(late(it({ planHealth: 'late' })));
+  assert.ok(late(it({ criticalLate: 2 })), 'مهام حرجة متأخرة في الخطة');
+  assert.ok(!late(it({ days: 40 })), 'طول الوقوف وحده ليس تأخراً (v6.38)');
+  assert.ok(!late(it({ planId: null, planHealth: 'late', days: 90 })), 'بلا خطة: لا حكم بالتأخير');
+  assert.ok(!late(it({ planHealth: 'late', decision: 'اعتماد' })), 'ما ينتظر قراراً ليس متأخراً');
   assert.ok(orbitPredicate({ q: 'اعتماد', sets: {}, flags: {} })(it({ decision: 'اعتماد الميزانية' })));
   assert.ok(orbitPredicate({ q: '', sets: { brand: ['_none'] }, flags: {} })(it({})));
   assert.ok(!orbitPredicate({ q: '', sets: {}, flags: { noPlan: true } })(it({})));

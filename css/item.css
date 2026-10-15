@@ -233,3 +233,77 @@ a.sx-row:hover{ background:#FBF8EF; }
   .it-path li + li::before{ inset-inline-start:16px; inset-inline-end:16px; top:0; bottom:auto; border-inline-start:0; border-top:1px solid var(--line); }
   .it-path a, .it-path li.is-here{ grid-template-columns:90px 1fr; align-items:center; width:100%; }
 }
+
+/* ═══ v6.38: الخطة الشاملة (جانت المحفظة) ═══ */
+.rm-kpis{ display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:6px; }
+.rm-kpi{ background:var(--surface, #fff); border:1px solid var(--line); border-radius:var(--r-md); padding:12px 16px; box-shadow:var(--shadow-1); display:grid; gap:2px; }
+.rm-kpi b{ font-size:24px; font-weight:800; color:var(--ink-1); }
+.rm-kpi span{ font-size:var(--fs-sm); color:var(--ink-3); }
+.rm-kpi.good b{ color:var(--brand-green); } .rm-kpi.bad b{ color:var(--danger); } .rm-kpi.muted b{ color:var(--ink-3); }
+.rm-zoom{ width:auto; }
+
+.rm-wrap{ --nw:300px; overflow:auto; max-height:calc(100vh - 260px); border:1px solid var(--line); border-radius:var(--r-lg);
+  background:var(--surface, #fff); box-shadow:var(--shadow-2); }
+.rm-wrap:focus-visible{ outline:2px solid var(--brand-gold); outline-offset:2px; }
+.rm-grid{ position:relative; width:calc(var(--nw) + var(--tw)); min-width:100%; }
+.rm-head, .rm-row{ display:flex; }
+.rm-head{ position:sticky; top:0; z-index:4; background:linear-gradient(135deg, var(--brand-green-deep), var(--brand-green)); }
+.rm-name{ flex:none; width:var(--nw); position:sticky; inset-inline-start:0; z-index:3; display:flex; align-items:center; gap:6px;
+  padding:0 10px; padding-inline-start:calc(10px + var(--d, 0) * 18px); background:var(--surface, #fff); border-inline-end:1px solid var(--line-strong); min-height:38px; }
+.rm-corner{ background:transparent; color:var(--brand-gold-bright); font-weight:800; font-size:var(--fs-sm); border-inline-end-color:rgba(255,255,255,.15); }
+.rm-head .rm-name{ background:var(--brand-green-deep); }
+.rm-track{ flex:none; width:var(--tw); position:relative; min-height:38px; }
+.rm-axis{ height:44px; }
+.rm-tick{ position:absolute; top:0; bottom:0; display:flex; align-items:center; padding-inline-start:8px; font-size:11px; font-weight:700;
+  color:rgba(246,241,227,.85); border-inline-start:1px solid rgba(255,255,255,.14); white-space:nowrap; }
+.rm-today-lbl{ position:absolute; bottom:3px; transform:translateX(50%); font-size:10px; font-weight:800; background:var(--danger); color:#fff; border-radius:var(--r-pill); padding:1px 8px; }
+.rm-row{ border-top:1px solid var(--line); }
+.rm-row:hover .rm-name, .rm-row:hover .rm-track{ background:#FBF8EF; }
+.rm-gl{ position:absolute; top:0; bottom:0; border-inline-start:1px solid var(--line); }
+.rm-tog{ width:20px; flex:none; border:0; background:none; cursor:pointer; color:var(--ink-3); font-size:12px; padding:0; }
+.rm-ic{ flex:none; font-size:13px; }
+.rm-nm{ flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--ink-1); text-decoration:none; font-size:var(--fs-md); }
+a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
+.rm-pct{ font-size:11px; color:var(--ink-3); }
+.lv-concept .rm-name, .lv-concept .rm-track{ background:#FBF5E4; }
+.lv-concept .rm-nm{ font-weight:800; font-size:var(--fs-lg); }
+.lv-product .rm-nm{ font-weight:700; }
+.lv-loose .rm-nm{ color:var(--ink-3); font-style:italic; }
+
+/* الأشرطة */
+.rm-bar{ position:absolute; top:50%; transform:translateY(-50%); border-radius:6px; overflow:hidden; }
+.rm-c{ height:8px; border-radius:2px; background:var(--brand-gold); top:50%; overflow:visible; }
+.rm-c::before, .rm-c::after{ content:''; position:absolute; top:0; width:3px; height:14px; background:var(--brand-gold-deep); }
+.rm-c::before{ inset-inline-start:0; } .rm-c::after{ inset-inline-end:0; }
+.rm-p{ height:12px; background:rgba(22,58,44,.18); }
+.rm-p .rm-fill{ background:var(--brand-green); }
+.rm-w{ height:22px; background:var(--hb, #E7E2D3); box-shadow:inset 0 0 0 1px rgba(0,0,0,.06); }
+.rm-fill{ position:absolute; inset-block:0; inset-inline-start:0; background:var(--hf, #8E8676); }
+.rm-plan{ position:absolute; top:-2px; bottom:-2px; width:2px; background:var(--ink-1); opacity:.55; }
+.rm-lbl{ position:absolute; inset-inline-end:6px; top:50%; transform:translateY(-50%); font-size:10.5px; font-weight:800; color:var(--ink-1); mix-blend-mode:multiply; }
+.h-on_track{ --hb:#D8EBDD; --hf:#2F7D4F; }
+.h-at_risk{ --hb:#F8E8C6; --hf:#C08A1E; }
+.h-late{ --hb:#F7D6CF; --hf:#B4412B; }
+.h-done{ --hb:#2F7D4F; --hf:#2F7D4F; }
+.h-done .rm-lbl{ color:#fff; mix-blend-mode:normal; }
+.rm-ms{ position:absolute; top:50%; width:11px; height:11px; transform:translate(50%, -50%) rotate(45deg); background:var(--brand-gold-bright);
+  border:1.5px solid var(--brand-green-deep); z-index:1; }
+.rm-ms.done{ background:var(--brand-green); }
+.rm-noplan{ position:absolute; inset-inline-start:10px; top:50%; transform:translateY(-50%); font-size:11px; color:var(--ink-3);
+  border:1px dashed var(--line-vstrong); border-radius:var(--r-pill); padding:2px 10px; background:var(--surface, #fff); }
+.rm-today{ position:absolute; top:44px; bottom:0; width:0; border-inline-start:2px dashed var(--danger); z-index:2; pointer-events:none; transform:translateX(50%); }
+
+.rm-legend{ display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:12px; font-size:var(--fs-sm); color:var(--ink-3); }
+.rm-legend span{ display:inline-flex; align-items:center; gap:6px; }
+.rm-legend .lg{ width:22px; height:10px; border-radius:3px; background:var(--hf); }
+.rm-legend .lg-plan{ width:2px; height:14px; background:var(--ink-1); opacity:.55; }
+.rm-legend .lg-ms{ width:9px; height:9px; transform:rotate(45deg); background:var(--brand-gold-bright); border:1.5px solid var(--brand-green-deep); }
+.rm-legend .lg-c{ width:22px; height:5px; background:var(--brand-gold); }
+.rm-legend .lg-today{ width:0; height:14px; border-inline-start:2px dashed var(--danger); }
+
+@media (max-width: 720px){ .rm-wrap{ --nw:170px; } .rm-nm{ font-size:var(--fs-sm); } .lv-concept .rm-nm{ font-size:var(--fs-md); } }
+@media print{
+  .app-header, .sx-actions, .rm-bar-ctl, .shell-footer, .mobile-nav{ display:none !important; }
+  .rm-wrap{ max-height:none; overflow:visible; box-shadow:none; }
+  .rm-head{ position:static; }
+}

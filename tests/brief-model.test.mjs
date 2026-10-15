@@ -12,7 +12,7 @@ const it = (o) => ({ id: 'i1', name: 'منصة الولاء', council, stage: 'e
 const m = {
   items: [
     it({ id: 'i1', raw: { orbit_stage_at: ago(2) } }),
-    it({ id: 'i2', name: 'بوابة الموردين', days: 40 }),
+    it({ id: 'i2', name: 'بوابة الموردين', days: 40, planId: 'p2', planHealth: 'late' }),   /* v6.38: متأخر عن خطته */
     it({ id: 'i3', name: 'تطبيق العملاء', decision: 'اعتماد الميزانية', decisionDays: 5 }),
     it({ id: 'i4', name: 'مكتمل', stage: 'deliver', days: 90 })
   ],
@@ -36,7 +36,7 @@ test('الموجز يحصر القرارات بمبادرات المستوى و�
   assert.equal(b.decided[0].council, 'مهر');
 });
 
-test('المتوقف: متأخر الوقوف بلا قرار منتظر ولا في المحطة الأخيرة', () => {
+test('المتوقف: متأخر عن خطته فقط (بلا خطة لا حكم)، بلا قرار منتظر ولا في المحطة الأخيرة', () => {
   const b = buildBrief({ m, decisions, now: NOW });
   assert.deepEqual(b.stalled.map(i => i.id), ['i2']);
   assert.equal(b.counts.waiting, 1);
