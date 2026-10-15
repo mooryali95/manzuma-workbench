@@ -6,8 +6,10 @@
 
 import { openForm, confirm as confirmDialog } from './modal.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
+import { offerUndoDelete } from './undo.js';
 import { conceptContents, conceptSummary, reshapePlan } from '../concept-model.js';
 import { escapeText as esc } from '../utils.js';
+import { gearHtml } from './gear.js';
 
 const UNCAT = 'uncat';
 const pfName = (store, id) => (store.state.portfolios || []).find(p => String(p.id) === String(id))?.name_ar || 'غير مصنف';
@@ -136,7 +138,7 @@ export function deleteConceptSafely(store, concept, done) {
       title: `حذف «${concept.name}»`,
       message: `المفهوم فارغ: لا منتجات ولا أعمال فيه.${c.formations.length ? `\nتشكيلاته (${c.formations.length}) تُخفى معه.` : ''}\n${store.trashNote}`,
       confirmLabel: 'حذف المفهوم', danger: true,
-      onConfirm: async () => { try { await remove(false); toastSuccess(`حُذف «${concept.name}»`); done?.('gone'); } catch (e) { fail('الحذف')(e); } }
+      onConfirm: async () => { try { await remove(false); offerUndoDelete(store, 'concepts', concept.id, concept.name, () => done?.()); done?.('gone'); } catch (e) { fail('الحذف')(e); } }
     });
     return;
   }
@@ -168,20 +170,24 @@ export function deleteConceptSafely(store, concept, done) {
           for (const x of reshapePlan(store.full, concept.id, d.target)) await store.actUpdate(x.table, x.id, x.patch);
           await remove(false);
           toastSuccess(`نُقل المحتوى وحُذف «${concept.name}»`);
-        } else { await remove(true); toastSuccess(`حُذف «${concept.name}» ومحتواه`); }
+        } else { await remove(true); offerUndoDelete(store, 'concepts', concept.id, concept.name, () => done?.()); }
         done?.('gone');
       } catch (e) { fail('الحذف')(e); }
     }
   });
 }
 
-/* ─── v6.48: أزرار المفهوم الظاهرة على بطاقته ─── */
-export function conceptActsHtml(label, store) {
-  const b = (a, ic, tx, cls = '') => `<button type="button" class="cc-act${cls}" data-ca="${a}" title="${tx}" aria-label="${tx} «${esc(label)}»">${ic}<span>${tx}</span></button>`;
-  return `<div class="cc-acts" role="group" aria-label="إدارة ${esc(label)}">
-    ${b('edit', '✎', 'تعديل')}${b('move', '🗂', 'نقل')}${b('reshape', '⇄', 'تشكيل')}
-    ${store?.conceptArchiveEnabled ? b('archive', '🗄', 'أرشفة') : ''}${b('delete', '🗑', 'حذف', ' danger')}
-  </div>`;
+/* ─── v6.48: ⚙ المفهوم: كل أفعاله في قائمة واحدة، والحذف آخرها ─── */
+export function conceptGearHtml(concept, store, { open = true, edit = true } = {}) {
+  return gearHtml([
+    open && { a: 'open', icon: '↗', label: 'فتح المفهوم' },
+    edit && { a: 'edit', icon: '✎', label: 'تعديل الاسم والوصف' },
+    { a: 'move', icon: '🗂', label: 'نقل إلى محفظة أخرى…' },
+    { a: 'reshape', icon: '⇄', label: 'إعادة التشكيل…', hint: 'نقل محتواه أو بعضه إلى مفهوم آخر' },
+    store?.conceptArchiveEnabled && !concept.archived_at && { a: 'archive', icon: '🗄', label: 'أرشفة' },
+    { sep: true },
+    { a: 'delete', icon: '🗑', label: 'حذف…', danger: true }
+  ], concept.name, { id: concept.id, k: 'concept' });
 }
 
 /* ─── قائمة ⋯ لبطاقة المفهوم ─── */

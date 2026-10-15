@@ -11,6 +11,10 @@ let onConfirm = null, onCancel = null;
 let dirty = false;            /* v6.7: حماية ما كُتب من الإغلاق العرضي */
 let isDanger = false;         /* v6.7: Enter لا يؤكد فعلاً خطراً */
 let returnFocus = null;       /* v6.7: يعود التركيز لما فتح النافذة */
+let initial = null;           /* v6.48: قيم النموذج عند فتحه (نماذج التعديل) */
+let discardArmed = false, discardTimer = null;
+const sameData = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const isDirty = () => dirty && (!initial || !sameData(collectFormData(), initial));
 
 function ensure() {
   if (modalEl) return;
@@ -36,15 +40,33 @@ function ensure() {
   document.body.appendChild(modalEl);
 
   /* نقرة خارج النافذة أو Esc لا تُضيّع ما كُتب: تنبيه بدل الإغلاق */
+  /* v6.48: «إلغاء» مع تعديلات غير محفوظة يطلب تأكيداً في مكانه (ضغطة ثانية «تجاهل التعديلات») */
+  const cancelBtn = () => modalEl.querySelector('#modal-cancel');
+  const disarm = () => { discardArmed = false; clearTimeout(discardTimer); const b = cancelBtn(); if (b?.dataset.label) { b.textContent = b.dataset.label; b.classList.remove('confirm-discard'); } };
+  const armDiscard = () => {
+    const b = cancelBtn();
+    discardArmed = true;
+    b.dataset.label = b.dataset.label || b.textContent;
+    b.textContent = 'تجاهل التعديلات؟';
+    b.classList.add('confirm-discard');
+    b.focus();
+    clearTimeout(discardTimer);
+    discardTimer = setTimeout(disarm, 5000);
+  };
   const softClose = () => {
-    if (!dirty) return close();
+    if (!isDirty()) return close();
     modalEl.classList.remove('shake'); void modalEl.offsetWidth;
     modalEl.classList.add('shake');
-    toastInfo('لديك تعديلات غير محفوظة. اضغط «إلغاء» لتجاهلها');
+    if (!discardArmed) armDiscard();
+    toastInfo('لديك تعديلات غير محفوظة. اضغط «تجاهل التعديلات» لإغلاقها دون حفظ');
   };
   backdropEl.addEventListener('click', softClose);
-  modalEl.addEventListener('input', () => { dirty = true; });
-  modalEl.querySelector('#modal-cancel').addEventListener('click', () => close());
+  modalEl.addEventListener('input', () => { dirty = true; if (discardArmed) disarm(); });
+  modalEl.addEventListener('change', () => { dirty = true; });
+  cancelBtn().addEventListener('click', () => {
+    if (!discardArmed && isDirty()) { armDiscard(); return; }
+    disarm(); close();
+  });
   modalEl.querySelector('#modal-confirm').addEventListener('click', async () => {
     const btn = modalEl.querySelector('#modal-confirm');
     if (btn.dataset.busy === '1') return;            /* منع الإرسال المزدوج */
@@ -65,6 +87,8 @@ function ensure() {
 
     if (onConfirm) {
       const result = collectFormData();
+      /* v6.48: نموذج تعديل بلا تغيير: لا كتابة ولا سجل */
+      if (initial && sameData(result, initial)) { toastInfo('لا تغييرات للحفظ'); close(); return; }
       btn.dataset.busy = '1';
       const oldLabel = btn.textContent;
       btn.textContent = 'جارٍ الحفظ…';
@@ -129,6 +153,10 @@ export function close() {
   onConfirm = null;
   onCancel  = null;
   dirty = false;
+  initial = null;
+  discardArmed = false; clearTimeout(discardTimer);
+  const cbn = modalEl.querySelector('#modal-cancel');
+  if (cbn?.dataset.label) { cbn.textContent = cbn.dataset.label; delete cbn.dataset.label; cbn.classList.remove('confirm-discard'); }
   if (cb) cb();
   if (returnFocus?.isConnected) returnFocus.focus();
   returnFocus = null;
@@ -148,7 +176,7 @@ function openShell() {
  *
  * fields: [{ name, label, type?, value?, options?, placeholder?, required? }]
  */
-export function openForm({ title='إضافة', fields=[], confirm, cancel, confirmLabel='حفظ', cancelLabel='إلغاء', intro='', danger=false }) {
+export function openForm({ title='إضافة', fields=[], confirm, cancel, confirmLabel='حفظ', cancelLabel='إلغاء', intro='', danger=false, edit=false }) {
   ensure();
   modalEl.querySelector('#modal-title').textContent = title;
   const cbtn = modalEl.querySelector('#modal-confirm');
@@ -208,6 +236,8 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
   isDanger = !!danger;
 
   openShell();
+  /* v6.48: نموذج التعديل يعرف قيمه الأولى: «لا تغييرات» بدل حفظ فارغ، وتأكيد قبل تجاهل ما تغيّر */
+  initial = edit ? collectFormData() : null;
   setTimeout(() => {
     const first = body.querySelector('[data-name]');
     if (first) first.focus();

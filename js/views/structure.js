@@ -14,7 +14,8 @@ import { openStructure } from '../components/structure.js';
 import { openQuickCreate } from '../components/quick-create.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { openEditItemModal, deleteItem, openEditConceptModal } from './portfolio.js';
-import { runConceptAction } from '../components/concept-actions.js';
+import { runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
+import { gearHtml, wireGears } from '../components/gear.js';
 
 const ADD_LABEL = { concept: 'مفهوم جديد', product: 'منتج جديد', initiative: 'مبادرة جديدة', project: 'مشروع جديد' };
 const TABS = [
@@ -41,7 +42,7 @@ export function renderStructure(root, store, router, params = {}) {
     <section class="sx-hero">
       <div>
         <h2 class="sx-h">الهيكل</h2>
-        <p class="sx-sub">مفهوم ← منتج ← مبادرة (عميل محتمل) أو مشروع (عميل متعاقد). اضغط أي صف لفتح صفحته، و✎ أو 🗑 في آخره للتعديل والحذف.</p>
+        <p class="sx-sub">مفهوم ← منتج ← مبادرة (عميل محتمل) أو مشروع (عميل متعاقد). اضغط أي صف لفتح صفحته، و⚙ في آخره للتعديل والحذف وغيرهما.</p>
       </div>
       <div class="sx-actions">
         ${canWrite ? '<button class="btn" type="button" data-a="fix">🧭 ضبط الهيكلة والعملاء</button>' : ''}
@@ -69,7 +70,7 @@ export function renderStructure(root, store, router, params = {}) {
 
   const body = root.querySelector('.sx-body');
   body.innerHTML = (canWrite ? `<div class="it-toolbar"><button class="btn primary sm" type="button" data-a="add">＋ ${ADD_LABEL[tab]}</button></div>` : '')
-    + (tab === 'concept' ? conceptsHtml(store, q, portfolioId, canWrite) : rowsHtml(structureRows(st, { kind: tab, conceptId, portfolioId, q, pctOf }), tab, false, canWrite));
+    + (tab === 'concept' ? conceptsHtml(store, q, portfolioId, canWrite) : rowsHtml(structureRows(st, { kind: tab, conceptId, portfolioId, q, pctOf }), tab, false, canWrite, store));
 
   root.querySelector('.sx-tabs').addEventListener('click', (e) => {
     const t = e.target.closest('[data-tab]'); if (t) go({ tab: t.dataset.tab });
@@ -85,43 +86,40 @@ export function renderStructure(root, store, router, params = {}) {
   root.querySelector('.sx-pf')?.addEventListener('change', (e) => go({ pf: e.target.value || undefined, concept: undefined }));
   /* على عناصر الصفحة لا على الحاوية المشتركة (مستمعها يبقى بعد مغادرة الصفحة) */
   const onAct = (e) => {
-    /* v6.48: ✎ و🗑 داخل الصف لا تفتح صفحته */
-    const m = e.target.closest('[data-m]');
-    if (m) {
-      e.preventDefault(); e.stopPropagation();
-      const { m: act, id, k } = m.dataset;
-      if (k === 'concept') {
-        const c = (st.concepts || []).find(x => String(x.id) === id);
-        if (!c) return;
-        if (act === 'edit') openEditConceptModal(store, router, c);
-        else runConceptAction('delete', store, router, c, () => router.refresh());
-        return;
-      }
-      const tb = KIND[k]?.table;
-      const row = (st[tb] || []).find(x => String(x.id) === id);
-      if (!row) return;
-      const item = { ...row, _kind: k };
-      if (act === 'edit') openEditItemModal(store, router, item);
-      else deleteItem(store, router, item);
-      return;
-    }
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'fix') openStructure(store, { onChange: () => router.refresh() });
     else if (a === 'clear') go({ concept: undefined });
     else if (a === 'add') openQuickCreate(store, router, { level: tab, ...(tab === 'product' && conceptId ? { parentId: conceptId } : conceptId ? { conceptId } : {}) });
   };
   for (const el of root.querySelectorAll('.sx-hero, .sx-bar, .sx-body')) el.addEventListener('click', onAct);
-  body.addEventListener('keydown', (e) => {
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('[data-m]')) { e.preventDefault(); e.target.closest('[data-m]').click(); }
+  wireGears(body, (act, { id, k }) => {
+    if (k === 'concept') {
+      const c = (st.concepts || []).find(x => String(x.id) === id);
+      if (!c) return;
+      if (act === 'edit') openEditConceptModal(store, router, c);
+      else runConceptAction(act, store, router, c, () => router.refresh());
+      return;
+    }
+    const row = (st[KIND[k]?.table] || []).find(x => String(x.id) === id);
+    if (!row) return;
+    const item = { ...row, _kind: k };
+    if (act === 'open') router.navigate('item', { id });
+    else if (act === 'edit') openEditItemModal(store, router, item);
+    else if (act === 'delete') deleteItem(store, router, item);
   });
 }
 
-/* ✎ و🗑 في آخر الصف أو البطاقة (أزرار داخل رابط: role=button، والنقر يُعترض في onAct) */
-const actsHtml = (k, id, name) => `<span class="sx-acts" role="cell">
-  <span class="pf-act" role="button" tabindex="0" data-m="edit" data-k="${k}" data-id="${attr(id)}" title="تعديل" aria-label="تعديل «${attr(name)}»">✎</span>
-  <span class="pf-act danger" role="button" tabindex="0" data-m="del" data-k="${k}" data-id="${attr(id)}" title="حذف" aria-label="حذف «${attr(name)}»">🗑</span></span>`;
+/* v6.48: ⚙ في آخر الصف أو البطاقة يجمع أفعال العنصر (داخل رابط: النقر يُعترض في wireGears) */
+const actsHtml = (k, id, name, store) => `<span class="sx-acts" role="cell">${k === 'concept'
+  ? conceptGearHtml({ id, name }, store, { open: false })
+  : gearHtml([
+      { a: 'open', icon: '↗', label: 'فتح الصفحة' },
+      { a: 'edit', icon: '✎', label: 'تعديل…' },
+      { sep: true },
+      { a: 'delete', icon: '🗑', label: 'حذف…', danger: true }
+    ], name, { id, k })}</span>`;
 
-function rowsHtml(rows, kind, canAdd, canWrite = false) {
+function rowsHtml(rows, kind, canAdd, canWrite = false, store = null) {
   const K = KIND[kind];
   if (!rows.length) return `<div class="it-empty">لا ${K.plural} هنا${canAdd ? '' : ''}.</div>`;
   const isProduct = kind === 'product';
@@ -142,7 +140,7 @@ function rowsHtml(rows, kind, canAdd, canWrite = false) {
       <span role="cell">${isProduct ? `<span class="tnum">${r.children}</span>` : r.client ? `${esc(r.client)} <small>${esc(r.clientStatus)}</small>` : '<span class="it-muted">—</span>'}</span>
       <span role="cell">${r.owner ? esc(r.owner) : '<span class="it-muted">—</span>'}</span>
       <span role="cell" class="sx-pct tnum">${r.pct === null ? '<span class="it-muted">—</span>' : `<span class="bt-pbar"><i style="width:${r.pct}%"></i></span> ${r.pct}%`}</span>
-      ${canWrite ? actsHtml(kind, r.id, r.name) : ''}
+      ${canWrite ? actsHtml(kind, r.id, r.name, store) : ''}
     </a>`).join('')}
   </div>`;
 }
@@ -162,7 +160,7 @@ function conceptsHtml(store, q, portfolioId = '', canWrite = false) {
     const works = [...live(st.initiatives), ...live(st.projects)].filter(w => String(w.parent_id) === String(c.id));
     const r = roll.get('concept:' + c.id);
     return `<a class="sx-card" href="#concept?id=${attr(c.id)}">
-      <span class="sx-card-h">💡 ${esc(c.name)}${canWrite ? actsHtml('concept', String(c.id), c.name) : ''}</span>
+      <span class="sx-card-h">💡 ${esc(c.name)}${canWrite ? actsHtml('concept', String(c.id), c.name, store) : ''}</span>
       <span class="sx-card-m"><span><b class="tnum">${prods.length}</b> منتج</span><span><b class="tnum">${works.filter(w => w.entity_type === 'مشروع').length}</b> مشروع</span><span><b class="tnum">${works.filter(w => w.entity_type === 'مبادرة').length}</b> مبادرة</span></span>
       <span class="sx-card-p">${r ? `<span class="bt-pbar"><i style="width:${r.pct}%"></i></span> <span class="tnum">${r.pct}%</span>` : '<span class="it-muted">لا خطط بعد</span>'}</span>
     </a>`;

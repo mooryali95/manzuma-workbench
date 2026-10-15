@@ -72,3 +72,28 @@ export const toastInfo    = (m) => toast(m, 'info');
 /* v5.3: مساعد موحّد لأخطاء العمليات — رسالة عربية متسقة + سياق اختياري */
 export const toastFail = (context, err) =>
   toast(`تعذّر ${context}${err?.message ? ': ' + friendlyError(err.message) : ''}`, 'danger', 4500);
+
+/* v6.48: إشعار بزر «تراجع» (أفضل من سؤال إضافي للفعل القابل للعكس). يبقى 8 ثوانٍ، ويتوقف عدّه عند المرور عليه */
+export function toastUndo(message, onUndo, { ms = 8000, label = 'تراجع' } = {}) {
+  const c = ensureContainer();
+  const t = document.createElement('div');
+  t.className = 'toast success toast-undo';
+  t.innerHTML = '<span class="tu-msg"></span><button type="button" class="tu-btn"></button>';
+  t.querySelector('.tu-msg').textContent = message;
+  const btn = t.querySelector('.tu-btn');
+  btn.textContent = '↶ ' + label;
+  c.appendChild(t);
+  let timer, done = false;
+  const out = () => { if (done) return; done = true; clearTimeout(timer); t.style.animation = 'toast-out 0.25s ease forwards'; setTimeout(() => t.remove(), 300); };
+  const arm = () => { clearTimeout(timer); timer = setTimeout(out, ms); };
+  t.addEventListener('mouseenter', () => clearTimeout(timer));
+  t.addEventListener('mouseleave', arm);
+  btn.addEventListener('click', async () => {
+    if (done) return;
+    btn.disabled = true; btn.textContent = 'جارٍ التراجع…';
+    try { await onUndo(); out(); toast('تم التراجع', 'info', 2000); }
+    catch (e) { btn.disabled = false; btn.textContent = '↶ ' + label; toast('تعذّر التراجع: ' + friendlyError(e?.message || e), 'danger', 4000); }
+  });
+  arm();
+  return t;
+}

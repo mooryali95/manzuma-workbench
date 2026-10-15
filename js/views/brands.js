@@ -9,7 +9,8 @@
 
 import { LEVEL, pathOf, nodeLabel, isUnder, taskKey, brandInitiativeName, canNest } from '../tasks-model.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
-import { toastSuccess, toastFail } from '../components/toast.js';
+import { gearHtml, wireGears } from '../components/gear.js';
+import { toastSuccess, toastFail, toastUndo } from '../components/toast.js';
 import { uid } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
@@ -130,8 +131,12 @@ export function renderBrands(root, store, router, params = {}) {
       <div class="tk-hero-actions">
         ${originNode ? `<a class="btn sm" href="#item?id=${attr(encodeURIComponent(originNode.id))}">📦 صفحة المنتج</a>` : ''}
         <a class="btn sm" href="#tasks?node=${attr(encodeURIComponent('brand:' + b.id))}">مهام البراند (${bTasks.length})</a>
-        ${canWrite ? `<button class="btn sm" id="br-edit">✎ تعديل</button>` : ''}
-        ${canPick ? `<button class="btn sm ghost danger" id="br-drop" title="يُلغى كبراند ولا يُحذف المنتج">✕ إلغاء البراند</button>` : ''}
+        ${canWrite ? gearHtml([
+          { a: 'edit', icon: '✎', label: 'تعديل الاسم واللون' },
+          canPick && { a: 'pick', icon: '☑', label: 'اختيار البراندات…' },
+          canPick && { sep: true },
+          canPick && { a: 'drop', icon: '✕', label: 'إلغاء البراند…', danger: true, hint: 'يُلغى كبراند ولا يُحذف المنتج' }
+        ], b.name, { id: b.id }) : ''}
       </div>
     </section>
 
@@ -256,10 +261,15 @@ export function renderBrands(root, store, router, params = {}) {
   const planBox = root.querySelector('#bx-plan');
   if (b && planBox) renderPlanView(planBox, store, b, { kind: 'brand', onChange: () => router.refresh() });
 
-  root.querySelector('#br-edit')?.addEventListener('click', () => brandForm(store, router, b));
+  const head = root.querySelector('.br-head');
+  if (head) wireGears(head, (a) => {
+    if (a === 'edit') brandForm(store, router, b);
+    else if (a === 'pick') go({ pick: 1 });
+    else if (a === 'drop') dropBrand();
+  });
   /* v6.48: إلغاء البراند من صفحته مباشرة. براند منتج: يُلغى اختياره (يُعاد كما كان بإعادة اختياره).
      براند بلا منتج أصل (قديم): يُحذف إلى المحذوفات */
-  root.querySelector('#br-drop')?.addEventListener('click', () => {
+  function dropBrand() {
     const origin = store.brandOrigin(b.id);
     const fp = store.brandFootprint(b.id);
     const bits = [fp.tagged.length && `${fp.tagged.length} تطبيق أو عنصر موسوم`, fp.plan && 'خطة مربوطة', fp.tasks.length && `${fp.tasks.length} مهمة مفتوحة`].filter(Boolean);
@@ -274,12 +284,16 @@ export function renderBrands(root, store, router, params = {}) {
           if (origin) await store.setProductBrand(origin, false);
           else await store.actRemove('brands', b.id);
           await store.logAudit({ action: 'brand_unchoose', entity_type: 'brand', entity_id: String(b.id), summary_ar: `إلغاء «${b.name}» كبراند` });
-          toastSuccess(`أُلغي «${b.name}» كبراند`);
+          toastUndo(`أُلغي «${b.name}» كبراند`, async () => {
+            if (origin) await store.setProductBrand(origin, true);
+            else { const t = (store.full.trash || []).find(x => x._tb === 'brands' && String(x.id) === String(b.id)); if (t) await store.restoreTrash(t); }
+            router.navigate('brands', { b: b.id });
+          });
           router.navigate('brands', {});
         } catch (err) { if (err.code !== 'PROPOSAL_SUBMITTED') toastFail('إلغاء البراند', err); }
       }
     });
-  });
+  }
 
   root.querySelector('#br-apply')?.addEventListener('click', async () => {
     const entId = root.querySelector('#br-ent').value;
