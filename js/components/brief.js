@@ -7,6 +7,7 @@
 import { buildBrief, briefText } from '../brief-model.js';
 import { buildOrbit, daysAr } from '../orbit-model.js';
 import { dueAr } from '../decisions-model.js';
+import { eventLine } from '../plan-events.js';
 import { escapeText as esc } from '../utils.js';
 import { toastSuccess, toastInfo } from './toast.js';
 
@@ -16,10 +17,16 @@ const fmtDay = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('ar-SA', 
 /* level: { type:'all' } أو مستوى المدار؛ title: اسم المستوى */
 export function openBrief(store, level = { type: 'all' }, title = 'كل المجالس') {
   const m = buildOrbit(store, level);
-  const b = buildBrief({ m, decisions: store.decisions || [], title });
+  let b = buildBrief({ m, decisions: store.decisions || [], title });
   const mm = mount();
   mm.querySelector('#br-title').textContent = 'الموجز الأسبوعي';
   mm.querySelector('.br-body').innerHTML = bodyHtml(b);
+  /* v6.44: تغييرات الخطط تصل بعد الفتح فيُعاد رسم الموجز بها */
+  store.adapter?.listPlanEvents?.(new Date(Date.now() - 8 * 86400000).toISOString(), 1000).then(ev => {
+    if (!ev?.length || !mm.isConnected) return;
+    b = buildBrief({ m, decisions: store.decisions || [], planEvents: ev, title });
+    mm.querySelector('.br-body').innerHTML = bodyHtml(b);
+  }).catch(() => {});
   mm.querySelector('[data-copy]').textContent = '⧉ نسخ';
   mm.querySelector('[data-copy]').onclick = async (e) => {
     try { await navigator.clipboard.writeText(briefText(b)); e.currentTarget.textContent = '✓ نُسخ'; toastSuccess('نُسخ الموجز، الصقه في رسالة أو بريد'); }
@@ -51,7 +58,8 @@ function bodyHtml(b) {
     sec('متأخرة عن خطتها', c.stalled, b.stalled.map(r => li(esc(r.name), esc(r.council?.name_ar || ''), r.criticalLate ? `${r.criticalLate} حرجة` : '')), 'late'),
     sec('قرارات الأسبوع', c.decided, b.decided.map(r => li(esc(r.outcome), at(r) + (r.action ? ` · تكليف: ${esc(r.action)}` : ''))), 'good', b.decidedMore),
     sec('تستحق خلال أيام', c.soon, b.soon.map(r => li(esc(r.action), [r.action_owner && esc(r.action_owner), at(r)].filter(Boolean).join(' · '), esc(dueAr(r))))),
-    sec('تكليفات أُنجزت', c.done, b.done.map(r => li(esc(r.action), [r.action_owner && esc(r.action_owner), at(r)].filter(Boolean).join(' · '))), 'good')
+    sec('تكليفات أُنجزت', c.done, b.done.map(r => li(esc(r.action), [r.action_owner && esc(r.action_owner), at(r)].filter(Boolean).join(' · '))), 'good'),
+    sec('ما تغيّر في الخطط', c.planChanged || 0, (b.planned || []).map(r => li(esc(r.name), r.last.map(e => esc(eventLine(e))).join('<br>'), `${r.count} تغيير`)), '', b.plannedMore)
   ].join('');
 
   return `

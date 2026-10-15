@@ -68,11 +68,13 @@ async function writeLog(kind: Kind, status: string, count: number, detail: strin
 /* صفوف الموجز بصلاحية الخادم (المالك يرى كل المجالس) */
 async function loadRows() {
   const sel = (t: string) => db.from(t).select("*");
-  const [councils, portfolios, concepts, items, phases, decisions, stages] = await Promise.all([
+  const since = new Date(Date.now() - 31 * 86400000).toISOString();
+  const [councils, portfolios, concepts, items, phases, decisions, stages, planEvents] = await Promise.all([
     sel("wb_councils"), sel("wb_portfolios"), sel("wb_concepts").eq("is_active", true),
     sel("wb_items").eq("is_active", true), sel("wb_project_phases"),
     db.from("wb_decisions").select("*").order("decided_at", { ascending: false }).limit(1000),
     sel("wb_orbit_stages"),
+    db.from("wb_plan_events").select("plan_id,at,by,kind,task_name,label,from_txt,to_txt,via").gte("at", since).order("at", { ascending: false }).limit(2000),
   ]);
   const bad = [portfolios, concepts, items, phases].find((r) => r.error);
   if (bad) throw new Error("تعذّر تحميل البيانات: " + bad.error!.message);
@@ -81,6 +83,7 @@ async function loadRows() {
     items: items.data || [], project_phases: phases.data || [],
     decisions: decisions.error ? [] : decisions.data || [],
     orbit_stages: stages.error ? [] : stages.data || [],
+    plan_events: planEvents.error ? [] : planEvents.data || [],   /* قبل ترحيل v6.43: بلا قسم الخطط */
   };
 }
 
