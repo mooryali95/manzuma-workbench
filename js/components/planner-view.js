@@ -8,10 +8,18 @@ import { escapeText } from '../utils.js';
 import { rankPlans, HEALTH } from '../plan-pick.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
 import { openPlanEditor } from './plan-editor.js';
+import { openPlannerTab } from '../planner-link.js';
 
 const PLANNER_URL = 'https://planner.sunkvalue.com';
 const PENDING_KEY = 'manzuma.pendingPlans';
 const PENDING_TTL = 7 * 86400000;
+
+/* v6.49: الدخول الموحّد. يُضبط عند الإقلاع بمحوّل يملك plannerTicket() */
+let ssoAdapter = null;
+export function setPlannerSSO(adapter) { ssoAdapter = adapter?.plannerTicket ? adapter : null; }
+function openPlanner(url) {
+  return openPlannerTab(url, ssoAdapter ? () => ssoAdapter.plannerTicket() : null);
+}
 
 /* ─── إنشاء خطة لمشروع مع ربط تلقائي (v6.6) ───────────────────────
    المخطِّط مصدر حقيقة الخطط ولا نكتب في جدوله. لذلك:
@@ -45,7 +53,7 @@ export function createPlanFor(store, item, { kind = 'item' } = {}) {
   list.push({ itemId: String(item.id), name, at: Date.now() });
   writePending(list);
   const qs = `new=1&name=${encodeURIComponent(name)}&ref=manzuma&item=${encodeURIComponent(item.id)}`;
-  window.open(`${PLANNER_URL}#${qs}`, '_blank', 'noopener');
+  openPlanner(`${PLANNER_URL}#${qs}`);
   toastInfo(`أنشئ الخطة في المخطِّط باسم «${name}»، وستُربط ${kind === 'brand' ? 'بالبراند' : 'بالمشروع'} تلقائياً عند عودتك`, 6000);
 }
 
@@ -151,7 +159,7 @@ export async function renderSyncBar(el, store, onSynced) {
 /* ── فتح المخطط في تبويب جديد ── */
 export function openInPlanner(planId) {
   const url = planId ? `${PLANNER_URL}#project=${encodeURIComponent(planId)}` : PLANNER_URL;
-  window.open(url, '_blank', 'noopener');
+  openPlanner(url);
 }
 
 /* ── نافذة ربط خطة بعنصر ── */
