@@ -82,6 +82,9 @@ function pagesIndex() {
   if (hub) pages.push({ kind: 'page', name: 'الأرشيف', sub: 'المفاهيم المؤرشفة', href: '#archive?tab=archived' },
     { kind: 'page', name: 'المحذوفات', sub: 'استعادة ما حُذف خلال 30 أو 90 يوماً', href: '#archive?tab=trash' });
   if (!access || access.canWrite) {
+    /* v6.50: الحذف والتعديل من البحث: «حذف » أو «تعديل » ثم اسم أي محفظة أو مفهوم أو عنصر */
+    pages.push({ kind: 'action', icon: '🗑', name: 'حذف…', sub: 'اكتب اسم المحفظة أو المفهوم أو المشروع', run: () => setQuery('حذف ') },
+      { kind: 'action', icon: '✎', name: 'تعديل…', sub: 'اكتب اسم ما تريد تعديله', run: () => setQuery('تعديل ') });
     pages.push({ kind: 'action', name: 'إضافة جديد', sub: 'مفهوم، منتج، مبادرة، مشروع، مهمة', run: () => document.getElementById('btn-new')?.click() });
     if (hub && see('portfolios')) pages.push({ kind: 'action', name: 'محفظة جديدة', sub: 'من صفحة المحافظ', href: '#portfolios?new=1' });
     if (hub) pages.push({ kind: 'action', name: 'اختر البراندات من المنتجات', sub: 'قائمة اختيار', href: '#brands?pick=1' });
@@ -95,19 +98,19 @@ function buildIndex() {
     const s = store.scopeFor(c.id);
     const sub = `${c.icon || '🏛'} ${c.name_ar}`;
     out.push({ kind:'council', name:c.name_ar, sub:'', council:c.id, go:['tree', {}] });
-    for (const p of s.portfolios || []) out.push({ kind:'portfolio', name:p.name_ar, sub, council:c.id, go:['portfolio', { pf:p.id }] });
+    for (const p of s.portfolios || []) out.push({ kind:'portfolio', name:p.name_ar, sub, council:c.id, go:['portfolio', { pf:p.id }], id:p.id, tb:'portfolios' });
     const conceptPf = new Map();
     for (const k of s.concepts || []) {
       if (k.is_active === false) continue;
       conceptPf.set(String(k.id), k.portfolio_id || 'uncat');
       out.push({ kind:'concept', name:k.name || k.name_ar, sub, council:c.id,
-        go:['concept', { id:k.id }] });   /* v6.41: صفحة المفهوم */
+        go:['concept', { id:k.id }], id:k.id, tb:'concepts' });   /* v6.41: صفحة المفهوم */
     }
     for (const [tb, kind] of [['products','product'], ['initiatives','initiative'], ['projects','project']]) {
       for (const i of s[tb] || []) {
         if (i.is_active === false) continue;
         const go = ['item', { id: i.id }];   /* v6.33: صفحة موحّدة لكل عنصر */
-        out.push({ kind, name:i.name, sub, council:c.id, go });
+        out.push({ kind, name:i.name, sub, council:c.id, go, id:i.id, tb });
       }
     }
   }
@@ -161,7 +164,42 @@ export function openPalette() {
 
 function closePalette() { if (el) el.hidden = true; }
 
+const MODES = [{ key: 'delete', word: 'حذف', icon: '🗑' }, { key: 'edit', word: 'تعديل', icon: '✎' }];
+function modeOf(q) {
+  const t = q.trimStart();
+  for (const m of MODES) if (t === m.word || t.startsWith(m.word + ' ')) return { ...m, rest: t.slice(m.word.length) };
+  return null;
+}
+/* من قائمة الأدوات: يفتح البحث على وضع الحذف أو التعديل */
+export function openManage(mode) {
+  if (!store?.full) return;
+  ensure(); entries = buildIndex();
+  setQuery(mode === 'delete' ? 'حذف ' : 'تعديل ');
+}
+function setQuery(v) {
+  ensure(); el.hidden = false;
+  const input = el.querySelector('.cmdk-input');
+  input.value = v; sel = 0; draw(v);
+  setTimeout(() => { input.focus(); input.setSelectionRange(v.length, v.length); }, 0);
+}
+
 function draw(q) {
+  const mode = (!access || access.canWrite) ? modeOf(q) : null;
+  if (mode) {
+    const nq = norm(mode.rest.trim()), cur = store.councilId;
+    hits = entries.filter(x => x.tb && (!nq || x.key.includes(nq)))
+      .sort((a, b) => ((a.council ?? cur) === cur ? 0 : 1) - ((b.council ?? cur) === cur ? 0 : 1) || a.name.length - b.name.length)
+      .slice(0, 30).map(x => ({ ...x, mode: mode.key }));
+    const list = el.querySelector('.cmdk-list');
+    list.innerHTML = `<div class="cmdk-group">${mode.icon} ${mode.key === 'delete' ? 'اختر ما تريد حذفه (يذهب إلى المحذوفات ويمكن استعادته)' : 'اختر ما تريد تعديله'}</div>` + (hits.length ? hits.map((h, i) => `
+      <div class="cmdk-row k-${h.kind}${mode.key === 'delete' ? ' cmdk-danger' : ''}${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
+        <span class="cmdk-ico">${mode.icon}</span>
+        <span class="cmdk-name">${escapeText(h.name)}</span>
+        <span class="cmdk-kind">${KIND[h.kind].icon} ${KIND[h.kind].label}</span>
+        ${h.sub ? `<span class="cmdk-sub">${escapeText(h.sub)}</span>` : '<span></span>'}
+      </div>`).join('') : '<div class="cmdk-empty">لا نتائج</div>');
+    return;
+  }
   const nq = norm(q.trim());
   const cur = store.councilId;
   let groups = null;
@@ -185,7 +223,7 @@ function draw(q) {
   list.innerHTML = hits.length ? hits.map((h, i) => `
     ${groups?.get(i) ? `<div class="cmdk-group">${escapeText(groups.get(i))}</div>` : ''}
     <div class="cmdk-row k-${h.kind}${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
-      <span class="cmdk-ico">${KIND[h.kind].icon}</span>
+      <span class="cmdk-ico">${h.icon || KIND[h.kind].icon}</span>
       <span class="cmdk-name">${escapeText(h.name)}</span>
       ${h.hint ? `<span class="cmdk-keys">${h.hint.split(' ').map(k => `<kbd>${k}</kbd>`).join('')}</span>` : `<span class="cmdk-kind">${KIND[h.kind].label}</span>`}
       ${h.sub ? `<span class="cmdk-sub">${escapeText(h.sub)}</span>` : '<span></span>'}
@@ -204,10 +242,29 @@ function pick(h) {
   if (!h) return;
   closePalette();
   if (h.run) return h.run();
+  if (h.mode) return manage(h);
   if (h.href) { location.hash = h.href; return; }
   if (h.council) store.setCouncil(h.council);
   const [view, params] = h.go;
   const before = location.hash;
   router.navigate(view, params);
   if (location.hash === before) router.refresh();   /* نفس المسار: أعد الرسم للمجلس الجديد */
+}
+
+/* v6.50: ينفّذ الحذف أو التعديل بنوافذ التأكيد نفسها التي في الصفحات */
+async function manage(h) {
+  if (h.council && h.council !== store.councilId) store.setCouncil(h.council);
+  const done = () => router.refresh();
+  const row = (store.full?.[h.tb] || []).find(r => String(r.id) === String(h.id));
+  if (!row) return;
+  if (h.tb === 'portfolios') {
+    const { deletePortfolio, portfolioForm } = await import('../views/portfolios.js');
+    return h.mode === 'delete' ? deletePortfolio(store, row, done) : portfolioForm(store, row, done);
+  }
+  if (h.tb === 'concepts') {
+    const [{ deleteConceptSafely }, { openEditConceptModal }] = await Promise.all([import('./concept-actions.js'), import('../views/portfolio.js')]);
+    return h.mode === 'delete' ? deleteConceptSafely(store, row, done) : openEditConceptModal(store, router, row);
+  }
+  const { runItemAction } = await import('./item-gear.js');
+  runItemAction(h.mode, store, router, h.tb, h.id);
 }

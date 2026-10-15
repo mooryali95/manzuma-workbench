@@ -35,7 +35,7 @@ import { renderToday } from './views/today.js';
 import { renderBrands } from './views/brands.js';
 import { renderArchive } from './views/archive.js';
 import { renderMatrix } from './views/matrix.js';
-import { initCommandPalette, setPaletteAccess, rememberVisit } from './components/command-palette.js';
+import { initCommandPalette, setPaletteAccess, rememberVisit, openManage } from './components/command-palette.js';
 import { resolvePendingPlans, setPlannerSSO } from './components/planner-view.js';
 import { renderAuditList } from './views/portfolios.js';
 import { AuthManager, ROLE_LABELS, readAuthLink } from './auth.js';
@@ -254,6 +254,10 @@ function renderShellHeader(rootHeader) {
       <div class="tools-menu">
         <button class="btn" id="btn-tools" aria-haspopup="true" aria-expanded="false" aria-label="قائمة الأدوات">⚙ أدوات</button>
         <div class="tools-pop" id="tools-pop" hidden>
+          ${canWrite ? `<button class="tools-item" data-manage="edit">✎ تعديل محفظة أو مفهوم أو مشروع…</button>
+          <button class="tools-item tools-danger" data-manage="delete">🗑 حذف محفظة أو مفهوم أو مشروع…</button>
+          <a class="tools-item" href="#archive?tab=trash">↺ المحذوفات (استعادة)</a>
+          <span class="tools-sep" role="separator"></span>` : ''}
           <button class="tools-item" id="btn-export">⇩ تصدير نسخة احتياطية</button>
           ${canWrite ? '<button class="tools-item" id="btn-import">⇪ استيراد نسخة احتياطية</button>' : ''}
           ${canWrite ? '<button class="tools-item" id="btn-baseline">🎯 تثبيت خط الأساس</button>' : ''}
@@ -288,6 +292,8 @@ function renderShellHeader(rootHeader) {
       if (!pop) return;
       const onBtn  = btn && (e.target === btn || btn.contains(e.target));
       const onItem = pop.contains(e.target);
+      const mg = onItem && e.target.closest('[data-manage]');
+      if (mg) openManage(mg.dataset.manage);
       if (onBtn) {                                   /* نقر الزر: قلب الحالة */
         pop.hidden = !pop.hidden;
         btn.setAttribute('aria-expanded', String(!pop.hidden));

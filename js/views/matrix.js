@@ -11,6 +11,8 @@
 import { buildMatrix, matrixVerdict, cellTasks, arCount, OTHER } from '../matrix-model.js';
 import { pathOf, nodeLabel, isUnder, taskKey, todayISO, LEVEL } from '../tasks-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { itemGearHtml, runItemAction } from '../components/item-gear.js';
+import { wireGears } from '../components/gear.js';
 import { parseFilters, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق التنقل داخل المصفوفة */
 
@@ -222,7 +224,7 @@ function renderGrid(root, store, router, params, council, brand) {
       <tbody>
         ${withPlan.map(r => `
         <tr>
-          <th scope="row" class="mx-rowh"><a href="#tasks?node=${attr(encodeURIComponent(r.key))}">${esc(r.label)}</a>
+          <th scope="row" class="mx-rowh"><span class="mx-rowline"><a href="#tasks?node=${attr(encodeURIComponent(r.key))}">${esc(r.label)}</a>${itemGearHtml(store, r.ref.table, r.ref.id, r.label)}</span>
             <small>${esc(brand ? (councilOf(H, r.key)?.name || '') : r.sub)}</small></th>
           ${m.columns.map(c => cellBtn(r, c)).join('')}
           <td class="mx-meta"><div class="mx-bar"><i style="width:${r.pct}%"></i></div><span class="tnum">${r.pct}%</span></td>
@@ -241,10 +243,11 @@ function renderGrid(root, store, router, params, council, brand) {
     <details class="mx-noplan"${withPlan.length ? '' : ' open'}>
       <summary>${arCount(noPlan.length, ['عنصر', 'عنصران', 'عناصر', 'عنصراً'])}${withPlan.length ? ' بلا خطة مربوطة' : '، ولا خطة مربوطة بعد'}</summary>
       <ul>${noPlan.map(r => `<li><span>${esc(r.label)} <small>${esc(r.sub)}</small></span>
-        ${r.ref.table === 'projects' ? `<a class="tk-act" href="#project?id=${attr(r.ref.id)}">اربط خطة ←</a>` : ''}</li>`).join('')}</ul>
+        <span class="mx-li-acts">${r.ref.table === 'projects' ? `<a class="tk-act" href="#project?id=${attr(r.ref.id)}">اربط خطة ←</a>` : ''}${itemGearHtml(store, r.ref.table, r.ref.id, r.label)}</span></li>`).join('')}</ul>
     </details>` : ''}
     ${!m.rows.length ? '<div class="tk-empty">لا عناصر هنا بعد.</div>' : ''}`;
 
+  wireGears(root, (a, d) => runItemAction(a, store, router, d.tb, d.id));
   root.querySelectorAll('[data-cell]').forEach(b => b.addEventListener('click', () => {
     const v = b.dataset.cell === `${selRow}|${selCol}` ? null : b.dataset.cell;
     router.navigate('matrix', { ...base, ...(v ? { cell: v } : {}) });
