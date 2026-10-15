@@ -671,15 +671,17 @@ function setConn(state, text) {
 
 /* ─── Bootstrap ─────────────────────────────────────────────────── */
 /* ─── v6.32: الإقلاع من النسخة المحفوظة (قراءة فقط) ─── */
-async function tryOffline(appRoot, userId) {
+/* v6.42.1: reason = سبب تعذّر التحميل من الخادم. كان يُخفى خلف «دون اتصال» حتى والشبكة سليمة،
+   فصار يُعرض في الشريط وتُعاد المحاولة تلقائياً حتى يعود الخادم */
+async function tryOffline(appRoot, userId, reason = '') {
   if (BACKEND !== 'supabase') return false;
   const snap = await loadSnapshot();
   if (!snapshotUsable(snap, userId)) return false;
-  try { await offlineBoot(appRoot, snap); return true; }
+  try { await offlineBoot(appRoot, snap, reason); return true; }
   catch (e) { console.error('offline boot failed:', e); return false; }
 }
 
-async function offlineBoot(appRoot, snap) {
+async function offlineBoot(appRoot, snap, reason = '') {
   auth = new OfflineAuth(snap);
   store = new Store(new SnapshotAdapter(snap));
   store.attachAuth(auth);
@@ -697,12 +699,39 @@ async function offlineBoot(appRoot, snap) {
   const bar = document.createElement('div');
   bar.className = 'offline-bar';
   bar.setAttribute('role', 'status');
-  bar.innerHTML = `<b>دون اتصال</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}. التعديل متوقف حتى يعود الاتصال.
-    <button class="btn sm" type="button">⟳ أعد المحاولة</button>`;
+  const serverDown = navigator.onLine;   /* الشبكة سليمة: العطل في التحميل من الخادم لا في الاتصال */
+  if (serverDown) setConn('error', 'تعذّر التحميل · للقراءة');
+  bar.innerHTML = serverDown
+    ? `<b>تعذّر التحميل من الخادم</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}. التعديل متوقف، ونعيد المحاولة تلقائياً.
+       ${reason ? `<code class="offline-reason" dir="ltr">${escape(String(reason).slice(0, 240))}</code>` : ''}
+       <button class="btn sm" type="button">⟳ أعد المحاولة</button>`
+    : `<b>دون اتصال</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}. التعديل متوقف حتى يعود الاتصال.
+       <button class="btn sm" type="button">⟳ أعد المحاولة</button>`;
   bar.querySelector('button').addEventListener('click', () => location.reload());
   document.querySelector('.shell')?.prepend(bar);
   window.addEventListener('online', () => location.reload(), { once: true });
+  /* عودة تلقائية للبيانات الحية: فحص خفيف كل دقيقة، ثم إعادة التحميل حين ينجح */
+  const probe = async () => {
+    if (document.hidden || !navigator.onLine) return;
+    try { if (await liveReachable(snap.user?.id)) location.reload(); } catch {}
+  };
+  setInterval(probe, 60000);
 }
+
+/* هل يستطيع هذا المستخدم القراءة من الخادم الآن؟ (الجلسة، الدور، جدول المحافظ) */
+async function liveReachable(userId) {
+  const a = new SupabaseAdapter();
+  await a.init();
+  const { data } = await a.client.auth.getSession();
+  if (!data?.session?.user || (userId && data.session.user.id !== userId)) return false;
+  const role = await a.client.from('wb_user_roles').select('role').eq('user_id', data.session.user.id).maybeSingle();
+  if (role.error) return false;
+  const pf = await a.client.from('wb_portfolios').select('id').limit(1);
+  return !pf.error;
+}
+
+/* إعادة محاولة واحدة قصيرة قبل اللجوء للنسخة المحفوظة (عطل عابر في الخادم أو الشبكة) */
+const pause = (ms) => new Promise(r => setTimeout(r, ms));
 
 /* v6.32: عامل الخدمة: فتح المنصة دون اتصال وتثبيتها على الشاشة الرئيسية */
 function registerServiceWorker() {
@@ -748,7 +777,7 @@ async function boot() {
     /* v6.7: لا تحوّل صامت للوضع المحلي: كان يُظهر بيانات قديمة ويحفظ
        التعديلات في المتصفح وحده فتضيع. نعرض الخطأ مع إعادة المحاولة. */
     console.error('Adapter init failed:', e);
-    if (await tryOffline(appRoot, null)) return;   /* v6.32: نسخة محفوظة للقراءة */
+    if (await tryOffline(appRoot, null, 'init: ' + (e?.message || e))) return;   /* v6.32: نسخة محفوظة للقراءة */
     setConn('error', 'غير متصل');
     showFatal(appRoot, 'تعذّر الاتصال بالخادم', 'تحقق من اتصال الإنترنت ثم أعد المحاولة. لم يُحفظ أي تعديل خارج الخادم.');
     return;
@@ -762,7 +791,11 @@ async function boot() {
     if (authLink) history.replaceState(null, '', location.pathname);
     /* v6.32: دون اتصال تتعذّر استعادة الجلسة أو قراءة الدور؛ النسخة المحفوظة تُفتح للقراءة */
     if (!navigator.onLine && await tryOffline(appRoot, auth.user?.id || null)) return;
-    if (auth.user && auth.role === null && await tryOffline(appRoot, auth.user.id)) return;
+    if (auth.user && auth.role === null) {   /* v6.42.1: محاولة ثانية قبل النسخة المحفوظة */
+      await pause(1500);
+      try { await auth.fetchRole(); } catch (e) { auth.roleError = e?.message || String(e); }
+    }
+    if (auth.user && auth.role === null && await tryOffline(appRoot, auth.user.id, 'role: ' + (auth.roleError || 'تعذّرت قراءة الدور'))) return;
 
     /* v6.9: رابط استعادة صالح → كلمة مرور جديدة قبل أي شيء آخر */
     if (authLink?.kind === 'recovery' && auth.user) {
@@ -820,10 +853,11 @@ async function boot() {
     </div>`;
 
   try {
-    await store.boot();
+    try { await store.boot(); }
+    catch (e) { console.warn('store boot retry:', e?.message || e); await pause(1500); await store.boot(); }
   } catch (e) {
     console.error('Store boot failed:', e);
-    if (await tryOffline(appRoot, auth?.user?.id || null)) return;
+    if (await tryOffline(appRoot, auth?.user?.id || null, 'load: ' + (e?.message || e))) return;
     showFatal(appRoot, 'تعذّر تحميل البيانات', friendlyError('تفاصيل: ' + (e.message || e)));
     setConn('error', 'خطأ في التحميل');
     return;
