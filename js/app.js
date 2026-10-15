@@ -52,6 +52,7 @@ import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from '.
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
 import { setHubAccess } from './components/hub-tabs.js';
+import { mountPlanBell } from './components/plan-bell.js';
 
 let store = null;
 let router = null;
@@ -238,6 +239,7 @@ function renderShellHeader(rootHeader) {
         <span id="conn-text">جارٍ الاتصال…</span>
       </div>
       ${userChip}
+      <span id="plan-bell-slot"></span>
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
         ${nav.primary.map(i => `<a class="nav-link" data-nav="${i.key}" href="${i.key === 'hub' ? hubHref(lastHub(), auth) : (i.href || '#' + i.key)}">${i.icon} <span>${i.label}</span>${i.key === 'tasks' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
@@ -367,6 +369,7 @@ function renderShellHeader(rootHeader) {
 
   /* سجل التغييرات (owner) */
   rootHeader.querySelector('#btn-audit')?.addEventListener('click', () => openAuditModal());
+  if (store) mountPlanBell(store, rootHeader.querySelector('#plan-bell-slot'));
 
   /* إدارة المستخدمين (owner) */
   rootHeader.querySelector('#btn-users')?.addEventListener('click', () => openAccessModal({ store, auth }));

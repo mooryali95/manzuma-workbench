@@ -111,9 +111,26 @@ test('العرض والملخص بمحرك المخطِّط: التواريخ ت
 });
 
 test('نسخ الدالة مطابقة لملفات التطبيق (js/ ← supabase/functions/_shared/)', () => {
-  for (const f of ['plan-normalize.js', 'plan-ops.js', ...['scheduler', 'progress', 'planSummary', 'activity', 'ids', 'links'].map(n => `planner-engine/${n}.js`)]) {
+  for (const f of ['plan-normalize.js', 'plan-ops.js', 'plan-events.js', ...['scheduler', 'progress', 'planSummary', 'activity', 'ids', 'links'].map(n => `planner-engine/${n}.js`)]) {
     const a = readFileSync(new URL(`../js/${f}`, import.meta.url), 'utf8');
     const b = readFileSync(new URL(`../supabase/functions/_shared/${f}`, import.meta.url), 'utf8');
     assert.equal(b, a, `انسخ js/${f} إلى supabase/functions/_shared/${f}`);
   }
+});
+
+import { eventsSince, structureEvents, eventLine, unseen } from '../js/plan-events.js';
+
+test('أحداث الخطة: ما بعد اللحظة وحده، بنص مقروء، وبلا ما صنعته أنا', () => {
+  const doc = { id: 'p9', tasks: [{ id: 't1', name: 'تحليل',
+    activity: [{ at: 100, by: 'a@x', field: 'duration', label: 'المدة', from: '{n} يوم', fromVars: { n: 5 }, to: '{n} يوم', toVars: { n: 8 } },
+               { at: 50, by: 'a@x', field: 'name', label: 'الاسم' }],
+    comments: [{ at: 120, by: 'b@x', text: 'تأخر المورد' }] }] };
+  const ev = eventsSince(doc, 60);
+  assert.equal(ev.length, 2);
+  assert.equal(ev[0].kind, 'comment'); assert.equal(ev[1].from_txt, '5 يوم'); assert.equal(ev[1].plan_id, 'p9');
+  assert.equal(eventLine(ev[1]), 'a غيّر المدة في «تحليل» من 5 يوم إلى 8 يوم');
+  assert.match(eventLine(ev[0]), /b علّق على «تحليل»: تأخر المورد/);
+  assert.equal(unseen(ev, new Date(0).toISOString(), 'B@x').length, 1, 'تعليقي لا يُبلَّغ لي');
+  const st = structureEvents({ added: ['بناء'], removed: ['قديم'] }, { planId: 'p9', by: 'o@x', at: 5 });
+  assert.deepEqual(st.map(e => eventLine(e)), ['o أضاف «بناء»', 'o حذف «قديم»']);
 });

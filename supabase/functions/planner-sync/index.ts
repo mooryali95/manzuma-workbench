@@ -18,6 +18,7 @@
 // ═══════════════════════════════════════════════════════════════
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
+import { eventsSince } from "../_shared/plan-events.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -40,6 +41,14 @@ function safeEqual(a: string, b: string) {
 
 /* من يطلب: المؤقت بسره، أو عضو مسجّل يقرأ */
 async function caller(req: Request, mode: string): Promise<string | null> {
+  /* v6.43: المخطِّط نفسه يُنبّه عند حفظ خطة (planner_hook.sql في قاعدته). سرّه في Vault هناك،
+     ونقرؤه بمفتاح الخدمة، فلا يُنسخ سرّ بين القاعدتين باليد */
+  if (mode === "push") {
+    const key = env("PLANNER_SERVICE_KEY");
+    if (!key) return null;
+    const { data } = await createClient(PLANNER_URL, key, { auth: { persistSession: false } }).rpc("planner_hook_secret");
+    return safeEqual(req.headers.get("x-planner-hook") || "", String(data || "")) ? "المخطِّط" : null;
+  }
   if (mode === "cron") {
     const { data } = await db.rpc("wb_planner_sync_secret");
     return safeEqual(req.headers.get("x-cron-secret") || "", String(data || "")) ? "cron" : null;
@@ -89,7 +98,7 @@ async function recordHistory(ids: string[]) {
   }
 }
 
-async function sync(by: string, dry: boolean) {
+async function sync(by: string, dry: boolean, only = "") {
   const key = env("PLANNER_SERVICE_KEY");
   if (!key) throw new Error("السر PLANNER_SERVICE_KEY غير موضوع في أسرار دوال طاولة العمل");
   const planner = createClient(PLANNER_URL, key, { auth: { persistSession: false } });
@@ -98,13 +107,13 @@ async function sync(by: string, dry: boolean) {
   type Head = { id: string; name: string; updated: unknown };
   let heads: Head[];
   try {
-    heads = await pageAll<Head>((a, b) => planner.from("planner_projects").select("id,name,updated").order("id").range(a, b));
+    heads = await pageAll<Head>((a, b) => (only ? planner.from("planner_projects").select("id,name,updated").eq("id", only) : planner.from("planner_projects").select("id,name,updated")).order("id").range(a, b));
   } catch (e) { throw new Error(plannerError(e as { message?: string })); }
 
   type Sum = { project_id: string; summary: Record<string, unknown>; updated_at: string };
   let sums: Sum[] = [];
   try {
-    sums = await pageAll<Sum>((a, b) => planner.from("planner_plan_summaries").select("project_id,summary,updated_at").order("project_id").range(a, b));
+    sums = await pageAll<Sum>((a, b) => (only ? planner.from("planner_plan_summaries").select("project_id,summary,updated_at").eq("project_id", only) : planner.from("planner_plan_summaries").select("project_id,summary,updated_at")).order("project_id").range(a, b));
   } catch { /* الملخصات اختيارية */ }
   const sumOf = new Map(sums.map((s) => [String(s.project_id), s]));
 
@@ -130,6 +139,15 @@ async function sync(by: string, dry: boolean) {
         planner_updated: `${r.updated ?? ""}|${s?.updated_at ?? ""}`,
       };
     });
+    /* v6.43: ما تغيّر منذ آخر مزامنة يصير إشعارات (أول وصول للخطة لا يُغرق الجرس بتاريخها) */
+    const events = (data || []).flatMap((r: { id: string; data: Record<string, unknown> }) => {
+      const prev = Number(String(known.get(String(r.id))?.planner_updated || "").split("|")[0]);
+      return Number.isFinite(prev) && prev > 0 ? eventsSince(r.data, prev, { planId: r.id, via: "planner", max: 100 }) : [];
+    });
+    if (events.length) {
+      const { error: ee } = await db.from("wb_plan_events").upsert(events, { onConflict: "plan_id,task_id,at,kind,label", ignoreDuplicates: true });
+      if (ee && !/wb_plan_events|PGRST205|42P01/i.test(ee.message)) console.warn("plan events", ee.message);
+    }
     if (rows.length) {
       const { error: ue } = await db.from("wb_plans").upsert(rows);
       if (ue) throw new Error("تعذّرت الكتابة في wb_plans: " + ue.message);
@@ -148,6 +166,10 @@ async function sync(by: string, dry: boolean) {
 
   /* 2) ما حُذف من المخطِّط يُعلَّم ولا يُمسح (الربط القائم يبقى مفهوماً) */
   const live = new Set(heads.map((h) => String(h.id)));
+  if (only) {                               /* تنبيه لخطة واحدة: غيابها يعني حذفها هي وحدها */
+    if (!live.has(only) && known.get(only) && !known.get(only).is_deleted) { await db.from("wb_plans").update({ is_deleted: true }).eq("id", only); return { ok: true, plans: 0, summaries: sums.length, changed, deleted: 1 }; }
+    return { ok: true, plans: heads.length, summaries: sums.length, changed, deleted: 0 };
+  }
   const gone = [...known.values()].filter((r) => !r.is_deleted && !live.has(String(r.id))).map((r) => r.id);
   if (gone.length) await db.from("wb_plans").update({ is_deleted: true }).in("id", gone);
 
@@ -157,9 +179,10 @@ async function sync(by: string, dry: boolean) {
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return json({ ok: true });
   if (req.method !== "POST") return json({ ok: false, error: "POST فقط" }, 405);
-  let mode = "now";
-  try { mode = String((await req.json())?.mode || "now"); } catch { /* افتراضي */ }
-  if (!["cron", "now", "check"].includes(mode)) return json({ ok: false, error: "وضع غير معروف" }, 400);
+  let mode = "now", planId = "";
+  try { const b = await req.json(); mode = String(b?.mode || "now"); planId = String(b?.planId || "").slice(0, 128); } catch { /* افتراضي */ }
+  if (mode === "push" && !planId) return json({ ok: false, error: "planId مطلوب" }, 400);
+  if (!["cron", "now", "check", "push"].includes(mode)) return json({ ok: false, error: "وضع غير معروف" }, 400);
 
   const by = await caller(req, mode);
   if (!by) return json({ ok: false, error: "غير مصرّح" }, 401);
@@ -167,6 +190,11 @@ Deno.serve(async (req) => {
   if (mode === "now") {
     const { data: st } = await db.from("wb_plan_sync").select("*").eq("id", 1).maybeSingle();
     if (st?.last_run && Date.now() - Date.parse(st.last_run) < 30000) return json({ ok: true, throttled: true, ...st });
+  }
+
+  if (mode === "push") {                    /* لا يمسّ حال المزامنة الشاملة، ولا يُبطئه الحدّ */
+    try { return json({ ...(await sync(by, false, planId)), push: true }); }
+    catch (e) { return json({ ok: false, error: (e as Error).message }, 200); }
   }
 
   const started = Date.now();

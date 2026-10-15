@@ -22,6 +22,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { applyOps, viewOf, describeChanges, summarizePlan, MAX_OPS } from "../_shared/plan-ops.js";
 import { normalizePlan } from "../_shared/plan-normalize.js";
+import { eventsSince, structureEvents } from "../_shared/plan-events.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -133,6 +134,10 @@ Deno.serve(async (req) => {
           await db.from("wb_plans").update({ name: n.name, data: n, task_count: n.task_count, overall_pct: n.overall_pct,
             health: n.health, dates_source: n.dates, synced_at: sumAt, planner_updated: `${doc.updated}|${sumAt}` }).eq("id", planId);
         })(),
+        db.from("wb_plan_events").upsert([
+          ...eventsSince(doc, at - 1, { planId, via: "dash" }),
+          ...structureEvents(r, { planId, by: who.email, at }),
+        ], { onConflict: "plan_id,task_id,at,kind,label", ignoreDuplicates: true }),
         db.from("wb_audit_log").insert({ action: "plan_edit", entity_type: "plan", entity_id: planId, actor: who.email,
           summary_ar: `تعديل خطة «${doc.name || row.name}» من اللوحة: ${describeChanges(r)}`.slice(0, 1000) }),
       ]);
