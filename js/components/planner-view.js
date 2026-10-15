@@ -7,6 +7,7 @@
 import { escapeText } from '../utils.js';
 import { rankPlans, HEALTH } from '../plan-pick.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
+import { openPlanEditor } from './plan-editor.js';
 
 const PLANNER_URL = 'https://planner.sunkvalue.com';
 const PENDING_KEY = 'manzuma.pendingPlans';
@@ -376,10 +377,12 @@ export async function renderPlanView(container, store, item, opts = {}) {
       <span class="plan-title">📋 ${escapeText(plan.name || 'الخطة')}</span>
       <span class="plan-meta tnum">${plan.task_count || tasks.length} مهمة · ${summaryPct}% إنجاز${plan.dates === 'summary' ? ' · المراحل من ملخص المخطِّط' : plan.dates === 'computed' ? ' · تواريخ تقديرية' : ''}</span>
       <span class="plan-actions">
+        ${store.canWrite && store.adapter.loadPlanForEdit ? '<button class="btn sm primary" id="plan-edit">✏️ تعديل الخطة</button>' : ''}
         <button class="btn sm" id="plan-open">🔗 فتح في المخطط</button>
         ${store.canWrite ? '<button class="btn sm" id="plan-relink">⚙ تغيير الخطة</button>' : ''}
       </span>
     </div>
+    <div class="plan-edits" hidden></div>
     <div class="plan-table-wrap">
       <table class="plan-table">
         <thead>
@@ -415,8 +418,23 @@ export async function renderPlanView(container, store, item, opts = {}) {
   withBar();
   container.querySelector('#plan-open')?.addEventListener('click', () =>
     openInPlanner(item.planner_project_id));
+  container.querySelector('#plan-edit')?.addEventListener('click', () =>
+    openPlanEditor(store, item, () => renderPlanView(container, store, item)));
+  renderPlanEdits(container.querySelector('.plan-edits'), store, item.planner_project_id);
   container.querySelector('#plan-relink')?.addEventListener('click', () =>
     openLinkPlanModal(store, item, opts.onChange || again, { kind }));
+}
+
+/* v6.41: آخر ما عُدِّل في الخطة من اللوحة، ومن عدّله */
+async function renderPlanEdits(el, store, planId) {
+  if (!el || !store.adapter.listPlanEdits) return;
+  const list = await store.adapter.listPlanEdits(planId, 5).catch(() => []);
+  if (!list.length) return;
+  const [last, ...rest] = list;
+  const line = (e) => `<b>${escapeText(String(e.actor || '').split('@')[0])}</b> ${escapeText(String(e.summary_ar || '').replace(/^تعديل خطة «[^»]*» من اللوحة: /, ''))} <span class="pe-ago">${agoAr(e.created_at)}</span>`;
+  el.innerHTML = `<span aria-hidden="true">✏️</span> <span>آخر تعديل من اللوحة: ${line(last)}</span>
+    ${rest.length ? `<details><summary>السابقة (${rest.length})</summary>${rest.map(e => `<div>${line(e)}</div>`).join('')}</details>` : ''}`;
+  el.hidden = false;
 }
 
 function daysBetween(a, b) {

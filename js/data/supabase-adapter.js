@@ -382,6 +382,25 @@ export class SupabaseAdapter extends DataAdapter {
     if (data && data.ok === false) throw new Error(data.error || 'تعذّرت المزامنة');
     return data;
   }
+  /* v6.41: تعديل الخطة في المخطِّط نفسه عبر دالة plan-edit (لا يكتب المتصفح في قاعدة المخطِّط) */
+  async planEdit(body) {
+    const { data, error } = await this.client.functions.invoke('plan-edit', { body });
+    if (error) {
+      let msg = error.message || '';
+      try { const j = await error.context?.json?.(); if (j?.error) return j; } catch {}
+      if (/not found|404|Failed to send/i.test(msg)) msg = 'دالة تعديل الخطة غير منشورة بعد (plan-edit)';
+      return { ok: false, error: msg };
+    }
+    return data;
+  }
+  loadPlanForEdit(planId) { return this.planEdit({ action: 'load', planId: String(planId) }); }
+  savePlanOps(planId, base, ops) { return this.planEdit({ action: 'save', planId: String(planId), base, ops }); }
+  async listPlanEdits(planId, limit = 8) {
+    const { data, error } = await this.client.from('wb_audit_log').select('actor, summary_ar, created_at')
+      .eq('entity_type', 'plan').eq('entity_id', String(planId)).order('created_at', { ascending: false }).limit(limit);
+    return error ? [] : (data || []);
+  }
+
   async linkPlan(itemId, planId) {
     const { error } = await this.client
       .from('wb_items').update({ planner_project_id: planId }).eq('id', itemId);
