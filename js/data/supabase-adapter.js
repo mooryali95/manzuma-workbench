@@ -75,6 +75,8 @@ export class SupabaseAdapter extends DataAdapter {
     /* v6.22: فحص أعمدة الترحيل (المسؤول، الأولوية، التكرار) دون كسر الإقلاع قبله */
     const ownersP = c.from('wb_items').select('orbit_owner').limit(1);
     const prioP   = c.from('wb_tasks').select('priority, recur').limit(1);
+    /* v6.29: الهيكلة والعملاء (حالة العميل على العناصر) */
+    const clientsP = c.from('wb_items').select('client_status').limit(1);
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -110,7 +112,8 @@ export class SupabaseAdapter extends DataAdapter {
     this.hasBrands = !brands.error;
     const tasks = await tasksP;
     this.hasTasks = !tasks.error;
-    const features = { owners: !(await ownersP).error, taskPriority: this.hasTasks && !(await prioP).error };
+    const features = { owners: !(await ownersP).error, taskPriority: this.hasTasks && !(await prioP).error,
+      clients: !(await clientsP).error };
 
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
@@ -330,18 +333,37 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return data || [];
   }
+  /* v6.30: الخطط تُقرأ من نسختها المزامَنة (wb_plans)؛ قبل الترحيل من planner_projects القديم */
   async getPlan(planId) {
-    const { data, error } = await this.client
-      .from('planner_projects').select('data').eq('id', planId).single();
-    if (error) throw error;
-    return data?.data || null;
+    const m = await this.getPlans([planId]);
+    return m.get(String(planId)) || null;
   }
-  /* v6.5: قراءة دفعة خطط في استعلام واحد (للمدار) */
   async getPlans(ids) {
     if (!ids.length) return new Map();
-    const { data, error } = await this.client.from('planner_projects').select('id, data').in('id', ids);
-    if (error) throw error;
-    return new Map((data || []).map(r => [String(r.id), r.data]));
+    const { data, error } = await this.client.from('wb_plans').select('id, data').in('id', ids.map(String));
+    if (!error) return new Map((data || []).map(r => [String(r.id), r.data]));
+    if (!/wb_plans|PGRST205|42P01|schema cache/i.test(error.message || '')) throw error;
+    const old = await this.client.from('planner_projects').select('id, data').in('id', ids);
+    if (old.error) throw old.error;
+    return new Map((old.data || []).map(r => [String(r.id), r.data]));
+  }
+  /* حال آخر مزامنة (null قبل الترحيل) */
+  async getPlanSync() {
+    const { data, error } = await this.client.from('wb_plan_sync').select('*').eq('id', 1).maybeSingle();
+    if (error) return null;
+    return data;
+  }
+  /* mode: now | check. الأخطاء تعود برسالة عربية */
+  async syncPlans(mode = 'now') {
+    const { data, error } = await this.client.functions.invoke('planner-sync', { body: { mode } });
+    if (error) {
+      let msg = error.message;
+      try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* نص عام */ }
+      if (/Failed to send|FunctionsFetchError|404/i.test(msg)) msg = 'دالة المزامنة غير منشورة بعد. راجع docs/PLANNER_SYNC.md';
+      throw new Error(msg);
+    }
+    if (data && data.ok === false) throw new Error(data.error || 'تعذّرت المزامنة');
+    return data;
   }
   async linkPlan(itemId, planId) {
     const { error } = await this.client
@@ -385,6 +407,31 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return data || [];
   }
+  /* ─── الأخطاء والملاحظات (v6.28) ─── */
+  async sendReport(r) {
+    const { data, error } = await this.client.rpc('wb_report', {
+      p_kind: r.kind, p_message: r.message, p_detail: r.detail ?? null, p_page: r.page ?? null,
+      p_fingerprint: r.fingerprint ?? null, p_version: r.version ?? null, p_agent: r.agent ?? null });
+    if (error) throw error;
+    return data;
+  }
+  async listReports(limit = 100) {
+    const { data, error } = await this.client.from('wb_reports').select('*')
+      .order('last_seen', { ascending:false }).limit(limit);
+    if (error) throw error;
+    return data || [];
+  }
+  async setReportStatus(id, status) {
+    const { error } = await this.client.from('wb_reports').update({ status }).eq('id', id);
+    if (error) throw error;
+    return true;
+  }
+  async reportsOpenCount() {
+    const { data, error } = await this.client.rpc('wb_reports_open_count');
+    if (error) throw error;
+    return data || 0;
+  }
+
   /* mode: test | now | preview. أخطاء الدالة تعود برسالة عربية في error */
   async invokeBrief(mode) {
     const { data, error } = await this.client.functions.invoke('brief-mailer', { body: { mode } });

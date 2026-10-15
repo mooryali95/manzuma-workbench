@@ -12,6 +12,16 @@
 import { LEVEL, pathOf, isUnder, taskKey } from '../tasks-model.js';
 import { parseFilters, serializeFilters, activeCount, matchItem, itemStatus, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { productTail, CLIENT_STATUS } from '../hierarchy-model.js';
+
+/* v6.29: العميل وحالته بجانب المبادرة والمشروع */
+function btClient(n, store) {
+  if (n.level !== 'item' || n.kind === 'product' || !n.entityId) return '';
+  const e = (store.full?.entities || store.state.entities || []).find(x => String(x.id) === String(n.entityId));
+  if (!e) return '';
+  const st = CLIENT_STATUS[n.raw?.client_status] || '';
+  return ` <small class="oc-client ${attr(n.raw?.client_status || '')}">🤝 ${esc(e.name_ar)}${st ? ' · ' + st : ''}</small>`;
+}
 
 const open = new Set(['cmo:cmo']);
 const closedByUser = new Set();   /* فروع طواها المستخدم رغم أن الفلتر يفتحها */
@@ -73,7 +83,7 @@ export function renderBigTree(root, store, router, params = {}) {
       <div class="bt-row">
         ${ch.length ? `<button class="bt-tog" data-tog="${attr(n.key)}" aria-label="${expanded ? 'طيّ' : 'فتح'} ${attr(n.name)}">${expanded ? '▾' : '◂'}</button>` : '<span class="bt-tog bt-leaf" aria-hidden="true">·</span>'}
         <span class="bt-ic" aria-hidden="true">${n.icon && n.level === 'council' ? esc(n.icon) : LEVEL[n.kind]?.icon || ''}</span>
-        <a class="bt-name" href="${attr(href)}">${isItem ? `<small>${LEVEL[n.kind].label}</small>` : ''}${esc(n.name)}</a>
+        <a class="bt-name" href="${attr(href)}">${isItem ? `<small>${LEVEL[n.kind].label}</small>` : ''}${esc(n.kind === 'product' ? productTail(H.nodes.get(n.parentKey)?.name, n.name) : n.name)}</a>${btClient(n, store)}
         ${n.brandId ? `<button class="bt-brand${hb === String(n.brandId) ? ' on' : ''}" data-hb="${attr(n.brandId)}"
             title="${sp > 1 ? `منتشر في ${sp} مجالس — اضغط لإبراز كل مواضعه` : 'اضغط لإبراز كل مواضع البراند'}">◆ ${esc(brandName(n.brandId))}${sp > 1 ? ` <b>${sp}</b>` : ''}</button>` : ''}
         <span class="bt-meta">
