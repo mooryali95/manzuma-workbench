@@ -83,3 +83,10 @@ test('«＋ جديد»: الأب المناسب لكل مستوى', () => {
   assert.deepEqual(parentOptions(S, 'product'), [{ value: 'c', label: 'بناء الأهلية (الرواد)' }]);
   assert.deepEqual(parentOptions(S, 'project'), [{ value: 'p', label: 'بناء الأهلية (الرواد) · الأيتام' }]);
 });
+
+test('تصفية الهيكل بالمحفظة: محفظة المفهوم، أو تجاوز العنصر', () => {
+  assert.equal(structureRows(S, { kind: 'project', portfolioId: 'pf' }).length, 2);
+  assert.equal(structureRows(S, { kind: 'project', portfolioId: 'other' }).length, 0);
+  const moved = { ...S, projects: [{ ...S.projects[0], portfolio_override_id: 'other' }, S.projects[1]] };
+  assert.deepEqual(structureRows(moved, { kind: 'project', portfolioId: 'other' }).map(r => r.id), ['j']);
+});

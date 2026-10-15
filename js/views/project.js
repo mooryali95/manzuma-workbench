@@ -68,7 +68,7 @@ export function renderProjectDetail(root, store, router, params) {
   /* ─── Header ─── */
   const header = document.createElement('header');
   header.className = 'app-header';
-  const kindLabel = isProject ? '📂 مشروع' : '💡 مبادرة';
+  const kindLabel = isProject ? '🏗 مشروع' : isProduct ? '📦 منتج' : '🚀 مبادرة';
 
   header.innerHTML = `
     <div class="lhs">

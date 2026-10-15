@@ -1,0 +1,44 @@
+# نشر دوال Supabase تلقائياً من المستودع (v6.35)
+# يعمل عند كل دمج يغيّر supabase/functions/، أو يدوياً من تبويب Actions.
+# يحتاج سرّاً واحداً في GitHub: SUPABASE_ACCESS_TOKEN (خطواته في docs/PLANNER_SYNC.md).
+# capture لا يُنشر هنا عمداً: منشور يدوياً بإعداداته، ولا نغيّرها دون قرار.
+name: deploy-functions
+
+on:
+  push:
+    branches: [main]
+    paths: ['supabase/functions/**']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-functions
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: urdgaplsjirwqovpncbn
+    steps:
+      - name: التحقق من السر
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error title=السر ناقص::أضف SUPABASE_ACCESS_TOKEN في Settings › Secrets and variables › Actions (docs/PLANNER_SYNC.md)"
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - name: نشر planner-sync (مزامنة المخطِّط)
+        run: supabase functions deploy planner-sync --no-verify-jwt --project-ref "$PROJECT_REF"
+      - name: نشر brief-mailer (الموجز بالبريد)
+        run: supabase functions deploy brief-mailer --no-verify-jwt --project-ref "$PROJECT_REF"
+      - name: التحقق من أن الدالتين تعملان
+        run: |
+          for f in planner-sync brief-mailer; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "https://$PROJECT_REF.supabase.co/functions/v1/$f")
+            echo "$f → $code"
+            if [ "$code" = "404" ]; then echo "::error::$f لم تُنشر"; exit 1; fi
+          done

@@ -21,7 +21,7 @@ export function renderWorkbench(root, store, router, params) {
   /* ─── Breadcrumb ─── */
   const bc = document.createElement('nav');
   bc.className = 'breadcrumb';
-  bc.innerHTML = `<a href="#portfolios">المحافظ</a><span class="sep">›</span><span class="current">ورشة الهيكل</span>`;
+  bc.innerHTML = `<a href="#structure">الهيكل</a><span class="sep">›</span><span class="current">ورشة التشكيلات</span>`;
   root.appendChild(bc);
 
   /* ─── Header ─── */
@@ -29,14 +29,20 @@ export function renderWorkbench(root, store, router, params) {
   header.className = 'app-header';
   header.innerHTML = `
     <div class="lhs">
-      <h1 class="h1" style="font-size:22px;">🛠 ورشة الهيكل</h1>
-      <p class="sub">إدارة التشكيلات والأفراد والكيانات تحت كل مفهوم</p>
+      <h1 class="h1" style="font-size:22px;">🛠 ورشة التشكيلات</h1>
+      <p class="sub">من يصنع ماذا: اسحب الأفراد والكيانات والمنتجات إلى تشكيلات كل مفهوم</p>
     </div>
     <div class="rhs">
-      <a class="btn" href="#portfolios">← المحافظ</a>
+      <a class="btn" href="#structure">🧭 الهيكل</a>
     </div>
   `;
   root.appendChild(header);
+
+  /* v6.35: الورشة أداة ترتيب لا صفحة عرض؛ سطر يقول ذلك ويدلّ على البديل */
+  const hint = document.createElement('p');
+  hint.className = 'wb-hint';
+  hint.innerHTML = '<b>للترتيب بالسحب.</b> اضغط أي منتج أو مبادرة أو مشروع لفتح صفحته، ولإضافة عنصر جديد استعمل «＋ جديد» في الأعلى. القوائم الكاملة في <a href="#structure">🧭 الهيكل</a>.';
+  root.appendChild(hint);
 
   /* ─── Two-column workbench ─── */
   const wb = document.createElement('div');

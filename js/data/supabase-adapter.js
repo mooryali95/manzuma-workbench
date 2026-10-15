@@ -373,7 +373,7 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) {
       let msg = error.message;
       try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* نص عام */ }
-      if (/Failed to send|FunctionsFetchError|404/i.test(msg)) msg = 'دالة المزامنة غير منشورة بعد. راجع docs/PLANNER_SYNC.md';
+      if (/Failed to send|FunctionsFetchError|404|not found/i.test(msg)) msg = 'دالة المزامنة غير منشورة على Supabase بعد. انشرها من GitHub › Actions › deploy-functions (الخطوات في docs/PLANNER_SYNC.md)';
       throw new Error(msg);
     }
     if (data && data.ok === false) throw new Error(data.error || 'تعذّرت المزامنة');
