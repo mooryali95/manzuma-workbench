@@ -17,6 +17,7 @@ test('الصفحات الأساسية: الأربع الثابتة و«المح�
   assert.equal(hubHref(''), '#portfolios', 'زر المحفظة يبدأ بالمحافظ');
   assert.equal(hubHref('roadmap?h=late'), '#roadmap?h=late', 'ثم يعود إلى آخر تبويب زاره');
   assert.equal(hubHref('today'), '#portfolios', 'ولا يعود إلى صفحة خارج المساحة');
+  assert.equal(hubHref('', { canSee: k => k === 'tree' }), '#structure', 'من يرى الهيكل وحده يبدأ به');
   assert.ok(keys(buildNav(blind).more).includes('brands'), 'وتبقى له البراندات في «المزيد»');
 });
 

@@ -46,6 +46,6 @@ export function reshapePlan(state, conceptId, target, itemIds = null, { formatio
     if (i._kind !== 'product' && i.parent_item_id && !chosen.has(String(i.parent_item_id))) patch.parent_item_id = null;
     return { table: i._tb, id: i.id, patch };
   });
-  if (formations && !pick) for (const f of c.formations) steps.push({ table: 'formations', id: f.id, patch: { concept_id: target } });
+  if (formations && chosen.size === c.items.length) for (const f of c.formations) steps.push({ table: 'formations', id: f.id, patch: { concept_id: target } });
   return steps;
 }

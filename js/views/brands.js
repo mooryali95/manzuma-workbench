@@ -28,7 +28,9 @@ export function renderBrands(root, store, router, params = {}) {
   const brands = store.brands;
   const H = store.hierarchy;
   const canWrite = store.canWrite;
-  const picking = canWrite && !!params.pick;
+  /* اختيار البراندات ينشئ براندات ويحدّث المنتجات مباشرة، فهو للمحرر لا للمقترِح */
+  const canPick = canWrite && !store.isProposer;
+  const picking = canPick && !!params.pick;
   const b = brands.find(x => String(x.id) === String(params.b)) || brands[0] || null;
   const entities = (store.full.entities || []).slice().sort((x, y) => String(x.name_ar).localeCompare(String(y.name_ar), 'ar'));
   const entName = (id) => entities.find(e => String(e.id) === String(id))?.name_ar || '—';
@@ -111,13 +113,13 @@ export function renderBrands(root, store, router, params = {}) {
       <div><h2 class="tk-h">◆ البراندات</h2>
         <p class="tk-sub">البراند منتج اخترته ليحمل هوية مستقلة. لكل براند خطته، وتطبيقه لكل جهة مبادرة باسم «البراند – الجهة».</p></div>
       <div class="tk-hero-actions">
-        ${canWrite ? `<button class="btn ${picking ? '' : 'primary'}" type="button" data-a="pick" aria-pressed="${picking}">☑ ${picking ? 'إخفاء قائمة الاختيار' : 'اختر البراندات'}</button>` : ''}
+        ${canPick ? `<button class="btn ${picking ? '' : 'primary'}" type="button" data-a="pick" aria-pressed="${picking}">☑ ${picking ? 'إخفاء قائمة الاختيار' : 'اختر البراندات'}</button>` : ''}
       </div>
     </section>
     ${picking ? pickerHtml() : ''}
 
     ${brands.length ? `<section class="bx-gallery" aria-label="كل البراندات">${brands.map(brandCard).join('')}</section>`
-      : `<div class="tk-empty">لا براندات بعد. ${canWrite ? 'اختر من منتجاتك ما يكون برانداً من «☑ اختر البراندات».' : 'يختارها المحرر من المنتجات.'}</div>`}
+      : `<div class="tk-empty">لا براندات بعد. ${canPick ? 'اختر من منتجاتك ما يكون برانداً من «☑ اختر البراندات».' : 'يختارها المحرر من المنتجات.'}</div>`}
 
     ${b ? `
     <section class="br-head" style="--br:${attr(b.color || 'var(--brand-gold-deep)')}">

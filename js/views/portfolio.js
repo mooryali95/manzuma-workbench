@@ -203,10 +203,11 @@ function renderConceptSections(root, store, router, concepts) {
           <a class="btn ghost sm" href="#workbench?concept=${encodeURIComponent(c.id)}">🛠 ورشة الهيكل</a>
           <button class="btn ghost sm" data-act="add-project" data-concept-id="${c.id}">+ عنصر جديد</button>
           <button class="btn ghost sm" data-act="edit-concept" title="تعديل المفهوم">✎</button>
+          ${store.canWrite && !store.isProposer ? `
           <button class="btn ghost sm" data-act="move-concept" title="نقل إلى محفظة أخرى">🗂 نقل</button>
           <button class="btn ghost sm" data-act="reshape-concept" title="نقل محتواه أو بعضه إلى مفهوم آخر">⇄</button>
           ${store.conceptArchiveEnabled ? '<button class="btn ghost sm" data-act="archive-concept" title="أرشفة المفهوم">🗄</button>' : ''}
-          <button class="btn ghost sm" data-act="del-concept" title="حذف المفهوم" style="color:var(--danger)">حذف</button>
+          <button class="btn ghost sm" data-act="del-concept" title="حذف المفهوم" style="color:var(--danger)">حذف</button>` : ''}
           <button class="toggle" aria-label="طيّ">▾</button>
         </div>
       </div>
@@ -233,7 +234,7 @@ function renderConceptSections(root, store, router, concepts) {
       e.stopPropagation();
       openEditConceptModal(store, router, c);
     });
-    sec.querySelector('[data-act="del-concept"]').addEventListener('click', (e) => {
+    sec.querySelector('[data-act="del-concept"]')?.addEventListener('click', (e) => {
       e.stopPropagation();
       deleteConcept(store, router, c);
     });

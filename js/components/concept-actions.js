@@ -27,6 +27,7 @@ export function moveConcept(store, concept, done) {
   const pfs = (store.state.portfolios || []).filter(p => String(p.id) !== String(concept.portfolio_id))
     .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
   const options = [...pfs.map(p => ({ value: p.id, label: p.name_ar })), ...(concept.portfolio_id ? [{ value: UNCAT, label: 'غير مصنف' }] : [])];
+  if (!options.length) { toastInfo('لا محفظة أخرى في هذا المجلس لينقل إليها. أنشئ محفظة أولاً'); return; }
   const c = contentsOf(store, concept);
   openForm({
     title: `نقل «${concept.name}»`,
@@ -71,7 +72,7 @@ export function reshapeConcept(store, concept, done) {
     ],
     confirmLabel: 'انقل',
     confirm: async (d) => {
-      const all = d.items.length === c.items.length;
+      const all = d.items.length === c.items.length;   /* reshapePlan ينقل التشكيلات أيضاً إن انتقل كل شيء */
       if (!d.items.length && !c.formations.length) { toastError('اختر ما يُنقل'); return false; }
       const target = targets.find(t => String(t.id) === String(d.target));
       try {

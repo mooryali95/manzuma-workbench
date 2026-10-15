@@ -22,7 +22,10 @@ export function renderPortfolios(root, store, router, params = {}) {
   prependHubTabs(root, store);   /* v6.40 */
   const s = store.state;
   const canWrite = store.canWrite;
+  /* الإدارة (حذف، نقل، إعادة تشكيل) سلسلة كتابات لا تُقترح خطوةً خطوة، فهي للمحرر وحده */
+  const canManage = canWrite && !store.isProposer;
   const rerender = () => renderPortfolios(root, store, router);
+  closeMenusOnOutsideClick();
 
   const portfolios = (s.portfolios || []).slice().sort((a,b) => (a.sort_order||0) - (b.sort_order||0));
   const allPfs = [...portfolios, { id:UNCAT, name_ar:'غير مصنف', description_ar:'مفاهيم لم تُصنَّف بعد', color:'#888780', bg_color:'#F1ECDF' }];
@@ -84,7 +87,7 @@ export function renderPortfolios(root, store, router, params = {}) {
 
     const conceptsHere = pf.id === UNCAT ? store.conceptsUnassigned() : store.conceptsInPortfolio(pf.id);
 
-    const manage = canWrite && pf.id !== UNCAT;
+    const manage = canManage && pf.id !== UNCAT;
     col.innerHTML = `
       <div class="column-head"${pf.color && !['pf_foundation', 'pf_growth', 'pf_zero_one', UNCAT].includes(pf.id) ? ` style="color:${escapeAttr(pf.color)};border-bottom-color:${escapeAttr(pf.color)}"` : ''}>
         <div class="pf-name">${escapeText(pf.name_ar)}</div>
@@ -108,7 +111,6 @@ export function renderPortfolios(root, store, router, params = {}) {
         if (!pop.hidden) pop.querySelector('button')?.focus();
       });
       pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(); btn.focus(); } });
-      root.addEventListener('click', (e) => { if (!col.querySelector('.pf-menu')?.contains(e.target)) shut(); });
       pop.querySelector('[data-pfa="edit"]').addEventListener('click', () => { shut(); portfolioForm(store, pf, rerender); });
       pop.querySelector('[data-pfa="del"]').addEventListener('click', () => { shut(); deletePortfolio(store, pf, rerender); });
     }
@@ -120,7 +122,7 @@ export function renderPortfolios(root, store, router, params = {}) {
       hint.textContent = pf.id === UNCAT ? 'لا توجد مفاهيم غير مصنفة' : (TOUCH ? 'اضغط مطولاً على مفهوم ثم انقر هنا' : 'اسحب مفهوماً هنا');
       body.appendChild(hint);
     } else {
-      conceptsHere.forEach(c => body.appendChild(renderConceptCard(c, store, router, canWrite, rerender)));
+      conceptsHere.forEach(c => body.appendChild(renderConceptCard(c, store, router, canManage, rerender)));
     }
 
     /* Wire the column as a drop zone */
@@ -207,10 +209,12 @@ function portfolioForm(store, pf, done) {
 /* ─── v6.41: حذف المحفظة — فوراً إن كانت فارغة، وإلا تحذير بما فيها ونقله قبل الحذف ─── */
 function deletePortfolio(store, pf, done) {
   const st = store.state;
-  const c = portfolioContents(st, pf.id);
+  /* من الكل لا من المعروض: المفاهيم المؤرشفة تُنقل أيضاً كي لا تبقى معلّقة بمحفظة محذوفة */
+  const all = store.full || st;
+  const c = portfolioContents(all, pf.id);
   const isGrowth = growthPortfolio(st.portfolios)?.id === pf.id;
   const run = async (target) => {
-    const steps = deletionPlan(st, pf.id, target, { councilId: store.councilsEnabled ? (pf.council_id || store.councilId) : null });
+    const steps = deletionPlan(all, pf.id, target, { councilId: store.councilsEnabled ? (pf.council_id || store.councilId) : null });
     for (const x of steps) await store.actUpdate(x.table, x.id, x.patch);
     await store.actRemove('portfolios', pf.id);
     const dest = target ? (st.portfolios || []).find(p => p.id === target)?.name_ar : 'غير مصنف';
@@ -258,6 +262,20 @@ function deletePortfolio(store, pf, done) {
   });
 }
 
+/* قائمة ⋯ واحدة مفتوحة: نقرة خارجها تغلقها. مستمع واحد للمستند لا مستمع لكل بطاقة في كل رسم */
+let menusWired = false;
+function closeMenusOnOutsideClick() {
+  if (menusWired) return;
+  menusWired = true;
+  document.addEventListener('click', (e) => {
+    document.querySelectorAll('.pf-menu-pop:not([hidden])').forEach(pop => {
+      if (pop.closest('.pf-menu')?.contains(e.target)) return;
+      pop.hidden = true;
+      pop.closest('.pf-menu')?.querySelector('.pf-menu-btn')?.setAttribute('aria-expanded', 'false');
+    });
+  });
+}
+
 function renderConceptCard(concept, store, router, canWrite = false, rerender = () => {}) {
   const card = document.createElement('div');
   card.className = 'concept-card';
@@ -298,7 +316,6 @@ function renderConceptCard(concept, store, router, canWrite = false, rerender = 
       pop.hidden = true;
       runConceptAction(a, store, router, concept, rerender);
     });
-    document.addEventListener('click', (e) => { if (!menu.contains(e.target)) pop.hidden = true; });
   }
   card.addEventListener('click', (e) => {
     if (e.target.closest('.ca-menu')) return;

@@ -41,3 +41,10 @@ test('الأرشفة: المؤرشف وما تحته خارج الهيكل', () 
   assert.equal(H.nodes.has('item:p3'), false);
   assert.equal(H.nodes.has('item:p1'), true);
 });
+
+test('إعادة التشكيل: إن انتقل كل شيء (ولو بأعمال المنتج تبعاً) انتقلت التشكيلات معه', () => {
+  const S2 = { ...S, initiatives: [S.initiatives[0]] };   /* p1 وأعماله فقط */
+  const steps = reshapePlan(S2, 'c1', 'c2', ['p1']);       /* i1 وj1 غير مختارين لكنهما يتبعان المنتج */
+  assert.ok(steps.some(x => x.table === 'formations'), 'لا يبقى تشكيل معلّق بمفهوم فارغ');
+  assert.equal(reshapePlan(S, 'c1', 'c2', ['p1']).some(x => x.table === 'formations'), false, 'ويبقى إن بقي في المفهوم محتوى');
+});

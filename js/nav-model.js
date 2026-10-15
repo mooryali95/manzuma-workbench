@@ -20,7 +20,9 @@ const HUB_ROUTES = new Set(['structure', 'portfolios', 'portfolio', 'roadmap', '
 /* تبويبات المساحة التي يعود إليها زر «المحفظة» (آخر ما زاره الحساب) */
 const HUB_TABS = new Set(['structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'archive']);
 export const isHubTab = (route) => HUB_TABS.has(String(route || '').split('?')[0]);
-export const hubHref = (last = '') => isHubTab(last) ? '#' + String(last).replace(/^#/, '') : HUB.href;
+/* من لا يرى المحافظ (يرى الهيكل وحده) يبدأ بالهيكل، وإلا لأعاده الموجّه إلى صفحة أخرى */
+export const hubHref = (last = '', access = null) => isHubTab(last) ? '#' + String(last).replace(/^#/, '')
+  : (!access || access.canSee('portfolios') ? HUB.href : '#structure');
 
 export const MORE = [
   { key: 'matrix',     icon: '▦',  label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد' },

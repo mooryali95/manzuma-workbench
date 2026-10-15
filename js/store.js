@@ -201,9 +201,10 @@ export class Store {
     out.concepts = (f.concepts || []).filter(c => !c.archived_at &&
       (c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c)));
     const cIds = new Set(out.concepts.map(c => String(c.id)));
-    const itemIn = (i) => cIds.has(String(i.parent_id)) ||
+    const archived = new Set((f.concepts || []).filter(c => c.archived_at).map(c => String(c.id)));
+    const itemIn = (i) => !archived.has(String(i.parent_id)) && (cIds.has(String(i.parent_id)) ||
       (i.portfolio_override_id && pfIds.has(String(i.portfolio_override_id))) ||
-      (!i.parent_id && mine(i));
+      (!i.parent_id && mine(i)));
     ITEM_TABLES.forEach(t => out[t] = (f[t] || []).filter(itemIn));
     const iIds = new Set(ITEM_TABLES.flatMap(t => out[t].map(i => String(i.id))));
     out.project_phases = (f.project_phases || []).filter(p => iIds.has(String(p.item_id)));
@@ -525,7 +526,8 @@ export class Store {
   async ensureProductBrand(product) {
     if (!this.brandsEnabled || !product || product.brand_id) return null;
     try {
-      const existing = this.brands.find(b => String(b.name).trim() === String(product.name).trim());
+      /* يُعاد استعمال براند بالاسم نفسه فقط إن لم يكن لمنتج آخر (بلا أصل)، وإلا يأخذ المنتج براندَه */
+      const existing = this.brands.find(b => String(b.name).trim() === String(product.name).trim() && !this.brandOrigin(b.id));
       const brand = existing || await this.adapter.create('brands', {
         id: uid('brand'), name: String(product.name).trim(), description: product.description || null,
         color: null, sort_order: this.brands.length + 1, is_active: true
@@ -552,12 +554,13 @@ export class Store {
     if (!this.brandsEnabled || !product) return null;
     const cur = product.brand_id ? (this.full.brands || []).find(x => String(x.id) === String(product.brand_id)) : null;
     if (on) {
-      if (cur && cur.is_active === false) {
+      const ownsCur = cur && String(this.brandOrigin(cur.id)?.id) === String(product.id);
+      if (ownsCur && cur.is_active === false) {
         await this.actUpdate('brands', cur.id, { is_active: true }, `إعادة «${product.name}» برانداً`);
         return cur;
       }
-      if (cur && this.productBrand(product)) return cur;
-      if (cur) {                                    /* يحمل براند منتج آخر: يُفصل ليأخذ براندَه */
+      if (ownsCur) return cur;
+      if (cur) {                                    /* يحمل براند منتج آخر (نشطاً أو مخفياً): يُفصل ليأخذ براندَه */
         await this.actUpdate('products', product.id, { brand_id: null });
         product = (this.full.products || []).find(r => String(r.id) === String(product.id)) || { ...product, brand_id: null };
       }
