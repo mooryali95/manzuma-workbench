@@ -385,6 +385,31 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return data || [];
   }
+  /* ─── الأخطاء والملاحظات (v6.28) ─── */
+  async sendReport(r) {
+    const { data, error } = await this.client.rpc('wb_report', {
+      p_kind: r.kind, p_message: r.message, p_detail: r.detail ?? null, p_page: r.page ?? null,
+      p_fingerprint: r.fingerprint ?? null, p_version: r.version ?? null, p_agent: r.agent ?? null });
+    if (error) throw error;
+    return data;
+  }
+  async listReports(limit = 100) {
+    const { data, error } = await this.client.from('wb_reports').select('*')
+      .order('last_seen', { ascending:false }).limit(limit);
+    if (error) throw error;
+    return data || [];
+  }
+  async setReportStatus(id, status) {
+    const { error } = await this.client.from('wb_reports').update({ status }).eq('id', id);
+    if (error) throw error;
+    return true;
+  }
+  async reportsOpenCount() {
+    const { data, error } = await this.client.rpc('wb_reports_open_count');
+    if (error) throw error;
+    return data || 0;
+  }
+
   /* mode: test | now | preview. أخطاء الدالة تعود برسالة عربية في error */
   async invokeBrief(mode) {
     const { data, error } = await this.client.functions.invoke('brief-mailer', { body: { mode } });

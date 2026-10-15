@@ -41,6 +41,7 @@ import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { buildNav, navKeyOf, activeMore } from './nav-model.js';
 import { openGuide } from './components/guide.js';
+import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
 import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
@@ -226,8 +227,10 @@ function renderShellHeader(rootHeader) {
           ${auth?.isOwner ? '<button class="tools-item" id="btn-audit">📜 سجل التغييرات</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-users">👥 الصلاحيات</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-brief-mail">✉ الموجز بالبريد</button>' : ''}
+          ${auth?.isOwner ? '<button class="tools-item" id="btn-reports">🩺 الأخطاء والملاحظات <span class="pending-badge" id="reports-badge" hidden></span></button>' : ''}
           ${auth?.user ? '<button class="tools-item" id="btn-passkeys">🔑 مفاتيح المرور</button>' : ''}
           <button class="tools-item" id="btn-guide">📘 دليل سريع</button>
+          ${auth?.user ? '<button class="tools-item" id="btn-feedback">💬 أرسل ملاحظة</button>' : ''}
         </div>
       </div>
     </div>
@@ -329,6 +332,8 @@ function renderShellHeader(rootHeader) {
   /* إدارة المستخدمين (owner) */
   rootHeader.querySelector('#btn-users')?.addEventListener('click', () => openAccessModal({ store, auth }));
   rootHeader.querySelector('#btn-brief-mail')?.addEventListener('click', () => openBriefMailer(store));
+  rootHeader.querySelector('#btn-reports')?.addEventListener('click', () => openReports(store.adapter));
+  rootHeader.querySelector('#btn-feedback')?.addEventListener('click', () => openFeedback(store.adapter));
   rootHeader.querySelector('#btn-passkeys')?.addEventListener('click', () => openPasskeysModal(auth));
 
   /* تصدير JSON (v4.3) */
@@ -692,6 +697,8 @@ async function boot() {
     }
 
     setConn('ok', 'متصل');
+    /* v6.28: أخطاء المتصفح تصل للمالك (بعد الدخول فقط: الإرسال يتطلب جلسة) */
+    installErrorMonitor(adapter);
     /* v6.18: تذكير بمفتاح المرور (بعد رابط الدعوة يظهر ولو أُجّل سابقاً) */
     setTimeout(() => maybeNudgePasskey(auth, { force: authLink?.kind === 'link' }), 1500);
     /* خروج من تبويب آخر → عودة لشاشة الدخول */
@@ -760,8 +767,9 @@ async function boot() {
   /* v5.6: شارة المقترحات المعلّقة (للمالك) + تحديث دوري خفيف */
   if (auth?.isOwner) {
     refreshPendingBadge();
+    refreshReportsBadge(adapter);
     /* v6.0: لا استطلاع أثناء إخفاء التبويب؛ تحديث فوري عند العودة */
-    setInterval(() => { if (!document.hidden) refreshPendingBadge(); }, 60000);
+    setInterval(() => { if (!document.hidden) { refreshPendingBadge(); refreshReportsBadge(adapter); } }, 60000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshPendingBadge(); });
   }
 

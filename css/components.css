@@ -1101,3 +1101,19 @@ body.dd-picking [data-drop-ready="true"]{
   .bm-limits label{ min-height:0; }
   .bm-actions .btn{ flex:1 1 calc(50% - 8px); }
 }
+
+/* ─── v6.28: الأخطاء والملاحظات ─── */
+.rp-body{ display:grid; gap:10px; }
+.rp-tabs{ display:flex; flex-wrap:wrap; gap:6px; }
+.rp-list{ list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.rp-item{ border:1px solid var(--line); border-radius:var(--r-md); padding:10px 12px; display:grid; gap:6px; }
+.rp-item.new{ border-inline-start:3px solid var(--gold-mid); }
+.rp-item.done{ opacity:.75; }
+.rp-item[data-kind="error"].new{ border-inline-start-color:var(--danger); }
+.rp-top{ display:flex; gap:8px; align-items:center; font-size:var(--fs-sm); color:var(--ink-3); }
+.rp-kind{ font-weight:600; color:var(--ink-2); }
+.rp-when{ margin-inline-start:auto; }
+.rp-msg{ white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.7; }
+.rp-meta{ font-size:var(--fs-sm); color:var(--ink-3); overflow-wrap:anywhere; }
+.rp-item pre{ font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--bg-2, #f6f4ee); padding:8px; border-radius:var(--r-sm, 6px); max-height:200px; overflow:auto; }
+.rp-item .btn{ justify-self:start; }

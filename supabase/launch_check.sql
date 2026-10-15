@@ -140,6 +140,12 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
       pg_temp.c('wb_tasks','priority') AND pg_temp.c('wb_tasks','recur')
       AND pg_temp.k('wb_tasks','wb_tasks_priority_range') AND pg_temp.k('wb_tasks','wb_tasks_recur_kind'),
       'شغّل migrations/v6_22_owners_priority.sql'),
+  (30, 'v6.27', 'إعدادات الموجز بالبريد وسجله',
+      pg_temp.t('wb_brief_settings') AND pg_temp.t('wb_brief_log'),
+      'شغّل migrations/v6_27_brief_mailer.sql ثم v6_27b_brief_cron.sql'),
+  (31, 'v6.28', 'مراقبة الأخطاء وملاحظات الأعضاء',
+      pg_temp.t('wb_reports') AND pg_temp.f('wb_report') AND pg_temp.f('wb_reports_open_count'),
+      'شغّل migrations/v6_28_reports.sql'),
 
   -- ─── إعدادات الإطلاق ───
   (40, 'إطلاق', 'RLS مفعّل على كل جداول الورشة',
