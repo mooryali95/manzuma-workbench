@@ -12,6 +12,7 @@ import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { countsForConcept, projectProgress, projectStatus, uid } from '../models.js';
 import { escapeText } from '../utils.js';
+import { prependHubTabs } from '../components/hub-tabs.js';
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
   linkAuditEntry, linkBadgeHtml
@@ -30,6 +31,7 @@ const filterState = {
 
 export function renderPortfolioDetail(root, store, router, params) {
   root.innerHTML = '';
+  prependHubTabs(root, store);   /* v6.40 */
   /* Preload ClickUp directory in the background (badges/tooltips/modals) */
   loadClickUpBridge(store).catch(() => {});
   const pfId = params.pf || UNCAT;

@@ -50,6 +50,7 @@ import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } f
 import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
+import { setHubAccess } from './components/hub-tabs.js';
 
 let store = null;
 let router = null;
@@ -129,6 +130,7 @@ class Router {
     this.appRoot.classList.add('fade-up');
 
     syncTasksBadge();
+    setHubAccess(auth ? (k) => auth.canSee(k) : null);   /* v6.40 */
     switch (view) {
       case 'today':                                   /* v6.17 */
         renderToday(this.appRoot, store, this);

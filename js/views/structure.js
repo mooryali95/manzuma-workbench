@@ -12,6 +12,7 @@ import { buildHierarchy } from '../tasks-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openStructure } from '../components/structure.js';
 import { openQuickCreate } from '../components/quick-create.js';
+import { hubTabsHtml } from '../components/hub-tabs.js';
 
 const ADD_LABEL = { concept: 'مفهوم جديد', product: 'منتج جديد', initiative: 'مبادرة جديدة', project: 'مشروع جديد' };
 const TABS = [
@@ -34,7 +35,7 @@ export function renderStructure(root, store, router, params = {}) {
   const go = (patch) => router.navigate('structure', { ...(tab ? { tab } : {}), ...(portfolioId ? { pf: portfolioId } : {}), ...(conceptId ? { concept: conceptId } : {}), ...(q ? { q } : {}), ...patch });
   const pfs = (st.portfolios || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
-  root.innerHTML = `
+  root.innerHTML = `${hubTabsHtml(store)}
     <section class="sx-hero">
       <div>
         <h2 class="sx-h">الهيكل</h2>
@@ -42,7 +43,6 @@ export function renderStructure(root, store, router, params = {}) {
       </div>
       <div class="sx-actions">
         ${canWrite ? '<button class="btn" type="button" data-a="fix">🧭 ضبط الهيكلة والعملاء</button>' : ''}
-        <a class="btn ghost" href="#roadmap">🗓 الخطة الشاملة</a>
         <a class="btn ghost" href="#tree">🌳 الشجرة الكبرى</a>
       </div>
     </section>

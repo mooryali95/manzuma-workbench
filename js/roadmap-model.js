@@ -1,14 +1,17 @@
 /**
- * roadmap-model.js (v6.38)
+ * roadmap-model.js (v6.38، v6.40)
  * «الخطة الشاملة»: جانت المحفظة كلها — دوال نقية بلا DOM.
  *
- * الصفوف هرمية: مفهوم ← منتج ← مبادرة أو مشروع.
+ * الصفوف هرمية: (محفظة ←) مفهوم ← منتج ← مبادرة أو مشروع.
+ *  • v6.40: تجميع بالمحفظة، والجدول اليدوي (مراحل العمل) شريطاً محايداً بلا حكم،
+ *    وتصفية بالصحة والبحث تُبقي آباء ما يطابق.
  *  • العمل المربوط بخطة: مداه من مهام خطته، وإنجازه وصحته من المخطِّط، ومعالمه.
  *  • العمل بلا خطة: صف بلا شريط («بلا خطة»)، ولا يدخل في حساب التأخير.
  *  • المنتج والمفهوم: مداهما يجمع ما تحتهما، وإنجازهما موزون بمدة أعمالهما.
  */
 
 import { productTail } from './hierarchy-model.js';
+import { norm } from './plan-pick.js';
 
 const DAY = 86400000;
 const t = (d) => Date.parse(d + 'T00:00:00Z');
@@ -38,6 +41,15 @@ export function planSpan(data, today) {
   };
 }
 
+/* v6.40: مدى الجدول اليدوي من مراحل العمل (project_phases) — للعرض فقط، لا صحة ولا تأخير */
+export function phaseSpan(phases) {
+  const ph = (phases || []).filter(x => x && x.start_date && x.end_date);
+  if (!ph.length) return null;
+  let n = 0, d = 0;
+  for (const x of ph) { const w = Math.max(1, days(x.start_date, x.end_date) + 1); n += Math.max(0, Math.min(100, Number(x.progress) || 0)) * w; d += w; }
+  return { start: ph.map(x => x.start_date).sort()[0], finish: ph.map(x => x.end_date).sort().pop(), actual: Math.round(n / d) };
+}
+
 /* الصحة إن لم يذكرها المخطِّط: من الفرق بين الفعلي والمخطط */
 export function healthOf(span, given = null) {
   if (given) return given;
@@ -48,15 +60,17 @@ export function healthOf(span, given = null) {
 }
 
 function rollup(kids) {
-  const withSpan = kids.filter(k => k.start);
+  const withSpan = kids.filter(k => k.start && k.actual !== null && k.actual !== undefined);
+  const any = kids.filter(k => k.start);
+  if (!withSpan.length && any.length) return { start: any.map(k => k.start).sort()[0], finish: any.map(k => k.finish).sort().pop(), actual: null, planned: null, health: null };
   if (!withSpan.length) return { start: null, finish: null, actual: null, planned: null, health: null };
   let n = 0, pn = 0, d = 0;
-  for (const k of withSpan) { const w = Math.max(1, days(k.start, k.finish) + 1); n += k.actual * w; pn += k.planned * w; d += w; }
+  for (const k of withSpan) { const w = Math.max(1, days(k.start, k.finish) + 1); n += k.actual * w; pn += (k.planned ?? k.actual) * w; d += w; }
   const order = { late: 3, at_risk: 2, on_track: 1, done: 0 };
   const worst = withSpan.map(k => k.health).filter(Boolean).sort((a, b) => (order[b] ?? 0) - (order[a] ?? 0))[0] || null;
   return {
-    start: withSpan.map(k => k.start).sort()[0],
-    finish: withSpan.map(k => k.finish).sort().pop(),
+    start: any.map(k => k.start).sort()[0],
+    finish: any.map(k => k.finish).sort().pop(),
     actual: Math.round(n / d), planned: Math.round(pn / d), health: worst
   };
 }
@@ -68,27 +82,34 @@ function rollup(kids) {
  * product: { key, level:'product', ..., children:[work…] }
  * work:    { key, level:'initiative'|'project', ..., hasPlan, milestones }
  */
-export function buildRoadmap(state, { planOf = () => null, planDataOf = () => null, portfolioId = '', today = iso(Date.now()) } = {}) {
+export function buildRoadmap(state, { planOf = () => null, planDataOf = () => null, portfolioId = '', today = iso(Date.now()), groupByPortfolio = false } = {}) {
   const concepts = live(state.concepts)
     .filter(c => !portfolioId || String(c.portfolio_id) === String(portfolioId))
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar'));
   const works = [...live(state.projects).map(r => ({ r, k: 'project' })), ...live(state.initiatives).map(r => ({ r, k: 'initiative' }))];
-  const counts = { works: 0, planned: 0, late: 0, noPlan: 0 };
+  const counts = { works: 0, planned: 0, late: 0, at_risk: 0, on_track: 0, done: 0, noPlan: 0, manual: 0, products: 0, concepts: 0 };
+  const phasesOf = new Map();
+  for (const ph of state.project_phases || []) { const k = String(ph.item_id); if (!phasesOf.has(k)) phasesOf.set(k, []); phasesOf.get(k).push(ph); }
 
   const workRow = ({ r, k }) => {
     const sum = planOf(r);
     const span = r.planner_project_id ? planSpan(planDataOf(r), today) : null;
-    const actual = sum && Number.isFinite(Number(sum.overall_pct)) ? Math.round(Number(sum.overall_pct)) : span?.actual ?? null;
+    const pct = sum?.overall_pct;
+    const actual = pct !== null && pct !== undefined && pct !== '' && Number.isFinite(Number(pct)) ? Math.round(Number(pct)) : span?.actual ?? null;
+    /* بلا خطة مربوطة: الجدول اليدوي إن وُجد، شريطاً محايداً بلا حكم */
+    const manual = !r.planner_project_id ? phaseSpan(phasesOf.get(String(r.id))) : null;
     const row = {
       key: 'w:' + r.id, level: k, id: String(r.id), name: r.name, href: `#item?id=${encodeURIComponent(r.id)}`,
-      hasPlan: !!r.planner_project_id, start: span?.start || null, finish: span?.finish || null,
-      actual: span ? actual : null, planned: span?.planned ?? null,
+      hasPlan: !!r.planner_project_id, manual: !!manual,
+      start: span?.start || manual?.start || null, finish: span?.finish || manual?.finish || null,
+      actual: span ? actual : manual ? manual.actual : null, planned: span?.planned ?? null,
       health: span ? (actual >= 100 ? 'done' : healthOf(span ? { ...span, actual } : null, sum?.health || null)) : null,
       milestones: span?.milestones || [], children: []
     };
     counts.works++;
-    if (row.start) counts.planned++; else counts.noPlan++;
-    if (row.health === 'late') counts.late++;
+    if (span) counts.planned++; else counts.noPlan++;
+    if (manual) counts.manual++;
+    if (row.health) counts[row.health]++;
     return row;
   };
 
@@ -99,6 +120,7 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
       .map(p => {
         const kids = cWorks.filter(w => String(w.r.parent_item_id) === String(p.id)).map(workRow)
           .sort((a, b) => (a.start || '9999').localeCompare(b.start || '9999') || a.name.localeCompare(b.name, 'ar'));
+        counts.products++;
         return { key: 'p:' + p.id, level: 'product', id: String(p.id), name: productTail(c.name, p.name),
           href: `#item?id=${encodeURIComponent(p.id)}`, ...rollup(kids), children: kids };
       });
@@ -106,14 +128,46 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
     const loose = cWorks.filter(w => !pIds.has(String(w.r.parent_item_id))).map(workRow);
     const children = [...prods, ...(loose.length ? [{ key: 'x:' + c.id, level: 'loose', id: '', name: 'بلا منتج', href: '',
       ...rollup(loose), children: loose }] : [])];
+    counts.concepts++;
     return { key: 'c:' + c.id, level: 'concept', id: String(c.id), name: c.name, href: `#concept?id=${encodeURIComponent(c.id)}`,
-      ...rollup(children), children };
+      portfolioId: c.portfolio_id ? String(c.portfolio_id) : '', ...rollup(children), children };
   });
 
   const all = tree.flatMap(function walk(n) { return [n, ...n.children.flatMap(walk)]; }).filter(n => n.start);
   const start = all.length ? all.map(n => n.start).sort()[0] : null;
   const finish = all.length ? all.map(n => n.finish).sort().pop() : null;
-  return { tree, start, finish, counts };
+  return { tree: groupByPortfolio && !portfolioId ? byPortfolio(tree, state.portfolios) : tree, start, finish, counts };
+}
+
+/* v6.40: المحفظة صفاً أعلى المفاهيم، بترتيبها، و«غير مصنف» آخراً */
+function byPortfolio(tree, portfolios) {
+  const pfs = live(portfolios).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  const known = new Set(pfs.map(p => String(p.id)));
+  const groups = [...pfs.map(p => ({ id: String(p.id), name: p.name_ar || p.name || '—', color: p.color || '', key: p.key || '' })),
+    { id: '', name: 'غير مصنف', color: '', key: 'uncat' }];
+  return groups.map(g => {
+    const kids = tree.filter(c => g.id ? c.portfolioId === g.id : !known.has(c.portfolioId));
+    return { key: 'f:' + (g.id || 'uncat'), level: 'portfolio', id: g.id, name: g.name, color: g.color, pfKey: g.key,
+      href: g.id ? `#portfolio?pf=${encodeURIComponent(g.id)}` : '', ...rollup(kids), children: kids };
+  }).filter(g => g.children.length);
+}
+
+/* v6.40: تصفية بالصحة والبحث. health: late|at_risk|on_track|done|noplan.
+   العمل يُطابق بصحته أو اسمه؛ الآباء يبقون إن طابق أحد أبنائهم، والأب يطابق باسمه فيبقى بكل ما تحته. */
+export function filterTree(tree, { health = '', q = '' } = {}) {
+  if (!health && !q) return tree;
+  const nq = norm(q.trim());
+  const isWork = (n) => n.level === 'initiative' || n.level === 'project';
+  const okHealth = (n) => !health || (health === 'noplan' ? !n.hasPlan : n.health === health);
+  const okName = (n) => !nq || norm(n.name).includes(nq);
+  const walk = (n, parentHit) => {
+    if (isWork(n)) return okHealth(n) && (parentHit || okName(n)) ? n : null;
+    const hit = parentHit || (!!nq && okName(n));
+    const kids = n.children.map(c => walk(c, hit)).filter(Boolean);
+    if (kids.length || (hit && !health)) return { ...n, children: kids };
+    return null;
+  };
+  return tree.map(n => walk(n, false)).filter(Boolean);
 }
 
 /* الصفوف الظاهرة بحسب الطيّ: [{ node, depth }] */
