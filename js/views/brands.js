@@ -130,7 +130,8 @@ export function renderBrands(root, store, router, params = {}) {
       <div class="tk-hero-actions">
         ${originNode ? `<a class="btn sm" href="#item?id=${attr(encodeURIComponent(originNode.id))}">📦 صفحة المنتج</a>` : ''}
         <a class="btn sm" href="#tasks?node=${attr(encodeURIComponent('brand:' + b.id))}">مهام البراند (${bTasks.length})</a>
-        ${canWrite ? `<button class="btn sm" id="br-edit">تعديل</button>` : ''}
+        ${canWrite ? `<button class="btn sm" id="br-edit">✎ تعديل</button>` : ''}
+        ${canPick ? `<button class="btn sm ghost danger" id="br-drop" title="يُلغى كبراند ولا يُحذف المنتج">✕ إلغاء البراند</button>` : ''}
       </div>
     </section>
 
@@ -256,6 +257,29 @@ export function renderBrands(root, store, router, params = {}) {
   if (b && planBox) renderPlanView(planBox, store, b, { kind: 'brand', onChange: () => router.refresh() });
 
   root.querySelector('#br-edit')?.addEventListener('click', () => brandForm(store, router, b));
+  /* v6.48: إلغاء البراند من صفحته مباشرة. براند منتج: يُلغى اختياره (يُعاد كما كان بإعادة اختياره).
+     براند بلا منتج أصل (قديم): يُحذف إلى المحذوفات */
+  root.querySelector('#br-drop')?.addEventListener('click', () => {
+    const origin = store.brandOrigin(b.id);
+    const fp = store.brandFootprint(b.id);
+    const bits = [fp.tagged.length && `${fp.tagged.length} تطبيق أو عنصر موسوم`, fp.plan && 'خطة مربوطة', fp.tasks.length && `${fp.tasks.length} مهمة مفتوحة`].filter(Boolean);
+    confirmDialog({
+      title: `إلغاء «${b.name}» كبراند`,
+      message: origin
+        ? `${bits.length ? `لهذا البراند: ${bits.join('، ')}.\n` : ''}يبقى المنتج «${origin.name}» كما هو، ويختفي البراند من القائمة. الوسوم والخطة والمهام تبقى، وتُرجعه باختيار المنتج من «☑ اختر البراندات».`
+        : `${bits.length ? `لهذا البراند: ${bits.join('، ')}.\n` : ''}${store.trashNote}`,
+      confirmLabel: 'إلغاء البراند', cancelLabel: 'إبقاؤه', danger: true,
+      onConfirm: async () => {
+        try {
+          if (origin) await store.setProductBrand(origin, false);
+          else await store.actRemove('brands', b.id);
+          await store.logAudit({ action: 'brand_unchoose', entity_type: 'brand', entity_id: String(b.id), summary_ar: `إلغاء «${b.name}» كبراند` });
+          toastSuccess(`أُلغي «${b.name}» كبراند`);
+          router.navigate('brands', {});
+        } catch (err) { if (err.code !== 'PROPOSAL_SUBMITTED') toastFail('إلغاء البراند', err); }
+      }
+    });
+  });
 
   root.querySelector('#br-apply')?.addEventListener('click', async () => {
     const entId = root.querySelector('#br-ent').value;

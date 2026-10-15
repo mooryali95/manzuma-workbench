@@ -124,16 +124,17 @@ export async function unarchiveConcept(store, concept, done) {
 /* ─── الحذف: فوراً إن كان فارغاً، وإلا تحذير بما فيه وخيارات ─── */
 export function deleteConceptSafely(store, concept, done) {
   const c = contentsOf(store, concept);
-  const remove = async (withItems) => {
+  /* دفعة واحدة: المفهوم وأعماله يُستعادان معاً من المحذوفات */
+  const remove = (withItems) => store.withBatch(async () => {
     if (withItems) for (const i of c.items) await store.actRemove(i._tb, i.id);
     await store.actRemove('concepts', concept.id);
     await store.logAudit({ action: 'concept_remove', entity_type: 'concept', entity_id: String(concept.id),
       summary_ar: withItems ? `حذف مفهوم «${concept.name}» مع ${conceptSummary(c)}` : `حذف مفهوم «${concept.name}»` });
-  };
+  });
   if (!c.total) {
     confirmDialog({
       title: `حذف «${concept.name}»`,
-      message: `المفهوم فارغ: لا منتجات ولا أعمال فيه.${c.formations.length ? `\nتشكيلاته (${c.formations.length}) تُخفى معه.` : ''}`,
+      message: `المفهوم فارغ: لا منتجات ولا أعمال فيه.${c.formations.length ? `\nتشكيلاته (${c.formations.length}) تُخفى معه.` : ''}\n${store.trashNote}`,
       confirmLabel: 'حذف المفهوم', danger: true,
       onConfirm: async () => { try { await remove(false); toastSuccess(`حُذف «${concept.name}»`); done?.('gone'); } catch (e) { fail('الحذف')(e); } }
     });
@@ -150,7 +151,8 @@ export function deleteConceptSafely(store, concept, done) {
     title: `حذف «${concept.name}»`,
     danger: true,
     intro: `<div class="pf-del-warn" role="alert"><b>⚠ المفهوم ليس فارغاً</b>
-      <p>فيه ${esc(conceptSummary(c))}. اختر ما يحدث لمحتواه.</p>${listHtml(c)}</div>`,
+      <p>فيه ${esc(conceptSummary(c))}. اختر ما يحدث لمحتواه.</p>${listHtml(c)}
+      ${store.trashEnabled ? `<p class="sm">ما يُحذف ${esc(store.trashNote.replace(/^ينتقل/, 'ينتقل كله'))}</p>` : ''}</div>`,
     fields: [
       { name: 'action', label: 'المحتوى', type: 'select', value: actions[0].value, options: actions },
       ...(targets.length ? [{ name: 'target', label: 'المفهوم الوجهة (عند النقل)', type: 'select', value: targets[0].id,
@@ -171,6 +173,15 @@ export function deleteConceptSafely(store, concept, done) {
       } catch (e) { fail('الحذف')(e); }
     }
   });
+}
+
+/* ─── v6.48: أزرار المفهوم الظاهرة على بطاقته ─── */
+export function conceptActsHtml(label, store) {
+  const b = (a, ic, tx, cls = '') => `<button type="button" class="cc-act${cls}" data-ca="${a}" title="${tx}" aria-label="${tx} «${esc(label)}»">${ic}<span>${tx}</span></button>`;
+  return `<div class="cc-acts" role="group" aria-label="إدارة ${esc(label)}">
+    ${b('edit', '✎', 'تعديل')}${b('move', '🗂', 'نقل')}${b('reshape', '⇄', 'تشكيل')}
+    ${store?.conceptArchiveEnabled ? b('archive', '🗄', 'أرشفة') : ''}${b('delete', '🗑', 'حذف', ' danger')}
+  </div>`;
 }
 
 /* ─── قائمة ⋯ لبطاقة المفهوم ─── */

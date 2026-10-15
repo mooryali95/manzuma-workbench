@@ -169,6 +169,9 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
   (36, 'v6.41', 'خطة مستقلة لكل براند، وأرشفة المفاهيم',
       pg_temp.c('wb_brands','planner_project_id') AND pg_temp.c('wb_concepts','archived_at'),
       'شغّل migrations/v6_41_brands_archive.sql'),
+  (37, 'v6.48', 'المحذوفات: الاستعادة خلال 30 أو 90 يوماً',
+      pg_temp.c('wb_portfolios','deleted_at') AND pg_temp.c('wb_items','deleted_batch') AND pg_temp.t('wb_settings') AND pg_temp.f('wb_purge_trash'),
+      'شغّل migrations/v6_48_trash.sql'),
 
   -- ─── إعدادات الإطلاق ───
   (40, 'إطلاق', 'RLS مفعّل على كل جداول الورشة',

@@ -13,7 +13,8 @@ import { escapeText, escapeAttr, timeAgo } from '../utils.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
 import { portfolioContents, contentsSummary, deletionPlan } from '../portfolio-model.js';
 import { growthPortfolio } from '../nav-model.js';
-import { conceptMenuHtml, runConceptAction } from '../components/concept-actions.js';
+import { conceptActsHtml, runConceptAction } from '../components/concept-actions.js';
+import { openEditConceptModal } from './portfolio.js';
 
 const UNCAT = 'uncat';
 
@@ -70,7 +71,7 @@ export function renderPortfolios(root, store, router, params = {}) {
   if (canWrite) {
     const bar = document.createElement('div');
     bar.className = 'pf-manage';
-    bar.innerHTML = `<span class="pf-manage-tx">اسحب المفاهيم بين المحافظ. لكل محفظة قائمة ⋯ للتعديل أو الحذف.</span>
+    bar.innerHTML = `<span class="pf-manage-tx">اسحب المفاهيم بين المحافظ. ✎ للتعديل و🗑 للحذف على رأس كل محفظة وبطاقة، وما يُحذف تجده في «🗄 الأرشيف ← المحذوفات».</span>
       <button class="btn sm primary" type="button" data-pfa="new">＋ محفظة جديدة</button>`;
     bar.querySelector('[data-pfa="new"]').addEventListener('click', () => portfolioForm(store, null, rerender));
     root.appendChild(bar);
@@ -92,27 +93,16 @@ export function renderPortfolios(root, store, router, params = {}) {
       <div class="column-head"${pf.color && !['pf_foundation', 'pf_growth', 'pf_zero_one', UNCAT].includes(pf.id) ? ` style="color:${escapeAttr(pf.color)};border-bottom-color:${escapeAttr(pf.color)}"` : ''}>
         <div class="pf-name">${escapeText(pf.name_ar)}</div>
         <div class="pf-count">${conceptsHere.length} مفهوم</div>
-        ${manage ? `<div class="pf-menu">
-          <button class="btn-icon sm pf-menu-btn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="خيارات ${escapeAttr(pf.name_ar)}">⋯</button>
-          <div class="pf-menu-pop" hidden>
-            <button type="button" data-pfa="edit">✎ تعديل الاسم واللون</button>
-            <button type="button" data-pfa="del" class="danger">🗑 حذف المحفظة…</button>
-          </div></div>` : ''}
+        ${manage ? `<div class="pf-head-acts">
+          <button class="pf-act" type="button" data-pfa="edit" title="تعديل الاسم واللون" aria-label="تعديل ${escapeAttr(pf.name_ar)}">✎</button>
+          <button class="pf-act danger" type="button" data-pfa="del" title="حذف المحفظة" aria-label="حذف ${escapeAttr(pf.name_ar)}">🗑</button>
+        </div>` : ''}
       </div>
       <div class="column-body" data-body="${pf.id}"></div>
     `;
-    if (manage) {
-      const btn = col.querySelector('.pf-menu-btn'), pop = col.querySelector('.pf-menu-pop');
-      const shut = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
-      btn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        root.querySelectorAll('.pf-menu-pop').forEach(p => { if (p !== pop) p.hidden = true; });
-        pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden));
-        if (!pop.hidden) pop.querySelector('button')?.focus();
-      });
-      pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { shut(); btn.focus(); } });
-      pop.querySelector('[data-pfa="edit"]').addEventListener('click', () => { shut(); portfolioForm(store, pf, rerender); });
-      pop.querySelector('[data-pfa="del"]').addEventListener('click', () => { shut(); deletePortfolio(store, pf, rerender); });
+    if (manage) {   /* v6.48: التعديل والحذف ظاهران على رأس العمود بدل قائمة مخفية */
+      col.querySelector('[data-pfa="edit"]').addEventListener('click', () => portfolioForm(store, pf, rerender));
+      col.querySelector('[data-pfa="del"]').addEventListener('click', () => deletePortfolio(store, pf, rerender));
     }
 
     const body = col.querySelector('[data-body]');
@@ -227,7 +217,7 @@ function deletePortfolio(store, pf, done) {
   if (c.empty) {
     confirmDialog({
       title: `حذف «${pf.name_ar}»`,
-      message: `المحفظة فارغة: لا مفاهيم ولا عناصر فيها.${isGrowth ? '\nهي «محفظة النمو»، فسيختفي تبويبها من مساحة المحفظة.' : ''}\nلا يمكن التراجع عن الحذف.`,
+      message: `المحفظة فارغة: لا مفاهيم ولا عناصر فيها.${isGrowth ? '\nهي «محفظة النمو»، فسيختفي تبويبها من مساحة المحفظة.' : ''}\n${store.trashNote}`,
       confirmLabel: 'حذف المحفظة', danger: true,
       onConfirm: () => run(null).catch(e => toastError('فشل الحذف: ' + e.message))
     });
@@ -245,6 +235,7 @@ function deletePortfolio(store, pf, done) {
         ${names ? `<ul class="pf-del-list">${names}</ul>` : ''}
         ${c.overrides.length ? '<p class="sm">العناصر المُسندة إليها بالتجاوز تعود إلى محفظة مفهومها.</p>' : ''}
         ${isGrowth ? '<p class="sm">هي «محفظة النمو»، فسيختفي تبويبها من مساحة المحفظة.</p>' : ''}
+        <p class="sm">المحفظة نفسها ${escapeText(store.trashNote.replace(/^ينتقل/, 'تنتقل'))}</p>
       </div>`,
     fields: [
       { name: 'target', label: 'انقل المحتوى إلى', type: 'select', value: others[0]?.id || UNCAT,
@@ -286,7 +277,6 @@ function renderConceptCard(concept, store, router, canWrite = false, rerender = 
     <div class="cc-head">
       <div class="cc-name">${escapeText(concept.name)}</div>
       ${linkBadgeHtml(store, concept)}
-      ${canWrite ? conceptMenuHtml(concept.name) : ''}
     </div>
     <div class="cc-stats">
       <span><b>${counts.formations}</b> تشكيل</span>
@@ -294,31 +284,21 @@ function renderConceptCard(concept, store, router, canWrite = false, rerender = 
       <span><b>${counts.initiatives}</b> مبادرة</span>
       <span><b>${counts.projects}</b> مشروع</span>
     </div>
+    ${canWrite ? conceptActsHtml(concept.name, store) : ''}
   `;
 
   wireDraggable(card, { type:'concept', id: String(concept.id) });
 
-  /* v6.41: قائمة ⋯ لإدارة المفهوم (نقل، إعادة تشكيل، أرشفة، حذف) */
-  const menu = card.querySelector('.ca-menu');
-  if (menu) {
-    const btn = menu.querySelector('.pf-menu-btn'), pop = menu.querySelector('.pf-menu-pop');
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      document.querySelectorAll('.pf-menu-pop').forEach(p => { if (p !== pop) p.hidden = true; });
-      pop.hidden = !pop.hidden; btn.setAttribute('aria-expanded', String(!pop.hidden));
-      if (!pop.hidden) pop.querySelector('button')?.focus();
-    });
-    pop.addEventListener('keydown', (e) => { if (e.key === 'Escape') { pop.hidden = true; btn.focus(); } });
-    pop.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const a = e.target.closest('[data-ca]')?.dataset.ca;
-      if (!a) return;
-      pop.hidden = true;
-      runConceptAction(a, store, router, concept, rerender);
-    });
-  }
+  /* v6.48: أزرار إدارة المفهوم ظاهرة على بطاقته (تعديل، نقل، إعادة تشكيل، أرشفة، حذف) */
+  card.querySelector('.cc-acts')?.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-ca]')?.dataset.ca;
+    if (!a) return;
+    e.stopPropagation();
+    if (a === 'edit') openEditConceptModal(store, router, concept);
+    else runConceptAction(a, store, router, concept, rerender);
+  });
   card.addEventListener('click', (e) => {
-    if (e.target.closest('.ca-menu')) return;
+    if (e.target.closest('.cc-acts')) return;
     router.navigate('concept', { id: concept.id });   /* v6.41: صفحة المفهوم مباشرة */
   });
   return card;

@@ -79,7 +79,8 @@ function pagesIndex() {
   if (hub) for (const [name, h] of [['المتأخرة عن خطتها', 'late'], ['المعرّضة للخطر', 'at_risk'], ['الأعمال بلا خطة', 'noplan']]) {
     pages.push({ kind: 'page', name, sub: 'الخطة الشاملة مصفّاة', href: '#roadmap?h=' + h });
   }
-  if (hub) pages.push({ kind: 'page', name: 'الأرشيف', sub: 'المفاهيم المؤرشفة', href: '#archive' });
+  if (hub) pages.push({ kind: 'page', name: 'الأرشيف', sub: 'المفاهيم المؤرشفة', href: '#archive?tab=archived' },
+    { kind: 'page', name: 'المحذوفات', sub: 'استعادة ما حُذف خلال 30 أو 90 يوماً', href: '#archive?tab=trash' });
   if (!access || access.canWrite) {
     pages.push({ kind: 'action', name: 'إضافة جديد', sub: 'مفهوم، منتج، مبادرة، مشروع، مهمة', run: () => document.getElementById('btn-new')?.click() });
     if (hub && see('portfolios')) pages.push({ kind: 'action', name: 'محفظة جديدة', sub: 'من صفحة المحافظ', href: '#portfolios?new=1' });

@@ -82,7 +82,7 @@ export const SHORTCUTS = [
   { keys: 'g b', label: 'البراندات',    href: '#brands' },
   { keys: 'g r', label: 'الخطة الشاملة', href: '#roadmap',    hub: true },
   { keys: 'g x', label: 'المصفوفة',     href: '#matrix' },
-  { keys: 'g a', label: 'الأرشيف',      href: '#archive',    hub: true }
+  { keys: 'g a', label: 'الأرشيف والمحذوفات', href: '#archive', hub: true }
 ];
 /* الحرف الثاني بعد g ← الوجهة المسموحة (أو null) */
 export function shortcutTarget(key, access = null) {
@@ -114,7 +114,7 @@ export function hubTabs(portfolios = [], route = '', canSee = null) {
     structureOk && { key: 'structure', icon: '🧭', label: 'الهيكل', hint: 'المفاهيم والمنتجات والأعمال', href: '#structure' },
     structureOk && { key: 'brands', icon: '◆', label: 'البراندات', hint: 'منتجات اخترتها براندات', href: '#brands' },
     structureOk && { key: 'roadmap', icon: '🗓', label: 'الخطة الشاملة', hint: 'جانت المحفظة كلها', href: '#roadmap' },
-    structureOk && { key: 'archive', icon: '🗄', label: 'الأرشيف', hint: 'المفاهيم المؤرشفة', href: '#archive', minor: true }
+    structureOk && { key: 'archive', icon: '🗄', label: 'الأرشيف', hint: 'المؤرشف والمحذوفات', href: '#archive', minor: true }
   ].filter(Boolean);
   const active = view === 'portfolio' ? (growth && String(pf) === String(growth.id) ? 'growth' : 'portfolios')
     : ({ structure: 'structure', portfolios: 'portfolios', roadmap: 'roadmap', brands: 'brands', archive: 'archive' }[view] || '');

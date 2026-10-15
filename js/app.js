@@ -152,7 +152,7 @@ class Router {
         renderTasks(this.appRoot, store, this, params);
         break;
       case 'archive':                                 /* v6.41 */
-        renderArchive(this.appRoot, store, this);
+        renderArchive(this.appRoot, store, this, params);
         break;
       case 'brands':                                  /* v6.10 */
         renderBrands(this.appRoot, store, this, params);
@@ -901,6 +901,9 @@ async function boot() {
     autoSnapshot(store, auth);
     persistStorage();
   }
+
+  /* v6.48: ما تجاوز مدة الاحتفاظ في المحذوفات يُحذف نهائياً (المالك وحده) */
+  store.purgeExpired().then(n => { if (n) router.refresh(); }).catch(e => console.warn('trash purge skipped:', e?.message || e));
 
   /* v6.6: ربط الخطط المنشأة في المخطِّط تلقائياً عند الإقلاع وعند العودة للتبويب */
   const linkPending = () => resolvePendingPlans(store).then(n => { if (n) router.refresh(); });

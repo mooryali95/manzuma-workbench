@@ -438,7 +438,7 @@ async function editProject(store, router, project, root) {
 function deleteProject(store, router, project) {
   confirmDialog({
     title: 'حذف المشروع',
-    message: `هل أنت متأكد من حذف «${project.name}»؟ سيُخفى من الواجهة ويبقى محفوظاً في قاعدة البيانات.`,
+    message: `حذف «${project.name}»؟\n${store.trashNote}`,
     danger: true,
     confirmLabel: 'حذف',
     onConfirm: async () => {

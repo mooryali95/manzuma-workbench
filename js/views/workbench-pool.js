@@ -206,8 +206,8 @@ function renderPoolInd(ind, store, viewRoot, router) {
     </span>
     <span style="display:inline-flex;gap:2px;">
       <span data-assess style="font-size:12px;cursor:pointer;padding:0 4px;" title="تقييم النضج">📊</span>
-      <span data-edit style="font-size:11px;color:var(--ink-3);cursor:pointer;font-weight:700;padding:0 4px;" title="تعديل">✎</span>
-      <span data-del style="font-size:12px;color:var(--danger);cursor:pointer;font-weight:700;padding:0 4px;" title="حذف">×</span>
+      <span data-edit role="button" tabindex="0" style="font-size:12px;color:var(--ink-2);cursor:pointer;font-weight:700;padding:0 4px;" title="تعديل">✎</span>
+      <span data-del role="button" tabindex="0" style="font-size:12px;color:var(--danger);cursor:pointer;padding:0 4px;" title="حذف (إلى المحذوفات)">🗑</span>
     </span>
   `;
   wireDraggable(el, { type:'individual', id: ind.id });
@@ -223,7 +223,7 @@ function renderPoolInd(ind, store, viewRoot, router) {
     e.stopPropagation();
     confirmDialog({
       title: 'حذف فرد',
-      message: `حذف «${ind.name_ar}» نهائياً؟ سيُزال من كل التشكيلات المرتبط بها.`,
+      message: `حذف «${ind.name_ar}»؟ يغيب عن كل التشكيلات المرتبط بها.\n${store.trashNote}`,
       danger: true,
       confirmLabel: 'حذف',
       onConfirm: async () => {
@@ -253,8 +253,8 @@ function renderPoolEnt(ent, store, viewRoot, router) {
     </span>
     <span style="display:inline-flex;gap:2px;">
       <span data-assess style="font-size:12px;cursor:pointer;padding:0 4px;" title="تقييم النضج">📊</span>
-      <span data-edit style="font-size:11px;color:var(--ink-3);cursor:pointer;font-weight:700;padding:0 4px;" title="تعديل">✎</span>
-      <span data-del style="font-size:12px;color:var(--danger);cursor:pointer;font-weight:700;padding:0 4px;" title="حذف">×</span>
+      <span data-edit role="button" tabindex="0" style="font-size:12px;color:var(--ink-2);cursor:pointer;font-weight:700;padding:0 4px;" title="تعديل">✎</span>
+      <span data-del role="button" tabindex="0" style="font-size:12px;color:var(--danger);cursor:pointer;padding:0 4px;" title="حذف (إلى المحذوفات)">🗑</span>
     </span>
   `;
   wireDraggable(el, { type:'entity', id: ent.id });
@@ -270,7 +270,7 @@ function renderPoolEnt(ent, store, viewRoot, router) {
     e.stopPropagation();
     confirmDialog({
       title: 'حذف كيان',
-      message: `حذف «${ent.name_ar}» نهائياً؟ سيُزال من كل التشكيلات المرتبط بها.`,
+      message: `حذف «${ent.name_ar}»؟ يغيب عن كل التشكيلات المرتبط بها.\n${store.trashNote}`,
       danger: true,
       confirmLabel: 'حذف',
       onConfirm: async () => {

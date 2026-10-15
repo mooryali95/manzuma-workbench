@@ -487,14 +487,20 @@ export async function openEditItemModal(store, router, item) {
 }
 
 export function deleteItem(store, router, item) {
+  /* v6.48: المنتج يُحذف مع أعماله في دفعة واحدة فيُستعادان معاً، بدل أن تبقى أعماله معلّقة */
+  const works = item._kind === 'product' ? ['initiatives', 'projects'].flatMap(tb => (store.full[tb] || [])
+    .filter(w => w.is_active !== false && String(w.parent_item_id) === String(item.id)).map(w => ({ ...w, _tb: tb }))) : [];
   confirmDialog({
-    title: 'حذف العنصر',
-    message: `هل أنت متأكد من حذف «${item.name}»؟`,
+    title: `حذف «${item.name}»`,
+    message: `${works.length ? `يُحذف معه ${works.length === 1 ? 'عمل واحد تحته' : `${works.length} أعمال تحته`}: ${works.slice(0, 5).map(w => w.name).join('، ')}${works.length > 5 ? '…' : ''}.\n` : ''}${store.trashNote}`,
     danger: true,
-    confirmLabel: 'حذف',
+    confirmLabel: works.length ? 'حذف المنتج وأعماله' : 'حذف',
     onConfirm: async () => {
       try {
-        await store.actRemove(TBL_BY_KIND[item._kind], item.id);
+        await store.withBatch(async () => {
+          for (const w of works) await store.actRemove(w._tb, w.id);
+          await store.actRemove(TBL_BY_KIND[item._kind], item.id);
+        });
         await store.logAudit({ action:'item_remove', entity_type:item._kind, entity_id:String(item.id), summary_ar:`حذف «${item.name}»` });
         toastSuccess('تم الحذف');
         router.refresh();

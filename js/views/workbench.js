@@ -118,10 +118,10 @@ function renderFormation(formation, concept, store, router, viewRoot) {
 
   card.innerHTML = `
     <div class="formation-head">
-      <input class="formation-name" value="${escapeAttr(formation.name_ar)}" data-act="rename" data-formation-id="${formation.id}">
+      <input class="formation-name" value="${escapeAttr(formation.name_ar)}" data-act="rename" data-formation-id="${formation.id}" title="اضغط لتعديل الاسم" aria-label="اسم التشكيل (قابل للتعديل)">
       <div style="display:flex;align-items:center;gap:8px;">
         <span class="formation-kind">${escapeText(kind)} · ${members.length}</span>
-        <button class="btn-icon sm" data-act="remove-formation" data-formation-id="${formation.id}" title="حذف التشكيل" style="color:var(--danger)">×</button>
+        <button class="pf-act danger" type="button" data-act="remove-formation" data-formation-id="${formation.id}" title="حذف التشكيل" aria-label="حذف التشكيل «${escapeAttr(formation.name_ar)}»">🗑</button>
       </div>
     </div>
     <div class="formation-body">
@@ -156,7 +156,7 @@ function renderFormation(formation, concept, store, router, viewRoot) {
   card.querySelector('[data-act="remove-formation"]').addEventListener('click', () => {
     confirmDialog({
       title: 'حذف التشكيل',
-      message: `هل أنت متأكد من حذف «${formation.name_ar}»؟ سيتمت إزالة كل الأفراد والكيانات المرتبطة به (ويبقون متاحين في القائمة الجانبية).`,
+      message: `هل أنت متأكد من حذف «${formation.name_ar}»؟ يبقى أفراده وكياناته في القائمة الجانبية.\n${store.trashNote}`,
       danger: true,
       confirmLabel: 'حذف',
       onConfirm: async () => {
