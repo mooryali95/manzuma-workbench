@@ -85,7 +85,9 @@ export function renderBigTree(root, store, router, params = {}) {
     const adhoc = isItem ? openTasks.filter(t => isUnder(H.nodes, taskKey(t), n.key)).length : 0;
     const sp = n.brandId ? spread.get(n.brandId)?.size || 1 : 0;
     const href = isItem ? `#item?id=${encodeURIComponent(n.id)}`   /* v6.33: صفحة موحّدة لكل عنصر */
-      : n.level === 'council' ? `#matrix?c=${encodeURIComponent(n.id)}` : `#tasks?node=${encodeURIComponent(n.key)}`;
+      : n.level === 'council' ? `#matrix?c=${encodeURIComponent(n.id)}`
+      : n.level === 'concept' ? `#concept?id=${encodeURIComponent(n.id)}`   /* v6.34 */
+      : `#tasks?node=${encodeURIComponent(n.key)}`;
     return `
     <li role="treeitem" aria-level="${depth + 1}" ${ch.length ? `aria-expanded="${expanded ? 'true' : 'false'}"` : ''}
         class="bt-node lv-${n.kind}${lit.has(n.key) ? ' lit' : ''}${filtering && matched.includes(n) ? ' hit' : ''}">

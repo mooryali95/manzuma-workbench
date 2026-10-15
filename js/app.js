@@ -22,7 +22,8 @@ import { SupabaseAdapter } from './data/supabase-adapter.js';
 import { ClickUpAdapter } from './data/clickup-adapter.js';
 import { renderPortfolios } from './views/portfolios.js';
 import { renderPortfolioDetail } from './views/portfolio.js';
-import { renderItem } from './views/item.js';
+import { renderItem, renderConcept } from './views/item.js';
+import { openQuickCreate } from './components/quick-create.js';
 import { renderStructure } from './views/structure.js';
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
@@ -112,7 +113,7 @@ class Router {
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
                        workbench:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
-    const itemView = ['item', 'project', 'structure'].includes(view);
+    const itemView = ['item', 'project', 'structure', 'concept'].includes(view);
     if (auth && ((VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view]))
         || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')))) {
       const fallback = auth.firstAllowedView();
@@ -163,6 +164,9 @@ class Router {
         break;
       case 'item':
         renderItem(this.appRoot, store, this, params);
+        break;
+      case 'concept':   /* v6.34 */
+        renderConcept(this.appRoot, store, this, params);
         break;
       case 'structure':
         renderStructure(this.appRoot, store, this, params);
@@ -229,6 +233,7 @@ function renderShellHeader(rootHeader) {
           </div>
         </div>` : ''}
       </nav>
+      ${canWrite ? '<button class="btn primary qc-btn" id="btn-new" type="button" aria-label="إضافة جديد">＋ جديد</button>' : ''}
       <div class="tools-menu">
         <button class="btn" id="btn-tools" aria-haspopup="true" aria-expanded="false" aria-label="قائمة الأدوات">⚙ أدوات</button>
         <div class="tools-pop" id="tools-pop" hidden>
@@ -346,6 +351,7 @@ function renderShellHeader(rootHeader) {
   /* إدارة المستخدمين (owner) */
   rootHeader.querySelector('#btn-users')?.addEventListener('click', () => openAccessModal({ store, auth }));
   rootHeader.querySelector('#btn-brief-mail')?.addEventListener('click', () => openBriefMailer(store));
+  rootHeader.querySelector('#btn-new')?.addEventListener('click', () => openQuickCreate(store, router));   /* v6.34 */
   rootHeader.querySelector('#btn-structure')?.addEventListener('click', () => openStructure(store, { onChange: () => router?.refresh() }));
   rootHeader.querySelector('#btn-reports')?.addEventListener('click', () => openReports(store.adapter));
   rootHeader.querySelector('#btn-feedback')?.addEventListener('click', () => openFeedback(store.adapter));

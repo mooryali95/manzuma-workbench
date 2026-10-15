@@ -23,7 +23,7 @@ export const MORE = [
 
 /* المسار الحالي → مفتاح التنقل الذي يُبرز */
 const ROUTE_KEY = {
-  tree: 'tree', portfolios: 'portfolios', portfolio: 'portfolios', project: 'structure', item: 'structure', structure: 'structure',
+  tree: 'tree', portfolios: 'portfolios', portfolio: 'portfolios', project: 'structure', item: 'structure', concept: 'structure', structure: 'structure',
   workbench: 'workbench', councils: 'councils', orbit: 'orbit', meeting: 'orbit',
   tasks: 'tasks', brands: 'brands', matrix: 'matrix', today: 'today'
 };

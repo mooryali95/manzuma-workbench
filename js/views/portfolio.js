@@ -367,7 +367,7 @@ export function openAddProjectModal(store, router, concept, { productId = null }
 }
 
 /* ─── Concept edit / delete ─── */
-async function openEditConceptModal(store, router, concept) {
+export async function openEditConceptModal(store, router, concept) {
   await loadClickUpBridge(store).catch(() => {});
   openForm({
     title: `تعديل «${concept.name}»`,
@@ -396,7 +396,7 @@ async function openEditConceptModal(store, router, concept) {
   });
 }
 
-function deleteConcept(store, router, concept) {
+export function deleteConcept(store, router, concept) {
   confirmDialog({
     title: 'حذف المفهوم',
     message: `هل أنت متأكد من حذف «${concept.name}»؟ سيُخفى المفهوم وكل محتواه من الواجهة (يبقى محفوظاً في قاعدة البيانات).`,

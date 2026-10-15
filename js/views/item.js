@@ -10,7 +10,7 @@
  * #item?id=…&tab=overview|works|plan|decisions
  */
 
-import { itemContext, KIND } from '../item-model.js';
+import { itemContext, conceptContext, KIND } from '../item-model.js';
 import { CLIENT_STATUS } from '../hierarchy-model.js';
 import { ORBIT } from '../orbit-config.js';
 import { resolveStage } from '../orbit-model.js';
@@ -18,7 +18,8 @@ import { historyOf, actionState } from '../decisions-model.js';
 import { projectProgress } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { renderProjectDetail, renderDecisionsSection } from './project.js';
-import { openEditItemModal, openAddProjectModal, deleteItem } from './portfolio.js';
+import { openEditItemModal, deleteItem, openEditConceptModal, deleteConcept } from './portfolio.js';
+import { openQuickCreate } from '../components/quick-create.js';
 import { openLinkPlanModal, openInPlanner, createPlanFor } from '../components/planner-view.js';
 
 const TABS = [
@@ -139,11 +140,11 @@ export function renderItem(root, store, router, params = {}) {
     else if (a === 'delete') deleteItem(store, { refresh: () => router.navigate('structure', {}) }, withKind);
     else if (a === 'open-plan') openInPlanner(item.planner_project_id);
     else if (a === 'link-plan') openLinkPlanModal(store, item, () => router.refresh());
-    else if (a === 'add-work') openAddProjectModal(store, router, concept || { id: item.parent_id, name: '' }, { productId: item.id });
+    else if (a === 'add-work') openQuickCreate(store, router, { level: 'initiative', parentId: item.id });
   });
   panel.addEventListener('click', (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
-    if (a === 'add-work') openAddProjectModal(store, router, concept || { id: item.parent_id, name: '' }, { productId: item.id });
+    if (a === 'add-work') openQuickCreate(store, router, { level: 'initiative', parentId: item.id });
     else if (a === 'link-plan') openLinkPlanModal(store, item, () => router.refresh());
     else if (a === 'create-plan') createPlanFor(store, item);
   });
@@ -202,4 +203,114 @@ function ringHtml(pct) {
       ${v > 0 ? `<circle cx="42" cy="42" r="${r}" class="it-ring-val" stroke-dasharray="${(v / 100) * c} ${c}" transform="rotate(-90 42 42)"/>` : ''}
     </svg>
     <figcaption><b class="tnum">${pct === null ? '—' : v + '%'}</b><span>الإنجاز</span></figcaption></figure>`;
+}
+
+/* ═══ v6.34: صفحة المفهوم #concept?id=…&tab=overview|products|works ═══ */
+const CTABS = [
+  { key: 'overview', label: 'نظرة عامة' },
+  { key: 'products', label: 'المنتجات' },
+  { key: 'works',    label: 'المبادرات والمشاريع' }
+];
+
+export function renderConcept(root, store, router, params = {}) {
+  const ctx = conceptContext(store.state, params.id);
+  root.innerHTML = '';
+  if (!ctx) {
+    root.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="title">المفهوم غير موجود</div>
+      <div class="desc">قد يكون حُذف أو يتبع مجلساً آخر.</div>
+      <div style="margin-top:14px"><a href="#structure?tab=concept" class="btn">← المفاهيم</a></div></div>`;
+    return;
+  }
+  const { concept, products, works, orphans, counts } = ctx;
+  const canWrite = store.canWrite && !store.isProposer;
+  const tab = CTABS.some(t => t.key === params.tab) ? params.tab : 'overview';
+  const pcts = works.map(w => store.planOf(w)?.overall_pct).filter(v => Number.isFinite(Number(v)));
+  const pct = pcts.length ? Math.round(pcts.reduce((a, b) => a + Number(b), 0) / pcts.length) : null;
+
+  const bc = document.createElement('nav');
+  bc.className = 'breadcrumb it-bc';
+  bc.setAttribute('aria-label', 'المسار');
+  bc.innerHTML = [...ctx.path.map(p => `<a href="${attr(p.href)}">${esc(p.label)}</a>`), `<span class="current">${esc(concept.name)}</span>`]
+    .join('<span class="sep" aria-hidden="true">›</span>');
+  root.appendChild(bc);
+
+  const hero = document.createElement('header');
+  hero.className = 'it-hero';
+  hero.dataset.kind = 'concept';
+  hero.innerHTML = `
+    <div class="it-hero-main">
+      <span class="it-kind"><span aria-hidden="true">💡</span> مفهوم</span>
+      <h1 class="it-title">${esc(concept.name)}</h1>
+      <p class="it-sub">${esc(ctx.portfolio?.name_ar || 'غير مصنف')}${ctx.council ? ' · ' + esc(ctx.council.name_ar) : ''}</p>
+      <div class="it-chips">
+        <span class="it-chip">📦 ${counts.products} منتج</span>
+        <span class="it-chip">🏗 ${counts.projects} مشروع</span>
+        <span class="it-chip">🚀 ${counts.initiatives} مبادرة</span>
+        ${orphans.length ? `<span class="it-chip is-warn">${orphans.length} بلا منتج</span>` : ''}
+      </div>
+      <div class="it-actions">
+        ${canWrite ? '<button class="btn primary" type="button" data-a="add-product">＋ منتج</button>' : ''}
+        ${canWrite && products.length ? '<button class="btn" type="button" data-a="add-work">＋ مبادرة أو مشروع</button>' : ''}
+        ${canWrite ? '<button class="btn" type="button" data-a="edit">✎ تعديل</button>' : ''}
+        <a class="btn ghost" href="#workbench?concept=${attr(concept.id)}">🛠 التشكيلات</a>
+        ${canWrite ? '<button class="btn ghost danger" type="button" data-a="delete">حذف</button>' : ''}
+      </div>
+    </div>
+    ${ringHtml(pct)}`;
+  root.appendChild(hero);
+
+  const tl = document.createElement('div');
+  tl.className = 'it-tabs';
+  tl.setAttribute('role', 'tablist');
+  const badge = { products: counts.products, works: works.length };
+  tl.innerHTML = CTABS.map(t => `<a role="tab" aria-selected="${t.key === tab}" class="it-tab${t.key === tab ? ' on' : ''}"
+      href="#concept?id=${attr(concept.id)}&tab=${t.key}">${t.label}${badge[t.key] !== undefined ? ` <small>${badge[t.key]}</small>` : ''}</a>`).join('');
+  root.appendChild(tl);
+
+  const panel = document.createElement('section');
+  panel.className = 'it-panel';
+  panel.setAttribute('role', 'tabpanel');
+  root.appendChild(panel);
+
+  if (tab === 'products') panel.innerHTML = productsHtml(store, products, canWrite);
+  else if (tab === 'works') panel.innerHTML = `${works.length ? worksHtml(store, works, false).replace('<div class="it-toolbar">', '<div class="it-toolbar" hidden>') : '<div class="it-empty">لا مبادرات ولا مشاريع بعد.</div>'}`;
+  else {
+    const next = !products.length
+      ? '<div class="it-next"><b>الخطوة التالية</b><span>أضف أول منتج: نسخة من المفهوم لفئة محددة، مثل «الأيتام» أو «الموهوبون».</span><span class="it-next-acts"><button class="btn sm primary" type="button" data-a="add-product">＋ منتج</button></span></div>'
+      : orphans.length
+        ? `<div class="it-next"><b>يحتاج ضبطاً</b><span>${orphans.length} من الأعمال بلا منتج. افتحها واختر منتجها من «تعديل»، أو من «🧭 ضبط الهيكلة».</span></div>`
+        : '';
+    panel.innerHTML = `${next}
+      <dl class="it-kpis">
+        <div><dt>الإنجاز</dt><dd class="tnum">${pct === null ? '—' : pct + '%'}</dd><small>${pcts.length ? `متوسط ${pcts.length} عمل بخطة` : 'لا خطط مربوطة بعد'}</small></div>
+        <div><dt>المنتجات</dt><dd class="tnum">${counts.products}</dd><small>نسخ المفهوم لفئاته</small></div>
+        <div><dt>الأعمال</dt><dd class="tnum">${works.length}</dd><small>${counts.projects} مشروع · ${counts.initiatives} مبادرة</small></div>
+      </dl>
+      <div class="it-desc card"><h3>الوصف</h3><p>${concept.description ? esc(concept.description) : '<span class="it-muted">لا وصف بعد.</span>'}</p></div>
+      ${products.length ? `<h3 class="it-h3">المنتجات</h3>${productsHtml(store, products, false)}` : ''}
+      ${orphans.length ? `<h3 class="it-h3">أعمال بلا منتج</h3>${worksHtml(store, orphans, false)}` : ''}`;
+  }
+
+  const act = (a) => {
+    if (a === 'add-product') openQuickCreate(store, router, { level: 'product', parentId: concept.id });
+    else if (a === 'add-work') openQuickCreate(store, router, { level: 'initiative', conceptId: concept.id });
+    else if (a === 'edit') openEditConceptModal(store, router, concept);
+    else if (a === 'delete') deleteConcept(store, { refresh: () => router.navigate('structure', { tab: 'concept' }) }, concept);
+  };
+  /* على عناصر الصفحة لا على الحاوية المشتركة: مستمع الحاوية يبقى بعد مغادرة الصفحة */
+  for (const el of [hero, panel]) el.addEventListener('click', (e) => { const a = e.target.closest('[data-a]')?.dataset.a; if (a) act(a); });
+}
+
+function productsHtml(store, products, canWrite) {
+  if (!products.length) return '<div class="it-empty">لا منتجات بعد.</div>';
+  return `${canWrite ? '<div class="it-toolbar"><button class="btn primary sm" type="button" data-a="add-product">＋ منتج</button></div>' : ''}
+  <div class="sx-cards">${products.map(p => {
+    const ps = p._works.map(w => store.planOf(w)?.overall_pct).filter(v => Number.isFinite(Number(v)));
+    const v = ps.length ? Math.round(ps.reduce((a, b) => a + Number(b), 0) / ps.length) : null;
+    return `<a class="sx-card" href="#item?id=${attr(p.id)}">
+      <span class="sx-card-h">📦 ${esc(p._label)}</span>
+      <span class="sx-card-m"><span><b class="tnum">${p._works.filter(w => w._kind === 'project').length}</b> مشروع</span><span><b class="tnum">${p._works.filter(w => w._kind === 'initiative').length}</b> مبادرة</span></span>
+      <span class="sx-card-p">${v === null ? '<span class="it-muted">لا خطط بعد</span>' : `<span class="bt-pbar"><i style="width:${v}%"></i></span> <span class="tnum">${v}%</span>`}</span>
+    </a>`;
+  }).join('')}</div>`;
 }
