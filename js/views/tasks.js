@@ -9,6 +9,7 @@
  *  - مهام الخطط القريبة من المخطِّط (قراءة فقط)
  *  - مفاتيح سيري والصورة
  *  - v6.24: تكليفات القرارات المفتوحة في النطاق نفسه، تُنجز من هنا
+ *  - v6.44: عرض «خط زمني» بجانب القائمة، بالسحب والإفلات (views/tasks-timeline.js)
  */
 
 import {
@@ -22,10 +23,14 @@ import { taskPredicate, getFilter, saveFilter, activeCount } from '../filter-mod
 import { cleanTitle } from '../tasks-match.js';
 import { toastSuccess, toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { renderTaskTimeline } from './tasks-timeline.js';
+import { duePatch, spanOf, addDays } from '../task-timeline-model.js';
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
 const SRC_F = { ...SRC, decision: 'قرار' };   /* v6.24: فلتر المصدر يشمل تكليفات القرارات */
-const ui = { bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false };
+const VKEY = 'tk_view';
+const ui = { bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false,
+  view: (() => { try { return localStorage.getItem(VKEY) === 'timeline' ? 'timeline' : 'list'; } catch { return 'list'; } })() };
 const tkFilter = getFilter('tasks');   /* v6.14 */
 
 /* المجلس الذي تقع فيه المهمة (للفلترة)، والمسار نصاً (للبحث) */
@@ -92,7 +97,7 @@ function taskRow(store, t, { brief = false } = {}) {
         ${prioCtl}
         <span class="tk-tag tk-src-${attr(t.source)}">${SRC[t.source] || 'يدوي'}</span>
         <label class="tk-due${late ? ' late' : ''}" title="الموعد">
-          <span>${t.due_date ? esc(dueLabel(t.due_date)) : '＋ موعد'}</span>
+          <span>${t.start_date && t.due_date && t.start_date < t.due_date ? `من ${esc(new Date(t.start_date).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' }))} حتى ` : ''}${t.due_date ? esc(dueLabel(t.due_date)) : '＋ موعد'}</span>
           <input type="date" data-due="${attr(t.id)}" value="${attr(t.due_date || '')}" aria-label="تغيير الموعد">
         </label>
         ${recurCtl}
@@ -154,6 +159,7 @@ export function renderTasks(root, store, router, params = {}) {
   const freshIds = new Set(brief.fresh.map(t => String(t.id)));
   const g = groupTasks(all.filter(t => !freshIds.has(String(t.id))));
   const scopeNode = scopeKey ? H.nodes.get(scopeKey) : null;
+  const isTl = ui.view === 'timeline';   /* v6.44 */
 
   const section = (title, list, cls = '') => list.length ? `
     <section class="tk-group ${cls}"><h3 class="tk-gh">${title}<span class="tk-count">${list.length}</span></h3>
@@ -167,13 +173,17 @@ export function renderTasks(root, store, router, params = {}) {
           : '<p class="tk-sub">ما التقطته اليوم، مربوطاً بجهته، بجانب ما تقترب مواعيده في الخطط.</p>'}
       </div>
       <div class="tk-hero-actions">
+        <div class="tk-seg" role="group" aria-label="طريقة العرض">
+          <button type="button" class="tk-seg-btn${!isTl ? ' on' : ''}" data-view="list" aria-pressed="${!isTl}">☰ قائمة</button>
+          <button type="button" class="tk-seg-btn${isTl ? ' on' : ''}" data-view="timeline" aria-pressed="${isTl}">▤ خط زمني</button>
+        </div>
         ${scopeNode ? `
           <div class="tk-seg" role="group" aria-label="النطاق">
             <a class="tk-seg-btn${!scopeSelf ? ' on' : ''}" href="#tasks?node=${attr(encodeURIComponent(scopeKey))}">وكل ما تحته</a>
             <a class="tk-seg-btn${scopeSelf ? ' on' : ''}" href="#tasks?node=${attr(encodeURIComponent(scopeKey))}&scope=self">هذا المستوى فقط</a>
           </div>
           <a class="btn sm" href="#tasks">← كل مهامي</a>` : ''}
-        <button class="btn sm" id="tk-bulk" aria-pressed="${ui.bulk}">${ui.bulk ? 'إنهاء التحديد' : 'تحديد عدة مهام'}</button>
+        ${!isTl ? `<button class="btn sm" id="tk-bulk" aria-pressed="${ui.bulk}">${ui.bulk ? 'إنهاء التحديد' : 'تحديد عدة مهام'}</button>` : ''}
       </div>
     </section>
 
@@ -186,6 +196,7 @@ export function renderTasks(root, store, router, params = {}) {
 
     <div id="tk-filters"></div>
 
+    ${isTl ? '<section class="tl" id="tk-tl"></section>' : `
     ${brief.fresh.length ? `
     <section class="tk-brief">
       <header class="tk-brief-head">
@@ -223,7 +234,8 @@ export function renderTasks(root, store, router, params = {}) {
 
     ${!scopeKey ? captureSettingsHtml(store) : ''}
 
-    ${ui.bulk ? `<div class="tk-bulkbar"><span>${ui.sel.size} محددة</span>
+    `}
+    ${ui.bulk && !isTl ? `<div class="tk-bulkbar"><span>${ui.sel.size} محددة</span>
       <button class="btn sm" id="tk-bulk-move" ${ui.sel.size ? '' : 'disabled'}>انقل المحدد إلى…</button>
       <button class="btn sm" id="tk-bulk-done" ${ui.sel.size ? '' : 'disabled'}>تمّت</button></div>` : ''}
   `;
@@ -232,7 +244,9 @@ export function renderTasks(root, store, router, params = {}) {
   const actsHost = root.querySelector('#tk-acts');
   if (actsHost) bindDoneToggles(actsHost, store, () => router.refresh(), 'data-dec');
   mountTaskFilters(root, store, router, [...scoped, ...scopedActs], all.filter(t => !t.done).length + acts.length, ctx);
-  renderPlans(root, store, scopeKey, scopeSelf);
+  if (isTl) renderTaskTimeline(root.querySelector('#tk-tl'), store, all, {
+    ctx, refresh: () => router.refresh(), undoBar, complete: (id) => completeTask(store, id) });
+  else renderPlans(root, store, scopeKey, scopeSelf);
 }
 
 /* ─── فلاتر مهامي (v6.14) ─── */
@@ -336,14 +350,16 @@ function bind(root, store, router, params) {
     catch (err) { toastFail('تغيير التكرار', err); refresh(); }
   }));
   root.querySelectorAll('[data-due]').forEach(d => d.addEventListener('change', async () => {
-    try { await store.taskUpdate(d.dataset.due, { due_date: d.value || null }); refresh(); }
+    const t = store.tasks.find(x => String(x.id) === d.dataset.due);
+    try { await store.taskUpdate(d.dataset.due, duePatch(t, d.value || null)); refresh(); }
     catch (err) { toastFail('تغيير الموعد', err); }
   }));
   root.querySelectorAll('[data-snooze]').forEach(sel => sel.addEventListener('change', async () => {
     const to = postponeTo(sel.value);
     if (!to) return;
     try {
-      await store.taskUpdate(sel.dataset.snooze, { due_date: to, is_new: false });
+      const t = store.tasks.find(x => String(x.id) === sel.dataset.snooze);
+      await store.taskUpdate(sel.dataset.snooze, { ...duePatch(t, to, { keepSpan: true }), is_new: false });
       toastInfo(`أُجّلت إلى ${dueLabel(to)}`);
       refresh();
     } catch (err) { toastFail('التأجيل', err); }
@@ -384,6 +400,11 @@ function bind(root, store, router, params) {
     } catch (err) { toastFail('التأكيد', err); }
   });
 
+  root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
+    ui.view = b.dataset.view; ui.bulk = false; ui.sel.clear();
+    try { localStorage.setItem(VKEY, ui.view); } catch { /* محجوب: يبقى للجلسة */ }
+    refresh();
+  }));
   root.querySelector('#tk-bulk')?.addEventListener('click', () => { ui.bulk = !ui.bulk; ui.sel.clear(); refresh(); });
   root.querySelectorAll('[data-sel]').forEach(c => c.addEventListener('change', () => {
     c.checked ? ui.sel.add(c.dataset.sel) : ui.sel.delete(c.dataset.sel);
@@ -409,7 +430,9 @@ async function completeTask(store, id, { quiet = false } = {}) {
   await store.taskUpdate(id, { done: true, done_at: new Date().toISOString(), is_new: false });
   if (!t?.recur || !store.taskPriorityEnabled) return;
   const due = nextOccurrence(t.due_date, t.recur);
+  const span = spanOf(t);   /* v6.44: التالية تحمل مدة الأصل */
   await store.taskCreate({
+    ...(store.taskStartEnabled && span?.days > 1 ? { start_date: addDays(due, 1 - span.days) } : {}),
     title: t.title, link_level: t.link_level, link_id: t.link_id, confidence: 'confirmed',
     assignee: t.assignee || null, source: t.source || 'manual', priority: Number(t.priority) || 2,
     recur: t.recur, due_date: due, is_new: false

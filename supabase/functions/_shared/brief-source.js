@@ -63,11 +63,11 @@ export function briefFromRows(rows, { scope = null, now = Date.now(), days = 7 }
   const level = one ? { type: 'council', councilId: ids[0].id } : { type: 'all' };
   const title = one ? ids[0].name_ar : (scope?.length ? ids.map(c => c.name_ar).join('، ') : 'كل المجالس');
   const m = buildOrbit(store, level, now);
-  return buildBrief({ m, decisions: rows.decisions || [], now, days, title });
+  return buildBrief({ m, decisions: rows.decisions || [], planEvents: rows.plan_events || [], now, days, title });
 }
 
 /* هل في الموجز ما يستحق الإرسال؟ */
 export function briefIsEmpty(b) {
   const c = b?.counts || {};
-  return !(c.decided || c.done || c.overdue || c.soon || c.waiting || c.stalled);
+  return !(c.decided || c.done || c.overdue || c.soon || c.waiting || c.stalled || c.planChanged);
 }

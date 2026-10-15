@@ -7,6 +7,7 @@
 import { briefText } from './brief-model.js';
 import { daysAr } from './orbit-model.js';
 import { dueAr } from './decisions-model.js';
+import { eventLine } from './plan-events.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -63,6 +64,8 @@ export function briefEmail(b, { appUrl = '', prefix = 'الموجز الأسبو
   ${sec('قرارات الأسبوع', c.decided, C.good, b.decided.map(r => row(esc(r.outcome), at(r) + (r.action ? ` · تكليف: ${esc(r.action)}` : ''))), b.decidedMore)}
   ${sec('تستحق خلال أيام', c.soon, C.ink3, b.soon.map(r => row(esc(r.action), who(r), esc(dueAr(r)))))}
   ${sec('تكليفات أُنجزت', c.done, C.good, b.done.map(r => row(esc(r.action), who(r))))}
+  ${sec('ما تغيّر في الخطط', c.planChanged || 0, C.gold, (b.planned || []).map(r => row(esc(r.name) + (r.council ? ` <span style="font-weight:400;color:${C.ink3};">· ${esc(r.council)}</span>` : ''),
+      r.last.map(e => esc(eventLine(e))).join('<br>'), `${r.count} تغيير`)), b.plannedMore)}
 </table></td></tr>
 ${appUrl ? `<tr><td style="padding:10px 22px 22px;text-align:right;">
   <a href="${esc(appUrl)}" style="display:inline-block;background:${C.green};color:#fff;text-decoration:none;font-size:13px;font-weight:700;padding:10px 18px;border-radius:999px;">افتح المنصة</a>

@@ -10,6 +10,7 @@
 import { openActions } from './decisions-model.js';
 import { isLate, countAr, daysAr } from './orbit-model.js';
 import { finalStage } from './orbit-config.js';
+import { eventLine } from './plan-events.js';
 
 const DAY = 86400000;
 const TOP = 5;
@@ -17,7 +18,24 @@ const TOP = 5;
 const inWindow = (iso, from, to) => { const t = Date.parse(iso || ''); return t >= from && t <= to; };
 const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
 
-export function buildBrief({ m, decisions = [], now = Date.now(), days = 7, title = '' } = {}) {
+/* v6.44: ما تغيّر في خطط الأعمال خلال المدة، عمل لكل سطر وأحدث تغييراته أولاً */
+export function planChangesOf(m, events = [], from = 0, to = Date.now()) {
+  const byPlan = new Map((m?.items || []).filter(i => i.raw?.planner_project_id).map(i => [String(i.raw.planner_project_id), i]));
+  const groups = new Map();
+  for (const e of events || []) {
+    const it = byPlan.get(String(e.plan_id));
+    if (!it || !inWindow(e.at, from, to)) continue;
+    if (!groups.has(it.id)) groups.set(it.id, { name: it.name, council: it.council?.name_ar || '', count: 0, people: new Set(), last: [] });
+    const g = groups.get(it.id);
+    g.count++; g.people.add(String(e.by || '').split('@')[0]);
+    g.last.push(e);
+  }
+  return [...groups.values()].map(g => ({ ...g, people: [...g.people].filter(Boolean),
+    last: g.last.sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 3) }))
+    .sort((a, b) => b.count - a.count);
+}
+
+export function buildBrief({ m, decisions = [], planEvents = [], now = Date.now(), days = 7, title = '' } = {}) {
   const to = now, from = now - days * DAY;
   const byId = new Map((m?.items || []).map(i => [String(i.id), i]));
   const scoped = (decisions || []).filter(d => byId.has(String(d.item_id)));
@@ -42,13 +60,16 @@ export function buildBrief({ m, decisions = [], now = Date.now(), days = 7, titl
   const stalled = late.slice(0, TOP);
   const moved = (m?.items || []).filter(i => !i.estimated && i.raw?.orbit_stage_at && inWindow(i.raw.orbit_stage_at, from, to)).length;
 
+  const planned = planChangesOf(m, planEvents, from, to);
+
   const brief = {
     title, from: isoDay(from), to: isoDay(to), days,
     counts: {
       decided: decided.length, done: done.length, overdue: overdue.length, soon: soon.length,
       waiting: m?.decisions?.length || 0, stalled: late.length,
-      moved
+      moved, planChanged: planned.length
     },
+    planned: planned.slice(0, 6), plannedMore: Math.max(0, planned.length - 6),
     decided: decided.slice(0, 8), decidedMore: Math.max(0, decided.length - 8),
     done, overdue: overdue.slice(0, 8), overdueMore: Math.max(0, overdue.length - 8),
     soon: soon.slice(0, TOP), waiting, stalled,
@@ -64,6 +85,7 @@ export function briefHeadline(b) {
   const good = [];
   if (c.decided) good.push(countAr(c.decided, ['قرار واحد اتُّخذ', 'قراران اتُّخذا', 'قرارات اتُّخذت', 'قراراً اتُّخذ']));
   if (c.done) good.push(countAr(c.done, ['تكليف واحد أُنجز', 'تكليفان أُنجزا', 'تكليفات أُنجزت', 'تكليفاً أُنجز']));
+  if (c.planChanged) good.push(countAr(c.planChanged, ['خطة عمل واحد تحدّثت', 'خطتا عملين تحدّثتا', 'خطط أعمال تحدّثت', 'خطة عمل تحدّثت']));
   if (c.moved) good.push(countAr(c.moved, ['مبادرة واحدة تقدمت', 'مبادرتان تقدمتا', 'مبادرات تقدمت', 'مبادرة تقدمت']));
   const bad = [];
   if (c.overdue) bad.push(countAr(c.overdue, ['تكليف متأخر', 'تكليفان متأخران', 'تكليفات متأخرة', 'تكليفاً متأخراً']));
@@ -90,5 +112,6 @@ export function briefText(b) {
   sec('قرارات تنتظر المجلس', b.waiting, r => `${r.name}: ${r.decision} · منذ ${daysAr(r.decisionDays)}`);
   sec('متأخرة عن خطتها', b.stalled, r => `${r.name}${r.criticalLate ? ` · ${r.criticalLate} مهام حرجة متأخرة` : ''}${r.council?.name_ar ? ' · ' + r.council.name_ar : ''}`);
   sec('تكليفات أُنجزت', b.done, r => `${r.action}${r.action_owner ? ' · ' + r.action_owner : ''}`);
+  sec('ما تغيّر في الخطط', b.planned || [], r => `${r.name}: ${r.count} تغيير${r.people.length ? ' · ' + r.people.join('، ') : ''}${r.last[0] ? ' · آخرها: ' + eventLine(r.last[0]) : ''}`, b.plannedMore);
   return L.join('\n');
 }

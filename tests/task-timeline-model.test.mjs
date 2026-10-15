@@ -1,0 +1,88 @@
+/* اختبارات الخط الزمني لمهامي (v6.44) — تشغيل: node --test tests/ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  spanOf, axisRange, axisTicks, applyDrag, patchFor, timelineGroups, dayAtX, duePatch, addDays, diffDays
+} from '../js/task-timeline-model.js';
+
+test('الامتداد: بلا موعد لا شريط، وبلا بداية يوم واحد، والبداية بعد الموعد تُهمل', () => {
+  assert.equal(spanOf({ title: 'x' }), null);
+  assert.deepEqual(spanOf({ due_date: '2026-10-20' }), { start: '2026-10-20', end: '2026-10-20', days: 1 });
+  assert.deepEqual(spanOf({ start_date: '2026-10-18', due_date: '2026-10-20' }), { start: '2026-10-18', end: '2026-10-20', days: 3 });
+  assert.equal(spanOf({ start_date: '2026-10-25', due_date: '2026-10-20' }).start, '2026-10-20');
+});
+
+test('حساب الأيام عبر نهاية الشهر والسنة', () => {
+  assert.equal(addDays('2026-12-30', 3), '2027-01-02');
+  assert.equal(diffDays('2026-02-27', '2026-03-02'), 3);
+});
+
+test('السحب: التحريك يحفظ المدة، وتغيير الطرف لا يتجاوز الآخر', () => {
+  const s = { start: '2026-10-10', end: '2026-10-12' };
+  assert.deepEqual(applyDrag(s, 'move', 5), { start: '2026-10-15', end: '2026-10-17' });
+  assert.deepEqual(applyDrag(s, 'end', 3), { start: '2026-10-10', end: '2026-10-15' });
+  assert.deepEqual(applyDrag(s, 'end', -9), { start: '2026-10-10', end: '2026-10-10' });
+  assert.deepEqual(applyDrag(s, 'start', -2), { start: '2026-10-08', end: '2026-10-12' });
+  assert.deepEqual(applyDrag(s, 'start', 9), { start: '2026-10-12', end: '2026-10-12' });
+});
+
+test('الحفظ: قبل الترحيل الموعد وحده، وبعده بداية فقط لما يزيد عن يوم', () => {
+  assert.deepEqual(patchFor({ start: '2026-10-10', end: '2026-10-12' }, false), { due_date: '2026-10-12' });
+  assert.deepEqual(patchFor({ start: '2026-10-10', end: '2026-10-12' }, true), { start_date: '2026-10-10', due_date: '2026-10-12' });
+  assert.deepEqual(patchFor({ start: '2026-10-12', end: '2026-10-12' }, true), { start_date: null, due_date: '2026-10-12' });
+});
+
+test('تغيير الموعد من القائمة يحترم قيد البداية ≤ الموعد', () => {
+  const t = { start_date: '2026-10-10', due_date: '2026-10-12' };
+  assert.deepEqual(duePatch({ due_date: '2026-10-12' }, '2026-10-20'), { due_date: '2026-10-20' });
+  assert.deepEqual(duePatch(t, '2026-10-20'), { due_date: '2026-10-20', start_date: '2026-10-10' });
+  assert.deepEqual(duePatch(t, '2026-10-05'), { due_date: '2026-10-05', start_date: null });
+  assert.deepEqual(duePatch(t, '2026-10-19', { keepSpan: true }), { due_date: '2026-10-19', start_date: '2026-10-17' });
+  assert.deepEqual(duePatch(t, null), { due_date: null, start_date: null });
+});
+
+test('المحور: يحوي اليوم وكل المهام، يبدأ الأحد، ولا يقل عن حده الأدنى', () => {
+  const r = axisRange([{ start: '2026-11-03', end: '2026-12-20' }], 'week', '2026-10-15');
+  assert.equal(new Date(r.from + 'T00:00:00Z').getUTCDay(), 0);
+  assert.ok(r.from <= '2026-10-15');
+  assert.ok(addDays(r.from, r.days - 1) >= '2026-12-20');
+  assert.ok(r.days >= 126);
+  const m = axisRange([], 'month', '2026-10-15');
+  assert.equal(m.from, '2026-09-01');
+  assert.ok(m.days >= 365);
+});
+
+test('التدرّج: أيام بنهاية أسبوع (الجمعة والسبت)، وأسابيع تغطي النطاق بلا فجوات', () => {
+  const d = axisTicks('2026-10-11', 14, 'day');
+  assert.equal(d.bottom.length, 14);
+  assert.deepEqual(d.bottom.filter(x => x.weekend).map(x => x.iso), ['2026-10-16', '2026-10-17', '2026-10-23', '2026-10-24']);
+  assert.equal(d.top.length, 1);
+  const w = axisTicks('2026-10-11', 28, 'week');
+  assert.equal(w.bottom.length, 4);
+  assert.equal(w.bottom.reduce((s, x) => s + x.span, 0), 28);
+  const m = axisTicks('2026-12-01', 62, 'month');
+  assert.deepEqual(m.top.map(x => x.label), ['2026', '2027']);
+  assert.equal(m.bottom[1].first, true);
+});
+
+test('المجموعات: المجلس ثم المكتب الأم ثم الصندوق، وبلا موعد في الدُرج العاجل أولاً', () => {
+  const councils = [{ id: 'c1', name_ar: 'منظومة' }, { id: 'c2', name_ar: 'مهر' }];
+  const tasks = [
+    { id: 1, title: 'ب', due_date: '2026-10-20', link_level: 'item', link_id: 'x', _c: 'c2' },
+    { id: 2, title: 'أ', due_date: '2026-10-18', link_level: 'item', link_id: 'y', _c: 'c1' },
+    { id: 3, title: 'ج', due_date: '2026-10-16', link_level: null },
+    { id: 4, title: 'د', due_date: '2026-10-16', link_level: 'cmo', link_id: 'cmo' },
+    { id: 5, title: 'هـ', link_level: 'item', link_id: 'x', priority: 1 },
+    { id: 6, title: 'و', link_level: 'item', link_id: 'x', priority: 3 }
+  ];
+  const { groups, undated } = timelineGroups(tasks, { councilOf: (t) => t._c || null, councils });
+  assert.deepEqual(groups.map(g => g.key), ['c1', 'c2', '_cmo', '_inbox']);
+  assert.deepEqual(undated.map(t => t.id), [6, 5]);
+});
+
+test('اليوم تحت المؤشر في RTL وLTR', () => {
+  const rect = { left: 100, right: 500 };
+  assert.equal(dayAtX(495, rect, 16, true), 0);
+  assert.equal(dayAtX(500 - 33, rect, 16, true), 2);
+  assert.equal(dayAtX(100 + 33, rect, 16, false), 2);
+});

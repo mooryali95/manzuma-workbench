@@ -333,6 +333,8 @@ export class Store {
   /* v6.22: يتفعّلان بعد ترحيل v6_22_owners_priority.sql */
   get ownersEnabled()       { return !!this.full?.features?.owners; }
   get taskPriorityEnabled() { return this.tasksEnabled && !!this.full?.features?.taskPriority; }
+  /* v6.44: بداية المهمة (مدتها على الخط الزمني) بعد ترحيل v6_44_task_start.sql */
+  get taskStartEnabled()    { return this.tasksEnabled && !!this.full?.features?.taskStart; }
   get tasks()  { return this.full?.tasks || []; }
   get brands() { return (this.full?.brands || []).filter(b => b.is_active !== false)
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar')); }
