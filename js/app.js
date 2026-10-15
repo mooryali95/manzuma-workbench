@@ -36,7 +36,7 @@ import { renderBrands } from './views/brands.js';
 import { renderArchive } from './views/archive.js';
 import { renderMatrix } from './views/matrix.js';
 import { initCommandPalette, setPaletteAccess, rememberVisit } from './components/command-palette.js';
-import { resolvePendingPlans } from './components/planner-view.js';
+import { resolvePendingPlans, setPlannerSSO } from './components/planner-view.js';
 import { renderAuditList } from './views/portfolios.js';
 import { AuthManager, ROLE_LABELS, readAuthLink } from './auth.js';
 import { renderLogin, renderPending, renderSetPassword } from './views/login.js';
@@ -904,6 +904,9 @@ async function boot() {
 
   /* v6.48: ما تجاوز مدة الاحتفاظ في المحذوفات يُحذف نهائياً (المالك وحده) */
   store.purgeExpired().then(n => { if (n) router.refresh(); }).catch(e => console.warn('trash purge skipped:', e?.message || e));
+
+  /* v6.49: فتح المخطِّط بالجلسة نفسها (تذكرة لمرة واحدة) */
+  if (auth?.user) setPlannerSSO(store.adapter);
 
   /* v6.6: ربط الخطط المنشأة في المخطِّط تلقائياً عند الإقلاع وعند العودة للتبويب */
   const linkPending = () => resolvePendingPlans(store).then(n => { if (n) router.refresh(); });

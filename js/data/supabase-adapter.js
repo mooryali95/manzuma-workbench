@@ -421,6 +421,15 @@ export class SupabaseAdapter extends DataAdapter {
     if (data && data.ok === false) throw new Error(data.error || 'تعذّرت المزامنة');
     return data;
   }
+  /* v6.49: تذكرة دخول موحّد للمخطِّط (لمرة واحدة، 60 ثانية). null = يُفتح كالمعتاد */
+  async plannerTicket() {
+    const { data, error } = await this.client.functions.invoke('planner-sso', { body: { action: 'issue' } });
+    if (error || !data?.ok || !data.ticket) {
+      if (data?.reason && data.reason !== 'no-account') console.info('planner-sso:', data.reason);
+      return null;
+    }
+    return data.ticket;
+  }
   /* v6.41: تعديل الخطة في المخطِّط نفسه عبر دالة plan-edit (لا يكتب المتصفح في قاعدة المخطِّط) */
   async planEdit(body) {
     const { data, error } = await this.client.functions.invoke('plan-edit', { body });
