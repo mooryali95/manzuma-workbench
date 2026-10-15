@@ -1,7 +1,7 @@
 /* اختبارات الخطة الشاملة (v6.38). تشغيل: node --test tests/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { planSpan, healthOf, buildRoadmap, visibleRows, timeline } from '../js/roadmap-model.js';
+import { planSpan, healthOf, buildRoadmap, visibleRows, timeline, phaseSpan, filterTree } from '../js/roadmap-model.js';
 
 const DATA = {
   A: { tasks: [{ name: 'أ', start: '2026-09-01', finish: '2026-09-30', percent: 100, duration: 20 },
@@ -48,7 +48,7 @@ test('الشجرة: مفهوم ← منتج ← أعمال، والتجميع، 
   const n = p.children.find(w => w.id === 'n');
   assert.equal(n.start, null); assert.equal(n.health, null, 'بلا خطة: لا حكم');
   assert.equal(c.children[1].level, 'loose');
-  assert.deepEqual(r.counts, { works: 4, planned: 2, late: 1, noPlan: 2 });
+  assert.deepEqual(r.counts, { works: 4, planned: 2, late: 1, at_risk: 0, on_track: 1, done: 0, noPlan: 2, manual: 0, products: 1, concepts: 1 });
   assert.deepEqual([r.start, r.finish], ['2026-09-01', '2027-01-31']);
 });
 
@@ -63,4 +63,45 @@ test('الطيّ والمحور الزمني', () => {
   const q = timeline(r.start, r.finish, '2026-10-15', 'quarter');
   assert.equal(q.from, '2026-07-01'); assert.equal(q.ticks.length, 3);
   assert.equal(timeline(null, null, null), null);
+});
+
+/* ─── v6.40 ─── */
+test('نسبة المخطِّط الفارغة لا تُقرأ صفراً', () => {
+  const r = buildRoadmap(S, { ...opts, portfolioId: 'pf', planOf: () => ({ overall_pct: null }) });
+  const j = r.tree[0].children[0].children.find(w => w.id === 'j');
+  assert.equal(j.actual, 50, 'من مهام الخطة لا من null');
+});
+
+test('الجدول اليدوي: شريط بلا حكم ولا يُعدّ «بخطة»', () => {
+  assert.deepEqual(phaseSpan([{ start_date: '2026-10-01', end_date: '2026-10-10', progress: 100 }, { start_date: '2026-10-11', end_date: '2026-10-20', progress: 0 }]),
+    { start: '2026-10-01', finish: '2026-10-20', actual: 50 });
+  assert.equal(phaseSpan([{ start_date: '2026-10-01' }]), null);
+  const st = { ...S, project_phases: [{ item_id: 'n', start_date: '2026-12-01', end_date: '2026-12-31', progress: 20 }] };
+  const r = buildRoadmap(st, { ...opts, portfolioId: 'pf' });
+  const n = r.tree[0].children[0].children.find(w => w.id === 'n');
+  assert.equal(n.manual, true); assert.equal(n.start, '2026-12-01'); assert.equal(n.health, null);
+  assert.equal(r.counts.noPlan, 2); assert.equal(r.counts.manual, 1);
+  const p = r.tree[0].children[0];
+  assert.equal(p.health, 'late', 'اليدوي لا يغيّر صحة المجمّع');
+});
+
+test('التجميع بالمحفظة: بترتيبها وغير المصنف آخراً', () => {
+  const st = { ...S, portfolios: [{ id: 'pf', name_ar: 'النمو', sort_order: 1, color: '#085041' }],
+    concepts: [...S.concepts, { id: 'e', name: 'بلا محفظة' }] };
+  const r = buildRoadmap(st, { ...opts, groupByPortfolio: true });
+  assert.deepEqual(r.tree.map(f => [f.level, f.name, f.children.length]), [['portfolio', 'النمو', 1], ['portfolio', 'غير مصنف', 2]]);
+  assert.equal(r.tree[0].href, '#portfolio?pf=pf');
+  assert.equal(buildRoadmap(st, { ...opts, groupByPortfolio: true, portfolioId: 'pf' }).tree[0].level, 'concept', 'محفظة واحدة: بلا صف محفظة');
+});
+
+test('التصفية بالصحة والبحث تُبقي الآباء', () => {
+  const { tree } = buildRoadmap(S, { ...opts, portfolioId: 'pf' });
+  const late = filterTree(tree, { health: 'late' });
+  assert.deepEqual(late[0].children[0].children.map(w => w.id), ['j']);
+  const noplan = filterTree(tree, { health: 'noplan' });
+  assert.deepEqual(noplan[0].children.flatMap(p => p.children.map(w => w.id)), ['n', 'o']);
+  assert.deepEqual(filterTree(tree, { q: 'كوسوفو' })[0].children[0].children.map(w => w.id), ['j']);
+  assert.equal(filterTree(tree, { q: 'الايتام' })[0].children[0].children.length, 3, 'اسم المنتج يُبقي كل أعماله، والهمزة لا تهم');
+  assert.equal(filterTree(tree, { q: 'لا يوجد' }).length, 0);
+  assert.equal(filterTree(tree, {}), tree);
 });

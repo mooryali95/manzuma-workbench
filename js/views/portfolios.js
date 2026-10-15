@@ -10,11 +10,13 @@ import { openForm } from '../components/modal.js';
 import { linkBadgeHtml } from '../components/clickup-link.js';
 import { countsForConcept, uid } from '../models.js';
 import { escapeText, timeAgo } from '../utils.js';
+import { prependHubTabs } from '../components/hub-tabs.js';
 
 const UNCAT = 'uncat';
 
 export function renderPortfolios(root, store, router) {
   root.innerHTML = '';
+  prependHubTabs(root, store);   /* v6.40 */
   const s = store.state;
 
   const portfolios = (s.portfolios || []).slice().sort((a,b) => (a.sort_order||0) - (b.sort_order||0));

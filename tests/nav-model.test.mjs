@@ -1,7 +1,7 @@
 /* اختبارات التنقل المبسط ودليل العضو (v6.23) — تشغيل: node --test tests/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNav, navKeyOf, activeMore, PRIMARY } from '../js/nav-model.js';
+import { buildNav, navKeyOf, activeMore, PRIMARY, hubTabs, growthPortfolio } from '../js/nav-model.js';
 import { guideFor } from '../js/guide-model.js';
 
 const keys = (arr) => arr.map(i => i.key);
@@ -59,4 +59,18 @@ test('الدليل: خمس مهام بعد الدخول، وتتغير بحسب 
   assert.match(vw.steps[5].title, /صلاحية/);
   assert.match(ow.lead, /المالك/);
   assert.equal(guideFor(null).lead, ed.lead);
+});
+
+test('مساحة المحفظة (v6.40): أربعة تبويبات والنشط بحسب المسار', () => {
+  const pfs = [{ id: 'pf_foundation', key: 'foundation', name_ar: 'محفظة التأسيس' }, { id: 'pf_growth', key: 'growth', name_ar: 'محفظة النمو' }];
+  assert.equal(growthPortfolio(pfs).id, 'pf_growth');
+  assert.equal(growthPortfolio([{ id: 'x', name_ar: 'محفظة النمو' }]).id, 'x');
+  const keys = (route) => hubTabs(pfs, route).map(t => t.key + (t.active ? '*' : ''));
+  assert.deepEqual(keys('structure?tab=product'), ['structure*', 'portfolios', 'growth', 'roadmap']);
+  assert.deepEqual(keys('portfolio?pf=pf_growth'), ['structure', 'portfolios', 'growth*', 'roadmap']);
+  assert.deepEqual(keys('portfolio?pf=pf_foundation'), ['structure', 'portfolios*', 'growth', 'roadmap']);
+  assert.deepEqual(keys('roadmap?h=late'), ['structure', 'portfolios', 'growth', 'roadmap*']);
+  assert.equal(hubTabs(pfs, 'roadmap').find(t => t.key === 'growth').href, '#portfolio?pf=pf_growth');
+  assert.deepEqual(hubTabs([], 'roadmap').map(t => t.key), ['structure', 'portfolios', 'roadmap'], 'بلا محفظة نمو: لا تبويب لها');
+  assert.deepEqual(hubTabs(pfs, 'roadmap', (k) => k === 'tree').map(t => t.key), ['structure', 'roadmap'], 'من لا يرى المحافظ لا يرى تبويباتها');
 });

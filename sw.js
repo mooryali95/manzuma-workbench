@@ -8,7 +8,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.39.0';
+const VERSION = '6.40.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -47,6 +47,7 @@ const ASSETS = [
   '/js/components/filter-panel.js',
   '/js/components/gantt.js',
   '/js/components/guide.js',
+  '/js/components/hub-tabs.js',
   '/js/components/meeting-mode.js',
   '/js/components/modal.js',
   '/js/components/passkeys.js',
