@@ -42,6 +42,7 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { buildNav, navKeyOf, activeMore } from './nav-model.js';
 import { openGuide } from './components/guide.js';
 import { openStructure } from './components/structure.js';
+import { saveSnapshot, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
 import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
@@ -321,6 +322,7 @@ function renderShellHeader(rootHeader) {
 
   /* تسجيل الخروج */
   rootHeader.querySelector('#btn-signout')?.addEventListener('click', async () => {
+    await clearSnapshot();   /* v6.32: لا تبقى بيانات على الجهاز بعد الخروج */
     await auth.signOut();
     location.reload();
   });
@@ -629,7 +631,49 @@ function setConn(state, text) {
 }
 
 /* ─── Bootstrap ─────────────────────────────────────────────────── */
+/* ─── v6.32: الإقلاع من النسخة المحفوظة (قراءة فقط) ─── */
+async function tryOffline(appRoot, userId) {
+  if (BACKEND !== 'supabase') return false;
+  const snap = await loadSnapshot();
+  if (!snapshotUsable(snap, userId)) return false;
+  try { await offlineBoot(appRoot, snap); return true; }
+  catch (e) { console.error('offline boot failed:', e); return false; }
+}
+
+async function offlineBoot(appRoot, snap) {
+  auth = new OfflineAuth(snap);
+  store = new Store(new SnapshotAdapter(snap));
+  store.attachAuth(auth);
+  syncRoleAttr();
+  router = new Router();
+  renderShellHeader(document.getElementById('shell-header'));
+  await store.boot();
+  store.plans = new Map(snap.plans || []);
+  store.planData = new Map(snap.planData || []);
+  router.init(appRoot);
+  initCommandPalette(store, router);
+  setConn('error', 'دون اتصال · للقراءة');
+  const foot = document.querySelector('.shell-footer');
+  if (foot) foot.innerHTML = `<span class="pb-label">${escape(APP.name_ar)}</span><span class="pb-name">الإصدار ${escape(APP.version)}</span>`;
+  const bar = document.createElement('div');
+  bar.className = 'offline-bar';
+  bar.setAttribute('role', 'status');
+  bar.innerHTML = `<b>دون اتصال</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}. التعديل متوقف حتى يعود الاتصال.
+    <button class="btn sm" type="button">⟳ أعد المحاولة</button>`;
+  bar.querySelector('button').addEventListener('click', () => location.reload());
+  document.querySelector('.shell')?.prepend(bar);
+  window.addEventListener('online', () => location.reload(), { once: true });
+}
+
+/* v6.32: عامل الخدمة: فتح المنصة دون اتصال وتثبيتها على الشاشة الرئيسية */
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || BACKEND !== 'supabase') return;
+  if (location.protocol !== 'https:' && location.hostname !== 'localhost') return;
+  navigator.serviceWorker.register('/sw.js').catch(e => console.warn('sw:', e.message));
+}
+
 async function boot() {
+  registerServiceWorker();
   document.documentElement.dir = 'rtl';
   document.documentElement.lang = 'ar';
 
@@ -665,6 +709,7 @@ async function boot() {
     /* v6.7: لا تحوّل صامت للوضع المحلي: كان يُظهر بيانات قديمة ويحفظ
        التعديلات في المتصفح وحده فتضيع. نعرض الخطأ مع إعادة المحاولة. */
     console.error('Adapter init failed:', e);
+    if (await tryOffline(appRoot, null)) return;   /* v6.32: نسخة محفوظة للقراءة */
     setConn('error', 'غير متصل');
     showFatal(appRoot, 'تعذّر الاتصال بالخادم', 'تحقق من اتصال الإنترنت ثم أعد المحاولة. لم يُحفظ أي تعديل خارج الخادم.');
     return;
@@ -674,8 +719,11 @@ async function boot() {
   if (BACKEND === 'supabase' && adapter.client) {
     auth = new AuthManager(adapter.client);
     setConn('loading', 'التحقق من الجلسة…');
-    await auth.restore();
+    try { await auth.restore(); } catch (e) { console.warn('session restore failed:', e.message); }
     if (authLink) history.replaceState(null, '', location.pathname);
+    /* v6.32: دون اتصال تتعذّر استعادة الجلسة أو قراءة الدور؛ النسخة المحفوظة تُفتح للقراءة */
+    if (!navigator.onLine && await tryOffline(appRoot, auth.user?.id || null)) return;
+    if (auth.user && auth.role === null && await tryOffline(appRoot, auth.user.id)) return;
 
     /* v6.9: رابط استعادة صالح → كلمة مرور جديدة قبل أي شيء آخر */
     if (authLink?.kind === 'recovery' && auth.user) {
@@ -736,6 +784,7 @@ async function boot() {
     await store.boot();
   } catch (e) {
     console.error('Store boot failed:', e);
+    if (await tryOffline(appRoot, auth?.user?.id || null)) return;
     showFatal(appRoot, 'تعذّر تحميل البيانات', friendlyError('تفاصيل: ' + (e.message || e)));
     setConn('error', 'خطأ في التحميل');
     return;
@@ -755,6 +804,14 @@ async function boot() {
   /* Initial route */
   router.init(appRoot);
   initCommandPalette(store, router);
+
+  /* v6.32: نسخة للقراءة دون اتصال: بعد الإقلاع (ومعها الخطط)، وعند مغادرة التبويب، وكل 5 دقائق */
+  if (BACKEND === 'supabase' && auth?.user) {
+    const snap = () => saveSnapshot(store, auth);
+    setTimeout(snap, 4000);
+    setInterval(() => { if (!document.hidden) snap(); }, 300000);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) snap(); });
+  }
 
   /* v6.6: ربط الخطط المنشأة في المخطِّط تلقائياً عند الإقلاع وعند العودة للتبويب */
   const linkPending = () => resolvePendingPlans(store).then(n => { if (n) router.refresh(); });
