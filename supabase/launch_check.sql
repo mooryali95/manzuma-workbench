@@ -158,6 +158,9 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
       AND coalesce((xpath('/row/ok/text()', query_to_xml(
         'SELECT count(*) > 0 AS ok FROM cron.job WHERE jobname = ''wb-planner-sync''', false, true, '')))[1]::text = 'true', false),
       'انشر دالة planner-sync ثم شغّل migrations/v6_30_planner_sync.sql (docs/PLANNER_SYNC.md)'),
+  (35, 'v6.31', 'خط الأساس وسجل الإنجاز اليومي',
+      pg_temp.c('wb_plans','baseline') AND pg_temp.t('wb_plan_history') AND pg_temp.f('wb_plan_set_baseline'),
+      'شغّل migrations/v6_31_plan_baseline.sql'),
   (34, 'v6.30', 'آخر مزامنة ناجحة خلال يوم',
       to_regclass('public.wb_plan_sync') IS NOT NULL
       AND coalesce((xpath('/row/ok/text()', query_to_xml(

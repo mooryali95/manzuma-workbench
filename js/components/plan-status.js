@@ -10,7 +10,10 @@
 
 import { planOverview, todayIso, daysBetween, HEALTH_AR } from '../plan-phases.js';
 import { renderGantt } from './gantt.js';
-import { renderPlanView, openInPlanner, openLinkPlanModal } from './planner-view.js';
+import { renderPlanView, openInPlanner, openLinkPlanModal, syncPlansNow } from './planner-view.js';
+import { plannedCurve, plannedActual, baselineShift } from '../plan-normalize.js';
+import { toastSuccess, toastError } from './toast.js';
+import { confirm as confirmDialog } from './modal.js';
 import { statusLabelAr } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
 
@@ -55,8 +58,12 @@ export function renderPlanStatus(root, store, project, phases) {
   root.appendChild(hero);
 
   hero.querySelector('[data-ps="open"]').addEventListener('click', () => openInPlanner(pid));
-  hero.querySelector('[data-ps="sync"]').addEventListener('click', () =>
-    window.dispatchEvent(new Event('manzuma:plans-changed')));
+  hero.querySelector('[data-ps="sync"]').addEventListener('click', async (e) => {
+    e.currentTarget.disabled = true;
+    const changed = await syncPlansNow(store);   /* v6.30: مزامنة حقيقية من المخطِّط */
+    if (!changed) window.dispatchEvent(new Event('manzuma:plans-changed'));
+    e.currentTarget.disabled = false;
+  });
   hero.querySelector('[data-ps="relink"]')?.addEventListener('click', () => openLinkPlanModal(store, project));
 
   /* ─── تنبيهات: المعلم القادم + المتأخرات ─── */
@@ -90,6 +97,11 @@ export function renderPlanStatus(root, store, project, phases) {
     root.appendChild(alerts);
   }
 
+  /* ─── v6.31: التقدم عبر الزمن وخط الأساس (يُحمَّل بعد الرسم) ─── */
+  const trend = document.createElement('section');
+  trend.className = 'ps-trend';
+  root.appendChild(trend);
+
   /* ─── المراحل الأساسية ─── */
   const sec = document.createElement('section');
   sec.className = 'ps-phases';
@@ -120,6 +132,8 @@ export function renderPlanStatus(root, store, project, phases) {
     if (det.open && !wbsLoaded) { wbsLoaded = true; renderPlanView(det.querySelector('.plan-section'), store, project); }
   });
 
+  renderTrend(trend, store, project, plan, phases, sec, today);
+
   /* المراحل اليدوية السابقة تبقى محفوظة لكنها لم تعد المصدر */
   const manual = store.manualPhasesOf(project.id).length;
   if (manual) {
@@ -128,6 +142,75 @@ export function renderPlanStatus(root, store, project, phases) {
     note.textContent = `يوجد ${manual} مراحل يدوية مسجّلة قبل الربط؛ محفوظة كما هي، والمخطِّط الآن هو مصدر المراحل.`;
     root.appendChild(note);
   }
+}
+
+/* ─── v6.31: منحنى المخطط مقابل الفعلي، وانزياح خط الأساس ─── */
+async function renderTrend(el, store, project, plan, phases, phasesSec, today) {
+  const ex = store.adapter.getPlanExtras ? await store.adapter.getPlanExtras(project.planner_project_id).catch(() => null) : null;
+  const curve = plannedCurve(plan, 30);
+  if (!curve.length) { el.remove(); return; }
+  const now = plannedActual(plan, today);
+  const hist = (ex?.history || []).map(h => ({ day: String(h.day).slice(0, 10), actual: Number(h.actual), planned: Number(h.planned) }));
+  if (!hist.length || hist[hist.length - 1].day !== today) hist.push({ day: today, actual: now.actual, planned: now.planned });
+  const shift = baselineShift(plan, ex?.baseline);
+  const canBase = store.canWrite && !store.isProposer && !!store.adapter.setPlanBaseline && !!ex;
+
+  const endTxt = !shift || shift.end === null ? '' : shift.end === 0 ? 'الختام مطابق لخط الأساس'
+    : shift.end > 0 ? `الختام متأخر ${shift.end} يوماً عن خط الأساس` : `الختام متقدم ${-shift.end} يوماً عن خط الأساس`;
+  el.innerHTML = `
+    <header class="ps-sec-head">
+      <h3>المخطط مقابل الفعلي</h3>
+      <span class="ps-k">${hist.length > 1 ? `منذ ${fmt(hist[0].day)} · نقطة كل يوم مزامنة` : 'يبدأ السجل اليوم، ويكتمل المنحنى مع الأيام'}</span>
+    </header>
+    ${curveSvg(curve, hist, today)}
+    <div class="ps-legend" aria-hidden="true">
+      <span><i class="lg-plan"></i> المخطط</span><span><i class="lg-act"></i> الفعلي</span><span><i class="lg-today"></i> اليوم</span>
+    </div>
+    <div class="ps-base ${shift?.end > 0 ? 'is-bad' : ''}">
+      ${ex?.baseline ? `<b>${endTxt || 'خط الأساس مثبّت'}</b>
+        <span class="ps-k">خط الأساس من ${fmt(ex.baseline.at)}${ex.baseline_by && ex.baseline_by !== 'أول مزامنة' ? ' · ' + escapeText(ex.baseline_by) : ' · ثُبّت تلقائياً عند أول مزامنة'}</span>`
+      : `<span class="ps-k">${ex ? 'لا خط أساس بعد؛ يُثبَّت تلقائياً عند المزامنة التالية' : 'خط الأساس يحتاج ترحيل v6_31_plan_baseline.sql'}</span>`}
+      ${canBase ? '<button class="btn sm ghost" type="button" data-base>📌 ثبّت خطاً أساسياً جديداً</button>' : ''}
+    </div>`;
+
+  /* انزياح كل مرحلة عن خط الأساس داخل بطاقتها */
+  if (shift?.byTask?.size) phases.forEach((p, i) => {
+    const d = p._taskId ? shift.byTask.get(p._taskId) : undefined;
+    if (!d) return;
+    const foot = phasesSec.querySelectorAll('.ps-step-foot')[i];
+    foot?.insertAdjacentHTML('beforeend', `<span class="ps-flag ${d > 0 ? 'is-bad' : 'is-good'}">${d > 0 ? `انزاح ${d} يوماً` : `تقدّم ${-d} يوماً`} عن الأساس</span>`);
+  });
+
+  el.querySelector('[data-base]')?.addEventListener('click', () => confirmDialog({
+    title: 'تثبيت خط أساس جديد',
+    message: 'تواريخ الخطة الحالية تصبح المرجع، ويُقاس عليها الانزياح من الآن. خط الأساس السابق لا يُحفظ.',
+    confirmLabel: '📌 ثبّت',
+    onConfirm: async () => {
+      try { await store.adapter.setPlanBaseline(project.planner_project_id); toastSuccess('ثُبّت خط أساس جديد'); renderTrend(el, store, project, plan, phases, phasesSec, today); }
+      catch (err) { toastError(err.message || 'تعذّر التثبيت'); }
+    }
+  }));
+}
+
+function curveSvg(curve, hist, today) {
+  const W = 640, H = 200, L = 34, R = 10, T = 12, B = 26;
+  const t = (d) => Date.parse(d + 'T00:00:00Z');
+  const x0 = Math.min(t(curve[0].day), t(hist[0].day)), x1 = Math.max(t(curve[curve.length - 1].day), t(today));
+  const X = (d) => L + (t(d) - x0) / Math.max(1, x1 - x0) * (W - L - R);
+  const Y = (v) => T + (1 - v / 100) * (H - T - B);
+  const line = (pts, k) => pts.map((p, i) => `${i ? 'L' : 'M'}${X(p.day).toFixed(1)},${Y(p[k]).toFixed(1)}`).join(' ');
+  const grid = [0, 25, 50, 75, 100].map(v => `<line x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" class="cv-grid"/><text x="${L - 6}" y="${Y(v) + 4}" class="cv-ax" text-anchor="end">${v}%</text>`).join('');
+  const ticks = [curve[0].day, curve[Math.floor(curve.length / 2)].day, curve[curve.length - 1].day]
+    .map(d => `<text x="${X(d)}" y="${H - 6}" class="cv-ax" text-anchor="middle">${fmt(d)}</text>`).join('');
+  const last = hist[hist.length - 1];
+  return `<figure class="ps-curve" role="img" aria-label="المخطط حتى اليوم ${last.planned}% والفعلي ${last.actual}%">
+    <svg viewBox="0 0 ${W} ${H}" aria-hidden="true" dir="ltr">
+      ${grid}${ticks}
+      <line x1="${X(today)}" x2="${X(today)}" y1="${T}" y2="${H - B}" class="cv-today"/>
+      <path d="${line(curve, 'planned')}" class="cv-plan"/>
+      <path d="${line(hist, 'actual')}" class="cv-act"/>
+      ${hist.map(p => `<circle cx="${X(p.day).toFixed(1)}" cy="${Y(p.actual).toFixed(1)}" r="${p === last ? 5 : 2.5}" class="cv-dot"/>`).join('')}
+    </svg></figure>`;
 }
 
 /* شارة انتظار أثناء الاستيراد الأول */

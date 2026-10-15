@@ -126,3 +126,26 @@ export function matchClient(entities, q) {
   if (!n) return entities || [];
   return (entities || []).filter(e => norm(e.name_ar).includes(n));
 }
+
+/**
+ * v6.31: تجميع الإنجاز صعوداً: المشروع ← المنتج ← المفهوم ← المحفظة ← المجلس.
+ * nodes: [{ key, parentKey, level }]، pctOf(node) ← نسبة العنصر من خطته أو null.
+ * لكل عقدة متوسط نسب العناصر التي تحتها (ومنها هي) ولها خطة، وعددها.
+ * يعيد Map key ← { pct, n }
+ */
+export function rollupProgress(nodes, pctOf) {
+  const byKey = new Map(nodes.map(n => [n.key, n]));
+  const acc = new Map();
+  for (const n of nodes) {
+    const v = pctOf(n);
+    if (v === null || v === undefined || !Number.isFinite(Number(v))) continue;
+    const seen = new Set();
+    for (let k = n.key; k && !seen.has(k); k = byKey.get(k)?.parentKey) {
+      seen.add(k);
+      const a = acc.get(k) || { sum: 0, n: 0 };
+      a.sum += Number(v); a.n++;
+      acc.set(k, a);
+    }
+  }
+  return new Map([...acc].map(([k, a]) => [k, { pct: Math.round(a.sum / a.n), n: a.n }]));
+}
