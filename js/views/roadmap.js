@@ -4,17 +4,18 @@
  *   محفظة (شريط بلونها) ← مفهوم (قوس ذهبي) ← منتج (شريط مجمّع) ← مبادرة أو مشروع (شريط بصحته وإنجازه ومعالمه).
  *   التأخير والصحة للأعمال المربوطة بخطة فقط. العمل بجدول يدوي شريط محايد بلا حكم، وبلا جدول صف بلا شريط.
  *
- * #roadmap?pf=…&zoom=month|quarter&h=late|at_risk|on_track|done|noplan
+ * #roadmap?pf=…&zoom=month|quarter&h=late|at_risk|on_track|done|noplan&br=1
+ * v6.41: المنتج البراند بشارة ◆، وخطة البراند المستقلة صف تحته، وزر «◆ البراندات فقط».
  */
 
-import { buildRoadmap, visibleRows, timeline, filterTree } from '../roadmap-model.js';
+import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly } from '../roadmap-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 
 const collapsed = new Set();
 let query = '';
-const ICON = { portfolio: '🗂', concept: '💡', product: '📦', initiative: '🚀', project: '🏗', loose: '▫️' };
-const LEVEL = { portfolio: 'محفظة', concept: 'مفهوم', product: 'منتج', initiative: 'مبادرة', project: 'مشروع', loose: '' };
+const ICON = { portfolio: '🗂', concept: '💡', product: '📦', initiative: '🚀', project: '🏗', loose: '▫️', brand: '◆' };
+const LEVEL = { portfolio: 'محفظة', concept: 'مفهوم', product: 'منتج', initiative: 'مبادرة', project: 'مشروع', loose: '', brand: 'خطة البراند' };
 const HEALTH = { late: 'متأخرة عن خطتها', at_risk: 'معرّضة للخطر', on_track: 'في المسار', done: 'مكتملة' };
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const fmt = (d) => { const x = new Date(d + 'T00:00:00Z'); return `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]}`; };
@@ -34,14 +35,16 @@ export function renderRoadmap(root, store, router, params = {}) {
   const pf = params.pf || '';
   const zoom = params.zoom === 'quarter' ? 'quarter' : 'month';
   const health = FILTERS.some(f => f.key && f.key === params.h) ? params.h : '';
+  const onlyBrands = !!params.br;
   const st = store.state;
-  const r = buildRoadmap(st, { planOf: (i) => store.planOf(i), planDataOf: (i) => store.planDataOf(i), portfolioId: pf, today, groupByPortfolio: true });
-  const tree = filterTree(r.tree, { health, q: query });
-  const filtering = !!(health || query.trim());
+  const r = buildRoadmap(st, { planOf: (i) => store.planOf(i), planDataOf: (i) => store.planDataOf(i),
+    brandOf: (p) => store.productBrand(p), portfolioId: pf, today, groupByPortfolio: true });
+  const tree = filterTree(onlyBrands ? brandsOnly(r.tree) : r.tree, { health, q: query });
+  const filtering = !!(health || query.trim() || onlyBrands);
   const tl = timeline(r.start, r.finish, today, zoom);
   const rows = visibleRows(tree, filtering ? new Set() : collapsed);
   const pfs = (st.portfolios || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-  const go = (patch) => router.navigate('roadmap', { ...(pf ? { pf } : {}), ...(zoom !== 'month' ? { zoom } : {}), ...(health ? { h: health } : {}), ...patch });
+  const go = (patch) => router.navigate('roadmap', { ...(pf ? { pf } : {}), ...(zoom !== 'month' ? { zoom } : {}), ...(health ? { h: health } : {}), ...(onlyBrands ? { br: 1 } : {}), ...patch });
   const unit = zoom === 'quarter' ? 156 : 104;   /* عرض الشهر أو الربع بالبكسل */
   let width = tl ? Math.max(760, tl.ticks.length * unit) : 760;
   const rerender = () => renderRoadmap(root, store, router, params);
@@ -51,6 +54,8 @@ export function renderRoadmap(root, store, router, params = {}) {
 
   /* سطر الحالة تحت اسم العمل: الصحة من الخطة فقط */
   const status = (n) => {
+    if (n.level === 'brand') return n.start ? `<span class="rm-st rm-st-brand"><i></i>خطة مستقلة</span><span class="rm-dates tnum">${fmt(n.start)} ← ${fmtY(n.finish)}</span>`
+      : '<span class="rm-st rm-st-none"><i></i>الخطة بلا تواريخ بعد</span>';
     if (!isWork(n)) return '';
     const dates = n.start ? `<span class="rm-dates tnum">${fmt(n.start)} ← ${fmtY(n.finish)}</span>` : '';
     if (n.health) return `<span class="rm-st h-${n.health}"><i></i>${HEALTH[n.health]}</span>${dates}`;
@@ -59,7 +64,7 @@ export function renderRoadmap(root, store, router, params = {}) {
     return '<span class="rm-st rm-st-none"><i></i>بلا خطة</span>';
   };
   const meta = (n) => {
-    if (isWork(n)) return '';
+    if (isWork(n) || n.level === 'brand') return '';
     const works = (function count(x) { return isWork(x) ? 1 : x.children.reduce((s, c) => s + count(c), 0); })(n);
     const parts = [];
     if (n.level === 'portfolio') parts.push(`${n.children.length} مفهوم`);
@@ -80,6 +85,9 @@ export function renderRoadmap(root, store, router, params = {}) {
     const geo = `inset-inline-start:${pos(n.start)};width:${wid(n.start, n.finish)}`;
     if (n.level === 'portfolio') return `<span class="rm-bar rm-f" style="${geo};--pc:${attr(n.color || '#6F695F')}" title="${attr(tip)}"></span>`;
     if (n.level === 'concept') return `<span class="rm-bar rm-c" style="${geo}" title="${attr(tip)}"></span>`;
+    if (n.level === 'brand') return `<span class="rm-bar rm-w rm-b" style="${geo};--br:${attr(n.color || '#8A6D2F')}" title="${attr(tip)}">
+        <i class="rm-fill" style="width:${pct ?? 0}%"></i><b class="rm-lbl tnum">${pct ?? 0}%</b></span>
+      ${(n.milestones || []).map(m => `<span class="rm-ms${m.done ? ' done' : ''}" style="inset-inline-start:${pos(m.date)}" title="${attr(`◆ ${m.name} · ${fmtY(m.date)}`)}"></span>`).join('')}`;
     if (!isWork(n)) return `<span class="rm-bar rm-p" style="${geo}" title="${attr(tip)}"><i class="rm-fill" style="width:${pct ?? 0}%"></i></span>`;
     const cls = n.health ? `h-${n.health}` : 'h-manual';
     return `<span class="rm-bar rm-w ${cls}" style="${geo}" title="${attr(tip)}">
@@ -109,9 +117,10 @@ export function renderRoadmap(root, store, router, params = {}) {
             <span class="rm-txt">
               <span class="rm-l1">
                 ${n.href ? `<a href="${attr(n.href)}" class="rm-nm" title="${attr(n.name)}">${esc(n.name)}</a>` : `<span class="rm-nm">${esc(n.name)}</span>`}
-                ${!isWork(n) && n.actual !== null && n.actual !== undefined ? `<span class="rm-pct tnum">${n.actual}%</span>` : ''}
+                ${n.brand ? `<a class="rm-brand" href="#brands?b=${attr(n.brand.id)}" style="--br:${attr(n.brand.color || '#8A6D2F')}" title="براند: ${attr(n.brand.name)}">◆ براند</a>` : ''}
+                ${!isWork(n) && n.level !== 'brand' && n.actual !== null && n.actual !== undefined ? `<span class="rm-pct tnum">${n.actual}%</span>` : ''}
               </span>
-              <span class="rm-l2">${isWork(n) ? status(n) : meta(n)}</span>
+              <span class="rm-l2">${isWork(n) || n.level === 'brand' ? status(n) : meta(n)}</span>
             </span>
           </div>
           <div class="rm-track">${grid}${bar(n)}</div>
@@ -129,8 +138,10 @@ export function renderRoadmap(root, store, router, params = {}) {
     <div class="rm-sum" role="group" aria-label="تصفية بالصحة">
       ${FILTERS.map(f => `<button type="button" class="rm-chip${f.key ? ` f-${f.key}` : ''}${f.key === health ? ' on' : ''}" data-h="${f.key}" aria-pressed="${f.key === health}">
         <b class="tnum">${f.count(c)}</b><span>${f.key ? '<i aria-hidden="true"></i>' : ''}${f.label}</span></button>`).join('')}
+      ${c.brands ? `<button type="button" class="rm-chip f-brand${onlyBrands ? ' on' : ''}" data-br="1" aria-pressed="${onlyBrands}">
+        <b class="tnum">${c.brands}</b><span>◆ البراندات فقط</span></button>` : ''}
     </div>
-    <p class="rm-scope">${c.concepts} مفهوم · ${c.products} منتج · ${c.works} مبادرة ومشروع، · ${c.planned} بخطة${c.manual ? ` · ${c.manual} بجدول يدوي` : ''}</p>
+    <p class="rm-scope">${c.concepts} مفهوم · ${c.products} منتج${c.brands ? ` (${c.brands} براند${c.brandPlans ? `، ${c.brandPlans} بخطة مستقلة` : ''})` : ''} · ${c.works} مبادرة ومشروع · ${c.planned} بخطة${c.manual ? ` · ${c.manual} بجدول يدوي` : ''}</p>
     <div class="sx-bar rm-bar-ctl">
       <label class="sx-search rm-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث باسم مفهوم أو منتج أو عمل" value="${attr(query)}" aria-label="بحث في الخطة الشاملة"></label>
       <select class="sx-concept" data-c="pf" aria-label="المحفظة">
@@ -165,7 +176,7 @@ export function renderRoadmap(root, store, router, params = {}) {
     <div class="rm-legend" aria-label="مفتاح القراءة">
       <span><i class="lg h-on_track"></i>في المسار</span><span><i class="lg h-at_risk"></i>معرّضة للخطر</span>
       <span><i class="lg h-late"></i>متأخرة عن خطتها</span><span><i class="lg h-done"></i>مكتملة</span>
-      <span><i class="lg h-manual"></i>جدول يدوي (بلا حكم)</span>
+      <span><i class="lg h-manual"></i>جدول يدوي (بلا حكم)</span>${c.brandPlans ? '<span><i class="lg lg-brand"></i>خطة براند</span>' : ''}
       <span><i class="lg-plan"></i>المخطط حتى اليوم</span><span><i class="lg-ms"></i>مَعلَم</span>
       <span><i class="lg-c"></i>مدى المفهوم</span><span><i class="lg-today"></i>اليوم</span>
     </div>`}`;
@@ -181,6 +192,7 @@ export function renderRoadmap(root, store, router, params = {}) {
   };
 
   root.querySelector('.rm-sum').addEventListener('click', (e) => {
+    if (e.target.closest('[data-br]')) return go({ br: onlyBrands ? undefined : 1 });
     const b = e.target.closest('[data-h]'); if (b) go({ h: b.dataset.h || undefined });
   });
   root.querySelector('[data-c="pf"]').addEventListener('change', (e) => go({ pf: e.target.value || undefined }));
@@ -203,7 +215,7 @@ export function renderRoadmap(root, store, router, params = {}) {
     if (a === 'today') return scrollToday(true);
     if (a === 'expand') collapsed.clear();
     if (a === 'collapse') { collapsed.clear(); tree.forEach(n => n.level === 'portfolio' ? n.children.forEach(c => collapsed.add(c.key)) : collapsed.add(n.key)); }
-    if (a === 'reset') { query = ''; if (health) return go({ h: undefined }); }
+    if (a === 'reset') { query = ''; if (health || onlyBrands) return go({ h: undefined, br: undefined }); }
     rerender();
   };
   root.querySelector('.rm-bar-ctl').addEventListener('click', onAct);

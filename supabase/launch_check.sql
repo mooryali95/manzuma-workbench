@@ -166,6 +166,9 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
       AND coalesce((xpath('/row/ok/text()', query_to_xml(
         'SELECT coalesce(last_ok > now() - interval ''1 day'', false) AS ok FROM public.wb_plan_sync WHERE id = 1', false, true, '')))[1]::text = 'true', false),
       'افتح «⟳ حدّث الآن» في صفحة أي مشروع، أو راجع SELECT * FROM wb_plan_sync'),
+  (36, 'v6.41', 'خطة مستقلة لكل براند',
+      pg_temp.c('wb_brands','planner_project_id'),
+      'شغّل migrations/v6_41_brand_plans.sql'),
 
   -- ─── إعدادات الإطلاق ───
   (40, 'إطلاق', 'RLS مفعّل على كل جداول الورشة',

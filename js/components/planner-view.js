@@ -31,21 +31,21 @@ function writePending(list) {
   try { localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch {}
 }
 function findItem(store, id) {
-  for (const tb of ['projects', 'initiatives', 'products']) {
+  for (const tb of ['projects', 'initiatives', 'products', 'brands']) {   /* v6.41: البراند له خطته */
     const item = (store.full?.[tb] || []).find(r => String(r.id) === String(id));
     if (item) return { tb, item };
   }
   return null;
 }
 
-export function createPlanFor(store, item) {
+export function createPlanFor(store, item, { kind = 'item' } = {}) {
   const name = String(item.name || '').trim();
   const list = readPending().filter(p => String(p.itemId) !== String(item.id));
   list.push({ itemId: String(item.id), name, at: Date.now() });
   writePending(list);
   const qs = `new=1&name=${encodeURIComponent(name)}&ref=manzuma&item=${encodeURIComponent(item.id)}`;
   window.open(`${PLANNER_URL}#${qs}`, '_blank', 'noopener');
-  toastInfo(`أنشئ الخطة في المخطِّط باسم «${name}»، وستُربط بالمشروع تلقائياً عند عودتك`, 6000);
+  toastInfo(`أنشئ الخطة في المخطِّط باسم «${name}»، وستُربط ${kind === 'brand' ? 'بالبراند' : 'بالمشروع'} تلقائياً عند عودتك`, 6000);
 }
 
 export function pendingPlanFor(item) {
@@ -63,7 +63,7 @@ export async function resolvePendingPlans(store) {
     await syncPlansNow(store, { quiet: true });   /* v6.30: الخطة الجديدة في المخطِّط تصل أولاً */
     const plans = await store.adapter.listPlans();
     const taken = new Set();
-    for (const tb of ['projects', 'initiatives', 'products']) {
+    for (const tb of ['projects', 'initiatives', 'products', 'brands']) {
       for (const r of store.full?.[tb] || []) if (r.planner_project_id) taken.add(String(r.planner_project_id));
     }
     const keep = [];
@@ -76,7 +76,7 @@ export async function resolvePendingPlans(store) {
           `ربط خطة «${matches[0].name}» تلقائياً`);
         taken.add(String(matches[0].id));
         linked++;
-        toastSuccess(`رُبطت خطة «${matches[0].name}» بالمشروع تلقائياً`);
+        toastSuccess(`رُبطت خطة «${matches[0].name}» ${found.tb === 'brands' ? 'بالبراند' : 'بالمشروع'} تلقائياً`);
       } else {
         if (matches.length > 1) toastInfo(`وُجدت ${matches.length} خطط بالاسم «${p.name}»، اختر الصحيحة من «ربط خطة»`, 6000);
         keep.push(p);
@@ -154,10 +154,11 @@ export function openInPlanner(planId) {
 }
 
 /* ── نافذة ربط خطة بعنصر ── */
-export async function openLinkPlanModal(store, item, onDone) {
+export async function openLinkPlanModal(store, item, onDone, { kind = 'item' } = {}) {
+  const isBrand = kind === 'brand';
   /* v6.36: منتقي خطط فاخر: بحث، ومقترحة أولاً، وبطاقة لكل خطة بإنجازها وصحتها،
      وتنبيه إن كانت مربوطة بعنصر آخر. يحل محل القائمة المنسدلة الطويلة. */
-  const m = pickerShell(item);
+  const m = pickerShell(item, isBrand);
   const body = m.querySelector('.pp-body');
   body.innerHTML = '<div class="pp-loading"><span class="ps-live" aria-hidden="true"></span> جارٍ جلب الخطط من المخطِّط…</div>';
 
@@ -172,13 +173,16 @@ export async function openLinkPlanModal(store, item, onDone) {
 
   /* من يملك كل خطة الآن، وسياق العنصر للاقتراح */
   const linkedBy = new Map();
-  for (const tb of ['products', 'initiatives', 'projects']) {
+  for (const tb of ['products', 'initiatives', 'projects', 'brands']) {
     for (const r of store.full?.[tb] || []) {
-      if (r.planner_project_id && r.is_active !== false && String(r.id) !== String(item.id)) linkedBy.set(String(r.planner_project_id), r.name);
+      const self = tb === 'brands' ? isBrand && String(r.id) === String(item.id) : !isBrand && String(r.id) === String(item.id);
+      if (r.planner_project_id && r.is_active !== false && !self) linkedBy.set(String(r.planner_project_id), tb === 'brands' ? `◆ ${r.name}` : r.name);
     }
   }
-  const concept = (store.full?.concepts || []).find(c => String(c.id) === String(item.parent_id));
-  const product = (store.full?.products || []).find(p => String(p.id) === String(item.parent_item_id));
+  /* سياق الاقتراح: البراند ← منتجه الأصل ومفهومه */
+  const host = isBrand ? store.brandOrigin(item.id) : item;
+  const concept = (store.full?.concepts || []).find(c => String(c.id) === String(host?.parent_id));
+  const product = isBrand ? host : (store.full?.products || []).find(p => String(p.id) === String(item.parent_item_id));
   const context = [product?.name, concept?.name];
 
   let q = '', selected = item.planner_project_id ? String(item.planner_project_id) : '';
@@ -237,7 +241,8 @@ export async function openLinkPlanModal(store, item, onDone) {
   const save = async (planId) => {
     try {
       store.assertWrite();
-      await store.adapter.linkPlan(item.id, planId);
+      if (isBrand) await store.actUpdate('brands', item.id, { planner_project_id: planId });
+      else await store.adapter.linkPlan(item.id, planId);
       item.planner_project_id = planId;
       for (const tb of ['products', 'initiatives', 'projects']) {
         const r = (store.full?.[tb] || []).find(x => String(x.id) === String(item.id));
@@ -245,7 +250,7 @@ export async function openLinkPlanModal(store, item, onDone) {
       }
       const name = planId ? plans.find(p => String(p.id) === String(planId))?.name : null;
       try {
-        await store.logAudit({ action: planId ? 'plan_link' : 'plan_unlink', entity_type: 'item', entity_id: String(item.id),
+        await store.logAudit({ action: planId ? 'plan_link' : 'plan_unlink', entity_type: isBrand ? 'brand' : 'item', entity_id: String(item.id),
           summary_ar: planId ? `ربط «${item.name}» بخطة «${name || planId}»` : `إزالة ربط خطة «${item.name}»` });
       } catch { /* السجل لا يوقف الربط */ }
       store.loadPlans();
@@ -257,10 +262,10 @@ export async function openLinkPlanModal(store, item, onDone) {
   };
   confirmBtn.onclick = () => selected && save(selected);
   unlinkBtn.onclick = () => save(null);
-  m.querySelector('[data-pp="create"]').onclick = () => { closePicker(); createPlanFor(store, item); };
+  m.querySelector('[data-pp="create"]').onclick = () => { closePicker(); createPlanFor(store, item, { kind }); if (onDone) onDone(); };
 }
 
-function pickerShell(item) {
+function pickerShell(item, isBrand = false) {
   closePicker();
   const bd = document.createElement('div');
   bd.className = 'backdrop'; bd.id = 'pp-backdrop'; bd.dataset.open = 'true';
@@ -269,7 +274,7 @@ function pickerShell(item) {
   m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'pp-t');
   m.innerHTML = `
     <div class="pp-head">
-      <div><h3 id="pp-t">📋 ربط خطة</h3><p class="pp-for">بـ «${escapeText(item.name)}»</p><p class="pp-sub">خطط مُخطِّط بصيرة</p></div>
+      <div><h3 id="pp-t">📋 ${isBrand ? 'خطة البراند' : 'ربط خطة'}</h3><p class="pp-for">بـ ${isBrand ? '◆ ' : ''}«${escapeText(item.name)}»</p><p class="pp-sub">خطط مُخطِّط بصيرة</p></div>
       <button class="btn ghost" type="button" data-pp="x" aria-label="إغلاق">✕</button>
     </div>
     <label class="pp-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث باسم الخطة" aria-label="ابحث باسم الخطة"></label>
@@ -296,27 +301,29 @@ function closePicker() {
 }
 
 /* ── عرض الخطة للقراءة (يُحقن في صفحة المشروع/العنصر) ── */
-export async function renderPlanView(container, store, item) {
+export async function renderPlanView(container, store, item, opts = {}) {
+  const kind = opts.kind || 'item';
+  const again = () => renderPlanView(container, store, item, opts);
   const withBar = () => {
     const bar = document.createElement('div');
     bar.className = 'plan-sync';
     container.prepend(bar);
-    renderSyncBar(bar, store, (changed) => { if (changed) renderPlanView(container, store, item); });
+    renderSyncBar(bar, store, (changed) => { if (changed) again(); });
   };
   if (!item.planner_project_id) {
     container.innerHTML = `
       <div class="plan-empty">
         <span>📋</span> لا توجد خطة مربوطة
         ${store.canWrite ? '<button class="btn sm plan-link-btn" id="plan-link-btn">🔗 ربط خطة</button>' : ''}
-        ${store.canWrite ? `<button class="btn sm primary" id="plan-create-btn">➕ ${pendingPlanFor(item) ? 'متابعة إنشاء الخطة' : 'أنشئ خطة لهذا المشروع'}</button>` : ''}
+        ${store.canWrite ? `<button class="btn sm primary" id="plan-create-btn">➕ ${pendingPlanFor(item) ? 'متابعة إنشاء الخطة' : kind === 'brand' ? 'أنشئ خطة لهذا البراند' : 'أنشئ خطة لهذا المشروع'}</button>` : ''}
         ${pendingPlanFor(item) ? '<span class="plan-pending">بانتظار إنشاء الخطة في المخطِّط، ستُربط تلقائياً</span>' : ''}
       </div>`;
     container.querySelector('#plan-create-btn')?.addEventListener('click', () => {
-      createPlanFor(store, item);
-      renderPlanView(container, store, item);
+      createPlanFor(store, item, { kind });
+      again();
     });
     container.querySelector('#plan-link-btn')?.addEventListener('click', () =>
-      openLinkPlanModal(store, item, () => renderPlanView(container, store, item)));
+      openLinkPlanModal(store, item, opts.onChange || again, { kind }));
     withBar();
     return;
   }
@@ -409,7 +416,7 @@ export async function renderPlanView(container, store, item) {
   container.querySelector('#plan-open')?.addEventListener('click', () =>
     openInPlanner(item.planner_project_id));
   container.querySelector('#plan-relink')?.addEventListener('click', () =>
-    openLinkPlanModal(store, item, () => renderPlanView(container, store, item)));
+    openLinkPlanModal(store, item, opts.onChange || again, { kind }));
 }
 
 function daysBetween(a, b) {

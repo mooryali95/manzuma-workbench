@@ -260,7 +260,7 @@ export class Store {
     if (!this.adapter.getPlans) return false;
     if (!force && this._planDataAt && Date.now() - this._planDataAt < 60000) return false;
     const ids = new Set();
-    for (const tb of ['products', 'initiatives', 'projects']) {
+    for (const tb of ['products', 'initiatives', 'projects', 'brands']) {   /* v6.41: وخطط البراندات */
       for (const i of this.full?.[tb] || []) if (i.planner_project_id && i.is_active !== false) ids.add(String(i.planner_project_id));
     }
     this._planDataAt = Date.now();
@@ -432,10 +432,6 @@ export class Store {
       action:'item_convert', entity_type:newKindUi, entity_id:String(item.id),
       summary_ar:`تحويل «${item.name}»: ${AR[oldKindUi]} ← ${AR[newKindUi]}`
     });
-    if (newKindUi === 'product') {                     /* v6.12: المنتج المحوَّل يأخذ براندَه */
-      const p = (this.full.products || []).find(r => String(r.id) === String(item.id));
-      if (p && !p.brand_id) await this.ensureProductBrand(p);
-    }
     return true;
   }
   productsOfConcept(conceptId) {
@@ -519,13 +515,12 @@ export class Store {
     if (row) {
       this._arr(table).push(row);
       this.emit();
-      if (table === 'products' && !row.brand_id) await this.ensureProductBrand(row);   /* v6.12 */
     }
     return row;
   }
 
-  /* v6.12: كل منتج براند. المنتج أصل البراند (أول منتج يحمله)،
-     وتطبيقاته لكل جهة مبادرات «البراند – الجهة». يعيد البراند أو null. */
+  /* v6.12: المنتج أصل البراند (أول منتج يحمله)، وتطبيقاته لكل جهة مبادرات «البراند – الجهة».
+     v6.41: لم يعد كل منتج برانداً تلقائياً؛ يُستدعى حين يُختار المنتج من قائمة البراندات. يعيد البراند أو null. */
   async ensureProductBrand(product) {
     if (!this.brandsEnabled || !product || product.brand_id) return null;
     try {
@@ -544,6 +539,48 @@ export class Store {
       return brand;
     } catch (e) { console.warn('auto brand skipped:', e.message); return null; }
   }
+  /* v6.41: البراند هو المنتج. براند المنتج = براند نشط يحمله وهذا المنتج أصله */
+  productBrand(product) {
+    if (!this.brandsEnabled || !product?.brand_id) return null;
+    const b = this.brands.find(x => String(x.id) === String(product.brand_id));
+    return b && String(this.brandOrigin(b.id)?.id) === String(product.id) ? b : null;
+  }
+  /* اختيار المنتج برانداً أو إلغاؤه. الإلغاء يُخفي البراند (is_active=false) ولا يمسح شيئاً:
+     وسومه وخطته تبقى، وإعادة اختياره تُرجعه كما كان. */
+  async setProductBrand(product, on) {
+    if (!this.brandsEnabled || !product) return null;
+    const cur = product.brand_id ? (this.full.brands || []).find(x => String(x.id) === String(product.brand_id)) : null;
+    if (on) {
+      if (cur && cur.is_active === false) {
+        await this.actUpdate('brands', cur.id, { is_active: true }, `إعادة «${product.name}» برانداً`);
+        return cur;
+      }
+      if (cur && this.productBrand(product)) return cur;
+      if (cur) {                                    /* يحمل براند منتج آخر: يُفصل ليأخذ براندَه */
+        await this.actUpdate('products', product.id, { brand_id: null });
+        product = (this.full.products || []).find(r => String(r.id) === String(product.id)) || { ...product, brand_id: null };
+      }
+      this.assertWrite();
+      this.markLocalWrite();
+      return this.ensureProductBrand(product);
+    }
+    const b = this.productBrand(product);
+    if (!b) return null;
+    await this.actUpdate('brands', b.id, { is_active: false }, `إلغاء «${product.name}» كبراند`);
+    return b;
+  }
+  /* ما يحمله البراند غير منتجه الأصل: تطبيقاته ووسومه، وخطته */
+  brandFootprint(brandId) {
+    const id = String(brandId);
+    const origin = this.brandOrigin(id);
+    const tagged = ['products', 'initiatives', 'projects'].flatMap(tb => (this.full?.[tb] || [])
+      .filter(r => r.is_active !== false && String(r.brand_id) === id && String(r.id) !== String(origin?.id)));
+    const b = (this.full?.brands || []).find(x => String(x.id) === id);
+    const tasks = (this.full?.tasks || []).filter(t => !t.done && t.link_level === 'brand' && String(t.link_id) === id);
+    return { tagged, plan: b?.planner_project_id || null, tasks };
+  }
+  get brandPlansEnabled() { return this.brandsEnabled && !!this.full?.features?.brandPlans; }
+
   /* أصل البراند: أقدم منتج يحمله */
   brandOrigin(brandId) {
     return (this.full?.products || []).filter(p => p.is_active !== false && String(p.brand_id) === String(brandId))

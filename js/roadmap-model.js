@@ -82,12 +82,12 @@ function rollup(kids) {
  * product: { key, level:'product', ..., children:[work…] }
  * work:    { key, level:'initiative'|'project', ..., hasPlan, milestones }
  */
-export function buildRoadmap(state, { planOf = () => null, planDataOf = () => null, portfolioId = '', today = iso(Date.now()), groupByPortfolio = false } = {}) {
+export function buildRoadmap(state, { planOf = () => null, planDataOf = () => null, brandOf = () => null, portfolioId = '', today = iso(Date.now()), groupByPortfolio = false } = {}) {
   const concepts = live(state.concepts)
     .filter(c => !portfolioId || String(c.portfolio_id) === String(portfolioId))
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar'));
   const works = [...live(state.projects).map(r => ({ r, k: 'project' })), ...live(state.initiatives).map(r => ({ r, k: 'initiative' }))];
-  const counts = { works: 0, planned: 0, late: 0, at_risk: 0, on_track: 0, done: 0, noPlan: 0, manual: 0, products: 0, concepts: 0 };
+  const counts = { works: 0, planned: 0, late: 0, at_risk: 0, on_track: 0, done: 0, noPlan: 0, manual: 0, products: 0, concepts: 0, brands: 0, brandPlans: 0 };
   const phasesOf = new Map();
   for (const ph of state.project_phases || []) { const k = String(ph.item_id); if (!phasesOf.has(k)) phasesOf.set(k, []); phasesOf.get(k).push(ph); }
 
@@ -121,8 +121,14 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
         const kids = cWorks.filter(w => String(w.r.parent_item_id) === String(p.id)).map(workRow)
           .sort((a, b) => (a.start || '9999').localeCompare(b.start || '9999') || a.name.localeCompare(b.name, 'ar'));
         counts.products++;
+        /* v6.41: المنتج البراند يحمل شارته، وخطة البراند المستقلة صف أول تحته (للعرض: لا تدخل مدى المنتج ولا حساب الصحة) */
+        const b = brandOf(p);
+        const brandRow = b?.planner_project_id ? brandPlanRow(b, planOf(b), planDataOf(b), today) : null;
+        if (b) counts.brands++;
+        if (brandRow) counts.brandPlans++;
         return { key: 'p:' + p.id, level: 'product', id: String(p.id), name: productTail(c.name, p.name),
-          href: `#item?id=${encodeURIComponent(p.id)}`, ...rollup(kids), children: kids };
+          href: `#item?id=${encodeURIComponent(p.id)}`, brand: b ? { id: String(b.id), name: b.name, color: b.color || '' } : null,
+          ...rollup(kids), children: brandRow ? [brandRow, ...kids] : kids };
       });
     const pIds = new Set(prods.map(p => p.id));
     const loose = cWorks.filter(w => !pIds.has(String(w.r.parent_item_id))).map(workRow);
@@ -137,6 +143,27 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
   const start = all.length ? all.map(n => n.start).sort()[0] : null;
   const finish = all.length ? all.map(n => n.finish).sort().pop() : null;
   return { tree: groupByPortfolio && !portfolioId ? byPortfolio(tree, state.portfolios) : tree, start, finish, counts };
+}
+
+/* v6.41: صف خطة البراند: مداه وإنجازه ومعالمه من خطته، بلا حكم بالتأخير (الصحة للمبادرات والمشاريع فقط) */
+function brandPlanRow(b, sum, data, today) {
+  const span = planSpan(data, today);
+  const pct = sum?.overall_pct;
+  const actual = pct !== null && pct !== undefined && pct !== '' && Number.isFinite(Number(pct)) ? Math.round(Number(pct)) : span?.actual ?? null;
+  return { key: 'b:' + b.id, level: 'brand', id: String(b.id), name: 'خطة البراند', href: `#brands?b=${encodeURIComponent(b.id)}`,
+    color: b.color || '', hasPlan: true, start: span?.start || null, finish: span?.finish || null,
+    actual: span ? actual : null, planned: null, health: null, milestones: span?.milestones || [], children: [] };
+}
+
+/* v6.41: البراندات فقط — المنتجات المختارة براندات وما تحتها، وآباؤها */
+export function brandsOnly(tree) {
+  const walk = (n) => {
+    if (n.level === 'product') return n.brand ? n : null;
+    if (!n.children?.length) return null;
+    const kids = n.children.map(walk).filter(Boolean);
+    return kids.length ? { ...n, children: kids } : null;
+  };
+  return tree.map(walk).filter(Boolean);
 }
 
 /* v6.40: المحفظة صفاً أعلى المفاهيم، بترتيبها، و«غير مصنف» آخراً */

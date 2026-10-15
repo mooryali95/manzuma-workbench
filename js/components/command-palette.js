@@ -1,11 +1,35 @@
 /**
- * components/command-palette.js (v6.2)
+ * components/command-palette.js (v6.2، v6.41)
  * بحث سريع شامل عبر كل المجالس: Ctrl+K أو ⌘K أو «/».
  * يبحث في المجالس والمحافظ والمفاهيم والمشاريع والمبادرات والمنتجات،
  * ويقفز للنتيجة مع تبديل المجلس تلقائياً. لوحة مفاتيح كاملة (↑ ↓ Enter Esc).
+ * v6.41: الصفحات والبراندات والأوامر في البحث نفسه، و«زرتَ مؤخراً» عند فتحه فارغاً،
+ *        واختصارات g ثم حرف الصفحة (g s الهيكل، g b البراندات، g r الخطة الشاملة…).
  */
 
 import { escapeText } from '../utils.js';
+import { SHORTCUTS, shortcutTarget } from '../nav-model.js';
+
+const RECENT_KEY = 'manzuma.recent';
+let access = null;
+/* يضبطها الموجّه بصلاحيات الحساب (null = كل شيء ظاهر) */
+export const setPaletteAccess = (a) => { access = a || null; };
+
+/* يحفظ آخر العناصر المفتوحة (عنصر، مفهوم، محفظة، براند) لتظهر أولاً عند فتح البحث */
+export function rememberVisit(view, params = {}) {
+  const ref = view === 'item' && params.id ? 'item:' + params.id
+    : view === 'concept' && params.id ? 'concept:' + params.id
+    : view === 'portfolio' && params.pf && params.pf !== 'uncat' ? 'portfolio:' + params.pf
+    : view === 'brands' && params.b ? 'brand:' + params.b : '';
+  if (!ref) return;
+  try {
+    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter(x => x !== ref);
+    localStorage.setItem(RECENT_KEY, JSON.stringify([ref, ...list].slice(0, 8)));
+  } catch { /* التخزين المحلي اختياري */ }
+}
+function recentRefs() {
+  try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; }
+}
 
 const KIND = {
   council:    { icon:'🏛', label:'مجلس' },
@@ -13,7 +37,10 @@ const KIND = {
   concept:    { icon:'💡', label:'مفهوم' },
   product:    { icon:'📦', label:'منتج' },
   initiative: { icon:'🚀', label:'مبادرة' },
-  project:    { icon:'🏗', label:'مشروع' }
+  project:    { icon:'🏗', label:'مشروع' },
+  brand:      { icon:'◆',  label:'براند' },
+  page:       { icon:'↗',  label:'صفحة' },
+  action:     { icon:'＋', label:'أمر' }
 };
 const norm = (s) => String(s ?? '').toLowerCase()
   .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[ً-ْ]/g, '');
@@ -26,11 +53,35 @@ export function initCommandPalette(_store, _router) {
   window._cmdkBound = true;
   /* تفويض: زر البحث في الترويسة قد يُعاد رسمه */
   document.addEventListener('click', (e) => { if (e.target.closest('#btn-search')) openPalette(); });
+  let gAt = 0;   /* v6.41: g ثم حرف خلال ثانية ونصف */
   document.addEventListener('keydown', (e) => {
     const typing = /INPUT|TEXTAREA|SELECT/.test(e.target.tagName) || e.target.isContentEditable;
-    if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openPalette(); }
-    else if (e.key === '/' && !typing) { e.preventDefault(); openPalette(); }
+    if ((e.key === 'k' || e.key === 'K') && (e.ctrlKey || e.metaKey)) { e.preventDefault(); openPalette(); return; }
+    if (typing || e.ctrlKey || e.metaKey || e.altKey || document.querySelector('.modal[data-open="true"]')) return;
+    if (e.key === '/') { e.preventDefault(); openPalette(); return; }
+    if (gAt && Date.now() - gAt < 1500) {
+      gAt = 0;
+      const href = shortcutTarget(e.code?.startsWith('Key') ? e.code.slice(3) : e.key, access);
+      if (href) { e.preventDefault(); closePalette(); location.hash = href; }
+      return;
+    }
+    if (e.key === 'g' || e.key === 'G' || e.code === 'KeyG') gAt = Date.now();
   });
+}
+
+/* الصفحات والأوامر: تُبحث بأسمائها، ويظهر اختصار كل صفحة بجانبها */
+function pagesIndex() {
+  const see = (k) => !access || access.canSee(k);
+  const hub = see('tree') || see('portfolios');
+  const pages = SHORTCUTS.filter(s => shortcutTarget(s.keys.slice(2), access))
+    .map(s => ({ kind: 'page', name: s.label, sub: '', hint: s.keys, href: s.href }));
+  if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة', sub: '', href: '#tree' });
+  if (!access || access.canWrite) {
+    pages.push({ kind: 'action', name: 'إضافة جديد', sub: 'مفهوم، منتج، مبادرة، مشروع، مهمة', run: () => document.getElementById('btn-new')?.click() });
+    if (hub && see('portfolios')) pages.push({ kind: 'action', name: 'محفظة جديدة', sub: 'من صفحة المحافظ', href: '#portfolios?new=1' });
+    if (hub) pages.push({ kind: 'action', name: 'اختر البراندات من المنتجات', sub: 'قائمة اختيار', href: '#brands?pick=1' });
+  }
+  return pages;
 }
 
 function buildIndex() {
@@ -55,7 +106,14 @@ function buildIndex() {
       }
     }
   }
-  return out.filter(x => x.name).map(x => ({ ...x, key: norm(x.name) }));
+  for (const b of (store.brands || [])) {
+    out.push({ kind:'brand', name:b.name, sub:'', council:null, go:['brands', { b:b.id }], ref:'brand:' + b.id });
+  }
+  for (const x of out) if (!x.ref) {
+    const [view, p] = x.go;
+    x.ref = view === 'item' ? 'item:' + p.id : x.kind === 'concept' ? 'concept:' + p.focus : x.kind === 'portfolio' ? 'portfolio:' + p.pf : '';
+  }
+  return [...out, ...pagesIndex()].filter(x => x.name).map(x => ({ ...x, key: norm(x.name) }));
 }
 
 function ensure() {
@@ -65,9 +123,10 @@ function ensure() {
   el.hidden = true;
   el.innerHTML = `
     <div class="cmdk" role="dialog" aria-modal="true" aria-label="بحث سريع">
-      <input class="cmdk-input" type="search" placeholder="ابحث في كل المجالس: مشروع، مفهوم، محفظة…" aria-label="بحث">
+      <input class="cmdk-input" type="search" placeholder="اذهب إلى… مشروع، مفهوم، محفظة، براند، صفحة" aria-label="بحث">
       <div class="cmdk-list" role="listbox"></div>
-      <div class="cmdk-foot"><kbd>↑</kbd><kbd>↓</kbd> تنقّل · <kbd>Enter</kbd> فتح · <kbd>Esc</kbd> إغلاق</div>
+      <div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> تنقّل · <kbd>Enter</kbd> فتح · <kbd>Esc</kbd> إغلاق</span>
+        <span class="cmdk-g">انتقال مباشر: <kbd>g</kbd> ثم <kbd>s</kbd> الهيكل · <kbd>b</kbd> البراندات · <kbd>r</kbd> الخطة الشاملة</span></div>
     </div>`;
   document.body.appendChild(el);
   const input = el.querySelector('.cmdk-input');
@@ -100,24 +159,31 @@ function closePalette() { if (el) el.hidden = true; }
 function draw(q) {
   const nq = norm(q.trim());
   const cur = store.councilId;
+  let groups = null;
   if (!nq) {
-    hits = entries.filter(x => x.kind === 'council' || (x.council === cur && (x.kind === 'project' || x.kind === 'portfolio'))).slice(0, 12);
+    /* فارغ: زرتَ مؤخراً، ثم الصفحات والأوامر */
+    const byRef = new Map(entries.filter(x => x.ref).map(x => [x.ref, x]));
+    const recent = recentRefs().map(r => byRef.get(r)).filter(Boolean).slice(0, 5);
+    const pages = entries.filter(x => x.kind === 'page' || x.kind === 'action');
+    hits = [...recent, ...pages];
+    groups = new Map([[0, recent.length ? 'زرتَ مؤخراً' : ''], [recent.length, 'انتقال سريع']]);
   } else {
     hits = entries
       .map(x => ({ x, i: x.key.indexOf(nq) }))
       .filter(r => r.i > -1)
       .sort((a, b) => (a.i === 0 ? 0 : 1) - (b.i === 0 ? 0 : 1)
-        || (a.x.council === cur ? 0 : 1) - (b.x.council === cur ? 0 : 1)
+        || ((a.x.council ?? cur) === cur ? 0 : 1) - ((b.x.council ?? cur) === cur ? 0 : 1)
         || a.x.name.length - b.x.name.length)
       .slice(0, 30).map(r => r.x);
   }
   const list = el.querySelector('.cmdk-list');
   list.innerHTML = hits.length ? hits.map((h, i) => `
-    <div class="cmdk-row${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
+    ${groups?.get(i) ? `<div class="cmdk-group">${escapeText(groups.get(i))}</div>` : ''}
+    <div class="cmdk-row k-${h.kind}${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
       <span class="cmdk-ico">${KIND[h.kind].icon}</span>
       <span class="cmdk-name">${escapeText(h.name)}</span>
-      <span class="cmdk-kind">${KIND[h.kind].label}</span>
-      ${h.sub ? `<span class="cmdk-sub">${escapeText(h.sub)}</span>` : ''}
+      ${h.hint ? `<span class="cmdk-keys">${h.hint.split(' ').map(k => `<kbd>${k}</kbd>`).join('')}</span>` : `<span class="cmdk-kind">${KIND[h.kind].label}</span>`}
+      ${h.sub ? `<span class="cmdk-sub">${escapeText(h.sub)}</span>` : '<span></span>'}
     </div>`).join('') : '<div class="cmdk-empty">لا نتائج</div>';
 }
 
@@ -132,7 +198,9 @@ function mark() {
 function pick(h) {
   if (!h) return;
   closePalette();
-  store.setCouncil(h.council);
+  if (h.run) return h.run();
+  if (h.href) { location.hash = h.href; return; }
+  if (h.council) store.setCouncil(h.council);
   const [view, params] = h.go;
   const before = location.hash;
   router.navigate(view, params);

@@ -67,10 +67,12 @@ export function buildHierarchy(full, councils = []) {
     add({ key: 'concept:' + c.id, level: 'concept', kind: 'concept', id: c.id, name: c.name || c.name_ar || '', parentKey: pk });
   }
   const items = [];
+  /* v6.41: البراند الملغى (غير نشط) لا يُحسب وسماً على عناصره */
+  const liveBrands = new Set((f.brands || []).filter(x => x.is_active !== false).map(x => String(x.id)));
   for (const tb of ITEM_TABLES) {
     for (const i of (f[tb] || []).filter(x => x.is_active !== false)) {
       items.push(add({ key: 'item:' + i.id, level: 'item', kind: KIND_OF[tb], table: tb, id: i.id, name: i.name || i.name_ar || '',
-        brandId: i.brand_id || null, entityId: i.entity_id || null, planId: i.planner_project_id || null,
+        brandId: i.brand_id && liveBrands.has(String(i.brand_id)) ? i.brand_id : null, entityId: i.entity_id || null, planId: i.planner_project_id || null,
         raw: i, parentKey: null }));
     }
   }

@@ -77,6 +77,7 @@ export class SupabaseAdapter extends DataAdapter {
     const prioP   = c.from('wb_tasks').select('priority, recur').limit(1);
     /* v6.29: الهيكلة والعملاء (حالة العميل على العناصر) */
     const clientsP = c.from('wb_items').select('client_status').limit(1);
+    const brandPlansP = c.from('wb_brands').select('planner_project_id').limit(1);   /* v6.41 */
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -113,7 +114,7 @@ export class SupabaseAdapter extends DataAdapter {
     const tasks = await tasksP;
     this.hasTasks = !tasks.error;
     const features = { owners: !(await ownersP).error, taskPriority: this.hasTasks && !(await prioP).error,
-      clients: !(await clientsP).error };
+      clients: !(await clientsP).error, brandPlans: !(await brandPlansP).error };
 
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
