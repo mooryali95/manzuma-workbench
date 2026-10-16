@@ -24,6 +24,8 @@ import { cleanTitle } from '../tasks-match.js';
 import { toastSuccess, toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { renderTaskTimeline, smoothly } from './tasks-timeline.js';
+import { openLinkPicker } from '../components/link-picker.js';
+import { linkIndex, searchLinks, recentLinks, rememberLink, openCounts } from '../link-picker-model.js';
 import { duePatch, spanOf, addDays } from '../task-timeline-model.js';
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
@@ -102,7 +104,7 @@ function taskRow(store, t, { brief = false } = {}) {
           <input type="date" data-due="${attr(t.id)}" value="${attr(t.due_date || '')}" aria-label="تغيير الموعد">
         </label>
         ${recurCtl}
-        <button class="tk-act" data-move="${attr(t.id)}">✎ ${key ? 'انقل' : 'اربط'}</button>
+        <button class="tk-act tk-link-btn" data-move="${attr(t.id)}"${key ? ` data-cur="${attr(key)}"` : ''}>📍 ${key ? 'انقل' : 'اربط'}</button>
         ${!t.done ? `<label class="tk-act tk-snooze" title="تأجيل">⏭ أجّل<select data-snooze="${attr(t.id)}" aria-label="تأجيل المهمة">
           <option value="">أجّل إلى…</option><option value="tomorrow">غداً</option><option value="2d">بعد يومين</option>
           <option value="sunday">الأحد القادم</option><option value="week">بعد أسبوع</option></select></label>` : ''}
@@ -190,8 +192,11 @@ export function renderTasks(root, store, router, params = {}) {
 
     <form class="tk-capture" id="tk-capture" autocomplete="off">
       <span class="tk-capture-icon" aria-hidden="true">＋</span>
-      <input id="tk-cap-in" type="text" maxlength="300" placeholder="التقط مهمة… مثل: «مجلس مهر: جدولة الاجتماع غداً @سارة عاجل»" aria-label="مهمة جديدة">
+      <input id="tk-cap-in" type="text" maxlength="300" placeholder="التقط مهمة… مثل: «مجلس مهر: جدولة الاجتماع غداً @سارة عاجل»، أو # لاختيار الجهة" aria-label="مهمة جديدة"
+        role="combobox" aria-expanded="false" aria-controls="tk-ac" aria-autocomplete="list">
+      ${capPinHtml(store, scopeKey)}
       <button class="btn primary sm" type="submit">التقط</button>
+      <ul class="tk-ac" id="tk-ac" role="listbox" aria-label="الجهات" hidden></ul>
       <div class="tk-cap-preview" id="tk-cap-preview" aria-live="polite"></div>
     </form>
 
@@ -237,7 +242,8 @@ export function renderTasks(root, store, router, params = {}) {
 
     `}
     ${ui.bulk && !isTl ? `<div class="tk-bulkbar"><span>${ui.sel.size} محددة</span>
-      <button class="btn sm" id="tk-bulk-move" ${ui.sel.size ? '' : 'disabled'}>انقل المحدد إلى…</button>
+      <button class="btn sm" id="tk-bulk-all">${ui.sel.size && ui.sel.size >= all.filter(t => !t.done).length ? 'إلغاء الكل' : 'تحديد الكل'}</button>
+      <button class="btn sm" id="tk-bulk-move" ${ui.sel.size ? '' : 'disabled'}>📍 اربط المحدد بـ…</button>
       <button class="btn sm" id="tk-bulk-done" ${ui.sel.size ? '' : 'disabled'}>تمّت</button></div>` : ''}
   `;
 
@@ -247,6 +253,7 @@ export function renderTasks(root, store, router, params = {}) {
   mountTaskFilters(root, store, router, [...scoped, ...scopedActs], all.filter(t => !t.done).length + acts.length, ctx);
   if (isTl) renderTaskTimeline(root.querySelector('#tk-tl'), store, scoped, {
     ctx, match: fpred, refresh: () => router.refresh(), undoBar, complete: (id) => completeTask(store, id),
+    relink: (ids, key) => moveTasks(store, router, ids, key),
     clearFilters: () => { tkFilter.q = ''; tkFilter.sets = {}; tkFilter.flags = {}; saveFilter('tasks', tkFilter); } });
   else renderPlans(root, store, scopeKey, scopeSelf);
 }
@@ -296,34 +303,57 @@ function bind(root, store, router, params) {
   const H = store.hierarchy;
   const refresh = () => router.refresh();
 
-  /* معاينة الربط أثناء الكتابة */
+  /* معاينة الربط أثناء الكتابة؛ v6.52: الجهة المثبّتة تغلب، و«غيّر» يفتح المنتقي */
   const inp = root.querySelector('#tk-cap-in');
   const prev = root.querySelector('#tk-cap-preview');
-  inp?.addEventListener('input', () => {
-    const v = inp.value.trim();
+  const pinned = () => ui.capKey && H.nodes.has(ui.capKey) ? ui.capKey : null;
+  const scopeKey = params.node && H.nodes.has(params.node) ? params.node : null;
+  const capLink = (text) => {
+    const p = pinned();
+    if (p) { const n = H.nodes.get(p); return { level: n.level, id: n.id, said: null, confidence: 'confirmed', alts: null, pinned: true }; }
+    const m = matchNodes(text, H);
+    if (m) return m;
+    /* داخل نطاق جهة: ما لم يُذكر اسم آخر يُربط بها */
+    if (scopeKey) { const n = H.nodes.get(scopeKey); return { level: n.level, id: n.id, said: null, confidence: 'confirmed', alts: null }; }
+    return null;
+  };
+  const showPreview = () => {
+    const v = inp.value.replace(/#\S*$/, '').trim();
     if (!v) { prev.innerHTML = ''; return; }
     const pc = parseCapture(v);
-    const m = matchNodes(pc.text, H);
+    const m = capLink(pc.text);
     const extra = (pc.due ? `<span class="tk-cap-chip">📅 ${esc(dueLabel(pc.due))}</span>` : '')
       + (pc.assignee ? `<span class="tk-cap-chip">← ${esc(pc.assignee)}</span>` : '')
       + (store.taskPriorityEnabled && pc.priority ? `<span class="tk-cap-chip urgent">▲ ${PRIORITY[pc.priority]}</span>` : '')
       + (store.taskPriorityEnabled && pc.recur ? `<span class="tk-cap-chip">↻ ${RECUR[pc.recur]}</span>` : '');
     prev.innerHTML = (m
-      ? `سيُربط بـ ${pathHtml(store, m.level === 'cmo' ? 'cmo:cmo' : `${m.level}:${m.id}`, { link: false })}${m.confidence === 'low' ? ' <span class="warn">· غير مؤكد</span>' : ''}`
-      : '<span class="idle">لم يُذكر اسم جهة معروف: ستذهب لصندوق الالتقاط</span>') + extra;
+      ? `سيُربط بـ ${pathHtml(store, m.level === 'cmo' ? 'cmo:cmo' : `${m.level}:${m.id}`, { link: false })}${m.pinned ? ' <span class="ok">· مثبّتة</span>' : m.confidence === 'low' ? ' <span class="warn">· غير مؤكد</span>' : ''}`
+      : '<span class="idle">لم يُذكر اسم جهة معروف: ستذهب لصندوق الالتقاط</span>')
+      + ` <button type="button" class="fp-link" data-cap-pick>${m ? 'غيّر' : 'اختر جهة'}</button>` + extra;
+  };
+  /* التثبيت يُحدَّث في مكانه فلا يضيع ما كُتب */
+  const setPin = (key) => {
+    ui.capKey = key || null;
+    const el = root.querySelector('#tk-cap-pin');
+    if (el) el.outerHTML = capPinHtml(store, scopeKey);
+    showPreview();
+    inp?.focus();
+  };
+  const pickFor = () => openLinkPicker(store, { title: 'اربط المهمة الجديدة بـ', current: pinned() || scopeKey, onPick: setPin });
+  root.querySelector('#tk-capture')?.addEventListener('click', (e) => {
+    if (e.target.closest('[data-cap-unpin]')) { e.preventDefault(); setPin(null); return; }
+    if (e.target.closest('[data-cap-pick]')) { e.preventDefault(); pickFor(); }
   });
+  if (inp) bindHashLinks(store, inp, root.querySelector('#tk-ac'), (key) => { rememberLink(key); setPin(key); });
+  inp?.addEventListener('input', showPreview);
   root.querySelector('#tk-capture')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (root.querySelector('#tk-ac:not([hidden])')) return;   /* Enter في قائمة # يختار الجهة */
     const raw = inp.value.trim();
     if (!raw) return;
     const pc = parseCapture(raw);   /* v6.14: «غداً»، «الأحد»، «@سارة» */
     const v = pc.text || raw;
-    let m = matchNodes(v, H);
-    /* داخل نطاق جهة: ما لم يُذكر اسم آخر يُربط بها */
-    if (!m && params.node && H.nodes.has(params.node)) {
-      const n = H.nodes.get(params.node);
-      m = { level: n.level, id: n.id, said: null, confidence: 'confirmed', alts: null };
-    }
+    const m = capLink(v);
     try {
       await store.taskCreate({
         title: cleanTitle(v, m?.said),
@@ -332,6 +362,7 @@ function bind(root, store, router, params) {
         due_date: pc.due || (m ? todayISO() : null), assignee: pc.assignee || null, source: 'manual',
         ...(store.taskPriorityEnabled ? { priority: pc.priority || 2, recur: pc.recur || null } : {})
       });
+      if (m) rememberLink(m.level === 'cmo' ? 'cmo:cmo' : `${m.level}:${m.id}`);
       inp.value = ''; prev.innerHTML = '';
       refresh();
       setTimeout(() => root.querySelector('#tk-cap-in')?.focus(), 0);
@@ -377,7 +408,8 @@ function bind(root, store, router, params) {
   root.querySelectorAll('[data-quick]').forEach(b => b.addEventListener('click', () =>
     moveTasks(store, router, [b.dataset.quick], b.dataset.key)));
   root.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () =>
-    openPicker(store, (key) => moveTasks(store, router, [b.dataset.move], key))));
+    openLinkPicker(store, { title: b.dataset.cur ? 'انقل المهمة إلى' : 'اربط المهمة بـ', current: b.dataset.cur || null,
+      onPick: (key) => moveTasks(store, router, [b.dataset.move], key) })));
   root.querySelectorAll('[data-promote]').forEach(b => b.addEventListener('click', async () => {
     try {
       await store.taskUpdate(b.dataset.promote, { promoted: true });
@@ -419,8 +451,15 @@ function bind(root, store, router, params) {
     if (bar) bar.textContent = `${ui.sel.size} محددة`;
     root.querySelectorAll('#tk-bulk-move, #tk-bulk-done').forEach(x => x.disabled = !ui.sel.size);
   }));
+  root.querySelector('#tk-bulk-all')?.addEventListener('click', () => {
+    const boxes = [...root.querySelectorAll('[data-sel]')];
+    const on = boxes.some(c => !c.checked);
+    boxes.forEach(c => { c.checked = on; on ? ui.sel.add(c.dataset.sel) : ui.sel.delete(c.dataset.sel); });
+    refresh();
+  });
   root.querySelector('#tk-bulk-move')?.addEventListener('click', () =>
-    openPicker(store, (key) => { const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear(); moveTasks(store, router, ids, key); }));
+    openLinkPicker(store, { title: 'اربط المحدد بـ', count: ui.sel.size,
+      onPick: (key) => { const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear(); moveTasks(store, router, ids, key); } }));
   root.querySelector('#tk-bulk-done')?.addEventListener('click', async () => {
     const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear();
     try { for (const id of ids) await completeTask(store, id, { quiet: true }); refresh(); }
@@ -476,60 +515,80 @@ async function moveTasks(store, router, ids, key) {
   } catch (err) { toastFail('النقل', err); router.refresh(); }
 }
 
-/* ─── منتقي الجهة: شجرة كل المستويات مع بحث ─────────────────────── */
-function openPicker(store, onPick) {
-  document.getElementById('tk-picker')?.remove();
+/* ─── v6.52: الجهة المثبّتة في حقل الالتقاط ─── */
+function capPinHtml(store, scopeKey) {
   const H = store.hierarchy;
-  const order = [];
-  const kids = new Map();
-  for (const n of H.list) {
-    if (n.level === 'brand') continue;
-    const k = n.parentKey || '';
-    (kids.get(k) || kids.set(k, []).get(k)).push(n);
-  }
-  const walk = (key, depth) => {
-    for (const n of (kids.get(key) || []).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))) {
-      order.push({ n, depth }); walk(n.key, depth + 1);
-    }
-  };
-  walk('', 0);
-  const brands = H.list.filter(n => n.level === 'brand');
+  const k = ui.capKey && H.nodes.has(ui.capKey) ? ui.capKey : null;
+  const n = k ? H.nodes.get(k) : null;
+  if (!n) return `<button type="button" class="tk-cap-pin" id="tk-cap-pin" data-cap-pick title="اختر الجهة التي تُربط بها المهام (أو اكتب #)">
+    📍 <span>${scopeKey ? esc(nodeLabel(H.nodes.get(scopeKey))) : 'الجهة'}</span></button>`;
+  return `<span class="tk-cap-pin on" id="tk-cap-pin">
+    <button type="button" data-cap-pick title="${attr(pathOf(H.nodes, k).map(nodeLabel).join(' › '))}">${LEVEL[n.kind]?.icon || '📍'} <span>${esc(nodeLabel(n))}</span></button>
+    <button type="button" class="x" data-cap-unpin aria-label="إلغاء التثبيت">✕</button></span>`;
+}
 
-  const wrap = document.createElement('div');
-  wrap.id = 'tk-picker';
-  wrap.className = 'tk-picker-wrap';
-  wrap.innerHTML = `
-    <div class="tk-picker" role="dialog" aria-modal="true" aria-label="اختر الجهة">
-      <header><h3>اربط المهمة بـ</h3><button class="btn-icon sm" data-close aria-label="إغلاق">✕</button></header>
-      <input type="search" id="tk-pq" placeholder="ابحث في كل المستويات…" aria-label="بحث">
-      <ul class="tk-picker-list" id="tk-pl"></ul>
-    </div>`;
-  document.body.appendChild(wrap);
-  const list = wrap.querySelector('#tk-pl');
-  const draw = (q) => {
-    const nq = q.trim();
-    const rows = [
-      ...order.filter(({ n }) => !nq || pathOf(H.nodes, n.key).map(x => x.name).join(' ').includes(nq)),
-      ...(brands.length ? [{ sep: true }] : []),
-      ...brands.filter(n => !nq || n.name.includes(nq)).map(n => ({ n, depth: 0 }))
-    ];
-    list.innerHTML = rows.map(r => r.sep ? '<li class="tk-pl-sep">البراندات</li>' : `
-      <li><button data-key="${attr(r.n.key)}" style="padding-inline-start:${nq ? 10 : 10 + r.depth * 16}px">
-        <span class="tk-lv">${LEVEL[r.n.kind]?.icon || ''}</span>${esc(nq ? pathOf(H.nodes, r.n.key).map(nodeLabel).join(' › ') : nodeLabel(r.n))}
-        ${['product','initiative','project'].includes(r.n.kind) ? '' : `<small>${LEVEL[r.n.kind]?.label || ''}</small>`}
-      </button></li>`).join('') || '<li class="tk-pl-empty">لا نتائج</li>';
+/* «#» في حقل الالتقاط: اقتراحات الجهات أثناء الكتابة، وEnter أو Tab يثبّت المختار ويحذف #النص */
+function bindHashLinks(store, inp, box, onPick) {
+  if (!box) return;
+  const H = store.hierarchy;
+  let index = null, res = [], act = 0, frag = null;
+  const hide = () => { box.hidden = true; box.innerHTML = ''; inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); frag = null; };
+  const fragAt = () => {
+    const pos = inp.selectionStart ?? inp.value.length;
+    const before = inp.value.slice(0, pos);
+    const m = /(^|\s)#([^#]*)$/.exec(before);
+    return m && !/\s{2}/.test(m[2]) ? { from: pos - m[2].length - 1, to: pos, q: m[2] } : null;
   };
-  draw('');
-  const close = () => wrap.remove();
-  wrap.addEventListener('click', (e) => {
-    if (e.target === wrap || e.target.closest('[data-close]')) return close();
-    const b = e.target.closest('[data-key]');
-    if (b) { close(); onPick(b.dataset.key); }
+  const paint = () => {
+    box.innerHTML = res.length ? res.map((e, i) => `
+      <li role="option" id="tk-ac-${i}" class="${i === act ? 'on' : ''}" aria-selected="${i === act}" data-i="${i}">
+        <span class="lp-ic" aria-hidden="true">${LEVEL[e.node.kind]?.icon || '●'}</span>
+        <span class="lp-tx"><b>${esc(e.node.name)}</b>${e.trail.length ? `<small>${e.trail.map(esc).join(' › ')}</small>` : ''}</span>
+        <span class="lp-lvl">${esc(LEVEL[e.node.kind]?.label || '')}</span></li>`).join('')
+      + '<li class="tk-ac-more" data-more>⌕ كل الجهات…</li>'
+      : `<li class="tk-ac-none">لا جهة بهذا الاسم · <span data-more class="fp-link">تصفّح الهيكل</span></li>`;
+    box.hidden = false;
+    inp.setAttribute('aria-expanded', 'true');
+    if (res.length) inp.setAttribute('aria-activedescendant', 'tk-ac-' + act);
+  };
+  const choose = (key) => {
+    if (!frag) return hide();
+    const f = frag;
+    inp.value = (inp.value.slice(0, f.from) + inp.value.slice(f.to)).replace(/\s{2,}/g, ' ').trimStart();
+    hide();
+    onPick(key);
+  };
+  const more = () => {
+    const f = frag; hide();
+    openLinkPicker(store, { title: 'اربط المهمة الجديدة بـ', onPick: (key) => {
+      if (f) inp.value = (inp.value.slice(0, f.from) + inp.value.slice(f.to)).replace(/\s{2,}/g, ' ').trimStart();
+      onPick(key);
+    } });
+  };
+  inp.addEventListener('input', () => {
+    frag = fragAt();
+    if (!frag) return hide();
+    index ??= linkIndex(H);
+    res = searchLinks(index, frag.q, { recent: recentLinks(), counts: openCounts(store.tasks, taskKey), limit: 7 });
+    act = 0;
+    paint();
   });
-  wrap.addEventListener('keydown', (e) => { if (e.key === 'Escape') close(); });
-  const q = wrap.querySelector('#tk-pq');
-  q.addEventListener('input', () => draw(q.value));
-  q.focus();
+  inp.addEventListener('keydown', (e) => {
+    if (box.hidden) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      act = (act + (e.key === 'ArrowDown' ? 1 : -1) + res.length) % Math.max(1, res.length);
+      paint();
+    } else if ((e.key === 'Enter' || e.key === 'Tab') && res[act]) { e.preventDefault(); choose(res[act].key); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hide(); }
+  });
+  inp.addEventListener('blur', () => setTimeout(() => { if (!box.matches(':hover')) hide(); }, 120));
+  box.addEventListener('pointerdown', (e) => e.preventDefault());   /* لا يفقد الحقل تركيزه */
+  box.addEventListener('click', (e) => {
+    if (e.target.closest('[data-more]')) return more();
+    const li = e.target.closest('[data-i]');
+    if (li) choose(res[Number(li.dataset.i)].key);
+  });
 }
 
 /* شريط تراجع (٧ ثوانٍ) */
