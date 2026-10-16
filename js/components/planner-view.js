@@ -9,6 +9,7 @@ import { rankPlans, HEALTH } from '../plan-pick.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
 import { openPlanEditor } from './plan-editor.js';
 import { openPlannerTab } from '../planner-link.js';
+import { planNameFor } from '../plan-naming.js';
 
 const PLANNER_URL = 'https://planner.sunkvalue.com';
 const PENDING_KEY = 'manzuma.pendingPlans';
@@ -48,13 +49,14 @@ function findItem(store, id) {
 }
 
 export function createPlanFor(store, item, { kind = 'item' } = {}) {
-  const name = String(item.name || '').trim();
+  /* v6.50: اسم عربي ثابت بنوع العنصر («خطة مشروع …»)، فيُعرف في المخطِّط لمن هي */
+  const name = planNameFor(findItem(store, item.id)?.tb || (kind === 'brand' ? 'brands' : ''), item.name);
   const list = readPending().filter(p => String(p.itemId) !== String(item.id));
   list.push({ itemId: String(item.id), name, at: Date.now() });
   writePending(list);
   const qs = `new=1&name=${encodeURIComponent(name)}&ref=manzuma&item=${encodeURIComponent(item.id)}`;
   openPlanner(`${PLANNER_URL}#${qs}`);
-  toastInfo(`أنشئ الخطة في المخطِّط باسم «${name}»، وستُربط ${kind === 'brand' ? 'بالبراند' : 'بالمشروع'} تلقائياً عند عودتك`, 6000);
+  toastInfo(`تُنشأ الآن في المخطِّط خطة «${name}»، وتُربط ${kind === 'brand' ? 'بالبراند' : 'بالعنصر'} تلقائياً عند عودتك إلى هنا`, 6000);
 }
 
 export function pendingPlanFor(item) {
