@@ -1,0 +1,258 @@
+/**
+ * views/map.js (v6.51)
+ * 🗺 الخريطة: اختر أي عنصر فترى أين يقع وما يتفرع منه، وكل ما في الصفحة يُضغط.
+ *
+ *   ينتمي إلى ← سلسلة أصوله من المكتب الأم حتى أبيه (كل حلقة تنقل إليها)
+ *   العنصر    ← بطاقة بنوعه وأعداد ما تحته وإنجازه، و«فتح صفحته»
+ *   يتفرع منه ← بطاقة لكل فرع مباشر، وفيها أحفاده
+ *   في مستواه ← إخوته تحت الأب نفسه
+ *   v6.51: الخطة والجدول الزمني ← تغطية الخطط (كل عمل بخطة، وكل منتج بخطة جاهزية)،
+ *          وجانت مختصر لما تحت العنصر، وما ينقصه خطة مع إنشائها أو ربطها
+ *
+ * #map?key=concept:ID  (المفاتيح من store.hierarchy: cmo | council | portfolio | concept | item)
+ */
+
+import { lensOf, searchMap, mapHref, defaultKey, planCoverage, timelineRows, councilOf } from '../map-model.js';
+import { buildRoadmap } from '../roadmap-model.js';
+import { chain } from '../tasks-model.js';
+import { miniGanttHtml } from '../components/mini-gantt.js';
+import { createPlanFor, openLinkPlanModal, openInPlanner } from '../components/planner-view.js';
+import { itemStatus } from '../filters.js';
+import { CLIENT_STATUS } from '../hierarchy-model.js';
+import { hubTabsHtml } from '../components/hub-tabs.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+const LAST = 'wb_map_key';
+const ST = { late: 'متأخر', plan: 'بخطة', noplan: 'بلا خطة' };
+let q = '', upHref = '', keysBound = false;
+
+const remember = (k) => { try { localStorage.setItem(LAST, k); } catch {} };
+const recall = () => { try { return localStorage.getItem(LAST) || ''; } catch { return ''; } };
+
+export function renderMap(root, store, router, params = {}) {
+  const H = store.hierarchy;
+  const want = params.key || recall();
+  const key = want && H.nodes.has(want) ? want : defaultKey(H, store.councilId);
+  remember(key);
+  const pctOf = (n) => { const p = store.planOf(n.raw); return p ? Number(p.overall_pct) || 0 : null; };
+  const L = lensOf(H, key, { pctOf, statusOf: (n) => itemStatus(store, n.raw) });
+  const full = store.full || store.state || {};
+  const ent = L.node.entityId ? (full.entities || []).find(e => String(e.id) === String(L.node.entityId)) : null;
+  const brand = L.node.brandId ? (full.brands || []).find(b => String(b.id) === String(L.node.brandId)) : null;
+  const N = L.node;
+  /* المكتب الأم جذر الجميع: يظهر في السلسلة حين يكون الأب المباشر فقط */
+  const trail = L.ancestors.filter(a => a.level !== 'cmo' || a.key === L.parent?.key);
+  const canWrite = store.canWrite && !store.isProposer;
+  const node = H.nodes.get(key);
+  const isItem = N.level === 'item', isProduct = N.kind === 'product';
+  const planWord = isProduct ? 'خطة الجاهزية' : 'الخطة';
+  const plan = planSection(store, H, node, canWrite);
+
+  root.innerHTML = `${hubTabsHtml(store)}
+    <section class="mp-hero">
+      <div>
+        <h2 class="mp-h">الخريطة</h2>
+        <p class="mp-sub">اختر أي عنصر لترى أين يقع وما يتفرع منه. اضغط أي بطاقة لتنتقل إليها، و<b>↗</b> لفتح صفحته.</p>
+      </div>
+      <div class="mp-find" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-owns="mp-results">
+        <span aria-hidden="true">🔍</span>
+        <input id="mp-q" type="search" autocomplete="off" placeholder="ابحث عن مجلس أو محفظة أو مفهوم أو منتج أو مشروع…"
+          value="${attr(q)}" aria-label="ابحث في الهيكل" aria-controls="mp-results" aria-autocomplete="list">
+        <ul id="mp-results" class="mp-results" role="listbox" hidden></ul>
+      </div>
+    </section>
+
+    <div class="mp" data-kind="${attr(N.kind)}">
+      ${trail.length ? `
+      <nav class="mp-trail" aria-label="ينتمي إلى">
+        <p class="mp-cap">ينتمي إلى</p>
+        <ol>${trail.map((a, i) => `
+          <li style="--i:${i}">
+            <a class="mp-anc" data-kind="${attr(a.kind)}" href="${attr(a.mapHref)}" title="انتقل إلى ${attr(a.name)}">
+              <span class="mp-ic" aria-hidden="true">${esc(a.icon)}</span>
+              <span class="mp-anc-tx"><small>${esc(a.levelLabel)}</small><b>${esc(a.name)}</b></span>
+            </a>
+            <a class="mp-go" href="${attr(a.href)}" aria-label="فتح صفحة ${attr(a.name)}" title="فتح صفحته">↗</a>
+          </li>`).join('')}
+        </ol>
+      </nav>` : ''}
+
+      <article class="mp-focus" data-kind="${attr(N.kind)}" aria-labelledby="mp-title">
+        <div class="mp-focus-main">
+          <span class="mp-badge"><span aria-hidden="true">${esc(N.icon)}</span> ${esc(N.levelLabel)}</span>
+          <h1 class="mp-title" id="mp-title">${esc(N.name)}</h1>
+          ${L.parent ? `<p class="mp-under">يتبع <a href="${attr(L.parent.mapHref)}">${esc(L.parent.name)}</a></p>` : '<p class="mp-under">أعلى الهيكل</p>'}
+          <div class="mp-chips">
+            ${N.countsText ? `<span class="mp-chip">${esc(N.countsText)}</span>` : '<span class="mp-chip is-dim">لا فروع تحته</span>'}
+            ${isProduct ? `<span class="mp-chip${N.planId ? '' : ' is-dim'}">🎯 ${N.planId ? 'جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}
+            ${N.status ? `<span class="mp-chip"><i class="mp-dot mp-dot-${attr(N.status)}" aria-hidden="true"></i>${ST[N.status]}</span>` : ''}
+            ${ent ? `<span class="mp-chip">🤝 ${esc(ent.name_ar)}${N.clientStatus && CLIENT_STATUS[N.clientStatus] ? ' · ' + CLIENT_STATUS[N.clientStatus] : ''}</span>` : ''}
+            ${N.owner ? `<span class="mp-chip">👤 ${esc(N.owner)}</span>` : ''}
+            ${brand ? `<a class="mp-chip" href="#brands">◆ ${esc(brand.name)}</a>` : ''}
+          </div>
+          <div class="mp-actions">
+            ${N.level !== 'cmo' ? `<a class="btn primary" href="${attr(N.href)}">↗ فتح صفحته</a>` : `<a class="btn primary" href="#councils">↗ المجالس</a>`}
+            ${isItem && N.planId ? `<button class="btn" type="button" data-plan="open" data-id="${attr(N.id)}">↗ فتح ${planWord}</button>` : ''}
+            ${isItem && !N.planId && canWrite ? `<button class="btn" type="button" data-plan="create" data-id="${attr(N.id)}">＋ إنشاء ${planWord}</button>
+              <button class="btn" type="button" data-plan="link" data-id="${attr(N.id)}">🔗 ربط ${planWord}</button>` : ''}
+            ${N.level !== 'cmo' ? `<a class="btn" href="#tasks?node=${attr(N.key)}">✓ المهام</a>` : ''}
+            ${L.parent ? `<a class="btn ghost" href="${attr(L.parent.mapHref)}" data-up>↑ إلى ${esc(L.parent.name)}</a>` : ''}
+          </div>
+        </div>
+        ${N.progress || L.children.length ? ringHtml(N.progress) : ''}
+      </article>
+
+      ${L.siblings.length ? `
+      <section class="mp-sibs" aria-label="في المستوى نفسه">
+        <p class="mp-cap">في المستوى نفسه <small class="tnum">${L.siblings.length}</small></p>
+        <div class="mp-rail">${L.siblings.map(s => chip(s)).join('')}</div>
+      </section>` : ''}
+
+      ${plan}
+
+      <section class="mp-branches" aria-label="يتفرع منه">
+        ${L.children.length ? `<p class="mp-cap mp-cap-c">يتفرع منه <small class="tnum">${L.children.length}</small></p>
+          ${L.groups.map(g => `
+          <div class="mp-group">
+            ${L.groups.length > 1 ? `<h3 class="mp-gh">${esc(g.title)} <small class="tnum">${g.items.length}</small></h3>` : ''}
+            <div class="mp-grid">${g.items.map(branchHtml).join('')}</div>
+          </div>`).join('')}`
+        : `<div class="mp-leaf">🌿 هذا ${esc(N.levelLabel || 'العنصر')} طرف في الشجرة: لا فروع تحته بعد.</div>`}
+      </section>
+    </div>`;
+
+  wireSearch(root, H, router);
+  /* الخطط: فتح في المخطِّط، أو إنشاء أو ربط للعنصر الذي بلا خطة */
+  root.querySelector('.mp')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-plan]');
+    if (!b) return;
+    const n = H.nodes.get('item:' + b.dataset.id);
+    if (!n) return;
+    if (b.dataset.plan === 'open') openInPlanner(n.planId);
+    else if (b.dataset.plan === 'create') createPlanFor(store, n.raw);
+    else if (b.dataset.plan === 'link') openLinkPlanModal(store, n.raw, () => router.refresh());
+  });
+  upHref = L.parent?.mapHref || '';
+  if (!keysBound) {
+    keysBound = true;
+    /* Alt+↑ للأب، كما في مستكشف الملفات */
+    document.addEventListener('keydown', (e) => {
+      if (e.altKey && e.key === 'ArrowUp' && upHref && location.hash.startsWith('#map')) { e.preventDefault(); location.hash = upHref; }
+    });
+  }
+}
+
+/* الخطة والجدول الزمني لما تحت العقدة */
+function planSection(store, H, node, canWrite) {
+  if (!node) return '';
+  const cov = planCoverage(H, node.key);
+  if (!cov.works && !cov.products) return '';
+  const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);   /* توقيت الرياض كما في الخطة الشاملة */
+  const council = node.level === 'council' ? node : councilOf(H, node.key);
+  const state = council && store.scopeFor ? store.scopeFor(council.id) : (store.full || store.state);
+  const rm = buildRoadmap(state, { planOf: (i) => store.planOf(i), planDataOf: (i) => store.planDataOf(i),
+    brandOf: (p) => store.productBrand?.(p) || null, today, groupByPortfolio: true });
+  const depth = { cmo: 1, council: 1, portfolio: 2, concept: 3 }[node.level] ?? (node.kind === 'product' ? 2 : 0);
+  const rows = timelineRows(rm.tree, node, depth);
+  const keyHref = (n) => {
+    const [t, id] = [n.key.slice(0, 1), n.key.slice(2)];
+    const k = { f: 'portfolio:', c: 'concept:', p: 'item:', w: 'item:' }[t];
+    return k ? mapHref(k + id) : n.href || '';
+  };
+  const gantt = miniGanttHtml(rows, today, { hrefOf: keyHref });
+  const meter = (done, all, label, hint) => all ? `<div class="mp-cov${done === all ? ' is-full' : ''}" title="${attr(hint)}">
+      <b class="tnum">${done}<small>/${all}</small></b><span>${label}</span><i><em style="width:${Math.round(done / all * 100)}%"></em></i></div>` : '';
+  const pf = chain(H.nodes, node.key).find(x => x.level === 'portfolio')?.id;
+  const rmHref = `#roadmap${pf ? `?pf=${encodeURIComponent(pf)}` : ''}${council ? `${pf ? '&' : '?'}council=${encodeURIComponent(council.id)}` : ''}`;
+  const miss = cov.missing;
+  const isSelf = (m) => m.key === node.key;
+  const others = miss.filter(m => !isSelf(m));
+  return `<section class="mp-plan" aria-label="الخطة والجدول الزمني">
+    <header class="mp-plan-hd">
+      <div><h3 class="mp-gh">🗓 الخطة والجدول الزمني</h3>
+        <p class="mp-plan-sub">لكل مبادرة ومشروع خطته، ولكل منتج خطة جاهزيته. التأخير يُحكم به على المبادرات والمشاريع المربوطة بخطة فقط.</p></div>
+      <a class="btn ghost sm" href="${attr(rmHref)}">🗓 في الخطة الشاملة</a>
+    </header>
+    <div class="mp-covs">
+      ${meter(cov.worksPlanned, cov.works, 'مبادرات ومشاريع بخطة', 'كل مبادرة ومشروع له خطة وجدول زمني في المخطِّط')}
+      ${meter(cov.productsPlanned, cov.products, 'منتجات بخطة جاهزية', 'خطة جاهزية المنتج: متى يصبح جاهزاً للطرح')}
+    </div>
+    ${gantt || `<div class="mp-leaf">لا تواريخ بعد: ${cov.worksPlanned + cov.productsPlanned ? 'الخطط المربوطة بلا مهام مؤرخة.' : 'اربط خطة أو أنشئها ليظهر الجدول الزمني هنا.'}</div>`}
+    ${others.length ? `<div class="mp-miss">
+      <p class="mp-cap">تحتاج خطة <small class="tnum">${others.length}</small></p>
+      <ul>${others.slice(0, 12).map(m => `<li data-kind="${attr(m.kind)}">
+        <a class="mp-pill" data-kind="${attr(m.kind)}" href="${attr(m.mapHref)}"><span aria-hidden="true">${esc(m.icon)}</span>${esc(m.name)}</a>
+        <small>${m.kind === 'product' ? 'خطة جاهزية' : 'خطة ' + esc(m.levelLabel)}</small>
+        ${canWrite ? `<span class="mp-miss-act"><button class="btn sm" type="button" data-plan="create" data-id="${attr(m.id)}">＋ إنشاء</button><button class="btn ghost sm" type="button" data-plan="link" data-id="${attr(m.id)}">🔗 ربط</button></span>` : ''}
+      </li>`).join('')}</ul>
+      ${others.length > 12 ? `<p class="mp-more-n">و${others.length - 12} أخرى، تظهر حين تنتقل إلى فروعها.</p>` : ''}
+    </div>` : ''}
+  </section>`;
+}
+
+/* بطاقة فرع: رأسه (يُضغط فينتقل إليه)، أعداده وإنجازه، وأحفاده */
+function branchHtml(c) {
+  const p = c.progress;
+  return `<article class="mp-card" data-kind="${attr(c.kind)}">
+    <a class="mp-card-hd" href="${attr(c.mapHref)}" title="انتقل إلى ${attr(c.name)}">
+      <span class="mp-ic" aria-hidden="true">${esc(c.icon)}</span>
+      <span class="mp-card-tx"><small>${esc(c.levelLabel)}${c.status ? ` · <i class="mp-dot mp-dot-${attr(c.status)}" aria-hidden="true"></i>${ST[c.status]}` : ''}${c.kind === 'product' ? ` · <span class="${c.planId ? 'mp-ready' : 'mp-unready'}">${c.planId ? '🎯 جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}</small><b>${esc(c.name)}</b></span>
+    </a>
+    <a class="mp-go" href="${attr(c.href)}" aria-label="فتح صفحة ${attr(c.name)}" title="فتح صفحته">↗</a>
+    ${c.countsText || p ? `<div class="mp-card-meta">
+      ${c.countsText ? `<span>${esc(c.countsText)}</span>` : ''}
+      ${p ? `<span class="mp-bar" title="متوسط ${p.n} ${p.n === 1 ? 'خطة' : 'خطط'}"><i style="width:${p.pct}%"></i><b class="tnum">${p.pct}%</b></span>` : ''}
+    </div>` : ''}
+    ${c.grand.length ? `<div class="mp-grand">${c.grand.map(g => chip(g)).join('')}${c.grandMore ? `<a class="mp-more" href="${attr(c.mapHref)}">+${c.grandMore}</a>` : ''}</div>` : ''}
+  </article>`;
+}
+
+const chip = (n) => `<a class="mp-pill" data-kind="${attr(n.kind)}" href="${attr(n.mapHref)}" title="${attr(n.levelLabel + ': ' + n.name)}">
+  <span aria-hidden="true">${esc(n.icon)}</span>${n.status ? `<i class="mp-dot mp-dot-${attr(n.status)}" aria-hidden="true"></i>` : ''}${esc(n.name)}</a>`;
+
+function ringHtml(p) {
+  const r = 34, c = 2 * Math.PI * r, v = p ? Math.max(0, Math.min(100, p.pct)) : 0;
+  return `<figure class="mp-ring" aria-label="${p ? `الإنجاز ${v}% من ${p.n} ${p.n === 1 ? 'خطة' : 'خطط'}` : 'لا خطط تحته'}">
+    <svg viewBox="0 0 80 80" aria-hidden="true"><circle class="mp-ring-track" cx="40" cy="40" r="${r}"/>
+      <circle class="mp-ring-val" cx="40" cy="40" r="${r}" stroke-dasharray="${(c * v / 100).toFixed(1)} ${c.toFixed(1)}" transform="rotate(-90 40 40)"/></svg>
+    <figcaption>${p ? `<b class="tnum">${v}%</b><span>${p.n} ${p.n === 1 ? 'خطة' : 'خطط'}</span>` : '<b>—</b><span>لا خطط</span>'}</figcaption>
+  </figure>`;
+}
+
+/* البحث: نتائج فورية بمسار كل نتيجة؛ ↑↓ للتنقل وEnter للانتقال وEsc للمسح */
+function wireSearch(root, H, router) {
+  const input = root.querySelector('#mp-q'), list = root.querySelector('#mp-results'), box = root.querySelector('.mp-find');
+  let hits = [], at = 0;
+  const draw = () => {
+    hits = searchMap(H, q);
+    at = Math.min(at, Math.max(0, hits.length - 1));
+    list.hidden = !q.trim();
+    box.setAttribute('aria-expanded', String(!list.hidden));
+    list.innerHTML = hits.length ? hits.map((h, i) => `
+      <li role="option" id="mp-r${i}" aria-selected="${i === at}" class="${i === at ? 'on' : ''}" data-kind="${attr(h.kind)}">
+        <a href="${attr(mapHref(h.key))}" data-key="${attr(h.key)}">
+          <span class="mp-ic" aria-hidden="true">${esc(h.icon)}</span>
+          <span class="mp-r-tx"><b>${esc(h.name)}</b><small>${esc(h.levelLabel)}${h.path ? ' · ' + esc(h.path) : ''}</small></span>
+        </a></li>`).join('')
+      : '<li class="mp-r-none">لا عنصر بهذا الاسم</li>';
+    input.setAttribute('aria-activedescendant', hits.length ? 'mp-r' + at : '');
+  };
+  const go = (k) => { q = ''; router.navigate('map', { key: k }); };
+  input.addEventListener('input', () => { q = input.value; at = 0; draw(); });
+  input.addEventListener('focus', () => { if (q.trim()) draw(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown' && hits.length) { e.preventDefault(); at = (at + 1) % hits.length; draw(); }
+    else if (e.key === 'ArrowUp' && hits.length) { e.preventDefault(); at = (at - 1 + hits.length) % hits.length; draw(); }
+    else if (e.key === 'Enter' && hits[at]) { e.preventDefault(); go(hits[at].key); }
+    else if (e.key === 'Escape') { q = ''; input.value = ''; draw(); }
+  });
+  list.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-key]');
+    if (a) { e.preventDefault(); go(a.dataset.key); }
+  });
+  document.addEventListener('click', function off(e) {
+    if (!root.isConnected || !root.contains(box)) { document.removeEventListener('click', off); return; }
+    if (!box.contains(e.target)) { list.hidden = true; box.setAttribute('aria-expanded', 'false'); }
+  });
+  if (q.trim()) draw();
+}

@@ -79,6 +79,8 @@ function pagesIndex() {
   if (hub) for (const [name, h] of [['المتأخرة عن خطتها', 'late'], ['المعرّضة للخطر', 'at_risk'], ['الأعمال بلا خطة', 'noplan']]) {
     pages.push({ kind: 'page', name, sub: 'الخطة الشاملة مصفّاة', href: '#roadmap?h=' + h });
   }
+  /* v6.51: «خريطة » ثم اسم أي عنصر: أين يقع وما يتفرع منه */
+  if (hub) pages.push({ kind: 'action', icon: '🗺', name: 'أين يقع…', sub: 'اكتب اسم أي مجلس أو محفظة أو مفهوم أو عمل لتراه في الخريطة', run: () => setQuery('خريطة ') });
   if (hub) pages.push({ kind: 'page', name: 'الأرشيف', sub: 'المفاهيم المؤرشفة', href: '#archive?tab=archived' },
     { kind: 'page', name: 'المحذوفات', sub: 'استعادة ما حُذف خلال 30 أو 90 يوماً', href: '#archive?tab=trash' });
   if (!access || access.canWrite) {
@@ -97,7 +99,7 @@ function buildIndex() {
   for (const c of store.councils) {
     const s = store.scopeFor(c.id);
     const sub = `${c.icon || '🏛'} ${c.name_ar}`;
-    out.push({ kind:'council', name:c.name_ar, sub:'', council:c.id, go:['tree', {}] });
+    out.push({ kind:'council', name:c.name_ar, sub:'', council:c.id, go:['tree', {}], ref:'council:' + c.id });
     for (const p of s.portfolios || []) out.push({ kind:'portfolio', name:p.name_ar, sub, council:c.id, go:['portfolio', { pf:p.id }], id:p.id, tb:'portfolios' });
     const conceptPf = new Map();
     for (const k of s.concepts || []) {
@@ -164,7 +166,7 @@ export function openPalette() {
 
 function closePalette() { if (el) el.hidden = true; }
 
-const MODES = [{ key: 'delete', word: 'حذف', icon: '🗑' }, { key: 'edit', word: 'تعديل', icon: '✎' }];
+const MODES = [{ key: 'delete', word: 'حذف', icon: '🗑' }, { key: 'edit', word: 'تعديل', icon: '✎' }, { key: 'map', word: 'خريطة', icon: '🗺', open: true }];
 function modeOf(q) {
   const t = q.trimStart();
   for (const m of MODES) if (t === m.word || t.startsWith(m.word + ' ')) return { ...m, rest: t.slice(m.word.length) };
@@ -184,14 +186,17 @@ function setQuery(v) {
 }
 
 function draw(q) {
-  const mode = (!access || access.canWrite) ? modeOf(q) : null;
+  const m0 = modeOf(q);
+  const mode = m0 && (m0.open || !access || access.canWrite) ? m0 : null;
   if (mode) {
     const nq = norm(mode.rest.trim()), cur = store.councilId;
-    hits = entries.filter(x => x.tb && (!nq || x.key.includes(nq)))
+    const ok = mode.key === 'map' ? (x) => x.ref && x.kind !== 'brand' : (x) => x.tb;
+    hits = entries.filter(x => ok(x) && (!nq || x.key.includes(nq)))
       .sort((a, b) => ((a.council ?? cur) === cur ? 0 : 1) - ((b.council ?? cur) === cur ? 0 : 1) || a.name.length - b.name.length)
       .slice(0, 30).map(x => ({ ...x, mode: mode.key }));
     const list = el.querySelector('.cmdk-list');
-    list.innerHTML = `<div class="cmdk-group">${mode.icon} ${mode.key === 'delete' ? 'اختر ما تريد حذفه (يذهب إلى المحذوفات ويمكن استعادته)' : 'اختر ما تريد تعديله'}</div>` + (hits.length ? hits.map((h, i) => `
+    const title = { delete: 'اختر ما تريد حذفه (يذهب إلى المحذوفات ويمكن استعادته)', edit: 'اختر ما تريد تعديله', map: 'اختر ما تريد أن ترى موقعه وفروعه' }[mode.key];
+    list.innerHTML = `<div class="cmdk-group">${mode.icon} ${title}</div>` + (hits.length ? hits.map((h, i) => `
       <div class="cmdk-row k-${h.kind}${mode.key === 'delete' ? ' cmdk-danger' : ''}${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
         <span class="cmdk-ico">${mode.icon}</span>
         <span class="cmdk-name">${escapeText(h.name)}</span>
@@ -242,6 +247,7 @@ function pick(h) {
   if (!h) return;
   closePalette();
   if (h.run) return h.run();
+  if (h.mode === 'map') { location.hash = '#map?key=' + encodeURIComponent(h.ref); return; }
   if (h.mode) return manage(h);
   if (h.href) { location.hash = h.href; return; }
   if (h.council) store.setCouncil(h.council);

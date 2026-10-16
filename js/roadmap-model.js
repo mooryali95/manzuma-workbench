@@ -8,6 +8,8 @@
  *  • العمل المربوط بخطة: مداه من مهام خطته، وإنجازه وصحته من المخطِّط، ومعالمه.
  *  • العمل بلا خطة: صف بلا شريط («بلا خطة»)، ولا يدخل في حساب التأخير.
  *  • المنتج والمفهوم: مداهما يجمع ما تحتهما، وإنجازهما موزون بمدة أعمالهما.
+ *  • v6.51: المنتج المربوط بخطة له صف «جاهزية المنتج» أول أبنائه: مداه وإنجازه ومعالمه
+ *    من خطته، ويدخل مدى المنتج وإنجازه، بلا حكم بالتأخير (الصحة للمبادرات والمشاريع).
  */
 
 import { productTail } from './hierarchy-model.js';
@@ -87,7 +89,7 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
     .filter(c => !portfolioId || String(c.portfolio_id) === String(portfolioId))
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar'));
   const works = [...live(state.projects).map(r => ({ r, k: 'project' })), ...live(state.initiatives).map(r => ({ r, k: 'initiative' }))];
-  const counts = { works: 0, planned: 0, late: 0, at_risk: 0, on_track: 0, done: 0, noPlan: 0, manual: 0, products: 0, concepts: 0, brands: 0, brandPlans: 0 };
+  const counts = { works: 0, planned: 0, late: 0, at_risk: 0, on_track: 0, done: 0, noPlan: 0, manual: 0, products: 0, concepts: 0, brands: 0, brandPlans: 0, readiness: 0 };
   const phasesOf = new Map();
   for (const ph of state.project_phases || []) { const k = String(ph.item_id); if (!phasesOf.has(k)) phasesOf.set(k, []); phasesOf.get(k).push(ph); }
 
@@ -126,9 +128,12 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
         const brandRow = b?.planner_project_id ? brandPlanRow(b, planOf(b), planDataOf(b), today) : null;
         if (b) counts.brands++;
         if (brandRow) counts.brandPlans++;
+        const ready = p.planner_project_id ? readinessRow(p, planOf(p), planDataOf(p), today) : null;
+        if (ready) counts.readiness++;
+        const own = ready ? [ready, ...kids] : kids;
         return { key: 'p:' + p.id, level: 'product', id: String(p.id), name: productTail(c.name, p.name),
           href: `#item?id=${encodeURIComponent(p.id)}`, brand: b ? { id: String(b.id), name: b.name, color: b.color || '' } : null,
-          ...rollup(kids), children: brandRow ? [brandRow, ...kids] : kids };
+          hasReadiness: !!ready, ...rollup(own), children: brandRow ? [brandRow, ...own] : own };
       });
     const pIds = new Set(prods.map(p => p.id));
     const loose = cWorks.filter(w => !pIds.has(String(w.r.parent_item_id))).map(workRow);
@@ -153,6 +158,16 @@ function brandPlanRow(b, sum, data, today) {
   return { key: 'b:' + b.id, level: 'brand', id: String(b.id), name: 'خطة البراند', href: `#brands?b=${encodeURIComponent(b.id)}`,
     color: b.color || '', hasPlan: true, start: span?.start || null, finish: span?.finish || null,
     actual: span ? actual : null, planned: null, health: null, milestones: span?.milestones || [], children: [] };
+}
+
+/* v6.51: صف خطة جاهزية المنتج: من خطته المربوطة، للعرض بلا حكم بالتأخير */
+function readinessRow(p, sum, data, today) {
+  const span = planSpan(data, today);
+  const pct = sum?.overall_pct;
+  const actual = pct !== null && pct !== undefined && pct !== '' && Number.isFinite(Number(pct)) ? Math.round(Number(pct)) : span?.actual ?? null;
+  return { key: 'r:' + p.id, level: 'readiness', id: String(p.id), name: 'جاهزية المنتج', href: `#item?id=${encodeURIComponent(p.id)}&tab=plan`,
+    hasPlan: true, start: span?.start || null, finish: span?.finish || null,
+    actual: span ? actual : actual ?? null, planned: null, health: null, milestones: span?.milestones || [], children: [] };
 }
 
 /* v6.41: البراندات فقط — المنتجات المختارة براندات وما تحتها، وآباؤها */

@@ -11,6 +11,7 @@
  */
 
 import { itemContext, conceptContext, KIND } from '../item-model.js';
+import { mapHref } from '../map-model.js';
 import { CLIENT_STATUS } from '../hierarchy-model.js';
 import { ORBIT } from '../orbit-config.js';
 import { resolveStage } from '../orbit-model.js';
@@ -60,7 +61,7 @@ export function renderItem(root, store, router, params = {}) {
   const stIdx = Math.max(0, ORBIT.stages.findIndex(s => s.key === stage));
 
   /* ─── المسار ─── */
-  root.appendChild(pathBar(ctx.path, { level: kind, label: ctx.title }));
+  root.appendChild(pathBar(ctx.path, { level: kind, label: ctx.title }, 'item:' + item.id));
 
   /* ─── الواجهة ─── */
   const hero = document.createElement('header');
@@ -115,7 +116,7 @@ export function renderItem(root, store, router, params = {}) {
   tl.setAttribute('role', 'tablist');
   const badge = (k) => k === 'works' ? children.length : k === 'decisions' ? (openActions || decisions.length || '') : '';
   tl.innerHTML = tabs.map(t => `<a role="tab" aria-selected="${t.key === tab}" class="it-tab${t.key === tab ? ' on' : ''}"
-      href="#item?id=${attr(item.id)}&tab=${t.key}">${t.label}${badge(t.key) !== '' ? ` <small>${badge(t.key)}</small>` : ''}</a>`).join('');
+      href="#item?id=${attr(item.id)}&tab=${t.key}">${kind === 'product' && t.key === 'plan' ? 'خطة الجاهزية والجدول الزمني' : t.label}${badge(t.key) !== '' ? ` <small>${badge(t.key)}</small>` : ''}</a>`).join('');
   root.appendChild(tl);
 
   const panel = document.createElement('section');
@@ -231,7 +232,7 @@ export function renderConcept(root, store, router, params = {}) {
   const pcts = works.map(w => store.planOf(w)?.overall_pct).filter(v => Number.isFinite(Number(v)));
   const pct = pcts.length ? Math.round(pcts.reduce((a, b) => a + Number(b), 0) / pcts.length) : null;
 
-  root.appendChild(pathBar(ctx.path, { level: 'concept', label: concept.name }));
+  root.appendChild(pathBar(ctx.path, { level: 'concept', label: concept.name }, 'concept:' + concept.id));
 
   const hero = document.createElement('header');
   hero.className = 'it-hero';
@@ -326,7 +327,7 @@ const LEVEL_UI = {
   initiative: { icon: '🚀', ar: 'المبادرة' },
   project:    { icon: '🏗', ar: 'المشروع' }
 };
-function pathBar(path, current) {
+function pathBar(path, current, mapKey = '') {
   const nav = document.createElement('nav');
   nav.className = 'it-path';
   nav.setAttribute('aria-label', 'موقعه في الهيكل');
@@ -335,7 +336,9 @@ function pathBar(path, current) {
     const inner = `<span class="it-path-lv"><span aria-hidden="true">${L.icon}</span> ${L.ar}</span><span class="it-path-nm">${esc(p.label)}</span>`;
     return here ? `<li class="is-here" aria-current="page">${inner}</li>` : `<li><a href="${attr(p.href)}">${inner}</a></li>`;
   };
-  nav.innerHTML = `<ol>${[...path.map(p => seg(p, false)), seg(current, true)].join('')}</ol>`;
+  /* v6.51: «في الخريطة» يعرض أصوله وفروعه وإخوته في صفحة واحدة */
+  const map = mapKey ? `<li class="it-path-map"><a href="${attr(mapHref(mapKey))}" title="أين يقع وما يتفرع منه"><span aria-hidden="true">🗺</span> في الخريطة</a></li>` : '';
+  nav.innerHTML = `<ol>${[...path.map(p => seg(p, false)), seg(current, true)].join('')}${map}</ol>`;
   /* على الجوال يُمرَّر الشريط ليظهر العنصر الحالي (آخر الحلقات) */
   requestAnimationFrame(() => nav.querySelector('.is-here')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   return nav;

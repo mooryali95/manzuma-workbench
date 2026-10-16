@@ -14,13 +14,15 @@ import { hubTabsHtml } from '../components/hub-tabs.js';
 
 const collapsed = new Set();
 let query = '';
-const ICON = { portfolio: '🗂', concept: '💡', product: '📦', initiative: '🚀', project: '🏗', loose: '▫️', brand: '◆' };
-const LEVEL = { portfolio: 'محفظة', concept: 'مفهوم', product: 'منتج', initiative: 'مبادرة', project: 'مشروع', loose: '', brand: 'خطة البراند' };
+const ICON = { portfolio: '🗂', concept: '💡', product: '📦', initiative: '🚀', project: '🏗', loose: '▫️', brand: '◆', readiness: '🎯' };
+const LEVEL = { portfolio: 'محفظة', concept: 'مفهوم', product: 'منتج', initiative: 'مبادرة', project: 'مشروع', loose: '', brand: 'خطة البراند', readiness: 'جاهزية المنتج' };
 const HEALTH = { late: 'متأخرة عن خطتها', at_risk: 'معرّضة للخطر', on_track: 'في المسار', done: 'مكتملة' };
 const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const fmt = (d) => { const x = new Date(d + 'T00:00:00Z'); return `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]}`; };
 const fmtY = (d) => `${fmt(d)} ${d.slice(0, 4)}`;
 const isWork = (n) => n.level === 'initiative' || n.level === 'project';
+/* v6.51: خطة البراند وخطة جاهزية المنتج صفان مستقلان بلا حكم بالتأخير */
+const isSide = (n) => n.level === 'brand' || n.level === 'readiness';
 const FILTERS = [
   { key: '',         label: 'كل الأعمال',     count: (c) => c.works },
   { key: 'late',     label: 'متأخرة عن خطتها', count: (c) => c.late },
@@ -54,6 +56,8 @@ export function renderRoadmap(root, store, router, params = {}) {
 
   /* سطر الحالة تحت اسم العمل: الصحة من الخطة فقط */
   const status = (n) => {
+    if (n.level === 'readiness') return n.start ? `<span class="rm-st rm-st-ready"><i></i>خطة الجاهزية</span><span class="rm-dates tnum">${fmt(n.start)} ← ${fmtY(n.finish)}</span>`
+      : '<span class="rm-st rm-st-none"><i></i>الخطة بلا تواريخ بعد</span>';
     if (n.level === 'brand') return n.start ? `<span class="rm-st rm-st-brand"><i></i>خطة مستقلة</span><span class="rm-dates tnum">${fmt(n.start)} ← ${fmtY(n.finish)}</span>`
       : '<span class="rm-st rm-st-none"><i></i>الخطة بلا تواريخ بعد</span>';
     if (!isWork(n)) return '';
@@ -64,11 +68,12 @@ export function renderRoadmap(root, store, router, params = {}) {
     return '<span class="rm-st rm-st-none"><i></i>بلا خطة</span>';
   };
   const meta = (n) => {
-    if (isWork(n) || n.level === 'brand') return '';
+    if (isWork(n) || isSide(n)) return '';
     const works = (function count(x) { return isWork(x) ? 1 : x.children.reduce((s, c) => s + count(c), 0); })(n);
     const parts = [];
     if (n.level === 'portfolio') parts.push(`${n.children.length} مفهوم`);
     if (n.level === 'concept') parts.push(`${n.children.filter(c => c.level === 'product').length} منتج`);
+    if (n.level === 'product' && !n.hasReadiness) parts.push('بلا خطة جاهزية');
     parts.push(works ? `${works} ${works === 1 ? 'عمل' : 'أعمال'}` : 'لا أعمال بعد');
     if (n.start) parts.push(`${fmt(n.start)} ← ${fmtY(n.finish)}`);
     return `<span class="rm-meta tnum">${parts.join(' · ')}</span>`;
@@ -85,7 +90,7 @@ export function renderRoadmap(root, store, router, params = {}) {
     const geo = `inset-inline-start:${pos(n.start)};width:${wid(n.start, n.finish)}`;
     if (n.level === 'portfolio') return `<span class="rm-bar rm-f" style="${geo};--pc:${attr(n.color || '#6F695F')}" title="${attr(tip)}"></span>`;
     if (n.level === 'concept') return `<span class="rm-bar rm-c" style="${geo}" title="${attr(tip)}"></span>`;
-    if (n.level === 'brand') return `<span class="rm-bar rm-w rm-b" style="${geo};--br:${attr(n.color || '#8A6D2F')}" title="${attr(tip)}">
+    if (isSide(n)) return `<span class="rm-bar rm-w rm-b${n.level === 'readiness' ? ' rm-r' : ''}" style="${geo};--br:${attr(n.color || (n.level === 'readiness' ? '#378ADD' : '#8A6D2F'))}" title="${attr(tip)}">
         <i class="rm-fill" style="width:${pct ?? 0}%"></i><b class="rm-lbl tnum">${pct ?? 0}%</b></span>
       ${(n.milestones || []).map(m => `<span class="rm-ms${m.done ? ' done' : ''}" style="inset-inline-start:${pos(m.date)}" title="${attr(`◆ ${m.name} · ${fmtY(m.date)}`)}"></span>`).join('')}`;
     if (!isWork(n)) return `<span class="rm-bar rm-p" style="${geo}" title="${attr(tip)}"><i class="rm-fill" style="width:${pct ?? 0}%"></i></span>`;
@@ -118,9 +123,9 @@ export function renderRoadmap(root, store, router, params = {}) {
               <span class="rm-l1">
                 ${n.href ? `<a href="${attr(n.href)}" class="rm-nm" title="${attr(n.name)}">${esc(n.name)}</a>` : `<span class="rm-nm">${esc(n.name)}</span>`}
                 ${n.brand ? `<a class="rm-brand" href="#brands?b=${attr(n.brand.id)}" style="--br:${attr(n.brand.color || '#8A6D2F')}" title="براند: ${attr(n.brand.name)}">◆ براند</a>` : ''}
-                ${!isWork(n) && n.level !== 'brand' && n.actual !== null && n.actual !== undefined ? `<span class="rm-pct tnum">${n.actual}%</span>` : ''}
+                ${!isWork(n) && !isSide(n) && n.actual !== null && n.actual !== undefined ? `<span class="rm-pct tnum">${n.actual}%</span>` : ''}
               </span>
-              <span class="rm-l2">${isWork(n) || n.level === 'brand' ? status(n) : meta(n)}</span>
+              <span class="rm-l2">${isWork(n) || isSide(n) ? status(n) : meta(n)}</span>
             </span>
           </div>
           <div class="rm-track">${grid}${bar(n)}</div>
@@ -141,7 +146,7 @@ export function renderRoadmap(root, store, router, params = {}) {
       ${c.brands ? `<button type="button" class="rm-chip f-brand${onlyBrands ? ' on' : ''}" data-br="1" aria-pressed="${onlyBrands}">
         <b class="tnum">${c.brands}</b><span>◆ البراندات فقط</span></button>` : ''}
     </div>
-    <p class="rm-scope">${c.concepts} مفهوم · ${c.products} منتج${c.brands ? ` (${c.brands} براند${c.brandPlans ? `، ${c.brandPlans} بخطة مستقلة` : ''})` : ''} · ${c.works} مبادرة ومشروع · ${c.planned} بخطة${c.manual ? ` · ${c.manual} بجدول يدوي` : ''}</p>
+    <p class="rm-scope">${c.concepts} مفهوم · ${c.products} منتج${c.readiness ? ` (${c.readiness} بخطة جاهزية)` : ''}${c.brands ? ` (${c.brands} براند${c.brandPlans ? `، ${c.brandPlans} بخطة مستقلة` : ''})` : ''} · ${c.works} مبادرة ومشروع · ${c.planned} بخطة${c.manual ? ` · ${c.manual} بجدول يدوي` : ''}</p>
     <div class="sx-bar rm-bar-ctl">
       <label class="sx-search rm-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث باسم مفهوم أو منتج أو عمل" value="${attr(query)}" aria-label="بحث في الخطة الشاملة"></label>
       <select class="sx-concept" data-c="pf" aria-label="المحفظة">
@@ -176,7 +181,7 @@ export function renderRoadmap(root, store, router, params = {}) {
     <div class="rm-legend" aria-label="مفتاح القراءة">
       <span><i class="lg h-on_track"></i>في المسار</span><span><i class="lg h-at_risk"></i>معرّضة للخطر</span>
       <span><i class="lg h-late"></i>متأخرة عن خطتها</span><span><i class="lg h-done"></i>مكتملة</span>
-      <span><i class="lg h-manual"></i>جدول يدوي (بلا حكم)</span>${c.brandPlans ? '<span><i class="lg lg-brand"></i>خطة براند</span>' : ''}
+      <span><i class="lg h-manual"></i>جدول يدوي (بلا حكم)</span>${c.readiness ? '<span><i class="lg lg-ready"></i>جاهزية المنتج</span>' : ''}${c.brandPlans ? '<span><i class="lg lg-brand"></i>خطة براند</span>' : ''}
       <span><i class="lg-plan"></i>المخطط حتى اليوم</span><span><i class="lg-ms"></i>مَعلَم</span>
       <span><i class="lg-c"></i>مدى المفهوم</span><span><i class="lg-today"></i>اليوم</span>
     </div>`}`;

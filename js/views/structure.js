@@ -46,6 +46,7 @@ export function renderStructure(root, store, router, params = {}) {
       </div>
       <div class="sx-actions">
         ${canWrite ? '<button class="btn" type="button" data-a="fix">🧭 ضبط الهيكلة والعملاء</button>' : ''}
+        <a class="btn" href="#map">🗺 الخريطة</a>
         <a class="btn ghost" href="#tree">🌳 الشجرة الكبرى</a>
       </div>
     </section>

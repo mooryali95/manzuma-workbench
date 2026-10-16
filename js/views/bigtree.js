@@ -118,6 +118,7 @@ export function renderBigTree(root, store, router, params = {}) {
           <a class="tk-seg-btn on" href="#tree">🌳 الشجرة الكبرى</a>
           <a class="tk-seg-btn" href="#tree?mode=cards">▦ البطاقات (المجلس الحالي)</a>
         </div>
+        <a class="btn sm" href="#map">🗺 الخريطة</a>
         <button class="btn sm" id="bt-open">⊞ فتح الكل</button>
         <button class="btn sm" id="bt-close">⊟ طيّ الكل</button>
       </div>
