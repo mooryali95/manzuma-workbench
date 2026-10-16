@@ -77,19 +77,21 @@ export function renderItem(root, store, router, params = {}) {
           ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(ent.name_ar)}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
           : '<span class="it-chip is-warn">بلا عميل بعد</span>') : ''}
         ${item.orbit_owner || item.owner ? `<span class="it-chip">👤 ${esc(item.orbit_owner || item.owner)}</span>` : ''}
-        ${item.planner_project_id ? '<span class="it-chip">📋 مربوط بخطة</span>' : ''}
+        ${kind !== 'product' ? (item.planner_project_id
+          ? `<span class="it-chip is-good" title="مربوط بخطة في المخطِّط">📋 خطته: ${esc(plan?.name || 'خطة مربوطة')}</span>`
+          : '<span class="it-chip is-warn" title="لا خطة مربوطة بعد، وزر الإنشاء يُنشئ خطة جديدة باسمه">📋 لا خطة مربوطة</span>') : ''}
         ${kind === 'product' ? `<span class="it-chip">${children.length} ${children.length === 1 ? 'عمل' : 'أعمال'} تحته</span>` : ''}
       </div>
       <div class="it-actions">
         ${canWrite ? '<button class="btn primary" type="button" data-a="edit">✎ تعديل</button>' : ''}
         ${item.planner_project_id
-          ? '<button class="btn" type="button" data-a="open-plan">↗ فتح في المخطِّط</button>'
+          ? `<button class="btn" type="button" data-a="open-plan" title="يفتح خطته المربوطة نفسها">↗ فتح خطته${plan?.name ? ' «' + esc(plan.name) + '»' : ''}</button>`
           : canWrite ? '<button class="btn" type="button" data-a="link-plan">🔗 ربط خطة</button>' : ''}
         ${canWrite && kind === 'product' ? '<button class="btn" type="button" data-a="add-work">＋ مبادرة أو مشروع</button>' : ''}
         <a class="btn ghost" href="#tasks?node=${attr('item:' + item.id)}">✓ المهام</a>
         ${canWrite ? gearHtml([
           { a: 'edit', icon: '✎', label: 'تعديل…' },
-          item.planner_project_id ? { a: 'open-plan', icon: '↗', label: 'فتح في المخطِّط' } : { a: 'link-plan', icon: '🔗', label: 'ربط خطة…' },
+          item.planner_project_id ? { a: 'open-plan', icon: '↗', label: 'فتح خطته المربوطة' } : { a: 'link-plan', icon: '🔗', label: 'ربط خطة…' },
           kind === 'product' && { a: 'add-work', icon: '＋', label: 'مبادرة أو مشروع تحته' },
           { sep: true },
           { a: 'delete', icon: '🗑', label: kind === 'product' && children.length ? 'حذف المنتج وأعماله…' : 'حذف…', danger: true }
