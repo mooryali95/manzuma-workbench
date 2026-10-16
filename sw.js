@@ -10,7 +10,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.51.0';
+const VERSION = '6.52.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -26,6 +26,7 @@ const ASSETS = [
   '/css/filters.css',
   '/css/gantt.css',
   '/css/item.css',
+  '/css/map.css',
   '/css/matrix.css',
   '/css/tasks.css',
   '/css/tokens.css',
@@ -55,6 +56,7 @@ const ASSETS = [
   '/js/components/item-gear.js',
   '/js/components/link-picker.js',
   '/js/components/meeting-mode.js',
+  '/js/components/mini-gantt.js',
   '/js/components/modal.js',
   '/js/components/passkeys.js',
   '/js/components/plan-bell.js',
@@ -80,6 +82,7 @@ const ASSETS = [
   '/js/hierarchy-model.js',
   '/js/item-model.js',
   '/js/link-picker-model.js',
+  '/js/map-model.js',
   '/js/matrix-model.js',
   '/js/models.js',
   '/js/nav-model.js',
@@ -116,6 +119,7 @@ const ASSETS = [
   '/js/views/councils.js',
   '/js/views/item.js',
   '/js/views/login.js',
+  '/js/views/map.js',
   '/js/views/matrix.js',
   '/js/views/orbit.js',
   '/js/views/portfolio.js',

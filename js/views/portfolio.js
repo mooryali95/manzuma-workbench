@@ -50,6 +50,7 @@ export function renderPortfolioDetail(root, store, router, params) {
     <a href="#portfolios">المحافظ</a>
     <span class="sep">›</span>
     <span class="current">${escapeText(pf.name_ar)}</span>
+    ${pf.id !== UNCAT ? `<a class="bc-map" href="#map?key=${encodeURIComponent('portfolio:' + pf.id)}" title="أين تقع وما يتفرع منها">🗺 في الخريطة</a>` : ''}
   `;
   root.appendChild(bc);
 

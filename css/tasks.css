@@ -494,7 +494,7 @@ body.tl-drag-start, body.tl-drag-end{ cursor:ew-resize; }
 .tl-chip.is-armed{ transform:scale(1.04); }
 @media (prefers-reduced-motion:reduce){ .tl-draft{ animation:none; } }
 
-/* ═══ v6.51: «اربط بـ» — منتقي الجهة بأسلوب لوحة الأوامر ═══ */
+/* ═══ v6.52: «اربط بـ» — منتقي الجهة بأسلوب لوحة الأوامر ═══ */
 .lp-wrap{ position:fixed; inset:0; z-index:var(--z-modal); display:flex; align-items:flex-start; justify-content:center;
   padding:9vh 16px 16px; background:rgba(22,30,25,.38); backdrop-filter:blur(3px); animation:lp-fade .14s ease both; }
 .lp{ width:min(620px, 100%); max-height:78vh; display:flex; flex-direction:column; background:var(--paper);

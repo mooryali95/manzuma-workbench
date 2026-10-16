@@ -88,7 +88,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   const W = days * px;
   const at = (iso) => diffDays(from, iso) * px;
   const byId = new Map(open.map(t => [String(t.id), t]));
-  for (const id of tl.sel) if (!byId.has(id)) tl.sel.delete(id);   /* v6.51: التحديد يبقى لما زال ظاهراً */
+  for (const id of tl.sel) if (!byId.has(id)) tl.sel.delete(id);   /* v6.52: التحديد يبقى لما زال ظاهراً */
   const P = store.taskPriorityEnabled;
   const count = groups.reduce((s, g) => s + g.tasks.length, 0);
   const shown = groups.reduce((s, g) => s + g.tasks.filter(isMatch).length, 0);
@@ -295,7 +295,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
     tip.style.left = `${Math.min(Math.max(8, r.left + r.width / 2), innerWidth - 8)}px`;
   };
   const restore = (id) => { for (const x of mates(id, 'move')) { const t = byId.get(x); if (t) place(x, spanOf(t)); } tip.hidden = true; };
-  /* v6.51: سحب شريط محدد يحرّك كل المحدد معاً (التحريك فقط؛ تغيير المدة لشريطه وحده) */
+  /* v6.52: سحب شريط محدد يحرّك كل المحدد معاً (التحريك فقط؛ تغيير المدة لشريطه وحده) */
   const mates = (id, mode) => mode === 'move' && tl.sel.has(id) && tl.sel.size > 1 ? [id, ...[...tl.sel].filter(x => x !== id && byId.has(x))] : [id];
   const previewAll = (id, mode, d) => {
     const ids = mates(id, mode);
@@ -351,7 +351,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
     onClick: (id, el) => {
       const t = byId.get(id);
       if (t && !spanOf(t)) { el.querySelector('input[type=date]')?.showPicker?.(); return; }   /* عنصر الدُرج: اختيار موعد */
-      if (tl.mod) { toggleSel(id); return; }   /* v6.51: Ctrl/⌘/Shift مع النقر يحدّد */
+      if (tl.mod) { toggleSel(id); return; }   /* v6.52: Ctrl/⌘/Shift مع النقر يحدّد */
       openCard(store, t, el, { hasStart, refresh, commit, complete, relink: relinkOne });
     },
     /* الرسم على مسار فارغ: مسودة شريط ثم بطاقة إنشاء. قبل ترحيل البداية يوم واحد (حيث أُفلت) */
@@ -409,7 +409,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   /* المفاتيح المعدِّلة لحظة الضغط: تفرّق التحديد عن فتح البطاقة */
   wrap.addEventListener('pointerdown', (e) => { tl.mod = e.ctrlKey || e.metaKey || e.shiftKey; }, true);
 
-  /* ─── v6.51: التحديد المتعدد والربط من الخط ─── */
+  /* ─── v6.52: التحديد المتعدد والربط من الخط ─── */
   function toggleSel(id) {
     id = String(id);
     tl.sel.has(id) ? tl.sel.delete(id) : tl.sel.add(id);
@@ -544,7 +544,7 @@ function openCreate(store, anchor, { start, end, hasStart, base, refresh, undoBa
   document.addEventListener('keydown', onEsc);
   window.addEventListener('hashchange', close, { once: true });
   el.querySelector('[data-close]').addEventListener('click', close);
-  /* v6.51: الجهة الموروثة من الصف قابلة للتغيير قبل الإضافة؛ البطاقة تبقى مفتوحة بما كُتب */
+  /* v6.52: الجهة الموروثة من الصف قابلة للتغيير قبل الإضافة؛ البطاقة تبقى مفتوحة بما كُتب */
   el.querySelector('[data-where]').addEventListener('click', () => {
     document.removeEventListener('pointerdown', outside, true);
     document.removeEventListener('keydown', onEsc);

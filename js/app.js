@@ -34,6 +34,7 @@ import { renderTasks } from './views/tasks.js';
 import { renderToday } from './views/today.js';
 import { renderBrands } from './views/brands.js';
 import { renderArchive } from './views/archive.js';
+import { renderMap } from './views/map.js';
 import { renderMatrix } from './views/matrix.js';
 import { initCommandPalette, setPaletteAccess, rememberVisit, openManage } from './components/command-palette.js';
 import { resolvePendingPlans, setPlannerSSO } from './components/planner-view.js';
@@ -117,7 +118,7 @@ class Router {
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
                        workbench:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
-    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'archive'].includes(view);
+    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'archive', 'map'].includes(view);
     if (auth && ((VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view]))
         || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')))) {
       const fallback = auth.firstAllowedView();
@@ -150,6 +151,9 @@ class Router {
         break;
       case 'tasks':                                   /* v6.10 */
         renderTasks(this.appRoot, store, this, params);
+        break;
+      case 'map':                                     /* v6.51: الخريطة */
+        renderMap(this.appRoot, store, this, params);
         break;
       case 'archive':                                 /* v6.41 */
         renderArchive(this.appRoot, store, this, params);

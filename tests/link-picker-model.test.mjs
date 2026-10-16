@@ -1,4 +1,4 @@
-/* اختبارات «اربط بـ» (v6.51) — تشغيل: node --test tests/ */
+/* اختبارات «اربط بـ» (v6.52) — تشغيل: node --test tests/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHierarchy, taskKey } from '../js/tasks-model.js';

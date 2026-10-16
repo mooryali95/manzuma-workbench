@@ -303,7 +303,7 @@ function bind(root, store, router, params) {
   const H = store.hierarchy;
   const refresh = () => router.refresh();
 
-  /* معاينة الربط أثناء الكتابة؛ v6.51: الجهة المثبّتة تغلب، و«غيّر» يفتح المنتقي */
+  /* معاينة الربط أثناء الكتابة؛ v6.52: الجهة المثبّتة تغلب، و«غيّر» يفتح المنتقي */
   const inp = root.querySelector('#tk-cap-in');
   const prev = root.querySelector('#tk-cap-preview');
   const pinned = () => ui.capKey && H.nodes.has(ui.capKey) ? ui.capKey : null;
@@ -515,7 +515,7 @@ async function moveTasks(store, router, ids, key) {
   } catch (err) { toastFail('النقل', err); router.refresh(); }
 }
 
-/* ─── v6.51: الجهة المثبّتة في حقل الالتقاط ─── */
+/* ─── v6.52: الجهة المثبّتة في حقل الالتقاط ─── */
 function capPinHtml(store, scopeKey) {
   const H = store.hierarchy;
   const k = ui.capKey && H.nodes.has(ui.capKey) ? ui.capKey : null;
