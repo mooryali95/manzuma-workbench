@@ -1,0 +1,36 @@
+/**
+ * components/item-gear.js (v6.50)
+ * ⚙ موحّد لعنصر (منتج، مبادرة، مشروع) أينما ظهر: المصفوفة، البحث، القوائم.
+ * يقرأ السجل من store.full بالجدول والمعرّف، فيكفيه ما في عقدة الهرم.
+ */
+
+import { gearHtml } from './gear.js';
+import { openEditItemModal, deleteItem } from '../views/portfolio.js';
+
+export const ITEM_TBL = { product: 'products', initiative: 'initiatives', project: 'projects' };
+const KIND_BY_TBL = { products: 'product', initiatives: 'initiative', projects: 'project' };
+
+/* السجل الحي بصيغة نماذج التعديل والحذف ({ ...row, _kind }) */
+export function itemRecord(store, table, id) {
+  const row = (store.full?.[table] || []).find(r => String(r.id) === String(id));
+  return row ? { ...row, _kind: KIND_BY_TBL[table] } : null;
+}
+
+export function itemGearHtml(store, table, id, name, { size = 'sm' } = {}) {
+  if (!store.canWrite || store.isProposer) return '';
+  return gearHtml([
+    { a: 'open', icon: '↗', label: 'فتح' },
+    { a: 'edit', icon: '✎', label: 'تعديل' },
+    { sep: true },
+    { a: 'delete', icon: '🗑', label: 'حذف…', danger: true }
+  ], name, { id, tb: table, k: 'item' }, { size });
+}
+
+export function runItemAction(a, store, router, table, id) {
+  const item = itemRecord(store, table, id);
+  if (!item) return false;
+  if (a === 'open') router.navigate('item', { id });
+  else if (a === 'edit') openEditItemModal(store, router, item);
+  else if (a === 'delete') deleteItem(store, router, item);
+  return true;
+}

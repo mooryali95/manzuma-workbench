@@ -173,7 +173,7 @@ const PF_COLORS = [
   { value: '#1F4E79', bg: '#E2EBF4', label: 'أزرق' }, { value: '#3C3489', bg: '#E9E7F5', label: 'بنفسجي' },
   { value: '#8A2C2C', bg: '#F5E3E3', label: 'عنابي' }, { value: '#5F5E5A', bg: '#ECEAE4', label: 'رمادي' }
 ];
-function portfolioForm(store, pf, done) {
+export function portfolioForm(store, pf, done) {
   openForm({
     title: pf ? `تعديل «${pf.name_ar}»` : 'محفظة جديدة',
     fields: [
@@ -208,7 +208,7 @@ function portfolioForm(store, pf, done) {
 }
 
 /* ─── v6.41: حذف المحفظة — فوراً إن كانت فارغة، وإلا تحذير بما فيها ونقله قبل الحذف ─── */
-function deletePortfolio(store, pf, done) {
+export function deletePortfolio(store, pf, done) {
   const st = store.state;
   /* من الكل لا من المعروض: المفاهيم المؤرشفة تُنقل أيضاً كي لا تبقى معلّقة بمحفظة محذوفة */
   const all = store.full || st;
