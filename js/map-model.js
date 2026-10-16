@@ -135,7 +135,7 @@ export function lensOf(H, key, { pctOf = null, statusOf = null, grandLimit = 6 }
     levelLabel: LEVEL[n.kind]?.label || '', color: n.color || null,
     /* الحالة للمبادرات والمشاريع وحدها: التأخر يُحسب من الخطط، والمنتج حاوية */
     status: (n.kind === 'initiative' || n.kind === 'project') && statusOf ? statusOf(n) : null,
-    href: pageHref(H, n), mapHref: mapHref(n.key)
+    planId: n.planId || null, href: pageHref(H, n), mapHref: mapHref(n.key)
   });
   const children = (kids.get(key) || []).map(c => {
     const g = kids.get(c.key) || [];
@@ -210,4 +210,61 @@ export function keyFor(level, id) {
 export function defaultKey(H, councilId) {
   const k = 'council:' + councilId;
   return councilId && H.nodes.has(k) ? k : 'cmo:cmo';
+}
+
+/* ─── v6.51: الخطط والجدول الزمني في الخريطة ─── */
+
+/**
+ * تغطية الخطط في العقدة وما تحتها: كل مبادرة ومشروع له خطة؟ وكل منتج له خطة جاهزية؟
+ * يعيد { works, worksPlanned, products, productsPlanned, missing: [عقدة ملفوفة كما في lensOf] }
+ */
+export function planCoverage(H, key) {
+  const kids = childrenIndex(H);
+  const out = { works: 0, worksPlanned: 0, products: 0, productsPlanned: 0, missing: [] };
+  const stack = [H.nodes.get(key)];
+  const seen = new Set();
+  while (stack.length) {
+    const n = stack.pop();
+    if (!n || seen.has(n.key)) continue;
+    seen.add(n.key);
+    if (n.level === 'item') {
+      const has = !!n.planId;
+      if (n.kind === 'product') { out.products++; if (has) out.productsPlanned++; }
+      else { out.works++; if (has) out.worksPlanned++; }
+      if (!has) out.missing.push({ key: n.key, id: n.id, kind: n.kind, name: mapName(H, n),
+        icon: LEVEL[n.kind]?.icon || '•', levelLabel: LEVEL[n.kind]?.label || '', href: pageHref(H, n), mapHref: mapHref(n.key) });
+    }
+    stack.push(...(kids.get(n.key) || []));
+  }
+  const ord = { product: 0, project: 1, initiative: 2 };
+  out.missing.sort((a, b) => ord[a.kind] - ord[b.kind] || a.name.localeCompare(b.name, 'ar'));
+  return out;
+}
+
+/* مفتاح صف الخطة الشاملة (roadmap-model) المقابل لعقدة الخريطة */
+export function roadmapKeyOf(n) {
+  if (!n) return '';
+  if (n.level === 'portfolio') return 'f:' + n.id;
+  if (n.level === 'concept') return 'c:' + n.id;
+  if (n.level === 'item') return (n.kind === 'product' ? 'p:' : 'w:') + n.id;
+  return '';
+}
+
+/**
+ * جزء الخطة الشاملة الخاص بالعقدة، مسطّحاً للعرض: [{ node, depth }]
+ * tree: من buildRoadmap(..., { groupByPortfolio: true }). المجلس والمكتب الأم: الشجرة كلها.
+ * maxDepth: أعمق مستوى يُعرض تحت الجذر (المجلس: المحافظ والمفاهيم فقط، حتى لا يطول).
+ */
+export function timelineRows(tree, n, maxDepth = 3) {
+  const want = roadmapKeyOf(n);
+  let roots = tree;
+  if (want) {
+    const find = (list) => { for (const x of list) { if (x.key === want) return x; const f = find(x.children || []); if (f) return f; } return null; };
+    const hit = find(tree);
+    roots = hit ? [hit] : [];
+  }
+  const out = [];
+  const walk = (x, d) => { out.push({ node: x, depth: d }); if (d < maxDepth) (x.children || []).forEach(c => walk(c, d + 1)); };
+  roots.forEach(r => walk(r, 0));
+  return out;
 }

@@ -48,7 +48,7 @@ test('الشجرة: مفهوم ← منتج ← أعمال، والتجميع، 
   const n = p.children.find(w => w.id === 'n');
   assert.equal(n.start, null); assert.equal(n.health, null, 'بلا خطة: لا حكم');
   assert.equal(c.children[1].level, 'loose');
-  assert.deepEqual(r.counts, { works: 4, planned: 2, late: 1, at_risk: 0, on_track: 1, done: 0, noPlan: 2, manual: 0, products: 1, concepts: 1, brands: 0, brandPlans: 0 });
+  assert.deepEqual(r.counts, { works: 4, planned: 2, late: 1, at_risk: 0, on_track: 1, done: 0, noPlan: 2, manual: 0, products: 1, concepts: 1, brands: 0, brandPlans: 0, readiness: 0 });
   assert.deepEqual([r.start, r.finish], ['2026-09-01', '2027-01-31']);
 });
 
@@ -127,4 +127,21 @@ test('البراند (v6.41): شارة على المنتج، وخطته صف م�
   assert.equal(only.length, 1);
   assert.deepEqual(only[0].children.map(n => n.level), ['product']);
   assert.deepEqual(brandsOnly(buildRoadmap(S, opts).tree), [], 'بلا براندات: لا شيء');
+});
+
+test('جاهزية المنتج (v6.51): صف أول تحت المنتج المربوط بخطة، يدخل مداه بلا حكم بالتأخير', () => {
+  const S2 = { ...S, products: [{ id: 'p', parent_id: 'c', name: 'بناء الأهلية · الأيتام', planner_project_id: 'R' }] };
+  const R = { tasks: [{ name: 'تجهيز', start: '2026-06-01', finish: '2026-08-31', percent: 80, duration: 60 }] };
+  const r = buildRoadmap(S2, { ...opts, planDataOf: (x) => x.planner_project_id === 'R' ? R : DATA[x.planner_project_id] || null, portfolioId: 'pf' });
+  const p = r.tree[0].children[0];
+  assert.equal(p.hasReadiness, true);
+  const ready = p.children[0];
+  assert.equal(ready.level, 'readiness');
+  assert.equal(ready.health, null);
+  assert.equal(ready.actual, 80);
+  assert.equal(ready.href, '#item?id=p&tab=plan');
+  assert.equal(p.start, '2026-06-01', 'مدى المنتج يبدأ بجاهزيته');
+  assert.equal(r.counts.readiness, 1);
+  assert.equal(r.counts.works, 4, 'الجاهزية ليست عملاً');
+  assert.equal(buildRoadmap(S, { ...opts, portfolioId: 'pf' }).tree[0].children[0].hasReadiness, false);
 });

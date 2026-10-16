@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildHierarchy } from '../js/tasks-model.js';
-import { lensOf, searchMap, pageHref, mapHref, descendantCounts, countsLabel, keyFor, defaultKey, rollup } from '../js/map-model.js';
+import { lensOf, searchMap, pageHref, mapHref, descendantCounts, countsLabel, keyFor, defaultKey, rollup, planCoverage, timelineRows, roadmapKeyOf } from '../js/map-model.js';
 
 const full = {
   councils: [{ id: 'council_manzuma', name_ar: 'المجلس التنفيذي لمنظومة' }, { id: 'k2', name_ar: 'مجلس الأوقاف' }],
@@ -95,4 +95,19 @@ test('الحالة للمبادرات والمشاريع وحدها، لا لل�
   const L = lensOf(H, 'concept:c', { statusOf: () => 'late' });
   assert.ok(L.children.every(c => c.status === null));
   assert.ok(L.children.find(c => c.id === 'p1').grand.every(g => g.status === 'late'));
+});
+
+test('تغطية الخطط: الأعمال بخطة، والمنتجات بخطة جاهزية، وما ينقصه خطة', () => {
+  const c = planCoverage(H, 'concept:c');
+  assert.deepEqual([c.works, c.worksPlanned, c.products, c.productsPlanned], [3, 2, 3, 0]);
+  assert.deepEqual(c.missing.map(m => m.id), ['p3', 'p1', 'p2', 'i1']);
+  assert.equal(planCoverage(H, 'item:j1').missing.length, 0);
+});
+
+test('صفوف الجدول الزمني: جزء العقدة من الخطة الشاملة بعمق محدود', () => {
+  const tree = [{ key: 'f:pf', children: [{ key: 'c:c', children: [{ key: 'p:p1', children: [{ key: 'w:j1', children: [] }] }] }] }];
+  assert.deepEqual(timelineRows(tree, H.nodes.get('concept:c')).map(r => [r.node.key, r.depth]), [['c:c', 0], ['p:p1', 1], ['w:j1', 2]]);
+  assert.deepEqual(timelineRows(tree, H.nodes.get('council:council_manzuma'), 1).map(r => r.node.key), ['f:pf', 'c:c']);
+  assert.deepEqual(timelineRows(tree, H.nodes.get('item:i1')), []);
+  assert.equal(roadmapKeyOf(H.nodes.get('item:p1')), 'p:p1');
 });

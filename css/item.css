@@ -445,6 +445,10 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .rm-w.rm-b{ --hb:color-mix(in srgb, var(--br) 16%, #FFF); --hf:var(--br); height:18px; }
 .rm-w.rm-b .rm-lbl{ color:var(--ink-1); }
 .rm-legend .lg.lg-brand{ background:var(--brand-gold-deep); }
+/* v6.51: جاهزية المنتج */
+.lv-readiness .rm-nm{ color:var(--c4-ink); font-weight:700; font-size:var(--fs-sm); }
+.rm-st.rm-st-ready{ --hf:var(--c4-line); }
+.rm-legend .lg.lg-ready{ background:var(--c4-line); }
 
 /* ═══ v6.41: معرض البراندات وقائمة الاختيار وخطة البراند ═══ */
 .bx-gallery{ display:grid; grid-template-columns:repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap:12px; margin:0 0 18px; }

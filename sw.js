@@ -55,6 +55,7 @@ const ASSETS = [
   '/js/components/hub-tabs.js',
   '/js/components/item-gear.js',
   '/js/components/meeting-mode.js',
+  '/js/components/mini-gantt.js',
   '/js/components/modal.js',
   '/js/components/passkeys.js',
   '/js/components/plan-bell.js',

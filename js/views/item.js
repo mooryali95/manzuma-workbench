@@ -116,7 +116,7 @@ export function renderItem(root, store, router, params = {}) {
   tl.setAttribute('role', 'tablist');
   const badge = (k) => k === 'works' ? children.length : k === 'decisions' ? (openActions || decisions.length || '') : '';
   tl.innerHTML = tabs.map(t => `<a role="tab" aria-selected="${t.key === tab}" class="it-tab${t.key === tab ? ' on' : ''}"
-      href="#item?id=${attr(item.id)}&tab=${t.key}">${t.label}${badge(t.key) !== '' ? ` <small>${badge(t.key)}</small>` : ''}</a>`).join('');
+      href="#item?id=${attr(item.id)}&tab=${t.key}">${kind === 'product' && t.key === 'plan' ? 'خطة الجاهزية والجدول الزمني' : t.label}${badge(t.key) !== '' ? ` <small>${badge(t.key)}</small>` : ''}</a>`).join('');
   root.appendChild(tl);
 
   const panel = document.createElement('section');

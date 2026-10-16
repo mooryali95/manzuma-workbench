@@ -6,11 +6,17 @@
  *   العنصر    ← بطاقة بنوعه وأعداد ما تحته وإنجازه، و«فتح صفحته»
  *   يتفرع منه ← بطاقة لكل فرع مباشر، وفيها أحفاده
  *   في مستواه ← إخوته تحت الأب نفسه
+ *   v6.51: الخطة والجدول الزمني ← تغطية الخطط (كل عمل بخطة، وكل منتج بخطة جاهزية)،
+ *          وجانت مختصر لما تحت العنصر، وما ينقصه خطة مع إنشائها أو ربطها
  *
  * #map?key=concept:ID  (المفاتيح من store.hierarchy: cmo | council | portfolio | concept | item)
  */
 
-import { lensOf, searchMap, mapHref, defaultKey } from '../map-model.js';
+import { lensOf, searchMap, mapHref, defaultKey, planCoverage, timelineRows, councilOf } from '../map-model.js';
+import { buildRoadmap } from '../roadmap-model.js';
+import { chain } from '../tasks-model.js';
+import { miniGanttHtml } from '../components/mini-gantt.js';
+import { createPlanFor, openLinkPlanModal, openInPlanner } from '../components/planner-view.js';
 import { itemStatus } from '../filters.js';
 import { CLIENT_STATUS } from '../hierarchy-model.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
@@ -36,6 +42,11 @@ export function renderMap(root, store, router, params = {}) {
   const N = L.node;
   /* المكتب الأم جذر الجميع: يظهر في السلسلة حين يكون الأب المباشر فقط */
   const trail = L.ancestors.filter(a => a.level !== 'cmo' || a.key === L.parent?.key);
+  const canWrite = store.canWrite && !store.isProposer;
+  const node = H.nodes.get(key);
+  const isItem = N.level === 'item', isProduct = N.kind === 'product';
+  const planWord = isProduct ? 'خطة الجاهزية' : 'الخطة';
+  const plan = planSection(store, H, node, canWrite);
 
   root.innerHTML = `${hubTabsHtml(store)}
     <section class="mp-hero">
@@ -73,6 +84,7 @@ export function renderMap(root, store, router, params = {}) {
           ${L.parent ? `<p class="mp-under">يتبع <a href="${attr(L.parent.mapHref)}">${esc(L.parent.name)}</a></p>` : '<p class="mp-under">أعلى الهيكل</p>'}
           <div class="mp-chips">
             ${N.countsText ? `<span class="mp-chip">${esc(N.countsText)}</span>` : '<span class="mp-chip is-dim">لا فروع تحته</span>'}
+            ${isProduct ? `<span class="mp-chip${N.planId ? '' : ' is-dim'}">🎯 ${N.planId ? 'جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}
             ${N.status ? `<span class="mp-chip"><i class="mp-dot mp-dot-${attr(N.status)}" aria-hidden="true"></i>${ST[N.status]}</span>` : ''}
             ${ent ? `<span class="mp-chip">🤝 ${esc(ent.name_ar)}${N.clientStatus && CLIENT_STATUS[N.clientStatus] ? ' · ' + CLIENT_STATUS[N.clientStatus] : ''}</span>` : ''}
             ${N.owner ? `<span class="mp-chip">👤 ${esc(N.owner)}</span>` : ''}
@@ -80,6 +92,9 @@ export function renderMap(root, store, router, params = {}) {
           </div>
           <div class="mp-actions">
             ${N.level !== 'cmo' ? `<a class="btn primary" href="${attr(N.href)}">↗ فتح صفحته</a>` : `<a class="btn primary" href="#councils">↗ المجالس</a>`}
+            ${isItem && N.planId ? `<button class="btn" type="button" data-plan="open" data-id="${attr(N.id)}">↗ فتح ${planWord}</button>` : ''}
+            ${isItem && !N.planId && canWrite ? `<button class="btn" type="button" data-plan="create" data-id="${attr(N.id)}">＋ إنشاء ${planWord}</button>
+              <button class="btn" type="button" data-plan="link" data-id="${attr(N.id)}">🔗 ربط ${planWord}</button>` : ''}
             ${N.level !== 'cmo' ? `<a class="btn" href="#tasks?node=${attr(N.key)}">✓ المهام</a>` : ''}
             ${L.parent ? `<a class="btn ghost" href="${attr(L.parent.mapHref)}" data-up>↑ إلى ${esc(L.parent.name)}</a>` : ''}
           </div>
@@ -93,6 +108,8 @@ export function renderMap(root, store, router, params = {}) {
         <div class="mp-rail">${L.siblings.map(s => chip(s)).join('')}</div>
       </section>` : ''}
 
+      ${plan}
+
       <section class="mp-branches" aria-label="يتفرع منه">
         ${L.children.length ? `<p class="mp-cap mp-cap-c">يتفرع منه <small class="tnum">${L.children.length}</small></p>
           ${L.groups.map(g => `
@@ -105,6 +122,16 @@ export function renderMap(root, store, router, params = {}) {
     </div>`;
 
   wireSearch(root, H, router);
+  /* الخطط: فتح في المخطِّط، أو إنشاء أو ربط للعنصر الذي بلا خطة */
+  root.querySelector('.mp')?.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-plan]');
+    if (!b) return;
+    const n = H.nodes.get('item:' + b.dataset.id);
+    if (!n) return;
+    if (b.dataset.plan === 'open') openInPlanner(n.planId);
+    else if (b.dataset.plan === 'create') createPlanFor(store, n.raw);
+    else if (b.dataset.plan === 'link') openLinkPlanModal(store, n.raw, () => router.refresh());
+  });
   upHref = L.parent?.mapHref || '';
   if (!keysBound) {
     keysBound = true;
@@ -115,13 +142,61 @@ export function renderMap(root, store, router, params = {}) {
   }
 }
 
+/* الخطة والجدول الزمني لما تحت العقدة */
+function planSection(store, H, node, canWrite) {
+  if (!node) return '';
+  const cov = planCoverage(H, node.key);
+  if (!cov.works && !cov.products) return '';
+  const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);   /* توقيت الرياض كما في الخطة الشاملة */
+  const council = node.level === 'council' ? node : councilOf(H, node.key);
+  const state = council && store.scopeFor ? store.scopeFor(council.id) : (store.full || store.state);
+  const rm = buildRoadmap(state, { planOf: (i) => store.planOf(i), planDataOf: (i) => store.planDataOf(i),
+    brandOf: (p) => store.productBrand?.(p) || null, today, groupByPortfolio: true });
+  const depth = { cmo: 1, council: 1, portfolio: 2, concept: 3 }[node.level] ?? (node.kind === 'product' ? 2 : 0);
+  const rows = timelineRows(rm.tree, node, depth);
+  const keyHref = (n) => {
+    const [t, id] = [n.key.slice(0, 1), n.key.slice(2)];
+    const k = { f: 'portfolio:', c: 'concept:', p: 'item:', w: 'item:' }[t];
+    return k ? mapHref(k + id) : n.href || '';
+  };
+  const gantt = miniGanttHtml(rows, today, { hrefOf: keyHref });
+  const meter = (done, all, label, hint) => all ? `<div class="mp-cov${done === all ? ' is-full' : ''}" title="${attr(hint)}">
+      <b class="tnum">${done}<small>/${all}</small></b><span>${label}</span><i><em style="width:${Math.round(done / all * 100)}%"></em></i></div>` : '';
+  const pf = chain(H.nodes, node.key).find(x => x.level === 'portfolio')?.id;
+  const rmHref = `#roadmap${pf ? `?pf=${encodeURIComponent(pf)}` : ''}${council ? `${pf ? '&' : '?'}council=${encodeURIComponent(council.id)}` : ''}`;
+  const miss = cov.missing;
+  const isSelf = (m) => m.key === node.key;
+  const others = miss.filter(m => !isSelf(m));
+  return `<section class="mp-plan" aria-label="الخطة والجدول الزمني">
+    <header class="mp-plan-hd">
+      <div><h3 class="mp-gh">🗓 الخطة والجدول الزمني</h3>
+        <p class="mp-plan-sub">لكل مبادرة ومشروع خطته، ولكل منتج خطة جاهزيته. التأخير يُحكم به على المبادرات والمشاريع المربوطة بخطة فقط.</p></div>
+      <a class="btn ghost sm" href="${attr(rmHref)}">🗓 في الخطة الشاملة</a>
+    </header>
+    <div class="mp-covs">
+      ${meter(cov.worksPlanned, cov.works, 'مبادرات ومشاريع بخطة', 'كل مبادرة ومشروع له خطة وجدول زمني في المخطِّط')}
+      ${meter(cov.productsPlanned, cov.products, 'منتجات بخطة جاهزية', 'خطة جاهزية المنتج: متى يصبح جاهزاً للطرح')}
+    </div>
+    ${gantt || `<div class="mp-leaf">لا تواريخ بعد: ${cov.worksPlanned + cov.productsPlanned ? 'الخطط المربوطة بلا مهام مؤرخة.' : 'اربط خطة أو أنشئها ليظهر الجدول الزمني هنا.'}</div>`}
+    ${others.length ? `<div class="mp-miss">
+      <p class="mp-cap">تحتاج خطة <small class="tnum">${others.length}</small></p>
+      <ul>${others.slice(0, 12).map(m => `<li data-kind="${attr(m.kind)}">
+        <a class="mp-pill" data-kind="${attr(m.kind)}" href="${attr(m.mapHref)}"><span aria-hidden="true">${esc(m.icon)}</span>${esc(m.name)}</a>
+        <small>${m.kind === 'product' ? 'خطة جاهزية' : 'خطة ' + esc(m.levelLabel)}</small>
+        ${canWrite ? `<span class="mp-miss-act"><button class="btn sm" type="button" data-plan="create" data-id="${attr(m.id)}">＋ إنشاء</button><button class="btn ghost sm" type="button" data-plan="link" data-id="${attr(m.id)}">🔗 ربط</button></span>` : ''}
+      </li>`).join('')}</ul>
+      ${others.length > 12 ? `<p class="mp-more-n">و${others.length - 12} أخرى، تظهر حين تنتقل إلى فروعها.</p>` : ''}
+    </div>` : ''}
+  </section>`;
+}
+
 /* بطاقة فرع: رأسه (يُضغط فينتقل إليه)، أعداده وإنجازه، وأحفاده */
 function branchHtml(c) {
   const p = c.progress;
   return `<article class="mp-card" data-kind="${attr(c.kind)}">
     <a class="mp-card-hd" href="${attr(c.mapHref)}" title="انتقل إلى ${attr(c.name)}">
       <span class="mp-ic" aria-hidden="true">${esc(c.icon)}</span>
-      <span class="mp-card-tx"><small>${esc(c.levelLabel)}${c.status ? ` · <i class="mp-dot mp-dot-${attr(c.status)}" aria-hidden="true"></i>${ST[c.status]}` : ''}</small><b>${esc(c.name)}</b></span>
+      <span class="mp-card-tx"><small>${esc(c.levelLabel)}${c.status ? ` · <i class="mp-dot mp-dot-${attr(c.status)}" aria-hidden="true"></i>${ST[c.status]}` : ''}${c.kind === 'product' ? ` · <span class="${c.planId ? 'mp-ready' : 'mp-unready'}">${c.planId ? '🎯 جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}</small><b>${esc(c.name)}</b></span>
     </a>
     <a class="mp-go" href="${attr(c.href)}" aria-label="فتح صفحة ${attr(c.name)}" title="فتح صفحته">↗</a>
     ${c.countsText || p ? `<div class="mp-card-meta">
