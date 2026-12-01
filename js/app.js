@@ -185,6 +185,13 @@ class Router {
         renderMatrix(this.appRoot, store, this, params);
         break;
       case 'tree':
+        /* v6.59: «#tree» المجرّد صار «كل المحافظ» بنطاقه؛ الشجرة الكبرى بوضع صريح mode=big */
+        if (!params.mode) {
+          const { mode, ...rest } = params;
+          const qs = new URLSearchParams(rest).toString();
+          history.replaceState(null, '', '#board' + (qs ? '?' + qs : ''));
+          return this.handle();
+        }
         renderTree(this.appRoot, store, this, params);
         break;
       case 'portfolios':
@@ -282,7 +289,7 @@ function renderShellHeader(rootHeader) {
         ${nav.more.length ? `<div class="nav-more">
           <button class="nav-link nav-more-btn" id="btn-nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-pop">${icon('more')} <span id="nav-more-label">المزيد</span></button>
           <div class="nav-more-pop" id="nav-more-pop" hidden>
-            ${nav.more.map(i => `<a class="nav-more-item" data-nav="${i.key}" href="#${i.key}"><span class="nmi-ico" aria-hidden="true">${icon(i.icon)}</span><span class="nmi-main"><b>${i.label}</b><span>${i.hint}</span></span></a>`).join('')}
+            ${nav.more.map(i => `<a class="nav-more-item" data-nav="${i.key}" href="${i.href || '#' + i.key}"><span class="nmi-ico" aria-hidden="true">${icon(i.icon)}</span><span class="nmi-main"><b>${i.label}</b><span>${i.hint}</span></span></a>`).join('')}
           </div>
         </div>` : ''}
       </nav>
@@ -350,8 +357,7 @@ function renderShellHeader(rootHeader) {
     const header = rootHeader;
     /* v6.41: «المحفظة» تعود إلى آخر تبويب زاره الحساب فيها */
     if (isHubTab(route)) {
-      try { localStorage.setItem('wb_last_hub', route); } catch {}
-      header.querySelector('.nav-link[data-nav="hub"]')?.setAttribute('href', hubHref(route));
+
     }
     header.querySelectorAll('.nav-link[data-nav], .nav-more-item').forEach(a => {
       const active = a.dataset.nav === current;

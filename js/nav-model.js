@@ -17,18 +17,25 @@ export const PRIMARY = [
 /* v6.41: «المحفظة» زر رئيسي خامس يفتح مساحتها (الهيكل · المحافظ · النمو · البراندات · الخطة الشاملة)،
    فلم تعد صفحاتها مبعثرة في «المزيد». يظهر لمن يرى الهيكل أو المحافظ. */
 export const HUB = { key: 'hub', icon: 'hub', label: 'المحفظة', href: '#board' };   /* v6.56: يبدأ بـ«كل المحافظ» */
+
+/* v6.59: وجهة «دخول» مجلس: محفظته إن كانت واحدة، وإلا «كل المحافظ» مصفّاة به */
+export function councilTarget(store, councilId) {
+  const pfs = (store.scopeFor?.(councilId)?.portfolios || []).filter(p => p.is_active !== false && !p.archived_at && !p.deleted_at);
+  return pfs.length === 1 ? ['portfolio', { pf: pfs[0].id }] : ['board', { f_c: councilId }];
+}
 const HUB_ROUTES = new Set(['board', 'map', 'structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'archive', 'project', 'item', 'concept']);
 /* تبويبات المساحة التي يعود إليها زر «المحفظة» (آخر ما زاره الحساب) */
 const HUB_TABS = new Set(['board', 'map', 'structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'archive']);
 export const isHubTab = (route) => HUB_TABS.has(String(route || '').split('?')[0]);
 /* من لا يرى المحافظ (يرى الهيكل وحده) يبدأ بالهيكل، وإلا لأعاده الموجّه إلى صفحة أخرى */
-export const hubHref = (last = '', access = null) => isHubTab(last) ? '#' + String(last).replace(/^#/, '')
-  : (!access || access.canSee('portfolios') ? HUB.href : '#structure');
+/* v6.59: وجهة «المحفظة» ثابتة («كل المحافظ»)؛ كانت تعود إلى آخر تبويب فتتغيّر الوجهة بلا سبب ظاهر.
+   المعامل الأول باقٍ للتوافق ولا يُستعمل */
+export const hubHref = (_last = '', access = null) => (!access || access.canSee('portfolios') ? HUB.href : '#structure');
 
 export const MORE = [
   { key: 'matrix',     icon: 'matrix', label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد', flatHint: 'الخطوط والبراندات في جدول واحد' },
   { key: 'brands',     icon: 'brands', label: 'البراندات',  hint: 'المنتجات المختارة براندات، وخططها', flatHint: 'البراندات وخططها', hubless: true },
-  { key: 'tree',       icon: 'tree', label: 'الشجرة',     hint: 'الهيكل الكامل للمجلس',   tool: true, gate: 'tree' },
+  { key: 'tree',       icon: 'tree', label: 'الشجرة الكبرى', hint: 'كل المجالس في شجرة واحدة', tool: true, gate: 'tree', href: '#tree?mode=big' },
   { key: 'workbench',  icon: 'workbench', label: 'الورشة',     hint: 'التشكيلات: من يصنع ماذا، بالسحب',   tool: true, gate: 'workbench', writers: true }
 ];
 

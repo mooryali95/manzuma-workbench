@@ -62,7 +62,7 @@ export function renderTree(root, store, router, params = {}) {
   tools.className = 'tree-tools';
   tools.innerHTML = `
     <span class="tk-seg" role="group" aria-label="طريقة العرض">
-      <a class="tk-seg-btn" href="#tree">🌳 الشجرة الكبرى</a>
+      <a class="tk-seg-btn" href="#tree?mode=big">🌳 الشجرة الكبرى</a>
       <a class="tk-seg-btn on" href="#tree?mode=cards">▦ البطاقات</a>
     </span>
     <span class="oc-seg" id="oc-layouts">

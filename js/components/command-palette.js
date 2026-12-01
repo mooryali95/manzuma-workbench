@@ -9,6 +9,7 @@
 
 import { escapeText } from '../utils.js';
 import { SHORTCUTS, shortcutTarget } from '../nav-model.js';
+import { councilTarget } from '../nav-model.js';
 
 const RECENT_KEY = 'manzuma.recent';
 let access = null;
@@ -75,7 +76,7 @@ function pagesIndex() {
   const hub = see('tree') || see('portfolios');
   const pages = SHORTCUTS.filter(s => shortcutTarget(s.keys.slice(2), access))
     .map(s => ({ kind: 'page', name: s.label, sub: '', hint: s.keys, href: s.href }));
-  if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة', sub: '', href: '#tree' });
+  if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة الكبرى', sub: '', href: '#tree?mode=big' });
   if (hub) for (const [name, h] of [['المتأخرة عن خطتها', 'late'], ['المعرّضة للخطر', 'at_risk'], ['الأعمال بلا خطة', 'noplan']]) {
     pages.push({ kind: 'page', name, sub: 'الخطة الشاملة مصفّاة', href: '#roadmap?h=' + h });
   }
@@ -99,7 +100,7 @@ function buildIndex() {
   for (const c of store.councils) {
     const s = store.scopeFor(c.id);
     const sub = `${c.icon || '🏛'} ${c.name_ar}`;
-    out.push({ kind:'council', name:c.name_ar, sub:'', council:c.id, go:['tree', {}], ref:'council:' + c.id });
+    out.push({ kind:'council', name:c.name_ar, sub:'', council:c.id, go:councilTarget(store, c.id), ref:'council:' + c.id });
     for (const p of s.portfolios || []) out.push({ kind:'portfolio', name:p.name_ar, sub, council:c.id, go:['portfolio', { pf:p.id }], id:p.id, tb:'portfolios' });
     const conceptPf = new Map();
     for (const k of s.concepts || []) {
