@@ -6,7 +6,7 @@
 
 import { briefOf, groupTasks } from './tasks-model.js';
 import { daysAr, countAr, planBand } from './orbit-model.js';
-import { finalStage } from './orbit-config.js';
+import { finalStage, ORBIT } from './orbit-config.js';
 
 /* v6.39: صحة الأعمال المفتوحة من خططها (بلا خطة: لا حكم) */
 export function workHealth(items = []) {
@@ -116,3 +116,68 @@ export function healthHref(h, oneCouncil = true) {
   const s = HEALTH_TO_STATUS[h];
   return s ? '#matrix?f_s=' + s : '#matrix';
 }
+
+/* ─── v6.56: «اليوم» لوحة قرار ─── */
+
+/* v6.56: الصفحة الأولى: المالك (أو بلا دخول) ← «اليوم»، وغيره ← «كل المحافظ» */
+export function landingRoute(auth) {
+  return !auth || auth.isOwner ? 'today' : 'board';
+}
+
+/* v6.56: «ينتظر قرارك»: الأقدم أولاً، مع علم المتأخر المنتظر قراراً */
+export function pendingDecisions(decisions = []) {
+  return decisions.filter(d => d && d.decision)
+    .map(d => ({ ...d, lateFlag: planBand(d) === 'late' }))
+    .sort((a, b) => (b.decisionDays || 0) - (a.decisionDays || 0) || (b.lateFlag - a.lateFlag));
+}
+
+/* v6.56: جملة الاختناق وحدها من نموذج المدار (تظهر دائماً، ولو وُجدت قرارات أو متأخرات) */
+export function neckSentence(m) {
+  if (!m || !m.items?.length) return 'لا مبادرات بعد.';
+  const n = m.neck;
+  if (!n || !(n.days > 0)) return m.overWip?.length
+    ? `${m.overWip.map(s => `«${s.name}»`).join(' و')} ${m.overWip.length > 1 ? 'تجاوزت' : 'تجاوز'} حدّ العمل الجاري.`
+    : 'يتحرك بلا اختناق ظاهر.';
+  const label = ORBIT.stages.find(s => s.key === n.stage)?.label || n.stage;
+  const where = m.neckSector ? ` لدى «${m.neckSector.name}»` : '';
+  const body = n.count === 1 ? `مبادرة واقفة ${daysAr(n.days)}`
+    : `${countAr(n.count, ['مبادرة', 'مبادرتان', 'مبادرات', 'مبادرة'])} بمتوسط وقوف ${daysAr(Math.round(n.days / n.count))}، أقدمها ${daysAr(n.max)}`;
+  return `العنق في «${label}»${where}: ${body}.`;
+}
+
+/* v6.56: اختناق كل مجلس: [{ council, model }] ← أسطر مرتبة بالأطول وقوفاً */
+export function bottlenecks(councils = []) {
+  return councils.map(({ council, model }) => ({
+    id: council.id, name: council.name_ar, icon: council.icon || '🏛',
+    sentence: neckSentence(model), days: model?.neck?.days || 0
+  })).sort((a, b) => b.days - a.days);
+}
+
+/* v6.56: تجميع الصحة الموحدة بالمحفظة.
+   rows: [{ portfolio:{id,name_ar}, council?, health:'late'|'at_risk'|'on_track'|'noplan' }]
+   التغطية «صحة X من Y» = ما له خطة (أي حكم غير «بلا خطة») من الإجمالي */
+export function portfolioHealth(rows = []) {
+  const by = new Map();
+  for (const r of rows) {
+    if (!r?.portfolio) continue;
+    const k = String(r.portfolio.id);
+    const a = by.get(k) || by.set(k, { id: k, name: r.portfolio.name_ar || r.portfolio.name || '', council: r.council || null,
+      late: 0, at_risk: 0, on_track: 0, noplan: 0, total: 0, planned: 0 }).get(k);
+    a.total++;
+    a[r.health in a ? r.health : 'noplan']++;
+    if (r.health !== 'noplan') a.planned++;
+  }
+  return [...by.values()];
+}
+
+export const coverageText = (p) => `صحة ${p.planned} من ${p.total}`;
+
+/* v6.56: «من ينزلق»: الأحوج للانتباه أولاً (المتأخر، ثم المعرّض، ثم ضعف التغطية)، ويُستبعد السليم تماماً */
+export function rankPortfolios(list = [], n = 5) {
+  const cov = (p) => p.total ? p.planned / p.total : 1;
+  return list.filter(p => p.late || p.at_risk || p.planned < p.total)
+    .sort((a, b) => b.late - a.late || b.at_risk - a.at_risk || cov(a) - cov(b) || b.total - a.total || a.name.localeCompare(b.name, 'ar'))
+    .slice(0, n);
+}
+
+export const portfolioHref = (p) => '#portfolio?pf=' + encodeURIComponent(String(p.id));

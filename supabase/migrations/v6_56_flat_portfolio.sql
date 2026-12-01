@@ -1,0 +1,69 @@
+-- ═══════════════════════════════════════════════════════════════
+-- v6.56 «التسطيح»: المحفظة تحمل المبادرات والمشاريع مباشرة.
+--   المفهوم يصير وسم «الخط»، والمنتج يصير وسم «البراند». لا يُحذف شيء: الواجهة تُخفي فقط.
+--
+-- ⚠ قبل التشغيل: نفّذ خطوات docs/BACKUP_BEFORE_FLATTEN.md (نسخة احتياطية كاملة).
+--
+-- الترحيل متكرر بأمان (idempotent) ولا يحذف بيانات ولا يُسقط جداول:
+--   (أ) مفاتيح wb_items.parent_id و wb_formations.concept_id تصير ON DELETE SET NULL
+--       (حذف مفهوم لم يعد يحذف ما تحته).
+--   (ب) wb_concepts.is_default_line: «الخط الافتراضي» المخفي لكل محفظة (اسمه «عام»)،
+--       يُنشئه التطبيق عند إضافة عمل بلا خط، فتبقى الصلاحيات (RLS) تمر بالمفهوم.
+--   (ج) تعبئة wb_items.portfolio_override_id من محفظة المفهوم للمبادرات والمشاريع حيث غابت.
+--   (د) أبناء المنتج يرثون brand_id حيث غاب.
+--   (هـ) wb_settings.flat_portfolio = false افتراضياً؛ يفعّله المالك من التطبيق (store.setFlat).
+-- ═══════════════════════════════════════════════════════════════
+
+-- (أ) المفاتيح الأجنبية: يُبحث عن القيد بالعمود لا بالاسم
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN
+    SELECT con.conname, rel.relname AS tbl, att.attname AS col, frel.relname AS ftbl
+    FROM pg_constraint con
+    JOIN pg_class rel  ON rel.oid = con.conrelid
+    JOIN pg_namespace ns ON ns.oid = rel.relnamespace AND ns.nspname = 'public'
+    JOIN pg_class frel ON frel.oid = con.confrelid
+    JOIN pg_attribute att ON att.attrelid = con.conrelid AND att.attnum = con.conkey[1]
+    WHERE con.contype = 'f' AND array_length(con.conkey, 1) = 1
+      AND ((rel.relname = 'wb_items' AND att.attname = 'parent_id')
+        OR (rel.relname = 'wb_formations' AND att.attname = 'concept_id'))
+      AND con.confdeltype <> 'n'   -- ليس SET NULL بعد
+  LOOP
+    EXECUTE format('ALTER TABLE public.%I DROP CONSTRAINT %I', r.tbl, r.conname);
+    EXECUTE format('ALTER TABLE public.%I ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES public.%I(id) ON DELETE SET NULL',
+                   r.tbl, r.conname, r.col, r.ftbl);
+  END LOOP;
+END $$;
+
+-- (ب) الخط الافتراضي
+ALTER TABLE public.wb_concepts ADD COLUMN IF NOT EXISTS is_default_line boolean NOT NULL DEFAULT false;
+CREATE INDEX IF NOT EXISTS idx_wb_concepts_default_line ON public.wb_concepts(portfolio_id) WHERE is_default_line;
+
+-- (ج) محفظة المبادرات والمشاريع مباشرة
+UPDATE public.wb_items i
+   SET portfolio_override_id = c.portfolio_id
+  FROM public.wb_concepts c
+ WHERE i.parent_id = c.id
+   AND i.portfolio_override_id IS NULL
+   AND c.portfolio_id IS NOT NULL
+   AND i.entity_type IN ('مبادرة', 'مشروع');
+
+-- (د) البراند الموروث من المنتج الأب
+UPDATE public.wb_items i
+   SET brand_id = p.brand_id
+  FROM public.wb_items p
+ WHERE i.parent_item_id = p.id
+   AND p.entity_type = 'منتج'
+   AND p.brand_id IS NOT NULL
+   AND i.brand_id IS NULL;
+
+-- (هـ) مفتاح التسطيح (جدول wb_settings من v6_48_trash.sql؛ يُنشأ هنا إن غاب)
+CREATE TABLE IF NOT EXISTS public.wb_settings (
+  key         text PRIMARY KEY,
+  value       jsonb,
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.wb_settings ENABLE ROW LEVEL SECURITY;   -- السياسات في v6_48_trash.sql
+REVOKE ALL ON public.wb_settings FROM anon;
+INSERT INTO public.wb_settings(key, value) VALUES ('flat_portfolio', 'false'::jsonb) ON CONFLICT (key) DO NOTHING;

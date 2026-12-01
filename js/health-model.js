@@ -1,0 +1,91 @@
+/**
+ * health-model.js  (v6.56)
+ * حكم صحة واحد لكل عنصر (مبادرة أو مشروع)، تستعمله الخطة الشاملة والمصفوفة والفلتر،
+ * فيأخذ العنصر الحكم نفسه في كل مكان. القرار «ج»: يجمع إشارتين معاً:
+ *   (١) فجوة الخطة: المخطط حتى اليوم ناقص الفعلي (نقاط مئوية).
+ *   (٢) عدد المهام الحرجة المتأخرة في الخطة.
+ *
+ * القاعدة (cfg = APP.health):
+ *   noplan   لا خطة مربوطة ولا مراحل يدوية.
+ *   late     الفجوة ≥ lateGap (١٥) أو الحرجة المتأخرة ≥ lateCritical (١) أو مرحلة يدوية متأخرة
+ *            أو أن المخطِّط نفسه أعلن «متأخر».
+ *   at_risk  الفجوة ≥ riskGap (٥) أو مهام متأخرة غير حرجة أو أن المخطِّط أعلن «معرّض».
+ *   on_track ما سوى ذلك.
+ * دوال نقية بلا DOM.
+ */
+
+import { APP } from '../config.js';
+
+export const HEALTH_DEFAULTS = { lateGap: 15, riskGap: 5, lateCritical: 1 };
+export const HEALTH_LABEL = { late: 'متأخر', at_risk: 'معرّض للخطر', on_track: 'على المسار', noplan: 'بلا خطة' };
+
+const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
+
+export function itemHealth({ planned = null, actual = null, criticalLate = 0, lateTasks = 0, hasPlan = false, phasesLate = false, hasPhases = false, given = null } = {}, cfg = APP.health) {
+  const c = { ...HEALTH_DEFAULTS, ...(cfg || {}) };
+  if (!hasPlan && !hasPhases && !phasesLate) return 'noplan';
+  const p = num(planned), a = num(actual);
+  const gap = p !== null && a !== null ? p - a : 0;
+  const crit = Number(criticalLate) || 0;
+  const nonCrit = Math.max(0, (Number(lateTasks) || 0) - crit);
+  if (gap >= c.lateGap || crit >= c.lateCritical || phasesLate || given === 'late') return 'late';
+  if (gap >= c.riskGap || nonCrit > 0 || given === 'at_risk') return 'at_risk';
+  return 'on_track';
+}
+
+/* إشارات المهام من بيانات الخطة المطبّعة: المتأخرة والحرجة المتأخرة (الأوراق غير المكتملة فقط).
+   الحرجة تُعدّ كما في planSignals (orbit-model) بما فيها المعالم، فيتفق مسار المتجر ومسار البيانات */
+export function planTaskSignals(data, today) {
+  const tasks = (data?.tasks || []).filter(Boolean);
+  let lateTasks = 0, criticalLate = 0;
+  tasks.forEach((t, i) => {
+    const isSummary = tasks[i + 1] && (tasks[i + 1].level || 0) > (t.level || 0);
+    if (isSummary || (Number(t.percent) || 0) >= 100 || !(t.finish && t.finish < today)) return;
+    if (t.critical) criticalLate++;
+    if (!t.milestone) lateTasks++;
+  });
+  return { lateTasks, criticalLate };
+}
+
+/* المخطط حتى اليوم والفعلي من الأوراق، موزوناً بالمدة (مثل planSpan في roadmap-model) */
+export function planProgress(data, today) {
+  const tasks = (data?.tasks || []).filter(Boolean);
+  const day = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+  let n = 0, pn = 0, d = 0;
+  tasks.forEach((x, i) => {
+    if (tasks[i + 1] && (tasks[i + 1].level || 0) > (x.level || 0)) return;
+    if (x.milestone) return;
+    const w = Math.max(1, Number(x.duration) || (x.start && x.finish ? day(x.start, x.finish) + 1 : 1));
+    const exp = !x.start || !x.finish || today < x.start ? 0 : today >= x.finish ? 100 : (day(x.start, today) + 1) / Math.max(1, day(x.start, x.finish) + 1) * 100;
+    n += Math.max(0, Math.min(100, Number(x.percent) || 0)) * w; pn += exp * w; d += w;
+  });
+  return d ? { actual: Math.round(n / d), planned: Math.round(pn / d) } : null;
+}
+
+/* مراحل يدوية متأخرة: غير مكتملة وانتهى موعدها */
+export const phasesLateOf = (phases, today) => (phases || []).some(p => p && p.status !== 'completed' && p.end_date && p.end_date < today);
+
+/* مدخلات الحكم من بيانات خطة عنصر (مشترك بين المسارات الثلاثة) */
+export function healthInputs({ hasPlan, data = null, summary = null, signals = null, phases = [], today }) {
+  const prog = hasPlan ? planProgress(data, today) : null;
+  const ts = hasPlan && data ? planTaskSignals(data, today) : { lateTasks: 0, criticalLate: 0 };
+  const pct = num(summary?.overall_pct);
+  return {
+    hasPlan: !!hasPlan, hasPhases: !!(phases || []).length,
+    planned: prog?.planned ?? null, actual: pct !== null ? Math.round(pct) : prog?.actual ?? null,
+    criticalLate: Math.max(ts.criticalLate, Number(signals?.criticalLate) || 0), lateTasks: ts.lateTasks,
+    phasesLate: phasesLateOf(phases, today), given: hasPlan ? summary?.health || null : null
+  };
+}
+
+/* محوّل المتجر: يجمع المدخلات من store.planOf / planDataOf / planSignals / المراحل */
+export function healthOfItem(store, raw, today = new Date().toISOString().slice(0, 10), cfg = APP.health) {
+  const pid = raw?.planner_project_id ? String(raw.planner_project_id) : '';
+  const phases = store?.idx?.phases?.get(String(raw.id)) || (store?.full?.project_phases || []).filter(p => String(p.item_id) === String(raw.id));
+  return itemHealth(healthInputs({
+    hasPlan: !!pid, today, phases,
+    data: pid ? store?.planDataOf?.(raw) || null : null,
+    summary: pid ? store?.planOf?.(raw) || null : null,
+    signals: pid ? store?.planSignals?.get(pid) || null : null
+  }), cfg);
+}

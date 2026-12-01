@@ -89,6 +89,7 @@ export class SupabaseAdapter extends DataAdapter {
     const archiveP = c.from('wb_concepts').select('archived_at').limit(1);
     const trashP = c.from('wb_portfolios').select('deleted_at, deleted_batch').limit(1);   /* v6.48 */
     const settingsP = c.from('wb_settings').select('key, value');
+    const flatP = c.from('wb_concepts').select('is_default_line').limit(1);   /* v6.56: ترحيل التسطيح */
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -129,7 +130,8 @@ export class SupabaseAdapter extends DataAdapter {
     this.hasTasks = !tasks.error;
     const features = { owners: !(await ownersP).error, taskPriority: this.hasTasks && !(await prioP).error,
       clients: !(await clientsP).error, brandPlans: !(await brandPlansP).error,
-      conceptArchive: !(await archiveP).error, taskStart: this.hasTasks && !(await startP).error, trash: !(await trashP).error };
+      conceptArchive: !(await archiveP).error, taskStart: this.hasTasks && !(await startP).error, trash: !(await trashP).error,
+      flatPortfolio: !(await flatP).error };   /* v6.56 */
     /* v6.48: المفاهيم والعناصر المحذوفة (is_active=false) تُحمَّل للمحذوفات ما دام deleted_at مختوماً */
     if (features.trash) {
       const [tc, ti] = await Promise.all([

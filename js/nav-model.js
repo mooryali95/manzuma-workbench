@@ -15,10 +15,10 @@ export const PRIMARY = [
 
 /* v6.41: «المحفظة» زر رئيسي خامس يفتح مساحتها (الهيكل · المحافظ · النمو · البراندات · الخطة الشاملة)،
    فلم تعد صفحاتها مبعثرة في «المزيد». يظهر لمن يرى الهيكل أو المحافظ. */
-export const HUB = { key: 'hub', icon: '🗂', label: 'المحفظة', href: '#portfolios' };
-const HUB_ROUTES = new Set(['map', 'structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'archive', 'project', 'item', 'concept']);
+export const HUB = { key: 'hub', icon: '🗂', label: 'المحفظة', href: '#board' };   /* v6.56: يبدأ بـ«كل المحافظ» */
+const HUB_ROUTES = new Set(['board', 'map', 'structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'archive', 'project', 'item', 'concept']);
 /* تبويبات المساحة التي يعود إليها زر «المحفظة» (آخر ما زاره الحساب) */
-const HUB_TABS = new Set(['map', 'structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'archive']);
+const HUB_TABS = new Set(['board', 'map', 'structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'archive']);
 export const isHubTab = (route) => HUB_TABS.has(String(route || '').split('?')[0]);
 /* من لا يرى المحافظ (يرى الهيكل وحده) يبدأ بالهيكل، وإلا لأعاده الموجّه إلى صفحة أخرى */
 export const hubHref = (last = '', access = null) => isHubTab(last) ? '#' + String(last).replace(/^#/, '')
@@ -79,6 +79,7 @@ export const SHORTCUTS = [
   { keys: 'g m', label: 'مهامي',        href: '#tasks' },
   { keys: 'g s', label: 'الهيكل',       href: '#structure',  hub: true },
   { keys: 'g w', label: 'الخريطة',      href: '#map',        hub: true },
+  { keys: 'g h', label: 'كل المحافظ',   href: '#board',      gate: 'portfolios' },   /* v6.56 */
   { keys: 'g p', label: 'المحافظ',      href: '#portfolios', gate: 'portfolios' },
   { keys: 'g b', label: 'البراندات',    href: '#brands' },
   { keys: 'g r', label: 'الخطة الشاملة', href: '#roadmap',    hub: true },
@@ -110,6 +111,8 @@ export function hubTabs(portfolios = [], route = '', canSee = null) {
   const structureOk = see('tree') || see('portfolios');
   /* v6.41: من الأعم إلى الأخص: المحافظ ← محفظة النمو ← الهيكل ← البراندات ← الخطة الشاملة، والأرشيف آخراً */
   const tabs = [
+    /* v6.56: «كل المحافظ» أول التبويبات: مصفوفة المحافظ × الخطوط أو البراندات */
+    see('portfolios') && { key: 'board', icon: '▤', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board' },
     see('portfolios') && { key: 'portfolios', icon: '🗂', label: 'المحافظ', hint: 'كل المحافظ ومفاهيمها', href: '#portfolios' },
     see('portfolios') && growth && { key: 'growth', icon: '🌱', label: growth.name_ar || 'محفظة النمو', hint: 'المفاهيم في طور التوسع', href: `#portfolio?pf=${encodeURIComponent(growth.id)}` },
     structureOk && { key: 'structure', icon: '🧭', label: 'الهيكل', hint: 'المفاهيم والمنتجات والأعمال', href: '#structure' },
@@ -120,6 +123,6 @@ export function hubTabs(portfolios = [], route = '', canSee = null) {
     structureOk && { key: 'archive', icon: '🗄', label: 'الأرشيف', hint: 'المؤرشف والمحذوفات', href: '#archive', minor: true }
   ].filter(Boolean);
   const active = view === 'portfolio' ? (growth && String(pf) === String(growth.id) ? 'growth' : 'portfolios')
-    : ({ map: 'map', structure: 'structure', portfolios: 'portfolios', roadmap: 'roadmap', brands: 'brands', archive: 'archive' }[view] || '');
+    : ({ board: 'board', map: 'map', structure: 'structure', portfolios: 'portfolios', roadmap: 'roadmap', brands: 'brands', archive: 'archive' }[view] || '');
   return tabs.map(t => ({ ...t, active: t.key === active }));
 }

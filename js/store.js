@@ -16,6 +16,7 @@ import { toastSuccess } from './components/toast.js';
 import { APP } from '../config.js';
 import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
+import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf } from './trash-model.js';
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
@@ -352,7 +353,39 @@ export class Store {
   get tasks()  { return this.full?.tasks || []; }
   get brands() { return (this.full?.brands || []).filter(b => b.is_active !== false)
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar')); }
-  get hierarchy() { return this._hier ??= buildHierarchy(this.full, this.councils); }
+  get hierarchy() { return this._hier ??= buildHierarchy(this.full, this.councils, { flat: this.flat }); }
+
+  /* ─── v6.56 «التسطيح» ───────────────────────────────────────────
+     مفتاح واحد لكل المجالس (wb_settings.flat_portfolio)، مطفأ افتراضياً،
+     ولا يعمل إلا بعد ترحيل v6_56_flat_portfolio.sql (features.flatPortfolio). */
+  get flatAvailable() { return !!this.full?.features?.flatPortfolio; }
+  get flat() {
+    const v = this.full?.settings?.flat_portfolio;
+    return this.flatAvailable && (v === true || v === 'true');
+  }
+  async setFlat(on) {
+    if (this.auth && !this.auth.isOwner) throw new Error('تفعيل التسطيح للمالك وحده');
+    if (!this.flatAvailable) throw new Error('طبّق ترحيل v6_56_flat_portfolio.sql أولاً');
+    const v = !!on;
+    if (this.adapter.setSetting) await this.adapter.setSetting('flat_portfolio', v);
+    (this.full.settings ||= {}).flat_portfolio = v;
+    this.emit();
+    await this.logAudit({ action: 'flat_portfolio', entity_type: 'settings', summary_ar: v ? 'تفعيل تسطيح المحافظ' : 'إيقاف تسطيح المحافظ' });
+    return v;
+  }
+  /* إنشاء مبادرة أو مشروع بمحفظة وخط اختياري وبراند اختياري (بلا مفهوم ولا منتج).
+     kind: 'initiative' | 'project'. يعيد السجل أو null (اقتراح للمالك). */
+  async createFlatWork(kind, { portfolioId, lineId = null, brandId = null, ...fields } = {}) {
+    const table = kind === 'project' ? 'projects' : 'initiatives';
+    const pf = (this.full?.portfolios || []).find(p => String(p.id) === String(portfolioId));
+    const plan = flatWorkPlan(this.full, { portfolioId, lineId, brandId, councilId: pf?.council_id || null }, () => uid('cn'));
+    if (plan.createLine) {
+      const c = await this.actCreate('concepts', plan.createLine, 'خط افتراضي للمحفظة');
+      if (!c) return null;
+    }
+    return this.actCreate(table, { id: uid('itm'), entity_type: kind === 'project' ? 'مشروع' : 'مبادرة',
+      is_active: true, ...fields, ...plan.patch });
+  }
 
   async taskCreate(rec) {
     this.markLocalWrite();

@@ -42,8 +42,12 @@ function councilAliases(name) {
  * يعيد { nodes: Map(key → node), list: node[] } حيث key = `${level}:${id}`
  * و level للعناصر هو 'item' (ونوعها في kind).
  */
-export function buildHierarchy(full, councils = []) {
+/* v6.56 «التسطيح»: opts.flat — المحفظة تحمل المبادرات والمشاريع مباشرة.
+   المفهوم (الخط) والمنتج (البراند) يبقيان عقدتين مخفيتين (hidden:true) كي تعمل المطابقة والمهام والالتقاط،
+   وكل عقدة عنصر في الوضعين تحمل lineId/lineName (الخط)، و inheritedBrandId إن ورثت براند منتجها. */
+export function buildHierarchy(full, councils = [], opts = {}) {
   const f = full || {};
+  const flat = !!opts.flat;
   const nodes = new Map();
   const add = (n) => { nodes.set(n.key, n); return n; };
   add({ key: 'cmo:' + CMO_ID, level: 'cmo', kind: 'cmo', id: CMO_ID, name: 'المكتب الأم',
@@ -66,7 +70,9 @@ export function buildHierarchy(full, councils = []) {
   const archived = new Set((f.concepts || []).filter(x => x.archived_at).map(x => String(x.id)));
   for (const c of (f.concepts || []).filter(x => x.is_active !== false && !x.archived_at)) {
     const pk = c.portfolio_id && nodes.has('portfolio:' + c.portfolio_id) ? 'portfolio:' + c.portfolio_id : councilKey(c.council_id);
-    add({ key: 'concept:' + c.id, level: 'concept', kind: 'concept', id: c.id, name: c.name || c.name_ar || '', parentKey: pk });
+    const cn = add({ key: 'concept:' + c.id, level: 'concept', kind: 'concept', id: c.id, name: c.name || c.name_ar || '', parentKey: pk });
+    if (flat) cn.hidden = true;
+    if (c.is_default_line) cn.defaultLine = true;
   }
   const items = [];
   /* v6.41: البراند الملغى (غير نشط) لا يُحسب وسماً على عناصره */
@@ -81,9 +87,38 @@ export function buildHierarchy(full, councils = []) {
   /* الأب: عنصر أعلى رتبة إن وُجد، وإلا المفهوم، وإلا المجلس الافتراضي */
   for (const n of items) {
     const pi = n.raw.parent_item_id && nodes.get('item:' + n.raw.parent_item_id);
-    if (pi && canNest(pi.kind, n.kind)) n.parentKey = pi.key;
+    if (flat && n.kind === 'product') n.hidden = true;
+    if (flat && n.kind !== 'product') {
+      /* v6.56: عنصر أعلى غير منتج ← محفظة التجاوز ← محفظة المفهوم ← المجلس */
+      const cpk = n.raw.parent_id && nodes.get('concept:' + n.raw.parent_id)?.parentKey;
+      if (pi && pi.kind !== 'product' && canNest(pi.kind, n.kind)) n.parentKey = pi.key;
+      else if (n.raw.portfolio_override_id && nodes.has('portfolio:' + n.raw.portfolio_override_id)) n.parentKey = 'portfolio:' + n.raw.portfolio_override_id;
+      else if (cpk) n.parentKey = cpk;
+      else if (pi?.kind === 'product' && pi.raw.parent_id && nodes.get('concept:' + pi.raw.parent_id)) n.parentKey = nodes.get('concept:' + pi.raw.parent_id).parentKey;
+      else n.parentKey = councilKey(null);
+    }
+    else if (pi && canNest(pi.kind, n.kind)) n.parentKey = pi.key;
     else if (n.raw.parent_id && nodes.has('concept:' + n.raw.parent_id)) n.parentKey = 'concept:' + n.raw.parent_id;
     else n.parentKey = councilKey(null);
+  }
+  /* v6.56: الخط (المفهوم) لكل عنصر: parent_id له أو لأقرب سلف، والبراند الموروث من المنتج الأب */
+  const conceptRows = new Map((f.concepts || []).map(c => [String(c.id), c]));
+  const rawOf = new Map(items.map(n => [String(n.id), n.raw]));
+  for (const n of items) {
+    let r = n.raw, lid = null;
+    const seen = new Set();
+    while (r && !seen.has(r.id)) {
+      seen.add(r.id);
+      if (r.parent_id) { lid = r.parent_id; break; }
+      r = r.parent_item_id ? rawOf.get(String(r.parent_item_id)) : null;
+    }
+    const c = lid != null ? conceptRows.get(String(lid)) : null;
+    n.lineId = c ? c.id : null;
+    n.lineName = c ? (c.name || c.name_ar || '') : '';
+    n.lineDefault = !!c?.is_default_line;
+    const par = n.raw.parent_item_id ? rawOf.get(String(n.raw.parent_item_id)) : null;
+    n.inheritedBrandId = !n.brandId && par && (par.entity_type === 'منتج' || nodes.get('item:' + par.id)?.kind === 'product')
+      && par.brand_id && liveBrands.has(String(par.brand_id)) ? par.brand_id : null;
   }
   for (const b of (f.brands || []).filter(x => x.is_active !== false)) {
     add({ key: 'brand:' + b.id, level: 'brand', kind: 'brand', id: b.id, name: b.name, color: b.color,
@@ -109,11 +144,20 @@ export function nodeLabel(n) {
   return ['product', 'initiative', 'project'].includes(n.kind) ? `${LEVEL[n.kind].label}: ${n.name}` : n.name;
 }
 
-/* المسار المعروض: بلا «المكتب الأم» إلا إن كان هو المستوى المربوط */
+/* v6.56: السلسلة بلا العقد المخفية (الخط والمنتج في وضع التسطيح)، والعقدة نفسها تبقى */
+export function visibleChain(nodes, key) {
+  return chain(nodes, key).filter(n => !n.hidden || n.key === key);
+}
+
+/* المسار المعروض: بلا «المكتب الأم» إلا إن كان هو المستوى المربوط
+   v6.56: ويتخطى العقد المخفية؛ chain() يبقى كاملاً لمن يحتاج السلسلة الحقيقية */
 export function pathOf(nodes, key) {
-  const c = chain(nodes, key);
+  const c = visibleChain(nodes, key);
   return c.length > 1 ? c.filter(n => n.level !== 'cmo') : c;
 }
+
+/* v6.56: البراند الفعلي للعقدة (المباشر ثم الموروث من المنتج الأب) */
+export const brandOf = (n) => n?.brandId ?? n?.inheritedBrandId ?? null;
 
 /* هل العقدة key داخل نطاق العقدة scopeKey؟ (البراند: كل ما يحمله وما تحته) */
 export function isUnder(nodes, key, scopeKey) {

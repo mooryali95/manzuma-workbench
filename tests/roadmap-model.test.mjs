@@ -29,11 +29,12 @@ test('مدى الخطة: البداية والنهاية والمخطط والف
   assert.equal(planSpan({ tasks: [] }), null);
 });
 
-test('الصحة: من المخطِّط إن وُجدت، وإلا من الفرق', () => {
+test('الصحة: الفرق مع ما أعلنه المخطِّط (v6.56: يُجمعان، الأسوأ يغلب)', () => {
   assert.equal(healthOf({ actual: 10, planned: 40 }), 'late');
   assert.equal(healthOf({ actual: 30, planned: 40 }), 'at_risk');
   assert.equal(healthOf({ actual: 40, planned: 40 }), 'on_track');
-  assert.equal(healthOf({ actual: 10, planned: 40 }, 'on_track'), 'on_track');
+  assert.equal(healthOf({ actual: 10, planned: 40 }, 'on_track'), 'late');
+  assert.equal(healthOf({ actual: 40, planned: 40 }, 'late'), 'late');
   assert.equal(healthOf(null), null);
 });
 

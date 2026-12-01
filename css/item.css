@@ -781,3 +781,15 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .tu-btn:hover, .tu-btn:focus-visible{ background:rgba(255,255,255,.3); outline:none; }
 .modal-foot .btn.confirm-discard{ background:var(--danger); color:#fff; border-color:var(--danger); }
 .modal-diff{ margin:0 0 12px; padding:10px 12px; background:var(--softest); border:1px solid var(--line); border-radius:var(--r-md); font-size:var(--fs-xs); color:var(--ink-2); }
+
+/* ─── v6.56: «اليوم» لوحة قرار ─── */
+.td-flag{ display:inline-block; margin-inline-start:6px; padding:1px 8px; border-radius:999px; font-size:var(--fs-xs); font-weight:600;
+  background:var(--danger-bg); color:var(--danger); vertical-align:middle; }
+.td-necks{ list-style:none; margin:0; padding:0; display:grid; gap:8px; }
+.td-neck{ display:flex; gap:10px; align-items:flex-start; padding:10px 14px; border-radius:var(--r-md); border:1px solid var(--line);
+  border-inline-start:3px solid var(--warn); background:var(--paper); color:inherit; text-decoration:none; }
+.td-neck.calm{ border-inline-start-color:var(--good); }
+.td-neck:hover{ box-shadow:var(--shadow-1); }
+.td-slip-bad{ color:var(--danger); } .td-slip-warn{ color:var(--warn); } .td-slip-muted{ color:var(--ink-4); }
+.td-mine .td-sh{ font-size:var(--fs-sm); }
+.td-mine .td-list{ font-size:var(--fs-sm); }
