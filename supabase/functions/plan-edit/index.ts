@@ -49,7 +49,9 @@ async function caller(req: Request) {
     user.auth.getUser(), user.rpc("wb_can_read"), user.rpc("wb_can_write"),
   ]);
   if (!u?.user || !canRead) return null;
-  return { email: String(u.user.email || "").toLowerCase(), canWrite: !!canWrite };
+  /* v6.55: الربط بحساب المخطِّط بالبريد يشترط تأكيده — كما في planner-sso */
+  if (!u.user.email || !u.user.email_confirmed_at) return { unconfirmed: true, email: "", canWrite: false };
+  return { unconfirmed: false, email: String(u.user.email || "").toLowerCase(), canWrite: !!canWrite };
 }
 
 /* دوره في هذه الخطة داخل المخطِّط: owner | edit | view | null */
@@ -89,6 +91,7 @@ Deno.serve(async (req) => {
 
   const who = await caller(req);
   if (!who) return json({ ok: false, error: "غير مصرّح" }, 401);
+  if (who.unconfirmed) return json({ ok: false, error: "أكّد بريدك الإلكتروني أولاً لربط حسابك بالمخطِّط" }, 403);
 
   try {
     let row = await readPlan(planId);

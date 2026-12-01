@@ -85,6 +85,63 @@ function cleanTitle(text, said) {
   return s || String(text || '').trim();
 }
 
+// ─── النطاق وحدّ الطلبات (من _shared/capture-scope.js) ───
+/**
+ * capture-scope.js  (v6.55)
+ * منطق نقي لدالة الالتقاط بلا اعتماديات، ليُختبر في node ويُستورد في Deno.
+ *  - itemCouncil: مجلس العنصر في الهيكل المسطّح: محفظة العنصر المباشرة
+ *    (portfolio_override_id) أولاً، وإلا محفظة مفهومه، وإلا مجلس المفهوم.
+ *  - scopeItems: العناصر المسموح ربطها بحسب مجالس المستخدم.
+ *  - rateFromCounts / rateCheck: حدّ الطلبات لكل مفتاح (بالدقيقة وباليوم).
+ */
+
+const RATE = { perMinute: 20, perDay: 300 };
+
+/* مجلس العنصر أو null إن تعذّر تحديده */
+function itemCouncil(item, conceptsById, pfCouncil) {
+  if (item.portfolio_override_id) return pfCouncil.get(item.portfolio_override_id) ?? null;
+  const k = item.parent_id ? conceptsById.get(item.parent_id) : null;
+  if (!k) return null;
+  return (k.portfolio_id ? pfCouncil.get(k.portfolio_id) : k.council_id) ?? null;
+}
+
+/*
+ * items: [{ id, parent_id, portfolio_override_id }]
+ * concepts: [{ id, council_id, portfolio_id }]  · portfolios: [{ id, council_id }]
+ * okCouncil(cid): صلاحية المستخدم على المجلس (null = المكتب الأم كما في الدالة)
+ * العنصر بلا مفهوم ولا محفظة يبقى مسموحاً كما كان قبل التسطيح.
+ */
+function scopeItems(items, concepts, portfolios, okCouncil) {
+  const pfCouncil = new Map(portfolios.map((p) => [p.id, p.council_id]));
+  const conceptsById = new Map(concepts.map((k) => [k.id, k]));
+  return items.filter((i) => {
+    if (!i.portfolio_override_id && !i.parent_id) return true;
+    if (i.portfolio_override_id ? !pfCouncil.has(i.portfolio_override_id) : !conceptsById.has(i.parent_id)) return false;
+    return okCouncil(itemCouncil(i, conceptsById, pfCouncil));
+  });
+}
+
+/*
+ * stamps: أوقات إنشاء مهام الالتقاط للمستخدم خلال آخر ٢٤ ساعة.
+ * صورة المحضر تُدرج صفوفها دفعة واحدة بوقت واحد، فالطلب = وقت فريد.
+ * الرد: null إن سُمح، أو رسالة عربية لـ 429.
+ */
+/* v6.55: الحكم من عدّادين (طلبات آخر دقيقة وآخر ٢٤ ساعة، بما فيها الحالي) */
+function rateFromCounts(minute, day, rate = RATE) {
+  if (day > rate.perDay) return `بلغت حد الالتقاط اليومي (${rate.perDay} طلب)، حاول غداً`;
+  if (minute > rate.perMinute) return "طلبات كثيرة في دقيقة واحدة، انتظر قليلاً ثم أعد المحاولة";
+  return null;
+}
+
+/* احتياط قبل ترحيل v6_55_capture_log: العدّ من أوقات مهام الالتقاط */
+function rateCheck(stamps, now = Date.now(), rate = RATE) {
+  const reqs = [...new Set(stamps.map((s) => new Date(s).getTime()))];
+  const day = reqs.filter((t) => now - t < 86_400_000).length;
+  const minute = reqs.filter((t) => now - t < 60_000).length;
+  if (day >= rate.perDay) return `بلغت حد الالتقاط اليومي (${rate.perDay} طلب)، حاول غداً`;
+  if (minute >= rate.perMinute) return "طلبات كثيرة في دقيقة واحدة، انتظر قليلاً ثم أعد المحاولة";
+  return null;
+}
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -114,7 +171,7 @@ async function loadNodes(db: ReturnType<typeof createClient>, userId: string): P
     db.from("wb_council_access").select("council_id").eq("user_id", userId),
     db.from("wb_portfolios").select("id,name_ar,council_id"),
     db.from("wb_concepts").select("id,name,council_id,portfolio_id").eq("is_active", true),
-    db.from("wb_items").select("id,name,entity_type,parent_id").eq("is_active", true),
+    db.from("wb_items").select("id,name,entity_type,parent_id,portfolio_override_id").eq("is_active", true),
     db.from("wb_brands").select("id,name").eq("is_active", true),
   ]);
   const allowed = new Set((acc.data || []).map((a: { council_id: string }) => a.council_id));
@@ -130,15 +187,13 @@ async function loadNodes(db: ReturnType<typeof createClient>, userId: string): P
     pfCouncil.set(p.id, p.council_id);
     if (okCouncil(p.council_id)) nodes.push({ id: p.id, level: "portfolio", name: p.name_ar, aliases: [], depth: 3, label: "محفظة " + p.name_ar });
   }
-  const conceptOk = new Set<string>();
   for (const k of ks.data || []) {
     const cid = k.portfolio_id ? pfCouncil.get(k.portfolio_id) : k.council_id;
     if (!okCouncil(cid ?? null)) continue;
-    conceptOk.add(k.id);
     nodes.push({ id: k.id, level: "concept", name: k.name, aliases: [], depth: 4, label: "مفهوم " + k.name });
   }
-  for (const i of its.data || []) {
-    if (i.parent_id && !conceptOk.has(i.parent_id)) continue;
+  /* v6.55: الهيكل المسطّح — العنصر يتبع محفظته مباشرة (portfolio_override_id) أو مفهومه */
+  for (const i of scopeItems(its.data || [], ks.data || [], ps.data || [], okCouncil)) {
     nodes.push({ id: i.id, level: "item", name: i.name, aliases: [], depth: 5 + (RANK[i.entity_type] ?? 0), label: `${i.entity_type} ${i.name}` });
   }
   for (const b of bs.data || []) nodes.push({ id: b.id, level: "brand", name: b.name, aliases: [], depth: 1, label: "براند " + b.name });
@@ -219,6 +274,25 @@ Deno.serve(async (req) => {
   const hash = await sha256(token);
   const { data: tok } = await db.from("wb_capture_tokens").select("user_id").eq("token_hash", hash).maybeSingle();
   if (!tok) return json({ ok: false, speech: "المفتاح غير معروف أو أُلغي" }, 401);
+  /* v6.55: حدّ الطلبات لكل مفتاح. كل طلب موثَّق يُسجَّل قبل العمل المكلف (حتى ما لا يُنتج مهمة)،
+     ثم يُعدّ في الخادم. قبل ترحيل v6_55_capture_log: احتياط بالعدّ من مهام الالتقاط. */
+  const now = Date.now();
+  const dayAgo = new Date(now - 86_400_000).toISOString();
+  let limited: string | null;
+  const logged = await db.from("wb_capture_log").insert({ user_id: tok.user_id });
+  if (!logged.error) {
+    const count = (since: string) => db.from("wb_capture_log").select("id", { count: "exact", head: true })
+      .eq("user_id", tok.user_id).gte("at", since);
+    const [m, d] = await Promise.all([count(new Date(now - 60_000).toISOString()), count(dayAgo)]);
+    limited = rateFromCounts(m.count ?? 0, d.count ?? 0);
+    db.from("wb_capture_log").delete().eq("user_id", tok.user_id).lt("at", new Date(now - 2 * 86_400_000).toISOString()).then(() => {});
+  } else {
+    const { data: recent } = await db.from("wb_tasks").select("created_at")
+      .eq("owner_id", tok.user_id).in("source", ["siri", "photo"]).gte("created_at", dayAgo)
+      .order("created_at", { ascending: false }).limit(1000);
+    limited = rateCheck((recent || []).map((r: { created_at: string }) => r.created_at), now);
+  }
+  if (limited) return json({ ok: false, speech: limited }, 429);
   await db.from("wb_capture_tokens").update({ last_used_at: new Date().toISOString() }).eq("token_hash", hash);
 
   const nodes = await loadNodes(db, tok.user_id);

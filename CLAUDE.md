@@ -10,6 +10,7 @@
 ## الإصدار
 - الرقم في `config.js` (`APP.version`) وعنوان README يُعطيان عند الدمج: خذ الرقم التالي لما في `main` لحظة الدمج.
 - بعد رفع الإصدار أو إضافة ملف js/css: `node scripts/gen-sw.mjs` (اختبار offline يذكّر به).
+- بعد تعديل دالة الالتقاط أو `js/tasks-match.js` أو `_shared/capture-scope.js`: `node scripts/gen-capture-single.mjs` (نسخة الملف الواحد للصق في Supabase).
 - الترحيلات بأسماء فريدة `vX_Y_<وصف>.sql`، ولا يُعدَّل ترحيل طُبّق.
 
 ## قبل أي دفع

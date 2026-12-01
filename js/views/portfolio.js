@@ -2,12 +2,13 @@
  * views/portfolio.js
  * Portfolio Detail view: shows ALL contents of one portfolio
  *  - Stats header
- *  - Filter bar (text, kind, status)
+ *  - Filter panel (text, kind, status, ClickUp link) — v6.55: filter-panel الموحّد
  *  - Collapsible concept sections, each showing its products/initiatives/projects
  *  - Click an item → navigate to project detail or workbench
  */
 
-import { renderFilterBar } from '../components/filter-bar.js';
+import { renderFilterPanel } from '../components/filter-panel.js';
+import { getFilter, saveFilter, textMatch } from '../filter-model.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { offerUndoEdit, offerUndoDelete } from '../components/undo.js';
@@ -25,12 +26,32 @@ import { gearHtml, wireGears } from '../components/gear.js';
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
 const UNCAT = 'uncat';
-const filterState = {
-  search: '',
-  kind: 'all',   /* all | product | initiative | project */
-  status: 'all', /* all | not_started | in_progress | completed | blocked */
-  link: 'all'    /* all | linked | unlinked  (ClickUp bridge) */
-};
+/* v6.55: حالة الفلتر بشكل filter-model الموحّد { q, sets:{ kind, status, link } }؛ اختيار متعدد داخل المجموعة */
+const pfFilter = getFilter('portfolio');
+
+const KIND_OPTS   = [['product','منتجات'], ['initiative','مبادرات'], ['project','مشاريع']];
+const STATUS_OPTS = [['not_started','لم تبدأ'], ['in_progress','جارية'], ['completed','مكتملة'], ['blocked','متعثرة']];
+const LINK_OPTS   = [['linked','🔗 مرتبط'], ['unlinked','غير مرتبط']];
+
+/* عناصر المفهوم موسومة بنوعها */
+function conceptItems(store, conceptId) {
+  return [
+    ...store.productsOfConcept(conceptId).map(p => ({ ...p, _kind:'product' })),
+    ...store.initiativesOfConcept(conceptId).map(p => ({ ...p, _kind:'initiative' })),
+    ...store.projectsOfConcept(conceptId).map(p => ({ ...p, _kind:'project' }))
+  ];
+}
+/* غير المشاريع تُعدّ «لم تبدأ» كما كان سابقاً */
+const itemStatus = (store, i) => i._kind === 'project' ? projectStatus(store, i.id) : 'not_started';
+const itemLink = (i) => i.linked_bot_entity_id ? 'linked' : 'unlinked';
+
+/* مطابقة عنصر للفلتر، مع استثناء مجموعة واحدة (لحساب عدّاد خياراتها) */
+function matchPf(store, i, f, skip = null) {
+  const ok = (key, v) => key === skip || !(f.sets?.[key]?.length) || f.sets[key].includes(v);
+  return ok('kind', i._kind) && ok('status', itemStatus(store, i)) && ok('link', itemLink(i))
+    && textMatch(f.q || '', i.name);
+}
+
 
 export function renderPortfolioDetail(root, store, router, params) {
   root.innerHTML = '';
@@ -77,48 +98,27 @@ export function renderPortfolioDetail(root, store, router, params) {
   `;
   root.appendChild(header);
 
-  /* ─── Filter bar ─── */
+  /* ─── Filter panel (v6.55: المكوّن الموحّد بدل filter-bar) ─── */
   const filterRoot = document.createElement('div');
   root.appendChild(filterRoot);
-  renderFilterBar(filterRoot, {
-    search: { placeholder: 'بحث بالاسم...', value: filterState.search },
-    chipGroups: [
-      {
-        key:'kind', label:'النوع', value: filterState.kind,
-        options:[
-          { value:'all',        label:'الكل' },
-          { value:'product',    label:'منتجات' },
-          { value:'initiative', label:'مبادرات' },
-          { value:'project',    label:'مشاريع' }
-        ]
-      },
-      {
-        key:'status', label:'الحالة', value: filterState.status,
-        options:[
-          { value:'all',         label:'الكل' },
-          { value:'not_started', label:'لم تبدأ' },
-          { value:'in_progress', label:'جارية' },
-          { value:'completed',   label:'مكتملة' },
-          { value:'blocked',     label:'متعثرة' }
-        ]
-      },
-      {
-        key:'link', label:'ClickUp', value: filterState.link,
-        options:[
-          { value:'all',      label:'الكل' },
-          { value:'linked',   label:'🔗 مرتبط' },
-          { value:'unlinked', label:'غير مرتبط' }
-        ]
-      }
-    ],
-    onChange: (newState) => {
-      filterState.search = newState.search;
-      filterState.kind = newState.chips.kind;
-      filterState.status = newState.chips.status;
-      filterState.link = newState.chips.link;
-      renderConceptSections(sectionsRoot, store, router, concepts);
-    }
-  });
+  const allItems = concepts.flatMap(c => conceptItems(store, c.id));
+  const mountFilters = () => {
+    const opts = (key, list, val) => list.map(([value, label]) => ({ value, label,
+      count: allItems.filter(i => val(i) === value && matchPf(store, i, pfFilter, key)).length }));
+    const fp = renderFilterPanel(filterRoot, { id: 'portfolio', state: pfFilter,
+      search: { placeholder: 'بحث بالاسم...' },
+      groups: [
+        { key:'kind',   label:'النوع',   options: opts('kind', KIND_OPTS, i => i._kind) },
+        { key:'status', label:'الحالة',  options: opts('status', STATUS_OPTS, i => itemStatus(store, i)) },
+        { key:'link',   label:'ClickUp', options: opts('link', LINK_OPTS, itemLink) }
+      ],
+      onChange: (st) => {
+        saveFilter('portfolio', st);
+        mountFilters();
+        renderConceptSections(sectionsRoot, store, router, concepts);
+      } });
+    fp.setCount(allItems.filter(i => matchPf(store, i, pfFilter)).length, allItems.length, 'عنصر');
+  };
 
   /* ─── Concept sections ─── */
   const sectionsRoot = document.createElement('div');
@@ -136,6 +136,7 @@ export function renderPortfolioDetail(root, store, router, params) {
     return;
   }
 
+  mountFilters();
   renderConceptSections(sectionsRoot, store, router, concepts);
 
   if (params.focus) {
@@ -152,37 +153,9 @@ function renderConceptSections(root, store, router, concepts) {
   let anyMatched = false;
 
   for (const c of concepts) {
-    const products    = store.productsOfConcept(c.id);
-    const initiatives = store.initiativesOfConcept(c.id);
-    const projects    = store.projectsOfConcept(c.id);
-
-    /* Compose items list with kind tagging */
-    let items = [
-      ...products.map(p => ({ ...p, _kind:'product' })),
-      ...initiatives.map(p => ({ ...p, _kind:'initiative' })),
-      ...projects.map(p => ({ ...p, _kind:'project' }))
-    ];
-
-    /* Apply filters */
-    if (filterState.kind !== 'all') {
-      items = items.filter(i => i._kind === filterState.kind);
-    }
-    if (filterState.search) {
-      const q = filterState.search.toLowerCase();
-      items = items.filter(i => (i.name || '').toLowerCase().includes(q));
-    }
-    if (filterState.status !== 'all') {
-      items = items.filter(i => {
-        if (i._kind !== 'project') return filterState.status === 'not_started';
-        return projectStatus(store, i.id) === filterState.status;
-      });
-    }
-    if (filterState.link !== 'all') {
-      const wantLinked = filterState.link === 'linked';
-      items = items.filter(i => Boolean(i.linked_bot_entity_id) === wantLinked);
-    }
-
-    if (items.length === 0 && filterState.search) continue;
+    /* v6.55: الفلترة عبر matchPf (بحث يتسامح مع الهمزات + اختيار متعدد) */
+    const items = conceptItems(store, c.id).filter(i => matchPf(store, i, pfFilter));
+    if (items.length === 0 && pfFilter.q?.trim()) continue;
 
     anyMatched = true;
     const sec = document.createElement('div');
@@ -245,10 +218,10 @@ function renderConceptSections(root, store, router, concepts) {
     root.appendChild(sec);
   }
 
-  if (!anyMatched && filterState.search) {
+  if (!anyMatched && pfFilter.q?.trim()) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.innerHTML = `<div class="icon">🔍</div><div class="title">لا نتائج لـ «${escapeText(filterState.search)}»</div>`;
+    empty.innerHTML = `<div class="icon">🔍</div><div class="title">لا نتائج لـ «${escapeText(pfFilter.q.trim())}»</div>`;
     root.appendChild(empty);
   }
 }

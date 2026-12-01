@@ -9,7 +9,7 @@
 
 import { applyStages } from '../orbit-config.js';
 import { buildOrbit, daysAr, planSignals } from '../orbit-model.js';
-import { buildToday, greeting, countAr, workHealth } from '../today-model.js';
+import { buildToday, greeting, countAr, workHealth, decisionHref, healthHref } from '../today-model.js';
 import { openBrief } from '../components/brief.js';
 import { taskKey, pathOf, nodeLabel, todayISO } from '../tasks-model.js';
 import { toastFail } from '../components/toast.js';
@@ -41,7 +41,7 @@ function focusRow(store, f) {
     const it = f.item;
     return `<li class="td-row">
       <span class="td-mark td-mark-decision" aria-hidden="true">◆</span>
-      <a class="td-body" href="#orbit?c=${attr(it.council?.id || '')}">
+      <a class="td-body" href="${attr(decisionHref(it))}">
         <span class="td-title">${esc(it.decision)}</span>
         <span class="td-meta">${esc(it.name)}${it.council ? ` · ${esc(it.council.name_ar)}` : ''}</span>
       </a>
@@ -98,9 +98,9 @@ function welcomeHtml() {
 function healthHtml(all, oneCouncil = true) {
   const h = workHealth(all?.items || []);
   if (!h.total) return '';
-  /* v6.41: مع مجلس واحد تفتح كل خانة الخطة الشاملة مصفّاة بحالتها. مع عدة مجالس فالعدد لكلها
-     والخطة الشاملة لمجلس واحد، فتفتحها بلا تصفية كي لا يختلف العدد عمّا يظهر */
-  const tile = (n, label, tone, hint, h) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" href="#roadmap${oneCouncil ? '?h=' + h : ''}" title="${esc(hint)}">
+  /* v6.41: مع مجلس واحد تفتح كل خانة الخطة الشاملة مصفّاة بحالتها.
+     v6.55: مع عدة مجالس تفتح المصفوفة لكل المجالس مصفّاة بالحالة بدل خطة شاملة بلا تصفية */
+  const tile = (n, label, tone, hint, h) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" href="${attr(healthHref(h, oneCouncil))}" title="${esc(hint)}">
     <b class="tnum">${n}</b><span>${label}</span></a>`;
   return `<section class="td-health" aria-label="صحة الأعمال المفتوحة">
     ${tile(h.late, 'متأخرة عن خطتها', 'bad', 'من صحة الخطة في المخطِّط أو مهامها الحرجة المتأخرة', 'late')}

@@ -52,7 +52,10 @@ export function planBand(it) {
   if (it.planHealth === 'at_risk') return 'medium';
   return 'normal';
 }
-export const isLate = (it) => !it?.decision && planBand(it) === 'late';
+/* v6.55: التأخير حكم الخطة وحدها؛ انتظار القرار لا يُسقطه من عدّاد المتأخرة،
+   فأخطر حالة (متأخرة وتنتظر قراراً) تُعدّ في الاثنين ويُرفع لها علَم مستقل */
+export const isLate = (it) => planBand(it) === 'late';
+export const isLateAndDecision = (it) => !!it?.decision && isLate(it);
 
 /* المحطة المسجّلة، أو تقدير من المراحل والخطة حين لا تُسجَّل */
 export function resolveStage(item, phases = [], hasPlan = false) {
@@ -218,6 +221,7 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
     level, sectors: sectorList, items, total, filtered: !!filter, decisions, longest, neck, neckSector,
     overWip: sectorList.filter(s => s.open > s.wip),
     late: items.filter(i => i.stage !== last && isLate(i)).length,
+    lateAndDecision: items.filter(i => i.stage !== last && isLateAndDecision(i)).length,
     noPlan: items.filter(i => i.stage !== last && !i.planId).length
   };
 }
@@ -229,7 +233,9 @@ export function verdict(m, isOwner = true) {
   const parts = [];
   if (m.decisions.length) {
     const who = isOwner ? 'تنتظرك' : 'تنتظر قرار المكتب الأم';
-    parts.push(`${countAr(m.decisions.length, ['قرار واحد', 'قراران', 'قرارات', 'قراراً'])} ${who}، أقدمها ${m.decisions[0].decisionDays ? 'منذ ' + daysAr(m.decisions[0].decisionDays) : 'من اليوم'}`);
+    parts.push(`${countAr(m.decisions.length, ['قرار واحد', 'قراران', 'قرارات', 'قراراً'])} ${who}، أقدمها ${m.decisions[0].decisionDays ? 'منذ ' + daysAr(m.decisions[0].decisionDays) : 'من اليوم'}`
+      /* v6.55: المتأخر المنتظر قراراً يُسمّى صراحة لأنه أخطر ما في القائمة */
+      + (m.lateAndDecision ? `، ${m.lateAndDecision === 1 ? 'منها واحدة متأخرة عن خطتها' : `منها ${m.lateAndDecision} متأخرة عن خطتها`}` : ''));
   }
   if (m.neck && m.neck.days > 0) {
     /* v6.14: المتوسط والأقدم يُقرآن أسرع من مجموع الأيام */
@@ -266,6 +272,7 @@ export function meetingSlides(m) {
       open: open.length,
       overWip: open.length > s.wip,
       late: open.filter(isLate).length,
+      lateAndDecision: open.filter(isLateAndDecision).length,
       criticalLate: items.reduce((a, i) => a + (i.criticalLate || 0), 0),
       neck: bottleneck(items),
       decisions: items.filter(i => i.decision).sort((a, b) => b.decisionDays - a.decisionDays),

@@ -19,6 +19,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { matchText, cleanTitle } from "../_shared/tasks-match.js";
+import { scopeItems, rateCheck, rateFromCounts } from "../_shared/capture-scope.js";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -48,7 +49,7 @@ async function loadNodes(db: ReturnType<typeof createClient>, userId: string): P
     db.from("wb_council_access").select("council_id").eq("user_id", userId),
     db.from("wb_portfolios").select("id,name_ar,council_id"),
     db.from("wb_concepts").select("id,name,council_id,portfolio_id").eq("is_active", true),
-    db.from("wb_items").select("id,name,entity_type,parent_id").eq("is_active", true),
+    db.from("wb_items").select("id,name,entity_type,parent_id,portfolio_override_id").eq("is_active", true),
     db.from("wb_brands").select("id,name").eq("is_active", true),
   ]);
   const allowed = new Set((acc.data || []).map((a: { council_id: string }) => a.council_id));
@@ -64,15 +65,13 @@ async function loadNodes(db: ReturnType<typeof createClient>, userId: string): P
     pfCouncil.set(p.id, p.council_id);
     if (okCouncil(p.council_id)) nodes.push({ id: p.id, level: "portfolio", name: p.name_ar, aliases: [], depth: 3, label: "محفظة " + p.name_ar });
   }
-  const conceptOk = new Set<string>();
   for (const k of ks.data || []) {
     const cid = k.portfolio_id ? pfCouncil.get(k.portfolio_id) : k.council_id;
     if (!okCouncil(cid ?? null)) continue;
-    conceptOk.add(k.id);
     nodes.push({ id: k.id, level: "concept", name: k.name, aliases: [], depth: 4, label: "مفهوم " + k.name });
   }
-  for (const i of its.data || []) {
-    if (i.parent_id && !conceptOk.has(i.parent_id)) continue;
+  /* v6.55: الهيكل المسطّح — العنصر يتبع محفظته مباشرة (portfolio_override_id) أو مفهومه */
+  for (const i of scopeItems(its.data || [], ks.data || [], ps.data || [], okCouncil)) {
     nodes.push({ id: i.id, level: "item", name: i.name, aliases: [], depth: 5 + (RANK[i.entity_type] ?? 0), label: `${i.entity_type} ${i.name}` });
   }
   for (const b of bs.data || []) nodes.push({ id: b.id, level: "brand", name: b.name, aliases: [], depth: 1, label: "براند " + b.name });
@@ -153,6 +152,25 @@ Deno.serve(async (req) => {
   const hash = await sha256(token);
   const { data: tok } = await db.from("wb_capture_tokens").select("user_id").eq("token_hash", hash).maybeSingle();
   if (!tok) return json({ ok: false, speech: "المفتاح غير معروف أو أُلغي" }, 401);
+  /* v6.55: حدّ الطلبات لكل مفتاح. كل طلب موثَّق يُسجَّل قبل العمل المكلف (حتى ما لا يُنتج مهمة)،
+     ثم يُعدّ في الخادم. قبل ترحيل v6_55_capture_log: احتياط بالعدّ من مهام الالتقاط. */
+  const now = Date.now();
+  const dayAgo = new Date(now - 86_400_000).toISOString();
+  let limited: string | null;
+  const logged = await db.from("wb_capture_log").insert({ user_id: tok.user_id });
+  if (!logged.error) {
+    const count = (since: string) => db.from("wb_capture_log").select("id", { count: "exact", head: true })
+      .eq("user_id", tok.user_id).gte("at", since);
+    const [m, d] = await Promise.all([count(new Date(now - 60_000).toISOString()), count(dayAgo)]);
+    limited = rateFromCounts(m.count ?? 0, d.count ?? 0);
+    db.from("wb_capture_log").delete().eq("user_id", tok.user_id).lt("at", new Date(now - 2 * 86_400_000).toISOString()).then(() => {});
+  } else {
+    const { data: recent } = await db.from("wb_tasks").select("created_at")
+      .eq("owner_id", tok.user_id).in("source", ["siri", "photo"]).gte("created_at", dayAgo)
+      .order("created_at", { ascending: false }).limit(1000);
+    limited = rateCheck((recent || []).map((r: { created_at: string }) => r.created_at), now);
+  }
+  if (limited) return json({ ok: false, speech: limited }, 429);
   await db.from("wb_capture_tokens").update({ last_used_at: new Date().toISOString() }).eq("token_hash", hash);
 
   const nodes = await loadNodes(db, tok.user_id);
