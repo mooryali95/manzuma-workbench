@@ -12,6 +12,7 @@
 import { applyStages } from '../orbit-config.js';
 import { buildOrbit, daysAr, planSignals } from '../orbit-model.js';
 import { buildToday, greeting, countAr, workHealth, decisionHref, healthHref,
+  isoWeek, trendOf, rollWeekSnap, WEEK_SNAP_KEY,
   pendingDecisions, bottlenecks, portfolioHealth, rankPortfolios, coverageText, portfolioHref } from '../today-model.js';
 import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
 import { finalStage } from '../orbit-config.js';
@@ -100,13 +101,27 @@ function welcomeHtml() {
 }
 
 /* v6.39: شريط صحة الأعمال: ما يحتاج تدخلاً أولاً، وكل خانة تفتح الخطة الشاملة */
-function healthHtml(all, oneCouncil = true, healthOf) {
+/* v6.57: لقطة الأسبوع لكل جهاز؛ أي خطأ في التخزين (خاص/محجوب) يُسقط السهم لا الصفحة */
+function weekTrend(counts) {
+  let stored = null;
+  try { stored = JSON.parse(localStorage.getItem(WEEK_SNAP_KEY) || 'null'); } catch { stored = null; }
+  const { snaps, prev } = rollWeekSnap(stored, counts, isoWeek(new Date()));
+  try { localStorage.setItem(WEEK_SNAP_KEY, JSON.stringify(snaps)); } catch { /* لا تخزين: بلا اتجاه لاحقاً */ }
+  return (key) => trendOf(prev, { counts }, key);
+}
+/* v6.57: سهم الاتجاه مع بديل نصي لقارئ الشاشة */
+function trendHtml(t) {
+  if (!t || t.dir === 'same') return '';
+  return `<i class="td-trend ${t.good ? 'good' : 'bad'}" title="${attr(t.text)}"><span aria-hidden="true">${t.dir === 'up' ? '↑' : '↓'}</span><span class="sr-only">${esc(t.text)}</span></i>`;
+}
+
+function healthHtml(all, oneCouncil = true, healthOf, trend = () => null) {
   const h = workHealth(all?.items || [], healthOf);
   if (!h.total) return '';
   /* v6.41: مع مجلس واحد تفتح كل خانة الخطة الشاملة مصفّاة بحالتها.
      v6.55: مع عدة مجالس تفتح المصفوفة لكل المجالس مصفّاة بالحالة بدل خطة شاملة بلا تصفية */
   const tile = (n, label, tone, hint, h) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" href="${attr(healthHref(h, oneCouncil))}" title="${esc(hint)}">
-    <b class="tnum">${n}</b><span>${label}</span></a>`;
+    <b class="tnum">${n}${trendHtml(trend(h))}</b><span>${label}</span></a>`;
   return `<section class="td-health" aria-label="صحة الأعمال المفتوحة">
     ${tile(h.late, 'متأخرة عن خطتها', 'bad', 'من صحة الخطة في المخطِّط أو مهامها الحرجة المتأخرة', 'late')}
     ${tile(h.risk, 'معرّضة للخطر', 'warn', 'تحتاج متابعة قبل أن تتأخر', 'at_risk')}
@@ -168,6 +183,11 @@ export function renderToday(root, store, router) {
   const decisions = isOwner && all ? pendingDecisions(all.decisions, healthOf) : [];
   const tm = isOwner ? buildToday({ tasks: store.tasksEnabled ? store.tasks : [], isOwner: false }) : m;
   const mine = tm.focus;
+  /* v6.57: عدّ هذا الأسبوع (الخانات + القرارات المعلقة) يُحفظ ويُقارن بالأسبوع الماضي */
+  const hw = workHealth(all?.items || [], healthOf);
+  const trend = hw.total || decisions.length
+    ? weekTrend({ late: hw.late, at_risk: hw.risk, on_track: hw.ok, noplan: hw.noPlan, ...(isOwner ? { decisions: decisions.length } : {}) })
+    : () => null;
   const necks = bottlenecks(perCouncil.length ? perCouncil : (all && councils[0] ? [{ council: councils[0], model: all }] : []));
 
   root.innerHTML = `
@@ -179,12 +199,12 @@ export function renderToday(root, store, router) {
         ${all?.items.length ? '<button class="btn td-brief" id="td-brief">📋 الموجز الأسبوعي</button>' : ''}
       </header>
 
-      ${healthHtml(all, councils.length <= 1, healthOf)}
+      ${healthHtml(all, councils.length <= 1, healthOf, trend)}
 
       ${welcomeDone() ? '' : welcomeHtml()}
 
       ${isOwner ? `<section class="td-sec td-decide" aria-labelledby="td-dec-h">
-        <h3 class="td-sh" id="td-dec-h">ينتظر قرارك</h3>
+        <h3 class="td-sh" id="td-dec-h">ينتظر قرارك ${decisions.length ? `<span class="tnum td-dec-n">${decisions.length}${trendHtml(trend('decisions'))}</span>` : ''}</h3>
         ${decisions.length ? `<ul class="td-list">${decisions.map(d => focusRow(store, { kind: 'decision', item: d })).join('')}</ul>`
           : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
       </section>` : ''}

@@ -26,3 +26,5 @@ export const shortDate = (d) => gregorian(d, { year: false, month: 'short' });
 export const weekdayName = (d) => ok(d) ? toDate(d).toLocaleDateString(G, { weekday: 'long' }) : '';
 /* تاريخ ووقت (ميلادي، بتوقيت الرياض) للسجلات والتقارير */
 export const dateTime = (d) => ok(d) ? toDate(d).toLocaleString(G, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Riyadh' }) : '';
+/* v6.57: تاريخ ISO محلي (YYYY-MM-DD) للعرض المضغوط والمفاتيح، بلا انزياح المنطقة الزمنية */
+export const isoDate = (d) => { if (!ok(d)) return ''; const x = toDate(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };

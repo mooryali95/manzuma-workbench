@@ -23,14 +23,12 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { applyOps, viewOf, describeChanges, summarizePlan, MAX_OPS } from "../_shared/plan-ops.js";
 import { normalizePlan } from "../_shared/plan-normalize.js";
 import { eventsSince, structureEvents } from "../_shared/plan-events.js";
+import { withCors } from "../_shared/cors.js";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+/* v6.57: CORS مقيّد بالأصل (_shared/cors.js) يُضاف لكل ردّ عبر withCors؛ الطلب بلا Origin يُخدَم بلا ACAO */
+const CORS_OPTS = { allowHeaders: "authorization, x-client-info, apikey, content-type" };
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
 
 const env = (k: string) => Deno.env.get(k) || "";
 const PLANNER_URL = env("PLANNER_URL") || "https://eormhcupwgwpllhrfxxg.supabase.co";
@@ -78,7 +76,7 @@ const roleNote = (role: string | null, canWrite: boolean) =>
   : role === "view" ? "صلاحيتك في هذه الخطة قراءة فقط في المخطِّط"
   : null;
 
-Deno.serve(async (req) => {
+Deno.serve(withCors(async (req: Request) => {
   if (req.method === "OPTIONS") return json({ ok: true });
   if (req.method !== "POST") return json({ ok: false, error: "POST فقط" }, 405);
   if (!planner) return json({ ok: false, error: "مفتاح المخطِّط غير مضبوط (PLANNER_SERVICE_KEY)" });
@@ -153,4 +151,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return json({ ok: false, error: (e as Error).message || "خطأ غير معروف" });
   }
-});
+}, CORS_OPTS));

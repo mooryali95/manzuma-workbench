@@ -103,3 +103,31 @@ test('اختصارات g (v6.41): الوجهة بحسب الصلاحية', () =>
   assert.equal(shortcutTarget('t', blind), '#today');
   assert.equal(shortcutTarget('a'), '#archive');
 });
+
+/* v6.57: أيقونات SVG وتلميحات الوضع المسطّح */
+import { icon, hasIcon } from '../js/icons.js';
+import { MORE as MORE57, HUB as HUB57 } from '../js/nav-model.js';
+test('v6.57: كل أيقونة في التنقل وتبويبات المحفظة لها SVG', () => {
+  const pf = [{ id: 'pf_growth', key: 'growth', name_ar: 'محفظة النمو' }];
+  const all = [...PRIMARY, HUB57, ...MORE57, ...hubTabs(pf, 'board'), { icon: 'more' }];
+  for (const i of all) {
+    assert.ok(hasIcon(i.icon), 'أيقونة مفقودة: ' + i.icon);
+    const s = icon(i.icon);
+    assert.match(s, /^<svg class="ic" viewBox="0 0 24 24"[^>]*aria-hidden="true"/);
+    assert.match(s, /stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/);
+  }
+  assert.equal(icon('nope'), '');
+});
+test('v6.57: hubTabs/buildNav بتلميحات الوضع المسطّح', () => {
+  const pf = [{ id: 'pf_growth', key: 'growth', name_ar: 'محفظة النمو' }];
+  const hint = (flat, k) => hubTabs(pf, 'board', null, { flat }).find(t => t.key === k).hint;
+  assert.equal(hint(false, 'structure'), 'المفاهيم والمنتجات والأعمال');
+  assert.equal(hint(true, 'structure'), 'المحافظ والخطوط والأعمال');
+  assert.equal(hint(true, 'portfolios'), 'كل المحافظ وخطوطها');
+  assert.equal(hint(true, 'growth'), 'الخطوط في طور التوسع');
+  for (const t of hubTabs(pf, 'board', null, { flat: true })) assert.doesNotMatch(t.hint, /مفاهيم|المفاهيم/);
+  const m = (flat) => buildNav(null, { flat }).more.find(i => i.key === 'matrix');
+  assert.equal(m(false).hint, 'المنتجات والبراندات في جدول واحد');
+  assert.equal(m(true).hint, 'الخطوط والبراندات في جدول واحد');
+  assert.ok(!('flatHint' in m(true)));
+});

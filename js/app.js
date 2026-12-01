@@ -47,6 +47,7 @@ import { renderLogin, renderPending, renderSetPassword } from './views/login.js'
 import { openAccessModal } from './components/access-modal.js';
 import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
+import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, isHubTab } from './nav-model.js';
 import { openGuide } from './components/guide.js';
 import { openStructure } from './components/structure.js';
@@ -220,6 +221,18 @@ class Router {
 function lastHub() { try { return localStorage.getItem('wb_last_hub') || ''; } catch { return ''; } }
 
 /* ─── Header (global app header outside the view) ───────────────── */
+/* v6.57: تلميحات «المزيد» تتبع وضع التسطيح؛ تُحدَّث نصوصها في مكانها
+   (إعادة رسم الترويسة كاملة تضاعف مستمعي المستند) */
+function refreshNavHints() {
+  const root = document.getElementById('shell-header');
+  if (!root || !store) return;
+  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews } : null, { flat: !!store.flat });
+  for (const i of nav.more) {
+    const el = root.querySelector(`.nav-more-item[data-nav="${i.key}"] .nmi-main > span`);
+    if (el) el.textContent = i.hint;
+  }
+}
+
 function renderShellHeader(rootHeader) {
   /* v4.4.1: قبل اكتمال المصادقة تُعرض ترويسة مصغّرة بلا أدوات */
   const authed = BACKEND === 'local' || (auth && auth.canRead);
@@ -246,7 +259,7 @@ function renderShellHeader(rootHeader) {
         <button class="btn-icon sm" id="btn-signout" title="تسجيل الخروج" aria-label="تسجيل الخروج">⎋</button>
       </div>` : '';
 
-  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews } : null);
+  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews } : null, { flat: !!store?.flat });   /* v6.57 */
 
   rootHeader.innerHTML = `
     <div class="lhs">
@@ -265,11 +278,11 @@ function renderShellHeader(rootHeader) {
       <span id="plan-bell-slot"></span>
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
-        ${nav.primary.map(i => `<a class="nav-link" data-nav="${i.key}" href="${i.key === 'hub' ? hubHref(lastHub(), auth) : (i.href || '#' + i.key)}">${i.icon} <span>${i.label}</span>${i.key === 'tasks' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
+        ${nav.primary.map(i => `<a class="nav-link" data-nav="${i.key}" href="${i.key === 'hub' ? hubHref(lastHub(), auth) : (i.href || '#' + i.key)}">${icon(i.icon)} <span>${i.label}</span>${i.key === 'tasks' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
         ${nav.more.length ? `<div class="nav-more">
-          <button class="nav-link nav-more-btn" id="btn-nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-pop">⋯ <span id="nav-more-label">المزيد</span></button>
+          <button class="nav-link nav-more-btn" id="btn-nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-pop">${icon('more')} <span id="nav-more-label">المزيد</span></button>
           <div class="nav-more-pop" id="nav-more-pop" hidden>
-            ${nav.more.map(i => `<a class="nav-more-item" data-nav="${i.key}" href="#${i.key}"><span class="nmi-ico" aria-hidden="true">${i.icon}</span><span class="nmi-main"><b>${i.label}</b><span>${i.hint}</span></span></a>`).join('')}
+            ${nav.more.map(i => `<a class="nav-more-item" data-nav="${i.key}" href="#${i.key}"><span class="nmi-ico" aria-hidden="true">${icon(i.icon)}</span><span class="nmi-main"><b>${i.label}</b><span>${i.hint}</span></span></a>`).join('')}
           </div>
         </div>` : ''}
       </nav>
@@ -413,6 +426,7 @@ function renderShellHeader(rootHeader) {
           await store.setFlat(on);
           const b = rootHeader.querySelector('#btn-flat');   /* القائمة لا يُعاد رسمها مع emit */
           if (b) b.textContent = `▤ المحفظة المسطّحة: ${store.flat ? 'مفعّلة' : 'معطّلة'}`;
+          refreshNavHints();
           toastSuccess(on ? 'فُعّلت المحفظة المسطّحة' : 'عُطّلت المحفظة المسطّحة');
         } catch (e) { toastError('تعذّر التبديل: ' + (e?.message || '')); }
       }
@@ -738,6 +752,7 @@ async function offlineBoot(appRoot, snap, reason = '') {
   router = new Router();
   renderShellHeader(document.getElementById('shell-header'));
   await store.boot();
+  refreshNavHints();
   store.plans = new Map(snap.plans || []);
   store.planData = new Map(snap.planData || []);
   router.init(appRoot);
@@ -922,6 +937,7 @@ async function boot() {
   try {
     try { await store.boot(); }
     catch (e) { console.warn('store boot retry:', e?.message || e); await pause(1500); await store.boot(); }
+    refreshNavHints();
   } catch (e) {
     console.error('Store boot failed:', e);
     if (await tryOffline(appRoot, auth?.user?.id || null, 'load: ' + (e?.message || e))) return;

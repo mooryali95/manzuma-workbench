@@ -445,9 +445,20 @@ export class Store {
     this.subscribers.add(fn);
     return () => this.subscribers.delete(fn);
   }
+  /* v6.57: الإسقاط وإبطال الفهارس/الهيكل يبقيان فوريين (من يقرأ store.state بعد التعديل يرى الجديد)،
+     أما إشعار المشتركين فيُجمع: عدة emit في الدورة نفسها = إشعار واحد عبر microtask.
+     flushEmit() يُشعر فوراً لمن يحتاج التزامن (لا مستدعي حالياً يعتمد عليه). */
   emit() {
     this._project();
     this.invalidate();
+    if (this._emitQueued) return;
+    this._emitQueued = true;
+    const q = typeof queueMicrotask === 'function' ? queueMicrotask : (f) => Promise.resolve().then(f);
+    q(() => this.flushEmit());
+  }
+  flushEmit() {
+    if (!this._emitQueued) return;
+    this._emitQueued = false;
     this.subscribers.forEach(fn => { try { fn(this.state); } catch(e){ console.error(e); } });
   }
 

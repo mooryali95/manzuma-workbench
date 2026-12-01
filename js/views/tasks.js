@@ -21,7 +21,7 @@ import { statePill, bindDoneToggles } from '../components/decisions-ui.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { taskPredicate, getFilter, saveFilter, activeCount } from '../filter-model.js';
 import { cleanTitle } from '../tasks-match.js';
-import { toastSuccess, toastFail, toastInfo } from '../components/toast.js';
+import { toastSuccess, toastFail, toastInfo, toastUndo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { renderTaskTimeline, smoothly } from './tasks-timeline.js';
 import { openLinkPicker } from '../components/link-picker.js';
@@ -633,22 +633,8 @@ function bindHashLinks(store, inp, box, onPick) {
   });
 }
 
-/* شريط تراجع (٧ ثوانٍ) */
-function undoBar(text, onUndo) {
-  document.getElementById('tk-undo')?.remove();
-  const el = document.createElement('div');
-  el.id = 'tk-undo';
-  el.className = 'tk-undo';
-  el.setAttribute('role', 'status');
-  el.innerHTML = `<span>${esc(text)}</span><button class="btn sm">تراجع</button>`;
-  document.body.appendChild(el);
-  const t = setTimeout(() => el.remove(), 7000);
-  window.addEventListener('hashchange', () => el.remove(), { once: true });
-  el.querySelector('button').addEventListener('click', async () => {
-    clearTimeout(t); el.remove();
-    try { await onUndo(); toastInfo('تم التراجع'); } catch (err) { toastFail('التراجع', err); }
-  });
-}
+/* v6.57: شريط التراجع المكرر أُزيل؛ toastUndo (components/toast.js) هو المكوّن الوحيد */
+const undoBar = (text, onUndo) => toastUndo(text, onUndo);
 
 /* ─── مهام الخطط القريبة (من المخطِّط، قراءة فقط) ──────────────── */
 async function renderPlans(root, store, scopeKey, scopeSelf) {

@@ -80,6 +80,59 @@ try {
     }
     await ctx.close();
   }
+  /* v6.57: خطوة دون اتصال — سياق مستقل يسمح بعامل الخدمة، ينتظر اكتمال التخزين ثم يقطع الشبكة ويعيد التحميل */
+  {
+    const tag = '[offline] #today';
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, serviceWorkers: 'allow' });
+    await ctx.route(u => !u.href.startsWith(base), r => r.abort());
+    await ctx.addInitScript(f => {
+      if (!localStorage.getItem('manzuma_wb_v4')) localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
+      localStorage.setItem('mi_welcome_done', '1');
+    }, FIXTURE);
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', e => errs.push(e.message));
+    const bad = [];
+    try {
+      await page.goto(`${base}/index.html#today`);
+      await page.waitForSelector('#app-root > *', { timeout: 15000 });
+      /* app.js لا يسجّل العامل إلا مع supabase؛ في الوضع المحلي يسجّله الفحص بنفسه بالخيارات نفسها */
+      const reg = await page.evaluate(() => 'serviceWorker' in navigator
+        ? navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(() => Promise.race([navigator.serviceWorker.ready.then(() => true), new Promise(r => setTimeout(() => r(false), 15000))]), () => false)
+        : false);
+      if (!reg) bad.push('عامل الخدمة لم يسجَّل');
+      else {
+        /* انتظر حتى يحوي مخزن mi-<VERSION> ملفات الإقلاع (حتى 20 ثانية) */
+        const cached = await page.waitForFunction(async () => {
+          for (const k of await caches.keys()) {
+            if (!k.startsWith('mi-')) continue;
+            const urls = (await (await caches.open(k)).keys()).map(r => new URL(r.url).pathname);
+            if (urls.some(p => p.endsWith('/index.html') || p === '/') && urls.some(p => p.endsWith('.js'))) return true;
+          }
+          return false;
+        }, null, { timeout: 20000, polling: 500 }).then(() => true, () => false);
+        if (!cached) bad.push('لم يكتمل التخزين خلال 20 ثانية');
+        else {
+          /* انتظر أن يتحكم العامل بالصفحة كي يمرّ إعادة التحميل عبره */
+          await page.evaluate(() => navigator.serviceWorker.controller || new Promise(r => {
+            navigator.serviceWorker.addEventListener('controllerchange', () => r(true), { once: true });
+            setTimeout(() => r(false), 5000);
+          }));
+          errs.length = 0;
+          await ctx.setOffline(true);
+          await page.reload();
+          const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
+          await page.waitForTimeout(900);
+          const text = (await page.locator('#app-root').innerText().catch(() => '')).trim();
+          if (!booted || text.length < 10) bad.push('التطبيق لم يقلع دون اتصال');
+          if (errs.length) bad.push(errs.join(' | '));
+        }
+      }
+    } catch (e) { bad.push(e.message); }
+    if (bad.length) failures.push(`${tag}: ${bad.join(' · ')}`);
+    console.log(`${bad.length ? '✗' : '✓'} ${tag}`);
+    await ctx.close();
+  }
 } finally { await browser.close(); server.close(); }
 if (failures.length) { console.error('\nفشل الفحص:\n' + failures.join('\n')); process.exit(1); }
 console.log('\nكل الصفحات سليمة.');

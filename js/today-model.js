@@ -189,3 +189,39 @@ export function rankPortfolios(list = [], n = 5) {
 }
 
 export const portfolioHref = (p) => '#portfolio?pf=' + encodeURIComponent(String(p.id));
+
+/* v6.57: اتجاه أسبوعي على «اليوم»: لقطة لكل جهاز في localStorage ('mi_week_snap')
+   بالأسبوع الحالي والسابق فقط، وسهم بجانب كل خانة مقارنةً بالأسبوع الماضي */
+export const WEEK_SNAP_KEY = 'mi_week_snap';
+/* أسبوع ISO (يبدأ الاثنين، والأسبوع الأول فيه أول خميس) بصيغة '2026-W49' */
+export function isoWeek(date = new Date()) {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const y = d.getUTCFullYear();
+  const wk = Math.ceil(((d - Date.UTC(y, 0, 1)) / 86400000 + 1) / 7);
+  return `${y}-W${String(wk).padStart(2, '0')}`;
+}
+/* المفاتيح التي الزيادة فيها سيئة؛ on_track الزيادة فيه جيدة؛ noplan محايد بقاعدة «الزيادة سيئة» أيضاً */
+const UP_IS_GOOD = new Set(['on_track']);
+const arDigits = (n) => String(n).replace(/\d/g, d => '٠١٢٣٤٥٦٧٨٩'[d]);
+/* trendOf: null بلا لقطة سابقة؛ وإلا {dir:'up'|'down'|'same', delta, good, text} */
+export function trendOf(prev, cur, key) {
+  const p = prev?.counts?.[key] ?? prev?.[key];
+  const c = cur?.counts?.[key] ?? cur?.[key];
+  if (typeof p !== 'number' || typeof c !== 'number') return null;
+  const delta = c - p;
+  if (!delta) return { dir: 'same', delta: 0, good: null, text: 'كما في الأسبوع الماضي' };
+  const dir = delta > 0 ? 'up' : 'down';
+  const good = UP_IS_GOOD.has(key) ? delta > 0 : delta < 0;
+  return { dir, delta, good, text: `${delta > 0 ? 'أكثر' : 'أقل'} بـ ${arDigits(Math.abs(delta))} من الأسبوع الماضي` };
+}
+/* يدمج عدّ هذا الأسبوع في اللقطات ويعيد {snaps, prev}: يبقى الحالي والسابق فقط */
+export function rollWeekSnap(stored, counts, week) {
+  const list = (Array.isArray(stored) ? stored : stored ? [stored] : [])
+    .filter(s => s && typeof s.week === 'string' && s.counts);
+  const older = list.filter(s => s.week < week).sort((a, b) => (a.week < b.week ? 1 : -1));
+  const prev = older[0] || null;
+  const snaps = [...(prev ? [prev] : []), { week, counts: { ...counts } }];
+  return { snaps, prev };
+}
