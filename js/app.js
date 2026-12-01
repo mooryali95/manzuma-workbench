@@ -37,6 +37,7 @@ import { renderArchive } from './views/archive.js';
 import { renderMap } from './views/map.js';
 import { renderMatrix } from './views/matrix.js';
 import { renderBoard } from './views/board.js';   /* v6.56: «كل المحافظ» */
+import { renderDataHealth } from './views/data-health.js';   /* v6.61 */
 /* v6.56: البداية بحسب الحساب (المالك ← اليوم، غيره ← كل المحافظ)؛ استيراد عام كي لا يتعطل التحميل إن غابت الدالة */
 import * as todayModel from './today-model.js';
 import { initCommandPalette, setPaletteAccess, rememberVisit, openManage } from './components/command-palette.js';
@@ -97,7 +98,16 @@ class Router {
     const raw = location.hash.slice(1);
     if (raw === 'tree' || raw.startsWith('tree?')) {
       const q = new URLSearchParams(raw.split('?')[1] || '');
-      if (!q.get('mode')) {
+      /* v6.61: «بطاقات» الشجرة صارت «كل المحافظ»؛ تبقى مرشّحات f_* وحدها */
+      if (q.get('mode') === 'cards') {
+        const keep = new URLSearchParams();
+        for (const [k, v] of q) if (k.startsWith('f_')) keep.set(k, v);
+        const toBoard = !auth || auth.canSee('portfolios');
+        if (!toBoard) keep.set('mode', 'big');
+        const qs = keep.toString();
+        history.replaceState(null, '', '#' + (toBoard ? 'board' : 'tree') + (qs ? '?' + qs : ''));
+        window._markActiveNav?.();
+      } else if (!q.get('mode')) {
         q.delete('mode');
         const toBoard = !auth || auth.canSee('portfolios');
         if (!toBoard) q.set('mode', 'big');
@@ -147,6 +157,7 @@ class Router {
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
     const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'archive', 'map'].includes(view);
     if (auth && ((VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view]))
+        || (view === 'data-health' && !auth.isOwner)   /* v6.61: للمالك وحده */
         || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')))) {
       const fallback = auth.firstAllowedView();
       toastInfo('هذه الصفحة غير متاحة لحسابك');
@@ -187,6 +198,9 @@ class Router {
         break;
       case 'brands':                                  /* v6.10 */
         renderBrands(this.appRoot, store, this, params);
+        break;
+      case 'data-health':                             /* v6.61: صحة البيانات (المالك) */
+        renderDataHealth(this.appRoot, store, this, params);
         break;
       case 'board':                                   /* v6.56: كل المحافظ */
         renderBoard(this.appRoot, store, this, params);
@@ -236,7 +250,7 @@ function lastHub() { try { return localStorage.getItem('wb_last_hub') || ''; } c
 function refreshNavHints() {
   const root = document.getElementById('shell-header');
   if (!root || !store) return;
-  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews } : null, { flat: !!store.flat });
+  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews, isOwner: !!auth.isOwner } : null, { flat: !!store.flat });
   for (const i of nav.more) {
     const el = root.querySelector(`.nav-more-item[data-nav="${i.key}"] .nmi-main > span`);
     if (el) el.textContent = i.hint;
@@ -269,7 +283,7 @@ function renderShellHeader(rootHeader) {
         <button class="btn-icon sm" id="btn-signout" title="تسجيل الخروج" aria-label="تسجيل الخروج">⎋</button>
       </div>` : '';
 
-  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews } : null, { flat: !!store?.flat });   /* v6.57 */
+  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews, isOwner: !!auth.isOwner } : null, { flat: !!store?.flat });   /* v6.57 */
 
   rootHeader.innerHTML = `
     <div class="lhs">

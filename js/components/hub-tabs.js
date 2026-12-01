@@ -1,5 +1,5 @@
 /**
- * components/hub-tabs.js (v6.40)
+ * components/hub-tabs.js (v6.40، v6.61: ثلاثة تبويبات)
  * شريط «مساحة المحفظة» أعلى الهيكل والمحافظ ومحفظة النمو والخطة الشاملة:
  * أربع صفحات مترابطة صارت تبويبات واضحة بدل روابط متفرقة في «المزيد».
  */
@@ -12,8 +12,18 @@ let canSee = null;
 /* يضبطها الموجّه بصلاحيات الحساب (null = كل شيء ظاهر) */
 export const setHubAccess = (fn) => { canSee = fn || null; };
 
+/* v6.61: آخر محفظة في النطاق: تبقى تبويباً أثناء التنقل بين «المحفظة» و«الخطة»،
+   وتسقط عند «كل المحافظ» (النطاق صار الكل) */
+let lastPf = '';
 export function hubTabsHtml(store) {
-  const tabs = hubTabs(store.state?.portfolios || [], location.hash.slice(1), canSee, { flat: !!store.flat });   /* v6.57 */
+  const route = location.hash.slice(1);
+  const [view, qs = ''] = route.split('?');
+  const rpf = new URLSearchParams(qs).get('pf') || '';
+  if ((view === 'portfolio' || view === 'roadmap') && rpf) lastPf = rpf;
+  else if (view === 'board' || (view === 'roadmap' && !rpf)) lastPf = '';
+  const pfRow = lastPf ? (store.full?.portfolios || store.state?.portfolios || []).find(p => String(p.id) === String(lastPf)) : null;
+  if (lastPf && !pfRow) lastPf = '';
+  const tabs = hubTabs(route, canSee, { flat: !!store.flat, pf: lastPf, pfName: pfRow?.name_ar || pfRow?.name || '' });
   if (tabs.length < 2) return '';
   /* على الجوال الشريط يُمرَّر أفقياً: أظهر التبويب الحالي بعد الرسم */
   requestAnimationFrame(() => {

@@ -1,4 +1,4 @@
-/* ═══ board.css (v6.56) · «كل المحافظ»: مؤشرات + مصفوفة المحافظ × الخطوط/البراندات + بطاقات ═══ */
+/* ═══ board.css (v6.56 · v6.61 صفوف) · «كل المحافظ»: مؤشرات + مصفوفة المحافظ × الخطوط/البراندات + بطاقات ═══ */
 .bd-page{
   --bd-late: var(--danger); --bd-at_risk: var(--warn); --bd-on_track: var(--good); --bd-noplan: var(--ink-4);
   display:flex; flex-direction:column; gap:14px; min-width:0;
@@ -11,7 +11,7 @@
 .bd-g.on{background:var(--ink-1); color:var(--paper); border-color:var(--ink-1)}
 .bd-g:focus-visible,.bd-cell button:focus-visible,.bd-scroll:focus-visible{outline:2px solid var(--ink-2); outline-offset:2px}
 
-.bd-kpis{display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px}
+.bd-kpis{display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px}
 .bd-kpi{background:var(--paper); border:1px solid var(--line); border-radius:12px; padding:12px 14px; display:flex; flex-direction:column; gap:2px}
 .bd-kpi b{font-size:24px; color:var(--ink-1)}
 .bd-kpi span{font-size:13px; color:var(--ink-2)}
@@ -61,7 +61,53 @@
 .bd-strip{display:flex; gap:4px; overflow-x:auto; padding-top:4px; border-top:1px solid var(--line)}
 .bd-proj{flex:none; font-size:12px; color:var(--ink-2); text-decoration:none; padding:2px 8px; border-radius:6px; background:var(--softer); white-space:nowrap}
 
+/* ─── v6.61: عرض «صفوف» ─── */
+.bd-tools{display:flex; align-items:center; gap:12px; flex-wrap:wrap}
+.bd-gc{display:inline-flex; align-items:center; gap:6px; font-size:13px; color:var(--ink-2); cursor:pointer}
+.bd-agg{display:flex; flex-direction:column; gap:6px}
+.bd-bar{display:flex; width:100%; min-width:60px; height:8px; border-radius:999px; overflow:hidden; background:var(--softer)}
+.bd-bar.big{height:12px}
+.bd-bar i{display:block; min-width:3px}
+.bd-bar i.late{background:var(--bd-late)} .bd-bar i.at_risk{background:var(--bd-at_risk)}
+.bd-bar i.on_track{background:var(--bd-on_track)} .bd-bar i.noplan{background:var(--bd-noplan)}
+.bd-legend b{color:var(--ink-2); font-weight:600}
+.bd-chiprow{display:flex; gap:6px; flex-wrap:wrap}
+.bd-cchip{border:1px solid var(--line-strong); background:var(--paper); color:var(--ink-2); padding:5px 12px; border-radius:999px; font:inherit; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:4px}
+.bd-cchip small{color:var(--ink-3)}
+.bd-cchip.on{background:var(--ink-1); color:var(--paper); border-color:var(--ink-1)}
+.bd-cchip.on small{color:inherit}
+.bd-cchip:focus-visible,.bd-row:focus-visible{outline:2px solid var(--ink-2); outline-offset:2px}
+.bd-rowsbox{background:var(--paper); border:1px solid var(--line); border-radius:12px; overflow:hidden}
+.bd-rhead,.bd-row{display:grid; grid-template-columns:minmax(180px,2.2fr) minmax(120px,1.6fr) 70px 80px 90px 70px minmax(110px,1fr); gap:10px; align-items:center; padding:10px 14px}
+.bd-rhead{font-size:12px; color:var(--ink-3); background:var(--softest); border-bottom:1px solid var(--line)}
+.bd-row{color:var(--ink-2); text-decoration:none; border-bottom:1px solid var(--line); font-size:13px}
+.bd-row:last-child{border-bottom:0}
+.bd-row:hover{background:var(--softest)}
+.bd-row em{display:none; font-style:normal; color:var(--ink-3); font-size:11px; margin-inline-end:4px}
+.bd-r-name{display:flex; align-items:center; gap:4px; min-width:0}
+.bd-r-name b{color:var(--ink-1); overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.bd-r-name small{color:var(--ink-3); margin-inline-start:6px; white-space:nowrap}
+.bd-star{color:var(--gold-icon); margin-inline-end:2px}
+.bd-r-health{display:flex; align-items:center; gap:6px}
+.bd-r-health small{color:var(--ink-3)}
+.bd-r-late.on{color:var(--danger); font-weight:700}
+.bd-r-dec.on{color:var(--decision); font-weight:700}
+.bd-r-upd{color:var(--ink-3); font-size:12px}
+.bd-ghead{margin:0; padding:8px 14px; font-size:13px; background:var(--soft); color:var(--ink-2)}
+.bd-ghead small{color:var(--ink-3); font-weight:400}
+
 @media (max-width: 640px){
   .bd-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .bd-grid{grid-template-columns:1fr}
+  /* v6.61: لا مصفوفة على الجوال؛ الصفوف بطاقات بعمود واحد */
+  .bd-views{display:none}
+  .bd-rowsbox{background:none; border:0; display:flex; flex-direction:column; gap:8px}
+  .bd-rhead{display:none}
+  .bd-rows{display:flex; flex-direction:column; gap:8px}
+  .bd-row{grid-template-columns:repeat(4,minmax(0,1fr)); background:var(--paper); border:1px solid var(--line); border-radius:12px}
+  .bd-row:last-child{border-bottom:1px solid var(--line)}
+  .bd-r-name,.bd-r-health{grid-column:1 / -1}
+  .bd-r-upd{grid-column:1 / -1}
+  .bd-row em{display:block}
+  .bd-ghead{border-radius:8px}
 }

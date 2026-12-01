@@ -1,0 +1,116 @@
+/* portfolio-home.css (v6.61) — «بيت المحفظة» #portfolio?pf=
+   الألوان من tokens.css فقط؛ لون المحفظة يأتي من البيانات عبر --ph-c. */
+.ph { display: flex; flex-direction: column; gap: var(--s-4); min-width: 0; }
+.ph h2, .ph h3, .ph h4 { margin: 0; }
+
+/* المسار */
+.ph-bc { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); font-size: var(--fs-sm); color: var(--ink-3); }
+.ph-bc a { color: var(--ink-2); text-decoration: none; }
+.ph-bc a:hover { color: var(--ink-1); text-decoration: underline; }
+.ph-sep { color: var(--ink-4); }
+.ph-menu { position: relative; }
+.ph-menu > summary { cursor: pointer; list-style: none; color: var(--ink-1); font-weight: 600; padding: 2px var(--s-2); border-radius: var(--r-sm); }
+.ph-menu > summary::-webkit-details-marker { display: none; }
+.ph-menu > summary:hover, .ph-menu[open] > summary { background: var(--softer); }
+.ph-menu ul { position: absolute; inset-inline-start: 0; top: calc(100% + 4px); z-index: var(--z-drawer); margin: 0; padding: var(--s-1);
+  list-style: none; min-width: 200px; max-width: min(320px, calc(100vw - 32px)); max-height: 60vh; overflow: auto;
+  background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-md); box-shadow: var(--shadow-2); }
+.ph-menu li a { display: flex; justify-content: space-between; gap: var(--s-2); padding: var(--s-2); border-radius: var(--r-sm); color: var(--ink-1); }
+.ph-menu li a:hover, .ph-menu li a[aria-current] { background: var(--softer); text-decoration: none; }
+.ph-late { color: var(--danger); font-weight: 700; }
+.ph-step { display: inline-flex; gap: var(--s-1); margin-inline-start: auto; }
+
+/* الرأس */
+.ph-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s-3);
+  padding: var(--s-3) var(--s-4); background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-lg);
+  border-top: 4px solid var(--ph-c, var(--brand-green)); }
+.ph-title { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ph-title h2 { font-size: var(--fs-xl); color: var(--ink-1); overflow-wrap: anywhere; }
+.ph-owner { font-size: var(--fs-sm); color: var(--ink-3); }
+.ph-actions { display: flex; gap: var(--s-2); align-items: center; }
+.ph-pin { font-size: var(--fs-lg); color: var(--gold-icon); }
+
+/* شريط الصحة */
+.ph-health { display: flex; flex-direction: column; gap: var(--s-2); }
+.ph-bar { display: flex; height: 12px; border-radius: var(--r-pill); overflow: hidden; background: var(--softer); }
+.ph-seg { border: 0; padding: 0; cursor: pointer; flex-basis: 0; min-width: 6px; }
+.ph-seg:hover { filter: brightness(0.92); }
+.ph-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-2); font-size: var(--fs-sm); color: var(--ink-2); }
+.ph-lg { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; padding: 2px 4px; cursor: pointer; color: inherit; font: inherit; border-radius: var(--r-sm); }
+.ph-lg:hover { background: var(--softer); }
+.ph-lg i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.ph-dot { color: var(--ink-4); }
+.h-late.ph-seg, .h-late > i, .h-late .ph-hdot { background: var(--danger); }
+.h-at_risk.ph-seg, .h-at_risk > i, .h-at_risk .ph-hdot { background: var(--warn); }
+.h-on_track.ph-seg, .h-on_track > i, .h-on_track .ph-hdot { background: var(--good); }
+.h-noplan.ph-seg, .h-noplan > i, .h-noplan .ph-hdot { background: var(--idle); }
+
+/* المؤشرات */
+.ph-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-2); }
+.ph-kpi { display: flex; flex-direction: column; gap: 2px; padding: var(--s-3); background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-md); min-width: 0; }
+.ph-kpi b { font-size: var(--fs-2xl); color: var(--ink-1); line-height: 1.1; }
+.ph-kpi span { font-size: var(--fs-xs); color: var(--ink-3); }
+.ph-kpi.t-late b { color: var(--danger); }
+.ph-kpi.t-risk b { color: var(--warn-ink); }
+.ph-kpi.t-decision b { color: var(--decision); }
+
+/* يحتاج تدخلك */
+.ph-exc, .ph-all { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s-3) var(--s-4); min-width: 0; }
+.ph-exc h3, .ph-all h3 { font-size: var(--fs-md); color: var(--ink-1); }
+.ph-exc-list, .ph-rows { list-style: none; margin: var(--s-2) 0 0; padding: 0; }
+.ph-exc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-2) var(--s-3);
+  padding: var(--s-2) 0; border-top: 1px solid var(--line); border-inline-start: 3px solid transparent; padding-inline-start: var(--s-2); }
+.ph-exc-row:first-child { border-top: 0; }
+.ph-exc-row.k-late { border-inline-start-color: var(--danger); }
+.ph-exc-row.k-at_risk { border-inline-start-color: var(--warn); }
+.ph-exc-row.k-noplan { border-inline-start-color: var(--idle); }
+.ph-exc-row.k-stale { border-inline-start-color: var(--line-strong); }
+.ph-exc-main { display: flex; flex-direction: column; gap: 2px; color: var(--ink-1); text-decoration: none; min-width: 0; }
+.ph-exc-main b { overflow-wrap: anywhere; }
+.ph-reason { font-size: var(--fs-sm); color: var(--ink-3); }
+.ph-exc-meta { display: flex; flex-direction: column; font-size: var(--fs-xs); color: var(--ink-3); text-align: end; }
+.ph-exc-btns { display: flex; gap: var(--s-1); }
+.ph-decide { grid-column: 1 / -1; }
+.ph-empty { color: var(--ink-3); font-size: var(--fs-sm); margin: var(--s-2) 0 0; }
+
+/* الروابط الثانوية */
+.ph-links { display: flex; flex-wrap: wrap; gap: var(--s-2) var(--s-4); font-size: var(--fs-sm); }
+.ph-links a { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); }
+.ph-links svg { width: 16px; height: 16px; }
+
+/* كل المشاريع */
+.ph-all-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
+.ph-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--ink-3); }
+.ph-gbtn { border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); border-radius: var(--r-pill); padding: 2px var(--s-3); cursor: pointer; font: inherit; }
+.ph-gbtn[aria-pressed="true"] { background: var(--ink-1); color: var(--on-brand); border-color: var(--ink-1); }
+.ph-gh { font-size: var(--fs-sm); color: var(--ink-2); margin-top: var(--s-3) !important; }
+.ph-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3);
+  padding: var(--s-2); border-top: 1px solid var(--line); color: var(--ink-1); text-decoration: none; }
+.ph-rows li:first-child .ph-row { border-top: 0; }
+.ph-row:hover { background: var(--softest); text-decoration: none; }
+.ph-hdot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
+.ph-row-name { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.ph-row-name b { overflow-wrap: anywhere; }
+.ph-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.ph-tag { font-size: var(--fs-2xs); color: var(--ink-3); background: var(--softer); border-radius: var(--r-pill); padding: 1px 8px; }
+.ph-tag.t-decision { color: var(--decision); }
+.ph-row-meta { display: flex; flex-direction: column; text-align: end; font-size: var(--fs-xs); color: var(--ink-3); }
+
+@media (max-width: 900px) { .ph-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* 390: عمود واحد — الصحة، المؤشرات 2×3، الاستثناءات بطاقات، المشاريع */
+@media (max-width: 560px) {
+  .ph-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ph-step { margin-inline-start: 0; }
+  .ph-exc-row { grid-template-columns: minmax(0, 1fr); border-block: 1px solid var(--line); border-inline-end: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-3); margin-top: var(--s-2); }
+  .ph-exc-row:first-child { border-top: 1px solid var(--line); }
+  .ph-exc-meta { flex-direction: row; gap: var(--s-3); text-align: start; }
+  .ph-exc-btns .btn { flex: 1; }
+  .ph-row { grid-template-columns: auto minmax(0, 1fr); }
+  .ph-row-meta { grid-column: 2; flex-direction: row; gap: var(--s-3); text-align: start; }
+}
+
+/* v6.61: صفحة «صحة البيانات» — روابط بألوان الهوية ومسافات أهدأ */
+.dh-sec { margin-block-end: var(--s-3); }
+.dh-sec a { color: var(--brand-green); text-decoration: none; border-block-end: 1px solid var(--gold-mid); font-weight: 600; }
+.dh-sec a:hover, .dh-sec a:focus-visible { color: var(--brand-green-deep); border-block-end-color: var(--brand-gold); }
+.dh-sec ul { padding-inline-start: var(--s-4); line-height: 1.9; }

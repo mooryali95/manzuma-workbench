@@ -10,7 +10,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.60.0';
+const VERSION = '6.61.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -29,6 +29,7 @@ const ASSETS = [
   '/css/item.css',
   '/css/map.css',
   '/css/matrix.css',
+  '/css/portfolio-home.css',
   '/css/switcher.css',
   '/css/tasks.css',
   '/css/tokens.css',
@@ -37,6 +38,7 @@ const ASSETS = [
   '/js/app.js',
   '/js/ar.js',
   '/js/auth.js',
+  '/js/board-model.js',
   '/js/brief-email.js',
   '/js/brief-model.js',
   '/js/brief-schedule.js',
@@ -74,6 +76,7 @@ const ASSETS = [
   '/js/components/undo.js',
   '/js/components/work-fields.js',
   '/js/concept-model.js',
+  '/js/data-health-model.js',
   '/js/data/adapter.js',
   '/js/data/clickup-adapter.js',
   '/js/data/local-adapter.js',
@@ -108,6 +111,7 @@ const ASSETS = [
   '/js/planner-engine/progress.js',
   '/js/planner-engine/scheduler.js',
   '/js/planner-link.js',
+  '/js/portfolio-home-model.js',
   '/js/portfolio-model.js',
   '/js/progress-model.js',
   '/js/report-model.js',
@@ -129,6 +133,7 @@ const ASSETS = [
   '/js/views/board.js',
   '/js/views/brands.js',
   '/js/views/councils.js',
+  '/js/views/data-health.js',
   '/js/views/item.js',
   '/js/views/login.js',
   '/js/views/map.js',
