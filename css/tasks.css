@@ -603,3 +603,14 @@ body.tl-drag-start, body.tl-drag-end{ cursor:ew-resize; }
 .tl-selbar-h{ font-size:var(--fs-2xs); opacity:.75; margin-inline-end:auto; }
 .tl-selbar .btn{ background:transparent; color:var(--brand-gold-soft); border-color:rgba(243,229,188,.45); }
 .tl-selbar .btn:hover{ background:rgba(243,229,188,.12); }
+
+/* ─── v6.56: «تحتاج مراجعة» ─── */
+.tk-review .tk-count{ background:var(--warn-bg); color:var(--warn-ink); }
+.tk-rv-list{ list-style:none; margin:0; padding:0; display:grid; gap:var(--s-2, 8px); }
+.tk-rv-card{ background:var(--paper); border:1px solid var(--line); border-inline-start:3px solid var(--warn);
+  border-radius:var(--r-md, 10px); padding:10px 12px; }
+.tk-rv-src{ font-size:var(--fs-xs); color:var(--ink-3); background:var(--soft); border-radius:var(--r-pill); padding:1px 8px; margin-inline-start:6px; }
+.tk-rv-alts{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:6px; }
+.tk-rv-lbl{ font-size:var(--fs-xs); color:var(--warn-ink); }
+.tk-rv-alts .tk-alt{ min-height:32px; }
+.tk-rv-acts{ display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }

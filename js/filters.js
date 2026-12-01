@@ -9,6 +9,7 @@
 import { pathOf, todayISO } from './tasks-model.js';
 import { normalizeAr } from './tasks-match.js';
 import { renderFilterPanel } from './components/filter-panel.js';
+import { healthOfItem } from './health-model.js';
 
 export const FIELDS = {
   c:  { param: 'f_c',  label: 'المجلس' },
@@ -19,7 +20,8 @@ export const FIELDS = {
   s:  { param: 'f_s',  label: 'الحالة' }
 };
 const KINDS = [{ id: 'product', name: 'منتج' }, { id: 'initiative', name: 'مبادرة' }, { id: 'project', name: 'مشروع' }];
-const STATUSES = [{ id: 'late', name: 'متأخر' }, { id: 'plan', name: 'بخطة' }, { id: 'noplan', name: 'بلا خطة' }];
+/* v6.56: «معرّض للخطر» خيار مستقل؛ 'plan' (بخطة) يبقى للتوافق ويشمل المعرّض وعلى المسار */
+const STATUSES = [{ id: 'late', name: 'متأخر' }, { id: 'at_risk', name: 'معرّض للخطر' }, { id: 'plan', name: 'بخطة' }, { id: 'noplan', name: 'بلا خطة' }];
 
 export function parseFilters(params = {}) {
   const f = { q: String(params.q || '').trim() };
@@ -34,13 +36,21 @@ export function serializeFilters(f) {
 }
 export const activeCount = (f) => Object.keys(FIELDS).reduce((a, k) => a + (f[k]?.length ? 1 : 0), 0) + (f.q ? 1 : 0);
 
-/* حالة العنصر: متأخر (مرحلة متأخرة أو مهمة حرجة متأخرة في خطته)، بخطة، بلا خطة */
+/* حالة العنصر — v6.56: من الحكم الموحّد healthOfItem (فجوة الخطة + الحرجة المتأخرة + المراحل المتأخرة).
+   itemHealthStatus ← 'late' | 'at_risk' | 'on_track' | 'noplan' (الحكم الكامل).
+   itemStatus يبقى بمعرّفاته القديمة للعرض ('late' | 'plan' | 'noplan'): المعرّض وعلى المسار ← 'plan' إن رُبطت خطة. */
+export function itemHealthStatus(store, raw, today = todayISO()) {
+  return healthOfItem(store, raw, today);
+}
 export function itemStatus(store, raw, today = todayISO()) {
-  const sig = raw.planner_project_id ? store.planSignals?.get(String(raw.planner_project_id)) : null;
-  const phases = store.idx?.phases?.get(String(raw.id)) || (store.full?.project_phases || []).filter(p => String(p.item_id) === String(raw.id));
-  const lateP = phases.some(p => p.status !== 'completed' && p.end_date && p.end_date < today);
-  if (lateP || (sig && sig.criticalLate > 0)) return 'late';
-  return raw.planner_project_id ? 'plan' : 'noplan';
+  const h = itemHealthStatus(store, raw, today);
+  return h === 'late' ? 'late' : raw.planner_project_id ? 'plan' : 'noplan';
+}
+/* مطابقة خيارات الحالة: 'late' و'at_risk' بالحكم الكامل، و'plan'/'noplan' بالمعرّف القديم */
+export function statusMatches(sel, store, raw, today = todayISO()) {
+  const h = itemHealthStatus(store, raw, today);
+  const legacy = h === 'late' ? 'late' : raw.planner_project_id ? 'plan' : 'noplan';
+  return sel.includes(legacy) || sel.includes(h);
 }
 
 /* هل العقدة (عنصر) تطابق الفلتر؟ */
@@ -51,7 +61,7 @@ export function matchItem(store, H, node, f, today) {
   if (f.b.length && !chain.some(n => n.brandId && f.b.includes(String(n.brandId)))) return false;
   if (f.e.length && !chain.some(n => n.entityId && f.e.includes(String(n.entityId)))) return false;
   if (f.k.length && !f.k.includes(node.kind)) return false;
-  if (f.s.length && !f.s.includes(itemStatus(store, node.raw, today))) return false;
+  if (f.s.length && !statusMatches(f.s, store, node.raw, today)) return false;
   if (f.q) {
     const q = normalizeAr(f.q);
     if (!chain.some(n => normalizeAr(n.name).includes(q))) return false;

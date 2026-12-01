@@ -237,3 +237,6 @@ a.mp-chip:hover{ background:rgba(255,255,255,.16); }
   .mg-name{ padding-inline-start:calc(6px + var(--d, 0) * 8px); }
   .mp-miss ul{ grid-template-columns:1fr; }
 }
+
+/* v6.56: الخط (المفهوم) وسماً على العنصر في المحفظة المسطّحة */
+.mp-line{ display:inline-flex; align-items:center; gap:4px; font-size:.75rem; color:var(--lv-concept); border:1px solid var(--lv-concept); border-radius:999px; padding:0 8px; margin-inline-start:6px; }

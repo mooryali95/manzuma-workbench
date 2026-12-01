@@ -12,10 +12,11 @@
 
 import { planToPhases, todayIso } from './plan-phases.js';
 import { migrate } from './schema.js';
-import { toastSuccess } from './components/toast.js';
+import { toastSuccess, toast } from './components/toast.js';
 import { APP } from '../config.js';
 import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
+import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf } from './trash-model.js';
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
@@ -352,7 +353,60 @@ export class Store {
   get tasks()  { return this.full?.tasks || []; }
   get brands() { return (this.full?.brands || []).filter(b => b.is_active !== false)
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar')); }
-  get hierarchy() { return this._hier ??= buildHierarchy(this.full, this.councils); }
+  get hierarchy() { return this._hier ??= buildHierarchy(this.full, this.councils, { flat: this.flat }); }
+
+  /* ─── v6.56 «التسطيح» ───────────────────────────────────────────
+     مفتاح واحد لكل المجالس (wb_settings.flat_portfolio)، مطفأ افتراضياً،
+     ولا يعمل إلا بعد ترحيل v6_56_flat_portfolio.sql (features.flatPortfolio). */
+  get flatAvailable() { return !!this.full?.features?.flatPortfolio; }
+  get flat() {
+    const v = this.full?.settings?.flat_portfolio;
+    return this.flatAvailable && (v === true || v === 'true');
+  }
+  async setFlat(on) {
+    if (this.auth && !this.auth.isOwner) throw new Error('تفعيل التسطيح للمالك وحده');
+    if (!this.flatAvailable) throw new Error('طبّق ترحيل v6_56_flat_portfolio.sql أولاً');
+    const v = !!on;
+    if (this.adapter.setSetting) await this.adapter.setSetting('flat_portfolio', v);
+    (this.full.settings ||= {}).flat_portfolio = v;
+    this.emit();
+    await this.logAudit({ action: 'flat_portfolio', entity_type: 'settings', summary_ar: v ? 'تفعيل تسطيح المحافظ' : 'إيقاف تسطيح المحافظ' });
+    return v;
+  }
+  /* إنشاء مبادرة أو مشروع بمحفظة وخط اختياري وبراند اختياري (بلا مفهوم ولا منتج).
+     kind: 'initiative' | 'project'. يعيد السجل أو null (اقتراح للمالك). */
+  async createFlatWork(kind, { portfolioId, lineId = null, brandId = null, ...fields } = {}) {
+    const table = kind === 'project' ? 'projects' : 'initiatives';
+    const pf = (this.full?.portfolios || []).find(p => String(p.id) === String(portfolioId));
+    const planNow = () => flatWorkPlan(this.full, { portfolioId, lineId, brandId, councilId: pf?.council_id || null }, () => uid('cn'));
+    let plan = planNow();
+    /* v6.56: الخط المختار من محفظة أخرى يُتجاهل ويُستعمل الخط الافتراضي، مع تنبيه */
+    if (plan.lineMismatch) toast('الخط المختار من محفظة أخرى، فأُضيف العمل إلى الخط الافتراضي للمحفظة', 'info');
+    if (plan.createLine) {
+      /* v6.56: ربما أنشأه غيرنا (جلسة أخرى أو المالك): أعد القراءة قبل الإنشاء */
+      const reread = async () => { try { await this.reload(); } catch { /* نكمل بالحالة الحالية */ } plan = planNow(); };
+      const needOwner = () => new Error('لا يوجد خط افتراضي لهذه المحفظة، وإنشاؤه يحتاج المالك. اختر خطاً قائماً أو اطلب من المالك إضافة أول عمل فيها');
+      if (this.isProposer) { await reread(); if (plan.createLine) throw needOwner(); }
+      else {
+        let c = null;
+        try { c = await this.actCreate('concepts', plan.createLine, 'خط افتراضي للمحفظة'); }
+        catch (e) {
+          if (e?.code === 'PROPOSAL_SUBMITTED') throw needOwner();
+          /* تعارض الفهرس الفريد uq_wb_concepts_default_line: أُنشئ خط افتراضي للتو، فنعيد القراءة ونستعمله */
+          const unique = e?.code === '23505' || /duplicate|unique/i.test(String(e?.message || ''));
+          if (!unique) throw e;
+          await reread();
+          if (plan.createLine) throw new Error('تعذّر إنشاء الخط الافتراضي للمحفظة: ' + (e.message || e));
+        }
+        if (!c && plan.createLine) {   /* لم يُعِد المحوّل سجلاً */
+          await reread();
+          if (plan.createLine) throw new Error('تعذّر إنشاء الخط الافتراضي للمحفظة، فلم يُضف العمل');
+        }
+      }
+    }
+    return this.actCreate(table, { id: uid('itm'), entity_type: kind === 'project' ? 'مشروع' : 'مبادرة',
+      is_active: true, ...fields, ...plan.patch });
+  }
 
   async taskCreate(rec) {
     this.markLocalWrite();

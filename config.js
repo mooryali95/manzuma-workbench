@@ -17,11 +17,13 @@ export const SUPABASE = {
 export const APP = {
   brand: 'MI',                          /* v6.7: اسم المنصة الجامعة لكل المجالس */
   name_ar: 'المجلس التنفيذي لمنظومة',   /* اسم المجلس الافتراضي (قبل تحميل المجالس) */
-  version: '6.55.0',
+  version: '6.56.0',
   schema_version: 4,
   locale: 'ar-SA',
   default_view: 'today',       // v6.17: «اليوم» هي البداية
-  allow_signup: false          // v6.20: الدخول بدعوة فقط (الدعوة تُنشئ الحساب برابط البريد)
+  allow_signup: false,         // v6.20: الدخول بدعوة فقط (الدعوة تُنشئ الحساب برابط البريد)
+  /* v6.56: عتبات حكم الصحة الموحّد (js/health-model.js): فجوة الخطة بالنقاط، وعدد الحرجة المتأخرة */
+  health: { lateGap: 15, riskGap: 5, lateCritical: 1 }
 };
 
 /* ClickUp integration — stub config for future use */

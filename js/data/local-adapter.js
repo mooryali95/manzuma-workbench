@@ -52,6 +52,22 @@ const DEFAULT_COUNCILS = [
   { id:'council_manzuma', name_ar:'المجلس التنفيذي لمنظومة', icon:'🏛', color:'#8B6914', sort_order:1, is_active:true }
 ];
 
+/* v6.56: ما يقابل v6_56_flat_portfolio.sql محلياً: الإعداد الافتراضي، وبراند المنتج الأب لأبنائه حيث غاب.
+   لا تعبئة لـ portfolio_override_id (تبقى null للسجلات القائمة كي لا يتغير السلوك والمفتاح مطفأ؛
+   المحفظة الفعلية في التسطيح = التجاوز ?? محفظة المفهوم). يعيد true إن غيّر شيئاً. */
+export function migrateFlat(s) {
+  let changed = false;
+  s.settings ??= {};
+  if (!('flat_portfolio' in s.settings)) { s.settings.flat_portfolio = false; changed = true; }
+  const items = ['products', 'initiatives', 'projects'].flatMap(t => s[t] || []);
+  const byId = new Map(items.map(i => [String(i.id), i]));
+  for (const i of items) {
+    const p = i.parent_item_id != null ? byId.get(String(i.parent_item_id)) : null;
+    if (i.brand_id == null && p && p.entity_type === 'منتج' && p.brand_id != null) { i.brand_id = p.brand_id; changed = true; }
+  }
+  return changed;
+}
+
 export class LocalAdapter extends DataAdapter {
 
   async init() {
@@ -68,9 +84,11 @@ export class LocalAdapter extends DataAdapter {
       writeStore(s);
     }
     s.tasks ??= [];     /* v6.10 */
-    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true };   /* v6.22: المحلي يقبل أي عمود */
+    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true };   /* v6.22: المحلي يقبل أي عمود */
     s.settings ??= {};
     s.brands ??= [];
+    /* v6.56: مرآة ترحيل التسطيح (متكررة بأمان، لا تحذف شيئاً) */
+    if (migrateFlat(s)) writeStore(s);
     if (!s.councils || s.councils.length === 0) {
       s.councils = structuredClone(DEFAULT_COUNCILS);
       writeStore(s);

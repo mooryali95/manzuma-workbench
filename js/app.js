@@ -36,6 +36,9 @@ import { renderBrands } from './views/brands.js';
 import { renderArchive } from './views/archive.js';
 import { renderMap } from './views/map.js';
 import { renderMatrix } from './views/matrix.js';
+import { renderBoard } from './views/board.js';   /* v6.56: «كل المحافظ» */
+/* v6.56: البداية بحسب الحساب (المالك ← اليوم، غيره ← كل المحافظ)؛ استيراد عام كي لا يتعطل التحميل إن غابت الدالة */
+import * as todayModel from './today-model.js';
 import { initCommandPalette, setPaletteAccess, rememberVisit, openManage } from './components/command-palette.js';
 import { resolvePendingPlans, setPlannerSSO } from './components/planner-view.js';
 import { renderAuditList } from './views/portfolios.js';
@@ -59,6 +62,11 @@ let store = null;
 let router = null;
 let auth = null;
 
+/* v6.56: مسار البداية: landingRoute(auth) من today-model، و APP.default_view احتياطاً */
+function startRoute() {
+  try { return todayModel.landingRoute?.(auth) || APP.default_view; } catch { return APP.default_view; }
+}
+
 /* ─── Router (hash-based) ───────────────────────────────────────── */
 class Router {
   constructor() {
@@ -70,7 +78,7 @@ class Router {
     this.appRoot = appRoot;
     /* workbench.html sets data-initial-view on <html> (v6.7: بلا سكربت مضمّن لأجل CSP) — must be honored here,
        BEFORE the default is applied (was previously dead code) */
-    if (!location.hash) location.hash = (document.documentElement.dataset.initialView || APP.default_view);
+    if (!location.hash) location.hash = (document.documentElement.dataset.initialView || startRoute());
     this.handle();
   }
   /* Re-render the current route without changing the hash.
@@ -80,7 +88,7 @@ class Router {
     this.render();
   }
   handle() {
-    const hash = location.hash.slice(1) || APP.default_view;
+    const hash = location.hash.slice(1) || startRoute();
     const [view, queryStr] = hash.split('?');
     const params = {};
     if (queryStr) {
@@ -169,6 +177,9 @@ class Router {
       case 'brands':                                  /* v6.10 */
         renderBrands(this.appRoot, store, this, params);
         break;
+      case 'board':                                   /* v6.56: كل المحافظ */
+        renderBoard(this.appRoot, store, this, params);
+        break;
       case 'matrix':                                  /* v6.11 */
         renderMatrix(this.appRoot, store, this, params);
         break;
@@ -200,7 +211,7 @@ class Router {
         renderWorkbench(this.appRoot, store, this, params);
         break;
       default:
-        location.hash = APP.default_view;
+        location.hash = startRoute();
     }
   }
 }
@@ -276,6 +287,7 @@ function renderShellHeader(rootHeader) {
           ${canWrite ? '<button class="tools-item" id="btn-structure">🧭 الهيكلة والعملاء</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-proposals">📥 المقترحات <span class="pending-badge" id="pending-badge" hidden></span></button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-audit">📜 سجل التغييرات</button>' : ''}
+          ${auth?.isOwner && store?.flatAvailable ? `<button class="tools-item" id="btn-flat">▤ المحفظة المسطّحة: ${store.flat ? 'مفعّلة' : 'معطّلة'}</button>` : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-users">👥 الصلاحيات</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-brief-mail">✉ الموجز بالبريد</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-reports">🩺 الأخطاء والملاحظات <span class="pending-badge" id="reports-badge" hidden></span></button>' : ''}
@@ -320,7 +332,7 @@ function renderShellHeader(rootHeader) {
   /* الحالة النشطة لروابط التنقل (مبدأ Visibility of System Status).
      صفحة من «المزيد» تُبرز الزر نفسه ويحمل اسمها */
   const markActiveNav = () => {
-    const route = location.hash.slice(1) || APP.default_view;
+    const route = location.hash.slice(1) || startRoute();
     const current = navKeyOf(route, nav.hub);
     const header = rootHeader;
     /* v6.41: «المحفظة» تعود إلى آخر تبويب زاره الحساب فيها */
@@ -387,6 +399,25 @@ function renderShellHeader(rootHeader) {
 
   /* سجل التغييرات (owner) */
   rootHeader.querySelector('#btn-audit')?.addEventListener('click', () => openAuditModal());
+  /* v6.56: مفتاح المحفظة المسطّحة (للمالك فقط، وبعد تطبيق الترحيل) */
+  rootHeader.querySelector('#btn-flat')?.addEventListener('click', () => {
+    const on = !store.flat;
+    confirmDialog({
+      title: on ? 'تفعيل المحفظة المسطّحة' : 'تعطيل المحفظة المسطّحة',
+      message: on
+        ? 'سيُخفى مستويا المفهوم والمنتج من الهيكل لدى الجميع، وتظهر الأعمال تحت المحفظة مباشرة مع الخط وسماً عليها.\nيمكن إعادة الوضع السابق في أي وقت من هذه القائمة.'
+        : 'سيعود مستويا المفهوم والمنتج إلى الهيكل لدى الجميع.\nيمكن تفعيل المحفظة المسطّحة مجدداً في أي وقت.',
+      confirmLabel: on ? 'تفعيل' : 'تعطيل',
+      onConfirm: async () => {
+        try {
+          await store.setFlat(on);
+          const b = rootHeader.querySelector('#btn-flat');   /* القائمة لا يُعاد رسمها مع emit */
+          if (b) b.textContent = `▤ المحفظة المسطّحة: ${store.flat ? 'مفعّلة' : 'معطّلة'}`;
+          toastSuccess(on ? 'فُعّلت المحفظة المسطّحة' : 'عُطّلت المحفظة المسطّحة');
+        } catch (e) { toastError('تعذّر التبديل: ' + (e?.message || '')); }
+      }
+    });
+  });
   if (store) mountPlanBell(store, rootHeader.querySelector('#plan-bell-slot'));
 
   /* إدارة المستخدمين (owner) */
@@ -901,8 +932,8 @@ async function boot() {
 
   /* v4.8: ابدأ من أول صفحة مسموحة إن كان الافتراضي محجوباً */
   if (auth && !auth.isOwner && auth.allowedViews) {
-    const current = (location.hash.slice(1) || APP.default_view).split('?')[0];
-    const KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
+    const current = (location.hash.slice(1) || startRoute()).split('?')[0];
+    const KEY = { tree:'tree', board:'portfolios', portfolios:'portfolios', portfolio:'portfolios',
                   project:'portfolios', workbench:'workbench' };
     if (KEY[current] && !auth.canSee(KEY[current])) {
       location.hash = auth.firstAllowedView();

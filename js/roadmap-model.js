@@ -14,6 +14,7 @@
 
 import { productTail } from './hierarchy-model.js';
 import { norm } from './plan-pick.js';
+import { itemHealth, healthInputs } from './health-model.js';
 
 const DAY = 86400000;
 const t = (d) => Date.parse(d + 'T00:00:00Z');
@@ -52,13 +53,12 @@ export function phaseSpan(phases) {
   return { start: ph.map(x => x.start_date).sort()[0], finish: ph.map(x => x.end_date).sort().pop(), actual: Math.round(n / d) };
 }
 
-/* الصحة إن لم يذكرها المخطِّط: من الفرق بين الفعلي والمخطط */
-export function healthOf(span, given = null) {
-  if (given) return given;
-  if (!span) return null;
+/* الصحة من الفرق بين الفعلي والمخطط، مع ما أعلنه المخطِّط (given) — v6.56: عبر الحكم الموحّد
+   itemHealth (health-model.js)، فالمعلَن إشارة تُضمّ إلى الفجوة لا بديل عنها (القرار «ج»). */
+export function healthOf(span, given = null, extra = {}) {
+  if (!span) return given || null;
   if (span.actual >= 100) return 'done';
-  const gap = span.actual - span.planned;
-  return gap <= -15 ? 'late' : gap <= -5 ? 'at_risk' : 'on_track';
+  return itemHealth({ planned: span.planned, actual: span.actual, hasPlan: true, given, ...extra });
 }
 
 function rollup(kids) {
@@ -105,9 +105,14 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
       hasPlan: !!r.planner_project_id, manual: !!manual,
       start: span?.start || manual?.start || null, finish: span?.finish || manual?.finish || null,
       actual: span ? actual : manual ? manual.actual : null, planned: span?.planned ?? null,
-      health: span ? (actual >= 100 ? 'done' : healthOf(span ? { ...span, actual } : null, sum?.health || null)) : null,
+      health: null, verdict: null,
       milestones: span?.milestones || [], children: []
     };
+    /* v6.56: الحكم الموحّد (نفس healthOfItem في الفلتر والمصفوفة): فجوة الخطة + الحرجة المتأخرة + المراحل.
+       verdict لكل عمل؛ health (لون الشريط والتجميع) للعمل المخطَّط فقط، واليدوي يبقى محايداً */
+    const hIn = healthInputs({ hasPlan: !!r.planner_project_id, data: planDataOf(r), summary: sum, phases: phasesOf.get(String(r.id)) || [], today });
+    row.verdict = itemHealth(hIn);
+    if (span) row.health = actual >= 100 ? 'done' : row.verdict;
     counts.works++;
     if (span) counts.planned++; else counts.noPlan++;
     if (manual) counts.manual++;

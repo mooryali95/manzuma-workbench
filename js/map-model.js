@@ -16,13 +16,28 @@ import { normalizeAr } from './tasks-match.js';
 
 export const MAP_LEVELS = ['cmo', 'council', 'portfolio', 'concept', 'product', 'initiative', 'project'];
 const ITEM_KINDS = ['product', 'initiative', 'project'];
-const isTree = (n) => n && n.level !== 'brand';
+/* v6.56: العقد المخفية (المفهوم والمنتج في المحفظة المسطّحة) لا تُرسم عقداً في الخريطة */
+const isTree = (n) => n && n.level !== 'brand' && !n.hidden;
+
+/* v6.56: مفهوم العنصر (الخط): من سلسلته في الوضع العادي، ومن lineId في المسطّح */
+export function conceptOf(H, n) {
+  if (!n) return null;
+  return chain(H.nodes, n.key).find(x => x.level === 'concept')
+    || (n.lineId != null ? H.nodes.get('concept:' + n.lineId) : null) || null;
+}
+
+/* v6.56: الخط وسماً (لا عقدة) حين يكون مفهومه مخفياً — أي في الوضع المسطّح فقط */
+export function lineTagOf(H, n) {
+  if (!n || n.level !== 'item' || n.lineId == null) return null;
+  const c = H.nodes.get('concept:' + n.lineId);
+  return c?.hidden ? { id: n.lineId, name: n.lineName || c.name || '' } : null;
+}
 
 /* الاسم المعروض: المنتج بجزئه الخاص («الأيتام») لأن مفهومه ظاهر فوقه */
 export function mapName(H, n) {
   if (!n) return '';
   if (n.kind === 'product') {
-    const c = chain(H.nodes, n.key).find(x => x.level === 'concept');
+    const c = conceptOf(H, n);
     return productTail(c?.name, n.name) || n.name;
   }
   return n.name || '';
@@ -135,7 +150,8 @@ export function lensOf(H, key, { pctOf = null, statusOf = null, grandLimit = 6 }
     levelLabel: LEVEL[n.kind]?.label || '', color: n.color || null,
     /* الحالة للمبادرات والمشاريع وحدها: التأخر يُحسب من الخطط، والمنتج حاوية */
     status: (n.kind === 'initiative' || n.kind === 'project') && statusOf ? statusOf(n) : null,
-    planId: n.planId || null, href: pageHref(H, n), mapHref: mapHref(n.key)
+    planId: n.planId || null, href: pageHref(H, n), mapHref: mapHref(n.key),
+    line: lineTagOf(H, n)
   });
   const children = (kids.get(key) || []).map(c => {
     const g = kids.get(c.key) || [];

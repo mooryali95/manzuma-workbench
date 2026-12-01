@@ -10,7 +10,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.55.0';
+const VERSION = '6.56.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -21,6 +21,7 @@ const ASSETS = [
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
   '/css/base.css',
+  '/css/board.css',
   '/css/components.css',
   '/css/explore.css',
   '/css/filters.css',
@@ -79,6 +80,7 @@ const ASSETS = [
   '/js/filter-model.js',
   '/js/filters.js',
   '/js/guide-model.js',
+  '/js/health-model.js',
   '/js/hierarchy-model.js',
   '/js/item-model.js',
   '/js/link-picker-model.js',
@@ -104,6 +106,7 @@ const ASSETS = [
   '/js/planner-link.js',
   '/js/portfolio-model.js',
   '/js/report-model.js',
+  '/js/review-model.js',
   '/js/roadmap-model.js',
   '/js/schema.js',
   '/js/store.js',
@@ -116,6 +119,7 @@ const ASSETS = [
   '/js/vendor/supabase-js-2.117.2.js',
   '/js/views/archive.js',
   '/js/views/bigtree.js',
+  '/js/views/board.js',
   '/js/views/brands.js',
   '/js/views/councils.js',
   '/js/views/item.js',

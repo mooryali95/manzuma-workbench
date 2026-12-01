@@ -28,6 +28,7 @@ import { openLinkPicker } from '../components/link-picker.js';
 import { linkIndex, searchLinks, recentLinks, rememberLink, openCounts } from '../link-picker-model.js';
 import { duePatch, spanOf, addDays } from '../task-timeline-model.js';
 import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
+import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
 const SRC_F = { ...SRC, decision: 'قرار' };   /* v6.24: فلتر المصدر يشمل تكليفات القرارات */
@@ -120,6 +121,26 @@ function taskRow(store, t, { brief = false } = {}) {
 
 /* ─── الرسم ───────────────────────────────────────────────────── */
 /* v6.24: صف تكليف ناتج عن قرار؛ يُنجز من هنا ويفتح مبادرته */
+/* v6.56: بطاقة «تحتاج مراجعة»: المسار الحالي + حتى ٣ بدائل بنقرة، وتأكيد ونقل */
+function reviewCard(store, t) {
+  const key = taskKey(t);
+  const N = store.hierarchy.nodes;
+  const alts = reviewAlts(t, k => N.has(k));
+  return `
+  <li class="tk-rv-card" data-id="${attr(t.id)}">
+    <div class="tk-title">${esc(t.title)}${t.source && SRC[t.source] && t.source !== 'manual' ? `<span class="tk-rv-src">${SRC[t.source]}</span>` : ''}</div>
+    <div class="tk-meta">${pathHtml(store, key)}</div>
+    ${alts.length ? `<div class="tk-rv-alts"><span class="tk-rv-lbl">أو:</span>${alts.map(a => {
+      const n = N.get(a.key);
+      return `<button type="button" class="tk-alt" data-rv-alt="${attr(t.id)}" data-key="${attr(a.key)}">${LEVEL[n.kind]?.icon || ''} ${esc(nodeLabel(n))}</button>`;
+    }).join('')}</div>` : ''}
+    <div class="tk-rv-acts">
+      ${key && N.has(key) ? `<button type="button" class="btn sm primary" data-rv-ok="${attr(t.id)}">✓ تأكيد الربط الحالي</button>` : ''}
+      <button type="button" class="btn sm" data-move="${attr(t.id)}"${key ? ` data-cur="${attr(key)}"` : ''}>📍 نقل…</button>
+    </div>
+  </li>`;
+}
+
 function actionRow(store, a) {
   const d = { action: a.title, action_due: a.due_date, action_done_at: null };
   const late = a.due_date && a.due_date < todayISO();
@@ -164,6 +185,8 @@ export function renderTasks(root, store, router, params = {}) {
   const g = groupTasks(all.filter(t => !freshIds.has(String(t.id))));
   const scopeNode = scopeKey ? H.nodes.get(scopeKey) : null;
   const isTl = ui.view === 'timeline';   /* v6.44 */
+  /* v6.56: «تحتاج مراجعة»، بلا ما يظهر في «منذ آخر زيارة» */
+  const review = reviewQueue(all.filter(t => !freshIds.has(String(t.id))));
 
   const section = (title, list, cls = '') => list.length ? `
     <section class="tk-group ${cls}"><h3 class="tk-gh">${title}<span class="tk-count">${list.length}</span></h3>
@@ -219,6 +242,11 @@ export function renderTasks(root, store, router, params = {}) {
       </header>
       <ul class="tk-list">${[...brief.low, ...brief.inbox, ...brief.sure].map(t => taskRow(store, t, { brief: true })).join('')}</ul>
     </section>` : (!scopeKey ? '<p class="tk-allclear">✓ لا جديد منذ آخر زيارة، وكل الروابط مؤكدة.</p>' : '')}
+
+    ${review.length ? `
+    <section class="tk-group tk-review" id="tk-review"><h3 class="tk-gh">تحتاج مراجعة<span class="tk-count">${review.length}</span>
+      <span class="tk-sub-inline">ربط غير مؤكد أو ملتقطة بلا جهة · نقرة واحدة تصحّحه</span></h3>
+      <ul class="tk-rv-list">${review.map(t => reviewCard(store, t)).join('')}</ul></section>` : ''}
 
     ${acts.length ? `
     <section class="tk-group tk-acts" id="tk-acts"><h3 class="tk-gh">تكليفات القرارات<span class="tk-count">${acts.length}</span>
@@ -408,6 +436,19 @@ function bind(root, store, router, params) {
   });
   root.querySelectorAll('[data-quick]').forEach(b => b.addEventListener('click', () =>
     moveTasks(store, router, [b.dataset.quick], b.dataset.key)));
+  /* v6.56: «تحتاج مراجعة» — البديل ينقل عبر moveTasks (سجل وتراجع)، والتأكيد بتراجع */
+  root.querySelectorAll('[data-rv-alt]').forEach(b => b.addEventListener('click', () =>
+    moveTasks(store, router, [b.dataset.rvAlt], b.dataset.key)));
+  root.querySelectorAll('[data-rv-ok]').forEach(b => b.addEventListener('click', async () => {
+    const t = store.tasks.find(x => String(x.id) === b.dataset.rvOk);
+    if (!t) return;
+    const before = { confidence: t.confidence, alts: t.alts, is_new: t.is_new };
+    try {
+      await store.taskUpdate(t.id, { confidence: 'confirmed', alts: null, is_new: false });
+      refresh();
+      undoBar('أُكّد الربط', async () => { await store.taskUpdate(t.id, before); refresh(); });
+    } catch (err) { toastFail('التأكيد', err); }
+  }));
   root.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () =>
     openLinkPicker(store, { title: b.dataset.cur ? 'انقل المهمة إلى' : 'اربط المهمة بـ', current: b.dataset.cur || null,
       onPick: (key) => moveTasks(store, router, [b.dataset.move], key) })));

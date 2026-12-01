@@ -45,7 +45,8 @@ export function renderBrands(root, store, router, params = {}) {
   const bTasks = b ? store.tasks.filter(t => !t.done && isUnder(H.nodes, taskKey(t), 'brand:' + b.id)) : [];
   const origin = b ? store.brandOrigin(b.id) : null;
   const originNode = origin ? H.nodes.get('item:' + origin.id) : null;
-  const conceptNode = originNode ? pathOf(H.nodes, originNode.key).find(x => x.kind === 'concept') : null;
+  /* v6.56: في المسطّح المفهوم مخفي خارج المسار ← من lineId */
+  const conceptNode = originNode ? (pathOf(H.nodes, originNode.key).find(x => x.kind === 'concept') || H.nodes.get('concept:' + originNode.lineId) || null) : null;
   const pctOf = (n) => { const pl = store.planOf(n.raw); return pl ? Math.round(Number(pl.overall_pct) || 0) : null; };
   const apps2 = apps.filter(n => n.key !== originNode?.key);
   const withEnt = apps2.filter(n => n.entityId);
@@ -56,7 +57,7 @@ export function renderBrands(root, store, router, params = {}) {
     const o = store.brandOrigin(x.id);
     const on = H.nodes.get('item:' + o?.id);
     const path = on ? pathOf(H.nodes, on.key) : [];
-    const concept = path.find(n => n.kind === 'concept'), pf = path.find(n => n.kind === 'portfolio');
+    const concept = path.find(n => n.kind === 'concept') || (on ? H.nodes.get('concept:' + on.lineId) : null), pf = path.find(n => n.kind === 'portfolio');
     const plan = x.planner_project_id ? store.planOf(x) : null;
     const pct = plan && Number.isFinite(Number(plan.overall_pct)) && plan.overall_pct !== null && plan.overall_pct !== '' ? Math.round(Number(plan.overall_pct)) : null;
     const h = HEALTH[plan?.health];
@@ -299,7 +300,8 @@ export function renderBrands(root, store, router, params = {}) {
     const entId = root.querySelector('#br-ent').value;
     const par = H.nodes.get(root.querySelector('#br-par').value);
     if (!entId) { toastFail('الإنشاء', { message: 'اختر الجهة أولاً' }); return; }
-    const conceptKey = par.kind === 'concept' ? par.key : pathOf(H.nodes, par.key).find(x => x.kind === 'concept')?.key;
+    const conceptKey = par.kind === 'concept' ? par.key
+      : (pathOf(H.nodes, par.key).find(x => x.kind === 'concept')?.key || (H.nodes.has('concept:' + par.lineId) ? 'concept:' + par.lineId : null));   /* v6.56 */
     const name = brandInitiativeName(b.name, entName(entId));
     try {
       const row = await store.actCreate('initiatives', {

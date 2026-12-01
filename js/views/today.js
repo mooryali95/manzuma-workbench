@@ -5,11 +5,16 @@
  *  - «ابدأ بهذا»: القرارات المعلّقة ثم المهام المتأخرة ثم مهام اليوم
  *  - حال كل مجلس بسطر، الأحوج للانتباه أولاً
  *  - تعريف قصير بالتطبيق للمستخدم الجديد (يُخفى بعد «فهمت»)
+ * v6.56: لوحة قرار بثلاثة أقسام: «ينتظر قرارك» ← «أين الاختناق» ← «من ينزلق»،
+ *        و«مهامي اليوم» قسم أصغر منفصل أسفلها لا يختلط بالقرارات.
  */
 
 import { applyStages } from '../orbit-config.js';
 import { buildOrbit, daysAr, planSignals } from '../orbit-model.js';
-import { buildToday, greeting, countAr, workHealth, decisionHref, healthHref } from '../today-model.js';
+import { buildToday, greeting, countAr, workHealth, decisionHref, healthHref,
+  pendingDecisions, bottlenecks, portfolioHealth, rankPortfolios, coverageText, portfolioHref } from '../today-model.js';
+import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
+import { finalStage } from '../orbit-config.js';
 import { openBrief } from '../components/brief.js';
 import { taskKey, pathOf, nodeLabel, todayISO } from '../tasks-model.js';
 import { toastFail } from '../components/toast.js';
@@ -42,7 +47,7 @@ function focusRow(store, f) {
     return `<li class="td-row">
       <span class="td-mark td-mark-decision" aria-hidden="true">◆</span>
       <a class="td-body" href="${attr(decisionHref(it))}">
-        <span class="td-title">${esc(it.decision)}</span>
+        <span class="td-title">${esc(it.decision)}${it.lateFlag ? ' <span class="td-flag">متأخرة عن خطتها</span>' : ''}</span>
         <span class="td-meta">${esc(it.name)}${it.council ? ` · ${esc(it.council.name_ar)}` : ''}</span>
       </a>
       <span class="td-when">${it.decisionDays ? 'منذ ' + esc(daysAr(it.decisionDays)) : 'اليوم'}</span>
@@ -95,8 +100,8 @@ function welcomeHtml() {
 }
 
 /* v6.39: شريط صحة الأعمال: ما يحتاج تدخلاً أولاً، وكل خانة تفتح الخطة الشاملة */
-function healthHtml(all, oneCouncil = true) {
-  const h = workHealth(all?.items || []);
+function healthHtml(all, oneCouncil = true, healthOf) {
+  const h = workHealth(all?.items || [], healthOf);
   if (!h.total) return '';
   /* v6.41: مع مجلس واحد تفتح كل خانة الخطة الشاملة مصفّاة بحالتها.
      v6.55: مع عدة مجالس تفتح المصفوفة لكل المجالس مصفّاة بالحالة بدل خطة شاملة بلا تصفية */
@@ -110,6 +115,43 @@ function healthHtml(all, oneCouncil = true) {
   </section>`;
 }
 
+/* v6.56: «أين الاختناق»: جملة العنق لكل مجلس، تظهر دائماً */
+function neckHtml(lines) {
+  if (!lines.length) return '';
+  return `<section class="td-sec" aria-labelledby="td-neck-h">
+    <h3 class="td-sh" id="td-neck-h">أين الاختناق <a class="td-sh-link" href="#orbit">المدار ←</a></h3>
+    <ul class="td-necks">${lines.map(l => `<li><a class="td-neck${l.days ? '' : ' calm'}" href="#orbit?c=${attr(l.id)}">
+      <span class="td-c-icon" aria-hidden="true">${esc(l.icon)}</span>
+      <span class="td-c-body"><span class="td-c-name">${esc(l.name)}</span><span class="td-c-facts">${esc(l.sentence)}</span></span>
+    </a></li>`).join('')}</ul>
+  </section>`;
+}
+
+/* v6.56: «من ينزلق»: أحوج خمس محافظ للانتباه بالصحة الموحدة */
+function slipHtml(store, all) {
+  if (!all?.items.length) return '';
+  const today = todayISO(), last = finalStage();
+  const rows = all.items.filter(it => it.stage !== last && it.portfolio)
+    .map(it => ({ portfolio: it.portfolio, council: it.council, health: healthOfItem(store, it.raw, today) }));
+  const top = rankPortfolios(portfolioHealth(rows));
+  return `<section class="td-sec" aria-labelledby="td-slip-h">
+    <h3 class="td-sh" id="td-slip-h">من ينزلق <a class="td-sh-link" href="#portfolios">كل المحافظ ←</a></h3>
+    ${top.length ? `<ul class="td-list">${top.map(p => {
+      const facts = [];
+      if (p.late) facts.push(`${p.late} ${HEALTH_LABEL.late}`);
+      if (p.at_risk) facts.push(`${p.at_risk} ${HEALTH_LABEL.at_risk}`);
+      return `<li class="td-row">
+        <span class="td-mark td-slip-${p.late ? 'bad' : p.at_risk ? 'warn' : 'muted'}" aria-hidden="true">●</span>
+        <a class="td-body" href="${attr(portfolioHref(p))}">
+          <span class="td-title">${esc(p.name)}</span>
+          <span class="td-meta">${esc([...facts, p.council?.name_ar].filter(Boolean).join(' · ') || 'لا تأخر')}</span>
+        </a>
+        <span class="td-when tnum" title="ما له خطة من الإجمالي">${esc(coverageText(p))}</span>
+      </li>`;
+    }).join('')}</ul>` : '<p class="td-clear">✓ كل المحافظ في مسارها وكلها بخطط.</p>'}
+  </section>`;
+}
+
 export function renderToday(root, store, router) {
   const isOwner = !store.auth || store.auth.isOwner;
   applyStages(store.full?.orbit_stages);
@@ -119,7 +161,14 @@ export function renderToday(root, store, router) {
     ? councils.map(c => ({ council: c, model: buildOrbit(store, { type: 'council', councilId: c.id }) }))
     : [];
   const m = buildToday({ tasks: store.tasksEnabled ? store.tasks : [], all, councils: perCouncil, isOwner });
-  const clear = !m.focus.length;
+  /* v6.56: القرارات كاملة بقسمها، والمهام الشخصية وحدها في «مهامي اليوم» */
+  /* v6.56: قاعدة تأخر واحدة في الصفحة: healthOfItem للخانات وعلم القرار و«من ينزلق» */
+  const todayStr = todayISO();
+  const healthOf = (it) => healthOfItem(store, it.raw, todayStr);
+  const decisions = isOwner && all ? pendingDecisions(all.decisions, healthOf) : [];
+  const tm = isOwner ? buildToday({ tasks: store.tasksEnabled ? store.tasks : [], isOwner: false }) : m;
+  const mine = tm.focus;
+  const necks = bottlenecks(perCouncil.length ? perCouncil : (all && councils[0] ? [{ council: councils[0], model: all }] : []));
 
   root.innerHTML = `
     <section class="td">
@@ -130,15 +179,25 @@ export function renderToday(root, store, router) {
         ${all?.items.length ? '<button class="btn td-brief" id="td-brief">📋 الموجز الأسبوعي</button>' : ''}
       </header>
 
-      ${healthHtml(all, councils.length <= 1)}
+      ${healthHtml(all, councils.length <= 1, healthOf)}
 
       ${welcomeDone() ? '' : welcomeHtml()}
 
-      <section class="td-sec" aria-labelledby="td-focus-h">
-        <h3 class="td-sh" id="td-focus-h">ابدأ بهذا</h3>
-        ${clear ? `<p class="td-clear">✓ لا قرارات معلّقة ولا مهام متأخرة.</p>`
-          : `<ul class="td-list">${m.focus.map(f => focusRow(store, f)).join('')}</ul>
-             ${m.more ? `<a class="td-more" href="#tasks">و${esc(countAr(m.more, ['بند آخر', 'بندان آخران', 'بنود أخرى']))} في مهامي ←</a>` : ''}`}
+      ${isOwner ? `<section class="td-sec td-decide" aria-labelledby="td-dec-h">
+        <h3 class="td-sh" id="td-dec-h">ينتظر قرارك</h3>
+        ${decisions.length ? `<ul class="td-list">${decisions.map(d => focusRow(store, { kind: 'decision', item: d })).join('')}</ul>`
+          : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
+      </section>` : ''}
+
+      ${neckHtml(necks)}
+
+      ${slipHtml(store, all)}
+
+      <section class="td-sec td-mine" aria-labelledby="td-focus-h">
+        <h3 class="td-sh" id="td-focus-h">مهامي اليوم <a class="td-sh-link" href="#tasks">مهامي ←</a></h3>
+        ${!mine.length ? `<p class="td-clear">✓ لا مهام متأخرة ولا مهام لليوم.</p>`
+          : `<ul class="td-list">${mine.map(f => focusRow(store, f)).join('')}</ul>
+             ${tm.more ? `<a class="td-more" href="#tasks">و${esc(countAr(tm.more, ['بند آخر', 'بندان آخران', 'بنود أخرى']))} في مهامي ←</a>` : ''}`}
       </section>
 
       ${m.councils.length ? `

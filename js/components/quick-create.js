@@ -27,6 +27,8 @@ const AR = { initiative: 'مبادرة', project: 'مشروع', product: 'منت
 export function openQuickCreate(store, router, opts = {}) {
   if (!store.canWrite || store.isProposer) { toastError('الإضافة للمحررين'); return; }
   if (!opts.level) return chooseLevel(store, router, opts);
+  /* v6.56: في وضع التسطيح تُنشأ المبادرة والمشروع بمحفظة وخط وبراند */
+  if (store.flat && (opts.level === 'initiative' || opts.level === 'project')) return flatForm(store, router, opts);
   return createForm(store, router, opts);
 }
 
@@ -41,12 +43,12 @@ function chooseLevel(store, router, opts) {
     <div class="modal-head"><h3 id="qc-t">＋ جديد</h3><button class="btn ghost" data-x aria-label="إغلاق">✕</button></div>
     <div class="modal-body">
       <p class="qc-lead">ماذا تضيف؟</p>
-      <div class="qc-grid">${CREATE_LEVELS.map(l => `
+      <div class="qc-grid">${CREATE_LEVELS.filter(l => !store.flat || l.key === 'initiative' || l.key === 'project').map(l => `
         <button type="button" class="qc-card" data-level="${l.key}">
           <span class="qc-ic" aria-hidden="true">${l.icon}</span>
           <b>${l.ar}</b><small>${esc(l.hint)}</small>
         </button>`).join('')}</div>
-      <p class="qc-path" aria-hidden="true">💡 مفهوم ← 📦 منتج ← 🚀 مبادرة أو 🏗 مشروع</p>
+      <p class="qc-path" aria-hidden="true">${store.flat ? '▤ محفظة ← 🚀 مبادرة أو 🏗 مشروع' : '💡 مفهوم ← 📦 منتج ← 🚀 مبادرة أو 🏗 مشروع'}</p>
     </div>`;
   const close = () => { bd.remove(); m.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -140,5 +142,70 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
         return false;
       }
     }
+  });
+}
+
+/* ─── v6.56 «التسطيح»: المحفظة إلزامية، والخط والبراند وسمان اختياريان ───
+   opts.parentId: محفظة مختارة مسبقاً؛ opts.lineId: خط مختار مسبقاً */
+function flatForm(store, router, { level, parentId = '', lineId = '' }) {
+  const L = CREATE_LEVELS.find(l => l.key === level);
+  const state = store.state;
+  const pfs = (state.portfolios || []).filter(p => p.is_active !== false);
+  if (!pfs.length) { toastError('أضف محفظة أولاً'); return; }
+  const lines = (state.concepts || []).filter(c => c.is_active !== false && !c.archived_at && !c.is_default_line);
+  /* v6.56: الخطوط تُصفّى بالمحفظة المختارة (وما لا محفظة له يصلح لكل محفظة)، وتُحدَّث عند تغيير المحفظة */
+  const linesOf = (pf) => lines.filter(c => !pf || c.portfolio_id == null || String(c.portfolio_id) === String(pf));
+  const lineOptions = (pf) => [{ value: '', label: '— بلا خط —' }, ...linesOf(pf).map(c => ({ value: c.id, label: c.name }))];
+  const brands = store.brandsEnabled ? store.brands : [];
+  const wf = workFields(store, '', { client_status: level === 'project' ? 'contracted' : 'prospect' }).filter(f => f.name !== '_product');
+  const pf0 = parentId || (pfs.length === 1 ? pfs[0].id : '');
+  const fields = [
+    { name: 'name', label: `اسم ${L.ar}`, required: true, placeholder: 'مثل: أيتام كوسوفو' },
+    { name: '_pf', label: 'المحفظة', type: 'select', required: true, value: pf0,
+      options: [{ value: '', label: 'اختر المحفظة…' }, ...pfs.map(p => ({ value: p.id, label: p.name_ar }))] },
+    { name: '_line', label: 'الخط (اختياري)', type: 'select', value: lineId, options: lineOptions(pf0) },
+    ...(brands.length ? [{ name: '_brand', label: 'البراند (اختياري)', type: 'select', value: '',
+      options: [{ value: '', label: '— بلا براند —' }, ...brands.map(b => ({ value: b.id, label: b.name }))] }] : []),
+    ...wf,
+    { name: 'owner', label: 'المسؤول (اختياري)' },
+    { name: 'description', label: 'الوصف (اختياري)', type: 'textarea' }
+  ];
+  openForm({
+    title: `${L.icon} ${L.ar} جديد${level === 'initiative' ? 'ة' : ''}`,
+    confirmLabel: 'إضافة وفتح صفحته',
+    fields,
+    confirm: async (data) => {
+      const name = String(data.name || '').trim();
+      if (!name) return false;
+      if (!data._pf) { toastError('اختر المحفظة'); return false; }
+      try {
+        const work = await readWork(store, data, level);
+        if (!work) return false;
+        const row = await store.createFlatWork(work.kind, { portfolioId: data._pf, lineId: data._line || null, brandId: data._brand || null,
+          name, owner: data.owner || null, description: data.description || null, ...work.patch });
+        if (!row) return;   /* اقتراح أُرسل للمالك */
+        await store.logAudit({ action: `${level}_create`, entity_type: level, entity_id: String(row.id),
+          summary_ar: `إضافة ${L.ar}: «${name}»` });
+        toastSuccess(`أُضيف ${L.ar}: ${name}`);
+        router.navigate('item', { id: row.id });
+      } catch (e) {
+        if (e?.message === 'PROPOSAL_SUBMITTED') return;
+        toastError('تعذّرت الإضافة: ' + (e.message || e));
+        return false;
+      }
+    }
+  });
+  /* v6.56: تحديث خيارات الخط عند تغيير المحفظة، مع إبقاء الخط المختار إن بقي صالحاً */
+  const pfSel = document.querySelector('#modal-body select[data-name="_pf"]');
+  const lineSel = document.querySelector('#modal-body select[data-name="_line"]');
+  pfSel?.addEventListener('change', () => {
+    if (!lineSel) return;
+    const keep = lineSel.value;
+    lineSel.replaceChildren(...lineOptions(pfSel.value).map(o => {
+      const op = document.createElement('option');
+      op.value = o.value; op.textContent = o.label;
+      return op;
+    }));
+    lineSel.value = linesOf(pfSel.value).some(c => String(c.id) === String(keep)) ? keep : '';
   });
 }

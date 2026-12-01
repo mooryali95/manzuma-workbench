@@ -212,10 +212,10 @@ export function deletePortfolio(store, pf, done) {
   const st = store.state;
   /* من الكل لا من المعروض: المفاهيم المؤرشفة تُنقل أيضاً كي لا تبقى معلّقة بمحفظة محذوفة */
   const all = store.full || st;
-  const c = portfolioContents(all, pf.id);
+  const c = portfolioContents(all, pf.id, { flat: store.flat });
   const isGrowth = growthPortfolio(st.portfolios)?.id === pf.id;
   const run = async (target) => {
-    const steps = deletionPlan(all, pf.id, target, { councilId: store.councilsEnabled ? (pf.council_id || store.councilId) : null });
+    const steps = deletionPlan(all, pf.id, target, { flat: store.flat, councilId: store.councilsEnabled ? (pf.council_id || store.councilId) : null });
     for (const x of steps) await store.actUpdate(x.table, x.id, x.patch);
     await store.actRemove('portfolios', pf.id);
     const dest = target ? (st.portfolios || []).find(p => p.id === target)?.name_ar : 'غير مصنف';

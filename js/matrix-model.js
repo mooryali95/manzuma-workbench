@@ -15,6 +15,7 @@
  */
 
 import { normalizeAr } from './tasks-match.js';
+import { itemHealth, healthInputs } from './health-model.js';
 
 export const OTHER = '__other__';
 const DAY = 86400000;
@@ -118,7 +119,11 @@ export function buildMatrix(rows, { today, maxCols = 7 } = {}) {
     }
     const all = mergeCells(r.streams, today);
     return { key: r.key, label: r.label, sub: r.sub, hasPlan: !!r.plan, adhoc: r.adhoc || 0, cells,
-             overall: r.plan ? all.status : 'none', pct: all.pct, late: all.late, ref: r.ref };
+             overall: r.plan ? all.status : 'none', pct: all.pct, late: all.late, ref: r.ref,
+             /* v6.56: حكم العنصر الموحّد (health-model) — يتفق مع الخطة الشاملة والفلتر؛ ألوان الخلايا تبقى للمسارات.
+                الصف قد يحمل summary (ملخص المخطِّط) وphases (المراحل اليدوية) ليطابق المسارين الآخرين */
+             /* v6.56: يُفضَّل حكم الصف المُمرَّر (healthOfItem في العرض) على إعادة الحساب */
+             health: r.health || itemHealth(healthInputs({ hasPlan: !!r.plan, data: r.plan, summary: r.summary || null, phases: r.phases || [], today })) };
   });
 
   /* اختناق العمود: نسبة الصفوف المتعثرة بين الصفوف التي تملك هذا المسار */
