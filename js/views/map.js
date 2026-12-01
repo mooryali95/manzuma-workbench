@@ -21,6 +21,7 @@ import { itemStatus } from '../filters.js';
 import { CLIENT_STATUS } from '../hierarchy-model.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { riyadhToday } from '../dates.js';
 
 const LAST = 'wb_map_key';
 const ST = { late: 'متأخر', plan: 'بخطة', noplan: 'بلا خطة' };
@@ -148,7 +149,7 @@ function planSection(store, H, node, canWrite) {
   if (!node) return '';
   const cov = planCoverage(H, node.key);
   if (!cov.works && !cov.products) return '';
-  const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);   /* توقيت الرياض كما في الخطة الشاملة */
+  const today = riyadhToday();   /* v6.58 (D-03): يوم الرياض من dates.js */
   const council = node.level === 'council' ? node : councilOf(H, node.key);
   const state = council && store.scopeFor ? store.scopeFor(council.id) : (store.full || store.state);
   const rm = buildRoadmap(state, { planOf: (i) => store.planOf(i), planDataOf: (i) => store.planDataOf(i),

@@ -9,6 +9,7 @@
  */
 
 import { matchText } from './tasks-match.js';
+import { riyadhToday } from './dates.js';
 
 export const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 export const KIND_OF = { products: 'product', initiatives: 'initiative', projects: 'project' };
@@ -180,9 +181,9 @@ export function matchNodes(text, hierarchy) {
 }
 
 /* ─── المهام: تصنيف الموجز والقوائم ─────────────────────────────── */
+/* v6.58 (D-03): يوم الرياض لا يوم الجهاز — مصدر واحد هو riyadhToday في dates.js */
 export function todayISO(now = Date.now()) {
-  const d = new Date(now);
-  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  return riyadhToday(now);
 }
 
 export function briefOf(tasks) {

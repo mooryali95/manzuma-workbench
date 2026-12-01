@@ -22,6 +22,7 @@ import { openMeeting } from '../components/meeting-mode.js';
 import { openBrief } from '../components/brief.js';
 import { orbitPredicate, getFilter, saveFilter, activeCount as fpActive } from '../filter-model.js';
 import { dualDate } from '../dates.js';
+import { count, verb } from '../ar.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -110,7 +111,7 @@ export function renderOrbit(root, store, router, params = {}) {
         <section class="ob-list">
           <h3>الأطول وقوفاً</h3>
           ${m.longest.length ? m.longest.map(i => rowHtml(i, 'days', level)).join('')
-            : '<p class="ob-none">لا مبادرات مفتوحة</p>'}
+            : '<p class="ob-none">لا أعمال مفتوحة</p>'}
         </section>
         ${fu ? `<section class="ob-list" id="ob-actions">
           <h3>تكليفات قيد المتابعة <span class="ob-count tnum${fu.overdue ? ' warn' : ''}">${fu.open.length}</span></h3>
@@ -200,8 +201,8 @@ function mountFilters(root, store, router, all, m, level) {
   ].filter(f => f.count || obFilter.flags[f.key]);
   bindFilterBar(root, curF, nav, {
     id: 'orbit', state: obFilter, groups, flags,
-    search: { placeholder: 'ابحث باسم المبادرة أو القرار…' },
-    count: m.items.length, total: all.items.length, noun: 'مبادرة',
+    search: { placeholder: 'ابحث باسم العمل أو القرار…' },
+    count: m.items.length, total: all.items.length, noun: 'عملاً',
     onChange: (st) => { obFilter.q = st.q; obFilter.sets = st.sets; obFilter.flags = st.flags; saveFilter('orbit', obFilter); }
   });
 }
@@ -327,7 +328,7 @@ function dialSvg(m, isOwner) {
       const [x, y] = polar(rIn + rW * (row + 0.5) / rows, a1 + (a2 - a1) * (col + 0.5) / inRow);
       const iso = isolated && isolated !== m.sectors[si]?.id ? ' dim' : '';
       parts.push(`<g class="ob-cluster${iso}" data-cluster="${escapeAttr(k)}" tabindex="0" role="button"
-        aria-label="${rest.length} مبادرات أخرى، اعرضها" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
+        aria-label="${count(rest.length, ['عمل آخر', 'عملان آخران', 'أعمال أخرى', 'عملاً آخر'], { oneLabel: false })}، ${verb(rest.length, ['اعرضه', 'اعرضهما', 'اعرضها'])}" transform="translate(${x.toFixed(1)} ${y.toFixed(1)})">
         <rect x="-15" y="-9" width="30" height="18" rx="9"/><text text-anchor="middle" dy="4">+${rest.length}</text></g>`);
     }
     list.forEach((it, j) => {
@@ -362,7 +363,7 @@ function sectorColor(m, it) { return m.sectors.find(s => s.id === it.sector)?.co
 export function stageLabel(k) { return ORBIT.stages.find(s => s.key === k)?.label || k; }
 function dotA11y(it) {
   if (it.decision) return `ينتظر قراراً منذ ${daysAr(it.decisionDays)}`;
-  return `${stageLabel(it.stage)}${it.estimated ? ' (مقدّرة)' : ''}، واقفة ${daysAr(it.days)}، أهمية ${ORBIT.importance[it.importance]}${it.criticalLate ? `، ${it.criticalLate} مهام حرجة متأخرة` : ''}`;
+  return `${stageLabel(it.stage)}${it.estimated ? ' (مقدّرة)' : ''}، واقف ${daysAr(it.days)}، أهمية ${ORBIT.importance[it.importance]}${it.criticalLate ? `، ${count(it.criticalLate, ['مهمة حرجة متأخرة', 'مهمتان حرجتان متأخرتان', 'مهام حرجة متأخرة', 'مهمة حرجة متأخرة'], { oneLabel: false })}` : ''}`;
 }
 const trim = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 
@@ -387,7 +388,7 @@ function kpisHtml(all, m, canEdit) {
   const est = all.items.filter(i => i.estimated).length;
   const k = (n, label, tone = '', act = '') => `<div class="ob-kpi ${tone}"${act}><b class="tnum">${n}</b><span>${label}</span></div>`;
   return `<div class="ob-kpis">
-    ${k(m.filtered ? `${m.items.length}<small>/${all.items.length}</small>` : all.items.length, 'مبادرة')}
+    ${k(m.filtered ? `${m.items.length}<small>/${all.items.length}</small>` : all.items.length, all.items.length === 1 ? 'عمل' : all.items.length === 2 ? 'عملان' : all.items.length <= 10 ? 'أعمال' : 'عملاً')}
     ${k(m.decisions.length, 'ينتظر قراراً', m.decisions.length ? 'decision' : '')}
     ${k(m.late, 'متأخرة عن خطتها', m.late ? 'danger' : '')}
     ${k(all.overWip.length, 'تجاوز حدّ العمل', all.overWip.length ? 'danger' : '')}
@@ -426,9 +427,9 @@ function openClassifier(items, store, refresh) {
   const bg = document.createElement('div');
   bg.className = 'ob-card-bg';
   bg.innerHTML = `<article class="ob-card ob-classify" role="dialog" aria-modal="true" aria-label="تصنيف المحطات">
-    <header><div><p class="ob-card-path">${list.length} مبادرة محطتها مقدّرة من المراحل والخطة</p><h3>صنّف المحطات</h3></div>
+    <header><div><p class="ob-card-path">${count(list.length, 'work')} ${verb(list.length, ['محطته مقدّرة', 'محطتاهما مقدّرتان', 'محطاتها مقدّرة'])} من المراحل والخطة</p><h3>صنّف المحطات</h3></div>
       <button class="btn-icon" data-close aria-label="إغلاق">✕</button></header>
-    <p class="ob-hint">التقدير يضع أغلب المبادرات في المحطة الأولى. اختر المحطة الفعلية لكل مبادرة، أو اضبطها للكل ثم عدّل الاستثناءات.</p>
+    <p class="ob-hint">التقدير يضع أغلب الأعمال في المحطة الأولى. اختر المحطة الفعلية لكل عمل، أو اضبطها للكل ثم عدّل الاستثناءات.</p>
     <label class="ob-cl-all">للكل: <select data-all><option value="">اختر…</option>${opts('')}</select></label>
     <ul class="ob-cl-list">${list.map(i => `<li>
       <span class="ob-cl-name"><b>${escapeText(i.name)}</b><small>${escapeText([i.council?.name_ar, i.portfolio?.name_ar].filter(Boolean).join(' ‹ '))}</small></span>
@@ -451,11 +452,12 @@ function openClassifier(items, store, refresh) {
       for (const sel of bg.querySelectorAll('[data-cl]')) {
         const it = list.find(x => x.id === sel.dataset.cl);
         note.textContent = `جارٍ الحفظ ${++done} من ${list.length}…`;
-        await store.actUpdate(it.tb, it.raw.id, { orbit_stage: sel.value }, `تصنيف محطة «${it.name}»`);
+        /* v6.58 (NL-02): بدء عدّاد الوقوف مع كل تسجيل محطة، في الرقعة نفسها (يغطي LocalAdapter أيضاً) */
+        await store.actUpdate(it.tb, it.raw.id, stagePatch(sel.value), `تصنيف محطة «${it.name}»`);
       }
       store.logAudit?.({ action: 'orbit_classify', entity_type: 'orbit',
-        summary_ar: `تصنيف محطات ${list.length} مبادرة دفعة واحدة` }).catch?.(() => {});
-      toastSuccess(`سُجّلت محطات ${list.length} مبادرة`);
+        summary_ar: `تصنيف محطات ${count(list.length, 'work')} دفعة واحدة` }).catch?.(() => {});
+      toastSuccess(`سُجّلت محطات ${count(list.length, 'work')}`);
       close(); refresh();
     } catch (err) {
       btn.disabled = false; note.textContent = '';
@@ -485,7 +487,7 @@ function rowHtml(it, mode, level) {
 }
 
 function emptyHtml() {
-  return `<div class="ob-empty"><div class="icon">🪐</div><div class="title">لا مبادرات هنا بعد</div>
+  return `<div class="ob-empty"><div class="icon">🪐</div><div class="title">لا أعمال هنا بعد</div>
     <div class="desc">أضف مشاريع أو مبادرات من صفحة المحافظ لتظهر في المدار.</div></div>`;
 }
 
@@ -538,6 +540,9 @@ function animateIn(root) {
     d.classList.add('placed');
   })));
 }
+
+/* v6.58 (NL-02): كل كتابة للمحطة تحمل وقت الانتقال */
+export const stagePatch = (stage, now = Date.now()) => ({ orbit_stage: stage, orbit_stage_at: new Date(now).toISOString() });
 
 /* ─── بطاقة المبادرة ─── */
 function openCard(it, store, router, refresh) {
@@ -634,7 +639,9 @@ function openCard(it, store, router, refresh) {
     };
     if (store.ownersEnabled) patch.orbit_owner = String(f.get('orbit_owner') || '').trim().slice(0, 80) || null;
     const st = f.get('orbit_stage');
-    if (st) patch.orbit_stage = st;
+    /* v6.58 (NL-02): تغيّر المحطة يعيّن orbit_stage_at = الآن في الرقعة نفسها */
+    if (st && st !== it.raw?.orbit_stage) Object.assign(patch, stagePatch(st));
+    else if (st) patch.orbit_stage = st;
     try {
       await store.actUpdate(it.tb, it.raw.id, patch, `تحديث المدار: «${it.name}»`);
       /* v6.7: سجل القرارات — كل طلب قرار وكل حسم يُحفظ في سجل التغييرات */

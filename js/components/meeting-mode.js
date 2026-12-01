@@ -6,6 +6,7 @@
  */
 
 import { ORBIT } from '../orbit-config.js';
+import { count } from '../ar.js';   /* v6.58 (L-04، L-09): العدّ بصيغه، و«أطول وقوف» = neck.max */
 import { meetingSlides, verdict, daysAr, planBand } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { dualDate } from '../dates.js';
@@ -59,7 +60,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
         <h1>${escapeText(title)}</h1>
         <p class="mt-verdict">${escapeText(verdict(m, isOwner))}</p>
         <div class="mt-kpis">
-          ${kpi('مبادرة', m.items.length)}
+          ${kpi(m.items.length === 1 ? 'عمل' : m.items.length === 2 ? 'عملان' : m.items.length >= 3 && m.items.length <= 10 ? 'أعمال' : 'عملاً', m.items.length)}
           ${kpi(isOwner ? 'ينتظر قرارك' : 'ينتظر قراراً', m.decisions.length, m.decisions.length ? 'decision' : '')}
           ${kpi('متأخرة عن خطتها', m.late, m.late ? 'late' : '')}
           ${kpi('تجاوز حدّ العمل', m.overWip.length, m.overWip.length ? 'late' : '')}
@@ -68,7 +69,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
     if (sl.kind === 'follow') {
       const acts = followUp();
       return `<div class="mt-sector">
-        <header><h2>متابعة تكليفات الاجتماعات السابقة</h2><span class="mt-sub">${acts.length} مفتوح، الأقرب موعداً أولاً</span></header>
+        <header><h2>متابعة تكليفات الاجتماعات السابقة</h2><span class="mt-sub">${count(acts.length, ['تكليف مفتوح', 'تكليفان مفتوحان', 'تكليفات مفتوحة', 'تكليفاً مفتوحاً'], { oneLabel: false })}، الأقرب موعداً أولاً</span></header>
         <div class="mt-list wide">${acts.map(a => `
           <button class="mt-row" data-item="${escapeAttr(a.item_id)}">
             <span class="mt-row-name">${escapeText(a.action)}</span>
@@ -81,11 +82,11 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
         <header><h2>محضر الاجتماع</h2><span class="mt-sub">${mn.count ? `${mn.count} قرار سُجّل في هذا الاجتماع` : 'لم يُسجَّل قرار بعد'}</span></header>
         ${mn.count ? `<pre class="mt-minutes">${escapeText(mn.text)}</pre>
           <p><button class="btn primary" data-copy>📋 نسخ المحضر</button></p>`
-          : '<p class="mt-empty">افتح أي مبادرة من شريحة القرارات واضغط «اتخاذ القرار» ليُسجَّل هنا.</p>'}</div>`;
+          : '<p class="mt-empty">افتح أي عمل من شريحة القرارات واضغط «اتخاذ القرار» ليُسجَّل هنا.</p>'}</div>`;
     }
     if (sl.kind === 'decisions') {
       return `<div class="mt-sector">
-        <header><h2>القرارات المطلوبة في هذا الاجتماع</h2><span class="mt-sub">${m.decisions.length ? `${m.decisions.length} قرار، الأقدم أولاً` : ''}</span></header>
+        <header><h2>القرارات المطلوبة في هذا الاجتماع</h2><span class="mt-sub">${m.decisions.length ? `${count(m.decisions.length, 'decision')}، الأقدم أولاً` : ''}</span></header>
         ${m.decisions.length ? `<div class="mt-list wide">${m.decisions.map(it => itemRow(it,
           `<em>${escapeText(it.decision)}</em> · ${escapeText(it.council?.name_ar || '')} · <b>${daysAr(it.decisionDays)}</b>`)).join('')}</div>`
           : '<p class="mt-empty">لا قرارات معلّقة ✓</p>'}</div>`;
@@ -93,7 +94,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
     const s = sl.s;
     return `<div class="mt-sector" style="--c:${escapeAttr(s.sector.color)}">
       <header><h2>${escapeText(`${s.sector.icon} ${s.sector.name}`)}</h2>
-        <span class="mt-sub">${s.neck && s.neck.days ? `العنق في «${escapeText(stageLabel(s.neck.stage))}» بمجموع وقوف ${daysAr(s.neck.days)}` : (s.total ? 'لا اختناق ظاهر' : 'لا مبادرات بعد')}</span></header>
+        <span class="mt-sub">${s.neck && s.neck.max ? `العنق في «${escapeText(stageLabel(s.neck.stage))}»: أطول وقوف ${daysAr(s.neck.max)}` : (s.total ? 'لا اختناق ظاهر' : 'لا أعمال بعد')}</span></header>
       <div class="mt-kpis">
         ${kpi('مفتوحة من حدّ ' + s.sector.wip, s.open, s.overWip ? 'late' : '')}
         ${kpi('قرارات منتظرة', s.decisions.length, s.decisions.length ? 'decision' : '')}

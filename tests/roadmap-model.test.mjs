@@ -146,3 +146,12 @@ test('جاهزية المنتج (v6.51): صف أول تحت المنتج الم�
   assert.equal(r.counts.works, 4, 'الجاهزية ليست عملاً');
   assert.equal(buildRoadmap(S, { ...opts, portfolioId: 'pf' }).tree[0].children[0].hasReadiness, false);
 });
+
+test('D-05 (v6.58): المخطط بمقامه الخاص، وما لا مخطط له لا يُعدّ مخططاً بقيمة فعليه', () => {
+  const S3 = { concepts: [{ id: 'c', name: 'م', portfolio_id: 'pf' }],
+    products: [{ id: 'p', parent_id: 'c', name: 'م · ر', planner_project_id: 'R' }], projects: [], initiatives: [] };
+  const R = { tasks: [{ name: 'تجهيز', start: '2026-06-01', finish: '2026-08-31', percent: 80, duration: 60 }] };
+  const p = buildRoadmap(S3, { planDataOf: () => R, today: '2026-10-15' }).tree[0].children[0];
+  assert.equal(p.actual, 80);
+  assert.equal(p.planned, null, 'صف الجاهزية بلا مخطط فلا يُخترع للمنتج');
+});

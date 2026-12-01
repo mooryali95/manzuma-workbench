@@ -12,9 +12,11 @@ import { getFilter, saveFilter, textMatch } from '../filter-model.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { offerUndoEdit, offerUndoDelete } from '../components/undo.js';
-import { countsForConcept, projectProgress, projectStatus, uid } from '../models.js';
+import { countsForConcept, projectStatus, uid } from '../models.js';
+import { count as arN } from '../ar.js';
 import { escapeText } from '../utils.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
+import { rollupProgress, portfolioWorks, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
   linkAuditEntry, linkBadgeHtml
@@ -81,7 +83,7 @@ export function renderPortfolioDetail(root, store, router, params) {
   header.dataset.pf = pf.id;
 
   const concepts = pfId === UNCAT ? store.conceptsUnassigned() : store.conceptsInPortfolio(pfId);
-  const stats = computePortfolioStats(store, concepts);
+  const stats = computePortfolioStats(store, concepts, pfId === UNCAT ? null : pfId);
 
   header.innerHTML = `
     <div>
@@ -93,7 +95,7 @@ export function renderPortfolioDetail(root, store, router, params) {
       ${kpiSmall('المنتجات', stats.products)}
       ${kpiSmall('المبادرات', stats.initiatives)}
       ${kpiSmall('المشاريع', stats.projects)}
-      ${kpiSmall('متوسط الإنجاز', stats.avgProgress + '%')}
+      ${kpiSmall(`متوسط الإنجاز · ${coverageText(stats.coverage)}`, stats.avgProgress)}
     </div>
   `;
   root.appendChild(header);
@@ -447,7 +449,7 @@ export function deleteItem(store, router, item) {
     .filter(w => w.is_active !== false && String(w.parent_item_id) === String(item.id)).map(w => ({ ...w, _tb: tb }))) : [];
   confirmDialog({
     title: `حذف «${item.name}»`,
-    message: `${works.length ? `يُحذف معه ${works.length === 1 ? 'عمل واحد تحته' : `${works.length} أعمال تحته`}: ${works.slice(0, 5).map(w => w.name).join('، ')}${works.length > 5 ? '…' : ''}.\n` : ''}${store.trashNote}`,
+    message: `${works.length ? `يُحذف معه ${arN(works.length, 'work')} تحته: ${works.slice(0, 5).map(w => w.name).join('، ')}${works.length > 5 ? '…' : ''}.\n` : ''}${store.trashNote}`,
     danger: true,
     confirmLabel: works.length ? 'حذف المنتج وأعماله' : 'حذف',
     onConfirm: async () => {
@@ -471,21 +473,18 @@ function kpiSmall(label, value) {
     <div class="kpi-value" style="font-size:18px;">${escapeText(value)}</div>
   </div>`;
 }
-function computePortfolioStats(store, concepts) {
+function computePortfolioStats(store, concepts, pfId = null) {
   const ids = new Set(concepts.map(c => String(c.id)));
   const products = (store.state.products || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
   const initiatives = (store.state.initiatives || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
   const projects = (store.state.projects || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
 
-  let total = 0, count = 0;
-  for (const proj of projects) {
-    const p = projectProgress(store, proj.id);
-    if (p > 0) { total += p; count++; }
-  }
+  /* v6.58 (L-02/L-13): progressOf الموحّدة على أعمال المحفظة الفعلية (كما في الشجرة والمجالس)، مع التغطية */
+  const roll = rollupProgress(portfolioWorks(store, pfId, concepts), storeCtx(store));
   return {
     products: products.length,
     initiatives: initiatives.length,
     projects: projects.length,
-    avgProgress: count ? Math.round(total / count) : 0
+    avgProgress: pctText(roll), pct: roll.pct, coverage: roll.coverage
   };
 }

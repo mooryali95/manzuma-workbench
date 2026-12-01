@@ -32,7 +32,11 @@ test('ملخص المحتوى بالعربية', () => {
   assert.equal(contentsSummary(portfolioContents(state, 'pf_a')), 'مفهومان · منتجان · مبادرة واحدة · عنصر مُسند إليها');
   assert.equal(contentsSummary(portfolioContents(state, 'pf_b')), 'مفهوم واحد · مبادرة واحدة');
   /* v6.56: في وضع التسطيح فقط يُعدّ i2 في محفظة تجاوزه وحدها */
-  assert.equal(contentsSummary(portfolioContents(state, 'pf_b', { flat: true })), 'مفهوم واحد');
+  /* v6.58: وضع التسطيح يسمّي المفهوم «خطاً»، والخط الافتراضي المخفي لا يُعدّ */
+  assert.equal(contentsSummary(portfolioContents(state, 'pf_b', { flat: true })), 'خط واحد');
+  const st2 = { ...state, concepts: [...state.concepts, { id: 'dl', portfolio_id: 'pf_b', is_default_line: true }] };
+  assert.equal(contentsSummary(portfolioContents(st2, 'pf_b', { flat: true })), 'خط واحد');
+  assert.equal(portfolioContents(st2, 'pf_b').concepts.length, 2);   /* يبقى لتنقله خطة الحذف */
 });
 
 test('خطة الحذف تنقل المفاهيم وتعيد العناصر المُسندة، ولا تحذف شيئاً منها', () => {

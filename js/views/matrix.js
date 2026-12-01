@@ -8,8 +8,12 @@
  * قراءة الصف: أين يقف هذا العنصر. قراءة العمود: أين يختنق المجلس.
  */
 
-import { buildMatrix, matrixVerdict, cellTasks, arCount, OTHER } from '../matrix-model.js';
-import { pathOf, nodeLabel, isUnder, taskKey, todayISO, LEVEL } from '../tasks-model.js';
+import { buildMatrix, matrixVerdict, cellTasks, OTHER } from '../matrix-model.js';
+import { pathOf, nodeLabel, isUnder, taskKey, LEVEL } from '../tasks-model.js';
+import { riyadhToday as todayISO } from '../dates.js';   /* v6.58: يوم الرياض لا يوم الجهاز */
+import { progressOf, rollupProgress, storeCtx, coverageText } from '../progress-model.js';   /* v6.58 RC-01 */
+import { buildOrbit } from '../orbit-model.js';
+import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { itemGearHtml, runItemAction } from '../components/item-gear.js';
 import { wireGears } from '../components/gear.js';
@@ -19,7 +23,19 @@ import { healthOfItem, HEALTH_LABEL } from '../health-model.js';   /* v6.56: ح�
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق التنقل داخل المصفوفة */
 
 const plans = { cache: new Map(), busy: null };
-const ST_LABEL = { red: 'متعثر', amber: 'تأخر بسيط', green: 'يسير', done: 'اكتمل', idle: 'لم يبدأ' };
+const ST_LABEL = { red: 'متعثر', amber: 'تأخر بسيط', late_start: 'تأخر البدء', green: 'يسير', done: 'اكتمل', idle: 'لم يبدأ' };
+/* v6.58 (D-10): «تأخر البدء» يُلوَّن كالتأخر البسيط (لا لون جديد) */
+const stClass = (st) => st === 'late_start' ? 'amber' : st;
+
+/* v6.58 (L-03): القطاعات المتجاوزة لحد العمل (WIP) من المدار، لحكم المصفوفة */
+function overWip(store, councilId = null) {
+  try {
+    /* v6.58 (PMO-3): في نطاق المجلس تُضاف قطاعات المحافظ بحدّها الخاص (wip_limit) */
+    const all = buildOrbit(store, { type: 'all' }).sectors.filter(sc => sc.open > sc.wip && (!councilId || String(sc.id) === String(councilId)));
+    if (!councilId) return all;
+    return all.concat(buildOrbit(store, { type: 'council', councilId }).sectors.filter(sc => sc.open > sc.wip));
+  } catch { return []; }
+}
 
 /* تحميل خطط العناصر المربوطة دفعة واحدة (مرة لكل جلسة، مع تحديث يدوي) */
 async function ensurePlans(store, ids, force = false) {
@@ -40,8 +56,11 @@ function itemRows(store, filter, today = todayISO()) {
   const H = store.hierarchy;
   const open = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
   const fOn = activeCount(curF) > 0;
+  const ctx = storeCtx(store, today);
   return H.list.filter(n => n.level === 'item' && filter(n) && (!fOn || matchItem(store, H, n, curF))).map(n => {
     const p = pathOf(H.nodes, n.key);
+    const item = { ...n.raw, _tb: n.table || n.raw?._tb };
+    const pr = progressOf(item, ctx);   /* v6.58 (L-02): نسبة الصف نفسها في كل الشاشات */
     const concept = p.find(x => x.kind === 'concept');
     return {
       key: n.key, label: n.name, ref: n,
@@ -49,7 +68,8 @@ function itemRows(store, filter, today = todayISO()) {
       plan: n.planId ? plans.cache.get(String(n.planId)) || null : null,
       adhoc: open.filter(t => isUnder(H.nodes, taskKey(t), n.key)).length,
       /* v6.56: الحكم من health-model (ملخص المخطِّط، إشارات الحرج، المراحل) — نفسه في الفلتر والخطة الشاملة */
-      health: healthOfItem(store, n.raw, today)
+      health: healthOfItem(store, n.raw, today),
+      item, pct: pr.covered ? pr.pct : undefined, covered: pr.covered
     };
   }).sort((a, b) => (b.plan ? 1 : 0) - (a.plan ? 1 : 0) || String(a.label).localeCompare(String(b.label), 'ar'));
 }
@@ -139,13 +159,15 @@ function renderTop(root, store, router) {
     const withPlan = m.rows.filter(r => r.hasPlan);
     const red = withPlan.filter(r => Object.values(r.cells).some(x => x?.status === 'red')).length;
     const worstCol = m.columns.filter(x => x.key !== OTHER && x.present).sort((a, b) => b.red - a.red || b.late - a.late)[0];
-    const pct = withPlan.length ? Math.round(withPlan.reduce((a, r) => a + r.pct, 0) / withPlan.length) : null;
-    return { c, items: rows.length, withPlan: withPlan.length, red, late: withPlan.reduce((a, r) => a + r.late, 0),
-             adhoc: rows.reduce((a, r) => a + r.adhoc, 0), worstCol: worstCol && (worstCol.red || worstCol.amber) ? worstCol : null, pct };
+    /* v6.58 (L-02/L-13): rollupProgress — الرقم نفسه في المجالس والمحافظ والشجرة، والتغطية بجانبه */
+    const roll = rollupProgress(rows.map(r => r.item), storeCtx(store, today));
+    const pct = roll.pct, coverage = roll.coverage;
+    return { c, items: rows.length, coverage, withPlan: withPlan.length, red, late: withPlan.reduce((a, r) => a + r.late, 0),
+             adhoc: rows.reduce((a, r) => a + r.adhoc, 0), worstCol: worstCol && (worstCol.red || worstCol.amber) ? worstCol : null, pct, coverage };
   });
   const tone = (p) => p.red ? 'red' : p.late ? 'amber' : p.withPlan ? 'green' : 'idle';
 
-  root.innerHTML = shell(store, null, null) + verdictHtml(matrixVerdict(all, 'عنصراً')) + `
+  root.innerHTML = shell(store, null, null) + verdictHtml(matrixVerdict(all, 'work', { wip: overWip(store) })) + `
     <div class="mx-scroll"><table class="mx-table mx-top">
       <thead><tr>
         <th scope="col" class="mx-rowh">المجلس</th>
@@ -154,11 +176,11 @@ function renderTop(root, store, router) {
       </tr></thead>
       <tbody>${per.map(p => `
         <tr class="mx-click" data-go="${attr(p.c.id)}" tabindex="0" aria-label="فتح مصفوفة ${attr(p.c.name)}">
-          <th scope="row" class="mx-rowh"><span class="mx-dot tone-${tone(p)}"></span>${esc(p.c.name)}<small>${arCount(p.items, ['عنصر', 'عنصران', 'عناصر', 'عنصراً'])}</small></th>
+          <th scope="row" class="mx-rowh"><span class="mx-dot tone-${tone(p)}"></span>${esc(p.c.name)}<small>${count(p.items, 'work')}</small></th>
           <td class="tnum">${p.withPlan}</td>
           <td class="tnum ${p.red ? 'is-red' : ''}">${p.red}</td>
           <td class="tnum ${p.late ? 'is-amber' : ''}">${p.late}</td>
-          <td>${p.pct == null ? '<span class="mx-na">—</span>' : `<div class="mx-bar"><i style="width:${p.pct}%"></i></div><span class="tnum">${p.pct}%</span>`}</td>
+          <td>${p.pct == null ? '<span class="mx-na">—</span>' : `<div class="mx-bar"><i style="width:${p.pct}%"></i></div><span class="tnum">${p.pct}%</span>`}<small class="tnum">${coverageText(p.coverage)}</small></td>
           <td class="tnum">${p.adhoc || '<span class="mx-na">0</span>'}</td>
           <td class="mx-wide">${p.worstCol ? `<span class="mx-chip tone-${p.worstCol.red ? 'red' : 'amber'}">${esc(p.worstCol.name)} · ${p.worstCol.red || p.worstCol.amber}/${p.worstCol.present}</span>` : '<span class="mx-na">لا تعثر</span>'}</td>
         </tr>`).join('')}</tbody>
@@ -188,8 +210,8 @@ function renderGrid(root, store, router, params, council, brand) {
     const c = r.cells[col.key];
     if (!c) return `<td class="mx-cell"><span class="mx-none" title="لا يوجد هذا المسار في خطته">·</span></td>`;
     const on = selRow === r.key && selCol === col.key;
-    const txt = c.status === 'done' ? '✓' : c.late ? c.late : c.status === 'idle' ? '—' : `${c.pct}%`;
-    return `<td class="mx-cell"><button class="mx-c st-${c.status}${on ? ' on' : ''}" data-cell="${attr(r.key)}|${attr(col.key)}"
+    const txt = c.status === 'done' ? '✓' : c.late ? c.late : c.status === 'idle' ? '—' : c.status === 'late_start' ? '⏱ لم يبدأ' : `${c.pct}%`;   /* v6.58: علامة مرئية لا لون فقط */
+    return `<td class="mx-cell"><button class="mx-c st-${stClass(c.status)}${on ? ' on' : ''}" data-cell="${attr(r.key)}|${attr(col.key)}"
       aria-label="${attr(r.label)} · ${attr(col.name)}: ${ST_LABEL[c.status]}${c.late ? `، ${c.late} متأخرة` : ''}"
       title="${attr(col.name)}: ${ST_LABEL[c.status]} · إنجاز ${c.pct}%${c.late ? ` · ${c.late} متأخرة` : ''}">${txt}</button></td>`;
   };
@@ -206,7 +228,7 @@ function renderGrid(root, store, router, params, council, brand) {
       <section class="mx-detail" id="mx-detail" tabindex="-1">
         <header>
           <div><h3>${esc(r.label)} <i>›</i> ${esc(col.key === OTHER ? cell.names.join('، ') : col.name)}</h3>
-            <p class="tk-sub">${ST_LABEL[cell.status]} · إنجاز ${cell.pct}% · ${cell.done}/${cell.total} مهام مكتملة${cell.late ? ` · <b class="is-red">${cell.late} متأخرة</b>` : ''}</p></div>
+            <p class="tk-sub">${ST_LABEL[cell.status]} · إنجاز ${cell.pct}% · ${cell.done}/${cell.total} مكتملة${cell.late ? ` · <b class="is-red">${cell.late} متأخرة</b>` : ''}</p></div>
           <a class="btn-icon sm" href="#matrix?${new URLSearchParams(base)}" aria-label="إغلاق">✕</a>
         </header>
         <ul class="tk-plan-list">${list.map(t => `
@@ -222,7 +244,7 @@ function renderGrid(root, store, router, params, council, brand) {
     }
   }
 
-  root.innerHTML = shell(store, council, brand) + verdictHtml(matrixVerdict(m, brand ? 'تطبيقاً' : 'عنصراً')) + `
+  root.innerHTML = shell(store, council, brand) + verdictHtml(matrixVerdict(m, brand ? ['تطبيق', 'تطبيقان', 'تطبيقات', 'تطبيقاً'] : 'work', { wip: brand ? [] : overWip(store, council?.id) })) + `
     ${withPlan.length ? `
     <div class="mx-scroll"><table class="mx-table">
       <thead><tr>
@@ -251,7 +273,7 @@ function renderGrid(root, store, router, params, council, brand) {
     ${detail}
     ${noPlan.length ? `
     <details class="mx-noplan"${withPlan.length ? '' : ' open'}>
-      <summary>${arCount(noPlan.length, ['عنصر', 'عنصران', 'عناصر', 'عنصراً'])}${withPlan.length ? ' بلا خطة مربوطة' : '، ولا خطة مربوطة بعد'}</summary>
+      <summary>${count(noPlan.length, 'work')}${withPlan.length ? ' بلا خطة مربوطة' : '، ولا خطة مربوطة بعد'}</summary>
       <ul>${noPlan.map(r => `<li><span>${esc(r.label)} <small>${esc(r.sub)}</small></span>
         <span class="mx-li-acts">${r.ref.table === 'projects' ? `<a class="tk-act" href="#project?id=${attr(r.ref.id)}">اربط خطة ←</a>` : ''}${itemGearHtml(store, r.ref.table, r.ref.id, r.label)}</span></li>`).join('')}</ul>
     </details>` : ''}
@@ -271,7 +293,7 @@ function renderGrid(root, store, router, params, council, brand) {
 function legend(grid = false) {
   return `<div class="mx-legend">
     <span><i class="st-red"></i>متعثر</span><span><i class="st-amber"></i>تأخر بسيط</span>
-    <span><i class="st-green"></i>يسير</span><span><i class="st-done"></i>اكتمل</span><span><i class="st-idle"></i>لم يبدأ</span>
+    <span><i class="st-amber">⏱</i>تأخر البدء</span><span><i class="st-green"></i>يسير</span><span><i class="st-done"></i>اكتمل</span><span><i class="st-idle"></i>لم يبدأ</span>
     ${grid ? '<span>الرقم = مهام متأخرة · ▲ مسار متعثر في ٤٠٪ من العناصر أو أكثر · «·» لا يوجد المسار في الخطة</span>' : ''}
   </div>`;
 }

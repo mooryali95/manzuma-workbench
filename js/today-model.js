@@ -5,7 +5,8 @@
  */
 
 import { briefOf, groupTasks } from './tasks-model.js';
-import { daysAr, countAr, planBand } from './orbit-model.js';
+import { daysAr, countAr, planBand, neckBody } from './orbit-model.js';
+import { count, verb } from './ar.js';
 import { finalStage, ORBIT } from './orbit-config.js';
 
 /* v6.39: صحة الأعمال المفتوحة من خططها (بلا خطة: لا حكم) */
@@ -42,6 +43,7 @@ export { countAr };   /* v6.25: نُقلت إلى orbit-model لتُستخدم �
  *  isOwner:  القرارات «تنتظرك» للمالك و«تنتظر المكتب الأم» لغيره
  *  limit:    أقصى عدد لبنود «ابدأ بهذا»
  */
+export const DECISION_QUOTA = 3;
 export function buildToday({ tasks = [], all = null, councils = [], isOwner = true, now = Date.now(), limit = 6 } = {}) {
   const brief = briefOf(tasks);
   /* الملتقطة بربط غير مؤكد تُعرض كبند واحد للمراجعة، وما عداها في قوائمه */
@@ -51,11 +53,20 @@ export function buildToday({ tasks = [], all = null, councils = [], isOwner = tr
   const unsure = brief.low.length + brief.inbox.length;
   const decisions = isOwner && all ? all.decisions : [];
 
+  /* v6.58 (D-15): حصة لكل نوع: 3 قرارات على الأكثر، ثم المتأخر، ثم مهام اليوم، ثم بقية القرارات حتى الحد،
+     فلا تُخفي القرارات الكثيرة المهام المتأخرة. ما زاد يظهر في «+N» (more). */
   const focus = [];
   for (const d of decisions) focus.push({ kind: 'decision', item: d });
   for (const t of overdue) focus.push({ kind: 'overdue', task: t });
   for (const t of today) focus.push({ kind: 'today', task: t });
-  const shown = focus.slice(0, limit);
+  const picked = new Set();
+  const take = (f) => { if (picked.size < limit && !picked.has(f)) picked.add(f); };
+  focus.filter(f => f.kind === 'decision').slice(0, DECISION_QUOTA).forEach(take);
+  focus.filter(f => f.kind === 'overdue').forEach(take);
+  focus.filter(f => f.kind === 'today').forEach(take);
+  focus.forEach(take);
+  const order = { decision: 0, overdue: 1, today: 2 };
+  const shown = [...picked].sort((a, b) => order[a.kind] - order[b.kind]);
   if (unsure) shown.push({ kind: 'unsure', count: unsure });
 
   const counts = {
@@ -69,7 +80,7 @@ export function buildToday({ tasks = [], all = null, councils = [], isOwner = tr
   return {
     counts,
     focus: shown,
-    more: Math.max(0, focus.length - limit),
+    more: Math.max(0, focus.length - picked.size),
     headline: headline(counts, isOwner),
     councils: councils.map(({ council, model }) => councilLine(council, model))
       .sort((a, b) => b.weight - a.weight)
@@ -79,9 +90,10 @@ export function buildToday({ tasks = [], all = null, councils = [], isOwner = tr
 /* جملة واحدة تلخص اليوم، الأهم أولاً */
 export function headline(c, isOwner = true) {
   const parts = [];
-  if (c.decisions) parts.push(`${countAr(c.decisions, ['قرار واحد', 'قراران', 'قرارات'])} ${isOwner ? 'تنتظرك' : 'تنتظر المكتب الأم'}`);
-  if (c.overdue) parts.push(`${countAr(c.overdue, ['مهمة متأخرة', 'مهمتان متأخرتان', 'مهام متأخرة'])}`);
-  if (c.today) parts.push(`${countAr(c.today, ['مهمة اليوم', 'مهمتان اليوم', 'مهام اليوم'])}`);
+  /* v6.58 (L-09): الفعل يتبع العدد: قرار واحد ينتظرك، قراران ينتظرانك، 3 قرارات تنتظرك */
+  if (c.decisions) parts.push(`${count(c.decisions, 'decision')} ${isOwner ? verb(c.decisions, ['ينتظرك', 'ينتظرانك', 'تنتظرك']) : verb(c.decisions, ['ينتظر المكتب الأم', 'ينتظران المكتب الأم', 'تنتظر المكتب الأم'])}`);
+  if (c.overdue) parts.push(`${countAr(c.overdue, ['مهمة متأخرة', 'مهمتان متأخرتان', 'مهام متأخرة', 'مهمة متأخرة'])}`);
+  if (c.today) parts.push(`${countAr(c.today, ['مهمة اليوم', 'مهمتان اليوم', 'مهام اليوم', 'مهمة اليوم'])}`);
   if (!parts.length) return c.unsure ? 'لا شيء عاجل. راجع ما التقطته ليُربط بجهته.' : 'لا شيء عاجل اليوم. كل شيء في مساره.';
   return parts.join('، ') + '.';
 }
@@ -91,10 +103,11 @@ export function councilLine(council, m) {
   const open = m.sectors.reduce((s, x) => s + x.open, 0);
   const tone = m.decisions.length || m.late ? 'warn' : m.items.length ? 'ok' : 'idle';
   const facts = [];
-  if (m.decisions.length) facts.push(countAr(m.decisions.length, ['قرار معلّق', 'قراران معلّقان', 'قرارات معلّقة']));
-  if (m.late) facts.push(countAr(m.late, ['مبادرة متأخرة', 'مبادرتان متأخرتان', 'مبادرات متأخرة']));
-  if (m.neck && m.neck.days > 0 && !facts.length) facts.push(`أطول وقوف ${daysAr(m.neck.days)}`);
-  if (!facts.length) facts.push(m.items.length ? 'يتحرك بلا اختناق' : 'لا مبادرات بعد');
+  if (m.decisions.length) facts.push(countAr(m.decisions.length, ['قرار معلّق', 'قراران معلّقان', 'قرارات معلّقة', 'قراراً معلّقاً']));
+  /* v6.58 (L-04): «عمل/أعمال» للعدّ، و(L-01) «أطول وقوف» = neck.max لا المجموع */
+  if (m.late) facts.push(countAr(m.late, ['عمل متأخر', 'عملان متأخران', 'أعمال متأخرة', 'عملاً متأخراً']));
+  if (m.neck && m.neck.max > 0 && !facts.length) facts.push(`أطول وقوف ${daysAr(m.neck.max)}`);
+  if (!facts.length) facts.push(m.items.length ? 'يتحرك بلا اختناق' : 'لا أعمال بعد');
   return {
     id: council.id, name: council.name_ar, icon: council.icon || '🏛', color: council.color || null,
     open, decisions: m.decisions.length, late: m.late, tone, facts,
@@ -138,24 +151,25 @@ export function pendingDecisions(decisions = [], healthOf = bandHealth) {
 
 /* v6.56: جملة الاختناق وحدها من نموذج المدار (تظهر دائماً، ولو وُجدت قرارات أو متأخرات) */
 export function neckSentence(m) {
-  if (!m || !m.items?.length) return 'لا مبادرات بعد.';
+  if (!m || !m.items?.length) return 'لا أعمال بعد.';
   const n = m.neck;
-  if (!n || !(n.days > 0)) return m.overWip?.length
+  if (!n || !(n.max > 0)) return m.overWip?.length
     ? `${m.overWip.map(s => `«${s.name}»`).join(' و')} ${m.overWip.length > 1 ? 'تجاوزت' : 'تجاوز'} حدّ العمل الجاري.`
     : 'يتحرك بلا اختناق ظاهر.';
   const label = ORBIT.stages.find(s => s.key === n.stage)?.label || n.stage;
   const where = m.neckSector ? ` لدى «${m.neckSector.name}»` : '';
-  const body = n.count === 1 ? `مبادرة واقفة ${daysAr(n.days)}`
-    : `${countAr(n.count, ['مبادرة', 'مبادرتان', 'مبادرات', 'مبادرة'])} بمتوسط وقوف ${daysAr(Math.round(n.days / n.count))}، أقدمها ${daysAr(n.max)}`;
+  const body = neckBody({ ...n, total: n.total ?? n.days });
   return `العنق في «${label}»${where}: ${body}.`;
 }
 
-/* v6.56: اختناق كل مجلس: [{ council, model }] ← أسطر مرتبة بالأطول وقوفاً */
+/* v6.56: اختناق كل مجلس: [{ council, model }] ← أسطر مرتبة بالأطول وقوفاً.
+   v6.58 (NL-01): الترتيب بأطول وقوف فردي (neck.max) لا بالمجموع، فلا يتقدم المجلس الأكثر أعمالاً؛
+   التعادل بالمجموع ثم الاسم */
 export function bottlenecks(councils = []) {
   return councils.map(({ council, model }) => ({
     id: council.id, name: council.name_ar, icon: council.icon || '🏛',
-    sentence: neckSentence(model), days: model?.neck?.days || 0
-  })).sort((a, b) => b.days - a.days);
+    sentence: neckSentence(model), days: model?.neck?.max || 0, total: model?.neck?.total ?? model?.neck?.days ?? 0
+  })).sort((a, b) => b.days - a.days || b.total - a.total);
 }
 
 /* v6.56: تجميع الصحة الموحدة بالمحفظة.

@@ -48,14 +48,14 @@ test('مسار فارغ: يظهر قطاعاً بلا نقاط، والحكم ل
   assert.equal(m.sectors.find(x => x.id === 'c2').open, 0);
   assert.equal(m.items.length, 1);
   assert.equal(m.neck.stage, 'execute');
-  assert.match(verdict(m), /العنق في «تنفيذ».*مبادرة واقفة 20 يوماً/);
-  assert.equal(verdict(buildOrbit(s, { type: 'council', councilId: 'c2' }, NOW)), 'لا مبادرات في هذا المستوى بعد.');
+  assert.match(verdict(m), /العنق في «تنفيذ».*عمل واحد واقف 20 يوماً/);
+  assert.equal(verdict(buildOrbit(s, { type: 'council', councilId: 'c2' }, NOW)), 'لا أعمال في هذا المستوى بعد.');
   /* v6.14: الفلتر يُفرغ القوائم لكن حِمل القطاع يبقى على الكل */
   const f = buildOrbit(s, { type: 'all' }, NOW, () => false);
   assert.equal(f.items.length, 0);
   assert.equal(f.total, 1);
   assert.equal(f.sectors.find(x => x.id === 'council_manzuma').open, 1);
-  assert.equal(verdict(f), 'لا مبادرات تطابق الفلاتر الحالية.');
+  assert.equal(verdict(f), 'لا أعمال تطابق الفلاتر الحالية.');
 });
 
 test('حدود العمر والخطوات الثلاث التالية', () => {
@@ -140,4 +140,63 @@ test('v6.55: المتأخر المنتظر قراراً يُعدّ متأخرا�
   assert.equal(sl.late, 2);
   assert.equal(sl.lateAndDecision, 1);
   assert.match(verdict({ items: m.items, decisions: [m.items[0]], neck: null, overWip: [], lateAndDecision: 1 }), /منها واحدة متأخرة/);
+});
+
+/* ─── v6.58: RC-03 (L-01، NL-02، G-17)، D-02/D-13، G-11 ─── */
+test('v6.58 L-01: «أطول وقوف» (neck.max) لا يتجاوز أقصى it.days، والمجموع في total', () => {
+  const items = [ini({ stage: 'plan', days: 40 }), ini({ stage: 'plan', days: 25 }), ini({ stage: 'plan', days: 7 }), ini({ stage: 'review', days: 30 })];
+  const n = bottleneck(items);
+  assert.equal(n.stage, 'plan');
+  assert.equal(n.total, 72);
+  assert.equal(n.max, 40);
+  assert.ok(n.max <= Math.max(...items.map(i => i.days)));
+  assert.match(verdict({ items, decisions: [], neck: n, overWip: [] }), /3 أعمال بمتوسط وقوف 24 يوماً، أقدمها 40 يوماً/);
+  assert.doesNotMatch(verdict({ items, decisions: [], neck: n, overWip: [] }), /72/);
+});
+
+test('v6.58 G-17: المحطة المقدّرة لا تدخل العنق', () => {
+  assert.equal(bottleneck([ini({ stage: 'plan', days: 500, estimated: true })]), null);
+  assert.equal(bottleneck([ini({ stage: 'plan', days: 500, estimated: true }), ini({ stage: 'review', days: 3 })]).stage, 'review');
+});
+
+test('v6.58 NL-02: الاحتياط created_at لا updated_at', () => {
+  const it = toInitiative({ id: 1, orbit_stage: 'plan', created_at: ago(50), updated_at: ago(1) }, { tb: 'projects', sector: 's' }, NOW);
+  assert.equal(it.days, 50);
+});
+
+test('v6.58 D-13/D-02: أيام تقويمية بيوم الرياض، مستقلة عن منطقة الجهاز', async () => {
+  const { daysSince, planSignals } = await import('../js/orbit-model.js');
+  /* 23:30 بالرياض أمس → 00:30 بالرياض اليوم: يوم واحد رغم ساعة فقط */
+  const now = Date.parse('2026-10-08T21:30:00Z');           /* 00:30 الرياض 9 أكتوبر */
+  assert.equal(daysSince('2026-10-08T20:30:00Z', now), 1);  /* 23:30 الرياض 8 أكتوبر */
+  assert.equal(daysSince('2026-10-08T12:00:00Z', now), 1);
+  assert.equal(daysSince('2026-10-09', now), 0);
+  /* مهمة حرجة تنتهي 8 أكتوبر متأخرة عند 00:30 الرياض 9 أكتوبر، وإن كان UTC ما زال 8 */
+  const plan = { tasks: [{ critical: true, finish: '2026-10-08', percent: 0 }] };
+  assert.equal(planSignals(plan, now).criticalLate, 1);
+});
+
+test('v6.58 G-11: حدّ المحفظة ثم المجلس ثم الافتراضي', async () => {
+  const { wipOf } = await import('../js/orbit-model.js');
+  const { ORBIT } = await import('../js/orbit-config.js');
+  assert.equal(wipOf(3, 8), 3);
+  assert.equal(wipOf(null, 8), 8);
+  assert.equal(wipOf(undefined, null), ORBIT.wipDefault);
+  assert.equal(wipOf(0, 8), 8);
+  assert.equal(wipOf(99, null), ORBIT.wipDefault);
+  const data = { councils: [{ id: 'c1', name_ar: 'م', wip_limit: 7 }],
+    portfolios: [{ id: 'p1', name_ar: 'أ', wip_limit: 2, council_id: 'c1' }, { id: 'p2', name_ar: 'ب', council_id: 'c1' }], concepts: [],
+    products: [], initiatives: [], projects: [], project_phases: [], formations: [], formation_members: [], formation_entities: [], individuals: [], entities: [] };
+  const s = new Store({ loadAll: async () => structuredClone(data) });
+  await s.boot();
+  const m = buildOrbit(s, { type: 'council', councilId: 'c1' }, NOW);
+  assert.equal(m.sectors.find(x => x.id === 'p1')?.wip, 2);
+  assert.equal(m.sectors.find(x => x.id === 'p2')?.wip, 7);
+});
+
+test('v6.58: التوأم في supabase/_shared مطابق', async () => {
+  const fs = await import('node:fs');
+  const a = fs.readFileSync(new URL('../js/orbit-model.js', import.meta.url), 'utf8');
+  const b = fs.readFileSync(new URL('../supabase/functions/_shared/orbit-model.js', import.meta.url), 'utf8');
+  assert.equal(a, b);
 });

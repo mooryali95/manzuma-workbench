@@ -79,3 +79,15 @@ test('pendingDecisions and workHealth use the injected health function', async (
   const h = workHealth([{ id: 'a', stage: 's1' }, { id: 'b', stage: 's1' }], hf);
   assert.equal(h.late, 1); assert.equal(h.ok, 1); assert.equal(h.total, 2);
 });
+
+/* ─── v6.58 NL-01 وL-01 ─── */
+test('v6.58 NL-01: «أين الاختناق» يرتّب المجالس بأطول وقوف لا بالمجموع، والجملة تعرض max', () => {
+  const big = { council: { id: 'big', name_ar: 'كبير' }, model: { items: [{}], neck: { stage: 'plan', total: 300, days: 300, max: 20, count: 30 }, neckSector: null } };
+  const stuck = { council: { id: 'stuck', name_ar: 'عالق' }, model: { items: [{}], neck: { stage: 'plan', total: 90, days: 90, max: 90, count: 1 }, neckSector: null } };
+  const r = bottlenecks([big, stuck]);
+  assert.deepEqual(r.map(x => x.id), ['stuck', 'big']);
+  assert.equal(r[0].days, 90);
+  assert.match(r[0].sentence, /عمل واحد واقف 90 يوماً/);
+  assert.match(r[1].sentence, /30 عملاً بمتوسط وقوف 10 أيام، أقدمها 20 يوماً/);
+  assert.doesNotMatch(r[1].sentence, /300/);
+});

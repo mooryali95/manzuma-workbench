@@ -3,6 +3,8 @@
  * Domain helpers and small utilities that work over the state shape.
  */
 
+import { phasesPct } from './progress-model.js';
+
 /* ─── ID generation ─────────────────────────────────────────────── */
 let _seq = 0;
 export function uid(prefix='id') {
@@ -62,11 +64,9 @@ export function countsForConcept(store, conceptId) {
 }
 
 /* ─── Aggregate avg progress for a project (from phases) ────────── */
+/* v6.58 (D-04): موزون بمدة المراحل عبر progress-model، والمرحلة المكتملة 100% */
 export function projectProgress(store, projectId) {
-  const phases = store.phasesOfProject(projectId);
-  if (!phases.length) return 0;
-  const total = phases.reduce((s, p) => s + (p.progress || 0), 0);
-  return Math.round(total / phases.length);
+  return phasesPct(store.phasesOfProject(projectId)) ?? 0;
 }
 
 export function projectStatus(store, projectId) {

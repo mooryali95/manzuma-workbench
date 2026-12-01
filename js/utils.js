@@ -27,10 +27,14 @@ export function timeAgo(iso) {
   return `قبل ${Math.floor(mo / 12)} سنة`;
 }
 
+/* v6.58 (ND-02): حساب UTC خالص بلا خلط بالتوقيت المحلي، ويُثبَّت على آخر الشهر
+   (٣١ يناير + شهر = ٢٨/٢٩ فبراير لا مارس). المدخل 'YYYY-MM-DD' أو طابع ISO. */
 export function addMonths(dateStr, n) {
-  const x = new Date(dateStr);
-  x.setMonth(x.getMonth() + n);
-  return x.toISOString().slice(0, 10);
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(dateStr || ''));
+  if (!m) return '';
+  const y = +m[1], mo = +m[2] - 1 + Number(n || 0), day = +m[3];
+  const last = new Date(Date.UTC(y, mo + 1, 0)).getUTCDate();
+  return new Date(Date.UTC(y, mo, Math.min(day, last))).toISOString().slice(0, 10);
 }
 
 export function svgPerson() {
