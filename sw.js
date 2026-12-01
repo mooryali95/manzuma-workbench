@@ -114,6 +114,7 @@ const ASSETS = [
   '/js/portfolio-home-model.js',
   '/js/portfolio-model.js',
   '/js/progress-model.js',
+  '/js/quick-create-model.js',
   '/js/report-model.js',
   '/js/review-model.js',
   '/js/roadmap-model.js',

@@ -50,7 +50,7 @@ import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, shortcutAction } from './nav-model.js';
-import { clearScope } from './filters.js';   /* v6.61 */
+import { peekScope } from './filters.js';   /* v6.61 */
 import { deriveScope, isTypingTarget, pinnedIndexOf } from './scope-sync.js';   /* v6.60 */
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
 import { pushRecent, getPinned } from './scope-model.js';   /* v6.60 */
@@ -142,8 +142,8 @@ class Router {
 
     /* v6.60: النطاق يُشتق في نقطة واحدة (?council= · orbit?c= · item/concept · portfolio?pf= · board?f_c=) */
     /* v6.61: اللوحة بلا نطاق في الرابط = «كل المحافظ» كما تقول الشارة؛ يُمسح المحفوظ كي لا يعود مجلس سابق */
-    if (view === 'board' && !['f_c', 'f_pf', 'f_b', 'f_e'].some(k => k in (params || {}))) clearScope();
-    const scope = deriveScope(view, params, store);
+    /* v6.61: لا مسح ضمني للنطاق؛ «كل المحافظ» و«الكل» يمسحانه صراحةً. النطاق المحفوظ يرافق التنقل */
+    const scope = resolvedScope(view, params);
     if (scope.councilId && scope.councilId !== store.councilId) store.setCouncil(scope.councilId);
     if (scope.pfId && view === 'portfolio') { try { pushRecent(scope.pfId); } catch {} }
     syncCouncilTitle();
@@ -708,7 +708,16 @@ function closeAuditModal() {
 /* v6.60: الشارة تتبع النطاق المشتق من الرابط (deriveScope): محفظة ← «● مجلس › محفظة»، مجلس واحد ← «● مجلس»، وإلا «◎ كل المحافظ» */
 function currentScope() {
   const [view, qs = ''] = (location.hash.slice(1) || '').split('?');
-  return deriveScope(view, Object.fromEntries(new URLSearchParams(qs)), store);
+  return resolvedScope(view, Object.fromEntries(new URLSearchParams(qs)));
+}
+/* v6.61: الشارة والصفحات من مصدر واحد: الرابط أولاً ثم النطاق المحفوظ (كما يفعل parseScoped) */
+function resolvedScope(view, params = {}) {
+  const s = deriveScope(view, params, store);
+  if (s.label.kind !== 'all' || s.councilId) return s;
+  if (['f_c', 'f_pf', 'f_b', 'f_e'].some(k => k in (params || {}))) return s;
+  const mem = peekScope();
+  if (mem.c.length === 1) return deriveScope('board', { f_c: mem.c[0] }, store);
+  return s;
 }
 function councilLabel() {
   return currentScope().label.text;

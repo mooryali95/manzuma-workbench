@@ -157,6 +157,15 @@ export function rememberScope(f) {
 }
 /* v6.61: مسح النطاق المحفوظ صراحةً («الكل» = كل المجالس، لا استعادة لمجلس سابق) */
 export function clearScope() { rememberScope({}); }
+/* v6.61: قراءة النطاق المحفوظ دون حفظ (للشارة) */
+export function peekScope() {
+  const out = Object.fromEntries(SCOPE.map(k => [k, []]));
+  try {
+    const s = JSON.parse(sessionStorage.getItem(SKEY) || 'null');
+    if (s) for (const k of SCOPE) out[k] = Array.isArray(s[k]) ? s[k].map(String) : [];
+  } catch {}
+  return out;
+}
 /* إن جاء الرابط بلا أي فلتر: يُستعاد آخر نطاق اخترته؛ وإن جاء بفلتر: يُحفظ هو */
 export function parseScoped(params = {}) {
   const f = parseFilters(params);

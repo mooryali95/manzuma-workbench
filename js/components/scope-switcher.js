@@ -8,6 +8,7 @@
  */
 
 import { scopeModel, getPinned, togglePin, getRecent, pushRecent } from '../scope-model.js';
+import { clearScope } from '../filters.js';   /* v6.61 */
 import { count } from '../ar.js';
 import { icon } from '../icons.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -151,7 +152,7 @@ function activate(el) {
   const act = el.dataset.act, id = el.dataset.id, r = S.router;
   const nav = (view, params) => r?.navigate ? r.navigate(view, params) : (location.hash = view + (params ? '?' + new URLSearchParams(params) : ''));
   if (act === 'pf') { pushRecent(id); go(() => nav('portfolio', { pf: id })); }
-  else if (act === 'all') go(() => nav('board'));
+  else if (act === 'all') go(() => { clearScope(); nav('board'); });   /* v6.61: «الكل» صريح يمسح المحفوظ */
   else if (act === 'council') go(() => nav('board', { f_c: id }));
   else if (act === 'item') go(() => nav('item', { id }));
   else if (act === 'warn') go(() => nav('councils'));
