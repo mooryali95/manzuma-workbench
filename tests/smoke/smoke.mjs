@@ -120,7 +120,6 @@ try {
           }));
           errs.length = 0;
           await ctx.setOffline(true);
-          page.on('requestfailed', q => console.log('FAILREQ', q.url(), q.failure()?.errorText)); page.on('console', m => console.log('CON', m.text()));
           await page.reload();
           const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
           await page.waitForTimeout(900);

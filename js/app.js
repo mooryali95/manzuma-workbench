@@ -221,6 +221,18 @@ class Router {
 function lastHub() { try { return localStorage.getItem('wb_last_hub') || ''; } catch { return ''; } }
 
 /* ─── Header (global app header outside the view) ───────────────── */
+/* v6.57: تلميحات «المزيد» تتبع وضع التسطيح؛ تُحدَّث نصوصها في مكانها
+   (إعادة رسم الترويسة كاملة تضاعف مستمعي المستند) */
+function refreshNavHints() {
+  const root = document.getElementById('shell-header');
+  if (!root || !store) return;
+  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews } : null, { flat: !!store.flat });
+  for (const i of nav.more) {
+    const el = root.querySelector(`.nav-more-item[data-nav="${i.key}"] .nmi-main > span`);
+    if (el) el.textContent = i.hint;
+  }
+}
+
 function renderShellHeader(rootHeader) {
   /* v4.4.1: قبل اكتمال المصادقة تُعرض ترويسة مصغّرة بلا أدوات */
   const authed = BACKEND === 'local' || (auth && auth.canRead);
@@ -414,6 +426,7 @@ function renderShellHeader(rootHeader) {
           await store.setFlat(on);
           const b = rootHeader.querySelector('#btn-flat');   /* القائمة لا يُعاد رسمها مع emit */
           if (b) b.textContent = `▤ المحفظة المسطّحة: ${store.flat ? 'مفعّلة' : 'معطّلة'}`;
+          refreshNavHints();
           toastSuccess(on ? 'فُعّلت المحفظة المسطّحة' : 'عُطّلت المحفظة المسطّحة');
         } catch (e) { toastError('تعذّر التبديل: ' + (e?.message || '')); }
       }
@@ -739,6 +752,7 @@ async function offlineBoot(appRoot, snap, reason = '') {
   router = new Router();
   renderShellHeader(document.getElementById('shell-header'));
   await store.boot();
+  refreshNavHints();
   store.plans = new Map(snap.plans || []);
   store.planData = new Map(snap.planData || []);
   router.init(appRoot);
@@ -923,6 +937,7 @@ async function boot() {
   try {
     try { await store.boot(); }
     catch (e) { console.warn('store boot retry:', e?.message || e); await pause(1500); await store.boot(); }
+    refreshNavHints();
   } catch (e) {
     console.error('Store boot failed:', e);
     if (await tryOffline(appRoot, auth?.user?.id || null, 'load: ' + (e?.message || e))) return;
