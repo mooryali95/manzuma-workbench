@@ -21,7 +21,8 @@ jobs:
         run: node --test 'tests/*.test.mjs'
   smoke:
     # v6.54: فحص متصفح — يفتح كل صفحة على الحاسوب والجوال ويفشل عند أي خطأ JavaScript
-    runs-on: ubuntu-latest
+    # نسخة ثابتة: ubuntu-latest صار 26.04 ولا يدعمه playwright@1.56.1
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
