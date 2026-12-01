@@ -48,10 +48,14 @@ export async function openAccessModal({ store, auth }) {
     ...st.users.map(u => ({ kind: 'user', key: 'u:' + u.user_id, email: u.email, role: u.role,
       views: u.allowed_views ?? null, rows: rowsOf(u.user_id), user: u }))
   ];
+  /* v6.62: «كل المجالس» منحة صريحة. إن أعاد الخادم all_councils أُخذ به، وإلا فغياب الصفوف
+     يعني «كل المجالس» (ترحيل v6_62c يضبط العلم لكل من لا صفوف له، فيتطابق الاستنتاج). */
+  const allOf = (p) => typeof p?.user?.all_councils === 'boolean' ? p.user.all_councils : !(p?.rows || []).length;
 
   const draftOf = (p) => ({
     email: p?.email || '', role: p?.role && p.role !== 'pending' ? p.role : (p ? 'pending' : 'viewer'),
     choice: choiceFromGrants(p?.rows || [], councilIds),
+    allCouncils: p && p.role !== 'pending' ? allOf(p) : false,   /* v6.62: المفعَّل حديثاً يُحصر صراحة */
     views: p?.views ?? null, send: true
   });
 
@@ -73,7 +77,7 @@ export async function openAccessModal({ store, auth }) {
         <span class="acc-avatar" aria-hidden="true">${esc((p.email || '?').slice(0, 1).toUpperCase())}</span>
         <span class="acc-p-main">
           <span class="acc-email" dir="ltr">${esc(p.email)}</span>
-          <span class="acc-summary">${esc(accessSummary({ role: p.role, rows: p.rows, views: p.views }, councils))}</span>
+          <span class="acc-summary">${esc(accessSummary({ role: p.role, rows: p.rows, views: p.views, allCouncils: allOf(p) }, councils))}</span>
         </span>
         ${statusChip(p)}
       </button>
@@ -93,7 +97,10 @@ export async function openAccessModal({ store, auth }) {
     const councilRows = councils.length > 1 && d.role !== 'owner' && d.role !== 'pending' ? `
       <fieldset class="acc-fs">
         <legend>المجالس <span class="acc-legend-hint">الدور داخل المجلس لا يتجاوز الدور العام</span></legend>
-        <div class="acc-councils">
+        <label class="acc-check"><input type="checkbox" data-allcouncils ${d.allCouncils ? 'checked' : ''}> كل المجالس</label>
+        ${d.allCouncils ? `<p class="acc-legend-hint acc-warn" role="note">تنبيه: «كل المجالس» يمنحه كل المجالس الحالية
+          وأي مجلس يُضاف لاحقاً بدوره العام. ألغِ التحديد لتحصره بمجالس بعينها.</p>` : ''}
+        ${d.allCouncils ? '' : `<div class="acc-councils">
           ${councils.map(c => {
             const v = d.choice[c.id] || 'inherit';
             return `<label class="acc-council">
@@ -106,7 +113,7 @@ export async function openAccessModal({ store, auth }) {
               </select>
             </label>`;
           }).join('')}
-        </div>
+        </div>`}
       </fieldset>` : '';
 
     const allPages = d.views === null;
@@ -119,7 +126,8 @@ export async function openAccessModal({ store, auth }) {
           <span class="acc-legend-hint">«اليوم» والمدار ومهامي والمجالس متاحة لكل حساب نشط</span></div>`}
       </fieldset>` : '';
 
-    const preview = accessSummary({ role: d.role, rows: grantsFromChoice(d.choice, councilIds, d.role), views: d.views }, councils);
+    const preview = accessSummary({ role: d.role, rows: grantsFromChoice(d.choice, councilIds, d.role, { allCouncils: d.allCouncils }),
+      views: d.views, allCouncils: d.allCouncils }, councils);
 
     return `<div class="acc-editor">
       ${isNew ? `<div class="field"><label for="acc-email">البريد الإلكتروني</label>
@@ -196,6 +204,9 @@ export async function openAccessModal({ store, auth }) {
     ed.querySelectorAll('[data-council]').forEach(s => s.addEventListener('change', () => {
       st.draft.choice[s.dataset.council] = s.value; draw();
     }));
+    ed.querySelector('[data-allcouncils]')?.addEventListener('change', (e) => {
+      st.draft.allCouncils = e.target.checked; draw();
+    });
     ed.querySelector('[data-allpages]')?.addEventListener('change', (e) => {
       st.draft.views = e.target.checked ? null : PAGES.map(p => p.key); draw();
     });
@@ -212,9 +223,11 @@ export async function openAccessModal({ store, auth }) {
   async function save() {
     const d = st.draft;
     const p = st.editing === 'new' ? null : people().find(x => x.key === st.editing);
-    const grants = (d.role === 'owner' || d.role === 'pending') ? [] : grantsFromChoice(d.choice, councilIds, d.role);
+    /* v6.62: مصفوفة فارغة = «كل المجالس» صراحة (الخادم يضبط all_councils)، وإلا صفوف صريحة */
+    const grants = (d.role === 'owner' || d.role === 'pending') ? []
+      : grantsFromChoice(d.choice, councilIds, d.role, { allCouncils: councils.length <= 1 || d.allCouncils });
     const views = d.role === 'owner' ? null : d.views;
-    if (councils.length > 1 && grants.length === 0 && Object.values(d.choice).every(v => v === 'none')
+    if (councils.length > 1 && grants.length === 0 && !d.allCouncils
         && d.role !== 'owner' && d.role !== 'pending') {
       toastWarn('اختر مجلساً واحداً على الأقل، أو اجعل الدور «بانتظار التفعيل»'); return;
     }
@@ -234,8 +247,15 @@ export async function openAccessModal({ store, auth }) {
           toastSuccess('للبريد حساب قائم: طُبّقت الصلاحيات عليه مباشرة');
         } else if (d.send) {
           try {
-            await auth.sendLoginLink(email, { create: true });
-            toastSuccess(`أُرسلت الدعوة إلى ${email}`);
+            /* v6.62: الدور المختار يصل إلى دالة الخادم invite */
+            const r = await auth.inviteMember(email, d.role);
+            if (r?.existing) {
+              toastSuccess(r.emailed === false
+                ? 'للبريد حساب قائم؛ حُفظت الصلاحيات ولم يُرسل بريد. يدخل برابط الدخول العادي'
+                : `للبريد حساب قائم؛ أُرسل إليه رابط دخول عادي (${email})`);
+            } else {
+              toastSuccess(`أُرسلت الدعوة إلى ${email}`);
+            }
           } catch (e) {
             toastWarn(`حُفظت الدعوة، ولم يُرسل البريد: ${e.message}. ستُطبَّق حين ينشئ حسابه بهذا البريد.`);
           }
@@ -256,7 +276,9 @@ export async function openAccessModal({ store, auth }) {
         }
         const before = JSON.stringify(rowsOf(u.user_id).sort((a, b) => a.council_id.localeCompare(b.council_id)));
         const after = JSON.stringify([...grants].sort((a, b) => a.council_id.localeCompare(b.council_id)));
-        if (before !== after && councils.length > 1) {
+        /* v6.62: التفعيل من «بانتظار التفعيل» يكتب نطاق المجالس صراحة دائماً (الخادم مغلق افتراضياً) */
+        const activated = u.role === 'pending' && d.role !== 'pending' && d.role !== 'owner';
+        if (((before !== after || d.allCouncils !== allOf(p)) && councils.length > 1) || activated) {
           if (adapter.permissionsV2 !== false && adapter.setUserCouncilRoles) await adapter.setUserCouncilRoles(u.user_id, grants);
           else await adapter.setUserCouncils(u.user_id, grants.map(g => g.council_id));
           changes.push('المجالس');

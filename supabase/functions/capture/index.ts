@@ -27,6 +27,10 @@ const CORS_OPTS = { allowHeaders: "content-type" };
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
 
+/* v6.62 (S-01): الأدوار التي يحق لها الالتقاط — مطابقة لـ CAPTURE_ROLES في _shared/roles.js
+   (مكرّرة هنا لأن نسخة الملف الواحد لا تضمّ تلك الوحدة) */
+const CAPTURE_ROLES = ["owner", "editor", "contributor"];
+
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const RANK: Record<string, number> = { "منتج": 0, "مبادرة": 1, "مشروع": 2 };
 
@@ -150,6 +154,12 @@ Deno.serve(withCors(async (req: Request) => {
   const hash = await sha256(token);
   const { data: tok } = await db.from("wb_capture_tokens").select("user_id").eq("token_hash", hash).maybeSingle();
   if (!tok) return json({ ok: false, speech: "المفتاح غير معروف أو أُلغي" }, 401);
+  /* v6.62 (S-01): المفتاح لا يكفي وحده — يُرفض إن لم يعد لصاحبه دور كاتب أو مقترِح
+     (بانتظار التفعيل، مشاهد، أو أُزيل). مُشغِّل v6_62d يحذف مفاتيحه أيضاً، وهذا خط الدفاع الثاني */
+  const { data: who } = await db.from("wb_user_roles").select("role").eq("user_id", tok.user_id).maybeSingle();
+  if (!who || !CAPTURE_ROLES.includes(String(who.role))) {
+    return json({ ok: false, speech: "صلاحيتك لا تسمح بالتسجيل، راجع مالك المنصة" }, 403);
+  }
   /* v6.55: حدّ الطلبات لكل مفتاح. كل طلب موثَّق يُسجَّل قبل العمل المكلف (حتى ما لا يُنتج مهمة)،
      ثم يُعدّ في الخادم. قبل ترحيل v6_55_capture_log: احتياط بالعدّ من مهام الالتقاط. */
   const now = Date.now();

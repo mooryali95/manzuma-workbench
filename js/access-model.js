@@ -1,5 +1,5 @@
 /**
- * access-model.js  (v6.18)
+ * access-model.js  (v6.18 · v6.62: «كل المجالس» علم صريح)
  * الصلاحيات متعددة المستويات: دوال نقية تطابق منطق قاعدة البيانات
  * (supabase/migrations/v6_18_permissions.sql) كي تعرض الواجهة ما يسمح به الخادم.
  *
@@ -33,11 +33,13 @@ export const lower = (a, b) => (RANK[a] ?? 0) <= (RANK[b] ?? 0) ? a : b;
  *  global: الدور العام · rows: [{council_id, role|null}] صفوف هذا المستخدم
  *  cid: المجلس (null = أعلى دور في أي مجلس)
  * يعيد null حين لا وصول.
+ *  allCouncils (v6.62): علم «كل المجالس» الصريح من wb_user_roles.all_councils.
+ *   undefined = السلوك القديم (بلا صفوف = كل المجالس)، false = بلا صفوف = لا وصول.
  */
-export function effectiveRole(global, rows = [], cid = null) {
+export function effectiveRole(global, rows = [], cid = null, allCouncils) {
   if (!global || global === 'pending') return null;
   if (global === 'owner') return 'owner';
-  if (!rows.length) return global;
+  if (!rows.length) return allCouncils === false ? null : global;
   if (cid == null) {
     return rows.map(r => lower(r.role || global, global))
       .sort((a, b) => RANK[b] - RANK[a])[0];
@@ -50,11 +52,15 @@ export function effectiveRole(global, rows = [], cid = null) {
  * من اختيارات الواجهة إلى صفوف قاعدة البيانات.
  *  choice: { [councilId]: 'none' | 'inherit' | 'editor' | 'contributor' | 'viewer' }
  * إن كانت كل المجالس «بالدور العام» تُعاد مصفوفة فارغة (= كل المجالس، بلا حصر).
+ *  opts.allCouncils (v6.62): true = منح «كل المجالس» صراحة (مصفوفة فارغة، والخادم يضبط
+ *   all_councils=true)؛ false = حصر صريح: صف لكل مجلس مختار ولو كانت كلها بالدور العام،
+ *   فلا تُفتح المجالس الجديدة له تلقائياً. undefined = السلوك القديم.
  */
-export function grantsFromChoice(choice, councilIds, global) {
+export function grantsFromChoice(choice, councilIds, global, opts = {}) {
+  if (opts.allCouncils === true) return [];
   const picked = councilIds.filter(id => (choice[id] || 'inherit') !== 'none');
   const asGlobal = (v) => v === 'inherit' || v === global;
-  if (picked.length === councilIds.length && picked.every(id => asGlobal(choice[id] || 'inherit'))) return [];
+  if (opts.allCouncils !== false && picked.length === councilIds.length && picked.every(id => asGlobal(choice[id] || 'inherit'))) return [];
   return picked.map(id => {
     const v = choice[id] || 'inherit';
     return { council_id: id, role: asGlobal(v) ? null : v };
@@ -73,10 +79,13 @@ export function choiceFromGrants(rows, councilIds) {
 }
 
 /* ملخص بشري بسطر: «محرر · مشاهد في مجلس مهر · بلا وصول لمجلس جود · الشجرة فقط» */
-export function accessSummary({ role, rows = [], views = null }, councils = []) {
+export function accessSummary({ role, rows = [], views = null, allCouncils }, councils = []) {
   if (role === 'owner') return 'مالك: كل المجالس وكل الصفحات';
   if (!role || role === 'pending') return 'لا وصول حتى يُفعَّل';
   const parts = [ROLE_INFO[role]?.label || role];
+  /* v6.62: بلا صفوف وبلا «كل المجالس» = لا يرى أي مجلس (الوصول مغلق افتراضياً) */
+  if (!rows.length && allCouncils === false) parts.push('بلا وصول لأي مجلس');
+  else if (!rows.length && allCouncils === true && councils.length > 1) parts.push('كل المجالس');
   if (rows.length) {
     const name = (id) => councils.find(c => c.id === id)?.name_ar || id;
     const byRole = new Map();

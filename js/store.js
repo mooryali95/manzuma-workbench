@@ -317,16 +317,28 @@ export class Store {
   async recordDecision(tb, item, input) {
     this.assertWrite();
     this.markLocalWrite();
-    const row = await this.adapter.recordDecision(tb, item.id, input);
+    /* v6.62 (G-06): المسؤول المرتبط بمستخدم والتصحيح يُرسلان في نداء القاعدة نفسه (معاملة واحدة) */
+    let row;
+    if ((input.owner_id || input.supersedes) && this.adapter.client?.rpc) {
+      const { data, error } = await this.adapter.client.rpc('wb_record_decision', {
+        p_item: String(item.id), p_outcome: input.outcome,
+        p_action: input.action || null, p_owner: input.owner || null, p_due: input.due || null,
+        p_owner_id: input.owner_id || null, p_supersedes: input.supersedes || null
+      });
+      if (error) throw error;
+      row = Array.isArray(data) ? data[0] : data;
+    } else {
+      row = await this.adapter.recordDecision(tb, item.id, input);
+    }
     const log = this._arr('decisions');
     const i = log.findIndex(d => String(d.id) === String(row.id));
     if (i > -1) log[i] = row; else log.unshift(row);
     const arr = this._arr(tb);
     const k = arr.findIndex(r => String(r.id) === String(item.id));
-    if (k > -1) arr[k] = { ...arr[k], orbit_decision: null, orbit_decision_at: null };
+    /* v6.62: التصحيح لا يمسّ السؤال المنتظر الحالي */
+    if (k > -1 && !input.supersedes) arr[k] = { ...arr[k], orbit_decision: null, orbit_decision_at: null };
     this.emit();
-    await this.logAudit({ action: 'decision', entity_type: tb, entity_id: String(item.id),
-      summary_ar: `قرار في «${item.name || ''}»: ${row.outcome}${row.action ? ` · تكليف: ${row.action}` : ''}` });
+    /* v6.62 (NG-01): القرار يُسجَّل في wb_decisions و wb_audit (مُشغِّل القاعدة) فقط؛ لا تكرار عبر logAudit */
     return row;
   }
   async setActionDone(id, done = true) {
