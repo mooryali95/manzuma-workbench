@@ -100,7 +100,7 @@ function buildIndex() {
   for (const c of store.councils) {
     const s = store.scopeFor(c.id);
     const sub = `${c.icon || '🏛'} ${c.name_ar}`;
-    out.push({ kind:'council', name:c.name_ar, sub:'', council:c.id, go:councilTarget(store, c.id), ref:'council:' + c.id });
+    out.push({ kind:'council', name:c.name_ar, sub:'', council:c.id, go:councilTarget(store, c.id, store.auth), ref:'council:' + c.id });
     for (const p of s.portfolios || []) out.push({ kind:'portfolio', name:p.name_ar, sub, council:c.id, go:['portfolio', { pf:p.id }], id:p.id, tb:'portfolios' });
     const conceptPf = new Map();
     for (const k of s.concepts || []) {

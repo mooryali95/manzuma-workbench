@@ -139,3 +139,10 @@ test('v6.59: «دخول» المجلس — محفظة واحدة تُفتح مب
   assert.deepEqual(councilTarget(store([]), 'c1'), ['board', { f_c: 'c1' }]);
   assert.deepEqual(councilTarget(store([{ id: 'p1' }, { id: 'x', archived_at: '2026-01-01' }]), 'c1'), ['portfolio', { pf: 'p1' }], 'المؤرشفة لا تُحسب');
 });
+
+test('v6.59: من لا يرى المحافظ يدخل المجلس عبر الشجرة الكبرى المصفّاة به', () => {
+  const store = { scopeFor: () => ({ portfolios: [{ id: 'p1' }] }) };
+  assert.deepEqual(councilTarget(store, 'c1', { canSee: k => k === 'tree' }), ['tree', { mode: 'big', f_c: 'c1' }]);
+  assert.deepEqual(councilTarget(store, 'c1', { canSee: () => false }), ['today', {}]);
+  assert.deepEqual(councilTarget(store, 'c1', { canSee: () => true }), ['portfolio', { pf: 'p1' }]);
+});

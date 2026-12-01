@@ -19,7 +19,9 @@ export const PRIMARY = [
 export const HUB = { key: 'hub', icon: 'hub', label: 'المحفظة', href: '#board' };   /* v6.56: يبدأ بـ«كل المحافظ» */
 
 /* v6.59: وجهة «دخول» مجلس: محفظته إن كانت واحدة، وإلا «كل المحافظ» مصفّاة به */
-export function councilTarget(store, councilId) {
+export function councilTarget(store, councilId, access = null) {
+  /* من لا يرى المحافظ يدخل المجلس عبر الشجرة الكبرى مصفّاة به (صفحته المسموحة) */
+  if (access && !access.canSee('portfolios')) return access.canSee('tree') ? ['tree', { mode: 'big', f_c: councilId }] : ['today', {}];
   const pfs = (store.scopeFor?.(councilId)?.portfolios || []).filter(p => p.is_active !== false && !p.archived_at && !p.deleted_at);
   return pfs.length === 1 ? ['portfolio', { pf: pfs[0].id }] : ['board', { f_c: councilId }];
 }

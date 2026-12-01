@@ -89,6 +89,20 @@ class Router {
     this.render();
   }
   handle() {
+    /* v6.59: «#tree» المجرّد (روابط قديمة) يصير «كل المحافظ» بنطاقه لمن يرى المحافظ،
+       وإلا الشجرة الكبرى صراحة. قبل الحارس وتسجيل الزيارة، ثم يُحدَّث إبراز التنقل */
+    const raw = location.hash.slice(1);
+    if (raw === 'tree' || raw.startsWith('tree?')) {
+      const q = new URLSearchParams(raw.split('?')[1] || '');
+      if (!q.get('mode')) {
+        q.delete('mode');
+        const toBoard = !auth || auth.canSee('portfolios');
+        if (!toBoard) q.set('mode', 'big');
+        const qs = q.toString();
+        history.replaceState(null, '', '#' + (toBoard ? 'board' : 'tree') + (qs ? '?' + qs : ''));
+        window._markActiveNav?.();
+      }
+    }
     const hash = location.hash.slice(1) || startRoute();
     const [view, queryStr] = hash.split('?');
     const params = {};
@@ -132,7 +146,7 @@ class Router {
     this.appRoot.classList.add('view-enter');
 
     /* v4.8: حارس الصفحات المسموحة */
-    const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
+    const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios',
                        workbench:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
     const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'archive', 'map'].includes(view);
@@ -185,13 +199,6 @@ class Router {
         renderMatrix(this.appRoot, store, this, params);
         break;
       case 'tree':
-        /* v6.59: «#tree» المجرّد صار «كل المحافظ» بنطاقه؛ الشجرة الكبرى بوضع صريح mode=big */
-        if (!params.mode) {
-          const { mode, ...rest } = params;
-          const qs = new URLSearchParams(rest).toString();
-          history.replaceState(null, '', '#board' + (qs ? '?' + qs : ''));
-          return this.handle();
-        }
         renderTree(this.appRoot, store, this, params);
         break;
       case 'portfolios':

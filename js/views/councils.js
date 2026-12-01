@@ -233,7 +233,7 @@ export function renderCouncils(root, store, router) {
   const enter = (id, view = 'council') => {
     store.setCouncil(id);
     if (view !== 'council') return router.navigate(view);
-    router.navigate(...councilTarget(store, id));
+    router.navigate(...councilTarget(store, id, store.auth));
   };
   root.querySelectorAll('[data-enter]').forEach(el =>
     el.addEventListener('click', (e) => {
@@ -248,7 +248,7 @@ export function renderCouncils(root, store, router) {
     el.addEventListener('click', () => {
       store.setCouncil(el.dataset.council);
       if (el.dataset.tb) router.navigate('item', { id: el.dataset.risk });
-      else router.navigate(...councilTarget(store, el.dataset.council));
+      else router.navigate(...councilTarget(store, el.dataset.council, store.auth));
     }));
   root.querySelectorAll('[data-meeting]').forEach(el =>
     el.addEventListener('click', (e) => { e.stopPropagation(); router.navigate('meeting', { c: el.dataset.meeting }); }));
