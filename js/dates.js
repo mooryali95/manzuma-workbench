@@ -28,3 +28,33 @@ export const weekdayName = (d) => ok(d) ? toDate(d).toLocaleDateString(G, { week
 export const dateTime = (d) => ok(d) ? toDate(d).toLocaleString(G, { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Riyadh' }) : '';
 /* v6.57: تاريخ ISO محلي (YYYY-MM-DD) للعرض المضغوط والمفاتيح، بلا انزياح المنطقة الزمنية */
 export const isoDate = (d) => { if (!ok(d)) return ''; const x = toDate(d); return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`; };
+
+/* ─── v6.58: «اليوم» بتوقيت الرياض — مصدر واحد لكل النماذج (D-01، D-02، D-03) ───
+   الرياض UTC+3 بلا توقيت صيفي، فالحساب ثابت ومستقل عن منطقة الجهاز والخادم. */
+const RIYADH_MS = 3 * 3600_000;
+const pad = (n) => String(n).padStart(2, '0');
+/* 'YYYY-MM-DD' لليوم التقويمي في الرياض عند اللحظة now (رقم أو Date) */
+export function riyadhToday(now = Date.now()) {
+  const t = (now instanceof Date ? now.getTime() : Number(now)) + RIYADH_MS;
+  const x = new Date(t);
+  return `${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}-${pad(x.getUTCDate())}`;
+}
+/* يوم الرياض لطابع زمني (ISO بوقت) أو تاريخ مجرد 'YYYY-MM-DD' كما هو */
+export function riyadhDay(d) {
+  if (d == null || d === '') return '';
+  if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+  const t = d instanceof Date ? d.getTime() : Date.parse(d);
+  return isNaN(t) ? '' : riyadhToday(t);
+}
+/* فرق الأيام التقويمية بين تاريخين 'YYYY-MM-DD' (b − a)، بلا أثر للمنطقة الزمنية */
+export function dayDiff(a, b) {
+  const pa = Date.parse(a + 'T00:00:00Z'), pb = Date.parse(b + 'T00:00:00Z');
+  return isNaN(pa) || isNaN(pb) ? NaN : Math.round((pb - pa) / 86_400_000);
+}
+/* إزاحة يوم 'YYYY-MM-DD' بعدد أيام */
+export function addDays(iso, n) {
+  const t = Date.parse(iso + 'T00:00:00Z');
+  if (isNaN(t)) return '';
+  const x = new Date(t + n * 86_400_000);
+  return `${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}-${pad(x.getUTCDate())}`;
+}

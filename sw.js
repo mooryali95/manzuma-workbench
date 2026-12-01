@@ -34,6 +34,7 @@ const ASSETS = [
   '/css/views.css',
   '/js/access-model.js',
   '/js/app.js',
+  '/js/ar.js',
   '/js/auth.js',
   '/js/brief-email.js',
   '/js/brief-model.js',
