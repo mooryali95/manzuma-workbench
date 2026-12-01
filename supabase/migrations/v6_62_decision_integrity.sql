@@ -3,7 +3,9 @@
 --
 -- ما يغيّره:
 --   1) G-01: مُشغِّل على wb_items يرفض تفريغ orbit_decision (من قيمة إلى NULL)
---      إلا داخل wb_record_decision (إعداد معاملة محلي wb.decision_ctx).
+--      إلا داخل wb_record_decision أو wb_withdraw_pending (إعداد معاملة محلي wb.decision_ctx)،
+--      أو من المالك (اعتماد المقترحات والتحرير العام؛ يُسجَّل في wb_audit).
+--      wb_withdraw_pending(item, reason): سحب سؤال منتظر خاطئ بسبب مكتوب، فعلٌ منفصل عن القرار.
 --   2) G-02: outcome و question وبقية حقول القرار تُجمَّد بعد الإدراج؛ لا يتغيّر
 --      في التعديل إلا حقول التكليف (action، action_owner، action_owner_id،
 --      action_due، action_done_at) وحقول الإبطال عبر wb_void_decision.
@@ -13,7 +15,8 @@
 --      وسياسة الحذف تُزال وصلاحية DELETE تُسحب، و wb_void_decision للمالك فقط.
 --   4) G-07: لا رجوع إلى 'council_manzuma': المجلس من محفظة التجاوز، ثم المفهوم
 --      (مجلسه أو مجلس محفظته)، ثم سلسلة العنصر الأب؛ وإلا استثناء بالعربية.
---   5) G-06: action_owner_id uuid (اختياري، مرجع auth.users) مع إبقاء action_owner نصاً للعرض.
+--   5) G-06: action_owner_id uuid (اختياري، مرجع auth.users) مع إبقاء action_owner نصاً للعرض،
+--      و wb_assignable_users() (معرّف وبريد للحسابات المفعّلة، لمن يكتب) لاختيار المسؤول.
 --   لا يحذف بيانات، ولا يغيّر وصول أحد للقراءة أو الإدراج أو تعديل التكليف.
 --   الحذف كان للمالك وحده، فصار الإبطال للمالك وحده.
 --
@@ -26,12 +29,20 @@
 --   DELETE FROM wb_decisions WHERE id = '<id>';                -- يُرفض (لا صلاحية)
 --   SELECT wb_void_decision('<id>', 'سبب');                   -- للمالك فقط
 --
--- التراجع (عند الضرورة فقط):
---   DROP TRIGGER trg_wb_items_decision_guard ON wb_items;
---   أعد تشغيل v6_7_decisions.sql (يعيد المُشغِّل والسياسات والدالة القديمة)،
---   ثم DROP FUNCTION wb_record_decision(text,text,text,text,date,uuid,text),
---   wb_void_decision(text,text), wb_complete_action(text,boolean),
---   wb_decision_council(text). الأعمدة الجديدة تبقى (لا ضرر منها).
+--   -- G-07 (v6.62): مبادرات لا يُشتق لها مجلس — لن يُسجَّل عليها قرار حتى تُربط بمحفظة أو مفهوم.
+--   -- شغّله قبل الترحيل وبعده؛ الترحيل يطبع عددها أيضاً (NOTICE). يجب أن يعيد صفاً صفراً:
+--   SELECT id FROM wb_items WHERE NOT public.wb_decision_council_ok(id::text);
+--   (قبل الترحيل تُعرف بالمبادرات التي لا محفظة تجاوز لها ولا مفهوم ذا مجلس ولا أب.)
+--
+-- التراجع (عند الضرورة فقط، بهذا الترتيب):
+--   DROP FUNCTION IF EXISTS wb_record_decision(text,text,text,text,date,uuid,text);  -- أولاً، وإلا تعارض التوقيعان
+--   DROP TRIGGER IF EXISTS trg_wb_items_decision_guard ON wb_items;
+--   أعد تشغيل v6_7_decisions.sql (يعيد المُشغِّل وسياسة الحذف والدالة ذات المعاملات الخمسة)، ثم:
+--   GRANT DELETE ON wb_decisions TO authenticated;
+--   ALTER TABLE wb_decisions ALTER COLUMN council_id SET DEFAULT 'council_manzuma';
+--   DROP FUNCTION IF EXISTS wb_void_decision(text,text), wb_complete_action(text,boolean),
+--     wb_withdraw_pending(text,text), wb_assignable_users(), wb_decision_council_ok(text), wb_decision_council(text);
+--   الأعمدة الجديدة تبقى (لا ضرر منها).
 -- ═══════════════════════════════════════════════════════════════
 
 DO $$
@@ -80,6 +91,31 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.wb_decision_council(text) FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.wb_decision_council(text) TO authenticated;
+
+-- v6.62: فحص بلا استثناء (للتحقق ولرسالة الواجهة)
+CREATE OR REPLACE FUNCTION public.wb_decision_council_ok(p_item text)
+RETURNS boolean LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  PERFORM public.wb_decision_council(p_item);
+  RETURN true;
+EXCEPTION WHEN raise_exception THEN
+  RETURN false;
+END $$;
+REVOKE ALL ON FUNCTION public.wb_decision_council_ok(text) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.wb_decision_council_ok(text) TO authenticated;
+
+-- v6.62: تنبيه المالك بالمبادرات التي لن يُسجَّل عليها قرار حتى تُربط (لا يوقف الترحيل)
+DO $$
+DECLARE n int; ids text;
+BEGIN
+  SELECT count(*), string_agg(id::text, ', ' ORDER BY id::text) FILTER (WHERE rn <= 20)
+    INTO n, ids
+    FROM (SELECT id, row_number() OVER (ORDER BY id::text) rn FROM wb_items
+           WHERE NOT public.wb_decision_council_ok(id::text)) x;
+  IF n > 0 THEN
+    RAISE NOTICE 'v6.62 G-07: % مبادرة بلا مجلس قابل للاشتقاق (أول 20: %). اربطها بمحفظة أو مفهوم.', n, ids;
+  END IF;
+END $$;
 
 -- ─── G-02: الختم والتجميد ──────────────────────────────────────
 CREATE OR REPLACE FUNCTION public.wb_decisions_stamp()
@@ -133,8 +169,9 @@ RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$
 BEGIN
   IF OLD.orbit_decision IS NOT NULL AND btrim(OLD.orbit_decision) <> ''
      AND (NEW.orbit_decision IS NULL OR btrim(NEW.orbit_decision) = '')
-     AND coalesce(current_setting('wb.decision_ctx', true), '') <> '1' THEN
-    RAISE EXCEPTION 'لا يُمسح القرار المنتظر مباشرة: سجّل القرار من نافذة «اتخاذ القرار»';
+     AND coalesce(current_setting('wb.decision_ctx', true), '') <> '1'
+     AND public.wb_current_role() IS DISTINCT FROM 'owner' THEN  -- v6.62: المالك (اعتماد المقترحات) مستثنى
+    RAISE EXCEPTION 'لا يُمسح القرار المنتظر مباشرة: سجّل القرار من «اتخاذ القرار» أو اسحبه بسبب';
   END IF;
   RETURN NEW;
 END $$;
@@ -162,15 +199,19 @@ BEGIN
   IF NOT FOUND THEN
     RAISE EXCEPTION 'item not found';
   END IF;
+  -- v6.62: التصحيح يحمل سؤال القرار الأصلي ولا يمسّ السؤال المنتظر الحالي
   IF p_supersedes IS NOT NULL THEN
-    SELECT coalesce(q, d.question) INTO q FROM wb_decisions d WHERE d.id = p_supersedes;
+    SELECT d.question INTO q FROM wb_decisions d WHERE d.id = p_supersedes AND d.item_id = p_item;
+    IF NOT FOUND THEN RAISE EXCEPTION 'القرار المصحَّح يجب أن يكون على المبادرة نفسها'; END IF;
   END IF;
   INSERT INTO wb_decisions (item_id, question, outcome, action, action_owner, action_owner_id, action_due, supersedes_id)
   VALUES (p_item, q, p_outcome, p_action, p_owner, p_owner_id, p_due, p_supersedes)
   RETURNING * INTO row;
-  PERFORM set_config('wb.decision_ctx', '1', true);
-  UPDATE wb_items SET orbit_decision = NULL WHERE id = p_item AND orbit_decision IS NOT NULL;
-  PERFORM set_config('wb.decision_ctx', '', true);
+  IF p_supersedes IS NULL THEN
+    PERFORM set_config('wb.decision_ctx', '1', true);
+    UPDATE wb_items SET orbit_decision = NULL WHERE id = p_item AND orbit_decision IS NOT NULL;
+    PERFORM set_config('wb.decision_ctx', '', true);
+  END IF;
   RETURN row;
 END $$;
 REVOKE ALL ON FUNCTION public.wb_record_decision(text, text, text, text, date, uuid, text) FROM public, anon;
@@ -211,3 +252,43 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.wb_void_decision(text, text) FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.wb_void_decision(text, text) TO authenticated;
+
+-- ─── G-01: سحب سؤال منتظر خاطئ (v6.62) ─────────────────────────
+-- SECURITY DEFINER لكتابة صف التدقيق بالسبب؛ الصلاحية تُفحص بالتعبير نفسه لسياسة wb_items.
+CREATE OR REPLACE FUNCTION public.wb_withdraw_pending(p_item text, p_reason text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+DECLARE q text; pid text;
+BEGIN
+  IF length(btrim(coalesce(p_reason, ''))) NOT BETWEEN 3 AND 300 THEN
+    RAISE EXCEPTION 'اكتب سبب السحب (3 إلى 300 حرف)';
+  END IF;
+  SELECT orbit_decision, parent_id::text INTO q, pid FROM wb_items WHERE id::text = p_item FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'item not found'; END IF;
+  IF NOT (public.wb_current_role() = 'owner'
+          OR public.wb_council_can_write(public.wb_concept_council(pid))) THEN
+    RAISE EXCEPTION 'write access required';
+  END IF;
+  IF q IS NULL OR btrim(q) = '' THEN RETURN; END IF;
+  PERFORM set_config('wb.decision_ctx', '1', true);
+  UPDATE wb_items SET orbit_decision = NULL WHERE id::text = p_item;
+  PERFORM set_config('wb.decision_ctx', '', true);
+  IF to_regclass('public.wb_audit') IS NOT NULL THEN
+    INSERT INTO public.wb_audit (actor, table_name, row_id, action, old_row, new_row)
+    VALUES (auth.uid(), 'wb_items', p_item, 'UPDATE',
+            jsonb_build_object('orbit_decision', q),
+            jsonb_build_object('orbit_decision', NULL, 'withdrawn_reason', btrim(p_reason)));
+  END IF;
+END $$;
+REVOKE ALL ON FUNCTION public.wb_withdraw_pending(text, text) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.wb_withdraw_pending(text, text) TO authenticated;
+
+-- ─── G-06: قائمة المستخدمين لاختيار مسؤول التكليف (v6.62) ──────
+-- لكل من يكتب (لا للمالك وحده): المعرّف والبريد فقط للحسابات المفعّلة.
+CREATE OR REPLACE FUNCTION public.wb_assignable_users()
+RETURNS TABLE (user_id uuid, email text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT r.user_id, r.email FROM wb_user_roles r
+   WHERE public.wb_can_write() AND r.role IN ('owner', 'editor', 'contributor', 'viewer')
+   ORDER BY r.email;
+$$;
+REVOKE ALL ON FUNCTION public.wb_assignable_users() FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.wb_assignable_users() TO authenticated;

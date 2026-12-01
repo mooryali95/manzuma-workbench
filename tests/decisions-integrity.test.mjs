@@ -80,3 +80,22 @@ test('النسخة المشتركة مطابقة', () => {
   const b = readFileSync(new URL('../supabase/functions/_shared/decisions-model.js', import.meta.url), 'utf8');
   assert.equal(a, b);
 });
+
+test('v6.62: openActions تستبعد التكليف على قرار مُصحَّح فلا يُعدّ مرتين', async () => {
+  const { openActions } = await import('../js/decisions-model.js');
+  const ds = [
+    { id: 'a', item_id: 'i', action: 'خطوة', decided_at: '2026-01-01' },
+    { id: 'b', item_id: 'i', action: 'خطوة مصحّحة', supersedes_id: 'a', decided_at: '2026-01-02' }
+  ];
+  assert.deepEqual(openActions(ds).map(d => d.id), ['b']);
+});
+
+test('v6.62: ترحيل القرار — التصحيح لا يمسح السؤال المنتظر، والإدراج المسبق في v6_62c مرة واحدة', async () => {
+  const { readFileSync } = await import('node:fs');
+  const sql = readFileSync(new URL('../supabase/migrations/v6_62_decision_integrity.sql', import.meta.url), 'utf8');
+  assert.match(sql, /IF p_supersedes IS NULL THEN\s+PERFORM set_config\('wb.decision_ctx'/);
+  assert.match(sql, /wb_withdraw_pending/);
+  const c = readFileSync(new URL('../supabase/migrations/v6_62c_council_access_closed.sql', import.meta.url), 'utf8');
+  assert.match(c, /information_schema\.columns[\s\S]*ADD COLUMN all_councils[\s\S]*UPDATE public\.wb_user_roles/);
+  assert.doesNotMatch(c, /r\.role = 'owner'\s*\n?\s*OR/);
+});

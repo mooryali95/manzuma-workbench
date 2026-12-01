@@ -5,8 +5,8 @@
 --   قبله: مستخدم بلا صفوف في wb_council_access يرى كل المجالس (فتح ضمني).
 --   بعده: يرى المجلس فقط إن كان مالكاً، أو wb_user_roles.all_councils = true، أو له صف صريح.
 --   1) عمود wb_user_roles.all_councils boolean NOT NULL DEFAULT false.
---   2) إدراج مسبق (backfill) يحفظ الوصول الفعلي كما هو: all_councils = true لكل مالك،
---      ولكل مستخدم غير pending ليس له أي صف في wb_council_access. لا يُحذف أي صف.
+--   2) إدراج مسبق (backfill) مرة واحدة فقط، عند إضافة العمود: all_councils = true لكل
+--      مستخدم غير pending (مالكاً كان أو غيره) ليس له أي صف في wb_council_access. لا يُحذف أي صف.
 --   3) wb_can_see_council وwb_council_role تقرآن العلم بدل «غياب الصفوف».
 --   4) دوال الحفظ (wb_set_user_council_roles، wb_set_user_councils، wb_apply_grants،
 --      wb_apply_invite_on_signup) تُبقي العقد نفسه مع الواجهة: منحة فارغة = «كل المجالس»
@@ -15,7 +15,8 @@
 --   (نافذة الصلاحيات تكتب النطاق صراحة عند التفعيل).
 -- المتطلبات: v6_2_council_access.sql ثم v6_18_permissions.sql ثم v6_62b_roles_baseline.sql.
 -- التحقق:
---   -- لا أحد يفقد وصولاً: يجب أن يعيد صفراً
+--   -- لا أحد يفقد وصولاً: يجب أن يعيد صفراً مباشرة بعد التشغيل الأول (لاحقاً قد يظهر فيه
+--   -- من قصر المالك نطاقه أو فُعّل دون نطاق، وهذا مقصود)
 --   SELECT r.user_id FROM wb_user_roles r WHERE r.role NOT IN ('pending') AND NOT r.all_councils
 --     AND NOT EXISTS (SELECT 1 FROM wb_council_access a WHERE a.user_id = r.user_id);
 --   SELECT role, all_councils, count(*) FROM wb_user_roles GROUP BY 1, 2 ORDER BY 1, 2;
@@ -31,18 +32,28 @@
 --   والدالة wb_set_user_councils من v6_2_council_access.sql.
 --   DROP TRIGGER IF EXISTS wb_owner_all_councils ON public.wb_user_roles;
 --   DROP FUNCTION IF EXISTS public.wb_owner_all_councils();
--- آمن للتكرار: الإدراج المسبق يضبط true فقط ولا يعيد أحداً إلى false.
+-- آمن للتكرار: الإدراج المسبق لا يعمل إلا في التشغيل الذي يُضيف العمود؛ بقية الأقسام CREATE OR REPLACE.
 -- ═══════════════════════════════════════════════════════════════
 
--- ─── 1) العمود ───
-ALTER TABLE public.wb_user_roles ADD COLUMN IF NOT EXISTS all_councils boolean NOT NULL DEFAULT false;
-
--- ─── 2) الإدراج المسبق (قبل تغيير أي دالة) ───
-UPDATE public.wb_user_roles r SET all_councils = true
-WHERE NOT r.all_councils
-  AND (r.role = 'owner'
-       OR (r.role IS DISTINCT FROM 'pending'
-           AND NOT EXISTS (SELECT 1 FROM public.wb_council_access a WHERE a.user_id = r.user_id)));
+-- ─── 1) العمود + 2) الإدراج المسبق: مرة واحدة فقط (v6.62) ───
+-- يُشغَّل الإدراج المسبق فقط إن لم يكن العمود موجوداً قبل هذا التشغيل؛ فبعد تبديل الدوال
+-- «بلا صفوف» يعني «لا وصول»، وإعادة الإدراج كانت ستمنح كل المجالس لمن قُصر نطاقه.
+-- المالك كغيره: يُضبط العلم له فقط إن لم تكن له صفوف، كي لا يتّسع وصوله إن خُفّض دوره لاحقاً
+-- (وهو يرى الكل ما دام مالكاً عبر wb_current_role في الدوال).
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM information_schema.columns
+                  WHERE table_schema = 'public' AND table_name = 'wb_user_roles'
+                    AND column_name = 'all_councils') THEN
+    ALTER TABLE public.wb_user_roles ADD COLUMN all_councils boolean NOT NULL DEFAULT false;
+    UPDATE public.wb_user_roles r SET all_councils = true
+     WHERE r.role IS DISTINCT FROM 'pending'
+       AND NOT EXISTS (SELECT 1 FROM public.wb_council_access a WHERE a.user_id = r.user_id);
+    RAISE NOTICE 'v6.62c: أُضيف all_councils وطُبّق الإدراج المسبق';
+  ELSE
+    RAISE NOTICE 'v6.62c: all_councils موجود؛ تخطّي الإدراج المسبق (آمن للتكرار)';
+  END IF;
+END $$;
 
 -- ─── 3) دوال الرؤية ───
 CREATE OR REPLACE FUNCTION public.wb_can_see_council(cid text)
@@ -146,7 +157,12 @@ END $$;
 CREATE OR REPLACE FUNCTION public.wb_owner_all_councils()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
-  IF NEW.role = 'owner' THEN NEW.all_councils := true; END IF;
+  IF NEW.role = 'owner' THEN
+    NEW.all_councils := true;
+  ELSIF OLD.role = 'owner' THEN
+    -- v6.62: خفض مالك: لا يتّسع وصوله عن صفوفه الصريحة
+    NEW.all_councils := NOT EXISTS (SELECT 1 FROM wb_council_access a WHERE a.user_id = NEW.user_id);
+  END IF;
   RETURN NEW;
 END $$;
 DROP TRIGGER IF EXISTS wb_owner_all_councils ON public.wb_user_roles;

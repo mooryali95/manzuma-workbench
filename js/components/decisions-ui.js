@@ -35,9 +35,15 @@ function ensureOwnersList(store) {
     dl.innerHTML = names.map(n => `<option value="${escapeAttr(n)}">`).join('');
   };
   paint();
-  if (!usersLoaded && store.auth?.isOwner && typeof store.adapter?.listUsers === 'function') {
+  /* v6.62 (G-06): المالك عبر listUsers، وبقية الكتّاب عبر wb_assignable_users (معرّف وبريد فقط) */
+  const loader = store.auth?.isOwner && typeof store.adapter?.listUsers === 'function'
+    ? () => store.adapter.listUsers()
+    : (store.auth?.canWrite && store.adapter?.client?.rpc)
+      ? async () => { const { data, error } = await store.adapter.client.rpc('wb_assignable_users'); if (error) throw error; return data; }
+      : null;
+  if (!usersLoaded && loader) {
     usersLoaded = true;
-    store.adapter.listUsers().then(list => {
+    loader().then(list => {
       (list || []).forEach(u => { const l = userLabel(u); if (l && (u.id || u.user_id)) knownUsers.set(l, String(u.id || u.user_id)); });
       paint();
     }).catch(() => { usersLoaded = false; });
@@ -87,17 +93,15 @@ export function bindDecideForm(form, store, it, { onDone, onCancel, autofocus = 
       const ownerId = ownerIdFor(input.owner);
       if (ownerId) input.owner_id = ownerId;
       const row = await store.recordDecision(it.tb, { id: it.raw?.id ?? it.id, name: it.name }, input);
-      /* v6.62 (G-06): حقل التكليف مسموح بتعديله بعد الإدراج؛ يُربط المسؤول بمستخدمه */
-      if (ownerId && row?.id && !row.action_owner_id && store.adapter?.update) {
-        store.adapter.update('decisions', row.id, { action_owner_id: ownerId })
-          .then(r => { if (r) Object.assign(row, r); }).catch(() => {});
-      }
       toastSuccess(row.action ? 'سُجّل القرار وأُضيف التكليف للمتابعة' : 'سُجّل القرار');
       onDone?.(row);
     } catch (e2) {
       btn.disabled = false; btn.textContent = '✓ اعتماد القرار';
-      toastError(/wb_record_decision|wb_decisions|function/.test(e2.message || '')
-        ? 'طبّق ترحيل سجل القرارات أولاً' : 'فشل: ' + e2.message);
+      const m = e2.message || '';
+      toastError(/تعذّر تحديد مجلس/.test(m)
+        ? 'اربط المبادرة بمحفظة أو مفهوم قبل تسجيل القرار'      /* v6.62 (G-07) */
+        : /wb_record_decision|wb_decisions|function/.test(m)
+          ? 'طبّق ترحيل سجل القرارات أولاً' : 'فشل: ' + m);
     }
   });
 }

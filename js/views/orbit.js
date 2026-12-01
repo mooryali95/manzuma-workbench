@@ -579,7 +579,7 @@ function openCard(it, store, router, refresh) {
         <label>الأهمية<select name="orbit_importance">${[1, 2, 3].map(v => `<option value="${v}"${v === it.importance ? ' selected' : ''}>${ORBIT.importance[v]}</option>`).join('')}</select></label>
         ${store.ownersEnabled ? `<label class="wide">المسؤول<input name="orbit_owner" list="ob-owners" maxlength="80" value="${escapeAttr(it.raw?.orbit_owner || '')}" placeholder="اسم المسؤول عن المبادرة">
           <datalist id="ob-owners">${ownerSuggestions(store).map(n => `<option value="${escapeAttr(n)}"></option>`).join('')}</datalist></label>` : ''}
-        <label class="wide">القرار المنتظر (اتركه فارغاً إن لا شيء)<textarea name="orbit_decision" rows="2" maxlength="280">${escapeText(it.decision || '')}</textarea></label>
+        <label class="wide">القرار المنتظر (يُحسم من «اتخاذ القرار»، لا بمسح النص)<textarea name="orbit_decision" rows="2" maxlength="280">${escapeText(it.decision || '')}</textarea></label>
         <button class="btn primary sm" type="submit">حفظ</button>
       </form>` : ''}
       <footer>
@@ -650,8 +650,8 @@ function openCard(it, store, router, refresh) {
     try {
       await store.actUpdate(it.tb, it.raw.id, patch, `تحديث المدار: «${it.name}»`);
       /* v6.62 (NG-01): أحداث القرار تُسجَّل في wb_audit و wb_decisions فقط، لا عبر logAudit */
-      if (keptDecision) toastError('لم يُمسح القرار المنتظر: احسمه من «اتخاذ القرار» ليُحفظ في السجل');
-      toastSuccess('حُفظ');
+      /* v6.62: رسالة واحدة غير متعارضة */
+      toastSuccess(keptDecision ? 'حُفظ، وبقي القرار المنتظر: احسمه من «اتخاذ القرار» ليُحفظ في السجل' : 'حُفظ');
       close(); refresh();
     } catch (err) {
       if (err.code === 'PROPOSAL_SUBMITTED') { close(); return; }

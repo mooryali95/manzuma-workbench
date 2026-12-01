@@ -9,7 +9,11 @@
 --   - مُشغِّل الحساب الجديد يُنشأ فقط إن لم يوجد مُشغِّل على auth.users يكتب في wb_user_roles.
 --   - المستخدم الجديد: owner إن لم يوجد مالك بعد، وإلا pending (ثم تطبّق wb_apply_invite دعوته).
 -- المتطلبات: لا شيء. يُشغَّل قبل v6_62c_council_access_closed.sql.
---   على قاعدة جديدة فارغة: شغّله قبل v6_1 وv6_2 (تعتمدان على wb_current_role).
+-- ترتيب التشغيل (v6.62):
+--   * قاعدة الإنتاج القائمة: بترتيب الأسماء المعتاد (بعد v6_62_decision_integrity.sql).
+--   * قاعدة جديدة فارغة: استثناء من ترتيب الأسماء — شغّل هذا الملف أولاً قبل كل
+--     ترحيلات v6_* (v6_1 وv6_2 وما بعدهما تستدعي wb_current_role)، ثم بقية الترحيلات بالترتيب،
+--     ثم أعد تشغيله في موضعه (آمن للتكرار). التفصيل في docs/PERMISSIONS.md.
 -- التحقق:
 --   SELECT to_regclass('public.wb_user_roles'), to_regprocedure('public.wb_current_role()'),
 --          to_regprocedure('public.wb_can_propose()');

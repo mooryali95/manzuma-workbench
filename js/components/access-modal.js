@@ -247,8 +247,15 @@ export async function openAccessModal({ store, auth }) {
           toastSuccess('للبريد حساب قائم: طُبّقت الصلاحيات عليه مباشرة');
         } else if (d.send) {
           try {
-            await auth.sendLoginLink(email, { create: true });
-            toastSuccess(`أُرسلت الدعوة إلى ${email}`);
+            /* v6.62: الدور المختار يصل إلى دالة الخادم invite */
+            const r = await auth.inviteMember(email, d.role);
+            if (r?.existing) {
+              toastSuccess(r.emailed === false
+                ? 'للبريد حساب قائم؛ حُفظت الصلاحيات ولم يُرسل بريد. يدخل برابط الدخول العادي'
+                : `للبريد حساب قائم؛ أُرسل إليه رابط دخول عادي (${email})`);
+            } else {
+              toastSuccess(`أُرسلت الدعوة إلى ${email}`);
+            }
           } catch (e) {
             toastWarn(`حُفظت الدعوة، ولم يُرسل البريد: ${e.message}. ستُطبَّق حين ينشئ حسابه بهذا البريد.`);
           }

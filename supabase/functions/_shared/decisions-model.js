@@ -49,8 +49,10 @@ export function dueAr(d, now = Date.now()) {
 
 /* التكليفات المفتوحة: المتأخرة أولاً، ثم الأقرب استحقاقاً، وما بلا موعد آخراً */
 export function openActions(decisions, now = Date.now()) {
+  /* v6.62: المُبطَل والمُصحَّح (له قرار لاحق يصحّحه) خارج المتابعة، فلا يُعدّ التكليف مرتين */
+  const { supersededBy } = supersedeMap(decisions || []);
   return (decisions || [])
-    .filter(d => d.action && !d.action_done_at && !d.voided_at)   /* v6.62: المُبطَل خارج المتابعة */
+    .filter(d => d.action && !d.action_done_at && !d.voided_at && !supersededBy.has(String(d.id)))
     .map(d => ({ ...d, state: actionState(d, now), left: daysLeft(d, now) }))
     .sort((a, b) => (a.left ?? Infinity) - (b.left ?? Infinity)
       || String(a.decided_at || '').localeCompare(String(b.decided_at || '')));
