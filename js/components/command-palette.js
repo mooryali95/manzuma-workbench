@@ -8,8 +8,7 @@
  */
 
 import { escapeText } from '../utils.js';
-import { SHORTCUTS, shortcutTarget } from '../nav-model.js';
-import { councilTarget } from '../nav-model.js';
+import { SHORTCUTS, shortcutTarget, councilTarget } from '../nav-model.js';
 
 const RECENT_KEY = 'manzuma.recent';
 let access = null;

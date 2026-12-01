@@ -60,7 +60,8 @@ export class AuthManager {
   }
   firstAllowedView() {
     const order = ['tree', 'portfolios', 'workbench'];
-    return order.find(v => this.canSee(v)) || 'tree';
+    /* v6.59: «اليوم» لا تحتاج صلاحية؛ كانت 'tree' تُدخل من لا يرى شيئاً في حلقة تحويل */
+    return order.find(v => this.canSee(v)) || 'today';
   }
 
   async signIn(email, password) {

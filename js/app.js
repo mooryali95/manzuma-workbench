@@ -48,7 +48,7 @@ import { openAccessModal } from './components/access-modal.js';
 import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, isHubTab } from './nav-model.js';
+import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref } from './nav-model.js';
 import { openGuide } from './components/guide.js';
 import { openStructure } from './components/structure.js';
 import { autoSnapshot, persistStorage, stampAr, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
@@ -363,9 +363,6 @@ function renderShellHeader(rootHeader) {
     const current = navKeyOf(route, nav.hub);
     const header = rootHeader;
     /* v6.41: «المحفظة» تعود إلى آخر تبويب زاره الحساب فيها */
-    if (isHubTab(route)) {
-
-    }
     header.querySelectorAll('.nav-link[data-nav], .nav-more-item').forEach(a => {
       const active = a.dataset.nav === current;
       a.classList.toggle('active', active);
