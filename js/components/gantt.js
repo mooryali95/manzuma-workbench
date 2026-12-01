@@ -16,6 +16,7 @@
  */
 
 import { escapeText, escapeAttr } from '../utils.js';
+import { isoDate } from '../dates.js';   /* v6.57: بدل toLocaleDateString المباشر */
 
 const AR_MONTHS = [
   'يناير','فبراير','مارس','أبريل','مايو','يونيو',
@@ -101,7 +102,7 @@ export function renderGantt(root, phases, opts = {}) {
     const row = document.createElement('div');
     row.className = 'gantt-row';
     const dateRange = (start && end)
-      ? `${start.toLocaleDateString('en-CA')} ← ${end.toLocaleDateString('en-CA')}`
+      ? `${isoDate(start)} ← ${isoDate(end)}`
       : 'بدون تاريخ';
 
     row.innerHTML = `

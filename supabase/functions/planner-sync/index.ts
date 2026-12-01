@@ -19,14 +19,12 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { eventsSince } from "../_shared/plan-events.js";
+import { withCors } from "../_shared/cors.js";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+/* v6.57: CORS مقيّد بالأصل (_shared/cors.js) يُضاف لكل ردّ عبر withCors؛ الطلب بلا Origin يُخدَم بلا ACAO */
+const CORS_OPTS = { allowHeaders: "authorization, x-client-info, apikey, content-type, x-cron-secret" };
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
 
 const env = (k: string) => Deno.env.get(k) || "";
 const PLANNER_URL = env("PLANNER_URL") || "https://eormhcupwgwpllhrfxxg.supabase.co";
@@ -176,7 +174,7 @@ async function sync(by: string, dry: boolean, only = "") {
   return { ok: true, plans: heads.length, summaries: sums.length, changed, deleted: gone.length };
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withCors(async (req: Request) => {
   if (req.method === "OPTIONS") return json({ ok: true });
   if (req.method !== "POST") return json({ ok: false, error: "POST فقط" }, 405);
   let mode = "now", planId = "";
@@ -211,7 +209,7 @@ Deno.serve(async (req) => {
     if (mode !== "check") await status({ ok: false, detail: msg.slice(0, 500) });
     return json({ ok: false, error: msg }, 200);
   }
-});
+}, CORS_OPTS));
 
 // ─── BEGIN plan-normalize.js (لا تعدّل هنا: انسخ من js/plan-normalize.js) ───
 /**

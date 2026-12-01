@@ -23,14 +23,12 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import { briefFromRows, briefIsEmpty } from "../_shared/brief-source.js";
 import { briefEmail } from "../_shared/brief-email.js";
 import { shouldSend, manualAllowed, DEFAULTS } from "../_shared/brief-schedule.js";
+import { withCors } from "../_shared/cors.js";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-secret",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+/* v6.57: CORS مقيّد بالأصل (_shared/cors.js) يُضاف لكل ردّ عبر withCors؛ الطلب بلا Origin يُخدَم بلا ACAO */
+const CORS_OPTS = { allowHeaders: "authorization, x-client-info, apikey, content-type, x-cron-secret" };
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
 
 const env = (k: string) => Deno.env.get(k) || "";
 const db = createClient(env("SUPABASE_URL"), env("SUPABASE_SERVICE_ROLE_KEY"), { auth: { persistSession: false } });
@@ -113,8 +111,8 @@ async function owner(req: Request) {
   return role?.role === "owner" ? { id: user.id, email: (role.email || user.email || "").toLowerCase() } : null;
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
+Deno.serve(withCors(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response("ok");
   if (req.method !== "POST") return json({ ok: false, error: "POST فقط" }, 405);
 
   let body: { mode?: string } = {};
@@ -170,4 +168,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return json({ ok: false, error: (e as Error).message }, 500);
   }
-});
+}, CORS_OPTS));

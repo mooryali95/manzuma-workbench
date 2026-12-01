@@ -20,14 +20,12 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { matchText, cleanTitle } from "../_shared/tasks-match.js";
 import { scopeItems, rateCheck, rateFromCounts } from "../_shared/capture-scope.js";
+import { withCors } from "../_shared/cors.js";
 
-const CORS = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-};
+/* v6.57: CORS مقيّد بالأصل (_shared/cors.js) يُضاف لكل ردّ عبر withCors؛ الطلب بلا Origin يُخدَم بلا ACAO */
+const CORS_OPTS = { allowHeaders: "content-type" };
 const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json; charset=utf-8" } });
+  new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json; charset=utf-8" } });
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const RANK: Record<string, number> = { "منتج": 0, "مبادرة": 1, "مشروع": 2 };
@@ -139,8 +137,8 @@ async function extractTasks(image: string, mediaType: string) {
   return Array.isArray(parsed.tasks) ? parsed.tasks : [];
 }
 
-Deno.serve(async (req) => {
-  if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+Deno.serve(withCors(async (req: Request) => {
+  if (req.method === "OPTIONS") return new Response(null);
   if (req.method !== "POST") return json({ ok: false, speech: "طلب غير صالح" }, 405);
 
   let body: { token?: string; text?: string; image?: string; media_type?: string };
@@ -228,5 +226,5 @@ Deno.serve(async (req) => {
   }
 
   return json({ ok: false, speech: "أرسل نص المهمة أو صورة" }, 400);
-});
+}, CORS_OPTS));
 

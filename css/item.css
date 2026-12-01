@@ -425,6 +425,10 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .td-h-tile.good{ border-top-color:#2F7D4F; } .td-h-tile.good b{ color:#2F7D4F; }
 .td-h-tile.muted b{ color:var(--ink-3); }
 .td-h-tile.zero{ opacity:.7; }
+/* v6.57: سهم الاتجاه الأسبوعي بجانب قيمة الخانة */
+.td-trend{ font-style:normal; font-size:var(--fs-sm); font-weight:700; margin-inline-start:6px; vertical-align:middle; }
+.td-trend.good{ color:var(--good); } .td-trend.bad{ color:var(--danger); }
+.td-dec-n{ font-size:var(--fs-sm); color:var(--ink-3); margin-inline-start:6px; }
 @media (max-width: 560px){ .td-health{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }
 @media (prefers-reduced-motion: reduce){ .td-h-tile{ transition:none; } .td-h-tile:hover{ transform:none; } }
 

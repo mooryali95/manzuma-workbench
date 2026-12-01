@@ -508,7 +508,9 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 .nav-more-item:hover{ background:rgba(0,0,0,0.05); }
 .nav-more-item.active{ background:var(--brand-green); color:#fff; }
 .nav-more-item.active .nmi-main span{ color:rgba(255,255,255,.8); }
-.nmi-ico{ font-size:var(--fs-lg); width:24px; text-align:center; }
+.nmi-ico{ font-size:var(--fs-lg); width:24px; text-align:center; display:inline-flex; justify-content:center; }
+/* v6.57: أيقونات SVG المضمّنة (js/icons.js) بمقاس النص */
+.ic{ width:1.1em; height:1.1em; flex:none; vertical-align:-0.15em; stroke:currentColor; }
 .nmi-main{ display:flex; flex-direction:column; min-width:0; }
 .nmi-main b{ font-size:var(--fs-sm); }
 .nmi-main span{ font-size:var(--fs-xs); color:var(--ink-3); }

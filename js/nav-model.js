@@ -5,17 +5,18 @@
  * إلا إن حُصرت صفحاته فيها صراحة. وحدة نقية بلا DOM (مختبرة).
  */
 
+/* v6.57: icon اسم أيقونة من js/icons.js لا رمز تعبيري */
 /* v6.41: الترتيب من الشخصي إلى المؤسسي: يومي ومهامي، ثم المحفظة، ثم المدار والمجالس */
 export const PRIMARY = [
-  { key: 'today',    icon: '☀',  label: 'اليوم' },
-  { key: 'tasks',    icon: '✓',  label: 'مهامي' },
-  { key: 'orbit',    icon: '🪐', label: 'المدار' },
-  { key: 'councils', icon: '🏛', label: 'المجالس' }
+  { key: 'today',    icon: 'today', label: 'اليوم' },
+  { key: 'tasks',    icon: 'tasks', label: 'مهامي' },
+  { key: 'orbit',    icon: 'orbit', label: 'المدار' },
+  { key: 'councils', icon: 'councils', label: 'المجالس' }
 ];
 
 /* v6.41: «المحفظة» زر رئيسي خامس يفتح مساحتها (الهيكل · المحافظ · النمو · البراندات · الخطة الشاملة)،
    فلم تعد صفحاتها مبعثرة في «المزيد». يظهر لمن يرى الهيكل أو المحافظ. */
-export const HUB = { key: 'hub', icon: '🗂', label: 'المحفظة', href: '#board' };   /* v6.56: يبدأ بـ«كل المحافظ» */
+export const HUB = { key: 'hub', icon: 'hub', label: 'المحفظة', href: '#board' };   /* v6.56: يبدأ بـ«كل المحافظ» */
 const HUB_ROUTES = new Set(['board', 'map', 'structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'archive', 'project', 'item', 'concept']);
 /* تبويبات المساحة التي يعود إليها زر «المحفظة» (آخر ما زاره الحساب) */
 const HUB_TABS = new Set(['board', 'map', 'structure', 'portfolios', 'portfolio', 'roadmap', 'brands', 'archive']);
@@ -25,10 +26,10 @@ export const hubHref = (last = '', access = null) => isHubTab(last) ? '#' + Stri
   : (!access || access.canSee('portfolios') ? HUB.href : '#structure');
 
 export const MORE = [
-  { key: 'matrix',     icon: '▦',  label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد' },
-  { key: 'brands',     icon: '◆',  label: 'البراندات',  hint: 'المنتجات المختارة براندات، وخططها', hubless: true },
-  { key: 'tree',       icon: '🌳', label: 'الشجرة',     hint: 'الهيكل الكامل للمجلس',   tool: true, gate: 'tree' },
-  { key: 'workbench',  icon: '🛠', label: 'الورشة',     hint: 'التشكيلات: من يصنع ماذا، بالسحب',   tool: true, gate: 'workbench', writers: true }
+  { key: 'matrix',     icon: 'matrix', label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد', flatHint: 'الخطوط والبراندات في جدول واحد' },
+  { key: 'brands',     icon: 'brands', label: 'البراندات',  hint: 'المنتجات المختارة براندات، وخططها', flatHint: 'البراندات وخططها', hubless: true },
+  { key: 'tree',       icon: 'tree', label: 'الشجرة',     hint: 'الهيكل الكامل للمجلس',   tool: true, gate: 'tree' },
+  { key: 'workbench',  icon: 'workbench', label: 'الورشة',     hint: 'التشكيلات: من يصنع ماذا، بالسحب',   tool: true, gate: 'workbench', writers: true }
 ];
 
 /* المسار الحالي → مفتاح التنقل الذي يُبرز */
@@ -48,7 +49,8 @@ const canSeeHub = (a) => !a || a.canSee('tree') || a.canSee('portfolios');
  *   restricted = المالك حصر صفحاته (allowed_views ليست null)
  * null = بلا مصادقة (الوضع المحلي): كل شيء ظاهر.
  */
-export function buildNav(access = null) {
+/* v6.57: opts.flat = المحفظة المسطّحة (المفهوم ← وسم «الخط»، المنتج ← وسم «البراند») فتتبدّل التلميحات */
+export function buildNav(access = null, { flat = false } = {}) {
   const a = access;
   const hub = canSeeHub(a);
   const more = MORE.filter(item => {
@@ -59,7 +61,7 @@ export function buildNav(access = null) {
     /* أدوات العمل للمشاهد: فقط إن منحه المالك إياها صراحة */
     if (item.tool && !a.canWrite && !a.canPropose && !a.restricted) return false;
     return true;
-  });
+  }).map(({ flatHint, ...item }) => flat && flatHint ? { ...item, hint: flatHint } : item);
   const primary = PRIMARY.slice();
   if (hub) primary.splice(2, 0, HUB);
   return { primary, more, hub };
@@ -98,12 +100,23 @@ export function shortcutTarget(key, access = null) {
 /* ─── v6.40: مساحة المحفظة — تبويبات تجمع الهيكل والمحافظ ومحفظة النمو والخطة الشاملة ───
    route: المسار الحالي (structure|portfolios|portfolio?pf=…|roadmap…) ← التبويبات مع النشط منها.
    canSee كما في buildNav؛ محفظة النمو تُعرف بمفتاحها growth (أو اسمها). */
+/* v6.57: تلميحات التبويبات في الوضع المسطّح */
+const FLAT_HINTS = {
+  board: 'المحافظ والخطوط والصحة في نظرة',
+  portfolios: 'كل المحافظ وخطوطها',
+  growth: 'الخطوط في طور التوسع',
+  structure: 'المحافظ والخطوط والأعمال',
+  brands: 'البراندات وخططها'
+};
+
 export function growthPortfolio(portfolios = []) {
   return (portfolios || []).find(p => p && (p.key === 'growth' || p.id === 'pf_growth'))
     || (portfolios || []).find(p => /النمو/.test(p?.name_ar || '')) || null;
 }
 
-export function hubTabs(portfolios = [], route = '', canSee = null) {
+/* v6.57: الوسيط الرابع { flat } يبدّل التلميحات إلى مصطلحات المحفظة المسطّحة (الخطوط والبراندات) */
+export function hubTabs(portfolios = [], route = '', canSee = null, { flat = false } = {}) {
+  const H = flat ? FLAT_HINTS : null;
   const [view, qs = ''] = String(route || '').split('?');
   const pf = new URLSearchParams(qs).get('pf') || '';
   const growth = growthPortfolio(portfolios);
@@ -112,17 +125,17 @@ export function hubTabs(portfolios = [], route = '', canSee = null) {
   /* v6.41: من الأعم إلى الأخص: المحافظ ← محفظة النمو ← الهيكل ← البراندات ← الخطة الشاملة، والأرشيف آخراً */
   const tabs = [
     /* v6.56: «كل المحافظ» أول التبويبات: مصفوفة المحافظ × الخطوط أو البراندات */
-    see('portfolios') && { key: 'board', icon: '▤', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board' },
-    see('portfolios') && { key: 'portfolios', icon: '🗂', label: 'المحافظ', hint: 'كل المحافظ ومفاهيمها', href: '#portfolios' },
-    see('portfolios') && growth && { key: 'growth', icon: '🌱', label: growth.name_ar || 'محفظة النمو', hint: 'المفاهيم في طور التوسع', href: `#portfolio?pf=${encodeURIComponent(growth.id)}` },
-    structureOk && { key: 'structure', icon: '🧭', label: 'الهيكل', hint: 'المفاهيم والمنتجات والأعمال', href: '#structure' },
+    see('portfolios') && { key: 'board', icon: 'board', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board' },
+    see('portfolios') && { key: 'portfolios', icon: 'portfolios', label: 'المحافظ', hint: 'كل المحافظ ومفاهيمها', href: '#portfolios' },
+    see('portfolios') && growth && { key: 'growth', icon: 'growth', label: growth.name_ar || 'محفظة النمو', hint: 'المفاهيم في طور التوسع', href: `#portfolio?pf=${encodeURIComponent(growth.id)}` },
+    structureOk && { key: 'structure', icon: 'structure', label: 'الهيكل', hint: 'المفاهيم والمنتجات والأعمال', href: '#structure' },
     /* v6.51: أين يقع أي عنصر وما يتفرع منه */
-    structureOk && { key: 'map', icon: '🗺', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه', href: '#map' },
-    structureOk && { key: 'brands', icon: '◆', label: 'البراندات', hint: 'منتجات اخترتها براندات', href: '#brands' },
-    structureOk && { key: 'roadmap', icon: '🗓', label: 'الخطة الشاملة', hint: 'جانت المحفظة كلها', href: '#roadmap' },
-    structureOk && { key: 'archive', icon: '🗄', label: 'الأرشيف', hint: 'المؤرشف والمحذوفات', href: '#archive', minor: true }
+    structureOk && { key: 'map', icon: 'map', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه', href: '#map' },
+    structureOk && { key: 'brands', icon: 'brands',label: 'البراندات', hint: 'منتجات اخترتها براندات', href: '#brands' },
+    structureOk && { key: 'roadmap', icon: 'roadmap', label: 'الخطة الشاملة', hint: 'جانت المحفظة كلها', href: '#roadmap' },
+    structureOk && { key: 'archive', icon: 'archive', label: 'الأرشيف', hint: 'المؤرشف والمحذوفات', href: '#archive', minor: true }
   ].filter(Boolean);
   const active = view === 'portfolio' ? (growth && String(pf) === String(growth.id) ? 'growth' : 'portfolios')
     : ({ board: 'board', map: 'map', structure: 'structure', portfolios: 'portfolios', roadmap: 'roadmap', brands: 'brands', archive: 'archive' }[view] || '');
-  return tabs.map(t => ({ ...t, active: t.key === active }));
+  return tabs.map(t => ({ ...t, ...(H && H[t.key] ? { hint: H[t.key] } : {}), active: t.key === active }));
 }
