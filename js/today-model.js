@@ -97,3 +97,22 @@ export function councilLine(council, m) {
     weight: m.decisions.length * 100 + m.late * 10 + (open ? 1 : 0)
   };
 }
+
+/* v6.55: رابط القرار يفتح بطاقته في المدار مباشرة (i)، لا المدار العام */
+export function decisionHref(it) {
+  const q = new URLSearchParams();
+  if (it?.council?.id != null) q.set('c', String(it.council.id));
+  if (it?.id != null) q.set('i', String(it.id));
+  const s = q.toString();
+  return '#orbit' + (s ? '?' + s : '');
+}
+
+/* v6.55: خانة الصحة: مجلس واحد ← الخطة الشاملة بحالتها، عدة مجالس ← المصفوفة لكلها بحالة المصفي
+   (المصفي يعرف متأخر/بخطة/بلا خطة، فالمعرّضة للخطر وفي المسار تذهبان إلى «بخطة») */
+/* حالة المصفوفة بالمعنى نفسه فقط؛ «معرّضة» و«سليمة» لا مقابل لهما فتفتح المصفوفة بلا تصفية */
+const HEALTH_TO_STATUS = { late: 'late', noplan: 'noplan' };
+export function healthHref(h, oneCouncil = true) {
+  if (oneCouncil) return '#roadmap?h=' + encodeURIComponent(h);
+  const s = HEALTH_TO_STATUS[h];
+  return s ? '#matrix?f_s=' + s : '#matrix';
+}

@@ -148,7 +148,8 @@ export function rememberScope(f) {
 /* إن جاء الرابط بلا أي فلتر: يُستعاد آخر نطاق اخترته؛ وإن جاء بفلتر: يُحفظ هو */
 export function parseScoped(params = {}) {
   const f = parseFilters(params);
-  const explicit = Object.values(FIELDS).some(d => d.param in params) || 'q' in params;
+  /* v6.55: النطاق صريح فقط إن حمل الرابط حقلاً من حقوله؛ رابط بحالة أو بحث وحده لا يمحو النطاق المحفوظ */
+  const explicit = SCOPE.some(k => FIELDS[k].param in params);
   if (explicit) { rememberScope(f); return f; }
   try {
     const s = JSON.parse(sessionStorage.getItem(SKEY) || 'null');

@@ -85,3 +85,18 @@ test('v6.39: صحة الأعمال المفتوحة من خططها', async () =
     { stage: 'define' }, { stage: 'deliver', planId: 'e', planHealth: 'late' }]);
   assert.deepEqual(h, { late: 2, risk: 1, ok: 1, noPlan: 1, total: 5 });
 });
+
+/* v6.55 */
+import { decisionHref, healthHref } from '../js/today-model.js';
+test('decisionHref يحمل المجلس والبند', () => {
+  assert.equal(decisionHref({ id: 7, council: { id: 3 } }), '#orbit?c=3&i=7');
+  assert.equal(decisionHref({ id: 7 }), '#orbit?i=7');
+  assert.equal(decisionHref(null), '#orbit');
+});
+test('healthHref: مجلس واحد للخطة الشاملة، عدة مجالس للمصفوفة مصفّاة', () => {
+  assert.equal(healthHref('late', true), '#roadmap?h=late');
+  assert.equal(healthHref('late', false), '#matrix?f_s=late');
+  assert.equal(healthHref('at_risk', false), '#matrix');
+  assert.equal(healthHref('on_track', false), '#matrix');
+  assert.equal(healthHref('noplan', false), '#matrix?f_s=noplan');
+});

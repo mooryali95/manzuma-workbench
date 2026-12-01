@@ -124,5 +124,5 @@ test('«للمكتب الأم» تُطابق وتُحذف من العنوان', 
 test('نسخة الملف الواحد للوحة Supabase تحمل المطابقة الحالية', () => {
   const m = readFileSync(new URL('../js/tasks-match.js', import.meta.url), 'utf8').replace(/export function/g, 'function');
   const one = readFileSync(new URL('../supabase/functions/capture/dashboard-single-file.ts', import.meta.url), 'utf8');
-  assert.ok(one.includes(m), 'أعد توليد dashboard-single-file.ts');
+  assert.ok(one.includes(m), 'شغّل node scripts/gen-capture-single.mjs');
 });

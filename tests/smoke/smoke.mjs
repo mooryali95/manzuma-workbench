@@ -37,7 +37,7 @@ const FIXTURE = {
   products: [{ id: 'pr_smoke', name: 'منتج الفحص', entity_type: 'منتج', parent_id: 'c_smoke', is_active: true }],
   projects: [{ id: 'p_smoke', name: 'مشروع الفحص', entity_type: 'مشروع', parent_id: 'c_smoke', is_active: true }]
 };
-const ROUTES = ['today', 'tasks', 'orbit', 'councils', 'map', 'structure', 'portfolios', 'portfolio?id=pf_foundation',
+const ROUTES = ['today', 'tasks', 'orbit', 'councils', 'map', 'structure', 'portfolios', 'portfolio?pf=pf_foundation',
   'roadmap', 'brands', 'archive', 'matrix', 'tree', 'tree?mode=cards', 'workbench',
   'item?id=p_smoke', 'project?id=p_smoke', 'item?id=pr_smoke', 'concept?id=c_smoke'];
 const MUST_SHOW = { 'item?id=p_smoke': 'مشروع الفحص', 'project?id=p_smoke': 'مشروع الفحص', 'concept?id=c_smoke': 'مفهوم الفحص' };

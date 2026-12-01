@@ -100,7 +100,7 @@
   font-size:26px; font-weight:700; line-height:1; color:var(--ink-1);
   letter-spacing:-0.02em;
 }
-.kpi-meta{ font-size:var(--fs-xs); color:var(--ink-4); margin-top:4px; }
+.kpi-meta{ font-size:var(--fs-xs); color:var(--ink-3); margin-top:4px; }
 
 /* ─── Card primitive ─── */
 .card{
@@ -407,11 +407,11 @@
 .auth-submit{ width:100%; justify-content:center; padding:10px; font-size:var(--fs-md); }
 .auth-switch{ margin-top:16px; font-size:var(--fs-sm); color:var(--ink-3); }
 .auth-switch a{ color:var(--c3-ink, var(--brand-gold-deep)); font-weight:700; text-decoration:none; }
-.auth-note{ margin-top:10px; font-size:var(--fs-xs); color:var(--ink-4, var(--ink-3)); line-height:1.7; }
+.auth-note{ margin-top:10px; font-size:var(--fs-xs); color:var(--ink-3); line-height:1.7; }
 /* v6.9: استعادة كلمة المرور */
 .auth-forgot{ display:inline-block; margin-top:6px; font-size:var(--fs-xs); color:var(--ink-3); text-decoration:none; }
 .auth-forgot:hover{ color:var(--c3-ink, var(--brand-gold-deep)); text-decoration:underline; }
-.auth-hint{ margin-top:4px; font-size:var(--fs-xs); color:var(--ink-4, var(--ink-3)); }
+.auth-hint{ margin-top:4px; font-size:var(--fs-xs); color:var(--ink-3); }
 
 /* شريحة المستخدم في الترويسة */
 .user-chip{
@@ -449,7 +449,7 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 /* ─── الفوتر (v4.7) ─────────────────────────────────────────────── */
 .shell-footer{
   max-width:1280px; margin:30px auto 18px; padding:14px 24px;
-  text-align:center; font-size:var(--fs-xs); color:var(--ink-4, var(--ink-3));
+  text-align:center; font-size:var(--fs-xs); color:var(--ink-3);
   border-top:1px solid var(--line);
   display:flex; justify-content:center; gap:6px; align-items:center;
 }
@@ -580,7 +580,7 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   .nav-more-item{ padding:12px; }
   .nav-link{ flex:1 1 0; flex-direction:column; gap:2px; padding:6px 4px; min-height:52px; position:relative;
     justify-content:center; font-size:var(--fs-lg); border-radius:var(--r-md); scroll-snap-align:start; }
-  .nav-link span:not(.nav-badge){ display:block; font-size:11px; font-weight:700; line-height:1.2; white-space:nowrap;
+  .nav-link span:not(.nav-badge){ display:block; font-size:12px; font-weight:700; line-height:1.2; white-space:nowrap;
     max-width:100%; overflow:hidden; text-overflow:ellipsis; }
   .nav-link .nav-badge{ position:absolute; top:2px; inset-inline-end:8px; }
   .nav-link.active{ background:var(--brand-green); }
@@ -766,7 +766,7 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 .assess-hist-row{ display:flex; gap:12px; padding:5px 0; border-bottom:1px dashed var(--line); }
 .assess-hist-date{ min-width:80px; color:var(--ink-3); }
 .assess-hist-score{ font-weight:700; min-width:100px; }
-.assess-hist-by{ color:var(--ink-4); }
+.assess-hist-by{ color:var(--ink-3); }
 
 /* المخطط الشعاعي */
 .radar-svg{ display:block; margin:0 auto; }
@@ -782,7 +782,7 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   min-width:26px; height:20px; padding:0 6px; border-radius:var(--r-pill);
   font-size:var(--fs-2xs); font-weight:800;
 }
-.maturity-badge.m-none{ background:rgba(0,0,0,0.06); color:var(--ink-4); }
+.maturity-badge.m-none{ background:rgba(0,0,0,0.06); color:var(--ink-3); }
 
 /* ═══ v5.8.2 — تبويبات التقييم + Hints + الدرجة الشاملة ═══ */
 
@@ -1008,7 +1008,7 @@ body.dd-picking [data-drop-ready="true"]{
 .br-kpis{ display:grid; grid-template-columns:repeat(4, 1fr); gap:8px; margin:0 0 16px; }
 .br-kpi{ border:1px solid var(--line); border-radius:var(--r-md); padding:10px; display:grid; gap:2px; text-align:center; background:var(--paper); }
 .br-kpi b{ font-size:var(--fs-2xl); font-weight:800; color:var(--ink-1); line-height:1.1; }
-.br-kpi span{ font-size:11px; color:var(--ink-3); }
+.br-kpi span{ font-size:12px; color:var(--ink-3); }
 .br-kpi.good b{ color:var(--good); }
 .br-kpi.late b{ color:var(--danger); }
 .br-kpi.decision b{ color:var(--decision); }
@@ -1115,7 +1115,7 @@ body.dd-picking [data-drop-ready="true"]{
 .rp-when{ margin-inline-start:auto; }
 .rp-msg{ white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.7; }
 .rp-meta{ font-size:var(--fs-sm); color:var(--ink-3); overflow-wrap:anywhere; }
-.rp-item pre{ font-size:11px; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--bg-2, #f6f4ee); padding:8px; border-radius:var(--r-sm, 6px); max-height:200px; overflow:auto; }
+.rp-item pre{ font-size:12px; white-space:pre-wrap; overflow-wrap:anywhere; background:var(--bg-2, #f6f4ee); padding:8px; border-radius:var(--r-sm, 6px); max-height:200px; overflow:auto; }
 .rp-item .btn{ justify-self:start; }
 
 /* ─── v6.29: الهيكلة والعملاء ─── */
@@ -1138,7 +1138,7 @@ body.dd-picking [data-drop-ready="true"]{
 .oc-item.oc-product .oc-item-name{ font-weight:600; }
 .oc-item.oc-child{ padding-inline-start:22px; position:relative; }
 .oc-item.oc-child::before{ content:''; position:absolute; inset-inline-start:10px; top:0; bottom:50%; width:8px; border-inline-start:1px solid var(--line); border-bottom:1px solid var(--line); }
-.oc-sep{ font-size:11px; color:var(--warn-ink); padding:6px 4px 2px; border-top:1px dashed var(--line); margin-top:4px; }
+.oc-sep{ font-size:12px; color:var(--warn-ink); padding:6px 4px 2px; border-top:1px dashed var(--line); margin-top:4px; }
 .oc-client{ color:var(--ink-3); }
 .oc-client.contracted{ color:var(--success); }
 
@@ -1153,7 +1153,7 @@ body.dd-picking [data-drop-ready="true"]{
 .ps-curve{ margin:8px 0 0; }
 .ps-curve svg{ width:100%; height:auto; max-height:260px; display:block; }
 .cv-grid{ stroke:var(--line); stroke-width:1; }
-.cv-ax{ fill:var(--ink-3); font-size:11px; font-family:inherit; }
+.cv-ax{ fill:var(--ink-3); font-size:12px; font-family:inherit; }
 .cv-plan{ fill:none; stroke:var(--ink-3); stroke-width:2; stroke-dasharray:5 4; vector-effect:non-scaling-stroke; }
 .cv-act{ fill:none; stroke:var(--gold-icon); stroke-width:3; vector-effect:non-scaling-stroke; }
 .cv-dot{ fill:var(--gold-icon); }
@@ -1167,7 +1167,7 @@ body.dd-picking [data-drop-ready="true"]{
 .ps-base .btn{ margin-inline-start:auto; }
 .ps-flag.is-good{ color:var(--success); }
 /* v6.31: الإنجاز المجمّع في الشجرة الكبرى */
-.bt-pct{ display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--ink-2); margin-inline-end:6px; }
+.bt-pct{ display:inline-flex; align-items:center; gap:6px; font-size:12px; color:var(--ink-2); margin-inline-end:6px; }
 .bt-pbar{ width:46px; height:5px; border-radius:3px; background:var(--line); overflow:hidden; display:inline-block; }
 .bt-pbar i{ display:block; height:100%; background:var(--gold-icon); }
 

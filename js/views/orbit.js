@@ -8,7 +8,7 @@
  */
 
 import { ORBIT, applyStages } from '../orbit-config.js';
-import { buildOrbit, verdict, planBand, nextSteps, daysAr, planSignals } from '../orbit-model.js';
+import { buildOrbit, verdict, planBand, nextSteps, daysAr, planSignals, isLateAndDecision } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { parseFilters, parseScoped, serializeFilters, rawMatcher, filterBarHtml, bindFilterBar, activeCount as scopeActive } from '../filters.js';
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق كل تنقل داخل المدار */
@@ -34,6 +34,7 @@ let isolated = null;   /* القطاع المعزول (يبقى عبر إعاد�
 let lastLevelKey = '';
 const obFilter = getFilter('orbit');
 let legendOpen = false;
+let openedItemHash = '';   /* v6.55: آخر رابط فُتحت بطاقته (?i=) */
 const canClassify = (store) => store.canWrite || store.isProposer;   /* v6.14: الفلاتر تبقى عبر المستويات خلال الجلسة */
 
 export function renderOrbit(root, store, router, params = {}) {
@@ -163,6 +164,13 @@ export function renderOrbit(root, store, router, params = {}) {
   root.querySelector('#ob-stages')?.addEventListener('click', () =>
     openStagesEditor(store, () => renderOrbit(root, store, router, routeParams(level))));
   animateIn(root);
+  /* v6.55: رابط «اليوم» يحمل i: تُفتح بطاقة القرار مرة واحدة لا مع كل إعادة رسم */
+  if (!params.i) openedItemHash = '';
+  else if (openedItemHash !== location.hash) {
+    openedItemHash = location.hash;
+    const it = m.items.find(x => String(x.id) === String(params.i));
+    if (it) openCard(it, store, router, () => renderOrbit(root, store, router, routeParams(level)));
+  }
 }
 
 /* ─── الفلاتر (v6.14؛ وفي v6.54 شريط واحد: النطاق + فلاتر المدار) ─── */
@@ -468,7 +476,8 @@ function ownerSuggestions(store) {
 function rowHtml(it, mode, level) {
   const where = level.type === 'all' ? it.council?.name_ar : (it.portfolio?.name_ar || it.concept?.name || '');
   const meta = mode === 'decision'
-    ? `<span class="ob-row-q">${escapeText(it.decision)}</span><span class="ob-row-n tnum">${daysAr(it.decisionDays)}</span>`
+    /* v6.55: علَم «متأخر وينتظر قراراً» داخل سطر القرار (الصف شبكة ٢×٢) */
+    ? `<span class="ob-row-q">${escapeText(it.decision)}${isLateAndDecision(it) ? ' <b class="ob-latedec">متأخر وينتظر قراراً</b>' : ''}</span><span class="ob-row-n tnum">${daysAr(it.decisionDays)}</span>`
     : `<span class="ob-row-q">${escapeText(stageLabel(it.stage))}${it.estimated ? ' (مقدّرة)' : ''}</span><span class="ob-row-n tnum ${planBand(it)}">${daysAr(it.days)}</span>`;
   return `<button class="ob-row" data-item="${escapeAttr(it.id)}">
     <span class="ob-row-name">${escapeText(it.name)}</span>

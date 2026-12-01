@@ -55,7 +55,7 @@
 .tk-check{ width:18px; height:18px; margin-top:3px; accent-color:var(--brand-green); flex:none; cursor:pointer; }
 .tk-body{ flex:1; min-width:0; }
 .tk-title{ font-size:var(--fs-lg); font-weight:500; color:var(--ink-1); line-height:1.6; overflow-wrap:anywhere; }
-.tk-row.is-done .tk-title{ text-decoration:line-through; color:var(--ink-4); }
+.tk-row.is-done .tk-title{ text-decoration:line-through; color:var(--ink-3); }
 .tk-assignee{ font-size:var(--fs-sm); color:var(--ink-3); margin-inline-start:6px; font-weight:400; }
 .tk-meta{ margin-top:2px; }
 .tk-path{ font-size:var(--fs-xs); color:var(--ink-3); text-decoration:none; overflow-wrap:anywhere; }
@@ -82,7 +82,7 @@ a.tk-path:hover{ color:var(--brand-green); text-decoration:underline; }
 .tk-act:hover{ text-decoration:underline; }
 .tk-del{ color:var(--ink-3); }
 .tk-del:hover{ color:var(--danger); }
-.tk-hist{ font-size:var(--fs-2xs); color:var(--ink-4); margin-top:4px; }
+.tk-hist{ font-size:var(--fs-2xs); color:var(--ink-3); margin-top:4px; }
 .tk-empty{ font-size:var(--fs-sm); color:var(--ink-3); background:var(--softest); border:1px dashed var(--line-strong);
   border-radius:var(--r-md); padding:18px; text-align:center; margin-bottom:20px; }
 .tk-empty.sm{ padding:12px; margin:0; }
@@ -124,7 +124,7 @@ a.tk-path:hover{ color:var(--brand-green); text-decoration:underline; }
 .tk-bulkbar .btn, .tk-undo .btn{ background:transparent; color:var(--brand-gold-soft); border-color:rgba(243,229,188,.5); }
 
 /* ─── شارة التنقل ─── */
-.nav-badge{ font-size:10px; font-weight:800; background:var(--brand-gold); color:var(--brand-green-deep);
+.nav-badge{ font-size:12px; font-weight:800; background:var(--brand-gold); color:var(--brand-green-deep);
   border-radius:var(--r-pill); padding:0 6px; margin-inline-start:4px; font-variant-numeric:tabular-nums; }
 
 /* ─── البراندات ─── */
@@ -483,8 +483,8 @@ body.tl-drag-start, body.tl-drag-end{ cursor:ew-resize; }
 .tl-bar.is-done{ --bg:repeating-linear-gradient(-45deg, #DCE9E0 0 6px, #CFE0D5 6px 12px); cursor:default;
   box-shadow:inset 0 0 0 1px rgba(47,125,79,.35); display:grid; place-items:center; color:#2F7D4F; font-size:11px; font-weight:800; }
 .tl-bar.is-done:hover{ filter:none; }
-.tl-blbl.is-done{ color:var(--ink-4); text-decoration:line-through; }
-.tl-row.is-done .tl-nm{ color:var(--ink-4); text-decoration:line-through; }
+.tl-blbl.is-done{ color:var(--ink-3); text-decoration:line-through; }
+.tl-row.is-done .tl-nm{ color:var(--ink-3); text-decoration:line-through; }
 
 /* اللمس: الالتقاط بضغطة مطوّلة، والتمرير بالإصبع يبقى طبيعياً */
 @media (pointer:coarse){
@@ -517,13 +517,13 @@ body.tl-drag-start, body.tl-drag-end{ cursor:ew-resize; }
   background:var(--paper); border:1px solid var(--line-strong); border-radius:var(--r-pill); padding:4px 11px; cursor:pointer;
   transition:background .15s, color .15s, border-color .15s; }
 .lp-lv i{ font-style:normal; font-size:11px; }
-.lp-lv span{ font-size:10px; color:var(--ink-4); font-variant-numeric:tabular-nums; }
+.lp-lv span{ font-size:12px; color:var(--ink-3); font-variant-numeric:tabular-nums; }
 .lp-lv:hover{ border-color:var(--brand-gold); }
 .lp-lv.on{ background:var(--brand-green); border-color:var(--brand-green); color:var(--brand-gold-soft); }
 .lp-lv.on span{ color:rgba(243,229,188,.7); }
 .lp-list{ list-style:none; margin:0; padding:6px 8px 8px; overflow:auto; overscroll-behavior:contain; flex:1; }
-.lp-sec{ font-size:10px; font-weight:800; letter-spacing:.02em; color:var(--ink-3); padding:10px 10px 4px; }
-.lp-sec small{ font-weight:500; color:var(--ink-4); margin-inline-start:4px; }
+.lp-sec{ font-size:12px; font-weight:800; letter-spacing:.02em; color:var(--ink-3); padding:10px 10px 4px; }
+.lp-sec small{ font-weight:500; color:var(--ink-3); margin-inline-start:4px; }
 .lp-opt{ display:flex; align-items:center; gap:8px; padding:7px 10px; border-radius:10px; cursor:pointer; color:var(--ink-1);
   scroll-margin:8px; position:relative; }
 .lp-opt.is-tree{ padding-inline-start:calc(6px + var(--d, 0) * 18px); }
@@ -541,16 +541,16 @@ body.tl-drag-start, body.tl-drag-end{ cursor:ew-resize; }
 .lp-tx b{ font-weight:600; font-size:var(--fs-sm); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .lp-tx small{ color:var(--ink-3); font-size:var(--fs-2xs); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .lp-tx mark{ background:rgba(201,162,74,.28); color:inherit; border-radius:3px; padding:0 1px; }
-.lp-tag{ flex:none; font-style:normal; font-size:10px; font-weight:700; color:var(--brand-gold-deep); background:var(--gold-bg);
+.lp-tag{ flex:none; font-style:normal; font-size:12px; font-weight:700; color:var(--brand-gold-deep); background:var(--gold-bg);
   border-radius:var(--r-pill); padding:1px 7px; }
 .lp-tag.cur{ background:var(--brand-gold); color:var(--brand-green-deep); }
-.lp-cnt{ flex:none; min-width:20px; text-align:center; font-size:10px; font-weight:700; color:var(--ink-2); background:var(--line);
+.lp-cnt{ flex:none; min-width:20px; text-align:center; font-size:12px; font-weight:700; color:var(--ink-2); background:var(--line);
   border-radius:var(--r-pill); padding:1px 6px; font-variant-numeric:tabular-nums; }
-.lp-lvl{ flex:none; font-size:10px; color:var(--ink-4); min-width:38px; text-align:end; }
+.lp-lvl{ flex:none; font-size:12px; color:var(--ink-3); min-width:38px; text-align:end; }
 .lp-empty{ padding:24px 12px; text-align:center; color:var(--ink-3); font-size:var(--fs-sm); }
 .lp-foot{ display:flex; gap:14px; flex-wrap:wrap; justify-content:center; padding:8px 12px; border-top:1px solid var(--line);
-  background:var(--softest); font-size:10px; color:var(--ink-3); }
-.lp-foot kbd{ font:inherit; font-size:10px; border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:4px; padding:0 4px; margin-inline-end:2px; background:var(--paper); }
+  background:var(--softest); font-size:12px; color:var(--ink-3); }
+.lp-foot kbd{ font:inherit; font-size:12px; border:1px solid var(--line-strong); border-bottom-width:2px; border-radius:4px; padding:0 4px; margin-inline-end:2px; background:var(--paper); }
 @media (max-width:640px){
   .lp-wrap{ align-items:flex-end; padding:0; }
   .lp{ width:100%; max-height:88vh; border-radius:20px 20px 0 0; animation:lp-up .22s cubic-bezier(.2,.8,.2,1) both; }

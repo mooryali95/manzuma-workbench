@@ -52,9 +52,9 @@ thead .mx-rowh{ background:var(--softest); z-index:3; }
 .st-amber{ background:var(--warn-bg); color:var(--warn); }
 .st-green{ background:var(--good-bg); color:var(--good); font-weight:600; }
 .st-done{ background:var(--brand-green); color:var(--brand-gold-soft); }
-.st-idle{ background:var(--softer); color:var(--ink-4); font-weight:500; }
-.mx-none{ color:var(--ink-4); }
-.mx-na{ color:var(--ink-4); }
+.st-idle{ background:var(--softer); color:var(--ink-3); font-weight:500; }
+.mx-none{ color:var(--ink-3); }
+.mx-na{ color:var(--ink-3); }
 
 /* الإنجاز والعوارض */
 .mx-bar{ height:5px; background:var(--soft); border-radius:3px; overflow:hidden; margin:0 auto 2px; width:48px; }
@@ -95,7 +95,7 @@ thead .mx-rowh{ background:var(--softest); z-index:3; }
 .mx-detail h3{ margin:0; font-size:var(--fs-lg); font-weight:800; color:var(--ink-1); }
 .mx-detail h3 i{ font-style:normal; color:var(--ink-4); margin:0 4px; }
 .mx-detail .is-red{ color:var(--danger); }
-.mx-detail .tk-plan-list li.done .tk-plan-name{ color:var(--ink-4); text-decoration:line-through; }
+.mx-detail .tk-plan-list li.done .tk-plan-name{ color:var(--ink-3); text-decoration:line-through; }
 .mx-detail-actions{ display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
 
 /* ─── بلا خطة ─── */

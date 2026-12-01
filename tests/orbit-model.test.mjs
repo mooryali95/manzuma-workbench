@@ -122,5 +122,22 @@ test('v6.38: التأخير من الخطة فقط', async () => {
   assert.equal(planBand({ planId: 'p', planHealth: 'at_risk' }), 'medium');
   assert.equal(planBand({ planId: 'p', planHealth: 'late' }), 'late');
   assert.equal(planBand({ planId: 'p', criticalLate: 1 }), 'late');
-  assert.equal(isLate({ planId: 'p', planHealth: 'late', decision: 'س' }), false);
+  /* v6.55: انتظار القرار لا يُسقط التأخير */
+  assert.equal(isLate({ planId: 'p', planHealth: 'late', decision: 'س' }), true);
+});
+
+test('v6.55: المتأخر المنتظر قراراً يُعدّ متأخراً ويُرفع له علَم', async () => {
+  const { isLateAndDecision, meetingSlides } = await import('../js/orbit-model.js');
+  const { stageKeys } = await import('../js/orbit-config.js');
+  const both = { planId: 'p', planHealth: 'late', decision: 'س' };
+  assert.equal(isLateAndDecision(both), true);
+  assert.equal(isLateAndDecision({ planId: 'p', planHealth: 'late' }), false);
+  assert.equal(isLateAndDecision({ planId: 'p', planHealth: 'on_track', decision: 'س' }), false);
+  const m = { sectors: [{ id: 's', wip: 9 }], items: [
+    { ...both, sector: 's', stage: stageKeys()[0], days: 1, decisionDays: 1 },
+    { planId: 'q', planHealth: 'late', sector: 's', stage: stageKeys()[0], days: 2 }] };
+  const [sl] = meetingSlides(m);
+  assert.equal(sl.late, 2);
+  assert.equal(sl.lateAndDecision, 1);
+  assert.match(verdict({ items: m.items, decisions: [m.items[0]], neck: null, overWip: [], lateAndDecision: 1 }), /منها واحدة متأخرة/);
 });
