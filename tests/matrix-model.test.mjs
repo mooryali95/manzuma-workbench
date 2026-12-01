@@ -109,3 +109,28 @@ test('حكم الصف = healthOfItem (مراحل فقط، ملخص المخطِ�
   const bare = buildMatrix([{ key: 'sm', label: 'x', plan: okPlan }], { today: T });
   assert.equal(bare.rows[0].health, 'on_track');
 });
+
+/* v6.58 */
+test('D-11 نسبة الخلية موزونة بالمدة، وD-10 «تأخر البدء»', () => {
+  const c = cellStatus([{ duration: 9, percent: 100 }, { duration: 1, percent: 0, finish: '2026-12-01' }], T0);
+  assert.equal(c.pct, 90);
+  assert.equal(cellStatus([{ start: '2026-10-01', finish: '2026-11-30', percent: 0 }], T0).status, 'late_start');
+  assert.equal(cellStatus([{ start: '2026-10-01', finish: '2026-11-30', percent: 10 }], T0).status, 'green');
+});
+
+test('L-03 الحكم لا يطمئن مع ما بلا خطة أو تجاوز حد العمل', () => {
+  const ok = plan([['أ', [{ finish: '2026-12-01', percent: 50 }]]]);
+  const m = buildMatrix([{ key: 'a', label: 'أ', plan: ok }, { key: 'b', label: 'ب', plan: null }], { today: T0 });
+  const v = matrixVerdict(m);
+  assert.notEqual(v.tone, 'good');
+  assert.match(v.sub, /عمل واحد بلا خطة/);
+  const v2 = matrixVerdict(buildMatrix([{ key: 'a', label: 'أ', plan: ok }], { today: T0 }), 'work', { wip: [{ name: 'بصيرة' }] });
+  assert.equal(v2.tone, 'amber');
+  assert.match(v2.sub, /تجاوز حد العمل في بصيرة/);
+  assert.equal(matrixVerdict(buildMatrix([{ key: 'a', label: 'أ', plan: ok }], { today: T0 })).tone, 'good');
+});
+
+test('D-12 علامة الملخص من plan-normalize تتقدم على الترتيب', () => {
+  const s = planStreams({ tasks: [{ name: 'س', level: 0, isSummary: false }, { name: 'ورقة', level: 1, isSummary: false }] });
+  assert.equal(s[0].leaves.length, 2);
+});

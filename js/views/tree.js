@@ -10,11 +10,13 @@
 
 import { orderHierarchy, productTail, CLIENT_STATUS } from '../hierarchy-model.js';
 import { escapeText } from '../utils.js';
-import { projectProgress, projectStatus, statusLabelAr } from '../models.js';
+import { projectStatus, statusLabelAr } from '../models.js';
 import { APP } from '../../config.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { treePredicate, textMatch, getFilter, saveFilter } from '../filter-model.js';
 import { renderBigTree } from './bigtree.js';
+import { riyadhToday } from '../dates.js';
+import { progressOf, rollupProgress, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
 
 const KIND_LABEL = { product:'منتج', initiative:'مبادرة', project:'مشروع' };
 /* v6.29: العميل وحالته بجانب المبادرة والمشروع */
@@ -35,7 +37,7 @@ const LEGEND = [
   { ic:'🚀', label:'مبادرة',  cls:'lg-initiative' },
   { ic:'🏗', label:'مشروع',   cls:'lg-project' }
 ];
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => riyadhToday();   /* v6.58: يوم الرياض */
 
 /* حالة العرض خلال الجلسة */
 const ocState = {
@@ -205,34 +207,34 @@ function applyZoom(wrap) {
 /* ─── النموذج ─────────────────────────────────────────────────────── */
 function buildModel(store) {
   const t = today();
+  const ctx = storeCtx(store, t);
 
   const itemNode = (raw) => {
     const phases = store.phasesOfProject(raw.id);
     const overdue = phases.filter(p =>
       p.status !== 'completed' && p.end_date && p.end_date < t).length;
     const plan = store.planOf(raw);
+    const pr = progressOf(raw, ctx);   /* v6.58: الرقم نفسه في كل الشاشات */
     return {
       item: raw,
       phases,
       overdue,
       plan,
-      progress: phases.length ? projectProgress(store, raw.id)
-              : (plan ? Number(plan.overall_pct) || 0 : null),
+      progress: pr.covered ? pr.pct : null,
       status: phases.length ? projectStatus(store, raw.id) : 'not_started'
     };
   };
 
   /* تجميعة لمجموعة عناصر */
   const aggregate = (nodes) => {
-    const withProg = nodes.filter(n => n.progress !== null);
+    const roll = rollupProgress(nodes.map(n => n.item), ctx);
     return {
       total: nodes.length,
       done: nodes.filter(n => n.status === 'completed').length,
       overdue: nodes.reduce((s, n) => s + n.overdue, 0),
       phases: nodes.reduce((s, n) => s + n.phases.length, 0),
-      avg: withProg.length
-        ? Math.round(withProg.reduce((s, n) => s + n.progress, 0) / withProg.length)
-        : (nodes.length && nodes.every(n => n.status === 'completed') ? 100 : 0)
+      /* v6.58 (L-02/L-13): rollupProgress — الأعمال المغطّاة فقط في المقام، والتغطية بجانبها */
+      avg: roll.pct ?? 0, pct: roll.pct, coverage: roll.coverage
     };
   };
 
@@ -332,7 +334,8 @@ function drawChart(wrap, model, store, router) {
         <div class="oc-root-name">${escapeText(store.currentCouncil?.icon || '🏛')} ${escapeText(store.currentCouncil?.name_ar || APP.name_ar)}</div>
         <div class="oc-root-meta">
           <b class="tnum" data-count="${R.total}">0</b> عنصر ·
-          <b class="tnum" data-count="${R.phases}">0</b> مرحلة
+          <b class="tnum" data-count="${R.phases}">0</b> مرحلة ·
+          <span class="tnum" title="ما بلا خطة ولا مراحل خارج متوسط الإنجاز">${coverageText(R.coverage)}</span>
           ${R.overdue ? ` · <b class="late tnum" data-count="${R.overdue}">0</b> <span class="late">متأخرة</span>` : ''}
         </div>
       </div>
@@ -352,7 +355,7 @@ function drawChart(wrap, model, store, router) {
             <div class="oc-pf-head" style="--pfc:${escapeText(p.pf.color || '#8A6D2F')};--pfbg:${escapeText(p.pf.bg_color || '#F6F1E4')}"
                  data-acc="${escapeText(p.pf.id)}">
               <span class="oc-pf-name">${open ? '▾' : '◂'} ${escapeText(p.pf.name_ar)}</span>
-              <span class="oc-pf-meta tnum">${p.agg.avg}%${p.agg.overdue ? ` | <b>${p.agg.overdue} متأخرة</b>` : ''}</span>
+              <span class="oc-pf-meta tnum" title="${coverageText(p.agg.coverage)}">${pctText(p.agg)} · ${coverageText(p.agg.coverage)}${p.agg.overdue ? ` | <b>${p.agg.overdue} متأخرة</b>` : ''}</span>
             </div>
             ${open ? `<div class="oc-cards">${p.visCards.map(c => cardHtml(c, p.pf, store, q, hit)).join('') || '<div class="oc-empty">لا مفاهيم</div>'}</div>` : ''}
           </div>`;
@@ -549,7 +552,7 @@ function columnHtml(p, store, q, hit) {
     <div class="oc-pf-head" style="--pfc:${escapeText(color)};--pfbg:${escapeText(bg)}"
          data-nav-pf="${escapeText(pf.id)}" role="link" tabindex="0">
       <span class="oc-pf-name">${escapeText(pf.name_ar)}</span>
-      <span class="oc-pf-meta tnum">${agg.avg}%${agg.overdue ? ` | <b>${agg.overdue} متأخرة</b>` : ''}</span>
+      <span class="oc-pf-meta tnum">${pctText(agg)} · ${coverageText(agg.coverage)}${agg.overdue ? ` | <b>${agg.overdue} متأخرة</b>` : ''}</span>
     </div>
     <div class="oc-cards">
       ${visCards.map(c => cardHtml(c, pf, store, q, hit)).join('') ||
@@ -588,7 +591,7 @@ function cardHtml(card, pf, store, q, hit) {
         ${late ? '<span class="oc-warn">⚠</span> ' : ''}${escapeText(title)}
         ${!isIncoming && card.concept.linked_bot_entity_id ? ' <span class="cu-badge">🔗</span>' : ''}
       </span>
-      <span class="oc-card-pct tnum ${late ? 'late' : ''}">${a.avg}%</span>
+      <span class="oc-card-pct tnum ${late ? 'late' : ''}" title="${coverageText(a.coverage)}">${pctText(a)}</span>
     </div>
     <div class="oc-bar"><span class="oc-fill ${late ? 'late' : ''}" style="width:${a.avg}%"></span></div>
     <div class="oc-card-chips">

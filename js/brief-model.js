@@ -16,7 +16,8 @@ const DAY = 86400000;
 const TOP = 5;
 
 const inWindow = (iso, from, to) => { const t = Date.parse(iso || ''); return t >= from && t <= to; };
-const isoDay = (t) => new Date(t).toISOString().slice(0, 10);
+/* v6.58: حدود المدة بيوم الرياض (UTC+3 ثابت) لا UTC؛ مضمَّنة لأن نسخة _shared لا تصل إلى js/dates.js */
+const isoDay = (t) => new Date(Number(t) + 3 * 3600000).toISOString().slice(0, 10);
 
 /* v6.44: ما تغيّر في خطط الأعمال خلال المدة، عمل لكل سطر وأحدث تغييراته أولاً */
 export function planChangesOf(m, events = [], from = 0, to = Date.now()) {

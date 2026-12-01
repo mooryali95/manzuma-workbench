@@ -15,6 +15,8 @@
  */
 
 import { APP } from '../config.js';
+import { riyadhToday } from './dates.js';
+import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
 
 export const HEALTH_DEFAULTS = { lateGap: 15, riskGap: 5, lateCritical: 1 };
 export const HEALTH_LABEL = { late: 'متأخر', at_risk: 'معرّض للخطر', on_track: 'على المسار', noplan: 'بلا خطة' };
@@ -39,8 +41,8 @@ export function planTaskSignals(data, today) {
   const tasks = (data?.tasks || []).filter(Boolean);
   let lateTasks = 0, criticalLate = 0;
   tasks.forEach((t, i) => {
-    const isSummary = tasks[i + 1] && (tasks[i + 1].level || 0) > (t.level || 0);
-    if (isSummary || (Number(t.percent) || 0) >= 100 || !(t.finish && t.finish < today)) return;
+    if (isSummaryTask(tasks, i) ||   /* v6.58 (D-12): علامة الملخص من plan-normalize */
+        (Number(t.percent) || 0) >= 100 || !(t.finish && t.finish < today)) return;
     if (t.critical) criticalLate++;
     if (!t.milestone) lateTasks++;
   });
@@ -53,7 +55,7 @@ export function planProgress(data, today) {
   const day = (a, b) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
   let n = 0, pn = 0, d = 0;
   tasks.forEach((x, i) => {
-    if (tasks[i + 1] && (tasks[i + 1].level || 0) > (x.level || 0)) return;
+    if (isSummaryTask(tasks, i)) return;
     if (x.milestone) return;
     const w = Math.max(1, Number(x.duration) || (x.start && x.finish ? day(x.start, x.finish) + 1 : 1));
     const exp = !x.start || !x.finish || today < x.start ? 0 : today >= x.finish ? 100 : (day(x.start, today) + 1) / Math.max(1, day(x.start, x.finish) + 1) * 100;
@@ -79,7 +81,7 @@ export function healthInputs({ hasPlan, data = null, summary = null, signals = n
 }
 
 /* محوّل المتجر: يجمع المدخلات من store.planOf / planDataOf / planSignals / المراحل */
-export function healthOfItem(store, raw, today = new Date().toISOString().slice(0, 10), cfg = APP.health) {
+export function healthOfItem(store, raw, today = riyadhToday(), cfg = APP.health) {
   const pid = raw?.planner_project_id ? String(raw.planner_project_id) : '';
   const phases = store?.idx?.phases?.get(String(raw.id)) || (store?.full?.project_phases || []).filter(p => String(p.item_id) === String(raw.id));
   return itemHealth(healthInputs({

@@ -5,6 +5,8 @@
  * والعناصر التي أُسندت إليها بالتجاوز تعود لمحفظة مفهومها.
  */
 
+import { count } from './ar.js';
+
 const live = (a) => (a || []).filter(r => r && r.is_active !== false);
 
 /* محتوى المحفظة: مفاهيمها، وما تحت مفاهيمها، والعناصر الواردة إليها بالتجاوز */
@@ -23,20 +25,22 @@ export function portfolioContents(state, pfId, { flat = false } = {}) {
     .flatMap(tb => live(state[tb]).filter(i => ov(i) === id).map(i => ({ ...i, _tb: tb })));
   const overrides = tagged.filter(i => !cIds.has(String(i.parent_id)));
   const pinned = tagged.filter(i => cIds.has(String(i.parent_id)));
-  const total = concepts.length + products.length + initiatives.length + projects.length + overrides.length;
-  return { concepts, products, initiatives, projects, overrides, pinned, total, empty: total === 0 };
+  /* v6.58 (L-08): الخط الافتراضي المخفي (is_default_line) يبقى في concepts لتنقله خطة الحذف، ولا يُعدّ */
+  const shown = concepts.filter(c => !c.is_default_line);
+  const total = shown.length + products.length + initiatives.length + projects.length + overrides.length;
+  return { concepts, shown, flat, products, initiatives, projects, overrides, pinned, total, empty: total === 0 };
 }
 
-const plural = (n, one, two, few, many) => n === 1 ? one : n === 2 ? two : `${n} ${n <= 10 ? few : many}`;
-
-/* سطر عربي واحد بما في المحفظة: «3 مفاهيم · منتجان · 5 مشاريع» */
-export function contentsSummary(c) {
+/* سطر عربي واحد بما في المحفظة: «3 مفاهيم · منتجان · 5 مشاريع»
+   v6.58 (L-08): العدّ عبر count في js/ar.js، وفي وضع التسطيح ({ flat }) المفهوم «خط»، والخط الافتراضي لا يُعدّ */
+export function contentsSummary(c, { flat = c?.flat || false } = {}) {
   const parts = [];
-  if (c.concepts.length)    parts.push(plural(c.concepts.length, 'مفهوم واحد', 'مفهومان', 'مفاهيم', 'مفهوماً'));
-  if (c.products.length)    parts.push(plural(c.products.length, 'منتج واحد', 'منتجان', 'منتجات', 'منتجاً'));
-  if (c.initiatives.length) parts.push(plural(c.initiatives.length, 'مبادرة واحدة', 'مبادرتان', 'مبادرات', 'مبادرة'));
-  if (c.projects.length)    parts.push(plural(c.projects.length, 'مشروع واحد', 'مشروعان', 'مشاريع', 'مشروعاً'));
-  if (c.overrides.length)   parts.push(plural(c.overrides.length, 'عنصر مُسند إليها', 'عنصران مُسندان إليها', 'عناصر مُسندة إليها', 'عنصراً مُسنداً إليها'));
+  const cs = c.shown || (c.concepts || []).filter(x => !x.is_default_line);
+  if (cs.length)            parts.push(count(cs.length, flat ? 'line' : 'concept'));
+  if (c.products.length)    parts.push(count(c.products.length, 'product'));
+  if (c.initiatives.length) parts.push(count(c.initiatives.length, 'initiative'));
+  if (c.projects.length)    parts.push(count(c.projects.length, 'project'));
+  if (c.overrides.length)   parts.push(count(c.overrides.length, ['عنصر مُسند إليها', 'عنصران مُسندان إليها', 'عناصر مُسندة إليها', 'عنصراً مُسنداً إليها'], { oneLabel: false }));
   return parts.join(' · ');
 }
 

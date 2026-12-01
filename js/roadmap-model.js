@@ -12,6 +12,8 @@
  *    من خطته، ويدخل مدى المنتج وإنجازه، بلا حكم بالتأخير (الصحة للمبادرات والمشاريع).
  */
 
+import { riyadhToday } from './dates.js';
+import { isSummaryTask } from './plan-normalize.js';
 import { productTail } from './hierarchy-model.js';
 import { norm } from './plan-pick.js';
 import { itemHealth, healthInputs } from './health-model.js';
@@ -28,7 +30,7 @@ export function planSpan(data, today) {
   const st = tasks.map(x => x.start).filter(Boolean).sort();
   const fn = tasks.map(x => x.finish).filter(Boolean).sort();
   if (!st.length || !fn.length) return null;
-  const leaves = tasks.filter((x, i) => !(tasks[i + 1] && (tasks[i + 1].level || 0) > (x.level || 0)));
+  const leaves = tasks.filter((x, i) => !isSummaryTask(tasks, i));   /* v6.58 (D-12) */
   const work = leaves.filter(x => !x.milestone);
   let n = 0, d = 0, pn = 0;
   for (const x of work) {
@@ -66,14 +68,19 @@ function rollup(kids) {
   const any = kids.filter(k => k.start);
   if (!withSpan.length && any.length) return { start: any.map(k => k.start).sort()[0], finish: any.map(k => k.finish).sort().pop(), actual: null, planned: null, health: null };
   if (!withSpan.length) return { start: null, finish: null, actual: null, planned: null, health: null };
-  let n = 0, pn = 0, d = 0;
-  for (const k of withSpan) { const w = Math.max(1, days(k.start, k.finish) + 1); n += k.actual * w; pn += (k.planned ?? k.actual) * w; d += w; }
+  /* v6.58 (D-05): الفعلي والمخطط بمقامين منفصلين، وما لا مخطط له (planned == null) لا يُعدّ مخططاً بقيمة فعليه */
+  let n = 0, d = 0, pn = 0, pd = 0;
+  for (const k of withSpan) {
+    const w = Math.max(1, days(k.start, k.finish) + 1);
+    n += k.actual * w; d += w;
+    if (k.planned !== null && k.planned !== undefined) { pn += k.planned * w; pd += w; }
+  }
   const order = { late: 3, at_risk: 2, on_track: 1, done: 0 };
   const worst = withSpan.map(k => k.health).filter(Boolean).sort((a, b) => (order[b] ?? 0) - (order[a] ?? 0))[0] || null;
   return {
     start: any.map(k => k.start).sort()[0],
     finish: any.map(k => k.finish).sort().pop(),
-    actual: Math.round(n / d), planned: Math.round(pn / d), health: worst
+    actual: Math.round(n / d), planned: pd ? Math.round(pn / pd) : null, health: worst
   };
 }
 
@@ -84,7 +91,7 @@ function rollup(kids) {
  * product: { key, level:'product', ..., children:[work…] }
  * work:    { key, level:'initiative'|'project', ..., hasPlan, milestones }
  */
-export function buildRoadmap(state, { planOf = () => null, planDataOf = () => null, brandOf = () => null, portfolioId = '', today = iso(Date.now()), groupByPortfolio = false } = {}) {
+export function buildRoadmap(state, { planOf = () => null, planDataOf = () => null, brandOf = () => null, portfolioId = '', today = riyadhToday(), groupByPortfolio = false } = {}) {
   const concepts = live(state.concepts)
     .filter(c => !portfolioId || String(c.portfolio_id) === String(portfolioId))
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar'));

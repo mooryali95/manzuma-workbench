@@ -9,6 +9,7 @@
  */
 
 import { escapeText } from '../utils.js';
+import { riyadhToday } from '../dates.js';
 import { applyOps, viewOf, sameValue, FIELD_AR } from '../plan-ops.js';
 import { Engine } from '../planner-engine/scheduler.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
@@ -108,7 +109,7 @@ export async function openPlanEditor(store, item, onSaved) {
     const span = g0 ? Math.max(14, dayDiff(g0, g1)) : 1;
     st.g = { g0, span };
     const pos = (d) => (dayDiff(g0, d) / span * 100);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = riyadhToday();   /* v6.58 (D-03): يوم الرياض من dates.js */
     const gHead = () => g0 ? `<span class="pe-gh"><span>${g0.slice(5)}</span><span>${g1.slice(5)}</span></span>` : 'الجدول';
     const gBar = (t, lock) => {
       if (!g0 || !t.start) return '';

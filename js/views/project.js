@@ -15,6 +15,7 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { offerUndoDelete } from '../components/undo.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
 import { escapeText, addMonths } from '../utils.js';
+import { riyadhToday } from '../dates.js';
 import { renderPlanView } from '../components/planner-view.js';
 import { historyOf } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, bindDoneToggles } from '../components/decisions-ui.js';
@@ -251,7 +252,7 @@ function warnDependencyDates(phases, depId, startDate) {
 /* ─── Add phase modal ─── */
 function addPhaseModal(store, router, project, root) {
   const phases = store.phasesOfProject(project.id);
-  const today = new Date().toISOString().slice(0,10);
+  const today = riyadhToday();   /* v6.58 (D-03): يوم الرياض من dates.js */
   const lastEnd = phases.length ? phases[phases.length-1].end_date : null;
   const defaultStart = lastEnd || today;
   const defaultEnd = addMonths(defaultStart, 1);

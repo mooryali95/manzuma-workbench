@@ -12,11 +12,26 @@
 
 import { ORBIT, stageKeys, finalStage } from './orbit-config.js';
 
+/* v6.58 (RC-02، D-13): اليوم وفرق الأيام بتقويم الرياض (UTC+3 بلا توقيت صيفي).
+   نسخة مطابقة لـriyadhToday/riyadhDay/dayDiff في js/dates.js، مضمّنة هنا لأن هذا الملف
+   له توأم في supabase/functions/_shared لا يصل إلى js/dates.js. */
 const DAY = 86400000;
+const RIYADH_MS = 3 * 3600000;
+const ymd = (t) => new Date(t + RIYADH_MS).toISOString().slice(0, 10);
+export const riyadhTodayOf = (now = Date.now()) => ymd(now instanceof Date ? now.getTime() : Number(now));
+const riyadhDayOf = (d) => {
+  if (d == null || d === '') return '';
+  if (typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d)) return d;
+  const t = d instanceof Date ? d.getTime() : Date.parse(d);
+  return isNaN(t) ? '' : ymd(t);
+};
 
+/* v6.58: أيام تقويمية بين يوم الرياض للتاريخ ويوم الرياض الآن (لا floor على 24 ساعة) */
 export function daysSince(iso, now = Date.now()) {
-  if (!iso) return 0;
-  return Math.max(0, Math.floor((now - new Date(iso).getTime()) / DAY));
+  const a = riyadhDayOf(iso);
+  if (!a) return 0;
+  const diff = Math.round((Date.parse(riyadhTodayOf(now) + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / DAY);
+  return Math.max(0, diff || 0);
 }
 
 /* صياغة العدد مع «يوم» وفق قواعد العربية: يوم واحد، يومان، 3 أيام، 11 يوماً */
@@ -74,7 +89,7 @@ export function resolveStage(item, phases = [], hasPlan = false) {
    آخر مَعلَم اكتمل وتاريخه، وعدد المهام الحرجة المتأخرة (إنذار مبكر) */
 export function planSignals(plan, now = Date.now()) {
   const tasks = plan?.tasks || [];
-  const today = new Date(now).toISOString().slice(0, 10);
+  const today = riyadhTodayOf(now);   /* v6.58 (D-02): يوم الرياض لا UTC */
   let lastMilestone = null;
   let criticalLate = 0;
   tasks.forEach((t, i) => {
@@ -94,9 +109,10 @@ export function toInitiative(raw, ctx, now = Date.now()) {
   const { stage, estimated } = resolveStage(raw, ctx.phases || [], !!raw.planner_project_id);
   const decision = (raw.orbit_decision || '').trim() || null;
   const imp = Number(raw.orbit_importance);
-  /* أيام الوقوف: منذ آخر تغيّر في المحطة أو آخر مَعلَم اكتمل في الخطة، أيهما أحدث */
+  /* أيام الوقوف: منذ آخر تغيّر في المحطة أو آخر مَعلَم اكتمل في الخطة، أيهما أحدث.
+     v6.58 (NL-02): الاحتياط created_at لا updated_at، فأي تعديل عادي لا يصفّر العدّاد */
   const sig = ctx.planSignal || null;
-  const stageAt = raw.orbit_stage_at || raw.updated_at || raw.created_at;
+  const stageAt = raw.orbit_stage_at || raw.created_at || null;
   const since = sig?.lastMilestone && (!stageAt || new Date(sig.lastMilestone) > new Date(stageAt))
     ? sig.lastMilestone : stageAt;
   return {
@@ -119,16 +135,21 @@ export function toInitiative(raw, ctx, now = Date.now()) {
 }
 
 /* عنق الزجاجة: المحطة ذات أعلى مجموع أيام وقوف، باستثناء ما ينتظر قراراً.
-   التعادل: الأكثر مبادرات، ثم الأسبق في التدفق (لأن المنبع يحبس ما بعده). */
+   التعادل: الأكثر أعمالاً، ثم الأسبق في التدفق (لأن المنبع يحبس ما بعده).
+   v6.58 (L-01): total = المجموع (للترتيب فقط)، max = أطول وقوف فردي (للعرض)؛
+   days باقٍ مرادفاً لـtotal توافقاً مع المستهلكين القدامى ولا يُعرض على أنه «أطول وقوف».
+   v6.58 (G-17): المحطة المقدّرة لا تدخل العنق (تبقى معروضة موسومة «مقدّرة»). */
+export const inNeck = (it, last = finalStage()) => !it.decision && !it.estimated && it.stage !== last;
 export function bottleneck(items) {
   const keys = stageKeys(), last = finalStage();
-  const acc = new Map(keys.map(k => [k, { stage: k, days: 0, count: 0, max: 0 }]));
+  const acc = new Map(keys.map(k => [k, { stage: k, total: 0, days: 0, count: 0, max: 0 }]));
   for (const it of items) {
-    if (it.decision || it.stage === last) continue;
-    const a = acc.get(it.stage); a.days += it.days; a.count++; a.max = Math.max(a.max, it.days);
+    if (!inNeck(it, last)) continue;
+    const a = acc.get(it.stage); if (!a) continue;
+    a.total += it.days; a.days = a.total; a.count++; a.max = Math.max(a.max, it.days);
   }
   const ranked = [...acc.values()].filter(a => a.count)
-    .sort((x, y) => y.days - x.days || y.count - x.count
+    .sort((x, y) => y.total - x.total || y.count - x.count
       || keys.indexOf(x.stage) - keys.indexOf(y.stage));
   return ranked[0] || null;
 }
@@ -136,6 +157,10 @@ export function bottleneck(items) {
 /* بناء نموذج القرص لمستوى معيّن.
    filter (اختياري، v6.14): دالة تُبقي المبادرات المطابقة فقط في القرص والقوائم والعنق.
    حِمل القطاع (حدّ العمل الجاري) يُحسب دائماً على الكل، لأنه قيد حقيقي لا يتغير بالفلترة. */
+/* v6.58 (G-11): حدّ العمل للمحفظة: wb_portfolios.wip_limit ثم حدّ المجلس ثم الافتراضي */
+const validWip = (v) => { const n = Number(v); return v != null && v !== '' && Number.isInteger(n) && n >= 1 && n <= 50 ? n : null; };
+export const wipOf = (pfWip, councilWip) => validWip(pfWip) ?? validWip(councilWip) ?? ORBIT.wipDefault;
+
 export function buildOrbit(store, level, now = Date.now(), filter = null) {
   const councils = store.councils;
   let items = [];
@@ -163,7 +188,7 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
     } else if (level.type === 'council') {
       [...pfById.values()].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)).forEach(pf =>
         addSector({ id: String(pf.id), name: pf.name_ar, icon: '🗂', color: pf.color || council.color || '#8B6914',
-          wip: ORBIT.wipDefault, drill: { type: 'portfolio', councilId: cid, portfolioId: String(pf.id) } }));
+          wip: wipOf(pf.wip_limit, council.wip_limit), drill: { type: 'portfolio', councilId: cid, portfolioId: String(pf.id) } }));
     } else {
       (s.concepts || []).filter(c => c.is_active !== false && String(c.portfolio_id) === String(level.portfolioId))
         .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
@@ -213,12 +238,13 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
   let neckSector = null;
   if (neck) {
     const by = new Map();
-    for (const it of items) if (!it.decision && it.stage === neck.stage) by.set(it.sector, (by.get(it.sector) || 0) + it.days);
+    for (const it of items) if (inNeck(it, last) && it.stage === neck.stage) by.set(it.sector, (by.get(it.sector) || 0) + it.days);
     const top = [...by.entries()].sort((a, b) => b[1] - a[1])[0];
     neckSector = top ? sectorList.find(s => s.id === top[0]) : null;
   }
   return {
     level, sectors: sectorList, items, total, filtered: !!filter, decisions, longest, neck, neckSector,
+    estimated: items.filter(i => i.estimated && i.stage !== last).length,
     overWip: sectorList.filter(s => s.open > s.wip),
     late: items.filter(i => i.stage !== last && isLate(i)).length,
     lateAndDecision: items.filter(i => i.stage !== last && isLateAndDecision(i)).length,
@@ -226,10 +252,18 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
   };
 }
 
+/* v6.58: جسم جملة العنق (مشترك مع «اليوم»): «أطول وقوف» = max دائماً لا المجموع */
+export const WORK = ['عمل', 'عملان', 'أعمال', 'عملاً'];
+export function neckBody(n) {
+  if (n.count === 1) return `عمل واحد واقف ${daysAr(n.max)}`;
+  return `${countAr(n.count, WORK)} بمتوسط وقوف ${daysAr(Math.round(n.total / n.count))}، أقدمها ${daysAr(n.max)}`;
+}
+
 /* جملة الحكم أعلى الصفحة */
 export function verdict(m, isOwner = true) {
   const stageLabel = (k) => ORBIT.stages.find(s => s.key === k)?.label || k;
-  if (!m.items.length) return m.filtered ? 'لا مبادرات تطابق الفلاتر الحالية.' : 'لا مبادرات في هذا المستوى بعد.';
+  /* v6.58 (L-04): «عمل/أعمال» للعدّ المختلط، و«مبادرة/مشروع» شارة نوع فقط */
+  if (!m.items.length) return m.filtered ? 'لا أعمال تطابق الفلاتر الحالية.' : 'لا أعمال في هذا المستوى بعد.';
   const parts = [];
   if (m.decisions.length) {
     const who = isOwner ? 'تنتظرك' : 'تنتظر قرار المكتب الأم';
@@ -237,11 +271,9 @@ export function verdict(m, isOwner = true) {
       /* v6.55: المتأخر المنتظر قراراً يُسمّى صراحة لأنه أخطر ما في القائمة */
       + (m.lateAndDecision ? `، ${m.lateAndDecision === 1 ? 'منها واحدة متأخرة عن خطتها' : `منها ${m.lateAndDecision} متأخرة عن خطتها`}` : ''));
   }
-  if (m.neck && m.neck.days > 0) {
+  if (m.neck && m.neck.max > 0) {
     /* v6.14: المتوسط والأقدم يُقرآن أسرع من مجموع الأيام */
-    const n = m.neck.count, avg = Math.round(m.neck.days / n);
-    parts.push(`العنق في «${stageLabel(m.neck.stage)}»${m.neckSector ? ` لدى «${m.neckSector.name}»` : ''}: `
-      + (n === 1 ? `مبادرة واقفة ${daysAr(m.neck.days)}` : `${countAr(n, ['مبادرة', 'مبادرتان', 'مبادرات', 'مبادرة'])} بمتوسط وقوف ${daysAr(avg)}، أقدمها ${daysAr(m.neck.max)}`));
+    parts.push(`العنق في «${stageLabel(m.neck.stage)}»${m.neckSector ? ` لدى «${m.neckSector.name}»` : ''}: ` + neckBody(m.neck));
   }
   if (m.overWip.length) parts.push(`${m.overWip.map(s => `«${s.name}»`).join(' و')} ${m.overWip.length > 1 ? 'تجاوزت' : 'تجاوز'} حدّ العمل الجاري`);
   if (!parts.length) return 'المحفظة تتحرك بلا اختناق ظاهر.';

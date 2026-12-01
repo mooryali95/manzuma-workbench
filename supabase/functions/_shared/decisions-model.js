@@ -10,8 +10,12 @@
 const DAY = 86400000;
 export const DUE_SOON_DAYS = 3;
 
+/* v6.58 (D-01): بداية يوم الرياض (UTC+3 بلا توقيت صيفي) لا يوم UTC؛ فعند 01:00 بالرياض
+   يكون «اليوم» هو اليوم الجديد. مضمَّنة هنا لأن النسخة في _shared لا تصل إلى js/dates.js،
+   وهي مطابقة لـ riyadhToday هناك (tests/riyadh-day.test.mjs). */
+const RIYADH_MS = 3 * 3600000;
 const dayStart = (now) => {
-  const d = new Date(now);
+  const d = new Date((now instanceof Date ? now.getTime() : Number(now)) + RIYADH_MS);
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
 };
 

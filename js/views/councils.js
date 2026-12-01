@@ -16,10 +16,12 @@ import { buildOrbit, verdict, planSignals, daysAr, countAr, isLate } from '../or
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, saveFilter, presetFilter, sortCouncils, textMatch } from '../filter-model.js';
 import { todayISO } from '../tasks-model.js';
-import { dualDate } from '../dates.js';
+import { dualDate, riyadhToday } from '../dates.js';
+import { rollupProgress, progressOf, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
+import { count } from '../ar.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => riyadhToday();   /* v6.58: يوم الرياض لا يوم الجهاز */
 const cnFilter = getFilter('councils');   /* v6.14 */
 let cnSort = (() => { try { return localStorage.getItem('cn_sort') || 'risk'; } catch { return 'risk'; } })();
 
@@ -41,17 +43,15 @@ function councilStats(store, council) {
   }
   const items = ITEM_TABLES.flatMap(tb =>
     (s[tb] || []).filter(i => i.is_active !== false).map(i => ({ ...i, _tb: tb })));
-  let progSum = 0, progN = 0, overdue = 0, blocked = 0, done = 0;
+  /* v6.58 (L-02/L-13): الإنجاز من progressOf الموحّدة (الأعمال فقط، موزوناً بالمدة، وما بلا خطة خارج المقام) */
+  const ctx = storeCtx(store, t);
+  const roll = rollupProgress(items, ctx);
+  let overdue = 0, blocked = 0, done = 0;
   const risks = [];
   for (const it of items) {
     const ph = phasesBy.get(String(it.id)) || [];
-    if (!ph.length) {
-      const plan = store.planOf(it);          /* v6.2: الخطة التفصيلية كمصدر بديل */
-      if (plan) { progSum += Number(plan.overall_pct) || 0; progN++; }
-      continue;
-    }
-    const prog = Math.round(ph.reduce((a, p) => a + (p.progress || 0), 0) / ph.length);
-    progSum += prog; progN++;
+    if (!ph.length) continue;
+    const prog = progressOf(it, ctx).pct;
     const late = ph.filter(p => p.status !== 'completed' && p.end_date && p.end_date < t).length;
     overdue += late;
     if (ph.some(p => p.status === 'blocked')) blocked++;
@@ -70,8 +70,8 @@ function councilStats(store, council) {
     initiatives: (s.initiatives || []).filter(i => i.is_active !== false).length,
     projects: (s.projects || []).filter(i => i.is_active !== false).length,
     items: items.length,
-    avg: progN ? Math.round(progSum / progN) : 0,
-    tracked: progN, overdue, blocked, done, risks,
+    avg: roll.pct ?? 0, pct: roll.pct, coverage: roll.coverage, all: items,
+    tracked: roll.coverage.withPlan, overdue, blocked, done, risks,
     pending, actionsOpen: fu.open.length, actionsLate: fu.overdue
   };
 }
@@ -102,8 +102,9 @@ export function renderCouncils(root, store, router) {
   });
   const sum = (k) => rows.reduce((a, r) => a + r.st[k], 0);
   const tracked = sum('tracked');
-  const avgAll = tracked
-    ? Math.round(rows.reduce((a, r) => a + r.st.avg * r.st.tracked, 0) / tracked) : 0;
+  /* v6.58: إنجاز الكل من الدالة نفسها على كل الأعمال (لا متوسط المتوسطات) */
+  const rollAll = rollupProgress(rows.flatMap(r => r.st.all), storeCtx(store, today()));
+  const avgAll = pctText(rollAll);
   const canWrite = store.canWrite && store.councilsEnabled;
 
   /* ما يحتاج انتباهك: كل بطاقة تفتح مكانها بالفلتر المناسب */
@@ -116,7 +117,7 @@ export function renderCouncils(root, store, router) {
     { key: 'decision', n: om.decisions.length, label: isOwner ? 'قرارات تنتظرك' : 'قرارات تنتظر المكتب الأم', tone: 'decision',
       sub: om.decisions.length ? `أقدمها منذ ${daysAr(om.decisions[0].decisionDays)}` : 'لا قرارات معلّقة', go: 'orbit' },
     { key: 'late', n: om.late, label: 'متأخرة عن خطتها', tone: 'danger',
-      sub: om.late ? `منها «${trimText((om.items.find(isLate) || {}).name || '', 26)}»` : (om.noPlan ? `${om.noPlan} بلا خطة: لا حكم بالتأخير` : 'كل الأعمال في مسار خططها'), go: 'roadmap' },
+      sub: om.late ? `منها «${trimText((om.items.find(isLate) || {}).name || '', 26)}»` : (om.noPlan ? `${count(om.noPlan, 'work')} بلا خطة: لا حكم بالتأخير` : 'كل الأعمال في مسار خططها'), go: 'roadmap' },
     { key: 'critical', n: critical, label: 'مهام حرجة متأخرة في الخطط', tone: 'danger',
       sub: critical ? 'على المسار الحرج في المخطِّط' : (store.planSignals || !store.adapter.getPlans ? 'المسار الحرج سليم' : 'جارٍ قراءة الخطط…'), go: 'orbit' },
     ...(store.tasksEnabled ? [{ key: 'tasks', n: myLate + myToday, label: 'مهامي اليوم والمتأخرة', tone: myLate ? 'danger' : 'warn',
@@ -155,7 +156,7 @@ export function renderCouncils(root, store, router) {
 
     <section class="kpi-strip cn-kpis db-kpis">
       ${kpi('مبادرات مفتوحة', sum('open'))}
-      ${kpi('متوسط الإنجاز', avgAll + '%')}
+      ${kpi(`متوسط الإنجاز (${coverageText(rollAll.coverage)})`, avgAll)}
       ${kpi('مراحل متأخرة', sum('overdue'), sum('overdue') ? 'danger' : '')}
       ${kpi('تجاوز حدّ العمل', rows.filter(r => r.st.overWip).length, rows.some(r => r.st.overWip) ? 'danger' : '')}
     </section>
@@ -275,29 +276,30 @@ function cardHtml(c, st, store, canWrite, h = health(st)) {
           <h3 class="cn-name">${escapeText(c.name_ar)}</h3>
           ${c.description_ar ? `<p class="cn-desc">${escapeText(c.description_ar)}</p>` : ''}
         </div>
-        <div class="cn-ring" title="متوسط الإنجاز">
+        <div class="cn-ring" title="متوسط الإنجاز · ${coverageText(st.coverage)}">
           <svg viewBox="0 0 56 56" width="56" height="56">
             <circle cx="28" cy="28" r="${R}" class="cn-ring-bg"/>
             <circle cx="28" cy="28" r="${R}" class="cn-ring-fg"
               stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${(C * (1 - st.avg / 100)).toFixed(1)}"/>
           </svg>
-          <span class="tnum">${st.avg}%</span>
+          <span class="tnum">${pctText(st)}</span>
         </div>
       </header>
 
       <div class="cn-stats">
-        <span><b class="tnum">${st.portfolios.length}</b> محافظ</span>
-        <span><b class="tnum">${st.concepts}</b> مفاهيم</span>
-        <span><b class="tnum">${st.projects}</b> مشاريع</span>
-        <span><b class="tnum">${st.initiatives}</b> مبادرات</span>
-        <span><b class="tnum">${st.products}</b> منتجات</span>
+        <span class="tnum">${count(st.portfolios.length, 'portfolio')}</span>
+        <span class="tnum">${count(st.concepts, 'concept')}</span>
+        <span class="tnum">${count(st.projects, 'project')}</span>
+        <span class="tnum">${count(st.initiatives, 'initiative')}</span>
+        <span class="tnum">${count(st.products, 'product')}</span>
+        <span class="tnum" title="ما بلا خطة ولا مراحل خارج متوسط الإنجاز">${coverageText(st.coverage)}</span>
       </div>
 
       <div class="cn-flow">
         <span class="cn-wip${st.overWip ? ' over' : ''}" title="المبادرات المفتوحة مقابل حدّ العمل الجاري">
           <i style="width:${st.wip ? Math.min(100, Math.round(st.open / st.wip * 100)) : 0}%"></i></span>
         <span class="tnum"><b>${st.open}</b>/${st.wip || '—'} مفتوحة</span>
-        ${st.decisions ? `<span class="cn-dec tnum">${st.decisions} قرار</span>` : ''}
+        ${st.decisions ? `<span class="cn-dec tnum">${count(st.decisions, 'decision')}</span>` : ''}
         ${st.critical ? `<span class="cn-crit tnum">${st.critical} حرجة متأخرة</span>` : ''}
       </div>
 

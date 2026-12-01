@@ -37,14 +37,14 @@ test('focus: decisions first, then overdue, then today; unsure captures collapse
   assert.equal(m.focus[1].task.id, 2);
   assert.equal(m.counts.unsure, 2);
   assert.equal(m.counts.overdue, 1, 'low-confidence capture is not counted as overdue');
-  assert.equal(m.headline, 'قرار واحد تنتظرك، مهمة متأخرة، مهمة اليوم.');
+  assert.equal(m.headline, 'قرار واحد ينتظرك، مهمة متأخرة، مهمة اليوم.');
 });
 
 test('non-owner does not get decisions in focus', () => {
   const all = orbit({ decisions: [{ id: 'd1', decision: 'x', decisionDays: 0 }] });
   const m = buildToday({ tasks: [], all, isOwner: false, now: NOW });
   assert.equal(m.focus.length, 0);
-  assert.match(m.headline, /تنتظر المكتب الأم/);
+  assert.match(m.headline, /ينتظر المكتب الأم/);
 });
 
 test('limit caps focus and reports the rest', () => {
@@ -65,7 +65,7 @@ test('councils: the one needing attention sorts first', () => {
   const m = buildToday({ councils: [calm, hot], now: NOW });
   assert.deepEqual(m.councils.map(c => c.id), ['b', 'a']);
   assert.equal(m.councils[0].tone, 'warn');
-  assert.deepEqual(m.councils[0].facts, ['قراران معلّقان', 'مبادرة متأخرة']);
+  assert.deepEqual(m.councils[0].facts, ['قراران معلّقان', 'عمل متأخر']);
   assert.deepEqual(m.councils[1].facts, ['يتحرك بلا اختناق']);
   assert.equal(councilLine({ id: 'c', name_ar: 'ج' }, orbit()).tone, 'idle');
 });
@@ -99,4 +99,21 @@ test('healthHref: مجلس واحد للخطة الشاملة، عدة مجال�
   assert.equal(healthHref('at_risk', false), '#matrix');
   assert.equal(healthHref('on_track', false), '#matrix');
   assert.equal(healthHref('noplan', false), '#matrix?f_s=noplan');
+});
+
+/* ─── v6.58 D-15: حصة «ابدأ بهذا» ─── */
+test('v6.58 D-15: 3 قرارات على الأكثر ثم المتأخر ثم الباقي، و+N', () => {
+  const decs = Array.from({ length: 6 }, (_, i) => ({ id: 'd' + i, decision: 'x', decisionDays: i }));
+  const tasks = [task(1, { due_date: Y }), task(2, { due_date: Y }), task(3, { due_date: T0 })];
+  const m = buildToday({ tasks, all: orbit({ decisions: decs }), now: NOW, limit: 6 });
+  assert.deepEqual(m.focus.map(f => f.kind), ['decision', 'decision', 'decision', 'overdue', 'overdue', 'today']);
+  assert.equal(m.more, 3);
+  const few = buildToday({ tasks: [task(1, { due_date: T0 })], all: orbit({ decisions: decs.slice(0, 2) }), now: NOW, limit: 6 });
+  assert.deepEqual(few.focus.map(f => f.kind), ['decision', 'decision', 'today']);
+  assert.equal(few.more, 0);
+});
+
+test('v6.58 L-01: سطر المجلس يعرض neck.max لا المجموع', () => {
+  const l = councilLine({ id: 'a', name_ar: 'أ' }, orbit({ items: [{}], sectors: [{ open: 2 }], neck: { stage: 'plan', total: 2781, days: 2781, max: 171, count: 30 } }));
+  assert.deepEqual(l.facts, ['أطول وقوف 171 يوماً']);
 });

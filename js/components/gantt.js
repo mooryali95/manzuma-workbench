@@ -16,7 +16,7 @@
  */
 
 import { escapeText, escapeAttr } from '../utils.js';
-import { isoDate } from '../dates.js';   /* v6.57: بدل toLocaleDateString المباشر */
+import { isoDate, riyadhToday } from '../dates.js';   /* v6.57: بدل toLocaleDateString المباشر */
 
 const AR_MONTHS = [
   'يناير','فبراير','مارس','أبريل','مايو','يونيو',
@@ -57,7 +57,7 @@ export function renderGantt(root, phases, opts = {}) {
     if (s && (!minDate || s < minDate)) minDate = s;
     if (e && (!maxDate || e > maxDate)) maxDate = e;
   }
-  if (!minDate) minDate = new Date();
+  if (!minDate) minDate = parseDate(riyadhToday());   /* v6.58: يوم الرياض */
   if (!maxDate) maxDate = new Date(minDate.getFullYear(), minDate.getMonth() + 5, 28);
   minDate = new Date(minDate.getFullYear(), minDate.getMonth() - padding, 1);
   maxDate = new Date(maxDate.getFullYear(), maxDate.getMonth() + padding + 1, 0);
@@ -129,7 +129,7 @@ export function renderGantt(root, phases, opts = {}) {
 
   /* ─── Today marker — one absolute line across the whole chart.
          Offset skips the label column then scales by elapsed fraction. ─── */
-  const today = new Date();
+  const today = parseDate(riyadhToday());   /* v6.58 (D-03): يوم الرياض بنفس تحليل تواريخ المراحل */
   if (today >= minDate && today <= maxDate) {
     const frac = ((today - minDate) / DAY_MS) / totalDays;
     const marker = document.createElement('div');

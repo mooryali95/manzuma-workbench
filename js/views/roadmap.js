@@ -10,6 +10,7 @@
 
 import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly } from '../roadmap-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { riyadhToday } from '../dates.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 
 const collapsed = new Set();
@@ -33,7 +34,7 @@ const FILTERS = [
 ];
 
 export function renderRoadmap(root, store, router, params = {}) {
-  const today = new Date(Date.now() + 3 * 3600000).toISOString().slice(0, 10);
+  const today = riyadhToday();   /* v6.58 (D-03): يوم الرياض من dates.js */
   const pf = params.pf || '';
   const zoom = params.zoom === 'quarter' ? 'quarter' : 'month';
   const health = FILTERS.some(f => f.key && f.key === params.h) ? params.h : '';

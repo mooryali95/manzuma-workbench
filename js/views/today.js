@@ -20,7 +20,8 @@ import { openBrief } from '../components/brief.js';
 import { taskKey, pathOf, nodeLabel, todayISO } from '../tasks-model.js';
 import { toastFail } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { dualDate } from '../dates.js';
+import { dualDate, riyadhToday, riyadhDay, dayDiff } from '../dates.js';
+import { count, verb } from '../ar.js';
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch { return false; } };
@@ -31,7 +32,8 @@ function dateLine(now = Date.now()) {
 }
 
 function lateBy(d) {
-  const diff = Math.round((Date.parse(todayISO()) - Date.parse(d)) / 86400000);
+  /* v6.58 (D-13): فرق أيام تقويمية بيوم الرياض */
+  const diff = dayDiff(riyadhDay(d), riyadhToday());
   return diff === 1 ? 'منذ أمس' : `متأخرة ${daysAr(diff)}`;
 }
 
@@ -58,7 +60,7 @@ function focusRow(store, f) {
     return `<li class="td-row td-row-unsure">
       <span class="td-mark" aria-hidden="true">?</span>
       <a class="td-body" href="#tasks">
-        <span class="td-title">${esc(countAr(f.count, ['التقاط واحد', 'التقاطان', 'التقاطات']))} ${f.count > 2 ? 'تحتاج' : 'يحتاج'} تأكيد جهته</span>
+        <span class="td-title">${esc(`${count(f.count, 'capture')} ${verb(f.count, ['يحتاج تأكيد جهته', 'يحتاجان تأكيد جهتيهما', 'تحتاج تأكيد جهاتها'])}`)}</span>
         <span class="td-meta">راجعه في مهامي ليُربط بمكانه الصحيح</span>
       </a>
     </li>`;
@@ -82,7 +84,7 @@ function councilCard(c) {
       <span class="td-c-name">${esc(c.name)}</span>
       <span class="td-c-facts">${c.facts.map(esc).join(' · ')}</span>
     </span>
-    <span class="td-c-open tnum" title="مبادرات مفتوحة">${c.open}</span>
+    <span class="td-c-open tnum" title="أعمال مفتوحة">${c.open}</span>
   </a>`;
 }
 
@@ -94,7 +96,7 @@ function welcomeHtml() {
     </div>
     <ol class="td-steps">
       <li><b>اليوم</b><span>تبدأ هنا كل مرة: ما ينتظر قرارك وما تأخر من مهامك.</span></li>
-      <li><b>المدار</b><span>كل مبادرة في محطتها، وأين يقف العمل ولماذا.</span></li>
+      <li><b>المدار</b><span>كل عمل في محطته، وأين يقف العمل ولماذا.</span></li>
       <li><b>مهامي</b><span>اكتب المهمة بجملة واحدة، وتُربط بجهتها تلقائياً.</span></li>
     </ol>
   </section>`;
@@ -217,7 +219,7 @@ export function renderToday(root, store, router) {
         <h3 class="td-sh" id="td-focus-h">مهامي اليوم <a class="td-sh-link" href="#tasks">مهامي ←</a></h3>
         ${!mine.length ? `<p class="td-clear">✓ لا مهام متأخرة ولا مهام لليوم.</p>`
           : `<ul class="td-list">${mine.map(f => focusRow(store, f)).join('')}</ul>
-             ${tm.more ? `<a class="td-more" href="#tasks">و${esc(countAr(tm.more, ['بند آخر', 'بندان آخران', 'بنود أخرى']))} في مهامي ←</a>` : ''}`}
+             ${tm.more ? `<a class="td-more" href="#tasks" aria-label="${attr(`و${countAr(tm.more, ['بند آخر', 'بندان آخران', 'بنود أخرى', 'بنداً آخر'])} في مهامي`)}"><b class="tnum">+${tm.more}</b> في مهامي ←</a>` : ''}`}
       </section>
 
       ${m.councils.length ? `

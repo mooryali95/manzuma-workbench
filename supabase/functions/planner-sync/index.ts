@@ -240,6 +240,8 @@ export function isoDay(v) {
 
 const pct = (v) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
 const isSummaryAt = (tasks, i) => !!(tasks[i + 1] && (tasks[i + 1].level || 0) > (tasks[i].level || 0));
+/* v6.58 (D-12): علامة الملخص من التطبيع نفسه (isSummary على كل مهمة)، والترتيب احتياط للبيانات المخزنة قبلها */
+export const isSummaryTask = (tasks, i) => typeof tasks?.[i]?.isSummary === 'boolean' ? tasks[i].isSummary : isSummaryAt(tasks, i);
 
 /* ─── أيام العمل ─── */
 function calendar(doc) {
@@ -354,7 +356,7 @@ export function normalizePlan(doc, summary = null) {
     id: doc?.id != null ? String(doc.id) : null,
     name: String(doc?.name || summary?.name || ''),
     projectStart: isoDay(doc?.projectStart),
-    tasks: tasks.map(({ deps, manualStart, _pctFixed, ...t }) => t),
+    tasks: tasks.map(({ deps, manualStart, _pctFixed, ...t }, i) => ({ ...t, isSummary: isSummaryAt(tasks, i) })),
     summary: summary || null,
     dates,
     task_count: Number(summary?.taskCount) || work.length + tasks.filter(t => t.milestone).length,

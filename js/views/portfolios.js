@@ -14,6 +14,8 @@ import { escapeText, escapeAttr, timeAgo } from '../utils.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
 import { portfolioContents, contentsSummary, deletionPlan } from '../portfolio-model.js';
 import { growthPortfolio } from '../nav-model.js';
+import { rollupProgress, portfolioWorks, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
+import { count as arN } from '../ar.js';
 import { conceptGearHtml, runConceptAction } from '../components/concept-actions.js';
 import { gearHtml, wireGears } from '../components/gear.js';
 import { openEditConceptModal } from './portfolio.js';
@@ -36,14 +38,14 @@ export function renderPortfolios(root, store, router, params = {}) {
   /* ─── KPIs ─── */
   const kpiStrip = document.createElement('section');
   kpiStrip.className = 'kpi-strip';
-  const stats = computeStats(s);
+  const stats = computeStats(s, store, portfolios);
   kpiStrip.innerHTML = `
     ${kpiCard('المحافظ', portfolios.length)}
     ${kpiCard('المفاهيم', stats.concepts)}
     ${kpiCard('المنتجات', stats.products)}
     ${kpiCard('المبادرات', stats.initiatives)}
     ${kpiCard('المشاريع', stats.projects)}
-    ${kpiCard('متوسط الإنجاز', stats.avgProgress + '%')}
+    ${kpiCard(`متوسط الإنجاز · ${coverageText(stats.coverage)}`, stats.avgProgress)}
   `;
   root.appendChild(kpiStrip);
 
@@ -66,7 +68,7 @@ export function renderPortfolios(root, store, router, params = {}) {
   if (baseline && store.baseline) {
     const n = store.diffFromBaseline().length;
     const cEl = bl.querySelector('#bl-changes-count');
-    if (cEl) cEl.textContent = n === 0 ? 'لا تغييرات منذ التثبيت' : `${n} تغيير منذ التثبيت`;
+    if (cEl) cEl.textContent = n === 0 ? 'لا تغييرات منذ التثبيت' : `${arN(n, ['تغيير', 'تغييران', 'تغييرات', 'تغييراً'])} منذ التثبيت`;
   }
 
   /* ─── v6.41: إدارة المحافظ (إنشاء، تعديل، حذف آمن) ─── */
@@ -94,7 +96,7 @@ export function renderPortfolios(root, store, router, params = {}) {
     col.innerHTML = `
       <div class="column-head"${pf.color && !['pf_foundation', 'pf_growth', 'pf_zero_one', UNCAT].includes(pf.id) ? ` style="color:${escapeAttr(pf.color)};border-bottom-color:${escapeAttr(pf.color)}"` : ''}>
         <div class="pf-name">${escapeText(pf.name_ar)}</div>
-        <div class="pf-count">${conceptsHere.length} مفهوم</div>
+        <div class="pf-count">${arN(conceptsHere.length, 'concept')}</div>
         ${manage ? gearHtml([
           { a: 'pf-open', icon: '↗', label: 'فتح المحفظة' },
           { a: 'pf-edit', icon: '✎', label: 'تعديل الاسم واللون' },
@@ -337,23 +339,17 @@ export function renderAuditList(root, log) {
 function kpiCard(label, value) {
   return `<div class="kpi"><div class="kpi-label">${escapeText(label)}</div><div class="kpi-value">${escapeText(value)}</div></div>`;
 }
-function computeStats(s) {
+function computeStats(s, store, portfolios = []) {
   const projects = (s.projects || []).filter(p => p.is_active !== false);
-  /* Phase-based progress avg */
-  let total = 0, count = 0;
-  for (const proj of projects) {
-    const phases = (s.project_phases || []).filter(ph => String(ph.item_id) === String(proj.id));
-    if (phases.length) {
-      const avg = phases.reduce((a,b)=> a + (b.progress||0), 0) / phases.length;
-      total += avg; count++;
-    }
-  }
+  /* v6.58 (L-02/L-13): أعمال المحافظ كلها كما تعدّها الشجرة، عبر progressOf الموحّدة، مع التغطية */
+  const works = portfolios.flatMap(pf => portfolioWorks(store, pf.id));
+  const roll = rollupProgress(works, storeCtx(store));
   return {
     concepts: (s.concepts||[]).filter(x => x.is_active !== false).length,
     products: (s.products||[]).filter(x => x.is_active !== false).length,
     initiatives: (s.initiatives||[]).filter(x => x.is_active !== false).length,
     projects: projects.length,
-    avgProgress: count ? Math.round(total / count) : 0
+    avgProgress: pctText(roll), pct: roll.pct, coverage: roll.coverage
   };
 }
 
