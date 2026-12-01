@@ -7,14 +7,19 @@
  * الحساب في decisions-model.js؛ هنا الرسم والربط فقط.
  */
 
-import { actionState, dueAr, validateDecision } from '../decisions-model.js';
+import { actionState, dueAr, validateDecision, decisionStatus } from '../decisions-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from './toast.js';
 
 const STATE_LABEL = { done: 'أُنجز', overdue: 'متأخر', soon: 'قريب', open: 'مفتوح' };
 const day = (iso) => String(iso || '').slice(0, 10);
 
-/* أسماء الأفراد لاقتراح المسؤول (قائمة واحدة في الصفحة) */
+/* أسماء الأفراد لاقتراح المسؤول (قائمة واحدة في الصفحة).
+   v6.62 (G-06): ومعها المستخدمون المعروفون (للمالك عبر listUsers)؛ اختيار مستخدم
+   يحفظ معرّفه في action_owner_id، والكتابة الحرة تبقى نصاً للعرض فقط. */
+const knownUsers = new Map();   /* label → uuid */
+let usersLoaded = false;
+function userLabel(u) { return String(u?.full_name || u?.name || u?.email || '').trim(); }
 function ensureOwnersList(store) {
   let dl = document.getElementById('dc-owners');
   if (!dl) {
@@ -22,9 +27,30 @@ function ensureOwnersList(store) {
     dl.id = 'dc-owners';
     document.body.appendChild(dl);
   }
-  const names = [...new Set((store.full?.individuals || []).map(p => p.name_ar || p.name).filter(Boolean))];
-  dl.innerHTML = names.map(n => `<option value="${escapeAttr(n)}">`).join('');
+  const paint = () => {
+    const names = [...new Set([
+      ...knownUsers.keys(),
+      ...(store.full?.individuals || []).map(p => p.name_ar || p.name).filter(Boolean)
+    ])];
+    dl.innerHTML = names.map(n => `<option value="${escapeAttr(n)}">`).join('');
+  };
+  paint();
+  /* v6.62 (G-06): المالك عبر listUsers، وبقية الكتّاب عبر wb_assignable_users (معرّف وبريد فقط) */
+  const loader = store.auth?.isOwner && typeof store.adapter?.listUsers === 'function'
+    ? () => store.adapter.listUsers()
+    : (store.auth?.canWrite && store.adapter?.client?.rpc)
+      ? async () => { const { data, error } = await store.adapter.client.rpc('wb_assignable_users'); if (error) throw error; return data; }
+      : null;
+  if (!usersLoaded && loader) {
+    usersLoaded = true;
+    loader().then(list => {
+      (list || []).forEach(u => { const l = userLabel(u); if (l && (u.id || u.user_id)) knownUsers.set(l, String(u.id || u.user_id)); });
+      paint();
+    }).catch(() => { usersLoaded = false; });
+  }
 }
+/* معرّف المستخدم إن طابق الاسم المكتوب مستخدماً معروفاً، وإلا null */
+export function ownerIdFor(name) { return knownUsers.get(String(name || '').trim()) || null; }
 
 export function decideFormHtml(question, { cancelLabel = 'إلغاء' } = {}) {
   return `
@@ -64,13 +90,18 @@ export function bindDecideForm(form, store, it, { onDone, onCancel, autofocus = 
     const btn = form.querySelector('[type="submit"]');
     btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
     try {
+      const ownerId = ownerIdFor(input.owner);
+      if (ownerId) input.owner_id = ownerId;
       const row = await store.recordDecision(it.tb, { id: it.raw?.id ?? it.id, name: it.name }, input);
       toastSuccess(row.action ? 'سُجّل القرار وأُضيف التكليف للمتابعة' : 'سُجّل القرار');
       onDone?.(row);
     } catch (e2) {
       btn.disabled = false; btn.textContent = '✓ اعتماد القرار';
-      toastError(/wb_record_decision|wb_decisions|function/.test(e2.message || '')
-        ? 'طبّق ترحيل سجل القرارات أولاً' : 'فشل: ' + e2.message);
+      const m = e2.message || '';
+      toastError(/تعذّر تحديد مجلس/.test(m)
+        ? 'اربط المبادرة بمحفظة أو مفهوم قبل تسجيل القرار'      /* v6.62 (G-07) */
+        : /wb_record_decision|wb_decisions|function/.test(m)
+          ? 'طبّق ترحيل سجل القرارات أولاً' : 'فشل: ' + m);
     }
   });
 }
@@ -82,17 +113,64 @@ export function statePill(d, now = Date.now()) {
   return `<span class="dc-pill ${st}">${escapeText(txt)}</span>`;
 }
 
-/* سجل قرارات مبادرة واحدة */
+/* سجل قرارات مبادرة واحدة.
+   v6.62: المُبطَل يُشطب مع سببه، والمصحَّح يُوسم بقرار التصحيح (الأصل لا يتغيّر). */
 export function historyHtml(list, canWrite, limit = 6) {
   if (!list.length) return '<p class="ob-none">لا قرارات مسجّلة بعد.</p>';
   const shown = list.slice(0, limit);
-  return `<ol class="dc-hist">${shown.map(d => `
-    <li>
-      <div class="dc-hist-top"><b>${escapeText(d.outcome)}</b><span class="tnum">${escapeText(day(d.decided_at))}</span></div>
+  return `<ol class="dc-hist">${shown.map(d => {
+    const st = decisionStatus(d, list);
+    const off = st.state !== 'current';
+    return `
+    <li data-dc-state="${st.state}"${off ? ' style="opacity:.7"' : ''}>
+      <div class="dc-hist-top"><b${st.state === 'voided' ? ' style="text-decoration:line-through"' : ''}>${escapeText(d.outcome)}</b><span class="tnum">${escapeText(day(d.decided_at))}</span></div>
+      ${d.supersedes_id ? '<p class="dc-hist-q">تصحيح لقرار سابق</p>' : ''}
       ${d.question ? `<p class="dc-hist-q">${escapeText(d.question)}</p>` : ''}
-      ${d.action ? actionLine(d, canWrite) : ''}
-    </li>`).join('')}</ol>
+      ${off ? `<p class="dc-hist-q" style="color:var(--ink-3)">${escapeText(st.label)}</p>` : ''}
+      ${d.action && st.state !== 'voided' ? actionLine(d, canWrite) : ''}
+      ${canWrite && st.state !== 'voided' ? `<button class="btn sm" type="button" data-void="${escapeAttr(d.id)}" hidden>إبطال</button>` : ''}
+    </li>`; }).join('')}</ol>
     ${list.length > limit ? `<p class="ob-none">و${list.length - limit} قرارات أقدم.</p>` : ''}`;
+}
+
+/* v6.62 (NG-02): إبطال القرار (للمالك وحده؛ القاعدة تفرض ذلك عبر wb_void_decision) */
+async function voidDecision(store, id, reason) {
+  const rpc = store.adapter?.client?.rpc?.bind(store.adapter.client);
+  let row;
+  if (rpc) {
+    const { data, error } = await rpc('wb_void_decision', { p_id: String(id), p_reason: reason });
+    if (error) throw error;
+    row = Array.isArray(data) ? data[0] : data;
+  } else {
+    row = { voided_at: new Date().toISOString(), void_reason: reason };
+    await store.adapter?.update?.('decisions', id, row);
+  }
+  const d = (store.full?.decisions || []).find(x => String(x.id) === String(id));
+  if (d) Object.assign(d, row || {});
+  store.emit?.();
+  return row;
+}
+
+function bindVoidButtons(root, store, onChange) {
+  if (!store.auth?.isOwner && store.auth) return;
+  root.querySelectorAll('button[data-void]').forEach(b => {
+    b.hidden = false;
+    b.addEventListener('click', async (e) => {
+      e.stopPropagation();
+      const reason = (window.prompt('سبب إبطال القرار (يبقى القرار في السجل مشطوباً):') || '').trim();
+      if (!reason) return;
+      if (reason.length < 3) { toastError('اكتب سبباً أوضح'); return; }
+      b.disabled = true;
+      try {
+        await voidDecision(store, b.getAttribute('data-void'), reason);
+        toastSuccess('أُبطل القرار');
+        onChange?.();
+      } catch (err) {
+        b.disabled = false;
+        toastError('فشل: ' + err.message);
+      }
+    });
+  });
 }
 
 function actionLine(d, canWrite) {
@@ -116,8 +194,9 @@ export function actionRowHtml(a, itemName, where = '', canWrite = false) {
   </div>`;
 }
 
-/* يربط مربعات «أُنجز» داخل جذر معيّن */
+/* يربط مربعات «أُنجز» داخل جذر معيّن (v6.62: وأزرار الإبطال للمالك) */
 export function bindDoneToggles(root, store, onChange, attrName = 'data-done') {
+  bindVoidButtons(root, store, onChange);
   root.querySelectorAll(`input[${attrName}]`).forEach(cb => cb.addEventListener('change', async (e) => {
     e.stopPropagation();
     cb.disabled = true;

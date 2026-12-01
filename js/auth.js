@@ -147,12 +147,31 @@ export class AuthManager {
     if (error) throw passkeyError(error);
   }
 
-  /* v6.18: رابط دخول بالبريد. create=true يُنشئ الحساب إن لم يوجد (للدعوة) */
-  async sendLoginLink(email, { create = false } = {}) {
+  /* v6.18: رابط دخول بالبريد للحسابات القائمة فقط.
+     v6.62 (S-04): المتصفح لا يُنشئ حساباً أبداً (shouldCreateUser:false دائماً) ليمكن تعطيل
+     التسجيل العام؛ create=true (مسار الدعوة القديم) يُحوَّل إلى دالة الخادم invite.
+     مرّر role معه، وإلا تُعتمد صلاحيات صف الدعوة المحفوظ ويُفترض «مشاهد» احتياطاً. */
+  async sendLoginLink(email, { create = false, role = 'viewer' } = {}) {
+    if (create) return this.inviteMember(email, role);
     const { error } = await this.client.auth.signInWithOtp({
-      email, options: { shouldCreateUser: create, emailRedirectTo: location.origin + location.pathname }
+      email, options: { shouldCreateUser: false, emailRedirectTo: location.origin + location.pathname }
     });
     if (error) throw new Error(translateAuthError(error.message));
+  }
+
+  /* v6.62 (S-04): دعوة عضو عبر دالة الخادم invite (المالك فقط، يُتحقَّق في الخادم).
+     تعيد { ok, existing } — existing=true إن كان للبريد حساب قائم (طُبّقت صلاحياته بالحفظ) */
+  async inviteMember(email, role) {
+    const { data, error } = await this.client.functions.invoke('invite', {
+      body: { email, role, redirectTo: location.origin + location.pathname }
+    });
+    if (error) {
+      let msg = error.message;
+      try { const b = await error.context?.json?.(); if (b?.error) msg = b.error; } catch { /* نص الخطأ الأصلي */ }
+      throw new Error(msg || 'تعذّر إرسال الدعوة');
+    }
+    if (!data?.ok) throw new Error(data?.error || 'تعذّر إرسال الدعوة');
+    return data;
   }
 
   get canRead()    { return ['owner','editor','contributor','viewer'].includes(this.role); }
