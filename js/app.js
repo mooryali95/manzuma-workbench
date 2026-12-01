@@ -106,6 +106,14 @@ class Router {
     /* v6.1: ?council=ID في أي مسار يبدّل المجلس الحالي */
     if (params.council) store.setCouncil(params.council);
     else if ((view === 'orbit' || view === 'meeting') && params.c) store.setCouncil(params.c);
+    /* v6.54: صفحة العنصر أو المفهوم تعمل من أي رابط، ولو كان في مجلس غير الحالي */
+    else if ((view === 'item' || view === 'project') && params.id && !store.inScope(['projects', 'initiatives', 'products'], params.id)) {
+      const cid = store.councilOfNode('item:' + params.id);
+      if (cid) store.setCouncil(cid);
+    } else if (view === 'concept' && params.id && !store.inScope(['concepts'], params.id)) {
+      const cid = store.councilOfNode('concept:' + params.id);
+      if (cid) store.setCouncil(cid);
+    }
     syncCouncilTitle();
     syncRoleAttr();
 

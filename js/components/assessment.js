@@ -6,6 +6,7 @@
 
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from './toast.js';
+import { dualDate } from '../dates.js';
 
 /* ═══ الأبعاد الاستراتيجية (5 لكل نوع) ═══ */
 const DIMS = {
@@ -118,7 +119,7 @@ export async function openAssessmentModal(store, targetType, targetId, targetNam
           const combined = da * 0.6 + ca * 0.4;
           const lbl = overallLabel(combined);
           return `<div class="assess-hist-row">
-            <span class="assess-hist-date">${new Date(h.created_at).toLocaleDateString('ar-SA')}</span>
+            <span class="assess-hist-date">${escapeText(dualDate(h.created_at))}</span>
             <span class="assess-hist-score" style="color:${lbl.color}">${combined.toFixed(1)} — ${lbl.label}</span>
             <span class="assess-hist-by">${escapeText(h.assessor_email || '')}</span>
           </div>`;

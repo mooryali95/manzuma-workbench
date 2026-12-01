@@ -3,7 +3,7 @@
    ═══════════════════════════════════════════════════════════════ */
 
 /* ─── شريط الفلاتر ─── */
-.fp{ --fp-decision:#5B4BB8; display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin:0 0 16px; min-width:0; }
+.fp{ --fp-decision:var(--decision); display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin:0 0 16px; min-width:0; }
 .fp-row{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; background:var(--paper); border:1px solid var(--line);
   border-radius:var(--r-lg); padding:8px; box-shadow:var(--shadow-1); }
 .fp-search{ flex:1 1 220px; min-width:0; display:flex; align-items:center; gap:6px; background:var(--softest);
@@ -131,7 +131,7 @@ details.ob-legend > .ob-lg-group, details.ob-legend > .ob-hint{ padding-inline:1
 .db-tile-l{ font-size:var(--fs-sm); font-weight:700; color:var(--ink-1); }
 .db-tile-s{ font-size:var(--fs-xs); color:var(--ink-3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .db-tile.t-danger{ --tone:var(--danger); }
-.db-tile.t-decision{ --tone:#5B4BB8; }
+.db-tile.t-decision{ --tone:var(--decision); }
 .db-tile.t-warn{ --tone:var(--warn); }
 .db-tile.calm{ --tone:var(--good); }
 .db-tile.calm .db-tile-n{ font-size:24px; }
@@ -150,7 +150,7 @@ details.ob-legend > .ob-lg-group, details.ob-legend > .ob-hint{ padding-inline:1
 .cn-wip{ flex:0 0 72px; height:6px; border-radius:var(--r-pill); background:var(--soft); overflow:hidden; }
 .cn-wip i{ display:block; height:100%; background:var(--cn); border-radius:inherit; }
 .cn-wip.over i{ background:var(--danger); }
-.cn-dec{ color:#5B4BB8; font-weight:700; }
+.cn-dec{ color:var(--decision); font-weight:700; }
 .cn-crit{ color:var(--danger); font-weight:700; }
 .cn-empty.idle{ color:var(--ink-3); }
 @media (max-width:640px){
@@ -177,9 +177,9 @@ details.ob-legend > .ob-lg-group, details.ob-legend > .ob-hint{ padding-inline:1
 
 /* ── v6.24: تكليفات القرارات داخل «مهامي» ── */
 .tk-acts .tk-gh{ flex-wrap:wrap; }
-.tk-row.tk-dec{ box-shadow:inset -3px 0 0 #5B4BB8; }
+.tk-row.tk-dec{ box-shadow:inset -3px 0 0 var(--decision); }
 .tk-row.tk-dec.is-late{ box-shadow:inset -3px 0 0 var(--danger); }
-.tk-dec-dot{ color:#5B4BB8; font-size:var(--fs-sm); padding-top:2px; }
+.tk-dec-dot{ color:var(--decision); font-size:var(--fs-sm); padding-top:2px; }
 .tk-dec-why{ margin:4px 0 0; font-size:var(--fs-xs); color:var(--ink-3); overflow-wrap:anywhere; }
 .tk-dec-why b{ color:var(--ink-2); font-weight:700; }
 /* v6.25: المدار على الجوال: القرص أولاً. الفلاتر مطوية خلف زر، والمؤشرات صف واحد مضغوط */

@@ -11,11 +11,12 @@ import { fromEvent, createGate, feedbackReport, sortReports } from '../report-mo
 import { escapeText as esc } from '../utils.js';
 import { openForm } from './modal.js';
 import { toastSuccess, toastError } from './toast.js';
+import { dateTime } from '../dates.js';
 
 const ID = 'rp';
 const pageNow = () => (location.hash.slice(1) || APP.default_view).slice(0, 300);
 const meta = () => ({ version: APP.version, agent: navigator.userAgent.slice(0, 300) });
-const when = (iso) => new Date(iso).toLocaleString('ar-SA', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Riyadh' });
+const when = (iso) => dateTime(iso);
 
 let installed = false;
 export function installErrorMonitor(adapter) {

@@ -9,12 +9,13 @@
 import { DAY_NAMES, LIMITS, DEFAULTS, parseRecipients, validateSettings, statusLine } from '../brief-schedule.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
+import { dateTime } from '../dates.js';
 
 const ID = 'bm';
 const KIND = { scheduled: 'مجدول', manual: 'الآن', test: 'تجريبي' };
 const STATUS = { sent: 'أُرسل', skipped: 'تُخطّي', failed: 'فشل' };
 const hourAr = (h) => `${h % 12 || 12}:00 ${h < 12 ? 'صباحاً' : 'مساءً'}`;
-const when = (iso) => new Date(iso).toLocaleString('ar-SA', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Riyadh' });
+const when = (iso) => dateTime(iso);
 
 export async function openBriefMailer(store) {
   const ad = store.adapter;

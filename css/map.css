@@ -65,7 +65,7 @@
 
 /* العنصر المختار */
 .mp-focus{ position:relative; overflow:hidden; display:flex; align-items:center; gap:24px; justify-content:space-between;
-  padding:26px 28px; border-radius:var(--r-xl, 20px); color:#F6F1E3;
+  padding:26px 28px; border-radius:var(--r-xl, 20px); color:var(--on-brand);
   background:radial-gradient(120% 140% at 100% 0%, rgba(212,175,55,.16), transparent 55%),
              linear-gradient(135deg, var(--brand-green-deep) 0%, var(--brand-green) 100%);
   box-shadow:var(--shadow-xl); border:1px solid rgba(212,175,55,.32); }
@@ -81,11 +81,11 @@
 .mp-under a:hover{ border-bottom-style:solid; }
 .mp-chips{ display:flex; flex-wrap:wrap; gap:6px; margin-top:2px; }
 .mp-chip{ display:inline-flex; align-items:center; gap:6px; font-size:var(--fs-sm); padding:4px 11px; border-radius:var(--r-pill);
-  background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); color:#F6F1E3; text-decoration:none; }
+  background:rgba(255,255,255,.08); border:1px solid rgba(255,255,255,.14); color:var(--on-brand); text-decoration:none; }
 .mp-chip.is-dim{ color:rgba(246,241,227,.65); border-style:dashed; }
 a.mp-chip:hover{ background:rgba(255,255,255,.16); }
 .mp-actions{ display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
-.mp-focus .btn{ background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.22); color:#F6F1E3; text-decoration:none; }
+.mp-focus .btn{ background:rgba(255,255,255,.08); border-color:rgba(255,255,255,.22); color:var(--on-brand); text-decoration:none; }
 .mp-focus .btn:hover{ background:rgba(255,255,255,.16); }
 .mp-focus .btn.primary{ background:var(--brand-gold); border-color:var(--brand-gold); color:var(--brand-green-deep); font-weight:800; }
 .mp-focus .btn.primary:hover{ background:var(--brand-gold-bright); }

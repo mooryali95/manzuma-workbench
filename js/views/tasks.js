@@ -27,6 +27,7 @@ import { renderTaskTimeline, smoothly } from './tasks-timeline.js';
 import { openLinkPicker } from '../components/link-picker.js';
 import { linkIndex, searchLinks, recentLinks, rememberLink, openCounts } from '../link-picker-model.js';
 import { duePatch, spanOf, addDays } from '../task-timeline-model.js';
+import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
 const SRC_F = { ...SRC, decision: 'قرار' };   /* v6.24: فلتر المصدر يشمل تكليفات القرارات */
@@ -66,8 +67,8 @@ function dueLabel(d) {
   if (diff === 1) return 'غداً';
   if (diff === -1) return 'أمس';
   if (diff < 0) return `متأخرة ${-diff} يوم`;
-  if (diff < 7) return new Date(d).toLocaleDateString('ar-SA', { weekday: 'long' });
-  return new Date(d).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' });
+  if (diff < 7) return weekdayName(d);
+  return shortDate(d);
 }
 
 function taskRow(store, t, { brief = false } = {}) {
@@ -100,7 +101,7 @@ function taskRow(store, t, { brief = false } = {}) {
         ${prioCtl}
         <span class="tk-tag tk-src-${attr(t.source)}">${SRC[t.source] || 'يدوي'}</span>
         <label class="tk-due${late ? ' late' : ''}" title="الموعد">
-          <span>${t.start_date && t.due_date && t.start_date < t.due_date ? `من ${esc(new Date(t.start_date).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' }))} حتى ` : ''}${t.due_date ? esc(dueLabel(t.due_date)) : '＋ موعد'}</span>
+          <span>${t.start_date && t.due_date && t.start_date < t.due_date ? `من <span title="${attr(hijri(t.start_date))}">${esc(shortDate(t.start_date))}</span> حتى ` : ''}${t.due_date ? esc(dueLabel(t.due_date)) : '＋ موعد'}</span>
           <input type="date" data-due="${attr(t.id)}" value="${attr(t.due_date || '')}" aria-label="تغيير الموعد">
         </label>
         ${recurCtl}
@@ -666,8 +667,8 @@ function bindCaptureSettings(root, store, router) {
     try {
       const rows = await store.adapter.listCaptureTokens();
       box.innerHTML = rows.length ? rows.map(r => `
-        <div class="tk-key"><span>🔑 ${esc(r.label)} · أُنشئ ${new Date(r.created_at).toLocaleDateString('ar-SA')}
-          ${r.last_used_at ? ` · آخر استخدام ${new Date(r.last_used_at).toLocaleDateString('ar-SA')}` : ' · لم يُستخدم بعد'}</span>
+        <div class="tk-key"><span>🔑 ${esc(r.label)} · أُنشئ ${esc(dualDate(r.created_at))}
+          ${r.last_used_at ? ` · آخر استخدام ${esc(dualDate(r.last_used_at))}` : ' · لم يُستخدم بعد'}</span>
           <button class="tk-act tk-del" data-revoke="${attr(r.token_hash)}">إلغاء</button></div>`).join('')
         : '<p class="tk-sub">لا مفاتيح بعد.</p>';
       box.querySelectorAll('[data-revoke]').forEach(b => b.addEventListener('click', async () => {
