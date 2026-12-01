@@ -16,7 +16,7 @@ let filtersOpen = false;      /* v6.25: الجوال: لوحة الفلاتر م
 const fqs = () => { const q = new URLSearchParams(serializeFilters(curF)).toString(); return q ? '&' + q : ''; };
 import { toastSuccess, toastError } from '../components/toast.js';
 import { openInPlanner, createPlanFor, pendingPlanFor } from '../components/planner-view.js';
-import { followUp, historyOf, dueAr, minutesText } from '../decisions-model.js';
+import { followUp, historyOf, dueAr, minutesText, clearsPendingDecision } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, actionRowHtml, bindDoneToggles } from '../components/decisions-ui.js';
 import { openMeeting } from '../components/meeting-mode.js';
 import { openBrief } from '../components/brief.js';
@@ -639,6 +639,9 @@ function openCard(it, store, router, refresh) {
       orbit_importance: Number(f.get('orbit_importance')),
       orbit_decision: String(f.get('orbit_decision') || '').trim() || null
     };
+    /* v6.62 (G-01): النموذج لا يمسح قراراً منتظراً؛ الحسم من نافذة «اتخاذ القرار» (wb_record_decision) */
+    let keptDecision = false;
+    if (clearsPendingDecision(it.decision, patch.orbit_decision)) { delete patch.orbit_decision; keptDecision = true; }
     if (store.ownersEnabled) patch.orbit_owner = String(f.get('orbit_owner') || '').trim().slice(0, 80) || null;
     const st = f.get('orbit_stage');
     /* v6.58 (NL-02): تغيّر المحطة يعيّن orbit_stage_at = الآن في الرقعة نفسها */
@@ -646,15 +649,8 @@ function openCard(it, store, router, refresh) {
     else if (st) patch.orbit_stage = st;
     try {
       await store.actUpdate(it.tb, it.raw.id, patch, `تحديث المدار: «${it.name}»`);
-      /* v6.7: سجل القرارات — كل طلب قرار وكل حسم يُحفظ في سجل التغييرات */
-      const before = it.decision || null, after = patch.orbit_decision;
-      if (before !== after && store.canWrite) {
-        const summary = !after ? `حُسم قرار «${before}» في «${it.name}» بعد ${daysAr(it.decisionDays)}`
-          : !before ? `طُلب قرار في «${it.name}»: ${after}`
-          : `عُدّل القرار المنتظر في «${it.name}»: ${after}`;
-        store.logAudit({ action: !after ? 'decision_resolved' : 'decision_requested',
-          entity_type: 'orbit', entity_id: String(it.raw.id), summary_ar: summary }).catch(() => {});
-      }
+      /* v6.62 (NG-01): أحداث القرار تُسجَّل في wb_audit و wb_decisions فقط، لا عبر logAudit */
+      if (keptDecision) toastError('لم يُمسح القرار المنتظر: احسمه من «اتخاذ القرار» ليُحفظ في السجل');
       toastSuccess('حُفظ');
       close(); refresh();
     } catch (err) {

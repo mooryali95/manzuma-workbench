@@ -50,7 +50,7 @@ export function dueAr(d, now = Date.now()) {
 /* التكليفات المفتوحة: المتأخرة أولاً، ثم الأقرب استحقاقاً، وما بلا موعد آخراً */
 export function openActions(decisions, now = Date.now()) {
   return (decisions || [])
-    .filter(d => d.action && !d.action_done_at)
+    .filter(d => d.action && !d.action_done_at && !d.voided_at)   /* v6.62: المُبطَل خارج المتابعة */
     .map(d => ({ ...d, state: actionState(d, now), left: daysLeft(d, now) }))
     .sort((a, b) => (a.left ?? Infinity) - (b.left ?? Infinity)
       || String(a.decided_at || '').localeCompare(String(b.decided_at || '')));
@@ -87,6 +87,7 @@ export function validateDecision({ outcome, action, owner, due } = {}) {
 /* محضر الاجتماع نصاً عادياً (للنسخ أو الإرسال) */
 export function minutesText({ title, date, decisions = [], names = new Map(), followed = [] }) {
   const lines = [`محضر ${title}`, `التاريخ: ${date}`, ''];
+  decisions = decisions.filter(d => !d.voided_at);   /* v6.62 */
   if (decisions.length) {
     lines.push(`القرارات (${decisions.length})`);
     decisions.forEach((d, i) => {
@@ -107,4 +108,72 @@ export function minutesText({ title, date, decisions = [], names = new Map(), fo
     followed.forEach((d, i) => lines.push(`${i + 1}. ${d.action}${d.action_owner ? ` (${d.action_owner})` : ''}`));
   }
   return lines.join('\n');
+}
+
+/* ─── v6.62 (RC-04): ثبات القرار ───────────────────────────────── */
+
+/* G-07: مجلس المبادرة كما يشتقه wb_decision_council في القاعدة:
+   محفظة التجاوز، ثم المفهوم (مجلسه أو مجلس محفظته)، ثم العنصر الأب.
+   يعيد null إن تعذّر، ولا يرجع إلى مجلس افتراضي أبداً. */
+export function deriveCouncil(itemId, { items = [], portfolios = [], concepts = [] } = {}) {
+  const byId = (arr) => new Map(arr.map(r => [String(r.id), r]));
+  const I = byId(items), P = byId(portfolios), C = byId(concepts);
+  let cur = itemId == null ? null : String(itemId);
+  const seen = new Set();
+  while (cur && !seen.has(cur) && seen.size < 12) {
+    seen.add(cur);
+    const it = I.get(cur);
+    if (!it) return null;
+    const pf = it.portfolio_override_id != null ? P.get(String(it.portfolio_override_id)) : null;
+    if (pf?.council_id) return pf.council_id;
+    const c = it.parent_id != null ? C.get(String(it.parent_id)) : null;
+    if (c) {
+      const cc = c.council_id || (c.portfolio_id != null ? P.get(String(c.portfolio_id))?.council_id : null);
+      if (cc) return cc;
+    }
+    cur = it.parent_item_id != null ? String(it.parent_item_id) : null;
+  }
+  return null;
+}
+
+/* G-02: سلسلة التصحيح. لكل قرار: ما صحّحه (supersedes) وما صحّحه لاحقاً (supersededBy) */
+export function supersedeMap(decisions) {
+  const byId = new Map((decisions || []).map(d => [String(d.id), d]));
+  const by = new Map();
+  for (const d of decisions || []) {
+    if (d.supersedes_id != null && !d.voided_at) by.set(String(d.supersedes_id), d);
+  }
+  return { byId, supersededBy: by };
+}
+
+/* حالة عرض القرار: voided · superseded · current، مع نص عربي قصير */
+export function decisionStatus(d, decisions) {
+  if (d?.voided_at) return { state: 'voided', label: d.void_reason ? `أُبطل: ${d.void_reason}` : 'أُبطل' };
+  const { supersededBy } = supersedeMap(decisions);
+  const nx = supersededBy.get(String(d?.id));
+  if (nx) return { state: 'superseded', label: `صُحّح بقرار ${String(nx.decided_at || '').slice(0, 10)}`, by: nx };
+  return { state: 'current', label: '' };
+}
+
+/* سلسلة القرار من الأقدم إلى الأحدث (للعرض)، آمنة من الحلقات */
+export function supersedeChain(decisions, id) {
+  const { byId, supersededBy } = supersedeMap(decisions);
+  let head = byId.get(String(id));
+  if (!head) return [];
+  const seen = new Set();
+  while (head.supersedes_id != null && byId.has(String(head.supersedes_id)) && !seen.has(String(head.id))) {
+    seen.add(String(head.id));
+    head = byId.get(String(head.supersedes_id));
+  }
+  const out = [];
+  const seen2 = new Set();
+  for (let d = head; d && !seen2.has(String(d.id)); d = supersededBy.get(String(d.id))) {
+    seen2.add(String(d.id)); out.push(d);
+  }
+  return out;
+}
+
+/* G-01: هل يحاول نموذج التعديل تفريغ قرار منتظر؟ (الحسم يمر بنافذة القرار فقط) */
+export function clearsPendingDecision(before, after) {
+  return !!String(before || '').trim() && !String(after || '').trim();
 }

@@ -62,3 +62,30 @@ test('passkeyError: cancel is silent, others are Arabic', () => {
   assert.match(passkeyError({ message: 'Passkey authentication is not enabled' }).message, /غير مفعّلة/);
   assert.match(passkeyError({ name: 'InvalidStateError', message: 'x' }).message, /مسجّل/);
 });
+
+/* v6.62: «كل المجالس» علم صريح، والوصول مغلق افتراضياً (تطابق v6_62c_council_access_closed.sql) */
+test('v6.62 effectiveRole: no rows is closed unless allCouncils', () => {
+  assert.equal(effectiveRole('editor', [], 'A', false), null);
+  assert.equal(effectiveRole('editor', [], null, false), null);
+  assert.equal(effectiveRole('editor', [], 'A', true), 'editor');
+  assert.equal(effectiveRole('editor', [], 'A'), 'editor', 'undefined keeps legacy behaviour');
+  assert.equal(effectiveRole('owner', [], 'A', false), 'owner');
+  assert.equal(effectiveRole('pending', [], 'A', true), null);
+});
+
+test('v6.62 grantsFromChoice: explicit all-councils vs explicit restriction', () => {
+  const all = { A: 'inherit', B: 'inherit', K: 'inherit' };
+  assert.deepEqual(grantsFromChoice({ A: 'none', B: 'viewer', K: 'none' }, IDS, 'editor', { allCouncils: true }), []);
+  assert.deepEqual(grantsFromChoice(all, IDS, 'editor', { allCouncils: false }),
+    [{ council_id: 'A', role: null }, { council_id: 'B', role: null }, { council_id: 'K', role: null }],
+    'restricted mode keeps explicit rows so new councils stay closed');
+  assert.deepEqual(grantsFromChoice({ A: 'none', B: 'none', K: 'none' }, IDS, 'editor', { allCouncils: false }), []);
+  assert.deepEqual(grantsFromChoice(all, IDS, 'editor'), [], 'legacy call unchanged');
+});
+
+test('v6.62 accessSummary mentions council scope', () => {
+  assert.equal(accessSummary({ role: 'editor', rows: [], allCouncils: false }, C), 'محرر · بلا وصول لأي مجلس');
+  assert.equal(accessSummary({ role: 'editor', rows: [], allCouncils: true }, C), 'محرر · كل المجالس');
+  assert.equal(accessSummary({ role: 'editor', rows: [], allCouncils: true }, [C[0]]), 'محرر');
+  assert.equal(accessSummary({ role: 'owner', allCouncils: false }, C), 'مالك: كل المجالس وكل الصفحات');
+});

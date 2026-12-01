@@ -325,8 +325,7 @@ export class Store {
     const k = arr.findIndex(r => String(r.id) === String(item.id));
     if (k > -1) arr[k] = { ...arr[k], orbit_decision: null, orbit_decision_at: null };
     this.emit();
-    await this.logAudit({ action: 'decision', entity_type: tb, entity_id: String(item.id),
-      summary_ar: `قرار في «${item.name || ''}»: ${row.outcome}${row.action ? ` · تكليف: ${row.action}` : ''}` });
+    /* v6.62 (NG-01): القرار يُسجَّل في wb_decisions و wb_audit (مُشغِّل القاعدة) فقط؛ لا تكرار عبر logAudit */
     return row;
   }
   async setActionDone(id, done = true) {
