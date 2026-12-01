@@ -80,3 +80,32 @@ test('العدد والمعدود بالعربية', async () => {
   assert.equal(arCount(12, w), '12 مساراً أحمر');
   assert.equal(arCount(1, ['مهمة متأخرة', '', '', '']), 'مهمة متأخرة واحدة');
 });
+
+/* v6.56: صفوف مبنية كما يبنيها العرض (health: healthOfItem) — حكم الصف يطابق healthOfItem لا الحساب من الخطة وحدها */
+test('حكم الصف = healthOfItem (مراحل فقط، ملخص المخطِّط متأخر، criticalLate)', async () => {
+  const { healthOfItem } = await import('../js/health-model.js');
+  const T = '2026-10-15';
+  const okPlan = { tasks: [{ name: 'أ', start: '2026-10-01', finish: '2026-12-31', percent: 20, duration: 60 }] };
+  const items = [
+    { id: 'ph', name: 'مراحل' },                                   /* بلا خطة، مرحلة يدوية متأخرة */
+    { id: 'sm', name: 'ملخص', planner_project_id: 'sm' },           /* ملخص المخطِّط يقول متأخر */
+    { id: 'cr', name: 'حرج', planner_project_id: 'cr' },            /* إشارات الخطة: مهمة حرجة متأخرة */
+    { id: 'ok', name: 'سليم', planner_project_id: 'ok' }
+  ];
+  const store = {
+    full: { project_phases: [{ item_id: 'ph', status: 'in_progress', end_date: '2026-10-01' }] },
+    planDataOf: (r) => (r.planner_project_id ? okPlan : null),
+    planOf: (r) => (r.planner_project_id === 'sm' ? { health: 'late' } : null),
+    planSignals: new Map([['cr', { criticalLate: 2 }]])
+  };
+  const rows = items.map(raw => ({ key: raw.id, label: raw.name, plan: store.planDataOf(raw), adhoc: 0,
+    health: healthOfItem(store, raw, T) }));
+  const m = buildMatrix(rows, { today: T });
+  for (const raw of items) assert.equal(m.rows.find(r => r.key === raw.id).health, healthOfItem(store, raw, T), raw.id);
+  assert.equal(m.rows.find(r => r.key === 'sm').health, 'late');
+  assert.equal(m.rows.find(r => r.key === 'cr').health, 'late');
+  assert.equal(m.rows.find(r => r.key === 'ok').health, 'on_track');
+  /* بلا health ممرّر يُعاد الحساب من الخطة فقط (ملخص المخطِّط غائب) */
+  const bare = buildMatrix([{ key: 'sm', label: 'x', plan: okPlan }], { today: T });
+  assert.equal(bare.rows[0].health, 'on_track');
+});

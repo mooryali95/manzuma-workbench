@@ -15,7 +15,8 @@
 ## الصلاحيات
 - القراءة للمالك (owner) فقط عبر سياسة RLS تستعمل `wb_current_role()`.
 - لا أحد يكتب أو يعدّل أو يحذف مباشرة؛ الكتابة من دالة المشغّل `wb_audit_row()` فقط.
-- الحذف الوحيد المسموح هو التقليم عبر `wb_audit_prune`.
+- الحذف الوحيد المسموح هو التقليم عبر `wb_audit_prune`: للمالك، أو لأدوار القاعدة المميّزة
+  (`postgres`، `service_role`، `supabase_admin`) عند التشغيل من pg_cron أو محرر SQL.
 
 ## «من غيّر هذا العنصر؟»
 ```sql
@@ -61,9 +62,18 @@ WHERE t.id = r.id;
 الاستعادة نفسها تُسجَّل في السجل كتغيير جديد.
 
 ## الاحتفاظ
-الافتراضي سنة. التقليم يدوي (أو بمهمة مجدولة) وللمالك فقط، والحد الأدنى 30 يوماً:
+الافتراضي سنة. التقليم يدوي أو بمهمة مجدولة، والحد الأدنى 30 يوماً.
+يُسمح به للمالك من التطبيق، ولأدوار القاعدة المميّزة (`postgres`، `service_role`، `supabase_admin`)
+لأن `auth.uid()` فارغ في pg_cron ومحرر SQL (الفحص على `session_user`):
 ```sql
 SELECT public.wb_audit_prune();      -- أقدم من 365 يوماً
 SELECT public.wb_audit_prune(180);   -- أقدم من 180 يوماً
 ```
 تُرجع الدالة عدد الصفوف المحذوفة.
+
+جدولة شهرية بـ pg_cron (فعّل الامتداد `pg_cron` من Extensions أولاً؛ تعمل بدور `postgres`):
+```sql
+SELECT cron.schedule('wb-audit-prune', '17 3 1 * *', $$SELECT public.wb_audit_prune(365)$$);
+-- مراجعة التشغيلات: SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 5;
+-- الإلغاء:          SELECT cron.unschedule('wb-audit-prune');
+```

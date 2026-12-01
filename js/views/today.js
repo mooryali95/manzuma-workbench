@@ -100,8 +100,8 @@ function welcomeHtml() {
 }
 
 /* v6.39: شريط صحة الأعمال: ما يحتاج تدخلاً أولاً، وكل خانة تفتح الخطة الشاملة */
-function healthHtml(all, oneCouncil = true) {
-  const h = workHealth(all?.items || []);
+function healthHtml(all, oneCouncil = true, healthOf) {
+  const h = workHealth(all?.items || [], healthOf);
   if (!h.total) return '';
   /* v6.41: مع مجلس واحد تفتح كل خانة الخطة الشاملة مصفّاة بحالتها.
      v6.55: مع عدة مجالس تفتح المصفوفة لكل المجالس مصفّاة بالحالة بدل خطة شاملة بلا تصفية */
@@ -162,7 +162,10 @@ export function renderToday(root, store, router) {
     : [];
   const m = buildToday({ tasks: store.tasksEnabled ? store.tasks : [], all, councils: perCouncil, isOwner });
   /* v6.56: القرارات كاملة بقسمها، والمهام الشخصية وحدها في «مهامي اليوم» */
-  const decisions = isOwner && all ? pendingDecisions(all.decisions) : [];
+  /* v6.56: قاعدة تأخر واحدة في الصفحة: healthOfItem للخانات وعلم القرار و«من ينزلق» */
+  const todayStr = todayISO();
+  const healthOf = (it) => healthOfItem(store, it.raw, todayStr);
+  const decisions = isOwner && all ? pendingDecisions(all.decisions, healthOf) : [];
   const tm = isOwner ? buildToday({ tasks: store.tasksEnabled ? store.tasks : [], isOwner: false }) : m;
   const mine = tm.focus;
   const necks = bottlenecks(perCouncil.length ? perCouncil : (all && councils[0] ? [{ council: councils[0], model: all }] : []));
@@ -176,7 +179,7 @@ export function renderToday(root, store, router) {
         ${all?.items.length ? '<button class="btn td-brief" id="td-brief">📋 الموجز الأسبوعي</button>' : ''}
       </header>
 
-      ${healthHtml(all, councils.length <= 1)}
+      ${healthHtml(all, councils.length <= 1, healthOf)}
 
       ${welcomeDone() ? '' : welcomeHtml()}
 

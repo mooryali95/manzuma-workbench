@@ -153,15 +153,17 @@ function flatForm(store, router, { level, parentId = '', lineId = '' }) {
   const pfs = (state.portfolios || []).filter(p => p.is_active !== false);
   if (!pfs.length) { toastError('أضف محفظة أولاً'); return; }
   const lines = (state.concepts || []).filter(c => c.is_active !== false && !c.archived_at && !c.is_default_line);
-  const pfName = new Map(pfs.map(p => [String(p.id), p.name_ar]));
+  /* v6.56: الخطوط تُصفّى بالمحفظة المختارة (وما لا محفظة له يصلح لكل محفظة)، وتُحدَّث عند تغيير المحفظة */
+  const linesOf = (pf) => lines.filter(c => !pf || c.portfolio_id == null || String(c.portfolio_id) === String(pf));
+  const lineOptions = (pf) => [{ value: '', label: '— بلا خط —' }, ...linesOf(pf).map(c => ({ value: c.id, label: c.name }))];
   const brands = store.brandsEnabled ? store.brands : [];
   const wf = workFields(store, '', { client_status: level === 'project' ? 'contracted' : 'prospect' }).filter(f => f.name !== '_product');
+  const pf0 = parentId || (pfs.length === 1 ? pfs[0].id : '');
   const fields = [
     { name: 'name', label: `اسم ${L.ar}`, required: true, placeholder: 'مثل: أيتام كوسوفو' },
-    { name: '_pf', label: 'المحفظة', type: 'select', required: true, value: parentId || (pfs.length === 1 ? pfs[0].id : ''),
+    { name: '_pf', label: 'المحفظة', type: 'select', required: true, value: pf0,
       options: [{ value: '', label: 'اختر المحفظة…' }, ...pfs.map(p => ({ value: p.id, label: p.name_ar }))] },
-    { name: '_line', label: 'الخط (اختياري)', type: 'select', value: lineId,
-      options: [{ value: '', label: '— بلا خط —' }, ...lines.map(c => ({ value: c.id, label: c.portfolio_id ? `${c.name} · ${pfName.get(String(c.portfolio_id)) || ''}` : c.name }))] },
+    { name: '_line', label: 'الخط (اختياري)', type: 'select', value: lineId, options: lineOptions(pf0) },
     ...(brands.length ? [{ name: '_brand', label: 'البراند (اختياري)', type: 'select', value: '',
       options: [{ value: '', label: '— بلا براند —' }, ...brands.map(b => ({ value: b.id, label: b.name }))] }] : []),
     ...wf,
@@ -192,5 +194,18 @@ function flatForm(store, router, { level, parentId = '', lineId = '' }) {
         return false;
       }
     }
+  });
+  /* v6.56: تحديث خيارات الخط عند تغيير المحفظة، مع إبقاء الخط المختار إن بقي صالحاً */
+  const pfSel = document.querySelector('#modal-body select[data-name="_pf"]');
+  const lineSel = document.querySelector('#modal-body select[data-name="_line"]');
+  pfSel?.addEventListener('change', () => {
+    if (!lineSel) return;
+    const keep = lineSel.value;
+    lineSel.replaceChildren(...lineOptions(pfSel.value).map(o => {
+      const op = document.createElement('option');
+      op.value = o.value; op.textContent = o.label;
+      return op;
+    }));
+    lineSel.value = linesOf(pfSel.value).some(c => String(c.id) === String(keep)) ? keep : '';
   });
 }

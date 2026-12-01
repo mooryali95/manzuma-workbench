@@ -287,6 +287,7 @@ function renderShellHeader(rootHeader) {
           ${canWrite ? '<button class="tools-item" id="btn-structure">🧭 الهيكلة والعملاء</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-proposals">📥 المقترحات <span class="pending-badge" id="pending-badge" hidden></span></button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-audit">📜 سجل التغييرات</button>' : ''}
+          ${auth?.isOwner && store?.flatAvailable ? `<button class="tools-item" id="btn-flat">▤ المحفظة المسطّحة: ${store.flat ? 'مفعّلة' : 'معطّلة'}</button>` : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-users">👥 الصلاحيات</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-brief-mail">✉ الموجز بالبريد</button>' : ''}
           ${auth?.isOwner ? '<button class="tools-item" id="btn-reports">🩺 الأخطاء والملاحظات <span class="pending-badge" id="reports-badge" hidden></span></button>' : ''}
@@ -398,6 +399,25 @@ function renderShellHeader(rootHeader) {
 
   /* سجل التغييرات (owner) */
   rootHeader.querySelector('#btn-audit')?.addEventListener('click', () => openAuditModal());
+  /* v6.56: مفتاح المحفظة المسطّحة (للمالك فقط، وبعد تطبيق الترحيل) */
+  rootHeader.querySelector('#btn-flat')?.addEventListener('click', () => {
+    const on = !store.flat;
+    confirmDialog({
+      title: on ? 'تفعيل المحفظة المسطّحة' : 'تعطيل المحفظة المسطّحة',
+      message: on
+        ? 'سيُخفى مستويا المفهوم والمنتج من الهيكل لدى الجميع، وتظهر الأعمال تحت المحفظة مباشرة مع الخط وسماً عليها.\nيمكن إعادة الوضع السابق في أي وقت من هذه القائمة.'
+        : 'سيعود مستويا المفهوم والمنتج إلى الهيكل لدى الجميع.\nيمكن تفعيل المحفظة المسطّحة مجدداً في أي وقت.',
+      confirmLabel: on ? 'تفعيل' : 'تعطيل',
+      onConfirm: async () => {
+        try {
+          await store.setFlat(on);
+          const b = rootHeader.querySelector('#btn-flat');   /* القائمة لا يُعاد رسمها مع emit */
+          if (b) b.textContent = `▤ المحفظة المسطّحة: ${store.flat ? 'مفعّلة' : 'معطّلة'}`;
+          toastSuccess(on ? 'فُعّلت المحفظة المسطّحة' : 'عُطّلت المحفظة المسطّحة');
+        } catch (e) { toastError('تعذّر التبديل: ' + (e?.message || '')); }
+      }
+    });
+  });
   if (store) mountPlanBell(store, rootHeader.querySelector('#plan-bell-slot'));
 
   /* إدارة المستخدمين (owner) */

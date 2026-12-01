@@ -15,6 +15,7 @@ import { itemGearHtml, runItemAction } from '../components/item-gear.js';
 import { wireGears } from '../components/gear.js';
 import { parseFilters, parseScoped, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { shortDate, hijri } from '../dates.js';
+import { healthOfItem, HEALTH_LABEL } from '../health-model.js';   /* v6.56: حكم الصف الموحّد */
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق التنقل داخل المصفوفة */
 
 const plans = { cache: new Map(), busy: null };
@@ -35,7 +36,7 @@ async function ensurePlans(store, ids, force = false) {
 
 function councilOf(H, key) { return pathOf(H.nodes, key).find(n => n.level === 'council') || null; }
 
-function itemRows(store, filter) {
+function itemRows(store, filter, today = todayISO()) {
   const H = store.hierarchy;
   const open = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
   const fOn = activeCount(curF) > 0;
@@ -46,7 +47,9 @@ function itemRows(store, filter) {
       key: n.key, label: n.name, ref: n,
       sub: `${LEVEL[n.kind].label}${concept ? ' · ' + concept.name : ''}`,
       plan: n.planId ? plans.cache.get(String(n.planId)) || null : null,
-      adhoc: open.filter(t => isUnder(H.nodes, taskKey(t), n.key)).length
+      adhoc: open.filter(t => isUnder(H.nodes, taskKey(t), n.key)).length,
+      /* v6.56: الحكم من health-model (ملخص المخطِّط، إشارات الحرج، المراحل) — نفسه في الفلتر والخطة الشاملة */
+      health: healthOfItem(store, n.raw, today)
     };
   }).sort((a, b) => (b.plan ? 1 : 0) - (a.plan ? 1 : 0) || String(a.label).localeCompare(String(b.label), 'ar'));
 }
@@ -128,10 +131,10 @@ function renderTop(root, store, router) {
   const H = store.hierarchy;
   const today = todayISO();
   const councils = H.list.filter(n => n.level === 'council' && (!curF.c.length || curF.c.includes(String(n.id))));
-  const allRows = itemRows(store, () => true);
+  const allRows = itemRows(store, () => true, today);
   const all = buildMatrix(allRows, { today });
   const per = councils.map(c => {
-    const rows = itemRows(store, n => councilOf(H, n.key)?.id === c.id);
+    const rows = itemRows(store, n => councilOf(H, n.key)?.id === c.id, today);
     const m = buildMatrix(rows, { today });
     const withPlan = m.rows.filter(r => r.hasPlan);
     const red = withPlan.filter(r => Object.values(r.cells).some(x => x?.status === 'red')).length;
@@ -174,7 +177,7 @@ function renderTop(root, store, router) {
 function renderGrid(root, store, router, params, council, brand) {
   const H = store.hierarchy;
   const today = todayISO();
-  const rows = itemRows(store, n => (council ? councilOf(H, n.key)?.id === council.id : true) && (brand ? n.brandId === brand.id : true));
+  const rows = itemRows(store, n => (council ? councilOf(H, n.key)?.id === council.id : true) && (brand ? n.brandId === brand.id : true), today);
   const m = buildMatrix(rows, { today });
   const withPlan = m.rows.filter(r => r.hasPlan);
   const noPlan = m.rows.filter(r => !r.hasPlan);
@@ -231,7 +234,7 @@ function renderGrid(root, store, router, params, council, brand) {
       <tbody>
         ${withPlan.map(r => `
         <tr>
-          <th scope="row" class="mx-rowh"><span class="mx-rowline"><a href="#tasks?node=${attr(encodeURIComponent(r.key))}">${esc(r.label)}</a>${itemGearHtml(store, r.ref.table, r.ref.id, r.label)}</span>
+          <th scope="row" class="mx-rowh"><span class="mx-rowline"><a href="#tasks?node=${attr(encodeURIComponent(r.key))}">${esc(r.label)}</a>${r.health && HEALTH_LABEL[r.health] ? `<span class="bd-badge mx-health ${attr(r.health)}" title="حكم العنصر">${esc(HEALTH_LABEL[r.health])}</span>` : ''}${itemGearHtml(store, r.ref.table, r.ref.id, r.label)}</span>
             <small>${esc(brand ? (councilOf(H, r.key)?.name || '') : r.sub)}</small></th>
           ${m.columns.map(c => cellBtn(r, c)).join('')}
           <td class="mx-meta"><div class="mx-bar"><i style="width:${r.pct}%"></i></div><span class="tnum">${r.pct}%</span></td>

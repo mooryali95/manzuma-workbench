@@ -9,10 +9,19 @@
 --       (حذف مفهوم لم يعد يحذف ما تحته).
 --   (ب) wb_concepts.is_default_line: «الخط الافتراضي» المخفي لكل محفظة (اسمه «عام»)،
 --       يُنشئه التطبيق عند إضافة عمل بلا خط، فتبقى الصلاحيات (RLS) تمر بالمفهوم.
---   (ج) تعبئة wb_items.portfolio_override_id من محفظة المفهوم للمبادرات والمشاريع حيث غابت.
+--   (ج) لا تعبئة لـ portfolio_override_id: تبقى null للسجلات القائمة كي لا يتغير السلوك والمفتاح مطفأ
+--       (نقل مفهوم ينقل ما تحته). المحفظة الفعلية في التسطيح = التجاوز ?? محفظة المفهوم.
 --   (د) أبناء المنتج يرثون brand_id حيث غاب.
 --   (هـ) wb_settings.flat_portfolio = false افتراضياً؛ يفعّله المالك من التطبيق (store.setFlat).
 -- ═══════════════════════════════════════════════════════════════
+
+-- v6.56: شرط مسبق: wb_settings وسياساتها من v6_48_trash.sql (لا يُنشأ هنا جدول بلا سياسات)
+DO $$
+BEGIN
+  IF to_regclass('public.wb_settings') IS NULL THEN
+    RAISE EXCEPTION 'طبّق v6_48_trash.sql أولاً (جدول wb_settings غير موجود) / Apply v6_48_trash.sql first: table public.wb_settings is missing';
+  END IF;
+END $$;
 
 -- (أ) المفاتيح الأجنبية: يُبحث عن القيد بالعمود لا بالاسم
 DO $$
@@ -38,16 +47,11 @@ END $$;
 
 -- (ب) الخط الافتراضي
 ALTER TABLE public.wb_concepts ADD COLUMN IF NOT EXISTS is_default_line boolean NOT NULL DEFAULT false;
-CREATE INDEX IF NOT EXISTS idx_wb_concepts_default_line ON public.wb_concepts(portfolio_id) WHERE is_default_line;
+-- v6.56: خط افتراضي واحد لكل محفظة (فهرس فريد؛ التطبيق يعيد القراءة عند تعارض الإنشاء)
+-- إن وُجد أكثر من خط افتراضي لمحفظة يفشل الإنشاء: أبقِ واحداً (is_default_line = false للبقية) ثم أعد التشغيل
+CREATE UNIQUE INDEX IF NOT EXISTS uq_wb_concepts_default_line ON public.wb_concepts(portfolio_id) WHERE is_default_line;
 
--- (ج) محفظة المبادرات والمشاريع مباشرة
-UPDATE public.wb_items i
-   SET portfolio_override_id = c.portfolio_id
-  FROM public.wb_concepts c
- WHERE i.parent_id = c.id
-   AND i.portfolio_override_id IS NULL
-   AND c.portfolio_id IS NOT NULL
-   AND i.entity_type IN ('مبادرة', 'مشروع');
+-- (ج) أُزيلت التعبئة عمداً (v6.56): لا تغيير على portfolio_override_id
 
 -- (د) البراند الموروث من المنتج الأب
 UPDATE public.wb_items i
@@ -58,12 +62,5 @@ UPDATE public.wb_items i
    AND p.brand_id IS NOT NULL
    AND i.brand_id IS NULL;
 
--- (هـ) مفتاح التسطيح (جدول wb_settings من v6_48_trash.sql؛ يُنشأ هنا إن غاب)
-CREATE TABLE IF NOT EXISTS public.wb_settings (
-  key         text PRIMARY KEY,
-  value       jsonb,
-  updated_at  timestamptz NOT NULL DEFAULT now()
-);
-ALTER TABLE public.wb_settings ENABLE ROW LEVEL SECURITY;   -- السياسات في v6_48_trash.sql
-REVOKE ALL ON public.wb_settings FROM anon;
+-- (هـ) مفتاح التسطيح (جدول wb_settings وسياساته من v6_48_trash.sql؛ تُحقِّق منه أعلاه)
 INSERT INTO public.wb_settings(key, value) VALUES ('flat_portfolio', 'false'::jsonb) ON CONFLICT (key) DO NOTHING;

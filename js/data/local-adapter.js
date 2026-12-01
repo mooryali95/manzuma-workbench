@@ -52,21 +52,15 @@ const DEFAULT_COUNCILS = [
   { id:'council_manzuma', name_ar:'المجلس التنفيذي لمنظومة', icon:'🏛', color:'#8B6914', sort_order:1, is_active:true }
 ];
 
-/* v6.56: ما يقابل v6_56_flat_portfolio.sql محلياً: الإعداد الافتراضي، ومحفظة المبادرات والمشاريع
-   من مفهومها حيث غابت، وبراند المنتج الأب لأبنائه حيث غاب. يعيد true إن غيّر شيئاً. */
+/* v6.56: ما يقابل v6_56_flat_portfolio.sql محلياً: الإعداد الافتراضي، وبراند المنتج الأب لأبنائه حيث غاب.
+   لا تعبئة لـ portfolio_override_id (تبقى null للسجلات القائمة كي لا يتغير السلوك والمفتاح مطفأ؛
+   المحفظة الفعلية في التسطيح = التجاوز ?? محفظة المفهوم). يعيد true إن غيّر شيئاً. */
 export function migrateFlat(s) {
   let changed = false;
   s.settings ??= {};
   if (!('flat_portfolio' in s.settings)) { s.settings.flat_portfolio = false; changed = true; }
-  const concepts = new Map((s.concepts || []).map(c => [String(c.id), c]));
   const items = ['products', 'initiatives', 'projects'].flatMap(t => s[t] || []);
   const byId = new Map(items.map(i => [String(i.id), i]));
-  for (const t of ['initiatives', 'projects']) for (const i of s[t] || []) {
-    if (i.portfolio_override_id == null) {
-      const pf = concepts.get(String(i.parent_id))?.portfolio_id;
-      if (pf != null) { i.portfolio_override_id = pf; changed = true; }
-    }
-  }
   for (const i of items) {
     const p = i.parent_item_id != null ? byId.get(String(i.parent_item_id)) : null;
     if (i.brand_id == null && p && p.entity_type === 'منتج' && p.brand_id != null) { i.brand_id = p.brand_id; changed = true; }

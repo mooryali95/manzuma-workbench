@@ -89,6 +89,7 @@ export function renderMap(root, store, router, params = {}) {
             ${ent ? `<span class="mp-chip">🤝 ${esc(ent.name_ar)}${N.clientStatus && CLIENT_STATUS[N.clientStatus] ? ' · ' + CLIENT_STATUS[N.clientStatus] : ''}</span>` : ''}
             ${N.owner ? `<span class="mp-chip">👤 ${esc(N.owner)}</span>` : ''}
             ${brand ? `<a class="mp-chip" href="#brands">◆ ${esc(brand.name)}</a>` : ''}
+            ${N.line ? `<span class="mp-chip mp-line" title="الخط (المفهوم)">〰 ${esc(N.line.name)}</span>` : ''}
           </div>
           <div class="mp-actions">
             ${N.level !== 'cmo' ? `<a class="btn primary" href="${attr(N.href)}">↗ فتح صفحته</a>` : `<a class="btn primary" href="#councils">↗ المجالس</a>`}
@@ -196,7 +197,7 @@ function branchHtml(c) {
   return `<article class="mp-card" data-kind="${attr(c.kind)}">
     <a class="mp-card-hd" href="${attr(c.mapHref)}" title="انتقل إلى ${attr(c.name)}">
       <span class="mp-ic" aria-hidden="true">${esc(c.icon)}</span>
-      <span class="mp-card-tx"><small>${esc(c.levelLabel)}${c.status ? ` · <i class="mp-dot mp-dot-${attr(c.status)}" aria-hidden="true"></i>${ST[c.status]}` : ''}${c.kind === 'product' ? ` · <span class="${c.planId ? 'mp-ready' : 'mp-unready'}">${c.planId ? '🎯 جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}</small><b>${esc(c.name)}</b></span>
+      <span class="mp-card-tx"><small>${esc(c.levelLabel)}${c.status ? ` · <i class="mp-dot mp-dot-${attr(c.status)}" aria-hidden="true"></i>${ST[c.status]}` : ''}${c.kind === 'product' ? ` · <span class="${c.planId ? 'mp-ready' : 'mp-unready'}">${c.planId ? '🎯 جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}</small><b>${esc(c.name)}</b>${c.line ? `<span class="mp-line" title="الخط (المفهوم)">〰 ${esc(c.line.name)}</span>` : ''}</span>
     </a>
     <a class="mp-go" href="${attr(c.href)}" aria-label="فتح صفحة ${attr(c.name)}" title="فتح صفحته">↗</a>
     ${c.countsText || p ? `<div class="mp-card-meta">

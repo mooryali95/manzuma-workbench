@@ -30,8 +30,9 @@ test('محتوى المحفظة: المفاهيم النشطة وما تحتها
 
 test('ملخص المحتوى بالعربية', () => {
   assert.equal(contentsSummary(portfolioContents(state, 'pf_a')), 'مفهومان · منتجان · مبادرة واحدة · عنصر مُسند إليها');
-  /* v6.56: i2 مُسند إلى أ فيُعدّ هناك وحدها، لا في محفظة مفهومه أيضاً */
-  assert.equal(contentsSummary(portfolioContents(state, 'pf_b')), 'مفهوم واحد');
+  assert.equal(contentsSummary(portfolioContents(state, 'pf_b')), 'مفهوم واحد · مبادرة واحدة');
+  /* v6.56: في وضع التسطيح فقط يُعدّ i2 في محفظة تجاوزه وحدها */
+  assert.equal(contentsSummary(portfolioContents(state, 'pf_b', { flat: true })), 'مفهوم واحد');
 });
 
 test('خطة الحذف تنقل المفاهيم وتعيد العناصر المُسندة، ولا تحذف شيئاً منها', () => {

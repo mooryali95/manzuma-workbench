@@ -165,7 +165,8 @@ export function isUnder(nodes, key, scopeKey) {
   if (key === scopeKey) return true;
   const sc = nodes.get(scopeKey);
   const c = chain(nodes, key);
-  if (sc?.level === 'brand') return c.some(n => n.brandId === sc.id);
+  /* v6.56: البراند يطابق أيضاً البراند الموروث من المنتج الأب (brandOf) */
+  if (sc?.level === 'brand') return c.some(n => brandOf(n) != null && String(brandOf(n)) === String(sc.id));
   return c.some(n => n.key === scopeKey);
 }
 

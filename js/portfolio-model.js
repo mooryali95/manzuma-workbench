@@ -8,19 +8,20 @@
 const live = (a) => (a || []).filter(r => r && r.is_active !== false);
 
 /* محتوى المحفظة: مفاهيمها، وما تحت مفاهيمها، والعناصر الواردة إليها بالتجاوز */
-export function portfolioContents(state, pfId) {
+export function portfolioContents(state, pfId, { flat = false } = {}) {
   const id = String(pfId);
   const concepts = live(state.concepts).filter(c => String(c.portfolio_id) === id);
   const cIds = new Set(concepts.map(c => String(c.id)));
-  /* v6.56: العنصر يُعدّ مرة واحدة. ما تجاوزه إلى محفظة أخرى ليس منها،
-     وما أُسند إليها وهو تحت مفهوم فيها (تعبئة التسطيح) يُعدّ تحت مفهومه لا في «المُسند» */
+  /* v6.56: السلوك السابق كما هو لكل عنصر بلا portfolio_override_id. منطق إزالة التكرار لا يمس إلا ما له تجاوز:
+     - المُسند إلى محفظة مفهومه نفسها (يُنشأ في وضع التسطيح أو يُثبَّت صراحة) يُعدّ تحت مفهومه مرة واحدة،
+       ويُنقل مع مفهومه في خطة الحذف (pinned).
+     - في وضع التسطيح فقط ({ flat: true }): المُسند إلى محفظة أخرى لا يُعدّ في محفظة مفهومه. */
   const ov = (i) => i.portfolio_override_id != null && i.portfolio_override_id !== '' ? String(i.portfolio_override_id) : null;
-  const under = (tb) => live(state[tb]).filter(i => cIds.has(String(i.parent_id)) && (ov(i) == null || ov(i) === id));
+  const under = (tb) => live(state[tb]).filter(i => cIds.has(String(i.parent_id)) && !(flat && ov(i) != null && ov(i) !== id));
   const products = under('products'), initiatives = under('initiatives'), projects = under('projects');
   const tagged = ['products', 'initiatives', 'projects']
     .flatMap(tb => live(state[tb]).filter(i => ov(i) === id).map(i => ({ ...i, _tb: tb })));
   const overrides = tagged.filter(i => !cIds.has(String(i.parent_id)));
-  /* المُسند إليها وهو تحت مفاهيمها: لا يُعدّ ثانية، لكن خطة الحذف تنقله مع مفهومه */
   const pinned = tagged.filter(i => cIds.has(String(i.parent_id)));
   const total = concepts.length + products.length + initiatives.length + projects.length + overrides.length;
   return { concepts, products, initiatives, projects, overrides, pinned, total, empty: total === 0 };
@@ -41,9 +42,9 @@ export function contentsSummary(c) {
 
 /* خطة الحذف: ما يُحدَّث قبل حذف المحفظة. target = معرّف محفظة أخرى أو null («غير مصنف»).
    councilId: المفهوم غير المصنف يُنسب لمجلسه بنفسه، فيُختم بمجلس المحفظة كي لا يغيب عنه. */
-export function deletionPlan(state, pfId, target = null, { councilId = null } = {}) {
+export function deletionPlan(state, pfId, target = null, { councilId = null, flat = false } = {}) {
   if (target != null && String(target) === String(pfId)) throw new Error('لا تُنقل المحفظة إلى نفسها');
-  const c = portfolioContents(state, pfId);
+  const c = portfolioContents(state, pfId, { flat });
   return [
     ...c.concepts.map(x => ({ table: 'concepts', id: x.id,
       patch: target == null && councilId ? { portfolio_id: null, council_id: councilId } : { portfolio_id: target ?? null } })),
@@ -62,16 +63,19 @@ export function defaultLineOf(state, pfId) {
   return live(state?.concepts).find(c => c.is_default_line && String(c.portfolio_id) === String(pfId) && !c.archived_at) || null;
 }
 
-/* خطة إنشاء نقية: { createLine: سجل مفهوم يُنشأ أولاً أو null, patch: حقول العنصر }
-   makeId: مولّد معرّف للمفهوم الجديد. councilId: مجلس المحفظة للمفهوم الجديد. */
+/* خطة إنشاء نقية: { createLine: سجل مفهوم يُنشأ أولاً أو null, patch: حقول العنصر, lineMismatch }
+   makeId: مولّد معرّف للمفهوم الجديد. councilId: مجلس المحفظة للمفهوم الجديد.
+   v6.56: خط من محفظة أخرى يُتجاهل ويُستعمل الخط الافتراضي للمحفظة، مع lineMismatch: true للتنبيه. */
 export function flatWorkPlan(state, { portfolioId, lineId = null, brandId = null, councilId = null } = {}, makeId = () => 'cn_' + Date.now()) {
   if (!portfolioId && !lineId) throw new Error('اختر المحفظة');
-  let pf = portfolioId || null, createLine = null, line = lineId || null;
+  let pf = portfolioId || null, createLine = null, line = lineId || null, lineMismatch = false;
   if (line) {
     const c = live(state?.concepts).find(x => String(x.id) === String(line));
     if (!c) throw new Error('الخط غير موجود');
     if (!pf) pf = c.portfolio_id ?? null;
-  } else {
+    else if (c.portfolio_id != null && String(c.portfolio_id) !== String(pf)) { line = null; lineMismatch = true; }
+  }
+  if (!line) {
     const d = defaultLineOf(state, pf);
     if (d) line = d.id;
     else {
@@ -80,5 +84,6 @@ export function flatWorkPlan(state, { portfolioId, lineId = null, brandId = null
       line = createLine.id;
     }
   }
-  return { createLine, patch: { parent_id: line, portfolio_override_id: pf, parent_item_id: null, ...(brandId ? { brand_id: brandId } : {}) } };
+  return { createLine, lineMismatch,
+    patch: { parent_id: line, portfolio_override_id: pf, parent_item_id: null, ...(brandId ? { brand_id: brandId } : {}) } };
 }

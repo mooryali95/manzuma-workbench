@@ -63,20 +63,27 @@ BEGIN
   END LOOP;
 END $$;
 
--- الاحتفاظ: حذف ما هو أقدم من N يوماً (للمالك فقط) — الطريق الوحيد لحذف صفوف التدقيق
+-- الاحتفاظ: حذف ما هو أقدم من N يوماً — الطريق الوحيد لحذف صفوف التدقيق
+-- v6.56: يُسمح للمالك، ولأدوار القاعدة المميّزة (pg_cron ومحرر SQL) حيث auth.uid() فارغ.
+-- نفحص session_user لا current_user: داخل SECURITY DEFINER يصير current_user مالك الدالة.
 CREATE OR REPLACE FUNCTION public.wb_audit_prune(days int DEFAULT 365)
 RETURNS bigint LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   n bigint;
 BEGIN
-  IF public.wb_current_role() IS DISTINCT FROM 'owner' THEN RAISE EXCEPTION 'owner only'; END IF;
+  -- عبر REST يتصل PostgREST بـ authenticator ثم SET ROLE، فيُقرأ الدور من مطالبات الطلب أيضاً
+  IF session_user NOT IN ('postgres', 'supabase_admin')
+     AND coalesce(current_setting('request.jwt.claims', true)::jsonb->>'role', '') <> 'service_role'
+     AND public.wb_current_role() IS DISTINCT FROM 'owner' THEN
+    RAISE EXCEPTION 'owner only';
+  END IF;
   IF days IS NULL OR days < 30 THEN RAISE EXCEPTION 'days must be >= 30'; END IF;
   DELETE FROM public.wb_audit WHERE at < now() - make_interval(days => days);
   GET DIAGNOSTICS n = ROW_COUNT;
   RETURN n;
 END $$;
 REVOKE ALL ON FUNCTION public.wb_audit_prune(int) FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.wb_audit_prune(int) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.wb_audit_prune(int) TO authenticated, service_role;
 
 -- تحقق:
 -- SELECT table_name, action, count(*) FROM public.wb_audit GROUP BY 1, 2;

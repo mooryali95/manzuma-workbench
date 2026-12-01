@@ -12,7 +12,7 @@
 
 import { planToPhases, todayIso } from './plan-phases.js';
 import { migrate } from './schema.js';
-import { toastSuccess } from './components/toast.js';
+import { toastSuccess, toast } from './components/toast.js';
 import { APP } from '../config.js';
 import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
@@ -378,10 +378,31 @@ export class Store {
   async createFlatWork(kind, { portfolioId, lineId = null, brandId = null, ...fields } = {}) {
     const table = kind === 'project' ? 'projects' : 'initiatives';
     const pf = (this.full?.portfolios || []).find(p => String(p.id) === String(portfolioId));
-    const plan = flatWorkPlan(this.full, { portfolioId, lineId, brandId, councilId: pf?.council_id || null }, () => uid('cn'));
+    const planNow = () => flatWorkPlan(this.full, { portfolioId, lineId, brandId, councilId: pf?.council_id || null }, () => uid('cn'));
+    let plan = planNow();
+    /* v6.56: الخط المختار من محفظة أخرى يُتجاهل ويُستعمل الخط الافتراضي، مع تنبيه */
+    if (plan.lineMismatch) toast('الخط المختار من محفظة أخرى، فأُضيف العمل إلى الخط الافتراضي للمحفظة', 'info');
     if (plan.createLine) {
-      const c = await this.actCreate('concepts', plan.createLine, 'خط افتراضي للمحفظة');
-      if (!c) return null;
+      /* v6.56: ربما أنشأه غيرنا (جلسة أخرى أو المالك): أعد القراءة قبل الإنشاء */
+      const reread = async () => { try { await this.reload(); } catch { /* نكمل بالحالة الحالية */ } plan = planNow(); };
+      const needOwner = () => new Error('لا يوجد خط افتراضي لهذه المحفظة، وإنشاؤه يحتاج المالك. اختر خطاً قائماً أو اطلب من المالك إضافة أول عمل فيها');
+      if (this.isProposer) { await reread(); if (plan.createLine) throw needOwner(); }
+      else {
+        let c = null;
+        try { c = await this.actCreate('concepts', plan.createLine, 'خط افتراضي للمحفظة'); }
+        catch (e) {
+          if (e?.code === 'PROPOSAL_SUBMITTED') throw needOwner();
+          /* تعارض الفهرس الفريد uq_wb_concepts_default_line: أُنشئ خط افتراضي للتو، فنعيد القراءة ونستعمله */
+          const unique = e?.code === '23505' || /duplicate|unique/i.test(String(e?.message || ''));
+          if (!unique) throw e;
+          await reread();
+          if (plan.createLine) throw new Error('تعذّر إنشاء الخط الافتراضي للمحفظة: ' + (e.message || e));
+        }
+        if (!c && plan.createLine) {   /* لم يُعِد المحوّل سجلاً */
+          await reread();
+          if (plan.createLine) throw new Error('تعذّر إنشاء الخط الافتراضي للمحفظة، فلم يُضف العمل');
+        }
+      }
     }
     return this.actCreate(table, { id: uid('itm'), entity_type: kind === 'project' ? 'مشروع' : 'مبادرة',
       is_active: true, ...fields, ...plan.patch });

@@ -122,7 +122,8 @@ export function buildMatrix(rows, { today, maxCols = 7 } = {}) {
              overall: r.plan ? all.status : 'none', pct: all.pct, late: all.late, ref: r.ref,
              /* v6.56: حكم العنصر الموحّد (health-model) — يتفق مع الخطة الشاملة والفلتر؛ ألوان الخلايا تبقى للمسارات.
                 الصف قد يحمل summary (ملخص المخطِّط) وphases (المراحل اليدوية) ليطابق المسارين الآخرين */
-             health: itemHealth(healthInputs({ hasPlan: !!r.plan, data: r.plan, summary: r.summary || null, phases: r.phases || [], today })) };
+             /* v6.56: يُفضَّل حكم الصف المُمرَّر (healthOfItem في العرض) على إعادة الحساب */
+             health: r.health || itemHealth(healthInputs({ hasPlan: !!r.plan, data: r.plan, summary: r.summary || null, phases: r.phases || [], today })) };
   });
 
   /* اختناق العمود: نسبة الصفوف المتعثرة بين الصفوف التي تملك هذا المسار */

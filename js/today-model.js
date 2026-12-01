@@ -9,14 +9,18 @@ import { daysAr, countAr, planBand } from './orbit-model.js';
 import { finalStage, ORBIT } from './orbit-config.js';
 
 /* v6.39: صحة الأعمال المفتوحة من خططها (بلا خطة: لا حكم) */
-export function workHealth(items = []) {
+/* v6.56: حكم الصحة يُمرَّر (healthOf(it) ← late|at_risk|on_track|noplan) لتوحيد قاعدة التأخر في الصفحة
+   مع «من ينزلق» (healthOfItem)؛ الافتراضي من planBand ليبقى نقياً قابلاً للاختبار */
+const BAND_TO_HEALTH = { late: 'late', medium: 'at_risk', normal: 'on_track' };
+export const bandHealth = (it) => BAND_TO_HEALTH[planBand(it)] || 'noplan';
+export function workHealth(items = [], healthOf = bandHealth) {
   const last = finalStage();
   const h = { late: 0, risk: 0, ok: 0, noPlan: 0, total: 0 };
   for (const it of items) {
     if (it.stage === last) continue;
     h.total++;
-    const b = planBand(it);
-    if (b === 'late') h.late++; else if (b === 'medium') h.risk++; else if (b === 'normal') h.ok++; else h.noPlan++;
+    const v = healthOf(it);
+    if (v === 'late') h.late++; else if (v === 'at_risk') h.risk++; else if (v === 'on_track') h.ok++; else h.noPlan++;
   }
   return h;
 }
@@ -125,9 +129,10 @@ export function landingRoute(auth) {
 }
 
 /* v6.56: «ينتظر قرارك»: الأقدم أولاً، مع علم المتأخر المنتظر قراراً */
-export function pendingDecisions(decisions = []) {
+/* v6.56: علم التأخر بحكم الصحة الممرَّر نفسه (healthOfItem في الصفحة) */
+export function pendingDecisions(decisions = [], healthOf = bandHealth) {
   return decisions.filter(d => d && d.decision)
-    .map(d => ({ ...d, lateFlag: planBand(d) === 'late' }))
+    .map(d => ({ ...d, lateFlag: healthOf(d) === 'late' }))
     .sort((a, b) => (b.decisionDays || 0) - (a.decisionDays || 0) || (b.lateFlag - a.lateFlag));
 }
 
@@ -156,6 +161,7 @@ export function bottlenecks(councils = []) {
 /* v6.56: تجميع الصحة الموحدة بالمحفظة.
    rows: [{ portfolio:{id,name_ar}, council?, health:'late'|'at_risk'|'on_track'|'noplan' }]
    التغطية «صحة X من Y» = ما له خطة (أي حكم غير «بلا خطة») من الإجمالي */
+const HEALTH_KEYS = new Set(['late', 'at_risk', 'on_track', 'noplan']);
 export function portfolioHealth(rows = []) {
   const by = new Map();
   for (const r of rows) {
@@ -164,8 +170,10 @@ export function portfolioHealth(rows = []) {
     const a = by.get(k) || by.set(k, { id: k, name: r.portfolio.name_ar || r.portfolio.name || '', council: r.council || null,
       late: 0, at_risk: 0, on_track: 0, noplan: 0, total: 0, planned: 0 }).get(k);
     a.total++;
-    a[r.health in a ? r.health : 'noplan']++;
-    if (r.health !== 'noplan') a.planned++;
+    /* v6.56: يُطبَّع الحكم مرة واحدة (غير المعروف/غير المعرّف ← noplan) فلا يتجاوز noplan+planned الإجمالي */
+    const v = HEALTH_KEYS.has(r.health) ? r.health : 'noplan';
+    a[v]++;
+    if (v !== 'noplan') a.planned++;
   }
   return [...by.values()];
 }

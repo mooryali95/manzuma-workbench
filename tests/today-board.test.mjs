@@ -54,3 +54,28 @@ test('neckSentence shows bottleneck even with decisions', () => {
 });
 
 test('portfolioHref', () => assert.equal(portfolioHref({ id: 7 }), '#portfolio?pf=7'));
+
+/* v6.56: الحكم غير المعرّف يُطبَّع إلى «بلا خطة» فلا تتجاوز التغطية الإجمالي */
+test('portfolioHealth normalizes undefined/unknown health to noplan', () => {
+  const ps = portfolioHealth([
+    { portfolio: { id: 9, name_ar: 'ز' } },
+    { portfolio: { id: 9, name_ar: 'ز' }, health: 'weird' },
+    { portfolio: { id: 9, name_ar: 'ز' }, health: 'late' }
+  ]);
+  assert.equal(ps[0].total, 3);
+  assert.equal(ps[0].noplan, 2);
+  assert.equal(ps[0].planned, 1);
+  assert.ok(ps[0].noplan + ps[0].planned <= ps[0].total);
+  assert.equal(ps[0].undefined, undefined);
+});
+
+/* v6.56: قاعدة تأخر واحدة: دالة الصحة الممرَّرة تحكم علم القرار وخانات الصحة */
+test('pendingDecisions and workHealth use the injected health function', async () => {
+  const { workHealth } = await import('../js/today-model.js');
+  const hf = (it) => it.id === 'a' ? 'late' : 'on_track';
+  const d = pendingDecisions([{ id: 'a', decision: 'x', decisionDays: 1 }, { id: 'b', decision: 'y', decisionDays: 5, planId: 'p', planHealth: 'late' }], hf);
+  assert.equal(d.find(x => x.id === 'a').lateFlag, true);
+  assert.equal(d.find(x => x.id === 'b').lateFlag, false);
+  const h = workHealth([{ id: 'a', stage: 's1' }, { id: 'b', stage: 's1' }], hf);
+  assert.equal(h.late, 1); assert.equal(h.ok, 1); assert.equal(h.total, 2);
+});
