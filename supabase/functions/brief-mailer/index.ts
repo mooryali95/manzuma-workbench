@@ -24,6 +24,7 @@ import { briefFromRows, briefIsEmpty } from "../_shared/brief-source.js";
 import { briefEmail } from "../_shared/brief-email.js";
 import { shouldSend, manualAllowed, DEFAULTS } from "../_shared/brief-schedule.js";
 import { withCors } from "../_shared/cors.js";
+import { activeRecipients } from "../_shared/roles.js";
 
 /* v6.57: CORS مقيّد بالأصل (_shared/cors.js) يُضاف لكل ردّ عبر withCors؛ الطلب بلا Origin يُخدَم بلا ACAO */
 const CORS_OPTS = { allowHeaders: "authorization, x-client-info, apikey, content-type, x-cron-secret" };
@@ -85,6 +86,19 @@ async function loadRows() {
   };
 }
 
+/* v6.62 (S-06): المستلمون من قائمة الإعدادات يُقصرون على المستخدمين الفعّالين في wb_user_roles
+   (لا «بانتظار التفعيل» ولا بريد خارجي حر). يعيد { to, dropped } */
+async function recipientsFor(list: string[], max: number) {
+  const { data, error } = await db.from("wb_user_roles").select("email,role");
+  if (error) throw new Error("تعذّر التحقق من المستلمين: " + error.message);
+  const r = activeRecipients(list, data || []);
+  return { to: r.to.slice(0, max), dropped: r.dropped };
+}
+/* نص السجل: العنوان، ثم المستلمون الفعليون والمستبعدون (detail حدّه 500 حرف) */
+const detailOf = (head: string, to: string[], dropped: string[]) =>
+  [head, to.length ? "إلى: " + to.join("، ") : "", dropped.length ? "استُبعد (غير فعّال): " + dropped.join("، ") : ""]
+    .filter(Boolean).join(" · ");
+
 /* إرسال عبر Resend: رسالة مستقلة لكل مستلم (لا يرى أحد بريد غيره) */
 async function send(to: string[], mail: { subject: string; html: string; text: string }) {
   const key = env("RESEND_API_KEY"), from = env("BRIEF_FROM");
@@ -132,10 +146,14 @@ Deno.serve(withCors(async (req: Request) => {
         await writeLog("scheduled", "skipped", 0, "لا جديد هذا الأسبوع", "المؤقت");
         return json({ ok: true, sent: false, reason: "لا جديد" });
       }
-      const to = s.recipients.slice(0, s.max_recipients);
+      const { to, dropped } = await recipientsFor(s.recipients, s.max_recipients);
+      if (!to.length) {
+        await writeLog("scheduled", "skipped", 0, detailOf("لا مستلمين فعّالين", to, dropped), "المؤقت");
+        return json({ ok: true, sent: false, reason: "لا مستلمين فعّالين" });
+      }
       try {
         await send(to, briefEmail(b, { appUrl: env("BRIEF_APP_URL"), prefix: s.subject_prefix }));
-        await writeLog("scheduled", "sent", to.length, headline(b), "المؤقت");
+        await writeLog("scheduled", "sent", to.length, detailOf(headline(b), to, dropped), "المؤقت");
         return json({ ok: true, sent: true, count: to.length });
       } catch (e) {
         await writeLog("scheduled", "failed", 0, String((e as Error).message), "المؤقت");
@@ -155,16 +173,20 @@ Deno.serve(withCors(async (req: Request) => {
     const m = manualAllowed(s, await loadLog());
     if (!m.ok) return json({ ok: false, error: `بلغت حد الإرسال اليدوي اليوم (${m.cap}). ارفعه من الإعدادات أو انتظر غداً.` }, 429);
     const kind: Kind = mode === "test" ? "test" : "manual";
-    const to = kind === "test" ? [me.email] : s.recipients.slice(0, s.max_recipients);
-    if (!to.length || !to[0]) return json({ ok: false, error: "لا مستلمين. أضف بريداً واحداً على الأقل." }, 400);
+    const r = kind === "test" ? { to: [me.email], dropped: [] as string[] } : await recipientsFor(s.recipients, s.max_recipients);
+    const to = r.to;
+    if (!to.length || !to[0]) {
+      return json({ ok: false, error: r.dropped.length
+        ? "لا مستلم فعّال: القائمة لمستخدمين غير مفعّلين أو بريد خارج المنصة." : "لا مستلمين. أضف بريداً واحداً على الأقل." }, 400);
+    }
     try {
       await send(to, mail);
     } catch (e) {
       await writeLog(kind, "failed", 0, String((e as Error).message), me.email);
       return json({ ok: false, error: (e as Error).message }, 502);
     }
-    await writeLog(kind, "sent", to.length, headline(b), me.email);
-    return json({ ok: true, sent: true, count: to.length, used: m.used + 1, cap: m.cap });
+    await writeLog(kind, "sent", to.length, detailOf(headline(b), to, r.dropped), me.email);
+    return json({ ok: true, sent: true, count: to.length, dropped: r.dropped.length, used: m.used + 1, cap: m.cap });
   } catch (e) {
     return json({ ok: false, error: (e as Error).message }, 500);
   }
