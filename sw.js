@@ -10,7 +10,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.62.0';
+const VERSION = '6.63.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -20,6 +20,7 @@ const ASSETS = [
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
+  '/css/admin.css',
   '/css/base.css',
   '/css/board.css',
   '/css/components.css',
@@ -35,6 +36,7 @@ const ASSETS = [
   '/css/tokens.css',
   '/css/views.css',
   '/js/access-model.js',
+  '/js/admin-model.js',
   '/js/app.js',
   '/js/ar.js',
   '/js/auth.js',
@@ -57,11 +59,13 @@ const ASSETS = [
   '/js/components/gear.js',
   '/js/components/guide.js',
   '/js/components/hub-tabs.js',
+  '/js/components/impact-dialog.js',
   '/js/components/item-gear.js',
   '/js/components/link-picker.js',
   '/js/components/meeting-mode.js',
   '/js/components/mini-gantt.js',
   '/js/components/modal.js',
+  '/js/components/object-sheet.js',
   '/js/components/passkeys.js',
   '/js/components/plan-bell.js',
   '/js/components/plan-editor.js',
@@ -98,6 +102,7 @@ const ASSETS = [
   '/js/offline.js',
   '/js/orbit-config.js',
   '/js/orbit-model.js',
+  '/js/palette-admin-model.js',
   '/js/plan-events.js',
   '/js/plan-naming.js',
   '/js/plan-normalize.js',
