@@ -48,6 +48,10 @@ export function renderOrbit(root, store, router, params = {}) {
   /* v6.13 نطاق (المجلس/المحفظة/الجهة من الرابط) + v6.14 فلاتر المدار، بمعنى «و» */
   curF = parseScoped(params);   /* v6.54: النطاق يرافقك من الشجرة والمصفوفة */
   curF.q = '';   /* v6.25: بحث واحد في المدار (لوحة الفلاتر)، فلا يبقى بحث خفي من رابط قديم */
+  if (level.type !== 'all') {   /* المستوى يحدد المجلس: النطاق المحفوظ يُقصر عليه (محفظة من مجلس آخر لا تُفرغ المدار) */
+    const pfs = new Set(store.scopeFor(level.councilId).portfolios.map(p => String(p.id)));
+    curF = { ...curF, c: [String(level.councilId)], pf: curF.pf.filter(id => pfs.has(String(id))) };
+  }
   delete obFilter.sets?.brand;   /* v6.54: البراند صار ضمن النطاق الموحّد */
   const obFields = level.type === 'portfolio' ? ['b', 'e'] : level.type === 'council' ? ['pf', 'b', 'e'] : ['c', 'pf', 'b', 'e'];
   /* المستوى يحدد المجلس/المحفظة؛ نطاق غير ظاهر هنا يُحفظ ولا يُطبَّق */

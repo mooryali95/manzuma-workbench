@@ -57,6 +57,12 @@ export function renderMatrix(root, store, router, params = {}) {
   curF = parseScoped(params);
   const council = params.c ? H.nodes.get('council:' + params.c) : null;
   const brand = params.b ? H.nodes.get('brand:' + params.b) : null;
+  /* المسار يحدد المجلس أو البراند؛ لا يُطبَّق عليه نطاق محفوظ من صفحة أخرى */
+  if (council) {
+    const pfs = new Set(store.scopeFor(council.id).portfolios.map(p => String(p.id)));
+    curF = { ...curF, c: [], pf: curF.pf.filter(id => pfs.has(String(id))) };
+  }
+  if (brand) curF = { ...curF, b: [] };
   const planIds = H.list.filter(n => n.level === 'item' && n.planId &&
     (!council || councilOf(H, n.key)?.id === council.id) && (!brand || n.brandId === brand.id)).map(n => String(n.planId));
 
