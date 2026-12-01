@@ -20,7 +20,7 @@ export function dropStaleCouncil(view, params = {}, store = null) {
   const out = { ...params };
   let changed = false;
   if (out.council && !live.has(String(out.council))) { delete out.council; changed = true; }
-  if ((view === 'orbit' || view === 'meeting') && out.c && !live.has(String(out.c))) { delete out.c; changed = true; }
+  if ((view === 'orbit' || view === 'meeting' || view === 'admin') && out.c && !live.has(String(out.c))) { delete out.c; changed = true; }
   if (out.f_c) {
     const ids = String(out.f_c).split(',').filter(Boolean);
     const keep = ids.filter(id => live.has(String(id)));
@@ -39,7 +39,7 @@ export function deriveScope(view, params = {}, store = null) {
 
   /* ?council= صريح في أي مسار يغلب */
   if (p.council) councilId = p.council;
-  else if ((view === 'orbit' || view === 'meeting') && p.c) councilId = p.c;
+  else if ((view === 'orbit' || view === 'meeting' || view === 'admin') && p.c) councilId = p.c;   /* v6.65: مركز الإدارة بمجلس */
   else if (view === 'portfolio' && p.pf) {
     pfId = String(p.pf);
     portfolio = (store?.full?.portfolios || store?.state?.portfolios || []).find(x => String(x.id) === pfId) || null;
@@ -55,7 +55,7 @@ export function deriveScope(view, params = {}, store = null) {
 
   const council = councilId ? councilById(councilId) : null;
   if (portfolio) kind = 'portfolio';
-  else if (view === 'board' && council) kind = 'council';
+  else if ((view === 'board' || view === 'admin') && council) kind = 'council';
 
   const label = { kind, dot: '', council: '', portfolio: '', text: '◎ كل المحافظ', short: 'كل المحافظ', color: '' };
   if (kind === 'portfolio') {

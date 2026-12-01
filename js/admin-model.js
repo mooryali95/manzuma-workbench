@@ -14,12 +14,13 @@ import { conceptContents, reshapePlan } from './concept-model.js';
 import { TRASH_TABLES, normRetention, retentionFor } from './trash-model.js';
 import { lifeOf, ownStatus, STATUS_LABEL } from './lifecycle-model.js';
 import { gregorian, addDays, riyadhToday } from './dates.js';
+import { sortRows, edgeOf } from './order-model.js';
 
-export const KINDS = ['council', 'portfolio', 'line', 'brand', 'work', 'formation'];
+export const KINDS = ['council', 'portfolio', 'line', 'brand', 'work', 'formation', 'member'];
 export const GROUPS = ['open', 'edit', 'state', 'danger'];
-export const KIND_LABEL = { council: 'مجلس', portfolio: 'محفظة', line: 'خط', brand: 'براند', work: 'عمل', formation: 'تشكيل' };
+export const KIND_LABEL = { council: 'مجلس', portfolio: 'محفظة', line: 'خط', brand: 'براند', work: 'عمل', formation: 'تشكيل', member: 'عضو تشكيل' };
 export const WORK_TABLES = ['products', 'initiatives', 'projects'];
-const KIND_TABLE = { council: 'councils', portfolio: 'portfolios', line: 'concepts', brand: 'brands', formation: 'formations' };
+const KIND_TABLE = { council: 'councils', portfolio: 'portfolios', line: 'concepts', brand: 'brands', formation: 'formations', member: 'formation_members' };
 /* v6.62: قرار المالك — 90 يوماً للمحافظ والمجالس و30 للباقي (v6.64: مطبَّق في trash-model.retentionFor وwb_purge_trash) */
 export const POLICY_RETENTION = { council: 90, portfolio: 90 };
 export const OWNER_ONLY_DELETE = new Set(['council', 'portfolio']);
@@ -44,6 +45,14 @@ export function findObject(state, kind, id) {
       if (r) return { ...r, _tb: tb };
     }
     return null;
+  }
+  if (kind === 'member') {
+    /* v6.65: عضو التشكيل بمفتاحه المركّب formation_id|individual_id */
+    const [fid, iid] = sid(id).split('|');
+    const l = (s.formation_members || []).find(m => sid(m.formation_id) === fid && sid(m.individual_id) === iid);
+    if (!l) return null;
+    const ind = (s.individuals || []).find(x => sid(x.id) === iid);
+    return { ...l, id: `${fid}|${iid}`, name_ar: ind?.name_ar || ind?.name || iid };
   }
   const r = (s[KIND_TABLE[kind]] || []).find(x => sid(x.id) === sid(id));
   return r ? { ...r } : null;
@@ -128,15 +137,53 @@ const merge = { id: 'merge', label: 'دمج في مجلس…', icon: '⇉', grou
     return others.length ? OK : no('لا مجلس آخر للدمج فيه');
   } };
 
+/* ─── v6.65: الترتيب («أعلى» و«أسفل») ─── */
+/* الإخوة بالترتيب المعروض: { table, keys, keyOf } */
+export function orderSiblings(src, kind, obj) {
+  const s = src?.full || src?.state || src || {};
+  if (!obj) return { table: null, keys: [] };
+  const alive = (a) => (a || []).filter(r => r && !r.deleted_at && r.is_active !== false);
+  const same = (f) => (r) => sid(r[f]) === sid(obj[f]);
+  let table = KIND_TABLE[kind], rows = [];
+  if (kind === 'council') rows = alive(s.councils);
+  else if (kind === 'portfolio') rows = alive(s.portfolios).filter(same('council_id'));
+  else if (kind === 'line') rows = alive(s.concepts).filter(r => !r.is_default_line).filter(same('portfolio_id'));
+  else if (kind === 'brand') rows = alive(s.brands);
+  else if (kind === 'formation') rows = alive(s.formations).filter(same('concept_id'));
+  else if (kind === 'member') {
+    const ind = new Map((s.individuals || []).map(i => [sid(i.id), i]));
+    rows = (s.formation_members || []).filter(same('formation_id'))
+      .map(m => ({ ...m, name_ar: ind.get(sid(m.individual_id))?.name_ar || '' }));
+    const keyOf = (r) => `${r.formation_id}|${r.individual_id}`;
+    return { table, rows, keys: sortRows(rows).map(keyOf), keyOf, key: keyOf(obj) };
+  } else return { table: null, keys: [] };
+  return { table, rows, keys: sortRows(rows).map(r => sid(r.id)), keyOf: (r) => sid(r.id), key: sid(obj.id) };
+}
+const orderMove = (kind, dir) => ({
+  id: dir, label: dir === 'up' ? 'أعلى' : 'أسفل', icon: dir === 'up' ? '↑' : '↓', group: 'edit',
+  allowed: (store, obj, auth) => {
+    const w = needWrite(store, obj, auth);
+    if (!w.ok) return w;
+    const sib = orderSiblings(store, kind, obj);
+    const e = edgeOf(sib.keys, sib.key);
+    if (e.index < 0 || sib.keys.length < 2) return no('لا إخوة للترتيب');
+    if (dir === 'up' && e.first) return no('الأول');
+    if (dir === 'down' && e.last) return no('الأخير');
+    return OK;
+  } });
+const order = (kind) => [orderMove(kind, 'up'), orderMove(kind, 'down')];
+
 export const ADMIN_ACTIONS = {
-  council: [open, edit('تعديل المجلس'), merge, ...lifecycle('council'), copy, del('council')],
-  portfolio: [open, edit('تعديل المحفظة'), ...lifecycle('portfolio'), copy, del('portfolio')],
-  line: [open, edit('تعديل الاسم والوصف'),
+  council: [open, edit('تعديل المجلس'), ...order('council'), merge, ...lifecycle('council'), copy, del('council')],
+  portfolio: [open, edit('تعديل المحفظة'), ...order('portfolio'), ...lifecycle('portfolio'), copy, del('portfolio')],
+  line: [open, edit('تعديل الاسم والوصف'), ...order('line'),
     { id: 'move', label: 'نقل إلى محفظة…', icon: '🗂', group: 'edit', allowed: needWrite },
     ...lifecycle('line'), copy, del('line')],
-  brand: [open, ...lifecycle('brand'), copy, del('brand')],
+  brand: [open, ...order('brand'), ...lifecycle('brand'), copy, del('brand')],
   work: [open, edit(), ...lifecycle('work'), copy, del('work')],
-  formation: [open, ...lifecycle('formation'), del('formation')]
+  formation: [open, ...order('formation'), ...lifecycle('formation'), del('formation')],
+  /* v6.65: عضو التشكيل: الترتيب والإزالة (الإزالة لا تحذف الفرد) */
+  member: [...order('member'), { id: 'remove-member', label: 'إزالة من التشكيل', icon: '✕', group: 'danger', allowed: needWrite }]
 };
 
 /* أفعال الكائن مرتّبة بالمجموعات، مع حالة السماح لكل بند (المخفي بـ visible لا يظهر) */

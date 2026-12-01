@@ -43,11 +43,10 @@ export const MORE = [
   { key: 'map',        icon: 'map', label: 'الخريطة',        hint: 'أين يقع كل عنصر وفروعه', anyGate: STRUCT },
   { key: 'brands',     icon: 'brands', label: 'البراندات',  hint: 'المنتجات المختارة براندات، وخططها', flatHint: 'البراندات وخططها' },
   { key: 'matrix',     icon: 'matrix', label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد', flatHint: 'الخطوط والبراندات في جدول واحد' },
-  { key: 'portfolios', icon: 'portfolios', label: 'إدارة المحافظ', hint: 'إنشاء المحافظ وترتيبها ومفاهيمها', flatHint: 'إنشاء المحافظ وترتيبها وخطوطها', gate: 'portfolios' },
-  { key: 'archive',    icon: 'archive', label: 'الأرشيف',    hint: 'المؤرشف والمحذوفات', anyGate: STRUCT },
+  /* v6.65: «إدارة المحافظ» و«الأرشيف» و«صحة البيانات» صارت تبويبات في مركز «الإدارة» */
+  { key: 'admin',      icon: 'portfolios', label: 'الإدارة', hint: 'الهيكل والوسوم والأعمال والترتيب، والأرشيف والبيانات', anyGate: STRUCT, href: '#admin?tab=structure' },
   { key: 'tree',       icon: 'tree', label: 'الشجرة الكبرى', hint: 'كل المجالس في شجرة واحدة', tool: true, gate: 'tree', href: '#tree?mode=big' },
-  { key: 'workbench',  icon: 'workbench', label: 'الورشة',     hint: 'التشكيلات: من يصنع ماذا، بالسحب',   tool: true, gate: 'workbench', writers: true },
-  { key: 'data-health', icon: 'councils', label: 'صحة البيانات', hint: 'مجالس مكررة وأسماء تحتاج تنظيفاً', owner: true }
+  { key: 'workbench',  icon: 'workbench', label: 'الورشة',     hint: 'التشكيلات: من يصنع ماذا، بالسحب',   tool: true, gate: 'workbench', writers: true }
 ];
 
 /* المسار الحالي → مفتاح التنقل الذي يُبرز */
@@ -55,7 +54,9 @@ const ROUTE_KEY = {
   tree: 'tree', workbench: 'workbench', councils: 'councils', orbit: 'orbit', meeting: 'orbit',
   tasks: 'tasks', matrix: 'matrix', today: 'today',
   /* v6.61 */
-  structure: 'structure', map: 'map', brands: 'brands', archive: 'archive', portfolios: 'portfolios', 'data-health': 'data-health'
+  structure: 'structure', map: 'map', brands: 'brands',
+  /* v6.65: الروابط القديمة تُبرز «الإدارة» */
+  admin: 'admin', archive: 'admin', portfolios: 'admin', 'data-health': 'admin'
 };
 export const navKeyOf = (route, hub = true) => {
   const v = String(route || '').split('?')[0];
@@ -103,11 +104,11 @@ export const SHORTCUTS = [
   { keys: 'g s', label: 'الهيكل',       href: '#structure',  hub: true },
   { keys: 'g w', label: 'الخريطة',      href: '#map',        hub: true },
   { keys: 'g h', label: 'كل المحافظ',   href: '#board',      gate: 'portfolios' },   /* v6.56 */
-  { keys: 'g l', label: 'المحافظ',      href: '#portfolios', gate: 'portfolios' },   /* v6.60: كانت g p */
+  { keys: 'g l', label: 'الإدارة',      href: '#admin?tab=structure', hub: true },   /* v6.65: كانت «المحافظ» */
   { keys: 'g b', label: 'البراندات',    href: '#brands' },
   { keys: 'g r', label: 'الخطة الشاملة', href: '#roadmap',    hub: true },
   { keys: 'g x', label: 'المصفوفة',     href: '#matrix' },
-  { keys: 'g a', label: 'الأرشيف والمحذوفات', href: '#archive', hub: true },
+  { keys: 'g a', label: 'الأرشيف والمحذوفات', href: '#admin?tab=archive', hub: true },
   /* v6.60: مبدّل الشارة والمثبّتات (أفعال لا روابط؛ يلتقطها app.js) */
   { keys: 'g p', label: 'مبدّل النطاق', action: 'switcher', gate: 'portfolios' },
   { keys: '/',   label: 'مبدّل النطاق', action: 'switcher', gate: 'portfolios' },

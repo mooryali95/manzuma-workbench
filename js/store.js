@@ -12,7 +12,8 @@
 
 import { planToPhases, todayIso } from './plan-phases.js';
 import { migrate } from './schema.js';
-import { toastSuccess, toast } from './components/toast.js';
+import { toastSuccess, toast, toastFail } from './components/toast.js';
+import { sortRows, nextOrder } from './order-model.js';   /* v6.65 */
 import { APP } from '../config.js';
 import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
@@ -514,19 +515,62 @@ export class Store {
   conceptsUnassigned() {
     return (this.state.concepts || []).filter(c => !c.portfolio_id && c.is_active !== false);
   }
+  /* v6.65: التشكيلات وأعضاؤها وكياناتها بترتيبها (sort_order ثم الاسم) */
   formationsForConcept(conceptId) {
-    return (this.state.formations || [])
-      .filter(f => String(f.concept_id) === String(conceptId));
+    return sortRows((this.state.formations || [])
+      .filter(f => String(f.concept_id) === String(conceptId)));
   }
-  membersOfFormation(formationId) {
+  /* صفوف الربط مرتّبة (للترتيب والتراجع) */
+  memberLinks(formationId) {
     const { members, individuals } = this.idx;
     return (members.get(String(formationId)) || [])
-      .map(l => individuals.get(String(l.individual_id))).filter(Boolean);
+      .map(l => ({ l, r: individuals.get(String(l.individual_id)) })).filter(x => x.r)
+      .sort((a, b) => (a.l.sort_order ?? 0) - (b.l.sort_order ?? 0) || String(a.r.name_ar || '').localeCompare(String(b.r.name_ar || ''), 'ar'));
   }
-  entitiesOfFormation(formationId) {
+  entityLinks(formationId) {
     const { formEnts, entities } = this.idx;
     return (formEnts.get(String(formationId)) || [])
-      .map(l => entities.get(String(l.entity_id))).filter(Boolean);
+      .map(l => ({ l, r: entities.get(String(l.entity_id)) })).filter(x => x.r)
+      .sort((a, b) => (a.l.sort_order ?? 0) - (b.l.sort_order ?? 0) || String(a.r.name_ar || '').localeCompare(String(b.r.name_ar || ''), 'ar'));
+  }
+  membersOfFormation(formationId) { return this.memberLinks(formationId).map(x => x.r); }
+  entitiesOfFormation(formationId) { return this.entityLinks(formationId).map(x => x.r); }
+
+  /* ─── v6.65: الترتيب ───
+     patchRows: [{ key, sort_order }] (المفتاح: المعرّف أو formation_id|individual_id).
+     تفاؤلي: يُعدَّل المخزن فوراً ثم استدعاء واحد upsertOrder، وعند الفشل يعود إلى before. */
+  async actReorder(table, patchRows = [], { before = null, audit = true } = {}) {
+    this.assertWrite();
+    if (!patchRows.length) return 0;
+    this.markLocalWrite();
+    const arr = this._arr(table);
+    const keyOf = (r) => rowKey(table, r);
+    const byKey = new Map(arr.map(r => [keyOf(r), r]));
+    const prev = before || patchRows.map(p => ({ key: p.key, sort_order: byKey.get(String(p.key))?.sort_order ?? 0 }));
+    const apply = (rows) => { for (const p of rows) { const r = byKey.get(String(p.key)); if (r) r.sort_order = p.sort_order; } };
+    apply(patchRows);
+    this.emit();
+    const dbRows = patchRows.map(p => {
+      if (table === 'formation_members' || table === 'formation_entities') {
+        const [formation_id, other] = String(p.key).split('|');
+        return table === 'formation_members' ? { formation_id, individual_id: other, sort_order: p.sort_order }
+          : { formation_id, entity_id: other, sort_order: p.sort_order };
+      }
+      return { id: byKey.get(String(p.key))?.id ?? p.key, sort_order: p.sort_order };
+    });
+    try {
+      await this.adapter.upsertOrder(table, dbRows);
+    } catch (e) {
+      apply(prev);
+      this.emit();
+      toastFail('حفظ الترتيب', e);
+      /* التحديثات لكل صف غير ذرّية: ما نجح منها يبقى في القاعدة، فنعيد القراءة لتطابق الحالة المحلية ما وصل فعلاً */
+      if (patchRows.length > 1) this.reload().catch(() => {});
+      throw e;
+    }
+    if (audit) await this.logAudit({ action: 'reorder', entity_type: table, entity_id: patchRows.length === 1 ? String(patchRows[0].key) : null,
+      summary_ar: `إعادة ترتيب (${patchRows.length})` }).catch(() => {});
+    return patchRows.length;
   }
   productsOfFormation(formationId) {
     /* Products, initiatives AND projects (v4.7) can be linked to a
@@ -970,11 +1014,12 @@ export class Store {
   async actAddMember(formationId, individualId) {
     this.assertWrite();
     this.markLocalWrite();
+    const sort_order = nextOrder(this._arr('formation_members').filter(m => m.formation_id === formationId));   /* v6.65: في الآخر */
     if (this.adapter.addMember) {
-      await this.adapter.addMember(formationId, individualId);
+      await this.adapter.addMember(formationId, individualId, sort_order);
     }
     if (!this._arr('formation_members').find(m => m.formation_id === formationId && m.individual_id === individualId)) {
-      this.full.formation_members.push({ formation_id:formationId, individual_id:individualId });
+      this.full.formation_members.push({ formation_id:formationId, individual_id:individualId, sort_order });
     }
     this.emit();
   }
@@ -991,11 +1036,12 @@ export class Store {
   async actAddEntityToFormation(formationId, entityId) {
     this.assertWrite();
     this.markLocalWrite();
+    const sort_order = nextOrder(this._arr('formation_entities').filter(e => e.formation_id === formationId));   /* v6.65 */
     if (this.adapter.addFormationEntity) {
-      await this.adapter.addFormationEntity(formationId, entityId);
+      await this.adapter.addFormationEntity(formationId, entityId, sort_order);
     }
     if (!this._arr('formation_entities').find(e => e.formation_id === formationId && e.entity_id === entityId)) {
-      this.full.formation_entities.push({ formation_id:formationId, entity_id:entityId });
+      this.full.formation_entities.push({ formation_id:formationId, entity_id:entityId, sort_order });
     }
     this.emit();
   }

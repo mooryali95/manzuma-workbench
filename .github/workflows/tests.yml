@@ -37,3 +37,5 @@ jobs:
         run: node tests/e2e/scope.e2e.mjs
       - name: فحص دورة الحياة (الإدارة والحذف والتراجع)
         run: node tests/e2e/lifecycle.e2e.mjs
+      - name: فحص الإدارة والترتيب (end to end)
+        run: node tests/e2e/admin.e2e.mjs

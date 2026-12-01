@@ -21,7 +21,9 @@ import { dualDate, riyadhToday } from '../dates.js';
 import { rollupProgress, progressOf, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
 import { count } from '../ar.js';
 import { councilTarget } from '../nav-model.js';
-import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ⚙ المجلس ← ورقة الإجراءات */
+import { openObjectSheet } from '../components/object-sheet.js';
+import { wireReorderList, reorderAuth } from '../components/reorder.js';   /* v6.65 */
+import { nextOrder, canReorder } from '../order-model.js';   /* v6.62: ⚙ المجلس ← ورقة الإجراءات */
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const today = () => riyadhToday();   /* v6.58: يوم الرياض لا يوم الجهاز */
@@ -130,6 +132,8 @@ export function renderCouncils(root, store, router) {
   const fpred = (r) => textMatch(cnFilter.q, r.c.name_ar, r.c.description_ar)
     && (!cnFilter.sets.health?.length || cnFilter.sets.health.includes(r.h.key));
   const visible = sortCouncils(rows.filter(fpred), cnSort);
+  /* v6.65: مقبض الترتيب للكاتب في فرز «الترتيب» وبلا تصفية (الترتيب يخص القائمة كاملة) */
+  const orderable = canWrite && cnSort === 'order' && visible.length === rows.length && visible.length > 1 && canReorder(reorderAuth(store), 'councils').ok;
   const visIds = new Set(visible.map(r => r.c.id));
   const risks = rows.filter(r => visIds.has(r.c.id)).flatMap(r => r.st.risks)
     .sort((a, b) => b.late - a.late || a.prog - b.prog).slice(0, 8);
@@ -179,7 +183,7 @@ export function renderCouncils(root, store, router) {
       </header>
       ${councils.length > 3 ? '<div id="cn-filters"></div>' : ''}
       <div class="cn-grid">
-        ${visible.map(({ c, st, h }) => cardHtml(c, st, store, canWrite, h)).join('')
+        ${visible.map(({ c, st, h }) => cardHtml(c, st, store, canWrite, h, orderable)).join('')
           || '<div class="cn-empty idle">لا مجالس تطابق الفلاتر.</div>'}
       </div>
     </section>
@@ -209,6 +213,8 @@ export function renderCouncils(root, store, router) {
       onChange: (st) => { saveFilter('councils', st); renderCouncils(root, store, router); }
     }).setCount(visible.length, rows.length, 'مجلس');
   }
+  if (orderable) wireReorderList(root.querySelector('.cn-grid'), { store, table: 'councils', rows: store.councils.filter(c => !c._virtual),
+    onDone: () => renderCouncils(root, store, router) });
   root.querySelectorAll('[data-sort]').forEach(b => b.addEventListener('click', () => {
     cnSort = b.dataset.sort;
     try { localStorage.setItem('cn_sort', cnSort); } catch {}
@@ -235,6 +241,7 @@ export function renderCouncils(root, store, router) {
      (كان يفتح الشجرة الكبرى التي تعرض كل المجالس وتتجاهل المجلس المختار) */
   const enter = (id, view = 'council') => {
     store.setCouncil(id);
+    if (view === 'admin') return router.navigate('admin', { tab: 'structure', c: id });   /* v6.65 */
     if (view !== 'council') return router.navigate(view);
     router.navigate(...councilTarget(store, id, store.auth));
   };
@@ -289,15 +296,15 @@ function kpi(label, value, tone = '') {
   return `<div class="kpi ${tone}"><div class="kpi-label">${escapeText(label)}</div><div class="kpi-value tnum">${escapeText(String(value))}</div></div>`;
 }
 
-function cardHtml(c, st, store, canWrite, h = health(st)) {
+function cardHtml(c, st, store, canWrite, h = health(st), orderable = false) {
   const color = c.color || '#8B6914';
   const R = 22, C = 2 * Math.PI * R;
   const current = c.id === store.councilId;
   const totalPf = st.portfolios.reduce((a, p) => a + p.n, 0) || 1;
   return `
     <article class="cn-card${current ? ' current' : ''}"
-      data-enter="${escapeAttr(c.id)}" style="--cn:${escapeAttr(color)}">
-      <header class="cn-card-head">
+      data-enter="${escapeAttr(c.id)}"${orderable ? ` data-order-key="${escapeAttr(c.id)}"` : ''} style="--cn:${escapeAttr(color)}">
+      <header class="cn-card-head">${orderable ? '<span class="order-slot"></span>' : ''}
         <span class="cn-icon">${escapeText(c.icon || '🏛')}</span>
         <div class="cn-name-wrap">
           <h3 class="cn-name">${escapeText(c.name_ar)}${ownStatus(c) === 'paused' ? ` <span class="badge-paused">${STATUS_LABEL.paused}</span>` : ''}</h3>
@@ -348,7 +355,7 @@ function cardHtml(c, st, store, canWrite, h = health(st)) {
           ${current ? '<span class="cn-current">المجلس الحالي</span>' : ''}
           ${canWrite && !c._virtual ? `<button class="btn-icon sm" data-edit="${escapeAttr(c.id)}" aria-label="تعديل المجلس" title="تعديل">✎</button>` : ''}
           ${canWrite && !c._virtual ? `<button class="btn-icon sm" type="button" data-sheet="${escapeAttr(c.id)}" aria-haspopup="menu" aria-label="إدارة «${escapeAttr(c.name_ar)}»" title="إدارة…">⚙</button>` : ''}
-          <button class="btn sm" data-enter="${escapeAttr(c.id)}" data-view="portfolios">المحافظ</button>
+          <button class="btn sm" data-enter="${escapeAttr(c.id)}" data-view="admin">المحافظ</button>
           <button class="btn sm primary" data-enter="${escapeAttr(c.id)}">دخول ←</button>
         </span>
       </footer>
@@ -364,7 +371,7 @@ function riskHtml(r) {
     </button>`;
 }
 
-function councilForm(store, router, c = null) {
+export function councilForm(store, router, c = null) {
   openForm({
     title: c ? `تعديل «${c.name_ar}»` : 'مجلس تنفيذي جديد',
     confirmLabel: c ? 'حفظ' : 'إنشاء',
@@ -373,7 +380,6 @@ function councilForm(store, router, c = null) {
       { name:'description_ar', label:'الوصف', type:'textarea', value:c?.description_ar || '' },
       { name:'icon', label:'الأيقونة', type:'select', value:c?.icon || '🏛', options:ICONS },
       { name:'color', label:'اللون', type:'select', value:c?.color || COLORS[0].value, options:COLORS },
-      { name:'sort_order', label:'الترتيب', type:'number', value:c?.sort_order ?? store.councils.length + 1 },
       { name:'wip_limit', label:'حدّ العمل الجاري (أقصى عدد مبادرات مفتوحة)', type:'number', min:1, max:30,
         value:c?.wip_limit ?? 5, help:'تجاوزه يحمّر طرف المجلس في طوق المدار' }
     ],
@@ -381,7 +387,9 @@ function councilForm(store, router, c = null) {
       if (!d.name_ar?.trim()) return false;
       const rec = {
         name_ar: d.name_ar.trim(), description_ar: d.description_ar || null,
-        icon: d.icon, color: d.color, sort_order: Number(d.sort_order) || 0,
+        icon: d.icon, color: d.color,
+        /* v6.65: الترتيب بالسحب أو «أعلى/أسفل»؛ الجديد في الآخر */
+        ...(c ? {} : { sort_order: nextOrder(store.allCouncils || store.councils) }),
         wip_limit: Math.min(30, Math.max(1, Number(d.wip_limit) || 5))
       };
       try {

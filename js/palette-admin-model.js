@@ -17,6 +17,8 @@ export const ADMIN_ORDER = ['council', 'portfolio', 'line', 'brand', 'work', 'fo
 export const ADMIN_HEADING = { council: 'المجالس', portfolio: 'المحافظ', line: 'الخطوط', brand: 'البراندات', work: 'الأعمال', formation: 'التشكيلات' };
 export const ADMIN_PREFIX = { 'مجلس': 'council', 'محفظة': 'portfolio', 'خط': 'line', 'براند': 'brand', 'عمل': 'work' };
 export const ADMIN_WORD = 'إدارة';
+/* v6.65: بند «افتح مركز الإدارة» في وضع الإدارة */
+export const OPEN_CENTER = { label: 'افتح مركز الإدارة', href: '#admin?tab=structure' };
 /* v6.64: معرّفات أفعال الورقة (ADMIN_ACTIONS) — تشمل دورة الحياة والدمج */
 export const ADMIN_ACTION_IDS = ['open', 'edit', 'move', 'pause', 'resume', 'archive', 'restore', 'merge', 'copy-link', 'delete'];
 const CHILD_FORM = { council: 'portfolio', portfolio: 'line', line: 'work', brand: 'work' };

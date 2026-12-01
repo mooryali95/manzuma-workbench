@@ -9,7 +9,7 @@
 
 import { escapeText } from '../utils.js';
 import { SHORTCUTS, shortcutTarget, councilTarget } from '../nav-model.js';
-import { buildAdminIndex, rankAdmin, parseAdminQuery, childrenText, ADMIN_WORD } from '../palette-admin-model.js';
+import { buildAdminIndex, rankAdmin, parseAdminQuery, childrenText, ADMIN_WORD, OPEN_CENTER } from '../palette-admin-model.js';
 
 const RECENT_KEY = 'manzuma.recent';
 let access = null;
@@ -82,13 +82,15 @@ function pagesIndex() {
   }
   /* v6.51: «خريطة » ثم اسم أي عنصر: أين يقع وما يتفرع منه */
   if (hub) pages.push({ kind: 'action', icon: '🗺', name: 'أين يقع…', sub: 'اكتب اسم أي مجلس أو محفظة أو مفهوم أو عمل لتراه في الخريطة', run: () => setQuery('خريطة ') });
-  if (hub) pages.push({ kind: 'page', name: 'الأرشيف', sub: 'المفاهيم المؤرشفة', href: '#archive?tab=archived' },
-    { kind: 'page', name: 'المحذوفات', sub: 'استعادة ما حُذف خلال 30 أو 90 يوماً', href: '#archive?tab=trash' });
+  /* v6.65: مركز «الإدارة» بتبويباته */
+  if (hub) pages.push({ kind: 'page', name: 'الإدارة', sub: 'الهيكل والوسوم والأعمال والترتيب', href: '#admin?tab=structure' },
+    { kind: 'page', name: 'الأرشيف', sub: 'كل ما أُرشف', href: '#admin?tab=archive&sub=archived' },
+    { kind: 'page', name: 'المحذوفات', sub: 'استعادة ما حُذف خلال 30 أو 90 يوماً', href: '#admin?tab=archive&sub=trash' });
   if (!access || access.canWrite) {
     /* v6.62: «إدارة…» بدل «حذف…» و«تعديل…»: يفتح ورقة الكائن ولا ينفّذ شيئاً مباشرة */
     pages.push({ kind: 'action', icon: '⚙', name: 'إدارة…', sub: 'اكتب اسم مجلس أو محفظة أو خط أو براند أو عمل', run: () => setQuery(ADMIN_WORD + ' ') });
     pages.push({ kind: 'action', name: 'إضافة جديد', sub: 'مفهوم، منتج، مبادرة، مشروع، مهمة', run: () => document.getElementById('btn-new')?.click() });
-    if (hub && see('portfolios')) pages.push({ kind: 'action', name: 'محفظة جديدة', sub: 'من صفحة المحافظ', href: '#portfolios?new=1' });
+    if (hub && see('portfolios')) pages.push({ kind: 'action', name: 'محفظة جديدة', sub: 'من «الإدارة ← الهيكل»', href: '#admin?tab=structure&new=1' });
     if (hub) pages.push({ kind: 'action', name: 'اختر البراندات من المنتجات', sub: 'قائمة اختيار', href: '#brands?pick=1' });
   }
   return pages;
@@ -150,6 +152,7 @@ function ensure() {
   });
   el.querySelector('.cmdk-list').addEventListener('mousedown', (e) => { if (e.target.closest('[data-toggle]')) e.preventDefault(); });
   el.querySelector('.cmdk-list').addEventListener('click', (e) => {
+    if (e.target.closest('[data-center]')) { closePalette(); return; }   /* v6.65: «افتح مركز الإدارة» */
     if (e.target.closest('[data-toggle="all"]')) { adminAll = !adminAll; sel = 0; draw(input.value); input.focus(); return; }
     const row = e.target.closest('[data-i]');
     if (row) pick(hits[+row.dataset.i]);
@@ -197,7 +200,8 @@ function drawAdmin(rest) {
   for (const g of groups) { starts.set(n, g); n += g.items.length; }
   const list = el.querySelector('.cmdk-list');
   list.innerHTML = `<div class="cmdk-group">⚙ اختر ما تريد إدارته
-      <button type="button" class="chip cmdk-toggle" data-toggle="all" aria-pressed="${adminAll}">${adminAll ? 'كل المجالس' : 'المجلس الحالي'}</button></div>`
+      <button type="button" class="chip cmdk-toggle" data-toggle="all" aria-pressed="${adminAll}">${adminAll ? 'كل المجالس' : 'المجلس الحالي'}</button>
+      <a class="chip cmdk-center" href="${OPEN_CENTER.href}" data-center>${OPEN_CENTER.label}</a></div>`
     + (hits.length ? hits.map((h, i) => {
       const g = starts.get(i);
       const ch = childrenText(h);

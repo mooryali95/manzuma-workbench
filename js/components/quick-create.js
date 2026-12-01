@@ -17,6 +17,7 @@ import { toastSuccess, toastError } from './toast.js';
 import { uid } from '../models.js';
 import { escapeText as esc } from '../utils.js';
 
+import { nextOrder } from '../order-model.js';   /* v6.65 */
 const TABLE = { concept: 'concepts', product: 'products', initiative: 'initiatives', project: 'projects' };
 const AR = { initiative: 'مبادرة', project: 'مشروع', product: 'منتج' };
 const LABEL = { concept: 'خط', product: 'براند', initiative: 'مبادرة', project: 'مشروع' };
@@ -144,7 +145,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
         let row, href;
         if (level === 'concept') {
           row = await store.actCreate('concepts', { id: uid('cn'), name, description: data.description || null,
-            portfolio_id: data._parent || null, is_active: true, sort_order: (state.concepts || []).length });
+            portfolio_id: data._parent || null, is_active: true, sort_order: nextOrder((state.concepts || []).filter(c => String(c.portfolio_id) === String(data._parent || ''))) });
           href = ['concept', { id: row?.id }];
         } else if (level === 'product') {
           if (!data._parent) { toastError('اختر الخط'); return false; }

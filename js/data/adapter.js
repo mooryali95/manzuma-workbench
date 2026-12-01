@@ -33,6 +33,8 @@ export class DataAdapter {
   async create(table, record) { throw new Error('create() not implemented'); }
   async update(table, id, patch) { throw new Error('update() not implemented'); }
   async remove(table, id) { throw new Error('remove() not implemented'); }
+  /* v6.65: كتابة الترتيب دفعة واحدة: rows = [{ id | formation_id+individual_id|entity_id, sort_order }] */
+  async upsertOrder(table, rows) { throw new Error('upsertOrder() not implemented'); }
 
   /* ─── Audit ─── */
   async logAudit(entry) { throw new Error('logAudit() not implemented'); }

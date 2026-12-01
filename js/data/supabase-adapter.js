@@ -242,10 +242,38 @@ export class SupabaseAdapter extends DataAdapter {
   }
 
   /* ─── M:N composite ops ──────────────────────────────────────── */
-  async addMember(formation_id, individual_id) {
-    const { error } = await this.client.from('wb_formation_members').upsert({ formation_id, individual_id });
-    if (error) throw error;
+  async addMember(formation_id, individual_id, sort_order = null) {
+    await this._upsertLink('wb_formation_members', { formation_id, individual_id }, sort_order);
     return true;
+  }
+  /* v6.65: sort_order يأتي مع ترحيل v6_65؛ قبله يُعاد الإدراج بلا العمود */
+  async _upsertLink(tbl, row, sort_order) {
+    let { error } = await this.client.from(tbl).upsert(sort_order == null ? row : { ...row, sort_order });
+    if (error && sort_order != null && /sort_order|42703|PGRST204/.test(`${error.code} ${error.message}`)) ({ error } = await this.client.from(tbl).upsert(row));
+    if (error) throw error;
+  }
+  /* v6.65: الترتيب — تحديث فقط (لا upsert: لا يُعاد إدراج صف حذفته جلسة أخرى، ولا حاجة لسياسة INSERT).
+     تحت RLS يعيد UPDATE الذي لا يطابق صفاً مرئياً نجاحاً صامتاً، فنطلب .select() ونعدّ 0 صفوف رفضاً
+     ليعمل تراجع المخزن (store.actReorder) ويظهر الخطأ للمستخدم. */
+  async upsertOrder(table, rows = []) {
+    if (!rows.length) return 0;
+    const isLink = table === 'formation_members' || table === 'formation_entities';
+    const dbTbl = isLink ? 'wb_' + table : (ITEM_KIND[table] ? 'wb_items' : TBL[table]);
+    if (!dbTbl) throw new Error('Unknown table: ' + table);
+    const key2 = table === 'formation_members' ? 'individual_id' : 'entity_id';
+    const res = await Promise.all(rows.map(r => {
+      let q = this.client.from(dbTbl).update({ sort_order: r.sort_order });
+      q = isLink ? q.eq('formation_id', r.formation_id).eq(key2, r[key2]) : q.eq('id', r.id);
+      return q.select(isLink ? 'formation_id' : 'id');
+    }));
+    const bad = res.find(x => x.error);
+    if (bad) throw bad.error;
+    if (res.some(x => !Array.isArray(x.data) || x.data.length === 0)) {
+      const e = new Error('لا صلاحية لتعديل الترتيب، أو أن العنصر لم يعد موجوداً');
+      e.code = 'REORDER_DENIED';
+      throw e;
+    }
+    return rows.length;
   }
   async removeMember(formation_id, individual_id) {
     const { error } = await this.client.from('wb_formation_members')
@@ -253,9 +281,8 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return true;
   }
-  async addFormationEntity(formation_id, entity_id) {
-    const { error } = await this.client.from('wb_formation_entities').upsert({ formation_id, entity_id });
-    if (error) throw error;
+  async addFormationEntity(formation_id, entity_id, sort_order = null) {
+    await this._upsertLink('wb_formation_entities', { formation_id, entity_id }, sort_order);
     return true;
   }
   async removeFormationEntity(formation_id, entity_id) {

@@ -44,7 +44,9 @@ export async function confirmImpact({ store, router = null, kind, ids, action = 
   }
   if (action === 'delete' && OWNER_ONLY_DELETE.has(kind) && !a.owner) { toastError(OWNER_REASON); return false; }
   const ims = objs.map(o => impactOf(store, kind, o.id));
-  if (ims.every(im => runsImmediately(im, action))) {
+  /* v6.65: الدفعة (أكثر من عنصر) تُعاين أولاً للأرشفة والحذف: معاينة واحدة تجمع الكل، ودفعة واحدة */
+  const batchPreview = objs.length > 1 && (action === 'archive' || action === 'delete');
+  if (!batchPreview && ims.every(im => runsImmediately(im, action))) {
     if (action === 'delete') await execute(store, kind, objs, ims, { mode: 'all' });
     else await setState(store, kind, objs, action);
     onDone?.();
@@ -129,14 +131,17 @@ function preview(store, kind, objs, ims, action, onDone) {
         <small>${esc(x.ok ? A.hint : x.reason)}</small></span>
     </label>`;
   }).join('');
-  const list = kids.slice(0, 8).map(c => `<li>${esc(c.name)}</li>`).join('') + (kids.length > 8 ? `<li class="more">و${kids.length - 8} غيرها</li>` : '');
+  /* v6.65: في الدفعة تُسرد العناصر المحددة نفسها */
+  const shown = single ? kids : objs.map(o => ({ name: o.name_ar || o.name || '' }));
+  const list = shown.slice(0, 8).map(c => `<li>${esc(c.name)}</li>`).join('') + (shown.length > 8 ? `<li class="more">و${shown.length - 8} غيرها</li>` : '');
   const archiving = action === 'archive';
   const shownNotes = archiving ? ['يُخفى الأبناء تبعاً له دون تغيير حالاتهم، ويعودون كما كانوا عند استعادته.'] : notes;
   openForm({
     title: `أثر ${archiving ? 'أرشفة' : 'حذف'} ${label}`,
     danger: !archiving,
     intro: `<div class="imp" role="alert">
-        ${summary ? `<p class="imp-sum"><b>${archiving ? 'سيغيب معه:' : 'سيتأثر:'}</b> ${esc(summary)}</p>` : '<p class="imp-sum">لا شيء تحته.</p>'}
+        ${!single ? `<p class="imp-sum"><b>${archiving ? 'ستُؤرشف معاً' : 'ستُحذف معاً'} (${esc(label)}):</b>${summary ? ` ومعها ${esc(summary)}` : ''}</p>`
+          : summary ? `<p class="imp-sum"><b>${archiving ? 'سيغيب معه:' : 'سيتأثر:'}</b> ${esc(summary)}</p>` : '<p class="imp-sum">لا شيء تحته.</p>'}
         ${list ? `<ul class="imp-list">${list}</ul>` : ''}
         ${shownNotes.map(n => `<p class="imp-note">${esc(n)}</p>`).join('')}
         ${cards.length > 1 ? `<div class="imp-alts" role="radiogroup" aria-label="ما يحدث للمحتوى">${html}</div>` : ''}

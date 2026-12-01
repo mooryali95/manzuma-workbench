@@ -22,27 +22,33 @@ import { norm } from '../plan-pick.js';
 
 let q = '', kind = null;
 
+/* v6.65: الرابط القديم #archive يُحوَّل إلى «الإدارة ← الأرشيف والمحذوفات» (app.js)؛ تبقى للاستدعاء المباشر */
 export function renderArchive(root, store, router, params = {}) {
+  root.innerHTML = `${hubTabsHtml(store)}<div class="ar-host"></div>`;
+  renderArchivePanel(root.querySelector('.ar-host'), store, router, { sub: params.sub || (params.tab === 'trash' ? 'trash' : 'archived') });
+}
+
+/* v6.65: محتوى الأرشيف داخل تبويب «الأرشيف والمحذوفات» في مركز الإدارة. params.sub = archived|trash */
+export function renderArchivePanel(root, store, router, params = {}) {
   /* v6.64: «المؤرشف» هو التبويب الافتراضي */
-  const tab = params.tab === 'trash' ? 'trash' : 'archived';
+  const tab = params.sub === 'trash' ? 'trash' : 'archived';
   const canWrite = store.canWrite && !store.isProposer;
   const archivedN = store.archived().length, trashN = store.trash().length;
-  const go = (p) => router.navigate('archive', { tab, ...p });
+  const scope = {};
+  for (const k of ['c', 'council', 'pf', 'brand', 'entity']) if (params[k]) scope[k] = params[k];
+  const go = (p) => router.navigate('admin', { tab: 'archive', ...scope, sub: tab, ...p });
 
-  root.innerHTML = `${hubTabsHtml(store)}
-    <section class="tk-hero">
-      <div><h2 class="tk-h">🗄 الأرشيف والمحذوفات</h2>
-        <p class="tk-sub">ما أرشفته محفوظ كاملاً حتى تستعيده. وما حذفته يبقى في المحذوفات ${store.trashEnabled ? `${count(store.retentionDays, 'day')} (والمحافظ والمجالس ${count(store.retentionOf('portfolios'), 'day')})` : ''} ثم يُحذف نهائياً.</p></div>
-    </section>
+  root.innerHTML = `
+    <p class="tk-sub ar-lead">ما أرشفته محفوظ كاملاً حتى تستعيده. وما حذفته يبقى في المحذوفات ${store.trashEnabled ? `${count(store.retentionDays, 'day')} (والمحافظ والمجالس ${count(store.retentionOf('portfolios'), 'day')})` : ''} ثم يُحذف نهائياً.</p>
     <div class="it-tabs ar-tabs" role="tablist">
       <button class="it-tab${tab === 'archived' ? ' on' : ''}" role="tab" aria-selected="${tab === 'archived'}" data-tab="archived">🗄 المؤرشف <i class="hub-n tnum">${archivedN}</i></button>
       <button class="it-tab${tab === 'trash' ? ' on' : ''}" role="tab" aria-selected="${tab === 'trash'}" data-tab="trash">🗑 المحذوفات <i class="hub-n tnum">${trashN}</i></button>
     </div>
     <div class="ar-panel"></div>`;
 
-  root.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { q = ''; kind = null; router.navigate('archive', { tab: b.dataset.tab }); }));
+  root.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { q = ''; kind = null; router.navigate('admin', { tab: 'archive', ...scope, sub: b.dataset.tab }); }));
   const panel = root.querySelector('.ar-panel');
-  const again = () => renderArchive(root, store, router, { tab });
+  const again = () => renderArchivePanel(root, store, router, { ...params, sub: tab });
   if (tab === 'trash') trashPanel(panel, store, canWrite, again, go);
   else archivedPanel(panel, store, canWrite, again);
 }
