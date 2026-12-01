@@ -8,6 +8,8 @@
  */
 
 import { productLabel, productTail, CLIENT_STATUS } from './hierarchy-model.js';
+import { portfolioHome, effectivePf } from './portfolio-home-model.js'; /* v6.61 */
+import { councilTarget } from './nav-model.js'; /* v6.61: المجلس ذو المحفظة الواحدة يفتحها */
 
 export const KIND = {
   product:    { table: 'products',    ar: 'منتج',   icon: '📦', plural: 'المنتجات' },
@@ -155,4 +157,73 @@ export function parentOptions(state, level) {
     return live(state.products).map(p => ({ value: String(p.id), label: productLabel(concepts.get(String(p.parent_id))?.name, p.name) })).sort(byName);
   }
   return [];
+}
+
+/* ─── v6.61: المسار الموحّد لصفحة العمل (#item و#project القديمة) ─── */
+
+const dataOfStore = (store) => store?.full || store?.state || store || {};
+
+/**
+ * v6.61: «كل المحافظ › المجلس › المحفظة › العمل»، كل حلقة رابط.
+ * في الوضع المسطّح لا حلقات مفهوم/منتج، ويظهر الخط والبراند شارتين.
+ * يعيد { crumbs:[{level,label,href}], current:{level,label}, chips:[{kind,label}] } أو null
+ */
+export function itemBreadcrumb(store, id, { flat = !!store?.flat } = {}) {
+  const data = dataOfStore(store);
+  const f = findItem(data, id);
+  if (!f) return null;
+  const { item, kind } = f;
+  const concepts = new Map((data.concepts || []).map(c => [String(c.id), c]));
+  const concept = concepts.get(String(item.parent_id)) || null;
+  const pfId = effectivePf(item, concepts);
+  const portfolio = pfId ? byId(data.portfolios, pfId) : null;
+  const councils = store?.councils || data.councils || [];
+  const council = byId(councils, portfolio?.council_id ?? concept?.council_id);
+  const product = kind === 'product' ? null : byId(live(data.products), item.parent_item_id);
+  const enc = encodeURIComponent;
+  /* v6.61: «كل المحافظ» هي #board في كل مكان (#portfolios صارت «إدارة المحافظ»)، والمجلس عبر councilTarget */
+  const councilHref = (cid) => {
+    const [route, q] = councilTarget(store || {}, cid);
+    const qs = Object.entries(q).map(([k, v]) => `${k}=${enc(v)}`).join('&');
+    return `#${route}${qs ? '?' + qs : ''}`;
+  };
+  const crumbs = [
+    { level: 'all', label: 'كل المحافظ', href: '#board' },
+    council && { level: 'council', label: council.name_ar || council.name || '—', href: councilHref(council.id) },
+    portfolio && { level: 'portfolio', label: portfolio.name_ar || portfolio.name || '—', href: `#portfolio?pf=${enc(portfolio.id)}` },
+    !flat && concept && { level: 'concept', label: concept.name, href: `#concept?id=${enc(concept.id)}` },
+    !flat && product && { level: 'product', label: productTail(concept?.name, product.name), href: `#item?id=${enc(product.id)}` }
+  ].filter(Boolean);
+  const chips = [];
+  if (flat) {
+    if (concept && !concept.is_default_line && concept.name) chips.push({ kind: 'line', label: concept.name });
+    const brand = item.brand_id != null ? byId(store?.brands || data.brands, item.brand_id) : null;
+    if (brand) chips.push({ kind: 'brand', label: brand.name_ar || brand.name || '' });
+  }
+  const title = kind === 'product' ? productTail(concept?.name, item.name) : item.name;
+  return { crumbs, current: { level: kind, label: title }, chips };
+}
+
+/**
+ * v6.61: الأعمال المتعثرة في محفظة العمل نفسها بترتيب «يحتاج تدخلك»
+ * (متأخر ← معرّض ← بلا خطة ← بلا تحديث)، للتنقل «‹ السابق | التالي ›».
+ * يعيد { prev, next, index, total, list } (prev/next: {id,name,kind}|null) أو null إن لم يوجد غيره.
+ */
+export function troubledSiblings(store, itemId, opts = {}) {
+  const data = dataOfStore(store);
+  const f = findItem(data, itemId);
+  if (!f) return null;
+  const concepts = new Map((data.concepts || []).map(c => [String(c.id), c]));
+  const pfId = effectivePf(f.item, concepts);
+  if (!pfId) return null;
+  const list = portfolioHome(store, pfId, { ...opts, maxExceptions: Infinity }).exceptions
+    .map(e => ({ id: e.id, name: e.name, kind: e.kind }));
+  const others = list.filter(e => e.id !== String(itemId));
+  if (!others.length) return null;
+  const index = list.findIndex(e => e.id === String(itemId));
+  return {
+    prev: index > 0 ? list[index - 1] : null,
+    next: index < 0 ? list[0] : list[index + 1] || null,
+    index, total: list.length, list
+  };
 }

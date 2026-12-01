@@ -1,5 +1,5 @@
 /**
- * components/scope-switcher.js (v6.60)
+ * components/scope-switcher.js (v6.60، v6.61: كل المجالس + مثبّتة مدمجة أسفل القائمة)
  * «مبدّل الشارة» (المفهوم §3): لوحة منبثقة على الحاسوب (≥641px) وورقة سفلية على الجوال (≤640px).
  * النموذج من js/scope-model.js ويُحسب مرة لكل فتح؛ البحث يعيد الحساب بتأخير 80ms.
  * دعم الوصول: combobox + listbox مع aria-activedescendant، ↑↓ Home End Enter Esc،
@@ -8,6 +8,7 @@
  */
 
 import { scopeModel, getPinned, togglePin, getRecent, pushRecent } from '../scope-model.js';
+import { clearScope } from '../filters.js';   /* v6.61 */
 import { count } from '../ar.js';
 import { icon } from '../icons.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -63,7 +64,7 @@ function render() {
   if (!q) {
     out.push(`<li class="ss-row ss-all" role="option" id="ss-o-${i++}" aria-selected="false" data-act="all">
       <span class="ss-ic" aria-hidden="true">${icon('board')}</span>
-      <span class="ss-name">كل المحافظ <small>${esc(count(m.allPortfolios.count, 'portfolio'))}</small></span>
+      <span class="ss-name">كل المحافظ <small>${esc([count(m.allPortfolios.councils, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']), count(m.allPortfolios.count, 'portfolio'), count(m.allPortfolios.works, ['عمل', 'عملان', 'أعمال', 'عملاً'])].join(' · '))}</small></span>
       ${m.allPortfolios.late ? `<span class="ss-late">${m.allPortfolios.late}</span><small class="ss-sum">${esc(lateLabel(m.allPortfolios.late))}</small>` : ''}
       <span class="ss-go" aria-hidden="true">←</span></li>`);
     if (m.dataWarnings.length) {
@@ -71,26 +72,30 @@ function render() {
         <span class="ss-name">تنبيه بيانات (${m.dataWarnings.length})<small>${esc(m.dataWarnings.slice(0, 2).map(w => w.label).join(' · '))}</small></span>
         <span class="ss-go" aria-hidden="true">←</span></li>`);
     }
-    out.push(`<li class="ss-h" role="presentation">المثبّتة ★</li>`);
-    if (m.pinned.length) {
-      if (S.sheet) {
-        out.push(`<li role="presentation" class="ss-chips">${m.pinned.map(r =>
-          `<button type="button" class="ss-chip${r.current ? ' is-current' : ''}" role="option" id="ss-o-${i++}" aria-selected="false" data-act="pf" data-id="${attr(r.id)}">
-            <i class="ss-dot" style="background:${attr(r.color || 'var(--ink-4)')}"></i>${esc(r.name)}${r.late ? `<span class="ss-late">${r.late}</span>` : ''}</button>`).join('')}</li>`);
-      } else m.pinned.forEach(r => take() && out.push(pfRow(r, i++, 'pinned')));
-    } else out.push(`<li class="ss-empty" role="presentation">ثبّت ★ لتصل أسرع</li>`);
     if (m.recent.length) {
       out.push(`<li class="ss-h" role="presentation">الأخيرة</li>`);
       m.recent.forEach(r => take() && out.push(pfRow(r, i++, 'recent')));
     }
-    out.push(`<li class="ss-h" role="presentation">المجالس</li>`);
+    out.push(`<li class="ss-h" role="presentation">المجالس <small>${esc(count(m.councils.length, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']))}</small></li>`);
     for (const c of m.councils) {
-      const open = S.open.has(c.id) ? S.open.get(c.id) : c.open;
-      out.push(`<li class="ss-row ss-council" role="option" id="ss-o-${i++}" aria-selected="false" aria-expanded="${open}" data-act="council" data-id="${attr(c.id)}">
-        <span class="ss-chev${open ? ' open' : ''}" data-toggle="${attr(c.id)}" aria-hidden="true">‹</span>
-        <span class="ss-name">${c.icon ? `<span aria-hidden="true">${esc(c.icon)}</span> ` : ''}${esc(c.name)}<small>${esc(count(c.portfolios.length, 'portfolio'))}</small></span>
-        ${c.late ? `<span class="ss-late">${c.late}</span>` : ''}</li>`);
+      const has = c.portfolios.length > 0;
+      const open = has && (S.open.has(c.id) ? S.open.get(c.id) : c.open);
+      const works = count(c.works, ['عمل', 'عملان', 'أعمال', 'عملاً']);
+      /* v6.61: المجلس بلا محافظ يظهر بسطر خافت بدل إخفائه */
+      const sub = has ? `${count(c.pfCount, 'portfolio')} · ${works}` : (c.empty ? 'لا محافظ ولا أعمال' : `لا محافظ — ${works}`);
+      out.push(`<li class="ss-row ss-council${has ? '' : ' ss-nopf'}${c.current ? ' is-current' : ''}" role="option" id="ss-o-${i++}" aria-selected="false"${has ? ` aria-expanded="${open}"` : ''}${c.current ? ' aria-current="true"' : ''} data-act="council" data-id="${attr(c.id)}">
+        ${has ? `<span class="ss-chev${open ? ' open' : ''}" data-toggle="${attr(c.id)}" aria-hidden="true">‹</span>` : '<span class="ss-chev ss-chev-none" aria-hidden="true"></span>'}
+        <span class="ss-name">${c.icon ? `<span aria-hidden="true">${esc(c.icon)}</span> ` : ''}${esc(c.name)}<small>${esc(sub)}</small></span>
+        ${has ? '' : healthBar(c.loose.health)}
+        ${c.late ? `<span class="ss-late" title="${attr(lateLabel(c.late))}">${c.late}</span>` : ''}
+        ${c.current ? '<span class="ss-check" aria-hidden="true">✓</span><span class="sr-only">(الحالي)</span>' : ''}</li>`);
       if (open) c.portfolios.forEach(r => take() && out.push(pfRow(r, i++, 'council')));
+    }
+    /* v6.61: المثبّتة صف مدمج صغير أسفل المجالس، ويختفي حين لا يوجد تثبيت */
+    if (m.pinned.length) {
+      out.push(`<li role="presentation" class="ss-pins"><span class="ss-pins-h" aria-hidden="true">★ المثبّتة</span>${m.pinned.slice(0, 9).map(r =>
+        `<button type="button" tabindex="-1" class="ss-chip${r.current ? ' is-current' : ''}" role="option" id="ss-o-${i++}" aria-selected="false" data-act="pf" data-id="${attr(r.id)}" aria-label="${attr(r.name + ' (مثبّتة)')}">
+          <i class="ss-dot" style="background:${attr(r.color || 'var(--ink-4)')}" aria-hidden="true"></i>${esc(r.name)}${r.late ? `<span class="ss-late">${r.late}</span>` : ''}</button>`).join('')}</li>`);
     }
   } else {
     const pfs = m.portfolios, cs = m.councils, ps = m.projects;
@@ -131,7 +136,7 @@ function setActive(n, scroll = true) {
 
 function recompute() {
   const cur = currentScope();
-  S.model = scopeModel(S.store, { pinned: getPinned({ portfolios: S.store.full?.portfolios || [], access: S.access }),
+  S.model = scopeModel(S.store, { pinned: getPinned(),
     recent: getRecent(), query: S.query, currentPf: cur.pf, currentCouncil: cur.council, access: S.access });
 }
 
@@ -147,7 +152,7 @@ function activate(el) {
   const act = el.dataset.act, id = el.dataset.id, r = S.router;
   const nav = (view, params) => r?.navigate ? r.navigate(view, params) : (location.hash = view + (params ? '?' + new URLSearchParams(params) : ''));
   if (act === 'pf') { pushRecent(id); go(() => nav('portfolio', { pf: id })); }
-  else if (act === 'all') go(() => nav('board'));
+  else if (act === 'all') go(() => { clearScope(); nav('board'); });   /* v6.61: «الكل» صريح يمسح المحفوظ */
   else if (act === 'council') go(() => nav('board', { f_c: id }));
   else if (act === 'item') go(() => nav('item', { id }));
   else if (act === 'warn') go(() => nav('councils'));
@@ -229,7 +234,7 @@ export function openScopeSwitcher({ store, router, anchor = null, access = null,
         ${sheet ? '<button type="button" class="ss-close" data-close aria-label="إغلاق">✕</button>' : ''}
       </div>
       <ul class="ss-list" id="ss-list" role="listbox" aria-label="النطاقات"><li class="ss-skel" role="presentation"></li><li class="ss-skel" role="presentation"></li></ul>
-      <div class="ss-foot" id="ss-hint">↑↓ للتنقل · Enter للفتح · Ctrl+Enter للتثبيت</div>
+      <div class="ss-foot" id="ss-hint">↑↓ للتنقل · Enter للفتح · Ctrl+Enter للتثبيت · ثبّت ★ لتصل أسرع</div>
       <div class="sr-only" role="status" aria-live="polite"></div>
     </div>`;
   document.body.appendChild(root);

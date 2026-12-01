@@ -1,6 +1,9 @@
 /**
  * scope-sync.js  (v6.60)
  * اشتقاق النطاق من الرابط في نقطة واحدة: المجلس والمحفظة ونص الشارة.
+ * القاعدة الواحدة (v6.61): الرابط هو مصدر النطاق. بلا f_c/pf ⇒ «الكل» = كل المجالس في كل صفحة،
+ * و f_c=X ⇒ مجلس X فقط. store.councilId يُزامَن من الرابط للكتابة فقط، ولا يضيّق صفحات البيانات.
+ * «كل المحافظ» في المبدّل أو شريحة «الكل» تمسح النطاق المحفوظ (clearScope) فلا يعود مجلس قديم.
  * وحدة نقية بلا DOM (مختبرة). store يكفي فيه: councils, full, councilOfNode, inScope, currentCouncil.
  */
 
@@ -62,4 +65,19 @@ export function pinnedIndexOf(e) {
   if (!e || !(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return -1;
   const m = /^(?:Digit)?([1-9])$/.exec(e.code?.startsWith('Digit') ? e.code : String(e.key || ''));
   return m ? Number(m[1]) - 1 : -1;
+}
+
+/* v6.61: بيانات الصفحة حسب النطاق: [] ⇒ كل المجالس (اتحاد إسقاطاتها)، وإلا المجالس المختارة فقط */
+export function scopedState(store, councilIds = []) {
+  const all = (store?.councils || []).map(c => String(c.id));
+  const ids = (councilIds || []).map(String).filter(id => all.includes(id));
+  const pick = ids.length ? ids : all;
+  if (!store?.scopeFor || !pick.length) return store?.state || {};
+  const parts = pick.map(id => store.scopeFor((store.councils.find(c => String(c.id) === id) || {}).id));
+  const out = { ...parts[0] };
+  for (const k of Object.keys(out)) if (Array.isArray(out[k])) {
+    const seen = new Set(); out[k] = [];
+    for (const p of parts) for (const r of (p[k] || [])) { const key = r?.id != null ? String(r.id) : null; if (key && seen.has(key)) continue; if (key) seen.add(key); out[k].push(r); }
+  }
+  return out;
 }

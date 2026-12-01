@@ -160,7 +160,10 @@ a.sx-row:hover{ background:#FBF8EF; }
 .qc-ic{ font-size:22px; }
 .qc-card b{ font-size:var(--fs-lg); color:var(--ink-1); }
 .qc-card small{ color:var(--ink-3); font-size:var(--fs-sm); line-height:1.6; }
-.qc-path{ margin:14px 0 0; font-size:var(--fs-sm); color:var(--ink-3); text-align:center; }
+.qc-ic svg{ width:24px; height:24px; color:var(--brand-gold); }
+.qc-tags{ display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:6px; margin:14px 0 0; font-size:var(--fs-sm); color:var(--ink-3); }
+.qc-tag{ display:inline-flex; align-items:center; min-height:32px; background:none; border:0; padding:4px 10px; font:inherit; color:var(--ink-2); text-decoration:underline; text-underline-offset:3px; cursor:pointer; border-radius:var(--r-sm); }
+.qc-tag:hover, .qc-tag:focus-visible{ color:var(--ink-1); outline:none; box-shadow:0 0 0 2px var(--brand-gold); }
 @media (max-width: 520px){ .qc-grid{ grid-template-columns:1fr; } }
 
 /* ─── v6.35: سطر الورشة ─── */

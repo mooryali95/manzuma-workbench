@@ -24,6 +24,17 @@ import {
 import { workFields, readWork } from '../components/work-fields.js';
 import { deleteConceptSafely, runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
 import { gearHtml, wireGears } from '../components/gear.js';
+/* v6.61: «بيت المحفظة» */
+import { portfolioHome, neighbors, filterItems, groupItems } from '../portfolio-home-model.js';
+import { getPinned, togglePin } from '../scope-model.js';
+import { councilTarget } from '../nav-model.js';
+import { HEALTH_LABEL } from '../health-model.js';
+import { dualDate, riyadhToday } from '../dates.js';
+import { verb } from '../ar.js';
+import { icon } from '../icons.js';
+import { escapeAttr } from '../utils.js';
+const DUE_DAYS = 14;   /* v6.61: نافذة «مستحق خلال» — مصدر واحد للنموذج والنص */
+import { decideFormHtml, bindDecideForm } from '../components/decisions-ui.js';
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
@@ -55,13 +66,21 @@ function matchPf(store, i, f, skip = null) {
 }
 
 
-export function renderPortfolioDetail(root, store, router, params) {
+/* v6.61: «بيت المحفظة» افتراضياً؛ الإدارة القديمة كما هي خلف «إدارة ⚙» (manage=1) و«غير مصنف» */
+export function renderPortfolioDetail(root, store, router, params = {}) {
+  const pf = params.pf && params.pf !== UNCAT ? (store.full?.portfolios || store.state.portfolios || []).find(p => String(p.id) === String(params.pf)) : null;
+  if (!pf || params.manage === '1' || params.focus) return renderPortfolioManage(root, store, router, params);
+  return renderPortfolioHome(root, store, router, params);
+}
+
+/* v6.61: واجهة إدارة المحفظة السابقة دون تغيير في قدراتها (المفاهيم، السحب، ClickUp، التعديل) */
+export function renderPortfolioManage(root, store, router, params) {
   root.innerHTML = '';
   prependHubTabs(root, store);   /* v6.40 */
   /* Preload ClickUp directory in the background (badges/tooltips/modals) */
   loadClickUpBridge(store).catch(() => {});
   const pfId = params.pf || UNCAT;
-  const pf = (store.state.portfolios || []).find(p => p.id === pfId) || {
+  const pf = (store.full?.portfolios || store.state.portfolios || []).find(p => p.id === pfId) || {
     id: UNCAT, name_ar:'غير مصنف', description_ar:'مفاهيم لم تُصنَّف بعد',
     color:'#888780', bg_color:'#F1ECDF'
   };
@@ -70,9 +89,9 @@ export function renderPortfolioDetail(root, store, router, params) {
   const bc = document.createElement('nav');
   bc.className = 'breadcrumb';
   bc.innerHTML = `
-    <a href="#portfolios">المحافظ</a>
+    <a href="#board">كل المحافظ</a>
     <span class="sep">›</span>
-    <span class="current">${escapeText(pf.name_ar)}</span>
+    ${pf.id !== UNCAT ? `<a href="#portfolio?pf=${encodeURIComponent(pf.id)}">${escapeText(pf.name_ar)}</a><span class="sep">›</span><span class="current">إدارة ⚙</span>` : `<span class="current">${escapeText(pf.name_ar)}</span>`}
     ${pf.id !== UNCAT ? `<a class="bc-map" href="#map?key=${encodeURIComponent('portfolio:' + pf.id)}" title="أين تقع وما يتفرع منها">🗺 في الخريطة</a>` : ''}
   `;
   root.appendChild(bc);
@@ -475,9 +494,9 @@ function kpiSmall(label, value) {
 }
 function computePortfolioStats(store, concepts, pfId = null) {
   const ids = new Set(concepts.map(c => String(c.id)));
-  const products = (store.state.products || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
-  const initiatives = (store.state.initiatives || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
-  const projects = (store.state.projects || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
+  const products = ((store.full || store.state).products || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
+  const initiatives = ((store.full || store.state).initiatives || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
+  const projects = ((store.full || store.state).projects || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
 
   /* v6.58 (L-02/L-13): progressOf الموحّدة على أعمال المحفظة الفعلية (كما في الشجرة والمجالس)، مع التغطية */
   const roll = rollupProgress(portfolioWorks(store, pfId, concepts), storeCtx(store));
@@ -487,4 +506,216 @@ function computePortfolioStats(store, concepts, pfId = null) {
     projects: projects.length,
     avgProgress: pctText(roll), pct: roll.pct, coverage: roll.coverage
   };
+}
+
+
+/* ═══════════════ v6.61: «بيت المحفظة» (المفهوم §4) ═══════════════
+   المسار ▾ والأشقاء ‹ ›، رأس بلون المحفظة مع ★ و«إدارة ⚙»، شريط الصحة، ستة مؤشرات،
+   «يحتاج تدخلك»، ثم «كل المشاريع» بالفلتر الموحّد و«جمّع حسب». */
+const phFilter = getFilter('portfolio-home');
+const HEALTH_KEYS = ['late', 'at_risk', 'on_track', 'noplan'];
+const H_SHORT = { late: 'متأخر', at_risk: 'معرّض', on_track: 'على المسار', noplan: 'بلا خطة' };
+const KIND_AR = { project: 'مشروع', initiative: 'مبادرة' };
+const GROUP_KEY = 'mi_pfh_group';
+const readGroup = () => { try { return localStorage.getItem(GROUP_KEY) || 'none'; } catch { return 'none'; } };
+const writeGroup = (v) => { try { localStorage.setItem(GROUP_KEY, v); } catch {} };
+const hashOf = ([view, p = {}]) => '#' + view + (Object.keys(p).length ? '?' + new URLSearchParams(p).toString() : '');
+const shortDual = (d) => (d ? dualDate(d, { year: false }) : '—');
+
+export function renderPortfolioHome(root, store, router, params = {}) {
+  const today = riyadhToday();
+  const m = portfolioHome(store, params.pf, { today, dueDays: DUE_DAYS });
+  const pf = m.portfolio;
+  const pfId = String(pf.id);
+  const access = store.auth || null;
+  const allPfs = store.full?.portfolios || store.state?.portfolios || [];
+  const writer = store.canWrite && !store.isProposer;
+  const esc = escapeText, attr = escapeAttr;
+
+  root.innerHTML = '';
+  prependHubTabs(root, store);
+  const host = document.createElement('section');
+  host.className = 'ph';
+  root.appendChild(host);
+
+  const { prev, next } = neighbors(m.siblings, pfId);
+  const councils = (store.councils || []).filter(c => !access?.canCouncil || access.canCouncil(c.id));
+  const pinned = () => getPinned({ portfolios: allPfs, access }).includes(pfId);
+  const name = pf.name_ar || pf.name || '';
+  const total = HEALTH_KEYS.reduce((a, k) => a + m.health[k], 0);
+  const K = m.kpis;
+
+  const kpi = (label, val, tone = '', hint = '') => `<div class="ph-kpi${tone ? ' t-' + tone : ''}"${hint ? ` title="${attr(hint)}"` : ''}>
+      <b class="tnum">${val}</b><span>${esc(label)}</span></div>`;
+
+  host.innerHTML = `
+    <nav class="ph-bc" aria-label="المسار">
+      <a href="#board">كل المحافظ</a><span class="ph-sep" aria-hidden="true">›</span>
+      ${m.council ? `<details class="ph-menu"><summary>${esc(m.council.name_ar || '')} <span aria-hidden="true">▾</span></summary>
+        <ul role="list">${councils.map(c => `<li><a href="${attr(hashOf(councilTarget(store, c.id, access)))}"${String(c.id) === String(m.council.id) ? ' aria-current="true"' : ''}>${esc(c.name_ar || '')}</a></li>`).join('')}</ul></details>
+        <span class="ph-sep" aria-hidden="true">›</span>` : ''}
+      <details class="ph-menu"><summary>${esc(name)} <span aria-hidden="true">▾</span></summary>
+        <ul role="list">${m.siblings.map(s => `<li><a href="#portfolio?pf=${attr(encodeURIComponent(s.id))}"${s.id === pfId ? ' aria-current="true"' : ''}>${esc(s.name)}${s.late ? ` <span class="ph-late tnum">${s.late}</span>` : ''}</a></li>`).join('')}</ul></details>
+      ${prev ? `<span class="ph-step">
+        <a class="btn ghost sm" href="#portfolio?pf=${attr(encodeURIComponent(prev.id))}" title="السابقة: ${attr(prev.name)}" aria-label="المحفظة السابقة">‹</a>
+        <a class="btn ghost sm" href="#portfolio?pf=${attr(encodeURIComponent(next.id))}" title="التالية: ${attr(next.name)}" aria-label="المحفظة التالية">›</a></span>` : ''}
+    </nav>
+
+    <header class="ph-head" style="--ph-c:${attr(pf.color || 'var(--brand-green)')}">
+      <div class="ph-title">
+        <h2>${esc(name)}</h2>
+        ${pf.owner ? `<span class="ph-owner">المالك: ${esc(pf.owner)}</span>` : ''}
+      </div>
+      <div class="ph-actions">
+        <button type="button" class="btn ghost sm ph-pin" data-pin aria-pressed="${pinned()}" title="تثبيت في المبدّل">${pinned() ? '★' : '☆'}</button>
+        <a class="btn sm" href="#portfolio?pf=${attr(encodeURIComponent(pfId))}&manage=1">إدارة ⚙</a>
+      </div>
+    </header>
+
+    <div class="ph-health" role="group" aria-label="الصحة">
+      ${total ? `<div class="ph-bar">${HEALTH_KEYS.filter(k => m.health[k]).map(k => `<button type="button" class="ph-seg h-${k}" style="flex-grow:${m.health[k]}" data-h="${k}" aria-pressed="false" aria-label="${attr(HEALTH_LABEL[k])}: ${m.health[k]}"></button>`).join('')}</div>` : ''}
+      <div class="ph-legend">${HEALTH_KEYS.map(k => `<button type="button" class="ph-lg h-${k}" data-h="${k}" aria-pressed="false"><i aria-hidden="true"></i>${H_SHORT[k]} <b class="tnum">${m.health[k]}</b></button>`).join('<span class="ph-dot" aria-hidden="true">·</span>')}</div>
+    </div>
+
+    <div class="ph-kpis">
+      ${kpi('أعمال نشطة', K.active)}
+      ${kpi('متأخر', K.late, K.late ? 'late' : '')}
+      ${kpi('معرّض للخطر', K.atRisk, K.atRisk ? 'risk' : '')}
+      ${kpi('تغطية الخطط', K.coverage == null ? '—' : K.coverage + '٪', '', `بخطة ${K.coverageOf.withPlan} من ${K.coverageOf.total}`)}
+      ${kpi(`مستحق خلال ${arN(DUE_DAYS, 'day')}`, K.due14)}
+      ${kpi('قرارات معلّقة', K.decisions, K.decisions ? 'decision' : '')}
+    </div>
+
+    <section class="ph-exc" aria-labelledby="ph-exc-h">
+      <h3 id="ph-exc-h">يحتاج تدخلك${m.exceptions.length ? ` <span class="tnum">${m.exceptions.length}</span>` : ''}</h3>
+      ${m.exceptions.length ? `<ul class="ph-exc-list" role="list">${m.exceptions.map(e => `
+        <li class="ph-exc-row k-${e.kind}" data-id="${attr(e.id)}">
+          <a class="ph-exc-main" href="#item?id=${attr(encodeURIComponent(e.id))}">
+            <b>${esc(e.name)}</b><span class="ph-reason">${esc(e.reason)}</span></a>
+          <span class="ph-exc-meta"><span title="الموعد">${esc(shortDual(e.due))}</span><span title="المسؤول">${esc(e.owner || '—')}</span></span>
+          <span class="ph-exc-btns">
+            ${writer && store.tasksEnabled ? `<button type="button" class="btn sm" data-assign="${attr(e.id)}">تكليف</button>` : ''}
+            ${writer && store.decisionsEnabled ? `<button type="button" class="btn sm" data-decide="${attr(e.id)}">قرار</button>` : ''}
+          </span>
+          <div class="ph-decide" hidden></div>
+        </li>`).join('')}</ul>` : '<p class="ph-empty">لا شيء يحتاج تدخلك الآن.</p>'}
+    </section>
+
+    <nav class="ph-links" aria-label="روابط">
+      <a href="#roadmap?pf=${attr(encodeURIComponent(pfId))}">${icon('roadmap')} الخطة الشاملة</a>
+      <a href="#structure?pf=${attr(encodeURIComponent(pfId))}">${icon('structure')} هيكل هذه المحفظة</a>
+      <a href="#map?key=${attr(encodeURIComponent('portfolio:' + pfId))}">${icon('map')} الخريطة</a>
+    </nav>
+
+    <section class="ph-all" aria-labelledby="ph-all-h">
+      <div class="ph-all-head">
+        <h3 id="ph-all-h">كل الأعمال</h3>
+        <div class="ph-group" role="group" aria-label="جمّع حسب">جمّع حسب:
+          ${[['none', 'لا شيء'], ['line', 'الخط'], ['brand', 'البراند']].map(([v, l]) => `<button type="button" class="ph-gbtn" data-group="${v}">${l}</button>`).join('')}
+        </div>
+      </div>
+      <div class="ph-fp"></div>
+      <div class="ph-list"></div>
+    </section>`;
+
+  /* ★ التثبيت (على الجهاز) */
+  host.querySelector('[data-pin]')?.addEventListener('click', (e) => {
+    togglePin(pfId, { portfolios: allPfs, access });
+    const on = pinned();
+    e.currentTarget.textContent = on ? '★' : '☆';
+    e.currentTarget.setAttribute('aria-pressed', String(on));
+    toastSuccess(on ? 'ثُبّتت المحفظة' : 'أُزيل التثبيت');
+  });
+
+  /* «كل المشاريع» */
+  const fpHost = host.querySelector('.ph-fp');
+  const listHost = host.querySelector('.ph-list');
+  let groupBy = readGroup();
+  const match = (i, f, skip = null) => {
+    const sets = { ...(f.sets || {}) };
+    if (skip) delete sets[skip];
+    return filterItems([i], { sets }).length > 0 && textMatch(f.q || '', i.name, i.lineName, i.brandName);
+  };
+  const opts = (key, list, val) => list.map(([value, label]) => ({ value, label,
+    count: m.items.filter(i => String(val(i) ?? '') === value && match(i, phFilter, key)).length }));
+  const uniq = (get) => [...new Map(m.items.filter(i => get(i)[0]).map(i => [get(i)[0], get(i)])).values()];
+  const lines = uniq(i => [i.lineId, i.lineName]);
+  const brands = uniq(i => [i.brandId, i.brandName]);
+
+  const rowHtml = (i) => `<li><a class="ph-row h-${i.health}" href="#item?id=${attr(encodeURIComponent(i.id))}">
+      <span class="ph-hdot" title="${attr(HEALTH_LABEL[i.health] || '')}" aria-label="${attr(HEALTH_LABEL[i.health] || '')}"></span>
+      <span class="ph-row-name"><b>${esc(i.name)}</b>
+        <span class="ph-tags"><span class="ph-tag">${KIND_AR[i.kind]}</span>${i.lineName ? `<span class="ph-tag">${esc(i.lineName)}</span>` : ''}${i.brandName ? `<span class="ph-tag">${esc(i.brandName)}</span>` : ''}${i.decision ? '<span class="ph-tag t-decision">ينتظر قراراً</span>' : ''}</span></span>
+      <span class="ph-row-meta"><span>${esc(shortDual(i.due))}</span><span>${esc(i.owner || '')}</span></span></a></li>`;
+
+  const drawList = () => {
+    const shown = m.items.filter(i => match(i, phFilter));
+    const groups = groupItems(shown, groupBy);
+    listHost.innerHTML = shown.length ? groups.map(g => `
+      ${g.label ? `<h4 class="ph-gh">${esc(g.label)} <span class="tnum">${g.items.length}</span></h4>` : ''}
+      <ul class="ph-rows" role="list">${g.items.map(rowHtml).join('')}</ul>`).join('')
+      : `<p class="ph-empty">${m.items.length ? 'لا مشاريع مطابقة للفلتر.' : 'لا أعمال في هذه المحفظة بعد.'}</p>`;
+    host.querySelectorAll('[data-group]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.group === groupBy)));
+    return shown.length;
+  };
+  const mountFilters = () => {
+    const fp = renderFilterPanel(fpHost, { id: 'portfolio-home', state: phFilter,
+      search: { placeholder: 'بحث في أعمال المحفظة...' },
+      groups: [
+        { key: 'kind', label: 'النوع', options: opts('kind', [['project', 'مشاريع'], ['initiative', 'مبادرات']], i => i.kind) },
+        { key: 'health', label: 'الصحة', options: opts('health', HEALTH_KEYS.map(k => [k, HEALTH_LABEL[k]]), i => i.health) },
+        ...(lines.length ? [{ key: 'line', label: 'الخط', options: opts('line', lines, i => i.lineId) }] : []),
+        ...(brands.length ? [{ key: 'brand', label: 'البراند', options: opts('brand', brands, i => i.brandId) }] : [])
+      ],
+      onChange: (st) => { saveFilter('portfolio-home', st); mountFilters(); } });
+    fp.setCount(drawList(), m.items.length, verb(m.items.length, ['عمل', 'عملان', 'أعمال']));
+  };
+  mountFilters();
+
+  host.querySelectorAll('[data-group]').forEach(b => b.addEventListener('click', () => {
+    groupBy = b.dataset.group; writeGroup(groupBy); drawList();
+  }));
+  /* v6.61: حالة الضغط لأزرار فلتر الصحة */
+  const syncH = () => { const cur = phFilter.sets?.health || []; host.querySelectorAll('[data-h]').forEach(b => b.setAttribute('aria-pressed', String(cur.length === 1 && cur[0] === b.dataset.h))); };
+  syncH();
+  /* النقر على جزء من شريط الصحة يرشّح القائمة */
+  host.querySelectorAll('[data-h]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.h;
+    const cur = phFilter.sets?.health || [];
+    phFilter.sets = { ...(phFilter.sets || {}), health: cur.length === 1 && cur[0] === k ? [] : [k] };
+    saveFilter('portfolio-home', phFilter);
+    mountFilters(); syncH();
+    host.querySelector('.ph-all')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }));
+
+  /* «تكليف»: مهمة مربوطة بالعنصر عبر store.taskCreate (كما في مهامي) */
+  const byId = new Map(m.items.map(i => [i.id, i]));
+  host.querySelectorAll('[data-assign]').forEach(b => b.addEventListener('click', () => {
+    const it = byId.get(b.dataset.assign);
+    if (!it) return;
+    openForm({ title: `تكليف · ${it.name}`, confirmLabel: 'إضافة المهمة', fields: [
+      { name: 'title', label: 'المهمة', required: true, value: `متابعة: ${it.name}` },
+      { name: 'assignee', label: 'المسؤول', value: it.owner || '' },
+      { name: 'due', label: 'الموعد', type: 'date', value: today }
+    ], confirm: async (d) => {
+      try {
+        await store.taskCreate({ title: String(d.title || '').trim(), link_level: 'item', link_id: it.id, confidence: 'confirmed',
+          due_date: d.due || null, assignee: String(d.assignee || '').trim() || null, source: 'manual' });
+        toastSuccess('أُضيف التكليف إلى المهام');
+      } catch (err) { toastError('فشل: ' + (err?.message || err)); return false; }
+    } });
+  }));
+  /* «قرار»: نموذج القرار نفسه في المدار (decisions-ui) */
+  host.querySelectorAll('[data-decide]').forEach(b => b.addEventListener('click', () => {
+    const it = byId.get(b.dataset.decide);
+    const box = b.closest('li')?.querySelector('.ph-decide');
+    if (!it || !box) return;
+    if (!box.hidden) { box.hidden = true; box.innerHTML = ''; return; }
+    box.hidden = false;
+    box.innerHTML = decideFormHtml(it.decision);
+    bindDecideForm(box.querySelector('[data-decide]'), store, { tb: it.tb, raw: it.raw, name: it.name }, {
+      onDone: () => router.refresh(),
+      onCancel: () => { box.hidden = true; box.innerHTML = ''; }
+    });
+  }));
 }

@@ -16,7 +16,8 @@ import { offerUndoDelete } from '../components/undo.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
 import { escapeText, addMonths } from '../utils.js';
 import { riyadhToday } from '../dates.js';
-import { renderPlanView } from '../components/planner-view.js';
+import { renderPlanView, openInPlanner } from '../components/planner-view.js';
+import { itemNavBar } from './item.js'; /* v6.61: المسار الموحّد */
 import { historyOf } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, bindDoneToggles } from '../components/decisions-ui.js';
 import { renderPlanStatus, planSyncingBanner } from '../components/plan-status.js';
@@ -55,17 +56,9 @@ export function renderProjectDetail(root, store, router, params) {
   const prog = isProject || isProduct ? projectProgress(store, project.id) : 0;
   const stat = isProject || isProduct ? projectStatus(store, project.id) : 'not_started';
 
-  /* ─── Breadcrumb ─── */
+  /* ─── Breadcrumb ─── v6.61: المسار الموحّد من item-model (لا تنفيذ مكرر هنا) */
   if (!embedded) {
-  const bc = document.createElement('nav');
-  bc.className = 'breadcrumb';
-  bc.innerHTML = `
-    <a href="#portfolios">المحافظ</a><span class="sep">›</span>
-    <a href="#portfolio?pf=${encodeURIComponent(portfolio.id || 'uncat')}">${escapeText(portfolio.name_ar)}</a><span class="sep">›</span>
-    <a href="#portfolio?pf=${encodeURIComponent(portfolio.id || 'uncat')}&focus=${concept.id || ''}">${escapeText(concept.name || '—')}</a><span class="sep">›</span>
-    <span class="current">${escapeText(project.name)}</span>
-  `;
-  root.appendChild(bc);
+  root.appendChild(itemNavBar(store, project.id, { mapKey: 'item:' + project.id, hrefOf: (id) => `#project?id=${encodeURIComponent(id)}` }));
 
   /* ─── Header ─── */
   const header = document.createElement('header');
@@ -81,6 +74,7 @@ export function renderProjectDetail(root, store, router, params) {
       <p class="sub">${escapeText(concept.name || '—')} · ${escapeText(portfolio.name_ar)}</p>
     </div>
     <div class="rhs">
+      ${project.planner_project_id ? '<button class="btn primary" data-act="open-plan" title="يفتح خطته المربوطة في المخطِّط">فتح في المخطِّط ↗</button>' : ''}
       <button class="btn" data-act="toggle-kind">${isProject ? '↩ إرجاع كمبادرة' : '🚀 تحويل إلى مشروع'}</button>
       <button class="btn" data-act="edit">✎ تعديل</button>
       <button class="btn danger" data-act="delete">حذف</button>
@@ -88,6 +82,7 @@ export function renderProjectDetail(root, store, router, params) {
   `;
   root.appendChild(header);
 
+  header.querySelector('[data-act="open-plan"]')?.addEventListener('click', () => openInPlanner(project.planner_project_id)); /* v6.61 */
   header.querySelector('[data-act="toggle-kind"]').addEventListener('click', () => toggleKind(store, router, project));
   header.querySelector('[data-act="edit"]').addEventListener('click', () => editProject(store, router, project, root));
   header.querySelector('[data-act="delete"]').addEventListener('click', () => deleteProject(store, router, project));

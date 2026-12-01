@@ -1,5 +1,8 @@
 /**
- * views/board.js  (v6.56)
+ * views/board.js  (v6.56 · v6.61)
+ * v6.61: العرض الافتراضي «صفوف» (صف لكل محفظة، الأسوأ أولاً، المثبّتة ★ في الأعلى، تجميع بالمجلس اختياري)
+ *   ورقائق المجالس تضبط f_c، والمصفوفة عرض ثانٍ «صفوف | مصفوفة» على الحاسوب فقط.
+ *   #board?v=matrix&gc=1  — v: العرض، gc: التجميع بالمجلس.
  * «كل المحافظ»: نظرة واحدة على كل المحافظ الظاهرة.
  *   رأس بمؤشرات (المبادرات والمشاريع النشطة · المتأخر · المعرّض للخطر · التغطية بخطط)
  *   ثم مصفوفة: الصفوف محافظ تحت مجالسها، والأعمدة الخطوط (lineId) أو البراندات (brandOf)
@@ -8,147 +11,159 @@
  * يعمل في الوضعين: المسطّح وغيره (المحفظة تُقرأ من السلسلة الظاهرة pathOf في الحالتين).
  */
 
-import { pathOf, brandOf, todayISO, LEVEL } from '../tasks-model.js';
-import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
-import { parseScoped, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar } from '../filters.js';
+import { todayISO, LEVEL, pathOf } from '../tasks-model.js';
+import { HEALTH_LABEL } from '../health-model.js';
+import { boardModel, cellTone, rowsModel, NONE, ORDER, DUE_DAYS } from '../board-model.js';
+import { getPinned } from '../scope-model.js';
+import { count } from '../ar.js';
+import { parseScoped, rememberScope, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar } from '../filters.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
 import { dualDate } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
-const NONE = '_';                 /* عمود «بلا خط» أو «بلا براند» */
-const KINDS = new Set(['initiative', 'project']);
-const ORDER = ['late', 'at_risk', 'on_track', 'noplan'];
-
-/* ─── النموذج (بلا DOM) ───────────────────────────────────────── */
-/* group: 'line' | 'brand'. يعيد { kpi, councils:[{id,name,rows:[{pf,cells:Map}]}], cols, items } */
-export function boardModel(store, f, group = 'line', today = todayISO()) {
-  const H = store.hierarchy;
-  const fOn = activeCount(f) > 0;
-  const brandName = new Map((store.brands || []).map(b => [String(b.id), b]));
-  const items = [];
-  for (const n of H.list) {
-    if (n.level !== 'item' || n.hidden || !KINDS.has(n.kind)) continue;
-    if (fOn && !matchItem(store, H, n, f, today)) continue;
-    const p = pathOf(H.nodes, n.key);
-    const pf = p.find(x => x.level === 'portfolio');
-    if (!pf) continue;            /* بلا محفظة: خارج هذه الصفحة */
-    const council = p.find(x => x.level === 'council') || null;
-    const bid = brandOf(n);
-    const col = group === 'brand' ? (bid != null ? String(bid) : NONE) : (n.lineId != null ? String(n.lineId) : NONE);
-    items.push({ node: n, pf, council, col, brandId: bid, health: healthOfItem(store, n.raw, today), hasPlan: !!n.planId });
-  }
-  /* الأعمدة: بحسب العدد تنازلياً، و«بلا…» آخراً */
-  const colMap = new Map();
-  for (const it of items) {
-    if (!colMap.has(it.col)) {
-      const b = brandName.get(it.col);
-      const name = it.col === NONE ? (group === 'brand' ? 'بلا براند' : 'بلا خط')
-        : group === 'brand' ? (b?.name || H.nodes.get('brand:' + it.col)?.name || '—') : (it.node.lineName || '—');
-      colMap.set(it.col, { key: it.col, name, color: group === 'brand' ? (b?.color || null) : null, n: 0, isDefault: group === 'line' && it.node.lineDefault });
-    }
-    colMap.get(it.col).n++;
-  }
-  const cols = [...colMap.values()].sort((a, b) => (a.key === NONE) - (b.key === NONE) || b.n - a.n || a.name.localeCompare(b.name, 'ar'));
-  /* الصفوف: كل محفظة في النطاق (ولو فارغة)، تحت مجلسها */
-  const pfNodes = H.list.filter(n => n.level === 'portfolio' && !n.hidden).filter(n => {
-    const cid = pathOf(H.nodes, n.key).find(x => x.level === 'council')?.id;
-    return (!f.c.length || f.c.includes(String(cid))) && (!f.pf.length || f.pf.includes(String(n.id)));
-  });
-  const byCouncil = new Map();
-  for (const pf of pfNodes) {
-    const c = pathOf(H.nodes, pf.key).find(x => x.level === 'council') || { id: '', name: 'بلا مجلس' };
-    if (!byCouncil.has(c.id)) byCouncil.set(c.id, { id: c.id, name: c.name, color: c.color || null, rows: [] });
-    const cells = new Map();
-    for (const it of items.filter(x => x.pf.key === pf.key)) {
-      const cell = cells.get(it.col) || { n: 0, late: 0, at_risk: 0, on_track: 0, noplan: 0 };
-      cell.n++; cell[it.health]++;
-      cells.set(it.col, cell);
-    }
-    byCouncil.get(c.id).rows.push({ pf, cells, total: [...cells.values()].reduce((a, x) => a + x.n, 0) });
-  }
-  const count = (h) => items.filter(x => x.health === h).length;
-  const kpi = {
-    active: items.length,
-    initiatives: items.filter(x => x.node.kind === 'initiative').length,
-    projects: items.filter(x => x.node.kind === 'project').length,
-    late: count('late'), at_risk: count('at_risk'),
-    coverage: items.length ? Math.round(100 * items.filter(x => x.hasPlan).length / items.length) : 0
-  };
-  return { kpi, councils: [...byCouncil.values()], cols, items };
-}
-
-/* أسوأ حالة في الخلية تحدد لونها */
-export const cellTone = (c) => !c?.n ? '' : ORDER.find(h => c[h] > 0) || 'noplan';
+/* v6.61: النموذج نُقل إلى board-model.js؛ يُعاد تصديره هنا للتوافق */
+export { boardModel, cellTone } from '../board-model.js';
 
 /* ─── الرسم ───────────────────────────────────────────────────── */
+const isNarrow = () => { try { return !!globalThis.matchMedia?.('(max-width: 640px)').matches; } catch { return false; } };
+
+/* شريط صحة مكدّس (عرض كل جزء بنسبته) */
+function healthBar(h, total, cls = '') {
+  if (!total) return `<span class="bd-bar empty ${cls}" aria-hidden="true"></span>`;
+  const lab = ORDER.filter(k => h[k]).map(k => `${HEALTH_LABEL[k]} ${h[k]}`).join('، ');
+  return `<span class="bd-bar ${cls}" role="img" aria-label="${attr(lab)}" title="${attr(lab)}">${ORDER.filter(k => h[k]).map(k =>
+    `<i class="${k}" style="flex:${h[k]}"></i>`).join('')}</span>`;
+}
+
 export function renderBoard(root, store, router, params = {}) {
   const f = parseScoped(params);
-  const group = params.g === 'brand' ? 'brand' : 'line';
+  const view = params.v === 'matrix' && !isNarrow() ? 'matrix' : 'rows';
+  const gc = params.gc === '1';
   const today = todayISO();
-  const M = boardModel(store, f, group, today);
-  const [selPf, selCol] = String(params.cell || '').split('|');
-  const go = (extra) => router.navigate('board', { ...serializeFilters(f), g: group === 'brand' ? 'brand' : '', ...extra });
+  const keep = () => ({ v: params.v === 'matrix' ? 'matrix' : '', gc: gc ? '1' : '', g: params.g === 'brand' ? 'brand' : '' });
+  const nav = (nf, extra = {}) => router.navigate('board', { ...serializeFilters(nf), ...keep(), ...extra });
 
-  const k = M.kpi;
-  const kpiHtml = `<div class="bd-kpis">
-    <div class="bd-kpi"><b class="tnum">${k.active}</b><span>نشطة</span><small>${k.initiatives} مبادرة · ${k.projects} مشروع</small></div>
-    <div class="bd-kpi late"><b class="tnum">${k.late}</b><span>${HEALTH_LABEL.late}</span></div>
-    <div class="bd-kpi at_risk"><b class="tnum">${k.at_risk}</b><span>${HEALTH_LABEL.at_risk}</span></div>
-    <div class="bd-kpi"><b class="tnum">${k.coverage}٪</b><span>التغطية</span><small>بخطة في المخطِّط</small></div>
+  const pinned = getPinned({ portfolios: store.full?.portfolios || [] });
+  const R = rowsModel(store, f, { pinned, groupByCouncil: gc, today });
+  const t = R.total;
+
+  /* الرأس: شريط صحة إجمالي ومؤشرات */
+  const kpiHtml = `<div class="bd-agg">${healthBar(t, t.n, 'big')}
+    <div class="bd-legend">${ORDER.map(h => `<span><i class="bd-dot ${h}"></i>${HEALTH_LABEL[h]} <b class="tnum">${t[h]}</b></span>`).join('')}</div></div>
+  <div class="bd-kpis">
+    <div class="bd-kpi"><b class="tnum">${t.portfolios}</b><span>المحافظ</span><small>${count(t.n, 'work')} قيد التنفيذ${t.loose ? ` · ${t.loose} بلا محفظة` : ''}</small></div>
+    <div class="bd-kpi late"><b class="tnum">${t.late}</b><span>${HEALTH_LABEL.late}</span></div>
+    <div class="bd-kpi"><b class="tnum">${t.coverage == null ? '—' : t.coverage + '٪'}</b><span>التغطية</span><small>بخطة في المخطِّط</small></div>
+    <div class="bd-kpi"><b class="tnum">${t.due}</b><span>مستحق خلال ${DUE_DAYS} يوماً</span></div>
+    <div class="bd-kpi dec"><b class="tnum">${t.decisions}</b><span>قرارات منتظرة</span><small>على الأعمال</small></div>
   </div>`;
 
-  const toggle = `<div class="bd-group" role="group" aria-label="تجميع حسب">
-    <span>تجميع حسب:</span>
-    <button type="button" class="bd-g${group === 'line' ? ' on' : ''}" data-g="line" aria-pressed="${group === 'line'}">الخط</button>
-    <button type="button" class="bd-g${group === 'brand' ? ' on' : ''}" data-g="brand" aria-pressed="${group === 'brand'}">البراند</button>
+  /* رقائق المجالس: اختيار واحد يضبط f_c */
+  const selC = f.c.length === 1 ? f.c[0] : null;
+  const chips = R.councils.length || selC ? `<div class="bd-chiprow" role="group" aria-label="المجلس">
+    <button type="button" class="bd-cchip${!f.c.length ? ' on' : ''}" data-c="" aria-pressed="${!f.c.length}">الكل</button>
+    ${R.councils.filter(c => c.id).map(c => `<button type="button" class="bd-cchip${selC === c.id ? ' on' : ''}" data-c="${attr(c.id)}" aria-pressed="${selC === c.id}">${c.color ? `<i class="bd-dot" style="background:${attr(c.color)}"></i>` : ''}${esc(c.name)} <small class="tnum">${c.n}</small></button>`).join('')}
+  </div>` : '';
+
+  const tools = `<div class="bd-tools">
+    <div class="bd-group bd-views" role="group" aria-label="العرض">
+      <button type="button" class="bd-g${view === 'rows' ? ' on' : ''}" data-v="rows" aria-pressed="${view === 'rows'}">صفوف</button>
+      <button type="button" class="bd-g${view === 'matrix' ? ' on' : ''}" data-v="matrix" aria-pressed="${view === 'matrix'}">مصفوفة</button>
+    </div>
+    ${view === 'rows' ? `<label class="bd-gc"><input type="checkbox" class="bd-gc-in"${gc ? ' checked' : ''}> تجميع بالمجلس</label>` : ''}
   </div>`;
 
   let body;
-  if (!M.councils.length) {
-    body = `<div class="bd-empty"><p>لا محافظ ظاهرة في هذا النطاق.</p><small>غيّر المجلس أو المحفظة من شريط الفلترة.</small></div>`;
-  } else {
-    const ring = (c) => {
-      const deg = (h) => Math.round(360 * c[h] / c.n);
-      let acc = 0;
-      const stops = ORDER.map(h => { const a = acc; acc += deg(h); return `var(--bd-${h}) ${a}deg ${acc}deg`; }).join(',');
-      return `<span class="bd-ring" style="background:conic-gradient(${stops})" aria-hidden="true"></span>`;
-    };
-    const head = `<tr><th scope="col" class="bd-corner">المحفظة</th>${M.cols.map(c =>
-      `<th scope="col"${c.key === NONE ? ' class="bd-none"' : ''}>${c.color ? `<i class="bd-dot" style="background:${attr(c.color)}"></i>` : ''}${esc(c.name)}${c.isDefault ? ' <small>(افتراضي)</small>' : ''}</th>`).join('')}<th scope="col">المجموع</th></tr>`;
-    const rows = M.councils.map(cg => `
-      <tr class="bd-council"><th colspan="${M.cols.length + 2}" scope="rowgroup">${esc(cg.name)}</th></tr>
-      ${cg.rows.map(r => `<tr>
-        <th scope="row"><a href="#portfolio?pf=${attr(encodeURIComponent(r.pf.id))}">${esc(r.pf.name)}</a></th>
-        ${M.cols.map(c => {
-          const cell = r.cells.get(c.key);
-          if (!cell) return '<td class="bd-cell empty">·</td>';
-          const on = String(r.pf.id) === selPf && c.key === selCol;
-          const lab = `${r.pf.name} · ${c.name}: ${cell.n}، ${ORDER.filter(h => cell[h]).map(h => `${HEALTH_LABEL[h]} ${cell[h]}`).join('، ')}`;
-          return `<td class="bd-cell ${cellTone(cell)}${on ? ' on' : ''}"><button type="button" data-cell="${attr(r.pf.id + '|' + c.key)}" aria-pressed="${on}" title="${attr(lab)}" aria-label="${attr(lab)}">${ring(cell)}<b class="tnum">${cell.n}</b></button></td>`;
-        }).join('')}
-        <td class="bd-total tnum">${r.total || '—'}</td>
-      </tr>`).join('')}`).join('');
-    const matrix = !M.items.length
-      ? `<div class="bd-empty"><p>لا مبادرات ولا مشاريع ${activeCount(f) ? 'تطابق الفلاتر' : 'في هذه المحافظ بعد'}.</p></div>`
-      : `<div class="bd-scroll" tabindex="0" role="region" aria-label="مصفوفة المحافظ"><table class="bd-matrix">${head}${rows}</table></div>
-         <div class="bd-legend">${ORDER.map(h => `<span><i class="bd-dot ${h}"></i>${HEALTH_LABEL[h]}</span>`).join('')}</div>`;
-    body = matrix + cardsHtml(store, M, selPf, selCol, group);
+  if (view === 'matrix') body = matrixHtml(store, f, params, today);
+  else if (!R.rows.length) body = `<div class="bd-empty"><p>لا محافظ ${activeCount(f) ? 'تطابق الفلاتر' : 'ظاهرة في هذا النطاق'}.</p><small>غيّر المجلس أو امسح البحث.</small></div>`;
+  else {
+    const rowHtml = (r) => `<a class="bd-row${r.synthetic ? ' loose' : ''}" role="listitem" href="${attr(r.href)}"${r.synthetic ? ' title="أعمال تحت المجلس أو مفهوم بلا محفظة — تُفتح في الشجرة الكبرى"' : ''}>
+      <span class="bd-r-name">${r.pinned ? '<span class="bd-star" aria-label="مثبّتة">★</span>' : ''}<i class="bd-dot" style="${r.color ? `background:${attr(r.color)}` : ''}"></i><b>${esc(r.name)}</b>${gc ? '' : `<small>${esc(r.councilName)}</small>`}</span>
+      <span class="bd-r-health">${healthBar(r.health, r.n)}<small class="tnum">${r.n}</small></span>
+      <span class="bd-r-late tnum${r.late ? ' on' : ''}" title="${HEALTH_LABEL.late}"><em>${HEALTH_LABEL.late}</em>${r.late}</span>
+      <span class="bd-r-cov tnum" title="تغطية الخطط"><em>التغطية</em>${r.coverage == null ? '—' : r.coverage + '٪'}</span>
+      <span class="bd-r-due tnum" title="مستحق خلال ${DUE_DAYS} يوماً"><em>مستحق</em>${r.due}</span>
+      <span class="bd-r-dec tnum${r.decisions ? ' on' : ''}" title="قرارات منتظرة"><em>قرارات</em>${r.decisions}</span>
+      <span class="bd-r-upd"><em>آخر تحديث</em>${r.updated ? esc(dualDate(r.updated, { year: false })) : '—'}</span>
+    </a>`;
+    const head = `<div class="bd-rhead" aria-hidden="true"><span>المحفظة</span><span>الصحة</span><span>${HEALTH_LABEL.late}</span><span>التغطية</span><span>مستحق ${DUE_DAYS} يوماً</span><span>قرارات</span><span>آخر تحديث</span></div>`;
+    const list = (rows) => `<div class="bd-rows" role="list">${rows.map(rowHtml).join('')}</div>`;
+    body = `<div class="bd-rowsbox">${head}${R.groups
+      ? R.groups.map(g => `<h2 class="bd-ghead">${esc(g.name)} <small class="tnum">${g.rows.length}</small></h2>${list(g.rows)}`).join('')
+      : list(R.rows)}</div>`;
   }
 
   root.innerHTML = `<section class="bd-page">
     <header class="bd-head">
       <div><h1>كل المحافظ</h1><p class="bd-date">${esc(dualDate(today))}</p></div>
-      ${toggle}
+      ${tools}
     </header>
     ${kpiHtml}
-    ${filterBarHtml(store, f, { fields: ['c', 'pf', 'b', 'e', 'k', 's'], count: M.items.length, total: null })}
+    ${chips}
+    ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['c', 'pf', 'b', 'e', 'k', 's'] : ['b', 'e', 'k', 's'], count: R.rows.length, total: null })}
     ${body}
   </section>`;
   prependHubTabs(root, store);
 
-  bindFilterBar(root, f, (nf) => router.navigate('board', { ...serializeFilters(nf), g: group === 'brand' ? 'brand' : '' }));
-  root.querySelectorAll('.bd-g').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.g !== group) router.navigate('board', { ...serializeFilters(f), g: b.dataset.g === 'brand' ? 'brand' : '' });
+  bindFilterBar(root, f, (nf) => nav(nf));
+  root.querySelectorAll('.bd-cchip').forEach(b => b.addEventListener('click', () => {
+    const c = b.dataset.c;
+    const nc = c && selC !== c ? [c] : [];
+    /* «الكل» يمحو النطاق المحفوظ كي لا يُستعاد؛ والمحفظة من مجلس آخر تُسقط */
+    const pfIn = (id) => { const n = store.hierarchy.nodes.get('portfolio:' + id); return n && pathOf(store.hierarchy.nodes, n.key).some(x => x.level === 'council' && nc.includes(String(x.id))); };
+    const nf = { ...f, c: nc, pf: nc.length ? f.pf.filter(pfIn) : [] };
+    rememberScope(nf);
+    nav(nf);
+  }));
+  root.querySelectorAll('.bd-views .bd-g').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.v !== view) nav(f, { v: b.dataset.v === 'matrix' ? 'matrix' : '', cell: '' });
+  }));
+  root.querySelector('.bd-gc-in')?.addEventListener('change', (e) => nav(f, { gc: e.target.checked ? '1' : '' }));
+  if (view === 'matrix') bindMatrix(root, router, f, params, keep);
+}
+
+/* ─── المصفوفة (العرض الثاني، كما كانت في v6.56) ─────────────────── */
+function matrixHtml(store, f, params, today) {
+  const group = params.g === 'brand' ? 'brand' : 'line';
+  const M = boardModel(store, f, group, today);
+  const [selPf, selCol] = String(params.cell || '').split('|');
+  const toggle = `<div class="bd-group" role="group" aria-label="تجميع حسب">
+    <span>تجميع حسب:</span>
+    <button type="button" class="bd-g bd-mg${group === 'line' ? ' on' : ''}" data-g="line" aria-pressed="${group === 'line'}">الخط</button>
+    <button type="button" class="bd-g bd-mg${group === 'brand' ? ' on' : ''}" data-g="brand" aria-pressed="${group === 'brand'}">البراند</button>
+  </div>`;
+  if (!M.councils.length) return toggle + `<div class="bd-empty"><p>لا محافظ ظاهرة في هذا النطاق.</p><small>غيّر المجلس أو المحفظة من شريط الفلترة.</small></div>`;
+  const ring = (c) => {
+    const deg = (h) => Math.round(360 * c[h] / c.n);
+    let acc = 0;
+    const stops = ORDER.map(h => { const a = acc; acc += deg(h); return `var(--bd-${h}) ${a}deg ${acc}deg`; }).join(',');
+    return `<span class="bd-ring" style="background:conic-gradient(${stops})" aria-hidden="true"></span>`;
+  };
+  const head = `<tr><th scope="col" class="bd-corner">المحفظة</th>${M.cols.map(c =>
+    `<th scope="col"${c.key === NONE ? ' class="bd-none"' : ''}>${c.color ? `<i class="bd-dot" style="background:${attr(c.color)}"></i>` : ''}${esc(c.name)}${c.isDefault ? ' <small>(افتراضي)</small>' : ''}</th>`).join('')}<th scope="col">المجموع</th></tr>`;
+  const rows = M.councils.map(cg => `
+    <tr class="bd-council"><th colspan="${M.cols.length + 2}" scope="rowgroup">${esc(cg.name)}</th></tr>
+    ${cg.rows.map(r => `<tr>
+      <th scope="row"${r.pf.synthetic ? ' class="bd-loose"' : ''}><a href="${r.pf.synthetic ? attr('#tree?mode=big' + (r.pf.councilId ? '&f_c=' + encodeURIComponent(r.pf.councilId) : '')) : '#portfolio?pf=' + attr(encodeURIComponent(r.pf.id))}">${esc(r.pf.name)}</a></th>
+      ${M.cols.map(c => {
+        const cell = r.cells.get(c.key);
+        if (!cell) return '<td class="bd-cell empty">·</td>';
+        const on = String(r.pf.id) === selPf && c.key === selCol;
+        const lab = `${r.pf.name} · ${c.name}: ${cell.n}، ${ORDER.filter(h => cell[h]).map(h => `${HEALTH_LABEL[h]} ${cell[h]}`).join('، ')}`;
+        return `<td class="bd-cell ${cellTone(cell)}${on ? ' on' : ''}"><button type="button" data-cell="${attr(r.pf.id + '|' + c.key)}" aria-pressed="${on}" title="${attr(lab)}" aria-label="${attr(lab)}">${ring(cell)}<b class="tnum">${cell.n}</b></button></td>`;
+      }).join('')}
+      <td class="bd-total tnum">${r.total || '—'}</td>
+    </tr>`).join('')}`).join('');
+  const matrix = !M.items.length
+    ? `<div class="bd-empty"><p>لا مبادرات ولا مشاريع ${activeCount(f) ? 'تطابق الفلاتر' : 'في هذه المحافظ بعد'}.</p></div>`
+    : `<div class="bd-scroll" tabindex="0" role="region" aria-label="مصفوفة المحافظ"><table class="bd-matrix">${head}${rows}</table></div>`;
+  return toggle + matrix + cardsHtml(store, M, selPf, selCol, group);
+}
+
+function bindMatrix(root, router, f, params, keep) {
+  const go = (extra) => router.navigate('board', { ...serializeFilters(f), ...keep(), ...extra });
+  root.querySelectorAll('.bd-mg').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.g !== (params.g === 'brand' ? 'brand' : 'line')) go({ g: b.dataset.g === 'brand' ? 'brand' : '', cell: '' });
   }));
   root.querySelectorAll('.bd-cell button').forEach(b => b.addEventListener('click', () => {
     const same = b.dataset.cell === params.cell;

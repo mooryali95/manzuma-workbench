@@ -42,8 +42,10 @@ export function renderOrbit(root, store, router, params = {}) {
   const isOwner = !store.auth || store.auth.isOwner;
   applyStages(store.full?.orbit_stages);
   G.ringW = (RING_OUT - G.ringIn) / ORBIT.stages.length;
-  const level = resolveLevel(store, params);
-  if (level.councilId) store.setCouncil(level.councilId);   /* الترويسة والتنقل يتبعان المستوى */
+  /* v6.61: بلا ?c يُؤخذ المجلس من النطاق (f_c أو المحفوظ) كي يتّسق المدار مع اللوحة */
+  const sc = params.c ? null : parseScoped(params).c;
+  const level = resolveLevel(store, sc && sc.length === 1 ? { ...params, c: sc[0] } : params);
+  /* v6.61: لا يغيّر المدار المجلس العام؛ app.js يزامنه من الرابط عبر deriveScope */
   const levelKey = JSON.stringify(level);
   if (levelKey !== lastLevelKey) { isolated = null; lastLevelKey = levelKey; }
 

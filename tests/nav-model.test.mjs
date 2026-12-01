@@ -22,20 +22,20 @@ test('الصفحات الأساسية: الأربع الثابتة و«المح�
 });
 
 test('المحرر يرى كل أدوات العمل في «المزيد»', () => {
-  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).more), ['matrix', 'tree', 'workbench']);
+  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).more), ['structure', 'map', 'brands', 'matrix', 'portfolios', 'archive', 'tree', 'workbench']);
 });
 
 test('المقترِح يرى الشجرة ولا يرى الورشة', () => {
-  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).more), ['matrix', 'tree']);
+  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).more), ['structure', 'map', 'brands', 'matrix', 'portfolios', 'archive', 'tree']);
 });
 
 test('المشاهد بلا حصر لا يرى أدوات العمل', () => {
-  assert.deepEqual(keys(buildNav(acc()).more), ['matrix']);
+  assert.deepEqual(keys(buildNav(acc()).more), ['structure', 'map', 'brands', 'matrix', 'portfolios', 'archive']);
 });
 
 test('المشاهد المحصور في الشجرة يراها لأن المالك منحه إياها', () => {
   const a = acc({ restricted: true, canSee: k => k === 'tree' });
-  assert.deepEqual(keys(buildNav(a).more), ['matrix', 'tree']);
+  assert.deepEqual(keys(buildNav(a).more), ['structure', 'map', 'brands', 'matrix', 'archive', 'tree']);
 });
 
 test('الصفحة المحجوبة لا تظهر حتى للمحرر', () => {
@@ -44,16 +44,16 @@ test('الصفحة المحجوبة لا تظهر حتى للمحرر', () => {
 });
 
 test('بلا مصادقة: كل شيء ظاهر', () => {
-  assert.equal(buildNav(null).more.length, 3);
+  assert.equal(buildNav(null).more.length, 9);
   assert.equal(buildNav(null).primary.length, 5);
 });
 
 test('المسار يُبرز الزر الصحيح', () => {
   assert.equal(navKeyOf('meeting?c=x'), 'orbit');
   assert.equal(navKeyOf('board'), 'hub', 'كل المحافظ تبويب في المساحة');
-  assert.deepEqual(hubTabs([], 'board').map(t => t.key + (t.active ? '*' : ''))[0], 'board*');
-  for (const r of ['project?id=3', 'item?id=3', 'structure', 'portfolios', 'portfolio?pf=x', 'roadmap?h=late', 'brands?b=1']) assert.equal(navKeyOf(r), 'hub', r);
-  assert.equal(navKeyOf('brands', false), 'brands', 'بلا مساحة المحفظة تُبرز البراندات في «المزيد»');
+  assert.deepEqual(hubTabs('board').map(t => t.key + (t.active ? '*' : ''))[0], 'board*');
+  for (const r of ['project?id=3', 'item?id=3', 'portfolio?pf=x', 'roadmap?h=late']) assert.equal(navKeyOf(r), 'hub', r);
+  for (const r of ['structure', 'portfolios', 'brands?b=1', 'map', 'archive']) assert.equal(navKeyOf(r), r.split('?')[0], 'v6.61: في «المزيد» ' + r);
   assert.equal(navKeyOf('unknown'), '');
   const nav = buildNav(acc({ canWrite: true }));
   assert.equal(activeMore(nav, 'tree').label, 'الشجرة الكبرى');
@@ -72,21 +72,28 @@ test('الدليل: خمس مهام بعد الدخول، وتتغير بحسب 
   assert.equal(guideFor(null).lead, ed.lead);
 });
 
-test('مساحة المحفظة (v6.40، v6.41): سبعة تبويبات (v6.51: الخريطة بعد الهيكل) من الأعم إلى الأخص، والنشط بحسب المسار', () => {
-  const pfs = [{ id: 'pf_foundation', key: 'foundation', name_ar: 'محفظة التأسيس' }, { id: 'pf_growth', key: 'growth', name_ar: 'محفظة النمو' }];
+test('v6.61: ثلاثة تبويبات: كل المحافظ · المحفظة (حين في النطاق) · الخطة بنطاقها', () => {
+  const pfs = [{ id: 'pf_growth', key: 'growth', name_ar: 'محفظة النمو' }];
   assert.equal(growthPortfolio(pfs).id, 'pf_growth');
-  assert.equal(growthPortfolio([{ id: 'x', name_ar: 'محفظة النمو' }]).id, 'x');
-  const keys = (route) => hubTabs(pfs, route).map(t => t.key + (t.active ? '*' : ''));
-  assert.deepEqual(keys('structure?tab=product'), ['board', 'portfolios', 'growth', 'structure*', 'map', 'brands', 'roadmap', 'archive']);
-  assert.deepEqual(keys('portfolio?pf=pf_growth'), ['board', 'portfolios', 'growth*', 'structure', 'map', 'brands', 'roadmap', 'archive']);
-  assert.deepEqual(keys('portfolio?pf=pf_foundation'), ['board', 'portfolios*', 'growth', 'structure', 'map', 'brands', 'roadmap', 'archive']);
-  assert.deepEqual(keys('roadmap?h=late'), ['board', 'portfolios', 'growth', 'structure', 'map', 'brands', 'roadmap*', 'archive']);
-  assert.deepEqual(keys('brands?b=x&pick=1'), ['board', 'portfolios', 'growth', 'structure', 'map', 'brands*', 'roadmap', 'archive']);
-  assert.deepEqual(keys('archive'), ['board', 'portfolios', 'growth', 'structure', 'map', 'brands', 'roadmap', 'archive*']);
-  assert.deepEqual(keys('map?key=concept:c1'), ['board', 'portfolios', 'growth', 'structure', 'map*', 'brands', 'roadmap', 'archive']);
-  assert.equal(hubTabs(pfs, 'roadmap').find(t => t.key === 'growth').href, '#portfolio?pf=pf_growth');
-  assert.deepEqual(hubTabs([], 'roadmap').map(t => t.key), ['board', 'portfolios', 'structure', 'map', 'brands', 'roadmap', 'archive'], 'بلا محفظة نمو: لا تبويب لها');
-  assert.deepEqual(hubTabs(pfs, 'roadmap', (k) => k === 'tree').map(t => t.key), ['structure', 'map', 'brands', 'roadmap', 'archive'], 'من لا يرى المحافظ لا يرى تبويباتها');
+  const keys = (route, o) => hubTabs(route, null, o).map(t => t.key + (t.active ? '*' : ''));
+  assert.deepEqual(keys('board'), ['board*', 'roadmap']);
+  assert.deepEqual(keys('portfolio?pf=p1'), ['board', 'portfolio*', 'roadmap']);
+  assert.equal(hubTabs('portfolio?pf=p1').find(t => t.key === 'roadmap').href, '#roadmap?pf=p1');
+  assert.deepEqual(keys('roadmap?pf=p1'), ['board', 'portfolio', 'roadmap*']);
+  assert.equal(hubTabs('roadmap', null, { pf: 'p2' }).find(t => t.key === 'portfolio').href, '#portfolio?pf=p2');
+  assert.equal(hubTabs('roadmap').find(t => t.key === 'roadmap').href, '#roadmap');
+  assert.deepEqual(hubTabs('roadmap', (k) => k === 'tree').map(t => t.key), ['roadmap'], 'من لا يرى المحافظ يرى الخطة وحدها');
+});
+
+test('v6.61: «المزيد» يجمع ما خرج من المساحة؛ صحة البيانات للمالك', () => {
+  const ed = buildNav(acc({ canWrite: true }));
+  for (const k of ['structure', 'map', 'brands', 'archive', 'portfolios', 'tree']) assert.ok(keys(ed.more).includes(k), k);
+  assert.equal(ed.more.find(i => i.key === 'portfolios').label, 'إدارة المحافظ');
+  assert.ok(!keys(ed.more).includes('data-health'));
+  assert.ok(keys(buildNav(acc({ canWrite: true, isOwner: true })).more).includes('data-health'));
+  const blind = buildNav(acc({ restricted: true, canSee: () => false }));
+  assert.ok(!keys(blind.more).includes('structure'));
+  assert.equal(activeMore(ed, 'structure').label, 'الهيكل');
 });
 
 test('اختصارات g (v6.41): الوجهة بحسب الصلاحية', () => {
@@ -109,7 +116,7 @@ import { icon, hasIcon } from '../js/icons.js';
 import { MORE as MORE57, HUB as HUB57 } from '../js/nav-model.js';
 test('v6.57: كل أيقونة في التنقل وتبويبات المحفظة لها SVG', () => {
   const pf = [{ id: 'pf_growth', key: 'growth', name_ar: 'محفظة النمو' }];
-  const all = [...PRIMARY, HUB57, ...MORE57, ...hubTabs(pf, 'board'), { icon: 'more' }];
+  const all = [...PRIMARY, HUB57, ...MORE57, ...hubTabs('portfolio?pf=x'), { icon: 'more' }];
   for (const i of all) {
     assert.ok(hasIcon(i.icon), 'أيقونة مفقودة: ' + i.icon);
     const s = icon(i.icon);
@@ -119,17 +126,13 @@ test('v6.57: كل أيقونة في التنقل وتبويبات المحفظة
   assert.equal(icon('nope'), '');
 });
 test('v6.57: hubTabs/buildNav بتلميحات الوضع المسطّح', () => {
-  const pf = [{ id: 'pf_growth', key: 'growth', name_ar: 'محفظة النمو' }];
-  const hint = (flat, k) => hubTabs(pf, 'board', null, { flat }).find(t => t.key === k).hint;
-  assert.equal(hint(false, 'structure'), 'المفاهيم والمنتجات والأعمال');
-  assert.equal(hint(true, 'structure'), 'المحافظ والخطوط والأعمال');
-  assert.equal(hint(true, 'portfolios'), 'كل المحافظ وخطوطها');
-  assert.equal(hint(true, 'growth'), 'الخطوط في طور التوسع');
-  for (const t of hubTabs(pf, 'board', null, { flat: true })) assert.doesNotMatch(t.hint, /مفاهيم|المفاهيم/);
-  const m = (flat) => buildNav(null, { flat }).more.find(i => i.key === 'matrix');
-  assert.equal(m(false).hint, 'المنتجات والبراندات في جدول واحد');
-  assert.equal(m(true).hint, 'الخطوط والبراندات في جدول واحد');
-  assert.ok(!('flatHint' in m(true)));
+  for (const t of hubTabs('portfolio?pf=x', null, { flat: true })) assert.doesNotMatch(t.hint, /مفاهيم|المفاهيم/);
+  const hint = (flat, k) => buildNav(null, { flat }).more.find(i => i.key === k).hint;
+  assert.equal(hint(false, 'structure'), 'المحافظ والأعمال، ووسوم الخط والبراند');
+  assert.equal(hint(true, 'structure'), 'المحافظ والأعمال، ووسم الخط');
+  assert.equal(hint(false, 'matrix'), 'المنتجات والبراندات في جدول واحد');
+  assert.equal(hint(true, 'matrix'), 'الخطوط والبراندات في جدول واحد');
+  assert.ok(!('flatHint' in buildNav(null, { flat: true }).more[0]));
 });
 
 test('v6.59: «دخول» المجلس — محفظة واحدة تُفتح مباشرة، وأكثر من ذلك «كل المحافظ» مصفّاة به', () => {

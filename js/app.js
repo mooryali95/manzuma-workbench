@@ -37,6 +37,7 @@ import { renderArchive } from './views/archive.js';
 import { renderMap } from './views/map.js';
 import { renderMatrix } from './views/matrix.js';
 import { renderBoard } from './views/board.js';   /* v6.56: «كل المحافظ» */
+import { renderDataHealth } from './views/data-health.js';   /* v6.61 */
 /* v6.56: البداية بحسب الحساب (المالك ← اليوم، غيره ← كل المحافظ)؛ استيراد عام كي لا يتعطل التحميل إن غابت الدالة */
 import * as todayModel from './today-model.js';
 import { initCommandPalette, setPaletteAccess, rememberVisit, openManage } from './components/command-palette.js';
@@ -49,6 +50,7 @@ import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, shortcutAction } from './nav-model.js';
+import { peekScope } from './filters.js';   /* v6.61 */
 import { deriveScope, isTypingTarget, pinnedIndexOf } from './scope-sync.js';   /* v6.60 */
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
 import { pushRecent, getPinned } from './scope-model.js';   /* v6.60 */
@@ -97,7 +99,16 @@ class Router {
     const raw = location.hash.slice(1);
     if (raw === 'tree' || raw.startsWith('tree?')) {
       const q = new URLSearchParams(raw.split('?')[1] || '');
-      if (!q.get('mode')) {
+      /* v6.61: «بطاقات» الشجرة صارت «كل المحافظ»؛ تبقى مرشّحات f_* وحدها */
+      if (q.get('mode') === 'cards') {
+        const keep = new URLSearchParams();
+        for (const [k, v] of q) if (k.startsWith('f_')) keep.set(k, v);
+        const toBoard = !auth || auth.canSee('portfolios');
+        if (!toBoard) keep.set('mode', 'big');
+        const qs = keep.toString();
+        history.replaceState(null, '', '#' + (toBoard ? 'board' : 'tree') + (qs ? '?' + qs : ''));
+        window._markActiveNav?.();
+      } else if (!q.get('mode')) {
         q.delete('mode');
         const toBoard = !auth || auth.canSee('portfolios');
         if (!toBoard) q.set('mode', 'big');
@@ -130,7 +141,9 @@ class Router {
     let { view, params } = this.currentRoute;
 
     /* v6.60: النطاق يُشتق في نقطة واحدة (?council= · orbit?c= · item/concept · portfolio?pf= · board?f_c=) */
-    const scope = deriveScope(view, params, store);
+    /* v6.61: اللوحة بلا نطاق في الرابط = «كل المحافظ» كما تقول الشارة؛ يُمسح المحفوظ كي لا يعود مجلس سابق */
+    /* v6.61: لا مسح ضمني للنطاق؛ «كل المحافظ» و«الكل» يمسحانه صراحةً. النطاق المحفوظ يرافق التنقل */
+    const scope = resolvedScope(view, params);
     if (scope.councilId && scope.councilId !== store.councilId) store.setCouncil(scope.councilId);
     if (scope.pfId && view === 'portfolio') { try { pushRecent(scope.pfId); } catch {} }
     syncCouncilTitle();
@@ -147,6 +160,7 @@ class Router {
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
     const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'archive', 'map'].includes(view);
     if (auth && ((VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view]))
+        || (view === 'data-health' && !auth.isOwner)   /* v6.61: للمالك وحده */
         || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')))) {
       const fallback = auth.firstAllowedView();
       toastInfo('هذه الصفحة غير متاحة لحسابك');
@@ -187,6 +201,9 @@ class Router {
         break;
       case 'brands':                                  /* v6.10 */
         renderBrands(this.appRoot, store, this, params);
+        break;
+      case 'data-health':                             /* v6.61: صحة البيانات (المالك) */
+        renderDataHealth(this.appRoot, store, this, params);
         break;
       case 'board':                                   /* v6.56: كل المحافظ */
         renderBoard(this.appRoot, store, this, params);
@@ -236,7 +253,7 @@ function lastHub() { try { return localStorage.getItem('wb_last_hub') || ''; } c
 function refreshNavHints() {
   const root = document.getElementById('shell-header');
   if (!root || !store) return;
-  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews } : null, { flat: !!store.flat });
+  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews, isOwner: !!auth.isOwner } : null, { flat: !!store.flat });
   for (const i of nav.more) {
     const el = root.querySelector(`.nav-more-item[data-nav="${i.key}"] .nmi-main > span`);
     if (el) el.textContent = i.hint;
@@ -269,7 +286,7 @@ function renderShellHeader(rootHeader) {
         <button class="btn-icon sm" id="btn-signout" title="تسجيل الخروج" aria-label="تسجيل الخروج">⎋</button>
       </div>` : '';
 
-  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews } : null, { flat: !!store?.flat });   /* v6.57 */
+  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews, isOwner: !!auth.isOwner } : null, { flat: !!store?.flat });   /* v6.57 */
 
   rootHeader.innerHTML = `
     <div class="lhs">
@@ -691,7 +708,16 @@ function closeAuditModal() {
 /* v6.60: الشارة تتبع النطاق المشتق من الرابط (deriveScope): محفظة ← «● مجلس › محفظة»، مجلس واحد ← «● مجلس»، وإلا «◎ كل المحافظ» */
 function currentScope() {
   const [view, qs = ''] = (location.hash.slice(1) || '').split('?');
-  return deriveScope(view, Object.fromEntries(new URLSearchParams(qs)), store);
+  return resolvedScope(view, Object.fromEntries(new URLSearchParams(qs)));
+}
+/* v6.61: الشارة والصفحات من مصدر واحد: الرابط أولاً ثم النطاق المحفوظ (كما يفعل parseScoped) */
+function resolvedScope(view, params = {}) {
+  const s = deriveScope(view, params, store);
+  if (s.label.kind !== 'all' || s.councilId) return s;
+  if (['f_c', 'f_pf', 'f_b', 'f_e'].some(k => k in (params || {}))) return s;
+  const mem = peekScope();
+  if (mem.c.length === 1) return deriveScope('board', { f_c: mem.c[0] }, store);
+  return s;
 }
 function councilLabel() {
   return currentScope().label.text;

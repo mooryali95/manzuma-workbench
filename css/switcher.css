@@ -94,12 +94,28 @@
   .ss-row { min-height: 48px; }
   .ss-star { opacity: 1; min-width: 44px; min-height: 44px; }
   .ss-chev { min-width: 44px; min-height: 44px; }
-  .ss-chips { display: flex; gap: var(--s-2); overflow-x: auto; padding: var(--s-1) var(--s-4) var(--s-2); list-style: none; }
-  .ss-chip {
-    display: inline-flex; align-items: center; gap: var(--s-2); flex: none; min-height: 48px; padding: 0 var(--s-4);
-    font: inherit; color: var(--ink-1); background: var(--softer); border: 1px solid var(--line-strong); border-radius: var(--r-pill); cursor: pointer;
-  }
-  .ss-chip.is-active { border-color: var(--gold-mid); background: var(--gold-bg); }
-  .ss-chip.is-current { font-weight: 700; }
 }
 @media (prefers-reduced-motion: reduce) { .ss-panel, .ss-backdrop, .ss-chev { transition: none !important; } }
+
+/* v6.61: المجلس بلا محافظ — سطر خافت، والمثبّتة صف مدمج صغير أسفل المجالس */
+.ss-h small { font-weight: 400; margin-inline-start: var(--s-1); }
+.ss-nopf .ss-name { font-weight: 500; }
+.ss-nopf .ss-name small { color: var(--ink-4); }
+.ss-chev-none { visibility: hidden; }
+.ss-council.is-current { background: var(--gold-bg); }
+.ss-pins {
+  display: flex; align-items: center; gap: var(--s-1); flex-wrap: nowrap; overflow-x: auto; list-style: none;
+  margin-top: var(--s-2); padding: var(--s-2) var(--s-4); border-top: 1px dashed var(--line); scrollbar-width: none;
+}
+.ss-pins::-webkit-scrollbar { display: none; }
+.ss-pins-h { flex: none; font-size: var(--fs-xs); color: var(--ink-3); margin-inline-end: var(--s-1); }
+.ss-chip {
+  display: inline-flex; align-items: center; gap: var(--s-1); flex: none; min-height: 26px; padding: 0 var(--s-2);
+  font: inherit; font-size: var(--fs-xs); color: var(--ink-2); background: var(--softer); border: 1px solid var(--line);
+  border-radius: var(--r-pill); cursor: pointer; white-space: nowrap;
+}
+.ss-chip .ss-dot { width: 6px; height: 6px; }
+.ss-chip .ss-late { font-size: 10px; }
+.ss-chip.is-active { border-color: var(--gold-mid); background: var(--gold-bg); color: var(--ink-1); }
+.ss-chip.is-current { font-weight: 700; color: var(--ink-1); }
+@media (max-width: 640px) { .ss-chip { min-height: 36px; padding: 0 var(--s-3); } }

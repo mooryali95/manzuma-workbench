@@ -90,3 +90,69 @@ test('تصفية الهيكل بالمحفظة: محفظة المفهوم، أو
   const moved = { ...S, projects: [{ ...S.projects[0], portfolio_override_id: 'other' }, S.projects[1]] };
   assert.deepEqual(structureRows(moved, { kind: 'project', portfolioId: 'other' }).map(r => r.id), ['j']);
 });
+
+/* ─── v6.61: المسار الموحّد والتنقل بين المتعثرين ─── */
+import { itemBreadcrumb, troubledSiblings } from '../js/item-model.js';
+
+const T = '2026-12-01';
+const mk = (over = {}) => ({
+  councils: [{ id: 'k', name_ar: 'المجلس' }],
+  full: {
+    portfolios: [{ id: 'pf', council_id: 'k', name_ar: 'المحفظة' }, { id: 'pf2', council_id: 'k', name_ar: 'أخرى' }],
+    concepts: [{ id: 'c', name: 'خط التعليم', portfolio_id: 'pf' }, { id: 'd', name: 'افتراضي', portfolio_id: 'pf', is_default_line: true }],
+    products: [{ id: 'p', parent_id: 'c', name: 'خط التعليم - منتج' }],
+    initiatives: [], brands: [{ id: 'b', name_ar: 'براند أ' }],
+    projects: [
+      { id: 'late', parent_id: 'c', parent_item_id: 'p', name: 'متأخر', planner_project_id: 'L', updated_at: T },
+      { id: 'risk', parent_id: 'c', name: 'معرّض', planner_project_id: 'R', updated_at: T },
+      { id: 'np', parent_id: 'd', name: 'بلا خطة', brand_id: 'b', updated_at: T },
+      { id: 'ok', parent_id: 'c', name: 'سليم', planner_project_id: 'O', updated_at: T },
+      { id: 'old', parent_id: 'c', name: 'راكد', planner_project_id: 'S', updated_at: '2026-01-01' },
+      { id: 'far', parent_id: 'c', portfolio_override_id: 'pf2', name: 'محفظة أخرى' }
+    ],
+    ...over
+  }
+});
+const H = { L: 'late', R: 'at_risk', O: 'on_track', S: 'on_track' };
+const opts = { today: T, healthOf: (r) => r.planner_project_id ? H[r.planner_project_id] : 'noplan' };
+
+test('v6.61 المسار الموحّد: كل المحافظ › المجلس › المحفظة › المفهوم › المنتج', () => {
+  const b = itemBreadcrumb(mk(), 'late', { flat: false });
+  assert.deepEqual(b.crumbs.map(c => c.level), ['all', 'council', 'portfolio', 'concept', 'product']);
+  assert.equal(b.crumbs[1].href, '#board?f_c=k');
+  assert.equal(b.crumbs[2].href, '#portfolio?pf=pf');
+  assert.equal(b.current.label, 'متأخر');
+  assert.deepEqual(b.chips, []);
+});
+
+test('v6.61 المسار المسطّح: بلا مفهوم ولا منتج، والخط والبراند شارات، والمحفظة الفعلية', () => {
+  const b = itemBreadcrumb(mk(), 'late', { flat: true });
+  assert.deepEqual(b.crumbs.map(c => c.level), ['all', 'council', 'portfolio']);
+  assert.deepEqual(b.chips, [{ kind: 'line', label: 'خط التعليم' }]);
+  assert.deepEqual(itemBreadcrumb(mk(), 'np', { flat: true }).chips, [{ kind: 'brand', label: 'براند أ' }]);
+  assert.equal(itemBreadcrumb(mk(), 'far', { flat: true }).crumbs[2].label, 'أخرى');
+  assert.equal(itemBreadcrumb(mk(), 'nope'), null);
+});
+
+test('v6.61 المتعثرون: متأخر ← معرّض ← بلا خطة ← راكد، والسليم خارجها', () => {
+  const s = mk();
+  const r = troubledSiblings(s, 'risk', opts);
+  assert.deepEqual(r.list.map(e => e.id), ['late', 'risk', 'np', 'old']);
+  assert.equal(r.prev.id, 'late'); assert.equal(r.next.id, 'np'); assert.equal(r.index, 1);
+  assert.equal(troubledSiblings(s, 'late', opts).prev, null);
+  assert.equal(troubledSiblings(s, 'old', opts).next, null);
+  const fromOk = troubledSiblings(s, 'ok', opts);
+  assert.equal(fromOk.index, -1); assert.equal(fromOk.prev, null); assert.equal(fromOk.next.id, 'late');
+});
+
+test('v6.61 المتعثرون: لا شيء حين لا غيره في المحفظة', () => {
+  assert.equal(troubledSiblings(mk(), 'far', opts), null);
+  assert.equal(troubledSiblings(mk(), 'nope', opts), null);
+});
+
+test('v6.61: مسار العمل يبدأ بـ#board والمجلس ذو المحفظة الواحدة يفتحها', () => {
+  const store = { ...mk(), scopeFor: () => ({ portfolios: [{ id: 'pf' }] }) };
+  const b = itemBreadcrumb(store, 'late', { flat: false });
+  assert.equal(b.crumbs[0].href, '#board');
+  assert.equal(b.crumbs[1].href, '#portfolio?pf=pf');
+});

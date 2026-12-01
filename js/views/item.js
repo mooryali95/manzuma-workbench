@@ -10,7 +10,7 @@
  * #item?id=…&tab=overview|works|plan|decisions
  */
 
-import { itemContext, conceptContext, KIND } from '../item-model.js';
+import { itemContext, conceptContext, KIND, itemBreadcrumb, troubledSiblings } from '../item-model.js';
 import { mapHref } from '../map-model.js';
 import { CLIENT_STATUS } from '../hierarchy-model.js';
 import { ORBIT } from '../orbit-config.js';
@@ -61,7 +61,8 @@ export function renderItem(root, store, router, params = {}) {
   const stIdx = Math.max(0, ORBIT.stages.findIndex(s => s.key === stage));
 
   /* ─── المسار ─── */
-  root.appendChild(pathBar(ctx.path, { level: kind, label: ctx.title }, 'item:' + item.id));
+  /* v6.61: المسار الموحّد (كل المحافظ › المجلس › المحفظة › العمل) مع التنقل بين المتعثرين */
+  root.appendChild(itemNavBar(store, item.id, { mapKey: 'item:' + item.id, hrefOf: (id) => `#item?id=${encodeURIComponent(id)}` }));
 
   /* ─── الواجهة ─── */
   const hero = document.createElement('header');
@@ -85,7 +86,7 @@ export function renderItem(root, store, router, params = {}) {
       <div class="it-actions">
         ${canWrite ? '<button class="btn primary" type="button" data-a="edit">✎ تعديل</button>' : ''}
         ${item.planner_project_id
-          ? `<button class="btn" type="button" data-a="open-plan" title="يفتح خطته المربوطة نفسها">↗ فتح خطته${plan?.name ? ' «' + esc(plan.name) + '»' : ''}</button>`
+          ? `<button class="btn primary it-open-planner" type="button" data-a="open-plan" title="يفتح خطته المربوطة${plan?.name ? ' «' + attr(plan.name) + '»' : ''} في المخطِّط">فتح في المخطِّط ↗</button>`
           : canWrite ? '<button class="btn" type="button" data-a="link-plan">🔗 ربط خطة</button>' : ''}
         ${canWrite && kind === 'product' ? '<button class="btn" type="button" data-a="add-work">＋ مبادرة أو مشروع</button>' : ''}
         <a class="btn ghost" href="#tasks?node=${attr('item:' + item.id)}">✓ المهام</a>
@@ -322,6 +323,7 @@ function productsHtml(store, products, canWrite) {
 
 /* v6.37: شريط الهيكل: كل حلقة باسم مستواها وأيقونته، فيُقرأ المسار هيكلاً لا روابط متتابعة */
 const LEVEL_UI = {
+  all:        { icon: '🗂', ar: '' },
   council:    { icon: '🏛', ar: 'المجلس' },
   portfolio:  { icon: '🗂', ar: 'المحفظة' },
   concept:    { icon: '💡', ar: 'المفهوم' },
@@ -344,4 +346,34 @@ function pathBar(path, current, mapKey = '') {
   /* على الجوال يُمرَّر الشريط ليظهر العنصر الحالي (آخر الحلقات) */
   requestAnimationFrame(() => nav.querySelector('.is-here')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
   return nav;
+}
+
+/**
+ * v6.61: شريط المسار الموحّد لصفحة العمل (#item و#project القديمة):
+ * الحلقات من itemBreadcrumb، وشارات الخط والبراند في الوضع المسطّح،
+ * وزرّا «‹ السابق | التالي ›» بين الأعمال المتعثرة في المحفظة نفسها (يختفيان إن لم يوجد غيره).
+ */
+export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=${encodeURIComponent(x)}` } = {}) {
+  const wrap = document.createElement('div');
+  wrap.className = 'it-navbar';
+  const bc = itemBreadcrumb(store, id);
+  if (!bc) return wrap;
+  wrap.appendChild(pathBar(bc.crumbs, bc.current, mapKey));
+  const chips = bc.chips.map(c => `<span class="it-chip">${c.kind === 'brand' ? '🏷' : '〰'} ${esc(c.label)}</span>`).join('');
+  let sib = null;
+  try { sib = troubledSiblings(store, id); } catch { sib = null; }
+  const btn = (s, txt) => s
+    ? `<a class="btn ghost sm" href="${attr(hrefOf(s.id))}" title="${attr(s.name)}">${txt}</a>`
+    : `<span class="btn ghost sm" aria-disabled="true" style="opacity:.45;pointer-events:none">${txt}</span>`;
+  const nav = sib ? `<span class="it-sibnav" role="group" aria-label="التنقل بين الأعمال المتعثرة في المحفظة">
+      ${btn(sib.prev, '‹ السابق')}<span class="muted" aria-hidden="true">|</span>${btn(sib.next, 'التالي ›')}
+      ${sib.index >= 0 ? `<small class="muted">المتعثر ${sib.index + 1} من ${sib.total}</small>` : ''}</span>` : '';
+  if (chips || nav) {
+    const row = document.createElement('div');
+    row.className = 'it-navrow';
+    row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:6px 0';
+    row.innerHTML = `<span class="it-chips">${chips}</span>${nav}`;
+    wrap.appendChild(row);
+  }
+  return wrap;
 }
