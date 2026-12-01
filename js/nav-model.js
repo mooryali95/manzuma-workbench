@@ -91,16 +91,27 @@ export const SHORTCUTS = [
   { keys: 'g s', label: 'الهيكل',       href: '#structure',  hub: true },
   { keys: 'g w', label: 'الخريطة',      href: '#map',        hub: true },
   { keys: 'g h', label: 'كل المحافظ',   href: '#board',      gate: 'portfolios' },   /* v6.56 */
-  { keys: 'g p', label: 'المحافظ',      href: '#portfolios', gate: 'portfolios' },
+  { keys: 'g l', label: 'المحافظ',      href: '#portfolios', gate: 'portfolios' },   /* v6.60: كانت g p */
   { keys: 'g b', label: 'البراندات',    href: '#brands' },
   { keys: 'g r', label: 'الخطة الشاملة', href: '#roadmap',    hub: true },
   { keys: 'g x', label: 'المصفوفة',     href: '#matrix' },
-  { keys: 'g a', label: 'الأرشيف والمحذوفات', href: '#archive', hub: true }
+  { keys: 'g a', label: 'الأرشيف والمحذوفات', href: '#archive', hub: true },
+  /* v6.60: مبدّل الشارة والمثبّتات (أفعال لا روابط؛ يلتقطها app.js) */
+  { keys: 'g p', label: 'مبدّل النطاق', action: 'switcher', gate: 'portfolios' },
+  { keys: '/',   label: 'مبدّل النطاق', action: 'switcher', gate: 'portfolios' },
+  { keys: 'Ctrl/⌘ 1..9', label: 'المحفظة المثبّتة', action: 'pinned', gate: 'portfolios' }
 ];
+/* v6.60: هل الاختصار فعلٌ مسموح؟ ('switcher' | 'pinned') */
+export function shortcutAction(keys, access = null) {
+  const s = SHORTCUTS.find(x => x.keys === keys && x.action);
+  if (!s) return null;
+  if (s.gate && access && !access.canSee(s.gate)) return null;
+  return s.action;
+}
 /* الحرف الثاني بعد g ← الوجهة المسموحة (أو null) */
 export function shortcutTarget(key, access = null) {
   const s = SHORTCUTS.find(x => x.keys === 'g ' + String(key || '').toLowerCase());
-  if (!s) return null;
+  if (!s || !s.href) return null;   /* v6.60: الأفعال بلا وجهة */
   if (s.hub && !canSeeHub(access)) return null;
   if (s.gate && access && !access.canSee(s.gate)) return null;
   return s.href;

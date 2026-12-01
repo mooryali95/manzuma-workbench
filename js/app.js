@@ -48,7 +48,10 @@ import { openAccessModal } from './components/access-modal.js';
 import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref } from './nav-model.js';
+import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, shortcutAction } from './nav-model.js';
+import { deriveScope, isTypingTarget, pinnedIndexOf } from './scope-sync.js';   /* v6.60 */
+import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
+import { pushRecent, getPinned } from './scope-model.js';   /* v6.60 */
 import { openGuide } from './components/guide.js';
 import { openStructure } from './components/structure.js';
 import { autoSnapshot, persistStorage, stampAr, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
@@ -126,17 +129,10 @@ class Router {
     if (!this.appRoot || !store?.state) return;
     let { view, params } = this.currentRoute;
 
-    /* v6.1: ?council=ID في أي مسار يبدّل المجلس الحالي */
-    if (params.council) store.setCouncil(params.council);
-    else if ((view === 'orbit' || view === 'meeting') && params.c) store.setCouncil(params.c);
-    /* v6.54: صفحة العنصر أو المفهوم تعمل من أي رابط، ولو كان في مجلس غير الحالي */
-    else if ((view === 'item' || view === 'project') && params.id && !store.inScope(['projects', 'initiatives', 'products'], params.id)) {
-      const cid = store.councilOfNode('item:' + params.id);
-      if (cid) store.setCouncil(cid);
-    } else if (view === 'concept' && params.id && !store.inScope(['concepts'], params.id)) {
-      const cid = store.councilOfNode('concept:' + params.id);
-      if (cid) store.setCouncil(cid);
-    }
+    /* v6.60: النطاق يُشتق في نقطة واحدة (?council= · orbit?c= · item/concept · portfolio?pf= · board?f_c=) */
+    const scope = deriveScope(view, params, store);
+    if (scope.councilId && scope.councilId !== store.councilId) store.setCouncil(scope.councilId);
+    if (scope.pfId && view === 'portfolio') { try { pushRecent(scope.pfId); } catch {} }
     syncCouncilTitle();
     syncRoleAttr();
 
@@ -279,7 +275,7 @@ function renderShellHeader(rootHeader) {
     <div class="lhs">
       <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس">${escape(APP.brand)}</a></h1>
       <p class="sub brand-sub">
-        <a href="#councils" class="council-chip" id="app-title" title="تبديل المجلس">${escape(councilLabel())}</a>
+        <button type="button" class="council-chip scope-chip" id="app-title" aria-haspopup="dialog" aria-expanded="false"></button>
         <span class="ver">الإصدار ${APP.version}</span>
       </p>
     </div>
@@ -406,6 +402,11 @@ function renderShellHeader(rootHeader) {
     });
     window.addEventListener('hashchange', closeMore);
   }
+
+  /* v6.60: الشارة تفتح مبدّل النطاق (الرأس يُعاد رسمه، فالمستمع على الزر الجديد وحده) */
+  rootHeader.querySelector('#app-title')?.addEventListener('click', () => toggleScopeSwitcher());
+  syncCouncilTitle();
+  bindScopeKeys();
 
   /* دليل سريع */
   rootHeader.querySelector('#btn-guide')?.addEventListener('click', () => openGuide(auth));
@@ -687,19 +688,82 @@ function closeAuditModal() {
 }
 
 /* v6.1: عنوان الترويسة = المجلس الحالي (يُحدَّث دون إعادة رسم الترويسة) */
-/* v6.7: «MI» عنوان ثابت، وتحته المجلس الحالي (أو «كل المجالس» في المستوى الأعلى) */
+/* v6.60: الشارة تتبع النطاق المشتق من الرابط (deriveScope): محفظة ← «● مجلس › محفظة»، مجلس واحد ← «● مجلس»، وإلا «◎ كل المحافظ» */
+function currentScope() {
+  const [view, qs = ''] = (location.hash.slice(1) || '').split('?');
+  return deriveScope(view, Object.fromEntries(new URLSearchParams(qs)), store);
+}
 function councilLabel() {
-  const view = (location.hash.slice(1) || '').split('?')[0];
-  const top = view === 'councils' || (view === 'orbit' && !/[?&]c=/.test(location.hash));
-  if (top && store?.councils?.length > 1) return '◎ كل المجالس';
-  const c = store?.currentCouncil;
-  return `${c?.icon || '🏛'} ${c?.name_ar || APP.name_ar}`;
+  return currentScope().label.text;
 }
 function syncCouncilTitle() {
   const el = document.getElementById('app-title');
-  const label = councilLabel();
-  if (el && el.textContent !== label) el.textContent = label;
-  document.title = `${APP.brand} · ${label.replace(/^\S+\s/, '')}`;
+  const { label } = currentScope();
+  if (el) {
+    const key = label.text + '|' + label.color;
+    if (el.dataset.scope !== key) {
+      el.dataset.scope = key;
+      el.dataset.kind = label.kind;
+      if (label.color) el.style.setProperty('--pf', label.color); else el.style.removeProperty('--pf');
+      const full = label.dot ? label.text.replace(/^●\s*/, '') : label.text.replace(/^◎\s*/, '');
+      el.title = full;
+      el.setAttribute('aria-label', `النطاق: ${full} — تبديل`);
+      el.innerHTML = `<span class="scope-dot" aria-hidden="true">${label.dot || '◎'}</span>`
+        + (label.council && label.kind === 'portfolio' ? `<span class="scope-council">${escape(label.council)}</span><span class="scope-sep" aria-hidden="true">›</span>` : '')
+        + `<span class="scope-name">${escape(label.short)}</span><span class="scope-caret" aria-hidden="true">⌄</span>`;
+    }
+  }
+  document.title = `${APP.brand} · ${label.text.replace(/^\S+\s/, '')}`;
+}
+
+/* v6.60: فتح/إغلاق مبدّل النطاق مع مزامنة aria-expanded */
+let switcherOpen = false;
+function toggleScopeSwitcher(force) {
+  const anchor = document.getElementById('app-title');
+  const open = force ?? !switcherOpen;
+  if (!open) { closeScopeSwitcher(); switcherOpen = false; anchor?.setAttribute('aria-expanded', 'false'); return; }
+  if (!store || !anchor) return;
+  if (auth && !auth.canSee('portfolios')) return;
+  switcherOpen = true;
+  anchor.setAttribute('aria-expanded', 'true');
+  openScopeSwitcher({ store, router, anchor, access: auth, onClose: () => {
+    switcherOpen = false;
+    document.getElementById('app-title')?.setAttribute('aria-expanded', 'false');
+  } });
+}
+/* v6.60: g p و/ للمبدّل، وCtrl/⌘+1..9 للمثبّتات. يُسجَّل مرة واحدة؛ في طور الالتقاط ليسبق «/» لوحة الأوامر */
+function bindScopeKeys() {
+  if (window._scopeKeysBound) return;
+  window._scopeKeysBound = true;
+  let gAt = 0;
+  window.addEventListener('keydown', (e) => {
+    if (isTypingTarget(e.target) || document.querySelector('.modal[data-open="true"]')) { gAt = 0; return; }
+    const pin = pinnedIndexOf(e);
+    if (pin >= 0) {
+      if (!shortcutAction('Ctrl/⌘ 1..9', auth)) return;
+      let ids = [];
+      try { ids = getPinned() || []; } catch {}
+      const id = ids[pin];
+      if (!id) return;
+      /* v6.60: أثناء فتح المبدّل نتجاهل الاختصار؛ إغلاقه يستدعي history.back() غير المتزامن فقد يُلغي التنقل */
+      if (switcherOpen) return;
+      e.preventDefault(); e.stopPropagation();
+      location.hash = `portfolio?pf=${encodeURIComponent(id)}`;
+      return;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === '/' && !switcherOpen && shortcutAction('/', auth)) {
+      e.preventDefault(); e.stopPropagation(); gAt = 0; toggleScopeSwitcher(true); return;
+    }
+    if (gAt && Date.now() - gAt < 1500) {
+      gAt = 0;
+      if ((e.code === 'KeyP' || e.key === 'p' || e.key === 'P') && shortcutAction('g p', auth)) {
+        e.preventDefault(); e.stopPropagation(); toggleScopeSwitcher(true);
+      }
+      return;
+    }
+    if (e.key === 'g' || e.key === 'G' || e.code === 'KeyG') gAt = Date.now();
+  }, true);
 }
 
 /* v6.7: شاشة خطأ إقلاع واضحة مع إعادة المحاولة */
