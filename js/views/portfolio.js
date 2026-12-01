@@ -80,7 +80,7 @@ export function renderPortfolioManage(root, store, router, params) {
   /* Preload ClickUp directory in the background (badges/tooltips/modals) */
   loadClickUpBridge(store).catch(() => {});
   const pfId = params.pf || UNCAT;
-  const pf = (store.state.portfolios || []).find(p => p.id === pfId) || {
+  const pf = (store.full?.portfolios || store.state.portfolios || []).find(p => p.id === pfId) || {
     id: UNCAT, name_ar:'غير مصنف', description_ar:'مفاهيم لم تُصنَّف بعد',
     color:'#888780', bg_color:'#F1ECDF'
   };
@@ -494,9 +494,9 @@ function kpiSmall(label, value) {
 }
 function computePortfolioStats(store, concepts, pfId = null) {
   const ids = new Set(concepts.map(c => String(c.id)));
-  const products = (store.state.products || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
-  const initiatives = (store.state.initiatives || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
-  const projects = (store.state.projects || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
+  const products = ((store.full || store.state).products || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
+  const initiatives = ((store.full || store.state).initiatives || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
+  const projects = ((store.full || store.state).projects || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
 
   /* v6.58 (L-02/L-13): progressOf الموحّدة على أعمال المحفظة الفعلية (كما في الشجرة والمجالس)، مع التغطية */
   const roll = rollupProgress(portfolioWorks(store, pfId, concepts), storeCtx(store));

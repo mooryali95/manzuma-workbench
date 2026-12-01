@@ -55,7 +55,10 @@ test('الترتيب: المجالس بـ sort_order والمحافظ الأسو
   assert.equal(c1.open, true);
   assert.equal(m.councils[1].open, false);
   assert.equal(c1.portfolios[1].active, 1);  /* المكتمل لا يُعدّ نشطاً، والتجاوز خارج المسطّح يبقى في محفظة مفهومه */
-  assert.deepEqual(m.allPortfolios, { count: 4, late: 2 });
+  assert.equal(m.allPortfolios.count, 4);
+  assert.equal(m.allPortfolios.late, 2);
+  assert.equal(m.allPortfolios.councils, 3);
+  assert.equal(m.allPortfolios.works, 5);
   assert.equal(m.projects.length, 0);
 });
 
@@ -100,18 +103,19 @@ test('تنبيهات البيانات: المكرر بالاسم المطبَّ�
   const kinds = m.dataWarnings.map(w => w.kind);
   assert.ok(kinds.filter(k => k === 'duplicate').length >= 3);   /* c3 و c4 مع منظومة، و Mahr مع مهر */
   assert.ok(kinds.includes('empty'));
-  assert.ok(!m.councils.some(c => c.id === 'c4'));            /* الفارغ مخفي */
+  assert.ok(m.councils.some(c => c.id === 'c4' && c.empty));   /* v6.61: الفارغ ظاهر بسطر خافت، لا مخفي */
+  assert.ok(m.councils.some(c => c.id === 'c5'));              /* المكرر ظاهر مع التنبيه */
   assert.equal(dupKey('م ن ظ و م ة'), dupKey('منظومة'));
   assert.equal(dupKey('Mahr'), dupKey('مهر'));
   assert.notEqual(dupKey('Xyz'), dupKey('مهر'));
 });
 
-test('التخزين: النمو مثبّت افتراضاً، وحدود 9 مثبّتات و5 أخيرة', () => {
-  const pfs = mkStore().full.portfolios;
-  assert.deepEqual(getPinned({ portfolios: pfs }), ['pg']);
-  assert.deepEqual(getPinned({ portfolios: pfs, access: { isOwner: false } }), []);
-  togglePin('pg', { portfolios: pfs });
-  assert.deepEqual(getPinned({ portfolios: pfs }), []);
+test('التخزين: لا تثبيت افتراضي، وحدود 9 مثبّتات و5 أخيرة', () => {
+  assert.deepEqual(getPinned(), []);
+  togglePin('pg');
+  assert.deepEqual(getPinned(), ['pg']);
+  togglePin('pg');
+  assert.deepEqual(getPinned(), []);
   for (let i = 0; i < 12; i++) togglePin('p' + i);
   assert.equal(getPinned().length, MAX_PINS);
   for (let i = 0; i < 8; i++) pushRecent('r' + i);
@@ -139,4 +143,47 @@ test('v6.60: متأخر المجلس لا يتغير بالبحث', () => {
   const m = scopeModel(mkStore(), { today: T, query: pa.name });
   const c1 = m.councils.find(c => c.id === 'c1');
   if (c1) assert.equal(c1.late, all.late);
+});
+
+/* v6.61: مجالس أعمالها تحت مفاهيم بلا محفظة (council_id فقط) */
+function mkLoose() {
+  const s = mkStore({ councils: [{ id: 'cb', name_ar: 'بصيرة', sort_order: 4 }, { id: 'cr', name_ar: 'رواد', sort_order: 5 }, { id: 'ce', name_ar: 'فارغ', sort_order: 6 }] });
+  s.full.concepts.push({ id: 'kb', council_id: 'cb', name: 'مفهوم بصيرة' }, { id: 'kr', council_id: 'cr', name: 'مفهوم رواد' });
+  s.full.initiatives.push({ id: 'ib', parent_id: 'kb', name: 'مبادرة بصيرة' });
+  s.full.projects.push({ id: 'xb', parent_id: 'kb', name: 'مشروع بصيرة' }, { id: 'xr', parent_id: 'kr', name: 'مشروع رواد' });
+  s.full.project_phases.push({ item_id: 'xb', end_date: '2026-01-01', status: 'active' });
+  s.hierarchy = buildHierarchy(s.full, s.councils, {});
+  return s;
+}
+
+test('v6.61: مجلس بلا محافظ ظاهر بعدد أعماله ومتأخره، ويدخل في «كل المحافظ»', () => {
+  const m = scopeModel(mkLoose(), { today: T });
+  const ids = m.councils.map(c => c.id);
+  for (const id of ['c1', 'c2', 'c3', 'cb', 'cr', 'ce']) assert.ok(ids.includes(id), id);
+  const cb = m.councils.find(c => c.id === 'cb');
+  assert.equal(cb.pfCount, 0);
+  assert.equal(cb.works, 2);
+  assert.equal(cb.late, 1);
+  assert.equal(cb.loose.count, 2);
+  assert.equal(cb.empty, false);
+  assert.equal(cb.open, false);
+  assert.equal(m.councils.find(c => c.id === 'ce').empty, true);
+  assert.equal(m.allPortfolios.councils, 6);
+  assert.equal(m.allPortfolios.works, 8);
+  assert.equal(m.allPortfolios.late, 3);
+  const w = m.dataWarnings.filter(x => x.kind === 'empty').map(x => x.label).join(' ');
+  assert.ok(!w.includes('بصيرة') && !w.includes('رواد') && w.includes('فارغ'));
+  /* الترتيب: الأكثر تأخراً أولاً ثم sort_order */
+  assert.deepEqual(ids.slice(0, 2), ['c1', 'cb']);
+});
+
+test('v6.61: بحث المشاريع يشمل أعمال المجلس بلا محفظة', () => {
+  const m = scopeModel(mkLoose(), { today: T, query: 'رواد' });
+  assert.ok(m.projects.some(p => p.id === 'xr' && p.councilName === 'رواد'), JSON.stringify(m.projects));
+  assert.ok(m.councils.some(c => c.id === 'cr'));
+});
+
+test('v6.61: بلا تثبيت لا مثبّتات في النموذج', () => {
+  const m = scopeModel(mkStore(), { today: T, pinned: getPinned() });
+  assert.deepEqual(m.pinned, []);
 });

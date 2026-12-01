@@ -20,16 +20,29 @@ export const ORDER = ['late', 'at_risk', 'on_track', 'noplan'];
 /* group: 'line' | 'brand'. يعيد { kpi, councils:[{id,name,rows:[{pf,cells:Map}]}], cols, items } */
 export function boardModel(store, f, group = 'line', today = todayISO()) {
   const H = store.hierarchy;
-  const fOn = activeCount(f) > 0;
+  const fc = f.c.map(String);
+  const pfC = (pf) => String(pathOf(H.nodes, pf.key).find(x => x.level === 'council')?.id ?? '');
+  const fpf = f.pf.map(String).filter(id => { const n = H.nodes.get('portfolio:' + id); return !fc.length || (n && fc.includes(pfC(n))); });
+  const fSc = { ...f, c: [], pf: [] };
+  const fOn = activeCount(fSc) > 0;
   const brandName = new Map((store.brands || []).map(b => [String(b.id), b]));
   const items = [];
   for (const n of H.list) {
     if (n.level !== 'item' || n.hidden || !KINDS.has(n.kind)) continue;
-    if (fOn && !matchItem(store, H, n, f, today)) continue;
+    if (fOn && !matchItem(store, H, n, fSc, today)) continue;
     const p = pathOf(H.nodes, n.key);
-    const pf = p.find(x => x.level === 'portfolio');
-    if (!pf) continue;            /* بلا محفظة: خارج هذه الصفحة */
+    const ov = n.raw?.portfolio_override_id;
     const council = p.find(x => x.level === 'council') || null;
+    let pf = (ov != null && ov !== '') ? H.nodes.get('portfolio:' + ov) : null;
+    pf = pf || p.find(x => x.level === 'portfolio') || null;
+    if (!pf) {                    /* v6.61: بلا محفظة → صف «بلا محفظة · المجلس» */
+      if (fpf.length) continue;
+      const cid = council ? String(council.id) : '';
+      pf = { key: 'c:' + cid, id: 'c:' + cid, synthetic: true, councilId: cid, council, name: 'بلا محفظة · ' + (council?.name || 'بلا مجلس') };
+    }
+    const pcid = pf.synthetic ? pf.councilId : String(pathOf(H.nodes, pf.key).find(x => x.level === 'council')?.id ?? '');
+    if (fc.length && !fc.includes(pcid)) continue;
+    if (!pf.synthetic && fpf.length && !fpf.includes(String(pf.id))) continue;
     const bid = brandOf(n);
     const col = group === 'brand' ? (bid != null ? String(bid) : NONE) : (n.lineId != null ? String(n.lineId) : NONE);
     items.push({ node: n, pf, council, col, brandId: bid, health: healthOfItem(store, n.raw, today), hasPlan: !!n.planId });
@@ -47,13 +60,13 @@ export function boardModel(store, f, group = 'line', today = todayISO()) {
   }
   const cols = [...colMap.values()].sort((a, b) => (a.key === NONE) - (b.key === NONE) || b.n - a.n || a.name.localeCompare(b.name, 'ar'));
   /* الصفوف: كل محفظة في النطاق (ولو فارغة)، تحت مجلسها */
-  const pfNodes = H.list.filter(n => n.level === 'portfolio' && !n.hidden).filter(n => {
-    const cid = pathOf(H.nodes, n.key).find(x => x.level === 'council')?.id;
-    return (!f.c.length || f.c.includes(String(cid))) && (!f.pf.length || f.pf.includes(String(n.id)));
-  });
+  const pfNodes = H.list.filter(n => n.level === 'portfolio' && !n.hidden).filter(n =>
+    (!fc.length || fc.includes(pfC(n))) && (!fpf.length || fpf.includes(String(n.id))));
+  /* صفوف «بلا محفظة» (لها أعمال فقط) */
+  for (const it of items) if (it.pf.synthetic && !pfNodes.includes(it.pf) && !pfNodes.some(x => x.key === it.pf.key)) pfNodes.push(it.pf);
   const byCouncil = new Map();
   for (const pf of pfNodes) {
-    const c = pathOf(H.nodes, pf.key).find(x => x.level === 'council') || { id: '', name: 'بلا مجلس' };
+    const c = (pf.synthetic ? pf.council : pathOf(H.nodes, pf.key).find(x => x.level === 'council')) || { id: '', name: 'بلا مجلس' };
     if (!byCouncil.has(c.id)) byCouncil.set(c.id, { id: c.id, name: c.name, color: c.color || null, rows: [] });
     const cells = new Map();
     for (const it of items.filter(x => x.pf.key === pf.key)) {
@@ -106,44 +119,67 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
   const H = store.hierarchy;
   const pinSet = new Set(pinned.map(String));
   const until = addDays(today, DUE_DAYS);
-  /* كل المحافظ الظاهرة (رقائق المجالس تُبنى منها قبل فلتر المجلس) */
-  const all = H.list.filter(n => n.level === 'portfolio' && !n.hidden).map(pf => {
-    const c = pathOf(H.nodes, pf.key).find(x => x.level === 'council') || null;
-    return { pf, council: c };
-  });
+  const cOf = (key) => pathOf(H.nodes, key).find(x => x.level === 'council') || null;
+  /* كل المحافظ الظاهرة */
+  const all = H.list.filter(n => n.level === 'portfolio' && !n.hidden).map(pf => ({ pf, council: cOf(pf.key) }));
+  const pfCouncil = new Map(all.map(({ pf, council }) => [String(pf.id), council ? String(council.id) : '']));
+  /* v6.61: النطاق — محفظة من مجلس آخر غير المختار تُسقط */
+  const fc = f.c.map(String);
+  const fpf = f.pf.map(String).filter(id => !fc.length || fc.includes(pfCouncil.get(id) ?? ''));
+  const inC = (cid) => !fc.length || fc.includes(String(cid ?? ''));
+  /* رقائق المجالس: كل المجالس المقروءة مع عدد أعمالها (قبل فلتر المجلس) */
   const cMap = new Map();
-  for (const { council: c } of all) {
+  const cEntry = (c) => {
     const id = c ? String(c.id) : '';
-    if (!cMap.has(id)) cMap.set(id, { id, name: c?.name || 'بلا مجلس', color: c?.color || null, n: 0 });
-    cMap.get(id).n++;
-  }
+    if (!cMap.has(id)) cMap.set(id, { id, name: c?.name || c?.name_ar || 'بلا مجلس', color: c?.color || null, n: 0 });
+    return cMap.get(id);
+  };
+  for (const n of H.list) if (n.level === 'council' && !n.hidden) cEntry(n);
+  for (const { council } of all) cEntry(council);
+  const mkRow = (o) => ({ pinned: false, n: 0, withPlan: 0, coverage: null,
+    health: { late: 0, at_risk: 0, on_track: 0, noplan: 0 }, late: 0, due: 0, decisions: 0, updated: null, ...o });
   const q = String(f.q || '').trim();
-  const inScope = all.filter(({ pf, council }) =>
-    (!f.c.length || f.c.includes(String(council?.id))) && (!f.pf.length || f.pf.includes(String(pf.id))));
-  const rowOf = new Map(inScope.map(({ pf, council }) => [pf.key, {
+  const inScope = all.filter(({ pf, council }) => inC(council?.id) && (!fpf.length || fpf.includes(String(pf.id))));
+  const rowOf = new Map(inScope.map(({ pf, council }) => [pf.key, mkRow({
     id: String(pf.id), key: pf.key, name: pf.name, color: pf.color || pf.raw?.color || null,
     councilId: council ? String(council.id) : '', councilName: council?.name || 'بلا مجلس',
-    pinned: pinSet.has(String(pf.id)), n: 0, withPlan: 0, coverage: null,
-    health: { late: 0, at_risk: 0, on_track: 0, noplan: 0 }, late: 0, due: 0, decisions: 0,
-    updated: pf.raw?.updated_at || null
-  }]));
+    pinned: pinSet.has(String(pf.id)), updated: pf.raw?.updated_at || null,
+    href: '#portfolio?pf=' + encodeURIComponent(String(pf.id))
+  })]));
   const rowById = new Map([...rowOf.values()].map(r => [r.id, r]));
-  /* البحث (q) يطابق اسم المحفظة أو أحد عناصرها؛ بقية الفلاتر تحصر العناصر */
-  const fItems = { ...f, q: '' };
+  /* صف «بلا محفظة» لكل مجلس: أعمال تحت مفهوم بلا محفظة أو مباشرة تحت المجلس */
+  const looseRow = (c) => {
+    const cid = c ? String(c.id) : '';
+    const key = 'c:' + cid;
+    if (!rowOf.has(key)) rowOf.set(key, mkRow({ id: key, key, synthetic: true,
+      name: 'بلا محفظة · ' + (c?.name || 'بلا مجلس'), color: null, councilId: cid, councilName: c?.name || 'بلا مجلس',
+      href: cid ? '#tree?mode=big&f_c=' + encodeURIComponent(cid) : '#tree?mode=big' }));
+    return rowOf.get(key);
+  };
+  /* البحث (q) يطابق اسم المحفظة أو أحد عناصرها؛ بقية الفلاتر تحصر العناصر (النطاق يُطبَّق هنا لا في matchItem) */
+  const fItems = { ...f, q: '', c: [], pf: [] };
   const fiOn = activeCount(fItems) > 0;
   const hit = new Set();
   const norm = (s) => String(s || '').toLowerCase();
   for (const n of H.list) {
     if (n.level !== 'item' || n.hidden || !KINDS.has(n.kind)) continue;
-    /* v6.61: العضوية بالمحفظة الفعلية (portfolio_override_id أولاً) كبيت المحفظة، وإلا مسار الشجرة */
-    const ov = n.raw?.portfolio_override_id;
-    const pfn = pathOf(H.nodes, n.key).find(x => x.level === 'portfolio');
-    const r = (ov != null && ov !== '') ? rowById.get(String(ov)) : (pfn && rowOf.get(pfn.key));
-    if (!r) continue;
-    if (fiOn && !matchItem(store, H, n, fItems, today)) continue;
-    if (q && norm(n.name).includes(norm(q))) hit.add(r.key);
     const raw = n.raw || {};
     if (DONE.has(String(raw.status || '').toLowerCase())) continue;
+    if (fiOn && !matchItem(store, H, n, fItems, today)) continue;
+    /* v6.61: العضوية بالمحفظة الفعلية (portfolio_override_id أولاً) كبيت المحفظة، وإلا مسار الشجرة */
+    const ov = raw.portfolio_override_id;
+    const path = pathOf(H.nodes, n.key);
+    const pfn = path.find(x => x.level === 'portfolio');
+    const pfId = (ov != null && ov !== '') ? String(ov) : (pfn ? String(pfn.id) : null);
+    const council = path.find(x => x.level === 'council') || null;
+    const cid = pfId != null && pfCouncil.has(pfId) ? pfCouncil.get(pfId) : (council ? String(council.id) : '');
+    cEntry(cid === (council ? String(council.id) : '') ? council : H.nodes.get('council:' + cid) || { id: cid }).n++;
+    if (!inC(cid)) continue;
+    let r;
+    if (pfId != null && pfCouncil.has(pfId)) r = rowById.get(pfId);
+    else { if (fpf.length) continue; r = looseRow(cid === (council ? String(council.id) : '') ? council : H.nodes.get('council:' + cid)); }
+    if (!r) continue;
+    if (q && norm(n.name).includes(norm(q))) hit.add(r.key);
     const h = healthOfItem(store, raw, today);
     r.n++; r.health[h]++;
     if (n.planId || raw.planner_project_id) r.withPlan++;
@@ -155,11 +191,12 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
   for (const r of rows) { r.late = r.health.late; r.coverage = r.n ? Math.round(100 * r.withPlan / r.n) : null; }
   if (q) rows = rows.filter(r => hit.has(r.key) || norm(r.name).includes(norm(q)) || norm(r.councilName).includes(norm(q)));
   if (f.b.length || f.e.length || f.k.length || f.s.length) rows = rows.filter(r => r.n > 0);   /* فلاتر العناصر تُخفي المحافظ الخالية */
-  rows.sort((a, b) => (b.pinned - a.pinned) || worstFirst(a, b));
+  /* صفوف «بلا محفظة» آخر مجلسها؛ ثم المثبّتة */
+  rows.sort((a, b) => (!!a.synthetic - !!b.synthetic) || (b.pinned - a.pinned) || worstFirst(a, b));
   const sum = (k) => rows.reduce((a, r) => a + (typeof k === 'function' ? k(r) : r[k]), 0);
   const n = sum('n'), wp = sum('withPlan');
   const total = {
-    portfolios: rows.length, n, late: sum(r => r.health.late), at_risk: sum(r => r.health.at_risk),
+    portfolios: rows.filter(r => !r.synthetic).length, loose: rows.filter(r => r.synthetic).length, n, late: sum(r => r.health.late), at_risk: sum(r => r.health.at_risk),
     on_track: sum(r => r.health.on_track), noplan: sum(r => r.health.noplan),
     coverage: n ? Math.round(100 * wp / n) : null, due: sum('due'), decisions: sum('decisions')
   };
@@ -172,6 +209,6 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
     }
     groups = [...g.values()];
   }
-  const councils = [...cMap.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'ar'));
-  return { rows, groups, total, councils };
+  const councils = [...cMap.values()].filter(c => c.id).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'ar'));
+  return { rows, groups, total, councils, scope: { c: fc, pf: fpf } };
 }

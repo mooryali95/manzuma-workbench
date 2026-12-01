@@ -11,12 +11,12 @@
  * يعمل في الوضعين: المسطّح وغيره (المحفظة تُقرأ من السلسلة الظاهرة pathOf في الحالتين).
  */
 
-import { todayISO, LEVEL } from '../tasks-model.js';
+import { todayISO, LEVEL, pathOf } from '../tasks-model.js';
 import { HEALTH_LABEL } from '../health-model.js';
 import { boardModel, cellTone, rowsModel, NONE, ORDER, DUE_DAYS } from '../board-model.js';
 import { getPinned } from '../scope-model.js';
 import { count } from '../ar.js';
-import { parseScoped, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar } from '../filters.js';
+import { parseScoped, rememberScope, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar } from '../filters.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
 import { dualDate } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -51,7 +51,7 @@ export function renderBoard(root, store, router, params = {}) {
   const kpiHtml = `<div class="bd-agg">${healthBar(t, t.n, 'big')}
     <div class="bd-legend">${ORDER.map(h => `<span><i class="bd-dot ${h}"></i>${HEALTH_LABEL[h]} <b class="tnum">${t[h]}</b></span>`).join('')}</div></div>
   <div class="bd-kpis">
-    <div class="bd-kpi"><b class="tnum">${t.portfolios}</b><span>المحافظ</span><small>${count(t.n, 'work')} قيد التنفيذ</small></div>
+    <div class="bd-kpi"><b class="tnum">${t.portfolios}</b><span>المحافظ</span><small>${count(t.n, 'work')} قيد التنفيذ${t.loose ? ` · ${t.loose} بلا محفظة` : ''}</small></div>
     <div class="bd-kpi late"><b class="tnum">${t.late}</b><span>${HEALTH_LABEL.late}</span></div>
     <div class="bd-kpi"><b class="tnum">${t.coverage == null ? '—' : t.coverage + '٪'}</b><span>التغطية</span><small>بخطة في المخطِّط</small></div>
     <div class="bd-kpi"><b class="tnum">${t.due}</b><span>مستحق خلال ${DUE_DAYS} يوماً</span></div>
@@ -60,7 +60,7 @@ export function renderBoard(root, store, router, params = {}) {
 
   /* رقائق المجالس: اختيار واحد يضبط f_c */
   const selC = f.c.length === 1 ? f.c[0] : null;
-  const chips = R.councils.length > 1 || selC ? `<div class="bd-chiprow" role="group" aria-label="المجلس">
+  const chips = R.councils.length || selC ? `<div class="bd-chiprow" role="group" aria-label="المجلس">
     <button type="button" class="bd-cchip${!f.c.length ? ' on' : ''}" data-c="" aria-pressed="${!f.c.length}">الكل</button>
     ${R.councils.filter(c => c.id).map(c => `<button type="button" class="bd-cchip${selC === c.id ? ' on' : ''}" data-c="${attr(c.id)}" aria-pressed="${selC === c.id}">${c.color ? `<i class="bd-dot" style="background:${attr(c.color)}"></i>` : ''}${esc(c.name)} <small class="tnum">${c.n}</small></button>`).join('')}
   </div>` : '';
@@ -77,7 +77,7 @@ export function renderBoard(root, store, router, params = {}) {
   if (view === 'matrix') body = matrixHtml(store, f, params, today);
   else if (!R.rows.length) body = `<div class="bd-empty"><p>لا محافظ ${activeCount(f) ? 'تطابق الفلاتر' : 'ظاهرة في هذا النطاق'}.</p><small>غيّر المجلس أو امسح البحث.</small></div>`;
   else {
-    const rowHtml = (r) => `<a class="bd-row" role="listitem" href="#portfolio?pf=${attr(encodeURIComponent(r.id))}">
+    const rowHtml = (r) => `<a class="bd-row${r.synthetic ? ' loose' : ''}" role="listitem" href="${attr(r.href)}"${r.synthetic ? ' title="أعمال تحت المجلس أو مفهوم بلا محفظة — تُفتح في الشجرة الكبرى"' : ''}>
       <span class="bd-r-name">${r.pinned ? '<span class="bd-star" aria-label="مثبّتة">★</span>' : ''}<i class="bd-dot" style="${r.color ? `background:${attr(r.color)}` : ''}"></i><b>${esc(r.name)}</b>${gc ? '' : `<small>${esc(r.councilName)}</small>`}</span>
       <span class="bd-r-health">${healthBar(r.health, r.n)}<small class="tnum">${r.n}</small></span>
       <span class="bd-r-late tnum${r.late ? ' on' : ''}" title="${HEALTH_LABEL.late}"><em>${HEALTH_LABEL.late}</em>${r.late}</span>
@@ -108,7 +108,12 @@ export function renderBoard(root, store, router, params = {}) {
   bindFilterBar(root, f, (nf) => nav(nf));
   root.querySelectorAll('.bd-cchip').forEach(b => b.addEventListener('click', () => {
     const c = b.dataset.c;
-    nav({ ...f, c: c && selC !== c ? [c] : [], pf: [] });
+    const nc = c && selC !== c ? [c] : [];
+    /* «الكل» يمحو النطاق المحفوظ كي لا يُستعاد؛ والمحفظة من مجلس آخر تُسقط */
+    const pfIn = (id) => { const n = store.hierarchy.nodes.get('portfolio:' + id); return n && pathOf(store.hierarchy.nodes, n.key).some(x => x.level === 'council' && nc.includes(String(x.id))); };
+    const nf = { ...f, c: nc, pf: nc.length ? f.pf.filter(pfIn) : [] };
+    rememberScope(nf);
+    nav(nf);
   }));
   root.querySelectorAll('.bd-views .bd-g').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.v !== view) nav(f, { v: b.dataset.v === 'matrix' ? 'matrix' : '', cell: '' });
@@ -139,7 +144,7 @@ function matrixHtml(store, f, params, today) {
   const rows = M.councils.map(cg => `
     <tr class="bd-council"><th colspan="${M.cols.length + 2}" scope="rowgroup">${esc(cg.name)}</th></tr>
     ${cg.rows.map(r => `<tr>
-      <th scope="row"><a href="#portfolio?pf=${attr(encodeURIComponent(r.pf.id))}">${esc(r.pf.name)}</a></th>
+      <th scope="row"${r.pf.synthetic ? ' class="bd-loose"' : ''}><a href="${r.pf.synthetic ? attr('#tree?mode=big' + (r.pf.councilId ? '&f_c=' + encodeURIComponent(r.pf.councilId) : '')) : '#portfolio?pf=' + attr(encodeURIComponent(r.pf.id))}">${esc(r.pf.name)}</a></th>
       ${M.cols.map(c => {
         const cell = r.cells.get(c.key);
         if (!cell) return '<td class="bd-cell empty">·</td>';

@@ -9,7 +9,6 @@
 
 import { pathOf } from './tasks-model.js';
 import { healthOfItem } from './health-model.js';
-import { growthPortfolio } from './nav-model.js';
 import { normalizeAr } from './tasks-match.js';
 import { riyadhToday } from './dates.js';
 
@@ -52,7 +51,7 @@ export function rankMatch(name, q) {
 }
 
 export function scopeModel(store, { pinned = [], recent = [], query = '', currentPf = null, currentCouncil = null, access = null, today = riyadhToday() } = {}) {
-  const empty = { allPortfolios: { count: 0, late: 0 }, pinned: [], recent: [], councils: [], projects: [], dataWarnings: [] };
+  const empty = { allPortfolios: { count: 0, councils: 0, works: 0, late: 0 }, pinned: [], recent: [], councils: [], projects: [], dataWarnings: [] };
   if (access && typeof access.canSee === 'function' && !access.canSee('portfolios')) return empty;
   const H = store?.hierarchy;
   if (!H) return empty;
@@ -81,30 +80,40 @@ export function scopeModel(store, { pinned = [], recent = [], query = '', curren
     });
   }
 
-  /* العناصر: الصحة مجمّعة لكل محفظة، والمشاريع للبحث */
+  /* v6.61: عضوية المجلس من المفاهيم والعناصر أيضاً، لا من المحافظ وحدها
+     (أعمال مجالس كثيرة تحت مفاهيم لها council_id بلا portfolio_id) */
+  const cStat = new Map();
+  const statOf = (cid) => {
+    if (!cStat.has(cid)) cStat.set(cid, { nodes: 0, works: 0, late: 0, loose: { count: 0, late: 0, active: 0, health: { late: 0, at_risk: 0, on_track: 0, noplan: 0 } } });
+    return cStat.get(cid);
+  };
   const projects = [];
   for (const n of H.list || []) {
-    if (n.level !== 'item' || n.hidden || !KINDS.has(n.kind)) continue;
+    if (n.hidden || n.level === 'council' || n.level === 'portfolio') continue;
     const p = pathOf(H.nodes, n.key);
+    const cn = p.find(x => x.level === 'council');
+    const cid = cn ? String(cn.id) : null;
+    const allowed = cid ? councilById.has(cid) : !(access && typeof access.canCouncil === 'function');
+    if (cid && allowed) statOf(cid).nodes++;
+    if (n.level !== 'item' || !KINDS.has(n.kind)) continue;
     const pfn = p.find(x => x.level === 'portfolio');
     const row = pfn && pfRows.get(String(pfn.id));
     let h = null;
-    if (row) {
+    if (row || (!pfn && allowed)) {
       h = healthOfItem(store, n.raw || {}, today);
-      row.health[h] = (row.health[h] || 0) + 1;
-      if (!DONE.has(String(n.raw?.status || '').toLowerCase())) row.active++;
+      const active = !DONE.has(String(n.raw?.status || '').toLowerCase());
+      if (row) { row.health[h] = (row.health[h] || 0) + 1; if (active) row.active++; }
+      if (cid && allowed) {
+        const st = statOf(cid);
+        st.works++;
+        if (h === 'late') st.late++;
+        if (!row) { st.loose.count++; st.loose.health[h] = (st.loose.health[h] || 0) + 1; if (h === 'late') st.loose.late++; if (active) st.loose.active++; }
+      }
     }
     if (q && matches(n.name, q)) {
       /* v6.60: عنصر بلا محفظة يظهر في البحث إن كان مجلسه مسموحاً */
-      let councilName = row?.councilName || '';
-      if (!row) {
-        if (pfn) continue;
-        const cn = p.find(x => x.level === 'council');
-        const cid = cn ? String(cn.id) : null;
-        if (cid ? !councilById.has(cid) : (access && typeof access.canCouncil === 'function')) continue;
-        councilName = cid ? (councilById.get(cid)?.name_ar || cn.name || '') : '';
-        h = healthOfItem(store, n.raw || {}, today);
-      }
+      if (!row && (pfn || !allowed)) continue;
+      const councilName = row?.councilName || (cid ? (councilById.get(cid)?.name_ar || cn.name || '') : '');
       projects.push({ id: String(n.id), name: n.name, pfName: row?.name || '', councilName, health: h, rank: rankMatch(n.name, q) });
     }
   }
@@ -125,28 +134,35 @@ export function scopeModel(store, { pinned = [], recent = [], query = '', curren
   /* تنبيهات البيانات (المالك فقط): الفارغ والمكرر بالاسم المطبَّع */
   const dataWarnings = [];
   const seen = new Map();
-  const hiddenCouncils = new Set();
   for (const c of councilRows) {
     const k = dupKey(c.name_ar);
-    const has = (byCouncil.get(String(c.id)) || []).length > 0;
-    if (!has) { hiddenCouncils.add(String(c.id)); dataWarnings.push({ kind: 'empty', label: `مجلس فارغ: ${c.name_ar || c.id}` }); }
+    const st = cStat.get(String(c.id));
+    const has = (byCouncil.get(String(c.id)) || []).length > 0 || (st && st.nodes > 0);
+    if (!has) dataWarnings.push({ kind: 'empty', label: `مجلس فارغ: ${c.name_ar || c.id}` });
     if (seen.has(k)) dataWarnings.push({ kind: 'duplicate', label: `مجلس مكرر: ${c.name_ar || c.id} ≈ ${seen.get(k).name_ar || seen.get(k).id}` });
     else seen.set(k, c);
   }
 
+  /* v6.61: كل مجلس مسموح يظهر، ولو بلا محافظ أو فارغاً (التكرار يُنبَّه عليه ولا يُخفى) */
   const councilMatch = (c) => matches(c.name_ar, q);
-  const councils = councilRows.filter(c => !hiddenCouncils.has(String(c.id))).map(c => {
+  const councils = councilRows.map(c => {
     let pfs = (byCouncil.get(String(c.id)) || []).slice().sort(worst);
-    /* v6.60: عدد المتأخر من كل محافظ المجلس، لا من نتائج البحث فقط */
-    const late = pfs.reduce((s, r) => s + r.late, 0);
+    const st = cStat.get(String(c.id)) || statOf(String(c.id));
+    const pfCount = pfs.length;
+    /* v6.60: عدد المتأخر من كل أعمال المجلس، لا من نتائج البحث فقط */
+    const late = pfs.reduce((s, r) => s + r.late, 0) + st.loose.late;
     if (q && !councilMatch(c)) pfs = pfs.filter(r => matches(r.name, q));
-    const open = !!q || late > 0 || String(c.id) === String(currentCouncil ?? '') || pfs.some(r => r.current);
-    return { id: String(c.id), name: c.name_ar || '', icon: c.icon || null, color: c.color || null, open, late, portfolios: pfs, so: c.sort_order ?? 0 };
-  }).sort((a, b) => b.late - a.late || a.so - b.so).filter(c => !q || c.portfolios.length || councilMatch(c));
+    const open = pfCount > 0 && (!!q || late > 0 || String(c.id) === String(currentCouncil ?? '') || pfs.some(r => r.current));
+    return { id: String(c.id), name: c.name_ar || '', icon: c.icon || null, color: c.color || null, open, late,
+      portfolios: pfs, pfCount, works: st.works, loose: st.loose, empty: !pfCount && !st.nodes,
+      current: String(c.id) === String(currentCouncil ?? ''), so: c.sort_order ?? 0 };
+  }).sort((a, b) => b.late - a.late || a.so - b.so).filter(c => !q || c.portfolios.length || matches(c.name, q));
 
   const pick = (ids) => ids.map(id => pfRows.get(String(id))).filter(Boolean).filter(r => !q || matches(r.name, q));
   return {
-    allPortfolios: { count: all.length, late: all.reduce((s, r) => s + r.late, 0) },
+    allPortfolios: { count: all.length, councils: councils.length,
+      works: [...cStat.values()].reduce((s, x) => s + x.works, 0),
+      late: all.reduce((s, r) => s + r.late, 0) + [...cStat.values()].reduce((s, x) => s + x.loose.late, 0) },
     pinned: pick(pinned),
     recent: pick(recent.filter(id => !pinSet.has(String(id)))),
     councils,
@@ -163,12 +179,9 @@ function readList(key) {
 }
 function writeList(key, list) { try { storage()?.setItem(key, JSON.stringify(list)); } catch {} }
 
-/* المثبّتة: إن لم يُحفظ شيء فـ«محفظة النمو» للمالك */
-export function getPinned({ portfolios = [], access = null } = {}) {
-  const v = readList(PIN_KEY);
-  if (v) return v.slice(0, MAX_PINS);
-  const g = isOwner(access) ? growthPortfolio(portfolios) : null;
-  return g ? [String(g.id)] : [];
+/* v6.61: المثبّتة ما ثبّته المستخدم صراحة فقط (لا تثبيت افتراضي)، فيختفي القسم حين يكون فارغاً */
+export function getPinned() {
+  return (readList(PIN_KEY) || []).slice(0, MAX_PINS);
 }
 export function togglePin(pfId, opts = {}) {
   const id = String(pfId);

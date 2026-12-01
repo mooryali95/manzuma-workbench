@@ -111,3 +111,9 @@
   .bd-row em{display:block}
   .bd-ghead{border-radius:8px}
 }
+
+/* v6.61: صف «بلا محفظة · المجلس» — أعمال المجلس خارج أي محفظة */
+.bd-row.loose{background:var(--softest); color:var(--ink-3)}
+.bd-row.loose b{font-weight:500; font-style:italic}
+.bd-row.loose .bd-dot{background:transparent; border:1px dashed var(--line-strong)}
+.bd-matrix th.bd-loose a{color:var(--ink-3); font-style:italic}

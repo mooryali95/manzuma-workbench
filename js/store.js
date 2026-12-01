@@ -356,12 +356,13 @@ export class Store {
   get hierarchy() { return this._hier ??= buildHierarchy(this.full, this.councils, { flat: this.flat }); }
 
   /* ─── v6.56 «التسطيح» ───────────────────────────────────────────
-     مفتاح واحد لكل المجالس (wb_settings.flat_portfolio)، مطفأ افتراضياً،
+     مفتاح واحد لكل المجالس (wb_settings.flat_portfolio)، مُفعَّل افتراضياً متى طُبّق الترحيل
+     (لا يُطفئه إلا false صريح)،
      ولا يعمل إلا بعد ترحيل v6_56_flat_portfolio.sql (features.flatPortfolio). */
   get flatAvailable() { return !!this.full?.features?.flatPortfolio; }
   get flat() {
     const v = this.full?.settings?.flat_portfolio;
-    return this.flatAvailable && (v === true || v === 'true');
+    return this.flatAvailable && v !== false && v !== 'false';
   }
   async setFlat(on) {
     if (this.auth && !this.auth.isOwner) throw new Error('تفعيل التسطيح للمالك وحده');

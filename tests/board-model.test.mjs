@@ -95,3 +95,41 @@ _t('dueDateOf: آخر نهاية مرحلة لا أقربها', () => {
   _a.equal(_dd(store, { id: 1 }, '2026-12-01'), '2027-06-01');
   _a.equal(_dd(store, { id: 2 }, '2026-12-01'), null);
 });
+
+/* v6.61: مجالس بلا محافظ (أعمالها تحت مفهوم بلا محفظة) تظهر تحت «الكل» */
+function mkLoose() {
+  const s = mkStore();
+  const councils = [...s.councils, { id: 'c3', name_ar: 'بصيرة', sort_order: 3 }, { id: 'c4', name_ar: 'رواد', sort_order: 4 }];
+  const full = { ...s.full, councils,
+    concepts: [...s.full.concepts, { id: 'kb', council_id: 'c3', name: 'ب' }, { id: 'kr', council_id: 'c4', name: 'ر' }],
+    initiatives: [{ id: 'i3', parent_id: 'kb', name: 'مبادرة بصيرة' }],
+    projects: [...s.full.projects, { id: 'y3', parent_id: 'kb', name: 'مشروع بصيرة' }, { id: 'y4', parent_id: 'kr', name: 'مشروع رواد' }],
+    project_phases: [...s.full.project_phases, { item_id: 'y4', end_date: '2026-01-01', status: 'active' }] };
+  return { full, councils, hierarchy: buildHierarchy(full, councils, {}) };
+}
+test('«الكل»: كل المجالس وأعمالها خارج المحافظ في صفوف «بلا محفظة»', () => {
+  const R = rowsModel(mkLoose(), F(), { today: T });
+  const loose = R.rows.filter(r => r.synthetic);
+  assert.deepEqual(loose.map(r => r.councilId).sort(), ['c3', 'c4']);
+  assert.ok(loose.every(r => r.href.startsWith('#tree?mode=big&f_c=')));
+  assert.equal(R.rows.find(r => r.id === 'c:c3').n, 2);
+  assert.equal(R.total.n, 7);                       /* 4 في محافظ + 3 بلا محفظة */
+  assert.equal(R.total.portfolios, 4);
+  assert.ok(R.total.late >= 3);                      /* x1,x2 + y4 */
+  assert.deepEqual(R.councils.map(c => c.id).sort(), ['c1', 'c2', 'c3', 'c4']);
+  assert.equal(R.councils.find(c => c.id === 'c3').n, 2);
+  const M = boardModel(mkLoose(), F(), 'line', T);
+  assert.equal(M.kpi.active, 8);                    /* المصفوفة تعدّ المنتهي كما كانت */
+  assert.ok(M.councils.some(c => c.rows.some(r => r.pf.synthetic && r.total === 2)));
+});
+test('f_c يحصر كل رقم في المجلس، والمحفظة الأجنبية تُسقط', () => {
+  const R = rowsModel(mkLoose(), F({ f_c: 'c3' }), { today: T });
+  assert.deepEqual(R.rows.map(r => r.id), ['c:c3']);
+  assert.equal(R.total.n, 2); assert.equal(R.total.late, 0); assert.equal(R.total.portfolios, 0);
+  const R2 = rowsModel(mkLoose(), F({ f_c: 'c2', f_pf: 'pg' }), { today: T });
+  assert.deepEqual(R2.scope.pf, []);
+  assert.ok(R2.rows.every(r => r.councilId === 'c2'));
+  assert.equal(R2.total.n, 1);
+  const M = boardModel(mkLoose(), F({ f_c: 'c4' }), 'line', T);
+  assert.equal(M.kpi.active, 1); assert.equal(M.kpi.late, 1);
+});

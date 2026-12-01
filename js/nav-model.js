@@ -39,7 +39,7 @@ export const hubHref = (_last = '', access = null) => (!access || access.canSee(
    owner: للمالك وحده (صحة البيانات) */
 const STRUCT = ['tree', 'portfolios'];
 export const MORE = [
-  { key: 'structure',  icon: 'structure', label: 'الهيكل',    hint: 'المفاهيم والمنتجات والأعمال', flatHint: 'المحافظ والخطوط والأعمال', anyGate: STRUCT },
+  { key: 'structure',  icon: 'structure', label: 'الهيكل',    hint: 'المحافظ والأعمال، والخطوط والبراندات وسوماً', flatHint: 'المحافظ والخطوط والأعمال', anyGate: STRUCT },
   { key: 'map',        icon: 'map', label: 'الخريطة',        hint: 'أين يقع كل عنصر وفروعه', anyGate: STRUCT },
   { key: 'brands',     icon: 'brands', label: 'البراندات',  hint: 'المنتجات المختارة براندات، وخططها', flatHint: 'البراندات وخططها' },
   { key: 'matrix',     icon: 'matrix', label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد', flatHint: 'الخطوط والبراندات في جدول واحد' },
