@@ -129,16 +129,16 @@
   position:relative;
   font-family:inherit;
 }
-.card-ind:hover{ border-color:#7F77DD; transform:translateY(-1px); }
+.card-ind:hover{ border-color:var(--c1-line); transform:translateY(-1px); }
 .card-ind:active{ cursor:grabbing; }
-.card-ind svg{ width:11px; height:11px; flex-shrink:0; color:#7F77DD; }
+.card-ind svg{ width:11px; height:11px; flex-shrink:0; color:var(--c1-line); }
 .card-ind .sector{
   font-size:var(--fs-2xs); opacity:.65;
   padding-right:4px; margin-right:4px;
   border-right:1px solid rgba(127,119,221,0.3);
 }
 .card-ind .usage-badge{
-  background:#7F77DD; color:#fff;
+  background:var(--c1-line); color:#fff;
   font-size:var(--fs-2xs); font-weight:700;
   padding:1px 5px; border-radius:var(--r-pill);
   margin-right:4px;
@@ -209,7 +209,7 @@
 }
 
 /* Kind indicators */
-.card-item[data-kind="concept"]    { border-top-color:#7F77DD; }
+.card-item[data-kind="concept"]    { border-top-color:var(--c1-line); }
 .card-item[data-kind="product"]    { border-top-color:#1D9E75; }
 .card-item[data-kind="initiative"] { border-top-color:#EF9F27; border-top-style:dashed; }
 .card-item[data-kind="project"]    { border-top-color:#378ADD; }
@@ -373,7 +373,7 @@
 }
 .cu-stat .v{ font-size:var(--fs-xl); font-weight:800; color:var(--ink-1); }
 .cu-stat .l{ font-size:var(--fs-2xs); color:var(--ink-3); margin-top:2px; }
-.cu-stat.is-open .v{ color:var(--info, #2A5B9E); }
+.cu-stat.is-open .v{ color:var(--info); }
 .cu-stat.is-prog .v{ color:var(--warn); }
 .cu-stat.is-late .v{ color:var(--danger); }
 .cu-stat.is-done .v{ color:var(--good); }
@@ -386,7 +386,7 @@
   padding:40px 16px;
 }
 .auth-card{
-  width:100%; max-width:380px; background:var(--paper, #FFFDF8);
+  width:100%; max-width:380px; background:var(--paper);
   border:1px solid var(--line); border-radius:var(--r-lg);
   padding:34px 30px; text-align:center;
   box-shadow:var(--shadow-2);
@@ -1011,10 +1011,10 @@ body.dd-picking [data-drop-ready="true"]{
 .br-kpi span{ font-size:11px; color:var(--ink-3); }
 .br-kpi.good b{ color:var(--good); }
 .br-kpi.late b{ color:var(--danger); }
-.br-kpi.decision b{ color:#5B4BB8; }
+.br-kpi.decision b{ color:var(--decision); }
 .br-sec{ margin:0 0 14px; border-inline-start:3px solid var(--line-strong); padding-inline-start:12px; }
 .br-sec.late{ border-color:var(--danger); }
-.br-sec.decision{ border-color:#5B4BB8; }
+.br-sec.decision{ border-color:var(--decision); }
 .br-sec.good{ border-color:var(--good); }
 .br-sec h4{ margin:0 0 6px; font-size:var(--fs-sm); color:var(--ink-1); display:flex; gap:6px; align-items:center; }
 .br-sec h4 span{ font-size:var(--fs-xs); color:var(--ink-3); font-weight:500; }
@@ -1133,19 +1133,19 @@ body.dd-picking [data-drop-ready="true"]{
 .st-works{ margin:6px 0 0; padding-inline-start:18px; }
 .st-tools{ display:flex; gap:8px; }
 .st-q{ flex:1; min-height:36px; }
-.st-ok{ font-weight:600; color:var(--success, #2f7d4f); }
+.st-ok{ font-weight:600; color:var(--success); }
 /* الشجرة: المنتج ثم أعماله تحته */
 .oc-item.oc-product .oc-item-name{ font-weight:600; }
 .oc-item.oc-child{ padding-inline-start:22px; position:relative; }
 .oc-item.oc-child::before{ content:''; position:absolute; inset-inline-start:10px; top:0; bottom:50%; width:8px; border-inline-start:1px solid var(--line); border-bottom:1px solid var(--line); }
-.oc-sep{ font-size:11px; color:var(--warn-ink, #8a5a00); padding:6px 4px 2px; border-top:1px dashed var(--line); margin-top:4px; }
+.oc-sep{ font-size:11px; color:var(--warn-ink); padding:6px 4px 2px; border-top:1px dashed var(--line); margin-top:4px; }
 .oc-client{ color:var(--ink-3); }
-.oc-client.contracted{ color:var(--success, #2f7d4f); }
+.oc-client.contracted{ color:var(--success); }
 
 /* ─── v6.30: حال المزامنة مع المخطِّط ─── */
 .plan-sync{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:space-between;
   font-size:var(--fs-sm); color:var(--ink-3); padding:0 0 8px; margin-bottom:8px; border-bottom:1px dashed var(--line); }
-.plan-sync.stale .ps-note{ color:var(--warn-ink, #8a5a00); }
+.plan-sync.stale .ps-note{ color:var(--warn-ink); }
 .plan-sync.bad .ps-note{ color:var(--danger); }
 
 /* ─── v6.31: المخطط مقابل الفعلي وخط الأساس ─── */
@@ -1155,21 +1155,21 @@ body.dd-picking [data-drop-ready="true"]{
 .cv-grid{ stroke:var(--line); stroke-width:1; }
 .cv-ax{ fill:var(--ink-3); font-size:11px; font-family:inherit; }
 .cv-plan{ fill:none; stroke:var(--ink-3); stroke-width:2; stroke-dasharray:5 4; vector-effect:non-scaling-stroke; }
-.cv-act{ fill:none; stroke:var(--gold-icon, #b8862b); stroke-width:3; vector-effect:non-scaling-stroke; }
-.cv-dot{ fill:var(--gold-icon, #b8862b); }
+.cv-act{ fill:none; stroke:var(--gold-icon); stroke-width:3; vector-effect:non-scaling-stroke; }
+.cv-dot{ fill:var(--gold-icon); }
 .cv-today{ stroke:var(--danger); stroke-width:1; stroke-dasharray:2 3; }
 .ps-legend{ display:flex; gap:14px; font-size:var(--fs-sm); color:var(--ink-3); margin-top:4px; }
 .ps-legend i{ display:inline-block; width:16px; height:0; vertical-align:middle; margin-inline-end:4px; border-top:2px dashed var(--ink-3); }
-.ps-legend .lg-act{ border-top:3px solid var(--gold-icon, #b8862b); }
+.ps-legend .lg-act{ border-top:3px solid var(--gold-icon); }
 .ps-legend .lg-today{ border-top:1px dashed var(--danger); }
 .ps-base{ display:flex; flex-wrap:wrap; gap:6px 12px; align-items:center; margin-top:10px; padding:10px 12px; border:1px solid var(--line); border-radius:var(--r-md); }
 .ps-base.is-bad b{ color:var(--danger); }
 .ps-base .btn{ margin-inline-start:auto; }
-.ps-flag.is-good{ color:var(--success, #2f7d4f); }
+.ps-flag.is-good{ color:var(--success); }
 /* v6.31: الإنجاز المجمّع في الشجرة الكبرى */
 .bt-pct{ display:inline-flex; align-items:center; gap:6px; font-size:11px; color:var(--ink-2); margin-inline-end:6px; }
 .bt-pbar{ width:46px; height:5px; border-radius:3px; background:var(--line); overflow:hidden; display:inline-block; }
-.bt-pbar i{ display:block; height:100%; background:var(--gold-icon, #b8862b); }
+.bt-pbar i{ display:block; height:100%; background:var(--gold-icon); }
 
 /* ─── v6.32: شريط «دون اتصال» ─── */
 .offline-bar{ position:sticky; top:0; z-index:60; display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px;

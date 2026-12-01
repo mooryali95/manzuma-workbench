@@ -10,7 +10,7 @@
  */
 
 import { LEVEL, pathOf, isUnder, taskKey } from '../tasks-model.js';
-import { parseFilters, serializeFilters, activeCount, matchItem, itemStatus, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
+import { parseFilters, parseScoped, serializeFilters, activeCount, matchItem, itemStatus, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { productTail, CLIENT_STATUS, rollupProgress } from '../hierarchy-model.js';
 
@@ -31,7 +31,7 @@ const ST = { late: { cls: 'late', t: 'متأخر' }, plan: { cls: 'plan', t: 'ب
 
 export function renderBigTree(root, store, router, params = {}) {
   const H = store.hierarchy;
-  const f = parseFilters(params);
+  const f = parseScoped(params);
   const hb = params.hb || '';
   const fkey = JSON.stringify([f, hb]);
   if (fkey !== lastKey) { closedByUser.clear(); lastKey = fkey; }   /* فلتر جديد: افتح طرق نتائجه */

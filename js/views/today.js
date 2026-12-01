@@ -14,13 +14,14 @@ import { openBrief } from '../components/brief.js';
 import { taskKey, pathOf, nodeLabel, todayISO } from '../tasks-model.js';
 import { toastFail } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { dualDate } from '../dates.js';
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch { return false; } };
 const markWelcome = () => { try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* التخزين محجوب: يظهر التعريف مجدداً فقط */ } };
 
 function dateLine(now = Date.now()) {
-  return new Date(now).toLocaleDateString('ar-SA', { weekday: 'long', day: 'numeric', month: 'long' });
+  return dualDate(new Date(now), { weekday: true, year: false });
 }
 
 function lateBy(d) {

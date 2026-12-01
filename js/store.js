@@ -14,7 +14,7 @@ import { planToPhases, todayIso } from './plan-phases.js';
 import { migrate } from './schema.js';
 import { toastSuccess } from './components/toast.js';
 import { APP } from '../config.js';
-import { buildHierarchy } from './tasks-model.js';
+import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf } from './trash-model.js';
 
@@ -183,6 +183,16 @@ export class Store {
   }
   get currentCouncil() {
     return this.councils.find(c => c.id === this.councilId) || this.councils[0];
+  }
+  /* v6.54: مجلس أي عنصر (منتج/مبادرة/مشروع) أو مفهوم من الهرم الكامل، مستقلاً عن المجلس الحالي */
+  councilOfNode(key) {
+    const H = this.hierarchy;
+    if (!H?.nodes?.has(key)) return null;
+    return chain(H.nodes, key).find(n => n.level === 'council')?.id ?? null;
+  }
+  /* هل السجل ظاهر في نطاق المجلس الحالي؟ */
+  inScope(tables, id) {
+    return tables.some(t => (this.state?.[t] || []).some(r => String(r.id) === String(id)));
   }
   setCouncil(id) {
     if (!this.councils.some(c => c.id === id) || id === this.councilId) return false;

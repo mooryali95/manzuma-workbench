@@ -10,9 +10,10 @@ import { dueAr } from '../decisions-model.js';
 import { eventLine } from '../plan-events.js';
 import { escapeText as esc } from '../utils.js';
 import { toastSuccess, toastInfo } from './toast.js';
+import { gregorian } from '../dates.js';
 
 const ID = 'brief';
-const fmtDay = (iso) => new Date(iso + 'T12:00:00').toLocaleDateString('ar-SA', { day: 'numeric', month: 'long' });
+const fmtDay = (iso) => gregorian(iso, { year: false });
 
 /* level: { type:'all' } أو مستوى المدار؛ title: اسم المستوى */
 export function openBrief(store, level = { type: 'all' }, title = 'كل المجالس') {

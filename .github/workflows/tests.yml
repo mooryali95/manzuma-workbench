@@ -19,3 +19,16 @@ jobs:
         run: find js config.js -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: الاختبارات
         run: node --test 'tests/*.test.mjs'
+  smoke:
+    # v6.54: فحص متصفح — يفتح كل صفحة على الحاسوب والجوال ويفشل عند أي خطأ JavaScript
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: تثبيت المتصفح
+        run: npm install --no-save playwright@1.56.1 && npx playwright install --with-deps chromium
+      - name: فحص الصفحات
+        run: node tests/smoke/smoke.mjs

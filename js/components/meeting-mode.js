@@ -8,6 +8,7 @@
 import { ORBIT } from '../orbit-config.js';
 import { meetingSlides, verdict, daysAr, planBand } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
+import { dualDate } from '../dates.js';
 
 const stageLabel = (k) => ORBIT.stages.find(s => s.key === k)?.label || k;
 
@@ -54,7 +55,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
     const sl = slides[i];
     if (sl.kind === 'cover') {
       return `<div class="mt-cover">
-        <p class="mt-kicker">${escapeText(new Date().toLocaleDateString('ar-SA-u-nu-latn', { weekday:'long', day:'numeric', month:'long', year:'numeric' }))}</p>
+        <p class="mt-kicker">${escapeText(dualDate(new Date(), { weekday: true }))}</p>
         <h1>${escapeText(title)}</h1>
         <p class="mt-verdict">${escapeText(verdict(m, isOwner))}</p>
         <div class="mt-kpis">

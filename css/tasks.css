@@ -543,7 +543,7 @@ body.tl-drag-start, body.tl-drag-end{ cursor:ew-resize; }
 .lp-tx mark{ background:rgba(201,162,74,.28); color:inherit; border-radius:3px; padding:0 1px; }
 .lp-tag{ flex:none; font-style:normal; font-size:10px; font-weight:700; color:var(--brand-gold-deep); background:var(--gold-bg);
   border-radius:var(--r-pill); padding:1px 7px; }
-.lp-tag.cur{ background:var(--brand-gold); color:var(--brand-green-deep, #0f2a20); }
+.lp-tag.cur{ background:var(--brand-gold); color:var(--brand-green-deep); }
 .lp-cnt{ flex:none; min-width:20px; text-align:center; font-size:10px; font-weight:700; color:var(--ink-2); background:var(--line);
   border-radius:var(--r-pill); padding:1px 6px; font-variant-numeric:tabular-nums; }
 .lp-lvl{ flex:none; font-size:10px; color:var(--ink-4); min-width:38px; text-align:end; }

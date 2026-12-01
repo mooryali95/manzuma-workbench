@@ -16,6 +16,7 @@ import { toastSuccess, toastError } from './toast.js';
 import { confirm as confirmDialog } from './modal.js';
 import { statusLabelAr } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
+import { shortDate } from '../dates.js';
 
 export function renderPlanStatus(root, store, project, phases) {
   const plan = store.planDataOf(project);
@@ -280,6 +281,6 @@ function countMilestones(plan) {
 function fmt(iso) {
   if (!iso) return '—';
   try {
-    return new Date(iso + 'T00:00:00').toLocaleDateString('ar-SA-u-ca-gregory-nu-latn', { day: 'numeric', month: 'short' });
+    return shortDate(iso);
   } catch { return iso; }
 }

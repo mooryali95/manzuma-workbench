@@ -13,7 +13,8 @@ import { pathOf, nodeLabel, isUnder, taskKey, todayISO, LEVEL } from '../tasks-m
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { itemGearHtml, runItemAction } from '../components/item-gear.js';
 import { wireGears } from '../components/gear.js';
-import { parseFilters, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
+import { parseFilters, parseScoped, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
+import { shortDate, hijri } from '../dates.js';
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق التنقل داخل المصفوفة */
 
 const plans = { cache: new Map(), busy: null };
@@ -53,7 +54,7 @@ function itemRows(store, filter) {
 /* ─── الرسم ───────────────────────────────────────────────────── */
 export function renderMatrix(root, store, router, params = {}) {
   const H = store.hierarchy;
-  curF = parseFilters(params);
+  curF = parseScoped(params);
   const council = params.c ? H.nodes.get('council:' + params.c) : null;
   const brand = params.b ? H.nodes.get('brand:' + params.b) : null;
   const planIds = H.list.filter(n => n.level === 'item' && n.planId &&
@@ -202,7 +203,7 @@ function renderGrid(root, store, router, params, council, brand) {
         <ul class="tk-plan-list">${list.map(t => `
           <li class="${t.late ? 'late' : ''}${t.done ? ' done' : ''}">
             <span class="tk-plan-name">${t.critical ? '<b class="tk-crit" title="مسار حرج">◆</b>' : ''}${esc(t.name)}${t.resource ? ` <small>· ${esc(t.resource)}</small>` : ''}</span>
-            <span class="tk-plan-due">${t.done ? 'تمت' : t.finish ? esc(new Date(t.finish).toLocaleDateString('ar-SA', { day: 'numeric', month: 'short' })) : '—'} · ${t.percent}%</span>
+            <span class="tk-plan-due">${t.done ? 'تمت' : t.finish ? `<span title="${attr(hijri(t.finish))}">${esc(shortDate(t.finish))}</span>` : '—'} · ${t.percent}%</span>
           </li>`).join('') || '<li>لا مهام في هذا المسار.</li>'}</ul>
         <div class="mx-detail-actions">
           ${n.table === 'projects' ? `<a class="btn sm primary" href="#project?id=${attr(n.id)}">الخطة كاملة ←</a>` : ''}
