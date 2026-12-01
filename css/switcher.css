@@ -1,0 +1,105 @@
+/* switcher.css (v6.60) — «مبدّل الشارة»: لوحة منبثقة على الحاسوب وورقة سفلية على الجوال. الألوان من tokens.css فقط */
+.ss-root { position: fixed; inset: 0; z-index: 900; pointer-events: none; }
+.ss-root .ss-panel, .ss-root .ss-backdrop { pointer-events: auto; }
+.ss-pop-mode .ss-backdrop { display: none; }
+.ss-panel {
+  position: fixed; display: flex; flex-direction: column; max-height: 70vh; overflow: hidden;
+  background: var(--paper); color: var(--ink-1); border: 1px solid var(--line-strong);
+  border-radius: var(--r-lg); box-shadow: var(--shadow-xl);
+  opacity: 0; transform: translateY(-4px); transition: opacity .16s ease, transform .16s ease;
+}
+.ss-root.is-open .ss-panel { opacity: 1; transform: none; }
+.ss-search { display: flex; gap: var(--s-2); align-items: center; padding: var(--s-3); border-bottom: 1px solid var(--line); background: var(--paper); }
+.ss-input {
+  flex: 1; min-height: 40px; padding: 0 var(--s-3); font: inherit; color: var(--ink-1);
+  background: var(--softest); border: 1px solid var(--line-strong); border-radius: var(--r-md);
+}
+.ss-input:focus { outline: 2px solid var(--gold-mid); outline-offset: 1px; }
+.ss-close { min-width: 44px; min-height: 44px; border: 0; background: none; color: var(--ink-3); font-size: var(--fs-xl); cursor: pointer; }
+.ss-list { list-style: none; margin: 0; padding: var(--s-2) 0; overflow-y: auto; overscroll-behavior: contain; }
+.ss-h { padding: var(--s-3) var(--s-4) var(--s-1); font-size: var(--fs-xs); font-weight: 700; color: var(--ink-3); }
+.ss-empty { padding: var(--s-2) var(--s-4); font-size: var(--fs-md); color: var(--ink-3); }
+.ss-skel { height: 36px; margin: var(--s-2) var(--s-4); border-radius: var(--r-md); background: var(--soft); }
+.ss-row {
+  display: flex; align-items: center; gap: var(--s-2); min-height: 40px; padding: var(--s-1) var(--s-4);
+  cursor: pointer; border-inline-start: 3px solid transparent;
+}
+.ss-row.is-active { background: var(--softer); border-inline-start-color: var(--gold-mid); }
+.ss-row.is-current .ss-name { font-weight: 700; }
+.ss-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ss-name small { margin-inline-start: var(--s-2); font-size: var(--fs-xs); color: var(--ink-3); font-weight: 400; }
+.ss-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.ss-ic { display: inline-flex; color: var(--gold-icon); }
+.ss-ic svg { width: 18px; height: 18px; }
+.ss-all { font-weight: 700; }
+.ss-sum { font-size: var(--fs-xs); color: var(--danger); }
+.ss-go { color: var(--ink-3); }
+.ss-warn { color: var(--warn-ink); background: var(--warn-bg); }
+.ss-bar { display: inline-flex; width: 48px; height: 6px; border-radius: var(--r-pill); overflow: hidden; background: var(--soft); flex: none; }
+.ss-seg.late, .ss-hdot.late { background: var(--danger); }
+.ss-seg.at_risk, .ss-hdot.at_risk { background: var(--warn); }
+.ss-seg.on_track, .ss-hdot.on_track { background: var(--good); }
+.ss-seg.noplan, .ss-hdot.noplan { background: var(--ink-4); }
+.ss-hdot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.ss-late {
+  min-width: 20px; padding: 0 6px; border-radius: var(--r-pill); text-align: center;
+  font-size: var(--fs-xs); font-weight: 700; color: var(--paper); background: var(--danger); font-variant-numeric: tabular-nums;
+}
+.ss-active { min-width: 20px; text-align: center; font-size: var(--fs-xs); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.ss-check { color: var(--good); font-weight: 700; }
+.ss-star { border: 0; background: none; color: var(--gold-icon); cursor: pointer; font-size: var(--fs-xl); min-width: 28px; opacity: 0; display: inline-flex; align-items: center; justify-content: center; }
+.ss-star.on, .ss-row:hover .ss-star, .ss-row.is-active .ss-star, .ss-star:focus-visible { opacity: 1; }
+.ss-chev { border: 0; background: none; color: var(--ink-3); cursor: pointer; min-width: 24px; font-size: var(--fs-xl); display: inline-flex; align-items: center; justify-content: center; transition: transform .15s; }
+.ss-chev.open { transform: rotate(-90deg); }
+.ss-council { font-weight: 600; }
+/* v6.60: تلميح المفاتيح أسفل اللوحة */
+.ss-foot { padding: var(--s-2) var(--s-4); border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--ink-3); }
+/* v6.60: الشارة في الرأس */
+.scope-chip { display: inline-flex; align-items: center; gap: var(--s-1); max-width: min(52vw, 420px); min-width: 0; font: inherit; cursor: pointer; }
+.scope-chip:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.ss-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }   /* زر الإغلاق للورقة نفسها */
+.scope-chip .scope-dot { color: var(--pf, var(--gold-icon)); flex: none; }
+.scope-chip .scope-council { color: var(--ink-3); white-space: nowrap; flex: none; }
+.scope-chip .scope-sep { color: var(--ink-4); flex: none; }
+.scope-chip .scope-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.scope-chip .scope-caret { color: var(--ink-3); flex: none; }
+@media (max-width: 640px) {
+  .scope-chip { max-width: 60vw; }
+  .scope-chip .scope-council, .scope-chip .scope-sep { display: none; }
+}
+/* v6.60: أهداف لمس 44/48px لكل جهاز لمس مهما كان عرضه */
+@media (pointer: coarse) {
+  .ss-row { min-height: 48px; }
+  .ss-star, .ss-chev { min-width: 44px; min-height: 44px; }
+  .ss-star { opacity: 1; }
+  .ss-foot { display: none; }
+}
+.ss-council + .ss-pf, .ss-pf + .ss-pf { padding-inline-start: calc(var(--s-4) + 24px); }
+
+/* ─── الجوال: ورقة سفلية ─── */
+@media (max-width: 640px) {
+  .ss-sheet-mode .ss-backdrop { position: fixed; inset: 0; background: color-mix(in srgb, var(--ink-1) 38%, transparent); opacity: 0; transition: opacity .18s; }
+  .ss-sheet-mode.is-open .ss-backdrop { opacity: 1; }
+  .ss-sheet-mode .ss-panel {
+    inset: auto 0 0 0; width: auto; height: 85vh; max-height: 85vh;
+    border-radius: var(--r-xl) var(--r-xl) 0 0; border-bottom: 0;
+    transform: translateY(100%); transition: transform .22s ease;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  .ss-sheet-mode.is-open .ss-panel { transform: none; opacity: 1; }
+  .ss-handle { display: flex; justify-content: center; padding: var(--s-2) 0 0; touch-action: none; cursor: grab; }
+  .ss-handle span { width: 40px; height: 5px; border-radius: var(--r-pill); background: var(--ink-4); }
+  .ss-search { position: sticky; top: 0; z-index: 1; touch-action: none; }
+  .ss-input { min-height: 48px; font-size: 16px; } /* 16px عمداً: أقل منه يكبّر iOS الصفحة عند التركيز */
+  .ss-row { min-height: 48px; }
+  .ss-star { opacity: 1; min-width: 44px; min-height: 44px; }
+  .ss-chev { min-width: 44px; min-height: 44px; }
+  .ss-chips { display: flex; gap: var(--s-2); overflow-x: auto; padding: var(--s-1) var(--s-4) var(--s-2); list-style: none; }
+  .ss-chip {
+    display: inline-flex; align-items: center; gap: var(--s-2); flex: none; min-height: 48px; padding: 0 var(--s-4);
+    font: inherit; color: var(--ink-1); background: var(--softer); border: 1px solid var(--line-strong); border-radius: var(--r-pill); cursor: pointer;
+  }
+  .ss-chip.is-active { border-color: var(--gold-mid); background: var(--gold-bg); }
+  .ss-chip.is-current { font-weight: 700; }
+}
+@media (prefers-reduced-motion: reduce) { .ss-panel, .ss-backdrop, .ss-chev { transition: none !important; } }

@@ -1,0 +1,142 @@
+/* اختبارات نموذج «مبدّل الشارة» (v6.60). تشغيل: node --test tests/ */
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { buildHierarchy } from '../js/tasks-model.js';
+import { scopeModel, dupKey, getPinned, togglePin, getRecent, pushRecent, MAX_PINS, MAX_RECENT, rankMatch } from '../js/scope-model.js';
+
+const T = '2026-10-15';
+const mem = new Map();
+globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
+beforeEach(() => mem.clear());
+
+function mkStore(extra = {}) {
+  const councils = [
+    { id: 'c2', name_ar: 'مهر', sort_order: 2 },
+    { id: 'c1', name_ar: 'منظومة', sort_order: 1 },
+    { id: 'c3', name_ar: 'م ن ظ و م ة', sort_order: 3 },
+    ...(extra.councils || [])
+  ];
+  const full = {
+    councils,
+    portfolios: [
+      { id: 'pa', name_ar: 'محفظة الأساس', council_id: 'c1' },
+      { id: 'pg', name_ar: 'محفظة النمو', key: 'growth', council_id: 'c1' },
+      { id: 'pm', name_ar: 'محفظة مهر', council_id: 'c2' },
+      { id: 'ps', name_ar: 'محفظة متباعدة', council_id: 'c3' }
+    ],
+    concepts: [
+      { id: 'ka', portfolio_id: 'pa', name: 'أ' }, { id: 'kg', portfolio_id: 'pg', name: 'ن' },
+      { id: 'km', portfolio_id: 'pm', name: 'م' }, { id: 'ks', portfolio_id: 'ps', name: 'س' }
+    ],
+    products: [], initiatives: [],
+    projects: [
+      { id: 'x1', parent_id: 'kg', name: 'مشروع إطلاق' },
+      { id: 'x2', parent_id: 'kg', name: 'مشروع ثان' },
+      { id: 'x3', parent_id: 'ka', name: 'مشروع أساس', status: 'completed' },
+      { id: 'x4', parent_id: 'ka', name: 'مشروع تجاوز', portfolio_override_id: 'pm' },
+      { id: 'x5', parent_id: 'ks', name: 'مشروع س' }
+    ],
+    project_phases: [
+      { item_id: 'x1', end_date: '2026-01-01', status: 'active' },
+      { item_id: 'x2', end_date: '2026-01-01', status: 'active' },
+      { item_id: 'x3', end_date: '2027-01-01', status: 'active' }
+    ]
+  };
+  const list = councils.slice().sort((a, b) => a.sort_order - b.sort_order);
+  return { full, councils: list, hierarchy: buildHierarchy(full, list, { flat: !!extra.flat }) };
+}
+
+test('الترتيب: المجالس بـ sort_order والمحافظ الأسوأ أولاً، والمفتوح ما فيه متأخر', () => {
+  const m = scopeModel(mkStore(), { today: T });
+  assert.deepEqual(m.councils.map(c => c.id), ['c1', 'c2', 'c3']);
+  const c1 = m.councils[0];
+  assert.deepEqual(c1.portfolios.map(p => p.id), ['pg', 'pa']);
+  assert.equal(c1.portfolios[0].late, 2);
+  assert.equal(c1.open, true);
+  assert.equal(m.councils[1].open, false);
+  assert.equal(c1.portfolios[1].active, 1);  /* المكتمل لا يُعدّ نشطاً، والتجاوز خارج المسطّح يبقى في محفظة مفهومه */
+  assert.deepEqual(m.allPortfolios, { count: 4, late: 2 });
+  assert.equal(m.projects.length, 0);
+});
+
+test('المحفظة الحالية: ✓ ومجلسها مفتوح', () => {
+  const m = scopeModel(mkStore(), { today: T, currentPf: 'pm' });
+  const c2 = m.councils.find(c => c.id === 'c2');
+  assert.equal(c2.open, true);
+  assert.equal(c2.portfolios[0].current, true);
+});
+
+test('التجاوز في الوضع المسطّح يُعدّ في المحفظة المُسنَد إليها', () => {
+  const m = scopeModel(mkStore({ flat: true }), { today: T });
+  const pm = m.councils.find(c => c.id === 'c2').portfolios[0];
+  assert.equal(pm.active, 1);
+});
+
+test('البحث: يتجاهل الهمزات ويعيد المشاريع (8 كحد أقصى)', () => {
+  const m = scopeModel(mkStore(), { today: T, query: 'اطلاق' });
+  assert.deepEqual(m.projects.map(p => p.id), ['x1']);
+  assert.equal(m.projects[0].pfName, 'محفظة النمو');
+  const m2 = scopeModel(mkStore(), { today: T, query: 'الاساس' });
+  assert.deepEqual(m2.portfolios.map(p => p.id), ['pa']);
+  const m3 = scopeModel(mkStore(), { today: T, query: 'مشروع' });
+  assert.ok(m3.projects.length <= 8 && m3.projects.length === 5);
+  const m4 = scopeModel(mkStore(), { today: T, query: 'مهر' });
+  assert.ok(m4.councils.some(c => c.id === 'c2'));
+});
+
+test('الصلاحيات: بلا صلاحية المحافظ لا شيء، ومجلس محجوب يختفي، والتنبيهات للمالك فقط', () => {
+  const none = scopeModel(mkStore(), { today: T, access: { canSee: () => false } });
+  assert.equal(none.councils.length, 0);
+  assert.equal(none.allPortfolios.count, 0);
+  const part = scopeModel(mkStore(), { today: T, access: { canSee: () => true, canCouncil: id => id !== 'c2', isOwner: false } });
+  assert.ok(!part.councils.some(c => c.id === 'c2'));
+  assert.equal(part.allPortfolios.count, 3);
+  assert.equal(part.dataWarnings.length, 0);
+});
+
+test('تنبيهات البيانات: المكرر بالاسم المطبَّع والمتباعد الحروف والفارغ', () => {
+  const s = mkStore({ councils: [{ id: 'c4', name_ar: 'منظومه', sort_order: 4 }, { id: 'c5', name_ar: 'Mahr', sort_order: 5 }] });
+  const m = scopeModel(s, { today: T });
+  const kinds = m.dataWarnings.map(w => w.kind);
+  assert.ok(kinds.filter(k => k === 'duplicate').length >= 3);   /* c3 و c4 مع منظومة، و Mahr مع مهر */
+  assert.ok(kinds.includes('empty'));
+  assert.ok(!m.councils.some(c => c.id === 'c4'));            /* الفارغ مخفي */
+  assert.equal(dupKey('م ن ظ و م ة'), dupKey('منظومة'));
+  assert.equal(dupKey('Mahr'), dupKey('مهر'));
+  assert.notEqual(dupKey('Xyz'), dupKey('مهر'));
+});
+
+test('التخزين: النمو مثبّت افتراضاً، وحدود 9 مثبّتات و5 أخيرة', () => {
+  const pfs = mkStore().full.portfolios;
+  assert.deepEqual(getPinned({ portfolios: pfs }), ['pg']);
+  assert.deepEqual(getPinned({ portfolios: pfs, access: { isOwner: false } }), []);
+  togglePin('pg', { portfolios: pfs });
+  assert.deepEqual(getPinned({ portfolios: pfs }), []);
+  for (let i = 0; i < 12; i++) togglePin('p' + i);
+  assert.equal(getPinned().length, MAX_PINS);
+  for (let i = 0; i < 8; i++) pushRecent('r' + i);
+  pushRecent('r5');
+  const r = getRecent();
+  assert.equal(r.length, MAX_RECENT);
+  assert.equal(r[0], 'r5');
+  assert.equal(new Set(r).size, r.length);
+  const m = scopeModel(mkStore(), { today: T, pinned: ['pg'], recent: ['pg', 'pa'] });
+  assert.deepEqual(m.pinned.map(p => p.id), ['pg']);
+  assert.deepEqual(m.recent.map(p => p.id), ['pa']);
+  assert.equal(m.pinned[0].pinned, true);
+});
+
+test('v6.60: ترتيب المطابقة تام ثم بادئة ثم بداية كلمة ثم احتواء', () => {
+  assert.equal(rankMatch('تطوير', 'تطوير'), 0);
+  assert.equal(rankMatch('تطوير المنصة', 'تطوير'), 1);
+  assert.equal(rankMatch('خطة تطوير', 'تطوير'), 2);
+  assert.equal(rankMatch('إعادةتطوير', 'تطوير'), 3);
+});
+
+test('v6.60: متأخر المجلس لا يتغير بالبحث', () => {
+  const all = scopeModel(mkStore(), { today: T }).councils.find(c => c.id === 'c1');
+  const pa = all.portfolios.find(p => p.id === 'pa');
+  const m = scopeModel(mkStore(), { today: T, query: pa.name });
+  const c1 = m.councils.find(c => c.id === 'c1');
+  if (c1) assert.equal(c1.late, all.late);
+});

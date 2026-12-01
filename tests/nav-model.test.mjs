@@ -146,3 +146,19 @@ test('v6.59: من لا يرى المحافظ يدخل المجلس عبر الش
   assert.deepEqual(councilTarget(store, 'c1', { canSee: () => false }), ['today', {}]);
   assert.deepEqual(councilTarget(store, 'c1', { canSee: () => true }), ['portfolio', { pf: 'p1' }]);
 });
+
+/* v6.60: مبدّل الشارة في قائمة الاختصارات */
+import { SHORTCUTS as SC60, shortcutAction } from '../js/nav-model.js';
+test('v6.60: g p و/ للمبدّل، وCtrl/⌘ 1..9 للمثبّتات، والمحافظ صارت g l', () => {
+  assert.equal(shortcutTarget('p'), null, 'g p فعل لا رابط');
+  assert.equal(shortcutTarget('l'), '#portfolios');
+  assert.equal(shortcutAction('g p'), 'switcher');
+  assert.equal(shortcutAction('/'), 'switcher');
+  assert.equal(shortcutAction('Ctrl/⌘ 1..9'), 'pinned');
+  assert.equal(shortcutAction('g s'), null);
+  const blind = acc({ restricted: true, canSee: () => false });
+  assert.equal(shortcutAction('g p', blind), null, 'لمن يرى المحافظ فقط');
+  const keys = SC60.map(s => s.keys);
+  assert.equal(new Set(keys).size, keys.length, 'لا اختصار مكرر');
+  for (const s of SC60) assert.ok(s.label && /[؀-ۿ]/.test(s.label), 'تسمية عربية: ' + s.keys);
+});
