@@ -20,6 +20,7 @@ import { dualDate, riyadhToday } from '../dates.js';
 import { rollupProgress, progressOf, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
 import { count } from '../ar.js';
 import { councilTarget } from '../nav-model.js';
+import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ⚙ المجلس ← ورقة الإجراءات */
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const today = () => riyadhToday();   /* v6.58: يوم الرياض لا يوم الجهاز */
@@ -237,7 +238,7 @@ export function renderCouncils(root, store, router) {
   };
   root.querySelectorAll('[data-enter]').forEach(el =>
     el.addEventListener('click', (e) => {
-      if (e.target.closest('[data-edit]')) return;
+      if (e.target.closest('[data-edit],[data-sheet]')) return;
       enter(el.dataset.enter, el.dataset.view || 'council');
     }));
   root.querySelectorAll('.cn-card').forEach(el =>
@@ -258,6 +259,12 @@ export function renderCouncils(root, store, router) {
       e.stopPropagation();
       const c = councils.find(x => x.id === el.dataset.edit);
       if (c) councilForm(store, router, c);
+    }));
+  /* v6.62: ⚙ المجلس يفتح ورقة الإجراءات (الحذف للمالك عبر أثر الإجراء) */
+  root.querySelectorAll('[data-sheet]').forEach(el =>
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      openObjectSheet({ store, router, kind: 'council', id: el.dataset.sheet, anchor: el, onDone: () => router.refresh() });
     }));
 }
 
@@ -325,6 +332,7 @@ function cardHtml(c, st, store, canWrite, h = health(st)) {
         <span class="cn-actions">
           ${current ? '<span class="cn-current">المجلس الحالي</span>' : ''}
           ${canWrite && !c._virtual ? `<button class="btn-icon sm" data-edit="${escapeAttr(c.id)}" aria-label="تعديل المجلس" title="تعديل">✎</button>` : ''}
+          ${canWrite && !c._virtual ? `<button class="btn-icon sm" type="button" data-sheet="${escapeAttr(c.id)}" aria-haspopup="menu" aria-label="إدارة «${escapeAttr(c.name_ar)}»" title="إدارة…">⚙</button>` : ''}
           <button class="btn sm" data-enter="${escapeAttr(c.id)}" data-view="portfolios">المحافظ</button>
           <button class="btn sm primary" data-enter="${escapeAttr(c.id)}">دخول ←</button>
         </span>

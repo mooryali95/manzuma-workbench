@@ -317,8 +317,7 @@ function renderShellHeader(rootHeader) {
       <div class="tools-menu">
         <button class="btn" id="btn-tools" aria-haspopup="true" aria-expanded="false" aria-label="قائمة الأدوات">⚙ أدوات</button>
         <div class="tools-pop" id="tools-pop" hidden>
-          ${canWrite ? `<button class="tools-item" data-manage="edit">✎ تعديل محفظة أو مفهوم أو مشروع…</button>
-          <button class="tools-item tools-danger" data-manage="delete">🗑 حذف محفظة أو مفهوم أو مشروع…</button>
+          ${canWrite ? `<button class="tools-item" data-manage="admin" title="ابحث عن مجلس أو محفظة أو خط أو عمل وأدِره من ورقة إجراءاته">⚙ الإدارة…</button>
           <a class="tools-item" href="#archive?tab=trash">↺ المحذوفات (استعادة)</a>
           <span class="tools-sep" role="separator"></span>` : ''}
           <button class="tools-item" id="btn-export">⇩ تصدير نسخة احتياطية</button>
@@ -357,7 +356,7 @@ function renderShellHeader(rootHeader) {
       const onBtn  = btn && (e.target === btn || btn.contains(e.target));
       const onItem = pop.contains(e.target);
       const mg = onItem && e.target.closest('[data-manage]');
-      if (mg) openManage(mg.dataset.manage);
+      if (mg) openManage();   /* v6.62: «الإدارة…» يفتح اللوحة بوضع الإدارة، والاختيار يفتح ورقة الإجراءات */
       if (onBtn) {                                   /* نقر الزر: قلب الحالة */
         pop.hidden = !pop.hidden;
         btn.setAttribute('aria-expanded', String(!pop.hidden));

@@ -9,6 +9,7 @@
 
 import { escapeText } from '../utils.js';
 import { SHORTCUTS, shortcutTarget, councilTarget } from '../nav-model.js';
+import { buildAdminIndex, rankAdmin, parseAdminQuery, childrenText, ADMIN_WORD } from '../palette-admin-model.js';
 
 const RECENT_KEY = 'manzuma.recent';
 let access = null;
@@ -84,9 +85,8 @@ function pagesIndex() {
   if (hub) pages.push({ kind: 'page', name: 'الأرشيف', sub: 'المفاهيم المؤرشفة', href: '#archive?tab=archived' },
     { kind: 'page', name: 'المحذوفات', sub: 'استعادة ما حُذف خلال 30 أو 90 يوماً', href: '#archive?tab=trash' });
   if (!access || access.canWrite) {
-    /* v6.50: الحذف والتعديل من البحث: «حذف » أو «تعديل » ثم اسم أي محفظة أو مفهوم أو عنصر */
-    pages.push({ kind: 'action', icon: '🗑', name: 'حذف…', sub: 'اكتب اسم المحفظة أو المفهوم أو المشروع', run: () => setQuery('حذف ') },
-      { kind: 'action', icon: '✎', name: 'تعديل…', sub: 'اكتب اسم ما تريد تعديله', run: () => setQuery('تعديل ') });
+    /* v6.62: «إدارة…» بدل «حذف…» و«تعديل…»: يفتح ورقة الكائن ولا ينفّذ شيئاً مباشرة */
+    pages.push({ kind: 'action', icon: '⚙', name: 'إدارة…', sub: 'اكتب اسم مجلس أو محفظة أو خط أو براند أو عمل', run: () => setQuery(ADMIN_WORD + ' ') });
     pages.push({ kind: 'action', name: 'إضافة جديد', sub: 'مفهوم، منتج، مبادرة، مشروع، مهمة', run: () => document.getElementById('btn-new')?.click() });
     if (hub && see('portfolios')) pages.push({ kind: 'action', name: 'محفظة جديدة', sub: 'من صفحة المحافظ', href: '#portfolios?new=1' });
     if (hub) pages.push({ kind: 'action', name: 'اختر البراندات من المنتجات', sub: 'قائمة اختيار', href: '#brands?pick=1' });
@@ -148,7 +148,9 @@ function ensure() {
     else if (e.key === 'Enter') { e.preventDefault(); pick(hits[sel]); }
     else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
   });
+  el.querySelector('.cmdk-list').addEventListener('mousedown', (e) => { if (e.target.closest('[data-toggle]')) e.preventDefault(); });
   el.querySelector('.cmdk-list').addEventListener('click', (e) => {
+    if (e.target.closest('[data-toggle="all"]')) { adminAll = !adminAll; sel = 0; draw(input.value); input.focus(); return; }
     const row = e.target.closest('[data-i]');
     if (row) pick(hits[+row.dataset.i]);
   });
@@ -166,17 +168,19 @@ export function openPalette() {
 
 function closePalette() { if (el) el.hidden = true; }
 
-const MODES = [{ key: 'delete', word: 'حذف', icon: '🗑' }, { key: 'edit', word: 'تعديل', icon: '✎' }, { key: 'map', word: 'خريطة', icon: '🗺', open: true }];
+/* v6.62: وضع «إدارة» يحل محل «حذف» و«تعديل»؛ «خريطة» كما هو */
+const MODES = [{ key: 'admin', word: ADMIN_WORD, icon: '⚙' }, { key: 'map', word: 'خريطة', icon: '🗺', open: true }];
+let adminAll = false;   /* v6.62: «كل المجالس» بدل المجلس الحالي */
 function modeOf(q) {
   const t = q.trimStart();
   for (const m of MODES) if (t === m.word || t.startsWith(m.word + ' ')) return { ...m, rest: t.slice(m.word.length) };
   return null;
 }
-/* من قائمة الأدوات: يفتح البحث على وضع الحذف أو التعديل */
-export function openManage(mode) {
+/* من قائمة الأدوات: يفتح البحث على وضع الإدارة (أي وضع قديم يؤدي إليه) */
+export function openManage() {
   if (!store?.full) return;
   ensure(); entries = buildIndex();
-  setQuery(mode === 'delete' ? 'حذف ' : 'تعديل ');
+  setQuery(ADMIN_WORD + ' ');
 }
 function setQuery(v) {
   ensure(); el.hidden = false;
@@ -185,19 +189,40 @@ function setQuery(v) {
   setTimeout(() => { input.focus(); input.setSelectionRange(v.length, v.length); }, 0);
 }
 
+function drawAdmin(rest) {
+  const { kind, text } = parseAdminQuery(rest);
+  const groups = rankAdmin(buildAdminIndex(store.full), { text, kind, councilId: store.councilId, allCouncils: adminAll });
+  hits = groups.flatMap(g => g.items.map(x => ({ ...x, mode: 'admin' })));
+  const starts = new Map(); let n = 0;
+  for (const g of groups) { starts.set(n, g); n += g.items.length; }
+  const list = el.querySelector('.cmdk-list');
+  list.innerHTML = `<div class="cmdk-group">⚙ اختر ما تريد إدارته
+      <button type="button" class="chip cmdk-toggle" data-toggle="all" aria-pressed="${adminAll}">${adminAll ? 'كل المجالس' : 'المجلس الحالي'}</button></div>`
+    + (hits.length ? hits.map((h, i) => {
+      const g = starts.get(i);
+      const ch = childrenText(h);
+      return `${g ? `<div class="cmdk-group">${escapeText(g.heading)}${g.total > g.items.length ? ` · ${g.items.length}/${g.total}` : ''}</div>` : ''}
+      <div class="cmdk-row k-${h.kind}${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
+        <span class="cmdk-ico">⚙</span>
+        <span class="cmdk-name">${escapeText(h.name)}</span>
+        <span class="cmdk-kind">${escapeText(ch)}</span>
+        <span class="cmdk-sub">${escapeText(h.path.join(' › '))}</span>
+      </div>`; }).join('')
+      : '<div class="cmdk-empty">لا نتائج — جرّب «كل المجالس» أو بادئة مثل «محفظة:»</div>');
+}
+
 function draw(q) {
   const m0 = modeOf(q);
   const mode = m0 && (m0.open || !access || access.canWrite) ? m0 : null;
+  if (mode?.key === 'admin') return drawAdmin(mode.rest);
   if (mode) {
     const nq = norm(mode.rest.trim()), cur = store.councilId;
-    const ok = mode.key === 'map' ? (x) => x.ref && x.kind !== 'brand' : (x) => x.tb;
-    hits = entries.filter(x => ok(x) && (!nq || x.key.includes(nq)))
+    hits = entries.filter(x => x.ref && x.kind !== 'brand' && (!nq || x.key.includes(nq)))
       .sort((a, b) => ((a.council ?? cur) === cur ? 0 : 1) - ((b.council ?? cur) === cur ? 0 : 1) || a.name.length - b.name.length)
       .slice(0, 30).map(x => ({ ...x, mode: mode.key }));
     const list = el.querySelector('.cmdk-list');
-    const title = { delete: 'اختر ما تريد حذفه (يذهب إلى المحذوفات ويمكن استعادته)', edit: 'اختر ما تريد تعديله', map: 'اختر ما تريد أن ترى موقعه وفروعه' }[mode.key];
-    list.innerHTML = `<div class="cmdk-group">${mode.icon} ${title}</div>` + (hits.length ? hits.map((h, i) => `
-      <div class="cmdk-row k-${h.kind}${mode.key === 'delete' ? ' cmdk-danger' : ''}${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
+    list.innerHTML = `<div class="cmdk-group">${mode.icon} اختر ما تريد أن ترى موقعه وفروعه</div>` + (hits.length ? hits.map((h, i) => `
+      <div class="cmdk-row k-${h.kind}${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
         <span class="cmdk-ico">${mode.icon}</span>
         <span class="cmdk-name">${escapeText(h.name)}</span>
         <span class="cmdk-kind">${KIND[h.kind].icon} ${KIND[h.kind].label}</span>
@@ -248,7 +273,7 @@ function pick(h) {
   closePalette();
   if (h.run) return h.run();
   if (h.mode === 'map') { location.hash = '#map?key=' + encodeURIComponent(h.ref); return; }
-  if (h.mode) return manage(h);
+  if (h.mode === 'admin') return manage(h);
   if (h.href) { location.hash = h.href; return; }
   if (h.council) store.setCouncil(h.council);
   const [view, params] = h.go;
@@ -257,20 +282,12 @@ function pick(h) {
   if (location.hash === before) router.refresh();   /* نفس المسار: أعد الرسم للمجلس الجديد */
 }
 
-/* v6.50: ينفّذ الحذف أو التعديل بنوافذ التأكيد نفسها التي في الصفحات */
+/* v6.62: يفتح ورقة الكائن فقط؛ الإجراءات وتأكيدها داخل الورقة */
 async function manage(h) {
-  if (h.council && h.council !== store.councilId) store.setCouncil(h.council);
-  const done = () => router.refresh();
-  const row = (store.full?.[h.tb] || []).find(r => String(r.id) === String(h.id));
-  if (!row) return;
-  if (h.tb === 'portfolios') {
-    const { deletePortfolio, portfolioForm } = await import('../views/portfolios.js');
-    return h.mode === 'delete' ? deletePortfolio(store, row, done) : portfolioForm(store, row, done);
+  if (h.council && h.council !== String(store.councilId) && h.kind !== 'brand') {
+    const c = (store.councils || []).find(x => String(x.id) === h.council);
+    if (c) store.setCouncil(c.id);
   }
-  if (h.tb === 'concepts') {
-    const [{ deleteConceptSafely }, { openEditConceptModal }] = await Promise.all([import('./concept-actions.js'), import('../views/portfolio.js')]);
-    return h.mode === 'delete' ? deleteConceptSafely(store, row, done) : openEditConceptModal(store, router, row);
-  }
-  const { runItemAction } = await import('./item-gear.js');
-  runItemAction(h.mode, store, router, h.tb, h.id);
+  const { openObjectSheet } = await import('./object-sheet.js');
+  openObjectSheet({ store, router, kind: h.kind, id: h.id });
 }

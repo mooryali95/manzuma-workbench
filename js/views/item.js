@@ -22,6 +22,7 @@ import { renderProjectDetail, renderDecisionsSection } from './project.js';
 import { openEditItemModal, deleteItem, openEditConceptModal } from './portfolio.js';
 import { runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
 import { gearHtml, wireGears } from '../components/gear.js';
+import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { openQuickCreate } from '../components/quick-create.js';
 import { openLinkPlanModal, openInPlanner, createPlanFor } from '../components/planner-view.js';
 
@@ -94,6 +95,7 @@ export function renderItem(root, store, router, params = {}) {
           { a: 'edit', icon: '✎', label: 'تعديل…' },
           item.planner_project_id ? { a: 'open-plan', icon: '↗', label: 'فتح خطته المربوطة' } : { a: 'link-plan', icon: '🔗', label: 'ربط خطة…' },
           kind === 'product' && { a: 'add-work', icon: '＋', label: 'مبادرة أو مشروع تحته' },
+          { a: 'manage', icon: '⚙', label: 'إدارة…' },
           { sep: true },
           { a: 'delete', icon: '🗑', label: kind === 'product' && children.length ? 'حذف المنتج وأعماله…' : 'حذف…', danger: true }
         ], item.name) : ''}
@@ -141,8 +143,9 @@ export function renderItem(root, store, router, params = {}) {
 
   /* ─── الأفعال ─── */
   const withKind = { ...item, _kind: kind };
-  const heroAct = (a) => {
+  const heroAct = (a, _d, g) => {
     if (a === 'edit') openEditItemModal(store, router, withKind);
+    else if (a === 'manage') openObjectSheet({ store, router, kind: 'work', id: item.id, anchor: g || null, onDone: () => router.refresh() });
     else if (a === 'delete') deleteItem(store, { refresh: () => router.navigate('structure', {}) }, withKind);
     else if (a === 'open-plan') openInPlanner(item.planner_project_id);
     else if (a === 'link-plan') openLinkPlanModal(store, item, () => router.refresh());
@@ -294,8 +297,9 @@ export function renderConcept(root, store, router, params = {}) {
       ${orphans.length ? `<h3 class="it-h3">أعمال بلا منتج</h3>${worksHtml(store, orphans, false)}` : ''}`;
   }
 
-  const act = (a) => {
-    if (a === 'add-product') openQuickCreate(store, router, { level: 'product', parentId: concept.id });
+  const act = (a, _d, g) => {
+    if (a === 'manage') runConceptAction(a, store, router, concept, () => router.refresh(), g);
+    else if (a === 'add-product') openQuickCreate(store, router, { level: 'product', parentId: concept.id });
     else if (a === 'add-work') openQuickCreate(store, router, { level: 'initiative', conceptId: concept.id });
     else if (a === 'edit') openEditConceptModal(store, router, concept);
     else if (['move', 'reshape', 'archive', 'delete'].includes(a)) {

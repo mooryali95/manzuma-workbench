@@ -4,25 +4,18 @@
  * وأرشفته واستعادته، وحذفه بتحذير يعرض ما فيه ويقترح الأرشفة أو النقل قبل الحذف.
  */
 
-import { openForm, confirm as confirmDialog } from './modal.js';
+import { openForm } from './modal.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
-import { offerUndoDelete } from './undo.js';
 import { conceptContents, conceptSummary, reshapePlan } from '../concept-model.js';
 import { escapeText as esc } from '../utils.js';
 import { gearHtml } from './gear.js';
+import { openObjectSheet } from './object-sheet.js';
+import { confirmImpact } from './impact-dialog.js';
 
 const UNCAT = 'uncat';
 const pfName = (store, id) => (store.state.portfolios || []).find(p => String(p.id) === String(id))?.name_ar || 'غير مصنف';
 const contentsOf = (store, concept) => conceptContents(store.full, concept.id);
 const fail = (what) => (e) => { if (e?.code !== 'PROPOSAL_SUBMITTED') toastError(`فشل ${what}: ` + (e?.message || e)); };
-
-/* قائمة العناصر في نافذة التحذير */
-function listHtml(c) {
-  const icon = { product: '📦', initiative: '🚀', project: '🏗' };
-  const rows = c.items.slice(0, 10).map(i => `<li>${icon[i._kind]} ${esc(i.name)}</li>`).join('')
-    + (c.items.length > 10 ? `<li class="more">و${c.items.length - 10} غيرها</li>` : '');
-  return rows ? `<ul class="pf-del-list">${rows}</ul>` : '';
-}
 
 /* ─── نقل إلى محفظة ─── */
 export function moveConcept(store, concept, done) {
@@ -124,57 +117,9 @@ export async function unarchiveConcept(store, concept, done) {
 }
 
 /* ─── الحذف: فوراً إن كان فارغاً، وإلا تحذير بما فيه وخيارات ─── */
+/* v6.62: الحذف يمر حصراً بأثر الإجراء (confirmImpact): معاينة بما سيتأثر وبدائل (أرشفة، نقل، الكل) ثم «تراجع» */
 export function deleteConceptSafely(store, concept, done) {
-  const c = contentsOf(store, concept);
-  /* دفعة واحدة: المفهوم وأعماله يُستعادان معاً من المحذوفات */
-  const remove = (withItems) => store.withBatch(async () => {
-    if (withItems) for (const i of c.items) await store.actRemove(i._tb, i.id);
-    await store.actRemove('concepts', concept.id);
-    await store.logAudit({ action: 'concept_remove', entity_type: 'concept', entity_id: String(concept.id),
-      summary_ar: withItems ? `حذف مفهوم «${concept.name}» مع ${conceptSummary(c)}` : `حذف مفهوم «${concept.name}»` });
-  });
-  if (!c.total) {
-    confirmDialog({
-      title: `حذف «${concept.name}»`,
-      message: `المفهوم فارغ: لا منتجات ولا أعمال فيه.${c.formations.length ? `\nتشكيلاته (${c.formations.length}) تُخفى معه.` : ''}\n${store.trashNote}`,
-      confirmLabel: 'حذف المفهوم', danger: true,
-      onConfirm: async () => { try { await remove(false); offerUndoDelete(store, 'concepts', concept.id, concept.name, () => done?.()); done?.('gone'); } catch (e) { fail('الحذف')(e); } }
-    });
-    return;
-  }
-  const targets = (store.state.concepts || []).filter(x => x.is_active !== false && String(x.id) !== String(concept.id))
-    .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
-  const actions = [
-    ...(store.conceptArchiveEnabled && !concept.archived_at ? [{ value: 'archive', label: '🗄 أرشِفه بدل الحذف (مستحسن، قابل للاستعادة)' }] : []),
-    ...(targets.length ? [{ value: 'move', label: '⇄ انقل محتواه إلى مفهوم آخر ثم احذفه' }] : []),
-    { value: 'all', label: '🗑 احذفه مع كل محتواه' }
-  ];
-  openForm({
-    title: `حذف «${concept.name}»`,
-    danger: true,
-    intro: `<div class="pf-del-warn" role="alert"><b>⚠ المفهوم ليس فارغاً</b>
-      <p>فيه ${esc(conceptSummary(c))}. اختر ما يحدث لمحتواه.</p>${listHtml(c)}
-      ${store.trashEnabled ? `<p class="sm">ما يُحذف ${esc(store.trashNote.replace(/^ينتقل/, 'ينتقل كله'))}</p>` : ''}</div>`,
-    fields: [
-      { name: 'action', label: 'المحتوى', type: 'select', value: actions[0].value, options: actions },
-      ...(targets.length ? [{ name: 'target', label: 'المفهوم الوجهة (عند النقل)', type: 'select', value: targets[0].id,
-        options: targets.map(t => ({ value: t.id, label: `${t.name} · ${pfName(store, t.portfolio_id)}` })) }] : []),
-      { name: 'confirm_name', label: `للتأكيد اكتب اسم المفهوم: ${concept.name}`, required: true, placeholder: concept.name }
-    ],
-    confirmLabel: 'تنفيذ',
-    confirm: async (d) => {
-      if (String(d.confirm_name || '').trim() !== String(concept.name).trim()) { toastError('الاسم لا يطابق اسم المفهوم'); return false; }
-      try {
-        if (d.action === 'archive') { await setArchived(store, concept, true); toastSuccess(`أُرشف «${concept.name}» بدل حذفه`); }
-        else if (d.action === 'move') {
-          for (const x of reshapePlan(store.full, concept.id, d.target)) await store.actUpdate(x.table, x.id, x.patch);
-          await remove(false);
-          toastSuccess(`نُقل المحتوى وحُذف «${concept.name}»`);
-        } else { await remove(true); offerUndoDelete(store, 'concepts', concept.id, concept.name, () => done?.()); }
-        done?.('gone');
-      } catch (e) { fail('الحذف')(e); }
-    }
-  });
+  return confirmImpact({ store, kind: 'line', ids: [concept.id], action: 'delete', onDone: () => done?.('gone') });
 }
 
 /* ─── v6.48: ⚙ المفهوم: كل أفعاله في قائمة واحدة، والحذف آخرها ─── */
@@ -185,6 +130,7 @@ export function conceptGearHtml(concept, store, { open = true, edit = true } = {
     { a: 'move', icon: '🗂', label: 'نقل إلى محفظة أخرى…' },
     { a: 'reshape', icon: '⇄', label: 'إعادة التشكيل…', hint: 'نقل محتواه أو بعضه إلى مفهوم آخر' },
     store?.conceptArchiveEnabled && !concept.archived_at && { a: 'archive', icon: '🗄', label: 'أرشفة' },
+    { a: 'manage', icon: '⚙', label: 'إدارة…' },
     { sep: true },
     { a: 'delete', icon: '🗑', label: 'حذف…', danger: true }
   ], concept.name, { id: concept.id, k: 'concept' });
@@ -202,8 +148,9 @@ export function conceptMenuHtml(label) {
       <button type="button" data-ca="delete" class="danger">🗑 حذف…</button>
     </div></div>`;
 }
-export function runConceptAction(a, store, router, concept, done) {
-  if (a === 'open') router.navigate('concept', { id: concept.id });
+export function runConceptAction(a, store, router, concept, done, anchor = null) {
+  if (a === 'manage') openObjectSheet({ store, router, kind: 'line', id: concept.id, anchor, onDone: () => done?.() });
+  else if (a === 'open') router.navigate('concept', { id: concept.id });
   else if (a === 'move') moveConcept(store, concept, done);
   else if (a === 'reshape') reshapeConcept(store, concept, done);
   else if (a === 'archive') archiveConcept(store, concept, done);

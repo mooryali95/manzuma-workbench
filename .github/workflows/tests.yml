@@ -35,3 +35,5 @@ jobs:
         run: node tests/smoke/smoke.mjs
       - name: فحص النطاق طرفياً (end to end)
         run: node tests/e2e/scope.e2e.mjs
+      - name: فحص دورة الحياة (الإدارة والحذف والتراجع)
+        run: node tests/e2e/lifecycle.e2e.mjs

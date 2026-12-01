@@ -8,10 +8,11 @@
  */
 
 import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
-import { openForm, confirm as confirmDialog } from '../components/modal.js';
+import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError, toastInfo } from '../components/toast.js';
-import { offerUndoDelete } from '../components/undo.js';
 import { gearHtml, wireGears } from '../components/gear.js';
+import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
+import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
 import { uid, SECTORS, ENTITY_KINDS, formationKind } from '../models.js';
 import { escapeText, escapeAttr, svgPerson, svgBuilding } from '../utils.js';
 import { renderPool } from './workbench-pool.js';
@@ -125,6 +126,7 @@ function renderFormation(formation, concept, store, router, viewRoot) {
         <span class="formation-kind">${escapeText(kind)} · ${members.length}</span>
         ${gearHtml([
           { a: 'rename', icon: '✎', label: 'تعديل الاسم' },
+          { a: 'manage', icon: '⚙', label: 'إدارة…' },
           { sep: true },
           { a: 'remove', icon: '🗑', label: 'حذف التشكيل…', danger: true }
         ], formation.name_ar, {}, { size: 'sm' })}
@@ -159,25 +161,15 @@ function renderFormation(formation, concept, store, router, viewRoot) {
   });
 
   /* Delete formation */
-  wireGears(card.querySelector('.formation-head'), (a) => {
-    if (a === 'rename') { const i = card.querySelector('.formation-name'); i.focus(); i.select(); }
+  const rerender = () => renderWorkbench(viewRoot, store, router, {});
+  wireGears(card.querySelector('.formation-head'), (a, _d, g) => {
+    if (a === 'manage') openObjectSheet({ store, router, kind: 'formation', id: formation.id, anchor: g || null, onDone: rerender });
+    else if (a === 'rename') { const i = card.querySelector('.formation-name'); i.focus(); i.select(); }
     else if (a === 'remove') removeFormation();
   });
+  /* v6.62: حذف التشكيل يمر بأثر الإجراء: يُنفَّذ فوراً مع «تراجع» بدل نافذة التأكيد */
   function removeFormation() {
-    confirmDialog({
-      title: 'حذف التشكيل',
-      message: `هل أنت متأكد من حذف «${formation.name_ar}»؟ يبقى أفراده وكياناته في القائمة الجانبية.\n${store.trashNote}`,
-      danger: true,
-      confirmLabel: 'حذف',
-      onConfirm: async () => {
-        try {
-          await store.actRemove('formations', formation.id);
-          await store.logAudit({ action:'formation_remove', entity_type:'formation', entity_id: formation.id, summary_ar:`حذف تشكيل «${formation.name_ar}»` });
-          offerUndoDelete(store, 'formations', formation.id, formation.name_ar, () => renderWorkbench(viewRoot, store, router, {}));
-          renderWorkbench(viewRoot, store, router, {});
-        } catch (e) { toastError('فشل: ' + e.message); }
-      }
-    });
+    confirmImpact({ store, router, kind: 'formation', ids: [formation.id], action: 'delete', onDone: rerender });
   }
 
   /* Render members */
