@@ -1,0 +1,56 @@
+/* ═══════════════════════════════════════════════════════════════
+   admin.css (v6.62) · «الإدارة» المرحلة 1
+   ورقة الإجراءات (object-sheet) ونافذة أثر الإجراء (impact-dialog). الألوان من tokens.css فقط.
+   ═══════════════════════════════════════════════════════════════ */
+
+.os-backdrop { position: fixed; inset: 0; z-index: var(--z-modal); background: transparent; }
+.os-backdrop.os-dim { background: rgba(0,0,0,0.32); }
+.os-sheet {
+  position: fixed; z-index: calc(var(--z-modal) + 1);
+  background: var(--paper); color: var(--ink-1);
+  border: 1px solid var(--line-strong); box-shadow: var(--shadow-3);
+  font-size: var(--fs-md); direction: rtl;
+}
+.os-pop { width: 290px; max-height: 70vh; overflow: auto; border-radius: var(--r-md); }
+.os-bottom {
+  inset-inline: 0; bottom: 0; max-height: 80vh; overflow: auto;
+  border-radius: var(--r-lg) var(--r-lg) 0 0; padding-bottom: env(safe-area-inset-bottom, 0);
+}
+.os-head { padding: 12px 14px 10px; border-bottom: 1px solid var(--line); }
+.os-kind { font-size: var(--fs-xs); color: var(--ink-3); }
+.os-name { font-weight: 700; font-size: var(--fs-lg); }
+.os-path, .os-kids { font-size: var(--fs-xs); color: var(--ink-3); margin-top: 2px; }
+.os-list { padding: 4px 0; }
+.os-sep { height: 1px; background: var(--line); margin: 4px 0; }
+.os-item {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  padding: 9px 14px; min-height: 40px; border: 0; background: none;
+  font: inherit; color: inherit; text-align: start; cursor: pointer;
+}
+.os-bottom .os-item { min-height: 48px; }
+.os-item:hover, .os-item:focus-visible { background: var(--softer); outline: none; }
+.os-item:focus-visible { box-shadow: inset 0 0 0 2px var(--line-vstrong); }
+.os-item[aria-disabled="true"] { color: var(--ink-3); cursor: not-allowed; }
+.os-item.danger { color: var(--danger); }
+.os-item.danger:hover, .os-item.danger:focus-visible { background: var(--danger-bg); }
+.os-item.danger[aria-disabled="true"] { color: var(--ink-3); }
+.os-ic { width: 1.2em; text-align: center; }
+.os-lbl { flex: 1; }
+.os-why { font-size: var(--fs-xs); color: var(--ink-3); }
+
+/* ─── أثر الإجراء ─── */
+.imp-sum { margin: 0 0 6px; }
+.imp-list { margin: 0 0 8px; padding-inline-start: 18px; color: var(--ink-2); font-size: var(--fs-sm); }
+.imp-list .more { color: var(--ink-3); list-style: none; }
+.imp-note { margin: 0 0 4px; font-size: var(--fs-sm); color: var(--ink-2); }
+.imp-alts { display: grid; gap: 8px; margin-top: 10px; }
+.imp-card {
+  display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px;
+  border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--softest); cursor: pointer;
+}
+.imp-card:has(input:checked) { border-color: var(--ink-2); background: var(--paper); }
+.imp-card.danger:has(input:checked) { border-color: var(--danger); background: var(--danger-bg); }
+.imp-card input { margin-top: 3px; }
+.imp-tx { display: flex; flex-direction: column; gap: 2px; }
+.imp-tx small { color: var(--ink-3); font-size: var(--fs-xs); }
+.imp-card.danger b { color: var(--danger); }

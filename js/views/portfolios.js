@@ -6,18 +6,18 @@
 
 import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
 import { toastSuccess, toastError } from '../components/toast.js';
-import { offerUndoDelete, offerUndoEdit } from '../components/undo.js';
-import { openForm, confirm as confirmDialog } from '../components/modal.js';
+import { offerUndoEdit } from '../components/undo.js';
+import { openForm } from '../components/modal.js';
 import { linkBadgeHtml } from '../components/clickup-link.js';
 import { countsForConcept, uid } from '../models.js';
 import { escapeText, escapeAttr, timeAgo } from '../utils.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
-import { portfolioContents, contentsSummary, deletionPlan } from '../portfolio-model.js';
-import { growthPortfolio } from '../nav-model.js';
 import { rollupProgress, portfolioWorks, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
 import { count as arN } from '../ar.js';
 import { conceptGearHtml, runConceptAction } from '../components/concept-actions.js';
 import { gearHtml, wireGears } from '../components/gear.js';
+import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
+import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
 import { openEditConceptModal } from './portfolio.js';
 
 const UNCAT = 'uncat';
@@ -101,6 +101,7 @@ export function renderPortfolios(root, store, router, params = {}) {
           { a: 'pf-open', icon: '↗', label: 'فتح المحفظة' },
           { a: 'pf-edit', icon: '✎', label: 'تعديل الاسم واللون' },
           { a: 'pf-concept', icon: '＋', label: 'مفهوم جديد فيها' },
+          { a: 'pf-manage', icon: '⚙', label: 'إدارة…' },
           { sep: true },
           { a: 'pf-del', icon: '🗑', label: 'حذف المحفظة…', danger: true }
         ], pf.name_ar, { id: pf.id }, { size: 'sm' }) : ''}
@@ -108,8 +109,9 @@ export function renderPortfolios(root, store, router, params = {}) {
       <div class="column-body" data-body="${pf.id}"></div>
     `;
     if (manage) {   /* v6.48: ⚙ واحد على رأس العمود يجمع أفعال المحفظة */
-      wireGears(col.querySelector('.column-head'), (a) => {
-        if (a === 'pf-open') router.navigate('portfolio', { pf: pf.id });
+      wireGears(col.querySelector('.column-head'), (a, _d, g) => {
+        if (a === 'pf-manage') openObjectSheet({ store, router, kind: 'portfolio', id: pf.id, anchor: g || null, onDone: rerender });
+        else if (a === 'pf-open') router.navigate('portfolio', { pf: pf.id });
         else if (a === 'pf-edit') portfolioForm(store, pf, rerender);
         else if (a === 'pf-concept') openAddConceptModal(store, router, pf, root);
         else if (a === 'pf-del') deletePortfolio(store, pf, rerender);
@@ -211,60 +213,8 @@ export function portfolioForm(store, pf, done) {
 
 /* ─── v6.41: حذف المحفظة — فوراً إن كانت فارغة، وإلا تحذير بما فيها ونقله قبل الحذف ─── */
 export function deletePortfolio(store, pf, done) {
-  const st = store.state;
-  /* من الكل لا من المعروض: المفاهيم المؤرشفة تُنقل أيضاً كي لا تبقى معلّقة بمحفظة محذوفة */
-  const all = store.full || st;
-  const c = portfolioContents(all, pf.id, { flat: store.flat });
-  const isGrowth = growthPortfolio(st.portfolios)?.id === pf.id;
-  const run = async (target) => {
-    const steps = deletionPlan(all, pf.id, target, { flat: store.flat, councilId: store.councilsEnabled ? (pf.council_id || store.councilId) : null });
-    for (const x of steps) await store.actUpdate(x.table, x.id, x.patch);
-    await store.actRemove('portfolios', pf.id);
-    const dest = target ? (st.portfolios || []).find(p => p.id === target)?.name_ar : 'غير مصنف';
-    await store.logAudit({ action: 'portfolio_remove', entity_type: 'portfolio', entity_id: String(pf.id),
-      before_data: { name_ar: pf.name_ar }, after_data: c.empty ? null : { moved_to: target, concepts: c.concepts.map(x => x.id) },
-      summary_ar: c.empty ? `حذف محفظة «${pf.name_ar}» (فارغة)` : `حذف محفظة «${pf.name_ar}» ونقل ${contentsSummary(c)} إلى «${dest}»` });
-    if (c.empty) offerUndoDelete(store, 'portfolios', pf.id, pf.name_ar, done);
-    else toastSuccess(`حُذفت «${pf.name_ar}» ونُقل محتواها إلى «${dest}». تستعيدها فارغة من المحذوفات`);
-    done();
-  };
-  if (c.empty) {
-    confirmDialog({
-      title: `حذف «${pf.name_ar}»`,
-      message: `المحفظة فارغة: لا مفاهيم ولا عناصر فيها.${isGrowth ? '\nهي «محفظة النمو»، فسيختفي تبويبها من مساحة المحفظة.' : ''}\n${store.trashNote}`,
-      confirmLabel: 'حذف المحفظة', danger: true,
-      onConfirm: () => run(null).catch(e => toastError('فشل الحذف: ' + e.message))
-    });
-    return;
-  }
-  const others = (st.portfolios || []).filter(p => p.id !== pf.id).sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
-  const names = c.concepts.slice(0, 8).map(x => `<li>💡 ${escapeText(x.name)}</li>`).join('')
-    + (c.concepts.length > 8 ? `<li class="more">و${c.concepts.length - 8} غيرها</li>` : '');
-  openForm({
-    title: `حذف «${pf.name_ar}»`,
-    danger: true,
-    intro: `<div class="pf-del-warn" role="alert">
-        <b>⚠ المحفظة ليست فارغة</b>
-        <p>فيها ${escapeText(contentsSummary(c))}. لن يُحذف شيء منها: يُنقل كله إلى الوجهة التي تختارها، ثم تُحذف المحفظة.</p>
-        ${names ? `<ul class="pf-del-list">${names}</ul>` : ''}
-        ${c.overrides.length ? '<p class="sm">العناصر المُسندة إليها بالتجاوز تعود إلى محفظة مفهومها.</p>' : ''}
-        ${isGrowth ? '<p class="sm">هي «محفظة النمو»، فسيختفي تبويبها من مساحة المحفظة.</p>' : ''}
-        <p class="sm">المحفظة نفسها ${escapeText(store.trashNote.replace(/^ينتقل/, 'تنتقل'))}</p>
-      </div>`,
-    fields: [
-      { name: 'target', label: 'انقل المحتوى إلى', type: 'select', value: others[0]?.id || UNCAT,
-        options: [...others.map(p => ({ value: p.id, label: p.name_ar })), { value: UNCAT, label: 'غير مصنف' }] },
-      { name: 'confirm_name', label: `للتأكيد اكتب اسم المحفظة: ${pf.name_ar}`, required: true, placeholder: pf.name_ar }
-    ],
-    confirmLabel: 'انقل المحتوى واحذف المحفظة',
-    confirm: async (d) => {
-      if (String(d.confirm_name || '').trim() !== String(pf.name_ar).trim()) {
-        toastError('الاسم لا يطابق اسم المحفظة'); return false;
-      }
-      try { await run(d.target === UNCAT ? null : d.target); }
-      catch (e) { toastError('فشل الحذف: ' + e.message); done(); }
-    }
-  });
+  /* v6.62: حذف المحفظة للمالك وحده (يُفحص في confirmImpact)، ويمر بأثر الإجراء: معاينة وبدائل (نقل المحتوى، الكل) ثم «تراجع» */
+  return confirmImpact({ store, kind: 'portfolio', ids: [pf.id], action: 'delete', onDone: () => done?.() });
 }
 
 /* قائمة ⋯ واحدة مفتوحة: نقرة خارجها تغلقها. مستمع واحد للمستند لا مستمع لكل بطاقة في كل رسم */
@@ -304,7 +254,7 @@ function renderConceptCard(concept, store, router, canWrite = false, rerender = 
   wireDraggable(card, { type:'concept', id: String(concept.id) });
 
   /* v6.48: ⚙ المفهوم (فتح، تعديل، نقل، إعادة تشكيل، أرشفة، حذف) */
-  wireGears(card, (a) => a === 'edit' ? openEditConceptModal(store, router, concept) : runConceptAction(a, store, router, concept, rerender));
+  wireGears(card, (a, _d, g) => a === 'edit' ? openEditConceptModal(store, router, concept) : runConceptAction(a, store, router, concept, rerender, g));
   card.addEventListener('click', (e) => {
     if (e.target.closest('.gear')) return;
     router.navigate('concept', { id: concept.id });   /* v6.41: صفحة المفهوم مباشرة */

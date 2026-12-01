@@ -5,7 +5,9 @@
  */
 
 import { gearHtml } from './gear.js';
-import { openEditItemModal, deleteItem } from '../views/portfolio.js';
+import { openEditItemModal } from '../views/portfolio.js';
+import { openObjectSheet } from './object-sheet.js';
+import { confirmImpact } from './impact-dialog.js';
 
 export const ITEM_TBL = { product: 'products', initiative: 'initiatives', project: 'projects' };
 const KIND_BY_TBL = { products: 'product', initiatives: 'initiative', projects: 'project' };
@@ -21,16 +23,20 @@ export function itemGearHtml(store, table, id, name, { size = 'sm' } = {}) {
   return gearHtml([
     { a: 'open', icon: '↗', label: 'فتح' },
     { a: 'edit', icon: '✎', label: 'تعديل' },
+    { a: 'manage', icon: '⚙', label: 'إدارة…' },
     { sep: true },
     { a: 'delete', icon: '🗑', label: 'حذف…', danger: true }
   ], name, { id, tb: table, k: 'item' }, { size });
 }
 
-export function runItemAction(a, store, router, table, id) {
+/* v6.62: «إدارة…» يفتح ورقة الإجراءات، والحذف يمر بأثر الإجراء (confirmImpact) */
+export function runItemAction(a, store, router, table, id, anchor = null) {
   const item = itemRecord(store, table, id);
   if (!item) return false;
+  const done = () => router.refresh?.();
   if (a === 'open') router.navigate('item', { id });
   else if (a === 'edit') openEditItemModal(store, router, item);
-  else if (a === 'delete') deleteItem(store, router, item);
+  else if (a === 'manage') openObjectSheet({ store, router, kind: 'work', id, anchor, onDone: done });
+  else if (a === 'delete') confirmImpact({ store, router, kind: 'work', ids: [id], action: 'delete', onDone: done });
   return true;
 }

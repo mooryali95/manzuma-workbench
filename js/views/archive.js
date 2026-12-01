@@ -80,6 +80,8 @@ function archivedPanel(panel, store, canWrite, again) {
 
 /* ─── 🗑 المحذوفات ─── */
 function trashPanel(panel, store, canWrite, again, go) {
+  /* v6.62: الحذف النهائي وإفراغ المحذوفات للمالك وحده (بلا مصادقة = الوضع المحلي = مالك) */
+  const isOwner = !store.auth || !!store.auth.isOwner;
   if (!store.trashEnabled) {
     panel.innerHTML = `<div class="tk-setup">لتفعيل المحذوفات (استعادة ما يُحذف خلال 30 أو 90 يوماً) طبّق ترحيل
       <a href="https://github.com/mooryali95/manzuma-workbench/blob/main/supabase/migrations/v6_48_trash.sql" target="_blank" rel="noopener"><code>v6_48_trash.sql</code></a> ثم أعد التحميل.
@@ -104,7 +106,7 @@ function trashPanel(panel, store, canWrite, again, go) {
           <select data-ret ${canWrite ? '' : 'disabled'} aria-label="مدة الاحتفاظ بالمحذوفات">
             ${RETENTION_OPTIONS.map(d => `<option value="${d}"${d === days ? ' selected' : ''}>${d} يوماً</option>`).join('')}
           </select></label>
-        ${canWrite && trash.length ? '<button class="btn ghost danger sm" type="button" data-tr="empty">إفراغ المحذوفات…</button>' : ''}
+        ${canWrite && isOwner && trash.length ? '<button class="btn ghost danger sm" type="button" data-tr="empty">إفراغ المحذوفات…</button>' : ''}
       </div>
     </div>
     ${kinds.length > 1 ? `<div class="tr-kinds" role="group" aria-label="تصفية بالنوع">
@@ -134,7 +136,7 @@ function trashPanel(panel, store, canWrite, again, go) {
           </div>
           ${canWrite ? `<div class="tr-acts">
             <button class="btn primary sm" type="button" data-tr="restore" data-k="${attr(t._tb + ':' + t.id)}">↩ استعادة${mates ? ` (${mates + 1})` : ''}</button>
-            <button class="btn ghost danger sm" type="button" data-tr="purge" data-k="${attr(t._tb + ':' + t.id)}" aria-label="حذف «${attr(nameOf(t))}» نهائياً">حذف نهائي</button>
+            ${isOwner ? `<button class="btn ghost danger sm" type="button" data-tr="purge" data-k="${attr(t._tb + ':' + t.id)}" aria-label="حذف «${attr(nameOf(t))}» نهائياً">حذف نهائي</button>` : ''}
           </div>` : ''}
         </article>`;
       }).join('')}</div>`}`;
@@ -162,7 +164,7 @@ function trashPanel(panel, store, canWrite, again, go) {
       b.disabled = true;
       store.restoreTrash(t).then(n => { toastSuccess(n > 1 ? `استُعيد «${nameOf(t)}» و${n - 1} حُذفت معه` : `استُعيد «${nameOf(t)}»`); again(); })
         .catch(err => { b.disabled = false; toastError('فشل الاستعادة: ' + (err?.message || err)); });
-    } else {
+    } else if (b.dataset.tr === 'purge' && isOwner) {
       const rows = batchOf(trash, t);
       confirmDialog({
         title: `حذف «${nameOf(t)}» نهائياً`,

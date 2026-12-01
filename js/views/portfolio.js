@@ -9,9 +9,9 @@
 
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, saveFilter, textMatch } from '../filter-model.js';
-import { openForm, confirm as confirmDialog } from '../components/modal.js';
+import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
-import { offerUndoEdit, offerUndoDelete } from '../components/undo.js';
+import { offerUndoEdit } from '../components/undo.js';
 import { countsForConcept, projectStatus, uid } from '../models.js';
 import { count as arN } from '../ar.js';
 import { escapeText } from '../utils.js';
@@ -24,6 +24,8 @@ import {
 import { workFields, readWork } from '../components/work-fields.js';
 import { deleteConceptSafely, runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
 import { gearHtml, wireGears } from '../components/gear.js';
+import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
+import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
 /* v6.61: «بيت المحفظة» */
 import { portfolioHome, neighbors, filterItems, groupItems } from '../portfolio-home-model.js';
 import { getPinned, togglePin } from '../scope-model.js';
@@ -223,7 +225,7 @@ function renderConceptSections(root, store, router, concepts) {
 
     /* Edit / delete concept */
     /* v6.48: ⚙ المفهوم */
-    wireGears(sec.querySelector('.concept-section-head'), (a) => a === 'edit' ? openEditConceptModal(store, router, c) : runConceptAction(a, store, router, c, () => router.refresh()));
+    wireGears(sec.querySelector('.concept-section-head'), (a, _d, g) => a === 'edit' ? openEditConceptModal(store, router, c) : runConceptAction(a, store, router, c, () => router.refresh(), g));
 
     /* Items grid */
     const grid = sec.querySelector('.items-grid');
@@ -287,17 +289,12 @@ function renderItemCard(item, store, router) {
     ${progressBar}
     <div style="display:flex;justify-content:flex-end;gap:2px;margin-top:6px;">
       <button class="btn-icon sm" data-act="edit-item" title="تعديل">✎</button>
-      <button class="btn-icon sm" data-act="del-item" title="حذف" style="color:var(--danger)">×</button>
     </div>
   `;
 
   card.querySelector('[data-act="edit-item"]').addEventListener('click', (e) => {
     e.stopPropagation();
     openEditItemModal(store, router, item);
-  });
-  card.querySelector('[data-act="del-item"]').addEventListener('click', (e) => {
-    e.stopPropagation();
-    deleteItem(store, router, item);
   });
 
   card.addEventListener('click', () => {
@@ -462,27 +459,9 @@ export async function openEditItemModal(store, router, item) {
   });
 }
 
+/* v6.62: الحذف يمر حصراً بأثر الإجراء: ما لا أبناء له يُنفَّذ فوراً مع «تراجع»، والمنتج بأعماله يُعاين أولاً */
 export function deleteItem(store, router, item) {
-  /* v6.48: المنتج يُحذف مع أعماله في دفعة واحدة فيُستعادان معاً، بدل أن تبقى أعماله معلّقة */
-  const works = item._kind === 'product' ? ['initiatives', 'projects'].flatMap(tb => (store.full[tb] || [])
-    .filter(w => w.is_active !== false && String(w.parent_item_id) === String(item.id)).map(w => ({ ...w, _tb: tb }))) : [];
-  confirmDialog({
-    title: `حذف «${item.name}»`,
-    message: `${works.length ? `يُحذف معه ${arN(works.length, 'work')} تحته: ${works.slice(0, 5).map(w => w.name).join('، ')}${works.length > 5 ? '…' : ''}.\n` : ''}${store.trashNote}`,
-    danger: true,
-    confirmLabel: works.length ? 'حذف المنتج وأعماله' : 'حذف',
-    onConfirm: async () => {
-      try {
-        await store.withBatch(async () => {
-          for (const w of works) await store.actRemove(w._tb, w.id);
-          await store.actRemove(TBL_BY_KIND[item._kind], item.id);
-        });
-        await store.logAudit({ action:'item_remove', entity_type:item._kind, entity_id:String(item.id), summary_ar:`حذف «${item.name}»` });
-        offerUndoDelete(store, TBL_BY_KIND[item._kind], item.id, item.name, () => router.refresh());
-        router.refresh();
-      } catch (e) { toastError('فشل: ' + e.message); }
-    }
-  });
+  return confirmImpact({ store, router, kind: 'work', ids: [item.id], action: 'delete', onDone: () => router.refresh?.() });
 }
 
 /* ─── Helpers ─── */
@@ -569,6 +548,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       <div class="ph-actions">
         <button type="button" class="btn ghost sm ph-pin" data-pin aria-pressed="${pinned()}" title="تثبيت في المبدّل">${pinned() ? '★' : '☆'}</button>
         <a class="btn sm" href="#portfolio?pf=${attr(encodeURIComponent(pfId))}&manage=1">إدارة ⚙</a>
+        ${pfId !== UNCAT ? `<button type="button" class="btn-icon sm" data-ph-sheet aria-haspopup="menu" aria-label="إدارة «${attr(name)}»" title="إدارة…">⚙</button>` : ''}
       </div>
     </header>
 
@@ -619,6 +599,10 @@ export function renderPortfolioHome(root, store, router, params = {}) {
     </section>`;
 
   /* ★ التثبيت (على الجهاز) */
+  /* v6.62: ⚙ رأس المحفظة يفتح ورقة الإجراءات */
+  host.querySelector('[data-ph-sheet]')?.addEventListener('click', (e) => {
+    openObjectSheet({ store, router, kind: 'portfolio', id: pfId, anchor: e.currentTarget, onDone: () => router.refresh() });
+  });
   host.querySelector('[data-pin]')?.addEventListener('click', (e) => {
     togglePin(pfId, { portfolios: allPfs, access });
     const on = pinned();

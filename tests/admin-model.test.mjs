@@ -1,0 +1,110 @@
+// admin-model.test.mjs (v6.62) — سجل أفعال الإدارة وأثر الإجراء وخطة الحذف
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { ADMIN_ACTIONS, KINDS, GROUPS, actionsFor, impactOf, impactSummary, runsImmediately, deleteSteps,
+  moveTargets, alternativesFor, pathOf, findObject, OWNER_REASON } from '../js/admin-model.js';
+
+const S = () => ({
+  councils: [{ id: 'c1', name_ar: 'مجلس أ' }],
+  portfolios: [{ id: 'p1', name_ar: 'رواد', council_id: 'c1' }, { id: 'p2', name_ar: 'مجتهد', council_id: 'c1' }, { id: 'p3', name_ar: 'فارغة', council_id: 'c1' }],
+  concepts: [{ id: 'l1', name: 'خط 1', portfolio_id: 'p1' }, { id: 'l2', name: 'خط 2', portfolio_id: 'p2' }, { id: 'l3', name: 'خط فارغ', portfolio_id: 'p2' }],
+  products: [{ id: 'pr1', name: 'منتج', parent_id: 'l1', brand_id: 'b1', planner_project_id: 'plan1' }],
+  initiatives: [{ id: 'i1', name: 'مبادرة', parent_id: 'l1', parent_item_id: 'pr1' }],
+  projects: [{ id: 'j1', name: 'مشروع', parent_id: 'l1' }, { id: 'j2', name: 'مشروع ميت', parent_id: 'l1', is_active: false }],
+  brands: [{ id: 'b1', name: 'براند' }],
+  formations: [{ id: 'f1', name_ar: 'تشكيل', concept_id: 'l1' }],
+  formation_members: [{ formation_id: 'f1', individual_id: 'u1' }],
+  tasks: [{ id: 't1', link_level: 'item', link_id: 'i1' }, { id: 't2', link_level: 'item', link_id: 'i1', done: true }],
+  decisions: [{ id: 'd1', item_id: 'pr1' }]
+});
+const store = (auth, extra = {}) => ({ full: S(), auth, canWrite: true, isProposer: false, trashEnabled: true, retentionDays: 30, conceptArchiveEnabled: true, ...extra });
+const owner = { isOwner: true }, writer = { isOwner: false };
+
+test('كل نوع له أفعال بمجموعات معروفة، والخطر أخيراً', () => {
+  for (const k of KINDS) {
+    assert.ok(ADMIN_ACTIONS[k].length, k);
+    for (const a of ADMIN_ACTIONS[k]) assert.ok(GROUPS.includes(a.group), `${k}:${a.id}`);
+    const g = actionsFor(store(owner), k, findObject(S(), k === 'work' ? 'work' : k, { council: 'c1', portfolio: 'p1', line: 'l1', brand: 'b1', work: 'j1', formation: 'f1' }[k]));
+    assert.equal(g[g.length - 1].group, 'danger');
+    assert.deepEqual(g.map(x => x.group), GROUPS.filter(x => g.some(y => y.group === x)));
+  }
+  assert.ok(!ADMIN_ACTIONS.line.some(a => /نهائي/.test(a.label)), 'لا حذف نهائي في الورقة');
+});
+
+test('حذف المحفظة للمالك وحده، والكاتب يرى السبب', () => {
+  const pf = findObject(S(), 'portfolio', 'p1');
+  const del = (st) => actionsFor(st, 'portfolio', pf).flatMap(g => g.items).find(a => a.id === 'delete');
+  assert.equal(del(store(owner)).ok, true);
+  assert.deepEqual([del(store(writer)).ok, del(store(writer)).reason], [false, OWNER_REASON]);
+  const line = actionsFor(store(writer), 'line', findObject(S(), 'line', 'l1')).flatMap(g => g.items).find(a => a.id === 'delete');
+  assert.equal(line.ok, true);
+  const ro = actionsFor(store(writer, { canWrite: false }), 'line', findObject(S(), 'line', 'l1')).flatMap(g => g.items).find(a => a.id === 'delete');
+  assert.equal(ro.ok, false);
+  const cn = actionsFor(store(owner), 'council', findObject(S(), 'council', 'c1')).flatMap(g => g.items).find(a => a.id === 'delete');
+  assert.equal(cn.ok, false);
+});
+
+test('الأرشفة والاستعادة للخط بحسب حالته', () => {
+  const ids = (o) => actionsFor(store(owner), 'line', o).flatMap(g => g.items).map(a => a.id);
+  assert.ok(ids({ id: 'l1' }).includes('archive') && !ids({ id: 'l1' }).includes('restore'));
+  assert.ok(ids({ id: 'l1', archived_at: 'x' }).includes('restore'));
+});
+
+test('impactOf للخط: الأعمال الحية والتشكيلات والمهام المفتوحة والقرارات والخطط', () => {
+  const im = impactOf(store(owner), 'line', 'l1');
+  assert.equal(im.counts.products, 1);
+  assert.equal(im.counts.works, 2);
+  assert.equal(im.counts.formations, 1);
+  assert.equal(im.counts.tasks, 1);
+  assert.equal(im.counts.decisions, 1);
+  assert.equal(im.counts.plansLinked, 1);
+  assert.equal(im.children.length, 3);
+  assert.equal(im.restorable, true);
+  assert.equal(runsImmediately(im), false);
+  assert.match(impactSummary(im), /منتج واحد/);
+});
+
+test('impactOf: الفارغ القابل للاستعادة يُنفَّذ فوراً، وبلا محذوفات لا يُستعاد', () => {
+  assert.equal(runsImmediately(impactOf(store(owner), 'line', 'l3')), true);
+  const im = impactOf(store(owner, { trashEnabled: false }), 'line', 'l3');
+  assert.equal(im.restorable, false);
+  assert.equal(runsImmediately(im), false);
+  assert.equal(impactOf(store(owner), 'council', 'c1').restorable, false);
+});
+
+test('impactOf للمنتج والمحفظة والمجلس والبراند', () => {
+  const pr = impactOf(store(owner), 'work', 'pr1');
+  assert.equal(pr.children.length, 1);
+  assert.equal(pr.counts.tasks, 1);
+  assert.equal(runsImmediately(impactOf(store(owner), 'work', 'j1')), true);
+  const pf = impactOf(store(owner), 'portfolio', 'p1');
+  assert.equal(pf.counts.lines, 1);
+  assert.equal(pf.policyDays, 90);
+  assert.equal(impactOf(store(owner), 'council', 'c1').counts.portfolios, 3);
+  assert.equal(impactOf(store(owner), 'brand', 'b1').children.length, 1);
+});
+
+test('deleteSteps: الخط مع محتواه، وبالنقل، والمحفظة عبر deletionPlan', () => {
+  const s = S();
+  const all = deleteSteps(s, 'line', 'l1');
+  assert.deepEqual(all.removes.map(r => r.id), ['pr1', 'i1', 'j1', 'l1']);
+  const mv = deleteSteps(s, 'line', 'l1', { mode: 'move', target: 'l2' });
+  assert.equal(mv.removes.length, 1);
+  assert.ok(mv.updates.filter(u => u.table !== 'formations').every(u => u.patch.parent_id === 'l2'));
+  const pf = deleteSteps(s, 'portfolio', 'p1', { target: 'p2' });
+  assert.deepEqual(pf.updates[0], { table: 'concepts', id: 'l1', patch: { portfolio_id: 'p2' } });
+  assert.deepEqual(pf.removes, [{ table: 'portfolios', id: 'p1' }]);
+  assert.deepEqual(deleteSteps(s, 'work', 'pr1').removes.map(r => r.id), ['i1', 'pr1']);
+  assert.throws(() => deleteSteps(s, 'council', 'c1'));
+});
+
+test('البدائل والوجهات والمسار', () => {
+  const st = store(owner);
+  const im = impactOf(st, 'line', 'l1');
+  assert.deepEqual(alternativesFor(st, 'line', { id: 'l1' }, im), ['archive', 'move', 'all']);
+  assert.deepEqual(alternativesFor(st, 'portfolio', { id: 'p1' }, impactOf(st, 'portfolio', 'p1')), ['move']);
+  const t = moveTargets(S(), 'portfolio', 'p1');
+  assert.equal(t[t.length - 1].id, null);
+  assert.ok(!t.some(x => x.id === 'p1'));
+  assert.deepEqual(pathOf(S(), 'work', findObject(S(), 'work', 'j1')), ['مجلس أ', 'رواد', 'خط 1']);
+});
