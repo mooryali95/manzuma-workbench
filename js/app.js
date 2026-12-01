@@ -50,6 +50,7 @@ import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, shortcutAction } from './nav-model.js';
+import { clearScope } from './filters.js';   /* v6.61 */
 import { deriveScope, isTypingTarget, pinnedIndexOf } from './scope-sync.js';   /* v6.60 */
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
 import { pushRecent, getPinned } from './scope-model.js';   /* v6.60 */
@@ -140,6 +141,8 @@ class Router {
     let { view, params } = this.currentRoute;
 
     /* v6.60: النطاق يُشتق في نقطة واحدة (?council= · orbit?c= · item/concept · portfolio?pf= · board?f_c=) */
+    /* v6.61: اللوحة بلا نطاق في الرابط = «كل المحافظ» كما تقول الشارة؛ يُمسح المحفوظ كي لا يعود مجلس سابق */
+    if (view === 'board' && !['f_c', 'f_pf', 'f_b', 'f_e'].some(k => k in (params || {}))) clearScope();
     const scope = deriveScope(view, params, store);
     if (scope.councilId && scope.councilId !== store.councilId) store.setCouncil(scope.councilId);
     if (scope.pfId && view === 'portfolio') { try { pushRecent(scope.pfId); } catch {} }

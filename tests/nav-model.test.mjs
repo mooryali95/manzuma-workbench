@@ -128,8 +128,8 @@ test('v6.57: كل أيقونة في التنقل وتبويبات المحفظة
 test('v6.57: hubTabs/buildNav بتلميحات الوضع المسطّح', () => {
   for (const t of hubTabs('portfolio?pf=x', null, { flat: true })) assert.doesNotMatch(t.hint, /مفاهيم|المفاهيم/);
   const hint = (flat, k) => buildNav(null, { flat }).more.find(i => i.key === k).hint;
-  assert.equal(hint(false, 'structure'), 'المفاهيم والمنتجات والأعمال');
-  assert.equal(hint(true, 'structure'), 'المحافظ والخطوط والأعمال');
+  assert.equal(hint(false, 'structure'), 'المحافظ والأعمال، ووسوم الخط والبراند');
+  assert.equal(hint(true, 'structure'), 'المحافظ والأعمال، ووسم الخط');
   assert.equal(hint(false, 'matrix'), 'المنتجات والبراندات في جدول واحد');
   assert.equal(hint(true, 'matrix'), 'الخطوط والبراندات في جدول واحد');
   assert.ok(!('flatHint' in buildNav(null, { flat: true }).more[0]));

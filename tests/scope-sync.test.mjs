@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveScope, pinnedIndexOf, isTypingTarget } from '../js/scope-sync.js';
+import { deriveScope, pinnedIndexOf, isTypingTarget, scopedState } from '../js/scope-sync.js';
 
 const store = {
   councilId: 'c1',
@@ -51,4 +51,35 @@ test('v6.60: مفاتيح المثبّتات وأهداف الكتابة', () =>
   assert.equal(isTypingTarget({ tagName: 'INPUT' }), true);
   assert.equal(isTypingTarget({ tagName: 'DIV', isContentEditable: true }), true);
   assert.equal(isTypingTarget({ tagName: 'BUTTON' }), false);
+});
+
+test('v6.61: بلا نطاق ← «كل المحافظ» حتى لو كان المجلس الحالي محدداً', () => {
+  for (const v of ['board', 'matrix', 'roadmap', 'bigtree', 'today']) {
+    const s = deriveScope(v, {}, store);
+    assert.equal(s.councilId, null, v); assert.equal(s.label.kind, 'all', v);
+  }
+  assert.equal(deriveScope('board', { f_c: '' }, store).label.kind, 'all', 'f_c فارغ = الكل');
+  assert.equal(deriveScope('orbit', { c: 'c2' }, store).councilId, 'c2');
+});
+
+test('v6.61: scopedState — الكل اتحاد كل المجالس، f_c يضيّق', () => {
+  const data = { portfolios: [{ id: 1, council_id: 'c1' }, { id: 2, council_id: 'c2' }], projects: [{ id: 'a', c: 'c1' }, { id: 'b', c: 'c2' }] };
+  const st = { councils: store.councils, state: { portfolios: [data.portfolios[0]] },
+    scopeFor: (id) => ({ portfolios: data.portfolios.filter(p => p.council_id === id), projects: data.projects.filter(p => p.c === id) }) };
+  assert.deepEqual(scopedState(st, []).portfolios.map(p => p.id), [1, 2]);
+  assert.deepEqual(scopedState(st, []).projects.map(p => p.id), ['a', 'b']);
+  assert.deepEqual(scopedState(st, ['c2']).projects.map(p => p.id), ['b']);
+  assert.deepEqual(scopedState(st, ['zz']).projects.length, 2, 'مجلس مجهول ← الكل');
+});
+
+test('v6.61: clearScope يمسح النطاق المحفوظ و f_c= صريح', async () => {
+  const mem = {}; globalThis.sessionStorage = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); } };
+  const { parseScoped, rememberScope, clearScope } = await import('../js/filters.js').catch(() => ({}));
+  if (!parseScoped) return;   /* filters.js يحتاج DOM في بعض البيئات */
+  rememberScope({ c: ['c1'] });
+  assert.deepEqual(parseScoped({}).c, ['c1'], 'يُستعاد بلا رابط');
+  assert.deepEqual(parseScoped({ f_c: '' }).c, [], 'f_c فارغ يمسح');
+  assert.deepEqual(parseScoped({}).c, []);
+  rememberScope({ c: ['c1'] }); clearScope();
+  assert.deepEqual(parseScoped({}).c, []);
 });

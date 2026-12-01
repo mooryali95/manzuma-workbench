@@ -28,8 +28,12 @@ const LABEL = { concept: 'خط', product: 'براند', initiative: 'مبادر�
  *   conceptId: للأعمال، الخط المقترح
  */
 export function openQuickCreate(store, router, opts = {}) {
-  if (!store.canWrite || store.isProposer) { toastError('الإضافة للمحررين'); return; }
-  if (!opts.level) return chooseLevel(store, router, opts);
+  /* المقترِح يضيف مبادرة أو مشروعاً عبر نموذج العمل (createFlatWork يرسله اقتراحاً للمالك)؛
+     الوسوم والنموذج القديم للمحررين وحدهم */
+  const proposeOnly = !store.canWrite || store.isProposer;
+  if (proposeOnly && !(store.isProposer && store.flatAvailable)) { toastError('الإضافة للمحررين'); return; }
+  if (proposeOnly && opts.level && !useWorkForm(store, opts.level)) { toastError('إضافة الوسوم للمحررين'); return; }
+  if (!opts.level) return chooseLevel(store, router, { ...opts, proposeOnly });
   if (useWorkForm(store, opts.level)) return flatForm(store, router, opts);
   return createForm(store, router, opts);
 }
@@ -42,7 +46,8 @@ function chooseLevel(store, router, opts) {
   m.className = 'modal qc-modal'; m.dataset.open = 'true';
   m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qc-t');
   /* في وضع التسطيح لا يُنشأ «براند» من هنا (البراند يُختار من قائمة البراندات) */
-  const tags = TAG_CHOICES.filter(t => !store.flat || t.key === 'concept');
+  const tags = opts.proposeOnly ? [] : TAG_CHOICES.filter(t => !store.flat || t.key === 'concept');
+  const opener = document.activeElement;
   m.innerHTML = `
     <div class="modal-head"><h3 id="qc-t">＋ جديد</h3><button class="btn ghost" data-x aria-label="إغلاق">✕</button></div>
     <div class="modal-body">
@@ -52,21 +57,33 @@ function chooseLevel(store, router, opts) {
           <span class="qc-ic" aria-hidden="true">${icon(l.icon)}</span>
           <b>${l.ar}</b><small>${esc(l.hint)}</small>
         </button>`).join('')}</div>
-      <div class="qc-tags">
-        <span>أو أضف وسماً:</span>
-        ${tags.map((t, i) => `${i ? '<span aria-hidden="true">·</span>' : ''}<button type="button" class="qc-tag" data-level="${t.key}" title="${esc(t.hint)}">${t.ar}</button>`).join('')}
-      </div>
-      <p class="qc-path">${TAGS_NOTE}</p>
+      ${tags.length ? `<div class="qc-tags" role="group" aria-labelledby="qc-tags-l">
+        <span id="qc-tags-l">أو أضف ${TAGS_NOTE}:</span>
+        ${tags.map((t, i) => `${i ? '<span aria-hidden="true">·</span>' : ''}<button type="button" class="qc-tag" data-level="${t.key}" title="${esc(t.hint)}" aria-label="${esc(`${t.ar}: ${t.hint}`)}">${t.ar}</button>`).join('')}
+      </div>` : ''}
     </div>`;
-  const close = () => { bd.remove(); m.remove(); document.removeEventListener('keydown', onKey); };
-  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  const close = (restore = true) => {
+    bd.remove(); m.remove(); document.removeEventListener('keydown', onKey);
+    if (restore && opener?.isConnected) opener.focus?.();
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') { close(); return; }
+    if (e.key !== 'Tab') return;
+    /* حبس التركيز داخل الحوار */
+    const f = [...m.querySelectorAll('button:not([disabled])')];
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (!m.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
   document.addEventListener('keydown', onKey);
-  bd.addEventListener('click', close);
-  m.querySelector('[data-x]').addEventListener('click', close);
+  bd.addEventListener('click', () => close());
+  m.querySelector('[data-x]').addEventListener('click', () => close());
   m.addEventListener('click', (e) => {
     const c = e.target.closest('[data-level]');
     if (!c) return;
-    close();
+    close(false);
     openQuickCreate(store, router, { ...opts, level: c.dataset.level });
   });
   document.body.append(bd, m);
@@ -80,9 +97,11 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
   const isWork = level === 'initiative' || level === 'project';
   const parents = parentOptions(state, level);
   if (!parents.length && level !== 'concept') {
-    const need = level === 'product' ? 'خطاً' : 'براندا (منتجاً)';
-    toastError(`أضف ${need} أولاً: ${LABEL[level]} يُربط بـ${need}`);
-    return openQuickCreate(store, router, { level: level === 'product' ? 'concept' : 'product' });
+    /* قبل ترحيل v6_56 يحتاج الحفظ هذا الوسم تقنياً؛ لا نقفز بالمستخدم إلى إنشائه */
+    toastError(level === 'product'
+      ? 'لا يوجد خط بعد؛ أضف خطاً أولاً ليُنسب إليه البراند'
+      : 'لا يوجد براند بعد؛ أضف براندًا لتصنيف العمل (مطلوب في هذا الإصدار حتى يُطبَّق ترحيل v6_56)');
+    return;
   }
   const concepts = new Map((state.concepts || []).map(c => [String(c.id), c]));
 
@@ -90,7 +109,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
   if (level === 'product') {
     fields.push({ name: '_parent', label: 'الخط', type: 'select', required: true, value: parentId,
       options: [{ value: '', label: 'اختر الخط…' }, ...parents],
-      help: 'البراند وسم يربط الأعمال التي تحمل الاسم نفسه؛ ويُصنَّف تحت خط.' });
+      help: 'البراند وسم يربط الأعمال التي تحمل الاسم نفسه، ويُنسب إلى خط.' });
     fields.push({ name: 'name', label: 'الفئة التي يخدمها', required: true, placeholder: 'مثل: الأيتام، الموهوبون',
       help: 'يُعرض «الخط · الفئة»، مثل «بناء الأهلية · الأيتام».' });
   } else if (level === 'concept') {
@@ -105,10 +124,10 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
     if (!wf.length) {   /* قبل ترحيل v6.29: المنتج وحده */
       fields.push({ name: '_product', label: 'البراند (المنتج)', type: 'select', required: true, value: parentId,
         options: [{ value: '', label: 'اختر البراند…' }, ...parents],
-        help: 'اختر البراند الذي يُصنَّف تحته العمل؛ ومنه تُعرف المحفظة والخط تلقائياً.' });
+        help: 'البراند يحدد محفظة العمل وخطه في هذا الإصدار.' });
     }
     fields.push(...wf.map(f => f.name === '_product'
-      ? { ...f, label: 'البراند (المنتج)', required: true, options: [{ value: '', label: 'اختر البراند…' }, ...f.options.filter(o => o.value !== '')], help: 'اختر البراند الذي يُصنَّف تحته العمل؛ ومنه تُعرف المحفظة والخط تلقائياً.' }
+      ? { ...f, label: 'البراند (المنتج)', required: true, options: [{ value: '', label: 'اختر البراند…' }, ...f.options.filter(o => o.value !== '')], help: 'البراند يحدد محفظة العمل وخطه في هذا الإصدار.' }
       : f));
   }
   fields.push({ name: 'owner', label: 'المسؤول (اختياري)' });
@@ -146,7 +165,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
         if (!row) return;   /* اقتراح أُرسل للمالك */
         await store.logAudit({ action: `${level}_create`, entity_type: level, entity_id: String(row.id),
           summary_ar: `إضافة ${LABEL[level]}: «${name}»` });
-        toastSuccess(`أُضيف ${LABEL[level]}: ${name}`);
+        toastSuccess(`تمت إضافة ${LABEL[level]}: ${name}`);
         router.navigate(...href);
       } catch (e) {
         if (e?.message === 'PROPOSAL_SUBMITTED') return;
@@ -171,7 +190,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
   const lineOptions = (pf) => [{ value: '', label: '— بلا خط —' }, ...linesOf(pf).map(c => ({ value: c.id, label: c.name }))];
   const brands = store.brandsEnabled ? store.brands : [];
   const wf = workFields(store, '', { client_status: level === 'project' ? 'contracted' : 'prospect' }).filter(f => f.name !== '_product');
-  const pre = workPrefill(state, { parentId, conceptId, lineId });
+  const pre = workPrefill(state, { parentId, conceptId, lineId, level, flat: store.flat });
   const pf0 = pre.portfolioId || (pfs.length === 1 ? pfs[0].id : '');
   const fields = [
     { name: '_pf', label: 'المحفظة', type: 'select', required: true, value: pf0,
@@ -179,7 +198,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
     { name: 'name', label: `اسم ${L.ar}`, required: true, placeholder: 'مثل: أيتام كوسوفو' },
     { name: '_line', label: 'الخط (اختياري)', type: 'select', value: pre.lineId, options: lineOptions(pf0),
       help: 'وسم للتجميع والفرز. بلا خط يُضاف العمل إلى خط المحفظة العام.' },
-    ...(brands.length ? [{ name: '_brand', label: 'البراند (اختياري)', type: 'select', value: '',
+    ...(brands.length ? [{ name: '_brand', label: 'البراند (اختياري)', type: 'select', value: brands.some(b => String(b.id) === pre.brandId) ? pre.brandId : '',
       options: [{ value: '', label: '— بلا براند —' }, ...brands.map(b => ({ value: b.id, label: b.name }))] }] : []),
     ...wf,
     { name: 'owner', label: 'المسؤول (اختياري)' },
@@ -196,12 +215,12 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
       try {
         const work = await readWork(store, data, level);
         if (!work) return false;
-        const row = await store.createFlatWork(work.kind, { portfolioId: data._pf, lineId: data._line || null, brandId: data._brand || null,
+        const row = await store.createFlatWork(work.kind, { portfolioId: data._pf, lineId: data._line || null, brandId: data._brand || null, parentItemId: pre.parentItemId || null,
           name, owner: data.owner || null, description: data.description || null, ...work.patch });
         if (!row) return;   /* اقتراح أُرسل للمالك */
         await store.logAudit({ action: `${level}_create`, entity_type: level, entity_id: String(row.id),
           summary_ar: `إضافة ${L.ar}: «${name}»` });
-        toastSuccess(`أُضيف ${L.ar}: ${name}`);
+        toastSuccess(`تمت إضافة ${L.ar}: ${name}`);
         router.navigate('item', { id: row.id });
       } catch (e) {
         if (e?.message === 'PROPOSAL_SUBMITTED') return;

@@ -8,6 +8,8 @@
  * v6.41: المنتج البراند بشارة ◆، وخطة البراند المستقلة صف تحته، وزر «◆ البراندات فقط».
  */
 
+import { parseScoped } from '../filters.js';
+import { scopedState } from '../scope-sync.js';
 import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly } from '../roadmap-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday } from '../dates.js';
@@ -39,7 +41,7 @@ export function renderRoadmap(root, store, router, params = {}) {
   const zoom = params.zoom === 'quarter' ? 'quarter' : 'month';
   const health = FILTERS.some(f => f.key && f.key === params.h) ? params.h : '';
   const onlyBrands = !!params.br;
-  const st = store.state;
+  const st = scopedState(store, parseScoped(params).c);   /* v6.61: «الكل» = كل المجالس؛ f_c يضيّق */
   const r = buildRoadmap(st, { planOf: (i) => store.planOf(i), planDataOf: (i) => store.planDataOf(i),
     brandOf: (p) => store.productBrand(p), portfolioId: pf, today, groupByPortfolio: true });
   const tree = filterTree(onlyBrands ? brandsOnly(r.tree) : r.tree, { health, q: query });

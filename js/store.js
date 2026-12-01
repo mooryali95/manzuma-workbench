@@ -356,13 +356,13 @@ export class Store {
   get hierarchy() { return this._hier ??= buildHierarchy(this.full, this.councils, { flat: this.flat }); }
 
   /* ─── v6.56 «التسطيح» ───────────────────────────────────────────
-     مفتاح واحد لكل المجالس (wb_settings.flat_portfolio)، مُفعَّل افتراضياً متى طُبّق الترحيل
-     (لا يُطفئه إلا false صريح)،
+     مفتاح واحد لكل المجالس (wb_settings.flat_portfolio)، مُطفأ افتراضياً (الترحيل يزرعه false)
+     ويُفعّله المالك صراحة،
      ولا يعمل إلا بعد ترحيل v6_56_flat_portfolio.sql (features.flatPortfolio). */
   get flatAvailable() { return !!this.full?.features?.flatPortfolio; }
   get flat() {
     const v = this.full?.settings?.flat_portfolio;
-    return this.flatAvailable && v !== false && v !== 'false';
+    return this.flatAvailable && (v === true || v === 'true');
   }
   async setFlat(on) {
     if (this.auth && !this.auth.isOwner) throw new Error('تفعيل التسطيح للمالك وحده');
@@ -376,7 +376,7 @@ export class Store {
   }
   /* إنشاء مبادرة أو مشروع بمحفظة وخط اختياري وبراند اختياري (بلا مفهوم ولا منتج).
      kind: 'initiative' | 'project'. يعيد السجل أو null (اقتراح للمالك). */
-  async createFlatWork(kind, { portfolioId, lineId = null, brandId = null, ...fields } = {}) {
+  async createFlatWork(kind, { portfolioId, lineId = null, brandId = null, parentItemId = null, ...fields } = {}) {
     const table = kind === 'project' ? 'projects' : 'initiatives';
     const pf = (this.full?.portfolios || []).find(p => String(p.id) === String(portfolioId));
     const planNow = () => flatWorkPlan(this.full, { portfolioId, lineId, brandId, councilId: pf?.council_id || null }, () => uid('cn'));
@@ -406,7 +406,9 @@ export class Store {
       }
     }
     return this.actCreate(table, { id: uid('itm'), entity_type: kind === 'project' ? 'مشروع' : 'مبادرة',
-      is_active: true, ...fields, ...plan.patch });
+      is_active: true, ...fields, ...plan.patch,
+      /* الربط بالأب (منتج أو مبادرة) حين يُضاف العمل من صفحته؛ flatWorkPlan يصفّره افتراضياً */
+      ...(parentItemId ? { parent_item_id: parentItemId } : {}) });
   }
 
   async taskCreate(rec) {
