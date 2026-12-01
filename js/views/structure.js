@@ -47,7 +47,7 @@ export function renderStructure(root, store, router, params = {}) {
       <div class="sx-actions">
         ${canWrite ? '<button class="btn" type="button" data-a="fix">🧭 ضبط الهيكلة والعملاء</button>' : ''}
         <a class="btn" href="#map">🗺 الخريطة</a>
-        <a class="btn ghost" href="#tree">🌳 الشجرة الكبرى</a>
+        <a class="btn ghost" href="#tree?mode=big">🌳 الشجرة الكبرى</a>
       </div>
     </section>
     <nav class="sx-tabs" role="tablist" aria-label="مستويات الهيكل">

@@ -48,7 +48,7 @@ import { openAccessModal } from './components/access-modal.js';
 import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, isHubTab } from './nav-model.js';
+import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref } from './nav-model.js';
 import { openGuide } from './components/guide.js';
 import { openStructure } from './components/structure.js';
 import { autoSnapshot, persistStorage, stampAr, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
@@ -89,6 +89,20 @@ class Router {
     this.render();
   }
   handle() {
+    /* v6.59: «#tree» المجرّد (روابط قديمة) يصير «كل المحافظ» بنطاقه لمن يرى المحافظ،
+       وإلا الشجرة الكبرى صراحة. قبل الحارس وتسجيل الزيارة، ثم يُحدَّث إبراز التنقل */
+    const raw = location.hash.slice(1);
+    if (raw === 'tree' || raw.startsWith('tree?')) {
+      const q = new URLSearchParams(raw.split('?')[1] || '');
+      if (!q.get('mode')) {
+        q.delete('mode');
+        const toBoard = !auth || auth.canSee('portfolios');
+        if (!toBoard) q.set('mode', 'big');
+        const qs = q.toString();
+        history.replaceState(null, '', '#' + (toBoard ? 'board' : 'tree') + (qs ? '?' + qs : ''));
+        window._markActiveNav?.();
+      }
+    }
     const hash = location.hash.slice(1) || startRoute();
     const [view, queryStr] = hash.split('?');
     const params = {};
@@ -132,7 +146,7 @@ class Router {
     this.appRoot.classList.add('view-enter');
 
     /* v4.8: حارس الصفحات المسموحة */
-    const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios',
+    const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios',
                        workbench:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
     const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'archive', 'map'].includes(view);
@@ -282,7 +296,7 @@ function renderShellHeader(rootHeader) {
         ${nav.more.length ? `<div class="nav-more">
           <button class="nav-link nav-more-btn" id="btn-nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-pop">${icon('more')} <span id="nav-more-label">المزيد</span></button>
           <div class="nav-more-pop" id="nav-more-pop" hidden>
-            ${nav.more.map(i => `<a class="nav-more-item" data-nav="${i.key}" href="#${i.key}"><span class="nmi-ico" aria-hidden="true">${icon(i.icon)}</span><span class="nmi-main"><b>${i.label}</b><span>${i.hint}</span></span></a>`).join('')}
+            ${nav.more.map(i => `<a class="nav-more-item" data-nav="${i.key}" href="${i.href || '#' + i.key}"><span class="nmi-ico" aria-hidden="true">${icon(i.icon)}</span><span class="nmi-main"><b>${i.label}</b><span>${i.hint}</span></span></a>`).join('')}
           </div>
         </div>` : ''}
       </nav>
@@ -349,10 +363,6 @@ function renderShellHeader(rootHeader) {
     const current = navKeyOf(route, nav.hub);
     const header = rootHeader;
     /* v6.41: «المحفظة» تعود إلى آخر تبويب زاره الحساب فيها */
-    if (isHubTab(route)) {
-      try { localStorage.setItem('wb_last_hub', route); } catch {}
-      header.querySelector('.nav-link[data-nav="hub"]')?.setAttribute('href', hubHref(route));
-    }
     header.querySelectorAll('.nav-link[data-nav], .nav-more-item').forEach(a => {
       const active = a.dataset.nav === current;
       a.classList.toggle('active', active);

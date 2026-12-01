@@ -1,7 +1,7 @@
 /* اختبارات التنقل المبسط ودليل العضو (v6.23) — تشغيل: node --test tests/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNav, navKeyOf, activeMore, PRIMARY, hubTabs, growthPortfolio, shortcutTarget, hubHref } from '../js/nav-model.js';
+import { buildNav, navKeyOf, activeMore, PRIMARY, hubTabs, growthPortfolio, shortcutTarget, hubHref, councilTarget } from '../js/nav-model.js';
 import { guideFor } from '../js/guide-model.js';
 
 const keys = (arr) => arr.map(i => i.key);
@@ -15,7 +15,7 @@ test('الصفحات الأساسية: الأربع الثابتة و«المح�
   const blind = acc({ restricted: true, canSee: k => k === 'workbench' });
   assert.deepEqual(keys(buildNav(blind).primary), ['today', 'tasks', 'orbit', 'councils'], 'من لا يرى الهيكل ولا المحافظ لا يرى «المحفظة»');
   assert.equal(hubHref(''), '#board', 'زر المحفظة يبدأ بكل المحافظ');
-  assert.equal(hubHref('roadmap?h=late'), '#roadmap?h=late', 'ثم يعود إلى آخر تبويب زاره');
+  assert.equal(hubHref('roadmap?h=late'), '#board', 'v6.59: الوجهة ثابتة ولا تتبع آخر تبويب');
   assert.equal(hubHref('today'), '#board', 'ولا يعود إلى صفحة خارج المساحة');
   assert.equal(hubHref('', { canSee: k => k === 'tree' }), '#structure', 'من يرى الهيكل وحده يبدأ به');
   assert.ok(keys(buildNav(blind).more).includes('brands'), 'وتبقى له البراندات في «المزيد»');
@@ -56,7 +56,7 @@ test('المسار يُبرز الزر الصحيح', () => {
   assert.equal(navKeyOf('brands', false), 'brands', 'بلا مساحة المحفظة تُبرز البراندات في «المزيد»');
   assert.equal(navKeyOf('unknown'), '');
   const nav = buildNav(acc({ canWrite: true }));
-  assert.equal(activeMore(nav, 'tree').label, 'الشجرة');
+  assert.equal(activeMore(nav, 'tree').label, 'الشجرة الكبرى');
   assert.equal(activeMore(nav, 'portfolio?id=1'), null, 'صفحات المحفظة يُبرزها زرها الرئيسي');
   assert.equal(activeMore(nav, 'today'), null);
 });
@@ -130,4 +130,19 @@ test('v6.57: hubTabs/buildNav بتلميحات الوضع المسطّح', () =>
   assert.equal(m(false).hint, 'المنتجات والبراندات في جدول واحد');
   assert.equal(m(true).hint, 'الخطوط والبراندات في جدول واحد');
   assert.ok(!('flatHint' in m(true)));
+});
+
+test('v6.59: «دخول» المجلس — محفظة واحدة تُفتح مباشرة، وأكثر من ذلك «كل المحافظ» مصفّاة به', () => {
+  const store = (pfs) => ({ scopeFor: () => ({ portfolios: pfs }) });
+  assert.deepEqual(councilTarget(store([{ id: 'p1' }]), 'c1'), ['portfolio', { pf: 'p1' }]);
+  assert.deepEqual(councilTarget(store([{ id: 'p1' }, { id: 'p2' }]), 'c1'), ['board', { f_c: 'c1' }]);
+  assert.deepEqual(councilTarget(store([]), 'c1'), ['board', { f_c: 'c1' }]);
+  assert.deepEqual(councilTarget(store([{ id: 'p1' }, { id: 'x', archived_at: '2026-01-01' }]), 'c1'), ['portfolio', { pf: 'p1' }], 'المؤرشفة لا تُحسب');
+});
+
+test('v6.59: من لا يرى المحافظ يدخل المجلس عبر الشجرة الكبرى المصفّاة به', () => {
+  const store = { scopeFor: () => ({ portfolios: [{ id: 'p1' }] }) };
+  assert.deepEqual(councilTarget(store, 'c1', { canSee: k => k === 'tree' }), ['tree', { mode: 'big', f_c: 'c1' }]);
+  assert.deepEqual(councilTarget(store, 'c1', { canSee: () => false }), ['today', {}]);
+  assert.deepEqual(councilTarget(store, 'c1', { canSee: () => true }), ['portfolio', { pf: 'p1' }]);
 });

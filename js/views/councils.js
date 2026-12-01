@@ -19,6 +19,7 @@ import { todayISO } from '../tasks-model.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { rollupProgress, progressOf, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
 import { count } from '../ar.js';
+import { councilTarget } from '../nav-model.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const today = () => riyadhToday();   /* v6.58: يوم الرياض لا يوم الجهاز */
@@ -227,14 +228,17 @@ export function renderCouncils(root, store, router) {
     }
   });
 
-  const enter = (id, view = 'tree') => {
+  /* v6.59: «دخول» المجلس يفتح محفظته إن كانت واحدة، وإلا «كل المحافظ» مصفّاة به.
+     (كان يفتح الشجرة الكبرى التي تعرض كل المجالس وتتجاهل المجلس المختار) */
+  const enter = (id, view = 'council') => {
     store.setCouncil(id);
-    router.navigate(view);
+    if (view !== 'council') return router.navigate(view);
+    router.navigate(...councilTarget(store, id, store.auth));
   };
   root.querySelectorAll('[data-enter]').forEach(el =>
     el.addEventListener('click', (e) => {
       if (e.target.closest('[data-edit]')) return;
-      enter(el.dataset.enter, el.dataset.view || 'tree');
+      enter(el.dataset.enter, el.dataset.view || 'council');
     }));
   root.querySelectorAll('.cn-card').forEach(el =>
     el.addEventListener('keydown', (e) => {
@@ -243,7 +247,8 @@ export function renderCouncils(root, store, router) {
   root.querySelectorAll('[data-risk]').forEach(el =>
     el.addEventListener('click', () => {
       store.setCouncil(el.dataset.council);
-      router.navigate(el.dataset.tb ? 'item' : 'tree', el.dataset.tb ? { id: el.dataset.risk } : {});
+      if (el.dataset.tb) router.navigate('item', { id: el.dataset.risk });
+      else router.navigate(...councilTarget(store, el.dataset.council, store.auth));
     }));
   root.querySelectorAll('[data-meeting]').forEach(el =>
     el.addEventListener('click', (e) => { e.stopPropagation(); router.navigate('meeting', { c: el.dataset.meeting }); }));
@@ -321,7 +326,7 @@ function cardHtml(c, st, store, canWrite, h = health(st)) {
           ${current ? '<span class="cn-current">المجلس الحالي</span>' : ''}
           ${canWrite && !c._virtual ? `<button class="btn-icon sm" data-edit="${escapeAttr(c.id)}" aria-label="تعديل المجلس" title="تعديل">✎</button>` : ''}
           <button class="btn sm" data-enter="${escapeAttr(c.id)}" data-view="portfolios">المحافظ</button>
-          <button class="btn sm primary" data-enter="${escapeAttr(c.id)}" data-view="tree">دخول ←</button>
+          <button class="btn sm primary" data-enter="${escapeAttr(c.id)}">دخول ←</button>
         </span>
       </footer>
     </article>`;
