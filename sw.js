@@ -94,6 +94,7 @@ const ASSETS = [
   '/js/hierarchy-model.js',
   '/js/icons.js',
   '/js/item-model.js',
+  '/js/lifecycle-model.js',
   '/js/link-picker-model.js',
   '/js/map-model.js',
   '/js/matrix-model.js',

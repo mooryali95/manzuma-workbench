@@ -156,7 +156,7 @@ test('رسالة البريد: عنوان يلخص، HTML آمن من الحقن
 });
 
 test('نسخ دالة الخادم مطابقة لملفات التطبيق', () => {
-  for (const f of ['orbit-config', 'orbit-model', 'decisions-model', 'brief-model', 'brief-source', 'brief-schedule', 'brief-email']) {
+  for (const f of ['orbit-config', 'orbit-model', 'decisions-model', 'brief-model', 'brief-source', 'brief-schedule', 'brief-email', 'lifecycle-model']) {
     const a = readFileSync(new URL(`../js/${f}.js`, import.meta.url), 'utf8');
     const b = readFileSync(new URL(`../supabase/functions/_shared/${f}.js`, import.meta.url), 'utf8');
     assert.equal(a, b, `${f}.js: انسخه إلى supabase/functions/_shared/`);

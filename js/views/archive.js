@@ -1,32 +1,38 @@
 /**
- * views/archive.js (v6.41 · v6.48)
+ * views/archive.js (v6.41 · v6.48 · v6.64)
  * 🗄 الأرشيف بقسمين:
- *  • المؤرشف: المفاهيم التي أُرشفت عمداً، بمحتواها، وتُستعاد بضغطة.
+ *  • المؤرشف (الافتراضي): كل ما أُرشف عمداً (مجلس، محفظة، خط، عمل، براند، تشكيل) مجمّعاً بالنوع،
+ *    ويُستعاد بضغطة مع ما أُرشف معه في الدفعة نفسها، وأبناؤه يعودون كما كانوا.
  *  • 🗑 المحذوفات: كل ما حُذف (محفظة، مفهوم، منتج، عمل، براند، تشكيل، فرد، كيان) مرتباً بالأحدث،
  *    بمن حذفه ومتى ومن أين، والأيام الباقية قبل حذفه نهائياً (30 أو 90 يوماً)، واستعادة أو حذف نهائي.
  */
 
 import { hubTabsHtml } from '../components/hub-tabs.js';
-import { unarchiveConcept, deleteConceptSafely } from '../components/concept-actions.js';
+import { confirmImpact } from '../components/impact-dialog.js';
 import { confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError, toastInfo } from '../components/toast.js';
 import { conceptContents, conceptSummary } from '../concept-model.js';
 import { TRASH_KINDS, RETENTION_OPTIONS, trashList, kindCounts, daysLeft, batchOf, originOf, nameOf, groupBatches } from '../trash-model.js';
+import { gregorian, hijri } from '../dates.js';
+import { count } from '../ar.js';
+import { STATUS_LABEL } from '../lifecycle-model.js';
+import { authOf, OWNER_REASON } from '../admin-model.js';
 import { escapeText as esc, escapeAttr as attr, timeAgo } from '../utils.js';
 import { norm } from '../plan-pick.js';
 
 let q = '', kind = null;
 
 export function renderArchive(root, store, router, params = {}) {
-  const tab = params.tab === 'trash' || (params.tab !== 'archived' && !store.archivedConcepts().length && store.trash().length) ? 'trash' : 'archived';
+  /* v6.64: «المؤرشف» هو التبويب الافتراضي */
+  const tab = params.tab === 'trash' ? 'trash' : 'archived';
   const canWrite = store.canWrite && !store.isProposer;
-  const archivedN = store.archivedConcepts().length, trashN = store.trash().length;
+  const archivedN = store.archived().length, trashN = store.trash().length;
   const go = (p) => router.navigate('archive', { tab, ...p });
 
   root.innerHTML = `${hubTabsHtml(store)}
     <section class="tk-hero">
       <div><h2 class="tk-h">🗄 الأرشيف والمحذوفات</h2>
-        <p class="tk-sub">ما أرشفته محفوظ كاملاً حتى تستعيده. وما حذفته يبقى في المحذوفات ${store.trashEnabled ? `${store.retentionDays} يوماً` : ''} ثم يُحذف نهائياً.</p></div>
+        <p class="tk-sub">ما أرشفته محفوظ كاملاً حتى تستعيده. وما حذفته يبقى في المحذوفات ${store.trashEnabled ? `${count(store.retentionDays, 'day')} (والمحافظ والمجالس ${count(store.retentionOf('portfolios'), 'day')})` : ''} ثم يُحذف نهائياً.</p></div>
     </section>
     <div class="it-tabs ar-tabs" role="tablist">
       <button class="it-tab${tab === 'archived' ? ' on' : ''}" role="tab" aria-selected="${tab === 'archived'}" data-tab="archived">🗄 المؤرشف <i class="hub-n tnum">${archivedN}</i></button>
@@ -41,39 +47,62 @@ export function renderArchive(root, store, router, params = {}) {
   else archivedPanel(panel, store, canWrite, again);
 }
 
-/* ─── المؤرشف ─── */
+/* ─── المؤرشف (v6.64: كل الأنواع، مجمّعة بالنوع) ─── */
+const ARCH_ORDER = ['councils', 'portfolios', 'concepts', 'products', 'initiatives', 'projects', 'brands', 'formations'];
+const KIND_OF_TB = { councils: 'council', portfolios: 'portfolio', concepts: 'line', products: 'work', initiatives: 'work', projects: 'work', brands: 'brand', formations: 'formation' };
+const dateOf = (d) => d ? `${gregorian(d)} (${hijri(d)})` : '';
 function archivedPanel(panel, store, canWrite, again) {
-  const all = store.archivedConcepts();
+  /* حذف المجلس والمحفظة للمالك وحده؛ غير المالك يرى السبب بدل فراغ صامت */
+  const isOwner = authOf(store).owner;
+  const all = store.archived();
   const nq = norm(q);
-  const list = nq ? all.filter(c => norm(c.name).includes(nq)) : all;
-  const pfName = (id) => (store.full.portfolios || []).find(p => String(p.id) === String(id))?.name_ar || 'غير مصنف';
+  const list = nq ? all.filter(r => norm(nameOf(r)).includes(nq)) : all;
   const icon = { product: '📦', initiative: '🚀', project: '🏗' };
+  const what = (r) => {
+    if (r._tb === 'concepts') return conceptSummary(conceptContents(store.full, r.id));
+    if (r._tb === 'portfolios') return count((store.full.concepts || []).filter(c => String(c.portfolio_id) === String(r.id) && !c.deleted_at && !c.is_default_line).length, 'line');
+    if (r._tb === 'councils') return count((store.full.portfolios || []).filter(p => p.council_id === r.id && !p.deleted_at).length, 'portfolio');
+    return '';
+  };
+  const groups = ARCH_ORDER.map(tb => ({ tb, rows: list.filter(r => r._tb === tb) })).filter(g => g.rows.length);
+  const batchN = (r) => r.archived_batch ? all.filter(x => x.archived_batch === r.archived_batch).length - 1 : 0;
   panel.innerHTML = `
-    ${!store.conceptArchiveEnabled ? '<div class="tk-setup">لتفعيل الأرشفة طبّق ترحيل <code>supabase/migrations/v6_41_brands_archive.sql</code> ثم أعد التحميل.</div>' : ''}
+    ${!store.lifecycleEnabled ? '<div class="tk-setup">لأرشفة المحافظ والمجالس والأعمال طبّق ترحيل <code>supabase/migrations/v6_64_lifecycle_archive.sql</code> ثم أعد التحميل.</div>' : ''}
     ${all.length > 4 ? searchHtml('ابحث في المؤرشف') : ''}
-    ${!all.length ? `<div class="tk-empty">لا شيء مؤرشف. أرشِف مفهوماً من صفحته أو من زر 🗄 على بطاقته في «المحافظ»، فيظهر هنا.</div>`
-      : !list.length ? '<div class="tk-empty">لا مفهوم مؤرشف بهذا الاسم.</div>'
-      : `<div class="ar-list">${list.map(c => {
-        const ct = conceptContents(store.full, c.id);
-        return `<article class="ar-card">
+    ${!all.length ? `<div class="tk-empty">لا شيء مؤرشف. أرشِف أي محفظة أو خط أو عمل من ورقة إجراءاته (⚙)، فيغيب عن الصفحات ويظهر هنا.</div>`
+      : !list.length ? '<div class="tk-empty">لا شيء مؤرشف بهذا الاسم.</div>'
+      : groups.map(g => `<section class="ar-group" data-group="${attr(g.tb)}">
+        <h3 class="ar-group-h">${TRASH_KINDS[g.tb]?.icon || ''} ${esc(TRASH_KINDS[g.tb]?.group || g.tb)} <i class="hub-n tnum">${g.rows.length}</i></h3>
+        <div class="ar-list">${g.rows.map(r => {
+          const ct = r._tb === 'concepts' ? conceptContents(store.full, r.id) : null;
+          const from = originOf(store.full, r);
+          const mates = batchN(r);
+          return `<article class="ar-card" data-arch="${attr(r._tb + ':' + r.id)}">
           <div class="ar-main">
-            <h3 class="ar-name">💡 ${esc(c.name)}</h3>
-            <p class="ar-meta">🗂 ${esc(pfName(c.portfolio_id))} · أُرشف ${esc(timeAgo(c.archived_at))}${c.archived_by ? ` · ${esc(c.archived_by)}` : ''}</p>
-            <p class="ar-sum">${esc(conceptSummary(ct))}</p>
-            ${ct.items.length ? `<ul class="pf-del-list">${ct.items.slice(0, 8).map(i => `<li>${icon[i._kind]} ${esc(i.name)}</li>`).join('')}${ct.items.length > 8 ? `<li class="more">و${ct.items.length - 8} غيرها</li>` : ''}</ul>` : ''}
+            <h4 class="ar-name">${TRASH_KINDS[r._tb]?.icon || ''} ${esc(nameOf(r))} <span class="badge-archived">${STATUS_LABEL.archived}</span></h4>
+            <p class="ar-meta">${from ? `${esc(from)} · ` : ''}أُرشف ${esc(timeAgo(r.archived_at))}${r.archived_at ? ` · ${esc(dateOf(r.archived_at))}` : ''}${r.archived_by ? ` · ${esc(r.archived_by)}` : ''}${mates ? ` · <b>أُرشف معه ${count(mates, 'item')}</b>` : ''}</p>
+            ${what(r) ? `<p class="ar-sum">${esc(what(r))}</p>` : ''}
+            ${ct?.items.length ? `<ul class="pf-del-list">${ct.items.slice(0, 8).map(i => `<li>${icon[i._kind]} ${esc(i.name)}</li>`).join('')}${ct.items.length > 8 ? `<li class="more">و${ct.items.length - 8} غيرها</li>` : ''}</ul>` : ''}
           </div>
           ${canWrite ? `<div class="ar-acts">
-            <button class="btn primary sm" type="button" data-ar="restore" data-id="${attr(c.id)}">↩ استعادة</button>
-            <button class="btn ghost danger sm" type="button" data-ar="delete" data-id="${attr(c.id)}">🗑 حذف…</button>
+            <button class="btn primary sm" type="button" data-ar="restore" data-k="${attr(r._tb + ':' + r.id)}">↺ استعادة${mates ? ` (${mates + 1})` : ''}</button>
+            ${r._tb === 'concepts' || r._tb === 'products' || r._tb === 'initiatives' || r._tb === 'projects' || r._tb === 'brands' || r._tb === 'formations'
+              || isOwner ? `<button class="btn ghost danger sm" type="button" data-ar="delete" data-k="${attr(r._tb + ':' + r.id)}">🗑 حذف…</button>`
+              : `<small class="ar-owner-note" title="${attr(OWNER_REASON)}">الحذف ${esc(OWNER_REASON)}</small>`}
           </div>` : ''}
         </article>`;
-      }).join('')}</div>`}`;
-  panel.querySelector('.ar-list')?.addEventListener('click', (e) => {
+        }).join('')}</div></section>`).join('')}`;
+  panel.addEventListener('click', (e) => {
     const b = e.target.closest('[data-ar]');
-    const c = b && all.find(x => String(x.id) === b.dataset.id);
-    if (!c) return;
-    if (b.dataset.ar === 'restore') { b.disabled = true; unarchiveConcept(store, c, again); }
-    else deleteConceptSafely(store, c, again);
+    const r = b && all.find(x => x._tb + ':' + x.id === b.dataset.k);
+    if (!r) return;
+    const kind = KIND_OF_TB[r._tb];
+    if (b.dataset.ar === 'restore') {
+      b.disabled = true;
+      confirmImpact({ store, kind, ids: [r.id], action: 'restore', onDone: again })
+        .catch(err => { b.disabled = false; toastError('فشل الاستعادة: ' + (err?.message || err)); });
+    } else confirmImpact({ store, kind, ids: [r.id], action: 'delete', onDone: again })
+      .catch(err => toastError('فشل: ' + (err?.message || err)));
   });
   wireSearch(panel, again);
 }
@@ -93,7 +122,9 @@ function trashPanel(panel, store, canWrite, again, go) {
   const counts = kindCounts(trash);
   const list = trashList(trash, { kind, q, normFn: norm });
   const kinds = Object.keys(TRASH_KINDS).filter(k => counts[k]);
-  const soon = trash.filter(t => daysLeft(t, days) <= 3).length;
+  /* v6.64: مدة الاحتفاظ بحسب الجدول (90 للمحافظ والمجالس) */
+  const ret = (t) => store.retentionOf ? store.retentionOf(t._tb) : days;
+  const soon = trash.filter(t => daysLeft(t, ret(t)) <= 3).length;
 
   panel.innerHTML = `
     <div class="tr-bar">
@@ -104,7 +135,7 @@ function trashPanel(panel, store, canWrite, again, go) {
       <div class="tr-ctl">
         <label class="tr-ret">الاحتفاظ
           <select data-ret ${canWrite ? '' : 'disabled'} aria-label="مدة الاحتفاظ بالمحذوفات">
-            ${RETENTION_OPTIONS.map(d => `<option value="${d}"${d === days ? ' selected' : ''}>${d} يوماً</option>`).join('')}
+            ${RETENTION_OPTIONS.map(d => `<option value="${d}"${d === days ? ' selected' : ''}>${esc(count(d, 'day'))}</option>`).join('')}
           </select></label>
         ${canWrite && isOwner && trash.length ? '<button class="btn ghost danger sm" type="button" data-tr="empty">إفراغ المحذوفات…</button>' : ''}
       </div>
@@ -114,11 +145,11 @@ function trashPanel(panel, store, canWrite, again, go) {
       ${kinds.map(k => `<button type="button" class="tr-kind${kind === k ? ' on' : ''}" data-kind="${k}">${TRASH_KINDS[k].icon} ${TRASH_KINDS[k].group} <i class="tnum">${counts[k]}</i></button>`).join('')}
     </div>` : ''}
     ${trash.length > 6 ? searchHtml('ابحث في المحذوفات') : ''}
-    ${!trash.length ? `<div class="tk-empty">المحذوفات فارغة. كل ما تحذفه من المحافظ والمفاهيم والعناصر والبراندات والورشة يأتي هنا ${days} يوماً قبل حذفه نهائياً، فتستطيع استعادته.</div>`
+    ${!trash.length ? `<div class="tk-empty">المحذوفات فارغة. كل ما تحذفه من المحافظ والمفاهيم والعناصر والبراندات والورشة يأتي هنا ${count(days, 'day')} قبل حذفه نهائياً، فتستطيع استعادته.</div>`
       : !list.length ? '<div class="tk-empty">لا محذوف بهذا الاسم.</div>'
       : `<div class="tr-list">${(kind || q ? list.map(t => ({ lead: t, mates: [] })) : groupBatches(list)).map(({ lead: t, mates: grouped }) => {
         const k = TRASH_KINDS[t._tb] || { icon: '•', label: '' };
-        const left = daysLeft(t, days);
+        const left = daysLeft(t, ret(t));
         const mates = batchOf(trash, t).length - 1;
         const from = originOf(store.full, t);
         const kids = grouped.length ? `<details class="tr-kids"><summary>ومعه ${grouped.length === 1 ? 'عنصر واحد' : `${grouped.length} عناصر`}</summary>
@@ -130,12 +161,12 @@ function trashPanel(panel, store, canWrite, again, go) {
             <p class="tr-meta">${from ? `${esc(from)} · ` : ''}حُذف ${esc(timeAgo(t.deleted_at))}${t.deleted_by ? ` · ${esc(t.deleted_by)}` : ''}${mates && !grouped.length ? ` · <b>حُذف معه ${mates}</b>` : ''}</p>
             ${kids}
           </div>
-          <div class="tr-left" title="يُحذف نهائياً بعد ${left} يوماً">
-            <span class="tr-days tnum">${left ? `${left} يوماً` : 'اليوم'}</span>
-            <span class="tr-meter"><i style="width:${Math.round(100 * left / days)}%"></i></span>
+          <div class="tr-left" title="يُحذف نهائياً بعد ${attr(count(left, 'day'))}">
+            <span class="tr-days tnum">${left ? count(left, 'day') : 'اليوم'}</span>
+            <span class="tr-meter"><i style="width:${Math.round(100 * left / ret(t))}%"></i></span>
           </div>
           ${canWrite ? `<div class="tr-acts">
-            <button class="btn primary sm" type="button" data-tr="restore" data-k="${attr(t._tb + ':' + t.id)}">↩ استعادة${mates ? ` (${mates + 1})` : ''}</button>
+            <button class="btn primary sm" type="button" data-tr="restore" data-k="${attr(t._tb + ':' + t.id)}">↺ استعادة${mates ? ` (${mates + 1})` : ''}</button>
             ${isOwner ? `<button class="btn ghost danger sm" type="button" data-tr="purge" data-k="${attr(t._tb + ':' + t.id)}" aria-label="حذف «${attr(nameOf(t))}» نهائياً">حذف نهائي</button>` : ''}
           </div>` : ''}
         </article>`;
@@ -144,7 +175,7 @@ function trashPanel(panel, store, canWrite, again, go) {
   const find = (key) => trash.find(t => t._tb + ':' + t.id === key);
   panel.querySelectorAll('[data-kind]').forEach(b => b.addEventListener('click', () => { kind = b.dataset.kind || null; again(); }));
   panel.querySelector('[data-ret]')?.addEventListener('change', async (e) => {
-    try { await store.setRetention(e.target.value); toastSuccess(`تُحفظ المحذوفات ${store.retentionDays} يوماً`); again(); }
+    try { await store.setRetention(e.target.value); toastSuccess(`تُحفظ المحذوفات ${count(store.retentionDays, 'day')}`); again(); }
     catch (err) { toastError('فشل الحفظ: ' + (err?.message || err)); }
   });
   panel.querySelector('[data-tr="empty"]')?.addEventListener('click', () => confirmDialog({

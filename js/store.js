@@ -17,7 +17,9 @@ import { APP } from '../config.js';
 import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
 import { flatWorkPlan } from './portfolio-model.js';
-import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf } from './trash-model.js';
+import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
+import { count } from './ar.js';
+import { lifeOf, ownStatus, statusPatch, restoredStatus, STATUS_LABEL } from './lifecycle-model.js';
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
@@ -60,7 +62,9 @@ export class Store {
   /* ─── Indexes (v6.0) ─────────────────────────────────────────
      المحددات كانت تمسح المصفوفات خطياً لكل استدعاء (O(n×m) في الشجرة).
      الفهارس تُبنى مرة واحدة لكل حالة وتُبطل عند emit/reload. */
-  invalidate() { this._idx = null; this._hier = null; }
+  invalidate() { this._idx = null; this._hier = null; this._hierAll = null; this._life = null; }
+  /* v6.64: سياق دورة الحياة للبيانات الكاملة (يُبنى مرة لكل حالة) */
+  get life() { return this._life ??= lifeOf(this.full); }
   get idx() {
     if (this._idx) return this._idx;
     const s = this.state || {};
@@ -174,13 +178,19 @@ export class Store {
      كل مجلس عالم مستقل: محافظه ومفاهيمه وعناصره ومراحله وتشكيلاته.
      الأفراد والكيانات مشتركون (الشخص قد يعمل في أكثر من مجلس). */
   get councilsEnabled() { return Array.isArray(this.full?.councils); }
+  /* v6.64: المجالس الحية فقط (لا المؤرشفة ولا المحذوفة ولا المدموجة) */
   get councils() {
-    const list = (this.full?.councils || []).filter(c => c.is_active !== false)
+    const list = (this.full?.councils || []).filter(c => c.is_active !== false && this.life.isLive('councils', c))
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
     if (!this.councilsEnabled && !list.some(c => c.id === DEFAULT_COUNCIL)) {
       list.unshift({ id: DEFAULT_COUNCIL, name_ar: APP.name_ar, icon: '🏛', color: '#8B6914', _virtual: true });
     }
     return list;
+  }
+  /* كل المجالس (للأرشيف وصفحة المجالس): الحية والموقوفة والمؤرشفة، بلا المحذوفة */
+  get allCouncils() {
+    return (this.full?.councils || []).filter(c => !c.deleted_at)
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   }
   get currentCouncil() {
     return this.councils.find(c => c.id === this.councilId) || this.councils[0];
@@ -203,34 +213,45 @@ export class Store {
     return true;
   }
   /* إسقاط بيانات مجلس واحد من الكل — يُستخدم للمجلس الحالي ولإحصاءات صفحة المجالس */
-  scopeFor(councilId, src = this.full) {
+  scopeFor(councilId, src = this.full, { archived = false } = {}) {
     const f = src || {};
+    /* v6.64: مصفاة واحدة (isLive): المؤرشف بنفسه أو تبعاً لأبيه، والمحذوف، خارج كل الصفحات.
+       الأرشيف يقرأ من archived()، و«يشمل المؤرشف» يقرأ من full عبر lifecycle-model. */
+    const L0 = src === this.full ? this.life : lifeOf(f);
+    /* «يشمل المؤرشف» (?arch=1): المؤرشف يبقى (يُعرض خافتاً)، والمحذوف يغيب دائماً */
+    const L = archived ? { isLive: (tb, r) => !!r && !r.deleted_at } : L0;
     const mine = (r) => (r.council_id || DEFAULT_COUNCIL) === councilId;
     const out = { ...f };
-    out.portfolios = (f.portfolios || []).filter(mine);
+    out.portfolios = (f.portfolios || []).filter(p => mine(p) && L.isLive('portfolios', p));
     const pfIds = new Set(out.portfolios.map(p => String(p.id)));
-    /* v6.41: المفهوم المؤرشف وما تحته خارج الصفحات؛ يُقرأ من archivedConcepts() */
-    out.concepts = (f.concepts || []).filter(c => !c.archived_at &&
+    out.concepts = (f.concepts || []).filter(c => L.isLive('concepts', c) &&
       (c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c)));
     const cIds = new Set(out.concepts.map(c => String(c.id)));
-    const archived = new Set((f.concepts || []).filter(c => c.archived_at).map(c => String(c.id)));
-    const itemIn = (i) => !archived.has(String(i.parent_id)) && (cIds.has(String(i.parent_id)) ||
+    const itemIn = (tb) => (i) => L.isLive(tb, i) && (cIds.has(String(i.parent_id)) ||
       (i.portfolio_override_id && pfIds.has(String(i.portfolio_override_id))) ||
       (!i.parent_id && mine(i)));
-    ITEM_TABLES.forEach(t => out[t] = (f[t] || []).filter(itemIn));
+    ITEM_TABLES.forEach(t => out[t] = (f[t] || []).filter(itemIn(t)));
     const iIds = new Set(ITEM_TABLES.flatMap(t => out[t].map(i => String(i.id))));
     out.project_phases = (f.project_phases || []).filter(p => iIds.has(String(p.item_id)));
-    out.formations = (f.formations || []).filter(x => cIds.has(String(x.concept_id)) || (!x.concept_id && mine(x)));
+    out.formations = (f.formations || []).filter(x => L.isLive('formations', x) && (cIds.has(String(x.concept_id)) || (!x.concept_id && mine(x))));
     const fIds = new Set(out.formations.map(x => String(x.id)));
-    /* v6.48: الفرد أو الكيان المحذوف (في المحذوفات) يغيب عن التشكيلات ويعود باستعادته */
-    const liveInd = new Set((f.individuals || []).map(x => String(x.id)));
-    const liveEnt = new Set((f.entities || []).map(x => String(x.id)));
+    /* v6.48: الفرد أو الكيان المحذوف (في المحذوفات) يغيب عن التشكيلات ويعود باستعادته؛ v6.64: والمؤرشف كذلك */
+    for (const tb of ['brands', 'individuals', 'entities']) if (f[tb]) out[tb] = f[tb].filter(x => L0.isLive(tb, x));
+    const liveInd = new Set((out.individuals || []).map(x => String(x.id)));
+    const liveEnt = new Set((out.entities || []).map(x => String(x.id)));
     out.formation_members  = (f.formation_members  || []).filter(m => fIds.has(String(m.formation_id)) && (!f.individuals || liveInd.has(String(m.individual_id))));
     out.formation_entities = (f.formation_entities || []).filter(m => fIds.has(String(m.formation_id)) && (!f.entities || liveEnt.has(String(m.entity_id))));
     out.decisions = (f.decisions || []).filter(mine);   /* v6.7 */
     return out;
   }
-  _project() { if (this.full) { sweepTrash(this.full); this.state = this.scopeFor(this.councilId); } }
+  _project() {
+    if (!this.full) return;
+    sweepTrash(this.full);
+    this._life = null;
+    /* v6.64: المجلس المختار إن أُرشف أو حُذف أو دُمج يعود إلى أول مجلس حي */
+    if (this.councils.length && !this.councils.some(c => c.id === this.councilId)) this.councilId = this.councils[0].id;
+    this.state = this.scopeFor(this.councilId);
+  }
   /* السجلات الجذرية الجديدة تُختم بالمجلس الحالي (بعد تطبيق الترحيل فقط) */
   _stamp(table, record) {
     if (this.councilsEnabled && ['portfolios','concepts','formations'].includes(table) && record && !record.council_id) {
@@ -363,9 +384,13 @@ export class Store {
   /* v6.44: بداية المهمة (مدتها على الخط الزمني) بعد ترحيل v6_44_task_start.sql */
   get taskStartEnabled()    { return this.tasksEnabled && !!this.full?.features?.taskStart; }
   get tasks()  { return this.full?.tasks || []; }
-  get brands() { return (this.full?.brands || []).filter(b => b.is_active !== false)
+  get brands() { return (this.full?.brands || []).filter(b => b.is_active !== false && this.life.isLive('brands', b))
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar')); }
-  get hierarchy() { return this._hier ??= buildHierarchy(this.full, this.councils, { flat: this.flat }); }
+  /* v6.64: «يشمل المؤرشف» — يضبطه العرض من ?arch=1 (الشجرة الكبرى والمصفوفة والمدار)، ويُعاد إلى false مع كل تنقل */
+  get hierarchy() {
+    if (this.includeArchived) return this._hierAll ??= buildHierarchy(this.full, this.allCouncils.filter(c => c.is_active !== false || ownStatus(c) === 'archived'), { flat: this.flat, includeArchived: true });
+    return this._hier ??= buildHierarchy(this.full, this.councils, { flat: this.flat });
+  }
 
   /* ─── v6.56 «التسطيح» ───────────────────────────────────────────
      مفتاح واحد لكل المجالس (wb_settings.flat_portfolio)، مُطفأ افتراضياً (الترحيل يزرعه false)
@@ -680,14 +705,135 @@ export class Store {
     return { tagged, plan: b?.planner_project_id || null, tasks };
   }
   get conceptArchiveEnabled() { return !!this.full?.features?.conceptArchive; }
-  /* v6.41: مفاهيم المجلس الحالي المؤرشفة (النشطة غير المحذوفة)، الأحدث أولاً */
+  /* v6.41: مفاهيم المجلس الحالي المؤرشفة — v6.64: غلاف على archived() */
   archivedConcepts(councilId = this.councilId) {
+    return this.archived(councilId, { kinds: ['concepts'] });
+  }
+
+  /* ─── 🗄 دورة الحياة (v6.64): نشط ← موقوف ← مؤرشف ─────────────
+     الحالة المخزّنة لكل سجل وحده؛ الأبناء يُخفون بالتوريث (lifecycle-model) ويعودون باستعادة الأب. */
+  get lifecycleEnabled() { return !!this.full?.features?.lifecycle; }
+  /* الجدول من النوع الإداري أو من اسم الجدول؛ العمل يُبحث في جداوله الثلاثة */
+  _tableOf(kind, id) {
+    const T = { council: 'councils', portfolio: 'portfolios', line: 'concepts', brand: 'brands', formation: 'formations' };
+    if (T[kind]) return T[kind];
+    if (kind === 'work') return ITEM_TABLES.find(t => (this.full?.[t] || []).some(r => String(r.id) === String(id))) || null;
+    return kind;
+  }
+  _row(tb, id) { return (this.full?.[tb] || []).find(r => String(r.id) === String(id)) || null; }
+  /* المؤرشف بنفسه (لا تبعاً لأبيه) في مجلس، من كل الأنواع، الأحدث أولاً. councilId=null = كل المجالس */
+  archived(councilId = this.councilId, { kinds = ['councils', 'portfolios', 'concepts', ...ITEM_TABLES, 'brands', 'formations'] } = {}) {
     const f = this.full || {};
-    const mine = (r) => (r.council_id || DEFAULT_COUNCIL) === councilId;
-    const pfIds = new Set((f.portfolios || []).filter(mine).map(p => String(p.id)));
-    return (f.concepts || []).filter(c => c.archived_at && c.is_active !== false &&
-      (c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c)))
-      .sort((a, b) => String(b.archived_at).localeCompare(String(a.archived_at)));
+    const KIND = { councils: 'council', portfolios: 'portfolio', concepts: 'line', brands: 'brand', formations: 'formation' };
+    const out = [];
+    for (const tb of kinds) {
+      for (const r of f[tb] || []) {
+        if (r.deleted_at || r.is_active === false && tb !== 'councils' && tb !== 'brands' || ownStatus(r) !== 'archived') continue;
+        if (councilId != null && tb !== 'brands') {
+          const c = tb === 'councils' ? r.id : councilOf(f, { ...r, _tb: tb }, DEFAULT_COUNCIL);
+          if (c !== councilId) continue;
+        }
+        out.push({ ...r, _tb: tb, _kind: KIND[tb] || 'work' });
+      }
+    }
+    return out.sort((a, b) => String(b.archived_at || '').localeCompare(String(a.archived_at || '')));
+  }
+  /* { own, effective, inheritedFrom } */
+  statusOf(tb, id) {
+    const row = this._row(tb, id);
+    return row ? this.life.info(tb, row) : { own: 'active', effective: 'active', inheritedFrom: null };
+  }
+  async setStatus(tb, ids, status, { batch = null, audit = true } = {}) {
+    if (!['active', 'paused', 'archived'].includes(status)) throw new Error('حالة غير معروفة: ' + status);
+    this.assertWrite();
+    this.markLocalWrite();
+    const list = [].concat(ids).filter(x => x != null);
+    const arc = status === 'archived' ? (batch || uid('arc')) : null;
+    const lifecycle = this.lifecycleEnabled;
+    const at = new Date().toISOString(), by = this.auth?.user?.email || null;
+    const names = [];
+    for (const id of list) {
+      const cur = this._row(tb, id);
+      let patch = statusPatch(status, { at, by, batch: arc, prev: ownStatus(cur) });
+      /* قبل ترحيل v6.64: المفهوم وحده يؤرشف (archived_at)، ولا إيقاف */
+      if (!lifecycle) {
+        if (tb !== 'concepts' || status === 'paused') throw new Error('يحتاج ترحيل دورة الحياة (v6.64)');
+        patch = status === 'archived' ? { archived_at: at, archived_by: by } : { archived_at: null, archived_by: null };
+      }
+      const row = await this.adapter.update(tb, id, patch);
+      const local = this._row(tb, id);
+      if (local) { Object.assign(local, patch, row || {}); names.push(nameOf(local)); }
+    }
+    this.emit();
+    if (audit && list.length) {
+      const verb = { archived: 'أرشفة', paused: 'إيقاف', active: 'تنشيط' }[status];
+      await this.logAudit({ action: `status_${status}`, entity_type: tb, entity_id: list.length === 1 ? String(list[0]) : null,
+        summary_ar: `${verb} ${list.length === 1 ? `«${names[0] || ''}»` : `${list.length} عناصر`} (${STATUS_LABEL[status]})` }).catch(() => {});
+    }
+    return arc;
+  }
+  /* الأرشفة تكتب الصفوف المحددة وحدها؛ الأبناء يُخفون بالتوريث */
+  archive(kind, ids) { const l = [].concat(ids); return this.setStatus(this._tableOf(kind, l[0]), l, 'archived'); }
+  pause(kind, ids)   { const l = [].concat(ids); return this.setStatus(this._tableOf(kind, l[0]), l, 'paused'); }
+  resume(kind, ids)  { const l = [].concat(ids); return this.setStatus(this._tableOf(kind, l[0]), l, 'active'); }
+  /* الاستعادة من الأرشيف: كل ما يحمل الدفعة نفسها، أو السجل وحده (سجل قديم بلا دفعة) */
+  async restoreArchived(batchOrRow, kind = null) {
+    const f = this.full || {};
+    const tables = ['councils', 'portfolios', 'concepts', ...ITEM_TABLES, 'brands', 'formations', 'individuals', 'entities'];
+    let groups = {};
+    const batch = typeof batchOrRow === 'string' ? batchOrRow : batchOrRow?.archived_batch;
+    if (batch) {
+      for (const tb of tables) for (const r of f[tb] || []) if (r.archived_batch === batch) (groups[tb] ||= []).push(r);
+    }
+    if (!Object.keys(groups).length && batchOrRow && typeof batchOrRow === 'object') {
+      const tb = batchOrRow._tb || this._tableOf(kind, batchOrRow.id);
+      groups = { [tb]: [this._row(tb, batchOrRow.id) || batchOrRow] };
+    }
+    /* كل صف يعود إلى حالته قبل الأرشفة (الموقوف يبقى موقوفاً) */
+    let n = 0;
+    for (const [tb, rows] of Object.entries(groups)) {
+      for (const st of ['active', 'paused']) {
+        const ids = rows.filter(r => restoredStatus(r) === st).map(r => r.id);
+        if (ids.length) { await this.setStatus(tb, ids, st); n += ids.length; }
+      }
+    }
+    return n;
+  }
+
+  /* دمج مجلس مكرر في آخر (للمالك): ينقل المحافظ والمفاهيم والتشكيلات والقرارات، ثم ينقل المصدر إلى المحذوفات */
+  async mergeCouncils(src, dst) {
+    if (this.auth && !this.auth.isOwner) throw new Error('دمج المجالس للمالك وحده');
+    if (!src || !dst || String(src) === String(dst)) throw new Error('اختر مجلساً مختلفاً للدمج');
+    const all = this.full?.councils || [];
+    const s = all.find(c => c.id === src && !c.deleted_at), d = all.find(c => c.id === dst && !c.deleted_at);
+    if (!s || !d) throw new Error('أحد المجلسين غير موجود أو محذوف');
+    if (ownStatus(d) === 'archived') throw new Error('المجلس الهدف مؤرشف؛ استعده أولاً');
+    this.markLocalWrite();
+    const batch = 'merge-' + src;
+    const del = { deleted_at: new Date().toISOString(), deleted_by: this.auth?.user?.email || null, deleted_batch: batch, is_active: false };
+    let moved = 0;
+    if (this.adapter.mergeCouncils) {
+      moved = await this.adapter.mergeCouncils(src, dst);
+      for (const tb of ['portfolios', 'concepts', 'formations', 'decisions'])
+        for (const r of this.full[tb] || []) if (r.council_id === src) r.council_id = dst;
+      Object.assign(s, del);
+    } else {
+      for (const tb of ['portfolios', 'concepts', 'formations', 'decisions']) {
+        for (const r of this.full[tb] || []) {
+          if (r.council_id !== src) continue;
+          await this.adapter.update(tb, r.id, { council_id: dst });
+          r.council_id = dst; moved++;
+        }
+      }
+      await this.adapter.update('councils', src, del);
+      Object.assign(s, del);
+    }
+    if (this.councilId === src) { this.councilId = dst; try { localStorage.setItem(COUNCIL_KEY, dst); } catch {} }
+    sweepTrash(this.full);
+    this.emit();
+    await this.logAudit({ action: 'council_merge', entity_type: 'councils', entity_id: String(src),
+      summary_ar: `دمج «${nameOf(s)}» في «${nameOf(d)}» (نُقل ${count(moved, 'record')})` }).catch(() => {});
+    return moved;
   }
   get brandPlansEnabled() { return this.brandsEnabled && !!this.full?.features?.brandPlans; }
 
@@ -724,12 +870,18 @@ export class Store {
   get trashEnabled() { return !!this.full?.features?.trash; }
   get retentionDays() { return normRetention(this.full?.settings?.trash_retention_days); }
   get trashNote() {
-    return this.trashEnabled ? `ينتقل إلى 🗑 المحذوفات، وتستطيع استعادته خلال ${this.retentionDays} يوماً ثم يُحذف نهائياً.` : 'لا يمكن التراجع عن الحذف.';
+    return this.trashNoteFor(null);
+  }
+  /* v6.64: مدة الاحتفاظ بحسب الجدول (90 للمحافظ والمجالس) */
+  retentionOf(tb) { return retentionFor(tb, this.full?.settings?.trash_retention_days); }
+  trashNoteFor(tb) {
+    return this.trashEnabled ? `ينتقل إلى 🗑 المحذوفات، وتستطيع استعادته خلال ${this.retentionOf(tb)} يوماً ثم يُحذف نهائياً.` : 'لا يمكن التراجع عن الحذف.';
   }
   /* محذوفات المجلس الحالي، والعامة (الأفراد والكيانات والبراندات) */
   trash(councilId = this.councilId) {
     const f = this.full || {};
-    return (f.trash || []).filter(t => { const c = councilOf(f, t, DEFAULT_COUNCIL); return c == null || c === councilId; });
+    /* v6.64: المجلس المحذوف أو المدموج يظهر في كل المجالس (لا مجلس حياً يتبعه) */
+    return (f.trash || []).filter(t => { if (t._tb === 'councils') return true; const c = councilOf(f, t, DEFAULT_COUNCIL); return c == null || c === councilId; });
   }
   async withBatch(fn) {
     const outer = this._batch;
@@ -740,6 +892,9 @@ export class Store {
     this.assertWrite();
     this.markLocalWrite();
     const rows = batchOf(this.full.trash || [], entry);
+    /* v6.64: استعادة المحفظة والمجلس للمالك وحده (يطابق حارس القاعدة wb_soft_delete_owner_guard) */
+    if (this.auth && !this.auth.isOwner && rows.some(t => t._tb === 'portfolios' || t._tb === 'councils'))
+      throw new Error('استعادة المحفظة أو المجلس للمالك وحده');
     for (const t of rows) {
       const patch = { deleted_at: null, deleted_by: null, deleted_batch: null, ...(SOFT_TABLES.has(t._tb) ? { is_active: true } : {}) };
       await this.adapter.update(t._tb, t.id, patch);
@@ -753,6 +908,7 @@ export class Store {
   /* الحذف النهائي (بلا رجعة): الأبناء قبل الآباء */
   async purgeTrash(entries, { audit = true } = {}) {
     this.assertWrite();
+    if (this.auth && !this.auth.isOwner) throw new Error('الحذف النهائي للمالك وحده');   /* v6.64: يطابق حارس القاعدة */
     this.markLocalWrite();
     const done = [];
     for (const t of purgeOrder(entries)) {
@@ -769,7 +925,7 @@ export class Store {
   /* ما تجاوز مدة الاحتفاظ يُحذف نهائياً عند إقلاع المالك */
   async purgeExpired(now = Date.now()) {
     if (!this.trashEnabled || (this.auth && !this.auth.isOwner)) return 0;   /* المالك وحده، لأنها تشمل كل المجالس */
-    const old = (this.full.trash || []).filter(t => isExpired(t, this.retentionDays, now));
+    const old = (this.full.trash || []).filter(t => isExpired(t, this.retentionOf(t._tb), now));
     if (!old.length) return 0;
     const r = await this.purgeTrash(old, { audit: false });
     if (r.done) await this.logAudit({ action: 'trash_auto_purge', entity_type: 'trash',

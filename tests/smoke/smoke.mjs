@@ -28,17 +28,20 @@ const base = `http://127.0.0.1:${server.address().port}`;
 /* بيانات صغيرة: مجلسان، والمشروع والمفهوم في المجلس الثاني (يختبر فتحهما من مجلس آخر) */
 const FIXTURE = {
   councils: [
-    { id: 'council_manzuma', name_ar: 'المجلس التنفيذي لمنظومة', icon: '🏛', color: '#8B6914', sort_order: 1, is_active: true },
-    { id: 'council_smoke', name_ar: 'مجلس الفحص', icon: '🧪', color: '#085041', sort_order: 2, is_active: true }],
+    { id: 'council_manzuma', name_ar: 'المجلس التنفيذي لمنظومة', icon: '🏛', color: '#8B6914', sort_order: 1, is_active: true, status: 'active' },
+    { id: 'council_smoke', name_ar: 'مجلس الفحص', icon: '🧪', color: '#085041', sort_order: 2, is_active: true, status: 'active' }],
   portfolios: [
     { id: 'pf_foundation', key: 'foundation', name_ar: 'محفظة التأسيس', color: '#8B6914', bg_color: '#FBF5E4', sort_order: 1, council_id: 'council_manzuma' },
-    { id: 'pf_smoke', key: 'smoke', name_ar: 'محفظة الفحص', color: '#085041', bg_color: '#E1F5EE', sort_order: 1, council_id: 'council_smoke' }],
+    { id: 'pf_smoke', key: 'smoke', name_ar: 'محفظة الفحص', color: '#085041', bg_color: '#E1F5EE', sort_order: 1, council_id: 'council_smoke', status: 'active' },
+    /* v6.64: محفظة مؤرشفة (تغيب عن الصفحات وتظهر في الأرشيف) */
+    { id: 'pf_arch', key: 'arch', name_ar: 'محفظة مؤرشفة', color: '#3C3489', bg_color: '#EEEDFE', sort_order: 2, council_id: 'council_smoke', status: 'archived', archived_at: '2026-11-01T00:00:00Z', archived_batch: 'arc_smoke' }],
   concepts: [{ id: 'c_smoke', name: 'مفهوم الفحص', entity_type: 'مفهوم', portfolio_id: 'pf_smoke', council_id: 'council_smoke', is_active: true }],
   products: [{ id: 'pr_smoke', name: 'منتج الفحص', entity_type: 'منتج', parent_id: 'c_smoke', is_active: true }],
-  projects: [{ id: 'p_smoke', name: 'مشروع الفحص', entity_type: 'مشروع', parent_id: 'c_smoke', is_active: true }]
+  projects: [{ id: 'p_smoke', name: 'مشروع الفحص', entity_type: 'مشروع', parent_id: 'c_smoke', is_active: true, status: 'active' },
+    { id: 'p_paused', name: 'مشروع موقوف', entity_type: 'مشروع', parent_id: 'c_smoke', is_active: true, status: 'paused' }]
 };
 const ROUTES = ['today', 'tasks', 'orbit', 'councils', 'board', 'board?g=brand', 'map', 'structure', 'portfolios', 'portfolio?pf=pf_foundation',
-  'roadmap', 'brands', 'archive', 'matrix', 'tree', 'tree?mode=big', 'tree?mode=cards', 'workbench',
+  'roadmap', 'brands', 'archive', 'archive?tab=trash', 'matrix', 'matrix?arch=1', 'tree', 'tree?mode=big', 'tree?mode=big&arch=1', 'orbit?arch=1', 'tree?mode=cards', 'workbench',
   'item?id=p_smoke', 'project?id=p_smoke', 'item?id=pr_smoke', 'concept?id=c_smoke'];
 const MUST_SHOW = { tree: 'كل المحافظ', 'tree?mode=big': 'الشجرة الكبرى', board: 'كل المحافظ', 'board?g=brand': 'كل المحافظ', 'item?id=p_smoke': 'مشروع الفحص', 'project?id=p_smoke': 'مشروع الفحص', 'concept?id=c_smoke': 'مفهوم الفحص' };
 

@@ -19,7 +19,7 @@ import { riyadhToday } from './dates.js';
 import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
 
 export const HEALTH_DEFAULTS = { lateGap: 15, riskGap: 5, lateCritical: 1 };
-export const HEALTH_LABEL = { late: 'متأخر', at_risk: 'معرّض للخطر', on_track: 'على المسار', noplan: 'بلا خطة' };
+export const HEALTH_LABEL = { late: 'متأخر', at_risk: 'معرّض للخطر', on_track: 'على المسار', noplan: 'بلا خطة', paused: 'موقوف' };
 
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
@@ -82,6 +82,8 @@ export function healthInputs({ hasPlan, data = null, summary = null, signals = n
 
 /* محوّل المتجر: يجمع المدخلات من store.planOf / planDataOf / planSignals / المراحل */
 export function healthOfItem(store, raw, today = riyadhToday(), cfg = APP.health) {
+  /* v6.64: الموقوف (بنفسه أو تبعاً لأبيه) خارج مؤشرات التأخر والخطر والإنذار */
+  if (raw && store?.life?.isPaused?.('products', raw)) return 'paused';
   const pid = raw?.planner_project_id ? String(raw.planner_project_id) : '';
   const phases = store?.idx?.phases?.get(String(raw.id)) || (store?.full?.project_phases || []).filter(p => String(p.item_id) === String(raw.id));
   return itemHealth(healthInputs({

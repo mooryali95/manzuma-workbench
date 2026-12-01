@@ -33,7 +33,7 @@ export function hubTabsHtml(store) {
     if (a.left < b.left) bar.scrollLeft -= b.left - a.left + 6;
     else if (a.right > b.right) bar.scrollLeft += a.right - b.right + 6;
   });
-  const archived = (store.conceptArchiveEnabled ? store.archivedConcepts().length : 0) + (store.trashEnabled ? store.trash().length : 0);
+  const archived = (store.lifecycleEnabled ? store.archived().length : store.conceptArchiveEnabled ? store.archivedConcepts().length : 0) + (store.trashEnabled ? store.trash().length : 0);
   return `<nav class="hub-tabs" aria-label="مساحة المحفظة">
     ${tabs.map(t => `<a class="hub-tab${t.active ? ' on' : ''}${t.minor ? ' minor' : ''}" href="${attr(t.href)}"${t.active ? ' aria-current="page"' : ''} title="${attr(t.hint)}">
       <span class="hub-ic" aria-hidden="true">${icon(t.icon)}</span>

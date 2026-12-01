@@ -49,7 +49,7 @@ test('الشجرة: مفهوم ← منتج ← أعمال، والتجميع، 
   const n = p.children.find(w => w.id === 'n');
   assert.equal(n.start, null); assert.equal(n.health, null, 'بلا خطة: لا حكم');
   assert.equal(c.children[1].level, 'loose');
-  assert.deepEqual(r.counts, { works: 4, planned: 2, late: 1, at_risk: 0, on_track: 1, done: 0, noPlan: 2, manual: 0, products: 1, concepts: 1, brands: 0, brandPlans: 0, readiness: 0 });
+  assert.deepEqual(r.counts, { works: 4, planned: 2, late: 1, at_risk: 0, on_track: 1, done: 0, paused: 0, noPlan: 2, manual: 0, products: 1, concepts: 1, brands: 0, brandPlans: 0, readiness: 0 });
   assert.deepEqual([r.start, r.finish], ['2026-09-01', '2027-01-31']);
 });
 

@@ -64,7 +64,7 @@ export function renderBrands(root, store, router, params = {}) {
     const nApps = H.list.filter(n => n.level === 'item' && String(n.brandId) === String(x.id) && n.key !== on?.key).length;
     return `<a class="bx-card${b && x.id === b.id ? ' on' : ''}" href="#brands?b=${attr(x.id)}" style="--br:${attr(x.color || '#8A6D2F')}"${b && x.id === b.id ? ' aria-current="true"' : ''}>
       <span class="bx-top"><b class="bx-name">◆ ${esc(x.name)}</b>${!o ? '<span class="bx-tag">بلا منتج</span>' : ''}</span>
-      <span class="bx-path">${concept ? `💡 ${esc(concept.name)}` : ''}${pf ? ` <i>·</i> 🗂 ${esc(pf.name)}` : ''}${!concept && !pf ? (o ? `📦 ${esc(o.name)}` : 'براند قديم بلا منتج أصل') : ''}</span>
+      <span class="bx-path">${concept ? `💡 ${esc(concept.name)}` : ''}${pf ? ` <i>·</i> 🗂 ${esc(pf.name)}` : ''}${!concept && !pf ? (o && store.life.isLive('products', o) ? `📦 ${esc(o.name)}` : 'براند قديم بلا منتج أصل') : ''}</span>
       <span class="bx-plan">${x.planner_project_id
         ? `<span class="bx-bar"><i style="width:${pct ?? 0}%"></i></span><span class="tnum">${pct !== null ? pct + '%' : '—'}</span>${h ? `<span class="pp-h ${h.cls}">${h.label}</span>` : ''}`
         : '<span class="bx-noplan">بلا خطة بعد</span>'}</span>

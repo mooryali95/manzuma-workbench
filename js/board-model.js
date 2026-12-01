@@ -14,7 +14,7 @@ import { planSpan } from './roadmap-model.js';
 
 export const NONE = '_';                 /* عمود «بلا خط» أو «بلا براند» */
 const KINDS = new Set(['initiative', 'project']);
-export const ORDER = ['late', 'at_risk', 'on_track', 'noplan'];
+export const ORDER = ['late', 'at_risk', 'on_track', 'noplan', 'paused'];   /* v6.64: الموقوف آخراً وخارج المتأخر */
 
 /* ─── النموذج (بلا DOM) ───────────────────────────────────────── */
 /* group: 'line' | 'brand'. يعيد { kpi, councils:[{id,name,rows:[{pf,cells:Map}]}], cols, items } */
@@ -137,7 +137,7 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
   for (const n of H.list) if (n.level === 'council' && !n.hidden) cEntry(n);
   for (const { council } of all) cEntry(council);
   const mkRow = (o) => ({ pinned: false, n: 0, withPlan: 0, coverage: null,
-    health: { late: 0, at_risk: 0, on_track: 0, noplan: 0 }, late: 0, due: 0, decisions: 0, updated: null, ...o });
+    health: { late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 }, late: 0, due: 0, decisions: 0, updated: null, ...o });
   const q = String(f.q || '').trim();
   const inScope = all.filter(({ pf, council }) => inC(council?.id) && (!fpf.length || fpf.includes(String(pf.id))));
   const rowOf = new Map(inScope.map(({ pf, council }) => [pf.key, mkRow({

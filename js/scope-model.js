@@ -51,7 +51,7 @@ export function rankMatch(name, q) {
 }
 
 export function scopeModel(store, { pinned = [], recent = [], query = '', currentPf = null, currentCouncil = null, access = null, today = riyadhToday() } = {}) {
-  const empty = { allPortfolios: { count: 0, councils: 0, works: 0, late: 0 }, pinned: [], recent: [], councils: [], projects: [], dataWarnings: [] };
+  const empty = { allPortfolios: { count: 0, councils: 0, works: 0, late: 0, paused: 0 }, pinned: [], recent: [], councils: [], projects: [], dataWarnings: [] };
   if (access && typeof access.canSee === 'function' && !access.canSee('portfolios')) return empty;
   const H = store?.hierarchy;
   if (!H) return empty;
@@ -75,7 +75,8 @@ export function scopeModel(store, { pinned = [], recent = [], query = '', curren
     pfRows.set(String(n.id), {
       id: String(n.id), name: n.name || '', color: n.color || null, councilId: cid,
       councilName: cid ? (councilById.get(cid)?.name_ar || cn.name || '') : '',
-      health: { late: 0, at_risk: 0, on_track: 0, noplan: 0 }, late: 0, active: 0,
+      health: { late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 }, late: 0, active: 0,
+      paused: !!store.life?.isPaused?.('portfolios', (store.full?.portfolios || []).find(p => String(p.id) === String(n.id))),
       current: String(n.id) === cur, pinned: pinSet.has(String(n.id))
     });
   }
@@ -84,7 +85,7 @@ export function scopeModel(store, { pinned = [], recent = [], query = '', curren
      (أعمال مجالس كثيرة تحت مفاهيم لها council_id بلا portfolio_id) */
   const cStat = new Map();
   const statOf = (cid) => {
-    if (!cStat.has(cid)) cStat.set(cid, { nodes: 0, works: 0, late: 0, loose: { count: 0, late: 0, active: 0, health: { late: 0, at_risk: 0, on_track: 0, noplan: 0 } } });
+    if (!cStat.has(cid)) cStat.set(cid, { nodes: 0, works: 0, late: 0, loose: { count: 0, late: 0, active: 0, health: { late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 } } });
     return cStat.get(cid);
   };
   const projects = [];
@@ -160,7 +161,7 @@ export function scopeModel(store, { pinned = [], recent = [], query = '', curren
 
   const pick = (ids) => ids.map(id => pfRows.get(String(id))).filter(Boolean).filter(r => !q || matches(r.name, q));
   return {
-    allPortfolios: { count: all.length, councils: councils.length,
+    allPortfolios: { count: all.length, councils: councils.length, paused: all.filter(r => r.paused).length,
       works: [...cStat.values()].reduce((s, x) => s + x.works, 0),
       late: all.reduce((s, r) => s + r.late, 0) + [...cStat.values()].reduce((s, x) => s + x.loose.late, 0) },
     pinned: pick(pinned),

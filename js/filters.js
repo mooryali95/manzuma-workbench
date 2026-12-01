@@ -24,7 +24,7 @@ const KINDS = [{ id: 'product', name: 'منتج' }, { id: 'initiative', name: '�
 const STATUSES = [{ id: 'late', name: 'متأخر' }, { id: 'at_risk', name: 'معرّض للخطر' }, { id: 'plan', name: 'بخطة' }, { id: 'noplan', name: 'بلا خطة' }];
 
 export function parseFilters(params = {}) {
-  const f = { q: String(params.q || '').trim() };
+  const f = { q: String(params.q || '').trim(), arch: String(params.arch || '') === '1' };   /* v6.64: «يشمل المؤرشف» */
   for (const [k, d] of Object.entries(FIELDS)) f[k] = params[d.param] ? String(params[d.param]).split(',').filter(Boolean) : [];
   return f;
 }
@@ -32,6 +32,7 @@ export function serializeFilters(f) {
   const out = {};
   for (const [k, d] of Object.entries(FIELDS)) if (f[k]?.length) out[d.param] = f[k].join(',');
   if (f.q) out.q = f.q;
+  if (f.arch) out.arch = '1';
   return out;
 }
 export const activeCount = (f) => Object.keys(FIELDS).reduce((a, k) => a + (f[k]?.length ? 1 : 0), 0) + (f.q ? 1 : 0);
@@ -100,8 +101,8 @@ export function filterOptions(store, f) {
 /* filterBarHtml يضع حاوية فقط، وbindFilterBar يرسم فيها شريط filter-panel.
    النطاق (مجلس/محفظة/براند/جهة) يُحفظ في الرابط ويرافقك بين الصفحات (rememberScope). */
 let pending = null;
-export function filterBarHtml(store, f, { fields = ['c', 'pf', 'b', 'e', 'k', 's'], count = null, total = null, search = true } = {}) {
-  pending = { store, fields, count, total, search };
+export function filterBarHtml(store, f, { fields = ['c', 'pf', 'b', 'e', 'k', 's'], count = null, total = null, search = true, archived = false } = {}) {
+  pending = { store, fields, count, total, search, archived };
   return '<div class="fb-host"></div>';
 }
 
@@ -110,7 +111,7 @@ export function filterBarHtml(store, f, { fields = ['c', 'pf', 'b', 'e', 'k', 's
 export function bindFilterBar(root, f, onChange, extra = null) {
   const host = root.querySelector('.fb-host');
   if (!host || !pending) return;
-  const { store, fields, count, total, search } = pending;
+  const { store, fields, count, total, search, archived } = pending;
   pending = null;
   const opts = filterOptions(store, f);
   const groups = fields.filter(k => opts[k].length || f[k].length).map(k => ({
@@ -121,19 +122,22 @@ export function bindFilterBar(root, f, onChange, extra = null) {
   const state = {
     q: ex ? ex.q || '' : f.q,
     sets: { ...(ex?.sets || {}), ...Object.fromEntries(fields.filter(k => f[k].length).map(k => [k, [...f[k]]])) },
-    flags: { ...(ex?.flags || {}) }
+    flags: { ...(ex?.flags || {}), ...(archived && f.arch ? { arch: true } : {}) }
   };
+  /* v6.64: «يشمل المؤرشف» مفتاح منطقي في الرابط (?arch=1): المؤرشف يظهر خافتاً */
+  const archFlag = archived ? [{ key: 'arch', label: 'يشمل المؤرشف' }] : [];
   const fp = renderFilterPanel(host, {
     id: 'scope-' + (extra?.id || 'main'), state,
-    groups: [...groups, ...(extra?.groups || [])], flags: extra?.flags || [],
+    groups: [...groups, ...(extra?.groups || [])], flags: [...(extra?.flags || []), ...archFlag],
     search: ex ? extra.search : (search ? { placeholder: 'بحث بالاسم…' } : null),
     onChange: (st) => {
-      const nf = { q: ex ? f.q : (st.q || '').trim() };
+      const nf = { q: ex ? f.q : (st.q || '').trim(), arch: archived ? !!st.flags.arch : !!f.arch };
       for (const k of Object.keys(FIELDS)) nf[k] = !fields.includes(k) ? [...f[k]] : st.sets[k] ? [...st.sets[k]] : [];   /* غير الظاهر يبقى كما هو */
       if (nf.c.join() !== f.c.join()) nf.pf = nf.pf.filter(id => opts.pf.some(o => String(o.id) === id && (!nf.c.length || nf.c.includes(String(councilOfPf(store, id))))));
       if (ex) {
         const rest = Object.fromEntries(Object.entries(st.sets).filter(([k]) => !(k in FIELDS)));
-        extra.onChange({ q: st.q || '', sets: rest, flags: { ...st.flags } }, true);
+        const { arch: _a, ...pageFlags } = st.flags;
+        extra.onChange({ q: st.q || '', sets: rest, flags: pageFlags }, true);
       }
       rememberScope(nf);
       const before = location.hash;
@@ -166,9 +170,21 @@ export function peekScope() {
   } catch {}
   return out;
 }
+/* v6.64: المجالس الحية (تُسجَّل عند الإقلاع). مجلس في الرابط أو المحفوظ لم يعد حياً (حُذف أو دُمج أو أُرشف)
+   يُسقط فيعني النطاق «كل المجالس» */
+let liveCouncils = null;
+export function setLiveCouncils(fn) { liveCouncils = typeof fn === 'function' ? fn : null; }
+function dropDeadCouncils(f) {
+  if (!liveCouncils || !f.c?.length) return f;
+  let ids;
+  try { ids = new Set((liveCouncils() || []).map(String)); } catch { return f; }
+  if (!ids.size) return f;
+  f.c = f.c.filter(id => ids.has(String(id)));
+  return f;
+}
 /* إن جاء الرابط بلا أي فلتر: يُستعاد آخر نطاق اخترته؛ وإن جاء بفلتر: يُحفظ هو */
 export function parseScoped(params = {}) {
-  const f = parseFilters(params);
+  const f = dropDeadCouncils(parseFilters(params));
   /* v6.55: النطاق صريح فقط إن حمل الرابط حقلاً من حقوله؛ رابط بحالة أو بحث وحده لا يمحو النطاق المحفوظ */
   /* v6.61: حقل فارغ (f_c=) صريح أيضاً: يعني «الكل» ويمسح المحفوظ */
   const explicit = SCOPE.some(k => FIELDS[k].param in params);
@@ -177,5 +193,5 @@ export function parseScoped(params = {}) {
     const s = JSON.parse(sessionStorage.getItem(SKEY) || 'null');
     if (s) for (const k of SCOPE) f[k] = Array.isArray(s[k]) ? s[k].map(String) : [];
   } catch {}
-  return f;
+  return dropDeadCouncils(f);
 }

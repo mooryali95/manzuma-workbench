@@ -44,6 +44,7 @@ function pfRow(r, idx, group) {
       data-act="pf" data-id="${attr(r.id)}" data-group="${group}">
     <i class="ss-dot" style="background:${attr(r.color || 'var(--ink-4)')}" aria-hidden="true"></i>
     <span class="ss-name">${esc(r.name)}${group !== 'council' && r.councilName ? `<small>${esc(r.councilName)}</small>` : ''}</span>
+    ${r.paused ? '<span class="badge-paused">موقوف</span>' : ''}
     ${healthBar(r.health)}
     ${r.late ? `<span class="ss-late" title="${attr(lateLabel(r.late))}">${r.late}</span>` : ''}
     <span class="ss-active" title="${attr(count(r.active, ACTIVE_F))}">${r.active}</span>
@@ -64,7 +65,7 @@ function render() {
   if (!q) {
     out.push(`<li class="ss-row ss-all" role="option" id="ss-o-${i++}" aria-selected="false" data-act="all">
       <span class="ss-ic" aria-hidden="true">${icon('board')}</span>
-      <span class="ss-name">كل المحافظ <small>${esc([count(m.allPortfolios.councils, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']), count(m.allPortfolios.count, 'portfolio'), count(m.allPortfolios.works, ['عمل', 'عملان', 'أعمال', 'عملاً'])].join(' · '))}</small></span>
+      <span class="ss-name">كل المحافظ <small>${esc([count(m.allPortfolios.councils, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']), count(m.allPortfolios.count, 'portfolio') + (m.allPortfolios.paused ? ` (${m.allPortfolios.paused} موقوفة)` : ''), count(m.allPortfolios.works, ['عمل', 'عملان', 'أعمال', 'عملاً'])].join(' · '))}</small></span>
       ${m.allPortfolios.late ? `<span class="ss-late">${m.allPortfolios.late}</span><small class="ss-sum">${esc(lateLabel(m.allPortfolios.late))}</small>` : ''}
       <span class="ss-go" aria-hidden="true">←</span></li>`);
     if (m.dataWarnings.length) {

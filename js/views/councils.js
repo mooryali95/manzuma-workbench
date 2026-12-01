@@ -7,6 +7,7 @@
  * الدخول لمجلس يبدّل نطاق التطبيق كله إليه (الشجرة، المحافظ، الورشة).
  */
 
+import { ownStatus, STATUS_LABEL } from '../lifecycle-model.js';
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { uid } from '../models.js';
@@ -183,6 +184,7 @@ export function renderCouncils(root, store, router) {
       </div>
     </section>
 
+    ${archivedCouncilsHtml(store, canWrite)}
     ${!store.councilsEnabled ? `
       <p class="cn-note">لإضافة مجالس جديدة طبّق ترحيل قاعدة البيانات <code>supabase/migrations/v6_1_councils.sql</code> مرة واحدة.</p>` : ''}
 
@@ -268,6 +270,19 @@ export function renderCouncils(root, store, router) {
     }));
 }
 
+/* v6.64: المجالس المؤرشفة خارج اللوحة؛ تظهر هنا بشارتها وتُستعاد أو تُحذف من ورقة إجراءاتها */
+function archivedCouncilsHtml(store, canWrite) {
+  const list = (store.allCouncils || []).filter(c => ownStatus(c) === 'archived');
+  if (!list.length) return '';
+  return `<section class="cn-archived">
+      <h3 class="cn-h3">المجالس المؤرشفة <i class="hub-n tnum">${list.length}</i></h3>
+      <ul class="cn-arch-list">${list.map(c => `<li class="cn-arch-row">
+        <span>${escapeText(c.icon || '🏛')} ${escapeText(c.name_ar || c.id)} <span class="badge-archived">مؤرشف</span></span>
+        ${canWrite ? `<button class="btn-icon sm" type="button" data-sheet="${escapeAttr(c.id)}" aria-haspopup="menu" aria-label="إدارة «${escapeAttr(c.name_ar)}»" title="إدارة…">⚙</button>` : ''}
+      </li>`).join('')}</ul>
+    </section>`;
+}
+
 const trimText = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
 
 function kpi(label, value, tone = '') {
@@ -285,7 +300,7 @@ function cardHtml(c, st, store, canWrite, h = health(st)) {
       <header class="cn-card-head">
         <span class="cn-icon">${escapeText(c.icon || '🏛')}</span>
         <div class="cn-name-wrap">
-          <h3 class="cn-name">${escapeText(c.name_ar)}</h3>
+          <h3 class="cn-name">${escapeText(c.name_ar)}${ownStatus(c) === 'paused' ? ` <span class="badge-paused">${STATUS_LABEL.paused}</span>` : ''}</h3>
           ${c.description_ar ? `<p class="cn-desc">${escapeText(c.description_ar)}</p>` : ''}
         </div>
         <div class="cn-ring" title="متوسط الإنجاز · ${coverageText(st.coverage)}">

@@ -54,3 +54,23 @@
 .imp-tx { display: flex; flex-direction: column; gap: 2px; }
 .imp-tx small { color: var(--ink-3); font-size: var(--fs-xs); }
 .imp-card.danger b { color: var(--danger); }
+.imp-card.is-off { opacity: .6; cursor: not-allowed; }
+.imp-rec { font-style: normal; font-size: var(--fs-xs); color: var(--good); margin-inline-start: 6px; }
+
+/* ─── دورة الحياة (v6.64): شارتا «موقوف» و«مؤرشف» ─── */
+.badge-paused, .badge-archived {
+  display: inline-block; padding: 1px 8px; border-radius: var(--r-pill);
+  font-size: var(--fs-xs); font-weight: 600; line-height: 1.6; vertical-align: middle; white-space: nowrap;
+}
+.badge-paused { color: var(--status-paused); background: var(--status-paused-bg); }
+.badge-archived { color: var(--status-archived); background: var(--status-archived-bg); }
+.os-inherit { margin-top: 4px; font-size: var(--fs-xs); color: var(--ink-3); }
+.ar-group { margin-bottom: 18px; }
+.ar-group-h { margin: 0 0 8px; font-size: var(--fs-lg); }
+.ar-owner-note { color: var(--ink-3); font-size: var(--fs-sm); }
+.cn-archived { margin-top: 18px; }
+.cn-arch-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.cn-arch-row { display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--softest); }
+.is-archived-row { opacity: .55; }
+.bd-bar i.paused, .ss-seg.paused { background: var(--status-paused); }

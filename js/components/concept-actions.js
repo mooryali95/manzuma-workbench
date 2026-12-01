@@ -92,11 +92,10 @@ export function reshapeConcept(store, concept, done) {
 
 /* ─── الأرشفة والاستعادة ─── */
 async function setArchived(store, concept, on) {
-  const user = store.auth?.user?.email || null;
-  await store.actUpdate('concepts', concept.id, on ? { archived_at: new Date().toISOString(), archived_by: user } : { archived_at: null, archived_by: null },
-    on ? `أرشفة «${concept.name}»` : `استعادة «${concept.name}» من الأرشيف`);
-  await store.logAudit({ action: on ? 'concept_archive' : 'concept_unarchive', entity_type: 'concept', entity_id: String(concept.id),
-    summary_ar: on ? `أرشفة مفهوم «${concept.name}»` : `استعادة مفهوم «${concept.name}» من الأرشيف` });
+  /* v6.64: عبر المتجر (status + archived_at + دفعة)، فيُستعاد بدفعته */
+  if (on) return store.archive('line', [concept.id]);
+  const row = (store.full?.concepts || []).find(c => String(c.id) === String(concept.id)) || concept;
+  return store.restoreArchived(row.archived_batch || { ...row, _tb: 'concepts' }, 'line');
 }
 export function archiveConcept(store, concept, done) {
   if (!store.conceptArchiveEnabled) { toastInfo('الأرشفة تحتاج ترحيل v6_41_brands_archive.sql'); return; }

@@ -4,10 +4,14 @@
  *  - itemCouncil: مجلس العنصر في الهيكل المسطّح: محفظة العنصر المباشرة
  *    (portfolio_override_id) أولاً، وإلا محفظة مفهومه، وإلا مجلس المفهوم.
  *  - scopeItems: العناصر المسموح ربطها بحسب مجالس المستخدم.
+ *    v6.64: وتُسقط العنصر المؤرشف أو المحذوف، وما كان مفهومه أو محفظته أو مجلسه مؤرشفاً أو محذوفاً.
  *  - rateFromCounts / rateCheck: حدّ الطلبات لكل مفتاح (بالدقيقة وباليوم).
  */
 
 export const RATE = { perMinute: 20, perDay: 300 };
+
+/* v6.64: حيّ = ليس مؤرشفاً بنفسه ولا محذوفاً (السجل بلا status قبل الترحيل = نشط) */
+export const liveRow = (r) => !!r && (r.status ?? 'active') !== 'archived' && !r.archived_at && !r.deleted_at;
 
 /* مجلس العنصر أو null إن تعذّر تحديده */
 export function itemCouncil(item, conceptsById, pfCouncil) {
@@ -23,10 +27,19 @@ export function itemCouncil(item, conceptsById, pfCouncil) {
  * okCouncil(cid): صلاحية المستخدم على المجلس (null = المكتب الأم كما في الدالة)
  * العنصر بلا مفهوم ولا محفظة يبقى مسموحاً كما كان قبل التسطيح.
  */
-export function scopeItems(items, concepts, portfolios, okCouncil) {
-  const pfCouncil = new Map(portfolios.map((p) => [p.id, p.council_id]));
-  const conceptsById = new Map(concepts.map((k) => [k.id, k]));
+export function scopeItems(items, concepts, portfolios, okCouncil, { councils = null } = {}) {
+  /* v6.64: المجلس المؤرشف أو المحذوف يُسقط محافظه ومفاهيمه؛ المحفظة المؤرشفة تُسقط مفاهيمها وعناصرها */
+  const deadCouncil = new Set((councils || []).filter((c) => !liveRow(c)).map((c) => c.id));
+  const livePf = portfolios.filter((p) => liveRow(p) && !deadCouncil.has(p.council_id));
+  const pfCouncil = new Map(livePf.map((p) => [p.id, p.council_id]));
+  const deadPf = new Set(portfolios.filter((p) => !pfCouncil.has(p.id)).map((p) => p.id));
+  const liveConcepts = concepts.filter((k) => liveRow(k) && !(k.portfolio_id ? deadPf.has(k.portfolio_id) : deadCouncil.has(k.council_id)));
+  const conceptsById = new Map(liveConcepts.map((k) => [k.id, k]));
+  const deadConcept = new Set(concepts.filter((k) => !conceptsById.has(k.id)).map((k) => k.id));
   return items.filter((i) => {
+    if (!liveRow(i)) return false;
+    if (i.parent_id && deadConcept.has(i.parent_id)) return false;
+    if (i.portfolio_override_id && deadPf.has(i.portfolio_override_id)) return false;
     if (!i.portfolio_override_id && !i.parent_id) return true;
     if (i.portfolio_override_id ? !pfCouncil.has(i.portfolio_override_id) : !conceptsById.has(i.parent_id)) return false;
     return okCouncil(itemCouncil(i, conceptsById, pfCouncil));

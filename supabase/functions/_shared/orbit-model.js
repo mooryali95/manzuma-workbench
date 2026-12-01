@@ -63,6 +63,7 @@ export function ageBand(days) {
    المهام العارضة لا تدخل هذا الحساب أبداً: المهام تبقى مهام. */
 export function planBand(it) {
   if (!it?.planId) return 'noplan';
+  if (it.paused) return 'normal';   /* v6.64: الموقوف لا يُعدّ متأخراً */
   if (it.criticalLate || it.planHealth === 'late') return 'late';
   if (it.planHealth === 'at_risk') return 'medium';
   return 'normal';
@@ -172,7 +173,7 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
   for (const cid of scopeIds) {
     const council = councils.find(c => c.id === cid);
     if (!council) continue;
-    const s = store.scopeFor(cid);
+    const s = store.scopeFor(cid, undefined, { archived: !!store.includeArchived });   /* v6.64: «يشمل المؤرشف» */
     const conceptById = new Map((s.concepts || []).map(c => [String(c.id), c]));
     const pfById = new Map((s.portfolios || []).map(p => [String(p.id), p]));
     const phasesBy = new Map();
@@ -222,6 +223,9 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
           phases: phasesBy.get(String(raw.id)) || [],
           planSignal: raw.planner_project_id ? store.planSignals?.get(String(raw.planner_project_id)) : null,
           planHealth: raw.planner_project_id ? store.plans?.get?.(String(raw.planner_project_id))?.health || null : null }, now));
+        /* v6.64: الموقوف يظهر بشارة وخارج عدّاد المتأخر */
+        if (store.life?.isPaused?.(tb, raw)) items[items.length - 1].paused = true;
+        if (store.includeArchived && store.life && !store.life.isLive(tb, raw)) items[items.length - 1].archived = true;
       }
     }
   }

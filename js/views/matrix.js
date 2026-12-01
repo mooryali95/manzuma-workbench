@@ -76,8 +76,9 @@ function itemRows(store, filter, today = todayISO()) {
 
 /* ─── الرسم ───────────────────────────────────────────────────── */
 export function renderMatrix(root, store, router, params = {}) {
-  const H = store.hierarchy;
   curF = parseScoped(params);
+  store.includeArchived = !!curF.arch;   /* v6.64: «يشمل المؤرشف» */
+  const H = store.hierarchy;
   const council = params.c ? H.nodes.get('council:' + params.c) : null;
   const brand = params.b ? H.nodes.get('brand:' + params.b) : null;
   /* المسار يحدد المجلس أو البراند؛ لا يُطبَّق عليه نطاق محفوظ من صفحة أخرى */
@@ -103,7 +104,7 @@ export function renderMatrix(root, store, router, params = {}) {
   const fields = council ? ['pf', 'b', 'e', 'k', 's'] : brand ? ['c', 'pf', 'e', 'k', 's'] : ['c', 'pf', 'b', 'e', 'k', 's'];
   const anchor = root.querySelector('.mx-verdict');
   if (anchor) {
-    anchor.insertAdjacentHTML('beforebegin', filterBarHtml(store, curF, { fields }));
+    anchor.insertAdjacentHTML('beforebegin', filterBarHtml(store, curF, { fields, archived: true }));
     bindFilterBar(root, curF, (nf) => router.navigate('matrix', {
       ...(council ? { c: council.id } : brand ? { b: brand.id } : {}), ...serializeFilters(nf) }));
     restoreSearchFocus(root);
@@ -255,8 +256,8 @@ function renderGrid(root, store, router, params, council, brand) {
       </tr></thead>
       <tbody>
         ${withPlan.map(r => `
-        <tr>
-          <th scope="row" class="mx-rowh"><span class="mx-rowline"><a href="#tasks?node=${attr(encodeURIComponent(r.key))}">${esc(r.label)}</a>${r.health && HEALTH_LABEL[r.health] ? `<span class="bd-badge mx-health ${attr(r.health)}" title="حكم العنصر">${esc(HEALTH_LABEL[r.health])}</span>` : ''}${itemGearHtml(store, r.ref.table, r.ref.id, r.label)}</span>
+        <tr${r.ref?.archived ? ' class="is-archived-row"' : ''}>
+          <th scope="row" class="mx-rowh"><span class="mx-rowline"><a href="#tasks?node=${attr(encodeURIComponent(r.key))}">${esc(r.label)}</a>${r.ref?.archived ? '<span class="badge-archived">مؤرشف</span>' : ''}${r.paused ? '<span class="badge-paused" title="موقوف: خارج مؤشرات التأخر">موقوف</span>' : r.health && HEALTH_LABEL[r.health] ? `<span class="bd-badge mx-health ${attr(r.health)}" title="حكم العنصر">${esc(HEALTH_LABEL[r.health])}</span>` : ''}${itemGearHtml(store, r.ref.table, r.ref.id, r.label)}</span>
             <small>${esc(brand ? (councilOf(H, r.key)?.name || '') : r.sub)}</small></th>
           ${m.columns.map(c => cellBtn(r, c)).join('')}
           <td class="mx-meta"><div class="mx-bar"><i style="width:${r.pct}%"></i></div><span class="tnum">${r.pct}%</span></td>

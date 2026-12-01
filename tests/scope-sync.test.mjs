@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { deriveScope, pinnedIndexOf, isTypingTarget, scopedState } from '../js/scope-sync.js';
+import { deriveScope, pinnedIndexOf, isTypingTarget, scopedState, dropStaleCouncil, STALE_COUNCIL_MSG } from '../js/scope-sync.js';
 
 const store = {
   councilId: 'c1',
@@ -82,4 +82,35 @@ test('v6.61: clearScope يمسح النطاق المحفوظ و f_c= صريح', 
   assert.deepEqual(parseScoped({}).c, []);
   rememberScope({ c: ['c1'] }); clearScope();
   assert.deepEqual(parseScoped({}).c, []);
+});
+
+/* ─── v6.64: رابط بمجلس حُذف أو دُمج أو أُرشف ← «كل المجالس» ─── */
+test('v6.64: dropStaleCouncil يُسقط المجلس غير الحي من الرابط', () => {
+  const r = dropStaleCouncil('board', { council: 'gone', f_c: 'c1,gone', q: 'x' }, store);
+  assert.equal(r.changed, true);
+  assert.deepEqual(r.params, { f_c: 'c1', q: 'x' });
+  assert.deepEqual(dropStaleCouncil('orbit', { c: 'gone' }, store).params, {});
+  assert.deepEqual(dropStaleCouncil('board', { f_c: 'gone' }, store).params, {});
+  const same = { council: 'c1' };
+  assert.equal(dropStaleCouncil('board', same, store).changed, false);
+  assert.equal(dropStaleCouncil('board', same, store).params, same);
+  assert.match(STALE_COUNCIL_MSG, /كل المجالس/);
+});
+test('v6.64: deriveScope لا يعيد معرّف مجلس غير حي', () => {
+  const s = deriveScope('board', { council: 'gone' }, store);
+  assert.equal(s.councilId, null);
+  assert.equal(s.label.kind, 'all');
+});
+test('v6.64: parseScoped يُسقط مجلساً غير حي من الرابط ومن المحفوظ', async () => {
+  const mem = {}; globalThis.sessionStorage = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); } };
+  const { parseScoped, rememberScope, setLiveCouncils } = await import('../js/filters.js').catch(() => ({}));
+  if (!parseScoped) return;
+  setLiveCouncils(() => ['c1', 'c2']);
+  try {
+    assert.deepEqual(parseScoped({ f_c: 'gone' }).c, [], 'رابط بمجلس مدموج ← كل المجالس');
+    assert.deepEqual(parseScoped({ f_c: 'c1,gone' }).c, ['c1']);
+    rememberScope({ c: ['gone'] });
+    assert.deepEqual(parseScoped({}).c, [], 'المحفوظ القديم لا يُستعاد');
+    assert.equal(parseScoped({ arch: '1' }).arch, true, '«يشمل المؤرشف»');
+  } finally { setLiveCouncils(null); }
 });

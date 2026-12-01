@@ -69,7 +69,9 @@ test('impactOf: الفارغ القابل للاستعادة يُنفَّذ فو
   const im = impactOf(store(owner, { trashEnabled: false }), 'line', 'l3');
   assert.equal(im.restorable, false);
   assert.equal(runsImmediately(im), false);
-  assert.equal(impactOf(store(owner), 'council', 'c1').restorable, false);
+  /* v6.64: المجلس يدخل المحذوفات (90 يوماً) */
+  assert.equal(impactOf(store(owner), 'council', 'c1').restorable, true);
+  assert.equal(impactOf(store(owner), 'council', 'c1').retentionDays, 90);
 });
 
 test('impactOf للمنتج والمحفظة والمجلس والبراند', () => {
@@ -95,16 +97,78 @@ test('deleteSteps: الخط مع محتواه، وبالنقل، والمحفظ�
   assert.deepEqual(pf.updates[0], { table: 'concepts', id: 'l1', patch: { portfolio_id: 'p2' } });
   assert.deepEqual(pf.removes, [{ table: 'portfolios', id: 'p1' }]);
   assert.deepEqual(deleteSteps(s, 'work', 'pr1').removes.map(r => r.id), ['i1', 'pr1']);
-  assert.throws(() => deleteSteps(s, 'council', 'c1'));
+  assert.throws(() => deleteSteps(s, 'council', 'c1'), /محفظة|محافظ/);
 });
 
 test('البدائل والوجهات والمسار', () => {
   const st = store(owner);
   const im = impactOf(st, 'line', 'l1');
-  assert.deepEqual(alternativesFor(st, 'line', { id: 'l1' }, im), ['archive', 'move', 'all']);
-  assert.deepEqual(alternativesFor(st, 'portfolio', { id: 'p1' }, impactOf(st, 'portfolio', 'p1')), ['move']);
+  /* v6.64: ترتيب ثابت: أوقف ← أرشف ← انقل ← احذف الكل */
+  assert.deepEqual(alternativesFor(st, 'line', { id: 'l1' }, im).map(a => a.id), ['pause', 'archive', 'move', 'all']);
+  assert.deepEqual(alternativesFor(st, 'portfolio', { id: 'p1' }, impactOf(st, 'portfolio', 'p1')).map(a => a.id), ['pause', 'archive', 'move']);
   const t = moveTargets(S(), 'portfolio', 'p1');
   assert.equal(t[t.length - 1].id, null);
   assert.ok(!t.some(x => x.id === 'p1'));
   assert.deepEqual(pathOf(S(), 'work', findObject(S(), 'work', 'j1')), ['مجلس أ', 'رواد', 'خط 1']);
+});
+
+/* ─── v6.64: دورة الحياة والدمج وحذف المجلس ─── */
+const withStatus = (mut) => { const f = S(); mut(f); return f; };
+const st2 = (auth, full, extra = {}) => ({ ...store(auth, extra), full });
+
+test('v6.64: الإيقاف والاستئناف يظهران بحسب الحالة المخزّنة، لكل الأنواع', () => {
+  for (const [k, id] of [['council', 'c1'], ['portfolio', 'p1'], ['line', 'l1'], ['brand', 'b1'], ['work', 'j1'], ['formation', 'f1']]) {
+    const ids = (o) => actionsFor(store(owner), k, o).flatMap(g => g.items).map(a => a.id);
+    const o = findObject(S(), k, id);
+    assert.ok(ids(o).includes('pause') && !ids(o).includes('resume'), k);
+    assert.ok(ids({ ...o, status: 'paused' }).includes('resume') && !ids({ ...o, status: 'paused' }).includes('pause'), k);
+    assert.ok(ids({ ...o, status: 'archived' }).includes('restore') && !ids({ ...o, status: 'archived' }).includes('archive'), k);
+  }
+});
+
+test('v6.64: الأرشفة الموروثة معطّلة بسببها', () => {
+  const full = withStatus(f => { f.portfolios[0].status = 'archived'; });
+  const a = actionsFor(st2(owner, full), 'line', findObject(full, 'line', 'l1')).flatMap(g => g.items).find(x => x.id === 'archive');
+  assert.equal(a.ok, false);
+  assert.equal(a.reason, 'مؤرشف تبعاً لـ«رواد»');
+});
+
+test('v6.64: حذف المجلس ممنوع ما دامت فيه محافظ حية، بسبب بصيغة ar.js', () => {
+  const del = (st, full) => actionsFor(st, 'council', findObject(full, 'council', 'c1')).flatMap(g => g.items).find(a => a.id === 'delete');
+  const d = del(store(owner), S());
+  assert.equal(d.ok, false);
+  assert.equal(d.reason, 'فيه 3 محافظ نشطة — انقلها أو ادمج المجلس');
+  const one = withStatus(f => { f.portfolios[1].status = 'archived'; f.portfolios[2].status = 'archived'; });
+  assert.equal(del(st2(owner, one), one).reason, 'فيه محفظة واحدة نشطة — انقلها أو ادمج المجلس');
+  const none = withStatus(f => { f.portfolios.forEach(p => { p.status = 'archived'; }); });
+  assert.equal(del(st2(owner, none), none).ok, true);
+  assert.deepEqual(deleteSteps(none, 'council', 'c1').removes, [{ table: 'councils', id: 'c1' }]);
+  const im = impactOf(st2(owner, none), 'council', 'c1');
+  assert.equal(im.counts.archivedPortfolios, 3);
+  assert.equal(im.retentionDays, 90);
+  assert.ok(im.purgeDate);
+});
+
+test('v6.64: الدمج والحذف للمالك وحده، والكاتب يراهما معطّلين بسبب OWNER_REASON', () => {
+  const full = withStatus(f => { f.councils.push({ id: 'c2', name_ar: 'مجلس ب' }); f.portfolios.forEach(p => { p.status = 'archived'; }); });
+  const items = (auth) => actionsFor(st2(auth, full), 'council', findObject(full, 'council', 'c1')).flatMap(g => g.items);
+  const w = items(writer);
+  assert.deepEqual([w.find(a => a.id === 'merge').ok, w.find(a => a.id === 'merge').reason], [false, OWNER_REASON]);
+  assert.deepEqual([w.find(a => a.id === 'delete').ok, w.find(a => a.id === 'delete').reason], [false, OWNER_REASON]);
+  const o = items(owner);
+  assert.equal(o.find(a => a.id === 'merge').ok, true);
+  assert.equal(o.find(a => a.id === 'delete').ok, true);
+});
+
+test('v6.64: البدائل بترتيب ثابت، والمحجوب يبقى معطّلاً بسببه، و«أرشف» مستحسن مع الأبناء', () => {
+  const alts = alternativesFor(store(writer), 'portfolio', findObject(S(), 'portfolio', 'p1'), impactOf(store(writer), 'portfolio', 'p1'));
+  assert.deepEqual(alts.map(a => a.id), ['pause', 'archive', 'move']);
+  assert.equal(alts.find(a => a.id === 'move').ok, false, 'حذف المحفظة للمالك');
+  assert.equal(alts.find(a => a.id === 'archive').recommended, true);
+  const c = alternativesFor(store(owner), 'council', findObject(S(), 'council', 'c1'), impactOf(store(owner), 'council', 'c1'));
+  assert.deepEqual(c.map(a => a.id), ['pause', 'archive', 'move', 'all']);
+  assert.equal(c.find(a => a.id === 'all').ok, false);
+  assert.ok(runsImmediately(impactOf(store(owner), 'line', 'l1'), 'pause'));
+  assert.equal(runsImmediately(impactOf(store(owner), 'line', 'l1'), 'archive'), false, 'له أبناء ← معاينة');
+  assert.ok(runsImmediately(impactOf(store(owner), 'line', 'l3'), 'archive'));
 });

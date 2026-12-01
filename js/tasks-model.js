@@ -8,6 +8,7 @@
  * البراند وسم عابر للسلسلة (brand_id على العنصر)، والمهمة قد تُربط به مباشرة.
  */
 
+import { lifeOf } from './lifecycle-model.js';
 import { matchText } from './tasks-match.js';
 import { riyadhToday } from './dates.js';
 
@@ -63,15 +64,20 @@ export function buildHierarchy(full, councils = [], opts = {}) {
     const k = 'council:' + (cid || DEFAULT_COUNCIL);
     return nodes.has(k) ? k : 'cmo:' + CMO_ID;
   };
-  for (const p of f.portfolios || []) {
-    add({ key: 'portfolio:' + p.id, level: 'portfolio', kind: 'portfolio', id: p.id, name: p.name_ar,
+  /* v6.64: مصفاة واحدة (isLive): المؤرشف بنفسه أو تبعاً لأبيه، والمحذوف، خارج الهيكل */
+  /* opts.includeArchived («يشمل المؤرشف»): المؤرشف يبقى وتُعلَّم عقدته archived فيُعرض خافتاً */
+  const L0 = lifeOf(f);
+  const all = !!opts.includeArchived;
+  const L = all ? { isLive: (tb, r) => !!r && !r.deleted_at } : L0;
+  const dim = (tb, r) => all && !L0.isLive(tb, r);
+  for (const c of cList) { const n = nodes.get('council:' + c.id); if (n && dim('councils', c)) n.archived = true; }
+  for (const p of (f.portfolios || []).filter(x => L.isLive('portfolios', x))) {
+    add({ key: 'portfolio:' + p.id, level: 'portfolio', kind: 'portfolio', id: p.id, name: p.name_ar, archived: dim('portfolios', p),
           color: p.color, parentKey: councilKey(p.council_id) });
   }
-  /* v6.41: المفهوم المؤرشف وما تحته خارج الهيكل */
-  const archived = new Set((f.concepts || []).filter(x => x.archived_at).map(x => String(x.id)));
-  for (const c of (f.concepts || []).filter(x => x.is_active !== false && !x.archived_at)) {
+  for (const c of (f.concepts || []).filter(x => x.is_active !== false && L.isLive('concepts', x))) {
     const pk = c.portfolio_id && nodes.has('portfolio:' + c.portfolio_id) ? 'portfolio:' + c.portfolio_id : councilKey(c.council_id);
-    const cn = add({ key: 'concept:' + c.id, level: 'concept', kind: 'concept', id: c.id, name: c.name || c.name_ar || '', parentKey: pk });
+    const cn = add({ key: 'concept:' + c.id, level: 'concept', kind: 'concept', id: c.id, name: c.name || c.name_ar || '', parentKey: pk, archived: dim('concepts', c) });
     if (flat) cn.hidden = true;
     if (c.is_default_line) cn.defaultLine = true;
   }
@@ -79,10 +85,10 @@ export function buildHierarchy(full, councils = [], opts = {}) {
   /* v6.41: البراند الملغى (غير نشط) لا يُحسب وسماً على عناصره */
   const liveBrands = new Set((f.brands || []).filter(x => x.is_active !== false).map(x => String(x.id)));
   for (const tb of ITEM_TABLES) {
-    for (const i of (f[tb] || []).filter(x => x.is_active !== false && !archived.has(String(x.parent_id)))) {
+    for (const i of (f[tb] || []).filter(x => x.is_active !== false && L.isLive(tb, x))) {
       items.push(add({ key: 'item:' + i.id, level: 'item', kind: KIND_OF[tb], table: tb, id: i.id, name: i.name || i.name_ar || '',
         brandId: i.brand_id && liveBrands.has(String(i.brand_id)) ? i.brand_id : null, entityId: i.entity_id || null, planId: i.planner_project_id || null,
-        raw: i, parentKey: null }));
+        raw: i, parentKey: null, archived: dim(tb, i) }));
     }
   }
   /* الأب: عنصر أعلى رتبة إن وُجد، وإلا المفهوم، وإلا المجلس الافتراضي */

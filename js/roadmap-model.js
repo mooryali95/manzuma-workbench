@@ -17,6 +17,7 @@ import { isSummaryTask } from './plan-normalize.js';
 import { productTail } from './hierarchy-model.js';
 import { norm } from './plan-pick.js';
 import { itemHealth, healthInputs } from './health-model.js';
+import { lifeOf } from './lifecycle-model.js';
 
 const DAY = 86400000;
 const t = (d) => Date.parse(d + 'T00:00:00Z');
@@ -96,7 +97,8 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
     .filter(c => !portfolioId || String(c.portfolio_id) === String(portfolioId))
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar'));
   const works = [...live(state.projects).map(r => ({ r, k: 'project' })), ...live(state.initiatives).map(r => ({ r, k: 'initiative' }))];
-  const counts = { works: 0, planned: 0, late: 0, at_risk: 0, on_track: 0, done: 0, noPlan: 0, manual: 0, products: 0, concepts: 0, brands: 0, brandPlans: 0, readiness: 0 };
+  const L = lifeOf(state);   /* v6.64: الموقوف خارج عدّادات التأخر */
+  const counts = { works: 0, planned: 0, late: 0, at_risk: 0, on_track: 0, done: 0, paused: 0, noPlan: 0, manual: 0, products: 0, concepts: 0, brands: 0, brandPlans: 0, readiness: 0 };
   const phasesOf = new Map();
   for (const ph of state.project_phases || []) { const k = String(ph.item_id); if (!phasesOf.has(k)) phasesOf.set(k, []); phasesOf.get(k).push(ph); }
 
@@ -118,7 +120,8 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
     /* v6.56: الحكم الموحّد (نفس healthOfItem في الفلتر والمصفوفة): فجوة الخطة + الحرجة المتأخرة + المراحل.
        verdict لكل عمل؛ health (لون الشريط والتجميع) للعمل المخطَّط فقط، واليدوي يبقى محايداً */
     const hIn = healthInputs({ hasPlan: !!r.planner_project_id, data: planDataOf(r), summary: sum, phases: phasesOf.get(String(r.id)) || [], today });
-    row.verdict = itemHealth(hIn);
+    row.paused = L.isPaused(k === 'project' ? 'projects' : 'initiatives', r);
+    row.verdict = row.paused ? 'paused' : itemHealth(hIn);
     if (span) row.health = actual >= 100 ? 'done' : row.verdict;
     counts.works++;
     if (span) counts.planned++; else counts.noPlan++;

@@ -19,7 +19,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import Anthropic from "npm:@anthropic-ai/sdk";
 import { matchText, cleanTitle } from "../_shared/tasks-match.js";
-import { scopeItems, rateCheck, rateFromCounts } from "../_shared/capture-scope.js";
+import { scopeItems, rateCheck, rateFromCounts, liveRow } from "../_shared/capture-scope.js";
 import { withCors } from "../_shared/cors.js";
 
 /* v6.57: CORS مقيّد بالأصل (_shared/cors.js) يُضاف لكل ردّ عبر withCors؛ الطلب بلا Origin يُخدَم بلا ACAO */
@@ -47,13 +47,25 @@ type Node = { id: string; level: string; name: string; aliases: string[]; depth:
 /* عقد المطابقة بكل المستويات، مع احترام صلاحيات المجالس للمستخدم */
 async function loadNodes(db: ReturnType<typeof createClient>, userId: string): Promise<Node[]> {
   const [cs, acc, ps, ks, its, bs] = await Promise.all([
-    db.from("wb_councils").select("id,name_ar").eq("is_active", true),
+    /* v6.64: «*» يشمل status وdeleted_at بعد ترحيل دورة الحياة ولا يكسر الاستعلام قبله؛ التصفية بـ liveRow */
+    db.from("wb_councils").select("*").eq("is_active", true),
     db.from("wb_council_access").select("council_id").eq("user_id", userId),
-    db.from("wb_portfolios").select("id,name_ar,council_id"),
-    db.from("wb_concepts").select("id,name,council_id,portfolio_id").eq("is_active", true),
-    db.from("wb_items").select("id,name,entity_type,parent_id,portfolio_override_id").eq("is_active", true),
-    db.from("wb_brands").select("id,name").eq("is_active", true),
+    db.from("wb_portfolios").select("*"),
+    db.from("wb_concepts").select("*").eq("is_active", true),
+    db.from("wb_items").select("*").eq("is_active", true),
+    db.from("wb_brands").select("*").eq("is_active", true),
   ]);
+  /* المؤرشف والمحذوف خارج المطابقة (المجلس والمحفظة والمفهوم وما تحتها) */
+  const allCouncils = cs.data || [];
+  const deadC = new Set(allCouncils.filter((c: { id: string }) => !liveRow(c)).map((c: { id: string }) => c.id));
+  cs.data = allCouncils.filter((c: { id: string }) => !deadC.has(c.id));
+  /* المجلس المحذوف (is_active=false) غائب عن القائمة أصلاً: محافظه تسقط معه */
+  const liveC = new Set((cs.data || []).map((c: { id: string }) => c.id));
+  ps.data = (ps.data || []).filter((p: { council_id: string | null }) => liveRow(p) && (!p.council_id || !liveC.size || liveC.has(p.council_id)));
+  const livePf = new Set((ps.data || []).map((p: { id: string }) => p.id));
+  ks.data = (ks.data || []).filter((k: { portfolio_id: string | null; council_id: string | null }) =>
+    liveRow(k) && (k.portfolio_id ? livePf.has(k.portfolio_id) : !deadC.has(k.council_id || "council_manzuma") && (!k.council_id || !liveC.size || liveC.has(k.council_id))));
+  bs.data = (bs.data || []).filter(liveRow);
   const allowed = new Set((acc.data || []).map((a: { council_id: string }) => a.council_id));
   const okCouncil = (cid: string | null) => !allowed.size || allowed.has(cid || "council_manzuma");
   const nodes: Node[] = [{ id: "cmo", level: "cmo", name: "المكتب الأم", aliases: ["المكتب الام", "المكتب", "cmo"], depth: 1, label: "المكتب الأم" }];
@@ -73,7 +85,7 @@ async function loadNodes(db: ReturnType<typeof createClient>, userId: string): P
     nodes.push({ id: k.id, level: "concept", name: k.name, aliases: [], depth: 4, label: "مفهوم " + k.name });
   }
   /* v6.55: الهيكل المسطّح — العنصر يتبع محفظته مباشرة (portfolio_override_id) أو مفهومه */
-  for (const i of scopeItems(its.data || [], ks.data || [], ps.data || [], okCouncil)) {
+  for (const i of scopeItems(its.data || [], ks.data || [], ps.data || [], okCouncil, { councils: allCouncils })) {
     nodes.push({ id: i.id, level: "item", name: i.name, aliases: [], depth: 5 + (RANK[i.entity_type] ?? 0), label: `${i.entity_type} ${i.name}` });
   }
   for (const b of bs.data || []) nodes.push({ id: b.id, level: "brand", name: b.name, aliases: [], depth: 1, label: "براند " + b.name });

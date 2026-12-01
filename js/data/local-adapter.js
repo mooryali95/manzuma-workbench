@@ -84,7 +84,7 @@ export class LocalAdapter extends DataAdapter {
       writeStore(s);
     }
     s.tasks ??= [];     /* v6.10 */
-    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true };   /* v6.22: المحلي يقبل أي عمود */
+    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true };   /* v6.22: المحلي يقبل أي عمود */
     s.settings ??= {};
     s.brands ??= [];
     /* v6.56: مرآة ترحيل التسطيح (متكررة بأمان، لا تحذف شيئاً) */

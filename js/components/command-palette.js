@@ -204,7 +204,7 @@ function drawAdmin(rest) {
       return `${g ? `<div class="cmdk-group">${escapeText(g.heading)}${g.total > g.items.length ? ` · ${g.items.length}/${g.total}` : ''}</div>` : ''}
       <div class="cmdk-row k-${h.kind}${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
         <span class="cmdk-ico">⚙</span>
-        <span class="cmdk-name">${escapeText(h.name)}</span>
+        <span class="cmdk-name">${escapeText(h.name)}${h.status === 'paused' ? ' <span class="badge-paused">موقوف</span>' : h.status === 'archived' ? ' <span class="badge-archived">مؤرشف</span>' : ''}</span>
         <span class="cmdk-kind">${escapeText(ch)}</span>
         <span class="cmdk-sub">${escapeText(h.path.join(' › '))}</span>
       </div>`; }).join('')

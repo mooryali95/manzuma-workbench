@@ -95,7 +95,7 @@ export function renderPortfolios(root, store, router, params = {}) {
     const manage = canManage && pf.id !== UNCAT;
     col.innerHTML = `
       <div class="column-head"${pf.color && !['pf_foundation', 'pf_growth', 'pf_zero_one', UNCAT].includes(pf.id) ? ` style="color:${escapeAttr(pf.color)};border-bottom-color:${escapeAttr(pf.color)}"` : ''}>
-        <div class="pf-name">${escapeText(pf.name_ar)}</div>
+        <div class="pf-name">${escapeText(pf.name_ar)}${store.statusOf?.('portfolios', pf.id)?.effective === 'paused' ? ' <span class="badge-paused">موقوف</span>' : ''}</div>
         <div class="pf-count">${arN(conceptsHere.length, 'concept')}</div>
         ${manage ? gearHtml([
           { a: 'pf-open', icon: '↗', label: 'فتح المحفظة' },
