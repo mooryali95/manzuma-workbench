@@ -152,7 +152,7 @@ function slipHtml(store, all) {
     .map(it => ({ portfolio: it.portfolio, council: it.council, health: healthOfItem(store, it.raw, today) }));
   const top = rankPortfolios(portfolioHealth(rows));
   return `<section class="td-sec" aria-labelledby="td-slip-h">
-    <h3 class="td-sh" id="td-slip-h">من ينزلق <a class="td-sh-link" href="#portfolios">كل المحافظ ←</a></h3>
+    <h3 class="td-sh" id="td-slip-h">من ينزلق <a class="td-sh-link" href="#board">كل المحافظ ←</a></h3>
     ${top.length ? `<ul class="td-list">${top.map(p => {
       const facts = [];
       if (p.late) facts.push(`${p.late} ${HEALTH_LABEL.late}`);

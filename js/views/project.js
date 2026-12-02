@@ -34,7 +34,7 @@ export function renderProjectDetail(root, store, router, params) {
   if (!project) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.innerHTML = `<div class="icon">⚠️</div><div class="title">المشروع غير موجود</div><div class="desc">قد يكون قد حُذف</div><div style="margin-top:14px"><a href="#portfolios" class="btn">العودة للمحافظ</a></div>`;
+    empty.innerHTML = `<div class="icon">⚠️</div><div class="title">المشروع غير موجود</div><div class="desc">قد يكون قد حُذف</div><div style="margin-top:14px"><a href="#board" class="btn">العودة للمحافظ</a></div>`;
     root.appendChild(empty);
     return;
   }
@@ -444,7 +444,7 @@ function deleteProject(store, router, project) {
         await store.actRemove(tbl, project.id);
         await store.logAudit({ action:'project_remove', entity_type:tbl.replace(/s$/,''), summary_ar:`حذف «${project.name}»` });
         offerUndoDelete(store, tbl, project.id, project.name, () => router.navigate('project', { id: project.id }));
-        router.navigate('portfolios');
+        router.navigate('board');
       } catch (e) { toastError('فشل: ' + e.message); }
     }
   });

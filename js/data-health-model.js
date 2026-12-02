@@ -88,3 +88,20 @@ export function duplicateAdvice(group) {
   if (archOnly) return `${head}: لا مجلس فارغ تماماً${note} — انقل المحافظ إلى مجلس واحد قبل الأرشفة`;
   return `${head}: كلها فيها محافظ — انقل المحافظ إلى مجلس واحد قبل الأرشفة`;
 }
+
+/* v6.65: أزرار الإصلاح لكل ملاحظة في تبويب «البيانات» (للمالك). finding: { type, kind, id }
+   type: duplicate | spaced | latin | empty | orphan. الإصلاح يمر بالمسارات القائمة:
+   «ادمج» ← منتقي دمج المجلس، «أرشف» ← أثر الإجراء، «انقل» ← تعديل العمل (الأب)، «صحّح» ← تعديل الاسم. */
+export const FIX_LABEL = { merge: 'ادمج', archive: 'أرشف', move: 'انقل', edit: 'صحّح الاسم' };
+export function fixesFor(finding = {}) {
+  const f = finding || {};
+  const mk = (id) => ({ id, label: FIX_LABEL[id], kind: f.kind, target: f.id });
+  switch (f.type) {
+    case 'duplicate': return f.kind === 'council' ? [mk('merge')] : [];
+    case 'empty':     return f.kind === 'council' ? [mk('archive'), mk('merge')] : [mk('archive')];
+    case 'spaced':
+    case 'latin':     return f.kind === 'council' ? [mk('edit'), mk('merge')] : [mk('edit')];
+    case 'orphan':    return [mk('move'), mk('archive')];
+    default:          return [];
+  }
+}

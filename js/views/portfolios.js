@@ -20,6 +20,7 @@ import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: و�
 import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
 import { openEditConceptModal } from './portfolio.js';
 
+import { nextOrder } from '../order-model.js';   /* v6.65 */
 const UNCAT = 'uncat';
 
 export function renderPortfolios(root, store, router, params = {}) {
@@ -198,9 +199,9 @@ export function portfolioForm(store, pf, done) {
           if (saved) offerUndoEdit(store, 'portfolios', pf, patch, name, done);
           await store.logAudit({ action: 'portfolio_update', entity_type: 'portfolio', entity_id: String(pf.id), summary_ar: `تعديل محفظة «${name}»` });
         } else {
-          const n = (store.state.portfolios || []).length;
+          const n = nextOrder((store.state.portfolios || []).filter(p => !p.deleted_at));   /* v6.65: في الآخر بفجوة */
           const row = await store.actCreate('portfolios', { id: uid('pf'), name_ar: name, description_ar: d.description_ar || null,
-            color: d.color, bg_color: bg, sort_order: n + 1 }, `محفظة جديدة «${name}»`);
+            color: d.color, bg_color: bg, sort_order: n }, `محفظة جديدة «${name}»`);
           if (!row) return;
           await store.logAudit({ action: 'portfolio_create', entity_type: 'portfolio', entity_id: String(row.id), summary_ar: `إنشاء محفظة «${name}»` });
         }
@@ -321,7 +322,7 @@ function openAddConceptModal(store, router, pf, root) {
           description: data.description || null,
           portfolio_id: isUncat ? null : pf.id,
           is_active: true,
-          sort_order: (store.state.concepts || []).length
+          sort_order: nextOrder((store.state.concepts || []).filter(c => String(c.portfolio_id) === String(pf?.id)))
         });
         await store.logAudit({
           action:'concept_create', entity_type:'concept', entity_id:String(row.id),

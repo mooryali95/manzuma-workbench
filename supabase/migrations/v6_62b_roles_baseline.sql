@@ -50,31 +50,36 @@ BEGIN
     EXECUTE $f$CREATE FUNCTION public.wb_current_role()
       RETURNS text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $b$
         SELECT role FROM wb_user_roles WHERE user_id = auth.uid();
-      $b$$f$;
+      $b$
+      $f$;
   END IF;
   IF to_regprocedure('public.wb_can_read()') IS NULL THEN
     EXECUTE $f$CREATE FUNCTION public.wb_can_read()
       RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $b$
         SELECT coalesce(public.wb_current_role() IN ('owner', 'editor', 'contributor', 'viewer'), false);
-      $b$$f$;
+      $b$
+      $f$;
   END IF;
   IF to_regprocedure('public.wb_can_write()') IS NULL THEN
     EXECUTE $f$CREATE FUNCTION public.wb_can_write()
       RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $b$
         SELECT coalesce(public.wb_current_role() IN ('owner', 'editor'), false);
-      $b$$f$;
+      $b$
+      $f$;
   END IF;
   IF to_regprocedure('public.wb_can_propose()') IS NULL THEN
     EXECUTE $f$CREATE FUNCTION public.wb_can_propose()
       RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $b$
         SELECT coalesce(public.wb_current_role() IN ('owner', 'editor', 'contributor'), false);
-      $b$$f$;
+      $b$
+      $f$;
   END IF;
   IF to_regprocedure('public.wb_is_admin()') IS NULL THEN
     EXECUTE $f$CREATE FUNCTION public.wb_is_admin()
       RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $b$
         SELECT coalesce(public.wb_current_role() = 'owner', false);
-      $b$$f$;
+      $b$
+      $f$;
   END IF;
 END $$;
 
@@ -119,7 +124,8 @@ BEGIN
                    THEN 'pending' ELSE 'owner' END)
       ON CONFLICT (user_id) DO NOTHING;
       RETURN NEW;
-    END $b$$f$;
+    END $b$
+      $f$;
   EXECUTE 'REVOKE ALL ON FUNCTION public.wb_handle_new_user() FROM public, anon, authenticated';
   EXECUTE 'DROP TRIGGER IF EXISTS wb_on_auth_user_created ON auth.users';
   EXECUTE 'CREATE TRIGGER wb_on_auth_user_created AFTER INSERT ON auth.users

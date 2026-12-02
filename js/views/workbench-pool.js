@@ -11,6 +11,7 @@ import { offerUndoDelete } from '../components/undo.js';
 import { gearHtml, wireGears } from '../components/gear.js';
 
 const POOL_ACTIONS = [
+  { a: 'add-to', icon: '＋', label: 'أضف إلى تشكيل…' },   /* v6.65: بديل السحب على الجوال */
   { a: 'assess', icon: '📊', label: 'تقييم النضج' },
   { a: 'edit', icon: '✎', label: 'تعديل…' },
   { sep: true },
@@ -244,8 +245,30 @@ function renderPoolInd(ind, store, viewRoot, router) {
   });
   /* v6.48: ⚙ واحد يجمع التقييم والتعديل والحذف */
   const noop = { stopPropagation() {} };
-  wireGears(el, (a) => ({ assess: onAssess, edit: onEdit, del: onDel })[a]?.(noop));
+  wireGears(el, (a) => ({ assess: onAssess, edit: onEdit, del: onDel, 'add-to': () => addToFormation(store, router, viewRoot, 'individual', ind) })[a]?.(noop));
   return el;
+}
+
+/* v6.65: «أضف إلى تشكيل…»: منتقي التشكيل (بمفهومه) ثم الإضافة في آخر التشكيل */
+function addToFormation(store, router, viewRoot, type, rec) {
+  const concepts = new Map((store.state.concepts || []).map(c => [String(c.id), c.name || c.name_ar || '']));
+  const forms = (store.state.formations || []).filter(f => !f.deleted_at);
+  if (!forms.length) { toastError('أنشئ تشكيلاً أولاً'); return; }
+  openForm({
+    title: `أضف «${rec.name_ar}» إلى تشكيل`,
+    confirmLabel: 'إضافة',
+    fields: [{ name: 'fid', label: 'التشكيل', type: 'select', required: true, value: String(forms[0].id),
+      options: forms.map(f => ({ value: String(f.id), label: `${f.name_ar}${concepts.get(String(f.concept_id)) ? ' — ' + concepts.get(String(f.concept_id)) : ''}` })) }],
+    confirm: async (d) => {
+      if (!d.fid) return false;
+      try {
+        if (type === 'individual') await store.actAddMember(d.fid, rec.id);
+        else await store.actAddEntityToFormation(d.fid, rec.id);
+        toastSuccess('تمت الإضافة');
+        renderWorkbench(viewRoot, store, router, {});
+      } catch (e) { toastError('فشل: ' + e.message); return false; }
+    }
+  });
 }
 
 function renderPoolEnt(ent, store, viewRoot, router) {
@@ -289,7 +312,7 @@ function renderPoolEnt(ent, store, viewRoot, router) {
   });
   /* v6.48: ⚙ واحد يجمع التقييم والتعديل والحذف */
   const noop = { stopPropagation() {} };
-  wireGears(el, (a) => ({ assess: onAssess, edit: onEdit, del: onDel })[a]?.(noop));
+  wireGears(el, (a) => ({ assess: onAssess, edit: onEdit, del: onDel, 'add-to': () => addToFormation(store, router, viewRoot, 'entity', ent) })[a]?.(noop));
   return el;
 }
 

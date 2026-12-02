@@ -22,20 +22,20 @@ test('الصفحات الأساسية: الأربع الثابتة و«المح�
 });
 
 test('المحرر يرى كل أدوات العمل في «المزيد»', () => {
-  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).more), ['structure', 'map', 'brands', 'matrix', 'portfolios', 'archive', 'tree', 'workbench']);
+  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).more), ['structure', 'map', 'brands', 'matrix', 'admin', 'tree', 'workbench']);
 });
 
 test('المقترِح يرى الشجرة ولا يرى الورشة', () => {
-  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).more), ['structure', 'map', 'brands', 'matrix', 'portfolios', 'archive', 'tree']);
+  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).more), ['structure', 'map', 'brands', 'matrix', 'admin', 'tree']);
 });
 
 test('المشاهد بلا حصر لا يرى أدوات العمل', () => {
-  assert.deepEqual(keys(buildNav(acc()).more), ['structure', 'map', 'brands', 'matrix', 'portfolios', 'archive']);
+  assert.deepEqual(keys(buildNav(acc()).more), ['structure', 'map', 'brands', 'matrix', 'admin']);
 });
 
 test('المشاهد المحصور في الشجرة يراها لأن المالك منحه إياها', () => {
   const a = acc({ restricted: true, canSee: k => k === 'tree' });
-  assert.deepEqual(keys(buildNav(a).more), ['structure', 'map', 'brands', 'matrix', 'archive', 'tree']);
+  assert.deepEqual(keys(buildNav(a).more), ['structure', 'map', 'brands', 'matrix', 'admin', 'tree']);
 });
 
 test('الصفحة المحجوبة لا تظهر حتى للمحرر', () => {
@@ -44,7 +44,7 @@ test('الصفحة المحجوبة لا تظهر حتى للمحرر', () => {
 });
 
 test('بلا مصادقة: كل شيء ظاهر', () => {
-  assert.equal(buildNav(null).more.length, 9);
+  assert.equal(buildNav(null).more.length, 7);   /* v6.65: «الإدارة» بدل المحافظ والأرشيف وصحة البيانات */
   assert.equal(buildNav(null).primary.length, 5);
 });
 
@@ -53,7 +53,8 @@ test('المسار يُبرز الزر الصحيح', () => {
   assert.equal(navKeyOf('board'), 'hub', 'كل المحافظ تبويب في المساحة');
   assert.deepEqual(hubTabs('board').map(t => t.key + (t.active ? '*' : ''))[0], 'board*');
   for (const r of ['project?id=3', 'item?id=3', 'portfolio?pf=x', 'roadmap?h=late']) assert.equal(navKeyOf(r), 'hub', r);
-  for (const r of ['structure', 'portfolios', 'brands?b=1', 'map', 'archive']) assert.equal(navKeyOf(r), r.split('?')[0], 'v6.61: في «المزيد» ' + r);
+  for (const r of ['structure', 'brands?b=1', 'map']) assert.equal(navKeyOf(r), r.split('?')[0], 'v6.61: في «المزيد» ' + r);
+  for (const r of ['admin?tab=tags', 'portfolios', 'archive?tab=trash', 'data-health']) assert.equal(navKeyOf(r), 'admin', 'v6.65: يُبرز «الإدارة» ' + r);
   assert.equal(navKeyOf('unknown'), '');
   const nav = buildNav(acc({ canWrite: true }));
   assert.equal(activeMore(nav, 'tree').label, 'الشجرة الكبرى');
@@ -87,10 +88,12 @@ test('v6.61: ثلاثة تبويبات: كل المحافظ · المحفظة (�
 
 test('v6.61: «المزيد» يجمع ما خرج من المساحة؛ صحة البيانات للمالك', () => {
   const ed = buildNav(acc({ canWrite: true }));
-  for (const k of ['structure', 'map', 'brands', 'archive', 'portfolios', 'tree']) assert.ok(keys(ed.more).includes(k), k);
-  assert.equal(ed.more.find(i => i.key === 'portfolios').label, 'إدارة المحافظ');
-  assert.ok(!keys(ed.more).includes('data-health'));
-  assert.ok(keys(buildNav(acc({ canWrite: true, isOwner: true })).more).includes('data-health'));
+  for (const k of ['structure', 'map', 'brands', 'admin', 'tree']) assert.ok(keys(ed.more).includes(k), k);
+  /* v6.65: «إدارة المحافظ» و«الأرشيف» و«صحة البيانات» صارت تبويبات في «الإدارة» */
+  assert.equal(ed.more.find(i => i.key === 'admin').label, 'الإدارة');
+  assert.equal(ed.more.find(i => i.key === 'admin').href, '#admin?tab=structure');
+  for (const k of ['portfolios', 'archive', 'data-health']) assert.ok(!keys(ed.more).includes(k), k);
+  assert.ok(!keys(buildNav(acc({ canWrite: true, isOwner: true })).more).includes('data-health'));
   const blind = buildNav(acc({ restricted: true, canSee: () => false }));
   assert.ok(!keys(blind.more).includes('structure'));
   assert.equal(activeMore(ed, 'structure').label, 'الهيكل');
@@ -108,7 +111,7 @@ test('اختصارات g (v6.41): الوجهة بحسب الصلاحية', () =>
   const blind = acc({ restricted: true, canSee: () => false });
   assert.equal(shortcutTarget('r', blind), null);
   assert.equal(shortcutTarget('t', blind), '#today');
-  assert.equal(shortcutTarget('a'), '#archive');
+  assert.equal(shortcutTarget('a'), '#admin?tab=archive');
 });
 
 /* v6.57: أيقونات SVG وتلميحات الوضع المسطّح */
@@ -155,7 +158,7 @@ test('v6.59: من لا يرى المحافظ يدخل المجلس عبر الش
 import { SHORTCUTS as SC60, shortcutAction } from '../js/nav-model.js';
 test('v6.60: g p و/ للمبدّل، وCtrl/⌘ 1..9 للمثبّتات، والمحافظ صارت g l', () => {
   assert.equal(shortcutTarget('p'), null, 'g p فعل لا رابط');
-  assert.equal(shortcutTarget('l'), '#portfolios');
+  assert.equal(shortcutTarget('l'), '#admin?tab=structure');   /* v6.65 */
   assert.equal(shortcutAction('g p'), 'switcher');
   assert.equal(shortcutAction('/'), 'switcher');
   assert.equal(shortcutAction('Ctrl/⌘ 1..9'), 'pinned');

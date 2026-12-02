@@ -129,6 +129,19 @@ export async function runAdminAction(a, { store, router, kind, obj, onDone = nul
     const { confirmImpact } = await import('./impact-dialog.js');
     return confirmImpact({ store, router, kind, ids: [obj.id], action: a, onDone: done });
   }
+  /* v6.65: الترتيب خطوة لأعلى أو لأسفل بين الإخوة، بالمسار نفسه للسحب (فجوات + «تراجع») */
+  if (a === 'up' || a === 'down') {
+    const [{ orderSiblings }, { moveBy }, { commitOrder }] = await Promise.all([
+      import('../admin-model.js'), import('../order-model.js'), import('./reorder.js')]);
+    const sib = orderSiblings(store, kind, obj);
+    const next = moveBy(sib.keys, sib.key, a === 'up' ? -1 : 1);
+    return commitOrder(store, sib.table, sib.rows, next, { onDone: done, keyOf: sib.keyOf });
+  }
+  if (kind === 'member' && a === 'remove-member') {
+    await store.actRemoveMember(obj.formation_id, obj.individual_id);
+    toastSuccess(`أُزيل «${obj.name_ar}» من التشكيل`);
+    return done();
+  }
   if (a === 'copy-link') {
     const url = location.origin + location.pathname + linkHash(kind, obj);
     try { await navigator.clipboard.writeText(url); toastSuccess('نُسخ الرابط'); } catch { toastInfo(url); }
@@ -159,7 +172,7 @@ function openObj(router, kind, obj) {
   if (kind === 'work') return router.navigate('item', { id: obj.id });
   if (kind === 'council') return router.navigate('councils');
   if (kind === 'brand') return router.navigate('brands');
-  if (kind === 'formation') return router.navigate('workbench');
+  if (kind === 'formation' || kind === 'member') return router.navigate('workbench');
 }
 function linkHash(kind, obj) {
   const q = (k, v) => `?${k}=${encodeURIComponent(v)}`;

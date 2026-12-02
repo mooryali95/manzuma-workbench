@@ -38,12 +38,22 @@ const FIXTURE = {
   concepts: [{ id: 'c_smoke', name: 'مفهوم الفحص', entity_type: 'مفهوم', portfolio_id: 'pf_smoke', council_id: 'council_smoke', is_active: true }],
   products: [{ id: 'pr_smoke', name: 'منتج الفحص', entity_type: 'منتج', parent_id: 'c_smoke', is_active: true }],
   projects: [{ id: 'p_smoke', name: 'مشروع الفحص', entity_type: 'مشروع', parent_id: 'c_smoke', is_active: true, status: 'active' },
-    { id: 'p_paused', name: 'مشروع موقوف', entity_type: 'مشروع', parent_id: 'c_smoke', is_active: true, status: 'paused' }]
+    { id: 'p_paused', name: 'مشروع موقوف', entity_type: 'مشروع', parent_id: 'c_smoke', is_active: true, status: 'paused' }],
+  /* v6.65: تشكيلات بأعضاء مرتّبين وكيان (الورشة وتبويب «الورشة» في الإدارة) */
+  individuals: [{ id: 'ind_a', name_ar: 'أحمد' }, { id: 'ind_b', name_ar: 'بدر' }],
+  entities: [{ id: 'ent_a', name_ar: 'جهة الفحص', kind: 'جهة' }],
+  formations: [{ id: 'frm_a', concept_id: 'c_smoke', name_ar: 'تشكيل أول', sort_order: 10 }, { id: 'frm_b', concept_id: 'c_smoke', name_ar: 'تشكيل ثانٍ', sort_order: 20 }],
+  formation_members: [{ formation_id: 'frm_a', individual_id: 'ind_a', sort_order: 20 }, { formation_id: 'frm_a', individual_id: 'ind_b', sort_order: 10 }],
+  formation_entities: [{ formation_id: 'frm_a', entity_id: 'ent_a', sort_order: 10 }]
 };
 const ROUTES = ['today', 'tasks', 'orbit', 'councils', 'board', 'board?g=brand', 'map', 'structure', 'portfolios', 'portfolio?pf=pf_foundation',
   'roadmap', 'brands', 'archive', 'archive?tab=trash', 'matrix', 'matrix?arch=1', 'tree', 'tree?mode=big', 'tree?mode=big&arch=1', 'orbit?arch=1', 'tree?mode=cards', 'workbench',
-  'item?id=p_smoke', 'project?id=p_smoke', 'item?id=pr_smoke', 'concept?id=c_smoke'];
-const MUST_SHOW = { tree: 'كل المحافظ', 'tree?mode=big': 'الشجرة الكبرى', board: 'كل المحافظ', 'board?g=brand': 'كل المحافظ', 'item?id=p_smoke': 'مشروع الفحص', 'project?id=p_smoke': 'مشروع الفحص', 'concept?id=c_smoke': 'مفهوم الفحص' };
+  'item?id=p_smoke', 'project?id=p_smoke', 'item?id=pr_smoke', 'concept?id=c_smoke',
+  /* v6.65: مركز «الإدارة» بتبويباته السبعة، والروابط القديمة تنتهي إليه */
+  ...['structure', 'tags', 'works', 'workbench', 'archive', 'archive&sub=trash', 'data', 'governance'].map(t => 'admin?tab=' + t), 'admin?tab=structure&c=council_smoke', 'data-health'];
+/* v6.65: الروابط القديمة تُحوَّل (replace) إلى #admin */
+const MUST_HASH = { portfolios: '#admin?tab=structure', archive: '#admin?tab=archive', 'archive?tab=trash': '#admin?tab=archive&sub=trash', 'data-health': '#admin?tab=data' };
+const MUST_SHOW = { 'admin?tab=structure': 'الإدارة', 'admin?tab=workbench': 'تشكيل أول', tree: 'كل المحافظ', 'tree?mode=big': 'الشجرة الكبرى', board: 'كل المحافظ', 'board?g=brand': 'كل المحافظ', 'item?id=p_smoke': 'مشروع الفحص', 'project?id=p_smoke': 'مشروع الفحص', 'concept?id=c_smoke': 'مفهوم الفحص' };
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 const failures = [];
@@ -78,6 +88,7 @@ try {
       if (text.length < 10) bad.push('الصفحة فارغة');
       if (MUST_SHOW[r] && !text.includes(MUST_SHOW[r])) bad.push(`لم يظهر «${MUST_SHOW[r]}»`);
       if (overflow > 4) bad.push(`تمرير أفقي ${overflow}px`);
+      if (MUST_HASH[r]) { const h = await page.evaluate(() => decodeURIComponent(location.hash)); if (!h.startsWith(MUST_HASH[r])) bad.push(`لم يُحوَّل إلى ${MUST_HASH[r]} (${h})`); }
       if (bad.length) failures.push(`${tag}: ${bad.join(' · ')}`);
       console.log(`${bad.length ? '✗' : '✓'} ${tag}`);
     }

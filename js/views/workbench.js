@@ -4,7 +4,8 @@
  *  - Left: concepts with their formations
  *  - Each formation: dropzones for individuals + entities + products
  *  - Right: pool of available individuals, entities, products
- *  - Drag from pool to formation; drag inside formation to reorder
+ *  - Drag from pool to formation; reorder formations, members and entities with ⋮⋮ (v6.65: components/reorder.js)
+ *  - ≤640px: the two columns become tabs (التشكيلات / المجمّع)
  */
 
 import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
@@ -16,6 +17,11 @@ import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أث
 import { uid, SECTORS, ENTITY_KINDS, formationKind } from '../models.js';
 import { escapeText, escapeAttr, svgPerson, svgBuilding } from '../utils.js';
 import { renderPool } from './workbench-pool.js';
+import { wireReorderList } from '../components/reorder.js';   /* v6.65 */
+import { nextOrder } from '../order-model.js';
+
+/* v6.65: تبويب الجوال المختار (التشكيلات أو المجمّع) يبقى أثناء إعادة الرسم */
+let mPane = 'forms';
 
 export function renderWorkbench(root, store, router, params) {
   root.innerHTML = '';
@@ -24,7 +30,7 @@ export function renderWorkbench(root, store, router, params) {
   /* ─── Breadcrumb ─── */
   const bc = document.createElement('nav');
   bc.className = 'breadcrumb';
-  bc.innerHTML = `<a href="#structure">الهيكل</a><span class="sep">›</span><span class="current">ورشة التشكيلات</span>`;
+  bc.innerHTML = `<a href="#admin?tab=workbench">الإدارة</a><span class="sep">›</span><a href="#admin?tab=workbench">الورشة</a><span class="sep">›</span><span class="current">ورشة التشكيلات</span>`;
   root.appendChild(bc);
 
   /* ─── Header ─── */
@@ -36,7 +42,7 @@ export function renderWorkbench(root, store, router, params) {
       <p class="sub">من يصنع ماذا: اسحب الأفراد والكيانات والمنتجات إلى تشكيلات كل مفهوم</p>
     </div>
     <div class="rhs">
-      <a class="btn" href="#structure">🧭 الهيكل</a>
+      <a class="btn" href="#admin?tab=workbench">⚙ الإدارة ← الورشة</a>
     </div>
   `;
   root.appendChild(header);
@@ -44,12 +50,25 @@ export function renderWorkbench(root, store, router, params) {
   /* v6.35: الورشة أداة ترتيب لا صفحة عرض؛ سطر يقول ذلك ويدلّ على البديل */
   const hint = document.createElement('p');
   hint.className = 'wb-hint';
-  hint.innerHTML = '<b>للترتيب بالسحب.</b> اضغط أي منتج أو مبادرة أو مشروع لفتح صفحته، ولإضافة عنصر جديد استعمل «＋ جديد» في الأعلى. القوائم الكاملة في <a href="#structure">🧭 الهيكل</a>.';
+  hint.innerHTML = '<b>للترتيب بالسحب.</b> اسحب ⋮⋮ لترتيب التشكيلات وأعضائها (أو Alt+↑/↓)، واسحب من المجمّع لإضافة فرد أو كيان. اضغط أي منتج أو مبادرة أو مشروع لفتح صفحته. القوائم الكاملة في <a href="#structure">🧭 الهيكل</a>.';
   root.appendChild(hint);
+
+  /* v6.65: على الجوال عمودان ← تبويبان */
+  const tabs = document.createElement('div');
+  tabs.className = 'wb-mtabs it-tabs';
+  tabs.setAttribute('role', 'tablist');
+  tabs.innerHTML = `<button type="button" class="it-tab" role="tab" data-pane="forms">التشكيلات</button><button type="button" class="it-tab" role="tab" data-pane="pool">المجمّع</button>`;
+  root.appendChild(tabs);
 
   /* ─── Two-column workbench ─── */
   const wb = document.createElement('div');
   wb.className = 'workbench';
+  const setPane = (p) => {
+    mPane = p; wb.dataset.pane = p;
+    tabs.querySelectorAll('[data-pane]').forEach(b => { const on = b.dataset.pane === p; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
+  };
+  tabs.addEventListener('click', (e) => { const b = e.target.closest('[data-pane]'); if (b) setPane(b.dataset.pane); });
+  setPane(mPane);
 
   /* Left: concepts column */
   const conceptsCol = document.createElement('div');
@@ -63,7 +82,8 @@ export function renderWorkbench(root, store, router, params) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.innerHTML = `<div class="icon">📐</div><div class="title">لا توجد مفاهيم</div><div class="desc">أنشئ مفهوماً أولاً</div>`;
-    conceptsCol.appendChild(empty);
+    conceptsCol.className = 'wb-forms-col';
+  conceptsCol.appendChild(empty);
   } else {
     conceptsToShow.forEach(c => conceptsCol.appendChild(renderConceptBlock(c, store, router, root, params)));
   }
@@ -94,9 +114,15 @@ function renderConceptBlock(concept, store, router, viewRoot, params) {
 
   const body = block.querySelector('.wb-concept-body');
 
+  /* v6.65: التشكيلات قائمة قابلة للترتيب */
+  const list = document.createElement('div');
+  list.className = 'wb-forms';
   formations.forEach(f => {
-    body.appendChild(renderFormation(f, concept, store, router, viewRoot));
+    list.appendChild(renderFormation(f, concept, store, router, viewRoot));
   });
+  body.appendChild(list);
+  if (formations.length) wireReorderList(list, { store, table: 'formations', rows: formations,
+    onDone: () => renderWorkbench(viewRoot, store, router, params) });
 
   /* Add formation button */
   const addBtn = document.createElement('button');
@@ -113,14 +139,18 @@ function renderFormation(formation, concept, store, router, viewRoot) {
   const card = document.createElement('div');
   card.className = 'formation';
   card.dataset.formationId = formation.id;
+  card.dataset.orderKey = formation.id;
 
-  const members = store.membersOfFormation(formation.id);
-  const ents = store.entitiesOfFormation(formation.id);
+  const memberLinks = store.memberLinks(formation.id);
+  const entLinks = store.entityLinks(formation.id);
+  const members = memberLinks.map(x => x.r);
+  const ents = entLinks.map(x => x.r);
   const products = store.productsOfFormation(formation.id);
   const kind = formationKind(formation, store);
 
   card.innerHTML = `
     <div class="formation-head">
+      <span class="order-slot"></span>
       <input class="formation-name" value="${escapeAttr(formation.name_ar)}" data-act="rename" data-formation-id="${formation.id}" title="اضغط لتعديل الاسم" aria-label="اسم التشكيل (قابل للتعديل)">
       <div style="display:flex;align-items:center;gap:8px;">
         <span class="formation-kind">${escapeText(kind)} · ${members.length}</span>
@@ -179,6 +209,10 @@ function renderFormation(formation, concept, store, router, viewRoot) {
     membersItems.innerHTML = `<span class="dropzone-empty">${TOUCH ? 'اضغط مطولاً على فرد من القائمة ثم انقر هنا' : 'اسحب أفراداً من العمود الجانبي'}</span>`;
   } else {
     members.forEach(m => membersItems.appendChild(renderInd(m, formation, store, viewRoot, router)));
+    /* v6.65: ترتيب الأعضاء (صفوف الربط بأسماء أفرادها لترتيب الاسم عند التساوي) */
+    wireReorderList(membersItems, { store, table: 'formation_members',
+      rows: memberLinks.map(x => x.l),
+      onDone: () => renderWorkbench(viewRoot, store, router, {}) });
   }
   wireDropZone(membersZone, 'individual', async (payload) => {
     try {
@@ -196,6 +230,8 @@ function renderFormation(formation, concept, store, router, viewRoot) {
     entitiesItems.innerHTML = `<span class="dropzone-empty">${TOUCH ? 'اضغط مطولاً على كيان من القائمة ثم انقر هنا' : 'اسحب كياناً من العمود الجانبي'}</span>`;
   } else {
     ents.forEach(e => entitiesItems.appendChild(renderEnt(e, formation, store, viewRoot, router)));
+    wireReorderList(entitiesItems, { store, table: 'formation_entities', rows: entLinks.map(x => x.l),
+      onDone: () => renderWorkbench(viewRoot, store, router, {}) });
   }
   wireDropZone(entitiesZone, 'entity', async (payload) => {
     try {
@@ -230,15 +266,23 @@ function renderFormation(formation, concept, store, router, viewRoot) {
 
 /* ─── Card renderers ─── */
 function renderInd(ind, formation, store, viewRoot, router) {
-  const el = document.createElement('button');
+  /* v6.65: div لا button: المقبض و⚙ عناصر تفاعلية داخله */
+  const el = document.createElement('div');
   el.className = 'card-ind';
+  el.tabIndex = 0;
+  el.dataset.orderKey = `${formation.id}|${ind.id}`;
   el.innerHTML = `
     ${svgPerson()}
     ${ ind.sector ? `<span class="sector">${escapeText(ind.sector)}</span>` : '' }
-    ${escapeText(ind.name_ar)}
-    <span title="إزالة من التشكيل" data-remove style="margin-right:4px;color:var(--ink-3);cursor:pointer;font-weight:700">×</span>
+    <span class="ci-name">${escapeText(ind.name_ar)}</span>
+    <button type="button" class="ci-gear" data-sheet title="إجراءات العضو (أعلى/أسفل/إزالة)" aria-label="إجراءات «${escapeAttr(ind.name_ar)}»">⚙</button>
+    <span title="إزالة من التشكيل" data-remove role="button" aria-label="إزالة من التشكيل" style="margin-right:4px;color:var(--ink-3);cursor:pointer;font-weight:700">×</span>
   `;
   wireDraggable(el, { type:'individual', id: ind.id });
+  el.querySelector('[data-sheet]').addEventListener('click', (e) => {
+    e.stopPropagation();
+    openObjectSheet({ store, router, kind: 'member', id: `${formation.id}|${ind.id}`, anchor: e.currentTarget, onDone: () => renderWorkbench(viewRoot, store, router, {}) });
+  });
   el.querySelector('[data-remove]').addEventListener('click', async (e) => {
     e.stopPropagation();
     try {
@@ -251,8 +295,10 @@ function renderInd(ind, formation, store, viewRoot, router) {
 }
 
 function renderEnt(ent, formation, store, viewRoot, router) {
-  const el = document.createElement('button');
+  const el = document.createElement('div');
   el.className = 'card-ent';
+  el.tabIndex = 0;
+  el.dataset.orderKey = `${formation.id}|${ent.id}`;
   el.innerHTML = `
     ${svgBuilding()}
     ${ ent.kind ? `<span class="kind">${escapeText(ent.kind)}</span>` : '' }
@@ -301,7 +347,7 @@ function addFormation(store, router, concept, viewRoot, params) {
           id: uid('frm'),
           concept_id: concept.id,
           name_ar: data.name_ar,
-          sort_order: store.formationsForConcept(concept.id).length
+          sort_order: nextOrder(store.formationsForConcept(concept.id))
         });
         await store.logAudit({ action:'formation_create', entity_type:'formation', summary_ar:`إنشاء تشكيل «${data.name_ar}» تحت «${concept.name}»` });
         toastSuccess('تم الإنشاء');

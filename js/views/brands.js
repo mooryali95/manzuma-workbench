@@ -352,7 +352,7 @@ export function renderBrands(root, store, router, params = {}) {
 }
 
 /* v6.41: البراند لا يُنشأ هنا (يُختار من المنتجات)؛ يُعدَّل وصفه ولونه واسمه فقط */
-function brandForm(store, router, brand) {
+export function brandForm(store, router, brand) {
   openForm({
     title: `تعديل «${brand.name}»`,
     fields: [

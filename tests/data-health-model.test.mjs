@@ -46,3 +46,16 @@ test('v6.61: مجلس فيه محافظ مؤرشفة فقط ليس فارغاً�
   const g = { key: 'k', members: [{ name: 'س', portfolios: 1 }, { portfolios: 0 }, { portfolios: 0 }] };
   assert.match(duplicateAdvice(g), /البقية فارغة — أرشفتها آمنة/);
 });
+
+/* v6.65: أزرار الإصلاح */
+import { fixesFor } from '../js/data-health-model.js';
+test('fixesFor: إصلاح لكل نوع ملاحظة', () => {
+  const ids = (f) => fixesFor(f).map(x => x.id);
+  assert.deepEqual(ids({ type: 'duplicate', kind: 'council', id: 'c1' }), ['merge']);
+  assert.deepEqual(ids({ type: 'empty', kind: 'council', id: 'c1' }), ['archive', 'merge']);
+  assert.deepEqual(ids({ type: 'spaced', kind: 'portfolio', id: 'p1' }), ['edit']);
+  assert.deepEqual(ids({ type: 'latin', kind: 'council', id: 'c1' }), ['edit', 'merge']);
+  assert.deepEqual(ids({ type: 'orphan', kind: 'work', id: 'w1' }), ['move', 'archive']);
+  assert.deepEqual(fixesFor({ type: 'nope' }), []);
+  assert.deepEqual(fixesFor({ type: 'orphan', kind: 'work', id: 'w1' })[0], { id: 'move', label: 'انقل', kind: 'work', target: 'w1' });
+});

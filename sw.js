@@ -10,7 +10,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.64.0';
+const VERSION = '6.65.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -37,6 +37,7 @@ const ASSETS = [
   '/css/views.css',
   '/js/access-model.js',
   '/js/admin-model.js',
+  '/js/admin-tabs-model.js',
   '/js/app.js',
   '/js/ar.js',
   '/js/auth.js',
@@ -52,6 +53,7 @@ const ASSETS = [
   '/js/components/clickup-link.js',
   '/js/components/command-palette.js',
   '/js/components/concept-actions.js',
+  '/js/components/data-tools.js',
   '/js/components/decisions-ui.js',
   '/js/components/drag-drop.js',
   '/js/components/filter-panel.js',
@@ -72,6 +74,7 @@ const ASSETS = [
   '/js/components/plan-status.js',
   '/js/components/planner-view.js',
   '/js/components/quick-create.js',
+  '/js/components/reorder.js',
   '/js/components/reports.js',
   '/js/components/scope-switcher.js',
   '/js/components/structure.js',
@@ -103,6 +106,7 @@ const ASSETS = [
   '/js/offline.js',
   '/js/orbit-config.js',
   '/js/orbit-model.js',
+  '/js/order-model.js',
   '/js/palette-admin-model.js',
   '/js/plan-events.js',
   '/js/plan-naming.js',
@@ -135,6 +139,7 @@ const ASSETS = [
   '/js/trash-model.js',
   '/js/utils.js',
   '/js/vendor/supabase-js-2.117.2.js',
+  '/js/views/admin.js',
   '/js/views/archive.js',
   '/js/views/bigtree.js',
   '/js/views/board.js',

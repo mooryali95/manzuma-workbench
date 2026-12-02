@@ -7,7 +7,8 @@
  *  - Mounts the appropriate view based on the route
  *
  * Routes (hash-based):
- *   #portfolios                    → Portfolios kanban
+ *   #admin?tab=structure|tags|works|workbench|archive|data|governance → مركز «الإدارة» (v6.65)
+ *   #portfolios · #archive · #data-health → تُحوَّل إلى تبويبها في «الإدارة» (replace، فلا يدور زر الرجوع)
  *   #portfolio?pf=ID&focus=ID     → Portfolio detail
  *   #project?id=ID                → Project detail (with Gantt)
  *   #workbench[?concept=ID]       → Formations workbench
@@ -20,7 +21,6 @@ import { Store } from './store.js';
 import { LocalAdapter } from './data/local-adapter.js';
 import { SupabaseAdapter } from './data/supabase-adapter.js';
 import { ClickUpAdapter } from './data/clickup-adapter.js';
-import { renderPortfolios } from './views/portfolios.js';
 import { renderPortfolioDetail } from './views/portfolio.js';
 import { renderItem, renderConcept } from './views/item.js';
 import { openQuickCreate } from './components/quick-create.js';
@@ -33,11 +33,12 @@ import { renderOrbit } from './views/orbit.js';
 import { renderTasks } from './views/tasks.js';
 import { renderToday } from './views/today.js';
 import { renderBrands } from './views/brands.js';
-import { renderArchive } from './views/archive.js';
 import { renderMap } from './views/map.js';
 import { renderMatrix } from './views/matrix.js';
 import { renderBoard } from './views/board.js';   /* v6.56: «كل المحافظ» */
-import { renderDataHealth } from './views/data-health.js';   /* v6.61 */
+import { renderAdmin } from './views/admin.js';   /* v6.65: مركز «الإدارة» */
+import { redirectLegacy, hashOf, toolsMenu } from './admin-tabs-model.js';   /* v6.65 */
+import { exportBackup, importBackup, pinBaseline, registerOpeners } from './components/data-tools.js';   /* v6.65 */
 /* v6.56: البداية بحسب الحساب (المالك ← اليوم، غيره ← كل المحافظ)؛ استيراد عام كي لا يتعطل التحميل إن غابت الدالة */
 import * as todayModel from './today-model.js';
 import { initCommandPalette, setPaletteAccess, rememberVisit, openManage } from './components/command-palette.js';
@@ -55,11 +56,10 @@ import { deriveScope, isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COU
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
 import { pushRecent, getPinned } from './scope-model.js';   /* v6.60 */
 import { openGuide } from './components/guide.js';
-import { openStructure } from './components/structure.js';
 import { autoSnapshot, persistStorage, stampAr, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
 import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
-import { openForm, confirm as confirmDialog } from './components/modal.js';
+import { openForm } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
 import { setHubAccess } from './components/hub-tabs.js';
 import { mountPlanBell } from './components/plan-bell.js';
@@ -139,6 +139,14 @@ class Router {
   render() {
     if (!this.appRoot || !store?.state) return;
     let { view, params } = this.currentRoute;
+    /* v6.65: الروابط القديمة ← تبويبها في «الإدارة» مع كل معاملات النطاق (replace فلا يدور زر الرجوع) */
+    const legacy = redirectLegacy(view, params);
+    if (legacy) {
+      try { history.replaceState(history.state, '', location.pathname + location.search + hashOf(legacy)); } catch {}
+      this.currentRoute = legacy;
+      window._markActiveNav?.();
+      return this.render();
+    }
     /* v6.64: رابط بمجلس حُذف أو دُمج أو أُرشف ← «كل المجالس»، ويُعاد كتابة الرابط بلا المجلس مع تنبيه مرة واحدة */
     store.includeArchived = false;   /* v6.64: «يشمل المؤرشف» يضبطه العرض نفسه من ?arch=1 */
     const stale = dropStaleCouncil(view, params, store);
@@ -168,9 +176,12 @@ class Router {
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios',
                        workbench:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
-    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'archive', 'map'].includes(view);
+    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map'].includes(view);
+    /* v6.65: «الإدارة» للكاتب والمالك والمقترح، وللمشاهد الذي يرى الهيكل (تبويبات للقراءة)؛
+       حصر التبويبات (الحوكمة للمالك، وإصلاحات البيانات له) داخل renderAdmin */
+    const adminOk = view !== 'admin' || !auth || auth.canWrite || auth.canPropose || auth.canSee('tree') || auth.canSee('portfolios');
     if (auth && ((VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view]))
-        || (view === 'data-health' && !auth.isOwner)   /* v6.61: للمالك وحده */
+        || !adminOk
         || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')))) {
       const fallback = auth.firstAllowedView();
       toastInfo('هذه الصفحة غير متاحة لحسابك');
@@ -206,14 +217,11 @@ class Router {
       case 'map':                                     /* v6.51: الخريطة */
         renderMap(this.appRoot, store, this, params);
         break;
-      case 'archive':                                 /* v6.41 */
-        renderArchive(this.appRoot, store, this, params);
+      case 'admin':                                   /* v6.65: مركز «الإدارة» */
+        renderAdmin(this.appRoot, store, this, params);
         break;
       case 'brands':                                  /* v6.10 */
         renderBrands(this.appRoot, store, this, params);
-        break;
-      case 'data-health':                             /* v6.61: صحة البيانات (المالك) */
-        renderDataHealth(this.appRoot, store, this, params);
         break;
       case 'board':                                   /* v6.56: كل المحافظ */
         renderBoard(this.appRoot, store, this, params);
@@ -223,9 +231,6 @@ class Router {
         break;
       case 'tree':
         renderTree(this.appRoot, store, this, params);
-        break;
-      case 'portfolios':
-        renderPortfolios(this.appRoot, store, this, params);
         break;
       case 'portfolio':
         renderPortfolioDetail(this.appRoot, store, this, params);
@@ -289,12 +294,31 @@ function renderShellHeader(rootHeader) {
     return;
   }
   const canWrite = auth ? auth.canWrite : true;
-  const userChip = auth?.user ? `
-      <div class="user-chip" title="${escape(auth.user.email)}">
-        <span class="user-role" data-role="${escape(auth.role)}">${escape(ROLE_LABELS[auth.role] || auth.role)}</span>
-        <span class="user-email" dir="ltr">${escape(auth.user.email)}</span>
-        <button class="btn-icon sm" id="btn-signout" title="تسجيل الخروج" aria-label="تسجيل الخروج">⎋</button>
-      </div>` : '';
+  /* v6.65: قائمة الحساب: مفاتيح المرور والملاحظات والدليل والخروج (المعرّفات كما كانت) */
+  const userChip = `
+      <div class="acct-menu">
+        <button type="button" class="user-chip acct-btn" id="btn-account" aria-haspopup="menu" aria-expanded="false" aria-controls="acct-pop"
+          aria-label="الحساب" title="${escape(auth?.user?.email || 'الحساب')}"><span class="acct-ic" aria-hidden="true">👤</span>
+          ${auth?.user ? `<span class="user-role" data-role="${escape(auth.role)}">${escape(ROLE_LABELS[auth.role] || auth.role)}</span>
+          <span class="user-email" dir="ltr">${escape(auth.user.email)}</span>` : ''}
+          <span class="acct-caret" aria-hidden="true">▾</span>
+        </button>
+        <div class="tools-pop acct-pop" id="acct-pop" role="menu" hidden>
+          ${auth?.user ? '<button class="tools-item" role="menuitem" id="btn-passkeys">🔑 مفاتيح المرور</button>' : ''}
+          ${auth?.user ? '<button class="tools-item" role="menuitem" id="btn-feedback">💬 أرسل ملاحظة</button>' : ''}
+          <button class="tools-item" role="menuitem" id="btn-guide">📘 دليل سريع</button>
+          ${auth?.user ? '<span class="tools-sep" role="separator"></span><button class="tools-item" role="menuitem" id="btn-signout">⎋ تسجيل الخروج</button>' : ''}
+        </div>
+      </div>`;
+  /* v6.65: قائمة ⚙ مجمّعة بعناوين، 8 بنود على الأكثر (toolsMenu في admin-tabs-model) */
+  const toolGroups = toolsMenu(auth, { trash: store?.trashEnabled ? (store.trash?.().length || 0) : 0 });
+  const toolsHtml = toolGroups.map((g, gi) => `${gi ? '<span class="tools-sep" role="separator"></span>' : ''}
+          <div class="tools-head" role="presentation">${escape(g.head)}</div>
+          ${g.items.map(i => {
+            const inner = `<span aria-hidden="true">${i.icon}</span> ${escape(i.label)}${i.badgeId ? ` <span class="pending-badge" id="${i.badgeId}" hidden></span>` : ''}${i.badge ? ` <span class="pending-badge tnum">${i.badge}</span>` : ''}`;
+            if (i.href) return `<a class="tools-item" role="menuitem" id="${i.id}" href="${escape(i.href)}">${inner}</a>`;
+            return `<button class="tools-item" role="menuitem" id="${i.id}"${i.manage ? ' data-manage="admin" title="ابحث عن مجلس أو محفظة أو خط أو عمل وأدِره من ورقة إجراءاته"' : ''}>${inner}</button>`;
+          }).join('')}`).join('');
 
   const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews, isOwner: !!auth.isOwner } : null, { flat: !!store?.flat });   /* v6.57 */
 
@@ -325,24 +349,9 @@ function renderShellHeader(rootHeader) {
       </nav>
       ${canWrite ? '<button class="btn primary qc-btn" id="btn-new" type="button" aria-label="إضافة جديد">＋ جديد</button>' : ''}
       <div class="tools-menu">
-        <button class="btn" id="btn-tools" aria-haspopup="true" aria-expanded="false" aria-label="قائمة الأدوات">⚙ أدوات</button>
-        <div class="tools-pop" id="tools-pop" hidden>
-          ${canWrite ? `<button class="tools-item" data-manage="admin" title="ابحث عن مجلس أو محفظة أو خط أو عمل وأدِره من ورقة إجراءاته">⚙ الإدارة…</button>
-          <a class="tools-item" href="#archive?tab=trash">↺ المحذوفات (استعادة)</a>
-          <span class="tools-sep" role="separator"></span>` : ''}
-          <button class="tools-item" id="btn-export">⇩ تصدير نسخة احتياطية</button>
-          ${canWrite ? '<button class="tools-item" id="btn-import">⇪ استيراد نسخة احتياطية</button>' : ''}
-          ${canWrite ? '<button class="tools-item" id="btn-baseline">🎯 تثبيت خط الأساس</button>' : ''}
-          ${canWrite ? '<button class="tools-item" id="btn-structure">🧭 الهيكلة والعملاء</button>' : ''}
-          ${auth?.isOwner ? '<button class="tools-item" id="btn-proposals">📥 المقترحات <span class="pending-badge" id="pending-badge" hidden></span></button>' : ''}
-          ${auth?.isOwner ? '<button class="tools-item" id="btn-audit">📜 سجل التغييرات</button>' : ''}
-          ${auth?.isOwner && store?.flatAvailable ? `<button class="tools-item" id="btn-flat">▤ المحفظة المسطّحة: ${store.flat ? 'مفعّلة' : 'معطّلة'}</button>` : ''}
-          ${auth?.isOwner ? '<button class="tools-item" id="btn-users">👥 الصلاحيات</button>' : ''}
-          ${auth?.isOwner ? '<button class="tools-item" id="btn-brief-mail">✉ الموجز بالبريد</button>' : ''}
-          ${auth?.isOwner ? '<button class="tools-item" id="btn-reports">🩺 الأخطاء والملاحظات <span class="pending-badge" id="reports-badge" hidden></span></button>' : ''}
-          ${auth?.user ? '<button class="tools-item" id="btn-passkeys">🔑 مفاتيح المرور</button>' : ''}
-          <button class="tools-item" id="btn-guide">📘 دليل سريع</button>
-          ${auth?.user ? '<button class="tools-item" id="btn-feedback">💬 أرسل ملاحظة</button>' : ''}
+        <button class="btn" id="btn-tools" aria-haspopup="menu" aria-expanded="false" aria-controls="tools-pop" aria-label="قائمة الإدارة">⚙ الإدارة</button>
+        <div class="tools-pop" id="tools-pop" role="menu" hidden>
+          ${toolsHtml}
         </div>
       </div>
     </div>
@@ -376,6 +385,38 @@ function renderShellHeader(rootHeader) {
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
     window.addEventListener('hashchange', closePop);
+    /* v6.65: قائمة الحساب بالآلية نفسها */
+    const closeAcct = () => {
+      const pop = document.getElementById('acct-pop'), btn = document.getElementById('btn-account');
+      if (pop) pop.hidden = true;
+      if (btn) btn.setAttribute('aria-expanded', 'false');
+    };
+    document.addEventListener('click', (e) => {
+      const btn = document.getElementById('btn-account'), pop = document.getElementById('acct-pop');
+      if (!pop || !btn) return;
+      if (btn.contains(e.target)) {
+        pop.hidden = !pop.hidden;
+        btn.setAttribute('aria-expanded', String(!pop.hidden));
+        if (!pop.hidden) pop.querySelector('.tools-item')?.focus();
+      } else closeAcct();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        const open = document.getElementById('acct-pop');
+        if (open && !open.hidden) { closeAcct(); document.getElementById('btn-account')?.focus(); }
+        return;
+      }
+      /* الأسهم داخل القائمتين المفتوحتين */
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
+      const pop = ['tools-pop', 'acct-pop'].map(id => document.getElementById(id)).find(p => p && !p.hidden && p.contains(document.activeElement));
+      if (!pop) return;
+      const items = [...pop.querySelectorAll('.tools-item')];
+      const i = items.indexOf(document.activeElement);
+      const n = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
+      e.preventDefault();
+      items[n]?.focus();
+    });
+    window.addEventListener('hashchange', closeAcct);
   }
 
   /* الحالة النشطة لروابط التنقل (مبدأ Visibility of System Status).
@@ -449,114 +490,20 @@ function renderShellHeader(rootHeader) {
 
   /* سجل التغييرات (owner) */
   rootHeader.querySelector('#btn-audit')?.addEventListener('click', () => openAuditModal());
-  /* v6.56: مفتاح المحفظة المسطّحة (للمالك فقط، وبعد تطبيق الترحيل) */
-  rootHeader.querySelector('#btn-flat')?.addEventListener('click', () => {
-    const on = !store.flat;
-    confirmDialog({
-      title: on ? 'تفعيل المحفظة المسطّحة' : 'تعطيل المحفظة المسطّحة',
-      message: on
-        ? 'سيُخفى مستويا المفهوم والمنتج من الهيكل لدى الجميع، وتظهر الأعمال تحت المحفظة مباشرة مع الخط وسماً عليها.\nيمكن إعادة الوضع السابق في أي وقت من هذه القائمة.'
-        : 'سيعود مستويا المفهوم والمنتج إلى الهيكل لدى الجميع.\nيمكن تفعيل المحفظة المسطّحة مجدداً في أي وقت.',
-      confirmLabel: on ? 'تفعيل' : 'تعطيل',
-      onConfirm: async () => {
-        try {
-          await store.setFlat(on);
-          const b = rootHeader.querySelector('#btn-flat');   /* القائمة لا يُعاد رسمها مع emit */
-          if (b) b.textContent = `▤ المحفظة المسطّحة: ${store.flat ? 'مفعّلة' : 'معطّلة'}`;
-          refreshNavHints();
-          toastSuccess(on ? 'فُعّلت المحفظة المسطّحة' : 'عُطّلت المحفظة المسطّحة');
-        } catch (e) { toastError('تعذّر التبديل: ' + (e?.message || '')); }
-      }
-    });
-  });
+  /* v6.65: مفتاح المحفظة المسطّحة انتقل إلى «الإدارة ← الحوكمة» (data-tools.toggleFlat) */
   if (store) mountPlanBell(store, rootHeader.querySelector('#plan-bell-slot'));
 
   /* إدارة المستخدمين (owner) */
   rootHeader.querySelector('#btn-users')?.addEventListener('click', () => openAccessModal({ store, auth }));
-  rootHeader.querySelector('#btn-brief-mail')?.addEventListener('click', () => openBriefMailer(store));
   rootHeader.querySelector('#btn-new')?.addEventListener('click', () => openQuickCreate(store, router));   /* v6.34 */
-  rootHeader.querySelector('#btn-structure')?.addEventListener('click', () => openStructure(store, { onChange: () => router?.refresh() }));
   rootHeader.querySelector('#btn-reports')?.addEventListener('click', () => openReports(store.adapter));
   rootHeader.querySelector('#btn-feedback')?.addEventListener('click', () => openFeedback(store.adapter));
   rootHeader.querySelector('#btn-passkeys')?.addEventListener('click', () => openPasskeysModal(auth));
 
-  /* تصدير JSON (v4.3) */
-  rootHeader.querySelector('#btn-export')?.addEventListener('click', () => {
-    try {
-      const snap = store.exportSnapshot();
-      const blob = new Blob([JSON.stringify(snap, null, 2)], { type:'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `manzuma-workbench-${new Date().toISOString().slice(0,10)}.json`;
-      a.click();
-      URL.revokeObjectURL(a.href);
-      toastSuccess('تم تصدير النسخة الاحتياطية');
-    } catch (e) { toastError('فشل التصدير: ' + e.message); }
-  });
-
-  /* استيراد JSON (v4.3) — معاينة الأعداد ثم تأكيد قبل الدمج */
-  rootHeader.querySelector('#btn-import')?.addEventListener('click', () => {
-    const inp = document.createElement('input');
-    inp.type = 'file';
-    inp.accept = 'application/json,.json';
-    inp.addEventListener('change', () => {
-      const file = inp.files?.[0];
-      if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        let parsed;
-        try { parsed = JSON.parse(reader.result); }
-        catch { toastError('ملف النسخة الاحتياطية غير صالح'); return; }
-        if (parsed?.meta?.app !== 'manzuma-workbench' || !parsed.data) {
-          toastError('الملف ليس نسخة احتياطية من الورشة');
-          return;
-        }
-        const d = parsed.data;
-        const n = (k) => (d[k] || []).length;
-        const summary =
-          `المصدر: ${parsed.meta.exported_at?.slice(0,16).replace('T',' ') || '—'}\n` +
-          `${n('portfolios')} محفظة · ${n('concepts')} مفهوم · ` +
-          `${n('products') + n('initiatives') + n('projects')} عنصر · ` +
-          `${n('project_phases')} مرحلة · ${n('formations')} تشكيل · ` +
-          `${n('individuals')} فرد · ${n('entities')} كيان.\n` +
-          `سيتم الدمج بالمعرّف: السجلات المطابقة تُستبدل والجديدة تُضاف، ولا يُحذف شيء.`;
-        confirmDialog({
-          title: 'استيراد نسخة احتياطية',
-          message: summary,
-          confirmLabel: 'استيراد ودمج',
-          onConfirm: async () => {
-            try {
-              await store.importSnapshot(parsed);
-              await store.logAudit({ action:'import_json', entity_type:'system',
-                summary_ar:'استيراد نسخة احتياطية ودمجها' });
-              toastSuccess('تم الاستيراد والدمج');
-              router.refresh();
-            } catch (e) { toastError('فشل الاستيراد: ' + e.message); }
-          }
-        });
-      };
-      reader.readAsText(file);
-    });
-    inp.click();
-  });
-
-  rootHeader.querySelector('#btn-baseline')?.addEventListener('click', () => {
-    openForm({
-      title: 'تثبيت خط أساس جديد',
-      fields: [
-        { name:'name', label:'اسم خط الأساس', required:true, placeholder:'مثل: «الربع الأول 2026»', help:'لقطة للحالة الحالية تُقارن بها التغييرات لاحقاً' },
-        { name:'description', label:'وصف (اختياري)', type:'textarea' }
-      ],
-      confirm: async (data) => {
-        if (!data.name) return false;
-        try {
-          const bl = await store.setBaseline(data.name, data.description);
-          toastSuccess(`ثُبّت خط الأساس: ${bl.name}`);
-          router.refresh();
-        } catch (e) { toastError('فشل: ' + e.message); }
-      }
-    });
-  });
+  /* v6.65: أدوات البيانات في data-tools.js (تُستدعى من هنا ومن تبويب «البيانات») */
+  rootHeader.querySelector('#btn-export')?.addEventListener('click', () => exportBackup(store));
+  rootHeader.querySelector('#btn-import')?.addEventListener('click', () => importBackup(store, router));
+  rootHeader.querySelector('#btn-baseline')?.addEventListener('click', () => pinBaseline(store, router));
 }
 
 /* ─── نافذة إدارة المستخدمين (v4.4 — owner فقط) ─────────────────── */
@@ -1069,6 +1016,13 @@ async function boot() {
     }
   }
 
+
+  /* v6.65: فاتحات الحوكمة لتبويب «الإدارة ← الحوكمة» */
+  registerOpeners({
+    proposals: () => openProposalsModal(), audit: () => openAuditModal(),
+    users: () => openAccessModal({ store, auth }), briefMail: () => openBriefMailer(store),
+    reports: () => openReports(store.adapter)
+  });
 
   /* Initial route */
   router.init(appRoot);

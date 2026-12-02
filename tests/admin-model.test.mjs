@@ -172,3 +172,30 @@ test('v6.64: البدائل بترتيب ثابت، والمحجوب يبقى م
   assert.equal(runsImmediately(impactOf(store(owner), 'line', 'l1'), 'archive'), false, 'له أبناء ← معاينة');
   assert.ok(runsImmediately(impactOf(store(owner), 'line', 'l3'), 'archive'));
 });
+
+/* v6.65: «أعلى/أسفل» ونوع «عضو التشكيل» */
+import { orderSiblings } from '../js/admin-model.js';
+test('v6.65: أعلى/أسفل معطّلان عند الطرفين بسببهما', () => {
+  const s = { councils: [{ id: 'a', name_ar: 'أ', sort_order: 10 }, { id: 'b', name_ar: 'ب', sort_order: 20 }, { id: 'c', name_ar: 'ج', sort_order: 30 }] };
+  const items = (id) => Object.fromEntries(actionsFor(s, 'council', findObject(s, 'council', id)).flatMap(g => g.items).map(i => [i.id, i]));
+  assert.equal(items('a').up.ok, false); assert.equal(items('a').up.reason, 'الأول');
+  assert.equal(items('a').down.ok, true);
+  assert.equal(items('c').down.reason, 'الأخير');
+  assert.ok(items('b').up.ok && items('b').down.ok);
+  for (const k of ['council', 'portfolio', 'line', 'brand', 'formation', 'member'])
+    assert.ok(['up', 'down'].every(id => ADMIN_ACTIONS[k].some(a => a.id === id && a.group === 'edit')), k);
+  assert.ok(!ADMIN_ACTIONS.work.some(a => a.id === 'up'), 'الأعمال بلا ترتيب يدوي');
+});
+test('v6.65: عضو التشكيل بمفتاحه المركّب', () => {
+  const s = { formation_members: [{ formation_id: 'f', individual_id: 'x', sort_order: 20 }, { formation_id: 'f', individual_id: 'y', sort_order: 10 }],
+    individuals: [{ id: 'x', name_ar: 'سالم' }, { id: 'y', name_ar: 'ياسر' }] };
+  assert.ok(KINDS.includes('member'));
+  const m = findObject(s, 'member', 'f|x');
+  assert.equal(m.name_ar, 'سالم');
+  const sib = orderSiblings(s, 'member', m);
+  assert.equal(sib.table, 'formation_members');
+  assert.deepEqual(sib.keys, ['f|y', 'f|x']);
+  const acts = actionsFor(s, 'member', m).flatMap(g => g.items);
+  assert.equal(acts.find(a => a.id === 'down').reason, 'الأخير');
+  assert.ok(acts.find(a => a.id === 'remove-member').ok);
+});

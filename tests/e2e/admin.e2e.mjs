@@ -1,0 +1,334 @@
+/**
+ * tests/e2e/admin.e2e.mjs  (v6.65)
+ * فحص طرفي (end to end) لمركز «الإدارة» — المرحلة 3: المركز والترتيب.
+ *  (a) ترتيب التشكيلات بسحب ⋮⋮ في الورشة، ويبقى بعد إعادة التحميل.
+ *  (b) ترتيب أعضاء التشكيل بالسحب، ويبقى بعد إعادة التحميل.
+ *  (c) لوحة المفاتيح: Alt+↑ على مقبض عضو ← «تم الترتيب» ← يبقى بعد التحميل؛ ثم نقلة أخرى و«تراجع» يعيدها.
+ *  (d) «أسفل» من ورقة المجلس في #admin?tab=structure، ويبقى بعد التحميل.
+ *  (e) تحديد عملين في #admin?tab=works ← «أرشفة»: معاينة واحدة تسردهما ← تأكيد ← غابا عن «نشط» وظهرا في «مؤرشف» ← «تراجع» يعيدهما.
+ *  (f) الروابط القديمة: #portfolios?c=… و#archive?tab=trash و#data-health تنتهي إلى تبويبها في #admin بنطاقها.
+ *  (g) الصلاحيات: الكاتب بلا تبويب «الحوكمة»، والمالك يراه.
+ *  (h) 390×844: لا تمرير أفقي في كل تبويب ولا في الورشة (وضع التبويبين).
+ *  ولا أخطاء JavaScript.
+ *   node tests/e2e/admin.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
+ * مثل lifecycle.e2e.mjs: خادم ثابت، و config.js يُقدَّم بالوضع المحلي داخل الفحص فقط.
+ */
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, sep } from 'node:path';
+import { chromium } from 'playwright';
+
+const ROOT = normalize(join(import.meta.dirname, '..', '..'));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  const p = normalize(join(ROOT, path.endsWith('/') ? path + 'index.html' : path));
+  if (p !== ROOT && !p.startsWith(ROOT + sep)) { res.writeHead(403).end(); return; }
+  try {
+    let body = await readFile(p);
+    if (path === '/config.js') body = String(body).replace(/BACKEND\s*=\s*'supabase'/, "BACKEND = 'local'");
+    res.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream' }).end(body);
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+/* ─── البيانات: مجلسان، خط فيه ثلاثة تشكيلات، تشكيل بثلاثة أعضاء، وعملان للتحديد ─── */
+const FIXTURE = {
+  councils: [
+    { id: 'council_manzuma', name_ar: 'المجلس التنفيذي لمنظومة', icon: '🏛', color: '#8B6914', sort_order: 10, is_active: true, status: 'active' },
+    { id: 'council_smoke', name_ar: 'مجلس الفحص', icon: '🧪', color: '#085041', sort_order: 20, is_active: true, status: 'active' }],
+  portfolios: [
+    { id: 'pf_main', key: 'main', name_ar: 'محفظة التأسيس', color: '#8B6914', bg_color: '#FBF5E4', sort_order: 10, council_id: 'council_manzuma' },
+    { id: 'pf_smoke', key: 'smoke', name_ar: 'محفظة الفحص', color: '#085041', bg_color: '#E1F5EE', sort_order: 10, council_id: 'council_smoke' },
+    /* محفظة يتيمة: مجلسها غير موجود — يجب أن تبقى ظاهرة في «بلا مجلس» */
+    { id: 'pf_orphan', key: 'orphan', name_ar: 'محفظة يتيمة', color: '#085041', bg_color: '#E1F5EE', sort_order: 10, council_id: 'council_gone' }],
+  concepts: [{ id: 'c1', name: 'خط الورشة', entity_type: 'مفهوم', portfolio_id: 'pf_main', council_id: 'council_manzuma', is_active: true },
+    { id: 'c_smoke', name: 'خط الفحص', entity_type: 'مفهوم', portfolio_id: 'pf_smoke', council_id: 'council_smoke', is_active: true }],
+  products: [],
+  initiatives: [],
+  projects: [
+    { id: 'w1', name: 'مشروع أول للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' },
+    { id: 'w2', name: 'مشروع ثانٍ للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' },
+    { id: 'w3', name: 'مشروع باقٍ', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' }],
+  individuals: [{ id: 'ind_a', name_ar: 'أحمد' }, { id: 'ind_b', name_ar: 'بدر' }, { id: 'ind_c', name_ar: 'جابر' }],
+  entities: [{ id: 'ent_a', name_ar: 'جهة أولى', kind: 'جهة' }, { id: 'ent_b', name_ar: 'جهة ثانية', kind: 'جهة' }],
+  formations: [
+    { id: 'frm1', concept_id: 'c1', name_ar: 'تشكيل الأول', sort_order: 10, council_id: 'council_manzuma' },
+    { id: 'frm2', concept_id: 'c1', name_ar: 'تشكيل الثاني', sort_order: 20, council_id: 'council_manzuma' },
+    { id: 'frm3', concept_id: 'c1', name_ar: 'تشكيل الثالث', sort_order: 30, council_id: 'council_manzuma' }],
+  formation_members: [
+    { formation_id: 'frm1', individual_id: 'ind_a', sort_order: 10 },
+    { formation_id: 'frm1', individual_id: 'ind_b', sort_order: 20 },
+    { formation_id: 'frm1', individual_id: 'ind_c', sort_order: 30 }],
+  formation_entities: [{ formation_id: 'frm1', entity_id: 'ent_a', sort_order: 10 }, { formation_id: 'frm1', entity_id: 'ent_b', sort_order: 20 }],
+  project_phases: []
+};
+
+/* ─── أدوات ────────────────────────────────────────────────── */
+const failures = [];
+let TAG = '';
+const fail = (msg) => { failures.push(`${TAG} ${msg}`); console.log(`  ✗ ${msg}`); };
+const ok = (msg) => console.log(`  ✓ ${msg}`);
+const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(msg + (detail ? ` — ${detail}` : '')), !!cond);
+const short = (s, n = 200) => String(s || '').replace(/\s+/g, ' ').slice(0, n);
+const J = (x) => JSON.stringify(x);
+
+async function gotoHash(page, h) {
+  await page.evaluate(x => { location.hash = x; }, h);
+  await page.waitForTimeout(500);
+}
+async function reload(page, h) {
+  await page.reload();
+  await page.waitForSelector('#app-root > *', { timeout: 15000 });
+  if (h) await gotoHash(page, h);
+  await page.waitForTimeout(300);
+}
+async function closeAll(page) {
+  for (let i = 0; i < 3; i++) {
+    if (!(await page.locator('.os-sheet, .modal[data-open="true"]').count())) return;
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+  }
+}
+const formOrder = (page) => page.$$eval('.wb-concept[data-concept-id="c1"] .wb-forms > [data-order-key]', xs => xs.map(x => x.dataset.orderKey));
+const memberOrder = (page) => page.$$eval('[data-formation-id="frm1"] [data-zone="members"] [data-order-key]', xs => xs.map(x => x.dataset.orderKey.split('|')[1]));
+/* السحب بالفأرة من مقبض إلى قبل الهدف (عمودي) أو قبله في ترتيب القراءة (صف ملتف، من اليمين) */
+async function dragBefore(page, handle, target, inline = false) {
+  /* المقبض في وسط الشاشة (بعيداً عن حافة التمرير الآلي وعن شريط التنقل السفلي على الجوال) */
+  await handle.evaluate(e => e.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(100);
+  const h = await handle.boundingBox();
+  if (!h) return false;
+  await page.mouse.move(h.x + h.width / 2, h.y + h.height / 2);
+  await page.mouse.down();
+  let t = await target.boundingBox();
+  const vh = page.viewportSize().height;
+  /* هدف فوق الشاشة: يُمسك المؤشر قرب الحافة فيمرّر التمرير الآلي حتى يظهر */
+  for (let i = 0; i < 40 && t && t.y < 60; i++) {
+    await page.mouse.move(h.x + h.width / 2, 12, { steps: i ? 1 : 4 });
+    await page.waitForTimeout(100);
+    t = await target.boundingBox();
+  }
+  for (let i = 0; i < 40 && t && t.y > vh - 60; i++) {
+    await page.mouse.move(h.x + h.width / 2, vh - 12, { steps: i ? 1 : 4 });
+    await page.waitForTimeout(100);
+    t = await target.boundingBox();
+  }
+  if (!t) { await page.mouse.up(); return false; }
+  const tx = inline ? t.x + t.width - 4 : t.x + t.width / 2, ty = inline ? t.y + t.height / 2 : t.y + 3;
+  await page.mouse.move(tx, ty, { steps: 6 });
+  await page.waitForTimeout(80);
+  await page.mouse.up();
+  await page.waitForTimeout(400);
+  return true;
+}
+
+/* ─── السيناريوهات ─────────────────────────────────────────── */
+async function sa(page) {
+  console.log(`${TAG} (a) ترتيب التشكيلات بالسحب`);
+  await gotoHash(page, '#workbench');
+  check(J(await formOrder(page)) === J(['frm1', 'frm2', 'frm3']), 'الترتيب الأولي', J(await formOrder(page)));
+  const h = page.locator('.formation[data-order-key="frm3"] .drag-handle');
+  if (!check(await h.count() === 1, 'مقبض ⋮⋮ على التشكيل')) return;
+  check(await h.getAttribute('aria-label') === 'اسحب لإعادة الترتيب', 'وصف المقبض');
+  await dragBefore(page, h, page.locator('.formation[data-order-key="frm1"]'));
+  check(J(await formOrder(page)) === J(['frm3', 'frm1', 'frm2']), 'تغيّر الترتيب بعد السحب', J(await formOrder(page)));
+  await reload(page, '#workbench');
+  check(J(await formOrder(page)) === J(['frm3', 'frm1', 'frm2']), 'الترتيب باقٍ بعد إعادة التحميل', J(await formOrder(page)));
+}
+
+async function sb(page) {
+  console.log(`${TAG} (b) ترتيب أعضاء التشكيل بالسحب`);
+  await gotoHash(page, '#workbench');
+  check(J(await memberOrder(page)) === J(['ind_a', 'ind_b', 'ind_c']), 'ترتيب الأعضاء الأولي', J(await memberOrder(page)));
+  const zone = page.locator('[data-formation-id="frm1"] [data-zone="members"]');
+  const inline = await zone.evaluate(z => { const xs = [...z.querySelectorAll('[data-order-key]')].map(x => x.getBoundingClientRect().top); return xs.length > 1 && Math.abs(xs[0] - xs[1]) < 4; });
+  await dragBefore(page, zone.locator('[data-order-key="frm1|ind_c"] .drag-handle'), zone.locator('[data-order-key="frm1|ind_a"]'), inline);
+  check(J(await memberOrder(page)) === J(['ind_c', 'ind_a', 'ind_b']), 'تغيّر ترتيب الأعضاء', J(await memberOrder(page)));
+  await reload(page, '#workbench');
+  check(J(await memberOrder(page)) === J(['ind_c', 'ind_a', 'ind_b']), 'ترتيب الأعضاء باقٍ بعد إعادة التحميل', J(await memberOrder(page)));
+}
+
+async function sc(page) {
+  console.log(`${TAG} (c) لوحة المفاتيح Alt+↑ و«تراجع»`);
+  await gotoHash(page, '#workbench');
+  const before = await memberOrder(page);   /* ['ind_c','ind_a','ind_b'] */
+  await page.locator('[data-order-key="frm1|ind_b"] .drag-handle').focus();
+  await page.keyboard.press('Alt+ArrowUp');
+  await page.waitForTimeout(400);
+  const t = await page.locator('.toast-undo').allInnerTexts().catch(() => []);
+  check(t.some(x => /تم الترتيب/.test(x) && /تراجع/.test(x)), '«تم الترتيب · تراجع» ظاهر', t.join(' | '));
+  const exp = [before[0], 'ind_b', before[1]];
+  check(J(await memberOrder(page)) === J(exp), 'تقدّم العضو خطوة', J(await memberOrder(page)));
+  check(await page.evaluate(() => document.activeElement?.closest('[data-order-key]')?.dataset.orderKey) === 'frm1|ind_b', 'التركيز باقٍ على المقبض نفسه');
+  await reload(page, '#workbench');
+  check(J(await memberOrder(page)) === J(exp), 'باقٍ بعد إعادة التحميل', J(await memberOrder(page)));
+  /* نقلة أخرى ثم «تراجع» */
+  await page.locator('[data-order-key="frm1|ind_b"] .drag-handle').focus();
+  await page.keyboard.press('Alt+ArrowDown');
+  await page.waitForTimeout(300);
+  check(J(await memberOrder(page)) !== J(exp), 'النقلة الثانية نُفّذت');
+  await page.locator('.toast-undo .tu-btn').last().click();
+  await page.waitForTimeout(500);
+  check(J(await memberOrder(page)) === J(exp), '«تراجع» أعاد الترتيب', J(await memberOrder(page)));
+  await reload(page, '#workbench');
+  check(J(await memberOrder(page)) === J(exp), 'التراجع باقٍ بعد إعادة التحميل', J(await memberOrder(page)));
+}
+
+async function sd(page) {
+  console.log(`${TAG} (d) «أسفل» من ورقة المجلس`);
+  await gotoHash(page, '#admin?tab=structure');
+  const order = () => page.evaluate(() => window.__manzuma.store.councils.map(c => c.id));
+  check(J(await order()) === J(['council_manzuma', 'council_smoke']), 'ترتيب المجالس الأولي', J(await order()));
+  const gear = page.locator('.adm-row[data-kind="council"][data-id="council_manzuma"] [data-sheet]');
+  if (!check(await gear.count() === 1, '⚙ على صف المجلس')) return;
+  await gear.click();
+  const down = page.locator('.os-sheet .os-item[data-a="down"]');
+  if (!check(await down.count() === 1 && await down.getAttribute('aria-disabled') !== 'true', '«أسفل» متاح')) { await closeAll(page); return; }
+  check(await page.locator('.os-sheet .os-item[data-a="up"]').getAttribute('aria-disabled') === 'true', '«أعلى» معطّل للأول');
+  await down.click();
+  await page.waitForTimeout(400);
+  check(J(await order()) === J(['council_smoke', 'council_manzuma']), 'نزل المجلس خطوة', J(await order()));
+  await reload(page, '#admin?tab=structure');
+  check(J(await order()) === J(['council_smoke', 'council_manzuma']), 'باقٍ بعد إعادة التحميل', J(await order()));
+  const rows = await page.$$eval('.adm-councils > .adm-node .adm-row[data-kind="council"]', xs => xs.map(x => x.dataset.id));
+  check(J(rows) === J(['council_smoke', 'council_manzuma']), 'القائمة بالترتيب الجديد', J(rows));
+  check(await page.locator('.adm-orphans .adm-row[data-kind="portfolio"][data-id="pf_orphan"]').count() === 1, 'المحفظة اليتيمة ظاهرة في «بلا مجلس»');
+}
+
+async function se(page) {
+  console.log(`${TAG} (e) تحديد متعدد ← أرشفة بمعاينة واحدة ← تراجع`);
+  await gotoHash(page, '#admin?tab=works');
+  for (const id of ['w1', 'w2']) await page.locator(`[data-sel="work:${id}"]`).check();
+  const bar = page.locator('.bulk-bar');
+  check(await bar.isVisible(), 'شريط التحديد ظاهر');
+  check(/محدد: عنصران/.test(await bar.innerText()), '«محدد: عنصران»', short(await bar.innerText()));
+  await bar.locator('[data-bulk="archive"]').click();
+  const shown = await page.waitForSelector('.modal[data-open="true"] .imp', { timeout: 4000 }).then(() => true, () => false);
+  if (!check(shown, 'معاينة الأثر ظهرت')) { await closeAll(page); return; }
+  check(await page.locator('.modal[data-open="true"]').count() === 1, 'معاينة واحدة فقط');
+  const txt = await page.locator('.modal[data-open="true"] .imp').innerText();
+  check(/مشروع أول للتحديد/.test(txt) && /مشروع ثانٍ للتحديد/.test(txt), 'المعاينة تسرد العملين', short(txt));
+  await page.locator('#modal-confirm').evaluate(b => b.click());
+  await page.waitForSelector('.modal[data-open="true"]', { state: 'detached', timeout: 4000 }).catch(() => {});
+  await page.waitForTimeout(400);
+  const st = () => page.evaluate(() => ['w1', 'w2', 'w3'].map(id => window.__manzuma.store.full.projects.find(p => p.id === id)?.status || 'active'));
+  check(J(await st()) === J(['archived', 'archived', 'active']), 'أُرشف العملان وحدهما', J(await st()));
+  const batches = await page.evaluate(() => new Set(['w1', 'w2'].map(id => window.__manzuma.store.full.projects.find(p => p.id === id)?.archived_batch)).size);
+  check(batches === 1, 'دفعة أرشفة واحدة');
+  await page.locator('.adm-seg-b[data-status="active"]').click();
+  await page.waitForTimeout(400);
+  const active = await page.$$eval('.adm-row[data-kind="work"]', xs => xs.map(x => x.dataset.id));
+  check(!active.includes('w1') && !active.includes('w2') && active.includes('w3'), 'غابا عن «نشط»', J(active));
+  await page.locator('.adm-seg-b[data-status="archived"]').click();
+  await page.waitForTimeout(400);
+  const arch = await page.$$eval('.adm-row[data-kind="work"]', xs => xs.map(x => x.dataset.id));
+  check(arch.includes('w1') && arch.includes('w2'), 'ظهرا تحت «مؤرشف»', J(arch));
+  const undo = page.locator('.toast-undo .tu-btn').last();
+  if (!check(await undo.count() > 0, 'شريط «تراجع» باقٍ')) return;
+  await undo.click();
+  await page.waitForTimeout(600);
+  check(J(await st()) === J(['active', 'active', 'active']), '«تراجع» أعاد العملين', J(await st()));
+}
+
+async function sf(page) {
+  console.log(`${TAG} (f) الروابط القديمة`);
+  const hash = () => page.evaluate(() => decodeURIComponent(location.hash));
+  await gotoHash(page, '#portfolios?c=council_smoke');
+  await page.waitForTimeout(200);
+  check(await hash() === '#admin?tab=structure&c=council_smoke', '#portfolios ← الهيكل بنطاقه', await hash());
+  const chip = await page.locator('#app-title').innerText().catch(() => '');
+  check(/مجلس الفحص/.test(chip), 'شارة النطاق «مجلس الفحص»', short(chip));
+  const rows = await page.$$eval('.adm-row[data-kind="portfolio"]', xs => xs.map(x => x.dataset.id));
+  check(J(rows) === J(['pf_smoke']), 'القائمة محصورة بالمجلس', J(rows));
+  await gotoHash(page, '#archive?tab=trash');
+  check(await hash() === '#admin?tab=archive&sub=trash', '#archive?tab=trash ← المحذوفات', await hash());
+  check(await page.locator('.ar-tabs .it-tab.on').innerText().then(t => /المحذوفات/.test(t)).catch(() => false), 'تبويب «المحذوفات» نشط');
+  await gotoHash(page, '#data-health');
+  check(await hash() === '#admin?tab=data', '#data-health ← البيانات', await hash());
+  check(await page.locator('.adm-body').innerText().then(t => /صحة البيانات/.test(t)).catch(() => false), 'لوحة صحة البيانات في التبويب');
+  /* زر الرجوع لا يدور على الرابط القديم */
+  await gotoHash(page, '#board');
+  await page.goBack(); await page.waitForTimeout(500);
+  check(!/data-health/.test(await hash()), 'الرجوع لا يعيد الرابط القديم', await hash());
+  await gotoHash(page, '#board?f_c=');   /* «كل المحافظ» صراحة */
+}
+
+async function sg(page) {
+  console.log(`${TAG} (g) الصلاحيات: «الحوكمة» للمالك`);
+  await gotoHash(page, '#admin?tab=structure');
+  check(await page.locator('.adm-tabs [data-tab="governance"]').count() === 1, 'المالك يرى «الحوكمة»');
+  const tabs = await page.evaluate(async () => {
+    const m = await import('/js/views/admin.js');
+    const { store, router } = window.__manzuma;
+    m.renderAdmin(document.getElementById('app-root'), store, router, { tab: 'governance' }, { isOwner: false, canWrite: true, canSee: () => true, user: { email: 'w@x' } });
+    return [...document.querySelectorAll('.adm-tabs [data-tab]')].map(a => a.dataset.tab);
+  });
+  check(!tabs.includes('governance'), 'الكاتب بلا «الحوكمة»', J(tabs));
+  check(tabs.includes('data'), 'الكاتب يرى «البيانات»');
+  check(await page.locator('.adm-tabs .hub-tab.on').getAttribute('data-tab') === 'structure', 'تبويب محجوب يرجع إلى الأول');
+  const viewer = await page.evaluate(async () => {
+    const m = await import('/js/views/admin.js');
+    const { store, router } = window.__manzuma;
+    m.renderAdmin(document.getElementById('app-root'), store, router, { tab: 'works' }, { canSee: () => true, user: { email: 'v@x' } });
+    return { tabs: [...document.querySelectorAll('.adm-tabs [data-tab]')].map(a => a.dataset.tab), ck: document.querySelectorAll('[data-sel]').length, handles: document.querySelectorAll('.drag-handle').length };
+  });
+  check(J(viewer.tabs) === J(['structure', 'tags', 'works', 'archive']) && viewer.ck === 0, 'المشاهد: تبويبات القراءة بلا تحديد', J(viewer));
+  await gotoHash(page, '#admin?tab=governance');
+  check(await page.locator('.adm-body [data-gov="audit"]').count() === 1, 'تبويب «الحوكمة» يعرض أزراره');
+}
+
+async function sh(page) {
+  console.log(`${TAG} (h) لا تمرير أفقي على 390px`);
+  for (const t of ['structure', 'tags', 'works', 'workbench', 'archive', 'archive&sub=trash', 'data', 'governance']) {
+    await gotoHash(page, '#admin?tab=' + t);
+    const ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(ov <= 0, `#admin?tab=${t} بلا تمرير أفقي`, `${ov}px`);
+    const rowOv = await page.$$eval('#app-root .adm-row', rs => rs.filter(r => r.scrollWidth > r.clientWidth + 1).length);
+    check(rowOv === 0, `#admin?tab=${t} صفوف لا تفيض عن عرضها`, `${rowOv} صف`);
+  }
+  await gotoHash(page, '#workbench');
+  check(await page.locator('.wb-mtabs').isVisible(), 'الورشة بتبويبين على الجوال');
+  let ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(ov <= 0, '#workbench (التشكيلات) بلا تمرير أفقي', `${ov}px`);
+  await page.locator('.wb-mtabs [data-pane="pool"]').click();
+  await page.waitForTimeout(200);
+  check(await page.locator('.pool').isVisible() && !(await page.locator('.wb-forms-col').isVisible()), 'تبويب «المجمّع» يعرض المجمّع وحده');
+  ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(ov <= 0, '#workbench (المجمّع) بلا تمرير أفقي', `${ov}px`);
+  await page.locator('.wb-mtabs [data-pane="forms"]').click();
+}
+
+/* ─── التشغيل ──────────────────────────────────────────────── */
+const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+try {
+  for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    TAG = `[${vp.width}px]`;
+    const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
+    await ctx.route(u => !u.href.startsWith(base), r => r.abort());
+    await ctx.addInitScript(f => {
+      if (!sessionStorage.getItem('e2e_seeded')) {
+        localStorage.clear();
+        localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
+        localStorage.setItem('mi_welcome_done', '1');
+        sessionStorage.setItem('e2e_seeded', '1');
+      }
+    }, FIXTURE);
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', e => errs.push(e.message));
+    page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED|net::/.test(m.text())) errs.push(m.text()); });
+    await page.goto(`${base}/index.html#workbench`);
+    const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
+    if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
+    const steps = vp.width < 500 ? [sa, sb, sc, sd, se, sf, sg, sh] : [sa, sb, sc, sd, se, sf, sg];
+    for (const s of steps) {
+      try { await s(page); } catch (e) { if (process.env.E2E_DEBUG) console.log(e.stack); fail(`${s.name}: استثناء ${short(e.message, 300)}`); await closeAll(page).catch(() => {}); }
+    }
+    console.log(`${TAG} لا أخطاء JavaScript`);
+    check(!errs.length, 'لا أخطاء JavaScript', short(errs.join(' | '), 400));
+    await ctx.close();
+  }
+} finally { await browser.close(); server.close(); }
+if (failures.length) { console.error(`\nفشل فحص الإدارة والترتيب (${failures.length}):\n` + failures.join('\n')); process.exit(1); }
+console.log('\nفحص الإدارة والترتيب سليم.');

@@ -122,6 +122,45 @@ export class LocalAdapter extends DataAdapter {
     return rows[idx];
   }
 
+  /* v6.65: الترتيب — صفوف { id|formation_id+individual_id|entity_id, sort_order } تُرقَّع بالمفتاح */
+  async upsertOrder(table, rows = []) {
+    const s = readStore();
+    const arr = (s[table] ??= []);
+    const keyOf = (r) => table === 'formation_members' ? `${r.formation_id}|${r.individual_id}`
+      : table === 'formation_entities' ? `${r.formation_id}|${r.entity_id}` : String(r.id);
+    const byKey = new Map(arr.map(r => [keyOf(r), r]));
+    for (const p of rows) {
+      const r = byKey.get(keyOf(p));
+      if (r) r.sort_order = p.sort_order;
+      else if (table === 'formation_members' || table === 'formation_entities') arr.push({ ...p });
+    }
+    writeStore(s);
+    return rows.length;
+  }
+  /* v6.65: جدولا الربط يُحفظان محلياً أيضاً (كانا يضيعان بعد إعادة التحميل) */
+  async addMember(formation_id, individual_id, sort_order = 0) {
+    const s = readStore();
+    const arr = (s.formation_members ??= []);
+    if (!arr.some(m => m.formation_id === formation_id && m.individual_id === individual_id)) arr.push({ formation_id, individual_id, sort_order });
+    writeStore(s); return true;
+  }
+  async removeMember(formation_id, individual_id) {
+    const s = readStore();
+    s.formation_members = (s.formation_members || []).filter(m => !(m.formation_id === formation_id && m.individual_id === individual_id));
+    writeStore(s); return true;
+  }
+  async addFormationEntity(formation_id, entity_id, sort_order = 0) {
+    const s = readStore();
+    const arr = (s.formation_entities ??= []);
+    if (!arr.some(m => m.formation_id === formation_id && m.entity_id === entity_id)) arr.push({ formation_id, entity_id, sort_order });
+    writeStore(s); return true;
+  }
+  async removeFormationEntity(formation_id, entity_id) {
+    const s = readStore();
+    s.formation_entities = (s.formation_entities || []).filter(m => !(m.formation_id === formation_id && m.entity_id === entity_id));
+    writeStore(s); return true;
+  }
+
   async purge(table, id) { return this.remove(table, id); }   /* v6.48 */
   async setSetting(key, value) { const s = readStore(); (s.settings ||= {})[key] = value; writeStore(s); return true; }
 
