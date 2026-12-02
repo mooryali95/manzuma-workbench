@@ -10,7 +10,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.67.0';
+const VERSION = '6.68.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -75,6 +75,7 @@ const ASSETS = [
   '/js/components/plan-editor.js',
   '/js/components/plan-status.js',
   '/js/components/planner-view.js',
+  '/js/components/push-settings.js',
   '/js/components/quick-create.js',
   '/js/components/reorder.js',
   '/js/components/reports.js',
@@ -130,6 +131,8 @@ const ASSETS = [
   '/js/portfolio-home-model.js',
   '/js/portfolio-model.js',
   '/js/progress-model.js',
+  '/js/push-model.js',
+  '/js/push.js',
   '/js/quick-create-model.js',
   '/js/report-model.js',
   '/js/review-model.js',
@@ -206,4 +209,40 @@ self.addEventListener('fetch', (e) => {
     }));
   }
   /* غير ذلك (Supabase وغيره): الشبكة كما هي */
+});
+
+/* ─── v6.68: إشعارات الدفع ───
+   swClickTarget وpickClient منسوختان نصاً من js/push-model.js (العامل لا يستورد وحدات)؛
+   يحرس التطابق tests/push-model.test.mjs. الرابط من أصل المنصة وحده، وغيره يفتح الرئيسية. */
+function swClickTarget(data, origin) {
+  try {
+    const u = new URL(String((data && data.url) || '/'), origin);
+    return u.origin === origin ? u.href : origin + '/';
+  } catch (e) { return origin + '/'; }
+}
+
+function pickClient(clients, targetUrl) {
+  let origin = '';
+  try { origin = new URL(targetUrl).origin; } catch (e) { return null; }
+  const same = (clients || []).filter(function (c) { try { return new URL(c.url).origin === origin; } catch (e) { return false; } });
+  return same.find(function (c) { return c.focused; }) || same.find(function (c) { return c.visibilityState === 'visible'; }) || same[0] || null;
+}
+
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = (e.data && e.data.json()) || {}; } catch (err) { d = { body: e.data ? e.data.text() : '' }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'المنظومة', {
+    body: d.body || '', tag: d.tag || undefined, renotify: !!d.tag, dir: 'rtl', lang: 'ar',
+    icon: '/icons/icon-192.png', badge: '/icons/icon-192.png', data: { url: d.url || '/' }
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const target = swClickTarget(e.notification.data, self.location.origin);
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((cs) => {
+    const c = pickClient(cs, target);
+    if (c) return c.navigate ? c.navigate(target).then((x) => (x || c).focus()).catch(() => c.focus()) : c.focus();
+    return self.clients.openWindow(target);
+  }));
 });

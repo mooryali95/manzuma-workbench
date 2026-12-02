@@ -92,6 +92,35 @@ try {
       if (bad.length) failures.push(`${tag}: ${bad.join(' · ')}`);
       console.log(`${bad.length ? '✗' : '✓'} ${tag}`);
     }
+    /* v6.68: نافذة «الإشعارات» من قائمة الحساب (لا خدمة دفع في الفحص: تُفحص الواجهة وحدها) */
+    {
+      errs = [];
+      const tag = `[${vp.width}px] الإشعارات`;
+      const bad = [];
+      try {
+        await page.evaluate(() => { location.hash = '#today'; });
+        await page.waitForTimeout(500);
+        await page.click('#btn-account');
+        await page.click('#btn-push');
+        await page.waitForSelector('#push-modal[data-open="true"] .push-status', { timeout: 5000 });
+        const st = await page.evaluate(() => {
+          const m = document.getElementById('push-modal');
+          return { head: m.querySelector('#push-title')?.textContent || '', types: m.querySelectorAll('input[name="type"]').length,
+            qs: m.querySelector('[name="quiet_start"]')?.value, qe: m.querySelector('[name="quiet_end"]')?.value,
+            status: (m.querySelector('.push-status')?.textContent || '').trim() };
+        });
+        if (!st.head.includes('الإشعارات')) bad.push('العنوان غائب');
+        if (st.types !== 5) bad.push(`أنواع الإشعار ${st.types} بدل 5`);
+        if (st.qs !== '22:00' || st.qe !== '07:00') bad.push(`ساعات الهدوء ${st.qs}–${st.qe}`);
+        if (!st.status) bad.push('سطر الحالة فارغ');
+        await page.click('#push-modal [data-close]');
+        const closed = await page.evaluate(() => document.getElementById('push-modal').dataset.open === 'false');
+        if (!closed) bad.push('لم تُغلق النافذة');
+      } catch (e) { bad.push(e.message); }
+      if (errs.length) bad.push(errs.join(' | '));
+      if (bad.length) failures.push(`${tag}: ${bad.join(' · ')}`);
+      console.log(`${bad.length ? '✗' : '✓'} ${tag}`);
+    }
     await ctx.close();
   }
   /* v6.57: خطوة دون اتصال — سياق مستقل يسمح بعامل الخدمة، ينتظر اكتمال التخزين ثم يقطع الشبكة ويعيد التحميل */
