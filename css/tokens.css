@@ -112,6 +112,9 @@
 :root{
   /* الهوية */
   --brand-gold:        #C9A227;
+  --mark-gold:         #A97A2E;   /* علامة المعين (Milestone Impact) */
+  --mark-ink:          #0B272F;
+  --mark-light:        #F7F8F6;
   --brand-gold-deep:   #8A6D2F;
   --brand-gold-bright: #D4AF37;
   --brand-gold-soft:   #F3E5BC;

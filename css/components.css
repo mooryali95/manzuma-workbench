@@ -397,6 +397,8 @@
   color:#fff; font-weight:800; font-size:var(--fs-lg);
   display:flex; align-items:center; justify-content:center;
 }
+.auth-logo.auth-mark{ background:var(--mark-ink); }
+.auth-mark .brand-mark{ width:24px; height:24px; fill:var(--mark-gold); }
 .auth-title{ font-size:var(--fs-xl); font-weight:800; color:var(--ink-1); margin:0 0 4px; }
 .auth-sub{ font-size:var(--fs-sm); color:var(--ink-3); margin:0 0 20px; line-height:1.8; }
 .auth-card .field{ text-align:right; margin-bottom:12px; }
