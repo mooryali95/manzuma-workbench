@@ -46,7 +46,7 @@ test('withCors يخدم الطلب بلا Origin ويضيف ACAO للمسموح 
 });
 
 test('لا «*» في أي دالة', () => {
-  for (const f of ['capture', 'plan-edit', 'planner-sso', 'brief-mailer', 'planner-sync']) {
+  for (const f of ['capture', 'plan-edit', 'planner-sso', 'brief-mailer', 'planner-sync', 'push-send']) {
     const src = readFileSync(new URL(`../supabase/functions/${f}/index.ts`, import.meta.url), 'utf8');
     assert.ok(!/Allow-Origin["']?\s*:\s*["']\*/.test(src), f);
   }

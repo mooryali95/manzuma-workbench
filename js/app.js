@@ -49,6 +49,8 @@ import { renderLogin, renderPending, renderSetPassword } from './views/login.js'
 import { openAccessModal } from './components/access-modal.js';
 import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
+import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
+import { unsubscribe as pushUnsubscribe } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, shortcutAction } from './nav-model.js';
 import { peekScope, setLiveCouncils } from './filters.js';   /* v6.61، v6.64 */
@@ -225,6 +227,7 @@ class Router {
         break;
       case 'admin':                                   /* v6.65: مركز «الإدارة» */
         renderAdmin(this.appRoot, store, this, params);
+        if (params.modal === 'proposals' && auth?.isOwner) openProposalsModal();   /* v6.68: رابط إشعار المقترحات */
         break;
       case 'brands':                                  /* v6.10 */
         renderBrands(this.appRoot, store, this, params);
@@ -311,6 +314,7 @@ function renderShellHeader(rootHeader) {
         </button>
         <div class="tools-pop acct-pop" id="acct-pop" role="menu" hidden>
           ${auth?.user ? '<button class="tools-item" role="menuitem" id="btn-passkeys">🔑 مفاتيح المرور</button>' : ''}
+          ${auth?.user || BACKEND === 'local' ? '<button class="tools-item" role="menuitem" id="btn-push">🔔 الإشعارات</button>' : ''}
           ${auth?.user ? '<button class="tools-item" role="menuitem" id="btn-feedback">💬 أرسل ملاحظة</button>' : ''}
           <button class="tools-item" role="menuitem" id="btn-guide">📘 دليل سريع</button>
           ${auth?.user ? '<span class="tools-sep" role="separator"></span><button class="tools-item" role="menuitem" id="btn-signout">⎋ تسجيل الخروج</button>' : ''}
@@ -489,6 +493,7 @@ function renderShellHeader(rootHeader) {
     /* تعديلات لم تُرسل تُفقد بالخروج: تأكيد صريح */
     const n = outbox?.count() || 0;
     if (n && !window.confirm(`لديك ${countAr(n, 'edit')} لم تُرسل وستُفقد. أتريد الخروج؟`)) return;
+    await pushUnsubscribe(auth.client).catch(() => {});   /* v6.68: قبل الخروج (الدالة تحتاج رمز الدخول) */
     await wipeLocalData();
     await auth.signOut();
     location.reload();
@@ -508,6 +513,7 @@ function renderShellHeader(rootHeader) {
   rootHeader.querySelector('#btn-reports')?.addEventListener('click', () => openReports(store.adapter));
   rootHeader.querySelector('#btn-feedback')?.addEventListener('click', () => openFeedback(store.adapter));
   rootHeader.querySelector('#btn-passkeys')?.addEventListener('click', () => openPasskeysModal(auth));
+  rootHeader.querySelector('#btn-push')?.addEventListener('click', () => openPushSettings(auth));
 
   /* v6.65: أدوات البيانات في data-tools.js (تُستدعى من هنا ومن تبويب «البيانات») */
   rootHeader.querySelector('#btn-export')?.addEventListener('click', () => exportBackup(store));
