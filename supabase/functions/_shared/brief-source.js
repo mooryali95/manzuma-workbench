@@ -12,6 +12,7 @@
 import { buildOrbit } from './orbit-model.js';
 import { applyStages } from './orbit-config.js';
 import { buildBrief } from './brief-model.js';
+import { lifeOf } from './lifecycle-model.js';
 
 const DEFAULT_COUNCIL = 'council_manzuma';
 const KIND_TABLE = { 'منتج': 'products', 'مبادرة': 'initiatives', 'مشروع': 'projects' };
@@ -28,24 +29,28 @@ export function miniStore(rows = {}) {
     const t = KIND_TABLE[it.entity_type];
     if (t) full[t].push(it);
   }
-  const councils = (rows.councils || []).filter(c => c.is_active !== false)
+  /* v6.64: مصفاة واحدة مع التطبيق (lifecycle-model): المؤرشف بنفسه أو تبعاً لأبيه (خط، محفظة متجاوزة، محفظة، مجلس)
+     والمحذوف خارج الموجز؛ والموقوف يبقى ظاهراً ولا يُعدّ متأخراً (store.life.isPaused في buildOrbit) */
+  full.councils = rows.councils || [];
+  const life = lifeOf(full);
+  const councils = full.councils.filter(c => c.is_active !== false && life.isLive('councils', c))
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   return {
     councils,
+    life,
     planSignals: null,
     scopeFor(councilId) {
       const mine = (r) => (r.council_id || DEFAULT_COUNCIL) === councilId;
       const out = {};
-      out.portfolios = full.portfolios.filter(mine);
+      out.portfolios = full.portfolios.filter(p => mine(p) && life.isLive('portfolios', p));
       const pfIds = new Set(out.portfolios.map(p => String(p.id)));
-      /* v6.41: المفهوم المؤرشف وما تحته خارج الموجز */
-      out.concepts = full.concepts.filter(c => !c.archived_at && (c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c)));
+      out.concepts = full.concepts.filter(c => life.isLive('concepts', c) && (c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c)));
       const cIds = new Set(out.concepts.map(c => String(c.id)));
-      const archived = new Set(full.concepts.filter(c => c.archived_at).map(c => String(c.id)));
-      const itemIn = (i) => !archived.has(String(i.parent_id)) && (cIds.has(String(i.parent_id)) ||
+      const itemIn = (tb) => (i) => life.isLive(tb, i) &&
+        (cIds.has(String(i.parent_id)) ||
         (i.portfolio_override_id && pfIds.has(String(i.portfolio_override_id))) ||
         (!i.parent_id && mine(i)));
-      ITEM_TABLES.forEach(t => out[t] = full[t].filter(itemIn));
+      ITEM_TABLES.forEach(t => out[t] = full[t].filter(itemIn(t)));
       const iIds = new Set(ITEM_TABLES.flatMap(t => out[t].map(i => String(i.id))));
       out.project_phases = full.project_phases.filter(p => iIds.has(String(p.item_id)));
       return out;

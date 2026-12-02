@@ -184,7 +184,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
   const state = store.state;
   const pfs = (state.portfolios || []).filter(p => p.is_active !== false);
   if (!pfs.length) { toastError('أضف محفظة أولاً'); return; }
-  const lines = (state.concepts || []).filter(c => c.is_active !== false && !c.archived_at && !c.is_default_line);
+  const lines = (state.concepts || []).filter(c => c.is_active !== false && !c.is_default_line)   /* v6.64: المؤرشف خارج الإسقاط */;
   /* v6.56: الخطوط تُصفّى بالمحفظة المختارة (وما لا محفظة له يصلح لكل محفظة)، وتُحدَّث عند تغيير المحفظة */
   const linesOf = (pf) => lines.filter(c => !pf || c.portfolio_id == null || String(c.portfolio_id) === String(pf));
   const lineOptions = (pf) => [{ value: '', label: '— بلا خط —' }, ...linesOf(pf).map(c => ({ value: c.id, label: c.name }))];

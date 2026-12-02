@@ -5,9 +5,12 @@
  * (30 أو 90 يوماً)، ثم يُحذف نهائياً. ما حُذف معاً (مفهوم وأعماله) يحمل deleted_batch واحداً فيُستعاد معاً.
  */
 
-export const TRASH_TABLES = ['portfolios', 'concepts', 'products', 'initiatives', 'projects', 'brands', 'formations', 'individuals', 'entities'];
+import { RETENTION_BY_TABLE } from './lifecycle-model.js';
+
+/* v6.64: المجلس يدخل المحذوفات (يُمحى آخراً، بعد المحافظ) */
+export const TRASH_TABLES = ['portfolios', 'concepts', 'products', 'initiatives', 'projects', 'brands', 'formations', 'individuals', 'entities', 'councils'];
 /* الجداول التي تُخفى أيضاً بـ is_active=false (كانت تُحذف حذفاً ليّناً قبل المحذوفات) */
-export const SOFT_TABLES = new Set(['concepts', 'products', 'initiatives', 'projects', 'brands']);
+export const SOFT_TABLES = new Set(['concepts', 'products', 'initiatives', 'projects', 'brands', 'councils']);
 export const RETENTION_OPTIONS = [30, 90];
 export const DEFAULT_RETENTION = 30;
 
@@ -20,13 +23,17 @@ export const TRASH_KINDS = {
   brands:      { icon: '◆',  label: 'براند',  group: 'البراندات' },
   formations:  { icon: '👥', label: 'تشكيل',  group: 'التشكيلات' },
   individuals: { icon: '👤', label: 'فرد',    group: 'الأفراد' },
-  entities:    { icon: '🏢', label: 'كيان',   group: 'الكيانات' }
+  entities:    { icon: '🏢', label: 'كيان',   group: 'الكيانات' },
+  councils:    { icon: '🏛', label: 'مجلس',   group: 'المجالس' }
 };
 /* ترتيب الحذف النهائي: الأبناء قبل الآباء كي لا يمنعه مفتاح أجنبي */
-const PURGE_ORDER = ['products', 'initiatives', 'projects', 'formations', 'brands', 'concepts', 'individuals', 'entities', 'portfolios'];
+const PURGE_ORDER = ['products', 'initiatives', 'projects', 'formations', 'brands', 'concepts', 'individuals', 'entities', 'portfolios', 'councils'];
+export const PURGE_TABLES = PURGE_ORDER;
 
 export const nameOf = (r) => r?.name_ar || r?.name || '—';
 export const normRetention = (d) => RETENTION_OPTIONS.includes(Number(d)) ? Number(d) : DEFAULT_RETENTION;
+/* v6.64: مدة الاحتفاظ بحسب الجدول: 90 للمحافظ والمجالس (ثابتة)، والإعداد (30 أو 90) للباقي */
+export const retentionFor = (tb, setting) => RETENTION_BY_TABLE[tb] ?? normRetention(setting);
 
 /* السجل المحذوف → المحذوفات، والمستعاد (بلا deleted_at) → جدوله. يعدّل full في مكانه ويعيد هل تغيّر شيء */
 export function sweepTrash(full) {
@@ -84,6 +91,7 @@ export function councilOf(full, row, fallback) {
     return c.portfolio_id ? pfCouncil(c.portfolio_id) || c.council_id || fallback : (c.council_id || fallback);
   };
   switch (row._tb) {
+    case 'councils':   return row.id;
     case 'portfolios': return row.council_id || fallback;
     case 'concepts':   return row.portfolio_id ? pfCouncil(row.portfolio_id) || row.council_id || fallback : (row.council_id || fallback);
     case 'formations': return row.concept_id ? conceptCouncil(row.concept_id) || row.council_id || fallback : (row.council_id || fallback);
@@ -129,7 +137,7 @@ export function kindCounts(trash) {
 }
 
 /* للعرض: ما حُذف معاً يظهر صفاً واحداً بأعلى مستوياته (المفهوم قبل منتجاته، والمنتج قبل أعماله) */
-const LEAD_ORDER = ['portfolios', 'concepts', 'products', 'initiatives', 'projects', 'formations', 'brands', 'individuals', 'entities'];
+const LEAD_ORDER = ['councils', 'portfolios', 'concepts', 'products', 'initiatives', 'projects', 'formations', 'brands', 'individuals', 'entities'];
 export function groupBatches(list) {
   const groups = new Map(), out = [];
   for (const t of list) {

@@ -22,7 +22,7 @@ export const HUB = { key: 'hub', icon: 'hub', label: 'المحفظة', href: '#b
 export function councilTarget(store, councilId, access = null) {
   /* من لا يرى المحافظ يدخل المجلس عبر الشجرة الكبرى مصفّاة به (صفحته المسموحة) */
   if (access && !access.canSee('portfolios')) return access.canSee('tree') ? ['tree', { mode: 'big', f_c: councilId }] : ['today', {}];
-  const pfs = (store.scopeFor?.(councilId)?.portfolios || []).filter(p => p.is_active !== false && !p.archived_at && !p.deleted_at);
+  const pfs = (store.scopeFor?.(councilId)?.portfolios || []).filter(p => p.is_active !== false && !p.deleted_at);   /* v6.64: المؤرشف خارج الإسقاط */
   return pfs.length === 1 ? ['portfolio', { pf: pfs[0].id }] : ['board', { f_c: councilId }];
 }
 /* v6.61: المساحة ثلاثة تبويبات (كل المحافظ · المحفظة · الخطة)؛ الهيكل والخريطة والبراندات والأرشيف

@@ -121,7 +121,8 @@ export function buildMatrix(rows, { today, maxCols = 7 } = {}) {
       cells[col.key] = ss.length ? { ...mergeCells(ss, today), streams: ss } : null;   /* null = المسار غير موجود في هذه الخطة */
     }
     const all = mergeCells(r.streams, today);
-    return { key: r.key, label: r.label, sub: r.sub, hasPlan: !!r.plan, adhoc: r.adhoc || 0, cells,
+    /* v6.64: الموقوف يظهر بشارة ويُستثنى من الاختناق والتأخر */
+    return { key: r.key, label: r.label, sub: r.sub, hasPlan: !!r.plan, adhoc: r.adhoc || 0, cells, paused: r.health === 'paused',
              overall: r.plan ? all.status : 'none',
              /* v6.58 (L-02): الصف يحمل pct من progressOf إن مُرِّر، فيتطابق مع بقية الشاشات */
              pct: Number.isFinite(r.pct) ? r.pct : all.pct, covered: r.covered ?? !!r.plan, late: all.late, ref: r.ref,
@@ -133,7 +134,7 @@ export function buildMatrix(rows, { today, maxCols = 7 } = {}) {
 
   /* اختناق العمود: نسبة الصفوف المتعثرة بين الصفوف التي تملك هذا المسار */
   const colStats = columns.map(col => {
-    const present = out.filter(r => r.cells[col.key]);
+    const present = out.filter(r => r.cells[col.key] && !r.paused);
     const red = present.filter(r => r.cells[col.key].status === 'red').length;
     const amber = present.filter(r => r.cells[col.key].status === 'amber').length;
     const late = present.reduce((a, r) => a + r.cells[col.key].late, 0);

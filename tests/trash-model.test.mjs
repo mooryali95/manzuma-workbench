@@ -101,3 +101,25 @@ test('العرض: ما حُذف معاً صف واحد بأعلى مستويات
   const g = groupBatches([{ _tb: 'products', id: 'p', deleted_batch: 'x' }, { _tb: 'concepts', id: 'c', deleted_batch: 'x' }, { _tb: 'brands', id: 'b' }]);
   assert.deepEqual(g.map(x => [x.lead.id, x.mates.map(m => m.id)]), [['c', ['p']], ['b', []]]);
 });
+
+/* ─── v6.64: المجلس في المحذوفات، ومدة الاحتفاظ بحسب الجدول ─── */
+test('v6.64: المجلس في TRASH_TABLES وSOFT_TABLES، ويُمحى آخراً بعد المحافظ', async () => {
+  const tm = await import('../js/trash-model.js');
+  assert.ok(tm.TRASH_TABLES.includes('councils'));
+  assert.ok(tm.SOFT_TABLES.has('councils'));
+  assert.equal(tm.TRASH_KINDS.councils.label, 'مجلس');
+  const order = tm.purgeOrder([{ _tb: 'councils' }, { _tb: 'portfolios' }, { _tb: 'products' }]).map(r => r._tb);
+  assert.deepEqual(order, ['products', 'portfolios', 'councils']);
+  assert.equal(tm.PURGE_TABLES[tm.PURGE_TABLES.length - 1], 'councils');
+});
+test('v6.64: councilOf للمجلس نفسه، وretentionFor بحسب الجدول', async () => {
+  const tm = await import('../js/trash-model.js');
+  assert.equal(tm.councilOf({}, { _tb: 'councils', id: 'c9' }, 'x'), 'c9');
+  assert.equal(tm.retentionFor('councils', 30), 90);
+  assert.equal(tm.retentionFor('concepts', 90), 90);
+  assert.equal(tm.retentionFor('concepts'), 30);
+  const now = Date.parse('2026-06-01T00:00:00Z');
+  const row = { deleted_at: '2026-04-01T00:00:00Z' };   /* قبل 61 يوماً */
+  assert.equal(tm.isExpired(row, tm.retentionFor('concepts'), now), true);
+  assert.equal(tm.isExpired(row, tm.retentionFor('portfolios'), now), false);
+});

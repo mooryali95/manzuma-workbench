@@ -51,6 +51,7 @@ export function renderOrbit(root, store, router, params = {}) {
 
   /* v6.13 نطاق (المجلس/المحفظة/الجهة من الرابط) + v6.14 فلاتر المدار، بمعنى «و» */
   curF = parseScoped(params);   /* v6.54: النطاق يرافقك من الشجرة والمصفوفة */
+  store.includeArchived = !!curF.arch;   /* v6.64: «يشمل المؤرشف» */
   curF.q = '';   /* v6.25: بحث واحد في المدار (لوحة الفلاتر)، فلا يبقى بحث خفي من رابط قديم */
   if (level.type !== 'all') {   /* المستوى يحدد المجلس: النطاق المحفوظ يُقصر عليه (محفظة من مجلس آخر لا تُفرغ المدار) */
     const pfs = new Set(store.scopeFor(level.councilId).portfolios.map(p => String(p.id)));
@@ -90,7 +91,7 @@ export function renderOrbit(root, store, router, params = {}) {
       </header>
       <button class="btn ob-ftoggle${fActive ? ' on' : ''}" id="ob-ftoggle" aria-expanded="${filtersOpen || fActive ? 'true' : 'false'}" aria-controls="ob-fwrap">⚲ الفلاتر${fActive ? ` <b class="tnum">${fActive}</b>` : ''}</button>
       <div class="ob-fwrap" id="ob-fwrap" data-open="${filtersOpen || fActive ? '1' : '0'}">
-        ${filterBarHtml(store, curF, { fields: obFields })}
+        ${filterBarHtml(store, curF, { fields: obFields, archived: true })}
       </div>
       ${all.items.length ? kpisHtml(all, m, canClassify(store)) : ''}
 
@@ -556,7 +557,7 @@ function openCard(it, store, router, refresh) {
   bg.innerHTML = `
     <article class="ob-card" role="dialog" aria-modal="true" aria-label="${escapeAttr(it.name)}" style="--c:${escapeAttr(it.council?.color || '#8B6914')}">
       <header>
-        <div><p class="ob-card-path">${escapeText(path)}</p><h3>${escapeText(it.name)}</h3></div>
+        <div><p class="ob-card-path">${escapeText(path)}</p><h3>${escapeText(it.name)}${it.paused ? ' <span class="badge-paused">موقوف</span>' : ''}${it.archived ? ' <span class="badge-archived">مؤرشف</span>' : ''}</h3></div>
         <button class="btn-icon" data-close aria-label="إغلاق">✕</button>
       </header>
       <div class="ob-card-facts">

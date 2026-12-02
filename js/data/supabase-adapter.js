@@ -90,6 +90,7 @@ export class SupabaseAdapter extends DataAdapter {
     const trashP = c.from('wb_portfolios').select('deleted_at, deleted_batch').limit(1);   /* v6.48 */
     const settingsP = c.from('wb_settings').select('key, value');
     const flatP = c.from('wb_concepts').select('is_default_line').limit(1);   /* v6.56: ترحيل التسطيح */
+    const lifeP = c.from('wb_councils').select('status, deleted_at').limit(1);   /* v6.64: دورة الحياة */
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -131,7 +132,7 @@ export class SupabaseAdapter extends DataAdapter {
     const features = { owners: !(await ownersP).error, taskPriority: this.hasTasks && !(await prioP).error,
       clients: !(await clientsP).error, brandPlans: !(await brandPlansP).error,
       conceptArchive: !(await archiveP).error, taskStart: this.hasTasks && !(await startP).error, trash: !(await trashP).error,
-      flatPortfolio: !(await flatP).error };   /* v6.56 */
+      flatPortfolio: !(await flatP).error, lifecycle: !(await lifeP).error };   /* v6.56، v6.64 */
     /* v6.48: المفاهيم والعناصر المحذوفة (is_active=false) تُحمَّل للمحذوفات ما دام deleted_at مختوماً */
     if (features.trash) {
       const [tc, ti] = await Promise.all([
@@ -217,6 +218,13 @@ export class SupabaseAdapter extends DataAdapter {
     const { error } = await this.client.from(dbTbl).delete().eq('id', id);
     if (error) throw error;
     return true;
+  }
+
+  /* v6.64: دمج مجلس في آخر (للمالك؛ الدالة تتحقق في القاعدة) */
+  async mergeCouncils(src, dst) {
+    const { data, error } = await this.client.rpc('wb_merge_councils', { src, dst });
+    if (error) throw error;
+    return data || 0;
   }
 
   /* v6.48: الحذف النهائي من المحذوفات */

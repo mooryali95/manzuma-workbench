@@ -11,14 +11,16 @@
 import { count } from './ar.js';
 import { portfolioContents, deletionPlan } from './portfolio-model.js';
 import { conceptContents, reshapePlan } from './concept-model.js';
-import { TRASH_TABLES, normRetention } from './trash-model.js';
+import { TRASH_TABLES, normRetention, retentionFor } from './trash-model.js';
+import { lifeOf, ownStatus, STATUS_LABEL } from './lifecycle-model.js';
+import { gregorian, addDays, riyadhToday } from './dates.js';
 
 export const KINDS = ['council', 'portfolio', 'line', 'brand', 'work', 'formation'];
 export const GROUPS = ['open', 'edit', 'state', 'danger'];
 export const KIND_LABEL = { council: 'مجلس', portfolio: 'محفظة', line: 'خط', brand: 'براند', work: 'عمل', formation: 'تشكيل' };
 export const WORK_TABLES = ['products', 'initiatives', 'projects'];
 const KIND_TABLE = { council: 'councils', portfolio: 'portfolios', line: 'concepts', brand: 'brands', formation: 'formations' };
-/* v6.62: قرار المالك — 90 يوماً للمحافظ والمجالس و30 للباقي (يُطبَّق بترحيل المرحلة 2؛ الآن للعرض فقط) */
+/* v6.62: قرار المالك — 90 يوماً للمحافظ والمجالس و30 للباقي (v6.64: مطبَّق في trash-model.retentionFor وwb_purge_trash) */
 export const POLICY_RETENTION = { council: 90, portfolio: 90 };
 export const OWNER_ONLY_DELETE = new Set(['council', 'portfolio']);
 export const OWNER_REASON = 'للمالك — أرسل اقتراحاً';
@@ -64,7 +66,12 @@ function canDelete(kind) {
     const a = authOf(store, auth);
     if (!a.write) return no('صلاحيتك للقراءة فقط');
     if (OWNER_ONLY_DELETE.has(kind) && !a.owner) return no(OWNER_REASON);
-    if (kind === 'council') return no('حذف المجلس يتاح في المرحلة القادمة');
+    if (kind === 'council') {
+      /* حذف المجلس يكتب deleted_at عليه، وهذا العمود يأتي مع ترحيل v6.64 */
+      if (store && 'full' in store && !lifecycleOn(store)) return no('يحتاج ترحيل دورة الحياة');
+      const n = liveCouncilPortfolios(store?.full || store?.state || store, obj?.id).length;
+      if (n) return no(`فيه ${count(n, 'portfolio')} نشطة — انقلها أو ادمج المجلس`);
+    }
     return OK;
   };
 }
@@ -74,21 +81,62 @@ const edit  = (label = 'تعديل') => ({ id: 'edit', label, icon: '✎', group
 const del   = (kind) => ({ id: 'delete', label: 'نقل إلى المحذوفات…', icon: '🗑', group: 'danger', allowed: canDelete(kind) });
 const copy  = { id: 'copy-link', label: 'نسخ الرابط', icon: '🔗', group: 'state', allowed: () => OK };
 
+/* ─── دورة الحياة (v6.64) ─── */
+/* حالة الكائن: { own, effective, inheritedFrom } من store.life أو من البيانات مباشرة */
+export function statusFor(store, kind, obj) {
+  if (!obj) return { own: 'active', effective: 'active', inheritedFrom: null };
+  const tb = tableOf(kind, obj);
+  const full = store?.full || store?.state || store || {};
+  /* الكائن المُمرَّر يغلب صفه المخزّن (قد يحمل حالة أحدث) */
+  const row = { ...((full[tb] || []).find(r => sid(r.id) === sid(obj.id)) || {}), ...obj };
+  const L = store?.life || lifeOf(full);
+  return L.info(tb, row);
+}
+/* الإيقاف يحتاج ترحيل v6.64؛ الأرشفة كذلك إلا للخط (archived_at منذ v6.41) */
+const lifecycleOn = (store) => store?.lifecycleEnabled ?? (store?.full?.features ? !!store.full.features.lifecycle : true);
+const lifeFeature = (store, kind) => {
+  if (!store || !('full' in store)) return true;   /* نموذج نقي بلا متجر */
+  if (lifecycleOn(store)) return true;
+  return kind === 'line' && !!store.conceptArchiveEnabled;
+};
+export const inheritedReason = (st) => `مؤرشف تبعاً لـ«${st.inheritedFrom?.name || '—'}»`;
+const lifecycle = (kind) => [
+  { id: 'pause', label: 'إيقاف', icon: '⏸', group: 'state',
+    visible: (store, obj) => statusFor(store, kind, obj).own === 'active',
+    allowed: (store, obj, auth) => !(store && 'full' in store) || lifecycleOn(store) ? needWrite(store, obj, auth) : no('يحتاج ترحيل دورة الحياة') },
+  { id: 'resume', label: 'استئناف', icon: '▶', group: 'state',
+    visible: (store, obj) => statusFor(store, kind, obj).own === 'paused',
+    allowed: needWrite },
+  { id: 'archive', label: 'أرشفة', icon: '🗄', group: 'state',
+    visible: (store, obj) => statusFor(store, kind, obj).own !== 'archived',
+    allowed: (store, obj, auth) => {
+      const st = statusFor(store, kind, obj);
+      if (st.effective === 'archived') return no(inheritedReason(st));
+      if (!lifeFeature(store, kind)) return no('تحتاج ترحيل الأرشفة');
+      return needWrite(store, obj, auth);
+    } },
+  { id: 'restore', label: 'استعادة من الأرشيف', icon: '↺', group: 'state',
+    visible: (store, obj) => statusFor(store, kind, obj).own === 'archived',
+    allowed: (store, obj, auth) => statusFor(store, kind, obj).own === 'archived' ? needWrite(store, obj, auth) : no('غير مؤرشف') }
+];
+const merge = { id: 'merge', label: 'دمج في مجلس…', icon: '⇉', group: 'edit',
+  allowed: (store, obj, auth) => {
+    const a = authOf(store, auth);
+    if (!a.owner) return no(OWNER_REASON);
+    if (statusFor(store, 'council', obj).own === 'archived') return no('استعده من الأرشيف أولاً');
+    const others = (store?.councils || (store?.full || store?.state || {}).councils || []).filter(c => sid(c.id) !== sid(obj?.id) && !c.deleted_at && ownStatus(c) !== 'archived');
+    return others.length ? OK : no('لا مجلس آخر للدمج فيه');
+  } };
+
 export const ADMIN_ACTIONS = {
-  council: [open, edit('تعديل المجلس'), copy, del('council')],
-  portfolio: [open, edit('تعديل المحفظة'), copy, del('portfolio')],
+  council: [open, edit('تعديل المجلس'), merge, ...lifecycle('council'), copy, del('council')],
+  portfolio: [open, edit('تعديل المحفظة'), ...lifecycle('portfolio'), copy, del('portfolio')],
   line: [open, edit('تعديل الاسم والوصف'),
     { id: 'move', label: 'نقل إلى محفظة…', icon: '🗂', group: 'edit', allowed: needWrite },
-    { id: 'archive', label: 'أرشفة', icon: '🗄', group: 'state',
-      allowed: (store, obj, auth) => obj?.archived_at ? no('مؤرشف') : !store?.conceptArchiveEnabled ? no('تحتاج ترحيل الأرشفة') : needWrite(store, obj, auth),
-      visible: (store, obj) => !obj?.archived_at },
-    { id: 'restore', label: 'استعادة من الأرشيف', icon: '↺', group: 'state',
-      allowed: (store, obj, auth) => obj?.archived_at ? needWrite(store, obj, auth) : no('غير مؤرشف'),
-      visible: (store, obj) => !!obj?.archived_at },
-    copy, del('line')],
-  brand: [open, copy, del('brand')],
-  work: [open, edit(), copy, del('work')],
-  formation: [open, del('formation')]
+    ...lifecycle('line'), copy, del('line')],
+  brand: [open, ...lifecycle('brand'), copy, del('brand')],
+  work: [open, edit(), ...lifecycle('work'), copy, del('work')],
+  formation: [open, ...lifecycle('formation'), del('formation')]
 };
 
 /* أفعال الكائن مرتّبة بالمجموعات، مع حالة السماح لكل بند (المخفي بـ visible لا يظهر) */
@@ -122,6 +170,10 @@ function affectedWorks(s, kind, id, obj) {
   return [];
 }
 function councilPortfolios(s, id) { return live(s.portfolios).filter(p => sid(p.council_id) === sid(id)); }
+/* v6.64: المحافظ الحية في المجلس (غير المؤرشفة بنفسها) — تمنع حذف المجلس */
+export function liveCouncilPortfolios(s, id) {
+  return councilPortfolios(s || {}, id).filter(p => ownStatus(p) !== 'archived');
+}
 function councilLines(s, id) {
   const pf = new Set(councilPortfolios(s, id).map(p => sid(p.id)));
   return live(s.concepts).filter(c => pf.has(sid(c.portfolio_id)) || (!c.portfolio_id && sid(c.council_id) === sid(id)));
@@ -135,8 +187,11 @@ function councilLines(s, id) {
 export function impactOf(src, kind, id, opts = {}) {
   const s = src?.full || src || {};
   const trashEnabled = opts.trashEnabled ?? (src?.full ? !!src.trashEnabled : true);
-  const retentionDays = normRetention(opts.retention ?? src?.retentionDays);
   const obj = findObject(s, kind, id);
+  /* v6.64: مدة الاحتفاظ بحسب الجدول (90 للمحافظ والمجالس) */
+  const retentionDays = retentionFor(tableOf(kind, obj) || KIND_TABLE[kind], opts.retention ?? s?.settings?.trash_retention_days ?? src?.retentionDays);
+  const today = opts.today || riyadhToday();
+  const purgeDate = gregorian(addDays(today, retentionDays));
   const counts = emptyCounts();
   const notes = [];
   const works = affectedWorks(s, kind, id, obj);
@@ -162,8 +217,9 @@ export function impactOf(src, kind, id, opts = {}) {
     children = c.shown.map(x => ({ kind: 'line', id: x.id, name: nm(x), _tb: 'concepts' }));
     if (!c.empty) notes.push('لا يُحذف محتوى المحفظة: يُنقل إلى الوجهة التي تختارها، ثم تُحذف المحفظة.');
   } else if (kind === 'council') {
-    const pfs = councilPortfolios(s, id);
+    const pfs = liveCouncilPortfolios(s, id);
     counts.portfolios = pfs.length;
+    counts.archivedPortfolios = councilPortfolios(s, id).length - pfs.length;
     counts.lines = councilLines(s, id).filter(c => !c.is_default_line).length;
     children = pfs.map(p => ({ kind: 'portfolio', id: p.id, name: nm(p), _tb: 'portfolios' }));
     if (pfs.length) notes.push('المجلس لا يُحذف ما دامت فيه محافظ نشطة.');
@@ -181,11 +237,13 @@ export function impactOf(src, kind, id, opts = {}) {
   if (counts.plansLinked) notes.push(`${count(counts.plansLinked, 'plan')} في المخطِّط مربوطة؛ تبقى في المخطِّط ويغيب ربطها.`);
   const table = tableOf(kind, obj);
   const restorable = !!trashEnabled && TRASH_TABLES.includes(table);
-  if (restorable) notes.push(`ينتقل إلى المحذوفات ويُستعاد خلال ${count(retentionDays, 'day')}، ثم يُحذف نهائياً.`);
+  if (counts.archivedPortfolios) notes.push(`و${count(counts.archivedPortfolios, 'portfolio')} مؤرشفة فيه تبقى في الأرشيف.`);
+  if (restorable) notes.push(`ينتقل إلى المحذوفات ويُستعاد خلال ${count(retentionDays, 'day')} (حتى ${purgeDate})، ثم يُحذف نهائياً.`);
   else notes.push('لا يمكن التراجع عن هذا الحذف.');
   /* الأبناء المحذوفون فعلاً (لا المنقولون) يحدّدون هل يُنفَّذ فوراً */
   const cascades = kind === 'line' || kind === 'work';
-  return { kind, id, name: nm(obj), table, counts, children, restorable, cascades, retentionDays,
+  const status = obj ? lifeOf(s).info(table, (s[table] || []).find(r => sid(r.id) === sid(id)) || obj) : null;
+  return { kind, id, name: nm(obj), table, counts, children, restorable, cascades, retentionDays, purgeDate, status,
     policyDays: POLICY_RETENTION[kind] || 30, notes };
 }
 
@@ -204,15 +262,34 @@ export function impactSummary(im) {
   return parts.join(' · ');
 }
 
-/* ما يُنفَّذ فوراً بلا معاينة: قابل للاستعادة وبلا أبناء */
-export const runsImmediately = (im) => im.restorable && !im.children.length;
+/* ما يُنفَّذ فوراً بلا معاينة: الإيقاف والاستئناف والأرشفة والاستعادة (تُستعاد بشريط تراجع)،
+   والحذف القابل للاستعادة بلا أبناء. الأرشفة على كائن له أبناء تمر بالمعاينة أولاً */
+export const IMMEDIATE = new Set(['pause', 'resume', 'restore']);
+export function runsImmediately(im, action = 'delete') {
+  if (IMMEDIATE.has(action)) return true;
+  if (action === 'archive') return !im.children.length;
+  return im.restorable && !im.children.length;
+}
 
-/* البدائل الممكنة بحسب النوع: archive | move | all */
-export function alternativesFor(store, kind, obj, im) {
+/**
+ * البدائل بترتيب ثابت: pause ← archive ← move ← all. كل بطاقة { id, ok, reason, recommended }:
+ * المحجوب يبقى معطّلاً بسببه ولا يُحذف. «أرشف» مستحسن إن كان للكائن أبناء أو تاريخ.
+ */
+export const ALT_ORDER = ['pause', 'archive', 'move', 'all'];
+export function alternativesFor(store, kind, obj, im, auth = null) {
+  const acts = Object.fromEntries((ADMIN_ACTIONS[kind] || []).map(a => [a.id, a]));
+  const check = (id) => acts[id] ? acts[id].allowed(store, obj, auth) : no('غير متاح');
+  const st = statusFor(store, kind, obj);
   const out = [];
-  if (kind === 'line' && !obj?.archived_at && (store?.conceptArchiveEnabled ?? false)) out.push('archive');
-  if ((kind === 'line' && im.children.length) || kind === 'portfolio') out.push('move');
-  if (kind !== 'portfolio' && kind !== 'council') out.push('all');
+  if (acts.pause && st.own === 'active') out.push({ id: 'pause', ...check('pause') });
+  if (acts.archive && st.own !== 'archived') {
+    const hist = (im.counts.decisions || 0) + (im.counts.tasks || 0) + (im.counts.plansLinked || 0);
+    out.push({ id: 'archive', ...check('archive'), recommended: !!(im.children.length || hist) });
+  }
+  if ((kind === 'line' && im.children.length) || kind === 'portfolio') out.push({ id: 'move', ...check('delete') });
+  /* المجلس: «انقل المحتوى إلى…» = دمجه في مجلس آخر (للمالك) */
+  if (kind === 'council') out.push({ id: 'move', merge: true, ...check('merge') });
+  if (kind !== 'portfolio') out.push({ id: 'all', ...check('delete') });
   return out;
 }
 
@@ -226,7 +303,7 @@ export function moveTargets(state, kind, id) {
     return [...others, { id: null, label: 'غير مصنف' }];
   }
   if (kind === 'line') {
-    return live(s.concepts).filter(c => sid(c.id) !== sid(id) && !c.archived_at)
+    return live(s.concepts).filter(c => sid(c.id) !== sid(id) && ownStatus(c) !== 'archived')
       .sort((a, b) => nm(a).localeCompare(nm(b), 'ar')).map(c => ({ id: c.id, label: nm(c) }));
   }
   return [];
@@ -240,7 +317,11 @@ export function deleteSteps(state, kind, id, { mode = 'all', target = null, coun
   const s = state || {};
   const obj = findObject(s, kind, id);
   if (!obj) throw new Error('العنصر غير موجود');
-  if (kind === 'council') throw new Error('حذف المجلس يتاح في المرحلة القادمة');
+  if (kind === 'council') {
+    const n = liveCouncilPortfolios(s, id).length;
+    if (n) throw new Error(`فيه ${count(n, 'portfolio')} نشطة — انقلها أو ادمج المجلس`);
+    return { updates: [], removes: [{ table: 'councils', id }] };
+  }
   if (kind === 'portfolio') {
     return { updates: deletionPlan(s, id, target, { councilId: councilId ?? obj.council_id ?? null, flat }), removes: [{ table: 'portfolios', id }] };
   }

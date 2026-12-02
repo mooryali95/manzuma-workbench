@@ -92,10 +92,14 @@ function cleanTitle(text, said) {
  *  - itemCouncil: مجلس العنصر في الهيكل المسطّح: محفظة العنصر المباشرة
  *    (portfolio_override_id) أولاً، وإلا محفظة مفهومه، وإلا مجلس المفهوم.
  *  - scopeItems: العناصر المسموح ربطها بحسب مجالس المستخدم.
+ *    v6.64: وتُسقط العنصر المؤرشف أو المحذوف، وما كان مفهومه أو محفظته أو مجلسه مؤرشفاً أو محذوفاً.
  *  - rateFromCounts / rateCheck: حدّ الطلبات لكل مفتاح (بالدقيقة وباليوم).
  */
 
 const RATE = { perMinute: 20, perDay: 300 };
+
+/* v6.64: حيّ = ليس مؤرشفاً بنفسه ولا محذوفاً (السجل بلا status قبل الترحيل = نشط) */
+const liveRow = (r) => !!r && (r.status ?? 'active') !== 'archived' && !r.archived_at && !r.deleted_at;
 
 /* مجلس العنصر أو null إن تعذّر تحديده */
 function itemCouncil(item, conceptsById, pfCouncil) {
@@ -111,10 +115,19 @@ function itemCouncil(item, conceptsById, pfCouncil) {
  * okCouncil(cid): صلاحية المستخدم على المجلس (null = المكتب الأم كما في الدالة)
  * العنصر بلا مفهوم ولا محفظة يبقى مسموحاً كما كان قبل التسطيح.
  */
-function scopeItems(items, concepts, portfolios, okCouncil) {
-  const pfCouncil = new Map(portfolios.map((p) => [p.id, p.council_id]));
-  const conceptsById = new Map(concepts.map((k) => [k.id, k]));
+function scopeItems(items, concepts, portfolios, okCouncil, { councils = null } = {}) {
+  /* v6.64: المجلس المؤرشف أو المحذوف يُسقط محافظه ومفاهيمه؛ المحفظة المؤرشفة تُسقط مفاهيمها وعناصرها */
+  const deadCouncil = new Set((councils || []).filter((c) => !liveRow(c)).map((c) => c.id));
+  const livePf = portfolios.filter((p) => liveRow(p) && !deadCouncil.has(p.council_id));
+  const pfCouncil = new Map(livePf.map((p) => [p.id, p.council_id]));
+  const deadPf = new Set(portfolios.filter((p) => !pfCouncil.has(p.id)).map((p) => p.id));
+  const liveConcepts = concepts.filter((k) => liveRow(k) && !(k.portfolio_id ? deadPf.has(k.portfolio_id) : deadCouncil.has(k.council_id)));
+  const conceptsById = new Map(liveConcepts.map((k) => [k.id, k]));
+  const deadConcept = new Set(concepts.filter((k) => !conceptsById.has(k.id)).map((k) => k.id));
   return items.filter((i) => {
+    if (!liveRow(i)) return false;
+    if (i.parent_id && deadConcept.has(i.parent_id)) return false;
+    if (i.portfolio_override_id && deadPf.has(i.portfolio_override_id)) return false;
     if (!i.portfolio_override_id && !i.parent_id) return true;
     if (i.portfolio_override_id ? !pfCouncil.has(i.portfolio_override_id) : !conceptsById.has(i.parent_id)) return false;
     return okCouncil(itemCouncil(i, conceptsById, pfCouncil));
@@ -217,13 +230,25 @@ type Node = { id: string; level: string; name: string; aliases: string[]; depth:
 /* عقد المطابقة بكل المستويات، مع احترام صلاحيات المجالس للمستخدم */
 async function loadNodes(db: ReturnType<typeof createClient>, userId: string): Promise<Node[]> {
   const [cs, acc, ps, ks, its, bs] = await Promise.all([
-    db.from("wb_councils").select("id,name_ar").eq("is_active", true),
+    /* v6.64: «*» يشمل status وdeleted_at بعد ترحيل دورة الحياة ولا يكسر الاستعلام قبله؛ التصفية بـ liveRow */
+    db.from("wb_councils").select("*").eq("is_active", true),
     db.from("wb_council_access").select("council_id").eq("user_id", userId),
-    db.from("wb_portfolios").select("id,name_ar,council_id"),
-    db.from("wb_concepts").select("id,name,council_id,portfolio_id").eq("is_active", true),
-    db.from("wb_items").select("id,name,entity_type,parent_id,portfolio_override_id").eq("is_active", true),
-    db.from("wb_brands").select("id,name").eq("is_active", true),
+    db.from("wb_portfolios").select("*"),
+    db.from("wb_concepts").select("*").eq("is_active", true),
+    db.from("wb_items").select("*").eq("is_active", true),
+    db.from("wb_brands").select("*").eq("is_active", true),
   ]);
+  /* المؤرشف والمحذوف خارج المطابقة (المجلس والمحفظة والمفهوم وما تحتها) */
+  const allCouncils = cs.data || [];
+  const deadC = new Set(allCouncils.filter((c: { id: string }) => !liveRow(c)).map((c: { id: string }) => c.id));
+  cs.data = allCouncils.filter((c: { id: string }) => !deadC.has(c.id));
+  /* المجلس المحذوف (is_active=false) غائب عن القائمة أصلاً: محافظه تسقط معه */
+  const liveC = new Set((cs.data || []).map((c: { id: string }) => c.id));
+  ps.data = (ps.data || []).filter((p: { council_id: string | null }) => liveRow(p) && (!p.council_id || !liveC.size || liveC.has(p.council_id)));
+  const livePf = new Set((ps.data || []).map((p: { id: string }) => p.id));
+  ks.data = (ks.data || []).filter((k: { portfolio_id: string | null; council_id: string | null }) =>
+    liveRow(k) && (k.portfolio_id ? livePf.has(k.portfolio_id) : !deadC.has(k.council_id || "council_manzuma") && (!k.council_id || !liveC.size || liveC.has(k.council_id))));
+  bs.data = (bs.data || []).filter(liveRow);
   const allowed = new Set((acc.data || []).map((a: { council_id: string }) => a.council_id));
   const okCouncil = (cid: string | null) => !allowed.size || allowed.has(cid || "council_manzuma");
   const nodes: Node[] = [{ id: "cmo", level: "cmo", name: "المكتب الأم", aliases: ["المكتب الام", "المكتب", "cmo"], depth: 1, label: "المكتب الأم" }];
@@ -243,7 +268,7 @@ async function loadNodes(db: ReturnType<typeof createClient>, userId: string): P
     nodes.push({ id: k.id, level: "concept", name: k.name, aliases: [], depth: 4, label: "مفهوم " + k.name });
   }
   /* v6.55: الهيكل المسطّح — العنصر يتبع محفظته مباشرة (portfolio_override_id) أو مفهومه */
-  for (const i of scopeItems(its.data || [], ks.data || [], ps.data || [], okCouncil)) {
+  for (const i of scopeItems(its.data || [], ks.data || [], ps.data || [], okCouncil, { councils: allCouncils })) {
     nodes.push({ id: i.id, level: "item", name: i.name, aliases: [], depth: 5 + (RANK[i.entity_type] ?? 0), label: `${i.entity_type} ${i.name}` });
   }
   for (const b of bs.data || []) nodes.push({ id: b.id, level: "brand", name: b.name, aliases: [], depth: 1, label: "براند " + b.name });

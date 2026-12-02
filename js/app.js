@@ -50,8 +50,8 @@ import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, shortcutAction } from './nav-model.js';
-import { peekScope } from './filters.js';   /* v6.61 */
-import { deriveScope, isTypingTarget, pinnedIndexOf } from './scope-sync.js';   /* v6.60 */
+import { peekScope, setLiveCouncils } from './filters.js';   /* v6.61، v6.64 */
+import { deriveScope, isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
 import { pushRecent, getPinned } from './scope-model.js';   /* v6.60 */
 import { openGuide } from './components/guide.js';
@@ -139,6 +139,16 @@ class Router {
   render() {
     if (!this.appRoot || !store?.state) return;
     let { view, params } = this.currentRoute;
+    /* v6.64: رابط بمجلس حُذف أو دُمج أو أُرشف ← «كل المجالس»، ويُعاد كتابة الرابط بلا المجلس مع تنبيه مرة واحدة */
+    store.includeArchived = false;   /* v6.64: «يشمل المؤرشف» يضبطه العرض نفسه من ?arch=1 */
+    const stale = dropStaleCouncil(view, params, store);
+    if (stale.changed) {
+      params = stale.params;
+      const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '')
+        .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+      try { history.replaceState(history.state, '', location.pathname + location.search + '#' + view + (qs ? '?' + qs : '')); } catch {}
+      if (!this._staleWarned) { this._staleWarned = true; try { toastInfo(STALE_COUNCIL_MSG); } catch {} }
+    }
 
     /* v6.60: النطاق يُشتق في نقطة واحدة (?council= · orbit?c= · item/concept · portfolio?pf= · board?f_c=) */
     /* v6.61: اللوحة بلا نطاق في الرابط = «كل المحافظ» كما تقول الشارة؛ يُمسح المحفوظ كي لا يعود مجلس سابق */
@@ -715,6 +725,8 @@ function resolvedScope(view, params = {}) {
   if (s.label.kind !== 'all' || s.councilId) return s;
   if (['f_c', 'f_pf', 'f_b', 'f_e'].some(k => k in (params || {}))) return s;
   const mem = peekScope();
+  /* v6.64: مجلس محفوظ لم يعد حياً لا يُستعاد */
+  if (mem.c.length === 1 && !(store?.councils || []).some(c => String(c.id) === String(mem.c[0]))) return s;
   if (mem.c.length === 1) return deriveScope('board', { f_c: mem.c[0] }, store);
   return s;
 }
@@ -846,6 +858,7 @@ async function tryOffline(appRoot, userId, reason = '') {
 async function offlineBoot(appRoot, snap, reason = '') {
   auth = new OfflineAuth(snap);
   store = new Store(new SnapshotAdapter(snap));
+  setLiveCouncils(() => (store?.full?.councils ? store.councils.map(c => c.id) : []));
   store.attachAuth(auth);
   syncRoleAttr();
   router = new Router();
@@ -1014,6 +1027,7 @@ async function boot() {
   if (foot) foot.innerHTML = `<span class="pb-label">${escape(APP.name_ar)}</span><span class="pb-name">الإصدار ${escape(APP.version)}</span>`;
   if (BACKEND === 'supabase') watchNetwork();
   store = new Store(adapter);
+  setLiveCouncils(() => (store?.full?.councils ? store.councils.map(c => c.id) : []));
   if (auth) store.attachAuth(auth);
   syncRoleAttr();
   router = new Router();

@@ -140,7 +140,8 @@ test('v6.59: «دخول» المجلس — محفظة واحدة تُفتح مب
   assert.deepEqual(councilTarget(store([{ id: 'p1' }]), 'c1'), ['portfolio', { pf: 'p1' }]);
   assert.deepEqual(councilTarget(store([{ id: 'p1' }, { id: 'p2' }]), 'c1'), ['board', { f_c: 'c1' }]);
   assert.deepEqual(councilTarget(store([]), 'c1'), ['board', { f_c: 'c1' }]);
-  assert.deepEqual(councilTarget(store([{ id: 'p1' }, { id: 'x', archived_at: '2026-01-01' }]), 'c1'), ['portfolio', { pf: 'p1' }], 'المؤرشفة لا تُحسب');
+  /* v6.64: المؤرشفة خارج الإسقاط (scopeFor) أصلاً؛ المحذوفة تُستبعد دفاعياً */
+  assert.deepEqual(councilTarget(store([{ id: 'p1' }, { id: 'x', deleted_at: '2026-01-01' }]), 'c1'), ['portfolio', { pf: 'p1' }], 'المحذوفة لا تُحسب');
 });
 
 test('v6.59: من لا يرى المحافظ يدخل المجلس عبر الشجرة الكبرى المصفّاة به', () => {

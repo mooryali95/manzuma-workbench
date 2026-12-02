@@ -9,6 +9,27 @@
 
 const ITEM_TABLES = ['projects', 'initiatives', 'products'];
 
+/**
+ * v6.64: رابط قديم بمجلس لم يعد حياً (حُذف، دُمج، أُرشف) ← معاملات بلا ذلك المجلس.
+ * يعيد { params, changed }؛ changed=true ⇒ يُعاد كتابة الرابط (replaceState) ويُنبَّه مرة: «عُرضت كل المجالس».
+ */
+export function dropStaleCouncil(view, params = {}, store = null) {
+  const councils = store?.councils;
+  if (!councils?.length) return { params, changed: false };
+  const live = new Set(councils.map(c => String(c.id)));
+  const out = { ...params };
+  let changed = false;
+  if (out.council && !live.has(String(out.council))) { delete out.council; changed = true; }
+  if ((view === 'orbit' || view === 'meeting') && out.c && !live.has(String(out.c))) { delete out.c; changed = true; }
+  if (out.f_c) {
+    const ids = String(out.f_c).split(',').filter(Boolean);
+    const keep = ids.filter(id => live.has(String(id)));
+    if (keep.length !== ids.length) { changed = true; if (keep.length) out.f_c = keep.join(','); else delete out.f_c; }
+  }
+  return { params: changed ? out : params, changed };
+}
+export const STALE_COUNCIL_MSG = 'المجلس المطلوب لم يعد متاحاً، عُرضت كل المجالس';
+
 /* v6.60: view + params + store ← { councilId|null, pfId|null, label } */
 export function deriveScope(view, params = {}, store = null) {
   const p = params || {};
@@ -52,7 +73,9 @@ export function deriveScope(view, params = {}, store = null) {
     label.short = label.council;
     label.text = `● ${label.council}`;
   }
-  return { councilId: council ? council.id : (councilId || null), pfId, label };
+  /* v6.64: مجلس غير حي لا يُعاد (كان يُعاد معرّفه فيُضبط عليه المتجر) */
+  const dead = councilId && !council && councils.length > 0;
+  return { councilId: council ? council.id : (dead ? null : (councilId || null)), pfId, label };
 }
 
 /* v6.60: هل يُفتح المبدّل بهذا المفتاح؟ يتجاهل الكتابة والنوافذ المفتوحة */

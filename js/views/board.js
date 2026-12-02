@@ -188,7 +188,7 @@ function cardsHtml(store, M, selPf, selCol, group) {
     const n = it.node, b = it.brandId != null ? brands.get(String(it.brandId)) : null;
     return `${n.lineName ? `<span class="bd-chip line">الخط: ${esc(n.lineName)}</span>` : ''}${b ? `<span class="bd-chip brand" style="--chip:${attr(b.color || 'var(--ink-3)')}"><i class="bd-dot" style="background:var(--chip)"></i>${esc(b.name)}</span>` : ''}`;
   };
-  const badge = (h) => `<span class="bd-badge ${h}">${HEALTH_LABEL[h]}</span>`;
+  const badge = (h) => h === 'paused' ? '<span class="badge-paused">موقوف</span>' : `<span class="bd-badge ${h}">${HEALTH_LABEL[h]}</span>`;
   /* المشاريع التي أبوها مبادرة في الخلية نفسها تُعرض داخلها */
   const children = new Map();
   for (const it of list) {

@@ -6,7 +6,8 @@
  * الأفعال الهدّامة تمر حصراً بـ confirmImpact (impact-dialog.js).
  */
 
-import { actionsFor, findObject, impactOf, pathOf, childrenLabel, KIND_LABEL } from '../admin-model.js';
+import { actionsFor, findObject, impactOf, pathOf, childrenLabel, KIND_LABEL, statusFor, inheritedReason } from '../admin-model.js';
+import { STATUS_LABEL } from '../lifecycle-model.js';
 import { escapeText as esc } from '../utils.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
 
@@ -38,6 +39,12 @@ export function openObjectSheet({ store, router, kind, id, anchor = null, auth =
   const path = pathOf(state, kind, obj);
   const kids = childrenLabel(im);
   const mobile = isMobile();
+  /* v6.64: شارة الحالة، وملاحظة الإخفاء الموروث */
+  const st = statusFor(store, kind, obj);
+  const badge = st.own === 'paused' ? `<span class="badge-paused">${STATUS_LABEL.paused}</span>`
+    : st.own === 'archived' ? `<span class="badge-archived">${STATUS_LABEL.archived}</span>` : '';
+  const inherited = st.inheritedFrom && st.effective !== st.own
+    ? (st.effective === 'archived' ? inheritedReason(st) : `${STATUS_LABEL.paused} تبعاً لـ«${st.inheritedFrom.name}»`) : '';
 
   const backdrop = document.createElement('div');
   const anchored = !mobile && !!anchor?.getBoundingClientRect;
@@ -51,7 +58,8 @@ export function openObjectSheet({ store, router, kind, id, anchor = null, auth =
   el.innerHTML = `
     <header class="os-head">
       <div class="os-kind">${esc(KIND_LABEL[kind] || '')}</div>
-      <div class="os-name">${esc(im.name)}</div>
+      <div class="os-name">${esc(im.name)} ${badge}</div>
+      ${inherited ? `<div class="os-inherit">${esc(inherited)}</div>` : ''}
       ${path.length ? `<div class="os-path">${path.map(esc).join(' <span aria-hidden="true">›</span> ')}</div>` : ''}
       ${kids ? `<div class="os-kids">${esc(kids)}</div>` : ''}
     </header>
@@ -116,9 +124,10 @@ export function openObjectSheet({ store, router, kind, id, anchor = null, auth =
 /* تنفيذ بند: يعيد استعمال النماذج القائمة (تحميل كسول كي لا تُحمَّل الواجهات الثقيلة مبكراً) */
 export async function runAdminAction(a, { store, router, kind, obj, onDone = null }) {
   const done = () => { onDone?.(); router?.refresh?.(); };
-  if (a === 'delete') {
+  /* v6.64: الحذف ودورة الحياة والدمج لكل الأنواع عبر «أثر الإجراء» والمتجر */
+  if (['delete', 'pause', 'resume', 'archive', 'restore', 'merge'].includes(a)) {
     const { confirmImpact } = await import('./impact-dialog.js');
-    return confirmImpact({ store, router, kind, ids: [obj.id], action: 'delete', onDone: done });
+    return confirmImpact({ store, router, kind, ids: [obj.id], action: a, onDone: done });
   }
   if (a === 'copy-link') {
     const url = location.origin + location.pathname + linkHash(kind, obj);
@@ -134,8 +143,6 @@ export async function runAdminAction(a, { store, router, kind, obj, onDone = nul
     const ca = await import('./concept-actions.js');
     if (a === 'edit') { const { openEditConceptModal } = await import('../views/portfolio.js'); return openEditConceptModal(store, router, obj); }
     if (a === 'move') return ca.moveConcept(store, obj, done);
-    if (a === 'archive') return ca.archiveConcept(store, obj, done);
-    if (a === 'restore') return ca.unarchiveConcept(store, obj, done);
   }
   if (kind === 'work' && a === 'edit') {
     const [{ itemRecord }, { openEditItemModal }] = await Promise.all([import('./item-gear.js'), import('../views/portfolio.js')]);

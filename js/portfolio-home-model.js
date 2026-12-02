@@ -17,8 +17,10 @@ import { healthOfItem } from './health-model.js';
 import { riyadhToday, dayDiff } from './dates.js';
 import { count } from './ar.js';
 import { dueDateOf } from './board-model.js';
+import { lifeOf } from './lifecycle-model.js';
 
-const live = (a) => (a || []).filter(r => r && r.is_active !== false && !r.archived_at);
+/* v6.64: الحيّ بالمصفاة الموحّدة (lifecycle-model.isLive): لا المؤرشف بنفسه أو تبعاً لمحفظته أو مجلسه، ولا المحذوف */
+const live = (data, tb) => { const L = lifeOf(data); return (data?.[tb] || []).filter(r => r && r.is_active !== false && L.isLive(tb, r)); };
 const DONE = new Set(['completed', 'done', 'cancelled', 'canceled', 'closed']);
 export const HEALTH_ORDER = { late: 0, at_risk: 1, noplan: 2, on_track: 3 };
 export const EXC_ORDER = { late: 0, at_risk: 1, noplan: 2, stale: 3 };
@@ -36,11 +38,11 @@ export function effectivePf(item, conceptById) {
 
 /* أعمال التنفيذ (مبادرات ومشاريع) في المحفظة، موسومة بجدولها */
 export function membersOf(data, pfId) {
-  const concepts = new Map(live(data.concepts).map(c => [String(c.id), c]));
+  const concepts = new Map(live(data, 'concepts').map(c => [String(c.id), c]));
   const id = String(pfId);
   const out = [];
   for (const tb of ['initiatives', 'projects'])
-    for (const r of live(data[tb])) if (effectivePf(r, concepts) === id) out.push({ ...r, _tb: tb });
+    for (const r of live(data, tb)) if (effectivePf(r, concepts) === id) out.push({ ...r, _tb: tb });
   return { items: out, concepts };
 }
 
@@ -68,7 +70,7 @@ export function reasonOf(kind, { due = null, today, staleFor = 0, decision = nul
 export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 14, dueDays = 14, maxExceptions = 7, healthOf = null } = {}) {
   const data = dataOf(store);
   const id = String(pfId ?? '');
-  const portfolio = live(data.portfolios).find(p => String(p.id) === id) || null;
+  const portfolio = live(data, 'portfolios').find(p => String(p.id) === id) || null;
   const councils = store?.councils || data.councils || store?.full?.councils || [];
   const council = portfolio?.council_id != null ? councils.find(c => String(c.id) === String(portfolio.council_id)) || null : null;
   const hOf = healthOf || ((raw) => healthOfItem(store, raw, today));
@@ -93,7 +95,7 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
     || (a.due || '9999').localeCompare(b.due || '9999') || a.name.localeCompare(b.name, 'ar'));
 
   const active = items.filter(i => !i.done);
-  const health = { late: 0, at_risk: 0, on_track: 0, noplan: 0 };
+  const health = { late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 };   /* v6.64: الموقوف خارج المتأخر */
   for (const i of active) health[i.health] = (health[i.health] || 0) + 1;
 
   /* v6.61: تغطية الخطط بتعريف «كل المحافظ» نفسه (board-model rowsModel): الأعمال غير المكتملة، وما له خطة مربوطة (planner_project_id) */
@@ -127,7 +129,7 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
   /* الأشقاء: محافظ المجلس نفسه بترتيب الأسوأ أولاً (عدد المتأخر) */
   let siblings = [];
   if (portfolio) {
-    const same = live(data.portfolios).filter(p => String(p.council_id ?? '') === String(portfolio.council_id ?? ''));
+    const same = live(data, 'portfolios').filter(p => String(p.council_id ?? '') === String(portfolio.council_id ?? ''));
     siblings = same.map(p => {
       const late = String(p.id) === id ? health.late
         : membersOf(data, p.id).items.filter(r => !DONE.has(String(r.status || '').toLowerCase()) && hOf(r) === 'late').length;

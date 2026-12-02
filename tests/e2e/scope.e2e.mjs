@@ -31,7 +31,7 @@ const day = (d) => new Date(Date.now() + d * 86400000).toISOString().slice(0, 10
 const LATE = (id) => [{ id: 'ph_' + id, item_id: id, name: 'التنفيذ', start_date: day(-60), end_date: day(-10), status: 'in_progress', sort_order: 0 }];
 const SOON = (id) => [{ id: 'ph_' + id, item_id: id, name: 'التسليم', start_date: day(-5), end_date: day(5), status: 'in_progress', sort_order: 0 }];
 const FAR = (id) => [{ id: 'ph_' + id, item_id: id, name: 'البناء', start_date: day(-5), end_date: day(60), status: 'in_progress', sort_order: 0 }];
-const C = (id, name, so, icon = '🏛') => ({ id, name_ar: name, icon, color: '#8B6914', sort_order: so, is_active: true });
+const C = (id, name, so, icon = '🏛') => ({ id, name_ar: name, icon, color: '#8B6914', sort_order: so, is_active: true, status: 'active' });
 const FIXTURE = {
   councils: [
     C('council_manzuma', 'المجلس التنفيذي لمنظومة', 1),

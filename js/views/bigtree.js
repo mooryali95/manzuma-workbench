@@ -30,8 +30,9 @@ let initialized = false;
 const ST = { late: { cls: 'late', t: 'متأخر' }, plan: { cls: 'plan', t: 'بخطة' }, noplan: { cls: 'none', t: 'بلا خطة' } };
 
 export function renderBigTree(root, store, router, params = {}) {
-  const H = store.hierarchy;
   const f = parseScoped(params);
+  store.includeArchived = !!f.arch;   /* v6.64: «يشمل المؤرشف» */
+  const H = store.hierarchy;
   const hb = params.hb || '';
   const fkey = JSON.stringify([f, hb]);
   if (fkey !== lastKey) { closedByUser.clear(); lastKey = fkey; }   /* فلتر جديد: افتح طرق نتائجه */
@@ -90,11 +91,11 @@ export function renderBigTree(root, store, router, params = {}) {
       : `#tasks?node=${encodeURIComponent(n.key)}`;
     return `
     <li role="treeitem" aria-level="${depth + 1}" ${ch.length ? `aria-expanded="${expanded ? 'true' : 'false'}"` : ''}
-        class="bt-node lv-${n.kind}${lit.has(n.key) ? ' lit' : ''}${filtering && matched.includes(n) ? ' hit' : ''}">
+        class="bt-node lv-${n.kind}${lit.has(n.key) ? ' lit' : ''}${filtering && matched.includes(n) ? ' hit' : ''}${n.archived ? ' is-archived-row' : ''}">
       <div class="bt-row">
         ${ch.length ? `<button class="bt-tog" data-tog="${attr(n.key)}" aria-label="${expanded ? 'طيّ' : 'فتح'} ${attr(n.name)}">${expanded ? '▾' : '◂'}</button>` : '<span class="bt-tog bt-leaf" aria-hidden="true">·</span>'}
         <span class="bt-ic" aria-hidden="true">${n.icon && n.level === 'council' ? esc(n.icon) : LEVEL[n.kind]?.icon || ''}</span>
-        <a class="bt-name" href="${attr(href)}">${isItem ? `<small>${LEVEL[n.kind].label}</small>` : ''}${esc(n.kind === 'product' ? productTail(H.nodes.get(n.parentKey)?.name, n.name) : n.name)}</a>${btClient(n, store)}
+        <a class="bt-name" href="${attr(href)}">${isItem ? `<small>${LEVEL[n.kind].label}</small>` : ''}${esc(n.kind === 'product' ? productTail(H.nodes.get(n.parentKey)?.name, n.name) : n.name)}</a>${n.archived ? ' <span class="badge-archived">مؤرشف</span>' : ''}${btClient(n, store)}
         ${n.brandId ? `<button class="bt-brand${hb === String(n.brandId) ? ' on' : ''}" data-hb="${attr(n.brandId)}"
             title="${sp > 1 ? `منتشر في ${sp} مجالس — اضغط لإبراز كل مواضعه` : 'اضغط لإبراز كل مواضع البراند'}">◆ ${esc(brandName(n.brandId))}${sp > 1 ? ` <b>${sp}</b>` : ''}</button>` : ''}
         <span class="bt-meta">
@@ -123,7 +124,7 @@ export function renderBigTree(root, store, router, params = {}) {
         <button class="btn sm" id="bt-close">⊟ طيّ الكل</button>
       </div>
     </section>
-    ${filterBarHtml(store, f, { count: matched.length, total: items.length })}
+    ${filterBarHtml(store, f, { count: matched.length, total: items.length, archived: true })}
     ${hb ? `<div class="bt-hl">إبراز براند <b>◆ ${esc(brandName(hb))}</b>: ${lit.size} مواضع في ${spread.get(hb)?.size || 0} مجالس
       <a class="tk-act" href="#tree?${new URLSearchParams({ mode: 'big', ...serializeFilters(f) })}">إلغاء الإبراز</a></div>` : ''}
     ${filtering && !matched.length ? '<div class="tk-empty">لا عناصر تطابق الفلتر.</div>' : `

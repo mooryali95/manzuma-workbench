@@ -66,6 +66,10 @@
   --idle-bg:   #F1EFE8;
   --success:   #2F7D4F;   /* v6.54: كان يُستعمل بلا تعريف (بقيمة احتياطية) */
   --decision:  #5B4BB8;   /* v6.54: بنفسجي «ينتظر قراراً» — كان مكرراً حرفياً */
+  --status-paused:    #6B6A63;   /* v6.64: «موقوف» — رمادي محايد بتباين ≥5:1 على خلفيته */
+  --status-paused-bg: #ECEAE3;
+  --status-archived:    #5C4715;   /* v6.64: «مؤرشف» */
+  --status-archived-bg: #F1ECDF;
   --on-brand:  #F6F1E3;   /* v6.54: نص فاتح فوق الأخضر */
 
   /* ─── Radii ─── */

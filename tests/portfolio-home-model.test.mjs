@@ -57,7 +57,7 @@ test('العضوية بالمحفظة الفعلية (التجاوز portfolio_o
 
 test('الصحة والمؤشرات الستة', () => {
   const m = portfolioHome(mkStore(), 'pA', opts);
-  assert.deepEqual(m.health, { late: 1, at_risk: 1, on_track: 3, noplan: 1 });
+  assert.deepEqual(m.health, { late: 1, at_risk: 1, on_track: 3, noplan: 1, paused: 0 });
   assert.equal(m.kpis.active, 6);
   assert.equal(m.kpis.late, 1);
   assert.equal(m.kpis.atRisk, 1);
@@ -133,4 +133,15 @@ test('الترشيح والتجميع', () => {
 test('reasonOf', () => {
   assert.equal(reasonOf('noplan', { today: TODAY }), 'بلا خطة مربوطة ولا مراحل');
   assert.equal(reasonOf('late', { today: TODAY }), 'متأخر عن خطته');
+});
+
+test('v6.64: الخط المؤرشف أو الموقوف بالـ status يغيب أو يبقى بالمصفاة الموحّدة (isLive)', () => {
+  const s = mkStore();
+  s.full.concepts.find(c => c.id === 'kD').status = 'archived';
+  s.full.projects.find(p => p.id === 'a4').status = 'paused';
+  const ids = portfolioHome(s, 'pA', opts).items.map(i => i.id).sort();
+  assert.deepEqual(ids, ['a1', 'a2', 'a4', 'a5', 'f1'], 'a3 غاب تبعاً لخطه، والموقوف باقٍ');
+  const s2 = mkStore();
+  s2.full.portfolios.find(p => p.id === 'pB').status = 'archived';
+  assert.deepEqual(portfolioHome(s2, 'pA', opts).items.map(i => i.id).sort(), ['a1', 'a2', 'a3', 'a4', 'a5'], 'f1 خطه في محفظة مؤرشفة');
 });
