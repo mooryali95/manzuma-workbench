@@ -211,7 +211,7 @@ export function mountOutboxUI({ store, adapter, onSynced = null }) {
   /* ─── الأحداث ─── */
   let lastToast = 0;
   adapter.addEventListener('queued', () => {
-    if (Date.now() - lastToast > 3000) { lastToast = Date.now(); toast('حُفظ على هذا الجهاز، وسيُرسَل عند عودة الاتصال', 'info'); }
+    if (Date.now() - lastToast > 3000) { lastToast = Date.now(); toast('حُفظ على هذا الجهاز، وسيُرسَل عند عودة الاتصال', 'info', 2800, { key: 'conn' }); }
   });
   adapter.addEventListener('conflict', (e) => openConflictDialog(e.detail));
   adapter.addEventListener('decision-synced', (e) => {

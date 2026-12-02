@@ -63,7 +63,7 @@ import { mountOutboxUI } from './components/outbox-ui.js';
 import { count as countAr } from './ar.js';
 import { autoSnapshot, persistStorage, stampAr, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
-import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
+import { toast, toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
 import { openForm } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
 import { setHubAccess } from './components/hub-tabs.js';
@@ -774,7 +774,7 @@ function watchNetwork(adapter, { conn = true } = {}) {
   window.addEventListener('offline', () => {
     wasOffline = true;
     if (conn) setConn('error', 'غير متصل بالإنترنت');
-    toastWarn('انقطع الاتصال. تعديلاتك تُحفظ على هذا الجهاز وتُرسل عند عودته');
+    toast('انقطع الاتصال. تعديلاتك تُحفظ على هذا الجهاز وتُرسل عند عودته', 'warning', 2800, { key: 'conn' });
   });
   window.addEventListener('online', async () => {
     const queued = adapter?.pendingCount || 0;
@@ -785,7 +785,7 @@ function watchNetwork(adapter, { conn = true } = {}) {
       if (queued) await adapter.replay({ force: true }).catch(e => console.warn('outbox replay:', e?.message || e));
       await store?.reload(); router?.refresh();
       if (conn) setConn('ok', 'متصل');
-      toastSuccess(queued ? 'عاد الاتصال وأُرسلت تعديلاتك المحفوظة' : 'عاد الاتصال وحُدّثت البيانات');
+      toast(queued ? 'عاد الاتصال وأُرسلت تعديلاتك المحفوظة' : 'عاد الاتصال وحُدّثت البيانات', 'success', 2800, { key: 'conn' });
     } catch { if (conn) setConn('error', 'تعذّر التحديث'); }
   });
   /* العودة للتبويب: محاولة إرسال ما بقي */
