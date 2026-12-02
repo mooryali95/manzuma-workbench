@@ -112,7 +112,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
   const draw = () => {
     el.innerHTML = `
       <div class="mt-bar">
-        <span class="mt-brand" dir="ltr">MI</span>
+        <span class="mt-brand" dir="ltr"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg>MI</span>
         <span class="mt-title">${escapeText(title)}</span>
         <span class="mt-pos tnum">${i + 1} / ${slides.length}</span>
         <button class="btn sm" data-x aria-label="خروج من وضع الاجتماع">✕ خروج</button>
