@@ -284,6 +284,8 @@ async function sh(page) {
     await gotoHash(page, '#admin?tab=' + t);
     const ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(ov <= 0, `#admin?tab=${t} بلا تمرير أفقي`, `${ov}px`);
+    const rowOv = await page.$$eval('#app-root .adm-row', rs => rs.filter(r => r.scrollWidth > r.clientWidth + 1).length);
+    check(rowOv === 0, `#admin?tab=${t} صفوف لا تفيض عن عرضها`, `${rowOv} صف`);
   }
   await gotoHash(page, '#workbench');
   check(await page.locator('.wb-mtabs').isVisible(), 'الورشة بتبويبين على الجوال');

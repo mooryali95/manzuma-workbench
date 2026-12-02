@@ -122,6 +122,12 @@
   display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--s-2);
   padding: 6px 8px; border-radius: var(--r-sm); background: var(--paper);
 }
+/* مواضع ثابتة: إخفاء مقبض الترتيب أو مربع التحديد لا يزيح الاسم إلى عمود غير قابل للانكماش */
+.adm-row > .order-slot { grid-column: 1; }
+.adm-row > .adm-ck { grid-column: 2; }
+.adm-row > .adm-main { grid-column: 3; }
+.adm-row > .adm-kids { grid-column: 4; }
+.adm-row > .adm-gear { grid-column: -2 / -1; }
 .adm-row:hover { background: var(--softest); }
 .adm-row.is-sel { background: var(--gold-bg); box-shadow: inset -3px 0 0 var(--accent); }
 [dir="ltr"] .adm-row.is-sel { box-shadow: inset 3px 0 0 var(--accent); }
