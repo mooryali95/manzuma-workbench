@@ -198,9 +198,35 @@ export function roleIn(user, cid) {
 }
 const clip = (s, n) => { const x = String(s || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
 
-export function eventsFor(user, snap, now = Date.now(), { decideRoles = DECIDE_ROLES } = {}) {
+/* v6.69: دورة الحياة (v6.64) — life = lifeOf({councils, portfolios, concepts}) من lifecycle-model تمرّره push-send
+   (الوحدة بلا استيراد). المؤرشف والمحذوف (بالوراثة أيضاً) خارج كل الإشعارات، والموقوف خارج تذكيرات التأخر. */
+const ITEM_TB = 'projects';
+function itemLife(snap, life) {
+  const { I } = indexSnap(snap);
+  const memo = new Map();
+  const st = (id, depth = 0) => {
+    const k = String(id);
+    if (memo.has(k)) return memo.get(k);
+    const it = I.get(k);
+    let r = it ? 'active' : 'gone';
+    if (it && (it.is_active === false || it.deleted_at)) r = 'gone';
+    else if (it && life) r = !life.isLive(ITEM_TB, it) ? 'gone' : life.isPaused(ITEM_TB, it) ? 'paused' : 'active';
+    if (r !== 'gone' && it?.parent_item_id != null && depth < 12) {
+      const up = st(it.parent_item_id, depth + 1);
+      if (up === 'gone' && I.has(String(it.parent_item_id))) r = 'gone';
+      else if (up === 'paused') r = 'paused';
+    }
+    memo.set(k, r);
+    return r;
+  };
+  return { live: (id) => st(id) !== 'gone', paused: (id) => st(id) === 'paused' };
+}
+
+export function eventsFor(user, snap, now = Date.now(), { decideRoles = DECIDE_ROLES, life = null } = {}) {
   const out = [];
   if (!user?.id || !snap) return out;
+  const L = itemLife(snap, life);
+  const deadCouncil = (cid) => cid != null && (snap.councils || []).some(c => String(c.id) === String(cid) && (c.deleted_at || (life && !life.isLive('councils', c))));
   const day = riyadhDayISO(now);
   const t0 = dayStart(now);
   const { P } = indexSnap(snap);
@@ -211,7 +237,7 @@ export function eventsFor(user, snap, now = Date.now(), { decideRoles = DECIDE_R
   /* القرار المنتظر */
   for (const it of snap.items || []) {
     const q = String(it.orbit_decision || '').trim();
-    if (!q || it.is_active === false) continue;
+    if (!q || !L.live(it.id)) continue;
     const pl = placeOf(it.id, snap);
     if (!pl.councilId || !canDecide(pl.councilId)) continue;
     push({ type: 'decision_pending', key: dedupeKey('decision_pending', it.id, day, hashStr(q)), councilId: pl.councilId, portfolioId: pl.portfolioId,
@@ -223,9 +249,10 @@ export function eventsFor(user, snap, now = Date.now(), { decideRoles = DECIDE_R
   for (const d of snap.decisions || []) {
     if (!d.action || d.action_done_at || d.voided_at || superseded.has(String(d.id))) continue;
     if (!d.action_owner_id || String(d.action_owner_id) !== String(user.id)) continue;
+    if (d.item_id != null && !L.live(d.item_id)) continue;
     const pl = d.item_id != null ? placeOf(d.item_id, snap) : { councilId: null, portfolioId: null };
     const cid = d.council_id || pl.councilId;
-    if (!roleIn(user, cid)) continue;
+    if (!roleIn(user, cid) || deadCouncil(cid)) continue;
     const base = { councilId: cid, portfolioId: pl.portfolioId, itemId: d.item_id != null ? String(d.item_id) : null, title: clip(d.action, 100), decisionId: String(d.id) };
     const at = Date.parse(d.decided_at || d.created_at || d.updated_at || '');
     const assignedKey = dedupeKey('action_assigned', d.id, day, String(d.action_owner_id));
@@ -244,7 +271,7 @@ export function eventsFor(user, snap, now = Date.now(), { decideRoles = DECIDE_R
   /* المهام الحرجة المتأخرة: لمن يحسم في مجلس العنصر */
   const plans = new Map((snap.plans || []).filter(p => p && !p.is_deleted).map(p => [String(p.id), p]));
   for (const it of snap.items || []) {
-    if (!it.planner_project_id || it.is_active === false) continue;
+    if (!it.planner_project_id || !L.live(it.id) || L.paused(it.id)) continue;
     const plan = plans.get(String(it.planner_project_id));
     if (!plan) continue;
     const pl = placeOf(it.id, snap);

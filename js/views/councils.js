@@ -55,7 +55,8 @@ function councilStats(store, council) {
   const risks = [];
   for (const it of items) {
     const ph = phasesBy.get(String(it.id)) || [];
-    if (!ph.length) continue;
+    /* v6.69 (PMO-3): الموقوف لا يُعدّ في التأخر والتعثّر والمخاطر (كالمدار) */
+    if (!ph.length || store.life?.isPaused?.(it._tb, it)) continue;
     const prog = progressOf(it, ctx).pct;
     const late = ph.filter(p => p.status !== 'completed' && p.end_date && p.end_date < t).length;
     overdue += late;
@@ -65,7 +66,8 @@ function councilStats(store, council) {
   }
   /* v6.7: ما ينتظر المجلس في اجتماعه */
   const pending = items.filter(i => (i._tb === 'projects' || i._tb === 'initiatives') && String(i.orbit_decision || '').trim()).length;
-  const fu = followUp(s.decisions || [], null);
+  /* v6.69 (PMO-4): تكليفات الأعمال الحية فقط، كالمدار والموجز */
+  const fu = followUp(s.decisions || [], items.map(i => i.id));
   const pfs = (s.portfolios || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
   const pfCount = (pf) => (s.concepts || []).filter(c => String(c.portfolio_id) === String(pf.id) && c.is_active !== false).length;
   return {

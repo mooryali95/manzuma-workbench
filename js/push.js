@@ -8,6 +8,10 @@ import { normalizePrefs } from './push-model.js';
 
 const KEY_CACHE = 'mi_push_pk';
 const LOCAL_PREFS = 'mi_push_prefs';
+/* v6.69 (SEC-1): صاحب اشتراك هذا المتصفح، كي لا يرث مستخدم تالٍ إشعارات سابقه */
+const OWNER_KEY = 'mi_push_owner';
+const setOwner = (uid) => { try { uid ? localStorage.setItem(OWNER_KEY, String(uid)) : localStorage.removeItem(OWNER_KEY); } catch { /* لا شيء */ } };
+const getOwner = () => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
 
 export const functionUrl = () => APP.push?.functionUrl || `${SUPABASE.url}/functions/v1/push-send`;
 
@@ -49,7 +53,7 @@ export async function currentSubscription() {
   return reg ? reg.pushManager.getSubscription() : null;
 }
 
-export async function subscribe(client) {
+export async function subscribe(client, userId = null) {
   if (!isSupported()) throw new Error('هذا المتصفح لا يدعم الإشعارات');
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') throw new Error(perm === 'denied' ? 'الإشعارات محجوبة لهذا الموقع من إعدادات المتصفح' : 'لم يُمنح الإذن');
@@ -63,6 +67,7 @@ export async function subscribe(client) {
     p_endpoint: j.endpoint, p_p256dh: j.keys?.p256dh, p_auth: j.keys?.auth, p_ua: (navigator.userAgent || '').slice(0, 300)
   });
   if (error) throw new Error('تعذّر حفظ الاشتراك: ' + error.message);
+  setOwner(userId);
   return sub;
 }
 
@@ -70,8 +75,20 @@ export async function subscribe(client) {
 export async function unsubscribe(client) {
   const sub = await currentSubscription().catch(() => null);
   if (!sub) return false;
-  if (client) await client.rpc('wb_push_unsubscribe', { p_endpoint: sub.endpoint }).catch(() => {});
+  if (client) await Promise.resolve(client.rpc('wb_push_unsubscribe', { p_endpoint: sub.endpoint })).catch(() => {});
   await sub.unsubscribe().catch(() => {});
+  setOwner(null);
+  return true;
+}
+
+/* v6.69 (SEC-1): بعد الدخول — اشتراك متصفح لمستخدم آخر (أو مجهول الصاحب) يُلغى محلياً؛
+   صفّه على الخادم يسقط بعدها (404/410 عند أول إرسال). لا يُعاد ربطه بالمستخدم الجديد دون اختياره. */
+export async function reconcileOwner(userId) {
+  if (!isSupported() || !userId) return false;
+  const sub = await currentSubscription().catch(() => null);
+  if (!sub || getOwner() === String(userId)) return false;
+  await sub.unsubscribe().catch(() => {});
+  setOwner(null);
   return true;
 }
 

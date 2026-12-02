@@ -9,7 +9,7 @@
 
 import { scopeModel, getPinned, togglePin, getRecent, pushRecent } from '../scope-model.js';
 import { clearScope } from '../filters.js';   /* v6.61 */
-import { count } from '../ar.js';
+import { count, verb } from '../ar.js';
 import { icon } from '../icons.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { HEALTH_LABEL } from '../health-model.js';
@@ -65,7 +65,7 @@ function render() {
   if (!q) {
     out.push(`<li class="ss-row ss-all" role="option" id="ss-o-${i++}" aria-selected="false" data-act="all">
       <span class="ss-ic" aria-hidden="true">${icon('board')}</span>
-      <span class="ss-name">كل المحافظ <small>${esc([count(m.allPortfolios.councils, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']), count(m.allPortfolios.count, 'portfolio') + (m.allPortfolios.paused ? ` (${m.allPortfolios.paused} موقوفة)` : ''), count(m.allPortfolios.works, ['عمل', 'عملان', 'أعمال', 'عملاً'])].join(' · '))}</small></span>
+      <span class="ss-name">كل المحافظ <small>${esc([count(m.allPortfolios.councils, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']), count(m.allPortfolios.count, 'portfolio') + (m.allPortfolios.paused ? ` (منها ${count(m.allPortfolios.paused, 'portfolio')} ${verb(m.allPortfolios.paused, ['موقوفة', 'موقوفتان', 'موقوفة'])})` : ''), count(m.allPortfolios.works, ['عمل', 'عملان', 'أعمال', 'عملاً'])].join(' · '))}</small></span>
       ${m.allPortfolios.late ? `<span class="ss-late">${m.allPortfolios.late}</span><small class="ss-sum">${esc(lateLabel(m.allPortfolios.late))}</small>` : ''}
       <span class="ss-go" aria-hidden="true">←</span></li>`);
     if (m.dataWarnings.length) {

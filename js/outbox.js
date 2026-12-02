@@ -10,6 +10,7 @@
  */
 
 import { bySeq, same, coalesce, detectConflict, classifyError, errorText, nextDelay, isBlocked, block } from './outbox-model.js';
+const J = (x) => JSON.stringify(x ?? null);
 
 const DB = 'manzuma-outbox', STORE = 'q';
 const CHANNEL = 'mw-outbox', LOCK = 'mw-outbox-replay', LEASE = 'mw-outbox-lease';
@@ -263,13 +264,16 @@ export async function runReplay({ outbox, remote, userId = null, refreshAuth = n
       }
     }
     if (r?.ok) {
+      /* v6.69 (T4): سجل التغييرات المرافق لكتابة طوبرت دون اتصال يُكتب بعد وصولها */
+      const sent = new Set();
+      for (const a of e.audits || []) { sent.add(J(a)); try { await remote.logAudit?.(a); } catch { /* السجل لا يوقف الإعادة */ } }
       /* دُمج تعديل جديد في المدخل أثناء إرساله (تبويب أو معاملة أخرى): يبقى الفرق مدخلاً «بانتظار» */
       await outbox.refresh();
       const cur = outbox.get(e.id);
       const diff = cur && (e.op === 'create' || e.op === 'update')
         ? Object.keys(cur.payload || {}).filter(k => !same(cur.payload[k], (e.payload || {})[k])) : [];
       if (diff.length) {
-        await outbox.put({ ...cur, op: 'update', status: 'pending', attempts: 0, nextAt: 0,
+        await outbox.put({ ...cur, op: 'update', status: 'pending', attempts: 0, nextAt: 0, audits: (cur.audits || []).filter(a => !sent.has(J(a))),
           payload: Object.fromEntries(diff.map(k => [k, cur.payload[k]])),
           base: { updated_at: r.row?.updated_at ?? null, fields: Object.fromEntries(diff.map(k => [k, r.row && k in r.row ? r.row[k] ?? null : (e.payload || {})[k] ?? null])) } });
         res.applied++;

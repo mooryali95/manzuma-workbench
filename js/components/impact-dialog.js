@@ -15,7 +15,7 @@ import { escapeText as esc } from '../utils.js';
 import { impactOf, impactSummary, runsImmediately, alternativesFor, moveTargets, deleteSteps,
   findObject, KIND_LABEL, authOf, OWNER_ONLY_DELETE, OWNER_REASON, tableOf } from '../admin-model.js';
 import { ownStatus } from '../lifecycle-model.js';
-import { count } from '../ar.js';
+import { count, verb } from '../ar.js';
 
 /* «3 محافظ» لا «3 محفظة»: المعدود بصيغته الصحيحة */
 const many = (n, kind) => count(n, kind, { zero: false });
@@ -98,7 +98,7 @@ async function setState(store, kind, objs, action) {
   for (const b of batches) await store.restoreArchived(b, kind);
   for (const r of rows.filter(r => !r.archived_batch)) await store.restoreArchived(r, kind);
   const n = Math.max(before.length, rows.length);
-  toastUndo(`${VERB.restore} ${label}${n > rows.length ? ` مع ${n - rows.length} أُرشفت معه` : ''}`, async () => {
+  toastUndo(`${VERB.restore} ${label}${n > rows.length ? ` مع ${count(n - rows.length, 'item')} ${verb(n - rows.length, ['أُرشف معه', 'أُرشفا معه', 'أُرشفت معه'])}` : ''}`, async () => {
     if (!before.length) return store.archive(kind, ids);
     const by = new Map();
     for (const x of before) { const k = x.tb + '|' + x.batch; if (!by.has(k)) by.set(k, { tb: x.tb, batch: x.batch, ids: [] }); by.get(k).ids.push(x.id); }

@@ -166,9 +166,9 @@ const orderMove = (kind, dir) => ({
     if (!w.ok) return w;
     const sib = orderSiblings(store, kind, obj);
     const e = edgeOf(sib.keys, sib.key);
-    if (e.index < 0 || sib.keys.length < 2) return no('لا إخوة للترتيب');
-    if (dir === 'up' && e.first) return no('الأول');
-    if (dir === 'down' && e.last) return no('الأخير');
+    if (e.index < 0 || sib.keys.length < 2) return no('لا عناصر أخرى في مستواه لترتيبها');
+    if (dir === 'up' && e.first) return no('هو الأول في ترتيبه');
+    if (dir === 'down' && e.last) return no('هو الأخير في ترتيبه');
     return OK;
   } });
 const order = (kind) => [orderMove(kind, 'up'), orderMove(kind, 'down')];

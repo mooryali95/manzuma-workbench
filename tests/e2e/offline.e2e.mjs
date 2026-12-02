@@ -248,7 +248,7 @@ async function s6(page, ctx) {
   await page.keyboard.press('Escape');
   await page.evaluate(() => document.querySelectorAll('[data-close]').forEach(b => b.click()));
   await gotoHash(page, '#item?id=i1&tab=decisions');
-  await sens('إبطال القرار', '[data-void]:not([hidden])', 'إلغاء القرار يحتاج اتصالاً');
+  await sens('إبطال القرار', '[data-void]:not([hidden])', 'إبطال القرار يحتاج اتصالاً');
   /* حارس المتجر: الحذف النهائي دون اتصال يُرفض */
   await ctx.setOffline(true); await page.waitForTimeout(200);
   const err = await page.evaluate(() => window.__mw.store.purgeTrash(window.__mw.store.trash()).then(() => 'ok', e => e.code));

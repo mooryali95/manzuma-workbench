@@ -310,3 +310,37 @@ test('التمييز والصفة بعد 11 فأكثر، والفعل يتبع �
   assert.equal(M.groupEvents(due)[0].body, '12 تكليفاً مستحقاً أو متأخراً');
   assert.equal(M.countAr(3, 'item'), '3 عناصر');
 });
+
+/* v6.69: دورة الحياة في الإشعارات (PMO-1/PMO-2/PM-1/T1/SEC-2) */
+import { lifeOf } from '../js/lifecycle-model.js';
+const withLife = (mut) => { const s = snap(); mut(s); return { s, life: lifeOf({ councils: s.councils, portfolios: s.portfolios, concepts: s.concepts }) }; };
+test('v6.69: محفظة مؤرشفة لا تُطلق قراراً ولا مهمة حرجة ولا تكليفاً', () => {
+  const { s, life } = withLife(x => { x.portfolios[0].status = 'archived'; });
+  const evs = M.eventsFor(editor, s, NOW, { life });
+  assert.deepEqual(evs.filter(e => e.itemId === 'i1' || e.itemId === 'i2' || e.itemId === 'i4'), []);
+  const base = M.eventsFor(editor, snap(), NOW, { life: lifeOf({}) });
+  assert.ok(base.some(e => e.type === 'decision_pending'), 'بلا أرشفة يبقى الإشعار');
+});
+test('v6.69: عنصر مؤرشف مباشرة، أو خط في المحذوفات', () => {
+  let { s, life } = withLife(x => { x.items[0].status = 'archived'; });
+  assert.equal(M.eventsFor(editor, s, NOW, { life }).filter(e => e.itemId === 'i1').length, 0);
+  ({ s, life } = withLife(x => { x.concepts[0].status = 'archived'; }));
+  assert.equal(M.eventsFor(editor, s, NOW, { life }).filter(e => e.itemId === 'i2').length, 0);
+});
+test('v6.69: الموقوف خارج تذكير المهام الحرجة المتأخرة', () => {
+  const { s, life } = withLife(x => { x.portfolios[0].status = 'paused'; });
+  const evs = M.eventsFor(editor, s, NOW, { life });
+  assert.equal(evs.filter(e => e.type === 'task_critical_late').length, 0);
+  assert.ok(evs.some(e => e.type === 'decision_pending'), 'القرار المنتظر يصل الموقوف');
+});
+test('v6.69: تكليف في مجلس محذوف (دُمج) لا يُشعَر', () => {
+  const s = snap(); s.councils = [{ id: 'c1', deleted_at: '2026-12-01' }];
+  s.items = s.items.filter(i => i.id !== 'i1'); s.decisions.forEach(d => { d.item_id = null; });
+  assert.equal(M.eventsFor(editor, s, NOW).filter(e => e.type.startsWith('action')).length, 0);
+});
+test('v6.69: push-send تقرأ أعمدة دورة الحياة وتمرّر life', () => {
+  const src = read('supabase/functions/push-send/index.ts');
+  assert.match(src, /status,archived_at,deleted_at/);
+  assert.match(src, /wb_councils/);
+  assert.match(src, /planSends\([^)]*\{ life \}\)/);
+});

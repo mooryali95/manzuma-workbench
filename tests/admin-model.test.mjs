@@ -178,9 +178,9 @@ import { orderSiblings } from '../js/admin-model.js';
 test('v6.65: أعلى/أسفل معطّلان عند الطرفين بسببهما', () => {
   const s = { councils: [{ id: 'a', name_ar: 'أ', sort_order: 10 }, { id: 'b', name_ar: 'ب', sort_order: 20 }, { id: 'c', name_ar: 'ج', sort_order: 30 }] };
   const items = (id) => Object.fromEntries(actionsFor(s, 'council', findObject(s, 'council', id)).flatMap(g => g.items).map(i => [i.id, i]));
-  assert.equal(items('a').up.ok, false); assert.equal(items('a').up.reason, 'الأول');
+  assert.equal(items('a').up.ok, false); assert.equal(items('a').up.reason, 'هو الأول في ترتيبه');
   assert.equal(items('a').down.ok, true);
-  assert.equal(items('c').down.reason, 'الأخير');
+  assert.equal(items('c').down.reason, 'هو الأخير في ترتيبه');
   assert.ok(items('b').up.ok && items('b').down.ok);
   for (const k of ['council', 'portfolio', 'line', 'brand', 'formation', 'member'])
     assert.ok(['up', 'down'].every(id => ADMIN_ACTIONS[k].some(a => a.id === id && a.group === 'edit')), k);
@@ -196,6 +196,6 @@ test('v6.65: عضو التشكيل بمفتاحه المركّب', () => {
   assert.equal(sib.table, 'formation_members');
   assert.deepEqual(sib.keys, ['f|y', 'f|x']);
   const acts = actionsFor(s, 'member', m).flatMap(g => g.items);
-  assert.equal(acts.find(a => a.id === 'down').reason, 'الأخير');
+  assert.equal(acts.find(a => a.id === 'down').reason, 'هو الأخير في ترتيبه');
   assert.ok(acts.find(a => a.id === 'remove-member').ok);
 });
