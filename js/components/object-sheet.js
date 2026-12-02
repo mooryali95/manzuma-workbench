@@ -67,7 +67,7 @@ export function openObjectSheet({ store, router, kind, id, anchor = null, auth =
       ${groups.map((g, gi) => `${gi ? '<div class="os-sep" role="separator"></div>' : ''}
         <div class="os-group os-g-${g.group}" role="group">
           ${g.items.map(a => `<button type="button" role="menuitem" class="os-item${g.group === 'danger' ? ' danger' : ''}"
-              data-a="${esc(a.id)}" ${a.ok ? '' : 'aria-disabled="true"'}>
+              data-a="${esc(a.id)}"${a.id === 'merge' ? ' data-needs-online="merge"' : ''} ${a.ok ? '' : 'aria-disabled="true"'}>
               <span class="os-ic" aria-hidden="true">${esc(a.icon || '')}</span>
               <span class="os-lbl">${esc(a.label)}</span>
               ${a.ok ? '' : `<span class="os-why">${esc(a.reason)}</span>`}

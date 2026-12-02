@@ -56,6 +56,11 @@ import { deriveScope, isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COU
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
 import { pushRecent, getPinned } from './scope-model.js';   /* v6.60 */
 import { openGuide } from './components/guide.js';
+import { Outbox } from './outbox.js';
+import { OutboxAdapter } from './data/outbox-adapter.js';
+import { remoteSim } from './data/remote-sim.js';
+import { mountOutboxUI } from './components/outbox-ui.js';
+import { count as countAr } from './ar.js';
 import { autoSnapshot, persistStorage, stampAr, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
 import { toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
@@ -67,6 +72,7 @@ import { mountPlanBell } from './components/plan-bell.js';
 let store = null;
 let router = null;
 let auth = null;
+let outbox = null;   /* «الكتابة دون اتصال»: طابور التعديلات */
 
 /* v6.56: مسار البداية: landingRoute(auth) من today-model، و APP.default_view احتياطاً */
 function startRoute() {
@@ -480,7 +486,10 @@ function renderShellHeader(rootHeader) {
 
   /* تسجيل الخروج */
   rootHeader.querySelector('#btn-signout')?.addEventListener('click', async () => {
-    await clearSnapshot();   /* v6.32: لا تبقى بيانات على الجهاز بعد الخروج */
+    /* تعديلات لم تُرسل تُفقد بالخروج: تأكيد صريح */
+    const n = outbox?.count() || 0;
+    if (n && !window.confirm(`لديك ${countAr(n, 'edit')} لم تُرسل وستُفقد. أتريد الخروج؟`)) return;
+    await wipeLocalData();
     await auth.signOut();
     location.reload();
   });
@@ -758,21 +767,45 @@ function showFatal(appRoot, title, desc) {
   appRoot.querySelector('#btn-retry').addEventListener('click', () => location.reload());
 }
 
-/* v6.7: انقطاع الشبكة يظهر فوراً، والعودة تُحدّث البيانات */
-function watchNetwork() {
-  let wasOffline = false;
+/* v6.7: انقطاع الشبكة يظهر فوراً، والعودة تُحدّث البيانات.
+   «الكتابة دون اتصال»: التعديلات تُحفظ في الطابور، وعند العودة يُعاد الطابور أولاً ثم تُقرأ البيانات */
+function watchNetwork(adapter, { conn = true } = {}) {
+  let wasOffline = !navigator.onLine;
   window.addEventListener('offline', () => {
     wasOffline = true;
-    setConn('error', 'غير متصل بالإنترنت');
-    toastWarn('انقطع الاتصال. التعديلات لن تُحفظ حتى يعود');
+    if (conn) setConn('error', 'غير متصل بالإنترنت');
+    toastWarn('انقطع الاتصال. تعديلاتك تُحفظ على هذا الجهاز وتُرسل عند عودته');
   });
   window.addEventListener('online', async () => {
-    if (!wasOffline) return;
+    const queued = adapter?.pendingCount || 0;
+    if (!wasOffline && !queued) return;
     wasOffline = false;
-    setConn('loading', 'إعادة الاتصال…');
-    try { await store?.reload(); router?.refresh(); setConn('ok', 'متصل'); toastSuccess('عاد الاتصال وحُدّثت البيانات'); }
-    catch { setConn('error', 'تعذّر التحديث'); }
+    if (conn) setConn('loading', 'إعادة الاتصال…');
+    try {
+      if (queued) await adapter.replay({ force: true }).catch(e => console.warn('outbox replay:', e?.message || e));
+      await store?.reload(); router?.refresh();
+      if (conn) setConn('ok', 'متصل');
+      toastSuccess(queued ? 'عاد الاتصال وأُرسلت تعديلاتك المحفوظة' : 'عاد الاتصال وحُدّثت البيانات');
+    } catch { if (conn) setConn('error', 'تعذّر التحديث'); }
   });
+  /* العودة للتبويب: محاولة إرسال ما بقي */
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && navigator.onLine && adapter?.pendingCount) adapter.replay({ force: true }).catch(() => {});
+  });
+}
+
+/* الخروج (من الزر أو من تبويب آخر أو بانتهاء الجلسة): لا يبقى على الجهاز طابور ولا لقطة */
+async function wipeLocalData() {
+  try { await outbox?.clearAll(); } catch (e) { console.warn('outbox clear:', e?.message || e); }
+  try { await clearSnapshot(); } catch (e) { console.warn('snapshot clear:', e?.message || e); }   /* v6.32 */
+}
+
+/* «الكتابة دون اتصال»: يغلّف المحوّل بالطابور (المحلي عبر خادم محاكى قابل للانقطاع للاختبار) */
+async function wrapOutbox(remote, userId, refreshAuth = null) {
+  outbox = new Outbox();
+  /* بلا مستخدم معروف (Supabase): لا طابور — الكتابة مباشرة فقط */
+  if (userId) await outbox.open(userId);
+  return new OutboxAdapter(remote, outbox, { userId: userId || null, refreshAuth });
 }
 
 /* v6.10: شارة «مهامي» = ما التُقط ولم يُؤكَّد بعد (الموجز) */
@@ -804,7 +837,8 @@ async function tryOffline(appRoot, userId, reason = '') {
 
 async function offlineBoot(appRoot, snap, reason = '') {
   auth = new OfflineAuth(snap);
-  store = new Store(new SnapshotAdapter(snap));
+  const oa = await wrapOutbox(new SnapshotAdapter(snap), snap.user?.id);
+  store = new Store(oa);
   setLiveCouncils(() => (store?.full?.councils ? store.councils.map(c => c.id) : []));
   store.attachAuth(auth);
   syncRoleAttr();
@@ -816,19 +850,23 @@ async function offlineBoot(appRoot, snap, reason = '') {
   store.planData = new Map(snap.planData || []);
   router.init(appRoot);
   initCommandPalette(store, router);
-  setConn('error', 'دون اتصال · للقراءة');
+  mountOutboxUI({ store, adapter: oa, onSynced: () => router?.refresh() });
+  watchNetwork(oa, { conn: false });
+  const canEdit = auth.canWrite;
+  setConn('error', canEdit ? 'دون اتصال · تعديلاتك تُحفظ محلياً' : 'دون اتصال · للقراءة');
   const foot = document.querySelector('.shell-footer');
   if (foot) foot.innerHTML = `<span class="pb-label">${escape(APP.name_ar)}</span><span class="pb-name">الإصدار ${escape(APP.version)}</span>`;
   const bar = document.createElement('div');
   bar.className = 'offline-bar';
   bar.setAttribute('role', 'status');
   const serverDown = navigator.onLine;   /* الشبكة سليمة: العطل في التحميل من الخادم لا في الاتصال */
-  if (serverDown) setConn('error', 'تعذّر التحميل · للقراءة');
+  if (serverDown) setConn('error', canEdit ? 'تعذّر التحميل · تعديلاتك تُحفظ محلياً' : 'تعذّر التحميل · للقراءة');
+  const editNote = canEdit ? 'تعديلاتك تُحفظ محلياً وتُرسل عند عودة الاتصال' : 'التعديل متوقف حتى يعود الاتصال';
   bar.innerHTML = serverDown
-    ? `<b>تعذّر التحميل من الخادم</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}${stampAr(snap.at) ? ` (${escape(stampAr(snap.at))})` : ''}. التعديل متوقف، ونعيد المحاولة تلقائياً.
+    ? `<b>تعذّر التحميل من الخادم</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}${stampAr(snap.at) ? ` (${escape(stampAr(snap.at))})` : ''}. ${escape(editNote)}، ونعيد المحاولة تلقائياً.
        ${reason ? `<code class="offline-reason" dir="ltr">${escape(String(reason).slice(0, 240))}</code>` : ''}
        <button class="btn sm" type="button">⟳ أعد المحاولة</button>`
-    : `<b>دون اتصال</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}${stampAr(snap.at) ? ` (${escape(stampAr(snap.at))})` : ''}. التعديل متوقف حتى يعود الاتصال.
+    : `<b>دون اتصال — ${canEdit ? 'تعديلاتك تُحفظ محلياً' : 'للقراءة'}</b> تعرض نسخة محفوظة على هذا الجهاز من ${escape(ageAr(snap.at))}${stampAr(snap.at) ? ` (${escape(stampAr(snap.at))})` : ''}. ${escape(editNote)}.
        <button class="btn sm" type="button">⟳ أعد المحاولة</button>`;
   bar.querySelector('button').addEventListener('click', () => location.reload());
   document.querySelector('.shell')?.prepend(bar);
@@ -966,14 +1004,20 @@ async function boot() {
     /* v6.18: تذكير بمفتاح المرور (بعد رابط الدعوة يظهر ولو أُجّل سابقاً) */
     setTimeout(() => maybeNudgePasskey(auth, { force: authLink?.kind === 'link' }), 1500);
     /* خروج من تبويب آخر → عودة لشاشة الدخول */
-    auth.onChange((event) => { if (event === 'SIGNED_OUT') location.reload(); });
+    auth.onChange(async (event) => { if (event === 'SIGNED_OUT') { await wipeLocalData(); location.reload(); } });
   }
 
   /* v6.7: التذييل كان «Powered by» بلا اسم؛ صار يعرض الإصدار */
   const foot = document.querySelector('.shell-footer');
   if (foot) foot.innerHTML = `<span class="pb-label">${escape(APP.name_ar)}</span><span class="pb-name">الإصدار ${escape(APP.version)}</span>`;
-  if (BACKEND === 'supabase') watchNetwork();
+  /* «الكتابة دون اتصال»: الطابور حول المحوّل في الوضعين */
+  const userId = auth?.user?.id || (BACKEND === 'local' ? 'local' : null);
+  adapter = await wrapOutbox(BACKEND === 'local' ? remoteSim(adapter) : adapter, userId,
+    auth ? async () => { const { data, error } = await auth.client.auth.refreshSession(); return !error && data?.session?.user?.id === userId; } : null);
+  watchNetwork(adapter, { conn: BACKEND === 'supabase' });
   store = new Store(adapter);
+  if (BACKEND === 'local') window.__mw = { store, outbox, adapter,
+    get replayLog() { try { return JSON.parse(localStorage.getItem('mw-remote-log') || '[]'); } catch { return []; } } };
   setLiveCouncils(() => (store?.full?.councils ? store.councils.map(c => c.id) : []));
   if (auth) store.attachAuth(auth);
   syncRoleAttr();
@@ -993,6 +1037,9 @@ async function boot() {
       </div>
       <div class="sk sk-block"></div>
     </div>`;
+
+  /* ما بقي في الطابور يُرسل قبل التحميل (الترتيب محفوظ)، وما لم يُرسل يُسقط على البيانات */
+  if (outbox.count() && navigator.onLine) { try { await adapter.replay({ force: true }); } catch (e) { console.warn('outbox replay:', e?.message || e); } }
 
   try {
     try { await store.boot(); }
@@ -1027,6 +1074,7 @@ async function boot() {
   /* Initial route */
   router.init(appRoot);
   initCommandPalette(store, router);
+  mountOutboxUI({ store, adapter, onSynced: () => router?.refresh() });
 
   /* v6.32: نسخة للقراءة دون اتصال. v6.43.1: تُحفظ بعد كل تغيير، وعند مغادرة التبويب، وكل 5 دقائق */
   if (BACKEND === 'supabase' && auth?.user) {

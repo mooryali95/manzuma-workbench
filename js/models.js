@@ -9,7 +9,9 @@ import { phasesPct } from './progress-model.js';
 let _seq = 0;
 export function uid(prefix='id') {
   _seq = (_seq + 1) % 100000;
-  return `${prefix}_${Date.now().toString(36)}${_seq.toString(36).padStart(3,'0')}`;
+  /* لاحقة عشوائية: آمن بين التبويبات والأجهزة (السجل المنشأ دون اتصال يحمل معرّفه من العميل) */
+  const rnd = Math.floor(Math.random() * 36 ** 4).toString(36).padStart(4, '0');
+  return `${prefix}_${Date.now().toString(36)}${_seq.toString(36).padStart(3,'0')}${rnd}`;
 }
 
 /* ─── Formation kind detection ──────────────────────────────────── */

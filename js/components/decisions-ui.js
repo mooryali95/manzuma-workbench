@@ -128,13 +128,14 @@ export function historyHtml(list, canWrite, limit = 6) {
       ${d.question ? `<p class="dc-hist-q">${escapeText(d.question)}</p>` : ''}
       ${off ? `<p class="dc-hist-q" style="color:var(--ink-3)">${escapeText(st.label)}</p>` : ''}
       ${d.action && st.state !== 'voided' ? actionLine(d, canWrite) : ''}
-      ${canWrite && st.state !== 'voided' ? `<button class="btn sm" type="button" data-void="${escapeAttr(d.id)}" hidden>إبطال</button>` : ''}
+      ${canWrite && st.state !== 'voided' ? `<button class="btn sm" type="button" data-void="${escapeAttr(d.id)}" data-needs-online="void" hidden>إبطال</button>` : ''}
     </li>`; }).join('')}</ol>
     ${list.length > limit ? `<p class="ob-none">و${list.length - limit} قرارات أقدم.</p>` : ''}`;
 }
 
 /* v6.62 (NG-02): إبطال القرار (للمالك وحده؛ القاعدة تفرض ذلك عبر wb_void_decision) */
 async function voidDecision(store, id, reason) {
+  store.assertOnline?.('void');   /* «الكتابة دون اتصال»: الإبطال لا يُطابَر */
   const rpc = store.adapter?.client?.rpc?.bind(store.adapter.client);
   let row;
   if (rpc) {

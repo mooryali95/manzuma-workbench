@@ -143,7 +143,7 @@ function trashPanel(panel, store, canWrite, again, go) {
           <select data-ret ${canWrite ? '' : 'disabled'} aria-label="مدة الاحتفاظ بالمحذوفات">
             ${RETENTION_OPTIONS.map(d => `<option value="${d}"${d === days ? ' selected' : ''}>${esc(count(d, 'day'))}</option>`).join('')}
           </select></label>
-        ${canWrite && isOwner && trash.length ? '<button class="btn ghost danger sm" type="button" data-tr="empty">إفراغ المحذوفات…</button>' : ''}
+        ${canWrite && isOwner && trash.length ? '<button class="btn ghost danger sm" type="button" data-tr="empty" data-needs-online="purge">إفراغ المحذوفات…</button>' : ''}
       </div>
     </div>
     ${kinds.length > 1 ? `<div class="tr-kinds" role="group" aria-label="تصفية بالنوع">
@@ -173,7 +173,7 @@ function trashPanel(panel, store, canWrite, again, go) {
           </div>
           ${canWrite ? `<div class="tr-acts">
             <button class="btn primary sm" type="button" data-tr="restore" data-k="${attr(t._tb + ':' + t.id)}">↺ استعادة${mates ? ` (${mates + 1})` : ''}</button>
-            ${isOwner ? `<button class="btn ghost danger sm" type="button" data-tr="purge" data-k="${attr(t._tb + ':' + t.id)}" aria-label="حذف «${attr(nameOf(t))}» نهائياً">حذف نهائي</button>` : ''}
+            ${isOwner ? `<button class="btn ghost danger sm" type="button" data-tr="purge" data-needs-online="purge" data-k="${attr(t._tb + ':' + t.id)}" aria-label="حذف «${attr(nameOf(t))}» نهائياً">حذف نهائي</button>` : ''}
           </div>` : ''}
         </article>`;
       }).join('')}</div>`}`;

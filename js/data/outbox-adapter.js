@@ -1,0 +1,238 @@
+/**
+ * outbox-adapter.js
+ * «الكتابة دون اتصال»: غلاف حول المحوّل الحقيقي (remote).
+ *  • القراءة تمر كما هي.
+ *  • الكتابة القابلة للطابور: متصلٌ والطابور فارغ ← مباشرة؛ وإلا (أو عند خطأ شبكة) تُحفظ في الطابور
+ *    ويُعاد سجل اصطناعي يطبّقه المتجر تفاؤلياً.
+ *  • الأفعال الحساسة (الحذف النهائي، الدمج، الصلاحيات، الإعدادات…) تُرفض دون اتصال (OFFLINE_SENSITIVE).
+ *  • replay() يعيد الطابور بالترتيب تحت قفل التبويب الواحد.
+ */
+
+import { makeEntry, baseOf, classifyError, defaultsFor, applyToState, SENSITIVE_METHODS, offlineError } from '../outbox-model.js';
+import { Outbox, runReplay, withReplayLock } from '../outbox.js';
+
+const nav = () => (typeof navigator !== 'undefined' ? navigator : { onLine: true });
+
+export class OutboxAdapter extends EventTarget {
+  constructor(remote, outbox = new Outbox({ memory: true }), { userId = null, refreshAuth = null } = {}) {
+    super();
+    this.remote = remote;
+    this.outbox = outbox;
+    this.userId = userId;
+    this.refreshAuth = refreshAuth;
+    this.netDown = false;
+    this.store = null;
+    this._timer = null;
+    this._running = null;
+    this.isOutbox = true;
+    /* كل ما لم يُعرَّف هنا يُمرَّر إلى remote؛ والحساس منه يُرفض دون اتصال */
+    return new Proxy(this, {
+      get(t, p, r) {
+        if (p in t) { const own = Reflect.get(t, p); return typeof own === 'function' ? own.bind(t) : own; }
+        const v = t.remote?.[p];
+        if (typeof v !== 'function') return v;
+        const kind = SENSITIVE_METHODS[p];
+        if (kind) return (...a) => { if (!t.online) throw offlineError(kind); return t._direct(() => v.apply(t.remote, a)); };
+        return v.bind(t.remote);
+      },
+      has(t, p) { return p in t || (t.remote != null && p in t.remote); }
+    });
+  }
+
+  attachStore(store) { this.store = store; }
+  get online() { return nav().onLine !== false && !this.netDown; }
+  setNetDown(v) {
+    if (this.netDown === !!v) return;
+    this.netDown = !!v;
+    this.dispatchEvent(new CustomEvent('net', { detail: { online: this.online } }));
+  }
+  get pendingCount() { return this.outbox.count(); }
+  get entries() { return this.outbox.list(); }
+
+  async init() { return this.remote.init ? this.remote.init() : true; }
+  async loadAll() { return this.remote.loadAll(); }
+
+  /* بعد كل تحميل: إسقاط ما في الطابور على البيانات كي لا تختفي التعديلات المحلية */
+  reapply(full) {
+    for (const e of this.outbox.list()) { try { applyToState(full, e); } catch (err) { console.warn('outbox reapply:', err?.message); } }
+    return full;
+  }
+
+  _row(table, id) {
+    const full = this.store?.full;
+    if (!full) return null;
+    const tbs = ['products', 'initiatives', 'projects'].includes(table) ? [table, 'products', 'initiatives', 'projects'] : [table];
+    for (const t of tbs) { const r = (full[t] || []).find(x => String(x.id) === String(id)); if (r) return r; }
+    return null;
+  }
+  _ctx() {
+    return { userId: this.userId, councilId: this.store?.councilId ?? null };
+  }
+
+  async _direct(fn) {
+    try { const r = await fn(); this.setNetDown(false); return r; }
+    catch (e) { if (classifyError(e, null, nav().onLine !== false) === 'network') this.setNetDown(true); throw e; }
+  }
+
+  /* هل يجب أن تمر هذه الكتابة بالطابور (حفظ الترتيب)؟ */
+  _mustQueue(table, key) {
+    if (!this.userId) return false;   /* بلا مستخدم معروف لا طابور (لا تُرسل كتابات بهوية غير مؤكدة) */
+    if (!this.online) return true;
+    return this.outbox.list().some(e => e.status === 'pending' || e.status === 'inflight' || (e.table === table && e.key === String(key)));
+  }
+
+  async _write(desc, direct, synth) {
+    if (!this._mustQueue(desc.table, desc.key)) {
+      try { const r = await direct(); this.setNetDown(false); return r; }
+      catch (e) {
+        if (classifyError(e, desc.op, nav().onLine !== false) !== 'network') throw e;
+        this.setNetDown(true);
+        if (!this.userId) throw e;
+      }
+    }
+    const entry = makeEntry({ ...this._ctx(), ...desc });
+    await this.outbox.enqueue(entry);
+    this.dispatchEvent(new CustomEvent('queued', { detail: entry }));
+    this.schedule(500);
+    return typeof synth === 'function' ? synth() : synth;
+  }
+
+  /* ─── الكتابات القابلة للطابور ─── */
+  create(table, record) {
+    return this._write({ op: 'create', table, key: record.id, payload: record, summary: summaryOf('create', table, record) },
+      () => this.remote.create(table, record), () => ({ ...defaultsFor(table), ...record }));
+  }
+  update(table, id, patch) {
+    const row = this._row(table, id);
+    return this._write({ op: 'update', table, key: id, payload: patch, base: baseOf(row, patch), summary: summaryOf('update', table, { ...row, ...patch }, patch) },
+      () => this.remote.update(table, id, patch), () => ({ ...(row || { id }), ...patch }));
+  }
+  remove(table, id) {
+    const row = this._row(table, id);
+    return this._write({ op: 'remove', table, key: id, base: row ? { updated_at: row.updated_at ?? null, fields: {} } : null, summary: summaryOf('remove', table, row) },
+      () => this.remote.remove(table, id), true);
+  }
+  upsertOrder(table, rows = []) {
+    return this._write({ op: 'reorder', table, key: '*', payload: { rows }, summary: `إعادة ترتيب (${rows.length})` },
+      () => this.remote.upsertOrder(table, rows), rows.length);
+  }
+  addMember(formation_id, individual_id, sort_order = 0) {
+    return this._write({ op: 'member_add', table: 'formation_members', key: `${formation_id}|${individual_id}`, payload: { formation_id, individual_id, sort_order }, summary: 'إضافة عضو إلى تشكيل' },
+      () => this.remote.addMember(formation_id, individual_id, sort_order), true);
+  }
+  removeMember(formation_id, individual_id) {
+    return this._write({ op: 'member_remove', table: 'formation_members', key: `${formation_id}|${individual_id}`, payload: { formation_id, individual_id }, summary: 'إزالة عضو من تشكيل' },
+      () => this.remote.removeMember(formation_id, individual_id), true);
+  }
+  addFormationEntity(formation_id, entity_id, sort_order = 0) {
+    return this._write({ op: 'fent_add', table: 'formation_entities', key: `${formation_id}|${entity_id}`, payload: { formation_id, entity_id, sort_order }, summary: 'ربط جهة بتشكيل' },
+      () => this.remote.addFormationEntity(formation_id, entity_id, sort_order), true);
+  }
+  removeFormationEntity(formation_id, entity_id) {
+    return this._write({ op: 'fent_remove', table: 'formation_entities', key: `${formation_id}|${entity_id}`, payload: { formation_id, entity_id }, summary: 'فك جهة من تشكيل' },
+      () => this.remote.removeFormationEntity(formation_id, entity_id), true);
+  }
+  /* القرار البسيط (بلا تصحيح ولا مسؤول مرتبط) يُطابَر؛ غيره عبر نداء القاعدة ويحتاج اتصالاً (في المتجر) */
+  recordDecision(tb, itemId, input) {
+    const item = this._row(tb, itemId);
+    const now = new Date().toISOString();
+    const row = {
+      id: 'dc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), item_id: String(itemId),
+      council_id: item?.council_id || this.store?.councilId || null, question: item?.orbit_decision || null,
+      outcome: String(input.outcome || '').trim(), action: (input.action || '').trim() || null,
+      action_owner: (input.owner || '').trim() || null, action_due: input.due || null, action_done_at: null,
+      decided_by: null, decided_at: now, updated_at: now, _pending: true
+    };
+    return this._write({ op: 'decision', table: 'decisions', key: row.id, payload: { tb, itemId: String(itemId), input, row }, summary: `قرار: ${row.outcome.slice(0, 60)}` },
+      () => this.remote.recordDecision(tb, itemId, input), row);
+  }
+
+  /* ─── الإعادة ─── */
+  schedule(ms) {
+    clearTimeout(this._timer);
+    this._timer = setTimeout(() => { this.replay().catch(e => console.warn('outbox replay:', e?.message || e)); }, Math.max(0, ms));
+    this._timer?.unref?.();   /* node (الاختبارات): لا يُبقي العملية حية */
+  }
+
+  async replay({ force = false } = {}) {
+    if (this._running) return this._running;
+    if (!this.outbox.count()) return { applied: 0, conflicts: [] };
+    if (nav().onLine === false) return { applied: 0, conflicts: [], network: true };
+    const synced = [];
+    this._running = (async () => {
+      /* القراءة داخل القفل: ما أرسله تبويب آخر للتو لا يُعاد */
+      const res = await withReplayLock(async () => { await this.outbox.refresh(); return runReplay({
+        outbox: this.outbox, remote: this.remote, userId: this.userId,
+        refreshAuth: this.refreshAuth, online: () => nav().onLine !== false, force,
+        onApplied: (e, row) => { if (e.op === 'decision') synced.push({ entry: e, row }); }
+      }); });
+      /* تبويب آخر يعيد الآن: نحاول بعد قليل كي لا يبقى ما أضفناه أثناء تمريرته معلّقاً */
+      if (!res) { this.schedule(2000); return { applied: 0, conflicts: [], locked: true }; }
+      /* القرار المتخذ دون اتصال يُسجَّل على الخادم بوقت الإرسال: نُعلم بالوقتين */
+      for (const d of synced) this.dispatchEvent(new CustomEvent('decision-synced', { detail: { at: d.entry.ts, serverAt: d.row?.decided_at || null, outcome: d.entry.payload?.row?.outcome || '' } }));
+      this.setNetDown(res.network);
+      if (res.applied) this.outbox.broadcast('applied', { n: res.applied });
+      for (const c of res.conflicts) this.dispatchEvent(new CustomEvent('conflict', { detail: c }));
+      if (res.auth) this.dispatchEvent(new CustomEvent('auth', { detail: res }));
+      if (res.applied || res.conflicts.length || res.failed) this.dispatchEvent(new CustomEvent('replayed', { detail: res }));
+      if (res.nextAt) this.schedule(res.nextAt - Date.now());
+      return res;
+    })();
+    try { return await this._running; } finally { this._running = null; }
+  }
+
+  async retry(id) {
+    const e = this.outbox.get(id);
+    if (!e) return;
+    await this.outbox.put({ ...e, status: 'pending', attempts: 0, nextAt: 0, lastError: null, conflict: null, uncertain: false });
+    return this.replay({ force: true });
+  }
+  async discard(id) { await this.outbox.delete(id); }
+
+  /* التعارض: «احتفظ بنسختي» يعيد بناء الأساس على نسخة الخادم ثم يرسل */
+  async keepMine(id) {
+    const e = this.outbox.get(id);
+    if (!e) return;
+    const server = e.conflict?.server || {};
+    const fields = Object.fromEntries(Object.keys(e.payload || {}).map(k => [k, server[k] ?? null]));
+    await this.outbox.put({ ...e, status: 'pending', attempts: 0, nextAt: 0, conflict: null, lastError: null,
+      base: { updated_at: server.updated_at ?? null, fields } });
+    return this.replay({ force: true });
+  }
+  /* «خذ نسختهم»: يُسقط المدخل ويعيد الصف كما على الخادم */
+  async takeTheirs(id) {
+    const e = this.outbox.get(id);
+    if (!e) return null;
+    await this.outbox.delete(id);
+    return e.conflict?.server || null;
+  }
+}
+
+const TABLE_AR = {
+  concepts: 'خط', products: 'منتج', initiatives: 'مبادرة', projects: 'مشروع', portfolios: 'محفظة', councils: 'مجلس',
+  formations: 'تشكيل', individuals: 'فرد', entities: 'جهة', brands: 'براند', tasks: 'مهمة', project_phases: 'مرحلة',
+  decisions: 'قرار', formation_members: 'عضوية', formation_entities: 'ربط جهة'
+};
+export const tableAr = (t) => TABLE_AR[t] || t;
+
+/* أسماء الحقول بالعربية لحوار التعارض؛ غير المعروف يظهر بين قوسين */
+const FIELD_AR = {
+  name: 'الاسم', name_ar: 'الاسم', name_en: 'الاسم (English)', title: 'العنوان', description: 'الوصف', notes: 'الملاحظات',
+  status: 'الحالة', stage: 'المرحلة', progress: 'نسبة الإنجاز', priority: 'الأولوية', sort_order: 'الترتيب',
+  start_date: 'تاريخ البدء', end_date: 'تاريخ الانتهاء', due_date: 'تاريخ الاستحقاق', due: 'الاستحقاق',
+  owner: 'المسؤول', owner_name: 'المسؤول', is_active: 'نشط', deleted_at: 'الحذف', updated_at: 'آخر تحديث',
+  council_id: 'المجلس', portfolio_id: 'المحفظة', portfolio_override_id: 'المحفظة', parent_id: 'الأصل', brand_id: 'البراند',
+  entity_type: 'النوع', sector: 'القطاع', kind: 'النوع', budget: 'الميزانية', color: 'اللون',
+  orbit_stage: 'محطة المدار', orbit_decision: 'سؤال القرار', outcome: 'القرار', action: 'الإجراء',
+  action_owner: 'مسؤول الإجراء', action_due: 'موعد الإجراء', action_done_at: 'إنجاز الإجراء',
+  email: 'البريد', phone: 'الهاتف', role: 'الدور'
+};
+export const fieldAr = (f) => FIELD_AR[f] || `(${f})`;
+function summaryOf(op, table, row, patch = null) {
+  const name = row?.name_ar || row?.name || row?.title || row?.outcome || '';
+  const what = tableAr(table);
+  if (op === 'create') return `إضافة ${what}${name ? ` «${name}»` : ''}`;
+  if (op === 'remove') return `حذف ${what}${name ? ` «${name}»` : ''}`;
+  if (patch && 'deleted_at' in patch) return `${patch.deleted_at ? 'حذف' : 'استعادة'} ${what}${name ? ` «${name}»` : ''}`;
+  return `تعديل ${what}${name ? ` «${name}»` : ''}`;
+}

@@ -36,18 +36,25 @@ test('العمر بالعربية', () => {
   assert.equal(ageAr(NOW - 26 * 3600000, NOW), 'قبل يوم');
 });
 
-test('دون اتصال: لا كتابة ولا اقتراح، والقراءة من اللقطة', async () => {
+test('دون اتصال: الكتابة تتبع دور اللقطة (تُطابَر)، ولا اقتراح، والقراءة من اللقطة', async () => {
   const s = snapshotFrom(store, auth, NOW);
   const a = new OfflineAuth(s);
-  assert.equal(a.canWrite, false);
-  assert.equal(a.canWriteIn('c1'), false);
+  assert.equal(a.canWrite, true, 'المحرر يكتب دون اتصال');
+  assert.equal(a.canWriteIn('c1'), true);
+  for (const role of ['viewer', 'contributor']) {
+    const v = new OfflineAuth({ ...s, role });
+    assert.equal(v.canWrite, false, role);
+    assert.equal(v.canWriteIn('c1'), false, role);
+  }
+  assert.equal(new OfflineAuth({ ...s, role: 'owner' }).canWrite, true);
+  assert.equal(new OfflineAuth({ ...s, councilRows: [{ council_id: 'c1', role: 'viewer' }] }).canWriteIn('c1'), false, 'دور المجلس يحدّ الكتابة');
   assert.equal(a.canPropose, false);
   assert.equal(a.isOwner, false);
   assert.equal(a.canRead, true);
   const ad = new SnapshotAdapter(s);
   assert.deepEqual((await ad.loadAll()).concepts, [{ id: 'c' }]);
   assert.equal((await ad.getPlans(['P', 'Q'])).size, 1);
-  await assert.rejects(() => ad.update('concepts', 'c', {}), /غير متصل/);
+  await assert.rejects(() => ad.update('concepts', 'c', {}), (e) => e.name === 'TypeError' && /غير متصل/.test(e.message), 'خطأ شبكة يُطابَر');
 });
 
 test('عامل الخدمة: الإصدار يطابق التطبيق، والقائمة تطابق ملفات js وcss', () => {
