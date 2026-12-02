@@ -281,7 +281,7 @@ function renderShellHeader(rootHeader) {
   if (!authed) {
     rootHeader.innerHTML = `
       <div class="lhs">
-        <h1 class="h1 brand" dir="ltr">${escape(APP.brand)}</h1>
+        <h1 class="h1 brand" dir="ltr"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span>${escape(APP.brand)}</span></h1>
         <p class="sub">الإصدار ${APP.version}</p>
       </div>
       <div class="rhs">
@@ -324,7 +324,7 @@ function renderShellHeader(rootHeader) {
 
   rootHeader.innerHTML = `
     <div class="lhs">
-      <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس">${escape(APP.brand)}</a></h1>
+      <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span>${escape(APP.brand)}</span></a></h1>
       <p class="sub brand-sub">
         <button type="button" class="council-chip scope-chip" id="app-title" aria-haspopup="dialog" aria-expanded="false"></button>
         <span class="ver">الإصدار ${APP.version}</span>

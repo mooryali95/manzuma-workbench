@@ -191,6 +191,13 @@ body{
 /* v6.7: هوية «MI» وشريحة المجلس الحالي */
 .app-header .h1.brand{ font-size:30px; font-weight:800; letter-spacing:.06em; line-height:1; margin:0 0 6px; }
 .app-header .h1.brand a{ color:var(--ink-1); text-decoration:none; }
+/* علامة المعين (Milestone Impact): ذهبية على الفاتح، وتتبع لون النص في المواضع الأحادية */
+.app-header .h1.brand, .app-header .h1.brand a{ display:inline-flex; align-items:center; gap:10px; }
+.brand-mark{ width:.8em; height:.8em; flex:none; overflow:visible; fill:var(--mark-gold); transition:transform .25s ease; }
+@media (prefers-reduced-motion: reduce){ .brand-mark{ transition:none; } .app-header .h1.brand a:hover .brand-mark{ transform:none; } }
+.app-header .h1.brand a:hover .brand-mark{ transform:rotate(90deg); }
+.mt-brand{ display:inline-flex; align-items:center; gap:8px; }
+.mt-brand .brand-mark{ fill:currentColor; }
 .app-header .h1.brand a:hover{ color:var(--gold-icon); }
 .brand-sub{ display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin:0; }
 .council-chip{ font-size:var(--fs-md); font-weight:700; color:var(--ink-1); text-decoration:none;
