@@ -4,7 +4,8 @@
  * وعند انقطاع الشبكة تُفتح المنصة منها للقراءة فقط مع شريط يذكر عمرها.
  *
  * • النسخة لمستخدم واحد: تُمسح عند تسجيل الخروج، ولا تُفتح لمستخدم آخر.
- * • لا كتابة دون اتصال: OfflineAuth يمنعها، وSnapshotAdapter يرفضها برسالة واضحة.
+ * • الكتابة دون اتصال: OfflineAuth يسمح بها للمالك والمحرر، وSnapshotAdapter يرمي خطأ شبكة
+ *   فيحفظها OutboxAdapter في الطابور (outbox.js) وتُرسل عند عودة الاتصال.
  * • الدوال النقية (snapshotFrom، snapshotUsable، ageAr) مختبرة في tests/offline.test.mjs.
  */
 
@@ -113,7 +114,7 @@ export async function clearSnapshot() {
 
 /* ─── المصادقة والبيانات دون اتصال ─── */
 
-/* الدور والصفحات كما كانت، والكتابة والاقتراح موقوفان، وأدوات المالك مخفية */
+/* الدور والصفحات كما كانت؛ الكتابة للمالك والمحرر (تُطابَر)، والاقتراح موقوف، وأدوات المالك مخفية */
 export class OfflineAuth extends AuthManager {
   constructor(snap) {
     super(null);
@@ -123,16 +124,22 @@ export class OfflineAuth extends AuthManager {
     this.councilRows = snap.councilRows || [];
     this.offline = true;
   }
-  get canWrite()   { return false; }
+  get canWrite()   { return this.role === 'owner' || this.role === 'editor'; }
   get canPropose() { return false; }
   get isOwner()    { return false; }
-  canWriteIn()     { return false; }
+  canWriteIn(councilId) {
+    if (!this.canWrite) return false;
+    if (this.role === 'owner' || !this.councilRows.length) return true;
+    const r = this.councilRows.find(x => String(x.council_id) === String(councilId));
+    return !r || !r.role || r.role === 'owner' || r.role === 'editor';
+  }
   canProposeIn()   { return false; }
   async signOut()  { await clearSnapshot(); this.user = null; this.role = null; }
   onChange()       { /* لا أحداث دون اتصال */ }
 }
 
-const OFF = () => { throw new Error('غير متصل: التعديل متوقف حتى يعود الاتصال'); };
+/* خطأ من صنف الشبكة: OutboxAdapter يحفظ الكتابة في الطابور بدل رفضها */
+const OFF = () => { throw Object.assign(new TypeError('Failed to fetch — غير متصل: يُحفظ التعديل حتى يعود الاتصال'), { status: 0 }); };
 export class SnapshotAdapter extends DataAdapter {
   constructor(snap) {
     super();
@@ -148,6 +155,13 @@ export class SnapshotAdapter extends DataAdapter {
   async create() { OFF(); }
   async update() { OFF(); }
   async remove() { OFF(); }
+  async upsertOrder() { OFF(); }
+  async addMember() { OFF(); }
+  async removeMember() { OFF(); }
+  async addFormationEntity() { OFF(); }
+  async removeFormationEntity() { OFF(); }
+  async recordDecision() { OFF(); }
+  async fetchRow() { OFF(); }
   async logAudit() { return null; }
   async saveBaseline() { OFF(); }
 }

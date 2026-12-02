@@ -99,9 +99,21 @@ export class LocalAdapter extends DataAdapter {
   async create(table, record) {
     const s = readStore();
     if (!s[table]) s[table] = [];
+    /* مرآة الخادم: الصف المنشأ يحمل updated_at (أساس فحص التعارض دون اتصال) */
+    record = { ...record, updated_at: record.updated_at || new Date().toISOString() };
     s[table].push(record);
     writeStore(s);
     return record;
+  }
+
+  /* «الكتابة دون اتصال»: نسخة الخادم من صف واحد لفحص التعارض قبل الإعادة */
+  async fetchRow(table, id) {
+    const s = readStore();
+    for (const t of ['products','initiatives','projects'].includes(table) ? [table, 'products', 'initiatives', 'projects'] : [table]) {
+      const r = (s[t] || []).find(x => String(x.id) === String(id));
+      if (r) return r;
+    }
+    return null;
   }
 
   async update(table, id, patch) {
@@ -191,6 +203,14 @@ export class LocalAdapter extends DataAdapter {
     item.orbit_decision = null; item.orbit_decision_at = null;
     writeStore(s);
     return row;
+  }
+
+  /* «الكتابة دون اتصال»: هل وصل القرار؟ (إعادة دون تكرار) */
+  async findDecision(itemId, outcome, sinceIso) {
+    const s = readStore();
+    const o = String(outcome || '').trim();
+    return (s.decisions || []).filter(d => String(d.item_id) === String(itemId) && d.outcome === o && d.decided_at >= sinceIso)
+      .sort((a, b) => String(a.decided_at).localeCompare(String(b.decided_at)))[0] || null;
   }
 
   async logAudit(entry) {

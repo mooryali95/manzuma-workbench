@@ -1191,3 +1191,60 @@ a.tools-item{ display:block; text-decoration:none; color:inherit; }
 .cmdk-row.cmdk-danger.on, .cmdk-row.cmdk-danger:hover{ background:rgba(163,52,31,.08); }
 .mx-rowline{ display:inline-flex; align-items:center; gap:6px; }
 .mx-li-acts{ display:inline-flex; align-items:center; gap:8px; }
+
+/* ─── «الكتابة دون اتصال»: الشارة والقائمة وحوار التعارض والأفعال الحساسة ─── */
+.outbox-badge{
+  display:inline-flex; align-items:center; gap:var(--s-1);
+  font:inherit; font-size:12px; font-weight:700; line-height:1.2;
+  padding:var(--s-1) var(--s-2); border-radius:var(--r-pill);
+  border:1px solid var(--warn); background:var(--warn-bg); color:var(--warn-ink);
+  cursor:pointer; white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis;
+}
+.outbox-badge[hidden]{ display:none; }
+.outbox-badge[data-state="warn"]{ border-color:var(--danger); background:var(--danger-bg); color:var(--danger); }
+.outbox-badge:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+/* فوق شريط التنقل السفلي (z-modal − 2) وتحت نافذة التأكيد (z-modal) */
+.oq-backdrop{ position:fixed; inset:0; background:var(--scrim); z-index:calc(var(--z-modal) - 1); }
+.oq-sheet{
+  position:fixed; z-index:calc(var(--z-modal) - 1); inset-inline:0; margin-inline:auto; top:10vh;
+  width:min(560px, calc(100vw - 2 * var(--s-4))); max-height:80vh; overflow:auto;
+  background:var(--paper); color:var(--ink-1); border:1px solid var(--line-strong);
+  border-radius:var(--r-xl); box-shadow:var(--shadow-xl); padding:var(--s-4); box-sizing:border-box;
+}
+.oq-head{ display:flex; align-items:center; justify-content:space-between; gap:var(--s-2); margin-bottom:var(--s-2); }
+.oq-note{ color:var(--ink-3); font-size:13px; margin:0 0 var(--s-3); }
+.oq-list{ list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:var(--s-2); }
+.oq-row{ display:flex; gap:var(--s-2); align-items:flex-start; justify-content:space-between; flex-wrap:wrap;
+  border:1px solid var(--line); border-radius:var(--s-2); padding:var(--s-2) var(--s-3); background:var(--softest); }
+.oq-row[data-status="failed"], .oq-row[data-status="conflict"], .oq-row[data-status="auth"]{ border-color:var(--danger); background:var(--danger-bg); }
+.oq-main{ display:flex; flex-direction:column; gap:2px; min-width:0; flex:1 1 220px; }
+.oq-sum{ overflow-wrap:anywhere; }
+.oq-meta, .oq-st{ font-size:12px; color:var(--ink-3); overflow-wrap:anywhere; }
+.oq-row[data-status="failed"] .oq-st, .oq-row[data-status="conflict"] .oq-st{ color:var(--danger); }
+.oq-acts, .oq-cf-acts{ display:flex; gap:var(--s-1); flex-wrap:wrap; }
+.oq-cf-acts{ margin-top:var(--s-3); }
+.oq-empty{ color:var(--ink-3); }
+.oq-table{ display:flex; flex-direction:column; border:1px solid var(--line); border-radius:var(--s-2); overflow:hidden; }
+.oq-tr{ display:grid; grid-template-columns:minmax(70px, .7fr) 1fr 1fr; gap:var(--s-2); padding:var(--s-2); border-top:1px solid var(--line); }
+.oq-tr:first-child{ border-top:0; }
+.oq-th{ background:var(--soft); font-weight:700; font-size:12px; }
+.oq-tr > span{ min-width:0; overflow-wrap:anywhere; }
+.oq-f{ font-size:12px; color:var(--ink-2); }
+.oq-mine, .oq-theirs{ color:var(--ink-1); }
+.oq-base{ display:block; color:var(--ink-3); font-size:11px; }
+.offline-reason-note{ display:block; font-size:11px; font-weight:400; color:var(--warn-ink); margin-top:2px; }
+.os-item .offline-reason-note{ flex-basis:100%; }
+.oq-b-short{ display:none; }
+@media (max-width:760px){
+  /* الجوال: الرأس لا يلتف، فالشارة مختصرة (العدد) والنص الكامل في aria-label */
+  .outbox-badge .oq-b-full{ display:none; }
+  .outbox-badge .oq-b-short{ display:inline; }
+}
+@media (max-width:480px){
+  .oq-sheet{ top:auto; bottom:0; width:100vw; max-height:88vh; border-radius:var(--r-xl) var(--r-xl) 0 0; padding:var(--s-3); }
+  .oq-acts, .oq-cf-acts{ width:100%; flex-direction:column; }
+  .oq-acts .btn, .oq-cf-acts .btn{ width:100%; }
+  .oq-tr{ grid-template-columns:1fr 1fr; }
+  .oq-tr .oq-f{ grid-column:1 / -1; }
+  .oq-th .oq-f, .oq-th > span:first-child{ grid-column:1 / -1; }
+}

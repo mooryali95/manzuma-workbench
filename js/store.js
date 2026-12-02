@@ -17,6 +17,7 @@ import { sortRows, nextOrder } from './order-model.js';   /* v6.65 */
 import { APP } from '../config.js';
 import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
+import { SENSITIVE_REASON, offlineError } from './outbox-model.js';
 import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
 import { count } from './ar.js';
@@ -58,7 +59,19 @@ export class Store {
     this.auth = null;            /* v4.4: AuthManager (null = local mode) */
     this._idx = null;            /* v6.0: فهارس بحث O(1) تُبنى كسولاً وتُبطل مع كل emit */
     this._rtPending = false;     /* v6.0: تحديث حي مؤجّل أثناء إخفاء التبويب */
+    adapter?.attachStore?.(this);   /* «الكتابة دون اتصال»: المحوّل يقرأ الصف قبل التعديل (أساس التعارض) */
   }
+
+  /* ─── «الكتابة دون اتصال» ───
+     online: الشبكة وحال المحوّل معاً. الأفعال الحساسة ترفض دون اتصال بسبب مقروء. */
+  get online() {
+    if (this.adapter && 'online' in this.adapter && typeof this.adapter.online === 'boolean') return this.adapter.online;
+    return typeof navigator === 'undefined' || navigator.onLine !== false;
+  }
+  offlineReason(kind) { return SENSITIVE_REASON[kind] || SENSITIVE_REASON.other; }
+  assertOnline(kind = 'other') { if (!this.online) throw offlineError(kind); }
+  get pendingWrites() { return this.adapter?.pendingCount ?? 0; }
+  _reapply() { if (this.adapter?.reapply && this.full) this.adapter.reapply(this.full); }
 
   /* ─── Indexes (v6.0) ─────────────────────────────────────────
      المحددات كانت تمسح المصفوفات خطياً لكل استدعاء (O(n×m) في الشجرة).
@@ -118,6 +131,7 @@ export class Store {
      معلّق بدل تطبيقها. يرمي PROPOSAL_SUBMITTED ليعرض UI رسالة مناسبة. */
   async _maybePropose(op, table, recordOrId, patch, summary) {
     if (!this.isProposer) return false;
+    this.assertOnline('propose');
     /* الاسم المنطقي → الجدول الفعلي + entity_type للعناصر */
     const ITEM_KIND = { products:'منتج', initiatives:'مبادرة', projects:'مشروع' };
     const dbTable = ITEM_KIND[table] ? 'wb_items'
@@ -150,6 +164,7 @@ export class Store {
   async boot() {
     const raw = await this.adapter.loadAll();
     this.full = migrate(raw);
+    this._reapply();
     try { this.councilId = localStorage.getItem(COUNCIL_KEY) || DEFAULT_COUNCIL; } catch {}
     if (!this.councils.some(c => c.id === this.councilId)) this.councilId = this.councils[0]?.id || DEFAULT_COUNCIL;
     this._project();
@@ -171,6 +186,7 @@ export class Store {
   async reload() {
     const raw = await this.adapter.loadAll();
     this.full = migrate(raw);
+    this._reapply();   /* ما في الطابور يبقى ظاهراً بعد إعادة القراءة */
     this.emit();
     return this.state;
   }
@@ -341,6 +357,9 @@ export class Store {
     this.markLocalWrite();
     /* v6.62 (G-06): المسؤول المرتبط بمستخدم والتصحيح يُرسلان في نداء القاعدة نفسه (معاملة واحدة) */
     let row;
+    /* التصحيح والمسؤول المرتبط بمستخدم: نداء القاعدة الذري، لا يُطابَر */
+    if (input.supersedes) this.assertOnline('void');
+    else if (input.owner_id && this.adapter.client?.rpc) this.assertOnline('decision');
     if ((input.owner_id || input.supersedes) && this.adapter.client?.rpc) {
       const { data, error } = await this.adapter.client.rpc('wb_record_decision', {
         p_item: String(item.id), p_outcome: input.outcome,
@@ -405,6 +424,7 @@ export class Store {
   async setFlat(on) {
     if (this.auth && !this.auth.isOwner) throw new Error('تفعيل التسطيح للمالك وحده');
     if (!this.flatAvailable) throw new Error('طبّق ترحيل v6_56_flat_portfolio.sql أولاً');
+    this.assertOnline('settings');
     const v = !!on;
     if (this.adapter.setSetting) await this.adapter.setSetting('flat_portfolio', v);
     (this.full.settings ||= {}).flat_portfolio = v;
@@ -674,6 +694,8 @@ export class Store {
 
   /* ─── Actions: create / update / remove ─────────────────────── */
   async actCreate(table, record, summary) {
+    /* معرّف من العميل دائماً: الإنشاء دون اتصال يُعاد بالمعرّف نفسه (آمن التكرار) */
+    if (record && record.id == null && table !== 'formation_members' && table !== 'formation_entities') record = { ...record, id: uid(table) };
     record = this._stamp(table, record);
     if (await this._maybePropose('create', table, record, null, summary)) return null;
     this.assertWrite();
@@ -852,6 +874,7 @@ export class Store {
     const s = all.find(c => c.id === src && !c.deleted_at), d = all.find(c => c.id === dst && !c.deleted_at);
     if (!s || !d) throw new Error('أحد المجلسين غير موجود أو محذوف');
     if (ownStatus(d) === 'archived') throw new Error('المجلس الهدف مؤرشف؛ استعده أولاً');
+    this.assertOnline('merge');
     this.markLocalWrite();
     const batch = 'merge-' + src;
     const del = { deleted_at: new Date().toISOString(), deleted_by: this.auth?.user?.email || null, deleted_batch: batch, is_active: false };
@@ -953,6 +976,7 @@ export class Store {
   async purgeTrash(entries, { audit = true } = {}) {
     this.assertWrite();
     if (this.auth && !this.auth.isOwner) throw new Error('الحذف النهائي للمالك وحده');   /* v6.64: يطابق حارس القاعدة */
+    this.assertOnline('purge');
     this.markLocalWrite();
     const done = [];
     for (const t of purgeOrder(entries)) {
@@ -969,6 +993,7 @@ export class Store {
   /* ما تجاوز مدة الاحتفاظ يُحذف نهائياً عند إقلاع المالك */
   async purgeExpired(now = Date.now()) {
     if (!this.trashEnabled || (this.auth && !this.auth.isOwner)) return 0;   /* المالك وحده، لأنها تشمل كل المجالس */
+    if (!this.online) return 0;   /* الحذف النهائي يحتاج اتصالاً؛ يُعاد عند الإقلاع التالي */
     const old = (this.full.trash || []).filter(t => isExpired(t, this.retentionOf(t._tb), now));
     if (!old.length) return 0;
     const r = await this.purgeTrash(old, { audit: false });
@@ -978,6 +1003,7 @@ export class Store {
   }
   async setRetention(days) {
     this.assertWrite();
+    this.assertOnline('settings');
     const v = normRetention(days);
     if (this.adapter.setSetting) await this.adapter.setSetting('trash_retention_days', v);
     (this.full.settings ||= {}).trash_retention_days = v;
@@ -1079,7 +1105,7 @@ export class Store {
       clearTimeout(this._rtTimer);
       this._rtTimer = setTimeout(async () => {
         if (changed === null) {                   /* حدث غير معروف: تحميل كامل احتياطي */
-          try { const raw = await this.adapter.loadAll(); this.full = migrate(raw); }
+          try { const raw = await this.adapter.loadAll(); this.full = migrate(raw); this._reapply(); }
           catch (e) { console.warn('realtime reload failed:', e.message); return; }
         }
         flush();

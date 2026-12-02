@@ -187,6 +187,15 @@ export class SupabaseAdapter extends DataAdapter {
     return data;
   }
 
+  /* «الكتابة دون اتصال»: نسخة الخادم من صف واحد لفحص التعارض قبل إعادة التعديل */
+  async fetchRow(table, id) {
+    const dbTbl = ITEM_KIND[table] ? 'wb_items' : TBL[table];
+    if (!dbTbl) return null;
+    const { data, error } = await this.client.from(dbTbl).select('*').eq('id', id).maybeSingle();
+    if (error) throw error;
+    return data || null;
+  }
+
   async update(table, id, patch) {
     if (ITEM_KIND[table]) {
       const { data, error } = await this.client.from('wb_items').update(patch).eq('id', id).select().single();
@@ -361,6 +370,15 @@ export class SupabaseAdapter extends DataAdapter {
     });
     if (error) throw error;
     return Array.isArray(data) ? data[0] : data;
+  }
+
+  /* «الكتابة دون اتصال»: هل وصل قرار أُرسل ولم يصل ردّه؟ (إعادة القرار دون تكرار، بلا ترحيل) */
+  async findDecision(itemId, outcome, sinceIso) {
+    const { data, error } = await this.client.from('wb_decisions').select('*')
+      .eq('item_id', String(itemId)).eq('outcome', String(outcome || '').trim()).gte('decided_at', sinceIso)
+      .order('decided_at', { ascending: true }).limit(1);
+    if (error) throw error;
+    return (data && data[0]) || null;
   }
 
   /* ─── صلاحيات المجالس (v6.2) ─── */

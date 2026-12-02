@@ -10,7 +10,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.66.0';
+const VERSION = '6.67.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -69,6 +69,7 @@ const ASSETS = [
   '/js/components/mini-gantt.js',
   '/js/components/modal.js',
   '/js/components/object-sheet.js',
+  '/js/components/outbox-ui.js',
   '/js/components/passkeys.js',
   '/js/components/plan-bell.js',
   '/js/components/plan-editor.js',
@@ -88,6 +89,8 @@ const ASSETS = [
   '/js/data/adapter.js',
   '/js/data/clickup-adapter.js',
   '/js/data/local-adapter.js',
+  '/js/data/outbox-adapter.js',
+  '/js/data/remote-sim.js',
   '/js/data/supabase-adapter.js',
   '/js/dates.js',
   '/js/decisions-model.js',
@@ -108,6 +111,8 @@ const ASSETS = [
   '/js/orbit-config.js',
   '/js/orbit-model.js',
   '/js/order-model.js',
+  '/js/outbox-model.js',
+  '/js/outbox.js',
   '/js/palette-admin-model.js',
   '/js/plan-events.js',
   '/js/plan-naming.js',

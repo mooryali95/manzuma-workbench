@@ -148,10 +148,10 @@ export async function openAccessModal({ store, auth }) {
       ${isInvite ? `<label class="acc-check acc-send"><input type="checkbox" data-send ${d.send ? 'checked' : ''}>
         ${isNew ? 'أرسل له رابط الدخول الآن' : 'أعد إرسال رابط الدخول'}</label>` : ''}
       <div class="acc-actions">
-        ${p?.kind === 'invite' ? '<button class="btn ghost acc-danger" data-revoke>إلغاء الدعوة</button>' : ''}
+        ${p?.kind === 'invite' ? '<button class="btn ghost acc-danger" data-revoke data-needs-online="access">إلغاء الدعوة</button>' : ''}
         <span class="acc-spacer"></span>
         <button class="btn" data-cancel>إلغاء</button>
-        <button class="btn primary" data-save ${st.busy ? 'disabled' : ''}>${isNew ? 'حفظ وإرسال الدعوة' : 'حفظ'}</button>
+        <button class="btn primary" data-save data-needs-online="access" ${st.busy ? 'disabled' : ''}>${isNew ? 'حفظ وإرسال الدعوة' : 'حفظ'}</button>
       </div>
     </div>`;
   }
@@ -164,7 +164,7 @@ export async function openAccessModal({ store, auth }) {
         <code>supabase/migrations/v6_18_permissions.sql</code> مرة واحدة. الإدارة الحالية تعمل كما هي حتى ذلك.</div>`}
       <div class="acc-top">
         <input type="search" class="acc-search" placeholder="ابحث بالبريد" value="${attr(st.q)}" aria-label="بحث">
-        ${st.invitesOn ? `<button class="btn primary" data-new ${st.editing === 'new' ? 'disabled' : ''}>＋ دعوة بالبريد</button>` : ''}
+        ${st.invitesOn ? `<button class="btn primary" data-new data-needs-online="access" ${st.editing === 'new' ? 'disabled' : ''}>＋ دعوة بالبريد</button>` : ''}
       </div>
       <p class="acc-stats">${counts.users} نشط · ${counts.pending} بانتظار التفعيل · ${counts.invites} دعوة معلّقة</p>
       ${st.editing === 'new' ? `<div class="acc-person is-open acc-new"><div class="acc-new-h">دعوة جديدة</div>${editorHtml(null)}</div>` : ''}

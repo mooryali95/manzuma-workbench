@@ -51,11 +51,17 @@ export function friendlyError(message) {
   return m;
 }
 
-export function toast(message, kind = 'info', ms = 2800) {
+/* v6.67: key يجعل الإشعار يحلّ محل سابقه من النوع نفسه (حالة الاتصال مثلاً) بدل أن تتكدس فوق النوافذ؛
+   والنص المطابق لإشعار ظاهر لا يتكرر */
+export function toast(message, kind = 'info', ms = 2800, { key } = {}) {
   const c = ensureContainer();
+  const text = kind === 'danger' ? friendlyError(message) : message;
+  if (key) c.querySelectorAll(`.toast[data-key="${CSS.escape(key)}"]`).forEach(x => x.remove());
+  else if ([...c.children].some(x => x.textContent === text && !x.style.animation)) return null;
   const t = document.createElement('div');
   t.className = 'toast ' + kind;
-  t.textContent = kind === 'danger' ? friendlyError(message) : message;
+  if (key) t.dataset.key = key;
+  t.textContent = text;
   c.appendChild(t);
   setTimeout(() => {
     t.style.animation = 'toast-out 0.25s ease forwards';
