@@ -50,7 +50,7 @@ import { openAccessModal } from './components/access-modal.js';
 import { openBriefMailer } from './components/brief-mailer.js';
 import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
-import { unsubscribe as pushUnsubscribe } from './push.js';
+import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, shortcutAction } from './nav-model.js';
 import { peekScope, setLiveCouncils } from './filters.js';   /* v6.61، v6.64 */
@@ -66,7 +66,7 @@ import { count as countAr } from './ar.js';
 import { autoSnapshot, persistStorage, stampAr, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
 import { toast, toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
-import { openForm } from './components/modal.js';
+import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
 import { setHubAccess } from './components/hub-tabs.js';
 import { mountPlanBell } from './components/plan-bell.js';
@@ -492,11 +492,16 @@ function renderShellHeader(rootHeader) {
   rootHeader.querySelector('#btn-signout')?.addEventListener('click', async () => {
     /* تعديلات لم تُرسل تُفقد بالخروج: تأكيد صريح */
     const n = outbox?.count() || 0;
-    if (n && !window.confirm(`لديك ${countAr(n, 'edit')} لم تُرسل وستُفقد. أتريد الخروج؟`)) return;
-    await pushUnsubscribe(auth.client).catch(() => {});   /* v6.68: قبل الخروج (الدالة تحتاج رمز الدخول) */
-    await wipeLocalData();
-    await auth.signOut();
-    location.reload();
+    const out = async () => {
+      await pushUnsubscribe(auth.client).catch(() => {});   /* v6.68: قبل الخروج (الدالة تحتاج رمز الدخول) */
+      await wipeLocalData();
+      await auth.signOut();
+      location.reload();
+    };
+    /* v6.69 (UX3): حوار التطبيق لا confirm المتصفح */
+    if (n) confirmDialog({ title: 'الخروج', message: `لديك ${countAr(n, 'edit')} لم تُرسل وستُفقد بالخروج.`,
+      confirmLabel: 'اخرج وتجاهلها', danger: true, onConfirm: out });
+    else await out();
   });
 
   /* المقترحات (owner) */
@@ -1010,7 +1015,10 @@ async function boot() {
     /* v6.18: تذكير بمفتاح المرور (بعد رابط الدعوة يظهر ولو أُجّل سابقاً) */
     setTimeout(() => maybeNudgePasskey(auth, { force: authLink?.kind === 'link' }), 1500);
     /* خروج من تبويب آخر → عودة لشاشة الدخول */
-    auth.onChange(async (event) => { if (event === 'SIGNED_OUT') { await wipeLocalData(); location.reload(); } });
+    /* v6.69 (SEC-1/T3): كل خروج (تبويب آخر، انتهاء الجلسة) يلغي اشتراك الإشعارات على هذا المتصفح أيضاً */
+    auth.onChange(async (event) => { if (event === 'SIGNED_OUT') { await pushUnsubscribe(auth.client).catch(() => {}); await wipeLocalData(); location.reload(); } });
+    /* اشتراك متصفح بقي من مستخدم سابق لا يرثه هذا المستخدم */
+    if (auth.user?.id) pushReconcileOwner(auth.user.id).catch(() => {});
   }
 
   /* v6.7: التذييل كان «Powered by» بلا اسم؛ صار يعرض الإصدار */

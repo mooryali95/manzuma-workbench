@@ -875,6 +875,8 @@ export class Store {
     if (!s || !d) throw new Error('أحد المجلسين غير موجود أو محذوف');
     if (ownStatus(d) === 'archived') throw new Error('المجلس الهدف مؤرشف؛ استعده أولاً');
     this.assertOnline('merge');
+    /* v6.69 (PM-2/T2): تعديلات الطابور تحمل council_id القديم، فتُعاد بعد الدمج إلى مجلس محذوف */
+    if (this.pendingWrites > 0) throw Object.assign(new Error('لديك تعديلات بانتظار الإرسال؛ أرسلها أو احسمها قبل دمج المجالس'), { code: 'OUTBOX_PENDING' });
     this.markLocalWrite();
     const batch = 'merge-' + src;
     const del = { deleted_at: new Date().toISOString(), deleted_by: this.auth?.user?.email || null, deleted_batch: batch, is_active: false };

@@ -8,6 +8,7 @@
 import { openForm, confirm as confirmDialog } from './modal.js';
 import { toastError, toastSuccess } from './toast.js';
 import { riyadhToday } from '../dates.js';
+import { count } from '../ar.js';
 
 /* فاتحات الحوكمة: { proposals, audit, users, briefMail, reports } */
 export const govOpeners = {};
@@ -48,10 +49,11 @@ export function importBackup(store, router) {
       const n = (k) => (d[k] || []).length;
       const summary =
         `المصدر: ${parsed.meta.exported_at?.slice(0, 16).replace('T', ' ') || '—'}\n` +
-        `${n('portfolios')} محفظة · ${n('concepts')} مفهوم · ` +
-        `${n('products') + n('initiatives') + n('projects')} عنصر · ` +
-        `${n('project_phases')} مرحلة · ${n('formations')} تشكيل · ` +
-        `${n('individuals')} فرد · ${n('entities')} كيان.\n` +
+        /* v6.69 (L1/L5): العدّ من ar.js، والمصطلحات «خط» و«عمل» */
+        `${[count(n('portfolios'), 'portfolio'), count(n('concepts'), 'line'),
+          count(n('products') + n('initiatives') + n('projects'), 'work'),
+          count(n('project_phases'), 'phase'), count(n('formations'), 'formation'),
+          count(n('individuals'), 'individual'), count(n('entities'), 'entity')].join(' · ')}.\n` +
         `سيتم الدمج بالمعرّف: السجلات المطابقة تُستبدل والجديدة تُضاف، ولا يُحذف شيء.`;
       confirmDialog({
         title: 'استيراد نسخة احتياطية',

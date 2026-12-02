@@ -16,7 +16,17 @@ import { toast, toastSuccess, toastError } from './toast.js';
 import { confirm as confirmDialog } from './modal.js';
 import { tableAr, fieldAr } from '../data/outbox-adapter.js';
 
-const STATUS = { pending: 'بانتظار', inflight: 'قيد الإرسال', failed: 'فشل', conflict: 'تعارض', auth: 'بانتظار الدخول' };
+const STATUS = { pending: 'بانتظار الاتصال', inflight: 'قيد الإرسال', failed: 'فشل', conflict: 'تعارض', auth: 'بانتظار الدخول' };
+/* حصر Tab داخل حوار (v6.69: مشترك بين القائمة وحوار التعارض) */
+export function trapTab(box, ev) {
+  if (ev.key !== 'Tab') return;
+  const f = [...box.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')];
+  if (!f.length) return;
+  const first = f[0], last = f[f.length - 1];
+  if (!box.contains(document.activeElement)) { ev.preventDefault(); first.focus(); }
+  else if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
+  else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+}
 /* عرض القيمة بحسب نوعها: التاريخ عبر dates.js، والحالة بعربيتها، والقائمة مفصولة، والكائن ملخصاً */
 export function show(v, field = '') {
   if (v == null || v === '') return '—';
@@ -103,7 +113,14 @@ export function mountOutboxUI({ store, adapter, onSynced = null }) {
     sheet._back = back;
     document.body.append(back, sheet);
     back.addEventListener('click', closeList);
-    sheet.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeList(); });
+    /* v6.69 (UX7): Esc على مستوى الوثيقة، وTab محصور في الورقة (ما لم يعلُها حوار) */
+    const box = sheet;
+    sheet._key = (e) => {
+      if (conflictOpen || document.querySelector('.modal[data-open="true"]')) return;
+      if (e.key === 'Escape') { e.preventDefault(); closeList(); return; }
+      trapTab(box, e);
+    };
+    document.addEventListener('keydown', sheet._key);
     sheet.addEventListener('click', async (ev) => {
       const b = ev.target.closest('[data-oq]');
       if (!b) return;
@@ -122,7 +139,8 @@ export function mountOutboxUI({ store, adapter, onSynced = null }) {
         confirmDialog({
           title: 'تجاهل التعديل', message: `«${e.summary || ''}» لن يُرسل، ويعود السجل كما على الخادم.`,
           confirmLabel: 'تجاهل', danger: true,
-          onConfirm: async () => { await adapter.discard(id); await store.reload().catch(() => {}); await onSynced?.(); renderList(); }
+          onConfirm: async () => { await adapter.discard(id); await store.reload().catch(() => {}); await onSynced?.(); renderList();
+            setTimeout(() => (sheet?.querySelector('[data-oq="discard"]') || sheet?.querySelector('[data-oq="close"]'))?.focus(), 80); }
         });
       }
     });
@@ -131,6 +149,7 @@ export function mountOutboxUI({ store, adapter, onSynced = null }) {
   }
   function closeList() {
     if (!sheet) return;
+    if (sheet._key) document.removeEventListener('keydown', sheet._key);
     sheet._back?.remove(); sheet.remove(); sheet = null;
     document.getElementById('outbox-badge')?.focus?.();
   }
@@ -143,7 +162,7 @@ export function mountOutboxUI({ store, adapter, onSynced = null }) {
     const opener = document.activeElement;
     conflictOpen = true;
     const back = document.createElement('div');
-    back.className = 'oq-backdrop';
+    back.className = 'oq-backdrop oq-cf-back';
     back.dataset.cf = 'later';
     const dlg = document.createElement('div');
     dlg.className = 'oq-sheet oq-conflict';
@@ -177,13 +196,8 @@ export function mountOutboxUI({ store, adapter, onSynced = null }) {
     };
     /* Escape = «قرّر لاحقاً»، وTab محصور داخل الحوار */
     dlg.addEventListener('keydown', (ev) => {
-      if (ev.key === 'Escape') { ev.preventDefault(); close(); return; }
-      if (ev.key !== 'Tab') return;
-      const f = [...dlg.querySelectorAll('button:not([disabled])')];
-      if (!f.length) return;
-      const first = f[0], last = f[f.length - 1];
-      if (ev.shiftKey && document.activeElement === first) { ev.preventDefault(); last.focus(); }
-      else if (!ev.shiftKey && document.activeElement === last) { ev.preventDefault(); first.focus(); }
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(); return; }
+      trapTab(dlg, ev);
     });
     back.addEventListener('click', () => close());
     dlg.addEventListener('click', async (ev) => {
@@ -244,9 +258,16 @@ export function offlineGuard(btn, kind, store = guardStore) {
     : (btn.nextElementSibling?.classList.contains('offline-reason-note') ? btn.nextElementSibling : null);
   let note = noteOf();
   if (off) {
-    if (btn.dataset.olWas == null) btn.dataset.olWas = btn.disabled ? '1' : '0';
+    if (btn.dataset.olWas == null) {
+      btn.dataset.olWas = btn.disabled ? '1' : '0';
+      /* v6.69 (UX2): حال «غير مسموح» الأصلية (aria-disabled) والعنوان تُحفظان وتُعادان */
+      btn.dataset.olAria = btn.getAttribute('aria-disabled') ?? '';
+      btn.dataset.olTitle = btn.getAttribute('title') ?? '';
+    }
+    const notAllowed = btn.dataset.olAria === 'true';
     btn.disabled = true;
     btn.setAttribute('aria-disabled', 'true');
+    if (notAllowed) return;   /* سببه الأصلي ظاهر (os-why)؛ لا سبب ثانٍ فوقه */
     btn.title = reason;
     if (!note) {
       note = document.createElement('span');
@@ -258,9 +279,10 @@ export function offlineGuard(btn, kind, store = guardStore) {
     btn.setAttribute('aria-describedby', note.id);
   } else if (btn.dataset.olWas != null) {
     btn.disabled = btn.dataset.olWas === '1';
-    if (!btn.disabled) btn.removeAttribute('aria-disabled');
-    delete btn.dataset.olWas;
-    btn.removeAttribute('title');
+    const aria = btn.dataset.olAria, title = btn.dataset.olTitle;
+    if (aria) btn.setAttribute('aria-disabled', aria); else if (!btn.disabled) btn.removeAttribute('aria-disabled');
+    if (title) btn.title = title; else btn.removeAttribute('title');
+    delete btn.dataset.olWas; delete btn.dataset.olAria; delete btn.dataset.olTitle;
     btn.removeAttribute('aria-describedby');
     note?.remove();
   }

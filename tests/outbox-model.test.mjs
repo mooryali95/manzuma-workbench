@@ -355,3 +355,36 @@ test('replay: an edit merged into an entry while it is in flight is sent next, n
   assert.equal(row.name, 'c');
   assert.equal(ob.count(), 0);
 });
+
+/* v6.69 (T4): سجل التغييرات دون اتصال يُلحق بالمدخل ويُكتب بعد وصوله */
+test('v6.69: logAudit دون اتصال يُلحق بآخر مدخل، والإعادة تكتبه بعد الكتابة', async () => {
+  const o = new Outbox({ memory: true });
+  await o.open('u');
+  const remote = fakeRemote({ c: { id: 'c', updated_at: 't0' } });
+  const audits = [];
+  remote.logAudit = async (a) => { audits.push(a); return a; };
+  const ad = new OutboxAdapter(remote, o, { userId: 'u' });
+  ad.netDown = true;
+  await ad.update('concepts', 'c', { status: 'archived' });
+  const row = await ad.logAudit({ action: 'status_archived', summary_ar: 'أرشفة' });
+  assert.equal(o.count(), 1, 'لا مدخل إضافي');
+  assert.equal(o.list()[0].audits.length, 1);
+  assert.equal(row._pending, true);
+  assert.equal(audits.length, 0);
+  const r = await runReplay({ outbox: o, remote, userId: 'u' });
+  assert.equal(r.applied, 1);
+  assert.deepEqual(audits.map(a => a.action), ['status_archived']);
+  assert.equal(o.count(), 0);
+});
+
+/* v6.69 (PM-2/T2): لا دمج للمجالس والطابور غير فارغ */
+test('v6.69: دمج المجالس يُرفض ما دام في الطابور تعديلات', async () => {
+  const { s, o } = await bootStore();
+  mem['mw-remote-down'] = '1';
+  await s.actCreate('portfolios', { id: 'p9', name_ar: 'جديدة', council_id: 'c2' });
+  delete mem['mw-remote-down'];
+  s.adapter.setNetDown(false);
+  assert.equal(o.count(), 1);
+  s.auth = { isOwner: true, user: { email: 'o@x' } };
+  await assert.rejects(() => s.mergeCouncils('c2', 'c1'), e => e.code === 'OUTBOX_PENDING');
+});

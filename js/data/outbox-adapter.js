@@ -97,6 +97,17 @@ export class OutboxAdapter extends EventTarget {
     return typeof synth === 'function' ? synth() : synth;
   }
 
+  /* v6.69 (T4): سجل التغييرات بعد كتابة في الطابور يُلحق بآخر مدخل ويُكتب بعد وصوله، لا يضيع دون اتصال */
+  async logAudit(entry) {
+    const mine = this.outbox.list();
+    const last = mine[mine.length - 1];
+    if (last && this.userId && (!this.online || last.status === 'pending' || last.status === 'inflight')) {
+      await this.outbox.put({ ...last, audits: [...(last.audits || []), entry] });
+      return { ...entry, id: 'al_' + last.id + '_' + (last.audits || []).length, _pending: true };
+    }
+    return this._direct(() => this.remote.logAudit(entry));
+  }
+
   /* ─── الكتابات القابلة للطابور ─── */
   create(table, record) {
     return this._write({ op: 'create', table, key: record.id, payload: record, summary: summaryOf('create', table, record) },

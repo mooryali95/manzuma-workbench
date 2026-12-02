@@ -21,6 +21,7 @@ export async function openPushSettings(auth) {
   const client = auth?.client || null;
   const userId = auth?.user?.id || null;
   const isOwner = auth ? !!auth.isOwner : true;   /* المحلي: كل الأنواع */
+  const from = document.activeElement;   /* قبل أي انتظار: القائمة تُطوى بعد النقر */
   const m = mount();
   const body = m.querySelector('.push-body');
   let prefs = normalizePrefs(null), subscribed = false, busy = false;
@@ -39,6 +40,7 @@ export async function openPushSettings(auth) {
         <li>افتح المنصة من أيقونتها ثم عد إلى هذه النافذة. يلزم iOS 16.4 أو أحدث.</li></ol>` : ''}
       <label class="push-main"><input type="checkbox" data-main ${subscribed ? 'checked' : ''} ${st.canToggle && !busy ? '' : 'disabled'}>
         <span>تفعيل الإشعارات على هذا الجهاز</span></label>
+      ${st.canToggle || subscribed ? '' : '<p class="push-note" data-other>هذا الجهاز لا يستقبل الإشعارات الآن؛ التفضيلات أدناه تُطبَّق على أجهزتك الأخرى.</p>'}
       <fieldset class="push-types"><legend>أشعرني عند</legend>
         ${st.types.map(t => `<label><input type="checkbox" name="type" value="${t}" ${prefs.types[t] ? 'checked' : ''}> <span>${esc(TYPE_LABELS[t])}</span></label>`).join('')}
       </fieldset>
@@ -49,7 +51,8 @@ export async function openPushSettings(auth) {
       </fieldset>
       <div class="push-actions">
         <button class="btn primary" data-save ${busy ? 'disabled' : ''}>حفظ</button>
-        <button class="btn ghost" data-test ${subscribed && client && !busy ? '' : 'disabled'}>أرسل إشعاراً تجريبياً</button>
+        <button class="btn ghost" data-test ${subscribed && client && !busy ? '' : 'disabled aria-describedby="push-test-why"'}>أرسل إشعاراً تجريبياً</button>
+        ${subscribed && client ? '' : `<p class="push-note" id="push-test-why">${client ? 'فعّل الإشعارات على هذا الجهاز أولاً لإرسال إشعار تجريبي.' : 'الإشعار التجريبي يحتاج الاتصال بالخادم.'}</p>`}
       </div>`;
     body.querySelector('[data-main]')?.addEventListener('change', (e) => toggle(e.target.checked));
     body.querySelector('[data-save]')?.addEventListener('click', save);
@@ -66,15 +69,17 @@ export async function openPushSettings(auth) {
   async function toggle(on) {
     busy = true; draw();
     try {
-      if (on) { await push.subscribe(client); subscribed = true; await push.savePrefs(client, userId, readForm()); toastSuccess('فُعّلت الإشعارات على هذا الجهاز'); }
+      if (on) { await push.subscribe(client, userId); subscribed = true; await push.savePrefs(client, userId, readForm()); toastSuccess('فُعّلت الإشعارات على هذا الجهاز'); }
       else { await push.unsubscribe(client); subscribed = false; toastSuccess('أُوقفت الإشعارات على هذا الجهاز'); }
     } catch (e) { toastError(e.message); }
     busy = false; draw();
   }
   async function save() {
+    if (busy) return;
+    busy = true; draw();   /* v6.69 (UX5): لا حفظ مزدوج */
     try { prefs = await push.savePrefs(client, userId, readForm()); toastSuccess('حُفظت تفضيلات الإشعارات'); }
     catch (e) { toastError(e.message); }
-    draw();
+    busy = false; draw();
   }
   async function test() {
     try { await push.sendTest(client); toastSuccess('أُرسل إشعار تجريبي'); }
@@ -82,8 +87,12 @@ export async function openPushSettings(auth) {
   }
 
   draw();
-  open(m);
+  open(m, from);
 }
+
+/* v6.69 (UX4): التركيز يدخل النافذة ويُحصر فيها، ويعود إلى زر القائمة عند الإغلاق */
+const FOCUSABLE = 'button:not([disabled]), input:not([disabled]), select:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+let opener = null;
 
 /* ─── الإطار (كما في passkeys) ─── */
 function mount() {
@@ -102,11 +111,29 @@ function mount() {
     <div class="modal-body push-body"></div>`;
   document.body.appendChild(m);
   m.querySelector('[data-close]').addEventListener('click', close);
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && m.dataset.open === 'true') close(); });
+  document.addEventListener('keydown', (e) => {
+    if (m.dataset.open !== 'true') return;
+    if (e.key === 'Escape') { close(); return; }
+    if (e.key !== 'Tab') return;
+    const f = [...m.querySelectorAll(FOCUSABLE)];
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (!m.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  });
   return m;
 }
-function open(m) { m.dataset.open = 'true'; document.getElementById(ID + '-backdrop').dataset.open = 'true'; }
+function open(m, a = document.activeElement) {
+  /* الفاتح داخل قائمة الأدوات المطوية؛ نعود إلى زر القائمة نفسه */
+  opener = a?.closest?.('[role="menu"]') ? (document.querySelector('[aria-controls="' + a.closest('[role="menu"]').id + '"]') || a) : a;
+  m.dataset.open = 'true'; document.getElementById(ID + '-backdrop').dataset.open = 'true';
+  setTimeout(() => (m.querySelector('.push-body ' + FOCUSABLE) || m.querySelector('[data-close]'))?.focus(), 30);
+}
 export function close() {
   const m = document.getElementById(ID + '-modal'); if (m) m.dataset.open = 'false';
   const bd = document.getElementById(ID + '-backdrop'); if (bd) bd.dataset.open = 'false';
+  const back = opener; opener = null;
+  if (back && back.isConnected && back.offsetParent !== null) back.focus?.();
+  else document.querySelector('#btn-account, #btn-tools')?.focus?.();
 }

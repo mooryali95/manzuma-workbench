@@ -19,6 +19,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 import webpush from "npm:web-push@3.6.7";
 import { withCors } from "../_shared/cors.js";
 import { planSends, payloadFor, riyadhDayISO } from "../_shared/push-model.js";
+import { lifeOf } from "../_shared/lifecycle-model.js";
 
 const CORS_OPTS = { allowHeaders: "authorization, x-client-info, apikey, content-type, x-cron-secret", methods: "GET, POST, OPTIONS" };
 const json = (body: unknown, status = 200) =>
@@ -106,22 +107,25 @@ async function fetchAll(build: () => any, cap = 50000): Promise<{ data: any[]; e
 
 /* لقطة البيانات بصلاحية الخادم؛ الرؤية تُحصر لكل مستخدم في النموذج (councils من wb_push_audience) */
 async function loadSnapshot() {
-  const [items, concepts, portfolios, decisions, proposals] = await Promise.all([
-    fetchAll(() => db.from("wb_items").select("id,name,orbit_decision,parent_id,parent_item_id,portfolio_override_id,planner_project_id,is_active").eq("is_active", true).order("id")),
-    fetchAll(() => db.from("wb_concepts").select("id,portfolio_id,council_id").order("id")),
-    fetchAll(() => db.from("wb_portfolios").select("id,name_ar,council_id").order("id")),
+  /* v6.69: أعمدة دورة الحياة (v6.64) كي يطابق الإشعار ما تعرضه الصفحات (isLive/isPaused) */
+  const LIFE = "status,archived_at,deleted_at";
+  const [items, concepts, portfolios, councils, decisions, proposals] = await Promise.all([
+    fetchAll(() => db.from("wb_items").select(`id,name,orbit_decision,parent_id,parent_item_id,portfolio_override_id,planner_project_id,is_active,${LIFE}`).eq("is_active", true).order("id")),
+    fetchAll(() => db.from("wb_concepts").select(`id,portfolio_id,council_id,${LIFE}`).order("id")),
+    fetchAll(() => db.from("wb_portfolios").select(`id,name_ar,council_id,${LIFE}`).order("id")),
+    fetchAll(() => db.from("wb_councils").select(`id,${LIFE}`).order("id")),
     fetchAll(() => db.from("wb_decisions").select("id,item_id,council_id,action,action_owner_id,action_due,action_done_at,voided_at,supersedes_id,decided_at,created_at")
       .not("action", "is", null).is("action_done_at", null).order("id")),
     fetchAll(() => db.from("wb_proposals").select("id,status,summary_ar,target_table").eq("status", "pending").order("id")),
   ]);
-  const bad = [items, concepts, portfolios].find((r) => r.error);
+  const bad = [items, concepts, portfolios, councils].find((r) => r.error);
   if (bad) throw new Error("تعذّر تحميل البيانات: " + bad.error.message);
   const planIds = [...new Set((items.data || []).map((i: { planner_project_id?: string }) => i.planner_project_id).filter(Boolean))];
   const plans = planIds.length
     ? await fetchAll(() => db.from("wb_plans").select("id,data,is_deleted").in("id", planIds as string[]).order("id"))
     : { data: [], error: null };
   return {
-    items: items.data || [], concepts: concepts.data || [], portfolios: portfolios.data || [],
+    items: items.data || [], concepts: concepts.data || [], portfolios: portfolios.data || [], councils: councils.data || [],
     decisions: decisions.error ? [] : decisions.data || [],
     plans: plans.error ? [] : plans.data || [],
     proposals: proposals.error ? [] : proposals.data || [],
@@ -153,7 +157,10 @@ async function runCycle(now = Date.now()) {
   const logKeys = (uid: string, keys: string[]) => keys.length
     ? db.from("wb_push_log").upsert(keys.map((key) => ({ user_id: uid, key, sent_at: new Date(now).toISOString() })), { onConflict: "user_id,key", ignoreDuplicates: true })
     : Promise.resolve();
-  for (const plan of planSends(aud, prefs, snap, logged, now)) {
+  /* المحذوف من الآباء يُعامَل مؤرشفاً في التوريث (resolve لا يقرأ deleted_at الأب) */
+  const asLife = (rows: Record<string, unknown>[]) => rows.map((r) => r.deleted_at ? { ...r, status: "archived" } : r);
+  const life = lifeOf({ councils: asLife(snap.councils), portfolios: asLife(snap.portfolios), concepts: asLife(snap.concepts) });
+  for (const plan of planSends(aud, prefs, snap, logged, now, { life })) {
     if (plan.quiet) continue;   /* الهدوء: لا تسجيل، فيصل بعده */
     /* أول دورة بعد الاشتراك: القائم سابقاً يُسجَّل بلا إرسال */
     if (plan.seedKeys?.length) await logKeys(plan.userId, plan.seedKeys);

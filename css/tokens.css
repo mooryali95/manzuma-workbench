@@ -10,6 +10,7 @@
   --soft:          #F1ECDF;
   --softer:        #F7F3E8;
   --softest:       #FCFAF3;
+  --scrim:         rgba(20,15,5,0.4);   /* خلفية الحوارات */
 
   /* ─── Lines ─── */
   --line:          rgba(60,40,10,0.09);
@@ -96,7 +97,6 @@
   /* ─── Z-index ─── */
   --z-toast:    300;
   --z-modal:    200;
-  --scrim:      rgba(20,15,5,0.4);   /* خلفية الحوارات */
   --z-drawer:   150;
   --z-tooltip:  100;
   --z-header:   50;
