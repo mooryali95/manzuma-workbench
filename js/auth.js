@@ -40,6 +40,11 @@ export class AuthManager {
     this.roleError = '';
     this.role = data?.role || 'pending';
     this.allowedViews = data?.allowed_views || null;   /* null = الكل */
+    /* v6.70: صلاحية «المالية» — عمود اختياري حتى يُطبَّق ترحيله (لا يكسر قراءة الدور قبله) */
+    try {
+      const fin = await this.client.from('wb_user_roles').select('can_finance').eq('user_id', this.user.id).maybeSingle();
+      this.finance = !fin.error && !!fin.data?.can_finance;
+    } catch { this.finance = false; }
     /* v6.18: أدوار المجالس (صفوفه فقط؛ RLS يسمح له بقراءتها) */
     const acc = await this.client.from('wb_council_access').select('council_id, role').eq('user_id', this.user.id);
     if (acc.error) {
@@ -178,6 +183,7 @@ export class AuthManager {
   get canWrite()   { return ['owner','editor'].includes(this.role); }
   get canPropose() { return this.role === 'contributor'; }   /* يقترح فقط */
   get isOwner()    { return this.role === 'owner'; }
+  get canFinance() { return this.isOwner || !!this.finance; }   /* v6.70 */
 }
 
 export const ROLE_LABELS = {

@@ -17,7 +17,8 @@ import { sortRows, nextOrder } from './order-model.js';   /* v6.65 */
 import { APP } from '../config.js';
 import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
-import { SENSITIVE_REASON, offlineError } from './outbox-model.js';
+import { SENSITIVE_REASON, offlineError, financeError } from './outbox-model.js';
+import { riskScore, redSinceFor, indexFinance } from './finance-model.js';   /* v6.70 */
 import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
 import { count } from './ar.js';
@@ -160,6 +161,77 @@ export class Store {
 
   markLocalWrite() { this.lastLocalWriteAt = Date.now(); }
 
+  /* ─── v6.70: التكلفة والقيمة والمخاطر ───────────────────────── */
+  get financeEnabled() { return Array.isArray(this.full?.finance); }
+  get risksEnabled()   { return Array.isArray(this.full?.risks); }
+  /* صلاحية «المالية»: المالك أو من مُنحها (بعد المصادقة)؛ والوضع المحلي من علم المحوّل */
+  get canFinance() {
+    if (this.auth) return !!this.auth.canFinance;
+    return this.full?.features?.canFinance !== false;
+  }
+  get financeIndex() { return indexFinance(this.full?.finance || []); }
+  getFinance(itemId) { return (this.full?.finance || []).find(r => String(r.item_id) === String(itemId)) || null; }
+  /* مخاطر العمل الحية (غير المحذوفة) من الكل: تظهر في صفحته ولو كان مؤرشفاً (للقراءة) */
+  risksOf(itemId) { return (this.full?.risks || []).filter(r => !r.deleted_at && String(r.item_id) === String(itemId)); }
+  async saveFinance(itemId, patch) {
+    if (!this.canFinance) throw financeError();
+    this.assertWrite();
+    this.markLocalWrite();
+    const arr = this._arr('finance');
+    let row = arr.find(r => String(r.item_id) === String(itemId));
+    const prev = row ? { ...row } : null;
+    const now = new Date().toISOString();
+    if (!row) { row = { item_id: String(itemId), currency: 'SAR' }; arr.push(row); }
+    Object.assign(row, patch);
+    if ('spent' in patch && (!prev || prev.spent !== patch.spent)) { row.spent_updated_at = now; row.spent_updated_by = this.auth?.user?.email || null; }
+    this.emit();
+    try {
+      const res = await this.adapter.saveFinance(itemId, patch);
+      if (res && typeof res === 'object') Object.assign(row, res);
+      this.emit();
+      return row;
+    } catch (e) {
+      if (prev) Object.assign(row, prev); else this.full.finance = arr.filter(r => r !== row);
+      this.emit();
+      throw e;
+    }
+  }
+  async saveRisk(input) {
+    this.assertWrite();
+    this.markLocalWrite();
+    const arr = this._arr('risks');
+    const clean = { ...input };
+    for (const k of ['score', 'red_since', 'created_at', 'created_by', 'updated_at', 'updated_by']) delete clean[k];
+    const cur = clean.id ? arr.find(r => String(r.id) === String(clean.id)) : null;
+    if (cur) {
+      const { id, ...patch } = clean;
+      const old = { ...cur };
+      const res = await this.adapter.update('risks', id, patch);
+      Object.assign(cur, patch, res && typeof res === 'object' ? res : {});
+      cur.score = riskScore(cur.likelihood, cur.impact);
+      cur.red_since = redSinceFor(cur, old);
+      this.emit();
+      return cur;
+    }
+    const rec = { id: clean.id || uid('risk'), status: 'open', ...clean };
+    const res = await this.adapter.create('risks', rec);
+    const row = { ...rec, ...(res && typeof res === 'object' ? res : {}) };
+    row.score = riskScore(row.likelihood, row.impact);
+    row.red_since = row.red_since ?? redSinceFor(row, null);
+    arr.push(row);
+    this.emit();
+    return row;
+  }
+  async deleteRisk(id) {
+    this.assertWrite();
+    this.markLocalWrite();
+    const patch = { deleted_at: new Date().toISOString(), deleted_by: this.auth?.user?.email || null };
+    await this.adapter.update('risks', id, patch);
+    this.full.risks = this._arr('risks').filter(r => String(r.id) !== String(id));
+    this.emit();
+    return true;
+  }
+
   /* ─── Lifecycle ─────────────────────────────────────────────── */
   async boot() {
     const raw = await this.adapter.loadAll();
@@ -259,6 +331,9 @@ export class Store {
     out.formation_members  = (f.formation_members  || []).filter(m => fIds.has(String(m.formation_id)) && (!f.individuals || liveInd.has(String(m.individual_id))));
     out.formation_entities = (f.formation_entities || []).filter(m => fIds.has(String(m.formation_id)) && (!f.entities || liveEnt.has(String(m.entity_id))));
     out.decisions = (f.decisions || []).filter(mine);   /* v6.7 */
+    /* v6.70: المالية والمخاطر تتبع العناصر الظاهرة (الحية في النطاق) */
+    if (f.finance) out.finance = f.finance.filter(r => iIds.has(String(r.item_id)));
+    if (f.risks) out.risks = f.risks.filter(r => !r.deleted_at && iIds.has(String(r.item_id)));
     return out;
   }
   _project() {

@@ -89,3 +89,15 @@ test('v6.62 accessSummary mentions council scope', () => {
   assert.equal(accessSummary({ role: 'editor', rows: [], allCouncils: true }, [C[0]]), 'محرر');
   assert.equal(accessSummary({ role: 'owner', allCouncils: false }, C), 'مالك: كل المجالس وكل الصفحات');
 });
+
+/* v6.70: صلاحية «المالية» */
+import { canFinance as v670Can, accessSummary as v670Sum, FINANCE as v670F } from '../js/access-model.js';
+test('v6.70: المالية — المالك دائماً، والممنوح فقط، ولا للمعلّق', () => {
+  assert.equal(v670Can({ role: 'owner' }), true);
+  assert.equal(v670Can({ role: 'editor' }), false);
+  assert.equal(v670Can({ role: 'editor', finance: true }), true);
+  assert.equal(v670Can({ role: 'pending', finance: true }), false);
+  assert.equal(v670F.label, 'المالية');
+  assert.match(v670Sum({ role: 'editor', finance: true }), /· المالية$/);
+  assert.doesNotMatch(v670Sum({ role: 'editor' }), /المالية/);
+});

@@ -82,3 +82,24 @@ test('الموجز: ما تغيّر في الخطط، عمل لكل سطر وأ�
   assert.deepEqual(r[0].people, ['ali', 'o']);
   assert.equal(r[0].last[0].kind, 'add', 'الأحدث أولاً');
 });
+
+/* v6.70: قسم المخاطر الحمراء */
+import { redRisksOf as v670Red, buildBrief as v670Build, briefText as v670Text } from '../js/brief-model.js';
+import { briefEmail as v670Email } from '../js/brief-email.js';
+test('v6.70: المخاطر الحمراء المفتوحة لأعمال المستوى فقط، الأعلى درجة أولاً، بلا مبالغ', () => {
+  const m = { items: [{ id: 'a', name: 'عمل أ', council: { name_ar: 'مجلس' } }, { id: 'b', name: 'عمل ب' }], decisions: [] };
+  const risks = [
+    { id: 'r1', item_id: 'a', title: 'متوسط', likelihood: 3, impact: 5, status: 'open', mitigation: 'x' },
+    { id: 'r2', item_id: 'b', title: 'الأعلى', likelihood: 5, impact: 5, status: 'treating' },
+    { id: 'r3', item_id: 'a', title: 'مغلق', likelihood: 5, impact: 5, status: 'closed' },
+    { id: 'r4', item_id: 'zz', title: 'خارج المستوى', likelihood: 5, impact: 5, status: 'open' },
+    { id: 'r5', item_id: 'a', title: 'منخفض', likelihood: 2, impact: 2, status: 'open' }];
+  const rr = v670Red(m, risks);
+  assert.deepEqual(rr.map(r => r.id), ['r2', 'r1']);
+  assert.equal(rr[0].mitigation, false);
+  const b = v670Build({ m, risks });
+  assert.equal(b.counts.redRisks, 2);
+  assert.match(v670Text(b), /المخاطر الحمراء \(Red risks\)/);
+  assert.match(b.headline, /خطران أحمران مفتوحان/);
+  assert.match(v670Email(b).html, /الأعلى/);
+});

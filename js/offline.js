@@ -9,6 +9,7 @@
  * • الدوال النقية (snapshotFrom، snapshotUsable، ageAr) مختبرة في tests/offline.test.mjs.
  */
 
+import { maskFinanceAll } from './finance-model.js';
 import { AuthManager } from './auth.js';
 import { DataAdapter } from './data/adapter.js';
 
@@ -25,7 +26,9 @@ export function snapshotFrom(store, auth, now = Date.now()) {
     v: SNAPSHOT_VERSION, at: now,
     user: { id: auth.user.id, email: auth.user.email },
     role: auth.role, allowedViews: auth.allowedViews ?? null, councilRows: auth.councilRows || [],
-    data: store.full,
+    canFinance: !!auth.canFinance,   /* v6.70 */
+    /* v6.70: المبالغ لا تُحفظ على الجهاز لمن لا يملك «المالية» (المتجر يحملها محجوبة أصلاً؛ هذا دفاع إضافي) */
+    data: auth.canFinance ? store.full : { ...store.full, finance: maskFinanceAll(store.full.finance || []) },
     plans: [...(store.plans || new Map())],
     planData: [...(store.planData || new Map())]
   }));
@@ -122,6 +125,7 @@ export class OfflineAuth extends AuthManager {
     this.role = snap.role;
     this.allowedViews = snap.allowedViews;
     this.councilRows = snap.councilRows || [];
+    this.finance = !!snap.canFinance;   /* v6.70 */
     this.offline = true;
   }
   get canWrite()   { return this.role === 'owner' || this.role === 'editor'; }
@@ -156,6 +160,7 @@ export class SnapshotAdapter extends DataAdapter {
   async update() { OFF(); }
   async remove() { OFF(); }
   async upsertOrder() { OFF(); }
+  async saveFinance() { OFF(); }
   async addMember() { OFF(); }
   async removeMember() { OFF(); }
   async addFormationEntity() { OFF(); }

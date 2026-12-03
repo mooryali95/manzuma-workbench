@@ -41,3 +41,5 @@ jobs:
         run: node tests/e2e/admin.e2e.mjs
       - name: فحص الكتابة دون اتصال (end to end)
         run: node tests/e2e/offline.e2e.mjs
+      - name: فحص المالية والمخاطر (end to end)
+        run: node tests/e2e/finance.e2e.mjs

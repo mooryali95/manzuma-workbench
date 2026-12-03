@@ -18,14 +18,14 @@ const fmtDay = (iso) => gregorian(iso, { year: false });
 /* level: { type:'all' } أو مستوى المدار؛ title: اسم المستوى */
 export function openBrief(store, level = { type: 'all' }, title = 'كل المجالس') {
   const m = buildOrbit(store, level);
-  let b = buildBrief({ m, decisions: store.decisions || [], title });
+  let b = buildBrief({ m, decisions: store.decisions || [], risks: store.full?.risks || [], title });
   const mm = mount();
   mm.querySelector('#br-title').textContent = 'الموجز الأسبوعي';
   mm.querySelector('.br-body').innerHTML = bodyHtml(b);
   /* v6.44: تغييرات الخطط تصل بعد الفتح فيُعاد رسم الموجز بها */
   store.adapter?.listPlanEvents?.(new Date(Date.now() - 8 * 86400000).toISOString(), 1000).then(ev => {
     if (!ev?.length || !mm.isConnected) return;
-    b = buildBrief({ m, decisions: store.decisions || [], planEvents: ev, title });
+    b = buildBrief({ m, decisions: store.decisions || [], risks: store.full?.risks || [], planEvents: ev, title });
     mm.querySelector('.br-body').innerHTML = bodyHtml(b);
   }).catch(() => {});
   mm.querySelector('[data-copy]').textContent = '⧉ نسخ';

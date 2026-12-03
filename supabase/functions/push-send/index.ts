@@ -109,7 +109,7 @@ async function fetchAll(build: () => any, cap = 50000): Promise<{ data: any[]; e
 async function loadSnapshot() {
   /* v6.69: أعمدة دورة الحياة (v6.64) كي يطابق الإشعار ما تعرضه الصفحات (isLive/isPaused) */
   const LIFE = "status,archived_at,deleted_at";
-  const [items, concepts, portfolios, councils, decisions, proposals] = await Promise.all([
+  const [items, concepts, portfolios, councils, decisions, proposals, risks] = await Promise.all([
     fetchAll(() => db.from("wb_items").select(`id,name,orbit_decision,parent_id,parent_item_id,portfolio_override_id,planner_project_id,is_active,${LIFE}`).eq("is_active", true).order("id")),
     fetchAll(() => db.from("wb_concepts").select(`id,portfolio_id,council_id,${LIFE}`).order("id")),
     fetchAll(() => db.from("wb_portfolios").select(`id,name_ar,council_id,${LIFE}`).order("id")),
@@ -117,6 +117,9 @@ async function loadSnapshot() {
     fetchAll(() => db.from("wb_decisions").select("id,item_id,council_id,action,action_owner_id,action_due,action_done_at,voided_at,supersedes_id,decided_at,created_at")
       .not("action", "is", null).is("action_done_at", null).order("id")),
     fetchAll(() => db.from("wb_proposals").select("id,status,summary_ar,target_table").eq("status", "pending").order("id")),
+    /* v6.70: المخاطر (لا بيانات مالية في الإشعارات)؛ قبل الترحيل تُتجاهل */
+    fetchAll(() => db.from("wb_risks").select("id,item_id,title,likelihood,impact,score,status,mitigation,review_date,red_since,owner_name,deleted_at")
+      .is("deleted_at", null).neq("status", "closed").order("id")),
   ]);
   const bad = [items, concepts, portfolios, councils].find((r) => r.error);
   if (bad) throw new Error("تعذّر تحميل البيانات: " + bad.error.message);
@@ -129,6 +132,7 @@ async function loadSnapshot() {
     decisions: decisions.error ? [] : decisions.data || [],
     plans: plans.error ? [] : plans.data || [],
     proposals: proposals.error ? [] : proposals.data || [],
+    risks: risks.error ? [] : risks.data || [],
   };
 }
 

@@ -68,12 +68,14 @@ async function writeLog(kind: Kind, status: string, count: number, detail: strin
 async function loadRows() {
   const sel = (t: string) => db.from(t).select("*");
   const since = new Date(Date.now() - 31 * 86400000).toISOString();
-  const [councils, portfolios, concepts, items, phases, decisions, stages, planEvents] = await Promise.all([
+  const [councils, portfolios, concepts, items, phases, decisions, stages, planEvents, risks] = await Promise.all([
     sel("wb_councils"), sel("wb_portfolios"), sel("wb_concepts").eq("is_active", true),
     sel("wb_items").eq("is_active", true), sel("wb_project_phases"),
     db.from("wb_decisions").select("*").order("decided_at", { ascending: false }).limit(1000),
     sel("wb_orbit_stages"),
     db.from("wb_plan_events").select("plan_id,at,by,kind,task_name,label,from_txt,to_txt,via").gte("at", since).order("at", { ascending: false }).limit(2000),
+    /* v6.70: المخاطر الحمراء (بلا أي مبالغ: wb_item_finance لا يُقرأ هنا) */
+    db.from("wb_risks").select("id,item_id,title,likelihood,impact,score,status,mitigation,review_date,deleted_at").is("deleted_at", null).neq("status", "closed").limit(2000),
   ]);
   const bad = [portfolios, concepts, items, phases].find((r) => r.error);
   if (bad) throw new Error("تعذّر تحميل البيانات: " + bad.error!.message);
@@ -83,6 +85,7 @@ async function loadRows() {
     decisions: decisions.error ? [] : decisions.data || [],
     orbit_stages: stages.error ? [] : stages.data || [],
     plan_events: planEvents.error ? [] : planEvents.data || [],   /* قبل ترحيل v6.43: بلا قسم الخطط */
+    risks: risks.error ? [] : risks.data || [],   /* قبل ترحيل v6.70: بلا قسم المخاطر */
   };
 }
 

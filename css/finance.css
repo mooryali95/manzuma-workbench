@@ -1,0 +1,101 @@
+/* v6.70 — «التكلفة والقيمة والمخاطر»: تبويب العمل، بطاقات المحفظة، أعمدة «كل المحافظ» ومصفوفة القيمة مقابل التكلفة.
+   الألوان من tokens.css فقط. */
+
+/* ─── تبويب العمل ─── */
+.fin-cards{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s-3); margin-bottom:var(--s-3)}
+.fin-card{padding:var(--s-4); display:flex; flex-direction:column; gap:var(--s-2); min-width:0}
+.fin-h{margin:0; font-size:var(--fs-md); color:var(--ink-1)}
+.fin-h small{color:var(--ink-3); font-weight:400}
+.fin-grid{display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--s-2)}
+.fin-grid .field{display:flex; flex-direction:column; gap:4px; font-size:var(--fs-sm); color:var(--ink-2); margin:0}
+.fin-grid input,.fin-card select,.fin-card .field input{width:100%; box-sizing:border-box}
+.fin-kpi{grid-template-columns:2fr 1fr 1fr 1fr}
+.fin-dl{display:flex; gap:var(--s-4); margin:0}
+.fin-dl dt{font-size:var(--fs-xs); color:var(--ink-3)}
+.fin-dl dd{margin:0; font-weight:700; color:var(--ink-1)}
+.fin-note{margin:0; font-size:var(--fs-sm); color:var(--ink-3)}
+.fin-sub{margin:0; font-size:var(--fs-xs); color:var(--ink-3)}
+.fin-meter{display:flex; align-items:center; gap:var(--s-2)}
+.fin-pct{font-weight:800; font-size:var(--fs-lg); color:var(--ink-1); min-width:4.5em; text-align:end}
+.fin-bar{position:relative; flex:1; height:10px; border-radius:var(--r-pill); background:var(--soft); overflow:hidden}
+.fin-bar-fill{position:absolute; inset-block:0; inset-inline-start:0; background:var(--good); border-radius:inherit}
+.fin-bar[data-tone="amber"] .fin-bar-fill{background:var(--warn)}
+.fin-bar[data-tone="red"] .fin-bar-fill{background:var(--danger)}
+.fin-bar[data-tone="none"] .fin-bar-fill{background:var(--idle)}
+.fin-bar-over{position:absolute; inset-block:0; inset-inline-end:0; width:6px; background:var(--danger); box-shadow:0 0 0 2px var(--paper)}
+.fin-chip{display:inline-flex; align-items:center; gap:4px; align-self:flex-start; padding:2px 10px; border-radius:var(--r-pill);
+  font-size:var(--fs-xs); font-weight:700; background:var(--warn-bg); color:var(--warn-ink)}
+.fin-chip[data-tone="red"]{background:var(--danger-bg); color:var(--danger)}
+.fin-warns{display:flex; flex-wrap:wrap; gap:var(--s-2); margin-bottom:var(--s-3)}
+.fin-toggle{display:flex; gap:var(--s-3); font-size:var(--fs-sm)}
+.fin-value{margin:0; font-size:var(--fs-lg); font-weight:700; color:var(--ink-1)}
+.fin-kpi-view{display:flex; align-items:center; gap:var(--s-2); flex-wrap:wrap; font-size:var(--fs-sm); color:var(--ink-2)}
+.fin-kpi-bar{flex:1; min-width:60px; height:6px; background:var(--soft); border-radius:var(--r-pill); overflow:hidden}
+.fin-kpi-bar span{display:block; height:100%; background:var(--info)}
+.fin-actions{display:flex; justify-content:flex-end}
+.fin-risks{padding:var(--s-4)}
+.fin-risks-head{display:flex; align-items:center; justify-content:space-between; gap:var(--s-2); margin-bottom:var(--s-2)}
+.fin-table-wrap{overflow-x:auto; max-width:100%}
+.fin-table{width:100%; border-collapse:collapse; font-size:var(--fs-sm); min-width:680px}
+.fin-table th,.fin-table td{padding:8px 6px; border-bottom:1px solid var(--line); text-align:start; vertical-align:top}
+.fin-table th{font-size:var(--fs-xs); color:var(--ink-3); font-weight:600; background:var(--softest)}
+.fin-table tr.is-unmitigated td:first-child{box-shadow:inset -3px 0 0 var(--danger)}
+.fin-score{display:inline-block; min-width:2.2em; text-align:center; padding:2px 6px; border-radius:var(--r-pill); font-weight:800;
+  background:var(--good-bg); color:var(--good)}
+.fin-score[data-tone="amber"]{background:var(--warn-bg); color:var(--warn-ink)}
+.fin-score[data-tone="red"]{background:var(--danger-bg); color:var(--danger)}
+.fin-miss{color:var(--danger); font-size:var(--fs-xs)}
+.fin-due{color:var(--danger); font-weight:700}
+/* الجوال: الصفوف بطاقات مكدسة كي لا تختفي «بلا معالجة» والمراجعة خلف التمرير الأفقي */
+@media (max-width:640px){
+  .fin-table{min-width:0}
+  .fin-table thead{display:none}
+  .fin-table,.fin-table tbody,.fin-table tr,.fin-table td{display:block; width:100%}
+  .fin-table tr{border:1px solid var(--line); border-radius:var(--r-md); padding:6px 10px; margin-bottom:8px}
+  .fin-table td{display:flex; justify-content:space-between; gap:var(--s-2); border-bottom:0; padding:4px 0}
+  .fin-table td[data-th]::before{content:attr(data-th); color:var(--ink-3); font-size:var(--fs-xs); flex-shrink:0}
+  .fin-table td.fin-td-title{font-weight:700; color:var(--ink-1)}
+  .fin-table td.fin-td-act{justify-content:flex-end}
+  .fin-table td.fin-td-act:empty{display:none}
+  .fin-table tr.is-unmitigated td:first-child{box-shadow:none}
+  .fin-table tr.is-unmitigated{border-inline-start:3px solid var(--danger)}
+}
+
+/* ─── بطاقات المحفظة ─── */
+.ph-fin{display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px; margin:var(--s-3) 0}
+.ph-fin-card{display:flex; flex-direction:column; gap:6px; padding:12px 14px; border:1px solid var(--line); border-radius:var(--r-md);
+  background:var(--paper); color:var(--ink-2); text-decoration:none; min-width:0}
+.ph-fin-card b{font-size:var(--fs-xl); color:var(--ink-1)}
+.ph-fin-card small{color:var(--ink-3); font-size:var(--fs-xs)}
+.ph-fin-card[data-tone="red"] b{color:var(--danger)}
+.ph-fin-h{font-size:var(--fs-sm); font-weight:700}
+.ph-fin-empty{margin:var(--s-3) 0; font-size:var(--fs-sm); color:var(--ink-3)}
+
+/* ─── «كل المحافظ»: الأعمدة الاختيارية ومصفوفة القيمة مقابل التكلفة ─── */
+.bd-cols{display:flex; flex-wrap:wrap; gap:var(--s-2)}
+.bd-rowsbox[data-fincols="1"] .bd-rhead,.bd-rowsbox[data-fincols="1"] .bd-row{grid-template-columns:minmax(180px,2.2fr) minmax(120px,1.6fr) 70px 80px 90px 70px minmax(110px,1fr) 90px}
+.bd-rowsbox[data-fincols="2"] .bd-rhead,.bd-rowsbox[data-fincols="2"] .bd-row{grid-template-columns:minmax(180px,2.2fr) minmax(120px,1.6fr) 70px 80px 90px 70px minmax(110px,1fr) 90px 90px}
+.bd-rowsbox[data-fincols="3"] .bd-rhead,.bd-rowsbox[data-fincols="3"] .bd-row{grid-template-columns:minmax(160px,2fr) minmax(110px,1.4fr) 60px 70px 80px 60px minmax(100px,1fr) 80px 80px 110px}
+.bd-r-fin.on{color:var(--danger); font-weight:700}
+.vm{padding:var(--s-4); max-width:100%; box-sizing:border-box}
+.vm-h{margin:0 0 var(--s-2); font-size:var(--fs-md)}
+.vm-h small{color:var(--ink-3); font-weight:400}
+.vm-svg{display:block; width:100%; height:auto; max-height:70vh}
+.vm-bg{fill:var(--softest); stroke:var(--line)}
+.vm-mid{stroke:var(--line-strong); stroke-dasharray:4 4}
+.vm-q{fill:var(--ink-3); font-size:13px; font-weight:700}
+.vm-axis{fill:var(--ink-3); font-size:12px}
+.vm-dot{fill:var(--info); stroke:var(--paper); stroke-width:2}
+.vm-dot[data-q="quick"]{fill:var(--good)}
+.vm-dot[data-q="strategic"]{fill:var(--info)}
+.vm-dot[data-q="rethink"]{fill:var(--warn)}
+.vm-dot[data-q="avoid"]{fill:var(--danger)}
+.vm-note{margin:var(--s-2) 0 0; font-size:var(--fs-xs); color:var(--ink-3)}
+
+@media (max-width: 640px){
+  .fin-cards{grid-template-columns:1fr}
+  .fin-grid,.fin-kpi{grid-template-columns:1fr}
+  .ph-fin{grid-template-columns:1fr}
+  .bd-rowsbox[data-fincols] .bd-row{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .bd-cols{width:100%}
+}

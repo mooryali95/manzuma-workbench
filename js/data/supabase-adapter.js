@@ -45,11 +45,24 @@ const TBL = {
   councils:           'wb_councils',   /* v6.1 */
   decisions:          'wb_decisions',   /* v6.7 */
   brands:             'wb_brands',     /* v6.10 */
-  tasks:              'wb_tasks'       /* v6.10: مهام عارضة شخصية (RLS بالمالك) */
+  tasks:              'wb_tasks',      /* v6.10: مهام عارضة شخصية (RLS بالمالك) */
+  risks:              'wb_risks'       /* v6.70: سجل المخاطر */
 };
 
 /* Item categories share wb_items; entity_type distinguishes them */
 const ITEM_KIND = { products:'منتج', initiatives:'مبادرة', projects:'مشروع' };
+
+/* v6.70: صفوف المبالغ (لمن يملك «المالية») + النسب للبقية، صف واحد لكل عمل */
+export function mergeFinance(full = [], pct = [], canFinance = false) {
+  const by = new Map();
+  if (canFinance) for (const r of full) by.set(String(r.item_id), { ...r, item_id: String(r.item_id) });
+  for (const p of pct) {
+    const k = String(p.item_id);
+    if (by.has(k)) continue;
+    by.set(k, { ...p, item_id: k, value_hidden: p.value_kind === 'amount', _masked: true });
+  }
+  return [...by.values()];
+}
 
 export class SupabaseAdapter extends DataAdapter {
   constructor() {
@@ -91,6 +104,11 @@ export class SupabaseAdapter extends DataAdapter {
     const settingsP = c.from('wb_settings').select('key, value');
     const flatP = c.from('wb_concepts').select('is_default_line').limit(1);   /* v6.56: ترحيل التسطيح */
     const lifeP = c.from('wb_councils').select('status, deleted_at').limit(1);   /* v6.64: دورة الحياة */
+    /* v6.70: المالية والمخاطر — المبالغ بـ RLS (صفر صفوف لمن لا يملك «المالية») والنسب للجميع */
+    const risksP = c.from('wb_risks').select('*').is('deleted_at', null);
+    const finP = c.from('wb_item_finance').select('*');
+    const pctP = c.rpc('wb_finance_pct');
+    const hasFinP = c.rpc('wb_has_finance');
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -145,6 +163,16 @@ export class SupabaseAdapter extends DataAdapter {
     const st = await settingsP;
     const settings = Object.fromEntries((st.error ? [] : st.data || []).map(r => [r.key, r.value]));
 
+    /* v6.70: قبل الترحيل (42P01 / PGRST202 / PGRST205) لا قسم مالي ولا مخاطر */
+    const [risksR, finR, pctR, hasFinR] = await Promise.all([risksP, finP, pctP, hasFinP]);
+    this.hasFinance = !finR.error && !pctR.error;
+    this.hasRisks = !risksR.error;
+    this.canFinance = this.hasFinance && hasFinR.data === true;
+    const finance = this.hasFinance ? mergeFinance(finR.data || [], pctR.data || [], this.canFinance) : undefined;
+    features.finance = this.hasFinance;
+    features.risks = this.hasRisks;
+    features.canFinance = this.canFinance;
+
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
 
@@ -167,9 +195,35 @@ export class SupabaseAdapter extends DataAdapter {
       decisions:          this.hasDecisions ? (decisions.data || []) : undefined,
       brands:             this.hasBrands ? (brands.data || []) : undefined,
       tasks:              this.hasTasks ? (tasks.data || []) : undefined,
+      risks:              this.hasRisks ? (risksR.data || []) : undefined,
+      finance,
       settings,
       features
     };
+  }
+
+  /* ─── v6.70: المالية ─── */
+  async saveFinance(itemId, patch) {
+    const row = { ...patch, item_id: String(itemId) };
+    for (const k of ['_masked', 'spend_pct', 'budget_w', 'has_budget', 'value_hidden', 'updated_at', 'updated_by', 'spent_updated_at', 'spent_updated_by']) delete row[k];
+    const { data, error } = await this.client.from('wb_item_finance').upsert(row, { onConflict: 'item_id' }).select().single();
+    if (error) throw error;
+    return data;
+  }
+  async fetchFinance(itemId) {
+    const { data, error } = await this.client.from('wb_item_finance').select('*').eq('item_id', String(itemId)).maybeSingle();
+    if (error) throw error;
+    return data || null;
+  }
+  async setUserFinance(userId, on) {
+    const { error } = await this.client.rpc('wb_set_user_finance', { target: userId, on: !!on });
+    if (error) throw error;
+    return true;
+  }
+  async setInviteFinance(email, on) {
+    const { error } = await this.client.rpc('wb_invite_set_finance', { p_email: email, on: !!on });
+    if (error) throw error;
+    return true;
   }
 
   /* ─── Generic CRUD ───────────────────────────────────────────── */
@@ -340,6 +394,11 @@ export class SupabaseAdapter extends DataAdapter {
   async listUsers() {
     const { data, error } = await this.client.rpc('wb_list_users');
     if (error) throw error;
+    /* v6.70: علم «المالية» من wb_user_roles (المالك يقرأ الكل)؛ قبل الترحيل يبقى غائباً */
+    try {
+      const fin = await this.client.from('wb_user_roles').select('user_id, can_finance');
+      if (!fin.error) { const m = new Map((fin.data || []).map(r => [r.user_id, !!r.can_finance])); for (const u of data || []) u.can_finance = m.get(u.user_id) || false; }
+    } catch { /* اختياري */ }
     return data || [];
   }
 

@@ -5,6 +5,20 @@
  */
 
 import { DataAdapter } from './adapter.js';
+import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
+
+/* v6.70: «المستخدم» المحلي — صلاحية المالية (للفحص الطرفي: '0' = بلا مالية) */
+const FIN_KEY = 'mw-local-finance';
+export function localCanFinance() { try { return localStorage.getItem(FIN_KEY) !== '0'; } catch { return true; } }
+export function setLocalFinance(on) { try { localStorage.setItem(FIN_KEY, on ? '1' : '0'); } catch {} }
+/* مرآة مشغّل wb_risk_touch: الدرجة و red_since يحسبهما «الخادم» */
+function riskRow(row, old = null) {
+  const r = { ...row };
+  delete r.score;
+  r.score = riskScore(r.likelihood, r.impact);
+  r.red_since = redSinceFor(r, old);
+  return r;
+}
 
 const STORAGE_KEY = 'manzuma_wb_v4';
 
@@ -87,18 +101,46 @@ export class LocalAdapter extends DataAdapter {
     s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true };   /* v6.22: المحلي يقبل أي عمود */
     s.settings ??= {};
     s.brands ??= [];
+    const canFin = localCanFinance();   /* v6.70 */
+    s.features.finance = true; s.features.risks = true; s.features.canFinance = canFin;
     /* v6.56: مرآة ترحيل التسطيح (متكررة بأمان، لا تحذف شيئاً) */
     if (migrateFlat(s)) writeStore(s);
     if (!s.councils || s.councils.length === 0) {
       s.councils = structuredClone(DEFAULT_COUNCILS);
       writeStore(s);
     }
-    return s;
+    /* v6.70: المحذوف من المخاطر خارج القراءة، والمبالغ تُحجب عمن لا يملك «المالية» (لا تُكتب المحجوبة للتخزين) */
+    return { ...s, risks: (s.risks || []).filter(r => !r.deleted_at),
+      finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []) };
   }
+
+  /* v6.70: المالية — مرآة RLS: بلا صلاحية لا قراءة ولا كتابة */
+  async saveFinance(itemId, patch) {
+    if (!localCanFinance()) throw Object.assign(new Error('new row violates row-level security policy for table "wb_item_finance"'), { code: '42501' });
+    const s = readStore();
+    const arr = (s.finance ??= []);
+    const now = new Date().toISOString();
+    const clean = { ...patch };
+    for (const k of ['_masked', 'spend_pct', 'budget_w', 'has_budget', 'value_hidden']) delete clean[k];
+    let i = arr.findIndex(r => String(r.item_id) === String(itemId));
+    const old = i > -1 ? arr[i] : null;
+    const row = { currency: 'SAR', ...(old || {}), ...clean, item_id: String(itemId), updated_at: now, updated_by: 'local' };
+    if ('spent' in clean && (!old || old.spent !== clean.spent)) { row.spent_updated_at = now; row.spent_updated_by = 'local'; }
+    if (i > -1) arr[i] = row; else arr.push(row);
+    writeStore(s);
+    return row;
+  }
+  async fetchFinance(itemId) {
+    if (!localCanFinance()) return null;
+    return (readStore().finance || []).find(r => String(r.item_id) === String(itemId)) || null;
+  }
+  async setUserFinance(_userId, on) { setLocalFinance(on); return true; }
+  async setInviteFinance() { return true; }
 
   async create(table, record) {
     const s = readStore();
     if (!s[table]) s[table] = [];
+    if (table === 'risks') record = riskRow(record);
     /* مرآة الخادم: الصف المنشأ يحمل updated_at (أساس فحص التعارض دون اتصال) */
     record = { ...record, updated_at: record.updated_at || new Date().toISOString() };
     s[table].push(record);
@@ -129,7 +171,8 @@ export class LocalAdapter extends DataAdapter {
       }
     }
     if (idx === -1) return null;
-    rows[idx] = { ...rows[idx], ...patch, updated_at: new Date().toISOString() };
+    rows[idx] = table === 'risks' ? { ...riskRow({ ...rows[idx], ...patch }, rows[idx]), updated_at: new Date().toISOString() }
+      : { ...rows[idx], ...patch, updated_at: new Date().toISOString() };
     writeStore(s);
     return rows[idx];
   }

@@ -388,3 +388,29 @@ test('v6.69: دمج المجالس يُرفض ما دام في الطابور ت
   s.auth = { isOwner: true, user: { email: 'o@x' } };
   await assert.rejects(() => s.mergeCouncils('c2', 'c1'), e => e.code === 'OUTBOX_PENDING');
 });
+
+/* v6.70: المالية — upsert بالمفتاح item_id، والرفض بلا صلاحية قبل الطابور */
+import * as v670 from '../js/outbox-model.js';
+test('v6.70: دمج تعديلات المالية المتتالية والأساس الأقدم يغلب', () => {
+  const a = { ...v670.makeEntry({ op: 'upsert', table: 'finance', key: 'w1', payload: { budget: 100 }, base: { updated_at: 't0', fields: { budget: null } } }), seq: 1 };
+  const b = v670.makeEntry({ op: 'upsert', table: 'finance', key: 'w1', payload: { spent: 85, budget: 120 }, base: { updated_at: 't1', fields: { spent: null, budget: 100 } } });
+  const ops = v670.coalesce([a], b);
+  assert.equal(ops.add, null);
+  assert.deepEqual(ops.put[0].payload, { budget: 120, spent: 85 });
+  assert.equal(ops.put[0].base.updated_at, 't0');
+  assert.equal(ops.put[0].base.fields.budget, null);
+  /* مفتاح آخر لا يُدمج */
+  const c = v670.makeEntry({ op: 'upsert', table: 'finance', key: 'w2', payload: { budget: 1 } });
+  assert.equal(v670.coalesce([a], c).add, c);
+  /* الإسقاط على البيانات */
+  const full = { finance: [] };
+  v670.applyToState(full, { ...a, payload: { budget: 100 } });
+  v670.applyToState(full, { ...a, payload: { spent: 5 } });
+  assert.deepEqual(full.finance, [{ budget: 100, item_id: 'w1', spent: 5 }]);
+});
+test('v6.70: كتابة المالية بلا صلاحية تُرفض قبل الطابور وتُصنَّف نهائية', () => {
+  assert.throws(() => v670.guardFinance(false), /لا تملك صلاحية المالية/);
+  assert.doesNotThrow(() => v670.guardFinance(true));
+  assert.equal(v670.classifyError(v670.financeError()), 'fatal');
+  assert.equal(v670.SENSITIVE_METHODS.setUserFinance, 'access');
+});

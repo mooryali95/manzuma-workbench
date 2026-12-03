@@ -11,6 +11,7 @@
  * يعمل في الوضعين: المسطّح وغيره (المحفظة تُقرأ من السلسلة الظاهرة pathOf في الحالتين).
  */
 
+import { portfolioFinance, groupByItem, valueCostPoints, quadrantOf, QUADRANTS, fmtPct, fmtSAR, LEVELS } from '../finance-model.js';   /* v6.70 */
 import { todayISO, LEVEL, pathOf } from '../tasks-model.js';
 import { HEALTH_LABEL } from '../health-model.js';
 import { boardModel, cellTone, rowsModel, NONE, ORDER, DUE_DAYS } from '../board-model.js';
@@ -35,12 +36,18 @@ function healthBar(h, total, cls = '') {
     `<i class="${k}" style="flex:${h[k]}"></i>`).join('')}</span>`;
 }
 
+/* v6.70: أعمدة اختيارية (في الرابط: cols=spend,red,value) */
+const FIN_COLS = [['spend', 'الصرف٪'], ['red', 'مخاطر حمراء'], ['value', 'القيمة']];
+const colsOf = (params) => new Set(String(params.cols || '').split(',').filter(k => FIN_COLS.some(([c]) => c === k)));
+
 export function renderBoard(root, store, router, params = {}) {
   const f = parseScoped(params);
-  const view = params.v === 'matrix' && !isNarrow() ? 'matrix' : 'rows';
+  const view = params.v === 'value' ? 'value' : params.v === 'matrix' && !isNarrow() ? 'matrix' : 'rows';
   const gc = params.gc === '1';
   const today = todayISO();
-  const keep = () => ({ v: params.v === 'matrix' ? 'matrix' : '', gc: gc ? '1' : '', g: params.g === 'brand' ? 'brand' : '' });
+  const cols = colsOf(params);
+  const finOn = store.financeEnabled || store.risksEnabled;
+  const keep = () => ({ v: view === 'rows' ? '' : view, gc: gc ? '1' : '', g: params.g === 'brand' ? 'brand' : '', cols: [...cols].join(',') });
   const nav = (nf, extra = {}) => router.navigate('board', { ...serializeFilters(nf), ...keep(), ...extra });
 
   const pinned = getPinned({ portfolios: store.full?.portfolios || [] });
@@ -49,7 +56,7 @@ export function renderBoard(root, store, router, params = {}) {
 
   /* الرأس: شريط صحة إجمالي ومؤشرات */
   const kpiHtml = `<div class="bd-agg">${healthBar(t, t.n, 'big')}
-    <div class="bd-legend">${ORDER.map(h => `<span><i class="bd-dot ${h}"></i>${HEALTH_LABEL[h]} <b class="tnum">${t[h]}</b></span>`).join('')}</div></div>
+    <div class="bd-legend">${ORDER.map(h => `<span><i class="bd-dot ${h}"></i>${HEALTH_LABEL[h]} <b class="tnum">${t[h] ?? 0}</b></span>`).join('')}</div></div>
   <div class="bd-kpis">
     <div class="bd-kpi"><b class="tnum">${t.portfolios}</b><span>المحافظ</span><small>${count(t.n, 'work')} قيد التنفيذ${t.loose ? ` · ${t.loose} بلا محفظة` : ''}</small></div>
     <div class="bd-kpi late"><b class="tnum">${t.late}</b><span>${HEALTH_LABEL.late}</span></div>
@@ -69,12 +76,27 @@ export function renderBoard(root, store, router, params = {}) {
     <div class="bd-group bd-views" role="group" aria-label="العرض">
       <button type="button" class="bd-g${view === 'rows' ? ' on' : ''}" data-v="rows" aria-pressed="${view === 'rows'}">صفوف</button>
       <button type="button" class="bd-g${view === 'matrix' ? ' on' : ''}" data-v="matrix" aria-pressed="${view === 'matrix'}">مصفوفة</button>
+      ${finOn ? `<button type="button" class="bd-g${view === 'value' ? ' on' : ''}" data-v="value" aria-pressed="${view === 'value'}">مصفوفة القيمة مقابل التكلفة</button>` : ''}
     </div>
     ${view === 'rows' ? `<label class="bd-gc"><input type="checkbox" class="bd-gc-in"${gc ? ' checked' : ''}> تجميع بالمجلس</label>` : ''}
+    ${view === 'rows' && finOn ? `<div class="bd-cols" role="group" aria-label="أعمدة إضافية">${FIN_COLS.map(([k, l]) =>
+      `<label class="bd-gc"><input type="checkbox" data-col="${k}"${cols.has(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div>` : ''}
   </div>`;
 
+  /* v6.70: المالية لكل صف (المبالغ لمن يملك «المالية» فقط) */
+  const finIdx = store.financeIndex, riskIdx = groupByItem(store.full?.risks || []);
+  const finOf = (r) => portfolioFinance(r.works || [], finIdx, riskIdx, { canFinance: store.canFinance });
+  const finCells = (r) => {
+    if (!cols.size) return '';
+    const F = finOf(r);
+    return `${cols.has('spend') ? `<span class="bd-r-fin tnum" data-col="spend"><em>الصرف٪</em>${esc(fmtPct(F.pct))}</span>` : ''}
+      ${cols.has('red') ? `<span class="bd-r-fin tnum${F.redRisks ? ' on' : ''}" data-col="red"><em>مخاطر حمراء</em>${F.redRisks}</span>` : ''}
+      ${cols.has('value') ? `<span class="bd-r-fin" data-col="value"><em>القيمة</em>${store.canFinance && F.valueAmount ? esc(fmtSAR(F.valueAmount)) : (F.valueLevels.high ? esc(LEVELS.high) + ' ' + F.valueLevels.high : '—')}</span>` : ''}`;
+  };
+
   let body;
-  if (view === 'matrix') body = matrixHtml(store, f, params, today);
+  if (view === 'value') body = valueMatrixHtml(store, R.rows.flatMap(r => r.works || []), finIdx);
+  else if (view === 'matrix') body = matrixHtml(store, f, params, today);
   else if (!R.rows.length) body = `<div class="bd-empty"><p>لا محافظ ${activeCount(f) ? 'تطابق الفلاتر' : 'ظاهرة في هذا النطاق'}.</p><small>غيّر المجلس أو امسح البحث.</small></div>`;
   else {
     const rowHtml = (r) => `<a class="bd-row${r.synthetic ? ' loose' : ''}" role="listitem" href="${attr(r.href)}"${r.synthetic ? ' title="أعمال تحت المجلس أو مفهوم بلا محفظة — تُفتح في الشجرة الكبرى"' : ''}>
@@ -85,10 +107,11 @@ export function renderBoard(root, store, router, params = {}) {
       <span class="bd-r-due tnum" title="مستحق خلال ${DUE_DAYS} يوماً"><em>مستحق</em>${r.due}</span>
       <span class="bd-r-dec tnum${r.decisions ? ' on' : ''}" title="قرارات منتظرة"><em>قرارات</em>${r.decisions}</span>
       <span class="bd-r-upd"><em>آخر تحديث</em>${r.updated ? esc(dualDate(r.updated, { year: false })) : '—'}</span>
+      ${finCells(r)}
     </a>`;
-    const head = `<div class="bd-rhead" aria-hidden="true"><span>المحفظة</span><span>الصحة</span><span>${HEALTH_LABEL.late}</span><span>التغطية</span><span>مستحق ${DUE_DAYS} يوماً</span><span>قرارات</span><span>آخر تحديث</span></div>`;
+    const head = `<div class="bd-rhead" aria-hidden="true"><span>المحفظة</span><span>الصحة</span><span>${HEALTH_LABEL.late}</span><span>التغطية</span><span>مستحق ${DUE_DAYS} يوماً</span><span>قرارات</span><span>آخر تحديث</span>${FIN_COLS.filter(([k]) => cols.has(k)).map(([, l]) => `<span>${esc(l)}</span>`).join('')}</div>`;
     const list = (rows) => `<div class="bd-rows" role="list">${rows.map(rowHtml).join('')}</div>`;
-    body = `<div class="bd-rowsbox">${head}${R.groups
+    body = `<div class="bd-rowsbox" data-fincols="${cols.size}">${head}${R.groups
       ? R.groups.map(g => `<h2 class="bd-ghead">${esc(g.name)} <small class="tnum">${g.rows.length}</small></h2>${list(g.rows)}`).join('')
       : list(R.rows)}</div>`;
   }
@@ -116,10 +139,38 @@ export function renderBoard(root, store, router, params = {}) {
     nav(nf);
   }));
   root.querySelectorAll('.bd-views .bd-g').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.v !== view) nav(f, { v: b.dataset.v === 'matrix' ? 'matrix' : '', cell: '' });
+    if (b.dataset.v !== view) nav(f, { v: ['matrix', 'value'].includes(b.dataset.v) ? b.dataset.v : '', cell: '' });
+  }));
+  root.querySelectorAll('[data-col]').forEach(c => c.tagName === 'INPUT' && c.addEventListener('change', () => {
+    const next = new Set(cols); c.checked ? next.add(c.dataset.col) : next.delete(c.dataset.col);
+    nav(f, { cols: [...next].join(',') });
   }));
   root.querySelector('.bd-gc-in')?.addEventListener('change', (e) => nav(f, { gc: e.target.checked ? '1' : '' }));
   if (view === 'matrix') bindMatrix(root, router, f, params, keep);
+}
+
+/* ─── v6.70: مصفوفة القيمة مقابل التكلفة (SVG، المحور الأفقي من اليمين: تكلفة أعلى إلى اليسار) ─── */
+function valueMatrixHtml(store, works, finIdx) {
+  const pts = valueCostPoints(works, finIdx, { canFinance: store.canFinance });
+  if (!pts.length) return '<div class="bd-empty"><p>لا أعمال لها ميزانية أو قيمة في هذا النطاق.</p><small>تُضاف من تبويب «المالية والمخاطر» في صفحة العمل.</small></div>';
+  const W = 600, H = 400, P = 40;
+  const x = (p) => W - P - p.nx * (W - 2 * P);   /* RTL: التكلفة تزيد نحو اليسار */
+  const y = (p) => H - P - p.ny * (H - 2 * P);
+  const q = (k, tx, ty, anchor) => `<text class="vm-q" x="${tx}" y="${ty}" text-anchor="${anchor}">${esc(QUADRANTS[k])}</text>`;
+  const dots = pts.map(p => `<a href="#item?id=${attr(encodeURIComponent(p.id))}"><circle class="vm-dot" data-q="${quadrantOf(p)}" cx="${x(p).toFixed(1)}" cy="${y(p).toFixed(1)}" r="7"><title>${esc(p.name)} · ${esc(QUADRANTS[quadrantOf(p)])}</title></circle></a>`).join('');
+  return `<section class="vm card" aria-label="مصفوفة القيمة مقابل التكلفة">
+    <h2 class="vm-h">مصفوفة القيمة مقابل التكلفة <small>(Value vs cost)</small></h2>
+    <svg class="vm-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${attr(pts.length + ' نقطة')}" preserveAspectRatio="xMidYMid meet">
+      <rect class="vm-bg" x="${P}" y="${P}" width="${W - 2 * P}" height="${H - 2 * P}"></rect>
+      <line class="vm-mid" x1="${W / 2}" y1="${P}" x2="${W / 2}" y2="${H - P}"></line>
+      <line class="vm-mid" x1="${P}" y1="${H / 2}" x2="${W - P}" y2="${H / 2}"></line>
+      ${q('quick', W - P - 8, P + 18, 'end')}${q('strategic', P + 8, P + 18, 'start')}${q('rethink', W - P - 8, H - P - 8, 'end')}${q('avoid', P + 8, H - P - 8, 'start')}
+      <text class="vm-axis" x="${W / 2}" y="${H - 10}" text-anchor="middle">التكلفة ${store.canFinance ? '(الميزانية)' : '(الصرف٪)'} ←</text>
+      <text class="vm-axis" x="${W - 12}" y="${H / 2}" text-anchor="middle" transform="rotate(-90 ${W - 12} ${H / 2})">القيمة ↑</text>
+      ${dots}
+    </svg>
+    <p class="vm-note">${esc(count(pts.length, 'work'))} · القيمة النوعية (عالٍ/متوسط/منخفض) والمبلغ يُرتّبان على المحور نفسه.</p>
+  </section>`;
 }
 
 /* ─── المصفوفة (العرض الثاني، كما كانت في v6.56) ─────────────────── */

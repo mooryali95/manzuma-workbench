@@ -6,13 +6,15 @@
  * swClickTarget وpickClient منسوختان نصاً في sw.js (عامل الخدمة لا يستورد وحدات)، ويحرسهما الاختبار.
  */
 
-export const PUSH_TYPES = ['decision_pending', 'action_assigned', 'action_due', 'task_critical_late', 'proposal_pending'];
+export const PUSH_TYPES = ['decision_pending', 'action_assigned', 'action_due', 'task_critical_late', 'proposal_pending', 'risk_red', 'risk_review'];
 export const TYPE_LABELS = {
   decision_pending: 'قرار بانتظارك',
   action_assigned: 'تكليف أُسند إليك',
   action_due: 'تكليف مستحق اليوم أو متأخر',
   task_critical_late: 'مهمة حرجة متأخرة',
   proposal_pending: 'مقترح بانتظار الاعتماد',
+  risk_red: 'خطر تحوّل إلى أحمر',          /* v6.70 */
+  risk_review: 'موعد مراجعة خطر',
 };
 /* أنواع للمالك وحده */
 export const OWNER_ONLY = ['proposal_pending'];
@@ -22,7 +24,7 @@ export const DECIDE_ROLES = ['owner', 'editor'];
 export const ASSIGNED_WINDOW_MS = 24 * 3600000;
 
 export const DEFAULT_PREFS = {
-  types: { decision_pending: true, action_assigned: true, action_due: true, task_critical_late: true, proposal_pending: true },
+  types: { decision_pending: true, action_assigned: true, action_due: true, task_critical_late: true, proposal_pending: true, risk_red: true, risk_review: true },
   quiet_start: '22:00', quiet_end: '07:00', tz: 'Asia/Riyadh',
 };
 
@@ -93,6 +95,7 @@ export const FORMS = {
   proposal: ['مقترح', 'مقترحان', 'مقترحات', 'مقترحاً'],
   item: ['عنصر', 'عنصران', 'عناصر', 'عنصراً'],
   alert: ['تنبيه', 'تنبيهان', 'تنبيهات', 'تنبيهاً'],
+  risk: ['خطر', 'خطران', 'مخاطر', 'خطراً'],
 };
 const oneWord = (w) => /[ةى]$/.test(w.split(' ')[0]) ? 'واحدة' : 'واحد';
 export function countAr(n, forms) {
@@ -167,7 +170,7 @@ export function hashStr(s) {
   for (let i = 0; i < x.length; i++) h = ((h << 5) + h + x.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }
-const DAILY = ['action_due', 'task_critical_late'];
+const DAILY = ['action_due', 'task_critical_late', 'risk_review'];
 /* الأنواع اليومية تُكرَّر مرة في اليوم؛ غيرها مرة واحدة (والقرار المنتظر يتجدد إن تغيّر نصه) */
 export function dedupeKey(type, id, dayISO, extra = '') {
   if (DAILY.includes(type)) return `${type}:${id}:${dayISO}`;
@@ -181,7 +184,7 @@ export function deepLink(ev) {
   if (!ev) return '/';
   if (ev.type === 'proposal_pending') return '/#admin?' + qs({ modal: 'proposals' });
   if (ev.itemId != null) {
-    const tab = ev.type === 'task_critical_late' ? 'plan' : 'decisions';
+    const tab = ev.type === 'task_critical_late' ? 'plan' : (ev.type === 'risk_red' || ev.type === 'risk_review') ? 'finance' : 'decisions';
     return '/#item?' + qs({ id: ev.itemId, council: ev.councilId, tab });
   }
   if (ev.portfolioId) return '/#portfolio?' + qs({ pf: ev.portfolioId, council: ev.councilId });
@@ -282,6 +285,28 @@ export function eventsFor(user, snap, now = Date.now(), { decideRoles = DECIDE_R
     }
   }
 
+  /* v6.70: المخاطر — لمن يحسم في مجلس العمل (ولصاحب الخطر المسمّى إن طابق اسمه). لا مبالغ في الإشعارات.
+     المؤرشف والمحذوف والموقوف (بنفسه أو تبعاً لأبيه) خارجها. */
+  for (const r of snap.risks || []) {
+    if (!r || r.deleted_at || r.status === 'closed') continue;
+    if (!L.live(r.item_id) || L.paused(r.item_id)) continue;
+    const it = indexSnap(snap).I.get(String(r.item_id));
+    if (!it) continue;
+    const pl = placeOf(it.id, snap);
+    if (!pl.councilId || deadCouncil(pl.councilId)) continue;
+    const named = user.name && r.owner_name && String(r.owner_name).trim() === String(user.name).trim() && roleIn(user, pl.councilId);
+    if (!canDecide(pl.councilId) && !named) continue;
+    const base = { councilId: pl.councilId, portfolioId: pl.portfolioId, itemId: String(it.id), riskId: String(r.id) };
+    const score = Number(r.score ?? (Number(r.likelihood) || 0) * (Number(r.impact) || 0));
+    const redDay = r.red_since ? riyadhDayISO(Date.parse(r.red_since)) : null;
+    if (score >= 15 && redDay === day) {
+      push({ ...base, type: 'risk_red', key: dedupeKey('risk_red', r.id, day, redDay), title: `خطر أحمر: ${clip(r.title, 80)} — ${clip(it.name, 60)}`, detail: `الدرجة ${score}` });
+    }
+    if (r.review_date && String(r.review_date).slice(0, 10) <= day) {
+      push({ ...base, type: 'risk_review', key: dedupeKey('risk_review', r.id, day), title: `موعد مراجعة خطر: ${clip(r.title, 80)}`, detail: clip(it.name, 60) });
+    }
+  }
+
   /* المقترحات: المالك وحده */
   if (user.isOwner) {
     for (const p of snap.proposals || []) {
@@ -308,6 +333,8 @@ function groupText(type, n, pf) {
     case 'action_due': return `${countAr(n, 'action')} ${adj(n, ['مستحق', 'مستحقان', 'مستحقة', 'مستحقاً'])} أو ${adj(n, ['متأخر', 'متأخران', 'متأخرة', 'متأخراً'])}${where}`;
     case 'task_critical_late': return `${countAr(n, 'task')} ${adj(n, ['متأخرة', 'متأخرتان', 'متأخرة', 'متأخرة'])}${where}`;
     case 'proposal_pending': return `${countAr(n, 'proposal')} بانتظار الاعتماد`;
+    case 'risk_red': return `${countAr(n, 'risk')} ${adj(n, ['تحوّل', 'تحوّلا', 'تحوّلت', 'تحوّل'])} إلى الأحمر${where}`;
+    case 'risk_review': return `${countAr(n, 'risk')} ${adj(n, ['يستحق', 'يستحقان', 'تستحق', 'يستحق'])} المراجعة${where}`;
     default: return countAr(n, 'item');
   }
 }
@@ -372,7 +399,7 @@ export function capGroups(groups, max = MAX_GROUPS) {
 
 /* ─── أول اشتراك: الأحداث «مرة واحدة» القائمة قبل الاشتراك تُسجَّل بلا إرسال (الجديد وحده يُشعَر به) ─── */
 export const SEED_KEY = 'seed';
-export const isDailyKey = (k) => /^(action_due|task_critical_late|test):/.test(String(k || ''));
+export const isDailyKey = (k) => /^(action_due|task_critical_late|risk_review|test):/.test(String(k || ''));
 
 /* ─── الخطة الكاملة لدورة إرسال (الدالة تنفّذ الإدخال والإخراج فقط) ───
    audience: [{ user_id, role, councils }]؛ prefsMap: Map(uid → صف)؛ logged: Map(uid → Set(keys))

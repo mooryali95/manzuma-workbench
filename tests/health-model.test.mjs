@@ -77,3 +77,20 @@ test('الفلتر: plan القديم يشمل المعرّض وعلى المس�
   assert.equal(matchItem(store, H, node('gap'), f(['plan']), T), false);
   assert.equal(matchItem(store, H, node('gap'), f(['late']), T), true);
 });
+
+/* v6.70: خطر أحمر مفتوح بلا معالجة */
+import { healthWarnings as v670Warnings, healthOfItem as v670Health } from '../js/health-model.js';
+test('v6.70: خطر أحمر بلا معالجة يضيف تحذيراً ويرفع على المسار إلى معرّض', () => {
+  const risks = [{ id: 'r1', item_id: 'w1', likelihood: 4, impact: 4, score: 16, status: 'open', mitigation: '' }];
+  const store = { risksOf: () => risks, getFinance: () => null, full: { project_phases: [{ item_id: 'w1', status: 'active', progress: 50 }] } };
+  const raw = { id: 'w1', entity_type: 'مشروع' };
+  assert.deepEqual(v670Warnings(store, raw, '2026-12-03').map(w => w.key), ['risk_unmitigated']);
+  assert.equal(v670Health(store, raw, '2026-12-03'), 'at_risk');
+  risks[0].mitigation = 'خطة بديلة';
+  assert.deepEqual(v670Warnings(store, raw, '2026-12-03'), []);
+  assert.equal(v670Health(store, raw, '2026-12-03'), 'on_track');
+});
+test('v6.70: صرف يسبق الإنجاز', () => {
+  const store = { risksOf: () => [], getFinance: () => ({ budget: 100, spent: 85 }), full: { project_phases: [{ item_id: 'w1', status: 'active', progress: 40 }] } };
+  assert.deepEqual(v670Warnings(store, { id: 'w1', entity_type: 'مشروع' }, '2026-12-03').map(w => w.key), ['spend_ahead']);
+});
