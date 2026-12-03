@@ -248,13 +248,13 @@ test('pushSettingsState', () => {
   assert.equal(M.pushSettingsState({ supported: false }).mode, 'unsupported');
   assert.equal(M.pushSettingsState({ supported: true, permission: 'denied' }).mode, 'blocked');
   assert.equal(M.pushSettingsState({ supported: true, permission: 'granted', subscribed: true }).mode, 'on');
-  assert.equal(M.pushSettingsState({ isOwner: true }).types.length, 5);
+  assert.equal(M.pushSettingsState({ isOwner: true }).types.length, 7);
   assert.ok(!M.pushSettingsState({ isOwner: false }).types.includes('proposal_pending'));
 });
 
 test('صيغ العدد مطابقة لـ ar.count', () => {
   const ns = [0, 1, 2, 3, 5, 10, 11, 12, 100, 101, 103, 111];
-  for (const k of ['task', 'decision', 'action', 'day']) for (const n of ns) assert.equal(M.countAr(n, k), count(n, k), `${k} ${n}`);
+  for (const k of ['task', 'decision', 'action', 'day', 'risk']) for (const n of ns) assert.equal(M.countAr(n, k), count(n, k), `${k} ${n}`);
   for (const n of ns) assert.equal(M.countAr(n, 'proposal'), count(n, M.FORMS.proposal));
 });
 
@@ -343,4 +343,31 @@ test('v6.69: push-send تقرأ أعمدة دورة الحياة وتمرّر li
   assert.match(src, /status,archived_at,deleted_at/);
   assert.match(src, /wb_councils/);
   assert.match(src, /planSends\([^)]*\{ life \}\)/);
+});
+
+/* v6.70: المخاطر */
+test('v6.70: risk_red مرة يوم تحوّله، و risk_review يوم موعده، والمؤرشف والموقوف خارجها', () => {
+  const s = snap();
+  s.risks = [
+    { id: 'r1', item_id: 'i2', title: 'تأخر المورد', likelihood: 4, impact: 4, score: 16, status: 'open', red_since: '2026-12-02T05:00:00Z' },
+    { id: 'r2', item_id: 'i2', title: 'قديم', score: 20, status: 'open', red_since: '2026-11-20T05:00:00Z', review_date: TODAY },
+    { id: 'r3', item_id: 'i2', title: 'مغلق', score: 20, status: 'closed', red_since: '2026-12-02T05:00:00Z', review_date: TODAY },
+    { id: 'r4', item_id: 'i3', title: 'مجلس آخر', score: 20, status: 'open', red_since: '2026-12-02T05:00:00Z' }];
+  const ev = M.eventsFor(editor, s, NOW).filter(e => e.type.startsWith('risk'));
+  assert.deepEqual(ev.map(e => `${e.type}:${e.riskId}`).sort(), ['risk_red:r1', 'risk_review:r2']);
+  const red = ev.find(e => e.type === 'risk_red');
+  assert.equal(red.key, 'risk_red:r1:2026-12-02');
+  assert.match(red.title, /^خطر أحمر: تأخر المورد — تطبيق الجوال/);
+  assert.match(red.url, /tab=finance/);
+  assert.equal(ev.find(e => e.type === 'risk_review').key, 'risk_review:r2:2026-12-02');
+  /* اليوم التالي: الأحمر لا يتكرر */
+  assert.equal(M.eventsFor(editor, s, NOW + 86400000).filter(e => e.type === 'risk_red').length, 0);
+  /* المشاهد لا يُشعَر */
+  assert.equal(M.eventsFor(viewer, s, NOW).filter(e => e.type.startsWith('risk')).length, 0);
+  /* المؤرشف والموقوف */
+  const life = (st) => ({ isLive: (tb, r) => !(r.id === 'i2' && st === 'archived'), isPaused: (tb, r) => r.id === 'i2' && st === 'paused' });
+  assert.equal(M.eventsFor(editor, s, NOW, { life: life('archived') }).filter(e => e.type.startsWith('risk')).length, 0);
+  assert.equal(M.eventsFor(editor, s, NOW, { life: life('paused') }).filter(e => e.type.startsWith('risk')).length, 0);
+  assert.equal(M.normalizePrefs({}).types.risk_red, true);
+  assert.equal(M.normalizePrefs({}).types.risk_review, true);
 });

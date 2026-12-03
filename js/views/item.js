@@ -25,12 +25,15 @@ import { gearHtml, wireGears } from '../components/gear.js';
 import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { openQuickCreate } from '../components/quick-create.js';
 import { openLinkPlanModal, openInPlanner, createPlanFor } from '../components/planner-view.js';
+import { renderFinanceTab } from '../components/finance-tab.js';   /* v6.70 */
+import { healthWarnings } from '../health-model.js';
 
 const TABS = [
   { key: 'overview',  label: 'نظرة عامة' },
   { key: 'works',     label: 'الأعمال',              only: 'product' },
   { key: 'plan',      label: 'الخطة والجدول الزمني' },
-  { key: 'decisions', label: 'القرارات' }
+  { key: 'decisions', label: 'القرارات' },
+  { key: 'finance',   label: 'المالية والمخاطر' }   /* v6.70 */
 ];
 
 export function renderItem(root, store, router, params = {}) {
@@ -83,6 +86,7 @@ export function renderItem(root, store, router, params = {}) {
           ? `<span class="it-chip is-good" title="مربوط بخطة في المخطِّط">📋 خطته: ${esc(plan?.name || 'خطة مربوطة')}</span>`
           : '<span class="it-chip is-warn" title="لا خطة مربوطة بعد، وزر الإنشاء يُنشئ خطة جديدة باسمه">📋 لا خطة مربوطة</span>') : ''}
         ${kind === 'product' ? `<span class="it-chip">${children.length} ${children.length === 1 ? 'عمل' : 'أعمال'} تحته</span>` : ''}
+        ${healthWarnings(store, item).map(w => `<a class="it-chip is-warn" data-warn="${attr(w.key)}" href="#item?id=${attr(item.id)}&tab=finance">⚠ ${esc(w.text)}</a>`).join('')}
       </div>
       <div class="it-actions">
         ${canWrite ? '<button class="btn primary" type="button" data-a="edit">✎ تعديل</button>' : ''}
@@ -119,7 +123,8 @@ export function renderItem(root, store, router, params = {}) {
   const tl = document.createElement('div');
   tl.className = 'it-tabs';
   tl.setAttribute('role', 'tablist');
-  const badge = (k) => k === 'works' ? children.length : k === 'decisions' ? (openActions || decisions.length || '') : '';
+  const redRisks = (store.risksOf?.(item.id) || []).filter(r => Number(r.score) >= 15 && r.status !== 'closed').length;
+  const badge = (k) => k === 'works' ? children.length : k === 'decisions' ? (openActions || decisions.length || '') : k === 'finance' ? (redRisks || '') : '';
   tl.innerHTML = tabs.map(t => `<a role="tab" aria-selected="${t.key === tab}" class="it-tab${t.key === tab ? ' on' : ''}"
       href="#item?id=${attr(item.id)}&tab=${t.key}">${kind === 'product' && t.key === 'plan' ? 'خطة الجاهزية والجدول الزمني' : t.label}${badge(t.key) !== '' ? ` <small>${badge(t.key)}</small>` : ''}</a>`).join('');
   root.appendChild(tl);
@@ -132,6 +137,7 @@ export function renderItem(root, store, router, params = {}) {
   if (tab === 'overview') renderOverview(panel, store, ctx, { pct, pctSrc, decisions, openActions, ent });
   else if (tab === 'works') panel.innerHTML = worksHtml(store, children, canWrite);
   else if (tab === 'plan') renderProjectDetail(panel, store, router, { id: item.id, embedded: true });
+  else if (tab === 'finance') renderFinanceTab(panel, store, item, { readOnly: store.statusOf?.(table, item.id)?.effective === 'archived' });
   else if (tab === 'decisions') {
     if (item.orbit_decision || decisions.length) {
       const sec = document.createElement('section');

@@ -8,7 +8,7 @@
  *  • replay() يعيد الطابور بالترتيب تحت قفل التبويب الواحد.
  */
 
-import { makeEntry, baseOf, classifyError, defaultsFor, applyToState, SENSITIVE_METHODS, offlineError } from '../outbox-model.js';
+import { makeEntry, baseOf, classifyError, defaultsFor, applyToState, SENSITIVE_METHODS, offlineError, guardFinance } from '../outbox-model.js';
 import { Outbox, runReplay, withReplayLock } from '../outbox.js';
 
 const nav = () => (typeof navigator !== 'undefined' ? navigator : { onLine: true });
@@ -143,6 +143,13 @@ export class OutboxAdapter extends EventTarget {
     return this._write({ op: 'fent_remove', table: 'formation_entities', key: `${formation_id}|${entity_id}`, payload: { formation_id, entity_id }, summary: 'فك جهة من تشكيل' },
       () => this.remote.removeFormationEntity(formation_id, entity_id), true);
   }
+  /* v6.70: المالية — upsert بالمفتاح item_id؛ بلا صلاحية «المالية» يُرفض قبل الطابور */
+  saveFinance(itemId, patch) {
+    guardFinance(this.store ? this.store.canFinance : true);
+    const row = (this.store?.full?.finance || []).find(r => String(r.item_id) === String(itemId)) || null;
+    return this._write({ op: 'upsert', table: 'finance', key: String(itemId), payload: patch, base: baseOf(row, patch), summary: 'تعديل المالية' },
+      () => this.remote.saveFinance(itemId, patch), () => ({ ...(row || {}), ...patch, item_id: String(itemId) }));
+  }
   /* القرار البسيط (بلا تصحيح ولا مسؤول مرتبط) يُطابَر؛ غيره عبر نداء القاعدة ويحتاج اتصالاً (في المتجر) */
   recordDecision(tb, itemId, input) {
     const item = this._row(tb, itemId);
@@ -222,7 +229,7 @@ export class OutboxAdapter extends EventTarget {
 const TABLE_AR = {
   concepts: 'خط', products: 'منتج', initiatives: 'مبادرة', projects: 'مشروع', portfolios: 'محفظة', councils: 'مجلس',
   formations: 'تشكيل', individuals: 'فرد', entities: 'جهة', brands: 'براند', tasks: 'مهمة', project_phases: 'مرحلة',
-  decisions: 'قرار', formation_members: 'عضوية', formation_entities: 'ربط جهة'
+  decisions: 'قرار', risks: 'خطر', finance: 'المالية', formation_members: 'عضوية', formation_entities: 'ربط جهة'
 };
 export const tableAr = (t) => TABLE_AR[t] || t;
 
@@ -236,7 +243,10 @@ const FIELD_AR = {
   entity_type: 'النوع', sector: 'القطاع', kind: 'النوع', budget: 'الميزانية', color: 'اللون',
   orbit_stage: 'محطة المدار', orbit_decision: 'سؤال القرار', outcome: 'القرار', action: 'الإجراء',
   action_owner: 'مسؤول الإجراء', action_due: 'موعد الإجراء', action_done_at: 'إنجاز الإجراء',
-  email: 'البريد', phone: 'الهاتف', role: 'الدور'
+  email: 'البريد', phone: 'الهاتف', role: 'الدور',
+  spent: 'الصرف الفعلي', value_kind: 'نوع القيمة', value_amount: 'القيمة (SAR)', value_level: 'مستوى القيمة',
+  kpi_name: 'مؤشر الأثر', kpi_target: 'المستهدف', kpi_actual: 'الفعلي', likelihood: 'الاحتمال', impact: 'الأثر',
+  mitigation: 'المعالجة', review_date: 'موعد المراجعة'
 };
 export const fieldAr = (f) => FIELD_AR[f] || `(${f})`;
 function summaryOf(op, table, row, patch = null) {

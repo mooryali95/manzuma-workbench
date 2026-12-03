@@ -10,7 +10,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.69.0';
+const VERSION = '6.70.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -27,6 +27,7 @@ const ASSETS = [
   '/css/components.css',
   '/css/explore.css',
   '/css/filters.css',
+  '/css/finance.css',
   '/css/gantt.css',
   '/css/item.css',
   '/css/map.css',
@@ -58,6 +59,7 @@ const ASSETS = [
   '/js/components/decisions-ui.js',
   '/js/components/drag-drop.js',
   '/js/components/filter-panel.js',
+  '/js/components/finance-tab.js',
   '/js/components/gantt.js',
   '/js/components/gear.js',
   '/js/components/guide.js',
@@ -97,6 +99,7 @@ const ASSETS = [
   '/js/decisions-model.js',
   '/js/filter-model.js',
   '/js/filters.js',
+  '/js/finance-model.js',
   '/js/guide-model.js',
   '/js/health-model.js',
   '/js/hierarchy-model.js',

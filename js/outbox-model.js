@@ -73,6 +73,16 @@ export function coalesce(queue, entry) {
     }
     return ops;
   }
+  if (entry.op === 'upsert') {   /* v6.70: المالية — التعديلات المتتالية تُدمج في مدخل واحد، والأساس الأقدم يغلب */
+    const prev = live.filter(e => e.op === 'upsert').pop();
+    if (prev) {
+      ops.add = null;
+      const fields = { ...entry.base?.fields, ...prev.base?.fields };
+      const base = prev.base || entry.base ? { updated_at: prev.base ? prev.base.updated_at : entry.base.updated_at, fields } : null;
+      ops.put.push({ ...prev, payload: { ...prev.payload, ...entry.payload }, base });
+    }
+    return ops;
+  }
   if (entry.op === 'remove') {
     const create = live.find(e => e.op === 'create');
     if (create) {   /* أُنشئ وحُذف قبل الإرسال: لا شيء يصل الخادم */
@@ -134,7 +144,7 @@ export function classifyError(e, op = null, online = true) {
   const code = String(e?.code ?? '');
   const status = Number(e?.status ?? e?.statusCode ?? NaN);
   const msg = String(e?.message ?? e ?? '');
-  if (code === 'OFFLINE_SENSITIVE') return 'fatal';
+  if (code === 'OFFLINE_SENSITIVE' || code === 'FINANCE_DENIED') return 'fatal';
   if (code === '23505') return ['create', 'member_add', 'fent_add'].includes(op) ? 'applied' : 'fatal';
   if (status === 401 || code === 'PGRST301' || /JWT|jwt expired|invalid.*token/i.test(msg)) return 'auth';
   if (status === 403 || code === '42501' || /row-level security/i.test(msg)) return 'fatal';
@@ -168,13 +178,20 @@ export function offlineError(kind = 'other') {
 export const SENSITIVE_METHODS = {
   purge: 'purge', mergeCouncils: 'merge', importSnapshot: 'other',
   setUserRole: 'access', setUserViews: 'access', setUserCouncilRoles: 'access', setUserCouncils: 'access',
-  saveInvite: 'access', revokeInvite: 'access',
+  saveInvite: 'access', revokeInvite: 'access', setUserFinance: 'access', setInviteFinance: 'access',
   setSetting: 'settings', saveOrbitStages: 'settings', saveBaseline: 'other', deleteBaseline: 'other',
   syncPlans: 'other', planEdit: 'other', setPlanBaseline: 'other', linkPlan: 'other',
   createCaptureToken: 'other', deleteCaptureToken: 'other', saveBriefSettings: 'settings', sendReport: 'other',
   setReportStatus: 'other', invokeBrief: 'other', createProposal: 'propose', approveProposal: 'propose', rejectProposal: 'propose',
   createAssessment: 'other'
 };
+
+/* v6.70: كتابة المالية بلا صلاحية «المالية» تُرفض قبل الطابور (لا تُحفظ المبالغ لمن لا يملكها) */
+export const FINANCE_DENIED = 'لا تملك صلاحية المالية';
+export function financeError() {
+  return Object.assign(new Error(FINANCE_DENIED), { code: 'FINANCE_DENIED' });
+}
+export function guardFinance(canFinance) { if (!canFinance) throw financeError(); }
 
 /* القيم الافتراضية التي تقرؤها الواجهات للسجل المنشأ قبل وصوله للخادم */
 export function defaultsFor(table, now = new Date().toISOString()) {
@@ -210,6 +227,11 @@ export function applyToState(full, entry) {
       if (['concepts', ...ITEM_TABLES].includes(entry.table)) { const r = find(entry.table, entry.key); if (r) r.is_active = false; }
       else full[entry.table] = arr(entry.table).filter(x => String(x.id) !== String(entry.key));
       break;
+    case 'upsert': {
+      const r = arr(entry.table).find(x => String(x.item_id) === String(entry.key));
+      if (r) Object.assign(r, p); else arr(entry.table).push({ ...p, item_id: String(entry.key) });
+      break;
+    }
     case 'reorder': {
       const k = rowKeyOf(entry.table);
       const by = new Map(arr(entry.table).map(r => [k(r), r]));

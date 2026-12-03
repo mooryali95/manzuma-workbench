@@ -36,7 +36,22 @@ export function planChangesOf(m, events = [], from = 0, to = Date.now()) {
     .sort((a, b) => b.count - a.count);
 }
 
-export function buildBrief({ m, decisions = [], planEvents = [], now = Date.now(), days = 7, title = '' } = {}) {
+/* v6.70: المخاطر الحمراء المفتوحة في أعمال المستوى الحية (لا مبالغ في الموجز أبداً) */
+export const RED_SCORE = 15;
+export function redRisksOf(m, risks = [], max = 10) {
+  const byId = new Map((m?.items || []).map(i => [String(i.id), i]));
+  const score = (r) => Number(r.score ?? (Number(r.likelihood) || 0) * (Number(r.impact) || 0));
+  return (risks || []).filter(r => r && !r.deleted_at && r.status !== 'closed' && score(r) >= RED_SCORE && byId.has(String(r.item_id)))
+    .map(r => {
+      const it = byId.get(String(r.item_id));
+      return { id: r.id, title: r.title || '', score: score(r), item: it?.name || '', council: it?.council?.name_ar || '',
+        mitigation: !!String(r.mitigation || '').trim(), review_date: r.review_date || null };
+    })
+    .sort((a, b) => b.score - a.score || String(a.title).localeCompare(String(b.title)))
+    .slice(0, max);
+}
+
+export function buildBrief({ m, decisions = [], planEvents = [], risks = [], now = Date.now(), days = 7, title = '' } = {}) {
   const to = now, from = now - days * DAY;
   const byId = new Map((m?.items || []).map(i => [String(i.id), i]));
   const scoped = (decisions || []).filter(d => byId.has(String(d.item_id)));
@@ -62,14 +77,16 @@ export function buildBrief({ m, decisions = [], planEvents = [], now = Date.now(
   const moved = (m?.items || []).filter(i => !i.estimated && i.raw?.orbit_stage_at && inWindow(i.raw.orbit_stage_at, from, to)).length;
 
   const planned = planChangesOf(m, planEvents, from, to);
+  const redAll = redRisksOf(m, risks, Infinity);
 
   const brief = {
     title, from: isoDay(from), to: isoDay(to), days,
     counts: {
       decided: decided.length, done: done.length, overdue: overdue.length, soon: soon.length,
       waiting: m?.decisions?.length || 0, stalled: late.length,
-      moved, planChanged: planned.length
+      moved, planChanged: planned.length, redRisks: redAll.length
     },
+    redRisks: redAll.slice(0, 10), redRisksMore: Math.max(0, redAll.length - 10),
     planned: planned.slice(0, 6), plannedMore: Math.max(0, planned.length - 6),
     decided: decided.slice(0, 8), decidedMore: Math.max(0, decided.length - 8),
     done, overdue: overdue.slice(0, 8), overdueMore: Math.max(0, overdue.length - 8),
@@ -91,6 +108,7 @@ export function briefHeadline(b) {
   const bad = [];
   if (c.overdue) bad.push(countAr(c.overdue, ['تكليف متأخر', 'تكليفان متأخران', 'تكليفات متأخرة', 'تكليفاً متأخراً']));
   if (c.waiting) bad.push(countAr(c.waiting, ['قرار ينتظر', 'قراران ينتظران', 'قرارات تنتظر', 'قراراً ينتظر']));
+  if (c.redRisks) bad.push(countAr(c.redRisks, ['خطر أحمر مفتوح', 'خطران أحمران مفتوحان', 'مخاطر حمراء مفتوحة', 'خطراً أحمر مفتوحاً']));
   if (c.stalled) bad.push(countAr(c.stalled, ['عمل متأخر عن خطته', 'عملان متأخران عن خطتيهما', 'أعمال متأخرة عن خططها', 'عملاً متأخراً عن خطته']));
   const a = good.length ? `هذا الأسبوع: ${good.join('، ')}.` : 'أسبوع بلا قرارات أو إنجازات مسجلة.';
   const z = bad.length ? ` يحتاج تدخلاً: ${bad.join('، ')}.` : ' لا شيء متأخر أو معلّق.';
@@ -112,6 +130,7 @@ export function briefText(b) {
   sec('تستحق خلال أيام', b.soon, r => `${r.action}${r.action_owner ? ' · ' + r.action_owner : ''} · ${r.action_due} · ${at(r)}`);
   sec('قرارات تنتظر المجلس', b.waiting, r => `${r.name}: ${r.decision} · منذ ${daysAr(r.decisionDays)}`);
   sec('متأخرة عن خطتها', b.stalled, r => `${r.name}${r.criticalLate ? ` · ${r.criticalLate} مهام حرجة متأخرة` : ''}${r.council?.name_ar ? ' · ' + r.council.name_ar : ''}`);
+  sec('المخاطر الحمراء (Red risks)', b.redRisks || [], r => `${r.title} · الدرجة ${r.score}${r.item ? ' · ' + r.item : ''}${r.council ? ' · ' + r.council : ''}${r.mitigation ? '' : ' · بلا معالجة'}`, b.redRisksMore);
   sec('تكليفات أُنجزت', b.done, r => `${r.action}${r.action_owner ? ' · ' + r.action_owner : ''}`);
   sec('ما تغيّر في الخطط', b.planned || [], r => `${r.name}: ${r.count} تغيير${r.people.length ? ' · ' + r.people.join('، ') : ''}${r.last[0] ? ' · آخرها: ' + eventLine(r.last[0]) : ''}`, b.plannedMore);
   return L.join('\n');

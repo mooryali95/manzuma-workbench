@@ -197,6 +197,14 @@ export async function applyEntry(remote, e) {
       }
       await remote.remove(e.table, e.key); return { ok: true };
     }
+    case 'upsert': {   /* v6.70: المالية — صف واحد لكل عمل بالمفتاح item_id */
+      if (e.base && remote.fetchFinance) {
+        const server = await remote.fetchFinance(e.key);
+        const diffs = server ? detectConflict(e, server) : null;
+        if (diffs && diffs.length) return { conflict: { server, diffs } };
+      }
+      return { ok: true, row: await remote.saveFinance(e.key, p) };
+    }
     case 'reorder': await remote.upsertOrder(e.table, p.rows || []); return { ok: true };
     case 'member_add': await remote.addMember(p.formation_id, p.individual_id, p.sort_order); return { ok: true };
     case 'member_remove': await remote.removeMember(p.formation_id, p.individual_id); return { ok: true };

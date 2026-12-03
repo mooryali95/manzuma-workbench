@@ -9,8 +9,7 @@
 
 import {
   ROLE_INFO, GRANTABLE, PAGES, RANK,
-  grantsFromChoice, choiceFromGrants, accessSummary, validEmail
-} from '../access-model.js';
+  grantsFromChoice, choiceFromGrants, accessSummary, validEmail, FINANCE } from '../access-model.js';
 import { toastSuccess, toastError, toastWarn } from './toast.js';
 import { escapeText as esc, escapeAttr as attr, timeAgo } from '../utils.js';
 
@@ -44,9 +43,9 @@ export async function openAccessModal({ store, auth }) {
   const rowsOf = (uid) => st.access.filter(a => a.user_id === uid).map(a => ({ council_id: a.council_id, role: a.role }));
   const people = () => [
     ...st.invites.map(i => ({ kind: 'invite', key: 'i:' + i.email, email: i.email, role: i.role,
-      views: i.views ?? null, rows: i.grants || [], invite: i })),
+      views: i.views ?? null, rows: i.grants || [], invite: i, finance: !!i.finance })),
     ...st.users.map(u => ({ kind: 'user', key: 'u:' + u.user_id, email: u.email, role: u.role,
-      views: u.allowed_views ?? null, rows: rowsOf(u.user_id), user: u }))
+      views: u.allowed_views ?? null, rows: rowsOf(u.user_id), user: u, finance: !!u.can_finance }))
   ];
   /* v6.62: «كل المجالس» منحة صريحة. إن أعاد الخادم all_councils أُخذ به، وإلا فغياب الصفوف
      يعني «كل المجالس» (ترحيل v6_62c يضبط العلم لكل من لا صفوف له، فيتطابق الاستنتاج). */
@@ -56,7 +55,8 @@ export async function openAccessModal({ store, auth }) {
     email: p?.email || '', role: p?.role && p.role !== 'pending' ? p.role : (p ? 'pending' : 'viewer'),
     choice: choiceFromGrants(p?.rows || [], councilIds),
     allCouncils: p && p.role !== 'pending' ? allOf(p) : false,   /* v6.62: المفعَّل حديثاً يُحصر صراحة */
-    views: p?.views ?? null, send: true
+    views: p?.views ?? null, send: true,
+    finance: !!p?.finance   /* v6.70 */
   });
 
   /* ─── الرسم ─── */
@@ -77,7 +77,7 @@ export async function openAccessModal({ store, auth }) {
         <span class="acc-avatar" aria-hidden="true">${esc((p.email || '?').slice(0, 1).toUpperCase())}</span>
         <span class="acc-p-main">
           <span class="acc-email" dir="ltr">${esc(p.email)}</span>
-          <span class="acc-summary">${esc(accessSummary({ role: p.role, rows: p.rows, views: p.views, allCouncils: allOf(p) }, councils))}</span>
+          <span class="acc-summary">${esc(accessSummary({ role: p.role, rows: p.rows, views: p.views, allCouncils: allOf(p), finance: p.finance }, councils))}</span>
         </span>
         ${statusChip(p)}
       </button>
@@ -124,10 +124,15 @@ export async function openAccessModal({ store, auth }) {
         ${allPages ? '' : `<div class="acc-pages">${PAGES.map(pg => `
           <label class="acc-check"><input type="checkbox" data-page="${pg.key}" ${d.views.includes(pg.key) ? 'checked' : ''}> ${esc(pg.label)}</label>`).join('')}
           <span class="acc-legend-hint">«اليوم» والمدار ومهامي والمجالس متاحة لكل حساب نشط</span></div>`}
+      </fieldset>
+      <fieldset class="acc-fs">
+        <legend>${esc(FINANCE.label)}</legend>
+        <label class="acc-check"><input type="checkbox" data-finance ${d.finance ? 'checked' : ''}> ${esc(FINANCE.label)} (Finance)</label>
+        <span class="acc-legend-hint">${esc(FINANCE.hint)}؛ وغيره يرى النسب فقط</span>
       </fieldset>` : '';
 
     const preview = accessSummary({ role: d.role, rows: grantsFromChoice(d.choice, councilIds, d.role, { allCouncils: d.allCouncils }),
-      views: d.views, allCouncils: d.allCouncils }, councils);
+      views: d.views, allCouncils: d.allCouncils, finance: d.finance && d.role !== 'owner' }, councils);
 
     return `<div class="acc-editor">
       ${isNew ? `<div class="field"><label for="acc-email">البريد الإلكتروني</label>
@@ -213,6 +218,7 @@ export async function openAccessModal({ store, auth }) {
     ed.querySelectorAll('[data-page]').forEach(c => c.addEventListener('change', () => {
       st.draft.views = [...ed.querySelectorAll('[data-page]:checked')].map(x => x.dataset.page); draw();
     }));
+    ed.querySelector('[data-finance]')?.addEventListener('change', (e) => { st.draft.finance = e.target.checked; draw(); });
     ed.querySelector('[data-send]')?.addEventListener('change', (e) => { st.draft.send = e.target.checked; });
     ed.querySelector('[data-cancel]').addEventListener('click', () => { st.editing = null; draw(); });
     ed.querySelector('[data-revoke]')?.addEventListener('click', revoke);
@@ -241,8 +247,14 @@ export async function openAccessModal({ store, auth }) {
           toastWarn('هذا البريد لمالك قائم'); return;
         }
         const res = await adapter.saveInvite({ email, role: d.role, views, grants });
+        /* v6.70: «المالية» بنداء ثانٍ (wb_invite_save كما هو) */
+        if (adapter.setInviteFinance && (d.finance || p?.finance)) await adapter.setInviteFinance(email, !!d.finance);
+        if (res === 'applied' && adapter.setUserFinance) {
+          const ex = st.users.find(x => (x.email || '').toLowerCase() === email);
+          if (ex && !!ex.can_finance !== !!d.finance) await adapter.setUserFinance(ex.user_id, !!d.finance);
+        }
         await store.logAudit({ action: 'invite', entity_type: 'user', entity_id: email,
-          summary_ar: `دعوة ${email}: ${accessSummary({ role: d.role, rows: grants, views }, councils)}` });
+          summary_ar: `دعوة ${email}: ${accessSummary({ role: d.role, rows: grants, views, finance: d.finance }, councils)}` });
         if (res === 'applied') {
           toastSuccess('للبريد حساب قائم: طُبّقت الصلاحيات عليه مباشرة');
         } else if (d.send) {
@@ -283,9 +295,13 @@ export async function openAccessModal({ store, auth }) {
           else await adapter.setUserCouncils(u.user_id, grants.map(g => g.council_id));
           changes.push('المجالس');
         }
+        if (d.role !== 'owner' && d.role !== 'pending' && !!d.finance !== !!u.can_finance && adapter.setUserFinance) {
+          await adapter.setUserFinance(u.user_id, !!d.finance);   /* v6.70 */
+          changes.push(d.finance ? 'منح المالية' : 'سحب المالية');
+        }
         if (!changes.length) { toastSuccess('لا تغييرات'); st.editing = null; return; }
         await store.logAudit({ action: 'access_change', entity_type: 'user', entity_id: u.user_id,
-          summary_ar: `صلاحيات ${u.email}: ${changes.join('، ')} · ${accessSummary({ role: d.role, rows: grants, views }, councils)}` });
+          summary_ar: `صلاحيات ${u.email}: ${changes.join('، ')} · ${accessSummary({ role: d.role, rows: grants, views, finance: d.finance }, councils)}` });
         toastSuccess('حُفظت الصلاحيات. تسري عند تحديث صفحته');
       }
       st.editing = null;

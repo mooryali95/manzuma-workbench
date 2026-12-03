@@ -7,6 +7,8 @@
  *  - Click an item → navigate to project detail or workbench
  */
 
+import { fmtSAR, fmtPct, LEVELS } from '../finance-model.js';   /* v6.70 */
+import { barHtml } from '../components/finance-tab.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, saveFilter, textMatch } from '../filter-model.js';
 import { openForm } from '../components/modal.js';
@@ -501,6 +503,34 @@ const writeGroup = (v) => { try { localStorage.setItem(GROUP_KEY, v); } catch {}
 const hashOf = ([view, p = {}]) => '#' + view + (Object.keys(p).length ? '?' + new URLSearchParams(p).toString() : '');
 const shortDual = (d) => (d ? dualDate(d, { year: false }) : '—');
 
+/* v6.70: ثلاث بطاقات: الميزانية والصرف، المخاطر الحمراء، القيمة المتوقعة */
+function financeCardsHtml(F, store, pfId) {
+  if (!F || (!store.financeEnabled && !store.risksEnabled)) return '';
+  const esc = escapeText;
+  if (!F.hasData) return '<p class="ph-fin-empty">لا بيانات مالية أو مخاطر بعد لهذه المحفظة. تُضاف من تبويب «المالية والمخاطر» في صفحة كل عمل.</p>';
+  const canFin = store.canFinance;
+  const lv = F.valueLevels;
+  return `<div class="ph-fin" role="group" aria-label="المالية والمخاطر">
+    <div class="ph-fin-card" data-card="budget">
+      <span class="ph-fin-h">الميزانية والصرف</span>
+      <b class="tnum">${esc(fmtPct(F.pct))}</b>
+      ${barHtml(F.pct)}
+      <small>${canFin && F.budget ? `${esc(fmtSAR(F.spent))} من ${esc(fmtSAR(F.budget))}` : 'نسبة الصرف من الميزانية'}</small>
+    </div>
+    <a class="ph-fin-card" data-card="risks" href="#portfolio?pf=${escapeAttr(encodeURIComponent(pfId))}&h=at_risk" data-tone="${F.redRisks ? 'red' : 'ok'}">
+      <span class="ph-fin-h">مخاطر حمراء</span>
+      <b class="tnum" data-red-count>${F.redRisks}</b>
+      <small>${F.redRisks ? 'مفتوحة بدرجة ≥ 15' : 'لا مخاطر حمراء مفتوحة'}</small>
+    </a>
+    <div class="ph-fin-card" data-card="value">
+      <span class="ph-fin-h">القيمة المتوقعة</span>
+      ${canFin && F.valueAmount ? `<b class="tnum">${esc(fmtSAR(F.valueAmount))}</b>`
+        : lv.high + lv.medium + lv.low ? `<b data-value-head>${esc(arN(lv.high, 'work'))} بقيمة عالية</b>` : '<b>—</b>'}
+      <small>${Object.entries(LEVELS).map(([k, l]) => `${esc(l)} ${lv[k]}`).join(' · ')}</small>
+    </div>
+  </div>`;
+}
+
 export function renderPortfolioHome(root, store, router, params = {}) {
   const today = riyadhToday();
   const m = portfolioHome(store, params.pf, { today, dueDays: DUE_DAYS });
@@ -565,6 +595,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       ${kpi(`مستحق خلال ${arN(DUE_DAYS, 'day')}`, K.due14)}
       ${kpi('قرارات معلّقة', K.decisions, K.decisions ? 'decision' : '')}
     </div>
+    ${financeCardsHtml(m.finance, store, pfId)}
 
     <section class="ph-exc" aria-labelledby="ph-exc-h">
       <h3 id="ph-exc-h">يحتاج تدخلك${m.exceptions.length ? ` <span class="tnum">${m.exceptions.length}</span>` : ''}</h3>

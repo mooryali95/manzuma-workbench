@@ -8,7 +8,7 @@
  */
 
 const WRITES = new Set(['create', 'update', 'remove', 'upsertOrder', 'addMember', 'removeMember', 'addFormationEntity',
-  'removeFormationEntity', 'recordDecision', 'purge', 'setSetting', 'mergeCouncils', 'fetchRow', 'findDecision', 'importSnapshot', 'saveBaseline']);
+  'removeFormationEntity', 'recordDecision', 'purge', 'setSetting', 'mergeCouncils', 'fetchRow', 'findDecision', 'importSnapshot', 'saveBaseline', 'saveFinance', 'fetchFinance']);
 const LOG = 'mw-remote-log';
 
 export function remoteDown() {

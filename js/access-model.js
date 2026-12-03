@@ -26,6 +26,10 @@ export const PAGES = [
   { key: 'workbench',  label: 'الورشة' }
 ];
 
+/* v6.70: صلاحية «المالية» — ترى المبالغ (SAR) وتعدّلها؛ المالك يملكها دائماً */
+export const FINANCE = { key: 'finance', label: 'المالية', hint: 'يرى المبالغ (SAR) ويعدّلها' };
+export const canFinance = ({ role, finance } = {}) => role === 'owner' || (!!finance && !!role && role !== 'pending');
+
 export const lower = (a, b) => (RANK[a] ?? 0) <= (RANK[b] ?? 0) ? a : b;
 
 /**
@@ -79,7 +83,7 @@ export function choiceFromGrants(rows, councilIds) {
 }
 
 /* ملخص بشري بسطر: «محرر · مشاهد في مجلس مهر · بلا وصول لمجلس جود · الشجرة فقط» */
-export function accessSummary({ role, rows = [], views = null, allCouncils }, councils = []) {
+export function accessSummary({ role, rows = [], views = null, allCouncils, finance = false }, councils = []) {
   if (role === 'owner') return 'مالك: كل المجالس وكل الصفحات';
   if (!role || role === 'pending') return 'لا وصول حتى يُفعَّل';
   const parts = [ROLE_INFO[role]?.label || role];
@@ -107,6 +111,7 @@ export function accessSummary({ role, rows = [], views = null, allCouncils }, co
   if (Array.isArray(views)) {
     parts.push(views.length ? PAGES.filter(p => views.includes(p.key)).map(p => p.label).join(' و') + ' فقط' : 'الصفحات العامة فقط');
   }
+  if (finance) parts.push(FINANCE.label);   /* v6.70 */
   return parts.join(' · ');
 }
 

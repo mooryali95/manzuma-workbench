@@ -17,6 +17,8 @@
 import { APP } from '../config.js';
 import { riyadhToday } from './dates.js';
 import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
+import { riskSignals, spendPct, spendAhead } from './finance-model.js';   /* v6.70 */
+import { progressOf, rollupProgress, storeCtx, kindOf } from './progress-model.js';
 
 export const HEALTH_DEFAULTS = { lateGap: 15, riskGap: 5, lateCritical: 1 };
 export const HEALTH_LABEL = { late: 'متأخر', at_risk: 'معرّض للخطر', on_track: 'على المسار', noplan: 'بلا خطة', paused: 'موقوف' };
@@ -80,16 +82,44 @@ export function healthInputs({ hasPlan, data = null, summary = null, signals = n
   };
 }
 
+/* v6.70: تحذيرات تُضاف إلى الحكم: خطر أحمر مفتوح بلا معالجة، وصرف يسبق الإنجاز */
+export const WARNINGS = {
+  risk_unmitigated: 'خطر أحمر مفتوح بلا معالجة',
+  spend_ahead: 'صرف يسبق الإنجاز'
+};
+export function healthWarnings(store, raw, today = riyadhToday()) {
+  if (!raw) return [];
+  /* المؤرشف والموقوف خارج التحذيرات كما في healthOfItem */
+  const life = store?.life;
+  if (life?.isPaused?.('products', raw) || (life?.isLive && !life.isLive('products', raw))) return [];
+  const out = [];
+  const risks = store?.risksOf?.(raw.id) || [];
+  if (riskSignals(risks).unmitigatedRed) out.push({ key: 'risk_unmitigated', text: WARNINGS.risk_unmitigated });
+  const fin = store?.getFinance?.(raw.id);
+  const pct = spendPct(fin);
+  if (pct !== null) {
+    const ctx = storeCtx(store, today);
+    const prog = kindOf(raw) === 'product'
+      ? rollupProgress(store?.childrenOf?.(raw.id) || [], ctx).pct
+      : (p => (p.covered ? p.pct : null))(progressOf(raw, ctx));
+    if (prog != null && spendAhead(pct, prog)) out.push({ key: 'spend_ahead', text: WARNINGS.spend_ahead });
+  }
+  return out;
+}
+
 /* محوّل المتجر: يجمع المدخلات من store.planOf / planDataOf / planSignals / المراحل */
 export function healthOfItem(store, raw, today = riyadhToday(), cfg = APP.health) {
   /* v6.64: الموقوف (بنفسه أو تبعاً لأبيه) خارج مؤشرات التأخر والخطر والإنذار */
   if (raw && store?.life?.isPaused?.('products', raw)) return 'paused';
   const pid = raw?.planner_project_id ? String(raw.planner_project_id) : '';
   const phases = store?.idx?.phases?.get(String(raw.id)) || (store?.full?.project_phases || []).filter(p => String(p.item_id) === String(raw.id));
-  return itemHealth(healthInputs({
+  const base = itemHealth(healthInputs({
     hasPlan: !!pid, today, phases,
     data: pid ? store?.planDataOf?.(raw) || null : null,
     summary: pid ? store?.planOf?.(raw) || null : null,
     signals: pid ? store?.planSignals?.get(pid) || null : null
   }), cfg);
+  /* v6.70: خطر أحمر مفتوح بلا معالجة يرفع «على المسار» إلى «معرّض للخطر» */
+  if (base === 'on_track' && riskSignals(store?.risksOf?.(raw.id) || []).unmitigatedRed) return 'at_risk';
+  return base;
 }

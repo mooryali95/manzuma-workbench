@@ -44,11 +44,14 @@ const FIXTURE = {
   entities: [{ id: 'ent_a', name_ar: 'جهة الفحص', kind: 'جهة' }],
   formations: [{ id: 'frm_a', concept_id: 'c_smoke', name_ar: 'تشكيل أول', sort_order: 10 }, { id: 'frm_b', concept_id: 'c_smoke', name_ar: 'تشكيل ثانٍ', sort_order: 20 }],
   formation_members: [{ formation_id: 'frm_a', individual_id: 'ind_a', sort_order: 20 }, { formation_id: 'frm_a', individual_id: 'ind_b', sort_order: 10 }],
-  formation_entities: [{ formation_id: 'frm_a', entity_id: 'ent_a', sort_order: 10 }]
+  formation_entities: [{ formation_id: 'frm_a', entity_id: 'ent_a', sort_order: 10 }],
+  /* v6.70: صف مالي وخطر أحمر (يكشف التعريف المكرر بعد الدمج في مسارات المالية) */
+  finance: [{ item_id: 'p_smoke', budget: 100000, spent: 85000, value_kind: 'level', value_level: 'high', currency: 'SAR' }],
+  risks: [{ id: 'rk_smoke', item_id: 'p_smoke', title: 'خطر الفحص', likelihood: 4, impact: 4, score: 16, status: 'open' }]
 };
 const ROUTES = ['today', 'tasks', 'orbit', 'councils', 'board', 'board?g=brand', 'map', 'structure', 'portfolios', 'portfolio?pf=pf_foundation',
   'roadmap', 'brands', 'archive', 'archive?tab=trash', 'matrix', 'matrix?arch=1', 'tree', 'tree?mode=big', 'tree?mode=big&arch=1', 'orbit?arch=1', 'tree?mode=cards', 'workbench',
-  'item?id=p_smoke', 'project?id=p_smoke', 'item?id=pr_smoke', 'concept?id=c_smoke',
+  'item?id=p_smoke', 'item?id=p_smoke&tab=finance', 'board?v=value', 'board?cols=spend,red,value', 'project?id=p_smoke', 'item?id=pr_smoke', 'concept?id=c_smoke',
   /* v6.65: مركز «الإدارة» بتبويباته السبعة، والروابط القديمة تنتهي إليه */
   ...['structure', 'tags', 'works', 'workbench', 'archive', 'archive&sub=trash', 'data', 'governance'].map(t => 'admin?tab=' + t), 'admin?tab=structure&c=council_smoke', 'data-health'];
 /* v6.65: الروابط القديمة تُحوَّل (replace) إلى #admin */
@@ -110,7 +113,7 @@ try {
             status: (m.querySelector('.push-status')?.textContent || '').trim() };
         });
         if (!st.head.includes('الإشعارات')) bad.push('العنوان غائب');
-        if (st.types !== 5) bad.push(`أنواع الإشعار ${st.types} بدل 5`);
+        if (st.types !== 7) bad.push(`أنواع الإشعار ${st.types} بدل 7`);
         if (st.qs !== '22:00' || st.qe !== '07:00') bad.push(`ساعات الهدوء ${st.qs}–${st.qe}`);
         if (!st.status) bad.push('سطر الحالة فارغ');
         await page.click('#push-modal [data-close]');
