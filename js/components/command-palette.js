@@ -33,6 +33,7 @@ function recentRefs() {
 }
 
 const KIND = {
+  org:        { icon:'🏢', label:'بيت الكيان' },   /* v6.71 */
   council:    { icon:'🏛', label:'مجلس' },
   portfolio:  { icon:'🗂', label:'محفظة' },
   concept:    { icon:'💡', label:'مفهوم' },
@@ -117,6 +118,9 @@ function buildIndex() {
         out.push({ kind, name:i.name, sub, council:c.id, go, id:i.id, tb });
       }
     }
+  }
+  for (const o of (store.orgsEnabled ? store.orgs : [])) {   /* v6.71: «بيت الكيان» */
+    out.push({ kind:'org', name:o.name_ar, sub:'بيت الكيان', council:null, go:['org', { o:o.id }], ref:'org:' + o.id });
   }
   for (const b of (store.brands || [])) {
     out.push({ kind:'brand', name:b.name, sub:'', council:null, go:['brands', { b:b.id }], ref:'brand:' + b.id });

@@ -26,7 +26,8 @@ const lateLabel = (n) => count(n, LATE_F);
 function currentScope() {
   const [view, qs = ''] = String(location.hash || '').replace(/^#/, '').split('?');
   const p = new URLSearchParams(qs);
-  return { pf: view === 'portfolio' ? p.get('pf') : null, council: p.get('f_c') || null };
+  return { pf: view === 'portfolio' ? p.get('pf') : null, council: p.get('f_c') || null,
+    org: view === 'org' ? p.get('o') : (p.get('f_o') || '').split(',').filter(Boolean).length === 1 ? p.get('f_o') : null };   /* v6.71 */
 }
 
 function healthBar(h) {
@@ -62,6 +63,8 @@ function render() {
   const out = [];
   const take = () => rows++ < MAX_ROWS;
 
+  /* v6.71: المسار بأربعة مستويات: المجموعة ← الكيان ← المجلس ← المحفظة */
+  if (S.trailEl) S.trailEl.innerHTML = m.trail.map((t, k) => `${k ? '<span class="ss-sep" aria-hidden="true">←</span>' : ''}<button type="button" class="ss-crumb${k === m.trail.length - 1 ? ' is-current' : ''}" data-crumb="${t.level}" data-id="${attr(t.id || '')}"${k === m.trail.length - 1 ? ' aria-current="true"' : ''}>${esc(t.name)}</button>`).join('');
   if (!q) {
     out.push(`<li class="ss-row ss-all" role="option" id="ss-o-${i++}" aria-selected="false" data-act="all">
       <span class="ss-ic" aria-hidden="true">${icon('board')}</span>
@@ -77,8 +80,21 @@ function render() {
       out.push(`<li class="ss-h" role="presentation">الأخيرة</li>`);
       m.recent.forEach(r => take() && out.push(pfRow(r, i++, 'recent')));
     }
-    out.push(`<li class="ss-h" role="presentation">المجالس <small>${esc(count(m.councils.length, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']))}</small></li>`);
-    for (const c of m.councils) {
+    if (m.orgs.length) {
+      out.push(`<li class="ss-h" role="presentation">الكيانات <small>${esc(count(m.orgs.length, 'org'))}</small></li>`);
+      for (const o of m.orgs) {
+        out.push(`<li class="ss-row ss-org${o.current ? ' is-current' : ''}" role="option" id="ss-o-${i++}" aria-selected="false"${o.current ? ' aria-current="true"' : ''} data-act="org" data-id="${attr(o.id)}">
+          <span class="ss-ic" aria-hidden="true">${icon('org')}</span>
+          <span class="ss-name">${esc(o.name)}<small>${esc(count(o.councils, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']))}</small></span>
+          ${o.late ? `<span class="ss-late" title="${attr(lateLabel(o.late))}">${o.late}</span>` : ''}
+          ${o.current ? '<span class="ss-check" aria-hidden="true">✓</span><span class="sr-only">(الحالي)</span>' : ''}
+          <a class="ss-home" href="#org?o=${attr(encodeURIComponent(o.id))}" data-home="${attr(o.id)}">بيت الكيان</a></li>`);
+      }
+    }
+    const curOrg = m.orgs.find(o => o.current);
+    const shownCouncils = m.councils.filter(c => !curOrg || c.orgId === curOrg.id);
+    out.push(`<li class="ss-h" role="presentation">المجالس <small>${esc(count(shownCouncils.length, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']))}</small></li>`);
+    for (const c of shownCouncils) {
       const has = c.portfolios.length > 0;
       const open = has && (S.open.has(c.id) ? S.open.get(c.id) : c.open);
       const works = count(c.works, ['عمل', 'عملان', 'أعمال', 'عملاً']);
@@ -104,6 +120,11 @@ function render() {
       out.push(`<li class="ss-h" role="presentation">المحافظ</li>`);
       pfs.forEach(r => take() && out.push(pfRow(r, i++, 'search')));
     }
+    if (m.orgs.length) {
+      out.push(`<li class="ss-h" role="presentation">الكيانات</li>`);
+      m.orgs.forEach(o => take() && out.push(`<li class="ss-row ss-org" role="option" id="ss-o-${i++}" aria-selected="false" data-act="org" data-id="${attr(o.id)}">
+        <span class="ss-name">${esc(o.name)}</span><span class="ss-go" aria-hidden="true">←</span></li>`));
+    }
     const nq = cs.filter(c => c.name);
     if (nq.length) {
       out.push(`<li class="ss-h" role="presentation">المجالس</li>`);
@@ -116,7 +137,7 @@ function render() {
         <i class="ss-hdot ${p.health}" title="${attr(HEALTH_LABEL[p.health] || '')}" aria-hidden="true"></i>
         <span class="ss-name">${esc(p.name)}<small>${esc([p.councilName, p.pfName].filter(Boolean).join(' › '))}</small></span></li>`));
     }
-    if (!pfs.length && !nq.length && !ps.length) out.push(`<li class="ss-empty" role="presentation">لا نتائج — جرّب اسم المجلس</li>`);
+    if (!pfs.length && !nq.length && !ps.length && !m.orgs.length) out.push(`<li class="ss-empty" role="presentation">لا نتائج — جرّب اسم المجلس</li>`);
   }
   S.list.innerHTML = out.join('');
   S.options = [...S.list.querySelectorAll('[role="option"]')];
@@ -138,7 +159,7 @@ function setActive(n, scroll = true) {
 function recompute() {
   const cur = currentScope();
   S.model = scopeModel(S.store, { pinned: getPinned(),
-    recent: getRecent(), query: S.query, currentPf: cur.pf, currentCouncil: cur.council, access: S.access });
+    recent: getRecent(), query: S.query, currentPf: cur.pf, currentCouncil: cur.council, currentOrg: cur.org, access: S.access });
 }
 
 /* ─── الأفعال ─────────────────────────────────────────────────── */
@@ -155,6 +176,7 @@ function activate(el) {
   if (act === 'pf') { pushRecent(id); go(() => nav('portfolio', { pf: id })); }
   else if (act === 'all') go(() => { clearScope(); nav('board'); });   /* v6.61: «الكل» صريح يمسح المحفوظ */
   else if (act === 'council') go(() => nav('board', { f_c: id }));
+  else if (act === 'org') go(() => nav('board', { f_o: id }));   /* v6.71: الكيان يمسح المجلس والمحفظة */
   else if (act === 'item') go(() => nav('item', { id }));
   else if (act === 'warn') go(() => nav('councils'));
 }
@@ -234,13 +256,14 @@ export function openScopeSwitcher({ store, router, anchor = null, access = null,
           placeholder="ابحث عن محفظة أو مجلس أو مشروع" aria-describedby="ss-hint" aria-label="بحث في المحافظ والمجالس والمشاريع" autocomplete="off">
         ${sheet ? '<button type="button" class="ss-close" data-close aria-label="إغلاق">✕</button>' : ''}
       </div>
+      <nav class="ss-trail" aria-label="مستويات النطاق: المجموعة ← الكيان ← المجلس ← المحفظة"></nav>
       <ul class="ss-list" id="ss-list" role="listbox" aria-label="النطاقات"><li class="ss-skel" role="presentation"></li><li class="ss-skel" role="presentation"></li></ul>
       <div class="ss-foot" id="ss-hint">↑↓ للتنقل · Enter للفتح · Ctrl+Enter للتثبيت · ثبّت ★ لتصل أسرع</div>
       <div class="sr-only" role="status" aria-live="polite"></div>
     </div>`;
   document.body.appendChild(root);
   S = { store, router, anchor, access, onClose, sheet, root, panel: root.querySelector('.ss-panel'),
-        input: root.querySelector('.ss-input'), status: root.querySelector('[role="status"]'), list: root.querySelector('.ss-list'),
+        input: root.querySelector('.ss-input'), trailEl: root.querySelector('.ss-trail'), status: root.querySelector('[role="status"]'), list: root.querySelector('.ss-list'),
         query: '', active: 0, options: [], open: new Map(), timer: 0, pushed: false, pending: null };
   anchor?.setAttribute?.('aria-expanded', 'true');
   position();
@@ -268,6 +291,24 @@ export function openScopeSwitcher({ store, router, anchor = null, access = null,
       const next = togglePin(pin.dataset.pin, { portfolios: store.full?.portfolios || [], access });
       recompute(); render(); S.status.textContent = next.includes(pin.dataset.pin) ? 'ثُبّتت' : 'أُلغي التثبيت';
       S.input.focus(); return;
+    }
+    const cr = t.closest('[data-crumb]');
+    if (cr) {
+      e.stopPropagation();
+      const lv = cr.dataset.crumb, cid = cr.dataset.id;
+      const nav = (view, params) => router?.navigate ? router.navigate(view, params) : (location.hash = view + (params ? '?' + new URLSearchParams(params) : ''));
+      if (lv === 'group') go(() => { clearScope(); nav('board'); });
+      else if (lv === 'org') go(() => nav('board', { f_o: cid }));   /* نفس وجهة صف الكيان */
+      else if (lv === 'council') go(() => nav('board', { f_c: cid }));
+      else if (lv === 'portfolio') go(() => nav('portfolio', { pf: cid }));
+      return;
+    }
+    const home = t.closest('[data-home]');   /* v6.71: «بيت الكيان» رابط ثانوي في صف الكيان */
+    if (home) {
+      e.preventDefault(); e.stopPropagation();
+      const id = home.dataset.home;
+      go(() => router?.navigate ? router.navigate('org', { o: id }) : (location.hash = 'org?o=' + encodeURIComponent(id)));
+      return;
     }
     const tg = t.closest('[data-toggle]');
     if (tg) { e.stopPropagation(); toggleCouncil(tg.dataset.toggle); return; }

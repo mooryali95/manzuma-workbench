@@ -35,7 +35,7 @@ export function deriveScope(view, params = {}, store = null) {
   const p = params || {};
   const councils = store?.councils || [];
   const councilById = (id) => councils.find(c => String(c.id) === String(id)) || null;
-  let councilId = null, pfId = null, kind = 'all', portfolio = null;
+  let councilId = null, pfId = null, kind = 'all', portfolio = null, orgId = null;
 
   /* ?council= صريح في أي مسار يغلب */
   if (p.council) councilId = p.council;
@@ -54,10 +54,16 @@ export function deriveScope(view, params = {}, store = null) {
   }
 
   const council = councilId ? councilById(councilId) : null;
+  /* v6.71: الكيان — من مجلس النطاق، أو من f_o / #org?o= */
+  if (council?.org_id) orgId = String(council.org_id);
+  else if (view === 'org' && p.o) orgId = String(p.o);
+  else if (p.f_o && String(p.f_o).split(',').filter(Boolean).length === 1) orgId = String(p.f_o).split(',')[0];
+  const org = orgId ? (store?.orgs || []).find(o => String(o.id) === orgId) || null : null;
   if (portfolio) kind = 'portfolio';
   else if ((view === 'board' || view === 'admin') && council) kind = 'council';
+  else if ((view === 'board' || view === 'org') && org && !council) kind = 'org';
 
-  const label = { kind, dot: '', council: '', portfolio: '', text: '◎ كل المحافظ', short: 'كل المحافظ', color: '' };
+  const label = { kind, dot: '', org: org?.name_ar || '', council: '', portfolio: '', text: '◎ كل المحافظ', short: 'كل المحافظ', color: '' };
   if (kind === 'portfolio') {
     const cn = council?.short_ar || council?.name_ar || '';
     label.dot = '●';
@@ -66,6 +72,10 @@ export function deriveScope(view, params = {}, store = null) {
     label.color = portfolio.color || council?.color || '';
     label.short = label.portfolio;
     label.text = cn ? `● ${cn} › ${label.portfolio}` : `● ${label.portfolio}`;
+  } else if (kind === 'org') {
+    label.dot = '●';
+    label.short = label.org;
+    label.text = `● ${label.org}`;
   } else if (kind === 'council') {
     label.dot = '●';
     label.council = council.name_ar || '';
@@ -75,7 +85,7 @@ export function deriveScope(view, params = {}, store = null) {
   }
   /* v6.64: مجلس غير حي لا يُعاد (كان يُعاد معرّفه فيُضبط عليه المتجر) */
   const dead = councilId && !council && councils.length > 0;
-  return { councilId: council ? council.id : (dead ? null : (councilId || null)), pfId, label };
+  return { councilId: council ? council.id : (dead ? null : (councilId || null)), pfId, orgId: org ? org.id : null, label };
 }
 
 /* v6.60: هل يُفتح المبدّل بهذا المفتاح؟ يتجاهل الكتابة والنوافذ المفتوحة */

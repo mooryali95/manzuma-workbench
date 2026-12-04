@@ -229,13 +229,15 @@ export class OutboxAdapter extends EventTarget {
 const TABLE_AR = {
   concepts: 'خط', products: 'منتج', initiatives: 'مبادرة', projects: 'مشروع', portfolios: 'محفظة', councils: 'مجلس',
   formations: 'تشكيل', individuals: 'فرد', entities: 'جهة', brands: 'براند', tasks: 'مهمة', project_phases: 'مرحلة',
-  decisions: 'قرار', risks: 'خطر', finance: 'المالية', formation_members: 'عضوية', formation_entities: 'ربط جهة'
+  decisions: 'قرار', risks: 'خطر', finance: 'المالية', formation_members: 'عضوية', formation_entities: 'ربط جهة',
+  orgs: 'كيان', council_kinds: 'نوع مجلس', portfolio_kinds: 'نوع محفظة'   /* v6.71 */
 };
 export const tableAr = (t) => TABLE_AR[t] || t;
 
 /* أسماء الحقول بالعربية لحوار التعارض؛ غير المعروف يظهر بين قوسين */
 const FIELD_AR = {
   name: 'الاسم', name_ar: 'الاسم', name_en: 'الاسم (English)', title: 'العنوان', description: 'الوصف', notes: 'الملاحظات',
+  org_id: 'الكيان', kind: 'النوع', has_finance: 'له مالية',
   status: 'الحالة', stage: 'المرحلة', progress: 'نسبة الإنجاز', priority: 'الأولوية', sort_order: 'الترتيب',
   start_date: 'تاريخ البدء', end_date: 'تاريخ الانتهاء', due_date: 'تاريخ الاستحقاق', due: 'الاستحقاق',
   owner: 'المسؤول', owner_name: 'المسؤول', is_active: 'نشط', deleted_at: 'الحذف', updated_at: 'آخر تحديث',

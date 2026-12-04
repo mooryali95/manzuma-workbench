@@ -86,7 +86,7 @@ test('isLive وisCounted', () => {
 });
 
 test('retentionFor: المحافظ والمجالس 90، والباقي بالإعداد (30 افتراضياً)', () => {
-  assert.deepEqual(RETENTION_BY_TABLE, { portfolios: 90, councils: 90 });
+  assert.deepEqual(RETENTION_BY_TABLE, { portfolios: 90, councils: 90, orgs: 90 });   /* v6.71: والكيانات */
   assert.equal(retentionFor('portfolios'), 90);
   assert.equal(retentionFor('councils', 30), 90);
   assert.equal(retentionFor('concepts'), 30);
@@ -164,4 +164,20 @@ test('الموقوف خارج عدّاد التأخر: الصحة «paused» و�
   assert.equal(m.allPortfolios.paused, 1);
   assert.equal(m.allPortfolios.count, 2);
   assert.equal(lifeOf(s.full).isCounted('projects', by(f, 'projects', 'j1')), false);
+});
+
+test('v6.71: أرشفة الكيان تُخفي مجالسه وبراندته ومحافظها، والاستعادة تعيدها', async () => {
+  const { lifeOf, RETENTION_BY_TABLE } = await import('../js/lifecycle-model.js');
+  const full = { orgs: [{ id: 'o1', status: 'archived' }, { id: 'o2' }],
+    councils: [{ id: 'c1', org_id: 'o1' }, { id: 'c2', org_id: 'o2' }],
+    portfolios: [{ id: 'p1', council_id: 'c1' }], brands: [{ id: 'b1', org_id: 'o1' }] };
+  const L = lifeOf(full);
+  assert.equal(L.isLive('councils', full.councils[0]), false);
+  assert.equal(L.isLive('councils', full.councils[1]), true);
+  assert.equal(L.isLive('portfolios', full.portfolios[0]), false);
+  assert.equal(L.isLive('brands', full.brands[0]), false);
+  assert.equal(L.info('councils', full.councils[0]).inheritedFrom.tb, 'orgs');
+  full.orgs[0].status = 'active';
+  assert.equal(lifeOf(full).isLive('portfolios', full.portfolios[0]), true);
+  assert.equal(RETENTION_BY_TABLE.orgs, 90);
 });

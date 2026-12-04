@@ -9,7 +9,7 @@
 
 import {
   spendPct, budgetTone, spendAhead, riskTone, needsMitigation, reviewDue, kpiPct,
-  fmtSAR, fmtPct, LEVELS, RISK_STATUS, RED_SCORE, riskScore
+  fmtSAR, fmtPct, LEVELS, RISK_STATUS, RED_SCORE, riskScore, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER
 } from '../finance-model.js';
 import { progressOf, rollupProgress, storeCtx, kindOf } from '../progress-model.js';
 import { healthWarnings } from '../health-model.js';
@@ -59,7 +59,12 @@ export function renderFinanceTab(el, store, item, { readOnly = false } = {}) {
   const warns = healthWarnings(store, item, today);
   const editFin = canFin && canWrite;
 
-  const budgetCard = !store.financeEnabled ? '' : `
+  /* v6.71: المبالغ مصدرها «رؤية»: لا إدخال ولا عرض في الحوكمة (البيانات باقية في قاعدتها) */
+  const budgetCard = !store.financeEnabled ? '' : !AMOUNTS_ENABLED ? `
+    <section class="card fin-card fin-ph" data-fin="budget" data-fin-placeholder>
+      <h3 class="fin-h">الميزانية والصرف</h3>
+      <p class="fin-note">${esc(FINANCE_PLACEHOLDER)}</p>
+    </section>` : `
     <section class="card fin-card" data-fin="budget">
       <h3 class="fin-h">الميزانية والصرف <small>(SAR)</small></h3>
       ${editFin ? `<div class="fin-grid">
@@ -76,16 +81,16 @@ export function renderFinanceTab(el, store, item, { readOnly = false } = {}) {
       ${ahead ? '<span class="fin-chip" data-tone="red" data-alert="spend-ahead">⚠ صرف يسبق الإنجاز</span>' : ''}
     </section>`;
 
-  const kind = fin?.value_kind || (canFin ? 'level' : null);
+  const kind = !AMOUNTS_ENABLED ? 'level' : fin?.value_kind || (canFin ? 'level' : null);
   const kp = kpiPct(fin);
   const valueCard = !store.financeEnabled ? '' : `
     <section class="card fin-card" data-fin="value">
       <h3 class="fin-h">القيمة المتوقعة <small>(Value)</small></h3>
-      ${editFin ? `
+      ${editFin ? `${AMOUNTS_ENABLED ? `
         <div class="fin-toggle" role="radiogroup" aria-label="نوع القيمة">
           <label><input type="radio" name="fin-vk" value="level" ${kind !== 'amount' ? 'checked' : ''}> مستوى</label>
           <label><input type="radio" name="fin-vk" value="amount" ${kind === 'amount' ? 'checked' : ''}> مبلغ (SAR)</label>
-        </div>
+        </div>` : ''}
         ${kind === 'amount'
           ? `<label class="field"><span>القيمة (SAR)</span><input type="number" min="0" step="1000" data-f="value_amount" value="${attr(fin?.value_amount ?? '')}" dir="ltr"></label>`
           : `<label class="field"><span>المستوى</span><select data-f="value_level"><option value="">—</option>${Object.entries(LEVELS).map(([k, l]) => `<option value="${k}" ${fin?.value_level === k ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select></label>`}
@@ -96,7 +101,7 @@ export function renderFinanceTab(el, store, item, { readOnly = false } = {}) {
           <label class="field"><span>الوحدة</span><input type="text" data-f="kpi_unit" value="${attr(fin?.kpi_unit ?? '')}"></label>
         </div>`
       : `<p class="fin-value" data-value>${fin?.value_kind === 'amount'
-          ? (canFin ? esc(fmtSAR(fin.value_amount)) : 'قيمة مالية — مخفية')
+          ? (AMOUNTS_ENABLED && canFin ? esc(fmtSAR(fin.value_amount)) : AMOUNTS_ENABLED ? 'قيمة مالية — مخفية' : esc(FINANCE_PLACEHOLDER))
           : fin?.value_level ? esc(LEVELS[fin.value_level]) : '—'}</p>`}
       ${fin?.kpi_name ? `<div class="fin-kpi-view" data-kpi>
           <span>${esc(fin.kpi_name)}: <b class="tnum">${esc(fin.kpi_actual ?? '—')}</b> من <span class="tnum">${esc(fin.kpi_target ?? '—')}</span> ${esc(fin.kpi_unit || '')}</span>
@@ -151,7 +156,8 @@ export function renderFinanceTab(el, store, item, { readOnly = false } = {}) {
         const f = i.dataset.f;
         patch[f] = ['kpi_name', 'kpi_unit', 'value_level'].includes(f) ? (i.value.trim() || null) : n(i.value);
       });
-      if (!patch.value_kind) patch.value_kind = el.querySelector('input[name="fin-vk"]:checked')?.value || null;
+      if (!patch.value_kind) patch.value_kind = el.querySelector('input[name="fin-vk"]:checked')?.value || (AMOUNTS_ENABLED ? null : 'level');
+      if (!AMOUNTS_ENABLED) for (const k of ['budget', 'spent', 'value_amount']) delete patch[k];   /* v6.71: لا مبلغ يُكتب */
       if ([patch.budget, patch.spent, patch.value_amount].some(v => v != null && v < 0)) { toastError('المبالغ لا تكون سالبة'); return; }
       try { await store.saveFinance(item.id, patch); toastSuccess('حُفظت المالية'); draw(); }
       catch (err) { toastError('تعذّر الحفظ: ' + err.message); }

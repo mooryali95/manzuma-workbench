@@ -12,7 +12,7 @@ export const STATUS_LABEL = { active: 'نشط', paused: 'موقوف', archived: 
 const RANK = { active: 0, paused: 1, archived: 2 };
 
 /* مدة الاحتفاظ في المحذوفات بحسب الجدول (قرار المالك): 90 للمحافظ والمجالس، والباقي بالإعداد (30 افتراضياً) */
-export const RETENTION_BY_TABLE = { portfolios: 90, councils: 90 };
+export const RETENTION_BY_TABLE = { portfolios: 90, councils: 90, orgs: 90 };   /* v6.71: والكيانات */
 export const DEFAULT_RETENTION_DAYS = 30;
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
@@ -33,8 +33,10 @@ export const isOwnArchived = (row) => ownStatus(row) === 'archived';
 export function lifeOf(full) {
   const f = full || {};
   const byId = (arr) => new Map((arr || []).map(r => [sid(r.id), r]));
-  const ix = { councils: byId(f.councils), portfolios: byId(f.portfolios), concepts: byId(f.concepts) };
+  const ix = { orgs: byId(f.orgs), councils: byId(f.councils), portfolios: byId(f.portfolios), concepts: byId(f.concepts) };
   const memo = new Map();
+  /* v6.71: الكيان أب المجلس والبراند؛ أرشفته تُخفي ما تحته */
+  const org = (id) => id != null && ix.orgs.get(sid(id)) ? { tb: 'orgs', row: ix.orgs.get(sid(id)) } : null;
   const council = (id) => id != null && ix.councils.get(sid(id)) ? { tb: 'councils', row: ix.councils.get(sid(id)) } : null;
   const pf = (id) => id != null && ix.portfolios.get(sid(id)) ? { tb: 'portfolios', row: ix.portfolios.get(sid(id)) } : null;
   const line = (id) => id != null && ix.concepts.get(sid(id)) ? { tb: 'concepts', row: ix.concepts.get(sid(id)) } : null;
@@ -48,6 +50,7 @@ export function lifeOf(full) {
     }
     if (tb === 'concepts') return [row.portfolio_id != null ? pf(row.portfolio_id) : council(row.council_id)].filter(Boolean);
     if (tb === 'portfolios') return [council(row.council_id)].filter(Boolean);
+    if (tb === 'councils' || tb === 'brands') return [org(row.org_id)].filter(Boolean);
     if (tb === 'formations') return [row.concept_id != null ? line(row.concept_id) : council(row.council_id)].filter(Boolean);
     return [];
   };

@@ -36,6 +36,7 @@ import { renderBrands } from './views/brands.js';
 import { renderMap } from './views/map.js';
 import { renderMatrix } from './views/matrix.js';
 import { renderBoard } from './views/board.js';   /* v6.56: «كل المحافظ» */
+import { renderOrg } from './views/org.js';   /* v6.71: «بيت الكيان» */
 import { renderAdmin } from './views/admin.js';   /* v6.65: مركز «الإدارة» */
 import { redirectLegacy, hashOf, toolsMenu } from './admin-tabs-model.js';   /* v6.65 */
 import { exportBackup, importBackup, pinBaseline, registerOpeners } from './components/data-tools.js';   /* v6.65 */
@@ -53,7 +54,7 @@ import { openPushSettings } from './components/push-settings.js';   /* v6.68: إ
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, shortcutAction } from './nav-model.js';
-import { peekScope, setLiveCouncils } from './filters.js';   /* v6.61، v6.64 */
+import { peekScope, setLiveCouncils, setOrgResolver } from './filters.js';   /* v6.61، v6.64، v6.71 */
 import { deriveScope, isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
 import { pushRecent, getPinned } from './scope-model.js';   /* v6.60 */
@@ -181,7 +182,7 @@ class Router {
     this.appRoot.classList.add('view-enter');
 
     /* v4.8: حارس الصفحات المسموحة */
-    const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios',
+    const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios',
                        workbench:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
     const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map'].includes(view);
@@ -234,6 +235,9 @@ class Router {
         break;
       case 'board':                                   /* v6.56: كل المحافظ */
         renderBoard(this.appRoot, store, this, params);
+        break;
+      case 'org':                                     /* v6.71: بيت الكيان */
+        renderOrg(this.appRoot, store, this, params);
         break;
       case 'matrix':                                  /* v6.11 */
         renderMatrix(this.appRoot, store, this, params);
@@ -690,7 +694,7 @@ function currentScope() {
 function resolvedScope(view, params = {}) {
   const s = deriveScope(view, params, store);
   if (s.label.kind !== 'all' || s.councilId) return s;
-  if (['f_c', 'f_pf', 'f_b', 'f_e'].some(k => k in (params || {}))) return s;
+  if (['f_o', 'f_c', 'f_pf', 'f_b', 'f_e'].some(k => k in (params || {}))) return s;
   const mem = peekScope();
   /* v6.64: مجلس محفوظ لم يعد حياً لا يُستعاد */
   if (mem.c.length === 1 && !(store?.councils || []).some(c => String(c.id) === String(mem.c[0]))) return s;
@@ -851,6 +855,7 @@ async function offlineBoot(appRoot, snap, reason = '') {
   const oa = await wrapOutbox(new SnapshotAdapter(snap), snap.user?.id);
   store = new Store(oa);
   setLiveCouncils(() => (store?.full?.councils ? store.councils.map(c => c.id) : []));
+  setOrgResolver({ live: () => (store?.orgsEnabled ? store.orgs.map(o => o.id) : []), councils: (oid) => (store?.councilsOfOrg?.(oid) || []).map(c => c.id) });   /* v6.71 */
   store.attachAuth(auth);
   syncRoleAttr();
   router = new Router();
@@ -1033,6 +1038,7 @@ async function boot() {
   if (BACKEND === 'local') window.__mw = { store, outbox, adapter,
     get replayLog() { try { return JSON.parse(localStorage.getItem('mw-remote-log') || '[]'); } catch { return []; } } };
   setLiveCouncils(() => (store?.full?.councils ? store.councils.map(c => c.id) : []));
+  setOrgResolver({ live: () => (store?.orgsEnabled ? store.orgs.map(o => o.id) : []), councils: (oid) => (store?.councilsOfOrg?.(oid) || []).map(c => c.id) });   /* v6.71 */
   if (auth) store.attachAuth(auth);
   syncRoleAttr();
   router = new Router();

@@ -27,3 +27,13 @@ test('الأيام', () => {
   assert.equal(days(7), '7 أيام');
   assert.equal(days(171), '171 يوماً');
 });
+
+test('v6.71: الكيان والنوع', () => {
+  assert.equal(count(1, 'org'), 'كيان واحد');
+  assert.equal(count(2, 'org'), 'كيانان');
+  assert.equal(count(3, 'org'), '3 كيانات');
+  assert.equal(count(11, 'org'), '11 كياناً');
+  assert.equal(count(2, 'kind'), 'نوعان');
+  assert.equal(count(5, 'kind'), '5 أنواع');
+  assert.equal(count(12, 'kind'), '12 نوعاً');
+});

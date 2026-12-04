@@ -51,7 +51,7 @@ export const MORE = [
 
 /* المسار الحالي → مفتاح التنقل الذي يُبرز */
 const ROUTE_KEY = {
-  tree: 'tree', workbench: 'workbench', councils: 'councils', orbit: 'orbit', meeting: 'orbit',
+  tree: 'tree', workbench: 'workbench', councils: 'councils', org: 'councils', orbit: 'orbit', meeting: 'orbit',
   tasks: 'tasks', matrix: 'matrix', today: 'today',
   /* v6.61 */
   structure: 'structure', map: 'map', brands: 'brands',

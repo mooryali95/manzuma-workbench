@@ -90,7 +90,10 @@ test('v6.70: خطر أحمر بلا معالجة يضيف تحذيراً وير�
   assert.deepEqual(v670Warnings(store, raw, '2026-12-03'), []);
   assert.equal(v670Health(store, raw, '2026-12-03'), 'on_track');
 });
-test('v6.70: صرف يسبق الإنجاز', () => {
+test('v6.70: صرف يسبق الإنجاز (v6.71: المبالغ من «رؤية»، فلا تحذير صرف من الحوكمة حتى الربط)', async () => {
+  const { AMOUNTS_ENABLED, spendAhead, spendPct } = await import('../js/finance-model.js');
   const store = { risksOf: () => [], getFinance: () => ({ budget: 100, spent: 85 }), full: { project_phases: [{ item_id: 'w1', status: 'active', progress: 40 }] } };
-  assert.deepEqual(v670Warnings(store, { id: 'w1', entity_type: 'مشروع' }, '2026-12-03').map(w => w.key), ['spend_ahead']);
+  /* الحكم النقي باقٍ كما هو */
+  assert.equal(spendAhead(spendPct({ budget: 100, spent: 85 }), 40), true);
+  assert.deepEqual(v670Warnings(store, { id: 'w1', entity_type: 'مشروع' }, '2026-12-03').map(w => w.key), AMOUNTS_ENABLED ? ['spend_ahead'] : []);
 });

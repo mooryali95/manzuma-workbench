@@ -156,7 +156,7 @@ export function hashOf({ view, params = {} }) {
   return '#' + view + (qs ? '?' + qs : '');
 }
 /* رابط تبويب مع النطاق الحالي (c · pf · brand · entity وحقول f_*) */
-export const SCOPE_KEYS = ['c', 'council', 'pf', 'brand', 'entity', 'f_c', 'f_pf', 'f_b', 'f_e'];
+export const SCOPE_KEYS = ['o', 'c', 'council', 'pf', 'brand', 'entity', 'f_o', 'f_c', 'f_pf', 'f_b', 'f_e'];   /* v6.71: o/f_o الكيان */
 export function adminHref(tab, params = {}, extra = {}) {
   const keep = {};
   for (const k of SCOPE_KEYS) if (params[k]) keep[k] = params[k];

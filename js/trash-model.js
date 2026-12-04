@@ -8,7 +8,7 @@
 import { RETENTION_BY_TABLE } from './lifecycle-model.js';
 
 /* v6.64: المجلس يدخل المحذوفات (يُمحى آخراً، بعد المحافظ) */
-export const TRASH_TABLES = ['portfolios', 'concepts', 'products', 'initiatives', 'projects', 'brands', 'formations', 'individuals', 'entities', 'councils'];
+export const TRASH_TABLES = ['portfolios', 'concepts', 'products', 'initiatives', 'projects', 'brands', 'formations', 'individuals', 'entities', 'councils', 'orgs'];
 /* الجداول التي تُخفى أيضاً بـ is_active=false (كانت تُحذف حذفاً ليّناً قبل المحذوفات) */
 export const SOFT_TABLES = new Set(['concepts', 'products', 'initiatives', 'projects', 'brands', 'councils']);
 export const RETENTION_OPTIONS = [30, 90];
@@ -24,10 +24,11 @@ export const TRASH_KINDS = {
   formations:  { icon: '👥', label: 'تشكيل',  group: 'التشكيلات' },
   individuals: { icon: '👤', label: 'فرد',    group: 'الأفراد' },
   entities:    { icon: '🏢', label: 'كيان',   group: 'الكيانات' },
-  councils:    { icon: '🏛', label: 'مجلس',   group: 'المجالس' }
+  councils:    { icon: '🏛', label: 'مجلس',   group: 'المجالس' },
+  orgs:        { icon: '🏢', label: 'كيان',   group: 'الكيانات' }   /* v6.71 */
 };
 /* ترتيب الحذف النهائي: الأبناء قبل الآباء كي لا يمنعه مفتاح أجنبي */
-const PURGE_ORDER = ['products', 'initiatives', 'projects', 'formations', 'brands', 'concepts', 'individuals', 'entities', 'portfolios', 'councils'];
+const PURGE_ORDER = ['products', 'initiatives', 'projects', 'formations', 'brands', 'concepts', 'individuals', 'entities', 'portfolios', 'councils', 'orgs'];
 export const PURGE_TABLES = PURGE_ORDER;
 
 export const nameOf = (r) => r?.name_ar || r?.name || '—';
@@ -137,7 +138,7 @@ export function kindCounts(trash) {
 }
 
 /* للعرض: ما حُذف معاً يظهر صفاً واحداً بأعلى مستوياته (المفهوم قبل منتجاته، والمنتج قبل أعماله) */
-const LEAD_ORDER = ['councils', 'portfolios', 'concepts', 'products', 'initiatives', 'projects', 'formations', 'brands', 'individuals', 'entities'];
+const LEAD_ORDER = ['orgs', 'councils', 'portfolios', 'concepts', 'products', 'initiatives', 'projects', 'formations', 'brands', 'individuals', 'entities'];
 export function groupBatches(list) {
   const groups = new Map(), out = [];
   for (const t of list) {

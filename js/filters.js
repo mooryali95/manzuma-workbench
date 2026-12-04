@@ -3,7 +3,8 @@
  * فلترة موحّدة للشجرة والمدار والمصفوفة.
  *   داخل الفلتر الواحد: «أو» (منظومة أو رواد)
  *   بين الفلاتر:        «و»  (من هذين المجلسين، ويحمل هذا البراند)
- * الفلتر يُحفظ في الرابط فيُشارَك: f_c, f_pf, f_b, f_e, f_k, f_s, q
+ * الفلتر يُحفظ في الرابط فيُشارَك: f_o, f_c, f_pf, f_b, f_e, f_k, f_s, q
+ * v6.71: f_o = الكيان (Entity)؛ بلا f_c تُشتق مجالسه في الذاكرة (f.c) ولا تُكتب في الرابط.
  */
 
 import { pathOf, todayISO } from './tasks-model.js';
@@ -12,6 +13,7 @@ import { renderFilterPanel } from './components/filter-panel.js';
 import { healthOfItem } from './health-model.js';
 
 export const FIELDS = {
+  o:  { param: 'f_o',  label: 'الكيان' },   /* v6.71 */
   c:  { param: 'f_c',  label: 'المجلس' },
   pf: { param: 'f_pf', label: 'المحفظة' },
   b:  { param: 'f_b',  label: 'البراند' },
@@ -30,12 +32,12 @@ export function parseFilters(params = {}) {
 }
 export function serializeFilters(f) {
   const out = {};
-  for (const [k, d] of Object.entries(FIELDS)) if (f[k]?.length) out[d.param] = f[k].join(',');
+  for (const [k, d] of Object.entries(FIELDS)) if (f[k]?.length && !(k === 'c' && f._cFromO)) out[d.param] = f[k].join(',');
   if (f.q) out.q = f.q;
   if (f.arch) out.arch = '1';
   return out;
 }
-export const activeCount = (f) => Object.keys(FIELDS).reduce((a, k) => a + (f[k]?.length ? 1 : 0), 0) + (f.q ? 1 : 0);
+export const activeCount = (f) => Object.keys(FIELDS).reduce((a, k) => a + (f[k]?.length && !(k === 'c' && f._cFromO) ? 1 : 0), 0) + (f.q ? 1 : 0);
 
 /* حالة العنصر — v6.56: من الحكم الموحّد healthOfItem (فجوة الخطة + الحرجة المتأخرة + المراحل المتأخرة).
    itemHealthStatus ← 'late' | 'at_risk' | 'on_track' | 'noplan' (الحكم الكامل).
@@ -57,6 +59,7 @@ export function statusMatches(sel, store, raw, today = todayISO()) {
 /* هل العقدة (عنصر) تطابق الفلتر؟ */
 export function matchItem(store, H, node, f, today) {
   const chain = pathOf(H.nodes, node.key);
+  if (f.o?.length && !f._cFromO && !chain.some(n => n.level === 'council' && f.o.includes(String(store.orgOf?.(n.id)?.id ?? '')))) return false;
   if (f.c.length && !chain.some(n => n.level === 'council' && f.c.includes(String(n.id)))) return false;
   if (f.pf.length && !chain.some(n => n.level === 'portfolio' && f.pf.includes(String(n.id)))) return false;
   if (f.b.length && !chain.some(n => n.brandId && f.b.includes(String(n.brandId)))) return false;
@@ -86,22 +89,26 @@ export function rawMatcher(store, f) {
 /* خيارات كل فلتر من البيانات الفعلية (مع احترام المجالس المختارة للمحافظ) */
 export function filterOptions(store, f) {
   const H = store.hierarchy;
-  const councils = H.list.filter(n => n.level === 'council').map(n => ({ id: n.id, name: n.name }));
+  /* v6.71: الكيانات، والمجالس والبراندات تتبع الكيان المختار */
+  const orgs = (store.orgsEnabled ? store.orgs : []).map(o => ({ id: o.id, name: o.name_ar }));
+  const inOrg = (cid) => !f.o?.length || f.o.includes(String(store.orgOf?.(cid)?.id ?? ''));
+  const councils = H.list.filter(n => n.level === 'council' && inOrg(n.id)).map(n => ({ id: n.id, name: n.name }));
   const pfs = H.list.filter(n => n.level === 'portfolio')
     .filter(n => !f.c.length || f.c.includes(String(pathOf(H.nodes, n.key).find(x => x.level === 'council')?.id)))
     .map(n => ({ id: n.id, name: n.name, hint: pathOf(H.nodes, n.key).find(x => x.level === 'council')?.name }));
-  const brands = (store.brandsEnabled ? store.brands : []).map(b => ({ id: b.id, name: b.name, color: b.color || null }));
+  const brands = (store.brandsEnabled ? store.brands : []).filter(b => !f.o?.length || !b.org_id || f.o.includes(String(b.org_id)))
+    .map(b => ({ id: b.id, name: b.name, color: b.color || null }));
   const used = new Set(H.list.filter(n => n.entityId).map(n => String(n.entityId)));
   const ents = (store.full?.entities || []).filter(e => used.has(String(e.id)))
     .map(e => ({ id: e.id, name: e.name_ar })).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
-  return { c: councils, pf: pfs, b: brands, e: ents, k: KINDS, s: STATUSES };
+  return { o: orgs, c: councils, pf: pfs, b: brands, e: ents, k: KINDS, s: STATUSES };
 }
 
 /* ─── شريط الفلترة (v6.54: مكوّن واحد هو filter-panel لكل الصفحات) ─── */
 /* filterBarHtml يضع حاوية فقط، وbindFilterBar يرسم فيها شريط filter-panel.
    النطاق (مجلس/محفظة/براند/جهة) يُحفظ في الرابط ويرافقك بين الصفحات (rememberScope). */
 let pending = null;
-export function filterBarHtml(store, f, { fields = ['c', 'pf', 'b', 'e', 'k', 's'], count = null, total = null, search = true, archived = false } = {}) {
+export function filterBarHtml(store, f, { fields = ['o', 'c', 'pf', 'b', 'e', 'k', 's'], count = null, total = null, search = true, archived = false } = {}) {
   pending = { store, fields, count, total, search, archived };
   return '<div class="fb-host"></div>';
 }
@@ -121,7 +128,7 @@ export function bindFilterBar(root, f, onChange, extra = null) {
   const ex = extra?.state || null;
   const state = {
     q: ex ? ex.q || '' : f.q,
-    sets: { ...(ex?.sets || {}), ...Object.fromEntries(fields.filter(k => f[k].length).map(k => [k, [...f[k]]])) },
+    sets: { ...(ex?.sets || {}), ...Object.fromEntries(fields.filter(k => f[k].length && !(k === 'c' && f._cFromO)).map(k => [k, [...f[k]]])) },
     flags: { ...(ex?.flags || {}), ...(archived && f.arch ? { arch: true } : {}) }
   };
   /* v6.64: «يشمل المؤرشف» مفتاح منطقي في الرابط (?arch=1): المؤرشف يظهر خافتاً */
@@ -132,7 +139,9 @@ export function bindFilterBar(root, f, onChange, extra = null) {
     search: ex ? extra.search : (search ? { placeholder: 'بحث بالاسم…' } : null),
     onChange: (st) => {
       const nf = { q: ex ? f.q : (st.q || '').trim(), arch: archived ? !!st.flags.arch : !!f.arch };
-      for (const k of Object.keys(FIELDS)) nf[k] = !fields.includes(k) ? [...f[k]] : st.sets[k] ? [...st.sets[k]] : [];   /* غير الظاهر يبقى كما هو */
+      for (const k of Object.keys(FIELDS)) nf[k] = !fields.includes(k) ? (k === 'c' && f._cFromO ? [] : [...f[k]]) : st.sets[k] ? [...st.sets[k]] : [];   /* غير الظاهر يبقى كما هو */
+      /* v6.71: تغيير الكيان يُسقط المجالس التي ليست منه */
+      if (nf.o.join() !== (f.o || []).join() && nf.o.length) nf.c = nf.c.filter(id => nf.o.includes(String(store.orgOf?.(id)?.id ?? '')));
       if (nf.c.join() !== f.c.join()) nf.pf = nf.pf.filter(id => opts.pf.some(o => String(o.id) === id && (!nf.c.length || nf.c.includes(String(councilOfPf(store, id))))));
       if (ex) {
         const rest = Object.fromEntries(Object.entries(st.sets).filter(([k]) => !(k in FIELDS)));
@@ -154,10 +163,10 @@ const councilOfPf = (store, id) => pathOf(store.hierarchy.nodes, 'portfolio:' + 
 export function restoreSearchFocus() {}
 
 /* ─── النطاق يرافقك بين الصفحات ───────────────────────────────── */
-const SCOPE = ['c', 'pf', 'b', 'e'];
+const SCOPE = ['o', 'c', 'pf', 'b', 'e'];
 const SKEY = 'mi_scope';
 export function rememberScope(f) {
-  try { sessionStorage.setItem(SKEY, JSON.stringify(Object.fromEntries(SCOPE.map(k => [k, f[k] || []])))); } catch {}
+  try { sessionStorage.setItem(SKEY, JSON.stringify(Object.fromEntries(SCOPE.map(k => [k, k === 'c' && f._cFromO ? [] : f[k] || []])))); } catch {}
 }
 /* v6.61: مسح النطاق المحفوظ صراحةً («الكل» = كل المجالس، لا استعادة لمجلس سابق) */
 export function clearScope() { rememberScope({}); }
@@ -182,9 +191,32 @@ function dropDeadCouncils(f) {
   f.c = f.c.filter(id => ids.has(String(id)));
   return f;
 }
+/* v6.71: الكيانات الحية ومجالس كل كيان (تُسجَّل عند الإقلاع) */
+let orgResolver = null;
+export function setOrgResolver(r) { orgResolver = r && typeof r.councils === 'function' ? r : null; }
+function dropDeadOrgs(f) {
+  if (!orgResolver || !f.o?.length) return f;
+  let ids;
+  try { ids = new Set((orgResolver.live?.() || []).map(String)); } catch { return f; }
+  if (ids.size) f.o = f.o.filter(id => ids.has(String(id)));
+  return f;
+}
+/* الكيان بلا مجلس صريح ⇒ f.c = مجالس الكيان (في الذاكرة فقط؛ _cFromO يمنع كتابتها في الرابط) */
+function deriveOrgCouncils(f) {
+  delete f._cFromO;
+  if (!f.o?.length || f.c?.length || !orgResolver) return f;
+  const ids = [...new Set(f.o.flatMap(o => (orgResolver.councils(o) || []).map(String)))];
+  f.c = ids.length ? ids : ['__none__'];
+  Object.defineProperty(f, '_cFromO', { value: true, enumerable: false, configurable: true });
+  return f;
+}
 /* إن جاء الرابط بلا أي فلتر: يُستعاد آخر نطاق اخترته؛ وإن جاء بفلتر: يُحفظ هو */
 export function parseScoped(params = {}) {
-  const f = dropDeadCouncils(parseFilters(params));
+  if (params && 'o' in params && !('f_o' in params)) params = { ...params, f_o: params.o };   /* #org?o= */
+  return deriveOrgCouncils(parseScopedRaw(params));
+}
+function parseScopedRaw(params = {}) {
+  const f = dropDeadOrgs(dropDeadCouncils(parseFilters(params)));
   /* v6.55: النطاق صريح فقط إن حمل الرابط حقلاً من حقوله؛ رابط بحالة أو بحث وحده لا يمحو النطاق المحفوظ */
   /* v6.61: حقل فارغ (f_c=) صريح أيضاً: يعني «الكل» ويمسح المحفوظ */
   const explicit = SCOPE.some(k => FIELDS[k].param in params);
@@ -193,5 +225,5 @@ export function parseScoped(params = {}) {
     const s = JSON.parse(sessionStorage.getItem(SKEY) || 'null');
     if (s) for (const k of SCOPE) f[k] = Array.isArray(s[k]) ? s[k].map(String) : [];
   } catch {}
-  return dropDeadCouncils(f);
+  return dropDeadOrgs(dropDeadCouncils(f));
 }

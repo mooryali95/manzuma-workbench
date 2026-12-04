@@ -7,9 +7,10 @@
  *  - ملخص بشري بسطر لكل شخص، ومعاينة حيّة أثناء التعديل
  */
 
+import { icon } from '../icons.js';
 import {
   ROLE_INFO, GRANTABLE, PAGES, RANK,
-  grantsFromChoice, choiceFromGrants, accessSummary, validEmail, FINANCE } from '../access-model.js';
+  grantsFromChoice, choiceFromGrants, orgChoiceFromGrants, accessSummary, validEmail, FINANCE } from '../access-model.js';
 import { toastSuccess, toastError, toastWarn } from './toast.js';
 import { escapeText as esc, escapeAttr as attr, timeAgo } from '../utils.js';
 
@@ -19,12 +20,18 @@ export async function openAccessModal({ store, auth }) {
   const adapter = store.adapter;
   const councils = store.councilsEnabled ? store.councils : [];
   const councilIds = councils.map(c => c.id);
+  /* v6.71: منح على مستوى الكيان (كل مجالسه) إلى جانب المجلس */
+  const orgs = store.orgsEnabled ? store.orgs : [];
+  const orgIds = orgs.map(o => o.id);
+  const councilsOfOrg = (oid) => councils.filter(c => String(c.org_id ?? '') === String(oid)).map(c => c.id);
+  const grantOpts = (d) => ({ allCouncils: d.allCouncils, orgChoice: d.orgChoice, councilsOfOrg });
   const st = { users: [], access: [], invites: [], invitesOn: true, editing: null, draft: null, q: '', busy: false };
 
   async function load() {
     const [users, access, invites] = await Promise.all([
       adapter.listUsers(),
-      adapter.listCouncilAccess ? adapter.listCouncilAccess().catch(() => []) : [],
+      adapter.listCouncilAccess ? adapter.listCouncilAccess().catch(() => []).then(async (rows) =>
+        [...(rows || []), ...(adapter.listOrgAccess ? await adapter.listOrgAccess().catch(() => []) : [])]) : [],
       adapter.listInvites ? adapter.listInvites().catch(() => null) : null
     ]);
     st.users = users || [];
@@ -40,7 +47,8 @@ export async function openAccessModal({ store, auth }) {
   const body = m.querySelector('.acc-body');
 
   /* ─── النماذج ─── */
-  const rowsOf = (uid) => st.access.filter(a => a.user_id === uid).map(a => ({ council_id: a.council_id, role: a.role }));
+  const rowsOf = (uid) => st.access.filter(a => a.user_id === uid).map(a => a.org_id != null ? { org_id: a.org_id, role: a.role } : { council_id: a.council_id, role: a.role });
+  const keyOfRow = (r) => r.org_id != null ? 'o:' + r.org_id : 'c:' + r.council_id;
   const people = () => [
     ...st.invites.map(i => ({ kind: 'invite', key: 'i:' + i.email, email: i.email, role: i.role,
       views: i.views ?? null, rows: i.grants || [], invite: i, finance: !!i.finance })),
@@ -53,7 +61,8 @@ export async function openAccessModal({ store, auth }) {
 
   const draftOf = (p) => ({
     email: p?.email || '', role: p?.role && p.role !== 'pending' ? p.role : (p ? 'pending' : 'viewer'),
-    choice: choiceFromGrants(p?.rows || [], councilIds),
+    choice: choiceFromGrants((p?.rows || []).filter(r => r.org_id == null).length || !(p?.rows || []).length ? (p?.rows || []).filter(r => r.org_id == null) : [{ council_id: '__none__' }], councilIds),
+    orgChoice: orgChoiceFromGrants(p?.rows || [], orgIds),
     allCouncils: p && p.role !== 'pending' ? allOf(p) : false,   /* v6.62: المفعَّل حديثاً يُحصر صراحة */
     views: p?.views ?? null, send: true,
     finance: !!p?.finance   /* v6.70 */
@@ -77,7 +86,7 @@ export async function openAccessModal({ store, auth }) {
         <span class="acc-avatar" aria-hidden="true">${esc((p.email || '?').slice(0, 1).toUpperCase())}</span>
         <span class="acc-p-main">
           <span class="acc-email" dir="ltr">${esc(p.email)}</span>
-          <span class="acc-summary">${esc(accessSummary({ role: p.role, rows: p.rows, views: p.views, allCouncils: allOf(p), finance: p.finance }, councils))}</span>
+          <span class="acc-summary">${esc(accessSummary({ role: p.role, rows: p.rows, views: p.views, allCouncils: allOf(p), finance: p.finance }, councils, orgs))}</span>
         </span>
         ${statusChip(p)}
       </button>
@@ -100,9 +109,26 @@ export async function openAccessModal({ store, auth }) {
         <label class="acc-check"><input type="checkbox" data-allcouncils ${d.allCouncils ? 'checked' : ''}> كل المجالس</label>
         ${d.allCouncils ? `<p class="acc-legend-hint acc-warn" role="note">تنبيه: «كل المجالس» يمنحه كل المجالس الحالية
           وأي مجلس يُضاف لاحقاً بدوره العام. ألغِ التحديد لتحصره بمجالس بعينها.</p>` : ''}
+        ${d.allCouncils || !orgs.length ? '' : `<div class="acc-councils acc-orgs" aria-label="الكيانات">
+          ${orgs.map(o => {
+            const v = d.orgChoice[o.id] || 'none';
+            return `<label class="acc-council acc-org">
+              <span class="acc-c-name">${icon('org')} الكيان ${esc(o.name_ar)} <small>(كل مجالسه)</small></span>
+              <select data-org="${attr(o.id)}" aria-label="الدور في الكيان ${attr(o.name_ar)}">
+                <option value="none"${v === 'none' ? ' selected' : ''}>لا منحة على مستوى الكيان</option>
+                <option value="inherit"${v === 'inherit' ? ' selected' : ''}>بالدور العام (${esc(ROLE_INFO[d.role]?.label || '')})</option>
+                ${GRANTABLE.filter(r => RANK[r] < RANK[d.role]).map(r =>
+                  `<option value="${r}"${v === r ? ' selected' : ''}>${esc(ROLE_INFO[r].label)} فقط</option>`).join('')}
+              </select>
+            </label>`;
+          }).join('')}
+        </div>`}
         ${d.allCouncils ? '' : `<div class="acc-councils">
           ${councils.map(c => {
             const v = d.choice[c.id] || 'inherit';
+            const viaOrg = c.org_id != null && (d.orgChoice[c.org_id] || 'none') !== 'none';
+            if (viaOrg) return `<label class="acc-council is-via-org"><span class="acc-c-name">${esc(c.icon || '🏛')} ${esc(c.name_ar)}</span>
+              <select disabled aria-label="الدور في ${attr(c.name_ar)}"><option>عبر منحة الكيان</option></select></label>`;
             return `<label class="acc-council">
               <span class="acc-c-name">${esc(c.icon || '🏛')} ${esc(c.name_ar)}</span>
               <select data-council="${attr(c.id)}" aria-label="الدور في ${attr(c.name_ar)}">
@@ -131,8 +157,8 @@ export async function openAccessModal({ store, auth }) {
         <span class="acc-legend-hint">${esc(FINANCE.hint)}؛ وغيره يرى النسب فقط</span>
       </fieldset>` : '';
 
-    const preview = accessSummary({ role: d.role, rows: grantsFromChoice(d.choice, councilIds, d.role, { allCouncils: d.allCouncils }),
-      views: d.views, allCouncils: d.allCouncils, finance: d.finance && d.role !== 'owner' }, councils);
+    const preview = accessSummary({ role: d.role, rows: grantsFromChoice(d.choice, councilIds, d.role, grantOpts(d)),
+      views: d.views, allCouncils: d.allCouncils, finance: d.finance && d.role !== 'owner' }, councils, orgs);
 
     return `<div class="acc-editor">
       ${isNew ? `<div class="field"><label for="acc-email">البريد الإلكتروني</label>
@@ -204,10 +230,17 @@ export async function openAccessModal({ store, auth }) {
         const v = st.draft.choice[id];
         if (GRANTABLE.includes(v) && RANK[v] >= RANK[r.value]) st.draft.choice[id] = 'inherit';
       }
+      for (const id of orgIds) {
+        const v = st.draft.orgChoice[id];
+        if (GRANTABLE.includes(v) && RANK[v] >= RANK[r.value]) st.draft.orgChoice[id] = 'inherit';
+      }
       draw();
     }));
     ed.querySelectorAll('[data-council]').forEach(s => s.addEventListener('change', () => {
       st.draft.choice[s.dataset.council] = s.value; draw();
+    }));
+    ed.querySelectorAll('[data-org]').forEach(s => s.addEventListener('change', () => {
+      st.draft.orgChoice[s.dataset.org] = s.value; draw();
     }));
     ed.querySelector('[data-allcouncils]')?.addEventListener('change', (e) => {
       st.draft.allCouncils = e.target.checked; draw();
@@ -231,7 +264,7 @@ export async function openAccessModal({ store, auth }) {
     const p = st.editing === 'new' ? null : people().find(x => x.key === st.editing);
     /* v6.62: مصفوفة فارغة = «كل المجالس» صراحة (الخادم يضبط all_councils)، وإلا صفوف صريحة */
     const grants = (d.role === 'owner' || d.role === 'pending') ? []
-      : grantsFromChoice(d.choice, councilIds, d.role, { allCouncils: councils.length <= 1 || d.allCouncils });
+      : grantsFromChoice(d.choice, councilIds, d.role, { ...grantOpts(d), allCouncils: councils.length <= 1 || d.allCouncils });
     const views = d.role === 'owner' ? null : d.views;
     if (councils.length > 1 && grants.length === 0 && !d.allCouncils
         && d.role !== 'owner' && d.role !== 'pending') {
@@ -254,7 +287,7 @@ export async function openAccessModal({ store, auth }) {
           if (ex && !!ex.can_finance !== !!d.finance) await adapter.setUserFinance(ex.user_id, !!d.finance);
         }
         await store.logAudit({ action: 'invite', entity_type: 'user', entity_id: email,
-          summary_ar: `دعوة ${email}: ${accessSummary({ role: d.role, rows: grants, views, finance: d.finance }, councils)}` });
+          summary_ar: `دعوة ${email}: ${accessSummary({ role: d.role, rows: grants, views, finance: d.finance }, councils, orgs)}` });
         if (res === 'applied') {
           toastSuccess('للبريد حساب قائم: طُبّقت الصلاحيات عليه مباشرة');
         } else if (d.send) {
@@ -286,13 +319,14 @@ export async function openAccessModal({ store, auth }) {
           await adapter.setUserViews(u.user_id, views);
           changes.push('الصفحات');
         }
-        const before = JSON.stringify(rowsOf(u.user_id).sort((a, b) => a.council_id.localeCompare(b.council_id)));
-        const after = JSON.stringify([...grants].sort((a, b) => a.council_id.localeCompare(b.council_id)));
+        const norm = (rs) => JSON.stringify(rs.map(r => [keyOfRow(r), r.role ?? null]).sort((a, b) => a[0].localeCompare(b[0])));
+        const before = norm(rowsOf(u.user_id));
+        const after = norm(grants);
         /* v6.62: التفعيل من «بانتظار التفعيل» يكتب نطاق المجالس صراحة دائماً (الخادم مغلق افتراضياً) */
         const activated = u.role === 'pending' && d.role !== 'pending' && d.role !== 'owner';
         if (((before !== after || d.allCouncils !== allOf(p)) && councils.length > 1) || activated) {
           if (adapter.permissionsV2 !== false && adapter.setUserCouncilRoles) await adapter.setUserCouncilRoles(u.user_id, grants);
-          else await adapter.setUserCouncils(u.user_id, grants.map(g => g.council_id));
+          else await adapter.setUserCouncils(u.user_id, grants.filter(g => g.council_id != null).map(g => g.council_id));
           changes.push('المجالس');
         }
         if (d.role !== 'owner' && d.role !== 'pending' && !!d.finance !== !!u.can_finance && adapter.setUserFinance) {
@@ -301,7 +335,7 @@ export async function openAccessModal({ store, auth }) {
         }
         if (!changes.length) { toastSuccess('لا تغييرات'); st.editing = null; return; }
         await store.logAudit({ action: 'access_change', entity_type: 'user', entity_id: u.user_id,
-          summary_ar: `صلاحيات ${u.email}: ${changes.join('، ')} · ${accessSummary({ role: d.role, rows: grants, views, finance: d.finance }, councils)}` });
+          summary_ar: `صلاحيات ${u.email}: ${changes.join('، ')} · ${accessSummary({ role: d.role, rows: grants, views, finance: d.finance }, councils, orgs)}` });
         toastSuccess('حُفظت الصلاحيات. تسري عند تحديث صفحته');
       }
       st.editing = null;
@@ -341,7 +375,7 @@ function mount() {
   m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'acc-title');
   m.innerHTML = `
     <div class="modal-head"><div><h3 id="acc-title">👥 الصلاحيات</h3>
-      <p class="acc-sub">لكل شخص دور عام، ودور داخل كل مجلس، وصفحات محددة. الخادم يفرضها، لا الواجهة وحدها.</p></div>
+      <p class="acc-sub">لكل شخص دور عام، ودور داخل كل كيان أو مجلس، وصفحات محددة. الخادم يفرضها، لا الواجهة وحدها.</p></div>
       <button class="btn ghost" data-close aria-label="إغلاق">✕</button></div>
     <div class="modal-body acc-body"></div>`;
   document.body.appendChild(m);

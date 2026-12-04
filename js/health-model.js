@@ -17,7 +17,7 @@
 import { APP } from '../config.js';
 import { riyadhToday } from './dates.js';
 import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
-import { riskSignals, spendPct, spendAhead } from './finance-model.js';   /* v6.70 */
+import { riskSignals, spendPct, spendAhead, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70 */
 import { progressOf, rollupProgress, storeCtx, kindOf } from './progress-model.js';
 
 export const HEALTH_DEFAULTS = { lateGap: 15, riskGap: 5, lateCritical: 1 };
@@ -95,7 +95,8 @@ export function healthWarnings(store, raw, today = riyadhToday()) {
   const out = [];
   const risks = store?.risksOf?.(raw.id) || [];
   if (riskSignals(risks).unmitigatedRed) out.push({ key: 'risk_unmitigated', text: WARNINGS.risk_unmitigated });
-  const fin = store?.getFinance?.(raw.id);
+  /* v6.71: نسبة الصرف مشتقة من المبالغ ومصدرها «رؤية»؛ لا تحذير صرف حتى الربط */
+  const fin = AMOUNTS_ENABLED ? store?.getFinance?.(raw.id) : null;
   const pct = spendPct(fin);
   if (pct !== null) {
     const ctx = storeCtx(store, today);

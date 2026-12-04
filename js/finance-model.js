@@ -176,3 +176,31 @@ export const groupByItem = (rows = []) => {
   return m;
 };
 export const indexFinance = (rows = []) => new Map((rows || []).map(r => [String(r.item_id), r]));
+
+/* ─── v6.71: مصدر واحد للحقيقة (Single Source of Truth) ───
+   الأرقام المالية (الموازنة، والصرف، والقيمة بالمبلغ) مصدرها «رؤية». الحوكمة لا تعرض مبلغاً ولا تحرّره؛
+   بيانات wb_item_finance تبقى في قاعدتها للتشغيل الموازي في المرحلة 2. القيمة النوعية والمؤشر والمخاطر باقية. */
+export const AMOUNTS_ENABLED = false;
+export const FINANCE_PLACEHOLDER = 'المالية من رؤية — تُربط في المرحلة 2';
+
+/* ملخص محفظة بلا مبالغ ولا نسبة صرف (النسبة مشتقة من المبالغ) */
+export function withoutAmounts(F) {
+  if (!F || AMOUNTS_ENABLED) return F;
+  return { ...F, budget: null, spent: null, valueAmount: null, pct: null, tone: 'none' };
+}
+
+/* حالة ربط مالية الكيان: 🔗 مرتبط · ⏳ اقتراح · — بلا مالية · ⚠ له مالية بلا ربط */
+export const FINANCE_SOURCE = {
+  linked:   { badge: '🔗', label: 'مرتبط برؤية' },
+  proposed: { badge: '⏳', label: 'اقتراح ربط بانتظار اعتماد المالك' },
+  none:     { badge: '—',  label: 'بلا مالية' },
+  unlinked: { badge: '⚠',  label: 'له مالية بلا ربط' }
+};
+export function financeSource(org, { proposal = null } = {}) {
+  let status;
+  if (!org || !org.has_finance) status = 'none';
+  else if (org.ruya_company_id) status = 'linked';
+  else if (proposal) status = 'proposed';
+  else status = 'unlinked';
+  return { status, ...FINANCE_SOURCE[status] };
+}

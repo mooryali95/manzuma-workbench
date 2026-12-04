@@ -54,6 +54,11 @@ export class AuthManager {
     } else {
       this.councilRows = acc.data || [];
     }
+    /* v6.71: منح الكيانات (اختيارية حتى يُطبَّق ترحيلها) */
+    try {
+      const oa = await this.client.from('wb_org_access').select('org_id, role').eq('user_id', this.user.id);
+      if (!oa.error) this.councilRows = [...this.councilRows, ...(oa.data || [])];
+    } catch {}
     return this.role;
   }
 
@@ -118,7 +123,7 @@ export class AuthManager {
   }
 
   /* v6.18: الدور الفعلي داخل مجلس (يطابق wb_council_role في الخادم) */
-  roleIn(councilId)       { return effectiveRole(this.role, this.councilRows, councilId); }
+  roleIn(councilId)       { return effectiveRole(this.role, this.councilRows, councilId, undefined, this.orgOf || null); }   /* v6.71: orgOf يضبطه المخزن */
   canWriteIn(councilId)   { return ['owner', 'editor'].includes(this.roleIn(councilId)); }
   canProposeIn(councilId) { return this.roleIn(councilId) === 'contributor'; }
 

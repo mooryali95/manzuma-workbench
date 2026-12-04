@@ -7,6 +7,7 @@
  * الدخول لمجلس يبدّل نطاق التطبيق كله إليه (الشجرة، المحافظ، الورشة).
  */
 
+import { icon } from '../icons.js';
 import { ownStatus, STATUS_LABEL } from '../lifecycle-model.js';
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
@@ -185,7 +186,7 @@ export function renderCouncils(root, store, router) {
       </header>
       ${councils.length > 3 ? '<div id="cn-filters"></div>' : ''}
       <div class="cn-grid">
-        ${visible.map(({ c, st, h }) => cardHtml(c, st, store, canWrite, h, orderable)).join('')
+        ${groupedCards(store, visible, canWrite, orderable)
           || '<div class="cn-empty idle">لا مجالس تطابق الفلاتر.</div>'}
       </div>
     </section>
@@ -298,6 +299,27 @@ function kpi(label, value, tone = '') {
   return `<div class="kpi ${tone}"><div class="kpi-label">${escapeText(label)}</div><div class="kpi-value tnum">${escapeText(String(value))}</div></div>`;
 }
 
+/* v6.71: شارة نوع المجلس (من القائمة المُدارة) */
+function kindChip(store, c) {
+  const k = c.kind ? (store.councilKinds || []).find(x => String(x.id) === String(c.kind)) : null;
+  return k ? ` <span class="kind-chip" data-kind="${escapeAttr(k.id)}">${k.color ? `<i class="kind-${escapeAttr(k.color)}" aria-hidden="true"></i>` : ''}${escapeText(k.label_ar)}</span>` : '';
+}
+/* v6.71: المجالس تحت رؤوس كياناتها (رابط «بيت الكيان») */
+function groupedCards(store, visible, canWrite, orderable) {
+  const card = ({ c, st, h }) => cardHtml(c, st, store, canWrite, h, orderable);
+  if (!store.orgsEnabled || !store.orgs.length || orderable) return visible.map(card).join('');
+  const groups = new Map();
+  for (const r of visible) {
+    const o = store.orgOf(r.c.id);
+    const k = o ? String(o.id) : '';
+    if (!groups.has(k)) groups.set(k, { o, rows: [] });
+    groups.get(k).rows.push(r);
+  }
+  const order = [...store.orgs.map(o => String(o.id)), ''];
+  return [...groups.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, g]) => `
+    <h4 class="cn-org-h" data-org="${escapeAttr(k)}">${g.o ? `${icon('org')} <a href="#org?o=${escapeAttr(encodeURIComponent(k))}">${escapeText(g.o.name_ar)}</a>` : 'بلا كيان'} <small class="tnum">${g.rows.length}</small></h4>
+    ${g.rows.map(card).join('')}`).join('');
+}
 function cardHtml(c, st, store, canWrite, h = health(st), orderable = false) {
   const color = c.color || '#8B6914';
   const R = 22, C = 2 * Math.PI * R;
@@ -309,7 +331,7 @@ function cardHtml(c, st, store, canWrite, h = health(st), orderable = false) {
       <header class="cn-card-head">${orderable ? '<span class="order-slot"></span>' : ''}
         <span class="cn-icon">${escapeText(c.icon || '🏛')}</span>
         <div class="cn-name-wrap">
-          <h3 class="cn-name">${escapeText(c.name_ar)}${ownStatus(c) === 'paused' ? ` <span class="badge-paused">${STATUS_LABEL.paused}</span>` : ''}</h3>
+          <h3 class="cn-name">${escapeText(c.name_ar)}${ownStatus(c) === 'paused' ? ` <span class="badge-paused">${STATUS_LABEL.paused}</span>` : ''}${kindChip(store, c)}</h3>
           ${c.description_ar ? `<p class="cn-desc">${escapeText(c.description_ar)}</p>` : ''}
         </div>
         <div class="cn-ring" title="متوسط الإنجاز · ${coverageText(st.coverage)}">
@@ -383,7 +405,12 @@ export function councilForm(store, router, c = null) {
       { name:'icon', label:'الأيقونة', type:'select', value:c?.icon || '🏛', options:ICONS },
       { name:'color', label:'اللون', type:'select', value:c?.color || COLORS[0].value, options:COLORS },
       { name:'wip_limit', label:'حدّ العمل الجاري (أقصى عدد مبادرات مفتوحة)', type:'number', min:1, max:30,
-        value:c?.wip_limit ?? 5, help:'تجاوزه يحمّر طرف المجلس في طوق المدار' }
+        value:c?.wip_limit ?? 5, help:'تجاوزه يحمّر طرف المجلس في طوق المدار' },
+      /* v6.71: الكيان ونوع المجلس (للمالك؛ القوائم من الإدارة) */
+      ...(store.orgsEnabled && (!store.auth || store.auth.isOwner) ? [
+        { name:'org_id', label:'الكيان', type:'select', value:c?.org_id || '', options:[{ value:'', label:'— بلا كيان' }, ...store.orgs.map(o => ({ value:o.id, label:o.name_ar }))] },
+        { name:'kind', label:'نوع المجلس', type:'select', value:c?.kind || '', options:[{ value:'', label:'—' }, ...store.councilKinds.map(k => ({ value:k.id, label:k.label_ar }))] }
+      ] : [])
     ],
     confirm: async (d) => {
       if (!d.name_ar?.trim()) return false;
@@ -392,7 +419,8 @@ export function councilForm(store, router, c = null) {
         icon: d.icon, color: d.color,
         /* v6.65: الترتيب بالسحب أو «أعلى/أسفل»؛ الجديد في الآخر */
         ...(c ? {} : { sort_order: nextOrder(store.allCouncils || store.councils) }),
-        wip_limit: Math.min(30, Math.max(1, Number(d.wip_limit) || 5))
+        wip_limit: Math.min(30, Math.max(1, Number(d.wip_limit) || 5)),
+        ...('org_id' in d ? { org_id: d.org_id || null, kind: d.kind || null } : {})
       };
       try {
         if (c) {

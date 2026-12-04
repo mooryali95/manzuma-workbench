@@ -1,0 +1,87 @@
+/**
+ * views/org.js (v6.71)
+ * «بيت الكيان» #org?o=<id>: رأس الكيان (الاسم، النوع، الحالة، شارة المالية)، مجالسه بنوعها،
+ * محافظه مجمّعة بنوع المحفظة، الصحة، القرارات المنتظرة، والبراندات. بلا مبالغ: المالية من «رؤية».
+ * النموذج في js/org-model.js، والصحة من health-model، والحالة من lifecycle-model.
+ */
+
+import { orgSummary } from '../org-model.js';
+import { FINANCE_PLACEHOLDER } from '../finance-model.js';
+import { statusBadgeText } from '../lifecycle-model.js';
+import { HEALTH_LABEL } from '../health-model.js';
+import { ORDER } from '../board-model.js';
+import { count } from '../ar.js';
+import { icon } from '../icons.js';
+import { dualDate, riyadhToday } from '../dates.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+export const ORG_KIND_LABEL = { company: 'شركة', nonprofit: 'غير ربحي', brand_house: 'بيت براندات', other: 'أخرى' };
+
+function bar(h, n) {
+  if (!n) return '<span class="bd-bar empty" aria-hidden="true"></span>';
+  const lab = ORDER.filter(k => h[k]).map(k => `${HEALTH_LABEL[k]} ${h[k]}`).join('، ');
+  return `<span class="bd-bar" role="img" aria-label="${attr(lab)}" title="${attr(lab)}">${ORDER.filter(k => h[k]).map(k => `<i class="${k}" style="flex:${h[k]}"></i>`).join('')}</span>`;
+}
+const kindDot = (color) => color ? `<i class="kind-${attr(color)}" aria-hidden="true"></i>` : '';
+
+export function renderOrg(root, store, router, params = {}) {
+  const oid = params.o || (String(params.f_o || '').split(',')[0]) || '';
+  const S = oid ? orgSummary(store, oid) : null;
+  if (!S) {
+    const list = store.orgsEnabled ? store.orgs : [];
+    root.innerHTML = `<section class="og-page"><h1>الكيانات</h1>
+      ${list.length ? `<ul class="og-list">${list.map(o => `<li><a href="#org?o=${attr(encodeURIComponent(o.id))}">${icon('org')} ${esc(o.name_ar)}</a></li>`).join('')}</ul>`
+        : '<p class="it-muted">لا كيانات بعد. رتّبها من «الإدارة ← الهيكل ← معالج الهيكل».</p>'}</section>`;
+    return;
+  }
+  const o = S.org;
+  const stKey = store.life?.status?.('orgs', o) || 'active';
+  const st = statusBadgeText(stKey);
+  const n = S.works;
+  const o1 = encodeURIComponent(o.id);
+  root.innerHTML = `<section class="og-page" data-org="${attr(o.id)}">
+    <header class="og-head">
+      <h1>${icon('org')} ${esc(o.name_ar)}</h1>
+      ${o.name_en ? `<span class="it-muted" dir="ltr">(${esc(o.name_en)})</span>` : ''}
+      <span class="kind-chip">${esc(ORG_KIND_LABEL[o.kind] || o.kind || '')}</span>
+      ${st ? `<span class="badge-${attr(stKey)}">${esc(st)}</span>` : ''}
+      <span class="og-fin" data-fin-status="${attr(S.finance.status)}" title="${attr(S.finance.label)}"><b aria-hidden="true">${esc(S.finance.badge)}</b> ${esc(S.finance.label)}</span>
+    </header>
+    <p class="bd-date">${esc(dualDate(riyadhToday()))} · ${esc(count(S.councils.length, 'council'))} · ${esc(count(S.portfolios.length, 'portfolio'))} · ${esc(count(n, 'work'))}</p>
+    <p class="fin-note" data-fin-placeholder>${esc(FINANCE_PLACEHOLDER)}</p>
+
+    <section class="card og-card" aria-label="الصحة">
+      <h3>الصحة <small>(Health)</small></h3>
+      ${bar(S.health, n)}
+      <div class="bd-legend">${ORDER.map(h => `<span><i class="bd-dot ${h}"></i>${HEALTH_LABEL[h]} <b class="tnum">${S.health[h] ?? 0}</b></span>`).join('')}</div>
+      <p><a href="#board?f_o=${attr(o1)}">كل محافظ الكيان ←</a></p>
+    </section>
+
+    <div class="og-grid">
+      <section class="card og-card" data-sec="councils">
+        <h3>المجالس <small class="tnum">${S.councils.length}</small></h3>
+        ${S.councils.length ? `<ul>${S.councils.map(c => `<li data-council="${attr(c.id)}"><a href="#board?f_c=${attr(encodeURIComponent(c.id))}">${esc(c.icon || '🏛')} ${esc(c.name)}</a>
+          ${c.kindLabel ? `<span class="kind-chip" data-kind="${attr(c.kind)}">${esc(c.kindLabel)}</span>` : ''}<small class="it-muted">${esc(count(c.portfolios, 'portfolio'))}</small></li>`).join('')}</ul>`
+          : '<p class="it-muted">لا مجالس بعد.</p>'}
+      </section>
+      <section class="card og-card" data-sec="decisions">
+        <h3>قرارات منتظرة <small class="tnum">${S.decisions.length}</small></h3>
+        ${S.decisions.length ? `<ul>${S.decisions.slice(0, 8).map(d => `<li><a href="#item?id=${attr(encodeURIComponent(d.id))}">${esc(d.name)}</a><small class="it-muted">${esc(d.question)}</small></li>`).join('')}</ul>`
+          : '<p class="it-muted">لا قرارات منتظرة.</p>'}
+      </section>
+      <section class="card og-card" data-sec="brands">
+        <h3>البراندات <small class="tnum">${S.brands.length}</small></h3>
+        ${S.brands.length ? `<ul>${S.brands.map(b => `<li><a href="#brands?b=${attr(encodeURIComponent(b.id))}">◆ ${esc(b.name)}</a></li>`).join('')}</ul>`
+          : '<p class="it-muted">لا براندات.</p>'}
+      </section>
+    </div>
+
+    <section class="og-kinds" aria-label="المحافظ حسب النوع">
+      <h2 class="cn-h3">المحافظ حسب النوع</h2>
+      ${S.portfoliosByKind.length ? `<div class="og-grid">${S.portfoliosByKind.map(g => `<section class="card og-card og-kind" data-pkind="${attr(g.id)}">
+        <h3>${kindDot(g.color)}${esc(g.id === '_none' ? g.label : 'محافظ ' + g.label)} <small class="tnum">${g.rows.length}</small></h3>
+        <ul>${g.rows.map(p => `<li><a href="#portfolio?pf=${attr(encodeURIComponent(p.id))}">${esc(p.name)}</a>${bar(p.health, p.n)}<small class="it-muted">${esc(p.councilName)}</small></li>`).join('')}</ul>
+      </section>`).join('')}</div>` : '<p class="it-muted">لا محافظ بعد.</p>'}
+    </section>
+  </section>`;
+}

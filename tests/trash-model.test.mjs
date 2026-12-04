@@ -110,7 +110,8 @@ test('v6.64: المجلس في TRASH_TABLES وSOFT_TABLES، ويُمحى آخر�
   assert.equal(tm.TRASH_KINDS.councils.label, 'مجلس');
   const order = tm.purgeOrder([{ _tb: 'councils' }, { _tb: 'portfolios' }, { _tb: 'products' }]).map(r => r._tb);
   assert.deepEqual(order, ['products', 'portfolios', 'councils']);
-  assert.equal(tm.PURGE_TABLES[tm.PURGE_TABLES.length - 1], 'councils');
+  /* v6.71: الكيان أب المجلس فيُمحى بعده */
+  assert.deepEqual(tm.PURGE_TABLES.slice(-2), ['councils', 'orgs']);
 });
 test('v6.64: councilOf للمجلس نفسه، وretentionFor بحسب الجدول', async () => {
   const tm = await import('../js/trash-model.js');

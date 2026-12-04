@@ -6,6 +6,40 @@
 
 import { DataAdapter } from './adapter.js';
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
+import { effectiveRole, canSeeOrg } from '../access-model.js';
+import { councilOf } from '../trash-model.js';
+
+/* v6.71: مرآة بذرة الأنواع في v6_71_orgs.sql */
+export const DEFAULT_COUNCIL_KINDS = [
+  { id: 'exec', label_ar: 'تنفيذي', label_en: 'Executive', color: 'accent', sort_order: 1 },
+  { id: 'founding', label_ar: 'تأسيس', label_en: 'Founding', color: 'warn', sort_order: 2 },
+  { id: 'trustees', label_ar: 'أمناء', label_en: 'Trustees', color: 'info', sort_order: 3 }
+];
+export const DEFAULT_PORTFOLIO_KINDS = [
+  { id: 'growth', label_ar: 'نمو', label_en: 'Growth', color: 'good', sort_order: 1, paired_council_kind: 'exec' },
+  { id: 'founding', label_ar: 'تأسيس', label_en: 'Founding', color: 'warn', sort_order: 2, paired_council_kind: 'founding' },
+  { id: 'vision', label_ar: 'رؤية', label_en: 'Vision', color: 'info', sort_order: 3, paired_council_kind: 'trustees' }
+];
+
+/* v6.71: «المستخدم» المحلي — مرآة RLS للمجالس (wb_can_see_council مع منحة الكيان) للفحص الطرفي.
+   localStorage['mw-local-access'] = { role, rows:[{council_id|org_id, role}], all_councils }؛ غيابه = مالك */
+const ACC_KEY = 'mw-local-access';
+export function localAccess() { try { return JSON.parse(localStorage.getItem(ACC_KEY) || 'null'); } catch { return null; } }
+export function applyLocalAccess(s, acc = localAccess()) {
+  if (!acc || acc.role === 'owner') return s;
+  const rows = acc.rows || [];
+  const orgOf = (cid) => (s.councils || []).find(c => String(c.id) === String(cid))?.org_id ?? null;
+  const see = (cid) => effectiveRole(acc.role, rows, cid, !!acc.all_councils, orgOf) != null;
+  const out = { ...s };
+  out.councils = (s.councils || []).filter(c => see(c.id));
+  const ok = new Set(out.councils.map(c => String(c.id)));
+  out.orgs = (s.orgs || []).filter(o => canSeeOrg(acc.role, rows, o.id, !!acc.all_councils,
+    (oid) => (s.councils || []).filter(c => String(c.org_id) === String(oid)).map(c => c.id)));
+  const keep = (tb) => (r) => { const c = councilOf(s, { ...r, _tb: tb }, 'council_manzuma'); return c == null || ok.has(String(c)); };
+  for (const tb of ['portfolios', 'concepts', 'products', 'initiatives', 'projects', 'formations']) out[tb] = (s[tb] || []).filter(keep(tb));
+  out.decisions = (s.decisions || []).filter(d => ok.has(String(d.council_id || 'council_manzuma')));
+  return out;
+}
 
 /* v6.70: «المستخدم» المحلي — صلاحية المالية (للفحص الطرفي: '0' = بلا مالية) */
 const FIN_KEY = 'mw-local-finance';
@@ -101,6 +135,13 @@ export class LocalAdapter extends DataAdapter {
     s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true };   /* v6.22: المحلي يقبل أي عمود */
     s.settings ??= {};
     s.brands ??= [];
+    if (!s.orgs || !s.council_kinds || !s.portfolio_kinds) {   /* v6.71: مرآة الترحيل (مرة واحدة) */
+      s.orgs ??= [];
+      s.council_kinds ??= structuredClone(DEFAULT_COUNCIL_KINDS);
+      s.portfolio_kinds ??= structuredClone(DEFAULT_PORTFOLIO_KINDS);
+      writeStore(s);
+    }
+    s.features.orgs = true;
     const canFin = localCanFinance();   /* v6.70 */
     s.features.finance = true; s.features.risks = true; s.features.canFinance = canFin;
     /* v6.56: مرآة ترحيل التسطيح (متكررة بأمان، لا تحذف شيئاً) */
@@ -110,7 +151,7 @@ export class LocalAdapter extends DataAdapter {
       writeStore(s);
     }
     /* v6.70: المحذوف من المخاطر خارج القراءة، والمبالغ تُحجب عمن لا يملك «المالية» (لا تُكتب المحجوبة للتخزين) */
-    return { ...s, risks: (s.risks || []).filter(r => !r.deleted_at),
+    return { ...applyLocalAccess(s), risks: (s.risks || []).filter(r => !r.deleted_at),
       finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []) };
   }
 

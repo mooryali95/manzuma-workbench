@@ -201,7 +201,7 @@ export function defaultsFor(table, now = new Date().toISOString()) {
 }
 
 /* المراجع (FK) في حمولة الإنشاء: إنشاء يعتمد على مفتاح فاشل يُحجب معه */
-export const FK_FIELDS = ['council_id', 'portfolio_id', 'concept_id', 'formation_id', 'parent_id', 'parent_item_id', 'brand_id', 'link_id', 'item_id', 'individual_id', 'entity_id'];
+export const FK_FIELDS = ['org_id', 'council_id', 'portfolio_id', 'concept_id', 'formation_id', 'parent_id', 'parent_item_id', 'brand_id', 'link_id', 'item_id', 'individual_id', 'entity_id'];
 export function refsOf(entry) {
   const p = entry.op === 'create' ? entry.payload : (entry.op || '').startsWith('member') || (entry.op || '').startsWith('fent') ? entry.payload : null;
   if (!p) return [];

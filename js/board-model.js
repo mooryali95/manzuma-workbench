@@ -213,3 +213,79 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
   const councils = [...cMap.values()].filter(c => c.id).sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'ar'));
   return { rows, groups, total, councils, scope: { c: fc, pf: fpf } };
 }
+
+/* ─── v6.71: التجميع بالكيان أو نوع المجلس أو نوع المحفظة، والمقارنة الأفقية ─── */
+export const GROUP_BY = { org: 'الكيان', ckind: 'نوع المجلس', pkind: 'نوع المحفظة' };
+const NO_ORG = '_no_org', NO_KIND = '_no_kind';
+
+function structIndex(store) {
+  const f = store.full || {};
+  const councils = new Map((f.councils || []).map(c => [String(c.id), c]));
+  const pfs = new Map((f.portfolios || []).map(p => [String(p.id), p]));
+  const orgs = new Map((store.orgs || []).map(o => [String(o.id), o]));
+  const ck = new Map((store.councilKinds || []).map(k => [String(k.id), k]));
+  const pk = new Map((store.portfolioKinds || []).map(k => [String(k.id), k]));
+  return { councils, pfs, orgs, ck, pk };
+}
+/* مفتاح المجموعة لصف من rowsModel */
+function keyOf(ix, r, by) {
+  const c = ix.councils.get(String(r.councilId));
+  if (by === 'org') { const o = c?.org_id != null ? ix.orgs.get(String(c.org_id)) : null; return o ? [String(o.id), o.name_ar, o.sort_order ?? 0] : [NO_ORG, 'بلا كيان', 1e9]; }
+  if (by === 'ckind') { const k = c?.kind != null ? ix.ck.get(String(c.kind)) : null; return k ? [String(k.id), k.label_ar, k.sort_order ?? 0] : [NO_KIND, 'بلا نوع', 1e9]; }
+  const p = r.synthetic ? null : ix.pfs.get(String(r.id));
+  const k = p?.kind != null ? ix.pk.get(String(p.kind)) : null;
+  return k ? [String(k.id), k.label_ar, k.sort_order ?? 0] : [NO_KIND, 'بلا نوع', 1e9];
+}
+/* rows (من rowsModel) ← [{ id, name, rows }] بترتيب المجموعات */
+export function groupRows(store, rows = [], by = 'org') {
+  const ix = structIndex(store);
+  const m = new Map();
+  for (const r of rows) {
+    const [id, name, so] = keyOf(ix, r, by);
+    if (!m.has(id)) m.set(id, { id, name, so, rows: [] });
+    m.get(id).rows.push(r);
+  }
+  return [...m.values()].sort((a, b) => a.so - b.so || String(a.name).localeCompare(String(b.name), 'ar')).map(({ so, ...g }) => g);
+}
+
+/* صحة خلية مجمّعة: النقطة الأسوأ، والدرجة = نسبة «على المسار» من الأعمال غير الموقوفة */
+export function cellHealth(h, n) {
+  if (!n) return { dot: 'empty', score: null, n: 0 };
+  const active = n - (h.paused || 0);
+  const dot = h.late ? 'late' : h.at_risk ? 'at_risk' : h.on_track ? 'on_track' : h.noplan ? 'noplan' : 'paused';
+  return { dot, score: active > 0 ? Math.round(100 * (h.on_track || 0) / active) : null, n };
+}
+
+/* المقارنة الأفقية: صفوف الكيانات × أعمدة أنواع المحافظ؛ الخلية صحة محافظ ذلك النوع في الكيان.
+   rows من rowsModel (النطاق والفلاتر مطبّقة). يعيد { cols:[{id,name}], rows:[{id,name,cells:Map}] } */
+export function orgKindMatrix(store, rows = []) {
+  const ix = structIndex(store);
+  const cols = [...ix.pk.values()].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)).map(k => ({ id: String(k.id), name: k.label_ar, color: k.color || null }));
+  const acc = new Map();
+  const ensure = (id, name, so) => {
+    if (!acc.has(id)) acc.set(id, { id, name, so, cells: new Map(), pfs: new Map() });
+    return acc.get(id);
+  };
+  for (const o of ix.orgs.values()) ensure(String(o.id), o.name_ar, o.sort_order ?? 0);
+  let anyKind = false;
+  for (const r of rows) {
+    if (r.synthetic) continue;
+    const [oid, oname, so] = keyOf(ix, r, 'org');
+    const [kid] = keyOf(ix, r, 'pkind');
+    if (kid === NO_KIND) continue;
+    anyKind = true;
+    const row = ensure(oid, oname, so);
+    const cell = row.cells.get(kid) || { h: { late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 }, n: 0, pfs: [] };
+    for (const k of Object.keys(cell.h)) cell.h[k] += r.health?.[k] || 0;
+    cell.n += r.n || 0;
+    cell.pfs.push({ id: r.id, name: r.name });
+    row.cells.set(kid, cell);
+  }
+  const out = [...acc.values()].filter(r => r.id !== NO_ORG || r.cells.size)
+    .sort((a, b) => a.so - b.so || String(a.name).localeCompare(String(b.name), 'ar'))
+    .map(r => ({ id: r.id, name: r.name, cells: new Map(cols.map(c => {
+      const x = r.cells.get(c.id);
+      return [c.id, x ? { ...cellHealth(x.h, x.n), health: x.h, pfs: x.pfs } : null];
+    })) }));
+  return { cols, rows: out, empty: !anyKind };
+}
