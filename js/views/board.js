@@ -11,10 +11,10 @@
  * يعمل في الوضعين: المسطّح وغيره (المحفظة تُقرأ من السلسلة الظاهرة pathOf في الحالتين).
  */
 
-import { portfolioFinance, groupByItem, valueCostPoints, quadrantOf, QUADRANTS, fmtPct, fmtSAR, LEVELS } from '../finance-model.js';   /* v6.70 */
+import { portfolioFinance, groupByItem, valueCostPoints, quadrantOf, QUADRANTS, fmtPct, fmtSAR, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER, withoutAmounts } from '../finance-model.js';   /* v6.70 */
 import { todayISO, LEVEL, pathOf } from '../tasks-model.js';
 import { HEALTH_LABEL } from '../health-model.js';
-import { boardModel, cellTone, rowsModel, NONE, ORDER, DUE_DAYS } from '../board-model.js';
+import { boardModel, cellTone, rowsModel, NONE, ORDER, DUE_DAYS, GROUP_BY, groupRows, orgKindMatrix } from '../board-model.js';
 import { getPinned } from '../scope-model.js';
 import { count } from '../ar.js';
 import { parseScoped, rememberScope, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar } from '../filters.js';
@@ -37,17 +37,20 @@ function healthBar(h, total, cls = '') {
 }
 
 /* v6.70: أعمدة اختيارية (في الرابط: cols=spend,red,value) */
-const FIN_COLS = [['spend', 'الصرف٪'], ['red', 'مخاطر حمراء'], ['value', 'القيمة']];
+/* v6.71: عمود الصرف٪ (مشتق من المبالغ) يغيب حتى الربط برؤية */
+const FIN_COLS = [...(AMOUNTS_ENABLED ? [['spend', 'الصرف٪']] : []), ['red', 'مخاطر حمراء'], ['value', 'القيمة']];
 const colsOf = (params) => new Set(String(params.cols || '').split(',').filter(k => FIN_COLS.some(([c]) => c === k)));
 
 export function renderBoard(root, store, router, params = {}) {
   const f = parseScoped(params);
-  const view = params.v === 'value' ? 'value' : params.v === 'matrix' && !isNarrow() ? 'matrix' : 'rows';
-  const gc = params.gc === '1';
+  const view = params.v === 'value' ? 'value' : params.v === 'xmatrix' ? 'xmatrix' : params.v === 'matrix' && !isNarrow() ? 'matrix' : 'rows';
+  /* v6.71: تجميع الصفوف بالكيان أو نوع المجلس أو نوع المحفظة (g=org|ckind|pkind) */
+  const gby = store.orgsEnabled && GROUP_BY[params.g] ? params.g : '';
+  const gc = params.gc === '1' && !gby;
   const today = todayISO();
   const cols = colsOf(params);
   const finOn = store.financeEnabled || store.risksEnabled;
-  const keep = () => ({ v: view === 'rows' ? '' : view, gc: gc ? '1' : '', g: params.g === 'brand' ? 'brand' : '', cols: [...cols].join(',') });
+  const keep = () => ({ v: view === 'rows' ? '' : view, gc: gc ? '1' : '', g: params.g === 'brand' ? 'brand' : gby, cols: [...cols].join(',') });
   const nav = (nf, extra = {}) => router.navigate('board', { ...serializeFilters(nf), ...keep(), ...extra });
 
   const pinned = getPinned({ portfolios: store.full?.portfolios || [] });
@@ -76,27 +79,31 @@ export function renderBoard(root, store, router, params = {}) {
     <div class="bd-group bd-views" role="group" aria-label="العرض">
       <button type="button" class="bd-g${view === 'rows' ? ' on' : ''}" data-v="rows" aria-pressed="${view === 'rows'}">صفوف</button>
       <button type="button" class="bd-g${view === 'matrix' ? ' on' : ''}" data-v="matrix" aria-pressed="${view === 'matrix'}">مصفوفة</button>
+      ${store.orgsEnabled ? `<button type="button" class="bd-g${view === 'xmatrix' ? ' on' : ''}" data-v="xmatrix" aria-pressed="${view === 'xmatrix'}">مقارنة الكيانات</button>` : ''}
       ${finOn ? `<button type="button" class="bd-g${view === 'value' ? ' on' : ''}" data-v="value" aria-pressed="${view === 'value'}">مصفوفة القيمة مقابل التكلفة</button>` : ''}
     </div>
     ${view === 'rows' ? `<label class="bd-gc"><input type="checkbox" class="bd-gc-in"${gc ? ' checked' : ''}> تجميع بالمجلس</label>` : ''}
+    ${view === 'rows' && store.orgsEnabled ? `<label class="bd-gc bd-gby">تجميع حسب:
+      <select class="bd-gby-in" aria-label="تجميع حسب"><option value="">—</option>${Object.entries(GROUP_BY).map(([k, l]) => `<option value="${k}"${gby === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}
     ${view === 'rows' && finOn ? `<div class="bd-cols" role="group" aria-label="أعمدة إضافية">${FIN_COLS.map(([k, l]) =>
       `<label class="bd-gc"><input type="checkbox" data-col="${k}"${cols.has(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div>` : ''}
   </div>`;
 
   /* v6.70: المالية لكل صف (المبالغ لمن يملك «المالية» فقط) */
   const finIdx = store.financeIndex, riskIdx = groupByItem(store.full?.risks || []);
-  const finOf = (r) => portfolioFinance(r.works || [], finIdx, riskIdx, { canFinance: store.canFinance });
+  const finOf = (r) => withoutAmounts(portfolioFinance(r.works || [], finIdx, riskIdx, { canFinance: store.canFinance }));
   const finCells = (r) => {
     if (!cols.size) return '';
     const F = finOf(r);
     return `${cols.has('spend') ? `<span class="bd-r-fin tnum" data-col="spend"><em>الصرف٪</em>${esc(fmtPct(F.pct))}</span>` : ''}
       ${cols.has('red') ? `<span class="bd-r-fin tnum${F.redRisks ? ' on' : ''}" data-col="red"><em>مخاطر حمراء</em>${F.redRisks}</span>` : ''}
-      ${cols.has('value') ? `<span class="bd-r-fin" data-col="value"><em>القيمة</em>${store.canFinance && F.valueAmount ? esc(fmtSAR(F.valueAmount)) : (F.valueLevels.high ? esc(LEVELS.high) + ' ' + F.valueLevels.high : '—')}</span>` : ''}`;
+      ${cols.has('value') ? `<span class="bd-r-fin" data-col="value"><em>القيمة</em>${AMOUNTS_ENABLED && store.canFinance && F.valueAmount ? esc(fmtSAR(F.valueAmount)) : (F.valueLevels.high ? esc(LEVELS.high) + ' ' + F.valueLevels.high : '—')}</span>` : ''}`;
   };
 
   let body;
   if (view === 'value') body = valueMatrixHtml(store, R.rows.flatMap(r => r.works || []), finIdx);
   else if (view === 'matrix') body = matrixHtml(store, f, params, today);
+  else if (view === 'xmatrix') body = orgMatrixHtml(store, R.rows);
   else if (!R.rows.length) body = `<div class="bd-empty"><p>لا محافظ ${activeCount(f) ? 'تطابق الفلاتر' : 'ظاهرة في هذا النطاق'}.</p><small>غيّر المجلس أو امسح البحث.</small></div>`;
   else {
     const rowHtml = (r) => `<a class="bd-row${r.synthetic ? ' loose' : ''}" role="listitem" href="${attr(r.href)}"${r.synthetic ? ' title="أعمال تحت المجلس أو مفهوم بلا محفظة — تُفتح في الشجرة الكبرى"' : ''}>
@@ -111,8 +118,9 @@ export function renderBoard(root, store, router, params = {}) {
     </a>`;
     const head = `<div class="bd-rhead" aria-hidden="true"><span>المحفظة</span><span>الصحة</span><span>${HEALTH_LABEL.late}</span><span>التغطية</span><span>مستحق ${DUE_DAYS} يوماً</span><span>قرارات</span><span>آخر تحديث</span>${FIN_COLS.filter(([k]) => cols.has(k)).map(([, l]) => `<span>${esc(l)}</span>`).join('')}</div>`;
     const list = (rows) => `<div class="bd-rows" role="list">${rows.map(rowHtml).join('')}</div>`;
-    body = `<div class="bd-rowsbox" data-fincols="${cols.size}">${head}${R.groups
-      ? R.groups.map(g => `<h2 class="bd-ghead">${esc(g.name)} <small class="tnum">${g.rows.length}</small></h2>${list(g.rows)}`).join('')
+    const groups = gby ? groupRows(store, R.rows, gby) : R.groups;
+    body = `<div class="bd-rowsbox" data-fincols="${cols.size}"${gby ? ` data-gby="${gby}"` : ''}>${head}${groups
+      ? groups.map(g => `<h2 class="bd-ghead">${esc(g.name)} <small class="tnum">${g.rows.length}</small></h2>${list(g.rows)}`).join('')
       : list(R.rows)}</div>`;
   }
 
@@ -123,7 +131,7 @@ export function renderBoard(root, store, router, params = {}) {
     </header>
     ${kpiHtml}
     ${chips}
-    ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['c', 'pf', 'b', 'e', 'k', 's'] : ['b', 'e', 'k', 's'], count: R.rows.length, total: null })}
+    ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['o', 'c', 'pf', 'b', 'e', 'k', 's'] : ['o', 'b', 'e', 'k', 's'], count: R.rows.length, total: null })}
     ${body}
   </section>`;
   prependHubTabs(root, store);
@@ -139,18 +147,41 @@ export function renderBoard(root, store, router, params = {}) {
     nav(nf);
   }));
   root.querySelectorAll('.bd-views .bd-g').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.v !== view) nav(f, { v: ['matrix', 'value'].includes(b.dataset.v) ? b.dataset.v : '', cell: '' });
+    if (b.dataset.v !== view) nav(f, { v: ['matrix', 'value', 'xmatrix'].includes(b.dataset.v) ? b.dataset.v : '', cell: '', g: b.dataset.v === 'matrix' ? '' : gby });
   }));
   root.querySelectorAll('[data-col]').forEach(c => c.tagName === 'INPUT' && c.addEventListener('change', () => {
     const next = new Set(cols); c.checked ? next.add(c.dataset.col) : next.delete(c.dataset.col);
     nav(f, { cols: [...next].join(',') });
   }));
-  root.querySelector('.bd-gc-in')?.addEventListener('change', (e) => nav(f, { gc: e.target.checked ? '1' : '' }));
+  root.querySelector('.bd-gc-in')?.addEventListener('change', (e) => nav(f, { gc: e.target.checked ? '1' : '', g: '' }));
+  root.querySelector('.bd-gby-in')?.addEventListener('change', (e) => nav(f, { g: e.target.value, gc: '' }));
   if (view === 'matrix') bindMatrix(root, router, f, params, keep);
+}
+
+/* ─── v6.71: المقارنة الأفقية — الكيانات × أنواع المحافظ (مثل «كل محافظ النمو»)، الخلية صحة ─── */
+function orgMatrixHtml(store, rows) {
+  const M = orgKindMatrix(store, rows);
+  if (!M.rows.length || !M.cols.length) return '<div class="bd-empty"><p>لا كيانات بعد.</p><small>رتّب الهيكل من «الإدارة ← الهيكل ← معالج الهيكل».</small></div>';
+  const head = `<tr><th scope="col" class="bd-corner">الكيان</th>${M.cols.map(c => `<th scope="col" data-kind="${attr(c.id)}">${c.color ? `<i class="bd-dot kind-${attr(c.color)}"></i>` : ''}محافظ ${esc(c.name)}</th>`).join('')}</tr>`;
+  const body = M.rows.map(r => `<tr data-org="${attr(r.id)}"><th scope="row"><a href="${r.id.startsWith('_') ? '#board' : '#org?o=' + attr(encodeURIComponent(r.id))}">${esc(r.name)}</a></th>${M.cols.map(c => {
+    const x = r.cells.get(c.id);
+    if (!x) return `<td class="xm-cell is-empty" data-cell="${attr(c.id)}">—</td>`;
+    const lab = `${HEALTH_LABEL[x.dot] || ''}${x.score != null ? ` · ${x.score}٪ على المسار` : ''} · ${count(x.n, 'work')}`;
+    return `<td class="xm-cell" data-cell="${attr(c.id)}" data-dot="${attr(x.dot)}" title="${attr(x.pfs.map(p => p.name).join('، '))}">
+      <a href="${x.pfs.length === 1 ? '#portfolio?pf=' + attr(encodeURIComponent(x.pfs[0].id)) : '#board?' + attr(new URLSearchParams({ ...(r.id.startsWith('_') ? {} : { f_o: r.id }), f_pf: x.pfs.map(p => p.id).join(',') }))}" aria-label="${attr(r.name + ' · ' + c.name + ': ' + lab)}">
+        <i class="bd-hdot ${attr(x.dot)}" aria-hidden="true"></i><b class="tnum">${x.score == null ? '—' : x.score + '٪'}</b><small class="tnum">${x.n}</small></a></td>`;
+  }).join('')}</tr>`).join('');
+  return `<section class="xm card" aria-label="مقارنة الكيانات بأنواع المحافظ">
+    <h2 class="vm-h">مقارنة الكيانات <small>(Entities × portfolio kinds)</small></h2>
+    <div class="xm-wrap"><table class="xm-table">${head}${body}</table></div>
+    <p class="vm-note">الخلية: أسوأ حالة صحة، ونسبة الأعمال على المسار، وعدد الأعمال.</p>
+  </section>`;
 }
 
 /* ─── v6.70: مصفوفة القيمة مقابل التكلفة (SVG، المحور الأفقي من اليمين: تكلفة أعلى إلى اليسار) ─── */
 function valueMatrixHtml(store, works, finIdx) {
+  /* v6.71: محور التكلفة من المبالغ، ومصدرها «رؤية» */
+  if (!AMOUNTS_ENABLED) return `<div class="bd-empty" data-fin-placeholder><p>مصفوفة القيمة مقابل التكلفة تحتاج الأرقام المالية.</p><small>${esc(FINANCE_PLACEHOLDER)}</small></div>`;
   const pts = valueCostPoints(works, finIdx, { canFinance: store.canFinance });
   if (!pts.length) return '<div class="bd-empty"><p>لا أعمال لها ميزانية أو قيمة في هذا النطاق.</p><small>تُضاف من تبويب «المالية والمخاطر» في صفحة العمل.</small></div>';
   const W = 600, H = 400, P = 40;

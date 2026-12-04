@@ -18,7 +18,7 @@ import { APP } from '../config.js';
 import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
 import { SENSITIVE_REASON, offlineError, financeError } from './outbox-model.js';
-import { riskScore, redSinceFor, indexFinance } from './finance-model.js';   /* v6.70 */
+import { riskScore, redSinceFor, indexFinance, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70، v6.71 */
 import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
 import { count } from './ar.js';
@@ -39,12 +39,21 @@ const DB_TABLE = {
   wb_formation_entities:'formation_entities', wb_individuals:'individuals',
   wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages',
   wb_decisions:'decisions',
-  wb_brands:'brands', wb_tasks:'tasks'    /* v6.10 */
+  wb_brands:'brands', wb_tasks:'tasks',    /* v6.10 */
+  wb_orgs:'orgs', wb_council_kinds:'council_kinds', wb_portfolio_kinds:'portfolio_kinds'   /* v6.71 */
 };
 const rowKey = (table, r) =>
   table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
   table === 'formation_entities' ? `${r.formation_id}|${r.entity_id}` :
   table === 'orbit_stages'       ? String(r.key) : String(r.id);
+
+/* v6.71: القالب القياسي للكيان الجديد (قرار المالك): ثلاثة أزواج مجلس ↔ محفظة */
+export const TEMPLATE = [
+  { council: 'exec',     councilLabel: 'تنفيذي', councilName: 'المجلس التنفيذي', portfolio: 'growth',   portfolioLabel: 'نمو' },
+  { council: 'founding', councilLabel: 'تأسيس',  councilName: 'مجلس التأسيس',    portfolio: 'founding', portfolioLabel: 'تأسيس' },
+  { council: 'trustees', councilLabel: 'أمناء',  councilName: 'مجلس الأمناء',    portfolio: 'vision',   portfolioLabel: 'رؤية' }
+];
+const pick = (o, keys) => Object.fromEntries(keys.filter(k => k in o).map(k => [k, o[k]]));
 
 export class Store {
 
@@ -106,7 +115,7 @@ export class Store {
   }
 
   /* v4.4: يُستدعى مرة بعد المصادقة الناجحة */
-  attachAuth(auth) { this.auth = auth; }
+  attachAuth(auth) { this.auth = auth; if (auth) auth.orgOf = (cid) => this.orgOf(cid)?.id ?? null; }   /* v6.71: منحة الكيان */
 
   /* v6.18: الصلاحية بحسب دوره في المجلس الحالي (السقف دوره العام) */
   get canWrite() {
@@ -139,7 +148,7 @@ export class Store {
                   : ({ concepts:'wb_concepts', portfolios:'wb_portfolios',
                        individuals:'wb_individuals', entities:'wb_entities',
                        formations:'wb_formations', project_phases:'wb_project_phases',
-                       councils:'wb_councils', brands:'wb_brands' }[table] || table);
+                       councils:'wb_councils', brands:'wb_brands', orgs:'wb_orgs' }[table] || table);
     let payload = op === 'create' ? { ...recordOrId } : { ...patch };
     if (ITEM_KIND[table] && op === 'create') payload.entity_type = ITEM_KIND[table];
     const recordId = op === 'create' ? (recordOrId.id || null) : recordOrId;
@@ -175,6 +184,8 @@ export class Store {
   risksOf(itemId) { return (this.full?.risks || []).filter(r => !r.deleted_at && String(r.item_id) === String(itemId)); }
   async saveFinance(itemId, patch) {
     if (!this.canFinance) throw financeError();
+    /* v6.71: المبالغ مصدرها «رؤية» — لا يُكتب مبلغ من الحوكمة */
+    if (!AMOUNTS_ENABLED) { patch = { ...patch }; for (const k of ['budget', 'spent', 'value_amount']) delete patch[k]; }
     this.assertWrite();
     this.markLocalWrite();
     const arr = this._arr('finance');
@@ -283,6 +294,124 @@ export class Store {
   }
   get currentCouncil() {
     return this.councils.find(c => c.id === this.councilId) || this.councils[0];
+  }
+
+  /* ─── الكيانات (v6.71): المجموعة ← الكيان ← المجلس ← المحفظة ───
+     الكيان أب المجلس والبراند. أرشفته تُخفي مجالسه عبر lifecycle-model (isLive). */
+  get orgsEnabled() { return Array.isArray(this.full?.orgs); }
+  get orgs() {
+    return (this.full?.orgs || []).filter(o => this.life.isLive('orgs', o))
+      .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name_ar).localeCompare(String(b.name_ar), 'ar'));
+  }
+  get allOrgs() { return (this.full?.orgs || []).filter(o => !o.deleted_at).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)); }
+  orgById(id) { return id == null ? null : (this.full?.orgs || []).find(o => String(o.id) === String(id)) || null; }
+  orgOf(councilId) {
+    const c = (this.full?.councils || []).find(x => String(x.id) === String(councilId));
+    return c?.org_id != null ? this.orgById(c.org_id) : null;
+  }
+  councilsOfOrg(oid) { return this.councils.filter(c => String(c.org_id ?? '') === String(oid)); }
+  brandsOfOrg(oid) { return this.brands.filter(b => String(b.org_id ?? '') === String(oid)); }
+  get councilKinds() { return (this.full?.council_kinds || []).filter(k => !k.deleted_at).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)); }
+  get portfolioKinds() { return (this.full?.portfolio_kinds || []).filter(k => !k.deleted_at).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)); }
+  get orgId() { return this.orgOf(this.councilId)?.id ?? null; }
+
+  /* دفعة كتابات بترتيب ثابت (الكيانات قبل ترقيع المجالس)، مع لقطة تراجع واحدة.
+     ops: [{ op:'create'|'update', table, id?, record?, patch? }] — يعيد { batch, undo } */
+  async _applyOps(ops, { audit = null } = {}) {
+    if (this.auth && !this.auth.isOwner) throw new Error('الهيكل للمالك وحده');
+    this.assertWrite();
+    this.markLocalWrite();
+    const batch = uid('struct');
+    const undo = [];
+    const ORDER = { orgs: 0, council_kinds: 0, portfolio_kinds: 0, councils: 1, portfolios: 2, brands: 3 };
+    const sorted = ops.slice().sort((a, b) => (ORDER[a.table] ?? 9) - (ORDER[b.table] ?? 9) || (a.op === 'create' ? -1 : 1) - (b.op === 'create' ? -1 : 1));
+    try {
+      for (const o of sorted) {
+        if (o.op === 'create') {
+          const row = await this.adapter.create(o.table, { ...o.record });
+          if (row) this._arr(o.table).push(row);
+          undo.push({ op: 'uncreate', table: o.table, id: o.record.id });
+        } else {
+          const arr = this._arr(o.table);
+          const i = arr.findIndex(r => String(r.id) === String(o.id));
+          const prev = i > -1 ? Object.fromEntries(Object.keys(o.patch).map(k => [k, arr[i][k] ?? null])) : null;
+          const row = await this.adapter.update(o.table, o.id, o.patch);
+          if (i > -1) arr[i] = { ...arr[i], ...(row || o.patch) };
+          if (prev) undo.push({ op: 'update', table: o.table, id: o.id, patch: prev });
+        }
+      }
+    } finally {
+      this._life = null;
+      this.emit();
+    }
+    if (audit) await this.logAudit({ action: audit, entity_type: 'orgs', entity_id: batch, after_data: { ops: ops.length }, summary_ar: null }).catch?.(() => {});
+    this._structUndo = { batch, undo: undo.reverse() };
+    return this._structUndo;
+  }
+  /* التراجع: الأعمدة تعود لقيمها، والكيانات المنشأة تُختم محذوفة (لا محو) */
+  async undoStructure(snap = this._structUndo) {
+    if (!snap) return false;
+    this.markLocalWrite();
+    const now = new Date().toISOString();
+    for (const u of snap.undo) {
+      if (u.op === 'update') {
+        const row = await this.adapter.update(u.table, u.id, u.patch);
+        const arr = this._arr(u.table); const i = arr.findIndex(r => String(r.id) === String(u.id));
+        if (i > -1) arr[i] = { ...arr[i], ...(row || u.patch) };
+      } else if (u.op === 'uncreate') {
+        const patch = u.table === 'orgs' || u.table === 'councils' || u.table === 'brands' || u.table === 'portfolios'
+          ? { deleted_at: now, deleted_batch: snap.batch, ...(u.table !== 'orgs' ? { is_active: false } : {}) } : { deleted_at: now };
+        const row = await this.adapter.update(u.table, u.id, patch);
+        const arr = this._arr(u.table); const i = arr.findIndex(r => String(r.id) === String(u.id));
+        if (i > -1) arr[i] = { ...arr[i], ...(row || patch) };
+      }
+    }
+    if (this._structUndo === snap) this._structUndo = null;
+    sweepTrash(this.full);
+    this._life = null;
+    this.emit();
+    return true;
+  }
+  /* كيان جديد؛ بالقالب القياسي: ثلاثة مجالس (تنفيذي، تأسيس، أمناء) لكل منها محفظة (نمو، تأسيس، رؤية) */
+  async createOrg({ name_ar, name_en = null, kind = 'company', has_finance = false, template = true, sort_order = null } = {}) {
+    const name = String(name_ar || '').trim();
+    if (!name) throw new Error('اسم الكيان مطلوب');
+    const id = uid('org');
+    const ops = [{ op: 'create', table: 'orgs', record: { id, name_ar: name, name_en, kind, has_finance: !!has_finance,
+      ruya_company_id: null, sort_order: sort_order ?? (this.allOrgs.length + 1), status: 'active' } }];
+    if (template) {
+      const ck = this.councilKinds, pk = this.portfolioKinds;
+      const base = (this.full?.councils || []).length;
+      TEMPLATE.forEach((t, k) => {
+        const cid = uid('council');
+        const ckind = ck.find(x => x.id === t.council) || { id: t.council, label_ar: t.councilLabel };
+        const pkind = pk.find(x => x.id === t.portfolio) || { id: t.portfolio, label_ar: t.portfolioLabel };
+        ops.push({ op: 'create', table: 'councils', record: { id: cid, name_ar: `${t.councilName} — ${name}`, org_id: id, kind: ckind.id,
+          icon: '🏛', color: null, sort_order: base + k + 1, is_active: true, status: 'active' } });
+        ops.push({ op: 'create', table: 'portfolios', record: { id: uid('pf'), council_id: cid, kind: pkind.id, key: pkind.id,
+          name_ar: `محفظة ${pkind.label_ar}`, sort_order: k + 1, is_active: true, status: 'active' } });
+      });
+    }
+    const r = await this._applyOps(ops, { audit: 'org_create' });
+    return { id, ...r };
+  }
+  /* معالج الهيكل: تطبيق الخطة دفعة واحدة مع تراجع (لا حذف) */
+  async applyStructure(plan) {
+    const ops = [
+      ...(plan.orgsToCreate || []).map(o => ({ op: 'create', table: 'orgs', record: { status: 'active', ruya_company_id: null, kind: 'company', ...o } })),
+      ...(plan.brandsToCreate || []).map(b => ({ op: 'create', table: 'brands', record: { is_active: true, status: 'active', ...b } })),
+      ...(plan.councilPatches || []).map(p => ({ op: 'update', table: 'councils', id: p.id, patch: pick(p, ['org_id', 'kind']) })),
+      ...(plan.portfolioPatches || []).map(p => ({ op: 'update', table: 'portfolios', id: p.id, patch: pick(p, ['kind']) })),
+      ...(plan.brandPatches || []).map(p => ({ op: 'update', table: 'brands', id: p.id, patch: pick(p, ['org_id']) }))
+    ];
+    if (!ops.length) return null;
+    return this._applyOps(ops, { audit: 'structure_apply' });
+  }
+  async saveKind(table, row) {
+    if (!['council_kinds', 'portfolio_kinds'].includes(table)) throw new Error('جدول غير معروف');
+    const exists = (this.full?.[table] || []).some(k => String(k.id) === String(row.id));
+    if (exists) { const { id, ...patch } = row; return this._applyOps([{ op: 'update', table, id, patch }]); }
+    return this._applyOps([{ op: 'create', table, record: { sort_order: (this.full?.[table] || []).length + 1, ...row } }]);
   }
   /* v6.54: مجلس أي عنصر (منتج/مبادرة/مشروع) أو مفهوم من الهرم الكامل، مستقلاً عن المجلس الحالي */
   councilOfNode(key) {

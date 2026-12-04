@@ -7,7 +7,7 @@
  *  - Click an item → navigate to project detail or workbench
  */
 
-import { fmtSAR, fmtPct, LEVELS } from '../finance-model.js';   /* v6.70 */
+import { fmtSAR, fmtPct, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER } from '../finance-model.js';   /* v6.70 */
 import { barHtml } from '../components/finance-tab.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, saveFilter, textMatch } from '../filter-model.js';
@@ -511,12 +511,15 @@ function financeCardsHtml(F, store, pfId) {
   const canFin = store.canFinance;
   const lv = F.valueLevels;
   return `<div class="ph-fin" role="group" aria-label="المالية والمخاطر">
-    <div class="ph-fin-card" data-card="budget">
+    ${AMOUNTS_ENABLED ? `<div class="ph-fin-card" data-card="budget">
       <span class="ph-fin-h">الميزانية والصرف</span>
       <b class="tnum">${esc(fmtPct(F.pct))}</b>
       ${barHtml(F.pct)}
       <small>${canFin && F.budget ? `${esc(fmtSAR(F.spent))} من ${esc(fmtSAR(F.budget))}` : 'نسبة الصرف من الميزانية'}</small>
-    </div>
+    </div>` : `<div class="ph-fin-card fin-ph" data-card="budget" data-fin-placeholder>
+      <span class="ph-fin-h">الميزانية والصرف</span>
+      <small>${esc(FINANCE_PLACEHOLDER)}</small>
+    </div>`}
     <a class="ph-fin-card" data-card="risks" href="#portfolio?pf=${escapeAttr(encodeURIComponent(pfId))}&h=at_risk" data-tone="${F.redRisks ? 'red' : 'ok'}">
       <span class="ph-fin-h">مخاطر حمراء</span>
       <b class="tnum" data-red-count>${F.redRisks}</b>
@@ -524,7 +527,7 @@ function financeCardsHtml(F, store, pfId) {
     </a>
     <div class="ph-fin-card" data-card="value">
       <span class="ph-fin-h">القيمة المتوقعة</span>
-      ${canFin && F.valueAmount ? `<b class="tnum">${esc(fmtSAR(F.valueAmount))}</b>`
+      ${AMOUNTS_ENABLED && canFin && F.valueAmount ? `<b class="tnum">${esc(fmtSAR(F.valueAmount))}</b>`
         : lv.high + lv.medium + lv.low ? `<b data-value-head>${esc(arN(lv.high, 'work'))} بقيمة عالية</b>` : '<b>—</b>'}
       <small>${Object.entries(LEVELS).map(([k, l]) => `${esc(l)} ${lv[k]}`).join(' · ')}</small>
     </div>

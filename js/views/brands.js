@@ -360,13 +360,16 @@ export function brandForm(store, router, brand) {
       { name: 'description', label: 'الوصف', type: 'textarea', value: brand.description || '' },
       { name: 'color', label: 'اللون', type: 'select', value: brand.color || '#8A6D2F', options: [
         { value: '#8A6D2F', label: 'ذهبي' }, { value: '#163A2C', label: 'أخضر' }, { value: '#3C3489', label: 'بنفسجي' },
-        { value: '#8A2C2C', label: 'عنابي' }, { value: '#1F4E79', label: 'أزرق' } ] }
+        { value: '#8A2C2C', label: 'عنابي' }, { value: '#1F4E79', label: 'أزرق' } ] },
+      /* v6.71: البراند يتبع الكيان */
+      ...(store.orgsEnabled && (!store.auth || store.auth.isOwner) ? [{ name: 'org_id', label: 'الكيان', type: 'select', value: brand.org_id || '',
+        options: [{ value: '', label: '— بلا كيان' }, ...store.orgs.map(o => ({ value: o.id, label: o.name_ar }))] }] : [])
     ],
     confirmLabel: 'حفظ',
     confirm: async (d) => {
       if (!d.name?.trim()) return false;
       try {
-        await store.actUpdate('brands', brand.id, { name: d.name.trim(), description: d.description || null, color: d.color });
+        await store.actUpdate('brands', brand.id, { name: d.name.trim(), description: d.description || null, color: d.color, ...('org_id' in d ? { org_id: d.org_id || null } : {}) });
         toastSuccess('تم الحفظ');
         router.refresh();
       } catch (err) { if (err.code !== 'PROPOSAL_SUBMITTED') toastFail('حفظ البراند', err); }

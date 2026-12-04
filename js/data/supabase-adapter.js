@@ -46,7 +46,10 @@ const TBL = {
   decisions:          'wb_decisions',   /* v6.7 */
   brands:             'wb_brands',     /* v6.10 */
   tasks:              'wb_tasks',      /* v6.10: مهام عارضة شخصية (RLS بالمالك) */
-  risks:              'wb_risks'       /* v6.70: سجل المخاطر */
+  risks:              'wb_risks',      /* v6.70: سجل المخاطر */
+  orgs:               'wb_orgs',       /* v6.71: الكيانات */
+  council_kinds:      'wb_council_kinds',
+  portfolio_kinds:    'wb_portfolio_kinds'
 };
 
 /* Item categories share wb_items; entity_type distinguishes them */
@@ -109,6 +112,10 @@ export class SupabaseAdapter extends DataAdapter {
     const finP = c.from('wb_item_finance').select('*');
     const pctP = c.rpc('wb_finance_pct');
     const hasFinP = c.rpc('wb_has_finance');
+    /* v6.71: الكيانات والأنواع — اختيارية حتى يُطبَّق ترحيلها */
+    const orgsP = c.from('wb_orgs').select('*').order('sort_order');
+    const ckindsP = c.from('wb_council_kinds').select('*').order('sort_order');
+    const pkindsP = c.from('wb_portfolio_kinds').select('*').order('sort_order');
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -173,6 +180,10 @@ export class SupabaseAdapter extends DataAdapter {
     features.risks = this.hasRisks;
     features.canFinance = this.canFinance;
 
+    const [orgsR, ckR, pkR] = await Promise.all([orgsP, ckindsP, pkindsP]);
+    this.hasOrgs = !orgsR.error;
+    features.orgs = this.hasOrgs;
+
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
 
@@ -196,6 +207,9 @@ export class SupabaseAdapter extends DataAdapter {
       brands:             this.hasBrands ? (brands.data || []) : undefined,
       tasks:              this.hasTasks ? (tasks.data || []) : undefined,
       risks:              this.hasRisks ? (risksR.data || []) : undefined,
+      orgs:               this.hasOrgs ? (orgsR.data || []) : undefined,
+      council_kinds:      this.hasOrgs && !ckR.error ? (ckR.data || []).filter(k => !k.deleted_at) : undefined,
+      portfolio_kinds:    this.hasOrgs && !pkR.error ? (pkR.data || []).filter(k => !k.deleted_at) : undefined,
       finance,
       settings,
       features
@@ -453,7 +467,12 @@ export class SupabaseAdapter extends DataAdapter {
     this.permissionsV2 = true;
     return data || [];
   }
-  /* v6.18: grants = [{council_id, role|null}]؛ فارغة = كل المجالس */
+  /* v6.71: منح الكيانات (قبل الترحيل: لا شيء) */
+  async listOrgAccess() {
+    const { data, error } = await this.client.from('wb_org_access').select('user_id, org_id, role');
+    return error ? [] : (data || []);
+  }
+  /* v6.18: grants = [{council_id, role|null}]؛ فارغة = كل المجالس. v6.71: أو {org_id, role} */
   async setUserCouncilRoles(userId, grants) {
     const { error } = await this.client.rpc('wb_set_user_council_roles', { target: userId, grants });
     if (error) throw error;
@@ -714,6 +733,7 @@ export class SupabaseAdapter extends DataAdapter {
       ...(this.hasStages ? ['wb_orbit_stages'] : []),
       ...(this.hasDecisions ? ['wb_decisions'] : []),
       ...(this.hasBrands ? ['wb_brands'] : []),
+      ...(this.hasOrgs ? ['wb_orgs', 'wb_council_kinds', 'wb_portfolio_kinds'] : []),
       ...(this.hasTasks ? ['wb_tasks'] : [])
     ];
     let ch = this.client.channel('wb-realtime');

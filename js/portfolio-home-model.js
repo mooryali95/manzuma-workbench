@@ -13,7 +13,7 @@
  * v6.61: القرار المعلّق = orbit_decision غير فارغ على العنصر (كما في orbit-model).
  */
 
-import { portfolioFinance, indexFinance, groupByItem } from './finance-model.js';   /* v6.70 */
+import { portfolioFinance, indexFinance, groupByItem, withoutAmounts } from './finance-model.js';   /* v6.70 */
 import { healthOfItem } from './health-model.js';
 import { riyadhToday, dayDiff } from './dates.js';
 import { count } from './ar.js';
@@ -140,8 +140,8 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
   }
 
   /* v6.70: الميزانية والصرف والمخاطر الحمراء والقيمة (المبالغ لمن يملك «المالية» فقط) */
-  const finance = portfolioFinance(items.map(i => i.raw), indexFinance(data.finance || []),
-    groupByItem((data.risks || []).filter(r => !r.deleted_at)), { canFinance: !!store?.canFinance });
+  const finance = withoutAmounts(portfolioFinance(items.map(i => i.raw), indexFinance(data.finance || []),
+    groupByItem((data.risks || []).filter(r => !r.deleted_at)), { canFinance: !!store?.canFinance }));
 
   return { portfolio, council, siblings, health, kpis, exceptions, items, finance };
 }

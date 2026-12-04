@@ -102,11 +102,15 @@ function listTab(ctx) {
     <p class="adm-sum muted">${esc(summary)}</p>
     ${tab === 'structure' && writable ? '<p class="adm-extra"><button type="button" class="btn sm ghost" data-structure>🧭 الهيكلة والعملاء…</button></p>' : ''}
     ${tab === 'workbench' ? workbenchSummary(store, params) : ''}
+    ${tab === 'structure' && writable && (!ctx.auth || ctx.auth.isOwner) ? '<div class="adm-orgs-host og-page"></div>' : ''}
     <div class="adm-list-host"></div>`;
 
   const host = body.querySelector('.adm-list-host');
   const draw = () => drawList(ctx, host);
   draw();
+  /* v6.71: الكيانات والأنواع ومعالج الهيكل (للمالك) */
+  const oh = body.querySelector('.adm-orgs-host');
+  if (oh) import('../components/org-admin.js').then(m => m.renderOrgAdmin(oh, store, { onChange: draw }));
 
   let t = null;
   body.querySelector('.adm-q').addEventListener('input', (e) => {

@@ -1,12 +1,13 @@
 /**
- * tests/e2e/finance.e2e.mjs  (v6.70)
+ * tests/e2e/finance.e2e.mjs  (v6.70 · v6.71: مصدر واحد للحقيقة — المبالغ من «رؤية»)
  * فحص طرفي (end to end) لـ «التكلفة والقيمة والمخاطر»:
- *  (a) المالك يُدخل الميزانية 100000 والصرف 85000 ← شريط كهرماني 85%، والإنجاز 40% ← «صرف يسبق الإنجاز»؛ الصرف 120000 ← أحمر.
+ *  (a) v6.71: لا إدخال ولا عرض للمبالغ (الميزانية والصرف والقيمة بالمبلغ) ولا نسبة صرف؛ بطاقة «المالية من رؤية — تُربط في المرحلة 2»؛
+ *      وبيانات wb_item_finance القديمة باقية في قاعدتها (لا حذف)، ومحاولة كتابة مبلغ لا تصل للتخزين.
  *  (b) القيمة «عالٍ» + مؤشر أثر (KPI) تبقى بعد إعادة التحميل.
- *  (c) مستخدم بلا صلاحية المالية: يرى 120% ولا يرى المبالغ ولا حقولها.
+ *  (c) مستخدم بلا صلاحية المالية: لا مبالغ ولا حقولها، والمتجر لا يحملها.
  *  (d) خطر 4×4 بلا معالجة ← درجة 16 حمراء + «خطر أحمر مفتوح بلا معالجة»؛ (e) بيت المحفظة: 3 بطاقات وعدد الحمراء 1؛
  *      ثم المعالجة تزيل التحذير.
- *  (f) «كل المحافظ»: مصفوفة القيمة مقابل التكلفة ترسم SVG بنقطة على الأقل.
+ *  (f) «كل المحافظ»: مصفوفة القيمة مقابل التكلفة تعرض بطاقة «المالية من رؤية»، ولا عمود «الصرف٪»، وعمودا المخاطر والقيمة باقيان.
  *  (g) 390px: لا تمرير أفقي في التبويب ولا في المصفوفة. ولا أخطاء JavaScript.
  *   node tests/e2e/finance.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  * مثل scope.e2e.mjs: خادم ثابت، و config.js يُقدَّم بالوضع المحلي داخل الفحص فقط.
@@ -45,8 +46,11 @@ const FIXTURE = {
     { id: 'w1', name: 'مشروع المالية', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' },
     { id: 'w2', name: 'مشروع ثانٍ', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' }],
   project_phases: [{ id: 'ph1', item_id: 'w1', name: 'التنفيذ', status: 'in_progress', progress: 40, sort_order: 1 }],
-  individuals: [], entities: [], formations: [], formation_members: [], formation_entities: []
+  individuals: [], entities: [], formations: [], formation_members: [], formation_entities: [],
+  /* بيانات مالية قديمة (قبل v6.71): تبقى في قاعدتها للتشغيل الموازي، ولا تُعرض */
+  finance: [{ item_id: 'w1', currency: 'SAR', budget: 100000, spent: 85000, value_kind: 'level', value_level: null }]
 };
+const AMOUNT_RE = /100[,٬]?000|85[,٬]?000|ر\.س/;
 
 /* ─── أدوات ────────────────────────────────────────────────── */
 const failures = [];
@@ -78,16 +82,21 @@ async function saveFin(page, vals) {
 }
 
 async function a_budget(page) {
-  console.log(`${TAG} (a) الميزانية والصرف والأشرطة`);
+  console.log(`${TAG} (a) v6.71: المبالغ من «رؤية» — لا إدخال ولا عرض، والبيانات باقية`);
   await gotoHash(page, FIN);
   check(await page.locator('.it-tab.on').innerText().then(t => /المالية والمخاطر/.test(t)), 'تبويب «المالية والمخاطر» مفتوح');
-  await saveFin(page, { budget: 100000, spent: 85000 });
-  check((await pctText(page)) === '85%', 'النسبة 85%', await pctText(page));
-  check((await tone(page)) === 'amber', 'الشريط كهرماني', await tone(page));
-  check(await page.locator('[data-alert="spend-ahead"]').count() === 1, '«صرف يسبق الإنجاز» (85% مقابل إنجاز 40%)');
-  await saveFin(page, { spent: 120000 });
-  check((await tone(page)) === 'red', 'الصرف 120000 ← الشريط أحمر', await tone(page));
-  check(await page.locator('.fin-bar-over').count() === 1, 'علامة التجاوز فوق 100%');
+  const card = page.locator('[data-fin="budget"][data-fin-placeholder]');
+  check(await card.count() === 1, 'بطاقة الميزانية بديلة');
+  check(/المالية من رؤية — تُربط في المرحلة 2/.test(await card.innerText().catch(() => '')), 'نص «المالية من رؤية — تُربط في المرحلة 2»');
+  check(await page.locator('[data-f="budget"], [data-f="spent"], [data-f="value_amount"], input[name="fin-vk"][value="amount"]').count() === 0, 'لا حقول للمبالغ');
+  check(await pctText(page) === '' && await page.locator('[data-fin="budget"] .fin-bar').count() === 0, 'لا نسبة صرف ولا شريطها');
+  check(await page.locator('[data-alert="spend-ahead"]').count() === 0, 'لا «صرف يسبق الإنجاز» من الحوكمة');
+  check(!AMOUNT_RE.test(await page.locator('#app-root').innerText()), 'لا مبالغ في الصفحة');
+  /* البيانات القديمة باقية في قاعدتها (لا حذف)، وكتابة مبلغ من الحوكمة لا تصل */
+  check(await page.evaluate(() => JSON.parse(localStorage.getItem('manzuma_wb_v4')).finance.find(r => r.item_id === 'w1')?.budget) === 100000, 'بيانات wb_item_finance القديمة محفوظة');
+  await page.evaluate(() => window.__mw.store.saveFinance('w1', { budget: 1, spent: 2, kpi_name: 'اختبار' }));
+  const row = await page.evaluate(() => JSON.parse(localStorage.getItem('manzuma_wb_v4')).finance.find(r => r.item_id === 'w1'));
+  check(row?.budget === 100000 && row?.spent === 85000 && row?.kpi_name === 'اختبار', 'كتابة المبلغ لا تصل، وبقية الحقول تُحفظ', JSON.stringify(row));
 }
 
 async function b_value(page) {
@@ -103,12 +112,11 @@ async function c_masked(page) {
   console.log(`${TAG} (c) بلا صلاحية المالية`);
   await page.evaluate(() => localStorage.setItem('mw-local-finance', '0'));
   await reload(page, FIN);
-  check((await pctText(page)) === '120%', 'يرى 120%', await pctText(page));
   const txt = await page.locator('#app-root').innerText();
-  check(!/120[,٬]?000|100[,٬]?000/.test(txt), 'لا مبالغ في الصفحة');
+  check(!AMOUNT_RE.test(txt), 'لا مبالغ في الصفحة');
   check(await page.locator('[data-f="budget"], [data-f="spent"], [data-f="value_amount"]').count() === 0, 'لا حقول للمبالغ');
-  check(await page.evaluate(() => JSON.stringify(window.__mw.store.full.finance)).then(j => !/120000|100000/.test(j)), 'المتجر لا يحمل المبالغ');
-  check(/المبالغ لمن يملك صلاحية المالية/.test(txt), 'ملاحظة الحجب ظاهرة');
+  check(await page.evaluate(() => JSON.stringify(window.__mw.store.full.finance)).then(j => !/85000|100000/.test(j)), 'المتجر لا يحمل المبالغ');
+  check(/المالية من رؤية — تُربط في المرحلة 2/.test(txt), 'بطاقة «المالية من رؤية» ظاهرة');
 }
 
 async function d_risk(page) {
@@ -131,6 +139,8 @@ async function e_home(page) {
   console.log(`${TAG} (e) بيت المحفظة`);
   await gotoHash(page, '#portfolio?pf=pf_main');
   check(await page.locator('.ph-fin .ph-fin-card').count() === 3, 'ثلاث بطاقات للمالية');
+  check(/المالية من رؤية/.test(await page.locator('.ph-fin [data-card="budget"][data-fin-placeholder]').innerText().catch(() => '')), 'بطاقة الميزانية بديلة: «المالية من رؤية»');
+  check(!AMOUNT_RE.test(await page.locator('.ph-fin').innerText().catch(() => '')), 'لا مبالغ في بطاقات المحفظة');
   check(await page.locator('[data-red-count]').innerText().catch(() => '') === '1', 'عدد المخاطر الحمراء 1');
   /* المعالجة تزيل التحذير */
   await gotoHash(page, FIN);
@@ -145,10 +155,12 @@ async function e_home(page) {
 async function f_matrix(page) {
   console.log(`${TAG} (f) مصفوفة القيمة مقابل التكلفة`);
   await gotoHash(page, '#board?v=value');
-  check(await page.locator('svg.vm-svg').count() === 1, 'SVG المصفوفة');
-  check(await page.locator('svg.vm-svg circle.vm-dot').count() >= 1, 'نقطة واحدة على الأقل');
+  check(await page.locator('svg.vm-svg').count() === 0, 'لا مصفوفة بمحور تكلفة من الحوكمة');
+  check(/المالية من رؤية/.test(await page.locator('[data-fin-placeholder]').innerText().catch(() => '')), 'بطاقة «المالية من رؤية» مكانها');
   await gotoHash(page, '#board?cols=spend,red,value');
-  check(await page.locator('.bd-row [data-col="spend"]').count() >= 1, 'عمود «الصرف٪» في «كل المحافظ»');
+  check(await page.locator('.bd-row [data-col="spend"], input[data-col="spend"]').count() === 0, 'لا عمود «الصرف٪»');
+  check(await page.locator('.bd-row [data-col="red"]').count() >= 1 && await page.locator('.bd-row [data-col="value"]').count() >= 1, 'عمودا المخاطر والقيمة باقيان');
+  check(!AMOUNT_RE.test(await page.locator('#app-root').innerText()), 'لا مبالغ في «كل المحافظ»');
 }
 
 async function g_narrow(page) {

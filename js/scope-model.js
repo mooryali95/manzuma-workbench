@@ -21,7 +21,7 @@ export const MAX_RECENT = 5;
 export const MAX_PROJECTS = 8;
 
 /* v6.60: أسماء لاتينية معروفة لمجالس عربية — تُعدّ مكررة فقط حين يوجد ربط هنا */
-export const COUNCIL_ALIASES = { mahr: 'مهر', manzuma: 'منظومة', manzoma: 'منظومة' };
+export const COUNCIL_ALIASES = { mahr: 'مهر', manzuma: 'منظومة', manzoma: 'منظومة', basira: 'بصيرة', baseera: 'بصيرة', ruwad: 'رواد', rowad: 'رواد' };   /* v6.71: وبصيرة ورواد */
 
 /* مفتاح المقارنة: همزات وتاء مربوطة موحّدة، والمسافات محذوفة (فيلتقي «م ن ظ و م ة» و«منظومة») */
 export function dupKey(name, aliases = COUNCIL_ALIASES) {
@@ -50,8 +50,8 @@ export function rankMatch(name, q) {
   return 3;
 }
 
-export function scopeModel(store, { pinned = [], recent = [], query = '', currentPf = null, currentCouncil = null, access = null, today = riyadhToday() } = {}) {
-  const empty = { allPortfolios: { count: 0, councils: 0, works: 0, late: 0, paused: 0 }, pinned: [], recent: [], councils: [], projects: [], dataWarnings: [] };
+export function scopeModel(store, { pinned = [], recent = [], query = '', currentPf = null, currentCouncil = null, currentOrg = null, access = null, today = riyadhToday() } = {}) {
+  const empty = { allPortfolios: { count: 0, councils: 0, works: 0, late: 0, paused: 0 }, pinned: [], recent: [], councils: [], orgs: [], trail: [], projects: [], dataWarnings: [] };
   if (access && typeof access.canSee === 'function' && !access.canSee('portfolios')) return empty;
   const H = store?.hierarchy;
   if (!H) return empty;
@@ -154,13 +154,35 @@ export function scopeModel(store, { pinned = [], recent = [], query = '', curren
     const late = pfs.reduce((s, r) => s + r.late, 0) + st.loose.late;
     if (q && !councilMatch(c)) pfs = pfs.filter(r => matches(r.name, q));
     const open = pfCount > 0 && (!!q || late > 0 || String(c.id) === String(currentCouncil ?? '') || pfs.some(r => r.current));
-    return { id: String(c.id), name: c.name_ar || '', icon: c.icon || null, color: c.color || null, open, late,
+    return { id: String(c.id), orgId: c.org_id != null ? String(c.org_id) : null, kind: c.kind || null, name: c.name_ar || '', icon: c.icon || null, color: c.color || null, open, late,
       portfolios: pfs, pfCount, works: st.works, loose: st.loose, empty: !pfCount && !st.nodes,
       current: String(c.id) === String(currentCouncil ?? ''), so: c.sort_order ?? 0 };
   }).sort((a, b) => b.late - a.late || a.so - b.so).filter(c => !q || c.portfolios.length || matches(c.name, q));
 
   const pick = (ids) => ids.map(id => pfRows.get(String(id))).filter(Boolean).filter(r => !q || matches(r.name, q));
+
+  /* v6.71: المستوى الثاني «الكيان»: الكيانات الظاهرة (منحة الكيان أو مجلس داخله) بترتيبها */
+  const orgOk = (id) => !access || typeof access.canOrg !== 'function' || access.canOrg(id) !== false;
+  const orgsAll = (store.orgs || []).filter(o => orgOk(o.id))
+    .slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
+    .map(o => {
+      const cs = councils.filter(c => c.orgId === String(o.id));
+      return { id: String(o.id), name: o.name_ar || '', councils: cs.length, late: cs.reduce((x, c) => x + c.late, 0),
+        current: String(o.id) === String(currentOrg ?? '') };
+    })
+    .filter(o => o.councils > 0 || isOwner(access));
+  /* مسار المستويات الأربعة: المجموعة ← الكيان ← المجلس ← المحفظة */
+  const curC = currentCouncil != null ? councils.find(c => c.id === String(currentCouncil)) : (cur ? councils.find(c => c.portfolios.some(r => r.current)) || null : null);
+  const orgId = currentOrg != null ? String(currentOrg) : curC?.orgId || null;
+  const curOrg = orgId ? orgsAll.find(o => o.id === orgId) || null : null;
+  const curPf = cur ? pfRows.get(cur) || null : null;
+  const trail = [{ level: 'group', id: null, name: 'المجموعة' }];
+  if (curOrg) trail.push({ level: 'org', id: curOrg.id, name: curOrg.name });
+  if (curC) trail.push({ level: 'council', id: curC.id, name: curC.name });
+  if (curPf) trail.push({ level: 'portfolio', id: curPf.id, name: curPf.name });
+  const orgs = orgsAll.filter(o => !q || matches(o.name, q));   /* البحث يرشّح القائمة لا المسار */
   return {
+    orgs, trail,
     allPortfolios: { count: all.length, councils: councils.length, paused: all.filter(r => r.paused).length,
       works: [...cStat.values()].reduce((s, x) => s + x.works, 0),
       late: all.reduce((s, r) => s + r.late, 0) + [...cStat.values()].reduce((s, x) => s + x.loose.late, 0) },

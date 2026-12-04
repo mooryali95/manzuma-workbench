@@ -40,7 +40,8 @@ export const lower = (a, b) => (RANK[a] ?? 0) <= (RANK[b] ?? 0) ? a : b;
  *  allCouncils (v6.62): علم «كل المجالس» الصريح من wb_user_roles.all_councils.
  *   undefined = السلوك القديم (بلا صفوف = كل المجالس)، false = بلا صفوف = لا وصول.
  */
-export function effectiveRole(global, rows = [], cid = null, allCouncils) {
+export const effectiveRoleOrg = (...a) => effectiveRole(...a);
+export function effectiveRole(global, rows = [], cid = null, allCouncils, orgOf = null) {
   if (!global || global === 'pending') return null;
   if (global === 'owner') return 'owner';
   if (!rows.length) return allCouncils === false ? null : global;
@@ -48,8 +49,22 @@ export function effectiveRole(global, rows = [], cid = null, allCouncils) {
     return rows.map(r => lower(r.role || global, global))
       .sort((a, b) => RANK[b] - RANK[a])[0];
   }
-  const row = rows.find(r => r.council_id === cid);
+  /* v6.71: صف المجلس أولاً، ثم صف كيانه (منحة الكيان تشمل كل مجالسه) — مطابق لـ wb_council_role_for */
+  let row = rows.find(r => r.council_id != null && r.council_id === cid);
+  if (!row && orgOf) { const o = orgOf(cid); if (o != null) row = rows.find(r => r.org_id != null && r.org_id === o); }
+  if (!row && allCouncils === true) return global;
   return row ? lower(row.role || global, global) : null;
+}
+
+/* v6.71: هل يرى الكيان؟ (مالك، أو كل المجالس، أو منحة الكيان، أو منحة مجلس داخله) — مطابق لـ wb_can_see_org */
+export function canSeeOrg(global, rows = [], orgId, allCouncils, councilsOfOrg = () => []) {
+  if (!global || global === 'pending') return false;
+  if (global === 'owner') return true;
+  if (!rows.length) return allCouncils !== false;
+  if (allCouncils === true) return true;
+  if (rows.some(r => r.org_id != null && r.org_id === orgId)) return true;
+  const ids = new Set(councilsOfOrg(orgId).map(String));
+  return rows.some(r => r.council_id != null && ids.has(String(r.council_id)));
 }
 
 /**
@@ -62,13 +77,25 @@ export function effectiveRole(global, rows = [], cid = null, allCouncils) {
  */
 export function grantsFromChoice(choice, councilIds, global, opts = {}) {
   if (opts.allCouncils === true) return [];
-  const picked = councilIds.filter(id => (choice[id] || 'inherit') !== 'none');
   const asGlobal = (v) => v === 'inherit' || v === global;
-  if (opts.allCouncils !== false && picked.length === councilIds.length && picked.every(id => asGlobal(choice[id] || 'inherit'))) return [];
-  return picked.map(id => {
+  /* v6.71: منح الكيانات (opts.orgChoice: { [orgId]: 'none'|'inherit'|دور }) — مجالس الكيان الممنوح لا تُكرَّر */
+  const orgChoice = opts.orgChoice || {};
+  const orgIds = Object.keys(orgChoice).filter(id => (orgChoice[id] || 'none') !== 'none');
+  const covered = new Set(orgIds.flatMap(id => (opts.councilsOfOrg?.(id) || []).map(String)));
+  const orgRows = orgIds.map(id => ({ org_id: id, role: asGlobal(orgChoice[id]) ? null : orgChoice[id] }));
+  const picked = councilIds.filter(id => (choice[id] || 'inherit') !== 'none' && !covered.has(String(id)));
+  if (!orgRows.length && opts.allCouncils !== false && picked.length === councilIds.length && picked.every(id => asGlobal(choice[id] || 'inherit'))) return [];
+  return [...orgRows, ...picked.map(id => {
     const v = choice[id] || 'inherit';
     return { council_id: id, role: asGlobal(v) ? null : v };
-  });
+  })];
+}
+
+/* v6.71: اختيارات الكيانات من الصفوف */
+export function orgChoiceFromGrants(rows = [], orgIds = []) {
+  const out = {};
+  for (const id of orgIds) { const r = rows.find(x => x.org_id === id); out[id] = !r ? 'none' : (r.role || 'inherit'); }
+  return out;
 }
 
 /* العكس: من صفوف قاعدة البيانات إلى اختيارات الواجهة */
@@ -83,14 +110,22 @@ export function choiceFromGrants(rows, councilIds) {
 }
 
 /* ملخص بشري بسطر: «محرر · مشاهد في مجلس مهر · بلا وصول لمجلس جود · الشجرة فقط» */
-export function accessSummary({ role, rows = [], views = null, allCouncils, finance = false }, councils = []) {
+export function accessSummary({ role, rows = [], views = null, allCouncils, finance = false }, councils = [], orgs = []) {
   if (role === 'owner') return 'مالك: كل المجالس وكل الصفحات';
   if (!role || role === 'pending') return 'لا وصول حتى يُفعَّل';
   const parts = [ROLE_INFO[role]?.label || role];
   /* v6.62: بلا صفوف وبلا «كل المجالس» = لا يرى أي مجلس (الوصول مغلق افتراضياً) */
   if (!rows.length && allCouncils === false) parts.push('بلا وصول لأي مجلس');
   else if (!rows.length && allCouncils === true && councils.length > 1) parts.push('كل المجالس');
-  if (rows.length) {
+  /* v6.71: منح الكيانات تُذكر بأسمائها، ومجالسها لا تُعدّ «بلا وصول» */
+  const orgRows = rows.filter(r => r.org_id != null);
+  if (orgRows.length) {
+    const oname = (id) => orgs.find(o => o.id === id)?.name_ar || id;
+    parts.push(orgRows.map(r => `${r.role && r.role !== role ? ROLE_INFO[r.role]?.label + ' في ' : ''}الكيان ${oname(r.org_id)}`).join('، '));
+  }
+  const orgOf = (cid) => councils.find(c => c.id === cid)?.org_id ?? null;
+  if (rows.length && rows.some(r => r.council_id != null)) {
+    const effectiveRole = (g, rs, cid) => effectiveRoleOrg(g, rs, cid, undefined, orgOf);
     const name = (id) => councils.find(c => c.id === id)?.name_ar || id;
     const byRole = new Map();
     for (const c of councils) {

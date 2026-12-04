@@ -201,7 +201,8 @@ export function roleIn(user, cid) {
 }
 const clip = (s, n) => { const x = String(s || '').replace(/\s+/g, ' ').trim(); return x.length > n ? x.slice(0, n - 1) + '…' : x; };
 
-/* v6.69: دورة الحياة (v6.64) — life = lifeOf({councils, portfolios, concepts}) من lifecycle-model تمرّره push-send
+/* v6.69: دورة الحياة (v6.64) — life = lifeOf({orgs, councils, portfolios, concepts}) من lifecycle-model تمرّره push-send
+   (v6.71: أرشفة الكيان تُخفي مجالسه؛ والجمهور يشمل منح الكيان عبر wb_council_role_for في الخادم)
    (الوحدة بلا استيراد). المؤرشف والمحذوف (بالوراثة أيضاً) خارج كل الإشعارات، والموقوف خارج تذكيرات التأخر. */
 const ITEM_TB = 'projects';
 function itemLife(snap, life) {

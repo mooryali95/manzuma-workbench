@@ -184,7 +184,10 @@ export function portfolioForm(store, pf, done) {
     fields: [
       { name: 'name_ar', label: 'اسم المحفظة', required: true, value: pf?.name_ar || '', placeholder: 'مثل: محفظة الابتكار' },
       { name: 'description_ar', label: 'الوصف (اختياري)', type: 'textarea', value: pf?.description_ar || '' },
-      { name: 'color', label: 'اللون', type: 'select', value: pf?.color || PF_COLORS[0].value, options: PF_COLORS }
+      { name: 'color', label: 'اللون', type: 'select', value: pf?.color || PF_COLORS[0].value, options: PF_COLORS },
+      /* v6.71: نوع المحفظة من القائمة المُدارة */
+      ...(store.orgsEnabled && store.portfolioKinds.length ? [{ name: 'kind', label: 'نوع المحفظة', type: 'select', value: pf?.kind || '',
+        options: [{ value: '', label: '—' }, ...store.portfolioKinds.map(k => ({ value: k.id, label: k.label_ar }))] }] : [])
     ],
     confirmLabel: pf ? 'حفظ التعديلات' : 'إنشاء المحفظة',
     edit: !!pf,
@@ -194,14 +197,14 @@ export function portfolioForm(store, pf, done) {
       const bg = PF_COLORS.find(c => c.value === d.color)?.bg || null;
       try {
         if (pf) {
-          const patch = { name_ar: name, description_ar: d.description_ar || null, color: d.color, bg_color: bg };
+          const patch = { name_ar: name, description_ar: d.description_ar || null, color: d.color, bg_color: bg, ...('kind' in d ? { kind: d.kind || null } : {}) };
           const saved = await store.actUpdate('portfolios', pf.id, patch, `تعديل محفظة «${pf.name_ar}»`);
           if (saved) offerUndoEdit(store, 'portfolios', pf, patch, name, done);
           await store.logAudit({ action: 'portfolio_update', entity_type: 'portfolio', entity_id: String(pf.id), summary_ar: `تعديل محفظة «${name}»` });
         } else {
           const n = nextOrder((store.state.portfolios || []).filter(p => !p.deleted_at));   /* v6.65: في الآخر بفجوة */
           const row = await store.actCreate('portfolios', { id: uid('pf'), name_ar: name, description_ar: d.description_ar || null,
-            color: d.color, bg_color: bg, sort_order: n }, `محفظة جديدة «${name}»`);
+            color: d.color, bg_color: bg, sort_order: n, ...('kind' in d && d.kind ? { kind: d.kind } : {}) }, `محفظة جديدة «${name}»`);
           if (!row) return;
           await store.logAudit({ action: 'portfolio_create', entity_type: 'portfolio', entity_id: String(row.id), summary_ar: `إنشاء محفظة «${name}»` });
         }

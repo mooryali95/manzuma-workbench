@@ -10,7 +10,7 @@
  *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.70.0';
+const VERSION = '6.71.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -71,6 +71,7 @@ const ASSETS = [
   '/js/components/mini-gantt.js',
   '/js/components/modal.js',
   '/js/components/object-sheet.js',
+  '/js/components/org-admin.js',
   '/js/components/outbox-ui.js',
   '/js/components/passkeys.js',
   '/js/components/plan-bell.js',
@@ -115,6 +116,7 @@ const ASSETS = [
   '/js/orbit-config.js',
   '/js/orbit-model.js',
   '/js/order-model.js',
+  '/js/org-model.js',
   '/js/outbox-model.js',
   '/js/outbox.js',
   '/js/palette-admin-model.js',
@@ -144,6 +146,7 @@ const ASSETS = [
   '/js/scope-model.js',
   '/js/scope-sync.js',
   '/js/store.js',
+  '/js/structure-wizard-model.js',
   '/js/task-timeline-model.js',
   '/js/tasks-match.js',
   '/js/tasks-model.js',
@@ -163,6 +166,7 @@ const ASSETS = [
   '/js/views/map.js',
   '/js/views/matrix.js',
   '/js/views/orbit.js',
+  '/js/views/org.js',
   '/js/views/portfolio.js',
   '/js/views/portfolios.js',
   '/js/views/project.js',
