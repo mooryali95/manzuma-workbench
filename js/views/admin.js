@@ -1,7 +1,7 @@
 /**
  * views/admin.js (v6.65)
  * «الإدارة» — المرحلة 3: مركز واحد بتبويبات (#admin?tab=…):
- *   الهيكل · الوسوم · الأعمال · الورشة · الأرشيف والمحذوفات · البيانات · الحوكمة والربط والصلاحيات (للمالك).
+ *   الهيكل · الوسوم · الأعمال · الورشة · الأرشيف والمحذوفات · البيانات · الحوكمة (للمالك).
  * النطاق (المجلس والمحفظة والبراند والجهة) في الرابط ويرافق التبويبات. الحالة (status=) في الرابط، والبحث محلي للتبويب.
  * كل صف: تحديد، ⋮⋮ (حيث يصح الترتيب ولمن يكتب)، الاسم، المسار، شارة الحالة، عدد الأبناء، ⚙ (ورقة الإجراءات).
  * التحديد المتعدد يُظهر شريطاً عائماً؛ كل فعل هدّام يمر بـ confirmImpact مرة واحدة لكل نوع (معاينة واحدة ودفعة واحدة).
@@ -76,7 +76,6 @@ export function renderAdmin(root, store, router, params = {}, authOverride) {
   else if (tab === 'data') dataTab(ctx);
   else if (tab === 'governance') governanceTab(ctx);
   else if (tab === 'ruya') import('../ruya-link.js').then(m => m.renderRuyaLinkTab(body, store));
-  else if (tab === 'access') import('../components/perm-center.js').then(m => m.renderPermCenter(body, store, { params }));
 
   if (tab === 'structure' && params.new && writable) {   /* من البحث السريع: «محفظة جديدة» */
     const { new: _n, ...rest } = params;

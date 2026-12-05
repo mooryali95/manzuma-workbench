@@ -8,7 +8,6 @@ import { DataAdapter } from './adapter.js';
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { councilOf } from '../trash-model.js';
-import { explainRows, previewChanges, applyChanges, validateChange, worldFrom } from '../caps-model.js';   /* v6.80 */
 import { suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, changeOrderRow, riskImportRow, DECISION_OK, DECISION_TERMINAL } from '../ruya-model.js';   /* المرحلة 2 */
 
 /* المرحلة 2: «رؤية» مزيّفة للوضع المحلي والفحص الطرفي (لا شبكة).
@@ -321,46 +320,6 @@ export class LocalAdapter extends DataAdapter {
     s.item_members = role ? [...rest, { item_id: String(itemId), user_id: String(userId), role }] : rest;
     writeStore(s);
     return true;
-  }
-  /* v6.80: مركز الصلاحيات (الظل) محلياً — مرآة wb_grants وwb_grant_log وwb_explain_cap وwb_grants_preview وwb_grant_set.
-     الحسابات: s.users إن زُرعت، وإلا الحساب المحلي وحده (مالك). */
-  async listUsers() {
-    const s = readStore();
-    return (s.users || [{ user_id: 'local', email: 'الحساب المحلي', role: 'owner' }]).map(u => ({ ...u }));
-  }
-  async listGrants() { return (readStore().grants || []).map(g => ({ ...g })); }
-  async listGrantLog({ limit = 200 } = {}) {
-    return (readStore().grant_log || []).slice().sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, limit);
-  }
-  async explainCap(userId, scopeType, scopeId, cap) {
-    const s = readStore();
-    const user = (await this.listUsers()).find(u => String(u.user_id) === String(userId)) || null;
-    const mine = (s.grants || []).filter(g => String(g.user_id) === String(userId));
-    return explainRows(user, mine, scopeType, scopeId, cap, worldFrom(s));
-  }
-  async previewGrants(changes) {
-    const s = readStore();
-    const users = await this.listUsers();
-    for (const ch of changes || []) { const e = validateChange(ch, { users, grants: s.grants || [] }); if (e) throw new Error(e); }
-    return previewChanges(users, s.grants || [], changes, worldFrom(s));
-  }
-  async grantSet(ch) {
-    const s = readStore();
-    const grants = s.grants || [];
-    const e = validateChange(ch, { users: await this.listUsers(), grants });
-    if (e) throw new Error(e);
-    const before = ch.op === 'grant' ? null : grants.find(g => String(g.id) === String(ch.id));
-    const id = ch.op === 'grant' ? (s.grant_seq = (s.grant_seq || 0) + 1) : before.id;
-    const now = new Date().toISOString();
-    const next = applyChanges(grants, [{ ...ch, id, reason: String(ch.reason).trim(), ...(ch.op === 'change' && !('expires_at' in ch) ? { expires_at: null } : {}) }])
-      .map(g => String(g.id) === String(id) && ch.op === 'grant' ? { ...g, granted_by: 'local', created_at: now } : g);
-    const after = next.find(g => String(g.id) === String(id)) || null;
-    s.grants = next;
-    const ref = after || before;
-    (s.grant_log ||= []).push({ id: s.grant_log.length + 1, at: now, actor: 'local', grant_id: id, user_id: ref.user_id,
-      scope_type: ref.scope_type, scope_id: ref.scope_id ?? null, op: ch.op, before: before || null, after, reason: String(ch.reason).trim() });
-    writeStore(s);
-    return id;
   }
   /* المحلي: لا حسابات؛ قائمة الأفراد تأتي من datalist المسؤول نفسه (لا معرّفات وهمية تُحفظ) */
   async assignableUsers() { return []; }

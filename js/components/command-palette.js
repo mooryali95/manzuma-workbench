@@ -9,6 +9,8 @@
 
 import { escapeText } from '../utils.js';
 import { SHORTCUTS, shortcutTarget, councilTarget } from '../nav-model.js';
+import { loadViews } from '../saved-views-model.js';
+import { openView } from './filter-panel.js';
 import { buildAdminIndex, rankAdmin, parseAdminQuery, childrenText, ADMIN_WORD, OPEN_CENTER } from '../palette-admin-model.js';
 
 const RECENT_KEY = 'manzuma.recent';
@@ -42,6 +44,7 @@ const KIND = {
   project:    { icon:'🏗', label:'مشروع' },
   brand:      { icon:'◆',  label:'براند' },
   page:       { icon:'↗',  label:'صفحة' },
+  view:       { icon:'★',  label:'عرض محفوظ' },   /* X9 */
   action:     { icon:'＋', label:'أمر' }
 };
 const norm = (s) => String(s ?? '').toLowerCase()
@@ -129,7 +132,9 @@ function buildIndex() {
     const [view, p] = x.go;
     x.ref = view === 'item' ? 'item:' + p.id : x.kind === 'concept' ? 'concept:' + p.id : x.kind === 'portfolio' ? 'portfolio:' + p.pf : '';
   }
-  return [...out, ...pagesIndex()].filter(x => x.name).map(x => ({ ...x, key: norm(x.name) }));
+  /* X9: العروض المحفوظة في هذا المتصفح (مُتحقَّق منها عند القراءة) تُفتح برابطها نفسه */
+  const views = loadViews().map(v => ({ kind: 'view', name: v.name, sub: 'عرض محفوظ', href: v.hash, view: true }));
+  return [...out, ...views, ...pagesIndex()].filter(x => x.name).map(x => ({ ...x, key: norm(x.name) }));
 }
 
 function ensure() {
@@ -245,9 +250,11 @@ function draw(q) {
     /* فارغ: زرتَ مؤخراً، ثم الصفحات والأوامر */
     const byRef = new Map(entries.filter(x => x.ref).map(x => [x.ref, x]));
     const recent = recentRefs().map(r => byRef.get(r)).filter(Boolean).slice(0, 5);
+    const views = entries.filter(x => x.kind === 'view').slice(0, 8);
     const pages = entries.filter(x => x.kind === 'page' || x.kind === 'action');
-    hits = [...recent, ...pages];
-    groups = new Map([[0, recent.length ? 'زرتَ مؤخراً' : ''], [recent.length, 'انتقال سريع']]);
+    hits = [...recent, ...views, ...pages];
+    groups = new Map([[0, recent.length ? 'زرتَ مؤخراً' : ''], [recent.length + views.length, 'انتقال سريع']]);
+    if (views.length) groups.set(recent.length, 'العروض المحفوظة');
   } else {
     hits = entries
       .map(x => ({ x, i: x.key.indexOf(nq) }))
@@ -282,6 +289,7 @@ function pick(h) {
   if (h.run) return h.run();
   if (h.mode === 'map') { location.hash = '#map?key=' + encodeURIComponent(h.ref); return; }
   if (h.mode === 'admin') return manage(h);
+  if (h.view) { openView(h.href); return; }
   if (h.href) { location.hash = h.href; return; }
   if (h.council) store.setCouncil(h.council);
   const [view, params] = h.go;

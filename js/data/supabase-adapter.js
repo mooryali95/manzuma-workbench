@@ -516,36 +516,6 @@ export class SupabaseAdapter extends DataAdapter {
     return data || [];
   }
 
-  /* ─── v6.80: مركز الصلاحيات (الظل) — للمالك، والتحقق في القاعدة ─── */
-  async listGrants() {
-    const { data, error } = await this.client.from('wb_grants').select('*').order('id');
-    if (error) throw error;
-    return data || [];
-  }
-  async listGrantLog({ limit = 200 } = {}) {
-    const { data, error } = await this.client.from('wb_grant_log').select('*').order('at', { ascending: false }).limit(limit);
-    if (error) throw error;
-    return data || [];
-  }
-  async explainCap(userId, scopeType, scopeId, cap) {
-    const { data, error } = await this.client.rpc('wb_explain_cap', { p_user: userId, p_scope_type: scopeType, p_scope_id: scopeId ?? null, p_cap: cap });
-    if (error) throw error;
-    return data || [];
-  }
-  async previewGrants(changes) {
-    const { data, error } = await this.client.rpc('wb_grants_preview', { p_changes: changes });
-    if (error) throw error;
-    return data || [];
-  }
-  async grantSet(ch) {
-    const { data, error } = await this.client.rpc('wb_grant_set', {
-      p_op: ch.op, p_id: ch.id ?? null, p_user: ch.user_id ?? null, p_scope_type: ch.scope_type ?? null,
-      p_scope_id: ch.scope_type === 'platform' ? null : (ch.scope_id ?? null), p_role: ch.role || null, p_cap: ch.cap || null,
-      p_effect: ch.effect || null, p_expires_at: ch.expires_at || null, p_reason: ch.reason || null });
-    if (error) throw error;
-    return data;
-  }
-
   async setUserRole(userId, role) {
     const { error } = await this.client.rpc('wb_set_user_role', { target: userId, new_role: role });
     if (error) throw error;

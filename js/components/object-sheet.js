@@ -121,39 +121,6 @@ export function openObjectSheet({ store, router, kind, id, anchor = null, auth =
   return el;
 }
 
-/**
- * v6.80: ورقة معلومات بالغلاف نفسه (منبثقة على سطح المكتب، سفلية على ≤640px) — «لماذا يرى هذا؟».
- * html موثوق يبنيه المستدعي مهرَّباً. Esc والخلفية تغلقانها، والتركيز يعود إلى المرساة.
- */
-export function openInfoSheet({ title, kicker = '', html = '', anchor = null, cls = '' }) {
-  closeObjectSheet();
-  const mobile = isMobile();
-  const backdrop = document.createElement('div');
-  backdrop.className = 'os-backdrop os-dim';
-  const el = document.createElement('div');
-  el.className = 'os-sheet os-info' + (mobile ? ' os-bottom' : ' os-pop') + (cls ? ' ' + cls : '');
-  el.setAttribute('role', 'dialog');
-  el.setAttribute('aria-modal', 'true');
-  el.setAttribute('aria-label', title);
-  el.innerHTML = `<header class="os-head">${kicker ? `<div class="os-kind">${esc(kicker)}</div>` : ''}
-      <div class="os-name">${esc(title)}</div>
-      <button type="button" class="os-close btn ghost sm" aria-label="إغلاق">✕</button></header>
-    <div class="os-body">${html}</div>`;
-  document.body.append(backdrop, el);
-  if (!mobile) {
-    const w = el.offsetWidth || 360, h = el.offsetHeight || 300;
-    el.style.left = Math.max(8, (window.innerWidth - w) / 2) + 'px';
-    el.style.top = Math.max(8, (window.innerHeight - h) / 4) + 'px';
-  }
-  const onKey = (e) => { if (current && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeObjectSheet(); } };
-  document.addEventListener('keydown', onKey, true);
-  backdrop.addEventListener('click', closeObjectSheet);
-  el.querySelector('.os-close').addEventListener('click', closeObjectSheet);
-  current = { el, backdrop, prevFocus: anchor || document.activeElement, onKey };
-  el.querySelector('.os-close').focus();
-  return el;
-}
-
 /* تنفيذ بند: يعيد استعمال النماذج القائمة (تحميل كسول كي لا تُحمَّل الواجهات الثقيلة مبكراً) */
 export async function runAdminAction(a, { store, router, kind, obj, onDone = null }) {
   const done = () => { onDone?.(); router?.refresh?.(); };

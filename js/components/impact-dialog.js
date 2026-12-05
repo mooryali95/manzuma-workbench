@@ -218,21 +218,3 @@ async function execute(store, kind, objs, ims, { mode = 'all', target = null }) 
     await store.restoreTrash(entry);
   });
 }
-
-/**
- * v6.80: معاينة فرق قبل التطبيق (مركز الصلاحيات). لا تنفّذ شيئاً: تعيد true عند التأكيد.
- *  items: [{ head, plus: [نص], minus: [نص] }] — كل النصوص تُهرَّب هنا.
- */
-export function confirmDiff({ title = 'أثر التغيير', summary = '', items = [], note = '', confirmLabel = 'طبّق', danger = false }) {
-  const list = items.length ? `<ul class="imp-diff">${items.map(it => `<li><b>${esc(it.head)}</b>
-      ${(it.plus || []).length ? `<span class="imp-plus">＋ ${it.plus.map(esc).join('، ')}</span>` : ''}
-      ${(it.minus || []).length ? `<span class="imp-minus">－ ${it.minus.map(esc).join('، ')}</span>` : ''}</li>`).join('')}</ul>`
-    : '<p class="muted">لا يتغيّر شيء في القدرات الفعلية.</p>';
-  return new Promise((resolve) => {
-    let done = false;
-    const fin = (v) => { if (!done) { done = true; resolve(v); } };
-    openForm({ title, confirmLabel, danger,
-      intro: `<div class="imp-preview" data-imp="diff">${summary ? `<p class="imp-sum">${esc(summary)}</p>` : ''}${list}${note ? `<p class="imp-note muted">${esc(note)}</p>` : ''}</div>`,
-      fields: [], confirm: () => fin(true), cancel: () => fin(false) });
-  });
-}
