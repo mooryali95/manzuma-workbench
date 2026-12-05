@@ -41,6 +41,8 @@
     "v6_73c_prune_keep_decisions.sql": "dcbd9e2f778e1b058a2a4bd8e02fbf620814d6c0927730462080219d855811d6",
     "v6_7_decisions.sql": "430a674c08ba3021ad5b7b93b9fb099ed8b18e9a21f370e8c328314051d5c523",
     "v6_9_security.sql": "1331ff6a749093a28f306fa87511b7948c5def4417fe4148d2c96f6136fa4ae0",
-    "v6_9b_lock_anon.sql": "b55a5bec7b4d43bfd61d772f82f124a5ad28ad2bbdfcb70af77252ef1ffc37a0"
+    "v6_9b_lock_anon.sql": "b55a5bec7b4d43bfd61d772f82f124a5ad28ad2bbdfcb70af77252ef1ffc37a0",
+    "v6_74_ssot_linked_amounts.sql": "f7f0f3bbf7a8e2c073ed4ef2c7c74cdc99307f40d76c91faa6f5ed05d5c19124",
+    "v6_75_gov_change_decisions.sql": "d9a5c1f56b07f5388a9a61601ca5c767ee14144dfb39a0fdd4458a8827419c4d"
   }
 }
