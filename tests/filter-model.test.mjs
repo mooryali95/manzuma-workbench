@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   emptyFilter, activeCount, textMatch, orbitPredicate, treePredicate, taskPredicate,
-  dueWindow, sortCouncils, getFilter, presetFilter
+  dueWindow, sortCouncils, getFilter, syncFilter,
+  encodePageFilter, decodePageFilter, withPageFilter, parseHash, hasPageFilter, pageFilterParams
 } from '../js/filter-model.js';
 import { parseCapture, postponeTo } from '../js/tasks-model.js';
 
@@ -68,12 +69,46 @@ test('ترتيب المجالس: الأشد أولاً', () => {
   assert.deepEqual(sortCouncils(out, 'progress').map(x => x.c.id)[0], 'a');
 });
 
-test('الضبط المسبق يعدّل النسخة الحيّة نفسها', () => {
-  const f = getFilter('t_live');
-  presetFilter('t_live', { flags: { decision: true } });
-  assert.equal(getFilter('t_live'), f);
-  assert.deepEqual(f.flags, { decision: true });
-  assert.equal(f.q, '');
+test('فلاتر الصفحة في الرابط: ترميز وفك متطابقان مع فواصل ونسب مئوية', () => {
+  const f = { q: ' بحث ', sets: { due: ['overdue', 'today'], owner: ['أحمد, علي', '50%'], empty: [] }, flags: { decision: true, late: false } };
+  const enc = encodePageFilter(f);
+  assert.deepEqual(Object.keys(enc).sort(), ['ff', 'fq', 'fs_due', 'fs_owner']);
+  const back = decodePageFilter(enc);
+  assert.equal(back.q, 'بحث');
+  assert.deepEqual(back.sets, { due: ['overdue', 'today'], owner: ['أحمد, علي', '50%'] });
+  assert.deepEqual(back.flags, { decision: true });
+  assert.deepEqual(pageFilterParams({ flags: { late: true } }), { ff: 'late' });
+  assert.equal(hasPageFilter({ f_c: '1', q: 'x' }), false);
+  assert.equal(hasPageFilter({ fs_kind: 'project' }), true);
+  /* مفتاح مجموعة غير آمن لا يُكتب */
+  assert.deepEqual(encodePageFilter({ sets: { 'a&b': ['1'] } }), {});
+});
+
+test('withPageFilter يبدّل فلاتر الصفحة ويُبقي النطاق وترتيبه، ويمر عبر قارئ الموجّه', () => {
+  const h = withPageFilter('#tasks?node=item%3A5&fq=old&f_c=1', { q: 'ج د', sets: { due: ['today'] }, flags: {} });
+  const { view, params } = parseHash(h);
+  assert.equal(view, 'tasks');
+  assert.deepEqual(params, { node: 'item:5', f_c: '1', fq: 'ج د', fs_due: 'today' });
+  assert.equal(withPageFilter('#councils?fq=x', { q: '', sets: {}, flags: {} }), '#councils');
+});
+
+test('syncFilter: الرابط أولاً، ثم ترحيل حالة الجلسة القديمة مرة واحدة', () => {
+  const mem = new Map();
+  globalThis.sessionStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
+  try {
+    const f = getFilter('t_sync');
+    mem.set('flt_t_sync', JSON.stringify({ q: 'قديم', sets: { due: ['today'] }, flags: {} }));
+    syncFilter('t_sync', '#tasks?fq=' + encodeURIComponent('جديد'));
+    assert.equal(f.q, 'جديد');                    /* الرابط يغلب */
+    assert.ok(mem.has('flt_t_sync'));             /* لا يُمس القديم ما دام الرابط يحمل فلتراً */
+    syncFilter('t_sync', '#tasks');
+    assert.equal(getFilter('t_sync'), f);         /* النسخة الحيّة نفسها */
+    assert.equal(f.q, 'قديم');
+    assert.deepEqual(f.sets, { due: ['today'] });
+    assert.equal(mem.has('flt_t_sync'), false);   /* مُسح بعد الترحيل */
+    syncFilter('t_sync', '#tasks');
+    assert.equal(f.q, '');                        /* مرة واحدة فقط */
+  } finally { delete globalThis.sessionStorage; }
 });
 
 test('فهم الموعد والمسؤول من نص الالتقاط', () => {

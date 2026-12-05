@@ -10,7 +10,7 @@
 import { fmtSAR, fmtPct, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER } from '../finance-model.js';   /* v6.70 */
 import { barHtml } from '../components/finance-tab.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
-import { getFilter, saveFilter, textMatch } from '../filter-model.js';
+import { getFilter, syncFilter, saveFilter, textMatch } from '../filter-model.js';
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { offerUndoEdit } from '../components/undo.js';
@@ -79,6 +79,7 @@ export function renderPortfolioDetail(root, store, router, params = {}) {
 
 /* v6.61: واجهة إدارة المحفظة السابقة دون تغيير في قدراتها (المفاهيم، السحب، ClickUp، التعديل) */
 export function renderPortfolioManage(root, store, router, params) {
+  syncFilter('portfolio');   /* الفلاتر من الرابط */
   root.innerHTML = '';
   prependHubTabs(root, store);   /* v6.40 */
   /* Preload ClickUp directory in the background (badges/tooltips/modals) */
@@ -535,6 +536,7 @@ function financeCardsHtml(F, store, pfId) {
 }
 
 export function renderPortfolioHome(root, store, router, params = {}) {
+  syncFilter('portfolio-home');
   const today = riyadhToday();
   const m = portfolioHome(store, params.pf, { today, dueDays: DUE_DAYS });
   const pf = m.portfolio;

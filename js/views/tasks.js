@@ -19,7 +19,7 @@ import {
 } from '../tasks-model.js';
 import { statePill, bindDoneToggles } from '../components/decisions-ui.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
-import { taskPredicate, getFilter, saveFilter, activeCount } from '../filter-model.js';
+import { taskPredicate, getFilter, syncFilter, saveFilter, activeCount } from '../filter-model.js';
 import { cleanTitle } from '../tasks-match.js';
 import { toastSuccess, toastFail, toastInfo, toastUndo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -161,6 +161,7 @@ function actionRow(store, a) {
 }
 
 export function renderTasks(root, store, router, params = {}) {
+  syncFilter('tasks'); lastQ = tkFilter.q;   /* الفلاتر من الرابط */
   if (!store.tasksEnabled) {
     root.innerHTML = `
       <section class="tk-hero"><div><h2 class="tk-h">مهامي</h2>

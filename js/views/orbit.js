@@ -20,7 +20,7 @@ import { followUp, historyOf, dueAr, minutesText, clearsPendingDecision } from '
 import { decideFormHtml, bindDecideForm, historyHtml, actionRowHtml, bindDoneToggles } from '../components/decisions-ui.js';
 import { openMeeting } from '../components/meeting-mode.js';
 import { openBrief } from '../components/brief.js';
-import { orbitPredicate, getFilter, saveFilter, activeCount as fpActive } from '../filter-model.js';
+import { orbitPredicate, getFilter, syncFilter, saveFilter, pageFilterParams, activeCount as fpActive } from '../filter-model.js';
 import { dualDate } from '../dates.js';
 import { count, verb } from '../ar.js';
 
@@ -57,6 +57,7 @@ export function renderOrbit(root, store, router, params = {}) {
     const pfs = new Set(store.scopeFor(level.councilId).portfolios.map(p => String(p.id)));
     curF = { ...curF, c: [String(level.councilId)], pf: curF.pf.filter(id => pfs.has(String(id))) };
   }
+  syncFilter('orbit');
   delete obFilter.sets?.brand;   /* v6.54: البراند صار ضمن النطاق الموحّد */
   const obFields = level.type === 'portfolio' ? ['b', 'e'] : level.type === 'council' ? ['pf', 'b', 'e'] : ['c', 'pf', 'b', 'e'];
   /* المستوى يحدد المجلس/المحفظة؛ نطاق غير ظاهر هنا يُحفظ ولا يُطبَّق */
@@ -179,7 +180,7 @@ export function renderOrbit(root, store, router, params = {}) {
 
 /* ─── الفلاتر (v6.14؛ وفي v6.54 شريط واحد: النطاق + فلاتر المدار) ─── */
 function mountFilters(root, store, router, all, m, level) {
-  const nav = (nf) => router.navigate('orbit', { ...routeParams(level, false), ...serializeFilters(nf) });
+  const nav = (nf) => router.navigate('orbit', { ...routeParams(level, false), ...serializeFilters(nf), ...pageFilterParams(obFilter) });
   if (!all.items.length) { bindFilterBar(root, curF, nav); return; }
   const cnt = (fn) => all.items.filter(fn).length;
   const groups = [
@@ -507,7 +508,7 @@ function wire(root, store, router, m, level) {
       const s = m.sectors.find(x => x.id === id);
       isolated = null;
       if (s?.drill) return router.navigate('orbit', { ...(s.drill.type === 'council'
-        ? { c: s.drill.councilId } : { c: s.drill.councilId, pf: s.drill.portfolioId }), ...serializeFilters(curF) });
+        ? { c: s.drill.councilId } : { c: s.drill.councilId, pf: s.drill.portfolioId }), ...serializeFilters(curF), ...pageFilterParams(obFilter) });
     } else isolated = id;
     renderOrbit(root, store, router, routeParams(level));
   }));

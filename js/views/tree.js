@@ -13,7 +13,7 @@ import { escapeText } from '../utils.js';
 import { projectStatus, statusLabelAr } from '../models.js';
 import { APP } from '../../config.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
-import { treePredicate, textMatch, getFilter, saveFilter } from '../filter-model.js';
+import { treePredicate, textMatch, getFilter, syncFilter, saveFilter } from '../filter-model.js';
 import { renderBigTree } from './bigtree.js';
 import { riyadhToday } from '../dates.js';
 import { progressOf, rollupProgress, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
@@ -94,7 +94,8 @@ export function renderTree(root, store, router, params = {}) {
     const r = drawChart(wrap, model, store, router);
     fp?.setCount(r.shown, r.total, 'عنصر');
   };
-  trFilter.q = ocState.search;
+  syncFilter('tree');
+  if (!trFilter.q && ocState.search) trFilter.q = ocState.search;
   const fp = mountTreeFilters(fhost, model, store, () => { ocState.search = (trFilter.q || '').trim(); saveFilter('tree', trFilter); draw(); });
   draw();
 
