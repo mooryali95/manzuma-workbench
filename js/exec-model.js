@@ -100,13 +100,14 @@ export const RISK_CSV_COLS = [
   ['title', 'الخطر'], ['likelihood', 'الاحتمال'], ['impact', 'الأثر'], ['score', 'الدرجة'],
   ['statusLabel', 'الحالة'], ['owner', 'المسؤول'], ['mitigation', 'المعالجة'], ['review_date', 'تاريخ المراجعة']
 ];
-const cell = (v) => {
+/* خلية CSV آمنة (حماية من حقن الصيغ) — مشتركة مع تصدير سجل التدقيق */
+export const csvCell = (v) => {
   let s = String(v ?? '');
   if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
   return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 };
 export function riskCsv(rows = []) {
-  const head = RISK_CSV_COLS.map(([, l]) => cell(l)).join(',');
-  const body = rows.map(r => RISK_CSV_COLS.map(([k]) => cell(r[k])).join(','));
+  const head = RISK_CSV_COLS.map(([, l]) => csvCell(l)).join(',');
+  const body = rows.map(r => RISK_CSV_COLS.map(([k]) => csvCell(r[k])).join(','));
   return '﻿' + [head, ...body].join('\r\n');
 }
