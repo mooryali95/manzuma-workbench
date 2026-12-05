@@ -9,6 +9,9 @@
  *  (f) الروابط القديمة: #portfolios?c=… و#archive?tab=trash و#data-health تنتهي إلى تبويبها في #admin بنطاقها.
  *  (g) الصلاحيات: الكاتب بلا تبويب «الحوكمة»، والمالك يراه.
  *  (h) 390×844: لا تمرير أفقي في كل تبويب ولا في الورشة (وضع التبويبين).
+ *  (i) v6.80 «الصلاحيات» (الظل): شريط وضع الظل، والمصفوفة (صريحة/موروثة/لا وصول، وقائمة على 390px)، والشارح
+ *      «لماذا يرى هذا؟» (ورقة سفلية على 390px، وتاريخ هجري)، والسبب مطلوب، والمعاينة قبل التطبيق، و«تراجع»،
+ *      و«سجل الصلاحيات»، والتبويب للمالك وحده، ولا تمرير أفقي.
  *  ولا أخطاء JavaScript.
  *   node tests/e2e/admin.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  * مثل lifecycle.e2e.mjs: خادم ثابت، و config.js يُقدَّم بالوضع المحلي داخل الفحص فقط.
@@ -62,7 +65,12 @@ const FIXTURE = {
     { formation_id: 'frm1', individual_id: 'ind_b', sort_order: 20 },
     { formation_id: 'frm1', individual_id: 'ind_c', sort_order: 30 }],
   formation_entities: [{ formation_id: 'frm1', entity_id: 'ent_a', sort_order: 10 }, { formation_id: 'frm1', entity_id: 'ent_b', sort_order: 20 }],
-  project_phases: []
+  project_phases: [],
+  /* v6.80: حسابات ومنحة ظل واحدة لمركز الصلاحيات (المحلي: الحساب 'local' مالك) */
+  users: [{ user_id: 'local', email: 'owner@local', role: 'owner' }, { user_id: 'u_pm', email: 'pm@local', role: 'viewer' }],
+  grants: [{ id: 1, user_id: 'u_pm', scope_type: 'council', scope_id: 'council_manzuma', role: 'viewer', cap: null, effect: 'allow',
+    expires_at: null, reason: 'بذرة الفحص', granted_by: 'local', created_at: '2026-11-02T09:00:00Z', source: 'manual' }],
+  grant_seq: 1
 };
 
 /* ─── أدوات ────────────────────────────────────────────────── */
@@ -375,6 +383,78 @@ async function sh(page) {
 
 }
 
+async function si(page) {
+  console.log(`${TAG} (i) «الصلاحيات»: المصفوفة والشارح والمعاينة والتراجع`);
+  await gotoHash(page, '#admin?tab=access');
+  await page.waitForSelector('.pc-host [data-cell]', { state: 'attached', timeout: 5000 });
+  check((await page.locator('[data-pc="shadow"]').innerText()).includes('وضع الظل: هذه المنح لا تتحكم في الوصول بعد'), 'شريط وضع الظل ظاهر');
+  const mobile = await page.evaluate(() => innerWidth < 641);
+  const box = mobile ? '.pc-list' : '.pc-matrix';
+  check(await page.locator(box).isVisible() && !(await page.locator(mobile ? '.pc-matrix' : '.pc-list').isVisible()), mobile ? 'قائمة بطاقات على 390px' : 'جدول المصفوفة على سطح المكتب');
+  const cell = (t, id) => page.locator(`${box} [data-cell="u_pm|${t}|${id}"]`).first();
+  const cls = async (t, id) => (await cell(t, id).getAttribute('class')) || '';
+  check((await cls('council', 'council_manzuma')).includes('pc-explicit'), 'منحة المجلس صريحة');
+  check((await cls('portfolio', 'pf_main')).includes('pc-inherited'), 'محفظته موروثة');
+  check((await cls('council', 'council_smoke')).includes('pc-none'), 'المجلس الآخر بلا وصول');
+  check((await cls('platform', '')).includes('pc-none') && (await page.locator(`${box} [data-cell="local|council|council_smoke"]`).first().getAttribute('class')).includes('pc-owner'), 'المالك ★ في كل خلية');
+
+  await cell('portfolio', 'pf_main').click();
+  const sheet = page.locator('.os-info');
+  await sheet.waitFor({ timeout: 3000 });
+  const tx = await sheet.innerText();
+  check(tx.includes('موروثة من') && tx.includes('المجلس التنفيذي لمنظومة') && tx.includes('بذرة الفحص'), 'الشارح يسرد السلسلة والسبب', short(tx));
+  check(/هـ/.test(tx) && tx.includes('2026'), 'تاريخ المنحة ميلادي ثم هجري', short(tx));
+  if (mobile) check(await sheet.evaluate(e => e.classList.contains('os-bottom')), 'الشارح ورقة سفلية على 390px');
+  await sheet.locator('[data-pc="cap"]').selectOption('write');
+  await page.waitForTimeout(200);
+  check((await page.locator('.os-info [data-pc="decision"]').innerText()).includes('✘'), 'الكتابة غير ممنوحة للمشاهد');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(150);
+  check(!(await page.locator('.os-info').count()), 'Esc يغلق الشارح');
+
+  await page.locator(`${box} [data-grant="u_pm"]`).first().click();
+  await page.waitForSelector('.modal[data-open="true"] select[data-name="scope"]');
+  await page.selectOption('.modal select[data-name="scope"]', 'council|council_smoke');
+  await page.selectOption('.modal select[data-name="what"]', 'role:viewer');
+  await page.locator('#modal-confirm').click();
+  await page.waitForTimeout(200);
+  check(await page.locator('.modal[data-open="true"] [data-name="reason"]').count() === 1, 'السبب مطلوب: النموذج يبقى مفتوحاً');
+  await page.locator('.modal [data-name="reason"]').fill('مراجعة الفحص');
+  await page.locator('#modal-confirm').click();
+  await page.waitForSelector('.modal[data-open="true"] [data-imp="diff"]', { timeout: 3000 });
+  const pv = await page.locator('[data-imp="diff"]').innerText();
+  check(pv.includes('سيرى 2') && pv.includes('مجلس الفحص') && pv.includes('محفظة الفحص'), 'المعاينة تسرد الأثر قبل التطبيق', short(pv));
+  const before = await page.evaluate(() => JSON.parse(localStorage.getItem('manzuma_wb_v4')).grants.length);
+  check(before === 1, 'المعاينة لا تكتب شيئاً');
+  await page.locator('#modal-confirm').click();
+  await page.waitForTimeout(400);
+  check((await cls('council', 'council_smoke')).includes('pc-explicit'), 'بعد التطبيق: المجلس صريح');
+  const st1 = await page.evaluate(() => JSON.parse(localStorage.getItem('manzuma_wb_v4')));
+  check(st1.grants.length === 2 && st1.grant_log.at(-1).reason === 'مراجعة الفحص', 'المنحة والسجل بالسبب', J(st1.grant_log?.at(-1)));
+  await page.locator('.toast-undo .tu-btn').first().click();
+  await page.waitForTimeout(500);
+  check((await cls('council', 'council_smoke')).includes('pc-none'), '«تراجع» يعيد الخلية');
+  const st2 = await page.evaluate(() => JSON.parse(localStorage.getItem('manzuma_wb_v4')));
+  check(st2.grants.length === 1 && st2.grant_log.at(-1).op === 'revoke', 'التراجع مسجّل سحباً');
+
+  let ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(ov <= 0, '#admin?tab=access بلا تمرير أفقي', `${ov}px`);
+  await gotoHash(page, '#admin?tab=access&sub=log');
+  await page.waitForSelector('.pc-log li', { timeout: 3000 });
+  const log = await page.locator('.pc-log').innerText();
+  check((await page.locator('.pc-log li').count()) >= 2 && log.includes('السبب: مراجعة الفحص') && log.includes('سحب'), '«سجل الصلاحيات» يعرض المنح والسحب بالسبب', short(log));
+  ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(ov <= 0, 'سجل الصلاحيات بلا تمرير أفقي', `${ov}px`);
+  const tabs = await page.evaluate(async () => {
+    const m = await import('/js/views/admin.js');
+    const { store, router } = window.__manzuma;
+    m.renderAdmin(document.getElementById('app-root'), store, router, { tab: 'access' }, { isOwner: false, canWrite: true, canSee: () => true, user: { email: 'w@x' } });
+    return [...document.querySelectorAll('.adm-tabs [data-tab]')].map(a => a.dataset.tab);
+  });
+  check(!tabs.includes('access'), '«الصلاحيات» للمالك وحده', J(tabs));
+  await gotoHash(page, '#admin?tab=structure');
+}
+
 /* ─── التشغيل ──────────────────────────────────────────────── */
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
@@ -397,7 +477,7 @@ try {
     await page.goto(`${base}/index.html#workbench`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
-    const steps = vp.width < 500 ? [sa, sb, sc, sd, se, sf, sg, sh] : [sa, sb, sc, sd, se, sf, sg];
+    const steps = vp.width < 500 ? [sa, sb, sc, sd, se, sf, sg, sh, si] : [sa, sb, sc, sd, se, sf, sg, si];
     for (const s of steps) {
       try { await s(page); } catch (e) { if (process.env.E2E_DEBUG) console.log(e.stack); fail(`${s.name}: استثناء ${short(e.message, 300)}`); await closeAll(page).catch(() => {}); }
     }
