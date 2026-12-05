@@ -22,7 +22,7 @@ export const GUIDES = {
   admin:     { need: 'works', text: '«الإدارة» مركز صيانة الهيكل والوسوم والأعمال والأرشيف.', first: 'ابدأ بإضافة أول عمل ثم رتّبه من هنا.', act: 'new', label: NEW },
   mine:      { need: 'works', text: '«مشاريعي» الأعمال التي تديرها أو تعمل في فريقها.', first: 'حين تُسند إليك إدارة عمل أو عضوية فريقه يظهر هنا.', act: 'href', href: '#today', label: 'اذهب إلى «اليوم»' },
   tree:      { need: 'works', text: '«الشجرة الكبرى» كل المجالس ومحافظها وأعمالها في شجرة واحدة.', first: 'أضف أول عمل لتنمو الشجرة.', act: 'new', label: NEW },
-  workbench: { need: 'formations', text: '«الورشة» تبيّن من يصنع ماذا عبر التشكيلات، بالسحب.', first: 'أنشئ أول تشكيل من «الإدارة».', act: 'href', href: '#admin?tab=workbench', label: 'افتح تشكيلات الإدارة' }
+  workbench: { need: 'formations', text: '«الورشة» تبيّن من يصنع ماذا عبر التشكيلات، بالسحب.', first: 'أنشئ أول تشكيل من «الإدارة».', act: 'href', href: '#admin?tab=workbench', label: 'افتح تشكيلات الإدارة', writer: true }
 };
 /* كل مفاتيح nav-model لها دليل (يحرسه اختبار) */
 export const NAV_KEYS = [...PRIMARY, HUB, ...MORE].map(i => i.key);
@@ -43,6 +43,9 @@ export function emptyGuideFor(route, state, { canWrite = true } = {}) {
   if (key === 'hub' && !['board', 'roadmap'].includes(view)) return null;
   const g = GUIDES[key];
   if (hasData(g.need, state)) return null;
-  const action = g.act === 'new' ? (canWrite ? { kind: 'new', label: g.label } : null) : { kind: 'href', href: g.href, label: g.label };
-  return { key, text: g.text, first: canWrite || g.act !== 'new' ? g.first : 'لا توجد بيانات بعد؛ ستظهر هنا حين يضيفها فريق العمل.', action };
+  /* writer: وجهة كتابية (إنشاء تشكيل في «الإدارة») تُخفى عن القارئ كزر الإنشاء */
+  const forWriter = g.act === 'new' || g.writer;
+  const action = forWriter && !canWrite ? null
+    : g.act === 'new' ? { kind: 'new', label: g.label } : { kind: 'href', href: g.href, label: g.label };
+  return { key, text: g.text, first: canWrite || !forWriter ? g.first : 'لا توجد بيانات بعد؛ ستظهر هنا حين يضيفها فريق العمل.', action };
 }

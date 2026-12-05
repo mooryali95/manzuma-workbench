@@ -24,6 +24,9 @@ test('القارئ لا يرى زر الكتابة، ويرى زر القراء�
   const r = emptyGuideFor('today', {}, { canWrite: false });
   assert.equal(r.action, null);
   assert.ok(r.first);
-  assert.equal(emptyGuideFor('workbench', {}, { canWrite: false }).action.kind, 'href');
+  assert.equal(emptyGuideFor('risks', {}, { canWrite: false }).action.kind, 'href');
+  /* وجهة «الإدارة» لإنشاء تشكيل كتابية: تُخفى عن القارئ */
+  assert.equal(emptyGuideFor('workbench', {}, { canWrite: false }).action, null);
+  assert.equal(emptyGuideFor('workbench', {}, { canWrite: true }).action.kind, 'href');
   assert.equal(emptyGuideFor('today', {}, { canWrite: true }).action.kind, 'new');
 });
