@@ -5,6 +5,7 @@
  *  (b) «سجل المخاطر» (#risks): الأعمال الحية فقط، المفتاح «أحمر»، والحصر بالكيان عبر الرابط (parseScoped) يرافق التنقل.
  *  (c) التصدير (CSV): BOM ورأس عربي وبلا أعمدة مالية.
  *  (d) 390px: لا تمرير أفقي في «اليوم» ولا في السجل. ولا أخطاء JavaScript.
+ *  (e) X1 «لوحة المؤشرات» في «اليوم»: الخانات بالنطاق، كل رقم يفتح صفحته المفلترة بالعدد نفسه، والطي محفوظ في المتصفح.
  *   node tests/e2e/exec.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  */
 import { createServer } from 'node:http';
@@ -44,7 +45,7 @@ const FIXTURE = {
     { id: 'w1', name: 'مشروع منظومة', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active', orbit_decision: 'اعتماد النطاق' },
     { id: 'w2', name: 'مشروع بصيرة', entity_type: 'مشروع', parent_id: 'c2', is_active: true, status: 'active' },
     { id: 'w3', name: 'مشروع مؤرشف', entity_type: 'مشروع', parent_id: 'c2', is_active: true, status: 'archived' }],
-  project_phases: [], individuals: [], entities: [], formations: [], formation_members: [], formation_entities: [],
+  project_phases: [{ id: 'ph2', item_id: 'w2', name: 'التصميم', status: 'in_progress', start_date: '2025-01-01', end_date: '2025-02-01' }], individuals: [], entities: [], formations: [], formation_members: [], formation_entities: [],
   finance: [{ item_id: 'w1', currency: 'SAR', budget: 100000, spent: 85000, value_kind: 'level' }],
   risks: [
     { id: 'r1', item_id: 'w1', title: 'تأخر التوريد', likelihood: 4, impact: 4, score: 16, status: 'open' },
@@ -121,6 +122,43 @@ async function d_narrow(page) {
   }
 }
 
+async function e_dash(page) {
+  console.log('(e) لوحة المؤشرات');
+  await gotoHash(page, '#today?f_o=');
+  const dash = page.locator('#td-dash');
+  check(await dash.count() === 1, 'قسم «لوحة المؤشرات» أعلى «اليوم»');
+  const n = async (k) => Number(await page.locator(`[data-dash="${k}"] b`).innerText().catch(() => 'NaN'));
+  const keys = await page.locator('.td-dash-tile').evaluateAll(xs => xs.map(x => x.dataset.dash));
+  check(keys.join(',') === 'late,at_risk,decisions,red,nomit', 'الخانات الخمس', keys.join(','));
+  check(await n('late') === 1 && await n('decisions') === 1 && await n('red') === 1 && await n('nomit') === 1, 'الأرقام: متأخر 1، قرار 1، أحمر 1، بلا معالجة 1',
+    `${await n('late')}/${await n('decisions')}/${await n('red')}/${await n('nomit')}`);
+  check(!AMOUNT_RE.test(await dash.innerText()), 'لا مبالغ في اللوحة');
+  /* كل رقم يفتح الصفحة المفلترة بالعدد نفسه */
+  const red = await n('red');
+  await page.locator('[data-dash="red"]').click(); await page.waitForTimeout(600);
+  check(/^#risks\?.*rf=red/.test(await page.evaluate(() => location.hash)), 'الأحمر يفتح السجل بمفتاحه');
+  check(await page.locator('.rk-table tbody tr').count() === red, 'صفوف السجل = رقم الخانة', String(await page.locator('.rk-table tbody tr').count()));
+  await gotoHash(page, '#today?f_o=');
+  const dec = await n('decisions');
+  await page.locator('[data-dash="decisions"]').click(); await page.waitForTimeout(600);
+  const obN = Number(await page.locator('#ob-decisions .ob-count').innerText().catch(() => 'NaN'));
+  check(obN === dec, 'قرارات المدار = رقم الخانة', `${obN} ≠ ${dec}`);
+  await gotoHash(page, '#today?f_o=');
+  await page.locator('[data-dash="late"]').click(); await page.waitForTimeout(600);
+  check(/^#matrix\?.*f_s=late/.test(await page.evaluate(() => location.hash)), 'المتأخر يفتح المصفوفة بحالة «متأخر»');
+  /* الحصر بالكيان: بصيرة بلا قرار ولا أحمر، والمتأخر لها */
+  await gotoHash(page, '#today?f_o=o2');
+  check(await n('decisions') === 0 && await n('red') === 0 && await n('late') === 1, 'النطاق بكيان بصيرة', `${await n('late')}/${await n('decisions')}/${await n('red')}`);
+  check(/^#risks\?f_o=o2/.test(await page.locator('[data-dash="red"]').getAttribute('href')), 'الرابط يحمل النطاق');
+  /* الطي يُحفظ لكل متصفح */
+  await page.locator('#td-dash > summary').click(); await page.waitForTimeout(200);
+  await page.reload(); await page.waitForSelector('#app-root > *'); await page.waitForTimeout(600);
+  check(await page.locator('#td-dash').evaluate(d => !d.open).catch(() => false), 'الطي محفوظ بعد إعادة التحميل');
+  await page.locator('#td-dash > summary').click(); await page.waitForTimeout(200);
+  check(await page.locator('#td-dash').evaluate(d => d.open), 'يُفتح مجدداً');
+  await gotoHash(page, '#today?f_o=');
+}
+
 /* ─── التشغيل ──────────────────────────────────────────────── */
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
@@ -143,7 +181,7 @@ try {
     await page.goto(`${base}/index.html#today`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
-    const steps = vp.width === 390 ? [a_today, b_register, d_narrow] : [a_today, b_register, c_csv];
+    const steps = vp.width === 390 ? [a_today, b_register, e_dash, d_narrow] : [a_today, b_register, c_csv, e_dash];
     for (const s of steps) {
       try { await s(page); } catch (e) { fail(`${s.name}: استثناء ${short(e.message, 300)}`); }
     }

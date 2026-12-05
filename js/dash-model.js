@@ -1,0 +1,83 @@
+/**
+ * dash-model.js  (Lane H، بند X1 في خارطة الطريق)
+ * «لوحة المؤشرات» أعلى صفحة «اليوم»: دوال نقية بلا DOM (tests/dash-parity.test.mjs).
+ * لا منطق جديد: كل رقم يُحسب بالمسند نفسه الذي تعرضه الصفحة المفلترة التي يفتحها رابطه:
+ *  • المتأخر والمعرّض للخطر ← المصفوفة (#matrix?f_s=…) عبر itemsInScope (تستعملها المصفوفة نفسها) وmatchItem.
+ *  • القرارات المنتظرة ← المدار (#orbit) عبر buildOrbit وrawMatcher.
+ *  • الخطر الأحمر وبلا معالجة ← سجل المخاطر (#risks?rf=…) عبر riskRegister.
+ * النطاق من parseScoped (الكيان، المجلس، المحفظة، البراند، الجهة). بلا أي مبالغ.
+ */
+
+import { matchItem, rawMatcher, serializeFilters } from './filters.js';
+import { buildOrbit } from './orbit-model.js';
+import { riskRegister } from './exec-model.js';
+import { riyadhToday } from './dates.js';
+
+const SCOPE = ['o', 'c', 'pf', 'b', 'e'];
+export const DASH_OPEN_KEY = 'mi_dash_open';
+
+/* نطاق فقط (بلا نوع ولا حالة ولا بحث)، مع إبقاء علم المجالس المشتقة من الكيان */
+export function scopeOnly(f) {
+  const s = { o: [], c: [], pf: [], b: [], e: [], k: [], s: [], q: '' };
+  for (const k of SCOPE) s[k] = [...(f?.[k] || [])].map(String);
+  if (f?._cFromO) Object.defineProperty(s, '_cFromO', { value: true, enumerable: false, configurable: true });
+  return s;
+}
+
+/* معاملات الرابط للنطاق؛ نطاق فارغ يُكتب صريحاً (f_c=) فتعني الصفحة الهدف «الكل» لا نطاقاً محفوظاً آخر */
+export function scopeParams(f) {
+  const p = serializeFilters(scopeOnly(f));
+  if (!SCOPE.some(k => ('f_' + k) in p)) p.f_c = '';
+  return p;
+}
+const href = (view, f, extra = {}) => '#' + view + '?' + new URLSearchParams({ ...scopeParams(f), ...extra }).toString();
+
+/* عُقد الأعمال المطابقة للنطاق — المسند نفسه لصفوف المصفوفة (views/matrix.js) */
+export function itemsInScope(store, f, today = riyadhToday(), extra = () => true) {
+  const H = store?.hierarchy;
+  if (!H) return [];
+  const on = !!f && (SCOPE.some(k => f[k]?.length) || f.k?.length || f.s?.length || f.q);
+  return H.list.filter(n => n.level === 'item' && extra(n) && (!on || matchItem(store, H, n, f, today)));
+}
+
+/* القرارات المنتظرة في النطاق — كما يعدّها المدار على المستوى العام */
+export function decisionsInScope(store, f, now = Date.now()) {
+  if (!store?.councils?.length) return [];
+  const m = rawMatcher(store, scopeOnly(f));
+  return buildOrbit(store, { type: 'all' }, now, m ? (i) => m(i.raw || i) : null).decisions;
+}
+
+/* خانات اللوحة: { key, n, label, tone, href } */
+export function dashTiles(store, f, { today = riyadhToday(), now = Date.now() } = {}) {
+  const sc = scopeOnly(f);
+  const withS = (s) => { const x = scopeOnly(f); x.s = [s]; return x; };
+  const tiles = [
+    { key: 'late', n: itemsInScope(store, withS('late'), today).length, label: 'أعمال متأخرة عن خطتها', tone: 'bad', href: href('matrix', sc, { f_s: 'late' }) },
+    { key: 'at_risk', n: itemsInScope(store, withS('at_risk'), today).length, label: 'أعمال معرّضة للخطر', tone: 'warn', href: href('matrix', sc, { f_s: 'at_risk' }) },
+    { key: 'decisions', n: decisionsInScope(store, sc, now).length, label: 'قرارات منتظرة', tone: 'decision', href: href('orbit', sc) }
+  ];
+  if (store?.risksEnabled && Array.isArray(store?.full?.risks)) {
+    const R = riskRegister(store, sc, { today });
+    tiles.push({ key: 'red', n: R.counts.red, label: 'مخاطر حمراء مفتوحة', tone: 'bad', href: href('risks', sc, { rf: 'red' }) });
+    tiles.push({ key: 'nomit', n: R.counts.nomit, label: 'حمراء بلا معالجة', tone: 'bad', href: href('risks', sc, { rf: 'nomit' }) });
+  }
+  return tiles;
+}
+
+/* وصف النطاق بأسماء عناصره، أو «كل المحافظ» */
+export function scopeLabel(store, f) {
+  const H = store?.hierarchy;
+  const names = [];
+  if (f?.o?.length) for (const id of f.o) { const o = store.orgById?.(id); if (o) names.push(o.name_ar); }
+  const pick = (k, lvl) => { if (f?.[k]?.length && !(k === 'c' && f._cFromO)) for (const id of f[k]) { const n = H?.nodes.get(lvl + ':' + id); if (n) names.push(n.name); } };
+  pick('c', 'council'); pick('pf', 'portfolio');
+  return names.length ? names.join('، ') : 'كل المحافظ';
+}
+
+/* حالة الطي لكل متصفح: مفتوحة افتراضياً، وأي خطأ في التخزين يُبقيها مفتوحة */
+export function readDashOpen(storage) {
+  try { return storage?.getItem(DASH_OPEN_KEY) !== '0'; } catch { return true; }
+}
+export function writeDashOpen(storage, open) {
+  try { storage?.setItem(DASH_OPEN_KEY, open ? '1' : '0'); } catch { /* التخزين محجوب: لا تذكّر */ }
+}

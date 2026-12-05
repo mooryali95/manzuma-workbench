@@ -17,9 +17,10 @@ import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { itemGearHtml, runItemAction } from '../components/item-gear.js';
 import { wireGears } from '../components/gear.js';
-import { parseFilters, parseScoped, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
+import { parseFilters, parseScoped, serializeFilters, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { shortDate, hijri } from '../dates.js';
-import { healthOfItem, HEALTH_LABEL } from '../health-model.js';   /* v6.56: حكم الصف الموحّد */
+import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
+import { itemsInScope } from '../dash-model.js';   /* v6.56: حكم الصف الموحّد */
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق التنقل داخل المصفوفة */
 
 const plans = { cache: new Map(), busy: null };
@@ -55,10 +56,9 @@ function councilOf(H, key) { return pathOf(H.nodes, key).find(n => n.level === '
 function itemRows(store, filter, today = todayISO()) {
   const H = store.hierarchy;
   const open = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
-  const fOn = activeCount(curF) > 0;
   const ctx = storeCtx(store, today);
   const under = countUnder(H.nodes, open.map(taskKey));   /* v6.74: بدل isUnder لكل صف × كل مهمة */
-  return H.list.filter(n => n.level === 'item' && filter(n) && (!fOn || matchItem(store, H, n, curF))).map(n => {
+  return itemsInScope(store, curF, today, filter).map(n => {   /* المسند نفسه لخانات «لوحة المؤشرات» */
     const p = pathOf(H.nodes, n.key);
     const item = { ...n.raw, _tb: n.table || n.raw?._tb };
     const pr = progressOf(item, ctx);   /* v6.58 (L-02): نسبة الصف نفسها في كل الشاشات */

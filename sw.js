@@ -94,6 +94,7 @@ const ASSETS = [
   '/js/components/undo.js',
   '/js/components/work-fields.js',
   '/js/concept-model.js',
+  '/js/dash-model.js',
   '/js/data-health-model.js',
   '/js/data/adapter.js',
   '/js/data/clickup-adapter.js',
