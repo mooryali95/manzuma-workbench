@@ -807,3 +807,34 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .fin-card[data-fin="ruya"] .btn:focus-visible{ outline:2px solid var(--brand-gold); outline-offset:2px; }
 .btn[aria-busy="true"], select[aria-busy="true"]{ cursor:progress; opacity:.7; }
 .ruya-link[aria-busy="true"] .btn, .ruya-link[aria-busy="true"] select{ pointer-events:none; }
+
+/* ─── v6.74 (WP12a): شريط الكيانات في «اليوم» ─── */
+.td-orgs{ display:grid; grid-template-columns:repeat(auto-fit, minmax(190px, 1fr)); gap:10px; margin:0 0 18px; }
+.td-org{ display:grid; gap:4px; padding:12px 14px; border-radius:var(--r-md); border:1px solid var(--line); border-top:3px solid var(--idle);
+  background:var(--paper); color:inherit; text-decoration:none; min-width:0; }
+.td-org.bad{ border-top-color:var(--danger); } .td-org.warn{ border-top-color:var(--warn); } .td-org.good{ border-top-color:var(--good); }
+.td-org b{ font-size:var(--fs-md); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.td-org-facts{ display:flex; flex-wrap:wrap; gap:4px 10px; font-size:var(--fs-sm); color:var(--ink-3); }
+.td-org-facts .bad{ color:var(--danger); font-weight:700; } .td-org-facts .warn{ color:var(--warn-ink); font-weight:700; }
+.td-org:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+
+/* ─── v6.74 (WP12a): سجل المخاطر ─── */
+.rk-hero{ display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end; justify-content:space-between; margin:4px 0 12px; }
+.rk-h{ margin:0; } .rk-h small{ font-size:var(--fs-sm); color:var(--ink-3); font-weight:400; }
+.rk-sub{ margin:4px 0 0; color:var(--ink-3); font-size:var(--fs-sm); }
+.rk-wrap{ overflow-x:auto; border:1px solid var(--line); border-radius:var(--r-md); background:var(--paper); max-width:100%; }
+.rk-table{ width:100%; border-collapse:collapse; font-size:var(--fs-sm); }
+.rk-table th, .rk-table td{ padding:8px 10px; text-align:right; border-bottom:1px solid var(--line); vertical-align:top; }
+.rk-table th{ color:var(--ink-3); font-weight:600; white-space:nowrap; }
+.rk-title span{ display:block; font-weight:600; } .rk-title small{ display:block; color:var(--ink-3); }
+.rk-title .rk-flag{ color:var(--danger); font-weight:700; }
+.rk-badge{ display:inline-block; min-width:28px; text-align:center; padding:2px 6px; border-radius:var(--r-pill); background:var(--idle-bg); }
+.rk-badge.rk-red{ background:var(--danger-bg); color:var(--danger); } .rk-badge.rk-amber{ background:var(--warn-bg); color:var(--warn-ink); }
+.rk-badge.rk-ok{ background:var(--good-bg); color:var(--good); }
+.rk-closed{ opacity:.6; } .rk-date.late{ color:var(--danger); font-weight:700; }
+.rk-empty{ color:var(--ink-3); padding:16px 0; }
+@media (max-width:640px){
+  .rk-table thead{ display:none; }
+  .rk-table, .rk-table tbody, .rk-table tr, .rk-table td{ display:block; width:100%; }
+  .rk-table tr{ border-bottom:1px solid var(--line); padding:6px 0; } .rk-table td{ border:0; padding:2px 10px; }
+}
