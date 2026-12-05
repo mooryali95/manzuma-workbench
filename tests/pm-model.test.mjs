@@ -96,3 +96,11 @@ test('(4) الترحيل باسم فريد ولم يُطبَّق الاسم ال
   assert.ok(!lock.includes('v6_74_pm_item_members'));
   assert.ok(!existsSync(new URL('../supabase/migrations/v6_74_pm_item_members.sql', import.meta.url)));
 });
+
+test('v6_78: الحارس يمنع النقل إلى مجلس لا يكتب فيه، وحارس الحذف لا يكسر محو المفهوم المتتالي', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/v6_78_item_members.sql', import.meta.url), 'utf8');
+  const guard = sql.slice(sql.indexOf('FUNCTION public.wb_items_pm_guard()'), sql.indexOf('trg_wb_items_pm_guard'));
+  assert.match(guard, /NEW\.parent_id IS DISTINCT FROM OLD\.parent_id[\s\S]*wb_concept_council\(NEW\.parent_id/);
+  const del = sql.slice(sql.indexOf('FUNCTION public.wb_items_pm_delete_guard()'));
+  assert.match(del, /NOT EXISTS \(SELECT 1 FROM wb_concepts WHERE id::text = OLD\.parent_id::text\)/);
+});

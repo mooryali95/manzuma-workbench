@@ -146,6 +146,11 @@ DECLARE
   k text;
 BEGIN
   IF auth.uid() IS NULL THEN RETURN NEW; END IF;   -- خدمات الخادم
+  -- النقل إلى مجلس آخر يتطلب الكتابة في المجلس الهدف (لا يكفي أن يكون مدير العمل في المصدر)
+  IF NEW.parent_id IS DISTINCT FROM OLD.parent_id
+     AND NOT public.wb_council_can_write(public.wb_concept_council(NEW.parent_id::text)) THEN
+    RAISE EXCEPTION 'cannot move item to a council you cannot write' USING ERRCODE = '42501';
+  END IF;
   IF public.wb_council_can_write(public.wb_concept_council(OLD.parent_id::text)) THEN RETURN NEW; END IF;
   FOREACH k IN ARRAY ARRAY['parent_id','parent_item_id','entity_type','is_active','deleted_at','status',
                            'archived_at','portfolio_override_id','org_id','trash_batch'] LOOP
@@ -165,6 +170,8 @@ CREATE OR REPLACE FUNCTION public.wb_items_pm_delete_guard()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   IF auth.uid() IS NULL THEN RETURN OLD; END IF;   -- خدمات الخادم
+  -- حذف متتالٍ (CASCADE) من محو المفهوم: المفهوم زال قبل العمل؛ سياسة الحذف المقيِّدة تبقى للحذف المباشر
+  IF NOT EXISTS (SELECT 1 FROM wb_concepts WHERE id::text = OLD.parent_id::text) THEN RETURN OLD; END IF;
   IF NOT public.wb_council_can_write(public.wb_concept_council(OLD.parent_id::text)) THEN
     RAISE EXCEPTION 'pm cannot delete item' USING ERRCODE = '42501';
   END IF;
