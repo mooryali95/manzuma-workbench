@@ -221,7 +221,7 @@ class Router {
     const lazyFail = (e) => { console.error('lazy view:', e); toastError('تعذّر تحميل الصفحة، تحقّق من الاتصال وأعد المحاولة'); };
     switch (view) {
       case 'today':                                   /* v6.17 */
-        renderToday(this.appRoot, store, this);
+        renderToday(this.appRoot, store, this, params);
         break;
       case 'mine':                                    /* v6.74: «مشاريعي» */
         renderMyWorks(this.appRoot, store, this);
