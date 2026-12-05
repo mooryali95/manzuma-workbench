@@ -18,7 +18,7 @@ import { APP } from '../config.js';
 import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
 import { SENSITIVE_REASON, offlineError, financeError } from './outbox-model.js';
-import { riskScore, redSinceFor, indexFinance, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70، v6.71 */
+import { riskScore, redSinceFor, financeIndexSSOT, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70، v6.71 */
 import { workLinkStatus, parallelRows, needsFinanceLink } from './ruya-model.js';   /* المرحلة 2 */
 const WORK_TABLES_RUYA = ['products', 'initiatives', 'projects'];
 import { flatWorkPlan } from './portfolio-model.js';
@@ -180,8 +180,12 @@ export class Store {
     if (this.auth) return !!this.auth.canFinance;
     return this.full?.features?.canFinance !== false;
   }
-  get financeIndex() { return indexFinance(this.full?.finance || []); }
+  /* v6.75 (FIN-2): المربوط من لقطة «رؤية»، وغير المربوط يدوي (financeIndexSSOT) */
+  get financeIndex() { return financeIndexSSOT({ finance: this.full?.finance || [], links: this.full?.fin_links || [], snapshots: this.full?.fin_snapshot || [] }); }
+  /* الصف اليدوي كما هو (مصدر نموذج التحرير في finance-tab) */
   getFinance(itemId) { return (this.full?.finance || []).find(r => String(r.item_id) === String(itemId)) || null; }
+  /* للعرض والحساب: المبالغ من مصدرها (FIN-2) */
+  financeOf(itemId) { return this.financeIndex.get(String(itemId)) || null; }
   /* مخاطر العمل الحية (غير المحذوفة) من الكل: تظهر في صفحته ولو كان مؤرشفاً (للقراءة) */
   risksOf(itemId) { return (this.full?.risks || []).filter(r => !r.deleted_at && String(r.item_id) === String(itemId)); }
 

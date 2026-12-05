@@ -193,6 +193,21 @@ export function financeError() {
 }
 export function guardFinance(canFinance) { if (!canFinance) throw financeError(); }
 
+/* v6.74 (SSOT): المبالغ (budget · spent · value_amount) يملكها «رؤية» للبنود المربوطة؛
+   لا تُكتب يدوياً ولا تدخل الطابور. الحقول النوعية (value_kind · value_level · kpi_*) مسموحة. */
+export const AMOUNT_FIELDS = ['budget', 'spent', 'value_amount'];
+export function isLinkedItem(links, itemId) {
+  return (links || []).some(l => String(l.item_id) === String(itemId) && l.status === 'linked');
+}
+export function guardLinkedAmounts(links, itemId, patch) {
+  if (!isLinkedItem(links, itemId)) return;
+  const touched = AMOUNT_FIELDS.filter(k => patch && Object.prototype.hasOwnProperty.call(patch, k));
+  if (touched.length) {
+    const e = new Error('هذا البند مربوط بـ«رؤية»: المبالغ تُقرأ من اللقطة ولا تُعدَّل يدوياً');
+    e.code = 'ruya_owned'; throw e;
+  }
+}
+
 /* القيم الافتراضية التي تقرؤها الواجهات للسجل المنشأ قبل وصوله للخادم */
 export function defaultsFor(table, now = new Date().toISOString()) {
   const d = { created_at: now, updated_at: null };

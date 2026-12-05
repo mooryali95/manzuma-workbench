@@ -52,7 +52,7 @@ export function phaseSpan(phases) {
   const ph = (phases || []).filter(x => x && x.start_date && x.end_date);
   if (!ph.length) return null;
   let n = 0, d = 0;
-  for (const x of ph) { const w = Math.max(1, days(x.start_date, x.end_date) + 1); n += Math.max(0, Math.min(100, Number(x.progress) || 0)) * w; d += w; }
+  for (const x of ph) { const w = Math.max(1, days(x.start_date, x.end_date) + 1); n += (x.status === 'completed' ? 100 : Math.max(0, Math.min(100, Number(x.progress) || 0))) * w;   /* v6.74: كـ phasesPct */ d += w; }
   return { start: ph.map(x => x.start_date).sort()[0], finish: ph.map(x => x.end_date).sort().pop(), actual: Math.round(n / d) };
 }
 
