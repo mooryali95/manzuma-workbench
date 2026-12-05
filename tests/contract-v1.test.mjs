@@ -53,3 +53,21 @@ test('رموز أخطاء «رؤية»: لكل رمز رسالة عربية', ()
   assert.match(feedErrorMessage(401, { error: 'bad_signature' }), /التوقيع مرفوض/);
   assert.match(feedErrorMessage(409, { error: 'replay' }), /replay/);
 });
+
+/* RD-2 (v6.75): عملية record_decision إضافية في v1 — المتجه الذهبي المشترك لا يتغيّر (بصمته أعلاه)،
+   والجسم يُوقَّع بالصيغة نفسها ويطابق قيود parseOp في «رؤية» (UUID لأمر التغيير، GOV_ID_RE للمعرّفين). */
+import { recordDecisionBody, GOV_ID_RE, DECISION_OK } from '../js/ruya-model.js';
+test('record_decision: جسم صالح يُوقَّع بصيغة v1، والمعرّفات غير الصالحة لا تُرسل', async () => {
+  const CO = '22222222-2222-4222-8222-222222222222';
+  const body = recordDecisionBody({ change_order_id: CO.toUpperCase(), gov_item_id: 'it_1', gov_decision_id: 'dec_9' });
+  assert.deepEqual(body, { op: 'record_decision', change_order_id: CO, gov_item_id: 'it_1', gov_decision_id: 'dec_9' });
+  const raw = JSON.stringify(body);
+  assert.equal(feedMessage(G.ts, G.nonce, raw), `v1:${G.ts}:${G.nonce}:${raw}`);
+  assert.match(await signFeed(G.secret, G.ts, G.nonce, raw), /^v1=[0-9a-f]{64}$/);
+  assert.equal(recordDecisionBody({ change_order_id: 'x', gov_item_id: 'it_1', gov_decision_id: 'd' }), null);
+  assert.equal(recordDecisionBody({ change_order_id: CO, gov_item_id: 'it_1', gov_decision_id: 'a b' }), null);
+  assert.equal(recordDecisionBody({ change_order_id: CO, gov_item_id: 'it_1' }), null);
+  assert.ok(GOV_ID_RE.test('3f2c1a7e-0000-4000-8000-000000000000'), 'معرّف قرار uuid مقبول');
+  assert.deepEqual(DECISION_OK, ['recorded', 'unchanged']);
+  assert.equal(contractError('record_decision', { ok: true, op: 'record_decision', result: 'recorded' }), null, 'ردّ بلا إصدار مقبول');
+});

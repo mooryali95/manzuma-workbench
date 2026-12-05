@@ -112,6 +112,7 @@ const ASSETS = [
   '/js/link-picker-model.js',
   '/js/map-model.js',
   '/js/matrix-model.js',
+  '/js/metrics.js',
   '/js/models.js',
   '/js/nav-model.js',
   '/js/offline.js',

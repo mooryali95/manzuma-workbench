@@ -94,3 +94,52 @@ test('مدى المراحل: المرحلة المكتملة = 100 كما في p
   const s = phaseSpan([{ start_date: '2026-01-01', end_date: '2026-01-10', progress: 40, status: 'completed' }]);
   assert.equal(s.actual, 100);
 });
+
+/* ─── v6.75 (FIN-2): مجاميع المحفظة للمربوط من لقطة «رؤية» لا من الصف اليدوي ─── */
+import { financeIndexSSOT, portfolioFinance, AMOUNTS_ENABLED as AMT } from '../js/finance-model.js';
+
+const FIN_P = 'aaaaaaaa-1111-4111-8111-111111111111';
+const FIN_MANUAL = [
+  { item_id: 'L', budget: 999, spent: 999, value_kind: 'amount', value_amount: 50, kpi_target: 10, kpi_actual: 5 },
+  { item_id: 'U', budget: 100, spent: 40, value_kind: 'level', value_level: 'high' },
+  { item_id: 'X', budget: 777, spent: 777 }
+];
+const FIN_LINKS = [{ item_id: 'L', status: 'linked', ruya_project_id: FIN_P }, { item_id: 'X', status: 'linked', ruya_project_id: FIN_P + 'z' }];
+const FIN_SNAPS = [{ item_id: 'L', ruya_project_id: FIN_P, bac: 200, counted_expenses: 50, as_of: '2026-12-01', data_quality_flags: [] }];
+
+test('FIN-2: المربوط يأخذ مبالغه من اللقطة، وغير المربوط يدوي، والمربوط بلا لقطة صالحة فارغ', () => {
+  const idx = financeIndexSSOT({ finance: FIN_MANUAL, links: FIN_LINKS, snapshots: FIN_SNAPS });
+  assert.equal(idx.get('L').budget, 200);
+  assert.equal(idx.get('L').spent, 50);
+  assert.equal(idx.get('L').value_amount, null);
+  assert.equal(idx.get('L').kpi_target, 10, 'الحقول النوعية تبقى للحوكمة');
+  assert.equal(idx.get('L')._src, 'ruya');
+  assert.equal(idx.get('U').budget, 100);
+  assert.equal(idx.get('X').budget, null, 'لقطة لمشروع آخر لا تُقبل، ولا رجوع لليدوي');
+  const unav = financeIndexSSOT({ finance: FIN_MANUAL, links: FIN_LINKS, snapshots: [{ ...FIN_SNAPS[0], data_quality_flags: ['missing_in_ruya'] }] });
+  assert.equal(unav.get('L').budget, null);
+  const pf = portfolioFinance([{ id: 'L' }, { id: 'U' }, { id: 'X' }], idx, new Map(), { canFinance: true });
+  assert.equal(pf.budget, 300, 'المجموع = لقطة L + يدوي U (لا 999 ولا 777)');
+  assert.equal(pf.spent, 90);
+  assert.equal(pf.valueAmount, 0);
+});
+
+test('FIN-2: مصادر المجاميع تمر بـ financeIndexSSOT لا indexFinance الخام، والمبالغ ما زالت مطفأة', () => {
+  assert.equal(AMT, false, 'AMOUNTS_ENABLED يبقى false حتى اعتماد التشغيل المتوازي');
+  const callers = SRC.filter(s => s.file.startsWith('js/') && /portfolioFinance\(|valueCostPoints\(/.test(s.text) && s.file !== 'js/finance-model.js');
+  assert.ok(callers.length >= 2);
+  for (const s of callers) assert.doesNotMatch(s.text, /\bindexFinance\(/, `${s.file}: استعمل financeIndexSSOT أو store.financeIndex`);
+  const store = SRC.find(s => s.file === 'js/store.js').text;
+  assert.match(store, /get financeIndex\(\)\s*\{\s*return financeIndexSSOT\(/);
+});
+
+/* ─── RD-2 (v6.75, R6): كاتب واحد لقرار أمر التغيير في «رؤية» ─── */
+test('RD-2: نتيجة الإرسال (wb_ruya_decision_push) تكتبها دالة المزامنة وحدها', () => {
+  assert.deepEqual(writers('wb_ruya_decision_push'), ['supabase/functions/_shared/ruya-sync-core.js']);
+});
+test('RD-2: record_decision يُبنى في ruya-model ويُرسل من ruya-sync وحدها', () => {
+  const builders = SRC.filter(s => /op:\s*'record_decision'/.test(s.text)).map(s => s.file).sort();
+  assert.deepEqual(builders, ['js/ruya-model.js', 'supabase/functions/_shared/ruya-model.js']);
+  const senders = SRC.filter(s => /recordDecisionBody\(/.test(s.text) && !/ruya-model\.js$/.test(s.file)).map(s => s.file);
+  assert.deepEqual(senders, ['supabase/functions/_shared/ruya-sync-core.js']);
+});

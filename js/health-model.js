@@ -18,24 +18,16 @@ import { APP } from '../config.js';
 import { riyadhToday } from './dates.js';
 import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
 import { riskSignals, spendPct, spendAhead, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70 */
+import { phasesLateOf, itemHealth as metricsItemHealth, HEALTH_DEFAULTS } from './metrics.js';
 import { progressOf, rollupProgress, storeCtx, kindOf } from './progress-model.js';
 
-export const HEALTH_DEFAULTS = { lateGap: 15, riskGap: 5, lateCritical: 1 };
+export { HEALTH_DEFAULTS };
 export const HEALTH_LABEL = { late: 'متأخر', at_risk: 'معرّض للخطر', on_track: 'على المسار', noplan: 'بلا خطة', paused: 'موقوف' };
 
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
 
-export function itemHealth({ planned = null, actual = null, criticalLate = 0, lateTasks = 0, hasPlan = false, phasesLate = false, hasPhases = false, given = null } = {}, cfg = APP.health) {
-  const c = { ...HEALTH_DEFAULTS, ...(cfg || {}) };
-  if (!hasPlan && !hasPhases && !phasesLate) return 'noplan';
-  const p = num(planned), a = num(actual);
-  const gap = p !== null && a !== null ? p - a : 0;
-  const crit = Number(criticalLate) || 0;
-  const nonCrit = Math.max(0, (Number(lateTasks) || 0) - crit);
-  if (gap >= c.lateGap || crit >= c.lateCritical || phasesLate || given === 'late') return 'late';
-  if (gap >= c.riskGap || nonCrit > 0 || given === 'at_risk') return 'at_risk';
-  return 'on_track';
-}
+/* v6.75 (DM-01): الحكم نفسه في metrics.js؛ هنا الافتراضي من APP.health فقط */
+export const itemHealth = (inp = {}, cfg = APP.health) => metricsItemHealth(inp, cfg);
 
 /* إشارات المهام من بيانات الخطة المطبّعة: المتأخرة والحرجة المتأخرة (الأوراق غير المكتملة فقط).
    الحرجة تُعدّ كما في planSignals (orbit-model) بما فيها المعالم، فيتفق مسار المتجر ومسار البيانات */
@@ -67,7 +59,8 @@ export function planProgress(data, today) {
 }
 
 /* مراحل يدوية متأخرة: غير مكتملة وانتهى موعدها */
-export const phasesLateOf = (phases, today) => (phases || []).some(p => p && p.status !== 'completed' && p.end_date && p.end_date < today);
+/* v6.75: من metrics.js (التعريف الواحد للتأخر) */
+export { phasesLateOf };
 
 /* مدخلات الحكم من بيانات خطة عنصر (مشترك بين المسارات الثلاثة) */
 export function healthInputs({ hasPlan, data = null, summary = null, signals = null, phases = [], today }) {
@@ -96,7 +89,7 @@ export function healthWarnings(store, raw, today = riyadhToday()) {
   const risks = store?.risksOf?.(raw.id) || [];
   if (riskSignals(risks).unmitigatedRed) out.push({ key: 'risk_unmitigated', text: WARNINGS.risk_unmitigated });
   /* v6.71: نسبة الصرف مشتقة من المبالغ ومصدرها «رؤية»؛ لا تحذير صرف حتى الربط */
-  const fin = AMOUNTS_ENABLED ? store?.getFinance?.(raw.id) : null;
+  const fin = AMOUNTS_ENABLED ? (store?.financeOf?.(raw.id) ?? store?.getFinance?.(raw.id)) : null;   /* v6.75 (FIN-2) */
   const pct = spendPct(fin);
   if (pct !== null) {
     const ctx = storeCtx(store, today);
