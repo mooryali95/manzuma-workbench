@@ -161,3 +161,12 @@
   .sw-table td{border:0; padding:0}
 }
 .cn-org-h{grid-column:1 / -1; margin:var(--s-3) 0 0; font-size:14px; color:var(--ink-2)}
+
+/* WP10: النقل في الهيكل */
+.mv-kinds{display:flex; flex-wrap:wrap; gap:6px; margin:var(--s-2) 0}
+.mv-q{width:100%; margin-bottom:var(--s-2)}
+.og-card .mv-list{max-height:240px; overflow:auto; border:1px solid var(--line); border-radius:8px; padding:6px}
+.mv-target{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:var(--s-2) 0}
+.mv-target select{flex:1; min-width:0; max-width:100%}
+.mv-preview{border-inline-start:3px solid var(--accent); padding:var(--s-2) var(--s-3); margin-top:var(--s-2); background:var(--softer)}
+.mv-warn{color:var(--warn-ink); background:var(--warn-bg); padding:4px 8px; border-radius:6px}

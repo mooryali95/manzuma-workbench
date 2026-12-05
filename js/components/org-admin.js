@@ -13,6 +13,8 @@ import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openForm } from './modal.js';
 import { toastSuccess, toastError, toastUndo } from './toast.js';
+import { wireReorderList } from './reorder.js';      /* WP11: ترتيب الكيانات والأنواع */
+import { renderMovePanel } from './move-panel.js';   /* WP10: النقل في الهيكل */
 
 /* ألوان الأنواع: أسماء رموز من tokens.css فقط */
 export const KIND_COLORS = [
@@ -29,6 +31,7 @@ export function renderOrgAdmin(host, store, { onChange = () => {} } = {}) {
     return;
   }
   const st = { plan: null };
+  const orgs = () => store.allOrgs;
   const draw = () => {
     const orgs = store.allOrgs;
     const cCount = (oid) => (store.full?.councils || []).filter(c => !c.deleted_at && String(c.org_id ?? '') === String(oid)).length;
@@ -37,7 +40,7 @@ export function renderOrgAdmin(host, store, { onChange = () => {} } = {}) {
     <section class="card og-card adm-orgs" data-sec="orgs" aria-label="الكيانات">
       <header class="og-head"><h3>${icon('org')} الكيانات <small class="tnum">${orgs.length}</small></h3>
         <button type="button" class="btn sm primary" data-org-new>＋ كيان</button></header>
-      ${orgs.length ? `<ul>${orgs.map(o => { const fs = financeSource(o); return `<li data-org="${attr(o.id)}">
+      ${orgs.length ? `<ul data-org-list>${orgs.map(o => { const fs = financeSource(o); return `<li data-org="${attr(o.id)}" data-order-key="${attr(o.id)}">
         <a href="#org?o=${attr(encodeURIComponent(o.id))}">${esc(o.name_ar)}</a>
         <span class="kind-chip">${esc(ORG_KIND_LABEL[o.kind] || o.kind || '')}</span>
         <small class="it-muted">${esc(count(cCount(o.id), 'council'))}</small>
@@ -59,11 +62,18 @@ export function renderOrgAdmin(host, store, { onChange = () => {} } = {}) {
         <button type="button" class="btn sm" data-wiz-propose>اقترح من المجالس الحالية</button></header>
       <p class="it-muted">يقترح الكيانات من المجالس الحالية. لا يُحذف شيء، والروابط القديمة تبقى تعمل، والتطبيق دفعة واحدة مع «تراجع».</p>
       ${plan ? wizardHtml(store, plan) : ''}
-    </section>`;
+    </section>
+    <div class="adm-move-host"></div>`;
     wire();
   };
 
   const wire = () => {
+    /* WP11: الترتيب بالسحب والأسهم (Alt+↑/↓) بمكوّن reorder الموحّد */
+    wireReorderList(host.querySelector('[data-org-list]'), { store, table: 'orgs', rows: orgs(), onDone: () => { draw(); onChange(); } });
+    for (const tb of ['council_kinds', 'portfolio_kinds'])
+      wireReorderList(host.querySelector(`[data-kinds="${tb}"] ul`), { store, table: tb,
+        rows: tb === 'council_kinds' ? store.councilKinds : store.portfolioKinds, onDone: draw });
+    renderMovePanel(host.querySelector('.adm-move-host'), store, { onChange: () => { draw(); onChange(); } });
     host.querySelector('[data-org-new]')?.addEventListener('click', () => orgForm(store, null, () => { draw(); onChange(); }));
     host.querySelectorAll('[data-org-edit]').forEach(b => b.addEventListener('click', () =>
       orgForm(store, store.orgById(b.dataset.orgEdit), () => { draw(); onChange(); })));
@@ -101,7 +111,7 @@ export function renderOrgAdmin(host, store, { onChange = () => {} } = {}) {
 function kindList(title, tb, kinds, store) {
   const pairOf = (k) => k.paired_council_kind ? (store.councilKinds.find(x => x.id === k.paired_council_kind)?.label_ar || '') : '';
   return `<div class="og-kind" data-kinds="${tb}"><h4>${esc(title)} <small class="tnum">${kinds.length}</small></h4>
-    <ul>${kinds.map(k => `<li data-kind="${attr(k.id)}"><span class="kind-chip">${dot(k.color)}${esc(k.label_ar)}</span>
+    <ul>${kinds.map(k => `<li data-kind="${attr(k.id)}" data-order-key="${attr(k.id)}"><span class="kind-chip">${dot(k.color)}${esc(k.label_ar)}</span>
       ${k.label_en ? `<small class="it-muted" dir="ltr">(${esc(k.label_en)})</small>` : ''}
       ${tb === 'portfolio_kinds' && pairOf(k) ? `<small class="it-muted">قرين: ${esc(pairOf(k))}</small>` : ''}
       <button type="button" class="btn ghost sm" data-kind-edit="${tb}|${attr(k.id)}" aria-label="تعديل ${attr(k.label_ar)}">تعديل</button></li>`).join('')}</ul>

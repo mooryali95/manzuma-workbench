@@ -5,6 +5,7 @@
  */
 
 import { DataAdapter } from './adapter.js';
+import { applyChanges, undoChanges, undoConflicts } from '../move-model.js';   /* WP10 */
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { councilOf } from '../trash-model.js';
@@ -367,6 +368,28 @@ export class LocalAdapter extends DataAdapter {
     const o = String(outcome || '').trim();
     return (s.decisions || []).filter(d => String(d.item_id) === String(itemId) && d.outcome === o && d.decided_at >= sinceIso)
       .sort((a, b) => String(a.decided_at).localeCompare(String(b.decided_at)))[0] || null;
+  }
+
+  /* WP10: النقل الذري محلياً — التغييرات المحسوبة (move-model) تُطبَّق دفعة واحدة وتُحفظ الدفعة للتراجع */
+  async bulkMove(kind, ids, target, { batch = null, changes = [] } = {}) {
+    const s = readStore();
+    const b = batch || ('mv-' + Date.now());
+    if ((s.move_batches || []).some(x => x.id === b)) throw new Error('الدفعة مسجّلة سابقاً');
+    applyChanges(s, changes);
+    (s.move_batches ??= []).push({ id: b, kind, target_id: String(target), ids, changes, at: new Date().toISOString(), undone_at: null });
+    writeStore(s);
+    return { batch: b, moved: ids.length, changes };
+  }
+  async undoMove(batch) {
+    const s = readStore();
+    const b = (s.move_batches || []).find(x => x.id === batch);
+    if (!b) throw new Error('الدفعة غير موجودة');
+    if (b.undone_at) throw new Error('تُراجع عن هذه الدفعة سابقاً');
+    if (undoConflicts(s, b.changes).length) throw new Error('تعذّر التراجع: تغيّر عنصر بعد النقل');
+    applyChanges(s, undoChanges(b.changes));
+    b.undone_at = new Date().toISOString();
+    writeStore(s);
+    return { batch, reverted: b.changes.length };
   }
 
   async logAudit(entry) {

@@ -362,6 +362,18 @@ export class SupabaseAdapter extends DataAdapter {
     return data || 0;
   }
 
+  /* WP10 (v6_74_d2_bulk_move): النقل الذري — الدالة تتحقق من المالك والهدف وتسجّل الدفعة */
+  async bulkMove(kind, ids, target, { dryRun = false, batch = null } = {}) {
+    const { data, error } = await this.client.rpc('wb_bulk_move', { p_kind: kind, p_ids: ids, p_target: String(target), p_dry_run: !!dryRun, p_batch: batch });
+    if (error) throw error;
+    return data;
+  }
+  async undoMove(batch) {
+    const { data, error } = await this.client.rpc('wb_undo_move', { p_batch: batch });
+    if (error) throw error;
+    return data;
+  }
+
   /* v6.48: الحذف النهائي من المحذوفات */
   async purge(table, id) {
     const dbTbl = ITEM_KIND[table] ? 'wb_items' : TBL[table];

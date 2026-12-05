@@ -163,6 +163,7 @@ export function errorText(e) {
 export const SENSITIVE_REASON = {
   purge:    'الحذف النهائي يحتاج اتصالاً — لا يمكن التراجع عنه',
   merge:    'دمج المجالس يحتاج اتصالاً',
+  move:     'النقل في الهيكل يحتاج اتصالاً — يُطبَّق دفعة واحدة على الخادم',
   access:   'الصلاحيات والدعوات تحتاج اتصالاً',
   void:     'إبطال القرار يحتاج اتصالاً',
   decision: 'تصحيح القرار أو ربطه بمستخدم يحتاج اتصالاً',
@@ -176,7 +177,7 @@ export function offlineError(kind = 'other') {
 }
 /* دوال المحوّل التي لا تُطابَر (تُرفض دون اتصال) ونوع سببها */
 export const SENSITIVE_METHODS = {
-  purge: 'purge', mergeCouncils: 'merge', importSnapshot: 'other',
+  purge: 'purge', mergeCouncils: 'merge', bulkMove: 'move', undoMove: 'move', importSnapshot: 'other',
   setUserRole: 'access', setUserViews: 'access', setUserCouncilRoles: 'access', setUserCouncils: 'access',
   saveInvite: 'access', revokeInvite: 'access', setUserFinance: 'access', setInviteFinance: 'access', setFinanceLink: 'access', ruyaSync: 'other',
   setSetting: 'settings', saveOrbitStages: 'settings', saveBaseline: 'other', deleteBaseline: 'other',

@@ -25,6 +25,7 @@ import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
 import { count } from './ar.js';
 import { lifeOf, ownStatus, statusPatch, restoredStatus, STATUS_LABEL } from './lifecycle-model.js';
+import { planMove, applyChanges, undoChanges, undoConflicts, MOVE_KINDS } from './move-model.js';   /* WP10 */
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
@@ -1157,6 +1158,43 @@ export class Store {
     await this.logAudit({ action: 'council_merge', entity_type: 'councils', entity_id: String(src),
       summary_ar: `دمج «${nameOf(s)}» في «${nameOf(d)}» (نُقل ${count(moved, 'record')})` }).catch(() => {});
     return moved;
+  }
+  /* ─── WP10: النقل الذري في الهيكل (للمالك) ───
+     previewMove نقية (معاينة الأثر)، وbulkMove تطبّق دفعة واحدة على الخادم (wb_bulk_move) وتعيد الدفعة للتراجع.
+     حساس: يرفض دون اتصال، ومع تعديلات بانتظار الإرسال (تحمل الآباء القدامى). */
+  previewMove(kind, ids, target) {
+    return planMove(this.full, kind, ids, target, { isOwner: !this.auth || !!this.auth.isOwner });
+  }
+  async bulkMove(kind, ids, target) {
+    const plan = this.previewMove(kind, ids, target);
+    if (!plan.ok) throw new Error(plan.errors[0]);
+    this.assertOnline('move');
+    if (this.pendingWrites > 0) throw Object.assign(new Error('لديك تعديلات بانتظار الإرسال؛ أرسلها أو احسمها قبل النقل'), { code: 'OUTBOX_PENDING' });
+    if (!this.adapter.bulkMove) throw new Error('النقل غير مدعوم في هذا الوضع');
+    this.markLocalWrite();
+    const batch = 'mv-' + uid('b');
+    const res = await this.adapter.bulkMove(kind, plan.moved, plan.target.id, { batch, changes: plan.changes });
+    const serverTables = (res?.changes || []).some(c => String(c.table).startsWith('wb_'));
+    applyChanges(this.full, plan.changes);
+    this.emit();
+    if (serverTables) this.reload().catch(() => {});
+    const undo = { batch: res?.batch || batch, kind, changes: plan.changes };
+    this._moveUndo = undo;
+    await this.logAudit({ action: 'bulk_move', entity_type: kind, entity_id: undo.batch,
+      summary_ar: `${MOVE_KINDS[kind].label}: ${count(plan.moved.length, MOVE_KINDS[kind].noun)} إلى «${plan.target.name}»` }).catch(() => {});
+    return { ...undo, plan };
+  }
+  async undoMove(undo = this._moveUndo) {
+    if (!undo) return false;
+    this.assertOnline('move');
+    this.markLocalWrite();
+    const res = await this.adapter.undoMove(undo.batch);
+    if (undoConflicts(this.full, undo.changes).length === 0) applyChanges(this.full, undoChanges(undo.changes));
+    this.emit();
+    if (res && typeof res === 'object' && 'reverted' in res && this.adapter.client) this.reload().catch(() => {});
+    if (this._moveUndo === undo) this._moveUndo = null;
+    await this.logAudit({ action: 'bulk_move_undo', entity_type: undo.kind, entity_id: undo.batch, summary_ar: 'تراجع عن نقل في الهيكل' }).catch(() => {});
+    return true;
   }
   get brandPlansEnabled() { return this.brandsEnabled && !!this.full?.features?.brandPlans; }
 

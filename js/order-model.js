@@ -9,7 +9,7 @@
 export const GAP = 10;
 
 const so = (r) => Number(r?.sort_order ?? 0) || 0;
-const nameOf = (r) => String(r?.name_ar || r?.name || r?.label || '');
+const nameOf = (r) => String(r?.name_ar || r?.name || r?.label_ar || r?.label || '');
 export const idKey = (r) => String(r?.id);
 
 /* المجموعات القابلة للترتيب: الجدول، وحقل التجميع، ومفتاح الصف */
@@ -18,6 +18,10 @@ export const ORDER_SCOPES = {
   portfolios:         { table: 'portfolios', group: 'council_id', key: idKey },
   concepts:           { table: 'concepts', group: 'portfolio_id', key: idKey },
   brands:             { table: 'brands', group: null, key: idKey },
+  /* WP11: الكيانات والأنواع */
+  orgs:               { table: 'orgs', group: null, key: idKey },
+  council_kinds:      { table: 'council_kinds', group: null, key: idKey },
+  portfolio_kinds:    { table: 'portfolio_kinds', group: null, key: idKey },
   formations:         { table: 'formations', group: 'concept_id', key: idKey },
   formation_members:  { table: 'formation_members', group: 'formation_id', key: r => `${r.formation_id}|${r.individual_id}` },
   formation_entities: { table: 'formation_entities', group: 'formation_id', key: r => `${r.formation_id}|${r.entity_id}` }
