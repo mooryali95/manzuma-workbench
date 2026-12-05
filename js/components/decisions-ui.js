@@ -21,7 +21,7 @@ const day = (iso) => String(iso || '').slice(0, 10);
 const knownUsers = new Map();   /* label → uuid */
 let usersLoaded = false;
 function userLabel(u) { return String(u?.full_name || u?.name || u?.email || '').trim(); }
-function ensureOwnersList(store) {
+export function ensureOwnersList(store) {   /* v6.74: يستعمله المسؤول في المهام أيضاً */
   let dl = document.getElementById('dc-owners');
   if (!dl) {
     dl = document.createElement('datalist');
@@ -39,8 +39,9 @@ function ensureOwnersList(store) {
   /* v6.62 (G-06): المالك عبر listUsers، وبقية الكتّاب عبر wb_assignable_users (معرّف وبريد فقط) */
   const loader = store.auth?.isOwner && typeof store.adapter?.listUsers === 'function'
     ? () => store.adapter.listUsers()
-    : (store.auth?.canWrite && store.adapter?.client?.rpc)
-      ? async () => { const { data, error } = await store.adapter.client.rpc('wb_assignable_users'); if (error) throw error; return data; }
+    /* v6.74: ومديرو المشاريع أيضاً، عبر مصدر واحد store.assignableUsers (wb_assignable_users) */
+    : (typeof store.assignableUsers === 'function' && (!store.auth || store.auth.canWrite || (store.itemMembers || []).some(r => r.role === 'pm' && r.user_id === String(store.myUserId))))
+      ? () => store.assignableUsers()
       : null;
   if (!usersLoaded && loader) {
     usersLoaded = true;

@@ -94,6 +94,37 @@ export async function openAccessModal({ store, auth }) {
     </li>`;
   }
 
+  /* v6.74: مدير المشروع (PM) على أعمال بعينها — يُحفظ فوراً (إضافة وسحب)، والفرض في القاعدة */
+  const allWorks = () => ['products', 'initiatives', 'projects'].flatMap(tb => (store.full?.[tb] || [])
+    .filter(r => store.life.isLive(tb, r)).map(r => ({ id: String(r.id), name: r.name || String(r.id) })))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  function pmHtml(uid) {
+    const mine = store.itemMembers.filter(r => r.user_id === String(uid) && r.role === 'pm').map(r => r.item_id);
+    const works = allWorks();
+    const nameOf = (id) => works.find(w => w.id === id)?.name || id;
+    return `<fieldset class="acc-fs acc-pm" data-pm-user="${attr(uid)}">
+      <legend>مدير المشروع (PM) <span class="acc-legend-hint">يعدّل هذه الأعمال وحدها ولو كان دوره «مساهم»</span></legend>
+      ${mine.length ? `<ul>${mine.map(id => `<li><span class="acc-chip">${esc(nameOf(id))}
+        <button type="button" class="btn-icon sm" data-pm-del="${attr(id)}" aria-label="سحب إدارة ${attr(nameOf(id))}">✕</button></span></li>`).join('')}</ul>`
+        : '<p class="acc-legend-hint">لا يدير عملاً بعد.</p>'}
+      <div class="acc-pm-add">
+        <select data-pm-pick aria-label="اختر عملاً"><option value="">اختر عملاً…</option>
+          ${works.filter(w => !mine.includes(w.id)).map(w => `<option value="${attr(w.id)}">${esc(w.name)}</option>`).join('')}</select>
+        <button type="button" class="btn sm" data-pm-add>＋ منح إدارة العمل</button>
+      </div>
+    </fieldset>`;
+  }
+  async function pmAct(uid, itemId, role, email) {
+    try {
+      await store.setItemMember(itemId, uid, role);
+      const nm = allWorks().find(w => w.id === String(itemId))?.name || itemId;
+      await store.logAudit({ action: 'access_change', entity_type: 'user', entity_id: uid,
+        summary_ar: role ? `منح ${email} إدارة «${nm}» (PM)` : `سحب إدارة «${nm}» من ${email}` });
+      toastSuccess(role ? 'مُنح إدارة العمل' : 'سُحبت إدارة العمل');
+    } catch (e) { toastError('تعذّر الحفظ: ' + e.message); }
+    draw();
+  }
+
   function editorHtml(p) {
     const d = st.draft;
     const isInvite = !p || p.kind === 'invite';
@@ -155,7 +186,8 @@ export async function openAccessModal({ store, auth }) {
         <legend>${esc(FINANCE.label)}</legend>
         <label class="acc-check"><input type="checkbox" data-finance ${d.finance ? 'checked' : ''}> ${esc(FINANCE.label)} (Finance)</label>
         <span class="acc-legend-hint">${esc(FINANCE.hint)}؛ وغيره يرى النسب فقط</span>
-      </fieldset>` : '';
+      </fieldset>
+      ${p?.kind === 'user' && p.role !== 'pending' && typeof store.setItemMember === 'function' ? pmHtml(p.user.user_id) : ''}` : '';
 
     const preview = accessSummary({ role: d.role, rows: grantsFromChoice(d.choice, councilIds, d.role, grantOpts(d)),
       views: d.views, allCouncils: d.allCouncils, finance: d.finance && d.role !== 'owner' }, councils, orgs);
@@ -251,6 +283,16 @@ export async function openAccessModal({ store, auth }) {
     ed.querySelectorAll('[data-page]').forEach(c => c.addEventListener('change', () => {
       st.draft.views = [...ed.querySelectorAll('[data-page]:checked')].map(x => x.dataset.page); draw();
     }));
+    const pmBox = ed.querySelector('[data-pm-user]');
+    if (pmBox) {
+      const uid = pmBox.dataset.pmUser;
+      const email = st.users.find(u => String(u.user_id) === uid)?.email || '';
+      pmBox.querySelector('[data-pm-add]')?.addEventListener('click', () => {
+        const v = pmBox.querySelector('[data-pm-pick]').value;
+        if (v) pmAct(uid, v, 'pm', email);
+      });
+      pmBox.querySelectorAll('[data-pm-del]').forEach(b => b.addEventListener('click', () => pmAct(uid, b.dataset.pmDel, null, email)));
+    }
     ed.querySelector('[data-finance]')?.addEventListener('change', (e) => { st.draft.finance = e.target.checked; draw(); });
     ed.querySelector('[data-send]')?.addEventListener('change', (e) => { st.draft.send = e.target.checked; });
     ed.querySelector('[data-cancel]').addEventListener('click', () => { st.editing = null; draw(); });

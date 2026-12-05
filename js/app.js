@@ -30,6 +30,7 @@ import { renderCouncils } from './views/councils.js';
 import { renderOrbit } from './views/orbit.js';
 import { renderTasks } from './views/tasks.js';
 import { renderToday } from './views/today.js';
+import { renderMyWorks } from './views/my-works.js';   /* v6.74 */
 import { renderRisks } from './views/risks.js';   /* v6.74 (WP12a) */
 import { renderBrands } from './views/brands.js';
 import { renderMatrix } from './views/matrix.js';
@@ -41,7 +42,7 @@ import { exportBackup, importBackup, pinBaseline, registerOpeners } from './comp
 import * as todayModel from './today-model.js';
 import { initCommandPalette, setPaletteAccess, rememberVisit, openManage } from './components/command-palette.js';
 import { resolvePendingPlans, setPlannerSSO } from './components/planner-view.js';
-import { renderAuditList } from './views/portfolios.js';
+import { renderAuditPanel } from './components/audit-panel.js';   /* v6.77 */
 import { AuthManager, ROLE_LABELS, readAuthLink } from './auth.js';
 import { renderLogin, renderPending, renderSetPassword } from './views/login.js';
 import { openAccessModal } from './components/access-modal.js';
@@ -190,7 +191,8 @@ class Router {
     const adminOk = view !== 'admin' || !auth || auth.canWrite || auth.canPropose || auth.canSee('tree') || auth.canSee('portfolios');
     if (auth && ((VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view]))
         || !adminOk
-        || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')))) {
+        || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')
+            && !(['item', 'project'].includes(view) && store.isPmOf?.(params.id))))) {   /* v6.74: مدير العمل يفتح عمله */
       const fallback = auth.firstAllowedView();
       toastInfo('هذه الصفحة غير متاحة لحسابك');
       this.navigate(fallback);
@@ -212,6 +214,9 @@ class Router {
     switch (view) {
       case 'today':                                   /* v6.17 */
         renderToday(this.appRoot, store, this);
+        break;
+      case 'mine':                                    /* v6.74: «مشاريعي» */
+        renderMyWorks(this.appRoot, store, this);
         break;
       case 'councils':
         renderCouncils(this.appRoot, store, this);
@@ -659,8 +664,8 @@ async function refreshPendingBadge() {
 function openAuditModal() {
   ensureAuditModal();
   const m = document.getElementById('audit-modal');
-  const list = m.querySelector('#audit-modal-list');
-  renderAuditList(list, store.state.audit_log || []);
+  /* v6.77: السجل الموثوق (wb_audit) أولاً، وملخصات الواجهة (wb_audit_log) في تبويب موسوم */
+  renderAuditPanel(m.querySelector('#audit-modal-list'), { adapter: store.adapter, localLog: store.state.audit_log || [], isOwner: !auth || !!auth.isOwner });
   m.dataset.open = 'true';
   document.getElementById('audit-backdrop').dataset.open = 'true';
 }
@@ -674,7 +679,7 @@ function ensureAuditModal() {
   m.className = 'modal audit-modal'; m.id = 'audit-modal';
   m.innerHTML = `
     <div class="modal-head"><h3>📜 سجل التغييرات</h3></div>
-    <div class="modal-body"><div class="changes-list" id="audit-modal-list"></div></div>
+    <div class="modal-body"><div id="audit-modal-list"></div></div>
     <div class="modal-foot"><button class="btn" id="audit-close">إغلاق</button></div>`;
   document.body.appendChild(m);
   m.querySelector('#audit-close').addEventListener('click', closeAuditModal);
