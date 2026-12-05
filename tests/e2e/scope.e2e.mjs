@@ -64,6 +64,7 @@ const FIXTURE = {
     { id: 'i_m1', name: 'مبادرة التأسيس', entity_type: 'مبادرة', parent_id: 'c_f', parent_item_id: 'pr_f', is_active: true },
     { id: 'i_b1', name: 'مبادرة بصيرة', entity_type: 'مبادرة', parent_id: 'c_b', parent_item_id: 'pr_b', is_active: true, orbit_decision: 'اعتماد النطاق' },
     { id: 'i_r1', name: 'مبادرة رواد', entity_type: 'مبادرة', parent_id: 'c_r', parent_item_id: 'pr_r', is_active: true, orbit_decision: 'تعيين المسؤول' }],
+  tasks: [{ id: 'tk_1', text: 'متابعة مشروع بصيرة', done: false, due_date: day(1), created_at: new Date().toISOString() }],   /* يفعّل «مهامي» لفحص فلاترها في الرابط */
   project_phases: [...LATE('p_m1'), ...SOON('p_m2'), ...LATE('p_m3'), ...LATE('p_b1'), ...FAR('p_b2'), ...LATE('p_r1')]
 };
 /* المتوقع، من البيانات نفسها */
@@ -293,6 +294,57 @@ async function s6(page) {
   check(/مجلس بصيرة/.test(bc), 'مسار الموقع يذكر المجلس «مجلس بصيرة»', short(bc));
 }
 
+/* ─── ٧) فلاتر الصفحات في الرابط: رابط عميق، والرجوع/التقدّم، وترحيل حالة الجلسة القديمة مرة واحدة ─── */
+const FLT_PAGES = [
+  { key: 'councils', hash: '#councils' },
+  { key: 'tasks', hash: '#tasks' },
+  { key: 'portfolio-home', hash: '#portfolio?pf=pf_growth' },
+  { key: 'orbit', hash: '#orbit' }
+];
+async function searchValue(page) {
+  /* على الجوال قد يكون شريط المدار مطوياً: القيمة تُقرأ وإن لم يظهر */
+  return page.waitForSelector('.fp input[data-q]', { state: 'attached', timeout: 5000 }).then(() => page.locator('.fp input[data-q]').first().inputValue(), () => null);
+}
+async function s7(page) {
+  console.log(`${TAG} ٧) فلاتر الصفحات في الرابط`);
+  for (const pg of FLT_PAGES) {
+    const sep = pg.hash.includes('?') ? '&' : '?';
+    const q = 'بصيرة';
+    /* رابط عميق */
+    await gotoHash(page, `${pg.hash}${sep}fq=${encodeURIComponent(q)}`);
+    await page.waitForTimeout(300);
+    check(await searchValue(page) === q, `${pg.key}: الرابط العميق يملأ البحث`, String(await searchValue(page)));
+    /* التنقل بعيداً ثم الرجوع والتقدّم */
+    await gotoHash(page, '#board');
+    await page.waitForTimeout(300);
+    await page.goBack();
+    await page.waitForFunction(() => location.hash.includes('fq='), null, { timeout: 4000 }).catch(() => {});
+    await page.waitForTimeout(300);
+    check(await searchValue(page) === q && (await hashOf(page)).includes('fq=' + q), `${pg.key}: الرجوع يستعيد الفلتر من الرابط`, await hashOf(page));
+    await page.goForward();
+    await page.waitForFunction(() => location.hash.startsWith('#board'), null, { timeout: 4000 }).catch(() => {});
+    check((await hashOf(page)).startsWith('#board'), `${pg.key}: التقدّم يعود إلى اللوحة`, await hashOf(page));
+    /* تعديل الفلتر في الصفحة يُكتب في الرابط */
+    await gotoHash(page, pg.hash);
+    await page.waitForTimeout(300);
+    check(await searchValue(page) === '', `${pg.key}: رابط بلا فلتر = بلا فلتر`, String(await searchValue(page)));
+    const inp = page.locator('.fp input[data-q]').first();
+    if (!(await inp.isVisible()) && await page.locator('#ob-ftoggle').count()) await page.locator('#ob-ftoggle').click();
+    await inp.fill('رواد');
+    await page.waitForFunction(() => decodeURIComponent(location.hash).includes('fq=رواد'), null, { timeout: 4000 }).catch(() => {});
+    check((await hashOf(page)).includes('fq=رواد'), `${pg.key}: الكتابة في البحث تُحفظ في الرابط`, await hashOf(page));
+    /* ترحيل الحالة القديمة: تُطبَّق مرة ثم تُمسح */
+    await gotoHash(page, '#board');
+    await page.evaluate(k => sessionStorage.setItem('flt_' + k, JSON.stringify({ q: 'قديم', sets: {}, flags: {} })), pg.key);
+    await gotoHash(page, pg.hash);
+    await page.waitForTimeout(400);
+    const left = await page.evaluate(k => sessionStorage.getItem('flt_' + k), pg.key);
+    check(await searchValue(page) === 'قديم' && (await hashOf(page)).includes('fq=قديم') && left === null,
+      `${pg.key}: الحالة القديمة تُرحَّل إلى الرابط مرة ثم تُمسح`, `${await hashOf(page)} · ${left}`);
+  }
+  await gotoHash(page, '#board');
+}
+
 /* ─── التشغيل ──────────────────────────────────────────────── */
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
@@ -315,7 +367,7 @@ try {
     await page.goto(`${base}/index.html#board`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
-    for (const s of [s1, s2, s3, s4, s5, s6]) {
+    for (const s of [s1, s2, s3, s4, s5, s6, s7]) {
       try { await s(page); } catch (e) { fail(`${s.name}: استثناء ${short(e.message, 300)}`); await closeSwitcher(page).catch(() => {}); }
     }
     if (errs.length) fail(`أخطاء JavaScript: ${short(errs.join(' | '), 400)}`);
