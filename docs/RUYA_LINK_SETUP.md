@@ -12,6 +12,8 @@
 
 ## 1. الترتيب
 
+ترتيب النشر بين المستودعين (Cross-repo deploy order) مفصّل في `docs/LAUNCH.md` §4، ومختصره هنا.
+
 1. في «رؤية»: يطبّق المالك كتلة SQL الخاصة بها (`gov_org_id` و`gov_item_id` و`ext_feed_nonces` والدالتان)، وتُنشر `finance-feed` في بناء Lovable التالي.
 2. في الحوكمة: شغّل `v6_72_ruya_link.sql` في محرر SQL (بعد v6_70 وv6_71). آخر سطر يعيد صفاً واحداً `ruya_link_ok = true`. الترحيل متكرر بأمان.
 3. السر في المشروعين (الخطوة 2 أدناه).
@@ -24,22 +26,36 @@
 
 ## 2. السر `RUYA_FEED_SECRET` (في المشروعين، القيمة نفسها)
 
-ولّد سراً عشوائياً (32 بايتاً على الأقل):
+### نظافة السر (Secret hygiene)
 
-```bash
-openssl rand -hex 32
-```
+السرّان في هذا الربط: `RUYA_FEED_SECRET` (توقيع HMAC بين المشروعين) و`ruya_sync_secret` في الـvault (يحرس استدعاء المؤقت لـ`ruya-sync`). القواعد نفسها للاثنين:
 
-- الحوكمة (`urdgaplsjirwqovpncbn`): Edge Functions ← Secrets ← `RUYA_FEED_SECRET`. واختيارياً `RUYA_FEED_URL` (الافتراضي `https://krhvqowmhthokqvmnvxj.supabase.co/functions/v1/finance-feed`).
-- «رؤية» (`krhvqowmhthokqvmnvxj`، Lovable Cloud): أضف السر `RUYA_FEED_SECRET` بالقيمة نفسها من إعدادات الأسرار في Lovable.
-
-لا يُلصق السر في محادثة ولا في ملف في المستودع. عند تغييره: غيّره في المشروعين معاً، وإلا ردّت «رؤية» بـ `bad_signature` وظهر ذلك في «حال المزامنة».
+1. **الطول والعشوائية:** 32 بايتاً عشوائياً على الأقل من مولّد تشفيري، لا عبارة ولا كلمة مرور مألوفة. `ruya-sync` يرفض سراً أقل من 32 حرفاً (`supabase/functions/ruya-sync/index.ts`)، وهذا حد أدنى لا يكفي وحده؛ لذا 32 بايتاً عشوائياً (64 حرفاً ست عشرياً)، و`launch_check.sql` (البند 53) يفحص طول سر الـvault دون أن يعرضه.
+   ```bash
+   openssl rand -hex 32   # 64 حرفاً ست عشرياً = 32 بايتاً
+   ```
+   ولّده في طرفيتك المحلية، والصقه مباشرة في خانة السر، ثم أغلق الطرفية أو امسح سجلها.
+2. **لا يظهر في أي مستند:** لا في المستودع، ولا في طلب دمج، ولا في تذكرة، ولا في محادثة (ومنها محادثة Claude)، ولا في لقطة شاشة. الأمثلة هنا تستعمل `<...>` فقط.
+3. **مكان الحفظ يُوثَّق (لا القيمة):** سجّل في سجل الإطلاق (`docs/LAUNCH.md` §4) أين وُضع كل سر ومتى ومن وضعه:
+   - الحوكمة (`urdgaplsjirwqovpncbn`): Edge Functions ← Secrets ← `RUYA_FEED_SECRET`.
+   - «رؤية» (`krhvqowmhthokqvmnvxj`، Lovable Cloud): إعدادات الأسرار ← `RUYA_FEED_SECRET` بالقيمة نفسها.
+   - الحوكمة: Vault ← `ruya_sync_secret` (سر مستقل غير سر التوقيع).
+   - نسخة احتياطية واحدة فقط، في مدير كلمات المرور الخاص بالمالك (إن وُجد)، باسم يدل على المشروعين.
+4. **خطة التسرّب (Leak plan):** إن ظهر السر في أي مكان من البند 2 أو شُكّ في ذلك:
+   1. ولّد سراً جديداً فوراً (الخطوة 1).
+   2. `RUYA_FEED_SECRET`: ضعه في «رؤية» أولاً ثم في الحوكمة في الجلسة نفسها؛ بين الخطوتين ترد «رؤية» بـ`bad_signature` ويظهر ذلك في «حال المزامنة»، وهذا متوقع ولا يمس البيانات.
+   3. `ruya_sync_secret`: `SELECT vault.update_secret((SELECT id FROM vault.secrets WHERE name = 'ruya_sync_secret'), '<الجديد>');` (المؤقت يقرؤه من الـvault فلا تُعاد الجدولة).
+   4. احذف النص المتسرّب من مصدره (تعديل الرسالة، أو إعادة كتابة التاريخ إن كان في git مع إبلاغ من سحب الفرع).
+   5. راجع `wb_ruya_sync_log` وسجل `finance-feed` في «رؤية» منذ وقت التسرّب بحثاً عن طلبات غير متوقعة؛ السر يتيح قراءة الأرقام المالية فقط ولا يكتب شيئاً.
+   6. سجّل الحادثة وتاريخ التدوير في `docs/LAUNCH.md` §4.
+5. **التدوير الدوري:** مرة كل ستة أشهر على الأقل، وعند مغادرة أي شخص اطّلع على مكان الحفظ، بالخطوات 4.2 و4.3 نفسها.
 
 ## 3. المؤقت كل 15 دقيقة
 
 فعّل `pg_cron` و`pg_net` من Database ← Extensions، ثم في محرر SQL للحوكمة (سر المؤقت غير سر التوقيع):
 
 ```sql
+-- القيمة من openssl rand -hex 32 (انظر «نظافة السر»)؛ لا تحفظ هذا الاستعلام بقيمته في Saved queries
 SELECT vault.create_secret('<سر عشوائي للمؤقت>', 'ruya_sync_secret');
 
 SELECT cron.unschedule('wb-ruya-sync') WHERE EXISTS (SELECT 1 FROM cron.job WHERE jobname = 'wb-ruya-sync');
@@ -76,6 +92,8 @@ $job$);
 «تقرير الفروقات» في صفحة الربط يقارن اليدوي القديم (`wb_item_finance`: الموازنة والصرف) بأرقام «رؤية» (`bac` و`counted_expenses`)، ويظلل الفرق فوق 5٪، ويُصدَّر CSV. العرض `wb_fin_parallel` (security_invoker) يعيد الشيء نفسه للمالك ومعه «المالية». بعد أسبوعين يقرر المالك إسقاط الأرقام اليدوية.
 
 ## 6. التحقق
+
+شغّل `supabase/launch_check.sql`: البنود 50 إلى 55 (v6.72، والإضافتان، وسر الـvault، والجدولة، وآخر مزامنة) يجب أن تكون ✓. ثم:
 
 ```sql
 SELECT * FROM public.wb_ruya_sync_log ORDER BY id DESC LIMIT 5;

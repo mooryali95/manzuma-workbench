@@ -1,5 +1,6 @@
 -- ═══════════════════════════════════════════════════════════════
--- v6.23 — فحص جاهزية الإطلاق (شامل لكل الترحيلات)
+-- v6.23 — فحص جاهزية الإطلاق (شامل لكل الترحيلات؛ وُسّع لـv6.70–v6.73 والجدولة والـvault)
+-- لا يعرض قيمة أي سر: يفحص وجوده وطوله فقط.
 -- قراءة فقط: لا يغيّر شيئاً. شغّله في Supabase SQL Editor.
 -- كل سطر ✓ أو ✗ ومعه ما يلزم إن كان ✗.
 -- القسم «أساس» ترحيلات قديمة طُبّقت من لوحة Supabase وليس لها ملف هنا؛
@@ -172,6 +173,72 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
   (37, 'v6.48', 'المحذوفات: الاستعادة خلال 30 أو 90 يوماً',
       pg_temp.c('wb_portfolios','deleted_at') AND pg_temp.c('wb_items','deleted_batch') AND pg_temp.t('wb_settings') AND pg_temp.f('wb_purge_trash'),
       'شغّل migrations/v6_48_trash.sql'),
+
+  (38, 'v6.70', 'المالية والمخاطر (صلاحية «المالية»)',
+      pg_temp.t('wb_item_finance') AND pg_temp.t('wb_risks') AND pg_temp.f('wb_has_finance')
+      AND pg_temp.f('wb_set_user_finance') AND pg_temp.p('wb_item_finance','wb_fin_sel'),
+      'شغّل migrations/v6_70_finance_risk.sql'),
+  (39, 'v6.71', 'الكيانات (wb_orgs) ووصولها وربطها بالمجالس والبراندات',
+      pg_temp.t('wb_orgs') AND pg_temp.t('wb_org_access') AND pg_temp.t('wb_council_kinds') AND pg_temp.t('wb_portfolio_kinds')
+      AND pg_temp.c('wb_orgs','ruya_company_id') AND pg_temp.c('wb_councils','org_id') AND pg_temp.c('wb_brands','org_id')
+      AND pg_temp.f('wb_can_see_org') AND pg_temp.f('wb_council_org') AND pg_temp.p('wb_orgs','wb_orgs_sel'),
+      'شغّل migrations/v6_71_orgs.sql (بعد v6_70)'),
+  (50, 'v6.72', 'جداول الربط بـ«رؤية» وعرض التشغيل الموازي',
+      pg_temp.t('wb_finance_links') AND pg_temp.t('wb_fin_snapshot') AND pg_temp.t('wb_fin_history')
+      AND pg_temp.t('wb_ruya_sync_log') AND pg_temp.t('wb_fin_parallel')
+      AND pg_temp.f('wb_finance_link_set') AND pg_temp.f('wb_ruya_sync_secret'),
+      'شغّل migrations/v6_72_ruya_link.sql (بعد v6_70 وv6_71)'),
+  (51, 'v6.72', 'أرقام «رؤية» لمن يملك «المالية» فقط (RLS)',
+      pg_temp.p('wb_fin_snapshot','wb_fin_snapshot_read') AND pg_temp.p('wb_fin_history','wb_fin_history_read')
+      AND pg_temp.p('wb_ruya_sync_log','wb_ruya_sync_log_read')
+      AND coalesce((SELECT pg_get_expr(polqual, polrelid) LIKE '%wb_has_finance%' FROM pg_policy
+                    WHERE polname = 'wb_fin_snapshot_read' AND polrelid = to_regclass('public.wb_fin_snapshot')), false)
+      AND (to_regprocedure('public.wb_ruya_sync_secret()') IS NULL
+           OR NOT has_function_privilege('authenticated', 'public.wb_ruya_sync_secret()', 'EXECUTE')),
+      'أعد تشغيل migrations/v6_72_ruya_link.sql'),
+  (52, 'رؤية', 'الإضافتان pg_cron وpg_net مفعّلتان',
+      EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_cron')
+      AND EXISTS (SELECT 1 FROM pg_extension WHERE extname = 'pg_net'),
+      'Database › Extensions: فعّل pg_cron وpg_net (docs/RUYA_LINK_SETUP.md §3)'),
+  (53, 'رؤية', 'سر المؤقت ruya_sync_secret في الـvault (32 حرفاً على الأقل)',
+      to_regclass('vault.decrypted_secrets') IS NOT NULL
+      AND coalesce((xpath('/row/ok/text()', query_to_xml(
+        'SELECT count(*) = 1 AND min(length(decrypted_secret)) >= 32 AS ok FROM vault.decrypted_secrets WHERE name = ''ruya_sync_secret''', false, true, '')))[1]::text = 'true', false),
+      'SELECT vault.create_secret(<سر عشوائي>, ''ruya_sync_secret'') — القيمة لا تُكتب في المستودع (docs/RUYA_LINK_SETUP.md §2)'),
+  (54, 'رؤية', 'جدولة wb-ruya-sync مفعّلة وتستدعي ruya-sync بسر الـvault',
+      to_regclass('cron.job') IS NOT NULL
+      AND coalesce((xpath('/row/ok/text()', query_to_xml(
+        'SELECT count(*) = 1 AS ok FROM cron.job WHERE jobname = ''wb-ruya-sync'' AND active AND command LIKE ''%ruya-sync%'' AND command LIKE ''%wb_ruya_sync_secret%''', false, true, '')))[1]::text = 'true', false),
+      'شغّل كتلة cron.schedule في docs/RUYA_LINK_SETUP.md §3'),
+  (55, 'رؤية', 'آخر مزامنة ناجحة خلال ساعة',
+      to_regclass('public.wb_ruya_sync_log') IS NOT NULL
+      AND coalesce((xpath('/row/ok/text()', query_to_xml(
+        'SELECT coalesce(max(at) > now() - interval ''1 hour'', false) AS ok FROM public.wb_ruya_sync_log WHERE ok', false, true, '')))[1]::text = 'true', false),
+      'راجع «حال المزامنة» وSELECT * FROM wb_ruya_sync_log ORDER BY id DESC LIMIT 5 (سر RUYA_FEED_SECRET في المشروعين؟)'),
+
+  -- ─── v6.73 (أسماء الملفات تُثبَّت عند الدمج) ───
+  (56, 'v6.73', 'روابط «رؤية» لمن يملك «المالية» فقط، والحالة وحدها عبر wb_finance_link_status',
+      coalesce((SELECT pg_get_expr(polqual, polrelid) LIKE '%wb_has_finance%' FROM pg_policy
+                WHERE polname = 'wb_finance_links_read' AND polrelid = to_regclass('public.wb_finance_links')), false)
+      AND CASE WHEN to_regprocedure('public.wb_finance_link_status()') IS NULL THEN false
+               ELSE NOT has_function_privilege('anon', 'public.wb_finance_link_status()', 'EXECUTE') END,
+      'شغّل migrations/v6_73_B_finance_links_policy.sql (بعد v6_72)'),
+  (57, 'v6.73', 'محفّز الحالة المرتبطة wb_fin_snapshot_linked، وسجل «رؤية» للمالك ومن يملك «المالية»',
+      pg_temp.tg('wb_fin_snapshot','wb_fin_snapshot_linked')
+      AND coalesce((SELECT pg_get_expr(polqual, polrelid) LIKE '%wb_is_admin%' FROM pg_policy
+                    WHERE polname = 'wb_fin_history_read' AND polrelid = to_regclass('public.wb_fin_history')), false),
+      'شغّل migrations/v6_73_a_ruya_live.sql (بعد v6_72)'),
+  (58, 'v6.73', 'الفحص المسبق wb_ruya_preflight لمفتاح الخدمة وحده',
+      CASE WHEN to_regprocedure('public.wb_ruya_preflight()') IS NULL THEN false
+           ELSE has_function_privilege('service_role', 'public.wb_ruya_preflight()', 'EXECUTE')
+                AND NOT has_function_privilege('anon', 'public.wb_ruya_preflight()', 'EXECUTE')
+                AND NOT has_function_privilege('authenticated', 'public.wb_ruya_preflight()', 'EXECUTE') END,
+      'شغّل migrations/v6_73_a_ruya_live.sql'),
+  (59, 'v6.73', 'تقليم التدقيق wb_audit_prune يُبقي أثر القرارات',
+      CASE WHEN to_regprocedure('public.wb_audit_prune(int)') IS NULL THEN false
+           ELSE pg_temp.fsrc('wb_audit_prune', 'wb_decisions')
+                AND NOT has_function_privilege('anon', 'public.wb_audit_prune(int)', 'EXECUTE') END,
+      'شغّل migrations/v6_73_B_prune_keep_decisions.sql'),
 
   -- ─── إعدادات الإطلاق ───
   (40, 'إطلاق', 'RLS مفعّل على كل جداول الورشة',
