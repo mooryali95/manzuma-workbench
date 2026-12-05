@@ -24,6 +24,7 @@ const WORK_TABLES_RUYA = ['products', 'initiatives', 'projects'];
 import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
 import { count } from './ar.js';
+import * as pm from './pm-model.js';
 import { lifeOf, ownStatus, statusPatch, restoredStatus, STATUS_LABEL } from './lifecycle-model.js';
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
@@ -123,6 +124,36 @@ export class Store {
   get canWrite() {
     if (!this.auth) return true;
     return this.auth.canWriteIn ? this.auth.canWriteIn(this.councilId) : this.auth.canWrite;
+  }
+
+  /* ─── v6.74: مدير المشروع على مستوى العمل ─── */
+  get myUserId() { return this.auth?.user?.id ?? (this.auth ? null : pm.LOCAL_USER); }
+  get itemMembers() { return this._itemMembers || []; }
+  isPmOf(itemId) { return pm.isPmOf(this.itemMembers, this.myUserId, itemId); }
+  canEditItem(itemId) { return pm.canEditItem({ canWrite: this.canWrite, isProposer: this.isProposer, rows: this.itemMembers, userId: this.myUserId }, itemId); }
+  myWorks() {
+    const f = this.full || {};
+    const items = ['products', 'initiatives', 'projects'].flatMap(tb => (f[tb] || []).map(r => ({ ...r, _tb: tb })));
+    return pm.myWorks(items, this.itemMembers, this.myUserId, { isLive: (r) => this.life.isLive(r._tb, r) });
+  }
+  async loadItemMembers() {
+    if (typeof this.adapter?.listItemMembers !== 'function') { this._itemMembers = []; return []; }
+    try { this._itemMembers = pm.normMembers(await this.adapter.listItemMembers()); }
+    catch (e) { console.warn('item members skipped:', e?.message); this._itemMembers = []; }
+    return this._itemMembers;
+  }
+  async setItemMember(itemId, userId, role) {
+    if (!(this.auth ? this.auth.isOwner || this.canWrite : true)) throw new Error('منح مدير المشروع للمالك أو لمن يكتب في المجلس');
+    if (role != null && !pm.isItemRole(role)) throw new Error('دور غير معروف');
+    await this.adapter.setItemMember(String(itemId), String(userId), role || null);
+    const rest = this.itemMembers.filter(r => !(r.item_id === String(itemId) && r.user_id === String(userId)));
+    this._itemMembers = role ? [...rest, { item_id: String(itemId), user_id: String(userId), role }] : rest;
+    this.emit();
+    return true;
+  }
+  async assignableUsers() {
+    if (typeof this.adapter?.assignableUsers !== 'function') return [];
+    try { return (await this.adapter.assignableUsers()) || []; } catch { return []; }
   }
 
   assertWrite() {
@@ -335,6 +366,7 @@ export class Store {
     try { this.councilId = localStorage.getItem(COUNCIL_KEY) || DEFAULT_COUNCIL; } catch {}
     if (!this.councils.some(c => c.id === this.councilId)) this.councilId = this.councils[0]?.id || DEFAULT_COUNCIL;
     this._project();
+    await this.loadItemMembers();   /* v6.74 */
     this.loadPlans();   /* v6.2: ملخصات خطط المخطِّط (غير حاجب) */
     /* Hydrate latest baseline snapshot so diffFromBaseline() works
        immediately (loadAll intentionally excludes the heavy JSONB). */
@@ -354,6 +386,7 @@ export class Store {
     const raw = await this.adapter.loadAll();
     this.full = migrate(raw);
     this._reapply();   /* ما في الطابور يبقى ظاهراً بعد إعادة القراءة */
+    await this.loadItemMembers();   /* v6.74 */
     this.emit();
     return this.state;
   }
@@ -1201,8 +1234,11 @@ export class Store {
   }
 
   async actUpdate(table, id, patch, summary) {
-    if (await this._maybePropose('update', table, id, patch, summary)) return null;
-    this.assertWrite();
+    /* v6.74: مدير العمل يعدّل حقول عمله مباشرة (لا مقترح)، بلا الحقول البنيوية */
+    const asPm = ['products', 'initiatives', 'projects'].includes(table) && !this.canWrite && this.isPmOf(id);
+    if (asPm && pm.pmPatchBlocked(patch, ['products', 'initiatives', 'projects'].flatMap(t => this.full?.[t] || []).find(r => String(r.id) === String(id))).length) throw new Error('مدير المشروع يعدّل حقول العمل فقط؛ النقل والأرشفة لمن يكتب في المجلس');
+    if (!asPm && await this._maybePropose('update', table, id, patch, summary)) return null;
+    if (!asPm) this.assertWrite();
     this.markLocalWrite();
     const before = table === 'products' ? (this.full.products || []).find(r => String(r.id) === String(id)) : null;
     const row = await this.adapter.update(table, id, patch);

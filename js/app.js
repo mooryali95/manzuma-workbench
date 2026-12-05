@@ -30,6 +30,7 @@ import { renderCouncils } from './views/councils.js';
 import { renderOrbit } from './views/orbit.js';
 import { renderTasks } from './views/tasks.js';
 import { renderToday } from './views/today.js';
+import { renderMyWorks } from './views/my-works.js';   /* v6.74 */
 import { renderRisks } from './views/risks.js';   /* v6.74 (WP12a) */
 import { renderBrands } from './views/brands.js';
 import { renderMatrix } from './views/matrix.js';
@@ -190,7 +191,8 @@ class Router {
     const adminOk = view !== 'admin' || !auth || auth.canWrite || auth.canPropose || auth.canSee('tree') || auth.canSee('portfolios');
     if (auth && ((VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view]))
         || !adminOk
-        || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')))) {
+        || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')
+            && !(['item', 'project'].includes(view) && store.isPmOf?.(params.id))))) {   /* v6.74: مدير العمل يفتح عمله */
       const fallback = auth.firstAllowedView();
       toastInfo('هذه الصفحة غير متاحة لحسابك');
       this.navigate(fallback);
@@ -212,6 +214,9 @@ class Router {
     switch (view) {
       case 'today':                                   /* v6.17 */
         renderToday(this.appRoot, store, this);
+        break;
+      case 'mine':                                    /* v6.74: «مشاريعي» */
+        renderMyWorks(this.appRoot, store, this);
         break;
       case 'councils':
         renderCouncils(this.appRoot, store, this);

@@ -17,6 +17,7 @@ import {
   PERIODS, periodOf, periodRange, overlaps, fitRange, GROUP_BY, SORT_BY, groupOf, sortOf
 } from '../task-timeline-model.js';
 import { LEVEL, taskKey, pathOf, nodeLabel, todayISO, PRIORITY, RECUR } from '../tasks-model.js';
+import { ensureOwnersList } from '../components/decisions-ui.js';
 import { wireTimelineDrag } from '../components/timeline-drag.js';
 import { openLinkPicker } from '../components/link-picker.js';
 import { TOUCH } from '../components/drag-drop.js';
@@ -479,6 +480,7 @@ function openCard(store, t, anchor, { hasStart, refresh, commit, complete, relin
       ${hasStart ? `<label>البداية<input type="date" data-k="start" value="${attr(s.start)}"></label>` : ''}
       <label>الموعد<input type="date" data-k="end" value="${attr(s.end)}"></label>
     </div>
+    <label class="tl-card-owner">المسؤول<input data-k="assignee" list="dc-owners" maxlength="80" value="${attr(t.assignee || '')}" placeholder="اختر من القائمة"></label>
     <p class="tl-card-meta">${s.days > 1 ? nights(s.days) : 'يوم واحد'}${P ? ` · ${PRIORITY[Number(t.priority) || 2]}` : ''}${t.recur ? ` · ↻ ${RECUR[t.recur]}` : ''}</p>
     <footer>
       <button class="btn sm primary" data-done>✓ تمّت</button>
@@ -506,6 +508,14 @@ function openCard(store, t, anchor, { hasStart, refresh, commit, complete, relin
     commit(String(t.id), next);
   }));
   el.querySelector('[data-relink]')?.addEventListener('click', () => { close(); relink(t); });
+  /* v6.74: المسؤول من قائمة المستخدمين (wb_assignable_users) والأفراد؛ النص القديم يبقى للعرض */
+  ensureOwnersList(store);
+  el.querySelector('[data-k=assignee]')?.addEventListener('change', async (e) => {
+    const v = e.target.value.trim() || null;
+    if (v === (t.assignee || null)) return;
+    try { await store.taskUpdate(t.id, { assignee: v }); t.assignee = v; refresh(); }
+    catch (err) { toastFail('تحديث المسؤول', err); }
+  });
   el.querySelector('[data-done]').addEventListener('click', async () => {
     close();
     try { await complete(t.id); refresh(); }
