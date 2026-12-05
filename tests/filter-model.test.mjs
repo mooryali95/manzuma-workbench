@@ -186,3 +186,10 @@ test('v6.24: تكليفات القرارات بشكل المهمة وتمرّ ب
   assert.deepEqual(a.filter(byQ).map(x => x.decisionId), ['d1']);
   assert.deepEqual(decisionTasks(null), []);
 });
+
+test('decodePageFilter ignores unsafe set keys (prototype pollution)', async () => {
+  const { decodePageFilter } = await import('../js/filter-model.js');
+  const f = decodePageFilter({ fs___proto__: 'x', 'fs_a.b': 'y', fs_due: 'today' });
+  assert.deepEqual(Object.keys(f.sets), ['due']);
+  assert.equal(Object.getPrototypeOf(f.sets), Object.prototype);
+});

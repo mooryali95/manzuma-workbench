@@ -124,6 +124,7 @@ export function sortCouncils(rows, by = 'risk') {
    fq = البحث، ff = المفاتيح (مفصولة بفواصل)، fs_<مجموعة> = اختيارات المجموعة.
    بادئات لا تتصادم مع النطاق (f_o, f_c, …) ولا مع q/pf/c/i.
    الكتابة replaceState: لا تُضاف خطوة تاريخ لكل نقرة، والرجوع إلى الصفحة يستعيد فلاترها. */
+const SET_KEY = /^(?!__)[A-Za-z0-9_-]+$/;   /* أسماء المجموعات فقط؛ يمنع __proto__ وما شابه */
 const P_Q = 'fq', P_F = 'ff', P_S = 'fs_';
 const escV = (v) => String(v).replace(/%/g, '%25').replace(/,/g, '%2C');
 const unescV = (v) => String(v).replace(/%2C/gi, ',').replace(/%25/g, '%');
@@ -140,7 +141,7 @@ export function encodePageFilter(f) {
   if (fl.length) out[P_F] = fl.map(escV).join(',');
   for (const k of Object.keys(f.sets || {}).sort()) {
     const v = f.sets[k];
-    if (Array.isArray(v) && v.length && /^[A-Za-z0-9_-]+$/.test(k)) out[P_S + k] = v.map(escV).join(',');
+    if (Array.isArray(v) && v.length && SET_KEY.test(k)) out[P_S + k] = v.map(escV).join(',');
   }
   return out;
 }
@@ -149,7 +150,7 @@ export function decodePageFilter(params = {}) {
   for (const [k, v] of Object.entries(params || {})) {
     if (k === P_Q) f.q = String(v || '');
     else if (k === P_F) for (const x of splitV(v)) f.flags[x] = true;
-    else if (k.startsWith(P_S) && k.length > P_S.length) { const vals = splitV(v); if (vals.length) f.sets[k.slice(P_S.length)] = vals; }
+    else if (k.startsWith(P_S) && SET_KEY.test(k.slice(P_S.length))) { const vals = splitV(v); if (vals.length) f.sets[k.slice(P_S.length)] = vals; }
   }
   return f;
 }
@@ -197,7 +198,7 @@ export function syncFilter(key, hash = hasLoc() ? location.hash : '') {
   let legacy = null;
   try {
     const raw = sessionStorage.getItem(LEGACY + key);
-    if (raw !== null) { sessionStorage.removeItem(LEGACY + key); const o = JSON.parse(raw); if (o && typeof o === 'object') legacy = o; }
+    if (raw !== null) { sessionStorage.removeItem(LEGACY + key); const o = JSON.parse(raw); if (o && typeof o === 'object') legacy = decodePageFilter(encodePageFilter(o));   /* تنقية الشكل القديم */ }
   } catch {}
   assign(cur, legacy || emptyFilter());
   if (legacy && activeCount(cur)) writeHash(key, cur);
