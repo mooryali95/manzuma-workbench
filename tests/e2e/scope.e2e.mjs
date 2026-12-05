@@ -4,6 +4,7 @@
  * عبر الصفحات، والعودة إلى الكل، وتطابق بيت المحفظة مع صفّها، والبحث عن مشروع من مجلس آخر.
  *   node tests/e2e/scope.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  * مثل tests/smoke/smoke.mjs: خادم ثابت، و config.js يُقدَّم بالوضع المحلي داخل الفحص فقط.
+ * (N6، X9): «مسح الفلاتر» يُبقي النطاق، والعروض المحفوظة: حفظ ثم إعادة تحميل ثم فتح (من القائمة وCtrl+K) بالرابط نفسه.
  * البيانات تحاكي بيانات المالك: مجالس مكررة وفارغة، ومجلسان (بصيرة، رواد) أعمالهما تحت مفاهيم بلا محفظة.
  */
 import { createServer } from 'node:http';
@@ -345,6 +346,80 @@ async function s7(page) {
   await gotoHash(page, '#board');
 }
 
+/* ─── ٨) N6 وX9: «مسح الفلاتر» يُبقي النطاق، و«حفظ كعرض» ثم إعادة التحميل ثم الفتح يعيد الرابط نفسه ─── */
+async function s8(page) {
+  console.log(`${TAG} ٨) العروض المحفوظة ومسح الفلاتر`);
+  const SRC = '#tree?mode=big&f_c=council_manzuma&f_k=project&q=منظومة';
+  await gotoHash(page, SRC);
+  await page.waitForSelector('.fp [data-g="__views"]', { timeout: 6000 });
+  const saved = await page.evaluate(() => location.hash);
+  /* مسح الفلاتر: يزيل النوع والبحث ويُبقي المجلس */
+  const clr = page.locator('.fp [data-clear]').first();
+  if (check(await clr.count(), 'زر «مسح الفلاتر» ظاهر')) {
+    await clr.click();
+    await page.waitForFunction(() => !/f_k=|[?&]q=/.test(location.hash), null, { timeout: 4000 }).catch(() => {});
+    const h = await hashOf(page);
+    check(/f_c=council_manzuma/.test(h) && !/f_k=/.test(h) && !/[?&]q=/.test(h), '«مسح الفلاتر» يُبقي المجلس ويمسح الباقي', h);
+  }
+  await gotoHash(page, SRC);
+  await page.waitForSelector('.fp [data-g="__views"]', { timeout: 6000 });
+  await page.locator('.fp [data-g="__views"]').first().click();
+  const name = page.locator('[data-pop="__views"]:not([hidden]) [data-vname]');
+  await name.fill('مشاريع منظومة');
+  await page.locator('[data-pop="__views"]:not([hidden]) [data-vsave] button[type=submit]').click();
+  await page.waitForTimeout(200);
+  const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('mi_saved_views') || '[]'));
+  check(stored.length === 1 && stored[0].hash === saved, 'حُفظ العرض بالرابط الحالي', JSON.stringify(stored));
+  check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'لا تمرير أفقي مع نافذة العروض');
+  await page.keyboard.press('Escape');
+  /* مخزَّن خبيث بجانبه: يُتجاهل */
+  await page.evaluate(() => {
+    const l = JSON.parse(localStorage.getItem('mi_saved_views'));
+    l.push({ id: 'evil1', name: 'خبيث', hash: 'javascript:alert(1)' }, { id: 'evil2', name: 'خارجي', hash: 'https://evil.example/#tree' });
+    localStorage.setItem('mi_saved_views', JSON.stringify(l));
+  });
+  /* إعادة التحميل على صفحة أخرى ثم الفتح من القائمة */
+  await gotoHash(page, '#tree?mode=big');
+  await page.reload();
+  await page.waitForSelector('.fp [data-g="__views"]', { timeout: 10000 });
+  await page.locator('.fp [data-g="__views"]').first().click();
+  await page.waitForTimeout(400);
+  const rows = await page.locator('[data-pop="__views"]:not([hidden]) .fp-vitem').allInnerTexts();
+  check(rows.length === 1 && /مشاريع منظومة/.test(rows[0]), 'القائمة تعرض العرض السليم فقط', rows.join(' | '));
+  await page.locator('[data-pop="__views"]:not([hidden]) [data-act="open"]').first().click();
+  await page.waitForFunction(x => location.hash === x, saved, { timeout: 4000 }).catch(() => {});
+  check(await page.evaluate(() => location.hash) === saved, 'الفتح من القائمة يعيد الرابط نفسه تماماً', await hashOf(page));
+  /* إعادة التسمية */
+  await page.locator('.fp [data-g="__views"]').first().click();
+  await page.locator('[data-pop="__views"]:not([hidden]) [data-act="ren"]').first().click();
+  await page.locator('[data-pop="__views"]:not([hidden]) [data-vren] input').fill('منظومة: المشاريع');
+  await page.locator('[data-pop="__views"]:not([hidden]) [data-vren] button').click();
+  await page.waitForTimeout(150);
+  const n2 = await page.evaluate(() => JSON.parse(localStorage.getItem('mi_saved_views'))[0]?.name);
+  check(n2 === 'منظومة: المشاريع', 'إعادة التسمية تُحفظ', String(n2));
+  await page.keyboard.press('Escape');
+  /* Ctrl+K: اسم العرض يفتحه بالرابط نفسه، ولا يظهر الخبيث */
+  await gotoHash(page, '#board');
+  await page.waitForSelector('.bd-page', { timeout: 6000 });
+  await page.keyboard.press('Control+k');
+  await page.waitForSelector('.cmdk-input', { state: 'visible', timeout: 3000 });
+  const listTxt = await page.locator('.cmdk-list').innerText();
+  check(/العروض المحفوظة/.test(listTxt) && /منظومة: المشاريع/.test(listTxt) && !/خبيث|خارجي/.test(listTxt), 'لوحة الأوامر تعرض العروض المحفوظة السليمة', short(listTxt));
+  await page.locator('.cmdk-input').fill('منظومة: المش');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(x => location.hash === x, saved, { timeout: 4000 }).catch(() => {});
+  check(await page.evaluate(() => location.hash) === saved, 'Ctrl+K ثم اسم العرض يفتحه بالرابط نفسه', await hashOf(page));
+  /* الحذف ثم التراجع */
+  await page.waitForSelector('.fp [data-g="__views"]', { timeout: 6000 });
+  await page.locator('.fp [data-g="__views"]').first().click();
+  await page.locator('[data-pop="__views"]:not([hidden]) [data-act="del"]').first().click();
+  await page.waitForTimeout(150);
+  check(await page.evaluate(() => JSON.parse(localStorage.getItem('mi_saved_views')).length) === 0, 'الحذف يزيل العرض');
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => localStorage.removeItem('mi_saved_views'));
+  await gotoHash(page, '#board');
+}
+
 /* ─── التشغيل ──────────────────────────────────────────────── */
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
@@ -367,7 +442,7 @@ try {
     await page.goto(`${base}/index.html#board`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
-    for (const s of [s1, s2, s3, s4, s5, s6, s7]) {
+    for (const s of [s1, s2, s3, s4, s5, s6, s7, s8]) {
       try { await s(page); } catch (e) { fail(`${s.name}: استثناء ${short(e.message, 300)}`); await closeSwitcher(page).catch(() => {}); }
     }
     if (errs.length) fail(`أخطاء JavaScript: ${short(errs.join(' | '), 400)}`);

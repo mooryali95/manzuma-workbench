@@ -155,6 +155,7 @@ const ASSETS = [
   '/js/roadmap-model.js',
   '/js/ruya-link.js',
   '/js/ruya-model.js',
+  '/js/saved-views-model.js',
   '/js/schema.js',
   '/js/scope-model.js',
   '/js/scope-sync.js',
