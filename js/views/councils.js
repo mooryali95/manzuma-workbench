@@ -109,7 +109,6 @@ export function renderCouncils(root, store, router) {
     return { c, st, h: health(st) };
   });
   const sum = (k) => rows.reduce((a, r) => a + r.st[k], 0);
-  const tracked = sum('tracked');
   /* v6.58: إنجاز الكل من الدالة نفسها على كل الأعمال (لا متوسط المتوسطات) */
   const rollAll = rollupProgress(rows.flatMap(r => r.st.all), storeCtx(store, today()));
   const avgAll = pctText(rollAll);

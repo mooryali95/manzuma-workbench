@@ -25,7 +25,7 @@ import {
 } from '../components/clickup-link.js';
 import { workFields, readWork } from '../components/work-fields.js';
 import { deleteConceptSafely, runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
-import { gearHtml, wireGears } from '../components/gear.js';
+import { wireGears } from '../components/gear.js';
 import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
 /* v6.61: «بيت المحفظة» */

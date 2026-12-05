@@ -9,6 +9,9 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { chromium } from 'playwright';
+import { GUIDES, NAV_KEYS } from '../../js/empty-guide-model.js';
+/* N5: مسار كل مفتاح تنقل حين لا يطابق اسمه */
+const EMPTY_ROUTE = { hub: 'board', admin: 'admin?tab=structure', tree: 'tree?mode=big' };
 
 const ROOT = normalize(join(import.meta.dirname, '..', '..'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -201,6 +204,43 @@ try {
     } catch (e) { bad.push(e.message); }
     if (bad.length) failures.push(`${tag}: ${bad.join(' · ')}`);
     console.log(`${bad.length ? '✗' : '✓'} ${tag}`);
+    await ctx.close();
+  }
+  /* N5: بيانات محلية فارغة ← كل صفحة في nav-model تعرض دليلها (جملة + أول فعل + زر)، بلا تمرير أفقي */
+  for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
+    await ctx.route(u => !u.href.startsWith(base), r => r.abort());
+    await ctx.addInitScript(() => {
+      if (!localStorage.getItem('manzuma_wb_v4')) localStorage.setItem('manzuma_wb_v4', '{}');
+      localStorage.setItem('mi_welcome_done', '1');
+    });
+    const page = await ctx.newPage();
+    let errs = [];
+    page.on('pageerror', e => errs.push(e.message));
+    await page.goto(`${base}/index.html#today`);
+    await page.waitForSelector('#app-root > *', { timeout: 15000 }).catch(() => {});
+    for (const key of NAV_KEYS) {
+      errs = [];
+      const tag = `[${vp.width}px] فارغة #${EMPTY_ROUTE[key] || key}`;
+      const bad = [];
+      await page.evaluate(h => { location.hash = h; }, EMPTY_ROUTE[key] || key);
+      await page.waitForTimeout(700);
+      const g = await page.evaluate(() => {
+        const el = document.querySelector('[data-empty-guide]');
+        return el ? { key: el.dataset.emptyGuide, text: el.innerText, btn: el.querySelectorAll('button, a.btn').length } : null;
+      });
+      if (!g) bad.push('الدليل غائب');
+      else {
+        if (g.key !== key) bad.push(`دليل «${g.key}» بدل «${key}»`);
+        if (!g.text.includes(GUIDES[key].text) || !g.text.includes(GUIDES[key].first)) bad.push('نص الدليل ناقص');
+        if (g.btn !== 1) bad.push('الزر غائب');
+      }
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      if (overflow > 4) bad.push(`تمرير أفقي ${overflow}px`);
+      if (errs.length) bad.push(errs.join(' | '));
+      if (bad.length) failures.push(`${tag}: ${bad.join(' · ')}`);
+      console.log(`${bad.length ? '✗' : '✓'} ${tag}`);
+    }
     await ctx.close();
   }
 } finally { await browser.close(); server.close(); }

@@ -10,7 +10,7 @@
  */
 
 import { LEVEL, pathOf, isUnder, taskKey } from '../tasks-model.js';
-import { parseFilters, parseScoped, serializeFilters, activeCount, matchItem, itemStatus, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
+import { parseScoped, serializeFilters, activeCount, matchItem, itemStatus, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { productTail, CLIENT_STATUS, rollupProgress } from '../hierarchy-model.js';
 

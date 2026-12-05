@@ -342,7 +342,6 @@ export function openScopeSwitcher({ store, router, anchor = null, access = null,
 }
 
 function bindSwipe() {
-  const h = S.root.querySelector('.ss-handle');
   let y0 = null, dy = 0;
   const panel = S.panel;
   const down = (e) => { if (e.target.closest('.ss-handle') || (S.list.scrollTop <= 0 && e.target.closest('.ss-search'))) { y0 = e.clientY; dy = 0; panel.style.transition = 'none'; } };

@@ -17,7 +17,7 @@ import { HEALTH_LABEL } from '../health-model.js';
 import { boardModel, cellTone, rowsModel, NONE, ORDER, DUE_DAYS, GROUP_BY, groupRows, orgKindMatrix } from '../board-model.js';
 import { getPinned } from '../scope-model.js';
 import { count } from '../ar.js';
-import { parseScoped, rememberScope, serializeFilters, activeCount, matchItem, filterBarHtml, bindFilterBar } from '../filters.js';
+import { parseScoped, rememberScope, serializeFilters, activeCount, filterBarHtml, bindFilterBar } from '../filters.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
 import { dualDate } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
