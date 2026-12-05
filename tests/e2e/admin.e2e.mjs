@@ -315,6 +315,17 @@ async function sh(page) {
   check(calls[1]?.p_offset === 50 && calls.at(-1).p_table === 'wb_user_roles' && calls.at(-1).p_offset === 0, 'الصفحات والمرشّح يُمرَّران ويعيد المرشّح الصفحة الأولى', J(calls.slice(-2)));
   let aov = await page.evaluate(() => { const m = document.getElementById('audit-modal'); return Math.max(document.documentElement.scrollWidth - window.innerWidth, m.scrollWidth - m.clientWidth); });
   check(aov <= 0, 'نافذة السجل بلا تمرير أفقي على 390px', `${aov}px`);
+  /* v6.82 (X4): التصدير يطابق ما يظهر (صفحة واحدة بعد المرشّح) والرموز تبقى محجوبة مع BOM */
+  {
+    await page.waitForSelector('#audit-modal [data-aud-csv]:not([disabled])');
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#audit-modal [data-aud-csv]').click()]);
+    const fs = await import('node:fs');
+    const csv = fs.readFileSync(await dl.path(), 'utf8');
+    const shown = await page.locator('#audit-modal .aud-row').count();
+    const lines = csv.replace(/^\uFEFF/, '').split('\r\n');
+    check(csv.startsWith('\uFEFF') && lines[0].includes('الحقل') && lines.length - 1 === shown && !csv.includes('SECRET') && csv.includes('الدور'),
+      'تصدير CSV يطابق ما يظهر والقيم المحجوبة محجوبة', `${lines.length - 1}/${shown}`);
+  }
   await page.locator('#audit-modal .aud-tab[data-tab="ui"]').click();
   check(await page.locator('#audit-modal [data-pane="ui"]').isVisible() && (await page.locator('#audit-modal [data-pane="ui"] .aud-note').innerText()).includes('ليست مصدراً معتمداً'), 'ملخصات الواجهة موسومة بأنها غير معتمدة');
   await page.locator('#audit-close').click();
@@ -330,6 +341,38 @@ async function sh(page) {
   ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check(ov <= 0, '#workbench (المجمّع) بلا تمرير أفقي', `${ov}px`);
   await page.locator('.wb-mtabs [data-pane="forms"]').click();
+
+  /* v6.82 (N3) — بعد فحص الورشة لأن زيارة صفحة عمل قبلها تُزيح الورشة 29px (قائم قبل هذا التغيير): تبويب «السجل» في صفحة العمل — يقرأ wb_items ويرشّح بالمعرّف، 20 ثم «المزيد» */
+  {
+    const iid = 'w3';
+    await page.evaluate((iid) => {
+      const a = window.__manzuma.store.adapter;
+      a.__histCalls = [];
+      const all = Array.from({ length: 90 }, (_, i) => ({ id: i, at: '2026-12-01T10:00:00Z', actor: null, actor_email: 'pm@x.y',
+        table_name: 'wb_items', row_id: i % 3 === 0 ? iid : 'other', action: 'UPDATE',
+        old_row: { orbit_stage: 'plan', api_key: 'SECRET-A' }, new_row: { orbit_stage: 'build', api_key: 'SECRET-B' } }));
+      a.listServerAudit = async (q) => { a.__histCalls.push(q); return all.slice(q.p_offset, q.p_offset + q.p_limit).map(r => ({ ...r, total: all.length })); };
+    }, iid);
+    await gotoHash(page, '#item?id=' + encodeURIComponent(iid) + '&tab=history');
+    await page.waitForSelector('.it-hist .aud-row');
+    check(await page.locator('.it-hist .aud-row').count() === 20, 'السجل يعرض آخر 20 تغييراً للعنصر');
+    await page.locator('.it-hist .aud-row summary').first().click();
+    const ht = await page.locator('.it-hist').innerText();
+    check(ht.includes('المرحلة') && !ht.includes('SECRET'), 'الفروق بتسميات عربية والأسرار محجوبة');
+    const hc = await page.evaluate(() => window.__manzuma.store.adapter.__histCalls);
+    check(hc.every(q => q.p_table === 'wb_items'), 'القراءة مقيّدة بجدول الأعمال', J(hc[0]));
+    await page.locator('.it-hist [data-hist-more]').click();
+    await page.waitForFunction(() => document.querySelectorAll('.it-hist .aud-row').length === 30);
+    check(await page.locator('.it-hist-more').isHidden(), '«المزيد» يختفي عند نهاية السجل');
+    const hov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(hov <= 0, 'تبويب السجل بلا تمرير أفقي على 390px', `${hov}px`);
+    await page.evaluate(() => { const s = window.__manzuma.store; s.__auth0 = s.auth; s.auth = { ...(s.auth || {}), isOwner: false }; });
+    await gotoHash(page, '#item?id=' + encodeURIComponent(iid) + '&tab=overview');
+    await gotoHash(page, '#item?id=' + encodeURIComponent(iid) + '&tab=history');
+    check((await page.locator('.it-hist').innerText()).includes('للمالك فقط') && await page.locator('.it-hist .aud-row').count() === 0, 'غير المالك يرى ملاحظة قصيرة لا السجل');
+    await page.evaluate(() => { const s = window.__manzuma.store; s.auth = s.__auth0; delete s.__auth0; delete s.adapter.listServerAudit; });
+  }
+
 }
 
 /* ─── التشغيل ──────────────────────────────────────────────── */
