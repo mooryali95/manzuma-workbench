@@ -43,6 +43,10 @@
     "v6_9_security.sql": "1331ff6a749093a28f306fa87511b7948c5def4417fe4148d2c96f6136fa4ae0",
     "v6_9b_lock_anon.sql": "b55a5bec7b4d43bfd61d772f82f124a5ad28ad2bbdfcb70af77252ef1ffc37a0",
     "v6_74_ssot_linked_amounts.sql": "f7f0f3bbf7a8e2c073ed4ef2c7c74cdc99307f40d76c91faa6f5ed05d5c19124",
-    "v6_75_gov_change_decisions.sql": "d9a5c1f56b07f5388a9a61601ca5c767ee14144dfb39a0fdd4458a8827419c4d"
+    "v6_75_gov_change_decisions.sql": "d9a5c1f56b07f5388a9a61601ca5c767ee14144dfb39a0fdd4458a8827419c4d",
+    "v6_76_ruya_risks_import.sql": "26f76d687583827528fc2067c089261eb8057479293f1385f3f76d20bd4ca2b1",
+    "v6_77_audit_grants.sql": "a3d105ca122c25db30161812c4364a8781f91436c2d19d0e02aa334c03d4bddd",
+    "v6_78_item_members.sql": "13ea1c82f5c82f804b10b712dc268d1816af14ad3f95fa053b75b8155c3dec63",
+    "v6_79_caps_shadow.sql": "e8abfd5c2a7e16f11b0379d995d68d457b8828ebfdc230afb2994998757d4d49"
   }
 }
