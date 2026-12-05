@@ -30,6 +30,7 @@ import { renderCouncils } from './views/councils.js';
 import { renderOrbit } from './views/orbit.js';
 import { renderTasks } from './views/tasks.js';
 import { renderToday } from './views/today.js';
+import { renderRisks } from './views/risks.js';   /* v6.74 (WP12a) */
 import { renderBrands } from './views/brands.js';
 import { renderMatrix } from './views/matrix.js';
 import { renderBoard } from './views/board.js';   /* v6.56: «كل المحافظ» */
@@ -180,7 +181,7 @@ class Router {
     this.appRoot.classList.add('view-enter');
 
     /* v4.8: حارس الصفحات المسموحة */
-    const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios',
+    const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios', risks:'portfolios',
                        workbench:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
     const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map'].includes(view);
@@ -236,6 +237,9 @@ class Router {
         break;
       case 'board':                                   /* v6.56: كل المحافظ */
         renderBoard(this.appRoot, store, this, params);
+        break;
+      case 'risks':                                   /* v6.74: سجل المخاطر */
+        renderRisks(this.appRoot, store, this, params);
         break;
       case 'org':                                     /* v6.71: بيت الكيان */
         renderOrg(this.appRoot, store, this, params);

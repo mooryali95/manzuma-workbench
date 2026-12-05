@@ -22,6 +22,7 @@ import { toastFail } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { dualDate, riyadhToday, riyadhDay, dayDiff } from '../dates.js';
 import { count, verb } from '../ar.js';
+import { orgStrip, orgHref } from '../exec-model.js';   /* v6.74 (WP12a) */
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch { return false; } };
@@ -132,6 +133,22 @@ function healthHtml(all, oneCouncil = true, healthOf, trend = () => null) {
   </section>`;
 }
 
+/* v6.74 (WP12a): شريط الكيانات للمالك: صحة كل كيان، المتأخر، والقرارات المنتظرة (بلا مبالغ) */
+function orgStripHtml(rows) {
+  if (!rows.length) return '';
+  return `<section class="td-orgs" aria-label="الكيانات (Entities)">${rows.map(o => {
+    const facts = [];
+    if (o.late) facts.push(`<span class="bad">${esc(count(o.late, 'work'))} متأخر</span>`);
+    if (o.decisions) facts.push(`<span class="warn">${esc(count(o.decisions, 'decision'))} ينتظر</span>`);
+    if (o.red) facts.push(`<span class="bad">${esc(count(o.red, ['خطر أحمر', 'خطران أحمران', 'مخاطر حمراء', 'خطراً أحمر']))}</span>`);
+    if (!facts.length) facts.push(o.works ? '<span>في المسار</span>' : '<span>بلا أعمال</span>');
+    return `<a class="td-org ${attr(o.tone)}" href="${attr(orgHref(o))}" data-org="${attr(o.id)}">
+      <b>${esc(o.name)}</b>
+      <span class="td-org-facts">${facts.join('')}<span class="tnum">${esc(count(o.councils, 'council'))}</span></span>
+    </a>`;
+  }).join('')}</section>`;
+}
+
 /* v6.56: «أين الاختناق»: جملة العنق لكل مجلس، تظهر دائماً */
 function neckHtml(lines) {
   if (!lines.length) return '';
@@ -203,6 +220,8 @@ export function renderToday(root, store, router) {
 
       ${healthHtml(all, councils.length <= 1, healthOf, trend)}
 
+      ${isOwner ? orgStripHtml(orgStrip(store, { today: todayStr })) : ''}
+
       ${welcomeDone() ? '' : welcomeHtml()}
 
       ${isOwner ? `<section class="td-sec td-decide" aria-labelledby="td-dec-h">
@@ -233,6 +252,7 @@ export function renderToday(root, store, router) {
         <a href="#orbit">🪐 افتح المدار</a>
         <a href="#roadmap">🗓 الخطة الشاملة</a>
         <a href="#structure">🧭 الهيكل</a>
+        ${store.risksEnabled ? '<a href="#risks">⚠ سجل المخاطر</a>' : ''}
       </nav>
     </section>`;
 
