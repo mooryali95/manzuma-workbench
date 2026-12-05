@@ -13,6 +13,8 @@ import { riyadhToday } from '../dates.js';
 import { applyOps, viewOf, sameValue, FIELD_AR } from '../plan-ops.js';
 import { Engine } from '../planner-engine/scheduler.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
+import { confirm as confirmDialog } from './modal.js';
+import { errorAr } from '../error-ar.js';
 
 const DEP_RE = /^(\d+)\s*(FS|SS|FF|SF)?\s*(?:([+-])\s*(\d+))?$/i;
 
@@ -23,8 +25,8 @@ export async function openPlanEditor(store, item, onSaved) {
   const body = m.querySelector('.pe-body');
   body.innerHTML = '<div class="pp-loading"><span class="ps-live" aria-hidden="true"></span> جارٍ فتح الخطة من المخطِّط…</div>';
 
-  const res = await store.adapter.loadPlanForEdit(planId).catch(e => ({ ok: false, error: e.message }));
-  if (!res?.ok) { body.innerHTML = `<div class="it-empty">تعذّر فتح الخطة: ${escapeText(res?.error || '')}</div>`; return; }
+  const res = await store.adapter.loadPlanForEdit(planId).catch(e => ({ ok: false, error: errorAr(e) }));
+  if (!res?.ok) { body.innerHTML = `<div class="it-empty">تعذّر فتح الخطة: ${escapeText(errorAr(res?.error || ''))}</div>`; return; }
 
   const st = {
     meta: res.plan,                 /* { name, updated, projectStart, calendar, uid } */
@@ -332,8 +334,11 @@ export async function openPlanEditor(store, item, onSaved) {
       const t = selRow(); if (!t) return;
       const rows = viewRows(); const i = rows.findIndex(r => r.key === st.sel);
       const n = blockOf(rows, i) - i;
-      if (!confirm(n > 1 ? `حذف «${t.name}» و${n - 1} بنود تحته من المخطِّط؟` : `حذف «${t.name}» من المخطِّط؟`)) return;
-      push({ op: 'remove', id: st.sel }); st.sel = null; render();
+      const id = st.sel;
+      /* v6.73 (WP5): نافذة داخلية بدل confirm() الأصلية؛ زر الخطر بلون danger والتركيز يعود لزر «حذف» */
+      confirmDialog({ title: 'حذف من المخطِّط', danger: true, confirmLabel: 'حذف',
+        message: n > 1 ? `حذف «${t.name}» و${n - 1} بنود تحته من المخطِّط؟` : `حذف «${t.name}» من المخطِّط؟`,
+        onConfirm: () => { if (st.sel !== id) return; push({ op: 'remove', id }); st.sel = null; render(); } });
     },
   };
   m.querySelector('[data-pe="add"]').onclick = () => tools.add('task');
@@ -345,7 +350,9 @@ export async function openPlanEditor(store, item, onSaved) {
   m.querySelector('[data-pe="down"]').onclick = () => tools.move(1);
   m.querySelector('[data-pe="del"]').onclick = () => tools.remove();
   m.querySelector('[data-pe="undo"]').onclick = () => { st.ops = JSON.parse(st.history.pop() || '[]'); recompute(); render(); };
-  m.querySelector('[data-pe="reset"]').onclick = () => { if (confirm('تجاهل كل التعديلات غير المحفوظة؟')) { st.ops = []; st.history = []; st.conflicts = []; recompute(); render(); } };
+  m.querySelector('[data-pe="reset"]').onclick = () => confirmDialog({ title: 'تجاهل التعديلات', danger: true, confirmLabel: 'تجاهل',
+    message: 'تجاهل كل التعديلات غير المحفوظة؟',
+    onConfirm: () => { st.ops = []; st.history = []; st.conflicts = []; recompute(); render(); } });
   m._dirty = () => st.ops.length > 0;
   /* تغيّرت الخطة في المخطِّط والمحرر مفتوح: يُقال، والحفظ يدمج ما لا تعارض فيه */
   const onRemote = (e) => {
@@ -357,7 +364,7 @@ export async function openPlanEditor(store, item, onSaved) {
 
   m.querySelector('[data-pe="save"]').onclick = async () => {
     st.saving = true; render();
-    const r = await store.adapter.savePlanOps(planId, st.meta.updated, st.ops).catch(e => ({ ok: false, error: e.message }));
+    const r = await store.adapter.savePlanOps(planId, st.meta.updated, st.ops).catch(e => ({ ok: false, error: errorAr(e) }));
     st.saving = false;
     if (r?.ok) {
       st.base = r.tasks; st.meta.updated = r.updated; st.meta.uid = r.uid ?? st.meta.uid; keepExtra(r.tasks);
@@ -375,7 +382,7 @@ export async function openPlanEditor(store, item, onSaved) {
       return;
     }
     render();
-    toastError(r?.errors?.[0] || r?.error || 'تعذّر الحفظ');
+    toastError(errorAr(r?.errors?.[0] || r?.error || '', 'تعذّر الحفظ'));
   };
 
   recompute(); render();
@@ -424,10 +431,16 @@ function shell(item) {
   document.addEventListener('keydown', escClose);
   return m;
 }
-function escClose(e) { if (e.key === 'Escape') closeEditor(); }
+/* نافذة تأكيد مشتركة مفتوحة فوق المحرر: Esc لها لا للمحرر */
+const sharedOpen = () => !!document.querySelector('.modal[data-open="true"]:not(.pe-modal)');
+function escClose(e) { if (e.key === 'Escape' && !sharedOpen()) closeEditor(); }
 function closeEditor(force = false) {
   const m = document.getElementById('pe-modal');
-  if (m && !force && m._dirty?.() && !confirm('لديك تعديلات لم تُحفظ في المخطِّط. أتغلق دون حفظ؟')) return;
+  if (m && !force && m._dirty?.()) {
+    if (sharedOpen()) return;
+    return confirmDialog({ title: 'إغلاق المحرر', danger: true, confirmLabel: 'أغلق دون حفظ', cancelLabel: 'متابعة التعديل',
+      message: 'لديك تعديلات لم تُحفظ في المخطِّط. أتغلق دون حفظ؟', onConfirm: () => closeEditor(true) });
+  }
   m?.remove();
   document.getElementById('pe-backdrop')?.remove();
   document.removeEventListener('keydown', escClose);
