@@ -43,9 +43,11 @@ jobs:
         run: supabase functions deploy invite --no-verify-jwt --project-ref "$PROJECT_REF"
       - name: نشر push-send (إشعارات الدفع، v6.68)
         run: supabase functions deploy push-send --no-verify-jwt --project-ref "$PROJECT_REF"
+      - name: نشر ruya-sync (الأرقام المالية من «رؤية»، المرحلة 2)
+        run: supabase functions deploy ruya-sync --no-verify-jwt --project-ref "$PROJECT_REF"
       - name: التحقق من أن الدوال تعمل
         run: |
-          for f in planner-sync brief-mailer plan-edit planner-sso invite push-send; do
+          for f in planner-sync brief-mailer plan-edit planner-sso invite push-send ruya-sync; do
             code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "https://$PROJECT_REF.supabase.co/functions/v1/$f")
             echo "$f → $code"
             if [ "$code" = "404" ]; then echo "::error::$f لم تُنشر"; exit 1; fi

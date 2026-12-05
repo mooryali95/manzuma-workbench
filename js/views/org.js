@@ -7,6 +7,21 @@
 
 import { orgSummary } from '../org-model.js';
 import { FINANCE_PLACEHOLDER } from '../finance-model.js';
+import { LINK_STATUS } from '../ruya-model.js';   /* المرحلة 2 */
+
+/* سطر حالة ربط أعمال الكيان بـ«رؤية»: 🔗 · ⏳ · — · ⚠ (والنص البديل قبل الترحيل أو لكيان بلا مالية) */
+function ruyaOrgLine(store, o) {
+  if (!store.ruyaEnabled || !o.has_finance) return `<p class="fin-note" data-fin-placeholder>${esc(FINANCE_PLACEHOLDER)}</p>`;
+  const n = { linked: 0, suggested: 0, no_finance: 0, unlinked: 0, gone: 0 };
+  for (const t of ['products', 'initiatives', 'projects']) for (const it of store.full?.[t] || []) {
+    if (it.is_active === false || it.deleted_at || it.archived_at || String(store.orgOfItem(it)?.id ?? '') !== String(o.id)) continue;
+    const st = store.ruyaStatus(it);
+    if (st) n[st.status]++;
+  }
+  const note = n.linked || n.gone ? '' : `<p class="fin-note" data-fin-placeholder>${esc(FINANCE_PLACEHOLDER)}</p>`;
+  return note + `<p class="og-ruya" data-ruya-org>${Object.entries(n).filter(([, v]) => v).map(([k, v]) =>
+    `<span class="ruya-badge" data-ruya-status="${k}" title="${esc(LINK_STATUS[k].label)}"><b aria-hidden="true">${esc(LINK_STATUS[k].badge)}</b> ${esc(LINK_STATUS[k].label)} <span class="tnum">${v}</span></span>`).join(' ') || '<span class="it-muted">لا أعمال بعد.</span>'}</p>`;
+}
 import { statusBadgeText } from '../lifecycle-model.js';
 import { HEALTH_LABEL } from '../health-model.js';
 import { ORDER } from '../board-model.js';
@@ -48,7 +63,7 @@ export function renderOrg(root, store, router, params = {}) {
       <span class="og-fin" data-fin-status="${attr(S.finance.status)}" title="${attr(S.finance.label)}"><b aria-hidden="true">${esc(S.finance.badge)}</b> ${esc(S.finance.label)}</span>
     </header>
     <p class="bd-date">${esc(dualDate(riyadhToday()))} · ${esc(count(S.councils.length, 'council'))} · ${esc(count(S.portfolios.length, 'portfolio'))} · ${esc(count(n, 'work'))}</p>
-    <p class="fin-note" data-fin-placeholder>${esc(FINANCE_PLACEHOLDER)}</p>
+    ${ruyaOrgLine(store, o)}
 
     <section class="card og-card" aria-label="الصحة">
       <h3>الصحة <small>(Health)</small></h3>

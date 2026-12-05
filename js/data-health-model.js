@@ -5,6 +5,7 @@
  */
 import { normalizeAr } from './tasks-match.js';
 import { count } from './ar.js';
+import { unlinkedWorks } from './ruya-model.js';   /* المرحلة 2 */
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const live = (r) => r && r.is_active !== false && !r.archived_at && !r.deleted_at;
@@ -71,7 +72,11 @@ export function dataHealth(store) {
   }).map(i => ({ id: i.id, name: nameOf(i), table: i._t, parent_id: i.parent_id || null }));
   const itemsWithoutPlan = items.filter(i => i._t === 'projects' && !i.planner_project_id).length;
 
-  return { duplicateCouncils, spacedNames, latinNames, emptyCouncils, orphanItems, itemsWithoutPlan };
+  /* المرحلة 2: «متعاقد بلا ربط» — null قبل ترحيل v6_72 */
+  const contractedUnlinked = Array.isArray(f.fin_links) && typeof store.orgOfItem === 'function'
+    ? unlinkedWorks({ items, links: f.fin_links, orgOfItem: (i) => store.orgOfItem(i) }) : null;
+
+  return { duplicateCouncils, spacedNames, latinNames, emptyCouncils, orphanItems, itemsWithoutPlan, contractedUnlinked };
 }
 
 /* توصية مقروءة لمجموعة مكررة */

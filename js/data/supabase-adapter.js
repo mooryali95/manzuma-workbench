@@ -116,6 +116,9 @@ export class SupabaseAdapter extends DataAdapter {
     const orgsP = c.from('wb_orgs').select('*').order('sort_order');
     const ckindsP = c.from('wb_council_kinds').select('*').order('sort_order');
     const pkindsP = c.from('wb_portfolio_kinds').select('*').order('sort_order');
+    /* المرحلة 2: الربط بـ«رؤية» — اختياري حتى يُطبَّق v6_72؛ اللقطة بـ RLS (صفر صفوف بلا «المالية») */
+    const linksP = c.from('wb_finance_links').select('*');
+    const snapP = c.from('wb_fin_snapshot').select('*');
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -183,6 +186,9 @@ export class SupabaseAdapter extends DataAdapter {
     const [orgsR, ckR, pkR] = await Promise.all([orgsP, ckindsP, pkindsP]);
     this.hasOrgs = !orgsR.error;
     features.orgs = this.hasOrgs;
+    const [linksR, snapR] = await Promise.all([linksP, snapP]);
+    this.hasRuya = !linksR.error;
+    features.ruya = this.hasRuya;
 
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
@@ -211,6 +217,8 @@ export class SupabaseAdapter extends DataAdapter {
       council_kinds:      this.hasOrgs && !ckR.error ? (ckR.data || []).filter(k => !k.deleted_at) : undefined,
       portfolio_kinds:    this.hasOrgs && !pkR.error ? (pkR.data || []).filter(k => !k.deleted_at) : undefined,
       finance,
+      fin_links:          this.hasRuya ? (linksR.data || []).map(r => ({ ...r, item_id: String(r.item_id) })) : undefined,
+      fin_snapshot:       this.hasRuya && this.canFinance && !snapR.error ? (snapR.data || []).map(r => ({ ...r, item_id: String(r.item_id) })) : (this.hasRuya ? [] : undefined),
       settings,
       features
     };
@@ -222,6 +230,24 @@ export class SupabaseAdapter extends DataAdapter {
     for (const k of ['_masked', 'spend_pct', 'budget_w', 'has_budget', 'value_hidden', 'updated_at', 'updated_by', 'spent_updated_at', 'spent_updated_by']) delete row[k];
     const { data, error } = await this.client.from('wb_item_finance').upsert(row, { onConflict: 'item_id' }).select().single();
     if (error) throw error;
+    return data;
+  }
+  /* المرحلة 2: قرار المالك (اعتماد · اختيار · بلا مالية · إلغاء=none) عبر RPC وحدها */
+  async setFinanceLink(itemId, ruyaProjectId, status) {
+    const { data, error } = await this.client.rpc('wb_finance_link_set', { p_item_id: String(itemId), p_ruya_project_id: ruyaProjectId || null, p_status: status });
+    if (error) throw error;
+    return data && data.item_id ? { ...data, item_id: String(data.item_id) } : null;
+  }
+  /* mode: now | catalog | check — دالة ruya-sync (الأخطاء برسالة عربية) */
+  async ruyaSync(mode = 'now') {
+    const { data, error } = await this.client.functions.invoke('ruya-sync', { body: { mode } });
+    if (error) {
+      let msg = error.message;
+      try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* نص عام */ }
+      if (/Failed to send|FunctionsFetchError|404|not found/i.test(msg)) msg = 'دالة ruya-sync غير منشورة بعد (docs/RUYA_LINK_SETUP.md)';
+      throw new Error(msg);
+    }
+    if (data && data.ok === false) throw new Error(data.error || 'تعذّرت المزامنة مع «رؤية»');
     return data;
   }
   async fetchFinance(itemId) {

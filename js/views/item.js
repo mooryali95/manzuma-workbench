@@ -18,6 +18,7 @@ import { resolveStage } from '../orbit-model.js';
 import { historyOf, actionState } from '../decisions-model.js';
 import { projectProgress } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { ruyaBadgeHtml } from '../ruya-link.js';   /* المرحلة 2 */
 import { renderProjectDetail, renderDecisionsSection } from './project.js';
 import { openEditItemModal, deleteItem, openEditConceptModal } from './portfolio.js';
 import { runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
@@ -86,6 +87,7 @@ export function renderItem(root, store, router, params = {}) {
           ? `<span class="it-chip is-good" title="مربوط بخطة في المخطِّط">📋 خطته: ${esc(plan?.name || 'خطة مربوطة')}</span>`
           : '<span class="it-chip is-warn" title="لا خطة مربوطة بعد، وزر الإنشاء يُنشئ خطة جديدة باسمه">📋 لا خطة مربوطة</span>') : ''}
         ${kind === 'product' ? `<span class="it-chip">${children.length} ${children.length === 1 ? 'عمل' : 'أعمال'} تحته</span>` : ''}
+        ${(() => { const rs = store.ruyaStatus?.(item); return rs ? `<a class="it-chip" data-ruya-chip href="#item?id=${attr(item.id)}&tab=finance">${ruyaBadgeHtml(rs)}</a>` : ''; })()}
         ${healthWarnings(store, item).map(w => `<a class="it-chip is-warn" data-warn="${attr(w.key)}" href="#item?id=${attr(item.id)}&tab=finance">⚠ ${esc(w.text)}</a>`).join('')}
       </div>
       <div class="it-actions">

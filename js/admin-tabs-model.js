@@ -18,7 +18,8 @@ export const ADMIN_TABS = [
   { key: 'workbench', label: 'الورشة', icon: '🛠' },
   { key: 'archive', label: 'الأرشيف والمحذوفات', icon: '🗄' },
   { key: 'data', label: 'البيانات', icon: '🗃' },
-  { key: 'governance', label: 'الحوكمة', icon: '🛡', owner: true }
+  { key: 'governance', label: 'الحوكمة', icon: '🛡', owner: true },
+  { key: 'ruya', label: 'الربط بـ«رؤية»', icon: '🔗', owner: true }   /* المرحلة 2 */
 ];
 export const STATUS_FILTERS = ['active', 'paused', 'archived'];
 /* التبويبات التي تقبل الترتيب، والتي تقبل التحديد المتعدد */
@@ -45,7 +46,7 @@ export function roleOf(auth) {
 export function visibleTabs(auth) {
   const r = roleOf(auth);
   return ADMIN_TABS.filter(t => {
-    if (t.key === 'governance') return r.owner;
+    if (t.owner) return r.owner;
     if (t.key === 'data') return r.write;
     if (t.key === 'workbench') return r.write && r.see('workbench');
     return true;

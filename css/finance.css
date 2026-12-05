@@ -99,3 +99,19 @@
   .bd-rowsbox[data-fincols] .bd-row{grid-template-columns:repeat(4,minmax(0,1fr))}
   .bd-cols{width:100%}
 }
+
+/* ─── المرحلة 2: الربط بـ«رؤية» ─── */
+.fin-chip[data-tone="amber"]{background:var(--warn-bg); color:var(--warn-ink)}
+.ruya-badge{display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:var(--r-pill); background:var(--softer); color:var(--ink-2); font-size:12px; font-weight:500}
+.ruya-badge[data-ruya-status="linked"]{background:var(--good-bg); color:var(--good)}
+.ruya-badge[data-ruya-status="suggested"]{background:var(--info-bg); color:var(--ink-2)}
+.ruya-badge[data-ruya-status="unlinked"],.ruya-badge[data-ruya-status="gone"]{background:var(--warn-bg); color:var(--warn-ink)}
+.ruya-src{display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:8px 0 0; font-size:12px; color:var(--ink-3)}
+.ruya-dl{display:grid; gap:var(--s-3, 12px); grid-template-columns:repeat(auto-fit, minmax(140px, 1fr))}
+.ruya-head .ruya-actions{display:flex; flex-wrap:wrap; gap:8px; margin:8px 0}
+.ruya-org{margin-top:12px}
+.ruya-org-h{display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px}
+.ruya-org-h h3{margin:0}
+.ruya-org-link{display:flex; flex-wrap:wrap; align-items:center; gap:8px; font-size:13px}
+.ruya-table select,.ruya-org-link select{max-width:100%; min-width:0}
+.ruya-par tr.is-over td{background:var(--warn-bg)}

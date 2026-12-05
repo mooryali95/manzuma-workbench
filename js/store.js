@@ -19,6 +19,8 @@ import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
 import { SENSITIVE_REASON, offlineError, financeError } from './outbox-model.js';
 import { riskScore, redSinceFor, indexFinance, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70، v6.71 */
+import { workLinkStatus, parallelRows, needsFinanceLink } from './ruya-model.js';   /* المرحلة 2 */
+const WORK_TABLES_RUYA = ['products', 'initiatives', 'projects'];
 import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
 import { count } from './ar.js';
@@ -182,6 +184,54 @@ export class Store {
   getFinance(itemId) { return (this.full?.finance || []).find(r => String(r.item_id) === String(itemId)) || null; }
   /* مخاطر العمل الحية (غير المحذوفة) من الكل: تظهر في صفحته ولو كان مؤرشفاً (للقراءة) */
   risksOf(itemId) { return (this.full?.risks || []).filter(r => !r.deleted_at && String(r.item_id) === String(itemId)); }
+
+  /* ─── المرحلة 2: الربط بـ«رؤية» (قراءة فقط) ───
+     fin_links بلا مبالغ (لمن يرى المجلس)، و fin_snapshot لمن يملك «المالية» فقط (RLS؛ صفر صفوف لغيره). */
+  get ruyaEnabled() { return Array.isArray(this.full?.fin_links); }
+  finLink(itemId) { return (this.full?.fin_links || []).find(r => String(r.item_id) === String(itemId)) || null; }
+  finSnapshot(itemId) {
+    if (!this.canFinance) return null;
+    return (this.full?.fin_snapshot || []).find(r => String(r.item_id) === String(itemId)) || null;
+  }
+  async setFinanceLink(itemId, ruyaProjectId, status) {
+    if (this.auth && !this.auth.isOwner) throw Object.assign(new Error('الربط بـ«رؤية» للمالك وحده'), { code: '42501' });
+    const row = await this.adapter.setFinanceLink(String(itemId), ruyaProjectId || null, status);
+    const arr = (this.full.fin_links || []).filter(r => String(r.item_id) !== String(itemId));
+    if (row && row.item_id && status !== 'none') arr.push(row);
+    this.full.fin_links = arr;
+    if (this.full.fin_snapshot) this.full.fin_snapshot = this.full.fin_snapshot.filter(s => String(s.item_id) !== String(itemId) || (row && String(s.ruya_project_id) === String(row.ruya_project_id)));
+    this.emit();
+    return row;
+  }
+  /* mode: now · catalog · check — عبر دالة ruya-sync (أو محاكاتها في الوضع المحلي).
+     catalog يُحفظ في الذاكرة (ruyaCatalog) للمنتقي اليدوي وشارة «غير متاح في رؤية». */
+  async ruyaSync(mode = 'now') {
+    if (!this.adapter.ruyaSync) throw new Error('الربط بـ«رؤية» غير متاح في هذا الوضع');
+    const r = await this.adapter.ruyaSync(mode);
+    if (mode === 'catalog') this.ruyaCatalog = { companies: r?.companies || [], projects: r?.projects || [], as_of: r?.as_of || null };
+    if (mode === 'now' || mode === 'catalog') await this.reload().catch(() => {});
+    return r;
+  }
+  /* كيان العمل: العمل ← المجلس ← الكيان */
+  orgOfItem(item) {
+    if (!item) return null;
+    const cid = councilOf(this.full || {}, { ...item, _tb: 'projects' }, null);
+    return cid == null ? null : this.orgOf(cid);
+  }
+  /* شارة ربط العمل: 🔗 مرتبط · ⏳ اقتراح · — بلا مالية · ⚠ بلا ربط (في كيان له مالية) أو غير متاح في رؤية */
+  ruyaStatus(item) {
+    if (!this.ruyaEnabled || !item) return null;
+    const link = this.finLink(item.id);
+    if (!link && !needsFinanceLink(item, this.orgOfItem(item))) return null;
+    const ids = this.ruyaCatalog ? new Set(this.ruyaCatalog.projects.map(p => String(p.id))) : null;
+    return workLinkStatus(link, { projectIds: ids });
+  }
+  /* التشغيل الموازي: اليدوي (wb_item_finance) مقابل اللقطة — للمالك ومعه «المالية» */
+  ruyaParallel() {
+    if ((this.auth && !this.auth.isOwner) || !this.canFinance) return [];
+    const items = WORK_TABLES_RUYA.flatMap(t => this.full?.[t] || []);
+    return parallelRows({ items, manual: (this.full?.finance || []).filter(r => !r._masked), snapshots: this.full?.fin_snapshot || [] });
+  }
   async saveFinance(itemId, patch) {
     if (!this.canFinance) throw financeError();
     /* v6.71: المبالغ مصدرها «رؤية» — لا يُكتب مبلغ من الحوكمة */

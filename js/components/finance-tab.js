@@ -11,6 +11,7 @@ import {
   spendPct, budgetTone, spendAhead, riskTone, needsMitigation, reviewDue, kpiPct,
   fmtSAR, fmtPct, LEVELS, RISK_STATUS, RED_SCORE, riskScore, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER
 } from '../finance-model.js';
+import { ruyaCardHtml, wireRuyaCard } from '../ruya-link.js';   /* المرحلة 2 */
 import { progressOf, rollupProgress, storeCtx, kindOf } from '../progress-model.js';
 import { healthWarnings } from '../health-model.js';
 import { dualDate, dateTime, riyadhToday } from '../dates.js';
@@ -60,7 +61,8 @@ export function renderFinanceTab(el, store, item, { readOnly = false } = {}) {
   const editFin = canFin && canWrite;
 
   /* v6.71: المبالغ مصدرها «رؤية»: لا إدخال ولا عرض في الحوكمة (البيانات باقية في قاعدتها) */
-  const budgetCard = !store.financeEnabled ? '' : !AMOUNTS_ENABLED ? `
+  const ruyaCard = ruyaCardHtml(store, item);   /* المرحلة 2: الأرقام من «رؤية» حيث رُبط العمل */
+  const budgetCard = !store.financeEnabled && !ruyaCard ? '' : !AMOUNTS_ENABLED ? ruyaCard || `
     <section class="card fin-card fin-ph" data-fin="budget" data-fin-placeholder>
       <h3 class="fin-h">الميزانية والصرف</h3>
       <p class="fin-note">${esc(FINANCE_PLACEHOLDER)}</p>
@@ -143,6 +145,7 @@ export function renderFinanceTab(el, store, item, { readOnly = false } = {}) {
     ${riskCard}`;
 
   /* ─── الأفعال ─── */
+  wireRuyaCard(el, store, draw);
   el.querySelectorAll('input[name="fin-vk"]').forEach(r => r.addEventListener('change', async () => {
     try { await store.saveFinance(item.id, { value_kind: r.value }); draw(); } catch (e) { toastError(e.message); }
   }));

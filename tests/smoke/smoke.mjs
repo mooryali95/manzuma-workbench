@@ -47,16 +47,20 @@ const FIXTURE = {
   formation_entities: [{ formation_id: 'frm_a', entity_id: 'ent_a', sort_order: 10 }],
   /* v6.70: صف مالي وخطر أحمر (يكشف التعريف المكرر بعد الدمج في مسارات المالية) */
   finance: [{ item_id: 'p_smoke', budget: 100000, spent: 85000, value_kind: 'level', value_level: 'high', currency: 'SAR' }],
-  risks: [{ id: 'rk_smoke', item_id: 'p_smoke', title: 'خطر الفحص', likelihood: 4, impact: 4, score: 16, status: 'open' }]
+  risks: [{ id: 'rk_smoke', item_id: 'p_smoke', title: 'خطر الفحص', likelihood: 4, impact: 4, score: 16, status: 'open' }],
+  /* المرحلة 2: عمل مربوط بـ«رؤية» بلقطة أقدم من ساعة (شارة «بيانات قديمة»، والمبلغ يُحجب بلا «المالية») */
+  fin_links: [{ item_id: 'p_smoke', ruya_project_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', status: 'linked' }],
+  fin_snapshot: [{ item_id: 'p_smoke', ruya_project_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', currency: 'SAR', bac: 7777777, counted_expenses: 1234567,
+    data_quality_flags: [], computed_at: '2026-01-01T00:00:00Z', as_of: '2026-01-01T00:00:00Z' }]
 };
 const ROUTES = ['today', 'tasks', 'orbit', 'councils', 'board', 'board?g=brand', 'map', 'structure', 'portfolios', 'portfolio?pf=pf_foundation',
   'roadmap', 'brands', 'archive', 'archive?tab=trash', 'matrix', 'matrix?arch=1', 'tree', 'tree?mode=big', 'tree?mode=big&arch=1', 'orbit?arch=1', 'tree?mode=cards', 'workbench',
   'item?id=p_smoke', 'item?id=p_smoke&tab=finance', 'board?v=value', 'board?cols=spend,red,value', 'project?id=p_smoke', 'item?id=pr_smoke', 'concept?id=c_smoke',
   /* v6.65: مركز «الإدارة» بتبويباته السبعة، والروابط القديمة تنتهي إليه */
-  ...['structure', 'tags', 'works', 'workbench', 'archive', 'archive&sub=trash', 'data', 'governance'].map(t => 'admin?tab=' + t), 'admin?tab=structure&c=council_smoke', 'data-health'];
+  ...['structure', 'tags', 'works', 'workbench', 'archive', 'archive&sub=trash', 'data', 'governance', 'ruya'].map(t => 'admin?tab=' + t), 'admin?tab=structure&c=council_smoke', 'data-health'];
 /* v6.65: الروابط القديمة تُحوَّل (replace) إلى #admin */
 const MUST_HASH = { portfolios: '#admin?tab=structure', archive: '#admin?tab=archive', 'archive?tab=trash': '#admin?tab=archive&sub=trash', 'data-health': '#admin?tab=data' };
-const MUST_SHOW = { 'admin?tab=structure': 'الإدارة', 'admin?tab=workbench': 'تشكيل أول', tree: 'كل المحافظ', 'tree?mode=big': 'الشجرة الكبرى', board: 'كل المحافظ', 'board?g=brand': 'كل المحافظ', 'item?id=p_smoke': 'مشروع الفحص', 'project?id=p_smoke': 'مشروع الفحص', 'concept?id=c_smoke': 'مفهوم الفحص' };
+const MUST_SHOW = { 'admin?tab=ruya': 'تحميل كتالوج رؤية', 'item?id=p_smoke&tab=finance': 'بيانات قديمة', 'admin?tab=structure': 'الإدارة', 'admin?tab=workbench': 'تشكيل أول', tree: 'كل المحافظ', 'tree?mode=big': 'الشجرة الكبرى', board: 'كل المحافظ', 'board?g=brand': 'كل المحافظ', 'item?id=p_smoke': 'مشروع الفحص', 'project?id=p_smoke': 'مشروع الفحص', 'concept?id=c_smoke': 'مفهوم الفحص' };
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 const failures = [];
@@ -92,6 +96,26 @@ try {
       if (MUST_SHOW[r] && !text.includes(MUST_SHOW[r])) bad.push(`لم يظهر «${MUST_SHOW[r]}»`);
       if (overflow > 4) bad.push(`تمرير أفقي ${overflow}px`);
       if (MUST_HASH[r]) { const h = await page.evaluate(() => decodeURIComponent(location.hash)); if (!h.startsWith(MUST_HASH[r])) bad.push(`لم يُحوَّل إلى ${MUST_HASH[r]} (${h})`); }
+      if (bad.length) failures.push(`${tag}: ${bad.join(' · ')}`);
+      console.log(`${bad.length ? '✗' : '✓'} ${tag}`);
+    }
+    /* المرحلة 2: مستخدم بلا «المالية» لا يرى مبالغ «رؤية»، وشارة الربط باقية */
+    {
+      errs = [];
+      const tag = `[${vp.width}px] رؤية بلا «المالية»`;
+      const bad = [];
+      await page.evaluate(() => localStorage.setItem('mw-local-finance', '0'));
+      await page.reload();
+      await page.waitForSelector('#app-root > *', { timeout: 15000 }).catch(() => {});
+      await page.evaluate(() => { location.hash = '#item?id=p_smoke&tab=finance'; });
+      await page.waitForTimeout(900);
+      const text = await page.locator('#app-root').innerText().catch(() => '');
+      if (/7[,٬]?777[,٬]?777|1[,٬]?234[,٬]?567/.test(text)) bad.push('مبلغ «رؤية» ظاهر');
+      if (await page.locator('[data-ruya-chip]').count() !== 1) bad.push('شارة الربط غائبة');
+      await page.evaluate(() => localStorage.setItem('mw-local-finance', '1'));
+      await page.reload();
+      await page.waitForSelector('#app-root > *', { timeout: 15000 }).catch(() => {});
+      if (errs.length) bad.push(errs.join(' | '));
       if (bad.length) failures.push(`${tag}: ${bad.join(' · ')}`);
       console.log(`${bad.length ? '✗' : '✓'} ${tag}`);
     }
