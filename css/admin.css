@@ -188,3 +188,37 @@
   .workbench[data-pane="forms"] > .pool { display: none; }
   .workbench[data-pane="pool"] > .wb-forms-col { display: none; }
 }
+
+/* ─── سير الحوكمة: «السجل» وجدول الأعمال (governance-ui.js) ─── */
+.gv-muted { color: var(--ink-3); font-weight: 400; font-size: var(--fs-xs); }
+.gv-empty { color: var(--ink-3); }
+.gv-filters { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: flex-end; margin-bottom: var(--s-2); }
+.gv-filters label { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); color: var(--ink-2); min-width: 0; }
+.gv-filters select, .gv-filters input { font: inherit; font-size: var(--fs-sm); padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--paper); color: var(--ink-1); max-width: 100%; }
+.gv-filters .gv-q { flex: 1 1 160px; }
+.gv-acts { display: flex; gap: var(--s-1); }
+.gv-sum { font-size: var(--fs-sm); color: var(--ink-2); }
+.gv-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md); }
+.gv-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.gv-table th, .gv-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+.gv-table th { background: var(--softer); font-weight: 600; position: sticky; top: 0; }
+.gv-actor, .gv-changed { color: var(--ink-3); word-break: break-all; }
+.gv-act { padding: 1px 6px; border-radius: var(--r-sm); background: var(--info-bg); color: var(--c4-ink); }
+.gv-a-insert .gv-act { background: var(--good-bg); color: var(--good); }
+.gv-a-delete .gv-act { background: var(--danger-bg); color: var(--danger); }
+.gv-agenda-bar { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: flex-end; margin-bottom: var(--s-2); }
+.gv-agenda-bar label { display: flex; flex-direction: column; gap: 2px; font-size: var(--fs-xs); }
+.gv-agenda-bar select { font: inherit; padding: 6px 8px; border: 1px solid var(--line-strong); border-radius: var(--r-sm); background: var(--paper); color: var(--ink-1); }
+.gv-agenda { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-md); padding: var(--s-3); }
+.gv-agenda header { display: flex; justify-content: space-between; gap: var(--s-2); flex-wrap: wrap; margin-bottom: var(--s-2); }
+.gv-agenda h4 { margin: var(--s-3) 0 var(--s-1); font-size: var(--fs-md); }
+.gv-agenda li { margin-bottom: var(--s-1); }
+.gv-line { margin-top: 4px; border-bottom: 1px dashed var(--line-vstrong); min-height: 1.6em; color: var(--ink-3); font-size: var(--fs-xs); }
+.gv-due { font-size: var(--fs-xs); color: var(--ink-3); }
+.gv-due.gv-overdue { color: var(--danger); }
+.gv-due.gv-soon { color: var(--warn-ink); }
+@media print {
+  body.gv-printing * { visibility: hidden; }
+  body.gv-printing .gv-agenda, body.gv-printing .gv-agenda * { visibility: visible; }
+  body.gv-printing .gv-agenda { position: absolute; inset: 0 0 auto 0; border: 0; }
+}

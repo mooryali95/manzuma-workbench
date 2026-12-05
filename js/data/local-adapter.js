@@ -377,6 +377,12 @@ export class LocalAdapter extends DataAdapter {
     return entry;
   }
 
+  /* الوضع المحلي: audit_log المحلي بشكل wb_audit التقريبي (normalizeAudit يوحّده) */
+  async listAudit({ limit = 500 } = {}) {
+    const s = readStore();
+    return (s.audit_log || []).slice(-limit).reverse();
+  }
+
   async saveBaseline(name, snapshot) {
     const s = readStore();
     if (!s.baselines) s.baselines = [];

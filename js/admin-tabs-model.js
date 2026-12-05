@@ -19,6 +19,7 @@ export const ADMIN_TABS = [
   { key: 'archive', label: 'الأرشيف والمحذوفات', icon: '🗄' },
   { key: 'data', label: 'البيانات', icon: '🗃' },
   { key: 'governance', label: 'الحوكمة', icon: '🛡', owner: true },
+  { key: 'audit', label: 'السجل', icon: '📜', owner: true },          /* عارض wb_audit */
   { key: 'ruya', label: 'الربط بـ«رؤية»', icon: '🔗', owner: true }   /* المرحلة 2 */
 ];
 export const STATUS_FILTERS = ['active', 'paused', 'archived'];

@@ -75,6 +75,7 @@ export function renderAdmin(root, store, router, params = {}, authOverride) {
   else if (tab === 'archive') renderArchivePanel(body, store, router, { ...params, sub: params.sub || 'archived' });
   else if (tab === 'data') dataTab(ctx);
   else if (tab === 'governance') governanceTab(ctx);
+  else if (tab === 'audit') import('../components/governance-ui.js').then(m => m.renderAuditTab(body, store));
   else if (tab === 'ruya') import('../ruya-link.js').then(m => m.renderRuyaLinkTab(body, store));
 
   if (tab === 'structure' && params.new && writable) {   /* من البحث السريع: «محفظة جديدة» */
@@ -408,6 +409,7 @@ function governanceTab(ctx) {
         ${btn('reports', '🩺 الأخطاء والملاحظات', 'بلاغات المستخدمين وأخطاء الواجهة')}
       </div>
     </section>
+    <section class="adm-sec gv-agenda-host"></section>
     ${store.flatAvailable ? `<section class="adm-sec adm-flat">
       <label class="adm-switch"><span><b>المحفظة المسطّحة</b><small>المفهوم والمنتج وسمان على الأعمال بدل مستويين في الهيكل (للجميع)</small></span>
       <button type="button" role="switch" class="sw" id="adm-flat" aria-checked="${!!store.flat}"><span class="sw-knob"></span></button></label>
@@ -417,4 +419,5 @@ function governanceTab(ctx) {
     if (typeof fn === 'function') fn(); else toastInfo('غير متاح في هذا الوضع');
   }));
   body.querySelector('#adm-flat')?.addEventListener('click', () => toggleFlat(store, rerender));
+  import('../components/governance-ui.js').then(m => m.renderAgendaPanel(body.querySelector('.gv-agenda-host'), store, ctx.councilId));
 }

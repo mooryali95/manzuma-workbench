@@ -1067,6 +1067,8 @@ async function boot() {
     try { await store.boot(); }
     catch (e) { console.warn('store boot retry:', e?.message || e); await pause(1500); await store.boot(); }
     refreshNavHints();
+    /* سير الحوكمة: إشعار ما أُبطل أو صُحّح من القرارات منذ آخر اطلاع (بلا حجب للتحميل) */
+    import('./components/governance-ui.js').then(m => m.notifyDecisionChanges(store)).catch(() => {});
   } catch (e) {
     console.error('Store boot failed:', e);
     if (await tryOffline(appRoot, auth?.user?.id || null, 'load: ' + (e?.message || e))) return;

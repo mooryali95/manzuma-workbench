@@ -434,6 +434,18 @@ export class SupabaseAdapter extends DataAdapter {
     return data;
   }
 
+  /* عارض السجل (wb_audit، للمالك بسياسة RLS): الفلترة في الخادم بالجدول والفعل والمدى، والنص محلياً */
+  async listAudit({ table, action, from, to, limit = 500 } = {}) {
+    let q = this.client.from('wb_audit').select('id, at, actor, table_name, row_id, action, old_row, new_row');
+    if (table) q = q.eq('table_name', table);
+    if (action) q = q.eq('action', action);
+    if (from) q = q.gte('at', from + 'T00:00:00+03:00');
+    if (to) q = q.lte('at', to + 'T23:59:59.999+03:00');
+    const { data, error } = await q.order('at', { ascending: false }).limit(Math.min(Number(limit) || 500, 2000));
+    if (error) throw error;
+    return data || [];
+  }
+
   /* ─── Baselines ──────────────────────────────────────────────── */
   async saveBaseline(name, snapshot, description = '') {
     const payload = { id: 'bl_' + Date.now(), name, description, snapshot_data: snapshot };

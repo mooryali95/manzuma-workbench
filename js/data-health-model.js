@@ -6,6 +6,7 @@
 import { normalizeAr } from './tasks-match.js';
 import { count } from './ar.js';
 import { unlinkedWorks } from './ruya-model.js';   /* المرحلة 2 */
+import { decisionsIntegrity } from './governance-model.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const live = (r) => r && r.is_active !== false && !r.archived_at && !r.deleted_at;
@@ -76,7 +77,10 @@ export function dataHealth(store) {
   const contractedUnlinked = Array.isArray(f.fin_links) && typeof store.orgOfItem === 'function'
     ? unlinkedWorks({ items, links: f.fin_links, orgOfItem: (i) => store.orgOfItem(i) }) : null;
 
-  return { duplicateCouncils, spacedNames, latinNames, emptyCouncils, orphanItems, itemsWithoutPlan, contractedUnlinked };
+  /* سير الحوكمة: سلامة سجل القرارات (null قبل ترحيل القرارات) */
+  const decisionIssues = Array.isArray(f.decisions) ? decisionsIntegrity(f).issues : null;
+
+  return { duplicateCouncils, spacedNames, latinNames, emptyCouncils, orphanItems, itemsWithoutPlan, contractedUnlinked, decisionIssues };
 }
 
 /* توصية مقروءة لمجموعة مكررة */
