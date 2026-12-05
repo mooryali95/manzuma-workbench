@@ -143,3 +143,27 @@ test('RD-2: record_decision يُبنى في ruya-model ويُرسل من ruya-sy
   const senders = SRC.filter(s => /recordDecisionBody\(/.test(s.text) && !/ruya-model\.js$/.test(s.file)).map(s => s.file);
   assert.deepEqual(senders, ['supabase/functions/_shared/ruya-sync-core.js']);
 });
+
+/* v6.76: أوامر التغيير من «رؤية» ونتائج الإرسال يكتبها ruya-sync وحده؛ والقرار عليها عبر RPC وحدها */
+test('ذاكرة أوامر التغيير (wb_ruya_change_orders) ونتائج الإرسال يكتبهما ruya-sync وحده', () => {
+  assert.deepEqual(writers('wb_ruya_change_orders'), ['supabase/functions/_shared/ruya-sync-core.js']);
+  assert.deepEqual(writers('wb_ruya_decision_push'), ['supabase/functions/_shared/ruya-sync-core.js']);
+});
+test('قرار أمر التغيير عبر wb_record_change_decision وحدها، ولا كتابة لـ ruya_change_order_id خارجها', () => {
+  const rpc = SRC.filter(s => /rpc\(\s*['"]wb_record_change_decision['"]/.test(s.text)).map(s => s.file);
+  assert.deepEqual(rpc, ['js/data/supabase-adapter.js']);
+  const direct = SRC.filter(s => s.file !== 'js/data/local-adapter.js' && /ruya_change_order_id\s*:/.test(s.text)
+    && /from\(\s*['"]wb_decisions['"]\s*\)\s*\.\s*(insert|upsert|update)/.test(s.text.replace(/\s+/g, ' '))).map(s => s.file);
+  assert.deepEqual(direct, []);
+});
+test('استيراد مخاطر «رؤية»: إدراج الجديد فقط (ignoreDuplicates على ruya_risk_id)', () => {
+  const core = SRC.find(s => s.file === 'supabase/functions/_shared/ruya-sync-core.js').text.replace(/\s+/g, ' ');
+  assert.match(core, /from\('wb_risks'\)\.upsert\(part, \{ onConflict: 'ruya_risk_id', ignoreDuplicates: true \}\)/);
+  assert.doesNotMatch(core, /from\('wb_risks'\)\.(update|delete)/);
+});
+test('أوامر التغيير: المبلغ لا يُقرأ مباشرة (أعمدة صريحة بلا amount_impact)', () => {
+  const ad = SRC.find(s => s.file === 'js/data/supabase-adapter.js').text;
+  const cols = ad.match(/const CO_COLS = '([^']+)'/)[1];
+  assert.doesNotMatch(cols, /amount_impact/);
+  assert.doesNotMatch(ad, /from\('wb_ruya_change_orders'\)\.select\('\*'\)/);
+});

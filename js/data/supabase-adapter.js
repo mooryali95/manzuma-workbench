@@ -23,6 +23,8 @@
 
 import { DataAdapter } from './adapter.js';
 import { SUPABASE } from '../../config.js';
+import { AMOUNTS_ENABLED } from '../finance-model.js';   /* v6.76 */
+const CO_COLS = 'id, item_id, ruya_project_id, description, change_type, duration_impact, status, gov_decision_id, created_at, as_of, synced_at';
 
 /* v6.18: مفاتيح المرور تتطلب ≥ 2.105.
    v6.43.1: المكتبة مجمّعة محلياً (js/vendor) ومخزنة مع ملفات المنصة، فلا يتوقف الإقلاع على esm.sh؛
@@ -164,6 +166,9 @@ export class SupabaseAdapter extends DataAdapter {
     /* R9/SEC-1 (v6_73): الجدول لمن يملك «المالية»؛ غيره يرى «الحالة فقط» (item_id, status) */
     const linkStatusP = c.rpc('wb_finance_link_status');
     const snapP = fetchAll(() => c.from('wb_fin_snapshot').select('*'), P('fin_snapshot', 'item_id'));
+    /* v6.76: أوامر التغيير من «رؤية» (بلا المبلغ: صلاحية أعمدة) ونتائج إرسال القرارات — اختياريان حتى يُطبَّق الترحيل */
+    const coP = c.from('wb_ruya_change_orders').select(CO_COLS).order('created_at');
+    const pushP = c.from('wb_ruya_decision_push').select('decision_id, change_order_id, result, pushed_at');
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -234,6 +239,14 @@ export class SupabaseAdapter extends DataAdapter {
     const [linksR, snapR, statusR] = await Promise.all([linksP, snapP, linkStatusP]);
     this.hasRuya = !linksR.error;
     features.ruya = this.hasRuya;
+    const [coR, pushR] = await Promise.all([coP, pushP]);
+    this.hasChangeOrders = !coR.error;
+    features.changeOrders = this.hasChangeOrders;
+    let changeOrders = this.hasChangeOrders ? (coR.data || []).map(r => ({ ...r, item_id: String(r.item_id) })) : undefined;
+    if (changeOrders && AMOUNTS_ENABLED && this.canFinance) {
+      const am = await c.rpc('wb_ruya_change_order_amounts', { p_item: null });
+      if (!am.error) { const m = new Map((am.data || []).map(x => [String(x.id), x.amount_impact])); changeOrders = changeOrders.map(r => ({ ...r, amount_impact: m.get(String(r.id)) ?? null })); }
+    }
     const finLinks = mergeLinkStatus(linksR.data || [], statusR?.error ? [] : (statusR?.data || []));
     /* R14: جدول بلغ سقف الجلب الكلي → تحذير ظاهر (app.js) بدل مجاميع ناقصة بصمت */
     features.truncated = Object.entries({ decisions, tasks, items, concepts, risks: risksR, finance: finR, fin_links: linksR,
@@ -270,9 +283,19 @@ export class SupabaseAdapter extends DataAdapter {
       finance,
       fin_links:          this.hasRuya ? finLinks : undefined,
       fin_snapshot:       this.hasRuya && this.canFinance && !snapR.error ? (snapR.data || []).map(r => ({ ...r, item_id: String(r.item_id) })) : (this.hasRuya ? [] : undefined),
+      ruya_change_orders: changeOrders,
+      ruya_decision_push: this.hasChangeOrders && !pushR.error ? (pushR.data || []) : (this.hasChangeOrders ? [] : undefined),
       settings,
       features
     };
+  }
+
+  /* v6.76: قرار المجلس على أمر تغيير من «رؤية» (wb_record_change_decision: سياسات المجلس تسري) */
+  async recordChangeDecision(itemId, changeOrderId, verdict, outcome, supersedes = null) {
+    const { data, error } = await this.client.rpc('wb_record_change_decision', {
+      p_item: String(itemId), p_change_order: changeOrderId, p_verdict: verdict, p_outcome: outcome, p_supersedes: supersedes });
+    if (error) throw error;
+    return Array.isArray(data) ? data[0] : data;
   }
 
   /* ─── v6.70: المالية ─── */

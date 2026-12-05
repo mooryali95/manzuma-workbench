@@ -8,11 +8,43 @@ import { DataAdapter } from './adapter.js';
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { councilOf } from '../trash-model.js';
-import { suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict } from '../ruya-model.js';   /* المرحلة 2 */
+import { suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, changeOrderRow, riskImportRow, DECISION_OK, DECISION_TERMINAL } from '../ruya-model.js';   /* المرحلة 2 */
 
 /* المرحلة 2: «رؤية» مزيّفة للوضع المحلي والفحص الطرفي (لا شبكة).
-   localStorage['mw-local-ruya'] = { companies:[…], projects:[…], summaries:{ <project_id>: {…عقد v1…} }, as_of? } */
+   localStorage['mw-local-ruya'] = { companies:[…], projects:[…], summaries:{ <project_id>: {…عقد v1…} }, as_of?,
+     change_orders?:[…op change_orders…], risks?:[…op risks…] }  (v6.76) */
 const RUYA_KEY = 'mw-local-ruya';
+/* v6.76: مرآة خطوات ruya-sync الإضافية — إرسال القرارات المعتمدة، وذاكرة أوامر التغيير، واستيراد المخاطر (الجديد فقط) */
+function localRuyaExtras(s, feed, linked, as_of, now) {
+  const byProject = new Map(linked.map(l => [String(l.ruya_project_id), l]));
+  const out = { n_dec_ok: 0, n_dec_refused: 0, n_co: 0, n_risk_new: 0, n_risk_skipped: 0 };
+  const cos = feed.change_orders || [];
+  const superseded = new Set((s.decisions || []).map(d => d.supersedes_id).filter(Boolean));
+  for (const d of s.decisions || []) {
+    if (d.change_verdict !== 'approved' || superseded.has(d.id) || !linked.some(l => l.item_id === d.item_id)) continue;
+    const prior = (s.ruya_decision_push || []).find(p => p.decision_id === d.id);
+    if (prior && [...DECISION_OK, ...DECISION_TERMINAL].includes(prior.result)) continue;
+    const co = cos.find(c => String(c.id) === String(d.ruya_change_order_id));
+    const result = !co ? 'not_found' : co.gov_decision_id === d.id ? 'unchanged' : co.gov_decision_id ? 'already_decided' : 'recorded';
+    if (result === 'recorded') { co.gov_decision_id = d.id; co.status = 'approved'; }
+    if (DECISION_OK.includes(result)) out.n_dec_ok++; else out.n_dec_refused++;
+    s.ruya_decision_push = [...(s.ruya_decision_push || []).filter(p => p.decision_id !== d.id), { decision_id: d.id, change_order_id: d.ruya_change_order_id, result, pushed_at: now }];
+  }
+  if (out.n_dec_ok) { try { localStorage.setItem(RUYA_KEY, JSON.stringify(feed)); } catch { /* تخزين ممتلئ */ } }
+  s.ruya_change_orders = cos.map(c => { const l = byProject.get(String(c.project_id)); return l ? changeOrderRow(c, l.item_id, as_of, now) : null; }).filter(Boolean);
+  out.n_co = s.ruya_change_orders.length;
+  const have = new Set((s.risks || []).map(r => r.ruya_risk_id).filter(Boolean));
+  for (const k of feed.risks || []) {
+    const l = k.project_id ? byProject.get(String(k.project_id)) : null;
+    const row = riskImportRow(k, l && (!k.gov_item_id || k.gov_item_id === l.item_id) ? l.item_id : null, now);
+    if (!row) { out.n_risk_skipped++; continue; }
+    if (have.has(row.ruya_risk_id)) continue;
+    (s.risks ||= []).push(riskRow({ id: 'rk_' + row.ruya_risk_id.slice(0, 8), ...row, created_at: now, updated_at: now }));
+    have.add(row.ruya_risk_id);
+    out.n_risk_new++;
+  }
+  return out;
+}
 export function localRuyaFeed() { try { return JSON.parse(localStorage.getItem(RUYA_KEY) || 'null'); } catch { return null; } }
 
 /* v6.71: مرآة بذرة الأنواع في v6_71_orgs.sql */
@@ -161,7 +193,10 @@ export class LocalAdapter extends DataAdapter {
     return { ...applyLocalAccess(s), risks: (s.risks || []).filter(r => !r.deleted_at),
       finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []),
       fin_links: (s.fin_links || []).map(r => ({ ...r })),
-      fin_snapshot: canFin ? (s.fin_snapshot || []).map(r => ({ ...r })) : [] };
+      fin_snapshot: canFin ? (s.fin_snapshot || []).map(r => ({ ...r })) : [],
+      /* v6.76: المبلغ لا يُقرأ مباشرة (مرآة صلاحية الأعمدة) */
+      ruya_change_orders: (s.ruya_change_orders || []).map(({ amount_impact, ...r }) => ({ ...r })),
+      ruya_decision_push: (s.ruya_decision_push || []).map(r => ({ ...r })) };
   }
 
   /* v6.70: المالية — مرآة RLS: بلا صلاحية لا قراءة ولا كتابة */
@@ -244,9 +279,36 @@ export class LocalAdapter extends DataAdapter {
       n_ok++;
     }
     s.fin_snapshot = [...prev.values()];
+    const extra = localRuyaExtras(s, feed, linked, as_of, now);
     (s.ruya_sync_log ||= []).push({ at: now, mode, ok: true, n_ok, n_missing, n_conflict, n_unavailable, n_err: 0 });
     writeStore(s);
-    return { ok: true, linked: linked.length, n_ok, n_missing, n_conflict, n_unavailable, n_err: 0 };
+    return { ok: true, linked: linked.length, n_ok, n_missing, n_conflict, n_unavailable, n_err: 0, ...extra };
+  }
+  /* v6.76: مرآة wb_council_can_write للمستخدم المحلي (mw-local-access)؛ بلا مستخدم محلي = مالك */
+  localCanWriteCouncil(cid) {
+    const acc = localAccess();
+    if (!acc || acc.role === 'owner') return true;
+    const s = readStore();
+    const orgOf = (c) => (s.councils || []).find(x => String(x.id) === String(c))?.org_id ?? null;
+    return ['owner', 'editor'].includes(effectiveRole(acc.role, acc.rows || [], cid, !!acc.all_councils, orgOf));
+  }
+  /* v6.76: مرآة wb_record_change_decision (لعمل مربوط فقط) */
+  async recordChangeDecision(itemId, changeOrderId, verdict, outcome, supersedes = null) {
+    if (!['approved', 'rejected'].includes(verdict)) throw Object.assign(new Error('verdict must be approved or rejected'), { code: '22023' });
+    const s = readStore();
+    const id = String(itemId);
+    if (!(s.fin_links || []).some(l => l.item_id === id && l.status === 'linked')) throw Object.assign(new Error('item is not linked to Ruya'), { code: '22023' });
+    const item = ['products', 'initiatives', 'projects'].flatMap(t => s[t] || []).find(r => String(r.id) === id);
+    const concept = (s.concepts || []).find(c => String(c.id) === String(item?.parent_id));
+    if (!this.localCanWriteCouncil(concept?.council_id)) throw Object.assign(new Error('new row violates row-level security policy for table "wb_decisions"'), { code: '42501' });
+    const now = new Date().toISOString();
+    const row = { id: 'dc_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), item_id: id,
+      council_id: concept?.council_id || 'council_manzuma', question: null, outcome: String(outcome || '').trim(),
+      action: null, action_owner: null, action_due: null, action_done_at: null, supersedes_id: supersedes,
+      ruya_change_order_id: String(changeOrderId), change_verdict: verdict, decided_by: null, decided_at: now, updated_at: now };
+    (s.decisions ||= []).unshift(row);
+    writeStore(s);
+    return row;
   }
   async setInviteFinance() { return true; }
 

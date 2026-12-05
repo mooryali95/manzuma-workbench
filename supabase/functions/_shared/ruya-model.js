@@ -243,3 +243,59 @@ export function unlinkedWorks({ items = [], links = [], orgOfItem = () => null }
     return needsFinanceLink(it, orgOfItem(it));
   }).map(it => ({ id: String(it.id), name: it.name_ar || it.name || String(it.id), org_id: orgOfItem(it)?.id ?? null }));
 }
+
+/* ─── RD-2 (v6.76): نتائج الإرسال النهائية — لا يُعاد إرسالها (العرض wb_gov_change_decisions_due يستبعدها) ─── */
+export const DECISION_TERMINAL = ['already_decided', 'item_mismatch', 'not_linked', 'bad_decision', 'not_found'];
+export const DECISION_RESULT_LABEL = {
+  recorded: 'سُجّل في «رؤية»', unchanged: 'مسجّل في «رؤية» مسبقاً', already_decided: 'رفضته «رؤية»: الأمر يحمل قراراً آخر',
+  item_mismatch: 'رفضته «رؤية»: الأمر لعمل آخر', not_linked: 'رفضته «رؤية»: المشروع غير مربوط', bad_decision: 'رفضته «رؤية»: معرّف قرار غير صالح',
+  not_found: 'رفضته «رؤية»: الأمر غير موجود'
+};
+
+/* ─── أوامر التغيير (op "change_orders"): صف الذاكرة المؤقتة wb_ruya_change_orders ─── */
+export const CO_TYPE_LABEL = { scope_addition: 'إضافة نطاق', scope_reduction: 'تقليص نطاق', timeline: 'تعديل مدة', other: 'أخرى' };
+export const CO_STATUS_LABEL = { proposed: 'مقترح', approved: 'معتمد', rejected: 'مرفوض' };
+/* item_id: العمل المربوط بمشروع الأمر في الحوكمة (لا ما تذكره «رؤية»)؛ null إن لم يصلح الصف */
+export function changeOrderRow(c, item_id, as_of, now = new Date().toISOString()) {
+  const id = String(c?.id || '').toLowerCase();
+  if (!UUID_RE.test(id) || item_id == null) return null;
+  const n = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Number(v));
+  return { id, item_id: String(item_id), ruya_project_id: String(c.project_id || '').toLowerCase() || null,
+    description: String(c.description ?? '').slice(0, 2000), change_type: c.change_type ? String(c.change_type).slice(0, 40) : null,
+    duration_impact: n(c.duration_impact) == null ? null : Math.round(n(c.duration_impact)), amount_impact: n(c.amount_impact),
+    status: c.status ? String(c.status).slice(0, 40) : null, gov_decision_id: c.gov_decision_id ? String(c.gov_decision_id) : null,
+    created_at: c.created_at || null, as_of, synced_at: now };
+}
+/* حالة الحوكمة لأمر تغيير: آخر قرار غير مُبطَل عليه + نتيجة إرساله */
+export function coDecisionState(co, decisions = [], pushes = []) {
+  const on = decisions.filter(d => String(d.ruya_change_order_id || '').toLowerCase() === String(co?.id || '').toLowerCase());
+  const superseded = new Set(decisions.map(d => d.supersedes_id).filter(Boolean).map(String));
+  const live = on.filter(d => !superseded.has(String(d.id)))
+    .sort((a, b) => String(b.decided_at || '').localeCompare(String(a.decided_at || '')))[0] || null;
+  const push = live ? pushes.find(p => String(p.decision_id) === String(live.id)) || null : null;
+  const verdict = live?.change_verdict || null;
+  const result = push?.result || null;
+  const phase = !live ? 'pending' : verdict === 'rejected' ? 'rejected'
+    : DECISION_OK.includes(result) ? 'recorded' : DECISION_TERMINAL.includes(result) ? 'refused' : 'sending';
+  return { decision: live, verdict, result, phase, canDecide: !live && (co?.status || 'proposed') === 'proposed' };
+}
+
+/* ─── RD-1 (v6.76): استيراد مخاطر «رؤية» إلى wb_risks مرة واحدة (op "risks") ───
+   المفردات: الاحتمال والأثر low · medium · high · very_high ← 2 · 3 · 4 · 5؛
+   الحالة open ← open، mitigating · occurred ← treating، closed ← closed. */
+export const RISK_LEVEL = { low: 2, medium: 3, high: 4, very_high: 5 };
+export const RISK_STATUS_MAP = { open: 'open', mitigating: 'treating', occurred: 'treating', closed: 'closed' };
+/* item_id: العمل الحي المربوط بمشروع الخطر؛ null = لا يُستورد */
+export function riskImportRow(r, item_id, now = new Date().toISOString()) {
+  const id = String(r?.id || '').toLowerCase();
+  const title = String(r?.title ?? '').trim();
+  if (!UUID_RE.test(id) || item_id == null || !title) return null;
+  const lvl = (v) => RISK_LEVEL[String(v || '').toLowerCase()] ?? 3;
+  const desc = String(r.description ?? '').trim();
+  const plan = String(r.mitigation_plan ?? '').trim();
+  return { item_id: String(item_id), title: title.slice(0, 300), likelihood: lvl(r.probability), impact: lvl(r.impact),
+    owner_name: String(r.owner ?? '').trim().slice(0, 200) || null,
+    mitigation: [plan, desc && desc !== title ? `الوصف (رؤية): ${desc}` : ''].filter(Boolean).join('\n').slice(0, 4000) || null,
+    review_date: null, status: RISK_STATUS_MAP[String(r.status || '').toLowerCase()] || 'open',
+    source: 'ruya', ruya_risk_id: id, imported_at: now };
+}

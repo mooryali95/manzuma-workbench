@@ -8,7 +8,9 @@
  *  (e) صحة البيانات: «متعاقد بلا ربط»؛ وبيت الكيان: 🔗 2 · ⚠ 1؛ وشارة العمل.
  *  (f) «بلا مالية» من الصفحة يغيّر الشارة إلى «—».
  *  (g) مستخدم بلا «المالية»: لا مبالغ في الصفحة ولا في المتجر، والشارة باقية.
- *  (h) 390px: لا تمرير أفقي في صفحة الربط ولا في التبويب. ولا أخطاء JavaScript.
+ *  (i) v6.76 «أوامر التغيير من رؤية»: القائمة بعد المزامنة، «اعتماد» بتأكيد ← «يُرسل» ← بعد المزامنة «سُجّل في «رؤية»»،
+ *      ولا مبالغ، و«بيانات قديمة»، ومخاطر «رؤية» مستوردة مرة واحدة؛ ومستخدم مشاهد: للاطلاع فقط بلا أزرار.
+ *  (h) 390px: لا تمرير أفقي في صفحة الربط ولا في التبويب (مع قسم أوامر التغيير). ولا أخطاء JavaScript.
  *   node tests/e2e/ruya-link.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  */
 import { createServer } from 'node:http';
@@ -58,7 +60,16 @@ const feed = (asOf) => ({ as_of: asOf,
     { id: P1, company_id: 'cc000000-0000-4000-8000-000000000001', name: 'مشروع الماليه', currency: 'SAR', status: 'active', gov_item_id: null },
     { id: P2, company_id: 'cc000000-0000-4000-8000-000000000001', name: 'تطوير منصّة حوكمة', currency: 'SAR', status: 'active', gov_item_id: null },
     { id: P3, company_id: 'cc000000-0000-4000-8000-000000000001', name: 'مستودع البيانات', currency: 'SAR', status: 'active', gov_item_id: null }],
-  summaries: { [P1]: sum(120000, 85000), [P2]: sum(50000, 10000) } });
+  summaries: { [P1]: sum(120000, 85000), [P2]: sum(50000, 10000) },
+  /* v6.76: op change_orders و op risks (العقد v1) */
+  change_orders: [
+    { id: CO1, project_id: P1, gov_item_id: 'w1', description: 'إضافة غرفة تحكم', change_type: 'scope_addition', amount_impact: 77000, duration_impact: 14, status: 'proposed', gov_decision_id: null, created_at: '2026-11-20T08:00:00Z' },
+    { id: CO2, project_id: P1, gov_item_id: 'w1', description: 'تمديد التوريد', change_type: 'timeline', amount_impact: 0, duration_impact: 21, status: 'approved', gov_decision_id: 'gov-old', created_at: '2026-11-10T08:00:00Z' }],
+  risks: [
+    { id: RK1, project_id: P1, gov_item_id: 'w1', portfolio_id: null, gov_org_id: null, title: 'تأخر توريد المعدات', description: 'المورد الرئيسي', probability: 'high', impact: 'very_high', category: 'schedule', status: 'open', mitigation_plan: 'مورد بديل', owner: 'سارة', financial_impact: 30000 },
+    { id: RK2, project_id: null, gov_item_id: null, portfolio_id: 'pf', gov_org_id: 'o1', title: 'خطر محفظة', probability: 'low', impact: 'low', status: 'open' }] });
+const CO1 = 'c0000000-0000-4000-8000-0000000000c1', CO2 = 'c0000000-0000-4000-8000-0000000000c2';
+const RK1 = 'aaaaaaaa-0000-4000-8000-000000000001', RK2 = 'aaaaaaaa-0000-4000-8000-000000000002';
 const AMOUNT_RE = /120[,٬]?000|1[,٬]?050[,٬]?000|ر\.س/;
 const RUYA = '#admin?tab=ruya';
 const FIN1 = '#item?id=w1&tab=finance';
@@ -157,6 +168,51 @@ async function d2_unavailable(page) {
   check(await card.locator('[data-ruya-unavailable]').count() === 0, 'تعود الأرقام حين يعود المشروع');
 }
 
+async function i_change_orders(page) {
+  console.log(`${TAG} (i) أوامر التغيير من رؤية`);
+  await setFeed(page, new Date().toISOString());
+  await gotoHash(page, FIN1);
+  await page.locator('[data-a="ruya-refresh"]').click();
+  await page.waitForTimeout(800);
+  const sec = page.locator('[data-fin="change-orders"]');
+  check(await sec.count() === 1, 'قسم «أوامر التغيير من رؤية» ظاهر للعمل المربوط');
+  check(await sec.locator('[data-co-row]').count() === 2, 'أمران من «رؤية»');
+  const row1 = sec.locator(`[data-co-row="${CO1}"]`);
+  check(await row1.getAttribute('data-co-phase') === 'pending', 'المقترح بانتظار قرار المجلس');
+  check(/إضافة نطاق/.test(await row1.innerText()) && /\+14 يوم/.test(await row1.innerText()), 'النوع وأثر المدة', short(await row1.innerText()));
+  check(await sec.locator(`[data-co-row="${CO2}"] [data-co-act]`).count() === 0, 'لا قرار على أمر معتمد في «رؤية»');
+  check(!/77[,٬]?000|ر\.س/.test(await sec.innerText()), 'لا مبالغ في القسم');
+  check(/المصدر: رؤية · بتاريخ/.test(await sec.innerText()) && await sec.locator('[data-co-stale]').count() === 0, 'ختم المصدر بلا «بيانات قديمة»');
+  await row1.locator('[data-co-act="approved"]').click();
+  await page.locator('#modal-confirm').click();
+  await page.waitForTimeout(700);
+  check(await sec.locator(`[data-co-row="${CO1}"]`).getAttribute('data-co-phase') === 'sending', 'بعد الاعتماد: يُرسل في المزامنة التالية');
+  const dec = await page.evaluate(id => (window.__mw.store.full.decisions || []).find(d => d.ruya_change_order_id === id), CO1);
+  check(dec?.change_verdict === 'approved' && /أمر تغيير/.test(dec.outcome || ''), 'القرار في سجل المجلس', JSON.stringify(dec));
+  await page.locator('[data-a="ruya-refresh"]').click();
+  await page.waitForTimeout(900);
+  const r1 = sec.locator(`[data-co-row="${CO1}"]`);
+  check(await r1.getAttribute('data-co-phase') === 'recorded' && /سُجّل في «رؤية»/.test(await r1.innerText()), 'بعد المزامنة: سُجّل في «رؤية»', short(await r1.innerText()));
+  check(await r1.locator('[data-co-act]').count() === 0, 'لا قرار ثانٍ على الأمر نفسه');
+  const risks = page.locator('[data-fin="risks"] [data-risk-src="ruya"]');
+  check(await risks.count() === 1, 'خطر «رؤية» مستورد مرة واحدة (وخطر المحفظة بلا عمل لا يُستورد)');
+  await page.locator('[data-a="ruya-refresh"]').click();
+  await page.waitForTimeout(800);
+  check(await risks.count() === 1, 'إعادة المزامنة لا تكرر الخطر');
+  await setFeed(page, new Date(Date.now() - 2 * 3600e3).toISOString());
+  await page.locator('[data-a="ruya-refresh"]').click();
+  await page.waitForTimeout(800);
+  check(await sec.locator('[data-co-stale]').count() === 1, '«بيانات قديمة» لأوامر التغيير بعد ساعة');
+  await setFeed(page, new Date().toISOString());
+  /* مستخدم مشاهد: للاطلاع فقط */
+  await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', rows: [], all_councils: true })));
+  await reload(page, FIN1);
+  check(await page.locator('[data-fin="change-orders"] [data-co-readonly]').count() === 1, 'المشاهد: «للاطلاع فقط»');
+  check(await page.locator('[data-fin="change-orders"] [data-co-act]').count() === 0, 'المشاهد: بلا «اعتماد» ولا «رفض»');
+  await page.evaluate(() => localStorage.removeItem('mw-local-access'));
+  await reload(page, FIN1);
+}
+
 async function e_health(page) {
   console.log(`${TAG} (e) صحة البيانات وبيت الكيان`);
   await gotoHash(page, '#admin?tab=data');
@@ -193,6 +249,7 @@ async function h_narrow(page) {
   await gotoHash(page, RUYA);
   check(await noHScroll(page), 'لا تمرير أفقي في صفحة الربط');
   await gotoHash(page, FIN1);
+  check(await page.locator('[data-fin="change-orders"] [data-co-row]').count() === 2, 'قسم أوامر التغيير ظاهر في 390px');
   check(await noHScroll(page), 'لا تمرير أفقي في تبويب المالية');
 }
 
@@ -217,7 +274,7 @@ try {
     await page.goto(`${base}/index.html#board`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
-    const steps = vp.width === 390 ? [h_narrow] : [a_link, b_card, c_stale, d_parallel, d2_unavailable, e_health, f_nofin, g_masked];
+    const steps = vp.width === 390 ? [h_narrow] : [a_link, b_card, c_stale, d_parallel, d2_unavailable, i_change_orders, e_health, f_nofin, g_masked];
     for (const s of steps) {
       try { await s(page); } catch (e) { fail(`${s.name}: استثناء ${short(e.message, 300)}`); }
     }

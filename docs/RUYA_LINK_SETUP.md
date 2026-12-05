@@ -112,3 +112,13 @@ SELECT status, return_message, start_time FROM cron.job_run_details ORDER BY sta
 - إن ذكرت «رؤية» عملاً آخر للمشروع (`gov_item_id` مختلف) لا تُكتب الأرقام، وتُعدّ «تعارض ربط» (`n_conflict` في `wb_ruya_sync_log`).
 - مشروع غاب من «رؤية» أو صارت عملته غير SAR: تُفرَّغ مبالغ لقطته وتُوسم (`missing_in_ruya` / `non_sar_currency`) فتظهر «غير متاح» لا «قديمة».
 - «المتبقي من العقد غير المفوتر (Unbilled contract)» = قيمة العقد الفعلية − المحصّل − المفوتر؛ المستحقات (AR) هي «المفوتر».
+
+## v6_76: استيراد المخاطر وشاشة قرار أوامر التغيير
+- طبّق `supabase/migrations/v6_76_ruya_risks_import.sql` بعد v6_75 (متكرر بأمان). لا أسرار جديدة.
+- `ruya-sync` يطلب في كل مزامنة، بعد اللقطات وإرسال القرارات، عمليتين إضافيتين من عقد v1:
+  - `change_orders` ← `wb_ruya_change_orders` (ذاكرة مؤقتة يكتبها مفتاح الخدمة وحده، بلا مبلغ لغير «المالية»).
+  - `risks` ← `wb_risks` (`source = 'ruya'`، `ruya_risk_id` فريد): إدراج الجديد فقط؛ ما استُورد تملكه الحوكمة ولا يُكتب فوقه.
+    خطر المحفظة بلا عمل مربوط لا يُستورد (السجل لكل عمل) ويُعدّ في `n_risk_skipped`.
+- إن لم تنشر «رؤية» العمليتين (`bad_op` أو `not_configured`) تُتجاوز الخطوتان بلا إفشال المزامنة (`co_skipped`، `risk_skipped`).
+- صفحة العمل ← «المالية»: قسم «أوامر التغيير من رؤية» مع «اعتماد» / «رفض» لمن يكتب على مجلس العمل (يحتاج اتصالاً).
+- `wb_gov_change_decisions_due` لا يعيد إرسال النتائج النهائية (already_decided · item_mismatch · not_linked · bad_decision · not_found).
