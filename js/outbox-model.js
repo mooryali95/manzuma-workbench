@@ -168,6 +168,7 @@ export const SENSITIVE_REASON = {
   decision: 'تصحيح القرار أو ربطه بمستخدم يحتاج اتصالاً',
   propose:  'المقترحات تحتاج اتصالاً',
   settings: 'الإعدادات العامة تحتاج اتصالاً',
+  ruya:     'قرار أمر التغيير يحتاج اتصالاً (يُرسَل إلى «رؤية»)',
   other:    'هذا الإجراء يحتاج اتصالاً'
 };
 export const isSensitive = (kind) => Object.prototype.hasOwnProperty.call(SENSITIVE_REASON, kind);
@@ -183,7 +184,7 @@ export const SENSITIVE_METHODS = {
   syncPlans: 'other', planEdit: 'other', setPlanBaseline: 'other', linkPlan: 'other',
   createCaptureToken: 'other', deleteCaptureToken: 'other', saveBriefSettings: 'settings', sendReport: 'other',
   setReportStatus: 'other', invokeBrief: 'other', createProposal: 'propose', approveProposal: 'propose', rejectProposal: 'propose',
-  createAssessment: 'other'
+  createAssessment: 'other', recordChangeDecision: 'ruya'
 };
 
 /* v6.70: كتابة المالية بلا صلاحية «المالية» تُرفض قبل الطابور (لا تُحفظ المبالغ لمن لا يملكها) */

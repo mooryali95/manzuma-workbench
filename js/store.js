@@ -19,7 +19,7 @@ import { buildHierarchy, chain } from './tasks-model.js';
 import { uid } from './models.js';
 import { SENSITIVE_REASON, offlineError, financeError } from './outbox-model.js';
 import { riskScore, redSinceFor, financeIndexSSOT, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70، v6.71 */
-import { workLinkStatus, parallelRows, needsFinanceLink } from './ruya-model.js';   /* المرحلة 2 */
+import { workLinkStatus, parallelRows, needsFinanceLink, coDecisionState } from './ruya-model.js';   /* المرحلة 2 */
 const WORK_TABLES_RUYA = ['products', 'initiatives', 'projects'];
 import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
@@ -215,6 +215,36 @@ export class Store {
     if (mode === 'catalog') this.ruyaCatalog = { companies: r?.companies || [], projects: r?.projects || [], as_of: r?.as_of || null };
     if (mode === 'now' || mode === 'catalog') await this.reload().catch(() => {});
     return r;
+  }
+  /* ─── v6.76 (RD-2): أوامر التغيير من «رؤية» وقرار المجلس عليها ───
+     الذاكرة المؤقتة wb_ruya_change_orders (بلا مبلغ) ونتائج الإرسال wb_ruya_decision_push؛ القرار عبر wb_record_change_decision. */
+  get changeOrdersEnabled() { return Array.isArray(this.full?.ruya_change_orders) && !!this.adapter.recordChangeDecision; }
+  changeOrdersOf(itemId) {
+    return (this.full?.ruya_change_orders || []).filter(c => String(c.item_id) === String(itemId))
+      .sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
+  }
+  changeOrderState(co) { return coDecisionState(co, this.full?.decisions || [], this.full?.ruya_decision_push || []); }
+  /* الكتابة على مجلس العمل نفسه (لا المجلس المختار في المبدّل) */
+  canWriteItem(item) {
+    if (!item) return false;
+    const cid = councilOf(this.full || {}, { ...item, _tb: 'projects' }, null);
+    if (!this.auth) return this.adapter.localCanWriteCouncil ? !!this.adapter.localCanWriteCouncil(cid) : true;
+    return this.auth.canWriteIn ? this.auth.canWriteIn(cid) : !!this.auth.canWrite;
+  }
+  async recordChangeDecision(item, changeOrderId, verdict, outcome) {
+    if (!this.canWriteItem(item)) throw Object.assign(new Error('صلاحيتك على هذا المجلس للقراءة فقط'), { code: '42501' });
+    if (!['approved', 'rejected'].includes(verdict)) throw new Error('حكم غير صالح');
+    this.assertOnline('ruya');
+    if (!this.adapter.recordChangeDecision) throw new Error('قرار أوامر التغيير غير متاح في هذا الوضع');
+    this.markLocalWrite();
+    const row = await this.adapter.recordChangeDecision(String(item.id), changeOrderId, verdict, outcome);
+    if (row) {
+      const log = this._arr('decisions');
+      const i = log.findIndex(d => String(d.id) === String(row.id));
+      if (i > -1) log[i] = row; else log.unshift(row);
+    }
+    this.emit();
+    return row;
   }
   /* كيان العمل: العمل ← المجلس ← الكيان */
   orgOfItem(item) {

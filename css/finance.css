@@ -102,6 +102,9 @@
 
 /* ─── المرحلة 2: الربط بـ«رؤية» ─── */
 .fin-chip[data-tone="amber"]{background:var(--warn-bg); color:var(--warn-ink)}
+.fin-chip[data-tone="good"]{background:var(--good-bg); color:var(--good)}   /* v6.76: أمر تغيير معتمد ومسجّل */
+.co-card .fin-td-act{white-space:nowrap}
+.co-card .fin-td-act .btn + .btn{margin-inline-start:6px}
 .ruya-badge{display:inline-flex; align-items:center; gap:4px; padding:2px 8px; border-radius:var(--r-pill); background:var(--softer); color:var(--ink-2); font-size:12px; font-weight:500}
 .ruya-badge[data-ruya-status="linked"]{background:var(--good-bg); color:var(--good)}
 .ruya-badge[data-ruya-status="suggested"]{background:var(--info-bg); color:var(--ink-2)}

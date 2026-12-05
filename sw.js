@@ -53,6 +53,7 @@ const ASSETS = [
   '/js/components/assessment.js',
   '/js/components/brief-mailer.js',
   '/js/components/brief.js',
+  '/js/components/change-orders.js',
   '/js/components/clickup-link.js',
   '/js/components/command-palette.js',
   '/js/components/concept-actions.js',
