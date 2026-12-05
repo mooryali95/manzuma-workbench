@@ -19,8 +19,8 @@ import { itemGearHtml, runItemAction } from '../components/item-gear.js';
 import { wireGears } from '../components/gear.js';
 import { parseFilters, parseScoped, serializeFilters, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { shortDate, hijri } from '../dates.js';
-import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
-import { itemsInScope } from '../dash-model.js';   /* v6.56: حكم الصف الموحّد */
+import { healthOfItem, HEALTH_LABEL } from '../health-model.js';   /* v6.56: حكم الصف الموحّد */
+import { itemsInScope } from '../dash-model.js';   /* X1: مسند صفوف المصفوفة وخانات «لوحة المؤشرات» */
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق التنقل داخل المصفوفة */
 
 const plans = { cache: new Map(), busy: null };
