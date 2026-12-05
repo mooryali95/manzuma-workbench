@@ -64,7 +64,7 @@ import { OutboxAdapter } from './data/outbox-adapter.js';
 import { remoteSim } from './data/remote-sim.js';
 import { mountOutboxUI } from './components/outbox-ui.js';
 import { count as countAr } from './ar.js';
-import { autoSnapshot, persistStorage, stampAr, loadSnapshot, clearSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr } from './offline.js';
+import { autoSnapshot, persistStorage, stampAr, loadSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr, wipeDeviceData, reconcileSnapshot } from './offline.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
 import { toast, toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
@@ -812,8 +812,10 @@ function watchNetwork(adapter, { conn = true } = {}) {
 /* الخروج (من الزر أو من تبويب آخر أو بانتهاء الجلسة): لا يبقى على الجهاز طابور ولا لقطة */
 async function wipeLocalData() {
   try { await outbox?.clearAll(); } catch (e) { console.warn('outbox clear:', e?.message || e); }
-  try { await clearSnapshot(); } catch (e) { console.warn('snapshot clear:', e?.message || e); }   /* v6.32 */
+  try { await wipeDeviceData(); } catch (e) { console.warn('snapshot clear:', e?.message || e); }   /* v6.32؛ R9: ومخزن عامل الخدمة */
 }
+/* R9 (SEC-3): كل خروج يمر بـ AuthManager (الزر، تبويب آخر، انتهاء الجلسة) يمسح بيانات الجهاز */
+AuthManager.wipeDevice = wipeLocalData;
 
 /* «الكتابة دون اتصال»: يغلّف المحوّل بالطابور (المحلي عبر خادم محاكى قابل للانقطاع للاختبار) */
 async function wrapOutbox(remote, userId, refreshAuth = null) {
@@ -1093,12 +1095,16 @@ async function boot() {
 
   /* Initial route */
   router.init(appRoot);
+  /* R14: جدول بلغ سقف الجلب (20 صفحة × 1000 صف) — تحذير ظاهر لأن المجاميع قد تنقص */
+  { const cut = store.full?.features?.truncated || [];
+    if (cut.length) toast(`تنبيه: بلغت ${cut.map(t => ({ decisions: 'القرارات', tasks: 'المهام' }[t] || t)).join(' و')} حد الجلب (20٬000 سجل)، فقد تنقص المجاميع والقوائم. أبلغ مالك النظام`, 'warning', 9000, { key: 'row-limit' }); }
   initCommandPalette(store, router);
   mountOutboxUI({ store, adapter, onSynced: () => router?.refresh() });
 
   /* v6.32: نسخة للقراءة دون اتصال. v6.43.1: تُحفظ بعد كل تغيير، وعند مغادرة التبويب، وكل 5 دقائق */
   if (BACKEND === 'supabase' && auth?.user) {
-    autoSnapshot(store, auth);
+    /* R9 (SEC-2): لقطة سابقة لمستخدم آخر أو بأرقام لمن سُحبت منه «المالية» تُمسح قبل أي حفظ */
+    reconcileSnapshot(auth).catch(() => {}).finally(() => autoSnapshot(store, auth));
     persistStorage();
   }
 

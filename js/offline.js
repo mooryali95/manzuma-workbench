@@ -104,8 +104,10 @@ export async function persistStorage() {
 
 export async function saveSnapshot(store, auth) {
   try {
+    /* R9: تغيّر canFinance أثناء الجلسة (سُحبت «المالية») → مسح كامل قبل حفظ النسخة المحجوبة */
+    if (auth && !auth.canFinance && auth._savedFinance) await wipeDeviceData();
     const snap = snapshotFrom(store, auth);
-    if (snap) await tx('readwrite', s => s.put(snap, KEY));
+    if (snap) { await tx('readwrite', s => s.put(snap, KEY)); if (auth) auth._savedFinance = !!snap.canFinance; }
   } catch (e) { console.warn('offline snapshot skipped:', e.message); }
 }
 export async function loadSnapshot() {
@@ -113,6 +115,43 @@ export async function loadSnapshot() {
 }
 export async function clearSnapshot() {
   try { await tx('readwrite', s => s.delete(KEY)); } catch { /* لا شيء */ }
+}
+
+/* ─── R9 (SEC-2/SEC-3): مسح بيانات الجهاز ─── */
+
+/* هل يجب مسح اللقطة المحفوظة لهذا المستخدم الآن؟ مستخدم آخر، أو سُحبت منه «المالية» بعد حفظها */
+export function snapshotStale(snap, auth) {
+  if (!snap) return false;
+  if (!auth?.user) return true;
+  if (snap.user?.id && String(snap.user.id) !== String(auth.user.id)) return true;
+  return !!snap.canFinance && !auth.canFinance;
+}
+
+/* يُفرغ من مخزن عامل الخدمة كل ما ليس ملفاً ثابتاً (sw.js: wipe-data)، ومخازن البيانات mi-data* مباشرة */
+export async function wipeSwData() {
+  try {
+    if (typeof caches !== 'undefined') {
+      for (const k of await caches.keys()) if (k.startsWith('mi-data')) await caches.delete(k);
+    }
+  } catch { /* لا شيء */ }
+  try {
+    const sw = typeof navigator !== 'undefined' ? navigator.serviceWorker : null;
+    const ctl = sw?.controller || (await sw?.getRegistration?.())?.active;
+    ctl?.postMessage({ type: 'wipe-data' });
+  } catch { /* لا شيء */ }
+}
+
+/* النسخة دون اتصال + مخزن بيانات عامل الخدمة (الخروج، وتغيّر canFinance) */
+export async function wipeDeviceData() {
+  await clearSnapshot();
+  await wipeSwData();
+}
+
+/* بعد الدخول: لقطة مستخدم آخر أو لقطة فيها أرقام لمن سُحبت منه «المالية» تُمسح فوراً، لا عند الحفظ التالي */
+export async function reconcileSnapshot(auth) {
+  const snap = await loadSnapshot();
+  if (snapshotStale(snap, auth)) { await wipeDeviceData(); return true; }
+  return false;
 }
 
 /* ─── المصادقة والبيانات دون اتصال ─── */
@@ -138,7 +177,7 @@ export class OfflineAuth extends AuthManager {
     return !r || !r.role || r.role === 'owner' || r.role === 'editor';
   }
   canProposeIn()   { return false; }
-  async signOut()  { await clearSnapshot(); this.user = null; this.role = null; }
+  async signOut()  { await wipeDeviceData(); this.user = null; this.role = null; this.finance = false; }
   onChange()       { /* لا أحداث دون اتصال */ }
 }
 
