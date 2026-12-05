@@ -850,3 +850,19 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
   .rk-table, .rk-table tbody, .rk-table tr, .rk-table td{ display:block; width:100%; }
   .rk-table tr{ border-bottom:1px solid var(--line); padding:6px 0; } .rk-table td{ border:0; padding:2px 10px; }
 }
+
+/* X1: «لوحة المؤشرات» أعلى «اليوم» — ألوان من tokens.css، وشبكة تلتف عند 390px */
+.td-dash{ margin:6px 0 18px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--paper); }
+.td-dash-sum{ display:flex; flex-wrap:wrap; align-items:baseline; gap:8px; padding:12px 16px; cursor:pointer; }
+.td-dash-h{ font-weight:800; color:var(--ink-1); }
+.td-dash-scope{ font-size:var(--fs-sm); color:var(--ink-3); min-width:0; overflow-wrap:anywhere; }
+.td-dash-grid{ display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; padding:0 16px 16px; }
+.td-dash-tile{ display:grid; gap:2px; padding:12px 14px; min-width:0; border-radius:var(--r-md); border:1px solid var(--line); border-top:3px solid var(--line-strong); color:inherit; text-decoration:none; }
+.td-dash-tile:hover{ box-shadow:var(--shadow-2); }
+.td-dash-tile b{ font-size:24px; font-weight:800; line-height:1.1; }
+.td-dash-tile span{ font-size:var(--fs-sm); color:var(--ink-3); }
+.td-dash-tile.bad{ border-top-color:var(--danger); } .td-dash-tile.bad b{ color:var(--danger); }
+.td-dash-tile.warn{ border-top-color:var(--warn); } .td-dash-tile.warn b{ color:var(--warn-ink); }
+.td-dash-tile.decision{ border-top-color:var(--decision); } .td-dash-tile.decision b{ color:var(--decision); }
+.td-dash-tile.zero{ opacity:.7; } .td-dash-tile.zero b{ color:var(--ink-3); }
+@media (max-width:420px){ .td-dash-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }

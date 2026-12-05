@@ -147,7 +147,6 @@ export function renderTree(root, store, router, params = {}) {
     tools.classList.toggle('theatre-tools', ocState.theatre);
   };
   syncToolsVisibility();
-  const _origApplyTheatre = applyTheatre;
 
   /* أطوار العرض */
   const markLayout = () => tools.querySelectorAll('#oc-layouts .btn').forEach(b =>

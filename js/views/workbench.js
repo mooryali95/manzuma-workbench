@@ -14,7 +14,7 @@ import { toastSuccess, toastError, toastInfo } from '../components/toast.js';
 import { gearHtml, wireGears } from '../components/gear.js';
 import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
-import { uid, SECTORS, ENTITY_KINDS, formationKind } from '../models.js';
+import { uid, formationKind } from '../models.js';
 import { escapeText, escapeAttr, svgPerson, svgBuilding } from '../utils.js';
 import { renderPool } from './workbench-pool.js';
 import { wireReorderList } from '../components/reorder.js';   /* v6.65 */

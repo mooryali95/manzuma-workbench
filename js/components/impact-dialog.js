@@ -13,7 +13,7 @@ import { openForm } from './modal.js';
 import { toastUndo, toastSuccess, toastError } from './toast.js';
 import { escapeText as esc } from '../utils.js';
 import { impactOf, impactSummary, runsImmediately, alternativesFor, moveTargets, deleteSteps,
-  findObject, KIND_LABEL, authOf, OWNER_ONLY_DELETE, OWNER_REASON, tableOf } from '../admin-model.js';
+  findObject, authOf, OWNER_ONLY_DELETE, OWNER_REASON, tableOf } from '../admin-model.js';
 import { ownStatus } from '../lifecycle-model.js';
 import { count, verb } from '../ar.js';
 

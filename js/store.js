@@ -31,9 +31,6 @@ import { lifeOf, ownStatus, statusPatch, restoredStatus, STATUS_LABEL } from './
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
 export const DEFAULT_COUNCIL = 'council_manzuma';
 const COUNCIL_KEY = 'manzuma.council';
-/* الجداول المحصورة بمجلس؛ ما عداها (الأفراد، الكيانات، السجل…) مشترك */
-const SCOPED = ['portfolios','concepts','products','initiatives','projects',
-                'formations','formation_members','formation_entities','project_phases'];
 const ITEM_TABLES = ['products','initiatives','projects'];
 const KIND_TABLE = { 'منتج':'products', 'مبادرة':'initiatives', 'مشروع':'projects' };
 const DB_TABLE = {

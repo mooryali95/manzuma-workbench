@@ -1,6 +1,9 @@
 /* v6.77: نموذج عرض سجل التدقيق الموثوق (wb_audit) — منطق نقي بلا DOM، مختبَر في tests/audit-model.test.mjs
  * المصدر الموثوق: wb_audit يكتبه مشغّل القاعدة ولا تكتبه الواجهة. wb_audit_log ملخصات نصية تكتبها الواجهة. */
 
+import { csvCell } from './exec-model.js';
+import { dateTime } from './dates.js';
+
 export const AUDIT_PAGE = 50;
 
 /* الجداول المغطاة بالمشغّل وتسمياتها (v6_56b + v6_77) */
@@ -46,6 +49,60 @@ export function diffLines(row, max = 8) {
   const o = redact(row?.old_row), n = redact(row?.new_row);
   const cut = (s) => s.length > 80 ? s.slice(0, 79) + '…' : s;
   return changedKeys(o, n).slice(0, max).map(k => [k, cut(show(o?.[k])), cut(show(n?.[k]))]);
+}
+
+/* v6.82 (N3): تسميات عربية للحقول في الفروق؛ المفتاح غير المعروف يظهر كما هو */
+export const FIELD_LABEL = {
+  name: 'الاسم', name_ar: 'الاسم', description: 'الوصف', owner: 'المسؤول', orbit_owner: 'مسؤول المدار',
+  entity_type: 'النوع', parent_id: 'المفهوم', parent_item_id: 'المنتج الأم', formation_id: 'التشكيل',
+  brand_id: 'البراند', entity_id: 'العميل', client_status: 'حالة العميل', contracted_at: 'تاريخ التعاقد',
+  contracted_by: 'متعاقد بواسطة', orbit_stage: 'المرحلة', orbit_stage_at: 'تاريخ المرحلة',
+  orbit_decision: 'القرار المنتظر', orbit_decision_at: 'تاريخ القرار', orbit_importance: 'الأهمية',
+  planner_project_id: 'الخطة المربوطة', linked_bot_entity_id: 'الجهة المربوطة', sort_order: 'الترتيب',
+  is_active: 'نشط', status: 'الحالة', archived_at: 'تاريخ الأرشفة', deleted_at: 'تاريخ الحذف',
+  portfolio_id: 'المحفظة', portfolio_override_id: 'المحفظة (تجاوز)', council_id: 'المجلس', org_id: 'الكيان',
+  role: 'الدور', email: 'البريد', user_id: 'المستخدم', created_at: 'تاريخ الإنشاء', created_by: 'أنشأه',
+};
+export const fieldLabel = (k) => FIELD_LABEL[k] || String(k);
+/* كالسابق مع التسمية العربية: [المفتاح، التسمية، قبل، بعد] */
+export const labeledDiff = (row, max = 8) => diffLines(row, max).map(([k, a, b]) => [k, fieldLabel(k), a, b]);
+
+/* v6.82 (N3): سجل عنصر واحد. wb_audit_list لا يرشّح بالمعرّف، فنقرأ صفحات الجدول ونرشّح هنا
+ * (المالك فقط، يُفرض في القاعدة). نتوقف عند تجميع «want» أو نهاية السجل أو حدّ المسح.
+ * متابعة: مرشّح p_row_id في الخادم يغني عن المسح (ترحيل لاحق). */
+export const ROW_HISTORY_PAGE = 20;
+export async function scanRowHistory(list, { table, rowId, offset = 0, want = ROW_HISTORY_PAGE, chunk = 200, maxChunks = 10 } = {}) {
+  const rid = String(rowId ?? '');
+  const out = [];
+  let off = Math.max(Number(offset) || 0, 0), total = null, n = 0;
+  if (!TABLE_LABEL[table] || !rid) return { rows: out, offset: off, done: true, total: 0 };
+  while (out.length < want && n < maxChunks) {
+    const rows = await list({ p_table: table, p_actor: null, p_from: null, p_to: null, p_limit: chunk, p_offset: off }) || [];
+    n++;
+    if (total == null) total = Number(rows[0]?.total ?? 0) || 0;
+    let used = 0;
+    for (const r of rows) {
+      used++;
+      if (String(r.row_id) === rid) { out.push(r); if (out.length >= want) break; }
+    }
+    off += used;
+    if (rows.length < chunk && used === rows.length) return { rows: out, offset: off, done: true, total };
+  }
+  return { rows: out, offset: off, done: total != null && off >= total, total: total ?? 0 };
+}
+
+/* v6.82 (X4): CSV لما يظهر بالضبط — صف لكل حقل متغيّر بقيم محجوبة كما في العرض. BOM لـ Excel العربي */
+export const AUDIT_CSV_COLS = ['التاريخ', 'المستخدم', 'الجدول', 'المعرّف (ID)', 'الإجراء', 'الحقل', 'قبل', 'بعد'];
+export function auditCsv(rows = [], { max = 8 } = {}) {
+  const line = (a) => a.map(csvCell).join(',');
+  const body = [];
+  for (const r of rows) {
+    const base = [dateTime(r.at), actorLabel(r), tableLabel(r.table_name), r.row_id ?? '', ACTION_LABEL[r.action] || r.action || ''];
+    const lines = labeledDiff(r, max);
+    if (!lines.length) body.push(line([...base, '', '', '']));
+    for (const [, l, a, b] of lines) body.push(line([...base, l, a, b]));
+  }
+  return '\uFEFF' + [line(AUDIT_CSV_COLS), ...body].join('\r\n');
 }
 
 /* تحويل مرشّحات الواجهة إلى معاملات wb_audit_list بعد التحقق */

@@ -23,6 +23,8 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { dualDate, riyadhToday, riyadhDay, dayDiff } from '../dates.js';
 import { count, verb } from '../ar.js';
 import { orgStrip, orgHref } from '../exec-model.js';   /* v6.74 (WP12a) */
+import { parseScoped } from '../filters.js';
+import { dashTiles, scopeLabel, readDashOpen, writeDashOpen } from '../dash-model.js';   /* X1: لوحة المؤشرات */
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch { return false; } };
@@ -149,6 +151,18 @@ function orgStripHtml(rows) {
   }).join('')}</section>`;
 }
 
+/* X1: «لوحة المؤشرات» قسم قابل للطي أعلى «اليوم»؛ كل رقم رابط إلى الصفحة المفلترة التي تعطيه. بلا مبالغ */
+function dashHtml(store, f, today) {
+  const tiles = dashTiles(store, f, { today });
+  let open = true;
+  try { open = readDashOpen(localStorage); } catch { open = true; }
+  return `<details class="td-dash" id="td-dash"${open ? ' open' : ''}>
+    <summary class="td-dash-sum"><span class="td-dash-h">لوحة المؤشرات</span><span class="td-dash-scope">${esc(scopeLabel(store, f))}</span></summary>
+    <div class="td-dash-grid">${tiles.map(t => `<a class="td-dash-tile ${attr(t.tone)}${t.n ? '' : ' zero'}" href="${attr(t.href)}" data-dash="${attr(t.key)}">
+      <b class="tnum">${esc(String(t.n))}</b><span>${esc(t.label)}</span></a>`).join('')}</div>
+  </details>`;
+}
+
 /* v6.56: «أين الاختناق»: جملة العنق لكل مجلس، تظهر دائماً */
 function neckHtml(lines) {
   if (!lines.length) return '';
@@ -186,7 +200,7 @@ function slipHtml(store, all) {
   </section>`;
 }
 
-export function renderToday(root, store, router) {
+export function renderToday(root, store, router, params = {}) {
   const isOwner = !store.auth || store.auth.isOwner;
   applyStages(store.full?.orbit_stages);
   const councils = store.councils;
@@ -217,6 +231,8 @@ export function renderToday(root, store, router) {
         <p class="td-headline" role="status">${esc(m.headline)}</p>
         ${all?.items.length ? '<button class="btn td-brief" id="td-brief">📋 الموجز الأسبوعي</button>' : ''}
       </header>
+
+      ${all ? dashHtml(store, parseScoped(params), todayStr) : ''}
 
       ${healthHtml(all, councils.length <= 1, healthOf, trend)}
 
@@ -257,6 +273,9 @@ export function renderToday(root, store, router) {
     </section>`;
 
   root.querySelector('#td-brief')?.addEventListener('click', () => openBrief(store, { type: 'all' }, councils.length > 1 ? 'كل المجالس' : (councils[0]?.name_ar || '')));
+  root.querySelector('#td-dash')?.addEventListener('toggle', (e) => {
+    try { writeDashOpen(localStorage, e.target.open); } catch { /* التخزين محجوب */ }
+  });
   root.querySelector('#td-welcome-ok')?.addEventListener('click', () => {
     markWelcome();
     root.querySelector('.td-welcome')?.remove();
@@ -271,7 +290,7 @@ export function renderToday(root, store, router) {
   /* أيام الوقوف تتدقق بإشارات الخطط: تُجلب مرة ثم يعاد الرسم إن بقي المستخدم هنا */
   store.loadPlanSignals?.(planSignals).then(fresh => {
     if (fresh && root.isConnected && root.querySelector('.td') && (location.hash || '#today').startsWith('#today')) {
-      renderToday(root, store, router);
+      renderToday(root, store, router, params);
     }
   }).catch(() => {});
 }

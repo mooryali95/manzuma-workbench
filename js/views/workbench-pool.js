@@ -18,7 +18,7 @@ const POOL_ACTIONS = [
   { a: 'del', icon: '🗑', label: 'حذف…', danger: true }
 ];
 import { uid, SECTORS, ENTITY_KINDS } from '../models.js';
-import { escapeText, escapeAttr, svgPerson, svgBuilding } from '../utils.js';
+import { escapeText, svgPerson, svgBuilding } from '../utils.js';
 import { renderWorkbench } from './workbench.js';
 import { openAssessmentModal } from '../components/assessment.js';
 
