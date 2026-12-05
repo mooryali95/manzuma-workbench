@@ -250,6 +250,18 @@ export class LocalAdapter extends DataAdapter {
   }
   async setInviteFinance() { return true; }
 
+  /* v6.74: مدير المشروع — مرآة wb_item_members محلياً (الحساب المحلي 'local') */
+  async listItemMembers() { return (readStore().item_members || []).map(r => ({ ...r })); }
+  async setItemMember(itemId, userId, role) {
+    const s = readStore();
+    const rest = (s.item_members || []).filter(r => !(String(r.item_id) === String(itemId) && String(r.user_id) === String(userId)));
+    s.item_members = role ? [...rest, { item_id: String(itemId), user_id: String(userId), role }] : rest;
+    writeStore(s);
+    return true;
+  }
+  /* المحلي: لا حسابات؛ قائمة الأفراد تأتي من datalist المسؤول نفسه (لا معرّفات وهمية تُحفظ) */
+  async assignableUsers() { return []; }
+
   async create(table, record) {
     const s = readStore();
     if (!s[table]) s[table] = [];

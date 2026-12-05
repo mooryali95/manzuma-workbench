@@ -361,6 +361,8 @@ body.tl-drag-start, body.tl-drag-end{ cursor:ew-resize; }
 .tl-card-dates{ display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; }
 .tl-card-dates label{ display:grid; gap:3px; font-size:var(--fs-2xs); font-weight:700; color:var(--ink-3); }
 .tl-card-dates input{ font:inherit; font-size:var(--fs-sm); padding:5px 6px; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--softest); }
+.tl-card-owner{ display:grid; gap:3px; margin-top:8px; font-size:var(--fs-2xs); font-weight:700; color:var(--ink-3); }
+.tl-card-owner input{ font:inherit; font-size:var(--fs-sm); padding:5px 6px; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--softest); }
 .tl-card-meta{ margin:8px 0 10px; font-size:var(--fs-xs); color:var(--ink-2); }
 .tl-card footer{ display:flex; gap:6px; }
 

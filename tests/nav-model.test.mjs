@@ -22,20 +22,20 @@ test('الصفحات الأساسية: الأربع الثابتة و«المح�
 });
 
 test('المحرر يرى كل أدوات العمل في «المزيد»', () => {
-  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).more), ['structure', 'map', 'brands', 'matrix', 'admin', 'tree', 'workbench']);
+  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).more), ['structure', 'map', 'brands', 'matrix', 'admin', 'mine', 'tree', 'workbench']);
 });
 
 test('المقترِح يرى الشجرة ولا يرى الورشة', () => {
-  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).more), ['structure', 'map', 'brands', 'matrix', 'admin', 'tree']);
+  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).more), ['structure', 'map', 'brands', 'matrix', 'admin', 'mine', 'tree']);
 });
 
 test('المشاهد بلا حصر لا يرى أدوات العمل', () => {
-  assert.deepEqual(keys(buildNav(acc()).more), ['structure', 'map', 'brands', 'matrix', 'admin']);
+  assert.deepEqual(keys(buildNav(acc()).more), ['structure', 'map', 'brands', 'matrix', 'admin', 'mine']);
 });
 
 test('المشاهد المحصور في الشجرة يراها لأن المالك منحه إياها', () => {
   const a = acc({ restricted: true, canSee: k => k === 'tree' });
-  assert.deepEqual(keys(buildNav(a).more), ['structure', 'map', 'brands', 'matrix', 'admin', 'tree']);
+  assert.deepEqual(keys(buildNav(a).more), ['structure', 'map', 'brands', 'matrix', 'admin', 'mine', 'tree']);
 });
 
 test('الصفحة المحجوبة لا تظهر حتى للمحرر', () => {
@@ -44,7 +44,7 @@ test('الصفحة المحجوبة لا تظهر حتى للمحرر', () => {
 });
 
 test('بلا مصادقة: كل شيء ظاهر', () => {
-  assert.equal(buildNav(null).more.length, 7);   /* v6.65: «الإدارة» بدل المحافظ والأرشيف وصحة البيانات */
+  assert.equal(buildNav(null).more.length, 8);   /* v6.74: «مشاريعي» */   /* v6.65: «الإدارة» بدل المحافظ والأرشيف وصحة البيانات */
   assert.equal(buildNav(null).primary.length, 5);
 });
 

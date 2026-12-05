@@ -512,6 +512,22 @@ export class SupabaseAdapter extends DataAdapter {
     return (data && data[0]) || null;
   }
 
+  /* ─── v6.74: مدير المشروع على مستوى العمل (قبل الترحيل: لا صفوف ولا خطأ) ─── */
+  async listItemMembers() {
+    const { data, error } = await this.client.from('wb_item_members').select('item_id, user_id, role');
+    return error ? [] : (data || []);
+  }
+  async setItemMember(itemId, userId, role) {
+    const { error } = await this.client.rpc('wb_set_item_member', { p_item: String(itemId), p_user: userId, p_role: role || null });
+    if (error) throw error;
+    return true;
+  }
+  async assignableUsers() {
+    const { data, error } = await this.client.rpc('wb_assignable_users');
+    if (error) throw error;
+    return data || [];
+  }
+
   /* ─── صلاحيات المجالس (v6.2) ─── */
   async listCouncilAccess() {
     /* v6.18: مع دور المجلس؛ قبل الترحيل يُرجع المجالس فقط */

@@ -60,6 +60,8 @@ export function renderItem(root, store, router, params = {}) {
   const decisions = historyOf(store.decisions, item.id);
   const openActions = decisions.filter(d => ['open', 'soon', 'overdue'].includes(actionState(d))).length;
   const canWrite = store.canWrite && !store.isProposer;
+  const canEdit = canWrite || (store.canEditItem?.(item.id) ?? false);   /* v6.74: مدير العمل يعدّله */
+  const isPm = !canWrite && canEdit;
   const tabs = TABS.filter(t => !t.only || t.only === kind);
   const tab = tabs.some(t => t.key === params.tab) ? params.tab : 'overview';
   const { stage, estimated } = resolveStage(item, phases, !!item.planner_project_id);
@@ -91,7 +93,8 @@ export function renderItem(root, store, router, params = {}) {
         ${healthWarnings(store, item).map(w => `<a class="it-chip is-warn" data-warn="${attr(w.key)}" href="#item?id=${attr(item.id)}&tab=finance">⚠ ${esc(w.text)}</a>`).join('')}
       </div>
       <div class="it-actions">
-        ${canWrite ? '<button class="btn primary" type="button" data-a="edit">✎ تعديل</button>' : ''}
+        ${canEdit ? '<button class="btn primary" type="button" data-a="edit">✎ تعديل</button>' : ''}
+        ${isPm ? '<span class="chip it-pm-chip" title="تعدّل هذا العمل بصفتك مديره">مدير المشروع (PM)</span>' : ''}
         ${item.planner_project_id
           ? `<button class="btn primary it-open-planner" type="button" data-a="open-plan" title="يفتح خطته المربوطة${plan?.name ? ' «' + attr(plan.name) + '»' : ''} في المخطِّط">فتح في المخطِّط ↗</button>`
           : canWrite ? '<button class="btn" type="button" data-a="link-plan">🔗 ربط خطة</button>' : ''}

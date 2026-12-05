@@ -45,6 +45,8 @@ export const MORE = [
   { key: 'matrix',     icon: 'matrix', label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد', flatHint: 'الخطوط والبراندات في جدول واحد' },
   /* v6.65: «إدارة المحافظ» و«الأرشيف» و«صحة البيانات» صارت تبويبات في مركز «الإدارة» */
   { key: 'admin',      icon: 'portfolios', label: 'الإدارة', hint: 'الهيكل والوسوم والأعمال والترتيب، والأرشيف والبيانات', anyGate: STRUCT, href: '#admin?tab=structure' },
+  /* v6.74: «مشاريعي» — أعمال الحساب بصفته مدير المشروع (PM) أو عضو فريقها */
+  { key: 'mine',       icon: 'tasks', label: 'مشاريعي', hint: 'الأعمال التي تديرها أو تعمل فيها' },
   { key: 'tree',       icon: 'tree', label: 'الشجرة الكبرى', hint: 'كل المجالس في شجرة واحدة', tool: true, gate: 'tree', href: '#tree?mode=big' },
   { key: 'workbench',  icon: 'workbench', label: 'الورشة',     hint: 'التشكيلات: من يصنع ماذا، بالسحب',   tool: true, gate: 'workbench', writers: true }
 ];
@@ -52,7 +54,7 @@ export const MORE = [
 /* المسار الحالي → مفتاح التنقل الذي يُبرز */
 const ROUTE_KEY = {
   tree: 'tree', workbench: 'workbench', councils: 'councils', org: 'councils', orbit: 'orbit', meeting: 'orbit',
-  tasks: 'tasks', matrix: 'matrix', today: 'today',
+  tasks: 'tasks', matrix: 'matrix', today: 'today', mine: 'mine',
   /* v6.61 */
   structure: 'structure', map: 'map', brands: 'brands',
   /* v6.65: الروابط القديمة تُبرز «الإدارة» */
