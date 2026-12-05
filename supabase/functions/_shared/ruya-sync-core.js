@@ -13,7 +13,7 @@ import { feedHeaders, suggestLinks, snapshotRow, snapshotChanged, unavailableRow
 import { lifeOf } from './lifecycle-model.js';
 
 /* اسم ترحيل هذه الحزمة (يُثبَّت رقمه عند الدمج) */
-export const LIVE_MIGRATION = 'v6_73_a_ruya_live.sql';
+export const LIVE_MIGRATION = 'v6_73_ruya_live.sql';
 export const DEFAULT_FEED_URL = 'https://krhvqowmhthokqvmnvxj.supabase.co/functions/v1/finance-feed';
 export const MODES = ['cron', 'now', 'catalog', 'check'];
 

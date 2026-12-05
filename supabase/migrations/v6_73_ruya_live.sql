@@ -1,5 +1,5 @@
 -- ═══════════════════════════════════════════════════════════════
--- v6_73_a_ruya_live.sql · سلامة كتابة «رؤية» (WP2: R4، DI-4، DI-5، DI-6)
+-- v6_73_ruya_live.sql · سلامة كتابة «رؤية» (WP2: R4، DI-4، DI-5، DI-6)
 --
 --  • DI-4  لقطة wb_fin_snapshot لا تُكتب إلا لعمل ربطه «مرتبط» بالمشروع نفسه: المحفّز يُسقط الصف بصمت
 --          (ruya-sync يرى صفر صفوف فلا يكتب سجلاً)، فلا تعود أرقام لعمل فُكّ ربطه أثناء دورة المزامنة.
@@ -46,7 +46,7 @@ RETURNS text[] LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS 
     UNION ALL
     SELECT 'الدالة wb_ruya_sync_secret() (v6_72_ruya_link.sql)' WHERE to_regprocedure('public.wb_ruya_sync_secret()') IS NULL
     UNION ALL
-    SELECT 'المحفّز wb_fin_snapshot_linked (v6_73_a_ruya_live.sql)'
+    SELECT 'المحفّز wb_fin_snapshot_linked (v6_73_ruya_live.sql)'
      WHERE NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgname = 'wb_fin_snapshot_linked' AND NOT tgisinternal)
   ) x;
 $$;

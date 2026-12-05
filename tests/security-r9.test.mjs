@@ -7,7 +7,7 @@ const read = (p) => readFileSync(new URL('../' + p, import.meta.url), 'utf8');
 
 /* ─── SEC-1: سياسة الربط ─── */
 test('SEC-1: wb_finance_links_read تتطلب wb_has_finance()، و«الحالة فقط» بلا معرّف رؤية', () => {
-  const sql = read('supabase/migrations/v6_73_B_finance_links_policy.sql');
+  const sql = read('supabase/migrations/v6_73b_finance_links_policy.sql');
   assert.match(sql, /CREATE POLICY wb_finance_links_read[\s\S]*?USING \(public\.wb_has_finance\(\) AND public\.wb_can_see_council/);
   assert.match(sql, /DROP POLICY IF EXISTS wb_finance_links_read/);   /* متكرر بأمان */
   const fn = sql.match(/FUNCTION public\.wb_finance_link_status\(\)[\s\S]*?\$\$;/)[0];
@@ -184,7 +184,7 @@ test('R14: لا limit(1000) صامت للقرارات والمهام، والت�
 
 /* ─── GW-09: الاحتفاظ لا يحذف أثر القرارات ─── */
 test('GW-09: wb_audit_prune يستثني wb_decisions', () => {
-  const sql = read('supabase/migrations/v6_73_B_prune_keep_decisions.sql');
+  const sql = read('supabase/migrations/v6_73c_prune_keep_decisions.sql');
   assert.match(sql, /DELETE FROM public\.wb_audit[\s\S]*?table_name <> 'wb_decisions'/);
   assert.match(sql, /CREATE OR REPLACE FUNCTION public\.wb_audit_prune\(days int DEFAULT 365\)/);
   assert.match(sql, /owner only/);

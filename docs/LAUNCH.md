@@ -10,7 +10,7 @@
    ثم `v6_27_brief_mailer` و`v6_27b_brief_cron` ثم `v6_28_reports` ثم `v6_29_structure_clients`،
    ثم بعد نشر دالة `planner-sync`: `v6_30_planner_sync` (`docs/PLANNER_SYNC.md`)،
    ثم `v6_70_finance_risk` ثم `v6_71_orgs` ثم `v6_72_ruya_link` (ضمن ترتيب §4)،
-   ثم ترحيلات v6.73: `v6_73_a_ruya_live` و`v6_73_B_finance_links_policy` و`v6_73_B_prune_keep_decisions` (البنود 56–59).
+   ثم ترحيلات v6.73: `v6_73_ruya_live` و`v6_73b_finance_links_policy` و`v6_73c_prune_keep_decisions` (البنود 56–59).
 3. أعد تشغيل الفحص حتى تصبح كل الأسطر ✓.
 4. Authentication › Passkeys: فعّلها، واجعل **Relying Party ID** `manzoma.sa`،
    و**Relying Party Origins** `https://dash.manzoma.sa`.

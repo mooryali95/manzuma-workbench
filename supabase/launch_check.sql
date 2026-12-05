@@ -222,23 +222,23 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
                 WHERE polname = 'wb_finance_links_read' AND polrelid = to_regclass('public.wb_finance_links')), false)
       AND CASE WHEN to_regprocedure('public.wb_finance_link_status()') IS NULL THEN false
                ELSE NOT has_function_privilege('anon', 'public.wb_finance_link_status()', 'EXECUTE') END,
-      'شغّل migrations/v6_73_B_finance_links_policy.sql (بعد v6_72)'),
+      'شغّل migrations/v6_73b_finance_links_policy.sql (بعد v6_72)'),
   (57, 'v6.73', 'محفّز الحالة المرتبطة wb_fin_snapshot_linked، وسجل «رؤية» للمالك ومن يملك «المالية»',
       pg_temp.tg('wb_fin_snapshot','wb_fin_snapshot_linked')
       AND coalesce((SELECT pg_get_expr(polqual, polrelid) LIKE '%wb_is_admin%' FROM pg_policy
                     WHERE polname = 'wb_fin_history_read' AND polrelid = to_regclass('public.wb_fin_history')), false),
-      'شغّل migrations/v6_73_a_ruya_live.sql (بعد v6_72)'),
+      'شغّل migrations/v6_73_ruya_live.sql (بعد v6_72)'),
   (58, 'v6.73', 'الفحص المسبق wb_ruya_preflight لمفتاح الخدمة وحده',
       CASE WHEN to_regprocedure('public.wb_ruya_preflight()') IS NULL THEN false
            ELSE has_function_privilege('service_role', 'public.wb_ruya_preflight()', 'EXECUTE')
                 AND NOT has_function_privilege('anon', 'public.wb_ruya_preflight()', 'EXECUTE')
                 AND NOT has_function_privilege('authenticated', 'public.wb_ruya_preflight()', 'EXECUTE') END,
-      'شغّل migrations/v6_73_a_ruya_live.sql'),
+      'شغّل migrations/v6_73_ruya_live.sql'),
   (59, 'v6.73', 'تقليم التدقيق wb_audit_prune يُبقي أثر القرارات',
       CASE WHEN to_regprocedure('public.wb_audit_prune(int)') IS NULL THEN false
            ELSE pg_temp.fsrc('wb_audit_prune', 'wb_decisions')
                 AND NOT has_function_privilege('anon', 'public.wb_audit_prune(int)', 'EXECUTE') END,
-      'شغّل migrations/v6_73_B_prune_keep_decisions.sql'),
+      'شغّل migrations/v6_73c_prune_keep_decisions.sql'),
 
   -- ─── إعدادات الإطلاق ───
   (40, 'إطلاق', 'RLS مفعّل على كل جداول الورشة',
