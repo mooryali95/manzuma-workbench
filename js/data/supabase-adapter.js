@@ -70,16 +70,26 @@ export function mergeFinance(full = [], pct = [], canFinance = false) {
 /* R14: جلب بصفحات (PostgREST يقطع عند max-rows=1000 بصمت). page(a, b) يبني الطلب لمدى الصفوف [a, b].
    يتوقف عند صفحة ناقصة أو عند السقف max؛ truncated = بلغ السقف وقد يبقى غيره (يُحذَّر منه في الواجهة). */
 export const PAGE_ROWS = 1000;
-export async function fetchPaged(page, { size = PAGE_ROWS, max = 20 * PAGE_ROWS } = {}) {
+/* v6.74 (الأداء): سقف معقول للجدول الواحد — 50 صفحة؛ ما فوقه يُعلَن «مقطوعاً» في الواجهة */
+export const FETCH_MAX = 50 * PAGE_ROWS;
+export async function fetchPaged(page, { size = PAGE_ROWS, max = FETCH_MAX, onProgress } = {}) {
   const data = [];
   for (let a = 0; a < max; a += size) {
-    const r = await page(a, a + size - 1);
+    const r = await page(a, Math.min(a + size, max) - 1);
     if (r?.error) return a === 0 ? { data: null, error: r.error, truncated: false } : { data, error: null, truncated: true };
     const rows = r?.data || [];
     data.push(...rows);
-    if (rows.length < size) return { data, error: null, truncated: false };
+    try { onProgress?.(data.length); } catch {}
+    if (rows.length < Math.min(size, max - a)) return { data, error: null, truncated: false };
   }
   return { data, error: null, truncated: true };
+}
+
+/* v6.74: جلب كامل مرتّب — build() يبني الطلب (الجدول والمرشحات والترتيب الأساسي)، ويُضاف مفتاح
+   ترتيب ثابت فريد (key) قبل range كي لا تتكرر الصفوف أو تسقط بين الصفحات. */
+export function fetchAll(build, { key = 'id', ...opts } = {}) {
+  const keys = [].concat(key);
+  return fetchPaged((a, b) => { let q = build(); for (const k of keys) q = q.order(k); return q.range(a, b); }, opts);
 }
 
 /* R9/SEC-1: صفوف الجدول (لمن يملك «المالية») + «الحالة فقط» لما لم يظهر منها (بلا معرّف «رؤية» ولا نسبة) */
@@ -114,14 +124,20 @@ export class SupabaseAdapter extends DataAdapter {
 
   async loadAll() {
     const c = this.client;
+    /* v6.74: تقدّم التحميل — مجموع الصفوف المجلوبة لكل جدول يُبلَّغ لـ onLoadProgress (شريط الاتصال) */
+    const progress = {};
+    const P = (table, key) => ({ ...(key ? { key } : {}), onProgress: (n) => {
+      progress[table] = n;
+      try { this.onLoadProgress?.(Object.values(progress).reduce((x, y) => x + y, 0), table); } catch {}
+    } });
     const councilsP = c.from('wb_councils').select('*').order('sort_order');   /* بالتوازي */
     const stagesP = c.from('wb_orbit_stages').select('*').order('sort_order');  /* v6.4 */
     /* v6.7؛ R14: بصفحات بدل limit(1000) الصامت — القطع كان يفسد مجاميع المحفظة */
-    const decisionsP = fetchPaged((a, b) => c.from('wb_decisions').select('*').order('decided_at', { ascending:false }).order('id').range(a, b));
+    const decisionsP = fetchAll(() => c.from('wb_decisions').select('*').order('decided_at', { ascending:false }), P('decisions'));
     /* v6.10: البراندات والمهام — اختيارية حتى يُطبَّق ترحيلها */
     /* v6.48: كل البراندات (المُلغى اختيارها يبقى ليُعاد كما كان؛ store.brands يعرض النشط) */
     const brandsP = c.from('wb_brands').select('*').order('sort_order');
-    const tasksP  = fetchPaged((a, b) => c.from('wb_tasks').select('*').order('created_at', { ascending:false }).order('id').range(a, b));
+    const tasksP  = fetchAll(() => c.from('wb_tasks').select('*').order('created_at', { ascending:false }), P('tasks'));
     /* v6.22: فحص أعمدة الترحيل (المسؤول، الأولوية، التكرار) دون كسر الإقلاع قبله */
     const ownersP = c.from('wb_items').select('orbit_owner').limit(1);
     const prioP   = c.from('wb_tasks').select('priority, recur').limit(1);
@@ -135,8 +151,8 @@ export class SupabaseAdapter extends DataAdapter {
     const flatP = c.from('wb_concepts').select('is_default_line').limit(1);   /* v6.56: ترحيل التسطيح */
     const lifeP = c.from('wb_councils').select('status, deleted_at').limit(1);   /* v6.64: دورة الحياة */
     /* v6.70: المالية والمخاطر — المبالغ بـ RLS (صفر صفوف لمن لا يملك «المالية») والنسب للجميع */
-    const risksP = c.from('wb_risks').select('*').is('deleted_at', null);
-    const finP = c.from('wb_item_finance').select('*');
+    const risksP = fetchAll(() => c.from('wb_risks').select('*').is('deleted_at', null), P('risks'));
+    const finP = fetchAll(() => c.from('wb_item_finance').select('*'), P('finance', 'item_id'));
     const pctP = c.rpc('wb_finance_pct');
     const hasFinP = c.rpc('wb_has_finance');
     /* v6.71: الكيانات والأنواع — اختيارية حتى يُطبَّق ترحيلها */
@@ -144,24 +160,24 @@ export class SupabaseAdapter extends DataAdapter {
     const ckindsP = c.from('wb_council_kinds').select('*').order('sort_order');
     const pkindsP = c.from('wb_portfolio_kinds').select('*').order('sort_order');
     /* المرحلة 2: الربط بـ«رؤية» — اختياري حتى يُطبَّق v6_72؛ اللقطة بـ RLS (صفر صفوف بلا «المالية») */
-    const linksP = c.from('wb_finance_links').select('*');
+    const linksP = fetchAll(() => c.from('wb_finance_links').select('*'), P('fin_links', 'item_id'));
     /* R9/SEC-1 (v6_73): الجدول لمن يملك «المالية»؛ غيره يرى «الحالة فقط» (item_id, status) */
     const linkStatusP = c.rpc('wb_finance_link_status');
-    const snapP = c.from('wb_fin_snapshot').select('*');
+    const snapP = fetchAll(() => c.from('wb_fin_snapshot').select('*'), P('fin_snapshot', 'item_id'));
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
       concepts, items, phases, auditLog, baselines
     ] = await Promise.all([
       c.from('wb_portfolios').select('*').order('sort_order'),
-      c.from('wb_individuals').select('*').order('name_ar'),
-      c.from('wb_entities').select('*').order('name_ar'),
+      fetchAll(() => c.from('wb_individuals').select('*').order('name_ar'), P('individuals')),
+      fetchAll(() => c.from('wb_entities').select('*').order('name_ar'), P('entities')),
       c.from('wb_formations').select('*').order('sort_order'),
-      c.from('wb_formation_members').select('*'),
-      c.from('wb_formation_entities').select('*'),
-      c.from('wb_concepts').select('*').eq('is_active', true).order('sort_order'),
-      c.from('wb_items').select('*').eq('is_active', true).order('sort_order'),
-      c.from('wb_project_phases').select('*').order('sort_order'),
+      fetchAll(() => c.from('wb_formation_members').select('*'), P('formation_members', ['formation_id', 'individual_id'])),
+      fetchAll(() => c.from('wb_formation_entities').select('*'), P('formation_entities', ['formation_id', 'entity_id'])),
+      fetchAll(() => c.from('wb_concepts').select('*').eq('is_active', true).order('sort_order'), P('concepts')),
+      fetchAll(() => c.from('wb_items').select('*').eq('is_active', true).order('sort_order'), P('items')),
+      fetchAll(() => c.from('wb_project_phases').select('*').order('sort_order'), P('project_phases')),
       c.from('wb_audit_log').select('*').order('created_at', { ascending:false }).limit(200),
       c.from('wb_baselines').select('id, name, description, created_by, created_at').order('created_at', { ascending:false })
     ]);
@@ -193,8 +209,8 @@ export class SupabaseAdapter extends DataAdapter {
     /* v6.48: المفاهيم والعناصر المحذوفة (is_active=false) تُحمَّل للمحذوفات ما دام deleted_at مختوماً */
     if (features.trash) {
       const [tc, ti] = await Promise.all([
-        c.from('wb_concepts').select('*').eq('is_active', false).not('deleted_at', 'is', null),
-        c.from('wb_items').select('*').eq('is_active', false).not('deleted_at', 'is', null)
+        fetchAll(() => c.from('wb_concepts').select('*').eq('is_active', false).not('deleted_at', 'is', null), P('trash_concepts')),
+        fetchAll(() => c.from('wb_items').select('*').eq('is_active', false).not('deleted_at', 'is', null), P('trash_items'))
       ]);
       if (!tc.error) concepts.data = [...(concepts.data || []), ...(tc.data || [])];
       if (!ti.error) items.data = [...(items.data || []), ...(ti.data || [])];
@@ -220,7 +236,10 @@ export class SupabaseAdapter extends DataAdapter {
     features.ruya = this.hasRuya;
     const finLinks = mergeLinkStatus(linksR.data || [], statusR?.error ? [] : (statusR?.data || []));
     /* R14: جدول بلغ سقف الجلب الكلي → تحذير ظاهر (app.js) بدل مجاميع ناقصة بصمت */
-    features.truncated = [decisions.truncated && 'decisions', tasks?.truncated && 'tasks'].filter(Boolean);
+    features.truncated = Object.entries({ decisions, tasks, items, concepts, risks: risksR, finance: finR, fin_links: linksR,
+      individuals, entities, formation_members: formMembers, formation_entities: formEntities, project_phases: phases })
+      .filter(([, r]) => r?.truncated).map(([k]) => k);
+    features.loadedRows = Object.values(progress).reduce((a, b) => a + b, 0);
 
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
