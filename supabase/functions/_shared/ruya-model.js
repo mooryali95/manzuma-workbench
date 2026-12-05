@@ -12,6 +12,8 @@ export const SUGGEST_MIN = 0.6;
 export const STALE_MS = 60 * 60 * 1000;
 export const MAX_IDS = 200;
 export const DIFF_PCT = 5;
+/* WP3: إصدار عقد التكامل المشترك مع «رؤية» (FEED_CONTRACT في financeFeed.ts؛ متجهه الذهبي tests/contract/contract-v1.json) */
+export const CONTRACT_VERSION = 'v1';
 
 /* ─── التطبيع ─── */
 export function normName(s) {
@@ -102,6 +104,14 @@ export async function feedHeaders(secret, rawBody, { now = Date.now(), nonce = n
 }
 export const chunk = (arr, n = MAX_IDS) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
 
+/* ردّ «رؤية» يُقبل فقط بعقد v1: summaries تحمله إلزاماً، والكتالوج إن حمله فيجب أن يطابق */
+export function contractError(op, out) {
+  const c = out?.contract;
+  if (op === 'summaries' ? c !== CONTRACT_VERSION : c != null && c !== CONTRACT_VERSION)
+    return `عقد التكامل غير متطابق: «رؤية» تردّ بـ${c == null ? 'بلا إصدار' : `«${String(c).slice(0, 20)}»`} والحوكمة تنتظر ${CONTRACT_VERSION}`;
+  return null;
+}
+
 /* ─── اللقطة ─── */
 export const SNAP_FIELDS = ['contract_value', 'approved_change_orders', 'effective_contract_value', 'bac', 'counted_expenses',
   'committed', 'invoiced', 'collected', 'outstanding', 'pv', 'ev', 'cpi', 'eac'];
@@ -123,11 +133,16 @@ export function snapshotRow(item_id, s, as_of, now = new Date().toISOString()) {
   for (const k of SNAP_FIELDS) row[k] = s[k] == null || !Number.isFinite(Number(s[k])) ? null : Number(s[k]);
   return row;
 }
-/* «غير متاح»: آخر لقطة لم تعد صالحة (العملة تغيّرت عن SAR، أو المشروع غاب من «رؤية») — المبالغ تُفرَّغ ويُوسم السبب */
-export const UNAVAILABLE_FLAGS = ['non_sar_currency', 'missing_in_ruya'];
+/* «غير متاح»: لقطة بلا أرقام صالحة (العملة تغيّرت عن SAR، أو المشروع غاب من «رؤية»، أو «رؤية» تذكر عملاً آخر للمشروع)
+   — المبالغ تُفرَّغ ويُوسم السبب. بلا لقطة سابقة يُنشأ الصف من base { item_id, ruya_project_id, as_of } (أول مزامنة، WP1). */
+export const UNAVAILABLE_FLAGS = ['non_sar_currency', 'missing_in_ruya', 'link_conflict'];
 export const isUnavailable = (snap) => !!snap && (snap.data_quality_flags || []).some(f => UNAVAILABLE_FLAGS.includes(f));
-export function unavailableRow(prev, flag, now = new Date().toISOString()) {
-  if (!prev) return null;
+export function unavailableRow(prev, flag, now = new Date().toISOString(), base = null) {
+  if (!prev && !(base?.item_id != null && base?.ruya_project_id)) return null;
+  if (!prev) {
+    const at = base.as_of || now;
+    prev = { item_id: String(base.item_id), ruya_project_id: base.ruya_project_id, currency: 'SAR', data_quality_flags: [], computed_at: at, as_of: at };
+  }
   const row = { ...prev, synced_at: now,
     data_quality_flags: [...new Set([...(prev.data_quality_flags || []).filter(f => !UNAVAILABLE_FLAGS.includes(f)), flag])] };
   for (const k of SNAP_FIELDS) row[k] = null;

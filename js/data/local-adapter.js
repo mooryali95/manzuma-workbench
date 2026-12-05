@@ -233,11 +233,11 @@ export class LocalAdapter extends DataAdapter {
       if (snapshotChanged(prev.get(l.item_id), row)) (s.fin_history ||= []).push({ item_id: l.item_id, as_of, payload, ruya_project_id: l.ruya_project_id, decided_by: l.decided_by ?? null, decided_at: l.decided_at ?? null });
       prev.set(l.item_id, row);
     };
-    const unavailable = (l, flag) => { n_unavailable++; const row = unavailableRow(prev.get(l.item_id), flag, now); if (row) put(l, row, { unavailable: flag }); };
+    const unavailable = (l, flag) => { n_unavailable++; const row = unavailableRow(prev.get(l.item_id), flag, now, { item_id: l.item_id, ruya_project_id: l.ruya_project_id, as_of }); if (row) put(l, row, { unavailable: flag }); };
     for (const l of linked) {
       const sum = feed.summaries?.[l.ruya_project_id];
       if (!sum) { n_missing++; unavailable(l, 'missing_in_ruya'); continue; }
-      if (linkConflict(sum, l.item_id)) { n_conflict++; continue; }
+      if (linkConflict(sum, l.item_id)) { n_conflict++; unavailable(l, 'link_conflict'); continue; }
       const row = snapshotRow(l.item_id, { ...sum, project_id: l.ruya_project_id }, as_of, now);
       if (!row) { unavailable(l, 'non_sar_currency'); continue; }
       put(l, row, sum);

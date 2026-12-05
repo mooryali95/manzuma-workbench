@@ -149,3 +149,14 @@ test('CSV: لا حقن صيغ، والجودة والقِدم واسم مؤرَ�
   assert.ok(lines[1].endsWith(',a|b,1')); assert.ok(lines[1].includes(",'-عمل,"));
   assert.equal(parallelCsvName(Date.parse('2026-12-05T10:00:00Z')), 'ruya-parallel-2026-12-05.csv');
 });
+
+/* WP1 (R5): التعارض والمفقود في أول مزامنة — صف «غير متاح» بلا لقطة سابقة */
+test('unavailableRow: بلا لقطة سابقة يُنشأ من base، والمبالغ فارغة، و link_conflict وسم «غير متاح»', () => {
+  const r = unavailableRow(null, 'link_conflict', 'n', { item_id: 7, ruya_project_id: 'p', as_of: 'a' });
+  assert.deepEqual([r.item_id, r.ruya_project_id, r.currency, r.as_of, r.computed_at, r.synced_at], ['7', 'p', 'SAR', 'a', 'a', 'n']);
+  assert.deepEqual(r.data_quality_flags, ['link_conflict']);
+  assert.equal(r.bac, null);
+  assert.ok(isUnavailable(r));
+  assert.equal(unavailableRow(null, 'missing_in_ruya', 'n', { item_id: 7 }), null, 'بلا مشروع لا صف');
+  assert.equal(unavailableRow(null, 'missing_in_ruya', 'n', { item_id: 7, ruya_project_id: 'p' }).as_of, 'n');
+});

@@ -248,7 +248,7 @@ test('pushSettingsState', () => {
   assert.equal(M.pushSettingsState({ supported: false }).mode, 'unsupported');
   assert.equal(M.pushSettingsState({ supported: true, permission: 'denied' }).mode, 'blocked');
   assert.equal(M.pushSettingsState({ supported: true, permission: 'granted', subscribed: true }).mode, 'on');
-  assert.equal(M.pushSettingsState({ isOwner: true }).types.length, 7);
+  assert.equal(M.pushSettingsState({ isOwner: true }).types.length, 8);
   assert.ok(!M.pushSettingsState({ isOwner: false }).types.includes('proposal_pending'));
 });
 

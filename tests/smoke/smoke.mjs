@@ -137,7 +137,7 @@ try {
             status: (m.querySelector('.push-status')?.textContent || '').trim() };
         });
         if (!st.head.includes('الإشعارات')) bad.push('العنوان غائب');
-        if (st.types !== 7) bad.push(`أنواع الإشعار ${st.types} بدل 7`);
+        if (st.types !== 8) bad.push(`أنواع الإشعار ${st.types} بدل 8 (المالك: + fin_stale)`);
         if (st.qs !== '22:00' || st.qe !== '07:00') bad.push(`ساعات الهدوء ${st.qs}–${st.qe}`);
         if (!st.status) bad.push('سطر الحالة فارغ');
         await page.click('#push-modal [data-close]');

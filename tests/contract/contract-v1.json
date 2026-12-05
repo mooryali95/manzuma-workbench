@@ -1,0 +1,76 @@
+{
+  "contract": "v1",
+  "description": "متجه ذهبي مشترك لعقد التكامل v1 بين «منظومة» (الحوكمة) و«رؤية». نسخة مطابقة حرفياً في المستودعين: tests/contract/contract-v1.json (الحوكمة) و src/test/fixtures/contract-v1.json (رؤية). أي تغيير هنا يُنسخ إلى الطرف الآخر.",
+  "signature": {
+    "scheme": "HMAC-SHA256",
+    "message": "v1:<ts>:<nonce>:<rawBody>",
+    "header": "x-ruya-sig",
+    "prefix": "v1=",
+    "ts_header": "x-ruya-ts",
+    "nonce_header": "x-ruya-nonce",
+    "max_skew_seconds": 300,
+    "min_secret_bytes": 32,
+    "max_ids": 200
+  },
+  "secret": "test-secret-ruya-feed-v1-golden-32b",
+  "ts": "1764936000",
+  "nonce": "9f1c2a7e5b3d4c60",
+  "vectors": [
+    {
+      "name": "T1",
+      "body": "{\"op\":\"summaries\",\"project_ids\":[\"11111111-1111-4111-8111-111111111111\"]}",
+      "message": "v1:1764936000:9f1c2a7e5b3d4c60:{\"op\":\"summaries\",\"project_ids\":[\"11111111-1111-4111-8111-111111111111\"]}",
+      "sig": "v1=07655970ab2d8a97f0ecc5118b148f63067f91e74f733e9f1249f6f457efb4d0"
+    },
+    {
+      "name": "T2",
+      "body": "{\"op\":\"companies\"}",
+      "message": "v1:1764936000:9f1c2a7e5b3d4c60:{\"op\":\"companies\"}",
+      "sig": "v1=ece90fb36e8b6e518acfc2ed81675d42f0d80943e2e4524e278664bebd78633e"
+    },
+    {
+      "name": "T3",
+      "body": "{\"op\":\"summaries\",\"project_ids\": [\"11111111-1111-4111-8111-111111111111\"]}",
+      "message": "v1:1764936000:9f1c2a7e5b3d4c60:{\"op\":\"summaries\",\"project_ids\": [\"11111111-1111-4111-8111-111111111111\"]}",
+      "sig": "v1=0520c56334b5d6679b21ac5149cb44105f277ec9b360bcd3ef57668db1cc8051"
+    },
+    {
+      "name": "T4",
+      "body": "{\"op\":\"projects\"}",
+      "message": "v1:1764936000:9f1c2a7e5b3d4c60:{\"op\":\"projects\"}",
+      "sig": "v1=f57e64b76e801c8d5474ef6c516e12ba1d6a112d87ee7928c72919ef1dae5aaf"
+    }
+  ],
+  "summaries_response": {
+    "ok": true,
+    "op": "summaries",
+    "as_of": "2026-12-01T09:00:00.000Z",
+    "contract": "v1",
+    "summaries": [
+      {
+        "project_id": "11111111-1111-4111-8111-111111111111",
+        "gov_item_id": null,
+        "currency": "SAR",
+        "bac": "800000.00",
+        "cpi": "1.1250",
+        "data_quality_flags": []
+      }
+    ],
+    "missing": [
+      "22222222-2222-4222-8222-222222222222"
+    ]
+  },
+  "error_status": {
+    "bad_request": 400,
+    "bad_op": 400,
+    "too_many_ids": 400,
+    "bad_uuid": 400,
+    "stale_timestamp": 401,
+    "bad_signature": 401,
+    "method_not_allowed": 405,
+    "replay": 409,
+    "body_too_large": 413,
+    "not_configured": 500,
+    "internal": 500
+  }
+}

@@ -21,7 +21,7 @@ const fmtNum = (k, v) => (v == null ? '—' : k === 'cpi' ? Number(v).toFixed(2)
 const CARD_FIELDS = ['effective_contract_value', 'bac', 'counted_expenses', 'committed', 'collected', 'invoiced', 'outstanding', 'cpi', 'eac'];
 const FLAG_LABEL = {
   no_active_baseline: 'لا خط أساس معتمد', multiple_active_baselines: 'أكثر من خط أساس نشط', no_start_date: 'بلا تاريخ بداية',
-  zero_duration: 'مدة صفرية', non_sar_currency: 'عملة غير الريال', missing_in_ruya: 'غير موجود في رؤية', no_contract_value: 'بلا قيمة عقد',
+  zero_duration: 'مدة صفرية', non_sar_currency: 'عملة غير الريال', missing_in_ruya: 'غير موجود في رؤية', link_conflict: 'تعارض ربط مع رؤية', no_contract_value: 'بلا قيمة عقد',
   pending_expenses_present: 'مصروفات بانتظار الاعتماد', percent_complete_missing: 'نسبة الإنجاز غير مسجلة'
 };
 
@@ -58,7 +58,10 @@ export function ruyaCardHtml(store, item, now = Date.now()) {
   const snap = store.finSnapshot(item.id);
   if (!snap) return `<section class="card fin-card" data-fin="ruya" data-ruya="pending">${head}<p class="fin-note">لم تصل أرقام من «رؤية» بعد.</p>${refresh}</section>`;
   if (isUnavailable(snap)) {
-    const why = (snap.data_quality_flags || []).includes('non_sar_currency') ? 'عملة المشروع في «رؤية» لم تعد SAR' : 'المشروع لم يعد متاحاً في «رؤية»';
+    const fl = snap.data_quality_flags || [];
+    const why = fl.includes('non_sar_currency') ? 'عملة المشروع في «رؤية» لم تعد SAR'
+      : fl.includes('link_conflict') ? '«رؤية» تربط هذا المشروع بعمل آخر؛ يُحسم الربط في الطرفين'
+      : 'المشروع غير موجود في «رؤية»';
     return `<section class="card fin-card" data-fin="ruya" data-ruya="unavailable">${head}
       <p class="fin-note" data-ruya-unavailable role="status"><span class="fin-chip" data-tone="red">غير متاح</span> ${esc(why)}؛ لا تُعرض أرقام.</p>
       ${sourceStamp(snap, now)}${refresh}</section>`;
