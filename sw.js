@@ -99,6 +99,7 @@ const ASSETS = [
   '/js/data/supabase-adapter.js',
   '/js/dates.js',
   '/js/decisions-model.js',
+  '/js/error-ar.js',
   '/js/filter-model.js',
   '/js/filters.js',
   '/js/finance-model.js',

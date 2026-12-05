@@ -13,6 +13,7 @@ import { fmtSAR, FINANCE_PLACEHOLDER } from './finance-model.js';
 import { dateTime, dualDate } from './dates.js';
 import { escapeText as esc, escapeAttr as attr } from './utils.js';
 import { toastSuccess, toastError, toastInfo } from './components/toast.js';
+import { errorAr } from './error-ar.js';
 
 const sid = (x) => String(x ?? '');
 const WORK_TABLES = ['products', 'initiatives', 'projects'];
@@ -76,9 +77,10 @@ export function ruyaCardHtml(store, item, now = Date.now()) {
 
 export function wireRuyaCard(el, store, redraw) {
   el.querySelector('[data-a="ruya-refresh"]')?.addEventListener('click', async (e) => {
-    e.currentTarget.disabled = true;
+    const b = e.currentTarget; b.disabled = true; b.setAttribute('aria-busy', 'true');
     try { const r = await store.ruyaSync('now'); toastSuccess(`حُدّثت الأرقام (${r?.n_ok ?? 0})`); }
-    catch (err) { toastError(err.message); }
+    catch (err) { toastError(errorAr(err)); }
+    b.removeAttribute('aria-busy'); b.disabled = false;
     redraw?.();
   });
 }
@@ -99,6 +101,7 @@ function worksByOrg(store) {
 
 export function renderRuyaLinkTab(el, store) {
   const draw = () => renderRuyaLinkTab(el, store);
+  el.classList.add('ruya-link');
   if (!isOwner(store)) { el.innerHTML = '<p class="it-muted">الربط بـ«رؤية» للمالك وحده.</p>'; return; }
   if (!store.ruyaEnabled) { el.innerHTML = '<div class="it-empty">طبّق ترحيل v6_72_ruya_link.sql لتظهر صفحة الربط (docs/RUYA_LINK_SETUP.md).</div>'; return; }
   const cat = store.ruyaCatalog || null;
@@ -182,20 +185,32 @@ export function renderRuyaLinkTab(el, store) {
       <button class="btn sm" type="button" data-act="csv">⇩ تصدير CSV</button>` : '<p class="it-muted">لا لقطات بعد.</p>'}
     </section>`;
 
+  /* aria-busy على الزر والقسم أثناء الطلب، ومنع النقر المزدوج */
+  const busy = (b, on) => {
+    el.toggleAttribute('aria-busy', on); if (on) el.setAttribute('aria-busy', 'true');
+    if (b) { b.disabled = on; b.toggleAttribute('aria-busy', on); if (on) b.setAttribute('aria-busy', 'true'); }
+  };
+  let cur = null;
   const run = async (fn, okMsg) => {
+    const b = cur; busy(b, true);
     try { const r = await fn(); if (okMsg) toastSuccess(typeof okMsg === 'function' ? okMsg(r) : okMsg); }
-    catch (e) { toastError(e.message); }
+    catch (e) { toastError(errorAr(e)); }
+    finally { busy(b, false); }
     draw();
   };
   el.onclick = async (e) => {
     const b = e.target.closest('button[data-act]');
     if (!b) return;
+    if (b.getAttribute('aria-busy') === 'true') return;
+    cur = b;
     const { act, id, p } = b.dataset;
     if (act === 'catalog') return run(() => store.ruyaSync('catalog'), r => `حُمّل الكتالوج · ${r?.suggestions?.length || 0} اقتراح`);
     if (act === 'sync') return run(() => store.ruyaSync('now'), r => `مُزامنة: ${r?.n_ok ?? 0} لقطة${r?.n_missing ? ` · ${r.n_missing} غير متاح` : ''}${r?.n_conflict ? ` · ${r.n_conflict} تعارض ربط` : ''}${r?.n_err ? ` · ${r.n_err} خطأ` : ''}`);
     if (act === 'check') {
-      try { const r = await store.ruyaSync('check'); toastInfo(`${r?.configured ? 'السر موضوع' : 'السر غير موضوع'}${r?.last ? ` · آخر مزامنة ${dateTime(r.last.at)} ${r.last.ok ? '✓' : '✗ ' + (r.last.error || '')}` : ''}`); }
-      catch (err) { toastError(err.message); }
+      busy(b, true);
+      try { const r = await store.ruyaSync('check'); toastInfo(syncStatusText(r)); }
+      catch (err) { toastError(errorAr(err)); }
+      finally { busy(b, false); }
       return;
     }
     if (act === 'approve') return run(() => store.setFinanceLink(id, p, 'linked'), 'اعتُمد الربط');
@@ -212,9 +227,20 @@ export function renderRuyaLinkTab(el, store) {
   el.onchange = (e) => {
     const s = e.target.closest('select[data-act]');
     if (!s) return;
+    cur = s;
     if (s.dataset.act === 'pick' && s.value) return run(() => store.setFinanceLink(s.dataset.id, s.value, 'linked'), 'رُبط العمل');
     if (s.dataset.act === 'org-pick') return run(() => store.actUpdate('orgs', s.dataset.org, { ruya_company_id: s.value || null, ...(s.value ? { has_finance: true } : {}) }), 'حُفظ ربط الكيان');
   };
 }
 
 export { LINK_STATUS };
+
+/* v6.73 (WP5): حال المزامنة نصاً عربياً وتاريخاً من dates.js، بلا رموز ✓/✗ ولا نص خطأ خام */
+export function syncStatusText(r) {
+  const parts = [r?.configured ? 'السر موضوع' : 'السر غير موضوع'];
+  if (r?.last) {
+    parts.push(`آخر مزامنة: ${dateTime(r.last.at)} (${dualDate(r.last.at)})`);
+    parts.push(r.last.ok ? 'الحالة: نجحت' : `الحالة: فشلت — ${errorAr(r.last.error || '', 'سبب غير معروف')}`);
+  } else parts.push('لم تُجرَ مزامنة بعد');
+  return parts.join(' · ');
+}
