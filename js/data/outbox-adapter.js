@@ -243,7 +243,7 @@ const FIELD_AR = {
   start_date: 'تاريخ البدء', end_date: 'تاريخ الانتهاء', due_date: 'تاريخ الاستحقاق', due: 'الاستحقاق',
   owner: 'المسؤول', owner_name: 'المسؤول', is_active: 'نشط', deleted_at: 'الحذف', updated_at: 'آخر تحديث',
   council_id: 'المجلس', portfolio_id: 'المحفظة', portfolio_override_id: 'المحفظة', parent_id: 'الأصل', brand_id: 'البراند',
-  entity_type: 'النوع', sector: 'القطاع', kind: 'النوع', budget: 'الميزانية', color: 'اللون',
+  entity_type: 'النوع', sector: 'القطاع', budget: 'الميزانية', color: 'اللون',
   orbit_stage: 'محطة المدار', orbit_decision: 'سؤال القرار', outcome: 'القرار', action: 'الإجراء',
   action_owner: 'مسؤول الإجراء', action_due: 'موعد الإجراء', action_done_at: 'إنجاز الإجراء',
   email: 'البريد', phone: 'الهاتف', role: 'الدور',
