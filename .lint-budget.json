@@ -1,0 +1,4 @@
+{
+  "note": "ميزانية تنازلية: لا تُرفع. node scripts/lint.mjs --update بعد الإصلاح",
+  "rules": { "no-unused-vars": 19 }
+}
