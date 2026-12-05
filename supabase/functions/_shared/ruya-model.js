@@ -150,10 +150,10 @@ export const LINK_STATUS = {
   unlinked:   { badge: '⚠',  label: 'متعاقد بلا ربط' },
   gone:       { badge: '⚠',  label: 'غير متاح في رؤية' }
 };
-/* حالة ربط العمل: link صف wb_finance_links أو null؛ projectIds مجموعة مشاريع رؤية المعروفة (اختياري) */
+/* حالة ربط العمل (صف status_only لغير المالية بلا ruya_project_id يُعدّ مرتبطاً لا «غير متاح»): link صف wb_finance_links أو null؛ projectIds مجموعة مشاريع رؤية المعروفة (اختياري) */
 export function workLinkStatus(link, { projectIds = null } = {}) {
   let k = 'unlinked';
-  if (link?.status === 'linked') k = projectIds && !projectIds.has(String(link.ruya_project_id)) ? 'gone' : 'linked';
+  if (link?.status === 'linked') k = !link.status_only && projectIds && !projectIds.has(String(link.ruya_project_id)) ? 'gone' : 'linked';
   else if (link?.status === 'suggested') k = 'suggested';
   else if (link?.status === 'no_finance') k = 'no_finance';
   return { status: k, ...LINK_STATUS[k] };

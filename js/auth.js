@@ -112,13 +112,26 @@ export class AuthManager {
     await this.client.auth.signOut();
     this.user = null;
     this.role = null;
+    this.finance = false;
+    await AuthManager.runWipe();   /* R9 (SEC-3) */
+  }
+
+  /* R9 (SEC-3): مسح بيانات الجهاز (النسخة دون اتصال + مخزن عامل الخدمة) عند كل خروج.
+     يضبطه app.js (wipeDevice) كي لا تستورد auth.js وحدة offline.js (تستوردها هي). */
+  static wipeDevice = null;
+  static async runWipe() {
+    try { await AuthManager.wipeDevice?.(); } catch (e) { console.warn('wipe on sign-out:', e?.message || e); }
   }
 
   /* Reacts to token refresh / sign-out from another tab. */
   onChange(callback) {
     this.client.auth.onAuthStateChange((event) => {
-      if (event === 'SIGNED_OUT') { this.user = null; this.role = null; }
-      callback(event);
+      /* R9 (SEC-3): الخروج من تبويب آخر أو بانتهاء الجلسة يمسح بيانات الجهاز هنا، لا المستخدم والدور فقط */
+      if (event === 'SIGNED_OUT') {
+        this.user = null; this.role = null; this.finance = false;
+        return Promise.resolve(AuthManager.runWipe()).then(() => callback(event));
+      }
+      return callback(event);
     });
   }
 

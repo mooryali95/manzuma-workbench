@@ -7,7 +7,8 @@
  * • v6.43.1: مكتبة Supabase محلية ضمن ASSETS؛ التثبيت يتجاوز مخزن HTTP (cache: reload) فلا تُخزَّن نسخة قديمة
  *   باسم الإصدار الجديد، ولا يُخزَّن رد فاشل أو معاد توجيهه، والصفحة تُبلَّغ حين يتولى إصدار أحدث.
  * • طلبات Supabase لا تُعترض ولا تُخزَّن أبداً: البيانات دون اتصال تأتي من offline.js
- *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن.
+ *   (نسخة المستخدم في IndexedDB تُمسح عند الخروج)، لا من هذا المخزن. ومع ذلك يُفرَّغ ما سوى الملفات الثابتة
+ *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
 const VERSION = '6.72.0';
@@ -218,6 +219,22 @@ self.addEventListener('fetch', (e) => {
     }));
   }
   /* غير ذلك (Supabase وغيره): الشبكة كما هي */
+});
+
+/* R9/SEC-2: عند الخروج أو سحب «المالية» تطلب الصفحة {type:'wipe-data'}: يُحذف من المخزن كل ما ليس ملفاً
+   ثابتاً من ASSETS (أي رد خُزّن عرضاً من أصل المنصة)، وكل مخزن بيانات (mi-data*). الملفات الثابتة والمكتبات تبقى. */
+self.addEventListener('message', (e) => {
+  if (!e.data || e.data.type !== 'wipe-data') return;
+  const keep = new Set(ASSETS);
+  e.waitUntil((async () => {
+    for (const k of await caches.keys()) if (k.startsWith('mi-data')) await caches.delete(k);
+    const c = await caches.open(CACHE);
+    for (const req of await c.keys()) {
+      const u = new URL(req.url);
+      if (!keep.has(u.pathname) || u.search) await c.delete(req);
+    }
+    if (e.source && e.source.postMessage) e.source.postMessage({ type: 'wipe-data-done' });
+  })());
 });
 
 /* ─── v6.68: إشعارات الدفع ───
