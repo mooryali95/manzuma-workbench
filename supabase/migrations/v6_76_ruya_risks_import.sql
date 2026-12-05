@@ -19,6 +19,8 @@
 --   DROP POLICY IF EXISTS wb_ruya_decision_push_read_council ON public.wb_ruya_decision_push;
 --   DROP TRIGGER IF EXISTS wb_risks_source_freeze ON public.wb_risks;
 --   DROP FUNCTION IF EXISTS public.wb_risks_source_freeze();
+--   DROP TRIGGER IF EXISTS wb_risks_source_insert_guard ON public.wb_risks;
+--   DROP FUNCTION IF EXISTS public.wb_risks_source_insert_guard();
 --   ALTER TABLE public.wb_risks DROP COLUMN IF EXISTS imported_at, DROP COLUMN IF EXISTS ruya_risk_id, DROP COLUMN IF EXISTS source;
 --   (والعرض: أعد تشغيل جزئه من v6_75)
 -- ═══════════════════════════════════════════════════════════════
@@ -52,6 +54,20 @@ DROP TRIGGER IF EXISTS wb_risks_source_freeze ON public.wb_risks;
 CREATE TRIGGER wb_risks_source_freeze BEFORE UPDATE ON public.wb_risks
   FOR EACH ROW EXECUTE FUNCTION public.wb_risks_source_freeze();
 REVOKE ALL ON FUNCTION public.wb_risks_source_freeze() FROM public, anon, authenticated;
+
+-- لا يُنشئ صفاً «من رؤية» إلا المزامنة (service_role): يمنع حجز ruya_risk_id بصف مزيّف يعطّل الاستيراد.
+CREATE OR REPLACE FUNCTION public.wb_risks_source_insert_guard()
+RETURNS trigger LANGUAGE plpgsql SET search_path = public AS $$
+BEGIN
+  IF NEW.source = 'ruya' AND current_user NOT IN ('service_role', 'postgres', 'supabase_admin') THEN
+    RAISE EXCEPTION 'wb_risks: source=ruya rows are created by ruya-sync only' USING ERRCODE = '42501';
+  END IF;
+  RETURN NEW;
+END $$;
+DROP TRIGGER IF EXISTS wb_risks_source_insert_guard ON public.wb_risks;
+CREATE TRIGGER wb_risks_source_insert_guard BEFORE INSERT ON public.wb_risks
+  FOR EACH ROW EXECUTE FUNCTION public.wb_risks_source_insert_guard();
+REVOKE ALL ON FUNCTION public.wb_risks_source_insert_guard() FROM public, anon, authenticated;
 GRANT SELECT, INSERT ON public.wb_risks TO service_role;
 
 -- ─── 2) أوامر التغيير من «رؤية» (ذاكرة مؤقتة) ───
