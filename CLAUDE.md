@@ -14,10 +14,13 @@
 - بعد تعديل `js/ruya-model.js`: انسخه حرفياً إلى `supabase/functions/_shared/ruya-model.js` (اختبار يحرس التطابق). الربط بـ«رؤية» قراءة فقط باتجاه واحد؛ الإعداد في `docs/RUYA_LINK_SETUP.md`.
 - بعد تعديل دالة الالتقاط أو `js/tasks-match.js` أو `_shared/capture-scope.js`: `node scripts/gen-capture-single.mjs` (نسخة الملف الواحد للصق في Supabase).
 - الترحيلات بأسماء فريدة `vX_Y_<وصف>.sql`، ولا يُعدَّل ترحيل طُبّق.
+- بعد تطبيق ترحيل جديد: `node scripts/check-migrations.mjs --add` (سجل `applied.lock.json` إلحاق فقط؛ CI يفشل عند حذف ترحيل مطبَّق أو تسميته أو تعديله).
+- الإصدار بأمر واحد عند الدمج: `node scripts/release.mjs <minor|patch|X.Y.Z> "<العنوان>" [--note "…"]` (يرفع `config.js` ويضيف العنوان أعلى `CHANGELOG.md` ويشغّل `gen-sw`).
 
 ## قبل أي دفع
 - `find js config.js -name '*.js' -print0 | xargs -0 -n1 node --check`
 - `node --test 'tests/*.test.mjs'`
+- بوابات الجودة (WP9): `node scripts/lint.mjs` (ميزانية تنازلية في `.lint-budget.json`، لا تُرفع؛ بعد الإصلاح `--update`)، `node scripts/check-migrations.mjs`، `node scripts/check-shared-parity.mjs` (كل ملف في `_shared` له نظير في `js/` يطابقه، والخادمي وحده في `SERVER_ONLY`).
 - `node tests/smoke/smoke.mjs` — فحص المتصفح (يحتاج `playwright`؛ يقدّم `config.js` بالوضع المحلي داخل الفحص فقط، ويزرع مجلسين ومشروعاً ومفهوماً). اختبارات الوحدات لا تكتشف أخطاء مثل تعريف مكرر بعد دمج؛ هذا الفحص يكتشفها.
 - `node tests/e2e/scope.e2e.mjs` — فحص طرفي للنطاق (المبدّل، «كل المحافظ» بكل المجالس، الحصر بمجلس عبر الصفحات).
 - `node tests/e2e/orgs.e2e.mjs` — فحص طرفي للكيانات (معالج الهيكل مع التراجع، القالب القياسي، المبدّل بأربعة مستويات، بيت الكيان، المقارنة الأفقية، منحة الكيان، لا مبالغ مالية).

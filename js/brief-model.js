@@ -71,7 +71,7 @@ export function buildBrief({ m, decisions = [], planEvents = [], risks = [], now
 
   const last = finalStage();
   const waiting = (m?.decisions || []).slice(0, TOP);
-  const late = (m?.items || []).filter(i => i.stage !== last && isLate(i))   /* v6.38: من الخطة فقط */
+  const late = (m?.items || []).filter(i => i.stage !== last && !i.archived && isLate(i))   /* v6.75: العدّاد الموحّد (metrics.js) */
     .sort((a, b) => b.days - a.days);
   const stalled = late.slice(0, TOP);
   const moved = (m?.items || []).filter(i => !i.estimated && i.raw?.orbit_stage_at && inWindow(i.raw.orbit_stage_at, from, to)).length;

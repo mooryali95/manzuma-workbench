@@ -19,6 +19,23 @@ jobs:
         run: find js config.js -name '*.js' -print0 | xargs -0 -n1 node --check
       - name: الاختبارات
         run: node --test 'tests/*.test.mjs'
+  quality:
+    # WP9: بوابات الجودة — ميزانية الفحص (lint ratchet)، سجل الترحيلات، النسخ التوأم
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: فحص الكود بميزانية تنازلية (ESLint، أداة تطوير فقط عبر npx)
+        run: node scripts/lint.mjs
+      - name: سجل الترحيلات (لا حذف ولا تسمية ولا تعديل لمطبَّق)
+        run: node scripts/check-migrations.mjs
+      - name: تطابق النسخ التوأم (js ↔ _shared)
+        run: node scripts/check-shared-parity.mjs
+      - name: sw.js محدَّث
+        run: node scripts/gen-sw.mjs && git diff --exit-code sw.js
   smoke:
     # v6.54: فحص متصفح — يفتح كل صفحة على الحاسوب والجوال ويفشل عند أي خطأ JavaScript
     # نسخة ثابتة: ubuntu-latest صار 26.04 ولا يدعمه playwright@1.56.1

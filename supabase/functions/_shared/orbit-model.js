@@ -11,6 +11,7 @@
  */
 
 import { ORBIT, stageKeys, finalStage } from './orbit-config.js';
+import { delayOfWork, isLateWork, phasesLateOf, delayRollup, DELAY } from './metrics.js';
 
 /* v6.58 (RC-02، D-13): اليوم وفرق الأيام بتقويم الرياض (UTC+3 بلا توقيت صيفي).
    نسخة مطابقة لـriyadhToday/riyadhDay/dayDiff في js/dates.js، مضمّنة هنا لأن هذا الملف
@@ -62,15 +63,16 @@ export function ageBand(days) {
    العمل بلا خطة «بلا خطة» لا «متأخر»، وأيام الوقوف تبقى معلومة لا حكماً.
    المهام العارضة لا تدخل هذا الحساب أبداً: المهام تبقى مهام. */
 export function planBand(it) {
-  if (!it?.planId) return 'noplan';
-  if (it.paused) return 'normal';   /* v6.64: الموقوف لا يُعدّ متأخراً */
-  if (it.criticalLate || it.planHealth === 'late') return 'late';
-  if (it.planHealth === 'at_risk') return 'medium';
-  return 'normal';
+  /* v6.75 (DM-01/DM-02): الحكم من metrics.js، المصدر الواحد للتأخر في المجالس والمدار والموجز */
+  const b = delayOfWork(it);
+  if (b === DELAY.noplan) return 'noplan';
+  if (b === DELAY.late) return 'late';
+  if (b === DELAY.at_risk) return 'medium';
+  return 'normal';   /* على المسار، أو موقوف (v6.64: الموقوف لا يُعدّ متأخراً) */
 }
 /* v6.55: التأخير حكم الخطة وحدها؛ انتظار القرار لا يُسقطه من عدّاد المتأخرة،
    فأخطر حالة (متأخرة وتنتظر قراراً) تُعدّ في الاثنين ويُرفع لها علَم مستقل */
-export const isLate = (it) => planBand(it) === 'late';
+export const isLate = isLateWork;
 export const isLateAndDecision = (it) => !!it?.decision && isLate(it);
 
 /* المحطة المسجّلة، أو تقدير من المراحل والخطة حين لا تُسجَّل */
@@ -128,6 +130,8 @@ export function toInitiative(raw, ctx, now = Date.now()) {
     lastMilestone: sig?.lastMilestone || null,
     criticalLate: sig?.criticalLate || 0,
     planHealth: ctx.planHealth || null,
+    /* v6.75: مرحلة يدوية متأخرة تُحتسب كما في health-model وصفحة المجالس */
+    phasesLate: phasesLateOf(ctx.phases || [], new Date(now + 3 * 3600e3).toISOString().slice(0, 10)),
     importance: imp >= 1 && imp <= 3 ? imp : 2,
     decision,
     decisionDays: decision ? daysSince(raw.orbit_decision_at || raw.updated_at, now) : 0,
@@ -250,7 +254,7 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
     level, sectors: sectorList, items, total, filtered: !!filter, decisions, longest, neck, neckSector,
     estimated: items.filter(i => i.estimated && i.stage !== last).length,
     overWip: sectorList.filter(s => s.open > s.wip),
-    late: items.filter(i => i.stage !== last && isLate(i)).length,
+    late: delayRollup(items, { finalStage: last }).late,   /* v6.75: العدّاد الموحّد (metrics.js) */
     lateAndDecision: items.filter(i => i.stage !== last && isLateAndDecision(i)).length,
     noPlan: items.filter(i => i.stage !== last && !i.planId).length
   };
@@ -307,7 +311,7 @@ export function meetingSlides(m) {
       total: items.length,
       open: open.length,
       overWip: open.length > s.wip,
-      late: open.filter(isLate).length,
+      late: delayRollup(open, { finalStage: last }).late,
       lateAndDecision: open.filter(isLateAndDecision).length,
       criticalLate: items.reduce((a, i) => a + (i.criticalLate || 0), 0),
       neck: bottleneck(items),

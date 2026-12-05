@@ -165,7 +165,7 @@ function renderTop(root, store, router) {
     const roll = rollupProgress(rows.map(r => r.item), storeCtx(store, today));
     const pct = roll.pct, coverage = roll.coverage;
     return { c, items: rows.length, coverage, withPlan: withPlan.length, red, late: withPlan.reduce((a, r) => a + r.late, 0),
-             adhoc: rows.reduce((a, r) => a + r.adhoc, 0), worstCol: worstCol && (worstCol.red || worstCol.amber) ? worstCol : null, pct, coverage };
+             adhoc: rows.reduce((a, r) => a + r.adhoc, 0), worstCol: worstCol && (worstCol.red || worstCol.amber) ? worstCol : null, pct };
   });
   const tone = (p) => p.red ? 'red' : p.late ? 'amber' : p.withPlan ? 'green' : 'idle';
 

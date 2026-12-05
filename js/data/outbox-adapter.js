@@ -8,7 +8,7 @@
  *  • replay() يعيد الطابور بالترتيب تحت قفل التبويب الواحد.
  */
 
-import { makeEntry, baseOf, classifyError, defaultsFor, applyToState, SENSITIVE_METHODS, offlineError, guardFinance } from '../outbox-model.js';
+import { makeEntry, baseOf, classifyError, defaultsFor, applyToState, SENSITIVE_METHODS, offlineError, guardFinance, guardLinkedAmounts } from '../outbox-model.js';
 import { Outbox, runReplay, withReplayLock } from '../outbox.js';
 
 const nav = () => (typeof navigator !== 'undefined' ? navigator : { onLine: true });
@@ -146,6 +146,7 @@ export class OutboxAdapter extends EventTarget {
   /* v6.70: المالية — upsert بالمفتاح item_id؛ بلا صلاحية «المالية» يُرفض قبل الطابور */
   saveFinance(itemId, patch) {
     guardFinance(this.store ? this.store.canFinance : true);
+    guardLinkedAmounts(this.store?.full?.fin_links, itemId, patch);   /* v6.74 SSOT */
     const row = (this.store?.full?.finance || []).find(r => String(r.item_id) === String(itemId)) || null;
     return this._write({ op: 'upsert', table: 'finance', key: String(itemId), payload: patch, base: baseOf(row, patch), summary: 'تعديل المالية' },
       () => this.remote.saveFinance(itemId, patch), () => ({ ...(row || {}), ...patch, item_id: String(itemId) }));
@@ -242,7 +243,7 @@ const FIELD_AR = {
   start_date: 'تاريخ البدء', end_date: 'تاريخ الانتهاء', due_date: 'تاريخ الاستحقاق', due: 'الاستحقاق',
   owner: 'المسؤول', owner_name: 'المسؤول', is_active: 'نشط', deleted_at: 'الحذف', updated_at: 'آخر تحديث',
   council_id: 'المجلس', portfolio_id: 'المحفظة', portfolio_override_id: 'المحفظة', parent_id: 'الأصل', brand_id: 'البراند',
-  entity_type: 'النوع', sector: 'القطاع', kind: 'النوع', budget: 'الميزانية', color: 'اللون',
+  entity_type: 'النوع', sector: 'القطاع', budget: 'الميزانية', color: 'اللون',
   orbit_stage: 'محطة المدار', orbit_decision: 'سؤال القرار', outcome: 'القرار', action: 'الإجراء',
   action_owner: 'مسؤول الإجراء', action_due: 'موعد الإجراء', action_done_at: 'إنجاز الإجراء',
   email: 'البريد', phone: 'الهاتف', role: 'الدور',
