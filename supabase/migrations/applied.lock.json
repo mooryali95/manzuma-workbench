@@ -47,6 +47,7 @@
     "v6_76_ruya_risks_import.sql": "26f76d687583827528fc2067c089261eb8057479293f1385f3f76d20bd4ca2b1",
     "v6_77_audit_grants.sql": "a3d105ca122c25db30161812c4364a8781f91436c2d19d0e02aa334c03d4bddd",
     "v6_78_item_members.sql": "13ea1c82f5c82f804b10b712dc268d1816af14ad3f95fa053b75b8155c3dec63",
-    "v6_79_caps_shadow.sql": "e8abfd5c2a7e16f11b0379d995d68d457b8828ebfdc230afb2994998757d4d49"
+    "v6_79_caps_shadow.sql": "e8abfd5c2a7e16f11b0379d995d68d457b8828ebfdc230afb2994998757d4d49",
+    "v6_81_pm_guard_set_null.sql": "49964d689b4712cbd9de8efc88ddccd76adf1ba304f30e00d72a713888b07267"
   }
 }
