@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.81.1';
+const VERSION = '6.84.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -63,6 +63,7 @@ const ASSETS = [
   '/js/components/data-tools.js',
   '/js/components/decisions-ui.js',
   '/js/components/drag-drop.js',
+  '/js/components/empty-guide.js',
   '/js/components/filter-panel.js',
   '/js/components/finance-tab.js',
   '/js/components/gantt.js',
@@ -104,6 +105,7 @@ const ASSETS = [
   '/js/data/supabase-adapter.js',
   '/js/dates.js',
   '/js/decisions-model.js',
+  '/js/empty-guide-model.js',
   '/js/error-ar.js',
   '/js/exec-model.js',
   '/js/filter-model.js',
@@ -156,6 +158,7 @@ const ASSETS = [
   '/js/roadmap-model.js',
   '/js/ruya-link.js',
   '/js/ruya-model.js',
+  '/js/saved-views-model.js',
   '/js/schema.js',
   '/js/scope-model.js',
   '/js/scope-sync.js',

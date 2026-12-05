@@ -11,8 +11,8 @@
 import { count } from './ar.js';
 import { portfolioContents, deletionPlan } from './portfolio-model.js';
 import { conceptContents, reshapePlan } from './concept-model.js';
-import { TRASH_TABLES, normRetention, retentionFor } from './trash-model.js';
-import { lifeOf, ownStatus, STATUS_LABEL } from './lifecycle-model.js';
+import { TRASH_TABLES, retentionFor } from './trash-model.js';
+import { lifeOf, ownStatus } from './lifecycle-model.js';
 import { gregorian, addDays, riyadhToday } from './dates.js';
 import { sortRows, edgeOf } from './order-model.js';
 

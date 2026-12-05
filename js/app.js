@@ -20,10 +20,11 @@ import { BACKEND, APP } from '../config.js';
 import { Store } from './store.js';
 import { LocalAdapter } from './data/local-adapter.js';
 import { SupabaseAdapter, FETCH_MAX } from './data/supabase-adapter.js';
-import { ClickUpAdapter } from './data/clickup-adapter.js';
+import './data/clickup-adapter.js';
 import { renderPortfolioDetail } from './views/portfolio.js';
 import { renderItem, renderConcept } from './views/item.js';
 import { openQuickCreate } from './components/quick-create.js';
+import { syncEmptyGuide } from './components/empty-guide.js';   /* N5 */
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
@@ -51,7 +52,7 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navKeyOf, activeMore, shortcutTarget, hubHref, shortcutAction } from './nav-model.js';
+import { buildNav, navKeyOf, activeMore, hubHref, shortcutAction } from './nav-model.js';
 import { peekScope, setLiveCouncils, setOrgResolver } from './filters.js';   /* v6.61، v6.64، v6.71 */
 import { deriveScope, isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
@@ -64,7 +65,7 @@ import { mountOutboxUI } from './components/outbox-ui.js';
 import { count as countAr } from './ar.js';
 import { autoSnapshot, persistStorage, stampAr, loadSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr, wipeDeviceData, reconcileSnapshot } from './offline.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
-import { toast, toastError, toastSuccess, toastInfo, toastWarn, friendlyError } from './components/toast.js';
+import { toast, toastError, toastSuccess, toastInfo, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
 import { setHubAccess } from './components/hub-tabs.js';
@@ -138,6 +139,11 @@ class Router {
     this.currentRoute = { view, params };
     this.render();
   }
+  /* N5: يُستدعى عند الرسم وعند كل تغيّر في البيانات (أول عمل يُضاف يُخفي الدليل) */
+  syncGuide(view = this.currentRoute?.view) {
+    try { syncEmptyGuide(this.appRoot, view, store.state, { canWrite: auth ? !!auth.canWrite : true, onNew: () => openQuickCreate(store, this) }); }
+    catch (e) { console.warn('empty guide:', e); }
+  }
   navigate(view, params = {}) {
     const qs = Object.entries(params)
       .filter(([_,v]) => v !== undefined && v !== null && v !== '')
@@ -208,6 +214,8 @@ class Router {
     setHubAccess(auth ? (k) => auth.canSee(k) : null);   /* v6.40 */
     setPaletteAccess(auth ? { canSee: (k) => auth.canSee(k), canWrite: auth.canWrite } : null);   /* v6.41 */
     rememberVisit(view, params);
+    /* N5: الحالة الفارغة المرشدة (مكوّن واحد لكل صفحات التنقل؛ زر الكتابة للكاتب وحده) */
+    this.syncGuide(view);
     /* v6.74: رمز المسار للصفحات الكسولة (لا تُرسم وحدة وصلت بعد مغادرة صفحتها) */
     const viewToken = nextToken();
     const lazyFail = (e) => { console.error('lazy view:', e); toastError('تعذّر تحميل الصفحة، تحقّق من الاتصال وأعد المحاولة'); };
@@ -711,9 +719,6 @@ function resolvedScope(view, params = {}) {
   if (mem.c.length === 1) return deriveScope('board', { f_c: mem.c[0] }, store);
   return s;
 }
-function councilLabel() {
-  return currentScope().label.text;
-}
 function syncCouncilTitle() {
   const el = document.getElementById('app-title');
   const { label } = currentScope();
@@ -877,6 +882,7 @@ async function offlineBoot(appRoot, snap, reason = '') {
   store.plans = new Map(snap.plans || []);
   store.planData = new Map(snap.planData || []);
   router.init(appRoot);
+  store.subscribe(() => router.syncGuide());   /* N5 */
   initCommandPalette(store, router);
   mountOutboxUI({ store, adapter: oa, onSynced: () => router?.refresh() });
   watchNetwork(oa, { conn: false });
@@ -1109,6 +1115,7 @@ async function boot() {
 
   /* Initial route */
   router.init(appRoot);
+  store.subscribe(() => router.syncGuide());   /* N5 */
   perfMark('first-render');
   { const p = perfSummary({ rows: store.full?.features?.loadedRows ?? null });
     if (p.first_render_ms > 4000) console.warn('slow boot (ms):', p); }

@@ -5,9 +5,9 @@
  *   المسار: المجلس ← المحفظة ← المفهوم ← المنتج
  *   الواجهة: النوع والاسم، العميل وحالته، المسؤول، الإنجاز، والأفعال
  *   المراحل: محطات المدار (تعريف ← تخطيط ← تنفيذ ← مراجعة ← تسليم)
- *   التبويبات: نظرة عامة · الأعمال (للمنتج) · الخطة والجدول الزمني · القرارات
+ *   التبويبات: نظرة عامة · الأعمال (للمنتج) · الخطة والجدول الزمني · القرارات · المالية · السجل (v6.82)
  *
- * #item?id=…&tab=overview|works|plan|decisions
+ * #item?id=…&tab=overview|works|plan|decisions|finance|history
  */
 
 import { itemContext, conceptContext, KIND, itemBreadcrumb, troubledSiblings } from '../item-model.js';
@@ -28,13 +28,17 @@ import { openQuickCreate } from '../components/quick-create.js';
 import { openLinkPlanModal, openInPlanner, createPlanFor } from '../components/planner-view.js';
 import { renderFinanceTab } from '../components/finance-tab.js';   /* v6.70 */
 import { healthWarnings } from '../health-model.js';
+import { scanRowHistory, ROW_HISTORY_PAGE } from '../audit-model.js';
+import { auditRowHtml } from '../components/audit-panel.js';
+import { friendlyError } from '../components/toast.js';
 
 const TABS = [
   { key: 'overview',  label: 'نظرة عامة' },
   { key: 'works',     label: 'الأعمال',              only: 'product' },
   { key: 'plan',      label: 'الخطة والجدول الزمني' },
   { key: 'decisions', label: 'القرارات' },
-  { key: 'finance',   label: 'المالية والمخاطر' }   /* v6.70 */
+  { key: 'finance',   label: 'المالية والمخاطر' },  /* v6.70 */
+  { key: 'history',   label: 'السجل' }             /* v6.82 (N3): سجل التدقيق الموثوق للعنصر */
 ];
 
 export function renderItem(root, store, router, params = {}) {
@@ -143,6 +147,7 @@ export function renderItem(root, store, router, params = {}) {
   else if (tab === 'works') panel.innerHTML = worksHtml(store, children, canWrite);
   else if (tab === 'plan') renderProjectDetail(panel, store, router, { id: item.id, embedded: true });
   else if (tab === 'finance') renderFinanceTab(panel, store, item, { readOnly: store.statusOf?.(table, item.id)?.effective === 'archived' });
+  else if (tab === 'history') renderHistoryTab(panel, store, 'wb_items', item.id);   /* المنتج والمبادرة والمشروع كلها في wb_items */
   else if (tab === 'decisions') {
     if (item.orbit_decision || decisions.length) {
       const sec = document.createElement('section');
@@ -391,4 +396,42 @@ export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=$
     wrap.appendChild(row);
   }
   return wrap;
+}
+
+/* ═══ v6.82 (N3): تبويب «السجل» — wb_audit لهذا العنصر (المالك فقط؛ القاعدة تفرض ذلك أيضاً) ═══ */
+function renderHistoryTab(panel, store, table, id) {
+  const isOwner = !store.auth || !!store.auth.isOwner;
+  const list = store.adapter?.listServerAudit;
+  panel.innerHTML = '<div class="it-hist"></div>';
+  const host = panel.firstElementChild;
+  if (!isOwner) { host.innerHTML = '<p class="aud-note">سجل التغييرات الموثوق متاح للمالك فقط.</p>'; return; }
+  if (typeof list !== 'function') { host.innerHTML = '<p class="aud-note">السجل الموثوق متاح مع الخادم فقط.</p>'; return; }
+  host.innerHTML = `<p class="aud-note">آخر التغييرات على هذا العنصر من السجل الموثوق (يكتبه مشغّل القاعدة، لا الواجهة). الرموز والأسرار محجوبة.</p>
+    <div class="aud-list" aria-live="polite"><div class="aud-empty">جارٍ التحميل…</div></div>
+    <div class="it-hist-more" hidden><button type="button" class="btn" data-hist-more>المزيد</button></div>`;
+  const box = host.querySelector('.aud-list');
+  const more = host.querySelector('.it-hist-more');
+  const btn = more.querySelector('button');
+  const st = { offset: 0, shown: 0 };
+  async function load() {
+    btn.disabled = true;
+    let res;
+    try { res = await scanRowHistory((q) => list.call(store.adapter, q), { table, rowId: id, offset: st.offset, want: ROW_HISTORY_PAGE }); }
+    catch (e) {
+      if (!st.shown) box.innerHTML = '';
+      box.insertAdjacentHTML('beforeend', `<div class="aud-empty">تعذّر تحميل السجل: ${esc(friendlyError(e?.message || e))}</div>`);
+      more.hidden = true;
+      return;
+    }
+    if (!panel.isConnected) return;
+    if (!st.shown) box.innerHTML = '';
+    st.offset = res.offset;
+    st.shown += res.rows.length;
+    box.insertAdjacentHTML('beforeend', res.rows.map(r => auditRowHtml(r, { showTable: false })).join(''));
+    if (!st.shown) box.innerHTML = '<div class="aud-empty">لا تغييرات مسجّلة على هذا العنصر بعد.</div>';
+    more.hidden = res.done;
+    btn.disabled = false;
+  }
+  btn.addEventListener('click', load);
+  load();
 }

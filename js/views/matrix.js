@@ -9,7 +9,7 @@
  */
 
 import { buildMatrix, matrixVerdict, cellTasks, OTHER } from '../matrix-model.js';
-import { pathOf, nodeLabel, taskKey, countUnder, LEVEL } from '../tasks-model.js';
+import { pathOf, taskKey, countUnder, LEVEL } from '../tasks-model.js';
 import { riyadhToday as todayISO } from '../dates.js';   /* v6.58: يوم الرياض لا يوم الجهاز */
 import { progressOf, rollupProgress, storeCtx, coverageText } from '../progress-model.js';   /* v6.58 RC-01 */
 import { buildOrbit } from '../orbit-model.js';
