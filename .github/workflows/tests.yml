@@ -45,3 +45,5 @@ jobs:
         run: node tests/e2e/finance.e2e.mjs
       - name: فحص الكيانات (end to end)
         run: node tests/e2e/orgs.e2e.mjs
+      - name: فحص الربط بـ«رؤية» (المرحلة 2، «رؤية» مزيّفة)
+        run: node tests/e2e/ruya-link.e2e.mjs

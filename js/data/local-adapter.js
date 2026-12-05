@@ -8,6 +8,12 @@ import { DataAdapter } from './adapter.js';
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { councilOf } from '../trash-model.js';
+import { suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict } from '../ruya-model.js';   /* المرحلة 2 */
+
+/* المرحلة 2: «رؤية» مزيّفة للوضع المحلي والفحص الطرفي (لا شبكة).
+   localStorage['mw-local-ruya'] = { companies:[…], projects:[…], summaries:{ <project_id>: {…عقد v1…} }, as_of? } */
+const RUYA_KEY = 'mw-local-ruya';
+export function localRuyaFeed() { try { return JSON.parse(localStorage.getItem(RUYA_KEY) || 'null'); } catch { return null; } }
 
 /* v6.71: مرآة بذرة الأنواع في v6_71_orgs.sql */
 export const DEFAULT_COUNCIL_KINDS = [
@@ -151,8 +157,11 @@ export class LocalAdapter extends DataAdapter {
       writeStore(s);
     }
     /* v6.70: المحذوف من المخاطر خارج القراءة، والمبالغ تُحجب عمن لا يملك «المالية» (لا تُكتب المحجوبة للتخزين) */
+    s.features.ruya = true;
     return { ...applyLocalAccess(s), risks: (s.risks || []).filter(r => !r.deleted_at),
-      finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []) };
+      finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []),
+      fin_links: (s.fin_links || []).map(r => ({ ...r })),
+      fin_snapshot: canFin ? (s.fin_snapshot || []).map(r => ({ ...r })) : [] };
   }
 
   /* v6.70: المالية — مرآة RLS: بلا صلاحية لا قراءة ولا كتابة */
@@ -176,6 +185,69 @@ export class LocalAdapter extends DataAdapter {
     return (readStore().finance || []).find(r => String(r.item_id) === String(itemId)) || null;
   }
   async setUserFinance(_userId, on) { setLocalFinance(on); return true; }
+
+  /* المرحلة 2: مرآة wb_finance_link_set (قرار المالك نهائي) */
+  async setFinanceLink(itemId, ruyaProjectId, status) {
+    const acc = localAccess();
+    if (acc && acc.role !== 'owner') throw Object.assign(new Error('الربط بـ«رؤية» للمالك وحده'), { code: '42501' });
+    const s = readStore();
+    let links = (s.fin_links ||= []);
+    const id = String(itemId);
+    if (status === 'none') { s.fin_links = links.filter(l => l.item_id !== id); s.fin_snapshot = (s.fin_snapshot || []).filter(x => x.item_id !== id); writeStore(s); return null; }
+    if (!['linked', 'no_finance'].includes(status)) throw new Error('حالة غير صالحة: ' + status);
+    if (status === 'linked' && !ruyaProjectId) throw new Error('اختر مشروعاً من رؤية');
+    if (status === 'linked' && links.some(l => l.ruya_project_id === ruyaProjectId && l.item_id !== id && l.status === 'linked'))
+      throw Object.assign(new Error('مشروع رؤية مربوط بعمل آخر'), { code: '23505' });
+    links = links.filter(l => l.item_id !== id && !(status === 'linked' && l.ruya_project_id === ruyaProjectId && l.status === 'suggested'));
+    const now = new Date().toISOString();
+    const row = { item_id: id, ruya_project_id: status === 'linked' ? String(ruyaProjectId) : null, status, score: null, decided_by: 'local', decided_at: now, updated_at: now };
+    links.push(row);
+    s.fin_links = links;
+    s.fin_snapshot = (s.fin_snapshot || []).filter(x => x.item_id !== id || x.ruya_project_id === row.ruya_project_id);
+    writeStore(s);
+    return row;
+  }
+  /* مرآة ruya-sync: now (لقطات المرتبط) · catalog (الكتالوج + اقتراحات) · check */
+  async ruyaSync(mode = 'now') {
+    const feed = localRuyaFeed();
+    const s = readStore();
+    if (mode === 'check') return { ok: true, configured: !!feed, last: (s.ruya_sync_log || []).at(-1) || null };
+    if (!feed) throw new Error('«رؤية» غير متاحة في الوضع المحلي (لا بيانات تجريبية)');
+    const as_of = feed.as_of || new Date().toISOString();
+    if (mode === 'catalog') {
+      const orgOf = (it) => { const cid = councilOf(s, { ...it, _tb: 'projects' }, null); return (s.councils || []).find(c => String(c.id) === String(cid))?.org_id ?? null; };
+      const works = ['products', 'initiatives', 'projects'].flatMap(t => (s[t] || []).filter(i => i.is_active !== false && !i.deleted_at))
+        .map(i => ({ id: String(i.id), name: i.name_ar || i.name, org_id: orgOf(i) }));
+      const company = new Map((s.orgs || []).map(o => [String(o.id), o.ruya_company_id || null]));
+      const sugg = suggestLinks({ items: works, projects: feed.projects || [], links: s.fin_links || [], companyOf: (oid) => company.get(String(oid)) || null });
+      const now = new Date().toISOString();
+      s.fin_links = [...(s.fin_links || []), ...sugg.map(x => ({ ...x, status: 'suggested', decided_by: null, decided_at: null, updated_at: now }))];
+      writeStore(s);
+      return { ok: true, as_of, companies: feed.companies || [], projects: feed.projects || [], suggestions: sugg };
+    }
+    const linked = (s.fin_links || []).filter(l => l.status === 'linked');
+    const prev = new Map((s.fin_snapshot || []).map(r => [r.item_id, r]));
+    let n_ok = 0, n_missing = 0, n_conflict = 0, n_unavailable = 0;
+    const now = new Date().toISOString();
+    const put = (l, row, payload) => {
+      if (snapshotChanged(prev.get(l.item_id), row)) (s.fin_history ||= []).push({ item_id: l.item_id, as_of, payload, ruya_project_id: l.ruya_project_id, decided_by: l.decided_by ?? null, decided_at: l.decided_at ?? null });
+      prev.set(l.item_id, row);
+    };
+    const unavailable = (l, flag) => { n_unavailable++; const row = unavailableRow(prev.get(l.item_id), flag, now, { item_id: l.item_id, ruya_project_id: l.ruya_project_id, as_of }); if (row) put(l, row, { unavailable: flag }); };
+    for (const l of linked) {
+      const sum = feed.summaries?.[l.ruya_project_id];
+      if (!sum) { n_missing++; unavailable(l, 'missing_in_ruya'); continue; }
+      if (linkConflict(sum, l.item_id)) { n_conflict++; unavailable(l, 'link_conflict'); continue; }
+      const row = snapshotRow(l.item_id, { ...sum, project_id: l.ruya_project_id }, as_of, now);
+      if (!row) { unavailable(l, 'non_sar_currency'); continue; }
+      put(l, row, sum);
+      n_ok++;
+    }
+    s.fin_snapshot = [...prev.values()];
+    (s.ruya_sync_log ||= []).push({ at: now, mode, ok: true, n_ok, n_missing, n_conflict, n_unavailable, n_err: 0 });
+    writeStore(s);
+    return { ok: true, linked: linked.length, n_ok, n_missing, n_conflict, n_unavailable, n_err: 0 };
+  }
   async setInviteFinance() { return true; }
 
   async create(table, record) {

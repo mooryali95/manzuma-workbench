@@ -8,7 +8,9 @@
 2. كل سطر ✗ يذكر الملف الذي يلزم تشغيله. شغّل الملفات الناقصة بترتيبها:
    `v6_7_decisions` ثم `v6_9b_lock_anon` ثم `v6_18_permissions` ثم `v6_22_owners_priority`
    ثم `v6_27_brief_mailer` و`v6_27b_brief_cron` ثم `v6_28_reports` ثم `v6_29_structure_clients`،
-   ثم بعد نشر دالة `planner-sync`: `v6_30_planner_sync` (`docs/PLANNER_SYNC.md`).
+   ثم بعد نشر دالة `planner-sync`: `v6_30_planner_sync` (`docs/PLANNER_SYNC.md`)،
+   ثم `v6_70_finance_risk` ثم `v6_71_orgs` ثم `v6_72_ruya_link` (ضمن ترتيب §4)،
+   ثم ترحيلات v6.73: `v6_73_ruya_live` و`v6_73b_finance_links_policy` و`v6_73c_prune_keep_decisions` (البنود 56–59).
 3. أعد تشغيل الفحص حتى تصبح كل الأسطر ✓.
 4. Authentication › Passkeys: فعّلها، واجعل **Relying Party ID** `manzoma.sa`،
    و**Relying Party Origins** `https://dash.manzoma.sa`.
@@ -48,6 +50,53 @@
 1. ادخل بحساب عضو تجريبي (دعوة لبريد ثانٍ لك) وتأكد أنه يرى مجلسه فقط.
 2. جرّب على الجوال: «اليوم» والمدار ومهامي.
 3. افتح وضع الاجتماع في المدار، وسجّل قراراً تجريبياً ثم احذفه.
+
+## 4. الربط بـ«رؤية» (المالك، قبل قرار الإطلاق GO)
+
+التفاصيل التقنية في `docs/RUYA_LINK_SETUP.md`. هذا القسم قائمة التنفيذ وترتيبه.
+
+### ترتيب النشر بين المستودعين (Cross-repo deploy order)
+
+لا تغيّر الترتيب: كل خطوة تتحقق من سابقتها.
+
+1. **«رؤية» أولاً:** ادمج طلب الدمج #171 في مستودع «رؤية» وانشره (بناء Lovable)، وطبّق كتلة SQL الخاصة بها.
+2. **تحقق أن `finance-feed` مغلق:** طلب غير موقّع يجب أن يرد 401:
+   ```bash
+   curl -s -o /dev/null -w '%{http_code}\n' -X POST \
+     https://krhvqowmhthokqvmnvxj.supabase.co/functions/v1/finance-feed \
+     -H 'Content-Type: application/json' -d '{}'
+   ```
+   أي رد غير 401 (200 مثلاً) يوقف الإطلاق: الدالة تقرأ أرقاماً مالية دون توقيع.
+3. **الأسرار:** `RUYA_FEED_SECRET` في المشروعين، و`ruya_sync_secret` في الـvault، وفق «نظافة السر» في `RUYA_LINK_SETUP.md` §2.
+4. **الحوكمة:** شغّل `v6_70` ثم `v6_71` ثم `v6_72_ruya_link.sql`، ثم ادمج طلب الدمج #75 إلى `main` ليُنشر `ruya-sync`.
+5. **الجدولة أخيراً:** فعّل `pg_cron` و`pg_net`، ثم كتلة `cron.schedule` لـ`wb-ruya-sync` (`RUYA_LINK_SETUP.md` §3). لا تُجدول قبل الخطوة 4، وإلا استدعى المؤقت دالة غير منشورة.
+6. **فحص ذهاب وإياب موقّع:** من «الإدارة ← الربط بـ«رؤية»» اضغط «مزامنة الآن»، ثم `SELECT * FROM wb_ruya_sync_log ORDER BY id DESC LIMIT 1` يجب أن يكون `ok = true`.
+
+التراجع بالعكس: أوقف الجدولة (`cron.unschedule('wb-ruya-sync')`) قبل أي شيء آخر.
+
+### قائمة التحقق (Checklist)
+
+| # | البند | التحقق | ✓ |
+|---|---|---|---|
+| 1 | v6_70 وv6_71 وv6_72 وترحيلات v6.73 مطبّقة | `launch_check.sql`: البنود 38 و39 و50 و51 و56–59 ✓ | ☐ |
+| 2 | «رؤية» #171 منشور، و`finance-feed` يرد 401 بلا توقيع | الخطوة 2 أعلاه | ☐ |
+| 3 | `RUYA_FEED_SECRET` في المشروعين (32 بايتاً عشوائياً، القيمة نفسها) | «حال المزامنة»: السر موضوع | ☐ |
+| 4 | `ruya_sync_secret` في الـvault | البند 53 ✓ | ☐ |
+| 5 | `pg_cron` و`pg_net` مفعّلتان | البند 52 ✓ | ☐ |
+| 6 | #75 مدموج و`ruya-sync` منشور | `deploy-functions.yml` ناجح | ☐ |
+| 7 | جدولة `wb-ruya-sync` | البند 54 ✓ | ☐ |
+| 8 | مزامنة ناجحة موقّعة ذهاباً وإياباً | البند 55 ✓ | ☐ |
+| 9 | لم يظهر أي سر في مستند أو محادثة أو لقطة | مراجعة المالك | ☐ |
+
+### سجل الأسرار (مكان الحفظ فقط، لا القيمة)
+
+| السر | المكان | تاريخ الوضع | من وضعه | آخر تدوير |
+|---|---|---|---|---|
+| `RUYA_FEED_SECRET` | الحوكمة: Edge Functions ← Secrets | | | |
+| `RUYA_FEED_SECRET` | «رؤية»: Lovable Cloud ← Secrets | | | |
+| `ruya_sync_secret` | الحوكمة: Vault | | | |
+
+عند تسرّب سر: اتبع «خطة التسرّب» في `RUYA_LINK_SETUP.md` §2 وسجّل التدوير هنا.
 
 ## إن حدث خطأ
 

@@ -10,6 +10,7 @@
 import { actionState, dueAr, validateDecision, decisionStatus } from '../decisions-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from './toast.js';
+import { offlineError } from '../outbox-model.js';
 
 const STATE_LABEL = { done: 'أُنجز', overdue: 'متأخر', soon: 'قريب', open: 'مفتوح' };
 const day = (iso) => String(iso || '').slice(0, 10);
@@ -134,9 +135,12 @@ export function historyHtml(list, canWrite, limit = 6) {
 }
 
 /* v6.62 (NG-02): إبطال القرار (للمالك وحده؛ القاعدة تفرض ذلك عبر wb_void_decision) */
-async function voidDecision(store, id, reason) {
-  store.assertOnline?.('void');   /* «الكتابة دون اتصال»: الإبطال لا يُطابَر */
-  const rpc = store.adapter?.client?.rpc?.bind(store.adapter.client);
+export async function voidDecision(store, id, reason) {
+  /* «الكتابة دون اتصال»: الإبطال لا يُطابَر (R13) — يُرفض قبل أي كتابة، ولو غاب assertOnline */
+  const a = store.adapter;
+  if (store.online === false || a?.offline || a?.remote?.offline) throw offlineError('void');
+  store.assertOnline?.('void');
+  const rpc = a?.client?.rpc?.bind(a.client);
   let row;
   if (rpc) {
     const { data, error } = await rpc('wb_void_decision', { p_id: String(id), p_reason: reason });
@@ -144,7 +148,9 @@ async function voidDecision(store, id, reason) {
     row = Array.isArray(data) ? data[0] : data;
   } else {
     row = { voided_at: new Date().toISOString(), void_reason: reason };
-    await store.adapter?.update?.('decisions', id, row);
+    /* الوضع المحلي وحده: كتابة مباشرة على المحوّل الحقيقي، لا عبر طابور الكتابة دون اتصال */
+    const direct = a?.remote || a;
+    await direct?.update?.('decisions', id, row);
   }
   const d = (store.full?.decisions || []).find(x => String(x.id) === String(id));
   if (d) Object.assign(d, row || {});

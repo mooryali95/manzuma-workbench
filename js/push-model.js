@@ -6,7 +6,7 @@
  * swClickTarget وpickClient منسوختان نصاً في sw.js (عامل الخدمة لا يستورد وحدات)، ويحرسهما الاختبار.
  */
 
-export const PUSH_TYPES = ['decision_pending', 'action_assigned', 'action_due', 'task_critical_late', 'proposal_pending', 'risk_red', 'risk_review'];
+export const PUSH_TYPES = ['decision_pending', 'action_assigned', 'action_due', 'task_critical_late', 'proposal_pending', 'risk_red', 'risk_review', 'fin_stale'];
 export const TYPE_LABELS = {
   decision_pending: 'قرار بانتظارك',
   action_assigned: 'تكليف أُسند إليك',
@@ -15,16 +15,17 @@ export const TYPE_LABELS = {
   proposal_pending: 'مقترح بانتظار الاعتماد',
   risk_red: 'خطر تحوّل إلى أحمر',          /* v6.70 */
   risk_review: 'موعد مراجعة خطر',
+  fin_stale: 'مزامنة «رؤية» متوقفة',      /* WP1: للمالك وحده، بلا مبالغ */
 };
 /* أنواع للمالك وحده */
-export const OWNER_ONLY = ['proposal_pending'];
+export const OWNER_ONLY = ['proposal_pending', 'fin_stale'];
 /* أدوار المجلس التي تحسم القرار وتتابع الخطط (canWrite في المجلس: المالك والمحرر) */
 export const DECIDE_ROLES = ['owner', 'editor'];
 /* نافذة «أُسند حديثاً» */
 export const ASSIGNED_WINDOW_MS = 24 * 3600000;
 
 export const DEFAULT_PREFS = {
-  types: { decision_pending: true, action_assigned: true, action_due: true, task_critical_late: true, proposal_pending: true, risk_red: true, risk_review: true },
+  types: { decision_pending: true, action_assigned: true, action_due: true, task_critical_late: true, proposal_pending: true, risk_red: true, risk_review: true, fin_stale: true },
   quiet_start: '22:00', quiet_end: '07:00', tz: 'Asia/Riyadh',
 };
 
@@ -170,7 +171,7 @@ export function hashStr(s) {
   for (let i = 0; i < x.length; i++) h = ((h << 5) + h + x.charCodeAt(i)) >>> 0;
   return h.toString(36);
 }
-const DAILY = ['action_due', 'task_critical_late', 'risk_review'];
+const DAILY = ['action_due', 'task_critical_late', 'risk_review', 'fin_stale'];
 /* الأنواع اليومية تُكرَّر مرة في اليوم؛ غيرها مرة واحدة (والقرار المنتظر يتجدد إن تغيّر نصه) */
 export function dedupeKey(type, id, dayISO, extra = '') {
   if (DAILY.includes(type)) return `${type}:${id}:${dayISO}`;
@@ -183,6 +184,7 @@ const qs = (o) => Object.entries(o).filter(([, v]) => v !== undefined && v !== n
 export function deepLink(ev) {
   if (!ev) return '/';
   if (ev.type === 'proposal_pending') return '/#admin?' + qs({ modal: 'proposals' });
+  if (ev.type === 'fin_stale') return '/#admin?' + qs({ tab: 'ruya' });
   if (ev.itemId != null) {
     const tab = ev.type === 'task_critical_late' ? 'plan' : (ev.type === 'risk_red' || ev.type === 'risk_review') ? 'finance' : 'decisions';
     return '/#item?' + qs({ id: ev.itemId, council: ev.councilId, tab });
@@ -308,6 +310,16 @@ export function eventsFor(user, snap, now = Date.now(), { decideRoles = DECIDE_R
     }
   }
 
+  /* WP1: صحة مزامنة «رؤية» — المالك وحده، مرة في اليوم ما دامت متوقفة؛ لا مبالغ ولا أسماء أعمال */
+  if (user.isOwner && snap.ruyaSync) {
+    const h = finSyncHealth(snap.ruyaSync, now);
+    if (h.stale) {
+      push({ type: 'fin_stale', key: dedupeKey('fin_stale', 'ruya', day), councilId: null, portfolioId: null, itemId: null,
+        title: h.reason === 'fails' ? `${countAr(h.fails, FIN_FAIL_FORMS)} ${adj(h.fails, ['متتالٍ', 'متتاليان', 'متتالية', 'متتالياً'])} في مزامنة «رؤية»` : 'بيانات «رؤية» أقدم من ساعتين',
+        detail: 'افتح «الإدارة ← رؤية» وشغّل «حدّث الآن»' });
+    }
+  }
+
   /* المقترحات: المالك وحده */
   if (user.isOwner) {
     for (const p of snap.proposals || []) {
@@ -317,6 +329,26 @@ export function eventsFor(user, snap, now = Date.now(), { decideRoles = DECIDE_R
     }
   }
   return out;
+}
+
+/* ─── WP1: صحة مزامنة «رؤية» من سجلها (wb_ruya_sync_log، الأحدث أولاً) ───
+   متوقفة إن فشلت آخر FIN_MAX_FAILS محاولات متتالية، أو مضى على آخر نجاح أكثر من FIN_MAX_AGE_MS.
+   بلا سجل إطلاقاً = الربط لم يُفعَّل بعد (لا تنبيه). الكتالوج لا يُحتسب (ليس مزامنة أرقام). */
+export const FIN_MAX_FAILS = 3;
+export const FIN_MAX_AGE_MS = 2 * 3600000;
+const FIN_FAIL_FORMS = ['إخفاق', 'إخفاقان', 'إخفاقات', 'إخفاقاً'];
+export function finSyncHealth(log, now = Date.now(), { maxFails = FIN_MAX_FAILS, maxAgeMs = FIN_MAX_AGE_MS } = {}) {
+  const rows = (log || []).filter(r => r && r.mode !== 'catalog' && r.mode !== 'check')
+    .sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+  if (!rows.length) return { stale: false, reason: null, fails: 0, lastOkAt: null };
+  let fails = 0;
+  for (const r of rows) { if (r.ok) break; fails++; }
+  const okRow = rows.find(r => r.ok);
+  const lastOkAt = okRow ? okRow.at : null;
+  const age = lastOkAt ? ms(now) - Date.parse(lastOkAt) : Infinity;
+  if (fails >= maxFails) return { stale: true, reason: 'fails', fails, lastOkAt };
+  if (age > maxAgeMs) return { stale: true, reason: 'age', fails, lastOkAt };
+  return { stale: false, reason: null, fails, lastOkAt };
 }
 
 export function filterByPrefs(events, prefs) {
@@ -336,6 +368,7 @@ function groupText(type, n, pf) {
     case 'proposal_pending': return `${countAr(n, 'proposal')} بانتظار الاعتماد`;
     case 'risk_red': return `${countAr(n, 'risk')} ${adj(n, ['تحوّل', 'تحوّلا', 'تحوّلت', 'تحوّل'])} إلى الأحمر${where}`;
     case 'risk_review': return `${countAr(n, 'risk')} ${adj(n, ['يستحق', 'يستحقان', 'تستحق', 'يستحق'])} المراجعة${where}`;
+    case 'fin_stale': return 'مزامنة «رؤية» متوقفة';
     default: return countAr(n, 'item');
   }
 }
@@ -376,6 +409,7 @@ export const topicOf = (tag) => ('t' + hashStr(tag) + hashStr('x' + tag)).slice(
 export const MAX_GROUPS = 3;
 const SUMMARY_FORMS = {
   decision_pending: 'decision', action_assigned: 'action', action_due: 'action', task_critical_late: 'task', proposal_pending: 'proposal',
+  risk_red: 'risk', risk_review: 'risk', fin_stale: 'alert',
 };
 const SUMMARY_ADJ = {
   decision_pending: ['ينتظر', 'ينتظران', 'تنتظر', 'ينتظر'],
@@ -383,6 +417,9 @@ const SUMMARY_ADJ = {
   action_due: ['مستحق', 'مستحقان', 'مستحقة', 'مستحقاً'],
   task_critical_late: ['متأخرة', 'متأخرتان', 'متأخرة', 'متأخرة'],
   proposal_pending: ['معلّق', 'معلّقان', 'معلّقة', 'معلّقاً'],
+  risk_red: ['أحمر', 'أحمران', 'حمراء', 'أحمر'],
+  risk_review: ['للمراجعة', 'للمراجعة', 'للمراجعة', 'للمراجعة'],
+  fin_stale: ['مالي', 'ماليان', 'مالية', 'مالياً'],
 };
 export function summarizeGroups(groups) {
   const by = new Map();
@@ -400,7 +437,7 @@ export function capGroups(groups, max = MAX_GROUPS) {
 
 /* ─── أول اشتراك: الأحداث «مرة واحدة» القائمة قبل الاشتراك تُسجَّل بلا إرسال (الجديد وحده يُشعَر به) ─── */
 export const SEED_KEY = 'seed';
-export const isDailyKey = (k) => /^(action_due|task_critical_late|risk_review|test):/.test(String(k || ''));
+export const isDailyKey = (k) => /^(action_due|task_critical_late|risk_review|fin_stale|test):/.test(String(k || ''));
 
 /* ─── الخطة الكاملة لدورة إرسال (الدالة تنفّذ الإدخال والإخراج فقط) ───
    audience: [{ user_id, role, councils }]؛ prefsMap: Map(uid → صف)؛ logged: Map(uid → Set(keys))

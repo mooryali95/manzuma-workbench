@@ -67,6 +67,32 @@ export function mergeFinance(full = [], pct = [], canFinance = false) {
   return [...by.values()];
 }
 
+/* R14: جلب بصفحات (PostgREST يقطع عند max-rows=1000 بصمت). page(a, b) يبني الطلب لمدى الصفوف [a, b].
+   يتوقف عند صفحة ناقصة أو عند السقف max؛ truncated = بلغ السقف وقد يبقى غيره (يُحذَّر منه في الواجهة). */
+export const PAGE_ROWS = 1000;
+export async function fetchPaged(page, { size = PAGE_ROWS, max = 20 * PAGE_ROWS } = {}) {
+  const data = [];
+  for (let a = 0; a < max; a += size) {
+    const r = await page(a, a + size - 1);
+    if (r?.error) return a === 0 ? { data: null, error: r.error, truncated: false } : { data, error: null, truncated: true };
+    const rows = r?.data || [];
+    data.push(...rows);
+    if (rows.length < size) return { data, error: null, truncated: false };
+  }
+  return { data, error: null, truncated: true };
+}
+
+/* R9/SEC-1: صفوف الجدول (لمن يملك «المالية») + «الحالة فقط» لما لم يظهر منها (بلا معرّف «رؤية» ولا نسبة) */
+export function mergeLinkStatus(rows = [], statusRows = []) {
+  const out = rows.map(r => ({ ...r, item_id: String(r.item_id) }));
+  const seen = new Set(out.map(r => r.item_id));
+  for (const s of statusRows) {
+    const id = String(s.item_id);
+    if (!seen.has(id)) { seen.add(id); out.push({ item_id: id, status: s.status, ruya_project_id: null, status_only: true }); }
+  }
+  return out;
+}
+
 export class SupabaseAdapter extends DataAdapter {
   constructor() {
     super();
@@ -90,11 +116,12 @@ export class SupabaseAdapter extends DataAdapter {
     const c = this.client;
     const councilsP = c.from('wb_councils').select('*').order('sort_order');   /* بالتوازي */
     const stagesP = c.from('wb_orbit_stages').select('*').order('sort_order');  /* v6.4 */
-    const decisionsP = c.from('wb_decisions').select('*').order('decided_at', { ascending:false }).limit(1000);  /* v6.7 */
+    /* v6.7؛ R14: بصفحات بدل limit(1000) الصامت — القطع كان يفسد مجاميع المحفظة */
+    const decisionsP = fetchPaged((a, b) => c.from('wb_decisions').select('*').order('decided_at', { ascending:false }).order('id').range(a, b));
     /* v6.10: البراندات والمهام — اختيارية حتى يُطبَّق ترحيلها */
     /* v6.48: كل البراندات (المُلغى اختيارها يبقى ليُعاد كما كان؛ store.brands يعرض النشط) */
     const brandsP = c.from('wb_brands').select('*').order('sort_order');
-    const tasksP  = c.from('wb_tasks').select('*').order('created_at', { ascending:false }).limit(1000);
+    const tasksP  = fetchPaged((a, b) => c.from('wb_tasks').select('*').order('created_at', { ascending:false }).order('id').range(a, b));
     /* v6.22: فحص أعمدة الترحيل (المسؤول، الأولوية، التكرار) دون كسر الإقلاع قبله */
     const ownersP = c.from('wb_items').select('orbit_owner').limit(1);
     const prioP   = c.from('wb_tasks').select('priority, recur').limit(1);
@@ -116,6 +143,11 @@ export class SupabaseAdapter extends DataAdapter {
     const orgsP = c.from('wb_orgs').select('*').order('sort_order');
     const ckindsP = c.from('wb_council_kinds').select('*').order('sort_order');
     const pkindsP = c.from('wb_portfolio_kinds').select('*').order('sort_order');
+    /* المرحلة 2: الربط بـ«رؤية» — اختياري حتى يُطبَّق v6_72؛ اللقطة بـ RLS (صفر صفوف بلا «المالية») */
+    const linksP = c.from('wb_finance_links').select('*');
+    /* R9/SEC-1 (v6_73): الجدول لمن يملك «المالية»؛ غيره يرى «الحالة فقط» (item_id, status) */
+    const linkStatusP = c.rpc('wb_finance_link_status');
+    const snapP = c.from('wb_fin_snapshot').select('*');
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
@@ -183,6 +215,12 @@ export class SupabaseAdapter extends DataAdapter {
     const [orgsR, ckR, pkR] = await Promise.all([orgsP, ckindsP, pkindsP]);
     this.hasOrgs = !orgsR.error;
     features.orgs = this.hasOrgs;
+    const [linksR, snapR, statusR] = await Promise.all([linksP, snapP, linkStatusP]);
+    this.hasRuya = !linksR.error;
+    features.ruya = this.hasRuya;
+    const finLinks = mergeLinkStatus(linksR.data || [], statusR?.error ? [] : (statusR?.data || []));
+    /* R14: جدول بلغ سقف الجلب الكلي → تحذير ظاهر (app.js) بدل مجاميع ناقصة بصمت */
+    features.truncated = [decisions.truncated && 'decisions', tasks?.truncated && 'tasks'].filter(Boolean);
 
     const allItems = items.data || [];
     const by = (t) => allItems.filter(r => r.entity_type === t);
@@ -211,6 +249,8 @@ export class SupabaseAdapter extends DataAdapter {
       council_kinds:      this.hasOrgs && !ckR.error ? (ckR.data || []).filter(k => !k.deleted_at) : undefined,
       portfolio_kinds:    this.hasOrgs && !pkR.error ? (pkR.data || []).filter(k => !k.deleted_at) : undefined,
       finance,
+      fin_links:          this.hasRuya ? finLinks : undefined,
+      fin_snapshot:       this.hasRuya && this.canFinance && !snapR.error ? (snapR.data || []).map(r => ({ ...r, item_id: String(r.item_id) })) : (this.hasRuya ? [] : undefined),
       settings,
       features
     };
@@ -222,6 +262,24 @@ export class SupabaseAdapter extends DataAdapter {
     for (const k of ['_masked', 'spend_pct', 'budget_w', 'has_budget', 'value_hidden', 'updated_at', 'updated_by', 'spent_updated_at', 'spent_updated_by']) delete row[k];
     const { data, error } = await this.client.from('wb_item_finance').upsert(row, { onConflict: 'item_id' }).select().single();
     if (error) throw error;
+    return data;
+  }
+  /* المرحلة 2: قرار المالك (اعتماد · اختيار · بلا مالية · إلغاء=none) عبر RPC وحدها */
+  async setFinanceLink(itemId, ruyaProjectId, status) {
+    const { data, error } = await this.client.rpc('wb_finance_link_set', { p_item_id: String(itemId), p_ruya_project_id: ruyaProjectId || null, p_status: status });
+    if (error) throw error;
+    return data && data.item_id ? { ...data, item_id: String(data.item_id) } : null;
+  }
+  /* mode: now | catalog | check — دالة ruya-sync (الأخطاء برسالة عربية) */
+  async ruyaSync(mode = 'now') {
+    const { data, error } = await this.client.functions.invoke('ruya-sync', { body: { mode } });
+    if (error) {
+      let msg = error.message;
+      try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* نص عام */ }
+      if (/Failed to send|FunctionsFetchError|404|not found/i.test(msg)) msg = 'دالة ruya-sync غير منشورة بعد (docs/RUYA_LINK_SETUP.md)';
+      throw new Error(msg);
+    }
+    if (data && data.ok === false) throw new Error(data.error || 'تعذّرت المزامنة مع «رؤية»');
     return data;
   }
   async fetchFinance(itemId) {

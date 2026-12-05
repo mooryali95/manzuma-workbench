@@ -43,6 +43,8 @@ export function renderDataHealthPanel(root, store, router = null, { fixes = fals
     ${section('أسماء لاتينية', h.latinNames.length, `<ul>${h.latinNames.map(nameRow('latin')).join('')}</ul>`, 'أضف الاسم العربي، واجعل الإنجليزي بين قوسين.')}
     ${section('مجالس فارغة', h.emptyCouncils.length, `<ul>${h.emptyCouncils.map(m => `<li>${link(m.id, m.name)} — أُنشئ ${esc(when(m.created_at))}${fixBtns('empty', 'council', m.id)}</li>`).join('')}</ul>`, 'بلا محافظ: أرشفتها آمنة إن لم تكن قيد الإعداد.')}
     ${section('عناصر يتيمة', h.orphanItems.length, `<ul>${h.orphanItems.map(i => `<li><a href="#item?id=${attr(encodeURIComponent(i.id))}">${esc(i.name || i.id)}</a>${fixBtns('orphan', 'work', i.id)}</li>`).join('')}</ul>`, 'أبوها غير موجود: انقلها إلى مفهوم أو محفظة.')}
+    ${h.contractedUnlinked ? section('متعاقد بلا ربط', h.contractedUnlinked.length, `<ul data-dh="ruya-unlinked">${h.contractedUnlinked.map(i => `<li><a href="#item?id=${attr(encodeURIComponent(i.id))}&tab=finance">${esc(i.name)}</a>${fixes ? ' <a class="btn sm ghost" href="#admin?tab=ruya">اربط</a>' : ''}</li>`).join('')}</ul>`,
+      'أعمال متعاقدة أو في كيان له مالية، بلا ربط بمشروع في «رؤية» ولا قرار «بلا مالية».') : ''}
     <section class="card dh-sec"><h3>مشاريع بلا خطة</h3><p>${esc(count(h.itemsWithoutPlan, 'project'))} بلا خطة مربوطة.</p></section>`;
   if (fixes && !root._dhWired) { root._dhWired = true; wireFixes(root, store, router); }
 }

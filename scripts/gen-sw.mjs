@@ -10,5 +10,7 @@ const version = readFileSync(root + 'config.js', 'utf8').match(/version: '([^']+
 let sw = readFileSync(root + 'sw.js', 'utf8');
 sw = sw.replace(/const VERSION = '[^']+';/, `const VERSION = '${version}';`)
        .replace(/const ASSETS = \[[\s\S]*?\];/, `const ASSETS = [\n${assets.map(a => `  '${a}'`).join(',\n')}\n];`);
+/* R9/SEC-2: معالج wipe-data مكتوب يدوياً في sw.js؛ يفشل التوليد إن ضاع (مثلاً بعد حل تعارض دمج) */
+if (!/type !== 'wipe-data'/.test(sw)) { console.error('sw.js: معالج wipe-data (R9/SEC-2) مفقود — أعده قبل التوليد'); process.exit(1); }
 writeFileSync(root + 'sw.js', sw);
 console.log(`sw.js: ${version}, ${assets.length} ملفاً`);

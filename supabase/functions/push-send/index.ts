@@ -123,6 +123,8 @@ async function loadSnapshot() {
   ]);
   /* v6.71: الكيانات (أرشفة الكيان تُخفي مجالسه)؛ قبل الترحيل تُتجاهل */
   const orgs = await fetchAll(() => db.from("wb_orgs").select(`id,${LIFE}`).order("id"));
+  /* WP1: صحة مزامنة «رؤية» (fin_stale للمالك، بلا مبالغ)؛ قبل v6_72 تُتجاهل */
+  const ruyaSync = await db.from("wb_ruya_sync_log").select("at,mode,ok").order("id", { ascending: false }).limit(20);
   const bad = [items, concepts, portfolios, councils].find((r) => r.error);
   if (bad) throw new Error("تعذّر تحميل البيانات: " + bad.error.message);
   const planIds = [...new Set((items.data || []).map((i: { planner_project_id?: string }) => i.planner_project_id).filter(Boolean))];
@@ -136,6 +138,7 @@ async function loadSnapshot() {
     plans: plans.error ? [] : plans.data || [],
     proposals: proposals.error ? [] : proposals.data || [],
     risks: risks.error ? [] : risks.data || [],
+    ruyaSync: ruyaSync.error ? null : ruyaSync.data || [],
   };
 }
 
