@@ -8,8 +8,11 @@
  *  • التعارض والمفقود يُوسمان بصف «غير متاح» حتى في أول مزامنة (بلا لقطة سابقة).
  *  • غير الحي (المؤرشف أو المحذوف بنفسه أو بالوراثة: العمل ← الخط ← المحفظة ← المجلس ← الكيان) لا يُزامن ولا يُقترح.
  *  • كتابة اللقطة مشروطة بأن الربط ما زال «مرتبطاً» بالمشروع نفسه (المحفّز في الترحيل يرفض غيره).
+ *  • v6.76: أوامر التغيير (change_orders) تُخزَّن مؤقتاً في wb_ruya_change_orders لشاشة القرار، ومخاطر «رؤية» (risks)
+ *    تُستورد إلى wb_risks مرة واحدة (إدراج الجديد فقط؛ ما حرّرته الحوكمة لا يُكتب فوقه). كلاهما اختياري: «رؤية» أو قاعدة
+ *    بلا العملية أو الترحيل تُتجاوز فيها الخطوة بلا إفشال المزامنة.
  */
-import { feedHeaders, suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, contractError, chunk, MAX_IDS } from './ruya-model.js';
+import { feedHeaders, suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, contractError, chunk, MAX_IDS, recordDecisionBody, DECISION_OK, changeOrderRow, riskImportRow } from './ruya-model.js';
 import { lifeOf } from './lifecycle-model.js';
 
 /* اسم ترحيل هذه الحزمة (يُثبَّت رقمه عند الدمج) */
@@ -62,8 +65,8 @@ export function makeRuyaSync({ db, env = () => '', fetch: doFetch = globalThis.f
     return user && admin === true ? (user.email || user.id) : null;
   }
 
-  /* طلب موقّع واحد إلى finance-feed (nonce جديد لكل طلب) + فحص إصدار العقد */
-  async function feed(body) {
+  /* طلب موقّع واحد إلى finance-feed (nonce جديد لكل طلب) */
+  async function post(body) {
     const secret = env('RUYA_FEED_SECRET');
     if (secret.length < 32) throw new SyncError('السر RUYA_FEED_SECRET غير موضوع (أو أقصر من 32 حرفاً) في أسرار دوال الحوكمة', { status: 503, code: 'not_configured' });
     const raw = JSON.stringify(body);
@@ -72,10 +75,113 @@ export function makeRuyaSync({ db, env = () => '', fetch: doFetch = globalThis.f
     catch (e) { throw new SyncError(`تعذّر الوصول إلى «رؤية»: ${e?.message || e}`); }
     let out = null;
     try { out = await res.json(); } catch { /* ليس JSON */ }
+    return { res, out };
+  }
+
+  /* + فحص إصدار العقد */
+  async function feed(body) {
+    const { res, out } = await post(body);
     if (!res.ok || !out?.ok) throw new SyncError(feedErrorMessage(res.status, out), { code: out?.error || `http_${res.status}` });
     const ce = contractError(body.op, out);
     if (ce) throw new SyncError(ce, { code: 'contract_mismatch' });
     return out;
+  }
+
+  /* عملية إضافية في عقد v1: null إن لم تنشرها «رؤية» (bad_op) أو لم تُهيَّأ (not_configured) */
+  async function optionalFeed(body) {
+    const { res, out } = await post(body);
+    if (out?.error === 'bad_op' || out?.error === 'not_configured') { logger.warn(`[ruya-sync] ${body.op} not available in Ruya`); return null; }
+    if (!res.ok || !out?.ok) throw new SyncError(feedErrorMessage(res.status, out), { code: out?.error || `http_${res.status}` });
+    const ce = contractError(body.op, out);
+    if (ce) throw new SyncError(ce, { code: 'contract_mismatch' });
+    return out;
+  }
+
+  /* v6.76: أوامر تغيير المشاريع المربوطة ← wb_ruya_change_orders (مفتاح الخدمة وحده يكتب).
+     العمل من ربط الحوكمة لا مما تذكره «رؤية»؛ ما اختفى من «رؤية» لعمل حُدِّث يُحذف من الذاكرة المؤقتة. */
+  async function cacheChangeOrders(byProject) {
+    const r = { n_co: 0, n_co_err: 0 };
+    const { error: te } = await db.from('wb_ruya_change_orders').select('id').limit(1);
+    if (te) { logger.warn('[ruya-sync] change orders skipped:', te.message); return { ...r, co_skipped: true }; }
+    for (const ids of chunk([...byProject.keys()], MAX_IDS)) {
+      let out;
+      try { out = await optionalFeed({ op: 'change_orders', project_ids: ids }); }
+      catch (e) { if (e instanceof SyncError && e.code === 'not_configured') throw e; r.n_co_err++; logger.error('[ruya-sync] change_orders', e?.message); continue; }
+      if (!out) return { ...r, co_skipped: true };
+      const at = iso();
+      const seen = new Map();   /* item_id ← معرّفات الأوامر الحالية */
+      for (const pid of ids) seen.set(String(byProject.get(pid).item_id), new Set());
+      for (const c of out.change_orders || []) {
+        const link = byProject.get(String(c.project_id || '').toLowerCase()) || byProject.get(String(c.project_id));
+        const row = link ? changeOrderRow(c, link.item_id, out.as_of || at, at) : null;
+        if (!row) continue;
+        const { error: ue } = await db.from('wb_ruya_change_orders').upsert(row, { onConflict: 'id' });
+        if (ue) { r.n_co_err++; logger.error('[ruya-sync] co', row.id, ue.message); continue; }
+        seen.get(row.item_id)?.add(row.id);
+        r.n_co++;
+      }
+      for (const [itemId, keep] of seen) {
+        const { data: old } = await db.from('wb_ruya_change_orders').select('id').eq('item_id', itemId);
+        for (const o of old || []) if (!keep.has(String(o.id))) await db.from('wb_ruya_change_orders').delete().eq('id', o.id);
+      }
+    }
+    return r;
+  }
+
+  /* RD-1 (v6.76): مخاطر «رؤية» ← wb_risks. الإدراج للجديد فقط (ignoreDuplicates على ruya_risk_id):
+     بعد الاستيراد تملك الحوكمة الخطر (و«رؤية» تجمّده)، فلا يُكتب فوق ما حرّرته أو حذفته.
+     خطر المشروع يُستورد إلى العمل المربوط به فعلاً (الحي)؛ خطر المحفظة بلا عمل يُعدّ ولا يُستورد (السجل لكل عمل). */
+  async function importRisks(byProject, live) {
+    const r = { n_risk_new: 0, n_risk_skipped: 0, n_risk_err: 0 };
+    const { error: te } = await db.from('wb_risks').select('id,ruya_risk_id').limit(1);
+    if (te) { logger.warn('[ruya-sync] risks skipped:', te.message); return { ...r, risk_skipped: true }; }
+    let out;
+    try { out = await optionalFeed({ op: 'risks' }); }
+    catch (e) { if (e instanceof SyncError && e.code === 'not_configured') throw e; logger.error('[ruya-sync] risks', e?.message); return { ...r, n_risk_err: 1 }; }
+    if (!out) return { ...r, risk_skipped: true };
+    const at = iso();
+    const rows = [];
+    for (const k of out.risks || []) {
+      const link = k.project_id ? byProject.get(String(k.project_id).toLowerCase()) || byProject.get(String(k.project_id)) : null;
+      const itemId = link && (!k.gov_item_id || String(k.gov_item_id) === String(link.item_id)) && live.has(String(link.item_id)) ? link.item_id : null;
+      const row = riskImportRow(k, itemId, at);
+      if (row) rows.push(row); else r.n_risk_skipped++;
+    }
+    for (const part of chunk(rows, MAX_IDS)) {
+      const { data, error } = await db.from('wb_risks').upsert(part, { onConflict: 'ruya_risk_id', ignoreDuplicates: true }).select('id');
+      if (error) { r.n_risk_err++; logger.error('[ruya-sync] risks import', error.message); continue; }
+      r.n_risk_new += (data || []).length;
+    }
+    return r;
+  }
+
+  /* RD-2 (v6.75): قرارات اعتماد أوامر التغيير ← «رؤية» تختم gov_decision_id (record_decision).
+     الحوكمة الكاتب الوحيد؛ المصدر عرض wb_gov_change_decisions_due (مربوط، معتمد، غير مُبطَل، لم يُسجَّل).
+     قاعدة بلا ترحيل v6_75 أو «رؤية» بلا العملية: تُتجاوز الخطوة بلا إفشال المزامنة. */
+  async function pushDecisions(live = null) {
+    const r = { n_dec_ok: 0, n_dec_refused: 0, n_dec_err: 0 };
+    const { data, error } = await db.from('wb_gov_change_decisions_due').select('*');
+    if (error) { logger.warn('[ruya-sync] decisions skipped:', error.message); return { ...r, skipped: true }; }
+    for (const row of data || []) {
+      if (live && !live.has(String(row.gov_item_id))) continue;
+      const body = recordDecisionBody(row);
+      if (!body) { r.n_dec_err++; continue; }
+      let result;
+      try {
+        const { res, out } = await post(body);
+        if (res.status === 400 && out?.error === 'bad_op') { logger.warn('[ruya-sync] record_decision not deployed in Ruya'); return { ...r, skipped: true }; }
+        if (!res.ok && !out?.result) throw new SyncError(feedErrorMessage(res.status, out), { code: out?.error || `http_${res.status}` });
+        result = String(out?.result || 'unknown').slice(0, 40);
+      } catch (e) {
+        if (e instanceof SyncError && e.code === 'not_configured') throw e;
+        r.n_dec_err++; logger.error('[ruya-sync] decision', row.gov_decision_id, e?.message); continue;
+      }
+      if (DECISION_OK.includes(result)) r.n_dec_ok++; else r.n_dec_refused++;
+      const { error: we } = await db.from('wb_ruya_decision_push').upsert({ decision_id: String(row.gov_decision_id),
+        change_order_id: body.change_order_id, result, pushed_at: iso() }, { onConflict: 'decision_id' });
+      if (we) { r.n_dec_err++; logger.error('[ruya-sync] decision log', we.message); }
+    }
+    return r;
   }
 
   async function log(mode, ok, error, c = {}) {
@@ -186,7 +292,10 @@ export function makeRuyaSync({ db, env = () => '', fetch: doFetch = globalThis.f
         }
       }
     }
-    return { ok: true, linked: byProject.size, n_ok: nOk, n_missing: nMissing, n_conflict: nConflict, n_unavailable: nUnavailable, n_err: nErr, n_skipped: nSkipped };
+    const dec = await pushDecisions(live);
+    const cos = await cacheChangeOrders(byProject);
+    const rk = await importRisks(byProject, live);
+    return { ok: true, linked: byProject.size, ...dec, ...cos, ...rk, n_ok: nOk, n_missing: nMissing, n_conflict: nConflict, n_unavailable: nUnavailable, n_err: nErr, n_skipped: nSkipped };
   }
 
   /* الكتالوج + الاقتراحات: لا اقتراح لعمل غير حي، ولا لعمل له قرار، ولا لمشروع مربوط */
@@ -234,5 +343,5 @@ export function makeRuyaSync({ db, env = () => '', fetch: doFetch = globalThis.f
     }
   }
 
-  return { handle, feed, sync, catalog, preflight, worksWithOrg, caller, log, FEED_URL };
+  return { handle, feed, post, optionalFeed, pushDecisions, cacheChangeOrders, importRisks, sync, catalog, preflight, worksWithOrg, caller, log, FEED_URL };
 }

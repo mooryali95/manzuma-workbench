@@ -14,6 +14,8 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { uid } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { followUp } from '../decisions-model.js';
+import { delayRollup, scopeHealth, latePhases } from '../metrics.js';
+import { finalStage } from '../orbit-config.js';
 import { buildOrbit, verdict, planSignals, daysAr, countAr, isLate } from '../orbit-model.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, saveFilter, presetFilter, sortCouncils, textMatch } from '../filter-model.js';
@@ -59,7 +61,7 @@ function councilStats(store, council) {
     /* v6.69 (PMO-3): الموقوف لا يُعدّ في التأخر والتعثّر والمخاطر (كالمدار) */
     if (!ph.length || store.life?.isPaused?.(it._tb, it)) continue;
     const prog = progressOf(it, ctx).pct;
-    const late = ph.filter(p => p.status !== 'completed' && p.end_date && p.end_date < t).length;
+    const late = latePhases(ph, t).length;   /* v6.75: من metrics.js */
     overdue += late;
     if (ph.some(p => p.status === 'blocked')) blocked++;
     if (ph.every(p => p.status === 'completed')) done++;
@@ -84,12 +86,8 @@ function councilStats(store, council) {
   };
 }
 
-function health(st) {
-  if (st.blocked || st.overdue >= 5) return { key:'danger', label:'يحتاج تدخل' };
-  if (st.overdue || st.overWip)     return { key:'warn',   label:'تحت المراقبة' };
-  if (!st.tracked)                  return { key:'idle',   label:'بلا خطة زمنية' };
-  return { key:'good', label:'على المسار' };
-}
+/* v6.75 (DM-01/DM-02): صحة المجلس وعدّاد تأخره من metrics.js — العدّاد نفسه في المدار والموجز */
+const health = (st) => scopeHealth({ late: st.late || 0, blocked: st.blocked, overWip: st.overWip, tracked: st.tracked });
 
 /* ─── الرسم (v6.14: لوحة قيادة) ─────────────────────────────────
    الترتيب من السؤال إلى التفصيل: جملة الحكم ← ما يحتاج انتباهك الآن
@@ -106,6 +104,7 @@ export function renderCouncils(root, store, router) {
     st.open = sec?.open || 0; st.wip = sec?.wip || 0; st.overWip = !!sec && sec.open > sec.wip;
     st.decisions = its.filter(i => i.decision).length;
     st.critical = its.reduce((a, i) => a + (i.criticalLate || 0), 0);
+    st.late = delayRollup(its, { finalStage: finalStage() }).late;
     return { c, st, h: health(st) };
   });
   const sum = (k) => rows.reduce((a, r) => a + r.st[k], 0);
@@ -374,7 +373,7 @@ function cardHtml(c, st, store, canWrite, h = health(st), orderable = false) {
         </div>` : ''}
 
       <footer class="cn-foot">
-        <span class="cn-health ${h.key}">${h.label}${st.overdue ? ` · ${st.overdue} متأخرة` : ''}</span>
+        <span class="cn-health ${h.key}">${h.label}${st.late ? ` · ${st.late} متأخرة` : ''}</span>
         <span class="cn-actions">
           ${current ? '<span class="cn-current">المجلس الحالي</span>' : ''}
           ${canWrite && !c._virtual ? `<button class="btn-icon sm" data-edit="${escapeAttr(c.id)}" aria-label="تعديل المجلس" title="تعديل">✎</button>` : ''}

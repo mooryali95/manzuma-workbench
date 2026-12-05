@@ -22,6 +22,7 @@ function fakeDb(seed = {}, { preflight = [], failTable = null } = {}) {
     const run = () => {
       if (failTable === table) return { data: null, error: { message: `relation ${table} does not exist` } };
       const tb = T[table] || (T[table] = []);
+      if (st.op === 'delete') { T[table] = tb.filter(r => !st.filters.every(([k, v]) => String(r[k]) === String(v))); return { data: null, error: null }; }
       if (st.op === 'insert') { for (const r of [].concat(st.rows)) tb.push({ id: tb.length + 1, at: new Date(NOW).toISOString(), ...r }); return { data: null, error: null }; }
       if (st.op === 'upsert') {
         const keys = String(st.opts.onConflict || 'id').split(','), out = [];
@@ -45,6 +46,7 @@ function fakeDb(seed = {}, { preflight = [], failTable = null } = {}) {
       limit(n) { st.limit = n; return b; },
       maybeSingle() { st.single = true; return b; },
       insert(rows) { st.op = 'insert'; st.rows = rows; return b; },
+      delete() { st.op = 'delete'; return b; },
       upsert(rows, opts = {}) { st.op = 'upsert'; st.rows = rows; st.opts = opts; return b; },
       then(res, rej) { return Promise.resolve(run()).then(res, rej); },
     };
@@ -61,7 +63,7 @@ function fakeDb(seed = {}, { preflight = [], failTable = null } = {}) {
 }
 
 /* ─── «رؤية» وهمية (عقد v1: التوقيع، نافذة 300 ث، التكرار) ─── */
-function fakeFeed({ summaries = {}, projects = [], companies = [], status = null, contract = 'v1', skew = 0 } = {}) {
+function fakeFeed({ summaries = {}, projects = [], companies = [], status = null, contract = 'v1', skew = 0, decide = null, changeOrders = null, risks = null } = {}) {
   const seen = new Set();
   const calls = [];
   const fetch = async (url, { headers, body }) => {
@@ -77,6 +79,13 @@ function fakeFeed({ summaries = {}, projects = [], companies = [], status = null
     const as_of = new Date(NOW).toISOString();
     if (op.op === 'companies') return reply(200, { ok: true, op: 'companies', as_of, companies });
     if (op.op === 'projects') return reply(200, { ok: true, op: 'projects', as_of, projects });
+    if (op.op === 'change_orders') return changeOrders ? reply(200, { ok: true, op: 'change_orders', as_of, change_orders: changeOrders.filter(c => op.project_ids.includes(c.project_id)) }) : reply(400, { ok: false, error: 'bad_op' });
+    if (op.op === 'risks') return risks ? reply(200, { ok: true, op: 'risks', as_of, risks }) : reply(400, { ok: false, error: 'bad_op' });
+    if (op.op === 'record_decision') {   /* «رؤية» ext_record_change_order_decision */
+      if (!decide) return reply(400, { ok: false, error: 'bad_op' });
+      const result = decide(op);
+      return reply(200, { ok: result === 'recorded' || result === 'unchanged', op: 'record_decision', as_of, change_order_id: op.change_order_id, result });
+    }
     const found = op.project_ids.filter(id => summaries[id]);
     return reply(200, { ok: true, op: 'summaries', as_of, contract, summaries: found.map(id => ({ project_id: id, ...summaries[id] })), missing: op.project_ids.filter(id => !summaries[id]) });
   };
@@ -258,4 +267,115 @@ test('fin_stale: للمالك وحده، مفتاح يومي، رابط تبوي
   assert.equal(ev[0].url, '/#admin?tab=ruya');
   assert.doesNotMatch(ev[0].title + ev[0].detail, /\d{3}|SAR|ريال|ر\.س/);
   assert.equal(eventsFor({ id: 'u2', isOwner: false, councils: { k1: 'owner' } }, snap, NOW).length, 0);
+});
+
+/* ─── RD-2 (v6.75): الحوكمة كاتبة gov_decision_id عبر record_decision ─── */
+const CO1 = 'c0000000-0000-4000-8000-000000000001', CO2 = 'c0000000-0000-4000-8000-000000000002', CO3 = 'c0000000-0000-4000-8000-000000000003';
+const DUE = () => [
+  { gov_decision_id: 'dec1', gov_item_id: 'w1', change_order_id: CO1, ruya_project_id: P1 },
+  { gov_decision_id: 'dec2', gov_item_id: 'w2', change_order_id: CO2, ruya_project_id: P2 },
+  { gov_decision_id: 'decA', gov_item_id: 'wa', change_order_id: CO3, ruya_project_id: P3 },   /* مؤرشف: لا يُرسل */
+];
+
+test('RD-2: القرار المعتمد لعمل مربوط يُرسل موقّعاً إلى «رؤية» وتُحفظ النتيجة', async () => {
+  const seen = [];
+  const db = fakeDb({ ...SEED(), wb_gov_change_decisions_due: DUE() });
+  const feed = fakeFeed({ summaries: SUMS, decide: (op) => { seen.push(op); return op.gov_decision_id === 'dec1' ? 'recorded' : 'already_decided'; } });
+  const r = await call(mk(db, feed), 'cron');
+  assert.equal(r.status, 200);
+  assert.deepEqual(seen, [
+    { op: 'record_decision', change_order_id: CO1, gov_item_id: 'w1', gov_decision_id: 'dec1' },
+    { op: 'record_decision', change_order_id: CO2, gov_item_id: 'w2', gov_decision_id: 'dec2' }]);
+  assert.deepEqual({ ok: r.body.n_dec_ok, refused: r.body.n_dec_refused, err: r.body.n_dec_err }, { ok: 1, refused: 1, err: 0 });
+  assert.deepEqual(db.T.wb_ruya_decision_push.map(p => [p.decision_id, p.result]).sort(), [['dec1', 'recorded'], ['dec2', 'already_decided']]);
+});
+
+test('RD-2: «رؤية» بلا العملية أو قاعدة بلا v6_75 لا تُفشل المزامنة (توافق عقد v1)', async () => {
+  const db = fakeDb({ ...SEED(), wb_gov_change_decisions_due: DUE() });
+  const r = await call(mk(db, fakeFeed({ summaries: SUMS })), 'cron');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.n_ok, 1);
+  assert.equal(r.body.skipped, true);
+  const db2 = fakeDb(SEED(), { failTable: 'wb_gov_change_decisions_due' });
+  const r2 = await call(mk(db2, fakeFeed({ summaries: SUMS })), 'cron');
+  assert.equal(r2.status, 200);
+  assert.equal(r2.body.skipped, true);
+});
+
+test('RD-2: ترحيل v6_75 يرسل المعتمد غير المُبطَل للمربوط فقط، ويجمّد أمر التغيير', () => {
+  const sql = read('supabase/migrations/v6_75_gov_change_decisions.sql');
+  assert.match(sql, /CREATE OR REPLACE VIEW public\.wb_gov_change_decisions_due/);
+  assert.match(sql, /l\.status = 'linked'/);
+  assert.match(sql, /d\.change_verdict = 'approved'/);
+  assert.match(sql, /s\.supersedes_id = d\.id/);
+  assert.match(sql, /NEW\.ruya_change_order_id := OLD\.ruya_change_order_id/);
+  assert.match(sql, /GRANT SELECT ON public\.wb_gov_change_decisions_due TO service_role/);
+  assert.doesNotMatch(sql, /wb_gov_change_decisions_due TO authenticated/);
+});
+
+/* ─── v6.76: أوامر التغيير (ذاكرة مؤقتة) واستيراد المخاطر (RD-1) ─── */
+const RK1 = 'aaaaaaaa-0000-4000-8000-000000000001', RK2 = 'aaaaaaaa-0000-4000-8000-000000000002', RK3 = 'aaaaaaaa-0000-4000-8000-000000000003', RK4 = 'aaaaaaaa-0000-4000-8000-000000000004';
+const RISKS = () => [
+  { id: RK1, project_id: P1, gov_item_id: 'w1', title: 'تأخر التوريد', description: 'المورد الرئيسي', probability: 'high', impact: 'very_high', status: 'mitigating', mitigation_plan: 'مورد بديل', owner: 'سارة' },
+  { id: RK2, project_id: P2, gov_item_id: 'w9', title: 'تعارض', probability: 'low', impact: 'low', status: 'open' },        /* «رؤية» تذكر عملاً آخر */
+  { id: RK3, project_id: null, portfolio_id: 'pf', gov_org_id: 'o1', title: 'خطر محفظة', probability: 'medium', impact: 'medium', status: 'open' },
+  { id: RK4, project_id: '44444444-4444-4444-8444-444444444444', gov_item_id: 'wa', title: 'عمل مؤرشف', probability: 'high', impact: 'high', status: 'open' },
+];
+const COS = () => [
+  { id: CO1, project_id: P1, gov_item_id: 'w1', description: 'إضافة نطاق', change_type: 'scope_addition', amount_impact: 50000, duration_impact: 10, status: 'proposed', gov_decision_id: null, created_at: '2026-11-01T00:00:00Z' },
+  { id: CO2, project_id: P2, gov_item_id: 'w2', description: 'تمديد', change_type: 'timeline', amount_impact: 0, duration_impact: 30, status: 'approved', gov_decision_id: 'dec9', created_at: '2026-11-02T00:00:00Z' },
+];
+
+test('v6.76: أوامر التغيير تُخزَّن للعمل المربوط بختم as_of، وما اختفى من «رؤية» يُحذف', async () => {
+  const db = fakeDb({ ...SEED(), wb_ruya_change_orders: [{ id: 'ffffffff-0000-4000-8000-000000000009', item_id: 'w1', as_of: 'x' }] });
+  const r = await call(mk(db, fakeFeed({ summaries: SUMS, changeOrders: COS() })), 'cron');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.n_co, 2);
+  const rows = db.T.wb_ruya_change_orders.sort((a, b) => a.item_id.localeCompare(b.item_id));
+  assert.deepEqual(rows.map(c => [c.id, c.item_id, c.duration_impact, c.status]), [[CO1, 'w1', 10, 'proposed'], [CO2, 'w2', 30, 'approved']]);
+  assert.equal(rows[0].as_of, new Date(NOW).toISOString());
+});
+
+test('v6.76: المخاطر تُستورد مرة واحدة للعمل المربوط الحي بمفردات الحوكمة، ولا يُكتب فوق ما حرّرته', async () => {
+  const db = fakeDb(SEED());
+  const svc = mk(db, fakeFeed({ summaries: SUMS, risks: RISKS() }));
+  const r = await call(svc, 'cron');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.n_risk_new, 1);
+  assert.equal(r.body.n_risk_skipped, 3);   /* تعارض العمل، خطر محفظة بلا عمل، عمل مؤرشف */
+  const [k] = db.T.wb_risks;
+  assert.deepEqual({ item: k.item_id, l: k.likelihood, i: k.impact, s: k.status, src: k.source, id: k.ruya_risk_id, o: k.owner_name },
+    { item: 'w1', l: 4, i: 5, s: 'treating', src: 'ruya', id: RK1, o: 'سارة' });
+  assert.match(k.mitigation, /مورد بديل/);
+  db.T.wb_risks[0].title = 'حرّرته الحوكمة'; db.T.wb_risks[0].likelihood = 1;
+  const r2 = await call(svc, 'cron');
+  assert.equal(r2.body.n_risk_new, 0);
+  assert.equal(db.T.wb_risks.length, 1);
+  assert.equal(db.T.wb_risks[0].title, 'حرّرته الحوكمة');
+  assert.equal(db.T.wb_risks[0].likelihood, 1);
+});
+
+test('v6.76: «رؤية» بلا change_orders أو risks لا تُفشل المزامنة', async () => {
+  const db = fakeDb(SEED());
+  const r = await call(mk(db, fakeFeed({ summaries: SUMS })), 'cron');
+  assert.equal(r.status, 200);
+  assert.equal(r.body.co_skipped, true);
+  assert.equal(r.body.risk_skipped, true);
+  const db2 = fakeDb(SEED(), { failTable: 'wb_ruya_change_orders' });
+  const r2 = await call(mk(db2, fakeFeed({ summaries: SUMS, changeOrders: COS() })), 'cron');
+  assert.equal(r2.status, 200);
+  assert.equal(r2.body.co_skipped, true);
+});
+
+test('v6.76: الترحيل — المصدر والمعرّف الفريد والتجميد، والذاكرة بلا مبلغ، والعرض يستبعد النتائج النهائية', () => {
+  const sql = read('supabase/migrations/v6_76_ruya_risks_import.sql');
+  assert.match(sql, /ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'gov'/);
+  assert.match(sql, /UNIQUE \(ruya_risk_id\)/);
+  assert.match(sql, /NEW\.ruya_risk_id := OLD\.ruya_risk_id/);
+  assert.match(sql, /CREATE TABLE IF NOT EXISTS public\.wb_ruya_change_orders/);
+  assert.doesNotMatch(sql.match(/GRANT SELECT \(([^)]*)\) ON public\.wb_ruya_change_orders TO authenticated/)[1], /amount_impact/);
+  assert.match(sql, /public\.wb_has_finance\(\)/);
+  assert.match(sql, /CREATE OR REPLACE VIEW public\.wb_gov_change_decisions_due/);
+  for (const t of ['already_decided', 'item_mismatch', 'not_linked', 'bad_decision', 'not_found']) assert.match(sql, new RegExp(`'${t}'`));
+  assert.doesNotMatch(sql, /wb_gov_change_decisions_due TO authenticated/);
 });

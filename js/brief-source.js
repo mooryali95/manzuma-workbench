@@ -5,7 +5,8 @@
  * (يتحقق الاختبار من تطابق النتيجة مع Store نفسه).
  * نسخة مطابقة في supabase/functions/_shared/ (يتحقق الاختبار من التطابق).
  *
- * rows: { councils, portfolios, concepts, items, project_phases, decisions, orbit_stages, risks (v6.70) }
+ * rows: { councils, portfolios, concepts, items, project_phases, decisions, orbit_stages, risks (v6.70), orgs (v6.74) }
+ * v6.74: مع كيانين فأكثر يُرفق الموجز ملخصاً لكل كيان (byOrg) بلا أي مبالغ.
  *   items: صفوف wb_items الخام (entity_type: منتج | مبادرة | مشروع)
  */
 
@@ -32,6 +33,7 @@ export function miniStore(rows = {}) {
   /* v6.64: مصفاة واحدة مع التطبيق (lifecycle-model): المؤرشف بنفسه أو تبعاً لأبيه (خط، محفظة متجاوزة، محفظة، مجلس)
      والمحذوف خارج الموجز؛ والموقوف يبقى ظاهراً ولا يُعدّ متأخراً (store.life.isPaused في buildOrbit) */
   full.councils = rows.councils || [];
+  full.orgs = rows.orgs || [];
   const life = lifeOf(full);
   const councils = full.councils.filter(c => c.is_active !== false && life.isLive('councils', c))
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
@@ -68,7 +70,29 @@ export function briefFromRows(rows, { scope = null, now = Date.now(), days = 7 }
   const level = one ? { type: 'council', councilId: ids[0].id } : { type: 'all' };
   const title = one ? ids[0].name_ar : (scope?.length ? ids.map(c => c.name_ar).join('، ') : 'كل المجالس');
   const m = buildOrbit(store, level, now);
-  return buildBrief({ m, decisions: rows.decisions || [], planEvents: rows.plan_events || [], risks: rows.risks || [], now, days, title });
+  const b = buildBrief({ m, decisions: rows.decisions || [], planEvents: rows.plan_events || [], risks: rows.risks || [], now, days, title });
+  const groups = orgGroups(rows, ids, store.life);
+  if (groups.length > 1) {
+    b.byOrg = groups.map(g => {
+      const s2 = miniStore(rows);
+      s2.councils = g.councils;
+      const gb = buildBrief({ m: buildOrbit(s2, { type: 'all' }, now), decisions: rows.decisions || [], planEvents: rows.plan_events || [], risks: rows.risks || [], now, days, title: g.name });
+      return { id: g.id, name: g.name, headline: gb.headline, counts: gb.counts };
+    });
+  }
+  return b;
+}
+
+/* v6.74: مجالس النطاق مجمّعة بكيانها الحي بترتيبه، و«بلا كيان» آخراً (فارغة إن لم تُفعَّل الكيانات) */
+export function orgGroups(rows, councils, life) {
+  const orgs = (rows.orgs || []).filter(o => !o.deleted_at && (!life || life.isLive('orgs', o)))
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name_ar).localeCompare(String(b.name_ar), 'ar'));
+  if (!orgs.length) return [];
+  const out = orgs.map(o => ({ id: String(o.id), name: o.name_ar || '', councils: councils.filter(c => String(c.org_id ?? '') === String(o.id)) }));
+  const known = new Set(out.map(g => g.id));
+  const rest = councils.filter(c => !known.has(String(c.org_id ?? '')));
+  if (rest.length) out.push({ id: '', name: 'بلا كيان', councils: rest });
+  return out.filter(g => g.councils.length);
 }
 
 /* هل في الموجز ما يستحق الإرسال؟ */

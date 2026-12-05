@@ -177,6 +177,32 @@ export const groupByItem = (rows = []) => {
 };
 export const indexFinance = (rows = []) => new Map((rows || []).map(r => [String(r.item_id), r]));
 
+/* v6.75 (FIN-2 · SSOT): مصدر المبالغ للمجاميع.
+   البند المربوط (wb_finance_links.status = 'linked') تؤخذ مبالغه من لقطة «رؤية» (wb_fin_snapshot) لا من الصف اليدوي:
+   budget ← bac، spent ← counted_expenses، value_amount ← null (لا قيمة منفعة في «رؤية»؛ ويمنع v6_74 كتابتها يدوياً).
+   بلا لقطة، أو لقطة «غير متاحة»، أو لقطة لمشروع آخر: المبالغ فارغة (لا رجوع إلى اليدوي القديم).
+   الحقول النوعية (value_kind · value_level · kpi_*) وقناع الدور (_masked · budget_w) تبقى من الصف اليدوي.
+   البند غير المربوط يبقى يدوياً حتى انتهاء التشغيل المتوازي. والمبالغ كلها تبقى مخفية بـ AMOUNTS_ENABLED. */
+const SNAP_UNAVAILABLE = ['non_sar_currency', 'missing_in_ruya', 'link_conflict'];
+export function financeIndexSSOT({ finance = [], links = [], snapshots = [] } = {}) {
+  const idx = indexFinance(finance);
+  const linked = new Map((links || []).filter(l => l && l.status === 'linked').map(l => [String(l.item_id), l]));
+  if (!linked.size) return idx;
+  const snaps = new Map((snapshots || []).map(s => [String(s.item_id), s]));
+  for (const [id, l] of linked) {
+    const m = idx.get(id) || { item_id: id };
+    const s = snaps.get(id);
+    const ok = !!s && String(s.ruya_project_id) === String(l.ruya_project_id)
+      && !(s.data_quality_flags || []).some(f => SNAP_UNAVAILABLE.includes(f));
+    const b = ok ? num(s.bac) : null, sp = ok ? num(s.counted_expenses) : null;
+    const row = { ...m, budget: m._masked ? null : b, spent: m._masked ? null : sp, value_amount: null,
+      _src: 'ruya', _snapshot_as_of: ok ? s.as_of || null : null };
+    if (m.value_kind === 'amount') row.value_kind = null;
+    idx.set(id, row);
+  }
+  return idx;
+}
+
 /* ─── v6.71: مصدر واحد للحقيقة (Single Source of Truth) ───
    الأرقام المالية (الموازنة، والصرف، والقيمة بالمبلغ) مصدرها «رؤية». الحوكمة لا تعرض مبلغاً ولا تحرّره؛
    بيانات wb_item_finance تبقى في قاعدتها للتشغيل الموازي في المرحلة 2. القيمة النوعية والمؤشر والمخاطر باقية. */

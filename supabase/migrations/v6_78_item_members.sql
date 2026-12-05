@@ -1,9 +1,12 @@
 -- ═══════════════════════════════════════════════════════════════════
--- v6.74 (مسار PM): مدير المشروع على مستوى العمل
+-- v6.78 (مسار PM): مدير المشروع على مستوى العمل (كان v6_74_pm_item_members ولم يُطبَّق)
 --  • wb_item_members (item_id, user_id, role pm|member): من يدير عملاً بعينه.
 --  • مدير المشروع يعدّل أعماله وحدها (تحديث العمل، ومراحله) ولو كان دوره العام «مساهم»؛
 --    الإنشاء والحذف والأرشفة تبقى لدور المجلس (editor فأعلى). الفرض في القاعدة لا في الواجهة.
---  • المنح عبر wb_set_item_member (المالك، أو من يكتب في مجلس العمل).
+--  • المنح عبر wb_set_item_member (المالك وحده حالياً)، والمُسنَد إليه يجب أن يرى مجلس العمل.
+--  • القراءة محصورة بأعمال مجالس يراها القارئ (wb_can_see_council).
+--  • مدير المشروع لا ينقل العمل ولا يؤرشفه ولا يحذفه (حارس في القاعدة).
+--  • الدور لا يمنح المالية: المبالغ تبقى خلف wb_has_finance() في جداولها.
 --  • wb_assignable_users() يُتاح لمدير المشروع أيضاً (اختيار المسؤول من قائمة لا نص حر).
 --  • wb_my_items(): أعمال المستخدم الحالي («مشاريعي»).
 -- متكرر بأمان (idempotent). لا يمس ترحيلاً سابقاً؛ يستبدل سياستي التحديث المقيِّدتين على
@@ -28,26 +31,27 @@ GRANT SELECT ON public.wb_item_members TO authenticated;   -- الكتابة ع�
 -- هل المستخدم الحالي مدير هذا العمل؟ (يتطلب حساباً مفعّلاً)
 CREATE OR REPLACE FUNCTION public.wb_is_item_pm(p_item text)
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT coalesce(public.wb_can_read(), false) AND EXISTS (
-    SELECT 1 FROM wb_item_members m
-     WHERE m.item_id = p_item AND m.user_id = auth.uid() AND m.role = 'pm');
+  SELECT coalesce(public.wb_can_read(), false)
+     AND coalesce(public.wb_can_see_council(public.wb_item_council(p_item)), false)
+     AND EXISTS (SELECT 1 FROM wb_item_members m
+                  WHERE m.item_id = p_item AND m.user_id = auth.uid() AND m.role = 'pm');
 $$;
 REVOKE ALL ON FUNCTION public.wb_is_item_pm(text) FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.wb_is_item_pm(text) TO authenticated;
 
--- القراءة: من يرى العمل (يكتب في مجلسه أو يقرأ النظام)، وصاحب الصف دائماً
+-- القراءة: أعضاء أعمال المجالس التي يراها القارئ فقط (لا تسريب عبر المجالس)
 DROP POLICY IF EXISTS wb_item_members_read ON public.wb_item_members;
 CREATE POLICY wb_item_members_read ON public.wb_item_members FOR SELECT TO authenticated
-  USING (user_id = (select auth.uid()) OR (select public.wb_can_read()));
+  USING ((select public.wb_can_read())
+         AND public.wb_can_see_council(public.wb_item_council(item_id)));
 
 -- المنح والسحب: role = 'pm' | 'member' | NULL (سحب)
 CREATE OR REPLACE FUNCTION public.wb_set_item_member(p_item text, p_user uuid, p_role text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   IF NOT EXISTS (SELECT 1 FROM wb_items WHERE id = p_item) THEN RAISE EXCEPTION 'item not found'; END IF;
-  IF NOT (public.wb_current_role() = 'owner'
-          OR public.wb_council_can_write(public.wb_concept_council(
-               (SELECT parent_id::text FROM wb_items WHERE id = p_item)))) THEN
+  -- قرار المالك: المنح للمالك وحده حالياً
+  IF auth.uid() IS NULL OR public.wb_current_role() IS DISTINCT FROM 'owner' THEN
     RAISE EXCEPTION 'not allowed' USING ERRCODE = '42501';
   END IF;
   IF p_role IS NULL OR p_role = '' THEN
@@ -57,6 +61,10 @@ BEGIN
   IF p_role NOT IN ('pm', 'member') THEN RAISE EXCEPTION 'bad role'; END IF;
   IF NOT EXISTS (SELECT 1 FROM wb_user_roles WHERE user_id = p_user AND role <> 'pending') THEN
     RAISE EXCEPTION 'user not active';
+  END IF;
+  -- المُسنَد إليه يجب أن يرى مجلس العمل
+  IF NOT coalesce(public.wb_can_see_council_for(p_user, public.wb_item_council(p_item)), false) THEN
+    RAISE EXCEPTION 'user cannot see item council' USING ERRCODE = '42501';
   END IF;
   INSERT INTO wb_item_members (item_id, user_id, role) VALUES (p_item, p_user, p_role)
   ON CONFLICT (item_id, user_id) DO UPDATE SET role = EXCLUDED.role, granted_by = auth.uid();
@@ -68,7 +76,8 @@ GRANT EXECUTE ON FUNCTION public.wb_set_item_member(text, uuid, text) TO authent
 CREATE OR REPLACE FUNCTION public.wb_my_items()
 RETURNS TABLE (item_id text, role text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT m.item_id, m.role FROM wb_item_members m
-   WHERE m.user_id = auth.uid() AND public.wb_can_read() ORDER BY m.created_at;
+   WHERE m.user_id = auth.uid() AND public.wb_can_read()
+     AND public.wb_can_see_council(public.wb_item_council(m.item_id)) ORDER BY m.created_at;
 $$;
 REVOKE ALL ON FUNCTION public.wb_my_items() FROM public, anon;
 GRANT EXECUTE ON FUNCTION public.wb_my_items() TO authenticated;
@@ -78,7 +87,8 @@ CREATE OR REPLACE FUNCTION public.wb_assignable_users()
 RETURNS TABLE (user_id uuid, email text) LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT r.user_id, r.email FROM wb_user_roles r
    WHERE (public.wb_can_write() OR EXISTS (
-            SELECT 1 FROM wb_item_members m WHERE m.user_id = auth.uid() AND m.role = 'pm'))
+            SELECT 1 FROM wb_item_members m WHERE m.user_id = auth.uid() AND m.role = 'pm'
+                AND public.wb_is_item_pm(m.item_id)))
      AND r.role IN ('owner', 'editor', 'contributor', 'viewer')
    ORDER BY r.email;
 $$;
@@ -149,3 +159,18 @@ REVOKE ALL ON FUNCTION public.wb_items_pm_guard() FROM public, anon;
 DROP TRIGGER IF EXISTS trg_wb_items_pm_guard ON public.wb_items;
 CREATE TRIGGER trg_wb_items_pm_guard BEFORE UPDATE ON public.wb_items
   FOR EACH ROW EXECUTE FUNCTION public.wb_items_pm_guard();
+
+-- ─── حارس الحذف: لا يحذف العمل إلا من يكتب في مجلسه (مدير العمل لا يحذف ولو اتسعت سياسة لاحقاً) ───
+CREATE OR REPLACE FUNCTION public.wb_items_pm_delete_guard()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF auth.uid() IS NULL THEN RETURN OLD; END IF;   -- خدمات الخادم
+  IF NOT public.wb_council_can_write(public.wb_concept_council(OLD.parent_id::text)) THEN
+    RAISE EXCEPTION 'pm cannot delete item' USING ERRCODE = '42501';
+  END IF;
+  RETURN OLD;
+END $$;
+REVOKE ALL ON FUNCTION public.wb_items_pm_delete_guard() FROM public, anon;
+DROP TRIGGER IF EXISTS trg_wb_items_pm_delete_guard ON public.wb_items;
+CREATE TRIGGER trg_wb_items_pm_delete_guard BEFORE DELETE ON public.wb_items
+  FOR EACH ROW EXECUTE FUNCTION public.wb_items_pm_delete_guard();

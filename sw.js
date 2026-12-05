@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.72.0';
+const VERSION = '6.77.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -53,6 +53,7 @@ const ASSETS = [
   '/js/components/assessment.js',
   '/js/components/brief-mailer.js',
   '/js/components/brief.js',
+  '/js/components/change-orders.js',
   '/js/components/clickup-link.js',
   '/js/components/command-palette.js',
   '/js/components/concept-actions.js',
@@ -100,6 +101,7 @@ const ASSETS = [
   '/js/dates.js',
   '/js/decisions-model.js',
   '/js/error-ar.js',
+  '/js/exec-model.js',
   '/js/filter-model.js',
   '/js/filters.js',
   '/js/finance-model.js',
@@ -108,10 +110,12 @@ const ASSETS = [
   '/js/hierarchy-model.js',
   '/js/icons.js',
   '/js/item-model.js',
+  '/js/lazy-view.js',
   '/js/lifecycle-model.js',
   '/js/link-picker-model.js',
   '/js/map-model.js',
   '/js/matrix-model.js',
+  '/js/metrics.js',
   '/js/models.js',
   '/js/nav-model.js',
   '/js/offline.js',
@@ -122,6 +126,7 @@ const ASSETS = [
   '/js/outbox-model.js',
   '/js/outbox.js',
   '/js/palette-admin-model.js',
+  '/js/perf.js',
   '/js/plan-events.js',
   '/js/plan-naming.js',
   '/js/plan-normalize.js',
@@ -176,6 +181,7 @@ const ASSETS = [
   '/js/views/portfolio.js',
   '/js/views/portfolios.js',
   '/js/views/project.js',
+  '/js/views/risks.js',
   '/js/views/roadmap.js',
   '/js/views/structure.js',
   '/js/views/tasks-timeline.js',

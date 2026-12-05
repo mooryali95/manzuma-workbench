@@ -177,6 +177,22 @@ export function isUnder(nodes, key, scopeKey) {
   return c.some(n => n.key === scopeKey);
 }
 
+/* v6.74 (الأداء): عدد المفاتيح تحت كل عقدة دفعة واحدة — يعادل isUnder(nodes, k, scope) لكل نطاق غير البراند،
+   بكلفة O(المفاتيح × العمق) بدل O(العقد × المفاتيح × العمق) */
+export function countUnder(nodes, keys) {
+  const out = new Map();
+  const inc = (k) => out.set(k, (out.get(k) || 0) + 1);
+  for (const key of keys) {
+    if (!key) continue;
+    const c = chain(nodes, key);
+    if (!c.length) { inc(key); continue; }
+    const seen = new Set();
+    for (const n of c) if (!seen.has(n.key)) { seen.add(n.key); inc(n.key); }
+    if (!seen.has(key)) inc(key);
+  }
+  return out;
+}
+
 /* مطابقة نص الالتقاط بكل المستويات */
 export function matchNodes(text, hierarchy) {
   const pool = hierarchy.list.map(n => ({ id: n.key, level: n.level, name: n.name, aliases: n.aliases, depth: n.depth }));

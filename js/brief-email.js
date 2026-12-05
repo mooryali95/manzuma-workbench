@@ -4,7 +4,7 @@
  * ونص عادي بديل. دوال نقية؛ نسخة مطابقة في supabase/functions/_shared/.
  */
 
-import { briefText } from './brief-model.js';
+import { briefText, orgFacts } from './brief-model.js';
 import { daysAr } from './orbit-model.js';
 import { dueAr } from './decisions-model.js';
 import { eventLine } from './plan-events.js';
@@ -62,6 +62,7 @@ export function briefEmail(b, { appUrl = '', prefix = 'الموجز الأسبو
   ${sec('قرارات تنتظر المجلس', c.waiting, C.decision, b.waiting.map(r => row(esc(r.name), esc(r.decision), r.decisionDays ? 'منذ ' + esc(daysAr(r.decisionDays)) : 'اليوم')))}
   ${sec('متأخرة عن خطتها', c.stalled, C.late, b.stalled.map(r => row(esc(r.name), esc(r.council?.name_ar || ''), r.criticalLate ? `${r.criticalLate} حرجة` : '')))}
   ${sec('المخاطر الحمراء (Red risks)', c.redRisks || 0, C.late, (b.redRisks || []).map(r => row(esc(r.title), [esc(r.item), esc(r.council), r.mitigation ? '' : 'بلا معالجة'].filter(Boolean).join(' · '), `الدرجة ${r.score}`)), b.redRisksMore)}
+  ${sec('حسب الكيان (By entity)', (b.byOrg || []).length, C.gold, (b.byOrg || []).map(r => row(esc(r.name), esc(orgFacts(r.counts)), r.counts?.waiting ? `${r.counts.waiting} ينتظر` : '')))}
   ${sec('قرارات الأسبوع', c.decided, C.good, b.decided.map(r => row(esc(r.outcome), at(r) + (r.action ? ` · تكليف: ${esc(r.action)}` : ''))), b.decidedMore)}
   ${sec('تستحق خلال أيام', c.soon, C.ink3, b.soon.map(r => row(esc(r.action), who(r), esc(dueAr(r)))))}
   ${sec('تكليفات أُنجزت', c.done, C.good, b.done.map(r => row(esc(r.action), who(r))))}

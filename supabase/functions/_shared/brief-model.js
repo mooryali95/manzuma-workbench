@@ -71,7 +71,7 @@ export function buildBrief({ m, decisions = [], planEvents = [], risks = [], now
 
   const last = finalStage();
   const waiting = (m?.decisions || []).slice(0, TOP);
-  const late = (m?.items || []).filter(i => i.stage !== last && isLate(i))   /* v6.38: من الخطة فقط */
+  const late = (m?.items || []).filter(i => i.stage !== last && !i.archived && isLate(i))   /* v6.75: العدّاد الموحّد (metrics.js) */
     .sort((a, b) => b.days - a.days);
   const stalled = late.slice(0, TOP);
   const moved = (m?.items || []).filter(i => !i.estimated && i.raw?.orbit_stage_at && inWindow(i.raw.orbit_stage_at, from, to)).length;
@@ -115,6 +115,16 @@ export function briefHeadline(b) {
   return a + z;
 }
 
+/* v6.74: سطر الكيان في الموجز: ما يحتاج تدخلاً بلا مبالغ */
+export function orgFacts(c = {}) {
+  const f = [];
+  if (c.waiting) f.push(countAr(c.waiting, ['قرار ينتظر', 'قراران ينتظران', 'قرارات تنتظر', 'قراراً ينتظر']));
+  if (c.stalled) f.push(countAr(c.stalled, ['عمل متأخر', 'عملان متأخران', 'أعمال متأخرة', 'عملاً متأخراً']));
+  if (c.overdue) f.push(countAr(c.overdue, ['تكليف متأخر', 'تكليفان متأخران', 'تكليفات متأخرة', 'تكليفاً متأخراً']));
+  if (c.redRisks) f.push(countAr(c.redRisks, ['خطر أحمر', 'خطران أحمران', 'مخاطر حمراء', 'خطراً أحمر']));
+  return f.length ? f.join('، ') : 'لا شيء متأخر أو معلّق';
+}
+
 /* الموجز نصاً عادياً للنسخ أو الإرسال */
 export function briefText(b) {
   const L = [`الموجز الأسبوعي${b.title ? ': ' + b.title : ''}`, `من ${b.from} إلى ${b.to}`, '', b.headline];
@@ -131,6 +141,7 @@ export function briefText(b) {
   sec('قرارات تنتظر المجلس', b.waiting, r => `${r.name}: ${r.decision} · منذ ${daysAr(r.decisionDays)}`);
   sec('متأخرة عن خطتها', b.stalled, r => `${r.name}${r.criticalLate ? ` · ${r.criticalLate} مهام حرجة متأخرة` : ''}${r.council?.name_ar ? ' · ' + r.council.name_ar : ''}`);
   sec('المخاطر الحمراء (Red risks)', b.redRisks || [], r => `${r.title} · الدرجة ${r.score}${r.item ? ' · ' + r.item : ''}${r.council ? ' · ' + r.council : ''}${r.mitigation ? '' : ' · بلا معالجة'}`, b.redRisksMore);
+  sec('حسب الكيان (By entity)', b.byOrg || [], r => `${r.name}: ${orgFacts(r.counts)}`);
   sec('تكليفات أُنجزت', b.done, r => `${r.action}${r.action_owner ? ' · ' + r.action_owner : ''}`);
   sec('ما تغيّر في الخطط', b.planned || [], r => `${r.name}: ${r.count} تغيير${r.people.length ? ' · ' + r.people.join('، ') : ''}${r.last[0] ? ' · آخرها: ' + eventLine(r.last[0]) : ''}`, b.plannedMore);
   return L.join('\n');

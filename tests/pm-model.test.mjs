@@ -1,7 +1,7 @@
 /* v6.74 (مسار PM): مدير المشروع على مستوى العمل — النموذج النقي وعقد الترحيل */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import * as pm from '../js/pm-model.js';
 import { SENSITIVE_METHODS } from '../js/outbox-model.js';
 
@@ -63,8 +63,8 @@ test('المنح حساس: يُرفض دون اتصال', () => {
   assert.equal(SENSITIVE_METHODS.setItemMember, 'access');
 });
 
-test('عقد الترحيل v6_74: الجدول والقيد والسياسات والحارس والدوال', () => {
-  const sql = readFileSync(new URL('../supabase/migrations/v6_74_pm_item_members.sql', import.meta.url), 'utf8');
+test('عقد الترحيل v6_78: الجدول والقيد والسياسات والحارس والدوال', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/v6_78_item_members.sql', import.meta.url), 'utf8');
   for (const s of ['CREATE TABLE IF NOT EXISTS public.wb_item_members', "CHECK (role IN ('pm', 'member'))",
     'ENABLE ROW LEVEL SECURITY', 'FUNCTION public.wb_is_item_pm(p_item text)', 'FUNCTION public.wb_set_item_member(',
     'FUNCTION public.wb_my_items()', 'FUNCTION public.wb_assignable_users()', 'wb_items_pm_update',
@@ -72,4 +72,27 @@ test('عقد الترحيل v6_74: الجدول والقيد والسياسات 
     assert.ok(sql.includes(s), s);
   assert.ok(!/GRANT (INSERT|UPDATE|DELETE|ALL)[^;]*wb_item_members/.test(sql), 'لا كتابة مباشرة على الجدول');
   for (const k of pm.PM_LOCKED) assert.ok(sql.includes(`'${k}'`), 'الحارس يقفل ' + k);
+});
+
+test('v6_78: الإصلاحات الأمنية الأربعة مفروضة في القاعدة', () => {
+  const sql = readFileSync(new URL('../supabase/migrations/v6_78_item_members.sql', import.meta.url), 'utf8');
+  const i = sql.indexOf('CREATE POLICY wb_item_members_read');
+  const pol = sql.slice(i, i + 300);
+  assert.match(pol, /wb_can_see_council\(public\.wb_item_council\(item_id\)\)/, '(1) القراءة محصورة بالمجلس المرئي');
+  assert.ok(!/user_id = \(select auth\.uid\(\)\) OR/.test(pol), '(1) لا استثناء يتجاوز المجلس');
+  assert.match(sql, /wb_items_pm_guard[\s\S]*'parent_id'[\s\S]*'archived_at'/, '(2) لا نقل ولا أرشفة');
+  assert.match(sql, /BEFORE DELETE ON public\.wb_items/, '(2) حارس الحذف');
+  const setFn = sql.slice(sql.indexOf('FUNCTION public.wb_set_item_member('), sql.indexOf('REVOKE ALL ON FUNCTION public.wb_set_item_member'));
+  assert.match(setFn, /wb_can_see_council_for\(p_user, public\.wb_item_council\(p_item\)\)/, '(3) المُسنَد يرى المجلس');
+  assert.match(setFn, /wb_current_role\(\) IS DISTINCT FROM 'owner'/, 'المنح للمالك وحده');
+  assert.ok(!/wb_council_can_write/.test(setFn), 'لا منح لكاتب المجلس');
+  for (const fn of sql.split('CREATE OR REPLACE FUNCTION').slice(1))
+    if (/SECURITY DEFINER/.test(fn.slice(0, 200))) assert.match(fn.slice(0, 200), /SET search_path = public/);
+  assert.ok(!/wb_finance/.test(sql), 'الدور لا يمنح المالية');
+});
+
+test('(4) الترحيل باسم فريد ولم يُطبَّق الاسم القديم', () => {
+  const lock = readFileSync(new URL('../supabase/migrations/applied.lock.json', import.meta.url), 'utf8');
+  assert.ok(!lock.includes('v6_74_pm_item_members'));
+  assert.ok(!existsSync(new URL('../supabase/migrations/v6_74_pm_item_members.sql', import.meta.url)));
 });

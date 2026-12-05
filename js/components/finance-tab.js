@@ -12,6 +12,7 @@ import {
   fmtSAR, fmtPct, LEVELS, RISK_STATUS, RED_SCORE, riskScore, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER
 } from '../finance-model.js';
 import { ruyaCardHtml, wireRuyaCard } from '../ruya-link.js';   /* المرحلة 2 */
+import { changeOrdersHtml, wireChangeOrders } from './change-orders.js';   /* v6.76 (RD-2) */
 import { progressOf, rollupProgress, storeCtx, kindOf } from '../progress-model.js';
 import { healthWarnings } from '../health-model.js';
 import { dualDate, dateTime, riyadhToday } from '../dates.js';
@@ -116,7 +117,7 @@ export function renderFinanceTab(el, store, item, { readOnly = false } = {}) {
     const s = Number(r.score ?? riskScore(r.likelihood, r.impact));
     const due = reviewDue(r, today);
     return `<tr data-risk="${attr(r.id)}" class="${needsMitigation(r) ? 'is-unmitigated' : ''}">
-      <td data-th="الخطر" class="fin-td-title">${esc(r.title)}</td><td data-th="الاحتمال" class="tnum">${esc(r.likelihood)}</td><td data-th="الأثر" class="tnum">${esc(r.impact)}</td>
+      <td data-th="الخطر" class="fin-td-title">${esc(r.title)}${r.source === 'ruya' ? ` <small class="it-muted" data-risk-src="ruya" title="${attr(r.imported_at ? 'استُورد ' + dualDate(r.imported_at) : 'مستورد')}">(من رؤية)</small>` : ''}</td><td data-th="الاحتمال" class="tnum">${esc(r.likelihood)}</td><td data-th="الأثر" class="tnum">${esc(r.impact)}</td>
       <td data-th="الدرجة"><span class="fin-score" data-tone="${riskTone(s)}">${s}</span></td>
       <td data-th="المسؤول">${esc(r.owner_name || '—')}</td>
       <td data-th="المعالجة">${r.mitigation ? esc(r.mitigation) : '<span class="fin-miss">بلا معالجة</span>'}</td>
@@ -142,10 +143,12 @@ export function renderFinanceTab(el, store, item, { readOnly = false } = {}) {
     ${warns.length ? `<div class="fin-warns">${warns.map(w => `<span class="fin-chip" data-tone="${w.key === 'risk_unmitigated' ? 'red' : 'amber'}" data-warn="${w.key}">⚠ ${esc(w.text)}</span>`).join('')}</div>` : ''}
     ${readOnly ? '<p class="fin-note">العمل مؤرشف: للقراءة فقط.</p>' : ''}
     <div class="fin-cards">${budgetCard}${valueCard}</div>
+    ${changeOrdersHtml(store, item, { readOnly })}
     ${riskCard}`;
 
   /* ─── الأفعال ─── */
   wireRuyaCard(el, store, draw);
+  wireChangeOrders(el, store, item, draw);
   el.querySelectorAll('input[name="fin-vk"]').forEach(r => r.addEventListener('change', async () => {
     try { await store.saveFinance(item.id, { value_kind: r.value }); draw(); } catch (e) { toastError(e.message); }
   }));

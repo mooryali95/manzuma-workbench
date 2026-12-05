@@ -160,3 +160,38 @@ test('unavailableRow: بلا لقطة سابقة يُنشأ من base، والم
   assert.equal(unavailableRow(null, 'missing_in_ruya', 'n', { item_id: 7 }), null, 'بلا مشروع لا صف');
   assert.equal(unavailableRow(null, 'missing_in_ruya', 'n', { item_id: 7, ruya_project_id: 'p' }).as_of, 'n');
 });
+
+/* ─── v6.76 ─── */
+import { coDecisionState, changeOrderRow, riskImportRow, DECISION_TERMINAL, RISK_LEVEL } from '../js/ruya-model.js';
+const COX = 'c0000000-0000-4000-8000-0000000000aa';
+test('v6.76 coDecisionState: بلا قرار ← pending، معتمد بلا إرسال ← sending، مسجّل ← recorded، نهائي ← refused، المُبطَل يُتجاوز', () => {
+  const co = { id: COX, status: 'proposed' };
+  assert.equal(coDecisionState(co).phase, 'pending');
+  assert.equal(coDecisionState(co).canDecide, true);
+  assert.equal(coDecisionState({ ...co, status: 'approved' }).canDecide, false);
+  const d1 = { id: 'd1', ruya_change_order_id: COX.toUpperCase(), change_verdict: 'approved', decided_at: '2026-12-01' };
+  assert.equal(coDecisionState(co, [d1]).phase, 'sending');
+  assert.equal(coDecisionState(co, [d1], [{ decision_id: 'd1', result: 'recorded' }]).phase, 'recorded');
+  for (const t of DECISION_TERMINAL) assert.equal(coDecisionState(co, [d1], [{ decision_id: 'd1', result: t }]).phase, 'refused');
+  const d2 = { id: 'd2', ruya_change_order_id: COX, change_verdict: 'rejected', supersedes_id: 'd1', decided_at: '2026-12-02' };
+  const st = coDecisionState(co, [d1, d2]);
+  assert.equal(st.phase, 'rejected');
+  assert.equal(st.decision.id, 'd2');
+  assert.equal(st.canDecide, false);
+});
+test('v6.76 changeOrderRow: العمل من ربط الحوكمة، والمعرّف صالح، والأرقام أرقام', () => {
+  const r = changeOrderRow({ id: COX, project_id: 'P', description: 'x', duration_impact: '7.4', amount_impact: '10', status: 'proposed' }, 'w1', 'A', 'B');
+  assert.deepEqual([r.item_id, r.duration_impact, r.amount_impact, r.as_of, r.synced_at], ['w1', 7, 10, 'A', 'B']);
+  assert.equal(changeOrderRow({ id: 'bad' }, 'w1', 'A'), null);
+  assert.equal(changeOrderRow({ id: COX }, null, 'A'), null);
+});
+test('v6.76 riskImportRow: مفردات الحوكمة (1–5 والحالة)، وبلا عمل أو عنوان لا يُستورد', () => {
+  const base = { id: COX, title: 'خطر', probability: 'very_high', impact: 'low', status: 'occurred', description: 'وصف' };
+  const r = riskImportRow(base, 'w1', 'T');
+  assert.deepEqual([r.likelihood, r.impact, r.status, r.source, r.ruya_risk_id, r.imported_at], [RISK_LEVEL.very_high, 2, 'treating', 'ruya', COX, 'T']);
+  assert.match(r.mitigation, /وصف/);
+  assert.equal(riskImportRow({ ...base, probability: '?', status: '?' }, 'w1').likelihood, 3);
+  assert.equal(riskImportRow({ ...base, status: 'closed' }, 'w1').status, 'closed');
+  assert.equal(riskImportRow(base, null), null);
+  assert.equal(riskImportRow({ ...base, title: ' ' }, 'w1'), null);
+});
