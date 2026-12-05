@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.80.0';
+const VERSION = '6.81.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -50,6 +50,7 @@ const ASSETS = [
   '/js/brief-model.js',
   '/js/brief-schedule.js',
   '/js/brief-source.js',
+  '/js/caps-model.js',
   '/js/components/access-modal.js',
   '/js/components/assessment.js',
   '/js/components/audit-panel.js',
