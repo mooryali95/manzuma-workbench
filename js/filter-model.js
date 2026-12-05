@@ -120,27 +120,100 @@ export function sortCouncils(rows, by = 'risk') {
     || a.st.avg - b.st.avg);
 }
 
-/* ─── حفظ الحالة لكل صفحة خلال الجلسة ──────────────────────────── */
-export function loadFilter(key) {
-  try {
-    const raw = sessionStorage.getItem('flt_' + key);
-    if (raw) { const f = JSON.parse(raw); return { q: f.q || '', sets: f.sets || {}, flags: f.flags || {} }; }
-  } catch {}
-  return emptyFilter();
-}
-export function saveFilter(key, f) {
-  try { sessionStorage.setItem('flt_' + key, JSON.stringify(f)); } catch {}
-}
+/* ─── حالة فلاتر الصفحة في الرابط (v6.x: الرابط مصدر الحقيقة) ───────────
+   fq = البحث، ff = المفاتيح (مفصولة بفواصل)، fs_<مجموعة> = اختيارات المجموعة.
+   بادئات لا تتصادم مع النطاق (f_o, f_c, …) ولا مع q/pf/c/i.
+   الكتابة replaceState: لا تُضاف خطوة تاريخ لكل نقرة، والرجوع إلى الصفحة يستعيد فلاترها. */
+const SET_KEY = /^(?!__)[A-Za-z0-9_-]+$/;   /* أسماء المجموعات فقط؛ يمنع __proto__ وما شابه */
+const P_Q = 'fq', P_F = 'ff', P_S = 'fs_';
+const escV = (v) => String(v).replace(/%/g, '%25').replace(/,/g, '%2C');
+const unescV = (v) => String(v).replace(/%2C/gi, ',').replace(/%25/g, '%');
+const splitV = (s) => String(s || '').split(',').filter(Boolean).map(unescV);
+export const isPageFilterParam = (k) => k === P_Q || k === P_F || String(k).startsWith(P_S);
+export function hasPageFilter(params = {}) { return Object.keys(params || {}).some(isPageFilterParam); }
 
-/* نسخة واحدة حيّة لكل صفحة: الصفحة تقرؤها، والداشبورد يضبطها مسبقاً قبل الانتقال */
+export function encodePageFilter(f) {
+  const out = {};
+  if (!f) return out;
+  const q = String(f.q || '').trim();
+  if (q) out[P_Q] = q;
+  const fl = Object.keys(f.flags || {}).filter(k => f.flags[k]).sort();
+  if (fl.length) out[P_F] = fl.map(escV).join(',');
+  for (const k of Object.keys(f.sets || {}).sort()) {
+    const v = f.sets[k];
+    if (Array.isArray(v) && v.length && SET_KEY.test(k)) out[P_S + k] = v.map(escV).join(',');
+  }
+  return out;
+}
+export function decodePageFilter(params = {}) {
+  const f = emptyFilter();
+  for (const [k, v] of Object.entries(params || {})) {
+    if (k === P_Q) f.q = String(v || '');
+    else if (k === P_F) for (const x of splitV(v)) f.flags[x] = true;
+    else if (k.startsWith(P_S) && SET_KEY.test(k.slice(P_S.length))) { const vals = splitV(v); if (vals.length) f.sets[k.slice(P_S.length)] = vals; }
+  }
+  return f;
+}
+/* تفكيك «view?a=1&b=2» بالطريقة نفسها التي يقرأ بها الموجّه (app.js) */
+export function parseHash(hash) {
+  const raw = String(hash || '').replace(/^#/, '');
+  const i = raw.indexOf('?');
+  const view = i < 0 ? raw : raw.slice(0, i);
+  const params = {};
+  if (i >= 0) for (const pair of raw.slice(i + 1).split('&')) {
+    if (!pair) continue;
+    const [k, v] = pair.split('=');
+    try { params[decodeURIComponent(k)] = v !== undefined ? decodeURIComponent(v) : ''; } catch { /* جزء تالف يُهمل */ }
+  }
+  return { view, params };
+}
+/* الرابط نفسه بفلاتر الصفحة f بدل القديمة؛ بقية المعاملات وترتيبها كما هي */
+export function withPageFilter(hash, f) {
+  const { view, params } = parseHash(hash);
+  const kept = Object.entries(params).filter(([k]) => !isPageFilterParam(k));
+  const all = [...kept, ...Object.entries(encodePageFilter(f))];
+  const qs = all.map(([k, v]) => v === '' ? encodeURIComponent(k) : `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+  return '#' + view + (qs ? '?' + qs : '');
+}
+/* معاملات رابط تفتح صفحة مفلترة مسبقاً (بديل presetFilter القديم) */
+export const pageFilterParams = (f) => encodePageFilter(f);
+
+const LEGACY = 'flt_';   /* حالة الجلسة القديمة: تُرحَّل مرة واحدة إلى الرابط ثم تُمسح */
 const live = new Map();
+const liveView = new Map();
+const assign = (cur, f) => { cur.q = f.q || ''; cur.sets = { ...(f.sets || {}) }; cur.flags = { ...(f.flags || {}) }; return cur; };
+const hasLoc = () => typeof location !== 'undefined' && typeof history !== 'undefined';
+
+/* نسخة واحدة حيّة لكل صفحة (الصفحة تعدّلها ثم تستدعي saveFilter) */
 export function getFilter(key) {
-  if (!live.has(key)) live.set(key, loadFilter(key));
+  if (!live.has(key)) live.set(key, emptyFilter());
   return live.get(key);
 }
-export function presetFilter(key, f) {
+/* تُستدعى أول رسم الصفحة: الحالة من الرابط؛ وإن خلا الرابط وبقيت حالة جلسة قديمة تُطبَّق مرة ثم تُمسح */
+export function syncFilter(key, hash = hasLoc() ? location.hash : '') {
   const cur = getFilter(key);
-  cur.q = f.q || ''; cur.sets = { ...(f.sets || {}) }; cur.flags = { ...(f.flags || {}) };
-  saveFilter(key, cur);
+  const { view, params } = parseHash(hash);
+  liveView.set(key, view);
+  if (hasPageFilter(params)) return assign(cur, decodePageFilter(params));
+  let legacy = null;
+  try {
+    const raw = sessionStorage.getItem(LEGACY + key);
+    if (raw !== null) { sessionStorage.removeItem(LEGACY + key); const o = JSON.parse(raw); if (o && typeof o === 'object') legacy = decodePageFilter(encodePageFilter(o));   /* تنقية الشكل القديم */ }
+  } catch {}
+  assign(cur, legacy || emptyFilter());
+  if (legacy && activeCount(cur)) writeHash(key, cur);
   return cur;
+}
+function writeHash(key, f) {
+  if (!hasLoc()) return;
+  /* بحث مؤجَّل يصل بعد مغادرة الصفحة لا يكتب في رابط صفحة أخرى */
+  if (liveView.has(key) && parseHash(location.hash).view !== liveView.get(key)) return;
+  const next = withPageFilter(location.hash, f);
+  if (next === location.hash) return;
+  try { history.replaceState(history.state, '', location.pathname + location.search + next); } catch {}
+}
+export function saveFilter(key, f) {
+  const cur = getFilter(key);
+  if (f !== cur) assign(cur, f);
+  writeHash(key, cur);
 }
