@@ -49,6 +49,7 @@ const ASSETS = [
   '/js/brief-model.js',
   '/js/brief-schedule.js',
   '/js/brief-source.js',
+  '/js/caps-model.js',
   '/js/components/access-modal.js',
   '/js/components/assessment.js',
   '/js/components/brief-mailer.js',
