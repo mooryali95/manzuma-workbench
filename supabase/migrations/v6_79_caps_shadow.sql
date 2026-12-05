@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS public.wb_grants (
   CONSTRAINT wb_grants_scope_chk CHECK ((scope_type = 'platform') = (scope_id IS NULL)),
   CONSTRAINT wb_grants_what_chk  CHECK (num_nonnulls(role, cap) = 1),
   CONSTRAINT wb_grants_owner_chk CHECK (role IS DISTINCT FROM 'owner'),
+  -- منح الصلاحيات وإدارة البيانات للمالك وحده الآن: لا تُمنحان قدرةً مفردة
+  CONSTRAINT wb_grants_owner_caps_chk CHECK (cap IS NULL OR cap NOT IN ('grant', 'admin.data')),
   CONSTRAINT wb_grants_exp_chk   CHECK (expires_at IS NULL OR expires_at > created_at)
 );
 CREATE UNIQUE INDEX IF NOT EXISTS wb_grants_uniq ON public.wb_grants
@@ -221,10 +223,10 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
               ELSE public.wb_has_cap_for(auth.uid(), p_scope_type, p_scope_id, p_cap) END;
 $$;
 
-REVOKE ALL ON FUNCTION public.wb_scope_chain(text, text) FROM public, anon;
+-- السلسلة داخلية لـ wb_has_cap_for (تعمل بصلاحية مالكها)؛ لا حاجة للعميل إليها
+REVOKE ALL ON FUNCTION public.wb_scope_chain(text, text) FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.wb_has_cap_for(uuid, text, text, text) FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.wb_has_cap(text, text, text) FROM public, anon;
-GRANT EXECUTE ON FUNCTION public.wb_scope_chain(text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.wb_has_cap(text, text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.wb_has_cap_for(uuid, text, text, text) TO service_role;
 

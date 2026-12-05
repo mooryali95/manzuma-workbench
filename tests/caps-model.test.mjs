@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { CAPS, ROLE_CAPS, scopeChain, hasCap, explainCap, deriveGrants, legacyCouncilRole } from '../js/caps-model.js';
+import { CAPS, ROLE_CAPS, OWNER_ONLY_CAPS, scopeChain, hasCap, explainCap, deriveGrants, legacyCouncilRole } from '../js/caps-model.js';
 
 const world = {
   itemCouncil: { P1: 'C1', P2: 'C2', P3: 'C3' },
@@ -117,7 +117,21 @@ test('migration: shadow only, hardened definer functions, append-only log', () =
   for (const f of ['wb_has_cap(text, text, text)', 'wb_has_cap_for(uuid, text, text, text)', 'wb_scope_chain(text, text)', 'wb_caps_backfill(boolean)'])
     assert.ok(sql.includes(`REVOKE ALL ON FUNCTION public.${f} FROM public, anon`), f);
   assert.ok(/REVOKE ALL ON FUNCTION public\.wb_has_cap_for\(uuid, text, text, text\) FROM public, anon, authenticated/.test(sql));
+  assert.ok(/REVOKE ALL ON FUNCTION public\.wb_scope_chain\(text, text\) FROM public, anon, authenticated/.test(sql));
+  assert.ok(!/GRANT EXECUTE ON FUNCTION public\.wb_scope_chain/.test(sql), 'scope chain stays internal');
+  assert.ok(/wb_grants_owner_caps_chk CHECK \(cap IS NULL OR cap NOT IN \('grant', 'admin\.data'\)\)/.test(sql));
   assert.ok(/wb_grant_log_append_only/.test(sql) && /BEFORE UPDATE OR DELETE ON public\.wb_grant_log/.test(sql));
   for (const [k, caps] of Object.entries(ROLE_CAPS))
     assert.ok(sql.includes(`('${k}',`) && sql.includes(`ARRAY[${caps.map(c => `'${c}'`).join(',')}]`), `wb_roles seed ${k}`);
+});
+
+test('owner-only caps cannot be granted to a non-owner, even as a single cap or owner bundle', () => {
+  const u = { role: 'editor' };
+  const gs = [{ scope_type: 'platform', scope_id: null, role: 'viewer', effect: 'allow' },
+    { scope_type: 'platform', scope_id: null, cap: 'grant', effect: 'allow' },
+    { scope_type: 'platform', scope_id: null, cap: 'admin.data', effect: 'allow' },
+    { scope_type: 'platform', scope_id: null, role: 'owner', effect: 'allow' }];
+  for (const c of OWNER_ONLY_CAPS) assert.equal(hasCap(u, gs, 'council', 'C1', c), false, c);
+  assert.equal(hasCap(u, gs, 'council', 'C1', 'write'), false);
+  assert.equal(hasCap(u, gs, 'council', 'C1', 'read'), true);
 });

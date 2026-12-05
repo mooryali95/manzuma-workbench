@@ -15,6 +15,9 @@
 export const CAPS = ['read', 'propose', 'write', 'delete', 'structure', 'decide',
   'finance.read', 'finance.link', 'assign', 'grant', 'admin.data'];
 
+/* قدرات لا تُمنح منحةً مفردة (للمالك وحده الآن؛ تطابق wb_grants_owner_caps_chk) */
+export const OWNER_ONLY_CAPS = ['grant', 'admin.data'];
+
 export const SCOPES = ['platform', 'org', 'council', 'portfolio', 'project'];
 
 /* حزم الأدوار (تطابق الصفوف المزروعة في wb_roles) */
@@ -49,7 +52,8 @@ export function scopeChain(scopeType, scopeId, world = {}) {
   return out;
 }
 
-const grantCaps = (g) => g.cap ? [g.cap] : (ROLE_CAPS[g.role] || []);
+const grantCaps = (g) => g.cap ? (OWNER_ONLY_CAPS.includes(g.cap) ? [] : [g.cap])
+  : (g.role === 'owner' ? [] : (ROLE_CAPS[g.role] || []));
 
 function rawHas(grants, chain, cap, now) {
   const on = (g) => chain.some(([t, id]) => t === g.scope_type && (t === 'platform' || id === g.scope_id));
