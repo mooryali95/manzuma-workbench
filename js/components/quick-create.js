@@ -95,7 +95,6 @@ function chooseLevel(store, router, opts) {
 function createForm(store, router, { level, parentId = '', conceptId = '' }) {
   const L = CREATE_LEVELS.find(l => l.key === level);
   const state = store.state;
-  const isWork = level === 'initiative' || level === 'project';
   const parents = parentOptions(state, level);
   if (!parents.length && level !== 'concept') {
     /* قبل ترحيل v6_56 يحتاج الحفظ هذا الوسم تقنياً؛ لا نقفز بالمستخدم إلى إنشائه */
