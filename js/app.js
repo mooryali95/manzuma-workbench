@@ -660,7 +660,7 @@ function openAuditModal() {
   ensureAuditModal();
   const m = document.getElementById('audit-modal');
   /* v6.77: السجل الموثوق (wb_audit) أولاً، وملخصات الواجهة (wb_audit_log) في تبويب موسوم */
-  renderAuditPanel(m.querySelector('#audit-modal-list'), { adapter: store.adapter, localLog: store.state.audit_log || [] });
+  renderAuditPanel(m.querySelector('#audit-modal-list'), { adapter: store.adapter, localLog: store.state.audit_log || [], isOwner: !auth || !!auth.isOwner });
   m.dataset.open = 'true';
   document.getElementById('audit-backdrop').dataset.open = 'true';
 }

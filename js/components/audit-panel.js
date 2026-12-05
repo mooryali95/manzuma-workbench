@@ -8,8 +8,9 @@ import { dateTime } from '../dates.js';
 import { escapeText as esc } from '../utils.js';
 import { friendlyError } from './toast.js';
 
-export function renderAuditPanel(root, { adapter, localLog = [] }) {
-  const server = typeof adapter?.listServerAudit === 'function';
+export function renderAuditPanel(root, { adapter, localLog = [], isOwner = true }) {
+  /* القاعدة تفرض «المالك فقط»؛ نخفيه هنا أيضاً كي لا يرى غير المالك خطأً بدل ملخصاته */
+  const server = isOwner && typeof adapter?.listServerAudit === 'function';
   const st = { tab: server ? 'server' : 'ui', f: {}, page: 0, users: null, seq: 0 };
 
   root.innerHTML = `
@@ -54,7 +55,7 @@ export function renderAuditPanel(root, { adapter, localLog = [] }) {
 
   if (!server) {
     root.querySelector('[data-tab="server"]').disabled = true;
-    root.querySelector('[data-pane="server"]').innerHTML = '<p class="aud-note">السجل الموثوق متاح مع الخادم فقط.</p>';
+    root.querySelector('[data-pane="server"]').innerHTML = `<p class="aud-note">${isOwner ? 'السجل الموثوق متاح مع الخادم فقط.' : 'السجل الموثوق متاح للمالك فقط.'}</p>`;
     setTab('ui');
     return;
   }
