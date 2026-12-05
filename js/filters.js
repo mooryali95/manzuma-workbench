@@ -135,7 +135,6 @@ export function bindFilterBar(root, f, onChange, extra = null) {
   const archFlag = archived ? [{ key: 'arch', label: 'يشمل المؤرشف' }] : [];
   const fp = renderFilterPanel(host, {
     id: 'scope-' + (extra?.id || 'main'), state,
-    scopeKeys: ['o', 'c', 'pf', 'b', 'e'],   /* N6: «مسح الفلاتر» يُبقي النطاق */
     groups: [...groups, ...(extra?.groups || [])], flags: [...(extra?.flags || []), ...archFlag],
     search: ex ? extra.search : (search ? { placeholder: 'بحث بالاسم…' } : null),
     onChange: (st) => {

@@ -47,20 +47,6 @@
 .fp-count.none{ color:var(--danger); font-weight:700; }
 .fp-link{ font:inherit; font-size:var(--fs-xs); color:var(--brand-gold-deep); background:none; border:0; padding:0; cursor:pointer;
   text-decoration:underline; text-underline-offset:3px; }
-.fp-views .fp-pop{ inset-inline-start:auto; inset-inline-end:0; min-width:280px; }
-.fp-vsave{ display:grid; gap:6px; padding-bottom:10px; border-bottom:1px solid var(--line); }
-.fp-vlbl{ font-weight:700; font-size:var(--fs-xs); }
-.fp-vrow{ display:flex; gap:6px; min-width:0; }
-.fp-vname{ flex:1; min-width:0; font:inherit; font-size:var(--fs-sm); padding:6px 8px; border:1px solid var(--line); border-radius:var(--r-sm); background:var(--paper); color:var(--ink-1); }
-.fp-vhint{ color:var(--ink-3); font-size:var(--fs-2xs); }
-.fp-vlist{ list-style:none; margin:0; padding:0; display:grid; gap:2px; max-height:40vh; overflow-y:auto; }
-.fp-vitem{ display:flex; align-items:center; gap:10px; padding:4px 2px; border-radius:var(--r-sm); }
-.fp-vitem.on{ background:var(--gold-bg); }
-.fp-vopen{ flex:1; min-width:0; text-align:start; font:inherit; font-size:var(--fs-sm); background:none; border:0; padding:6px 4px; cursor:pointer; color:var(--ink-1);
-  overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.fp-vopen:hover{ color:var(--brand-gold-deep); }
-.fp-vopen small{ color:var(--ink-3); }
-.fp-vdel{ color:var(--danger); }
 .fp-pills{ display:flex; flex-wrap:wrap; gap:6px; padding-inline:4px; }
 .fp-pill{ font:inherit; font-size:var(--fs-2xs); background:var(--gold-bg); color:var(--gold-ink); border:1px solid var(--gold-mid);
   border-radius:var(--r-pill); padding:3px 10px; cursor:pointer; display:inline-flex; gap:4px; align-items:center; }
@@ -73,8 +59,7 @@
   .fp-search{ flex-basis:100%; }
   .fp-tail{ margin-inline-start:0; width:100%; justify-content:space-between; }
   .fp-group{ position:static; }
-  /* فوق شريط التنقل السفلي (main-nav: 198) كي لا يغطي أسفل الورقة */
-  .fp-pop{ position:fixed; inset:auto 0 0 0; z-index:var(--z-modal); max-width:none; min-width:0; border-radius:var(--r-lg) var(--r-lg) 0 0;
+  .fp-pop{ position:fixed; inset:auto 0 0 0; max-width:none; min-width:0; border-radius:var(--r-lg) var(--r-lg) 0 0;
     padding:14px 16px calc(14px + env(safe-area-inset-bottom, 0px)); max-height:70vh; animation-name:fp-sheet; }
   .fp-opts{ max-height:50vh; }
   .fp-opt{ padding:11px 8px; }
