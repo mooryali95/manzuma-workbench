@@ -77,3 +77,9 @@ SELECT cron.schedule('wb-audit-prune', '17 3 1 * *', $$SELECT public.wb_audit_pr
 -- مراجعة التشغيلات: SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 5;
 -- الإلغاء:          SELECT cron.unschedule('wb-audit-prune');
 ```
+
+## v6.77: تغييرات الصلاحيات والقراءة المصفّاة
+- الترحيل `supabase/migrations/v6_77_audit_grants.sql` يضيف المشغّل إلى `wb_user_roles` و`wb_org_access` و`wb_invites`.
+- `wb_audit_redact` تحجب أي عمود اسمه رمز أو سر أو بصمة (`token`، `secret`، `password`، `hash`، `otp`، `api_key`) قبل الكتابة وعند القراءة.
+- `wb_audit_list(p_table, p_actor, p_from, p_to, p_limit, p_offset)` للمالك فقط، بحد أقصى 200 صف للصفحة، ويعيد `total` للترقيم.
+- نافذة «سجل التغييرات» تعرض «السجل الموثوق (الخادم)» من `wb_audit` أولاً، و«ملخصات الواجهة» من `wb_audit_log` في تبويب موسوم بأنه ليس مصدراً معتمداً.

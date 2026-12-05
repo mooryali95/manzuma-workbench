@@ -41,7 +41,7 @@ import { exportBackup, importBackup, pinBaseline, registerOpeners } from './comp
 import * as todayModel from './today-model.js';
 import { initCommandPalette, setPaletteAccess, rememberVisit, openManage } from './components/command-palette.js';
 import { resolvePendingPlans, setPlannerSSO } from './components/planner-view.js';
-import { renderAuditList } from './views/portfolios.js';
+import { renderAuditPanel } from './components/audit-panel.js';   /* v6.77 */
 import { AuthManager, ROLE_LABELS, readAuthLink } from './auth.js';
 import { renderLogin, renderPending, renderSetPassword } from './views/login.js';
 import { openAccessModal } from './components/access-modal.js';
@@ -659,8 +659,8 @@ async function refreshPendingBadge() {
 function openAuditModal() {
   ensureAuditModal();
   const m = document.getElementById('audit-modal');
-  const list = m.querySelector('#audit-modal-list');
-  renderAuditList(list, store.state.audit_log || []);
+  /* v6.77: السجل الموثوق (wb_audit) أولاً، وملخصات الواجهة (wb_audit_log) في تبويب موسوم */
+  renderAuditPanel(m.querySelector('#audit-modal-list'), { adapter: store.adapter, localLog: store.state.audit_log || [] });
   m.dataset.open = 'true';
   document.getElementById('audit-backdrop').dataset.open = 'true';
 }
@@ -674,7 +674,7 @@ function ensureAuditModal() {
   m.className = 'modal audit-modal'; m.id = 'audit-modal';
   m.innerHTML = `
     <div class="modal-head"><h3>📜 سجل التغييرات</h3></div>
-    <div class="modal-body"><div class="changes-list" id="audit-modal-list"></div></div>
+    <div class="modal-body"><div id="audit-modal-list"></div></div>
     <div class="modal-foot"><button class="btn" id="audit-close">إغلاق</button></div>`;
   document.body.appendChild(m);
   m.querySelector('#audit-close').addEventListener('click', closeAuditModal);

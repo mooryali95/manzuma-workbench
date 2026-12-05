@@ -1265,3 +1265,30 @@ a.tools-item{ display:block; text-decoration:none; color:inherit; }
   .oq-tr .oq-f{ grid-column:1 / -1; }
   .oq-th .oq-f, .oq-th > span:first-child{ grid-column:1 / -1; }
 }
+
+/* v6.77: سجل التدقيق الموثوق (wb_audit) — تبويبان ومرشّحات وصفحات، يعمل عند 390px */
+.audit-modal{ max-width:720px; }
+.aud-tabs{ display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+.aud-tab{ flex:1 1 140px; padding:6px 10px; border:1px solid var(--line-strong); border-radius:8px; background:var(--paper); color:var(--ink-2); font:inherit; font-size:12px; cursor:pointer; }
+.aud-tab[aria-selected="true"]{ background:var(--gold-bg); border-color:var(--gold-mid); color:var(--gold-ink); font-weight:600; }
+.aud-tab:disabled{ opacity:.5; cursor:not-allowed; }
+.aud-note{ font-size:11px; color:var(--ink-3); margin:0 0 8px; line-height:1.6; }
+.aud-filters{ display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:6px; margin-bottom:8px; }
+.aud-filters label{ display:flex; flex-direction:column; gap:2px; font-size:11px; color:var(--ink-3); min-width:0; }
+.aud-filters select, .aud-filters input{ font:inherit; font-size:12px; padding:4px 6px; border:1px solid var(--line-strong); border-radius:6px; background:var(--paper); color:var(--ink-1); min-width:0; width:100%; box-sizing:border-box; }
+.aud-list{ display:flex; flex-direction:column; gap:4px; }
+.aud-empty{ font-size:11px; color:var(--ink-3); padding:8px 0; }
+.aud-row{ border:1px solid var(--line); border-radius:8px; background:var(--paper); }
+.aud-row.is-perm{ border-inline-start:3px solid var(--gold-mid); }
+.aud-row summary{ display:flex; flex-wrap:wrap; align-items:center; gap:4px 8px; padding:6px 8px; cursor:pointer; font-size:12px; }
+.aud-act{ font-size:10px; padding:1px 6px; border-radius:6px; background:var(--soft); color:var(--ink-2); }
+.aud-act.aud-insert{ background:var(--good-bg); color:var(--good); }
+.aud-act.aud-delete{ background:var(--warn-bg); color:var(--warn-ink); }
+.aud-tbl{ font-weight:600; color:var(--ink-1); }
+.aud-rid{ font-size:10px; color:var(--ink-3); overflow-wrap:anywhere; max-width:100%; }
+.aud-meta{ font-size:10px; color:var(--ink-3); margin-inline-start:auto; }
+.aud-diff{ width:100%; border-collapse:collapse; font-size:11px; table-layout:fixed; }
+.aud-diff th, .aud-diff td{ padding:3px 6px; border-top:1px solid var(--line); text-align:start; overflow-wrap:anywhere; vertical-align:top; }
+.aud-diff th{ color:var(--ink-3); font-weight:500; }
+.aud-pager{ display:flex; align-items:center; justify-content:space-between; gap:6px; margin-top:8px; }
+.aud-pinfo{ font-size:11px; color:var(--ink-3); text-align:center; flex:1; }
