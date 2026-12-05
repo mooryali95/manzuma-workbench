@@ -11,7 +11,7 @@
  * First-ever signup is auto-promoted to owner by a DB trigger.
  */
 
-import { effectiveRole } from './access-model.js';
+import { effectiveRole, canFinance as canFinanceRule } from './access-model.js';
 
 export class AuthManager {
   constructor(client) {
@@ -201,7 +201,7 @@ export class AuthManager {
   get canWrite()   { return ['owner','editor'].includes(this.role); }
   get canPropose() { return this.role === 'contributor'; }   /* يقترح فقط */
   get isOwner()    { return this.role === 'owner'; }
-  get canFinance() { return this.isOwner || !!this.finance; }   /* v6.70 */
+  get canFinance() { return canFinanceRule({ role: this.role, finance: this.finance }); }   /* v6.74: تعريف واحد (access-model) يستثني pending كما في SQL */
 }
 
 export const ROLE_LABELS = {

@@ -9,7 +9,7 @@
  *  • غير الحي (المؤرشف أو المحذوف بنفسه أو بالوراثة: العمل ← الخط ← المحفظة ← المجلس ← الكيان) لا يُزامن ولا يُقترح.
  *  • كتابة اللقطة مشروطة بأن الربط ما زال «مرتبطاً» بالمشروع نفسه (المحفّز في الترحيل يرفض غيره).
  */
-import { feedHeaders, suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, contractError, chunk, MAX_IDS } from './ruya-model.js';
+import { feedHeaders, suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, contractError, chunk, MAX_IDS, recordDecisionBody, DECISION_OK } from './ruya-model.js';
 import { lifeOf } from './lifecycle-model.js';
 
 /* اسم ترحيل هذه الحزمة (يُثبَّت رقمه عند الدمج) */
@@ -62,8 +62,8 @@ export function makeRuyaSync({ db, env = () => '', fetch: doFetch = globalThis.f
     return user && admin === true ? (user.email || user.id) : null;
   }
 
-  /* طلب موقّع واحد إلى finance-feed (nonce جديد لكل طلب) + فحص إصدار العقد */
-  async function feed(body) {
+  /* طلب موقّع واحد إلى finance-feed (nonce جديد لكل طلب) */
+  async function post(body) {
     const secret = env('RUYA_FEED_SECRET');
     if (secret.length < 32) throw new SyncError('السر RUYA_FEED_SECRET غير موضوع (أو أقصر من 32 حرفاً) في أسرار دوال الحوكمة', { status: 503, code: 'not_configured' });
     const raw = JSON.stringify(body);
@@ -72,10 +72,45 @@ export function makeRuyaSync({ db, env = () => '', fetch: doFetch = globalThis.f
     catch (e) { throw new SyncError(`تعذّر الوصول إلى «رؤية»: ${e?.message || e}`); }
     let out = null;
     try { out = await res.json(); } catch { /* ليس JSON */ }
+    return { res, out };
+  }
+
+  /* + فحص إصدار العقد */
+  async function feed(body) {
+    const { res, out } = await post(body);
     if (!res.ok || !out?.ok) throw new SyncError(feedErrorMessage(res.status, out), { code: out?.error || `http_${res.status}` });
     const ce = contractError(body.op, out);
     if (ce) throw new SyncError(ce, { code: 'contract_mismatch' });
     return out;
+  }
+
+  /* RD-2 (v6.75): قرارات اعتماد أوامر التغيير ← «رؤية» تختم gov_decision_id (record_decision).
+     الحوكمة الكاتب الوحيد؛ المصدر عرض wb_gov_change_decisions_due (مربوط، معتمد، غير مُبطَل، لم يُسجَّل).
+     قاعدة بلا ترحيل v6_75 أو «رؤية» بلا العملية: تُتجاوز الخطوة بلا إفشال المزامنة. */
+  async function pushDecisions(live = null) {
+    const r = { n_dec_ok: 0, n_dec_refused: 0, n_dec_err: 0 };
+    const { data, error } = await db.from('wb_gov_change_decisions_due').select('*');
+    if (error) { logger.warn('[ruya-sync] decisions skipped:', error.message); return { ...r, skipped: true }; }
+    for (const row of data || []) {
+      if (live && !live.has(String(row.gov_item_id))) continue;
+      const body = recordDecisionBody(row);
+      if (!body) { r.n_dec_err++; continue; }
+      let result;
+      try {
+        const { res, out } = await post(body);
+        if (res.status === 400 && out?.error === 'bad_op') { logger.warn('[ruya-sync] record_decision not deployed in Ruya'); return { ...r, skipped: true }; }
+        if (!res.ok && !out?.result) throw new SyncError(feedErrorMessage(res.status, out), { code: out?.error || `http_${res.status}` });
+        result = String(out?.result || 'unknown').slice(0, 40);
+      } catch (e) {
+        if (e instanceof SyncError && e.code === 'not_configured') throw e;
+        r.n_dec_err++; logger.error('[ruya-sync] decision', row.gov_decision_id, e?.message); continue;
+      }
+      if (DECISION_OK.includes(result)) r.n_dec_ok++; else r.n_dec_refused++;
+      const { error: we } = await db.from('wb_ruya_decision_push').upsert({ decision_id: String(row.gov_decision_id),
+        change_order_id: body.change_order_id, result, pushed_at: iso() }, { onConflict: 'decision_id' });
+      if (we) { r.n_dec_err++; logger.error('[ruya-sync] decision log', we.message); }
+    }
+    return r;
   }
 
   async function log(mode, ok, error, c = {}) {
@@ -186,7 +221,8 @@ export function makeRuyaSync({ db, env = () => '', fetch: doFetch = globalThis.f
         }
       }
     }
-    return { ok: true, linked: byProject.size, n_ok: nOk, n_missing: nMissing, n_conflict: nConflict, n_unavailable: nUnavailable, n_err: nErr, n_skipped: nSkipped };
+    const dec = await pushDecisions(live);
+    return { ok: true, linked: byProject.size, ...dec, n_ok: nOk, n_missing: nMissing, n_conflict: nConflict, n_unavailable: nUnavailable, n_err: nErr, n_skipped: nSkipped };
   }
 
   /* الكتالوج + الاقتراحات: لا اقتراح لعمل غير حي، ولا لعمل له قرار، ولا لمشروع مربوط */
@@ -234,5 +270,5 @@ export function makeRuyaSync({ db, env = () => '', fetch: doFetch = globalThis.f
     }
   }
 
-  return { handle, feed, sync, catalog, preflight, worksWithOrg, caller, log, FEED_URL };
+  return { handle, feed, post, pushDecisions, sync, catalog, preflight, worksWithOrg, caller, log, FEED_URL };
 }

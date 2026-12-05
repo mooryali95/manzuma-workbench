@@ -112,7 +112,20 @@ export function contractError(op, out) {
   return null;
 }
 
-/* ─── اللقطة ─── */
+/* ─── RD-2 (v6.75): الحوكمة كاتبة gov_decision_id ───
+   عملية record_decision الإضافية في عقد v1 (التوقيع نفسه): { op, change_order_id, gov_item_id, gov_decision_id }.
+   «رؤية» تردّ result: recorded · unchanged (نجاح) أو not_found · not_linked · item_mismatch · already_decided · bad_decision. */
+export const GOV_ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export const DECISION_OK = ['recorded', 'unchanged'];
+export function recordDecisionBody(row) {
+  const co = String(row?.change_order_id || '').toLowerCase();
+  const item = String(row?.gov_item_id ?? ''), dec = String(row?.gov_decision_id ?? '');
+  if (!UUID_RE.test(co) || !GOV_ID_RE.test(item) || !GOV_ID_RE.test(dec)) return null;
+  return { op: 'record_decision', change_order_id: co, gov_item_id: item, gov_decision_id: dec };
+}
+
+
 export const SNAP_FIELDS = ['contract_value', 'approved_change_orders', 'effective_contract_value', 'bac', 'counted_expenses',
   'committed', 'invoiced', 'collected', 'outstanding', 'pv', 'ev', 'cpi', 'eac'];
 export const SNAP_LABEL = {
