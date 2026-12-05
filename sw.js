@@ -79,6 +79,7 @@ const ASSETS = [
   '/js/components/org-admin.js',
   '/js/components/outbox-ui.js',
   '/js/components/passkeys.js',
+  '/js/components/perm-center.js',
   '/js/components/plan-bell.js',
   '/js/components/plan-editor.js',
   '/js/components/plan-status.js',

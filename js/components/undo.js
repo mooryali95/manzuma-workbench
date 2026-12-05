@@ -31,3 +31,8 @@ export function offerUndoEdit(store, table, before, patch, label, after) {
     after?.();
   });
 }
+
+/* v6.80: تراجع عام لفعل قابل للعكس (منح الصلاحيات): الفعل نُفِّذ، و«تراجع» يشغّل العكس */
+export function offerUndo(message, undo, after) {
+  toastUndo(message, async () => { await undo(); after?.(); });
+}

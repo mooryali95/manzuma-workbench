@@ -180,6 +180,7 @@ export const SENSITIVE_METHODS = {
   purge: 'purge', mergeCouncils: 'merge', importSnapshot: 'other',
   setUserRole: 'access', setUserViews: 'access', setUserCouncilRoles: 'access', setUserCouncils: 'access',
   setItemMember: 'access',   /* v6.74: منح مدير المشروع */
+  grantSet: 'access',        /* v6.80: منح الظل (wb_grant_set) */
   saveInvite: 'access', revokeInvite: 'access', setUserFinance: 'access', setInviteFinance: 'access', setFinanceLink: 'access', ruyaSync: 'other',
   setSetting: 'settings', saveOrbitStages: 'settings', saveBaseline: 'other', deleteBaseline: 'other',
   syncPlans: 'other', planEdit: 'other', setPlanBaseline: 'other', linkPlan: 'other',
