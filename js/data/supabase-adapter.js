@@ -699,6 +699,12 @@ export class SupabaseAdapter extends DataAdapter {
       .gte('at', sinceIso).order('at', { ascending: false }).limit(limit);
     return error ? [] : (data || []);
   }
+  /* v6.77: سجل التدقيق الموثوق (wb_audit عبر wb_audit_list — المالك فقط، يُفرض في القاعدة) */
+  async listServerAudit(query) {
+    const { data, error } = await this.client.rpc('wb_audit_list', query);
+    if (error) throw error;
+    return data || [];
+  }
   async listPlanEdits(planId, limit = 8) {
     const { data, error } = await this.client.from('wb_audit_log').select('actor, summary_ar, created_at')
       .eq('entity_type', 'plan').eq('entity_id', String(planId)).order('created_at', { ascending: false }).limit(limit);

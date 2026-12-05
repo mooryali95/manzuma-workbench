@@ -18,7 +18,7 @@ import { delayRollup, scopeHealth, latePhases } from '../metrics.js';
 import { finalStage } from '../orbit-config.js';
 import { buildOrbit, verdict, planSignals, daysAr, countAr, isLate } from '../orbit-model.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
-import { getFilter, saveFilter, presetFilter, sortCouncils, textMatch } from '../filter-model.js';
+import { getFilter, syncFilter, saveFilter, pageFilterParams, sortCouncils, textMatch } from '../filter-model.js';
 import { todayISO } from '../tasks-model.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { rollupProgress, progressOf, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
@@ -93,6 +93,7 @@ const health = (st) => scopeHealth({ late: st.late || 0, blocked: st.blocked, ov
    الترتيب من السؤال إلى التفصيل: جملة الحكم ← ما يحتاج انتباهك الآن
    ← أربعة مؤشرات ← المجالس (فلترة وترتيب) ← أبرز المخاطر. */
 export function renderCouncils(root, store, router) {
+  syncFilter('councils');   /* الفلاتر من الرابط (fq/fs_/ff) */
   const councils = store.councils;
   const isOwner = !store.auth || store.auth.isOwner;
   const om = buildOrbit(store, { type: 'all' });
@@ -224,12 +225,10 @@ export function renderCouncils(root, store, router) {
   }));
   root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.go === 'tasks') {
-      presetFilter('tasks', { sets: { due: ['overdue', 'today'] } });
-      return router.navigate('tasks');
+      return router.navigate('tasks', pageFilterParams({ sets: { due: ['overdue', 'today'] } }));
     }
     /* يفتح المدار مفلتراً على السؤال نفسه */
-    presetFilter('orbit', { flags: { [b.dataset.flag]: true } });
-    router.navigate('orbit');
+    router.navigate('orbit', pageFilterParams({ flags: { [b.dataset.flag]: true } }));
   }));
 
   /* إشارات الخطط (المهام الحرجة) تُجلب مرة في الخلفية ثم يُعاد الرسم */
