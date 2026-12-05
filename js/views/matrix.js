@@ -9,7 +9,7 @@
  */
 
 import { buildMatrix, matrixVerdict, cellTasks, OTHER } from '../matrix-model.js';
-import { pathOf, nodeLabel, isUnder, taskKey, LEVEL } from '../tasks-model.js';
+import { pathOf, nodeLabel, taskKey, countUnder, LEVEL } from '../tasks-model.js';
 import { riyadhToday as todayISO } from '../dates.js';   /* v6.58: يوم الرياض لا يوم الجهاز */
 import { progressOf, rollupProgress, storeCtx, coverageText } from '../progress-model.js';   /* v6.58 RC-01 */
 import { buildOrbit } from '../orbit-model.js';
@@ -57,6 +57,7 @@ function itemRows(store, filter, today = todayISO()) {
   const open = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
   const fOn = activeCount(curF) > 0;
   const ctx = storeCtx(store, today);
+  const under = countUnder(H.nodes, open.map(taskKey));   /* v6.74: بدل isUnder لكل صف × كل مهمة */
   return H.list.filter(n => n.level === 'item' && filter(n) && (!fOn || matchItem(store, H, n, curF))).map(n => {
     const p = pathOf(H.nodes, n.key);
     const item = { ...n.raw, _tb: n.table || n.raw?._tb };
@@ -66,7 +67,7 @@ function itemRows(store, filter, today = todayISO()) {
       key: n.key, label: n.name, ref: n,
       sub: `${LEVEL[n.kind].label}${concept ? ' · ' + concept.name : ''}`,
       plan: n.planId ? plans.cache.get(String(n.planId)) || null : null,
-      adhoc: open.filter(t => isUnder(H.nodes, taskKey(t), n.key)).length,
+      adhoc: under.get(n.key) || 0,
       /* v6.56: الحكم من health-model (ملخص المخطِّط، إشارات الحرج، المراحل) — نفسه في الفلتر والخطة الشاملة */
       health: healthOfItem(store, n.raw, today),
       item, pct: pr.covered ? pr.pct : undefined, covered: pr.covered

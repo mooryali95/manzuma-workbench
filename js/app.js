@@ -19,13 +19,11 @@
 import { BACKEND, APP } from '../config.js';
 import { Store } from './store.js';
 import { LocalAdapter } from './data/local-adapter.js';
-import { SupabaseAdapter } from './data/supabase-adapter.js';
+import { SupabaseAdapter, FETCH_MAX } from './data/supabase-adapter.js';
 import { ClickUpAdapter } from './data/clickup-adapter.js';
 import { renderPortfolioDetail } from './views/portfolio.js';
 import { renderItem, renderConcept } from './views/item.js';
 import { openQuickCreate } from './components/quick-create.js';
-import { renderStructure } from './views/structure.js';
-import { renderRoadmap } from './views/roadmap.js';
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
@@ -33,11 +31,9 @@ import { renderOrbit } from './views/orbit.js';
 import { renderTasks } from './views/tasks.js';
 import { renderToday } from './views/today.js';
 import { renderBrands } from './views/brands.js';
-import { renderMap } from './views/map.js';
 import { renderMatrix } from './views/matrix.js';
 import { renderBoard } from './views/board.js';   /* v6.56: «كل المحافظ» */
 import { renderOrg } from './views/org.js';   /* v6.71: «بيت الكيان» */
-import { renderAdmin } from './views/admin.js';   /* v6.65: مركز «الإدارة» */
 import { redirectLegacy, hashOf, toolsMenu } from './admin-tabs-model.js';   /* v6.65 */
 import { exportBackup, importBackup, pinBaseline, registerOpeners } from './components/data-tools.js';   /* v6.65 */
 /* v6.56: البداية بحسب الحساب (المالك ← اليوم، غيره ← كل المحافظ)؛ استيراد عام كي لا يتعطل التحميل إن غابت الدالة */
@@ -70,6 +66,8 @@ import { toast, toastError, toastSuccess, toastInfo, toastWarn, friendlyError } 
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
 import { setHubAccess } from './components/hub-tabs.js';
+import { mark as perfMark, summary as perfSummary, progressText } from './perf.js';   /* v6.74 */
+import { renderLazy, nextToken } from './lazy-view.js';   /* v6.74 */
 import { mountPlanBell } from './components/plan-bell.js';
 
 let store = null;
@@ -207,6 +205,9 @@ class Router {
     setHubAccess(auth ? (k) => auth.canSee(k) : null);   /* v6.40 */
     setPaletteAccess(auth ? { canSee: (k) => auth.canSee(k), canWrite: auth.canWrite } : null);   /* v6.41 */
     rememberVisit(view, params);
+    /* v6.74: رمز المسار للصفحات الكسولة (لا تُرسم وحدة وصلت بعد مغادرة صفحتها) */
+    const viewToken = nextToken();
+    const lazyFail = (e) => { console.error('lazy view:', e); toastError('تعذّر تحميل الصفحة، تحقّق من الاتصال وأعد المحاولة'); };
     switch (view) {
       case 'today':                                   /* v6.17 */
         renderToday(this.appRoot, store, this);
@@ -224,10 +225,10 @@ class Router {
         renderTasks(this.appRoot, store, this, params);
         break;
       case 'map':                                     /* v6.51: الخريطة */
-        renderMap(this.appRoot, store, this, params);
+        renderLazy('map', () => import('./views/map.js'), 'renderMap', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
         break;
       case 'admin':                                   /* v6.65: مركز «الإدارة» */
-        renderAdmin(this.appRoot, store, this, params);
+        renderLazy('admin', () => import('./views/admin.js'), 'renderAdmin', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
         if (params.modal === 'proposals' && auth?.isOwner) openProposalsModal();   /* v6.68: رابط إشعار المقترحات */
         break;
       case 'brands':                                  /* v6.10 */
@@ -258,10 +259,10 @@ class Router {
         renderConcept(this.appRoot, store, this, params);
         break;
       case 'structure':
-        renderStructure(this.appRoot, store, this, params);
+        renderLazy('structure', () => import('./views/structure.js'), 'renderStructure', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
         break;
       case 'roadmap':   /* v6.38: جانت المحفظة الشامل */
-        renderRoadmap(this.appRoot, store, this, params);
+        renderLazy('roadmap', () => import('./views/roadmap.js'), 'renderRoadmap', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
         break;
       case 'workbench':
         renderWorkbench(this.appRoot, store, this, params);
@@ -962,6 +963,8 @@ async function boot() {
     setConn('local', 'وضع محلي على هذا الجهاز');
   } else {
     adapter = new SupabaseAdapter();
+    /* v6.74: تقدّم الجلب بصفحات في شريط الاتصال */
+    adapter.onLoadProgress = (n) => setConn('loading', progressText(n));
   }
 
   /* v6.9: نتيجة رابط البريد تُقرأ قبل إنشاء العميل لأنه يمسح العنوان بعد قراءته */
@@ -1063,10 +1066,12 @@ async function boot() {
   /* ما بقي في الطابور يُرسل قبل التحميل (الترتيب محفوظ)، وما لم يُرسل يُسقط على البيانات */
   if (outbox.count() && navigator.onLine) { try { await adapter.replay({ force: true }); } catch (e) { console.warn('outbox replay:', e?.message || e); } }
 
+  perfMark('boot-start');
   try {
     try { await store.boot(); }
     catch (e) { console.warn('store boot retry:', e?.message || e); await pause(1500); await store.boot(); }
     refreshNavHints();
+    perfMark('boot-data');
   } catch (e) {
     console.error('Store boot failed:', e);
     if (await tryOffline(appRoot, auth?.user?.id || null, 'load: ' + (e?.message || e))) return;
@@ -1095,9 +1100,15 @@ async function boot() {
 
   /* Initial route */
   router.init(appRoot);
-  /* R14: جدول بلغ سقف الجلب (20 صفحة × 1000 صف) — تحذير ظاهر لأن المجاميع قد تنقص */
+  perfMark('first-render');
+  { const p = perfSummary({ rows: store.full?.features?.loadedRows ?? null });
+    if (p.first_render_ms > 4000) console.warn('slow boot (ms):', p); }
+  /* R14/v6.74: جدول بلغ سقف الجلب (FETCH_MAX صف) — تحذير ظاهر لأن المجاميع قد تنقص */
+  const TRUNC_AR = { decisions: 'القرارات', tasks: 'المهام', items: 'العناصر', concepts: 'المفاهيم', risks: 'المخاطر',
+    finance: 'المالية', fin_links: 'روابط «رؤية»', individuals: 'الأفراد', entities: 'الجهات',
+    formation_members: 'أعضاء التشكيلات', formation_entities: 'جهات التشكيلات', project_phases: 'المراحل' };
   { const cut = store.full?.features?.truncated || [];
-    if (cut.length) toast(`تنبيه: بلغت ${cut.map(t => ({ decisions: 'القرارات', tasks: 'المهام' }[t] || t)).join(' و')} حد الجلب (20٬000 سجل)، فقد تنقص المجاميع والقوائم. أبلغ مالك النظام`, 'warning', 9000, { key: 'row-limit' }); }
+    if (cut.length) toast(`تنبيه: بلغت ${cut.map(t => TRUNC_AR[t] || t).join(' و')} حد الجلب (${FETCH_MAX} سجل لكل جدول)، فقد تنقص المجاميع والقوائم. أبلغ مالك النظام`, 'warning', 9000, { key: 'row-limit' }); }
   initCommandPalette(store, router);
   mountOutboxUI({ store, adapter, onSynced: () => router?.refresh() });
 
