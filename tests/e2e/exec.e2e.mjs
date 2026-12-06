@@ -28,6 +28,9 @@ const server = createServer(async (req, res) => {
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
+/* X3: طوابع زمنية نسبية لليوم: كل شيء قديم، وقرار w1 طُرح هذا الأسبوع */
+const OLD_TS = new Date(Date.now() - 30 * 864e5).toISOString(), NEW_TS = new Date(Date.now() - 2 * 864e5).toISOString();
+const TS = { created_at: OLD_TS, updated_at: OLD_TS };
 /* ─── البيانات: كيانان بمجلس لكل منهما، وثلاثة أعمال ومخاطر ─── */
 const FIXTURE = {
   orgs: [{ id: 'o1', name_ar: 'منظومة', kind: 'company', sort_order: 1, status: 'active' }, { id: 'o2', name_ar: 'بصيرة', kind: 'company', sort_order: 2, status: 'active' }],
@@ -42,14 +45,14 @@ const FIXTURE = {
     { id: 'c2', name: 'خط بصيرة', entity_type: 'مفهوم', portfolio_id: 'pf_smoke', council_id: 'council_smoke', is_active: true }],
   products: [], initiatives: [],
   projects: [
-    { id: 'w1', name: 'مشروع منظومة', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active', orbit_decision: 'اعتماد النطاق' },
-    { id: 'w2', name: 'مشروع بصيرة', entity_type: 'مشروع', parent_id: 'c2', is_active: true, status: 'active' },
+    { id: 'w1', name: 'مشروع منظومة', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active', orbit_decision: 'اعتماد النطاق', ...TS, updated_at: NEW_TS, orbit_decision_at: NEW_TS },
+    { id: 'w2', name: 'مشروع بصيرة', entity_type: 'مشروع', parent_id: 'c2', is_active: true, status: 'active', ...TS },
     { id: 'w3', name: 'مشروع مؤرشف', entity_type: 'مشروع', parent_id: 'c2', is_active: true, status: 'archived' }],
   project_phases: [{ id: 'ph2', item_id: 'w2', name: 'التصميم', status: 'in_progress', start_date: '2025-01-01', end_date: '2025-02-01' }], individuals: [], entities: [], formations: [], formation_members: [], formation_entities: [],
   finance: [{ item_id: 'w1', currency: 'SAR', budget: 100000, spent: 85000, value_kind: 'level' }],
   risks: [
-    { id: 'r1', item_id: 'w1', title: 'تأخر التوريد', likelihood: 4, impact: 4, score: 16, status: 'open' },
-    { id: 'r2', item_id: 'w2', title: 'نقص الكوادر', likelihood: 2, impact: 3, score: 6, status: 'open', mitigation: 'خطة توظيف' },
+    { id: 'r1', item_id: 'w1', title: 'تأخر التوريد', likelihood: 4, impact: 4, score: 16, status: 'open', ...TS, red_since: OLD_TS },
+    { id: 'r2', item_id: 'w2', title: 'نقص الكوادر', likelihood: 2, impact: 3, score: 6, status: 'open', mitigation: 'خطة توظيف', ...TS },
     { id: 'r3', item_id: 'w3', title: 'خطر عمل مؤرشف', likelihood: 5, impact: 5, score: 25, status: 'open' }]
 };
 const AMOUNT_RE = /100[,٬]?000|85[,٬]?000|ر\.س|SAR/;
@@ -133,6 +136,13 @@ async function e_dash(page) {
   check(await n('late') === 1 && await n('decisions') === 1 && await n('red') === 1 && await n('nomit') === 1, 'الأرقام: متأخر 1، قرار 1، أحمر 1، بلا معالجة 1',
     `${await n('late')}/${await n('decisions')}/${await n('red')}/${await n('nomit')}`);
   check(!AMOUNT_RE.test(await dash.innerText()), 'لا مبالغ في اللوحة');
+  /* X3: الاتجاه الأسبوعي — قرار جديد هذا الأسبوع (تراجع)، والأحمر ثابت، و«متأخر» بلا سهم */
+  const tr = (k) => page.locator(`[data-dash="${k}"] .td-dash-trend`);
+  check(await tr('decisions').count() === 1 && /worse/.test(await tr('decisions').getAttribute('class')) && (await tr('decisions').innerText()).includes('↑ 1 عن الأسبوع الماضي'),
+    'سهم القرارات: ↑ 1 بلون التراجع', short(await tr('decisions').innerText().catch(() => '')));
+  check((await tr('decisions').locator('.sr-only').textContent()).includes('تراجع'), 'نص مقروء لقارئ الشاشة يحمل الحكم');
+  check(await tr('red').count() === 1 && /same/.test(await tr('red').getAttribute('class')), 'الأحمر بلا تغيّر');
+  check(await tr('late').count() === 0 && await tr('at_risk').count() === 0, 'لا سهم حيث لا يُشتق السابق بأمانة');
   /* كل رقم يفتح الصفحة المفلترة بالعدد نفسه */
   const red = await n('red');
   await page.locator('[data-dash="red"]').click(); await page.waitForTimeout(600);

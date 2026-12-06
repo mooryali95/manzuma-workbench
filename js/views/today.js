@@ -25,6 +25,7 @@ import { count, verb } from '../ar.js';
 import { orgStrip, orgHref } from '../exec-model.js';   /* v6.74 (WP12a) */
 import { parseScoped } from '../filters.js';
 import { dashTiles, scopeLabel, readDashOpen, writeDashOpen } from '../dash-model.js';   /* X1: لوحة المؤشرات */
+import { trendA11y } from '../trend-model.js';   /* X3: اتجاه أسبوعي */
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch { return false; } };
@@ -159,8 +160,14 @@ function dashHtml(store, f, today) {
   return `<details class="td-dash" id="td-dash"${open ? ' open' : ''}>
     <summary class="td-dash-sum"><span class="td-dash-h">لوحة المؤشرات</span><span class="td-dash-scope">${esc(scopeLabel(store, f))}</span></summary>
     <div class="td-dash-grid">${tiles.map(t => `<a class="td-dash-tile ${attr(t.tone)}${t.n ? '' : ' zero'}" href="${attr(t.href)}" data-dash="${attr(t.key)}">
-      <b class="tnum">${esc(String(t.n))}</b><span>${esc(t.label)}</span></a>`).join('')}</div>
+      <b class="tnum">${esc(String(t.n))}</b><span>${esc(t.label)}</span>${dashTrendHtml(t.trend)}</a>`).join('')}</div>
   </details>`;
+}
+
+/* X3: سهم وفرق عن الأسبوع الماضي؛ اللون بدلالة المؤشر (تحسّن/تراجع)، والنص الكامل لقارئ الشاشة. بلا بيانات ← لا شيء */
+function dashTrendHtml(tr) {
+  if (!tr) return '';
+  return `<small class="td-dash-trend ${attr(tr.tone)}" data-trend="${attr(tr.dir)}"><span aria-hidden="true">${esc(tr.text)}</span><span class="sr-only">${esc(trendA11y(tr))}</span></small>`;
 }
 
 /* v6.56: «أين الاختناق»: جملة العنق لكل مجلس، تظهر دائماً */

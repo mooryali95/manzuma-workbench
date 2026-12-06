@@ -862,6 +862,9 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .td-dash-tile:hover{ box-shadow:var(--shadow-2); }
 .td-dash-tile b{ font-size:24px; font-weight:800; line-height:1.1; }
 .td-dash-tile span{ font-size:var(--fs-sm); color:var(--ink-3); }
+.td-dash-tile .td-dash-trend{ font-size:var(--fs-xs); font-weight:700; color:var(--ink-3); }
+.td-dash-tile .td-dash-trend span{ color:inherit; font-size:inherit; }
+.td-dash-tile .td-dash-trend.better{ color:var(--good); } .td-dash-tile .td-dash-trend.worse{ color:var(--danger); }
 .td-dash-tile.bad{ border-top-color:var(--danger); } .td-dash-tile.bad b{ color:var(--danger); }
 .td-dash-tile.warn{ border-top-color:var(--warn); } .td-dash-tile.warn b{ color:var(--warn-ink); }
 .td-dash-tile.decision{ border-top-color:var(--decision); } .td-dash-tile.decision b{ color:var(--decision); }
