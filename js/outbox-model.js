@@ -181,6 +181,7 @@ export const SENSITIVE_METHODS = {
   setUserRole: 'access', setUserViews: 'access', setUserCouncilRoles: 'access', setUserCouncils: 'access',
   setItemMember: 'access',   /* v6.74: منح مدير المشروع */
   grantSet: 'access',        /* v6.80: منح الظل (wb_grant_set) */
+  setCapsEnforce: 'access',  /* v6.83: مفتاح التحويل (wb_caps_set_enforce) */
   saveInvite: 'access', revokeInvite: 'access', setUserFinance: 'access', setInviteFinance: 'access', setFinanceLink: 'access', ruyaSync: 'other',
   setSetting: 'settings', saveOrbitStages: 'settings', saveBaseline: 'other', deleteBaseline: 'other',
   syncPlans: 'other', planEdit: 'other', setPlanBaseline: 'other', linkPlan: 'other',

@@ -546,6 +546,23 @@ export class SupabaseAdapter extends DataAdapter {
     return data;
   }
 
+  /* v6.83: مفتاح التحويل (المرحلة 2) — القراءة من wb_settings، والكتابة والمعاينة للمالك عبر الدالتين */
+  async getCapsEnforce() {
+    const { data, error } = await this.client.from('wb_settings').select('value').eq('key', 'caps_enforce').maybeSingle();
+    if (error) throw error;
+    return data ? data.value === true || data.value === 'true' : null;   /* null = قبل ترحيل v6_83 */
+  }
+  async previewCapsSwitch() {
+    const { data, error } = await this.client.rpc('wb_caps_switch_preview');
+    if (error) throw error;
+    return data || [];
+  }
+  async setCapsEnforce(on, reason) {
+    const { data, error } = await this.client.rpc('wb_caps_set_enforce', { p_on: !!on, p_reason: reason || null });
+    if (error) throw error;
+    return data;
+  }
+
   async setUserRole(userId, role) {
     const { error } = await this.client.rpc('wb_set_user_role', { target: userId, new_role: role });
     if (error) throw error;

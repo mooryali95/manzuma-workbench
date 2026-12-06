@@ -266,6 +266,7 @@ async function sg(page) {
   console.log(`${TAG} (g) الصلاحيات: «الحوكمة» للمالك`);
   await gotoHash(page, '#admin?tab=structure');
   check(await page.locator('.adm-tabs [data-tab="governance"]').count() === 1, 'المالك يرى «الحوكمة»');
+  await sj(page);
   const tabs = await page.evaluate(async () => {
     const m = await import('/js/views/admin.js');
     const { store, router } = window.__manzuma;
@@ -430,7 +431,7 @@ async function si(page) {
   console.log(`${TAG} (i) «الصلاحيات»: المصفوفة والشارح والمعاينة والتراجع`);
   await gotoHash(page, '#admin?tab=access');
   await page.waitForSelector('.pc-host [data-cell]', { state: 'attached', timeout: 5000 });
-  check((await page.locator('[data-pc="shadow"]').innerText()).includes('وضع الظل: هذه المنح لا تتحكم في الوصول بعد'), 'شريط وضع الظل ظاهر');
+  check((await page.locator('[data-pc="state"]').innerText()).includes('غير مفعّل') && await page.locator('[data-pc="state"]').getAttribute('data-state') === 'off', 'شريط الحالة: المركز غير مفعّل (ظل)');
   const mobile = await page.evaluate(() => innerWidth < 641);
   const box = mobile ? '.pc-list' : '.pc-matrix';
   check(await page.locator(box).isVisible() && !(await page.locator(mobile ? '.pc-matrix' : '.pc-list').isVisible()), mobile ? 'قائمة بطاقات على 390px' : 'جدول المصفوفة على سطح المكتب');
@@ -488,6 +489,7 @@ async function si(page) {
   check((await page.locator('.pc-log li').count()) >= 2 && log.includes('السبب: مراجعة الفحص') && log.includes('سحب'), '«سجل الصلاحيات» يعرض المنح والسحب بالسبب', short(log));
   ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check(ov <= 0, 'سجل الصلاحيات بلا تمرير أفقي', `${ov}px`);
+  await sj(page);
   const tabs = await page.evaluate(async () => {
     const m = await import('/js/views/admin.js');
     const { store, router } = window.__manzuma;
@@ -496,6 +498,38 @@ async function si(page) {
   });
   check(!tabs.includes('access'), '«الصلاحيات» للمالك وحده', J(tabs));
   await gotoHash(page, '#admin?tab=structure');
+}
+
+async function sj(page) {
+  console.log(`${TAG} (j) «تفعيل مركز الصلاحيات»: الشرط والمعاينة والسبب والتراجع`);
+  await gotoHash(page, '#admin?tab=access');
+  await page.waitForSelector('[data-pc="switch"]', { timeout: 5000 });
+  check((await page.locator('[data-pc="switch"]').innerText()).includes('تفعيل مركز الصلاحيات'), 'زر «تفعيل مركز الصلاحيات» للمالك');
+  await page.locator('[data-pc="switch"]').click();
+  await page.waitForSelector('.modal[data-open="true"] [data-pc="switch-intro"]', { timeout: 3000 });
+  const intro = await page.locator('[data-pc="switch-intro"]').innerText();
+  check(intro.includes('check-caps-parity.sql') && intro.includes('فارغة'), 'شرط التكافؤ معروض قبل التفعيل', short(intro));
+  check(intro.includes('1 فرقاً') && intro.includes('يكتسب 1'), 'ملخص الفروق من المعاينة', short(intro));
+  await page.locator('#modal-confirm').click();
+  await page.waitForTimeout(200);
+  check(await page.locator('.modal[data-open="true"] [data-name="reason"]').count() === 1, 'السبب مطلوب للتفعيل');
+  await page.locator('.modal [data-name="reason"]').fill('التكافؤ صفر في الإنتاج');
+  await page.locator('#modal-confirm').click();
+  await page.waitForSelector('.modal[data-open="true"] [data-imp="diff"]', { timeout: 3000 });
+  const pv = await page.locator('[data-imp="diff"]').innerText();
+  check(pv.includes('pm@local') && pv.includes('المجلس التنفيذي لمنظومة'), 'معاينة الأثر تسرد المستخدم والنطاق', short(pv));
+  check(!(await page.evaluate(() => JSON.parse(localStorage.getItem('manzuma_wb_v4')).settings?.caps_enforce)), 'المعاينة لا تشغّل شيئاً');
+  await page.locator('#modal-confirm').click();
+  await page.waitForTimeout(400);
+  check(await page.locator('[data-pc="state"]').getAttribute('data-state') === 'on' && (await page.locator('[data-pc="state"]').innerText()).includes('مفعّل'), 'بعد التفعيل: الشريط «مفعّل»');
+  const s1 = await page.evaluate(() => JSON.parse(localStorage.getItem('manzuma_wb_v4')));
+  check(s1.settings?.caps_enforce === true && s1.grant_log.at(-1).after?.caps_enforce === true && s1.grant_log.at(-1).reason === 'التكافؤ صفر في الإنتاج', 'المفتاح مشغّل ومسجّل بالسبب', J(s1.grant_log.at(-1)));
+  const ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(ov <= 0, 'شريط الحالة بلا تمرير أفقي', `${ov}px`);
+  await page.locator('.toast-undo .tu-btn').first().click();
+  await page.waitForTimeout(500);
+  const s2 = await page.evaluate(() => JSON.parse(localStorage.getItem('manzuma_wb_v4')));
+  check(s2.settings?.caps_enforce === false && s2.grant_log.at(-1).after?.caps_enforce === false && await page.locator('[data-pc="state"]').getAttribute('data-state') === 'off', '«تراجع» يطفئ المفتاح ويسجّله', J(s2.grant_log.at(-1)));
 }
 
 /* ─── التشغيل ──────────────────────────────────────────────── */

@@ -392,7 +392,75 @@ export function logRows(log = []) {
     const g = l.after || l.before || {};
     return { id: l.id, at: l.at, actor: l.actor || null, user_id: l.user_id, op: l.op, op_label: OP_LABEL[l.op] || l.op,
       scope_type: l.scope_type, scope_id: l.scope_id ?? null,
-      what: g.role ? (ROLE_LABEL[g.role] || g.role) : g.cap ? (CAP_LABEL[g.cap] || g.cap) : '—',
+      what: 'caps_enforce' in g ? (g.caps_enforce ? 'تفعيل مركز الصلاحيات' : 'إيقاف مركز الصلاحيات')
+        : g.role ? (ROLE_LABEL[g.role] || g.role) : g.cap ? (CAP_LABEL[g.cap] || g.cap) : '—',
       effect: g.effect || 'allow', expires_at: g.expires_at || null, reason: l.reason || g.reason || '' };
   }).sort((a, b) => String(b.at).localeCompare(String(a.at)));
+}
+
+/* ═══ v6.83 · المرحلة 2: مفتاح التحويل. مرآة الأغلفة وwb_caps_switch_preview في
+   supabase/migrations/v6_83_caps_switch.sql. ═══ */
+export const SWITCH_KEY = 'caps_enforce';
+export const SWITCH_CAPS = ['read', 'write', 'finance.read'];
+
+/* قيمة المفتاح من wb_settings (jsonb true/false أو نص) — أي شيء غير true صريح = مطفأ */
+export const switchOn = (v) => v === true || v === 'true';
+
+/* حكم الغلاف: المالك أولاً دائماً، ثم المنح إن كان المفتاح مشغّلاً، وإلا القديم حرفياً */
+export function switchedAccess({ isOwner = false, enforce = false, legacy = false, caps = false } = {}) {
+  if (isOwner) return true;
+  return switchOn(enforce) ? !!caps : !!legacy;
+}
+
+/* القديم لقدرة على مجلس (مرآة wb_can_see_council_for · wb_council_role_for · wb_has_finance_for) */
+export function legacyCan(user, councilRows = [], orgRows = [], councilId, cap, world = {}) {
+  const role = legacyCouncilRole(user, councilRows, orgRows, councilId, world);
+  if (cap === 'read') return role != null;
+  if (cap === 'finance.read') return role != null && (role === 'owner' || !!user?.can_finance);
+  if (cap === 'propose') return ['owner', 'editor', 'contributor'].includes(role);
+  return ['owner', 'editor'].includes(role);
+}
+
+/* «أي نطاق» للدوال العامة (wb_has_cap_any_for): يكفي فحص نطاقات منح المستخدم */
+export function hasCapAny(user, grants, cap, world = {}, now = Date.now()) {
+  if (user?.role === 'owner') return true;
+  const mine = (grants || []).filter(g => String(g.user_id) === String(user?.user_id) && isActive(g, now));
+  return mine.some(g => hasCap(user, mine, g.scope_type, g.scope_type === 'platform' ? null : g.scope_id, cap, world, now));
+}
+
+/* فروق التشغيل (مرآة wb_caps_switch_preview): لكل مستخدم غير مالك × مجلس × (read · write · finance.read)،
+   والعامّتان على المنصة (write · finance.read). access: { [user_id]: { councils: [], orgs: [] } } */
+export function switchDiff(users = [], grants = [], access = {}, world = {}, now = Date.now()) {
+  const out = [];
+  for (const u of users) {
+    if (!u || u.role === 'owner' || u.role === 'pending') continue;
+    const a = access[String(u.user_id)] || {};
+    const mine = (grants || []).filter(g => String(g.user_id) === String(u.user_id));
+    for (const cid of world.councils || []) for (const cap of SWITCH_CAPS) {
+      const legacy = legacyCan(u, a.councils || [], a.orgs || [], cid, cap, world);
+      const caps = hasCap(u, mine, 'council', cid, cap, world, now);
+      if (legacy !== caps) out.push({ user_id: u.user_id, email: u.email || null, role: u.role, scope_type: 'council', scope_id: cid, cap, legacy, caps });
+    }
+    for (const cap of ['write', 'finance.read']) {
+      const legacy = cap === 'write' ? u.role === 'editor' : !!u.can_finance;
+      const caps = hasCapAny(u, mine, cap, world, now);
+      if (legacy !== caps) out.push({ user_id: u.user_id, email: u.email || null, role: u.role, scope_type: 'platform', scope_id: null, cap, legacy, caps });
+    }
+  }
+  return out;
+}
+
+/* ملخص الفروق للعرض: من يفقد ومن يكتسب */
+export function switchSummary(rows = []) {
+  const users = new Set(rows.map(r => String(r.user_id)));
+  const lose = rows.filter(r => r.legacy && !r.caps).length;
+  const gain = rows.filter(r => !r.legacy && r.caps).length;
+  return { total: rows.length, users: users.size, lose, gain, parity: rows.length === 0 };
+}
+
+/* شريط الحالة */
+export function switchBanner(enforce) {
+  return switchOn(enforce)
+    ? { state: 'on', text: 'مركز الصلاحيات مفعّل: المنح هنا هي التي تتحكم في الوصول (المالك مسموح دائماً).' }
+    : { state: 'off', text: 'مركز الصلاحيات غير مفعّل: الصلاحيات الفعلية من الأدوار الحالية، والمنح هنا ظلٌّ للمعاينة.' };
 }
