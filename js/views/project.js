@@ -15,7 +15,7 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { offerUndoDelete } from '../components/undo.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
 import { escapeText, addMonths } from '../utils.js';
-import { riyadhToday } from '../dates.js';
+import { riyadhToday, gregorian, addDays } from '../dates.js';
 import { renderPlanView, openInPlanner } from '../components/planner-view.js';
 import { itemNavBar } from './item.js'; /* v6.61: المسار الموحّد */
 import { historyOf } from '../decisions-model.js';
@@ -341,9 +341,9 @@ function editPhaseModal(store, router, project, phase, root) {
 function deletePhase(store, router, project, phase, root) {
   confirmDialog({
     title: 'حذف المرحلة',
-    message: `هل أنت متأكد من حذف «${phase.name_ar}»؟`,
+    message: `حذف المرحلة «${phase.name_ar}» يزيلها من الجدول الزمني ومن تقدّم «${project.name}». المراحل لا تنتقل إلى 🗑 المحذوفات، فلا تُستعاد بعد الحذف.`,
     danger: true,
-    confirmLabel: 'حذف',
+    confirmLabel: 'حذف المرحلة',
     onConfirm: async () => {
       try {
         await store.actRemove('project_phases', phase.id);
@@ -435,9 +435,9 @@ async function editProject(store, router, project, root) {
 function deleteProject(store, router, project) {
   confirmDialog({
     title: 'حذف المشروع',
-    message: `حذف «${project.name}»؟\n${store.trashNote}`,
+    message: deleteProjectMessage(store, project),
     danger: true,
-    confirmLabel: 'حذف',
+    confirmLabel: project.entity_type === 'مشروع' ? 'حذف المشروع' : 'حذف المبادرة',
     onConfirm: async () => {
       const tbl = project.entity_type === 'مشروع' ? 'projects' : 'initiatives';
       try {
@@ -448,6 +448,18 @@ function deleteProject(store, router, project) {
       } catch (e) { toastError('فشل: ' + e.message); }
     }
   });
+}
+
+/* UF-5: العاقبة ومدة الاحتفاظ الحقيقية. المشاريع والمبادرات صفوف في wb_items، وwb_purge_trash
+   (supabase/migrations/v6_71_orgs.sql) يمحوها بعد trash_retention_days (30 أو 90، الافتراضي 30)؛
+   الـ90 الثابتة للمحافظ والمجالس والكيانات فقط. store.retentionOf يطبّق القاعدة نفسها (trash-model.retentionFor). */
+function deleteProjectMessage(store, project) {
+  const tbl = project.entity_type === 'مشروع' ? 'projects' : 'initiatives';
+  const kind = tbl === 'projects' ? 'المشروع' : 'المبادرة';
+  const lead = `حذف ${kind} «${project.name}» يخفيه من المحفظة وكل صفحاتها.`;
+  if (!store.trashEnabled) return `${lead}\nلا يمكن التراجع عن الحذف.`;
+  const days = store.retentionOf(tbl);
+  return `${lead}\nينتقل إلى 🗑 المحذوفات وتستطيع استعادته خلال ${days} يوماً (حتى ${gregorian(addDays(riyadhToday(), days))})، ثم يُمحى نهائياً ولا يُستعاد.`;
 }
 
 /* ─── Helpers ─── */

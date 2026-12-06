@@ -182,6 +182,7 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
   const cbtn = modalEl.querySelector('#modal-confirm');
   cbtn.textContent = confirmLabel;
   cbtn.className = danger ? 'btn danger' : 'btn primary';   /* لا يرث لون خطر سابقاً */
+  cbtn.disabled = false;                                    /* لا يرث تعطيل نافذة السبب */
   modalEl.querySelector('#modal-cancel').textContent  = cancelLabel;
 
   const body = modalEl.querySelector('#modal-body');
@@ -244,12 +245,17 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
   }, 100);
 }
 
-export function confirm({ title='تأكيد', message='هل أنت متأكد؟', confirmLabel='تأكيد', cancelLabel='إلغاء', danger=false, onConfirm:cb }) {
+/* v6.x (UX-2): رسالة التأكيد وعنوان زرّه إلزاميان — لا سؤال تأكيد عام؛ تُذكر العاقبة والفعل (نمط brands.js) */
+export function confirm({ title='تأكيد', message, confirmLabel, cancelLabel='إلغاء', danger=false, onConfirm:cb }) {
+  if (!message || !String(message).trim() || !confirmLabel || !String(confirmLabel).trim()) {
+    throw new Error('confirm: message and confirmLabel are required');
+  }
   ensure();
   modalEl.querySelector('#modal-title').textContent = title;
   const body = modalEl.querySelector('#modal-body');
   body.innerHTML = `<p style="margin:0;font-size:13px;color:var(--ink-2);line-height:1.7;white-space:pre-line">${escapeText(message)}</p>`;
   modalEl.querySelector('#modal-confirm').textContent = confirmLabel;
+  modalEl.querySelector('#modal-confirm').disabled = false;
   isDanger = danger || /حذف|إزالة/.test(confirmLabel) || /حذف/.test(title);
   modalEl.querySelector('#modal-confirm').className = 'btn ' + (isDanger ? 'danger' : 'primary');
   modalEl.querySelector('#modal-cancel').textContent = cancelLabel;
@@ -261,3 +267,36 @@ export function confirm({ title='تأكيد', message='هل أنت متأكد؟'
 }
 
 
+
+/**
+ * reasonDialog({ title, message, label, confirmLabel, minLength, danger, onConfirm(reason) })
+ * بديل window.prompt: حقل نصي، وزر التأكيد معطَّل حتى يبلغ السبب الحد الأدنى.
+ * إن رفض onConfirm (false أو خطأ) تبقى النافذة مفتوحة بما كُتب، والتركيز يعود لما فتحها عند الإغلاق.
+ */
+export function reasonDialog({ title, message, label = 'السبب', placeholder = '', confirmLabel, cancelLabel = 'إلغاء', minLength = 3, danger = true, onConfirm: cb }) {
+  if (!message || !confirmLabel) throw new Error('reasonDialog: message and confirmLabel are required');
+  ensure();
+  modalEl.querySelector('#modal-title').textContent = title || confirmLabel;
+  const body = modalEl.querySelector('#modal-body');
+  body.innerHTML = `<p style="margin:0 0 10px;font-size:13px;color:var(--ink-2);line-height:1.7;white-space:pre-line">${escapeText(message)}</p>
+    <div class="field"><label for="modal-reason">${escapeText(label)} <span style="color:var(--danger)">*</span></label>
+    <textarea id="modal-reason" data-name="reason" rows="3" placeholder="${escapeAttr(placeholder)}" aria-describedby="modal-reason-help"></textarea>
+    <div class="field-help" id="modal-reason-help">${minLength} أحرف على الأقل</div></div>`;
+  const btn = modalEl.querySelector('#modal-confirm');
+  btn.textContent = confirmLabel;
+  btn.className = 'btn ' + (danger ? 'danger' : 'primary');
+  modalEl.querySelector('#modal-cancel').textContent = cancelLabel;
+  const ta = body.querySelector('#modal-reason');
+  const sync = () => { btn.disabled = ta.value.trim().length < minLength; };
+  ta.addEventListener('input', sync);
+  sync();
+  isDanger = !!danger;
+  onConfirm = (data) => {
+    const reason = String(data.reason || '').trim();
+    if (reason.length < minLength) { ta.focus(); return false; }
+    if (cb) return cb(reason);
+  };
+  onCancel = null;
+  openShell();
+  setTimeout(() => ta.focus(), 50);
+}
