@@ -57,6 +57,7 @@ const ASSETS = [
   '/js/components/audit-panel.js',
   '/js/components/brief-mailer.js',
   '/js/components/brief.js',
+  '/js/components/bulk-bar.js',
   '/js/components/change-orders.js',
   '/js/components/clickup-link.js',
   '/js/components/command-palette.js',

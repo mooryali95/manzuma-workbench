@@ -12,6 +12,7 @@ import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from './toast.js';
 import { offlineError } from '../outbox-model.js';
 import { reasonDialog } from './modal.js';
+import { bulkBarHtml, bindBulkBar, runBulk } from './bulk-bar.js';
 
 const STATE_LABEL = { done: 'أُنجز', overdue: 'متأخر', soon: 'قريب', open: 'مفتوح' };
 const day = (iso) => String(iso || '').slice(0, 10);
@@ -214,10 +215,13 @@ export function actionRowHtml(a, itemName, where = '', canWrite = false) {
 }
 
 /* يربط مربعات «أُنجز» داخل جذر معيّن (v6.62: وأزرار الإبطال للمالك) */
-export function bindDoneToggles(root, store, onChange, attrName = 'data-done') {
+export function bindDoneToggles(root, store, onChange, attrName = 'data-done', { bulk = false } = {}) {
   bindVoidButtons(root, store, onChange);
+  const mode = { on: false };
+  if (bulk) bindActionsBulk(root, store, onChange, attrName, mode);
   root.querySelectorAll(`input[${attrName}]`).forEach(cb => cb.addEventListener('change', async (e) => {
     e.stopPropagation();
+    if (mode.on) return;   /* وضع التحديد المتعدد: المربع للتحديد لا للإنجاز */
     cb.disabled = true;
     try {
       await store.setActionDone(cb.getAttribute(attrName), cb.checked);
@@ -228,4 +232,33 @@ export function bindDoneToggles(root, store, onChange, attrName = 'data-done') {
       toastError('فشل: ' + err.message);
     }
   }));
+}
+
+/* UX-5: «تحديد عدة تكليفات» ← شريط التحديد المشترك ← معاينة واحدة ← «تراجع» واحد */
+function bindActionsBulk(root, store, onChange, attrName, mode) {
+  const boxes = [...root.querySelectorAll(`input[${attrName}]`)];
+  if (!store.canWrite || boxes.length < 2) return;
+  const sel = new Set();
+  const btn = document.createElement('button');
+  btn.type = 'button'; btn.className = 'btn sm dc-bulk-toggle'; btn.dataset.bulkToggle = '';
+  btn.setAttribute('aria-pressed', 'false'); btn.textContent = 'تحديد عدة تكليفات';
+  (root.querySelector('h3') || root).appendChild(btn);
+  btn.addEventListener('click', () => {
+    if (mode.on) { onChange?.(); return; }
+    mode.on = true; btn.setAttribute('aria-pressed', 'true'); btn.textContent = 'إنهاء التحديد';
+    boxes.forEach(c => { c.checked = false; c.setAttribute('aria-label', 'تحديد: ' + (c.getAttribute('aria-label') || '').replace(/^[^:]*:\s*/, '')); });
+    root.insertAdjacentHTML('beforeend', bulkBarHtml({ prefix: 'dc', count: 0, total: boxes.length, label: 'تحديد التكليفات',
+      actions: [{ key: 'done', label: 'أُنجزت' }] }));
+    bindBulkBar(root, { prefix: 'dc', sel, boxAttr: attrName, actions: { done: (ids) => {
+      const names = ids.map(id => (store.full?.decisions || []).find(d => String(d.id) === String(id))?.action || id);
+      runBulk({ title: 'أثر التحديد', summary: `إنجاز ${ids.length} تكليف`, confirmLabel: 'أنجزها',
+        items: [{ head: 'تُعلَّم «أُنجز»', plus: names }],
+        undoLabel: `أُنجز ${ids.length} تكليف`,
+        apply: async () => {
+          for (const id of ids) await store.setActionDone(id, true);
+          return async () => { for (const id of ids) await store.setActionDone(id, false); };
+        },
+        after: () => onChange?.() });
+    } } });
+  });
 }
