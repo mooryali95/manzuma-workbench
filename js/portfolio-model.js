@@ -6,6 +6,7 @@
  */
 
 import { count } from './ar.js';
+import { rollupProgress, portfolioWorks, storeCtx, pctText } from './progress-model.js';
 
 const live = (a) => (a || []).filter(r => r && r.is_active !== false);
 
@@ -91,3 +92,30 @@ export function flatWorkPlan(state, { portfolioId, lineId = null, brandId = null
   return { createLine, lineMismatch,
     patch: { parent_id: line, portfolio_override_id: pf, parent_item_id: null, ...(brandId ? { brand_id: brandId } : {}) } };
 }
+
+/* ─── CC-4: حسابات «المحفظة» النقية (نُقلت من views/portfolio.js بلا تغيير سلوك) ─── */
+/* عناصر المفهوم موسومة بنوعها */
+export function conceptItems(store, conceptId) {
+  return [
+    ...store.productsOfConcept(conceptId).map(p => ({ ...p, _kind:'product' })),
+    ...store.initiativesOfConcept(conceptId).map(p => ({ ...p, _kind:'initiative' })),
+    ...store.projectsOfConcept(conceptId).map(p => ({ ...p, _kind:'project' }))
+  ];
+}
+export const itemLink = (i) => i.linked_bot_entity_id ? 'linked' : 'unlinked';
+export function computePortfolioStats(store, concepts, pfId = null) {
+  const ids = new Set(concepts.map(c => String(c.id)));
+  const products = ((store.full || store.state).products || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
+  const initiatives = ((store.full || store.state).initiatives || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
+  const projects = ((store.full || store.state).projects || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
+
+  /* v6.58 (L-02/L-13): progressOf الموحّدة على أعمال المحفظة الفعلية (كما في الشجرة والمجالس)، مع التغطية */
+  const roll = rollupProgress(portfolioWorks(store, pfId, concepts), storeCtx(store));
+  return {
+    products: products.length,
+    initiatives: initiatives.length,
+    projects: projects.length,
+    avgProgress: pctText(roll), pct: roll.pct, coverage: roll.coverage
+  };
+}
+export const hashOf = ([view, p = {}]) => '#' + view + (Object.keys(p).length ? '?' + new URLSearchParams(p).toString() : '');

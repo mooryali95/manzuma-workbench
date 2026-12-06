@@ -18,7 +18,7 @@ import { countsForConcept, projectStatus, uid } from '../models.js';
 import { count as arN } from '../ar.js';
 import { escapeText } from '../utils.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
-import { rollupProgress, portfolioWorks, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
+import { coverageText } from '../progress-model.js';   /* v6.58 RC-01 */
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
   linkAuditEntry, linkBadgeHtml
@@ -41,6 +41,7 @@ const DUE_DAYS = 14;   /* v6.61: نافذة «مستحق خلال» — مصدر
 import { decideFormHtml, bindDecideForm } from '../components/decisions-ui.js';
 import { prefs } from '../prefs.js';
 import { softFail } from '../soft-fail.js';
+import { conceptItems, itemLink, computePortfolioStats, hashOf } from '../portfolio-model.js';   /* CC-4 */
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
@@ -52,17 +53,8 @@ const KIND_OPTS   = [['product','منتجات'], ['initiative','مبادرات']
 const STATUS_OPTS = [['not_started','لم تبدأ'], ['in_progress','جارية'], ['completed','مكتملة'], ['blocked','متعثرة']];
 const LINK_OPTS   = [['linked','🔗 مرتبط'], ['unlinked','غير مرتبط']];
 
-/* عناصر المفهوم موسومة بنوعها */
-function conceptItems(store, conceptId) {
-  return [
-    ...store.productsOfConcept(conceptId).map(p => ({ ...p, _kind:'product' })),
-    ...store.initiativesOfConcept(conceptId).map(p => ({ ...p, _kind:'initiative' })),
-    ...store.projectsOfConcept(conceptId).map(p => ({ ...p, _kind:'project' }))
-  ];
-}
 /* غير المشاريع تُعدّ «لم تبدأ» كما كان سابقاً */
 const itemStatus = (store, i) => i._kind === 'project' ? projectStatus(store, i.id) : 'not_started';
-const itemLink = (i) => i.linked_bot_entity_id ? 'linked' : 'unlinked';
 
 /* مطابقة عنصر للفلتر، مع استثناء مجموعة واحدة (لحساب عدّاد خياراتها) */
 function matchPf(store, i, f, skip = null) {
@@ -476,21 +468,6 @@ function kpiSmall(label, value) {
     <div class="kpi-value" style="font-size:18px;">${escapeText(value)}</div>
   </div>`;
 }
-function computePortfolioStats(store, concepts, pfId = null) {
-  const ids = new Set(concepts.map(c => String(c.id)));
-  const products = ((store.full || store.state).products || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
-  const initiatives = ((store.full || store.state).initiatives || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
-  const projects = ((store.full || store.state).projects || []).filter(p => ids.has(String(p.parent_id)) && p.is_active !== false);
-
-  /* v6.58 (L-02/L-13): progressOf الموحّدة على أعمال المحفظة الفعلية (كما في الشجرة والمجالس)، مع التغطية */
-  const roll = rollupProgress(portfolioWorks(store, pfId, concepts), storeCtx(store));
-  return {
-    products: products.length,
-    initiatives: initiatives.length,
-    projects: projects.length,
-    avgProgress: pctText(roll), pct: roll.pct, coverage: roll.coverage
-  };
-}
 
 
 /* ═══════════════ v6.61: «بيت المحفظة» (المفهوم §4) ═══════════════
@@ -503,7 +480,6 @@ const KIND_AR = { project: 'مشروع', initiative: 'مبادرة' };
 const GROUP_KEY = 'mi_pfh_group';
 const readGroup = () => prefs.get(GROUP_KEY) || 'none';
 const writeGroup = (v) => { prefs.set(GROUP_KEY, v); };
-const hashOf = ([view, p = {}]) => '#' + view + (Object.keys(p).length ? '?' + new URLSearchParams(p).toString() : '');
 const shortDual = (d) => (d ? dualDate(d, { year: false }) : '—');
 
 /* v6.70: ثلاث بطاقات: الميزانية والصرف، المخاطر الحمراء، القيمة المتوقعة */
