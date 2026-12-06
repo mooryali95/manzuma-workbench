@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 52 (غير المطبّق: 0). الكائنات: 174.
+الترحيلات: 53 (غير المطبّق: 1). الكائنات: 188.
 
 ## الدوال (FUNCTION)
 
@@ -117,6 +117,11 @@
 | `public.wb_set_user_finance(uuid,boolean)` | `v6_70_finance_risk.sql` | — |
 | `public.wb_settings_caps_guard()` | `v6_83_caps_switch.sql` | — |
 | `public.wb_settings_no_truncate()` | `v6_83_caps_switch.sql` | — |
+| `public.wb_snap_append_only()` | `v6_85_snap_core.sql` «غير مطبّق» | — |
+| `public.wb_snap_can_read(text,text,text)` | `v6_85_snap_core.sql` «غير مطبّق» | — |
+| `public.wb_snap_capture(text,text,text,text)` | `v6_85_snap_core.sql` «غير مطبّق» | — |
+| `public.wb_snap_rows(uuid,text[])` | `v6_85_snap_core.sql` «غير مطبّق» | — |
+| `public.wb_snap_verify(uuid)` | `v6_85_snap_core.sql` «غير مطبّق» | — |
 | `public.wb_soft_delete_owner_guard()` | `v6_64_lifecycle_archive.sql` | — |
 | `public.wb_sso_redeem(text)` | `v6_49_planner_sso.sql` | — |
 | `public.wb_touch_updated_at()` | `v6_10_brands_tasks.sql` | — |
@@ -163,6 +168,9 @@
 | `public.wb_ruya_decision_push` | `v6_75_gov_change_decisions.sql` | — |
 | `public.wb_ruya_sync_log` | `v6_72_ruya_link.sql` | — |
 | `public.wb_settings` | `v6_48_trash.sql` | — |
+| `public.wb_snap` | `v6_85_snap_core.sql` «غير مطبّق» | — |
+| `public.wb_snap_blob` | `v6_85_snap_core.sql` «غير مطبّق» | — |
+| `public.wb_snap_member` | `v6_85_snap_core.sql` «غير مطبّق» | — |
 | `public.wb_sso_tickets` | `v6_49_planner_sso.sql` | — |
 | `public.wb_tasks` | `v6_10_brands_tasks.sql` | — |
 
@@ -204,3 +212,9 @@
 | `public.wb_settings_caps_guard ON public.wb_settings` | `v6_83_caps_switch.sql` | — |
 | `public.wb_settings_no_truncate ON public.wb_grants` | `v6_83_caps_switch.sql` | — |
 | `public.wb_settings_no_truncate ON public.wb_settings` | `v6_83_caps_switch.sql` | — |
+| `public.wb_snap_blob_no_truncate ON public.wb_snap_blob` | `v6_85_snap_core.sql` «غير مطبّق» | — |
+| `public.wb_snap_blob_ro ON public.wb_snap_blob` | `v6_85_snap_core.sql` «غير مطبّق» | — |
+| `public.wb_snap_member_no_truncate ON public.wb_snap_member` | `v6_85_snap_core.sql` «غير مطبّق» | — |
+| `public.wb_snap_member_ro ON public.wb_snap_member` | `v6_85_snap_core.sql` «غير مطبّق» | — |
+| `public.wb_snap_no_truncate ON public.wb_snap` | `v6_85_snap_core.sql` «غير مطبّق» | — |
+| `public.wb_snap_ro ON public.wb_snap` | `v6_85_snap_core.sql` «غير مطبّق» | — |

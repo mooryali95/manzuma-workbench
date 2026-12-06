@@ -20,6 +20,7 @@ export const GUIDES = {
   risks:     { need: 'risks', text: '«سجل المخاطر» يجمع مخاطر الأعمال في كل المحافظ بالنطاق.', first: 'افتح عملاً وسجّل خطره الأول من تبويب المخاطر.', act: 'href', href: '#board', label: 'افتح المحافظ' },
   matrix:    { need: 'works', text: '«المصفوفة» تضع المنتجات والبراندات في جدول واحد للمقارنة.', first: 'أضف منتجات لتملأ المصفوفة.', act: 'new', label: NEW },
   admin:     { need: 'works', text: '«الإدارة» مركز صيانة الهيكل والوسوم والأعمال والأرشيف.', first: 'ابدأ بإضافة أول عمل ثم رتّبه من هنا.', act: 'new', label: NEW },
+  snapshots: { need: 'works', text: '«اللقطات» صور مجمّدة للنطاق تعود إليها وتتحقّق منها بالبصمة.', first: 'اختر كياناً أو مجلساً أو محفظة ثم التقط أول لقطة.', act: 'href', href: '#snapshots', label: 'افتح اللقطات' },
   mine:      { need: 'works', text: '«مشاريعي» الأعمال التي تديرها أو تعمل في فريقها.', first: 'حين تُسند إليك إدارة عمل أو عضوية فريقه يظهر هنا.', act: 'href', href: '#today', label: 'اذهب إلى «اليوم»' },
   tree:      { need: 'works', text: '«الشجرة الكبرى» كل المجالس ومحافظها وأعمالها في شجرة واحدة.', first: 'أضف أول عمل لتنمو الشجرة.', act: 'new', label: NEW },
   workbench: { need: 'formations', text: '«الورشة» تبيّن من يصنع ماذا عبر التشكيلات، بالسحب.', first: 'أنشئ أول تشكيل من «الإدارة».', act: 'href', href: '#admin?tab=workbench', label: 'افتح تشكيلات الإدارة', writer: true }

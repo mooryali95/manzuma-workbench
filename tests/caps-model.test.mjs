@@ -121,8 +121,11 @@ test('migration: shadow only, hardened definer functions, append-only log', () =
   assert.ok(!/GRANT EXECUTE ON FUNCTION public\.wb_scope_chain/.test(sql), 'scope chain stays internal');
   assert.ok(/wb_grants_owner_caps_chk CHECK \(cap IS NULL OR cap NOT IN \('grant', 'admin\.data'\)\)/.test(sql));
   assert.ok(/wb_grant_log_append_only/.test(sql) && /BEFORE UPDATE OR DELETE ON public\.wb_grant_log/.test(sql));
+  /* البذرة السارية: آخر ترحيل يكتب wb_roles (v6_85 أضاف قدرات اللقطات) */
+  const seed = readFileSync(new URL('../supabase/migrations/v6_85_snap_core.sql', import.meta.url), 'utf8');
   for (const [k, caps] of Object.entries(ROLE_CAPS))
-    assert.ok(sql.includes(`('${k}',`) && sql.includes(`ARRAY[${caps.map(c => `'${c}'`).join(',')}]`), `wb_roles seed ${k}`);
+    assert.ok(seed.includes(`('${k}',`) && seed.includes(`ARRAY[${caps.map(c => `'${c}'`).join(',')}]`), `wb_roles seed ${k}`);
+  for (const c of CAPS) assert.ok(seed.includes(`'${c}'`), `wb_grants_cap_check ${c}`);
 });
 
 test('owner-only caps cannot be granted to a non-owner, even as a single cap or owner bundle', () => {

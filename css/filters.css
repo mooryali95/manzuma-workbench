@@ -24,7 +24,7 @@
 .fp-flag.t-decision:not(.on) span{ background:#EEEAFB; color:var(--fp-decision); }
 .fp-flag.t-danger.on{ background:var(--danger); border-color:var(--danger); }
 .fp-flag.t-decision.on{ background:var(--fp-decision); border-color:var(--fp-decision); }
-.fp-gbtn.on{ border-color:var(--brand-gold-deep); color:var(--brand-gold-deep); background:var(--gold-bg); }
+.fp-gbtn.on{ border-color:var(--brand-gold-deep); color:var(--gold-ink); background:var(--gold-bg);   /* v6.85: تباين AA (كان 4.47) */ }
 .fp-n{ background:var(--brand-gold-deep); color:#fff; border-radius:var(--r-pill); font-size:var(--fs-2xs); padding:0 6px; }
 .fp-caret{ font-size:9px; color:var(--ink-3); }
 .fp-group{ position:relative; }

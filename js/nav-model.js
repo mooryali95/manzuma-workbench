@@ -46,6 +46,8 @@ export const MORE = [
   { key: 'matrix',     icon: 'matrix', label: 'المصفوفة',   hint: 'المنتجات والبراندات في جدول واحد', flatHint: 'الخطوط والبراندات في جدول واحد' },
   /* v6.65: «إدارة المحافظ» و«الأرشيف» و«صحة البيانات» صارت تبويبات في مركز «الإدارة» */
   { key: 'admin',      icon: 'portfolios', label: 'الإدارة', hint: 'الهيكل والوسوم والأعمال والترتيب، والأرشيف والبيانات', anyGate: STRUCT, href: '#admin?tab=structure' },
+  /* v6.85: مكتبة اللقطات (م1): صور مجمّدة للنطاق بالبصمة */
+  { key: 'snapshots',  icon: 'archive', label: 'اللقطات', hint: 'صور مجمّدة للنطاق تعود إليها وتتحقّق منها بالبصمة', gate: 'portfolios' },
   /* v6.74: «مشاريعي» — أعمال الحساب بصفته مدير المشروع (PM) أو عضو فريقها */
   { key: 'mine',       icon: 'tasks', label: 'مشاريعي', hint: 'الأعمال التي تديرها أو تعمل فيها' },
   { key: 'tree',       icon: 'tree', label: 'الشجرة الكبرى', hint: 'كل المجالس في شجرة واحدة', tool: true, gate: 'tree', href: '#tree?mode=big' },
@@ -57,7 +59,7 @@ const ROUTE_KEY = {
   tree: 'tree', workbench: 'workbench', councils: 'councils', org: 'councils', orbit: 'orbit', meeting: 'orbit',
   tasks: 'tasks', matrix: 'matrix', today: 'today', mine: 'mine',
   /* v6.61 */
-  structure: 'structure', map: 'map', brands: 'brands', risks: 'risks',
+  structure: 'structure', map: 'map', brands: 'brands', risks: 'risks', snapshots: 'snapshots',
   /* v6.65: الروابط القديمة تُبرز «الإدارة» */
   admin: 'admin', archive: 'admin', portfolios: 'admin', 'data-health': 'admin'
 };
