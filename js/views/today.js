@@ -27,6 +27,7 @@ import { parseScoped } from '../filters.js';
 import { dashTiles, scopeLabel, readDashOpen, writeDashOpen } from '../dash-model.js';   /* X1: لوحة المؤشرات */
 import { prefs } from '../prefs.js';
 import { trendA11y } from '../trend-model.js';   /* X3: اتجاه أسبوعي */
+import { softFail } from '../soft-fail.js';
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => prefs.get(WELCOME_KEY) === '1';
@@ -301,5 +302,5 @@ export function renderToday(root, store, router, params = {}) {
     if (fresh && root.isConnected && root.querySelector('.td') && (location.hash || '#today').startsWith('#today')) {
       renderToday(root, store, router, params);
     }
-  }).catch(() => {});
+  }).catch(softFail('today:304'));
 }

@@ -6,6 +6,7 @@
 import { APP, SUPABASE } from '../config.js';
 import { normalizePrefs } from './push-model.js';
 import { prefs as P, sessionPrefs as SP } from './prefs.js';
+import { softFail } from './soft-fail.js';
 
 const KEY_CACHE = 'mi_push_pk';
 const LOCAL_PREFS = 'mi_push_prefs';
@@ -76,8 +77,8 @@ export async function subscribe(client, userId = null) {
 export async function unsubscribe(client) {
   const sub = await currentSubscription().catch(() => null);
   if (!sub) return false;
-  if (client) await Promise.resolve(client.rpc('wb_push_unsubscribe', { p_endpoint: sub.endpoint })).catch(() => {});
-  await sub.unsubscribe().catch(() => {});
+  if (client) await Promise.resolve(client.rpc('wb_push_unsubscribe', { p_endpoint: sub.endpoint })).catch(softFail('push:79'));
+  await sub.unsubscribe().catch(softFail('push:80'));
   setOwner(null);
   return true;
 }
@@ -88,7 +89,7 @@ export async function reconcileOwner(userId) {
   if (!isSupported() || !userId) return false;
   const sub = await currentSubscription().catch(() => null);
   if (!sub || getOwner() === String(userId)) return false;
-  await sub.unsubscribe().catch(() => {});
+  await sub.unsubscribe().catch(softFail('push:91'));
   setOwner(null);
   return true;
 }

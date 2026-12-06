@@ -7,6 +7,7 @@ import { renderAuditList } from '../views/portfolios.js';
 import { dateTime, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { friendlyError, toastInfo } from './toast.js';
+import { softFail } from '../soft-fail.js';
 
 export function renderAuditPanel(root, { adapter, localLog = [], isOwner = true }) {
   /* القاعدة تفرض «المالك فقط»؛ نخفيه هنا أيضاً كي لا يرى غير المالك خطأً بدل ملخصاته */
@@ -72,7 +73,7 @@ export function renderAuditPanel(root, { adapter, localLog = [], isOwner = true 
         o.value = u.user_id; o.textContent = u.email || u.user_id;
         sel.appendChild(o);
       }
-    }).catch(() => {});
+    }).catch(softFail('audit-panel:75'));
   }
 
   form.addEventListener('change', () => {

@@ -40,6 +40,7 @@ import { escapeAttr } from '../utils.js';
 const DUE_DAYS = 14;   /* v6.61: نافذة «مستحق خلال» — مصدر واحد للنموذج والنص */
 import { decideFormHtml, bindDecideForm } from '../components/decisions-ui.js';
 import { prefs } from '../prefs.js';
+import { softFail } from '../soft-fail.js';
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
@@ -84,7 +85,7 @@ export function renderPortfolioManage(root, store, router, params) {
   root.innerHTML = '';
   prependHubTabs(root, store);   /* v6.40 */
   /* Preload ClickUp directory in the background (badges/tooltips/modals) */
-  loadClickUpBridge(store).catch(() => {});
+  loadClickUpBridge(store).catch(softFail('portfolio:87'));
   const pfId = params.pf || UNCAT;
   const pf = (store.full?.portfolios || store.state.portfolios || []).find(p => p.id === pfId) || {
     id: UNCAT, name_ar:'غير مصنف', description_ar:'مفاهيم لم تُصنَّف بعد',
@@ -368,7 +369,7 @@ export function openAddProjectModal(store, router, concept, { productId = null }
 
 /* ─── Concept edit / delete ─── */
 export async function openEditConceptModal(store, router, concept) {
-  await loadClickUpBridge(store).catch(() => {});
+  await loadClickUpBridge(store).catch(softFail('portfolio:371'));
   openForm({
     title: `تعديل «${concept.name}»`,
     edit: true, confirmLabel: 'حفظ التعديلات',
@@ -401,7 +402,7 @@ export function deleteConcept(store, router, concept) {
 
 /* ─── Item edit / delete ─── */
 export async function openEditItemModal(store, router, item) {
-  await loadClickUpBridge(store).catch(() => {});
+  await loadClickUpBridge(store).catch(softFail('portfolio:404'));
   openForm({
     title: `تعديل «${item.name}»`,
     edit: true, confirmLabel: 'حفظ التعديلات',

@@ -23,6 +23,7 @@ import { openBrief } from '../components/brief.js';
 import { orbitPredicate, getFilter, syncFilter, saveFilter, pageFilterParams, activeCount as fpActive } from '../filter-model.js';
 import { dualDate } from '../dates.js';
 import { count, verb } from '../ar.js';
+import { softFail } from '../soft-fail.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -460,7 +461,7 @@ function openClassifier(items, store, refresh) {
         await store.actUpdate(it.tb, it.raw.id, stagePatch(sel.value), `تصنيف محطة «${it.name}»`);
       }
       store.logAudit?.({ action: 'orbit_classify', entity_type: 'orbit',
-        summary_ar: `تصنيف محطات ${count(list.length, 'work')} دفعة واحدة` }).catch?.(() => {});
+        summary_ar: `تصنيف محطات ${count(list.length, 'work')} دفعة واحدة` }).catch?.(softFail('orbit:463'));
       toastSuccess(`سُجّلت محطات ${count(list.length, 'work')}`);
       close(); refresh();
     } catch (err) {

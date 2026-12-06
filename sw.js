@@ -164,6 +164,7 @@ const ASSETS = [
   '/js/schema.js',
   '/js/scope-model.js',
   '/js/scope-sync.js',
+  '/js/soft-fail.js',
   '/js/store.js',
   '/js/structure-wizard-model.js',
   '/js/task-timeline-model.js',
