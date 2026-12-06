@@ -16,6 +16,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { renderPlanView } from '../components/planner-view.js';
 import { HEALTH, norm } from '../plan-pick.js';
+import { icon } from '../icons.js';
 
 const TABLE_OF = { product: 'products', initiative: 'initiatives', project: 'projects' };
 let pickQuery = '';
@@ -130,13 +131,13 @@ export function renderBrands(root, store, router, params = {}) {
         ${b.description ? `<p class="tk-sub">${esc(b.description)}</p>` : ''}
       </div>
       <div class="tk-hero-actions">
-        ${originNode ? `<a class="btn sm" href="#item?id=${attr(encodeURIComponent(originNode.id))}">📦 صفحة المنتج</a>` : ''}
+        ${originNode ? `<a class="btn sm" href="#item?id=${attr(encodeURIComponent(originNode.id))}">${icon('archive')} صفحة المنتج</a>` : ''}
         <a class="btn sm" href="#tasks?node=${attr(encodeURIComponent('brand:' + b.id))}">مهام البراند (${bTasks.length})</a>
         ${canWrite ? gearHtml([
-          { a: 'edit', icon: '✎', label: 'تعديل الاسم واللون' },
-          canPick && { a: 'pick', icon: '☑', label: 'اختيار البراندات…' },
+          { a: 'edit', icon: icon('workbench'), label: 'تعديل الاسم واللون' },
+          canPick && { a: 'pick', icon: icon('tasks'), label: 'اختيار البراندات…' },
           canPick && { sep: true },
-          canPick && { a: 'drop', icon: '✕', label: 'إلغاء البراند…', danger: true, hint: 'يُلغى كبراند ولا يُحذف المنتج' }
+          canPick && { a: 'drop', label: 'إلغاء البراند…', danger: true, hint: 'يُلغى كبراند ولا يُحذف المنتج' }
         ], b.name, { id: b.id }) : ''}
       </div>
     </section>

@@ -19,6 +19,7 @@ import { STATUS_LABEL } from '../lifecycle-model.js';
 import { authOf, OWNER_REASON } from '../admin-model.js';
 import { escapeText as esc, escapeAttr as attr, timeAgo } from '../utils.js';
 import { norm } from '../plan-pick.js';
+import { icon as svgIcon } from '../icons.js';
 
 let q = '', kind = null;
 
@@ -63,7 +64,7 @@ function archivedPanel(panel, store, canWrite, again) {
   const all = store.archived();
   const nq = norm(q);
   const list = nq ? all.filter(r => norm(nameOf(r)).includes(nq)) : all;
-  const icon = { product: '📦', initiative: '🚀', project: '🏗' };
+  const icon = { product: svgIcon('archive'), initiative: svgIcon('growth'), project: svgIcon('org') };
   const what = (r) => {
     if (r._tb === 'concepts') return conceptSummary(conceptContents(store.full, r.id));
     if (r._tb === 'portfolios') return count((store.full.concepts || []).filter(c => String(c.portfolio_id) === String(r.id) && !c.deleted_at && !c.is_default_line).length, 'line');
