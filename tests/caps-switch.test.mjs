@@ -127,3 +127,14 @@ test('v6_83: grants preserved, switch owner-only with reason and logged, guarded
   const prev = sql.slice(sql.indexOf('FUNCTION public.wb_caps_switch_preview('));
   assert.match(prev.slice(0, 600), /owner only/);
 });
+
+test('v6_83: production-body guard aborts on drift; NULL council and per-row cost documented', () => {
+  const g = sql.slice(sql.indexOf('حارس التطابق'), sql.indexOf('الأغلفة (التوقيعات القديمة نفسها)'));
+  for (const f of ['wb_can_write()', 'wb_council_can_write(text)', 'wb_can_see_council(text)', 'wb_can_see_council_for(uuid,text)', 'wb_has_finance()', 'wb_has_finance_for(uuid)'])
+    assert.ok(g.includes(`'${f}'`), `guard covers ${f}`);
+  assert.match(g, /RAISE EXCEPTION 'v6_83: جسم %/); assert.match(g, /provolatile/); assert.match(g, /prosecdef/);
+  assert.match(g, /position\('wb_caps_enforced\(\)' IN cur\.prosrc\) > 0 THEN CONTINUE/, 'idempotent re-run skips wrappers');
+  assert.ok(sql.indexOf('حارس التطابق') < sql.indexOf('FUNCTION public.wb_can_write()\nRETURNS'), 'guard runs before wrappers');
+  assert.match(sql, /wb_council_can_write\(NULL\)/); assert.match(sql, /الكلفة لكل صف/);
+  assert.match(fn('wb_council_can_write').body, /WHEN cid IS NULL THEN public\.wb_has_cap_any_for\(auth\.uid\(\), 'write'\)/);
+});

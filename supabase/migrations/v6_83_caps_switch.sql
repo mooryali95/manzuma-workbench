@@ -13,6 +13,11 @@
 -- التغيير عبر wb_caps_set_enforce(p_on, p_reason) للمالك وحده بسبب مطلوب، ويُسجَّل في wb_grant_log وwb_audit.
 -- مشغّل على wb_settings يمنع تغيير المفتاح مباشرة من الجلسات (المحرر يكتب wb_settings عامةً).
 -- wb_caps_switch_preview(): فروق القديم والجديد لكل مستخدم × مجلس × (read · write · finance.read) والعامّتين، دون كتابة.
+-- wb_council_can_write(NULL) (مبادرة بلا مجلس): القديم معرَّف = أعلى دور للمستخدم على أي صف وصول (أو الدور العام مع
+--   all_councils)، أي «يكتب في مكان ما»؛ المكافئ المشغَّل wb_has_cap_any_for(write). wb_can_see_council(NULL): القديم
+--   = المالك أو all_councils؛ المشغَّل wb_has_cap_for('council', NULL) = منحة المنصة (مقابل all_councils في الاشتقاق).
+-- الكلفة لكل صف: الأغلفة SECURITY DEFINER (لا تُضمَّن inline كما كانت القديمة)؛ الإضافة بحثان بالمفتاح الأساسي
+--   (wb_user_roles للمالك، wb_settings للمفتاح) قبل الجسم القديم. المشغَّل أغلى (سلسلة النطاق) ويُقاس قبل التفعيل.
 -- لا يُعاد تعريف wb_is_item_pm: جسمها wb_can_see_council (مُحوَّلة هنا) وصف wb_item_members (لا مقابل له في المنح بعد).
 -- ولا wb_council_role/wb_council_role_for/wb_can_read/wb_can_propose (تبقى قديمة؛ المرحلة 3).
 -- متكرر بأمان. يُشغَّل بعد v6_79 وv6_80. التفاصيل: docs/PERMISSIONS.md («مفتاح التحويل»).
@@ -121,6 +126,30 @@ REVOKE ALL ON FUNCTION public.wb_can_see_council_for_legacy(uuid, text) FROM pub
 REVOKE ALL ON FUNCTION public.wb_has_finance_legacy()                FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.wb_has_finance_for_legacy(uuid)        FROM public, anon, authenticated;
 REVOKE ALL ON FUNCTION public.wb_has_cap_any_for(uuid, text)         FROM public, anon, authenticated;
+
+-- ─── 2ب) حارس التطابق مع الإنتاج ───
+-- قبل استبدال أي دالة: إن لم تكن غلافاً بعد (أول تشغيل)، يجب أن يطابق جسمها الحالي في القاعدة (مطبّعاً بالمسافات)
+-- وتطايرها وأمانها جسمَ *_legacy المنسوخ أعلاه؛ وإلا يُلغى الترحيل كله (لا تحويل على جسم لم نتحقق منه).
+-- هذا يضمن أن «المفتاح مطفأ» = سلوك الإنتاج الفعلي حرفياً، لا آخر نسخة في المستودع فقط.
+DO $$
+DECLARE
+  f text; cur record; leg record;
+  norm text := '\s+';
+BEGIN
+  FOREACH f IN ARRAY ARRAY['wb_can_write()', 'wb_council_can_write(text)', 'wb_can_see_council(text)',
+                           'wb_can_see_council_for(uuid,text)', 'wb_has_finance()', 'wb_has_finance_for(uuid)'] LOOP
+    SELECT p.prosrc, p.provolatile, p.prosecdef INTO cur FROM pg_proc p
+      WHERE p.oid = to_regprocedure('public.' || f);
+    IF NOT FOUND THEN RAISE EXCEPTION 'v6_83: % غير موجودة؛ شغّل الترحيلات السابقة أولاً', f; END IF;
+    IF position('wb_caps_enforced()' IN cur.prosrc) > 0 THEN CONTINUE; END IF;   -- غلاف من تشغيل سابق
+    SELECT p.prosrc, p.provolatile, p.prosecdef INTO leg FROM pg_proc p
+      WHERE p.oid = to_regprocedure('public.' || replace(f, '(', '_legacy('));
+    IF btrim(regexp_replace(cur.prosrc, norm, ' ', 'g')) IS DISTINCT FROM btrim(regexp_replace(leg.prosrc, norm, ' ', 'g'))
+       OR cur.provolatile IS DISTINCT FROM leg.provolatile OR cur.prosecdef IS DISTINCT FROM leg.prosecdef THEN
+      RAISE EXCEPTION 'v6_83: جسم % في القاعدة يختلف عن *_legacy؛ لا تحويل. الجسم الحالي: %', f, cur.prosrc;
+    END IF;
+  END LOOP;
+END $$;
 
 -- ─── 3) الأغلفة (التوقيعات القديمة نفسها) ───
 CREATE OR REPLACE FUNCTION public.wb_can_write()
