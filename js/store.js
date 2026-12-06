@@ -27,7 +27,7 @@ import * as pm from './pm-model.js';
 import { lifeOf, ownStatus, statusPatch, restoredStatus } from './lifecycle-model.js';
 import { prefs } from './prefs.js';
 import { softFail } from './soft-fail.js';
-import { ITEM_KIND_AR, ITEM_KIND_TABLE } from './labels.js';
+import { ITEM_KIND_AR, ITEM_KIND_TABLE, TABLE_KIND_AR } from './labels.js';
 import * as auditSum from './audit-summary.js';
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
@@ -176,7 +176,7 @@ export class Store {
     if (!this.isProposer) return false;
     this.assertOnline('propose');
     /* الاسم المنطقي → الجدول الفعلي + entity_type للعناصر */
-    const ITEM_KIND = { products:'منتج', initiatives:'مبادرة', projects:'مشروع' };
+    const ITEM_KIND = TABLE_KIND_AR;
     const dbTable = ITEM_KIND[table] ? 'wb_items'
                   : ({ concepts:'wb_concepts', portfolios:'wb_portfolios',
                        individuals:'wb_individuals', entities:'wb_entities',

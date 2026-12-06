@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as storeMod from '../js/store.js';
-import { STATUS_VERB, ITEM_KIND_AR, ITEM_KIND_TABLE } from '../js/labels.js';
+import { STATUS_VERB, ITEM_KIND_AR, ITEM_KIND_TABLE, TABLE_KIND_AR } from '../js/labels.js';
 import { STATUS_LABEL } from '../js/lifecycle-model.js';
 import * as S from '../js/audit-summary.js';
 
@@ -22,6 +22,8 @@ test('labels moved out of store.js', () => {
   const src = readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
   assert.ok(!src.includes("archived: 'أرشفة'"));
   assert.ok(!src.includes("product:'منتج'"));
+  assert.ok(!src.includes("products:'منتج'"));
+  assert.equal(TABLE_KIND_AR.initiatives, 'مبادرة');
 });
 
 test('audit summaries match previous text', () => {
