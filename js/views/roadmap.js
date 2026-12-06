@@ -120,7 +120,7 @@ export function renderRoadmap(root, store, router, params = {}) {
   const row = ({ node: n, depth }) => `
         <div class="rm-row lv-${n.level}${isWork(n) && !n.start ? ' is-empty' : ''}" style="${n.level === 'portfolio' ? `--pc:${attr(n.color || '#6F695F')}` : ''}">
           <div class="rm-name" style="--d:${depth}">
-            ${n.children.length ? `<button type="button" class="rm-tog" data-tog="${attr(n.key)}" aria-expanded="${filtering || !collapsed.has(n.key)}" aria-label="${!filtering && collapsed.has(n.key) ? 'فتح' : 'طيّ'} ${attr(n.name)}"${filtering ? ' disabled' : ''}>${!filtering && collapsed.has(n.key) ? '◂' : '▾'}</button>` : '<span class="rm-tog" aria-hidden="true"></span>'}
+            ${n.children.length ? `<button type="button" class="rm-tog" data-tog="${attr(n.key)}" aria-expanded="${filtering || !collapsed.has(n.key)}" aria-label="${!filtering && collapsed.has(n.key) ? 'فتح' : 'طيّ'} ${attr(n.name)}"${filtering ? ' disabled' : ''}><span class="rm-chev" aria-hidden="true"></span></button>` : '<span class="rm-tog" aria-hidden="true"></span>'}
             <span class="rm-ic" aria-hidden="true">${ICON[n.level]}</span>
             <span class="rm-txt">
               <span class="rm-l1">
