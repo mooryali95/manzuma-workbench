@@ -27,6 +27,7 @@ import { count } from './ar.js';
 import * as pm from './pm-model.js';
 import { lifeOf, ownStatus, statusPatch, restoredStatus, STATUS_LABEL } from './lifecycle-model.js';
 import { prefs } from './prefs.js';
+import { softFail } from './soft-fail.js';
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
@@ -242,7 +243,7 @@ export class Store {
     if (!this.adapter.ruyaSync) throw new Error('الربط بـ«رؤية» غير متاح في هذا الوضع');
     const r = await this.adapter.ruyaSync(mode);
     if (mode === 'catalog') this.ruyaCatalog = { companies: r?.companies || [], projects: r?.projects || [], as_of: r?.as_of || null };
-    if (mode === 'now' || mode === 'catalog') await this.reload().catch(() => {});
+    if (mode === 'now' || mode === 'catalog') await this.reload().catch(softFail('store:245'));
     return r;
   }
   /* ─── v6.76 (RD-2): أوامر التغيير من «رؤية» وقرار المجلس عليها ───
@@ -459,7 +460,7 @@ export class Store {
       this._life = null;
       this.emit();
     }
-    if (audit) await this.logAudit({ action: audit, entity_type: 'orgs', entity_id: batch, after_data: { ops: ops.length }, summary_ar: null }).catch?.(() => {});
+    if (audit) await this.logAudit({ action: audit, entity_type: 'orgs', entity_id: batch, after_data: { ops: ops.length }, summary_ar: null }).catch?.(softFail('store:462'));
     this._structUndo = { batch, undo: undo.reverse() };
     return this._structUndo;
   }
@@ -904,11 +905,11 @@ export class Store {
       this.emit();
       toastFail('حفظ الترتيب', e);
       /* التحديثات لكل صف غير ذرّية: ما نجح منها يبقى في القاعدة، فنعيد القراءة لتطابق الحالة المحلية ما وصل فعلاً */
-      if (patchRows.length > 1) this.reload().catch(() => {});
+      if (patchRows.length > 1) this.reload().catch(softFail('store:907'));
       throw e;
     }
     if (audit) await this.logAudit({ action: 'reorder', entity_type: table, entity_id: patchRows.length === 1 ? String(patchRows[0].key) : null,
-      summary_ar: `إعادة ترتيب (${patchRows.length})` }).catch(() => {});
+      summary_ar: `إعادة ترتيب (${patchRows.length})` }).catch(softFail('store:911'));
     return patchRows.length;
   }
   productsOfFormation(formationId) {
@@ -1153,7 +1154,7 @@ export class Store {
     if (audit && list.length) {
       const verb = { archived: 'أرشفة', paused: 'إيقاف', active: 'تنشيط' }[status];
       await this.logAudit({ action: `status_${status}`, entity_type: tb, entity_id: list.length === 1 ? String(list[0]) : null,
-        summary_ar: `${verb} ${list.length === 1 ? `«${names[0] || ''}»` : `${list.length} عناصر`} (${STATUS_LABEL[status]})` }).catch(() => {});
+        summary_ar: `${verb} ${list.length === 1 ? `«${names[0] || ''}»` : `${list.length} عناصر`} (${STATUS_LABEL[status]})` }).catch(softFail('store:1156'));
     }
     return arc;
   }
@@ -1220,7 +1221,7 @@ export class Store {
     sweepTrash(this.full);
     this.emit();
     await this.logAudit({ action: 'council_merge', entity_type: 'councils', entity_id: String(src),
-      summary_ar: `دمج «${nameOf(s)}» في «${nameOf(d)}» (نُقل ${count(moved, 'record')})` }).catch(() => {});
+      summary_ar: `دمج «${nameOf(s)}» في «${nameOf(d)}» (نُقل ${count(moved, 'record')})` }).catch(softFail('store:1223'));
     return moved;
   }
   get brandPlansEnabled() { return this.brandsEnabled && !!this.full?.features?.brandPlans; }

@@ -11,6 +11,7 @@ import { eventLine } from '../plan-events.js';
 import { escapeText as esc } from '../utils.js';
 import { toastSuccess, toastInfo } from './toast.js';
 import { gregorian } from '../dates.js';
+import { softFail } from '../soft-fail.js';
 
 const ID = 'brief';
 const fmtDay = (iso) => gregorian(iso, { year: false });
@@ -27,7 +28,7 @@ export function openBrief(store, level = { type: 'all' }, title = 'كل المج
     if (!ev?.length || !mm.isConnected) return;
     b = buildBrief({ m, decisions: store.decisions || [], risks: store.full?.risks || [], planEvents: ev, title });
     mm.querySelector('.br-body').innerHTML = bodyHtml(b);
-  }).catch(() => {});
+  }).catch(softFail('brief:30'));
   mm.querySelector('[data-copy]').textContent = '⧉ نسخ';
   mm.querySelector('[data-copy]').onclick = async (e) => {
     try { await navigator.clipboard.writeText(briefText(b)); e.currentTarget.textContent = '✓ نُسخ'; toastSuccess('نُسخ الموجز، الصقه في رسالة أو بريد'); }

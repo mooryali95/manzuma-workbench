@@ -10,6 +10,7 @@ import { count } from '../ar.js';   /* v6.58 (L-04، L-09): العدّ بصيغ�
 import { meetingSlides, verdict, daysAr, planBand } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { dualDate } from '../dates.js';
+import { softFail } from '../soft-fail.js';
 
 const stageLabel = (k) => ORBIT.stages.find(s => s.key === k)?.label || k;
 
@@ -33,7 +34,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
 
   const close = () => {
     document.removeEventListener('keydown', onKey);
-    if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    if (document.fullscreenElement) document.exitFullscreen?.().catch(softFail('meeting-mode:36'));
     el.remove(); document.body.classList.remove('mt-open');
   };
   const go = (d) => { i = Math.max(0, Math.min(slides.length - 1, i + d)); draw(); };
@@ -45,7 +46,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
   };
   document.addEventListener('keydown', onKey);
   /* ملء الشاشة على الصفحة كلها (لا على العنصر) لتظهر بطاقة المبادرة فوقه */
-  document.documentElement.requestFullscreen?.().catch(() => {});
+  document.documentElement.requestFullscreen?.().catch(softFail('meeting-mode:48'));
 
   const itemRow = (it, meta) => `
     <button class="mt-row" data-item="${escapeAttr(it.id)}">

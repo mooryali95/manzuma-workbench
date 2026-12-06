@@ -15,6 +15,7 @@ import { statusLabelAr, PHASE_STATUSES } from '../models.js';
 import { toast, toastSuccess, toastError } from './toast.js';
 import { confirm as confirmDialog } from './modal.js';
 import { tableAr, fieldAr } from '../data/outbox-adapter.js';
+import { softFail } from '../soft-fail.js';
 
 const STATUS = { pending: 'بانتظار الاتصال', inflight: 'قيد الإرسال', failed: 'فشل', conflict: 'تعارض', auth: 'بانتظار الدخول' };
 /* حصر Tab داخل حوار (v6.69: مشترك بين القائمة وحوار التعارض) */
@@ -139,7 +140,7 @@ export function mountOutboxUI({ store, adapter, onSynced = null }) {
         confirmDialog({
           title: 'تجاهل التعديل', message: `«${e.summary || ''}» لن يُرسل، ويعود السجل كما على الخادم.`,
           confirmLabel: 'تجاهل', danger: true,
-          onConfirm: async () => { await adapter.discard(id); await store.reload().catch(() => {}); await onSynced?.(); renderList();
+          onConfirm: async () => { await adapter.discard(id); await store.reload().catch(softFail('outbox-ui:142')); await onSynced?.(); renderList();
             setTimeout(() => (sheet?.querySelector('[data-oq="discard"]') || sheet?.querySelector('[data-oq="close"]'))?.focus(), 80); }
         });
       }
@@ -213,7 +214,7 @@ export function mountOutboxUI({ store, adapter, onSynced = null }) {
           await adapter.takeTheirs(entry.id);
           toastSuccess('أُخذت نسختهم');
         }
-        await store.reload().catch(() => {});
+        await store.reload().catch(softFail('outbox-ui:216'));
         await onSynced?.();
       } catch (err) { toastError(String(err?.message || err)); }
       close();
@@ -233,11 +234,11 @@ export function mountOutboxUI({ store, adapter, onSynced = null }) {
     toast(`أُرسل القرار المتخذ دون اتصال (${dateTime(d.at)})، وسُجّل على الخادم ${d.serverAt ? dateTime(d.serverAt) : 'الآن'}`, 'info');
   });
   adapter.addEventListener('auth', () => toastError('انتهت الجلسة؛ سجّل الدخول ليُرسَل ما حُفظ على هذا الجهاز'));
-  adapter.addEventListener('replayed', async (e) => { if (e.detail?.applied) { await store.reload().catch(() => {}); await onSynced?.(); } });
+  adapter.addEventListener('replayed', async (e) => { if (e.detail?.applied) { await store.reload().catch(softFail('outbox-ui:236')); await onSynced?.(); } });
   adapter.addEventListener('net', () => { store.emit?.(); syncGuards(); });
   outbox.addEventListener('change', () => { ensureBadge(); renderList(); });
-  outbox.addEventListener('remote-applied', async () => { await store.reload().catch(() => {}); await onSynced?.(); });
-  outbox.addEventListener('remote-changed', () => store.reload().then(() => onSynced?.()).catch(() => {}));
+  outbox.addEventListener('remote-applied', async () => { await store.reload().catch(softFail('outbox-ui:239')); await onSynced?.(); });
+  outbox.addEventListener('remote-changed', () => store.reload().then(() => onSynced?.()).catch(softFail('outbox-ui:240')));
   store.subscribe?.(() => { ensureBadge(); syncGuards(); });
 
   installOnlineGuards(store);

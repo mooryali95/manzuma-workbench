@@ -12,6 +12,7 @@
 
 import { gappedPatch, snapshot, moveBy, reorder, keyOfTable, canReorder, withHiddenSiblings } from '../order-model.js';
 import { toastUndo, toastInfo } from './toast.js';
+import { softFail } from '../soft-fail.js';
 
 const LONG_PRESS = 300, SLOP = 8, EDGE = 48;
 
@@ -80,7 +81,7 @@ export function wireReorderList(listEl, { store, table, rows = [], keyOf = null,
   }
   if (rowEls().length < 2 && perm.ok) rowEls().forEach(r => r.querySelector('.drag-handle')?.setAttribute('data-alone', '1'));
 
-  const commit = (newIds, focusKey) => commitOrder(store, table, rows, newIds, { onDone, focusKey, keyOf: kf }).catch(() => {});
+  const commit = (newIds, focusKey) => commitOrder(store, table, rows, newIds, { onDone, focusKey, keyOf: kf }).catch(softFail('reorder:83'));
 
   /* ─── لوحة المفاتيح ─── */
   listEl.addEventListener('keydown', (e) => {
