@@ -147,7 +147,7 @@ REVOKE ALL ON FUNCTION public.wb_has_cap_any_for(uuid, text)         FROM public
 
 -- ─── 2ب) حارس التطابق مع الإنتاج ───
 -- قبل استبدال أي دالة: إن لم تكن غلافاً بعد (أول تشغيل)، يجب أن يطابق جسمها الحالي في القاعدة (مطبّعاً بالمسافات)
--- وتطايرها وأمانها جسمَ *_legacy المنسوخ أعلاه؛ وإلا يُلغى الترحيل كله (لا تحويل على جسم لم نتحقق منه).
+-- وتطايرها وأمانها وsearch_path جسمَ *_legacy المنسوخ أعلاه؛ وإلا يُلغى الترحيل كله (لا تحويل على جسم لم نتحقق منه).
 -- هذا يضمن أن «المفتاح مطفأ» = سلوك الإنتاج الفعلي حرفياً، لا آخر نسخة في المستودع فقط.
 DO $$
 DECLARE
@@ -156,14 +156,15 @@ DECLARE
 BEGIN
   FOREACH f IN ARRAY ARRAY['wb_can_write()', 'wb_council_can_write(text)', 'wb_can_see_council(text)',
                            'wb_can_see_council_for(uuid,text)', 'wb_has_finance()', 'wb_has_finance_for(uuid)'] LOOP
-    SELECT p.prosrc, p.provolatile, p.prosecdef INTO cur FROM pg_proc p
+    SELECT p.prosrc, p.provolatile, p.prosecdef, p.proconfig INTO cur FROM pg_proc p
       WHERE p.oid = to_regprocedure('public.' || f);
     IF NOT FOUND THEN RAISE EXCEPTION 'v6_83: % غير موجودة؛ شغّل الترحيلات السابقة أولاً', f; END IF;
     IF position('wb_caps_enforced()' IN cur.prosrc) > 0 THEN CONTINUE; END IF;   -- غلاف من تشغيل سابق
-    SELECT p.prosrc, p.provolatile, p.prosecdef INTO leg FROM pg_proc p
+    SELECT p.prosrc, p.provolatile, p.prosecdef, p.proconfig INTO leg FROM pg_proc p
       WHERE p.oid = to_regprocedure('public.' || replace(f, '(', '_legacy('));
     IF btrim(regexp_replace(cur.prosrc, norm, ' ', 'g')) IS DISTINCT FROM btrim(regexp_replace(leg.prosrc, norm, ' ', 'g'))
-       OR cur.provolatile IS DISTINCT FROM leg.provolatile OR cur.prosecdef IS DISTINCT FROM leg.prosecdef THEN
+       OR cur.provolatile IS DISTINCT FROM leg.provolatile OR cur.prosecdef IS DISTINCT FROM leg.prosecdef
+       OR cur.proconfig IS DISTINCT FROM leg.proconfig THEN
       RAISE EXCEPTION 'v6_83: جسم % في القاعدة يختلف عن *_legacy؛ لا تحويل. الجسم الحالي: %', f, cur.prosrc;
     END IF;
   END LOOP;
