@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 51 (غير المطبّق: 0). الكائنات: 173.
+الترحيلات: 52 (غير المطبّق: 1). الكائنات: 174.
 
 ## الدوال (FUNCTION)
 
@@ -17,6 +17,7 @@
 |---|---|---|
 | `public.wb_apply_grants(uuid,jsonb)` | `v6_71_orgs.sql` | `v6_18_permissions.sql`، `v6_62c_council_access_closed.sql` |
 | `public.wb_apply_invite_on_signup()` | `v6_70_finance_risk.sql` | `v6_18_permissions.sql`، `v6_62c_council_access_closed.sql` |
+| `public.wb_apply_write_policies(text,text)` | `v6_84_write_policies_helper.sql` «غير مطبّق» | — |
 | `public.wb_assignable_users()` | `v6_78_item_members.sql` | `v6_62_decision_integrity.sql` |
 | `public.wb_audit_for_row(text,text,timestamp with time zone,int,bigint)` | `v6_82_audit_row_filter.sql` | — |
 | `public.wb_audit_list(text,uuid,timestamp with time zone,timestamp with time zone,int,int)` | `v6_77_audit_grants.sql` | — |
