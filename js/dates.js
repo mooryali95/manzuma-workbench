@@ -58,3 +58,13 @@ export function addDays(iso, n) {
   const x = new Date(t + n * 86_400_000);
   return `${x.getUTCFullYear()}-${pad(x.getUTCMonth() + 1)}-${pad(x.getUTCDate())}`;
 }
+/* الطابع الزمني (UF-1): نفس يوم الرياض → «اليوم 3:12 م»،
+   وإلا الميلادي ثم الهجري (أم القرى) ثم الساعة: «9 أكتوبر 2026 · 28 ربيع الآخر 1448هـ · 3:12 م» */
+export function stampTime(at, now = Date.now()) {
+  if (!ok(at)) return '';
+  const d = toDate(at);
+  const time = d.toLocaleTimeString(G, { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Riyadh' });
+  const day = riyadhDay(d);
+  if (day === riyadhToday(now)) return `اليوم ${time}`;
+  return `${dualDate(day)} · ${time}`;
+}
