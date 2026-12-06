@@ -8,7 +8,7 @@
  */
 
 import { ORBIT, applyStages } from '../orbit-config.js';
-import { buildOrbit, verdict, planBand, nextSteps, daysAr, planSignals, isLateAndDecision } from '../orbit-model.js';
+import { buildOrbit, verdict, planBand, nextSteps, daysAr, planSignals, isLateAndDecision, arcPath, polar, sectorAngles, trimText } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { parseFilters, parseScoped, serializeFilters, rawMatcher, filterBarHtml, bindFilterBar, activeCount as scopeActive } from '../filters.js';
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق كل تنقل داخل المدار */
@@ -241,29 +241,6 @@ function crumbs(store, lv) {
 }
 
 /* ─── الرسم ─── */
-const polar = (r, a) => [r * Math.sin(a), -r * Math.cos(a)];
-function arcPath(r1, r2, a1, a2) {
-  const [x1, y1] = polar(r2, a1), [x2, y2] = polar(r2, a2);
-  const [x3, y3] = polar(r1, a2), [x4, y4] = polar(r1, a1);
-  const large = a2 - a1 > Math.PI ? 1 : 0;
-  return `M${x1.toFixed(1)} ${y1.toFixed(1)} A${r2} ${r2} 0 ${large} 1 ${x2.toFixed(1)} ${y2.toFixed(1)} `
-       + `L${x3.toFixed(1)} ${y3.toFixed(1)} A${r1} ${r1} 0 ${large} 0 ${x4.toFixed(1)} ${y4.toFixed(1)}Z`;
-}
-
-/* v6.14: زاوية القطاع بحجم مبادراته، والقطاع الفارغ شريحة رفيعة لا نصف القرص */
-function sectorAngles(m) {
-  const n = m.sectors.length;
-  if (!n) return [];
-  const count = new Map(m.sectors.map(s => [s.id, 0]));
-  for (const it of m.items) count.set(it.sector, (count.get(it.sector) || 0) + 1);
-  const total = m.items.length;
-  const minShare = n === 1 ? 1 : Math.min(0.12, 0.5 / n);
-  const raw = m.sectors.map(s => total ? Math.max(count.get(s.id) / total, minShare) : 1 / n);
-  const sum = raw.reduce((a, b) => a + b, 0);
-  let a = 0;
-  return raw.map(r => { const a1 = a; a += (r / sum) * 2 * Math.PI; return [a1, a]; });
-}
-
 function dialSvg(m, isOwner) {
   /* على الجوال يُصغَّر القرص لنحو نصف حجمه، فتُكبَّر اللافتات كي تبقى مقروءة */
   const LB = narrow() ? { w: 196, h: 44, dy: 8, chars: 13 } : { w: 124, h: 26, dy: 4.5, chars: 18 };
@@ -370,7 +347,7 @@ function dotA11y(it) {
   if (it.decision) return `ينتظر قراراً منذ ${daysAr(it.decisionDays)}`;
   return `${stageLabel(it.stage)}${it.estimated ? ' (مقدّرة)' : ''}، واقف ${daysAr(it.days)}، أهمية ${ORBIT.importance[it.importance]}${it.criticalLate ? `، ${count(it.criticalLate, ['مهمة حرجة متأخرة', 'مهمتان حرجتان متأخرتان', 'مهام حرجة متأخرة', 'مهمة حرجة متأخرة'], { oneLabel: false })}` : ''}`;
 }
-const trim = (s, n) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
+const trim = trimText;
 
 function legendHtml(m) {
   return `
