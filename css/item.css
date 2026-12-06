@@ -953,3 +953,19 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .var-tol-form label{ display:grid; gap:4px; font-size:var(--fs-sm); min-width:0; }
 .var-tol-form input{ width:100%; min-height:44px; box-sizing:border-box; }
 .var-tol-form .btn{ min-height:44px; }
+
+/* ─── v6.90 (م6): تصدير المقارنة وختمه ─── */
+.cmp-tools{ display:flex; flex-wrap:wrap; gap:8px; margin:10px 0; }
+.cmp-tools .btn{ min-height:44px; }
+.cmp-stamp{ margin-top:18px; padding:12px 14px; border:1px dashed var(--line-strong); border-radius:var(--r-md); background:var(--paper); min-width:0; }
+.cmp-stamp dl{ display:grid; gap:6px; margin:0; }
+.cmp-stamp dl > div{ display:grid; grid-template-columns:minmax(0, 10rem) minmax(0, 1fr); gap:8px; min-width:0; }
+.cmp-stamp dt{ color:var(--ink-3); font-size:var(--fs-sm); }
+.cmp-stamp dd{ margin:0; min-width:0; overflow-wrap:anywhere; }
+.cmp-stamp code{ font-size:var(--fs-2xs); direction:ltr; unicode-bidi:isolate; }
+.snp-hero-acts{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+@media (max-width:480px){ .cmp-stamp dl > div{ grid-template-columns:minmax(0, 1fr); gap:2px; } }
+@media print{
+  .cmp-pick, .cmp-tools, .cmp-crumbs, .snp-banner-acts, .app-header, .shell-footer, .mobile-nav{ display:none !important; }
+  .cmp-stamp{ break-inside:avoid; border-style:solid; }
+}

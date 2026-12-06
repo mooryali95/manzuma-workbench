@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 57 (غير المطبّق: 0). الكائنات: 227.
+الترحيلات: 58 (غير المطبّق: 1). الكائنات: 236.
 
 ## الدوال (FUNCTION)
 
@@ -123,24 +123,33 @@
 | `public.wb_settings_caps_guard()` | `v6_83_caps_switch.sql` | — |
 | `public.wb_settings_no_truncate()` | `v6_83_caps_switch.sql` | — |
 | `public.wb_snap_append_only()` | `v6_85_snap_core.sql` | — |
+| `public.wb_snap_backfill_fin()` | `v6_90_snap_legacy_import.sql` «غير مطبّق» | — |
 | `public.wb_snap_can_read(text,text,text)` | `v6_85_snap_core.sql` | — |
 | `public.wb_snap_capture_core(text,text,text,text,text,jsonb,uuid,timestamp with time zone)` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_capture_fin(text,text,text,text)` | `v6_88_snap_finance_variance.sql` | — |
+| `public.wb_snap_capture_queued(text,text,text,text,timestamp with time zone,text)` | `v6_90_snap_legacy_import.sql` «غير مطبّق» | — |
 | `public.wb_snap_capture(text,text,text,text)` | `v6_89_snap_events_schedule.sql` | `v6_85_snap_core.sql` |
+| `public.wb_snap_commit_tmp(text,text,text,text,text,jsonb,text,text,uuid,timestamp with time zone,timestamp with time zone)` | `v6_90_snap_legacy_import.sql` «غير مطبّق» | — |
 | `public.wb_snap_diff(uuid,uuid)` | `v6_86_snap_diff_series.sql` | — |
 | `public.wb_snap_enqueue(text,text,text,text,jsonb)` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_fin_meta(uuid)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_fin_rows(uuid)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_fin_verify(uuid)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_head_guard()` | `v6_89_snap_events_schedule.sql` | — |
+| `public.wb_snap_import_legacy()` | `v6_90_snap_legacy_import.sql` «غير مطبّق» | — |
+| `public.wb_snap_legacy_fill(jsonb,text,text)` | `v6_90_snap_legacy_import.sql` «غير مطبّق» | — |
+| `public.wb_snap_legacy_row(jsonb)` | `v6_90_snap_legacy_import.sql` «غير مطبّق» | — |
+| `public.wb_snap_num(jsonb)` | `v6_90_snap_legacy_import.sql` «غير مطبّق» | — |
 | `public.wb_snap_on_archive()` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_on_decision()` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_on_phase_gate()` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_on_restore()` | `v6_89_snap_events_schedule.sql` | — |
+| `public.wb_snap_owner_or_console()` | `v6_90_snap_legacy_import.sql` «غير مطبّق» | — |
 | `public.wb_snap_prune()` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_queue_run(int)` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_rows(uuid,text[])` | `v6_85_snap_core.sql` | — |
 | `public.wb_snap_schedule_run(text)` | `v6_89_snap_events_schedule.sql` | — |
+| `public.wb_snap_seal_fin_hist(uuid,boolean)` | `v6_90_snap_legacy_import.sql` «غير مطبّق» | — |
 | `public.wb_snap_seal_fin(uuid)` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_series(text,text,timestamp with time zone,timestamp with time zone)` | `v6_86_snap_diff_series.sql` | — |
 | `public.wb_snap_verify(uuid)` | `v6_85_snap_core.sql` | — |

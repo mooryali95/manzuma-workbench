@@ -76,5 +76,7 @@ jobs:
         run: node tests/e2e/variance.e2e.mjs
       - name: "فحص الأتمتة (م5: الأحداث والاستبقاء)"
         run: node tests/e2e/automation.e2e.mjs
+      - name: "فحص الانتقال والتصدير (م6: الترحيل ودون اتصال)"
+        run: node tests/e2e/migration.e2e.mjs
       - name: فحص الإتاحة (axe، WCAG A/AA) وعرض 390px
         run: node tests/e2e/a11y.e2e.mjs

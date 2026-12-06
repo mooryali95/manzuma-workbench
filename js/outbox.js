@@ -220,6 +220,10 @@ export async function applyEntry(remote, e) {
       }
       return { ok: true, row: await remote.recordDecision(p.tb, p.itemId, p.input) };
     }
+    case 'snap_capture': {   /* v6.90 (م6): يُنفَّذ في الخادم بالحالة وقت التنفيذ؛ client_ref يمنع التكرار عند الإعادة */
+      if (!remote.captureSnapshotQueued) return { failed: 'الالتقاط المؤجّل غير مدعوم' };
+      return { ok: true, row: await remote.captureSnapshotQueued(p.scopeType, p.scopeId, p.name, p.note ?? null, p.requested_at, p.client_ref) };
+    }
     default: return { failed: 'عملية غير معروفة: ' + e.op };
   }
 }

@@ -9,8 +9,9 @@ import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { councilOf } from '../trash-model.js';
 import { explainRows, previewChanges, applyChanges, validateChange, worldFrom, switchDiff, switchOn } from '../caps-model.js';   /* v6.80 · v6.83 */
-import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers, validateProposal, validateReject, canTransition, nextSeq, sha256Hex } from '../baseline-model.js';   /* v6.85: اللقطات (م1) */
-import { riyadhToday } from '../dates.js';
+import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers, validateProposal, validateReject, canTransition, nextSeq, sha256Hex,
+  legacyCouncils, legacyState, finFromHistory } from '../baseline-model.js';   /* v6.85: اللقطات (م1) */
+import { riyadhToday, riyadhDay } from '../dates.js';
 import { TOL_LEVELS, DEFAULT_TOL, validateTol } from '../variance-model.js';   /* v6.88: م4 */
 import { suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, changeOrderRow, riskImportRow, DECISION_OK, DECISION_TERMINAL } from '../ruya-model.js';   /* المرحلة 2 */
 
@@ -359,10 +360,11 @@ export class LocalAdapter extends DataAdapter {
     return this._captureCore(scopeType, scopeId, name, note);
   }
   /* v6.89 (م5): مرآة wb_snap_capture_core — بلا فحص قدرة (يستدعيها الالتقاط اليدوي بعد الفحص، والأحداث المحلية) */
-  async _captureCore(scopeType, scopeId, name, note = null, { kind = 'manual', trigger_ref = null, requested_at = null } = {}) {
+  /* v6.90 (م6): src = حالة البناء (النسخة القديمة للترحيل)، taken_at = وقت الالتقاط، fin = live | history (مرآة wb_snap_commit_tmp) */
+  async _captureCore(scopeType, scopeId, name, note = null, { kind = 'manual', trigger_ref = null, requested_at = null, src = null, taken_at: at = null, fin: finFrom = 'live' } = {}) {
     const s = readStore();
-    const council = this._snapCouncil(s, scopeType, scopeId);
-    const members = buildMembers(s, scopeType, scopeId, { defaultCouncil: 'council_manzuma' });
+    const council = src ? String(scopeId) : this._snapCouncil(s, scopeType, scopeId);
+    const members = buildMembers(src || s, scopeType, scopeId, { defaultCouncil: 'council_manzuma' });
     if (!members) throw Object.assign(new Error('النطاق غير موجود'), { code: '22023' });
     const blobs = (s.snap_blobs ||= {});
     let newBlobs = 0, bytes = 0;
@@ -373,14 +375,15 @@ export class LocalAdapter extends DataAdapter {
     }
     const content_hash = await rootHash(members);
     const sid = String(scopeId);
-    const prev = (s.snaps || []).filter(x => x.scope_type === scopeType && x.scope_id === sid).at(-1) || null;
+    const taken_at = at || new Date().toISOString();
+    const prev = (s.snaps || []).filter(x => x.scope_type === scopeType && x.scope_id === sid && x.taken_at <= taken_at)
+      .sort((a, b) => (a.taken_at < b.taken_at ? -1 : a.taken_at > b.taken_at ? 1 : 0)).at(-1) || null;
     const id = 'snap_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-    const taken_at = new Date().toISOString();
     const orgOf = (cid) => (s.councils || []).find(c => String(c.id) === String(cid))?.org_id ?? null;
     const head = { id, batch_id: id, parent_snap: null, scope_type: scopeType, scope_id: sid,
       org_id: scopeType === 'org' ? sid : (council ? orgOf(council) : null), council_id: council, kind, trigger_ref,
       name: String(name).trim().slice(0, 200), note: String(note ?? '').trim() || null, taken_at, taken_by: 'local', requested_at,
-      schema_ver: 1, row_count: members.length, bytes, rollup: rollup(members, riyadhToday()), fin_included: false, fin_as_of: null,
+      schema_ver: 1, row_count: members.length, bytes, rollup: rollup(members, at ? riyadhDay(at) : riyadhToday()), fin_included: false, fin_as_of: null,
       content_hash, prev_hash: prev?.content_hash ?? null, retain_until: null, hidden_at: null };
     (s.snaps ||= []).push(head);
     const sm = (s.snap_members ||= []);
@@ -389,7 +392,7 @@ export class LocalAdapter extends DataAdapter {
       sm.push({ snap_id: id, entity: m.entity, row_id: m.row_id, row_hash: m.row_hash, parent_id: par, path: m.path,
         council_id: m.council_id, ...extracted(m.data) });
     }
-    const fin = await this._sealFin(s, id, members);
+    const fin = finFrom === 'history' ? await this._sealFinHist(s, id, members, taken_at, true) : await this._sealFin(s, id, members);
     writeStore(s);
     return { id, taken_at, scope_type: scopeType, scope_id: sid, content_hash, prev_hash: head.prev_hash, row_count: members.length,
       new_blobs: newBlobs, unchanged: head.prev_hash === content_hash, rollup: head.rollup,
@@ -416,6 +419,80 @@ export class LocalAdapter extends DataAdapter {
       as_of_min: ts[0] ?? null, as_of_max: ts.at(-1) ?? null, sealed_at: new Date().toISOString() };
     (s.snap_fin_seal ||= []).push(seal);
     return seal;
+  }
+  /* v6.90 (م6): مرآة wb_snap_seal_fin_hist — من سجل المالية حتى وقت اللقطة؛ بلا ختم فارغ إلا إن سُمح */
+  async _sealFinHist(s, snapId, members, takenAt, allowEmpty = true) {
+    if ((s.snap_fin_seal || []).some(z => z.snap_id === snapId)) return null;
+    const council = new Map(members.filter(m => m.entity === 'item').map(m => [String(m.row_id), m.council_id ?? null]));
+    const got = finFromHistory(s.fin_history || [], council.keys(), takenAt);
+    if (!got.length && !allowEmpty) return { n: 0, skipped: true };
+    const rows = [];
+    for (const g of got) rows.push({ snap_id: snapId, item_id: g.item_id, council_id: council.get(g.item_id), as_of: g.as_of, row_hash: await rowHash(g.data), data: g.data });
+    (s.snap_fin ||= []).push(...rows);
+    const ts = rows.map(r => r.as_of).filter(Boolean).sort();
+    const seal = { snap_id: snapId, fin_hash: await sha256Hex(rows.map(r => `${r.item_id}:${r.row_hash}`).join('\n')), n: rows.length,
+      as_of_min: ts[0] ?? null, as_of_max: ts.at(-1) ?? null, sealed_at: new Date().toISOString() };
+    (s.snap_fin_seal ||= []).push(seal);
+    return seal;
+  }
+  /* v6.90 (م6): ترحيل wb_baselines القديم (مرآة wb_snap_import_legacy) — للمالك؛ التكرار آمن */
+  async importLegacyBaselines() {
+    if (!this._blApprover()) throw Object.assign(new Error('الترحيل للمالك وحده'), { code: '42501' });
+    const s0 = readStore();
+    const def = (s0.councils || []).some(c => c.id === 'council_manzuma') ? 'council_manzuma' : (s0.councils || [])[0]?.id ?? 'council_manzuma';
+    const legacy = [...(s0.baselines || [])].sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)) || String(a.id).localeCompare(String(b.id)));
+    const res = { legacy: legacy.length, imported: 0, skipped: 0, empty: 0, fin_rows: 0 };
+    for (const b of legacy) {
+      const data = b.snapshot_data;
+      if (!data || typeof data !== 'object') { res.empty++; continue; }
+      for (const cid of legacyCouncils(data, def)) {
+        const done = (readStore().snaps || []).some(x => x.kind === 'migrated' && x.trigger_ref?.legacy_id === String(b.id) && x.scope_id === cid);
+        if (done) { res.skipped++; continue; }
+        const live = (readStore().councils || []).find(c => String(c.id) === cid) || null;
+        const src = legacyState(data, cid, live);
+        const members = buildMembers(src, 'council', cid, { defaultCouncil: def });
+        if (!members || !members.some(m => m.entity !== 'council')) { res.empty++; continue; }
+        const r = await this._captureCore('council', cid, `مُرحَّلة: ${String(b.name || '').trim() || b.id}`.slice(0, 200), String(b.description || '').trim().slice(0, 2000) || null,
+          { kind: 'migrated', trigger_ref: { legacy_id: String(b.id), legacy_name: String(b.name || '').slice(0, 200) }, src, taken_at: b.created_at || new Date().toISOString(), fin: 'history' });
+        res.imported++;
+        res.fin_rows += r.fin_rows || 0;
+      }
+    }
+    return res;
+  }
+  /* v6.90 (م6): استكمال المالية من السجل للقطات بلا ختم (مرآة wb_snap_backfill_fin) */
+  async backfillSnapFin() {
+    if (!this._blApprover()) throw Object.assign(new Error('استكمال المالية للمالك وحده'), { code: '42501' });
+    const s = readStore();
+    const res = { snaps: 0, fin_rows: 0 };
+    for (const head of [...(s.snaps || [])].sort((a, b) => String(a.taken_at).localeCompare(String(b.taken_at)))) {
+      if ((s.snap_fin_seal || []).some(z => z.snap_id === head.id)) continue;
+      const members = (s.snap_members || []).filter(m => m.snap_id === head.id);
+      const z = await this._sealFinHist(s, head.id, members, head.taken_at, false);
+      if (z && z.n > 0) { res.snaps++; res.fin_rows += z.n; }
+    }
+    writeStore(s);
+    return res;
+  }
+  /* v6.90 (م6): الالتقاط المؤجّل من الطابور (مرآة wb_snap_capture_queued): بالحالة وقت التنفيذ، والمفتاح يمنع التكرار */
+  async captureSnapshotQueued(scopeType, scopeId, name, note = null, requestedAt = null, clientRef = '') {
+    const ref = String(clientRef || '').trim();
+    if (!/^[A-Za-z0-9_-]{6,64}$/.test(ref)) throw Object.assign(new Error('مفتاح الطلب غير صالح'), { code: '22023' });
+    const t = Date.parse(requestedAt);
+    if (!Number.isFinite(t) || t > Date.now() + 5 * 60000 || t < Date.now() - 30 * 86400000)
+      throw Object.assign(new Error('وقت الطلب خارج المدى المقبول (30 يوماً)'), { code: '22023' });
+    const old = (readStore().snaps || []).find(x => x.trigger_ref?.client_ref === ref);
+    if (old) return { id: old.id, taken_at: old.taken_at, scope_type: old.scope_type, scope_id: old.scope_id, content_hash: old.content_hash,
+      prev_hash: old.prev_hash, row_count: old.row_count, rollup: old.rollup, replayed: true };
+    const bad = validateCapture({ scope_type: scopeType, scope_id: scopeId, name, note });
+    if (bad) throw Object.assign(new Error(bad), { code: '22023' });
+    const s = readStore();
+    const acc = localAccess();
+    const council = this._snapCouncil(s, scopeType, scopeId);
+    if (acc && acc.role !== 'owner' && (scopeType === 'org' || !this.localCanWriteCouncil(council)))
+      throw Object.assign(new Error('لا صلاحية لالتقاط لقطة لهذا النطاق'), { code: '42501' });
+    const r = await this._captureCore(scopeType, scopeId, name, note, { trigger_ref: { client_ref: ref, queued: true }, requested_at: new Date(t).toISOString() });
+    return { ...r, requested_at: new Date(t).toISOString(), replayed: false };
   }
   _snapHeadReadable(s, snapId) {
     const head = (s.snaps || []).find(x => x.id === snapId);

@@ -20,6 +20,8 @@ export const SNAP_CADENCE_LABEL = { weekly: 'أسبوعية', monthly: 'شهري
 export function snapCause(snap) {
   const r = snap?.trigger_ref || null;
   if (!r) return null;
+  if (r.legacy_id) return `من خط أساس قديم${r.legacy_name ? ` «${r.legacy_name}»` : ''}`;   /* v6.90 (م6) */
+  if (r.queued) return 'طُلبت دون اتصال';
   if (r.event && SNAP_EVENT_LABEL[r.event]) return SNAP_EVENT_LABEL[r.event];
   if (r.cadence && SNAP_CADENCE_LABEL[r.cadence]) return `${SNAP_CADENCE_LABEL[r.cadence]}${r.period ? ` ${r.period}` : ''}`;
   return null;
@@ -393,3 +395,73 @@ export function baselineBySnap(list) {
 /* التسلسل التالي (BL0 أولاً) */
 export const nextSeq = (list, t, id) => (list || []).filter(b => b.scope_type === t && String(b.scope_id) === String(id))
   .reduce((m, b) => Math.max(m, b.seq + 1), 0);
+
+/* ─── v6.90 (م6): ترحيل wb_baselines القديم — مرآة wb_snap_legacy_fill وwb_snap_seal_fin_hist ───
+   النسخة القديمة حالة كاملة (store.full) لكل المجالس؛ تُرحَّل لقطةً «مُرحَّلة» لكل مجلس فيها. */
+const arrOf = (v) => (Array.isArray(v) ? v : []);
+/* المجالس في النسخة: الحية منها، ومجالس خطوطها (الخط بلا مجلس ← الافتراضي) */
+export function legacyCouncils(data, defaultCouncil) {
+  const d = data && typeof data === 'object' ? data : {};
+  const ids = new Set();
+  for (const c of arrOf(d.councils)) if (c?.id != null && !c.deleted_at) ids.add(String(c.id));
+  for (const k of arrOf(d.concepts)) { const c = k?.council_id ?? defaultCouncil; if (c != null && c !== '') ids.add(String(c)); }
+  return [...ids].sort(ord);
+}
+/* حالة صالحة لـ buildMembers(state, 'council', id): جذر المجلس من النسخة وإلا الحي وإلا {id}، والمراحل القديمة (project_id) ← item_id */
+export function legacyState(data, councilId, liveCouncil = null) {
+  const d = data && typeof data === 'object' ? data : {};
+  const id = String(councilId);
+  const own = arrOf(d.councils).find(c => String(c?.id) === id);
+  const root = { ...(own || liveCouncil || { id }), id: (own || liveCouncil)?.id ?? id };
+  delete root.deleted_at;
+  return { ...d, councils: [root],
+    project_phases: arrOf(d.project_phases).filter(Boolean).map(ph => (ph.item_id == null && ph.project_id != null ? { ...ph, item_id: ph.project_id } : ph)) };
+}
+/* رقم من حمولة «رؤية» المحفوظة (مرآة wb_snap_num): العدد يبقى، والنص الرقمي يُحوَّل، وغيره null */
+export function finNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  if (typeof v === 'string' && /^-?\d+(\.\d+)?$/.test(v.trim())) return Number(v.trim());
+  return null;
+}
+/* ختم من السجل: لكل عمل آخر صف حتى وقت اللقطة، بالريال وحده؛ الحقول كما في الختم الحي مع source=history */
+export function finFromHistory(history, itemIds, takenAt) {
+  const t = Date.parse(takenAt);
+  const want = new Set([...(itemIds || [])].map(String));
+  const best = new Map();
+  for (const h of history || []) {
+    const id = String(h?.item_id ?? '');
+    if (!want.has(id) || !(Date.parse(h.as_of) <= t)) continue;
+    const cur = best.get(id);
+    if (!cur || Date.parse(h.as_of) > Date.parse(cur.as_of)) best.set(id, h);
+  }
+  const out = [];
+  for (const [id, h] of best) {
+    const p = h.payload || {};
+    if ((p.currency ?? 'SAR') !== 'SAR') continue;
+    out.push({ item_id: id, as_of: h.as_of, data: { item_id: id, ruya_project_id: h.ruya_project_id ?? p.project_id ?? null, currency: 'SAR',
+      contract_value: finNum(p.contract_value), effective_contract_value: finNum(p.effective_contract_value), bac: finNum(p.bac),
+      counted_expenses: finNum(p.counted_expenses), pv: finNum(p.pv), ev: finNum(p.ev), cpi: finNum(p.cpi), eac: finNum(p.eac),
+      data_quality_flags: Array.isArray(p.data_quality_flags) ? [...p.data_quality_flags] : [], as_of: h.as_of,
+      computed_at: p.computed_at ?? h.as_of, source: 'history' } });
+  }
+  return out.sort((a, b) => ord(a.item_id, b.item_id));
+}
+
+/* ─── v6.90 (م6): غلاف diffFromBaseline — صفوف diffMembers بالشكل القديم { table, kind, id, baseline, current } ───
+   الجدول من الكيان (والعمل من entity_type)، والنوع: مضاف ← add، محذوف ← remove، متغيّر/منقول ← modify (صف واحد لكل عنصر). */
+const ENTITY_TABLE = { org: 'orgs', council: 'councils', portfolio: 'portfolios', concept: 'concepts', phase: 'project_phases' };
+const ITEM_TYPE_TABLE = { 'منتج': 'products', 'مبادرة': 'initiatives', 'مشروع': 'projects' };
+const LEGACY_KIND = { added: 'add', removed: 'remove', changed: 'modify', moved: 'modify' };
+export function toLegacyChanges(rows = []) {
+  const out = new Map();
+  for (const r of rows) {
+    const row = r.b?.data ?? r.a?.data ?? {};
+    const table = r.entity === 'item' ? (ITEM_TYPE_TABLE[row.entity_type] || 'projects') : (ENTITY_TABLE[r.entity] || r.entity);
+    const key = `${table}:${r.row_id}`;
+    const cur = out.get(key);
+    if (cur) { cur.fields.push(...(r.fields || [])); continue; }
+    out.set(key, { table, kind: LEGACY_KIND[r.kind] || 'modify', id: String(r.row_id), baseline: r.a?.data ?? null, current: r.b?.data ?? null,
+      fields: [...(r.fields || [])], source: 'snap' });
+  }
+  return [...out.values()];
+}
