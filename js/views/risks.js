@@ -158,16 +158,19 @@ export function renderRisks(root, store, router, params = {}) {
       undoLabel: `${treat ? 'عولجت' : 'حُوّلت'} ${rs.length} من المخاطر`,
       apply: async () => {
         const undo = [];
-        for (const r of rs) {
-          const { task, created } = await convertRisk(store, r);
-          if (created) undo.push(() => store.taskRemove(task.id));
-          if (treat && !task.done) {
-            await store.taskUpdate(task.id, { done: true, done_at: new Date().toISOString() });
-            if (!created) undo.push(() => store.taskUpdate(task.id, { done: false, done_at: null }));
+        const revert = async () => { for (const u of undo.reverse()) await u(); };
+        try {
+          for (const r of rs) {
+            const { task, created } = await convertRisk(store, r);
+            if (created) undo.push(() => store.taskRemove(task.id));
+            if (treat && !task.done) {
+              await store.taskUpdate(task.id, { done: true, done_at: new Date().toISOString() });
+              if (!created) undo.push(() => store.taskUpdate(task.id, { done: false, done_at: null }));
+            }
           }
-        }
+        } catch (e) { await revert().catch(() => {}); throw e; } /* فشل جزئي: لا يبقى نصف تطبيق بلا تراجع */
         ui.bulk = false; ui.sel.clear();
-        return async () => { for (const u of undo.reverse()) await u(); };
+        return revert;
       },
       after: refresh });
   };
