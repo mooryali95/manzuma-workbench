@@ -32,6 +32,8 @@ jobs:
         run: node scripts/lint.mjs
       - name: سجل الترحيلات (لا حذف ولا تسمية ولا تعديل لمطبَّق)
         run: node scripts/check-migrations.mjs
+      - name: لا تعريف SQL مكرر غير مقصود (DI-1، إلزامي)
+        run: node scripts/check-sql-defs.mjs
       - name: تطابق النسخ التوأم (js ↔ _shared)
         run: node scripts/check-shared-parity.mjs
       - name: sw.js محدَّث
