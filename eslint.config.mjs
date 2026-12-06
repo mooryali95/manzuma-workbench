@@ -17,4 +17,19 @@ export default [
       'no-empty': ['error', { allowEmptyCatch: true }], 'no-useless-escape': 'error',
     },
   },
+  /* X7: الواجهات والمكوّنات تمر عبر js/prefs.js لا التخزين مباشرة.
+     مستثنى: today.js (قسم لوحة المؤشرات للمسار M؛ يُنقل بعد دمجه). prefs.js و dash-model.js خارج النطاق أصلاً. */
+  {
+    files: ['js/views/**/*.js', 'js/components/**/*.js'],
+    ignores: ['js/views/today.js'],
+    rules: {
+      'no-restricted-globals': ['error',
+        { name: 'localStorage', message: 'استعمل js/prefs.js (prefs)' },
+        { name: 'sessionStorage', message: 'استعمل js/prefs.js (sessionPrefs)' }],
+      'no-restricted-properties': ['error',
+        ...['window', 'globalThis', 'self'].flatMap(object => [
+          { object, property: 'localStorage', message: 'استعمل js/prefs.js (prefs)' },
+          { object, property: 'sessionStorage', message: 'استعمل js/prefs.js (sessionPrefs)' }])],
+    },
+  },
 ];

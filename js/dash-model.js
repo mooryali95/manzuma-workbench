@@ -12,6 +12,8 @@ import { matchItem, rawMatcher, serializeFilters } from './filters.js';
 import { buildOrbit } from './orbit-model.js';
 import { riskRegister } from './exec-model.js';
 import { riyadhToday } from './dates.js';
+import { isRedOpen, needsMitigation } from './finance-model.js';
+import { WEEK_MS, countWas, wasRed, wasNomit, wasDecisionPending, dashTrend } from './trend-model.js';   /* X3 */
 
 const SCOPE = ['o', 'c', 'pf', 'b', 'e'];
 export const DASH_OPEN_KEY = 'mi_dash_open';
@@ -61,7 +63,29 @@ export function dashTiles(store, f, { today = riyadhToday(), now = Date.now() } 
     tiles.push({ key: 'red', n: R.counts.red, label: 'مخاطر حمراء مفتوحة', tone: 'bad', href: href('risks', sc, { rf: 'red' }) });
     tiles.push({ key: 'nomit', n: R.counts.nomit, label: 'حمراء بلا معالجة', tone: 'bad', href: href('risks', sc, { rf: 'nomit' }) });
   }
+  const prev = prevCounts(store, sc, tiles, now, today);
+  for (const t of tiles) t.trend = dashTrend(t.key, t.n, prev[t.key] ?? null);
   return tiles;
+}
+
+/* X3: القيمة قبل أسبوع لكل خانة يمكن اشتقاقها بأمانة من صفوف المخزن (trend-model.js)؛ غيرها null فلا سهم.
+   حارس: إن لم يطابق عدُّ «الآن» من الصفوف نفسها رقمَ الخانة فالعالمان مختلفان ← null */
+function prevCounts(store, sc, tiles, now, today) {
+  const w = now - WEEK_MS;
+  const out = {};
+  const n = (k) => tiles.find(t => t.key === k)?.n;
+  const items = itemsInScope(store, sc, today).map(x => x.raw).filter(Boolean);
+  const pendNow = items.filter(r => String(r.orbit_decision || '').trim()).length;
+  out.decisions = pendNow === n('decisions') ? countWas(items, wasDecisionPending, w) : null;
+  if (n('red') !== undefined) {
+    const ids = new Set(items.map(r => String(r.id)));
+    const live = riskRegister(store, sc, { today }).rows.map(x => x.raw);
+    const gone = (store.full.risks || []).filter(r => r?.deleted_at && ids.has(String(r.item_id)));
+    const rows = live.concat(gone);
+    out.red = live.filter(isRedOpen).length === n('red') ? countWas(rows, wasRed, w) : null;
+    out.nomit = live.filter(needsMitigation).length === n('nomit') ? countWas(rows, wasNomit, w) : null;
+  }
+  return out;
 }
 
 /* وصف النطاق بأسماء عناصره، أو «كل المحافظ» */

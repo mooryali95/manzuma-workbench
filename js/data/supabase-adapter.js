@@ -752,6 +752,12 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return data || [];
   }
+  /* v6.82 (K): سجل عنصر واحد بمرشّح في الخادم (wb_audit_for_row — المالك فقط). الخطأ يُمرَّر برمزه ليرجع النموذج إلى المسح قبل الترحيل */
+  async listAuditForRow(query) {
+    const { data, error } = await this.client.rpc('wb_audit_for_row', query);
+    if (error) throw error;
+    return data || [];
+  }
   async listPlanEdits(planId, limit = 8) {
     const { data, error } = await this.client.from('wb_audit_log').select('actor, summary_ar, created_at')
       .eq('entity_type', 'plan').eq('entity_id', String(planId)).order('created_at', { ascending: false }).limit(limit);

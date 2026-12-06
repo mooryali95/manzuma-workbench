@@ -72,6 +72,7 @@ import { setHubAccess } from './components/hub-tabs.js';
 import { mark as perfMark, summary as perfSummary, progressText } from './perf.js';   /* v6.74 */
 import { renderLazy, nextToken } from './lazy-view.js';   /* v6.74 */
 import { mountPlanBell } from './components/plan-bell.js';
+import { prefs } from './prefs.js';
 
 let store = null;
 let router = null;
@@ -291,7 +292,7 @@ class Router {
 }
 
 /* v6.41: آخر تبويب في مساحة المحفظة (قد يُمنع التخزين في وضع التصفح الخاص) */
-function lastHub() { try { return localStorage.getItem('wb_last_hub') || ''; } catch { return ''; } }
+function lastHub() { return prefs.get('wb_last_hub') || ''; }
 
 /* ─── Header (global app header outside the view) ───────────────── */
 /* v6.57: تلميحات «المزيد» تتبع وضع التسطيح؛ تُحدَّث نصوصها في مكانها

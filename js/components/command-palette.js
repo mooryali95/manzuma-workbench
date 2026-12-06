@@ -12,6 +12,7 @@ import { SHORTCUTS, shortcutTarget, councilTarget } from '../nav-model.js';
 import { loadViews } from '../saved-views-model.js';
 import { openView } from './filter-panel.js';
 import { buildAdminIndex, rankAdmin, parseAdminQuery, childrenText, ADMIN_WORD, OPEN_CENTER } from '../palette-admin-model.js';
+import { prefs, strings } from '../prefs.js';
 
 const RECENT_KEY = 'manzuma.recent';
 let access = null;
@@ -25,13 +26,11 @@ export function rememberVisit(view, params = {}) {
     : view === 'portfolio' && params.pf && params.pf !== 'uncat' ? 'portfolio:' + params.pf
     : view === 'brands' && params.b ? 'brand:' + params.b : '';
   if (!ref) return;
-  try {
-    const list = JSON.parse(localStorage.getItem(RECENT_KEY) || '[]').filter(x => x !== ref);
-    localStorage.setItem(RECENT_KEY, JSON.stringify([ref, ...list].slice(0, 8)));
-  } catch { /* التخزين المحلي اختياري */ }
+  const list = prefs.getJSON(RECENT_KEY, [], strings).filter(x => x !== ref);
+  prefs.setJSON(RECENT_KEY, [ref, ...list].slice(0, 8));   /* التخزين المحلي اختياري */
 }
 function recentRefs() {
-  try { return JSON.parse(localStorage.getItem(RECENT_KEY) || '[]'); } catch { return []; }
+  return prefs.getJSON(RECENT_KEY, [], strings);
 }
 
 const KIND = {

@@ -382,6 +382,49 @@ async function sh(page) {
     await page.evaluate(() => { const s = window.__manzuma.store; s.auth = s.__auth0; delete s.__auth0; delete s.adapter.listServerAudit; });
   }
 
+  /* v6.82 (K): wb_audit_for_row — مرشّح في الخادم بالمفتاح (p_before)، «المزيد» قابل للإعادة بعد الخطأ، والرجوع إلى المسح قبل الترحيل */
+  {
+    const iid = 'w3';
+    await page.evaluate((iid) => {
+      const a = window.__manzuma.store.adapter;
+      a.__rowCalls = []; a.__failNext = false;
+      const all = Array.from({ length: 30 }, (_, i) => ({ id: 500 - i, at: new Date(Date.UTC(2026, 11, 1, 10, 0, 59 - i)).toISOString(), actor: null, actor_email: 'pm@x.y',
+        table_name: 'wb_items', row_id: iid, action: 'UPDATE', old_row: { orbit_stage: 'plan' }, new_row: { orbit_stage: 'build' } }));
+      a.listAuditForRow = async (q) => {
+        a.__rowCalls.push(q);
+        if (a.__failNext) { a.__failNext = false; throw Object.assign(new Error('timeout'), { code: '57014' }); }
+        return all.filter(r => r.row_id === q.p_row_id && (q.p_before == null || r.at < q.p_before || (r.at === q.p_before && r.id < q.p_before_id))).slice(0, q.p_limit);
+      };
+      a.listServerAudit = async () => { throw new Error('لا يُستدعى المسح مع وجود الدالة'); };
+    }, iid);
+    await gotoHash(page, '#item?id=' + encodeURIComponent(iid) + '&tab=overview');
+    await gotoHash(page, '#item?id=' + encodeURIComponent(iid) + '&tab=history');
+    await page.waitForSelector('.it-hist .aud-row');
+    check(await page.locator('.it-hist .aud-row').count() === 20, 'wb_audit_for_row: الصفحة الأولى 20');
+    await page.evaluate(() => { window.__manzuma.store.adapter.__failNext = true; });
+    await page.locator('.it-hist [data-hist-more]').click();
+    await page.waitForSelector('.it-hist-err');
+    check(await page.locator('.it-hist [data-hist-more]').isEnabled() && await page.locator('.it-hist .aud-row').count() === 20, 'بعد خطأ التحميل يبقى «المزيد» متاحاً بلا تكرار');
+    await page.locator('.it-hist [data-hist-more]').click();
+    await page.waitForFunction(() => document.querySelectorAll('.it-hist .aud-row').length === 30);
+    const rc = await page.evaluate(() => window.__manzuma.store.adapter.__rowCalls);
+    check(rc.length === 3 && rc.every(q => q.p_table === 'wb_items' && q.p_row_id === iid) && rc[0].p_before === null && rc[1].p_before && rc[2].p_before === rc[1].p_before,
+      'الصفحات بالمفتاح، والإعادة بالمؤشر نفسه', J(rc.map(q => q.p_before)));
+    check(!(await page.locator('.it-hist-err').count()) && await page.locator('.it-hist-more').isHidden(), 'نجاح الإعادة يزيل الخطأ ويخفي «المزيد» عند النهاية');
+
+    /* الدالة غير منشورة بعد (PGRST202) → رجوع صامت إلى المسح */
+    await page.evaluate((iid) => {
+      const a = window.__manzuma.store.adapter;
+      a.listAuditForRow = async () => { throw Object.assign(new Error('Could not find the function public.wb_audit_for_row'), { code: 'PGRST202' }); };
+      a.listServerAudit = async (q) => (q.p_offset ? [] : [{ id: 1, at: '2026-12-01T10:00:00Z', actor: null, actor_email: 'pm@x.y', table_name: 'wb_items', row_id: iid, action: 'INSERT', old_row: null, new_row: { name: 'x' }, total: 1 }]);
+    }, iid);
+    await gotoHash(page, '#item?id=' + encodeURIComponent(iid) + '&tab=overview');
+    await gotoHash(page, '#item?id=' + encodeURIComponent(iid) + '&tab=history');
+    await page.waitForSelector('.it-hist .aud-row');
+    check(await page.locator('.it-hist .aud-row').count() === 1 && !(await page.locator('.it-hist-err').count()), 'قبل الترحيل: الرجوع إلى المسح دون خطأ ظاهر');
+    await page.evaluate(() => { const a = window.__manzuma.store.adapter; delete a.listAuditForRow; delete a.listServerAudit; delete a.__rowCalls; delete a.__failNext; });
+  }
+
 }
 
 async function si(page) {

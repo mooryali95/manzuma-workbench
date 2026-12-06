@@ -29,12 +29,13 @@ import { linkIndex, searchLinks, recentLinks, rememberLink, openCounts } from '.
 import { duePatch, spanOf, addDays } from '../task-timeline-model.js';
 import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
+import { prefs } from '../prefs.js';
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
 const SRC_F = { ...SRC, decision: 'قرار' };   /* v6.24: فلتر المصدر يشمل تكليفات القرارات */
 const VKEY = 'tk_view';
 const ui = { bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false,
-  view: (() => { try { return localStorage.getItem(VKEY) === 'timeline' ? 'timeline' : 'list'; } catch { return 'list'; } })() };
+  view: prefs.get(VKEY) === 'timeline' ? 'timeline' : 'list' };
 const tkFilter = getFilter('tasks');   /* v6.14 */
 let lastQ = tkFilter.q;
 
@@ -484,7 +485,7 @@ function bind(root, store, router, params) {
 
   root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
     ui.view = b.dataset.view; ui.bulk = false; ui.sel.clear();
-    try { localStorage.setItem(VKEY, ui.view); } catch { /* محجوب: يبقى للجلسة */ }
+    prefs.set(VKEY, ui.view);   /* محجوب: يبقى للجلسة */
     refresh();
   }));
   root.querySelector('#tk-bulk')?.addEventListener('click', () => { ui.bulk = !ui.bulk; ui.sel.clear(); refresh(); });

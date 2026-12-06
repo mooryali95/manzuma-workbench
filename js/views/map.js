@@ -22,13 +22,14 @@ import { CLIENT_STATUS } from '../hierarchy-model.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday } from '../dates.js';
+import { prefs } from '../prefs.js';
 
 const LAST = 'wb_map_key';
 const ST = { late: 'متأخر', plan: 'بخطة', noplan: 'بلا خطة' };
 let q = '', upHref = '', keysBound = false;
 
-const remember = (k) => { try { localStorage.setItem(LAST, k); } catch {} };
-const recall = () => { try { return localStorage.getItem(LAST) || ''; } catch { return ''; } };
+const remember = (k) => { prefs.set(LAST, k); };
+const recall = () => prefs.get(LAST) || '';
 
 export function renderMap(root, store, router, params = {}) {
   const H = store.hierarchy;
