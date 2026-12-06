@@ -164,7 +164,7 @@
 .card-ent:active{ cursor:grabbing; }
 .card-ent svg{ width:11px; height:11px; flex-shrink:0; color:var(--gold-icon); }
 .card-ent .kind{
-  font-size:var(--fs-2xs); opacity:.7;
+  font-size:var(--fs-2xs); color:var(--gold-ink);   /* لا شفافية: تباين النص ≥4.5:1 */
   padding-right:4px; margin-right:4px;
   border-right:1px solid rgba(155,123,44,0.3);
 }
@@ -1296,3 +1296,7 @@ a.tools-item{ display:block; text-decoration:none; color:inherit; }
 /* v6.82 (N3): تبويب «السجل» في صفحة العمل */
 .it-hist .aud-note{ margin-bottom:10px; }
 .it-hist-more{ display:flex; justify-content:center; margin-top:8px; }
+/* إتاحة: أهداف اللمس في بطاقات التشكيل (⚙ و×) لا تقل عن 24×24 (WCAG 2.5.8) */
+.card-ind .ci-gear, .card-ind [data-remove], .card-ent [data-remove]{
+  display:inline-flex; align-items:center; justify-content:center; min-width:24px; min-height:24px;
+}

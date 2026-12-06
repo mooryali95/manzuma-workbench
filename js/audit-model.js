@@ -69,7 +69,7 @@ export const labeledDiff = (row, max = 8) => diffLines(row, max).map(([k, a, b])
 
 /* v6.82 (N3): سجل عنصر واحد. wb_audit_list لا يرشّح بالمعرّف، فنقرأ صفحات الجدول ونرشّح هنا
  * (المالك فقط، يُفرض في القاعدة). نتوقف عند تجميع «want» أو نهاية السجل أو حدّ المسح.
- * متابعة: مرشّح p_row_id في الخادم يغني عن المسح (ترحيل لاحق). */
+ * بديل احتياطي لما قبل ترحيل v6_82_audit_row_filter (انظر loadRowHistory). */
 export const ROW_HISTORY_PAGE = 20;
 export async function scanRowHistory(list, { table, rowId, offset = 0, want = ROW_HISTORY_PAGE, chunk = 200, maxChunks = 10 } = {}) {
   const rid = String(rowId ?? '');
@@ -89,6 +89,48 @@ export async function scanRowHistory(list, { table, rowId, offset = 0, want = RO
     if (rows.length < chunk && used === rows.length) return { rows: out, offset: off, done: true, total };
   }
   return { rows: out, offset: off, done: total != null && off >= total, total: total ?? 0 };
+}
+
+/* v6.82 (K): سجل العنصر عبر wb_audit_for_row (مرشّح في الخادم + صفحات بالمفتاح على (at, id)).
+ * قبل تطبيق الترحيل تعيد القاعدة 42883/PGRST202 فنرجع إلى المسح أعلاه ونبقى عليه للجلسة. */
+export const isMissingRpc = (e) => {
+  const c = String(e?.code || ''), m = String(e?.message || '');
+  if (c === '42883' || c === 'PGRST202') return true;
+  return /wb_audit_for_row/.test(m) && /(does not exist|could not find)/i.test(m);
+};
+export function rowHistoryQuery(table, rowId, cursor = null, size = ROW_HISTORY_PAGE) {
+  const rid = String(rowId ?? '');
+  if (!TABLE_LABEL[table] || !rid || rid.length > 200) return null;
+  const at = cursor && typeof cursor.at === 'string' && !Number.isNaN(Date.parse(cursor.at)) ? cursor.at : null;
+  const id = at && Number.isSafeInteger(Number(cursor.id)) ? Number(cursor.id) : null;
+  return { p_table: table, p_row_id: rid, p_before: at, p_limit: Math.min(Math.max(Number(size) || ROW_HISTORY_PAGE, 1), 200), p_before_id: id };
+}
+/* المؤشر التالي = آخر صف؛ صفحة أقصر من المطلوب تعني النهاية */
+export function nextRowCursor(rows = [], size = ROW_HISTORY_PAGE) {
+  const last = rows[rows.length - 1];
+  const done = rows.length < size || !last;
+  return { cursor: done ? null : { at: String(last.at), id: last.id }, done };
+}
+/* حالة الصفحات: { mode: 'rpc'|'scan', cursor, offset }. الحالة لا تتقدّم إلا بعد نجاح التحميل فيبقى «المزيد» قابلاً للإعادة */
+export async function loadRowHistory({ forRow, list } = {}, state = {}, { table, rowId, want = ROW_HISTORY_PAGE } = {}) {
+  let mode = state.mode || (typeof forRow === 'function' ? 'rpc' : 'scan');
+  if (mode === 'rpc') {
+    const q = rowHistoryQuery(table, rowId, state.cursor, want);
+    if (!q) return { rows: [], done: true, state: { ...state, mode } };
+    try {
+      const rows = (await forRow(q)) || [];
+      const { cursor, done } = nextRowCursor(rows, q.p_limit);
+      return { rows, done, state: { ...state, mode, cursor } };
+    } catch (e) {
+      if (!isMissingRpc(e) || typeof list !== 'function') throw e;
+      mode = 'scan';
+      /* الصفحة الأولى فقط تُعاد بالمسح؛ ما بعدها نادر (ترحيل أُزيل أثناء الجلسة) فنبدأ من الأول */
+      state = { mode, offset: 0 };
+    }
+  }
+  if (typeof list !== 'function') return { rows: [], done: true, state: { ...state, mode } };
+  const res = await scanRowHistory(list, { table, rowId, offset: state.offset || 0, want });
+  return { rows: res.rows, done: res.done, state: { ...state, mode: 'scan', offset: res.offset } };
 }
 
 /* v6.82 (X4): CSV لما يظهر بالضبط — صف لكل حقل متغيّر بقيم محجوبة كما في العرض. BOM لـ Excel العربي */

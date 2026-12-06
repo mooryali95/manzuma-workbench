@@ -47,7 +47,7 @@ jobs:
         with:
           node-version: 22
       - name: تثبيت المتصفح
-        run: npm install --no-save playwright@1.56.1 && npx playwright install --with-deps chromium
+        run: npm install --no-save playwright@1.56.1 axe-core@4.10.2 && npx playwright install --with-deps chromium
       - name: فحص الصفحات
         run: node tests/smoke/smoke.mjs
       - name: فحص النطاق طرفياً (end to end)
@@ -64,3 +64,5 @@ jobs:
         run: node tests/e2e/orgs.e2e.mjs
       - name: فحص الربط بـ«رؤية» (المرحلة 2، «رؤية» مزيّفة)
         run: node tests/e2e/ruya-link.e2e.mjs
+      - name: فحص الإتاحة (axe، WCAG A/AA) وعرض 390px
+        run: node tests/e2e/a11y.e2e.mjs

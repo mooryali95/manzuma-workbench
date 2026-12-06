@@ -243,6 +243,9 @@
   gap:18px;
   align-items:start;
 }
+/* عنصر الشبكة لا يضيق تحت عرض محتواه الأدنى افتراضياً (min-width:auto)، فكان رأس المفهوم يمدّ العمود
+   ويوسّع الصفحة ~29px على 390px؛ الحصر هنا والالتفاف في الرأس */
+.workbench > *{ min-width:0; }
 
 .pool{
   background:var(--paper);
@@ -318,6 +321,7 @@
   background:var(--softer);
   border-bottom:1px solid var(--line);
   display:flex; align-items:center; justify-content:space-between;
+  flex-wrap:wrap; gap:var(--s-1) var(--s-3);
 }
 .wb-concept-name{ font-size:var(--fs-lg); font-weight:700; }
 .wb-concept-body{

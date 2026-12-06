@@ -208,7 +208,7 @@ a.tk-path:hover{ color:var(--brand-green); text-decoration:underline; }
 .td-sh-link, .td-more{ font-size:var(--fs-sm); font-weight:500; color:var(--brand-green); text-decoration:none; }
 .td-sh-link:hover, .td-more:hover{ text-decoration:underline; }
 .td-more{ display:inline-block; margin-top:8px; }
-.td-clear{ font-size:var(--fs-md); color:var(--good); background:var(--good-bg); border-radius:var(--r-md); padding:12px 14px; margin:0; }
+.td-clear{ font-size:var(--fs-md); color:var(--good-ink); background:var(--good-bg); border-radius:var(--r-md); padding:12px 14px; margin:0; }
 
 .td-list{ list-style:none; margin:0; padding:0; background:var(--paper); border:1px solid var(--line); border-radius:var(--r-md); }
 .td-row{ display:flex; align-items:center; gap:12px; padding:11px 14px; border-bottom:1px solid var(--line); }
