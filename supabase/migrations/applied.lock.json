@@ -51,6 +51,7 @@
     "v6_81_pm_guard_set_null.sql": "49964d689b4712cbd9de8efc88ddccd76adf1ba304f30e00d72a713888b07267",
     "v6_80_caps_explain.sql": "0565c5caaefa50abc30c63d37cf29525d77d1796da0f0d4be329cf465bdc794b",
     "v6_82_audit_row_filter.sql": "633a73fd87679115755c9e714e5b107bf9d03481403026a0f135c874662b0091",
-    "v6_83_caps_switch.sql": "d5c3bdc1bdc32bd97c9f8c2ef4bd383b62cd53df23ef22534f59b8cf1a9d2651"
+    "v6_83_caps_switch.sql": "d5c3bdc1bdc32bd97c9f8c2ef4bd383b62cd53df23ef22534f59b8cf1a9d2651",
+    "v6_84_write_policies_helper.sql": "15a81d8190e25355beb79a76daf9645c0860e5dbd690c036cf3aaee9a003f23a"
   }
 }
