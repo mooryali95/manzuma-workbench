@@ -755,7 +755,7 @@ function toggleScopeSwitcher(force) {
     document.getElementById('app-title')?.setAttribute('aria-expanded', 'false');
   } });
 }
-/* v6.60: g p و/ للمبدّل، وCtrl/⌘+1..9 للمثبّتات. يُسجَّل مرة واحدة؛ في طور الالتقاط ليسبق «/» لوحة الأوامر */
+/* v6.60: g p للمبدّل (X1: «/» صار للوحة الأوامر)، c للإنشاء، وCtrl/⌘+1..9 للمثبّتات. يُسجَّل مرة واحدة؛ في طور الالتقاط ليسبق «/» لوحة الأوامر */
 function bindScopeKeys() {
   if (window._scopeKeysBound) return;
   window._scopeKeysBound = true;
@@ -776,9 +776,6 @@ function bindScopeKeys() {
       return;
     }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === '/' && !switcherOpen && shortcutAction('/', auth)) {
-      e.preventDefault(); e.stopPropagation(); gAt = 0; toggleScopeSwitcher(true); return;
-    }
     if (gAt && Date.now() - gAt < 1500) {
       gAt = 0;
       if ((e.code === 'KeyP' || e.key === 'p' || e.key === 'P') && shortcutAction('g p', auth)) {
@@ -786,9 +783,24 @@ function bindScopeKeys() {
       }
       return;
     }
+    /* X1: «c» إنشاء سريع للمحررين، والأب من النطاق الحالي */
+    if ((e.key === 'c' || e.key === 'C' || e.code === 'KeyC') && !e.shiftKey && !switcherOpen && shortcutAction('c', auth)) {
+      e.preventDefault(); e.stopPropagation(); quickCreateHere(); return;
+    }
     if (e.key === 'g' || e.key === 'G' || e.code === 'KeyG') gAt = Date.now();
   }, true);
 }
+
+/* X1: إنشاء سريع والأب من النطاق: عنصر مفتوح ← هو، وإلا المحفظة في النطاق */
+function quickCreateHere() {
+  if (!store || (auth && !auth.canWrite)) return;
+  const [view, qs = ''] = (location.hash.slice(1) || '').split('?');
+  const q = new URLSearchParams(qs);
+  const itemId = view === 'item' ? q.get('id') : '';
+  const parentId = itemId || currentScope().pfId || '';
+  openQuickCreate(store, router, parentId ? { parentId } : {});
+}
+window.addEventListener('manzuma:quick-create', () => quickCreateHere());
 
 /* v6.7: شاشة خطأ إقلاع واضحة مع إعادة المحاولة */
 function showFatal(appRoot, title, desc) {
