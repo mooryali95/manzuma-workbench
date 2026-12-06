@@ -322,8 +322,8 @@ a.sx-row:hover{ background:#FBF8EF; }
 .rm-gl{ position:absolute; top:0; bottom:0; border-inline-start:1px solid var(--line); }
 .rm-gl.y0{ border-inline-start:1px solid var(--line-vstrong); }
 .rm-tog{ width:24px; height:24px; min-width:24px; flex:none; display:inline-flex; align-items:center; justify-content:center; border:0; background:none; cursor:pointer; color:var(--ink-3); font-size:12px; padding:0; border-radius:var(--r-xs); position:relative; }
-/* المؤشر مرسوم بحدّين بلون النص بدل رمز يونيكود؛ مقلوب للطيّ (RTL: يشير إلى البداية) */
-.rm-chev{ width:6px; height:6px; border-inline-end:1.75px solid currentColor; border-block-end:1.75px solid currentColor; transform:translateY(-1px) rotate(45deg); transition:transform .15s; }
+/* المؤشر مرسوم بحدّين فيزيائيين (التدوير لا يتبع الاتجاه): مفتوح يشير لأسفل، مطويّ يشير لليسار كالرمز الأصلي */
+.rm-chev{ width:6px; height:6px; border-right:1.75px solid currentColor; border-bottom:1.75px solid currentColor; transform:translateY(-1px) rotate(45deg); transition:transform .15s; }
 .rm-tog[aria-expanded="false"] .rm-chev{ transform:rotate(135deg); }
 @media (pointer:coarse){ .rm-tog::after{ content:""; position:absolute; inset:-10px; } }
 .rm-tog:hover{ background:var(--soft); color:var(--ink-1); }
