@@ -190,8 +190,13 @@
 }
 
 /* ─── v6.80: مركز الصلاحيات (الظل) ─── */
-.pc-shadow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 12px;
+.pc-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; padding: 10px 12px;
   border: 1px solid var(--warn); border-radius: var(--r-md, 10px); background: var(--warn-bg); color: var(--warn-ink); font-size: 13px; line-height: 1.7; }
+.pc-state > span { flex: 1 1 220px; min-width: 0; }
+.pc-state.pc-on { border-color: var(--good); background: var(--good-bg); color: var(--good); }   /* v6.83: المركز مفعّل */
+.pc-switch-intro p { margin: 0 0 8px; line-height: 1.7; overflow-wrap: anywhere; }
+.pc-switch-intro .pc-ok { color: var(--good); }
+.pc-switch-intro .pc-warn { color: var(--warn-ink); }
 .pc-shadow-mini { margin: 0 0 8px; font-size: 12px; color: var(--warn-ink); }
 .pc-sub { margin-bottom: 10px; }
 .pc-sub a { text-decoration: none; }

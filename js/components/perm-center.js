@@ -7,12 +7,16 @@
  *   • محرر المنحة: النطاق والدور أو القدرة والأثر والانتهاء والسبب (مطلوب) ← معاينة wb_grants_preview (confirmDiff)
  *     ← wb_grant_set ← «تراجع» (offerUndo). منح الصلاحيات وإدارة البيانات للمالك وحده ولا تُعرضان.
  *   • «سجل الصلاحيات» من wb_grant_log.
- * المنح لا تتحكم في الوصول بعد؛ الأدوار الحالية (نافذة «المستخدمون») ما زالت الحَكَم.
+ * v6.83 (المرحلة 2): شريط الحالة ومفتاح المالك «تفعيل مركز الصلاحيات» (wb_caps_set_enforce):
+ *   شرط التكافؤ (scripts/check-caps-parity.sql فارغة) ← معاينة فروق wb_caps_switch_preview ← سبب مطلوب
+ *   ← confirmDiff ← التطبيق ← «تراجع». المفتاح مطفأ: الأدوار الحالية هي الحَكَم والمنح ظل؛ مشغّل: المنح هي الحَكَم.
+ *   المالك مسموح دائماً في الحالتين.
  * لا مبالغ هنا: المالية تظهر اسمَ قدرة فقط.
  */
 
 import { CAPS, ROLE_CAPS, CAP_LABEL, ROLE_LABEL, SCOPE_LABEL, OP_LABEL, DECISION_LABEL, GRANTABLE_ROLES, SINGLE_CAPS,
-  cellState, explainRows, validateChange, groupPreview, inverseChange, matrixColumns, worldFrom, logRows } from '../caps-model.js';
+  cellState, explainRows, validateChange, groupPreview, inverseChange, matrixColumns, worldFrom, logRows,
+  switchOn, switchBanner, switchSummary } from '../caps-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { dualDate, isoDate } from '../dates.js';
 import { openInfoSheet, closeObjectSheet } from './object-sheet.js';
@@ -23,6 +27,8 @@ import { toastError, toastSuccess } from './toast.js';
 import { adminHref } from '../admin-tabs-model.js';
 
 export const SHADOW_NOTE = 'وضع الظل: هذه المنح لا تتحكم في الوصول بعد؛ الصلاحيات الفعلية ما زالت من الأدوار الحالية';
+export const LIVE_NOTE = 'المركز مفعّل: هذه المنح تتحكم في الوصول فعلاً';
+export const PARITY_REQ = 'الشرط: نتيجة scripts/check-caps-parity.sql فارغة في الإنتاج (تكافؤ تام بين المنح والأدوار الحالية)، ومعاينة الفروق أدناه مفهومة.';
 const KIND = {
   owner:     { sym: '★', label: 'مالك' },
   explicit:  { sym: '✔', label: 'صريحة' },
@@ -41,20 +47,76 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
   const sub = params.sub === 'log' ? 'log' : 'matrix';
   const full = store.full || store.state || {};
   const councilId = sid(params.c || params.council || '');
-  const st = { users: [], grants: [], log: [], q: '', logUser: '' };
+  const st = { users: [], grants: [], log: [], q: '', logUser: '', enforce: null };
+  try { st.enforce = typeof ad.getCapsEnforce === 'function' ? await ad.getCapsEnforce() : null; } catch { st.enforce = null; }
+  const NOTE = () => switchOn(st.enforce) ? LIVE_NOTE : SHADOW_NOTE;
 
   body.innerHTML = `
-    <div class="pc-shadow" role="note" data-pc="shadow"><b>⚠</b> ${esc(SHADOW_NOTE)}
-      ${auth ? '<button type="button" class="btn sm ghost" data-pc="legacy">إدارة الأدوار الحالية…</button>' : ''}</div>
+    <div class="pc-state" role="status" data-pc="state"></div>
     <nav class="adm-seg pc-sub" aria-label="أقسام الصلاحيات">
       <a class="adm-seg-b${sub === 'matrix' ? ' on' : ''}" href="${attr(adminHref('access', params, { sub: 'matrix' }))}" data-sub="matrix"${sub === 'matrix' ? ' aria-current="page"' : ''}>المصفوفة</a>
       <a class="adm-seg-b${sub === 'log' ? ' on' : ''}" href="${attr(adminHref('access', params, { sub: 'log' }))}" data-sub="log"${sub === 'log' ? ' aria-current="page"' : ''}>سجل الصلاحيات</a>
     </nav>
     <div class="pc-host"><p class="muted">جارٍ التحميل…</p></div>`;
-  body.querySelector('[data-pc="legacy"]')?.addEventListener('click', async () => {
-    const m = await import('./access-modal.js');
-    m.openAccessModal({ store, auth });
-  });
+  const stateEl = body.querySelector('[data-pc="state"]');
+  function drawState() {
+    const b = switchBanner(st.enforce);
+    const known = st.enforce !== null;
+    stateEl.className = `pc-state pc-${b.state}`;
+    stateEl.dataset.state = b.state;
+    stateEl.innerHTML = `<b aria-hidden="true">${b.state === 'on' ? '●' : '⚠'}</b> <span>${esc(known ? b.text : SHADOW_NOTE)}</span>
+      ${known ? `<button type="button" class="btn sm ${b.state === 'on' ? 'ghost danger' : 'primary'}" data-pc="switch" aria-pressed="${b.state === 'on'}">${b.state === 'on' ? 'إيقاف مركز الصلاحيات…' : 'تفعيل مركز الصلاحيات…'}</button>`
+        : '<i class="muted">المفتاح يتطلب ترحيل v6_83.</i>'}
+      ${auth ? '<button type="button" class="btn sm ghost" data-pc="legacy">إدارة الأدوار الحالية…</button>' : ''}`;
+    stateEl.querySelector('[data-pc="legacy"]')?.addEventListener('click', async () => {
+      const m = await import('./access-modal.js');
+      m.openAccessModal({ store, auth });
+    });
+    stateEl.querySelector('[data-pc="switch"]')?.addEventListener('click', () => toggleSwitch(!switchOn(st.enforce)));
+  }
+  drawState();
+
+  /* ─── المفتاح: الشرط والمعاينة والسبب ← confirmDiff ← التطبيق ← «تراجع» ─── */
+  async function toggleSwitch(on) {
+    let rows;
+    try { rows = await ad.previewCapsSwitch(); }
+    catch (e) { toastError('تعذّرت معاينة الأثر: ' + (e?.message || e)); return; }
+    const sm = switchSummary(rows);
+    const who = (r) => label(userOf(r.user_id) || { email: r.email, user_id: r.user_id });
+    /* الفروق باتجاه التغيير: التشغيل ينقل من legacy إلى caps، والإيقاف بالعكس */
+    const items = rows.map(r => {
+      const from = on ? r.legacy : r.caps, to = on ? r.caps : r.legacy;
+      const c = CAP_LABEL[r.cap] || r.cap;
+      return { head: `${who(r)} · ${scopeName(r.scope_type, r.scope_id)}`, plus: !from && to ? [c] : [], minus: from && !to ? [c] : [] };
+    });
+    const lose = on ? sm.lose : sm.gain, gain = on ? sm.gain : sm.lose;
+    const summary = sm.parity ? 'تكافؤ تام: لا يتغيّر وصول أي مستخدم.'
+      : `${sm.total} فرقاً لدى ${sm.users} مستخدماً: يفقد ${lose} ويكتسب ${gain}.`;
+    const intro = `<div class="pc-switch-intro" data-pc="switch-intro">
+      ${on ? `<p class="pc-req"><b>${esc(PARITY_REQ)}</b></p>` : '<p>الإيقاف يعيد الأدوار الحالية حَكَماً فوراً (التراجع الآمن).</p>'}
+      <p class="${sm.parity ? 'pc-ok' : 'pc-warn'}" data-pc="switch-sum">${esc(summary)}</p>
+      <p class="muted">المالك مسموح دائماً في الحالتين؛ لا يُقفل خارج المنصة.</p></div>`;
+    const title = on ? 'تفعيل مركز الصلاحيات' : 'إيقاف مركز الصلاحيات';
+    openForm({ title, intro, confirmLabel: 'معاينة الأثر…', danger: on && !sm.parity,
+      fields: [{ name: 'reason', label: 'السبب', type: 'textarea', required: true, placeholder: 'لماذا الآن؟ (يُحفظ في سجل الصلاحيات)' }],
+      confirm: (d) => { setTimeout(() => applySwitch(on, d.reason, { summary, items, title }), 60); return true; } });
+  }
+  async function applySwitch(on, reason, { summary, items, title }) {
+    const ok = await confirmDiff({ title: `أثر ${title}`, summary, items, note: on ? LIVE_NOTE : SHADOW_NOTE,
+      confirmLabel: on ? 'فعّل' : 'أوقف', danger: !on || items.length > 0 });
+    if (!ok) return;
+    try { await ad.setCapsEnforce(on, reason); }
+    catch (e) { toastError('تعذّر الحفظ: ' + (e?.message || e)); return; }
+    st.enforce = on;
+    try { await store.logAudit?.({ action: on ? 'caps_enforce_on' : 'caps_enforce_off', entity_type: 'wb_settings', entity_id: 'caps_enforce', summary_ar: `${title} (السبب: ${reason})` }); } catch { /* اختياري */ }
+    drawState();
+    await reload();
+    offerUndo(on ? 'فُعّل مركز الصلاحيات' : 'أُوقف مركز الصلاحيات', async () => {
+      await ad.setCapsEnforce(!on, `تراجع: ${reason}`);
+      st.enforce = !on;
+      toastSuccess('تم التراجع');
+    }, async () => { drawState(); await reload(); });
+  }
   const host = body.querySelector('.pc-host');
 
   async function load() {
@@ -186,7 +248,7 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
         ${r.reason ? `<div class="muted">السبب: ${esc(r.reason)}</div>` : ''}</div></li>`;
     };
     const html = `
-      <p class="pc-shadow-mini muted">${esc(SHADOW_NOTE)}</p>
+      <p class="pc-shadow-mini muted">${esc(NOTE())}</p>
       <label class="pc-capsel">القدرة <select data-pc="cap">${CAPS.map(c => `<option value="${attr(c)}"${c === cap ? ' selected' : ''}>${esc(CAP_LABEL[c])}</option>`).join('')}</select></label>
       <p class="pc-dec ${dec.active ? 'ok' : 'no'}" data-pc="decision"><b>${dec.active ? '✔' : '✘'} ${esc(CAP_LABEL[cap])}:</b> ${esc(DECISION_LABEL[dec.scope_id] || dec.scope_id)}</p>
       ${chain.length ? `<ol class="pc-chain">${chain.map(line).join('')}</ol>` : (u?.role === 'owner' ? '' : '<p class="muted">لا منحة على هذه السلسلة.</p>')}
@@ -224,7 +286,7 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
     fields.push({ name: 'reason', label: 'السبب', type: 'textarea', required: true, placeholder: 'لماذا هذه المنحة؟ (يُحفظ في سجل الصلاحيات)' });
     const u0 = userOf(g.user_id);
     openForm({ title: edit ? `تعديل منحة «${label(u0)}» على «${scopeName(g.scope_type, g.scope_id)}»` : 'منحة جديدة',
-      intro: `<p class="pc-shadow-mini">${esc(SHADOW_NOTE)}</p>`, confirmLabel: 'معاينة الأثر…', fields,
+      intro: `<p class="pc-shadow-mini">${esc(NOTE())}</p>`, confirmLabel: 'معاينة الأثر…', fields,
       confirm: (d) => {
         const [kind, val] = String(d.what || '').split(':');
         const exp = d.expires ? new Date(`${d.expires}T23:59:59+03:00`).toISOString() : null;
@@ -242,7 +304,7 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
       } });
   }
   function reasonThen(title, go) {
-    openForm({ title, confirmLabel: 'معاينة الأثر…', intro: `<p class="pc-shadow-mini">${esc(SHADOW_NOTE)}</p>`,
+    openForm({ title, confirmLabel: 'معاينة الأثر…', intro: `<p class="pc-shadow-mini">${esc(NOTE())}</p>`,
       fields: [{ name: 'reason', label: 'السبب', type: 'textarea', required: true }],
       confirm: (d) => { setTimeout(() => go(d.reason), 60); return true; } });
   }
@@ -262,7 +324,7 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
     const items = groups.map(g => ({ head: `${label(userOf(g.user_id) || { user_id: g.user_id })} · ${scopeName(g.scope_type, g.scope_id)}`,
       plus: g.gained.map(c => CAP_LABEL[c] || c), minus: g.lost.map(c => CAP_LABEL[c] || c) }));
     const ok = await confirmDiff({ title: `أثر ${OP_LABEL[ch.op]} المنحة`, summary: parts.join('؛ ') || (s.empty ? 'لا يتغيّر شيء في القدرات الفعلية.' : ''),
-      items, note: SHADOW_NOTE, confirmLabel: OP_LABEL[ch.op] === 'سحب' ? 'اسحب' : 'طبّق', danger: ch.op === 'revoke' });
+      items, note: NOTE(), confirmLabel: OP_LABEL[ch.op] === 'سحب' ? 'اسحب' : 'طبّق', danger: ch.op === 'revoke' });
     if (!ok) return;
     let id;
     try { id = await ad.grantSet(ch); }

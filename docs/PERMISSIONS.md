@@ -50,3 +50,35 @@
 1. ادعُ بريداً ثانياً بدور محرر، مشاهد فقط في مجلس واحد. المتوقع: يدخل من الرابط مباشرة بلا «بانتظار التفعيل».
 2. من حسابه: يعدّل في المجلس المسموح، ولا تظهر أزرار التعديل في مجلس المشاهدة، ولا يرى المجلس المحجوب.
 3. أضف مفتاح مرور من التذكير، اخرج، ثم ادخل بزر «الدخول بمفتاح المرور».
+
+## مفتاح التحويل: «تفعيل مركز الصلاحيات» (v6_83 · المرحلة 2)
+
+الترحيل `supabase/migrations/v6_83_caps_switch.sql` يعيد تعريف الدوال التي تستدعيها سياسات RLS أغلفةً بالتوقيع والتطاير (STABLE) والأمان (SECURITY DEFINER) و`search_path` والمنح نفسها، فلا تتغير أي سياسة:
+
+| الدالة | المفتاح مطفأ (الافتراضي) | المفتاح مشغّل |
+|---|---|---|
+| `wb_can_write()` | `wb_can_write_legacy()` | `write` على أي نطاق (`wb_has_cap_any_for`) |
+| `wb_council_can_write(cid text)` | `wb_council_can_write_legacy(cid)` | `wb_has_cap_for(uid, 'council', cid, 'write')` |
+| `wb_can_see_council(cid text)` | `wb_can_see_council_legacy(cid)` | `wb_has_cap_for(uid, 'council', cid, 'read')` |
+| `wb_can_see_council_for(uid uuid, cid text)` | `wb_can_see_council_for_legacy(uid, cid)` | `wb_has_cap_for(uid, 'council', cid, 'read')` |
+| `wb_has_finance()` | `wb_has_finance_legacy()` | `finance.read` على أي نطاق |
+| `wb_has_finance_for(uid uuid)` | `wb_has_finance_for_legacy(uid)` | `finance.read` على أي نطاق |
+
+- **المالك مسموح دائماً** قبل قراءة المفتاح: لا يمكن أن يُقفل خارج المنصة.
+- الأجسام القديمة منقولة حرفياً إلى `*_legacy` (اختبار `tests/caps-switch.test.mjs` يقارنها بالترحيلات الأصلية)، وهي غير قابلة للتنفيذ من `anon` و`authenticated`.
+- لا تُعاد تعريف `wb_is_item_pm` (جسمها يستدعي `wb_can_see_council` فيتبع المفتاح تلقائياً، وصف `wb_item_members` لا مقابل له في المنح بعد)، ولا `wb_council_role`/`wb_can_read`/`wb_can_propose` (المرحلة 3).
+- المفتاح صف `wb_settings` بالمفتاح `caps_enforce` (القيمة `false` افتراضياً)، يُقرأ بدالة STABLE واحدة `wb_caps_enforced()` (بحث بالمفتاح الأساسي). مشغّل `wb_settings_caps_guard` يمنع أي جلسة مستخدم من تغييره مباشرة (المحرر يكتب `wb_settings` عامةً).
+
+### التشغيل (المالك)
+
+1. من جلسة المالك: `SELECT * FROM wb_caps_backfill(true);` ثم شغّل `scripts/check-caps-parity.sql` بصلاحية `service_role`. **الشرط: النتيجة فارغة.**
+2. في `#admin?tab=access` اضغط «تفعيل مركز الصلاحيات…»: يُعرض الشرط ومعاينة `wb_caps_switch_preview()` (كل فرق بين القديم والجديد لكل مستخدم × مجلس × القراءة والكتابة والمالية، والعامّتين)، ثم السبب (مطلوب)، ثم نافذة الأثر، ثم التطبيق مع «تراجع».
+3. الكتابة عبر `wb_caps_set_enforce(p_on, p_reason)` للمالك وحده؛ تُسجَّل في `wb_grant_log` (`op = 'change'`، `before/after = {caps_enforce}`، والسبب) وفي `wb_audit` (`wb_settings` / `caps_enforce`).
+
+بعد التشغيل تصير المنح في المصفوفة هي الحَكَم: أي منحة أو منع يسري فوراً على كل سياسة.
+
+### الإيقاف والتراجع
+
+- **فوري (المالك):** «إيقاف مركز الصلاحيات…» في التبويب، أو «تراجع» بعد التفعيل مباشرة، أو `SELECT wb_caps_set_enforce(false, '<السبب>');`. كل الدوال تعود إلى أجسامها القديمة حرفياً في الطلب التالي.
+- **طوارئ (محرر SQL بصلاحية postgres/service_role، بلا جلسة مستخدم):** `UPDATE public.wb_settings SET value = 'false' WHERE key = 'caps_enforce';`
+- **إزالة المخطط:** أعد تشغيل تعريفات الدوال الست من v6_62b وv6_18 وv6_71 وv6_70، ثم احذف الدوال المساعدة والمشغّل كما في رأس الترحيل. المفتاح المطفأ يكافئ ذلك سلوكاً، فلا حاجة إليه عادةً.

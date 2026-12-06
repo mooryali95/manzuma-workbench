@@ -8,7 +8,7 @@ import { DataAdapter } from './adapter.js';
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { councilOf } from '../trash-model.js';
-import { explainRows, previewChanges, applyChanges, validateChange, worldFrom } from '../caps-model.js';   /* v6.80 */
+import { explainRows, previewChanges, applyChanges, validateChange, worldFrom, switchDiff, switchOn } from '../caps-model.js';   /* v6.80 · v6.83 */
 import { suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, changeOrderRow, riskImportRow, DECISION_OK, DECISION_TERMINAL } from '../ruya-model.js';   /* المرحلة 2 */
 
 /* المرحلة 2: «رؤية» مزيّفة للوضع المحلي والفحص الطرفي (لا شبكة).
@@ -361,6 +361,26 @@ export class LocalAdapter extends DataAdapter {
       scope_type: ref.scope_type, scope_id: ref.scope_id ?? null, op: ch.op, before: before || null, after, reason: String(ch.reason).trim() });
     writeStore(s);
     return id;
+  }
+  /* v6.83: مفتاح التحويل محلياً — s.settings.caps_enforce، والمعاينة من switchDiff (s.council_access/s.org_access إن زُرعت) */
+  async getCapsEnforce() { return switchOn(readStore().settings?.caps_enforce); }
+  async previewCapsSwitch() {
+    const s = readStore();
+    const access = {};
+    for (const r of s.council_access || []) ((access[String(r.user_id)] ||= { councils: [], orgs: [] }).councils).push({ council_id: String(r.council_id), role: r.role ?? null });
+    for (const r of s.org_access || []) ((access[String(r.user_id)] ||= { councils: [], orgs: [] }).orgs).push({ org_id: String(r.org_id), role: r.role ?? null });
+    return switchDiff(await this.listUsers(), s.grants || [], access, worldFrom(s));
+  }
+  async setCapsEnforce(on, reason) {
+    const rsn = String(reason ?? '').trim();
+    if (!rsn) throw new Error('السبب مطلوب');
+    const s = readStore();
+    const prev = switchOn(s.settings?.caps_enforce);
+    (s.settings ||= {}).caps_enforce = !!on;
+    (s.grant_log ||= []).push({ id: s.grant_log.length + 1, at: new Date().toISOString(), actor: 'local', grant_id: null, user_id: null,
+      scope_type: 'platform', scope_id: null, op: 'change', before: { caps_enforce: prev }, after: { caps_enforce: !!on }, reason: rsn });
+    writeStore(s);
+    return { enforce: !!on, previous: prev };
   }
   /* المحلي: لا حسابات؛ قائمة الأفراد تأتي من datalist المسؤول نفسه (لا معرّفات وهمية تُحفظ) */
   async assignableUsers() { return []; }
