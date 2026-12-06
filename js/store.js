@@ -23,11 +23,12 @@ import { workLinkStatus, parallelRows, needsFinanceLink, coDecisionState } from 
 const WORK_TABLES_RUYA = ['products', 'initiatives', 'projects'];
 import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
-import { count } from './ar.js';
 import * as pm from './pm-model.js';
-import { lifeOf, ownStatus, statusPatch, restoredStatus, STATUS_LABEL } from './lifecycle-model.js';
+import { lifeOf, ownStatus, statusPatch, restoredStatus } from './lifecycle-model.js';
 import { prefs } from './prefs.js';
 import { softFail } from './soft-fail.js';
+import { ITEM_KIND_AR, ITEM_KIND_TABLE, TABLE_KIND_AR } from './labels.js';
+import * as auditSum from './audit-summary.js';
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
@@ -175,7 +176,7 @@ export class Store {
     if (!this.isProposer) return false;
     this.assertOnline('propose');
     /* الاسم المنطقي → الجدول الفعلي + entity_type للعناصر */
-    const ITEM_KIND = { products:'منتج', initiatives:'مبادرة', projects:'مشروع' };
+    const ITEM_KIND = TABLE_KIND_AR;
     const dbTable = ITEM_KIND[table] ? 'wb_items'
                   : ({ concepts:'wb_concepts', portfolios:'wb_portfolios',
                        individuals:'wb_individuals', entities:'wb_entities',
@@ -749,7 +750,7 @@ export class Store {
     if (this.adapter.setSetting) await this.adapter.setSetting('flat_portfolio', v);
     (this.full.settings ||= {}).flat_portfolio = v;
     this.emit();
-    await this.logAudit({ action: 'flat_portfolio', entity_type: 'settings', summary_ar: v ? 'تفعيل تسطيح المحافظ' : 'إيقاف تسطيح المحافظ' });
+    await this.logAudit({ action: 'flat_portfolio', entity_type: 'settings', summary_ar: auditSum.flatPortfolioSummary(v) });
     return v;
   }
   /* إنشاء مبادرة أو مشروع بمحفظة وخط اختياري وبراند اختياري (بلا مفهوم ولا منتج).
@@ -909,7 +910,7 @@ export class Store {
       throw e;
     }
     if (audit) await this.logAudit({ action: 'reorder', entity_type: table, entity_id: patchRows.length === 1 ? String(patchRows[0].key) : null,
-      summary_ar: `إعادة ترتيب (${patchRows.length})` }).catch(softFail('store:911'));
+      summary_ar: auditSum.reorderSummary(patchRows.length) }).catch(softFail('store:911'));
     return patchRows.length;
   }
   productsOfFormation(formationId) {
@@ -921,8 +922,7 @@ export class Store {
 
   /* ─── تحويل نوع العنصر (v4.7): منتج ⇄ مبادرة ⇄ مشروع ─── */
   async convertItemKind(item, oldKindUi, newKindUi) {
-    const AR = { product:'منتج', initiative:'مبادرة', project:'مشروع' };
-    const TBL = { product:'products', initiative:'initiatives', project:'projects' };
+    const AR = ITEM_KIND_AR, TBL = ITEM_KIND_TABLE;
     if (oldKindUi === newKindUi) return false;
     this.assertWrite();
     await this.actUpdate(TBL[oldKindUi], item.id, { entity_type: AR[newKindUi] });
@@ -937,7 +937,7 @@ export class Store {
     }
     await this.logAudit({
       action:'item_convert', entity_type:newKindUi, entity_id:String(item.id),
-      summary_ar:`تحويل «${item.name}»: ${AR[oldKindUi]} ← ${AR[newKindUi]}`
+      summary_ar: auditSum.convertSummary(item.name, oldKindUi, newKindUi)
     });
     return true;
   }
@@ -1152,9 +1152,8 @@ export class Store {
     }
     this.emit();
     if (audit && list.length) {
-      const verb = { archived: 'أرشفة', paused: 'إيقاف', active: 'تنشيط' }[status];
       await this.logAudit({ action: `status_${status}`, entity_type: tb, entity_id: list.length === 1 ? String(list[0]) : null,
-        summary_ar: `${verb} ${list.length === 1 ? `«${names[0] || ''}»` : `${list.length} عناصر`} (${STATUS_LABEL[status]})` }).catch(softFail('store:1156'));
+        summary_ar: auditSum.statusSummary(status, names, list.length) }).catch(softFail('store:1156'));
     }
     return arc;
   }
@@ -1221,7 +1220,7 @@ export class Store {
     sweepTrash(this.full);
     this.emit();
     await this.logAudit({ action: 'council_merge', entity_type: 'councils', entity_id: String(src),
-      summary_ar: `دمج «${nameOf(s)}» في «${nameOf(d)}» (نُقل ${count(moved, 'record')})` }).catch(softFail('store:1223'));
+      summary_ar: auditSum.mergeSummary(nameOf(s), nameOf(d), moved) }).catch(softFail('store:1223'));
     return moved;
   }
   get brandPlansEnabled() { return this.brandsEnabled && !!this.full?.features?.brandPlans; }
@@ -1294,7 +1293,7 @@ export class Store {
     }
     this.emit();
     await this.logAudit({ action: 'trash_restore', entity_type: entry._tb, entity_id: String(entry.id),
-      summary_ar: `استعادة «${nameOf(entry)}» من المحذوفات${rows.length > 1 ? ` مع ${rows.length - 1} حُذفت معه` : ''}` });
+      summary_ar: auditSum.trashRestoreSummary(nameOf(entry), rows.length) });
     return rows.length;
   }
   /* الحذف النهائي (بلا رجعة): الأبناء قبل الآباء */
@@ -1312,7 +1311,7 @@ export class Store {
     this.full.trash = (this.full.trash || []).filter(t => !gone.has(t._tb + ':' + t.id));
     this.emit();
     if (audit && done.length) await this.logAudit({ action: 'trash_purge', entity_type: 'trash',
-      summary_ar: done.length === 1 ? `حذف «${nameOf(done[0])}» نهائياً` : `حذف ${done.length} عناصر من المحذوفات نهائياً` });
+      summary_ar: auditSum.trashPurgeSummary(done.map(nameOf)) });
     return { done: done.length, failed: entries.length - done.length };
   }
   /* ما تجاوز مدة الاحتفاظ يُحذف نهائياً عند إقلاع المالك */
@@ -1323,7 +1322,7 @@ export class Store {
     if (!old.length) return 0;
     const r = await this.purgeTrash(old, { audit: false });
     if (r.done) await this.logAudit({ action: 'trash_auto_purge', entity_type: 'trash',
-      summary_ar: `حذف نهائي تلقائي لـ ${r.done} من المحذوفات بعد ${this.retentionDays} يوماً` });
+      summary_ar: auditSum.autoPurgeSummary(r.done, this.retentionDays) });
     return r.done;
   }
   async setRetention(days) {
@@ -1333,7 +1332,7 @@ export class Store {
     if (this.adapter.setSetting) await this.adapter.setSetting('trash_retention_days', v);
     (this.full.settings ||= {}).trash_retention_days = v;
     this.emit();
-    await this.logAudit({ action: 'trash_retention', entity_type: 'settings', summary_ar: `مدة الاحتفاظ بالمحذوفات: ${v} يوماً` });
+    await this.logAudit({ action: 'trash_retention', entity_type: 'settings', summary_ar: auditSum.retentionSummary(v) });
   }
 
   async actRemove(table, id) {
