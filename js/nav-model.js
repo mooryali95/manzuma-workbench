@@ -114,14 +114,18 @@ export const SHORTCUTS = [
   { keys: 'g a', label: 'الأرشيف والمحذوفات', href: '#admin?tab=archive', hub: true },
   /* v6.60: مبدّل الشارة والمثبّتات (أفعال لا روابط؛ يلتقطها app.js) */
   { keys: 'g p', label: 'مبدّل النطاق', action: 'switcher', gate: 'portfolios' },
-  { keys: '/',   label: 'مبدّل النطاق', action: 'switcher', gate: 'portfolios' },
+  /* X1: «/» وCtrl/⌘K للوحة الأوامر لكل الأدوار (يلتقطها command-palette.js)؛ «c» إنشاء سريع للمحررين */
+  { keys: '/',   label: 'لوحة الأوامر', action: 'palette' },
+  { keys: 'Ctrl/⌘ K', label: 'لوحة الأوامر', action: 'palette' },
+  { keys: 'c',   label: 'إنشاء…', action: 'create', write: true },
   { keys: 'Ctrl/⌘ 1..9', label: 'المحفظة المثبّتة', action: 'pinned', gate: 'portfolios' }
 ];
-/* v6.60: هل الاختصار فعلٌ مسموح؟ ('switcher' | 'pinned') */
+/* v6.60: هل الاختصار فعلٌ مسموح؟ ('switcher' | 'pinned' | 'palette' | 'create') */
 export function shortcutAction(keys, access = null) {
   const s = SHORTCUTS.find(x => x.keys === keys && x.action);
   if (!s) return null;
   if (s.gate && access && !access.canSee(s.gate)) return null;
+  if (s.write && access && !access.canWrite) return null;
   return s.action;
 }
 /* الحرف الثاني بعد g ← الوجهة المسموحة (أو null) */

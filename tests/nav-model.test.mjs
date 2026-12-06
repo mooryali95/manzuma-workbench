@@ -160,7 +160,7 @@ test('v6.60: g p و/ للمبدّل، وCtrl/⌘ 1..9 للمثبّتات، وا�
   assert.equal(shortcutTarget('p'), null, 'g p فعل لا رابط');
   assert.equal(shortcutTarget('l'), '#admin?tab=structure');   /* v6.65 */
   assert.equal(shortcutAction('g p'), 'switcher');
-  assert.equal(shortcutAction('/'), 'switcher');
+  assert.equal(shortcutAction('/'), 'palette');   /* X1: «/» للوحة الأوامر */
   assert.equal(shortcutAction('Ctrl/⌘ 1..9'), 'pinned');
   assert.equal(shortcutAction('g s'), null);
   const blind = acc({ restricted: true, canSee: () => false });

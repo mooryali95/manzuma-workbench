@@ -92,6 +92,7 @@ function pagesIndex() {
   if (!access || access.canWrite) {
     /* v6.62: «إدارة…» بدل «حذف…» و«تعديل…»: يفتح ورقة الكائن ولا ينفّذ شيئاً مباشرة */
     pages.push({ kind: 'action', icon: '⚙', name: 'إدارة…', sub: 'اكتب اسم مجلس أو محفظة أو خط أو براند أو عمل', run: () => setQuery(ADMIN_WORD + ' ') });
+    pages.push({ kind: 'action', icon: '＋', name: 'إنشاء…', sub: 'بالنطاق الحالي أباً', hint: 'c', run: () => window.dispatchEvent(new Event('manzuma:quick-create')) });
     pages.push({ kind: 'action', name: 'إضافة جديد', sub: 'مفهوم، منتج، مبادرة، مشروع، مهمة', run: () => document.getElementById('btn-new')?.click() });
     if (hub && see('portfolios')) pages.push({ kind: 'action', name: 'محفظة جديدة', sub: 'من «الإدارة ← الهيكل»', href: '#admin?tab=structure&new=1' });
     if (hub) pages.push({ kind: 'action', name: 'اختر البراندات من المنتجات', sub: 'قائمة اختيار', href: '#brands?pick=1' });
