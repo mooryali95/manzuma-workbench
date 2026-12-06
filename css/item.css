@@ -937,3 +937,19 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
   border-radius:var(--r-md); padding:8px 12px; margin:8px 0; background:var(--paper); }
 .bl-active .btn{ min-height:44px; display:inline-flex; align-items:center; }
 .snp-foot .btn{ min-height:44px; }
+
+/* v6.88 (م4): الانحراف — النغمة رمز نصي («ضمن الخطة/تنبيه/تجاوز») مع اللون دائماً (WCAG 1.4.1) */
+.var{ display:grid; gap:10px; min-width:0; }
+.var-table{ width:100%; display:block; overflow-x:auto; } .var-table caption{ text-align:start; font-weight:700; margin-bottom:4px; }
+.var-table td, .var-table th{ overflow-wrap:anywhere; }
+.var-exc{ border:1px solid var(--line); border-inline-start:4px solid var(--danger); border-radius:var(--r-md); padding:8px 12px; background:var(--paper); }
+.var-exc ul{ list-style:none; margin:6px 0 0; padding:0; display:grid; gap:6px; }
+.var-exc li{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; overflow-wrap:anywhere; }
+.var-hint, .var-est, .var-na{ color:var(--ink-3); font-size:var(--fs-xs); }
+.var-ok, .var-masked{ font-size:var(--fs-sm); color:var(--ink-2); border:1px dashed var(--line); border-radius:var(--r-md); padding:8px 12px; margin:0; }
+.var-src{ font-size:var(--fs-xs); color:var(--ink-2); display:inline-flex; flex-wrap:wrap; gap:4px; align-items:center; }
+.var-tol summary{ cursor:pointer; min-height:44px; display:flex; align-items:center; font-size:var(--fs-sm); }
+.var-tol-form{ display:grid; grid-template-columns:repeat(auto-fit, minmax(min(140px, 100%), 1fr)); gap:8px; align-items:end; }
+.var-tol-form label{ display:grid; gap:4px; font-size:var(--fs-sm); min-width:0; }
+.var-tol-form input{ width:100%; min-height:44px; box-sizing:border-box; }
+.var-tol-form .btn{ min-height:44px; }

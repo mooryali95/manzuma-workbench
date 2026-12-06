@@ -4,6 +4,7 @@
  *  - #compare?cmp=<a>..<b>      المقارنة: b لقطة أو live (الحالي). ملخّص ＋/−/●/↪ لكل نوع، زحف النطاق،
  *                               حفر بالمسار (at=) مرتّب بالمساهمة، «قبل ← بعد» للحقول، وشبح غانت (الخط تحت الحالي)
  *  - المقارنة بالبصمة بين لقطتين؛ ومع الحالي بحقول LIVE_FIELDS (diffMembers). ما لا يُعرف «—» (مبدأ الأمانة)
+ *  - v6.88 (م4): قسم «الانحراف» (views/variance.js): الاستثناءات وSPI(t) والمؤشرات المالية المقنّعة
  *  - التواريخ من dates.js، الألوان من tokens.css (--diff-*)، والرمز النصي مع اللون دائماً
  */
 
@@ -13,6 +14,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { dualDate, stampTime, riyadhDay } from '../dates.js';
 import { count } from '../ar.js';
 import { toastFail } from '../components/toast.js';
+import { loadVariance, bindVariance } from './variance.js';   /* v6.88: م4 */
 
 const LIVE = 'live';
 const ENT_ORDER = ['org', 'council', 'portfolio', 'concept', 'item', 'phase'];
@@ -90,12 +92,16 @@ export function renderCompare(root, store, router, params = {}) {
     const { rows, summary } = diffMembers(ra, rb, { live: bIsLive });
     const sv = scheduleVariance(ra, rb);
     const baseItems = ra.filter(r => r.entity === 'item').length;
+    const varHtml = await loadVariance({ store, a, b, bIsLive, ra, rb, sv }).catch(() => '');
+    if (stale(root, body)) return;
     body.removeAttribute('aria-busy');
     body.innerHTML = pick + `<p class="cmp-sides">«أ» ${esc(a.name)} · ${esc(stampTime(a.taken_at))} ← «ب» ${bIsLive ? 'الحالي' : `${esc(b.name)} · ${esc(stampTime(b.taken_at))}`}</p>`
       + summaryHtml(summary, scopeCreep(summary, baseItems))
       + drillHtml(rows, at, ra, rb, pair)
+      + varHtml
       + ganttHtml(sv);
     bindPickers(body, go);
+    bindVariance(body, store, () => renderCompare(root, store, router, params));
     body.querySelectorAll('[data-cmp-at]').forEach(el => el.addEventListener('click', (ev) => {
       ev.preventDefault();
       go({ cmp: cmpParam(pair.a, pair.b), at: el.dataset.cmpAt || undefined });

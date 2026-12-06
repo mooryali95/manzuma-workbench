@@ -9,8 +9,9 @@ import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { councilOf } from '../trash-model.js';
 import { explainRows, previewChanges, applyChanges, validateChange, worldFrom, switchDiff, switchOn } from '../caps-model.js';   /* v6.80 · v6.83 */
-import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers, validateProposal, validateReject, canTransition, nextSeq } from '../baseline-model.js';   /* v6.85: اللقطات (م1) */
+import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers, validateProposal, validateReject, canTransition, nextSeq, sha256Hex } from '../baseline-model.js';   /* v6.85: اللقطات (م1) */
 import { riyadhToday } from '../dates.js';
+import { TOL_LEVELS, DEFAULT_TOL, validateTol } from '../variance-model.js';   /* v6.88: م4 */
 import { suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, changeOrderRow, riskImportRow, DECISION_OK, DECISION_TERMINAL } from '../ruya-model.js';   /* المرحلة 2 */
 
 /* المرحلة 2: «رؤية» مزيّفة للوضع المحلي والفحص الطرفي (لا شبكة).
@@ -382,9 +383,82 @@ export class LocalAdapter extends DataAdapter {
       sm.push({ snap_id: id, entity: m.entity, row_id: m.row_id, row_hash: m.row_hash, parent_id: par, path: m.path,
         council_id: m.council_id, ...extracted(m.data) });
     }
+    const fin = await this._sealFin(s, id, members);
     writeStore(s);
     return { id, taken_at, scope_type: scopeType, scope_id: sid, content_hash, prev_hash: head.prev_hash, row_count: members.length,
-      new_blobs: newBlobs, unchanged: head.prev_hash === content_hash, rollup: head.rollup };
+      new_blobs: newBlobs, unchanged: head.prev_hash === content_hash, rollup: head.rollup,
+      fin_rows: fin.n, fin_as_of_min: fin.as_of_min, fin_as_of_max: fin.as_of_max };
+  }
+  /* v6.88 (م4): مرآة wb_snap_capture_fin — نسخة مختومة من fin_snapshot للأعمال المرتبطة، وختم ببصمة منفصلة */
+  async _sealFin(s, snapId, members) {
+    const linked = new Map((s.fin_links || []).filter(l => l.status === 'linked' && l.ruya_project_id).map(l => [String(l.item_id), String(l.ruya_project_id)]));
+    const rows = [];
+    for (const m of members) {
+      if (m.entity !== 'item') continue;
+      const f = (s.fin_snapshot || []).find(x => String(x.item_id) === String(m.row_id));
+      if (!f || linked.get(String(m.row_id)) !== String(f.ruya_project_id)) continue;
+      const data = { item_id: String(f.item_id), ruya_project_id: f.ruya_project_id, currency: f.currency ?? 'SAR',
+        contract_value: f.contract_value ?? null, effective_contract_value: f.effective_contract_value ?? null, bac: f.bac ?? null,
+        counted_expenses: f.counted_expenses ?? null, pv: f.pv ?? null, ev: f.ev ?? null, cpi: f.cpi ?? null, eac: f.eac ?? null,
+        data_quality_flags: [...(f.data_quality_flags || [])], as_of: f.as_of, computed_at: f.computed_at ?? f.as_of };
+      rows.push({ snap_id: snapId, item_id: String(m.row_id), council_id: m.council_id ?? null, as_of: f.as_of, row_hash: await rowHash(data), data });
+    }
+    rows.sort((a, b) => (a.item_id < b.item_id ? -1 : a.item_id > b.item_id ? 1 : 0));
+    (s.snap_fin ||= []).push(...rows);
+    const ts = rows.map(r => r.as_of).filter(Boolean).sort();
+    const seal = { snap_id: snapId, fin_hash: await sha256Hex(rows.map(r => `${r.item_id}:${r.row_hash}`).join('\n')), n: rows.length,
+      as_of_min: ts[0] ?? null, as_of_max: ts.at(-1) ?? null, sealed_at: new Date().toISOString() };
+    (s.snap_fin_seal ||= []).push(seal);
+    return seal;
+  }
+  _snapHeadReadable(s, snapId) {
+    const head = (s.snaps || []).find(x => x.id === snapId);
+    if (!head || !this._snapCanRead(s, head)) throw Object.assign(new Error('اللقطة غير موجودة أو غير مسموحة'), { code: '42501' });
+    return head;
+  }
+  /* القناع: صفر صفوف بلا «المالية» (مرآة wb_snap_fin_rows) */
+  async getSnapshotFin(snapId) {
+    const s = readStore();
+    this._snapHeadReadable(s, snapId);
+    if (!localCanFinance()) return [];
+    const acc = localAccess();
+    const see = new Set((applyLocalAccess(s, acc).councils || []).map(c => String(c.id)));
+    return (s.snap_fin || []).filter(f => f.snap_id === snapId && (!acc || acc.role === 'owner' || f.council_id == null || see.has(String(f.council_id))))
+      .map(f => ({ item_id: f.item_id, as_of: f.as_of, row_hash: f.row_hash, data: structuredClone(f.data) }));
+  }
+  async snapshotFinMeta(snapId) {
+    const s = readStore();
+    this._snapHeadReadable(s, snapId);
+    const z = (s.snap_fin_seal || []).find(x => x.snap_id === snapId);
+    return { sealed: !!z, n: z?.n ?? 0, as_of_min: z?.as_of_min ?? null, as_of_max: z?.as_of_max ?? null, can_finance: localCanFinance() };
+  }
+  async verifySnapshotFin(snapId) {
+    const s = readStore();
+    this._snapHeadReadable(s, snapId);
+    const z = (s.snap_fin_seal || []).find(x => x.snap_id === snapId);
+    if (!z) return { sealed: false, ok: null };
+    const rows = (s.snap_fin || []).filter(f => f.snap_id === snapId).sort((a, b) => (a.item_id < b.item_id ? -1 : a.item_id > b.item_id ? 1 : 0));
+    let bad = 0;
+    for (const r of rows) if (await rowHash(r.data) !== r.row_hash) bad++;
+    const root = await sha256Hex(rows.map(r => `${r.item_id}:${r.row_hash}`).join('\n'));
+    return { sealed: true, ok: !bad && root === z.fin_hash && rows.length === z.n, rows: rows.length, bad_rows: bad, root_ok: root === z.fin_hash, count_ok: rows.length === z.n };
+  }
+  /* عتبات التسامح (مرآة wb_variance_tolerance)؛ التعديل للمالك وحده */
+  async listVarianceTolerance() {
+    const s = readStore();
+    const by = new Map((s.variance_tol || []).map(r => [r.level, r]));
+    return TOL_LEVELS.map(level => ({ level, ...DEFAULT_TOL, ...(by.get(level) || {}) }));
+  }
+  async setVarianceTolerance(level, vals = {}) {
+    if (!this._blApprover()) throw Object.assign(new Error('تعديل العتبات للمالك وحده'), { code: '42501' });
+    if (!TOL_LEVELS.includes(level)) throw Object.assign(new Error('مستوى غير معروف'), { code: '22023' });
+    const v = { green: Number(vals.green), red: Number(vals.red), slip_pct: Number(vals.slip_pct), slip_days: Number(vals.slip_days) };
+    const bad = validateTol(v);
+    if (bad) throw Object.assign(new Error(bad), { code: '22023' });
+    const s = readStore();
+    s.variance_tol = [...(s.variance_tol || []).filter(r => r.level !== level), { level, ...v, updated_at: new Date().toISOString(), updated_by: 'local' }];
+    writeStore(s);
+    return { level, ...v };
   }
   async listSnapshots({ scope_type = null, scope_id = null, limit = 200 } = {}) {
     const s = readStore();

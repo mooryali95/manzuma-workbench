@@ -68,5 +68,11 @@ jobs:
         run: node tests/e2e/orgs.e2e.mjs
       - name: فحص الربط بـ«رؤية» (المرحلة 2، «رؤية» مزيّفة)
         run: node tests/e2e/ruya-link.e2e.mjs
+      - name: فحص اللقطات والمقارنة (خطوط الأساس م1–م2)
+        run: node tests/e2e/snapshots.e2e.mjs
+      - name: فحص اعتماد خطوط الأساس (م3)
+        run: node tests/e2e/baseline.e2e.mjs
+      - name: فحص المالية والانحراف (م4، بلا اتصال بـ«رؤية»)
+        run: node tests/e2e/variance.e2e.mjs
       - name: فحص الإتاحة (axe، WCAG A/AA) وعرض 390px
         run: node tests/e2e/a11y.e2e.mjs

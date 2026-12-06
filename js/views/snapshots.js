@@ -72,7 +72,10 @@ export function renderSnapshots(root, store, router, params = {}) {
       const id = b.dataset.snpVerify;
       b.disabled = true;
       try {
-        const r = await ad.verifySnapshot(id);
+        const [r0, f] = await Promise.all([ad.verifySnapshot(id),
+          typeof ad.verifySnapshotFin === 'function' ? ad.verifySnapshotFin(id).catch(() => null) : null]);
+        /* v6.88 (م4): المالية المختومة ببصمتها المنفصلة تدخل الحكم إن خُتمت */
+        const r = { ...r0, ok: !!r0?.ok && (!f?.sealed || !!f.ok) };
         verified.set(id, { ok: !!r?.ok });
         const slot = body.querySelector(`[data-snp-seal="${CSS.escape(id)}"]`);
         if (slot) slot.outerHTML = sealHtml(id);
