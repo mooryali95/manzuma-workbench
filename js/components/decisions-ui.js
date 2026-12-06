@@ -11,6 +11,7 @@ import { actionState, dueAr, validateDecision, decisionStatus } from '../decisio
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from './toast.js';
 import { offlineError } from '../outbox-model.js';
+import { reasonDialog } from './modal.js';
 
 const STATE_LABEL = { done: 'أُنجز', overdue: 'متأخر', soon: 'قريب', open: 'مفتوح' };
 const day = (iso) => String(iso || '').slice(0, 10);
@@ -165,18 +166,28 @@ function bindVoidButtons(root, store, onChange) {
     b.hidden = false;
     b.addEventListener('click', async (e) => {
       e.stopPropagation();
-      const reason = (window.prompt('سبب إبطال القرار (يبقى القرار في السجل مشطوباً):') || '').trim();
-      if (!reason) return;
-      if (reason.length < 3) { toastError('اكتب سبباً أوضح'); return; }
-      b.disabled = true;
-      try {
-        await voidDecision(store, b.getAttribute('data-void'), reason);
-        toastSuccess('أُبطل القرار');
-        onChange?.();
-      } catch (err) {
-        b.disabled = false;
-        toastError('فشل: ' + err.message);
-      }
+      b.focus(); /* يعود التركيز إلى زر الإبطال عند الإغلاق */
+      reasonDialog({
+        title: 'إبطال القرار',
+        message: 'يبقى القرار في السجل مشطوباً مع سبب الإبطال، ولا يُحذف. لا يُتراجع عن الإبطال من هنا.',
+        label: 'سبب الإبطال',
+        placeholder: 'مثلاً: صدر قرار لاحق يلغيه',
+        confirmLabel: 'إبطال القرار',
+        danger: true,
+        onConfirm: async (reason) => {
+          b.disabled = true;
+          try {
+            await voidDecision(store, b.getAttribute('data-void'), reason);
+            toastSuccess('أُبطل القرار');
+            b.disabled = false;
+            onChange?.();
+          } catch (err) {
+            b.disabled = false;
+            toastError('فشل: ' + err.message);
+            return false;
+          }
+        }
+      });
     });
   });
 }
