@@ -62,7 +62,21 @@ const FIXTURE = {
   users: [{ user_id: 'local', email: 'owner@local', role: 'owner' }, { user_id: 'u_pm', email: 'pm@local', role: 'viewer' }],
   grants: [{ id: 1, user_id: 'u_pm', scope_type: 'council', scope_id: 'council_manzuma', role: 'viewer', cap: null, effect: 'allow',
     expires_at: null, reason: 'بذرة الفحص', granted_by: 'local', created_at: '2026-11-02T09:00:00Z', source: 'manual' }],
-  grant_seq: 1
+  grant_seq: 1,
+  /* v6.86 (م2): لقطة مزروعة لصفحتي المقارنة والقراءة التاريخية (البصمات رمزية؛ لا تحقّق هنا) */
+  snaps: [{ id: 'snap_a11y', batch_id: 'snap_a11y', scope_type: 'portfolio', scope_id: 'pf_main', council_id: 'council_manzuma', kind: 'manual',
+    name: 'لقطة الإتاحة', note: null, taken_at: '2026-11-01T09:00:00Z', taken_by: 'local', schema_ver: 1, row_count: 3, bytes: 0,
+    rollup: { method: 'count', items: 1, phases: 0, phases_done: 0, phases_late: 0, max_end: null, children: [] },
+    fin_included: false, content_hash: 'a'.repeat(64), prev_hash: null }],
+  snap_members: [
+    { snap_id: 'snap_a11y', entity: 'portfolio', row_id: 'pf_main', row_hash: 'h_pf', parent_id: null, path: 'portfolio:pf_main', council_id: 'council_manzuma' },
+    { snap_id: 'snap_a11y', entity: 'concept', row_id: 'c1', row_hash: 'h_c1', parent_id: 'pf_main', path: 'portfolio:pf_main/concept:c1', council_id: 'council_manzuma' },
+    { snap_id: 'snap_a11y', entity: 'item', row_id: 'w1', row_hash: 'h_w1', parent_id: 'c1', path: 'portfolio:pf_main/concept:c1/item:w1', council_id: 'council_manzuma',
+      start_date: '2026-01-01', end_date: '2026-02-01' }],
+  snap_blobs: {
+    h_pf: { entity: 'portfolio', data: { id: 'pf_main', key: 'main', name_ar: 'محفظة التأسيس', council_id: 'council_manzuma' } },
+    h_c1: { entity: 'concept', data: { id: 'c1', name: 'خط الورشة', portfolio_id: 'pf_main', council_id: 'council_manzuma', is_active: true } },
+    h_w1: { entity: 'item', data: { id: 'w1', name: 'مشروع أول (الخط)', parent_id: 'c1', is_active: true, start_date: '2026-01-01', end_date: '2026-02-01' } } }
 };
 
 import { createRequire } from 'node:module';
@@ -77,9 +91,9 @@ const allowed = (id, target) => ALLOW.some(([r, sel]) => r === id && (!sel || ta
 
 const PAGES = ['#today', '#orbit', '#councils', '#tasks', '#structure', '#map', '#board', '#brands', '#roadmap', '#matrix',
   '#workbench', '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1',
-  '#admin?tab=structure', '#admin?tab=works', '#admin?tab=archive', '#snapshots?f_pf=pf_main'];
+  '#admin?tab=structure', '#admin?tab=works', '#admin?tab=archive', '#snapshots?f_pf=pf_main', '#snapshot?snap=snap_a11y', '#compare?cmp=snap_a11y..live'];
 /* الترتيب مقصود: #workbench بعد صفحة العمل كان يتسع ~29px (.wb-concept) */
-const OVERFLOW_PAGES = ['#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#snapshots?f_pf=pf_main', '#today'];
+const OVERFLOW_PAGES = ['#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live', '#snapshot?snap=snap_a11y', '#today'];
 
 const failures = [];
 let TAG = '';

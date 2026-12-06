@@ -152,6 +152,12 @@
   --info-fg: #2A5B9E;
   --info-line: #D5E2F4;
   --info-bg-soft: #EEF3FB;
+  /* v6.86 (م2): ترميز الفروقات — رمز نصي مع اللون دائماً (WCAG 1.4.1) */
+  --diff-add: var(--good-ink);  --diff-add-bg: var(--good-bg);
+  --diff-del: var(--danger);    --diff-del-bg: var(--danger-bg);
+  --diff-chg: var(--warn-ink);  --diff-chg-bg: var(--warn-bg);
+  --diff-mov: var(--info-fg);   --diff-mov-bg: var(--info-bg-soft);
+  --snap-past-bg: var(--info-bg-soft);
   --green-ink: #2F6B50;
   --danger-bright: #FF6B5E;
   --danger-strong: #B23A3A;

@@ -9,7 +9,7 @@ import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { councilOf } from '../trash-model.js';
 import { explainRows, previewChanges, applyChanges, validateChange, worldFrom, switchDiff, switchOn } from '../caps-model.js';   /* v6.80 · v6.83 */
-import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture } from '../baseline-model.js';   /* v6.85: اللقطات (م1) */
+import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers } from '../baseline-model.js';   /* v6.85: اللقطات (م1) */
 import { riyadhToday } from '../dates.js';
 import { suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, changeOrderRow, riskImportRow, DECISION_OK, DECISION_TERMINAL } from '../ruya-model.js';   /* المرحلة 2 */
 
@@ -402,6 +402,22 @@ export class LocalAdapter extends DataAdapter {
         && (!acc || acc.role === 'owner' || m.council_id == null || see.has(String(m.council_id))))
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
       .map(({ snap_id, council_id, ...m }) => ({ ...m, data: structuredClone(s.snap_blobs?.[m.row_hash]?.data ?? null) }));
+  }
+  /* v6.86 (م2): مرآة wb_snap_diff وwb_snap_series */
+  async diffSnapshots(a, b) {
+    const [ra, rb] = await Promise.all([this.getSnapshotRows(a), this.getSnapshotRows(b)]);
+    const s = readStore();
+    const h = (id) => (s.snaps || []).find(x => x.id === id)?.content_hash;
+    const { summary } = diffMembers(ra, rb);
+    const { total, ...by_entity } = summary;
+    return { a, b, same: h(a) === h(b), by_entity, total };
+  }
+  async snapshotSeries(scopeType, scopeId, from = null, to = null) {
+    const s = readStore();
+    return (s.snaps || []).filter(x => x.scope_type === scopeType && x.scope_id === String(scopeId) && !x.hidden_at && this._snapCanRead(s, x)
+        && (!from || x.taken_at >= from) && (!to || x.taken_at <= to))
+      .sort((a, b) => String(a.taken_at).localeCompare(String(b.taken_at)))
+      .map(x => ({ id: x.id, taken_at: x.taken_at, kind: x.kind, name: x.name, row_count: x.row_count, rollup: x.rollup, content_hash: x.content_hash }));
   }
   async verifySnapshot(snapId) {
     const s = readStore();

@@ -896,3 +896,35 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .snp-hash{ font-size:var(--fs-xs); color:var(--ink-2); direction:ltr; }
 .snp-foot .btn{ min-height:44px; }
 .snp-empty{ display:grid; gap:8px; justify-items:start; }
+
+/* v6.86 (م2): القراءة التاريخية والمقارنة وشبح غانت — الألوان من tokens.css (--diff-* · --snap-past-bg) */
+.snp-foot a.btn{ min-height:44px; display:inline-flex; align-items:center; }
+.snp-banner{ position:sticky; top:0; z-index:2; display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between;
+  background:var(--snap-past-bg); border:1px solid var(--info-line); border-radius:var(--r-md); padding:8px 12px; margin-bottom:12px; }
+.snp-banner-acts{ display:flex; flex-wrap:wrap; gap:6px; } .snp-banner .btn{ min-height:44px; display:inline-flex; align-items:center; }
+.snp-tree{ list-style:none; margin:12px 0 0; padding:0; display:grid; gap:4px; }
+.snp-node{ padding-inline-start:calc(var(--d, 0) * 14px); display:flex; flex-wrap:wrap; gap:6px; align-items:baseline; min-width:0; overflow-wrap:anywhere; }
+.snp-ent{ font-size:var(--fs-xs); color:var(--ink-3); } .snp-x{ font-size:var(--fs-sm); color:var(--ink-3); }
+.cmp-pick{ display:flex; flex-wrap:wrap; gap:8px; align-items:end; margin-bottom:12px; }
+.cmp-pick label{ display:grid; grid-template-columns:minmax(0, 1fr); gap:4px; min-width:0; flex:1 1 140px; } .cmp-pick select{ min-height:44px; width:100%; min-width:0; }
+.cmp-pick .btn{ min-height:44px; }
+.cmp-sides{ font-size:var(--fs-sm); color:var(--ink-2); overflow-wrap:anywhere; }
+.cmp-cards{ display:grid; grid-template-columns:repeat(auto-fit, minmax(110px, 1fr)); gap:8px; margin:12px 0; }
+.cmp-card{ border:1px solid var(--line); border-radius:var(--r-md); padding:10px; display:grid; gap:2px; background:var(--paper); }
+.cmp-n{ font-size:var(--fs-lg); font-weight:700; }
+.df-added{ color:var(--diff-add); background:var(--diff-add-bg); } .df-removed{ color:var(--diff-del); background:var(--diff-del-bg); }
+.df-changed{ color:var(--diff-chg); background:var(--diff-chg-bg); } .df-moved{ color:var(--diff-mov); background:var(--diff-mov-bg); }
+.df{ font-size:var(--fs-xs); font-weight:700; padding:2px 8px; border-radius:var(--r-pill); white-space:nowrap; }
+.cmp-table{ width:100%; } .cmp-table caption{ text-align:start; font-weight:700; margin-bottom:4px; }
+.cmp-crumbs{ font-size:var(--fs-sm); margin-bottom:8px; overflow-wrap:anywhere; }
+.cmp-crumbs a, .cmp-groups a{ display:inline-block; min-height:24px; padding:2px 0; }
+.cmp-groups, .cmp-fields, .gh-list{ list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.cmp-groups li{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; justify-content:space-between; border-bottom:1px solid var(--line); padding:6px 0; min-width:0; overflow-wrap:anywhere; }
+.cmp-gk{ display:flex; flex-wrap:wrap; gap:4px; }
+.cmp-f{ font-size:var(--fs-sm); overflow-wrap:anywhere; } .cmp-old{ color:var(--diff-del); text-decoration:line-through; } .cmp-new{ color:var(--diff-add); }
+.gh-row{ display:grid; gap:4px; }
+.gh-name{ font-size:var(--fs-sm); overflow-wrap:anywhere; } .gh-var{ color:var(--ink-3); } .gh-var.late{ color:var(--diff-del); font-weight:700; }
+.gh-track{ position:relative; height:18px; background:var(--idle-bg); border-radius:var(--r-pill); overflow:hidden; }
+.gh-ghost, .gh-bar{ position:absolute; top:3px; height:12px; border-radius:var(--r-pill); }
+.gh-ghost{ background:transparent; border:2px dashed var(--ink-3); top:2px; height:14px; box-sizing:border-box; }
+.gh-bar{ background:var(--brand-green); opacity:.85; }

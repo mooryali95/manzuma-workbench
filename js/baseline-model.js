@@ -254,3 +254,97 @@ export function groupByMonth(snaps, monthOf = (s) => String(s.taken_at || '').sl
   }
   return groups;
 }
+
+/* ═══ م2: المقارنة وآلة الزمن (docs/BASELINE_CONCEPT.md §5) ═══
+   الأعضاء بشكل wb_snap_rows أو buildMembers: { entity, row_id, parent_id|parent_key, path, row_hash?, data }.
+   نوع الفرق: added ＋ · removed − · changed ● · moved ↪ (تغيّر الأب، فرق هيكلي لا يُحسب انحرافاً). */
+export const DIFF_KINDS = ['added', 'removed', 'changed', 'moved'];
+export const DIFF_MARK = { added: '＋', removed: '−', changed: '●', moved: '↪' };
+export const DIFF_LABEL = { added: 'مضاف', removed: 'محذوف', changed: 'متغيّر', moved: 'منقول' };
+/* حقول المقارنة مع الحالي الحي (أشكال السجلات في العميل قد تختلف عن القاعدة، فلا مقارنة بالبصمة) */
+export const LIVE_FIELDS = ['name', 'name_ar', 'status', 'health', 'progress', 'start_date', 'end_date', 'entity_type', 'stage', 'priority'];
+const IGNORE = new Set(['id', ...VOLATILE]);
+const keyOf = (m) => `${m.entity}:${m.row_id}`;
+const parentOf = (m) => S(m.parent_id ?? (m.parent_key == null ? null : String(m.parent_key).slice(String(m.parent_key).indexOf(':') + 1)));
+const same = (a, b) => canonical(a ?? null) === canonical(b ?? null);
+
+/* فروق الحقول بين جسمين؛ fields = null تعني كل المفاتيح */
+export function fieldDiff(a = {}, b = {}, fields = null) {
+  const keys = fields || [...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].filter(k => !IGNORE.has(k) && !k.startsWith('_'));
+  return keys.filter(k => !same(a?.[k], b?.[k])).sort().map(k => ({ field: k, old: a?.[k] ?? null, new: b?.[k] ?? null }));
+}
+
+/**
+ * diffMembers(A, B, { live }) → { rows, summary }
+ * A = الأقدم (الخط/اللقطة)، B = الأحدث (لقطة أو الحالي). live: B من الحالة الحية → المقارنة بـ LIVE_FIELDS.
+ * rows: [{ key, entity, row_id, kind, path, fields, a, b }] مرتّبة بالمسار. summary: { [entity]: {added, removed, changed, moved} } و total.
+ */
+export function diffMembers(A = [], B = [], { live = false } = {}) {
+  const ma = new Map(A.map(m => [keyOf(m), m])), mb = new Map(B.map(m => [keyOf(m), m]));
+  const rows = [];
+  for (const [k, a] of ma) {
+    const b = mb.get(k);
+    if (!b) { rows.push({ key: k, entity: a.entity, row_id: S(a.row_id), kind: 'removed', path: a.path, fields: [], a, b: null }); continue; }
+    if (parentOf(a) !== parentOf(b))
+      rows.push({ key: k, entity: a.entity, row_id: S(a.row_id), kind: 'moved', path: b.path, fields: [{ field: 'parent', old: parentOf(a), new: parentOf(b) }], a, b });
+    if (!live && a.row_hash && b.row_hash && a.row_hash === b.row_hash) continue;
+    const fields = fieldDiff(a.data, b.data, live ? LIVE_FIELDS : null);
+    if (fields.length) rows.push({ key: k, entity: a.entity, row_id: S(a.row_id), kind: 'changed', path: b.path, fields, a, b });
+  }
+  for (const [k, b] of mb) if (!ma.has(k)) rows.push({ key: k, entity: b.entity, row_id: S(b.row_id), kind: 'added', path: b.path, fields: [], a: null, b });
+  rows.sort((x, y) => ord(String(x.path), String(y.path)) || ord(x.kind, y.kind));
+  const summary = { total: { added: 0, removed: 0, changed: 0, moved: 0 } };
+  for (const r of rows) {
+    (summary[r.entity] ||= { added: 0, removed: 0, changed: 0, moved: 0 })[r.kind]++;
+    summary.total[r.kind]++;
+  }
+  return { rows, summary };
+}
+
+/* انحراف الجدول لكل عمل/مرحلة موجود في الطرفين: أيام (موجب = تأخر)، أو null إن غاب تاريخ (مبدأ الأمانة) */
+export function scheduleVariance(A = [], B = []) {
+  const mb = new Map(B.map(m => [keyOf(m), m]));
+  const d = (x, y) => (x && y ? Math.round((Date.parse(y + 'T00:00:00Z') - Date.parse(x + 'T00:00:00Z')) / 86_400_000) : null);
+  const out = [];
+  for (const a of A) {
+    if (a.entity !== 'item' && a.entity !== 'phase') continue;
+    const b = mb.get(keyOf(a));
+    if (!b) continue;
+    const ea = extracted(a.data || a), eb = extracted(b.data || b);
+    out.push({ key: keyOf(a), entity: a.entity, row_id: S(a.row_id), path: b.path,
+      name: b.data?.name ?? b.data?.name_ar ?? a.data?.name ?? null,
+      base: { start: ea.start_date, end: ea.end_date }, cur: { start: eb.start_date, end: eb.end_date },
+      start_var: d(ea.start_date, eb.start_date), finish_var: d(ea.end_date, eb.end_date) });
+  }
+  return out;
+}
+
+/* زحف النطاق % = (مضاف − محذوف) ÷ عدد أعمال الخط ×100؛ null بلا أعمال */
+export function scopeCreep(summary, baseItems) {
+  const s = summary?.item || { added: 0, removed: 0 };
+  return baseItems ? Math.round(((s.added - s.removed) / baseItems) * 1000) / 10 : null;
+}
+
+/* الحفر: الفروق مجمّعة بأبناء عقدة (المسار يبدأ بـ prefix)، مرتّبة بالمساهمة (عدد الفروق) تنازلياً */
+export function drillGroups(rows, prefix = '') {
+  const depth = prefix ? prefix.split('/').length : 0;
+  const groups = new Map();
+  for (const r of rows) {
+    const p = String(r.path || '');
+    if (prefix && p !== prefix && !p.startsWith(prefix + '/')) continue;
+    const segs = p.split('/');
+    const head = segs.slice(0, depth + 1).join('/');
+    if (!head || head === prefix) continue;
+    const g = groups.get(head) || { path: head, key: segs[depth], count: 0, kinds: { added: 0, removed: 0, changed: 0, moved: 0 } };
+    g.count++; g.kinds[r.kind]++;
+    groups.set(head, g);
+  }
+  return [...groups.values()].sort((a, b) => b.count - a.count || ord(a.path, b.path));
+}
+
+/* معامل المقارنة ?cmp=<a>..<b> (b قد تكون live) */
+export function parseCmp(v) {
+  const m = /^([^.]+)\.\.([^.]+)$/.exec(String(v || ''));
+  return m ? { a: m[1], b: m[2] } : null;
+}
+export const cmpParam = (a, b) => `${a}..${b}`;

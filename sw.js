@@ -184,6 +184,7 @@ const ASSETS = [
   '/js/views/bigtree.js',
   '/js/views/board.js',
   '/js/views/brands.js',
+  '/js/views/compare.js',
   '/js/views/councils.js',
   '/js/views/data-health.js',
   '/js/views/item.js',

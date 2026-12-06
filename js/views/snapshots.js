@@ -107,6 +107,8 @@ function cardHtml(store, s) {
     ${s.note ? `<p class="snp-note">${esc(s.note)}</p>` : ''}
     <div class="snp-foot"><code class="snp-hash" title="بصمة SHA-256">${esc(hash.slice(0, 12))}</code>
       ${s.prev_hash && s.prev_hash === hash ? '<span class="snp-same">بلا تغيير عن السابقة</span>' : ''}
+      <a class="btn sm" href="#snapshot?snap=${attr(encodeURIComponent(s.id))}" aria-label="عرض اللقطة: ${attr(s.name)}">عرض</a>
+      <a class="btn sm" href="#compare?cmp=${attr(encodeURIComponent(s.id + '..live'))}" aria-label="قارن بالحالي: ${attr(s.name)}">قارن بالحالي</a>
       <button class="btn sm" data-snp-verify="${attr(s.id)}" aria-label="تحقّق من بصمة اللقطة: ${attr(s.name)}">تحقّق من البصمة</button></div>
   </li>`;
 }
