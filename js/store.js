@@ -29,6 +29,7 @@ import { prefs } from './prefs.js';
 import { softFail } from './soft-fail.js';
 import { ITEM_KIND_AR, ITEM_KIND_TABLE, TABLE_KIND_AR } from './labels.js';
 import * as auditSum from './audit-summary.js';
+import { buildMembers, diffMembers, activeBaseline, toLegacyChanges } from './baseline-model.js';   /* v6.90 (م6) */
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
@@ -65,7 +66,8 @@ export class Store {
     this.state = null;        /* v6.1: إسقاط المجلس الحالي (ما تقرؤه الواجهات) */
     this.full = null;         /* v6.1: كل البيانات عبر كل المجالس (مصدر الحقيقة) */
     this.councilId = DEFAULT_COUNCIL;
-    this.baseline = null;     /* snapshot for change tracking */
+    this.baseline = null;     /* snapshot for change tracking (wb_baselines القديم) */
+    this.cmp = null;          /* v6.90 (م6): خط الأساس المعتمد للمجلس { councilId, baseline, rows } محمّل عند الطلب */
     this.subscribers = new Set();
     this.lastLocalWriteAt = 0;   /* realtime self-echo suppression */
     this._rtTimer = null;
@@ -379,6 +381,7 @@ export class Store {
         if (full?.snapshot_data) this.baseline = full.snapshot_data;
       }
     } catch (e) { console.warn('baseline hydrate skipped:', e.message); }
+    this.loadCmp().catch(e => console.warn('cmp load skipped:', e?.message || e));   /* v6.90: غير حاجب */
     return this.state;
   }
 
@@ -545,6 +548,7 @@ export class Store {
     this.councilId = id;
     prefs.set(COUNCIL_KEY, id);
     this.emit();
+    this.loadCmp(id).catch(e => console.warn('cmp load skipped:', e?.message || e));   /* v6.90 */
     return true;
   }
   /* إسقاط بيانات مجلس واحد من الكل — يُستخدم للمجلس الحالي ولإحصاءات صفحة المجالس */
@@ -1548,8 +1552,29 @@ export class Store {
     return bl;
   }
 
-  /* Compare current state to baseline → list of changes */
+  /* v6.90 (م6): خط الأساس المعتمد لنطاق المجلس (wb_baseline) ولقطته — لا يُحمَّل إلا عند وجوده؛ يُبلَّغ بالتغيّر وحده */
+  async loadCmp(councilId = this.councilId) {
+    const ad = this.adapter;
+    if (typeof ad?.listSnapBaselines !== 'function' || typeof ad?.getSnapshotRows !== 'function') return null;
+    const bl = activeBaseline(await ad.listSnapBaselines({ scope_type: 'council', scope_id: councilId }), 'council', councilId);
+    const prev = this.cmp;
+    if (!bl) { this.cmp = null; if (prev) this.emit(); return null; }
+    if (prev && prev.councilId === councilId && prev.baseline?.id === bl.id) return prev;
+    const rows = await ad.getSnapshotRows(bl.snap_id);
+    if (councilId !== this.councilId) return null;   /* تبدّل المجلس أثناء التحميل */
+    this.cmp = { councilId, baseline: bl, rows };
+    this.emit();
+    return this.cmp;
+  }
+
+  /* Compare current state to baseline → list of changes.
+     v6.90 (م6): غلاف متوافق — إن وُجد خط معتمد للمجلس فالمقارنة بلقطته (diffMembers مع الحالي)،
+     وإلا فبنسخة wb_baselines القديمة كما كانت. الشكل واحد: { table, kind: add|remove|modify, id, baseline, current }. */
   diffFromBaseline() {
+    if (this.cmp && this.cmp.councilId === this.councilId) {
+      const live = buildMembers(this.full || {}, 'council', this.councilId, { defaultCouncil: DEFAULT_COUNCIL }) || [];
+      return toLegacyChanges(diffMembers(this.cmp.rows || [], live, { live: true }).rows);
+    }
     if (!this.baseline) return [];
     const changes = [];
     const baseScoped = this.scopeFor(this.councilId, this.baseline);

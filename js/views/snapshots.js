@@ -37,6 +37,8 @@ export function renderSnapshots(root, store, router, params = {}) {
   const ad = store.adapter;
   const supported = typeof ad?.listSnapshots === 'function';
   const canCapture = supported && typeof ad.captureSnapshot === 'function' && store.canWrite !== false;
+  const isOwner = store.auth ? !!store.auth.isOwner : (typeof ad?._blApprover === 'function' ? ad._blApprover() : false);
+  const canMigrate = supported && isOwner && typeof ad.importLegacyBaselines === 'function';   /* v6.90 (م6) */
   const nav = (nf) => router.navigate('snapshots', serializeFilters(nf));
   const refresh = () => renderSnapshots(root, store, router, params);
 
@@ -44,13 +46,15 @@ export function renderSnapshots(root, store, router, params = {}) {
     <header class="rk-hero snp-hero">
       <div><h2 class="rk-h">مكتبة اللقطات <small>(Snapshots)</small></h2>
         <p class="rk-sub" data-snp-scope>${scope ? `النطاق: ${esc(scopeText(store, scope.scope_type, scope.scope_id))}` : 'اختر كياناً أو مجلساً أو محفظة واحدة من الشريط لالتقاط لقطة لها.'}</p></div>
-      ${canCapture ? `<button class="btn primary" data-snp="capture"${scope ? '' : ' disabled aria-disabled="true"'}>التقاط لقطة</button>` : ''}
+      <div class="snp-hero-acts">${canMigrate ? '<button class="btn" data-snp="migrate" title="خطوط الأساس القديمة (wb_baselines) ← لقطات «مُرحَّلة» لكل مجلس، والمالية من سجلها">ترحيل الخطوط القديمة</button>' : ''}
+      ${canCapture ? `<button class="btn primary" data-snp="capture"${scope ? '' : ' disabled aria-disabled="true"'}>التقاط لقطة</button>` : ''}</div>
     </header>
     ${filterBarHtml(store, f, { fields: ['o', 'c', 'pf'], search: false })}
     <div class="snp-body" aria-live="polite" aria-busy="true"><p class="rk-empty">جارٍ التحميل…</p></div>
   </section>`;
   bindFilterBar(root, f, nav);
   root.querySelector('[data-snp="capture"]')?.addEventListener('click', () => openCapture(store, scope, refresh));
+  root.querySelector('[data-snp="migrate"]')?.addEventListener('click', (ev) => migrateLegacy(store, ev.currentTarget, refresh));
 
   const body = root.querySelector('.snp-body');
   if (!supported) { body.removeAttribute('aria-busy'); body.innerHTML = '<p class="rk-empty">اللقطات غير متاحة في هذا الوضع.</p>'; return; }
@@ -89,6 +93,23 @@ export function renderSnapshots(root, store, router, params = {}) {
     body.innerHTML = '<p class="rk-empty">تعذّر تحميل اللقطات.</p>';
     toastFail('تحميل اللقطات', e);
   });
+}
+
+/* v6.90 (م6): الترحيل متكرر بأمان (ما رُحّل يُتخطّى)، ثم استكمال المالية من السجل للقطات بلا ختم */
+async function migrateLegacy(store, btn, done) {
+  const ad = store.adapter;
+  btn.disabled = true;
+  try {
+    const r = await ad.importLegacyBaselines();
+    const f = typeof ad.backfillSnapFin === 'function' ? await ad.backfillSnapFin().catch(() => null) : null;
+    const parts = [`رُحّل ${count(r?.imported || 0, ['خط', 'خطان', 'خطوط', 'خطاً'])}`];
+    if (r?.skipped) parts.push(`وتُخطّي ما رُحّل سلفاً (${r.skipped})`);
+    if (f?.snaps) parts.push(`واستُكملت مالية ${count(f.snaps, ['لقطة', 'لقطتين', 'لقطات', 'لقطة'])} من السجل`);
+    if (!r?.legacy) toastInfo('لا خطوط أساس قديمة للترحيل');
+    else toastSuccess(parts.join('، '));
+    done();
+  } catch (e) { toastFail('الترحيل', e); }
+  finally { btn.disabled = false; }
 }
 
 function sealHtml(id) {
@@ -145,7 +166,8 @@ function openCapture(store, scope, done) {
       if (bad) { toastInfo(bad); return false; }
       try {
         const r = await store.adapter.captureSnapshot(scope.scope_type, scope.scope_id, String(d.name).trim(), d.note || null);
-        toastSuccess(r?.unchanged ? 'التُقطت اللقطة (بلا تغيير عن السابقة)' : 'التُقطت اللقطة');
+        if (r?.queued) toastInfo('دون اتصال: حُفظ الطلب، وستُلتقط الحالة في الخادم عند عودة الاتصال');   /* v6.90 (م6) */
+        else toastSuccess(r?.unchanged ? 'التُقطت اللقطة (بلا تغيير عن السابقة)' : 'التُقطت اللقطة');
         done?.();
       } catch (e) { toastFail('الالتقاط', e); return false; }
     }
@@ -184,7 +206,9 @@ function blAction(store, kind, id, done) {
       fields: [{ name: 'decision', label: 'معرّف القرار المرتبط (اختياري)', help: 'قرار قائم في سجل القرارات' }],
       confirm: async (d) => {
         try { const r = await ad.approveBaseline(id, String(d.decision || '').trim() || null);
-          toastSuccess(r?.self_approved ? 'اعتُمد الخط (اعتماد ذاتي مسجَّل)' : 'اعتُمد الخط'); done?.(); }
+          toastSuccess(r?.self_approved ? 'اعتُمد الخط (اعتماد ذاتي مسجَّل)' : 'اعتُمد الخط');
+          store.loadCmp?.().catch(() => {});   /* v6.90: «التغييرات منذ خط الأساس» تتبع الخط الجديد */
+          done?.(); }
         catch (e) { toastFail('الاعتماد', e); return false; }
       } });
     return;

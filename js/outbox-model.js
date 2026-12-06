@@ -169,6 +169,7 @@ export const SENSITIVE_REASON = {
   propose:  'المقترحات تحتاج اتصالاً',
   settings: 'الإعدادات العامة تحتاج اتصالاً',
   ruya:     'قرار أمر التغيير يحتاج اتصالاً (يُرسَل إلى «رؤية»)',
+  baseline: 'اقتراح خط الأساس واعتماده ورفضه تحتاج اتصالاً',   /* v6.90 (م6) */
   other:    'هذا الإجراء يحتاج اتصالاً'
 };
 export const isSensitive = (kind) => Object.prototype.hasOwnProperty.call(SENSITIVE_REASON, kind);
@@ -187,7 +188,10 @@ export const SENSITIVE_METHODS = {
   syncPlans: 'other', planEdit: 'other', setPlanBaseline: 'other', linkPlan: 'other',
   createCaptureToken: 'other', deleteCaptureToken: 'other', saveBriefSettings: 'settings', sendReport: 'other',
   setReportStatus: 'other', invokeBrief: 'other', createProposal: 'propose', approveProposal: 'propose', rejectProposal: 'propose',
-  createAssessment: 'other', recordChangeDecision: 'ruya'
+  createAssessment: 'other', recordChangeDecision: 'ruya',
+  /* v6.90 (م6): خطوط الأساس أفعال حساسة؛ الالتقاط وحده يُطابَر (op: snap_capture) */
+  proposeBaseline: 'baseline', approveBaseline: 'baseline', rejectBaseline: 'baseline',
+  setVarianceTolerance: 'settings', importLegacyBaselines: 'other', backfillSnapFin: 'other'
 };
 
 /* v6.70: كتابة المالية بلا صلاحية «المالية» تُرفض قبل الطابور (لا تُحفظ المبالغ لمن لا يملكها) */

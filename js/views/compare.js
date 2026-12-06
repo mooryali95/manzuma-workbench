@@ -5,6 +5,7 @@
  *                               حفر بالمسار (at=) مرتّب بالمساهمة، «قبل ← بعد» للحقول، وشبح غانت (الخط تحت الحالي)
  *  - المقارنة بالبصمة بين لقطتين؛ ومع الحالي بحقول LIVE_FIELDS (diffMembers). ما لا يُعرف «—» (مبدأ الأمانة)
  *  - v6.88 (م4): قسم «الانحراف» (views/variance.js): الاستثناءات وSPI(t) والمؤشرات المالية المقنّعة
+ *  - v6.90 (م6): تصدير CSV وطباعة (PDF) بختم: بصمة كل طرف ووقته ووقت التصدير بالتاريخين، بلا مبالغ
  *  - التواريخ من dates.js، الألوان من tokens.css (--diff-*)، والرمز النصي مع اللون دائماً
  */
 
@@ -15,6 +16,7 @@ import { dualDate, stampTime, riyadhDay } from '../dates.js';
 import { count } from '../ar.js';
 import { toastFail } from '../components/toast.js';
 import { loadVariance, bindVariance } from './variance.js';   /* v6.88: م4 */
+import { exportStamp, compareCsv, compareCsvName } from '../snap-export-model.js';   /* v6.90: م6 */
 
 const LIVE = 'live';
 const ENT_ORDER = ['org', 'council', 'portfolio', 'concept', 'item', 'phase'];
@@ -98,9 +100,12 @@ export function renderCompare(root, store, router, params = {}) {
     body.innerHTML = pick + `<p class="cmp-sides">«أ» ${esc(a.name)} · ${esc(stampTime(a.taken_at))} ← «ب» ${bIsLive ? 'الحالي' : `${esc(b.name)} · ${esc(stampTime(b.taken_at))}`}</p>`
       + summaryHtml(summary, scopeCreep(summary, baseItems))
       + drillHtml(rows, at, ra, rb, pair)
+      + toolsHtml()
       + varHtml
-      + ganttHtml(sv);
+      + ganttHtml(sv)
+      + stampHtml({ a, b, bIsLive });
     bindPickers(body, go);
+    bindExport(body, { a, b, bIsLive, rows, sv });
     bindVariance(body, store, () => renderCompare(root, store, router, params));
     body.querySelectorAll('[data-cmp-at]').forEach(el => el.addEventListener('click', (ev) => {
       ev.preventDefault();
@@ -175,4 +180,29 @@ function ganttHtml(sv) {
       <div class="gh-name"><b>${esc(r.name || r.row_id)}</b> <span class="gh-var${r.finish_var > 0 ? ' late' : ''}">${esc(dayStr(r.finish_var))}</span></div>
       <div class="gh-track" aria-hidden="true">${bar(r.base.start, r.base.end, 'gh-ghost')}${bar(r.cur.start, r.cur.end, 'gh-bar')}</div>
       <span class="sr-only">الخط ${esc(show(r.base.start))} إلى ${esc(show(r.base.end))}؛ الحالي ${esc(show(r.cur.start))} إلى ${esc(show(r.cur.end))}</span></li>`).join('')}</ul></section>`;
+}
+
+/* ─── v6.90 (م6): التصدير بالختم ─── */
+function toolsHtml() {
+  return `<div class="cmp-tools" role="group" aria-label="تصدير المقارنة">
+    <button type="button" class="btn sm" data-cmp-export="csv">⇩ تصدير CSV</button>
+    <button type="button" class="btn sm" data-cmp-export="print">طباعة / PDF</button></div>`;
+}
+function stampHtml(ctx, now = new Date()) {
+  return `<footer class="cmp-stamp" data-cmp-stamp aria-label="ختم التصدير"><h3 class="snp-month">ختم التصدير</h3>
+    <dl>${exportStamp({ ...ctx, now }).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${/SHA-256/.test(k) ? `<code>${esc(v)}</code>` : esc(v)}</dd></div>`).join('')}</dl></footer>`;
+}
+function bindExport(body, ctx) {
+  body.querySelector('[data-cmp-export="csv"]')?.addEventListener('click', () => {
+    const now = new Date();
+    const blob = new Blob([compareCsv({ ...ctx, now })], { type: 'text/csv;charset=utf-8' });
+    const el = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: compareCsvName(ctx.a, ctx.b, ctx.bIsLive, now) });
+    document.body.appendChild(el); el.click(); el.remove();
+    setTimeout(() => URL.revokeObjectURL(el.href), 1000);
+  });
+  body.querySelector('[data-cmp-export="print"]')?.addEventListener('click', () => {
+    const st = body.querySelector('[data-cmp-stamp]');
+    if (st) st.outerHTML = stampHtml(ctx, new Date());   /* وقت التصدير = لحظة الطباعة */
+    window.print();
+  });
 }

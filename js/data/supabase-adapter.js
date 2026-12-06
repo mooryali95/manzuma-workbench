@@ -515,6 +515,24 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return data;
   }
+  /* v6.90 (م6): الالتقاط المؤجّل من الطابور — يُنفَّذ في الخادم بالحالة وقت التنفيذ، والمفتاح يمنع التكرار */
+  async captureSnapshotQueued(scopeType, scopeId, name, note = null, requestedAt = null, clientRef = '') {
+    const { data, error } = await this.client.rpc('wb_snap_capture_queued', { p_scope_type: scopeType, p_scope_id: String(scopeId),
+      p_name: name, p_note: note || null, p_requested_at: requestedAt, p_client_ref: clientRef });
+    if (error) throw error;
+    return data;
+  }
+  /* v6.90 (م6): ترحيل wb_baselines القديم إلى لقطات «مُرحَّلة»، واستكمال المالية من السجل — للمالك */
+  async importLegacyBaselines() {
+    const { data, error } = await this.client.rpc('wb_snap_import_legacy');
+    if (error) throw error;
+    return data;
+  }
+  async backfillSnapFin() {
+    const { data, error } = await this.client.rpc('wb_snap_backfill_fin');
+    if (error) throw error;
+    return data;
+  }
   /* القناع في الخادم: صفر صفوف بلا «المالية» */
   async getSnapshotFin(snapId) {
     const { data, error } = await this.client.rpc('wb_snap_fin_rows', { p_snap_id: snapId });

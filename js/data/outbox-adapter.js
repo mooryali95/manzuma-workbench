@@ -8,7 +8,7 @@
  *  • replay() يعيد الطابور بالترتيب تحت قفل التبويب الواحد.
  */
 
-import { makeEntry, baseOf, classifyError, defaultsFor, applyToState, SENSITIVE_METHODS, offlineError, guardFinance, guardLinkedAmounts } from '../outbox-model.js';
+import { makeEntry, entryId, baseOf, classifyError, defaultsFor, applyToState, SENSITIVE_METHODS, offlineError, guardFinance, guardLinkedAmounts } from '../outbox-model.js';
 import { Outbox, runReplay, withReplayLock } from '../outbox.js';
 
 const nav = () => (typeof navigator !== 'undefined' ? navigator : { onLine: true });
@@ -164,6 +164,18 @@ export class OutboxAdapter extends EventTarget {
     };
     return this._write({ op: 'decision', table: 'decisions', key: row.id, payload: { tb, itemId: String(itemId), input, row }, summary: `قرار: ${row.outcome.slice(0, 60)}` },
       () => this.remote.recordDecision(tb, itemId, input), row);
+  }
+
+  /* v6.90 (م6): الالتقاط دون اتصال طلبٌ في الطابور يُنفَّذ في الخادم عند عودة الاتصال (requested_at = وقت الطلب).
+     لا تُرفع لقطة بناها العميل؛ والنتيجة الاصطناعية { queued: true } بلا معرّف. */
+  captureSnapshot(scopeType, scopeId, name, note = null) {
+    if (typeof this.remote?.captureSnapshot !== 'function') throw new Error('اللقطات غير متاحة في هذا الوضع');
+    const client_ref = entryId();
+    const requested_at = new Date().toISOString();
+    const payload = { scopeType, scopeId: String(scopeId), name, note: note || null, requested_at, client_ref };
+    return this._write({ op: 'snap_capture', table: 'snaps', key: client_ref, payload, summary: `لقطة: ${String(name).slice(0, 60)}` },
+      () => this.remote.captureSnapshot(scopeType, scopeId, name, note),
+      () => ({ queued: true, id: null, requested_at, scope_type: scopeType, scope_id: String(scopeId) }));
   }
 
   /* ─── الإعادة ─── */
