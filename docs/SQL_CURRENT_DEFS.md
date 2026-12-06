@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 54 (غير المطبّق: 1). الكائنات: 190.
+الترحيلات: 54 (غير المطبّق: 0). الكائنات: 190.
 
 ## الدوال (FUNCTION)
 
@@ -120,9 +120,9 @@
 | `public.wb_snap_append_only()` | `v6_85_snap_core.sql` | — |
 | `public.wb_snap_can_read(text,text,text)` | `v6_85_snap_core.sql` | — |
 | `public.wb_snap_capture(text,text,text,text)` | `v6_85_snap_core.sql` | — |
-| `public.wb_snap_diff(uuid,uuid)` | `v6_86_snap_diff_series.sql` «غير مطبّق» | — |
+| `public.wb_snap_diff(uuid,uuid)` | `v6_86_snap_diff_series.sql` | — |
 | `public.wb_snap_rows(uuid,text[])` | `v6_85_snap_core.sql` | — |
-| `public.wb_snap_series(text,text,timestamp with time zone,timestamp with time zone)` | `v6_86_snap_diff_series.sql` «غير مطبّق» | — |
+| `public.wb_snap_series(text,text,timestamp with time zone,timestamp with time zone)` | `v6_86_snap_diff_series.sql` | — |
 | `public.wb_snap_verify(uuid)` | `v6_85_snap_core.sql` | — |
 | `public.wb_soft_delete_owner_guard()` | `v6_64_lifecycle_archive.sql` | — |
 | `public.wb_sso_redeem(text)` | `v6_49_planner_sso.sql` | — |
