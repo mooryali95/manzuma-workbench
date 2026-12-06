@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 56 (غير المطبّق: 2). الكائنات: 211.
+الترحيلات: 56 (غير المطبّق: 1). الكائنات: 211.
 
 ## الدوال (FUNCTION)
 
@@ -24,11 +24,11 @@
 | `public.wb_audit_prune(int)` | `v6_73c_prune_keep_decisions.sql` | `v6_56b_audit.sql` |
 | `public.wb_audit_redact(jsonb)` | `v6_77_audit_grants.sql` | — |
 | `public.wb_audit_row()` | `v6_77_audit_grants.sql` | `v6_56b_audit.sql` |
-| `public.wb_baseline_approve(uuid,text)` | `v6_87_baseline_approval.sql` «غير مطبّق» | — |
-| `public.wb_baseline_can(text,text,text)` | `v6_87_baseline_approval.sql` «غير مطبّق» | — |
-| `public.wb_baseline_propose(uuid,text,text)` | `v6_87_baseline_approval.sql` «غير مطبّق» | — |
-| `public.wb_baseline_reject(uuid,text)` | `v6_87_baseline_approval.sql` «غير مطبّق» | — |
-| `public.wb_baseline_transition_guard()` | `v6_87_baseline_approval.sql` «غير مطبّق» | — |
+| `public.wb_baseline_approve(uuid,text)` | `v6_87_baseline_approval.sql` | — |
+| `public.wb_baseline_can(text,text,text)` | `v6_87_baseline_approval.sql` | — |
+| `public.wb_baseline_propose(uuid,text,text)` | `v6_87_baseline_approval.sql` | — |
+| `public.wb_baseline_reject(uuid,text)` | `v6_87_baseline_approval.sql` | — |
+| `public.wb_baseline_transition_guard()` | `v6_87_baseline_approval.sql` | — |
 | `public.wb_brief_settings_stamp()` | `v6_27_brief_mailer.sql` | — |
 | `public.wb_can_see_council_for_legacy(uuid,text)` | `v6_83_caps_switch.sql` | — |
 | `public.wb_can_see_council_for(uuid,text)` | `v6_83_caps_switch.sql` | `v6_68_push.sql`، `v6_71_orgs.sql` |
@@ -145,7 +145,7 @@
 | الكائن | التعريف الفعّال | السابقة |
 |---|---|---|
 | `public.wb_audit` | `v6_56b_audit.sql` | — |
-| `public.wb_baseline` | `v6_87_baseline_approval.sql` «غير مطبّق» | — |
+| `public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
 | `public.wb_brands` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_brief_log` | `v6_27_brief_mailer.sql` | — |
 | `public.wb_brief_settings` | `v6_27_brief_mailer.sql` | — |
@@ -214,9 +214,9 @@
 | `public.trg_wb_orbit_stamp ON public.wb_items` | `v6_3_orbit.sql` | — |
 | `public.trg_wb_tasks_touch ON public.wb_tasks` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_apply_invite ON public.wb_user_roles` | `v6_18_permissions.sql` | — |
-| `public.wb_audit_trg ON public.wb_baseline` | `v6_87_baseline_approval.sql` «غير مطبّق» | — |
-| `public.wb_baseline_guard ON public.wb_baseline` | `v6_87_baseline_approval.sql` «غير مطبّق» | — |
-| `public.wb_baseline_no_truncate ON public.wb_baseline` | `v6_87_baseline_approval.sql` «غير مطبّق» | — |
+| `public.wb_audit_trg ON public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
+| `public.wb_baseline_guard ON public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
+| `public.wb_baseline_no_truncate ON public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
 | `public.wb_fin_snapshot_linked ON public.wb_fin_snapshot` | `v6_73_ruya_live.sql` | — |
 | `public.wb_fin_touch ON public.wb_item_finance` | `v6_70_finance_risk.sql` | — |
 | `public.wb_grant_log_append_only ON public.wb_grant_log` | `v6_79_caps_shadow.sql` | — |
