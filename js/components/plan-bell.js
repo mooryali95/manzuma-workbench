@@ -7,13 +7,14 @@ import { escapeText } from '../utils.js';
 import { eventLine, unseen } from '../plan-events.js';
 import { agoAr } from './planner-view.js';
 import { toastInfo } from './toast.js';
+import { prefs } from '../prefs.js';
 
 const SEEN = 'manzuma.planBellSeen';
 const POLL_MS = 120000;
 let events = [], timer = null, loading = false;
 
-const seenAt = () => { try { return localStorage.getItem(SEEN) || new Date(Date.now() - 3 * 86400000).toISOString(); } catch { return null; } };
-const markSeen = () => { try { localStorage.setItem(SEEN, new Date().toISOString()); } catch {} };
+const seenAt = () => prefs.get(SEEN) || new Date(Date.now() - 3 * 86400000).toISOString();
+const markSeen = () => { prefs.set(SEEN, new Date().toISOString()); };
 
 function itemsByPlan(store) {
   const m = new Map();

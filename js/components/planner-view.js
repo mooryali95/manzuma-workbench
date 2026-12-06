@@ -10,6 +10,7 @@ import { toastSuccess, toastError, toastInfo } from './toast.js';
 import { openPlanEditor } from './plan-editor.js';
 import { openPlannerTab } from '../planner-link.js';
 import { planNameFor } from '../plan-naming.js';
+import { prefs, isArray } from '../prefs.js';
 
 const PLANNER_URL = 'https://planner.sunkvalue.com';
 const PENDING_KEY = 'manzuma.pendingPlans';
@@ -32,13 +33,10 @@ const normName = (s) => String(s ?? '').trim().replace(/\s+/g, ' ')
   .replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/[\u064B-\u0652]/g, '');
 
 function readPending() {
-  try {
-    const list = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]');
-    return list.filter(p => p && p.itemId && Date.now() - p.at < PENDING_TTL);
-  } catch { return []; }
+  return prefs.getJSON(PENDING_KEY, [], isArray).filter(p => p && p.itemId && Date.now() - p.at < PENDING_TTL);
 }
 function writePending(list) {
-  try { localStorage.setItem(PENDING_KEY, JSON.stringify(list)); } catch {}
+  prefs.setJSON(PENDING_KEY, list);
 }
 function findItem(store, id) {
   for (const tb of ['projects', 'initiatives', 'products', 'brands']) {   /* v6.41: البراند له خطته */

@@ -23,17 +23,18 @@ import { openLinkPicker } from '../components/link-picker.js';
 import { TOUCH } from '../components/drag-drop.js';
 import { toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { prefs as P, isObject } from '../prefs.js';
 
 /* تفضيلات العرض تُتذكّر على الجهاز */
 const PKEY = 'tk_tl';
 const prefs = (() => {
   let p = {};
-  try { p = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch { /* محجوب */ }
-  try { p.zoom ??= localStorage.getItem('tk_tl_zoom'); } catch { /* v6.44 */ }
+  p = P.getJSON(PKEY, {}, isObject);
+  p.zoom ??= P.get('tk_tl_zoom');   /* v6.44 */
   return { zoom: zoomOf(p.zoom), period: periodOf(p.period), group: groupOf(p.group), sort: sortOf(p.sort),
     dense: !!p.dense, focus: p.focus !== false, done: !!p.done, collapsed: p.collapsed && typeof p.collapsed === 'object' ? p.collapsed : {} };
 })();
-const savePrefs = () => { try { localStorage.setItem(PKEY, JSON.stringify(prefs)); } catch { /* يبقى للجلسة */ } };
+const savePrefs = () => { P.setJSON(PKEY, prefs); };   /* محجوب: يبقى للجلسة */
 const tl = { scroll: null, focusId: null, drag: null, keyTimer: 0, keyPending: null, sel: new Set(), mod: false };
 
 /* انتقال سلس بين حالات العرض حيث يدعمه المتصفح، ودونه تبديل مباشر */

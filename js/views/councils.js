@@ -27,11 +27,12 @@ import { councilTarget } from '../nav-model.js';
 import { openObjectSheet } from '../components/object-sheet.js';
 import { wireReorderList, reorderAuth } from '../components/reorder.js';   /* v6.65 */
 import { nextOrder, canReorder } from '../order-model.js';   /* v6.62: ⚙ المجلس ← ورقة الإجراءات */
+import { prefs } from '../prefs.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const today = () => riyadhToday();   /* v6.58: يوم الرياض لا يوم الجهاز */
 const cnFilter = getFilter('councils');   /* v6.14 */
-let cnSort = (() => { try { return localStorage.getItem('cn_sort') || 'risk'; } catch { return 'risk'; } })();
+let cnSort = prefs.get('cn_sort') || 'risk';
 
 const COLORS = [
   { value:'#8B6914', label:'ذهبي' },  { value:'#085041', label:'أخضر' },
@@ -219,7 +220,7 @@ export function renderCouncils(root, store, router) {
     onDone: () => renderCouncils(root, store, router) });
   root.querySelectorAll('[data-sort]').forEach(b => b.addEventListener('click', () => {
     cnSort = b.dataset.sort;
-    try { localStorage.setItem('cn_sort', cnSort); } catch {}
+    prefs.set('cn_sort', cnSort);
     renderCouncils(root, store, router);
   }));
   root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {

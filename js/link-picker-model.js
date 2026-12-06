@@ -6,6 +6,7 @@
 
 import { LEVEL, chain, pathOf, nodeLabel } from './tasks-model.js';
 import { normalizeAr } from './tasks-match.js';
+import { prefs, strings } from './prefs.js';
 
 /* مرشحات المستوى بترتيب السلسلة؛ المكتب الأم مع المجالس */
 export const LINK_LEVELS = {
@@ -132,11 +133,9 @@ export function markRanges(name, q) {
 /* ─── آخر الجهات المختارة (على هذا الجهاز) ─── */
 const RKEY = 'tk_recent_links';
 export function recentLinks() {
-  try { const v = JSON.parse(localStorage.getItem(RKEY) || '[]'); return Array.isArray(v) ? v.filter(x => typeof x === 'string') : []; }
-  catch { return []; }
+  return prefs.getJSON(RKEY, [], strings);
 }
 export function rememberLink(key) {
   if (!key) return;
-  try { localStorage.setItem(RKEY, JSON.stringify([key, ...recentLinks().filter(k => k !== key)].slice(0, 12))); }
-  catch { /* التخزين المحلي اختياري */ }
+  prefs.setJSON(RKEY, [key, ...recentLinks().filter(k => k !== key)].slice(0, 12));   /* التخزين المحلي اختياري */
 }
