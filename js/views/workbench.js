@@ -72,6 +72,7 @@ export function renderWorkbench(root, store, router, params) {
 
   /* Left: concepts column */
   const conceptsCol = document.createElement('div');
+  conceptsCol.className = 'wb-forms-col';   /* كان يُعيَّن في فرع «لا مفاهيم» وحده، فغاب الحصر عن العمود وعن تبويب الجوال */
   const concepts = (s.concepts || []).filter(c => c.is_active !== false);
 
   /* Filter by single concept if requested */
@@ -82,8 +83,7 @@ export function renderWorkbench(root, store, router, params) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
     empty.innerHTML = `<div class="icon">📐</div><div class="title">لا توجد مفاهيم</div><div class="desc">أنشئ مفهوماً أولاً</div>`;
-    conceptsCol.className = 'wb-forms-col';
-  conceptsCol.appendChild(empty);
+    conceptsCol.appendChild(empty);
   } else {
     conceptsToShow.forEach(c => conceptsCol.appendChild(renderConceptBlock(c, store, router, root, params)));
   }
@@ -270,19 +270,23 @@ function renderInd(ind, formation, store, viewRoot, router) {
   const el = document.createElement('div');
   el.className = 'card-ind';
   el.tabIndex = 0;
+  /* إتاحة: بطاقة قابلة للتركيز فيها أزرار → «مجموعة» مسمّاة لا عنصر تفاعلي متداخل (axe: nested-interactive) */
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', ind.name_ar || 'عضو');
   el.dataset.orderKey = `${formation.id}|${ind.id}`;
   el.innerHTML = `
     ${svgPerson()}
     ${ ind.sector ? `<span class="sector">${escapeText(ind.sector)}</span>` : '' }
     <span class="ci-name">${escapeText(ind.name_ar)}</span>
     <button type="button" class="ci-gear" data-sheet title="إجراءات العضو (أعلى/أسفل/إزالة)" aria-label="إجراءات «${escapeAttr(ind.name_ar)}»">⚙</button>
-    <span title="إزالة من التشكيل" data-remove role="button" aria-label="إزالة من التشكيل" style="margin-right:4px;color:var(--ink-3);cursor:pointer;font-weight:700">×</span>
+    <span title="إزالة من التشكيل" data-remove role="button" tabindex="0" aria-label="إزالة من التشكيل" style="margin-right:4px;color:var(--ink-3);cursor:pointer;font-weight:700">×</span>
   `;
   wireDraggable(el, { type:'individual', id: ind.id });
   el.querySelector('[data-sheet]').addEventListener('click', (e) => {
     e.stopPropagation();
     openObjectSheet({ store, router, kind: 'member', id: `${formation.id}|${ind.id}`, anchor: e.currentTarget, onDone: () => renderWorkbench(viewRoot, store, router, {}) });
   });
+  wireKeyActivate(el.querySelector('[data-remove]'));
   el.querySelector('[data-remove]').addEventListener('click', async (e) => {
     e.stopPropagation();
     try {
@@ -298,14 +302,17 @@ function renderEnt(ent, formation, store, viewRoot, router) {
   const el = document.createElement('div');
   el.className = 'card-ent';
   el.tabIndex = 0;
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', ent.name_ar || 'جهة');
   el.dataset.orderKey = `${formation.id}|${ent.id}`;
   el.innerHTML = `
     ${svgBuilding()}
     ${ ent.kind ? `<span class="kind">${escapeText(ent.kind)}</span>` : '' }
     ${escapeText(ent.name_ar)}
-    <span title="إزالة" data-remove style="margin-right:4px;color:var(--ink-3);cursor:pointer;font-weight:700">×</span>
+    <span title="إزالة" data-remove role="button" tabindex="0" aria-label="إزالة من التشكيل" style="margin-right:4px;color:var(--ink-3);cursor:pointer;font-weight:700">×</span>
   `;
   wireDraggable(el, { type:'entity', id: ent.id });
+  wireKeyActivate(el.querySelector('[data-remove]'));
   el.querySelector('[data-remove]').addEventListener('click', async (e) => {
     e.stopPropagation();
     try {
@@ -358,3 +365,12 @@ function addFormation(store, router, concept, viewRoot, params) {
 }
 
 /* ─── Right pool sidebar ─── */
+
+/* إتاحة: عنصر بدور button ليس زراً أصلياً، فيُفعَّل بـEnter والمسافة كالزر */
+function wireKeyActivate(btn) {
+  btn.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault(); e.stopPropagation();
+    btn.click();
+  });
+}
