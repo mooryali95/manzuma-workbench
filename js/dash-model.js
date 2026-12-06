@@ -12,6 +12,7 @@ import { matchItem, rawMatcher, serializeFilters } from './filters.js';
 import { buildOrbit } from './orbit-model.js';
 import { riskRegister } from './exec-model.js';
 import { riyadhToday } from './dates.js';
+import { isRedOpen, needsMitigation } from './finance-model.js';
 import { WEEK_MS, countWas, wasRed, wasNomit, wasDecisionPending, dashTrend } from './trend-model.js';   /* X3 */
 
 const SCOPE = ['o', 'c', 'pf', 'b', 'e'];
@@ -81,8 +82,8 @@ function prevCounts(store, sc, tiles, now, today) {
     const live = riskRegister(store, sc, { today }).rows.map(x => x.raw);
     const gone = (store.full.risks || []).filter(r => r?.deleted_at && ids.has(String(r.item_id)));
     const rows = live.concat(gone);
-    out.red = countWas(rows, wasRed, w);
-    out.nomit = countWas(rows, wasNomit, w);
+    out.red = live.filter(isRedOpen).length === n('red') ? countWas(rows, wasRed, w) : null;
+    out.nomit = live.filter(needsMitigation).length === n('nomit') ? countWas(rows, wasNomit, w) : null;
   }
   return out;
 }
