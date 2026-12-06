@@ -29,6 +29,8 @@
 --     public.wb_council_can_write_legacy(text), public.wb_can_see_council_legacy(text),
 --     public.wb_can_see_council_for_legacy(uuid, text), public.wb_has_finance_legacy(), public.wb_has_finance_for_legacy(uuid);
 --   DROP TRIGGER IF EXISTS wb_settings_caps_guard ON public.wb_settings; DROP FUNCTION IF EXISTS public.wb_settings_caps_guard();
+--   DROP TRIGGER IF EXISTS wb_settings_no_truncate ON public.wb_settings; DROP TRIGGER IF EXISTS wb_settings_no_truncate ON public.wb_grants;
+--   DROP FUNCTION IF EXISTS public.wb_settings_no_truncate();
 -- ═══════════════════════════════════════════════════════════════
 
 BEGIN;
@@ -59,6 +61,22 @@ REVOKE ALL ON FUNCTION public.wb_settings_caps_guard() FROM public, anon, authen
 DROP TRIGGER IF EXISTS wb_settings_caps_guard ON public.wb_settings;
 CREATE TRIGGER wb_settings_caps_guard BEFORE INSERT OR UPDATE OR DELETE ON public.wb_settings
   FOR EACH ROW EXECUTE FUNCTION public.wb_settings_caps_guard();
+-- TRUNCATE لا يمر بمشغّلات الصف ولا RLS: بلا هذا يحذف محرر صف المفتاح فيعود الجميع إلى القديم (أوسع من المنح)
+REVOKE TRUNCATE ON public.wb_settings FROM public, anon, authenticated;
+REVOKE TRUNCATE ON public.wb_grants   FROM public, anon, authenticated;
+CREATE OR REPLACE FUNCTION public.wb_settings_no_truncate()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF auth.uid() IS NOT NULL THEN RAISE EXCEPTION 'TRUNCATE ممنوع من جلسات المستخدمين'; END IF;
+  RETURN NULL;
+END $$;
+REVOKE ALL ON FUNCTION public.wb_settings_no_truncate() FROM public, anon, authenticated;
+DROP TRIGGER IF EXISTS wb_settings_no_truncate ON public.wb_settings;
+CREATE TRIGGER wb_settings_no_truncate BEFORE TRUNCATE ON public.wb_settings
+  FOR EACH STATEMENT EXECUTE FUNCTION public.wb_settings_no_truncate();
+DROP TRIGGER IF EXISTS wb_settings_no_truncate ON public.wb_grants;
+CREATE TRIGGER wb_settings_no_truncate BEFORE TRUNCATE ON public.wb_grants
+  FOR EACH STATEMENT EXECUTE FUNCTION public.wb_settings_no_truncate();
 
 -- ─── 2) الأجسام القديمة حرفياً (داخلية) ───
 CREATE OR REPLACE FUNCTION public.wb_can_write_legacy()

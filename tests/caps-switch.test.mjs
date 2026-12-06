@@ -138,3 +138,10 @@ test('v6_83: production-body guard aborts on drift; NULL council and per-row cos
   assert.match(sql, /wb_council_can_write\(NULL\)/); assert.match(sql, /الكلفة لكل صف/);
   assert.match(fn('wb_council_can_write').body, /WHEN cid IS NULL THEN public\.wb_has_cap_any_for\(auth\.uid\(\), 'write'\)/);
 });
+
+test('v6_83 sql: TRUNCATE cannot bypass the switch guard (wb_settings / wb_grants)', () => {
+  assert.match(sql, /REVOKE TRUNCATE ON public\.wb_settings FROM public, anon, authenticated;/);
+  assert.match(sql, /REVOKE TRUNCATE ON public\.wb_grants\s+FROM public, anon, authenticated;/);
+  assert.match(sql, /CREATE TRIGGER wb_settings_no_truncate BEFORE TRUNCATE ON public\.wb_settings/);
+  assert.match(sql, /CREATE TRIGGER wb_settings_no_truncate BEFORE TRUNCATE ON public\.wb_grants/);
+});
