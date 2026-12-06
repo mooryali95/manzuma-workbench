@@ -356,6 +356,12 @@ export class LocalAdapter extends DataAdapter {
     const council = this._snapCouncil(s, scopeType, scopeId);
     if (acc && acc.role !== 'owner' && (scopeType === 'org' || !this.localCanWriteCouncil(council)))
       throw Object.assign(new Error('لا صلاحية لالتقاط لقطة لهذا النطاق'), { code: '42501' });
+    return this._captureCore(scopeType, scopeId, name, note);
+  }
+  /* v6.89 (م5): مرآة wb_snap_capture_core — بلا فحص قدرة (يستدعيها الالتقاط اليدوي بعد الفحص، والأحداث المحلية) */
+  async _captureCore(scopeType, scopeId, name, note = null, { kind = 'manual', trigger_ref = null, requested_at = null } = {}) {
+    const s = readStore();
+    const council = this._snapCouncil(s, scopeType, scopeId);
     const members = buildMembers(s, scopeType, scopeId, { defaultCouncil: 'council_manzuma' });
     if (!members) throw Object.assign(new Error('النطاق غير موجود'), { code: '22023' });
     const blobs = (s.snap_blobs ||= {});
@@ -372,8 +378,8 @@ export class LocalAdapter extends DataAdapter {
     const taken_at = new Date().toISOString();
     const orgOf = (cid) => (s.councils || []).find(c => String(c.id) === String(cid))?.org_id ?? null;
     const head = { id, batch_id: id, parent_snap: null, scope_type: scopeType, scope_id: sid,
-      org_id: scopeType === 'org' ? sid : (council ? orgOf(council) : null), council_id: council, kind: 'manual', trigger_ref: null,
-      name: String(name).trim(), note: String(note ?? '').trim() || null, taken_at, taken_by: 'local', requested_at: null,
+      org_id: scopeType === 'org' ? sid : (council ? orgOf(council) : null), council_id: council, kind, trigger_ref,
+      name: String(name).trim().slice(0, 200), note: String(note ?? '').trim() || null, taken_at, taken_by: 'local', requested_at,
       schema_ver: 1, row_count: members.length, bytes, rollup: rollup(members, riyadhToday()), fin_included: false, fin_as_of: null,
       content_hash, prev_hash: prev?.content_hash ?? null, retain_until: null, hidden_at: null };
     (s.snaps ||= []).push(head);
@@ -462,7 +468,7 @@ export class LocalAdapter extends DataAdapter {
   }
   async listSnapshots({ scope_type = null, scope_id = null, limit = 200 } = {}) {
     const s = readStore();
-    return (s.snaps || []).filter(x => this._snapCanRead(s, x)
+    return (s.snaps || []).filter(x => this._snapCanRead(s, x) && !x.hidden_at
         && (!scope_type || x.scope_type === scope_type) && (scope_id == null || x.scope_id === String(scope_id)))
       .sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at))).slice(0, limit).map(x => ({ ...x }));
   }
@@ -649,7 +655,7 @@ export class LocalAdapter extends DataAdapter {
     return null;
   }
 
-  async update(table, id, patch) {
+  async update(table, id, patch, _snapped = false) {
     const s = readStore();
     const rows = (s[table] ??= []);
     let idx = rows.findIndex(r => r.id === id);
@@ -662,10 +668,33 @@ export class LocalAdapter extends DataAdapter {
       }
     }
     if (idx === -1) return null;
+    /* v6.89 (م5): مرآة مشغّلات الأحداث — الأرشفة لقطة «قبل فعل حساس» قبل الكتابة، والاستعادة وبوابة المرحلة بعدها */
+    const before = rows[idx];
+    const isItem = ['products', 'initiatives', 'projects'].includes(table);
+    const archiving = !_snapped && isItem && 'status' in patch && before.status !== 'archived' && patch.status === 'archived';
+    const restoring = isItem && 'status' in patch && before.status === 'archived' && patch.status !== 'archived';
+    const gate = table === 'project_phases' && 'status' in patch && (before.status ?? null) !== (patch.status ?? null);
+    if (archiving) {
+      await this._autoSnap('project', id, 'قبل الأرشفة: ' + String(before.name ?? id).slice(0, 120), { event: 'archive', item_id: String(id) }, 'pre_action');
+      return this.update(table, id, patch, true);   /* أُعيد قراءة المخزن بعد اللقطة، مرة واحدة */
+    }
     rows[idx] = table === 'risks' ? { ...riskRow({ ...rows[idx], ...patch }, rows[idx]), updated_at: new Date().toISOString() }
       : { ...rows[idx], ...patch, updated_at: new Date().toISOString() };
     writeStore(s);
-    return rows[idx];
+    const out = rows[idx];
+    if (restoring) await this._autoSnap('project', id, 'بعد الاستعادة: ' + String(out.name ?? id).slice(0, 120), { event: 'restore', item_id: String(id) });
+    if (gate) await this._autoSnap('project', out.item_id, `بوابة مرحلة: ${String(out.name ?? '').slice(0, 80)} (${before.status ?? '—'} ← ${out.status ?? '—'})`,
+      { event: 'phase_gate', phase_id: String(id), from: before.status ?? null, to: out.status ?? null });
+    return out;
+  }
+  /* لقطة تلقائية محلياً: فورية (لا طابور)؛ الفشل لا يمنع الفعل ويُسجَّل في snap_queue كما في الخادم */
+  async _autoSnap(scopeType, scopeId, name, ref, kind = 'event') {
+    try { await this._captureCore(scopeType, String(scopeId), name, null, { kind, trigger_ref: ref, requested_at: new Date().toISOString() }); }
+    catch (e) {
+      const s = readStore();
+      (s.snap_queue ||= []).push({ scope_type: scopeType, scope_id: String(scopeId), kind, name, trigger_ref: ref, error: String(e?.message || e), done_at: new Date().toISOString() });
+      writeStore(s);
+    }
   }
 
   /* v6.65: الترتيب — صفوف { id|formation_id+individual_id|entity_id, sort_order } تُرقَّع بالمفتاح */
@@ -736,6 +765,7 @@ export class LocalAdapter extends DataAdapter {
     (s.decisions ||= []).unshift(row);
     item.orbit_decision = null; item.orbit_decision_at = null;
     writeStore(s);
+    await this._autoSnap('project', itemId, 'قرار: ' + row.outcome.slice(0, 120), { event: 'decision', decision_id: row.id });
     return row;
   }
 
