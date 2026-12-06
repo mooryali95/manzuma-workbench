@@ -11,9 +11,11 @@ export function createPrefs(getStorage) {
 
   function get(key, def = null) {
     const k = String(key);
+    /* كتابة فشلت (تخزين ممتلئ) تبقى في الذاكرة وهي الأحدث؛ لا نعيد القيمة القديمة من التخزين */
+    if (mem.has(k)) return mem.get(k);
     const s = store();
     if (s) {
-      try { const v = s.getItem(k); return v === null ? (mem.has(k) ? mem.get(k) : def) : v; }
+      try { const v = s.getItem(k); return v === null ? def : v; }
       catch { broken = true; }
     }
     return mem.has(k) ? mem.get(k) : def;

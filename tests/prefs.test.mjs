@@ -76,3 +76,13 @@ test('لا وصول مباشر للتخزين في الواجهات والمكو
   assert.match(cfg, /no-restricted-globals/);
   assert.match(cfg, /js\/views\/\*\*\/\*\.js/);
 });
+
+test('كتابة فاشلة فوق قيمة قديمة: تُقرأ الأحدث لا القديمة', () => {
+  const data = new Map([['k', 'old']]);
+  const st = { getItem: (k) => (data.has(k) ? data.get(k) : null), setItem: () => { throw new Error('quota'); }, removeItem: (k) => data.delete(k) };
+  const p = createPrefs(() => st);
+  p.set('k', 'new');
+  assert.equal(p.get('k'), 'new');
+  p.remove('k');
+  assert.equal(p.get('k', 'd'), 'd');
+});
