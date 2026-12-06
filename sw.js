@@ -170,6 +170,7 @@ const ASSETS = [
   '/js/tasks-model.js',
   '/js/today-model.js',
   '/js/trash-model.js',
+  '/js/trend-model.js',
   '/js/utils.js',
   '/js/vendor/supabase-js-2.117.2.js',
   '/js/views/admin.js',

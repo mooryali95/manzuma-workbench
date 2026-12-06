@@ -148,3 +148,27 @@ test('لا منطق مكرر: المصفوفة واللوحة تستعملان i
   assert.doesNotMatch(src, /planHealth === 'late'|criticalLate|end_date|toLocaleDateString|budget|spent/);
   assert.match(read('js/views/today.js'), /dashHtml\(store, parseScoped\(params\)/);
 });
+
+test('X3: الاتجاه الأسبوعي — بلا طوابع زمنية لا سهم لأي خانة', async () => {
+  const s = await boot();
+  const tiles = dashTiles(s, parseScoped({ f_c: '' }), { today: TODAY, now: NOW });
+  for (const t of tiles) assert.equal(t.trend, null, t.key);
+});
+
+test('X3: الاتجاه الأسبوعي من الطوابع الموجودة في المخزن فقط، و«متأخر» و«معرّض» بلا سهم', async () => {
+  const s = await boot();
+  const OLD = '2026-11-01T00:00:00Z', NEW = '2026-11-29T00:00:00Z';
+  for (const it of s.full.projects) Object.assign(it, { created_at: OLD, updated_at: OLD, orbit_decision_at: it.orbit_decision ? OLD : null });
+  s.full.projects.find(x => x.id === 'w4').orbit_decision_at = NEW;   /* قرار جديد هذا الأسبوع */
+  for (const r of s.full.risks) Object.assign(r, { created_at: OLD, updated_at: OLD, red_since: r.score >= 15 ? OLD : null });
+  Object.assign(s.full.risks.find(r => r.id === 'r2'), { red_since: NEW, updated_at: NEW });   /* صار أحمر هذا الأسبوع */
+  const trends = () => Object.fromEntries(dashTiles(s, parseScoped({ f_c: '' }), { today: TODAY, now: NOW }).map(t => [t.key, t.trend]));
+  const by = trends();
+  assert.equal(by.late, null); assert.equal(by.at_risk, null);
+  assert.equal(by.decisions.delta, 1); assert.equal(by.decisions.tone, 'worse');
+  assert.equal(by.red.delta, 1); assert.equal(by.red.text, '↑ 1 عن الأسبوع الماضي');
+  assert.equal(by.nomit.delta, 1);
+  /* خطر أُغلق هذا الأسبوع: لا نعرف إن كان أحمر قبله ← لا سهم */
+  s.full.risks.push({ id: 'r9', item_id: 'w1', title: 'أُغلق', likelihood: 5, impact: 5, score: 25, status: 'closed', created_at: OLD, updated_at: NEW });
+  assert.equal(trends().red, null);
+});
