@@ -205,8 +205,12 @@ export function renderPool(store, router, viewRoot) {
 }
 
 function renderPoolInd(ind, store, viewRoot, router) {
-  const el = document.createElement('button');
+  /* إتاحة: div قابل للتركيز بدور «مجموعة» لا button: ⚙ عنصر تفاعلي داخله (axe: nested-interactive) */
+  const el = document.createElement('div');
   el.className = 'card-ind';
+  el.tabIndex = 0;
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', ind.name_ar || 'فرد');
   el.style.cssText = 'justify-content:space-between;width:100%;font-size:11.5px;';
   el.innerHTML = `
     <span style="display:inline-flex;align-items:center;gap:5px;">
@@ -272,8 +276,12 @@ function addToFormation(store, router, viewRoot, type, rec) {
 }
 
 function renderPoolEnt(ent, store, viewRoot, router) {
-  const el = document.createElement('button');
+  /* إتاحة: div قابل للتركيز بدور «مجموعة» لا button: ⚙ عنصر تفاعلي داخله (axe: nested-interactive) */
+  const el = document.createElement('div');
   el.className = 'card-ent';
+  el.tabIndex = 0;
+  el.setAttribute('role', 'group');
+  el.setAttribute('aria-label', ent.name_ar || 'كيان');
   el.style.cssText = 'justify-content:space-between;width:100%;font-size:11.5px;';
   el.innerHTML = `
     <span style="display:inline-flex;align-items:center;gap:5px;">

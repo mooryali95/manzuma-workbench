@@ -427,7 +427,8 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .td-h-tile.warn{ border-top-color:#C08A1E; } .td-h-tile.warn b{ color:#8A5A00; }
 .td-h-tile.good{ border-top-color:#2F7D4F; } .td-h-tile.good b{ color:#2F7D4F; }
 .td-h-tile.muted b{ color:var(--ink-3); }
-.td-h-tile.zero{ opacity:.7; }
+/* الخانة الصفرية تخفت باللون لا بالشفافية (الشفافية تُسقط تباين النص تحت 4.5:1) */
+.td-h-tile.zero{ background:var(--softer); } .td-h-tile.zero b{ color:var(--ink-3); }
 /* v6.57: سهم الاتجاه الأسبوعي بجانب قيمة الخانة */
 .td-trend{ font-style:normal; font-size:var(--fs-sm); font-weight:700; margin-inline-start:6px; vertical-align:middle; }
 .td-trend.good{ color:var(--good); } .td-trend.bad{ color:var(--danger); }
@@ -864,5 +865,5 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .td-dash-tile.bad{ border-top-color:var(--danger); } .td-dash-tile.bad b{ color:var(--danger); }
 .td-dash-tile.warn{ border-top-color:var(--warn); } .td-dash-tile.warn b{ color:var(--warn-ink); }
 .td-dash-tile.decision{ border-top-color:var(--decision); } .td-dash-tile.decision b{ color:var(--decision); }
-.td-dash-tile.zero{ opacity:.7; } .td-dash-tile.zero b{ color:var(--ink-3); }
+.td-dash-tile.zero{ background:var(--softer); }   /* بلا شفافية: تباين النص ≥4.5:1 */ .td-dash-tile.zero b{ color:var(--ink-3); }
 @media (max-width:420px){ .td-dash-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }

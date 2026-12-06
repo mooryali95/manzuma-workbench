@@ -164,7 +164,7 @@
 .card-ent:active{ cursor:grabbing; }
 .card-ent svg{ width:11px; height:11px; flex-shrink:0; color:var(--gold-icon); }
 .card-ent .kind{
-  font-size:var(--fs-2xs); opacity:.7;
+  font-size:var(--fs-2xs); color:var(--gold-ink);   /* لا شفافية: تباين النص ≥4.5:1 */
   padding-right:4px; margin-right:4px;
   border-right:1px solid rgba(155,123,44,0.3);
 }

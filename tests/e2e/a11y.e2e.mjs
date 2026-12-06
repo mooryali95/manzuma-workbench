@@ -1,0 +1,152 @@
+/**
+ * tests/e2e/a11y.e2e.mjs
+ * فحص الإتاحة (accessibility) وعرض 390px:
+ *  (a) axe-core على كل صفحة تنقّل بعرضي 390 و1280، ويفشل على مخالفات WCAG A/AA
+ *      (wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa). axe يُحقن من node_modules محلياً، ولا شبكة أثناء الفحص.
+ *  (b) 390px: لا تمرير أفقي (scrollWidth <= innerWidth) بعد زيارة العمل والمفهوم والمحفظة والإدارة واليوم.
+ *  قائمة الاستثناءات ALLOW أدناه صغيرة وموثّقة بسبب كل بند.
+ *   node tests/e2e/a11y.e2e.mjs      (يحتاج playwright و axe-core؛ PW_CHROMIUM لمسار متصفح محلي)
+ * مثل admin.e2e.mjs: خادم ثابت، و config.js يُقدَّم بالوضع المحلي داخل الفحص فقط.
+ */
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, sep } from 'node:path';
+import { chromium } from 'playwright';
+
+const ROOT = normalize(join(import.meta.dirname, '..', '..'));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  const p = normalize(join(ROOT, path.endsWith('/') ? path + 'index.html' : path));
+  if (p !== ROOT && !p.startsWith(ROOT + sep)) { res.writeHead(403).end(); return; }
+  try {
+    let body = await readFile(p);
+    if (path === '/config.js') body = String(body).replace(/BACKEND\s*=\s*'supabase'/, "BACKEND = 'local'");
+    res.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream' }).end(body);
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+/* ─── البيانات: مجلسان، خط فيه ثلاثة تشكيلات، تشكيل بثلاثة أعضاء، وعملان للتحديد ─── */
+const FIXTURE = {
+  councils: [
+    { id: 'council_manzuma', name_ar: 'المجلس التنفيذي لمنظومة', icon: '🏛', color: '#8B6914', sort_order: 10, is_active: true, status: 'active' },
+    { id: 'council_smoke', name_ar: 'مجلس الفحص', icon: '🧪', color: '#085041', sort_order: 20, is_active: true, status: 'active' }],
+  portfolios: [
+    { id: 'pf_main', key: 'main', name_ar: 'محفظة التأسيس', color: '#8B6914', bg_color: '#FBF5E4', sort_order: 10, council_id: 'council_manzuma' },
+    { id: 'pf_smoke', key: 'smoke', name_ar: 'محفظة الفحص', color: '#085041', bg_color: '#E1F5EE', sort_order: 10, council_id: 'council_smoke' },
+    /* محفظة يتيمة: مجلسها غير موجود — يجب أن تبقى ظاهرة في «بلا مجلس» */
+    { id: 'pf_orphan', key: 'orphan', name_ar: 'محفظة يتيمة', color: '#085041', bg_color: '#E1F5EE', sort_order: 10, council_id: 'council_gone' }],
+  concepts: [{ id: 'c1', name: 'خط الورشة', entity_type: 'مفهوم', portfolio_id: 'pf_main', council_id: 'council_manzuma', is_active: true },
+    { id: 'c_smoke', name: 'خط الفحص', entity_type: 'مفهوم', portfolio_id: 'pf_smoke', council_id: 'council_smoke', is_active: true }],
+  products: [],
+  initiatives: [],
+  projects: [
+    { id: 'w1', name: 'مشروع أول للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' },
+    { id: 'w2', name: 'مشروع ثانٍ للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' },
+    { id: 'w3', name: 'مشروع باقٍ', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' }],
+  individuals: [{ id: 'ind_a', name_ar: 'أحمد' }, { id: 'ind_b', name_ar: 'بدر' }, { id: 'ind_c', name_ar: 'جابر' }],
+  entities: [{ id: 'ent_a', name_ar: 'جهة أولى', kind: 'جهة' }, { id: 'ent_b', name_ar: 'جهة ثانية', kind: 'جهة' }],
+  formations: [
+    { id: 'frm1', concept_id: 'c1', name_ar: 'تشكيل الأول', sort_order: 10, council_id: 'council_manzuma' },
+    { id: 'frm2', concept_id: 'c1', name_ar: 'تشكيل الثاني', sort_order: 20, council_id: 'council_manzuma' },
+    { id: 'frm3', concept_id: 'c1', name_ar: 'تشكيل الثالث', sort_order: 30, council_id: 'council_manzuma' }],
+  formation_members: [
+    { formation_id: 'frm1', individual_id: 'ind_a', sort_order: 10 },
+    { formation_id: 'frm1', individual_id: 'ind_b', sort_order: 20 },
+    { formation_id: 'frm1', individual_id: 'ind_c', sort_order: 30 }],
+  formation_entities: [{ formation_id: 'frm1', entity_id: 'ent_a', sort_order: 10 }, { formation_id: 'frm1', entity_id: 'ent_b', sort_order: 20 }],
+  project_phases: [],
+  /* v6.80: حسابات ومنحة ظل واحدة لمركز الصلاحيات (المحلي: الحساب 'local' مالك) */
+  users: [{ user_id: 'local', email: 'owner@local', role: 'owner' }, { user_id: 'u_pm', email: 'pm@local', role: 'viewer' }],
+  grants: [{ id: 1, user_id: 'u_pm', scope_type: 'council', scope_id: 'council_manzuma', role: 'viewer', cap: null, effect: 'allow',
+    expires_at: null, reason: 'بذرة الفحص', granted_by: 'local', created_at: '2026-11-02T09:00:00Z', source: 'manual' }],
+  grant_seq: 1
+};
+
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+let AXE_PATH = null;
+try { AXE_PATH = require.resolve('axe-core/axe.min.js', { paths: [ROOT, process.cwd()] }); } catch {}
+if (!AXE_PATH) { console.error('axe-core غير مثبت (node_modules/axe-core) — الفحص يحتاجه محلياً.'); server.close(); process.exit(1); }
+
+/* استثناءات موثّقة: [القاعدة، جزء من محدد العنصر، السبب]. اجعلها أصغر ما يمكن. */
+const ALLOW = [];   /* فارغة حالياً: كل المخالفات المكتشفة أُصلحت */
+const allowed = (id, target) => ALLOW.some(([r, sel]) => r === id && (!sel || target.includes(sel)));
+
+const PAGES = ['#today', '#orbit', '#councils', '#tasks', '#structure', '#map', '#board', '#brands', '#roadmap', '#matrix',
+  '#workbench', '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1',
+  '#admin?tab=structure', '#admin?tab=works', '#admin?tab=archive'];
+/* الترتيب مقصود: #workbench بعد صفحة العمل كان يتسع ~29px (.wb-concept) */
+const OVERFLOW_PAGES = ['#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#today'];
+
+const failures = [];
+let TAG = '';
+const fail = (msg) => { failures.push(`${TAG} ${msg}`); console.log(`  ✗ ${msg}`); };
+const ok = (msg) => console.log(`  ✓ ${msg}`);
+const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(msg + (detail ? ` — ${detail}` : '')), !!cond);
+const short = (s, n = 200) => String(s || '').replace(/\s+/g, ' ').slice(0, n);
+async function gotoHash(page, h) {
+  await page.evaluate(x => { location.hash = x; }, h);
+  await page.waitForTimeout(600);
+}
+async function axe(page) {
+  if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: AXE_PATH });
+  const r = await page.evaluate(() => window.axe.run(document, {
+    runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
+    resultTypes: ['violations']
+  }));
+  const out = [];
+  for (const v of r.violations) for (const n of v.nodes) {
+    const t = n.target.join(' ');
+    if (!allowed(v.id, t)) out.push(`${v.id} @ ${t} :: ${short(n.failureSummary, 140)}`);
+  }
+  return out;
+}
+
+const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+try {
+  for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    TAG = `[${vp.width}px]`;
+    const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
+    await ctx.route(u => !u.href.startsWith(base), r => r.abort());
+    await ctx.addInitScript(f => {
+      if (!sessionStorage.getItem('e2e_seeded')) {
+        localStorage.clear();
+        localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
+        localStorage.setItem('mi_welcome_done', '1');
+        sessionStorage.setItem('e2e_seeded', '1');
+      }
+    }, FIXTURE);
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', e => errs.push(e.message));
+    page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED|net::/.test(m.text())) errs.push(m.text()); });
+    await page.goto(`${base}/index.html#today`);
+    const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
+    if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
+    console.log(`${TAG} (a) axe: WCAG A/AA`);
+    for (const h of PAGES) {
+      await gotoHash(page, h);
+      const v = await axe(page);
+      check(!v.length, `${h} بلا مخالفات`, `${v.length}: ` + v.slice(0, 30).join(' | '));
+    }
+    if (vp.width < 500) {
+      console.log(`${TAG} (b) لا تمرير أفقي`);
+      for (const h of OVERFLOW_PAGES) {
+        await gotoHash(page, h);
+        const d = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+        /* عند الفشل: أول العناصر المتجاوزة لحافة الشاشة، لتسهيل التشخيص */
+        const who = d <= 0 ? '' : await page.evaluate(() => [...document.querySelectorAll('#app-root *')]
+          .filter(e => { const r = e.getBoundingClientRect(); return r.width && (r.right > innerWidth + 1 || r.left < -1); })
+          .slice(0, 4).map(e => `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]} w${Math.round(e.getBoundingClientRect().width)}`).join(', '));
+        check(d <= 0, `${h}: scrollWidth <= innerWidth`, `${d}px ${who}`);
+      }
+    }
+    check(!errs.length, 'لا أخطاء JavaScript', short(errs.join(' | '), 400));
+    await ctx.close();
+  }
+} finally { await browser.close(); server.close(); }
+if (failures.length) { console.error(`\nفشل فحص الإتاحة (${failures.length}):\n` + failures.join('\n')); process.exit(1); }
+console.log('\nفحص الإتاحة وعرض 390px سليم.');
