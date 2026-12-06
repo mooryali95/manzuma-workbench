@@ -2,7 +2,7 @@
    يفشل إن زادت المخالفات عن .lint-budget.json، أو ظهرت مخالفة من فئة غير مسموحة (أي قاعدة غير الموجودة في الميزانية).
    إن نقصت المخالفات: node scripts/lint.mjs --update يخفض الميزانية (لا يرفعها أبداً).
    لا تبعيات تشغيل: يستعمل eslint المثبّت عاماً، وإلا npx (في CI). */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 const root = new URL('..', import.meta.url).pathname;
 const BUDGET = root + '.lint-budget.json';
@@ -27,6 +27,25 @@ export function ratchet(counts, budget) {
   return out;
 }
 
+/* CC-3: عدّاد الألوان الحرفية (hex/rgb/hsl) في css/ خارج tokens.css.
+   القيمة الاحتياطية var(--x, #lit) تُعدّ أيضاً إلا إن كان --x معرّفاً في tokens.css. */
+const COLOR_RE = /(?<![\w-])#[0-9a-fA-F]{3,8}(?![\w-])|\b(?:rgba?|hsla?)\([^)]*\)/g;
+export function countLiteralColors(sources, tokensCss) {
+  const defined = new Set([...tokensCss.matchAll(/(--[\w-]+)\s*:/g)].map(m => m[1]));
+  let n = 0;
+  for (const src of sources) {
+    const s = src.replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/var\((--[\w-]+)\s*,\s*([^()]*(?:\([^)]*\))?)\)/g, (all, name, fb) => defined.has(name) ? 'var(' + name + ')' : all);
+    n += (s.match(COLOR_RE) || []).length;
+  }
+  return n;
+}
+function literalColorCount() {
+  const dir = root + 'css/';
+  const files = readdirSync(dir).filter(f => f.endsWith('.css') && f !== 'tokens.css');
+  return countLiteralColors(files.map(f => readFileSync(dir + f, 'utf8')), readFileSync(dir + 'tokens.css', 'utf8'));
+}
+
 function runEslint() {
   const opts = { cwd: root, encoding: 'utf8', maxBuffer: 64 << 20 };
   let r = spawnSync('eslint', ['-f', 'json', '.'], opts);
@@ -38,10 +57,12 @@ function runEslint() {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const results = runEslint();
   const counts = countByRule(results);
+  const lc = literalColorCount(); if (lc) counts['literal-color'] = lc;
   const budget = JSON.parse(readFileSync(BUDGET, 'utf8')).rules || {};
   const cmp = compareBudget(counts, budget);
   if (!cmp.ok) {
     for (const o of cmp.over) console.error(`::error title=ميزانية الفحص (lint)::${o.rule}: ${o.count} > ${o.budget}`);
+    if (cmp.over.some(o => o.rule === 'literal-color')) console.error('  لون حرفي جديد في css/ — عرّفه رمزاً في css/tokens.css');
     for (const f of results) for (const m of f.messages) if (cmp.over.some(o => o.rule === (m.fatal ? 'fatal' : m.ruleId)))
       console.error(`  ${f.filePath.slice(root.length)}:${m.line} ${m.ruleId || 'fatal'} — ${m.message}`);
     process.exit(1);
