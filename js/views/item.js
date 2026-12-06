@@ -28,7 +28,7 @@ import { openQuickCreate } from '../components/quick-create.js';
 import { openLinkPlanModal, openInPlanner, createPlanFor } from '../components/planner-view.js';
 import { renderFinanceTab } from '../components/finance-tab.js';   /* v6.70 */
 import { healthWarnings } from '../health-model.js';
-import { scanRowHistory, ROW_HISTORY_PAGE } from '../audit-model.js';
+import { loadRowHistory, ROW_HISTORY_PAGE } from '../audit-model.js';
 import { auditRowHtml } from '../components/audit-panel.js';
 import { friendlyError } from '../components/toast.js';
 
@@ -412,23 +412,34 @@ function renderHistoryTab(panel, store, table, id) {
   const box = host.querySelector('.aud-list');
   const more = host.querySelector('.it-hist-more');
   const btn = more.querySelector('button');
-  const st = { offset: 0, shown: 0 };
+  const forRow = store.adapter?.listAuditForRow;
+  const src = {
+    forRow: typeof forRow === 'function' ? (q) => forRow.call(store.adapter, q) : null,
+    list: (q) => list.call(store.adapter, q),
+  };
+  const st = { page: {}, shown: 0 };
   async function load() {
     btn.disabled = true;
+    host.querySelector('.it-hist-err')?.remove();
     let res;
-    try { res = await scanRowHistory((q) => list.call(store.adapter, q), { table, rowId: id, offset: st.offset, want: ROW_HISTORY_PAGE }); }
+    try { res = await loadRowHistory(src, st.page, { table, rowId: id, want: ROW_HISTORY_PAGE }); }
     catch (e) {
+      if (!panel.isConnected) return;
       if (!st.shown) box.innerHTML = '';
-      box.insertAdjacentHTML('beforeend', `<div class="aud-empty">تعذّر تحميل السجل: ${esc(friendlyError(e?.message || e))}</div>`);
-      more.hidden = true;
+      /* الحالة لم تتقدّم: «المزيد» (أو «إعادة المحاولة» للصفحة الأولى) يعيد الطلب نفسه */
+      box.insertAdjacentHTML('afterend', `<div class="aud-empty it-hist-err" role="alert">تعذّر تحميل السجل: ${esc(friendlyError(e?.message || e))}</div>`);
+      btn.textContent = st.shown ? 'المزيد' : 'إعادة المحاولة';
+      more.hidden = false;
+      btn.disabled = false;
       return;
     }
     if (!panel.isConnected) return;
     if (!st.shown) box.innerHTML = '';
-    st.offset = res.offset;
+    st.page = res.state;
     st.shown += res.rows.length;
     box.insertAdjacentHTML('beforeend', res.rows.map(r => auditRowHtml(r, { showTable: false })).join(''));
     if (!st.shown) box.innerHTML = '<div class="aud-empty">لا تغييرات مسجّلة على هذا العنصر بعد.</div>';
+    btn.textContent = 'المزيد';
     more.hidden = res.done;
     btn.disabled = false;
   }
