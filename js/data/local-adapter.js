@@ -9,7 +9,7 @@ import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { councilOf } from '../trash-model.js';
 import { explainRows, previewChanges, applyChanges, validateChange, worldFrom, switchDiff, switchOn } from '../caps-model.js';   /* v6.80 · v6.83 */
-import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers } from '../baseline-model.js';   /* v6.85: اللقطات (م1) */
+import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers, validateProposal, validateReject, canTransition, nextSeq } from '../baseline-model.js';   /* v6.85: اللقطات (م1) */
 import { riyadhToday } from '../dates.js';
 import { suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, changeOrderRow, riskImportRow, DECISION_OK, DECISION_TERMINAL } from '../ruya-model.js';   /* المرحلة 2 */
 
@@ -194,7 +194,7 @@ export class LocalAdapter extends DataAdapter {
     /* v6.70: المحذوف من المخاطر خارج القراءة، والمبالغ تُحجب عمن لا يملك «المالية» (لا تُكتب المحجوبة للتخزين) */
     s.features.ruya = true;
     /* v6.85: اللقطات لا تُحمَّل عند الإقلاع (تُقرأ عند الطلب) */
-    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, ...live } = s;
+    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, ...live } = s;
     return { ...applyLocalAccess(live), risks: (s.risks || []).filter(r => !r.deleted_at),
       finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []),
       fin_links: (s.fin_links || []).map(r => ({ ...r })),
@@ -418,6 +418,66 @@ export class LocalAdapter extends DataAdapter {
         && (!from || x.taken_at >= from) && (!to || x.taken_at <= to))
       .sort((a, b) => String(a.taken_at).localeCompare(String(b.taken_at)))
       .map(x => ({ id: x.id, taken_at: x.taken_at, kind: x.kind, name: x.name, row_count: x.row_count, rollup: x.rollup, content_hash: x.content_hash }));
+  }
+  /* v6.87 (م3): مرآة wb_baseline_propose/_approve/_reject. الاقتراح: المالك أو من يكتب في المجلس؛
+     الاعتماد والرفض: المالك وحده (baseline.approve للمالك في wb_roles). خط ساري واحد لكل نطاق. */
+  async listSnapBaselines({ scope_type = null, scope_id = null } = {}) {
+    const s = readStore();
+    const heads = new Map((s.snaps || []).map(x => [x.id, x]));
+    return (s.baselines_v2 || []).filter(b => { const h = heads.get(b.snap_id); return h && this._snapCanRead(s, h); })
+      .filter(b => (!scope_type || b.scope_type === scope_type) && (scope_id == null || b.scope_id === String(scope_id)))
+      .sort((a, b) => b.seq - a.seq).map(b => ({ ...b }));
+  }
+  _blApprover() { const acc = localAccess(); return !acc || acc.role === 'owner'; }
+  async proposeBaseline(snapId, reasonCode, reason) {
+    const s = readStore();
+    const head = (s.snaps || []).find(x => x.id === snapId);
+    if (!head || !this._snapCanRead(s, head)) throw Object.assign(new Error('اللقطة غير موجودة أو غير مسموحة'), { code: '42501' });
+    const acc = localAccess();
+    if (acc && acc.role !== 'owner' && (head.scope_type === 'org' || !this.localCanWriteCouncil(head.council_id)))
+      throw Object.assign(new Error('لا صلاحية لاقتراح خط أساس لهذا النطاق'), { code: '42501' });
+    const bad = validateProposal({ reason_code: reasonCode, reason });
+    if (bad) throw Object.assign(new Error(bad), { code: '22023' });
+    const v = await this.verifySnapshot(snapId);
+    if (!v.ok) throw Object.assign(new Error('لم تُطابق بصمة اللقطة؛ لا اقتراح'), { code: '22023' });
+    const list = (s.baselines_v2 ||= []);
+    if (list.some(b => b.snap_id === snapId && (b.state === 'proposed' || b.state === 'approved')))
+      throw Object.assign(new Error('هذه اللقطة مقترحة أو معتمدة خطاً بالفعل'), { code: '22023' });
+    const seq = nextSeq(list, head.scope_type, head.scope_id);
+    const id = 'bl_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    list.push({ id, scope_type: head.scope_type, scope_id: head.scope_id, council_id: head.council_id, snap_id: snapId, seq,
+      state: 'proposed', reason_code: reasonCode, reason: String(reason).trim(), decision_id: null, self_approved: null,
+      proposed_by: 'local', proposed_at: new Date().toISOString(), approved_by: null, approved_at: null,
+      rejected_by: null, rejected_at: null, reject_reason: null, superseded_by: null, superseded_at: null });
+    writeStore(s);
+    return { id, seq, state: 'proposed' };
+  }
+  async approveBaseline(id, decisionId = null) {
+    const s = readStore();
+    const b = (s.baselines_v2 || []).find(x => x.id === id);
+    if (!b) throw Object.assign(new Error('الخط غير موجود أو غير مسموح'), { code: '42501' });
+    if (!this._blApprover()) throw Object.assign(new Error('لا صلاحية لاعتماد خط أساس لهذا النطاق'), { code: '42501' });
+    if (!canTransition(b.state, 'approved')) throw Object.assign(new Error(`الخط ليس مقترحاً (${b.state})`), { code: '22023' });
+    const v = await this.verifySnapshot(b.snap_id);
+    if (!v.ok) throw Object.assign(new Error('لم تُطابق بصمة اللقطة؛ لا اعتماد'), { code: '22023' });
+    const now = new Date().toISOString();
+    const prev = s.baselines_v2.find(x => x.scope_type === b.scope_type && x.scope_id === b.scope_id && x.state === 'approved');
+    if (prev) Object.assign(prev, { state: 'superseded', superseded_by: id, superseded_at: now });
+    Object.assign(b, { state: 'approved', approved_by: 'local', approved_at: now, self_approved: b.proposed_by === 'local', decision_id: decisionId || null });
+    writeStore(s);
+    return { id, state: 'approved', superseded: prev?.id ?? null, self_approved: b.self_approved };
+  }
+  async rejectBaseline(id, reason) {
+    const s = readStore();
+    const b = (s.baselines_v2 || []).find(x => x.id === id);
+    if (!b) throw Object.assign(new Error('الخط غير موجود أو غير مسموح'), { code: '42501' });
+    if (!this._blApprover()) throw Object.assign(new Error('لا صلاحية لرفض خط أساس لهذا النطاق'), { code: '42501' });
+    const bad = validateReject(reason);
+    if (bad) throw Object.assign(new Error(bad), { code: '22023' });
+    if (!canTransition(b.state, 'rejected')) throw Object.assign(new Error(`الخط ليس مقترحاً (${b.state})`), { code: '22023' });
+    Object.assign(b, { state: 'rejected', rejected_by: 'local', rejected_at: new Date().toISOString(), reject_reason: String(reason).trim() });
+    writeStore(s);
+    return { id, state: 'rejected' };
   }
   async verifySnapshot(snapId) {
     const s = readStore();

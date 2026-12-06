@@ -348,3 +348,38 @@ export function parseCmp(v) {
   return m ? { a: m[1], b: m[2] } : null;
 }
 export const cmpParam = (a, b) => `${a}..${b}`;
+
+/* ═══ م3: خطوط الأساس وإعادة التأسيس (docs/BASELINE_CONCEPT.md §8) — مرآة wb_baseline في v6_87 ═══ */
+export const BL_REASONS = { initial: 'خط أول', scope_change: 'تغيير نطاق معتمد', council_decision: 'قرار مجلس',
+  ruya_change_order: 'أمر تغيير من «رؤية»', external: 'ظرف خارجي', data_fix: 'تصحيح بيانات', other: 'أخرى' };
+export const BL_STATE = { proposed: 'مقترح', approved: 'ساري', rejected: 'مرفوض', superseded: 'مستبدَل' };
+export const blLabel = (seq) => `BL${Number(seq) || 0}`;
+/* الانتقالات المسموحة (تطابق wb_baseline_transition_guard) */
+export const BL_TRANSITIONS = { proposed: ['approved', 'rejected'], approved: ['superseded'], rejected: [], superseded: [] };
+export const canTransition = (from, to) => (BL_TRANSITIONS[from] || []).includes(to);
+
+export function validateProposal({ reason_code, reason } = {}) {
+  if (!Object.prototype.hasOwnProperty.call(BL_REASONS, reason_code)) return 'اختر سبب الاقتراح';
+  const r = String(reason ?? '').trim();
+  if (r.length < 3) return 'اكتب سبب الاقتراح';
+  if (r.length > 2000) return 'السبب أطول من 2000 حرف';
+  return null;
+}
+export function validateReject(reason) {
+  const r = String(reason ?? '').trim();
+  if (r.length < 3) return 'اكتب سبب الرفض';
+  if (r.length > 2000) return 'السبب أطول من 2000 حرف';
+  return null;
+}
+/* الخط الساري لنطاق، والأول (BL0)، وخط كل لقطة */
+export const activeBaseline = (list, t, id) => (list || []).find(b => b.scope_type === t && String(b.scope_id) === String(id) && b.state === 'approved') || null;
+export const firstBaseline = (list, t, id) => (list || []).filter(b => b.scope_type === t && String(b.scope_id) === String(id) && b.state !== 'rejected' && b.state !== 'proposed')
+  .sort((a, b) => a.seq - b.seq)[0] || null;
+export function baselineBySnap(list) {
+  const m = new Map();
+  for (const b of list || []) if (b.state !== 'rejected') { const cur = m.get(String(b.snap_id)); if (!cur || b.seq > cur.seq) m.set(String(b.snap_id), b); }
+  return m;
+}
+/* التسلسل التالي (BL0 أولاً) */
+export const nextSeq = (list, t, id) => (list || []).filter(b => b.scope_type === t && String(b.scope_id) === String(id))
+  .reduce((m, b) => Math.max(m, b.seq + 1), 0);
