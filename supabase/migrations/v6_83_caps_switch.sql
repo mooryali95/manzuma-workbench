@@ -79,9 +79,11 @@ CREATE TRIGGER wb_settings_no_truncate BEFORE TRUNCATE ON public.wb_grants
   FOR EACH STATEMENT EXECUTE FUNCTION public.wb_settings_no_truncate();
 
 -- ─── 2) الأجسام القديمة حرفياً (داخلية) ───
+-- wb_can_write: جسم الإنتاج حرفياً كما قُرئ من pg_proc (لم يُنشأ من v6_62b لأن الدالة كانت موجودة قبله)؛
+-- بلا coalesce: يُرجع NULL لمن لا دور له، كما هو اليوم.
 CREATE OR REPLACE FUNCTION public.wb_can_write_legacy()
 RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT coalesce(public.wb_current_role() IN ('owner', 'editor'), false);
+  SELECT wb_current_role() IN ('owner','editor');
 $$;
 
 CREATE OR REPLACE FUNCTION public.wb_council_can_write_legacy(cid text)
