@@ -529,6 +529,17 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return data || [];
   }
+  /* v6.86 (م2): ملخّص الفروق بين لقطتين، والسلسلة الزمنية لنطاق */
+  async diffSnapshots(a, b) {
+    const { data, error } = await this.client.rpc('wb_snap_diff', { p_a: a, p_b: b });
+    if (error) throw error;
+    return data;
+  }
+  async snapshotSeries(scopeType, scopeId, from = null, to = null) {
+    const { data, error } = await this.client.rpc('wb_snap_series', { p_scope_type: scopeType, p_scope_id: String(scopeId), p_from: from, p_to: to });
+    if (error) throw error;
+    return data || [];
+  }
   async verifySnapshot(snapId) {
     const { data, error } = await this.client.rpc('wb_snap_verify', { p_snap_id: snapId });
     if (error) throw error;

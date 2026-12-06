@@ -59,7 +59,7 @@ const ROUTE_KEY = {
   tree: 'tree', workbench: 'workbench', councils: 'councils', org: 'councils', orbit: 'orbit', meeting: 'orbit',
   tasks: 'tasks', matrix: 'matrix', today: 'today', mine: 'mine',
   /* v6.61 */
-  structure: 'structure', map: 'map', brands: 'brands', risks: 'risks', snapshots: 'snapshots',
+  structure: 'structure', map: 'map', brands: 'brands', risks: 'risks', snapshots: 'snapshots', snapshot: 'snapshots', compare: 'snapshots',
   /* v6.65: الروابط القديمة تُبرز «الإدارة» */
   admin: 'admin', archive: 'admin', portfolios: 'admin', 'data-health': 'admin'
 };

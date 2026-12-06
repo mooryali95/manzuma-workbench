@@ -2,6 +2,8 @@
  * tests/e2e/snapshots.e2e.mjs  (v6.85، م1 «الأساس الآمن»)
  * فحص طرفي لمكتبة اللقطات بالوضع المحلي: (a) الالتقاط ثم الظهور، البصمة، صفر كتل جديدة عند التكرار، «✓ مختومة»؛
  * (b) العبث بكتلة يُفشل التحقق؛ (c) 390px بلا تمرير أفقي؛ (d) الزر معطّل بلا نطاق مفرد. axe في a11y.e2e.mjs.
+ * v6.86 (م2): (e) إضافة عمل وحذف آخر وتأخير مرحلة ثم «قارن بالحالي» ← ＋1 −1 ●1، الحفر إلى المرحلة، شبح غانت «تأخر 14 يوماً»؛
+ *   (f) القراءة التاريخية: الشريط «تعرض لقطة» ولا أزرار كتابة؛ (g) 390px بلا تمرير أفقي في المقارنة.
  *   node tests/e2e/snapshots.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  */
 import { createServer } from 'node:http';
@@ -112,6 +114,72 @@ async function d_noscope(page) {
   check(await page.locator('[data-snp="capture"][disabled]').count() === 1, 'الزر معطّل حتى يُختار نطاق');
 }
 
+
+async function e_compare(page) {
+  console.log(`${TAG} (e) م2: المقارنة بالحالي بعد تغييرات حقيقية`);
+  const first = (await store(page)).snaps[0].id;
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('manzuma_wb_v4'));
+    s.projects = s.projects.filter(p => p.id !== 'w2');
+    s.projects.push({ id: 'w9', name: 'مشروع جديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' });
+    s.project_phases[0].start_date = '2026-01-01'; s.project_phases[0].end_date = '2026-03-15';
+    localStorage.setItem('manzuma_wb_v4', JSON.stringify(s));
+  });
+  /* المرحلة بلا تواريخ في الخط؛ نلتقط خطاً بتواريخ ثم نؤخّر */
+  await reload(page, LIB);
+  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('manzuma_wb_v4')); s.project_phases[0].end_date = '2026-03-01'; localStorage.setItem('manzuma_wb_v4', JSON.stringify(s)); });
+  await reload(page, LIB);
+  await capture(page, 'خط المقارنة');
+  const baseId = (await store(page)).snaps.at(-1).id;
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('manzuma_wb_v4'));
+    s.projects = s.projects.filter(p => p.id !== 'w9');
+    s.projects.push({ id: 'w10', name: 'عمل لاحق', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' });
+    s.project_phases[0].end_date = '2026-03-15';
+    localStorage.setItem('manzuma_wb_v4', JSON.stringify(s));
+  });
+  await reload(page);
+  await gotoHash(page, `#compare?cmp=${baseId}..live`);
+  await page.waitForTimeout(500);
+  const tot = async (k) => (await page.locator(`[data-cmp-total="${k}"] .cmp-n`).innerText().catch(() => '?')).trim();
+  check(await tot('added') === '1' && await tot('removed') === '1' && await tot('changed') === '1',
+    '＋1 −1 ●1 بالأعداد الصحيحة', `${await tot('added')}/${await tot('removed')}/${await tot('changed')}`);
+  check(/تأخر 14 يوماً/.test(await page.locator('[data-gh="phase:ph1"]').innerText().catch(() => '')), 'شبح غانت: «تأخر 14 يوماً»');
+  check(await page.locator('.gh-ghost').count() >= 1 && await page.locator('.gh-bar').count() >= 1, 'شريط الخط والحالي');
+  /* الحفر: المحفظة ← الخط ← العمل ← المرحلة (الأكثر فروقاً أولاً، والتعادل بالمسار) */
+  for (let i = 0; i < 4; i++) { await page.locator('.cmp-groups a').first().click(); await page.waitForTimeout(500); }
+  check(/end_date/.test(await page.locator('.cmp-fields').innerText().catch(() => '')) && /2026-03-15/.test(await page.locator('.cmp-fields').innerText().catch(() => '')),
+    'الحفر إلى المرحلة يعرض «قبل ← بعد»');
+  check(/at=/.test(await page.evaluate(() => location.hash)) && /cmp=/.test(await page.evaluate(() => location.hash)), 'مسار الحفر يحتفظ بالزوج في الرابط');
+  /* لقطة ↔ لقطة */
+  await gotoHash(page, `#compare?cmp=${first}..${baseId}`);
+  await page.waitForTimeout(500);
+  check(await page.locator('[data-cmp-total="added"] .cmp-n').count() === 1, 'المقارنة بين لقطتين تعمل');
+}
+
+async function f_past(page) {
+  console.log(`${TAG} (f) القراءة التاريخية`);
+  const id = (await store(page)).snaps[0].id;
+  await gotoHash(page, `#snapshot?snap=${id}`);
+  await page.waitForTimeout(500);
+  check(/تعرض لقطة/.test(await page.locator('.snp-banner').innerText().catch(() => '')), 'الشريط «تعرض لقطة …»');
+  check(await page.locator('.snp-node').count() === 5, 'شجرة اللقطة كما كانت (5 عناصر)', String(await page.locator('.snp-node').count()));
+  check(await page.locator('#app-root [data-snp="capture"], #app-root [data-a="new"], #app-root input, #app-root textarea').count() === 0, 'لا كتابة في القراءة التاريخية');
+  await page.locator('.snp-banner a', { hasText: 'قارن بالحالي' }).click();
+  await page.waitForTimeout(600);
+  check(/#compare\?cmp=/.test(await page.evaluate(() => location.hash)), '«قارن بالحالي» يفتح المقارنة');
+}
+
+async function g_narrowCmp(page) {
+  console.log(`${TAG} (g) 390px في المقارنة والقراءة`);
+  const s = await store(page);
+  for (const h of [`#compare?cmp=${s.snaps[0].id}..live`, `#snapshot?snap=${s.snaps[0].id}`]) {
+    await gotoHash(page, h); await page.waitForTimeout(400);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+    check(over <= 1, `لا تمرير أفقي: ${h.split('?')[0]}`, `+${over}px`);
+  }
+}
+
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
   for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
@@ -132,7 +200,7 @@ try {
     await page.goto(`${base}/index.html#board`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
-    const steps = vp.width === 390 ? [a_capture, c_narrow] : [a_capture, b_tamper, d_noscope];
+    const steps = vp.width === 390 ? [a_capture, c_narrow, f_past, g_narrowCmp] : [a_capture, f_past, e_compare, b_tamper, d_noscope];
     for (const s of steps) {
       try { await s(page); } catch (e) { fail(`${s.name}: استثناء ${short(e.message, 300)}`); }
     }
