@@ -74,7 +74,7 @@ jobs:
         run: node tests/e2e/baseline.e2e.mjs
       - name: فحص المالية والانحراف (م4، بلا اتصال بـ«رؤية»)
         run: node tests/e2e/variance.e2e.mjs
-      - name: فحص الأتمتة (م5: الأحداث والاستبقاء)
+      - name: "فحص الأتمتة (م5: الأحداث والاستبقاء)"
         run: node tests/e2e/automation.e2e.mjs
       - name: فحص الإتاحة (axe، WCAG A/AA) وعرض 390px
         run: node tests/e2e/a11y.e2e.mjs
