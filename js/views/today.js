@@ -25,10 +25,12 @@ import { count, verb } from '../ar.js';
 import { orgStrip, orgHref } from '../exec-model.js';   /* v6.74 (WP12a) */
 import { parseScoped } from '../filters.js';
 import { dashTiles, scopeLabel, readDashOpen, writeDashOpen } from '../dash-model.js';   /* X1: لوحة المؤشرات */
+import { prefs } from '../prefs.js';
 
 const WELCOME_KEY = 'mi_welcome_done';
-const welcomeDone = () => { try { return localStorage.getItem(WELCOME_KEY) === '1'; } catch { return false; } };
-const markWelcome = () => { try { localStorage.setItem(WELCOME_KEY, '1'); } catch { /* التخزين محجوب: يظهر التعريف مجدداً فقط */ } };
+const welcomeDone = () => prefs.get(WELCOME_KEY) === '1';
+const markWelcome = () => { prefs.set(WELCOME_KEY, '1'); };   /* محجوب: يُتذكّر للجلسة فقط */
+/* TODO(X7، المسار M): لقطة الأسبوع وطي «لوحة المؤشرات» أدناه ما زالت تستعمل localStorage مباشرة؛ تُنقل إلى js/prefs.js بعد دمج المسار M */
 
 function dateLine(now = Date.now()) {
   return dualDate(new Date(now), { weekday: true, year: false });

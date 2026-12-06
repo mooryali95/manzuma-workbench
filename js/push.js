@@ -5,13 +5,14 @@
  */
 import { APP, SUPABASE } from '../config.js';
 import { normalizePrefs } from './push-model.js';
+import { prefs as P, sessionPrefs as SP } from './prefs.js';
 
 const KEY_CACHE = 'mi_push_pk';
 const LOCAL_PREFS = 'mi_push_prefs';
 /* v6.69 (SEC-1): صاحب اشتراك هذا المتصفح، كي لا يرث مستخدم تالٍ إشعارات سابقه */
 const OWNER_KEY = 'mi_push_owner';
-const setOwner = (uid) => { try { uid ? localStorage.setItem(OWNER_KEY, String(uid)) : localStorage.removeItem(OWNER_KEY); } catch { /* لا شيء */ } };
-const getOwner = () => { try { return localStorage.getItem(OWNER_KEY); } catch { return null; } };
+const setOwner = (uid) => { uid ? P.set(OWNER_KEY, String(uid)) : P.remove(OWNER_KEY); };
+const getOwner = () => P.get(OWNER_KEY);
 
 export const functionUrl = () => APP.push?.functionUrl || `${SUPABASE.url}/functions/v1/push-send`;
 
@@ -35,12 +36,12 @@ export function urlB64ToUint8Array(b64) {
 }
 
 export async function getPublicKey() {
-  try { const k = sessionStorage.getItem(KEY_CACHE); if (k) return k; } catch {}
+  const k = SP.get(KEY_CACHE); if (k) return k;
   const r = await fetch(functionUrl(), { headers: { apikey: SUPABASE.anon } });
   if (!r.ok) throw new Error('خدمة الإشعارات غير منشورة بعد');
   const { publicKey } = await r.json();
   if (!publicKey) throw new Error('مفتاح الإشعارات غير مضبوط في الخادم');
-  try { sessionStorage.setItem(KEY_CACHE, publicKey); } catch {}
+  SP.set(KEY_CACHE, publicKey);
   return publicKey;
 }
 
@@ -94,14 +95,14 @@ export async function reconcileOwner(userId) {
 
 export async function loadPrefs(client) {
   if (!client) {
-    try { return normalizePrefs(JSON.parse(localStorage.getItem(LOCAL_PREFS) || 'null')); } catch { return normalizePrefs(null); }
+    return normalizePrefs(P.getJSON(LOCAL_PREFS, null));
   }
   const { data } = await client.from('wb_push_prefs').select('types,quiet_start,quiet_end,tz').maybeSingle();
   return normalizePrefs(data);
 }
 export async function savePrefs(client, userId, prefs) {
   const p = normalizePrefs(prefs);
-  if (!client) { try { localStorage.setItem(LOCAL_PREFS, JSON.stringify(p)); } catch {} return p; }
+  if (!client) { P.setJSON(LOCAL_PREFS, p); return p; }
   const { error } = await client.from('wb_push_prefs').upsert({ user_id: userId, ...p, updated_at: new Date().toISOString() });
   if (error) throw new Error('تعذّر حفظ التفضيلات: ' + error.message);
   return p;

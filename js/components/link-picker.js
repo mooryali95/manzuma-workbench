@@ -15,9 +15,10 @@
 import { LEVEL, taskKey, nodeLabel } from '../tasks-model.js';
 import { LINK_LEVELS, levelOf, linkIndex, searchLinks, openCounts, openPathKeys, markRanges, recentLinks, rememberLink, parseLinkQuery } from '../link-picker-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { prefs, isArray } from '../prefs.js';
 
 const VISITS = 'manzuma.recent';   /* ما زرته من البحث العام (command-palette) */
-const visits = () => { try { const v = JSON.parse(localStorage.getItem(VISITS) || '[]'); return Array.isArray(v) ? v : []; } catch { return []; } };
+const visits = () => prefs.getJSON(VISITS, [], isArray);
 const ui = { level: 'all', open: null };   /* الشرائح والطيّ يُتذكّران خلال الجلسة */
 
 function marked(name, q) {

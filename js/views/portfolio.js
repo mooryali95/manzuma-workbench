@@ -39,6 +39,7 @@ import { icon } from '../icons.js';
 import { escapeAttr } from '../utils.js';
 const DUE_DAYS = 14;   /* v6.61: نافذة «مستحق خلال» — مصدر واحد للنموذج والنص */
 import { decideFormHtml, bindDecideForm } from '../components/decisions-ui.js';
+import { prefs } from '../prefs.js';
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
@@ -499,8 +500,8 @@ const HEALTH_KEYS = ['late', 'at_risk', 'on_track', 'noplan'];
 const H_SHORT = { late: 'متأخر', at_risk: 'معرّض', on_track: 'على المسار', noplan: 'بلا خطة' };
 const KIND_AR = { project: 'مشروع', initiative: 'مبادرة' };
 const GROUP_KEY = 'mi_pfh_group';
-const readGroup = () => { try { return localStorage.getItem(GROUP_KEY) || 'none'; } catch { return 'none'; } };
-const writeGroup = (v) => { try { localStorage.setItem(GROUP_KEY, v); } catch {} };
+const readGroup = () => prefs.get(GROUP_KEY) || 'none';
+const writeGroup = (v) => { prefs.set(GROUP_KEY, v); };
 const hashOf = ([view, p = {}]) => '#' + view + (Object.keys(p).length ? '?' + new URLSearchParams(p).toString() : '');
 const shortDual = (d) => (d ? dualDate(d, { year: false }) : '—');
 

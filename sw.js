@@ -150,6 +150,7 @@ const ASSETS = [
   '/js/pm-model.js',
   '/js/portfolio-home-model.js',
   '/js/portfolio-model.js',
+  '/js/prefs.js',
   '/js/progress-model.js',
   '/js/push-model.js',
   '/js/push.js',

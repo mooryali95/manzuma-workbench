@@ -17,6 +17,7 @@ import { treePredicate, textMatch, getFilter, syncFilter, saveFilter } from '../
 import { renderBigTree } from './bigtree.js';
 import { riyadhToday } from '../dates.js';
 import { progressOf, rollupProgress, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
+import { prefs } from '../prefs.js';
 
 const KIND_LABEL = { product:'منتج', initiative:'مبادرة', project:'مشروع' };
 /* v6.29: العميل وحالته بجانب المبادرة والمشروع */
@@ -44,8 +45,8 @@ const ocState = {
   openCards: new Set(),
   openPfs: new Set(),                                  /* لطور القائمة */
   search: '',
-  layout: localStorage.getItem('oc_layout') || 'auto', /* auto|wide|grid|stack */
-  zoom: Number(localStorage.getItem('oc_zoom')) || 1,
+  layout: prefs.get('oc_layout') || 'auto', /* auto|wide|grid|stack */
+  zoom: Number(prefs.get('oc_zoom')) || 1,
   theatre: false   /* وضع العرض — لا يُحفظ: التطبيق يفتح فاتحاً دائماً */
 };
 let _ro = null;  /* ResizeObserver */
@@ -155,7 +156,7 @@ export function renderTree(root, store, router, params = {}) {
   tools.querySelectorAll('#oc-layouts .btn').forEach(b =>
     b.addEventListener('click', () => {
       ocState.layout = b.dataset.l;
-      localStorage.setItem('oc_layout', ocState.layout);
+      prefs.set('oc_layout', ocState.layout);
       markLayout(); draw();
     }));
 
@@ -163,7 +164,7 @@ export function renderTree(root, store, router, params = {}) {
   const zoomVal = tools.querySelector('.oc-zoom-val');
   const setZoom = (z) => {
     ocState.zoom = Math.min(1.4, Math.max(0.5, Math.round(z * 100) / 100));
-    localStorage.setItem('oc_zoom', ocState.zoom);
+    prefs.set('oc_zoom', ocState.zoom);
     zoomVal.textContent = Math.round(ocState.zoom * 100) + '%';
     applyZoom(wrap);
   };

@@ -26,6 +26,7 @@ import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, 
 import { count } from './ar.js';
 import * as pm from './pm-model.js';
 import { lifeOf, ownStatus, statusPatch, restoredStatus, STATUS_LABEL } from './lifecycle-model.js';
+import { prefs } from './prefs.js';
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
@@ -360,7 +361,7 @@ export class Store {
     const raw = await this.adapter.loadAll();
     this.full = migrate(raw);
     this._reapply();
-    try { this.councilId = localStorage.getItem(COUNCIL_KEY) || DEFAULT_COUNCIL; } catch {}
+    this.councilId = prefs.get(COUNCIL_KEY) || DEFAULT_COUNCIL;
     if (!this.councils.some(c => c.id === this.councilId)) this.councilId = this.councils[0]?.id || DEFAULT_COUNCIL;
     this._project();
     await this.loadItemMembers();   /* v6.74 */
@@ -540,7 +541,7 @@ export class Store {
   setCouncil(id) {
     if (!this.councils.some(c => c.id === id) || id === this.councilId) return false;
     this.councilId = id;
-    try { localStorage.setItem(COUNCIL_KEY, id); } catch {}
+    prefs.set(COUNCIL_KEY, id);
     this.emit();
     return true;
   }
@@ -1215,7 +1216,7 @@ export class Store {
       await this.adapter.update('councils', src, del);
       Object.assign(s, del);
     }
-    if (this.councilId === src) { this.councilId = dst; try { localStorage.setItem(COUNCIL_KEY, dst); } catch {} }
+    if (this.councilId === src) { this.councilId = dst; prefs.set(COUNCIL_KEY, dst); }
     sweepTrash(this.full);
     this.emit();
     await this.logAudit({ action: 'council_merge', entity_type: 'councils', entity_id: String(src),

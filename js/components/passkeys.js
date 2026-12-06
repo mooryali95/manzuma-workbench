@@ -10,6 +10,7 @@ import { toastSuccess, toastError } from './toast.js';
 import { confirm as confirmDialog } from './modal.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { dualDate } from '../dates.js';
+import { prefs } from '../prefs.js';
 
 const NUDGE_KEY = 'mi_pk_nudge';
 const ID = 'pk';
@@ -51,7 +52,7 @@ export async function openPasskeysModal(auth) {
     busy = true; draw();
     try {
       await auth.registerPasskey();
-      try { localStorage.setItem(NUDGE_KEY, 'done'); } catch {}
+      prefs.set(NUDGE_KEY, 'done');
       toastSuccess('أُضيف مفتاح المرور. ادخل به في المرة القادمة');
     } catch (e) {
       if (!e.cancelled) toastError(e.message);
@@ -82,11 +83,11 @@ export async function openPasskeysModal(auth) {
 export async function maybeNudgePasskey(auth, { force = false } = {}) {
   if (!AuthManager.passkeySupported || !auth?.user) return;
   let state = null;
-  try { state = localStorage.getItem(NUDGE_KEY); } catch {}
+  state = prefs.get(NUDGE_KEY);
   if (state === 'done' || (state === 'later' && !force)) return;
   let keys;
   try { keys = await auth.listPasskeys(); } catch { return; }   /* غير مفعّلة في الخادم: لا تذكير */
-  if (keys.length) { try { localStorage.setItem(NUDGE_KEY, 'done'); } catch {} return; }
+  if (keys.length) { prefs.set(NUDGE_KEY, 'done'); return; }
 
   const bar = document.createElement('div');
   bar.className = 'pk-nudge';
@@ -99,7 +100,7 @@ export async function maybeNudgePasskey(auth, { force = false } = {}) {
     <button class="btn primary" data-yes>أضف الآن</button>
     <button class="btn ghost" data-later>لاحقاً</button>`;
   document.body.appendChild(bar);
-  const done = (v) => { try { localStorage.setItem(NUDGE_KEY, v); } catch {} bar.remove(); };
+  const done = (v) => { prefs.set(NUDGE_KEY, v); bar.remove(); };
   bar.querySelector('[data-later]').addEventListener('click', () => done('later'));
   bar.querySelector('[data-yes]').addEventListener('click', async () => {
     try {

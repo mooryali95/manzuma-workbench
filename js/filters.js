@@ -11,6 +11,7 @@ import { pathOf, todayISO } from './tasks-model.js';
 import { normalizeAr } from './tasks-match.js';
 import { renderFilterPanel } from './components/filter-panel.js';
 import { healthOfItem } from './health-model.js';
+import { sessionPrefs, isObject } from './prefs.js';
 
 export const FIELDS = {
   o:  { param: 'f_o',  label: 'الكيان' },   /* v6.71 */
@@ -167,17 +168,15 @@ export function restoreSearchFocus() {}
 const SCOPE = ['o', 'c', 'pf', 'b', 'e'];
 const SKEY = 'mi_scope';
 export function rememberScope(f) {
-  try { sessionStorage.setItem(SKEY, JSON.stringify(Object.fromEntries(SCOPE.map(k => [k, k === 'c' && f._cFromO ? [] : f[k] || []])))); } catch {}
+  sessionPrefs.setJSON(SKEY, Object.fromEntries(SCOPE.map(k => [k, k === 'c' && f._cFromO ? [] : f[k] || []])));
 }
 /* v6.61: مسح النطاق المحفوظ صراحةً («الكل» = كل المجالس، لا استعادة لمجلس سابق) */
 export function clearScope() { rememberScope({}); }
 /* v6.61: قراءة النطاق المحفوظ دون حفظ (للشارة) */
 export function peekScope() {
   const out = Object.fromEntries(SCOPE.map(k => [k, []]));
-  try {
-    const s = JSON.parse(sessionStorage.getItem(SKEY) || 'null');
-    if (s) for (const k of SCOPE) out[k] = Array.isArray(s[k]) ? s[k].map(String) : [];
-  } catch {}
+  const s = sessionPrefs.getJSON(SKEY, null, isObject);
+  if (s) for (const k of SCOPE) out[k] = Array.isArray(s[k]) ? s[k].map(String) : [];
   return out;
 }
 /* v6.64: المجالس الحية (تُسجَّل عند الإقلاع). مجلس في الرابط أو المحفوظ لم يعد حياً (حُذف أو دُمج أو أُرشف)
@@ -222,9 +221,7 @@ function parseScopedRaw(params = {}) {
   /* v6.61: حقل فارغ (f_c=) صريح أيضاً: يعني «الكل» ويمسح المحفوظ */
   const explicit = SCOPE.some(k => FIELDS[k].param in params);
   if (explicit) { rememberScope(f); return f; }
-  try {
-    const s = JSON.parse(sessionStorage.getItem(SKEY) || 'null');
-    if (s) for (const k of SCOPE) f[k] = Array.isArray(s[k]) ? s[k].map(String) : [];
-  } catch {}
+  const s = sessionPrefs.getJSON(SKEY, null, isObject);
+  if (s) for (const k of SCOPE) f[k] = Array.isArray(s[k]) ? s[k].map(String) : [];
   return dropDeadOrgs(dropDeadCouncils(f));
 }
