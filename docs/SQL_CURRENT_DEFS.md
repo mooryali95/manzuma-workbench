@@ -1,0 +1,205 @@
+# خريطة تعريفات SQL الحالية (DI-3)
+
+> مولَّد آلياً: `node scripts/gen-sql-defs.mjs` — لا تعدّله يدوياً. CI يفشل إن تقادم (`--check`).
+
+لكل كائن: الترحيل الذي يحمل تعريفه **الفعّال** (آخر تعريف بترتيب `applied.lock.json`، ثم غير المطبّق باسم الملف) والترحيلات السابقة التي عرّفته.
+يُقرأ المستوى الأعلى فقط (لا ما داخل كتل `$…$`).
+
+## ملاحظة: `wb_can_write()`
+
+في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
+
+الترحيلات: 51 (غير المطبّق: 0). الكائنات: 173.
+
+## الدوال (FUNCTION)
+
+| الكائن | التعريف الفعّال | السابقة |
+|---|---|---|
+| `public.wb_apply_grants(uuid,jsonb)` | `v6_71_orgs.sql` | `v6_18_permissions.sql`، `v6_62c_council_access_closed.sql` |
+| `public.wb_apply_invite_on_signup()` | `v6_70_finance_risk.sql` | `v6_18_permissions.sql`، `v6_62c_council_access_closed.sql` |
+| `public.wb_assignable_users()` | `v6_78_item_members.sql` | `v6_62_decision_integrity.sql` |
+| `public.wb_audit_for_row(text,text,timestamp with time zone,int,bigint)` | `v6_82_audit_row_filter.sql` | — |
+| `public.wb_audit_list(text,uuid,timestamp with time zone,timestamp with time zone,int,int)` | `v6_77_audit_grants.sql` | — |
+| `public.wb_audit_prune(int)` | `v6_73c_prune_keep_decisions.sql` | `v6_56b_audit.sql` |
+| `public.wb_audit_redact(jsonb)` | `v6_77_audit_grants.sql` | — |
+| `public.wb_audit_row()` | `v6_77_audit_grants.sql` | `v6_56b_audit.sql` |
+| `public.wb_brief_settings_stamp()` | `v6_27_brief_mailer.sql` | — |
+| `public.wb_can_see_council_for_legacy(uuid,text)` | `v6_83_caps_switch.sql` | — |
+| `public.wb_can_see_council_for(uuid,text)` | `v6_83_caps_switch.sql` | `v6_68_push.sql`، `v6_71_orgs.sql` |
+| `public.wb_can_see_council_legacy(text)` | `v6_83_caps_switch.sql` | — |
+| `public.wb_can_see_council(text)` | `v6_83_caps_switch.sql` | `v6_2_council_access.sql`، `v6_62c_council_access_closed.sql`، `v6_71_orgs.sql` |
+| `public.wb_can_see_org(text)` | `v6_71_orgs.sql` | — |
+| `public.wb_can_write_legacy()` | `v6_83_caps_switch.sql` | — |
+| `public.wb_can_write()` | `v6_83_caps_switch.sql` | — |
+| `public.wb_caps_backfill(boolean)` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_caps_enforced()` | `v6_83_caps_switch.sql` | — |
+| `public.wb_caps_set_enforce(boolean,text)` | `v6_83_caps_switch.sql` | — |
+| `public.wb_caps_switch_preview()` | `v6_83_caps_switch.sql` | — |
+| `public.wb_capture_revoke_on_role()` | `v6_62d_capture_revoke.sql` | — |
+| `public.wb_clickup_list_stats()` | `v6_9_security.sql` | `v6_58_riyadh_day.sql` |
+| `public.wb_complete_action(text,boolean)` | `v6_62_decision_integrity.sql` | — |
+| `public.wb_concept_council(text)` | `v6_18_permissions.sql` | — |
+| `public.wb_council_can_write_legacy(text)` | `v6_83_caps_switch.sql` | — |
+| `public.wb_council_can_write(text)` | `v6_83_caps_switch.sql` | `v6_18_permissions.sql` |
+| `public.wb_council_org(text)` | `v6_71_orgs.sql` | — |
+| `public.wb_council_role_for(uuid,text)` | `v6_71_orgs.sql` | `v6_68_push.sql` |
+| `public.wb_council_role(text)` | `v6_71_orgs.sql` | `v6_18_permissions.sql`، `v6_62c_council_access_closed.sql` |
+| `public.wb_decision_council_ok(text)` | `v6_62_decision_integrity.sql` | — |
+| `public.wb_decision_council(text)` | `v6_62_decision_integrity.sql` | — |
+| `public.wb_decisions_change_freeze()` | `v6_75_gov_change_decisions.sql` | — |
+| `public.wb_decisions_stamp()` | `v6_7_decisions.sql` | `v6_62_decision_integrity.sql` |
+| `public.wb_explain_cap(uuid,text,text,text)` | `v6_80_caps_explain.sql` | — |
+| `public.wb_fin_snapshot_linked()` | `v6_73_ruya_live.sql` | — |
+| `public.wb_fin_touch()` | `v6_70_finance_risk.sql` | — |
+| `public.wb_finance_link_set(text,uuid,text)` | `v6_72_ruya_link.sql` | — |
+| `public.wb_finance_link_status()` | `v6_73b_finance_links_policy.sql` | — |
+| `public.wb_finance_pct()` | `v6_70_finance_risk.sql` | — |
+| `public.wb_formation_council(text)` | `v6_18_permissions.sql` | — |
+| `public.wb_grant_apply(jsonb)` | `v6_80_caps_explain.sql` | — |
+| `public.wb_grant_log_append_only()` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_grant_set(text,bigint,uuid,text,text,text,text,text,timestamp with time zone,text)` | `v6_80_caps_explain.sql` | — |
+| `public.wb_grants_log_trg()` | `v6_80_caps_explain.sql` | `v6_79_caps_shadow.sql` |
+| `public.wb_grants_preview(jsonb)` | `v6_80_caps_explain.sql` | — |
+| `public.wb_grants_stamp()` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_has_cap_any_for(uuid,text)` | `v6_83_caps_switch.sql` | — |
+| `public.wb_has_cap_for(uuid,text,text,text)` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_has_cap(text,text,text)` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_has_finance_for_legacy(uuid)` | `v6_83_caps_switch.sql` | — |
+| `public.wb_has_finance_for(uuid)` | `v6_83_caps_switch.sql` | `v6_70_finance_risk.sql` |
+| `public.wb_has_finance_legacy()` | `v6_83_caps_switch.sql` | — |
+| `public.wb_has_finance()` | `v6_83_caps_switch.sql` | `v6_70_finance_risk.sql` |
+| `public.wb_invite_revoke(text)` | `v6_18_permissions.sql` | — |
+| `public.wb_invite_save(text,text,jsonb,jsonb,text)` | `v6_18_permissions.sql` | — |
+| `public.wb_invite_set_finance(text,boolean)` | `v6_70_finance_risk.sql` | — |
+| `public.wb_is_item_pm(text)` | `v6_78_item_members.sql` | — |
+| `public.wb_is_non_owner_session()` | `v6_64_lifecycle_archive.sql` | — |
+| `public.wb_item_council(text)` | `v6_18_permissions.sql` | — |
+| `public.wb_item_finance_amount_guard()` | `v6_74_ssot_linked_amounts.sql` | — |
+| `public.wb_items_client_rule()` | `v6_29_structure_clients.sql` | — |
+| `public.wb_items_decision_guard()` | `v6_62_decision_integrity.sql` | — |
+| `public.wb_items_pm_delete_guard()` | `v6_78_item_members.sql` | — |
+| `public.wb_items_pm_guard()` | `v6_81_pm_guard_set_null.sql` | `v6_78_item_members.sql` |
+| `public.wb_latest_assessments()` | `v5_8_assessments.sql` | — |
+| `public.wb_list_clickup_entities()` | `v6_9_security.sql` | — |
+| `public.wb_list_plans()` | `v6_30_planner_sync.sql` | — |
+| `public.wb_merge_councils(text,text)` | `v6_64_lifecycle_archive.sql` | — |
+| `public.wb_my_items()` | `v6_78_item_members.sql` | — |
+| `public.wb_orbit_save_stages(jsonb,jsonb)` | `v6_4_orbit_stages.sql` | — |
+| `public.wb_orbit_stamp()` | `v6_3_orbit.sql` | — |
+| `public.wb_org_link_owner_guard()` | `v6_71_orgs.sql` | — |
+| `public.wb_owner_all_councils()` | `v6_62c_council_access_closed.sql` | — |
+| `public.wb_plan_set_baseline(text)` | `v6_31_plan_baseline.sql` | — |
+| `public.wb_planner_sync_secret()` | `v6_30_planner_sync.sql` | — |
+| `public.wb_purge_owner_guard()` | `v6_64_lifecycle_archive.sql` | — |
+| `public.wb_purge_trash()` | `v6_71_orgs.sql` | `v6_48_trash.sql`، `v6_64_lifecycle_archive.sql` |
+| `public.wb_push_audience()` | `v6_68_push.sql` | — |
+| `public.wb_push_log_prune(int,int)` | `v6_68_push.sql` | — |
+| `public.wb_push_subscribe(text,text,text,text)` | `v6_68_push.sql` | — |
+| `public.wb_push_unsubscribe(text)` | `v6_68_push.sql` | — |
+| `public.wb_record_change_decision(text,uuid,text,text,text)` | `v6_75_gov_change_decisions.sql` | — |
+| `public.wb_record_decision(text,text,text,text,date,uuid,text)` | `v6_62_decision_integrity.sql` | — |
+| `public.wb_record_decision(text,text,text,text,date)` | `v6_7_decisions.sql` | — |
+| `public.wb_report(text,text,text,text,text,text,text)` | `v6_28_reports.sql` | — |
+| `public.wb_reports_open_count()` | `v6_28_reports.sql` | — |
+| `public.wb_risk_touch()` | `v6_70_finance_risk.sql` | — |
+| `public.wb_risks_source_freeze()` | `v6_76_ruya_risks_import.sql` | — |
+| `public.wb_risks_source_insert_guard()` | `v6_76_ruya_risks_import.sql` | — |
+| `public.wb_role_rank(text)` | `v6_18_permissions.sql` | — |
+| `public.wb_ruya_change_order_amounts(text)` | `v6_76_ruya_risks_import.sql` | — |
+| `public.wb_ruya_preflight()` | `v6_73_ruya_live.sql` | — |
+| `public.wb_ruya_sync_secret()` | `v6_72_ruya_link.sql` | — |
+| `public.wb_scope_chain(text,text)` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_scope_descend(text,text)` | `v6_80_caps_explain.sql` | — |
+| `public.wb_set_item_member(text,uuid,text)` | `v6_78_item_members.sql` | — |
+| `public.wb_set_user_council_roles(uuid,jsonb)` | `v6_62c_council_access_closed.sql` | `v6_18_permissions.sql` |
+| `public.wb_set_user_councils(uuid,text[])` | `v6_71_orgs.sql` | `v6_2_council_access.sql`، `v6_62c_council_access_closed.sql` |
+| `public.wb_set_user_finance(uuid,boolean)` | `v6_70_finance_risk.sql` | — |
+| `public.wb_settings_caps_guard()` | `v6_83_caps_switch.sql` | — |
+| `public.wb_settings_no_truncate()` | `v6_83_caps_switch.sql` | — |
+| `public.wb_soft_delete_owner_guard()` | `v6_64_lifecycle_archive.sql` | — |
+| `public.wb_sso_redeem(text)` | `v6_49_planner_sso.sql` | — |
+| `public.wb_touch_updated_at()` | `v6_10_brands_tasks.sql` | — |
+| `public.wb_void_decision(text,text)` | `v6_62_decision_integrity.sql` | — |
+| `public.wb_withdraw_pending(text,text)` | `v6_62_decision_integrity.sql` | — |
+
+## الجداول (TABLE)
+
+| الكائن | التعريف الفعّال | السابقة |
+|---|---|---|
+| `public.wb_audit` | `v6_56b_audit.sql` | — |
+| `public.wb_brands` | `v6_10_brands_tasks.sql` | — |
+| `public.wb_brief_log` | `v6_27_brief_mailer.sql` | — |
+| `public.wb_brief_settings` | `v6_27_brief_mailer.sql` | — |
+| `public.wb_capture_log` | `v6_55_capture_log.sql` | — |
+| `public.wb_capture_tokens` | `v6_10_brands_tasks.sql` | — |
+| `public.wb_council_access` | `v6_2_council_access.sql` | — |
+| `public.wb_council_kinds` | `v6_71_orgs.sql` | — |
+| `public.wb_councils` | `v6_1_councils.sql` | — |
+| `public.wb_decisions` | `v6_7_decisions.sql` | — |
+| `public.wb_fin_history` | `v6_72_ruya_link.sql` | — |
+| `public.wb_fin_snapshot` | `v6_72_ruya_link.sql` | — |
+| `public.wb_finance_links` | `v6_72_ruya_link.sql` | — |
+| `public.wb_grant_log` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_grants` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_invites` | `v6_18_permissions.sql` | — |
+| `public.wb_item_finance` | `v6_70_finance_risk.sql` | — |
+| `public.wb_item_members` | `v6_78_item_members.sql` | — |
+| `public.wb_orbit_stages` | `v6_4_orbit_stages.sql` | — |
+| `public.wb_org_access` | `v6_71_orgs.sql` | — |
+| `public.wb_orgs` | `v6_71_orgs.sql` | — |
+| `public.wb_plan_events` | `v6_43_plan_events.sql` | — |
+| `public.wb_plan_history` | `v6_31_plan_baseline.sql` | — |
+| `public.wb_plan_sync` | `v6_30_planner_sync.sql` | — |
+| `public.wb_plans` | `v6_30_planner_sync.sql` | — |
+| `public.wb_portfolio_kinds` | `v6_71_orgs.sql` | — |
+| `public.wb_push_log` | `v6_68_push.sql` | — |
+| `public.wb_push_prefs` | `v6_68_push.sql` | — |
+| `public.wb_push_subscriptions` | `v6_68_push.sql` | — |
+| `public.wb_reports` | `v6_28_reports.sql` | — |
+| `public.wb_risks` | `v6_70_finance_risk.sql` | — |
+| `public.wb_roles` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_ruya_change_orders` | `v6_76_ruya_risks_import.sql` | — |
+| `public.wb_ruya_decision_push` | `v6_75_gov_change_decisions.sql` | — |
+| `public.wb_ruya_sync_log` | `v6_72_ruya_link.sql` | — |
+| `public.wb_settings` | `v6_48_trash.sql` | — |
+| `public.wb_sso_tickets` | `v6_49_planner_sso.sql` | — |
+| `public.wb_tasks` | `v6_10_brands_tasks.sql` | — |
+
+## العروض (VIEW)
+
+| الكائن | التعريف الفعّال | السابقة |
+|---|---|---|
+| `public.wb_fin_parallel` | `v6_72_ruya_link.sql` | — |
+| `public.wb_gov_change_decisions_due` | `v6_76_ruya_risks_import.sql` | `v6_75_gov_change_decisions.sql` |
+
+## المشغّلات (TRIGGER)
+
+| الكائن | التعريف الفعّال | السابقة |
+|---|---|---|
+| `public.trg_wb_brands_org_guard ON public.wb_brands` | `v6_71_orgs.sql` | — |
+| `public.trg_wb_brands_touch ON public.wb_brands` | `v6_10_brands_tasks.sql` | — |
+| `public.trg_wb_brief_settings_stamp ON public.wb_brief_settings` | `v6_27_brief_mailer.sql` | — |
+| `public.trg_wb_councils_org_guard ON public.wb_councils` | `v6_71_orgs.sql` | — |
+| `public.trg_wb_decisions_change_freeze ON public.wb_decisions` | `v6_75_gov_change_decisions.sql` | — |
+| `public.trg_wb_decisions_stamp ON public.wb_decisions` | `v6_7_decisions.sql` | `v6_62_decision_integrity.sql` |
+| `public.trg_wb_items_client_rule ON public.wb_items` | `v6_29_structure_clients.sql` | — |
+| `public.trg_wb_items_decision_guard ON public.wb_items` | `v6_62_decision_integrity.sql` | — |
+| `public.trg_wb_items_pm_delete_guard ON public.wb_items` | `v6_78_item_members.sql` | — |
+| `public.trg_wb_items_pm_guard ON public.wb_items` | `v6_78_item_members.sql` | — |
+| `public.trg_wb_orbit_stamp ON public.wb_items` | `v6_3_orbit.sql` | — |
+| `public.trg_wb_tasks_touch ON public.wb_tasks` | `v6_10_brands_tasks.sql` | — |
+| `public.wb_apply_invite ON public.wb_user_roles` | `v6_18_permissions.sql` | — |
+| `public.wb_fin_snapshot_linked ON public.wb_fin_snapshot` | `v6_73_ruya_live.sql` | — |
+| `public.wb_fin_touch ON public.wb_item_finance` | `v6_70_finance_risk.sql` | — |
+| `public.wb_grant_log_append_only ON public.wb_grant_log` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_grant_log_no_truncate ON public.wb_grant_log` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_grants_log ON public.wb_grants` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_grants_stamp ON public.wb_grants` | `v6_79_caps_shadow.sql` | — |
+| `public.wb_item_finance_amount_guard ON public.wb_item_finance` | `v6_74_ssot_linked_amounts.sql` | — |
+| `public.wb_owner_all_councils ON public.wb_user_roles` | `v6_62c_council_access_closed.sql` | — |
+| `public.wb_risk_touch ON public.wb_risks` | `v6_70_finance_risk.sql` | — |
+| `public.wb_risks_source_freeze ON public.wb_risks` | `v6_76_ruya_risks_import.sql` | — |
+| `public.wb_risks_source_insert_guard ON public.wb_risks` | `v6_76_ruya_risks_import.sql` | — |
+| `public.wb_settings_caps_guard ON public.wb_settings` | `v6_83_caps_switch.sql` | — |
+| `public.wb_settings_no_truncate ON public.wb_grants` | `v6_83_caps_switch.sql` | — |
+| `public.wb_settings_no_truncate ON public.wb_settings` | `v6_83_caps_switch.sql` | — |

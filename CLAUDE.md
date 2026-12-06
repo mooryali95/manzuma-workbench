@@ -20,7 +20,7 @@
 ## قبل أي دفع
 - `find js config.js -name '*.js' -print0 | xargs -0 -n1 node --check`
 - `node --test 'tests/*.test.mjs'`
-- بوابات الجودة (WP9): `node scripts/lint.mjs` (ميزانية تنازلية في `.lint-budget.json`، لا تُرفع؛ بعد الإصلاح `--update`)، `node scripts/check-migrations.mjs`، `node scripts/check-sql-defs.mjs` (إلزامي: لا تعريف FUNCTION/TABLE/VIEW/TRIGGER مكرر في الترحيلات إلا ما في `ALLOWLIST` بسبب من سطر)، `node scripts/check-shared-parity.mjs` (كل ملف في `_shared` له نظير في `js/` يطابقه، والخادمي وحده في `SERVER_ONLY`).
+- بوابات الجودة (WP9): `node scripts/lint.mjs` (ميزانية تنازلية في `.lint-budget.json`، لا تُرفع؛ بعد الإصلاح `--update`)، `node scripts/check-migrations.mjs`، `node scripts/check-sql-defs.mjs` (إلزامي: لا تعريف FUNCTION/TABLE/VIEW/TRIGGER مكرر في الترحيلات إلا ما في `ALLOWLIST` بسبب من سطر)، `node scripts/gen-sql-defs.mjs --check` (خريطة `docs/SQL_CURRENT_DEFS.md` محدَّثة؛ بعد إضافة ترحيل شغّله بلا `--check`)، `node scripts/check-shared-parity.mjs` (كل ملف في `_shared` له نظير في `js/` يطابقه، والخادمي وحده في `SERVER_ONLY`).
 - `node tests/smoke/smoke.mjs` — فحص المتصفح (يحتاج `playwright`؛ يقدّم `config.js` بالوضع المحلي داخل الفحص فقط، ويزرع مجلسين ومشروعاً ومفهوماً). اختبارات الوحدات لا تكتشف أخطاء مثل تعريف مكرر بعد دمج؛ هذا الفحص يكتشفها.
 - `node tests/e2e/scope.e2e.mjs` — فحص طرفي للنطاق (المبدّل، «كل المحافظ» بكل المجالس، الحصر بمجلس عبر الصفحات).
 - `node tests/e2e/orgs.e2e.mjs` — فحص طرفي للكيانات (معالج الهيكل مع التراجع، القالب القياسي، المبدّل بأربعة مستويات، بيت الكيان، المقارنة الأفقية، منحة الكيان، لا مبالغ مالية).
