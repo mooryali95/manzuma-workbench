@@ -556,7 +556,8 @@ export class SupabaseAdapter extends DataAdapter {
   }
   async listSnapshots({ scope_type = null, scope_id = null, limit = 200 } = {}) {
     let q = this.client.from('wb_snap')
-      .select('id, batch_id, scope_type, scope_id, org_id, council_id, kind, name, note, taken_at, taken_by, schema_ver, row_count, bytes, rollup, fin_included, content_hash, prev_hash, hidden_at')
+      .select('id, batch_id, scope_type, scope_id, org_id, council_id, kind, trigger_ref, name, note, taken_at, taken_by, requested_at, schema_ver, row_count, bytes, rollup, fin_included, content_hash, prev_hash, hidden_at')
+      .is('hidden_at', null)   /* v6.89: المخفيّة بالاستبقاء لا تظهر */
       .order('taken_at', { ascending: false }).limit(limit);
     if (scope_type) q = q.eq('scope_type', scope_type);
     if (scope_id != null) q = q.eq('scope_id', String(scope_id));
