@@ -101,8 +101,10 @@ test('v6_83: legacy bodies are the applied bodies verbatim', () => {
   const body = (src, name) => { const m = src.match(new RegExp(`FUNCTION public\\.${name}\\([^)]*\\)\\s*RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS \\$b?\\$([\\s\\S]*?)\\$b?\\$`)); return m && m[1].replace(/\s+/g, ' ').trim(); };
   const src = { wb_can_write: 'v6_62b_roles_baseline.sql', wb_council_can_write: 'v6_18_permissions.sql', wb_can_see_council: 'v6_71_orgs.sql',
     wb_can_see_council_for: 'v6_71_orgs.sql', wb_has_finance: 'v6_70_finance_risk.sql', wb_has_finance_for: 'v6_70_finance_risk.sql' };
+  /* wb_can_write في الإنتاج أُنشئ خارج المستودع (v6_62b ينشئه شرطياً فتخطّاه)؛ جسمه المقروء من pg_proc: */
+  const prod = { wb_can_write: "SELECT wb_current_role() IN ('owner','editor');" };
   for (const [name, file] of Object.entries(src)) {
-    const old = body(read(file), name);
+    const old = prod[name] ?? body(read(file), name);
     assert.ok(old, `found ${name} in ${file}`);
     assert.equal(fn(`${name}_legacy`).body.replace(/\s+/g, ' ').trim(), old, `${name}_legacy = ${file}`);
   }
