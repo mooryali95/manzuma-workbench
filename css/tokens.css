@@ -156,6 +156,8 @@
   --danger-bright: #FF6B5E;
   --danger-strong: #B23A3A;
   --paper-warm: #FCFBF6;
+  --rm-track: #E7E2D3;   /* الافتراضي لشريط الخريطة الزمنية حين لا تُعرَّف --hb */
+  --rm-fill: #8E8676;    /* الافتراضي لتعبئته حين لا تُعرَّف --hf */
   --gold-bg-soft: #FBF6E3;
   --danger-light: #FFB4A8;
   --paper-cream: #FBF8EF;
