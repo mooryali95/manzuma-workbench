@@ -18,6 +18,7 @@ import {
   PRIORITY, RECUR, nextOccurrence, decisionTasks
 } from '../tasks-model.js';
 import { statePill, bindDoneToggles } from '../components/decisions-ui.js';
+import { bulkBarHtml, bindBulkBar } from '../components/bulk-bar.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { taskPredicate, getFilter, syncFilter, saveFilter, activeCount } from '../filter-model.js';
 import { cleanTitle } from '../tasks-match.js';
@@ -272,15 +273,13 @@ export function renderTasks(root, store, router, params = {}) {
     ${!scopeKey ? captureSettingsHtml(store) : ''}
 
     `}
-    ${ui.bulk && !isTl ? `<div class="tk-bulkbar"><span>${ui.sel.size} محددة</span>
-      <button class="btn sm" id="tk-bulk-all">${ui.sel.size && ui.sel.size >= all.filter(t => !t.done).length ? 'إلغاء الكل' : 'تحديد الكل'}</button>
-      <button class="btn sm" id="tk-bulk-move" ${ui.sel.size ? '' : 'disabled'}>📍 اربط المحدد بـ…</button>
-      <button class="btn sm" id="tk-bulk-done" ${ui.sel.size ? '' : 'disabled'}>تمّت</button></div>` : ''}
+    ${ui.bulk && !isTl ? bulkBarHtml({ prefix: 'tk', count: ui.sel.size, total: all.filter(t => !t.done).length, label: 'تحديد المهام',
+      actions: [{ key: 'move', label: '📍 اربط المحدد بـ…' }, { key: 'done', label: 'تمّت' }] }) : ''}
   `;
 
   bind(root, store, router, params);
   const actsHost = root.querySelector('#tk-acts');
-  if (actsHost) bindDoneToggles(actsHost, store, () => router.refresh(), 'data-dec');
+  if (actsHost) bindDoneToggles(actsHost, store, () => router.refresh(), 'data-dec', { bulk: true });
   mountTaskFilters(root, store, router, [...scoped, ...scopedActs], all.filter(t => !t.done).length + acts.length, ctx);
   if (isTl) renderTaskTimeline(root.querySelector('#tk-tl'), store, scoped, {
     ctx, match: fpred, refresh: () => router.refresh(), undoBar, complete: (id) => completeTask(store, id),
@@ -489,26 +488,15 @@ function bind(root, store, router, params) {
     refresh();
   }));
   root.querySelector('#tk-bulk')?.addEventListener('click', () => { ui.bulk = !ui.bulk; ui.sel.clear(); refresh(); });
-  root.querySelectorAll('[data-sel]').forEach(c => c.addEventListener('change', () => {
-    c.checked ? ui.sel.add(c.dataset.sel) : ui.sel.delete(c.dataset.sel);
-    const bar = root.querySelector('.tk-bulkbar span');
-    if (bar) bar.textContent = `${ui.sel.size} محددة`;
-    root.querySelectorAll('#tk-bulk-move, #tk-bulk-done').forEach(x => x.disabled = !ui.sel.size);
-  }));
-  root.querySelector('#tk-bulk-all')?.addEventListener('click', () => {
-    const boxes = [...root.querySelectorAll('[data-sel]')];
-    const on = boxes.some(c => !c.checked);
-    boxes.forEach(c => { c.checked = on; on ? ui.sel.add(c.dataset.sel) : ui.sel.delete(c.dataset.sel); });
-    refresh();
-  });
-  root.querySelector('#tk-bulk-move')?.addEventListener('click', () =>
-    openLinkPicker(store, { title: 'اربط المحدد بـ', count: ui.sel.size,
-      onPick: (key) => { const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear(); moveTasks(store, router, ids, key); } }));
-  root.querySelector('#tk-bulk-done')?.addEventListener('click', async () => {
-    const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear();
-    try { for (const id of ids) await completeTask(store, id, { quiet: true }); refresh(); }
-    catch (err) { toastFail('التحديث', err); refresh(); }
-  });
+  bindBulkBar(root, { prefix: 'tk', sel: ui.sel, boxAttr: 'data-sel', onAll: refresh, actions: {
+    move: () => openLinkPicker(store, { title: 'اربط المحدد بـ', count: ui.sel.size,
+      onPick: (key) => { const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear(); moveTasks(store, router, ids, key); } }),
+    done: async () => {
+      const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear();
+      try { for (const id of ids) await completeTask(store, id, { quiet: true }); refresh(); }
+      catch (err) { toastFail('التحديث', err); refresh(); }
+    }
+  } });
   root.querySelector('.tk-done-wrap')?.addEventListener('toggle', (e) => { ui.showDone = e.target.open; });
 
   bindCaptureSettings(root, store, router);

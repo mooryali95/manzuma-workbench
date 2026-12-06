@@ -9,6 +9,8 @@
  *      ثم المعالجة تزيل التحذير.
  *  (f) «كل المحافظ»: مصفوفة القيمة مقابل التكلفة تعرض بطاقة «المالية من رؤية»، ولا عمود «الصرف٪»، وعمودا المخاطر والقيمة باقيان.
  *  (g) 390px: لا تمرير أفقي في التبويب ولا في المصفوفة. ولا أخطاء JavaScript.
+ *  (h) UX-4/5 أفعال الخطر: الحجب بلا «المالية»؛ «تحويل إلى مهمة» (مهمة مربوطة بالعمل وفي سجلها risk_id، بلا عمود جديد)
+ *      و«تعيين مالك» و«تعليم كمعالَج» مع «تراجع»؛ التحديد المتعدد بمعاينة واحدة ثم تراجع واحد؛ ولا تمرير أفقي على 390px.
  *   node tests/e2e/finance.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  * مثل scope.e2e.mjs: خادم ثابت، و config.js يُقدَّم بالوضع المحلي داخل الفحص فقط.
  */
@@ -172,6 +174,60 @@ async function g_narrow(page) {
   }
 }
 
+async function h_riskActions(page) {
+  console.log(`${TAG} (h) أفعال الخطر والتحديد المتعدد`);
+  await page.evaluate(() => localStorage.setItem('mw-local-finance', '0'));
+  await reload(page, '#risks');
+  check(await page.locator('[data-rk-gated]').count() === 1 && await page.locator('.rk-table').count() === 0, 'السجل محجوب بلا «المالية»');
+  await page.evaluate(() => localStorage.setItem('mw-local-finance', '1'));
+  await reload(page, '#risks');
+  await page.evaluate(async () => {
+    const s = window.__mw.store;
+    await s.saveRisk({ id: 'rk_b1', item_id: 'w2', title: 'خطر أول للتحديد', likelihood: 2, impact: 3 });
+    await s.saveRisk({ id: 'rk_b2', item_id: 'w2', title: 'خطر ثانٍ للتحديد', likelihood: 3, impact: 2 });
+  });
+  await gotoHash(page, '#board'); await gotoHash(page, '#risks');
+  const tasksOf = (rid) => page.evaluate(id => (window.__mw.store.full.tasks || []).filter(t => (t.history || []).some(h => h.risk_id === id)).map(t => ({ done: !!t.done, assignee: t.assignee || '', link: t.link_level + ':' + t.link_id })), rid);
+  const rid = await page.locator('tr[data-rk]').filter({ hasText: 'تأخر المورد' }).first().getAttribute('data-rk');
+  const row = () => page.locator(`tr[data-rk="${rid}"]`);
+  await row().locator('[data-rk-a="task"]').click();
+  await page.waitForTimeout(400);
+  let ts = await tasksOf(rid);
+  check(ts.length === 1 && ts[0].link === 'item:w1' && !ts[0].done, '«تحويل إلى مهمة» أنشأ مهمة مربوطة بالعمل', JSON.stringify(ts));
+  check(await row().getAttribute('data-rk').then(() => row().locator('[data-rk-task="open"]').count()) === 1, 'الصف يعرض «قيد المعالجة»');
+  check(await row().locator('[data-rk-a="task"]').count() === 0, 'لا تحويل ثانٍ');
+  await row().locator('[data-rk-a="owner"]').click();
+  await page.locator('#modal-body [data-name="owner"]').fill('سارة');
+  await page.locator('#modal-confirm').click();
+  await page.waitForTimeout(400);
+  ts = await tasksOf(rid);
+  check(ts.length === 1 && ts[0].assignee === 'سارة', 'المالك على المهمة نفسها', JSON.stringify(ts));
+  await row().locator('[data-rk-a="treat"]').click();
+  await page.waitForTimeout(400);
+  check((await tasksOf(rid))[0]?.done === true && await row().locator('[data-rk-task="done"]').count() === 1, '«تعليم كمعالَج» أنجز المهمة');
+  await page.locator('.toast button', { hasText: 'تراجع' }).last().click();
+  await page.waitForTimeout(500);
+  check((await tasksOf(rid))[0]?.done === false, '«تراجع» أعاد المعالجة مفتوحة');
+  /* التحديد المتعدد: معاينة واحدة ثم تراجع واحد */
+  await page.locator('#rk-bulk').click();
+  await page.locator('[data-rk-sel="rk_b1"]').check();
+  await page.locator('[data-rk-sel="rk_b2"]').check();
+  check(/2 محددة/.test(await page.locator('[data-bulk="rk"] [data-bulk-count]').innerText()), 'الشريط يعدّ المحدد');
+  await page.locator('#rk-bulk-treat').click();
+  await page.waitForTimeout(300);
+  const pv = await page.locator('[data-imp="diff"]').innerText().catch(() => '');
+  check(/خطر أول للتحديد/.test(pv) && /خطر ثانٍ للتحديد/.test(pv), 'معاينة أثر واحدة تسرد المحدد', short(pv));
+  await page.locator('#modal-confirm').click();
+  await page.waitForTimeout(600);
+  const b = [...await tasksOf('rk_b1'), ...await tasksOf('rk_b2')];
+  check(b.length === 2 && b.every(t => t.done && t.link === 'item:w2'), 'عولج المحدد كله', JSON.stringify(b));
+  await page.locator('.toast button', { hasText: 'تراجع' }).last().click();
+  await page.waitForTimeout(600);
+  check((await tasksOf('rk_b1')).length + (await tasksOf('rk_b2')).length === 0, '«تراجع» واحد ألغى الكل');
+  const w = await page.evaluate(() => document.documentElement.scrollWidth);
+  check(w <= page.viewportSize().width, 'لا تمرير أفقي في سجل المخاطر', String(w));
+}
+
 /* ─── التشغيل ──────────────────────────────────────────────── */
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
@@ -194,7 +250,7 @@ try {
     await page.goto(`${base}/index.html#board`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
-    const steps = vp.width === 390 ? [a_budget, d_risk, f_matrix, g_narrow] : [a_budget, b_value, c_masked, d_risk, e_home, f_matrix];
+    const steps = vp.width === 390 ? [a_budget, d_risk, f_matrix, g_narrow, h_riskActions] : [a_budget, b_value, c_masked, d_risk, e_home, f_matrix, h_riskActions];
     for (const s of steps) {
       try { await s(page); } catch (e) { fail(`${s.name}: استثناء ${short(e.message, 300)}`); }
     }

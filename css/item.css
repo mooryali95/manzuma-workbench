@@ -874,3 +874,9 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .td-dash-tile.decision{ border-top-color:var(--decision); } .td-dash-tile.decision b{ color:var(--decision); }
 .td-dash-tile.zero{ background:var(--softer); }   /* بلا شفافية: تباين النص ≥4.5:1 */ .td-dash-tile.zero b{ color:var(--ink-3); }
 @media (max-width:420px){ .td-dash-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+
+/* UX-4: أفعال الخطر */
+.rk-tools{ display:flex; flex-wrap:wrap; gap:8px; }
+.rk-acts{ min-width:140px; } .rk-treat{ display:block; color:var(--ink-3); margin-bottom:4px; }
+.rk-btns{ display:flex; flex-wrap:wrap; gap:4px; }
+.dc-bulk-toggle{ margin-inline-start:8px; }
