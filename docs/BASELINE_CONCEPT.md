@@ -223,3 +223,18 @@ wb_snap_log -- ملحق فقط: التقاط، اقتراح، اعتماد، ر�
 - **متحقَّق:** `wb_baselines` في `supabase/schema.sql` و`js/data/supabase-adapter.js`؛ `setBaseline` (السطر 1539) و`diffFromBaseline` (1552) وتحميل الخط عند boot (369) في `js/store.js`؛ `wb_plan_set_baseline` و`wb_plan_history` (`v6_31`)؛ `wb_fin_snapshot` و`wb_fin_history` (`v6_72`، `v6_73`)؛ `wb_grant_log_append_only` و`wb_scope_chain` و`wb_has_cap` (`v6_79`)؛ `wb_audit_prune` (`v6_56b`، `v6_73c`)؛ `wb_can_see_council`، `wb_can_see_org`، `wb_org_access`، `wb_council_org` (`v6_71`)؛ `wb_has_finance`؛ `wb_finance_pct` (`v6_70`)؛ `wb_risks` (`status` بقيم open/treating/closed، و`red_since`)؛ `wb_ruya_change_orders` (`v6_76`)؛ `wb_record_decision` (`v6_7`)؛ `wb_purge_trash` (`v6_48`، `v6_64`)؛ `wb_reports` (`v6_28`)؛ `wb_assessments` (`v5_8`)؛ `wb_tasks`؛ `pg_cron` مستعمل (`v6_27b`، `v6_48`، `v6_56b`)؛ في `js/`: `dates.js` (`dualDate`، `riyadhToday`، `riyadhDay`، `dayDiff`)، `trend-model.js`، `dash-model.js`، `caps-model.js`، `outbox.js`، `outbox-model.js`، `offline.js`، `report-model.js`، `empty-guide-model.js`.
 - **غير موجود (مُصحَّح):** جداول `wb_snapshot_*_v656` غير موجودة؛ الموجود في التوثيق فقط `wb_snapshot_*_v655` في `docs/BACKUP_BEFORE_FLATTEN.md` (نسخ احتياطية قبل التسطيح، ليست نظام لقطات). الملف `docs/SQL_CURRENT_DEFS.md` موجود في `main` (أُضيف في v6.96.0) ويُحدَّث مع كل ترحيل. `pgcrypto`/`digest()` غير مستعمل في الترحيلات. اسم الملف `empty-guide.js` الوارد في مسودة UX هو فعلياً `js/empty-guide-model.js`.
 - **غير متحقَّق:** أعمدة الأب في `wb_items` بعد التسطيح؛ حقل حالة القرار المعتمد؛ شكل `v6_75_gov_change_decisions`؛ مواضع `object-sheet` و`command-palette` و`gantt` وحوار الأثر داخل `js/components`؛ رقم عتبة «بيانات قديمة» في `ruya-link.e2e.mjs`.
+
+## 11) ما نُفّذ في م4 (v6_88) وما خالف التصوّر
+- **الختم:** أرقام «رؤية» تُختم في `wb_snap_fin` مع ختم مستقل في `wb_snap_fin_seal` (بصمة ونطاق `as_of`).
+  - السبب: الرأس `wb_snap` ملحق فقط، فلا يُرفع فيه `fin_included`.
+  - بصمة الحوكمة `content_hash` لا تتغيّر، والمالية تُتحقَّق ببصمتها هي.
+  - يتولّى الختم الغلاف `wb_snap_capture_fin` في المعاملة نفسها، وبقي `wb_snap_capture` على حاله.
+- **القناع:** في الخادم عبر `wb_snap_fin_rows`.
+  - من لا يملك «المالية» يتلقّى صفر صفوف.
+  - `wb_snap_fin_meta` لا يحمل مبالغ.
+- **«بيانات قديمة»:** حدّها ساعة، وهي قاعدة `ruya-model.js` (`STALE_MS`)، وليس 7 أيام كما ورد في التصوّر.
+  - طرف اللقطة يُقاس بوقت التقاطها، والطرف الحي يُقاس بالآن.
+- **العتبات:** في `wb_variance_tolerance` لكل مستوى، بالقيم الافتراضية الواردة في القرار 7، والمالك وحده يعدّلها.
+  - الاستثناءات تُحسب في العميل وتظهر في «المقارنة» داخل قسم «الانحراف».
+  - **مؤجَّل:** عرض الاستثناءات في لوحة المجلس.
+- **SPI(t):** تقديري، يُحسب من مراحل الخط والحالي، ويُعرض للجميع لأنه بلا مبالغ.

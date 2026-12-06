@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.101.0';
+const VERSION = '6.102.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -178,6 +178,7 @@ const ASSETS = [
   '/js/trash-model.js',
   '/js/trend-model.js',
   '/js/utils.js',
+  '/js/variance-model.js',
   '/js/vendor/supabase-js-2.117.2.js',
   '/js/views/admin.js',
   '/js/views/archive.js',
@@ -205,6 +206,7 @@ const ASSETS = [
   '/js/views/tasks.js',
   '/js/views/today.js',
   '/js/views/tree.js',
+  '/js/views/variance.js',
   '/js/views/workbench-pool.js',
   '/js/views/workbench.js'
 ];

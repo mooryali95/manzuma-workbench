@@ -506,8 +506,51 @@ export class SupabaseAdapter extends DataAdapter {
   }
 
   /* ─── v6.85: اللقطات (م1) — الكتابة عبر wb_snap_capture وحدها؛ العضوية والكتل عبر wb_snap_rows/wb_snap_verify ─── */
+  /* v6.88 (م4): الالتقاط مع ختم المالية؛ قبل تطبيق v6_88 يرجع إلى wb_snap_capture (بلا مالية) */
   async captureSnapshot(scopeType, scopeId, name, note = null) {
-    const { data, error } = await this.client.rpc('wb_snap_capture', { p_scope_type: scopeType, p_scope_id: String(scopeId), p_name: name, p_note: note || null });
+    const args = { p_scope_type: scopeType, p_scope_id: String(scopeId), p_name: name, p_note: note || null };
+    let { data, error } = await this.client.rpc('wb_snap_capture_fin', args);
+    if (error && /wb_snap_capture_fin|does not exist|schema cache|PGRST202/i.test(`${error.code} ${error.message}`))
+      ({ data, error } = await this.client.rpc('wb_snap_capture', args));
+    if (error) throw error;
+    return data;
+  }
+  /* القناع في الخادم: صفر صفوف بلا «المالية» */
+  async getSnapshotFin(snapId) {
+    const { data, error } = await this.client.rpc('wb_snap_fin_rows', { p_snap_id: snapId });
+    if (error) {
+      if (/wb_snap_fin_rows|does not exist|schema cache|PGRST202/i.test(`${error.code} ${error.message}`)) return [];
+      throw error;
+    }
+    return data || [];
+  }
+  async snapshotFinMeta(snapId) {
+    const { data, error } = await this.client.rpc('wb_snap_fin_meta', { p_snap_id: snapId });
+    if (error) {
+      if (/wb_snap_fin_meta|does not exist|schema cache|PGRST202/i.test(`${error.code} ${error.message}`)) return { sealed: false, n: 0, can_finance: !!this.canFinance };
+      throw error;
+    }
+    return data;
+  }
+  async verifySnapshotFin(snapId) {
+    const { data, error } = await this.client.rpc('wb_snap_fin_verify', { p_snap_id: snapId });
+    if (error) {
+      if (/wb_snap_fin_verify|does not exist|schema cache|PGRST202/i.test(`${error.code} ${error.message}`)) return { sealed: false, ok: null };
+      throw error;
+    }
+    return data;
+  }
+  async listVarianceTolerance() {
+    const { data, error } = await this.client.from('wb_variance_tolerance').select('level, green, red, slip_pct, slip_days, updated_at');
+    if (error) {
+      if (/wb_variance_tolerance|does not exist|schema cache/i.test(error.message || '')) return [];
+      throw error;
+    }
+    return data || [];
+  }
+  async setVarianceTolerance(level, vals = {}) {
+    const { data, error } = await this.client.rpc('wb_variance_tolerance_set', { p_level: level, p_green: Number(vals.green),
+      p_red: Number(vals.red), p_slip_pct: Number(vals.slip_pct), p_slip_days: Number(vals.slip_days) });
     if (error) throw error;
     return data;
   }
