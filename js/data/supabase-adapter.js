@@ -540,6 +540,33 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return data || [];
   }
+  /* v6.87 (م3): خطوط الأساس — القراءة بـ RLS، والانتقالات عبر الدوال وحدها */
+  async listSnapBaselines({ scope_type = null, scope_id = null } = {}) {
+    let q = this.client.from('wb_baseline').select('*').order('seq', { ascending: false });
+    if (scope_type) q = q.eq('scope_type', scope_type);
+    if (scope_id != null) q = q.eq('scope_id', String(scope_id));
+    const { data, error } = await q;
+    if (error) {
+      if (/wb_baseline|does not exist|schema cache/i.test(error.message || '')) return [];   /* قبل تطبيق v6_87 */
+      throw error;
+    }
+    return data || [];
+  }
+  async proposeBaseline(snapId, reasonCode, reason) {
+    const { data, error } = await this.client.rpc('wb_baseline_propose', { p_snap: snapId, p_reason_code: reasonCode, p_reason: reason });
+    if (error) throw error;
+    return data;
+  }
+  async approveBaseline(id, decisionId = null) {
+    const { data, error } = await this.client.rpc('wb_baseline_approve', { p_id: id, p_decision_id: decisionId || null });
+    if (error) throw error;
+    return data;
+  }
+  async rejectBaseline(id, reason) {
+    const { data, error } = await this.client.rpc('wb_baseline_reject', { p_id: id, p_reason: reason });
+    if (error) throw error;
+    return data;
+  }
   async verifySnapshot(snapId) {
     const { data, error } = await this.client.rpc('wb_snap_verify', { p_snap_id: snapId });
     if (error) throw error;

@@ -102,3 +102,14 @@ test('المستخرج يتجاهل الخاص والكلمات المحجوزة
   const m = publicMethods('class A {\n  async foo(a) {\n  }\n  _bar() {\n  }\n  get baz() { return 1; }\n  if (x) {\n  }\n}');
   assert.deepEqual([...m].sort(), ['baz', 'foo']);
 });
+
+/* v6.87: اسم مكرر في الصنف نفسه يطغى فيه الأخير على الأول بصمت (حدث مع listBaselines القديمة) */
+test('لا دالة مكررة الاسم داخل محوّل واحد', () => {
+  for (const f of ['js/data/adapter.js', 'js/data/supabase-adapter.js', 'js/data/local-adapter.js', 'js/data/outbox-adapter.js']) {
+    const src = readFileSync(root + f, 'utf8');
+    const re = /^ {2}(?:static\s+)?(?:async\s+)?(?:get\s+|set\s+)?\*?([A-Za-z$][\w$]*)\s*\([^)]*\)\s*\{/gm;
+    const names = [...src.matchAll(re)].map(m => m[1]).filter(n => !KEYWORDS.has(n));
+    const dup = [...new Set(names.filter((n, i) => names.indexOf(n) !== i))];
+    assert.deepEqual(dup, [], `${f}: ${dup.join(', ')}`);
+  }
+});

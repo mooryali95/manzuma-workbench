@@ -928,3 +928,12 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .gh-ghost, .gh-bar{ position:absolute; top:3px; height:12px; border-radius:var(--r-pill); }
 .gh-ghost{ background:transparent; border:2px dashed var(--ink-3); top:2px; height:14px; box-sizing:border-box; }
 .gh-bar{ background:var(--brand-green); opacity:.85; }
+
+/* v6.87 (م3): خطوط الأساس — شارة الحالة رمز ★ ونص مع اللون (WCAG 1.4.1) */
+.bl-badge{ font-size:var(--fs-xs); font-weight:700; padding:2px 8px; border-radius:var(--r-pill); }
+.bl-approved{ background:var(--diff-add-bg); color:var(--diff-add); } .bl-proposed{ background:var(--diff-chg-bg); color:var(--diff-chg); }
+.bl-superseded{ background:var(--idle-bg); color:var(--ink-2); } .bl-rejected{ background:var(--diff-del-bg); color:var(--diff-del); }
+.bl-active{ display:flex; flex-wrap:wrap; gap:8px; align-items:center; justify-content:space-between; border:1px solid var(--line);
+  border-radius:var(--r-md); padding:8px 12px; margin:8px 0; background:var(--paper); }
+.bl-active .btn{ min-height:44px; display:inline-flex; align-items:center; }
+.snp-foot .btn{ min-height:44px; }

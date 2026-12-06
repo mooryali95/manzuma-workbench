@@ -73,6 +73,10 @@ const FIXTURE = {
     { snap_id: 'snap_a11y', entity: 'concept', row_id: 'c1', row_hash: 'h_c1', parent_id: 'pf_main', path: 'portfolio:pf_main/concept:c1', council_id: 'council_manzuma' },
     { snap_id: 'snap_a11y', entity: 'item', row_id: 'w1', row_hash: 'h_w1', parent_id: 'c1', path: 'portfolio:pf_main/concept:c1/item:w1', council_id: 'council_manzuma',
       start_date: '2026-01-01', end_date: '2026-02-01' }],
+  /* v6.87 (م3): خط ساري وآخر مقترح لفحص تباين الشارات */
+  baselines_v2: [
+    { id: 'bl_a11y0', scope_type: 'portfolio', scope_id: 'pf_main', council_id: 'council_manzuma', snap_id: 'snap_a11y', seq: 0, state: 'approved',
+      reason_code: 'initial', reason: 'الخط الأول', self_approved: true, proposed_by: 'local', proposed_at: '2026-11-01T09:00:00Z' }],
   snap_blobs: {
     h_pf: { entity: 'portfolio', data: { id: 'pf_main', key: 'main', name_ar: 'محفظة التأسيس', council_id: 'council_manzuma' } },
     h_c1: { entity: 'concept', data: { id: 'c1', name: 'خط الورشة', portfolio_id: 'pf_main', council_id: 'council_manzuma', is_active: true } },
