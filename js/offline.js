@@ -9,6 +9,7 @@
  * • الدوال النقية (snapshotFrom، snapshotUsable، ageAr) مختبرة في tests/offline.test.mjs.
  */
 
+import { stampTime } from './dates.js';
 import { maskFinanceAll } from './finance-model.js';
 import { AuthManager } from './auth.js';
 import { DataAdapter } from './data/adapter.js';
@@ -75,13 +76,8 @@ async function tx(mode, fn) {
   } finally { db.close(); }
 }
 
-/* v6.43.1: الساعة والتاريخ بصيغة المستخدم («الخميس 3:12 م») لشريط النسخة المحفوظة */
-export function stampAr(at) {
-  try {
-    return new Date(at).toLocaleString('ar-SA-u-ca-gregory-nu-latn',
-      { weekday: 'long', hour: 'numeric', minute: '2-digit' });
-  } catch { return ''; }
-}
+/* طابع شريط النسخة المحفوظة عبر dates.js: «اليوم 3:12 م» أو الميلادي ثم الهجري ثم الساعة */
+export function stampAr(at, now = Date.now()) { return stampTime(at, now); }
 
 /* v6.43.1: الحفظ بعد كل تغيير (مؤجّل قليلاً كي يُجمع)، لا كل 5 دقائق فقط؛ فالنسخة لا تتأخر عن آخر ما رآه المستخدم */
 export function autoSnapshot(store, auth, delay = 5000) {
