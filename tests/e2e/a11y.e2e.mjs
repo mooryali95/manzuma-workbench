@@ -77,9 +77,9 @@ const allowed = (id, target) => ALLOW.some(([r, sel]) => r === id && (!sel || ta
 
 const PAGES = ['#today', '#orbit', '#councils', '#tasks', '#structure', '#map', '#board', '#brands', '#roadmap', '#matrix',
   '#workbench', '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1',
-  '#admin?tab=structure', '#admin?tab=works', '#admin?tab=archive'];
+  '#admin?tab=structure', '#admin?tab=works', '#admin?tab=archive', '#snapshots?f_pf=pf_main'];
 /* الترتيب مقصود: #workbench بعد صفحة العمل كان يتسع ~29px (.wb-concept) */
-const OVERFLOW_PAGES = ['#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#today'];
+const OVERFLOW_PAGES = ['#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#snapshots?f_pf=pf_main', '#today'];
 
 const failures = [];
 let TAG = '';

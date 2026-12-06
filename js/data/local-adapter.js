@@ -9,6 +9,8 @@ import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { councilOf } from '../trash-model.js';
 import { explainRows, previewChanges, applyChanges, validateChange, worldFrom, switchDiff, switchOn } from '../caps-model.js';   /* v6.80 · v6.83 */
+import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture } from '../baseline-model.js';   /* v6.85: اللقطات (م1) */
+import { riyadhToday } from '../dates.js';
 import { suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, changeOrderRow, riskImportRow, DECISION_OK, DECISION_TERMINAL } from '../ruya-model.js';   /* المرحلة 2 */
 
 /* المرحلة 2: «رؤية» مزيّفة للوضع المحلي والفحص الطرفي (لا شبكة).
@@ -191,7 +193,9 @@ export class LocalAdapter extends DataAdapter {
     }
     /* v6.70: المحذوف من المخاطر خارج القراءة، والمبالغ تُحجب عمن لا يملك «المالية» (لا تُكتب المحجوبة للتخزين) */
     s.features.ruya = true;
-    return { ...applyLocalAccess(s), risks: (s.risks || []).filter(r => !r.deleted_at),
+    /* v6.85: اللقطات لا تُحمَّل عند الإقلاع (تُقرأ عند الطلب) */
+    const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, ...live } = s;
+    return { ...applyLocalAccess(live), risks: (s.risks || []).filter(r => !r.deleted_at),
       finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []),
       fin_links: (s.fin_links || []).map(r => ({ ...r })),
       fin_snapshot: canFin ? (s.fin_snapshot || []).map(r => ({ ...r })) : [],
@@ -322,6 +326,95 @@ export class LocalAdapter extends DataAdapter {
     writeStore(s);
     return true;
   }
+  /* ─── v6.85: اللقطات (م1) — مرآة wb_snap_capture وwb_snap_rows وwb_snap_verify (supabase/migrations/v6_85_snap_core.sql).
+     التخزين: s.snaps (الرؤوس) · s.snap_members (العضوية) · s.snap_blobs {بصمة: بيانات} — إلحاق فقط، لا تعديل ولا حذف.
+     الصلاحية: مرآة تقريبية — المالك (أو بلا مستخدم محلي) يلتقط أي نطاق؛ غيره يلتقط ما يكتب في مجلسه، ولا يلتقط الكيان. ─── */
+  _snapCouncil(s, scopeType, scopeId) {
+    const id = String(scopeId);
+    const items = ['products', 'initiatives', 'projects'].flatMap(t => s[t] || []);
+    if (scopeType === 'council') return id;
+    if (scopeType === 'portfolio') return String((s.portfolios || []).find(p => String(p.id) === id)?.council_id ?? 'council_manzuma');
+    if (scopeType === 'project') {
+      const it = items.find(i => String(i.id) === id);
+      const k = (s.concepts || []).find(c => String(c.id) === String(it?.parent_id));
+      return String(k?.council_id ?? 'council_manzuma');
+    }
+    return null;
+  }
+  _snapCanRead(s, snap) {
+    const acc = localAccess();
+    if (!acc || acc.role === 'owner') return true;
+    if (snap.scope_type === 'org') return false;
+    return (applyLocalAccess(s, acc).councils || []).some(c => String(c.id) === String(snap.council_id));
+  }
+  async captureSnapshot(scopeType, scopeId, name, note = null) {
+    const bad = validateCapture({ scope_type: scopeType, scope_id: scopeId, name, note });
+    if (bad) throw Object.assign(new Error(bad), { code: '22023' });
+    const s = readStore();
+    const acc = localAccess();
+    const council = this._snapCouncil(s, scopeType, scopeId);
+    if (acc && acc.role !== 'owner' && (scopeType === 'org' || !this.localCanWriteCouncil(council)))
+      throw Object.assign(new Error('لا صلاحية لالتقاط لقطة لهذا النطاق'), { code: '42501' });
+    const members = buildMembers(s, scopeType, scopeId, { defaultCouncil: 'council_manzuma' });
+    if (!members) throw Object.assign(new Error('النطاق غير موجود'), { code: '22023' });
+    const blobs = (s.snap_blobs ||= {});
+    let newBlobs = 0, bytes = 0;
+    for (const m of members) {
+      m.row_hash = await rowHash(m.data);
+      bytes += new TextEncoder().encode(JSON.stringify(m.data)).length;
+      if (!(m.row_hash in blobs)) { blobs[m.row_hash] = { entity: m.entity, data: m.data }; newBlobs++; }
+    }
+    const content_hash = await rootHash(members);
+    const sid = String(scopeId);
+    const prev = (s.snaps || []).filter(x => x.scope_type === scopeType && x.scope_id === sid).at(-1) || null;
+    const id = 'snap_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const taken_at = new Date().toISOString();
+    const orgOf = (cid) => (s.councils || []).find(c => String(c.id) === String(cid))?.org_id ?? null;
+    const head = { id, batch_id: id, parent_snap: null, scope_type: scopeType, scope_id: sid,
+      org_id: scopeType === 'org' ? sid : (council ? orgOf(council) : null), council_id: council, kind: 'manual', trigger_ref: null,
+      name: String(name).trim(), note: String(note ?? '').trim() || null, taken_at, taken_by: 'local', requested_at: null,
+      schema_ver: 1, row_count: members.length, bytes, rollup: rollup(members, riyadhToday()), fin_included: false, fin_as_of: null,
+      content_hash, prev_hash: prev?.content_hash ?? null, retain_until: null, hidden_at: null };
+    (s.snaps ||= []).push(head);
+    const sm = (s.snap_members ||= []);
+    for (const m of members) {
+      const par = m.parent_key == null ? null : m.parent_key.slice(m.parent_key.indexOf(':') + 1);
+      sm.push({ snap_id: id, entity: m.entity, row_id: m.row_id, row_hash: m.row_hash, parent_id: par, path: m.path,
+        council_id: m.council_id, ...extracted(m.data) });
+    }
+    writeStore(s);
+    return { id, taken_at, scope_type: scopeType, scope_id: sid, content_hash, prev_hash: head.prev_hash, row_count: members.length,
+      new_blobs: newBlobs, unchanged: head.prev_hash === content_hash, rollup: head.rollup };
+  }
+  async listSnapshots({ scope_type = null, scope_id = null, limit = 200 } = {}) {
+    const s = readStore();
+    return (s.snaps || []).filter(x => this._snapCanRead(s, x)
+        && (!scope_type || x.scope_type === scope_type) && (scope_id == null || x.scope_id === String(scope_id)))
+      .sort((a, b) => String(b.taken_at).localeCompare(String(a.taken_at))).slice(0, limit).map(x => ({ ...x }));
+  }
+  async getSnapshotRows(snapId, entities = null) {
+    const s = readStore();
+    const head = (s.snaps || []).find(x => x.id === snapId);
+    if (!head || !this._snapCanRead(s, head)) throw Object.assign(new Error('اللقطة غير موجودة أو غير مسموحة'), { code: '42501' });
+    const acc = localAccess();
+    const see = new Set((applyLocalAccess(s, acc).councils || []).map(c => String(c.id)));
+    return (s.snap_members || []).filter(m => m.snap_id === snapId && (!entities || entities.includes(m.entity))
+        && (!acc || acc.role === 'owner' || m.council_id == null || see.has(String(m.council_id))))
+      .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0))
+      .map(({ snap_id, council_id, ...m }) => ({ ...m, data: structuredClone(s.snap_blobs?.[m.row_hash]?.data ?? null) }));
+  }
+  async verifySnapshot(snapId) {
+    const s = readStore();
+    const head = (s.snaps || []).find(x => x.id === snapId);
+    if (!head || !this._snapCanRead(s, head)) throw Object.assign(new Error('اللقطة غير موجودة أو غير مسموحة'), { code: '42501' });
+    const ms = (s.snap_members || []).filter(m => m.snap_id === snapId);
+    let bad = 0;
+    for (const m of ms) { const b = s.snap_blobs?.[m.row_hash]; if (!b || await rowHash(b.data) !== m.row_hash) bad++; }
+    const root = await rootHash(ms);
+    return { ok: !bad && root === head.content_hash && ms.length === head.row_count, rows: ms.length, bad_rows: bad,
+      root_ok: root === head.content_hash, count_ok: ms.length === head.row_count, content_hash: head.content_hash };
+  }
+
   /* v6.80: مركز الصلاحيات (الظل) محلياً — مرآة wb_grants وwb_grant_log وwb_explain_cap وwb_grants_preview وwb_grant_set.
      الحسابات: s.users إن زُرعت، وإلا الحساب المحلي وحده (مالك). */
   async listUsers() {

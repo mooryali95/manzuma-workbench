@@ -1,0 +1,256 @@
+/**
+ * baseline-model.js  (م1 «الأساس الآمن» — docs/BASELINE_CONCEPT.md §7.4)
+ * دوال نقية بلا DOM للقطات (Snapshots): التطبيع (canonical JSON) والبصمة (SHA-256) وشجرة العضوية والتجميع (roll-up).
+ * مرآة wb_snap_capture في supabase/migrations/v6_85_snap_core.sql:
+ *  - canonical(v) يطابق نص jsonb في Postgres (jsonb::text): المفاتيح مرتّبة بطول بايتات UTF-8 ثم بايتياً،
+ *    والفواصل «, » و«: ». فالبصمة المحسوبة هنا للأعداد الصحيحة والنصوص والتواريخ النصية تطابق بصمة الخادم.
+ *    (العشري غير الصحيح قد يختلف تمثيله بين JS وnumeric؛ الحقول الملتقطة اليوم نصوص وأعداد صحيحة.)
+ *  - الإسقاطة القانونية تحذف المتطاير (VOLATILE) فلا تتغير البصمة بلا تغيير حقيقي.
+ *  - بصمة الجذر: SHA-256 لأسطر «entity:row_id:row_hash» مرتّبة بالكيان ثم المعرّف، مفصولة بسطر جديد.
+ *  - التجميع: لكل عقدة = نفسها + مجموع أبنائها (مجموع الأبناء = الأب).
+ * لا مبالغ مالية في م1 (المالية في م4 مع القناع).
+ */
+
+export const SNAP_SCOPES = ['org', 'council', 'portfolio', 'project'];
+export const SNAP_SCOPE_LABEL = { org: 'الكيان', council: 'المجلس', portfolio: 'المحفظة', project: 'العمل' };
+export const SNAP_KIND_LABEL = { manual: 'يدوية', scheduled: 'دورية', event: 'حدث حوكمي', pre_action: 'قبل فعل حساس', migrated: 'مُرحَّلة' };
+export const ENTITY_LABEL = { org: 'كيان', council: 'مجلس', portfolio: 'محفظة', concept: 'خط', item: 'عمل', phase: 'مرحلة' };
+/* حقول متطايرة لا تدخل البصمة (تطابق v_drop في wb_snap_capture) */
+export const VOLATILE = ['updated_at', 'updated_by'];
+export const NAME_MAX = 200;
+export const NOTE_MAX = 2000;
+
+const enc = new TextEncoder();
+function byteCmp(a, b) {
+  const x = enc.encode(a), y = enc.encode(b);
+  if (x.length !== y.length) return x.length - y.length;   /* Postgres jsonb: الأقصر أولاً */
+  for (let i = 0; i < x.length; i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return 0;
+}
+
+/* نص jsonb القانوني */
+export function canonical(v) {
+  if (v === null || v === undefined) return 'null';
+  if (typeof v === 'number') return Number.isFinite(v) ? String(v) : 'null';
+  if (typeof v === 'boolean') return v ? 'true' : 'false';
+  if (typeof v === 'string') return JSON.stringify(v);
+  if (Array.isArray(v)) return '[' + v.map(canonical).join(', ') + ']';
+  if (typeof v === 'object') {
+    const keys = Object.keys(v).filter(k => v[k] !== undefined).sort(byteCmp);
+    return '{' + keys.map(k => JSON.stringify(k) + ': ' + canonical(v[k])).join(', ') + '}';
+  }
+  return 'null';
+}
+
+/* الإسقاطة: بلا المتطاير ولا الحقول المشتقة في العميل (_x) */
+export function projectRow(row) {
+  const out = {};
+  for (const [k, v] of Object.entries(row || {})) {
+    if (v === undefined || k.startsWith('_') || VOLATILE.includes(k)) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
+export async function sha256Hex(text) {
+  const buf = await globalThis.crypto.subtle.digest('SHA-256', enc.encode(String(text)));
+  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+export const rowHash = (data) => sha256Hex(canonical(data));
+
+const ord = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+export function rootLines(members) {
+  return [...members].sort((a, b) => ord(a.entity, b.entity) || ord(String(a.row_id), String(b.row_id)))
+    .map(m => `${m.entity}:${m.row_id}:${m.row_hash}`).join('\n');
+}
+export const rootHash = (members) => sha256Hex(rootLines(members));
+
+/* الصيغة الست عشرية من bytea في PostgREST (\x…) */
+export const hexOf = (h) => (h == null ? null : String(h).replace(/^\\x/, '').toLowerCase());
+
+/* النطاق من فلاتر الصفحة (parseScoped): الأضيق المفرد أولاً */
+export function captureScopeFrom(f = {}) {
+  const one = (a) => (Array.isArray(a) && a.length === 1 ? String(a[0]) : null);
+  if (one(f.pf)) return { scope_type: 'portfolio', scope_id: one(f.pf) };
+  if (one(f.c) && !f._cFromO) return { scope_type: 'council', scope_id: one(f.c) };
+  if (one(f.o)) return { scope_type: 'org', scope_id: one(f.o) };
+  if (one(f.c)) return { scope_type: 'council', scope_id: one(f.c) };
+  return null;
+}
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+const dateOf = (v) => (typeof v === 'string' && DATE_RE.test(v) ? v : null);
+const progressOf = (v) => (/^\d{1,3}$/.test(String(v ?? '')) ? Math.min(100, Number(v)) : null);
+const alive = (r) => r && r.is_active !== false && !r.deleted_at;
+const S = (v) => (v == null ? null : String(v));
+
+/**
+ * أعضاء اللقطة من حالة بشكل المخزن المحلي (orgs, councils, portfolios, concepts, products|initiatives|projects, project_phases).
+ * يعيد [{ key, entity, row_id, parent_key, council_id, data }] أو null إن لم يوجد النطاق.
+ * الشجرة (كما في wb_snap_capture): كيان ← مجالس ← محافظ ← خطوط (تحت محفظتها إن كانت في النطاق وإلا تحت المجلس) ← أعمال ← مراحل.
+ * opts.defaultCouncil: مجلس السجلات بلا council_id (المحلي: council_manzuma).
+ */
+export function buildMembers(state, scopeType, scopeId, { defaultCouncil = null } = {}) {
+  const st = state || {};
+  const id = S(scopeId);
+  const out = [];
+  const keys = new Set();
+  const add = (entity, row, parentKey, councilId) => {
+    const key = `${entity}:${row.id}`;
+    if (keys.has(key)) return;
+    keys.add(key);
+    out.push({ key, entity, row_id: S(row.id), parent_key: parentKey, council_id: S(councilId), data: projectRow(row) });
+  };
+  const has = (k) => keys.has(k);
+  const kc = (k) => S(k.council_id ?? defaultCouncil);
+  const pc = (p) => S(p.council_id ?? defaultCouncil);
+  const items = ['products', 'initiatives', 'projects'].flatMap(t => st[t] || []).filter(alive);
+  const concepts = (st.concepts || []).filter(alive);
+
+  if (scopeType === 'org') {
+    const o = (st.orgs || []).find(x => S(x.id) === id && !x.deleted_at);
+    if (!o) return null;
+    add('org', o, null, null);
+    for (const c of (st.councils || []).filter(c => S(c.org_id) === id && !c.deleted_at)) add('council', c, `org:${id}`, c.id);
+  } else if (scopeType === 'council') {
+    const c = (st.councils || []).find(x => S(x.id) === id && !x.deleted_at);
+    if (!c) return null;
+    add('council', c, null, c.id);
+  } else if (scopeType === 'portfolio') {
+    const p = (st.portfolios || []).find(x => S(x.id) === id && !x.deleted_at);
+    if (!p) return null;
+    add('portfolio', p, null, pc(p));
+    for (const k of concepts.filter(k => S(k.portfolio_id) === id)) add('concept', k, `portfolio:${id}`, kc(k));
+  } else if (scopeType === 'project') {
+    const it = items.find(x => S(x.id) === id);
+    if (!it) return null;
+    const k = (st.concepts || []).find(x => S(x.id) === S(it.parent_id));
+    add('item', it, null, k ? kc(k) : defaultCouncil);
+  } else return null;
+
+  if (scopeType === 'org' || scopeType === 'council') {
+    const cs = new Set(out.filter(m => m.entity === 'council').map(m => m.row_id));
+    for (const p of (st.portfolios || []).filter(p => !p.deleted_at && cs.has(pc(p)))) add('portfolio', p, `council:${pc(p)}`, pc(p));
+    for (const k of concepts.filter(k => cs.has(kc(k))))
+      add('concept', k, has(`portfolio:${k.portfolio_id}`) ? `portfolio:${k.portfolio_id}` : `council:${kc(k)}`, kc(k));
+  }
+  if (scopeType !== 'project') {
+    const byConcept = new Map((st.concepts || []).map(k => [S(k.id), k]));
+    for (const it of items) {
+      const k = byConcept.get(S(it.parent_id));
+      if (!k) continue;
+      const inScope = scopeType === 'portfolio'
+        ? S(it.portfolio_override_id ?? k.portfolio_id) === id
+        : has(`concept:${k.id}`);
+      if (!inScope) continue;
+      add('item', it, has(`concept:${k.id}`) ? `concept:${k.id}` : `portfolio:${id}`, kc(k));
+    }
+  }
+  const itemCouncil = new Map(out.filter(m => m.entity === 'item').map(m => [m.row_id, m.council_id]));
+  for (const ph of st.project_phases || []) {
+    const iid = S(ph.item_id);
+    if (itemCouncil.has(iid)) add('phase', ph, `item:${iid}`, itemCouncil.get(iid));
+  }
+  return withPaths(out);
+}
+
+/* المسار المادي من الجذر (key/key/…)؛ ما لا يصل إلى الجذر يُسقط */
+export function withPaths(members) {
+  const byKey = new Map(members.map(m => [m.key, m]));
+  const path = new Map();
+  const resolve = (m, seen = new Set()) => {
+    if (path.has(m.key)) return path.get(m.key);
+    if (seen.has(m.key)) return null;
+    seen.add(m.key);
+    let p = null;
+    if (m.parent_key == null) p = m.key;
+    else { const par = byKey.get(m.parent_key); const pp = par ? resolve(par, seen) : null; p = pp ? `${pp}/${m.key}` : null; }
+    path.set(m.key, p);
+    return p;
+  };
+  return members.map(m => ({ ...m, path: resolve(m) })).filter(m => m.path)
+    .sort((a, b) => ord(a.path, b.path));
+}
+
+/* الأعمدة المستخرجة (تطابق wb_snap_member) */
+export function extracted(data) {
+  return { start_date: dateOf(data?.start_date), end_date: dateOf(data?.end_date),
+    status: data?.status == null ? null : String(data.status).slice(0, 40),
+    health: data?.health == null ? null : String(data.health).slice(0, 40), progress: progressOf(data?.progress) };
+}
+
+const ZERO = () => ({ items: 0, phases: 0, phases_done: 0, phases_late: 0 });
+function countSelf(m, today) {
+  const c = ZERO();
+  if (m.entity === 'item') c.items = 1;
+  if (m.entity === 'phase') {
+    c.phases = 1;
+    const x = extracted(m.data || m);
+    const status = m.status ?? x.status, end = m.end_date ?? x.end_date;
+    if (status === 'completed') c.phases_done = 1;
+    else if (end && today && end < today) c.phases_late = 1;
+  }
+  return c;
+}
+const addTo = (a, b) => { for (const k of Object.keys(a)) a[k] += b[k] || 0; return a; };
+
+/* لكل عقدة: نفسها + كل ما تحتها. members تحمل path. */
+export function rollupTree(members, today) {
+  const map = new Map();
+  for (const m of members) map.set(m.key ?? `${m.entity}:${m.row_id}`, ZERO());
+  for (const m of members) {
+    const self = countSelf(m, today);
+    for (const seg of String(m.path).split('/')) if (map.has(seg)) addTo(map.get(seg), self);
+  }
+  return map;
+}
+
+/* رأس اللقطة: المجاميع + الأبناء المباشرون للجذر (مرتّبون بالمفتاح) */
+export function rollup(members, today) {
+  const total = ZERO();
+  let maxEnd = null;
+  const kids = new Map();
+  for (const m of members) {
+    const self = countSelf(m, today);
+    addTo(total, self);
+    const end = m.entity === 'phase' ? (m.end_date ?? extracted(m.data).end_date) : null;
+    if (end && (!maxEnd || end > maxEnd)) maxEnd = end;
+    const segs = String(m.path).split('/');
+    if (segs.length >= 2) {
+      if (!kids.has(segs[1])) kids.set(segs[1], ZERO());
+      addTo(kids.get(segs[1]), self);
+    }
+  }
+  const children = [...kids.entries()].sort((a, b) => ord(a[0], b[0])).map(([key, c]) => ({ key, ...c }));
+  return { method: 'count', ...total, max_end: maxEnd, children };
+}
+
+/* هل مجموع الأبناء = الأب؟ (الجذر نفسه قد يكون عملاً في نطاق «العمل») */
+export function rollupConsistent(r, rootEntity) {
+  const sum = r.children.reduce((a, c) => addTo(a, c), ZERO());
+  if (rootEntity === 'item') sum.items += 1;
+  return ['items', 'phases', 'phases_done', 'phases_late'].every(k => sum[k] === r[k]);
+}
+
+/* التحقق من بنية مدخلات الالتقاط (يطابق رسائل الخادم) */
+export function validateCapture({ scope_type, scope_id, name, note } = {}) {
+  if (!SNAP_SCOPES.includes(scope_type) || !String(scope_id ?? '').trim()) return 'اختر نطاقاً واحداً (كياناً أو مجلساً أو محفظة أو عملاً)';
+  const n = String(name ?? '').trim();
+  if (!n) return 'اسم اللقطة مطلوب';
+  if (n.length > NAME_MAX) return `الاسم أطول من ${NAME_MAX} حرف`;
+  if (String(note ?? '').trim().length > NOTE_MAX) return `الملاحظة أطول من ${NOTE_MAX} حرف`;
+  return null;
+}
+
+/* تجميع المكتبة بالشهر (الأحدث أولاً). monthKey من taken_at بتوقيت الرياض يُحسب بالمستدعي إن لزم */
+export function groupByMonth(snaps, monthOf = (s) => String(s.taken_at || '').slice(0, 7)) {
+  const sorted = [...(snaps || [])].sort((a, b) => ord(String(b.taken_at), String(a.taken_at)));
+  const groups = [];
+  for (const s of sorted) {
+    const k = monthOf(s);
+    if (!groups.length || groups.at(-1).month !== k) groups.push({ month: k, snaps: [] });
+    groups.at(-1).snaps.push(s);
+  }
+  return groups;
+}

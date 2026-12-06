@@ -13,7 +13,9 @@
  */
 
 export const CAPS = ['read', 'propose', 'write', 'delete', 'structure', 'decide',
-  'finance.read', 'finance.link', 'assign', 'grant', 'admin.data'];
+  'finance.read', 'finance.link', 'assign', 'grant', 'admin.data',
+  /* v6.85 (اللقطات وخطوط الأساس، م1): تطابق بذرة wb_roles وقيد wb_grants_cap_check في v6_85_snap_core.sql */
+  'snapshot.read', 'snapshot.capture', 'snapshot.export', 'snapshot.schedule', 'baseline.propose', 'baseline.approve'];
 
 /* قدرات لا تُمنح منحةً مفردة (للمالك وحده الآن؛ تطابق wb_grants_owner_caps_chk) */
 export const OWNER_ONLY_CAPS = ['grant', 'admin.data'];
@@ -23,12 +25,12 @@ export const SCOPES = ['platform', 'org', 'council', 'portfolio', 'project'];
 /* حزم الأدوار (تطابق الصفوف المزروعة في wb_roles) */
 export const ROLE_CAPS = {
   owner:          CAPS.slice(),
-  admin:          ['read', 'propose', 'write', 'delete', 'structure', 'decide', 'assign'],
-  editor:         ['read', 'propose', 'write', 'delete', 'decide'],
-  pm:             ['read', 'propose', 'write', 'assign'],
-  finance_viewer: ['read', 'finance.read'],
-  contributor:    ['read', 'propose'],
-  viewer:         ['read']
+  admin:          ['read', 'propose', 'write', 'delete', 'structure', 'decide', 'assign', 'snapshot.read', 'snapshot.capture', 'snapshot.export', 'baseline.propose'],
+  editor:         ['read', 'propose', 'write', 'delete', 'decide', 'snapshot.read', 'snapshot.capture', 'snapshot.export', 'baseline.propose'],
+  pm:             ['read', 'propose', 'write', 'assign', 'snapshot.read', 'snapshot.capture', 'baseline.propose'],
+  finance_viewer: ['read', 'finance.read', 'snapshot.read'],
+  contributor:    ['read', 'propose', 'snapshot.read'],
+  viewer:         ['read', 'snapshot.read']
 };
 
 /* ترتيب أدوار التوافق (wb_role_rank) */
@@ -148,7 +150,9 @@ export function legacyCouncilRole(user, councilRows = [], orgRows = [], councilI
 
 export const CAP_LABEL = {
   read: 'القراءة', propose: 'الاقتراح', write: 'الكتابة', delete: 'الحذف', structure: 'الهيكلة', decide: 'القرار',
-  'finance.read': 'الاطلاع المالي', 'finance.link': 'الربط المالي', assign: 'الإسناد', grant: 'منح الصلاحيات', 'admin.data': 'إدارة البيانات'
+  'finance.read': 'الاطلاع المالي', 'finance.link': 'الربط المالي', assign: 'الإسناد', grant: 'منح الصلاحيات', 'admin.data': 'إدارة البيانات',
+  'snapshot.read': 'قراءة اللقطات', 'snapshot.capture': 'التقاط اللقطات', 'snapshot.export': 'تصدير اللقطات',
+  'snapshot.schedule': 'جدولة اللقطات', 'baseline.propose': 'اقتراح خط أساس', 'baseline.approve': 'اعتماد خط أساس'
 };
 export const ROLE_LABEL = { owner: 'مالك', admin: 'مسؤول', editor: 'محرر', pm: 'مدير مشروع (PM)',
   finance_viewer: 'مطّلع مالي', contributor: 'مقترِح', viewer: 'مشاهد' };

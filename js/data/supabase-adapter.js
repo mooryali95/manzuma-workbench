@@ -21,6 +21,7 @@
  *   portfolios / audit_log / baselines → wb_*
  */
 
+import { hexOf } from '../baseline-model.js';   /* v6.85 */
 import { DataAdapter } from './adapter.js';
 import { SUPABASE } from '../../config.js';
 import { AMOUNTS_ENABLED } from '../finance-model.js';   /* v6.76 */
@@ -502,6 +503,36 @@ export class SupabaseAdapter extends DataAdapter {
     const { error } = await this.client.from('wb_baselines').delete().eq('id', id);
     if (error) throw error;
     return true;
+  }
+
+  /* ─── v6.85: اللقطات (م1) — الكتابة عبر wb_snap_capture وحدها؛ العضوية والكتل عبر wb_snap_rows/wb_snap_verify ─── */
+  async captureSnapshot(scopeType, scopeId, name, note = null) {
+    const { data, error } = await this.client.rpc('wb_snap_capture', { p_scope_type: scopeType, p_scope_id: String(scopeId), p_name: name, p_note: note || null });
+    if (error) throw error;
+    return data;
+  }
+  async listSnapshots({ scope_type = null, scope_id = null, limit = 200 } = {}) {
+    let q = this.client.from('wb_snap')
+      .select('id, batch_id, scope_type, scope_id, org_id, council_id, kind, name, note, taken_at, taken_by, schema_ver, row_count, bytes, rollup, fin_included, content_hash, prev_hash, hidden_at')
+      .order('taken_at', { ascending: false }).limit(limit);
+    if (scope_type) q = q.eq('scope_type', scope_type);
+    if (scope_id != null) q = q.eq('scope_id', String(scope_id));
+    const { data, error } = await q;
+    if (error) {
+      if (/wb_snap|does not exist|schema cache/i.test(error.message || '')) return [];   /* قبل تطبيق v6_85 */
+      throw error;
+    }
+    return (data || []).map(r => ({ ...r, content_hash: hexOf(r.content_hash), prev_hash: hexOf(r.prev_hash) }));
+  }
+  async getSnapshotRows(snapId, entities = null) {
+    const { data, error } = await this.client.rpc('wb_snap_rows', { p_snap_id: snapId, p_entities: entities });
+    if (error) throw error;
+    return data || [];
+  }
+  async verifySnapshot(snapId) {
+    const { data, error } = await this.client.rpc('wb_snap_verify', { p_snap_id: snapId });
+    if (error) throw error;
+    return data;
   }
 
   /* ─── User management (v4.4 — owner only, enforced in DB) ────── */

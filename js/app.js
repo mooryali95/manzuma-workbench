@@ -189,7 +189,7 @@ class Router {
     this.appRoot.classList.add('view-enter');
 
     /* v4.8: حارس الصفحات المسموحة */
-    const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios', risks:'portfolios',
+    const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios', risks:'portfolios', snapshots:'portfolios',
                        workbench:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
     const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map'].includes(view);
@@ -254,6 +254,9 @@ class Router {
         break;
       case 'risks':                                   /* v6.74: سجل المخاطر */
         renderRisks(this.appRoot, store, this, params);
+        break;
+      case 'snapshots':                               /* v6.85: مكتبة اللقطات (م1) */
+        renderLazy('snapshots', () => import('./views/snapshots.js'), 'renderSnapshots', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
         break;
       case 'org':                                     /* v6.71: بيت الكيان */
         renderOrg(this.appRoot, store, this, params);
