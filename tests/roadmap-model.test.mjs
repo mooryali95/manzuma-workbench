@@ -167,3 +167,13 @@ test('G-10 (S0): مدى الجاهزية لا يزن إنجاز المفهوم',
   const c = buildRoadmap(S4, { planDataOf: (x) => D[x.planner_project_id] || null, planOf: () => null, today: '2026-07-01' }).tree[0];
   assert.ok(c.actual < 15, `المفهوم ${c.actual}% لا 50%`);
 });
+
+test('S2: المعلم ◆ خارج المدى والإنجاز، وداخل milestones', async () => {
+  const { phaseSpan } = await import('../js/roadmap-model.js');
+  const r = phaseSpan([{ start_date: '2027-01-01', end_date: '2027-01-31', progress: 50 },
+    { start_date: '2027-03-10', end_date: '2027-03-10', is_milestone: true, name_ar: 'المعيار' }]);
+  assert.deepEqual([r.start, r.finish, r.actual], ['2027-01-01', '2027-01-31', 50]);
+  assert.deepEqual(r.milestones, [{ name: 'المعيار', date: '2027-03-10', done: false }]);
+  const only = phaseSpan([{ start_date: '2027-05-01', end_date: '2027-05-01', is_milestone: true, name_ar: 'م' }]);
+  assert.equal(only.milestones.length, 1);
+});
