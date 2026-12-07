@@ -64,6 +64,9 @@ export function healthOf(span, given = null, extra = {}) {
   return itemHealth({ planned: span.planned, actual: span.actual, hasPlan: true, given, ...extra });
 }
 
+/* G-10 (S0): المدى يشمل صف الجاهزية للعرض، والإنجاز والصحة من الأعمال وحدها */
+const span = (kids) => { const any = kids.filter(k => k.start); return any.length ? { start: any.map(k => k.start).sort()[0], finish: any.map(k => k.finish).sort().pop() } : {}; };
+
 function rollup(kids) {
   const withSpan = kids.filter(k => k.start && k.actual !== null && k.actual !== undefined);
   const any = kids.filter(k => k.start);
@@ -72,7 +75,7 @@ function rollup(kids) {
   /* v6.58 (D-05): الفعلي والمخطط بمقامين منفصلين، وما لا مخطط له (planned == null) لا يُعدّ مخططاً بقيمة فعليه */
   let n = 0, d = 0, pn = 0, pd = 0;
   for (const k of withSpan) {
-    const w = Math.max(1, days(k.start, k.finish) + 1);
+    const w = Math.max(1, days(k.wStart || k.start, k.wFinish || k.finish) + 1);   /* G-10: وزن المنتج بمدى أعماله لا جاهزيته */
     n += k.actual * w; d += w;
     if (k.planned !== null && k.planned !== undefined) { pn += k.planned * w; pd += w; }
   }
@@ -145,10 +148,10 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
         if (brandRow) counts.brandPlans++;
         const ready = p.planner_project_id ? readinessRow(p, planOf(p), planDataOf(p), today) : null;
         if (ready) counts.readiness++;
-        const own = ready ? [ready, ...kids] : kids;
+        const own = ready ? [ready, ...kids] : kids;   /* G-10 (S0): الجاهزية صف للعرض، لا تدخل تجميع المنتج */
         return { key: 'p:' + p.id, level: 'product', id: String(p.id), name: productTail(c.name, p.name),
           href: `#item?id=${encodeURIComponent(p.id)}`, brand: b ? { id: String(b.id), name: b.name, color: b.color || '' } : null,
-          hasReadiness: !!ready, ...rollup(own), children: brandRow ? [brandRow, ...own] : own };
+          hasReadiness: !!ready, ...(() => { const r = rollup(kids); return { ...r, wStart: r.start, wFinish: r.finish }; })(), ...span(own), children: brandRow ? [brandRow, ...own] : own };
       });
     const pIds = new Set(prods.map(p => p.id));
     const loose = cWorks.filter(w => !pIds.has(String(w.r.parent_item_id))).map(workRow);

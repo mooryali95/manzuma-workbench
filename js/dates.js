@@ -5,6 +5,8 @@
  *   dualDate(d, { weekday: true })    → «الجمعة 9 أكتوبر 2026 · 28 ربيع الآخر 1448هـ»
  *   shortDate(d)                      → «9 أكتوبر» (والهجري في hijri(d) للتلميح)
  */
+/* أسماء الأشهر الميلادية لمحاور الجانت (المصدر الوحيد؛ S0) */
+export const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const G = 'ar-SA-u-ca-gregory-nu-latn';
 const H = 'ar-SA-u-ca-islamic-umalqura-nu-latn';
 const toDate = (d) => d instanceof Date ? d : new Date(typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d + 'T00:00:00' : d);
