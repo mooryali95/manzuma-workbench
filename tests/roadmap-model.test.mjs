@@ -152,6 +152,18 @@ test('D-05 (v6.58): المخطط بمقامه الخاص، وما لا مخطط 
     products: [{ id: 'p', parent_id: 'c', name: 'م · ر', planner_project_id: 'R' }], projects: [], initiatives: [] };
   const R = { tasks: [{ name: 'تجهيز', start: '2026-06-01', finish: '2026-08-31', percent: 80, duration: 60 }] };
   const p = buildRoadmap(S3, { planDataOf: () => R, today: '2026-10-15' }).tree[0].children[0];
-  assert.equal(p.actual, 80);
+  assert.equal(p.actual, null, 'G-10 (S0): الجاهزية لا تدخل إنجاز المنتج');
   assert.equal(p.planned, null, 'صف الجاهزية بلا مخطط فلا يُخترع للمنتج');
+  assert.equal(p.start, '2026-06-01', 'لكنها تدخل مداه للعرض');
+});
+
+test('G-10 (S0): مدى الجاهزية لا يزن إنجاز المفهوم', () => {
+  const S4 = { concepts: [{ id: 'c', name: 'م', portfolio_id: 'pf' }],
+    products: [{ id: 'a', parent_id: 'c', name: 'م · أ', planner_project_id: 'RA' }, { id: 'b', parent_id: 'c', name: 'م · ب' }],
+    initiatives: [{ id: 'wa', parent_item_id: 'a', concept_id: 'c', name: 'ع أ', planner_project_id: 'A' }, { id: 'wb', parent_item_id: 'b', concept_id: 'c', name: 'ع ب', planner_project_id: 'B' }], projects: [] };
+  const D = { RA: { tasks: [{ name: 'ج', start: '2026-01-01', finish: '2026-12-31', percent: 0, duration: 365 }] },
+    A: { tasks: [{ name: 'x', start: '2026-06-01', finish: '2026-06-30', percent: 100, duration: 30 }] },
+    B: { tasks: [{ name: 'y', start: '2026-01-01', finish: '2026-12-31', percent: 0, duration: 365 }] } };
+  const c = buildRoadmap(S4, { planDataOf: (x) => D[x.planner_project_id] || null, planOf: () => null, today: '2026-07-01' }).tree[0];
+  assert.ok(c.actual < 15, `المفهوم ${c.actual}% لا 50%`);
 });

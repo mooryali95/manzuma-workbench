@@ -6,9 +6,9 @@
  */
 
 import { timeline } from '../roadmap-model.js';
+import { MONTHS } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
-const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const ICON = { portfolio: '▤', concept: '💡', product: '📦', initiative: '🚀', project: '🏗', loose: '▫️', brand: '◆', readiness: '🎯' };
 const HEALTH = { late: 'متأخرة عن خطتها', at_risk: 'معرّضة للخطر', on_track: 'في المسار', done: 'مكتملة' };
 const fmt = (d) => { const x = new Date(d + 'T00:00:00Z'); return `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]} ${x.getUTCFullYear()}`; };

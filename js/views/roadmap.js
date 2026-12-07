@@ -12,7 +12,7 @@ import { parseScoped } from '../filters.js';
 import { scopedState } from '../scope-sync.js';
 import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly } from '../roadmap-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { riyadhToday } from '../dates.js';
+import { riyadhToday, MONTHS } from '../dates.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 
 const collapsed = new Set();
@@ -20,7 +20,6 @@ let query = '';
 const ICON = { portfolio: '🗂', concept: '💡', product: '📦', initiative: '🚀', project: '🏗', loose: '▫️', brand: '◆', readiness: '🎯' };
 const LEVEL = { portfolio: 'محفظة', concept: 'مفهوم', product: 'منتج', initiative: 'مبادرة', project: 'مشروع', loose: '', brand: 'خطة البراند', readiness: 'جاهزية المنتج' };
 const HEALTH = { late: 'متأخرة عن خطتها', at_risk: 'معرّضة للخطر', on_track: 'في المسار', done: 'مكتملة' };
-const MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
 const fmt = (d) => { const x = new Date(d + 'T00:00:00Z'); return `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]}`; };
 const fmtY = (d) => `${fmt(d)} ${d.slice(0, 4)}`;
 const isWork = (n) => n.level === 'initiative' || n.level === 'project';
@@ -91,9 +90,9 @@ export function renderRoadmap(root, store, router, params = {}) {
     const pct = n.actual ?? null;
     const tip = `${LEVEL[n.level] ? LEVEL[n.level] + ': ' : ''}${n.name} · ${fmtY(n.start)} ← ${fmtY(n.finish)}${pct !== null ? ` · الفعلي ${pct}%` : ''}${n.planned !== null && n.planned !== undefined && isWork(n) && !n.manual ? ` · المخطط حتى اليوم ${n.planned}%` : ''}${n.health ? ` · ${HEALTH[n.health]}` : n.manual ? ' · جدول يدوي بلا حكم' : ''}`;
     const geo = `inset-inline-start:${pos(n.start)};width:${wid(n.start, n.finish)}`;
-    if (n.level === 'portfolio') return `<span class="rm-bar rm-f" style="${geo};--pc:${attr(n.color || '#6F695F')}" title="${attr(tip)}"></span>`;
+    if (n.level === 'portfolio') return `<span class="rm-bar rm-f" style="${geo};--pc:${attr(n.color || 'var(--rm-pf)')}" title="${attr(tip)}"></span>`;
     if (n.level === 'concept') return `<span class="rm-bar rm-c" style="${geo}" title="${attr(tip)}"></span>`;
-    if (isSide(n)) return `<span class="rm-bar rm-w rm-b${n.level === 'readiness' ? ' rm-r' : ''}" style="${geo};--br:${attr(n.color || (n.level === 'readiness' ? '#378ADD' : '#8A6D2F'))}" title="${attr(tip)}">
+    if (isSide(n)) return `<span class="rm-bar rm-w rm-b${n.level === 'readiness' ? ' rm-r' : ''}" style="${geo};--br:${attr(n.color || (n.level === 'readiness' ? 'var(--rm-ready)' : 'var(--rm-brand)'))}" title="${attr(tip)}">
         <i class="rm-fill" style="width:${pct ?? 0}%"></i><b class="rm-lbl tnum">${pct ?? 0}%</b></span>
       ${(n.milestones || []).map(m => `<span class="rm-ms${m.done ? ' done' : ''}" style="inset-inline-start:${pos(m.date)}" title="${attr(`◆ ${m.name} · ${fmtY(m.date)}`)}"></span>`).join('')}`;
     if (!isWork(n)) return `<span class="rm-bar rm-p" style="${geo}" title="${attr(tip)}"><i class="rm-fill" style="width:${pct ?? 0}%"></i></span>`;
@@ -118,14 +117,14 @@ export function renderRoadmap(root, store, router, params = {}) {
   const grid = tl ? tl.ticks.map(k => `<i class="rm-gl${k.month === 0 ? ' y0' : ''}" style="inset-inline-start:${(k.pos * 100).toFixed(3)}%"></i>`).join('') : '';
 
   const row = ({ node: n, depth }) => `
-        <div class="rm-row lv-${n.level}${isWork(n) && !n.start ? ' is-empty' : ''}" style="${n.level === 'portfolio' ? `--pc:${attr(n.color || '#6F695F')}` : ''}">
+        <div class="rm-row lv-${n.level}${isWork(n) && !n.start ? ' is-empty' : ''}" style="${n.level === 'portfolio' ? `--pc:${attr(n.color || 'var(--rm-pf)')}` : ''}">
           <div class="rm-name" style="--d:${depth}">
             ${n.children.length ? `<button type="button" class="rm-tog" data-tog="${attr(n.key)}" aria-expanded="${filtering || !collapsed.has(n.key)}" aria-label="${!filtering && collapsed.has(n.key) ? 'فتح' : 'طيّ'} ${attr(n.name)}"${filtering ? ' disabled' : ''}><span class="rm-chev" aria-hidden="true"></span></button>` : '<span class="rm-tog" aria-hidden="true"></span>'}
             <span class="rm-ic" aria-hidden="true">${ICON[n.level]}</span>
             <span class="rm-txt">
               <span class="rm-l1">
                 ${n.href ? `<a href="${attr(n.href)}" class="rm-nm" title="${attr(n.name)}">${esc(n.name)}</a>` : `<span class="rm-nm">${esc(n.name)}</span>`}
-                ${n.brand ? `<a class="rm-brand" href="#brands?b=${attr(n.brand.id)}" style="--br:${attr(n.brand.color || '#8A6D2F')}" title="براند: ${attr(n.brand.name)}">◆ براند</a>` : ''}
+                ${n.brand ? `<a class="rm-brand" href="#brands?b=${attr(n.brand.id)}" style="--br:${attr(n.brand.color || 'var(--rm-brand)')}" title="براند: ${attr(n.brand.name)}">◆ براند</a>` : ''}
                 ${!isWork(n) && !isSide(n) && n.actual !== null && n.actual !== undefined ? `<span class="rm-pct tnum">${n.actual}%</span>` : ''}
               </span>
               <span class="rm-l2">${isWork(n) || isSide(n) ? status(n) : meta(n)}</span>
