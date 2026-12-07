@@ -184,14 +184,15 @@ export const SENSITIVE_METHODS = {
   grantSet: 'access',        /* v6.80: منح الظل (wb_grant_set) */
   setCapsEnforce: 'access',  /* v6.83: مفتاح التحويل (wb_caps_set_enforce) */
   saveInvite: 'access', revokeInvite: 'access', setUserFinance: 'access', setInviteFinance: 'access', setFinanceLink: 'access', ruyaSync: 'other',
-  setSetting: 'settings', saveOrbitStages: 'settings', saveBaseline: 'other', deleteBaseline: 'other',
+  setSetting: 'settings', saveOrbitStages: 'settings',
   syncPlans: 'other', planEdit: 'other', setPlanBaseline: 'other', linkPlan: 'other',
   createCaptureToken: 'other', deleteCaptureToken: 'other', saveBriefSettings: 'settings', sendReport: 'other',
   setReportStatus: 'other', invokeBrief: 'other', createProposal: 'propose', approveProposal: 'propose', rejectProposal: 'propose',
   createAssessment: 'other', recordChangeDecision: 'ruya',
   /* v6.90 (م6): خطوط الأساس أفعال حساسة؛ الالتقاط وحده يُطابَر (op: snap_capture) */
   proposeBaseline: 'baseline', approveBaseline: 'baseline', rejectBaseline: 'baseline',
-  setVarianceTolerance: 'settings', importLegacyBaselines: 'other', backfillSnapFin: 'other'
+  setVarianceTolerance: 'settings', importLegacyBaselines: 'other', backfillSnapFin: 'other',
+  sealSnapHealth: 'other'   /* v6.105 (م7): الحكم يمثّل لحظة حسابه؛ لا يُؤجَّل */
 };
 
 /* v6.70: كتابة المالية بلا صلاحية «المالية» تُرفض قبل الطابور (لا تُحفظ المبالغ لمن لا يملكها) */

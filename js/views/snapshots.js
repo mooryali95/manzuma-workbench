@@ -38,7 +38,7 @@ export function renderSnapshots(root, store, router, params = {}) {
   const supported = typeof ad?.listSnapshots === 'function';
   const canCapture = supported && typeof ad.captureSnapshot === 'function' && store.canWrite !== false;
   const isOwner = store.auth ? !!store.auth.isOwner : (typeof ad?._blApprover === 'function' ? ad._blApprover() : false);
-  const canMigrate = supported && isOwner && typeof ad.importLegacyBaselines === 'function';   /* v6.90 (م6) */
+  const canMigrate = supported && isOwner && typeof ad.importLegacyBaselines === 'function' && (store.full?.baselines?.length || 0) > 0;   /* v6.105: يختفي بلا خطوط قديمة */   /* v6.90 (م6) */
   const nav = (nf) => router.navigate('snapshots', serializeFilters(nf));
   const refresh = () => renderSnapshots(root, store, router, params);
 
@@ -168,6 +168,8 @@ function openCapture(store, scope, done) {
         const r = await store.adapter.captureSnapshot(scope.scope_type, scope.scope_id, String(d.name).trim(), d.note || null);
         if (r?.queued) toastInfo('دون اتصال: حُفظ الطلب، وستُلتقط الحالة في الخادم عند عودة الاتصال');   /* v6.90 (م6) */
         else toastSuccess(r?.unchanged ? 'التُقطت اللقطة (بلا تغيير عن السابقة)' : 'التُقطت اللقطة');
+        if (!r?.queued && r?.id) import('../health-seal.js').then(m => m.sealSnapshot(store, r.id))   /* v6.105 (م7): ختم الحكم */
+          .catch(e => console.warn('health seal skipped:', e?.message || e));
         done?.();
       } catch (e) { toastFail('الالتقاط', e); return false; }
     }

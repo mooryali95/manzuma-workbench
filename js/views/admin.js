@@ -385,7 +385,7 @@ function dataTab(ctx) {
       <div class="adm-btns">
         <button type="button" class="btn" id="adm-export">⇩ تصدير نسخة احتياطية</button>
         ${writable ? '<button type="button" class="btn" id="adm-import">⇪ استيراد نسخة احتياطية</button>' : ''}
-        ${writable ? '<button type="button" class="btn" id="adm-baseline">🎯 تثبيت خط الأساس</button>' : ''}
+        ${writable ? '<button type="button" class="btn" id="adm-baseline">🎯 خطوط الأساس واللقطات</button>' : ''}
       </div>
     </section>
     <section class="adm-sec dh-host"></section>`;

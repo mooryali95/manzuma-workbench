@@ -39,11 +39,6 @@ export class DataAdapter {
   /* ─── Audit ─── */
   async logAudit(entry) { throw new Error('logAudit() not implemented'); }
 
-  /* ─── Baseline ─── */
-  async saveBaseline(name, snapshot) { throw new Error('saveBaseline() not implemented'); }
-  async listBaselines() { throw new Error('listBaselines() not implemented'); }
-  async deleteBaseline(id) { throw new Error('deleteBaseline() not implemented'); }
-
   /* ─── Planner (optional) ─── */
   async listPlans() { return []; }
   async getPlan() { return null; }

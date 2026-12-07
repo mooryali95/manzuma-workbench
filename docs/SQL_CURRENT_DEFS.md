@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 58 (غير المطبّق: 0). الكائنات: 236.
+الترحيلات: 59 (غير المطبّق: 1). الكائنات: 244.
 
 ## الدوال (FUNCTION)
 
@@ -129,16 +129,17 @@
 | `public.wb_snap_capture_fin(text,text,text,text)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_capture_queued(text,text,text,text,timestamp with time zone,text)` | `v6_90_snap_legacy_import.sql` | — |
 | `public.wb_snap_capture(text,text,text,text)` | `v6_89_snap_events_schedule.sql` | `v6_85_snap_core.sql` |
-| `public.wb_snap_commit_tmp(text,text,text,text,text,jsonb,text,text,uuid,timestamp with time zone,timestamp with time zone)` | `v6_90_snap_legacy_import.sql` | — |
+| `public.wb_snap_commit_tmp(text,text,text,text,text,jsonb,text,text,uuid,timestamp with time zone,timestamp with time zone)` | محذوف في `v6_91_snap_health_seal.sql` «غير مطبّق» (آخر تعريف `v6_90_snap_legacy_import.sql`) | — |
 | `public.wb_snap_diff(uuid,uuid)` | `v6_86_snap_diff_series.sql` | — |
 | `public.wb_snap_enqueue(text,text,text,text,jsonb)` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_fin_meta(uuid)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_fin_rows(uuid)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_fin_verify(uuid)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_head_guard()` | `v6_89_snap_events_schedule.sql` | — |
-| `public.wb_snap_import_legacy()` | `v6_90_snap_legacy_import.sql` | — |
-| `public.wb_snap_legacy_fill(jsonb,text,text)` | `v6_90_snap_legacy_import.sql` | — |
-| `public.wb_snap_legacy_row(jsonb)` | `v6_90_snap_legacy_import.sql` | — |
+| `public.wb_snap_health_prev(timestamp with time zone,int)` | `v6_91_snap_health_seal.sql` «غير مطبّق» | — |
+| `public.wb_snap_import_legacy()` | محذوف في `v6_91_snap_health_seal.sql` «غير مطبّق» (آخر تعريف `v6_90_snap_legacy_import.sql`) | — |
+| `public.wb_snap_legacy_fill(jsonb,text,text)` | محذوف في `v6_91_snap_health_seal.sql` «غير مطبّق» (آخر تعريف `v6_90_snap_legacy_import.sql`) | — |
+| `public.wb_snap_legacy_row(jsonb)` | محذوف في `v6_91_snap_health_seal.sql` «غير مطبّق» (آخر تعريف `v6_90_snap_legacy_import.sql`) | — |
 | `public.wb_snap_num(jsonb)` | `v6_90_snap_legacy_import.sql` | — |
 | `public.wb_snap_on_archive()` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_on_decision()` | `v6_89_snap_events_schedule.sql` | — |
@@ -151,6 +152,7 @@
 | `public.wb_snap_schedule_run(text)` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_seal_fin_hist(uuid,boolean)` | `v6_90_snap_legacy_import.sql` | — |
 | `public.wb_snap_seal_fin(uuid)` | `v6_89_snap_events_schedule.sql` | — |
+| `public.wb_snap_seal_health(uuid,jsonb,text)` | `v6_91_snap_health_seal.sql` «غير مطبّق» | — |
 | `public.wb_snap_series(text,text,timestamp with time zone,timestamp with time zone)` | `v6_86_snap_diff_series.sql` | — |
 | `public.wb_snap_verify(uuid)` | `v6_85_snap_core.sql` | — |
 | `public.wb_soft_delete_owner_guard()` | `v6_64_lifecycle_archive.sql` | — |
@@ -205,6 +207,8 @@
 | `public.wb_snap_blob` | `v6_85_snap_core.sql` | — |
 | `public.wb_snap_fin` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_fin_seal` | `v6_88_snap_finance_variance.sql` | — |
+| `public.wb_snap_health` | `v6_91_snap_health_seal.sql` «غير مطبّق» | — |
+| `public.wb_snap_health_seal` | `v6_91_snap_health_seal.sql` «غير مطبّق» | — |
 | `public.wb_snap_member` | `v6_85_snap_core.sql` | — |
 | `public.wb_snap_queue` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_sso_tickets` | `v6_49_planner_sso.sql` | — |
@@ -258,6 +262,10 @@
 | `public.wb_snap_fin_ro ON public.wb_snap_fin` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_fin_seal_no_truncate ON public.wb_snap_fin_seal` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_fin_seal_ro ON public.wb_snap_fin_seal` | `v6_88_snap_finance_variance.sql` | — |
+| `public.wb_snap_health_no_truncate ON public.wb_snap_health` | `v6_91_snap_health_seal.sql` «غير مطبّق» | — |
+| `public.wb_snap_health_ro ON public.wb_snap_health` | `v6_91_snap_health_seal.sql` «غير مطبّق» | — |
+| `public.wb_snap_health_seal_no_truncate ON public.wb_snap_health_seal` | `v6_91_snap_health_seal.sql` «غير مطبّق» | — |
+| `public.wb_snap_health_seal_ro ON public.wb_snap_health_seal` | `v6_91_snap_health_seal.sql` «غير مطبّق» | — |
 | `public.wb_snap_member_no_truncate ON public.wb_snap_member` | `v6_85_snap_core.sql` | — |
 | `public.wb_snap_member_ro ON public.wb_snap_member` | `v6_85_snap_core.sql` | — |
 | `public.wb_snap_no_truncate ON public.wb_snap` | `v6_85_snap_core.sql` | — |

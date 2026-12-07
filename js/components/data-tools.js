@@ -1,11 +1,11 @@
 /**
  * components/data-tools.js (v6.65)
  * أدوات البيانات خرجت من app.js كي تُستدعى من قائمة ⚙ ومن تبويب «البيانات» في مركز الإدارة:
- * التصدير والاستيراد (معاينة الأعداد ثم تأكيد) وتثبيت خط الأساس، ومفتاح المحفظة المسطّحة،
+ * التصدير والاستيراد (معاينة الأعداد ثم تأكيد) وفتح خطوط الأساس (اللقطات)، ومفتاح المحفظة المسطّحة،
  * وسجل فاتحات الحوكمة (المقترحات والسجل والصلاحيات والموجز والبلاغات) يسجّلها app.js عند الإقلاع.
  */
 
-import { openForm, confirm as confirmDialog } from './modal.js';
+import { confirm as confirmDialog } from './modal.js';
 import { toastError, toastSuccess } from './toast.js';
 import { riyadhToday } from '../dates.js';
 import { count } from '../ar.js';
@@ -74,22 +74,9 @@ export function importBackup(store, router) {
   inp.click();
 }
 
+/* v6.105 (م7): خط الأساس صار لقطة تُقترح وتُعتمد في «اللقطات»؛ لم يعد هناك تثبيت مباشر (wb_baselines أُزيل) */
 export function pinBaseline(store, router) {
-  openForm({
-    title: 'تثبيت خط أساس جديد',
-    fields: [
-      { name: 'name', label: 'اسم خط الأساس', required: true, placeholder: 'مثل: «الربع الأول 2026»', help: 'لقطة للحالة الحالية تُقارن بها التغييرات لاحقاً' },
-      { name: 'description', label: 'وصف (اختياري)', type: 'textarea' }
-    ],
-    confirm: async (data) => {
-      if (!data.name) return false;
-      try {
-        const bl = await store.setBaseline(data.name, data.description);
-        toastSuccess(`ثُبّت خط الأساس: ${bl.name}`);
-        router?.refresh?.();
-      } catch (e) { toastError('فشل: ' + e.message); }
-    }
-  });
+  if (router?.navigate) router.navigate('snapshots'); else location.hash = '#snapshots';
 }
 
 /* v6.56: مفتاح المحفظة المسطّحة (للمالك، وبعد تطبيق الترحيل) */

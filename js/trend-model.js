@@ -10,7 +10,8 @@
  *  • بداية «الأحمر» تُقرأ من red_since (يختمه مشغّل v6_70)، وبداية القرار من orbit_decision_at
  *    (يختمه مشغّل v6_3، وهو المرجع نفسه لعمر القرار في المدار).
  *  • صف تغيّر خلال الأسبوع وليس في المؤشر الآن ← null (ربما كان فيه ثم خرج، ولا سجل لذلك هنا).
- *  • «متأخر» و«معرّض للخطر» حكمان مركّبان من الخطة والمراحل بلا تاريخ محفوظ ← لا سهم دائماً.
+ *  • «متأخر» و«معرّض للخطر» حكمان مركّبان من الخطة والمراحل: v6.105 (م7) يُقرآن من الحكم المختوم في لقطة المجلس
+ *    قبل أسبوع (wb_snap_health، health-seal.js). بلا ختم قريب، أو عمل قديم غائب عن الختم ← لا سهم.
  */
 
 import { isRedOpen } from './finance-model.js';
@@ -18,6 +19,40 @@ import { isRedOpen } from './finance-model.js';
 export const WEEK_MS = 7 * 864e5;
 
 /* دلالة الاتجاه لكل مؤشر: 'down' يعني أن النقص تحسّن. مؤشر غير مذكور لا يُشتق له سابق */
+/* ─── v6.105 (م7): الحكم المختوم ─── */
+/* صفوف wb_snap_health_prev ← Map item_id → verdict، ومعها at = أحدث وقت ختم (حد «أُنشئ بعده يقيناً») */
+export function prevMap(rows = []) {
+  const m = new Map();
+  let at = null;
+  for (const r of rows || []) {
+    if (r?.item_id == null) continue;
+    m.set(String(r.item_id), r.verdict);
+    const t = Date.parse(r.sealed_at);
+    if (Number.isFinite(t) && (at === null || t > at)) at = t;
+  }
+  m.at = at;
+  return m;
+}
+
+/**
+ * كم عملاً من items كان حكمه key عند الختم السابق؟ null إن تعذّر الجواب بأمانة:
+ *  • العمل في الختم ← حكمه المختوم.
+ *  • ليس فيه وأُنشئ بعد أحدث ختم ← لم يكن موجوداً (لا يُعدّ).
+ *  • ليس فيه وأُنشئ قبله (أو بلا تاريخ) ← لا نعرف ← null للمؤشر كله.
+ */
+export function countHealthWas(items = [], key, prev) {
+  if (!prev || !prev.size || prev.at == null) return null;
+  let n = 0;
+  for (const r of items || []) {
+    const v = prev.get(String(r?.id ?? ''));
+    if (v !== undefined) { if (v === key) n++; continue; }
+    const c = Date.parse(r?.created_at);
+    if (Number.isFinite(c) && c > prev.at) continue;
+    return null;
+  }
+  return n;
+}
+
 export const TREND_GOOD = { late: 'down', at_risk: 'down', decisions: 'down', red: 'down', nomit: 'down' };
 
 const ms = (v) => { if (!v) return null; const t = Date.parse(v); return Number.isFinite(t) ? t : null; };

@@ -13,7 +13,7 @@ import { buildOrbit } from './orbit-model.js';
 import { riskRegister } from './exec-model.js';
 import { riyadhToday } from './dates.js';
 import { isRedOpen, needsMitigation } from './finance-model.js';
-import { WEEK_MS, countWas, wasRed, wasNomit, wasDecisionPending, dashTrend } from './trend-model.js';   /* X3 */
+import { WEEK_MS, countWas, wasRed, wasNomit, wasDecisionPending, dashTrend, countHealthWas } from './trend-model.js';   /* X3 */
 
 const SCOPE = ['o', 'c', 'pf', 'b', 'e'];
 export const DASH_OPEN_KEY = 'mi_dash_open';
@@ -77,6 +77,8 @@ function prevCounts(store, sc, tiles, now, today) {
   const items = itemsInScope(store, sc, today).map(x => x.raw).filter(Boolean);
   const pendNow = items.filter(r => String(r.orbit_decision || '').trim()).length;
   out.decisions = pendNow === n('decisions') ? countWas(items, wasDecisionPending, w) : null;
+  /* v6.105 (م7): «متأخر» و«معرّض للخطر» من الحكم المختوم قبل أسبوع (store.healthPrev) لأعمال النطاق الآن */
+  for (const key of ['late', 'at_risk']) out[key] = store?.healthPrev ? countHealthWas(items, key, store.healthPrev) : null;
   if (n('red') !== undefined) {
     const ids = new Set(items.map(r => String(r.id)));
     const live = riskRegister(store, sc, { today }).rows.map(x => x.raw);
