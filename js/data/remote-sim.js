@@ -8,10 +8,10 @@
  */
 
 const WRITES = new Set(['create', 'update', 'remove', 'upsertOrder', 'addMember', 'removeMember', 'addFormationEntity',
-  'removeFormationEntity', 'recordDecision', 'purge', 'setSetting', 'mergeCouncils', 'fetchRow', 'findDecision', 'importSnapshot', 'saveBaseline', 'saveFinance', 'fetchFinance',
+  'removeFormationEntity', 'recordDecision', 'purge', 'setSetting', 'mergeCouncils', 'fetchRow', 'findDecision', 'importSnapshot', 'saveFinance', 'fetchFinance',
   /* v6.90 (م6): اللقطات وخطوط الأساس كتابات على الخادم */
   'captureSnapshot', 'captureSnapshotQueued', 'proposeBaseline', 'approveBaseline', 'rejectBaseline', 'setVarianceTolerance',
-  'importLegacyBaselines', 'backfillSnapFin']);
+  'importLegacyBaselines', 'backfillSnapFin', 'sealSnapHealth']);
 const LOG = 'mw-remote-log';
 
 export function remoteDown() {

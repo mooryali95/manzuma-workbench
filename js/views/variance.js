@@ -23,7 +23,7 @@ const stamp = (asOf, stale) => (asOf
   : '—');
 
 /* صفوف المالية الحية للأعمال المرتبطة في «ب» (مرآة شرط الختم: ربط «مرتبط» بالمشروع نفسه) */
-function liveFin(store, members) {
+export function liveFin(store, members) {
   const ids = new Set(members.filter(m => m.entity === 'item').map(m => String(m.row_id)));
   const links = new Map((store.full?.fin_links || []).filter(l => l.status === 'linked' && l.ruya_project_id).map(l => [String(l.item_id), String(l.ruya_project_id)]));
   return (store.full?.fin_snapshot || []).filter(f => ids.has(String(f.item_id)) && links.get(String(f.item_id)) === String(f.ruya_project_id));

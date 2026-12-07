@@ -874,6 +874,16 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .td-dash-tile.decision{ border-top-color:var(--decision); } .td-dash-tile.decision b{ color:var(--decision); }
 .td-dash-tile.zero{ background:var(--softer); }   /* بلا شفافية: تباين النص ≥4.5:1 */ .td-dash-tile.zero b{ color:var(--ink-3); }
 @media (max-width:420px){ .td-dash-grid{ grid-template-columns:repeat(2, minmax(0, 1fr)); } }
+/* v6.105 (م7): «خارج التسامح» في لوحة المؤشرات */
+.td-exc{ margin:0 16px 16px; border:1px solid var(--line); border-inline-start:4px solid var(--danger); border-radius:var(--r-md); padding:8px 12px; background:var(--paper); }
+.td-exc[data-dash-exc="0"]{ border-inline-start-color:var(--line); }
+.td-exc-h{ margin:0 0 6px; font-size:14px; }
+.td-exc-h small{ color:var(--ink-3); font-weight:400; }
+.td-exc-list{ list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.td-exc-list a{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; overflow-wrap:anywhere; color:inherit; text-decoration:none; }
+.td-exc-list a:hover b, .td-exc-list a:focus-visible b{ text-decoration:underline; }
+.td-exc-ok{ margin:0; color:var(--ink-2); }
+.td-exc-more{ display:inline-block; margin-top:6px; font-size:13px; }
 
 /* UX-4: أفعال الخطر */
 .rk-tools{ display:flex; flex-wrap:wrap; gap:8px; }

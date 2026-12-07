@@ -164,6 +164,7 @@ function dashHtml(store, f, today) {
     <summary class="td-dash-sum"><span class="td-dash-h">لوحة المؤشرات</span><span class="td-dash-scope">${esc(scopeLabel(store, f))}</span></summary>
     <div class="td-dash-grid">${tiles.map(t => `<a class="td-dash-tile ${attr(t.tone)}${t.n ? '' : ' zero'}" href="${attr(t.href)}" data-dash="${attr(t.key)}">
       <b class="tnum">${esc(String(t.n))}</b><span>${esc(t.label)}</span>${dashTrendHtml(t.trend)}</a>`).join('')}</div>
+    ${store.cmp?.councilId === store.councilId ? '<div class="td-exc-host" data-dash-exc-host></div>' : ''}
   </details>`;
 }
 
@@ -283,6 +284,8 @@ export function renderToday(root, store, router, params = {}) {
     </section>`;
 
   root.querySelector('#td-brief')?.addEventListener('click', () => openBrief(store, { type: 'all' }, councils.length > 1 ? 'كل المجالس' : (councils[0]?.name_ar || '')));
+  const excHost = root.querySelector('[data-dash-exc-host]');   /* v6.105 (م7): «خارج التسامح» يُحمَّل عند وجود خط ساري */
+  if (excHost) import('./council-exc.js').then(m => m.fillCouncilExc(excHost, store)).catch(e => console.warn('council exceptions skipped:', e?.message || e));
   root.querySelector('#td-dash')?.addEventListener('toggle', (e) => {
     try { writeDashOpen(localStorage, e.target.open); } catch { /* التخزين محجوب */ }
   });

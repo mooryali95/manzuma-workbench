@@ -66,7 +66,7 @@ export class Store {
     this.state = null;        /* v6.1: إسقاط المجلس الحالي (ما تقرؤه الواجهات) */
     this.full = null;         /* v6.1: كل البيانات عبر كل المجالس (مصدر الحقيقة) */
     this.councilId = DEFAULT_COUNCIL;
-    this.baseline = null;     /* snapshot for change tracking (wb_baselines القديم) */
+    this.healthPrev = null;   /* v6.105 (م7): Map item_id → الحكم المختوم قبل أسبوع (health-seal.js) */
     this.cmp = null;          /* v6.90 (م6): خط الأساس المعتمد للمجلس { councilId, baseline, rows } محمّل عند الطلب */
     this.subscribers = new Set();
     this.lastLocalWriteAt = 0;   /* realtime self-echo suppression */
@@ -370,18 +370,9 @@ export class Store {
     this._project();
     await this.loadItemMembers();   /* v6.74 */
     this.loadPlans();   /* v6.2: ملخصات خطط المخطِّط (غير حاجب) */
-    /* Hydrate latest baseline snapshot so diffFromBaseline() works
-       immediately (loadAll intentionally excludes the heavy JSONB). */
-    try {
-      const latest = (this.state.baselines || [])[0];
-      if (latest?.snapshot_data) {
-        this.baseline = latest.snapshot_data;
-      } else if (latest && this.adapter.getBaseline) {
-        const full = await this.adapter.getBaseline(latest.id);
-        if (full?.snapshot_data) this.baseline = full.snapshot_data;
-      }
-    } catch (e) { console.warn('baseline hydrate skipped:', e.message); }
     this.loadCmp().catch(e => console.warn('cmp load skipped:', e?.message || e));   /* v6.90: غير حاجب */
+    import('./health-seal.js').then(m => { m.loadHealthPrev(this); m.autoSeal(this); })   /* v6.105 (م7): غير حاجب */
+      .catch(e => console.warn('health seal skipped:', e?.message || e));
     return this.state;
   }
 
@@ -549,6 +540,7 @@ export class Store {
     prefs.set(COUNCIL_KEY, id);
     this.emit();
     this.loadCmp(id).catch(e => console.warn('cmp load skipped:', e?.message || e));   /* v6.90 */
+    import('./health-seal.js').then(m => m.autoSeal(this)).catch(e => console.warn('health seal skipped:', e?.message || e));   /* v6.105 */
     return true;
   }
   /* إسقاط بيانات مجلس واحد من الكل — يُستخدم للمجلس الحالي ولإحصاءات صفحة المجالس */
@@ -1539,66 +1531,28 @@ export class Store {
     return row;
   }
 
-  /* ─── Baseline ──────────────────────────────────────────────── */
-  async setBaseline(name='', description='') {
-    this.assertWrite();
-    const snapshot = structuredClone(this.full);   /* v6.1: لقطة شاملة؛ المقارنة تُحصر بالمجلس */
-    delete snapshot.baselines;
-    delete snapshot.audit_log;
-    const bl = await this.adapter.saveBaseline(name || ('خط الأساس ' + new Date().toISOString().slice(0, 10)), snapshot, description);
-    this.baseline = snapshot;
-    this._arr('baselines').unshift({ id: bl.id, name: bl.name, description: bl.description, created_at: bl.created_at });
-    this.emit();
-    return bl;
-  }
-
+  /* ─── Baseline (v6.105، م7): خطوط الأساس لقطات معتمدة (wb_baseline)؛ أُزيل wb_baselines ومسار setBaseline ─── */
   /* v6.90 (م6): خط الأساس المعتمد لنطاق المجلس (wb_baseline) ولقطته — لا يُحمَّل إلا عند وجوده؛ يُبلَّغ بالتغيّر وحده */
   async loadCmp(councilId = this.councilId) {
     const ad = this.adapter;
     if (typeof ad?.listSnapBaselines !== 'function' || typeof ad?.getSnapshotRows !== 'function') return null;
     const bl = activeBaseline(await ad.listSnapBaselines({ scope_type: 'council', scope_id: councilId }), 'council', councilId);
     const prev = this.cmp;
-    if (!bl) { this.cmp = null; if (prev) this.emit(); return null; }
+    if (!bl) { this.cmp = null; if (prev) { this.emit(); if (typeof window !== 'undefined') window.dispatchEvent(new Event('manzuma:baseline-data')); } return null; }
     if (prev && prev.councilId === councilId && prev.baseline?.id === bl.id) return prev;
     const rows = await ad.getSnapshotRows(bl.snap_id);
     if (councilId !== this.councilId) return null;   /* تبدّل المجلس أثناء التحميل */
     this.cmp = { councilId, baseline: bl, rows };
     this.emit();
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('manzuma:baseline-data'));   /* v6.105: «اليوم» يرسم البطاقة */
     return this.cmp;
   }
 
-  /* Compare current state to baseline → list of changes.
-     v6.90 (م6): غلاف متوافق — إن وُجد خط معتمد للمجلس فالمقارنة بلقطته (diffMembers مع الحالي)،
-     وإلا فبنسخة wb_baselines القديمة كما كانت. الشكل واحد: { table, kind: add|remove|modify, id, baseline, current }. */
+  /* Compare current state to baseline → list of changes { table, kind: add|remove|modify, id, baseline, current }.
+     v6.105 (م7): المقارنة بلقطة الخط المعتمد للمجلس وحدها؛ بلا خط معتمد فلا تغييرات. */
   diffFromBaseline() {
-    if (this.cmp && this.cmp.councilId === this.councilId) {
-      const live = buildMembers(this.full || {}, 'council', this.councilId, { defaultCouncil: DEFAULT_COUNCIL }) || [];
-      return toLegacyChanges(diffMembers(this.cmp.rows || [], live, { live: true }).rows);
-    }
-    if (!this.baseline) return [];
-    const changes = [];
-    const baseScoped = this.scopeFor(this.councilId, this.baseline);
-    const tables = ['concepts','products','initiatives','projects','formations','individuals','entities','project_phases'];
-    for (const t of tables) {
-      const base = new Map((baseScoped[t] || []).map(x => [String(x.id), x]));
-      const curr = new Map((this.state[t] || []).map(x => [String(x.id), x]));
-      /* additions */
-      for (const [id, row] of curr) {
-        if (!base.has(id)) changes.push({ table:t, kind:'add', id, current:row });
-      }
-      /* deletions */
-      for (const [id, row] of base) {
-        if (!curr.has(id)) changes.push({ table:t, kind:'remove', id, baseline:row });
-      }
-      /* modifications */
-      for (const [id, row] of curr) {
-        const b = base.get(id);
-        if (!b) continue;
-        if (JSON.stringify(b) !== JSON.stringify(row)) {
-          changes.push({ table:t, kind:'modify', id, baseline:b, current:row });
-        }
-      }
-    }
-    return changes;
+    if (!this.cmp || this.cmp.councilId !== this.councilId) return [];
+    const live = buildMembers(this.full || {}, 'council', this.councilId, { defaultCouncil: DEFAULT_COUNCIL }) || [];
+    return toLegacyChanges(diffMembers(this.cmp.rows || [], live, { live: true }).rows);
   }
 }

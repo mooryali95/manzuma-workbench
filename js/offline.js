@@ -203,5 +203,4 @@ export class SnapshotAdapter extends DataAdapter {
   async recordDecision() { OFF(); }
   async fetchRow() { OFF(); }
   async logAudit() { return null; }
-  async saveBaseline() { OFF(); }
 }

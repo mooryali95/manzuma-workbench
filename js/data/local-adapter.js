@@ -10,7 +10,9 @@ import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { councilOf } from '../trash-model.js';
 import { explainRows, previewChanges, applyChanges, validateChange, worldFrom, switchDiff, switchOn } from '../caps-model.js';   /* v6.80 · v6.83 */
 import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers, validateProposal, validateReject, canTransition, nextSeq, sha256Hex,
-  legacyCouncils, legacyState, finFromHistory } from '../baseline-model.js';   /* v6.85: اللقطات (م1) */
+  legacyCouncils, legacyState, finFromHistory } from '../baseline-model.js';
+const HEALTH_VERDICTS = ['late', 'at_risk', 'on_track', 'noplan', 'paused'];   /* v6.105 (م7) */
+const r0 = (cid, see) => cid == null || see.has(String(cid));   /* v6.85: اللقطات (م1) */
 import { riyadhToday, riyadhDay } from '../dates.js';
 import { TOL_LEVELS, DEFAULT_TOL, validateTol } from '../variance-model.js';   /* v6.88: م4 */
 import { suggestLinks, snapshotRow, snapshotChanged, unavailableRow, linkConflict, changeOrderRow, riskImportRow, DECISION_OK, DECISION_TERMINAL } from '../ruya-model.js';   /* المرحلة 2 */
@@ -494,6 +496,57 @@ export class LocalAdapter extends DataAdapter {
     const r = await this._captureCore(scopeType, scopeId, name, note, { trigger_ref: { client_ref: ref, queued: true }, requested_at: new Date(t).toISOString() });
     return { ...r, requested_at: new Date(t).toISOString(), replayed: false };
   }
+  /* v6.105 (م7): ختم حكم الصحة (مرآة wb_snap_seal_health): مرة لكل لقطة، خلال 36 ساعة، لأعمال اللقطة وحدها */
+  async sealSnapHealth(snapId, rows = [], rule = '') {
+    if (!/^[a-z0-9._-]{1,40}$/.test(String(rule || ''))) throw Object.assign(new Error('إصدار القاعدة غير صالح'), { code: '22023' });
+    if (!Array.isArray(rows)) throw Object.assign(new Error('الأحكام يجب أن تكون مصفوفة'), { code: '22023' });
+    const s = readStore();
+    const head = this._snapHeadReadable(s, snapId);
+    const acc = localAccess();
+    if (acc && acc.role !== 'owner' && (head.scope_type === 'org' || !this.localCanWriteCouncil(head.council_id)))
+      throw Object.assign(new Error('لا صلاحية لختم أحكام هذه اللقطة'), { code: '42501' });
+    if (head.kind === 'migrated' || Date.parse(head.taken_at) < Date.now() - 36 * 3600e3)
+      throw Object.assign(new Error('لا يُختم الحكم إلا للقطة حديثة (36 ساعة)؛ الحكم المتأخر لا يمثّل وقت اللقطة'), { code: '22023' });
+    const old = (s.snap_health_seal || []).find(z => z.snap_id === snapId);
+    if (old) return { sealed: false, exists: true, n: old.n, sealed_at: old.sealed_at };
+    const members = new Map((s.snap_members || []).filter(m => m.snap_id === snapId && m.entity === 'item').map(m => [String(m.row_id), m]));
+    const out = new Map();
+    for (const r of rows) {
+      const m = members.get(String(r?.item_id ?? ''));
+      if (!m || out.has(m.row_id) || !HEALTH_VERDICTS.includes(r.verdict)) continue;
+      out.set(m.row_id, { snap_id: snapId, item_id: m.row_id, council_id: m.council_id ?? null, verdict: r.verdict });
+    }
+    const sealed_at = new Date().toISOString();
+    (s.snap_health ||= []).push(...out.values());
+    (s.snap_health_seal ||= []).push({ snap_id: snapId, n: out.size, rule, sealed_by: 'local', sealed_at });
+    writeStore(s);
+    return { sealed: true, exists: false, n: out.size, sealed_at };
+  }
+  /* مرآة wb_snap_health_prev: لكل مجلس مرئي أقرب ختم إلى at ضمن ±days */
+  async listHealthPrev(at, days = 2) {
+    const t = Date.parse(at);
+    if (!Number.isFinite(t) || !(days >= 1 && days <= 7)) throw Object.assign(new Error('المدى بين يوم وسبعة أيام'), { code: '22023' });
+    const s = readStore();
+    const heads = new Map((s.snaps || []).map(x => [x.id, x]));
+    const best = new Map();
+    for (const z of s.snap_health_seal || []) {
+      const h = heads.get(z.snap_id);
+      if (!h || h.scope_type !== 'council' || h.hidden_at || !this._snapCanRead(s, h)) continue;
+      const d = Math.abs(Date.parse(z.sealed_at) - t);
+      if (d > days * 864e5) continue;
+      const cur = best.get(h.scope_id);
+      if (!cur || d < cur.d || (d === cur.d && z.sealed_at > cur.z.sealed_at)) best.set(h.scope_id, { d, z, h });
+    }
+    const acc = localAccess();
+    const see = acc && acc.role !== 'owner' ? new Set((applyLocalAccess(s, acc).councils || []).map(c => String(c.id))) : null;
+    const out = [];
+    for (const [cid, { z, h }] of best) {
+      for (const r of (s.snap_health || []).filter(x => x.snap_id === z.snap_id && (!see || r0(x.council_id, see)))) {
+        out.push({ council_id: cid, snap_id: z.snap_id, taken_at: h.taken_at, sealed_at: z.sealed_at, item_id: r.item_id, verdict: r.verdict });
+      }
+    }
+    return out.sort((a, b) => (a.council_id + ':' + a.item_id < b.council_id + ':' + b.item_id ? -1 : 1));
+  }
   _snapHeadReadable(s, snapId) {
     const head = (s.snaps || []).find(x => x.id === snapId);
     if (!head || !this._snapCanRead(s, head)) throw Object.assign(new Error('اللقطة غير موجودة أو غير مسموحة'), { code: '42501' });
@@ -862,20 +915,6 @@ export class LocalAdapter extends DataAdapter {
     return entry;
   }
 
-  async saveBaseline(name, snapshot) {
-    const s = readStore();
-    if (!s.baselines) s.baselines = [];
-    const baseline = {
-      id: 'bl_' + Date.now(),
-      name,
-      snapshot_data: snapshot,
-      created_at: new Date().toISOString()
-    };
-    s.baselines.push(baseline);
-    writeStore(s);
-    return baseline;
-  }
-
   async importSnapshot(snap) {
     const s = readStore();
     const counts = {};
@@ -892,20 +931,4 @@ export class LocalAdapter extends DataAdapter {
     return counts;
   }
 
-  async listBaselines() {
-    const s = readStore();
-    return (s.baselines || []).sort((a,b) => (b.created_at || '').localeCompare(a.created_at || ''));
-  }
-
-  async getBaseline(id) {
-    const s = readStore();
-    return (s.baselines || []).find(b => b.id === id) || null;
-  }
-
-  async deleteBaseline(id) {
-    const s = readStore();
-    if (s.baselines) s.baselines = s.baselines.filter(b => b.id !== id);
-    writeStore(s);
-    return true;
-  }
 }

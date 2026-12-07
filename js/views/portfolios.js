@@ -51,7 +51,7 @@ export function renderPortfolios(root, store, router, params = {}) {
   root.appendChild(kpiStrip);
 
   /* ─── Baseline strip ─── */
-  const baseline = (s.baselines || [])[0];
+  const baseline = store.cmp?.councilId === store.councilId ? { name: store.cmp.baseline?.name || 'خط الأساس', created_at: store.cmp.baseline?.approved_at || store.cmp.baseline?.created_at } : null;   /* v6.105 (م7) */
   const bl = document.createElement('div');
   bl.className = 'baseline-strip' + (baseline ? '' : ' no-baseline');
   if (baseline) {
@@ -61,12 +61,12 @@ export function renderPortfolios(root, store, router, params = {}) {
       <span class="changes" id="bl-changes-count">— تغييرات</span>
     `;
   } else {
-    bl.innerHTML = `<span>لم يُثبَّت خط أساس بعد</span><span style="font-size:10px">ثبّته من «⚙ أدوات» لتتبع التغييرات منذ تلك اللحظة</span>`;
+    bl.innerHTML = `<span>لم يُثبَّت خط أساس بعد</span><span style="font-size:10px">اعتمده من «اللقطات» لتتبع التغييرات منذ تلك اللحظة</span>`;
   }
   root.appendChild(bl);
 
   /* Live change count vs latest baseline (snapshot hydrated at boot) */
-  if (baseline && store.baseline) {
+  if (baseline) {
     const n = store.diffFromBaseline().length;
     const cEl = bl.querySelector('#bl-changes-count');
     if (cEl) cEl.textContent = n === 0 ? 'لا تغييرات منذ التثبيت' : `${arN(n, ['تغيير', 'تغييران', 'تغييرات', 'تغييراً'])} منذ التثبيت`;

@@ -43,7 +43,6 @@ const TBL = {
   formation_entities: 'wb_formation_entities',
   project_phases:     'wb_project_phases',
   audit_log:          'wb_audit_log',
-  baselines:          'wb_baselines',
   concepts:           'wb_concepts',
   councils:           'wb_councils',   /* v6.1 */
   decisions:          'wb_decisions',   /* v6.7 */
@@ -173,7 +172,7 @@ export class SupabaseAdapter extends DataAdapter {
     const [
       portfolios, individuals, entities,
       formations, formMembers, formEntities,
-      concepts, items, phases, auditLog, baselines
+      concepts, items, phases, auditLog
     ] = await Promise.all([
       c.from('wb_portfolios').select('*').order('sort_order'),
       fetchAll(() => c.from('wb_individuals').select('*').order('name_ar'), P('individuals')),
@@ -184,8 +183,7 @@ export class SupabaseAdapter extends DataAdapter {
       fetchAll(() => c.from('wb_concepts').select('*').eq('is_active', true).order('sort_order'), P('concepts')),
       fetchAll(() => c.from('wb_items').select('*').eq('is_active', true).order('sort_order'), P('items')),
       fetchAll(() => c.from('wb_project_phases').select('*').order('sort_order'), P('project_phases')),
-      c.from('wb_audit_log').select('*').order('created_at', { ascending:false }).limit(200),
-      c.from('wb_baselines').select('id, name, description, created_by, created_at').order('created_at', { ascending:false })
+      c.from('wb_audit_log').select('*').order('created_at', { ascending:false }).limit(200)
     ]);
 
     /* v6.42.1: السجل والخطوط الأساسية ليست شرطاً للإقلاع؛ والخطأ يذكر الجدول ليُعرف السبب */
@@ -195,7 +193,6 @@ export class SupabaseAdapter extends DataAdapter {
     const failed = Object.entries(core).find(([, r]) => r.error);
     if (failed) throw new Error(`Load failed (${failed[0]}): ${failed[1].error.message}`);
     if (auditLog.error) console.warn('audit log unavailable:', auditLog.error.message);
-    if (baselines.error) console.warn('baselines unavailable:', baselines.error.message);
 
     /* v6.1: المجالس — اختيارية حتى يُطبَّق ترحيلها؛ غيابها لا يكسر الإقلاع */
     const councils = await councilsP;
@@ -271,7 +268,6 @@ export class SupabaseAdapter extends DataAdapter {
       projects:           by('مشروع'),
       project_phases:     phases.data || [],
       audit_log:          auditLog.data || [],
-      baselines:          baselines.data || [],
       councils:           this.hasCouncils ? (councils.data || []) : undefined,
       orbit_stages:       this.hasStages ? (stages.data || []) : undefined,
       decisions:          this.hasDecisions ? (decisions.data || []) : undefined,
@@ -477,34 +473,6 @@ export class SupabaseAdapter extends DataAdapter {
     return data;
   }
 
-  /* ─── Baselines ──────────────────────────────────────────────── */
-  async saveBaseline(name, snapshot, description = '') {
-    const payload = { id: 'bl_' + Date.now(), name, description, snapshot_data: snapshot };
-    const { data, error } = await this.client.from('wb_baselines').insert(payload).select().single();
-    if (error) throw error;
-    return data;
-  }
-
-  async listBaselines() {
-    const { data, error } = await this.client.from('wb_baselines')
-      .select('id, name, description, created_by, created_at')
-      .order('created_at', { ascending:false });
-    if (error) throw error;
-    return data || [];
-  }
-
-  async getBaseline(id) {
-    const { data, error } = await this.client.from('wb_baselines').select('*').eq('id', id).single();
-    if (error) throw error;
-    return data;
-  }
-
-  async deleteBaseline(id) {
-    const { error } = await this.client.from('wb_baselines').delete().eq('id', id);
-    if (error) throw error;
-    return true;
-  }
-
   /* ─── v6.85: اللقطات (م1) — الكتابة عبر wb_snap_capture وحدها؛ العضوية والكتل عبر wb_snap_rows/wb_snap_verify ─── */
   /* v6.88 (م4): الالتقاط مع ختم المالية؛ قبل تطبيق v6_88 يرجع إلى wb_snap_capture (بلا مالية) */
   async captureSnapshot(scopeType, scopeId, name, note = null) {
@@ -522,11 +490,17 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return data;
   }
-  /* v6.90 (م6): ترحيل wb_baselines القديم إلى لقطات «مُرحَّلة»، واستكمال المالية من السجل — للمالك */
-  async importLegacyBaselines() {
-    const { data, error } = await this.client.rpc('wb_snap_import_legacy');
+  /* v6.90 (م6): استكمال المالية من السجل — للمالك (الترحيل القديم أُزيل في v6.105 مع wb_baselines) */
+  /* v6.105 (م7): ختم حكم الصحة للقطة حديثة، والحكم السابق لكل مجلس قرب وقت معطى */
+  async sealSnapHealth(snapId, rows = [], rule = '') {
+    const { data, error } = await this.client.rpc('wb_snap_seal_health', { p_snap_id: snapId, p_rows: rows, p_rule: rule });
     if (error) throw error;
     return data;
+  }
+  async listHealthPrev(at, days = 2) {
+    const { data, error } = await this.client.rpc('wb_snap_health_prev', { p_at: at, p_days: days });
+    if (error) throw error;
+    return data || [];
   }
   async backfillSnapFin() {
     const { data, error } = await this.client.rpc('wb_snap_backfill_fin');

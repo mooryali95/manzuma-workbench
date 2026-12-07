@@ -90,6 +90,10 @@ class Router {
     this.appRoot = null;
     this.currentRoute = null;
     window.addEventListener('hashchange', () => this.handle());
+    /* v6.105 (م7): خط الأساس الساري والحكم المختوم يُحمَّلان بعد الإقلاع؛ «اليوم» يُعاد رسمه بهما (لوحته تقرؤهما) */
+    window.addEventListener('manzuma:baseline-data', () => {
+      if (this.appRoot && location.hash.slice(1).split('?')[0] === 'today') this.refresh();
+    });
   }
   init(appRoot) {
     this.appRoot = appRoot;
