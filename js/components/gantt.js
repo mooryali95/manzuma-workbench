@@ -14,6 +14,7 @@
  *
  * Phase shape: { id, name_ar, start_date, end_date, status, progress }
  */
+import { kindChip } from '../phase-kind.js';
 
 import { escapeText, escapeAttr } from '../utils.js';
 import { isoDate, riyadhToday } from '../dates.js';   /* v6.57: بدل toLocaleDateString المباشر */
@@ -107,7 +108,7 @@ export function renderGantt(root, phases, opts = {}) {
 
     row.innerHTML = `
       <div class="row-label">
-        ${escapeText(p.name_ar || 'بلا اسم')}
+        ${escapeText(p.name_ar || 'بلا اسم')}${kindChip(p, escapeAttr)}
         <span class="row-meta">${escapeText(dateRange)}</span>
       </div>
       <div class="row-track" style="--months:${monthsCount}">

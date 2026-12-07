@@ -127,6 +127,14 @@
   --rm-ready: #378ADD;   /* جاهزية المنتج */
   --rm-brand: var(--brand-gold-deep);
 
+  /* أنواع المراحل (S1، «الجدول الزمني 2027») */
+  --ph-design:     #A8848A;
+  --ph-build:      #C4A85E;
+  --ph-operate:    #1F5560;
+  --ph-continuous: #D8CCA8;
+  --ph-cmo:        #A9544B;
+  --ph-emo:        #5E8D93;
+
   /* مقياس أنصاف الأقطار (5 قيم بدل 14) */
   --r-xs:   4px;
   --r-sm:   10px;
