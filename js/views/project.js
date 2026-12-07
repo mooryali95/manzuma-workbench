@@ -271,6 +271,7 @@ function addPhaseModal(store, router, project, root) {
     ],
     confirm: async (data) => {
       if (!data.name_ar) return false;
+      if (phase.is_milestone) data.end_date = data.start_date;
       if (data.end_date < data.start_date) {
         toastError('تاريخ النهاية يجب أن يكون بعد البداية');
         return false;
@@ -308,8 +309,9 @@ function editPhaseModal(store, router, project, phase, root) {
     fields: [
       { name:'name_ar', label:'الاسم', required:true, value: phase.name_ar },
       { name:'kind', label:'النوع', type:'select', value: phase.kind || '', options: kindOptions() },
-      { name:'start_date', label:'البداية', type:'date', value: phase.start_date || '', required:true },
-      { name:'end_date',   label:'النهاية', type:'date', value: phase.end_date || '', required:true },
+      /* S2: المعلم تاريخ واحد (قيد wb_project_phases_milestone_chk: البداية = النهاية) */
+      { name:'start_date', label: phase.is_milestone ? 'التاريخ' : 'البداية', type:'date', value: phase.start_date || '', required:true },
+      ...(phase.is_milestone ? [] : [{ name:'end_date', label:'النهاية', type:'date', value: phase.end_date || '', required:true }]),
       { name:'status', label:'الحالة', type:'select', value: phase.status,
         options: Object.entries(PHASE_STATUSES).map(([k,v]) => ({ value:k, label:v.label_ar }))
       },

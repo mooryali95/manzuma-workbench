@@ -76,6 +76,7 @@ export function renderAdmin(root, store, router, params = {}, authOverride) {
   else if (tab === 'data') dataTab(ctx);
   else if (tab === 'governance') governanceTab(ctx);
   else if (tab === 'ruya') import('../ruya-link.js').then(m => m.renderRuyaLinkTab(body, store));
+  else if (tab === 'plan2027') import('../components/plan-import.js').then(m => m.renderPlanImport(body, store));
   else if (tab === 'access') import('../components/perm-center.js').then(m => m.renderPermCenter(body, store, { params }));
 
   if (tab === 'structure' && params.new && writable) {   /* من البحث السريع: «محفظة جديدة» */

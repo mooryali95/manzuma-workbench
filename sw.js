@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.107.0';
+const VERSION = '6.108.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -86,6 +86,7 @@ const ASSETS = [
   '/js/components/perm-center.js',
   '/js/components/plan-bell.js',
   '/js/components/plan-editor.js',
+  '/js/components/plan-import.js',
   '/js/components/plan-status.js',
   '/js/components/planner-view.js',
   '/js/components/push-settings.js',
@@ -140,7 +141,9 @@ const ASSETS = [
   '/js/palette-admin-model.js',
   '/js/perf.js',
   '/js/phase-kind.js',
+  '/js/plan-2027-data.js',
   '/js/plan-events.js',
+  '/js/plan-import-model.js',
   '/js/plan-naming.js',
   '/js/plan-normalize.js',
   '/js/plan-ops.js',

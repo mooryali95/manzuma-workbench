@@ -32,7 +32,7 @@ export const isExecution = (item) => ['project', 'initiative'].includes(kindOf(i
 
 /* إنجاز المراحل اليدوية موزوناً بالمدة؛ متساوية الأوزان إن لم تكن لأي منها تواريخ */
 export function phasesPct(phases) {
-  const ph = live(phases);
+  const ph = live(phases).filter(p => !p.is_milestone);   /* S2: المعلم نقطة لا مدة، فلا يدخل الإنجاز (كـ phaseSpan) */
   if (!ph.length) return null;
   /* v6.58: تواريخ معكوسة (النهاية قبل البداية) = بلا تواريخ، فتتساوى الأوزان */
   const dated = ph.every(p => p.start_date && p.end_date && dayDiff(p.start_date, p.end_date) >= 0);

@@ -108,11 +108,13 @@ export function renderGantt(root, phases, opts = {}) {
 
     row.innerHTML = `
       <div class="row-label">
-        ${escapeText(p.name_ar || 'بلا اسم')}${kindChip(p, escapeAttr)}
+        ${p.is_milestone ? '◆ ' : ''}${escapeText(p.name_ar || 'بلا اسم')}${kindChip(p, escapeAttr)}${p.plan_state === 'proposed' ? '<span class="ph-proposed" title="من استيراد خطة 2027">مقترح</span>' : ''}
         <span class="row-meta">${escapeText(dateRange)}</span>
       </div>
       <div class="row-track" style="--months:${monthsCount}">
-        ${ start && end
+        ${ p.is_milestone && start
+          ? `<span class="row-ms" style="right:${rightPct.toFixed(3)}%" data-phase-id="${escapeAttr(p.id)}" title="◆ ${escapeAttr(p.name_ar || '')} · ${escapeAttr(isoDate(start))}"></span>`
+          : start && end
           ? `<div class="row-bar" data-s="${escapeAttr(p.status)}" style="right:${rightPct.toFixed(3)}%;width:${widthPct.toFixed(3)}%" data-phase-id="${escapeAttr(p.id)}">
                 ${ p.status === 'in_progress' && p.progress
                   ? `<div class="progress-fill" style="width:${p.progress}%"></div>` : '' }
@@ -124,7 +126,7 @@ export function renderGantt(root, phases, opts = {}) {
     chart.appendChild(row);
 
     if (start && end) {
-      row.querySelector('.row-bar').addEventListener('click', () => opts.onPhaseClick?.(p));
+      row.querySelector('.row-bar, .row-ms')?.addEventListener('click', () => opts.onPhaseClick?.(p));
     }
   });
 

@@ -76,6 +76,8 @@ jobs:
         run: node tests/e2e/variance.e2e.mjs
       - name: "فحص الأتمتة (م5: الأحداث والاستبقاء)"
         run: node tests/e2e/automation.e2e.mjs
+      - name: "فحص استيراد خطة 2027 (S2)"
+        run: node tests/e2e/plan-import.e2e.mjs
       - name: "فحص الانتقال والتصدير (م6: الترحيل ودون اتصال)"
         run: node tests/e2e/migration.e2e.mjs
       - name: "فحص إغلاق المسار (م7: الحكم المختوم وخارج التسامح)"

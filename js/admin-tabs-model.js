@@ -20,7 +20,8 @@ export const ADMIN_TABS = [
   { key: 'data', label: 'البيانات', icon: '🗃' },
   { key: 'governance', label: 'الحوكمة', icon: '🛡', owner: true },
   { key: 'ruya', label: 'الربط بـ«رؤية»', icon: '🔗', owner: true },   /* المرحلة 2 */
-  { key: 'access', label: 'الصلاحيات', icon: '🔑', owner: true }       /* v6.80: مركز الصلاحيات (الظل) */
+  { key: 'access', label: 'الصلاحيات', icon: '🔑', owner: true },      /* v6.80: مركز الصلاحيات (الظل) */
+  { key: 'plan2027', label: 'خطة 2027', icon: '🗓', owner: true }      /* S2: استيراد «الجدول الزمني 2027» */
 ];
 export const STATUS_FILTERS = ['active', 'paused', 'archived'];
 /* التبويبات التي تقبل الترتيب، والتي تقبل التحديد المتعدد */

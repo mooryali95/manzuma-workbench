@@ -201,3 +201,18 @@
 
 /* S1: شارة نوع المرحلة */
 .ph-kind{display:inline-block;margin-inline-start:6px;padding:0 6px;border-radius:var(--r-pill);font-size:var(--fs-2xs);line-height:18px;color:var(--ink);background:color-mix(in srgb,var(--phk) 22%,transparent);border:1px solid var(--phk)}
+.gantt-row .row-ms{position:absolute;top:50%;width:14px;height:14px;margin:-7px -7px 0 0;transform:rotate(45deg);background:var(--danger);border:2px solid var(--paper);cursor:pointer;z-index:2}
+.ph-proposed{display:inline-block;margin-inline-start:6px;padding:0 6px;border-radius:var(--r-pill);font-size:var(--fs-2xs);line-height:18px;color:var(--ink-2);border:1px dashed var(--line)}
+/* S2: تبويب «خطة 2027» */
+.plan-import .pi-sum{display:flex;flex-wrap:wrap;gap:8px 16px;list-style:none;padding:0;margin:8px 0}
+.plan-import .pi-list{list-style:none;padding:0;margin:0;display:grid;gap:8px}
+.plan-import .pi-row{border:1px solid var(--line);border-radius:var(--r-sm);padding:8px 12px;background:var(--paper)}
+.plan-import .pi-h{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
+.plan-import .pi-st{font-size:var(--fs-xs);border-radius:var(--r-pill);padding:0 8px;border:1px solid var(--line)}
+.plan-import .pi-st[data-st="new"]{border-color:var(--good);color:var(--good)}
+.plan-import .pi-st[data-st="unmatched"]{border-color:var(--danger);color:var(--danger)}
+.plan-import .pi-segs{display:flex;flex-wrap:wrap;gap:4px;margin-top:6px}
+.plan-import .pi-ms{font-size:var(--fs-2xs);color:var(--danger);padding:0 4px}
+.plan-import .pi-batches ul{list-style:none;padding:0;display:grid;gap:6px}
+.plan-import .pi-batches li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.plan-import .pi-force{font-size:var(--fs-xs)}

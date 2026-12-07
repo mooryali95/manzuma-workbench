@@ -49,11 +49,13 @@ export function planSpan(data, today) {
 
 /* v6.40: مدى الجدول اليدوي من مراحل العمل (project_phases) — للعرض فقط، لا صحة ولا تأخير */
 export function phaseSpan(phases) {
-  const ph = (phases || []).filter(x => x && x.start_date && x.end_date);
-  if (!ph.length) return null;
+  const ph = (phases || []).filter(x => x && x.start_date && x.end_date && !x.is_milestone);   /* S2: المعلم ◆ لا مدى ولا إنجاز */
+  const milestones = (phases || []).filter(x => x?.is_milestone && x.start_date)
+    .map(x => ({ name: x.name_ar || '—', date: x.start_date, done: x.status === 'completed' }));
+  if (!ph.length) return milestones.length ? { start: milestones.map(m => m.date).sort()[0], finish: milestones.map(m => m.date).sort().pop(), actual: 0, milestones } : null;
   let n = 0, d = 0;
   for (const x of ph) { const w = Math.max(1, days(x.start_date, x.end_date) + 1); n += (x.status === 'completed' ? 100 : Math.max(0, Math.min(100, Number(x.progress) || 0))) * w;   /* v6.74: كـ phasesPct */ d += w; }
-  return { start: ph.map(x => x.start_date).sort()[0], finish: ph.map(x => x.end_date).sort().pop(), actual: Math.round(n / d) };
+  return { start: ph.map(x => x.start_date).sort()[0], finish: ph.map(x => x.end_date).sort().pop(), actual: Math.round(n / d), ...(milestones.length ? { milestones } : {}) };
 }
 
 /* الصحة من الفرق بين الفعلي والمخطط، مع ما أعلنه المخطِّط (given) — v6.56: عبر الحكم الموحّد
@@ -118,7 +120,7 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
       start: span?.start || manual?.start || null, finish: span?.finish || manual?.finish || null,
       actual: span ? actual : manual ? manual.actual : null, planned: span?.planned ?? null,
       health: null, verdict: null,
-      milestones: span?.milestones || [], children: []
+      milestones: span?.milestones || manual?.milestones || [], children: []
     };
     /* v6.56: الحكم الموحّد (نفس healthOfItem في الفلتر والمصفوفة): فجوة الخطة + الحرجة المتأخرة + المراحل.
        verdict لكل عمل؛ health (لون الشريط والتجميع) للعمل المخطَّط فقط، واليدوي يبقى محايداً */
