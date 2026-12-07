@@ -15,6 +15,7 @@ npm-debug.log*
 
 # Cache / build artifacts (none today, but defensive)
 node_modules/
+node_modules
 dist/
 build/
 .cache/

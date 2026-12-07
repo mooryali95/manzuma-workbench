@@ -9,6 +9,7 @@
  *  - Description + owner
  */
 
+import { kindOptions, isKind } from '../phase-kind.js';
 import { renderGantt } from '../components/gantt.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
@@ -256,6 +257,7 @@ function addPhaseModal(store, router, project, root) {
     title: `إضافة مرحلة جديدة لـ «${project.name}»`,
     fields: [
       { name:'name_ar', label:'اسم المرحلة', required:true, placeholder:'مثل: التخطيط' },
+      { name:'kind', label:'النوع', type:'select', value:'', options: kindOptions(), help:'تصميم، بناء، تشغيل، مستمر، CMO، EMO. «تلقائي» يستنتجه من الاسم.' },
       { name:'start_date', label:'تاريخ البداية', type:'date', value: defaultStart, required:true },
       { name:'end_date',   label:'تاريخ النهاية', type:'date', value: defaultEnd, required:true },
       { name:'status', label:'الحالة', type:'select', value:'not_started',
@@ -278,6 +280,7 @@ function addPhaseModal(store, router, project, root) {
           id: uid('ph'),
           item_id: project.id,
           name_ar: data.name_ar,
+          ...(isKind(data.kind) ? { kind: data.kind } : {}),   /* يُرسل فقط إن حُدِّد (يعمل قبل تطبيق v6_93) */
           description_ar: data.description_ar || null,
           start_date: data.start_date,
           end_date: data.end_date,
@@ -304,6 +307,7 @@ function editPhaseModal(store, router, project, phase, root) {
     title: `تعديل مرحلة «${phase.name_ar}»`,
     fields: [
       { name:'name_ar', label:'الاسم', required:true, value: phase.name_ar },
+      { name:'kind', label:'النوع', type:'select', value: phase.kind || '', options: kindOptions() },
       { name:'start_date', label:'البداية', type:'date', value: phase.start_date || '', required:true },
       { name:'end_date',   label:'النهاية', type:'date', value: phase.end_date || '', required:true },
       { name:'status', label:'الحالة', type:'select', value: phase.status,
@@ -322,6 +326,7 @@ function editPhaseModal(store, router, project, phase, root) {
       try {
         await store.actUpdate('project_phases', phase.id, {
           name_ar: data.name_ar,
+          ...((isKind(data.kind) ? data.kind : null) !== (phase.kind || null) ? { kind: isKind(data.kind) ? data.kind : null } : {}),
           description_ar: data.description_ar || null,
           start_date: data.start_date,
           end_date: data.end_date,

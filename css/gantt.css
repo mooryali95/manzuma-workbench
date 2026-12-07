@@ -198,3 +198,6 @@
   stroke-dasharray:4 3; opacity:0.75;
 }
 .dep-meta{ color:var(--c3-ink, var(--brand-gold-deep)); font-weight:600; }
+
+/* S1: شارة نوع المرحلة */
+.ph-kind{display:inline-block;margin-inline-start:6px;padding:0 6px;border-radius:var(--r-pill);font-size:var(--fs-2xs);line-height:18px;color:var(--ink);background:color-mix(in srgb,var(--phk) 22%,transparent);border:1px solid var(--phk)}
