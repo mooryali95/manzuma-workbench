@@ -14,6 +14,7 @@ import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly } from '../
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday, MONTHS } from '../dates.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
+import { modeSwitch } from './council-board.js';
 
 const collapsed = new Set();
 let query = '';
@@ -35,6 +36,10 @@ const FILTERS = [
 ];
 
 export function renderRoadmap(root, store, router, params = {}) {
+  /* S3: «لوحة المجلس» وضع داخل الخطة الشاملة */
+  if (params.view === 'board') {
+    return import('./council-board.js').then(m => m.renderCouncilBoard(root, store, router, params));
+  }
   const today = riyadhToday();   /* v6.58 (D-03): يوم الرياض من dates.js */
   const pf = params.pf || '';
   const zoom = params.zoom === 'quarter' ? 'quarter' : 'month';
@@ -139,6 +144,7 @@ export function renderRoadmap(root, store, router, params = {}) {
       <div><h2 class="sx-h">🗓 الخطة الشاملة</h2>
         <p class="sx-sub">كل محفظة ومفهوم ومنتج وعمل على خط زمني واحد. المدد والإنجاز من خطط المخطِّط، والحكم بالتأخير للمبادرات والمشاريع المربوطة بخطة فقط.</p></div>
       <div class="sx-actions">
+        ${modeSwitch('gantt')}
         <button class="btn ghost" type="button" data-a="print">🖨 طباعة</button>
       </div>
     </section>

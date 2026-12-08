@@ -43,7 +43,7 @@ const FIXTURE = {
   products: [],
   initiatives: [],
   projects: [
-    { id: 'w1', name: 'مشروع أول للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' },
+    { id: 'w1', name: 'مشروع أول للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active', plan_lane: 'foundation', plan_state: 'proposed' },   /* S3: صف على لوحة المجلس */
     { id: 'w2', name: 'مشروع ثانٍ للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' },
     { id: 'w3', name: 'مشروع باقٍ', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' }],
   individuals: [{ id: 'ind_a', name_ar: 'أحمد' }, { id: 'ind_b', name_ar: 'بدر' }, { id: 'ind_c', name_ar: 'جابر' }],
@@ -57,7 +57,9 @@ const FIXTURE = {
     { formation_id: 'frm1', individual_id: 'ind_b', sort_order: 20 },
     { formation_id: 'frm1', individual_id: 'ind_c', sort_order: 30 }],
   formation_entities: [{ formation_id: 'frm1', entity_id: 'ent_a', sort_order: 10 }, { formation_id: 'frm1', entity_id: 'ent_b', sort_order: 20 }],
-  project_phases: [],
+  project_phases: [
+    { id: 'ph_a1', item_id: 'w1', name_ar: 'تصميم', kind: 'design', start_date: '2027-01-01', end_date: '2027-03-31', status: 'in_progress', progress: 40, plan_state: 'proposed' },
+    { id: 'ph_a2', item_id: 'w1', name_ar: 'الانطلاق', is_milestone: true, start_date: '2027-04-05', end_date: '2027-04-05', status: 'not_started', progress: 0 }],
   /* v6.80: حسابات ومنحة ظل واحدة لمركز الصلاحيات (المحلي: الحساب 'local' مالك) */
   users: [{ user_id: 'local', email: 'owner@local', role: 'owner' }, { user_id: 'u_pm', email: 'pm@local', role: 'viewer' }],
   grants: [{ id: 1, user_id: 'u_pm', scope_type: 'council', scope_id: 'council_manzuma', role: 'viewer', cap: null, effect: 'allow',
@@ -93,11 +95,11 @@ if (!AXE_PATH) { console.error('axe-core غير مثبت (node_modules/axe-core)
 const ALLOW = [];   /* فارغة حالياً: كل المخالفات المكتشفة أُصلحت */
 const allowed = (id, target) => ALLOW.some(([r, sel]) => r === id && (!sel || target.includes(sel)));
 
-const PAGES = ['#today', '#orbit', '#councils', '#tasks', '#structure', '#map', '#board', '#brands', '#roadmap', '#matrix',
+const PAGES = ['#today', '#orbit', '#councils', '#tasks', '#structure', '#map', '#board', '#brands', '#roadmap', '#roadmap?view=board&year=2027&z=year', '#matrix',
   '#workbench', '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1',
   '#admin?tab=structure', '#admin?tab=works', '#admin?tab=archive', '#snapshots?f_pf=pf_main', '#snapshot?snap=snap_a11y', '#compare?cmp=snap_a11y..live'];
 /* الترتيب مقصود: #workbench بعد صفحة العمل كان يتسع ~29px (.wb-concept) */
-const OVERFLOW_PAGES = ['#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live', '#snapshot?snap=snap_a11y', '#today'];
+const OVERFLOW_PAGES = ['#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live', '#snapshot?snap=snap_a11y', '#today', '#roadmap?view=board&year=2027', '#roadmap?view=board&year=2027&z=year'];
 
 const failures = [];
 let TAG = '';
