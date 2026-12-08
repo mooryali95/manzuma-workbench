@@ -1,0 +1,269 @@
+/**
+ * views/council-board.js  (S3 · docs/ROADMAP_2027.md، E3)
+ * 🏛 «لوحة المجلس»: وضع داخل «الخطة الشاملة» — #roadmap?view=board&year=2027
+ *   أربعة مسارات (النمو، التأسيس، المجالس، الممكنات)، لكل عمل صف بمراحله الملوّنة بنوعها ومعالمه ◆ وخط «اليوم».
+ *   المقياس: السنة كلها أو ربع واحد (z=quarter&qt=1..4). على الجوال ربع واحد ويُسحب بين الأرباع.
+ *   الفلترة: النطاق من filter-panel عبر filters.js (f_o, f_c, f_pf, f_b, f_e)، وفلاتر اللوحة في الرابط أيضاً:
+ *     bl المسار · bk نوع المرحلة · bs مقترح/معتمد · bh الصحة · bq بحث. مفتاح القراءة يبدّل bk مباشرة.
+ *   التفاعل: بطاقة عند التمرير أو التركيز أو اللمس (الاسم، النوع، التاريخان ميلادي ثم هجري، الإنجاز، الحالة)،
+ *     الأسهم تنتقل بين الأشرطة، اسم الصف يفتح العمل على تبويب «الخطة»، والمسار يُطوى ويُحفظ طيّه.
+ */
+
+import { parseScoped, serializeFilters, filterBarHtml, bindFilterBar, rawMatcher, itemHealthStatus } from '../filters.js';
+import { scopedState } from '../scope-sync.js';
+import { buildBoard, filterBoard, windowOf, geo, todayAt, kindCounts, parseBoardParams, serializeBoard,
+  LANES, BOARD_STATES, BOARD_HEALTH } from '../council-board-model.js';
+import { PHASE_KINDS } from '../phase-kind.js';
+import { PHASE_STATUSES } from '../models.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { riyadhToday, dualDate, MONTHS } from '../dates.js';
+import { hubTabsHtml } from '../components/hub-tabs.js';
+import { prefs } from '../prefs.js';
+
+const FOLD_KEY = 'mw-cboard-folded';
+const readFold = () => new Set(prefs.getJSON(FOLD_KEY, [], (v) => Array.isArray(v) ? v : undefined) || []);
+const saveFold = (s) => prefs.set(FOLD_KEY, JSON.stringify([...s]));   /* prefs يحتفظ بها في الذاكرة إن حُجب التخزين */
+/* الأنواع الستة و«بلا نوع» (none): إخفاء نوع لا يُخفي المراحل بلا نوع، ولها زرها في المفتاح والفلتر */
+const KIND_KEYS = [...Object.keys(PHASE_KINDS), 'none'];
+const KMETA = (k) => PHASE_KINDS[k] || { label: 'بلا نوع', token: '--ink-4' };
+const HEALTH_LABEL = Object.fromEntries(BOARD_HEALTH.map(h => [h.key, h.label]));
+const LEVEL = { product: 'منتج', initiative: 'مبادرة', project: 'مشروع' };
+const narrow = () => typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches;
+
+let cleanup = null;   /* مستمعات document/window من الرسم السابق */
+export function renderCouncilBoard(root, store, router, params = {}) {
+  cleanup?.(); cleanup = null;
+  const today = riyadhToday();
+  const f = parseScoped(params);
+  const s = parseBoardParams(params, today);
+  if (!params.z && narrow()) s.zoom = 'quarter';   /* الجوال: ربع واحد افتراضياً */
+  const win = windowOf(s.year, s.zoom, s.q);
+  const st = scopedState(store, f.c);
+  const match = rawMatcher(store, f);
+  const board = buildBoard({ ...st, project_phases: store.full?.project_phases || st.project_phases || [] },
+    { year: s.year, match, healthOf: (r) => itemHealthStatus(store, r, today) });
+  const view = filterBoard(board, { lanes: s.lanes, kinds: s.kinds, states: s.states, health: s.health, q: s.bq });
+  const kc = kindCounts(board);
+  const folded = readFold();
+  const nowAt = todayAt(win, today);
+
+  let page = { q: s.bq, sets: { bl: [...s.lanes], bk: [...s.kinds], bs: [...s.states], bh: [...s.health] }, flags: {} };
+  const nav = (nf, patch = {}) => router.navigate('roadmap', { ...serializeFilters(nf || f),
+    ...serializeBoard({ ...s, lanes: page.sets.bl || [], kinds: page.sets.bk || [], states: page.sets.bs || [], health: page.sets.bh || [], bq: page.q || '', ...patch }) });
+  const go = (patch) => nav(null, patch);
+
+  /* ─── الأجزاء ─── */
+  const dates = (a, b) => a === b ? dualDate(a) : `${dualDate(a)} ← ${dualDate(b)}`;
+  const phaseBtn = (r, p) => {
+    const g = geo(win, p.start, p.end);
+    if (!g) return '';
+    const tok = p.kind ? PHASE_KINDS[p.kind].token : '--ink-4';
+    return `<button type="button" class="cb-bar${p.state === 'proposed' ? ' is-proposed' : ''}${p.status === 'completed' ? ' is-done' : ''}${g.clipStart ? ' clip-s' : ''}${g.clipEnd ? ' clip-e' : ''}"
+      data-nav data-card="ph" data-row="${attr(r.id)}" data-id="${attr(p.id)}" data-kind="${attr(p.kind || 'none')}"
+      style="inset-inline-start:${g.start.toFixed(3)}%;width:${g.width.toFixed(3)}%;--phc:var(${tok})"
+      aria-label="${attr(`${r.name}: ${p.kindLabel}${p.name && p.name !== p.kindLabel ? ' · ' + p.name : ''} · ${dates(p.start, p.end)} · ${p.progress}%${p.state === 'proposed' ? ' · مقترح' : ''}`)}">
+      <i class="cb-fill" style="width:${p.progress}%"></i><span class="cb-blbl">${esc(p.kindLabel)}</span></button>`;
+  };
+  const msBtn = (r, m) => {
+    const g = geo(win, m.date);
+    if (!g) return '';
+    return `<button type="button" class="cb-ms${m.done ? ' is-done' : ''}${m.state === 'proposed' ? ' is-proposed' : ''}" data-nav data-card="ms" data-row="${attr(r.id)}" data-id="${attr(m.id)}"
+      style="inset-inline-start:${(g.start + g.width / 2).toFixed(3)}%" aria-label="${attr(`◆ ${m.label || 'مَعلَم'} · ${dualDate(m.date)}`)}"><i aria-hidden="true"></i></button>`;
+  };
+  const grid = win.months.map(m => `<i class="cb-gl${m.month % 3 === 0 ? ' q0' : ''}" style="inset-inline-start:${m.start.toFixed(3)}%"></i>`).join('');
+  const rowHtml = (r) => `
+      <div class="cb-row" data-row-id="${attr(r.id)}">
+        <div class="cb-name">
+          <i class="cb-hdot h-${attr(r.health)}" title="${attr(HEALTH_LABEL[r.health] || '')}" aria-hidden="true"></i>
+          <a href="${attr(r.href)}" class="cb-nm" title="${attr(r.name)}">${esc(r.name)}</a>
+          ${r.state === 'proposed' ? '<span class="cb-prop">مقترح</span>' : ''}
+          <small class="cb-sub">${LEVEL[r.kind] || ''} · ${esc(HEALTH_LABEL[r.health] || '')}</small>
+        </div>
+        <div class="cb-track">${grid}${r.phases.map(p => phaseBtn(r, p)).join('')}${r.milestones.map(m => msBtn(r, m)).join('')}
+          ${!r.phases.some(p => geo(win, p.start, p.end)) && !r.milestones.some(m => geo(win, m.date)) ? `<span class="cb-empty">${s.zoom === 'quarter' ? 'لا مراحل في هذا الربع' : 'لا مراحل في السنة'}</span>` : ''}
+        </div>
+      </div>`;
+  const laneHtml = (l) => {
+    const open = !folded.has(l.key);
+    return `<section class="cb-lane" data-lane="${attr(l.key)}">
+      <h3 class="cb-lh"><button type="button" class="cb-lt" data-fold="${attr(l.key)}" aria-expanded="${open}">
+        <span class="cb-chev" aria-hidden="true"></span>${esc(l.name)}<span class="cb-ln tnum">${l.rows.length}</span></button></h3>
+      ${open ? (l.rows.length ? `<div class="cb-rows">${l.rows.map(rowHtml).join('')}</div>` : '<p class="cb-none">لا أعمال تطابق الفلتر في هذا المسار.</p>') : ''}
+    </section>`;
+  };
+  const axis = `<div class="cb-axis" aria-hidden="true">${s.zoom === 'year'
+      ? `<div class="cb-qs">${[1, 2, 3, 4].map(q => `<span style="inset-inline-start:${((q - 1) * 25).toFixed(3)}%;width:25%"${nowAt !== null && Math.floor(nowAt / 25) + 1 === q ? ' class="now"' : ''}>الربع ${q}</span>`).join('')}</div>` : ''}
+      <div class="cb-ms-axis">${win.months.map(m => `<span style="inset-inline-start:${m.start.toFixed(3)}%;width:${m.width.toFixed(3)}%"${m.month === Number(today.slice(5, 7)) - 1 && Number(today.slice(0, 4)) === s.year ? ' class="now"' : ''}>${MONTHS[m.month]}</span>`).join('')}</div>
+      ${nowAt !== null ? `<b class="cb-now-lbl" style="inset-inline-start:${nowAt.toFixed(3)}%">اليوم</b>` : ''}</div>`;
+  const legend = `<div class="cb-legend" role="group" aria-label="مفتاح القراءة: اضغط نوعاً لإظهاره وحده أو إخفائه">
+      ${KIND_KEYS.filter(k => kc[k]).map(k => `<button type="button" class="cb-lg${s.kinds.length && !s.kinds.includes(k) ? ' off' : ''}" data-kind-toggle="${k}" aria-pressed="${!s.kinds.length || s.kinds.includes(k)}"
+        style="--phc:var(${KMETA(k).token})"><i aria-hidden="true"></i>${KMETA(k).label}<small class="tnum">${kc[k]}</small></button>`).join('')}
+      <span class="cb-lg static"><i class="lg-ms" aria-hidden="true"></i>مَعلَم</span>
+      <span class="cb-lg static"><i class="lg-prop" aria-hidden="true"></i>مقترح</span>
+      ${nowAt !== null ? '<span class="cb-lg static"><i class="lg-now" aria-hidden="true"></i>اليوم</span>' : ''}
+    </div>`;
+
+  root.innerHTML = `${hubTabsHtml(store)}
+    <section class="sx-hero rm-hero cb-hero">
+      <div><h2 class="sx-h">🏛 لوحة المجلس · ${s.year}</h2>
+        <p class="sx-sub">الخطة على مسارات المجلس الأربعة: مراحل كل عمل بلون نوعها، ومعالمه ◆، وخط اليوم. اضغط أي شريط لتفاصيله.</p></div>
+      <div class="sx-actions">${modeSwitch('board')}</div>
+    </section>
+    ${filterBarHtml(store, f, { fields: ['o', 'c', 'pf', 'b', 'e'], count: view.shown, total: board.total, search: false })}
+    <div class="sx-bar cb-ctl">
+      <div class="sx-tabs" role="group" aria-label="المقياس">
+        <button type="button" class="sx-tab${s.zoom === 'year' ? ' on' : ''}" data-zoom="year" aria-pressed="${s.zoom === 'year'}">السنة</button>
+        <button type="button" class="sx-tab${s.zoom === 'quarter' ? ' on' : ''}" data-zoom="quarter" aria-pressed="${s.zoom === 'quarter'}">ربع</button>
+      </div>
+      ${s.zoom === 'quarter' ? `<div class="cb-qnav" role="group" aria-label="الربع">
+        <button type="button" class="btn ghost sm" data-q="${s.q - 1}"${s.q <= 1 ? ' disabled' : ''} aria-label="الربع السابق">›</button>
+        <b class="tnum" aria-live="polite">الربع ${s.q} · ${s.year}</b>
+        <button type="button" class="btn ghost sm" data-q="${s.q + 1}"${s.q >= 4 ? ' disabled' : ''} aria-label="الربع التالي">‹</button></div>` : ''}
+      <span class="cb-count tnum" data-cb-count>${view.shown} من ${board.total} عملاً</span>
+    </div>
+    ${legend}
+    ${!board.total ? `<div class="it-empty">لا أعمال على لوحة ${s.year} في هذا النطاق بعد. استورد الخطة من «الإدارة ← خطة ${s.year}» أو عيّن مسار العمل.</div>`
+    : !view.shown ? '<div class="it-empty">لا شيء يطابق الفلتر. <button class="btn ghost sm" type="button" data-cb-reset>مسح فلاتر اللوحة</button></div>'
+    : `<div class="cb-wrap" data-zoom="${s.zoom}">
+      <div class="cb-grid" role="region" aria-label="لوحة المجلس ${s.year}${s.zoom === 'quarter' ? ` · الربع ${s.q}` : ''}">
+        <div class="cb-head"><div class="cb-name cb-corner">العمل</div><div class="cb-track">${axis}</div></div>
+        ${view.lanes.map(laneHtml).join('')}
+        ${nowAt !== null ? `<i class="cb-now" style="--at:${nowAt.toFixed(3)}" aria-hidden="true"></i>` : ''}
+      </div>
+    </div>`}
+    <div class="cb-card" id="cb-card" role="tooltip" hidden></div>`;
+
+  /* ─── الفلترة ─── */
+  bindFilterBar(root, f, (nf) => nav(nf), {
+    id: 'cboard', state: page, noun: 'عملاً', count: view.shown, total: board.total,
+    search: { placeholder: 'ابحث باسم العمل…' },
+    groups: [
+      { key: 'bl', label: 'المسار', options: LANES.map(l => ({ value: l.key, label: l.name, count: board.lanes.find(x => x.key === l.key)?.rows.length ?? 0 })) },
+      { key: 'bk', label: 'نوع المرحلة', options: KIND_KEYS.filter(k => k !== 'none' || kc.none || s.kinds.includes('none')).map(k => ({ value: k, label: KMETA(k).label, dot: `var(${KMETA(k).token})`, count: kc[k] || 0 })) },
+      { key: 'bs', label: 'الاعتماد', options: BOARD_STATES.map(x => ({ value: x.key, label: x.label })) },
+      { key: 'bh', label: 'الصحة', options: BOARD_HEALTH.map(x => ({ value: x.key, label: x.label })) }
+    ],
+    onChange: (stt) => { page = stt; }
+  });
+
+  root.querySelectorAll('[data-zoom]').forEach(b => b.addEventListener('click', () => go({ zoom: b.dataset.zoom })));
+  root.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => go({ zoom: 'quarter', q: Number(b.dataset.q) })));
+  root.querySelector('[data-cb-reset]')?.addEventListener('click', () => { page = { q: '', sets: {}, flags: {} }; go({}); });
+  root.querySelectorAll('[data-kind-toggle]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.kindToggle;
+    const shown = s.kinds.length ? new Set(s.kinds) : new Set(KIND_KEYS.filter(x => kc[x]));
+    shown.has(k) ? shown.delete(k) : shown.add(k);
+    const all = KIND_KEYS.filter(x => kc[x]);
+    const next = shown.size === 0 || all.every(x => shown.has(x)) ? [] : [...shown];
+    page = { ...page, sets: { ...page.sets, bk: next } };
+    go({});
+  }));
+  root.querySelectorAll('[data-fold]').forEach(b => b.addEventListener('click', () => {
+    const k = b.dataset.fold; folded.has(k) ? folded.delete(k) : folded.add(k); saveFold(folded);
+    renderCouncilBoard(root, store, router, params);
+    root.querySelector(`[data-fold="${CSS.escape(k)}"]`)?.focus();
+  }));
+
+  /* ─── البطاقة ─── */
+  const card = root.querySelector('#cb-card');
+  const rowById = new Map(view.lanes.flatMap(l => l.rows).map(r => [r.id, r]));
+  const cardHtml = (el) => {
+    const r = rowById.get(el.dataset.row); if (!r) return '';
+    if (el.dataset.card === 'ms') {
+      const m = r.milestones.find(x => x.id === el.dataset.id); if (!m) return '';
+      return `<b class="cc-h">◆ ${esc(m.label || 'مَعلَم')}</b><span class="cc-w">${esc(r.name)}</span>
+        <span class="cc-d">${esc(dualDate(m.date))}</span>
+        <span class="cc-s">${m.done ? '✓ تحقّق' : 'لم يتحقق بعد'}${m.state === 'proposed' ? ' · مقترح' : ''}</span>`;
+    }
+    const p = r.phases.find(x => x.id === el.dataset.id); if (!p) return '';
+    return `<b class="cc-h"><i class="cc-k" style="--phc:var(${p.kind ? PHASE_KINDS[p.kind].token : '--ink-4'})"></i>${esc(p.kindLabel)}${p.name && p.name !== p.kindLabel ? ` · ${esc(p.name)}` : ''}</b>
+      <span class="cc-w">${esc(r.name)}</span>
+      <span class="cc-d">${esc(dualDate(p.start))}</span><span class="cc-d">← ${esc(dualDate(p.end))}</span>
+      <span class="cc-p"><i style="width:${p.progress}%"></i></span>
+      <span class="cc-s tnum">${p.progress}% · ${esc(PHASE_STATUSES[p.status]?.label_ar || p.status)}${p.state === 'proposed' ? ' · مقترح للنقاش' : ''}</span>`;
+  };
+  let pinned = null, anchor = null;
+  const place = (el) => {
+    const b = el.getBoundingClientRect(), c = card.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth;
+    let x = b.left + b.width / 2 - c.width / 2; x = Math.max(8, Math.min(vw - c.width - 8, x));
+    let y = b.top - c.height - 10; if (y < 8) y = b.bottom + 10;
+    card.style.left = x + 'px'; card.style.top = y + 'px';
+  };
+  const show = (el) => {
+    if (!card) return;
+    const h = cardHtml(el); if (!h) return;
+    card.innerHTML = h; card.hidden = false; anchor = el;
+    place(el);
+    el.setAttribute('aria-describedby', 'cb-card');
+  };
+  const hide = () => { if (card) { card.hidden = true; } pinned = null; anchor = null; root.querySelectorAll('[aria-describedby="cb-card"]').forEach(x => x.removeAttribute('aria-describedby')); };
+  const gridEl = root.querySelector('.cb-grid');
+  if (gridEl) {
+    gridEl.addEventListener('mouseover', (e) => { const t = e.target.closest('[data-card]'); if (t && !pinned) show(t); });
+    gridEl.addEventListener('mouseout', (e) => { const t = e.target.closest('[data-card]'); if (t && !pinned && !t.contains(e.relatedTarget)) hide(); });
+    gridEl.addEventListener('focusin', (e) => { const t = e.target.closest('[data-card]'); if (t) show(t); });
+    gridEl.addEventListener('focusout', (e) => { if (e.target.closest('[data-card]') && !pinned) hide(); });
+    gridEl.addEventListener('click', (e) => {
+      const t = e.target.closest('[data-card]'); if (!t) return;
+      if (pinned === t) { hide(); return; }
+      pinned = null; show(t); pinned = t;
+    });
+    /* الأسهم: يمين/يسار بين أشرطة الصف بترتيب الزمن (الاتجاه من اليمين)، أعلى/أسفل إلى أقرب شريط في الصف المجاور */
+    gridEl.addEventListener('keydown', (e) => {
+      const t = e.target.closest('[data-nav]');
+      if (e.key === 'Escape') { hide(); return; }
+      if (!t || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+      const rowEl = t.closest('.cb-row');
+      const items = (r) => [...r.querySelectorAll('[data-nav]')].sort((a, b) => parseFloat(a.style.insetInlineStart) - parseFloat(b.style.insetInlineStart));
+      const own = items(rowEl), i = own.indexOf(t);
+      let next = null;
+      const rtl = getComputedStyle(gridEl).direction === 'rtl';
+      if (e.key === 'Home') next = own[0];
+      else if (e.key === 'End') next = own[own.length - 1];
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') next = own[i + ((e.key === 'ArrowLeft') === rtl ? 1 : -1)];
+      else {
+        const rows = [...gridEl.querySelectorAll('.cb-row')].filter(r => r.querySelector('[data-nav]'));
+        const ri = rows.indexOf(rowEl), to = rows[ri + (e.key === 'ArrowDown' ? 1 : -1)];
+        if (to) { const at = parseFloat(t.style.insetInlineStart); next = items(to).reduce((best, x) => !best || Math.abs(parseFloat(x.style.insetInlineStart) - at) < Math.abs(parseFloat(best.style.insetInlineStart) - at) ? x : best, null); }
+      }
+      if (next) { e.preventDefault(); next.focus(); }
+    });
+  }
+  const onDoc = (e) => { if (pinned && !e.target.closest('[data-card], #cb-card')) hide(); };
+  document.addEventListener('click', onDoc);
+  /* التمرير (ومنه تمرير التركيز إلى الشريط) يحرّك البطاقة مع شريطها، ويخفيها إن خرج من الشاشة */
+  const onScroll = () => {
+    if (!card || card.hidden || !anchor) return;
+    if (!anchor.isConnected) return hide();
+    const r = anchor.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > innerHeight) return hide();
+    place(anchor);
+  };
+  window.addEventListener('scroll', onScroll, { passive: true, capture: true });
+  /* المستمعات العامة تُزال عند مغادرة الصفحة */
+  cleanup = () => { document.removeEventListener('click', onDoc); window.removeEventListener('scroll', onScroll, { capture: true }); };
+  window.addEventListener('hashchange', () => { cleanup?.(); cleanup = null; }, { once: true });
+
+  /* ─── السحب بين الأرباع على الجوال ─── */
+  const wrap = root.querySelector('.cb-wrap');
+  if (wrap && s.zoom === 'quarter') {
+    let x0 = null, y0 = null;
+    wrap.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+    wrap.addEventListener('touchend', (e) => {
+      if (x0 === null) return;
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0; x0 = null;
+      if (Math.abs(dx) < 60 || Math.abs(dy) > Math.abs(dx)) return;
+      const q = s.q + (dx > 0 ? 1 : -1);   /* RTL: السحب يميناً يكشف ما بعده */
+      if (q >= 1 && q <= 4) go({ zoom: 'quarter', q });
+    }, { passive: true });
+  }
+}
+
+/* مبدّل الوضع بين «الجانت» و«لوحة المجلس» (يُستعمل في الصفحتين) */
+export function modeSwitch(mode, year = 2027) {
+  return `<div class="sx-tabs cb-mode" role="group" aria-label="طريقة العرض">
+    <a class="sx-tab${mode === 'gantt' ? ' on' : ''}" href="#roadmap"${mode === 'gantt' ? ' aria-current="page"' : ''}>🗓 الجانت</a>
+    <a class="sx-tab${mode === 'board' ? ' on' : ''}" href="#roadmap?view=board&year=${year}"${mode === 'board' ? ' aria-current="page"' : ''}>🏛 لوحة المجلس</a>
+  </div>`;
+}
