@@ -1,13 +1,14 @@
 # نشر دوال Supabase تلقائياً من المستودع (v6.35)
 # يعمل عند كل دمج يغيّر supabase/functions/، أو يدوياً من تبويب Actions.
 # يحتاج سرّاً واحداً في GitHub: SUPABASE_ACCESS_TOKEN (خطواته في docs/PLANNER_SYNC.md).
+# mi-webhook لا يُنشر هنا: الإشعار غير مفعّل من جهة MI (docs/MI_MEETINGS.md).
 # capture لا يُنشر هنا عمداً: منشور يدوياً بإعداداته، ولا نغيّرها دون قرار.
 name: deploy-functions
 
 on:
   push:
     branches: [main]
-    paths: ['supabase/functions/**']
+    paths: ['supabase/functions/**', '.github/workflows/deploy-functions.yml']
   workflow_dispatch:
 
 concurrency:
@@ -45,9 +46,11 @@ jobs:
         run: supabase functions deploy push-send --no-verify-jwt --project-ref "$PROJECT_REF"
       - name: نشر ruya-sync (الأرقام المالية من «رؤية»، المرحلة 2)
         run: supabase functions deploy ruya-sync --no-verify-jwt --project-ref "$PROJECT_REF"
+      - name: نشر mi-proxy (اجتماعات MI؛ يتحقق من المالك بنفسه)
+        run: supabase functions deploy mi-proxy --no-verify-jwt --project-ref "$PROJECT_REF"
       - name: التحقق من أن الدوال تعمل
         run: |
-          for f in planner-sync brief-mailer plan-edit planner-sso invite push-send ruya-sync; do
+          for f in planner-sync brief-mailer plan-edit planner-sso invite push-send ruya-sync mi-proxy; do
             code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "https://$PROJECT_REF.supabase.co/functions/v1/$f")
             echo "$f → $code"
             if [ "$code" = "404" ]; then echo "::error::$f لم تُنشر"; exit 1; fi

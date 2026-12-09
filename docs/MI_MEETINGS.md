@@ -16,11 +16,12 @@
 2. أضف الأسرار في Supabase (Edge Functions ← Secrets)، ولا تضعها في الكود أو المحادثة:
    - `MI_SITE_KEY` — مفتاح الموقع من MI (إلزامي).
    - `MI_BASE_URL` — عنوان واجهة MI (اختياري؛ الافتراضي في `mi-core.js`).
-3. انشر الدالتين:
+3. `mi-proxy` تُنشر تلقائياً عند الدمج (`.github/workflows/deploy-functions.yml`)، أو يدوياً:
    ```
-   supabase functions deploy mi-proxy
-   supabase functions deploy mi-webhook --no-verify-jwt
+   supabase functions deploy mi-proxy --no-verify-jwt
    ```
+   `mi-webhook` اختيارية ولا تُنشر تلقائياً (الإشعار غير مفعّل من جهة MI):
+   `supabase functions deploy mi-webhook --no-verify-jwt`
 4. (اختياري) أعطِ فريق MI عنوان الإشعار:
    `https://urdgaplsjirwqovpncbn.supabase.co/functions/v1/mi-webhook`
    بالتوقيع `X-MI-Signature = HMAC-SHA256(الجسم الخام, MI_SITE_KEY)` بالسداسي.
