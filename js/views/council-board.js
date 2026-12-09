@@ -16,7 +16,9 @@ import { buildBoard, filterBoard, windowOf, geo, todayAt, kindCounts, parseBoard
 import { PHASE_KINDS } from '../phase-kind.js';
 import { PHASE_STATUSES } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { riyadhToday, dualDate, MONTHS } from '../dates.js';
+import { riyadhToday, dualDate, hijri, MONTHS } from '../dates.js';
+import { boardCsv, boardCsvName, scopeStamp, printScale } from '../board-export-model.js';
+import { APP } from '../../config.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { prefs } from '../prefs.js';
 
@@ -36,7 +38,9 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   const today = riyadhToday();
   const f = parseScoped(params);
   const s = parseBoardParams(params, today);
-  if (!params.z && narrow()) s.zoom = 'quarter';   /* الجوال: ربع واحد افتراضياً */
+  const printing = !!params.__print;   /* S4: نسخة المجلس — السنة كاملة والمسارات مفتوحة، بلا تغيير الرابط */
+  if (printing) s.zoom = 'year';
+  else if (!params.z && narrow()) s.zoom = 'quarter';   /* الجوال: ربع واحد افتراضياً */
   const win = windowOf(s.year, s.zoom, s.q);
   const st = scopedState(store, f.c);
   const match = rawMatcher(store, f);
@@ -47,6 +51,11 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   const folded = readFold();
   const nowAt = todayAt(win, today);
 
+  const nm = (ids, rows, key = 'name_ar') => ids.map(id => { const x = (rows || []).find(r => String(r.id) === String(id)); return x?.[key] || x?.name || x?.name_ar || id; });
+  const stampOf = (on = '') => scopeStamp({ year: s.year, zoom: s.zoom, q: s.q, lanes: s.lanes, kinds: s.kinds, states: s.states, health: s.health, search: s.bq,
+    shown: view.shown, total: board.total, printedOn: on,
+    scope: { councils: f._cFromO ? [] : nm(f.c, store.councils), portfolios: nm(f.pf, store.full?.portfolios), orgs: nm(f.o || [], store.orgs),
+      brands: nm(f.b, store.brands, 'name'), entities: nm(f.e, store.full?.entities) } });
   let page = { q: s.bq, sets: { bl: [...s.lanes], bk: [...s.kinds], bs: [...s.states], bh: [...s.health] }, flags: {} };
   const nav = (nf, patch = {}) => router.navigate('roadmap', { ...serializeFilters(nf || f),
     ...serializeBoard({ ...s, lanes: page.sets.bl || [], kinds: page.sets.bk || [], states: page.sets.bs || [], health: page.sets.bh || [], bq: page.q || '', ...patch }) });
@@ -68,7 +77,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     const g = geo(win, m.date);
     if (!g) return '';
     return `<button type="button" class="cb-ms${m.done ? ' is-done' : ''}${m.state === 'proposed' ? ' is-proposed' : ''}" data-nav data-card="ms" data-row="${attr(r.id)}" data-id="${attr(m.id)}"
-      style="inset-inline-start:${(g.start + g.width / 2).toFixed(3)}%" aria-label="${attr(`◆ ${m.label || 'مَعلَم'} · ${dualDate(m.date)}`)}"><i aria-hidden="true"></i></button>`;
+      style="inset-inline-start:${(g.start + g.width / 2).toFixed(3)}%" aria-label="${attr(`◆ ${m.label || 'مَعلَم'} · ${dualDate(m.date)}`)}"><i aria-hidden="true"></i>${m.label ? `<span class="cb-ms-lbl" aria-hidden="true">${esc(m.label)}</span>` : ''}</button>`;
   };
   const grid = win.months.map(m => `<i class="cb-gl${m.month % 3 === 0 ? ' q0' : ''}" style="inset-inline-start:${m.start.toFixed(3)}%"></i>`).join('');
   const rowHtml = (r) => `
@@ -84,7 +93,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
         </div>
       </div>`;
   const laneHtml = (l) => {
-    const open = !folded.has(l.key);
+    const open = printing || !folded.has(l.key);
     return `<section class="cb-lane" data-lane="${attr(l.key)}">
       <h3 class="cb-lh"><button type="button" class="cb-lt" data-fold="${attr(l.key)}" aria-expanded="${open}">
         <span class="cb-chev" aria-hidden="true"></span>${esc(l.name)}<span class="cb-ln tnum">${l.rows.length}</span></button></h3>
@@ -107,8 +116,14 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     <section class="sx-hero rm-hero cb-hero">
       <div><h2 class="sx-h">🏛 لوحة المجلس · ${s.year}</h2>
         <p class="sx-sub">الخطة على مسارات المجلس الأربعة: مراحل كل عمل بلون نوعها، ومعالمه ◆، وخط اليوم. اضغط أي شريط لتفاصيله.</p></div>
-      <div class="sx-actions">${modeSwitch('board')}</div>
+      <div class="sx-actions">${modeSwitch('board')}
+        <button class="btn ghost sm" type="button" data-cb-print${view.shown ? '' : ' disabled'}>🖨 نسخة المجلس</button>
+        <button class="btn ghost sm" type="button" data-cb-csv${view.shown ? '' : ' disabled'}>⬇ CSV</button></div>
     </section>
+    <header class="cb-print-head" data-cb-stamp>
+      <h1>لوحة المجلس · ${s.year}</h1>
+      <dl>${stampOf(dualDate(today)).slice(1).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
+    </header>
     ${filterBarHtml(store, f, { fields: ['o', 'c', 'pf', 'b', 'e'], count: view.shown, total: board.total, search: false })}
     <div class="sx-bar cb-ctl">
       <div class="sx-tabs" role="group" aria-label="المقياس">
@@ -131,6 +146,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
         ${nowAt !== null ? `<i class="cb-now" style="--at:${nowAt.toFixed(3)}" aria-hidden="true"></i>` : ''}
       </div>
     </div>`}
+    <footer class="cb-print-foot"><span>مقترح = إطار متقطع · ◆ مَعلَم · الخط الذهبي = اليوم</span><span>منظومة · الإصدار ${esc(APP.version)}</span></footer>
     <div class="cb-card" id="cb-card" role="tooltip" hidden></div>`;
 
   /* ─── الفلترة ─── */
@@ -246,6 +262,21 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   window.addEventListener('hashchange', () => { cleanup?.(); cleanup = null; }, { once: true });
 
   /* ─── السحب بين الأرباع على الجوال ─── */
+  /* ─── نسخة المجلس: طباعة 16:9 وتصدير CSV ─── */
+  root.querySelector('[data-cb-csv]')?.addEventListener('click', () => {
+    const csv = boardCsv(view, { hijriOf: (d) => hijri(d), stamp: stampOf(dualDate(today)) });
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: boardCsvName(s.year, today) });
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+  root.querySelector('[data-cb-print]')?.addEventListener('click', () => {
+    if (printing) return printBoard(root);
+    /* ربع أو مسار مطويّ: تُرسم نسخة السنة كاملة للطباعة ثم تعود الصفحة كما كانت */
+    renderCouncilBoard(root, store, router, { ...params, __print: 1 });
+    printBoard(root, () => { const y = window.scrollY; renderCouncilBoard(root, store, router, params); window.scrollTo(0, y); root.querySelector('[data-cb-print]')?.focus(); });
+  });
+
   const wrap = root.querySelector('.cb-wrap');
   if (wrap && s.zoom === 'quarter') {
     let x0 = null, y0 = null;
@@ -258,6 +289,43 @@ export function renderCouncilBoard(root, store, router, params = {}) {
       if (q >= 1 && q <= 4) go({ zoom: 'quarter', q });
     }, { passive: true });
   }
+}
+
+/* الطباعة على صفحة 16:9: يُقاس المحتوى بمقاس الصفحة ثم يُصغَّر ليتسع؛ تحت 60% تنقسم الصفحات بالمسارات */
+/* 16:9 = 338.67×190.5mm (13.33×7.5in)، وتُطرح الهوامش في PRINT_PAGE */
+export const PAGE_CSS = '@page{size:338.67mm 190.5mm;margin:7mm}';
+
+function printBoard(root, after = null) {
+  const body = document.body;
+  body.classList.add('cb-printing');
+  root.classList.add('cb-print-root');
+  /* الارتفاع الكامل لما يُطبع (الجذر بحواشيه) لا مجموع الأجزاء، مع هامش أمان للتقريب */
+  const h = Math.ceil(root.getBoundingClientRect().height) + 32;
+  const { scale, multi } = printScale(h);
+  root.style.setProperty('--cb-ps', String(scale));
+  root.classList.toggle('cb-print-multi', multi);
+  const page = document.createElement('style');
+  page.id = 'cb-page-style';
+  page.textContent = PAGE_CSS;
+  document.head.appendChild(page);
+  let done = false;
+  let finish = () => {
+    if (done) return; done = true;
+    body.classList.remove('cb-printing'); root.classList.remove('cb-print-root', 'cb-print-multi'); root.style.removeProperty('--cb-ps'); page.remove();
+    window.removeEventListener('afterprint', onAfter);
+    after?.();
+  };
+  const onAfter = () => finish();
+  window.addEventListener('afterprint', onAfter);
+  /* لا إنهاء فوري: print() لا يحجب في بعض المتصفحات (iOS Safari وFirefox Android) فيُطبع العرض المستعاد.
+     ننتظر afterprint، أو خروج الوسيط من print، ومهلة احتياطية طويلة لمن لا يطلق أيهما */
+  const mq = window.matchMedia?.('print');
+  const onMq = (e) => { if (!e.matches) finish(); };
+  mq?.addEventListener?.('change', onMq);
+  const t = setTimeout(finish, 60000);
+  const _finish = finish;
+  finish = () => { clearTimeout(t); mq?.removeEventListener?.('change', onMq); _finish(); };
+  window.print();
 }
 
 /* مبدّل الوضع بين «الجانت» و«لوحة المجلس» (يُستعمل في الصفحتين) */
