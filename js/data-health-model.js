@@ -7,6 +7,7 @@ import { normalizeAr } from './tasks-match.js';
 import { count } from './ar.js';
 import { unlinkedWorks } from './ruya-model.js';   /* المرحلة 2 */
 
+import { classifyOrphans } from './readiness-model.js';
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const live = (r) => r && r.is_active !== false && !r.archived_at && !r.deleted_at;
 const nameOf = (r) => String(r?.name_ar || r?.name || '').trim();
@@ -61,15 +62,9 @@ export function dataHealth(store) {
   const latinNames = named.filter(x => isLatinName(x.name));
   const emptyCouncils = councils.filter(c => !pfCount.get(String(c.id)) && !arCount.get(String(c.id))).map(member);
 
-  /* العنصر اليتيم: أبوه (المفهوم) غير موجود، ولا محفظة فعلية له موجودة */
-  const conceptIds = new Set((f.concepts || []).map(c => String(c.id)));
-  const pfIds = new Set((f.portfolios || []).map(p => String(p.id)));
+  /* العنصر اليتيم (S5): بلا أب حي ولا محفظة حية مُسندة، مصنفاً بالسبب ومع إصلاح مقترح (readiness-model) */
   const items = ITEM_TABLES.flatMap(t => (f[t] || []).filter(live).map(i => ({ ...i, _t: t })));
-  const orphanItems = items.filter(i => {
-    const parentOk = i.parent_id && conceptIds.has(String(i.parent_id));
-    const pfOk = i.portfolio_override_id && pfIds.has(String(i.portfolio_override_id));
-    return !parentOk && !pfOk && !!(i.parent_id || i.portfolio_override_id);
-  }).map(i => ({ id: i.id, name: nameOf(i), table: i._t, parent_id: i.parent_id || null }));
+  const orphanItems = classifyOrphans(f);
   const itemsWithoutPlan = items.filter(i => i._t === 'projects' && !i.planner_project_id).length;
 
   /* المرحلة 2: «متعاقد بلا ربط» — null قبل ترحيل v6_72 */

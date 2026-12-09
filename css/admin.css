@@ -271,3 +271,30 @@ button.pc-c:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
 .imp-diff .imp-plus { display: block; color: var(--good); }
 .imp-diff .imp-minus { display: block; color: var(--danger); }
 .imp-preview .imp-sum { font-weight: 600; }
+
+/* ─── S5 · جاهزية التشغيل: تقرير مفتاح الصلاحيات والأعمال اليتيمة ─── */
+.pc-ready { display: flex; gap: 8px; align-items: flex-start; margin: 10px 0 6px; padding: 12px 14px; border: 1px solid var(--line-strong);
+  border-radius: var(--r-md); font-weight: 700; }
+.pc-ready.ok { border-color: var(--good); background: var(--good-bg); color: var(--good-ink); }
+.pc-ready.no { border-color: var(--warn-ink); background: var(--warn-bg); color: var(--warn-ink); }
+.pc-rnote { margin: 0 0 10px; font-size: var(--fs-sm); }
+.pc-rt { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+.pc-rt th, .pc-rt td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: top; }
+.pc-rt thead th { color: var(--ink-3); font-weight: 700; background: var(--softest); }
+.pc-rl { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.pc-rl li { display: flex; gap: 8px; align-items: center; justify-content: space-between; }
+.pc-rl .pc-lose span { color: var(--danger); }
+.pc-rl .pc-gain span { color: var(--good-ink); }
+.pc-gate { margin-top: 8px; }
+.dh-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.dh-chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); font-size: var(--fs-xs); }
+.dh-bulk { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 8px; }
+.dh-orphans li { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; padding: 4px 0; }
+.dh-reason { padding: 1px 8px; border-radius: var(--r-pill); background: var(--soft); font-size: var(--fs-xs); font-weight: 700; }
+.dh-sug { font-size: var(--fs-xs); }
+@media (max-width: 640px) {
+  .pc-rt thead { display: none; }
+  .pc-rt tr { display: grid; gap: 4px; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .pc-rt th, .pc-rt td { border: 0; padding: 2px 0; }
+}
+.pc-rscroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md, 10px); background: var(--paper); }
