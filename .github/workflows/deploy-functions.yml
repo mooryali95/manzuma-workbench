@@ -33,21 +33,21 @@ jobs:
         with:
           version: latest
       - name: نشر planner-sync (مزامنة المخطِّط)
-        run: supabase functions deploy planner-sync --no-verify-jwt --project-ref "$PROJECT_REF"
+        run: supabase functions deploy planner-sync --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: نشر brief-mailer (الموجز بالبريد)
-        run: supabase functions deploy brief-mailer --no-verify-jwt --project-ref "$PROJECT_REF"
+        run: supabase functions deploy brief-mailer --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: نشر plan-edit (تعديل الخطة من اللوحة)
-        run: supabase functions deploy plan-edit --no-verify-jwt --project-ref "$PROJECT_REF"
+        run: supabase functions deploy plan-edit --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: نشر planner-sso (الدخول الموحّد إلى المخطِّط)
-        run: supabase functions deploy planner-sso --no-verify-jwt --project-ref "$PROJECT_REF"
+        run: supabase functions deploy planner-sso --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: نشر invite (دعوة الأعضاء من الخادم، v6.62)
-        run: supabase functions deploy invite --no-verify-jwt --project-ref "$PROJECT_REF"
+        run: supabase functions deploy invite --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: نشر push-send (إشعارات الدفع، v6.68)
-        run: supabase functions deploy push-send --no-verify-jwt --project-ref "$PROJECT_REF"
+        run: supabase functions deploy push-send --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: نشر ruya-sync (الأرقام المالية من «رؤية»، المرحلة 2)
-        run: supabase functions deploy ruya-sync --no-verify-jwt --project-ref "$PROJECT_REF"
+        run: supabase functions deploy ruya-sync --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: نشر mi-proxy (اجتماعات MI؛ يتحقق من المالك بنفسه)
-        run: supabase functions deploy mi-proxy --no-verify-jwt --project-ref "$PROJECT_REF"
+        run: supabase functions deploy mi-proxy --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: التحقق من أن الدوال تعمل
         run: |
           for f in planner-sync brief-mailer plan-edit planner-sso invite push-send ruya-sync mi-proxy; do
