@@ -61,6 +61,7 @@
     "v6_90_snap_legacy_import.sql": "24553269479c99a15788a58a1dc0ee28c9da83ae38b0beb4c3206381a35b90e5",
     "v6_91_snap_health_seal.sql": "af33f49c2aefdc4e7cf8957f44539a54453531cd31f8d08c166daf9e78a6bd63",
     "v6_93_phase_kind.sql": "177209ae277b8c9705b8ab36cc1cbc27073feb83f6f98998dc14c930a182f287",
-    "v6_94_plan_import.sql": "c7884ef2e1c41f4c927b11a0414d98a5f31068626d9bb786252bb66d184f20bf"
+    "v6_94_plan_import.sql": "c7884ef2e1c41f4c927b11a0414d98a5f31068626d9bb786252bb66d184f20bf",
+    "v6_95_milestone_gate.sql": "827a57ad17d8b53fcfb30e0cd97767c8a30cbba1ad884dc6875bab0e0d1d2f1a"
   }
 }
