@@ -40,6 +40,7 @@ const ASSETS = [
   '/css/tasks.css',
   '/css/tokens.css',
   '/css/views.css',
+  '/css/workshops.css',
   '/js/access-model.js',
   '/js/admin-model.js',
   '/js/admin-tabs-model.js',
@@ -230,7 +231,10 @@ const ASSETS = [
   '/js/views/tree.js',
   '/js/views/variance.js',
   '/js/views/workbench-pool.js',
-  '/js/views/workbench.js'
+  '/js/views/workbench.js',
+  '/js/views/workshops.js',
+  '/js/workshop-actions.js',
+  '/js/workshop-model.js'
 ];
 
 self.addEventListener('install', (e) => {

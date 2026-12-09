@@ -153,7 +153,8 @@ function workbenchSummary(store, params) {
     <span>${esc(count((s.formations || []).length, 'formation'))}</span> ·
     <span>${esc(count((s.formation_members || []).length, 'member'))}</span> ·
     <span>${esc(count((s.formation_entities || []).length, 'entity'))}</span>
-    <a class="btn sm" href="#workbench${scope ? '?' + attr(scope) : ''}">🛠 افتح الورشة ←</a></div>`;
+    <a class="btn sm" href="#workbench${scope ? '?' + attr(scope) : ''}">🛠 افتح الورشة ←</a>
+    <a class="btn sm" href="#workshops" data-adm="workshops">🧩 ورش العمل ←</a></div>`;
 }
 
 /* القائمة: صفوف بنوعها، ومجموعات قابلة للترتيب حين لا بحث ولا تصفية بالحالة */

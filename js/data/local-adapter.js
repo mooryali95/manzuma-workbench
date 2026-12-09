@@ -178,7 +178,8 @@ export class LocalAdapter extends DataAdapter {
       writeStore(s);
     }
     s.tasks ??= [];     /* v6.10 */
-    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true, library: true };   /* v6.22: المحلي يقبل أي عمود */
+    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true };
+    s.workshops ??= [];   /* v6.22: المحلي يقبل أي عمود */
     s.settings ??= {};
     s.brands ??= [];
     if (!s.orgs || !s.council_kinds || !s.portfolio_kinds) {   /* v6.71: مرآة الترحيل (مرة واحدة) */
@@ -942,6 +943,9 @@ export class LocalAdapter extends DataAdapter {
     return out;
   }
 
+  /* W1: ملفات الورش في الذاكرة (الوضع المحلي للفحص) */
+  async workshopUpload(path, file) { (this._wsFiles ||= new Map()).set(path, URL.createObjectURL(file)); return path; }
+  async workshopFileUrl(path) { return this._wsFiles?.get(path) || null; }
   async recordDecision(tb, itemId, d) {
     const s = readStore();
     const item = (s[tb] || []).find(r => String(r.id) === String(itemId));

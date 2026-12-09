@@ -131,6 +131,7 @@ export function renderMiInbox(panel, store, router, params = {}, scope = {}) {
     if (act === 'listen') return listen(store, r, b);
     if (act === 'decide') return decide(store, r, Number(b.dataset.i), again);
     if (act === 'tasks') return approveTasks(store, r, panel, again);
+    if (act === 'workshop') return import('../views/workshops.js').then(m => m.createFromMi(store, router, r)).catch(e => toastError(e?.message || String(e)));
   }));
   panel.querySelectorAll('details[data-mi="reader"]').forEach(d => d.addEventListener('toggle', async () => {
     if (!d.open || d.dataset.loaded) return;
@@ -174,6 +175,7 @@ function cardHtml(r, full, online) {
       ${(r.state || 'new') === 'new' ? `<button type="button" class="btn sm primary" data-mi-act="import" data-id="${attr(r.id)}" ${off}>استورد…</button>
         <button type="button" class="btn sm" data-mi-act="ignore" data-id="${attr(r.id)}" ${off}>تجاهل</button>` : ''}
       ${r.state === 'ignored' ? `<button type="button" class="btn sm" data-mi-act="restore" data-id="${attr(r.id)}" ${off}>أرجِع إلى الوارد</button>` : ''}
+      ${r.state === 'imported' && full.features?.workshops ? `<button type="button" class="btn sm" data-mi-act="workshop" data-id="${attr(r.id)}">🧩 افتح كورشة</button>` : ''}
       ${r.state === 'imported' ? `<button type="button" class="btn sm ghost" data-mi-act="unimport" data-id="${attr(r.id)}" ${off}>أرجِع إلى الوارد</button>` : ''}
     </div>
   </article>`;
