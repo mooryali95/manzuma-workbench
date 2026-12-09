@@ -11,9 +11,10 @@ export const LIB_KINDS = {
   product:    { label: 'المنتجات', icon: '📦' },
   initiative: { label: 'المبادرات', icon: '🚀' },
   project:    { label: 'المشاريع', icon: '🏗' },
-  meeting:    { label: 'الاجتماعات', icon: '🎙' }   /* MI: المستورد فقط، للقراءة */
+  meeting:    { label: 'الاجتماعات', icon: '🎙' },  /* MI: المستورد فقط، للقراءة */
+  workshop:   { label: 'ورش العمل', icon: '🧩' }     /* W1: المنتهية فقط، للقراءة */
 };
-export const LIB_ORDER = ['concept', 'product', 'initiative', 'project', 'meeting'];
+export const LIB_ORDER = ['concept', 'product', 'initiative', 'project', 'meeting', 'workshop'];
 export const NO_ORG = '__none';
 
 const S = (v) => String(v ?? '');

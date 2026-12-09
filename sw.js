@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.114.0';
+const VERSION = '6.115.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -40,6 +40,7 @@ const ASSETS = [
   '/css/tasks.css',
   '/css/tokens.css',
   '/css/views.css',
+  '/css/workshops.css',
   '/js/access-model.js',
   '/js/admin-model.js',
   '/js/admin-tabs-model.js',
@@ -230,7 +231,10 @@ const ASSETS = [
   '/js/views/tree.js',
   '/js/views/variance.js',
   '/js/views/workbench-pool.js',
-  '/js/views/workbench.js'
+  '/js/views/workbench.js',
+  '/js/views/workshops.js',
+  '/js/workshop-actions.js',
+  '/js/workshop-model.js'
 ];
 
 self.addEventListener('install', (e) => {

@@ -12,6 +12,7 @@
  *   #portfolio?pf=ID&focus=ID     → Portfolio detail
  *   #project?id=ID                → Project detail (with Gantt)
  *   #workbench[?concept=ID]       → Formations workbench
+ *   #workshops · #workshop?id=    → ورش العمل (W1)
  *   #orbit[?c=ID[&pf=ID]]         → المدار
  *   #meeting[?c=ID[&pf=ID]]       → المدار مع فتح وضع الاجتماع (v6.8.3)
  */
@@ -194,7 +195,7 @@ class Router {
 
     /* v4.8: حارس الصفحات المسموحة */
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios', risks:'portfolios', snapshots:'portfolios', snapshot:'portfolios', compare:'portfolios',
-                       workbench:'workbench' };
+                       workbench:'workbench', workshops:'workbench', workshop:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
     const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map'].includes(view);
     /* v6.65: «الإدارة» للكاتب والمالك والمقترح، وللمشاهد الذي يرى الهيكل (تبويبات للقراءة)؛
@@ -294,6 +295,10 @@ class Router {
         break;
       case 'roadmap':   /* v6.38: جانت المحفظة الشامل */
         renderLazy('roadmap', () => import('./views/roadmap.js'), 'renderRoadmap', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        break;
+      case 'workshops':
+      case 'workshop':
+        renderLazy('workshops', () => import('./views/workshops.js'), 'renderWorkshops', [this.appRoot, store, this, view === 'workshop' ? { ...params, id: params.id || '__none' } : params], { token: viewToken, onError: lazyFail });
         break;
       case 'workbench':
         renderWorkbench(this.appRoot, store, this, params);
@@ -1125,7 +1130,7 @@ async function boot() {
   if (auth && !auth.isOwner && auth.allowedViews) {
     const current = (location.hash.slice(1) || startRoute()).split('?')[0];
     const KEY = { tree:'tree', board:'portfolios', portfolios:'portfolios', portfolio:'portfolios',
-                  project:'portfolios', workbench:'workbench' };
+                  project:'portfolios', workbench:'workbench', workshops:'workbench', workshop:'workbench' };
     if (KEY[current] && !auth.canSee(KEY[current])) {
       location.hash = auth.firstAllowedView();
     }

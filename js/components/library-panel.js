@@ -13,6 +13,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { ownStatus } from '../lifecycle-model.js';
 import { importFromLibrary, undoLibraryImport } from '../fresh-actions.js';
 import { meetingEntries } from '../mi-model.js';
+import { workshopEntries } from '../workshop-model.js';
 import { miCached } from '../mi-actions.js';
 import { libraryEntries, filterLibrary, groupLibrary, libCounts, importPlan, importSummary, LIB_KINDS, LIB_ORDER } from '../library-model.js';
 
@@ -38,7 +39,7 @@ export function readerHtml(text) {
 export function renderLibrary(panel, store, router, params = {}, scope = {}) {
   const f = libParams(params);
   const isOwner = !store.auth || !!store.auth.isOwner;
-  const all = [...libraryEntries(store.full || {}), ...(isOwner ? meetingEntries({ ...(store.full || {}), mi_meetings: miCached() }) : [])];
+  const all = [...libraryEntries(store.full || {}), ...workshopEntries(store.full || {}), ...(isOwner ? meetingEntries({ ...(store.full || {}), mi_meetings: miCached() }) : [])];
   const rows = filterLibrary(all, f);
   const groups = groupLibrary(rows);
   const kc = libCounts(all);
@@ -72,11 +73,12 @@ export function renderLibrary(panel, store, router, params = {}, scope = {}) {
           <div class="lib-grid">${k.rows.map(e => `<article class="lib-card" data-lib-card="${attr(e.key)}">
             <header class="lib-card-h">${canImport && !e.readOnly ? `<input type="checkbox" data-lib="pick" value="${attr(e.key)}" aria-label="حدّد ${attr(e.name)}">` : ''}
               <h5>${esc(e.name)}</h5></header>
-            <p class="lib-meta muted">${esc([e.councilName, e.portfolioName].filter(Boolean).join(' · '))}${e.date ? ` · ${e.kind === 'meeting' ? 'عُقد' : 'أُرشف'} ${esc(dualDate(e.date))}` : ''}</p>
+            <p class="lib-meta muted">${esc([e.councilName, e.portfolioName].filter(Boolean).join(' · '))}${e.date ? ` · ${e.kind === 'meeting' || e.kind === 'workshop' ? 'عُقد' : 'أُرشف'} ${esc(dualDate(e.date))}` : ''}</p>
             ${e.excerpt ? `<p class="lib-ex">${esc(e.excerpt)}</p>` : ''}
             ${countsLine(e) ? `<p class="lib-counts tnum">${esc(countsLine(e))}</p>` : ''}
             <details class="lib-reader"><summary>اقرأ</summary><div class="lib-doc" data-lib="doc">${readerHtml(e.text)}
               ${e.children.length ? `<h6>الأعمال</h6><ul>${e.children.map(c => `<li>${LIB_KINDS[c.kind]?.icon || ''} ${esc(c.name)}</li>`).join('')}</ul>` : ''}</div></details>
+            ${e.href ? `<a class="btn sm" href="${attr(e.href)}" data-lib="open">افتح الورشة ←</a>` : ''}
             ${canImport && !e.readOnly ? `<button type="button" class="btn sm" data-lib="import" data-key="${attr(e.key)}">استورد…</button>` : ''}
           </article>`).join('')}</div></div>`).join('')}
       </section>`).join('')}`;

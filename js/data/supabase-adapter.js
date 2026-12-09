@@ -35,6 +35,7 @@ const SUPABASE_ESM = 'https://esm.sh/@supabase/supabase-js@2.117.2';
 
 /* In-app table → DB table (1:1 tables) */
 const TBL = {
+  workshops:          'wb_workshops',   /* W1 (v6_98) */
   portfolios:         'wb_portfolios',
   individuals:        'wb_individuals',
   entities:           'wb_entities',
@@ -153,6 +154,8 @@ export class SupabaseAdapter extends DataAdapter {
     const flatP = c.from('wb_concepts').select('is_default_line').limit(1);   /* v6.56: ترحيل التسطيح */
     const lifeP = c.from('wb_councils').select('status, deleted_at').limit(1);   /* v6.64: دورة الحياة */
     const libP = c.from('wb_items').select('imported_from').limit(1);   /* H0 (v6_96): أصل المستورد من الأرشيف */
+    const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
+    const wsItemP = c.from('wb_items').select('workshop_id').limit(1);   /* W1: أصل العمل المولود في ورشة */
     /* v6.70: المالية والمخاطر — المبالغ بـ RLS (صفر صفوف لمن لا يملك «المالية») والنسب للجميع */
     const risksP = fetchAll(() => c.from('wb_risks').select('*').is('deleted_at', null), P('risks'));
     const finP = fetchAll(() => c.from('wb_item_finance').select('*'), P('finance', 'item_id'));
@@ -209,7 +212,9 @@ export class SupabaseAdapter extends DataAdapter {
     const features = { owners: !(await ownersP).error, taskPriority: this.hasTasks && !(await prioP).error,
       clients: !(await clientsP).error, brandPlans: !(await brandPlansP).error,
       conceptArchive: !(await archiveP).error, taskStart: this.hasTasks && !(await startP).error, trash: !(await trashP).error,
-      flatPortfolio: !(await flatP).error, lifecycle: !(await lifeP).error, library: !(await libP).error };   /* v6.56، v6.64، v6_96 */
+      flatPortfolio: !(await flatP).error, lifecycle: !(await lifeP).error, library: !(await libP).error };
+    const wsR = await wsP;
+    features.workshops = !wsR.error; features.workshopOrigin = !(await wsItemP).error;   /* W1 */   /* v6.56، v6.64، v6_96 */
     /* v6.48: المفاهيم والعناصر المحذوفة (is_active=false) تُحمَّل للمحذوفات ما دام deleted_at مختوماً */
     if (features.trash) {
       const [tc, ti] = await Promise.all([
@@ -269,6 +274,7 @@ export class SupabaseAdapter extends DataAdapter {
       projects:           by('مشروع'),
       project_phases:     phases.data || [],
       audit_log:          auditLog.data || [],
+      workshops:          wsR.error ? [] : (wsR.data || []),
       councils:           this.hasCouncils ? (councils.data || []) : undefined,
       orbit_stages:       this.hasStages ? (stages.data || []) : undefined,
       decisions:          this.hasDecisions ? (decisions.data || []) : undefined,
@@ -346,6 +352,17 @@ export class SupabaseAdapter extends DataAdapter {
     }
     if (data && data.ok === false) throw new Error(data.error || 'تعذّر الاتصال بـMI');
     return data;
+  }
+  /* W1: ملفات الورش في حاوية «workshops» الخاصة (v6_98) */
+  async workshopUpload(path, file) {
+    const { error } = await this.client.storage.from('workshops').upload(path, file, { upsert: false, contentType: file.type || undefined });
+    if (error) throw new Error(/bucket|not found/i.test(error.message) ? 'حاوية ملفات الورش غير موجودة بعد (ترحيل v6_98)' : error.message);
+    return path;
+  }
+  async workshopFileUrl(path) {
+    const { data, error } = await this.client.storage.from('workshops').createSignedUrl(path, 3600);
+    if (error) throw error;
+    return data?.signedUrl || null;
   }
   async fetchFinance(itemId) {
     const { data, error } = await this.client.from('wb_item_finance').select('*').eq('item_id', String(itemId)).maybeSingle();
