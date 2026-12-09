@@ -2,7 +2,7 @@
 // ═══════════════════════════════════════════════════════════════
 // mi-proxy · وسيط اجتماعات MI للوحة (المالك وحده)
 //   POST { op: 'sync'|'detail'|'import'|'state'|'audio'|'entities'|'check', ... }
-// النشر:   supabase functions deploy mi-proxy
+// النشر:   supabase functions deploy mi-proxy --no-verify-jwt   (تلقائياً من deploy-functions.yml؛ الدالة تتحقق من المالك بنفسها)
 // الأسرار: MI_SITE_KEY (إلزامي)، MI_BASE_URL (اختياري). لا يصلان إلى المتصفح.
 // الخطوات: docs/MI_MEETINGS.md
 // ═══════════════════════════════════════════════════════════════
