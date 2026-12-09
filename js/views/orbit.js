@@ -19,6 +19,8 @@ import { openInPlanner, createPlanFor, pendingPlanFor } from '../components/plan
 import { followUp, historyOf, dueAr, minutesText, clearsPendingDecision } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, actionRowHtml, bindDoneToggles } from '../components/decisions-ui.js';
 import { openMeeting } from '../components/meeting-mode.js';
+import { miCached } from '../mi-actions.js';
+import { latestForCouncil } from '../mi-model.js';
 import { openBrief } from '../components/brief.js';
 import { orbitPredicate, getFilter, syncFilter, saveFilter, pageFilterParams, activeCount as fpActive } from '../filter-model.js';
 import { dualDate } from '../dates.js';
@@ -152,8 +154,11 @@ export function renderOrbit(root, store, router, params = {}) {
     const ids = new Set(m.items.map(i => String(i.id)));
     const nameOf = (id) => m.items.find(i => String(i.id) === String(id))?.name || '';
     const STATE = { overdue: 'متأخر', soon: 'قريب', open: 'مفتوح' };
+    const mi = isOwner && level.councilId ? latestForCouncil(miCached(), level.councilId) : null;
     openMeeting(m, {
       title, isOwner,
+      miSummary: mi ? { title: mi.title, when: mi.started_at ? dualDate(mi.started_at) : '', summary: String(mi.summary || mi.summary_preview || '').slice(0, 1200),
+        decisions: (mi.decisions || []).slice(0, 8), actions: (mi.actions || []).slice(0, 8) } : null,
       onOpenItem: (it) => openCard(it, store, router, () => renderOrbit(root, store, router, routeParams(level))),
       followUp: store.decisionsEnabled ? () => followUp(store.decisions, ids).open
         .map(a => ({ ...a, itemName: nameOf(a.item_id), stateLabel: a.action_due ? dueAr(a) : STATE[a.state] })) : null,

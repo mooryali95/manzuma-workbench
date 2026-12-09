@@ -879,6 +879,69 @@ export class LocalAdapter extends DataAdapter {
   }
 
   /* v6.7: اتخاذ القرار — يحفظه في السجل ويمسح السؤال من المبادرة */
+  /* اجتماعات MI: مرآة دالة mi-proxy على تغذية مزيّفة (s.mi_feed = تفاصيل كاملة، s.mi_acks = سجل الإقرار) */
+  async miRows() {
+    const s = readStore();
+    return (s.mi_meetings || []).filter(r => !r.deleted_at).map(r => ({ ...r }))
+      .sort((a, b) => String(b.started_at || '').localeCompare(String(a.started_at || '')));
+  }
+  async miPatch(id, patch) {
+    const s = readStore();
+    const r = (s.mi_meetings || []).find(x => String(x.id) === String(id));
+    if (!r) throw new Error('الاجتماع غير موجود');
+    Object.assign(r, patch, { updated_at: new Date().toISOString() });
+    writeStore(s);
+    return { ...r };
+  }
+  async miCall(op, body = {}) {
+    const s = readStore();
+    if (localStorage.getItem('manzuma_mi_down') === '1') throw new Error('تعذّر الوصول إلى MI');
+    const feed = s.mi_feed || [];
+    const rows = (s.mi_meetings ||= []);
+    const now = new Date().toISOString();
+    const LIGHT = ['title', 'started_at', 'duration_min', 'provider', 'source', 'has_summary', 'tag', 'suggested_entity', 'summary_preview'];
+    const light = (d) => Object.fromEntries(LIGHT.filter(k => d[k] !== undefined).map(k => [k, d[k]]));
+    const find = (id) => feed.find(d => String(d.id) === String(id));
+    const ack = (id, state, entity) => { (s.mi_acks ||= []).push({ id: String(id), state, ...(entity ? { entity } : {}), at: now }); };
+    let out;
+    if (op === 'check') out = { ok: true, hasKey: true };
+    else if (op === 'sync') {
+      let added = 0;
+      for (const d of feed) {
+        const cur = rows.find(r => String(r.id) === String(d.id));
+        if (!cur) { rows.push({ id: String(d.id), ...light(d), title: String(d.title || ''), has_summary: !!d.has_summary, state: 'new',
+          decisions: [], actions: [], participants: [], applied: {}, created_at: now, updated_at: now }); added++; }
+        else if (cur.state === 'new') Object.assign(cur, light(d));
+      }
+      out = { ok: true, added };
+    } else {
+      const d = find(body.id);
+      if (!d && op !== 'entities') throw new Error('الاجتماع غير موجود في MI');
+      if (op === 'entities') { s.mi_entities = body.list || []; out = { ok: true }; }
+      else if (op === 'detail') out = { ok: true, detail: { ...d } };
+      else if (op === 'audio') out = { ok: true, url: d.audio_url || null };
+      else if (op === 'import') {
+        if (!body.entity_key) throw new Error('اختر الجهة');
+        let r = rows.find(x => String(x.id) === String(d.id));
+        if (!r) { r = { id: String(d.id), created_at: now }; rows.push(r); }
+        Object.assign(r, light(d), { title: String(d.title || ''), summary: d.summary || '', transcript: d.transcript || '',
+          decisions: (d.decisions || []).map(x => ({ text: x.text })), actions: (d.actions || []).map(x => ({ text: x.text, owner: x.owner || null, due: x.due || null })),
+          participants: d.participants || [], state: 'imported', entity_key: body.entity_key, council_id: body.council_id || null,
+          portfolio_id: body.portfolio_id || null, item_id: body.item_id || null, imported_at: now, ignored_at: null, applied: r.applied || {}, updated_at: now });
+        ack(d.id, 'imported', body.entity_key); out = { ok: true, row: { ...r }, acked: true };
+      } else if (op === 'state') {
+        const r = rows.find(x => String(x.id) === String(d.id));
+        if (!r) throw new Error('الاجتماع غير موجود');
+        if (body.state === 'ignored' && r.state !== 'new') throw new Error('يُتجاهَل الجديد فقط؛ أرجِع المستورد أولاً');
+        if (body.state === 'ignored') Object.assign(r, { state: 'ignored', ignored_at: now, updated_at: now });
+        else Object.assign(r, { state: 'new', ignored_at: null, imported_at: null, entity_key: null, council_id: null, portfolio_id: null, item_id: null, updated_at: now });
+        ack(d.id, body.state); out = { ok: true, row: { ...r }, acked: true };
+      } else throw new Error('عملية غير معروفة');
+    }
+    writeStore(s);
+    return out;
+  }
+
   async recordDecision(tb, itemId, d) {
     const s = readStore();
     const item = (s[tb] || []).find(r => String(r.id) === String(itemId));

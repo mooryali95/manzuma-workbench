@@ -72,7 +72,7 @@ export function renderAdmin(root, store, router, params = {}, authOverride) {
   const body = root.querySelector('.adm-body');
   const ctx = { root, body, store, router, params, auth, role, writable, councilId, status, full, rerender, tab };
   if (LIST_TABS.has(tab)) listTab(ctx);
-  else if (tab === 'archive') renderArchivePanel(body, store, router, { ...params, sub: params.sub || 'archived' });
+  else if (tab === 'archive') renderArchivePanel(body, store, router, { ...params, sub: params.sub || 'archived' }, auth);
   else if (tab === 'data') dataTab(ctx);
   else if (tab === 'governance') governanceTab(ctx);
   else if (tab === 'ruya') import('../ruya-link.js').then(m => m.renderRuyaLinkTab(body, store));

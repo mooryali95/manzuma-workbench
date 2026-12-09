@@ -139,6 +139,7 @@ export async function wipeSwData() {
 
 /* النسخة دون اتصال + مخزن بيانات عامل الخدمة (الخروج، وتغيّر canFinance) */
 export async function wipeDeviceData() {
+  try { localStorage.removeItem('manzuma_mi_cache_v1'); } catch { /* محجوب */ }   /* اجتماعات MI: نصوص للمالك وحده */
   await clearSnapshot();
   await wipeSwData();
 }

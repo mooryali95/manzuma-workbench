@@ -14,13 +14,14 @@ import { softFail } from '../soft-fail.js';
 
 const stageLabel = (k) => ORBIT.stages.find(s => s.key === k)?.label || k;
 
-export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }) {
+export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes, miSummary }) {
   /* v6.8.3: التكليفات المفتوحة أول الاجتماع، والمحضر آخره (حين يتوفر سجل القرارات) */
   const slides = [
     { kind: 'cover' },
     ...(followUp && followUp().length ? [{ kind: 'follow' }] : []),
     ...meetingSlides(m).map(s => ({ kind: 'sector', s })),
     { kind: 'decisions' },
+    ...(miSummary ? [{ kind: 'mi' }] : []),   /* MI: آخر اجتماع مستورد للمجلس، قبل المحضر */
     ...(minutes ? [{ kind: 'minutes' }] : [])
   ];
   let i = 0;
@@ -76,6 +77,15 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes }
             <span class="mt-row-name">${escapeText(a.action)}</span>
             <span class="mt-row-meta">${escapeText(a.itemName || '')}${a.action_owner ? ` · ${escapeText(a.action_owner)}` : ''} · <b class="${a.state === 'overdue' ? 'late' : ''}">${escapeText(a.stateLabel)}</b></span>
           </button>`).join('')}</div></div>`;
+    }
+    if (sl.kind === 'mi') {
+      const r = miSummary;
+      const li = (xs) => `<ul class="mt-mi-list">${xs.map(x => `<li>${escapeText(x.text)}</li>`).join('')}</ul>`;
+      return `<div class="mt-sector" data-mt="mi">
+        <header><h2>📥 ملخص اجتماع MI</h2><span class="mt-sub">${escapeText(r.title || '')}${r.when ? ` · ${escapeText(r.when)}` : ''}</span></header>
+        ${r.summary ? `<p class="mt-mi-sum">${escapeText(r.summary)}</p>` : '<p class="mt-empty">لا ملخص لهذا الاجتماع.</p>'}
+        ${(r.decisions || []).length ? `<h3>قرارات مقترحة</h3>${li(r.decisions)}` : ''}
+        ${(r.actions || []).length ? `<h3>تكليفات مقترحة</h3>${li(r.actions)}` : ''}</div>`;
     }
     if (sl.kind === 'minutes') {
       const mn = minutes();
