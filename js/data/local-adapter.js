@@ -4,6 +4,7 @@
  * Used as a fallback when Supabase is unavailable or for offline mode.
  */
 
+import { gateSnapName, gateSnapRef } from '../gates-model.js';
 import { DataAdapter } from './adapter.js';
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
@@ -813,8 +814,9 @@ export class LocalAdapter extends DataAdapter {
     writeStore(s);
     const out = rows[idx];
     if (restoring) await this._autoSnap('project', id, 'بعد الاستعادة: ' + String(out.name ?? id).slice(0, 120), { event: 'restore', item_id: String(id) });
-    if (gate) await this._autoSnap('project', out.item_id, `بوابة مرحلة: ${String(out.name ?? '').slice(0, 80)} (${before.status ?? '—'} ← ${out.status ?? '—'})`,
-      { event: 'phase_gate', phase_id: String(id), from: before.status ?? null, to: out.status ?? null });
+    /* S6: مرآة v6_95 — المعلم «بوابة معلم» بتاريخيه، والمرحلة «بوابة مرحلة» (الاسم من name_ar، إصلاح v6_92) */
+    if (gate) await this._autoSnap('project', out.item_id, gateSnapName(out, before.status, out.status),
+      gateSnapRef(out, before.status, out.status, riyadhToday()));
     return out;
   }
   /* لقطة تلقائية محلياً: فورية (لا طابور)؛ الفشل لا يمنع الفعل ويُسجَّل في snap_queue كما في الخادم */

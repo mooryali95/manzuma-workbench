@@ -14,7 +14,7 @@ export const TOL_LEVELS = ['org', 'council', 'portfolio', 'project'];
 export const TOL_LEVEL_LABEL = { org: 'الكيان', council: 'المجلس', portfolio: 'المحفظة', project: 'العمل' };
 export const DEFAULT_TOL = Object.freeze({ green: 0.95, red: 0.85, slip_pct: 10, slip_days: 30 });
 export const TONE_LABEL = { green: 'ضمن الخطة', amber: 'تنبيه', red: 'تجاوز' };
-export const EXC_LABEL = { spi: 'SPI مالي', cpi: 'CPI', spit: 'SPI(t) تقديري', slip: 'انزياح الموعد' };
+export const EXC_LABEL = { spi: 'SPI مالي', cpi: 'CPI', spit: 'SPI(t) تقديري', slip: 'انزياح الموعد', ms: 'معلم' };
 
 const DAY = 86_400_000;
 const num = (v) => (v === '' || v == null || !Number.isFinite(Number(v)) ? null : Number(v));
@@ -167,7 +167,7 @@ export function finRollup(rows = []) {
  *  fin: صفوف finVariance؛ spit: Map item → earnedSchedule؛ slips: صفوف scheduleVariance (الأعمال فقط تُعتمد).
  *  الاستثناء = سبب أحمر واحد على الأقل؛ الكهرماني تنبيه يظهر في الجدول لا في القائمة. مرتّبة بعدد الأسباب الحمراء.
  */
-export function exceptions({ fin = [], spit = new Map(), slips = [], tol = DEFAULT_TOL, names = new Map() } = {}) {
+export function exceptions({ fin = [], spit = new Map(), slips = [], tol = DEFAULT_TOL, names = new Map(), ms = [] } = {}) {
   const by = new Map();
   const add = (id, kind, value, tone) => {
     if (tone !== 'red') return;
@@ -182,6 +182,8 @@ export function exceptions({ fin = [], spit = new Map(), slips = [], tol = DEFAU
     const dur = s.base?.start && s.base?.end ? Math.round((t(s.base.end) - t(s.base.start)) / DAY) : null;
     add(S(s.row_id), 'slip', s.finish_var, slipTone(s.finish_var, dur, tol));
   }
+  /* S6: المعالم الحمراء (انزياح فوق slip_days أو متأخر) — القيمة نص «الاسم: الانزياح» من gates-model */
+  for (const m of ms) add(S(m.item_id), 'ms', m.text ?? m.name, m.tone);
   return [...by.values()].map(e => ({ ...e, worst: 'red' }))
     .sort((a, b) => b.reasons.length - a.reasons.length || String(a.name).localeCompare(String(b.name), 'ar'));
 }

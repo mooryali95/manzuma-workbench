@@ -21,6 +21,7 @@ import { boardCsv, boardCsvName, scopeStamp, printScale } from '../board-export-
 import { APP } from '../../config.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { prefs } from '../prefs.js';
+import { milestoneVariance, slipText, approvalPlan, approvalSummary, approvalOps, approvalUndo, approvalSnapName, APPROVE_SCOPE_ALL } from '../gates-model.js';
 
 const FOLD_KEY = 'mw-cboard-folded';
 const readFold = () => new Set(prefs.getJSON(FOLD_KEY, [], (v) => Array.isArray(v) ? v : undefined) || []);
@@ -50,6 +51,13 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   const kc = kindCounts(board);
   const folded = readFold();
   const nowAt = todayAt(win, today);
+  /* S6: المعلم مقابل خط أساس المجلس الساري (store.cmp)، و«متأخر» بلا خط أيضاً */
+  const cmpRows = store.cmp && store.cmp.councilId === store.councilId ? (store.cmp.rows || []) : [];
+  const msInfo = new Map(milestoneVariance(cmpRows, store.full?.project_phases || [], { today }).map(m => [m.phase_id, m]));
+  const isOwner = store.auth ? !!store.auth.isOwner : true;   /* baseline.approve للمالك؛ الخادم يحسم */
+  /* الاعتماد: ما تُظهره اللوحة بفلاترها، وفي المجلس الحالي وحده (خط الأساس لمجلس واحد) */
+  const approveIds = approvableIds(store, view);
+  const proposedCount = approvalPlan(store.full || {}, { itemIds: approveIds, year: s.year });
 
   const nm = (ids, rows, key = 'name_ar') => ids.map(id => { const x = (rows || []).find(r => String(r.id) === String(id)); return x?.[key] || x?.name || x?.name_ar || id; });
   const stampOf = (on = '') => scopeStamp({ year: s.year, zoom: s.zoom, q: s.q, lanes: s.lanes, kinds: s.kinds, states: s.states, health: s.health, search: s.bq,
@@ -76,8 +84,10 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   const msBtn = (r, m) => {
     const g = geo(win, m.date);
     if (!g) return '';
-    return `<button type="button" class="cb-ms${m.done ? ' is-done' : ''}${m.state === 'proposed' ? ' is-proposed' : ''}" data-nav data-card="ms" data-row="${attr(r.id)}" data-id="${attr(m.id)}"
-      style="inset-inline-start:${(g.start + g.width / 2).toFixed(3)}%" aria-label="${attr(`◆ ${m.label || 'مَعلَم'} · ${dualDate(m.date)}`)}"><i aria-hidden="true"></i>${m.label ? `<span class="cb-ms-lbl" aria-hidden="true">${esc(m.label)}</span>` : ''}</button>`;
+    const mi = msInfo.get(m.id);
+    const st = slipText(mi);
+    return `<button type="button" class="cb-ms${m.done ? ' is-done' : ''}${m.state === 'proposed' ? ' is-proposed' : ''}${mi?.late ? ' is-late' : ''}${mi?.slip > 0 ? ' is-slip' : ''}" data-nav data-card="ms" data-row="${attr(r.id)}" data-id="${attr(m.id)}"
+      style="inset-inline-start:${(g.start + g.width / 2).toFixed(3)}%" aria-label="${attr(`◆ ${m.label || 'مَعلَم'} · ${dualDate(m.date)}${st ? ' · ' + st : ''}`)}"><i aria-hidden="true"></i>${m.label ? `<span class="cb-ms-lbl" aria-hidden="true">${esc(m.label)}</span>` : ''}</button>`;
   };
   const grid = win.months.map(m => `<i class="cb-gl${m.month % 3 === 0 ? ' q0' : ''}" style="inset-inline-start:${m.start.toFixed(3)}%"></i>`).join('');
   const rowHtml = (r) => `
@@ -118,7 +128,8 @@ export function renderCouncilBoard(root, store, router, params = {}) {
         <p class="sx-sub">الخطة على مسارات المجلس الأربعة: مراحل كل عمل بلون نوعها، ومعالمه ◆، وخط اليوم. اضغط أي شريط لتفاصيله.</p></div>
       <div class="sx-actions">${modeSwitch('board')}
         <button class="btn ghost sm" type="button" data-cb-print${view.shown ? '' : ' disabled'}>🖨 نسخة المجلس</button>
-        <button class="btn ghost sm" type="button" data-cb-csv${view.shown ? '' : ' disabled'}>⬇ CSV</button></div>
+        <button class="btn ghost sm" type="button" data-cb-csv${view.shown ? '' : ' disabled'}>⬇ CSV</button>
+        ${isOwner && !printing && !proposedCount.empty ? `<button class="btn primary sm" type="button" data-cb-approve>✓ اعتماد الخطة…</button>` : ''}</div>
     </section>
     <header class="cb-print-head" data-cb-stamp>
       <h1>لوحة المجلس · ${s.year}</h1>
@@ -189,7 +200,8 @@ export function renderCouncilBoard(root, store, router, params = {}) {
       const m = r.milestones.find(x => x.id === el.dataset.id); if (!m) return '';
       return `<b class="cc-h">◆ ${esc(m.label || 'مَعلَم')}</b><span class="cc-w">${esc(r.name)}</span>
         <span class="cc-d">${esc(dualDate(m.date))}</span>
-        <span class="cc-s">${m.done ? '✓ تحقّق' : 'لم يتحقق بعد'}${m.state === 'proposed' ? ' · مقترح' : ''}</span>`;
+        <span class="cc-s">${m.done ? '✓ تحقّق' : 'لم يتحقق بعد'}${m.state === 'proposed' ? ' · مقترح' : ''}</span>
+        ${(() => { const mi = msInfo.get(m.id); const t = slipText(mi); return t ? `<span class="cc-slip${mi.tone === 'red' || mi.late ? ' red' : ''}" data-cb-slip>${esc(t)}${mi.base ? ` · في الخط ${esc(dualDate(mi.base))}` : ''}</span>` : ''; })()}`;
     }
     const p = r.phases.find(x => x.id === el.dataset.id); if (!p) return '';
     return `<b class="cc-h"><i class="cc-k" style="--phc:var(${p.kind ? PHASE_KINDS[p.kind].token : '--ink-4'})"></i>${esc(p.kindLabel)}${p.name && p.name !== p.kindLabel ? ` · ${esc(p.name)}` : ''}</b>
@@ -277,6 +289,9 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     printBoard(root, () => { const y = window.scrollY; renderCouncilBoard(root, store, router, params); window.scrollTo(0, y); root.querySelector('[data-cb-print]')?.focus(); });
   });
 
+  /* ─── S6: اعتماد الخطة — النطاق والسبب ← المعاينة ← «معتمد» ← خط أساس من لقطة ← «تراجع» ─── */
+  root.querySelector('[data-cb-approve]')?.addEventListener('click', () => approvePlan(root, store, router, params, approveIds, s.year));
+
   const wrap = root.querySelector('.cb-wrap');
   if (wrap && s.zoom === 'quarter') {
     let x0 = null, y0 = null;
@@ -292,6 +307,67 @@ export function renderCouncilBoard(root, store, router, params = {}) {
 }
 
 /* الطباعة على صفحة 16:9: يُقاس المحتوى بمقاس الصفحة ثم يُصغَّر ليتسع؛ تحت 60% تنقسم الصفحات بالمسارات */
+function approvableIds(store, view) {
+  const mine = new Set(['products', 'initiatives', 'projects'].flatMap(t => (scopedState(store, [store.councilId])[t] || []).map(r => String(r.id))));
+  return view.lanes.flatMap(l => l.rows.map(r => r.id)).filter(id => mine.has(String(id)));
+}
+
+async function approvePlan(root, store, router, params, ids, year) {
+  const [{ openForm }, { confirmDiff }, toast, { offerUndo }] = await Promise.all([import('../components/modal.js'),
+    import('../components/impact-dialog.js'), import('../components/toast.js'), import('../components/undo.js')]);
+  const full = store.full || {};
+  const lanes = LANES.filter(l => !approvalPlan(full, { lane: l.key, itemIds: ids, year }).empty);
+  const all = approvalPlan(full, { itemIds: ids, year });
+  openForm({ title: `اعتماد خطة ${year}`, confirmLabel: 'معاينة الأثر…',
+    intro: `<p class="muted">«مقترح» يصير «معتمداً»، ثم تُلتقط لقطة للمجلس وتُعتمد خط أساس يُقاس عليه انزياح المعالم. ${esc(approvalSummary(all))}</p>`,
+    fields: [
+      { name: 'scope', label: 'النطاق', type: 'select', value: APPROVE_SCOPE_ALL,
+        options: [{ value: APPROVE_SCOPE_ALL, label: 'الخطة كاملة' }, ...lanes.map(l => ({ value: l.key, label: l.name }))] },
+      { name: 'reason', label: 'السبب', type: 'textarea', required: true, placeholder: 'مثلاً: اعتمدها المجلس في اجتماع …' }],
+    confirm: (d) => { setTimeout(() => run(d.scope || APPROVE_SCOPE_ALL, String(d.reason || '').trim()), 60); return true; } });
+
+  async function run(lane, reason) {
+    if (reason.length < 3) { toast.toastError('اكتب سبب الاعتماد'); return; }
+    const plan = approvalPlan(full, { lane, itemIds: ids, year });
+    const laneLabel = lane === APPROVE_SCOPE_ALL ? null : LANES.find(l => l.key === lane)?.name;
+    const ok = await confirmDiff({ title: `أثر اعتماد ${laneLabel ? '«' + laneLabel + '»' : 'الخطة كاملة'}`, summary: approvalSummary(plan), confirmLabel: 'اعتمد',
+      items: [...plan.items.map(r => ({ head: r.name || r.name_ar || r.id, plus: ['معتمد'], minus: ['مقترح'] })),
+        ...plan.phases.slice(0, 40).map(p => ({ head: `${p.is_milestone ? '◆ ' : ''}${p.name_ar || p.name || p.id}`, plus: ['معتمد'], minus: ['مقترح'] }))],
+      note: `بعدها: لقطة «${approvalSnapName(year, laneLabel)}» تُعتمد خط أساس للمجلس. «تراجع» يعيد «مقترح»، وتبقى اللقطة في السجل.` });
+    if (!ok) return;
+    const ops = approvalOps(plan), done = [];
+    try { for (const o of ops) { await store.actUpdate(o.table, o.id, o.patch); done.push(o); } }
+    catch (e) { toast.toastError('توقّف الاعتماد: ' + (e?.message || e)); }
+    const complete = done.length === ops.length;   /* لا خط أساس لخطة نصف معتمدة */
+    try { await store.logAudit?.({ action: 'plan_approve', entity_type: 'wb_items', entity_id: lane, summary_ar: `اعتماد ${laneLabel || 'الخطة كاملة'} ${year}: ${approvalSummary(plan)} (السبب: ${reason})` }); } catch { /* اختياري */ }
+    /* خط الأساس: لقطة المجلس ← اقتراح «قرار مجلس» ← اعتماد. فشله لا يُلغي الاعتماد ويُبلَّغ */
+    let bl = '';
+    const ad = store.adapter || {};
+    if (!complete && done.length) bl = '؛ لم يُلتقط خط أساس لأن الاعتماد لم يكتمل';
+    if (complete && done.length && typeof ad.captureSnapshot === 'function') {
+      try {
+        const snap = await ad.captureSnapshot('council', store.councilId, approvalSnapName(year, laneLabel), reason);
+        if (snap?.queued) bl = '؛ اللقطة في الطابور حتى يعود الاتصال، فاعتمدها خطاً من «اللقطات»';
+        else if (snap?.id) {
+          import('../health-seal.js').then(m => m.sealSnapshot(store, snap.id)).catch(() => {});
+          const pr = await ad.proposeBaseline(snap.id, 'council_decision', reason);
+          await ad.approveBaseline(pr.id);
+          bl = ` وخط أساس جديد BL${pr.seq}`;
+          await store.loadCmp?.().catch(() => {});
+        }
+      } catch (e) { bl = `؛ تعذّر خط الأساس: ${e?.message || e}`; }
+    }
+    if (root.isConnected) renderCouncilBoard(root, store, router, params);
+    if (!done.length) return;
+    offerUndo(`اعتُمد ${done.length} بنداً${bl}`, async () => {
+      let n = 0;
+      try { for (const u of approvalUndo(done)) { await store.actUpdate(u.table, u.id, u.patch); n++; } }
+      catch (e) { toast.toastError(`تراجع جزئي: أُعيد ${n} من ${done.length} — ${e?.message || e}`); return; }
+      toast.toastSuccess('تم التراجع: عاد «مقترح» (اللقطة باقية في السجل)');
+    }, () => { if (root.isConnected) renderCouncilBoard(root, store, router, params); });
+  }
+}
+
 /* 16:9 = 338.67×190.5mm (13.33×7.5in)، وتُطرح الهوامش في PRINT_PAGE */
 export const PAGE_CSS = '@page{size:338.67mm 190.5mm;margin:7mm}';
 

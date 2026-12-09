@@ -10,11 +10,12 @@
 import { buildMembers, scheduleVariance, cmpParam, blLabel } from '../baseline-model.js';
 import { earnedScheduleByItem, finVariance, exceptions, tolFor, EXC_LABEL } from '../variance-model.js';
 import { liveFin } from './variance.js';
+import { milestoneVariance, slipText } from '../gates-model.js';
 import { riyadhToday, dualDate, riyadhDay } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const fmtIdx = (v) => (v == null ? '—' : Number(v).toFixed(2));
-const val = (r) => (r.kind === 'slip' ? `${r.value} يوماً` : fmtIdx(r.value));
+const val = (r) => (r.kind === 'slip' ? `${r.value} يوماً` : r.kind === 'ms' ? String(r.value) : fmtIdx(r.value));
 
 /* الاستثناءات للمجلس الحالي مقابل خطه الساري؛ null بلا خط */
 export async function councilExceptions(store) {
@@ -36,7 +37,10 @@ export async function councilExceptions(store) {
     fin = finVariance(finA, liveFin(store, rb), { baseRef: takenAt, curRef: Date.now() });
   }
   const names = new Map([...ra, ...rb].filter(m => m.entity === 'item').map(m => [String(m.row_id), m.data?.name ?? m.data?.name_ar ?? String(m.row_id)]));
-  return { baseline: cmp.baseline, tol, ex: exceptions({ fin, spit, slips: sv, tol, names }) };
+  /* S6: المعالم مقابل الخط نفسه، بعتبة الجدول القائمة (slip_days) */
+  const live = rb.filter(m => m.entity === 'phase').map(m => m.data || {});
+  const ms = milestoneVariance(ra, live, { today, tol, names }).filter(m => m.tone === 'red').map(m => ({ ...m, text: `«${m.name}» ${slipText(m)}` }));
+  return { baseline: cmp.baseline, tol, ex: exceptions({ fin, spit, slips: sv, tol, names, ms }) };
 }
 
 export function councilExcHtml(r, { max = 5 } = {}) {
