@@ -88,6 +88,7 @@ export function renderItem(root, store, router, params = {}) {
         ${kind !== 'product' ? (ent
           ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(ent.name_ar)}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
           : '<span class="it-chip is-warn">بلا عميل بعد</span>') : ''}
+        ${item.imported_from ? `<a class="it-chip" data-imported href="#admin?tab=archive&sub=library" title="الأصل في مكتبة الأرشيف">📚 مستورد من الأرشيف</a>` : ''}
         ${item.orbit_owner || item.owner ? `<span class="it-chip">👤 ${esc(item.orbit_owner || item.owner)}</span>` : ''}
         ${kind !== 'product' ? (item.planner_project_id
           ? `<span class="it-chip is-good" title="مربوط بخطة في المخطِّط">📋 خطته: ${esc(plan?.name || 'خطة مربوطة')}</span>`
@@ -265,6 +266,7 @@ export function renderConcept(root, store, router, params = {}) {
       <h1 class="it-title">${esc(concept.name)}</h1>
       <p class="it-sub">${esc(ctx.portfolio?.name_ar || 'غير مصنف')}${ctx.council ? ' · ' + esc(ctx.council.name_ar) : ''}</p>
       <div class="it-chips">
+        ${concept.imported_from ? `<a class="it-chip" data-imported href="#admin?tab=archive&sub=library" title="الأصل في مكتبة الأرشيف">📚 مستورد من الأرشيف</a>` : ''}
         <span class="it-chip">📦 ${counts.products} منتج</span>
         <span class="it-chip">🏗 ${counts.projects} مشروع</span>
         <span class="it-chip">🚀 ${counts.initiatives} مبادرة</span>

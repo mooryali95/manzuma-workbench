@@ -1,0 +1,37 @@
+/* H0: «البداية الجديدة» و«مكتبة الأرشيف» — الألوان من tokens.css */
+.fs-card { border: 1px solid var(--line-strong); background: var(--softest); margin-bottom: 16px; }
+.fs-card h3 { margin: 0 0 6px; }
+.fs-sum { font-weight: 600; color: var(--ink-1); }
+.fs-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+.fs-steps { margin: 6px 0; padding-inline-start: 20px; color: var(--ink-2); }
+.fs-batches { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 8px; }
+.fs-batches li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 8px 10px; border-radius: 10px; background: var(--gold-bg); color: var(--gold-ink); }
+
+.lib-lead { margin-bottom: 10px; }
+.lib-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
+.lib-search { flex: 1 1 220px; min-width: 0; }
+.lib-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lib-chips .chip { border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink-2); border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; cursor: pointer; }
+.lib-chips .chip.on { background: var(--gold-bg); border-color: var(--gold-mid); color: var(--gold-ink); }
+.lib-chips .chip i { font-style: normal; color: var(--ink-3); margin-inline-start: 2px; }
+.lib-dates { display: flex; gap: 6px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); }
+.lib-dates input { max-width: 150px; }
+.lib-bulk { display: flex; gap: 10px; align-items: center; margin: 4px 0 12px; }
+.lib-org { margin-bottom: 20px; }
+.lib-org-h { font-size: 18px; margin: 0 0 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line-strong); }
+.lib-kind-h { font-size: 14px; color: var(--ink-2); margin: 12px 0 8px; }
+.lib-kind-h i { font-style: normal; color: var(--ink-3); }
+.lib-grid { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.lib-card { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 2px var(--line); transition: box-shadow .15s ease, transform .15s ease; min-width: 0; }
+.lib-card:hover { box-shadow: 0 4px 14px var(--line-strong); transform: translateY(-1px); }
+.lib-card-h { display: flex; gap: 8px; align-items: flex-start; }
+.lib-card-h h5 { margin: 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.lib-meta, .lib-counts { margin: 0; font-size: 12.5px; }
+.lib-counts { color: var(--gold-ink); }
+.lib-ex { margin: 0; color: var(--ink-2); font-size: 13.5px; line-height: 1.7; overflow-wrap: anywhere; }
+.lib-reader summary { cursor: pointer; color: var(--gold-ink); font-size: 13px; }
+.lib-doc { margin-top: 8px; padding: 10px 12px; background: var(--softest); border-radius: 10px; font-size: 14px; line-height: 1.9; color: var(--ink-1); overflow-wrap: anywhere; }
+.lib-doc h6 { margin: 10px 0 4px; font-size: 13px; color: var(--ink-2); }
+.lib-card .btn { align-self: flex-start; }
+@media (prefers-reduced-motion: reduce) { .lib-card { transition: none; } .lib-card:hover { transform: none; } }
+@media (max-width: 600px) { .lib-grid { grid-template-columns: 1fr; } .lib-dates input { max-width: 130px; } }

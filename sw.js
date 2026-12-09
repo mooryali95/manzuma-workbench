@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.112.0';
+const VERSION = '6.113.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -32,6 +32,7 @@ const ASSETS = [
   '/css/finance.css',
   '/css/gantt.css',
   '/css/item.css',
+  '/css/library.css',
   '/css/map.css',
   '/css/matrix.css',
   '/css/portfolio-home.css',
@@ -71,12 +72,14 @@ const ASSETS = [
   '/js/components/empty-guide.js',
   '/js/components/filter-panel.js',
   '/js/components/finance-tab.js',
+  '/js/components/fresh-start.js',
   '/js/components/gantt.js',
   '/js/components/gear.js',
   '/js/components/guide.js',
   '/js/components/hub-tabs.js',
   '/js/components/impact-dialog.js',
   '/js/components/item-gear.js',
+  '/js/components/library-panel.js',
   '/js/components/link-picker.js',
   '/js/components/meeting-mode.js',
   '/js/components/mini-gantt.js',
@@ -119,6 +122,8 @@ const ASSETS = [
   '/js/filter-model.js',
   '/js/filters.js',
   '/js/finance-model.js',
+  '/js/fresh-actions.js',
+  '/js/fresh-start-model.js',
   '/js/gates-model.js',
   '/js/guide-model.js',
   '/js/health-model.js',
@@ -128,6 +133,7 @@ const ASSETS = [
   '/js/item-model.js',
   '/js/labels.js',
   '/js/lazy-view.js',
+  '/js/library-model.js',
   '/js/lifecycle-model.js',
   '/js/link-picker-model.js',
   '/js/map-model.js',
