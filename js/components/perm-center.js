@@ -25,6 +25,7 @@ import { offerUndo } from './undo.js';
 import { openForm } from './modal.js';
 import { toastError, toastSuccess } from './toast.js';
 import { adminHref } from '../admin-tabs-model.js';
+import { capsReadiness, gapGrant, confirmOk, CONFIRM_WORD } from '../readiness-model.js';
 
 export const SHADOW_NOTE = 'وضع الظل: هذه المنح لا تتحكم في الوصول بعد؛ الصلاحيات الفعلية ما زالت من الأدوار الحالية';
 export const LIVE_NOTE = 'المركز مفعّل: هذه المنح تتحكم في الوصول فعلاً';
@@ -44,10 +45,10 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
   const auth = store.auth || null;
   if (auth && !auth.isOwner) { body.innerHTML = '<p class="muted">هذا التبويب للمالك وحده.</p>'; return; }
   const ad = store.adapter || {};
-  const sub = params.sub === 'log' ? 'log' : 'matrix';
+  const sub = ['log', 'ready'].includes(params.sub) ? params.sub : 'matrix';
   const full = store.full || store.state || {};
   const councilId = sid(params.c || params.council || '');
-  const st = { users: [], grants: [], log: [], q: '', logUser: '', enforce: null };
+  const st = { users: [], grants: [], log: [], q: '', logUser: '', enforce: null, diff: null, diffErr: null };
   try { st.enforce = typeof ad.getCapsEnforce === 'function' ? await ad.getCapsEnforce() : null; } catch { st.enforce = null; }
   const NOTE = () => switchOn(st.enforce) ? LIVE_NOTE : SHADOW_NOTE;
 
@@ -55,6 +56,7 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
     <div class="pc-state" role="status" data-pc="state"></div>
     <nav class="adm-seg pc-sub" aria-label="أقسام الصلاحيات">
       <a class="adm-seg-b${sub === 'matrix' ? ' on' : ''}" href="${attr(adminHref('access', params, { sub: 'matrix' }))}" data-sub="matrix"${sub === 'matrix' ? ' aria-current="page"' : ''}>المصفوفة</a>
+      <a class="adm-seg-b${sub === 'ready' ? ' on' : ''}" href="${attr(adminHref('access', params, { sub: 'ready' }))}" data-sub="ready"${sub === 'ready' ? ' aria-current="page"' : ''}>الجاهزية</a>
       <a class="adm-seg-b${sub === 'log' ? ' on' : ''}" href="${attr(adminHref('access', params, { sub: 'log' }))}" data-sub="log"${sub === 'log' ? ' aria-current="page"' : ''}>سجل الصلاحيات</a>
     </nav>
     <div class="pc-host"><p class="muted">جارٍ التحميل…</p></div>`;
@@ -97,9 +99,17 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
       <p class="${sm.parity ? 'pc-ok' : 'pc-warn'}" data-pc="switch-sum">${esc(summary)}</p>
       <p class="muted">المالك مسموح دائماً في الحالتين؛ لا يُقفل خارج المنصة.</p></div>`;
     const title = on ? 'تفعيل مركز الصلاحيات' : 'إيقاف مركز الصلاحيات';
-    openForm({ title, intro, confirmLabel: 'معاينة الأثر…', danger: on && !sm.parity,
-      fields: [{ name: 'reason', label: 'السبب', type: 'textarea', required: true, placeholder: 'لماذا الآن؟ (يُحفظ في سجل الصلاحيات)' }],
-      confirm: (d) => { setTimeout(() => applySwitch(on, d.reason, { summary, items, title }), 60); return true; } });
+    /* S5: التفعيل وهو «غير جاهز» مسموح للمالك، بتحذير وكتابة الكلمة حرفياً */
+    const rd = capsReadiness(rows);
+    const gate = on && !rd.ready;
+    const warn = gate ? `<p class="pc-warn pc-gate" data-pc="gate"><b>${esc(rd.verdict)}</b> راجع تبويب «الجاهزية» لسدّ الفجوات، أو اكتب «${esc(CONFIRM_WORD)}» للمتابعة على علم.</p>` : '';
+    const fields = [{ name: 'reason', label: 'السبب', type: 'textarea', required: true, placeholder: 'لماذا الآن؟ (يُحفظ في سجل الصلاحيات)' }];
+    if (gate) fields.push({ name: 'word', label: `اكتب «${CONFIRM_WORD}» للتأكيد`, type: 'text', required: true });
+    openForm({ title, intro: intro + warn, confirmLabel: 'معاينة الأثر…', danger: on && !sm.parity, fields,
+      confirm: (d) => {
+        if (gate && !confirmOk(d.word)) { toastError(`اكتب «${CONFIRM_WORD}» حرفياً للتأكيد`); return false; }
+        setTimeout(() => applySwitch(on, gate ? `${d.reason} (على علم: ${rd.verdict})` : d.reason, { summary, items, title }), 60); return true;
+      } });
   }
   async function applySwitch(on, reason, { summary, items, title }) {
     const ok = await confirmDiff({ title: `أثر ${title}`, summary, items, note: on ? LIVE_NOTE : SHADOW_NOTE,
@@ -125,6 +135,10 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
     st.users = (users || []).filter(u => u.role !== 'pending' || grants?.some(g => sid(g.user_id) === sid(u.user_id)));
     st.grants = grants || [];
     st.log = log || [];
+    if (sub === 'ready') {
+      try { st.diff = await req('previewCapsSwitch'); st.diffErr = null; }
+      catch (e) { st.diff = null; st.diffErr = e?.message || String(e); }
+    }
   }
   try { await load(); }
   catch (e) {
@@ -203,7 +217,28 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
         ${r.reason ? `<div class="pc-lw">السبب: ${esc(r.reason)}</div>` : ''}</li>`).join('')}</ol>` : '<p class="muted pc-empty">لا تغييرات مسجّلة بعد.</p>'}`;
   }
 
+  function readyHtml() {
+    if (!st.diff) return `<p class="pc-err">تعذّرت معاينة الأثر: ${esc(st.diffErr || 'غير متاح')}. يتطلب ترحيل v6_83.</p>`;
+    const rd = capsReadiness(st.diff);
+    const capOf = (r) => CAP_LABEL[r.cap] || r.cap;
+    const gapIdx = new Map(st.diff.map((r, i) => [r, i]));
+    const item = (r, lose) => `<li class="${lose ? 'pc-lose' : 'pc-gain'}"><span>${lose ? '－' : '＋'} ${esc(capOf(r))} · ${esc(scopeName(r.scope_type, r.scope_id))}</span>
+      ${lose ? `<button type="button" class="btn sm ghost" data-gap="${gapIdx.get(r)}" aria-label="امنح ${attr(capOf(r))} على ${attr(scopeName(r.scope_type, r.scope_id))}">امنح…</button>` : ''}</li>`;
+    const users = rd.byUser.length ? `<div class="pc-rscroll"><table class="pc-rt" data-pc="ready-users"><thead><tr><th scope="col">المستخدم</th><th scope="col">سيفقد عند التفعيل</th><th scope="col">سيكتسب</th></tr></thead>
+      <tbody>${rd.byUser.map(u => `<tr data-user="${attr(u.user_id)}"><th scope="row"><span class="pc-un">${esc(label(userOf(u.user_id) || { email: u.email, user_id: u.user_id }))}</span>
+        <i class="pc-ur">${esc(ROLE_LABEL[u.role] || u.role || '')}</i></th>
+        <td>${u.lose.length ? `<ul class="pc-rl">${u.lose.map(r => item(r, true)).join('')}</ul>` : '<span class="muted">—</span>'}</td>
+        <td>${u.gain.length ? `<ul class="pc-rl">${u.gain.map(r => item(r, false)).join('')}</ul>` : '<span class="muted">—</span>'}</td></tr>`).join('')}</tbody></table></div>` : '';
+    const councils = rd.byCouncil.length ? `<h4 class="pc-h4">حسب المجلس</h4><div class="pc-rscroll"><table class="pc-rt" data-pc="ready-councils"><thead><tr><th scope="col">المجلس</th><th scope="col">مستخدمون سيفقدون</th><th scope="col">صلاحيات تُفقد</th><th scope="col">صلاحيات تُكتسب</th></tr></thead>
+      <tbody>${rd.byCouncil.map(c => `<tr><th scope="row">${esc(scopeName('council', c.id))}</th><td class="tnum">${c.losers}</td><td class="tnum">${c.lose}</td><td class="tnum">${c.gain}</td></tr>`).join('')}</tbody></table></div>` : '';
+    return `<section class="pc-ready ${rd.ready ? 'ok' : 'no'}" data-pc="verdict" data-ready="${rd.ready}">
+        <b aria-hidden="true">${rd.ready ? '✔' : '⚠'}</b> <span>${esc(rd.verdict)}</span></section>
+      <p class="muted pc-rnote">المقارنة بين الأدوار الحالية والمنح لكل مستخدم ومجلس (من معاينة المفتاح). «امنح…» يسدّ الفجوة بمنحة بالقدرة نفسها، بمعاينة ثم «تراجع». ${switchOn(st.enforce) ? 'المركز مفعّل الآن.' : ''}</p>
+      ${users}${councils}`;
+  }
+
   function draw() {
+    if (sub === 'ready') { host.innerHTML = readyHtml(); return; }
     if (sub === 'log') {
       host.innerHTML = logHtml();
       host.querySelector('[data-pc="log-user"]')?.addEventListener('change', (e) => { st.logUser = e.target.value; draw(); });
@@ -222,6 +257,8 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
   host.addEventListener('click', (e) => {
     const cell = e.target.closest('[data-cell]');
     if (cell) { e.preventDefault(); const [u, t, id] = cell.dataset.cell.split('|'); explain(u, t, id || null, 'read', cell); return; }
+    const gap = e.target.closest('[data-gap]');
+    if (gap) { const ch = gapGrant(st.diff?.[Number(gap.dataset.gap)]); if (ch) run(ch); return; }
     const add = e.target.closest('[data-grant]');
     if (add) grantForm({ user_id: add.dataset.grant || '' });
   });
