@@ -15,7 +15,7 @@ export const SNAP_SCOPES = ['org', 'council', 'portfolio', 'project'];
 export const SNAP_SCOPE_LABEL = { org: 'الكيان', council: 'المجلس', portfolio: 'المحفظة', project: 'العمل' };
 export const SNAP_KIND_LABEL = { manual: 'يدوية', scheduled: 'دورية', event: 'حدث حوكمي', pre_action: 'قبل فعل حساس', migrated: 'مُرحَّلة' };
 /* v6.89 (م5): سبب اللقطة التلقائية من trigger_ref */
-export const SNAP_EVENT_LABEL = { decision: 'اعتماد قرار', phase_gate: 'بوابة مرحلة', archive: 'قبل الأرشفة', restore: 'بعد الاستعادة' };
+export const SNAP_EVENT_LABEL = { decision: 'اعتماد قرار', phase_gate: 'بوابة مرحلة', milestone_gate: 'بوابة معلم', archive: 'قبل الأرشفة', restore: 'بعد الاستعادة' };
 export const SNAP_CADENCE_LABEL = { weekly: 'أسبوعية', monthly: 'شهرية' };
 export function snapCause(snap) {
   const r = snap?.trigger_ref || null;

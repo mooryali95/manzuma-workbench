@@ -90,7 +90,7 @@ export function buildBoard(full = {}, { year = 2027, match = null, healthOf = nu
     const phases = [], milestones = [];
     for (const p of ph) {
       if (p.is_milestone) {
-        milestones.push({ id: sid(p.id), date: p.start_date, label: p.name_ar || '', done: p.status === 'completed', state: p.plan_state || null });
+        milestones.push({ id: sid(p.id), date: isIso(p.end_date) ? p.end_date : p.start_date, label: p.name_ar || '', done: p.status === 'completed', state: p.plan_state || null });
       } else {
         const k = phaseKindOf(p).kind;
         phases.push({ id: sid(p.id), name: p.name_ar || '', kind: k || null, kindLabel: k ? PHASE_KINDS[k].label : 'بلا نوع',

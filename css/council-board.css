@@ -106,6 +106,9 @@
   box-shadow:0 0 0 2px var(--paper); transition:transform .18s ease, background .18s ease; }
 .cb-ms.is-done i{ background:var(--brand-gold); }
 .cb-ms.is-proposed i{ border-style:dashed; }
+/* S6: المعلم المتأخر حلقة حمراء، والمنزاح نقطة كهرمانية */
+.cb-ms.is-late i{ border-color:var(--danger); box-shadow:0 0 0 3px var(--danger-bg), 0 0 0 4px var(--danger); }
+.cb-ms.is-slip:not(.is-late) i{ border-color:var(--warn-ink); }
 .cb-ms:hover i, .cb-ms:focus-visible i{ transform:rotate(45deg) scale(1.3); background:var(--brand-gold); }
 .cb-ms:focus-visible{ outline:2px solid var(--brand-gold-deep); outline-offset:0; border-radius:50%; }
 
@@ -125,6 +128,8 @@
 .cc-p{ position:relative; height:6px; border-radius:var(--r-pill); background:var(--soft); overflow:hidden; margin-top:4px; }
 .cc-p i{ position:absolute; inset-block:0; inset-inline-start:0; background:var(--brand-gold-deep); border-radius:inherit; }
 .cc-s{ color:var(--ink-3); }
+.cc-slip{ color:var(--warn-ink); font-weight:700; }
+.cc-slip.red{ color:var(--danger); }
 @keyframes cb-in{ from{ opacity:0; transform:translateY(4px); } to{ opacity:1; transform:none; } }
 
 @media (prefers-reduced-motion: reduce){
@@ -145,7 +150,7 @@
   .cb-mode{ margin:0 0 6px; }
   /* item.css يخفي أزرار رأس الخطة على الجوال؛ مبدّل الوضع والطباعة والتصدير تبقى */
   .rm-hero .sx-actions:has(.cb-mode){ display:flex; }
-  .rm-hero .sx-actions:has(.cb-mode) > :not(.cb-mode, [data-cb-print], [data-cb-csv]){ display:none; }
+  .rm-hero .sx-actions:has(.cb-mode) > :not(.cb-mode, [data-cb-print], [data-cb-csv], [data-cb-approve]){ display:none; }
 }
 
 /* ─── نسخة المجلس (S4): رأس وتذييل وأسماء المعالم تظهر في الطباعة وحدها ─── */
