@@ -12,6 +12,8 @@ import { dualDate } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { ownStatus } from '../lifecycle-model.js';
 import { importFromLibrary, undoLibraryImport } from '../fresh-actions.js';
+import { meetingEntries } from '../mi-model.js';
+import { miCached } from '../mi-actions.js';
 import { libraryEntries, filterLibrary, groupLibrary, libCounts, importPlan, importSummary, LIB_KINDS, LIB_ORDER } from '../library-model.js';
 
 const list = (v) => String(v || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -23,10 +25,11 @@ const countsLine = (e) => [e.counts.works && `${e.counts.works} عمل`, e.count
   e.counts.milestones && `${e.counts.milestones} معلم`, e.counts.tasks && `${e.counts.tasks} مهمة`, e.counts.decisions && `${e.counts.decisions} قرار`].filter(Boolean).join(' · ');
 /* النص كما كُتب: الأسطر والفقرات محفوظة، والسطر الذي يبدأ بـ«-» أو «•» نقطة */
 export function readerHtml(text) {
-  const t = String(text || '').trim();
+  const t = String(text || '').replace(/^(#{1,4}\s+.*)$/gm, '\n\n$1\n\n').trim();   /* عناوين Markdown فقرات مستقلة */
   if (!t) return '<p class="muted">لا نص مكتوب لهذا العنصر.</p>';
   return t.split(/\n{2,}/).map(par => {
     const lines = par.split('\n');
+    if (lines.length === 1 && /^#{1,4}\s+/.test(lines[0])) return `<h6>${esc(lines[0].replace(/^#{1,4}\s+/, ''))}</h6>`;
     if (lines.every(l => /^\s*[-•·*]\s+/.test(l))) return `<ul>${lines.map(l => `<li>${esc(l.replace(/^\s*[-•·*]\s+/, ''))}</li>`).join('')}</ul>`;
     return `<p>${lines.map(esc).join('<br>')}</p>`;
   }).join('');
@@ -34,7 +37,8 @@ export function readerHtml(text) {
 
 export function renderLibrary(panel, store, router, params = {}, scope = {}) {
   const f = libParams(params);
-  const all = libraryEntries(store.full || {});
+  const isOwner = !store.auth || !!store.auth.isOwner;
+  const all = [...libraryEntries(store.full || {}), ...(isOwner ? meetingEntries({ ...(store.full || {}), mi_meetings: miCached() }) : [])];
   const rows = filterLibrary(all, f);
   const groups = groupLibrary(rows);
   const kc = libCounts(all);
@@ -66,14 +70,14 @@ export function renderLibrary(panel, store, router, params = {}, scope = {}) {
         <h3 class="lib-org-h">${esc(g.orgName)} <i class="hub-n tnum">${g.n}</i></h3>
         ${g.kinds.map(k => `<div class="lib-kind" data-lib-kind-group="${k.kind}"><h4 class="lib-kind-h">${LIB_KINDS[k.kind].icon} ${esc(LIB_KINDS[k.kind].label)} <i class="tnum">${k.rows.length}</i></h4>
           <div class="lib-grid">${k.rows.map(e => `<article class="lib-card" data-lib-card="${attr(e.key)}">
-            <header class="lib-card-h">${canImport ? `<input type="checkbox" data-lib="pick" value="${attr(e.key)}" aria-label="حدّد ${attr(e.name)}">` : ''}
+            <header class="lib-card-h">${canImport && !e.readOnly ? `<input type="checkbox" data-lib="pick" value="${attr(e.key)}" aria-label="حدّد ${attr(e.name)}">` : ''}
               <h5>${esc(e.name)}</h5></header>
-            <p class="lib-meta muted">${esc([e.councilName, e.portfolioName].filter(Boolean).join(' · '))}${e.date ? ` · أُرشف ${esc(dualDate(e.date))}` : ''}</p>
+            <p class="lib-meta muted">${esc([e.councilName, e.portfolioName].filter(Boolean).join(' · '))}${e.date ? ` · ${e.kind === 'meeting' ? 'عُقد' : 'أُرشف'} ${esc(dualDate(e.date))}` : ''}</p>
             ${e.excerpt ? `<p class="lib-ex">${esc(e.excerpt)}</p>` : ''}
             ${countsLine(e) ? `<p class="lib-counts tnum">${esc(countsLine(e))}</p>` : ''}
             <details class="lib-reader"><summary>اقرأ</summary><div class="lib-doc" data-lib="doc">${readerHtml(e.text)}
               ${e.children.length ? `<h6>الأعمال</h6><ul>${e.children.map(c => `<li>${LIB_KINDS[c.kind]?.icon || ''} ${esc(c.name)}</li>`).join('')}</ul>` : ''}</div></details>
-            ${canImport ? `<button type="button" class="btn sm" data-lib="import" data-key="${attr(e.key)}">استورد…</button>` : ''}
+            ${canImport && !e.readOnly ? `<button type="button" class="btn sm" data-lib="import" data-key="${attr(e.key)}">استورد…</button>` : ''}
           </article>`).join('')}</div></div>`).join('')}
       </section>`).join('')}`;
 

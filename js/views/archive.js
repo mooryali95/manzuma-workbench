@@ -21,6 +21,9 @@ import { escapeText as esc, escapeAttr as attr, timeAgo } from '../utils.js';
 import { norm } from '../plan-pick.js';
 import { icon as svgIcon } from '../icons.js';
 import { renderLibrary } from '../components/library-panel.js';
+import { renderMiInbox } from '../components/mi-inbox.js';
+import { miCached } from '../mi-actions.js';
+import { miCounts } from '../mi-model.js';
 import { libraryEntries } from '../library-model.js';
 
 let q = '', kind = null;
@@ -32,9 +35,11 @@ export function renderArchive(root, store, router, params = {}) {
 }
 
 /* v6.65: محتوى الأرشيف داخل تبويب «الأرشيف والمحذوفات» في مركز الإدارة. params.sub = archived|trash */
-export function renderArchivePanel(root, store, router, params = {}) {
+export function renderArchivePanel(root, store, router, params = {}, auth = store.auth) {
   /* v6.64: «المؤرشف» هو التبويب الافتراضي */
-  const tab = params.sub === 'trash' ? 'trash' : params.sub === 'library' ? 'library' : 'archived';
+  const isOwner = !auth || !!auth.isOwner;
+  const miOn = isOwner && !!store.adapter?.miCall;   /* «الوارد من MI» للمالك وحده */
+  const tab = params.sub === 'trash' ? 'trash' : params.sub === 'library' ? 'library' : params.sub === 'mi' && miOn ? 'mi' : 'archived';
   const canWrite = store.canWrite && !store.isProposer;
   const archivedN = store.archived().length, trashN = store.trash().length, libN = libraryEntries(store.full || {}).length;
   const scope = {};
@@ -46,14 +51,16 @@ export function renderArchivePanel(root, store, router, params = {}) {
     <div class="it-tabs ar-tabs" role="tablist">
       <button class="it-tab${tab === 'archived' ? ' on' : ''}" role="tab" aria-selected="${tab === 'archived'}" data-tab="archived">🗄 المؤرشف <i class="hub-n tnum">${archivedN}</i></button>
       <button class="it-tab${tab === 'library' ? ' on' : ''}" role="tab" aria-selected="${tab === 'library'}" data-tab="library">📚 مكتبة الأرشيف <i class="hub-n tnum">${libN}</i></button>
+      ${miOn ? `<button class="it-tab${tab === 'mi' ? ' on' : ''}" role="tab" aria-selected="${tab === 'mi'}" data-tab="mi">📥 الوارد من MI <i class="hub-n tnum">${miCounts(miCached()).new}</i></button>` : ''}
       <button class="it-tab${tab === 'trash' ? ' on' : ''}" role="tab" aria-selected="${tab === 'trash'}" data-tab="trash">🗑 المحذوفات <i class="hub-n tnum">${trashN}</i></button>
     </div>
     <div class="ar-panel"></div>`;
 
   root.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { q = ''; kind = null; router.navigate('admin', { tab: 'archive', ...scope, sub: b.dataset.tab }); }));
   const panel = root.querySelector('.ar-panel');
-  const again = () => renderArchivePanel(root, store, router, { ...params, sub: tab });
+  const again = () => renderArchivePanel(root, store, router, { ...params, sub: tab }, auth);
   if (tab === 'library') renderLibrary(panel, store, router, params, scope);
+  else if (tab === 'mi') renderMiInbox(panel, store, router, params, scope);
   else if (tab === 'trash') trashPanel(panel, store, canWrite, again, go);
   else archivedPanel(panel, store, canWrite, again);
 }

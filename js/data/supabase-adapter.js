@@ -322,6 +322,31 @@ export class SupabaseAdapter extends DataAdapter {
     if (data && data.ok === false) throw new Error(data.error || 'تعذّرت المزامنة مع «رؤية»');
     return data;
   }
+  /* اجتماعات MI: القراءة من الجدول (RLS للمالك)، وما يمسّ MI عبر mi-proxy (المفتاح في الخادم) */
+  async miRows() {
+    const { data, error } = await this.client.from('wb_mi_meetings').select('*').is('deleted_at', null).order('started_at', { ascending: false });
+    if (error) {
+      if (/does not exist|42P01|schema cache/i.test(error.message || '') || error.code === '42P01') throw new Error('جدول اجتماعات MI غير موجود بعد (ترحيل v6_97)');
+      throw error;
+    }
+    return data || [];
+  }
+  async miPatch(id, patch) {
+    const { data, error } = await this.client.from('wb_mi_meetings').update({ ...patch, updated_at: new Date().toISOString() }).eq('id', String(id)).select('*').maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+  async miCall(op, body = {}) {
+    const { data, error } = await this.client.functions.invoke('mi-proxy', { body: { op, ...body } });
+    if (error) {
+      let msg = error.message;
+      try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* نص عام */ }
+      if (/Failed to send|FunctionsFetchError|404|not found/i.test(msg) && !/MI/.test(msg)) msg = 'دالة mi-proxy غير منشورة بعد (docs/MI_MEETINGS.md)';
+      throw new Error(msg);
+    }
+    if (data && data.ok === false) throw new Error(data.error || 'تعذّر الاتصال بـMI');
+    return data;
+  }
   async fetchFinance(itemId) {
     const { data, error } = await this.client.from('wb_item_finance').select('*').eq('item_id', String(itemId)).maybeSingle();
     if (error) throw error;
