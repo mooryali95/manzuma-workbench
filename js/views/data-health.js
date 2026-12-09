@@ -7,6 +7,7 @@ import { count } from '../ar.js';
 import { dualDate } from '../dates.js';
 import { councilTarget } from '../nav-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { freshStartHtml, wireFreshStart } from '../components/fresh-start.js';
 import { orphanCounts, orphanOps, undoOps, orphanSummary, ORPHAN_REASONS, ORPHAN_REASON_LABEL } from '../readiness-model.js';
 
 /* S5: الأعمال اليتيمة مصنفة بالسبب، مع الإصلاح المقترح، وتحديد متعدد للمالك */
@@ -50,7 +51,7 @@ export function renderDataHealthPanel(root, store, router = null, { fixes = fals
   </section>`;
   const nameRow = (type) => (x) => `<li>${x.kind === 'council' ? 'مجلس' : 'محفظة'}: ${x.kind === 'council' ? link(x.id, x.name) : `<a href="#portfolio?pf=${attr(encodeURIComponent(x.id))}">${esc(x.name)}</a>`}${fixBtns(type, x.kind, x.id)}</li>`;
 
-  root.innerHTML = `<section class="dh-head"><h3 class="tk-h">صحة البيانات</h3>
+  root.innerHTML = `${fixes ? freshStartHtml(store) : ''}<section class="dh-head"><h3 class="tk-h">صحة البيانات</h3>
       <p class="muted">${fixes ? 'كل إصلاح يمر بمعاينة الأثر أو منتقي الدمج، ويُتراجع عنه.' : 'تشخيص للقراءة فقط: الإصلاح للمالك.'}</p></section>
     ${section('مجالس مكررة', h.duplicateCouncils.length, `<ul>${h.duplicateCouncils.map(g => `<li><b>${esc(duplicateAdvice(g))}</b><ul>${g.members.map(m =>
       `<li>${link(m.id, m.name)} — ${esc(count(m.portfolios, 'portfolio'))} — أُنشئ ${esc(when(m.created_at))}${fixBtns('duplicate', 'council', m.id)}</li>`).join('')}</ul></li>`).join('')}</ul>`,
@@ -63,6 +64,7 @@ export function renderDataHealthPanel(root, store, router = null, { fixes = fals
     ${h.contractedUnlinked ? section('متعاقد بلا ربط', h.contractedUnlinked.length, `<ul data-dh="ruya-unlinked">${h.contractedUnlinked.map(i => `<li><a href="#item?id=${attr(encodeURIComponent(i.id))}&tab=finance">${esc(i.name)}</a>${fixes ? ' <a class="btn sm ghost" href="#admin?tab=ruya">اربط</a>' : ''}</li>`).join('')}</ul>`,
       'أعمال متعاقدة أو في كيان له مالية، بلا ربط بمشروع في «رؤية» ولا قرار «بلا مالية».') : ''}
     <section class="card dh-sec"><h3>مشاريع بلا خطة</h3><p>${esc(count(h.itemsWithoutPlan, 'project'))} بلا خطة مربوطة.</p></section>`;
+  if (fixes) wireFreshStart(root, store, () => renderDataHealthPanel(root, store, router, { fixes: true }));
   if (fixes && !root._dhWired) { root._dhWired = true; wireFixes(root, store, router); }
 }
 

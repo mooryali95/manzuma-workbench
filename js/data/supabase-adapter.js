@@ -152,6 +152,7 @@ export class SupabaseAdapter extends DataAdapter {
     const settingsP = c.from('wb_settings').select('key, value');
     const flatP = c.from('wb_concepts').select('is_default_line').limit(1);   /* v6.56: ترحيل التسطيح */
     const lifeP = c.from('wb_councils').select('status, deleted_at').limit(1);   /* v6.64: دورة الحياة */
+    const libP = c.from('wb_items').select('imported_from').limit(1);   /* H0 (v6_96): أصل المستورد من الأرشيف */
     /* v6.70: المالية والمخاطر — المبالغ بـ RLS (صفر صفوف لمن لا يملك «المالية») والنسب للجميع */
     const risksP = fetchAll(() => c.from('wb_risks').select('*').is('deleted_at', null), P('risks'));
     const finP = fetchAll(() => c.from('wb_item_finance').select('*'), P('finance', 'item_id'));
@@ -208,7 +209,7 @@ export class SupabaseAdapter extends DataAdapter {
     const features = { owners: !(await ownersP).error, taskPriority: this.hasTasks && !(await prioP).error,
       clients: !(await clientsP).error, brandPlans: !(await brandPlansP).error,
       conceptArchive: !(await archiveP).error, taskStart: this.hasTasks && !(await startP).error, trash: !(await trashP).error,
-      flatPortfolio: !(await flatP).error, lifecycle: !(await lifeP).error };   /* v6.56، v6.64 */
+      flatPortfolio: !(await flatP).error, lifecycle: !(await lifeP).error, library: !(await libP).error };   /* v6.56، v6.64، v6_96 */
     /* v6.48: المفاهيم والعناصر المحذوفة (is_active=false) تُحمَّل للمحذوفات ما دام deleted_at مختوماً */
     if (features.trash) {
       const [tc, ti] = await Promise.all([

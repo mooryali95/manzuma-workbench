@@ -20,6 +20,8 @@ import { authOf, OWNER_REASON } from '../admin-model.js';
 import { escapeText as esc, escapeAttr as attr, timeAgo } from '../utils.js';
 import { norm } from '../plan-pick.js';
 import { icon as svgIcon } from '../icons.js';
+import { renderLibrary } from '../components/library-panel.js';
+import { libraryEntries } from '../library-model.js';
 
 let q = '', kind = null;
 
@@ -32,9 +34,9 @@ export function renderArchive(root, store, router, params = {}) {
 /* v6.65: محتوى الأرشيف داخل تبويب «الأرشيف والمحذوفات» في مركز الإدارة. params.sub = archived|trash */
 export function renderArchivePanel(root, store, router, params = {}) {
   /* v6.64: «المؤرشف» هو التبويب الافتراضي */
-  const tab = params.sub === 'trash' ? 'trash' : 'archived';
+  const tab = params.sub === 'trash' ? 'trash' : params.sub === 'library' ? 'library' : 'archived';
   const canWrite = store.canWrite && !store.isProposer;
-  const archivedN = store.archived().length, trashN = store.trash().length;
+  const archivedN = store.archived().length, trashN = store.trash().length, libN = libraryEntries(store.full || {}).length;
   const scope = {};
   for (const k of ['c', 'council', 'pf', 'brand', 'entity']) if (params[k]) scope[k] = params[k];
   const go = (p) => router.navigate('admin', { tab: 'archive', ...scope, sub: tab, ...p });
@@ -43,6 +45,7 @@ export function renderArchivePanel(root, store, router, params = {}) {
     <p class="tk-sub ar-lead">ما أرشفته محفوظ كاملاً حتى تستعيده. وما حذفته يبقى في المحذوفات ${store.trashEnabled ? `${count(store.retentionDays, 'day')} (والمحافظ والمجالس ${count(store.retentionOf('portfolios'), 'day')})` : ''} ثم يُحذف نهائياً.</p>
     <div class="it-tabs ar-tabs" role="tablist">
       <button class="it-tab${tab === 'archived' ? ' on' : ''}" role="tab" aria-selected="${tab === 'archived'}" data-tab="archived">🗄 المؤرشف <i class="hub-n tnum">${archivedN}</i></button>
+      <button class="it-tab${tab === 'library' ? ' on' : ''}" role="tab" aria-selected="${tab === 'library'}" data-tab="library">📚 مكتبة الأرشيف <i class="hub-n tnum">${libN}</i></button>
       <button class="it-tab${tab === 'trash' ? ' on' : ''}" role="tab" aria-selected="${tab === 'trash'}" data-tab="trash">🗑 المحذوفات <i class="hub-n tnum">${trashN}</i></button>
     </div>
     <div class="ar-panel"></div>`;
@@ -50,7 +53,8 @@ export function renderArchivePanel(root, store, router, params = {}) {
   root.querySelectorAll('[data-tab]').forEach(b => b.addEventListener('click', () => { q = ''; kind = null; router.navigate('admin', { tab: 'archive', ...scope, sub: b.dataset.tab }); }));
   const panel = root.querySelector('.ar-panel');
   const again = () => renderArchivePanel(root, store, router, { ...params, sub: tab });
-  if (tab === 'trash') trashPanel(panel, store, canWrite, again, go);
+  if (tab === 'library') renderLibrary(panel, store, router, params, scope);
+  else if (tab === 'trash') trashPanel(panel, store, canWrite, again, go);
   else archivedPanel(panel, store, canWrite, again);
 }
 
