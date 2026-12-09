@@ -143,14 +143,46 @@
   .cb-blbl{ display:none; }
   .cb-count{ margin-inline-start:0; width:100%; }
   .cb-mode{ margin:0 0 6px; }
-  /* item.css يخفي أزرار رأس الخطة على الجوال؛ مبدّل الوضع وحده يبقى */
+  /* item.css يخفي أزرار رأس الخطة على الجوال؛ مبدّل الوضع والطباعة والتصدير تبقى */
   .rm-hero .sx-actions:has(.cb-mode){ display:flex; }
-  .rm-hero .sx-actions:has(.cb-mode) > :not(.cb-mode){ display:none; }
+  .rm-hero .sx-actions:has(.cb-mode) > :not(.cb-mode, [data-cb-print], [data-cb-csv]){ display:none; }
 }
 
-/* ─── الطباعة ─── */
+/* ─── نسخة المجلس (S4): رأس وتذييل وأسماء المعالم تظهر في الطباعة وحدها ─── */
+.cb-print-head, .cb-print-foot, .cb-ms-lbl{ display:none; }
+.cb-ms-lbl{ position:absolute; top:calc(100% - 4px); inset-inline-start:50%; transform:translateX(50%); white-space:nowrap;
+  font-size:9px; font-weight:700; color:var(--gold-ink); pointer-events:none; }
+
+/* نمط الصفحة يُطبَّق على الشاشة لحظة القياس وفي الطباعة معاً، فيطابق القياسُ الورقَ (body.cb-printing لحظة الطباعة فقط) */
+body.cb-printing .shell{ max-width:none; margin:0; padding:0; }
+body.cb-printing .app-header, body.cb-printing .shell-footer, body.cb-printing .mobile-nav{ display:none !important; }
+body.cb-printing #app-root{ width:1227px; }
+body.cb-printing .cb-hero, body.cb-printing .fb-host, body.cb-printing .fp, body.cb-printing .cb-ctl, body.cb-printing .cb-card, body.cb-printing .cb-mode, body.cb-printing .hub-tabs{ display:none !important; }
+body.cb-printing .cb-print-head{ display:block; margin:0 0 8px; padding-bottom:6px; border-bottom:2px solid var(--brand-gold-deep); }
+body.cb-printing .cb-print-head h1{ margin:0 0 4px; font-size:20px; color:var(--ink-1); }
+body.cb-printing .cb-print-head dl{ display:flex; flex-wrap:wrap; gap:2px 16px; margin:0; font-size:11px; }
+body.cb-printing .cb-print-head dl div{ display:flex; gap:4px; }
+body.cb-printing .cb-print-head dt{ color:var(--ink-3); }
+body.cb-printing .cb-print-head dt::after{ content:':'; }
+body.cb-printing .cb-print-head dd{ margin:0; color:var(--ink-1); font-weight:700; }
+body.cb-printing .cb-legend{ margin:0 0 6px; gap:4px; }
+body.cb-printing .cb-lg{ min-height:0; padding:2px 8px; font-size:10px; }
+body.cb-printing .cb-wrap{ max-height:none; overflow:visible; box-shadow:none; border-radius:var(--r-sm); }
+body.cb-printing .cb-grid{ min-width:0; }
+body.cb-printing .cb-lh, body.cb-printing .cb-head, body.cb-printing .cb-name{ position:static; }
+body.cb-printing .cb-lt{ min-height:0; padding:5px 12px; }
+body.cb-printing .cb-track{ min-height:34px; }
+body.cb-printing .cb-head .cb-track{ min-height:44px; }
+body.cb-printing .cb-name{ padding:3px 10px; }
+body.cb-printing .cb-sub{ display:none; }
+body.cb-printing .cb-ms-lbl{ display:block; }
+body.cb-printing .cb-print-foot{ display:flex; justify-content:space-between; margin-top:6px; font-size:10px; color:var(--ink-3); }
+
+/* حجم الورقة 16:9 يُحقن وقت الطباعة وحدها (#cb-page-style) كي لا يمسّ طباعة بقية الصفحات */
 @media print{
-  .cb-ctl, .cb-legend .cb-lg:not(.static), .cb-card, .cb-mode, .fb-host{ display:none !important; }
-  .cb-wrap{ max-height:none; overflow:visible; box-shadow:none; }
-  .cb-lh, .cb-head{ position:static; }
+  body.cb-printing{ -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+  body.cb-printing #app-root{ width:auto; }
+  .cb-print-root{ zoom:var(--cb-ps, 1); }
+  .cb-print-multi .cb-lane{ break-inside:avoid; }
+  .cb-print-root:not(.cb-print-multi) .cb-wrap{ break-inside:avoid; }
 }

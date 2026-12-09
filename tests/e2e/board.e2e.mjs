@@ -8,9 +8,12 @@
  *  (e) المقياس: السنة ↔ الربع والتنقل بين الأرباع في الرابط.
  *  (f) طيّ المسار يبقى بعد إعادة التحميل، ومبدّل الوضع في الجانت.
  *  (g) 390px: ربع واحد افتراضياً ولا تمرير أفقي للصفحة. ولا أخطاء JavaScript.
+ *  (h) S4 نسخة المجلس: الطباعة من عرض الربع تطبع السنة كاملة بالمسارات مفتوحة، والختم بالنطاق والفلاتر والتاريخين،
+ *      وأسماء المعالم، ثم تعود الصفحة كما كانت؛ و18 صفاً (عدد الخطة) في صفحة PDF واحدة 16:9.
+ *  (i) S4 تصدير CSV: ملف بـBOM، يطابق الفلتر، بلا مبالغ، والصف بلا مراحل لا يُصدَّر.
  */
 import { createServer } from 'node:http';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { chromium } from 'playwright';
 
@@ -73,6 +76,81 @@ async function gotoHash(page, h) { await page.evaluate(x => { location.hash = x;
 const hashParams = (page) => page.evaluate(() => Object.fromEntries(new URLSearchParams(location.hash.split('?')[1] || '')));
 const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
 const BOARD = '#roadmap?view=board&year=2027';
+
+async function sh(page) {
+  console.log(`${TAG} (h) نسخة المجلس (الطباعة)`);
+  await gotoHash(page, BOARD + '&z=quarter&qt=2&bs=proposed');
+  await page.locator('[data-fold="growth"]').click(); await page.waitForTimeout(300);
+  await page.evaluate(() => { window.__printSnap = null; window.print = () => {
+    const r = document.getElementById('app-root');
+    window.__printSnap = { pageCss: document.getElementById('cb-page-style')?.textContent || '', printing: document.body.classList.contains('cb-printing'), zoom: r.querySelector('.cb-wrap')?.dataset.zoom,
+      ps: r.style.getPropertyValue('--cb-ps'), rows: r.querySelectorAll('.cb-row').length, msl: r.querySelectorAll('.cb-ms-lbl').length,
+      head: r.querySelector('[data-cb-stamp]')?.innerText || '', headShown: getComputedStyle(r.querySelector('[data-cb-stamp]')).display !== 'none',
+      filters: getComputedStyle(r.querySelector('.fb-host') || document.body).display };
+    setTimeout(() => window.dispatchEvent(new Event('afterprint')), 50);
+  }; });
+  await page.locator('[data-cb-print]').click();
+  await page.waitForTimeout(400);
+  const p = await page.evaluate(() => window.__printSnap);
+  check(p && p.printing, 'زر «نسخة المجلس» يطبع', JSON.stringify(p));
+  check(/338\.67mm 190\.5mm/.test(p?.pageCss) && !(await page.locator('#cb-page-style').count()), 'مقاس 16:9 وقت الطباعة وحدها');
+  check(p?.zoom === 'year', 'الطباعة من الربع تطبع السنة كاملة', p?.zoom);
+  check(p?.rows === 2, 'المسار المطويّ مفتوح في الطباعة، والفلتر محفوظ (مقترح = 2)', String(p?.rows));
+  check(p?.msl === 2 && p?.headShown && p?.filters === 'none', 'أسماء المعالم والختم ظاهران، والفلاتر مخفية');
+  check(/المجلس/.test(p?.head) && /الاعتماد: مقترح/.test(p?.head) && /2 من 4/.test(p?.head) && /14\d\d/.test(p?.head), 'الختم: النطاق والفلاتر والعدد والتاريخ الهجري', short(p?.head));
+  check(Number(p?.ps) > 0 && Number(p?.ps) <= 1, 'مقياس الصفحة محسوب', p?.ps);
+  check(await page.locator('.cb-wrap[data-zoom="quarter"]').count() === 1 && !(await page.evaluate(() => document.body.classList.contains('cb-printing'))), 'الصفحة عادت إلى الربع بعد الطباعة');
+  check((await hashParams(page)).qt === '2', 'الرابط لم يتغير');
+  check(await page.evaluate(() => document.activeElement?.hasAttribute('data-cb-print')), 'التركيز يعود إلى زر الطباعة');
+  await page.locator('[data-fold="growth"]').click(); await page.waitForTimeout(300);
+
+  /* 18 صفاً كالخطة الحقيقية ← صفحة PDF واحدة 16:9 */
+  await page.evaluate(async () => {
+    const s = window.__manzuma.store;
+    for (let i = 0; i < 14; i++) {
+      await s.actCreate('initiatives', { id: 'x' + i, name: 'صف إضافي ' + (i + 1), entity_type: 'مبادرة', parent_id: 'c_f', is_active: true, status: 'active', plan_lane: ['growth', 'foundation', 'councils', 'enablers'][i % 4] });
+      await s.actCreate('project_phases', { id: 'xp' + i, item_id: 'x' + i, name_ar: 'بناء', kind: 'build', start_date: '2027-02-01', end_date: '2027-06-30', status: 'not_started', progress: 0, sort_order: 0 });
+      await s.actCreate('project_phases', { id: 'xm' + i, item_id: 'x' + i, name_ar: 'معلم ' + i, is_milestone: true, start_date: '2027-07-01', end_date: '2027-07-01', status: 'not_started', progress: 0, sort_order: 1 });
+    }
+  });
+  await gotoHash(page, '#workbench'); await gotoHash(page, BOARD + '&z=year');
+  check(await page.locator('.cb-row').count() === 18, '18 صفاً على اللوحة', String(await page.locator('.cb-row').count()));
+  await page.evaluate(() => { window.print = () => { const r = document.getElementById('app-root'); window.__ps = r.style.getPropertyValue('--cb-ps'); window.__multi = r.classList.contains('cb-print-multi'); setTimeout(() => window.dispatchEvent(new Event('afterprint')), 50); }; });
+  await page.locator('[data-cb-print]').click(); await page.waitForTimeout(300);
+  const ps = await page.evaluate(() => ({ ps: window.__ps, multi: window.__multi }));
+  check(!ps.multi && Number(ps.ps) >= 0.6, '18 صفاً تتسع لصفحة واحدة', JSON.stringify(ps));
+  if (page.viewportSize().width > 500) {
+    await page.evaluate((v) => { document.body.classList.add('cb-printing'); const st = document.createElement('style'); st.id = 'cb-page-style'; st.textContent = '@page{size:338.67mm 190.5mm;margin:7mm}'; document.head.appendChild(st); const r = document.getElementById('app-root'); r.classList.add('cb-print-root'); r.style.setProperty('--cb-ps', v); }, ps.ps);
+    await page.emulateMedia({ media: 'print' });
+    if (SHOTS) await page.screenshot({ path: `${SHOTS}/board-print.png`, fullPage: true });
+    const pdf = await page.pdf({ preferCSSPageSize: true, printBackground: true });
+    const pages = (pdf.toString('latin1').match(/\/Type\s*\/Page[^s]/g) || []).length;
+    const box = pdf.toString('latin1').match(/\/MediaBox\s*\[\s*0\s+0\s+([\d.]+)\s+([\d.]+)/);
+    check(pages === 1, 'PDF: صفحة واحدة', String(pages));
+    check(box && Math.abs(Number(box[1]) / Number(box[2]) - 16 / 9) < 0.01, 'PDF: الصفحة 16:9', box ? `${box[1]}×${box[2]}` : 'بلا MediaBox');
+    if (SHOTS) await writeFile(`${SHOTS}/board-print.pdf`, pdf);
+    await page.emulateMedia({ media: 'screen' });
+    await page.evaluate(() => { document.body.classList.remove('cb-printing'); document.getElementById('cb-page-style')?.remove(); const r = document.getElementById('app-root'); r.classList.remove('cb-print-root'); r.style.removeProperty('--cb-ps'); });
+  }
+  await page.evaluate(async () => { const s = window.__manzuma.store; for (let i = 0; i < 14; i++) { await s.actRemove('project_phases', 'xp' + i); await s.actRemove('project_phases', 'xm' + i); await s.actRemove('initiatives', 'x' + i); } });
+}
+
+async function si(page) {
+  console.log(`${TAG} (i) تصدير CSV`);
+  await gotoHash(page, BOARD + '&z=year&bl=growth,enablers');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('[data-cb-csv]').click()]);
+  check(/^council-board-2027-\d{4}-\d{2}-\d{2}\.csv$/.test(dl.suggestedFilename()), 'اسم الملف', dl.suggestedFilename());
+  const txt = await readFile(await dl.path(), 'utf8');
+  check(txt.charCodeAt(0) === 0xFEFF, 'BOM لفتحه في Excel');
+  const lines = txt.slice(1).split('\r\n');
+  const hi = lines.findIndex(l => l.startsWith('المسار,العمل'));
+  const data = lines.slice(hi + 1).filter(Boolean);
+  check(hi > 0 && /المسار: محفظة النمو، الممكنات/.test(txt.slice(0, 2000)), 'الختم أعلى الملف بالفلتر');
+  check(data.length === 6, '6 أسطر: 3 مراحل ومعلمان للندوة ومرحلة للهوية', String(data.length));
+  check(data.every(l => /^(محفظة النمو|الممكنات),/.test(l)), 'يطابق فلتر المسار');
+  check(data.filter(l => l.includes('معلم ◆')).length === 2, 'المعالم مصدّرة');
+  check(!/مبلغ|ميزانية|ريال|المالية/.test(txt), 'بلا مبالغ');
+}
 
 async function sa(page) {
   console.log(`${TAG} (a) المسارات والصفوف`);
@@ -213,7 +291,7 @@ const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath
 try {
   for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     TAG = `[${vp.width}px]`;
-    const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', deviceScaleFactor: SHOTS ? 2 : 1 });
+    const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', deviceScaleFactor: SHOTS ? 2 : 1, acceptDownloads: true });
     await ctx.route(u => !u.href.startsWith(base), r => r.abort());
     await ctx.addInitScript(f => {
       if (!sessionStorage.getItem('e2e_seeded')) {
@@ -230,7 +308,7 @@ try {
     await page.goto(`${base}/index.html#workbench`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
-    const steps = vp.width < 500 ? [sa, sc, se, sf, sg] : [sa, sb, sc, sd, se, sf];
+    const steps = vp.width < 500 ? [sa, sc, se, sf, sg, sh] : [sa, sb, sc, sd, se, sf, sh, si];
     for (const s of steps) {
       try { await s(page); } catch (e) { if (process.env.E2E_DEBUG) console.log(e.stack); fail(`${s.name}: استثناء ${short(e.message, 300)}`); await page.keyboard.press('Escape').catch(() => {}); }
     }
