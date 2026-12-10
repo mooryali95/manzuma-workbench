@@ -108,15 +108,28 @@ async function gotoHash(page, h) {
 /* الانتقال عبر رابط موجود في الواجهة (شريط التنقل أو «المزيد» أو تبويبات المساحة) كما ينقر المستخدم */
 async function navVia(page, href, label) {
   const clicked = await page.evaluate((h) => {
-    const a = [...document.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === h || x.getAttribute('href').startsWith(h + '?') || x.getAttribute('href').startsWith(h + '&'));
+    /* روابط التنقل وشريط القسم أولاً (لا صفوف الصفحة كرابط «بلا محفظة» إلى الشجرة بمجلس) */
+    const all = [...document.querySelectorAll('a[href]')].filter(x => !x.closest('#app-root'));
+    const a = all.find(x => x.getAttribute('href') === h) || all.find(x => x.getAttribute('href').startsWith(h + '?') || x.getAttribute('href').startsWith(h + '&'));
     if (!a) return null;
     a.click(); return a.getAttribute('href');
   }, href);
   if (!clicked) {
     /* تبويبات المساحة (اللوحة، الخطة الشاملة) تظهر داخل المساحة: ادخلها من رابط «المحفظة» في التنقل ثم انقر التبويب */
-    const hub = await page.evaluate(() => { const a = document.querySelector('a.nav-link[data-nav="hub"]'); if (!a) return null; a.click(); return a.getAttribute('href'); });
-    if (hub) await page.waitForTimeout(500);
-    const again = hub && await page.evaluate((h) => { const a = [...document.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === h || x.getAttribute('href').startsWith(h + '?')); if (!a) return null; a.click(); return a.getAttribute('href'); }, href);
+    /* S-1: صفحات القسم في شريط تبويباته؛ جرّب كل قسم في التنقل حتى يظهر الرابط */
+    let again = null;
+    const SEC = { '#matrix': 'hub', '#roadmap': 'hub', '#orbit': 'councils', '#tree': 'map' };
+    const want = SEC[href.split('?')[0]];
+    const secs = want ? [want] : await page.$$eval('a.nav-link[data-nav]', xs => xs.map(x => x.dataset.nav));
+    for (const k of secs) {
+      await page.evaluate(n => document.querySelector(`a.nav-link[data-nav="${n}"]`)?.click(), k);
+      await page.waitForTimeout(500);
+      /* الصفحات المتقدمة خلف «المتقدم» في شريط القسم */
+      await page.evaluate(() => { const b = document.querySelector('#section-tabs .sec-adv[aria-pressed="false"]'); if (b) b.click(); });
+      await page.waitForTimeout(200);
+      again = await page.evaluate((h) => { const a = [...document.querySelectorAll('a[href]')].find(x => x.getAttribute('href') === h || x.getAttribute('href').startsWith(h + '?')); if (!a) return null; a.click(); return a.getAttribute('href'); }, href);
+      if (again) break;
+    }
     if (!again) { fail(`لا رابط في الواجهة إلى ${href} (${label}) — انتقلت بالرابط مباشرة`); await gotoHash(page, href); }
   }
   await page.waitForFunction(h => location.hash.startsWith(h), href, { timeout: 4000 }).catch(() => {});
@@ -264,7 +277,7 @@ async function s5(page) {
   console.log(`${TAG} (5) بيت المحفظة يطابق صفّها في اللوحة`);
   await gotoHash(page, '#board'); await page.waitForSelector('.bd-rows .bd-row', { timeout: 6000 });
   const row = (await boardRows(page)).find(r => r.href === '#portfolio?pf=pf_growth');
-  if (!check(row, 'صف «محفظة النمو» في اللوحة')) return;
+  if (!check(row, 'صف «محفظة النمو» في اللوحة', JSON.stringify((await boardRows(page)).map(r => r.href)) + ' ' + await hashOf(page))) return;
   check(num(row.n) === EXP.growth.n && num(row.late) === EXP.growth.late && num(row.due) === EXP.growth.due,
     `صف النمو: أعمال ${EXP.growth.n}، متأخر ${EXP.growth.late}، مستحق ${EXP.growth.due}`, JSON.stringify(row));
   await page.locator('.bd-row[href="#portfolio?pf=pf_growth"]').click();

@@ -61,6 +61,7 @@ async function gotoHash(page, h) { await page.evaluate(x => { location.hash = x;
 
 async function s1(page) {
   console.log(`${TAG} (1) «مشاريعي»`);
+  await gotoHash(page, '#today');
   const more = await page.evaluate(() => [...document.querySelectorAll('a[href="#mine"], [data-nav="mine"], [href="#mine"]')].length);
   check(more > 0, '«مشاريعي» في التنقل');
   await gotoHash(page, '#mine');
