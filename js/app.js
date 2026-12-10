@@ -69,7 +69,7 @@ import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } f
 import { toast, toastError, toastSuccess, toastInfo, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
-import { setHubAccess } from './components/hub-tabs.js';
+import { setHubAccess, renderSectionTabs } from './components/hub-tabs.js';
 import { mark as perfMark, summary as perfSummary, progressText } from './perf.js';   /* v6.74 */
 import { renderLazy, nextToken } from './lazy-view.js';   /* v6.74 */
 import { mountPlanBell } from './components/plan-bell.js';
@@ -217,7 +217,8 @@ class Router {
     this.appRoot.classList.add('fade-up');
 
     syncTasksBadge();
-    setHubAccess(auth ? (k) => auth.canSee(k) : null);   /* v6.40 */
+    setHubAccess(auth ? (k) => auth.canSee(k) : null, auth ? { canSee: (k) => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews, isOwner: !!auth.isOwner } : null);   /* v6.40 */
+    renderSectionTabs(document.getElementById('section-tabs'), store);   /* S-1: تبويبات القسم */
     setPaletteAccess(auth ? { canSee: (k) => auth.canSee(k), canWrite: auth.canWrite } : null);   /* v6.41 */
     rememberVisit(view, params);
     /* N5: الحالة الفارغة المرشدة (مكوّن واحد لكل صفحات التنقل؛ زر الكتابة للكاتب وحده) */
@@ -390,7 +391,7 @@ function renderShellHeader(rootHeader) {
       <span id="plan-bell-slot"></span>
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
-        ${nav.primary.map(i => `<a class="nav-link" data-nav="${i.key}" href="${i.key === 'hub' ? hubHref(lastHub(), auth) : (i.href || '#' + i.key)}">${icon(i.icon)} <span>${i.label}</span>${i.key === 'tasks' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
+        ${nav.primary.map(i => `<a class="nav-link" data-nav="${i.key}" href="${i.key === 'hub' ? hubHref(lastHub(), auth) : (i.href || '#' + i.key)}">${icon(i.icon)} <span>${i.label}</span>${i.key === 'today' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
         ${nav.more.length ? `<div class="nav-more">
           <button class="nav-link nav-more-btn" id="btn-nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-pop">${icon('more')} <span id="nav-more-label">المزيد</span></button>
           <div class="nav-more-pop" id="nav-more-pop" hidden>
@@ -997,6 +998,7 @@ async function boot() {
   }
   shell.innerHTML = `
     <header class="app-header" id="shell-header"></header>
+    <div id="section-tabs"></div>
     <div id="app-root"></div>
   `;
   const appRoot = document.getElementById('app-root');
