@@ -90,6 +90,8 @@ jobs:
         run: node tests/e2e/mi-meetings.e2e.mjs
       - name: "فحص ورش العمل (W1: اللوحة والاعتماد)"
         run: node tests/e2e/workshops.e2e.mjs
+      - name: "فحص الموطن والروابط (S-2: «＋ ربط» و«＋ إضافة»)"
+        run: node tests/e2e/links.e2e.mjs
       - name: "فحص الانتقال والتصدير (م6: الترحيل ودون اتصال)"
         run: node tests/e2e/migration.e2e.mjs
       - name: "فحص إغلاق المسار (م7: الحكم المختوم وخارج التسامح)"

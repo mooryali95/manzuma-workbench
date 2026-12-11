@@ -399,7 +399,7 @@ function renderShellHeader(rootHeader) {
           </div>
         </div>` : ''}
       </nav>
-      ${canWrite ? '<button class="btn primary qc-btn" id="btn-new" type="button" aria-label="إضافة جديد">＋ جديد</button>' : ''}
+      ${canWrite ? '<button class="btn primary qc-btn" id="btn-new" type="button" aria-label="إضافة">＋ إضافة</button>' : ''}
       <div class="tools-menu">
         <button class="btn" id="btn-tools" aria-haspopup="menu" aria-expanded="false" aria-controls="tools-pop" aria-label="قائمة الإدارة">⚙ الإدارة</button>
         <div class="tools-pop" id="tools-pop" role="menu" hidden>

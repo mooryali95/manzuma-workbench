@@ -31,6 +31,8 @@ import { healthWarnings } from '../health-model.js';
 import { loadRowHistory, ROW_HISTORY_PAGE } from '../audit-model.js';
 import { auditRowHtml } from '../components/audit-panel.js';
 import { friendlyError } from '../components/toast.js';
+import { linksOn } from '../links-model.js';   /* S-2 */
+import { renderHomeLine } from '../components/home-line.js';   /* S-2 */
 
 const TABS = [
   { key: 'overview',  label: 'نظرة عامة' },
@@ -84,6 +86,7 @@ export function renderItem(root, store, router, params = {}) {
       <span class="it-kind"><span aria-hidden="true">${K.icon}</span> ${K.ar}</span>
       <h1 class="it-title">${esc(ctx.title)}</h1>
       <p class="it-sub">${esc([concept?.name, product && kind !== 'product' ? ctx.path.find(p => p.level === 'product')?.label : null].filter(Boolean).join(' · ') || '—')}</p>
+      ${kind !== 'product' && linksOn(store) ? '<div class="it-home" data-home></div>' : ''}
       <div class="it-chips">
         ${kind !== 'product' ? (ent
           ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(ent.name_ar)}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
@@ -117,6 +120,9 @@ export function renderItem(root, store, router, params = {}) {
     </div>
     ${ringHtml(pct)}`;
   root.appendChild(hero);
+  /* S-2: «📍 يعيش في … — 🔗 …» */
+  const homeEl = hero.querySelector('[data-home]');
+  if (homeEl) renderHomeLine(homeEl, store, item);
 
   /* ─── المراحل ─── */
   const steps = document.createElement('ol');

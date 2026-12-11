@@ -17,6 +17,8 @@ import { toastSuccess, toastError } from './toast.js';
 import { uid } from '../models.js';
 import { escapeText as esc } from '../utils.js';
 
+import { LINK_ROLES, parseTargetKey, linksOn } from '../links-model.js';   /* S-2 */
+import { addLink } from '../links-actions.js';
 import { nextOrder } from '../order-model.js';   /* v6.65 */
 const TABLE = { concept: 'concepts', product: 'products', initiative: 'initiatives', project: 'projects' };
 const AR = { initiative: 'مبادرة', project: 'مشروع', product: 'منتج' };
@@ -50,7 +52,7 @@ function chooseLevel(store, router, opts) {
   const tags = opts.proposeOnly ? [] : TAG_CHOICES.filter(t => !store.flat || t.key === 'concept');
   const opener = document.activeElement;
   m.innerHTML = `
-    <div class="modal-head"><h3 id="qc-t">＋ جديد</h3><button class="btn ghost" data-x aria-label="إغلاق">✕</button></div>
+    <div class="modal-head"><h3 id="qc-t">＋ إضافة: ما هو؟</h3><button class="btn ghost" data-x aria-label="إغلاق">✕</button></div>
     <div class="modal-body">
       <p class="qc-lead">ماذا تضيف؟</p>
       <div class="qc-grid">${PRIMARY_CHOICES.map(l => `
@@ -202,7 +204,16 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
       options: [{ value: '', label: '— بلا براند —' }, ...brands.map(b => ({ value: b.id, label: b.name }))] }] : []),
     ...wf,
     { name: 'owner', label: 'المسؤول (اختياري)' },
-    { name: 'description', label: 'الوصف (اختياري)', type: 'textarea' }
+    { name: 'description', label: 'الوصف (اختياري)', type: 'textarea' },
+    /* S-2: الخطوة الثالثة «هل يخدم مكاناً آخر؟» (رابط واحد هنا، والمزيد من صفحته) */
+    ...(linksOn(store) && !store.isProposer ? [
+      { name: '_link_to', label: 'هل يخدم مكاناً آخر؟ (اختياري)', type: 'select', value: '',
+        help: 'يبقى موطنه المحفظة أعلاه، ويظهر في المكان المرتبط بشارة 🔗 دون تكرار ولا مضاعفة للمالية.',
+        options: [{ value: '', label: '— لا —' },
+          ...(store.full?.councils || []).filter(c => !c.deleted_at && c.is_active !== false).map(c => ({ value: 'council:' + c.id, label: '🏛 ' + c.name_ar })),
+          ...(store.full?.portfolios || []).filter(p => !p.deleted_at && p.is_active !== false).map(p => ({ value: 'portfolio:' + p.id, label: '📁 ' + p.name_ar }))] },
+      { name: '_link_role', label: 'دوره هناك', type: 'select', value: 'serves',
+        options: Object.entries(LINK_ROLES).map(([k, r]) => ({ value: k, label: `${r.icon} ${r.ar}` })) }] : [])
   ];
   openForm({
     title: formTitle(level),
@@ -220,6 +231,8 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
         if (!row) return;   /* اقتراح أُرسل للمالك */
         await store.logAudit({ action: `${level}_create`, entity_type: level, entity_id: String(row.id),
           summary_ar: `إضافة ${L.ar}: «${name}»` });
+        const tgt = parseTargetKey(data._link_to);
+        if (tgt) await addLink(store, row, tgt.kind, tgt.id, data._link_role || 'serves');
         toastSuccess(`تمت إضافة ${L.ar}: ${name}`);
         router.navigate('item', { id: row.id });
       } catch (e) {
