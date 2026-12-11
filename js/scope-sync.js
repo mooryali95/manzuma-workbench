@@ -117,7 +117,7 @@ export function scopedState(store, councilIds = []) {
   const ids = (councilIds || []).map(String).filter(id => all.includes(id));
   /* U1: طُلبت مجالس ولا شيء منها حي (كيان بلا مجالس ← ['__none__']) ⇒ لا بيانات، لا «كل المجالس» */
   if ((councilIds || []).length && !ids.length) {
-    const base = store?.state || {};
+    const base = (store?.scopeFor && all.length ? store.scopeFor(store.councils[0].id) : store?.state) || {};
     return Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Array.isArray(v) ? [] : v]));
   }
   const pick = ids.length ? ids : all;

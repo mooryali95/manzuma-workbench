@@ -69,7 +69,7 @@ test('v6.61: scopedState — الكل اتحاد كل المجالس، f_c يض�
   assert.deepEqual(scopedState(st, []).portfolios.map(p => p.id), [1, 2]);
   assert.deepEqual(scopedState(st, []).projects.map(p => p.id), ['a', 'b']);
   assert.deepEqual(scopedState(st, ['c2']).projects.map(p => p.id), ['b']);
-  assert.deepEqual(scopedState(st, ['zz']).projects.length, 2, 'مجلس مجهول ← الكل');
+  assert.deepEqual(scopedState(st, ['zz']).projects.length, 0, 'U1: مجلس مجهول (أو كيان بلا مجالس) ← لا بيانات، لا «الكل»');
 });
 
 test('v6.61: clearScope يمسح النطاق المحفوظ و f_c= صريح', async () => {
