@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 70 (غير المطبّق: 2). الكائنات: 252.
+الترحيلات: 71 (غير المطبّق: 3). الكائنات: 254.
 
 ## الدوال (FUNCTION)
 
@@ -178,6 +178,7 @@
 | `public.wb_capture_tokens` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_council_access` | `v6_2_council_access.sql` | — |
 | `public.wb_council_kinds` | `v6_71_orgs.sql` | — |
+| `public.wb_council_reqs` | `v6_102_council_reqs.sql` «غير مطبّق» | — |
 | `public.wb_council_seats` | `v6_100_council_seats.sql` | — |
 | `public.wb_councils` | `v6_1_councils.sql` | — |
 | `public.wb_decisions` | `v6_7_decisions.sql` | — |
@@ -203,6 +204,7 @@
 | `public.wb_push_prefs` | `v6_68_push.sql` | — |
 | `public.wb_push_subscriptions` | `v6_68_push.sql` | — |
 | `public.wb_reports` | `v6_28_reports.sql` | — |
+| `public.wb_req_templates` | `v6_102_council_reqs.sql` «غير مطبّق» | — |
 | `public.wb_risks` | `v6_70_finance_risk.sql` | — |
 | `public.wb_roles` | `v6_79_caps_shadow.sql` | — |
 | `public.wb_ruya_change_orders` | `v6_76_ruya_risks_import.sql` | — |

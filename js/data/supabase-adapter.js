@@ -38,6 +38,8 @@ const TBL = {
   workshops:          'wb_workshops',   /* W1 (v6_98) */
   item_links:         'wb_item_links',  /* S-2 (v6_99) */
   council_seats:      'wb_council_seats',  /* U3 (v6_100) */
+  council_reqs:       'wb_council_reqs',   /* U4 (v6_102) */
+  req_templates:      'wb_req_templates',  /* U4 (v6_102) */
   affiliation_log:    'wb_affiliation_log',  /* U2 (v6_101) */
   portfolios:         'wb_portfolios',
   individuals:        'wb_individuals',
@@ -159,6 +161,8 @@ export class SupabaseAdapter extends DataAdapter {
     const libP = c.from('wb_items').select('imported_from').limit(1);   /* H0 (v6_96): أصل المستورد من الأرشيف */
     const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
     const seatsP = fetchAll(() => c.from('wb_council_seats').select('*').is('deleted_at', null), P('council_seats'));   /* U3 (v6_100) */
+    const reqsP = fetchAll(() => c.from('wb_council_reqs').select('*').is('deleted_at', null), P('council_reqs'));   /* U4 (v6_102) */
+    const reqTplP = fetchAll(() => c.from('wb_req_templates').select('*').is('deleted_at', null), P('req_templates'));
     const affLogP = fetchAll(() => c.from('wb_affiliation_log').select('*').order('created_at', { ascending: false }), P('affiliation_log'));   /* U2 (v6_101) */
     const itemLinksP = fetchAll(() => c.from('wb_item_links').select('*').is('deleted_at', null), P('item_links'));   /* S-2 (v6_99) */
     const wsItemP = c.from('wb_items').select('workshop_id').limit(1);   /* W1: أصل العمل المولود في ورشة */
@@ -224,6 +228,8 @@ export class SupabaseAdapter extends DataAdapter {
     const seatsR = await seatsP;
     const affLogR = await affLogP;
     features.resources = !affLogR.error;   /* U2: بلا الترحيل يظهر تنبيه التفعيل */
+    const reqsR = await reqsP, reqTplR = await reqTplP;
+    features.councilReqs = !reqsR.error && !reqTplR.error;   /* U4: بلا الترحيل يظهر تنبيه التفعيل */
     features.councilSeats = !seatsR.error;   /* U3: بلا الترحيل يظهر تنبيه التفعيل */
     features.itemLinks = !itemLinksR.error;   /* S-2: بلا الترحيل تختفي الروابط بهدوء */
     features.workshops = !wsR.error; features.workshopOrigin = !(await wsItemP).error;   /* W1 */   /* v6.56، v6.64، v6_96 */
@@ -289,6 +295,8 @@ export class SupabaseAdapter extends DataAdapter {
       workshops:          wsR.error ? [] : (wsR.data || []),
       item_links:         itemLinksR.error ? [] : (itemLinksR.data || []),
       council_seats:      seatsR.error ? [] : (seatsR.data || []),
+      council_reqs:       reqsR.error ? [] : (reqsR.data || []),
+      req_templates:      reqTplR.error ? [] : (reqTplR.data || []),
       affiliation_log:    affLogR.error ? [] : (affLogR.data || []),
       councils:           this.hasCouncils ? (councils.data || []) : undefined,
       orbit_stages:       this.hasStages ? (stages.data || []) : undefined,

@@ -29,6 +29,7 @@ import { wireReorderList, reorderAuth } from '../components/reorder.js';   /* v6
 import { nextOrder, canReorder } from '../order-model.js';   /* v6.62: ⚙ المجلس ← ورقة الإجراءات */
 import { linkedInto, linksOn } from '../links-model.js';   /* S-2 */
 import { seatsOf, seatSummary, seatsOn } from '../seats-model.js';   /* U3 */
+import { reqsOn, reqsOf, reqSummary, progressLine } from '../reqs-model.js';   /* U4 */
 import { seatArcSvg } from '../components/seat-arc.js';
 import { prefs } from '../prefs.js';
 import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';   /* النطاق أعلى اليمين */
@@ -355,6 +356,9 @@ function cardHtml(c, st, store, canWrite, h = health(st), orderable = false) {
       ${seatsOn(store) && !c._virtual ? (() => { const seats = seatsOf(store.full, c), S = seatSummary(seats);
         return `<a class="cn-seats" data-seats href="#seats?council=${escapeAttr(encodeURIComponent(c.id))}" data-v="${S.verdict.key}" title="مقاعد المجلس">
           ${seatArcSvg(seats, { label: c.name_ar })}<span class="cn-seats-t"><b>${escapeText(S.verdict.ar)}</b><span class="tnum">${escapeText(S.line)}</span></span></a>`; })() : ''}
+      ${reqsOn(store) && !c._virtual ? (() => { const R = reqSummary(reqsOf(store.full, c, riyadhToday()));
+        const line = progressLine(seatsOn(store) ? seatSummary(seatsOf(store.full, c)) : null, R);
+        return line ? `<a class="cn-reqs tnum" data-reqs href="#reqs?council=${escapeAttr(encodeURIComponent(c.id))}"${R.overdue ? ' data-late="1"' : ''}>${escapeText(line)}</a>` : ''; })() : ''}
 
       <div class="cn-stats">
         <span class="tnum">${count(st.portfolios.length, 'portfolio')}</span>

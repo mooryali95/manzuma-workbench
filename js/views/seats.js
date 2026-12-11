@@ -12,6 +12,7 @@ import { openForm, confirm as confirmDlg } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday } from '../dates.js';
+import { reqsOn, reqsOf, reqSummary, progressLine } from '../reqs-model.js';   /* U4 */
 import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';
 
 const STATE_VERB = { proposed: 'أعِده مقترحاً', invited: 'ادعُ', confirmed: 'ثبّت' };
@@ -68,6 +69,7 @@ function renderOne(root, store, router, council) {
       <div class="st-hero-t">
         <h2 class="st-h">${esc(council.icon || '🏛')} ${esc(council.name_ar || '')}</h2>
         <p class="st-sub">${verdictChip(S)} <span class="tnum" data-seat-line>${esc(S.line)}</span></p>
+        ${reqsOn(store) ? (() => { const R = reqSummary(reqsOf(store.full, council, riyadhToday())); return `<p class="st-sub tnum"><a class="cn-reqs" data-reqs href="#reqs?council=${encodeURIComponent(council.id)}"${R.overdue ? ' data-late="1"' : ''}>${esc(progressLine(S, R))}</a></p>`; })() : ''}
         <div class="st-acts">
           ${can && !S.complete && store.tasksEnabled ? '<button type="button" class="btn sm primary" data-complete>📨 اطلب إكمال المجلس</button>' : ''}
           ${can ? `<button type="button" class="btn sm ghost" data-count>عدد المقاعد: <b class="tnum">${seatCount(council)}</b></button>` : ''}
