@@ -14,6 +14,7 @@
  *   #workbench[?concept=ID]       → Formations workbench
  *   #workshops · #workshop?id=    → ورش العمل (W1)
  *   #relations?rl_*=…             → خريطة العلاقات (S-3)
+ *   #seats · #seats?council=      → مقاعد المجالس (U3)
  *   #orbit[?c=ID[&pf=ID]]         → المدار
  *   #meeting[?c=ID[&pf=ID]]       → المدار مع فتح وضع الاجتماع (v6.8.3)
  */
@@ -294,6 +295,9 @@ class Router {
         break;
       case 'structure':
         renderLazy('structure', () => import('./views/structure.js'), 'renderStructure', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        break;
+      case 'seats':   /* U3: مقاعد المجالس */
+        renderLazy('seats', () => import('./views/seats.js'), 'renderSeats', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
         break;
       case 'relations':   /* S-3: خريطة العلاقات */
         renderLazy('relations', () => import('./views/relations.js'), 'renderRelations', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
