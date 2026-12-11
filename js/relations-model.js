@@ -41,7 +41,7 @@ function placeOfTarget(full, kind, id, councilsVisible) {
   if (kind === 'council') councilId = String(id);
   else if (kind === 'portfolio') { const p = byId(full.portfolios, id); if (!live(p, 'portfolios')) return null; pfId = String(p.id); councilId = p.council_id != null ? String(p.council_id) : null; }
   else if (kind === 'concept') {
-    const c = byId(full.concepts, id); if (!c || c.deleted_at) return null;
+    const c = byId(full.concepts, id); if (!live(c, 'concepts')) return null;
     const p = byId(full.portfolios, c.portfolio_id);
     if (live(p, 'portfolios')) { pfId = String(p.id); councilId = p.council_id != null ? String(p.council_id) : null; }
     else councilId = c.council_id != null ? String(c.council_id) : null;

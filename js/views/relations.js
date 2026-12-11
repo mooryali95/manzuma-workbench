@@ -25,6 +25,12 @@ let cleanup = null;
 
 const folded = () => prefs.getJSON(FOLD, {}, isObject);
 const setFold = (k, closed) => { const f = { ...folded() }; if (closed) f[k] = 1; else delete f[k]; prefs.setJSON(FOLD, f); };
+/* الرابط بلا hashchange، ومعه معاملات الموجّه كي لا يُعيد router.refresh() الفلاتر القديمة */
+function replaceRoute(router, f) {
+  const h = relHref(f);
+  history.replaceState(null, '', h);
+  if (router) router.currentRoute = { view: 'relations', params: Object.fromEntries(new URLSearchParams(h.split('?')[1] || '')) };
+}
 const roleBadge = (l) => `<span class="rl-badge" data-role="${attr(l.role)}">${l.icon} ${esc(l.role_ar)}</span>`;
 
 export function renderRelations(root, store, router, params = {}) {
@@ -71,7 +77,7 @@ export function renderRelations(root, store, router, params = {}) {
   const body = root.querySelector('[data-body]');
   const state = { f, works: [], cols: [] };
 
-  const sync = () => { history.replaceState(null, '', relHref(state.f)); root.querySelector('[data-clear]').hidden = !(state.f.org || state.f.council || state.f.pf || state.f.role || state.f.q || state.f.all); };
+  const sync = () => { replaceRoute(router, state.f); root.querySelector('[data-clear]').hidden = !(state.f.org || state.f.council || state.f.pf || state.f.role || state.f.q || state.f.all); };
 
   const draw = () => {
     state.works = filterWorks(R, state.f);
@@ -227,13 +233,14 @@ export function renderRelations(root, store, router, params = {}) {
   root.querySelectorAll('[data-view]').forEach(b => b.addEventListener('click', () => {
     if (state.f.view === b.dataset.view) return;
     state.f.view = b.dataset.view;
+    sel = null;
     root.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-checked', String(x === b)));
     sync(); draw();
   }));
   const setF = (k, v) => {
     state.f[k] = v;
     /* تضييق السلّم: تغيير الكيان يُسقط المجلس والمحفظة الغريبين، والمجلس يُسقط المحفظة */
-    if (k === 'org' || k === 'council') { renderRelations(root, store, router, Object.fromEntries(new URLSearchParams(relHref(normalize(state.f)).split('?')[1] || ''))); history.replaceState(null, '', relHref(normalize(state.f))); return true; }
+    if (k === 'org' || k === 'council') { renderRelations(root, store, router, Object.fromEntries(new URLSearchParams(relHref(normalize(state.f)).split('?')[1] || ''))); replaceRoute(router, normalize(state.f)); return true; }
     sync(); draw(); return false;
   };
   const normalize = (x) => {
@@ -250,7 +257,7 @@ export function renderRelations(root, store, router, params = {}) {
   root.querySelector('[data-f="q"]').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => setF('q', e.target.value.trim()), 200); });
   root.querySelector('[data-clear]').addEventListener('click', () => {
     const view = state.f.view;
-    history.replaceState(null, '', relHref({ view }));
+    replaceRoute(router, { view });
     renderRelations(root, store, router, view === 'tree' ? { rl_v: 'tree' } : {});
   });
 
@@ -262,7 +269,7 @@ export function renderRelations(root, store, router, params = {}) {
   ro?.observe(root);
   window.addEventListener('resize', onResize);
   /* يُنظَّف حين تغادر الصفحة أو تُرسم من جديد */
-  const onHash = () => { if (!location.hash.startsWith('#relations')) { cleanup?.(); cleanup = null; } };
+  const onHash = () => { if (!location.hash.startsWith('#relations')) { sel = null; cleanup?.(); cleanup = null; } };
   window.addEventListener('hashchange', onHash);
   cleanup = () => { document.removeEventListener('keydown', onKey); ro?.disconnect(); window.removeEventListener('resize', onResize);
     window.removeEventListener('hashchange', onHash); cancelAnimationFrame(raf); clearTimeout(t); };

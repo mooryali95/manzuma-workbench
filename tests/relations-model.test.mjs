@@ -92,3 +92,11 @@ test('الرابط: الفلاتر ذهاباً وإياباً، والقيم ا
   assert.equal(relHref({}), '#relations');
   assert.equal(relStats(buildRelations(F()), filterWorks(buildRelations(F()), {})).links, 3);
 });
+
+test('رابط إلى مفهوم مؤرشف لا يُرسم ولا يُنسب إلى مجلسه', () => {
+  const f = F();
+  f.concepts[0].is_active = false;   /* k_n مؤرشف */
+  const R = buildRelations(f);
+  assert.deepEqual(R.works.find(w => w.id === 'i_ah').links.map(l => l.key), ['council:c_c']);
+  assert.equal(R.places.get('portfolio:p_nf').linked, 0);
+});
