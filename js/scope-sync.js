@@ -115,6 +115,11 @@ export function pinnedIndexOf(e) {
 export function scopedState(store, councilIds = []) {
   const all = (store?.councils || []).map(c => String(c.id));
   const ids = (councilIds || []).map(String).filter(id => all.includes(id));
+  /* U1: طُلبت مجالس ولا شيء منها حي (كيان بلا مجالس ← ['__none__']) ⇒ لا بيانات، لا «كل المجالس» */
+  if ((councilIds || []).length && !ids.length) {
+    const base = store?.state || {};
+    return Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Array.isArray(v) ? [] : v]));
+  }
   const pick = ids.length ? ids : all;
   if (!store?.scopeFor || !pick.length) return store?.state || {};
   const parts = pick.map(id => store.scopeFor((store.councils.find(c => String(c.id) === id) || {}).id));

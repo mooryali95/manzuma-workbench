@@ -537,7 +537,8 @@ function renderShellHeader(rootHeader) {
   rootHeader.querySelector('[data-scope-x]')?.addEventListener('click', () => {
     const { view, params } = hashRoute();
     const up = setScope(store, parentScope(store, currentScopeOf(store)));
-    const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && !(view === 'portfolio' && k === 'pf')));
+    const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
+      && !(view === 'portfolio' && k === 'pf') && !(['orbit', 'meeting', 'admin'].includes(view) && k === 'c')));   /* كل معامل يضبط النطاق يُسقط، وإلا بقيت الشارة كما هي */
     const toView = view === 'portfolio' || view === 'item' || view === 'concept' || view === 'project' ? 'board' : (view || 'board');
     const next = { ...(toView === view ? keep : {}), ...up };
     router?.navigate ? router.navigate(toView, next) : (location.hash = toView + '?' + new URLSearchParams(next));
