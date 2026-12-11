@@ -27,6 +27,7 @@ import { councilTarget } from '../nav-model.js';
 import { openObjectSheet } from '../components/object-sheet.js';
 import { wireReorderList, reorderAuth } from '../components/reorder.js';   /* v6.65 */
 import { nextOrder, canReorder } from '../order-model.js';   /* v6.62: ⚙ المجلس ← ورقة الإجراءات */
+import { linkedInto, linksOn } from '../links-model.js';   /* S-2 */
 import { prefs } from '../prefs.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
@@ -331,6 +332,8 @@ function cardHtml(c, st, store, canWrite, h = health(st), orderable = false) {
         <div class="cn-name-wrap">
           <h3 class="cn-name">${escapeText(c.name_ar)}${ownStatus(c) === 'paused' ? ` <span class="badge-paused">${STATUS_LABEL.paused}</span>` : ''}${kindChip(store, c)}</h3>
           ${c.description_ar ? `<p class="cn-desc">${escapeText(c.description_ar)}</p>` : ''}
+          ${(() => { const n = linksOn(store) ? linkedInto(store.full, 'council', c.id).length : 0;
+            return n ? `<p class="cn-desc" data-linked-n="${n}" title="أعمال موطنها في مكان آخر وتعمل لهذا المجلس">🔗 ${n} ${n === 1 ? 'عمل مرتبط' : 'أعمال مرتبطة'} من خارجه</p>` : ''; })()}
         </div>
         <div class="cn-ring" title="متوسط الإنجاز · ${coverageText(st.coverage)}">
           <svg viewBox="0 0 56 56" width="56" height="56">

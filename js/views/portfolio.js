@@ -41,6 +41,20 @@ const DUE_DAYS = 14;   /* v6.61: نافذة «مستحق خلال» — مصدر
 import { decideFormHtml, bindDecideForm } from '../components/decisions-ui.js';
 import { prefs } from '../prefs.js';
 import { softFail } from '../soft-fail.js';
+import { linkedInto, linksOn } from '../links-model.js';   /* S-2 */
+/* S-2: «🔗 مرتبطة من أماكن أخرى» — خارج العدّ والصحة والمالية (المالية في الموطن وحده) */
+export function linkedSectionHtml(store, kind, id) {
+  if (!linksOn(store)) return '';
+  const rows = linkedInto(store.full, kind, id);
+  if (!rows.length) return '';
+  return `<section class="ph-linked" aria-labelledby="ph-linked-h" data-linked>
+      <h3 id="ph-linked-h">🔗 مرتبطة من أماكن أخرى <span class="tnum">${rows.length}</span></h3>
+      <p class="ph-empty">تعمل هنا وموطنها في مكان آخر؛ لا تدخل في العدّ ولا في المالية.</p>
+      <ul class="ph-rows" role="list">${rows.map(r => `<li><a class="ph-row" href="#item?id=${escapeAttr(encodeURIComponent(r.id))}">
+        <span class="ph-row-name"><b>${escapeText(r.name)}</b>
+          <span class="ph-tags">${r.roles.map(x => `<span class="ph-tag">🔗 ${escapeText(x.role_ar)}</span>`).join('')}<span class="ph-tag">📍 ${escapeText(r.home.label)}</span></span></span></a></li>`).join('')}</ul>
+    </section>`;
+}
 import { conceptItems, itemLink, computePortfolioStats, hashOf } from '../portfolio-model.js';   /* CC-4 */
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
@@ -610,7 +624,8 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       </div>
       <div class="ph-fp"></div>
       <div class="ph-list"></div>
-    </section>`;
+    </section>
+    ${linkedSectionHtml(store, 'portfolio', pfId)}`;
 
   /* ★ التثبيت (على الجهاز) */
   /* v6.62: ⚙ رأس المحفظة يفتح ورقة الإجراءات */

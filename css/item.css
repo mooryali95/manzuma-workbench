@@ -987,3 +987,13 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .sec-adv b{ font-size:var(--fs-sm) !important; font-weight:600 !important; }
 body.mt-open #section-tabs, body.cb-printing #section-tabs{ display:none !important; }
 @media print{ #section-tabs{ display:none !important; } }
+
+/* S-2: «📍 يعيش في … — 🔗 …» */
+.it-home{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; margin:6px 0 2px; font-size:var(--fs-sm); color:var(--on-brand-a82); }
+.it-home a{ color:inherit; text-decoration:underline; text-underline-offset:3px; }
+.it-home .hl-link{ display:inline-flex; align-items:center; gap:2px; }
+.it-home .hl-x{ background:none; border:0; color:inherit; font:inherit; cursor:pointer; padding:0 4px; min-width:24px; min-height:24px; opacity:.75; }
+.it-home .hl-x:hover,.it-home .hl-x:focus-visible{ opacity:1; }
+.it-home .hl-add{ min-height:28px; }
+.ph-linked{ margin-top:var(--sp-4, 16px); }
+.ph-linked .ph-link-role{ font-size:var(--fs-xs); opacity:.8; margin-inline-start:6px; }

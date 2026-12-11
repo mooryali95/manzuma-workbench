@@ -36,6 +36,7 @@ const SUPABASE_ESM = 'https://esm.sh/@supabase/supabase-js@2.117.2';
 /* In-app table → DB table (1:1 tables) */
 const TBL = {
   workshops:          'wb_workshops',   /* W1 (v6_98) */
+  item_links:         'wb_item_links',  /* S-2 (v6_99) */
   portfolios:         'wb_portfolios',
   individuals:        'wb_individuals',
   entities:           'wb_entities',
@@ -155,6 +156,7 @@ export class SupabaseAdapter extends DataAdapter {
     const lifeP = c.from('wb_councils').select('status, deleted_at').limit(1);   /* v6.64: دورة الحياة */
     const libP = c.from('wb_items').select('imported_from').limit(1);   /* H0 (v6_96): أصل المستورد من الأرشيف */
     const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
+    const itemLinksP = fetchAll(() => c.from('wb_item_links').select('*').is('deleted_at', null), P('item_links'));   /* S-2 (v6_99) */
     const wsItemP = c.from('wb_items').select('workshop_id').limit(1);   /* W1: أصل العمل المولود في ورشة */
     /* v6.70: المالية والمخاطر — المبالغ بـ RLS (صفر صفوف لمن لا يملك «المالية») والنسب للجميع */
     const risksP = fetchAll(() => c.from('wb_risks').select('*').is('deleted_at', null), P('risks'));
@@ -214,6 +216,8 @@ export class SupabaseAdapter extends DataAdapter {
       conceptArchive: !(await archiveP).error, taskStart: this.hasTasks && !(await startP).error, trash: !(await trashP).error,
       flatPortfolio: !(await flatP).error, lifecycle: !(await lifeP).error, library: !(await libP).error };
     const wsR = await wsP;
+    const itemLinksR = await itemLinksP;
+    features.itemLinks = !itemLinksR.error;   /* S-2: بلا الترحيل تختفي الروابط بهدوء */
     features.workshops = !wsR.error; features.workshopOrigin = !(await wsItemP).error;   /* W1 */   /* v6.56، v6.64، v6_96 */
     /* v6.48: المفاهيم والعناصر المحذوفة (is_active=false) تُحمَّل للمحذوفات ما دام deleted_at مختوماً */
     if (features.trash) {
@@ -275,6 +279,7 @@ export class SupabaseAdapter extends DataAdapter {
       project_phases:     phases.data || [],
       audit_log:          auditLog.data || [],
       workshops:          wsR.error ? [] : (wsR.data || []),
+      item_links:         itemLinksR.error ? [] : (itemLinksR.data || []),
       councils:           this.hasCouncils ? (councils.data || []) : undefined,
       orbit_stages:       this.hasStages ? (stages.data || []) : undefined,
       decisions:          this.hasDecisions ? (decisions.data || []) : undefined,

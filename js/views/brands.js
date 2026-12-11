@@ -106,7 +106,7 @@ export function renderBrands(root, store, router, params = {}) {
               <small>${pb ? `◆ براند${fp.plan ? ' · له خطة' : ''}${fp.tagged.length ? ` · ${fp.tagged.length} تطبيق` : ''}` : other ? `يحمل وسم ◆ ${esc(other.name)}` : 'منتج'}</small></span>
           </label>`;
         }).join('')}</fieldset>`).join('')
-        : `<div class="tk-empty sm">${prods.length ? 'لا منتج يطابق البحث.' : 'لا منتجات في هذا المجلس بعد. أضف منتجاً من «＋ جديد».'}</div>`}
+        : `<div class="tk-empty sm">${prods.length ? 'لا منتج يطابق البحث.' : 'لا منتجات في هذا المجلس بعد. أضف منتجاً من «＋ إضافة».'}</div>`}
       <div class="bx-pick-foot"><button class="btn primary sm" type="button" data-a="pick-done">تم</button></div>
     </section>`;
   };
