@@ -63,6 +63,7 @@ export const SECTION_TABS = {
   ],
   councils: [
     { key: 'councils', icon: 'councils', label: 'المجالس', hint: 'كل المجالس وكياناتها', href: '#councils' },
+    { key: 'seats',    icon: 'councils', label: 'المقاعد', hint: 'أين وصل كل مجلس في مقاعده', href: '#seats' },
     { key: 'orbit',    icon: 'orbit', label: 'المدار', hint: 'المجلس في مدار، ووضع الاجتماع', href: '#orbit' }
   ],
   workbench: [
@@ -73,14 +74,14 @@ export const SECTION_TABS = {
 /* المسار ← تبويبه داخل القسم */
 const TAB_OF = { today: 'today', tasks: 'tasks', mine: 'mine', map: 'map', structure: 'structure', tree: 'tree',
   brands: 'brands', risks: 'risks', matrix: 'matrix', snapshots: 'snapshots', snapshot: 'snapshots', compare: 'snapshots',
-  councils: 'councils', org: 'councils', orbit: 'orbit', meeting: 'orbit', workshops: 'workshops', workshop: 'workshops', workbench: 'workbench' };
+  councils: 'councils', org: 'councils', seats: 'seats', orbit: 'orbit', meeting: 'orbit', workshops: 'workshops', workshop: 'workshops', workbench: 'workbench' };
 
 /* المسار الحالي → القسم الذي يُبرز */
 const ROUTE_KEY = {
   today: 'today', tasks: 'today', mine: 'today',
   map: 'map', structure: 'map', tree: 'map',
   brands: 'hub', risks: 'hub', matrix: 'hub', snapshots: 'hub', snapshot: 'hub', compare: 'hub',
-  councils: 'councils', org: 'councils', orbit: 'councils', meeting: 'councils',
+  councils: 'councils', org: 'councils', seats: 'councils', orbit: 'councils', meeting: 'councils',
   workbench: 'workbench', workshops: 'workbench', workshop: 'workbench',
   /* v6.65: الروابط القديمة تُبرز «الإدارة» */
   admin: 'admin', archive: 'admin', portfolios: 'admin', 'data-health': 'admin'
