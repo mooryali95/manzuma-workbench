@@ -58,7 +58,7 @@ import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, hubHref, shortcutAction } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver } from './filters.js';
 import { resolveScope, currentScope as currentScopeOf, parentScope, setScope, hashRoute } from './scope.js';   /* U1 */   /* v6.61، v6.64، v6.71 */
-import { deriveScope, isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
+import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
 import { pushRecent, getPinned } from './scope-model.js';   /* v6.60 */
 import { openGuide } from './components/guide.js';

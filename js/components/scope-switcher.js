@@ -170,12 +170,12 @@ function go(fn) {
 
 function activate(el) {
   if (!el) return;
-  const act = el.dataset.act, id = el.dataset.id, r = S.router;
+  const act = el.dataset.act, id = el.dataset.id, r = S.router, st = S.store;   /* go() يُغلق المبدّل (S=null) قبل التنفيذ */
   const nav = (view, params) => r?.navigate ? r.navigate(view, params) : (location.hash = view + (params ? '?' + new URLSearchParams(params) : ''));
-  if (act === 'pf') { pushRecent(id); setScope(S.store, { pf: [id] }); go(() => nav('portfolio', { pf: id })); }
-  else if (act === 'all') go(() => nav('board', setScope(S.store, {})));   /* «الكل» صريح يمسح المحفوظ */
-  else if (act === 'council') go(() => nav('board', setScope(S.store, { c: [id] })));
-  else if (act === 'org') go(() => nav('board', setScope(S.store, { o: [id] })));   /* الكيان يمسح المجلس والمحفظة */
+  if (act === 'pf') { pushRecent(id); setScope(st, { pf: [id] }); go(() => nav('portfolio', { pf: id })); }
+  else if (act === 'all') go(() => nav('board', setScope(st, {})));   /* «الكل» صريح يمسح المحفوظ */
+  else if (act === 'council') go(() => nav('board', setScope(st, { c: [id] })));
+  else if (act === 'org') go(() => nav('board', setScope(st, { o: [id] })));   /* الكيان يمسح المجلس والمحفظة */
   else if (act === 'item') go(() => nav('item', { id }));
   else if (act === 'warn') go(() => nav('councils'));
 }
