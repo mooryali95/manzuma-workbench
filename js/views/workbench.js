@@ -19,13 +19,15 @@ import { escapeText, escapeAttr, svgPerson, svgBuilding } from '../utils.js';
 import { renderPool } from './workbench-pool.js';
 import { wireReorderList } from '../components/reorder.js';   /* v6.65 */
 import { nextOrder } from '../order-model.js';
+import { scopeCouncilIds } from '../scope.js';
+import { scopedState } from '../scope-sync.js';
 
 /* v6.65: تبويب الجوال المختار (التشكيلات أو المجمّع) يبقى أثناء إعادة الرسم */
 let mPane = 'forms';
 
 export function renderWorkbench(root, store, router, params) {
   root.innerHTML = '';
-  const s = store.state;
+  const s = scopedState(store, scopeCouncilIds(store));
 
   /* ─── Breadcrumb ─── */
   const bc = document.createElement('nav');

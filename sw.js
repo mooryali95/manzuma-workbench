@@ -195,6 +195,7 @@ const ASSETS = [
   '/js/schema.js',
   '/js/scope-model.js',
   '/js/scope-sync.js',
+  '/js/scope.js',
   '/js/seats-actions.js',
   '/js/seats-model.js',
   '/js/snap-export-model.js',

@@ -18,6 +18,8 @@ import { renderBigTree } from './bigtree.js';
 import { riyadhToday } from '../dates.js';
 import { progressOf, rollupProgress, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
 import { prefs } from '../prefs.js';
+import { scopeCouncilIds } from '../scope.js';
+import { scopedState } from '../scope-sync.js';
 
 const KIND_LABEL = { product:'منتج', initiative:'مبادرة', project:'مشروع' };
 /* v6.29: العميل وحالته بجانب المبادرة والمشروع */
@@ -239,7 +241,7 @@ function buildModel(store) {
     };
   };
 
-  const portfolios = [...(store.state.portfolios || [])]
+  const portfolios = [...(scopedState(store, scopeCouncilIds(store)).portfolios || [])]
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
 
   const model = { portfolios: [], rootAgg: null, aggregate };

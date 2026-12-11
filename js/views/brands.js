@@ -17,6 +17,8 @@ import { hubTabsHtml } from '../components/hub-tabs.js';
 import { renderPlanView } from '../components/planner-view.js';
 import { HEALTH, norm } from '../plan-pick.js';
 import { icon } from '../icons.js';
+import { scopeCouncilIds } from '../scope.js';
+import { scopedState } from '../scope-sync.js';
 
 const TABLE_OF = { product: 'products', initiative: 'initiatives', project: 'projects' };
 let pickQuery = '';
@@ -75,9 +77,10 @@ export function renderBrands(root, store, router, params = {}) {
 
   /* قائمة اختيار البراندات: منتجات المجلس الحالي مجمّعة بمفاهيمها */
   const pickerHtml = () => {
-    const prods = (store.state.products || []).filter(p => p.is_active !== false);
+    const sv = scopedState(store, scopeCouncilIds(store));
+    const prods = (sv.products || []).filter(p => p.is_active !== false);
     const nq = norm(pickQuery);
-    const concepts = new Map((store.state.concepts || []).map(c => [String(c.id), c]));
+    const concepts = new Map((sv.concepts || []).map(c => [String(c.id), c]));
     const groups = new Map();
     for (const p of prods) {
       const c = concepts.get(String(p.parent_id));

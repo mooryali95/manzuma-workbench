@@ -121,3 +121,8 @@
 .ss-chip.is-active { border-color: var(--gold-mid); background: var(--gold-bg); color: var(--ink-1); }
 .ss-chip.is-current { font-weight: 700; color: var(--ink-1); }
 @media (max-width: 640px) { .ss-chip { min-height: 36px; padding: 0 var(--s-3); } }
+/* U1: ✕ بجانب الشارة يصعد مستوى في النطاق */
+.scope-x { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin-inline-start: 2px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); font: inherit; font-size: 12px; cursor: pointer; }
+.scope-x:hover { background: var(--gold-bg, var(--bg-2)); color: var(--ink); }
+.scope-x:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.scope-x[hidden] { display: none; }

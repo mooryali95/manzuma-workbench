@@ -6,12 +6,21 @@
 import { count } from '../ar.js';
 import { dualDate } from '../dates.js';
 import { ROLE_LABEL } from '../pm-model.js';
+import { currentScope, scopeCouncilIds } from '../scope.js';   /* U1 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const KIND = { products: 'منتج', initiatives: 'مبادرة', projects: 'مشروع' };
 
 export function renderMyWorks(root, store) {
-  const list = store.myWorks();
+  /* U1: الأعمال التي مجلسها خارج نطاق الشارة تُخفى */
+  const scope = currentScope(store);
+  const ids = scopeCouncilIds(store, scope);
+  const list = store.myWorks().filter(({ item }) => {
+    if (!ids.length) return true;
+    const c = store.councilOfNode('item:' + item.id);
+    return c == null || ids.includes(String(c));
+  });
+  const note = scope.label?.kind !== 'all' ? `<p class="muted" data-mw-scope>ضمن النطاق: ${esc(String(scope.label.text || '').replace(/^●\s*/, ''))}</p>` : '';
   const pms = list.filter(x => x.role === 'pm').length;
   const row = ({ item, role }) => `<li class="mw-row" data-item="${attr(item.id)}">
       <a href="#item?id=${attr(encodeURIComponent(item.id))}">${esc(item.name || item.id)}</a>
@@ -19,7 +28,7 @@ export function renderMyWorks(root, store) {
       <span class="chip mw-role">${esc(ROLE_LABEL[role] || role)}</span>
     </li>`;
   root.innerHTML = `<section class="card mw-page">
-    <h2 class="tk-h">مشاريعي</h2>
+    <h2 class="tk-h">مشاريعي</h2>${note}
     <p class="muted" data-mw-summary>${list.length
       ? `${esc(count(list.length, 'work'))}، تدير منها ${esc(count(pms, 'work', { zero: false }))} بصفتك مدير المشروع (PM).`
       : 'لا أعمال مسندة إليك بعد. يسندها المالك أو من يكتب في المجلس من «الصلاحيات».'}</p>

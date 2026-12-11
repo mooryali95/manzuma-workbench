@@ -31,6 +31,7 @@ import { linkedInto, linksOn } from '../links-model.js';   /* S-2 */
 import { seatsOf, seatSummary, seatsOn } from '../seats-model.js';   /* U3 */
 import { seatArcSvg } from '../components/seat-arc.js';
 import { prefs } from '../prefs.js';
+import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';   /* النطاق أعلى اليمين */
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const today = () => riyadhToday();   /* v6.58: يوم الرياض لا يوم الجهاز */
@@ -98,7 +99,10 @@ const health = (st) => scopeHealth({ late: st.late || 0, blocked: st.blocked, ov
    ← أربعة مؤشرات ← المجالس (فلترة وترتيب) ← أبرز المخاطر. */
 export function renderCouncils(root, store, router) {
   syncFilter('councils');   /* الفلاتر من الرابط (fq/fs_/ff) */
-  const councils = store.councils;
+  const scope = currentScope(store);
+  const scopeIds = scopeCouncilIds(store, scope);
+  const scoped = scopeIds.length > 0;
+  const councils = scoped ? store.councils.filter(c => councilInScope(store, c.id, scopeIds)) : store.councils;
   const isOwner = !store.auth || store.auth.isOwner;
   const om = buildOrbit(store, { type: 'all' });
   const orbitBy = new Map(om.sectors.map(sc => [sc.id, sc]));
@@ -139,7 +143,7 @@ export function renderCouncils(root, store, router) {
     && (!cnFilter.sets.health?.length || cnFilter.sets.health.includes(r.h.key));
   const visible = sortCouncils(rows.filter(fpred), cnSort);
   /* v6.65: مقبض الترتيب للكاتب في فرز «الترتيب» وبلا تصفية (الترتيب يخص القائمة كاملة) */
-  const orderable = canWrite && cnSort === 'order' && visible.length === rows.length && visible.length > 1 && canReorder(reorderAuth(store), 'councils').ok;
+  const orderable = canWrite && cnSort === 'order' && !scoped && visible.length === rows.length && visible.length > 1 && canReorder(reorderAuth(store), 'councils').ok;
   const visIds = new Set(visible.map(r => r.c.id));
   const risks = rows.filter(r => visIds.has(r.c.id)).flatMap(r => r.st.risks)
     .sort((a, b) => b.late - a.late || a.prog - b.prog).slice(0, 8);
@@ -178,6 +182,7 @@ export function renderCouncils(root, store, router) {
       <span><b>${sum('concepts')}</b> مفاهيم</span><span><b>${sum('products')}</b> منتجات</span>
       <span><b>${sum('initiatives')}</b> مبادرات</span><span><b>${sum('projects')}</b> مشاريع</span>
     </p>
+    ${scoped && scope.label?.text ? `<p class="cn-note">ضمن النطاق: ${escapeText(String(scope.label.text).replace(/^●\s*/, ''))}</p>` : ''}
 
     <section class="db-section">
       <header class="db-sec-head">
