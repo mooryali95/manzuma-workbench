@@ -28,6 +28,8 @@ import { openObjectSheet } from '../components/object-sheet.js';
 import { wireReorderList, reorderAuth } from '../components/reorder.js';   /* v6.65 */
 import { nextOrder, canReorder } from '../order-model.js';   /* v6.62: ⚙ المجلس ← ورقة الإجراءات */
 import { linkedInto, linksOn } from '../links-model.js';   /* S-2 */
+import { seatsOf, seatSummary, seatsOn } from '../seats-model.js';   /* U3 */
+import { seatArcSvg } from '../components/seat-arc.js';
 import { prefs } from '../prefs.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
@@ -249,7 +251,7 @@ export function renderCouncils(root, store, router) {
   };
   root.querySelectorAll('[data-enter]').forEach(el =>
     el.addEventListener('click', (e) => {
-      if (e.target.closest('[data-edit],[data-sheet]')) return;
+      if (e.target.closest('[data-edit],[data-sheet],[data-seats]')) return;
       enter(el.dataset.enter, el.dataset.view || 'council');
     }));
   root.querySelectorAll('.cn-card').forEach(el =>
@@ -344,6 +346,10 @@ function cardHtml(c, st, store, canWrite, h = health(st), orderable = false) {
           <span class="tnum">${pctText(st)}</span>
         </div>
       </header>
+
+      ${seatsOn(store) && !c._virtual ? (() => { const seats = seatsOf(store.full, c), S = seatSummary(seats);
+        return `<a class="cn-seats" data-seats href="#seats?council=${escapeAttr(encodeURIComponent(c.id))}" data-v="${S.verdict.key}" title="مقاعد المجلس">
+          ${seatArcSvg(seats, { label: c.name_ar })}<span class="cn-seats-t"><b>${escapeText(S.verdict.ar)}</b><span class="tnum">${escapeText(S.line)}</span></span></a>`; })() : ''}
 
       <div class="cn-stats">
         <span class="tnum">${count(st.portfolios.length, 'portfolio')}</span>

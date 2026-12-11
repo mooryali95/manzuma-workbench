@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.118.0';
+const VERSION = '6.119.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -37,6 +37,7 @@ const ASSETS = [
   '/css/matrix.css',
   '/css/portfolio-home.css',
   '/css/relations.css',
+  '/css/seats.css',
   '/css/switcher.css',
   '/css/tasks.css',
   '/css/tokens.css',
@@ -103,6 +104,7 @@ const ASSETS = [
   '/js/components/reorder.js',
   '/js/components/reports.js',
   '/js/components/scope-switcher.js',
+  '/js/components/seat-arc.js',
   '/js/components/structure.js',
   '/js/components/timeline-drag.js',
   '/js/components/toast.js',
@@ -193,6 +195,8 @@ const ASSETS = [
   '/js/schema.js',
   '/js/scope-model.js',
   '/js/scope-sync.js',
+  '/js/seats-actions.js',
+  '/js/seats-model.js',
   '/js/snap-export-model.js',
   '/js/soft-fail.js',
   '/js/store.js',
@@ -229,6 +233,7 @@ const ASSETS = [
   '/js/views/relations.js',
   '/js/views/risks.js',
   '/js/views/roadmap.js',
+  '/js/views/seats.js',
   '/js/views/snapshots.js',
   '/js/views/structure.js',
   '/js/views/tasks-timeline.js',
