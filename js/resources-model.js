@@ -1,0 +1,128 @@
+/**
+ * resources-model.js (U2 «الموارد»)
+ * الموارد = الأفراد (wb_individuals) والجهات (wb_entities). لكل مورد انتماء: داخلي أو خارجي، وللجهة أدوار،
+ * والفرد قد يمثل جهة (entity_id). «أين يعمل»: المقاعد والتشكيلات والمهام. سجل تحولات الانتماء في wb_affiliation_log (v6_101).
+ * نموذج نقي: يقرأ full ولا يكتب.
+ */
+
+export const AFFILIATION = { internal: { ar: 'داخلي' }, external: { ar: 'خارجي' } };
+export const ENTITY_ROLES = {
+  donor:      { ar: 'مانح' },
+  partner:    { ar: 'شريك' },
+  provider:   { ar: 'مقدّم خدمة' },
+  client:     { ar: 'عميل' },
+  government: { ar: 'جهة حكومية' }
+};
+export const ROLE_KEYS = Object.keys(ENTITY_ROLES);
+export const KIND = {
+  ind: { table: 'individuals', subject: 'individual', ar: 'فرد', plural: 'الأفراد', icon: '👤' },
+  ent: { table: 'entities',    subject: 'entity',     ar: 'جهة', plural: 'الجهات',  icon: '🏢' }
+};
+export const kindKey = (k) => (k === 'ent' || k === 'entity' || k === 'entities') ? 'ent' : 'ind';
+export const resourcesOn = (store) => !!store?.full?.features?.resources;
+
+const S = (v) => String(v ?? '');
+const live = (rows) => (rows || []).filter(r => r && !r.deleted_at);
+const byId = (rows, id) => (rows || []).find(r => S(r.id) === S(id)) || null;
+
+/* تطبيع الاسم العربي: الهمزات ← ا، ة ← ه، ى ← ي، بلا تشكيل ولا تطويل، والمسافات واحدة */
+export function normName(s) {
+  return S(s).replace(/[ً-ْـ]/g, '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+    .replace(/\s+/g, ' ').trim().toLowerCase();
+}
+
+export const listOf = (full, kind) => live(full?.[KIND[kindKey(kind)].table]);
+
+/* المجالس التي يعمل فيها المورد (لحصر النطاق) */
+function formationCouncil(full, f) {
+  if (f?.council_id) return S(f.council_id);
+  const c = f?.concept_id ? byId(full?.concepts, f.concept_id) : null;
+  return c?.council_id ? S(c.council_id) : '';
+}
+
+export function whereOf(full, kind, id) {
+  const k = kindKey(kind);
+  const sid = S(id);
+  const councils = full?.councils || [];
+  const forms = live(full?.formations);
+  const seats = k === 'ind'
+    ? live(full?.council_seats).filter(s => S(s.individual_id) === sid && s.status && s.status !== 'vacant')
+      .map(s => ({ ...s, council: byId(councils, s.council_id) })).filter(s => s.council && !s.council.deleted_at)
+      .sort((a, b) => S(a.council.name_ar).localeCompare(S(b.council.name_ar), 'ar') || Number(a.seat_no) - Number(b.seat_no))
+    : [];
+  const links = k === 'ind' ? (full?.formation_members || []).filter(m => S(m.individual_id) === sid)
+    : (full?.formation_entities || []).filter(m => S(m.entity_id) === sid);
+  const formations = links.map(m => byId(forms, m.formation_id)).filter(Boolean)
+    .map(f => ({ formation: f, councilId: formationCouncil(full, f), council: byId(councils, formationCouncil(full, f)) }));
+  const rec = byId(full?.[KIND[k].table], id);
+  const name = normName(rec?.name_ar);
+  const tasks = name ? (full?.tasks || []).filter(t => !t.deleted_at && t.assignee && normName(t.assignee) === name) : [];
+  const councilIds = [...new Set([...seats.map(s => S(s.council_id)), ...formations.map(f => f.councilId).filter(Boolean)])];
+  return { seats, formations, works: [], tasks, councilIds,
+    count: seats.length + formations.length + tasks.length };
+}
+
+export function whereLine(w) {
+  const parts = [];
+  if (w.seats.length) parts.push(`${w.seats.length} ${w.seats.length === 1 ? 'مقعد' : 'مقاعد'}`);
+  if (w.formations.length) parts.push(`${w.formations.length} ${w.formations.length === 1 ? 'تشكيل' : 'تشكيلات'}`);
+  if (w.tasks.length) parts.push(`${w.tasks.length} ${w.tasks.length === 1 ? 'مهمة' : 'مهام'}`);
+  return parts.length ? parts.join(' · ') : 'لا يعمل في شيء بعد';
+}
+
+/* الفلترة: الانتماء والدور والقطاع والبحث */
+export function filterResources(list, { aff = '', role = '', sector = '', q = '' } = {}) {
+  const nq = normName(q);
+  return (list || []).filter(r => {
+    if (aff && (r.affiliation || 'external') !== aff) return false;
+    if (role && !(Array.isArray(r.roles) && r.roles.includes(role))) return false;
+    if (sector && S(r.sector) !== sector) return false;
+    if (nq && !normName(`${r.name_ar || ''} ${r.sector || ''} ${r.notes || ''}`).includes(nq)) return false;
+    return true;
+  }).sort((a, b) => S(a.name_ar).localeCompare(S(b.name_ar), 'ar'));
+}
+
+/* المكرر المحتمل: مجموعات بالاسم المطبَّع */
+export function dupCandidates(list) {
+  const m = new Map();
+  for (const r of live(list)) { const k = normName(r.name_ar); if (!k) continue; (m.get(k) || m.set(k, []).get(k)).push(r); }
+  return [...m.values()].filter(g => g.length > 1);
+}
+export const dupsOf = (list, rec) => live(list).filter(r => S(r.id) !== S(rec?.id) && normName(r.name_ar) === normName(rec?.name_ar));
+
+/* سجل الانتماء: الأحدث أولاً */
+export function affHistory(full, kind, id) {
+  const subj = KIND[kindKey(kind)].subject;
+  return (full?.affiliation_log || []).filter(r => r.subject_kind === subj && S(r.subject_id) === S(id))
+    .sort((a, b) => S(b.created_at).localeCompare(S(a.created_at)));
+}
+
+export const representatives = (full, entityId) => live(full?.individuals).filter(p => S(p.entity_id) === S(entityId))
+  .sort((a, b) => S(a.name_ar).localeCompare(S(b.name_ar), 'ar'));
+
+export const sectorsOf = (list) => [...new Set(live(list).map(r => S(r.sector).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+
+/* حصر النطاق: ids فارغة ⇒ الكل؛ وإلا من يعمل في مجلس داخل النطاق فقط */
+export function inScope(full, kind, rec, ids) {
+  if (!ids?.length) return true;
+  const w = whereOf(full, kind, rec.id);
+  return w.councilIds.some(c => ids.includes(c));
+}
+
+/* معاينة الدمج: ما سيُنقل من «from» إلى «into» */
+export function mergePlan(full, kind, from, into) {
+  const k = kindKey(kind);
+  const f = S(from?.id), t = S(into?.id);
+  if (!f || !t || f === t) return null;
+  const seats = k === 'ind' ? live(full?.council_seats).filter(s => S(s.individual_id) === f) : [];
+  const memTable = k === 'ind' ? 'formation_members' : 'formation_entities';
+  const col = k === 'ind' ? 'individual_id' : 'entity_id';
+  const mems = (full?.[memTable] || []).filter(m => S(m[col]) === f);
+  const intoForms = new Set((full?.[memTable] || []).filter(m => S(m[col]) === t).map(m => S(m.formation_id)));
+  const reps = k === 'ent' ? live(full?.individuals).filter(p => S(p.entity_id) === f) : [];
+  /* الأعمال التي تشير إلى الجهة عميلاً (wb_items.entity_id) تنتقل معها */
+  const items = k === 'ent' ? ['products', 'initiatives', 'projects'].flatMap(tb => live(full?.[tb]).filter(r => S(r.entity_id) === f).map(r => ({ tb, id: r.id }))) : [];
+  const clash = seats.filter(s => s.status !== 'vacant' && live(full?.council_seats).some(x => S(x.individual_id) === t && S(x.council_id) === S(s.council_id) && x.status !== 'vacant'));
+  return { seats, members: mems.map(m => ({ ...m, dup: intoForms.has(S(m.formation_id)) })), reps, items, clash,
+    line: [seats.length && `${seats.length} مقعد`, mems.length && `${mems.length} تشكيل`, reps.length && `${reps.length} ممثل`, items.length && `${items.length} عمل`].filter(Boolean).join(' · ') || 'لا شيء ينقل' };
+}

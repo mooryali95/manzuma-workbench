@@ -96,6 +96,8 @@ jobs:
         run: node tests/e2e/relations.e2e.mjs
       - name: مقاعد المجلس (e2e)
         run: node tests/e2e/seats.e2e.mjs
+      - name: الموارد (e2e)
+        run: node tests/e2e/resources.e2e.mjs
       - name: "فحص الانتقال والتصدير (م6: الترحيل ودون اتصال)"
         run: node tests/e2e/migration.e2e.mjs
       - name: "فحص إغلاق المسار (م7: الحكم المختوم وخارج التسامح)"

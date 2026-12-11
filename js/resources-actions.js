@@ -1,0 +1,133 @@
+/**
+ * resources-actions.js (U2 «الموارد»)
+ * إضافة مورد وتعديله، وتغيير انتمائه بسبب (مع سطر في wb_affiliation_log)، وأدوار الجهة، والفرد يمثل جهة، والدمج — كلها بـ«تراجع».
+ */
+import { AFFILIATION, ENTITY_ROLES, KIND, kindKey, mergePlan } from './resources-model.js';
+import { offerUndo } from './components/undo.js';
+import { toastError } from './components/toast.js';
+import { uid } from './models.js';
+
+const nowIso = () => new Date().toISOString();
+export const canEditResources = (store) => !!(store?.canWrite && !store.isProposer);
+const guard = (store, what) => {
+  if (!canEditResources(store)) throw new Error('لا تملك صلاحية الكتابة');
+  store.assertOnline?.(what);
+};
+const fail = (msg, e) => { toastError(`${msg}: ${e?.message || e}`); return false; };
+
+/* سطر في سجل الانتماء؛ يعيد دالة حذفه (أو null بلا الميزة) */
+export async function logAffiliation(store, kind, id, from, to, reason) {
+  if (!store?.full?.features?.resources) return null;
+  const row = await store.actCreate('affiliation_log', { id: uid('aff'), subject_kind: KIND[kindKey(kind)].subject, subject_id: String(id),
+    from_aff: from || null, to_aff: to, reason: String(reason || '').trim().slice(0, 300) || null, created_at: nowIso() });
+  return row ? () => store.actRemove('affiliation_log', row.id) : null;
+}
+
+export async function createResource(store, kind, data = {}, { after } = {}) {
+  const k = kindKey(kind);
+  const name = String(data.name_ar || '').trim();
+  if (!name) { toastError('اكتب الاسم'); return null; }
+  try {
+    guard(store, 'إضافة مورد');
+    const aff = AFFILIATION[data.affiliation] ? data.affiliation : 'external';
+    const rec = { id: uid(k), name_ar: name, sector: data.sector || null, notes: data.notes || null, affiliation: aff, affiliation_at: nowIso() };
+    if (k === 'ent') rec.roles = (data.roles || []).filter(r => ENTITY_ROLES[r]);
+    if (k === 'ind' && data.entity_id) rec.entity_id = String(data.entity_id);
+    const row = await store.actCreate(KIND[k].table, rec, `إضافة ${KIND[k].ar}: «${name}»`);
+    if (!row) return null;
+    await store.logAudit?.({ action: k === 'ind' ? 'individual_create' : 'entity_create', entity_type: KIND[k].subject, entity_id: String(row.id), summary_ar: `إضافة ${KIND[k].ar}: «${name}»` });
+    offerUndo(`أُضيف «${name}»`, () => store.actRemove(KIND[k].table, row.id), after);
+    after?.();
+    return row;
+  } catch (e) { fail('تعذّرت الإضافة', e); return null; }
+}
+
+export async function updateResource(store, kind, rec, patch, { after, label } = {}) {
+  const k = kindKey(kind);
+  try {
+    guard(store, 'تعديل مورد');
+    const before = Object.fromEntries(Object.keys(patch).map(f => [f, rec[f] ?? null]));
+    await store.actUpdate(KIND[k].table, rec.id, patch, `تعديل «${rec.name_ar}»`);
+    await store.logAudit?.({ action: 'resource_update', entity_type: KIND[k].subject, entity_id: String(rec.id), summary_ar: label || `تعديل «${rec.name_ar}»` });
+    offerUndo(label || `عُدّل «${rec.name_ar}»`, () => store.actUpdate(KIND[k].table, rec.id, before), after);
+    after?.();
+    return true;
+  } catch (e) { return fail('تعذّر الحفظ', e); }
+}
+
+export async function setAffiliation(store, kind, rec, to, reason, { after } = {}) {
+  const k = kindKey(kind);
+  if (!AFFILIATION[to]) return false;
+  if (!String(reason || '').trim()) { toastError('اكتب سبب التحول'); return false; }
+  const from = rec.affiliation || null;
+  if (from === to) { toastError(`«${rec.name_ar}» ${AFFILIATION[to].ar} أصلاً`); return false; }
+  try {
+    guard(store, 'تغيير الانتماء');
+    const before = { affiliation: from, affiliation_at: rec.affiliation_at ?? null };
+    await store.actUpdate(KIND[k].table, rec.id, { affiliation: to, affiliation_at: nowIso() }, `«${rec.name_ar}» أصبح ${AFFILIATION[to].ar}اً`);
+    let undoLog = null;
+    try { undoLog = await logAffiliation(store, k, rec.id, from, to, reason); }
+    catch (e) { await store.actUpdate(KIND[k].table, rec.id, before).catch(() => {}); throw e; }
+    await store.logAudit?.({ action: 'affiliation_change', entity_type: KIND[k].subject, entity_id: String(rec.id),
+      summary_ar: `«${rec.name_ar}»: ${from ? AFFILIATION[from].ar : '—'} ← ${AFFILIATION[to].ar} (${String(reason).trim()})` });
+    offerUndo(`«${rec.name_ar}» أصبح ${AFFILIATION[to].ar}اً`, async () => { await undoLog?.(); await store.actUpdate(KIND[k].table, rec.id, before); }, after);
+    after?.();
+    return true;
+  } catch (e) { return fail('تعذّر تغيير الانتماء', e); }
+}
+
+export const toggleRole = (store, ent, role, opts) => {
+  const cur = Array.isArray(ent.roles) ? ent.roles : [];
+  const roles = cur.includes(role) ? cur.filter(r => r !== role) : [...cur, role];
+  return updateResource(store, 'ent', ent, { roles }, { ...opts, label: `«${ent.name_ar}»: ${cur.includes(role) ? 'بلا' : ''} دور ${ENTITY_ROLES[role]?.ar || role}`.replace('  ', ' ') });
+};
+
+/* إرجاع المحذوف: من المحذوفات إن انتقل إليها، وإلا بختم deleted_at فارغاً (أو إعادة إنشائه بلا المحذوفات) */
+async function restoreRow(store, table, rec) {
+  if (!store.trashEnabled) return store.actCreate(table, { ...rec });
+  const entry = (store.full?.trash || []).find(t => t._tb === table && String(t.id) === String(rec.id));
+  if (entry) return store.restoreTrash(entry);
+  return store.actUpdate(table, rec.id, { deleted_at: null, deleted_by: null, deleted_batch: null });
+}
+
+/* الدمج: يُنقل كل ما يشير إلى from إلى into، ثم يُحذف from (إلى المحذوفات)؛ والتراجع يعيد كل شيء */
+export async function mergeResource(store, kind, from, into, { after } = {}) {
+  const k = kindKey(kind);
+  const plan = mergePlan(store.full, k, from, into);
+  if (!plan) { toastError('اختر مورداً آخر للدمج'); return false; }
+  if (plan.clash.length) { toastError(`«${into.name_ar}» يشغل مقعداً في المجلس نفسه؛ فرّغ أحد المقعدين أولاً`); return false; }
+  const undos = [];
+  const runUndo = async () => { for (const u of undos.slice().reverse()) await u().catch(() => {}); };
+  try {
+    guard(store, 'دمج الموارد');
+    for (const s of plan.seats) {
+      await store.actUpdate('council_seats', s.id, { individual_id: String(into.id) });
+      undos.push(() => store.actUpdate('council_seats', s.id, { individual_id: String(from.id) }));
+    }
+    for (const m of plan.members) {
+      if (k === 'ind') {
+        await store.actRemoveMember(m.formation_id, m.individual_id);
+        undos.push(() => store.actAddMember(m.formation_id, m.individual_id));
+        if (!m.dup) { await store.actAddMember(m.formation_id, into.id); undos.push(() => store.actRemoveMember(m.formation_id, into.id)); }
+      } else {
+        await store.actRemoveEntityFromFormation(m.formation_id, m.entity_id);
+        undos.push(() => store.actAddEntityToFormation(m.formation_id, m.entity_id));
+        if (!m.dup) { await store.actAddEntityToFormation(m.formation_id, into.id); undos.push(() => store.actRemoveEntityFromFormation(m.formation_id, into.id)); }
+      }
+    }
+    for (const p of plan.reps) {
+      await store.actUpdate('individuals', p.id, { entity_id: String(into.id) });
+      undos.push(() => store.actUpdate('individuals', p.id, { entity_id: String(from.id) }));
+    }
+    for (const it of plan.items) {
+      await store.actUpdate(it.tb, it.id, { entity_id: String(into.id) });
+      undos.push(() => store.actUpdate(it.tb, it.id, { entity_id: String(from.id) }));
+    }
+    await store.actRemove(KIND[k].table, from.id);
+    undos.push(() => restoreRow(store, KIND[k].table, from));
+    await store.logAudit?.({ action: 'resource_merge', entity_type: KIND[k].subject, entity_id: String(into.id), summary_ar: `دمج «${from.name_ar}» في «${into.name_ar}» (${plan.line})` });
+    offerUndo(`دُمج «${from.name_ar}» في «${into.name_ar}»`, runUndo, after);
+    after?.();
+    return true;
+  } catch (e) { await runUndo(); return fail('تعذّر الدمج', e); }
+}

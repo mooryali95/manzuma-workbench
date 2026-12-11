@@ -1,0 +1,242 @@
+/**
+ * views/resources.js (U2 «الموارد»)
+ *   #resources?rt=ind|ent&ra=&rr=&rs=&rq=  ← الأفراد أو الجهات، بفلاتر في الرابط (الانتماء، الدور، القطاع، البحث)
+ *   #resources?rt=ind|ent&rid=ID           ← مورد واحد: شارته، وسجل انتمائه، و«أين يعمل»، والأفعال (تعديل، تغيير الانتماء بسبب، الدمج،
+ *                                             أدوار الجهة وممثلوها، والفرد يمثل جهة)
+ * كل فعل بـ«تراجع». النطاق: غير «الكل» ⇒ من يعمل في مجالسه فقط.
+ */
+import { AFFILIATION, ENTITY_ROLES, ROLE_KEYS, KIND, kindKey, resourcesOn, listOf, whereOf, whereLine, filterResources,
+  affHistory, representatives, sectorsOf, inScope, dupsOf, mergePlan } from '../resources-model.js';
+import { canEditResources, createResource, updateResource, setAffiliation, toggleRole, mergeResource } from '../resources-actions.js';
+import { SEAT_STATES } from '../seats-model.js';
+import { openForm, confirm as confirmDlg } from '../components/modal.js';
+import { toastError } from '../components/toast.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { dualDate } from '../dates.js';
+import { SECTORS } from '../models.js';
+import { currentScope, scopeCouncilIds, hashRoute } from '../scope.js';
+
+const FILTER_KEYS = ['ra', 'rr', 'rs', 'rq'];
+const affBadge = (a) => { const k = AFFILIATION[a] ? a : 'external'; return `<span class="rs-aff" data-aff="${k}">${AFFILIATION[k].ar}</span>`; };
+
+/* يكتب معاملات الموارد في الرابط بلا hashchange، ويحفظ معاملات النطاق الأخرى */
+function replaceRoute(router, patch) {
+  const { params } = hashRoute();
+  const next = { ...params, ...patch };
+  for (const k of Object.keys(next)) if (next[k] == null || next[k] === '') delete next[k];
+  const qs = new URLSearchParams(next).toString();
+  history.replaceState(null, '', `#resources${qs ? '?' + qs : ''}`);
+  if (router) router.currentRoute = { view: 'resources', params: next };
+  return next;
+}
+const hrefOf = (patch) => {
+  const { params } = hashRoute();
+  const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !['rid', ...FILTER_KEYS].includes(k)));
+  const qs = new URLSearchParams({ ...keep, ...patch }).toString();
+  return `#resources${qs ? '?' + qs : ''}`;
+};
+
+export function renderResources(root, store, router, params = {}) {
+  if (!resourcesOn(store)) {
+    root.innerHTML = `<section class="rs-hero"><h2 class="rs-h">الموارد</h2></section>
+      <div class="tk-setup">لتفعيل الموارد طبّق ترحيل <code>v6_101_resources.sql</code> ثم أعد التحميل.</div>`;
+    return;
+  }
+  const k = kindKey(params.rt);
+  const full = store.full || {};
+  if (params.rid) {
+    const rec = listOf(full, k).find(r => String(r.id) === String(params.rid));
+    if (rec) return renderOne(root, store, router, k, rec);
+  }
+  renderList(root, store, router, k, params);
+}
+
+function renderList(root, store, router, k, params) {
+  const full = store.full || {};
+  const f = { aff: params.ra || '', role: k === 'ent' ? (params.rr || '') : '', sector: params.rs || '', q: params.rq || '' };
+  const scope = currentScope(store);
+  const ids = scopeCouncilIds(store, scope);
+  const scoped = scope.label?.kind && scope.label.kind !== 'all';
+  const all = listOf(full, k);
+  const base = scoped ? all.filter(r => inScope(full, k, r, ids)) : all;
+  const can = canEditResources(store);
+  const sectors = sectorsOf(all);
+  const draw = (p = hashRoute().params) => renderList(root, store, router, k, p);
+
+  root.innerHTML = `
+    <section class="rs-hero">
+      <div>
+        <h2 class="rs-h">الموارد</h2>
+        <p class="rs-sub">الأفراد والجهات وأين يعمل كل منهم.</p>
+        ${scoped ? `<p class="rs-sub rs-scope" data-scope-note>ضمن النطاق: ${esc(String(scope.label.text || '').replace(/^●\s*/, ''))} — يظهر من يعمل في مجالسه فقط.</p>` : ''}
+      </div>
+      ${can ? '<button type="button" class="btn primary" data-add>＋ مورد</button>' : ''}
+    </section>
+    <div class="rs-tabs" role="tablist" aria-label="نوع المورد">
+      ${['ind', 'ent'].map(x => `<a role="tab" class="rs-tab" href="${attr(hrefOf({ rt: x }))}" data-rt="${x}" aria-selected="${x === k}">${KIND[x].icon} ${KIND[x].plural}
+        <span class="rs-n tnum">${scoped ? listOf(full, x).filter(r => inScope(full, x, r, ids)).length : listOf(full, x).length}</span></a>`).join('')}
+    </div>
+    <div class="rs-filters" role="search">
+      <label class="rs-f"><span>الانتماء</span><select data-f="ra">
+        <option value="">الكل</option>${Object.entries(AFFILIATION).map(([v, a]) => `<option value="${v}"${f.aff === v ? ' selected' : ''}>${a.ar}</option>`).join('')}</select></label>
+      ${k === 'ent' ? `<label class="rs-f"><span>الدور</span><select data-f="rr">
+        <option value="">كل الأدوار</option>${ROLE_KEYS.map(v => `<option value="${v}"${f.role === v ? ' selected' : ''}>${ENTITY_ROLES[v].ar}</option>`).join('')}</select></label>` : ''}
+      <label class="rs-f"><span>القطاع</span><select data-f="rs">
+        <option value="">كل القطاعات</option>${[...new Set([...sectors, ...(f.sector ? [f.sector] : [])])].map(v => `<option value="${attr(v)}"${f.sector === v ? ' selected' : ''}>${esc(v)}</option>`).join('')}</select></label>
+      <label class="rs-f rs-q"><span>بحث</span><input type="search" data-f="rq" value="${attr(f.q)}" placeholder="اسم أو قطاع…"></label>
+    </div>
+    <div class="rs-list" data-list></div>`;
+
+  const list = root.querySelector('[data-list]');
+  const paint = (ff) => {
+    const rows = filterResources(base, ff);
+    list.innerHTML = rows.length ? `<p class="rs-count tnum">${rows.length} ${KIND[k].ar === 'فرد' ? (rows.length === 1 ? 'فرد' : 'أفراد') : (rows.length === 1 ? 'جهة' : 'جهات')}</p>
+      <div class="rs-grid">${rows.map(r => card(full, k, r)).join('')}</div>`
+      : `<p class="rs-empty">${base.length ? 'لا نتائج بهذه الفلاتر.' : scoped ? 'لا أحد يعمل في مجالس هذا النطاق.' : 'لا موارد بعد.'}</p>`;
+  };
+  paint(f);
+
+  root.querySelectorAll('select[data-f]').forEach(sel => sel.addEventListener('change', () => draw(replaceRoute(router, { rt: k, [sel.dataset.f]: sel.value }))));
+  let t = null;
+  root.querySelector('input[data-f="rq"]').addEventListener('input', (e) => {
+    clearTimeout(t);
+    t = setTimeout(() => { const p = replaceRoute(router, { rt: k, rq: e.target.value.trim() }); paint({ ...f, q: p.rq || '' }); }, 200);
+  });
+  root.querySelector('[data-add]')?.addEventListener('click', () => addForm(store, k, sectors, () => draw()));
+}
+
+function card(full, k, r) {
+  const w = whereOf(full, k, r.id);
+  const ent = k === 'ind' && r.entity_id ? (full.entities || []).find(e => String(e.id) === String(r.entity_id) && !e.deleted_at) : null;
+  return `<a class="rs-card" href="${attr(hrefOf({ rt: k, rid: r.id }))}" data-rid="${attr(r.id)}" data-aff="${attr(r.affiliation || 'external')}">
+    <span class="rs-card-h"><b class="rs-name">${esc(r.name_ar || '')}</b>${affBadge(r.affiliation)}</span>
+    <span class="rs-chips">
+      ${r.sector ? `<span class="rs-chip">${esc(r.sector)}</span>` : ''}
+      ${k === 'ent' ? (r.roles || []).filter(x => ENTITY_ROLES[x]).map(x => `<span class="rs-chip rs-role" data-role="${x}">${ENTITY_ROLES[x].ar}</span>`).join('') : ''}
+      ${ent ? `<span class="rs-chip">يمثل ${esc(ent.name_ar || '')}</span>` : ''}
+    </span>
+    <span class="rs-where" data-where>أين يعمل: <span class="tnum">${esc(whereLine(w))}</span></span>
+  </a>`;
+}
+
+function sectorOptions(sectors, cur) {
+  return ['', ...new Set([...SECTORS, ...sectors, ...(cur ? [cur] : [])])].map(s => ({ value: s, label: s || '— اختياري —' }));
+}
+
+function addForm(store, k, sectors, after) {
+  const ents = listOf(store.full, 'ent').sort((a, b) => String(a.name_ar).localeCompare(String(b.name_ar), 'ar'));
+  openForm({
+    title: `＋ مورد`,
+    fields: [
+      { name: 'kind', label: 'النوع', type: 'select', value: k, options: [{ value: 'ind', label: 'فرد' }, { value: 'ent', label: 'جهة' }] },
+      { name: 'name_ar', label: 'الاسم', required: true },
+      { name: 'affiliation', label: 'الانتماء', type: 'select', value: 'external', options: [{ value: 'external', label: 'خارجي' }, { value: 'internal', label: 'داخلي' }] },
+      { name: 'sector', label: 'القطاع', type: 'select', value: '', options: sectorOptions(sectors) },
+      { name: 'roles', label: 'أدوار الجهة (للجهة فقط)', type: 'checks', value: [], options: ROLE_KEYS.map(v => ({ value: v, label: ENTITY_ROLES[v].ar })) },
+      { name: 'entity_id', label: 'يمثل جهة (للفرد فقط)', type: 'select', value: '', options: [{ value: '', label: '— لا —' }, ...ents.map(e => ({ value: String(e.id), label: e.name_ar }))] },
+      { name: 'notes', label: 'ملاحظات', type: 'textarea' }
+    ],
+    confirmLabel: 'أضف',
+    confirm: async (d) => {
+      if (!String(d.name_ar || '').trim()) { toastError('اكتب الاسم'); return false; }
+      const kk = kindKey(d.kind);
+      const dup = dupsOf(listOf(store.full, kk), { name_ar: d.name_ar });
+      if (dup.length) toastError(`تنبيه: يوجد «${dup[0].name_ar}» باسم مشابه؛ ادمجهما إن كانا واحداً`);
+      const row = await createResource(store, kk, { ...d, roles: kk === 'ent' ? d.roles : [], entity_id: kk === 'ind' ? d.entity_id : null }, { after });
+      return row ? undefined : false;
+    }
+  });
+}
+
+function renderOne(root, store, router, k, rec0) {
+  const full = store.full || {};
+  const rec = listOf(full, k).find(r => String(r.id) === String(rec0.id));
+  if (!rec) { replaceRoute(router, { rt: k, rid: null }); return renderList(root, store, router, k, hashRoute().params); }
+  const draw = () => renderOne(root, store, router, k, rec);
+  const can = canEditResources(store);
+  const w = whereOf(full, k, rec.id);
+  const hist = affHistory(full, k, rec.id);
+  const reps = k === 'ent' ? representatives(full, rec.id) : [];
+  const ent = k === 'ind' && rec.entity_id ? (full.entities || []).find(e => String(e.id) === String(rec.entity_id) && !e.deleted_at) : null;
+  const dups = dupsOf(listOf(full, k), rec);
+  const roles = Array.isArray(rec.roles) ? rec.roles : [];
+
+  root.innerHTML = `
+    <nav class="rs-crumbs" aria-label="المسار"><a href="${attr(hrefOf({ rt: k }))}">الموارد · ${KIND[k].plural}</a> <span aria-hidden="true">›</span> <span>${esc(rec.name_ar || '')}</span></nav>
+    <section class="rs-hero rs-hero-one" data-rid="${attr(rec.id)}">
+      <div class="rs-hero-t">
+        <h2 class="rs-h">${KIND[k].icon} ${esc(rec.name_ar || '')} <span data-badge>${affBadge(rec.affiliation)}</span></h2>
+        <p class="rs-sub">${rec.sector ? `<span class="rs-chip">${esc(rec.sector)}</span>` : ''}${ent ? `<a class="rs-chip" href="${attr(hrefOf({ rt: 'ent', rid: ent.id }))}">يمثل ${esc(ent.name_ar || '')}</a>` : ''}
+          ${rec.affiliation_at ? `<span>${AFFILIATION[rec.affiliation || 'external'].ar} منذ ${esc(dualDate(rec.affiliation_at))}</span>` : ''}</p>
+        ${rec.notes ? `<p class="rs-notes">${esc(rec.notes)}</p>` : ''}
+        ${dups.length ? `<p class="rs-dup" data-dup>⚠ اسم مشابه: ${dups.map(d => `<a href="${attr(hrefOf({ rt: k, rid: d.id }))}">${esc(d.name_ar)}</a>`).join('، ')}</p>` : ''}
+        ${can ? `<div class="rs-acts">
+          <button type="button" class="btn sm primary" data-aff-change>⇄ غيّر الانتماء</button>
+          <button type="button" class="btn sm ghost" data-edit>✎ تعديل</button>
+          ${k === 'ind' ? '<button type="button" class="btn sm ghost" data-rep>🏢 يمثل جهة</button>' : ''}
+          <button type="button" class="btn sm ghost" data-merge>⤵ ادمج في…</button>
+        </div>` : ''}
+      </div>
+    </section>
+    ${k === 'ent' ? `<section class="rs-sec"><h3 class="rs-h3">الأدوار</h3>
+      <div class="rs-roles" role="group" aria-label="أدوار الجهة">${ROLE_KEYS.map(v => `<button type="button" class="rs-role-t" data-role-t="${v}" aria-pressed="${roles.includes(v)}"${can ? '' : ' disabled'}>${roles.includes(v) ? '✓ ' : ''}${ENTITY_ROLES[v].ar}</button>`).join('')}</div>
+    </section>
+    <section class="rs-sec"><h3 class="rs-h3">الممثلون <span class="rs-n tnum">${reps.length}</span></h3>
+      ${reps.length ? `<ul class="rs-ul">${reps.map(p => `<li><a href="${attr(hrefOf({ rt: 'ind', rid: p.id }))}">${esc(p.name_ar)}</a> ${affBadge(p.affiliation)}</li>`).join('')}</ul>` : '<p class="rs-empty">لا ممثلين بعد. اختر الجهة من صفحة الفرد («يمثل جهة»).</p>'}
+    </section>` : ''}
+    <section class="rs-sec" data-where-sec><h3 class="rs-h3">أين يعمل</h3>
+      ${w.count ? `
+        ${w.seats.length ? `<h4 class="rs-h4">المقاعد</h4><ul class="rs-ul">${w.seats.map(s => `<li data-seat><a href="#seats?council=${encodeURIComponent(s.council_id)}">${esc(s.council.name_ar || '')}</a> · المقعد <span class="tnum">${esc(s.seat_no)}</span>${s.title ? ` (${esc(s.title)})` : ''} · <b>${esc(SEAT_STATES[s.status]?.ar || s.status)}</b></li>`).join('')}</ul>` : ''}
+        ${w.formations.length ? `<h4 class="rs-h4">التشكيلات</h4><ul class="rs-ul">${w.formations.map(x => `<li>${esc(x.formation.name_ar || x.formation.name || '')}${x.council ? ` · ${esc(x.council.name_ar || '')}` : ''}</li>`).join('')}</ul>` : ''}
+        ${w.tasks.length ? `<h4 class="rs-h4">المهام</h4><ul class="rs-ul">${w.tasks.slice(0, 20).map(t => `<li>${esc(t.title || '')}${t.status === 'done' ? ' ✓' : ''}</li>`).join('')}</ul>` : ''}`
+      : '<p class="rs-empty">لا يعمل في شيء بعد.</p>'}
+    </section>
+    <section class="rs-sec"><h3 class="rs-h3">سجل الانتماء</h3>
+      ${hist.length ? `<ol class="rs-hist" data-hist>${hist.map(h => `<li><span class="rs-hist-d">${esc(dualDate(h.created_at))}</span>
+        <span>${h.from_aff ? esc(AFFILIATION[h.from_aff]?.ar || h.from_aff) : '—'} ← <b>${esc(AFFILIATION[h.to_aff]?.ar || h.to_aff)}</b></span>${h.reason ? `<span class="rs-hist-r">${esc(h.reason)}</span>` : ''}</li>`).join('')}</ol>`
+      : '<p class="rs-empty">لا تحولات مسجلة.</p>'}
+    </section>`;
+
+  root.querySelector('[data-aff-change]')?.addEventListener('click', () => {
+    const to = (rec.affiliation || 'external') === 'internal' ? 'external' : 'internal';
+    openForm({ title: `انتماء «${rec.name_ar}»`, intro: `الآن: <b>${esc(AFFILIATION[rec.affiliation || 'external'].ar)}</b>. يُسجَّل التحول بسببه وتاريخه.`,
+      fields: [{ name: 'to', label: 'الانتماء الجديد', type: 'select', value: to, options: Object.entries(AFFILIATION).map(([v, a]) => ({ value: v, label: a.ar })) },
+        { name: 'reason', label: 'السبب', required: true, placeholder: 'مثل: انضم إلى الفريق، انتهى التعاقد…' }],
+      confirmLabel: 'غيّر',
+      confirm: async (d) => (await setAffiliation(store, k, rec, d.to, d.reason, { after: draw })) ? undefined : false });
+  });
+  root.querySelector('[data-edit]')?.addEventListener('click', () => openForm({ title: `تعديل «${rec.name_ar}»`, edit: true,
+    fields: [{ name: 'name_ar', label: 'الاسم', value: rec.name_ar || '', required: true },
+      { name: 'sector', label: 'القطاع', type: 'select', value: rec.sector || '', options: sectorOptions(sectorsOf(listOf(full, k)), rec.sector) },
+      { name: 'notes', label: 'ملاحظات', type: 'textarea', value: rec.notes || '' }],
+    confirm: async (d) => {
+      if (!String(d.name_ar || '').trim()) { toastError('اكتب الاسم'); return false; }
+      return (await updateResource(store, k, rec, { name_ar: d.name_ar.trim(), sector: d.sector || null, notes: d.notes || null }, { after: draw })) ? undefined : false;
+    } }));
+  root.querySelector('[data-rep]')?.addEventListener('click', () => {
+    const ents = listOf(full, 'ent').sort((a, b) => String(a.name_ar).localeCompare(String(b.name_ar), 'ar'));
+    openForm({ title: `«${rec.name_ar}» يمثل جهة`,
+      fields: [{ name: 'entity_id', label: 'الجهة', type: 'select', value: String(rec.entity_id || ''), options: [{ value: '', label: '— لا يمثل جهة —' }, ...ents.map(e => ({ value: String(e.id), label: e.name_ar }))] }],
+      confirm: async (d) => (await updateResource(store, 'ind', rec, { entity_id: d.entity_id || null }, { after: draw, label: d.entity_id ? `«${rec.name_ar}» يمثل «${ents.find(e => String(e.id) === d.entity_id)?.name_ar || ''}»` : `«${rec.name_ar}» لا يمثل جهة` })) ? undefined : false });
+  });
+  root.querySelectorAll('[data-role-t]').forEach(b => b.addEventListener('click', () => toggleRole(store, rec, b.dataset.roleT, { after: draw })));
+  root.querySelector('[data-merge]')?.addEventListener('click', () => {
+    const others = listOf(full, k).filter(r => String(r.id) !== String(rec.id));
+    const dupIds = new Set(dups.map(d => String(d.id)));
+    others.sort((a, b) => Number(dupIds.has(String(b.id))) - Number(dupIds.has(String(a.id))) || String(a.name_ar).localeCompare(String(b.name_ar), 'ar'));
+    if (!others.length) { toastError('لا مورد آخر للدمج فيه'); return; }
+    openForm({ title: `ادمج «${rec.name_ar}» في…`, intro: 'يُنقل كل ما يخصه (المقاعد والتشكيلات والممثلون والأعمال التي هو عميلها) إلى المورد المختار، ثم يذهب هو إلى المحذوفات.',
+      fields: [{ name: 'into', label: 'المورد الباقي', type: 'select', value: String(others[0].id),
+        options: others.map(r => ({ value: String(r.id), label: `${r.name_ar}${dupIds.has(String(r.id)) ? ' · اسم مشابه' : ''}` })) }],
+      confirmLabel: 'معاينة',
+      confirm: (d) => {
+        const into = others.find(r => String(r.id) === String(d.into));
+        const plan = into && mergePlan(full, k, rec, into);
+        if (!plan) return false;
+        setTimeout(() => confirmDlg({ title: 'معاينة الدمج',
+          message: `«${rec.name_ar}» ← «${into.name_ar}»: يُنقل ${plan.line}${plan.clash.length ? ' — تعارض: الاثنان في مقعدين بالمجلس نفسه' : ''}، ثم يُحذف «${rec.name_ar}» (قابل للتراجع).`,
+          confirmLabel: 'ادمج', danger: true,
+          onConfirm: () => mergeResource(store, k, rec, into, { after: () => { replaceRoute(router, { rt: k, rid: into.id }); renderOne(root, store, router, k, into); } }) }), 50);
+      } });
+  });
+}
