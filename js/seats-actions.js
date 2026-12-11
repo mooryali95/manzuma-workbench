@@ -25,7 +25,7 @@ async function writeSeat(store, council, no, patch, summary) {
   }
   const row = await store.actCreate('council_seats', { id: uid('seat'), council_id: String(council.id), seat_no: Number(no), status: 'vacant',
     individual_id: null, title: null, note: null, ...patch, status_at: nowIso() }, summary);
-  return () => store.actUpdate('council_seats', row.id, { status: 'vacant', individual_id: null });
+  return () => store.actUpdate('council_seats', row.id, { status: 'vacant', individual_id: null, title: null, note: null, deleted_at: nowIso() });
 }
 
 /* انتماء الفرد: التثبيت ← داخلي (يعيد دالة إرجاعه) */
@@ -34,6 +34,12 @@ async function makeInternal(store, person) {
   const before = { affiliation: person.affiliation ?? null, affiliation_at: person.affiliation_at ?? null };
   await store.actUpdate('individuals', person.id, { affiliation: 'internal', affiliation_at: nowIso() }, `«${person.name_ar}» أصبح داخلياً بتثبيته في مقعد`);
   return () => store.actUpdate('individuals', person.id, before);
+}
+
+/* إن فشل جعل الفرد داخلياً بعد حفظ المقعد، يُرجَع المقعد فلا يبقى «مثبت» بفرد «خارجي» */
+async function internalOrRollback(store, person, undoSeat) {
+  try { return await makeInternal(store, person); }
+  catch (e) { await undoSeat().catch(() => {}); throw e; }
 }
 
 const personOf = (store, id) => (store.full?.individuals || []).find(p => String(p.id) === String(id)) || null;
@@ -47,7 +53,7 @@ export async function assignSeat(store, council, no, individualId, { status = 'p
     store.assertOnline?.('مقعد المجلس');
     const undoSeat = await writeSeat(store, council, no, { individual_id: String(individualId), status, ...(title !== undefined ? { title: title || null } : {}) },
       `المقعد ${no} في «${council.name_ar}»: ${SEAT_STATES[status].ar} «${person.name_ar}»`);
-    const undoAff = status === 'confirmed' ? await makeInternal(store, person) : null;
+    const undoAff = status === 'confirmed' ? await internalOrRollback(store, person, undoSeat) : null;
     await store.logAudit?.({ action: 'seat_assign', entity_type: 'council', entity_id: String(council.id),
       summary_ar: `المقعد ${no} في «${council.name_ar}»: ${SEAT_STATES[status].ar} «${person.name_ar}»` });
     offerUndo(`المقعد ${no}: ${SEAT_STATES[status].ar} «${person.name_ar}»`, async () => { await undoAff?.(); await undoSeat(); }, after);
@@ -61,7 +67,7 @@ export async function setSeatStatus(store, council, seat, status, { after } = {}
   try {
     store.assertOnline?.('مقعد المجلس');
     const undoSeat = await writeSeat(store, council, seat.no, { status }, `المقعد ${seat.no} في «${council.name_ar}»: ${SEAT_STATES[status].ar}`);
-    const undoAff = status === 'confirmed' ? await makeInternal(store, seat.person) : null;
+    const undoAff = status === 'confirmed' ? await internalOrRollback(store, seat.person, undoSeat) : null;
     await store.logAudit?.({ action: 'seat_status', entity_type: 'council', entity_id: String(council.id),
       summary_ar: `المقعد ${seat.no} في «${council.name_ar}»: «${seat.person.name_ar}» ${SEAT_STATES[status].ar}${undoAff ? ' وأصبح داخلياً' : ''}` });
     offerUndo(`«${seat.person.name_ar}»: ${SEAT_STATES[status].ar}${undoAff ? ' · أصبح داخلياً' : ''}`, async () => { await undoAff?.(); await undoSeat(); }, after);
@@ -119,9 +125,11 @@ export async function createPerson(store, { name_ar, affiliation = 'external', n
 /* «اطلب إكمال المجلس»: مهمة على المجلس بقائمة المقاعد غير المثبتة */
 export async function requestCompletion(store, council, { assignee = '', due_date = null, after } = {}) {
   if (!store.tasksEnabled) { toastError('المهام غير مفعّلة'); return null; }
+  if (!canEditSeats(store, council)) { toastError('لا تملك صلاحية الكتابة في هذا المجلس'); return null; }
   const seats = seatsOf(store.full, council);
   if (seats.every(s => s.over || s.status === 'confirmed')) { toastSuccess('المجلس مكتمل'); return null; }
   try {
+    store.assertOnline?.('مهمة إكمال المجلس');
     const row = await store.taskCreate({ title: completionTask(council, seats), link_level: 'council', link_id: String(council.id),
       assignee: String(assignee || '').trim() || null, due_date: due_date || null });
     if (!row) return null;

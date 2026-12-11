@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS public.wb_council_seats (
   deleted_at    timestamptz
 );
 CREATE UNIQUE INDEX IF NOT EXISTS wb_council_seats_uniq ON public.wb_council_seats (council_id, seat_no) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS wb_council_seats_one_person ON public.wb_council_seats (council_id, individual_id)
+  WHERE deleted_at IS NULL AND individual_id IS NOT NULL AND status <> 'vacant';
 CREATE INDEX IF NOT EXISTS wb_council_seats_person ON public.wb_council_seats (individual_id) WHERE deleted_at IS NULL;
 
 ALTER TABLE public.wb_council_seats ENABLE ROW LEVEL SECURITY;
