@@ -1,0 +1,77 @@
+/* U4 «متطلبات المجلس ومهامه» — الألوان من tokens.css فقط */
+.rq-hero{ display:flex; flex-wrap:wrap; gap:var(--s-4); align-items:flex-end; justify-content:space-between; margin-bottom:var(--s-4); }
+.rq-hero-one{ align-items:center; background:var(--paper); border:1px solid var(--line); border-radius:var(--r-xl); padding:var(--s-4) var(--s-5); box-shadow:var(--shadow-sm); }
+.rq-h{ margin:0; font-size:1.5rem; font-weight:800; color:var(--ink-1); }
+.rq-sub{ margin:var(--s-1) 0 0; color:var(--ink-3); line-height:1.8; }
+.rq-acts{ display:flex; flex-wrap:wrap; gap:var(--s-2); }
+.rq-crumbs{ font-size:.85rem; color:var(--ink-3); margin-bottom:var(--s-3); }
+.rq-crumbs a{ color:var(--gold-ink); }
+.rq-bar{ display:block; width:min(320px, 100%); height:6px; margin-top:var(--s-2); border-radius:var(--r-pill); background:var(--soft); overflow:hidden; }
+.rq-bar i{ display:block; height:100%; background:var(--gold-icon); border-radius:inherit; }
+.rq-empty{ color:var(--ink-3); }
+
+.rq-filters{ display:flex; flex-wrap:wrap; gap:var(--s-3); align-items:center; margin-bottom:var(--s-3); }
+.rq-lens{ display:inline-flex; gap:4px; background:var(--soft); border-radius:var(--r-pill); padding:3px; }
+.rq-chip{ border:0; background:transparent; color:var(--ink-2); padding:4px 12px; border-radius:var(--r-pill); font:inherit; font-size:.85rem; cursor:pointer; }
+.rq-chip[aria-checked="true"]{ background:var(--paper); color:var(--gold-ink); font-weight:700; box-shadow:var(--shadow-sm); }
+.rq-chip:focus-visible, .rq-st:focus-visible, .rq-scroll:focus-visible{ outline:3px solid var(--gold-icon); outline-offset:2px; }
+.rq-f{ display:inline-flex; align-items:center; gap:6px; font-size:.85rem; color:var(--ink-2); }
+.rq-legend{ display:flex; flex-wrap:wrap; gap:var(--s-3); font-size:.8rem; color:var(--ink-2); margin-bottom:var(--s-3); }
+.rq-lg{ display:inline-flex; align-items:center; gap:6px; }
+
+.rq-cell{ display:inline-grid; place-items:center; width:24px; height:24px; border-radius:50%; font-weight:800; font-size:.85rem; color:var(--ink-3); }
+.rq-cell[data-st="pending"]{ background:var(--paper); border:1.5px dashed var(--ink-4); }
+.rq-cell[data-st="doing"]{ background:var(--gold-bg); color:var(--gold-ink); border:1.5px solid var(--gold-mid); }
+.rq-cell[data-st="done"]{ background:var(--good-bg); color:var(--good-ink); border:1.5px solid var(--good-ink); }
+.rq-cell[data-st="na"]{ background:var(--soft); color:var(--ink-3); }
+.rq-cell[data-st="none"]{ color:var(--ink-4); }
+.rq-cell[data-overdue="1"]{ box-shadow:0 0 0 2px var(--danger); }
+
+.rq-scroll{ max-width:100%; overflow-x:auto; border:1px solid var(--line); border-radius:var(--r-xl); background:var(--paper); }
+.rq-table{ border-collapse:collapse; width:100%; font-size:.85rem; }
+.rq-table th, .rq-table td{ padding:6px 8px; text-align:center; border-bottom:1px solid var(--line); }
+.rq-table thead th{ color:var(--ink-2); font-weight:700; vertical-align:bottom; }
+.rq-col span{ display:inline-block; max-width:96px; white-space:normal; line-height:1.4; }
+.rq-cn{ text-align:start !important; position:sticky; inset-inline-start:0; background:var(--paper); min-width:140px; }
+.rq-cn a{ color:var(--ink-1); font-weight:700; text-decoration:none; }
+.rq-cn a:hover{ color:var(--gold-ink); }
+.rq-cn small{ display:block; color:var(--ink-3); font-weight:400; }
+.rq-grp th{ text-align:start; background:var(--softest); color:var(--ink-1); }
+.rq-grp-n{ font-weight:800; margin-inline-end:var(--s-2); }
+.rq-agg{ color:var(--ink-3); font-weight:400; font-size:.8rem; }
+.rq-od{ color:var(--danger); font-weight:700; }
+
+.rq-list{ list-style:none; margin:var(--s-4) 0 0; padding:0; display:flex; flex-direction:column; gap:var(--s-2); }
+.rq-item{ display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--s-3); background:var(--paper); border:1px solid var(--line); border-radius:var(--r-xl); padding:var(--s-3) var(--s-4); }
+.rq-item[data-overdue="1"]{ border-color:var(--danger); }
+.rq-item[data-st="done"]{ background:var(--softest); }
+.rq-st{ display:inline-grid; place-items:center; width:32px; height:32px; border-radius:50%; font-size:1rem; font-weight:800; border:1.5px solid var(--line-vstrong); background:var(--paper); color:var(--ink-2); cursor:pointer; flex:none; }
+span.rq-st{ cursor:default; }
+.rq-st[data-st="doing"]{ background:var(--gold-bg); border-color:var(--gold-mid); color:var(--gold-ink); }
+.rq-st[data-st="done"]{ background:var(--good-bg); border-color:var(--good-ink); color:var(--good-ink); }
+.rq-st[data-st="na"]{ background:var(--soft); color:var(--ink-3); }
+.rq-body{ flex:1; min-width:180px; }
+.rq-t{ color:var(--ink-1); }
+.rq-pill{ font-size:.75rem; border-radius:var(--r-pill); padding:1px 9px; background:var(--soft); color:var(--ink-2); }
+.rq-pill[data-st="doing"]{ background:var(--gold-bg); color:var(--gold-ink); }
+.rq-pill[data-st="done"]{ background:var(--good-bg); color:var(--good-ink); }
+.rq-meta{ display:flex; flex-wrap:wrap; gap:var(--s-3); font-size:.8rem; color:var(--ink-3); margin-top:4px; }
+.rq-due.is-late{ color:var(--danger); font-weight:700; }
+.rq-note{ margin:4px 0 0; font-size:.82rem; color:var(--ink-2); }
+.rq-item-a{ display:flex; flex-wrap:wrap; gap:var(--s-1); }
+
+.rq-tg{ background:var(--paper); border:1px solid var(--line); border-radius:var(--r-xl); padding:var(--s-3) var(--s-4); margin-bottom:var(--s-3); }
+.rq-tg-h{ margin:0 0 var(--s-2); font-size:1.05rem; }
+.rq-tk h4{ margin:var(--s-2) 0; font-size:.9rem; color:var(--ink-2); }
+.rq-tl{ margin:0; padding-inline-start:var(--s-4); display:flex; flex-direction:column; gap:4px; }
+.rq-tl li{ display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:var(--s-2); }
+
+/* سطر بطاقة المجلس */
+.cn-reqs{ display:inline-block; font-size:.8rem; color:var(--ink-2); text-decoration:none; margin:0 0 var(--s-2); }
+.cn-reqs:hover{ color:var(--gold-ink); }
+.cn-reqs[data-late="1"]{ color:var(--danger); }
+
+@media (max-width: 700px){
+  .rq-hero-one{ flex-direction:column; align-items:stretch; padding:var(--s-3); }
+  .rq-item-a{ width:100%; }
+}

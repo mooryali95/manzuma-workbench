@@ -1,0 +1,238 @@
+/**
+ * views/reqs.js (U4 «متطلبات المجلس ومهامه»)
+ *   #reqs[?ql=org|kind&qk=&qs=&qo=1]  ← مصفوفة المجالس × المتطلبات، مجمّعة بالكيان (أو بنوع المجلس)، بفلاتر في الرابط
+ *   #reqs?council=ID                   ← متطلبات مجلس واحد: الحالة، الموعد، المسؤول، الملاحظة، «أسند…»، «＋ متطلب»، الترتيب، «اطلب الاستكمال»
+ *   «القوالب…» للمالك: مجمّعة بالكيان ثم النوع.
+ */
+import { REQ_STATES, REQ_KEYS, LENSES, reqsOn, reqsOf, reqSummary, reqMatrix, seedRows, templateGroups } from '../reqs-model.js';
+import { canEditReqs, canEditTemplates, seedCouncil, setReqStatus, nextStatus, editReq, addReq, moveReq, removeReq, assignReq,
+  syncReqs, requestReqsCompletion, addTemplate, updateTemplate, moveTemplate, removeTemplate } from '../reqs-actions.js';
+import { seatsOf } from '../seats-model.js';
+import { openForm, confirm as confirmDlg } from '../components/modal.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { riyadhToday, addDays, dualDate } from '../dates.js';
+import { currentScope, scopeCouncilIds, councilInScope, hashRoute } from '../scope.js';
+
+function replaceRoute(router, patch) {
+  const { params } = hashRoute();
+  const next = { ...params, ...patch };
+  for (const k of Object.keys(next)) if (next[k] == null || next[k] === '') delete next[k];
+  const qs = new URLSearchParams(next).toString();
+  history.replaceState(null, '', `#reqs${qs ? '?' + qs : ''}`);
+  if (router) router.currentRoute = { view: 'reqs', params: next };
+  return next;
+}
+const cell = (r) => r
+  ? `<span class="rq-cell" data-st="${r.status}"${r.overdue ? ' data-overdue="1"' : ''} title="${attr(`${r.title}: ${r.state_ar}${r.overdue ? ' · متأخر' : ''}`)}"><span aria-hidden="true">${r.icon}</span><span class="sr-only">${esc(r.state_ar)}${r.overdue ? '، متأخر' : ''}</span></span>`
+  : '<span class="rq-cell" data-st="none" aria-label="غير مطلوب">·</span>';
+
+export function renderReqs(root, store, router, params = {}) {
+  if (!reqsOn(store)) {
+    root.innerHTML = `<section class="rq-hero"><h2 class="rq-h">متطلبات المجالس</h2></section>
+      <div class="tk-setup">لتفعيل المتطلبات طبّق ترحيل <code>v6_102_council_reqs.sql</code> ثم أعد التحميل.</div>`;
+    return;
+  }
+  const all = (store.councils || []).filter(c => !c._virtual);
+  syncReqs(store, all);   /* اكتمال المهمة المسندة ← «منجز» محفوظاً (هادئ) */
+  const council = params.council ? all.find(c => String(c.id) === String(params.council)) : null;
+  /* ?council= يضبط النطاق نفسه (deriveScope)، فالتفاصيل داخل النطاق دائماً كمقاعد المجلس */
+  if (council) return renderOne(root, store, router, council);
+  if (params.tpl) return renderTemplates(root, store, router);
+  renderMatrix(root, store, router, params, all);
+}
+
+function renderMatrix(root, store, router, params, all) {
+  const ids = scopeCouncilIds(store, currentScope(store));
+  const councils = all.filter(c => councilInScope(store, c.id, ids));
+  const today = riyadhToday();
+  const lens = params.ql === 'kind' ? 'kind' : 'org';
+  const f = { kind: params.qk || '', status: REQ_STATES[params.qs] ? params.qs : '', overdue: params.qo === '1' };
+  const M = reqMatrix(store.full, councils, { orgs: store.full?.orgs || [], kinds: store.councilKinds || [], lens, today, ...f });
+  const kinds = store.councilKinds || [];
+  const kindOf = (c) => kinds.find(k => String(k.id) === String(c.kind))?.label_ar || '';
+  const unseeded = councils.filter(c => canEditReqs(store, c) && seedRows(store.full, c).length);
+  const incomplete = councils.filter(c => canEditReqs(store, c) && reqsOf(store.full, c, today).some(r => r.status !== 'done' && r.status !== 'na'));
+  const draw = () => renderReqs(root, store, router, hashRoute().params);
+  root.innerHTML = `
+    <section class="rq-hero">
+      <div><h2 class="rq-h">متطلبات المجالس</h2>
+        <p class="rq-sub">${M.count} ${M.count === 1 ? 'مجلس' : 'مجالس'} · ${LENSES[lens]}</p></div>
+      <div class="rq-acts">
+        ${unseeded.length ? `<button type="button" class="btn sm primary" data-seed-all>＋ ابذر من القوالب (${unseeded.length})</button>` : ''}
+        ${incomplete.length && store.tasksEnabled ? `<button type="button" class="btn sm ghost" data-request-all>📨 اطلب الاستكمال (${incomplete.length})</button>` : ''}
+        <a class="btn sm ghost" href="#reqs?tpl=1" data-tpl>القوالب…</a>
+      </div>
+    </section>
+    <div class="rq-filters" role="group" aria-label="العرض والفلاتر">
+      <div class="rq-lens" role="radiogroup" aria-label="التجميع">
+        ${Object.entries(LENSES).map(([k, l]) => `<button type="button" role="radio" class="rq-chip" data-lens="${k}" aria-checked="${k === lens}">${l}</button>`).join('')}
+      </div>
+      <label class="rq-f">النوع <select data-f="qk"><option value="">الكل</option>${kinds.map(k => `<option value="${attr(k.id)}"${String(k.id) === f.kind ? ' selected' : ''}>${esc(k.label_ar)}</option>`).join('')}</select></label>
+      <label class="rq-f">الحالة <select data-f="qs"><option value="">الكل</option>${REQ_KEYS.map(k => `<option value="${k}"${k === f.status ? ' selected' : ''}>${REQ_STATES[k].icon} ${REQ_STATES[k].ar}</option>`).join('')}</select></label>
+      <label class="rq-f rq-check"><input type="checkbox" data-f="qo"${f.overdue ? ' checked' : ''}> المتأخر فقط</label>
+    </div>
+    <div class="rq-legend" aria-label="مفتاح الحالات">${REQ_KEYS.map(k => `<span class="rq-lg"><span class="rq-cell" data-st="${k}" aria-hidden="true">${REQ_STATES[k].icon}</span>${REQ_STATES[k].ar}</span>`).join('')}
+      <span class="rq-lg"><span class="rq-cell" data-st="pending" data-overdue="1" aria-hidden="true">○</span>متأخر</span></div>
+    ${M.count ? `<div class="rq-scroll" tabindex="0" role="region" aria-label="مصفوفة المتطلبات">
+      <table class="rq-table">
+        <thead><tr><th scope="col" class="rq-cn">المجلس</th><th scope="col">الإنجاز</th>${M.columns.map(c => `<th scope="col" class="rq-col"><span>${esc(c.title)}</span></th>`).join('')}</tr></thead>
+        ${M.groups.map(g => `<tbody data-group="${attr(g.key)}">
+          <tr class="rq-grp"><th scope="colgroup" colspan="${M.columns.length + 2}">
+            <span class="rq-grp-n">${esc(g.name_ar)}</span>
+            <span class="rq-agg tnum" data-agg>${g.agg.councils} ${g.agg.councils === 1 ? 'مجلس' : 'مجالس'} · متوسط ${g.agg.avg}%${g.agg.overdue ? ` · ⚠ ${g.agg.overdue} متأخر` : ''}${g.agg.mostMissing ? ` · الأكثر نقصاً: «${esc(g.agg.mostMissing.title)}» (${g.agg.mostMissing.count})` : ''}</span>
+          </th></tr>
+          ${g.rows.map(r => `<tr class="rq-row" data-council="${attr(r.council.id)}">
+            <th scope="row" class="rq-cn"><a href="#reqs?council=${encodeURIComponent(r.council.id)}">${esc(r.council.name_ar || '')}</a>
+              <small>${esc(lens === 'kind' ? r.org_name : kindOf(r.council))}</small></th>
+            <td class="tnum rq-pct">${r.sum.seeded ? `${r.sum.done}/${r.sum.total}` : '—'}${r.sum.overdue ? ` <span class="rq-od">⚠ ${r.sum.overdue}</span>` : ''}</td>
+            ${M.columns.map(c => `<td>${cell(r.cells.get(c.key))}</td>`).join('')}
+          </tr>`).join('')}
+        </tbody>`).join('')}
+      </table></div>` : '<p class="rq-empty">لا مجالس تطابق الفلاتر.</p>'}`;
+
+  root.querySelectorAll('[data-lens]').forEach(b => b.addEventListener('click', () => { replaceRoute(router, { ql: b.dataset.lens === 'org' ? '' : b.dataset.lens }); draw(); }));
+  root.querySelectorAll('[data-f]').forEach(el => el.addEventListener('change', () => {
+    replaceRoute(router, { [el.dataset.f]: el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value }); draw();
+  }));
+  root.querySelector('[data-seed-all]')?.addEventListener('click', () => confirmDlg({ title: 'ابذر المتطلبات من القوالب',
+    message: `تُضاف متطلبات القوالب الناقصة إلى ${unseeded.length} ${unseeded.length === 1 ? 'مجلس' : 'مجالس'}: ${unseeded.map(c => `«${c.name_ar}» (${seedRows(store.full, c).length})`).join('، ')}.`,
+    confirmLabel: 'ابذر', onConfirm: async () => { for (const c of unseeded) await seedCouncil(store, c); draw(); } }));
+  root.querySelector('[data-request-all]')?.addEventListener('click', () => requestForm(store, incomplete, draw));
+}
+
+function requestForm(store, councils, after) {
+  openForm({ title: 'اطلب الاستكمال', intro: `تُنشأ مهمة لكل مجلس غير مكتمل (${councils.length}) بقائمة متطلباته الناقصة.`,
+    fields: [{ name: 'assignee', label: 'المسؤول عن الاستكمال', placeholder: 'اسم أو جهة' }, { name: 'due_date', label: 'الموعد', type: 'date', value: addDays(riyadhToday(), 14) }],
+    confirmLabel: 'أنشئ المهام',
+    confirm: async (d) => { const r = await requestReqsCompletion(store, councils, { assignee: d.assignee, due_date: d.due_date || null }, { after }); return r.length ? undefined : false; } });
+}
+
+/* المرشحون للمسؤولية: أعضاء مقاعد المجلس أولاً ثم بقية الأفراد */
+function ownerOptions(store, council) {
+  const seatIds = new Set(seatsOf(store.full, council).filter(s => s.person).map(s => String(s.person.id)));
+  const people = (store.full?.individuals || []).filter(p => !p.deleted_at)
+    .sort((a, b) => Number(seatIds.has(String(b.id))) - Number(seatIds.has(String(a.id))) || String(a.name_ar || '').localeCompare(String(b.name_ar || ''), 'ar'));
+  return [{ value: '', label: '— بلا مسؤول —' }, ...people.map(p => ({ value: String(p.id), label: `${p.name_ar}${seatIds.has(String(p.id)) ? ' · عضو' : ''}` }))];
+}
+
+function renderOne(root, store, router, council) {
+  const draw = () => renderOne(root, store, router, (store.councils || []).find(c => String(c.id) === String(council.id)) || council);
+  const today = riyadhToday();
+  const list = reqsOf(store.full, council, today);
+  const sum = reqSummary(list);
+  const can = canEditReqs(store, council);
+  const toSeed = can ? seedRows(store.full, council) : [];
+  root.innerHTML = `
+    <nav class="rq-crumbs" aria-label="المسار"><a href="#reqs">المتطلبات</a> <span aria-hidden="true">›</span> <span>${esc(council.name_ar || '')}</span></nav>
+    <section class="rq-hero rq-hero-one">
+      <div><h2 class="rq-h">${esc(council.icon || '🏛')} ${esc(council.name_ar || '')}</h2>
+        <p class="rq-sub tnum" data-req-line>${esc(sum.line)}</p>
+        <span class="rq-bar" aria-hidden="true"><i style="width:${sum.pct}%"></i></span></div>
+      <div class="rq-acts">
+        ${toSeed.length ? `<button type="button" class="btn sm primary" data-seed>＋ من القوالب (${toSeed.length})</button>` : ''}
+        ${can ? '<button type="button" class="btn sm ghost" data-add>＋ متطلب</button>' : ''}
+        ${can && store.tasksEnabled && sum.missing ? '<button type="button" class="btn sm ghost" data-request>📨 اطلب الاستكمال</button>' : ''}
+        <a class="btn sm ghost" href="#seats?council=${encodeURIComponent(council.id)}">المقاعد</a>
+      </div>
+    </section>
+    ${list.length ? `<ol class="rq-list" aria-label="المتطلبات">${list.map((r, i) => reqItem(r, can, i, list.length)).join('')}</ol>`
+      : `<p class="rq-empty">لا متطلبات بعد${can ? ': ابذرها من القوالب أو أضف متطلباً.' : '.'}</p>`}`;
+
+  const byId = (id) => list.find(r => String(r.id) === String(id));
+  const opts = { after: draw };
+  root.querySelector('[data-seed]')?.addEventListener('click', () => confirmDlg({ title: 'ابذر من القوالب',
+    message: `يُضاف: ${toSeed.map(r => `«${r.title}»`).join('، ')}.`, confirmLabel: 'ابذر', onConfirm: () => seedCouncil(store, council, opts) }));
+  root.querySelector('[data-request]')?.addEventListener('click', () => requestForm(store, [council], draw));
+  root.querySelector('[data-add]')?.addEventListener('click', () => openForm({ title: 'متطلب جديد',
+    fields: [{ name: 'title', label: 'العنوان' }, { name: 'due_on', label: 'الموعد', type: 'date' },
+      { name: 'owner', label: 'المسؤول', type: 'select', value: '', options: ownerOptions(store, council) }, { name: 'note', label: 'ملاحظة', type: 'textarea' }],
+    confirm: async (d) => (await addReq(store, council, { title: d.title, due_on: d.due_on || null, owner_individual_id: d.owner || null, note: d.note }, opts)) ? undefined : false }));
+  root.querySelectorAll('[data-status]').forEach(b => b.addEventListener('click', () => { const r = byId(b.dataset.status); setReqStatus(store, council, r, nextStatus(r.status), opts); }));
+  root.querySelectorAll('[data-na]').forEach(b => b.addEventListener('click', () => { const r = byId(b.dataset.na); setReqStatus(store, council, r, r.row.status === 'na' ? 'pending' : 'na', opts); }));
+  root.querySelectorAll('[data-edit]').forEach(b => b.addEventListener('click', () => {
+    const r = byId(b.dataset.edit);
+    openForm({ title: `تعديل «${r.title}»`, fields: [
+      { name: 'title', label: 'العنوان', value: r.title }, { name: 'due_on', label: 'الموعد', type: 'date', value: r.row.due_on || '' },
+      { name: 'owner', label: 'المسؤول', type: 'select', value: r.row.owner_individual_id || '', options: ownerOptions(store, council) },
+      { name: 'note', label: 'ملاحظة', type: 'textarea', value: r.row.note || '' }],
+    confirm: async (d) => (await editReq(store, council, r, { title: d.title, due_on: d.due_on, owner_individual_id: d.owner, note: d.note }, opts)) ? undefined : false });
+  }));
+  root.querySelectorAll('[data-assign]').forEach(b => b.addEventListener('click', () => {
+    const r = byId(b.dataset.assign);
+    openForm({ title: `أسند «${r.title}»`, intro: 'تُنشأ مهمة على المجلس؛ اكتمالها يجعل المتطلب «منجزاً».',
+      fields: [{ name: 'assignee', label: 'المكلَّف', value: r.owner?.name_ar || '' }, { name: 'due_date', label: 'الموعد', type: 'date', value: r.row.due_on || addDays(today, 14) }],
+      confirmLabel: 'أسند', confirm: async (d) => (await assignReq(store, council, r, { assignee: d.assignee, due_date: d.due_date || null }, opts)) ? undefined : false });
+  }));
+  root.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => moveReq(store, council, b.dataset.id, Number(b.dataset.move), opts)));
+  root.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {
+    const r = byId(b.dataset.del);
+    confirmDlg({ title: 'حذف المتطلب', message: `يُحذف «${r.title}» من المجلس (يمكن التراجع).`, confirmLabel: 'احذف', danger: true, onConfirm: () => removeReq(store, council, r, opts) });
+  }));
+}
+
+function reqItem(r, can, i, n) {
+  const meta = [
+    r.row.due_on ? `<span class="rq-due${r.overdue ? ' is-late' : ''}">${r.overdue ? '⚠ متأخر · ' : ''}${esc(dualDate(r.row.due_on))}</span>` : '',
+    r.owner ? `<span>👤 ${esc(r.owner.name_ar || '')}</span>` : '',
+    r.task ? `<a class="rq-task" data-task-link href="#tasks">📋 ${r.task.done ? 'مهمة منجزة' : 'مرتبط بمهمة مفتوحة'}${r.task.assignee ? ` · ${esc(r.task.assignee)}` : ''}</a>` : '',
+    r.auto === 'seats' ? '<span>يُحسب من المقاعد</span>' : ''
+  ].filter(Boolean).join('');
+  const statusBtn = r.taskOpen
+    ? `<span class="rq-st" data-st="${r.status}" data-linked aria-hidden="true">${r.icon}</span>`
+    : can && r.auto !== 'seats' && r.status !== 'na'
+    ? `<button type="button" class="rq-st" data-status="${attr(r.id)}" data-st="${r.status}" aria-label="${attr(`الحالة: ${r.state_ar} — انقر للتالية`)}">${r.icon}</button>`
+    : `<span class="rq-st" data-st="${r.status}" aria-hidden="true">${r.icon}</span>`;
+  return `<li class="rq-item" data-req="${attr(r.id)}" data-st="${r.status}"${r.overdue ? ' data-overdue="1"' : ''}>
+    ${statusBtn}
+    <div class="rq-body"><b class="rq-t">${esc(r.title)}</b> <span class="rq-pill" data-st="${r.status}">${esc(r.state_ar)}</span>
+      ${meta ? `<div class="rq-meta">${meta}</div>` : ''}${r.row.note ? `<p class="rq-note">${esc(r.row.note)}</p>` : ''}</div>
+    ${can ? `<div class="rq-item-a">
+      ${!r.task && r.auto !== 'seats' && r.status !== 'done' && r.status !== 'na' ? `<button type="button" class="btn sm ghost" data-assign="${attr(r.id)}">أسند…</button>` : ''}
+      <button type="button" class="btn sm ghost" data-edit="${attr(r.id)}" aria-label="${attr(`تعديل ${r.title}`)}">✎</button>
+      <button type="button" class="btn sm ghost" data-na="${attr(r.id)}">${r.row.status === 'na' ? 'ينطبق' : 'لا ينطبق'}</button>
+      <button type="button" class="btn sm ghost" data-move="-1" data-id="${attr(r.id)}" aria-label="${attr(`أعلى: ${r.title}`)}"${i === 0 ? ' disabled' : ''}>↑</button>
+      <button type="button" class="btn sm ghost" data-move="1" data-id="${attr(r.id)}" aria-label="${attr(`أسفل: ${r.title}`)}"${i === n - 1 ? ' disabled' : ''}>↓</button>
+      <button type="button" class="btn sm ghost" data-del="${attr(r.id)}" aria-label="${attr(`حذف ${r.title}`)}">🗑</button>
+    </div>` : ''}
+  </li>`;
+}
+
+function renderTemplates(root, store, router) {
+  const draw = () => renderTemplates(root, store, router);
+  const can = canEditTemplates(store);
+  const orgs = (store.full?.orgs || []).filter(o => !o.deleted_at);
+  const kinds = store.councilKinds || [];
+  const G = templateGroups(store.full, { orgs, kinds });
+  const orgOpts = [{ value: '', label: 'كل الكيانات (افتراضي)' }, ...orgs.map(o => ({ value: String(o.id), label: o.name_ar }))];
+  const kindOpts = [{ value: '', label: 'كل الأنواع' }, ...kinds.map(k => ({ value: String(k.id), label: k.label_ar }))];
+  root.innerHTML = `
+    <nav class="rq-crumbs" aria-label="المسار"><a href="#reqs">المتطلبات</a> <span aria-hidden="true">›</span> <span>القوالب</span></nav>
+    <section class="rq-hero"><div><h2 class="rq-h">قوالب المتطلبات</h2>
+      <p class="rq-sub">مبنية للكيان: الأخص يغلب (كيان ونوع ← كيان ← نوع ← الافتراضي) عند تطابق العنوان.</p></div>
+      <div class="rq-acts">${can ? '<button type="button" class="btn sm primary" data-tadd>＋ قالب</button>' : ''}</div></section>
+    ${can ? '' : '<p class="rq-empty">القوالب يعدّلها المالك وحده.</p>'}
+    ${G.map(og => `<section class="rq-tg" data-org="${attr(og.org_id || '')}"><h3 class="rq-tg-h">${esc(og.name_ar)}</h3>
+      ${og.kinds.map(kg => `<div class="rq-tk"><h4>${esc(kg.label_ar)}</h4><ol class="rq-tl">
+        ${kg.items.map((t, i) => `<li data-tpl-id="${attr(t.id)}"><span>${esc(t.title)}${t.auto_kind === 'seats' ? ' <small>(محسوب)</small>' : ''}</span>
+          ${can ? `<span class="rq-item-a">
+            <button type="button" class="btn sm ghost" data-tedit="${attr(t.id)}" aria-label="${attr(`تعديل ${t.title}`)}">✎</button>
+            <button type="button" class="btn sm ghost" data-tmove="-1" data-id="${attr(t.id)}" aria-label="${attr(`أعلى: ${t.title}`)}"${i === 0 ? ' disabled' : ''}>↑</button>
+            <button type="button" class="btn sm ghost" data-tmove="1" data-id="${attr(t.id)}" aria-label="${attr(`أسفل: ${t.title}`)}"${i === kg.items.length - 1 ? ' disabled' : ''}>↓</button>
+            <button type="button" class="btn sm ghost" data-tdel="${attr(t.id)}" aria-label="${attr(`حذف ${t.title}`)}">🗑</button></span>` : ''}</li>`).join('')}
+      </ol></div>`).join('')}</section>`).join('')}`;
+  const all = G.flatMap(og => og.kinds.flatMap(kg => kg.items.map(t => ({ t, items: kg.items }))));
+  const find = (id) => all.find(x => String(x.t.id) === String(id));
+  root.querySelector('[data-tadd]')?.addEventListener('click', () => openForm({ title: 'قالب متطلب', fields: [
+    { name: 'title', label: 'العنوان' }, { name: 'org_id', label: 'الكيان', type: 'select', value: '', options: orgOpts },
+    { name: 'council_kind', label: 'نوع المجلس', type: 'select', value: '', options: kindOpts }],
+  confirm: async (d) => (await addTemplate(store, d, { after: draw })) ? undefined : false }));
+  root.querySelectorAll('[data-tedit]').forEach(b => b.addEventListener('click', () => { const { t } = find(b.dataset.tedit);
+    openForm({ title: `تعديل «${t.title}»`, fields: [{ name: 'title', label: 'العنوان', value: t.title },
+      { name: 'org_id', label: 'الكيان', type: 'select', value: t.org_id || '', options: orgOpts },
+      { name: 'council_kind', label: 'نوع المجلس', type: 'select', value: t.council_kind || '', options: kindOpts }],
+    confirm: async (d) => (await updateTemplate(store, t, d, { after: draw })) ? undefined : false }); }));
+  root.querySelectorAll('[data-tmove]').forEach(b => b.addEventListener('click', () => { const x = find(b.dataset.id); moveTemplate(store, x.items, x.t.id, Number(b.dataset.tmove), { after: draw }); }));
+  root.querySelectorAll('[data-tdel]').forEach(b => b.addEventListener('click', () => { const { t } = find(b.dataset.tdel);
+    confirmDlg({ title: 'حذف القالب', message: `يُحذف «${t.title}» من القوالب؛ المتطلبات المبذورة منه باقية.`, confirmLabel: 'احذف', danger: true,
+      onConfirm: () => removeTemplate(store, t, { after: draw }) }); }));
+}
