@@ -41,9 +41,10 @@ test('S-1: كل صفحة تنتمي إلى قسم، والروابط القدي�
 test('S-1: تبويبات كل قسم والنشط منها', () => {
   assert.deepEqual(tabKeys('today'), ['today*', 'tasks', 'mine']);
   assert.deepEqual(tabKeys('mine'), ['today', 'tasks', 'mine*']);
-  assert.deepEqual(tabKeys('map'), ['map*', 'structure'], 'الشجرة الكبرى متقدمة');
-  assert.deepEqual(tabKeys('map', { advanced: true }), ['map*', 'structure', 'tree']);
-  assert.deepEqual(tabKeys('tree?mode=big'), ['map', 'structure', 'tree*'], 'المتقدم يظهر إن كنت فيه');
+  assert.deepEqual(tabKeys('map'), ['map*', 'relations', 'structure'], 'الشجرة الكبرى متقدمة');
+  assert.deepEqual(tabKeys('relations?rl_v=tree'), ['map', 'relations*', 'structure']);
+  assert.deepEqual(tabKeys('map', { advanced: true }), ['map*', 'relations', 'structure', 'tree']);
+  assert.deepEqual(tabKeys('tree?mode=big'), ['map', 'relations', 'structure', 'tree*'], 'المتقدم يظهر إن كنت فيه');
   assert.deepEqual(tabKeys('board'), ['board*', 'roadmap', 'brands', 'risks']);
   assert.deepEqual(tabKeys('portfolio?pf=p1'), ['board', 'portfolio*', 'roadmap', 'brands', 'risks']);
   assert.deepEqual(tabKeys('matrix'), ['board', 'roadmap', 'brands', 'risks', 'matrix*']);
@@ -58,9 +59,9 @@ test('S-1: تبويبات كل قسم والنشط منها', () => {
 test('S-1: التبويبات تتبع الصلاحية', () => {
   const viewer = acc();
   assert.deepEqual(tabKeys('workshops', { access: viewer }), [], 'التشكيلات أداة للكاتب؛ تبويب واحد = بلا شريط');
-  assert.deepEqual(tabKeys('map', { access: viewer, advanced: true }), ['map*', 'structure'], 'الشجرة الكبرى أداة عمل');
+  assert.deepEqual(tabKeys('map', { access: viewer, advanced: true }), ['map*', 'relations', 'structure'], 'الشجرة الكبرى أداة عمل');
   const treeOnly = acc({ restricted: true, canSee: k => k === 'tree' });
-  assert.deepEqual(tabKeys('map', { access: treeOnly, advanced: true }), ['map*', 'structure', 'tree']);
+  assert.deepEqual(tabKeys('map', { access: treeOnly, advanced: true }), ['map*', 'relations', 'structure', 'tree']);
   assert.deepEqual(tabKeys('brands', { access: treeOnly, advanced: true }), ['roadmap', 'brands*', 'matrix'], 'لا محافظ ولا مخاطر ولا لقطات');
   const all = Object.values(SECTION_TABS).flat();
   assert.equal(new Set(all.map(t => t.key)).size, all.length, 'لا تبويب مكرر');

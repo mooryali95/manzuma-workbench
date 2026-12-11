@@ -13,6 +13,7 @@
  *   #project?id=ID                → Project detail (with Gantt)
  *   #workbench[?concept=ID]       → Formations workbench
  *   #workshops · #workshop?id=    → ورش العمل (W1)
+ *   #relations?rl_*=…             → خريطة العلاقات (S-3)
  *   #orbit[?c=ID[&pf=ID]]         → المدار
  *   #meeting[?c=ID[&pf=ID]]       → المدار مع فتح وضع الاجتماع (v6.8.3)
  */
@@ -197,7 +198,7 @@ class Router {
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios', risks:'portfolios', snapshots:'portfolios', snapshot:'portfolios', compare:'portfolios',
                        workbench:'workbench', workshops:'workbench', workshop:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
-    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map'].includes(view);
+    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map', 'relations'].includes(view);
     /* v6.65: «الإدارة» للكاتب والمالك والمقترح، وللمشاهد الذي يرى الهيكل (تبويبات للقراءة)؛
        حصر التبويبات (الحوكمة للمالك، وإصلاحات البيانات له) داخل renderAdmin */
     const adminOk = view !== 'admin' || !auth || auth.canWrite || auth.canPropose || auth.canSee('tree') || auth.canSee('portfolios');
@@ -293,6 +294,9 @@ class Router {
         break;
       case 'structure':
         renderLazy('structure', () => import('./views/structure.js'), 'renderStructure', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        break;
+      case 'relations':   /* S-3: خريطة العلاقات */
+        renderLazy('relations', () => import('./views/relations.js'), 'renderRelations', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
         break;
       case 'roadmap':   /* v6.38: جانت المحفظة الشامل */
         renderLazy('roadmap', () => import('./views/roadmap.js'), 'renderRoadmap', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });

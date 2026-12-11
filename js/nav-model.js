@@ -52,6 +52,7 @@ export const SECTION_TABS = {
   ],
   map: [
     { key: 'map',       icon: 'map', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه', href: '#map', anyGate: STRUCT },
+    { key: 'relations', icon: 'map', label: 'العلاقات', hint: 'الأعمال المشتركة بين الكيانات بخطوطها', href: '#relations', anyGate: STRUCT },
     { key: 'structure', icon: 'structure', label: 'الهيكل', hint: 'المحافظ والأعمال ووسومها', flatHint: 'المحافظ والأعمال، ووسم الخط', href: '#structure', anyGate: STRUCT },
     { key: 'tree',      icon: 'tree', label: 'الشجرة الكبرى', hint: 'كل المجالس في شجرة واحدة', href: '#tree?mode=big', gate: 'tree', tool: true, advanced: true }
   ],
@@ -71,14 +72,14 @@ export const SECTION_TABS = {
   ]
 };
 /* المسار ← تبويبه داخل القسم */
-const TAB_OF = { today: 'today', tasks: 'tasks', mine: 'mine', map: 'map', structure: 'structure', tree: 'tree',
+const TAB_OF = { today: 'today', tasks: 'tasks', mine: 'mine', map: 'map', relations: 'relations', structure: 'structure', tree: 'tree',
   brands: 'brands', risks: 'risks', matrix: 'matrix', snapshots: 'snapshots', snapshot: 'snapshots', compare: 'snapshots',
   councils: 'councils', org: 'councils', orbit: 'orbit', meeting: 'orbit', workshops: 'workshops', workshop: 'workshops', workbench: 'workbench' };
 
 /* المسار الحالي → القسم الذي يُبرز */
 const ROUTE_KEY = {
   today: 'today', tasks: 'today', mine: 'today',
-  map: 'map', structure: 'map', tree: 'map',
+  map: 'map', relations: 'map', structure: 'map', tree: 'map',
   brands: 'hub', risks: 'hub', matrix: 'hub', snapshots: 'hub', snapshot: 'hub', compare: 'hub',
   councils: 'councils', org: 'councils', orbit: 'councils', meeting: 'councils',
   workbench: 'workbench', workshops: 'workbench', workshop: 'workbench',
