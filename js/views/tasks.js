@@ -31,6 +31,7 @@ import { duePatch, spanOf, addDays } from '../task-timeline-model.js';
 import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
 import { prefs } from '../prefs.js';
+import { currentScope, scopeCouncilIds } from '../scope.js';   /* U1 */
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
 const SRC_F = { ...SRC, decision: 'قرار' };   /* v6.24: فلتر المصدر يشمل تكليفات القرارات */
@@ -177,11 +178,23 @@ export function renderTasks(root, store, router, params = {}) {
   const scopeSelf = params.scope === 'self';
   const inScope = (t) => !scopeKey || (scopeSelf ? taskKey(t) === scopeKey : isUnder(H.nodes, taskKey(t), scopeKey));
   const ctx = taskCtx(store);
-  const scoped = store.tasks.filter(inScope);
+  /* U1: نطاق الشارة؛ المربوطة بمجلس/محفظة خارجه تُخفى، وغير المربوطة (الشخصية) تبقى */
+  const gScope = currentScope(store);
+  const gIds = scopeCouncilIds(store, gScope);
+  const inGlobal = (t) => {
+    const k = taskKey(t);
+    if (!k || !H.nodes.has(k)) return true;
+    const ch = chain(H.nodes, k);
+    const c = ch.find(n => n.level === 'council')?.id;
+    if (gIds.length && c != null && !gIds.includes(String(c))) return false;
+    const pf = ch.find(n => n.level === 'portfolio')?.id;
+    return !gScope.pfId || pf == null || String(pf) === String(gScope.pfId);
+  };
+  const scoped = store.tasks.filter(t => inScope(t) && inGlobal(t));
   const fpred = taskPredicate(tkFilter, ctx);
   const all = fpred ? scoped.filter(fpred) : scoped;
   /* v6.24: تكليفات القرارات المفتوحة في النطاق نفسه وبالفلاتر نفسها */
-  const scopedActs = store.decisionsEnabled ? decisionTasks(store.decisions).filter(a => H.nodes.has('item:' + a.link_id) && inScope(a)) : [];
+  const scopedActs = store.decisionsEnabled ? decisionTasks(store.decisions).filter(a => H.nodes.has('item:' + a.link_id) && inScope(a) && inGlobal(a)) : [];
   const acts = fpred ? scopedActs.filter(fpred) : scopedActs;
   const brief = scopeKey ? { fresh: [] } : briefOf(all);
   const freshIds = new Set(brief.fresh.map(t => String(t.id)));

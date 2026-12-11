@@ -158,7 +158,7 @@ async function se(page) {
   await gotoHash(page, '#workshops?wst=done');
   check(await page.locator('[data-ws-card]').count() === 1, 'فلتر «منتهية» في الرابط');
   await reload(page);
-  check(await page.locator('.chip.on[data-ws-st="done"]').count() === 1, 'يبقى بعد التحميل');
+  check(await page.waitForSelector('.chip.on[data-ws-st="done"]', { timeout: 8000 }).then(() => true, () => false), 'يبقى بعد التحميل');   /* انتظار الرسم بعد التحميل لا مهلة ثابتة (بطء CI) */
   check(await overflow(page) <= 1, 'بلا تمرير أفقي');
 }
 async function sf(page) {

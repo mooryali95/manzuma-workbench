@@ -16,6 +16,8 @@ import { hubTabsHtml } from '../components/hub-tabs.js';
 import { openEditItemModal, deleteItem, openEditConceptModal } from './portfolio.js';
 import { runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
 import { gearHtml, wireGears } from '../components/gear.js';
+import { scopeCouncilIds } from '../scope.js';
+import { scopedState } from '../scope-sync.js';
 
 const ADD_LABEL = { concept: 'مفهوم جديد', product: 'منتج جديد', initiative: 'مبادرة جديدة', project: 'مشروع جديد' };
 const TABS = [
@@ -26,7 +28,7 @@ const TABS = [
 ];
 
 export function renderStructure(root, store, router, params = {}) {
-  const st = store.state;
+  const st = scopedState(store, scopeCouncilIds(store));
   const tab = TABS.some(t => t.key === params.tab) ? params.tab : (params.concept ? 'product' : 'product');
   const conceptId = params.concept || '';
   const portfolioId = params.pf || '';
@@ -147,7 +149,7 @@ function rowsHtml(rows, kind, canAdd, canWrite = false, store = null) {
 }
 
 function conceptsHtml(store, q, portfolioId = '', canWrite = false) {
-  const st = store.state;
+  const st = scopedState(store, scopeCouncilIds(store));
   const H = buildHierarchy(st, st.councils || []);
   const roll = rollupProgress(H.list.filter(n => n.level !== 'brand'),
     (n) => n.level === 'item' && n.planId ? store.planOf(n.raw)?.overall_pct ?? null : null);

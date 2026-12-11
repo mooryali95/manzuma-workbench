@@ -8,7 +8,7 @@
  */
 
 import { scopeModel, getPinned, togglePin, getRecent, pushRecent } from '../scope-model.js';
-import { clearScope } from '../filters.js';   /* v6.61 */
+import { setScope, currentScope as scopeNow } from '../scope.js';   /* U1: الكتابة الوحيدة للنطاق (تتابع تنازلي ويُحفظ) */
 import { count, verb } from '../ar.js';
 import { icon } from '../icons.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -23,11 +23,10 @@ const LATE_F = ['مشروع متأخر', 'مشروعان متأخران', 'مش�
 const ACTIVE_F = ['مشروع نشط', 'مشروعان نشطان', 'مشاريع نشطة', 'مشروعاً نشطاً'];
 const lateLabel = (n) => count(n, LATE_F);
 
+/* U1: نفس مصدر الشارة (الرابط ثم المحفوظ) */
 function currentScope() {
-  const [view, qs = ''] = String(location.hash || '').replace(/^#/, '').split('?');
-  const p = new URLSearchParams(qs);
-  return { pf: view === 'portfolio' ? p.get('pf') : null, council: p.get('f_c') || null,
-    org: view === 'org' ? p.get('o') : (p.get('f_o') || '').split(',').filter(Boolean).length === 1 ? p.get('f_o') : null };   /* v6.71 */
+  const sc = scopeNow(S?.store);
+  return { pf: sc.pfId || null, council: sc.councilIds?.length === 1 ? sc.councilIds[0] : null, org: sc.orgId || null };
 }
 
 function healthBar(h) {
@@ -171,12 +170,12 @@ function go(fn) {
 
 function activate(el) {
   if (!el) return;
-  const act = el.dataset.act, id = el.dataset.id, r = S.router;
+  const act = el.dataset.act, id = el.dataset.id, r = S.router, st = S.store;   /* go() يُغلق المبدّل (S=null) قبل التنفيذ */
   const nav = (view, params) => r?.navigate ? r.navigate(view, params) : (location.hash = view + (params ? '?' + new URLSearchParams(params) : ''));
-  if (act === 'pf') { pushRecent(id); go(() => nav('portfolio', { pf: id })); }
-  else if (act === 'all') go(() => { clearScope(); nav('board'); });   /* v6.61: «الكل» صريح يمسح المحفوظ */
-  else if (act === 'council') go(() => nav('board', { f_c: id }));
-  else if (act === 'org') go(() => nav('board', { f_o: id }));   /* v6.71: الكيان يمسح المجلس والمحفظة */
+  if (act === 'pf') { pushRecent(id); setScope(st, { pf: [id] }); go(() => nav('portfolio', { pf: id })); }
+  else if (act === 'all') go(() => nav('board', setScope(st, {})));   /* «الكل» صريح يمسح المحفوظ */
+  else if (act === 'council') go(() => nav('board', setScope(st, { c: [id] })));
+  else if (act === 'org') go(() => nav('board', setScope(st, { o: [id] })));   /* الكيان يمسح المجلس والمحفظة */
   else if (act === 'item') go(() => nav('item', { id }));
   else if (act === 'warn') go(() => nav('councils'));
 }
@@ -297,9 +296,9 @@ export function openScopeSwitcher({ store, router, anchor = null, access = null,
       e.stopPropagation();
       const lv = cr.dataset.crumb, cid = cr.dataset.id;
       const nav = (view, params) => router?.navigate ? router.navigate(view, params) : (location.hash = view + (params ? '?' + new URLSearchParams(params) : ''));
-      if (lv === 'group') go(() => { clearScope(); nav('board'); });
-      else if (lv === 'org') go(() => nav('board', { f_o: cid }));   /* نفس وجهة صف الكيان */
-      else if (lv === 'council') go(() => nav('board', { f_c: cid }));
+      if (lv === 'group') go(() => nav('board', setScope(store, {})));
+      else if (lv === 'org') go(() => nav('board', setScope(store, { o: [cid] })));   /* نفس وجهة صف الكيان */
+      else if (lv === 'council') go(() => nav('board', setScope(store, { c: [cid] })));
       else if (lv === 'portfolio') go(() => nav('portfolio', { pf: cid }));
       return;
     }

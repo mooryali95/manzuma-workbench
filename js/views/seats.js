@@ -12,6 +12,7 @@ import { openForm, confirm as confirmDlg } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday } from '../dates.js';
+import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';
 
 const STATE_VERB = { proposed: 'أعِده مقترحاً', invited: 'ادعُ', confirmed: 'ثبّت' };
 const affBadge = (a) => a ? `<span class="st-aff" data-aff="${a}">${AFFILIATION[a].ar}</span>` : '';
@@ -27,13 +28,18 @@ export function renderSeats(root, store, router, params = {}) {
   const council = params.council ? councils.find(c => String(c.id) === String(params.council)) : null;
   if (council) return renderOne(root, store, router, council);
 
-  const board = councilsSeatBoard(store.full, councils);
+  const scope = currentScope(store);
+  const ids = scopeCouncilIds(store, scope);
+  const board = councilsSeatBoard(store.full, councils.filter(c => councilInScope(store, c.id, ids)));
+  const scopeNote = scope.label?.kind && scope.label.kind !== 'all'
+    ? `<p class="st-sub">ضمن النطاق: ${esc(String(scope.label.text || '').replace(/^●\s*/, ''))}</p>` : '';
   const need = board.filter(b => !b.sum.complete).length;
   root.innerHTML = `
     <section class="st-hero">
       <div>
         <h2 class="st-h">مقاعد المجالس</h2>
         <p class="st-sub">${board.length ? (need ? `${need} من ${board.length} ${board.length === 1 ? 'مجلس' : 'مجالس'} لم تكتمل مقاعده بعد.` : 'كل المجالس مكتملة المقاعد.') : 'لا مجالس بعد.'}</p>
+        ${scopeNote}
       </div>
       <div class="st-legend" aria-label="مفتاح الحالات">${STATE_KEYS.map(k => `<span class="st-lg"><i class="st-dot-i" data-state="${k}" aria-hidden="true"></i>${SEAT_STATES[k].ar}</span>`).join('')}</div>
     </section>

@@ -35,7 +35,7 @@ export function deriveScope(view, params = {}, store = null) {
   const p = params || {};
   const councils = store?.councils || [];
   const councilById = (id) => councils.find(c => String(c.id) === String(id)) || null;
-  let councilId = null, pfId = null, kind = 'all', portfolio = null, orgId = null;
+  let councilId = null, pfId = null, kind = 'all', portfolio = null, orgId = null, multi = null;
 
   /* ?council= صريح في أي مسار يغلب */
   if (p.council) councilId = p.council;
@@ -48,9 +48,14 @@ export function deriveScope(view, params = {}, store = null) {
     councilId = store?.councilOfNode?.('item:' + p.id) ?? null;
   } else if (view === 'concept' && p.id && !store?.inScope?.(['concepts'], p.id)) {
     councilId = store?.councilOfNode?.('concept:' + p.id) ?? null;
-  } else if (view === 'board' && p.f_c) {
-    const ids = String(p.f_c).split(',').filter(Boolean);
+  } else if (p.f_pf && String(p.f_pf).split(',').filter(Boolean).length === 1) {   /* U1: محفظة في أي صفحة */
+    pfId = String(p.f_pf).split(',')[0];
+    portfolio = (store?.full?.portfolios || store?.state?.portfolios || []).find(x => String(x.id) === pfId) || null;
+    if (portfolio) councilId = portfolio.council_id || null; else pfId = null;
+  } else if (p.f_c) {   /* U1: المجلس في أي صفحة، لا في اللوحة وحدها */
+    const ids = String(p.f_c).split(',').filter(Boolean).filter(id => councilById(id) || !councils.length);
     if (ids.length === 1) councilId = ids[0];
+    else if (ids.length > 1) multi = ids;
   }
 
   const council = councilId ? councilById(councilId) : null;
@@ -59,9 +64,11 @@ export function deriveScope(view, params = {}, store = null) {
   else if (view === 'org' && p.o) orgId = String(p.o);
   else if (p.f_o && String(p.f_o).split(',').filter(Boolean).length === 1) orgId = String(p.f_o).split(',')[0];
   const org = orgId ? (store?.orgs || []).find(o => String(o.id) === orgId) || null : null;
+  /* U1: نوع الشارة لا يتوقف على الصفحة */
   if (portfolio) kind = 'portfolio';
-  else if ((view === 'board' || view === 'admin') && council) kind = 'council';
-  else if ((view === 'board' || view === 'org') && org && !council) kind = 'org';
+  else if (council) kind = 'council';
+  else if (multi) kind = 'councils';
+  else if (org) kind = 'org';
 
   const label = { kind, dot: '', org: org?.name_ar || '', council: '', portfolio: '', text: '◎ كل المحافظ', short: 'كل المحافظ', color: '' };
   if (kind === 'portfolio') {
@@ -72,6 +79,10 @@ export function deriveScope(view, params = {}, store = null) {
     label.color = portfolio.color || council?.color || '';
     label.short = label.portfolio;
     label.text = cn ? `● ${cn} › ${label.portfolio}` : `● ${label.portfolio}`;
+  } else if (kind === 'councils') {   /* U1: عدة مجالس ← «مجلسان» / «N مجالس» لا «كل المحافظ» */
+    label.dot = '●';
+    label.short = multi.length === 2 ? 'مجلسان' : `${multi.length} مجالس`;
+    label.text = `● ${label.short}`;
   } else if (kind === 'org') {
     label.dot = '●';
     label.short = label.org;
@@ -85,7 +96,7 @@ export function deriveScope(view, params = {}, store = null) {
   }
   /* v6.64: مجلس غير حي لا يُعاد (كان يُعاد معرّفه فيُضبط عليه المتجر) */
   const dead = councilId && !council && councils.length > 0;
-  return { councilId: council ? council.id : (dead ? null : (councilId || null)), pfId, orgId: org ? org.id : null, label };
+  return { councilId: council ? council.id : (dead ? null : (councilId || null)), councilIds: council ? [String(council.id)] : (multi || []), pfId, orgId: org ? org.id : null, label };
 }
 
 /* v6.60: هل يُفتح المبدّل بهذا المفتاح؟ يتجاهل الكتابة والنوافذ المفتوحة */
@@ -104,6 +115,11 @@ export function pinnedIndexOf(e) {
 export function scopedState(store, councilIds = []) {
   const all = (store?.councils || []).map(c => String(c.id));
   const ids = (councilIds || []).map(String).filter(id => all.includes(id));
+  /* U1: طُلبت مجالس ولا شيء منها حي (كيان بلا مجالس ← ['__none__']) ⇒ لا بيانات، لا «كل المجالس» */
+  if ((councilIds || []).length && !ids.length) {
+    const base = (store?.scopeFor && all.length ? store.scopeFor(store.councils[0].id) : store?.state) || {};
+    return Object.fromEntries(Object.entries(base).map(([k, v]) => [k, Array.isArray(v) ? [] : v]));
+  }
   const pick = ids.length ? ids : all;
   if (!store?.scopeFor || !pick.length) return store?.state || {};
   const parts = pick.map(id => store.scopeFor((store.councils.find(c => String(c.id) === id) || {}).id));

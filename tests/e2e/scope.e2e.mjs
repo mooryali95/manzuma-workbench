@@ -434,6 +434,41 @@ async function s8(page) {
 }
 
 /* ─── التشغيل ──────────────────────────────────────────────── */
+
+/* U1: مصدر واحد للنطاق — الشارة صادقة في كل الصفحات، المجالس المتعددة، ✕ يصعد مستوى، والحفظ بعد إعادة الفتح */
+async function s9(page) {
+  console.log(`${TAG} ٩) النطاق الموحّد (U1)`);
+  await gotoHash(page, '#board?f_c=');
+  await openSwitcher(page);
+  await page.locator('.ss-row.ss-council[data-id="council_basira"]').first().click();
+  await page.waitForTimeout(700);
+  check(/بصيرة/.test(await chipText(page)), 'اختيار المجلس من المبدّل يضبط الشارة', await chipText(page));
+  for (const h of ['#seats', '#councils', '#tasks', '#relations', '#workshops', '#today']) {
+    await gotoHash(page, h);
+    check(/بصيرة/.test(await chipText(page)), `الشارة صادقة في ${h}`, await chipText(page));
+  }
+  await gotoHash(page, '#seats');
+  check(await page.locator('.st-card').count() === 1, 'المقاعد محصورة بمجلس النطاق', String(await page.locator('.st-card').count()));
+  await gotoHash(page, '#councils');
+  const cn = await rootText(page);
+  check(/بصيرة/.test(cn) && !/مجلس رواد/.test(cn), 'المجالس محصورة بالنطاق');
+  await gotoHash(page, '#tasks?f_c=council_manzuma,council_basira');
+  check(/مجلسان/.test(await chipText(page)), 'عدة مجالس ← «مجلسان» لا «كل المحافظ»', await chipText(page));
+  await gotoHash(page, '#board?f_c=council_basira');
+  check(await page.locator('[data-scope-x]').isVisible(), 'زر ✕ ظاهر حين يُحصر النطاق');
+  await page.locator('[data-scope-x]').click();
+  await page.waitForTimeout(700);
+  check(/كل المحافظ/.test(await chipText(page)), '✕ يصعد إلى «الكل»', await chipText(page));
+  check(!(await page.locator('[data-scope-x]').isVisible()), '✕ يختفي في «الكل»');
+  await gotoHash(page, '#board?f_c=council_rowad');
+  await page.goto(`${base}/index.html#today`);
+  await page.waitForSelector('#app-root > *', { timeout: 15000 });
+  await page.waitForTimeout(500);
+  check(/رواد/.test(await chipText(page)), 'النطاق يُستعاد بعد إعادة فتح المنصة', await chipText(page));
+  await gotoHash(page, '#board?f_c=');
+  check(/كل المحافظ/.test(await chipText(page)), 'حقل فارغ صريح يعيد «الكل»');
+}
+
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
   for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
@@ -455,7 +490,7 @@ try {
     await page.goto(`${base}/index.html#board`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
-    for (const s of [s1, s2, s3, s4, s5, s6, s7, s8]) {
+    for (const s of [s1, s2, s3, s4, s5, s6, s7, s8, s9]) {
       try { await s(page); } catch (e) { fail(`${s.name}: استثناء ${short(e.message, 300)}`); await closeSwitcher(page).catch(() => {}); }
     }
     if (errs.length) fail(`أخطاء JavaScript: ${short(errs.join(' | '), 400)}`);

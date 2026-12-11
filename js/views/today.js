@@ -28,6 +28,7 @@ import { dashTiles, scopeLabel, readDashOpen, writeDashOpen } from '../dash-mode
 import { prefs } from '../prefs.js';
 import { trendA11y } from '../trend-model.js';   /* X3: اتجاه أسبوعي */
 import { softFail } from '../soft-fail.js';
+import { scopeCouncilIds, councilInScope } from '../scope.js';   /* النطاق: بطاقات المجالس ضمن النطاق */
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => prefs.get(WELCOME_KEY) === '1';
@@ -219,7 +220,10 @@ export function renderToday(root, store, router, params = {}) {
   const perCouncil = councils.length > 1
     ? councils.map(c => ({ council: c, model: buildOrbit(store, { type: 'council', councilId: c.id }) }))
     : [];
-  const m = buildToday({ tasks: store.tasksEnabled ? store.tasks : [], all, councils: perCouncil, isOwner });
+  /* النطاق أعلى اليمين: بطاقات المجالس و«عنق الزجاجة» تقتصر على مجالس النطاق */
+  const scopeIds = scopeCouncilIds(store);
+  const perCouncilInScope = perCouncil.filter(x => councilInScope(store, x.council.id, scopeIds));
+  const m = buildToday({ tasks: store.tasksEnabled ? store.tasks : [], all, councils: perCouncilInScope, isOwner });
   /* v6.56: القرارات كاملة بقسمها، والمهام الشخصية وحدها في «مهامي اليوم» */
   /* v6.56: قاعدة تأخر واحدة في الصفحة: healthOfItem للخانات وعلم القرار و«من ينزلق» */
   const todayStr = todayISO();
@@ -232,7 +236,7 @@ export function renderToday(root, store, router, params = {}) {
   const trend = hw.total || decisions.length
     ? weekTrend({ late: hw.late, at_risk: hw.risk, on_track: hw.ok, noplan: hw.noPlan, ...(isOwner ? { decisions: decisions.length } : {}) })
     : () => null;
-  const necks = bottlenecks(perCouncil.length ? perCouncil : (all && councils[0] ? [{ council: councils[0], model: all }] : []));
+  const necks = bottlenecks(perCouncil.length ? perCouncilInScope : (all && councils[0] ? [{ council: councils[0], model: all }] : []));
 
   root.innerHTML = `
     <section class="td">

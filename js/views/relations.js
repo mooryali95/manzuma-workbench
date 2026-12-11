@@ -17,6 +17,7 @@ import { openForm } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { prefs, isObject } from '../prefs.js';
+import { currentScope, scopeCouncilIds } from '../scope.js';
 
 const FOLD = 'wb_rel_fold';
 const NARROW = '(max-width: 700px)';
@@ -40,6 +41,16 @@ export function renderRelations(root, store, router, params = {}) {
   const R = buildRelations(full);
   if (sel && !(sel.type === 'work' ? R.works.some(w => w.id === sel.key) : R.places.has(sel.key))) sel = null;
 
+  /* النطاق (أعلى اليمين) هو الافتراضي حين تخلو فلاتر rl_o/rl_c/rl_p المحلية */
+  const scope = currentScope(store);
+  const scopeIds = scopeCouncilIds(store, scope);
+  const inScope = (pl) => !!pl && scopeIds.includes(String(pl.councilId));
+  const RS = scopeIds.length ? {
+    ...R,
+    cols: R.cols.map(c => ({ ...c, councils: c.councils.filter(cn => scopeIds.includes(String(cn.id))) })).filter(c => c.councils.length),
+    works: R.works.filter(w => [w.home, ...w.links.map(l => l.key)].some(k => inScope(R.places.get(k)))),
+  } : R;
+  const scopeNote = scopeIds.length && scope.label?.text ? `<p class="rl-sub" data-scope-note>ضمن النطاق: ${esc(String(scope.label.text).replace(/^●\s*/, ''))}</p>` : '';
   const allCouncils = R.cols.flatMap(c => c.councils);
   const opt = (v, label, cur) => `<option value="${attr(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
   const councilsForOrg = allCouncils.filter(cn => !f.org || cn.orgId === f.org);
@@ -50,6 +61,7 @@ export function renderRelations(root, store, router, params = {}) {
       <div>
         <h2 class="rl-h">خريطة العلاقات</h2>
         <p class="rl-sub">الكيانات ومجالسها ومحافظها، والأعمال المشتركة بخطوط إلى أماكنها. اضغط عملاً أو مكاناً لتُضيء علاقاته، و<kbd>Esc</kbd> للإلغاء.</p>
+        ${scopeNote}
       </div>
       <div class="rl-stats" data-stats></div>
     </section>
@@ -80,8 +92,9 @@ export function renderRelations(root, store, router, params = {}) {
   const sync = () => { replaceRoute(router, state.f); root.querySelector('[data-clear]').hidden = !(state.f.org || state.f.council || state.f.pf || state.f.role || state.f.q || state.f.all); };
 
   const draw = () => {
-    state.works = filterWorks(R, state.f);
-    state.cols = filterCols(R, state.f);
+    const base = (state.f.org || state.f.council || state.f.pf) ? R : RS;
+    state.works = filterWorks(base, state.f);
+    state.cols = filterCols(base, state.f);
     const st = relStats(R, state.works);
     root.querySelector('[data-stats]').innerHTML = `<span><b>${st.works}</b> ${state.f.all ? 'عملاً' : 'عملاً مشتركاً'}</span><span><b>${st.links}</b> رابطاً</span><span><b>${st.councils}</b> مجلساً</span>`;
     body.innerHTML = state.f.view === 'tree' ? treeHtml(R, state) : netHtml(R, state);

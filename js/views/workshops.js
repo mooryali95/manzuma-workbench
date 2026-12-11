@@ -17,6 +17,7 @@ import { WS_COLS, COL_KEYS, colOf, CARD_STATES, newCard, cardsIn, moveCard, patc
   fromMiMeeting, suggestFromText, matchEntity, matchWork, summaryText, filterWorkshops, TEXT_EXT, cleanTranscript } from '../workshop-model.js';
 import { workshops, workshopById, wsCreate, wsSave, wsMutate, wsDelete, wsUpload, wsFileUrl, approveCard, unapproveCard, tagOf } from '../workshop-actions.js';
 import { miCached } from '../mi-actions.js';
+import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const srcOpen = new Map();   /* حال لوحة المصدر لكل ورشة عبر إعادة الرسم */
@@ -28,6 +29,16 @@ const liveWorks = (full) => ['projects', 'initiatives', 'products'].flatMap(t =>
   .sort((a, b) => a.label.localeCompare(b.label, 'ar'));
 const crumbs = (extra = '') => `<nav class="breadcrumb"><a href="#admin?tab=workbench">الإدارة</a><span class="sep">›</span><a href="#workbench">الورشة</a><span class="sep">›</span>${extra ? `<a href="#workshops">ورش العمل</a><span class="sep">›</span><span class="current">${esc(extra)}</span>` : '<span class="current">ورش العمل</span>'}</nav>`;
 
+/* الورشة في النطاق: بمجلسها إن وُجد، وإلا بجهتها (كيان النطاق أو كيانات مجالسه)؛ بلا مجلس ولا جهة ⇒ ظاهرة */
+function wsInScope(store, w, scope) {
+  const ids = scopeCouncilIds(store, scope);
+  if (!ids.length) return true;
+  if (w.council_id) return councilInScope(store, w.council_id, ids);
+  if (!w.org_id) return true;
+  if (scope.orgId) return S(w.org_id) === S(scope.orgId);
+  return ids.some(id => S(store.orgOf?.(id)?.id ?? (store.councils || []).find(c => S(c.id) === id)?.org_id) === S(w.org_id));
+}
+
 export function renderWorkshops(root, store, router, params = {}) {
   if (!store.full?.features?.workshops) {
     root.innerHTML = `${crumbs()}<div class="tk-setup">لتفعيل ورش العمل طبّق ترحيل <code>v6_98_workshops.sql</code> ثم أعد التحميل.</div>`;
@@ -36,7 +47,8 @@ export function renderWorkshops(root, store, router, params = {}) {
   if (params.id) return renderOne(root, store, router, params);
   const full = store.full;
   const f = { q: S(params.wq), org: S(params.wo), status: S(params.wst) };
-  const all = workshops(store);
+  const scope = currentScope(store);
+  const all = workshops(store).filter(w => wsInScope(store, w, scope));
   const rows = filterWorkshops(all, f);
   const go = (patch) => { const p = { wq: f.q, wo: f.org, wst: f.status, ...patch }; for (const k of Object.keys(p)) if (!p[k]) delete p[k]; router.navigate('workshops', p); };
   const mis = isOwner(store) ? miCached().filter(r => r.state === 'imported') : [];
@@ -50,7 +62,7 @@ export function renderWorkshops(root, store, router, params = {}) {
       <label class="ws-sel">الجهة <select data-ws="org">${orgOpts(full).map(o => `<option value="${attr(o.value)}"${o.value === f.org ? ' selected' : ''}>${esc(o.value ? o.label : 'الكل')}</option>`).join('')}</select></label>
       <div class="lib-chips" role="group" aria-label="الحالة">${[['', 'الكل'], ['draft', 'جارية'], ['done', 'منتهية']].map(([k, l]) => `<button type="button" class="chip${f.status === k ? ' on' : ''}" aria-pressed="${f.status === k}" data-ws-st="${k}">${l}</button>`).join('')}</div>
       <span class="lib-count muted">${rows.length} من ${all.length}</span>
-    </div>
+    </div>${scope.label?.kind && scope.label.kind !== 'all' ? `<p class="muted ws-scope-note">ضمن النطاق: ${esc(S(scope.label.text).replace(/^●\s*/, ''))}</p>` : ''}
     <div class="ws-grid">${!all.length ? '<div class="tk-empty" data-ws="empty">لا ورش بعد. ابدأ أول ورشة.</div>'
       : !rows.length ? '<div class="tk-empty">لا ورشة تطابق البحث.</div>'
       : rows.map(w => { const c = wsCounts(w); return `<a class="lib-card ws-card" href="#workshop?id=${attr(encodeURIComponent(w.id))}" data-ws-card="${attr(w.id)}">

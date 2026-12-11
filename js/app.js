@@ -56,8 +56,9 @@ import { openPushSettings } from './components/push-settings.js';   /* v6.68: إ
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, hubHref, shortcutAction } from './nav-model.js';
-import { peekScope, setLiveCouncils, setOrgResolver } from './filters.js';   /* v6.61، v6.64، v6.71 */
-import { deriveScope, isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
+import { setLiveCouncils, setOrgResolver } from './filters.js';
+import { resolveScope, currentScope as currentScopeOf, parentScope, setScope, hashRoute } from './scope.js';   /* U1 */   /* v6.61، v6.64، v6.71 */
+import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
 import { pushRecent, getPinned } from './scope-model.js';   /* v6.60 */
 import { openGuide } from './components/guide.js';
@@ -386,7 +387,7 @@ function renderShellHeader(rootHeader) {
     <div class="lhs">
       <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span>${escape(APP.brand)}</span></a></h1>
       <p class="sub brand-sub">
-        <button type="button" class="council-chip scope-chip" id="app-title" aria-haspopup="dialog" aria-expanded="false"></button>
+        <button type="button" class="council-chip scope-chip" id="app-title" aria-haspopup="dialog" aria-expanded="false"></button><button type="button" class="scope-x" data-scope-x hidden aria-label="خطوة إلى أعلى في النطاق" title="خطوة إلى أعلى">✕</button>
         <span class="ver">الإصدار ${APP.version}</span>
       </p>
     </div>
@@ -532,6 +533,16 @@ function renderShellHeader(rootHeader) {
 
   /* v6.60: الشارة تفتح مبدّل النطاق (الرأس يُعاد رسمه، فالمستمع على الزر الجديد وحده) */
   rootHeader.querySelector('#app-title')?.addEventListener('click', () => toggleScopeSwitcher());
+  /* U1: ✕ في الشارة يصعد مستوى واحداً (محفظة ← مجلس ← كيان ← الكل) ويبقى في الصفحة نفسها */
+  rootHeader.querySelector('[data-scope-x]')?.addEventListener('click', () => {
+    const { view, params } = hashRoute();
+    const up = setScope(store, parentScope(store, currentScopeOf(store)));
+    const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
+      && !(view === 'portfolio' && k === 'pf') && !(['orbit', 'meeting', 'admin'].includes(view) && k === 'c')));   /* كل معامل يضبط النطاق يُسقط، وإلا بقيت الشارة كما هي */
+    const toView = view === 'portfolio' || view === 'item' || view === 'concept' || view === 'project' ? 'board' : (view || 'board');
+    const next = { ...(toView === view ? keep : {}), ...up };
+    router?.navigate ? router.navigate(toView, next) : (location.hash = toView + '?' + new URLSearchParams(next));
+  });
   syncCouncilTitle();
   bindScopeKeys();
 
@@ -736,20 +747,13 @@ function currentScope() {
   const [view, qs = ''] = (location.hash.slice(1) || '').split('?');
   return resolvedScope(view, Object.fromEntries(new URLSearchParams(qs)));
 }
-/* v6.61: الشارة والصفحات من مصدر واحد: الرابط أولاً ثم النطاق المحفوظ (كما يفعل parseScoped) */
-function resolvedScope(view, params = {}) {
-  const s = deriveScope(view, params, store);
-  if (s.label.kind !== 'all' || s.councilId) return s;
-  if (['f_o', 'f_c', 'f_pf', 'f_b', 'f_e'].some(k => k in (params || {}))) return s;
-  const mem = peekScope();
-  /* v6.64: مجلس محفوظ لم يعد حياً لا يُستعاد */
-  if (mem.c.length === 1 && !(store?.councils || []).some(c => String(c.id) === String(mem.c[0]))) return s;
-  if (mem.c.length === 1) return deriveScope('board', { f_c: mem.c[0] }, store);
-  return s;
-}
+/* U1: الشارة والصفحات من مصدر واحد (js/scope.js): الرابط أولاً ثم النطاق المحفوظ */
+function resolvedScope(view, params = {}) { return resolveScope(view, params, store); }
 function syncCouncilTitle() {
   const el = document.getElementById('app-title');
   const { label } = currentScope();
+  const x = document.querySelector('[data-scope-x]');
+  if (x) x.hidden = label.kind === 'all';
   if (el) {
     const key = label.text + '|' + label.color;
     if (el.dataset.scope !== key) {

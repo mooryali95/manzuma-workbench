@@ -25,7 +25,7 @@ test('v6.60: f_c مجلس واحد أو عدة', () => {
   const one = deriveScope('board', { f_c: 'c1' }, store);
   assert.equal(one.councilId, 'c1'); assert.equal(one.label.text, '● منظومة');
   const many = deriveScope('board', { f_c: 'c1,c2' }, store);
-  assert.equal(many.councilId, null); assert.equal(many.label.text, '◎ كل المحافظ');
+  assert.equal(many.councilId, null); assert.equal(many.label.text, '● مجلسان', 'U1: عدة مجالس لا تُعرض «كل المحافظ»'); assert.deepEqual(many.councilIds, ['c1', 'c2']);
 });
 
 test('v6.60: العنصر والمفهوم و?council= كما كانت', () => {
@@ -34,7 +34,7 @@ test('v6.60: العنصر والمفهوم و?council= كما كانت', () => {
   assert.equal(deriveScope('concept', { id: 'y' }, store).councilId, 'c2');
   assert.equal(deriveScope('today', { council: 'c2' }, store).councilId, 'c2');
   assert.equal(deriveScope('orbit', { c: 'c2' }, store).councilId, 'c2');
-  assert.equal(deriveScope('item', { id: 'x' }, store).label.kind, 'all');
+  assert.equal(deriveScope('item', { id: 'x' }, store).label.kind, 'council', 'U1: الشارة صادقة في صفحة التفاصيل');
 });
 
 test('v6.60: بلا نطاق ← كل المحافظ', () => {
@@ -69,7 +69,7 @@ test('v6.61: scopedState — الكل اتحاد كل المجالس، f_c يض�
   assert.deepEqual(scopedState(st, []).portfolios.map(p => p.id), [1, 2]);
   assert.deepEqual(scopedState(st, []).projects.map(p => p.id), ['a', 'b']);
   assert.deepEqual(scopedState(st, ['c2']).projects.map(p => p.id), ['b']);
-  assert.deepEqual(scopedState(st, ['zz']).projects.length, 2, 'مجلس مجهول ← الكل');
+  assert.deepEqual(scopedState(st, ['zz']).projects.length, 0, 'U1: مجلس مجهول (أو كيان بلا مجالس) ← لا بيانات، لا «الكل»');
 });
 
 test('v6.61: clearScope يمسح النطاق المحفوظ و f_c= صريح', async () => {

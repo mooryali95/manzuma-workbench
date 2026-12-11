@@ -142,7 +142,9 @@ export function renderBoard(root, store, router, params = {}) {
     const nc = c && selC !== c ? [c] : [];
     /* «الكل» يمحو النطاق المحفوظ كي لا يُستعاد؛ والمحفظة من مجلس آخر تُسقط */
     const pfIn = (id) => { const n = store.hierarchy.nodes.get('portfolio:' + id); return n && pathOf(store.hierarchy.nodes, n.key).some(x => x.level === 'council' && nc.includes(String(x.id))); };
-    const nf = { ...f, c: nc, pf: nc.length ? f.pf.filter(pfIn) : [] };
+    /* U1: «الكل» يمسح الكيان أيضاً (كان يبقى f_o)، واختيار مجلس يُسقط الكيان (التتابع التنازلي) */
+    const nf = { ...f, o: [], c: nc, pf: nc.length ? f.pf.filter(pfIn) : [] };
+    if (f._cFromO) delete nf._cFromO;
     rememberScope(nf);
     nav(nf);
   }));
