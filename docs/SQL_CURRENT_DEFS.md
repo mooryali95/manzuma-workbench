@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 66 (غير المطبّق: 2). الكائنات: 246.
+الترحيلات: 66 (غير المطبّق: 1). الكائنات: 246.
 
 ## الدوال (FUNCTION)
 
@@ -215,7 +215,7 @@
 | `public.wb_sso_tickets` | `v6_49_planner_sso.sql` | — |
 | `public.wb_tasks` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_variance_tolerance` | `v6_88_snap_finance_variance.sql` | — |
-| `public.wb_workshops` | `v6_98_workshops.sql` «غير مطبّق» | — |
+| `public.wb_workshops` | `v6_98_workshops.sql` | — |
 
 ## العروض (VIEW)
 

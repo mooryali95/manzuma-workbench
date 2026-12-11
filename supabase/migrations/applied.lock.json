@@ -64,6 +64,7 @@
     "v6_94_plan_import.sql": "c7884ef2e1c41f4c927b11a0414d98a5f31068626d9bb786252bb66d184f20bf",
     "v6_95_milestone_gate.sql": "827a57ad17d8b53fcfb30e0cd97767c8a30cbba1ad884dc6875bab0e0d1d2f1a",
     "v6_96_library_import.sql": "bc0f2ec79c16141f837276bb22320b899a46e5b3787001eae26e71aa4c672794",
-    "v6_97_mi_meetings.sql": "1393447eed3ed5429ac26dbab4c91d639242071b07bcadfef613c787a8c74eba"
+    "v6_97_mi_meetings.sql": "1393447eed3ed5429ac26dbab4c91d639242071b07bcadfef613c787a8c74eba",
+    "v6_98_workshops.sql": "a7f6a8f53154da935c4b9524d6f01e6d59517b0fefca256f622719059d947cf6"
   }
 }
