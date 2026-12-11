@@ -178,10 +178,11 @@ export class LocalAdapter extends DataAdapter {
       writeStore(s);
     }
     s.tasks ??= [];     /* v6.10 */
-    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true };
+    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true };
     s.workshops ??= [];
     s.item_links ??= [];   /* S-2 */
-    s.council_seats ??= [];   /* U3 */   /* v6.22: المحلي يقبل أي عمود */
+    s.council_seats ??= [];   /* U3 */
+    s.affiliation_log ??= [];   /* U2 */   /* v6.22: المحلي يقبل أي عمود */
     s.settings ??= {};
     s.brands ??= [];
     if (!s.orgs || !s.council_kinds || !s.portfolio_kinds) {   /* v6.71: مرآة الترحيل (مرة واحدة) */

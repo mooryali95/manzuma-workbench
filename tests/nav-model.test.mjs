@@ -30,7 +30,7 @@ test('S-1: القائمة ستة أقسام بالترتيب: اليوم · ال
 test('S-1: كل صفحة تنتمي إلى قسم، والروابط القديمة تُبرز قسمها', () => {
   const sec = { today: 'today', tasks: 'today', mine: 'today', map: 'map', structure: 'map', 'tree?mode=big': 'map',
     board: 'hub', 'portfolio?pf=x': 'hub', 'roadmap?h=late': 'hub', 'item?id=3': 'hub', 'project?id=3': 'hub', brands: 'hub', risks: 'hub', matrix: 'hub',
-    snapshots: 'hub', 'snapshot?snap=a': 'hub', 'compare?cmp=a..b': 'hub', councils: 'councils', 'org?c=x': 'councils', orbit: 'councils', 'meeting?c=x': 'councils', 'seats?council=c': 'councils',
+    snapshots: 'hub', 'snapshot?snap=a': 'hub', 'compare?cmp=a..b': 'hub', councils: 'councils', 'org?c=x': 'councils', orbit: 'councils', 'meeting?c=x': 'councils', 'seats?council=c': 'councils', 'resources?rt=ent': 'councils',
     workshops: 'workbench', 'workshop?id=w': 'workbench', workbench: 'workbench', 'admin?tab=tags': 'admin', portfolios: 'admin', 'archive?tab=trash': 'admin', 'data-health': 'admin' };
   for (const [r, k] of Object.entries(sec)) assert.equal(navKeyOf(r), k, r);
   assert.equal(navKeyOf('unknown'), '');
@@ -49,8 +49,9 @@ test('S-1: تبويبات كل قسم والنشط منها', () => {
   assert.deepEqual(tabKeys('portfolio?pf=p1'), ['board', 'portfolio*', 'roadmap', 'brands', 'risks']);
   assert.deepEqual(tabKeys('matrix'), ['board', 'roadmap', 'brands', 'risks', 'matrix*']);
   assert.deepEqual(tabKeys('snapshot?snap=a', { advanced: true }), ['board', 'roadmap', 'brands', 'risks', 'matrix', 'snapshots*']);
-  assert.deepEqual(tabKeys('meeting?c=x'), ['councils', 'seats', 'orbit*']);
-  assert.deepEqual(tabKeys('seats?council=c1'), ['councils', 'seats*', 'orbit']);
+  assert.deepEqual(tabKeys('meeting?c=x'), ['councils', 'seats', 'resources', 'orbit*']);
+  assert.deepEqual(tabKeys('seats?council=c1'), ['councils', 'seats*', 'resources', 'orbit']);
+  assert.deepEqual(tabKeys('resources?rid=x'), ['councils', 'seats', 'resources*', 'orbit']);
   assert.deepEqual(tabKeys('workshop?id=w'), ['workshops*', 'workbench']);
   assert.equal(hiddenAdvanced('board'), 2);
   assert.equal(hiddenAdvanced('today'), 0);

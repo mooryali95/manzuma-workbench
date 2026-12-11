@@ -7,6 +7,7 @@ import { SEAT_STATES, AFFILIATION, seatsOf, completionTask, personSeatIn, MAX_SE
 import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
 import { uid } from './models.js';
+import { logAffiliation } from './resources-actions.js';
 
 const nowIso = () => new Date().toISOString();
 export const canEditSeats = (store, council) => !!(council && store.canWrite && !store.isProposer && !council._virtual
@@ -33,7 +34,11 @@ async function makeInternal(store, person) {
   if (!person || person.affiliation === 'internal') return null;
   const before = { affiliation: person.affiliation ?? null, affiliation_at: person.affiliation_at ?? null };
   await store.actUpdate('individuals', person.id, { affiliation: 'internal', affiliation_at: nowIso() }, `«${person.name_ar}» أصبح داخلياً بتثبيته في مقعد`);
-  return () => store.actUpdate('individuals', person.id, before);
+  /* U2: سطر في سجل الانتماء (بالترحيل v6_101)؛ التراجع يحذفه */
+  let undoLog = null;
+  try { undoLog = await logAffiliation(store, 'ind', person.id, before.affiliation, 'internal', 'تثبيت في مقعد مجلس'); }
+  catch (e) { await store.actUpdate('individuals', person.id, before).catch(() => {}); throw e; }
+  return async () => { await undoLog?.(); await store.actUpdate('individuals', person.id, before); };
 }
 
 /* إن فشل جعل الفرد داخلياً بعد حفظ المقعد، يُرجَع المقعد فلا يبقى «مثبت» بفرد «خارجي» */
