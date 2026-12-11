@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 68 (غير المطبّق: 2). الكائنات: 250.
+الترحيلات: 68 (غير المطبّق: 1). الكائنات: 250.
 
 ## الدوال (FUNCTION)
 
@@ -81,8 +81,8 @@
 | `public.wb_is_non_owner_session()` | `v6_64_lifecycle_archive.sql` | — |
 | `public.wb_item_council(text)` | `v6_18_permissions.sql` | — |
 | `public.wb_item_finance_amount_guard()` | `v6_74_ssot_linked_amounts.sql` | — |
-| `public.wb_item_link_target_council(text,text)` | `v6_99b_item_links_guard.sql` «غير مطبّق» | — |
-| `public.wb_item_links_stamp()` | `v6_99b_item_links_guard.sql` «غير مطبّق» | — |
+| `public.wb_item_link_target_council(text,text)` | `v6_99b_item_links_guard.sql` | — |
+| `public.wb_item_links_stamp()` | `v6_99b_item_links_guard.sql` | — |
 | `public.wb_items_client_rule()` | `v6_29_structure_clients.sql` | — |
 | `public.wb_items_decision_guard()` | `v6_62_decision_integrity.sql` | — |
 | `public.wb_items_pm_delete_guard()` | `v6_78_item_members.sql` | — |
@@ -254,7 +254,7 @@
 | `public.wb_grants_log ON public.wb_grants` | `v6_79_caps_shadow.sql` | — |
 | `public.wb_grants_stamp ON public.wb_grants` | `v6_79_caps_shadow.sql` | — |
 | `public.wb_item_finance_amount_guard ON public.wb_item_finance` | `v6_74_ssot_linked_amounts.sql` | — |
-| `public.wb_item_links_stamp ON public.wb_item_links` | `v6_99b_item_links_guard.sql` «غير مطبّق» | — |
+| `public.wb_item_links_stamp ON public.wb_item_links` | `v6_99b_item_links_guard.sql` | — |
 | `public.wb_owner_all_councils ON public.wb_user_roles` | `v6_62c_council_access_closed.sql` | — |
 | `public.wb_risk_touch ON public.wb_risks` | `v6_70_finance_risk.sql` | — |
 | `public.wb_risks_source_freeze ON public.wb_risks` | `v6_76_ruya_risks_import.sql` | — |
