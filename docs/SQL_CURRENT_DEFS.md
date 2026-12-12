@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 72 (غير المطبّق: 4). الكائنات: 257.
+الترحيلات: 72 (غير المطبّق: 1). الكائنات: 257.
 
 ## الدوال (FUNCTION)
 
@@ -168,12 +168,12 @@
 
 | الكائن | التعريف الفعّال | السابقة |
 |---|---|---|
-| `public.wb_affiliation_log` | `v6_101_resources.sql` «غير مطبّق» | — |
+| `public.wb_affiliation_log` | `v6_101_resources.sql` | — |
 | `public.wb_audit` | `v6_56b_audit.sql` | — |
 | `public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
-| `public.wb_brand_orgs` | `v6_103_brand_journey.sql` «غير مطبّق» | — |
-| `public.wb_brand_relation_kinds` | `v6_103_brand_journey.sql` «غير مطبّق» | — |
-| `public.wb_brand_stages` | `v6_103_brand_journey.sql` «غير مطبّق» | — |
+| `public.wb_brand_orgs` | `v6_103_brand_journey.sql` | — |
+| `public.wb_brand_relation_kinds` | `v6_103_brand_journey.sql` | — |
+| `public.wb_brand_stages` | `v6_103_brand_journey.sql` | — |
 | `public.wb_brands` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_brief_log` | `v6_27_brief_mailer.sql` | — |
 | `public.wb_brief_settings` | `v6_27_brief_mailer.sql` | — |
@@ -181,7 +181,7 @@
 | `public.wb_capture_tokens` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_council_access` | `v6_2_council_access.sql` | — |
 | `public.wb_council_kinds` | `v6_71_orgs.sql` | — |
-| `public.wb_council_reqs` | `v6_102_council_reqs.sql` «غير مطبّق» | — |
+| `public.wb_council_reqs` | `v6_102_council_reqs.sql` | — |
 | `public.wb_council_seats` | `v6_100_council_seats.sql` | — |
 | `public.wb_councils` | `v6_1_councils.sql` | — |
 | `public.wb_decisions` | `v6_7_decisions.sql` | — |
@@ -207,7 +207,7 @@
 | `public.wb_push_prefs` | `v6_68_push.sql` | — |
 | `public.wb_push_subscriptions` | `v6_68_push.sql` | — |
 | `public.wb_reports` | `v6_28_reports.sql` | — |
-| `public.wb_req_templates` | `v6_102_council_reqs.sql` «غير مطبّق» | — |
+| `public.wb_req_templates` | `v6_102_council_reqs.sql` | — |
 | `public.wb_risks` | `v6_70_finance_risk.sql` | — |
 | `public.wb_roles` | `v6_79_caps_shadow.sql` | — |
 | `public.wb_ruya_change_orders` | `v6_76_ruya_risks_import.sql` | — |
