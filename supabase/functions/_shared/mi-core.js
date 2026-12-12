@@ -156,6 +156,7 @@ export function makeMiProxy({ db, env = () => '', fetch: doFetch = globalThis.fe
     return json({ ok: false, error: 'عملية غير معروفة' }, 400);
   }
   async function handle(req) {
+    if (req.method === 'OPTIONS') return json({ ok: true });   /* الفحص المسبق للمتصفح (CORS preflight) */
     if (req.method !== 'POST') return json({ ok: false, error: 'POST فقط' }, 405);
     const auth = req.headers.get('authorization') || '';
     const who = auth ? await userAuth(auth) : {};

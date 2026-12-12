@@ -126,3 +126,12 @@ test('المراجعة: لا تجاهل لمستورد، والإرجاع يحف
   assert.equal((await res.json()).updated, true);
   assert.equal(db.T.rows[1].title, 'اجتماع عام'); assert.equal(db.T.rows[1].state, 'new');
 });
+
+test('mi-proxy: الفحص المسبق OPTIONS يُجاب 200 بلا تحقق (وإلا يحجب المتصفح الطلب)', async () => {
+  const { makeMiProxy } = await import('../supabase/functions/_shared/mi-core.js');
+  let called = false;
+  const mi = makeMiProxy({ db: {}, env: () => '', fetch: async () => { throw new Error('no net'); }, userAuth: async () => { called = true; return {}; } });
+  const res = await mi.handle(new Request('https://x/functions/v1/mi-proxy', { method: 'OPTIONS' }));
+  assert.equal(res.status, 200);
+  assert.equal(called, false);
+});
