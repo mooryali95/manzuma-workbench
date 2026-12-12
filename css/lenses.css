@@ -67,3 +67,5 @@ button.ln-chip{ cursor:pointer; min-height:32px; }
 .ln-mini li{ display:grid; gap:2px; }
 .ln-empty{ padding:var(--s-4); }
 @media (max-width: 600px){ .ln-h{ font-size:1.25rem; } .ln-table{ min-width:440px; } }
+/* U5: براند المجلس */
+.ln-brand{ color:var(--gold-ink); font-size:.8rem; display:inline-flex; align-items:center; min-height:24px; }

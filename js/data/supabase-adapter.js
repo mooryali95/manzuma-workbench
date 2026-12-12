@@ -40,6 +40,9 @@ const TBL = {
   council_seats:      'wb_council_seats',  /* U3 (v6_100) */
   council_reqs:       'wb_council_reqs',   /* U4 (v6_102) */
   req_templates:      'wb_req_templates',  /* U4 (v6_102) */
+  brand_orgs:           'wb_brand_orgs',            /* U5 (v6_103) */
+  brand_stages:         'wb_brand_stages',          /* U5 (v6_103) */
+  brand_relation_kinds: 'wb_brand_relation_kinds',  /* U5 (v6_103) */
   affiliation_log:    'wb_affiliation_log',  /* U2 (v6_101) */
   portfolios:         'wb_portfolios',
   individuals:        'wb_individuals',
@@ -163,6 +166,9 @@ export class SupabaseAdapter extends DataAdapter {
     const seatsP = fetchAll(() => c.from('wb_council_seats').select('*').is('deleted_at', null), P('council_seats'));   /* U3 (v6_100) */
     const reqsP = fetchAll(() => c.from('wb_council_reqs').select('*').is('deleted_at', null), P('council_reqs'));   /* U4 (v6_102) */
     const reqTplP = fetchAll(() => c.from('wb_req_templates').select('*').is('deleted_at', null), P('req_templates'));
+    const brOrgsP = fetchAll(() => c.from('wb_brand_orgs').select('*').is('deleted_at', null), P('brand_orgs'));   /* U5 (v6_103) */
+    const brStagesP = fetchAll(() => c.from('wb_brand_stages').select('*').order('started_on'), P('brand_stages'));
+    const brKindsP = c.from('wb_brand_relation_kinds').select('*').order('sort_order');
     const affLogP = fetchAll(() => c.from('wb_affiliation_log').select('*').order('created_at', { ascending: false }), P('affiliation_log'));   /* U2 (v6_101) */
     const itemLinksP = fetchAll(() => c.from('wb_item_links').select('*').is('deleted_at', null), P('item_links'));   /* S-2 (v6_99) */
     const wsItemP = c.from('wb_items').select('workshop_id').limit(1);   /* W1: أصل العمل المولود في ورشة */
@@ -230,6 +236,8 @@ export class SupabaseAdapter extends DataAdapter {
     features.resources = !affLogR.error;   /* U2: بلا الترحيل يظهر تنبيه التفعيل */
     const reqsR = await reqsP, reqTplR = await reqTplP;
     features.councilReqs = !reqsR.error && !reqTplR.error;   /* U4: بلا الترحيل يظهر تنبيه التفعيل */
+    const brOrgsR = await brOrgsP, brStagesR = await brStagesP, brKindsR = await brKindsP;
+    features.brandJourney = !brOrgsR.error && !brStagesR.error && !brKindsR.error;   /* U5: بلا الترحيل يظهر تنبيه التفعيل */
     features.councilSeats = !seatsR.error;   /* U3: بلا الترحيل يظهر تنبيه التفعيل */
     features.itemLinks = !itemLinksR.error;   /* S-2: بلا الترحيل تختفي الروابط بهدوء */
     features.workshops = !wsR.error; features.workshopOrigin = !(await wsItemP).error;   /* W1 */   /* v6.56، v6.64، v6_96 */
@@ -297,6 +305,9 @@ export class SupabaseAdapter extends DataAdapter {
       council_seats:      seatsR.error ? [] : (seatsR.data || []),
       council_reqs:       reqsR.error ? [] : (reqsR.data || []),
       req_templates:      reqTplR.error ? [] : (reqTplR.data || []),
+      brand_orgs:           brOrgsR.error ? [] : (brOrgsR.data || []),
+      brand_stages:         brStagesR.error ? [] : (brStagesR.data || []),
+      brand_relation_kinds: brKindsR.error ? [] : (brKindsR.data || []),
       affiliation_log:    affLogR.error ? [] : (affLogR.data || []),
       councils:           this.hasCouncils ? (councils.data || []) : undefined,
       orbit_stages:       this.hasStages ? (stages.data || []) : undefined,

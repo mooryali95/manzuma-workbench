@@ -5,6 +5,7 @@
  */
 
 import { DEFAULT_REQ_TEMPLATES } from '../reqs-model.js';   /* U4 */
+import { DEFAULT_RELATION_KINDS } from '../brand-journey-model.js';   /* U5 */
 import { gateSnapName, gateSnapRef } from '../gates-model.js';
 import { DataAdapter } from './adapter.js';
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
@@ -179,12 +180,15 @@ export class LocalAdapter extends DataAdapter {
       writeStore(s);
     }
     s.tasks ??= [];     /* v6.10 */
-    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true };
+    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true };
     s.workshops ??= [];
     s.item_links ??= [];   /* S-2 */
     s.council_seats ??= [];   /* U3 */
     s.council_reqs ??= [];   /* U4 */
     s.req_templates ??= structuredClone(DEFAULT_REQ_TEMPLATES);   /* U4: مرآة بذرة v6_102 */
+    s.brand_orgs ??= [];   /* U5 */
+    s.brand_stages ??= [];
+    s.brand_relation_kinds ??= structuredClone(DEFAULT_RELATION_KINDS);   /* U5: مرآة بذرة v6_103 */
     s.affiliation_log ??= [];   /* U2 */   /* v6.22: المحلي يقبل أي عمود */
     s.settings ??= {};
     s.brands ??= [];

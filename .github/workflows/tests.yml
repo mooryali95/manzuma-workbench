@@ -98,6 +98,8 @@ jobs:
         run: node tests/e2e/seats.e2e.mjs
       - name: متطلبات المجلس (e2e)
         run: node tests/e2e/reqs.e2e.mjs
+      - name: رحلة البراند (e2e)
+        run: node tests/e2e/brand-journey.e2e.mjs
       - name: مركز المنظورات (e2e)
         run: node tests/e2e/lenses.e2e.mjs
       - name: الموارد (e2e)

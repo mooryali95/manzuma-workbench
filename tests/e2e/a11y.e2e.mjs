@@ -43,8 +43,12 @@ const FIXTURE = {
     { id: 'pf_orphan', key: 'orphan', name_ar: 'محفظة يتيمة', color: '#085041', bg_color: '#E1F5EE', sort_order: 10, council_id: 'council_gone' }],
   concepts: [{ id: 'c1', name: 'خط الورشة', entity_type: 'مفهوم', portfolio_id: 'pf_main', council_id: 'council_manzuma', is_active: true },
     { id: 'c_smoke', name: 'خط الفحص', entity_type: 'مفهوم', portfolio_id: 'pf_smoke', council_id: 'council_smoke', is_active: true }],
-  products: [],
+  products: [{ id: 'w_b', name: 'منتج البراند', entity_type: 'منتج', parent_id: 'c1', brand_id: 'b_a11y', is_active: true, status: 'active' }],
   initiatives: [],
+  /* U5: براند برحلة ومراحل وعلاقة ومجلس */
+  brands: [{ id: 'b_a11y', name: 'براند الإتاحة', color: '#D4B978', is_active: true, sort_order: 1, portfolio_id: 'pf_smoke' }],
+  brand_stages: [{ id: 'bst1', brand_id: 'b_a11y', portfolio_id: 'pf_main', started_on: '2026-01-10', reason: 'نشأ' },
+    { id: 'bst2', brand_id: 'b_a11y', portfolio_id: 'pf_smoke', started_on: '2026-11-01', reason: 'انتقال' }],
   projects: [
     { id: 'w1', name: 'مشروع أول للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active', plan_lane: 'foundation', plan_state: 'proposed' },   /* S3: صف على لوحة المجلس */
     { id: 'w2', name: 'مشروع ثانٍ للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' },
@@ -98,11 +102,11 @@ if (!AXE_PATH) { console.error('axe-core غير مثبت (node_modules/axe-core)
 const ALLOW = [];   /* فارغة حالياً: كل المخالفات المكتشفة أُصلحت */
 const allowed = (id, target) => ALLOW.some(([r, sel]) => r === id && (!sel || target.includes(sel)));
 
-const PAGES = ['#today', '#lenses', '#lenses?lv=council', '#lenses?lv=org', '#orbit', '#councils', '#tasks', '#structure', '#map', '#relations', '#relations?rl_a=1&rl_v=tree', '#seats', '#seats?council=council_manzuma', '#reqs', '#reqs?ql=kind', '#reqs?council=council_manzuma', '#resources', '#resources?rt=ent', '#board', '#brands', '#roadmap', '#roadmap?view=board&year=2027&z=year', '#matrix',
+const PAGES = ['#today', '#lenses', '#lenses?lv=council', '#lenses?lv=org', '#orbit', '#councils', '#tasks', '#structure', '#map', '#relations', '#relations?rl_a=1&rl_v=tree', '#seats', '#seats?council=council_manzuma', '#reqs', '#reqs?ql=kind', '#reqs?council=council_manzuma', '#resources', '#resources?rt=ent', '#board', '#brands', '#brands?b=b_a11y', '#roadmap', '#roadmap?view=board&year=2027&z=year', '#matrix',
   '#workbench', '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1',
   '#admin?tab=structure', '#admin?tab=works', '#admin?tab=archive', '#admin?tab=archive&sub=library', '#admin?tab=archive&sub=mi', '#workshops', '#workshop?id=ws_a11y', '#workshop?id=ws_a11y&view=summary', '#admin?tab=data', '#admin?tab=access&sub=ready', '#snapshots?f_pf=pf_main', '#snapshot?snap=snap_a11y', '#compare?cmp=snap_a11y..live'];
 /* الترتيب مقصود: #workbench بعد صفحة العمل كان يتسع ~29px (.wb-concept) */
-const OVERFLOW_PAGES = ['#lenses', '#lenses?lv=council', '#lenses?lv=org', '#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live', '#snapshot?snap=snap_a11y', '#today', '#roadmap?view=board&year=2027', '#roadmap?view=board&year=2027&z=year', '#admin?tab=data', '#admin?tab=archive&sub=library', '#admin?tab=access&sub=ready', '#workshops', '#relations', '#relations?rl_v=tree', '#seats', '#seats?council=council_manzuma', '#reqs', '#reqs?ql=kind', '#reqs?council=council_manzuma', '#reqs?tpl=1', '#resources', '#resources?rt=ent', '#workshop?id=ws_a11y'];
+const OVERFLOW_PAGES = ['#lenses', '#lenses?lv=council', '#lenses?lv=org', '#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live', '#snapshot?snap=snap_a11y', '#today', '#roadmap?view=board&year=2027', '#roadmap?view=board&year=2027&z=year', '#admin?tab=data', '#admin?tab=archive&sub=library', '#admin?tab=access&sub=ready', '#workshops', '#relations', '#relations?rl_v=tree', '#seats', '#seats?council=council_manzuma', '#reqs', '#reqs?ql=kind', '#reqs?council=council_manzuma', '#reqs?tpl=1', '#resources', '#resources?rt=ent', '#brands?b=b_a11y', '#workshop?id=ws_a11y'];
 
 const failures = [];
 let TAG = '';
