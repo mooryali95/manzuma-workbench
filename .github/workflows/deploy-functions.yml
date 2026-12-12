@@ -48,9 +48,11 @@ jobs:
         run: supabase functions deploy ruya-sync --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: نشر mi-proxy (اجتماعات MI؛ يتحقق من المالك بنفسه)
         run: supabase functions deploy mi-proxy --no-verify-jwt --yes --project-ref "$PROJECT_REF"
+      - name: نشر workshop-analyze (تحليل الورش؛ يتحقق من الجلسة وحق الكتابة بنفسه)
+        run: supabase functions deploy workshop-analyze --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: التحقق من أن الدوال تعمل
         run: |
-          for f in planner-sync brief-mailer plan-edit planner-sso invite push-send ruya-sync mi-proxy; do
+          for f in planner-sync brief-mailer plan-edit planner-sso invite push-send ruya-sync mi-proxy workshop-analyze; do
             code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "https://$PROJECT_REF.supabase.co/functions/v1/$f")
             echo "$f → $code"
             if [ "$code" = "404" ]; then echo "::error::$f لم تُنشر"; exit 1; fi

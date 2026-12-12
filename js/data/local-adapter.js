@@ -953,6 +953,18 @@ export class LocalAdapter extends DataAdapter {
     return out;
   }
 
+  /* W2: محلّل مزيّف حتمي بالكلمات المفتاحية (الوضع المحلي للفحص، بلا شبكة).
+     الفحص يُظهر الزر بـ localStorage['manzuma_ws_ai'] = '1'؛ غيابه = المفتاح غير مضبوط */
+  async workshopAnalyze(body = {}) {
+    const on = (() => { try { return localStorage.getItem('manzuma_ws_ai') === '1'; } catch { return false; } })();
+    if (body.probe) return { ok: true, enabled: on };
+    if (!on) throw new Error('التحليل غير مفعّل: أضف ANTHROPIC_API_KEY في أسرار Supabase');
+    const ws = (readStore().workshops || []).find(w => String(w.id) === String(body.workshop_id) && !w.deleted_at);
+    if (!ws) throw new Error('الورشة غير موجودة');
+    const text = [ws.summary, ws.body].filter(Boolean).join('\n');
+    if (!text.trim()) throw new Error('لا نص في الورشة للتحليل؛ الصق المحضر أولاً');
+    return { ok: true, chunks: 1, cards: fakeAnalyze(text) };
+  }
   /* W1: ملفات الورش في الذاكرة (الوضع المحلي للفحص) */
   async workshopUpload(path, file) { (this._wsFiles ||= new Map()).set(path, URL.createObjectURL(file)); return path; }
   async workshopFileUrl(path) { return this._wsFiles?.get(path) || null; }
@@ -1010,4 +1022,21 @@ export class LocalAdapter extends DataAdapter {
     return counts;
   }
 
+}
+
+/* W2: قواعد المحلّل المزيّف — جملة ← بطاقة (أو أكثر) بثقة ثابتة */
+export function fakeAnalyze(text = '') {
+  const out = [];
+  const add = (col, title, quote, confidence, extra = {}) => out.push({ col, title: title.trim(), note: '', quote: quote.trim(), confidence, owner: null, due: null, entity_hint: null, ...extra });
+  for (const raw of String(text).split(/\n|(?<=[.؟!])\s+/)) {
+    const q = raw.trim(); if (!q) continue;
+    for (const m of q.matchAll(/(?:جمعية|شركة|وزارة|مؤسسة)\s+[^\s،.]+/g)) add('entities', m[0], q, 0.9);
+    const w = q.match(/(?:مشروع|مبادرة)\s+([^\s،.]+(?:\s+[^\s،.]+)?)/); if (w) add('works', w[1], q, 0.8);
+    const i = q.match(/(?:فكرة|إطار)\s+(.+?)[.،]?$/); if (i) add('ideas', i[1], q, 0.6);
+    if (/(?:^|\s)(?:قرر|تقرر|قررت)/.test(q)) add('decisions', q.replace(/^.*?(?:قرر|تقرر|قررت)\s*(?:الحضور|المجلس)?\s*/, '').replace(/[.،]$/, ''), q, 0.85);
+    const t = q.match(/يتولى\s+(\S+)\s+(.+?)(?:\s+قبل\s+(\d{4}-\d{2}-\d{2}))?[.،]?$/);
+    if (t) add('tasks', t[2], q, 0.75, { owner: t[1], due: t[3] || null });
+    for (const m of q.matchAll(/(?:الأستاذة?|المهندسة?|د\.)\s+([^\s،.]+\s+[^\s،.]+)/g)) add('people', m[1], q, 0.7);
+  }
+  return out;
 }

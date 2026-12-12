@@ -1,8 +1,8 @@
 /**
  * views/workshops.js (W1) · «ورش العمل»: #workshops (القائمة) و#workshop?id= (الورشة)
- * الورشة: المصدر (النص الملصوق، الملفات، أو اجتماع MI مستورد) ← لوحة بخمسة أعمدة تُرتَّب بالسحب أو «انقل إلى»
+ * الورشة: المصدر (النص الملصوق، الملفات، أو اجتماع MI مستورد) ← لوحة بستة أعمدة تُرتَّب بالسحب أو «انقل إلى»
  * ← الاعتماد ينشئ في المنصة (جهة، عمل، قرار، مهمة) بمعاينة و«تراجع» ← الملخص للطباعة.
- * لا يدخل شيء المنصة إلا بالاعتماد. التحليل الآلي (بمفتاح Anthropic) في W2.
+ * لا يدخل شيء المنصة إلا بالاعتماد. W2: «✨ حلّل» (بمفتاح Anthropic في الخادم) يُنزل بطاقات مقترحة بثقتها واقتباسها ومطابقتها.
  */
 import { openForm } from '../components/modal.js';
 import { confirmDiff } from '../components/impact-dialog.js';
@@ -14,9 +14,11 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { uid } from '../models.js';
 import { targetOptions, readerHtml } from '../components/library-panel.js';
 import { WS_COLS, COL_KEYS, colOf, CARD_STATES, newCard, cardsIn, moveCard, patchCard, addCard, removeCard, wsCounts,
-  fromMiMeeting, suggestFromText, matchEntity, matchWork, summaryText, filterWorkshops, TEXT_EXT, cleanTranscript } from '../workshop-model.js';
-import { workshops, workshopById, wsCreate, wsSave, wsMutate, wsDelete, wsUpload, wsFileUrl, approveCard, unapproveCard, tagOf } from '../workshop-actions.js';
+  fromMiMeeting, suggestFromText, matchWork, summaryText, filterWorkshops, TEXT_EXT, cleanTranscript } from '../workshop-model.js';
+import { workshops, workshopById, wsCreate, wsSave, wsMutate, wsDelete, wsUpload, wsFileUrl, approveCard, unapproveCard, tagOf, matchedTarget } from '../workshop-actions.js';
 import { miCached } from '../mi-actions.js';
+import { aiProbe, aiAnalyze, aiUndo, aiSetMatch, aiLastBatch, matchSources } from '../workshop-ai-actions.js';
+import { matchKindOf, confidenceLabel } from '../workshop-match-model.js';
 import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -54,7 +56,7 @@ export function renderWorkshops(root, store, router, params = {}) {
   const mis = isOwner(store) ? miCached().filter(r => r.state === 'imported') : [];
   root.innerHTML = `${crumbs()}
     <header class="app-header ws-head"><div class="lhs"><h1>🧩 ورش العمل</h1>
-      <p class="tk-sub">ابدأ ورشة، الصق محضرها أو أرفق ملفاتها، ثم رتّب ما ذُكر في خمسة أعمدة واعتمد ما يدخل المنصة.</p></div>
+      <p class="tk-sub">ابدأ ورشة، الصق محضرها أو أرفق ملفاتها، ثم رتّب ما ذُكر في ستة أعمدة واعتمد ما يدخل المنصة.</p></div>
       <div class="rhs">${canEdit(store) ? `<button class="btn primary" data-ws="new">＋ ورشة جديدة</button>
         ${mis.length ? '<button class="btn" data-ws="from-mi">📥 من اجتماع MI…</button>' : ''}` : ''}</div></header>
     <div class="lib-bar ws-bar">
@@ -123,6 +125,7 @@ function renderOne(root, store, router, params) {
         · <span class="ws-st ${ws.status}">${ws.status === 'done' ? 'منتهية' : 'جارية'}</span></p>
       <p class="ws-tag" title="يُختم على كل ما يولد من الورشة">🏷 ${esc(tag)}</p></div>
       <div class="rhs ws-acts">
+        ${edit ? '<span class="ws-ai-slot" data-ws="ai-slot"></span>' : ''}
         <a class="btn sm" href="#workshop?id=${attr(encodeURIComponent(ws.id))}&view=summary" data-ws="summary">📄 الملخص</a>
         ${canEdit(store) ? `${edit ? '<button class="btn sm" data-ws="meta-edit">✎ البيانات</button>' : ''}
           <button class="btn sm ${ws.status === 'done' ? '' : 'primary'}" data-ws="status">${ws.status === 'done' ? '↺ أعد فتحها' : '✓ أنهِ الورشة'}</button>
@@ -144,6 +147,7 @@ function renderOne(root, store, router, params) {
     <p class="ws-sum muted" data-ws="counts">${c.total} بطاقة · ✓ ${c.approved} معتمدة · ${c.proposed} مقترحة${TOUCH ? ' · اضغط مطوّلاً على بطاقة ثم اختر عمودها' : ''}</p>
     <div class="ws-board" data-ws="board">${WS_COLS.map(k => colHtml(k, ws, full, edit)).join('')}</div>`;
 
+  wireAi(root, store, () => ws, (n) => { ws = n; }, again);
   root.querySelector('[data-ws="src"]')?.addEventListener('toggle', (e) => srcOpen.set(ws.id, e.target.open));
   /* الحفظ */
   const save = async (patch, msg) => {
@@ -225,6 +229,7 @@ function renderOne(root, store, router, params) {
     if (act === 'del') { setCards((cards) => removeCard(cards, card.id)); offerUndo('حُذفت البطاقة', async () => { ws = await wsMutate(store, ws, (cards) => cards.some(c => c.id === card.id) ? cards : [...cards, card]); }, again); return; }
     if (act === 'approve') { b.disabled = true; setTimeout(() => { b.disabled = false; }, 1500); return approveFlow(store, router, ws, card, again, (n) => { ws = n; }); }
     if (act === 'open') return openResult(router, card);
+    if (act === 'match') return matchForm(store, ws, card, setCards);
   }));
 }
 
@@ -242,6 +247,7 @@ function resultLabel(c, full) {
   if (r.table === 'entities') return `${r.linked ? '🔗 الجهة الموجودة' : '＋ جهة جديدة'}: ${S((full.entities || []).find(e => S(e.id) === r.id)?.name_ar) || c.title}`;
   if (r.table === 'decisions') return `⚖️ في سجل القرارات${r.itemId ? ' على «' + S(['projects', 'initiatives', 'products'].flatMap(t => full[t] || []).find(x => S(x.id) === r.itemId)?.name) + '»' : ''}`;
   if (r.table === 'tasks') return '✅ في المهام';
+  if (r.table === 'individuals') return `${r.linked ? '🔗 الفرد الموجود' : '👤 فرد خارجي جديد'}: ${S((full.individuals || []).find(p => S(p.id) === r.id)?.name_ar) || c.title}`;
   const w = ['projects', 'initiatives', 'products'].flatMap(t => full[t] || []).find(x => S(x.id) === r.id);
   return `${r.linked ? '🔗 مرتبط بـ' : r.table === 'projects' ? '🏗 مشروع جديد:' : '🚀 مبادرة جديدة:'} «${S(w?.name) || c.title}»`;
 }
@@ -251,6 +257,7 @@ function cardHtml(c, full, edit) {
     <h4>${esc(c.title)}</h4>
     ${c.note ? `<p class="ws-note">${esc(c.note)}</p>` : ''}
     ${c.quote && c.quote !== c.title ? `<blockquote class="ws-q">«${esc(c.quote.slice(0, 240))}»</blockquote>` : ''}
+    ${aiHtml(c, edit)}
     ${c.owner || c.due ? `<p class="ws-meta muted">${esc([c.owner, c.due ? dualDate(c.due) : ''].filter(Boolean).join(' · '))}</p>` : ''}
     <p class="ws-state"><span class="ws-chip ${c.state}">${CARD_STATES[c.state]}</span>${c.state === 'approved' ? ` <button type="button" class="linklike" data-ws-act="open" data-id="${attr(c.id)}">${esc(resultLabel(c, full))}</button>` : ''}</p>
     ${edit ? `<div class="ws-c-acts">
@@ -269,6 +276,7 @@ function openResult(router, c) {
   else if (r.table === 'decisions' && r.itemId) router.navigate('item', { id: r.itemId });
   else if (r.table === 'tasks') router.navigate('tasks', {});
   else if (r.table === 'entities') router.navigate('workbench', {});
+  else if (r.table === 'individuals') router.navigate('resources', {});
 }
 
 function cardForm(store, ws, col, card = {}, setCards) {
@@ -303,13 +311,18 @@ function approveFlow(store, router, ws, card, again, setWs) {
     if (card.col === 'decisions') toastSuccess(msg);
     else offerUndo(msg, async () => { setWs(await unapproveCard(store, res.ws, card, res.created)); }, again);
   };
+  if (card.col === 'people') {
+    const hit = matchedTarget(card, full.individuals || [], 'individual');
+    return run({}, hit ? { summary: `«${card.title}» موجود في الموارد باسم «${hit.name_ar}»، فيُربط به ولا يُكرَّر.` }
+      : { summary: `سيُضاف فرد خارجي جديد «${card.title}» إلى الموارد، موسوماً بالورشة.`, items: [{ head: card.title, plus: ['فرد خارجي جديد'] }] });
+  }
   if (card.col === 'entities') {
-    const hit = matchEntity(full.entities || [], card.title);
+    const hit = matchedTarget(card, full.entities || [], 'entity');
     return run({}, hit ? { summary: `«${card.title}» موجودة في الجهات باسم «${hit.name_ar}»، فتُربط بها ولا تُكرَّر.` }
       : { summary: `ستُضاف جهة جديدة «${card.title}» إلى الجهات (مجمّع الورشة)، موسومة بالورشة.`, items: [{ head: card.title, plus: ['جهة جديدة'] }] });
   }
   if (card.col === 'tasks' || card.col === 'decisions') {
-    const guess = matchWork(works.map(w => ({ id: w.value, name: w.label })), card.title);
+    const guess = aiWork(card, works) || matchWork(works.map(w => ({ id: w.value, name: w.label })), card.title);
     if (card.col === 'decisions' && !works.length) { toastError('لا عمل حياً يُسجَّل عليه القرار'); return; }
     return openForm({ title: card.col === 'tasks' ? 'اعتماد مهمة' : 'اعتماد قرار', confirmLabel: 'معاينة…',
       intro: `<p class="ws-q">«${esc(card.title)}»</p>`,
@@ -321,7 +334,7 @@ function approveFlow(store, router, ws, card, again, setWs) {
   }
   /* الأعمال والأفكار: اربط بالموجود أو أنشئ مبادرة/مشروعاً */
   const pfs = targetOptions(full);
-  const guess = matchWork(works.map(w => ({ id: w.value, name: w.label })), card.title);
+  const guess = aiWork(card, works) || matchWork(works.map(w => ({ id: w.value, name: w.label })), card.title);
   openForm({ title: card.col === 'ideas' ? 'حوّل الإطار إلى عمل' : 'اعتماد عمل', confirmLabel: 'معاينة…',
     intro: `<p class="ws-q">«${esc(card.title)}»</p>${guess ? `<p class="muted">يشبه عملاً موجوداً: «${esc(guess.name)}».</p>` : ''}`,
     fields: [{ name: 'mode', label: 'ماذا تريد؟', type: 'select', value: guess && card.col === 'works' ? 'link' : 'create',
@@ -338,6 +351,71 @@ function approveFlow(store, router, ws, card, again, setWs) {
             items: [{ head: card.title, plus: [d.table === 'projects' ? 'مشروع جديد' : 'مبادرة جديدة', where] }] }), 60);
       return true;
     } });
+}
+
+/* ─── W2: التحليل التلقائي ─── */
+const aiWork = (card, works) => card.match?.kind === 'work' ? (w => w && { id: w.value, name: w.label })(works.find(w => w.value === S(card.match.id))) : null;
+const pct = (c) => `${Math.round((Number(c) || 0) * 100)}٪`;
+function aiHtml(c, edit) {
+  if (c.origin !== 'ai') return '';
+  const kind = matchKindOf(c.col);
+  const chip = c.match?.none ? '🚫 بلا مطابقة: ستُنشأ جديدة' : c.match ? `🔗 مطابق لـ«${esc(c.match.label)}»` : '🔗 طابِق…';
+  const canPick = edit && c.state === 'proposed' && kind;
+  return `<p class="ws-ai-row"><span class="ws-ai" data-ws-conf="${attr(c.confidence)}" title="${attr(confidenceLabel(c.confidence))}">✨ ${pct(c.confidence)}<span class="sr-only"> ${esc(confidenceLabel(c.confidence))}</span></span>
+    ${canPick ? `<button type="button" class="ws-match${c.match && !c.match.none ? ' on' : ''}" data-ws-act="match" data-id="${attr(c.id)}" aria-label="${attr(c.match?.label ? 'غيّر المطابقة: ' + c.match.label : 'اختر مطابقة')}">${chip}</button>`
+      : c.match ? `<span class="ws-match${c.match.none ? '' : ' on'}">${chip}</span>` : ''}</p>`;
+}
+function matchForm(store, ws, card, setCards) {
+  const kind = matchKindOf(card.col);
+  const src = matchSources(store.full);
+  const list = kind === 'entity' ? src.entities : kind === 'individual' ? src.individuals : src.works;
+  const opts = list.map(r => ({ value: S(r.id), label: S(r.name_ar || r.name) })).filter(o => o.label).sort((a, b) => a.label.localeCompare(b.label, 'ar'));
+  openForm({ title: 'المطابقة', confirmLabel: 'احفظ',
+    intro: `<p class="ws-q">«${esc(card.title)}»</p><p class="muted">اختر ما يطابق البطاقة في المنصة، أو «بلا مطابقة» لتُنشأ جديدة عند الاعتماد.</p>`,
+    fields: [{ name: 'm', label: kind === 'entity' ? 'الجهة' : kind === 'individual' ? 'الفرد' : 'العمل', type: 'select', value: S(card.match?.none ? '' : card.match?.id || ''),
+      options: [{ value: '', label: '— بلا مطابقة —' }, ...opts] }],
+    confirm: (d) => {
+      const o = opts.find(x => x.value === d.m);
+      setTimeout(async () => { try { await aiSetMatch(store, ws, card.id, o ? { id: o.value, kind, label: o.label, score: 1 } : { none: true }); } catch (e) { toastError(e?.message || String(e)); } setCards((c) => c); }, 30);
+      return true;
+    } });
+}
+/* الزر: يظهر بعد الفحص (المفتاح مضبوط) لمن يكتب؛ دون اتصال معطّل برسالة واضحة */
+function wireAi(root, store, getWs, setWs, again) {
+  const slot = root.querySelector('[data-ws="ai-slot"]');
+  if (!slot) return;
+  const fill = (enabled) => {
+    if (!slot.isConnected) return false;
+    if (!enabled) { slot.innerHTML = ''; return true; }
+    const online = store.online !== false;
+    const batch = aiLastBatch(getWs());
+    const undoN = batch ? (getWs().cards || []).filter(c => c.ai_batch === batch && c.state === 'proposed').length : 0;
+    slot.innerHTML = `<button type="button" class="btn sm primary" data-ws="analyze"${online ? '' : ' disabled aria-describedby="ws-ai-off"'}>✨ حلّل</button>
+      ${undoN ? `<button type="button" class="btn sm ghost" data-ws="ai-undo" title="يزيل مقترحات آخر تحليل التي لم تُعتمد">↶ تراجع عن التحليل (${undoN})</button>` : ''}
+      ${online ? '' : '<span class="ws-ai-off muted" id="ws-ai-off" data-ws="ai-off">دون اتصال: التحليل يحتاج الشبكة</span>'}`;
+    slot.querySelector('[data-ws="analyze"]')?.addEventListener('click', async (e) => {
+      const b = e.currentTarget; b.disabled = true; b.setAttribute('aria-busy', 'true'); b.textContent = '⏳ يحلّل…';
+      try {
+        const body = root.querySelector('[data-ws="body"]');
+        if (body && body.value !== S(getWs().body)) setWs(await wsSave(store, getWs(), { body: body.value }));
+        const r = await aiAnalyze(store, getWs());
+        setWs(r.ws);
+        if (r.failed) toastInfo(`حُلّل ${r.chunks - r.failed} من ${r.chunks} أجزاء؛ تعذّر الباقي (ردّ مقطوع أو غير صالح).`);
+        if (r.added) toastSuccess(`نزلت ${r.added} بطاقة مقترحة من التحليل. لا يدخل شيء المنصة قبل اعتمادها.`);
+        else toastInfo('لا جديد: كل ما وجده التحليل موجود في اللوحة.');
+      } catch (err) { toastError(err?.message || String(err)); }
+      again();
+    });
+    slot.querySelector('[data-ws="ai-undo"]')?.addEventListener('click', async () => {
+      try { const r = await aiUndo(store, getWs()); setWs(r.ws); toastSuccess(`أُزيلت ${r.removed} بطاقة مقترحة من آخر تحليل`); } catch (err) { toastError(err?.message || String(err)); }
+      again();
+    });
+    return true;
+  };
+  /* المستمع دائماً: عند عودة الاتصال يُعاد الفحص (الفاشل لا يُحفظ) */
+  const re = () => { if (!slot.isConnected) { removeEventListener('online', re); removeEventListener('offline', re); return; } aiProbe(store).then(fill); };
+  addEventListener('online', re); addEventListener('offline', re);
+  aiProbe(store).then(fill);
 }
 
 /* ─── الملخص (للطباعة والنسخ) ─── */

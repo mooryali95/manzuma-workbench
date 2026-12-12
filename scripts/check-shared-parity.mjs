@@ -2,7 +2,7 @@
    ملفات الخادم وحدها (بلا نظير) مسجّلة في SERVER_ONLY؛ ملف جديد بلا نظير وغير مسجّل يُفشل الفحص (حتى لا يُنسى نسخه). */
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 const root = new URL('..', import.meta.url).pathname;
-export const SERVER_ONLY = ['capture-scope.js', 'cors.js', 'roles.js', 'mi-core.js', 'ruya-sync-core.js', 'sso-model.js'];
+export const SERVER_ONLY = ['capture-scope.js', 'cors.js', 'roles.js', 'mi-core.js', 'ruya-sync-core.js', 'sso-model.js', 'workshop-analyze-core.js'];
 const walk = (d, p = '') => readdirSync(d).flatMap(f => statSync(`${d}/${f}`).isDirectory() ? walk(`${d}/${f}`, `${p}${f}/`) : [`${p}${f}`]);
 
 /* shared/js: {relPath: content|undefined} → { errors, twins } */

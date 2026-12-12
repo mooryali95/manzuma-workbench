@@ -1,6 +1,6 @@
 /**
  * workshop-model.js · نموذج نقي لـ«ورشة العمل الذكية» (W1) — tests/workshop-model.test.mjs
- * الورشة: عنوان وتاريخ وجهة، ونص (محضر ملصوق أو نص ملف أو محضر اجتماع MI)، وبطاقات في خمسة أعمدة.
+ * الورشة: عنوان وتاريخ وجهة، ونص (محضر ملصوق أو نص ملف أو محضر اجتماع MI)، وبطاقات في ستة أعمدة (W2: «الأشخاص»).
  * البطاقة: مقترحة ← معتمدة (لها نتيجة في المنصة) أو مُسقطة. لا يدخل شيء المنصة إلا بالاعتماد.
  */
 const S = (v) => (v == null ? '' : String(v));
@@ -12,7 +12,8 @@ export const WS_COLS = [
   { key: 'works',     label: 'المشاريع والمبادرات', icon: '📁', hint: 'أعمال قائمة أو جديدة' },
   { key: 'ideas',     label: 'الأفكار والأطر',      icon: '💡', hint: 'أطر تتحول لاحقاً إلى مبادرة أو مشروع' },
   { key: 'decisions', label: 'القرارات',            icon: '⚖️', hint: 'تُسجَّل على عمل' },
-  { key: 'tasks',     label: 'المهام',              icon: '✅', hint: 'تكليفات بمسؤول وتاريخ' }
+  { key: 'tasks',     label: 'المهام',              icon: '✅', hint: 'تكليفات بمسؤول وتاريخ' },
+  { key: 'people',    label: 'الأشخاص',             icon: '👤', hint: 'أشخاص ذُكروا؛ يُطابَقون مع الموارد' }
 ];
 export const COL_KEYS = WS_COLS.map(c => c.key);
 export const colOf = (k) => WS_COLS.find(c => c.key === k) || null;
@@ -68,7 +69,7 @@ export function fromMiMeeting(row = {}, makeId = (i) => 'wc_' + i) {
     source: 'mi', mi_meeting_id: S(row.id) || null };
 }
 /* اقتراح من النص: النقاط («- » أو «• ») تحت عنوان يدل على عمود تذهب إليه، والبقية أفكار. لا تكرار لما في اللوحة */
-const HEAD = [[/جهات|شركات|جمعيات|شركاء/, 'entities'], [/مشاريع|مبادرات|أعمال/, 'works'], [/قرار/, 'decisions'], [/مهام|تكليف|إجراءات|متابعة/, 'tasks'], [/أفكار|أطر|مقترحات/, 'ideas']];
+const HEAD = [[/جهات|شركات|جمعيات|شركاء/, 'entities'], [/مشاريع|مبادرات|أعمال/, 'works'], [/قرار/, 'decisions'], [/مهام|تكليف|إجراءات|متابعة/, 'tasks'], [/أفكار|أطر|مقترحات/, 'ideas'], [/أشخاص|الحضور|أسماء/, 'people']];
 export function suggestFromText(text = '', existing = [], makeId = (i) => 'ws_' + i) {
   const seen = new Set(existing.map(c => c.col + '|' + norm(c.title)));
   let col = 'ideas', i = 0; const out = [];

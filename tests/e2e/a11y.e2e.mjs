@@ -32,7 +32,8 @@ const base = `http://127.0.0.1:${server.address().port}`;
 const FIXTURE = {
   workshops: [{ id: 'ws_a11y', title: 'ورشة الإتاحة', held_on: '2026-12-09', org_id: null, status: 'draft', source: 'manual', summary: 'ملخص', body: 'نص',
     files: [], cards: [{ id: 'wc1', col: 'ideas', title: 'إطار', note: '', quote: 'اقتباس', state: 'proposed', result: null, sort: 0 },
-      { id: 'wc2', col: 'tasks', title: 'مهمة', note: '', quote: '', owner: 'سارة', due: '2026-12-20', state: 'approved', result: { table: 'tasks', id: 't' }, sort: 0 }] }],
+      { id: 'wc2', col: 'tasks', title: 'مهمة', note: '', quote: '', owner: 'سارة', due: '2026-12-20', state: 'approved', result: { table: 'tasks', id: 't' }, sort: 0 },
+      { id: 'wc3', col: 'people', title: 'خالد العتيبي', note: '', quote: 'تحدث خالد العتيبي', state: 'proposed', result: null, sort: 0, origin: 'ai', confidence: 0.7, ai_batch: 'aib_a11y', match: { id: 'x', kind: 'individual', label: 'خالد العتيبي', score: 1 } }] }],
   councils: [
     { id: 'council_manzuma', name_ar: 'المجلس التنفيذي لمنظومة', icon: '🏛', color: '#8B6914', sort_order: 10, is_active: true, status: 'active' },
     { id: 'council_smoke', name_ar: 'مجلس الفحص', icon: '🧪', color: '#085041', sort_order: 20, is_active: true, status: 'active' }],
@@ -143,6 +144,7 @@ try {
         localStorage.clear();
         localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
         localStorage.setItem('mi_welcome_done', '1');
+        localStorage.setItem('manzuma_ws_ai', '1');   /* W2: زر «✨ حلّل» ظاهر وبطاقة تحليل بشارتي الثقة والمطابقة */
         sessionStorage.setItem('e2e_seeded', '1');
       }
     }, FIXTURE);
