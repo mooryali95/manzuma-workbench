@@ -15,6 +15,7 @@
  *   #workshops · #workshop?id=    → ورش العمل (W1)
  *   #relations?rl_*=…             → خريطة العلاقات (S-3)
  *   #seats · #seats?council=      → مقاعد المجالس (U3)
+ *   #lenses[?lv=pf|council|org&lvo=&lvk=] → مركز المنظورات
  *   #reqs[?ql=&qk=&qs=&qo=] · #reqs?council= · #reqs?tpl=1 → متطلبات المجالس (U4)
  *   #resources[?rt=&rid=]         → الموارد: الأفراد والجهات (U2)
  *   #orbit[?c=ID[&pf=ID]]         → المدار
@@ -304,6 +305,9 @@ class Router {
         break;
       case 'reqs':   /* U4: متطلبات المجالس */
         renderLazy('reqs', () => import('./views/reqs.js'), 'renderReqs', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        break;
+      case 'lenses':   /* مركز المنظورات */
+        renderLazy('lenses', () => import('./views/lenses.js'), 'renderLenses', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
         break;
       case 'resources':   /* U2: الموارد */
         renderLazy('resources', () => import('./views/resources.js'), 'renderResources', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });

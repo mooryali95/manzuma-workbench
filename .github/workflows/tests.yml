@@ -98,6 +98,8 @@ jobs:
         run: node tests/e2e/seats.e2e.mjs
       - name: متطلبات المجلس (e2e)
         run: node tests/e2e/reqs.e2e.mjs
+      - name: مركز المنظورات (e2e)
+        run: node tests/e2e/lenses.e2e.mjs
       - name: الموارد (e2e)
         run: node tests/e2e/resources.e2e.mjs
       - name: "فحص الانتقال والتصدير (م6: الترحيل ودون اتصال)"
