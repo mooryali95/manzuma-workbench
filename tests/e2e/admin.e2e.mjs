@@ -245,7 +245,7 @@ async function sf(page) {
   await gotoHash(page, '#portfolios?c=council_smoke');
   await page.waitForTimeout(200);
   check(await hash() === '#admin?tab=structure&c=council_smoke', '#portfolios ← الهيكل بنطاقه', await hash());
-  const chip = await page.locator('#app-title').innerText().catch(() => '');
+  const chip = await page.locator('#level-bar').innerText().catch(() => '');
   check(/مجلس الفحص/.test(chip), 'شارة النطاق «مجلس الفحص»', short(chip));
   const rows = await page.$$eval('.adm-row[data-kind="portfolio"]', xs => xs.map(x => x.dataset.id));
   check(J(rows) === J(['pf_smoke']), 'القائمة محصورة بالمجلس', J(rows));

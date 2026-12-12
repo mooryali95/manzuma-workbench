@@ -59,8 +59,10 @@ import { openPushSettings } from './components/push-settings.js';   /* v6.68: إ
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, hubHref, shortcutAction } from './nav-model.js';
-import { setLiveCouncils, setOrgResolver } from './filters.js';
-import { resolveScope, currentScope as currentScopeOf, parentScope, setScope, hashRoute } from './scope.js';   /* U1 */   /* v6.61، v6.64، v6.71 */
+import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope } from './filters.js';
+import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
+import { resolveLevel, applyLevel, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote } from './level-model.js';   /* V1 */
+import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
 import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
 import { pushRecent, getPinned } from './scope-model.js';   /* v6.60 */
@@ -189,6 +191,24 @@ class Router {
     /* v6.60: النطاق يُشتق في نقطة واحدة (?council= · orbit?c= · item/concept · portfolio?pf= · board?f_c=) */
     /* v6.61: اللوحة بلا نطاق في الرابط = «كل المحافظ» كما تقول الشارة؛ يُمسح المحفوظ كي لا يعود مجلس سابق */
     /* v6.61: لا مسح ضمني للنطاق؛ «كل المحافظ» و«الكل» يمسحانه صراحةً. النطاق المحفوظ يرافق التنقل */
+    /* V1: المستوى (منظومة قيمة ← الكيان ← البراند) لا يخالف الصفحة: كيان الصفحة يغلب، ويُكتب في الرابط */
+    if (!OUTSIDE_VIEWS.has(view) && store.orgsEnabled) {
+      const eff = effectiveParams(params);
+      const lvl = resolveLevel(view, eff, store.full);
+      const ap = applyLevel(view, params, eff, lvl, store.full);
+      if (ap.changed) {
+        params = ap.params;
+        this.currentRoute = { view, params };
+        const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== null)
+          .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+        try { history.replaceState(history.state, '', location.pathname + location.search + '#' + view + (qs ? '?' + qs : '')); } catch {}
+        try { rememberScope(parseFilters(params)); } catch {}
+      }
+      const msg = switchToast(store.full, lastLevel, lvl, { byBar: levelByBar });
+      if (msg) { try { toastInfo(msg); } catch {} }
+      lastLevel = lvl;
+    }
+    levelByBar = false;
     const scope = resolvedScope(view, params);
     if (scope.councilId && scope.councilId !== store.councilId) store.setCouncil(scope.councilId);
     if (scope.pfId && view === 'portfolio') { try { pushRecent(scope.pfId); } catch {} }
@@ -399,10 +419,10 @@ function renderShellHeader(rootHeader) {
   rootHeader.innerHTML = `
     <div class="lhs">
       <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span>${escape(APP.brand)}</span></a></h1>
-      <p class="sub brand-sub">
-        <button type="button" class="council-chip scope-chip" id="app-title" aria-haspopup="dialog" aria-expanded="false"></button><button type="button" class="scope-x" data-scope-x hidden aria-label="خطوة إلى أعلى في النطاق" title="خطوة إلى أعلى">✕</button>
+      <div class="sub brand-sub">
+        <nav class="lv-bar" id="level-bar" aria-label="المستوى"></nav>
         <span class="ver">الإصدار ${APP.version}</span>
-      </p>
+      </div>
     </div>
     <div class="rhs">
       <div class="conn" id="conn" data-state="loading">
@@ -544,18 +564,6 @@ function renderShellHeader(rootHeader) {
     window.addEventListener('hashchange', closeMore);
   }
 
-  /* v6.60: الشارة تفتح مبدّل النطاق (الرأس يُعاد رسمه، فالمستمع على الزر الجديد وحده) */
-  rootHeader.querySelector('#app-title')?.addEventListener('click', () => toggleScopeSwitcher());
-  /* U1: ✕ في الشارة يصعد مستوى واحداً (محفظة ← مجلس ← كيان ← الكل) ويبقى في الصفحة نفسها */
-  rootHeader.querySelector('[data-scope-x]')?.addEventListener('click', () => {
-    const { view, params } = hashRoute();
-    const up = setScope(store, parentScope(store, currentScopeOf(store)));
-    const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
-      && !(view === 'portfolio' && k === 'pf') && !(['orbit', 'meeting', 'admin'].includes(view) && k === 'c')));   /* كل معامل يضبط النطاق يُسقط، وإلا بقيت الشارة كما هي */
-    const toView = view === 'portfolio' || view === 'item' || view === 'concept' || view === 'project' ? 'board' : (view || 'board');
-    const next = { ...(toView === view ? keep : {}), ...up };
-    router?.navigate ? router.navigate(toView, next) : (location.hash = toView + '?' + new URLSearchParams(next));
-  });
   syncCouncilTitle();
   bindScopeKeys();
 
@@ -762,41 +770,73 @@ function currentScope() {
 }
 /* U1: الشارة والصفحات من مصدر واحد (js/scope.js): الرابط أولاً ثم النطاق المحفوظ */
 function resolvedScope(view, params = {}) { return resolveScope(view, params, store); }
+/* V1: شريط المستوى بجوار الشعار يحل محل الشارة: منظومة قيمة ← الكيان ← البراند، وفلتر الصفحة رقاقة بعده */
+let lastLevel = null, levelByBar = false;
 function syncCouncilTitle() {
-  const el = document.getElementById('app-title');
-  const { label } = currentScope();
-  const x = document.querySelector('[data-scope-x]');
-  if (x) x.hidden = label.kind === 'all';
+  const el = document.getElementById('level-bar');
+  const { view, params } = hashRoute();
+  const sc = currentScope();
+  const label = sc.label;
+  const full = store?.full || null;
+  const outside = OUTSIDE_VIEWS.has(view);
+  const level = full && store.orgsEnabled ? resolveLevel(view, effectiveParams(params), full) : { orgId: null, brandId: null };
+  /* فلتر الصفحة (مجلس/محفظة من الرابط أو المحفوظ)؛ صفحة التفاصيل نفسها ليست فلتراً */
+  const detail = ['portfolio', 'item', 'project', 'concept'].includes(view);
+  const filter = !detail && ['portfolio', 'council', 'councils'].includes(label.kind)
+    ? { kind: label.kind, text: label.kind === 'portfolio' && label.council ? `${label.council} › ${label.portfolio}` : label.short } : null;
   if (el) {
-    const key = label.text + '|' + label.color;
-    if (el.dataset.scope !== key) {
-      el.dataset.scope = key;
-      el.dataset.kind = label.kind;
-      if (label.color) el.style.setProperty('--pf', label.color); else el.style.removeProperty('--pf');
-      const full = label.dot ? label.text.replace(/^●\s*/, '') : label.text.replace(/^◎\s*/, '');
-      el.title = full;
-      el.setAttribute('aria-label', `النطاق: ${full} — تبديل`);
-      el.innerHTML = `<span class="scope-dot" aria-hidden="true">${label.dot || '◎'}</span>`
-        + (label.council && label.kind === 'portfolio' ? `<span class="scope-council">${escape(label.council)}</span><span class="scope-sep" aria-hidden="true">›</span>` : '')
-        + `<span class="scope-name">${escape(label.short)}</span><span class="scope-caret" aria-hidden="true">⌄</span>`;
-    }
+    renderLevelBar(el, { full, level, view, outside: outside ? outsideNote(view) : '', filter,
+      onPick: (lv) => pickLevel(lv), onClearFilter: () => clearPageFilter(sc) });
   }
-  document.title = `${APP.brand} · ${label.text.replace(/^\S+\s/, '')}`;
+  document.title = `${APP.brand} · ${filter ? filter.text : levelName(full, level)}`;
+}
+/* V1: اختيار مستوى من الشريط: يبقى في التبويب نفسه، وصفحات التفاصيل تعود إلى ما يناسب المستوى */
+function pickLevel(lv) {
+  if (!store) return;
+  levelByBar = true;
+  const { view, params } = hashRoute();
+  const sc = setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
+  const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
+    && !(['orbit', 'meeting'].includes(view) && k === 'c')));
+  let toView = view || 'board', next = { ...keep, ...sc };
+  if (OUTSIDE_VIEWS.has(view)) next = { ...params };   /* الصفحات الشخصية لا تتغيّر؛ المستوى يُحفظ فقط */
+  else if (view === 'org') { if (lv.orgId) next = { o: lv.orgId, ...sc }; else { toView = 'lenses'; next = { ...sc }; } }
+  else if (view === 'brands') next = lv.brandId ? { b: lv.brandId, ...sc } : { ...sc };
+  else if (['portfolio', 'item', 'project', 'concept'].includes(view)) { toView = 'board'; next = { ...sc }; }
+  if (toView === view && JSON.stringify(next) === JSON.stringify(params)) { levelByBar = false; syncCouncilTitle(); return; }
+  navLevel(toView, next);
+  if (OUTSIDE_VIEWS.has(view)) { levelByBar = false; syncCouncilTitle(); }
+}
+/* انتقال من الشريط: العلم levelByBar يُصفَّر في كل مسار (لم يتغيّر الرابط، أو خطأ) */
+function navLevel(view, next) {
+  const before = location.hash;
+  try { router?.navigate ? router.navigate(view, next) : (location.hash = view + '?' + new URLSearchParams(next)); }
+  finally { if (location.hash === before) levelByBar = false; }
+}
+/* V1: ✕ على رقاقة فلتر الصفحة: محفظة ← مجلسها، ومجلس ← المستوى وحده (يبقى في الصفحة) */
+function clearPageFilter(sc) {
+  const { view, params } = hashRoute();
+  const lv = store?.orgsEnabled ? resolveLevel(view, effectiveParams(params), store.full) : { orgId: null, brandId: null };
+  levelByBar = true;
+  const up = params.f_pf && sc.councilId ? setScope(store, { c: [String(sc.councilId)] })
+    : setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
+  if (params.f_pf && sc.councilId && lv.orgId) { up.f_o = lv.orgId; }
+  const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
+    && !(['orbit', 'meeting'].includes(view) && k === 'c')));
+  navLevel(view || 'board', { ...keep, ...up });
 }
 
 /* v6.60: فتح/إغلاق مبدّل النطاق مع مزامنة aria-expanded */
 let switcherOpen = false;
 function toggleScopeSwitcher(force) {
-  const anchor = document.getElementById('app-title');
+  const anchor = document.querySelector('#level-bar .lv-crumb[aria-current]') || document.getElementById('level-bar');
   const open = force ?? !switcherOpen;
-  if (!open) { closeScopeSwitcher(); switcherOpen = false; anchor?.setAttribute('aria-expanded', 'false'); return; }
+  if (!open) { closeScopeSwitcher(); switcherOpen = false; return; }
   if (!store || !anchor) return;
   if (auth && !auth.canSee('portfolios')) return;
   switcherOpen = true;
-  anchor.setAttribute('aria-expanded', 'true');
   openScopeSwitcher({ store, router, anchor, access: auth, onClose: () => {
     switcherOpen = false;
-    document.getElementById('app-title')?.setAttribute('aria-expanded', 'false');
   } });
 }
 /* v6.60: g p للمبدّل (X1: «/» صار للوحة الأوامر)، c للإنشاء، وCtrl/⌘+1..9 للمثبّتات. يُسجَّل مرة واحدة؛ في طور الالتقاط ليسبق «/» لوحة الأوامر */
@@ -929,7 +969,7 @@ async function offlineBoot(appRoot, snap, reason = '') {
   const oa = await wrapOutbox(new SnapshotAdapter(snap), snap.user?.id);
   store = new Store(oa);
   setLiveCouncils(() => (store?.full?.councils ? store.councils.map(c => c.id) : []));
-  setOrgResolver({ live: () => (store?.orgsEnabled ? store.orgs.map(o => o.id) : []), councils: (oid) => (store?.councilsOfOrg?.(oid) || []).map(c => c.id) });   /* v6.71 */
+  setOrgResolver({ live: () => (store?.orgsEnabled ? store.orgs.map(o => o.id) : []), councils: (oid) => (store?.councilsOfOrg?.(oid) || []).map(c => c.id), brandCouncils: (bid, oid) => brandScopeCouncilIds(store?.full, bid, oid) });   /* v6.71 */
   store.attachAuth(auth);
   syncRoleAttr();
   router = new Router();
@@ -1116,7 +1156,7 @@ async function boot() {
   if (BACKEND === 'local') window.__mw = { store, outbox, adapter,
     get replayLog() { try { return JSON.parse(localStorage.getItem('mw-remote-log') || '[]'); } catch { return []; } } };
   setLiveCouncils(() => (store?.full?.councils ? store.councils.map(c => c.id) : []));
-  setOrgResolver({ live: () => (store?.orgsEnabled ? store.orgs.map(o => o.id) : []), councils: (oid) => (store?.councilsOfOrg?.(oid) || []).map(c => c.id) });   /* v6.71 */
+  setOrgResolver({ live: () => (store?.orgsEnabled ? store.orgs.map(o => o.id) : []), councils: (oid) => (store?.councilsOfOrg?.(oid) || []).map(c => c.id), brandCouncils: (bid, oid) => brandScopeCouncilIds(store?.full, bid, oid) });   /* v6.71 */
   if (auth) store.attachAuth(auth);
   syncRoleAttr();
   router = new Router();

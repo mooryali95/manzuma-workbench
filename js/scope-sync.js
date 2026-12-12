@@ -7,6 +7,7 @@
  * وحدة نقية بلا DOM (مختبرة). store يكفي فيه: councils, full, councilOfNode, inScope, currentCouncil.
  */
 
+import { liveBrand } from './level-model.js';
 const ITEM_TABLES = ['projects', 'initiatives', 'products'];
 
 /**
@@ -59,15 +60,20 @@ export function deriveScope(view, params = {}, store = null) {
   }
 
   const council = councilId ? councilById(councilId) : null;
+  /* V1: البراند مستوى تحت الكيان (f_b واحد بلا مجلس ولا محفظة) */
+  const bOne = String(p.f_b || '').split(',').filter(Boolean);
+  const brand = !council && !portfolio && !multi && bOne.length === 1 ? liveBrand(store?.full, bOne[0]) : null;
   /* v6.71: الكيان — من مجلس النطاق، أو من f_o / #org?o= */
   if (council?.org_id) orgId = String(council.org_id);
   else if (view === 'org' && p.o) orgId = String(p.o);
   else if (p.f_o && String(p.f_o).split(',').filter(Boolean).length === 1) orgId = String(p.f_o).split(',')[0];
+  else if (brand?.org_id) orgId = String(brand.org_id);
   const org = orgId ? (store?.orgs || []).find(o => String(o.id) === orgId) || null : null;
   /* U1: نوع الشارة لا يتوقف على الصفحة */
   if (portfolio) kind = 'portfolio';
   else if (council) kind = 'council';
   else if (multi) kind = 'councils';
+  else if (brand) kind = 'brand';
   else if (org) kind = 'org';
 
   const label = { kind, dot: '', org: org?.name_ar || '', council: '', portfolio: '', text: '◎ كل المحافظ', short: 'كل المحافظ', color: '' };
@@ -83,6 +89,11 @@ export function deriveScope(view, params = {}, store = null) {
     label.dot = '●';
     label.short = multi.length === 2 ? 'مجلسان' : `${multi.length} مجالس`;
     label.text = `● ${label.short}`;
+  } else if (kind === 'brand') {
+    label.dot = '●';
+    label.brand = brand.name_ar || brand.name || '';
+    label.short = label.brand;
+    label.text = label.org ? `● ${label.org} › ${label.brand}` : `● ${label.brand}`;
   } else if (kind === 'org') {
     label.dot = '●';
     label.short = label.org;
@@ -96,7 +107,7 @@ export function deriveScope(view, params = {}, store = null) {
   }
   /* v6.64: مجلس غير حي لا يُعاد (كان يُعاد معرّفه فيُضبط عليه المتجر) */
   const dead = councilId && !council && councils.length > 0;
-  return { councilId: council ? council.id : (dead ? null : (councilId || null)), councilIds: council ? [String(council.id)] : (multi || []), pfId, orgId: org ? org.id : null, label };
+  return { councilId: council ? council.id : (dead ? null : (councilId || null)), councilIds: council ? [String(council.id)] : (multi || []), pfId, orgId: org ? org.id : null, brandId: brand ? String(brand.id) : null, label };
 }
 
 /* v6.60: هل يُفتح المبدّل بهذا المفتاح؟ يتجاهل الكتابة والنوافذ المفتوحة */

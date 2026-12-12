@@ -78,10 +78,17 @@ export function renderLenses(root, store, router, params = {}) {
   root.querySelector('[data-lb]')?.addEventListener('click', () => go({ lvk: params.lvk, lvo: params.lvo, lb: params.lb === '1' || params.lb === 1 ? undefined : 1 }));
   root.querySelector('[data-all]')?.addEventListener('click', () => go(setScope(store, {})));
   root.querySelectorAll('[data-narrow]').forEach(b => b.addEventListener('click', () => go(setScope(store, { o: [b.dataset.narrow] }))));
+  /* V1: خلية «كيان × نوع المجلس»: النقر على المجلس ينقل المستوى إلى كيان صفّه */
+  root.querySelectorAll('[data-corg]').forEach(b => b.addEventListener('click', () => {
+    const o = b.closest('tr[data-org]')?.dataset.org;
+    if (o && o !== NO_ORG) go({ lvk: params.lvk, lvo: params.lvo, lb: params.lb, ...setScope(store, { o: [o] }) });
+  }));
   root.querySelectorAll('[data-cell]').forEach(b => b.addEventListener('click', () => {
     const [o, k] = b.dataset.cell.split('|');
     const open = P.org === o && P.kind === k;
-    go(open ? {} : { lvo: o, lvk: k });
+    /* V1: الخلية (كيان × نوع) تنقل المستوى إلى كيانها وتفتح التفصيل */
+    const lvl = o && o !== NO_ORG ? setScope(store, { o: [o] }) : {};
+    go(open ? {} : { lvo: o, lvk: k, ...lvl });
   }));
   root.querySelectorAll('[data-home]').forEach(a => a.addEventListener('click', (e) => {
     e.preventDefault();
@@ -143,7 +150,7 @@ function councilBody(store, M, orgName, byBrand = false) {
   const sortCell = (list) => !byBrand ? list : list.slice().sort((a, b) => (brandOf(a) ? 0 : 1) - (brandOf(b) ? 0 : 1)
     || String(brandOf(a)?.name || '').localeCompare(String(brandOf(b)?.name || ''), 'ar') || String(a.name).localeCompare(String(b.name), 'ar'));
   const one = (c) => { const br = brandOf(c); return `<li class="ln-cn" data-council="${attr(c.id)}">
-    <span class="ln-cname">${esc(c.icon || '🏛')} ${esc(c.name)}</span>
+    <button type="button" class="ln-cname" data-corg title="انقل المستوى إلى كيان هذا المجلس">${esc(c.icon || '🏛')} ${esc(c.name)}</button>
     ${br ? `<a class="ln-brand" href="#brands?b=${attr(enc(br.id))}" data-brand="${attr(br.id)}">◆ ${esc(br.name)}</a>` : ''}
     ${sOn ? `<a class="ln-seats tnum" href="#seats?council=${attr(enc(c.id))}" data-seats${c.seats.complete ? ' data-done="1"' : ''}>المقاعد ${c.seats.confirmed}/${c.seats.total}</a>` : ''}
     ${rOn ? `<a class="ln-reqs tnum" href="#reqs?council=${attr(enc(c.id))}" data-reqs>${c.reqs.seeded ? `المتطلبات ${c.reqs.done}/${c.reqs.total}` : 'المتطلبات —'}${c.reqs.overdue ? ` · <span class="ln-late">⚠ ${c.reqs.overdue} متأخر</span>` : ''}</a>` : ''}

@@ -126,3 +126,48 @@
 .scope-x:hover { background: var(--gold-bg, var(--bg-2)); color: var(--ink); }
 .scope-x:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
 .scope-x[hidden] { display: none; }
+
+/* ─── V1: شريط المستوى بجوار الشعار (منظومة قيمة ← الكيان ← البراند) ─── */
+.lv-bar { display: inline-flex; align-items: center; gap: var(--s-1); min-width: 0; max-width: 100%; flex-wrap: wrap; font-size: var(--fs-md); }
+.lv-trail { display: inline-flex; align-items: center; gap: 2px; list-style: none; margin: 0; padding: 0; min-width: 0; flex-wrap: wrap; }
+.lv-li { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.lv-sep { color: var(--ink-3); padding-inline: 2px; }
+.lv-crumb, .lv-drop, .lv-more { font: inherit; border: 1px solid transparent; background: transparent; color: var(--ink-2); border-radius: var(--r-pill); min-height: 28px; cursor: pointer; }
+.lv-crumb { padding: 2px 8px; font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-crumb[aria-current] { color: var(--ink-1); font-weight: 700; border-color: var(--line-strong); background: var(--paper); cursor: default; }
+.lv-crumb:hover:not([aria-current]) { background: var(--gold-bg); color: var(--ink-1); }
+.lv-drop, .lv-more { min-width: 28px; padding: 0 6px; color: var(--ink-3); flex: none; }
+.lv-crumb { min-width: 48px; flex: 0 1 auto; }
+.lv-li.is-last { flex: none; }
+.lv-drop:hover, .lv-more:hover, .lv-drop[aria-expanded="true"] { background: var(--gold-bg); color: var(--ink-1); }
+.lv-crumb:focus-visible, .lv-drop:focus-visible, .lv-more:focus-visible, .lv-mi:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.lv-more[hidden] { display: none; }
+.lv-more { display: none; }
+.lv-filter { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border: 1px dashed var(--line-strong); border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--ink-2); min-width: 0; max-width: 100%; }
+.lv-ftag { color: var(--ink-3); }
+.lv-fname { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.lv-note { font-size: var(--fs-xs); color: var(--ink-3); }
+.lv-menu { position: absolute; z-index: 60; max-height: min(60vh, 420px); overflow: auto; padding: var(--s-1); background: var(--paper); border: 1px solid var(--line-strong); border-radius: var(--r-md); box-shadow: 0 8px 28px var(--line-vstrong); }
+.lv-mh { padding: 6px 10px 2px; font-size: var(--fs-xs); color: var(--ink-3); font-weight: 700; }
+.lv-mi { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; background: transparent; font: inherit; color: var(--ink-1); text-align: start; border-radius: 8px; cursor: pointer; }
+.lv-mi small { margin-inline-start: auto; color: var(--ink-3); font-size: var(--fs-xs); }
+.lv-mi:hover, .lv-mi:focus { background: var(--gold-bg); }
+.lv-mi.is-current { font-weight: 700; }
+.lv-mi.is-current::after { content: '✓'; color: var(--good); margin-inline-start: 6px; }
+.lv-dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+/* 390px: أعمق فتات وحده و«…» للمستويات الأعلى */
+@media (max-width: 640px) {
+  .brand-sub .ver { display: none; }
+  /* الشريط لا يُزاحَم بأدوات الرأس: الشعار والشريط سطر، والأدوات سطر تحته */
+  .app-header { flex-wrap: wrap; }
+  .app-header .lhs { flex: 1 0 100%; }
+  .lv-bar { flex-wrap: nowrap; font-size: var(--fs-sm); }
+  .lv-trail { flex-wrap: nowrap; }
+  .lv-li:not(.is-last) { display: none; }
+  .lv-li.is-last .lv-sep { display: none; }
+  .lv-more:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; }
+  .lv-crumb { max-width: 34vw; }
+  .lv-ftag, .lv-note { display: none; }
+  .lv-filter { max-width: 30vw; flex: 0 1 auto; }
+  .lv-filter .scope-x { flex: none; }
+}
