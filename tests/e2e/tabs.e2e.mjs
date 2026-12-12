@@ -230,10 +230,10 @@ async function t7(page) {
 
 
 /* هاتف لمسي (pointer:coarse، أهداف 44px) بعرض 390 وشارتا المهام والطابور ظاهرتان: الترويسة داخل الشاشة بلا قصّ */
-async function touchHeader() {
-  TAG = '[390px لمس]';
+async function touchHeader({ touch = true, wide = false } = {}) {
+  TAG = touch ? '[390px لمس]' : '[390px خط أعرض]';
   console.log(`${TAG} (8) الترويسة على هاتف لمسي مع شارتي المهام والطابور`);
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' });
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: touch, hasTouch: touch, deviceScaleFactor: touch ? 3 : 1, serviceWorkers: 'block' });
   await ctx.route(u => !u.href.startsWith(base), r => r.abort());
   await ctx.addInitScript(f => {
     if (!sessionStorage.getItem('e2e_seeded')) {
@@ -245,7 +245,9 @@ async function touchHeader() {
     await page.goto(`${base}/index.html#board?f_o=org_m`);
     await page.waitForSelector('#app-root > *', { timeout: 15000 });
     await page.waitForTimeout(500);
-    check(await page.evaluate(() => matchMedia('(pointer:coarse)').matches), 'المتصفح يحاكي مؤشراً لمسياً');
+    /* خطوط CI أعرض قليلاً: نحاكيها بتكبير النص وتباعد الحروف ~6% لإثبات هامش الترويسة */
+    if (wide) await page.addStyleTag({ content: 'html{font-size:106% !important} body *{letter-spacing:.05em !important}' });
+    check(await page.evaluate(() => matchMedia('(pointer:coarse)').matches) === touch, touch ? 'المتصفح يحاكي مؤشراً لمسياً' : 'مؤشر دقيق بخط أعرض');
     await ctx.setOffline(true);
     await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     const r = await page.evaluate(() => window.__mw?.store?.actUpdate('concepts', 'k_m1', { name: 'مفهوم الأفق دون اتصال' }).then(() => true, e => e.message));
@@ -256,6 +258,15 @@ async function touchHeader() {
     const ov = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
     const iw = await page.evaluate(() => innerWidth);
     check(ov <= 0 && iw === 390, 'بلا تمرير أفقي ولا تصغير للصفحة', `${ov}px، العرض ${iw}`);
+    for (const h of ['#concept?id=k_m1', '#portfolio?pf=pf_m1', '#item?id=w_a', '#board?f_o=org_m']) {
+      await gotoHash(page, h);
+      const o2 = await page.evaluate(() => [document.documentElement.scrollWidth - innerWidth, innerWidth]);
+      check(o2[0] <= 0 && o2[1] === 390, `${h}: بلا تمرير أفقي مع الشارتين`, JSON.stringify(o2));
+    }
+    /* هامش مضمون: عناصر سطر الأدوات تترك ≥24px فارغة حتى بالخط الأعرض */
+    const sl = await page.evaluate(() => { const r = document.querySelector('.app-header .rhs'); const k = [...r.children].filter(x => x.getClientRects().length && x.getBoundingClientRect().width && getComputedStyle(x).position !== 'fixed');
+      const g = parseFloat(getComputedStyle(r).columnGap) || 0; return Math.round(innerWidth - k.reduce((a, x) => a + x.getBoundingClientRect().width, 0) - g * (k.length - 1)); });
+    check(sl >= (touch ? 0 : 24), `هامش الترويسة ${sl}px`, String(sl));   /* اللمسي: أهداف 44px، وسطر الأدوات يلتف إن ضاق */
     const lb = await page.evaluate(() => { const c = document.querySelector('#level-bar .lv-crumb[aria-current]'); const r = c?.getBoundingClientRect(); return r ? [Math.round(r.width), c.scrollWidth, c.clientWidth] : null; });
     check(lb && lb[0] >= 24, 'شريط المستوى ظاهر غير منسحق', JSON.stringify(lb));
     const bad = await page.evaluate(() => [...document.querySelectorAll('#shell-header .util-link, #shell-header #btn-search, #shell-header #btn-tools, #shell-header #btn-account, #shell-header #outbox-badge, #shell-header #btn-new, #nav-tasks-badge')]
@@ -263,10 +274,10 @@ async function touchHeader() {
       .filter(([, l, rr]) => l < -1 || rr > innerWidth + 1));
     check(!bad.length, 'لا عنصر مقصوص خارج الشاشة', JSON.stringify(bad));
     const hit = await page.$$eval('.util-nav .util-link', xs => xs.map(x => { const r = x.getBoundingClientRect(); return [x.dataset.nav, Math.round(r.width), Math.round(r.height)]; }));
-    check(hit.length === 3 && hit.every(h => h[1] >= 44 && h[2] >= 44), 'أهداف لمس 44px للأيقونات', JSON.stringify(hit));
-    await page.locator('.util-nav .util-link[data-nav="today"]').tap();
+    if (touch) check(hit.length === 3 && hit.every(h => h[1] >= 44 && h[2] >= 44), 'أهداف لمس 44px للأيقونات', JSON.stringify(hit));
+    await page.locator('.util-nav .util-link[data-nav="today"]')[touch ? 'tap' : 'click']();
     await page.waitForTimeout(500);
-    check(/#today/.test(await hashOf(page)), 'النقر اللمسي على «اليوم» يعمل', await hashOf(page));
+    check(/#today/.test(await hashOf(page)), 'النقر على «اليوم» يعمل', await hashOf(page));
   } catch (e) { fail(`touchHeader: استثناء ${short(e.message, 300)}`); }
   await ctx.close();
 }
@@ -300,6 +311,7 @@ try {
     await ctx.close();
   }
   await touchHeader();
+  await touchHeader({ touch: false, wide: true });
 } finally { await browser.close(); server.close(); }
 if (failures.length) { console.error(`\nفشل فحص التبويبات (${failures.length}):\n` + failures.join('\n')); process.exit(1); }
 console.log('\nفحص التبويبات الستة سليم.');

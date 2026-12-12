@@ -607,9 +607,9 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   .tools-pop{ inset-inline-start:auto; inset-inline-end:0; max-width:calc(100vw - 32px); }
 }
 
-/* V2: هاتف ضيق بمؤشر لمسي (أهداف 44px): الترويسة سطران — الشعار والمستوى ثم الأدوات والأيقونات الثلاث،
+/* V2: هاتف ضيق (أي مؤشر؛ أهداف 44px للمسي): الترويسة سطران — الشعار والمستوى ثم الأدوات والأيقونات الثلاث،
    و«＋ إضافة» أيقونة وحدها؛ لا تمرير أفقي ولا تصغير للصفحة */
-@media (max-width:420px) and (pointer:coarse){
+@media (max-width:420px){
   .app-header{ flex-wrap:wrap; }
   .app-header .lhs{ flex:1 1 100%; }
   .app-header .rhs{ flex:1 1 100%; justify-content:flex-end; flex-wrap:wrap; row-gap:4px; }
