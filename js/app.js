@@ -58,7 +58,7 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navKeyOf, activeMore, hubHref, shortcutAction } from './nav-model.js';
+import { buildNav, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope } from './filters.js';
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
 import { resolveLevel, applyLevel, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote } from './level-model.js';   /* V1 */
@@ -81,7 +81,6 @@ import { setHubAccess, renderSectionTabs } from './components/hub-tabs.js';
 import { mark as perfMark, summary as perfSummary, progressText } from './perf.js';   /* v6.74 */
 import { renderLazy, nextToken } from './lazy-view.js';   /* v6.74 */
 import { mountPlanBell } from './components/plan-bell.js';
-import { prefs } from './prefs.js';
 import { resetAiProbe } from './workshop-ai-actions.js';
 
 let store = null;
@@ -156,7 +155,7 @@ class Router {
   }
   /* N5: يُستدعى عند الرسم وعند كل تغيّر في البيانات (أول عمل يُضاف يُخفي الدليل) */
   syncGuide(view = this.currentRoute?.view) {
-    try { syncEmptyGuide(this.appRoot, view, store.state, { canWrite: auth ? !!auth.canWrite : true, onNew: () => openQuickCreate(store, this) }); }
+    try { syncEmptyGuide(this.appRoot, (location.hash.slice(1).split('?')[0] === view ? location.hash.slice(1) : view), store.state, { canWrite: auth ? !!auth.canWrite : true, onNew: () => openQuickCreate(store, this) }); }
     catch (e) { console.warn('empty guide:', e); }
   }
   navigate(view, params = {}) {
@@ -227,12 +226,13 @@ class Router {
     const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map', 'relations'].includes(view);
     /* v6.65: «الإدارة» للكاتب والمالك والمقترح، وللمشاهد الذي يرى الهيكل (تبويبات للقراءة)؛
        حصر التبويبات (الحوكمة للمالك، وإصلاحات البيانات له) داخل renderAdmin */
-    const adminOk = view !== 'admin' || !auth || auth.canWrite || auth.canPropose || auth.canSee('tree') || auth.canSee('portfolios');
-    if (auth && ((VIEW_KEY[view] && !auth.canSee(VIEW_KEY[view]))
+    const ga = guardAuth();   /* V2: الوضع المحلي بحصر mw-local-access */
+    const adminOk = view !== 'admin' || !ga || ga.canWrite || ga.canPropose || ga.canSee('tree') || ga.canSee('portfolios');
+    if (ga && ((VIEW_KEY[view] && !ga.canSee(VIEW_KEY[view]))
         || !adminOk
-        || (itemView && !auth.canSee('tree') && !auth.canSee('portfolios')
+        || (itemView && !ga.canSee('tree') && !ga.canSee('portfolios')
             && !(['item', 'project'].includes(view) && store.isPmOf?.(params.id))))) {   /* v6.74: مدير العمل يفتح عمله */
-      const fallback = auth.firstAllowedView();
+      const fallback = ga.firstAllowedView();
       toastInfo('هذه الصفحة غير متاحة لحسابك');
       this.navigate(fallback);
       return;
@@ -244,7 +244,7 @@ class Router {
     this.appRoot.classList.add('fade-up');
 
     syncTasksBadge();
-    setHubAccess(auth ? (k) => auth.canSee(k) : null, auth ? { canSee: (k) => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews, isOwner: !!auth.isOwner } : null);   /* v6.40 */
+    { const na = navAccess(); setHubAccess(na ? (k) => na.canSee(k) : null, na); }   /* v6.40 */
     renderSectionTabs(document.getElementById('section-tabs'), store);   /* S-1: تبويبات القسم */
     setPaletteAccess(auth ? { canSee: (k) => auth.canSee(k), canWrite: auth.canWrite } : null);   /* v6.41 */
     rememberVisit(view, params);
@@ -352,8 +352,6 @@ class Router {
   }
 }
 
-/* v6.41: آخر تبويب في مساحة المحفظة (قد يُمنع التخزين في وضع التصفح الخاص) */
-function lastHub() { return prefs.get('wb_last_hub') || ''; }
 
 /* ─── Header (global app header outside the view) ───────────────── */
 /* v6.57: تلميحات «المزيد» تتبع وضع التسطيح؛ تُحدَّث نصوصها في مكانها
@@ -366,6 +364,29 @@ function refreshNavHints() {
     const el = root.querySelector(`.nav-more-item[data-nav="${i.key}"] .nmi-main > span`);
     if (el) el.textContent = i.hint;
   }
+}
+
+/* V2: صلاحيات التنقل والمستوى الحالي (للتبويبات الستة) */
+function navAccess() {
+  const a = guardAuth();
+  return a ? { canSee: k => a.canSee(k), canWrite: a.canWrite, canPropose: a.canPropose, restricted: !a.isOwner && !!a.allowedViews, isOwner: !!a.isOwner } : null;
+}
+/* الوضع المحلي بلا مصادقة: مرآة allowed_views من mw-local-access إن ذُكرت views (كما في reqs-actions).
+   تحصر فقط (لا مالك)، وتغذّي التنقل والأشرطة الفرعية وحارس الصفحات وتحويل الإقلاع معاً */
+function guardAuth() {
+  if (auth || BACKEND !== 'local') return auth;
+  let la = null;
+  try { la = JSON.parse(localStorage.getItem('mw-local-access') || 'null'); } catch { la = null; }
+  if (!la || !Array.isArray(la.views)) return null;
+  const views = la.views.map(String);
+  const canSee = (k) => views.includes(k);
+  return { canSee, allowedViews: views, isOwner: false, canWrite: la.role === 'owner' || la.role === 'editor', canPropose: false,
+    firstAllowedView: () => ['tree', 'portfolios', 'workbench'].find(canSee) || 'today' };
+}
+function currentLevel() {
+  if (!store?.full || !store.orgsEnabled) return null;
+  const { view, params } = hashRoute();
+  try { return resolveLevel(view, effectiveParams(params), store.full); } catch { return null; }
 }
 
 function renderShellHeader(rootHeader) {
@@ -414,7 +435,7 @@ function renderShellHeader(rootHeader) {
             return `<button class="tools-item" role="menuitem" id="${i.id}"${i.manage ? ' data-manage="admin" title="ابحث عن مجلس أو محفظة أو خط أو عمل وأدِره من ورقة إجراءاته"' : ''}>${inner}</button>`;
           }).join('')}`).join('');
 
-  const nav = buildNav(auth ? { canSee: k => auth.canSee(k), canWrite: auth.canWrite, canPropose: auth.canPropose, restricted: !auth.isOwner && !!auth.allowedViews, isOwner: !!auth.isOwner } : null, { flat: !!store?.flat });   /* v6.57 */
+  const nav = buildNav(navAccess());   /* v6.57، V2 */
 
   rootHeader.innerHTML = `
     <div class="lhs">
@@ -433,13 +454,7 @@ function renderShellHeader(rootHeader) {
       <span id="plan-bell-slot"></span>
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
-        ${nav.primary.map(i => `<a class="nav-link" data-nav="${i.key}" href="${i.key === 'hub' ? hubHref(lastHub(), auth) : (i.href || '#' + i.key)}">${icon(i.icon)} <span>${i.label}</span>${i.key === 'today' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
-        ${nav.more.length ? `<div class="nav-more">
-          <button class="nav-link nav-more-btn" id="btn-nav-more" aria-haspopup="true" aria-expanded="false" aria-controls="nav-more-pop">${icon('more')} <span id="nav-more-label">المزيد</span></button>
-          <div class="nav-more-pop" id="nav-more-pop" hidden>
-            ${nav.more.map(i => `<a class="nav-more-item" data-nav="${i.key}" href="${i.href || '#' + i.key}"><span class="nmi-ico" aria-hidden="true">${icon(i.icon)}</span><span class="nmi-main"><b>${i.label}</b><span>${i.hint}</span></span></a>`).join('')}
-          </div>
-        </div>` : ''}
+        ${nav.tabs.map(i => `<a class="nav-link" data-nav="${i.key}" href="${tabHref(i.key, null, navAccess())}">${icon(i.icon)} <span>${i.label}</span></a>`).join('')}
       </nav>
       ${canWrite ? '<button class="btn primary qc-btn" id="btn-new" type="button" aria-label="إضافة">＋ إضافة</button>' : ''}
       <div class="tools-menu">
@@ -448,6 +463,9 @@ function renderShellHeader(rootHeader) {
           ${toolsHtml}
         </div>
       </div>
+      <nav class="util-nav" aria-label="خارج المستوى">
+        ${nav.util.map(i => `<a class="util-link" data-nav="${i.key}" href="${i.href}" aria-label="${escape(i.label)}" title="${escape(i.label + ' — ' + i.hint)}">${icon(i.icon)}<span class="util-tx">${escape(i.label)}</span>${i.key === 'today' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
+      </nav>
     </div>
   `;
 
@@ -519,8 +537,10 @@ function renderShellHeader(rootHeader) {
     const route = location.hash.slice(1) || startRoute();
     const current = navKeyOf(route, nav.hub);
     const header = rootHeader;
-    /* v6.41: «المحفظة» تعود إلى آخر تبويب زاره الحساب فيها */
-    header.querySelectorAll('.nav-link[data-nav], .nav-more-item').forEach(a => {
+    /* V2: وجهة كل تبويب تتبع المستوى الحالي (f_o/f_b)، فتبديل التبويب يبقي المستوى */
+    const lvl = currentLevel();
+    header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.setAttribute('href', tabHref(a.dataset.nav, lvl, navAccess())); });
+    header.querySelectorAll('.nav-link[data-nav], .util-link[data-nav], .nav-more-item').forEach(a => {
       const active = a.dataset.nav === current;
       a.classList.toggle('active', active);
       if (active) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -789,6 +809,7 @@ function syncCouncilTitle() {
       onPick: (lv) => pickLevel(lv), onClearFilter: () => clearPageFilter(sc) });
   }
   document.title = `${APP.brand} · ${filter ? filter.text : levelName(full, level)}`;
+  window._markActiveNav?.();   /* V2: روابط التبويبات بالمستوى */
 }
 /* V1: اختيار مستوى من الشريط: يبقى في التبويب نفسه، وصفحات التفاصيل تعود إلى ما يناسب المستوى */
 function pickLevel(lv) {
@@ -799,6 +820,14 @@ function pickLevel(lv) {
   const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
   let toView = view || 'board', next = { ...keep, ...sc };
+  /* V2: على وجهة التبويب (مثل «نظرة» أفقياً ← بيت الكيان) ينتقل المحتوى إلى وجهة المستوى الجديد ويبقى التبويب */
+  const route = location.hash.slice(1);
+  const was = lastLevel || currentLevel();
+  if (!OUTSIDE_VIEWS.has(view) && isTabLanding(route, was, navAccess())) {
+    const [tv, tq = ''] = tabHref(navKeyOf(route), lv.orgId ? lv : null, navAccess()).slice(1).split('?');
+    const tp = Object.fromEntries([...new URLSearchParams(tq)].filter(([k]) => !/^f_/.test(k)));
+    if (tv !== view) { navLevel(tv, { ...tp, ...sc }); return; }
+  }
   if (OUTSIDE_VIEWS.has(view)) next = { ...params };   /* الصفحات الشخصية لا تتغيّر؛ المستوى يُحفظ فقط */
   else if (view === 'org') { if (lv.orgId) next = { o: lv.orgId, ...sc }; else { toView = 'lenses'; next = { ...sc }; } }
   else if (view === 'brands') next = lv.brandId ? { b: lv.brandId, ...sc } : { ...sc };
@@ -1194,12 +1223,13 @@ async function boot() {
   }
 
   /* v4.8: ابدأ من أول صفحة مسموحة إن كان الافتراضي محجوباً */
-  if (auth && !auth.isOwner && auth.allowedViews) {
+  const ga = guardAuth();   /* V2 */
+  if (ga && !ga.isOwner && ga.allowedViews) {
     const current = (location.hash.slice(1) || startRoute()).split('?')[0];
     const KEY = { tree:'tree', board:'portfolios', portfolios:'portfolios', portfolio:'portfolios',
                   project:'portfolios', workbench:'workbench', workshops:'workbench', workshop:'workbench' };
-    if (KEY[current] && !auth.canSee(KEY[current])) {
-      location.hash = auth.firstAllowedView();
+    if (KEY[current] && !ga.canSee(KEY[current])) {
+      location.hash = ga.firstAllowedView();
     }
   }
 

@@ -18,6 +18,7 @@ import { renderPlanView } from '../components/planner-view.js';
 import { HEALTH, norm } from '../plan-pick.js';
 import { icon } from '../icons.js';
 import { journeyHtml, wireJourney } from './brand-journey-ui.js';   /* U5 */
+import { brandsOfOrg } from '../level-model.js';   /* V2 */
 
 const TABLE_OF = { product: 'products', initiative: 'initiatives', project: 'projects' };
 let pickQuery = '';
@@ -28,13 +29,16 @@ export function renderBrands(root, store, router, params = {}) {
       <div class="tk-setup">لتفعيل البراندات طبّق ترحيل <code>supabase/migrations/v6_10_brands_tasks.sql</code> ثم أعد التحميل.</div>`;
     return;
   }
-  const brands = store.brands;
+  /* V2: داخل كيان (f_o) يعرض تبويب «البراندات» براندات الكيان (الأساس والمرتبطة)؛ الاختيار يرى الكل */
+  const lvOrg = String(params.f_o || '').split(',').filter(Boolean);
+  const inOrg = !params.pick && lvOrg.length === 1 && store.orgsEnabled ? new Set(brandsOfOrg(store.full, lvOrg[0]).map(x => x.id)) : null;
+  const brands = inOrg ? store.brands.filter(x => inOrg.has(String(x.id))) : store.brands;
   const H = store.hierarchy;
   const canWrite = store.canWrite;
   /* اختيار البراندات ينشئ براندات ويحدّث المنتجات مباشرة، فهو للمحرر لا للمقترِح */
   const canPick = canWrite && !store.isProposer;
   const picking = canPick && !!params.pick;
-  const b = brands.find(x => String(x.id) === String(params.b)) || brands[0] || null;
+  const b = brands.find(x => String(x.id) === String(params.b)) || brands.find(x => String(x.id) === String(params.f_b || '')) || brands[0] || null;
   const entities = (store.full.entities || []).slice().sort((x, y) => String(x.name_ar).localeCompare(String(y.name_ar), 'ar'));
   const entName = (id) => entities.find(e => String(e.id) === String(id))?.name_ar || '—';
   const go = (patch) => router.navigate('brands', { ...(params.b && b ? { b: b.id } : {}), ...(picking ? { pick: 1 } : {}), ...patch });

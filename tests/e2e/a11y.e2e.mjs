@@ -108,7 +108,7 @@ const PAGES = ['#today', '#lenses', '#lenses?lv=council', '#lenses?lv=org', '#or
   '#workbench', '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1',
   '#admin?tab=structure', '#admin?tab=works', '#admin?tab=archive', '#admin?tab=archive&sub=library', '#admin?tab=archive&sub=mi', '#workshops', '#workshop?id=ws_a11y', '#workshop?id=ws_a11y&view=summary', '#admin?tab=data', '#admin?tab=access&sub=ready', '#snapshots?f_pf=pf_main', '#snapshot?snap=snap_a11y', '#compare?cmp=snap_a11y..live'];
 /* الترتيب مقصود: #workbench بعد صفحة العمل كان يتسع ~29px (.wb-concept) */
-const OVERFLOW_PAGES = ['#lenses', '#lenses?lv=council', '#lenses?lv=org', '#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live', '#snapshot?snap=snap_a11y', '#today', '#roadmap?view=board&year=2027', '#roadmap?view=board&year=2027&z=year', '#admin?tab=data', '#admin?tab=archive&sub=library', '#admin?tab=access&sub=ready', '#workshops', '#relations', '#relations?rl_v=tree', '#seats', '#seats?council=council_manzuma', '#reqs', '#reqs?ql=kind', '#reqs?council=council_manzuma', '#reqs?tpl=1', '#resources', '#resources?rt=ent', '#brands?b=b_a11y', '#workshop?id=ws_a11y'];
+const OVERFLOW_PAGES = ['#lenses', '#roadmap?view=board', '#councils', '#brands', '#lenses?lv=council', '#lenses?lv=org', '#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live', '#snapshot?snap=snap_a11y', '#today', '#roadmap?view=board&year=2027', '#roadmap?view=board&year=2027&z=year', '#admin?tab=data', '#admin?tab=archive&sub=library', '#admin?tab=access&sub=ready', '#workshops', '#relations', '#relations?rl_v=tree', '#seats', '#seats?council=council_manzuma', '#reqs', '#reqs?ql=kind', '#reqs?council=council_manzuma', '#reqs?tpl=1', '#resources', '#resources?rt=ent', '#brands?b=b_a11y', '#workshop?id=ws_a11y'];
 
 const failures = [];
 let TAG = '';
@@ -174,6 +174,17 @@ try {
       check(!v.length, 'قائمة المستوى مفتوحة بلا مخالفات', `${v.length}: ` + v.slice(0, 20).join(' | '));
       await page.keyboard.press('Escape');
     }
+    /* V2: التبويبات الستة وأيقونات «اليوم/الورش/الإدارة» خارج المستوى: اسم لقارئ الشاشة، وتركيز بلوحة المفاتيح */
+    console.log(`${TAG} (a3) التبويبات الستة والأيقونات`);
+    await gotoHash(page, '#lenses?lv=org');
+    const nav = await page.evaluate(() => ({
+      tabs: [...document.querySelectorAll('.main-nav .nav-link')].map(a => a.textContent.trim()),
+      util: [...document.querySelectorAll('.util-nav .util-link')].map(a => ({ name: a.getAttribute('aria-label'), tab: a.tabIndex, cur: a.getAttribute('aria-current') })),
+      cur: document.querySelector('.main-nav .nav-link[aria-current="page"]')?.dataset.nav || '' }));
+    check(nav.tabs.length === 6 && nav.cur === 'overview', 'ستة تبويبات والنشط بـaria-current', JSON.stringify(nav));
+    check(nav.util.length >= 2 && nav.util.every(u => u.name && u.tab >= 0), 'الأيقونات بأسماء وقابلة للتركيز', JSON.stringify(nav.util));
+    await page.locator('.util-nav .util-link').first().focus();
+    check(await page.evaluate(() => document.activeElement?.classList.contains('util-link')), 'التركيز يصل إلى الأيقونة');
     if (vp.width < 500) {
       console.log(`${TAG} (b) لا تمرير أفقي`);
       for (const h of OVERFLOW_PAGES) {

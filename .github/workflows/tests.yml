@@ -58,6 +58,8 @@ jobs:
         run: node tests/e2e/scope.e2e.mjs
       - name: فحص شريط المستوى (منظومة قيمة ← الكيان ← البراند)
         run: node tests/e2e/levels.e2e.mjs
+      - name: فحص التبويبات الستة الثابتة (نظرة · المحافظ · المجالس · البراندات · الموارد · الخطة)
+        run: node tests/e2e/tabs.e2e.mjs
       - name: فحص دورة الحياة (الإدارة والحذف والتراجع)
         run: node tests/e2e/lifecycle.e2e.mjs
       - name: فحص الإدارة والترتيب (end to end)

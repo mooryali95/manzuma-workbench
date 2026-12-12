@@ -8,6 +8,8 @@ import { sectionTabs, hiddenAdvanced } from '../nav-model.js';
 import { prefs } from '../prefs.js';
 import { icon } from '../icons.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { resolveLevel } from '../level-model.js';
+import { effectiveParams } from '../scope.js';
 
 let access = null;
 /* يضبطها الموجّه بصلاحيات الحساب (null = كل شيء ظاهر). acc: {canSee, canWrite, canPropose, restricted, isOwner} */
@@ -26,7 +28,10 @@ export function sectionTabsHtml(store, route = location.hash.slice(1)) {
   else if (view === 'board' || (view === 'roadmap' && !rpf)) lastPf = '';
   const pfRow = lastPf ? (store?.full?.portfolios || store?.state?.portfolios || []).find(p => String(p.id) === String(lastPf)) : null;
   if (lastPf && !pfRow) lastPf = '';
-  const opts = { access, flat: !!store?.flat, pf: lastPf, pfName: pfRow?.name_ar || pfRow?.name || '', advanced: showAdvanced() };
+  /* V2: روابط الشريط الفرعي تحمل المستوى (f_o/f_b) */
+  let level = null;
+  try { if (store?.full && store.orgsEnabled) level = resolveLevel(view, effectiveParams(Object.fromEntries(new URLSearchParams(qs))), store.full); } catch { level = null; }
+  const opts = { access, flat: !!store?.flat, pf: lastPf, pfName: pfRow?.name_ar || pfRow?.name || '', advanced: showAdvanced(), level };
   const tabs = sectionTabs(route, opts);
   if (!tabs.length) return '';
   const more = hiddenAdvanced(route, { ...opts, advanced: false });
@@ -38,7 +43,7 @@ export function sectionTabsHtml(store, route = location.hash.slice(1)) {
     if (a.left < b.left) bar.scrollLeft -= b.left - a.left + 6;
     else if (a.right > b.right) bar.scrollLeft += a.right - b.right + 6;
   });
-  return `<nav class="hub-tabs sec-tabs" aria-label="صفحات القسم">
+  return `<nav class="hub-tabs sec-tabs" aria-label="صفحات التبويب">
     ${tabs.map(t => `<a class="hub-tab${t.active ? ' on' : ''}" data-tab="${attr(t.key)}" href="${attr(t.href)}"${t.active ? ' aria-current="page"' : ''} title="${attr(t.hint)}">
       <span class="hub-ic" aria-hidden="true">${icon(t.icon)}</span>
       <span class="hub-tx"><b>${esc(t.label)}</b><small>${esc(t.hint)}</small></span>
