@@ -494,6 +494,17 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   box-shadow:0 2px 8px var(--green-a30);
 }
 
+/* V2: «اليوم» و«الورش» و«الإدارة» أيقونات مدمجة في آخر الترويسة (خارج المستوى) */
+.util-nav{ display:inline-flex; gap:2px; align-items:center; }
+.util-link{
+  position:relative; display:inline-flex; align-items:center; justify-content:center;
+  width:38px; height:38px; border-radius:var(--r-sm); color:var(--ink-2); text-decoration:none; font-size:var(--fs-lg);
+}
+.util-link:hover{ background:var(--black-a05); color:var(--ink-1); }
+.util-link.active{ background:var(--brand-green); color:var(--paper); }
+.util-link .util-tx{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
+.util-link .nav-badge{ position:absolute; top:0; inset-inline-end:0; }
+
 /* v6.23: «المزيد» في التنقل الرئيسي: أدوات العمل خارج الصفوف الأولى */
 .nav-more{ position:relative; display:inline-flex; }
 .nav-more-btn{ border:none; background:none; cursor:pointer; font-family:inherit; }
@@ -541,7 +552,7 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 
 /* أهداف لمس 44px على الأجهزة اللمسية */
 @media (pointer:coarse){
-  .btn, .btn.sm, .nav-link, .tools-item, .btn-icon, .pool-toggle, .tn-toggle{
+  .btn, .btn.sm, .nav-link, .util-link, .tools-item, .btn-icon, .pool-toggle, .tn-toggle{
     min-height:44px; min-width:44px;
   }
   .btn-add{ min-height:38px; }
@@ -590,7 +601,20 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   .nav-link.active{ background:var(--brand-green); }
   body{ padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
   body.mt-open .main-nav{ display:none; }
+  /* V2: ستة تبويبات في الشريط السفلي، والأيقونات الثلاث في الترويسة بلا نص */
+  .util-nav{ gap:0; flex:none; }
+  .util-link{ width:30px; height:34px; }
   .tools-pop{ inset-inline-start:auto; inset-inline-end:0; max-width:calc(100vw - 32px); }
+}
+
+/* V2: هاتف ضيق (أي مؤشر؛ أهداف 44px للمسي): الترويسة سطران — الشعار والمستوى ثم الأدوات والأيقونات الثلاث،
+   و«＋ إضافة» أيقونة وحدها؛ لا تمرير أفقي ولا تصغير للصفحة */
+@media (max-width:420px){
+  .app-header{ flex-wrap:wrap; }
+  .app-header .lhs{ flex:1 1 100%; }
+  .app-header .rhs{ flex:1 1 100%; justify-content:flex-end; flex-wrap:wrap; row-gap:4px; }
+  .qc-btn{ font-size:0; padding-inline:10px; }
+  .qc-btn::before{ content:'＋'; font-size:var(--fs-lg); }
 }
 
 /* CTA الحالة الفارغة في الشجرة */

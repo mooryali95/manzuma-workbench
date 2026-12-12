@@ -1,7 +1,7 @@
 /* اختبارات التنقل المبسط ودليل العضو (v6.23) — تشغيل: node --test tests/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildNav, navKeyOf, activeMore, PRIMARY, hubTabs, sectionTabs, hiddenAdvanced, SECTION_TABS, growthPortfolio, shortcutTarget, hubHref, councilTarget } from '../js/nav-model.js';
+import { buildNav, navKeyOf, activeMore, PRIMARY, TABS, UTIL, tabHref, isTabLanding, routeTab, withLevel, hubTabs, sectionTabs, hiddenAdvanced, SECTION_TABS, growthPortfolio, shortcutTarget, hubHref, councilTarget } from '../js/nav-model.js';
 import { guideFor } from '../js/guide-model.js';
 
 const keys = (arr) => arr.map(i => i.key);
@@ -9,64 +9,102 @@ const acc = (o = {}) => ({ canSee: () => true, canWrite: false, canPropose: fals
 
 const tabKeys = (r, o) => sectionTabs(r, o).map(t => t.key + (t.active ? '*' : ''));
 
-test('S-1: القائمة ستة أقسام بالترتيب: اليوم · الخريطة · المحافظ · المجالس · الورش · الإدارة', () => {
-  assert.deepEqual(keys(buildNav(null).primary), ['today', 'map', 'hub', 'councils', 'workbench', 'admin']);
-  assert.deepEqual(keys(buildNav(acc({ canWrite: true })).primary), ['today', 'map', 'hub', 'councils', 'workbench', 'admin']);
-  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).primary), ['today', 'map', 'hub', 'councils', 'admin'], 'الورش للكاتب');
-  assert.deepEqual(keys(buildNav(acc()).primary), ['today', 'map', 'hub', 'councils', 'admin']);
+test('V2: ستة تبويبات ثابتة بالترتيب، و«اليوم/الورش/الإدارة» أيقونات خارج المستوى', () => {
+  const T = ['overview', 'hub', 'councils', 'brands', 'resources', 'plan'];
+  assert.deepEqual(keys(TABS), T);
+  assert.deepEqual(TABS.map(t => t.label), ['نظرة', 'المحافظ', 'المجالس', 'البراندات', 'الموارد', 'الخطة']);
+  assert.deepEqual(keys(buildNav(null).tabs), T);
+  assert.deepEqual(keys(buildNav(null).util), ['today', 'workbench', 'admin']);
+  assert.deepEqual(keys(buildNav(null).primary), [...T, 'today', 'workbench', 'admin']);
+  assert.deepEqual(keys(buildNav(acc({ canPropose: true })).util), ['today', 'admin'], 'الورش للكاتب');
+  assert.deepEqual(keys(buildNav(acc()).tabs), T);
   const blind = acc({ restricted: true, canSee: k => k === 'workbench' });
-  assert.deepEqual(keys(buildNav(blind).primary), ['today', 'hub', 'councils'], 'لا هيكل ولا محافظ: القسم يفتح البراندات؛ والورش للكاتب وحده');
-  assert.deepEqual(keys(buildNav({ ...blind, canWrite: true }).primary), ['today', 'hub', 'councils', 'workbench']);
+  assert.deepEqual(keys(buildNav(blind).tabs), ['councils', 'brands', 'resources'], 'بلا هيكل ولا محافظ: تُخفى التبويبات التي حُجبت كل صفحاتها');
+  assert.deepEqual(keys(buildNav(blind).util), ['today']);
+  assert.deepEqual(keys(buildNav({ ...blind, canWrite: true }).util), ['today', 'workbench']);
+  assert.equal(buildNav(blind).hub, false);
   assert.deepEqual(buildNav(acc({ canWrite: true })).more, [], 'لا «مزيد»');
-  assert.equal(buildNav(null).primary.find(i => i.key === 'hub').label, 'المحافظ');
-  assert.equal(buildNav(null).primary.find(i => i.key === 'workbench').href, '#workshops');
-  assert.equal(buildNav(null).primary.find(i => i.key === 'admin').href, '#admin?tab=structure');
+  assert.equal(buildNav(null).util.find(i => i.key === 'workbench').href, '#workshops');
+  assert.equal(buildNav(null).util.find(i => i.key === 'admin').href, '#admin?tab=structure');
   for (const i of buildNav(null).primary) for (const k of ['gate', 'anyGate', 'writers', 'tool']) assert.ok(!(k in i), k);
-  assert.equal(hubHref(''), '#board', 'زر المحافظ يبدأ بكل المحافظ');
-  assert.equal(hubHref('roadmap?h=late'), '#board');
-  assert.equal(hubHref('', { canSee: k => k === 'tree' }), '#structure', 'من يرى الهيكل وحده يبدأ به');
+  assert.equal(hubHref(''), '#board');
+  assert.ok(UTIL.every(u => u.hint && u.label));
 });
 
-test('S-1: كل صفحة تنتمي إلى قسم، والروابط القديمة تُبرز قسمها', () => {
-  const sec = { today: 'today', tasks: 'today', mine: 'today', map: 'map', structure: 'map', 'tree?mode=big': 'map',
-    board: 'hub', 'portfolio?pf=x': 'hub', 'roadmap?h=late': 'hub', 'item?id=3': 'hub', 'project?id=3': 'hub', brands: 'hub', risks: 'hub', matrix: 'hub',
-    snapshots: 'hub', 'snapshot?snap=a': 'hub', 'compare?cmp=a..b': 'hub', 'lenses?lv=council': 'map', councils: 'councils', 'org?c=x': 'councils', orbit: 'councils', 'meeting?c=x': 'councils', 'seats?council=c': 'councils', 'reqs?council=c': 'councils', reqs: 'councils', 'resources?rt=ent': 'councils',
+test('V2: وجهة التبويب تتبع المستوى وتحمله (f_o/f_b)', () => {
+  const top = null, org = { orgId: 'o1', brandId: null }, br = { orgId: 'o1', brandId: 'b1' };
+  assert.equal(tabHref('overview', top), '#lenses?lv=org');
+  assert.equal(tabHref('overview', org), '#org?o=o1&f_o=o1');
+  assert.equal(tabHref('overview', br), '#org?o=o1&f_o=o1&f_b=b1');
+  assert.equal(tabHref('hub', top), '#lenses?lv=pf');
+  assert.equal(tabHref('hub', org), '#structure?f_o=o1');
+  assert.equal(tabHref('councils', top), '#lenses?lv=council');
+  assert.equal(tabHref('councils', org), '#councils?f_o=o1');
+  assert.equal(tabHref('brands', br), '#brands?f_o=o1&f_b=b1');
+  assert.equal(tabHref('resources', org), '#resources?f_o=o1');
+  assert.equal(tabHref('plan', top), '#roadmap?view=board');
+  assert.equal(tabHref('plan', org), '#roadmap?view=board&f_o=o1');
+  assert.equal(tabHref('today', org), '#today', 'الأيقونات خارج المستوى');
+  /* من لا يرى المحافظ: بيت الكيان محجوب فيبقى المنظور الأفقي بمستواه */
+  const treeOnly = acc({ restricted: true, canSee: k => k === 'tree' });
+  assert.equal(tabHref('overview', org, treeOnly), '#lenses?lv=org&f_o=o1');
+  assert.equal(withLevel('#x?f_o=o2', org), '#x?f_o=o2');
+  assert.ok(isTabLanding('lenses?lv=org', top));
+  assert.ok(isTabLanding('org?o=o1&f_o=o1', org));
+  assert.ok(isTabLanding('structure?f_o=o1', org));
+  assert.ok(!isTabLanding('map?f_o=o1', org));
+  assert.ok(!isTabLanding('today', org));
+});
+
+test('V2: كل مسار يُبرز تبويبه، والمسارات القديمة كذلك', () => {
+  const sec = { today: 'today', tasks: 'today', mine: 'today',
+    'lenses?lv=org': 'overview', 'org?o=x': 'overview', 'org?c=x': 'overview',
+    lenses: 'hub', 'lenses?lv=pf': 'hub', board: 'hub', 'portfolio?pf=x': 'hub', map: 'hub', relations: 'hub', structure: 'hub', 'tree?mode=big': 'hub', risks: 'hub', 'item?id=3': 'hub', 'project?id=3': 'hub', 'concept?id=c': 'hub',
+    councils: 'councils', 'lenses?lv=council': 'councils', orbit: 'councils', 'meeting?c=x': 'councils', 'seats?council=c': 'councils', 'reqs?council=c': 'councils',
+    brands: 'brands', 'brands?b=x': 'brands', matrix: 'brands', 'resources?rt=ent': 'resources',
+    roadmap: 'plan', 'roadmap?view=board': 'plan', 'roadmap?pf=p': 'plan', snapshots: 'plan', 'snapshot?snap=a': 'plan', 'compare?cmp=a..b': 'plan',
     workshops: 'workbench', 'workshop?id=w': 'workbench', workbench: 'workbench', 'admin?tab=tags': 'admin', portfolios: 'admin', 'archive?tab=trash': 'admin', 'data-health': 'admin' };
   for (const [r, k] of Object.entries(sec)) assert.equal(navKeyOf(r), k, r);
   assert.equal(navKeyOf('unknown'), '');
-  assert.equal(navKeyOf('brands', false), '', 'من لا يرى المحافظ لا يُبرز زرها');
+  assert.equal(navKeyOf('board', false), '', 'من لا يرى المحافظ لا يُبرز تبويبها');
+  assert.deepEqual(routeTab('roadmap?view=board'), { tab: 'plan', sub: 'planboard' });
   assert.equal(activeMore(), null);
 });
 
-test('S-1: تبويبات كل قسم والنشط منها', () => {
+test('V2: الشريط الفرعي لكل تبويب والنشط منه', () => {
   assert.deepEqual(tabKeys('today'), ['today*', 'tasks', 'mine']);
   assert.deepEqual(tabKeys('mine'), ['today', 'tasks', 'mine*']);
-  assert.deepEqual(tabKeys('map'), ['map*', 'lenses', 'relations', 'structure'], 'الشجرة الكبرى متقدمة');
-  assert.deepEqual(tabKeys('relations?rl_v=tree'), ['map', 'lenses', 'relations*', 'structure']);
-  assert.deepEqual(tabKeys('lenses?lv=org'), ['map', 'lenses*', 'relations', 'structure'], 'مركز المنظورات في قسم الخريطة');
-  assert.deepEqual(tabKeys('map', { advanced: true }), ['map*', 'lenses', 'relations', 'structure', 'tree']);
-  assert.deepEqual(tabKeys('tree?mode=big'), ['map', 'lenses', 'relations', 'structure', 'tree*'], 'المتقدم يظهر إن كنت فيه');
-  assert.deepEqual(tabKeys('board'), ['board*', 'roadmap', 'brands', 'risks']);
-  assert.deepEqual(tabKeys('portfolio?pf=p1'), ['board', 'portfolio*', 'roadmap', 'brands', 'risks']);
-  assert.deepEqual(tabKeys('matrix'), ['board', 'roadmap', 'brands', 'risks', 'matrix*']);
-  assert.deepEqual(tabKeys('snapshot?snap=a', { advanced: true }), ['board', 'roadmap', 'brands', 'risks', 'matrix', 'snapshots*']);
-  assert.deepEqual(tabKeys('meeting?c=x'), ['councils', 'seats', 'reqs', 'resources', 'orbit*']);
-  assert.deepEqual(tabKeys('seats?council=c1'), ['councils', 'seats*', 'reqs', 'resources', 'orbit']);
-  assert.deepEqual(tabKeys('resources?rid=x'), ['councils', 'seats', 'reqs', 'resources*', 'orbit']);
-  assert.deepEqual(tabKeys('reqs?council=c1'), ['councils', 'seats', 'reqs*', 'resources', 'orbit']);
+  assert.deepEqual(tabKeys('map'), ['board', 'pflens', 'map*', 'relations', 'structure', 'risks'], 'الشجرة الكبرى متقدمة');
+  assert.deepEqual(tabKeys('lenses?lv=pf'), ['board', 'pflens*', 'map', 'relations', 'structure', 'risks']);
+  assert.deepEqual(tabKeys('map', { advanced: true }), ['board', 'pflens', 'map*', 'relations', 'structure', 'risks', 'tree']);
+  assert.deepEqual(tabKeys('tree?mode=big'), ['board', 'pflens', 'map', 'relations', 'structure', 'risks', 'tree*'], 'المتقدم يظهر إن كنت فيه');
+  assert.deepEqual(tabKeys('portfolio?pf=p1'), ['board', 'portfolio*', 'pflens', 'map', 'relations', 'structure', 'risks']);
+  assert.deepEqual(tabKeys('meeting?c=x'), ['councils', 'clens', 'seats', 'reqs', 'orbit*']);
+  assert.deepEqual(tabKeys('lenses?lv=council'), ['councils', 'clens*', 'seats', 'reqs', 'orbit']);
+  assert.deepEqual(tabKeys('reqs?council=c1'), ['councils', 'clens', 'seats', 'reqs*', 'orbit']);
+  assert.deepEqual(tabKeys('roadmap?view=board'), ['planboard*', 'roadmap']);
+  assert.deepEqual(tabKeys('snapshot?snap=a'), ['planboard', 'roadmap', 'snapshots*']);
+  assert.deepEqual(tabKeys('matrix'), ['brands', 'matrix*']);
+  assert.deepEqual(tabKeys('brands'), ['brands*'], 'المصفوفة متقدمة: يبقى الشريط بزر «المتقدم»');
+  assert.equal(hiddenAdvanced('brands'), 1);
   assert.deepEqual(tabKeys('workshop?id=w'), ['workshops*', 'workbench']);
-  assert.equal(hiddenAdvanced('board'), 2);
+  assert.equal(hiddenAdvanced('board'), 1);
+  assert.equal(hiddenAdvanced('roadmap'), 1);
   assert.equal(hiddenAdvanced('today'), 0);
-  for (const r of ['item?id=3', 'project?id=3', 'concept?id=c', 'admin?tab=structure', 'unknown']) assert.deepEqual(sectionTabs(r), [], 'بلا شريط: ' + r);
+  for (const r of ['item?id=3', 'project?id=3', 'concept?id=c', 'admin?tab=structure', 'resources', 'org?o=o1', 'unknown']) assert.deepEqual(sectionTabs(r), [], 'بلا شريط: ' + r);
+  /* داخل المستوى تحمل الروابط f_o، والأيقونات لا */
+  const lv = { orgId: 'o1', brandId: null };
+  assert.equal(sectionTabs('seats', { level: lv }).find(t => t.key === 'reqs').href, '#reqs?f_o=o1');
+  assert.equal(sectionTabs('tasks', { level: lv }).find(t => t.key === 'mine').href, '#mine');
 });
 
-test('S-1: التبويبات تتبع الصلاحية', () => {
+test('V2: الشريط الفرعي يتبع الصلاحية', () => {
   const viewer = acc();
-  assert.deepEqual(tabKeys('workshops', { access: viewer }), [], 'التشكيلات أداة للكاتب؛ تبويب واحد = بلا شريط');
-  assert.deepEqual(tabKeys('map', { access: viewer, advanced: true }), ['map*', 'lenses', 'relations', 'structure'], 'الشجرة الكبرى أداة عمل');
+  assert.deepEqual(tabKeys('workshops', { access: viewer }), [], 'التشكيلات أداة للكاتب');
+  assert.deepEqual(tabKeys('map', { access: viewer, advanced: true }), ['board', 'pflens', 'map*', 'relations', 'structure', 'risks'], 'الشجرة الكبرى أداة عمل');
   const treeOnly = acc({ restricted: true, canSee: k => k === 'tree' });
-  assert.deepEqual(tabKeys('map', { access: treeOnly, advanced: true }), ['map*', 'lenses', 'relations', 'structure', 'tree']);
-  assert.deepEqual(tabKeys('brands', { access: treeOnly, advanced: true }), ['roadmap', 'brands*', 'matrix'], 'لا محافظ ولا مخاطر ولا لقطات');
+  assert.deepEqual(tabKeys('map', { access: treeOnly, advanced: true }), ['pflens', 'map*', 'relations', 'structure', 'tree'], 'لا محافظ ولا مخاطر');
+  assert.deepEqual(tabKeys('roadmap', { access: treeOnly, advanced: true }), ['planboard', 'roadmap*'], 'لا لقطات');
   const all = Object.values(SECTION_TABS).flat();
   assert.equal(new Set(all.map(t => t.key)).size, all.length, 'لا تبويب مكرر');
 });
@@ -165,10 +203,9 @@ test('v6.60: g p و/ للمبدّل، وCtrl/⌘ 1..9 للمثبّتات، وا�
   for (const s of SC60) assert.ok(s.label && /[؀-ۿ]/.test(s.label), 'تسمية عربية: ' + s.keys);
 });
 
-test('S-1: بلا المحافظ يبقى قسم المحافظ إن سُمحت البراندات، ويفتحها', () => {
-  const acc = { canSee: k => !['tree', 'portfolios'].includes(k), canWrite: false, canPropose: false, restricted: true };
-  const n = buildNav(acc);
-  const h = n.primary.find(i => i.key === 'hub');
-  assert.ok(h && h.href === '#brands', JSON.stringify(n.primary.map(i => i.key + ':' + i.href)));
-  assert.equal(navKeyOf('brands', n.hub), 'hub');
+test('V2: بلا المحافظ والهيكل يُخفى تبويب المحافظ والخطة ونظرة، وتبقى البراندات', () => {
+  const a = { canSee: k => !['tree', 'portfolios'].includes(k), canWrite: false, canPropose: false, restricted: true };
+  const n = buildNav(a);
+  assert.deepEqual(n.tabs.map(i => i.key), ['councils', 'brands', 'resources']);
+  assert.equal(tabHref('councils', null, a), '#councils', 'المنظور بالنوع محجوب: أول صفحة مسموحة');
 });

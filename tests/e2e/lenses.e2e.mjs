@@ -61,7 +61,7 @@ async function la(page) {
   console.log(`${TAG} (a) منظور المحافظ والمجموع`);
   await gotoHash(page, '#lenses');
   check(await page.locator('[data-lv="pf"][aria-checked="true"]').count() === 1, 'المحافظ افتراضياً');
-  check(await page.locator('nav a[href="#lenses"], [href="#lenses"]').count() >= 1, 'تبويب «المنظورات» في القسم');
+  check(await page.locator('#section-tabs a[href^="#lenses?lv=pf"]').count() >= 1 && await page.locator('.main-nav .nav-link.active[data-nav="hub"]').count() === 1, 'V2: المنظور الأفقي تبويب فرعي «عبر الكيانات» في «المحافظ»');
   const rows = await page.locator('table[data-matrix="pf"] tbody th[scope="row"]').allInnerTexts();
   check(rows.join('|') === 'منظومة|رواد', 'صف لكل كيان', rows.join('|'));
   const cols = await page.locator('table[data-matrix="pf"] thead th').allInnerTexts();

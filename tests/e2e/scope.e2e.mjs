@@ -121,7 +121,7 @@ async function navVia(page, href, label) {
     /* تبويبات المساحة (اللوحة، الخطة الشاملة) تظهر داخل المساحة: ادخلها من رابط «المحفظة» في التنقل ثم انقر التبويب */
     /* S-1: صفحات القسم في شريط تبويباته؛ جرّب كل قسم في التنقل حتى يظهر الرابط */
     let again = null;
-    const SEC = { '#matrix': 'hub', '#roadmap': 'hub', '#orbit': 'councils', '#tree': 'map' };
+    const SEC = { '#matrix': 'brands', '#roadmap': 'plan', '#orbit': 'councils', '#tree': 'hub' };   /* V2: التبويبات الستة */
     const want = SEC[href.split('?')[0]];
     const secs = want ? [want] : await page.$$eval('a.nav-link[data-nav]', xs => xs.map(x => x.dataset.nav));
     for (const k of secs) {

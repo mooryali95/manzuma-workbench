@@ -13,6 +13,9 @@ export const GUIDES = {
   tasks:     { need: 'works', text: '«مهامي» قائمة المهام المسندة إليك من كل الأعمال.', first: 'أضف عملاً بمراحل ومهام لتظهر مهامك هنا.', act: 'new', label: NEW },
   hub:       { need: 'works', text: '«المحفظة» تعرض المحافظ وأعمالها وتقدّمها في مكان واحد.', first: 'أضف أول مفهوم أو عمل تحت محفظة.', act: 'new', label: NEW },
   orbit:     { need: 'works', text: '«المدار» يرتّب الأعمال بمراحل نضجها من الفكرة إلى التشغيل.', first: 'أضف عملاً ليأخذ مكانه في المدار.', act: 'new', label: NEW },
+  overview:  { need: 'works', text: '«نظرة» تعرض الكيانات وما يحتاج انتباهاً، أو بيت الكيان داخل مستواه.', first: 'أضف أول عمل في محفظة أحد المجالس.', act: 'new', label: NEW },
+  resources: { need: 'works', text: '«الموارد» الأفراد والجهات وأين يعمل كل منهم.', first: 'أضف عملاً ثم أسند إليه موارده.', act: 'new', label: NEW },
+  plan:      { need: 'works', text: '«الخطة» لوحة المجلس وجانت الأعمال بمراحلها ومعالمها.', first: 'أضف عملاً بمراحل وتواريخ ليظهر في الخطة.', act: 'new', label: NEW },
   councils:  { need: 'works', text: '«المجالس» تلخّص لكل مجلس محافظه وأعماله ومؤشراته.', first: 'أضف أول عمل في محفظة أحد المجالس.', act: 'new', label: NEW },
   structure: { need: 'works', text: '«الهيكل» يعرض المحافظ وما تحتها من مفاهيم وأعمال.', first: 'ابدأ بإضافة أول مفهوم تحت محفظة.', act: 'new', label: NEW },
   map:       { need: 'works', text: '«الخريطة» تبيّن أين يقع كل عنصر وما يتفرع منه.', first: 'أضف عناصر لتظهر على الخريطة.', act: 'new', label: NEW },
@@ -26,7 +29,7 @@ export const GUIDES = {
   workbench: { need: 'formations', text: '«الورشة» تبيّن من يصنع ماذا عبر التشكيلات، بالسحب.', first: 'أنشئ أول تشكيل من «الإدارة».', act: 'href', href: '#admin?tab=workbench', label: 'افتح تشكيلات الإدارة', writer: true }
 };
 /* كل مفاتيح nav-model لها دليل (يحرسه اختبار) */
-export const NAV_KEYS = [...PRIMARY, HUB, ...MORE].map(i => i.key);
+export const NAV_KEYS = [...new Set([...PRIMARY, HUB, ...MORE].map(i => i.key))];
 /* صفحات الأقسام التي لها دليل خاص */
 export const PAGE_GUIDE_KEYS = Object.values(SECTION_TABS).flat().map(t => t.key).filter(k => GUIDES[k]);
 
@@ -44,7 +47,7 @@ export function emptyGuideFor(route, state, { canWrite = true } = {}) {
   const key = (view !== 'hub' && GUIDES[view]) ? view : navKeyOf(route, true);
   if (!key || !GUIDES[key]) return null;
   /* صفحات العنصر والمحفظة داخل المساحة لها رسائلها الخاصة */
-  if (key === 'hub' && !['board', 'roadmap'].includes(view)) return null;
+  if (key === 'hub' && view !== 'board') return null;
   const g = GUIDES[key];
   if (hasData(g.need, state)) return null;
   /* writer: وجهة كتابية (إنشاء تشكيل في «الإدارة») تُخفى عن القارئ كزر الإنشاء */
