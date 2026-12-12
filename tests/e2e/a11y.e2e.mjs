@@ -30,6 +30,7 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 /* ─── البيانات: مجلسان، خط فيه ثلاثة تشكيلات، تشكيل بثلاثة أعضاء، وعملان للتحديد ─── */
 const FIXTURE = {
+  orgs: [{ id: 'org_a11y', name_ar: 'كيان الفحص', kind: 'company', sort_order: 1, is_active: true }],   /* V1: قائمة شريط المستوى */
   workshops: [{ id: 'ws_a11y', title: 'ورشة الإتاحة', held_on: '2026-12-09', org_id: null, status: 'draft', source: 'manual', summary: 'ملخص', body: 'نص',
     files: [], cards: [{ id: 'wc1', col: 'ideas', title: 'إطار', note: '', quote: 'اقتباس', state: 'proposed', result: null, sort: 0 },
       { id: 'wc2', col: 'tasks', title: 'مهمة', note: '', quote: '', owner: 'سارة', due: '2026-12-20', state: 'approved', result: { table: 'tasks', id: 't' }, sort: 0 },
@@ -160,6 +161,18 @@ try {
       await gotoHash(page, h);
       const v = await axe(page);
       check(!v.length, `${h} بلا مخالفات`, `${v.length}: ` + v.slice(0, 30).join(' | '));
+    }
+    /* V1: شريط المستوى وقائمته المفتوحة (الكيانات) */
+    console.log(`${TAG} (a2) شريط المستوى`);
+    await gotoHash(page, '#board');
+    const drop = page.locator('#level-bar .lv-li.is-last .lv-drop, #level-bar [data-lv-more]:not([hidden])').first();
+    check(await page.locator('#level-bar .lv-crumb').count() >= 1, 'شريط المستوى ظاهر');
+    if (await drop.count() === 1) {   /* القائمة حين توجد كيانات في البيانات */
+      await drop.click();
+      await page.waitForSelector('.lv-menu', { timeout: 3000 }).catch(() => {});
+      const v = await axe(page);
+      check(!v.length, 'قائمة المستوى مفتوحة بلا مخالفات', `${v.length}: ` + v.slice(0, 20).join(' | '));
+      await page.keyboard.press('Escape');
     }
     if (vp.width < 500) {
       console.log(`${TAG} (b) لا تمرير أفقي`);

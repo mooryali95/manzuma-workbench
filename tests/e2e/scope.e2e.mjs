@@ -92,10 +92,13 @@ async function waitText(page, txt, timeout = 6000) {
   return page.waitForFunction(t => (document.getElementById('app-root')?.innerText || '').includes(t), txt, { timeout }).then(() => true, () => false);
 }
 async function hashOf(page) { return page.evaluate(() => decodeURIComponent(location.hash)); }
-async function chipText(page) { return (await page.locator('#app-title').innerText().catch(() => '')).replace(/\s+/g, ' ').trim(); }
+/* V1: شريط المستوى حلّ محل الشارة؛ فلتر الصفحة (المجلس) رقاقة داخله */
+async function chipText(page) { return (await page.locator('#level-bar').innerText().catch(() => '')).replace(/\s+/g, ' ').trim(); }
 
+/* V1: المبدّل القديم صار «انتقالاً سريعاً» بالاختصار g p (لا زر في الرأس) */
 async function openSwitcher(page) {
-  await page.locator('#app-title').click();
+  await page.locator('body').click({ position: { x: 2, y: 2 } }).catch(() => {});
+  await page.keyboard.press('g'); await page.keyboard.press('p');
   await page.waitForSelector('.ss-root.is-open .ss-list .ss-row', { timeout: 5000 });
 }
 async function closeSwitcher(page) {
@@ -261,7 +264,7 @@ async function s4(page) {
   await page.waitForSelector('.bd-page', { timeout: 6000 });
   await page.waitForTimeout(400);
   check(!/f_c=/.test(await hashOf(page)), 'الرابط بلا f_c', await hashOf(page));
-  check(/كل المحافظ/.test(await chipText(page)), 'الشارة «كل المحافظ»', await chipText(page));
+  check(/منظومة قيمة/.test(await chipText(page)) && !/فلتر الصفحة/.test(await chipText(page)), 'الشارة «كل المحافظ»', await chipText(page));
   const rows = await boardRows(page);
   check(rows.some(r => /بصيرة/.test(r.name + r.council)), 'بصيرة ظاهرة من جديد في اللوحة', rows.map(r => r.name).join(' | '));
   check(rows.reduce((a, r) => a + (num(r.n) || 0), 0) === EXP.total, `مجموع الأعمال عاد ${EXP.total}`);
@@ -270,7 +273,7 @@ async function s4(page) {
   await waitText(page, 'الشجرة الكبرى');
   const t = await rootText(page);
   check(/بصيرة/.test(t), 'الشجرة الكبرى: بصيرة ظاهرة بعد العودة للكل', `الرابط ${await hashOf(page)} · ${short(t)}`);
-  check(/كل المحافظ/.test(await chipText(page)), 'الشجرة الكبرى: الشارة «كل المحافظ»', await chipText(page));
+  check(/منظومة قيمة/.test(await chipText(page)) && !/فلتر الصفحة/.test(await chipText(page)), 'الشجرة الكبرى: الشارة «كل المحافظ»', await chipText(page));
 }
 
 async function s5(page) {
@@ -458,7 +461,7 @@ async function s9(page) {
   check(await page.locator('[data-scope-x]').isVisible(), 'زر ✕ ظاهر حين يُحصر النطاق');
   await page.locator('[data-scope-x]').click();
   await page.waitForTimeout(700);
-  check(/كل المحافظ/.test(await chipText(page)), '✕ يصعد إلى «الكل»', await chipText(page));
+  check(/منظومة قيمة/.test(await chipText(page)) && !/فلتر الصفحة/.test(await chipText(page)), '✕ يصعد إلى «الكل»', await chipText(page));
   check(!(await page.locator('[data-scope-x]').isVisible()), '✕ يختفي في «الكل»');
   await gotoHash(page, '#board?f_c=council_rowad');
   await page.goto(`${base}/index.html#today`);
@@ -466,7 +469,7 @@ async function s9(page) {
   await page.waitForTimeout(500);
   check(/رواد/.test(await chipText(page)), 'النطاق يُستعاد بعد إعادة فتح المنصة', await chipText(page));
   await gotoHash(page, '#board?f_c=');
-  check(/كل المحافظ/.test(await chipText(page)), 'حقل فارغ صريح يعيد «الكل»');
+  check(/منظومة قيمة/.test(await chipText(page)) && !/فلتر الصفحة/.test(await chipText(page)), 'حقل فارغ صريح يعيد «الكل»');
 }
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});

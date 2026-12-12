@@ -1,0 +1,241 @@
+/**
+ * level-model.js (V1 «شريط المستوى»)
+ * المستوى هو النطاق الوحيد: منظومة قيمة (القابضة = الكل) ← الكيان ← البراند.
+ * يُحمل في الرابط بمعاملين موجودين أصلاً: f_o (الكيان) وf_b (البراند)؛ بلا f_o = «منظومة قيمة».
+ * المجلس (f_c، council=، c=) والمحفظة (f_pf، pf=) فلاتر داخل الصفحة لا مستويات، لكنها تكشف كيان الصفحة.
+ * قاعدة التبديل التلقائي: الشريط والصفحة لا يختلفان؛ فتح صفحة كيان أو مجلس أو براند أو عمل من كيان آخر
+ * يضبط المستوى عليه (resolveLevel)، ويُنبَّه «انتقلت إلى …» حين يتغيّر (switchToast).
+ * دوال نقية بلا DOM (مختبرة في tests/level-model.test.mjs). تقرأ full وحده.
+ */
+import { itemCouncil } from './links-model.js';
+import { lifeOf } from './lifecycle-model.js';
+
+export const TOP_NAME = 'منظومة قيمة';
+export const LEVEL_PARAMS = { org: 'f_o', brand: 'f_b' };
+/* صفحات شخصية أو إدارية خارج المستوى: لا تتأثر به ولا تغيّره */
+export const OUTSIDE_VIEWS = new Set(['today', 'mine', 'tasks', 'workshops', 'workshop', 'workbench', 'admin']);
+export const OUTSIDE_NOTE = { admin: 'الإدارة خارج المستوى', workshops: 'الورش خارج المستوى', workshop: 'الورش خارج المستوى', workbench: 'الورش خارج المستوى' };
+export const outsideNote = (view) => OUTSIDE_NOTE[view] || (OUTSIDE_VIEWS.has(view) ? 'صفحة شخصية خارج المستوى' : '');
+
+const S = (v) => (v == null ? '' : String(v));
+const live = (r) => !!r && !r.deleted_at && r.is_active !== false && !r.archived_at;
+const byIdRaw = (rows, id) => (id == null || id === '' ? null : (rows || []).find(r => S(r.id) === S(id)) || null);
+/* الحياة كما في store.orgs / store.brands: لا محذوف ولا مؤرشف (بما يرث من الكيان) ولا معطّل */
+function liveIn(full, tb, row) {
+  if (!live(row)) return false;
+  try { return lifeOf(full).isLive(tb, row); } catch { return true; }
+}
+export const liveOrg = (full, id) => { const o = byIdRaw(full?.orgs, id); return o && liveIn(full, 'orgs', o) ? o : null; };
+export const liveBrand = (full, id) => { const b = byIdRaw(full?.brands, id); return b && liveIn(full, 'brands', b) ? b : null; };
+const byId = (rows, id) => (id == null || id === '' ? null : (rows || []).find(r => S(r.id) === S(id)) || null);
+const one = (v) => { const a = S(v).split(',').filter(Boolean); return a.length === 1 ? a[0] : null; };
+const ITEM_TABLES = ['products', 'initiatives', 'projects'];
+export const TOP = Object.freeze({ orgId: null, brandId: null });
+
+/* ─── البراند والكيان ─── */
+/* كيانات البراند: الأساس (org_id) ثم علاقات wb_brand_orgs */
+export function brandOrgIds(full, brand) {
+  if (!brand) return [];
+  const out = [];
+  if (brand.org_id != null && brand.org_id !== '') out.push(S(brand.org_id));
+  for (const r of full?.brand_orgs || []) if (!r.deleted_at && S(r.brand_id) === S(brand.id) && !out.includes(S(r.org_id))) out.push(S(r.org_id));
+  return out;
+}
+export const brandInOrg = (full, brandId, orgId) => !!orgId && brandOrgIds(full, byId(full?.brands, brandId)).includes(S(orgId));
+/* كيانات البراند الحية: الأساس أولاً ثم المرتبطة */
+export const brandLiveOrgs = (full, brand) => brandOrgIds(full, brand).filter(id => liveOrg(full, id));
+
+/* براندات الكيان (الأساس أولاً ثم المرتبطة) بالاسم */
+export function brandsOfOrg(full, orgId) {
+  if (!orgId) return [];
+  if (!liveOrg(full, orgId)) return [];
+  return (full?.brands || []).filter(b => liveIn(full, 'brands', b) && brandOrgIds(full, b).includes(S(orgId)))
+    .map(b => ({ id: S(b.id), name: b.name_ar || b.name || '', color: b.color || null, primary: S(b.org_id) === S(orgId) }))
+    .sort((a, b) => (b.primary - a.primary) || a.name.localeCompare(b.name, 'ar'));
+}
+
+export function orgsList(full) {
+  return (full?.orgs || []).filter(o => liveIn(full, 'orgs', o)).slice()
+    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || S(a.name_ar).localeCompare(S(b.name_ar), 'ar'))
+    .map(o => ({ id: S(o.id), name: o.name_ar || '' }));
+}
+
+/* مجالس البراند: brand_id على المجلس، ومجلس موطنه (portfolio_id)، ومجالس أعماله الموسومة به */
+export function brandCouncilIds(full, brandId) {
+  const b = byId(full?.brands, brandId);
+  if (!b) return [];
+  const ids = new Set();
+  for (const c of full?.councils || []) if (!c.deleted_at && S(c.brand_id) === S(b.id)) ids.add(S(c.id));
+  const home = byId(full?.portfolios, b.portfolio_id);
+  if (home?.council_id != null) ids.add(S(home.council_id));
+  for (const t of ITEM_TABLES) for (const r of full?.[t] || []) {
+    if (r.deleted_at || S(r.brand_id) !== S(b.id)) continue;
+    const cid = itemCouncil(full, r);
+    if (cid != null) ids.add(S(cid));
+  }
+  return [...ids];
+}
+/* V1: نطاق البراند داخل كيان المستوى: مجالس البراند ∩ مجالس الكيان (البراند المرتبط لا يسرّب كياناً آخر) */
+export function brandScopeCouncilIds(full, brandId, orgId = null) {
+  const ids = brandCouncilIds(full, brandId);
+  if (!orgId) return ids;
+  return ids.filter(id => S(byIdRaw(full?.councils, id)?.org_id) === S(orgId));
+}
+
+/* ─── كيان الصفحة ─── */
+function fromCouncil(full, cid) {
+  const c = byId(full?.councils, cid);
+  if (!c) return null;
+  const orgId = liveOrg(full, c.org_id) ? S(c.org_id) : null;
+  const brandId = orgId && liveBrand(full, c.brand_id) && brandInOrg(full, c.brand_id, orgId) ? S(c.brand_id) : null;
+  return { known: true, orgId, brandId, councilId: S(c.id) };
+}
+function findItem(full, id) {
+  for (const t of ITEM_TABLES) { const r = byId(full?.[t], id); if (r) return r; }
+  return null;
+}
+
+function fallbackLevel(full, brandId, councilId) {
+  const b = liveBrand(full, brandId);
+  const orgs = b ? brandLiveOrgs(full, b) : [];
+  if (orgs.length) return { known: true, orgId: orgs[0], brandId: S(b.id), councilId };
+  return { known: true, orgId: null, brandId: null, councilId };
+}
+
+/**
+ * ما تقوله الصفحة عن كيانها: { known, orgId|null, brandId|null, councilId|null } أو null (لا شيء).
+ * known=true مع orgId=null ⇒ الصفحة خارج أي كيان (مجلس بلا كيان) ⇒ المستوى «منظومة قيمة».
+ */
+export function pageLevel(view, params = {}, full = null) {
+  const p = params || {};
+  if (view === 'org' && p.o) return liveOrg(full, p.o) ? { known: true, orgId: S(p.o), brandId: null, councilId: null, orgPage: true } : null;
+  if (view === 'brands' && p.b) {
+    const b = liveBrand(full, p.b);
+    const orgs = b ? brandLiveOrgs(full, b) : [];
+    if (!orgs.length) return null;
+    /* البراند المرتبط بالكيان الحالي يُفتح فيه (بلا انتقال)، وإلا كيانه الأساس أو أول كيان مرتبط */
+    const cur = urlLevel(view, p, full).orgId;
+    return { known: true, orgId: cur && orgs.includes(cur) ? cur : orgs[0], brandId: S(b.id), councilId: null, brandPage: true };
+  }
+  if ((view === 'item' || view === 'project') && p.id) {
+    const r = findItem(full, p.id);
+    if (!r) return null;
+    const cid = itemCouncil(full, r);
+    const base = cid != null ? fromCouncil(full, cid) : null;
+    if (base?.orgId) {
+      const bid = r.brand_id && liveBrand(full, r.brand_id) && brandInOrg(full, r.brand_id, base.orgId) ? S(r.brand_id) : base.brandId;
+      return { ...base, brandId: bid };
+    }
+    /* عمل يتيم أو مجلسه بلا كيان: براند العمل ← كيانه، وإلا «منظومة قيمة» (لا يبقى كيان قديم) */
+    return fallbackLevel(full, r.brand_id, base?.councilId || null);
+  }
+  if (view === 'concept' && p.id) {
+    const c = byId(full?.concepts, p.id);
+    if (!c) return null;
+    const pf = byId(full?.portfolios, c.portfolio_id);
+    const cid = pf?.council_id ?? c?.council_id;
+    const base = cid != null ? fromCouncil(full, cid) : null;
+    if (base?.orgId) return base;
+    return fallbackLevel(full, c.brand_id, base?.councilId || null);
+  }
+  const cid = p.council || ((view === 'orbit' || view === 'meeting') && p.c) || null;
+  if (cid) return fromCouncil(full, cid);
+  const pfId = (view === 'portfolio' && p.pf) || one(p.f_pf);
+  if (pfId) { const pf = byId(full?.portfolios, pfId); if (pf?.council_id != null) return fromCouncil(full, pf.council_id); }
+  const fc = S(p.f_c).split(',').filter(Boolean);
+  if (fc.length === 1) return fromCouncil(full, fc[0]);
+  if (fc.length > 1) {
+    const ls = fc.map(id => fromCouncil(full, id)).filter(Boolean);
+    const orgs = [...new Set(ls.map(l => l.orgId))];
+    if (ls.length && orgs.length === 1) return { known: true, orgId: orgs[0], brandId: null, councilId: null };
+  }
+  return null;
+}
+
+/* المستوى المكتوب في الرابط (أو الكيان المحفوظ حين يُمرَّر ضمن params) */
+export function urlLevel(view, params = {}, full = null) {
+  const p = params || {};
+  /* قيم متعددة (روابط قديمة أو اختيار متعدد محفوظ): الحي الوحيد، وإلا لا شيء */
+  const pickOne = (v, ok) => { const a = S(v).split(',').filter(Boolean).filter(id => ok(full, id)); return a.length === 1 ? a[0] : null; };
+  const rawO = S(p.f_o).split(',').filter(Boolean);
+  let orgId = pickOne(p.f_o, liveOrg);
+  let brandId = pickOne(p.f_b, liveBrand);
+  const b = brandId ? liveBrand(full, brandId) : null;
+  if (b && !orgId && !rawO.length) orgId = brandLiveOrgs(full, b)[0] || null;
+  if (brandId && !brandInOrg(full, brandId, orgId)) brandId = null;
+  return { orgId, brandId };
+}
+
+/**
+ * القرار الواحد: الصفحة تغلب حين تخالف الرابط (التبديل التلقائي)، وإلا يبقى مستوى الرابط.
+ * البراند يبقى إن وافق الصفحة: صفحة الكيان نفسه، أو مجلس داخل نطاق البراند.
+ */
+export function resolveLevel(view, params = {}, full = null) {
+  if (OUTSIDE_VIEWS.has(view)) return urlLevel(view, params, full);
+  const url = urlLevel(view, params, full);
+  const page = pageLevel(view, params, full);
+  if (!page || !page.known) return url;
+  if (!page.orgId) return { ...TOP };
+  if (page.orgId !== url.orgId) return { orgId: page.orgId, brandId: page.brandId && brandInOrg(full, page.brandId, page.orgId) ? page.brandId : null };
+  if (page.brandId && brandInOrg(full, page.brandId, page.orgId)) return { orgId: page.orgId, brandId: page.brandId };
+  if (!url.brandId) return { orgId: page.orgId, brandId: null };
+  const keep = page.councilId ? brandScopeCouncilIds(full, url.brandId, page.orgId).includes(page.councilId) : true;
+  return { orgId: page.orgId, brandId: keep ? url.brandId : null };
+}
+
+export const levelKey = (l) => `${S(l?.orgId)}|${S(l?.brandId)}`;
+export const sameLevel = (a, b) => levelKey(a) === levelKey(b);
+export const levelParams = (l) => ({ f_o: S(l?.orgId), f_b: S(l?.brandId) });
+
+/* اسم المستوى: البراند ثم الكيان ثم «منظومة قيمة» */
+export function levelName(full, l) {
+  const o = liveOrg(full, l?.orgId);
+  const b = o ? liveBrand(full, l?.brandId) : null;
+  if (b) return b.name_ar || b.name || '';
+  return o ? o.name_ar || '' : TOP_NAME;
+}
+export function levelTrail(full, l) {
+  const out = [{ level: 'top', id: null, name: TOP_NAME }];
+  const o = liveOrg(full, l?.orgId);
+  if (o) out.push({ level: 'org', id: S(o.id), name: o.name_ar || '' });
+  const b = o ? liveBrand(full, l?.brandId) : null;
+  if (b) out.push({ level: 'brand', id: S(b.id), name: b.name_ar || b.name || '' });
+  return out;
+}
+
+/* التنبيه عند التبديل التلقائي: null حين لا تغيّر، أو أول رسم، أو اختيار من الشريط نفسه */
+export function switchToast(full, prev, next, { byBar = false } = {}) {
+  if (!prev || byBar || sameLevel(prev, next)) return null;
+  return `انتقلت إلى ${levelName(full, next)}`;
+}
+
+/**
+ * معاملات الرابط بعد ضبط المستوى: تكتب f_o/f_b، وتُسقط فلاتر الصفحة (f_c، f_pf) التي لا تنتمي للكيان.
+ * eff: المعاملات الفعلية (الرابط أو المحفوظ). يعيد { params, changed }.
+ */
+export function applyLevel(view, params = {}, eff = params, level = TOP, full = null) {
+  const out = { ...params };
+  const top = !level?.orgId;
+  const fromMem = !['f_o', 'f_c', 'f_pf', 'f_b'].some(k => k in params);
+  /* في القمة: مستوى محفوظ أو في الرابط (ميت أو متعدد) يُمسح صراحة، فلا يبقى فلتر خفي */
+  const staleTop = top && (S(eff.f_o) || S(eff.f_b) || S(params.f_o) || S(params.f_b));
+  /* فلاتر محفوظة ترافق التنقل تُكتب صراحة كي لا يمحوها المستوى الصريح */
+  if ((!top || staleTop) && fromMem) {
+    if (eff.f_c) out.f_c = eff.f_c;
+    if (eff.f_pf) out.f_pf = eff.f_pf;
+  }
+  if (!top) {
+    const inOrg = (cid) => { const c = byId(full?.councils, cid); return !c || S(c.org_id) === S(level.orgId); };
+    if (out.f_c) { const keep = S(out.f_c).split(',').filter(Boolean).filter(inOrg); if (keep.length) out.f_c = keep.join(','); else delete out.f_c; }
+    if (out.f_pf) { const keep = S(out.f_pf).split(',').filter(Boolean).filter(id => inOrg(byId(full?.portfolios, id)?.council_id)); if (keep.length) out.f_pf = keep.join(','); else delete out.f_pf; }
+    out.f_o = S(level.orgId);
+    if (level.brandId) out.f_b = S(level.brandId); else if (out.f_b) out.f_b = '';
+  } else if (staleTop) {
+    out.f_o = '';
+    if ('f_b' in out || S(eff.f_b)) out.f_b = '';
+  }
+  for (const k of ['f_c', 'f_pf']) if (k in out && out[k] === undefined) delete out[k];
+  const keys = new Set([...Object.keys(params), ...Object.keys(out)]);
+  const changed = [...keys].some(k => S(params[k]) !== S(out[k]) || ((k in params) !== (k in out)));
+  return { params: changed ? out : params, changed };
+}

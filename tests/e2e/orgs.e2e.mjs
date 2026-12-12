@@ -80,8 +80,10 @@ async function reload(page, h) {
 const S = (page, fn, arg) => page.evaluate(fn, arg);
 const orgs = (page) => S(page, () => window.__mw.store.orgs.map(o => ({ id: o.id, name: o.name_ar })));
 const orgIdOf = async (page, name) => (await orgs(page)).find(o => o.name === name)?.id;
+/* V1: المبدّل القديم «انتقال سريع» بالاختصار g p؛ النطاق في شريط المستوى */
 async function openSwitcher(page) {
-  await page.locator('#app-title').click();
+  await page.locator('body').click({ position: { x: 2, y: 2 } }).catch(() => {});
+  await page.keyboard.press('g'); await page.keyboard.press('p');
   await page.waitForSelector('.ss-root.is-open .ss-list .ss-row', { timeout: 5000 });
 }
 async function closeSwitcher(page) {
@@ -156,33 +158,37 @@ async function s2(page) {
 async function s3(page) {
   console.log(`${TAG} (3) المبدّل بأربعة مستويات و f_o في الرابط`);
   await gotoHash(page, '#board'); await page.waitForSelector('.bd-page', { timeout: 8000 });
-  await openSwitcher(page);
-  check(/المجموعة/.test(await page.locator('.ss-trail').innerText().catch(() => '')), 'المسار يبدأ بـ«المجموعة»');
-  const orgRows = await page.$$eval('.ss-row.ss-org', xs => xs.map(x => x.innerText));
-  check(orgRows.length >= 3, `صفوف الكيانات في المبدّل (${orgRows.length})`, short(orgRows.join(' | ')));
+  /* V1: شريط المستوى: «منظومة قيمة ▾» يسرد الكيانات */
+  check(/منظومة قيمة/.test(await page.locator('#level-bar').innerText().catch(() => '')), 'الشريط يبدأ بـ«منظومة قيمة»');
+  await page.locator('#level-bar .lv-drop[data-from="top"]').click();
+  await page.waitForSelector('.lv-menu .lv-mi', { timeout: 3000 });
+  const orgRows = await page.$$eval('.lv-menu .lv-mi', xs => xs.map(x => x.innerText).slice(1));
+  check(orgRows.length >= 3, `الكيانات في قائمة المستوى (${orgRows.length})`, short(orgRows.join(' | ')));
   const mz = await orgIdOf(page, 'منظومة الخبرة');
-  await page.locator(`.ss-row.ss-org[data-id="${mz}"]`).click();
+  await page.locator('.lv-menu .lv-mi', { hasText: 'منظومة الخبرة' }).first().click();
   await page.waitForTimeout(700);
   const h = await page.evaluate(() => decodeURIComponent(location.hash));
   check(h.includes('f_o=' + mz) && !h.includes('f_c='), 'الرابط يحمل f_o وحده', h);
-  check(/منظومة الخبرة/.test(await page.locator('#app-title').innerText().catch(() => '')), 'الشارة باسم الكيان');
+  check(/منظومة الخبرة/.test(await page.locator('#level-bar').innerText().catch(() => '')), 'الشريط باسم الكيان');
   const names = await page.$$eval('.bd-rows .bd-row .bd-r-name small', xs => xs.map(x => x.textContent));
   check(names.length > 0 && names.every(n => /منظومة|رواد/.test(n)), 'صفوف «كل المحافظ» من مجالس الكيان فقط', names.join('، '));
+  const crumbs = await page.$$eval('#level-bar .lv-crumb', xs => xs.map(x => x.textContent.trim()));
+  check(crumbs.join(' ← ') === 'منظومة قيمة ← منظومة الخبرة', 'المسار: منظومة قيمة ← الكيان', crumbs.join(' ← '));
   await openSwitcher(page);
-  const crumbs = await page.$$eval('.ss-trail .ss-crumb', xs => xs.map(x => x.textContent.trim()));
-  check(crumbs.join(' ← ') === 'المجموعة ← منظومة الخبرة', 'المسار: المجموعة ← الكيان', crumbs.join(' ← '));
   const cs = await page.$$eval('.ss-row.ss-council', xs => xs.map(x => x.dataset.id));
   check(cs.every(id => ['council_manzuma', 'council_rowad'].includes(id)), 'المجالس تحت الكيان المختار', cs.join());
   await closeSwitcher(page);
-  /* المحفظة: المستويات الأربعة */
+  /* المحفظة: صفحة التفاصيل تضبط كيانها في الشريط (المجلس والمحفظة ليسا مستويين) */
   await gotoHash(page, '#portfolio?pf=pf_growth');
-  await openSwitcher(page);
-  const c4 = await page.$$eval('.ss-trail .ss-crumb', xs => xs.map(x => x.textContent.trim()));
-  check(c4.length === 4 && c4[0] === 'المجموعة' && c4[1] === 'منظومة الخبرة' && c4[3] === 'محفظة النمو', 'المسار بأربعة مستويات', c4.join(' ← '));
-  /* «المجموعة» تمسح النطاق */
-  await page.locator('.ss-trail .ss-crumb[data-crumb="group"]').click();
+  await page.waitForTimeout(400);
+  const c4 = await page.$$eval('#level-bar .lv-crumb', xs => xs.map(x => x.textContent.trim()));
+  check(c4.join(' ← ') === 'منظومة قيمة ← منظومة الخبرة', 'بيت المحفظة: المستوى كيانها', c4.join(' ← '));
+  /* «منظومة قيمة» تمسح النطاق */
+  const topC = page.locator('#level-bar .lv-crumb[data-lv-crumb="top"]');
+  if (await topC.isVisible()) await topC.click();
+  else { await page.locator('#level-bar [data-lv-more]').click(); await page.locator('.lv-menu .lv-mi', { hasText: 'منظومة قيمة' }).first().click(); }   /* 390px: «…» */
   await page.waitForTimeout(700);
-  check(!/f_o=|f_c=/.test(await page.evaluate(() => location.hash)), '«المجموعة» تمسح النطاق');
+  check(!/f_o=[^&]|f_c=/.test(await page.evaluate(() => location.hash)), '«منظومة قيمة» تمسح النطاق');
   /* الرابط القديم */
   await gotoHash(page, '#board?f_c=council_basira');
   const bn = await page.$$eval('.bd-rows .bd-row .bd-r-name small', xs => xs.map(x => x.textContent));
@@ -212,7 +218,7 @@ async function s4(page) {
 
 async function s5(page) {
   console.log(`${TAG} (5) «كل المحافظ»: التجميع والمقارنة الأفقية`);
-  await gotoHash(page, '#board?g=org');
+  await gotoHash(page, '#board?g=org&f_o=');
   const heads = await page.$$eval('.bd-ghead', xs => xs.map(x => x.childNodes[0].textContent.trim()));
   check(heads.includes('منظومة الخبرة') && heads.includes('بصيرة'), 'التجميع بالكيان', heads.join('، '));
   await gotoHash(page, '#board?g=pkind');

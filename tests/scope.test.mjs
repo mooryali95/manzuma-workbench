@@ -21,10 +21,10 @@ test('الرابط يغلب المحفوظ، وحقل فارغ صريح يعني
 });
 
 test('التتابع التنازلي: الكيان يمسح المجلس، والمحفظة تضبط مجلسها، و«الكل» يمسح الكل', () => {
-  assert.deepEqual(setScope(store, { o: ['o1'] }), { f_o: 'o1', f_c: '', f_pf: '' });
+  assert.deepEqual(setScope(store, { o: ['o1'] }), { f_o: 'o1', f_c: '', f_pf: '', f_b: '' });
   const s = resolveScope('seats', {}, store);
   assert.equal(s.label.kind, 'org'); assert.deepEqual(scopeCouncilIds(store, s), ['c1', 'c2']);
-  assert.deepEqual(setScope(store, { pf: ['p1'] }), { f_o: '', f_c: 'c1', f_pf: 'p1' });
+  assert.deepEqual(setScope(store, { pf: ['p1'] }), { f_o: '', f_c: 'c1', f_pf: 'p1', f_b: '' });
   assert.equal(resolveScope('relations', {}, store).label.kind, 'portfolio');
   setScope(store, {});
   assert.equal(resolveScope('relations', {}, store).label.kind, 'all');

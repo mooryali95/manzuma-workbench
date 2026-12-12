@@ -266,7 +266,8 @@ async function boardKpi(page, cls) {
   return Number(toLatin(v).match(/\d+/)?.[0] ?? NaN);
 }
 async function switcherHas(page, pfId, name) {
-  await page.locator('#app-title').click();
+  await page.locator('body').click({ position: { x: 2, y: 2 } }).catch(() => {});
+  await page.keyboard.press('g'); await page.keyboard.press('p');   /* V1: المبدّل بالاختصار */
   await page.waitForSelector('.ss-root.is-open .ss-list .ss-row', { timeout: 5000 }).catch(() => {});
   /* البحث باسم المحفظة يسرد المحافظ المطابقة من كل المجالس */
   await page.locator('.ss-root.is-open input').first().fill(name);
@@ -365,8 +366,8 @@ async function s10(page) {
   await page.waitForTimeout(600);
   const hash = await page.evaluate(() => decodeURIComponent(location.hash));
   check(!/council=/.test(hash), 'الرابط أُعيدت كتابته بلا council', hash);
-  const title = await page.locator('#app-title').innerText().catch(() => '');
-  check(/كل المحافظ/.test(title), 'الشارة «كل المحافظ» (كل المجالس)', short(title));
+  const title = await page.locator('#level-bar').innerText().catch(() => '');
+  check(/منظومة قيمة/.test(title) && !/فلتر الصفحة/.test(title), 'الشريط «منظومة قيمة» (كل المجالس)', short(title));
   check(await page.evaluate(() => window.__manzuma.store.councilId) === 'council_m', 'المتجر على مجلس حي');
   const toast = await page.locator('.toast').allInnerTexts().catch(() => []);
   check(toast.some(t => /لم يعد متاحاً/.test(t)), 'تنبيه «المجلس المطلوب لم يعد متاحاً»', toast.join(' | '));

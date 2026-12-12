@@ -110,6 +110,8 @@ export function filterOptions(store, f) {
    النطاق (مجلس/محفظة/براند/جهة) يُحفظ في الرابط ويرافقك بين الصفحات (rememberScope). */
 let pending = null;
 export function filterBarHtml(store, f, { fields = ['o', 'c', 'pf', 'b', 'e', 'k', 's'], count = null, total = null, search = true, archived = false } = {}) {
+  /* V1: الكيان والبراند هما المستوى (شريط المستوى وحده)، لا مجموعات في فلتر الصفحة */
+  fields = fields.filter(k => k !== 'o' && k !== 'b');
   pending = { store, fields, count, total, search, archived };
   return '<div class="fb-host"></div>';
 }
@@ -210,7 +212,15 @@ function dropDeadOrgs(f) {
 /* الكيان بلا مجلس صريح ⇒ f.c = مجالس الكيان (في الذاكرة فقط؛ _cFromO يمنع كتابتها في الرابط) */
 function deriveOrgCouncils(f) {
   delete f._cFromO;
-  if (!f.o?.length || f.c?.length || !orgResolver) return f;
+  if (f.c?.length || !orgResolver) return f;
+  /* V1: مستوى البراند ← مجالسه (في الذاكرة فقط كالكيان) */
+  if (f.b?.length === 1 && typeof orgResolver.brandCouncils === 'function') {
+    const bc = (orgResolver.brandCouncils(f.b[0], f.o?.length === 1 ? f.o[0] : null) || []).map(String);
+    f.c = bc.length ? bc : ['__none__'];
+    Object.defineProperty(f, '_cFromO', { value: true, enumerable: false, configurable: true });
+    return f;
+  }
+  if (!f.o?.length) return f;
   const ids = [...new Set(f.o.flatMap(o => (orgResolver.councils(o) || []).map(String)))];
   f.c = ids.length ? ids : ['__none__'];
   Object.defineProperty(f, '_cFromO', { value: true, enumerable: false, configurable: true });

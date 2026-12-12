@@ -80,6 +80,10 @@ async function lb(page) {
   await page.locator('[data-cell="org_m|growth"]').click(); await page.waitForTimeout(500);
   const h = await hash(page);
   check(/lvo=org_m/.test(h) && /lvk=growth/.test(h), 'التفاصيل في الرابط', h);
+  /* V1: النقر على الخلية ينقل المستوى إلى كيانها */
+  check(/f_o=org_m/.test(h) && (await page.locator('#level-bar .lv-crumb[aria-current]').innerText()).trim() === 'منظومة', 'الخلية تنقل المستوى إلى الكيان', h);
+  /* شارة 🔗 تُفحص في «منظومة قيمة» (في مستوى الكيان يُعدّ المرتبط من مواطن داخل النطاق فقط، كما في الحصر سابقاً) */
+  await gotoHash(page, '#lenses?lv=pf&lvo=org_m&lvk=growth&f_o=');
   const d = page.locator('.ln-detail');
   check(await d.locator('[data-pf="pf_g"]').count() === 1, 'محفظة الكيان من النوع');
   check(await d.locator('[data-work="w_prod"] [data-badge="home"]').count() === 1, '📍 موطن');
@@ -96,6 +100,7 @@ async function lb(page) {
 
 async function lc(page) {
   console.log(`${TAG} (c) الحصر بالكيان و«الكل»`);
+  await gotoHash(page, '#lenses?f_o=');
   await page.locator('[data-narrow="org_r"]').click(); await page.waitForTimeout(500);
   const rows = await page.locator('table[data-matrix="pf"] tbody tr').count();
   check(rows === 1 && /f_o=org_r/.test(await hash(page)), 'الحصر بكيان واحد');
@@ -120,7 +125,7 @@ async function ld(page) {
 
 async function le(page) {
   console.log(`${TAG} (e) منظور الكيانات وبيت الكيان`);
-  await gotoHash(page, '#lenses?lv=org');
+  await gotoHash(page, '#lenses?lv=org&f_o=');
   check(await page.locator('.ln-card').count() === 2, 'بطاقة لكل كيان');
   const m = page.locator('.ln-card[data-org="org_m"]');
   check(/البراندات 1/.test(await m.innerText()) && /المقاعد 1\/2/.test(await m.innerText()), 'البراندات والمجالس باكتمالها');
