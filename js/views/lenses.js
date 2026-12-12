@@ -6,6 +6,7 @@
  * اسم الكيان يحصر النطاق به (setScope)، و«الكل» يمسحه. بلا مبالغ مالية إطلاقاً.
  * النموذج في js/lenses-model.js.
  */
+import { councilBrand, journeyOn } from '../brand-journey-model.js';   /* U5 */
 import { lensContext, pfLens, pfCellDetail, councilLens, orgLens, lensParams, LENS_KEYS, LENS_LABEL, NO_ORG } from '../lenses-model.js';
 import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
 import { STATUS_LABEL } from '../lifecycle-model.js';
@@ -55,7 +56,7 @@ export function renderLenses(root, store, router, params = {}) {
 
   let body = '';
   if (!ctx.rows.length) body = '<p class="it-muted ln-empty">لا كيانات في هذا النطاق بعد.</p>';
-  else if (P.lv === 'council') body = councilBody(store, councilLens(store.full, { ctx }), orgName);
+  else if (P.lv === 'council') body = councilBody(store, councilLens(store.full, { ctx }), orgName, params.lb === '1' || params.lb === 1);
   else if (P.lv === 'org') body = orgBody(orgLens(store.full, { ctx }));
   else {
     body = pfBody(pfLens(store.full, { ctx }), orgName, P);
@@ -74,6 +75,7 @@ export function renderLenses(root, store, router, params = {}) {
   </section>`;
 
   root.querySelectorAll('[data-lv]').forEach(b => b.addEventListener('click', () => router.navigate('lenses', { lv: b.dataset.lv })));
+  root.querySelector('[data-lb]')?.addEventListener('click', () => go({ lvk: params.lvk, lvo: params.lvo, lb: params.lb === '1' || params.lb === 1 ? undefined : 1 }));
   root.querySelector('[data-all]')?.addEventListener('click', () => go(setScope(store, {})));
   root.querySelectorAll('[data-narrow]').forEach(b => b.addEventListener('click', () => go(setScope(store, { o: [b.dataset.narrow] }))));
   root.querySelectorAll('[data-cell]').forEach(b => b.addEventListener('click', () => {
@@ -134,19 +136,25 @@ function detailBody(D) {
   </section>`;
 }
 
-function councilBody(store, M, orgName) {
+function councilBody(store, M, orgName, byBrand = false) {
   const sOn = seatsOn(store), rOn = reqsOn(store);
-  const one = (c) => `<li class="ln-cn" data-council="${attr(c.id)}">
+  /* U5: براند المجلس (councils.brand_id) شارةً على المجلس، و«حسب البراند» (lb=1) يرتّب الخلية بالبراند */
+  const brandOf = (c) => councilBrand(store.full, (store.full?.councils || []).find(x => String(x.id) === String(c.id)));
+  const sortCell = (list) => !byBrand ? list : list.slice().sort((a, b) => (brandOf(a) ? 0 : 1) - (brandOf(b) ? 0 : 1)
+    || String(brandOf(a)?.name || '').localeCompare(String(brandOf(b)?.name || ''), 'ar') || String(a.name).localeCompare(String(b.name), 'ar'));
+  const one = (c) => { const br = brandOf(c); return `<li class="ln-cn" data-council="${attr(c.id)}">
     <span class="ln-cname">${esc(c.icon || '🏛')} ${esc(c.name)}</span>
+    ${br ? `<a class="ln-brand" href="#brands?b=${attr(enc(br.id))}" data-brand="${attr(br.id)}">◆ ${esc(br.name)}</a>` : ''}
     ${sOn ? `<a class="ln-seats tnum" href="#seats?council=${attr(enc(c.id))}" data-seats${c.seats.complete ? ' data-done="1"' : ''}>المقاعد ${c.seats.confirmed}/${c.seats.total}</a>` : ''}
     ${rOn ? `<a class="ln-reqs tnum" href="#reqs?council=${attr(enc(c.id))}" data-reqs>${c.reqs.seeded ? `المتطلبات ${c.reqs.done}/${c.reqs.total}` : 'المتطلبات —'}${c.reqs.overdue ? ` · <span class="ln-late">⚠ ${c.reqs.overdue} متأخر</span>` : ''}</a>` : ''}
-  </li>`;
-  return `<div class="ln-scroll" role="region" aria-label="مصفوفة المجالس بالكيان ونوع المجلس" tabindex="0">
+  </li>`; };
+  return `${journeyOn(store) ? `<div class="ln-scope"><button type="button" class="ln-chip" data-lb aria-pressed="${byBrand}">◆ حسب البراند</button></div>` : ''}
+  <div class="ln-scroll" role="region" aria-label="مصفوفة المجالس بالكيان ونوع المجلس" tabindex="0">
     <table class="ln-table" data-matrix="council">
       <thead><tr><th scope="col">الكيان</th>${M.cols.map(c => `<th scope="col" data-kind="${attr(c.id)}">${esc(c.label)}</th>`).join('')}</tr></thead>
       <tbody>${M.rows.map(r => `<tr data-org="${attr(r.id)}"><th scope="row">${orgName(r)}</th>${M.cols.map(k => {
         const list = M.cells[r.id + '|' + k.id] || [];
-        return list.length ? `<td class="ln-cell"><ul class="ln-cns">${list.map(one).join('')}</ul></td>` : '<td class="ln-cell empty"><span class="it-muted" aria-label="لا مجلس">—</span></td>';
+        return list.length ? `<td class="ln-cell"><ul class="ln-cns">${sortCell(list).map(one).join('')}</ul></td>` : '<td class="ln-cell empty"><span class="it-muted" aria-label="لا مجلس">—</span></td>';
       }).join('')}</tr>`).join('')}</tbody>
     </table>
   </div>`;

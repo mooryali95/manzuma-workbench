@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 71 (غير المطبّق: 3). الكائنات: 254.
+الترحيلات: 72 (غير المطبّق: 4). الكائنات: 257.
 
 ## الدوال (FUNCTION)
 
@@ -171,6 +171,9 @@
 | `public.wb_affiliation_log` | `v6_101_resources.sql` «غير مطبّق» | — |
 | `public.wb_audit` | `v6_56b_audit.sql` | — |
 | `public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
+| `public.wb_brand_orgs` | `v6_103_brand_journey.sql` «غير مطبّق» | — |
+| `public.wb_brand_relation_kinds` | `v6_103_brand_journey.sql` «غير مطبّق» | — |
+| `public.wb_brand_stages` | `v6_103_brand_journey.sql` «غير مطبّق» | — |
 | `public.wb_brands` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_brief_log` | `v6_27_brief_mailer.sql` | — |
 | `public.wb_brief_settings` | `v6_27_brief_mailer.sql` | — |

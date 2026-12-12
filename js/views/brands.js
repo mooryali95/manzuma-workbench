@@ -17,6 +17,7 @@ import { hubTabsHtml } from '../components/hub-tabs.js';
 import { renderPlanView } from '../components/planner-view.js';
 import { HEALTH, norm } from '../plan-pick.js';
 import { icon } from '../icons.js';
+import { journeyHtml, wireJourney } from './brand-journey-ui.js';   /* U5 */
 
 const TABLE_OF = { product: 'products', initiative: 'initiatives', project: 'projects' };
 let pickQuery = '';
@@ -142,6 +143,8 @@ export function renderBrands(root, store, router, params = {}) {
       </div>
     </section>
 
+    ${journeyHtml(store, b, origin?.id ?? null)}
+
     <section class="br-card bx-plancard" aria-label="خطة البراند">
       <h3 class="tk-gh">📋 خطة البراند<span class="tk-sub-inline">مستقلة عن خطة المنتج، من مُخطِّط بصيرة</span></h3>
       ${store.brandPlansEnabled ? '<div id="bx-plan"></div>'
@@ -262,6 +265,8 @@ export function renderBrands(root, store, router, params = {}) {
   /* ─── v6.41: خطة البراند المستقلة ─── */
   const planBox = root.querySelector('#bx-plan');
   if (b && planBox) renderPlanView(planBox, store, b, { kind: 'brand', onChange: () => router.refresh() });
+
+  if (b) wireJourney(root, store, router, b, origin?.id ?? null);   /* U5 */
 
   const head = root.querySelector('.br-head');
   if (head) wireGears(head, (a) => {

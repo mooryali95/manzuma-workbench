@@ -22,6 +22,7 @@ function ruyaOrgLine(store, o) {
   return note + `<p class="og-ruya" data-ruya-org>${Object.entries(n).filter(([, v]) => v).map(([k, v]) =>
     `<span class="ruya-badge" data-ruya-status="${k}" title="${esc(LINK_STATUS[k].label)}"><b aria-hidden="true">${esc(LINK_STATUS[k].badge)}</b> ${esc(LINK_STATUS[k].label)} <span class="tnum">${v}</span></span>`).join(' ') || '<span class="it-muted">لا أعمال بعد.</span>'}</p>`;
 }
+import { orgBrandsHtml } from './brand-journey-ui.js';   /* U5: البراندات بنوع العلاقة */
 import { statusBadgeText } from '../lifecycle-model.js';
 import { HEALTH_LABEL } from '../health-model.js';
 import { ORDER } from '../board-model.js';
@@ -54,6 +55,11 @@ export function renderOrg(root, store, router, params = {}) {
   const st = statusBadgeText(stKey);
   const n = S.works;
   const o1 = encodeURIComponent(o.id);
+  const brandsOld = `<section class="card og-card" data-sec="brands">
+        <h3>البراندات <small class="tnum">${S.brands.length}</small></h3>
+        ${S.brands.length ? `<ul>${S.brands.map(b => `<li><a href="#brands?b=${attr(encodeURIComponent(b.id))}">◆ ${esc(b.name)}</a></li>`).join('')}</ul>`
+          : '<p class="it-muted">لا براندات.</p>'}
+      </section>`;
   root.innerHTML = `<section class="og-page" data-org="${attr(o.id)}">
     <header class="og-head">
       <h1>${icon('org')} ${esc(o.name_ar)}</h1>
@@ -84,11 +90,7 @@ export function renderOrg(root, store, router, params = {}) {
         ${S.decisions.length ? `<ul>${S.decisions.slice(0, 8).map(d => `<li><a href="#item?id=${attr(encodeURIComponent(d.id))}">${esc(d.name)}</a><small class="it-muted">${esc(d.question)}</small></li>`).join('')}</ul>`
           : '<p class="it-muted">لا قرارات منتظرة.</p>'}
       </section>
-      <section class="card og-card" data-sec="brands">
-        <h3>البراندات <small class="tnum">${S.brands.length}</small></h3>
-        ${S.brands.length ? `<ul>${S.brands.map(b => `<li><a href="#brands?b=${attr(encodeURIComponent(b.id))}">◆ ${esc(b.name)}</a></li>`).join('')}</ul>`
-          : '<p class="it-muted">لا براندات.</p>'}
-      </section>
+      ${orgBrandsHtml(store, o.id, brandsOld)}
     </div>
 
     <section class="og-kinds" aria-label="المحافظ حسب النوع">
