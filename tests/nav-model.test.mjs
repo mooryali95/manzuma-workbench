@@ -30,7 +30,7 @@ test('S-1: القائمة ستة أقسام بالترتيب: اليوم · ال
 test('S-1: كل صفحة تنتمي إلى قسم، والروابط القديمة تُبرز قسمها', () => {
   const sec = { today: 'today', tasks: 'today', mine: 'today', map: 'map', structure: 'map', 'tree?mode=big': 'map',
     board: 'hub', 'portfolio?pf=x': 'hub', 'roadmap?h=late': 'hub', 'item?id=3': 'hub', 'project?id=3': 'hub', brands: 'hub', risks: 'hub', matrix: 'hub',
-    snapshots: 'hub', 'snapshot?snap=a': 'hub', 'compare?cmp=a..b': 'hub', councils: 'councils', 'org?c=x': 'councils', orbit: 'councils', 'meeting?c=x': 'councils', 'seats?council=c': 'councils', 'reqs?council=c': 'councils', reqs: 'councils', 'resources?rt=ent': 'councils',
+    snapshots: 'hub', 'snapshot?snap=a': 'hub', 'compare?cmp=a..b': 'hub', 'lenses?lv=council': 'map', councils: 'councils', 'org?c=x': 'councils', orbit: 'councils', 'meeting?c=x': 'councils', 'seats?council=c': 'councils', 'reqs?council=c': 'councils', reqs: 'councils', 'resources?rt=ent': 'councils',
     workshops: 'workbench', 'workshop?id=w': 'workbench', workbench: 'workbench', 'admin?tab=tags': 'admin', portfolios: 'admin', 'archive?tab=trash': 'admin', 'data-health': 'admin' };
   for (const [r, k] of Object.entries(sec)) assert.equal(navKeyOf(r), k, r);
   assert.equal(navKeyOf('unknown'), '');
@@ -41,10 +41,11 @@ test('S-1: كل صفحة تنتمي إلى قسم، والروابط القدي�
 test('S-1: تبويبات كل قسم والنشط منها', () => {
   assert.deepEqual(tabKeys('today'), ['today*', 'tasks', 'mine']);
   assert.deepEqual(tabKeys('mine'), ['today', 'tasks', 'mine*']);
-  assert.deepEqual(tabKeys('map'), ['map*', 'relations', 'structure'], 'الشجرة الكبرى متقدمة');
-  assert.deepEqual(tabKeys('relations?rl_v=tree'), ['map', 'relations*', 'structure']);
-  assert.deepEqual(tabKeys('map', { advanced: true }), ['map*', 'relations', 'structure', 'tree']);
-  assert.deepEqual(tabKeys('tree?mode=big'), ['map', 'relations', 'structure', 'tree*'], 'المتقدم يظهر إن كنت فيه');
+  assert.deepEqual(tabKeys('map'), ['map*', 'lenses', 'relations', 'structure'], 'الشجرة الكبرى متقدمة');
+  assert.deepEqual(tabKeys('relations?rl_v=tree'), ['map', 'lenses', 'relations*', 'structure']);
+  assert.deepEqual(tabKeys('lenses?lv=org'), ['map', 'lenses*', 'relations', 'structure'], 'مركز المنظورات في قسم الخريطة');
+  assert.deepEqual(tabKeys('map', { advanced: true }), ['map*', 'lenses', 'relations', 'structure', 'tree']);
+  assert.deepEqual(tabKeys('tree?mode=big'), ['map', 'lenses', 'relations', 'structure', 'tree*'], 'المتقدم يظهر إن كنت فيه');
   assert.deepEqual(tabKeys('board'), ['board*', 'roadmap', 'brands', 'risks']);
   assert.deepEqual(tabKeys('portfolio?pf=p1'), ['board', 'portfolio*', 'roadmap', 'brands', 'risks']);
   assert.deepEqual(tabKeys('matrix'), ['board', 'roadmap', 'brands', 'risks', 'matrix*']);
@@ -62,9 +63,9 @@ test('S-1: تبويبات كل قسم والنشط منها', () => {
 test('S-1: التبويبات تتبع الصلاحية', () => {
   const viewer = acc();
   assert.deepEqual(tabKeys('workshops', { access: viewer }), [], 'التشكيلات أداة للكاتب؛ تبويب واحد = بلا شريط');
-  assert.deepEqual(tabKeys('map', { access: viewer, advanced: true }), ['map*', 'relations', 'structure'], 'الشجرة الكبرى أداة عمل');
+  assert.deepEqual(tabKeys('map', { access: viewer, advanced: true }), ['map*', 'lenses', 'relations', 'structure'], 'الشجرة الكبرى أداة عمل');
   const treeOnly = acc({ restricted: true, canSee: k => k === 'tree' });
-  assert.deepEqual(tabKeys('map', { access: treeOnly, advanced: true }), ['map*', 'relations', 'structure', 'tree']);
+  assert.deepEqual(tabKeys('map', { access: treeOnly, advanced: true }), ['map*', 'lenses', 'relations', 'structure', 'tree']);
   assert.deepEqual(tabKeys('brands', { access: treeOnly, advanced: true }), ['roadmap', 'brands*', 'matrix'], 'لا محافظ ولا مخاطر ولا لقطات');
   const all = Object.values(SECTION_TABS).flat();
   assert.equal(new Set(all.map(t => t.key)).size, all.length, 'لا تبويب مكرر');
