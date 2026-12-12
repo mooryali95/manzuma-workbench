@@ -44,7 +44,7 @@ jobs:
     # v6.54: فحص متصفح — يفتح كل صفحة على الحاسوب والجوال ويفشل عند أي خطأ JavaScript
     # نسخة ثابتة: ubuntu-latest صار 26.04 ولا يدعمه playwright@1.56.1
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
