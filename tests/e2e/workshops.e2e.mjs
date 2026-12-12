@@ -70,7 +70,7 @@ async function sa(page) {
   await confirmModal(page); await page.waitForTimeout(400);
   check((await loc(page)).startsWith('#workshop?id='), 'تفتح الورشة بعد الإنشاء', await loc(page));
   check((await page.locator('.ws-tag').innerText()).includes('ورشة الأيتام') && (await page.locator('.ws-tag').innerText()).includes('منظومة'), 'الوسم بالاسم والتاريخ والجهة');
-  check(await page.locator('[data-ws-col]').count() === 5, 'خمسة أعمدة');
+  check(await page.locator('[data-ws-col]').count() === 6, 'ستة أعمدة (W2: الأشخاص)');
   check(await overflow(page) <= 1, 'بلا تمرير أفقي');
 }
 async function sb(page) {

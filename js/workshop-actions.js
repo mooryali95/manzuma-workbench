@@ -6,6 +6,7 @@
 import { uid } from './models.js';
 import { flatWorkPlan } from './portfolio-model.js';
 import { newWorkshop, patchCard, matchEntity, workshopTag } from './workshop-model.js';
+import { resolveMatch } from './workshop-match-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 export const workshops = (store) => (store.full?.workshops || []).filter(w => !w.deleted_at);
@@ -46,7 +47,7 @@ export async function wsUpload(store, ws, file) {
 export const wsFileUrl = (store, path) => store.adapter?.workshopFileUrl ? store.adapter.workshopFileUrl(path) : null;
 
 /* الاعتماد. opts: entities {}; works {mode:'link', itemId} | {mode:'create', table, portfolioId}; ideas = works؛
-   decisions {itemId}; tasks {itemId?}. يعيد { ws, created } */
+   decisions {itemId}; tasks {itemId?}؛ people (W2): المطابَق يُربط بالفرد، وإلا فرد خارجي جديد. يعيد { ws, created } */
 export async function approveCard(store, ws, card, opts = {}) {
   store.assertWrite?.();
   if (busy.has(card.id)) throw new Error('الاعتماد جارٍ لهذه البطاقة');
@@ -58,12 +59,28 @@ export async function approveCard(store, ws, card, opts = {}) {
   busy.add(card.id);
   try { return await approveInner(store, ws, card, opts); } finally { busy.delete(card.id); }
 }
+/* W2: هدف الاعتماد للأشخاص والجهات — المطابقة المختارة (حية)، ومسحها الصريح ⇒ جديد، وإلا مطابقة الاسم (منع التكرار) */
+export function matchedTarget(card, rows, kind) {
+  const r = resolveMatch(card, rows, kind);
+  if (r.cleared) return null;
+  return r.row || matchEntity(rows.filter(x => x.status !== 'archived'), card.title);
+}
 async function approveInner(store, ws, card, opts) {
   const tag = tagOf(store, ws);
   const created = [];
   let result = null;
-  if (card.col === 'entities') {
-    const hit = matchEntity(store.full?.entities || [], card.title);
+  if (card.col === 'people') {
+    const m = matchedTarget(card, store.full?.individuals || [], 'individual');
+    if (m) result = { table: 'individuals', id: S(m.id), linked: true };
+    else {
+      const rec = { id: uid('ind'), name_ar: card.title, notes: [card.note, tag].filter(Boolean).join('\n'),
+        ...(store.full?.features?.resources ? { affiliation: 'external', affiliation_at: new Date().toISOString() } : {}) };
+      const row = await store.actCreate('individuals', rec, 'فرد من ورشة');
+      if (!row) throw new Error('لم يُنشأ الفرد');
+      result = { table: 'individuals', id: S(row.id) }; created.push({ table: 'individuals', id: S(row.id) });
+    }
+  } else if (card.col === 'entities') {
+    const hit = matchedTarget(card, store.full?.entities || [], 'entity');
     if (hit) result = { table: 'entities', id: S(hit.id), linked: true };
     else {
       const row = await store.actCreate('entities', { id: uid('ent'), name_ar: card.title, notes: [card.note, tag].filter(Boolean).join('\n') }, 'جهة من ورشة');

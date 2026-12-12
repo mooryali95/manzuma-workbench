@@ -22,7 +22,7 @@
 .ws-sum { margin: 6px 0 10px; font-size: 13px; }
 .linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--gold-ink); text-decoration: underline; cursor: pointer; text-align: start; }
 
-.ws-board { display: grid; gap: 10px; grid-template-columns: repeat(5, minmax(220px, 1fr)); overflow-x: auto; padding-bottom: 6px; }
+.ws-board { display: grid; gap: 10px; grid-template-columns: repeat(6, minmax(220px, 1fr)); overflow-x: auto; padding-bottom: 6px; }
 .ws-col { background: var(--softest); border: 1px solid var(--line); border-radius: 14px; padding: 8px; min-width: 0; display: flex; flex-direction: column; }
 .ws-col[data-drag-over="true"] { border-color: var(--gold-mid); background: var(--gold-bg); }
 .ws-col-h { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
@@ -46,6 +46,14 @@
 .ws-chip.dropped { color: var(--ink-3); }
 .ws-c-acts { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin-top: 2px; }
 .ws-move { font: inherit; font-size: 12px; max-width: 130px; }
+/* W2: التحليل التلقائي */
+.ws-ai-slot { display: contents; }
+.ws-ai-off { font-size: 12.5px; align-self: center; }
+.ws-ai-row { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; font-size: 12px; }
+.ws-ai { display: inline-block; padding: 1px 7px; border-radius: 999px; background: var(--gold-bg); color: var(--gold-ink); border: 1px solid var(--gold-mid); }
+.ws-match { font: inherit; font-size: 12px; padding: 1px 8px; border-radius: 999px; border: 1px dashed var(--line-strong); background: var(--paper); color: var(--ink-2); cursor: pointer; max-width: 100%; overflow-wrap: anywhere; text-align: start; }
+span.ws-match { cursor: default; }
+.ws-match.on { border-style: solid; color: var(--green-ink); }
 
 .ws-print { background: var(--paper); border: 1px solid var(--line); border-radius: 14px; padding: 20px 24px; }
 .ws-print h1 { font-size: 22px; margin: 0 0 4px; }
@@ -57,6 +65,8 @@
 @media (max-width: 760px) {
   .ws-board { grid-template-columns: 1fr; overflow-x: visible; }
   .ws-print { padding: 14px; }
+  .app-header.ws-head { flex-wrap: wrap; }
+  .app-header.ws-head .ws-acts { flex: 1 1 100%; flex-wrap: wrap; min-width: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .ws-c { transition: none; } }
 @media print {

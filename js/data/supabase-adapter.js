@@ -387,6 +387,19 @@ export class SupabaseAdapter extends DataAdapter {
     if (data && data.ok === false) throw new Error(data.error || 'تعذّر الاتصال بـMI');
     return data;
   }
+  /* W2: تحليل الورشة (دالة workshop-analyze). body: { probe:true } | { workshop_id } */
+  async workshopAnalyze(body = {}) {
+    const { data, error } = await this.client.functions.invoke('workshop-analyze', { body });
+    if (error) {
+      if (body.probe) return { ok: false, failed: true, enabled: false };   /* فشل الفحص لا يُحفظ: يُعاد لاحقاً */
+      let msg = error.message;
+      try { const j = await error.context?.json?.(); if (j?.error) msg = j.error; } catch { /* نص عام */ }
+      if (/Failed to send|FunctionsFetchError|404|not found/i.test(msg)) msg = 'دالة workshop-analyze غير منشورة بعد (docs/WORKSHOPS.md)';
+      throw new Error(msg);
+    }
+    if (data && data.ok === false) throw new Error(data.error || 'تعذّر التحليل');
+    return data;
+  }
   /* W1: ملفات الورش في حاوية «workshops» الخاصة (v6_98) */
   async workshopUpload(path, file) {
     const { error } = await this.client.storage.from('workshops').upload(path, file, { upsert: false, contentType: file.type || undefined });

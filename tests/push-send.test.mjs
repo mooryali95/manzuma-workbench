@@ -48,7 +48,7 @@ test('القواعد من النموذج المشترك', () => {
 test('النشر الآلي يشمل push-send', () => {
   const y = read('.github/workflows/deploy-functions.yml');
   assert.match(y, /supabase functions deploy push-send --no-verify-jwt/);
-  assert.match(y, /invite push-send( ruya-sync)?( mi-proxy)?; do/);
+  assert.match(y, /invite push-send( ruya-sync)?( mi-proxy)?( workshop-analyze)?; do/);
 });
 
 test('الترحيل: آمن للتكرار، RLS على الجداول الثلاثة، ودوال الخادم محجوبة عن المستخدم', () => {

@@ -80,6 +80,7 @@ import { mark as perfMark, summary as perfSummary, progressText } from './perf.j
 import { renderLazy, nextToken } from './lazy-view.js';   /* v6.74 */
 import { mountPlanBell } from './components/plan-bell.js';
 import { prefs } from './prefs.js';
+import { resetAiProbe } from './workshop-ai-actions.js';
 
 let store = null;
 let router = null;
@@ -1098,7 +1099,7 @@ async function boot() {
     setTimeout(() => maybeNudgePasskey(auth, { force: authLink?.kind === 'link' }), 1500);
     /* خروج من تبويب آخر → عودة لشاشة الدخول */
     /* v6.69 (SEC-1/T3): كل خروج (تبويب آخر، انتهاء الجلسة) يلغي اشتراك الإشعارات على هذا المتصفح أيضاً */
-    auth.onChange(async (event) => { if (event === 'SIGNED_OUT') { await pushUnsubscribe(auth.client).catch(() => {}); await wipeLocalData(); location.reload(); } });
+    auth.onChange(async (event) => { resetAiProbe();   /* W2: فحص «حلّل» يتبع المستخدم */ if (event === 'SIGNED_OUT') { await pushUnsubscribe(auth.client).catch(() => {}); await wipeLocalData(); location.reload(); } });
     /* اشتراك متصفح بقي من مستخدم سابق لا يرثه هذا المستخدم */
     if (auth.user?.id) pushReconcileOwner(auth.user.id).catch(() => {});
   }

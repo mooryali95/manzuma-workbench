@@ -90,6 +90,8 @@ jobs:
         run: node tests/e2e/mi-meetings.e2e.mjs
       - name: "فحص ورش العمل (W1: اللوحة والاعتماد)"
         run: node tests/e2e/workshops.e2e.mjs
+      - name: "فحص تحليل الورش (W2: «✨ حلّل» والمطابقة والتراجع)"
+        run: node tests/e2e/workshop-analyze.e2e.mjs
       - name: "فحص الموطن والروابط (S-2: «＋ ربط» و«＋ إضافة»)"
         run: node tests/e2e/links.e2e.mjs
       - name: خريطة العلاقات (e2e)
