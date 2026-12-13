@@ -17,6 +17,7 @@ import { offerUndoEdit } from '../components/undo.js';
 import { countsForConcept, projectStatus, uid } from '../models.js';
 import { count as arN } from '../ar.js';
 import { escapeText } from '../utils.js';
+import { workBadgesHtml, workBadgesFor } from '../components/work-badges.js';   /* V3 */
 import { prependHubTabs } from '../components/hub-tabs.js';
 import { coverageText } from '../progress-model.js';   /* v6.58 RC-01 */
 import {
@@ -52,7 +53,7 @@ export function linkedSectionHtml(store, kind, id) {
       <p class="ph-empty">تعمل هنا وموطنها في مكان آخر؛ لا تدخل في العدّ ولا في المالية.</p>
       <ul class="ph-rows" role="list">${rows.map(r => `<li><a class="ph-row" href="#item?id=${escapeAttr(encodeURIComponent(r.id))}">
         <span class="ph-row-name"><b>${escapeText(r.name)}</b>
-          <span class="ph-tags">${r.roles.map(x => `<span class="ph-tag">🔗 ${escapeText(x.role_ar)}</span>`).join('')}<span class="ph-tag">📍 ${escapeText(r.home.label)}</span></span></span></a></li>`).join('')}</ul>
+          <span class="ph-tags">${r.roles.map(x => `<span class="ph-tag">🔗 ${escapeText(x.role_ar)}</span>`).join('')}<span class="ph-tag">📍 ${escapeText(r.home.label)}</span></span></span></a>${workBadgesHtml(store.full, r.row)}</li>`).join('')}</ul>
     </section>`;
 }
 import { conceptItems, itemLink, computePortfolioStats, hashOf } from '../portfolio-model.js';   /* CC-4 */
@@ -659,7 +660,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       <span class="ph-hdot" title="${attr(HEALTH_LABEL[i.health] || '')}" aria-label="${attr(HEALTH_LABEL[i.health] || '')}"></span>
       <span class="ph-row-name"><b>${esc(i.name)}</b>
         <span class="ph-tags"><span class="ph-tag">${KIND_AR[i.kind]}</span>${i.lineName ? `<span class="ph-tag">${esc(i.lineName)}</span>` : ''}${i.brandName ? `<span class="ph-tag">${esc(i.brandName)}</span>` : ''}${i.decision ? '<span class="ph-tag t-decision">ينتظر قراراً</span>' : ''}</span></span>
-      <span class="ph-row-meta"><span>${esc(shortDual(i.due))}</span><span>${esc(i.owner || '')}</span></span></a></li>`;
+      <span class="ph-row-meta"><span>${esc(shortDual(i.due))}</span><span>${esc(i.owner || '')}</span></span></a>${workBadgesFor(store.full, i.id, { skip: ['pf'] })}</li>`;
 
   const drawList = () => {
     const shown = m.items.filter(i => match(i, phFilter));

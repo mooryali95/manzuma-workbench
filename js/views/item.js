@@ -17,6 +17,7 @@ import { ORBIT } from '../orbit-config.js';
 import { resolveStage } from '../orbit-model.js';
 import { historyOf, actionState } from '../decisions-model.js';
 import { projectProgress } from '../models.js';
+import { workBadgesHtml } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { ruyaBadgeHtml } from '../ruya-link.js';   /* المرحلة 2 */
 import { renderProjectDetail, renderDecisionsSection } from './project.js';
@@ -88,6 +89,7 @@ export function renderItem(root, store, router, params = {}) {
       <p class="it-sub">${esc([concept?.name, product && kind !== 'product' ? ctx.path.find(p => p.level === 'product')?.label : null].filter(Boolean).join(' · ') || '—')}</p>
       ${kind !== 'product' && linksOn(store) ? '<div class="it-home" data-home></div>' : ''}
       <div class="it-chips">
+        ${workBadgesHtml(store.full, item)}
         ${kind !== 'product' ? (ent
           ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(ent.name_ar)}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
           : '<span class="it-chip is-warn">بلا عميل بعد</span>') : ''}

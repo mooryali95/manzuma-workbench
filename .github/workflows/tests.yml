@@ -44,7 +44,7 @@ jobs:
     # v6.54: فحص متصفح — يفتح كل صفحة على الحاسوب والجوال ويفشل عند أي خطأ JavaScript
     # نسخة ثابتة: ubuntu-latest صار 26.04 ولا يدعمه playwright@1.56.1
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -60,6 +60,8 @@ jobs:
         run: node tests/e2e/levels.e2e.mjs
       - name: فحص التبويبات الستة الثابتة (نظرة · المحافظ · المجالس · البراندات · الموارد · الخطة)
         run: node tests/e2e/tabs.e2e.mjs
+      - name: فحص الشارات القابلة للضغط والإضافة بالمستوى
+        run: node tests/e2e/badges.e2e.mjs
       - name: فحص دورة الحياة (الإدارة والحذف والتراجع)
         run: node tests/e2e/lifecycle.e2e.mjs
       - name: فحص الإدارة والترتيب (end to end)

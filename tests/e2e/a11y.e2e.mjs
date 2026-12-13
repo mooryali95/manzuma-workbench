@@ -162,6 +162,18 @@ try {
       const v = await axe(page);
       check(!v.length, `${h} بلا مخالفات`, `${v.length}: ` + v.slice(0, 30).join(' | '));
     }
+    /* V3: شارات العمل أزرار حقيقية بوسم aria، وبطاقات اللوحة بشاراتها بلا مخالفات */
+    console.log(`${TAG} (a1) شارات العمل`);
+    await gotoHash(page, '#item?id=w1');
+    check(await page.locator('.it-hero [data-wbg]').count() > 0
+      && await page.locator('.it-hero [data-wbg]').evaluateAll(xs => xs.every(x => x.tagName === 'BUTTON' && x.getAttribute('aria-label') && !x.closest('a'))), 'الشارات أزرار بوسم aria خارج الروابط');
+    await gotoHash(page, '#board');
+    const cellBtn = page.locator('.bd-cell button[data-cell]').first();
+    if (await cellBtn.count()) {
+      await cellBtn.click(); await page.waitForTimeout(500);
+      const v = await axe(page);
+      check(!v.length, 'بطاقات اللوحة بشاراتها بلا مخالفات', `${v.length}: ` + v.slice(0, 20).join(' | '));
+    }
     /* V1: شريط المستوى وقائمته المفتوحة (الكيانات) */
     console.log(`${TAG} (a2) شريط المستوى`);
     await gotoHash(page, '#board');

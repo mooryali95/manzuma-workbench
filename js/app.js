@@ -30,6 +30,8 @@ import './data/clickup-adapter.js';
 import { renderPortfolioDetail } from './views/portfolio.js';
 import { renderItem, renderConcept } from './views/item.js';
 import { openQuickCreate } from './components/quick-create.js';
+import { bindWorkBadges } from './components/work-badges.js';   /* V3 */
+import { badgeFilterRoute, addPrefill, councilAccess } from './badges-model.js';   /* V3 */
 import { syncEmptyGuide } from './components/empty-guide.js';   /* N5 */
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
@@ -586,6 +588,7 @@ function renderShellHeader(rootHeader) {
 
   syncCouncilTitle();
   bindScopeKeys();
+  bindWorkBadges({ onFilter: badgeFilter, onLevel: (orgId) => orgId && pickLevel({ orgId, brandId: null }, { byBar: false }) });   /* V3 */
 
   /* دليل سريع */
   rootHeader.querySelector('#btn-guide')?.addEventListener('click', () => openGuide(auth));
@@ -616,7 +619,7 @@ function renderShellHeader(rootHeader) {
 
   /* إدارة المستخدمين (owner) */
   rootHeader.querySelector('#btn-users')?.addEventListener('click', () => openAccessModal({ store, auth }));
-  rootHeader.querySelector('#btn-new')?.addEventListener('click', () => openQuickCreate(store, router));   /* v6.34 */
+  rootHeader.querySelector('#btn-new')?.addEventListener('click', () => openQuickCreate(store, router, { prefill: addPrefillHere() }));   /* v6.34، V3 */
   rootHeader.querySelector('#btn-reports')?.addEventListener('click', () => openReports(store.adapter));
   rootHeader.querySelector('#btn-feedback')?.addEventListener('click', () => openFeedback(store.adapter));
   rootHeader.querySelector('#btn-passkeys')?.addEventListener('click', () => openPasskeysModal(auth));
@@ -812,9 +815,9 @@ function syncCouncilTitle() {
   window._markActiveNav?.();   /* V2: روابط التبويبات بالمستوى */
 }
 /* V1: اختيار مستوى من الشريط: يبقى في التبويب نفسه، وصفحات التفاصيل تعود إلى ما يناسب المستوى */
-function pickLevel(lv) {
+function pickLevel(lv, { byBar = true } = {}) {
   if (!store) return;
-  levelByBar = true;
+  levelByBar = byBar;   /* V3: شارة 🔗 تنتقل بالمساعد نفسه لكن بتنبيه «انتقلت إلى…» */
   const { view, params } = hashRoute();
   const sc = setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
   const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
@@ -853,6 +856,22 @@ function clearPageFilter(sc) {
   const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
   navLevel(view || 'board', { ...keep, ...up });
+}
+
+/* V3: شارة المحفظة/المجلس ← فلتر الصفحة (المستوى كما هو، والتبويب نفسه متى فهمت الصفحة الفلتر) */
+function badgeFilter(which, id) {
+  if (!store || !id) return;
+  const { view, params } = hashRoute();
+  const r = badgeFilterRoute(view, params, which, id, store.full);   /* كيان الهدف يغلب: الشريط والفلتر متفقان */
+  router?.navigate ? router.navigate(r.view, r.params) : (location.hash = r.view + '?' + new URLSearchParams(r.params));
+}
+/* V3: «＋ إضافة» يعبّئ «تحت ماذا؟» من المستوى وفلتر الصفحة */
+function addPrefillHere() {
+  if (!store?.full) return null;
+  const { view, params } = hashRoute();
+  const lv = currentLevel() || { orgId: null, brandId: null };
+  const ctx = { auth: store.auth, localCanWrite: store.adapter?.localCanWriteCouncil ? (c) => store.adapter.localCanWriteCouncil(c) : null, flatAvailable: store.flatAvailable };
+  try { return addPrefill(store.full, lv, OUTSIDE_VIEWS.has(view) ? {} : effectiveParams(params), { canAdd: (cid) => !!councilAccess(ctx, cid) }); } catch { return null; }
 }
 
 /* v6.60: فتح/إغلاق مبدّل النطاق مع مزامنة aria-expanded */
@@ -911,7 +930,7 @@ function quickCreateHere() {
   const q = new URLSearchParams(qs);
   const itemId = view === 'item' ? q.get('id') : '';
   const parentId = itemId || currentScope().pfId || '';
-  openQuickCreate(store, router, parentId ? { parentId } : {});
+  openQuickCreate(store, router, { ...(parentId ? { parentId } : {}), prefill: addPrefillHere() });
 }
 window.addEventListener('manzuma:quick-create', () => quickCreateHere());
 

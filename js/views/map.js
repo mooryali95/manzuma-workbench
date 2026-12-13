@@ -20,6 +20,7 @@ import { createPlanFor, openLinkPlanModal, openInPlanner } from '../components/p
 import { itemStatus } from '../filters.js';
 import { CLIENT_STATUS } from '../hierarchy-model.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
+import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday } from '../dates.js';
 import { prefs } from '../prefs.js';
@@ -85,6 +86,7 @@ export function renderMap(root, store, router, params = {}) {
           <h1 class="mp-title" id="mp-title">${esc(N.name)}</h1>
           ${L.parent ? `<p class="mp-under">يتبع <a href="${attr(L.parent.mapHref)}">${esc(L.parent.name)}</a></p>` : '<p class="mp-under">أعلى الهيكل</p>'}
           <div class="mp-chips">
+            ${isItem ? workBadgesFor(full, N.id) : ''}
             ${N.countsText ? `<span class="mp-chip">${esc(N.countsText)}</span>` : '<span class="mp-chip is-dim">لا فروع تحته</span>'}
             ${isProduct ? `<span class="mp-chip${N.planId ? '' : ' is-dim'}">🎯 ${N.planId ? 'جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}
             ${N.status ? `<span class="mp-chip"><i class="mp-dot mp-dot-${attr(N.status)}" aria-hidden="true"></i>${ST[N.status]}</span>` : ''}

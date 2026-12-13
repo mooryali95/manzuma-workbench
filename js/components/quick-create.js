@@ -20,6 +20,18 @@ import { escapeText as esc } from '../utils.js';
 import { LINK_ROLES, parseTargetKey, linksOn } from '../links-model.js';   /* S-2 */
 import { addLink } from '../links-actions.js';
 import { nextOrder } from '../order-model.js';   /* v6.65 */
+import { portfoliosUnder, councilAccess } from '../badges-model.js';   /* V3 */
+
+/* V3: صلاحية الإضافة في مجلس المحفظة (لا المجلس الحالي): 'write' | 'propose' | null */
+const accessCtx = (store) => ({ auth: store.auth, flatAvailable: !!store.flatAvailable,
+  localCanWrite: store.adapter?.localCanWriteCouncil ? (c) => store.adapter.localCanWriteCouncil(c) : null });
+const pfCouncil = (store, p) => (p?.council_id != null ? String(p.council_id) : String(store.councilId ?? ''));
+export const pfAccess = (store, p) => councilAccess(accessCtx(store), pfCouncil(store, p));
+/* هل يستطيع إضافة عمل في أي محفظة حية؟ */
+function anyWorkAccess(store) {
+  const pfs = (store.full?.portfolios || store.state?.portfolios || []).filter(p => !p.deleted_at && p.is_active !== false);
+  return pfs.some(p => pfAccess(store, p));
+}
 const TABLE = { concept: 'concepts', product: 'products', initiative: 'initiatives', project: 'projects' };
 const AR = { initiative: 'مبادرة', project: 'مشروع', product: 'منتج' };
 const LABEL = { concept: 'خط', product: 'براند', initiative: 'مبادرة', project: 'مشروع' };
@@ -33,8 +45,10 @@ const LABEL = { concept: 'خط', product: 'براند', initiative: 'مبادر�
 export function openQuickCreate(store, router, opts = {}) {
   /* المقترِح يضيف مبادرة أو مشروعاً عبر نموذج العمل (createFlatWork يرسله اقتراحاً للمالك)؛
      الوسوم والنموذج القديم للمحررين وحدهم */
+  /* V3: الوسوم والنموذج القديم بصلاحية المجلس الحالي؛ نموذج العمل بصلاحية مجلس المحفظة المختارة */
   const proposeOnly = !store.canWrite || store.isProposer;
-  if (proposeOnly && !(store.isProposer && store.flatAvailable)) { toastError('الإضافة للمحررين'); return; }
+  const worksOk = store.flatAvailable ? anyWorkAccess(store) : !proposeOnly;
+  if (proposeOnly && !worksOk) { toastError('الإضافة للمحررين'); return; }
   if (proposeOnly && opts.level && !useWorkForm(store, opts.level)) { toastError('إضافة الوسوم للمحررين'); return; }
   if (!opts.level) return chooseLevel(store, router, { ...opts, proposeOnly });
   if (useWorkForm(store, opts.level)) return flatForm(store, router, opts);
@@ -181,26 +195,58 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
 /* ─── v6.56 نموذج العمل: المحفظة إلزامية، والخط والبراند وسمان اختياريان ───
    يُستعمل متى طُبّق الترحيل، في وضع التسطيح وخارجه. بلا خط يُضاف العمل إلى خط المحفظة الافتراضي «عام».
    opts.parentId: محفظة أو خط أو منتج مختار مسبقاً؛ opts.conceptId/lineId: خط مقترح */
-function flatForm(store, router, { level, parentId = '', lineId = '', conceptId = '' }) {
+function flatForm(store, router, { level, parentId = '', lineId = '', conceptId = '', prefill = null }) {
   const L = CREATE_LEVELS.find(l => l.key === level);
   const state = store.state;
-  const pfs = (state.portfolios || []).filter(p => p.is_active !== false);
-  if (!pfs.length) { toastError('أضف محفظة أولاً'); return; }
-  const lines = (state.concepts || []).filter(c => c.is_active !== false && !c.is_default_line)   /* v6.64: المؤرشف خارج الإسقاط */;
+  /* V3: «تحت ماذا؟» بالكيان ثم المجلس ثم المحفظة من كل المنصة (لا المجلس الحالي وحده)، معبّأة من المستوى */
+  const lifeOk = (tb, r) => { try { return store.life ? store.life.isLive(tb, r) : !r.deleted_at; } catch { return !r.deleted_at; } };
+  const orgMode = !!(store.orgsEnabled && store.full && (store.orgs || []).length);
+  const src = orgMode ? store.full : state;
+  const pfsAll = (src.portfolios || []).filter(p => p.is_active !== false && (!orgMode || lifeOk('portfolios', p)));
+  /* V3: لا تُعرض إلا محافظ يكتب فيها المستخدم أو يقترح (بحسب مجلس كل محفظة) */
+  const pfsAny = pfsAll;
+  const pfsW = pfsAll.filter(p => pfAccess(store, p));
+  const councilsLive = orgMode ? (store.councils || []).filter(c => !c._virtual && pfsW.some(p => String(p.council_id) === String(c.id))) : [];
+  const orgsLive = orgMode ? (store.orgs || []).filter(o => councilsLive.some(c => String(c.org_id) === String(o.id))) : [];
+  const pfs = pfsW;
+  if (!pfsAny.length) { toastError('أضف محفظة أولاً'); return; }
+  if (!pfs.length) { toastError('لا محفظة تملك الإضافة فيها'); return; }
+  const lines = (src.concepts || []).filter(c => c.is_active !== false && !c.is_default_line && (!orgMode || lifeOk('concepts', c)))   /* v6.64: المؤرشف خارج الإسقاط */;
   /* v6.56: الخطوط تُصفّى بالمحفظة المختارة (وما لا محفظة له يصلح لكل محفظة)، وتُحدَّث عند تغيير المحفظة */
   const linesOf = (pf) => lines.filter(c => !pf || c.portfolio_id == null || String(c.portfolio_id) === String(pf));
   const lineOptions = (pf) => [{ value: '', label: '— بلا خط —' }, ...linesOf(pf).map(c => ({ value: c.id, label: c.name }))];
   const brands = store.brandsEnabled ? store.brands : [];
   const wf = workFields(store, '', { client_status: level === 'project' ? 'contracted' : 'prospect' }).filter(f => f.name !== '_product');
-  const pre = workPrefill(state, { parentId, conceptId, lineId, level, flat: store.flat });
-  const pf0 = pre.portfolioId || (pfs.length === 1 ? pfs[0].id : '');
+  /* V3: الأب الصريح (خط/منتج/مبادرة/مشروع) من كل البيانات، ومحفظته تغلب تعبئة المستوى وفلتر الصفحة */
+  const F = store.full || state;
+  const pre = workPrefill({ ...state, portfolios: pfsAny, concepts: F.concepts || state.concepts, products: F.products || state.products,
+    initiatives: F.initiatives || state.initiatives, projects: F.projects || state.projects }, { parentId, conceptId, lineId, level, flat: store.flat });
+  const P0 = prefill || {};
+  /* الأب الصريح ذو المحفظة يغلب: لا يُستعمل كيان المستوى ولا مجلسه ولا محفظته */
+  const P = pre.portfolioId ? { brandId: P0.brandId } : P0;
+  const okPf = (id) => pfs.some(p => String(p.id) === String(id));
+  const pfPick = (pre.portfolioId && okPf(pre.portfolioId) ? pre.portfolioId : '') || (pfs.some(p => String(p.id) === String(P.portfolioId)) ? String(P.portfolioId) : '');
+  const pfRow = pfs.find(p => String(p.id) === pfPick);
+  const cPick = pfRow ? String(pfRow.council_id) : (councilsLive.some(c => String(c.id) === String(P.councilId)) ? String(P.councilId) : '');
+  const cRow = councilsLive.find(c => String(c.id) === cPick);
+  const oPick = cRow?.org_id ? String(cRow.org_id) : (orgsLive.some(o => String(o.id) === String(P.orgId)) ? String(P.orgId) : '');
+  const under = (o, c) => orgMode ? portfoliosUnder(store.full, pfs, { orgId: o, councilId: c }) : pfs;
+  const pfChoices = under(oPick, cPick);
+  const pf0 = pfPick || (pfChoices.length === 1 ? pfChoices[0].id : '');
+  const councilOptions = (o) => [{ value: '', label: o ? '— كل مجالس الكيان —' : '— كل المجالس —' }, ...councilsLive.filter(c => !o || String(c.org_id) === String(o)).map(c => ({ value: c.id, label: c.name_ar }))];
+  const pfOptions = (o, c) => [{ value: '', label: 'اختر المحفظة…' }, ...under(o, c).map(p => ({ value: p.id, label: p.name_ar }))];
   const fields = [
+    ...(orgMode ? [
+      { name: '_org', label: 'تحت ماذا؟ الكيان', type: 'select', value: oPick,
+        options: [{ value: '', label: '— كل الكيانات —' }, ...orgsLive.map(o => ({ value: o.id, label: o.name_ar }))],
+        help: 'معبّأ من المستوى الحالي، ويمكنك تغييره.' },
+      { name: '_council', label: 'المجلس', type: 'select', value: cPick, options: councilOptions(oPick) }] : []),
     { name: '_pf', label: 'المحفظة', type: 'select', required: true, value: pf0,
-      options: [{ value: '', label: 'اختر المحفظة…' }, ...pfs.map(p => ({ value: p.id, label: p.name_ar }))] },
+      options: pfOptions(oPick, cPick) },
     { name: 'name', label: `اسم ${L.ar}`, required: true, placeholder: 'مثل: أيتام كوسوفو' },
     { name: '_line', label: 'الخط (اختياري)', type: 'select', value: pre.lineId, options: lineOptions(pf0),
       help: 'وسم للتجميع والفرز. بلا خط يُضاف العمل إلى خط المحفظة العام.' },
-    ...(brands.length ? [{ name: '_brand', label: 'البراند (اختياري)', type: 'select', value: brands.some(b => String(b.id) === pre.brandId) ? pre.brandId : '',
+    ...(brands.length ? [{ name: '_brand', label: 'البراند (اختياري)', type: 'select', value: brands.some(b => String(b.id) === (pre.brandId || String(P.brandId || ''))) ? (pre.brandId || String(P.brandId || '')) : '',
       options: [{ value: '', label: '— بلا براند —' }, ...brands.map(b => ({ value: b.id, label: b.name }))] }] : []),
     ...wf,
     { name: 'owner', label: 'المسؤول (اختياري)' },
@@ -226,9 +272,19 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
       try {
         const work = await readWork(store, data, level);
         if (!work) return false;
-        const row = await store.createFlatWork(work.kind, { portfolioId: data._pf, lineId: data._line || null, brandId: data._brand || null, parentItemId: pre.parentItemId || null,
+        /* V3: بوابة المقترح بمجلس المحفظة المختارة: يُضبط المجلس الحالي عليه قبل الإنشاء (يُعاد عند الفشل) */
+        const pickedPf = pfs.find(p => String(p.id) === String(data._pf));
+        if (!pickedPf || !pfAccess(store, pickedPf)) { toastError('لا تملك الإضافة في هذه المحفظة'); return false; }
+        const prevCouncil = store.councilId;
+        const targetCouncil = pickedPf.council_id != null ? String(pickedPf.council_id) : null;
+        if (targetCouncil && String(prevCouncil) !== targetCouncil) store.setCouncil?.(targetCouncil);
+        const restore = () => { if (String(store.councilId) !== String(prevCouncil)) store.setCouncil?.(prevCouncil); };
+        let row;
+        try {
+          row = await store.createFlatWork(work.kind, { portfolioId: data._pf, lineId: data._line || null, brandId: data._brand || null, parentItemId: pre.parentItemId || null,
           name, owner: data.owner || null, description: data.description || null, ...work.patch });
-        if (!row) return;   /* اقتراح أُرسل للمالك */
+        } catch (e) { restore(); throw e; }
+        if (!row) { restore(); return; }   /* اقتراح أُرسل للمالك */
         await store.logAudit({ action: `${level}_create`, entity_type: level, entity_id: String(row.id),
           summary_ar: `إضافة ${L.ar}: «${name}»` });
         const tgt = parseTargetKey(data._link_to);
@@ -245,6 +301,23 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
   /* v6.56: تحديث خيارات الخط عند تغيير المحفظة، مع إبقاء الخط المختار إن بقي صالحاً */
   const pfSel = document.querySelector('#modal-body select[data-name="_pf"]');
   const lineSel = document.querySelector('#modal-body select[data-name="_line"]');
+  /* V3: الكيان يحصر المجالس، والمجلس يحصر المحافظ، مع إبقاء المختار إن بقي صالحاً */
+  const orgSel = document.querySelector('#modal-body select[data-name="_org"]');
+  const cSel = document.querySelector('#modal-body select[data-name="_council"]');
+  const fill = (sel, opts) => {
+    if (!sel) return;
+    const keep = sel.value;
+    sel.replaceChildren(...opts.map(o => { const op = document.createElement('option'); op.value = o.value; op.textContent = o.label; return op; }));
+    sel.value = opts.some(o => String(o.value) === String(keep)) ? keep : '';
+  };
+  const refreshPf = () => {
+    const before = pfSel?.value;
+    fill(pfSel, pfOptions(orgSel?.value || '', cSel?.value || ''));
+    if (pfSel && !pfSel.value) { const ch = under(orgSel?.value || '', cSel?.value || ''); if (ch.length === 1) pfSel.value = ch[0].id; }
+    if (pfSel && pfSel.value !== before) pfSel.dispatchEvent(new Event('change'));
+  };
+  orgSel?.addEventListener('change', () => { fill(cSel, councilOptions(orgSel.value)); refreshPf(); });
+  cSel?.addEventListener('change', refreshPf);
   pfSel?.addEventListener('change', () => {
     if (!lineSel) return;
     const keep = lineSel.value;

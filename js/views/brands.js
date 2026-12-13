@@ -12,6 +12,7 @@ import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { gearHtml, wireGears } from '../components/gear.js';
 import { toastSuccess, toastFail, toastUndo } from '../components/toast.js';
 import { uid } from '../models.js';
+import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { renderPlanView } from '../components/planner-view.js';
@@ -182,6 +183,7 @@ export function renderBrands(root, store, router, params = {}) {
             <div class="br-app-main">
               <a class="tk-path" href="#tasks?node=${attr(encodeURIComponent(n.key))}">
                 <span class="tk-lv">${LEVEL[n.kind].icon}</span>${pathOf(H.nodes, n.key).map(x => esc(nodeLabel(x))).join('<i class="tk-sep">›</i>')}</a>
+              ${workBadgesFor(store.full, n.id)}
               <div class="br-ent">${n.key === originNode?.key ? '<span class="idle">المنتج الذي تُطبَّق منه نسخ البراند</span>' : n.entityId ? `الجهة: <b>${esc(entName(n.entityId))}</b>` : '<span class="idle">بلا جهة بعد</span>'}</div>
             </div>
             ${n.key === originNode?.key ? '<span class="br-origin">الأصل</span>' : ''}
