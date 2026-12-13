@@ -8,7 +8,7 @@ import { LEVEL, chain, pathOf, nodeLabel } from './tasks-model.js';
 import { normalizeAr } from './tasks-match.js';
 import { prefs, strings } from './prefs.js';
 
-/* مرشحات المستوى بترتيب السلسلة؛ المكتب الأم مع المجالس */
+/* مرشحات المستوى بترتيب السلسلة؛ منظومة قيمة مع المجالس */
 export const LINK_LEVELS = {
   all:        { label: 'الكل', icon: '' },
   council:    { label: 'المجالس', icon: LEVEL.council.icon, kinds: ['cmo', 'council'] },

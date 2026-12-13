@@ -40,7 +40,7 @@ export { countAr };   /* v6.25: نُقلت إلى orbit-model لتُستخدم �
  *  tasks:    مهام كل المجالس (store.tasks)
  *  all:      نموذج المدار لكل المجالس (buildOrbit بمستوى 'all')، أو null
  *  councils: [{ council, model }] نموذج المدار لكل مجلس
- *  isOwner:  القرارات «تنتظرك» للمالك و«تنتظر المكتب الأم» لغيره
+ *  isOwner:  القرارات «تنتظرك» للمالك و«تنتظر منظومة قيمة» لغيره
  *  limit:    أقصى عدد لبنود «ابدأ بهذا»
  */
 export const DECISION_QUOTA = 3;
@@ -91,7 +91,7 @@ export function buildToday({ tasks = [], all = null, councils = [], isOwner = tr
 export function headline(c, isOwner = true) {
   const parts = [];
   /* v6.58 (L-09): الفعل يتبع العدد: قرار واحد ينتظرك، قراران ينتظرانك، 3 قرارات تنتظرك */
-  if (c.decisions) parts.push(`${count(c.decisions, 'decision')} ${isOwner ? verb(c.decisions, ['ينتظرك', 'ينتظرانك', 'تنتظرك']) : verb(c.decisions, ['ينتظر المكتب الأم', 'ينتظران المكتب الأم', 'تنتظر المكتب الأم'])}`);
+  if (c.decisions) parts.push(`${count(c.decisions, 'decision')} ${isOwner ? verb(c.decisions, ['ينتظرك', 'ينتظرانك', 'تنتظرك']) : verb(c.decisions, ['ينتظر منظومة قيمة', 'ينتظران منظومة قيمة', 'تنتظر منظومة قيمة'])}`);
   if (c.overdue) parts.push(`${countAr(c.overdue, ['مهمة متأخرة', 'مهمتان متأخرتان', 'مهام متأخرة', 'مهمة متأخرة'])}`);
   if (c.today) parts.push(`${countAr(c.today, ['مهمة اليوم', 'مهمتان اليوم', 'مهام اليوم', 'مهمة اليوم'])}`);
   if (!parts.length) return c.unsure ? 'لا شيء عاجل. راجع ما التقطته ليُربط بجهته.' : 'لا شيء عاجل اليوم. كل شيء في مساره.';

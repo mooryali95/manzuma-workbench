@@ -11,7 +11,7 @@ const NEW = 'أضف أول عمل';
 export const GUIDES = {
   today:     { need: 'works', text: 'صفحة «اليوم» تجمع ما يستحق انتباهك الآن: المتأخر والقادم والقرارات المنتظرة.', first: 'ابدأ بإضافة أول عمل ليظهر هنا ما يخصّك.', act: 'new', label: NEW },
   tasks:     { need: 'works', text: '«مهامي» قائمة المهام المسندة إليك من كل الأعمال.', first: 'أضف عملاً بمراحل ومهام لتظهر مهامك هنا.', act: 'new', label: NEW },
-  hub:       { need: 'works', text: '«المحفظة» تعرض المحافظ وأعمالها وتقدّمها في مكان واحد.', first: 'أضف أول مفهوم أو عمل تحت محفظة.', act: 'new', label: NEW },
+  hub:       { need: 'execWorks', text: '«المحفظة» تعرض المحافظ وأعمالها وتقدّمها في مكان واحد.', first: 'أضف أول مفهوم أو عمل تحت محفظة.', act: 'new', label: NEW },
   orbit:     { need: 'works', text: '«المدار» يرتّب الأعمال بمراحل نضجها من الفكرة إلى التشغيل.', first: 'أضف عملاً ليأخذ مكانه في المدار.', act: 'new', label: NEW },
   overview:  { need: 'works', text: '«نظرة» تعرض الكيانات وما يحتاج انتباهاً، أو بيت الكيان داخل مستواه.', first: 'أضف أول عمل في محفظة أحد المجالس.', act: 'new', label: NEW },
   resources: { need: 'works', text: '«الموارد» الأفراد والجهات وأين يعمل كل منهم.', first: 'أضف عملاً ثم أسند إليه موارده.', act: 'new', label: NEW },
@@ -37,6 +37,7 @@ const live = (rows) => (rows || []).some(r => r && !r.deleted_at && r.is_active 
 export function hasData(need, state = {}) {
   if (need === 'formations') return live(state.formations);
   if (need === 'risks') return live(state.risks);
+  if (need === 'execWorks') return ['products', 'initiatives', 'projects'].some(t => live(state[t]));   /* S1: «أضف أول عمل» على المحافظ حين لا عمل فقط */
   return ['concepts', 'products', 'initiatives', 'projects'].some(t => live(state[t]));
 }
 

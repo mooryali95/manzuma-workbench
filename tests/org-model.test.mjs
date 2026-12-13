@@ -49,7 +49,7 @@ test('orgKindMatrix: الكيانات × أنواع المحافظ، والخل�
   const rows = [{ id: 'p1', councilId: 'c1', n: 2, health: { late: 1, at_risk: 0, on_track: 1, noplan: 0, paused: 0 } },
     { id: 'p2', councilId: 'c2', n: 1, health: { late: 0, at_risk: 0, on_track: 1, noplan: 0, paused: 0 } }];
   const M = orgKindMatrix(st, rows);
-  assert.deepEqual(M.cols.map(c => c.id), ['growth', 'vision']);
+  assert.deepEqual(M.cols.map(c => c.id), ['founding', 'growth', 'vision']);   /* S1: القياسية دائماً بترتيبها */
   assert.deepEqual(M.rows.map(r => r.name), ['أ', 'ب']);
   assert.equal(M.rows[0].cells.get('growth').dot, 'late');
   assert.equal(M.rows[0].cells.get('growth').score, 50);

@@ -1,7 +1,7 @@
 /**
  * views/bigtree.js  (v6.13)
  * 🌳 الشجرة الكبرى: كل المحفظة في شجرة واحدة، مستقلة عن «المجلس الحالي».
- *   المكتب الأم › مجلس › محفظة › مفهوم › منتج › مبادرة › مشروع
+ *   منظومة قيمة › مجلس › محفظة › مفهوم › منتج › مبادرة › مشروع
  *  - طيّ وفتح لكل فرع، وفتح الكل وطيّه
  *  - التداخل: البراند المنتشر في أكثر من مجلس يُعلَّم بعدد مجالسه،
  *    والضغط عليه يُبرز كل مواضعه ويفتح طرقها (&hb=BRAND)
@@ -13,6 +13,7 @@ import { LEVEL, pathOf, isUnder, taskKey } from '../tasks-model.js';
 import { parseScoped, serializeFilters, activeCount, matchItem, itemStatus, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { productTail, CLIENT_STATUS, rollupProgress } from '../hierarchy-model.js';
+import { resolveKind, kindOrder } from '../kind-model.js';
 
 /* v6.29: العميل وحالته بجانب المبادرة والمشروع */
 function btClient(n, store) {
@@ -42,7 +43,10 @@ export function renderBigTree(root, store, router, params = {}) {
     (kids.get(n.parentKey) || kids.set(n.parentKey, []).get(n.parentKey)).push(n);
   }
   const RANKK = { council: 1, portfolio: 2, concept: 3, product: 4, initiative: 5, project: 6 };
-  for (const arr of kids.values()) arr.sort((a, b) => (RANKK[a.kind] - RANKK[b.kind]) || String(a.name).localeCompare(String(b.name), 'ar'));
+  /* S1: المحافظ بترتيب أنواعها (تأسيس ← نمو ← رؤية ← المخصص) ثم الاسم */
+  const pfRows = new Map(((store.full || store.state || {}).portfolios || []).map(p => [String(p.id), p]));
+  const pfOrd = (n) => (n.kind === 'portfolio' ? kindOrder('portfolio', resolveKind('portfolio', pfRows.get(String(n.id)), { kinds: store.portfolioKinds || [] }), store.portfolioKinds) : 0);
+  for (const arr of kids.values()) arr.sort((a, b) => (RANKK[a.kind] - RANKK[b.kind]) || (pfOrd(a) - pfOrd(b)) || String(a.name).localeCompare(String(b.name), 'ar'));
   if (!initialized) { H.list.filter(n => n.level === 'council').forEach(n => open.add(n.key)); initialized = true; }
 
   /* انتشار كل براند: في كم مجلس يظهر */
@@ -95,7 +99,7 @@ export function renderBigTree(root, store, router, params = {}) {
       <div class="bt-row">
         ${ch.length ? `<button class="bt-tog" data-tog="${attr(n.key)}" aria-label="${expanded ? 'طيّ' : 'فتح'} ${attr(n.name)}">${expanded ? '▾' : '◂'}</button>` : '<span class="bt-tog bt-leaf" aria-hidden="true">·</span>'}
         <span class="bt-ic" aria-hidden="true">${n.icon && n.level === 'council' ? esc(n.icon) : LEVEL[n.kind]?.icon || ''}</span>
-        <a class="bt-name" href="${attr(href)}">${isItem ? `<small>${LEVEL[n.kind].label}</small>` : ''}${esc(n.kind === 'product' ? productTail(H.nodes.get(n.parentKey)?.name, n.name) : n.name)}</a>${n.archived ? ' <span class="badge-archived">مؤرشف</span>' : ''}${btClient(n, store)}
+        <a class="bt-name" href="${attr(href)}">${isItem ? `<small>${LEVEL[n.kind].label}</small> ` : ''}${esc(n.kind === 'product' ? productTail(H.nodes.get(n.parentKey)?.name, n.name) : n.name)}</a>${n.archived ? ' <span class="badge-archived">مؤرشف</span>' : ''}${btClient(n, store)}
         ${n.brandId ? `<button class="bt-brand${hb === String(n.brandId) ? ' on' : ''}" data-hb="${attr(n.brandId)}"
             title="${sp > 1 ? `منتشر في ${sp} مجالس — اضغط لإبراز كل مواضعه` : 'اضغط لإبراز كل مواضع البراند'}">◆ ${esc(brandName(n.brandId))}${sp > 1 ? ` <b>${sp}</b>` : ''}</button>` : ''}
         <span class="bt-meta">

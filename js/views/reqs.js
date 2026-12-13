@@ -4,6 +4,7 @@
  *   #reqs?council=ID                   ← متطلبات مجلس واحد: الحالة، الموعد، المسؤول، الملاحظة، «أسند…»، «＋ متطلب»، الترتيب، «اطلب الاستكمال»
  *   «القوالب…» للمالك: مجمّعة بالكيان ثم النوع.
  */
+import { resolveKind, kindLabel } from '../kind-model.js';
 import { REQ_STATES, REQ_KEYS, LENSES, reqsOn, reqsOf, reqSummary, reqMatrix, seedRows, templateGroups } from '../reqs-model.js';
 import { canEditReqs, canEditTemplates, seedCouncil, setReqStatus, nextStatus, editReq, addReq, moveReq, removeReq, assignReq,
   syncReqs, requestReqsCompletion, addTemplate, updateTemplate, moveTemplate, removeTemplate } from '../reqs-actions.js';
@@ -49,7 +50,7 @@ function renderMatrix(root, store, router, params, all) {
   const f = { kind: params.qk || '', status: REQ_STATES[params.qs] ? params.qs : '', overdue: params.qo === '1' };
   const M = reqMatrix(store.full, councils, { orgs: store.full?.orgs || [], kinds: store.councilKinds || [], lens, today, ...f });
   const kinds = store.councilKinds || [];
-  const kindOf = (c) => kinds.find(k => String(k.id) === String(c.kind))?.label_ar || '';
+  const kindOf = (c) => kindLabel('council', resolveKind('council', c, { kinds }), kinds);   /* S1 */
   const unseeded = councils.filter(c => canEditReqs(store, c) && seedRows(store.full, c).length);
   const incomplete = councils.filter(c => canEditReqs(store, c) && reqsOf(store.full, c, today).some(r => r.status !== 'done' && r.status !== 'na'));
   const draw = () => renderReqs(root, store, router, hashRoute().params);

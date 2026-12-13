@@ -38,7 +38,7 @@ test('المعاملات: المنظور الافتراضي المحافظ', () 
 test('منظور المحافظ: الأعمدة والخلايا والمجموع', () => {
   const M = pfLens(full(), { today: TODAY });
   assert.deepEqual(M.rows.map(r => r.id), ['o1', 'o2', NO_ORG], 'المحذوف خارجها و«بلا كيان» آخراً');
-  assert.deepEqual(M.cols.map(c => c.id), ['growth', 'founding', 'vision', OTHER], '«أخرى» عند الحاجة');
+  assert.deepEqual(M.cols.map(c => c.id), ['founding', 'growth', 'vision', OTHER], '«أخرى» عند الحاجة');
   const g = M.cells['o1|growth'];
   assert.equal(g.n, 3, 'منتج ومبادرة ومشروع فرعي تحت المنتج (المؤرشف والمحذوفة خارج العدّ)');
   assert.equal(g.overdue, 1);
@@ -70,7 +70,7 @@ test('النطاق: مجالس محصورة تحصر الكيانات', () => {
 
 test('منظور المجالس: المقاعد والمتطلبات بالنوع', () => {
   const M = councilLens(full(), { today: TODAY });
-  assert.deepEqual(M.cols.map(c => c.id), ['exec', 'founding', 'trustees', OTHER]);
+  assert.deepEqual(M.cols.map(c => c.id), ['founding', 'exec', 'trustees', OTHER]);
   const [c1] = M.cells['o1|exec'];
   assert.deepEqual(c1.seats, { confirmed: 1, total: 2, complete: false });
   const [c2] = M.cells['o2|founding'];

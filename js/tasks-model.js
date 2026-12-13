@@ -2,7 +2,7 @@
  * tasks-model.js  (v6.10)
  * طبقة حساب المهام والهيكل — دوال نقية تقرأ بيانات كل المجالس (store.full).
  *
- * السلسلة: المكتب الأم › مجلس › محفظة › مفهوم › منتج › مبادرة › مشروع
+ * السلسلة: منظومة قيمة › مجلس › محفظة › مفهوم › منتج › مبادرة › مشروع
  *   كل حلقة بعد المحفظة اختيارية؛ العنصر يتبع عنصراً أعلى منه رتبةً فقط
  *   (parent_item_id) وإلا يتبع مفهومه (parent_id).
  * البراند وسم عابر للسلسلة (brand_id على العنصر)، والمهمة قد تُربط به مباشرة.
@@ -11,12 +11,13 @@
 import { lifeOf } from './lifecycle-model.js';
 import { matchText } from './tasks-match.js';
 import { riyadhToday } from './dates.js';
+import { resolveHome } from './hierarchy-model.js';
 
 export const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 export const KIND_OF = { products: 'product', initiatives: 'initiative', projects: 'project' };
 export const RANK = { cmo: 0, council: 1, portfolio: 2, concept: 3, product: 4, initiative: 5, project: 6 };
 export const LEVEL = {
-  cmo:        { icon: '★', label: 'المكتب الأم' },
+  cmo:        { icon: '★', label: 'منظومة قيمة' },
   council:    { icon: '◼', label: 'مجلس' },
   portfolio:  { icon: '▤', label: 'محفظة' },
   concept:    { icon: '💡', label: 'مفهوم' },   /* v6.35: أيقونات موحّدة في كل الواجهة */
@@ -52,7 +53,7 @@ export function buildHierarchy(full, councils = [], opts = {}) {
   const flat = !!opts.flat;
   const nodes = new Map();
   const add = (n) => { nodes.set(n.key, n); return n; };
-  add({ key: 'cmo:' + CMO_ID, level: 'cmo', kind: 'cmo', id: CMO_ID, name: 'المكتب الأم',
+  add({ key: 'cmo:' + CMO_ID, level: 'cmo', kind: 'cmo', id: CMO_ID, name: 'منظومة قيمة',
         aliases: ['المكتب الام', 'المكتب', 'cmo'], parentKey: null });
 
   const cList = councils.length ? councils : (f.councils || []);
@@ -92,38 +93,35 @@ export function buildHierarchy(full, councils = [], opts = {}) {
     }
   }
   /* الأب: عنصر أعلى رتبة إن وُجد، وإلا المفهوم، وإلا المجلس الافتراضي */
+  /* S1: الموطن من resolveHome (يتسامح مع parent_id المشير إلى منتج، وportfolio_id/council_id المباشرين) */
+  const pfKey = (id) => (id && nodes.has('portfolio:' + id) ? 'portfolio:' + id : null);
   for (const n of items) {
-    const pi = n.raw.parent_item_id && nodes.get('item:' + n.raw.parent_item_id);
+    const h = n.home = resolveHome(n.raw, f);
+    const pi = (n.raw.parent_item_id && nodes.get('item:' + n.raw.parent_item_id)) || (h.productId && nodes.get('item:' + h.productId)) || null;
+    const cNode = h.conceptId ? nodes.get('concept:' + h.conceptId) : null;
+    const fallback = () => pfKey(h.portfolioId) || councilKey(h.councilId && nodes.has('council:' + h.councilId) ? h.councilId : null);
     if (flat && n.kind === 'product') n.hidden = true;
     if (flat && n.kind !== 'product') {
       /* v6.56: عنصر أعلى غير منتج ← محفظة التجاوز ← محفظة المفهوم ← المجلس */
-      const cpk = n.raw.parent_id && nodes.get('concept:' + n.raw.parent_id)?.parentKey;
       if (pi && pi.kind !== 'product' && canNest(pi.kind, n.kind)) n.parentKey = pi.key;
-      else if (n.raw.portfolio_override_id && nodes.has('portfolio:' + n.raw.portfolio_override_id)) n.parentKey = 'portfolio:' + n.raw.portfolio_override_id;
-      else if (cpk) n.parentKey = cpk;
-      else if (pi?.kind === 'product' && pi.raw.parent_id && nodes.get('concept:' + pi.raw.parent_id)) n.parentKey = nodes.get('concept:' + pi.raw.parent_id).parentKey;
-      else n.parentKey = councilKey(null);
+      else if (pfKey(h.portfolioId)) n.parentKey = pfKey(h.portfolioId);   /* S1: أسبقية resolveHome وحدها */
+      else if (cNode) n.parentKey = cNode.parentKey;
+      else n.parentKey = fallback();
     }
     else if (pi && canNest(pi.kind, n.kind)) n.parentKey = pi.key;
-    else if (n.raw.parent_id && nodes.has('concept:' + n.raw.parent_id)) n.parentKey = 'concept:' + n.raw.parent_id;
-    else n.parentKey = councilKey(null);
+    else if (cNode) n.parentKey = cNode.key;
+    else n.parentKey = fallback();
   }
-  /* v6.56: الخط (المفهوم) لكل عنصر: parent_id له أو لأقرب سلف، والبراند الموروث من المنتج الأب */
+  /* v6.56: الخط (المفهوم) لكل عنصر من موطنه، والبراند الموروث من المنتج الأب */
   const conceptRows = new Map((f.concepts || []).map(c => [String(c.id), c]));
   const rawOf = new Map(items.map(n => [String(n.id), n.raw]));
   for (const n of items) {
-    let r = n.raw, lid = null;
-    const seen = new Set();
-    while (r && !seen.has(r.id)) {
-      seen.add(r.id);
-      if (r.parent_id) { lid = r.parent_id; break; }
-      r = r.parent_item_id ? rawOf.get(String(r.parent_item_id)) : null;
-    }
-    const c = lid != null ? conceptRows.get(String(lid)) : null;
+    const c = n.home.conceptId != null ? conceptRows.get(String(n.home.conceptId)) : null;
     n.lineId = c ? c.id : null;
     n.lineName = c ? (c.name || c.name_ar || '') : '';
     n.lineDefault = !!c?.is_default_line;
-    const par = n.raw.parent_item_id ? rawOf.get(String(n.raw.parent_item_id)) : null;
+    const parId = n.raw.parent_item_id || n.home.productId;
+    const par = parId ? rawOf.get(String(parId)) : null;
     n.inheritedBrandId = !n.brandId && par && (par.entity_type === 'منتج' || nodes.get('item:' + par.id)?.kind === 'product')
       && par.brand_id && liveBrands.has(String(par.brand_id)) ? par.brand_id : null;
   }
@@ -156,7 +154,7 @@ export function visibleChain(nodes, key) {
   return chain(nodes, key).filter(n => !n.hidden || n.key === key);
 }
 
-/* المسار المعروض: بلا «المكتب الأم» إلا إن كان هو المستوى المربوط
+/* المسار المعروض: بلا «منظومة قيمة» إلا إن كان هو المستوى المربوط
    v6.56: ويتخطى العقد المخفية؛ chain() يبقى كاملاً لمن يحتاج السلسلة الحقيقية */
 export function pathOf(nodes, key) {
   const c = visibleChain(nodes, key);

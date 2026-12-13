@@ -20,12 +20,16 @@ export function portfolioContents(state, pfId, { flat = false } = {}) {
        ويُنقل مع مفهومه في خطة الحذف (pinned).
      - في وضع التسطيح فقط ({ flat: true }): المُسند إلى محفظة أخرى لا يُعدّ في محفظة مفهومه. */
   const ov = (i) => i.portfolio_override_id != null && i.portfolio_override_id !== '' ? String(i.portfolio_override_id) : null;
-  const under = (tb) => live(state[tb]).filter(i => cIds.has(String(i.parent_id)) && !(flat && ov(i) != null && ov(i) !== id));
+  /* S1: المفهوم المباشر، أو مفهوم المنتج في الشكل القديم (parent_id → منتج)؛ العمل الفرعي لا يرث هنا */
+  const prodRows = new Map(live(state.products).map(p => [String(p.id), p]));
+  /* F5: parent_id إلى منتج ← مفهوم المنتج؛ لا تسلّق عبر الأعمال الأخرى */
+  const cOf = (i) => { const p = String(i.parent_id); const pr = prodRows.get(p); return pr && !cIds.has(p) ? String(pr.parent_id) : p; };
+  const under = (tb) => live(state[tb]).filter(i => cIds.has(cOf(i)) && !(flat && ov(i) != null && ov(i) !== id));
   const products = under('products'), initiatives = under('initiatives'), projects = under('projects');
   const tagged = ['products', 'initiatives', 'projects']
     .flatMap(tb => live(state[tb]).filter(i => ov(i) === id).map(i => ({ ...i, _tb: tb })));
-  const overrides = tagged.filter(i => !cIds.has(String(i.parent_id)));
-  const pinned = tagged.filter(i => cIds.has(String(i.parent_id)));
+  const overrides = tagged.filter(i => !cIds.has(cOf(i)));
+  const pinned = tagged.filter(i => cIds.has(cOf(i)));
   /* v6.58 (L-08): الخط الافتراضي المخفي (is_default_line) يبقى في concepts لتنقله خطة الحذف، ولا يُعدّ */
   const shown = concepts.filter(c => !c.is_default_line);
   const total = shown.length + products.length + initiatives.length + projects.length + overrides.length;

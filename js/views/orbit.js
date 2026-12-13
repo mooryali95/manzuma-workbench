@@ -1,7 +1,7 @@
 /**
  * views/orbit.js (v6.3)
  * المدار: قرص واحد يجيب عن ثلاثة أسئلة — أين نقف؟ أين يتكدّس العمل؟ ماذا ينتظر قراري؟
- * الشكل نفسه في كل مستوى (المكتب الأم ← المجلس ← المحفظة)، والحساب كله في orbit-model.js
+ * الشكل نفسه في كل مستوى (منظومة قيمة ← المجلس ← المحفظة)، والحساب كله في orbit-model.js
  *
  * هندسة القرص (من المركز للخارج):
  *   المركز (القرارات) · منطقة الانتظار · خمس حلقات للمحطات · طوق الحِمل
@@ -111,7 +111,7 @@ export function renderOrbit(root, store, router, params = {}) {
 
       <div class="ob-lists">
         <section class="ob-list" id="ob-decisions">
-          <h3>${isOwner ? 'ينتظر قرارك' : 'ينتظر قرار المكتب الأم'} <span class="ob-count tnum">${m.decisions.length}</span></h3>
+          <h3>${isOwner ? 'ينتظر قرارك' : 'ينتظر قرار منظومة قيمة'} <span class="ob-count tnum">${m.decisions.length}</span></h3>
           ${m.decisions.length ? m.decisions.map(i => rowHtml(i, 'decision', level)).join('')
             : '<p class="ob-none">لا قرارات معلّقة ✓</p>'}
         </section>
@@ -235,7 +235,7 @@ export function levelTitle(store, lv) {
 }
 function crumbs(store, lv) {
   const out = [];
-  if (store.councils.length > 1) out.push(lv.type === 'all' ? '<span class="on">المكتب الأم</span>' : `<a href="#orbit${fqs().replace('&', '?')}">المكتب الأم</a>`);
+  if (store.councils.length > 1) out.push(lv.type === 'all' ? '<span class="on">منظومة قيمة</span>' : `<a href="#orbit${fqs().replace('&', '?')}">منظومة قيمة</a>`);
   if (lv.type !== 'all') {
     const c = store.councils.find(x => x.id === lv.councilId);
     out.push(lv.type === 'council' ? `<span class="on">${escapeText(c?.name_ar || '')}</span>`

@@ -39,7 +39,7 @@ test('كل الكلمات يجب أن تطابق، وفي أي جزء من ال�
   assert.deepEqual(keys(searchLinks(idx, 'المنصه غير')), []);
 });
 
-test('شريحة المستوى تحصر النتائج، والمكتب الأم مع المجالس', () => {
+test('شريحة المستوى تحصر النتائج، ومنظومة قيمة مع المجالس', () => {
   const r = keys(searchLinks(idx, '', { level: 'council' }));
   assert.ok(r.includes('cmo:cmo') && r.includes('council:c_mohr') && r.length === 3);
   assert.equal(levelOf('cmo'), 'council');

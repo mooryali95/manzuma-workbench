@@ -30,7 +30,7 @@ export function renderLogin(root, auth, onSuccess, { notice = '' } = {}) {
       <div class="auth-wrap">
         <div class="auth-card">
           <div class="auth-logo auth-mark"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg></div>
-          <h1 class="auth-title" dir="ltr">${escapeText(APP.brand)}</h1>
+          <h1 class="auth-title">${escapeText(APP.brand)}</h1>
           <p class="auth-sub">${SUB[mode]}</p>
           ${notice ? `<div class="auth-error" role="alert">${escapeText(notice)}</div>` : ''}
 

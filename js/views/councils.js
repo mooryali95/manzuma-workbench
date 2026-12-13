@@ -7,6 +7,7 @@
  * الدخول لمجلس يبدّل نطاق التطبيق كله إليه (الشجرة، المحافظ، الورشة).
  */
 
+import { resolveKind, kindList } from '../kind-model.js';
 import { icon } from '../icons.js';
 import { ownStatus, STATUS_LABEL } from '../lifecycle-model.js';
 import { openForm } from '../components/modal.js';
@@ -130,7 +131,7 @@ export function renderCouncils(root, store, router) {
   const myToday = myOpen.filter(t => t.due_date === t0).length;
   const critical = sum('critical');
   const attention = [
-    { key: 'decision', n: om.decisions.length, label: isOwner ? 'قرارات تنتظرك' : 'قرارات تنتظر المكتب الأم', tone: 'decision',
+    { key: 'decision', n: om.decisions.length, label: isOwner ? 'قرارات تنتظرك' : 'قرارات تنتظر منظومة قيمة', tone: 'decision',
       sub: om.decisions.length ? `أقدمها منذ ${daysAr(om.decisions[0].decisionDays)}` : 'لا قرارات معلّقة', go: 'orbit' },
     { key: 'late', n: om.late, label: 'متأخرة عن خطتها', tone: 'danger',
       sub: om.late ? `منها «${trimText((om.items.find(isLate) || {}).name || '', 26)}»` : (om.noPlan ? `${count(om.noPlan, 'work')} بلا خطة: لا حكم بالتأخير` : 'كل الأعمال في مسار خططها'), go: 'roadmap' },
@@ -308,7 +309,8 @@ function kpi(label, value, tone = '') {
 
 /* v6.71: شارة نوع المجلس (من القائمة المُدارة) */
 function kindChip(store, c) {
-  const k = c.kind ? (store.councilKinds || []).find(x => String(x.id) === String(c.kind)) : null;
+  const kid = resolveKind('council', c, { kinds: store.councilKinds || [] });
+  const k = kid ? kindList('council', store.councilKinds).find(x => String(x.id) === kid) : null;
   return k ? ` <span class="kind-chip" data-kind="${escapeAttr(k.id)}">${k.color ? `<i class="kind-${escapeAttr(k.color)}" aria-hidden="true"></i>` : ''}${escapeText(k.label_ar)}</span>` : '';
 }
 /* v6.71: المجالس تحت رؤوس كياناتها (رابط «بيت الكيان») */

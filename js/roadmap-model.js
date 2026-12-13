@@ -14,7 +14,7 @@
 
 import { riyadhToday } from './dates.js';
 import { isSummaryTask } from './plan-normalize.js';
-import { productTail } from './hierarchy-model.js';
+import { productTail, resolveHome } from './hierarchy-model.js';
 import { norm } from './plan-pick.js';
 import { itemHealth, healthInputs } from './health-model.js';
 import { lifeOf } from './lifecycle-model.js';
@@ -102,6 +102,8 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
     .filter(c => !portfolioId || String(c.portfolio_id) === String(portfolioId))
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar'));
   const works = [...live(state.projects).map(r => ({ r, k: 'project' })), ...live(state.initiatives).map(r => ({ r, k: 'initiative' }))];
+  const homes = new Map(works.map(w => [w.r, resolveHome(w.r, state)]));
+  const homeOf = (r) => homes.get(r);
   const L = lifeOf(state);   /* v6.64: الموقوف خارج عدّادات التأخر */
   const counts = { works: 0, planned: 0, late: 0, at_risk: 0, on_track: 0, done: 0, paused: 0, noPlan: 0, manual: 0, products: 0, concepts: 0, brands: 0, brandPlans: 0, readiness: 0 };
   const phasesOf = new Map();
@@ -136,11 +138,11 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
   };
 
   const tree = concepts.map(c => {
-    const cWorks = works.filter(w => String(w.r.parent_id) === String(c.id));
+    const cWorks = works.filter(w => homeOf(w.r).conceptId === String(c.id));   /* S1: resolveHome */
     const prods = live(state.products).filter(p => String(p.parent_id) === String(c.id))
       .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))
       .map(p => {
-        const kids = cWorks.filter(w => String(w.r.parent_item_id) === String(p.id)).map(workRow)
+        const kids = cWorks.filter(w => homeOf(w.r).directProductId === String(p.id)).map(workRow)
           .sort((a, b) => (a.start || '9999').localeCompare(b.start || '9999') || a.name.localeCompare(b.name, 'ar'));
         counts.products++;
         /* v6.41: المنتج البراند يحمل شارته، وخطة البراند المستقلة صف أول تحته (للعرض: لا تدخل مدى المنتج ولا حساب الصحة) */
@@ -156,7 +158,7 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
           hasReadiness: !!ready, ...(() => { const r = rollup(kids); return { ...r, wStart: r.start, wFinish: r.finish }; })(), ...span(own), children: brandRow ? [brandRow, ...own] : own };
       });
     const pIds = new Set(prods.map(p => p.id));
-    const loose = cWorks.filter(w => !pIds.has(String(w.r.parent_item_id))).map(workRow);
+    const loose = cWorks.filter(w => !pIds.has(String(homeOf(w.r).directProductId))).map(workRow);
     const children = [...prods, ...(loose.length ? [{ key: 'x:' + c.id, level: 'loose', id: '', name: 'بلا منتج', href: '',
       ...rollup(loose), children: loose }] : [])];
     counts.concepts++;
