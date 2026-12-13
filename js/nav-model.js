@@ -35,7 +35,7 @@ export const HUB = { key: 'hub', icon: 'hub', label: 'المحافظ', href: '#b
 /* v6.59: وجهة «دخول» مجلس: محفظته إن كانت واحدة، وإلا «كل المحافظ» مصفّاة به */
 export function councilTarget(store, councilId, access = null) {
   /* من لا يرى المحافظ يدخل المجلس عبر الشجرة الكبرى مصفّاة به (صفحته المسموحة) */
-  if (access && !access.canSee('portfolios')) return access.canSee('tree') ? ['tree', { mode: 'big', f_c: councilId }] : ['today', {}];
+  if (access && !access.canSee('portfolios')) return access.canSee('tree') ? ['map', { mt: 'tree', f_c: councilId }] : ['today', {}];
   const pfs = (store.scopeFor?.(councilId)?.portfolios || []).filter(p => p.is_active !== false && !p.deleted_at);   /* v6.64: المؤرشف خارج الإسقاط */
   return pfs.length === 1 ? ['portfolio', { pf: pfs[0].id }] : ['board', { f_c: councilId }];
 }
@@ -55,16 +55,16 @@ export const MORE = [];
    gate/anyGate/tool/writers كما في القائمة؛ التبويب الذي حُجبت كل صفحاته يُخفى */
 export const SECTION_TABS = {
   overview: [
-    { key: 'overview', icon: 'overview', label: 'نظرة', hint: 'الكيانات وما يحتاج انتباهاً', href: '#lenses?lv=org', anyGate: STRUCT }
+    { key: 'overview', icon: 'overview', label: 'نظرة', hint: 'الكيانات وما يحتاج انتباهاً', href: '#home', anyGate: STRUCT }
   ],
   hub: [
     { key: 'board',     icon: 'board', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board', gate: 'portfolios' },
     { key: 'pflens',    icon: 'matrix', label: 'عبر الكيانات', hint: 'الكيانات × تأسيس، نمو، رؤية', href: '#lenses?lv=pf', anyGate: STRUCT },
-    { key: 'map',       icon: 'map', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه', href: '#map', anyGate: STRUCT },
+    { key: 'map',       icon: 'map', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه، شجرةً أو شبكة', href: '#map', anyGate: STRUCT },
     { key: 'relations', icon: 'map', label: 'العلاقات', hint: 'الأعمال المشتركة بين الكيانات بخطوطها', href: '#relations', anyGate: STRUCT },
     { key: 'structure', icon: 'structure', label: 'الهيكل', hint: 'المحافظ والأعمال ووسومها', flatHint: 'المحافظ والأعمال، ووسم الخط', href: '#structure', anyGate: STRUCT },
-    { key: 'risks',     icon: 'matrix', label: 'المخاطر', hint: 'سجل مخاطر المحافظ', href: '#risks', gate: 'portfolios' },
-    { key: 'tree',      icon: 'tree', label: 'الشجرة الكبرى', hint: 'كل المجالس في شجرة واحدة', href: '#tree?mode=big', gate: 'tree', tool: true, advanced: true }
+    { key: 'risks',     icon: 'matrix', label: 'المخاطر', hint: 'سجل مخاطر المحافظ', href: '#risks', gate: 'portfolios' }
+    /* S5: «الشجرة الكبرى» صارت مفتاح «شجرة / شبكة» داخل الخريطة (#map?mt=tree) */
   ],
   councils: [
     { key: 'councils', icon: 'councils', label: 'المجالس', hint: 'المجالس وكياناتها', href: '#councils' },
@@ -97,7 +97,7 @@ export const SECTION_TABS = {
 };
 /* وجهة التبويب بحسب المستوى: في القمة الصفحة الأفقية، وداخل الكيان (أو البراند) صفحته */
 const VARIANT = {
-  overview:  { top: () => ({ href: '#lenses?lv=org', anyGate: STRUCT }),
+  overview:  { top: () => ({ href: '#home', anyGate: STRUCT }),   /* S5 */
                org: (o) => ({ href: `#org?o=${encodeURIComponent(o)}`, gate: 'portfolios' }) },
   hub:       { top: () => ({ href: '#lenses?lv=pf', anyGate: STRUCT }), org: () => ({ href: '#structure', anyGate: STRUCT }) },
   councils:  { top: () => ({ href: '#lenses?lv=council', anyGate: STRUCT }), org: () => ({ href: '#councils' }) },
@@ -106,8 +106,8 @@ const VARIANT = {
   plan:      { top: () => ({ href: '#roadmap?view=board', anyGate: STRUCT }), org: () => ({ href: '#roadmap?view=board', anyGate: STRUCT }) }
 };
 /* المسار ← التبويب الفرعي؛ والفرعي ← التبويب */
-const SUB_OF = { today: 'today', tasks: 'tasks', mine: 'mine', org: 'overview',
-  board: 'board', portfolio: 'portfolio', map: 'map', relations: 'relations', structure: 'structure', risks: 'risks', tree: 'tree',
+const SUB_OF = { today: 'today', tasks: 'tasks', mine: 'mine', org: 'overview', home: 'overview',
+  board: 'board', portfolio: 'portfolio', map: 'map', relations: 'relations', structure: 'structure', risks: 'risks', tree: 'map',
   councils: 'councils', seats: 'seats', reqs: 'reqs', orbit: 'orbit', meeting: 'orbit',
   brands: 'brands', matrix: 'matrix', resources: 'resources',
   snapshots: 'snapshots', snapshot: 'snapshots', compare: 'snapshots',

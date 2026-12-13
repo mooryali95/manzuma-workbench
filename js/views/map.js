@@ -26,6 +26,8 @@ import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday } from '../dates.js';
 import { prefs } from '../prefs.js';
+import { mapMode, mapToggleHtml } from '../route-redirects.js';   /* S5: «شجرة / شبكة» */
+import { renderBigTree } from './bigtree.js';
 
 const LAST = 'wb_map_key';
 const ST = { late: 'متأخر', plan: 'بخطة', noplan: 'بلا خطة' };
@@ -34,7 +36,9 @@ let q = '', upHref = '', keysBound = false;
 const remember = (k) => { prefs.set(LAST, k); };
 const recall = () => prefs.get(LAST) || '';
 
-export function renderMap(root, store, router, params = {}) {
+export function renderMap(root, store, router, params = {}, access = {}) {
+  /* S5: الشجرة الكبرى مفتاح داخل الخريطة (#map?mt=tree)؛ لوحة مفاتيحها وإتاحتها كما هي */
+  if (mapMode(params) === 'tree') return renderBigTree(root, store, router, { ...params, mode: 'big' });
   const H = store.hierarchy;
   const want = params.key || recall();
   const key = want && H.nodes.has(want) ? want : defaultKey(H, store.councilId);
@@ -63,6 +67,7 @@ export function renderMap(root, store, router, params = {}) {
         <h2 class="mp-h">الخريطة</h2>
         <p class="mp-sub">اختر أي عنصر لترى أين يقع وما يتفرع منه. اضغط أي بطاقة لتنتقل إليها، و<b>↗</b> لفتح صفحته.</p>
       </div>
+      ${mapToggleHtml(params, access)}
       <div class="mp-find" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-owns="mp-results">
         <span aria-hidden="true">🔍</span>
         <input id="mp-q" type="search" autocomplete="off" placeholder="ابحث عن مجلس أو محفظة أو مفهوم أو منتج أو مشروع…"

@@ -79,11 +79,31 @@ export function renderAdmin(root, store, router, params = {}, authOverride) {
   else if (tab === 'plan2027') import('../components/plan-import.js').then(m => m.renderPlanImport(body, store));
   else if (tab === 'access') import('../components/perm-center.js').then(m => m.renderPermCenter(body, store, { params }));
 
+  /* S5: روابط عميقة #admin?tab=…&at=<مرساة> (المرساة #adm-<at>) */
+  { const at = params.at; if (at && !(tab === 'structure' && at === 'setup')) requestAnimationFrame(() => focusAnchor(root, at)); }
+  delete params.at;   /* S5: مرة واحدة — إعادة الرسم (rerender) لا تعيد التمرير */
   if (tab === 'structure' && params.new && writable) {   /* من البحث السريع: «محفظة جديدة» */
     const { new: _n, ...rest } = params;
     try { history.replaceState(history.state, '', adminHref('structure', rest)); } catch {}
     import('./portfolios.js').then(m => m.portfolioForm(store, null, rerender));
   }
+}
+
+/* S5: يمرّر إلى المرساة ويركّز عليها (لقارئ الشاشة ولوحة المفاتيح) */
+function focusAnchor(root, at) {
+  if (!at || !/^[a-z0-9-]{1,32}$/.test(String(at))) return;
+  const el = root?.querySelector?.('#adm-' + at);
+  if (!el) return;
+  if (!el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1');
+  el.setAttribute('data-anchored', '');
+  el.scrollIntoView?.({ block: 'start' });
+  try { el.focus({ preventScroll: true }); } catch {}
+  /* مرة واحدة: تُزال at من الرابط فلا تعيد كل إعادة رسم التمرير وسرقة التركيز */
+  try {
+    const [v, qs = ''] = location.hash.slice(1).split('?');
+    const q = new URLSearchParams(qs);
+    if (q.has('at')) { q.delete('at'); const r = q.toString(); history.replaceState(history.state, '', location.pathname + location.search + '#' + v + (r ? '?' + r : '')); }
+  } catch {}
 }
 
 /* ─── التبويبات ذات القوائم ─── */
@@ -105,7 +125,7 @@ function listTab(ctx) {
     <p class="adm-sum muted">${esc(summary)}</p>
     ${tab === 'structure' && writable ? '<p class="adm-extra"><button type="button" class="btn sm ghost" data-structure>🧭 الهيكلة والعملاء…</button></p>' : ''}
     ${tab === 'workbench' ? workbenchSummary(store, params) : ''}
-    ${tab === 'structure' && writable && (!ctx.auth || ctx.auth.isOwner) ? '<div class="adm-setup-host og-page" data-ds-host></div><div class="adm-orgs-host og-page"></div>' : ''}
+    ${tab === 'structure' && writable && (!ctx.auth || ctx.auth.isOwner) ? '<div class="adm-setup-host og-page" id="adm-setup" tabindex="-1" data-ds-host></div><div class="adm-orgs-host og-page"></div>' : ''}
     <div class="adm-list-host"></div>`;
 
   const host = body.querySelector('.adm-list-host');
@@ -121,7 +141,8 @@ function listTab(ctx) {
     if (sh) import('../components/data-setup.js').then(m => m.renderDataSetup(sh, store, { onChange: refreshAll }));
   };
   if (oh) import('../components/org-admin.js').then(m => m.renderOrgAdmin(oh, store, { onChange: refreshAll }));
-  if (sh) import('../components/data-setup.js').then(m => m.renderDataSetup(sh, store, { onChange: refreshAll }));
+  const at0 = params.at;
+  if (sh) import('../components/data-setup.js').then(m => { m.renderDataSetup(sh, store, { onChange: refreshAll }); focusAnchor(ctx.root, at0); });
   let t = null;
   body.querySelector('.adm-q').addEventListener('input', (e) => {
     clearTimeout(t);

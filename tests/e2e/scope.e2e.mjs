@@ -110,6 +110,13 @@ async function gotoHash(page, h) {
 }
 /* الانتقال عبر رابط موجود في الواجهة (شريط التنقل أو «المزيد» أو تبويبات المساحة) كما ينقر المستخدم */
 async function navVia(page, href, label) {
+  /* S5: الشجرة الكبرى مفتاح «شجرة» داخل الخريطة */
+  if (href === '#map?mt=tree') {
+    await navVia(page, '#map', 'الخريطة');
+    await page.waitForSelector('.mp-mt [data-mt="tree"]', { timeout: 6000 }).catch(() => {});
+    await page.locator('.mp-mt [data-mt="tree"]').click(); await page.waitForTimeout(700);
+    return;
+  }
   const clicked = await page.evaluate((h) => {
     /* روابط التنقل وشريط القسم أولاً (لا صفوف الصفحة كرابط «بلا محفظة» إلى الشجرة بمجلس) */
     const all = [...document.querySelectorAll('a[href]')].filter(x => !x.closest('#app-root'));
@@ -121,7 +128,7 @@ async function navVia(page, href, label) {
     /* تبويبات المساحة (اللوحة، الخطة الشاملة) تظهر داخل المساحة: ادخلها من رابط «المحفظة» في التنقل ثم انقر التبويب */
     /* S-1: صفحات القسم في شريط تبويباته؛ جرّب كل قسم في التنقل حتى يظهر الرابط */
     let again = null;
-    const SEC = { '#matrix': 'brands', '#roadmap': 'plan', '#orbit': 'councils', '#tree': 'hub' };   /* V2: التبويبات الستة */
+    const SEC = { '#matrix': 'brands', '#roadmap': 'plan', '#orbit': 'councils', '#tree': 'hub', '#map': 'hub' };   /* V2: التبويبات الستة */
     const want = SEC[href.split('?')[0]];
     const secs = want ? [want] : await page.$$eval('a.nav-link[data-nav]', xs => xs.map(x => x.dataset.nav));
     for (const k of secs) {
@@ -240,10 +247,10 @@ async function s3(page) {
   check(num(kpiBy(ks, /قرارات/)?.v) === 0, 'قرارات منظومة = 0', `وُجد ${kpiBy(ks, /قرارات/)?.v}`);
   check(await page.locator('.bd-cchip[data-c="council_manzuma"][aria-pressed="true"]').count() === 1, 'رقاقة منظومة مختارة في اللوحة');
 
-  const PAGES = [['#matrix', 'المصفوفة'], ['#roadmap', 'الخطة الشاملة'], ['#orbit', 'المدار'], ['#tree?mode=big', 'الشجرة الكبرى']];
+  const PAGES = [['#matrix', 'المصفوفة'], ['#roadmap', 'الخطة الشاملة'], ['#orbit', 'المدار'], ['#map?mt=tree', 'الشجرة الكبرى']];
   for (const [href, label] of PAGES) {
     await navVia(page, href, label);
-    if (href === '#tree?mode=big') await waitText(page, 'الشجرة الكبرى');
+    if (href === '#map?mt=tree') await waitText(page, 'الشجرة الكبرى');
     /* الأعمال قد تكون مطوية؛ نبحث في النص ثم في عناوين العناصر وروابطها */
     const t = await page.evaluate(() => {
       const r = document.getElementById('app-root');
@@ -269,7 +276,7 @@ async function s4(page) {
   check(rows.some(r => /بصيرة/.test(r.name + r.council)), 'بصيرة ظاهرة من جديد في اللوحة', rows.map(r => r.name).join(' | '));
   check(rows.reduce((a, r) => a + (num(r.n) || 0), 0) === EXP.total, `مجموع الأعمال عاد ${EXP.total}`);
   /* والصفحات الأخرى عادت للكل أيضاً (لا نطاق محفوظ يعود) */
-  await navVia(page, '#tree?mode=big', 'الشجرة الكبرى');
+  await navVia(page, '#map?mt=tree', 'الشجرة الكبرى');
   await waitText(page, 'الشجرة الكبرى');
   const t = await rootText(page);
   check(/بصيرة/.test(t), 'الشجرة الكبرى: بصيرة ظاهرة بعد العودة للكل', `الرابط ${await hashOf(page)} · ${short(t)}`);

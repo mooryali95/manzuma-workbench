@@ -88,12 +88,12 @@ export function renderBoard(root, store, router, params = {}) {
     <div class="bd-group bd-views" role="group" aria-label="العرض">
       <button type="button" class="bd-g${view === 'rows' ? ' on' : ''}" data-v="rows" aria-pressed="${view === 'rows'}">صفوف</button>
       <button type="button" class="bd-g${view === 'matrix' ? ' on' : ''}" data-v="matrix" aria-pressed="${view === 'matrix'}">مصفوفة</button>
-      ${store.orgsEnabled ? `<button type="button" class="bd-g${view === 'xmatrix' ? ' on' : ''}" data-v="xmatrix" aria-pressed="${view === 'xmatrix'}">مقارنة الكيانات</button>` : ''}
+      ${store.orgsEnabled ? '<a class="bd-g" href="#lenses?lv=pf" data-compare-link>مقارنة الكيانات</a>' : ''}
       ${finOn ? `<button type="button" class="bd-g${view === 'value' ? ' on' : ''}" data-v="value" aria-pressed="${view === 'value'}">مصفوفة القيمة مقابل التكلفة</button>` : ''}
     </div>
     ${view === 'rows' ? `<label class="bd-gc"><input type="checkbox" class="bd-gc-in"${gc ? ' checked' : ''}> تجميع بالمجلس</label>` : ''}
     ${view === 'rows' && store.orgsEnabled ? `<label class="bd-gc bd-gby">تجميع حسب:
-      <select class="bd-gby-in" aria-label="تجميع حسب"><option value="">—</option>${Object.entries(GROUP_BY).map(([k, l]) => `<option value="${k}"${gby === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}
+      <select class="bd-gby-in" aria-label="تجميع حسب"><option value="">—</option>${Object.entries(GROUP_BY).filter(([k]) => k !== 'ckind').map(([k, l]) => `<option value="${k}"${gby === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>${store.orgsEnabled ? ' <a class="bd-gc" href="#lenses?lv=council" data-ckind-link>المجالس بالنوع ←</a>' : ''}` : ''}
     ${view === 'rows' && finOn ? `<div class="bd-cols" role="group" aria-label="أعمدة إضافية">${FIN_COLS.map(([k, l]) =>
       `<label class="bd-gc"><input type="checkbox" data-col="${k}"${cols.has(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div>` : ''}
   </div>`;

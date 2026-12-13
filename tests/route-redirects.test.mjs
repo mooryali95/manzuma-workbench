@@ -1,0 +1,39 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { redirectRoute, redirectHash, REDIRECTS, mapToggleHrefs, mapMode, mapToggleHtml } from '../js/route-redirects.js';
+
+test('خريطة التحويل: كل مسار قديم ← صفحته المعتمدة', () => {
+  for (const [from, to] of REDIRECTS) assert.equal(redirectHash(from), to, from);
+});
+
+test('التحويل يحفظ المعاملات والمستوى (f_o/f_b)', () => {
+  assert.equal(redirectHash('#tree?mode=big&f_o=o1&f_b=b1&hb=b2'), '#map?mt=tree&f_o=o1&f_b=b1&hb=b2');
+  assert.equal(redirectHash('#tree?f_o=&f_c=c1'), '#map?mt=tree&f_o=&f_c=c1');
+  assert.equal(redirectHash('#board?v=xmatrix&f_o=o1&f_b=b1&cols=a'), '#lenses?lv=pf&f_o=o1&f_b=b1&cols=a');
+  assert.equal(redirectHash('#board?g=ckind&f_o=o1&gc=1'), '#lenses?lv=council&f_o=o1&gc=1');
+  assert.equal(redirectHash('#lenses?lv=org&f_o=&f_b='), '#home?f_o=&f_b=');
+  assert.equal(redirectHash('#tree?mode=cards&f_c=c1&x=1'), '#board?f_c=c1', 'البطاقات: f_* وحدها');
+  assert.equal(redirectHash('#tree?mode=cards&f_c=c1', { canSeePortfolios: false }), '#map?mt=tree&f_c=c1');
+});
+
+test('المسارات المعتمدة لا تُحوَّل', () => {
+  for (const h of ['#map', '#map?mt=tree', '#lenses?lv=pf', '#lenses?lv=council', '#lenses', '#board', '#board?g=org', '#board?g=pkind', '#board?v=matrix', '#matrix', '#home', '#org?o=o1', '#admin?tab=access'])
+    assert.equal(redirectHash(h), null, h);
+  assert.equal(redirectRoute('admin', { tab: 'structure' }), null);
+});
+
+test('مفتاح «شجرة / شبكة» في الخريطة', () => {
+  assert.equal(mapMode({ mt: 'tree' }), 'tree');
+  assert.equal(mapMode({}), 'net');
+  assert.deepEqual(mapToggleHrefs({ mt: 'tree', f_o: 'o1', key: 'council:c1' }), { tree: '#map?mt=tree&f_o=o1&key=council%3Ac1', net: '#map?f_o=o1&key=council%3Ac1' });
+  const html = mapToggleHtml({ mt: 'tree', f_o: 'o1' });
+  assert.match(html, /data-mt="tree" aria-current="true"/);
+  assert.match(html, /href="#map\?f_o=o1" data-mt="net"/);
+});
+
+test('المراجعة: صلاحية «الشجرة» وبلا كيانات', () => {
+  assert.equal(redirectHash('#tree?mode=cards&f_c=c1', { canSeePortfolios: false, canSeeTree: false }), '#board?f_c=c1', 'بلا «الشجرة» لا تُرسل إلى mt=tree');
+  assert.equal(redirectHash('#home?f_o=', { orgsEnabled: false }), '#lenses?lv=org&f_o=', 'بلا كيانات: الوجهة السابقة');
+  assert.equal(redirectHash('#lenses?lv=org', { orgsEnabled: false }), null, 'ولا دوران');
+  assert.equal(mapToggleHtml({}, { canSeeTree: false }), '', 'المفتاح مخفي بلا «الشجرة»');
+});

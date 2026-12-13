@@ -9,6 +9,7 @@
  *  - العرض الثاني: البطاقات (?mode=cards)
  */
 
+import { mapToggleHtml } from '../route-redirects.js';   /* S5 */
 import { LEVEL, pathOf, isUnder, taskKey } from '../tasks-model.js';
 import { parseScoped, serializeFilters, activeCount, matchItem, itemStatus, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -113,30 +114,29 @@ export function renderBigTree(root, store, router, params = {}) {
   };
 
   const rootNode = H.nodes.get('cmo:cmo');
-  const base = { ...(hb ? { hb } : {}) };
+  /* S5: الروابط تحمل المستوى والمفتاح (key، f_o/f_b) لا الفلاتر وحدها */
+  const carry = {};
+  for (const k of ['key', 'f_o', 'f_b']) if (params[k] != null) carry[k] = params[k];
+  const base = { ...carry, ...(hb ? { hb } : {}) };
   root.innerHTML = `
     <section class="tk-hero">
       <div><h2 class="tk-h">الشجرة الكبرى</h2>
         <p class="tk-sub">كل المجالس في شجرة واحدة. ◆ برقم = براند منتشر في أكثر من مجلس، اضغطه لترى كل مواضعه.</p></div>
       <div class="tk-hero-actions">
-        <div class="tk-seg" role="group" aria-label="طريقة العرض">
-          <a class="tk-seg-btn on" href="#tree?mode=big">🌳 الشجرة الكبرى</a>
-          <a class="tk-seg-btn" href="#tree?mode=cards">▦ البطاقات (المجلس الحالي)</a>
-        </div>
-        <a class="btn sm" href="#map">🗺 الخريطة</a>
+        ${mapToggleHtml({ ...params, mt: 'tree' })}
         <button class="btn sm" id="bt-open">⊞ فتح الكل</button>
         <button class="btn sm" id="bt-close">⊟ طيّ الكل</button>
       </div>
     </section>
     ${filterBarHtml(store, f, { count: matched.length, total: items.length, archived: true })}
     ${hb ? `<div class="bt-hl">إبراز براند <b>◆ ${esc(brandName(hb))}</b>: ${lit.size} مواضع في ${spread.get(hb)?.size || 0} مجالس
-      <a class="tk-act" href="#tree?${new URLSearchParams({ mode: 'big', ...serializeFilters(f) })}">إلغاء الإبراز</a></div>` : ''}
+      <a class="tk-act" href="#map?${attr(new URLSearchParams({ mt: 'tree', ...carry, ...serializeFilters(f) }).toString())}">إلغاء الإبراز</a></div>` : ''}
     ${filtering && !matched.length ? '<div class="tk-empty">لا عناصر تطابق الفلتر.</div>' : `
     <ul class="bt" role="tree" aria-label="شجرة المحفظة">${nodeHtml(rootNode, 0)}</ul>`}
     <div class="mx-legend"><span><i class="bt-st st-late"></i>متأخر</span><span><i class="bt-st st-plan"></i>بخطة</span>
       <span><i class="bt-st st-none"></i>بلا خطة</span><span>الرقم بجانب المستوى = عناصر تحته</span></div>`;
 
-  const go = (nf, extra = base) => router.navigate('tree', { mode: 'big', ...serializeFilters(nf), ...extra });
+  const go = (nf, extra = base) => router.navigate('map', { mt: 'tree', ...serializeFilters(nf), ...extra });   /* S5: الشجرة داخل الخريطة */
   bindFilterBar(root, f, (nf) => go(nf));
   restoreSearchFocus(root);
   root.querySelectorAll('[data-tog]').forEach(b => b.addEventListener('click', () => {

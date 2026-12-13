@@ -1,0 +1,236 @@
+/**
+ * tests/e2e/merge-duplicates.e2e.mjs (S5 «دمج المكرر»): #home ببطاقة لكل كيان بترتيبه و«بلا كيان» آخراً،
+ *  «نظرة» داخل الكيان ← #org، المسارات القديمة تُحوَّل بمعاملاتها ومستواها (replaceState)، مفتاح «شجرة / شبكة»
+ *  في الخريطة يبقى في الرابط، روابط الإدارة العميقة تفتح تبويبها ومرساتها، 390px بلا تمرير أفقي، وaxe.
+ *   node tests/e2e/merge-duplicates.e2e.mjs
+ */
+import { createRequire } from 'node:module';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, sep } from 'node:path';
+import { chromium } from 'playwright';
+
+const ROOT = normalize(join(import.meta.dirname, '..', '..'));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  const p = normalize(join(ROOT, path.endsWith('/') ? path + 'index.html' : path));
+  if (p !== ROOT && !p.startsWith(ROOT + sep)) { res.writeHead(403).end(); return; }
+  try {
+    let body = await readFile(p);
+    if (path === '/config.js') body = String(body).replace(/BACKEND\s*=\s*'supabase'/, "BACKEND = 'local'");
+    res.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream' }).end(body);
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+const FIXTURE = {
+  orgs: [{ id: 'org_m', name_ar: 'منظومة', kind: 'company', sort_order: 1, is_active: true, created_by_org_id: 'org_r' }, { id: 'org_r', name_ar: 'رواد', kind: 'company', sort_order: 2, is_active: true }],
+  councils: [
+    { id: 'council_a', name_ar: 'المجلس التنفيذي لمنظومة', icon: '🏛', color: '#8B6914', sort_order: 10, is_active: true, status: 'active', org_id: 'org_m', kind: 'exec', seat_count: 1 },
+    { id: 'council_b', name_ar: 'مجلس تأسيس رواد', icon: '🏛', color: '#8B6914', sort_order: 20, is_active: true, status: 'active', org_id: 'org_r', kind: 'founding' },
+    { id: 'council_x', name_ar: 'مجلس بلا كيان', icon: '🏛', color: '#8B6914', sort_order: 30, is_active: true, status: 'active' }],
+  portfolios: [
+    { id: 'pf_g', key: 'g', name_ar: 'محفظة النمو', color: '#8B6914', bg_color: '#FBF5E4', sort_order: 10, council_id: 'council_a', kind: 'growth' },
+    { id: 'pf_f', key: 'f', name_ar: 'محفظة تأسيس رواد', color: '#085041', bg_color: '#E1F5EE', sort_order: 20, council_id: 'council_b', kind: 'founding' }],
+  concepts: [
+    { id: 'c_g', name: 'مفهوم النمو', entity_type: 'مفهوم', portfolio_id: 'pf_g', council_id: 'council_a', is_active: true },
+    { id: 'c_f', name: 'مفهوم التأسيس', entity_type: 'مفهوم', portfolio_id: 'pf_f', council_id: 'council_b', is_active: true }],
+  products: [{ id: 'w_prod', name: 'منتج النمو', entity_type: 'منتج', parent_id: 'c_g', is_active: true }],
+  initiatives: [],
+  projects: [
+    { id: 'w_late', name: 'مشروع متأخر', entity_type: 'مشروع', parent_id: 'c_g', is_active: true, status: 'active' },
+    { id: 'w_rw', name: 'مشروع رواد المشترك', entity_type: 'مشروع', parent_id: 'c_f', is_active: true, status: 'active' }],
+  project_phases: [
+    { id: 'ph1', item_id: 'w_late', name_ar: 'التصميم', start_date: '2025-01-05', end_date: '2025-03-01', status: 'in_progress', sort_order: 1 },
+    { id: 'ph2', item_id: 'w_rw', name_ar: 'البناء', start_date: '2030-01-01', end_date: '2030-06-01', status: 'not_started', sort_order: 1 }],
+  item_links: [{ id: 'lk1', item_id: 'w_rw', target_kind: 'portfolio', target_id: 'pf_g', target_council_id: 'council_a', role: 'serves' }],
+  brands: [{ id: 'br1', name: 'براند أ', org_id: 'org_m', is_active: true }],
+  entities: [], tasks: [], decisions: [],
+  individuals: [{ id: 'ind_k', name_ar: 'خالد', affiliation: 'internal' }],
+  council_seats: [{ id: 's1', council_id: 'council_a', seat_no: 1, individual_id: 'ind_k', status: 'confirmed' }],
+  council_reqs: [
+    { id: 'rb1', council_id: 'council_b', template_id: null, title: 'الميثاق أو اللائحة', status: 'done', sort_order: 10 },
+    { id: 'rb2', council_id: 'council_b', template_id: null, title: 'اعتماد الخطة', status: 'pending', due_on: '2025-01-15', sort_order: 20 }],
+  users: [{ user_id: 'local', email: 'owner@local', role: 'owner' }]
+};
+
+
+const hash = (page) => page.evaluate(() => decodeURIComponent(location.hash));
+let AXE_PATH = '';
+try { AXE_PATH = createRequire(import.meta.url).resolve('axe-core/axe.min.js', { paths: [ROOT, process.cwd()] }); } catch {}
+
+async function ma(page) {
+  console.log(`${TAG} (a) #home: بطاقة لكل كيان بترتيبه و«بلا كيان» آخراً`);
+  await gotoHash(page, '#home?f_o=');
+  await page.waitForSelector('[data-home-page]', { timeout: 5000 }).catch(() => {});
+  const ids = await page.$$eval('.hm-card', xs => xs.map(x => x.dataset.org));
+  check(ids[0] === 'org_m' && ids[1] === 'org_r' && ids.length === 3 && ids[2] !== 'org_m' && ids[2] !== 'org_r', 'الترتيب: منظومة ثم رواد ثم «بلا كيان»', ids.join(','));
+  const last = page.locator('.hm-card').last();
+  check(/بلا كيان/.test(await last.innerText()), '«بلا كيان» آخراً');
+  check(await last.locator('a[data-setup-link]').getAttribute('href') === '#admin?tab=structure&at=setup', 'رابط المالك إلى بطاقة الإعداد');
+  const m = await page.locator('.hm-card[data-org="org_m"]').innerText();
+  check(/مكتملة المقاعد/.test(m) && /نمو/.test(m) && /براند أ/.test(m) && /🔗 أعمال مشتركة 1/.test(m) && /🌱 أنشأه: رواد/.test(m), 'محتوى البطاقة: المقاعد والنوع والبراند والمشترك و«أنشأه»', m.replace(/\s+/g, ' ').slice(0, 200));
+  check(!/(ر\.س|ريال|SAR|﷼)/.test(await page.locator('#app-root').innerText()), 'بلا مبالغ');
+  await page.locator('.main-nav [data-nav="overview"]').first().click().catch(() => {}); await page.waitForTimeout(600);
+  check(/^#home/.test(await hash(page)), 'تبويب «نظرة» في القمة يهبط على #home', await hash(page));
+}
+
+async function mb(page) {
+  console.log(`${TAG} (b) «نظرة» داخل كيان ← بيت الكيان`);
+  await gotoHash(page, '#home?f_o=org_m');
+  const h = await hash(page);
+  check(/^#org\?/.test(h) && /o=org_m/.test(h), '#home بمستوى كيان ← #org', h);
+  await gotoHash(page, '#board?f_o=org_m');
+  await page.locator('.main-nav [data-nav="overview"]').first().click().catch(() => {}); await page.waitForTimeout(600);
+  check(/^#org\?o=org_m/.test(await hash(page)), 'تبويب «نظرة» داخل الكيان ← #org?o=', await hash(page));
+  await gotoHash(page, '#home?f_o=');
+}
+
+async function mc(page) {
+  console.log(`${TAG} (c) المسارات القديمة تُحوَّل بمعاملاتها ومستواها`);
+  const cases = [
+    ['#tree?mode=big&f_o=org_m&hb=br1', /^#map\?mt=tree/, ['f_o=org_m', 'hb=br1']],
+    ['#tree?f_o=org_m', /^#map\?mt=tree/, ['f_o=org_m']],
+    ['#board?v=xmatrix&f_o=', /^#lenses\?lv=pf/, ['f_o=']],
+    ['#board?g=ckind&f_o=', /^#lenses\?lv=council/, ['f_o=']],
+    ['#lenses?lv=org&f_o=', /^#home/, ['f_o=']]
+  ];
+  for (const [from, re, keep] of cases) {
+    const len = await page.evaluate(() => history.length);
+    await gotoHash(page, from);
+    const h = await hash(page);
+    check(re.test(h) && keep.every(k => h.includes(k)), `${from} ← ${h}`);
+    check(await page.evaluate(() => history.length) <= len + 1, `${from}: replaceState بلا خطوة إضافية`);
+  }
+  await gotoHash(page, '#board?f_o=');
+  check(!(await page.locator('[data-v="xmatrix"]').count()) && await page.locator('a[data-compare-link]').count() === 1, '«كل المحافظ»: «مقارنة الكيانات» رابط إلى الصفحة المعتمدة');
+  await gotoHash(page, '#map?f_o=');
+  const sub = await page.$$eval('#section-tabs a', xs => xs.map(a => a.getAttribute('href') || ''));
+  check(!sub.some(h => /#tree/.test(h)), 'الشريط الفرعي بلا «الشجرة الكبرى» المكررة', sub.join(' '));
+}
+
+async function md(page) {
+  console.log(`${TAG} (d) الخريطة: «شجرة / شبكة» في الرابط`);
+  await gotoHash(page, '#map?f_o=');
+  await page.waitForSelector('.mp-mt', { timeout: 5000 }).catch(() => {});
+  await page.locator('.mp-mt [data-mt="tree"]').click(); await page.waitForTimeout(700);
+  check(/^#map\?mt=tree/.test(await hash(page)), 'المفتاح يكتب mt=tree', await hash(page));
+  check(await page.locator('ul.bt[role="tree"]').count() === 1, 'الشجرة الكبرى داخل الخريطة');
+  await reload(page);
+  check(/mt=tree/.test(await hash(page)) && await page.locator('ul.bt[role="tree"]').count() === 1, 'تبقى بعد التحميل');
+  check(await page.locator('.mp-mt [data-mt="tree"][aria-current="true"]').count() === 1, 'الحالة معلنة (aria-current)');
+  /* لوحة المفاتيح: زر الطي قابل للتركيز والتفعيل */
+  const tog = page.locator('.bt [data-tog]').first();
+  if (await tog.count()) {
+    const before = await page.locator('.bt li').count();
+    await tog.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(500);
+    check(await page.locator('.bt li').count() !== before, 'الطي/الفتح بلوحة المفاتيح');
+  }
+  await page.locator('.mp-mt [data-mt="net"]').click(); await page.waitForTimeout(700);
+  check(!/mt=tree/.test(await hash(page)) && await page.locator('.mp-hero').count() === 1, '«شبكة» تعود إلى الخريطة');
+}
+
+async function me(page) {
+  console.log(`${TAG} (e) روابط الإدارة العميقة`);
+  await gotoHash(page, '#admin?tab=structure&at=setup');
+  await page.waitForTimeout(800);
+  check(await page.locator('.adm-tabs .hub-tab.on[data-tab="structure"]').count() === 1, 'تبويب الهيكل');
+  check(await page.evaluate(() => document.activeElement?.id) === 'adm-setup', 'التركيز على بطاقة الإعداد', await page.evaluate(() => document.activeElement?.id || ''));
+  for (const t of ['access', 'governance', 'data', 'plan2027']) {
+    await gotoHash(page, `#admin?tab=${t}`);
+    check(await page.locator(`.adm-tabs .hub-tab.on[data-tab="${t}"]`).count() === 1, `#admin?tab=${t} يفتح تبويبه`);
+  }
+  await gotoHash(page, '#seats?f_o=');
+  check(await page.locator('a[data-people-link]').getAttribute('href') === '#resources?rt=ind', 'المقاعد ← الأفراد مباشرة');
+  await gotoHash(page, '#home?f_o=');
+}
+
+async function mg(page) {
+  console.log(`${TAG} (g) المراجعة: الصلاحيات و«at» مرة واحدة والمستوى في الشجرة`);
+  /* at تُزال من الرابط بعد أول تركيز */
+  await gotoHash(page, '#admin?tab=structure&at=setup'); await page.waitForTimeout(800);
+  check(!/at=setup/.test(await hash(page)), 'at مرة واحدة: أُزيلت من الرابط', await hash(page));
+  /* «بلا كيان» بلا رابط مقاعد يعرض كل المجالس */
+  await gotoHash(page, '#home?f_o=');
+  check(await page.locator('.hm-noorg a[data-seats-link]').count() === 0, '«بلا كيان» بلا رابط المقاعد');
+  /* الشجرة تحمل المفتاح: إلغاء الإبراز وزر الطي */
+  await gotoHash(page, '#map?mt=tree&f_o=&key=council%3Acouncil_a&hb=br1');
+  const cancel = await page.locator('.bt-hl a.tk-act').getAttribute('href').catch(() => '');
+  check(/key=council%3Acouncil_a/.test(cancel || '') && /f_o=/.test(cancel || ''), 'إلغاء الإبراز يحمل key وf_o', cancel);
+  /* حساب محلي محصور بالمحافظ (بلا «الشجرة») */
+  await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: ['portfolios'] })));
+  await reload(page);
+  await gotoHash(page, '#tree?mode=big&f_o=');
+  const h = await hash(page);
+  check(/^#map/.test(h) && !/mt=tree/.test(h), 'بلا «الشجرة»: #tree ← الخريطة «شبكة»', h);
+  check(await page.locator('ul.bt[role="tree"]').count() === 0 && await page.locator('.mp-mt').count() === 0, 'لا شجرة ولا مفتاح «شجرة»');
+  await gotoHash(page, '#map?mt=tree&f_o=');
+  check(!/mt=tree/.test(await hash(page)), '#map?mt=tree مباشرة يُعاد إلى «شبكة»', await hash(page));
+  /* حساب بلا هيكل ولا محافظ: #home و#lenses محجوبان */
+  await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: ['workbench'] })));
+  await reload(page);
+  for (const r of ['#home?f_o=', '#lenses?lv=pf&f_o=']) {
+    await gotoHash(page, r);
+    check(!/^#(home|lenses)/.test(await hash(page)) && await page.locator('[data-home-page], .ln-page').count() === 0, `محجوب بلا هيكل: ${r}`, await hash(page));
+  }
+  await page.evaluate(() => localStorage.removeItem('mw-local-access'));
+  await reload(page);
+}
+
+async function mf(page) {
+  console.log(`${TAG} (f) بلا تمرير أفقي وإتاحة`);
+  for (const h of ['#home?f_o=', '#map?mt=tree&f_o=', '#map?f_o=', '#lenses?lv=pf&f_o=', '#lenses?lv=council&f_o=']) {
+    await gotoHash(page, h);
+    check(await overflow(page) <= 1, `لا تمرير أفقي ${h}`);
+    if (AXE_PATH) {
+      if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: AXE_PATH });
+      const r = await page.evaluate(() => window.axe.run(document, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] }, resultTypes: ['violations'] }));
+      const v = r.violations.flatMap(x => x.nodes.map(n => `${x.id} @ ${n.target.join(' ')}`));
+      check(!v.length, `axe ${h}`, v.slice(0, 4).join(' | '));
+    }
+  }
+}
+
+const failures = [];
+let TAG = '';
+const fail = (msg) => { failures.push(`${TAG} ${msg}`); console.log(`  ✗ ${msg}`); };
+const ok = (msg) => console.log(`  ✓ ${msg}`);
+const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(msg + (detail ? ` — ${detail}` : '')), !!cond);
+const short = (s, n = 200) => String(s || '').replace(/\s+/g, ' ').slice(0, n);
+async function gotoHash(page, h) { await page.evaluate(x => { location.hash = x; }, h); await page.waitForTimeout(600); }
+async function reload(page) { await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await page.waitForTimeout(600); }
+async function closeAll(page) { for (let i = 0; i < 4; i++) { if (!(await page.locator('.modal[data-open="true"]').count())) return; await page.locator('#modal-cancel').click(); await page.waitForTimeout(250); } }
+const overflow = (page) => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+
+const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+try {
+  for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    TAG = `[${vp.width}px]`;
+    const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
+    await ctx.route(u => !u.href.startsWith(base), r => r.abort());
+    await ctx.addInitScript(f => {
+      if (!sessionStorage.getItem('e2e_seeded_md')) {
+        localStorage.clear();
+        localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
+        localStorage.setItem('mi_welcome_done', '1');
+        sessionStorage.setItem('e2e_seeded_md', '1');
+      }
+    }, FIXTURE);
+    const page = await ctx.newPage();
+    const errs = [];
+    page.on('pageerror', e => errs.push(e.message));
+    page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED|net::/.test(m.text())) errs.push(m.text()); });
+    await page.goto(`${base}/index.html#today`);
+    const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
+    if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
+    for (const s of [ma, mb, mc, md, me, mf, mg]) {
+      try { await s(page); } catch (e) { if (process.env.E2E_DEBUG) console.log(e.stack); fail(`${s.name}: استثناء ${short(e.message, 300)}`); await closeAll(page).catch(() => {}); }
+    }
+    check(!errs.length, 'لا أخطاء JavaScript', short(errs.join(' | '), 400));
+    await ctx.close();
+  }
+} finally { await browser.close(); server.close(); }
+if (failures.length) { console.error(`\nفشل فحص دمج المكرر (${failures.length}):\n` + failures.join('\n')); process.exit(1); }
+console.log('\nفحص دمج المكرر سليم.');

@@ -128,8 +128,8 @@ async function le(page) {
   await gotoHash(page, '#lenses?lv=org&f_o=');
   check(await page.locator('.ln-card').count() === 2, 'بطاقة لكل كيان');
   const m = page.locator('.ln-card[data-org="org_m"]');
-  check(/البراندات 1/.test(await m.innerText()) && /المقاعد 1\/2/.test(await m.innerText()), 'البراندات والمجالس باكتمالها');
-  check(/🔗 1/.test(await m.innerText()), 'عدد المرتبط');
+  check(/البراندات\s*1/.test(await m.innerText()) && /مكتملة المقاعد 0\/1/.test(await m.innerText()), 'S5 (#home): البراندات والمجالس باكتمالها', short(await m.innerText()));
+  check(/🔗 أعمال مشتركة 1/.test(await m.innerText()), 'عدد المرتبط');
   check(!/[0-9][0-9,.]*\s*(ر\.س|ريال|SAR)/.test(await text(page)), 'بلا مبالغ مالية');
   await m.locator('[data-home]').click(); await page.waitForTimeout(700);
   const h = await hash(page);
@@ -139,7 +139,7 @@ async function le(page) {
 
 async function lf(page) {
   console.log(`${TAG} (f) بلا مبالغ وبلا تمرير أفقي`);
-  for (const h of ['#lenses', '#lenses?lv=pf&lvo=org_m&lvk=growth', '#lenses?lv=council', '#lenses?lv=org']) {
+  for (const h of ['#lenses', '#lenses?lv=pf&lvo=org_m&lvk=growth', '#lenses?lv=council', '#lenses?lv=org&f_o=']) {
     await gotoHash(page, h);
     const t = await text(page);
     check(!/(ر\.س|ريال|SAR|﷼)/.test(t), `بلا مبالغ ${h}`);

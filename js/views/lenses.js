@@ -52,10 +52,10 @@ export function renderLenses(root, store, router, params = {}) {
       <button type="button" class="ln-chip" data-all aria-pressed="${!narrowed}">الكل</button>
       ${ctx.rows.length && narrowed ? ctx.rows.map(r => `<span class="ln-chip on">${esc(r.name)}</span>`).join('') : ''}
     </div>`;
-  const switcher = `<div class="ln-switch" role="radiogroup" aria-label="المنظور">${LENS_KEYS.map(k =>
+  const switcher = `<div class="ln-switch" role="radiogroup" aria-label="المنظور">${LENS_KEYS.filter(k => k !== 'org').map(k =>
     `<button type="button" role="radio" class="ln-tab" data-lv="${k}" aria-checked="${k === P.lv}">${LENS_LABEL[k]}</button>`).join('')}</div>`;
   /* S3 (R4): «بلا كيان» آخراً (lenses-model)، وللمالك «انقل إلى كيان…» */
-  const orgName = (r) => r.id === NO_ORG ? `${esc(r.name)}${isOwnerOf(store) ? ' <a class="eg-move" href="#admin?tab=structure" data-eg-move>انقل إلى كيان…</a>' : ''}`
+  const orgName = (r) => r.id === NO_ORG ? `${esc(r.name)}${isOwnerOf(store) ? ' <a class="eg-move" href="#admin?tab=structure&at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}`
     : `<button type="button" class="ln-org" data-narrow="${attr(r.id)}" title="احصر النطاق بهذا الكيان">${esc(r.name)}</button>`;
 
   let body = '';
@@ -71,7 +71,7 @@ export function renderLenses(root, store, router, params = {}) {
   root.innerHTML = `<section class="ln-page" data-lens="${P.lv}">
     <header class="ln-hero">
       <div><h2 class="ln-h">🔭 مركز المنظورات</h2>
-        <p class="ln-sub">${esc(dualDate(today))} · انتقل بين منظور المحافظ والمجالس والكيانات. بلا مبالغ مالية.</p></div>
+        <p class="ln-sub">${esc(dualDate(today))} · انتقل بين منظور المحافظ والمجالس، والكيانات في <a href="#home">«نظرة»</a>. بلا مبالغ مالية.</p></div>
       ${switcher}
     </header>
     ${chips}

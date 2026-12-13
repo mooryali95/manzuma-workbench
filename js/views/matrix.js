@@ -193,7 +193,7 @@ function renderTop(root, store, router) {
         if (!atTopLevel(store)) return `<tbody>${per.map(rowOf).join('')}</tbody>`;
         const owner = isOwnerOf(store);
         return groupByEntity(per, p => p.c.id, store.full, { kindType: 'council' }).map(g => `<tbody data-eg-org="${attr(g.key)}">
-          <tr class="mx-grp"><th scope="rowgroup" colspan="7" class="eg-org-h">${esc(g.name)}${!g.org && owner ? ' <a class="eg-move" href="#admin?tab=structure" data-eg-move>انقل إلى كيان…</a>' : ''}</th></tr>
+          <tr class="mx-grp"><th scope="rowgroup" colspan="7" class="eg-org-h">${esc(g.name)}${!g.org && owner ? ' <a class="eg-move" href="#admin?tab=structure&at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</th></tr>
           ${g.kindGroups.map(k => `<tr class="mx-kind" data-eg-kind="${attr(k.kind?.id ?? '')}"><th scope="rowgroup" colspan="7" class="eg-kind-h">${esc(k.kind?.label || '')}</th></tr>${k.items.map(rowOf).join('')}`).join('')}</tbody>`).join('');
       })()}
     </table></div>
