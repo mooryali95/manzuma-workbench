@@ -11,6 +11,7 @@ import { isOwnerOf } from '../components/entity-groups.js';
 import { councilBrand, journeyOn } from '../brand-journey-model.js';   /* U5 */
 import { lensContext, pfLens, pfCellDetail, councilLens, orgLens, lensParams, LENS_KEYS, LENS_LABEL, NO_ORG } from '../lenses-model.js';
 import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
+import { creatorLine } from '../data-setup-model.js';   /* S4 */
 import { STATUS_LABEL } from '../lifecycle-model.js';
 import { seatsOn } from '../seats-model.js';
 import { reqsOn } from '../reqs-model.js';
@@ -60,7 +61,7 @@ export function renderLenses(root, store, router, params = {}) {
   let body = '';
   if (!ctx.rows.length) body = '<p class="it-muted ln-empty">لا كيانات في هذا النطاق بعد.</p>';
   else if (P.lv === 'council') body = councilBody(store, councilLens(store.full, { ctx }), orgName, params.lb === '1' || params.lb === 1);
-  else if (P.lv === 'org') body = orgBody(orgLens(store.full, { ctx }));
+  else if (P.lv === 'org') body = orgBody(orgLens(store.full, { ctx }), store.full);
   else {
     body = pfBody(pfLens(store.full, { ctx }), orgName, P);
     const D = P.org && P.kind ? pfCellDetail(store.full, P.org, P.kind, { ctx }) : null;
@@ -170,9 +171,12 @@ function councilBody(store, M, orgName, byBrand = false) {
   </div>`;
 }
 
-function orgBody(cards) {
+/* S4: «🌱 أنشأه: …» على بطاقة الكيان */
+const crOf = (full, id) => creatorLine(full, (full?.orgs || []).find(x => String(x.id) === String(id)));
+function orgBody(cards, full) {
   return `<div class="ln-cards">${cards.map(o => `<article class="ln-card" data-org="${attr(o.id)}">
     <h3>${o.id === NO_ORG ? esc(o.name) : `<a href="#org?o=${attr(enc(o.id))}" data-home="${attr(o.id)}">${esc(o.name)}</a>`}</h3>
+    ${o.id !== NO_ORG && crOf(full, o.id) ? `<p class="og-creator" data-creator>${esc(crOf(full, o.id))}</p>` : ''}
     <p class="ln-facts tnum"><span>البراندات ${o.brands}</span> · <span>الأعمال ${o.works}</span>${o.shared ? ` · <span data-shared>🔗 ${o.shared} مرتبط</span>` : ''}</p>
     <h4>المجالس</h4>
     ${o.councils.length ? `<ul class="ln-mini">${o.councils.map(c => `<li><span>${esc(c.name)} <small class="it-muted">${esc(c.kindLabel)}</small></span>

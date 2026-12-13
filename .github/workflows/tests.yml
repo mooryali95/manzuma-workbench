@@ -94,6 +94,8 @@ jobs:
         run: node tests/e2e/gates.e2e.mjs
       - name: "فحص البداية الجديدة ومكتبة الأرشيف (H0)"
         run: node tests/e2e/fresh-start.e2e.mjs
+      - name: "فحص ترتيب بياناتك (S4)"
+        run: node tests/e2e/data-setup.e2e.mjs
       - name: "فحص اجتماعات MI (الوارد والاستيراد والإقرار)"
         run: node tests/e2e/mi-meetings.e2e.mjs
       - name: "فحص ورش العمل (W1: اللوحة والاعتماد)"

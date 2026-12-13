@@ -13,6 +13,8 @@ import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openForm } from './modal.js';
 import { toastSuccess, toastError, toastUndo } from './toast.js';
+import { creatorLine, creatorOptions } from '../data-setup-model.js';   /* S4 */
+import { isLiveOrg } from '../level-model.js';   /* S4 */
 
 /* ألوان الأنواع: أسماء رموز من tokens.css فقط */
 export const KIND_COLORS = [
@@ -42,6 +44,8 @@ export function renderOrgAdmin(host, store, { onChange = () => {} } = {}) {
         <span class="kind-chip">${esc(ORG_KIND_LABEL[o.kind] || o.kind || '')}</span>
         <small class="it-muted">${esc(count(cCount(o.id), 'council'))}</small>
         <span class="og-fin" title="${attr(fs.label)}">${esc(fs.badge)}</span>
+        ${creatorLine(store.full, o) ? `<small class="og-creator" data-creator>${esc(creatorLine(store.full, o))}</small>` : ''}
+        ${isLiveOrg(store.full, o) ? '' : '<small class="kind-chip" data-org-off>معطّل</small>'}
         <button type="button" class="btn ghost sm" data-org-edit="${attr(o.id)}" aria-label="تعديل ${attr(o.name_ar)}">تعديل</button></li>`; }).join('')}</ul>`
         : '<p class="it-muted">لا كيانات بعد. ابدأ بمعالج الهيكل أدناه، أو أنشئ كياناً بالقالب القياسي.</p>'}
     </section>
@@ -137,6 +141,9 @@ export function orgForm(store, org, done) {
       { name: 'kind', label: 'النوع', type: 'select', value: org?.kind || 'company', options: Object.entries(ORG_KIND_LABEL).map(([value, label]) => ({ value, label })) },
       { name: 'has_finance', label: 'له مالية', type: 'select', value: org?.has_finance ? '1' : '0', options: [{ value: '0', label: 'لا (بلا مالية)' }, { value: '1', label: 'نعم' }] },
       { name: 'sort_order', label: 'الترتيب', type: 'number', min: 0, value: org?.sort_order ?? (store.allOrgs.length + 1) },
+      ...(org ? [{ name: 'created_by_org_id', label: '🌱 أنشأه', type: 'select', value: org.created_by_org_id || '',
+        options: [{ value: '', label: '— لا أحد (مستقل منذ البداية)' }, ...creatorOptions(store.full, org.id).map(o => ({ value: o.id, label: o.name }))] },
+        { name: 'is_active', label: 'الحالة', type: 'select', value: org.is_active === false ? '0' : '1', options: [{ value: '1', label: 'مفعّل' }, { value: '0', label: 'معطّل (يبقى هنا لإعادة التفعيل)' }] }] : []),
       ...(org ? [] : [{ name: 'template', label: 'القالب القياسي', type: 'select', value: '1',
         options: [{ value: '1', label: 'نعم: ثلاثة مجالس (تنفيذي، تأسيس، أمناء) وثلاث محافظ (نمو، تأسيس، رؤية)' }, { value: '0', label: 'لا: كيان فارغ' }] }])
     ],
@@ -147,7 +154,8 @@ export function orgForm(store, org, done) {
       try {
         if (org) {
           await store.actUpdate('orgs', org.id, { name_ar: name, name_en: d.name_en?.trim() || null, kind: d.kind,
-            has_finance: d.has_finance === '1', sort_order: Number(d.sort_order) || 0 });
+            has_finance: d.has_finance === '1', sort_order: Number(d.sort_order) || 0, ...(d.is_active === '0' ? { is_active: false } : org.is_active === false ? { is_active: true } : {}) });
+          if (String(d.created_by_org_id || '') !== String(org.created_by_org_id || '')) await store.setOrgCreator(org.id, d.created_by_org_id || null);   /* S4 */
           toastSuccess('حُفظ الكيان');
         } else {
           const res = await store.createOrg({ name_ar: name, name_en: d.name_en?.trim() || null, kind: d.kind,

@@ -31,6 +31,7 @@ import { ITEM_KIND_AR, ITEM_KIND_TABLE, TABLE_KIND_AR } from './labels.js';
 import * as auditSum from './audit-summary.js';
 import { buildMembers, diffMembers, activeBaseline, toLegacyChanges } from './baseline-model.js';   /* v6.90 (م6) */
 import { NEW_DB_TABLE, NEW_TBL } from './data/realtime-tables.js';   /* G */
+import { isLiveOrg } from './level-model.js';   /* S4 */
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
@@ -417,7 +418,7 @@ export class Store {
      الكيان أب المجلس والبراند. أرشفته تُخفي مجالسه عبر lifecycle-model (isLive). */
   get orgsEnabled() { return Array.isArray(this.full?.orgs); }
   get orgs() {
-    return (this.full?.orgs || []).filter(o => this.life.isLive('orgs', o))
+    return (this.full?.orgs || []).filter(o => isLiveOrg(this.full, o))   /* S4: قاعدة liveOrg نفسها */
       .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name_ar).localeCompare(String(b.name_ar), 'ar'));
   }
   get allOrgs() { return (this.full?.orgs || []).filter(o => !o.deleted_at).sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)); }
@@ -457,6 +458,10 @@ export class Store {
           if (prev) undo.push({ op: 'update', table: o.table, id: o.id, patch: prev });
         }
       }
+    } catch (err) {
+      /* S4: فشل في منتصف الدفعة ← يُعاد ما طُبّق منها (لا نصف دفعة بلا تراجع) ثم يُرمى الخطأ */
+      if (undo.length) await this.undoStructure({ batch, undo: undo.slice().reverse() }).catch(softFail('store:applyOps-rollback'));
+      throw err;
     } finally {
       this._life = null;
       this.emit();
@@ -523,6 +528,18 @@ export class Store {
     ];
     if (!ops.length) return null;
     return this._applyOps(ops, { audit: 'structure_apply' });
+  }
+  /* ─── S4 «ترتيب بياناتك»: دفعات للمالك مع «تراجع»، ولا حذف، ولا تعمل دون اتصال ─── */
+  async applySetupOps(ops, audit) {
+    this.assertOnline('setup');
+    if (!ops?.length) return null;
+    return this._applyOps(ops, { audit });
+  }
+  async setOrgCreator(orgId, creatorId) {
+    const { creatorError } = await import('./data-setup-model.js');
+    const err = creatorError(this.full, orgId, creatorId);
+    if (err) throw new Error(err);
+    return this.applySetupOps([{ op: 'update', table: 'orgs', id: String(orgId), patch: { created_by_org_id: creatorId ? String(creatorId) : null } }], 'org_creator');
   }
   async saveKind(table, row) {
     if (!['council_kinds', 'portfolio_kinds'].includes(table)) throw new Error('جدول غير معروف');

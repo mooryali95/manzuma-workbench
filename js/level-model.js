@@ -27,6 +27,9 @@ function liveIn(full, tb, row) {
   if (!live(row)) return false;
   try { return lifeOf(full).isLive(tb, row); } catch { return true; }
 }
+/* S4: قاعدة واحدة لحياة الكيان (store.orgs وliveOrg وorgsList): لا محذوف ولا مؤرشف ولا is_active===false.
+   الكيان المعطّل يبقى في «الإدارة» (store.allOrgs) لإعادة تفعيله. */
+export const isLiveOrg = (full, o) => !!o && liveIn(full, 'orgs', o);
 export const liveOrg = (full, id) => { const o = byIdRaw(full?.orgs, id); return o && liveIn(full, 'orgs', o) ? o : null; };
 export const liveBrand = (full, id) => { const b = byIdRaw(full?.brands, id); return b && liveIn(full, 'brands', b) ? b : null; };
 const byId = (rows, id) => (id == null || id === '' ? null : (rows || []).find(r => S(r.id) === S(id)) || null);

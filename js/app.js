@@ -64,6 +64,7 @@ import { buildNav, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding }
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope } from './filters.js';
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
 import { resolveLevel, levelRouteParams, levelNote, levelKey, orgsList, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote } from './level-model.js';   /* V1 */
+import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
 import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
@@ -864,10 +865,30 @@ function syncCouncilTitle() {
       noteEl.querySelector('[data-lv-go]')?.addEventListener('click', () => pickLevel(note.level, { byBar: true, stay: true }));
     }
   }
+  syncSetupBanner(view, full, outside || detail);
   document.title = `${APP.brand} · ${filter ? filter.text : levelName(full, level)}`;
   window._markActiveNav?.();   /* V2: روابط التبويبات بالمستوى */
 }
 /* V1: اختيار مستوى من الشريط: يبقى في التبويب نفسه، وصفحات التفاصيل تعود إلى ما يناسب المستوى */
+/* S4: لافتة المالك «لديك N مجالس بلا كيان — رتّبها» على صفحات المستوى الأعلى؛ تُخفى بـ✕ حتى يتغيّر العدد، وتختفي عند 0 */
+const DS_OFF = 'wb_setup_banner_off';
+function syncSetupBanner(view, full, skip) {
+  const el = document.getElementById('setup-banner');
+  if (!el) return;
+  const k = !skip && view !== 'admin' && full && store?.orgsEnabled && canSetupOrgs() ? councilsWithoutOrg(full).length : 0;
+  let off = '';
+  try { off = localStorage.getItem(DS_OFF) || ''; } catch {}
+  const show = k > 0 && off !== String(k);
+  const key = show ? String(k) : '';
+  if (el.dataset.key === key) return;
+  el.dataset.key = key;
+  el.hidden = !show;
+  el.innerHTML = show ? `<a href="#admin?tab=structure" data-ds-banner>${escape(bannerText(k))}</a><button type="button" class="ds-x" data-ds-x aria-label="إخفاء اللافتة">✕</button>` : '';
+  el.querySelector('[data-ds-x]')?.addEventListener('click', () => {
+    try { localStorage.setItem(DS_OFF, String(k)); } catch {}
+    el.hidden = true; el.dataset.key = '';
+  });
+}
 function canSetupOrgs() {
   /* المالك وحده (كمعالج الهيكل في admin.js)، أو الوضع المحلي بلا مصادقة ولا حصر */
   if (BACKEND === 'local' && !auth) return !guardAuth();
@@ -1173,6 +1194,7 @@ async function boot() {
   shell.innerHTML = `
     <header class="app-header" id="shell-header"></header>
     <div class="lv-row" id="level-row" hidden><nav class="lv-bar" id="level-bar" aria-label="المستوى"></nav><div class="lv-pnote" id="level-note" aria-live="polite"></div></div>
+    <div class="ds-banner" id="setup-banner" role="status" hidden></div>
     <div id="section-tabs"></div>
     <div id="app-root"></div>
   `;
