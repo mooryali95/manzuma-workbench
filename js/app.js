@@ -63,7 +63,7 @@ import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope } from './filters.js';
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
-import { resolveLevel, applyLevel, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote } from './level-model.js';   /* V1 */
+import { resolveLevel, levelRouteParams, levelNote, levelKey, orgsList, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote } from './level-model.js';   /* V1 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
 import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
 import { openScopeSwitcher, closeScopeSwitcher } from './components/scope-switcher.js';   /* v6.60 */
@@ -224,11 +224,11 @@ class Router {
     /* v6.60: النطاق يُشتق في نقطة واحدة (?council= · orbit?c= · item/concept · portfolio?pf= · board?f_c=) */
     /* v6.61: اللوحة بلا نطاق في الرابط = «كل المحافظ» كما تقول الشارة؛ يُمسح المحفوظ كي لا يعود مجلس سابق */
     /* v6.61: لا مسح ضمني للنطاق؛ «كل المحافظ» و«الكل» يمسحانه صراحةً. النطاق المحفوظ يرافق التنقل */
-    /* V1: المستوى (منظومة قيمة ← الكيان ← البراند) لا يخالف الصفحة: كيان الصفحة يغلب، ويُكتب في الرابط */
+    /* S2: المستوى (منظومة قيمة ← الكيان ← البراند) من الرابط أو المحفوظ وحده، ويُكتب في الرابط؛ الصفحة لا تغيّره */
     if (!OUTSIDE_VIEWS.has(view) && store.orgsEnabled) {
       const eff = effectiveParams(params);
       const lvl = resolveLevel(view, eff, store.full);
-      const ap = applyLevel(view, params, eff, lvl, store.full);
+      const ap = levelRouteParams(view, params, eff, lvl, store.full);
       if (ap.changed) {
         params = ap.params;
         this.currentRoute = { view, params };
@@ -479,7 +479,6 @@ function renderShellHeader(rootHeader) {
     <div class="lhs">
       <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس" aria-label="منظومة قيمة — كل المجالس"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span class="sr-only">${escape(APP.brand)}</span></a></h1>
       <div class="sub brand-sub">
-        <nav class="lv-bar" id="level-bar" aria-label="المستوى"></nav>
         <span class="ver">الإصدار ${APP.version}</span>
       </div>
     </div>
@@ -844,20 +843,45 @@ function syncCouncilTitle() {
   const filter = !detail && ['portfolio', 'council', 'councils'].includes(label.kind)
     ? { kind: label.kind, text: label.kind === 'portfolio' && label.council ? `${label.council} › ${label.portfolio}` : label.short } : null;
   if (el) {
-    renderLevelBar(el, { full, level, view, outside: outside ? outsideNote(view) : '', filter,
+    const setup = full && store.orgsEnabled && !orgsList(full).length && canSetupOrgs()
+      ? { text: (store.councils || []).length ? 'رتّب المجالس في كيانات' : 'أنشئ أول كيان', href: '#admin?tab=structure' } : null;
+    renderLevelBar(el, { full, level, view, outside: outside ? outsideNote(view) : '', filter, setup,
       onPick: (lv) => pickLevel(lv), onClearFilter: () => clearPageFilter(sc) });
+  }
+  /* S2: الصفحة في كيان آخر ← ملاحظة بزر، لا تبديل */
+  /* S2: الصف يظهر حين تُحمَّل البيانات وتتوفر الكيانات (لا أثناء الإقلاع) */
+  const rowEl = document.getElementById('level-row');
+  if (rowEl) rowEl.hidden = !(full && store.orgsEnabled);
+  const noteEl = document.getElementById('level-note');
+  if (noteEl) {
+    const note = full && store.orgsEnabled && !outside ? levelNote(view, params, full, level) : null;
+    /* لا يُلمس DOM الملاحظة (aria-live) إلا حين يتغيّر نصها أو مستواها، فلا يُعاد إعلانها مع كل تحديث */
+    const key = note ? `${note.text}|${note.action}|${levelKey(note.level)}` : '';
+    if (noteEl.dataset.key !== key) {
+      noteEl.dataset.key = key;
+      noteEl.innerHTML = note ? `<span>${escape(note.text)}</span> — <button type="button" class="lv-go" data-lv-go>${escape(note.action)}</button>` : '';
+      noteEl.hidden = !note;
+      noteEl.querySelector('[data-lv-go]')?.addEventListener('click', () => pickLevel(note.level, { byBar: true, stay: true }));
+    }
   }
   document.title = `${APP.brand} · ${filter ? filter.text : levelName(full, level)}`;
   window._markActiveNav?.();   /* V2: روابط التبويبات بالمستوى */
 }
 /* V1: اختيار مستوى من الشريط: يبقى في التبويب نفسه، وصفحات التفاصيل تعود إلى ما يناسب المستوى */
-function pickLevel(lv, { byBar = true } = {}) {
+function canSetupOrgs() {
+  /* المالك وحده (كمعالج الهيكل في admin.js)، أو الوضع المحلي بلا مصادقة ولا حصر */
+  if (BACKEND === 'local' && !auth) return !guardAuth();
+  return !!auth?.isOwner;
+}
+function pickLevel(lv, { byBar = true, stay = false } = {}) {
   if (!store) return;
   levelByBar = byBar;   /* V3: شارة 🔗 تنتقل بالمساعد نفسه لكن بتنبيه «انتقلت إلى…» */
   const { view, params } = hashRoute();
   const sc = setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
   const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
+  /* S2: «انتقل إليه» من ملاحظة الصفحة يبقى في الصفحة نفسها (العمل، المجلس…) بمستواها */
+  if (stay) { navLevel(view, { ...Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_/.test(k))), ...sc }); return; }
   let toView = view || 'board', next = { ...keep, ...sc };
   /* V2: على وجهة التبويب (مثل «نظرة» أفقياً ← بيت الكيان) ينتقل المحتوى إلى وجهة المستوى الجديد ويبقى التبويب */
   const route = location.hash.slice(1);
@@ -1148,6 +1172,7 @@ async function boot() {
   }
   shell.innerHTML = `
     <header class="app-header" id="shell-header"></header>
+    <div class="lv-row" id="level-row" hidden><nav class="lv-bar" id="level-bar" aria-label="المستوى"></nav><div class="lv-pnote" id="level-note" aria-live="polite"></div></div>
     <div id="section-tabs"></div>
     <div id="app-root"></div>
   `;

@@ -118,6 +118,8 @@ export function worstFirst(a, b) {
    يعيد { rows, groups:[{id,name,rows}]|null, total:{n,late,at_risk,on_track,noplan,coverage,due,decisions}, councils:[{id,name,color,n}] } */
 export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today = todayISO() } = {}) {
   const H = store.hierarchy;
+  /* S2: روابط «بلا محفظة» تحمل المستوى */
+  const lvQs = (f.o?.length === 1 ? '&f_o=' + encodeURIComponent(f.o[0]) : '') + (f.b?.length === 1 ? '&f_b=' + encodeURIComponent(f.b[0]) : '');
   const pinSet = new Set(pinned.map(String));
   const until = addDays(today, DUE_DAYS);
   const cOf = (key) => pathOf(H.nodes, key).find(x => x.level === 'council') || null;
@@ -154,7 +156,7 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
     const key = 'c:' + cid;
     if (!rowOf.has(key)) rowOf.set(key, mkRow({ id: key, key, synthetic: true,
       name: 'بلا محفظة · ' + (c?.name || 'بلا مجلس'), color: null, councilId: cid, councilName: c?.name || 'بلا مجلس',
-      href: cid ? '#tree?mode=big&f_c=' + encodeURIComponent(cid) : '#tree?mode=big' }));
+      href: '#tree?mode=big' + lvQs + (cid ? '&f_c=' + encodeURIComponent(cid) : '') }));
     return rowOf.get(key);
   };
   /* البحث (q) يطابق اسم المحفظة أو أحد عناصرها؛ بقية الفلاتر تحصر العناصر (النطاق يُطبَّق هنا لا في matchItem) */

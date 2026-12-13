@@ -128,12 +128,25 @@
 .scope-x[hidden] { display: none; }
 
 /* ─── V1: شريط المستوى بجوار الشعار (منظومة قيمة ← الكيان ← البراند) ─── */
-.lv-bar { display: inline-flex; align-items: center; gap: var(--s-1); min-width: 0; max-width: 100%; flex-wrap: wrap; font-size: var(--fs-md); }
+/* S2: صف المستوى كامل العرض تحت الترويسة */
+.lv-row { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; margin: -12px 0 var(--s-3); padding: 6px 12px; background: var(--gold-bg); border: 1px solid var(--gold-mid); border-radius: var(--r-md); min-width: 0; }
+.lv-bar { display: flex; align-items: center; gap: var(--s-1); min-width: 0; max-width: 100%; flex: 1 1 auto; flex-wrap: wrap; font-size: var(--fs-md); }
+.lv-pin { font-size: var(--fs-lg); flex: none; }
+.lv-home, .lv-setup, .lv-go { font: inherit; font-size: var(--fs-sm); font-weight: 700; border-radius: var(--r-pill); min-height: 28px; padding: 2px 12px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; }
+.lv-home { margin-inline-start: auto; border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink-1); }
+.lv-home:hover { background: var(--soft); }
+.lv-setup { border: 1px dashed var(--gold-mid); background: var(--paper); color: var(--ink-1); }
+.lv-setup:hover { background: var(--soft); }
+.lv-pnote { font-size: var(--fs-sm); color: var(--ink-2); display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
+.lv-pnote[hidden], .lv-row[hidden] { display: none; }
+.lv-go { border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink-1); padding: 0 10px; }
+.lv-home:focus-visible, .lv-setup:focus-visible, .lv-go:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.lv-menu.is-sheet { position: fixed; inset: auto 0 0 0; width: auto; max-height: 70vh; border-radius: var(--r-md) var(--r-md) 0 0; padding: var(--s-2) var(--s-2) calc(var(--s-2) + env(safe-area-inset-bottom)); }
 .lv-trail { display: inline-flex; align-items: center; gap: 2px; list-style: none; margin: 0; padding: 0; min-width: 0; flex-wrap: wrap; }
 .lv-li { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
 .lv-sep { color: var(--ink-3); padding-inline: 2px; }
 .lv-crumb, .lv-drop, .lv-more { font: inherit; border: 1px solid transparent; background: transparent; color: var(--ink-2); border-radius: var(--r-pill); min-height: 28px; cursor: pointer; }
-.lv-crumb { padding: 2px 8px; font-weight: 600; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lv-crumb { padding: 2px 8px; font-weight: 700; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lv-crumb[aria-current] { color: var(--ink-1); font-weight: 700; border-color: var(--line-strong); background: var(--paper); cursor: default; }
 .lv-crumb:hover:not([aria-current]) { background: var(--gold-bg); color: var(--ink-1); }
 .lv-drop, .lv-more { min-width: 28px; padding: 0 6px; color: var(--ink-3); flex: none; }
@@ -161,13 +174,23 @@
   /* الشريط لا يُزاحَم بأدوات الرأس: الشعار والشريط سطر، والأدوات سطر تحته */
   .app-header { flex-wrap: wrap; }
   .app-header .lhs { flex: 1 0 100%; }
+  .lv-row { margin-top: -8px; padding: 4px 8px; gap: var(--s-1); }
+  .lv-pin { display: none; }
   .lv-bar { flex-wrap: nowrap; font-size: var(--fs-sm); }
-  .lv-trail { flex-wrap: nowrap; }
+  .lv-trail { flex-wrap: nowrap; min-width: 0; }
+  .lv-home { font-size: 0; padding: 0 10px; }
+  .lv-home::before { content: '×'; font-size: var(--fs-md); }
+  .lv-setup { max-width: 44vw; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; display: inline-block; line-height: 24px; }
   .lv-li:not(.is-last) { display: none; }
   .lv-li.is-last .lv-sep { display: none; }
   .lv-more:not([hidden]) { display: inline-flex; align-items: center; justify-content: center; }
-  .lv-crumb { max-width: 34vw; }
+  .lv-crumb { max-width: 40vw; }
+  .lv-crumb[aria-current] { cursor: pointer; }
   .lv-ftag, .lv-note { display: none; }
   .lv-filter { max-width: 30vw; flex: 0 1 auto; }
   .lv-filter .scope-x { flex: none; }
 }
+/* S2: صف المستوى لا يُطبع ولا يظهر في وضع الاجتماع وطباعة اللوحة */
+body.mt-open .lv-row, body.cb-printing .lv-row { display: none !important; }
+@media print { .lv-row { display: none !important; } }
+.lv-backdrop { position: fixed; inset: 0; z-index: 59; background: var(--line-vstrong); }

@@ -11,6 +11,8 @@
  * يعمل في الوضعين: المسطّح وغيره (المحفظة تُقرأ من السلسلة الظاهرة pathOf في الحالتين).
  */
 
+import { applyLevel, resolveLevel } from '../level-model.js';   /* S2 */
+import { effectiveParams } from '../scope.js';
 import { portfolioFinance, groupByItem, valueCostPoints, quadrantOf, QUADRANTS, fmtPct, fmtSAR, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER, withoutAmounts } from '../finance-model.js';   /* v6.70 */
 import { todayISO, LEVEL, pathOf } from '../tasks-model.js';
 import { HEALTH_LABEL } from '../health-model.js';
@@ -70,10 +72,13 @@ export function renderBoard(root, store, router, params = {}) {
   </div>`;
 
   /* رقائق المجالس: اختيار واحد يضبط f_c */
-  const selC = f.c.length === 1 ? f.c[0] : null;
-  const chips = R.councils.length || selC ? `<div class="bd-chiprow" role="group" aria-label="المجلس">
-    <button type="button" class="bd-cchip${!f.c.length ? ' on' : ''}" data-c="" aria-pressed="${!f.c.length}">الكل</button>
-    ${R.councils.filter(c => c.id).map(c => `<button type="button" class="bd-cchip${selC === c.id ? ' on' : ''}" data-c="${attr(c.id)}" aria-pressed="${selC === c.id}">${c.color ? `<i class="bd-dot" style="background:${attr(c.color)}"></i>` : ''}${esc(c.name)} <small class="tnum">${c.n}</small></button>`).join('')}
+  const selC = f.c.length === 1 && !f._cFromO ? f.c[0] : null;
+  /* S2: الرقائق داخل المستوى (applyLevel)، ولا رقاقة لمجلس من كيان آخر */
+  const lvData = store.orgsEnabled ? applyLevel(store.full, resolveLevel('board', effectiveParams(params), store.full)) : null;
+  const chipCouncils = R.councils.filter(c => !lvData || lvData.has(c.id));
+  const chips = chipCouncils.length || selC ? `<div class="bd-chiprow" role="group" aria-label="المجلس">
+    <button type="button" class="bd-cchip${!selC ? ' on' : ''}" data-c="" aria-pressed="${!selC}">الكل</button>
+    ${chipCouncils.filter(c => c.id).map(c => `<button type="button" class="bd-cchip${selC === c.id ? ' on' : ''}" data-c="${attr(c.id)}" aria-pressed="${selC === c.id}">${c.color ? `<i class="bd-dot" style="background:${attr(c.color)}"></i>` : ''}${esc(c.name)} <small class="tnum">${c.n}</small></button>`).join('')}
   </div>` : '';
 
   const tools = `<div class="bd-tools">
@@ -143,8 +148,8 @@ export function renderBoard(root, store, router, params = {}) {
     const nc = c && selC !== c ? [c] : [];
     /* «الكل» يمحو النطاق المحفوظ كي لا يُستعاد؛ والمحفظة من مجلس آخر تُسقط */
     const pfIn = (id) => { const n = store.hierarchy.nodes.get('portfolio:' + id); return n && pathOf(store.hierarchy.nodes, n.key).some(x => x.level === 'council' && nc.includes(String(x.id))); };
-    /* U1: «الكل» يمسح الكيان أيضاً (كان يبقى f_o)، واختيار مجلس يُسقط الكيان (التتابع التنازلي) */
-    const nf = { ...f, o: [], c: nc, pf: nc.length ? f.pf.filter(pfIn) : [] };
+    /* S2: الرقائق فلتر داخل المستوى: الكيان والبراند يبقيان (المستوى لا يتغيّر إلا من الشريط) */
+    const nf = { ...f, c: nc, pf: nc.length ? f.pf.filter(pfIn) : [] };
     if (f._cFromO) delete nf._cFromO;
     rememberScope(nf);
     nav(nf);
@@ -209,6 +214,7 @@ function valueMatrixHtml(store, works, finIdx) {
 
 /* ─── المصفوفة (العرض الثاني، كما كانت في v6.56) ─────────────────── */
 function matrixHtml(store, f, params, today) {
+  const lvQs = (f.o?.length === 1 ? "&f_o=" + encodeURIComponent(f.o[0]) : "") + (f.b?.length === 1 ? "&f_b=" + encodeURIComponent(f.b[0]) : "");   /* S2: الرابط يحمل المستوى */
   const group = params.g === 'brand' ? 'brand' : 'line';
   const M = boardModel(store, f, group, today);
   const [selPf, selCol] = String(params.cell || '').split('|');
@@ -229,7 +235,7 @@ function matrixHtml(store, f, params, today) {
   const rows = M.councils.map(cg => `
     <tr class="bd-council"><th colspan="${M.cols.length + 2}" scope="rowgroup">${esc(cg.name)}</th></tr>
     ${cg.rows.map(r => `<tr>
-      <th scope="row"${r.pf.synthetic ? ' class="bd-loose"' : ''}><a href="${r.pf.synthetic ? attr('#tree?mode=big' + (r.pf.councilId ? '&f_c=' + encodeURIComponent(r.pf.councilId) : '')) : '#portfolio?pf=' + attr(encodeURIComponent(r.pf.id))}">${esc(r.pf.name)}</a></th>
+      <th scope="row"${r.pf.synthetic ? ' class="bd-loose"' : ''}><a href="${r.pf.synthetic ? attr('#tree?mode=big' + lvQs + (r.pf.councilId ? '&f_c=' + encodeURIComponent(r.pf.councilId) : '')) : '#portfolio?pf=' + attr(encodeURIComponent(r.pf.id))}">${esc(r.pf.name)}</a></th>
       ${M.cols.map(c => {
         const cell = r.cells.get(c.key);
         if (!cell) return '<td class="bd-cell empty">·</td>';

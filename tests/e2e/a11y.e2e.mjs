@@ -177,7 +177,7 @@ try {
     /* V1: شريط المستوى وقائمته المفتوحة (الكيانات) */
     console.log(`${TAG} (a2) شريط المستوى`);
     await gotoHash(page, '#board');
-    const drop = page.locator('#level-bar .lv-li.is-last .lv-drop, #level-bar [data-lv-more]:not([hidden])').first();
+    const drop = page.locator('#level-bar .lv-li.is-last .lv-drop, #level-bar [data-lv-more]:not([hidden])').filter({ visible: true }).first();
     check(await page.locator('#level-bar .lv-crumb').count() >= 1, 'شريط المستوى ظاهر');
     if (await drop.count() === 1) {   /* القائمة حين توجد كيانات في البيانات */
       await drop.click();

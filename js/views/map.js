@@ -12,6 +12,8 @@
  * #map?key=concept:ID  (المفاتيح من store.hierarchy: cmo | council | portfolio | concept | item)
  */
 
+import { applyLevel, resolveLevel } from '../level-model.js';   /* S2 */
+import { effectiveParams } from '../scope.js';
 import { lensOf, searchMap, mapHref, defaultKey, planCoverage, timelineRows, councilOf } from '../map-model.js';
 import { buildRoadmap } from '../roadmap-model.js';
 import { chain } from '../tasks-model.js';
@@ -38,8 +40,11 @@ export function renderMap(root, store, router, params = {}) {
   const key = want && H.nodes.has(want) ? want : defaultKey(H, store.councilId);
   remember(key);
   const pctOf = (n) => { const p = store.planOf(n.raw); return p ? Number(p.overall_pct) || 0 : null; };
-  const L = lensOf(H, key, { pctOf, statusOf: (n) => itemStatus(store, n.raw) });
+  const L0 = lensOf(H, key, { pctOf, statusOf: (n) => itemStatus(store, n.raw) });
   const full = store.full || store.state || {};
+  /* S2: تحت الجذر مجالس المستوى وحده (applyLevel) */
+  const lvData = store.orgsEnabled ? applyLevel(full, resolveLevel('map', effectiveParams(params), full)) : null;
+  const L = lvData && !lvData.top && L0.node.level === 'cmo' ? { ...L0, children: L0.children.filter(c => c.level !== 'council' || lvData.has(c.id)) } : L0;
   const ent = L.node.entityId ? (full.entities || []).find(e => String(e.id) === String(L.node.entityId)) : null;
   const brand = L.node.brandId ? (full.brands || []).find(b => String(b.id) === String(L.node.brandId)) : null;
   const N = L.node;
