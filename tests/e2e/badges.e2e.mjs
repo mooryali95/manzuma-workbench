@@ -188,7 +188,7 @@ async function b5(page) {
 
 async function b7(page) {
   console.log(`${TAG} (8) شارة مجلس في كيان آخر: الشريط والفلتر والمحتوى متفقون، بتنبيه`);
-  await gotoHash(page, '#portfolio?pf=pf_m2');
+  await gotoHash(page, '#portfolio?pf=pf_m2&f_o=org_m');
   check(await current(page) === 'منظومة الخبرة', 'البداية في منظومة الخبرة');
   const linked = page.locator('[data-linked] [data-wbg="c"]').first();
   if (!check(await linked.count() === 1, 'العمل المرتبط من نهر يحمل شارة مجلسه')) return;

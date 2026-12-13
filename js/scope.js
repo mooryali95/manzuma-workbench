@@ -39,7 +39,16 @@ export function resolveScope(view, params = {}, store = null) {
 
 /* V1: معاملات النطاق الفعلية: الرابط إن حمل حقلاً منها، وإلا المحفوظ (لاشتقاق المستوى) */
 export function effectiveParams(params = {}) {
-  if (SCOPE_PARAMS.some(k => k in (params || {}))) return params || {};
+  const has = (k) => k in (params || {});
+  /* S2: رابط بفلتر مجلس/محفظة وحده (f_c/f_pf بلا f_o/f_b) لا يُسقط الكيان المحفوظ؛ urlLevel يتحقق أن المجلس منه (_memO) */
+  if ((params.f_c || params.f_pf) && !has('f_o') && !has('f_b')) {   /* f_c= الفارغ يبقى «الكل» صريحاً */
+    const mem = peekScope();
+    const out = { ...params };
+    if (mem.o.length) { out.f_o = mem.o.join(','); out._memO = '1'; }
+    if (mem.b?.length) out.f_b = mem.b.join(',');
+    return out;
+  }
+  if (SCOPE_PARAMS.some(has)) return params || {};
   const mem = peekScope();
   const out = { ...(params || {}) };
   if (mem.o.length) out.f_o = mem.o.join(',');

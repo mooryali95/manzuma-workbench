@@ -81,7 +81,7 @@ export function renderOrg(root, store, router, params = {}) {
     <div class="og-grid">
       <section class="card og-card" data-sec="councils">
         <h3>المجالس <small class="tnum">${S.councils.length}</small></h3>
-        ${S.councils.length ? `<ul>${S.councils.map(c => `<li data-council="${attr(c.id)}"><a href="#board?f_c=${attr(encodeURIComponent(c.id))}">${esc(c.icon || '🏛')} ${esc(c.name)}</a>
+        ${S.councils.length ? `<ul>${S.councils.map(c => `<li data-council="${attr(c.id)}"><a href="#board?f_o=${attr(encodeURIComponent(oid))}&f_c=${attr(encodeURIComponent(c.id))}">${esc(c.icon || '🏛')} ${esc(c.name)}</a>
           ${c.kindLabel ? `<span class="kind-chip" data-kind="${attr(c.kind)}">${esc(c.kindLabel)}</span>` : ''}<small class="it-muted">${esc(count(c.portfolios, 'portfolio'))}</small></li>`).join('')}</ul>`
           : '<p class="it-muted">لا مجالس بعد.</p>'}
       </section>
