@@ -7,14 +7,14 @@
  *   ← تبويبات: نظرة عامة · الأعمال (للمنتج) · الخطة والجدول الزمني · القرارات.
  */
 
-import { productLabel, productTail, CLIENT_STATUS } from './hierarchy-model.js';
+import { productLabel, productTail, CLIENT_STATUS, resolveHome } from './hierarchy-model.js';
 import { portfolioHome, effectivePf } from './portfolio-home-model.js'; /* v6.61 */
 import { councilTarget } from './nav-model.js'; /* v6.61: المجلس ذو المحفظة الواحدة يفتحها */
 
 export const KIND = {
-  product:    { table: 'products',    ar: 'منتج',   icon: '📦', plural: 'المنتجات' },
-  initiative: { table: 'initiatives', ar: 'مبادرة', icon: '🚀', plural: 'المبادرات' },
-  project:    { table: 'projects',    ar: 'مشروع',  icon: '🏗', plural: 'المشاريع' }
+  product:    { table: 'products',    ar: 'منتج',   icon: '📦', plural: 'المنتجات', none: 'منتجات' },
+  initiative: { table: 'initiatives', ar: 'مبادرة', icon: '🚀', plural: 'المبادرات', none: 'مبادرات' },
+  project:    { table: 'projects',    ar: 'مشروع',  icon: '🏗', plural: 'المشاريع', none: 'مشاريع' }
 };
 const KIND_OF_TABLE = { products: 'product', initiatives: 'initiative', projects: 'project' };
 
@@ -38,15 +38,15 @@ export function itemContext(state, id) {
   const f = findItem(state, id);
   if (!f) return null;
   const { item, kind } = f;
-  const concept = byId(state.concepts, item.parent_id);
-  const product = kind === 'product' ? null : byId(live(state.products), item.parent_item_id);
-  const pfId = item.portfolio_override_id || concept?.portfolio_id;
-  const portfolio = byId(state.portfolios, pfId);
-  const council = byId(state.councils, concept?.council_id || portfolio?.council_id);
+  const h = resolveHome(item, state);   /* S1: موطن واحد */
+  const concept = byId(state.concepts, h.conceptId);
+  const product = kind === 'product' ? null : byId(live(state.products), h.productId);
+  const portfolio = byId(state.portfolios, h.portfolioId);
+  const council = byId(state.councils, concept?.council_id || portfolio?.council_id || h.councilId);
   const children = kind !== 'product' ? [] : [
     ...live(state.initiatives).map(r => ({ ...r, _kind: 'initiative' })),
     ...live(state.projects).map(r => ({ ...r, _kind: 'project' }))
-  ].filter(r => String(r.parent_item_id) === String(item.id))
+  ].filter(r => resolveHome(r, state).directProductId === String(item.id))   /* F4: المباشر وحده */
    .sort((a, b) => (a._kind === b._kind ? 0 : a._kind === 'project' ? -1 : 1) || String(a.name).localeCompare(String(b.name), 'ar'));
   const title = kind === 'product' ? productTail(concept?.name, item.name) : item.name;
   const path = [
@@ -69,13 +69,15 @@ export function structureRows(state, { kind, conceptId = '', portfolioId = '', q
   const ents = new Map((state.entities || []).map(e => [String(e.id), e]));
   const norm = (s) => String(s ?? '').trim().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
   const nq = norm(q);
+  const hOf = (r) => resolveHome(r, state);   /* S1 */
   return live(state[KIND[kind].table])
-    .filter(r => !conceptId || String(r.parent_id) === String(conceptId))
+    .filter(r => !conceptId || String(hOf(r).conceptId) === String(conceptId))
     /* v6.35: المحفظة الفعلية: تجاوز العنصر إن وُجد، وإلا محفظة مفهومه */
-    .filter(r => !portfolioId || String(r.portfolio_override_id || concepts.get(String(r.parent_id))?.portfolio_id || '') === String(portfolioId))
+    .filter(r => !portfolioId || String(hOf(r).portfolioId || '') === String(portfolioId))
     .map(r => {
-      const c = concepts.get(String(r.parent_id));
-      const p = kind === 'product' ? null : products.get(String(r.parent_item_id));
+      const h = hOf(r);
+      const c = concepts.get(String(h.conceptId));
+      const p = kind === 'product' ? null : products.get(String(h.productId));
       const e = ents.get(String(r.entity_id));
       const pct = pctOf(r);
       return {
@@ -88,7 +90,7 @@ export function structureRows(state, { kind, conceptId = '', portfolioId = '', q
         pct: pct === null || pct === undefined ? null : Math.round(pct),
         hasPlan: !!r.planner_project_id,
         children: kind === 'product'
-          ? [...live(state.initiatives), ...live(state.projects)].filter(w => String(w.parent_item_id) === String(r.id)).length : null,
+          ? [...live(state.initiatives), ...live(state.projects)].filter(w => hOf(w).directProductId === String(r.id)).length : null,
         href: `#item?id=${encodeURIComponent(r.id)}`
       };
     })
@@ -120,13 +122,13 @@ export function conceptContext(state, id) {
   const works = [
     ...live(state.projects).map(r => ({ ...r, _kind: 'project' })),
     ...live(state.initiatives).map(r => ({ ...r, _kind: 'initiative' }))
-  ].filter(w => String(w.parent_id) === String(concept.id));
+  ].map(w => ({ ...w, _home: resolveHome(w, state) })).filter(w => w._home.conceptId === String(concept.id));   /* S1 */
   const products = live(state.products).filter(p => String(p.parent_id) === String(concept.id))
     .map(p => ({ ...p, _kind: 'product', _label: productTail(concept.name, p.name),
-      _works: works.filter(w => String(w.parent_item_id) === String(p.id)) }))
+      _works: works.filter(w => w._home.directProductId === String(p.id)) }))
     .sort((a, b) => b._works.length - a._works.length || a._label.localeCompare(b._label, 'ar'));
   const pIds = new Set(products.map(p => String(p.id)));
-  const orphans = works.filter(w => !pIds.has(String(w.parent_item_id)));
+  const orphans = works.filter(w => !pIds.has(String(w._home.directProductId)));   /* F4: كما كان، بالمباشر */
   const path = [
     council && { level: 'council', label: council.name_ar, href: '#councils' },
     portfolio && { level: 'portfolio', label: portfolio.name_ar, href: `#portfolio?pf=${encodeURIComponent(portfolio.id)}` }

@@ -1,7 +1,7 @@
 /**
  * views/matrix.js  (v6.11)
  * مصفوفة البراندات: أين يقف كل عنصر، وأين يختنق المجلس كله.
- *   #matrix            المكتب الأم: المجالس صفوفاً بمؤشرات موحّدة + حكم عبر الكل
+ *   #matrix            منظومة قيمة: المجالس صفوفاً بمؤشرات موحّدة + حكم عبر الكل
  *   #matrix?c=ID       المجلس: العناصر × مسارات العمل (من خطط المخطِّط)
  *   #matrix?b=ID       البراند: كل تطبيقاته عبر المجالس × مساراتها
  *   &cell=ROW|COL      تفاصيل خلية: مهام المسار، المتأخر أولاً
@@ -120,7 +120,7 @@ function shell(store, council, brand) {
     <section class="tk-hero">
       <div>
         <nav class="mx-crumbs" aria-label="المسار">
-          <a href="#matrix">المكتب الأم</a>${council ? ` <i>›</i> <span>${esc(council.name)}</span>` : ''}${brand ? ` <i>›</i> <span>براند</span>` : ''}
+          <a href="#matrix">منظومة قيمة</a>${council ? ` <i>›</i> <span>${esc(council.name)}</span>` : ''}${brand ? ` <i>›</i> <span>براند</span>` : ''}
         </nav>
         <h2 class="tk-h">${title}</h2>
         <p class="tk-sub">${council || brand

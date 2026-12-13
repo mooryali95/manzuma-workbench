@@ -157,7 +157,8 @@ class Router {
   }
   /* N5: يُستدعى عند الرسم وعند كل تغيّر في البيانات (أول عمل يُضاف يُخفي الدليل) */
   syncGuide(view = this.currentRoute?.view) {
-    try { syncEmptyGuide(this.appRoot, (location.hash.slice(1).split('?')[0] === view ? location.hash.slice(1) : view), store.state, { canWrite: auth ? !!auth.canWrite : true, onNew: () => openQuickCreate(store, this) }); }
+    try { syncEmptyGuide(this.appRoot, (location.hash.slice(1).split('?')[0] === view ? location.hash.slice(1) : view), store.full || store.state,   /* S1: كل البيانات لا المجلس الحالي وحده */
+       { canWrite: auth ? !!auth.canWrite : true, onNew: () => openQuickCreate(store, this) }); }
     catch (e) { console.warn('empty guide:', e); }
   }
   navigate(view, params = {}) {
@@ -397,7 +398,7 @@ function renderShellHeader(rootHeader) {
   if (!authed) {
     rootHeader.innerHTML = `
       <div class="lhs">
-        <h1 class="h1 brand" dir="ltr"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span>${escape(APP.brand)}</span></h1>
+        <h1 class="h1 brand" dir="ltr"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span class="sr-only">${escape(APP.brand)}</span></h1>
         <p class="sub">الإصدار ${APP.version}</p>
       </div>
       <div class="rhs">
@@ -441,7 +442,7 @@ function renderShellHeader(rootHeader) {
 
   rootHeader.innerHTML = `
     <div class="lhs">
-      <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span>${escape(APP.brand)}</span></a></h1>
+      <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس" aria-label="منظومة قيمة — كل المجالس"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span class="sr-only">${escape(APP.brand)}</span></a></h1>
       <div class="sub brand-sub">
         <nav class="lv-bar" id="level-bar" aria-label="المستوى"></nav>
         <span class="ver">الإصدار ${APP.version}</span>

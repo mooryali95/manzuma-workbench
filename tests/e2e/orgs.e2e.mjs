@@ -228,7 +228,7 @@ async function s5(page) {
   await page.waitForSelector('.xm-table', { timeout: 5000 }).catch(() => {});
   const mz = await orgIdOf(page, 'منظومة الخبرة');
   const cols = await page.$$eval('.xm-table th[data-kind]', xs => xs.map(x => x.dataset.kind));
-  check(cols.join() === 'growth,founding,vision', 'الأعمدة أنواع المحافظ', cols.join());
+  check(cols.join() === 'founding,growth,vision', 'الأعمدة أنواع المحافظ', cols.join());
   const cell = page.locator(`.xm-table tr[data-org="${mz}"] td[data-cell="growth"]`);
   check(await cell.getAttribute('data-dot').catch(() => '') === 'late', 'خلية «منظومة × نمو» حمراء (متأخر)', await cell.getAttribute('data-dot').catch(() => ''));
   check((await page.locator(`.xm-table tr[data-org="${mz}"] td[data-cell="founding"]`).innerText().catch(() => '')).trim() === '—', 'الخلية الفارغة «—»');

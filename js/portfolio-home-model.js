@@ -19,6 +19,7 @@ import { riyadhToday, dayDiff } from './dates.js';
 import { count } from './ar.js';
 import { dueDateOf } from './board-model.js';
 import { lifeOf } from './lifecycle-model.js';
+import { resolveHome } from './hierarchy-model.js';
 
 /* v6.64: الحيّ بالمصفاة الموحّدة (lifecycle-model.isLive): لا المؤرشف بنفسه أو تبعاً لمحفظته أو مجلسه، ولا المحذوف */
 const live = (data, tb) => { const L = lifeOf(data); return (data?.[tb] || []).filter(r => r && r.is_active !== false && L.isLive(tb, r)); };
@@ -36,6 +37,13 @@ export function effectivePf(item, conceptById) {
   const c = conceptById.get(String(item?.parent_id));
   return c?.portfolio_id != null ? String(c.portfolio_id) : null;
 }
+/* S1: المحفظة الفعلية بـresolveHome (يشمل الشكل القديم parent_id → منتج، وportfolio_id المباشر) */
+function homePf(item, data, concepts) {
+  const pf = effectivePf(item, concepts);
+  if (pf != null) return pf;
+  const h = resolveHome(item, data);
+  return !h.conceptId || concepts.has(h.conceptId) ? h.portfolioId : null;   /* المفهوم المؤرشف لا يعطي موطناً */
+}
 
 /* أعمال التنفيذ (مبادرات ومشاريع) في المحفظة، موسومة بجدولها */
 export function membersOf(data, pfId) {
@@ -43,7 +51,7 @@ export function membersOf(data, pfId) {
   const id = String(pfId);
   const out = [];
   for (const tb of ['initiatives', 'projects'])
-    for (const r of live(data, tb)) if (effectivePf(r, concepts) === id) out.push({ ...r, _tb: tb });
+    for (const r of live(data, tb)) if (homePf(r, data, concepts) === id) out.push({ ...r, _tb: tb });
   return { items: out, concepts };
 }
 
@@ -79,7 +87,7 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
   const { items: raws, concepts } = membersOf(data, id);
   const brands = new Map((store?.brands || data.brands || []).map(b => [String(b.id), b]));
   const items = raws.map(raw => {
-    const line = concepts.get(String(raw.parent_id));
+    const line = concepts.get(String(resolveHome(raw, data).conceptId));
     const brand = raw.brand_id != null ? brands.get(String(raw.brand_id)) : null;
     const due = dueOf(store, raw, today);
     const updated = updatedOf(store, raw);

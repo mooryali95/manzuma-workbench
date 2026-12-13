@@ -7,7 +7,7 @@
  */
 
 import { structureRows, structureCounts, KIND } from '../item-model.js';
-import { rollupProgress } from '../hierarchy-model.js';
+import { rollupProgress, resolveHome } from '../hierarchy-model.js';
 import { buildHierarchy } from '../tasks-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openStructure } from '../components/structure.js';
@@ -124,7 +124,7 @@ const actsHtml = (k, id, name, store) => `<span class="sx-acts" role="cell">${k 
 
 function rowsHtml(rows, kind, canAdd, canWrite = false, store = null) {
   const K = KIND[kind];
-  if (!rows.length) return `<div class="it-empty">لا ${K.plural} هنا${canAdd ? '' : ''}.</div>`;
+  if (!rows.length) return `<div class="it-empty">لا ${K.none || K.plural} هنا بعد.</div>`;   /* S1: «لا منتجات هنا بعد.» */
   const isProduct = kind === 'product';
   return `${canAdd ? '<div class="it-toolbar"><button class="btn primary sm" type="button" data-a="add">＋ إضافة في هذا المفهوم</button></div>' : ''}
   <div class="sx-table${canWrite ? ' with-acts' : ''}" role="table" aria-label="${K.plural}">
@@ -159,8 +159,8 @@ function conceptsHtml(store, q, portfolioId = '', canWrite = false) {
     .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
   if (!list.length) return '<div class="it-empty">لا مفاهيم هنا.</div>';
   return `<div class="sx-cards">${list.map(c => {
-    const prods = live(st.products).filter(p => String(p.parent_id) === String(c.id));
-    const works = [...live(st.initiatives), ...live(st.projects)].filter(w => String(w.parent_id) === String(c.id));
+    const prods = live(st.products).filter(p => resolveHome(p, st).conceptId === String(c.id));   /* S1 */
+    const works = [...live(st.initiatives), ...live(st.projects)].filter(w => resolveHome(w, st).conceptId === String(c.id));
     const r = roll.get('concept:' + c.id);
     return `<a class="sx-card" href="#concept?id=${attr(c.id)}">
       <span class="sx-card-h">💡 ${esc(c.name)}${canWrite ? actsHtml('concept', String(c.id), c.name, store) : ''}</span>

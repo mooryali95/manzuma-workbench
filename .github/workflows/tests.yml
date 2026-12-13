@@ -88,6 +88,8 @@ jobs:
         run: node tests/e2e/board.e2e.mjs
       - name: "فحص جاهزية التشغيل (S5)"
         run: node tests/e2e/readiness.e2e.mjs
+      - name: "فحص تصحيح الهيكل (S1)"
+        run: node tests/e2e/structure-fixes.e2e.mjs
       - name: "فحص المعالم كبوابات واعتماد الخطة (S6)"
         run: node tests/e2e/gates.e2e.mjs
       - name: "فحص البداية الجديدة ومكتبة الأرشيف (H0)"

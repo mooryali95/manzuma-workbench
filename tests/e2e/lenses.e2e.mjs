@@ -65,7 +65,7 @@ async function la(page) {
   const rows = await page.locator('table[data-matrix="pf"] tbody th[scope="row"]').allInnerTexts();
   check(rows.join('|') === 'منظومة|رواد', 'صف لكل كيان', rows.join('|'));
   const cols = await page.locator('table[data-matrix="pf"] thead th').allInnerTexts();
-  check(cols.slice(1).join('|') === 'نمو|تأسيس|رؤية', 'أعمدة أنواع المحافظ', cols.join('|'));
+  check(cols.slice(1).join('|') === 'تأسيس|نمو|رؤية', 'أعمدة أنواع المحافظ', cols.join('|'));
   const g = page.locator('[data-cell="org_m|growth"]');
   check(/^2/.test((await g.locator('.ln-n').innerText()).trim()), 'عدد أعمال الخلية');
   check(await g.locator('[data-overdue]').count() === 1, '⚠ المتأخر في الخلية');

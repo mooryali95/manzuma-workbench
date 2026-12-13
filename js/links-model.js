@@ -5,6 +5,8 @@
  * المالية لا تمر عبر الرابط: الأماكن المرتبطة تعرض العمل بشارة 🔗 خارج العدّ والمجاميع.
  */
 
+import { resolveHome } from './hierarchy-model.js';
+
 export const LINK_ROLES = {
   founds:  { ar: 'يؤسس لـ',     icon: '🏗' },
   serves:  { ar: 'يخدم',        icon: '🤝' },
@@ -45,14 +47,11 @@ export function targetCouncil(full, kind, id) {
 /* محفظة العمل الفعلية (التجاوز أولاً كما في effectivePf) ومجلسه */
 export function itemPortfolio(full, item) {
   if (!item) return null;
-  const c = byId(full?.concepts, item.parent_id);
-  return item.portfolio_override_id || c?.portfolio_id || null;
+  return resolveHome(item, full).portfolioId;   /* S1: مصدر واحد */
 }
 export function itemCouncil(full, item) {
   if (!item) return null;
-  const pf = byId(full?.portfolios, itemPortfolio(full, item));
-  const c = byId(full?.concepts, item.parent_id);
-  return pf?.council_id ?? c?.council_id ?? item.council_id ?? null;
+  return resolveHome(item, full).councilId;
 }
 
 /* اسم الهدف للعرض */

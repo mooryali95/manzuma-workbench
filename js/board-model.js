@@ -11,6 +11,7 @@ import { healthOfItem } from './health-model.js';
 import { activeCount, matchItem } from './filters.js';
 import { addDays } from './dates.js';
 import { planSpan } from './roadmap-model.js';
+import { resolveKind, kindList } from './kind-model.js';
 
 export const NONE = '_';                 /* عمود «بلا خط» أو «بلا براند» */
 const KINDS = new Set(['initiative', 'project']);
@@ -31,7 +32,7 @@ export function boardModel(store, f, group = 'line', today = todayISO()) {
     if (n.level !== 'item' || n.hidden || !KINDS.has(n.kind)) continue;
     if (fOn && !matchItem(store, H, n, fSc, today)) continue;
     const p = pathOf(H.nodes, n.key);
-    const ov = n.raw?.portfolio_override_id;
+    const ov = n.home?.portfolioId ?? n.raw?.portfolio_override_id;   /* S1: resolveHome */
     const council = p.find(x => x.level === 'council') || null;
     let pf = (ov != null && ov !== '') ? H.nodes.get('portfolio:' + ov) : null;
     pf = pf || p.find(x => x.level === 'portfolio') || null;
@@ -167,10 +168,11 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
     if (DONE.has(String(raw.status || '').toLowerCase())) continue;
     if (fiOn && !matchItem(store, H, n, fItems, today)) continue;
     /* v6.61: العضوية بالمحفظة الفعلية (portfolio_override_id أولاً) كبيت المحفظة، وإلا مسار الشجرة */
-    const ov = raw.portfolio_override_id;
+    const ov = n.home?.portfolioId ?? raw.portfolio_override_id;   /* S1: resolveHome */
     const path = pathOf(H.nodes, n.key);
     const pfn = path.find(x => x.level === 'portfolio');
-    const pfId = (ov != null && ov !== '') ? String(ov) : (pfn ? String(pfn.id) : null);
+    /* F1: موطن resolveHome إن كان محفظة معروفة، وإلا مسار الشجرة (كـboardModel) */
+    const pfId = (ov != null && ov !== '' && pfCouncil.has(String(ov))) ? String(ov) : (pfn ? String(pfn.id) : null);
     const council = path.find(x => x.level === 'council') || null;
     const cid = pfId != null && pfCouncil.has(pfId) ? pfCouncil.get(pfId) : (council ? String(council.id) : '');
     cEntry(cid === (council ? String(council.id) : '') ? council : H.nodes.get('council:' + cid) || { id: cid }).n++;
@@ -223,17 +225,18 @@ function structIndex(store) {
   const councils = new Map((f.councils || []).map(c => [String(c.id), c]));
   const pfs = new Map((f.portfolios || []).map(p => [String(p.id), p]));
   const orgs = new Map((store.orgs || []).map(o => [String(o.id), o]));
-  const ck = new Map((store.councilKinds || []).map(k => [String(k.id), k]));
-  const pk = new Map((store.portfolioKinds || []).map(k => [String(k.id), k]));
-  return { councils, pfs, orgs, ck, pk };
+  const ck = new Map(kindList('council', store.councilKinds).map(k => [String(k.id), k]));
+  const pk = new Map(kindList('portfolio', store.portfolioKinds).map(k => [String(k.id), k]));
+  return { councils, pfs, orgs, ck, pk, ckRaw: store.councilKinds || [], pkRaw: store.portfolioKinds || [] };
 }
 /* مفتاح المجموعة لصف من rowsModel */
 function keyOf(ix, r, by) {
   const c = ix.councils.get(String(r.councilId));
   if (by === 'org') { const o = c?.org_id != null ? ix.orgs.get(String(c.org_id)) : null; return o ? [String(o.id), o.name_ar, o.sort_order ?? 0] : [NO_ORG, 'بلا كيان', 1e9]; }
-  if (by === 'ckind') { const k = c?.kind != null ? ix.ck.get(String(c.kind)) : null; return k ? [String(k.id), k.label_ar, k.sort_order ?? 0] : [NO_KIND, 'بلا نوع', 1e9]; }
+  if (by === 'ckind') { const ckId = resolveKind('council', c, { kinds: ix.ckRaw }); const k = ckId ? ix.ck.get(ckId) : null; return k ? [String(k.id), k.label_ar, k.sort_order ?? 0] : [NO_KIND, 'بلا نوع', 1e9]; }
   const p = r.synthetic ? null : ix.pfs.get(String(r.id));
-  const k = p?.kind != null ? ix.pk.get(String(p.kind)) : null;
+  const pkId = p ? resolveKind('portfolio', p, { kinds: ix.pkRaw, council: c }) : null;
+  const k = pkId ? ix.pk.get(pkId) : null;
   return k ? [String(k.id), k.label_ar, k.sort_order ?? 0] : [NO_KIND, 'بلا نوع', 1e9];
 }
 /* rows (من rowsModel) ← [{ id, name, rows }] بترتيب المجموعات */

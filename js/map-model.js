@@ -2,7 +2,7 @@
  * map-model.js (v6.51)
  * «الخريطة»: لأي عقدة في الهيكل، أين تقع وما يتفرع منها — دوال نقية بلا DOM.
  *
- *   الأصول: المكتب الأم ← المجلس ← المحفظة ← المفهوم ← المنتج (حتى أب العقدة)
+ *   الأصول: منظومة قيمة ← المجلس ← المحفظة ← المفهوم ← المنتج (حتى أب العقدة)
  *   العقدة: نوعها واسمها وأعداد ما تحتها بكل مستوى وإنجازها المجمّع
  *   الفروع: أبناؤها المباشرون، ولكل فرع أبناؤه (الأحفاد) وأعداده
  *   الإخوة: من يشاركها الأب نفسه
@@ -43,7 +43,7 @@ export function mapName(H, n) {
   return n.name || '';
 }
 
-/* المجلس الذي تتبعه العقدة (أو null للمكتب الأم) */
+/* المجلس الذي تتبعه العقدة (أو null لمنظومة قيمة) */
 export function councilOf(H, key) {
   return chain(H.nodes, key).find(n => n.level === 'council') || null;
 }
@@ -191,8 +191,8 @@ function groupChildren(children) {
 
 /**
  * بحث في كل العقد (يتجاهل الهمزات والتاء المربوطة).
- * يعيد [{ key, kind, name, icon, levelLabel, path }] — path: أسماء الأصول بلا المكتب الأم.
- * الترتيب: يبدأ بالنص ← الأعلى رتبة ← الاسم.
+ * يعيد [{ key, kind, name, icon, levelLabel, path }] — path: أسماء الأصول بلا منظومة قيمة.
+ * الترتيب: الجذر آخراً (S1) ← يبدأ بالنص ← الأعلى رتبة ← الاسم.
  */
 export function searchMap(H, q, limit = 12) {
   const nq = normalizeAr(q);
@@ -207,7 +207,7 @@ export function searchMap(H, q, limit = 12) {
     if (!starts && !nn.includes(nq) && !full.includes(nq) && !al.some(a => a.includes(nq))) continue;
     hits.push({ n, name, starts });
   }
-  hits.sort((a, b) => (b.starts - a.starts) || (RANK[a.n.kind] - RANK[b.n.kind]) || a.name.localeCompare(b.name, 'ar'));
+  hits.sort((a, b) => ((a.n.level === 'cmo') - (b.n.level === 'cmo')) || (b.starts - a.starts) || (RANK[a.n.kind] - RANK[b.n.kind]) || a.name.localeCompare(b.name, 'ar'));
   return hits.slice(0, limit).map(({ n, name }) => ({
     key: n.key, kind: n.kind, name, icon: n.level === 'council' && n.icon ? n.icon : LEVEL[n.kind]?.icon || '•',
     levelLabel: LEVEL[n.kind]?.label || '',
@@ -222,7 +222,7 @@ export function keyFor(level, id) {
   return `${level}:${id}`;
 }
 
-/* نقطة البداية حين لا تُحدَّد عقدة: المجلس الحالي إن وُجد، وإلا المكتب الأم */
+/* نقطة البداية حين لا تُحدَّد عقدة: المجلس الحالي إن وُجد، وإلا منظومة قيمة */
 export function defaultKey(H, councilId) {
   const k = 'council:' + councilId;
   return councilId && H.nodes.has(k) ? k : 'cmo:cmo';
@@ -268,7 +268,7 @@ export function roadmapKeyOf(n) {
 
 /**
  * جزء الخطة الشاملة الخاص بالعقدة، مسطّحاً للعرض: [{ node, depth }]
- * tree: من buildRoadmap(..., { groupByPortfolio: true }). المجلس والمكتب الأم: الشجرة كلها.
+ * tree: من buildRoadmap(..., { groupByPortfolio: true }). المجلس ومنظومة قيمة: الشجرة كلها.
  * maxDepth: أعمق مستوى يُعرض تحت الجذر (المجلس: المحافظ والمفاهيم فقط، حتى لا يطول).
  */
 export function timelineRows(tree, n, maxDepth = 3) {

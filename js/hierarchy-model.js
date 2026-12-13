@@ -149,3 +149,62 @@ export function rollupProgress(nodes, pctOf) {
   }
   return new Map([...acc].map(([k, a]) => [k, { pct: Math.round(a.sum / a.n), n: a.n }]));
 }
+
+/* ─── S1: موطن العمل من مصدر واحد ───
+ * resolveHome(work, full) → { conceptId, productId, portfolioId, councilId }
+ * يتسامح مع الأشكال كلها:
+ *   - الحديث: parent_id = المفهوم، parent_item_id = المنتج
+ *   - القديم: parent_id يشير إلى منتج (المنتج = الأب، والمفهوم = parent_id للمنتج)
+ *   - parent_item_id إلى عمل غير منتج: يرث موطن ذلك العمل
+ *   - portfolio_override_id ثم portfolio_id ثم council_id المباشر
+ * المحفظة: التجاوز ← portfolio_id ← محفظة المفهوم؛ المجلس: مجلس المحفظة ← مجلس المفهوم ← council_id. */
+const HOME_TABLES = ['products', 'initiatives', 'projects'];
+const sid = (v) => (v == null || v === '' ? null : String(v));
+const homeIndex = new WeakMap();
+const HOME_KEYS = ['concepts', 'products', 'portfolios', ...HOME_TABLES];
+/* الفهرس مخبّأ على البيانات ويُعاد بناؤه إن تغيّر مرجع جدول أو طوله */
+function indexOf(full) {
+  const f = full && typeof full === 'object' ? full : {};
+  const sig = HOME_KEYS.map(k => [f[k], (f[k] || []).length]);
+  let ix = homeIndex.get(f);
+  if (ix && ix.sig.every(([a, n], i) => a === sig[i][0] && n === sig[i][1])) return ix;
+  /* الحي وحده: لا is_active=false ولا deleted_at ولا مؤرشف */
+  const alive = (r) => r && r.is_active !== false && !r.deleted_at && r.status !== 'archived';
+  const m = (rows) => new Map((rows || []).filter(alive).map(r => [String(r.id), r]));
+  const works = new Map();
+  for (const t of HOME_TABLES) for (const r of f[t] || []) if (alive(r)) works.set(String(r.id), { t, r });
+  ix = { sig, concepts: m(f.concepts), products: m(f.products), portfolios: m(f.portfolios), works,
+    deadPf: new Set((f.portfolios || []).filter(r => r && !alive(r)).map(r => String(r.id))) };
+  homeIndex.set(f, ix);
+  return ix;
+}
+export function resolveHome(work, full, _seen = new Set()) {
+  const out = { conceptId: null, productId: null, directProductId: null, portfolioId: null, councilId: null };
+  if (!work) return out;
+  const ix = indexOf(full);
+  const pid = sid(work.parent_id), piid = sid(work.parent_item_id);
+  let concept = pid ? ix.concepts.get(pid) || null : null;
+  let product = null, up = null;
+  if (piid) {
+    if (ix.products.has(piid)) product = ix.products.get(piid);
+    else { const w = ix.works.get(piid); if (w && !_seen.has(piid)) up = w.r; }
+  }
+  if (!concept && pid && !product) {
+    if (ix.products.has(pid)) product = ix.products.get(pid);   /* الشكل القديم */
+    else { const w = ix.works.get(pid); if (w && !_seen.has(pid) && !up) up = w.r; }
+  }
+  if (!concept && product?.parent_id) concept = ix.concepts.get(String(product.parent_id)) || null;
+  let inherited = null;
+  if (up) { _seen.add(String(work.id)); inherited = resolveHome(up, full, _seen); }
+  out.directProductId = product ? String(product.id) : null;           /* الابن المباشر وحده (للعدّ) */
+  out.productId = out.directProductId || inherited?.productId || null;  /* للنطاق والتصفية */
+  out.conceptId = concept ? String(concept.id) : inherited?.conceptId || null;
+  /* الأسبقية: تجاوز العمل ← تجاوز المنتج الأب ← محفظة المفهوم ← portfolio_id المباشر ← الموروث */
+  /* المحفظة الميتة (معطّلة/محذوفة/مؤرشفة) تُتخطّى؛ غير المعروفة (خارج النطاق) تبقى */
+  const live = (id) => (id && !ix.deadPf.has(id) ? id : null);
+  out.portfolioId = live(sid(work.portfolio_override_id)) || live(sid(product?.portfolio_override_id)) || live(sid(concept?.portfolio_id))
+    || live(sid(work.portfolio_id)) || live(sid(product?.portfolio_id)) || inherited?.portfolioId || null;
+  const pf = out.portfolioId ? ix.portfolios.get(out.portfolioId) : null;
+  out.councilId = sid(pf?.council_id) || sid(concept?.council_id) || sid(work.council_id) || sid(product?.council_id) || inherited?.councilId || null;
+  return out;
+}

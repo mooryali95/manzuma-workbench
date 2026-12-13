@@ -13,6 +13,8 @@ import { lifeOf } from './lifecycle-model.js';
 import { latePhases } from './metrics.js';
 import { seatsOf, seatSummary } from './seats-model.js';
 import { reqsOf, reqSummary } from './reqs-model.js';
+import { resolveKind, kindList } from './kind-model.js';
+import { resolveHome } from './hierarchy-model.js';
 
 export const LENS_KEYS = ['pf', 'council', 'org'];
 export const LENS_LABEL = { pf: 'المحافظ', council: 'المجالس', org: 'الكيانات' };
@@ -41,8 +43,8 @@ export function lensContext(full, opts = {}) {
   const councils = (opts.councils || (full?.councils || []).filter(live)).filter(c => !c._virtual);
   const cById = new Map(councils.map(c => [S(c.id), c]));
   const allOrgs = (opts.orgs || (full?.orgs || []).filter(live)).slice().sort(bySort);
-  const ckinds = (opts.councilKinds || full?.council_kinds || []).filter(k => !k.deleted_at).slice().sort(bySort);
-  const pkinds = (opts.portfolioKinds || full?.portfolio_kinds || []).filter(k => !k.deleted_at).slice().sort(bySort);
+  const ckRaw = opts.councilKinds || full?.council_kinds || [], pkRaw = opts.portfolioKinds || full?.portfolio_kinds || [];
+  const ckinds = kindList('council', ckRaw), pkinds = kindList('portfolio', pkRaw);   /* S1: القياسية أولاً بترتيبها */
   const orgOfCouncil = (c) => (c?.org_id && allOrgs.some(o => S(o.id) === S(c.org_id)) ? S(c.org_id) : NO_ORG);
 
   /* صفوف الكيانات: ما له مجلس في النطاق، وبلا نطاق كل كيان حي؛ «بلا كيان» إن وُجد مجلس بلا كيان */
@@ -52,11 +54,10 @@ export function lensContext(full, opts = {}) {
   if (opts.org) rows = rows.filter(r => r.id === S(opts.org));
 
   const pkindOf = (p, c) => {
-    if (p?.kind && pkinds.some(k => S(k.id) === S(p.kind))) return S(p.kind);
-    const paired = c?.kind ? pkinds.find(k => S(k.paired_council_kind) === S(c.kind)) : null;
-    return paired ? S(paired.id) : OTHER;
+    const k = resolveKind('portfolio', p, { kinds: pkRaw, council: c });
+    return k && pkinds.some(x => S(x.id) === k) ? k : OTHER;
   };
-  const ckindOf = (c) => (c?.kind && ckinds.some(k => S(k.id) === S(c.kind)) ? S(c.kind) : OTHER);
+  const ckindOf = (c) => { const k = resolveKind('council', c, { kinds: ckRaw }); return k && ckinds.some(x => S(x.id) === k) ? k : OTHER; };
 
   const portfolios = (full?.portfolios || []).filter(p => live(p) && cById.has(S(p.council_id))).slice().sort(bySort)
     .map(p => { const c = cById.get(S(p.council_id)); return { id: S(p.id), name: p.name_ar || '', row: p, councilId: S(c.id), councilName: c.name_ar || '', org: orgOfCouncil(c), kind: pkindOf(p, c) }; });
@@ -80,10 +81,9 @@ export function lensContext(full, opts = {}) {
   const pfOfItem = (r, depth = 0) => {
     if (!r || depth > 6) return '';
     if (r.portfolio_override_id) return S(r.portfolio_override_id);
-    if (concepts.has(S(r.parent_id))) return S(concepts.get(S(r.parent_id)).portfolio_id || '');   /* = itemPortfolio بفهرس */
-    if (r.parent_id && allConceptIds.has(S(r.parent_id))) return '';   /* خطه محذوف أو مؤرشف */
-    const parent = items.get(S(r.parent_item_id || r.parent_id));
-    return parent ? pfOfItem(parent.r, depth + 1) : '';
+    const h = resolveHome(r, full);   /* S1: يتسامح مع parent_id المشير إلى منتج */
+    if (h.conceptId && allConceptIds.has(h.conceptId) && !concepts.has(h.conceptId)) return '';   /* خطه محذوف أو مؤرشف */
+    return S(h.portfolioId || '');
   };
   /* العمل حي: غير محذوف، وغير مؤرشف بنفسه ولا بآبائه (والعمل الأب كذلك) */
   const workLive = (t, r, depth = 0) => {

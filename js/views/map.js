@@ -2,7 +2,7 @@
  * views/map.js (v6.51)
  * 🗺 الخريطة: اختر أي عنصر فترى أين يقع وما يتفرع منه، وكل ما في الصفحة يُضغط.
  *
- *   ينتمي إلى ← سلسلة أصوله من المكتب الأم حتى أبيه (كل حلقة تنقل إليها)
+ *   ينتمي إلى ← سلسلة أصوله من منظومة قيمة حتى أبيه (كل حلقة تنقل إليها)
  *   العنصر    ← بطاقة بنوعه وأعداد ما تحته وإنجازه، و«فتح صفحته»
  *   يتفرع منه ← بطاقة لكل فرع مباشر، وفيها أحفاده
  *   في مستواه ← إخوته تحت الأب نفسه
@@ -43,8 +43,9 @@ export function renderMap(root, store, router, params = {}) {
   const ent = L.node.entityId ? (full.entities || []).find(e => String(e.id) === String(L.node.entityId)) : null;
   const brand = L.node.brandId ? (full.brands || []).find(b => String(b.id) === String(L.node.brandId)) : null;
   const N = L.node;
-  /* المكتب الأم جذر الجميع: يظهر في السلسلة حين يكون الأب المباشر فقط */
-  const trail = L.ancestors.filter(a => a.level !== 'cmo' || a.key === L.parent?.key);
+  /* S1: الجذر لا يظهر في السلسلة (لا أب فوق المجلس) */
+  const trail = L.ancestors.filter(a => a.level !== 'cmo');
+  const P = L.parent && L.parent.level !== 'cmo' ? L.parent : null;
   const canWrite = store.canWrite && !store.isProposer;
   const node = H.nodes.get(key);
   const isItem = N.level === 'item', isProduct = N.kind === 'product';
@@ -84,7 +85,7 @@ export function renderMap(root, store, router, params = {}) {
         <div class="mp-focus-main">
           <span class="mp-badge"><span aria-hidden="true">${esc(N.icon)}</span> ${esc(N.levelLabel)}</span>
           <h1 class="mp-title" id="mp-title">${esc(N.name)}</h1>
-          ${L.parent ? `<p class="mp-under">يتبع <a href="${attr(L.parent.mapHref)}">${esc(L.parent.name)}</a></p>` : '<p class="mp-under">أعلى الهيكل</p>'}
+          ${P ? `<p class="mp-under">يتبع <a href="${attr(P.mapHref)}">${esc(P.name)}</a></p>` : '<p class="mp-under">أعلى الهيكل</p>'}
           <div class="mp-chips">
             ${isItem ? workBadgesFor(full, N.id) : ''}
             ${N.countsText ? `<span class="mp-chip">${esc(N.countsText)}</span>` : '<span class="mp-chip is-dim">لا فروع تحته</span>'}
@@ -101,7 +102,7 @@ export function renderMap(root, store, router, params = {}) {
             ${isItem && !N.planId && canWrite ? `<button class="btn" type="button" data-plan="create" data-id="${attr(N.id)}">＋ إنشاء ${planWord}</button>
               <button class="btn" type="button" data-plan="link" data-id="${attr(N.id)}">🔗 ربط ${planWord}</button>` : ''}
             ${N.level !== 'cmo' ? `<a class="btn" href="#tasks?node=${attr(N.key)}">✓ المهام</a>` : ''}
-            ${L.parent ? `<a class="btn ghost" href="${attr(L.parent.mapHref)}" data-up>↑ إلى ${esc(L.parent.name)}</a>` : ''}
+            ${P ? `<a class="btn ghost" href="${attr(P.mapHref)}" data-up>↑ إلى ${esc(P.name)}</a>` : ''}
           </div>
         </div>
         ${N.progress || L.children.length ? ringHtml(N.progress) : ''}
@@ -137,7 +138,7 @@ export function renderMap(root, store, router, params = {}) {
     else if (b.dataset.plan === 'create') createPlanFor(store, n.raw);
     else if (b.dataset.plan === 'link') openLinkPlanModal(store, n.raw, () => router.refresh());
   });
-  upHref = L.parent?.mapHref || '';
+  upHref = P?.mapHref || '';
   if (!keysBound) {
     keysBound = true;
     /* Alt+↑ للأب، كما في مستكشف الملفات */

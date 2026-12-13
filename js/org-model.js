@@ -9,6 +9,7 @@ import { pathOf } from './tasks-model.js';
 import { healthOfItem } from './health-model.js';
 import { financeSource } from './finance-model.js';
 import { riyadhToday } from './dates.js';
+import { resolveKind, kindList } from './kind-model.js';
 
 const KINDS = new Set(['initiative', 'project']);
 const blank = () => ({ late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 });
@@ -33,7 +34,8 @@ export function orgSummary(store, oid, { today = riyadhToday() } = {}) {
   if (!org) return null;
   const councils = (store.councils || []).filter(c => String(c.org_id ?? '') === String(oid));
   const cIds = new Set(councils.map(c => String(c.id)));
-  const ckinds = store.councilKinds || [], pkinds = store.portfolioKinds || [];
+  const ckRaw = store.councilKinds || [], pkRaw = store.portfolioKinds || [];
+  const ckinds = kindList('council', ckRaw), pkinds = kindList('portfolio', pkRaw);   /* S1 */
   const H = store.hierarchy;
   const pfs = [];
   const pfById = new Map();
@@ -42,7 +44,7 @@ export function orgSummary(store, oid, { today = riyadhToday() } = {}) {
     const cn = pathOf(H.nodes, n.key).find(x => x.level === 'council');
     if (!cn || !cIds.has(String(cn.id))) continue;
     const raw = (store.full?.portfolios || []).find(p => String(p.id) === String(n.id)) || {};
-    const row = { id: String(n.id), name: n.name, color: n.color || raw.color || null, kind: raw.kind || null,
+    const row = { id: String(n.id), name: n.name, color: n.color || raw.color || null, kind: resolveKind('portfolio', raw, { kinds: pkRaw, council: (store.full?.councils || []).find(c => String(c.id) === String(cn.id)) }),
       councilId: String(cn.id), councilName: cn.name, health: blank(), n: 0 };
     pfs.push(row); pfById.set(row.id, row);
   }
@@ -54,7 +56,7 @@ export function orgSummary(store, oid, { today = riyadhToday() } = {}) {
     const p = pathOf(H.nodes, n.key);
     const cn = p.find(x => x.level === 'council');
     if (!cn || !cIds.has(String(cn.id))) continue;
-    const ov = n.raw?.portfolio_override_id;
+    const ov = n.home?.portfolioId ?? n.raw?.portfolio_override_id;   /* S1 */
     const pfId = ov != null && ov !== '' ? String(ov) : String(p.find(x => x.level === 'portfolio')?.id ?? '');
     const h = healthOfItem(store, n.raw || {}, today);
     health[h] = (health[h] || 0) + 1; works++;
@@ -64,8 +66,9 @@ export function orgSummary(store, oid, { today = riyadhToday() } = {}) {
     if (q) decisions.push({ id: String(n.id), name: n.name, question: q, councilName: cn.name });
   }
   const cRows = councils.map(c => {
-    const k = ckinds.find(x => String(x.id) === String(c.kind ?? ''));
-    return { id: String(c.id), name: c.name_ar, icon: c.icon || null, kind: c.kind || null, kindLabel: k?.label_ar || '',
+    const kid = resolveKind('council', c, { kinds: ckRaw });
+    const k = ckinds.find(x => String(x.id) === String(kid ?? ''));
+    return { id: String(c.id), name: c.name_ar, icon: c.icon || null, kind: kid, kindLabel: k?.label_ar || '',
       portfolios: pfs.filter(p => p.councilId === String(c.id)).length };
   });
   return {
