@@ -11,6 +11,8 @@
  * #risks?f_o=…&f_c=…&f_pf=…&rf=red,nomit&rq=نص
  */
 
+import { groupByEntity, homeAccessors } from '../entity-group-model.js';   /* S3 */
+import { isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { parseScoped, serializeFilters, filterBarHtml, bindFilterBar } from '../filters.js';
 import { riskRegister, riskCsv } from '../exec-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -88,6 +90,19 @@ export function renderRisks(root, store, router, params = {}) {
     ${acts(r)}
   </tr>`;
 
+  /* S3 (R2): في «منظومة قيمة» المخاطر تحت كيان عملها ثم نوع محفظته، و«بلا كيان» آخراً (الترتيب داخل المجموعة كما هو) */
+  const riskBodies = () => {
+    if (!atTopLevel(store)) return `<tbody>${R.rows.map(row).join('')}</tbody>`;
+    const A = homeAccessors(store.full);
+    const works = new Map();
+    for (const t of ['products', 'initiatives', 'projects']) for (const w of store.full?.[t] || []) works.set(String(w.id), w);
+    const work = (id) => works.get(String(id)) || { id };
+    const cols = ui.bulk ? 9 : 8;
+    const owner = isOwnerOf(store);
+    return groupByEntity(R.rows, r => A.councilOf(work(r.itemId)), store.full, { getPortfolio: r => A.portfolioOf(work(r.itemId)) }).map(g => `<tbody data-eg-org="${attr(g.key)}">
+      <tr class="rk-grp"><th scope="rowgroup" colspan="${cols}" class="eg-org-h">${esc(g.name)}${!g.org && owner ? ' <a class="eg-move" href="#admin?tab=structure" data-eg-move>انقل إلى كيان…</a>' : ''}</th></tr>
+      ${g.kindGroups.map(k => `${k.kind ? `<tr class="rk-kind" data-eg-kind="${attr(k.kind.id)}"><th scope="rowgroup" colspan="${cols}" class="eg-kind-h">${esc(k.kind.label)}</th></tr>` : ''}${k.items.map(row).join('')}`).join('')}</tbody>`).join('');
+  };
   root.innerHTML = `
     <section class="rk">
       <header class="rk-hero">
@@ -101,7 +116,7 @@ export function renderRisks(root, store, router, params = {}) {
       ${filterBarHtml(store, f, { fields: ['o', 'c', 'pf', 'b', 'e'], count: R.rows.length, total: R.total, search: false })}
       ${R.rows.length ? `<div class="rk-wrap"><table class="rk-table">
         <thead><tr>${ui.bulk ? '<th>تحديد</th>' : ''}<th>الدرجة</th><th>الخطر</th><th>العمل</th><th>الكيان · المجلس · المحفظة</th><th>الحالة</th><th>المسؤول</th><th>المراجعة</th><th>المعالجة</th></tr></thead>
-        <tbody>${R.rows.map(row).join('')}</tbody></table></div>`
+        ${riskBodies()}</table></div>`
         : `<p class="rk-empty">${R.total ? 'لا مخاطر تطابق الفلتر.' : '✓ لا مخاطر مسجلة في هذا النطاق.'}</p>`}
       ${ui.bulk && R.rows.length ? bulkBarHtml({ prefix: 'rk', count: ui.sel.size, total: R.rows.length, label: 'تحديد المخاطر',
         actions: [{ key: 'task', label: 'تحويل إلى مهام' }, { key: 'treat', label: 'تعليم كمعالَجة' }] }) : ''}

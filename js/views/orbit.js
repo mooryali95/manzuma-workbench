@@ -7,6 +7,8 @@
  *   المركز (القرارات) · منطقة الانتظار · خمس حلقات للمحطات · طوق الحِمل
  */
 
+import { councilOrg, NO_ORG_LABEL, groupByEntity, flattenGroups } from '../entity-group-model.js';   /* S3 */
+import { entityGroupsHtml, atTopLevel } from '../components/entity-groups.js';
 import { ORBIT, applyStages } from '../orbit-config.js';
 import { buildOrbit, verdict, planBand, nextSteps, daysAr, planSignals, isLateAndDecision, arcPath, polar, sectorAngles, trimText } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
@@ -71,6 +73,12 @@ export function renderOrbit(root, store, router, params = {}) {
   const pred0 = orbitPredicate(obFilter);
   const pred = pred0 ? (scopePred ? (i) => scopePred(i) && pred0(i) : pred0) : null;
   const m = pred ? buildOrbit(store, level, Date.now(), pred) : all;
+  /* S3 (R2): في «منظومة قيمة» قطاعات المجالس بترتيب الكيان ثم نوع المجلس، والقوائم تحت كياناتها */
+  const egTop = level.type === 'all' && atTopLevel(store);
+  if (egTop) for (const mm of new Set([m, all])) mm.sectors = flattenGroups(groupByEntity(mm.sectors, sc => sc.id, store.full, { kindType: 'council' }));
+  const egList = (items, mode, none) => !items.length ? none
+    : egTop ? entityGroupsHtml(groupByEntity(items, i => i.council?.id, store.full, { kindType: null }), (arr) => arr.map(i => rowHtml(i, mode, level)).join(''), { isOwner, orgTag: 'h4', showKinds: false })
+    : items.map(i => rowHtml(i, mode, level)).join('');
   const title = levelTitle(store, level);
   /* v6.7: متابعة تكليفات القرارات في هذا المستوى */
   const fu = store.decisionsEnabled ? followUp(store.decisions, m.items.map(i => i.id)) : null;
@@ -112,13 +120,11 @@ export function renderOrbit(root, store, router, params = {}) {
       <div class="ob-lists">
         <section class="ob-list" id="ob-decisions">
           <h3>${isOwner ? 'ينتظر قرارك' : 'ينتظر قرار منظومة قيمة'} <span class="ob-count tnum">${m.decisions.length}</span></h3>
-          ${m.decisions.length ? m.decisions.map(i => rowHtml(i, 'decision', level)).join('')
-            : '<p class="ob-none">لا قرارات معلّقة ✓</p>'}
+          ${egList(m.decisions, 'decision', '<p class="ob-none">لا قرارات معلّقة ✓</p>')}
         </section>
         <section class="ob-list">
           <h3>الأطول وقوفاً</h3>
-          ${m.longest.length ? m.longest.map(i => rowHtml(i, 'days', level)).join('')
-            : '<p class="ob-none">لا أعمال مفتوحة</p>'}
+          ${egList(m.longest, 'days', '<p class="ob-none">لا أعمال مفتوحة</p>')}
         </section>
         ${fu ? `<section class="ob-list" id="ob-actions">
           <h3>تكليفات قيد المتابعة <span class="ob-count tnum${fu.overdue ? ' warn' : ''}">${fu.open.length}</span></h3>
@@ -238,6 +244,11 @@ function crumbs(store, lv) {
   if (store.councils.length > 1) out.push(lv.type === 'all' ? '<span class="on">منظومة قيمة</span>' : `<a href="#orbit${fqs().replace('&', '?')}">منظومة قيمة</a>`);
   if (lv.type !== 'all') {
     const c = store.councils.find(x => x.id === lv.councilId);
+    /* S3 (R1): الكيان بين القمة والمجلس، و«بلا كيان» لمجلس بلا كيان */
+    if (store.orgsEnabled && store.councils.length > 1) {
+      const o = councilOrg(store.full, lv.councilId);
+      out.push(o ? `<a href="#orbit?f_o=${encodeURIComponent(o.id)}">${escapeText(o.name_ar || '')}</a>` : `<span class="cr-none">${NO_ORG_LABEL}</span>`);
+    }
     out.push(lv.type === 'council' ? `<span class="on">${escapeText(c?.name_ar || '')}</span>`
       : `<a href="#orbit?c=${encodeURIComponent(lv.councilId)}${fqs()}">${escapeText(c?.name_ar || '')}</a>`);
   }

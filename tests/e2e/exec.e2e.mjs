@@ -88,7 +88,7 @@ async function a_today(page) {
 async function b_register(page) {
   console.log('(b) سجل المخاطر');
   await gotoHash(page, '#risks?f_o=');
-  const rows = page.locator('.rk-table tbody tr');
+  const rows = page.locator('.rk-table tbody tr.rk-row');
   check(await rows.count() === 2, 'خطران حيان (المؤرشف خارج السجل)', String(await rows.count()));
   check(/تأخر التوريد/.test(await rows.nth(0).innerText()), 'الأحمر أولاً');
   check(!AMOUNT_RE.test(await page.locator('.rk').innerText()), 'لا مبالغ في السجل');
@@ -147,7 +147,7 @@ async function e_dash(page) {
   const red = await n('red');
   await page.locator('[data-dash="red"]').click(); await page.waitForTimeout(600);
   check(/^#risks\?.*rf=red/.test(await page.evaluate(() => location.hash)), 'الأحمر يفتح السجل بمفتاحه');
-  check(await page.locator('.rk-table tbody tr').count() === red, 'صفوف السجل = رقم الخانة', String(await page.locator('.rk-table tbody tr').count()));
+  check(await page.locator('.rk-table tbody tr.rk-row').count() === red, 'صفوف السجل = رقم الخانة', String(await page.locator('.rk-table tbody tr.rk-row').count()));
   await gotoHash(page, '#today?f_o=');
   const dec = await n('decisions');
   await page.locator('[data-dash="decisions"]').click(); await page.waitForTimeout(600);

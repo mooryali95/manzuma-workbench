@@ -85,6 +85,24 @@ body{
 .breadcrumb a:hover{ background:var(--soft); color:var(--ink-1); }
 .breadcrumb .sep{ color:var(--ink-4); }
 .breadcrumb .current{ color:var(--ink-1); font-weight:500; }
+/* S3 (R1): المسار الموحّد components/crumbs.js — السطر المضغوط */
+.mw-crumbs.cr-line ol{ list-style:none; margin:0 0 12px; padding:0; display:flex; flex-wrap:wrap; align-items:center; gap:2px 4px; font-size:var(--fs-sm); color:var(--ink-3); }
+.mw-crumbs.cr-line li{ display:inline-flex; align-items:center; min-width:0; overflow-wrap:anywhere; }
+.mw-crumbs.cr-line li + li::before{ content:'›'; margin-inline-end:4px; color:var(--ink-4); }
+.mw-crumbs.cr-line a{ color:var(--ink-2); text-decoration:none; padding:2px 4px; border-radius:var(--r-sm); min-height:24px; display:inline-flex; align-items:center; }
+.mw-crumbs.cr-line a:hover{ background:var(--soft); color:var(--ink-1); }
+.mw-crumbs.cr-line .is-here{ color:var(--ink-1); font-weight:600; padding:2px 4px; }
+.mw-crumbs.cr-line .cr-none{ color:var(--ink-3); font-style:italic; padding:2px 4px; }
+.mw-crumbs .it-path-map, .mw-crumbs .cr-tail{ margin-inline-start:auto; }
+/* S3 (R2/R4): مجموعات الكيان ← النوع في «منظومة قيمة» */
+.eg-org{ margin:0 0 18px; }
+.eg-org-h{ font-size:var(--fs-md); font-weight:800; color:var(--ink-1); margin:14px 0 6px; padding-bottom:4px; border-bottom:2px solid var(--line-strong); display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; }
+.eg-org-h small{ color:var(--ink-3); font-weight:600; }
+.eg-none .eg-org-h{ color:var(--ink-2); border-bottom-style:dashed; }
+.eg-move{ margin-inline-start:auto; font-size:var(--fs-sm); font-weight:600; color:var(--brand-green); }
+.eg-kind-h{ font-size:var(--fs-sm); font-weight:700; color:var(--ink-2); margin:8px 0 4px; }
+.eg-kind-h small{ color:var(--ink-3); }
+
 
 /* ─── Connection status indicator ─── */
 .conn{
@@ -214,3 +232,12 @@ body{
 .empty-guide .eg-text{ margin:0 0 4px; font-weight:500; color:var(--ink-1); }
 .empty-guide .eg-first{ margin:0; font-size:var(--fs-sm); color:var(--ink-3); }
 .empty-guide .eg-act{ margin-top:12px; }
+/* S3: المجموعات داخل شبكة (grid) تبقى بطاقاتها في الشبكة نفسها */
+.eg-flow > .eg-org, .eg-flow .eg-kind{ display:contents; }
+.eg-flow .eg-org-h, .eg-flow .eg-kind-h{ grid-column:1 / -1; }
+/* S3: رؤوس المجموعات داخل الجداول (المصفوفة، المخاطر، المتطلبات) */
+th.eg-org-h, th.eg-kind-h{ display:table-cell; text-align:start; white-space:normal; padding-top:10px; }
+.rq-grp-n.eg-org-h{ display:inline; border:0; margin:0; padding:0; font-size:inherit; }
+@media (max-width:640px){
+  .rk-table th.eg-org-h, .rk-table th.eg-kind-h{ display:block; width:100%; }
+}

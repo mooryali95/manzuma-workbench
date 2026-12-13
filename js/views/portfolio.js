@@ -30,9 +30,10 @@ import { wireGears } from '../components/gear.js';
 import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
 /* v6.61: «بيت المحفظة» */
+import { crumbsOf, crumbsHtml } from '../components/crumbs.js';   /* S3 */
+import { crumbsFor } from '../crumbs-model.js';
 import { portfolioHome, neighbors, filterItems, groupItems } from '../portfolio-home-model.js';
 import { getPinned, togglePin } from '../scope-model.js';
-import { councilTarget } from '../nav-model.js';
 import { HEALTH_LABEL } from '../health-model.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { verb } from '../ar.js';
@@ -56,7 +57,7 @@ export function linkedSectionHtml(store, kind, id) {
           <span class="ph-tags">${r.roles.map(x => `<span class="ph-tag">🔗 ${escapeText(x.role_ar)}</span>`).join('')}<span class="ph-tag">📍 ${escapeText(r.home.label)}</span></span></span></a>${workBadgesHtml(store.full, r.row)}</li>`).join('')}</ul>
     </section>`;
 }
-import { conceptItems, itemLink, computePortfolioStats, hashOf } from '../portfolio-model.js';   /* CC-4 */
+import { conceptItems, itemLink, computePortfolioStats } from '../portfolio-model.js';   /* CC-4 */
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
@@ -80,6 +81,9 @@ function matchPf(store, i, f, skip = null) {
 
 
 /* v6.61: «بيت المحفظة» افتراضياً؛ الإدارة القديمة كما هي خلف «إدارة ⚙» (manage=1) و«غير مصنف» */
+/* S3: «غير مصنف» بلا كيان: منظومة قيمة › كل المحافظ › غير مصنف */
+const uncatCrumbs = (label) => [{ level: 'top', label: 'منظومة قيمة', href: '#board?f_o=' }, { level: 'section', label: 'كل المحافظ', href: '#board' }, { level: 'portfolio', label, current: true }];
+
 export function renderPortfolioDetail(root, store, router, params = {}) {
   const pf = params.pf && params.pf !== UNCAT ? (store.full?.portfolios || store.state.portfolios || []).find(p => String(p.id) === String(params.pf)) : null;
   if (!pf || params.manage === '1' || params.focus) return renderPortfolioManage(root, store, router, params);
@@ -100,14 +104,12 @@ export function renderPortfolioManage(root, store, router, params) {
   };
 
   /* ─── Breadcrumb ─── */
-  const bc = document.createElement('nav');
+  const bc = document.createElement('div');   /* حاوية لا معلم: المسار نفسه nav */
   bc.className = 'breadcrumb';
-  bc.innerHTML = `
-    <a href="#board">كل المحافظ</a>
-    <span class="sep">›</span>
-    ${pf.id !== UNCAT ? `<a href="#portfolio?pf=${encodeURIComponent(pf.id)}">${escapeText(pf.name_ar)}</a><span class="sep">›</span><span class="current">إدارة ⚙</span>` : `<span class="current">${escapeText(pf.name_ar)}</span>`}
-    ${pf.id !== UNCAT ? `<a class="bc-map" href="#map?key=${encodeURIComponent('portfolio:' + pf.id)}" title="أين تقع وما يتفرع منها">🗺 في الخريطة</a>` : ''}
-  `;
+  const mapTail = pf.id !== UNCAT ? `<li class="cr-tail"><a class="bc-map" href="#map?key=${encodeURIComponent('portfolio:' + pf.id)}" title="أين تقع وما يتفرع منها">🗺 في الخريطة</a></li>` : '';
+  bc.innerHTML = pf.id !== UNCAT
+    ? crumbsHtml([...crumbsFor(store.full, { kind: 'portfolio', id: pf.id }).map(c => c.current ? { ...c, current: false, href: `#portfolio?pf=${encodeURIComponent(pf.id)}` } : c), { level: 'portfolio', label: 'إدارة ⚙', current: true }], { tail: mapTail })
+    : crumbsHtml(uncatCrumbs(pf.name_ar));
   root.appendChild(bc);
 
   /* ─── Portfolio header ─── */
@@ -546,7 +548,6 @@ export function renderPortfolioHome(root, store, router, params = {}) {
   root.appendChild(host);
 
   const { prev, next } = neighbors(m.siblings, pfId);
-  const councils = (store.councils || []).filter(c => !access?.canCouncil || access.canCouncil(c.id));
   const pinned = () => getPinned({ portfolios: allPfs, access }).includes(pfId);
   const name = pf.name_ar || pf.name || '';
   const total = HEALTH_KEYS.reduce((a, k) => a + m.health[k], 0);
@@ -556,11 +557,8 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       <b class="tnum">${val}</b><span>${esc(label)}</span></div>`;
 
   host.innerHTML = `
-    <nav class="ph-bc" aria-label="المسار">
-      <a href="#board">كل المحافظ</a><span class="ph-sep" aria-hidden="true">›</span>
-      ${m.council ? `<details class="ph-menu"><summary>${esc(m.council.name_ar || '')} <span aria-hidden="true">▾</span></summary>
-        <ul role="list">${councils.map(c => `<li><a href="${attr(hashOf(councilTarget(store, c.id, access)))}"${String(c.id) === String(m.council.id) ? ' aria-current="true"' : ''}>${esc(c.name_ar || '')}</a></li>`).join('')}</ul></details>
-        <span class="ph-sep" aria-hidden="true">›</span>` : ''}
+    ${pfId !== UNCAT ? crumbsOf(store, { kind: 'portfolio', id: pfId }) : crumbsHtml(uncatCrumbs(name))}
+    <nav class="ph-bc" aria-label="محافظ المجلس">
       <details class="ph-menu"><summary>${esc(name)} <span aria-hidden="true">▾</span></summary>
         <ul role="list">${m.siblings.map(s => `<li><a href="#portfolio?pf=${attr(encodeURIComponent(s.id))}"${s.id === pfId ? ' aria-current="true"' : ''}>${esc(s.name)}${s.late ? ` <span class="ph-late tnum">${s.late}</span>` : ''}</a></li>`).join('')}</ul></details>
       ${prev ? `<span class="ph-step">

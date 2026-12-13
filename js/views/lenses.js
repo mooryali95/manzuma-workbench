@@ -6,6 +6,8 @@
  * اسم الكيان يحصر النطاق به (setScope)، و«الكل» يمسحه. بلا مبالغ مالية إطلاقاً.
  * النموذج في js/lenses-model.js.
  */
+import { NO_ORG as EG_NO_ORG } from '../entity-group-model.js';   /* S3 */
+import { isOwnerOf } from '../components/entity-groups.js';
 import { councilBrand, journeyOn } from '../brand-journey-model.js';   /* U5 */
 import { lensContext, pfLens, pfCellDetail, councilLens, orgLens, lensParams, LENS_KEYS, LENS_LABEL, NO_ORG } from '../lenses-model.js';
 import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
@@ -51,7 +53,8 @@ export function renderLenses(root, store, router, params = {}) {
     </div>`;
   const switcher = `<div class="ln-switch" role="radiogroup" aria-label="المنظور">${LENS_KEYS.map(k =>
     `<button type="button" role="radio" class="ln-tab" data-lv="${k}" aria-checked="${k === P.lv}">${LENS_LABEL[k]}</button>`).join('')}</div>`;
-  const orgName = (r) => r.id === NO_ORG ? esc(r.name)
+  /* S3 (R4): «بلا كيان» آخراً (lenses-model)، وللمالك «انقل إلى كيان…» */
+  const orgName = (r) => r.id === NO_ORG ? `${esc(r.name)}${isOwnerOf(store) ? ' <a class="eg-move" href="#admin?tab=structure" data-eg-move>انقل إلى كيان…</a>' : ''}`
     : `<button type="button" class="ln-org" data-narrow="${attr(r.id)}" title="احصر النطاق بهذا الكيان">${esc(r.name)}</button>`;
 
   let body = '';
@@ -114,7 +117,7 @@ function pfBody(M, orgName, P) {
   <div class="ln-scroll" role="region" aria-label="مصفوفة المحافظ بالكيان ونوع المحفظة" tabindex="0">
     <table class="ln-table" data-matrix="pf">
       <thead><tr><th scope="col">الكيان</th>${M.cols.map(c => `<th scope="col" data-kind="${attr(c.id)}">${esc(c.label)}</th>`).join('')}</tr></thead>
-      <tbody>${M.rows.map(r => `<tr data-org="${attr(r.id)}"><th scope="row">${orgName(r)}</th>${M.cols.map(c => cell(r, c, M.cells[r.id + '|' + c.id])).join('')}</tr>`).join('')}</tbody>
+      <tbody>${M.rows.map(r => `<tr data-org="${attr(r.id)}"${M.rows.length > 1 ? ` data-eg-org="${attr(r.id === NO_ORG ? EG_NO_ORG : r.id)}"` : ''}><th scope="row">${orgName(r)}</th>${M.cols.map(c => cell(r, c, M.cells[r.id + '|' + c.id]).replace('<td', `<td data-eg-kind="${attr(c.id)}"`)).join('')}</tr>`).join('')}</tbody>
       <tfoot><tr data-total><th scope="row">المجموع</th>${M.cols.map(c => { const t = M.total[c.id]; return `<td class="ln-cell"><span class="ln-n tnum">${t.n}</span>${bar(t.health, t.n)}<span class="ln-meta">${t.overdue ? `<span class="ln-late">⚠ <span class="tnum">${t.overdue}</span></span>` : ''}${t.shared ? `<span class="ln-shared">🔗 <span class="tnum">${t.shared}</span></span>` : ''}</span></td>`; }).join('')}</tr></tfoot>
     </table>
   </div>`;

@@ -308,7 +308,7 @@ async function s6(page) {
   check(/#item\?id=p_b1/.test(await hashOf(page)), 'فُتح #item للمشروع', await hashOf(page));
   const bc = await page.waitForSelector('nav.it-path', { timeout: 5000 }).then(() => page.locator('nav.it-path').innerText(), () => '');
   check(/بصيرة/.test(bc), 'مسار الموقع يذكر بصيرة', short(bc));
-  check(/مجلس بصيرة/.test(bc), 'مسار الموقع يذكر المجلس «مجلس بصيرة»', short(bc));
+  check(/منظومة قيمة/.test(bc) && /مفهوم بصيرة/.test(bc), 'S3: المسار الموحّد يبدأ بـ«منظومة قيمة» ويذكر المفهوم', short(bc));
 }
 
 /* ─── ٧) فلاتر الصفحات في الرابط: رابط عميق، والرجوع/التقدّم، وترحيل حالة الجلسة القديمة مرة واحدة ─── */

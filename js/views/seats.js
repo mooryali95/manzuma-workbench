@@ -5,6 +5,10 @@
  *                        وأفعال: اشغل · ادعُ · ثبّت · أعِد مقترحاً · فرّغ · الصفة، و«اطلب إكمال المجلس» وعدد المقاعد.
  * كل فعل بـ«تراجع»؛ التثبيت يجعل الفرد داخلياً بتاريخه.
  */
+import { groupByEntity } from '../entity-group-model.js';   /* S3 */
+import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
+import { crumbsHtml } from '../components/crumbs.js';   /* S3 */
+import { crumbsFor, withSection } from '../crumbs-model.js';
 import { SEAT_STATES, STATE_KEYS, affKey, affLabel, seatsOf, seatSummary, councilsSeatBoard, nextStates, seatsOn, seatCount, MAX_SEATS } from '../seats-model.js';
 import { canEditSeats, assignSeat, setSeatStatus, vacateSeat, shouldOfferExternal, setSeatTitle, setSeatCount, createPerson, requestCompletion } from '../seats-actions.js';
 import { seatArcSvg } from '../components/seat-arc.js';
@@ -35,6 +39,7 @@ export function renderSeats(root, store, router, params = {}) {
   const scopeNote = scope.label?.kind && scope.label.kind !== 'all'
     ? `<p class="st-sub">ضمن النطاق: ${esc(String(scope.label.text || '').replace(/^●\s*/, ''))}</p>` : '';
   const need = board.filter(b => !b.sum.complete).length;
+  const top = atTopLevel(store);   /* S3 (R2): الكيان ثم نوع المجلس في «منظومة قيمة» */
   root.innerHTML = `
     <section class="st-hero">
       <div>
@@ -44,16 +49,18 @@ export function renderSeats(root, store, router, params = {}) {
       </div>
       <div class="st-legend" aria-label="مفتاح الحالات">${STATE_KEYS.map(k => `<span class="st-lg"><i class="st-dot-i" data-state="${k}" aria-hidden="true"></i>${SEAT_STATES[k].ar}</span>`).join('')}</div>
     </section>
-    <div class="st-grid">
-      ${board.map(({ council: c, seats, sum: S }) => `
+    <div class="st-grid${top ? ' eg-flow' : ''}">
+      ${top ? entityGroupsHtml(groupByEntity(board, b => b.council.id, store.full, { kindType: 'council' }), (items) => items.map(cardOf).join(''), { isOwner: isOwnerOf(store), orgTag: 'h3', kindTag: 'h4' }) : board.map(cardOf).join('')}
+    </div>`;
+}
+/* بطاقة مجلس في النظرة العامة */
+const cardOf = ({ council: c, seats, sum: S }) => `
         <a class="st-card" href="#seats?council=${encodeURIComponent(c.id)}" data-council="${attr(c.id)}">
           <span class="st-card-h"><span class="st-card-n">${esc(c.icon || '🏛')} ${esc(c.name_ar || '')}</span>${verdictChip(S)}</span>
           ${seatArcSvg(seats, { label: c.name_ar })}
           <span class="st-line tnum">${esc(S.line)}</span>
           <span class="st-bar" aria-hidden="true"><i style="width:${S.pct}%"></i></span>
-        </a>`).join('')}
-    </div>`;
-}
+        </a>`;
 
 function renderOne(root, store, router, council) {
   const draw = () => renderOne(root, store, router, (store.councils || []).find(c => String(c.id) === String(council.id)) || council);
@@ -61,7 +68,7 @@ function renderOne(root, store, router, council) {
   const S = seatSummary(seats);
   const can = canEditSeats(store, council);
   root.innerHTML = `
-    <nav class="st-crumbs" aria-label="المسار"><a href="#seats">المقاعد</a> <span aria-hidden="true">›</span> <span>${esc(council.name_ar || '')}</span></nav>
+    ${crumbsHtml(withSection(crumbsFor(store.full, { kind: 'council', id: council.id }), { label: 'المقاعد', href: '#seats' }), { extraClass: 'st-crumbs' })}
     <section class="st-hero st-hero-one">
       <div class="st-arc-wrap">${seatArcSvg(seats, { size: 'lg', label: council.name_ar })}
         <div class="st-arc-mid"><b class="tnum">${S.confirmed}/${S.total}</b><span>مثبت</span></div>

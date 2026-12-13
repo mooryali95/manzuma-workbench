@@ -59,8 +59,10 @@ async function undo(page) { await page.locator('.toast-undo .tu-btn').last().cli
 async function sa(page) {
   console.log(`${TAG} (a) النظرة العامة`);
   await gotoHash(page, '#seats');
-  const cards = await page.locator('.st-card').evaluateAll(els => els.map(e => e.innerText.replace(/\s+/g, ' ')));
-  check(cards.length === 2, 'بطاقتان للمجلسين', String(cards.length));
+  /* S3: في «منظومة قيمة» البطاقات تحت الكيان ثم نوع المجلس (الأمناء قبل «بلا نوع»)، فالترتيب بالمجموعة لا بالحاجة وحدها */
+  const all = await page.locator('.st-card').evaluateAll(els => els.map(e => e.innerText.replace(/\s+/g, ' ')));
+  const cards = [all.find(t => /الأهلية/.test(t)), all.find(t => /الأمناء/.test(t))];
+  check(all.length === 2, 'بطاقتان للمجلسين', String(all.length));
   check(/الأهلية/.test(cards[0] || ''), 'الأحوج أولاً: «مجلس الأهلية»', short(cards[0], 80));
   check(/مثبت 1 من 6/.test(cards[0] || '') && /يحتاج إكمال/.test(cards[0] || ''), 'سطر «مثبت 1 من 6» وحكم «يحتاج إكمال»', short(cards[0], 160));
   check(/مثبت 2 من 3/.test(cards[1] || ''), 'مجلس بثلاثة مقاعد يُحسب من عدده', short(cards[1], 160));
@@ -70,7 +72,7 @@ async function sa(page) {
 
 async function sb(page) {
   console.log(`${TAG} (b) اشغل بفرد خارجي جديد ثم التراجع`);
-  await page.locator('.st-card').first().click(); await page.waitForTimeout(600);
+  await page.locator('.st-card[data-council="council_a"]').click(); await page.waitForTimeout(600);
   check(/council=council_a/.test(await page.evaluate(() => location.hash)), 'التفاصيل في الرابط');
   check(await page.locator('.st-seat').count() === 6, 'ستة مقاعد');
   check(/رئيس المجلس/.test(await seatText(page, 1)) && await seatState(page, 1) === 'confirmed', 'المقعد 1 مثبت بصفته');

@@ -9,6 +9,8 @@
  *     الأسهم تنتقل بين الأشرطة، اسم الصف يفتح العمل على تبويب «الخطة»، والمسار يُطوى ويُحفظ طيّه.
  */
 
+import { groupByEntity, homeAccessors } from '../entity-group-model.js';   /* S3 */
+import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { parseScoped, serializeFilters, filterBarHtml, bindFilterBar, rawMatcher, itemHealthStatus } from '../filters.js';
 import { scopedState } from '../scope-sync.js';
 import { buildBoard, filterBoard, windowOf, geo, todayAt, kindCounts, parseBoardParams, serializeBoard,
@@ -102,12 +104,18 @@ export function renderCouncilBoard(root, store, router, params = {}) {
           ${!r.phases.some(p => geo(win, p.start, p.end)) && !r.milestones.some(m => geo(win, m.date)) ? `<span class="cb-empty">${s.zoom === 'quarter' ? 'لا مراحل في هذا الربع' : 'لا مراحل في السنة'}</span>` : ''}
         </div>
       </div>`;
+  /* S3 (R2): في «منظومة قيمة» صفوف كل مسار تحت كياناتها (المسار هو النوع)، و«بلا كيان» آخراً */
+  const egTop = !printing && atTopLevel(store);   /* نسخة المجلس (الطباعة) بلا رؤوس كيان: 18 صفاً في صفحة */
+  const egA = egTop ? homeAccessors(store.full) : null;
+  const egRaw = (r) => (store.full?.[r.table] || []).find(w => String(w.id) === String(r.id)) || { id: r.id };
   const laneHtml = (l) => {
     const open = printing || !folded.has(l.key);
     return `<section class="cb-lane" data-lane="${attr(l.key)}">
       <h3 class="cb-lh"><button type="button" class="cb-lt" data-fold="${attr(l.key)}" aria-expanded="${open}">
         <span class="cb-chev" aria-hidden="true"></span>${esc(l.name)}<span class="cb-ln tnum">${l.rows.length}</span></button></h3>
-      ${open ? (l.rows.length ? `<div class="cb-rows">${l.rows.map(rowHtml).join('')}</div>` : '<p class="cb-none">لا أعمال تطابق الفلتر في هذا المسار.</p>') : ''}
+      ${open ? (l.rows.length ? (egTop
+        ? entityGroupsHtml(groupByEntity(l.rows, r => egA.councilOf(egRaw(r)), store.full, { kindType: null }), (rows) => `<div class="cb-rows">${rows.map(rowHtml).join('')}</div>`, { isOwner: isOwnerOf(store), orgTag: 'h4', showKinds: false, cls: 'cb-eg' })
+        : `<div class="cb-rows">${l.rows.map(rowHtml).join('')}</div>`) : '<p class="cb-none">لا أعمال تطابق الفلتر في هذا المسار.</p>') : ''}
     </section>`;
   };
   const axis = `<div class="cb-axis" aria-hidden="true">${s.zoom === 'year'

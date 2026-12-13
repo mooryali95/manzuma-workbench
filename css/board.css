@@ -161,3 +161,6 @@
   .sw-table td{border:0; padding:0}
 }
 .cn-org-h{grid-column:1 / -1; margin:var(--s-3) 0 0; font-size:14px; color:var(--ink-2)}
+/* S3: مجموعات الكيان ← النوع داخل شبكة المجالس */
+.cn-grid .eg-org, .cn-grid .eg-kind{ display:contents; }
+.cn-grid .eg-org-h, .cn-grid .eg-kind-h{ grid-column:1 / -1; }

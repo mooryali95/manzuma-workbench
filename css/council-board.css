@@ -191,3 +191,5 @@ body.cb-printing .cb-print-foot{ display:flex; justify-content:space-between; ma
   .cb-print-multi .cb-lane{ break-inside:avoid; }
   .cb-print-root:not(.cb-print-multi) .cb-wrap{ break-inside:avoid; }
 }
+/* S3: نسخة المجلس بلا رؤوس الكيان (تبقى 18 صفاً في صفحة واحدة) */
+@media print{ .cb-print-root .cb-eg .eg-org-h{ display:none; } .cb-print-root .cb-eg{ margin:0; } }

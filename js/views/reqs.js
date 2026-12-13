@@ -4,8 +4,12 @@
  *   #reqs?council=ID                   ← متطلبات مجلس واحد: الحالة، الموعد، المسؤول، الملاحظة، «أسند…»، «＋ متطلب»، الترتيب، «اطلب الاستكمال»
  *   «القوالب…» للمالك: مجمّعة بالكيان ثم النوع.
  */
+import { groupByEntity } from '../entity-group-model.js';   /* S3 */
+import { isOwnerOf, atTopLevel } from '../components/entity-groups.js';
+import { crumbsHtml } from '../components/crumbs.js';   /* S3 */
+import { crumbsFor, withSection } from '../crumbs-model.js';
 import { resolveKind, kindLabel } from '../kind-model.js';
-import { REQ_STATES, REQ_KEYS, LENSES, reqsOn, reqsOf, reqSummary, reqMatrix, seedRows, templateGroups } from '../reqs-model.js';
+import { REQ_STATES, REQ_KEYS, LENSES, reqsOn, reqsOf, reqSummary, reqMatrix, groupAggregate, seedRows, templateGroups } from '../reqs-model.js';
 import { canEditReqs, canEditTemplates, seedCouncil, setReqStatus, nextStatus, editReq, addReq, moveReq, removeReq, assignReq,
   syncReqs, requestReqsCompletion, addTemplate, updateTemplate, moveTemplate, removeTemplate } from '../reqs-actions.js';
 import { seatsOf } from '../seats-model.js';
@@ -54,6 +58,14 @@ function renderMatrix(root, store, router, params, all) {
   const unseeded = councils.filter(c => canEditReqs(store, c) && seedRows(store.full, c).length);
   const incomplete = councils.filter(c => canEditReqs(store, c) && reqsOf(store.full, c, today).some(r => r.status !== 'done' && r.status !== 'na'));
   const draw = () => renderReqs(root, store, router, hashRoute().params);
+  /* S3 (R2): عدسة الكيان في «منظومة قيمة»: الكيان بترتيبه ثم نوع المجلس، و«بلا كيان» آخراً؛ داخل كيان بلا رأس كيان */
+  const top = lens === 'org' && atTopLevel(store);
+  const groupsView = lens !== 'org' ? M.groups
+    : top ? groupByEntity(M.groups.flatMap(g => g.rows), r => r.council.id, store.full, { kindType: 'council' }).map(eg => {
+      const rows = eg.kindGroups.flatMap(k => k.items);
+      return { key: eg.key, name_ar: eg.name, eg, rows, kinds: eg.kindGroups, agg: groupAggregate(rows) };
+    })
+    : M.groups.map(g => ({ ...g, head: M.groups.length > 1 ? undefined : false }));
   root.innerHTML = `
     <section class="rq-hero">
       <div><h2 class="rq-h">متطلبات المجالس</h2>
@@ -77,17 +89,18 @@ function renderMatrix(root, store, router, params, all) {
     ${M.count ? `<div class="rq-scroll" tabindex="0" role="region" aria-label="مصفوفة المتطلبات">
       <table class="rq-table">
         <thead><tr><th scope="col" class="rq-cn">المجلس</th><th scope="col">الإنجاز</th>${M.columns.map(c => `<th scope="col" class="rq-col"><span>${esc(c.title)}</span></th>`).join('')}</tr></thead>
-        ${M.groups.map(g => `<tbody data-group="${attr(g.key)}">
-          <tr class="rq-grp"><th scope="colgroup" colspan="${M.columns.length + 2}">
-            <span class="rq-grp-n">${esc(g.name_ar)}</span>
+        ${groupsView.map(g => `<tbody data-group="${attr(g.key)}"${g.eg ? ` data-eg-org="${attr(g.eg.key)}"` : ''}>
+          ${g.head === false ? '' : `<tr class="rq-grp"><th scope="rowgroup" colspan="${M.columns.length + 2}">
+            <span class="rq-grp-n eg-org-h">${esc(g.name_ar)}${g.eg && !g.eg.org && isOwnerOf(store) ? ' <a class="eg-move" href="#admin?tab=structure" data-eg-move>انقل إلى كيان…</a>' : ''}</span>
             <span class="rq-agg tnum" data-agg>${g.agg.councils} ${g.agg.councils === 1 ? 'مجلس' : 'مجالس'} · متوسط ${g.agg.avg}%${g.agg.overdue ? ` · ⚠ ${g.agg.overdue} متأخر` : ''}${g.agg.mostMissing ? ` · الأكثر نقصاً: «${esc(g.agg.mostMissing.title)}» (${g.agg.mostMissing.count})` : ''}</span>
-          </th></tr>
-          ${g.rows.map(r => `<tr class="rq-row" data-council="${attr(r.council.id)}">
+          </th></tr>`}
+          ${(g.kinds || [{ kind: null, items: g.rows }]).map(k => `${k.kind ? `<tr class="rq-kind" data-eg-kind="${attr(k.kind.id)}"><th scope="rowgroup" colspan="${M.columns.length + 2}" class="eg-kind-h">${esc(k.kind.label)}</th></tr>` : ''}
+          ${k.items.map(r => `<tr class="rq-row" data-council="${attr(r.council.id)}">
             <th scope="row" class="rq-cn"><a href="#reqs?council=${encodeURIComponent(r.council.id)}">${esc(r.council.name_ar || '')}</a>
               <small>${esc(lens === 'kind' ? r.org_name : kindOf(r.council))}</small></th>
             <td class="tnum rq-pct">${r.sum.seeded ? `${r.sum.done}/${r.sum.total}` : '—'}${r.sum.overdue ? ` <span class="rq-od">⚠ ${r.sum.overdue}</span>` : ''}</td>
             ${M.columns.map(c => `<td>${cell(r.cells.get(c.key))}</td>`).join('')}
-          </tr>`).join('')}
+          </tr>`).join('')}`).join('')}
         </tbody>`).join('')}
       </table></div>` : '<p class="rq-empty">لا مجالس تطابق الفلاتر.</p>'}`;
 
@@ -124,7 +137,7 @@ function renderOne(root, store, router, council) {
   const can = canEditReqs(store, council);
   const toSeed = can ? seedRows(store.full, council) : [];
   root.innerHTML = `
-    <nav class="rq-crumbs" aria-label="المسار"><a href="#reqs">المتطلبات</a> <span aria-hidden="true">›</span> <span>${esc(council.name_ar || '')}</span></nav>
+    ${crumbsHtml(withSection(crumbsFor(store.full, { kind: 'council', id: council.id }), { label: 'المتطلبات', href: '#reqs' }), { extraClass: 'rq-crumbs' })}
     <section class="rq-hero rq-hero-one">
       <div><h2 class="rq-h">${esc(council.icon || '🏛')} ${esc(council.name_ar || '')}</h2>
         <p class="rq-sub tnum" data-req-line>${esc(sum.line)}</p>

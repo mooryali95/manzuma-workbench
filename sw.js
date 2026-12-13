@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.131.0';
+const VERSION = '6.132.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -76,10 +76,12 @@ const ASSETS = [
   '/js/components/clickup-link.js',
   '/js/components/command-palette.js',
   '/js/components/concept-actions.js',
+  '/js/components/crumbs.js',
   '/js/components/data-tools.js',
   '/js/components/decisions-ui.js',
   '/js/components/drag-drop.js',
   '/js/components/empty-guide.js',
+  '/js/components/entity-groups.js',
   '/js/components/filter-panel.js',
   '/js/components/finance-tab.js',
   '/js/components/fresh-start.js',
@@ -121,6 +123,7 @@ const ASSETS = [
   '/js/components/work-fields.js',
   '/js/concept-model.js',
   '/js/council-board-model.js',
+  '/js/crumbs-model.js',
   '/js/dash-model.js',
   '/js/data-health-model.js',
   '/js/data/adapter.js',
@@ -133,6 +136,7 @@ const ASSETS = [
   '/js/dates.js',
   '/js/decisions-model.js',
   '/js/empty-guide-model.js',
+  '/js/entity-group-model.js',
   '/js/error-ar.js',
   '/js/exec-model.js',
   '/js/filter-model.js',

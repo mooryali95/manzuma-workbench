@@ -4,6 +4,8 @@
  * Drag concepts between columns to assign portfolio.
  */
 
+import { groupByEntity, flattenGroups, entityLabeler } from '../entity-group-model.js';   /* S3 */
+import { atTopLevel } from '../components/entity-groups.js';
 import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { offerUndoEdit } from '../components/undo.js';
@@ -33,7 +35,11 @@ export function renderPortfolios(root, store, router, params = {}) {
   const rerender = () => renderPortfolios(root, store, router);
   closeMenusOnOutsideClick();
 
-  const portfolios = (s.portfolios || []).slice().sort((a,b) => (a.sort_order||0) - (b.sort_order||0));
+  const sorted = (s.portfolios || []).slice().sort((a,b) => (a.sort_order||0) - (b.sort_order||0));
+  /* S3 (R2/R3): في «منظومة قيمة» الأعمدة بترتيب الكيان ثم نوع المحفظة، والاسم «نمو · منظومة» عند الالتباس */
+  const egTop = atTopLevel(store);
+  const portfolios = egTop ? flattenGroups(groupByEntity(sorted, p => p.council_id, store.full)) : sorted;
+  const pfLabel = egTop ? entityLabeler(portfolios, p => p.name_ar, p => p.council_id, store.full) : (p) => p.name_ar;
   const allPfs = [...portfolios, { id:UNCAT, name_ar:'غير مصنف', description_ar:'مفاهيم لم تُصنَّف بعد', color:'#888780', bg_color:'#F1ECDF' }];
 
   /* ─── KPIs ─── */
@@ -96,7 +102,7 @@ export function renderPortfolios(root, store, router, params = {}) {
     const manage = canManage && pf.id !== UNCAT;
     col.innerHTML = `
       <div class="column-head"${pf.color && !['pf_foundation', 'pf_growth', 'pf_zero_one', UNCAT].includes(pf.id) ? ` style="color:${escapeAttr(pf.color)};border-bottom-color:${escapeAttr(pf.color)}"` : ''}>
-        <div class="pf-name">${escapeText(pf.name_ar)}${store.statusOf?.('portfolios', pf.id)?.effective === 'paused' ? ' <span class="badge-paused">موقوف</span>' : ''}</div>
+        <div class="pf-name">${escapeText(pf.id === UNCAT ? pf.name_ar : pfLabel(pf))}${store.statusOf?.('portfolios', pf.id)?.effective === 'paused' ? ' <span class="badge-paused">موقوف</span>' : ''}</div>
         <div class="pf-count">${arN(conceptsHere.length, 'concept')}</div>
         ${manage ? gearHtml([
           { a: 'pf-open', icon: '↗', label: 'فتح المحفظة' },
