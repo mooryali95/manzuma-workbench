@@ -194,3 +194,17 @@
 body.mt-open .lv-row, body.cb-printing .lv-row { display: none !important; }
 @media print { .lv-row { display: none !important; } }
 .lv-backdrop { position: fixed; inset: 0; z-index: 59; background: var(--line-vstrong); }
+
+/* S4 «ترتيب بياناتك»: لافتة المالك وبطاقات الإدارة */
+.ds-banner { display: flex; align-items: center; gap: 8px; margin: 6px 16px 0; padding: 6px 12px; border: 1px dashed var(--gold-mid); border-radius: var(--r-pill); background: var(--paper); font-size: var(--fs-sm); max-width: 100%; box-sizing: border-box; }
+.ds-banner[hidden] { display: none; }
+.ds-banner a { color: var(--ink-1); font-weight: 700; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.ds-x { border: 0; background: none; color: var(--ink-2); cursor: pointer; min-width: 28px; min-height: 28px; font: inherit; }
+.ds-x:focus-visible, .ds-banner a:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.ds-list { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; }
+.ds-list label, .ds-all { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 28px; }
+.ds-move { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }
+.ds-move label { display: grid; gap: 2px; font-size: var(--fs-sm); min-width: 0; }
+.ds-move select, .ds-move input { max-width: 100%; }
+.og-creator { color: var(--ink-2); font-size: var(--fs-sm); }
+@media print { .ds-banner { display: none !important; } }

@@ -6,6 +6,7 @@
  */
 
 import { orgSummary } from '../org-model.js';
+import { creatorLine } from '../data-setup-model.js';   /* S4 */
 import { FINANCE_PLACEHOLDER } from '../finance-model.js';
 import { LINK_STATUS } from '../ruya-model.js';   /* المرحلة 2 */
 
@@ -66,6 +67,7 @@ export function renderOrg(root, store, router, params = {}) {
       ${o.name_en ? `<span class="it-muted" dir="ltr">(${esc(o.name_en)})</span>` : ''}
       <span class="kind-chip">${esc(ORG_KIND_LABEL[o.kind] || o.kind || '')}</span>
       ${st ? `<span class="badge-${attr(stKey)}">${esc(st)}</span>` : ''}
+      ${creatorLine(store.full, o) ? `<span class="og-creator" data-creator>${esc(creatorLine(store.full, o))}</span>` : ''}
       <span class="og-fin" data-fin-status="${attr(S.finance.status)}" title="${attr(S.finance.label)}"><b aria-hidden="true">${esc(S.finance.badge)}</b> ${esc(S.finance.label)}</span>
     </header>
     <p class="bd-date">${esc(dualDate(riyadhToday()))} · ${esc(count(S.councils.length, 'council'))} · ${esc(count(S.portfolios.length, 'portfolio'))} · ${esc(count(n, 'work'))}</p>

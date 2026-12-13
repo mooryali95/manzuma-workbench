@@ -105,7 +105,7 @@ function listTab(ctx) {
     <p class="adm-sum muted">${esc(summary)}</p>
     ${tab === 'structure' && writable ? '<p class="adm-extra"><button type="button" class="btn sm ghost" data-structure>🧭 الهيكلة والعملاء…</button></p>' : ''}
     ${tab === 'workbench' ? workbenchSummary(store, params) : ''}
-    ${tab === 'structure' && writable && (!ctx.auth || ctx.auth.isOwner) ? '<div class="adm-orgs-host og-page"></div>' : ''}
+    ${tab === 'structure' && writable && (!ctx.auth || ctx.auth.isOwner) ? '<div class="adm-setup-host og-page" data-ds-host></div><div class="adm-orgs-host og-page"></div>' : ''}
     <div class="adm-list-host"></div>`;
 
   const host = body.querySelector('.adm-list-host');
@@ -113,8 +113,15 @@ function listTab(ctx) {
   draw();
   /* v6.71: الكيانات والأنواع ومعالج الهيكل (للمالك) */
   const oh = body.querySelector('.adm-orgs-host');
-  if (oh) import('../components/org-admin.js').then(m => m.renderOrgAdmin(oh, store, { onChange: draw }));
-
+  /* S4: تحديث مشترك: القائمة والكيانات و«ترتيب بياناتك» معاً بعد أي تغيير في أيٍّ منها */
+  const sh = body.querySelector('.adm-setup-host');
+  const refreshAll = () => {
+    draw();
+    if (oh) import('../components/org-admin.js').then(m => m.renderOrgAdmin(oh, store, { onChange: refreshAll }));
+    if (sh) import('../components/data-setup.js').then(m => m.renderDataSetup(sh, store, { onChange: refreshAll }));
+  };
+  if (oh) import('../components/org-admin.js').then(m => m.renderOrgAdmin(oh, store, { onChange: refreshAll }));
+  if (sh) import('../components/data-setup.js').then(m => m.renderDataSetup(sh, store, { onChange: refreshAll }));
   let t = null;
   body.querySelector('.adm-q').addEventListener('input', (e) => {
     clearTimeout(t);
