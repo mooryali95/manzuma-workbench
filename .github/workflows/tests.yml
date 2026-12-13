@@ -114,6 +114,8 @@ jobs:
         run: node tests/e2e/lenses.e2e.mjs
       - name: الموارد (e2e)
         run: node tests/e2e/resources.e2e.mjs
+      - name: الاتساق (e2e، G)
+        run: node tests/e2e/consistency.e2e.mjs
       - name: "فحص الانتقال والتصدير (م6: الترحيل ودون اتصال)"
         run: node tests/e2e/migration.e2e.mjs
       - name: "فحص إغلاق المسار (م7: الحكم المختوم وخارج التسامح)"

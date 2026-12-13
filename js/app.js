@@ -84,6 +84,8 @@ import { mark as perfMark, summary as perfSummary, progressText } from './perf.j
 import { renderLazy, nextToken } from './lazy-view.js';   /* v6.74 */
 import { mountPlanBell } from './components/plan-bell.js';
 import { resetAiProbe } from './workshop-ai-actions.js';
+import { installAutoRefresh } from './auto-refresh.js';   /* G */
+import { setUndoRefresh } from './components/undo.js';   /* G */
 
 let store = null;
 let router = null;
@@ -93,6 +95,23 @@ let outbox = null;   /* «الكتابة دون اتصال»: طابور الت�
 /* v6.56: مسار البداية: landingRoute(auth) من today-model، و APP.default_view احتياطاً */
 function startRoute() {
   try { return todayModel.landingRoute?.(auth) || APP.default_view; } catch { return APP.default_view; }
+}
+
+/* G: اشتراك عام واحد: إعادة رسم المسار الحالي (مجمّعة بإطار)، وتحديث شارة «المحذوفات»، وربط «تراجع» بإعادة الرسم */
+let consistencyWired = null;
+function syncTrashBadge() {
+  const el = document.getElementById('trash-badge');
+  if (!el) return;
+  const n = store?.trashEnabled ? (store.trash?.().length || 0) : 0;
+  el.textContent = String(n);
+  el.hidden = !n;
+}
+function wireConsistency() {
+  consistencyWired?.stop();
+  setUndoRefresh(() => router?.softRefresh());
+  consistencyWired = installAutoRefresh({ store, refresh: () => router?.softRefresh(), root: document.getElementById('app-root') });
+  store.subscribe(() => syncTrashBadge());
+  syncTrashBadge();
 }
 
 /* ─── Router (hash-based) ───────────────────────────────────────── */
@@ -118,6 +137,18 @@ class Router {
      (hashchange wouldn't fire, so render must be explicit). */
   refresh() {
     this.render();
+  }
+  /* G: إعادة رسم تلقائية بعد تغيّر البيانات (auto-refresh.js) — المسار من الرابط الحالي (قد كُتب بـreplaceState)، بلا حركة دخول */
+  softRefresh() {
+    const raw = location.hash.slice(1);
+    if (raw) {
+      const [view, qs] = raw.split('?');
+      const params = {};
+      if (qs) qs.split('&').forEach(pair => { const [k, v] = pair.split('='); params[decodeURIComponent(k)] = v !== undefined ? decodeURIComponent(v) : ''; });
+      this.currentRoute = { view, params };
+    }
+    this._soft = true;
+    try { this.render(); } finally { this._soft = false; }
   }
   handle() {
     /* v6.59: «#tree» المجرّد (روابط قديمة) يصير «كل المحافظ» بنطاقه لمن يرى المحافظ،
@@ -218,9 +249,11 @@ class Router {
     syncRoleAttr();
 
     /* v5.2: انتقال صفحات ناعم (يحترم تقليل الحركة) */
-    this.appRoot.classList.remove('view-enter');
-    void this.appRoot.offsetWidth;
-    this.appRoot.classList.add('view-enter');
+    if (!this._soft) {
+      this.appRoot.classList.remove('view-enter');
+      void this.appRoot.offsetWidth;
+      this.appRoot.classList.add('view-enter');
+    }
 
     /* v4.8: حارس الصفحات المسموحة */
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios', risks:'portfolios', snapshots:'portfolios', snapshot:'portfolios', compare:'portfolios',
@@ -242,9 +275,11 @@ class Router {
     }
 
     /* Save scroll position per view */
-    this.appRoot.classList.remove('fade-up');
-    void this.appRoot.offsetWidth;  /* re-trigger animation */
-    this.appRoot.classList.add('fade-up');
+    if (!this._soft) {
+      this.appRoot.classList.remove('fade-up');
+      void this.appRoot.offsetWidth;  /* re-trigger animation */
+      this.appRoot.classList.add('fade-up');
+    }
 
     syncTasksBadge();
     { const na = navAccess(); setHubAccess(na ? (k) => na.canSee(k) : null, na); }   /* v6.40 */
@@ -433,7 +468,7 @@ function renderShellHeader(rootHeader) {
   const toolsHtml = toolGroups.map((g, gi) => `${gi ? '<span class="tools-sep" role="separator"></span>' : ''}
           <div class="tools-head" role="presentation">${escape(g.head)}</div>
           ${g.items.map(i => {
-            const inner = `<span aria-hidden="true">${i.icon}</span> ${escape(i.label)}${i.badgeId ? ` <span class="pending-badge" id="${i.badgeId}" hidden></span>` : ''}${i.badge ? ` <span class="pending-badge tnum">${i.badge}</span>` : ''}`;
+            const inner = `<span aria-hidden="true">${i.icon}</span> ${escape(i.label)}${i.badgeId ? ` <span class="pending-badge${i.badge != null ? ' tnum' : ''}" id="${i.badgeId}"${i.badge ? '' : ' hidden'}>${i.badge || ''}</span>` : i.badge ? ` <span class="pending-badge tnum">${i.badge}</span>` : ''}`;
             if (i.href) return `<a class="tools-item" role="menuitem" id="${i.id}" href="${escape(i.href)}">${inner}</a>`;
             return `<button class="tools-item" role="menuitem" id="${i.id}"${i.manage ? ' data-manage="admin" title="ابحث عن مجلس أو محفظة أو خط أو عمل وأدِره من ورقة إجراءاته"' : ''}>${inner}</button>`;
           }).join('')}`).join('');
@@ -1029,6 +1064,7 @@ async function offlineBoot(appRoot, snap, reason = '') {
   store.planData = new Map(snap.planData || []);
   router.init(appRoot);
   store.subscribe(() => router.syncGuide());   /* N5 */
+  wireConsistency();   /* G: إعادة رسم عامة، وشارة المحذوفات، وتراجع بعد التنقل */
   initCommandPalette(store, router);
   mountOutboxUI({ store, adapter: oa, onSynced: () => router?.refresh() });
   watchNetwork(oa, { conn: false });
@@ -1264,6 +1300,7 @@ async function boot() {
   /* Initial route */
   router.init(appRoot);
   store.subscribe(() => router.syncGuide());   /* N5 */
+  wireConsistency();   /* G: إعادة رسم عامة، وشارة المحذوفات، وتراجع بعد التنقل */
   perfMark('first-render');
   { const p = perfSummary({ rows: store.full?.features?.loadedRows ?? null });
     if (p.first_render_ms > 4000) console.warn('slow boot (ms):', p); }

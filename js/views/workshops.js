@@ -12,6 +12,7 @@ import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { uid } from '../models.js';
+import { affLabel } from '../resources-model.js';   /* G */
 import { targetOptions, readerHtml } from '../components/library-panel.js';
 import { WS_COLS, COL_KEYS, colOf, CARD_STATES, newCard, cardsIn, moveCard, patchCard, addCard, removeCard, wsCounts,
   fromMiMeeting, suggestFromText, matchWork, summaryText, filterWorkshops, TEXT_EXT, cleanTranscript } from '../workshop-model.js';
@@ -247,7 +248,11 @@ function resultLabel(c, full) {
   if (r.table === 'entities') return `${r.linked ? '🔗 الجهة الموجودة' : '＋ جهة جديدة'}: ${S((full.entities || []).find(e => S(e.id) === r.id)?.name_ar) || c.title}`;
   if (r.table === 'decisions') return `⚖️ في سجل القرارات${r.itemId ? ' على «' + S(['projects', 'initiatives', 'products'].flatMap(t => full[t] || []).find(x => S(x.id) === r.itemId)?.name) + '»' : ''}`;
   if (r.table === 'tasks') return '✅ في المهام';
-  if (r.table === 'individuals') return `${r.linked ? '🔗 الفرد الموجود' : '👤 فرد خارجي جديد'}: ${S((full.individuals || []).find(p => S(p.id) === r.id)?.name_ar) || c.title}`;
+  if (r.table === 'individuals') {
+    /* G: الانتماء من السجل الحي (قد صار داخلياً بعد الاعتماد)، لا نص ثابت */
+    const p = (full.individuals || []).find(x => S(x.id) === r.id);
+    return `${r.linked ? '🔗 الفرد الموجود' : '👤 فرد جديد'}${p ? ` (${affLabel(p.affiliation)})` : ''}: ${S(p?.name_ar) || c.title}`;
+  }
   const w = ['projects', 'initiatives', 'products'].flatMap(t => full[t] || []).find(x => S(x.id) === r.id);
   return `${r.linked ? '🔗 مرتبط بـ' : r.table === 'projects' ? '🏗 مشروع جديد:' : '🚀 مبادرة جديدة:'} «${S(w?.name) || c.title}»`;
 }

@@ -175,7 +175,7 @@ export function toolsMenu(auth, { trash = 0 } = {}) {
   const groups = [];
   const admin = [{ id: 'tm-admin', label: 'مركز الإدارة', icon: '⚙', href: '#admin?tab=structure' }];
   if (r.write) {
-    admin.push({ id: 'tm-trash', label: 'المحذوفات', icon: '↺', href: '#admin?tab=archive&sub=trash', badge: trash || 0 });
+    admin.push({ id: 'tm-trash', label: 'المحذوفات', icon: '↺', href: '#admin?tab=archive&sub=trash', badge: trash || 0, badgeId: 'trash-badge' });
     admin.push({ id: 'tm-manage', label: 'بحث الإدارة…', icon: '🔎', manage: true });
   }
   groups.push({ head: 'إدارة', items: admin });

@@ -7,7 +7,7 @@ import { SEAT_STATES, AFFILIATION, seatsOf, completionTask, personSeatIn, MAX_SE
 import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
 import { uid } from './models.js';
-import { logAffiliation } from './resources-actions.js';
+import { logAffiliationSafe, restoreAffIfUnchanged } from './resources-actions.js';
 
 const nowIso = () => new Date().toISOString();
 export const canEditSeats = (store, council) => !!(council && store.canWrite && !store.isProposer && !council._virtual
@@ -29,16 +29,35 @@ async function writeSeat(store, council, no, patch, summary) {
   return () => store.actUpdate('council_seats', row.id, { status: 'vacant', individual_id: null, title: null, note: null, deleted_at: nowIso() });
 }
 
-/* انتماء الفرد: التثبيت ← داخلي (يعيد دالة إرجاعه) */
+/* انتماء الفرد: التثبيت ← داخلي (يعيد دالة إرجاعه). فشل سطر السجل لا يُلغي التغيير (خطأ دائم ظاهر بدله) */
 async function makeInternal(store, person) {
   if (!person || person.affiliation === 'internal') return null;
   const before = { affiliation: person.affiliation ?? null, affiliation_at: person.affiliation_at ?? null };
-  await store.actUpdate('individuals', person.id, { affiliation: 'internal', affiliation_at: nowIso() }, `«${person.name_ar}» أصبح داخلياً بتثبيته في مقعد`);
-  /* U2: سطر في سجل الانتماء (بالترحيل v6_101)؛ التراجع يحذفه */
-  let undoLog = null;
-  try { undoLog = await logAffiliation(store, 'ind', person.id, before.affiliation, 'internal', 'تثبيت في مقعد مجلس'); }
-  catch (e) { await store.actUpdate('individuals', person.id, before).catch(() => {}); throw e; }
-  return async () => { await undoLog?.(); await store.actUpdate('individuals', person.id, before); };
+  const at = nowIso();
+  await store.actUpdate('individuals', person.id, { affiliation: 'internal', affiliation_at: at }, `«${person.name_ar}» أصبح داخلياً بتثبيته في مقعد`);
+  const undoLog = await logAffiliationSafe(store, 'ind', person.id, before.affiliation, 'internal', 'تثبيت في مقعد مجلس', person.name_ar);
+  /* G: التراجع لا يكتب فوق تغيير يدوي لاحق */
+  return async () => { await undoLog?.(); await restoreAffIfUnchanged(store, 'ind', person.id, 'internal', at, before); };
+}
+
+/* G: إلغاء التثبيت أو التفريغ ← «إرجاعه خارجياً؟» (بموافقة المستخدم)؛ يعيد دالة الإرجاع */
+async function makeExternal(store, person) {
+  const live = personOf(store, person?.id);
+  if (!live || live.affiliation !== 'internal') return null;
+  const before = { affiliation: live.affiliation, affiliation_at: live.affiliation_at ?? null };
+  const at = nowIso();
+  await store.actUpdate('individuals', live.id, { affiliation: 'external', affiliation_at: at }, `«${live.name_ar}» أصبح خارجياً بعد خروجه من المقعد`);
+  const undoLog = await logAffiliationSafe(store, 'ind', live.id, 'internal', 'external', 'خروج من مقعد مجلس', live.name_ar);
+  return async () => { await undoLog?.(); await restoreAffIfUnchanged(store, 'ind', live.id, 'external', at, before); };
+}
+
+/* هل يُسأل «إرجاعه خارجياً؟»: كان مثبتاً، والفرد داخلي، ولا مقعد مثبت آخر له */
+export function shouldOfferExternal(store, seat) {
+  if (!seat?.person || seat.status !== 'confirmed') return false;
+  const live = personOf(store, seat.person.id);
+  if (!live || live.affiliation !== 'internal') return false;
+  return !(store.full?.council_seats || []).some(s => !s.deleted_at && s.status === 'confirmed'
+    && String(s.individual_id) === String(live.id) && s.id !== seat.row?.id);
 }
 
 /* إن فشل جعل الفرد داخلياً بعد حفظ المقعد، يُرجَع المقعد فلا يبقى «مثبت» بفرد «خارجي» */
@@ -67,28 +86,30 @@ export async function assignSeat(store, council, no, individualId, { status = 'p
   } catch (e) { toastError('تعذّر حفظ المقعد: ' + (e?.message || e)); return false; }
 }
 
-export async function setSeatStatus(store, council, seat, status, { after } = {}) {
+export async function setSeatStatus(store, council, seat, status, { after, toExternal = false } = {}) {
   if (!seat?.person) { toastError('المقعد شاغر: اختر فرداً أولاً'); return false; }
   try {
     store.assertOnline?.('مقعد المجلس');
     const undoSeat = await writeSeat(store, council, seat.no, { status }, `المقعد ${seat.no} في «${council.name_ar}»: ${SEAT_STATES[status].ar}`);
-    const undoAff = status === 'confirmed' ? await internalOrRollback(store, seat.person, undoSeat) : null;
+    const undoAff = status === 'confirmed' ? await internalOrRollback(store, seat.person, undoSeat)
+      : (toExternal && seat.status === 'confirmed') ? await makeExternal(store, seat.person) : null;
     await store.logAudit?.({ action: 'seat_status', entity_type: 'council', entity_id: String(council.id),
-      summary_ar: `المقعد ${seat.no} في «${council.name_ar}»: «${seat.person.name_ar}» ${SEAT_STATES[status].ar}${undoAff ? ' وأصبح داخلياً' : ''}` });
-    offerUndo(`«${seat.person.name_ar}»: ${SEAT_STATES[status].ar}${undoAff ? ' · أصبح داخلياً' : ''}`, async () => { await undoAff?.(); await undoSeat(); }, after);
+      summary_ar: `المقعد ${seat.no} في «${council.name_ar}»: «${seat.person.name_ar}» ${SEAT_STATES[status].ar}${undoAff ? (status === 'confirmed' ? ' وأصبح داخلياً' : ' وعاد خارجياً') : ''}` });
+    offerUndo(`«${seat.person.name_ar}»: ${SEAT_STATES[status].ar}${undoAff ? (status === 'confirmed' ? ' · أصبح داخلياً' : ' · عاد خارجياً') : ''}`, async () => { await undoAff?.(); await undoSeat(); }, after);
     after?.();
     return true;
   } catch (e) { toastError('تعذّر تغيير الحالة: ' + (e?.message || e)); return false; }
 }
 
-export async function vacateSeat(store, council, seat, { after } = {}) {
+export async function vacateSeat(store, council, seat, { after, toExternal = false } = {}) {
   if (!seat?.row) return false;
   try {
     store.assertOnline?.('مقعد المجلس');
     const name = seat.person?.name_ar || '';
     const undoSeat = await writeSeat(store, council, seat.no, { status: 'vacant', individual_id: null }, `تفريغ المقعد ${seat.no} في «${council.name_ar}»`);
-    await store.logAudit?.({ action: 'seat_vacate', entity_type: 'council', entity_id: String(council.id), summary_ar: `تفريغ المقعد ${seat.no} في «${council.name_ar}» (${name})` });
-    offerUndo(`فُرّغ المقعد ${seat.no}`, undoSeat, after);
+    const undoAff = toExternal && seat.status === 'confirmed' ? await makeExternal(store, seat.person) : null;
+    await store.logAudit?.({ action: 'seat_vacate', entity_type: 'council', entity_id: String(council.id), summary_ar: `تفريغ المقعد ${seat.no} في «${council.name_ar}» (${name})${undoAff ? ' وعاد خارجياً' : ''}` });
+    offerUndo(`فُرّغ المقعد ${seat.no}${undoAff ? ' · عاد خارجياً' : ''}`, async () => { await undoAff?.(); await undoSeat(); }, after);
     after?.();
     return true;
   } catch (e) { toastError('تعذّر التفريغ: ' + (e?.message || e)); return false; }
@@ -123,6 +144,7 @@ export async function createPerson(store, { name_ar, affiliation = 'external', n
   if (!name) return null;
   const row = await store.actCreate('individuals', { id: uid('ind'), name_ar: name, notes: notes || null,
     affiliation: AFFILIATION[affiliation] ? affiliation : 'external', affiliation_at: nowIso() }, `إضافة فرد: «${name}»`);
+  if (row && row.affiliation === 'internal') await logAffiliationSafe(store, 'ind', row.id, null, 'internal', 'إنشاء', name);   /* G */
   await store.logAudit?.({ action: 'individual_create', entity_type: 'individual', summary_ar: `إضافة فرد: «${name}»` });
   return row;
 }

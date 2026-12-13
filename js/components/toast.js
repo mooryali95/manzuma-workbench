@@ -80,8 +80,32 @@ export const toastFail = (context, err) =>
   toast(`تعذّر ${context}${err?.message ? ': ' + friendlyError(err.message) : ''}`, 'danger', 4500);
 
 /* v6.48: إشعار بزر «تراجع» (أفضل من سؤال إضافي للفعل القابل للعكس). يبقى 8 ثوانٍ، ويتوقف عدّه عند المرور عليه */
+/* G: خطأ دائم: لا يختفي بمؤقت، يُغلق بزر «إغلاق» (role=alert). لتنبيه لا يجوز أن يفوت (تغيير حُفظ بلا سطر سجله) */
+export function toastSticky(message, { key } = {}) {
+  const c = ensureContainer();
+  if (key) c.querySelectorAll(`.toast[data-key="${CSS.escape(key)}"]`).forEach(x => x.remove());
+  const t = document.createElement('div');
+  t.className = 'toast danger toast-undo toast-sticky';
+  t.setAttribute('role', 'alert');
+  t.dataset.sticky = '1';
+  if (key) t.dataset.key = key;
+  t.innerHTML = '<span class="tu-msg"></span><button type="button" class="tu-btn" aria-label="إغلاق التنبيه">✕ إغلاق</button>';
+  t.querySelector('.tu-msg').textContent = message;
+  t.querySelector('.tu-btn').addEventListener('click', () => t.remove());
+  c.appendChild(t);
+  return t;
+}
+
+/* G: إن تغيّر الرابط بين عرض التنبيه والضغط، تُعاد رسم الصفحة الحالية بعد التراجع (فوق أي رسم قديم من after) */
+let undoRepaint = null;
+/* عدّاد التنقل الفعلي (hashchange): تغيير معاملات الصفحة نفسها بـreplaceState (الفلاتر) لا يُعدّ تنقلاً */
+let navCount = 0;
+try { globalThis.addEventListener?.('hashchange', () => { navCount++; }); } catch {}
+export const navSeq = () => navCount;
+export function setUndoRepaint(fn) { undoRepaint = typeof fn === 'function' ? fn : null; }
 export function toastUndo(message, onUndo, { ms = 8000, label = 'تراجع' } = {}) {
   const c = ensureContainer();
+  const shownAt = navCount;
   const t = document.createElement('div');
   t.className = 'toast success toast-undo';
   t.innerHTML = '<span class="tu-msg"></span><button type="button" class="tu-btn"></button>';
@@ -97,7 +121,10 @@ export function toastUndo(message, onUndo, { ms = 8000, label = 'تراجع' } =
   btn.addEventListener('click', async () => {
     if (done) return;
     btn.disabled = true; btn.textContent = 'جارٍ التراجع…';
-    try { await onUndo(); out(); toast('تم التراجع', 'info', 2000); }
+    try {
+      await onUndo(); out(); toast('تم التراجع', 'info', 2000);
+      if (navCount !== shownAt) undoRepaint?.();
+    }
     catch (e) { btn.disabled = false; btn.textContent = '↶ ' + label; toast('تعذّر التراجع: ' + friendlyError(e?.message || e), 'danger', 4000); }
   });
   arm();

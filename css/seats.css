@@ -65,6 +65,7 @@
 .st-aff{ font-size:.72rem; font-weight:700; border-radius:var(--r-pill); padding:1px 9px; }
 .st-aff[data-aff="internal"]{ background:var(--gold-bg); color:var(--gold-ink); border:1px solid var(--gold-mid); }
 .st-aff[data-aff="external"]{ background:var(--paper); color:var(--c2-ink); border:1px solid var(--c2-line); }
+.st-aff[data-aff="unset"]{ background:var(--paper); color:var(--ink-3); border:1px dashed var(--ink-4); }
 .st-over{ margin:0; font-size:.8rem; color:var(--warn-ink); }
 .st-seat-a{ display:flex; flex-wrap:wrap; gap:var(--s-1); }
 
@@ -83,3 +84,4 @@
   .st-arc-wrap{ align-self:center; }
   .st-seats, .st-grid{ grid-template-columns:minmax(0, 1fr); }
 }
+.st-aff-warn{ font-size:.72rem; font-weight:700; color:var(--warn-ink); }

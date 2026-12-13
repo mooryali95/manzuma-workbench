@@ -5,8 +5,8 @@
  *                        وأفعال: اشغل · ادعُ · ثبّت · أعِد مقترحاً · فرّغ · الصفة، و«اطلب إكمال المجلس» وعدد المقاعد.
  * كل فعل بـ«تراجع»؛ التثبيت يجعل الفرد داخلياً بتاريخه.
  */
-import { SEAT_STATES, STATE_KEYS, AFFILIATION, seatsOf, seatSummary, councilsSeatBoard, nextStates, seatsOn, seatCount, MAX_SEATS } from '../seats-model.js';
-import { canEditSeats, assignSeat, setSeatStatus, vacateSeat, setSeatTitle, setSeatCount, createPerson, requestCompletion } from '../seats-actions.js';
+import { SEAT_STATES, STATE_KEYS, affKey, affLabel, seatsOf, seatSummary, councilsSeatBoard, nextStates, seatsOn, seatCount, MAX_SEATS } from '../seats-model.js';
+import { canEditSeats, assignSeat, setSeatStatus, vacateSeat, shouldOfferExternal, setSeatTitle, setSeatCount, createPerson, requestCompletion } from '../seats-actions.js';
 import { seatArcSvg } from '../components/seat-arc.js';
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
@@ -16,7 +16,7 @@ import { reqsOn, reqsOf, reqSummary, progressLine } from '../reqs-model.js';   /
 import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';
 
 const STATE_VERB = { proposed: 'أعِده مقترحاً', invited: 'ادعُ', confirmed: 'ثبّت' };
-const affBadge = (a) => a ? `<span class="st-aff" data-aff="${a}">${AFFILIATION[a].ar}</span>` : '';
+const affBadge = (a) => `<span class="st-aff" data-aff="${affKey(a)}">${affLabel(a)}</span>`;
 const verdictChip = (S) => `<span class="st-verdict" data-v="${S.verdict.key}">${S.verdict.key === 'complete' ? '🟢' : S.verdict.key === 'needs' ? '🔴' : '🟡'} ${esc(S.verdict.ar)}</span>`;
 
 export function renderSeats(root, store, router, params = {}) {
@@ -84,10 +84,23 @@ function renderOne(root, store, router, council) {
   root.querySelectorAll('[data-fill]').forEach(b => b.addEventListener('click', () => pickPerson(store, council, Number(b.dataset.fill), draw)));
   root.querySelectorAll('[data-to]').forEach(b => b.addEventListener('click', () => {
     const s = seats.find(x => x.no === Number(b.dataset.seat));
+    /* G: إلغاء التثبيت ← «إرجاعه خارجياً؟» */
+    if (b.dataset.to !== 'confirmed' && shouldOfferExternal(store, s)) {
+      return askExternal(s, `المقعد ${s.no}: «${s.person.name_ar}» ${SEAT_STATES[b.dataset.to].ar}`, 'غيّر',
+        (toExternal) => setSeatStatus(store, council, s, b.dataset.to, { after: draw, toExternal }));
+    }
     setSeatStatus(store, council, s, b.dataset.to, { after: draw });
   }));
+  /* G: سؤال واحد بخيارين (لا «إلغاء» غامض): يعود خارجياً أو يبقى داخلياً */
+  const askExternal = (s, title, label, run) => openForm({ title,
+    intro: `«${esc(s.person.name_ar)}» صار داخلياً بتثبيته. <b>إرجاعه خارجياً؟</b> يُسجَّل التحول في سجل الانتماء.`,
+    fields: [{ name: 'aff', label: 'انتماؤه بعد ذلك', type: 'select', value: 'external',
+      options: [{ value: 'external', label: 'نعم، أرجِعه خارجياً' }, { value: 'keep', label: 'لا، يبقى داخلياً' }] }],
+    confirmLabel: label,
+    confirm: async (d) => ((await run(d.aff === 'external')) ? undefined : false) });
   root.querySelectorAll('[data-vacate]').forEach(b => b.addEventListener('click', () => {
     const s = seats.find(x => x.no === Number(b.dataset.vacate));
+    if (shouldOfferExternal(store, s)) return askExternal(s, `تفريغ المقعد ${s.no}`, 'فرّغ', (toExternal) => vacateSeat(store, council, s, { after: draw, toExternal }));
     confirmDlg({ title: `تفريغ المقعد ${s.no}`, message: `يُفرَّغ المقعد من «${s.person?.name_ar || ''}» ويبقى الفرد في الموارد.`, confirmLabel: 'فرّغ', danger: true,
       onConfirm: () => vacateSeat(store, council, s, { after: draw }) });
   }));
@@ -111,7 +124,7 @@ function seatCard(s, can) {
   return `<article class="st-seat" role="listitem" data-seat="${s.no}" data-state="${s.status}">
     <header class="st-seat-h"><span class="st-no tnum">${s.no}</span><span class="st-title">${esc(s.title || 'عضو')}</span>
       <span class="st-pill" data-state="${s.status}">${SEAT_STATES[s.status].icon} ${esc(s.state_ar)}</span></header>
-    <div class="st-person">${s.person ? `<b>${esc(s.person.name_ar || '')}</b> ${affBadge(s.affiliation)}` : '<span class="st-empty">مقعد شاغر</span>'}</div>
+    <div class="st-person">${s.person ? `<b>${esc(s.person.name_ar || '')}</b> ${affBadge(s.affiliation)}${s.status === 'confirmed' && s.affiliation !== 'internal' ? ' <span class="st-aff-warn" data-aff-warn title="مثبت وانتماؤه ليس داخلياً">⚠ مثبت بلا انتماء داخلي</span>' : ''}` : '<span class="st-empty">مقعد شاغر</span>'}</div>
     ${s.over ? '<p class="st-over">فوق عدد المقاعد: فرّغه أو زِد العدد.</p>' : ''}
     ${can ? `<div class="st-seat-a">
       ${s.person ? '' : `<button type="button" class="btn sm primary" data-fill="${s.no}">＋ اشغل</button>`}
@@ -136,7 +149,7 @@ function pickPerson(store, council, no, after) {
     fields: [
       { name: 'person', label: 'الفرد', type: 'select', value: people.length ? '' : '__new',
         options: [{ value: '', label: '— اختر من الموارد —' }, { value: '__new', label: '＋ فرد جديد…' },
-          ...people.map(p => ({ value: String(p.id), label: `${p.name_ar}${p.affiliation ? ' · ' + AFFILIATION[p.affiliation].ar : ''}` }))] },
+          ...people.map(p => ({ value: String(p.id), label: `${p.name_ar} · ${affLabel(p.affiliation)}` }))] },
       { name: 'new_name', label: 'اسم الفرد الجديد', placeholder: 'يُملأ عند اختيار «فرد جديد»' },
       { name: 'new_aff', label: 'انتماؤه', type: 'select', value: 'external', options: [{ value: 'external', label: 'خارجي' }, { value: 'internal', label: 'داخلي' }] },
       { name: 'status', label: 'الحالة', type: 'select', value: 'proposed',

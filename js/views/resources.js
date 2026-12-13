@@ -5,9 +5,9 @@
  *                                             أدوار الجهة وممثلوها، والفرد يمثل جهة)
  * كل فعل بـ«تراجع». النطاق: غير «الكل» ⇒ من يعمل في مجالسه فقط.
  */
-import { AFFILIATION, ENTITY_ROLES, ROLE_KEYS, KIND, kindKey, resourcesOn, listOf, whereOf, whereLine, filterResources,
+import { AFFILIATION, AFF_FILTER, affKey, affLabel, affNext, ENTITY_ROLES, ROLE_KEYS, KIND, kindKey, resourcesOn, listOf, whereOf, whereLine, filterResources,
   affHistory, representatives, sectorsOf, inScope, dupsOf, mergePlan } from '../resources-model.js';
-import { canEditResources, createResource, updateResource, setAffiliation, toggleRole, mergeResource } from '../resources-actions.js';
+import { canEditResources, createResource, updateResource, setAffiliation, confirmedSeatsOf, toggleRole, mergeResource } from '../resources-actions.js';
 import { SEAT_STATES } from '../seats-model.js';
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
@@ -17,7 +17,7 @@ import { SECTORS } from '../models.js';
 import { currentScope, scopeCouncilIds, hashRoute } from '../scope.js';
 
 const FILTER_KEYS = ['ra', 'rr', 'rs', 'rq'];
-const affBadge = (a) => { const k = AFFILIATION[a] ? a : 'external'; return `<span class="rs-aff" data-aff="${k}">${AFFILIATION[k].ar}</span>`; };
+const affBadge = (a) => `<span class="rs-aff" data-aff="${affKey(a)}">${affLabel(a)}</span>`;
 
 /* يكتب معاملات الموارد في الرابط بلا hashchange، ويحفظ معاملات النطاق الأخرى */
 function replaceRoute(router, patch) {
@@ -78,7 +78,7 @@ function renderList(root, store, router, k, params) {
     </div>
     <div class="rs-filters" role="search">
       <label class="rs-f"><span>الانتماء</span><select data-f="ra">
-        <option value="">الكل</option>${Object.entries(AFFILIATION).map(([v, a]) => `<option value="${v}"${f.aff === v ? ' selected' : ''}>${a.ar}</option>`).join('')}</select></label>
+        <option value="">الكل</option>${AFF_FILTER.map(o => `<option value="${o.value}"${f.aff === o.value ? ' selected' : ''}>${o.label}</option>`).join('')}</select></label>
       ${k === 'ent' ? `<label class="rs-f"><span>الدور</span><select data-f="rr">
         <option value="">كل الأدوار</option>${ROLE_KEYS.map(v => `<option value="${v}"${f.role === v ? ' selected' : ''}>${ENTITY_ROLES[v].ar}</option>`).join('')}</select></label>` : ''}
       <label class="rs-f"><span>القطاع</span><select data-f="rs">
@@ -108,7 +108,7 @@ function renderList(root, store, router, k, params) {
 function card(full, k, r) {
   const w = whereOf(full, k, r.id);
   const ent = k === 'ind' && r.entity_id ? (full.entities || []).find(e => String(e.id) === String(r.entity_id) && !e.deleted_at) : null;
-  return `<a class="rs-card" href="${attr(hrefOf({ rt: k, rid: r.id }))}" data-rid="${attr(r.id)}" data-aff="${attr(r.affiliation || 'external')}">
+  return `<a class="rs-card" href="${attr(hrefOf({ rt: k, rid: r.id }))}" data-rid="${attr(r.id)}" data-aff="${attr(affKey(r.affiliation))}">
     <span class="rs-card-h"><b class="rs-name">${esc(r.name_ar || '')}</b>${affBadge(r.affiliation)}</span>
     <span class="rs-chips">
       ${r.sector ? `<span class="rs-chip">${esc(r.sector)}</span>` : ''}
@@ -167,7 +167,7 @@ function renderOne(root, store, router, k, rec0) {
       <div class="rs-hero-t">
         <h2 class="rs-h">${KIND[k].icon} ${esc(rec.name_ar || '')} <span data-badge>${affBadge(rec.affiliation)}</span></h2>
         <p class="rs-sub">${rec.sector ? `<span class="rs-chip">${esc(rec.sector)}</span>` : ''}${ent ? `<a class="rs-chip" href="${attr(hrefOf({ rt: 'ent', rid: ent.id }))}">يمثل ${esc(ent.name_ar || '')}</a>` : ''}
-          ${rec.affiliation_at ? `<span>${AFFILIATION[rec.affiliation || 'external'].ar} منذ ${esc(dualDate(rec.affiliation_at))}</span>` : ''}</p>
+          ${rec.affiliation_at && AFFILIATION[rec.affiliation] ? `<span>${affLabel(rec.affiliation)} منذ ${esc(dualDate(rec.affiliation_at))}</span>` : ''}</p>
         ${rec.notes ? `<p class="rs-notes">${esc(rec.notes)}</p>` : ''}
         ${dups.length ? `<p class="rs-dup" data-dup>⚠ اسم مشابه: ${dups.map(d => `<a href="${attr(hrefOf({ rt: k, rid: d.id }))}">${esc(d.name_ar)}</a>`).join('، ')}</p>` : ''}
         ${can ? `<div class="rs-acts">
@@ -188,22 +188,26 @@ function renderOne(root, store, router, k, rec0) {
       ${w.count ? `
         ${w.seats.length ? `<h4 class="rs-h4">المقاعد</h4><ul class="rs-ul">${w.seats.map(s => `<li data-seat><a href="#seats?council=${encodeURIComponent(s.council_id)}">${esc(s.council.name_ar || '')}</a> · المقعد <span class="tnum">${esc(s.seat_no)}</span>${s.title ? ` (${esc(s.title)})` : ''} · <b>${esc(SEAT_STATES[s.status]?.ar || s.status)}</b></li>`).join('')}</ul>` : ''}
         ${w.formations.length ? `<h4 class="rs-h4">التشكيلات</h4><ul class="rs-ul">${w.formations.map(x => `<li>${esc(x.formation.name_ar || x.formation.name || '')}${x.council ? ` · ${esc(x.council.name_ar || '')}` : ''}</li>`).join('')}</ul>` : ''}
-        ${w.tasks.length ? `<h4 class="rs-h4">المهام</h4><ul class="rs-ul">${w.tasks.slice(0, 20).map(t => `<li>${esc(t.title || '')}${t.status === 'done' ? ' ✓' : ''}</li>`).join('')}</ul>` : ''}`
+        ${w.tasks.length ? `<h4 class="rs-h4">المهام</h4><ul class="rs-ul">${w.tasks.slice(0, 20).map(t => `<li>${esc(t.title || '')}${t.done ? ' <span data-done aria-label="منجزة">✓</span>' : ''}</li>`).join('')}</ul>` : ''}`
       : '<p class="rs-empty">لا يعمل في شيء بعد.</p>'}
     </section>
     <section class="rs-sec"><h3 class="rs-h3">سجل الانتماء</h3>
       ${hist.length ? `<ol class="rs-hist" data-hist>${hist.map(h => `<li><span class="rs-hist-d">${esc(dualDate(h.created_at))}</span>
-        <span>${h.from_aff ? esc(AFFILIATION[h.from_aff]?.ar || h.from_aff) : '—'} ← <b>${esc(AFFILIATION[h.to_aff]?.ar || h.to_aff)}</b></span>${h.reason ? `<span class="rs-hist-r">${esc(h.reason)}</span>` : ''}</li>`).join('')}</ol>`
+        <span>${esc(affLabel(h.from_aff))} ← <b>${esc(AFFILIATION[h.to_aff]?.ar || h.to_aff)}</b></span>${h.reason ? `<span class="rs-hist-r">${esc(h.reason)}</span>` : ''}</li>`).join('')}</ol>`
       : '<p class="rs-empty">لا تحولات مسجلة.</p>'}
     </section>`;
 
   root.querySelector('[data-aff-change]')?.addEventListener('click', () => {
-    const to = (rec.affiliation || 'external') === 'internal' ? 'external' : 'internal';
-    openForm({ title: `انتماء «${rec.name_ar}»`, intro: `الآن: <b>${esc(AFFILIATION[rec.affiliation || 'external'].ar)}</b>. يُسجَّل التحول بسببه وتاريخه.`,
+    const to = affNext(rec.affiliation);
+    const confirmedSeats = k === 'ind' ? confirmedSeatsOf(full, rec.id) : [];
+    openForm({ title: `انتماء «${rec.name_ar}»`, intro: `الآن: <b data-aff-now>${esc(affLabel(rec.affiliation))}</b>. يُسجَّل التحول بسببه وتاريخه.`,
       fields: [{ name: 'to', label: 'الانتماء الجديد', type: 'select', value: to, options: Object.entries(AFFILIATION).map(([v, a]) => ({ value: v, label: a.ar })) },
-        { name: 'reason', label: 'السبب', required: true, placeholder: 'مثل: انضم إلى الفريق، انتهى التعاقد…' }],
+        { name: 'reason', label: 'السبب', required: true, placeholder: 'مثل: انضم إلى الفريق، انتهى التعاقد…' },
+        /* G: مثبت في مقعد والتحويل إلى خارجي ⇒ تنبيه وخيار إعادة المقعد إلى «مقترح» */
+        ...(k === 'ind' && confirmedSeats.length ? [{ name: 'seats', label: `⚠ مثبت في ${confirmedSeats.length === 1 ? 'مقعد' : confirmedSeats.length + ' مقاعد'} (${confirmedSeats.map(s => `${(full.councils || []).find(c => String(c.id) === String(s.council_id))?.name_ar || ''} · ${s.seat_no}`).join('، ')}). عند التحويل إلى خارجي:`,
+          type: 'select', value: 'proposed', options: [{ value: 'proposed', label: 'أعِد المقعد إلى «مقترح»' }, { value: 'keep', label: 'يبقى مثبتاً' }] }] : [])],
       confirmLabel: 'غيّر',
-      confirm: async (d) => (await setAffiliation(store, k, rec, d.to, d.reason, { after: draw })) ? undefined : false });
+      confirm: async (d) => (await setAffiliation(store, k, rec, d.to, d.reason, { after: draw, seatsToProposed: d.to === 'external' && d.seats === 'proposed' })) ? undefined : false });
   });
   root.querySelector('[data-edit]')?.addEventListener('click', () => openForm({ title: `تعديل «${rec.name_ar}»`, edit: true,
     fields: [{ name: 'name_ar', label: 'الاسم', value: rec.name_ar || '', required: true },
