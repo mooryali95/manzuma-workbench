@@ -7,6 +7,9 @@
  *  - وسم عنصر قائم بالبراند، ومهام البراند
  */
 
+import { groupByEntity } from '../entity-group-model.js';
+import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
+import { crumbsOf } from '../components/crumbs.js';   /* S3 */
 import { LEVEL, pathOf, nodeLabel, isUnder, taskKey, brandInitiativeName, canNest } from '../tasks-model.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { gearHtml, wireGears } from '../components/gear.js';
@@ -19,7 +22,7 @@ import { renderPlanView } from '../components/planner-view.js';
 import { HEALTH, norm } from '../plan-pick.js';
 import { icon } from '../icons.js';
 import { journeyHtml, wireJourney } from './brand-journey-ui.js';   /* U5 */
-import { brandsOfOrg } from '../level-model.js';   /* V2 */
+import { brandsOfOrg, brandLiveOrgs } from '../level-model.js';   /* V2 */
 
 const TABLE_OF = { product: 'products', initiative: 'initiatives', project: 'projects' };
 let pickQuery = '';
@@ -34,6 +37,7 @@ export function renderBrands(root, store, router, params = {}) {
   const lvOrg = String(params.f_o || '').split(',').filter(Boolean);
   const inOrg = !params.pick && lvOrg.length === 1 && store.orgsEnabled ? new Set(brandsOfOrg(store.full, lvOrg[0]).map(x => x.id)) : null;
   const brands = inOrg ? store.brands.filter(x => inOrg.has(String(x.id))) : store.brands;
+  const egTop = !inOrg && atTopLevel(store);   /* S3 (R2): البراندات تحت كياناتها في «منظومة قيمة» */
   const H = store.hierarchy;
   const canWrite = store.canWrite;
   /* اختيار البراندات ينشئ براندات ويحدّث المنتجات مباشرة، فهو للمحرر لا للمقترِح */
@@ -127,10 +131,13 @@ export function renderBrands(root, store, router, params = {}) {
     </section>
     ${picking ? pickerHtml() : ''}
 
-    ${brands.length ? `<section class="bx-gallery" aria-label="كل البراندات">${brands.map(brandCard).join('')}</section>`
+    ${brands.length ? `<section class="bx-gallery${egTop ? ' eg-flow' : ''}" aria-label="كل البراندات">${egTop
+      ? entityGroupsHtml(groupByEntity(brands, () => null, store.full, { kindType: null, getOrgId: x => brandLiveOrgs(store.full, (store.full?.brands || []).find(r => String(r.id) === String(x.id)) || x)[0] ?? null }), (arr) => arr.map(brandCard).join(''), { isOwner: isOwnerOf(store), orgTag: 'h3', showKinds: false })
+      : brands.map(brandCard).join('')}</section>`
       : `<div class="tk-empty">لا براندات بعد. ${canPick ? 'اختر من منتجاتك ما يكون برانداً من «☑ اختر البراندات».' : 'يختارها المحرر من المنتجات.'}</div>`}
 
     ${b ? `
+    ${crumbsOf(store, { kind: 'brand', id: b.id })}
     <section class="br-head" style="--br:${attr(b.color || 'var(--brand-gold-deep)')}">
       <div>
         <h3 class="br-name">◆ ${esc(b.name)}</h3>

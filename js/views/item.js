@@ -10,6 +10,7 @@
  * #item?id=…&tab=overview|works|plan|decisions|finance|history
  */
 
+import { crumbsEl } from '../components/crumbs.js';   /* S3 */
 import { itemContext, conceptContext, KIND, itemBreadcrumb, troubledSiblings } from '../item-model.js';
 import { mapHref } from '../map-model.js';
 import { CLIENT_STATUS } from '../hierarchy-model.js';
@@ -263,7 +264,10 @@ export function renderConcept(root, store, router, params = {}) {
   const pcts = works.map(w => store.planOf(w)?.overall_pct).filter(v => Number.isFinite(Number(v)));
   const pct = pcts.length ? Math.round(pcts.reduce((a, b) => a + Number(b), 0) / pcts.length) : null;
 
-  root.appendChild(pathBar(ctx.path, { level: 'concept', label: concept.name }, 'concept:' + concept.id));
+  {
+    const map = `<li class="it-path-map"><a href="${attr(mapHref('concept:' + concept.id))}" title="أين يقع وما يتفرع منه"><span aria-hidden="true">🗺</span> في الخريطة</a></li>`;
+    root.appendChild(crumbsEl(store, { kind: 'concept', id: concept.id }, { variant: 'bar', extraClass: 'it-path', tail: map }));   /* S3 */
+  }
 
   const hero = document.createElement('header');
   hero.className = 'it-hero';
@@ -352,32 +356,6 @@ function productsHtml(store, products, canWrite) {
 }
 
 /* v6.37: شريط الهيكل: كل حلقة باسم مستواها وأيقونته، فيُقرأ المسار هيكلاً لا روابط متتابعة */
-const LEVEL_UI = {
-  all:        { icon: '🗂', ar: '' },
-  council:    { icon: '🏛', ar: 'المجلس' },
-  portfolio:  { icon: '🗂', ar: 'المحفظة' },
-  concept:    { icon: '💡', ar: 'المفهوم' },
-  product:    { icon: '📦', ar: 'المنتج' },
-  initiative: { icon: '🚀', ar: 'المبادرة' },
-  project:    { icon: '🏗', ar: 'المشروع' }
-};
-function pathBar(path, current, mapKey = '') {
-  const nav = document.createElement('nav');
-  nav.className = 'it-path';
-  nav.setAttribute('aria-label', 'موقعه في الهيكل');
-  const seg = (p, here) => {
-    const L = LEVEL_UI[p.level] || { icon: '•', ar: '' };
-    const inner = `<span class="it-path-lv"><span aria-hidden="true">${L.icon}</span> ${L.ar}</span><span class="it-path-nm">${esc(p.label)}</span>`;
-    return here ? `<li class="is-here" aria-current="page">${inner}</li>` : `<li><a href="${attr(p.href)}">${inner}</a></li>`;
-  };
-  /* v6.51: «في الخريطة» يعرض أصوله وفروعه وإخوته في صفحة واحدة */
-  const map = mapKey ? `<li class="it-path-map"><a href="${attr(mapHref(mapKey))}" title="أين يقع وما يتفرع منه"><span aria-hidden="true">🗺</span> في الخريطة</a></li>` : '';
-  nav.innerHTML = `<ol>${[...path.map(p => seg(p, false)), seg(current, true)].join('')}${map}</ol>`;
-  /* على الجوال يُمرَّر الشريط ليظهر العنصر الحالي (آخر الحلقات) */
-  requestAnimationFrame(() => nav.querySelector('.is-here')?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
-  return nav;
-}
-
 /**
  * v6.61: شريط المسار الموحّد لصفحة العمل (#item و#project القديمة):
  * الحلقات من itemBreadcrumb، وشارات الخط والبراند في الوضع المسطّح،
@@ -388,7 +366,11 @@ export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=$
   wrap.className = 'it-navbar';
   const bc = itemBreadcrumb(store, id);
   if (!bc) return wrap;
-  wrap.appendChild(pathBar(bc.crumbs, bc.current, mapKey));
+  /* S3 (R1): المسار الموحّد منظومة قيمة › الكيان › المحفظة › المفهوم › المنتج › العمل */
+  const map = mapKey ? `<li class="it-path-map"><a href="${attr(mapHref(mapKey))}" title="أين يقع وما يتفرع منه"><span aria-hidden="true">🗺</span> في الخريطة</a></li>` : '';
+  const cr = crumbsEl(store, { kind: 'item', id }, { variant: 'bar', extraClass: 'it-path', tail: map });
+  wrap.appendChild(cr);
+  requestAnimationFrame(() => cr.querySelector?.('.is-here')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
   const chips = bc.chips.map(c => `<span class="it-chip">${c.kind === 'brand' ? '🏷' : '〰'} ${esc(c.label)}</span>`).join('');
   let sib = null;
   try { sib = troubledSiblings(store, id); } catch { sib = null; }

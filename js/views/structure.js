@@ -6,6 +6,8 @@
  * #structure?tab=concept|product|initiative|project&concept=…&q=…
  */
 
+import { groupByEntity, homeAccessors, flattenGroups, entityLabeler } from '../entity-group-model.js';   /* S3 */
+import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { structureRows, structureCounts, KIND } from '../item-model.js';
 import { rollupProgress, resolveHome } from '../hierarchy-model.js';
 import { buildHierarchy } from '../tasks-model.js';
@@ -38,7 +40,11 @@ export function renderStructure(root, store, router, params = {}) {
   const pctOf = (r) => { const p = store.planOf(r); return p ? Number(p.overall_pct) || 0 : null; };
   const concept = conceptId ? (st.concepts || []).find(c => String(c.id) === String(conceptId)) : null;
   const go = (patch) => router.navigate('structure', { ...(tab ? { tab } : {}), ...(portfolioId ? { pf: portfolioId } : {}), ...(conceptId ? { concept: conceptId } : {}), ...(q ? { q } : {}), ...patch });
-  const pfs = (st.portfolios || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  const pfs0 = (st.portfolios || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  /* S3 (R2/R3): في «منظومة قيمة» المحافظ بترتيب الكيان ثم النوع، و«نمو · منظومة» عند الالتباس */
+  const pfTop = atTopLevel(store);
+  const pfs = pfTop ? flattenGroups(groupByEntity(pfs0, p => p.council_id, store.full)) : pfs0;
+  const pfLabel = pfTop ? entityLabeler(pfs, p => p.name_ar, p => p.council_id, store.full) : (p) => p.name_ar;
 
   root.innerHTML = `${hubTabsHtml(store)}
     <section class="sx-hero">
@@ -60,7 +66,7 @@ export function renderStructure(root, store, router, params = {}) {
       <label class="sx-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث بالاسم أو العميل أو المسؤول" value="${attr(q)}" aria-label="بحث"></label>
       ${pfs.length ? `<select class="sx-concept sx-pf" aria-label="المحفظة">
         <option value="">كل المحافظ</option>
-        ${pfs.map(p => `<option value="${attr(p.id)}"${String(p.id) === String(portfolioId) ? ' selected' : ''}>${esc(p.name_ar)}</option>`).join('')}
+        ${pfs.map(p => `<option value="${attr(p.id)}"${String(p.id) === String(portfolioId) ? ' selected' : ''}>${esc(pfLabel(p))}</option>`).join('')}
       </select>` : ''}
       ${tab !== 'concept' ? `<select class="sx-concept" aria-label="المفهوم">
         <option value="">كل المفاهيم</option>
@@ -73,7 +79,7 @@ export function renderStructure(root, store, router, params = {}) {
 
   const body = root.querySelector('.sx-body');
   body.innerHTML = (canWrite ? `<div class="it-toolbar"><button class="btn primary sm" type="button" data-a="add">＋ ${ADD_LABEL[tab]}</button></div>` : '')
-    + (tab === 'concept' ? conceptsHtml(store, q, portfolioId, canWrite) : rowsHtml(structureRows(st, { kind: tab, conceptId, portfolioId, q, pctOf }), tab, false, canWrite, store));
+    + (tab === 'concept' ? conceptsHtml(store, q, portfolioId, canWrite) : groupedRows(store, st, structureRows(st, { kind: tab, conceptId, portfolioId, q, pctOf }), tab, canWrite));
 
   root.querySelector('.sx-tabs').addEventListener('click', (e) => {
     const t = e.target.closest('[data-tab]'); if (t) go({ tab: t.dataset.tab });
@@ -122,6 +128,16 @@ const actsHtml = (k, id, name, store) => `<span class="sx-acts" role="cell">${k 
       { a: 'delete', icon: '🗑', label: 'حذف…', danger: true }
     ], name, { id, k })}</span>`;
 
+/* S3 (R2): في «منظومة قيمة» الصفوف تحت الكيان ثم نوع المحفظة، و«بلا كيان» آخراً */
+function groupedRows(store, st, rows, kind, canWrite) {
+  if (!rows.length || !atTopLevel(store)) return rowsHtml(rows, kind, false, canWrite, store);
+  const raws = new Map((st[KIND[kind]?.table] || []).map(r => [String(r.id), r]));
+  const A = homeAccessors(store.full);
+  const raw = (r) => raws.get(String(r.id)) || { id: r.id };
+  const g = groupByEntity(rows, r => A.councilOf(raw(r)), store.full, { getPortfolio: r => A.portfolioOf(raw(r)) });
+  return entityGroupsHtml(g, (items) => rowsHtml(items, kind, false, canWrite, store), { isOwner: isOwnerOf(store), orgTag: 'h3', kindTag: 'h4' });
+}
+
 function rowsHtml(rows, kind, canAdd, canWrite = false, store = null) {
   const K = KIND[kind];
   if (!rows.length) return `<div class="it-empty">لا ${K.none || K.plural} هنا بعد.</div>`;   /* S1: «لا منتجات هنا بعد.» */
@@ -158,7 +174,7 @@ function conceptsHtml(store, q, portfolioId = '', canWrite = false) {
   const list = live(st.concepts).filter(c => (!q || norm(c.name).includes(norm(q))) && (!portfolioId || String(c.portfolio_id) === String(portfolioId)))
     .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
   if (!list.length) return '<div class="it-empty">لا مفاهيم هنا.</div>';
-  return `<div class="sx-cards">${list.map(c => {
+  const cards = (arr) => `<div class="sx-cards">${arr.map(c => {
     const prods = live(st.products).filter(p => resolveHome(p, st).conceptId === String(c.id));   /* S1 */
     const works = [...live(st.initiatives), ...live(st.projects)].filter(w => resolveHome(w, st).conceptId === String(c.id));
     const r = roll.get('concept:' + c.id);
@@ -168,4 +184,8 @@ function conceptsHtml(store, q, portfolioId = '', canWrite = false) {
       <span class="sx-card-p">${r ? `<span class="bt-pbar"><i style="width:${r.pct}%"></i></span> <span class="tnum">${r.pct}%</span>` : '<span class="it-muted">لا خطط بعد</span>'}</span>
     </a>`;
   }).join('')}</div>`;
+  /* S3 (R2): المفاهيم تحت الكيان ثم نوع المحفظة في «منظومة قيمة» */
+  if (!atTopLevel(store)) return cards(list);
+  const A = homeAccessors(store.full);
+  return entityGroupsHtml(groupByEntity(list, c => A.councilOf(c), store.full, { getPortfolio: c => A.portfolioOf(c) }), cards, { isOwner: isOwnerOf(store), orgTag: 'h3', kindTag: 'h4' });
 }

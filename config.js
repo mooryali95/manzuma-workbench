@@ -17,7 +17,7 @@ export const SUPABASE = {
 export const APP = {
   brand: 'منظومة قيمة',                        /* v6.7: اسم المنصة الجامعة لكل المجالس */
   name_ar: 'المجلس التنفيذي لمنظومة',   /* اسم المجلس الافتراضي (قبل تحميل المجالس) */
-  version: '6.131.0',
+  version: '6.132.0',
   schema_version: 4,
   locale: 'ar-SA',
   default_view: 'today',       // v6.17: «اليوم» هي البداية

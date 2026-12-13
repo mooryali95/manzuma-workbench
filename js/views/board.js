@@ -11,6 +11,9 @@
  * يعمل في الوضعين: المسطّح وغيره (المحفظة تُقرأ من السلسلة الظاهرة pathOf في الحالتين).
  */
 
+import { groupByEntity, entityLabeler, isTopLevel } from '../entity-group-model.js';   /* S3 */
+import { entityGroupsHtml, isOwnerOf } from '../components/entity-groups.js';
+import { resolveKind } from '../kind-model.js';
 import { applyLevel, resolveLevel } from '../level-model.js';   /* S2 */
 import { effectiveParams } from '../scope.js';
 import { portfolioFinance, groupByItem, valueCostPoints, quadrantOf, QUADRANTS, fmtPct, fmtSAR, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER, withoutAmounts } from '../finance-model.js';   /* v6.70 */
@@ -112,8 +115,11 @@ export function renderBoard(root, store, router, params = {}) {
   else if (view === 'xmatrix') body = orgMatrixHtml(store, R.rows);
   else if (!R.rows.length) body = `<div class="bd-empty"><p>لا محافظ ${activeCount(f) ? 'تطابق الفلاتر' : 'ظاهرة في هذا النطاق'}.</p><small>غيّر المجلس أو امسح البحث.</small></div>`;
   else {
+    /* S3 (R3): «نمو · منظومة» حين يتكرر اسم المحفظة في أكثر من كيان (في القمة) */
+    const lab = isTopLevel(store, 'board', params, effectiveParams(params)) ? entityLabeler(R.rows.filter(r => !r.synthetic), r => r.name, r => r.councilId, store.full) : null;
+    const nameOf = (r) => (lab && !r.synthetic ? lab(r) : r.name);
     const rowHtml = (r) => `<a class="bd-row${r.synthetic ? ' loose' : ''}" role="listitem" href="${attr(r.href)}"${r.synthetic ? ' title="أعمال تحت المجلس أو مفهوم بلا محفظة — تُفتح في الشجرة الكبرى"' : ''}>
-      <span class="bd-r-name">${r.pinned ? '<span class="bd-star" aria-label="مثبّتة">★</span>' : ''}<i class="bd-dot" style="${r.color ? `background:${attr(r.color)}` : ''}"></i><b>${esc(r.name)}</b>${gc ? '' : `<small>${esc(r.councilName)}</small>`}</span>
+      <span class="bd-r-name">${r.pinned ? '<span class="bd-star" aria-label="مثبّتة">★</span>' : ''}<i class="bd-dot" style="${r.color ? `background:${attr(r.color)}` : ''}"></i><b>${esc(nameOf(r))}</b>${gc ? '' : `<small>${esc(r.councilName)}</small>`}</span>
       <span class="bd-r-health">${healthBar(r.health, r.n)}<small class="tnum">${r.n}</small></span>
       <span class="bd-r-late tnum${r.late ? ' on' : ''}" title="${HEALTH_LABEL.late}"><em>${HEALTH_LABEL.late}</em>${r.late}</span>
       <span class="bd-r-cov tnum" title="تغطية الخطط"><em>التغطية</em>${r.coverage == null ? '—' : r.coverage + '٪'}</span>
@@ -125,7 +131,14 @@ export function renderBoard(root, store, router, params = {}) {
     const head = `<div class="bd-rhead" aria-hidden="true"><span>المحفظة</span><span>الصحة</span><span>${HEALTH_LABEL.late}</span><span>التغطية</span><span>مستحق ${DUE_DAYS} يوماً</span><span>قرارات</span><span>آخر تحديث</span>${FIN_COLS.filter(([k]) => cols.has(k)).map(([, l]) => `<span>${esc(l)}</span>`).join('')}</div>`;
     const list = (rows) => `<div class="bd-rows" role="list">${rows.map(rowHtml).join('')}</div>`;
     const groups = gby ? groupRows(store, R.rows, gby) : R.groups;
-    body = `<div class="bd-rowsbox" data-fincols="${cols.size}"${gby ? ` data-gby="${gby}"` : ''}>${head}${groups
+    /* S3 (R2): في «منظومة قيمة» بلا تجميع صريح: الكيان ثم نوع المحفظة، و«بلا كيان» آخراً */
+    const top = !gby && !gc && isTopLevel(store, 'board', params, effectiveParams(params));
+    const pfRow = (id) => (store.full?.portfolios || []).find(p => String(p.id) === String(id));
+    const LOOSE_KIND = '_loose';   /* صفوف «بلا محفظة» في دلوها لا تحت «بلا نوع» */
+    const eg = top ? groupByEntity(R.rows, r => r.councilId, store.full, { extraKinds: [{ id: LOOSE_KIND, label: 'أعمال بلا محفظة' }], getKind: (r, c) => r.synthetic ? LOOSE_KIND : resolveKind('portfolio', pfRow(r.id), { kinds: store.full?.portfolio_kinds || [], council: c }) }) : null;
+    body = `<div class="bd-rowsbox" data-fincols="${cols.size}"${gby ? ` data-gby="${gby}"` : ''}${eg ? ' data-gby="entity"' : ''}>${head}${eg
+      ? entityGroupsHtml(eg, (rows) => list(rows), { isOwner: isOwnerOf(store) })
+      : groups
       ? groups.map(g => `<h2 class="bd-ghead">${esc(g.name)} <small class="tnum">${g.rows.length}</small></h2>${list(g.rows)}`).join('')
       : list(R.rows)}</div>`;
   }

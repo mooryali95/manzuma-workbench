@@ -25,7 +25,7 @@
   margin-bottom:10px; -webkit-overflow-scrolling:touch; }
 .mx-table{ border-collapse:separate; border-spacing:0; width:100%; font-variant-numeric:tabular-nums; }
 .mx-table th, .mx-table td{ padding:6px 5px; text-align:center; border-bottom:1px solid var(--line); vertical-align:middle; }
-.mx-table tbody tr:last-child > *{ border-bottom:0; }
+.mx-table tbody:last-child tr:last-child > *{ border-bottom:0; }
 .mx-table thead th{ font-size:var(--fs-2xs); font-weight:700; color:var(--ink-3); background:var(--softest);
   position:sticky; top:0; z-index:1; white-space:nowrap; }
 .mx-rowh{ position:sticky; inset-inline-start:0; z-index:2; background:var(--paper); text-align:start !important;

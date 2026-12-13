@@ -225,20 +225,20 @@ a.sx-row:hover{ background:var(--paper-cream); }
   background:var(--paper); border:1px solid var(--line); border-radius:var(--r-lg); overflow:hidden; box-shadow:var(--shadow-1); }
 .it-path li{ position:relative; display:flex; }
 .it-path li + li::before{ content:''; position:absolute; inset-inline-start:0; top:20%; bottom:20%; border-inline-start:1px solid var(--line-strong); }
-.it-path a, .it-path li.is-here{ display:grid; gap:2px; padding:9px 16px; text-decoration:none; color:inherit; min-width:0; }
+.it-path a, .it-path li.is-here, .it-path li.cr-none{ display:grid; gap:2px; padding:9px 16px; text-decoration:none; color:inherit; min-width:0; }
 .it-path a:hover{ background:var(--gold-bg); }
-.it-path-lv{ font-size:12px; font-weight:700; color:var(--ink-3); letter-spacing:.02em; white-space:nowrap; }
-.it-path-nm{ font-size:var(--fs-md); font-weight:600; color:var(--ink-2); overflow-wrap:anywhere; }
+.it-path-lv, .it-path .cr-lv{ font-size:12px; font-weight:700; color:var(--ink-3); letter-spacing:.02em; white-space:nowrap; }
+.it-path-nm, .it-path .cr-nm{ font-size:var(--fs-md); font-weight:600; color:var(--ink-2); overflow-wrap:anywhere; }
 .it-path li.is-here{ background:linear-gradient(135deg, var(--brand-green-deep), var(--brand-green)); }
-.it-path li.is-here .it-path-lv{ color:var(--brand-gold-bright); }
-.it-path li.is-here .it-path-nm{ color:var(--paper); font-weight:800; }
+.it-path li.is-here .it-path-lv, .it-path li.is-here .cr-lv{ color:var(--brand-gold-bright); }
+.it-path li.is-here .it-path-nm, .it-path li.is-here .cr-nm{ color:var(--paper); font-weight:800; }
 /* v6.39: على الجوال سطر واحد يُمرَّر أفقياً، والحالي ظاهر أولاً */
 @media (max-width: 720px){
   .it-path ol{ flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x proximity; }
   .it-path ol::-webkit-scrollbar{ display:none; }
   .it-path li{ flex:none; scroll-snap-align:start; }
-  .it-path a, .it-path li.is-here{ padding:7px 12px; }
-  .it-path-nm{ font-size:var(--fs-sm); white-space:nowrap; max-width:46vw; overflow:hidden; text-overflow:ellipsis; }
+  .it-path a, .it-path li.is-here, .it-path li.cr-none{ padding:7px 12px; }
+  .it-path-nm, .it-path .cr-nm{ font-size:var(--fs-sm); white-space:nowrap; max-width:46vw; overflow:hidden; text-overflow:ellipsis; }
 }
 
 /* ═══ v6.40: مساحة المحفظة — تبويبات الهيكل والمحافظ ومحفظة النمو والخطة الشاملة ═══ */
@@ -997,3 +997,8 @@ body.mt-open #section-tabs, body.cb-printing #section-tabs{ display:none !import
 .it-home .hl-add{ min-height:28px; }
 .ph-linked{ margin-top:var(--sp-4, 16px); }
 .ph-linked .ph-link-role{ font-size:var(--fs-xs); opacity:.8; margin-inline-start:6px; }
+/* S3: البراندات تحت كياناتها على الجوال: كل كيان صف يُمرَّر وحده */
+@media (max-width:640px){
+  .bx-gallery.eg-flow{ display:block; overflow:visible; }
+  .bx-gallery.eg-flow .eg-kind{ display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; gap:10px; padding-bottom:4px; }
+}

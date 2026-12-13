@@ -47,10 +47,10 @@ async function ra(page) {
   console.log(`${TAG} (a) المصفوفة بالكيان والعدسة والفلاتر`);
   await gotoHash(page, '#reqs');
   const groups = await page.locator('.rq-grp-n').allInnerTexts();
-  check(groups.join('|') === 'رواد|منظومة', 'رأس لكل كيان', groups.join('|'));
+  check(groups.join('|') === 'منظومة|رواد', 'رأس لكل كيان (S3: بترتيب الكيانات)', groups.join('|'));
   check(await page.locator('.rq-row').count() === 3, 'صف لكل مجلس');
   check(await page.locator('.rq-row[data-council="council_b"] .rq-cell[data-overdue="1"]').count() === 1, 'حلقة «متأخر» على متطلب فات موعده');
-  check(/الأكثر نقصاً/.test(await page.locator('[data-agg]').first().innerText()), 'رأس المجموعة بملخصه');
+  check(/الأكثر نقصاً/.test((await page.locator('[data-agg]').allInnerTexts()).join(' ')), 'رأس المجموعة بملخصه');
   await page.locator('[data-lens="kind"]').click(); await page.waitForTimeout(400);
   check(/ql=kind/.test(await page.evaluate(() => location.hash)), 'العدسة في الرابط');
   const kg = await page.locator('.rq-grp-n').allInnerTexts();

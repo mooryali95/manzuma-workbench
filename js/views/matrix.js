@@ -8,6 +8,8 @@
  * قراءة الصف: أين يقف هذا العنصر. قراءة العمود: أين يختنق المجلس.
  */
 
+import { groupByEntity } from '../entity-group-model.js';   /* S3 */
+import { isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { buildMatrix, matrixVerdict, cellTasks, OTHER } from '../matrix-model.js';
 import { pathOf, taskKey, countUnder, LEVEL } from '../tasks-model.js';
 import { riyadhToday as todayISO } from '../dates.js';   /* v6.58: يوم الرياض لا يوم الجهاز */
@@ -176,7 +178,8 @@ function renderTop(root, store, router) {
         <th scope="col">بخطط</th><th scope="col">متعثرة</th><th scope="col">مهام متأخرة</th>
         <th scope="col">الإنجاز</th><th scope="col">عوارض مفتوحة</th><th scope="col" class="mx-wide">أشد مسار</th>
       </tr></thead>
-      <tbody>${per.map(p => `
+      ${(() => {
+        const rowOf = (p) => `
         <tr class="mx-click" data-go="${attr(p.c.id)}" tabindex="0" aria-label="فتح مصفوفة ${attr(p.c.name)}">
           <th scope="row" class="mx-rowh"><span class="mx-dot tone-${tone(p)}"></span>${esc(p.c.name)}<small>${count(p.items, 'work')}</small></th>
           <td class="tnum">${p.withPlan}</td>
@@ -185,7 +188,14 @@ function renderTop(root, store, router) {
           <td>${p.pct == null ? '<span class="mx-na">—</span>' : `<div class="mx-bar"><i style="width:${p.pct}%"></i></div><span class="tnum">${p.pct}%</span>`}<small class="tnum">${coverageText(p.coverage)}</small></td>
           <td class="tnum">${p.adhoc || '<span class="mx-na">0</span>'}</td>
           <td class="mx-wide">${p.worstCol ? `<span class="mx-chip tone-${p.worstCol.red ? 'red' : 'amber'}">${esc(p.worstCol.name)} · ${p.worstCol.red || p.worstCol.amber}/${p.worstCol.present}</span>` : '<span class="mx-na">لا تعثر</span>'}</td>
-        </tr>`).join('')}</tbody>
+        </tr>`;
+        /* S3 (R2): في «منظومة قيمة» صفوف المجالس تحت الكيان ثم نوع المجلس، و«بلا كيان» آخراً */
+        if (!atTopLevel(store)) return `<tbody>${per.map(rowOf).join('')}</tbody>`;
+        const owner = isOwnerOf(store);
+        return groupByEntity(per, p => p.c.id, store.full, { kindType: 'council' }).map(g => `<tbody data-eg-org="${attr(g.key)}">
+          <tr class="mx-grp"><th scope="rowgroup" colspan="7" class="eg-org-h">${esc(g.name)}${!g.org && owner ? ' <a class="eg-move" href="#admin?tab=structure" data-eg-move>انقل إلى كيان…</a>' : ''}</th></tr>
+          ${g.kindGroups.map(k => `<tr class="mx-kind" data-eg-kind="${attr(k.kind?.id ?? '')}"><th scope="rowgroup" colspan="7" class="eg-kind-h">${esc(k.kind?.label || '')}</th></tr>${k.items.map(rowOf).join('')}`).join('')}</tbody>`).join('');
+      })()}
     </table></div>
     ${legend()}
     <p class="tk-sub sm">العنصر «متعثر» إن كان فيه مسار أحمر واحد على الأقل. اضغط أي مجلس لرؤية عناصره ومساراته.</p>`;

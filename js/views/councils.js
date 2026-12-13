@@ -7,8 +7,9 @@
  * الدخول لمجلس يبدّل نطاق التطبيق كله إليه (الشجرة، المحافظ، الورشة).
  */
 
+import { groupByEntity } from '../entity-group-model.js';   /* S3 */
+import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { resolveKind, kindList } from '../kind-model.js';
-import { icon } from '../icons.js';
 import { ownStatus, STATUS_LABEL } from '../lifecycle-model.js';
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
@@ -316,18 +317,10 @@ function kindChip(store, c) {
 /* v6.71: المجالس تحت رؤوس كياناتها (رابط «بيت الكيان») */
 function groupedCards(store, visible, canWrite, orderable) {
   const card = ({ c, st, h }) => cardHtml(c, st, store, canWrite, h, orderable);
-  if (!store.orgsEnabled || !store.orgs.length || orderable) return visible.map(card).join('');
-  const groups = new Map();
-  for (const r of visible) {
-    const o = store.orgOf(r.c.id);
-    const k = o ? String(o.id) : '';
-    if (!groups.has(k)) groups.set(k, { o, rows: [] });
-    groups.get(k).rows.push(r);
-  }
-  const order = [...store.orgs.map(o => String(o.id)), ''];
-  return [...groups.entries()].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([k, g]) => `
-    <h4 class="cn-org-h" data-org="${escapeAttr(k)}">${g.o ? `${icon('org')} <a href="#org?o=${escapeAttr(encodeURIComponent(k))}">${escapeText(g.o.name_ar)}</a>` : 'بلا كيان'} <small class="tnum">${g.rows.length}</small></h4>
-    ${g.rows.map(card).join('')}`).join('');
+  /* S3 (R2): في «منظومة قيمة» الكيان ثم نوع المجلس (تأسيسي ← تنفيذي ← أمناء ← المخصص)، و«بلا كيان» آخراً؛ داخل كيان بلا تجميع */
+  if (!store.orgsEnabled || !store.orgs.length || orderable || !atTopLevel(store)) return visible.map(card).join('');
+  const groups = groupByEntity(visible, r => r.c.id, store.full, { kindType: 'council' });
+  return entityGroupsHtml(groups, (rows) => rows.map(card).join(''), { isOwner: isOwnerOf(store), orgTag: 'h4', kindTag: 'h5', cls: 'cn-eg' });
 }
 function cardHtml(c, st, store, canWrite, h = health(st), orderable = false) {
   const color = c.color || '#8B6914';
