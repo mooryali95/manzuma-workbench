@@ -21,6 +21,7 @@
  *   portfolios / audit_log / baselines → wb_*
  */
 
+import { NEW_TABLES, NEW_TBL, RESTORE_AFTER, INSERT_ONLY, restorePlan, newRealtimeTables } from './realtime-tables.js';   /* G */
 import { hexOf } from '../baseline-model.js';   /* v6.85 */
 import { DataAdapter } from './adapter.js';
 import { SUPABASE } from '../../config.js';
@@ -241,6 +242,7 @@ export class SupabaseAdapter extends DataAdapter {
     features.councilSeats = !seatsR.error;   /* U3: بلا الترحيل يظهر تنبيه التفعيل */
     features.itemLinks = !itemLinksR.error;   /* S-2: بلا الترحيل تختفي الروابط بهدوء */
     features.workshops = !wsR.error; features.workshopOrigin = !(await wsItemP).error;   /* W1 */   /* v6.56، v6.64، v6_96 */
+    this.featureFlags = features;   /* G: الاشتراك الحي يشمل جداول الميزات المطبَّقة فقط */
     /* v6.48: المفاهيم والعناصر المحذوفة (is_active=false) تُحمَّل للمحذوفات ما دام deleted_at مختوماً */
     if (features.trash) {
       const [tc, ti] = await Promise.all([
@@ -1104,7 +1106,8 @@ export class SupabaseAdapter extends DataAdapter {
       ...(this.hasDecisions ? ['wb_decisions'] : []),
       ...(this.hasBrands ? ['wb_brands'] : []),
       ...(this.hasOrgs ? ['wb_orgs', 'wb_council_kinds', 'wb_portfolio_kinds'] : []),
-      ...(this.hasTasks ? ['wb_tasks'] : [])
+      ...(this.hasTasks ? ['wb_tasks'] : []),
+      ...newRealtimeTables(this.featureFlags)   /* G: المقاعد وسجل الانتماء والمتطلبات والبراند والورش والروابط (v6_104 للمنشور) */
     ];
     let ch = this.client.channel('wb-realtime');
     for (const table of tables) {
@@ -1140,18 +1143,30 @@ export class SupabaseAdapter extends DataAdapter {
   async importSnapshot(snap) {
     const c = this.client;
     const counts = {};
-    const up = async (dbTbl, rows, key = 'id') => {
+    const up = async (dbTbl, rows, key = 'id', ignoreDuplicates = false) => {
       if (!rows || !rows.length) { counts[dbTbl] = 0; return; }
       for (let i = 0; i < rows.length; i += 200) {
-        const { error } = await c.from(dbTbl).upsert(rows.slice(i, i + 200), { onConflict: key });
+        const { error } = await c.from(dbTbl).upsert(rows.slice(i, i + 200), { onConflict: key, ...(ignoreDuplicates ? { ignoreDuplicates: true } : {}) });
         if (error) throw new Error(dbTbl + ': ' + error.message);
       }
       counts[dbTbl] = rows.length;
     };
     /* Order respects FKs: parents before children */
-    await up('wb_portfolios',  snap.portfolios);
-    await up('wb_individuals', snap.individuals);
-    await up('wb_entities',    snap.entities);
+    const f = this.featureFlags || {};
+    const has = (t) => { const n = NEW_TABLES.find(x => x.table === t); return !n || !!f[n.feature]; };
+    const DB = { orgs: 'wb_orgs', council_kinds: 'wb_council_kinds', portfolio_kinds: 'wb_portfolio_kinds', councils: 'wb_councils',
+      portfolios: 'wb_portfolios', brands: 'wb_brands', individuals: 'wb_individuals', entities: 'wb_entities', workshops: 'wb_workshops' };
+    const on = { orgs: this.hasOrgs, council_kinds: this.hasOrgs, portfolio_kinds: this.hasOrgs, councils: this.hasCouncils, brands: this.hasBrands, workshops: has('workshops') };
+    /* G: ترتيب المفاتيح الأجنبية (restorePlan): الكيانات والأنواع، المجالس بلا brand_id، المحافظ، البراندات، ترقيع brand_id */
+    for (const st of restorePlan(snap)) {
+      if (on[st.table] === false) continue;
+      let rows = snap[st.table];
+      if (st.strip?.length) rows = (rows || []).map(r => { const o = { ...r }; st.strip.forEach(k => delete o[k]); return o; });
+      if (st.patch) { rows = (rows || []).filter(r => r[st.patch]).map(r => ({ id: r.id, [st.patch]: r[st.patch] }));
+        for (const r of rows) { const { error } = await c.from(DB[st.table]).update({ [st.patch]: r[st.patch] }).eq('id', r.id); if (error) throw new Error(DB[st.table] + ': ' + error.message); }
+        continue; }
+      await up(DB[st.table], rows);
+    }
     await up('wb_concepts',    snap.concepts);
     const items = [
       ...(snap.products || []), ...(snap.initiatives || []), ...(snap.projects || [])
@@ -1161,6 +1176,8 @@ export class SupabaseAdapter extends DataAdapter {
     await up('wb_formation_members',  snap.formation_members,  'formation_id,individual_id');
     await up('wb_formation_entities', snap.formation_entities, 'formation_id,entity_id');
     await up('wb_project_phases', snap.project_phases);
+    /* G: جداول v6_98..v6_103 (بعد آبائها) */
+    for (const t of RESTORE_AFTER) if (has(t)) await up(NEW_TBL[t], snap[t], 'id', INSERT_ONLY.has(t));   /* السجل: on conflict do nothing */
     return counts;
   }
 

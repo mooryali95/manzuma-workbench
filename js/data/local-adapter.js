@@ -5,6 +5,14 @@
  */
 
 import { DEFAULT_REQ_TEMPLATES } from '../reqs-model.js';   /* U4 */
+import { RESTORE_AFTER, RESTORE_HEAD, INSERT_ONLY } from './realtime-tables.js';   /* G */
+
+/* G: خطّاف محلي لمحاكاة رفض الإضافة (مثل سياسة RLS على wb_affiliation_log) — لا أثر له ما لم يُضبط المفتاح */
+function rejectIfAsked(table) {
+  let v = '';
+  try { v = globalThis.localStorage?.getItem('mw-reject-insert') || ''; } catch {}
+  if (v && v.split(',').map(x => x.trim()).includes(table)) throw new Error(`new row violates row-level security policy for table "wb_${table}"`);
+}
 import { DEFAULT_RELATION_KINDS } from '../brand-journey-model.js';   /* U5 */
 import { gateSnapName, gateSnapRef } from '../gates-model.js';
 import { DataAdapter } from './adapter.js';
@@ -777,6 +785,8 @@ export class LocalAdapter extends DataAdapter {
   async assignableUsers() { return []; }
 
   async create(table, record) {
+    /* G: محاكاة رفض سياسة الإضافة (للفحص الطرفي فقط): localStorage['mw-reject-insert'] = 'affiliation_log,…' */
+    rejectIfAsked(table);
     const s = readStore();
     if (!s[table]) s[table] = [];
     if (table === 'risks') record = riskRow(record);
@@ -1018,6 +1028,15 @@ export class LocalAdapter extends DataAdapter {
     };
     ['portfolios','individuals','entities','concepts','products','initiatives','projects',
      'formations','formation_members','formation_entities','project_phases'].forEach(merge);
+    /* G: المجالس والبراندات والورش وجداول v6_98..v6_103 (إن وُجدت في النسخة) */
+    [...RESTORE_HEAD, 'councils', 'brands', 'workshops', ...RESTORE_AFTER].forEach(k => {
+      if (!Array.isArray(snap[k])) return;
+      if (!INSERT_ONLY.has(k)) return merge(k);
+      /* السجل: إدراج بلا تحديث (مرآة on conflict do nothing) */
+      const have = new Set((s[k] || []).map(r => String(r.id)));
+      s[k] = [...(s[k] || []), ...snap[k].filter(r => !have.has(String(r.id)))];
+      counts[k] = snap[k].length;
+    });
     writeStore(s);
     return counts;
   }

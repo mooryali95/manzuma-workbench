@@ -80,7 +80,7 @@ export function effectiveStatus(full, council, row) {
     return sum.complete ? 'done' : sum.confirmed > 0 ? 'doing' : 'pending';
   }
   if (row?.task_id) {
-    const task = (full?.tasks || []).find(t => S(t.id) === S(row.task_id));
+    const task = (full?.tasks || []).find(t => S(t.id) === S(row.task_id) && !t.deleted_at);   /* G: المحذوفة = غير مرتبط */
     if (task) return task.done ? 'done' : st === 'done' || st === 'pending' ? 'doing' : st;
   }
   return st;
@@ -92,7 +92,7 @@ export const isOverdue = (row, status, today) => !!(row?.due_on && today && S(ro
 export function reqsOf(full, council, today = '') {
   return reqRowsOf(full, council?.id).map(row => {
     const status = effectiveStatus(full, council, row);
-    const task = row.task_id ? (full?.tasks || []).find(t => S(t.id) === S(row.task_id)) || null : null;
+    const task = row.task_id ? (full?.tasks || []).find(t => S(t.id) === S(row.task_id) && !t.deleted_at) || null : null;
     const owner = row.owner_individual_id ? (full?.individuals || []).find(p => S(p.id) === S(row.owner_individual_id) && !p.deleted_at) || null : null;
     return { row, id: row.id, title: row.title, status, state_ar: REQ_STATES[status].ar, icon: REQ_STATES[status].icon,
       task, owner, taskOpen: !!(task && !task.done && status !== 'na'), auto: row.auto_kind || null, overdue: isOverdue(row, status, today) };

@@ -13,6 +13,7 @@
 .rs-aff{ font-size:.72rem; font-weight:700; border-radius:var(--r-pill); padding:1px 9px; white-space:nowrap; }
 .rs-aff[data-aff="internal"]{ background:var(--gold-bg); color:var(--gold-ink); border:1px solid var(--gold-mid); }
 .rs-aff[data-aff="external"]{ background:var(--paper); color:var(--c2-ink); border:1px solid var(--c2-line); }
+.rs-aff[data-aff="unset"]{ background:var(--paper); color:var(--ink-3); border:1px dashed var(--ink-4); }
 
 .rs-tabs{ display:flex; flex-wrap:wrap; gap:var(--s-2); margin-bottom:var(--s-3); }
 .rs-tab{ display:inline-flex; align-items:center; gap:6px; padding:6px 14px; border-radius:var(--r-pill); border:1px solid var(--line);

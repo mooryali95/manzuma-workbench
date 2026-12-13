@@ -6,6 +6,15 @@
  */
 
 export const AFFILIATION = { internal: { ar: 'داخلي' }, external: { ar: 'خارجي' } };
+/* G: الانتماء الفارغ (NULL — أفراد قبل v6_100) «غير محدد»، لا «خارجي». قاعدة واحدة لكل الصفحات */
+export const AFF_UNSET = 'unset';
+export const AFF_UNSET_AR = 'غير محدد';
+export const affKey = (a) => (AFFILIATION[a] ? a : AFF_UNSET);
+export const affLabel = (a) => (AFFILIATION[a] ? AFFILIATION[a].ar : AFF_UNSET_AR);
+/* خيارات مرشّح الانتماء: الكل · داخلي · خارجي · غير محدد */
+export const AFF_FILTER = [...Object.entries(AFFILIATION).map(([v, a]) => ({ value: v, label: a.ar })), { value: AFF_UNSET, label: AFF_UNSET_AR }];
+/* الانتماء المقترح في نموذج التغيير: عكس الحالي، ومن «غير محدد» ← داخلي */
+export const affNext = (a) => (a === 'internal' ? 'external' : 'internal');
 export const ENTITY_ROLES = {
   donor:      { ar: 'مانح' },
   partner:    { ar: 'شريك' },
@@ -74,7 +83,7 @@ export function whereLine(w) {
 export function filterResources(list, { aff = '', role = '', sector = '', q = '' } = {}) {
   const nq = normName(q);
   return (list || []).filter(r => {
-    if (aff && (r.affiliation || 'external') !== aff) return false;
+    if (aff && affKey(r.affiliation) !== aff) return false;
     if (role && !(Array.isArray(r.roles) && r.roles.includes(role))) return false;
     if (sector && S(r.sector) !== sector) return false;
     if (nq && !normName(`${r.name_ar || ''} ${r.sector || ''} ${r.notes || ''}`).includes(nq)) return false;

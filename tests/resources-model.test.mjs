@@ -44,7 +44,8 @@ test('أين يعمل: المقاعد غير الشاغرة والتشكيلات
 
 test('الفلترة والمكرر والسجل والممثلون', () => {
   const f = F();
-  assert.deepEqual(filterResources(f.individuals.filter(x => !x.deleted_at), { aff: 'external' }).map(r => r.id).sort(), ['p2', 'p4'], 'بلا انتماء ⇒ خارجي');
+  assert.deepEqual(filterResources(f.individuals.filter(x => !x.deleted_at), { aff: 'external' }).map(r => r.id).sort(), ['p2'], 'G: بلا انتماء ليس خارجياً');
+  assert.deepEqual(filterResources(f.individuals.filter(x => !x.deleted_at), { aff: 'unset' }).map(r => r.id).sort(), ['p4'], 'G: بلا انتماء ⇒ «غير محدد»');
   assert.deepEqual(filterResources(f.entities, { role: 'donor' }).map(r => r.id), ['e1']);
   assert.deepEqual(filterResources(f.entities, { sector: 'غير ربحي' }).map(r => r.id), ['e1']);
   assert.deepEqual(filterResources(f.individuals, { q: 'ساره' }).map(r => r.id).sort(), ['p1', 'p2']);

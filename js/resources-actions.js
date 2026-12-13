@@ -4,7 +4,7 @@
  */
 import { AFFILIATION, ENTITY_ROLES, KIND, kindKey, mergePlan } from './resources-model.js';
 import { offerUndo } from './components/undo.js';
-import { toastError } from './components/toast.js';
+import { toastError, toastSticky } from './components/toast.js';
 import { uid } from './models.js';
 
 const nowIso = () => new Date().toISOString();
@@ -14,6 +14,20 @@ const guard = (store, what) => {
   store.assertOnline?.(what);
 };
 const fail = (msg, e) => { toastError(`${msg}: ${e?.message || e}`); return false; };
+
+/* G: المقاعد المثبتة للفرد (لتنبيه التحويل إلى خارجي) */
+export const confirmedSeatsOf = (full, id) => (full?.council_seats || [])
+  .filter(s => !s.deleted_at && s.status === 'confirmed' && String(s.individual_id) === String(id));
+
+/* G: فشل سطر السجل لا يُلغي تغيير الانتماء (القيمة الصحيحة في القاعدة أهم من سطر التاريخ):
+   يبقى التغيير ويظهر خطأ دائم واضح يُغلق يدوياً. يعيد دالة حذف السطر أو null */
+export async function logAffiliationSafe(store, kind, id, from, to, reason, name = '') {
+  try { return await logAffiliation(store, kind, id, from, to, reason); }
+  catch (e) {
+    toastSticky(`تغيّر انتماء «${name || id}» إلى ${to === 'internal' ? 'داخلي' : to === 'external' ? 'خارجي' : '—'}، لكن تعذّر تسجيله في سجل الانتماء: ${e?.message || e}. أبلغ مالك النظام (صلاحية الإضافة إلى سجل الانتماء).`, { key: `aff-log-${id}` });
+    return null;
+  }
+}
 
 /* سطر في سجل الانتماء؛ يعيد دالة حذفه (أو null بلا الميزة) */
 export async function logAffiliation(store, kind, id, from, to, reason) {
@@ -35,8 +49,10 @@ export async function createResource(store, kind, data = {}, { after } = {}) {
     if (k === 'ind' && data.entity_id) rec.entity_id = String(data.entity_id);
     const row = await store.actCreate(KIND[k].table, rec, `إضافة ${KIND[k].ar}: «${name}»`);
     if (!row) return null;
+    /* G: الإنشاء «داخلياً» يكتب سطراً في السجل (— ← داخلي) */
+    const undoLog = aff === 'internal' ? await logAffiliationSafe(store, k, row.id, null, 'internal', 'إنشاء', name) : null;
     await store.logAudit?.({ action: k === 'ind' ? 'individual_create' : 'entity_create', entity_type: KIND[k].subject, entity_id: String(row.id), summary_ar: `إضافة ${KIND[k].ar}: «${name}»` });
-    offerUndo(`أُضيف «${name}»`, () => store.actRemove(KIND[k].table, row.id), after);
+    offerUndo(`أُضيف «${name}»`, async () => { await undoLog?.(); await store.actRemove(KIND[k].table, row.id); }, after);
     after?.();
     return row;
   } catch (e) { fail('تعذّرت الإضافة', e); return null; }
@@ -55,25 +71,56 @@ export async function updateResource(store, kind, rec, patch, { after, label } =
   } catch (e) { return fail('تعذّر الحفظ', e); }
 }
 
-export async function setAffiliation(store, kind, rec, to, reason, { after } = {}) {
+/* opts.seatsToProposed: عند التحويل إلى خارجي، يُعاد كل مقعد مثبت له إلى «مقترح» ضمن التراجع نفسه */
+export async function setAffiliation(store, kind, rec, to, reason, { after, seatsToProposed = false } = {}) {
   const k = kindKey(kind);
   if (!AFFILIATION[to]) return false;
   if (!String(reason || '').trim()) { toastError('اكتب سبب التحول'); return false; }
   const from = rec.affiliation || null;
   if (from === to) { toastError(`«${rec.name_ar}» ${AFFILIATION[to].ar} أصلاً`); return false; }
+  const undos = [];        /* كل ما يعكسه «تراجع» بعد النجاح */
+  const seatUndos = [];    /* المقاعد وحدها: تُرجَع إن فشل الفعل بعد حفظ الانتماء */
   try {
     guard(store, 'تغيير الانتماء');
     const before = { affiliation: from, affiliation_at: rec.affiliation_at ?? null };
-    await store.actUpdate(KIND[k].table, rec.id, { affiliation: to, affiliation_at: nowIso() }, `«${rec.name_ar}» أصبح ${AFFILIATION[to].ar}اً`);
-    let undoLog = null;
-    try { undoLog = await logAffiliation(store, k, rec.id, from, to, reason); }
-    catch (e) { await store.actUpdate(KIND[k].table, rec.id, before).catch(() => {}); throw e; }
+    const at = nowIso();
+    await store.actUpdate(KIND[k].table, rec.id, { affiliation: to, affiliation_at: at }, `«${rec.name_ar}» أصبح ${AFFILIATION[to].ar}اً`);
+    /* التراجع لا يكتب فوق تغيير لاحق: يُرجَع فقط إن بقي ما كتبناه */
+    undos.push(() => restoreAffIfUnchanged(store, k, rec.id, to, at, before));
+    const undoLog = await logAffiliationSafe(store, k, rec.id, from, to, reason, rec.name_ar);
+    if (undoLog) undos.push(undoLog);
+    let moved = 0;
+    if (k === 'ind' && to === 'external' && seatsToProposed) {
+      for (const seat of confirmedSeatsOf(store.full, rec.id)) {
+        const prev = { status: seat.status, status_at: seat.status_at ?? null };
+        await store.actUpdate('council_seats', seat.id, { status: 'proposed', status_at: nowIso(), updated_at: nowIso() }, `المقعد ${seat.seat_no}: مقترح (تحوّل «${rec.name_ar}» إلى خارجي)`);
+        const back = () => store.actUpdate('council_seats', seat.id, prev);
+        undos.push(back); seatUndos.push(back);
+        moved++;
+      }
+    }
     await store.logAudit?.({ action: 'affiliation_change', entity_type: KIND[k].subject, entity_id: String(rec.id),
-      summary_ar: `«${rec.name_ar}»: ${from ? AFFILIATION[from].ar : '—'} ← ${AFFILIATION[to].ar} (${String(reason).trim()})` });
-    offerUndo(`«${rec.name_ar}» أصبح ${AFFILIATION[to].ar}اً`, async () => { await undoLog?.(); await store.actUpdate(KIND[k].table, rec.id, before); }, after);
+      summary_ar: `«${rec.name_ar}»: ${from ? AFFILIATION[from].ar : 'غير محدد'} ← ${AFFILIATION[to].ar} (${String(reason).trim()})${moved ? ` · ${moved} مقعد أُعيد إلى «مقترح»` : ''}` });
+    const runUndo = async () => { for (const u of undos.slice().reverse()) await u(); };
+    offerUndo(`«${rec.name_ar}» أصبح ${AFFILIATION[to].ar}اً${moved ? ' · المقعد مقترح' : ''}`, runUndo, after);
     after?.();
     return true;
-  } catch (e) { return fail('تعذّر تغيير الانتماء', e); }
+  } catch (e) {
+    for (const u of seatUndos.slice().reverse()) await u().catch(() => {});   /* المقاعد فقط؛ الانتماء وسطر سجله يبقيان */
+    return fail('تعذّر تغيير الانتماء', e);
+  }
+}
+
+/* G: يُرجع الانتماء إلى before فقط إن كانت القيمة الحالية ما زالت ما كتبه الفعل (to وتاريخه) */
+export async function restoreAffIfUnchanged(store, kind, id, to, at, before) {
+  const k = kindKey(kind);
+  const cur = (store.full?.[KIND[k].table] || []).find(r => String(r.id) === String(id));
+  if (cur && (cur.affiliation !== to || (at && cur.affiliation_at && String(cur.affiliation_at) !== String(at)))) {
+    toastError(`لم يُرجَع انتماء «${cur.name_ar || id}»: تغيّر بعد هذا الفعل`);
+    return false;
+  }
+  await store.actUpdate(KIND[k].table, id, before);
+  return true;
 }
 
 export const toggleRole = (store, ent, role, opts) => {

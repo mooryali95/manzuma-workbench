@@ -30,6 +30,7 @@ import { softFail } from './soft-fail.js';
 import { ITEM_KIND_AR, ITEM_KIND_TABLE, TABLE_KIND_AR } from './labels.js';
 import * as auditSum from './audit-summary.js';
 import { buildMembers, diffMembers, activeBaseline, toLegacyChanges } from './baseline-model.js';   /* v6.90 (م6) */
+import { NEW_DB_TABLE, NEW_TBL } from './data/realtime-tables.js';   /* G */
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
    (يضمن عمل التطبيق قبل تطبيق ترحيل المجالس وبعده) */
@@ -44,8 +45,10 @@ const DB_TABLE = {
   wb_entities:'entities', wb_councils:'councils', wb_orbit_stages:'orbit_stages',
   wb_decisions:'decisions',
   wb_brands:'brands', wb_tasks:'tasks',    /* v6.10 */
-  wb_orgs:'orgs', wb_council_kinds:'council_kinds', wb_portfolio_kinds:'portfolio_kinds'   /* v6.71 */
+  wb_orgs:'orgs', wb_council_kinds:'council_kinds', wb_portfolio_kinds:'portfolio_kinds',   /* v6.71 */
+  ...NEW_DB_TABLE   /* G: جداول v6_98..v6_103 (المقاعد، سجل الانتماء، المتطلبات، البراند، الورش، الروابط) */
 };
+const NEW_SOFT = new Set(Object.values(NEW_DB_TABLE));
 const rowKey = (table, r) =>
   table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
   table === 'formation_entities' ? `${r.formation_id}|${r.entity_id}` :
@@ -183,7 +186,10 @@ export class Store {
                   : ({ concepts:'wb_concepts', portfolios:'wb_portfolios',
                        individuals:'wb_individuals', entities:'wb_entities',
                        formations:'wb_formations', project_phases:'wb_project_phases',
-                       councils:'wb_councils', brands:'wb_brands', orgs:'wb_orgs' }[table] || table);
+                       councils:'wb_councils', brands:'wb_brands', orgs:'wb_orgs',
+                       council_kinds:'wb_council_kinds', portfolio_kinds:'wb_portfolio_kinds',
+                       decisions:'wb_decisions', tasks:'wb_tasks', risks:'wb_risks',
+                       ...NEW_TBL }[table] || table);   /* G: الجداول الجديدة بالبادئة wb_ */
     let payload = op === 'create' ? { ...recordOrId } : { ...patch };
     if (ITEM_KIND[table] && op === 'create') payload.entity_type = ITEM_KIND[table];
     const recordId = op === 'create' ? (recordOrId.id || null) : recordOrId;
@@ -1476,7 +1482,8 @@ export class Store {
     const ti = tr.findIndex(t => t._tb === table && rowKey(table, t) === key);
     if (ti > -1) { const { _tb, ...row } = tr[ti]; tr.splice(ti, 1); if (ev !== 'DELETE') arr.push(row); }
     const i = arr.findIndex(r => rowKey(table, r) === key);
-    if (ev === 'DELETE' || (table === 'concepts' && nw?.is_active === false && !nw.deleted_at)) {
+    /* G: الجداول الجديدة تُحمَّل بلا المحذوف ناعماً (deleted_at IS NULL)؛ الحذف الناعم يُزيل الصف */
+    if (ev === 'DELETE' || (table === 'concepts' && nw?.is_active === false && !nw.deleted_at) || (NEW_SOFT.has(table) && nw?.deleted_at && table !== 'affiliation_log')) {
       if (i === -1) return ti > -1;
       arr.splice(i, 1);
       return true;

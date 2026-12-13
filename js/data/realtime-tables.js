@@ -1,0 +1,42 @@
+/**
+ * data/realtime-tables.js (G «سدّ فجوات الاتساق»)
+ * مصدر واحد لجداول v6_98..v6_103: الاسم المنطقي ↔ جدول القاعدة، وعلم الميزة الذي يدل على تطبيق ترحيلها.
+ * يستعمله: الاشتراك الحي (supabase-adapter.subscribe)، وتطبيق الحدث (store.applyRemote)، وخريطة المقترحات
+ * (store._maybePropose)، واستعادة النسخة الاحتياطية (importSnapshot في المحوّلين).
+ * wb_mi_meetings ليس هنا: لا يُحمَّل في full (يُقرأ عند فتح «الوارد من MI») فلا حالة حية تُحدَّث.
+ */
+export const NEW_TABLES = [
+  { table: 'workshops',            db: 'wb_workshops',            feature: 'workshops' },      /* W1 (v6_98) */
+  { table: 'item_links',           db: 'wb_item_links',           feature: 'itemLinks' },      /* S-2 (v6_99) */
+  { table: 'council_seats',        db: 'wb_council_seats',        feature: 'councilSeats' },   /* U3 (v6_100) */
+  { table: 'affiliation_log',      db: 'wb_affiliation_log',      feature: 'resources' },      /* U2 (v6_101) */
+  { table: 'council_reqs',         db: 'wb_council_reqs',         feature: 'councilReqs' },    /* U4 (v6_102) */
+  { table: 'req_templates',        db: 'wb_req_templates',        feature: 'councilReqs' },
+  { table: 'brand_orgs',           db: 'wb_brand_orgs',           feature: 'brandJourney' },   /* U5 (v6_103) */
+  { table: 'brand_stages',         db: 'wb_brand_stages',         feature: 'brandJourney' },
+  { table: 'brand_relation_kinds', db: 'wb_brand_relation_kinds', feature: 'brandJourney' }
+];
+/* wb_* ← الاسم المنطقي */
+export const NEW_DB_TABLE = Object.fromEntries(NEW_TABLES.map(t => [t.db, t.table]));
+/* الاسم المنطقي ← wb_* */
+export const NEW_TBL = Object.fromEntries(NEW_TABLES.map(t => [t.table, t.db]));
+/* جداول الاشتراك الحي الجديدة حسب أعلام الميزات (ما لم يُطبَّق ترحيله لا يُشترك فيه) */
+export const newRealtimeTables = (features = {}) => NEW_TABLES.filter(t => features?.[t.feature]).map(t => t.db);
+/* ترتيب الاستعادة بعد الجداول القديمة: الآباء قبل الأبناء (المجالس والبراندات قبل المقاعد والمتطلبات ومراحل البراند،
+   والورش قبل الأعمال التي تشير إليها عبر workshop_id — تُرفع الورش أولاً) */
+/* الحلقة portfolios.council_id → councils.brand_id → brands.portfolio_id: المجالس أولاً بلا brand_id، ثم المحافظ، ثم البراندات،
+   ثم يُرقَّع brand_id للمجالس. والكيانات وأنواع المجالس والمحافظ قبل الجميع (org_id/kind، وقوالب المتطلبات) */
+export const RESTORE_HEAD = ['orgs', 'council_kinds', 'portfolio_kinds'];
+/* أسطر السجل تاريخ لا يُعدَّل: إدراج بلا تحديث (on conflict do nothing) */
+export const INSERT_ONLY = new Set(['affiliation_log']);
+/* ترتيب الاستعادة الكامل لمجموعة جداول (مساعد للاختبار وللمحوّلين) */
+export function restorePlan(snap = {}) {
+  const steps = [...RESTORE_HEAD.map(t => ({ table: t }))];
+  const needPatch = (snap.councils || []).some(c => c && c.brand_id);
+  steps.push({ table: 'councils', strip: needPatch ? ['brand_id'] : [] }, { table: 'portfolios' }, { table: 'brands' });
+  if (needPatch) steps.push({ table: 'councils', patch: 'brand_id' });
+  steps.push({ table: 'individuals' }, { table: 'entities' }, { table: 'workshops' });
+  return steps;
+}
+/* req_templates قبل council_reqs (template_id)، وbrand_relation_kinds قبل brand_orgs (relation_kind) */
+export const RESTORE_AFTER = ['council_seats', 'req_templates', 'council_reqs', 'brand_relation_kinds', 'brand_orgs', 'brand_stages', 'affiliation_log', 'item_links'];

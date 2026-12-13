@@ -12,7 +12,8 @@ export const SEAT_STATES = {
   confirmed: { ar: 'مثبت',  icon: '●', order: 3 }
 };
 export const STATE_KEYS = Object.keys(SEAT_STATES);
-export const AFFILIATION = { internal: { ar: 'داخلي' }, external: { ar: 'خارجي' } };
+import { AFFILIATION, affKey, affLabel } from './resources-model.js';
+export { AFFILIATION, affKey, affLabel };
 export const DEFAULT_SEATS = 6;
 export const MAX_SEATS = 30;
 
