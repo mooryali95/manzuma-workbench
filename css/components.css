@@ -1324,3 +1324,14 @@ a.tools-item{ display:block; text-decoration:none; color:inherit; }
 .card-ind .ci-gear, .card-ind [data-remove], .card-ent [data-remove]{
   display:inline-flex; align-items:center; justify-content:center; min-width:24px; min-height:24px;
 }
+
+/* ─── V3: شارات العمل القابلة للضغط (components/work-badges.js) ─── */
+.wbg-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.wbg { display: inline-flex; align-items: center; gap: 3px; min-height: 26px; max-width: 100%; padding: 1px 9px; border: 1px solid var(--line-strong); border-radius: var(--r-pill); background: var(--paper); color: var(--ink-2); font: inherit; font-size: var(--fs-xs); line-height: 1.4; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wbg:hover { border-color: var(--accent); color: var(--ink-1); }
+.wbg:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.wbg-pf[data-kind="growth"] { background: var(--good-bg); color: var(--good-ink); }
+.wbg-pf[data-kind="founding"] { background: var(--warn-bg); color: var(--warn-ink); }
+.wbg-pf[data-kind="vision"] { background: var(--info-bg); color: var(--info-fg); }
+.wbg-link { border-style: dashed; }
+@media (pointer: coarse) { .wbg { min-height: 32px; } }

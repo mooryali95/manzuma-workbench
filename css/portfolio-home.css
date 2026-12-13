@@ -114,3 +114,4 @@
 .dh-sec a { color: var(--brand-green); text-decoration: none; border-block-end: 1px solid var(--gold-mid); font-weight: 600; }
 .dh-sec a:hover, .dh-sec a:focus-visible { color: var(--brand-green-deep); border-block-end-color: var(--brand-gold); }
 .dh-sec ul { padding-inline-start: var(--s-4); line-height: 1.9; }
+.ph-rows li > .wbg-row { padding: 0 var(--s-3) var(--s-2); }

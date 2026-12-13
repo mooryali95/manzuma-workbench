@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.127.0';
+const VERSION = '6.128.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -54,6 +54,7 @@ const ASSETS = [
   '/js/audit-model.js',
   '/js/audit-summary.js',
   '/js/auth.js',
+  '/js/badges-model.js',
   '/js/baseline-model.js',
   '/js/board-export-model.js',
   '/js/board-model.js',
@@ -115,6 +116,7 @@ const ASSETS = [
   '/js/components/timeline-drag.js',
   '/js/components/toast.js',
   '/js/components/undo.js',
+  '/js/components/work-badges.js',
   '/js/components/work-fields.js',
   '/js/concept-model.js',
   '/js/council-board-model.js',

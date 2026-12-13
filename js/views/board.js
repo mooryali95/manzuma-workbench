@@ -20,6 +20,7 @@ import { count } from '../ar.js';
 import { parseScoped, rememberScope, serializeFilters, activeCount, filterBarHtml, bindFilterBar } from '../filters.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
 import { dualDate } from '../dates.js';
+import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 /* v6.61: النموذج نُقل إلى board-model.js؛ يُعاد تصديره هنا للتوافق */
@@ -288,7 +289,7 @@ function cardsHtml(store, M, selPf, selCol, group) {
     return `<article class="bd-card ${it.health}">
       <div class="bd-card-top"><span class="bd-kind">${esc(LEVEL[it.node.kind]?.label || '')}</span>${badge(it.health)}</div>
       <a class="bd-card-title" href="#item?id=${attr(encodeURIComponent(it.node.id))}">${esc(it.node.name)}</a>
-      <div class="bd-chips">${chips(it)}</div>
+      <div class="bd-chips">${workBadgesFor(store.full, it.node.id)}${chips(it)}</div>
       ${kids.length ? `<div class="bd-strip" aria-label="المشاريع">${kids.map(k =>
         `<a class="bd-proj ${k.health}" href="#item?id=${attr(encodeURIComponent(k.node.id))}" title="${attr(HEALTH_LABEL[k.health])}"><i class="bd-dot ${k.health}"></i>${esc(k.node.name)}</a>`).join('')}</div>` : ''}
     </article>`;

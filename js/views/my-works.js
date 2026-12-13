@@ -6,7 +6,9 @@
 import { count } from '../ar.js';
 import { dualDate } from '../dates.js';
 import { ROLE_LABEL } from '../pm-model.js';
-import { currentScope, scopeCouncilIds } from '../scope.js';   /* U1 */
+import { currentScope, scopeCouncilIds, hashRoute } from '../scope.js';   /* U1 */
+import { itemPortfolio } from '../links-model.js';   /* V3: فلتر المحفظة */
+import { workBadgesHtml } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const KIND = { products: 'منتج', initiatives: 'مبادرة', projects: 'مشروع' };
@@ -15,16 +17,21 @@ export function renderMyWorks(root, store) {
   /* U1: الأعمال التي مجلسها خارج نطاق الشارة تُخفى */
   const scope = currentScope(store);
   const ids = scopeCouncilIds(store, scope);
+  const pf = String(hashRoute().params?.f_pf || '').split(',').filter(Boolean);
   const list = store.myWorks().filter(({ item }) => {
     if (!ids.length) return true;
     const c = store.councilOfNode('item:' + item.id);
     return c == null || ids.includes(String(c));
+  }).filter(({ item }) => {
+    /* V3: شارة المحفظة (f_pf) تحصر الأعمال بمحفظتها، لا بمجلسها وحده */
+    return !pf.length || pf.includes(String(itemPortfolio(store.full, item) ?? ''));
   });
   const note = scope.label?.kind !== 'all' ? `<p class="muted" data-mw-scope>ضمن النطاق: ${esc(String(scope.label.text || '').replace(/^●\s*/, ''))}</p>` : '';
   const pms = list.filter(x => x.role === 'pm').length;
   const row = ({ item, role }) => `<li class="mw-row" data-item="${attr(item.id)}">
       <a href="#item?id=${attr(encodeURIComponent(item.id))}">${esc(item.name || item.id)}</a>
       <span class="mw-kind">${esc(KIND[item._tb] || item.entity_type || '')}${item.updated_at ? ' · حُدّث ' + esc(dualDate(item.updated_at)) : ''}</span>
+      ${workBadgesHtml(store.full, item)}
       <span class="chip mw-role">${esc(ROLE_LABEL[role] || role)}</span>
     </li>`;
   root.innerHTML = `<section class="card mw-page">
