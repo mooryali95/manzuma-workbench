@@ -27,7 +27,9 @@ test('تطبيع الاسم العربي', () => {
 });
 
 test('أين يعمل: المقاعد غير الشاغرة والتشكيلات (بمجلس المفهوم) والمهام بالاسم', () => {
-  const w = whereOf(F(), 'ind', 'p1');
+  const f = F();
+  f.individuals[1].name_ar = 'اسم مختلف';
+  const w = whereOf(f, 'ind', 'p1');
   assert.equal(w.seats.length, 1);
   assert.equal(w.seats[0].council.name_ar, 'مجلس الأهلية');
   assert.equal(w.formations.length, 1);
@@ -77,4 +79,20 @@ test('mergePlan: الأعمال التي الجهة عميلها تنتقل', as
   const p = mergePlan(full, 'ent', { id: 'a' }, { id: 'b' });
   assert.deepEqual(p.items, [{ tb: 'projects', id: 'p1' }]);
   assert.match(p.line, /1 عمل/);
+});
+
+test('تشابه الاسم بعد التطبيع يحجب تفاصيل المهمة عن الموردين ولا يضيف إلى العدّ', () => {
+  const f = F();
+  for (const id of ['p1', 'p2']) {
+    const w = whereOf(f, 'ind', id);
+    assert.equal(w.ambiguous, true);
+    assert.deepEqual(w.tasks, []);
+    assert.equal(w.count, w.seats.length + w.formations.length);
+    assert.match(whereLine(w), /تشابه/);
+  }
+  f.individuals[1].deleted_at = '2027-01-02';
+  assert.equal(whereOf(f, 'ind', 'p1').tasks.length, 1);
+  f.entities[0].name_ar = f.individuals[0].name_ar;
+  assert.equal(whereOf(f, 'ent', 'e1').tasks.length, 0);
+  assert.equal(whereOf(f, 'ind', 'p1').tasks.length, 0);
 });

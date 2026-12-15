@@ -1,3 +1,4 @@
+import { workBadgesFor } from '../components/work-badges.js';
 /**
  * views/council-board.js  (S3 · docs/ROADMAP_2027.md، E3)
  * 🏛 «لوحة المجلس»: وضع داخل «الخطة الشاملة» — #roadmap?view=board&year=2027
@@ -99,6 +100,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
           <i class="cb-hdot h-${attr(r.health)}" title="${attr(HEALTH_LABEL[r.health] || '')}" aria-hidden="true"></i>
           <a href="${attr(r.href)}" class="cb-nm" title="${attr(r.name)}">${esc(r.name)}</a>
           ${r.state === 'proposed' ? '<span class="cb-prop">مقترح</span>' : ''}
+          ${printing ? '' : workBadgesFor(store.full, r.id)}
           <small class="cb-sub">${LEVEL[r.kind] || ''} · ${esc(HEALTH_LABEL[r.health] || '')}</small>
         </div>
         <div class="cb-track">${grid}${r.phases.map(p => phaseBtn(r, p)).join('')}${r.milestones.map(m => msBtn(r, m)).join('')}

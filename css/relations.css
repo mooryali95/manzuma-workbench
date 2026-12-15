@@ -32,7 +32,14 @@
   border-radius:var(--r-xl); padding:var(--s-3) var(--s-4); margin-bottom:var(--s-3); color:var(--ink-1); }
 .rl-summary[hidden]{ display:none; }
 .rl-sn{ font-weight:800; }
-.rl-sp{ color:var(--ink-2); }
+.rl-sp{ color:var(--ink-2); overflow-wrap:anywhere; }
+.rl-f[hidden]{ display:none; }
+.rl-destinations{ flex:1 1 100%; order:1; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr)); gap:var(--s-2); }
+.rl-destinations .rl-sp{ padding:var(--s-2) var(--s-3); border:1px solid var(--line); border-radius:var(--r-md);
+  background:var(--paper); font-size:.88rem; text-decoration:none; }
+.rl-destinations .rl-sp:is(:hover,:focus-visible){ border-color:var(--gold-mid); text-decoration:underline; text-underline-offset:3px; }
+.rl-destinations strong{ display:block; margin-bottom:var(--s-1); color:var(--ink-1); }
+.rl-destinations a[data-role="home"]{ border-inline-start:3px solid var(--gold-icon); }
 .rl-sa{ display:inline-flex; gap:var(--s-2); margin-inline-start:auto; }
 
 /* ===== الشبكة ===== */

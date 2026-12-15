@@ -173,7 +173,7 @@ export function renderPortfolios(root, store, router, params = {}) {
   root.appendChild(kanban);
 
   if (params.new && canWrite) {          /* من البحث السريع: «محفظة جديدة» */
-    history.replaceState(null, '', '#portfolios');
+    history.replaceState(history.state, '', '#portfolios');
     portfolioForm(store, null, rerender);
   }
 }

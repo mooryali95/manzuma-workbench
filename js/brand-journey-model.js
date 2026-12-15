@@ -5,7 +5,7 @@
  * «يُؤسَّس في»: روابط «يؤسس لـ» (wb_item_links) من أعمال البراند (الروابط لا تستهدف البراند نفسه).
  * نموذج نقي: يقرأ full ولا يكتب. بلا مبالغ.
  */
-import { LINK_ROLES, itemPortfolio, targetName, targetHref } from './links-model.js';
+import { LINK_ROLES, visibleLinks, itemCouncil, itemPortfolio, targetName, targetHref } from './links-model.js';
 import { seatsOf, seatSummary } from './seats-model.js';
 import { reqsOf, reqSummary, progressLine } from './reqs-model.js';
 
@@ -112,12 +112,14 @@ export function journeyOf(full, brand, originId = null) {
 
 /* «يُؤسَّس في»: أهداف روابط «يؤسس لـ» من أعمال البراند (بلا تكرار) */
 export function foundsIn(full, brandId) {
-  const works = new Map(brandWorks(full, brandId).map(w => [w.id, w]));
+  if (!full || !brandId) return [];
+  const scope = visibleLinks(full);
+  if (!scope.live(byId(full.brands, brandId), 'brands')) return [];
   const out = new Map();
-  for (const l of full?.item_links || []) {
-    if (l.deleted_at || l.role !== 'founds' || !works.has(S(l.item_id))) continue;
+  for (const { link: l, row } of scope.entries({ brandId })) {
+    if (l.role !== 'founds') continue;
     const k = l.target_kind + ':' + S(l.target_id);
-    const from = works.get(S(l.item_id)).name;
+    const from = row.name || row.name_ar || '';
     if (out.has(k)) { if (!out.get(k).from.includes(from)) out.get(k).from.push(from); continue; }
     out.set(k, { key: k, kind: l.target_kind, id: S(l.target_id), name: targetName(full, l.target_kind, l.target_id), href: targetHref(l.target_kind, l.target_id), from: [from] });
   }
@@ -125,15 +127,52 @@ export function foundsIn(full, brandId) {
 }
 export const FOUNDS_ICON = LINK_ROLES.founds.icon;
 
-/* مجالس البراند (councils.brand_id) بمقاعدها ومتطلباتها */
-export function brandCouncils(full, brandId, today = '') {
-  return (full?.councils || []).filter(c => live(c) && !c._virtual && S(c.brand_id) === S(brandId) && S(brandId))
-    .map(c => {
+/* نطاق البراند يمثل أسباب الوصول للنطاق المرئي، ولا يستنتج تفويضاً أو ملكية من رابط.
+   تبقى علاقة المجلس المباشرة وحدها قابلة لفك الربط. */
+export function brandCouncilPaths(full, brandId, { includeLinks = false } = {}) {
+  const brand = byId(full?.brands, brandId);
+  if (!live(brand)) return [];
+  const scope = visibleLinks(full);
+  const visible = (table, row) => scope.live(row, table);
+  if (!visible('brands', brand)) return [];
+  const paths = new Map();
+  for (const council of scope.councils) {
+    const id = S(council.id);
+    const org = byId(full.orgs, council.org_id);
+    paths.set(id, { id, council, orgName: org?.name_ar || '', direct: S(council.brand_id) === S(brandId),
+      portfolio: null, works: new Set(), roles: new Map() });
+  }
+  const origin = (full.products || []).filter(w => S(w.brand_id) === S(brandId) && visible('products', w))
+    .sort((a, b) => S(a.created_at).localeCompare(S(b.created_at)))[0];
+  const pf = byId(full.portfolios, brandHome(full, brand, origin?.id));
+  const home = pf && paths.get(S(pf.council_id));
+  if (home && visible('portfolios', pf)) home.portfolio = pf;
+  for (const t of ITEM_TABLES) for (const w of full[t] || []) {
+    if (S(w.brand_id) !== S(brandId) || !visible(t, w)) continue;
+    paths.get(S(itemCouncil(full, w)))?.works.add(S(w.id));
+  }
+  if (includeLinks) {
+    for (const { link, target, row } of scope.entries({ brandId })) {
+      const roles = paths.get(target.councilId).roles;
+      if (!roles.has(link.role)) roles.set(link.role, new Map());
+      roles.get(link.role).set(S(row.id), row.name || row.name_ar || 'عمل');
+    }
+  }
+  return [...paths.values()].filter(p => p.direct || p.portfolio || p.works.size || p.roles.size)
+    .map(({ works, roles, ...p }) => ({ ...p, workIds: [...works], linkRoles: [...roles].map(([role, rows]) =>
+      ({ role, label: LINK_ROLES[role].ar, works: [...rows].map(([id, name]) => ({ id, name })) })) }));
+}
+
+/* استدعاءات إدارة الربط تقرأ المباشر وحده. شاشة الاستكشاف تعرض الأسباب الإضافية. */
+export function brandCouncils(full, brandId, today = '', { related = false } = {}) {
+  return brandCouncilPaths(full, brandId, { includeLinks: related }).filter(path => related || path.direct)
+    .map(path => {
+      const c = path.council;
       const seats = seatsOf(full, c);
       const ss = seatSummary(seats);
       const rs = reqSummary(reqsOf(full, c, today));
-      return { id: S(c.id), council: c, name: c.name_ar || '', icon: c.icon || '🏛', seats, seatSum: ss, reqSum: rs, line: progressLine(ss, rs) };
-    }).sort((a, b) => ar(a.name, b.name));
+      return { ...path, name: c.name_ar || '', icon: c.icon || '🏛', seats, seatSum: ss, reqSum: rs, line: progressLine(ss, rs) };
+    }).sort((a, b) => Number(b.direct) - Number(a.direct) || ar(a.name, b.name));
 }
 /* المجالس القابلة للربط؛ المرتبط ببراند آخر يحمل اسمه (linkedTo) ويحتاج تأكيداً */
 export const linkableCouncils = (full, brandId) => (full?.councils || [])

@@ -1,3 +1,4 @@
+import { workBadgesFor } from '../components/work-badges.js';
 /**
  * views/lenses.js («مركز المنظورات») — #lenses?lv=pf|council|org
  *  • المحافظ (افتراضي): الكيانات × أنواع المحافظ، والخلية تفتح محافظ الكيان من النوع بأعمالها (lvo + lvk).
@@ -9,7 +10,7 @@
 import { NO_ORG as EG_NO_ORG } from '../entity-group-model.js';   /* S3 */
 import { isOwnerOf } from '../components/entity-groups.js';
 import { councilBrand, journeyOn } from '../brand-journey-model.js';   /* U5 */
-import { lensContext, pfLens, pfCellDetail, councilLens, orgLens, lensParams, LENS_KEYS, LENS_LABEL, NO_ORG } from '../lenses-model.js';
+import { lensContext, pfLens, pfCellDetail, councilLens, orgLens, lensParams, LENS_LABEL, NO_ORG } from '../lenses-model.js';
 import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
 import { creatorLine } from '../data-setup-model.js';   /* S4 */
 import { STATUS_LABEL } from '../lifecycle-model.js';
@@ -41,19 +42,13 @@ export function renderLenses(root, store, router, params = {}) {
   const councils = (store.councils || []).filter(c => !c._virtual && councilInScope(store, c.id, ids));
   const narrowed = ids.length > 0;
   const ctx = lensContext(store.full, {
-    today, councils, restricted: narrowed,
+    today, councils, restricted: narrowed, portfolioId: scope.pfId,
     orgs: store.orgsEnabled ? store.orgs : [], councilKinds: store.councilKinds, portfolioKinds: store.portfolioKinds,
     healthOf: (r) => healthOfItem(store, r, today),
     statusOf: (r, t) => store.life?.status?.(t, r) || 'active'
   });
   const go = (patch) => router.navigate('lenses', { lv: P.lv, ...patch });
 
-  const chips = `<div class="ln-scope" role="group" aria-label="الكيان">
-      <button type="button" class="ln-chip" data-all aria-pressed="${!narrowed}">الكل</button>
-      ${ctx.rows.length && narrowed ? ctx.rows.map(r => `<span class="ln-chip on">${esc(r.name)}</span>`).join('') : ''}
-    </div>`;
-  const switcher = `<div class="ln-switch" role="radiogroup" aria-label="المنظور">${LENS_KEYS.map(k =>
-    `<button type="button" role="radio" class="ln-tab" data-lv="${k}" aria-checked="${k === P.lv}">${LENS_LABEL[k]}</button>`).join('')}</div>`;
   /* S3 (R4): «بلا كيان» آخراً (lenses-model)، وللمالك «انقل إلى كيان…» */
   const orgName = (r) => r.id === NO_ORG ? `${esc(r.name)}${isOwnerOf(store) ? ' <a class="eg-move" href="#admin?tab=structure" data-eg-move>انقل إلى كيان…</a>' : ''}`
     : `<button type="button" class="ln-org" data-narrow="${attr(r.id)}" title="احصر النطاق بهذا الكيان">${esc(r.name)}</button>`;
@@ -65,28 +60,28 @@ export function renderLenses(root, store, router, params = {}) {
   else {
     body = pfBody(pfLens(store.full, { ctx }), orgName, P);
     const D = P.org && P.kind ? pfCellDetail(store.full, P.org, P.kind, { ctx }) : null;
-    if (D) body += detailBody(D);
+    if (D) body += detailBody(D, store.full);
   }
 
   root.innerHTML = `<section class="ln-page" data-lens="${P.lv}">
     <header class="ln-hero">
-      <div><h2 class="ln-h">🔭 مركز المنظورات</h2>
-        <p class="ln-sub">${esc(dualDate(today))} · انتقل بين منظور المحافظ والمجالس والكيانات. بلا مبالغ مالية.</p></div>
+      <div><h2 class="ln-h">${P.lv === 'org' ? 'نظرة على الكيانات' : LENS_LABEL[P.lv]}</h2>
+        <p class="ln-sub">${esc(dualDate(today))}</p></div>
       <a class="btn sm" href="#roadmap?view=overview&year=2027">نظرة 2027</a>
-      ${switcher}
     </header>
-    ${chips}
     ${body}
   </section>`;
 
-  root.querySelectorAll('[data-lv]').forEach(b => b.addEventListener('click', () => router.navigate('lenses', { lv: b.dataset.lv })));
   root.querySelector('[data-lb]')?.addEventListener('click', () => go({ lvk: params.lvk, lvo: params.lvo, lb: params.lb === '1' || params.lb === 1 ? undefined : 1 }));
-  root.querySelector('[data-all]')?.addEventListener('click', () => go(setScope(store, {})));
-  root.querySelectorAll('[data-narrow]').forEach(b => b.addEventListener('click', () => go(setScope(store, { o: [b.dataset.narrow] }))));
+  root.querySelectorAll('[data-narrow]').forEach(b => b.addEventListener('click', () => {
+    const id = b.dataset.narrow;
+    router.navigate(P.lv === 'council' ? 'councils' : 'structure', setScope(store, { o: [id] }));
+  }));
   /* V1: خلية «كيان × نوع المجلس»: النقر على المجلس ينقل المستوى إلى كيان صفّه */
   root.querySelectorAll('[data-corg]').forEach(b => b.addEventListener('click', () => {
     const o = b.closest('tr[data-org]')?.dataset.org;
-    if (o && o !== NO_ORG) go({ lvk: params.lvk, lvo: params.lvo, lb: params.lb, ...setScope(store, { o: [o] }) });
+    const id = b.closest('[data-council]')?.dataset.council;
+    if (id) router.navigate('councils', { f_o: o === NO_ORG ? '' : o, f_c: id });
   }));
   root.querySelectorAll('[data-cell]').forEach(b => b.addEventListener('click', () => {
     const [o, k] = b.dataset.cell.split('|');
@@ -125,7 +120,7 @@ function pfBody(M, orgName, P) {
   </div>`;
 }
 
-function workLi(w) {
+function workLi(w, full) {
   const st = STATUS_LABEL[w.status] || '';
   return `<li class="ln-work" data-work="${attr(w.id)}"${w.linked ? ' data-linked="1"' : ''}>
     <a href="#item?id=${attr(enc(w.id))}" class="ln-wn">${esc(w.name)}</a>
@@ -134,16 +129,16 @@ function workLi(w) {
     <span class="ln-h-chip" data-h="${attr(w.bucket)}">${esc(HEALTH_LABEL[w.health] || BAR_LABEL.other)}</span>
     ${w.overdue ? '<span class="ln-late">⚠ متأخر</span>' : ''}
     ${w.linked ? `<span class="ln-badge" data-badge="linked" title="${attr('موطنه: ' + w.home)}">🔗 مرتبط · ${esc(w.home)}</span>` : '<span class="ln-badge" data-badge="home">📍 موطن</span>'}
-    ${range(w)}
+    ${range(w)}${workBadgesFor(full, w.id)}
   </li>`;
 }
 
-function detailBody(D) {
+function detailBody(D, full) {
   return `<section class="ln-detail" aria-label="${attr(`${D.org.name} · ${D.kind.label}`)}">
     <header class="ln-dh"><h3>${esc(D.org.name)} · محافظ ${esc(D.kind.label)}</h3><button type="button" class="btn sm ghost" data-close>إغلاق</button></header>
     ${D.portfolios.length ? D.portfolios.map(p => `<article class="ln-pf" data-pf="${attr(p.id)}">
       <h4><a href="#portfolio?pf=${attr(enc(p.id))}">${esc(p.name)}</a> <small class="it-muted">${esc(p.councilName)}</small></h4>
-      ${p.works.length || p.linked.length ? `<ul class="ln-works">${p.works.map(workLi).join('')}${p.linked.map(workLi).join('')}</ul>` : '<p class="it-muted">لا أعمال بعد.</p>'}
+      ${p.works.length || p.linked.length ? `<ul class="ln-works">${p.works.map(w => workLi(w, full)).join('')}${p.linked.map(w => workLi(w, full)).join('')}</ul>` : '<p class="it-muted">لا أعمال بعد.</p>'}
     </article>`).join('') : '<p class="it-muted">لا محفظة من هذا النوع.</p>'}
   </section>`;
 }

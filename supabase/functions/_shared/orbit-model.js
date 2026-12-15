@@ -1,3 +1,4 @@
+import { resolveHome } from './hierarchy-model.js';
 /**
  * orbit-model.js (v6.3)
  * طبقة الحساب الوحيدة للمدار — دوال نقية قابلة للاختبار (tests/orbit-model.test.mjs).
@@ -173,7 +174,7 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
   const addSector = (s) => { if (!sectors.has(s.id)) sectors.set(s.id, { ...s, open: 0 }); return s.id; };
 
   const seen = new Set();
-  const scopeIds = level.type === 'all' ? councils.map(c => c.id) : [level.councilId];
+  const scopeIds = level.type === 'all' ? (level.councilIds ?? councils.map(c => c.id)) : [level.councilId];
   for (const cid of scopeIds) {
     const council = councils.find(c => c.id === cid);
     if (!council) continue;
@@ -205,9 +206,10 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
     for (const tb of ORBIT.kinds) {
       for (const raw of s[tb] || []) {
         if (raw.is_active === false) continue;
-        const concept = conceptById.get(String(raw.parent_id)) || null;
-        const pfId = raw.portfolio_override_id ? String(raw.portfolio_override_id)
-                   : (concept?.portfolio_id ? String(concept.portfolio_id) : null);
+        /* موطن واحد للتصفية والتجميع والتفاصيل، بما فيه تجاوز المنتج الأب. */
+        const { conceptId, portfolioId: pfId } = resolveHome(raw, s);
+        if (level.type === 'all' && level.portfolioId && pfId !== String(level.portfolioId)) continue;
+        const concept = conceptById.get(conceptId) || null;
         const portfolio = pfId ? pfById.get(pfId) || null : null;
         let sector;
         if (seen.has(String(raw.id))) continue;   /* عنصر محوَّل لمحفظة مجلس آخر يُحسب مرة واحدة */

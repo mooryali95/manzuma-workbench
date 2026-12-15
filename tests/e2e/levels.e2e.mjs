@@ -11,7 +11,6 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { chromium } from 'playwright';
-
 const ROOT = normalize(join(import.meta.dirname, '..', '..'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = createServer(async (req, res) => {
@@ -26,7 +25,6 @@ const server = createServer(async (req, res) => {
 });
 await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
-
 const C = (id, name, so, org, brand = null) => ({ id, name_ar: name, icon: '🏛', color: '#8B6914', sort_order: so, is_active: true, status: 'active', org_id: org, brand_id: brand });
 const FIXTURE = {
   orgs: [{ id: 'org_m', name_ar: 'منظومة الخبرة', kind: 'company', sort_order: 1, is_active: true }, { id: 'org_n', name_ar: 'نهر', kind: 'company', sort_order: 2, is_active: true },
@@ -62,7 +60,6 @@ const FIXTURE = {
   project_phases: [], entities: [], tasks: [], decisions: [],
   users: [{ user_id: 'local', email: 'owner@local', role: 'owner' }]
 };
-
 const failures = [];
 let TAG = '';
 const fail = (msg) => { failures.push(`${TAG} ${msg}`); console.log(`  ✗ ${msg}`); };
@@ -99,14 +96,13 @@ async function pick(page, from, name) {
   await page.waitForTimeout(600);
 }
 const rootText = (page) => page.locator('#app-root').innerText().catch(() => '');
-
 async function l1(page) {
   console.log(`${TAG} (1) الافتراضي «منظومة قيمة»، ثم كيان ثم براند، والفتات تعود`);
   await gotoHash(page, '#board');
   check(await page.locator('#level-bar').count() === 1, 'شريط المستوى بجوار الشعار');
   check(await page.locator('#app-title').count() === 0, 'لا شارة نطاق ثانية في الرأس');
   check((await crumbs(page)).join('|') === 'منظومة قيمة', '«منظومة قيمة» افتراضياً', (await crumbs(page)).join('|'));
-  check(!/f_o=/.test(await hashOf(page)), 'الرابط بلا مستوى في القمة', await hashOf(page));
+  check(/f_o=(&|$)/.test(await hashOf(page)), 'رابط القمة صريح', await hashOf(page));
   let t = await rootText(page);
   check(/الأفق|الخبرة/.test(t) && /نهر/.test(t), 'القمة تعرض كل الكيانات', short(t));
   await pick(page, 'top', 'منظومة الخبرة');
@@ -117,8 +113,7 @@ async function l1(page) {
   check(!/محفظة نهر/.test(t), 'الكيان يحصر اللوحة (لا محفظة نهر)', short(t));
   const chipsTxt = await page.$$eval('.bd-cchip', xs => xs.map(x => x.textContent.trim()).join('|'));
   check(/مجلس الخبرة/.test(chipsTxt) && !/مجلس نهر/.test(chipsTxt), 'رقائق المجالس بمستوى الكيان (لا مجلس نهر)', chipsTxt);
-  const row = await page.evaluate(() => { const r = document.getElementById('level-row'), h = document.getElementById('shell-header'); return r && h ? [Math.round(r.getBoundingClientRect().width), Math.round(h.getBoundingClientRect().width), r.getBoundingClientRect().top >= h.getBoundingClientRect().bottom - 1] : null; });
-  check(row && row[0] >= row[1] - 2 && row[2], 'الصف كامل العرض تحت الترويسة', JSON.stringify(row));
+  check(await page.locator('#shell-header .brand + #level-row').count() === 1, 'المستوى بجوار الشعار');
   await page.locator('#level-bar .lv-li.is-last .lv-drop').click();
   await page.waitForSelector('.lv-menu .lv-mi', { timeout: 3000 });
   const items = await page.$$eval('.lv-menu .lv-mi', xs => xs.map(x => x.textContent.trim()));
@@ -135,7 +130,6 @@ async function l1(page) {
   await crumb(page, 'top', 'منظومة قيمة');
   check((await crumbs(page)).join('|') === 'منظومة قيمة', 'فتات «منظومة قيمة» يعود إلى القمة', await bar(page));
 }
-
 async function l2(page) {
   console.log(`${TAG} (2) لوحة المفاتيح`);
   await gotoHash(page, '#board');
@@ -154,21 +148,14 @@ async function l2(page) {
   check(/f_o=org_n/.test(await hashOf(page)), '↓ ثم End ثم Enter يختار آخر كيان', await hashOf(page));
   await crumb(page, 'top', 'منظومة قيمة');
 }
-
 async function l3(page) {
-  console.log(`${TAG} (3) لا تبديل تلقائي: مجلس من كيان آخر ← ملاحظة بزر، و«× عودة»`);
+  console.log(`${TAG} (3) تبديل تلقائي إلى كيان المجلس، و«× عودة»`);
   await gotoHash(page, '#board?f_o=org_m');
   await clearToasts(page);
   await gotoHash(page, '#orbit?c=council_n');
-  check(await current(page) === 'منظومة الخبرة', 'فتح مجلس نهر لا يغيّر المستوى', await bar(page));
-  check(!/انتقلت إلى/.test(await lastToast(page)), 'لا تنبيه انتقال', await lastToast(page));
-  const note = page.locator('#level-note:not([hidden])');
-  check(await note.count() === 1 && /هذا المجلس في نهر/.test(await note.innerText()), 'ملاحظة «هذا المجلس في نهر — انتقل إليه»', await note.innerText().catch(() => ''));
-  check(/f_o=org_m/.test(await hashOf(page)), 'الرابط يبقي الكيان', await hashOf(page));
-  await page.locator('#level-note [data-lv-go]').click();
-  await page.waitForTimeout(700);
+  check(/انتقلت إلى نهر/.test(await lastToast(page)), 'تنبيه انتقال المجلس', await lastToast(page));
   check(await current(page) === 'نهر' && /#orbit/.test(await hashOf(page)) && /c=council_n/.test(await hashOf(page)) && /f_o=org_n/.test(await hashOf(page)), '«انتقل إليه» يبدّل المستوى ويبقى في الصفحة', await hashOf(page));
-  check(await page.locator('#level-note:not([hidden])').count() === 0, 'الملاحظة تختفي بعد الانتقال');
+  check(await page.locator('#level-note').count() === 0, 'لا حاجة للانتقال اليدوي');
   await gotoHash(page, '#board?f_o=org_m&f_c=council_m1');
   check(await current(page) === 'منظومة الخبرة', 'فلتر مجلس لا يغيّر المستوى', await bar(page));
   check(await page.locator('#level-bar .lv-filter').count() === 1 && /مجلس الأفق/.test(await page.locator('#level-bar .lv-filter').innerText()), 'المجلس فلتر داخل الصفحة لا مستوى', await bar(page));
@@ -185,12 +172,8 @@ async function l3(page) {
   await gotoHash(page, '#org?o=org_m');
   const ol = page.locator('[data-sec="councils"] a[href*="f_c=council_m2"]').first();
   check(await ol.count() === 1 && /f_o=org_m/.test(await ol.getAttribute('href')), 'روابط مجالس بيت الكيان تحمل f_o', await ol.getAttribute('href').catch(() => ''));
-  /* الملاحظة لا يُعاد رسمها مع تحديث بالمستوى نفسه */
-  await gotoHash(page, '#board?f_o=org_m');
-  await gotoHash(page, '#item?id=w_n');
-  await page.evaluate(() => { window.__noteNode = document.querySelector('#level-note span'); window.dispatchEvent(new HashChangeEvent('hashchange')); });
-  await page.waitForTimeout(500);
-  check(await page.evaluate(() => !!window.__noteNode && document.querySelector('#level-note span') === window.__noteNode), 'الملاحظة لا تُعاد كتابتها (لا إعلان مكرر)');
+  await page.reload(); await page.waitForSelector('#level-bar .lv-crumb[aria-current]');
+  check(/f_o=org_m/.test(await hashOf(page)), 'المستوى ثابت عند إعادة التحميل');
   await gotoHash(page, '#board?f_o=org_n');
   const home = page.locator('#level-bar [data-lv-home]');
   check(await home.count() === 1 && /عودة إلى منظومة قيمة/.test(await home.textContent()), 'زر «× عودة إلى منظومة قيمة» داخل الكيان');
@@ -199,7 +182,6 @@ async function l3(page) {
   check((await crumbs(page)).join('|') === 'منظومة قيمة' && /#board/.test(await hashOf(page)), '«× عودة» يعيد إلى القمة', await hashOf(page));
   check(await page.locator('#level-bar [data-lv-home]').count() === 0, 'لا زر عودة في القمة');
 }
-
 async function l4(page) {
   console.log(`${TAG} (4) النقر على كيان في المنظورات`);
   await gotoHash(page, '#lenses?f_o=');
@@ -209,11 +191,10 @@ async function l4(page) {
   await btn.click();
   await page.waitForTimeout(600);
   check(await current(page) === 'نهر', 'النقر على الكيان ينقل المستوى', await bar(page));
-  check(/#lenses/.test(await hashOf(page)), 'يبقى في المنظورات', await hashOf(page));
+  check(/#structure/.test(await hashOf(page)), 'يعرض أعمال الكيان في المحافظ', await hashOf(page));
 }
-
 async function l5(page) {
-  console.log(`${TAG} (5) عمل مرتبط 🔗 من كيان آخر: المستوى باقٍ، والملاحظة تنقل`);
+  console.log(`${TAG} (5) عمل مرتبط 🔗 من كيان آخر: ينتقل إلى موطنه`);
   await gotoHash(page, '#board?f_o=org_m');
   await gotoHash(page, '#portfolio?pf=pf_m2');
   check(await current(page) === 'منظومة الخبرة', 'بيت المحفظة في المستوى نفسه', await bar(page));
@@ -222,15 +203,9 @@ async function l5(page) {
   if (await a.count()) await a.click(); else { fail('لا رابط 🔗 للعمل المرتبط — فُتح بالرابط'); await gotoHash(page, '#item?id=w_n'); }
   await page.waitForTimeout(700);
   check(/#item\?id=w_n/.test(await hashOf(page)), 'فُتح العمل المرتبط', await hashOf(page));
-  check(await current(page) === 'منظومة الخبرة', 'العمل من نهر لا يغيّر المستوى', await bar(page));
-  check(!/انتقلت إلى/.test(await lastToast(page)), 'لا تنبيه انتقال', await lastToast(page));
-  const note = page.locator('#level-note:not([hidden])');
-  check(await note.count() === 1 && /هذا العمل في نهر/.test(await note.innerText()), 'ملاحظة «هذا العمل في نهر — انتقل إليه»', await note.innerText().catch(() => ''));
-  await page.locator('#level-note [data-lv-go]').click();
-  await page.waitForTimeout(700);
+  check(/انتقلت إلى نهر/.test(await lastToast(page)), 'تنبيه انتقال العمل', await lastToast(page));
   check(await current(page) === 'نهر' && /#item\?id=w_n/.test(await hashOf(page)) && /f_o=org_n/.test(await hashOf(page)), 'النقر يبدّل إلى نهر ويبقى في العمل', await hashOf(page));
 }
-
 async function l6(page) {
   console.log(`${TAG} (6) الرابط يحمل المستوى ويبقى بعد إعادة التحميل`);
   await gotoHash(page, '#tree?f_o=org_m&f_b=br_s');
@@ -243,7 +218,6 @@ async function l6(page) {
   await gotoHash(page, '#councils');
   check(/براند مشترك/.test(await bar(page)) && /f_b=br_s/.test(await hashOf(page)), 'آخر مستوى يرافق التنقل ويُكتب في الرابط', await hashOf(page));
 }
-
 async function l7(page) {
   console.log(`${TAG} (7) «اليوم» و«الإدارة» خارج المستوى`);
   await gotoHash(page, '#board?f_o=org_m&f_b=');
@@ -257,7 +231,6 @@ async function l7(page) {
   await gotoHash(page, '#board');
   check(await current(page) === 'منظومة الخبرة', 'العودة من «اليوم» تبقي المستوى', await bar(page));
 }
-
 async function l8(page, vp) {
   console.log(`${TAG} (8) العرض الضيق`);
   await gotoHash(page, '#board?f_o=org_m&f_b=br_a');
@@ -295,7 +268,6 @@ async function l8(page, vp) {
   check((await crumbs(page)).join('|') === 'منظومة قيمة', '«…» يعود إلى القمة', await bar(page));
   check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'لا تمرير أفقي في القمة');
 }
-
 async function l9(page) {
   console.log(`${TAG} (9) مراجعة: التسرّب، الحياة، القيم المتعددة، البراند المرتبط، العمل اليتيم`);
   await gotoHash(page, '#board?f_o=org_m&f_b=br_s');
@@ -311,13 +283,12 @@ async function l9(page) {
   await gotoHash(page, '#board?f_o=org_m');
   await clearToasts(page);
   await gotoHash(page, '#brands?b=br_s');
-  check(await current(page) === 'منظومة الخبرة' && await page.locator('#level-note:not([hidden])').count() === 0, 'البراند المرتبط يُفتح في الكيان الحالي بلا ملاحظة', (await crumbs(page)).join('|'));
+  check(await current(page) === 'براند مشترك' && /f_b=br_s/.test(await hashOf(page)), 'البراند المرتبط يفتح في الكيان الحالي', await bar(page));
   check(/f_o=org_m/.test(await hashOf(page)), 'لا قفز إلى الكيان الأساس', await hashOf(page));
   await gotoHash(page, '#board?f_o=org_m');
   await gotoHash(page, '#item?id=w_o');
-  check((await crumbs(page)).join('|') === 'منظومة قيمة|منظومة الخبرة' && /هذا العمل في نهر/.test(await page.locator('#level-note').innerText()), 'العمل اليتيم: المستوى باقٍ والملاحظة باسم كيان براندِه', (await crumbs(page)).join('|'));
+  check(/f_o=org_n/.test(await hashOf(page)) && /f_b=br_b/.test(await hashOf(page)), 'العمل اليتيم يتبع البراند', await bar(page));
 }
-
 async function l10(page, vp) {
   console.log(`${TAG} (10) القائمة: التبديل والتركيز وTab، والعلم بعد اختيار المستوى نفسه، وخلايا المنظورات`);
   await gotoHash(page, '#board?f_o=');
@@ -338,7 +309,7 @@ async function l10(page, vp) {
   await page.waitForTimeout(400);
   await clearToasts(page);
   await gotoHash(page, '#orbit?c=council_m2');
-  check(await current(page) === 'نهر' && /منظومة الخبرة/.test(await page.locator('#level-note').innerText()), 'بعد اختيار بلا انتقال: المستوى باقٍ والملاحظة تظهر', await bar(page));
+  check(await current(page) === 'منظومة الخبرة' && /انتقلت إلى/.test(await lastToast(page)), 'ينتقل بعد إعادة اختيار المستوى', await bar(page));
   await gotoHash(page, '#lenses?lv=pf&f_o=');
   const cell = page.locator('[data-cell="org_n|growth"]');
   if (check(await cell.count() === 1, 'خلية «نهر × نمو»')) {
@@ -353,7 +324,6 @@ async function l10(page, vp) {
     check(await current(page) === 'منظومة الخبرة', 'النقر على المجلس في الخلية ينقل المستوى إلى كيانه', await bar(page));
   }
 }
-
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
   for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {

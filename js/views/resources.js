@@ -5,7 +5,7 @@
  *                                             أدوار الجهة وممثلوها، والفرد يمثل جهة)
  * كل فعل بـ«تراجع». النطاق: غير «الكل» ⇒ من يعمل في مجالسه فقط.
  */
-import { AFFILIATION, AFF_FILTER, affKey, affLabel, affNext, ENTITY_ROLES, ROLE_KEYS, KIND, kindKey, resourcesOn, listOf, whereOf, whereLine, filterResources,
+import { AFFILIATION, AFF_FILTER, affKey, affLabel, affNext, ENTITY_ROLES, ROLE_KEYS, KIND, kindKey, resourcesOn, listOf, resourceTaskIndex, whereOf, whereLine, filterResources,
   affHistory, representatives, sectorsOf, inScope, dupsOf, mergePlan } from '../resources-model.js';
 import { canEditResources, createResource, updateResource, setAffiliation, confirmedSeatsOf, toggleRole, mergeResource } from '../resources-actions.js';
 import { SEAT_STATES } from '../seats-model.js';
@@ -25,7 +25,7 @@ function replaceRoute(router, patch) {
   const next = { ...params, ...patch };
   for (const k of Object.keys(next)) if (next[k] == null || next[k] === '') delete next[k];
   const qs = new URLSearchParams(next).toString();
-  history.replaceState(null, '', `#resources${qs ? '?' + qs : ''}`);
+  history.replaceState(history.state, '', `#resources${qs ? '?' + qs : ''}`);
   if (router) router.currentRoute = { view: 'resources', params: next };
   return next;
 }
@@ -58,7 +58,8 @@ function renderList(root, store, router, k, params) {
   const ids = scopeCouncilIds(store, scope);
   const scoped = scope.label?.kind && scope.label.kind !== 'all';
   const all = listOf(full, k);
-  const base = scoped ? all.filter(r => inScope(full, k, r, ids)) : all;
+  const taskIndex = resourceTaskIndex(full);
+  const base = scoped ? all.filter(r => inScope(full, k, r, ids, taskIndex)) : all;
   const can = canEditResources(store);
   const sectors = sectorsOf(all);
   const draw = (p = hashRoute().params) => renderList(root, store, router, k, p);
@@ -91,7 +92,7 @@ function renderList(root, store, router, k, params) {
   const paint = (ff) => {
     const rows = filterResources(base, ff);
     list.innerHTML = rows.length ? `<p class="rs-count tnum">${rows.length} ${KIND[k].ar === 'فرد' ? (rows.length === 1 ? 'فرد' : 'أفراد') : (rows.length === 1 ? 'جهة' : 'جهات')}</p>
-      <div class="rs-grid">${rows.map(r => card(full, k, r)).join('')}</div>`
+      <div class="rs-grid">${rows.map(r => card(full, k, r, taskIndex)).join('')}</div>`
       : `<p class="rs-empty">${base.length ? 'لا نتائج بهذه الفلاتر.' : scoped ? 'لا أحد يعمل في مجالس هذا النطاق.' : 'لا موارد بعد.'}</p>`;
   };
   paint(f);
@@ -100,13 +101,13 @@ function renderList(root, store, router, k, params) {
   let t = null;
   root.querySelector('input[data-f="rq"]').addEventListener('input', (e) => {
     clearTimeout(t);
-    t = setTimeout(() => { const p = replaceRoute(router, { rt: k, rq: e.target.value.trim() }); paint({ ...f, q: p.rq || '' }); }, 200);
+    t = setTimeout(() => { if (!e.target.isConnected) return; const p = replaceRoute(router, { rt: k, rq: e.target.value.trim() }); paint({ ...f, q: p.rq || '' }); }, 200);
   });
   root.querySelector('[data-add]')?.addEventListener('click', () => addForm(store, k, sectors, () => draw()));
 }
 
-function card(full, k, r) {
-  const w = whereOf(full, k, r.id);
+function card(full, k, r, taskIndex) {
+  const w = whereOf(full, k, r.id, taskIndex);
   const ent = k === 'ind' && r.entity_id ? (full.entities || []).find(e => String(e.id) === String(r.entity_id) && !e.deleted_at) : null;
   return `<a class="rs-card" href="${attr(hrefOf({ rt: k, rid: r.id }))}" data-rid="${attr(r.id)}" data-aff="${attr(affKey(r.affiliation))}">
     <span class="rs-card-h"><b class="rs-name">${esc(r.name_ar || '')}</b>${affBadge(r.affiliation)}</span>
@@ -185,11 +186,12 @@ function renderOne(root, store, router, k, rec0) {
       ${reps.length ? `<ul class="rs-ul">${reps.map(p => `<li><a href="${attr(hrefOf({ rt: 'ind', rid: p.id }))}">${esc(p.name_ar)}</a> ${affBadge(p.affiliation)}</li>`).join('')}</ul>` : '<p class="rs-empty">لا ممثلين بعد. اختر الجهة من صفحة الفرد («يمثل جهة»).</p>'}
     </section>` : ''}
     <section class="rs-sec" data-where-sec><h3 class="rs-h3">أين يعمل</h3>
+      ${w.ambiguous ? '<p class="rs-empty" data-ambiguous>يوجد أكثر من مورد بهذا الاسم. استُبعدت المهام المطابقة بالاسم من الإجمالي حتى التحقق من صاحبها.</p>' : ''}
       ${w.count ? `
         ${w.seats.length ? `<h4 class="rs-h4">المقاعد</h4><ul class="rs-ul">${w.seats.map(s => `<li data-seat><a href="#seats?council=${encodeURIComponent(s.council_id)}">${esc(s.council.name_ar || '')}</a> · المقعد <span class="tnum">${esc(s.seat_no)}</span>${s.title ? ` (${esc(s.title)})` : ''} · <b>${esc(SEAT_STATES[s.status]?.ar || s.status)}</b></li>`).join('')}</ul>` : ''}
         ${w.formations.length ? `<h4 class="rs-h4">التشكيلات</h4><ul class="rs-ul">${w.formations.map(x => `<li>${esc(x.formation.name_ar || x.formation.name || '')}${x.council ? ` · ${esc(x.council.name_ar || '')}` : ''}</li>`).join('')}</ul>` : ''}
-        ${w.tasks.length ? `<h4 class="rs-h4">المهام</h4><ul class="rs-ul">${w.tasks.slice(0, 20).map(t => `<li>${esc(t.title || '')}${t.done ? ' <span data-done aria-label="منجزة">✓</span>' : ''}</li>`).join('')}</ul>` : ''}`
-      : '<p class="rs-empty">لا يعمل في شيء بعد.</p>'}
+        ${w.tasks.length ? `<h4 class="rs-h4">المهام المطابقة بالاسم</h4><ul class="rs-ul">${w.tasks.slice(0, 20).map(t => `<li>${esc(t.title || '')}${t.done ? ' <span data-done aria-label="منجزة">✓</span>' : ''}</li>`).join('')}</ul>` : ''}`
+      : w.ambiguous ? '' : '<p class="rs-empty">لا يعمل في شيء بعد.</p>'}
     </section>
     <section class="rs-sec"><h3 class="rs-h3">سجل الانتماء</h3>
       ${hist.length ? `<ol class="rs-hist" data-hist>${hist.map(h => `<li><span class="rs-hist-d">${esc(dualDate(h.created_at))}</span>

@@ -76,7 +76,7 @@ export function workBadges(full, item) {
 }
 
 /* الصفحات التي تفهم فلتر الصفحة (f_pf / f_c) فيبقى فيها النقر؛ غيرها ينتقل إلى «كل المحافظ» */
-export const FILTER_VIEWS = new Set(['board', 'roadmap', 'matrix', 'risks', 'councils', 'seats', 'reqs', 'snapshots', 'mine', 'tasks', 'tree', 'relations']);
+export const FILTER_VIEWS = new Set(['structure', 'lenses', 'board', 'roadmap', 'matrix', 'risks', 'councils', 'seats', 'reqs', 'snapshots', 'mine', 'tasks', 'tree', 'relations']);
 
 /**
  * وجهة النقر على شارة فلتر: { view, params } — يستبدل فلتر الصفحة ويبقي معاملات الصفحة.
@@ -88,6 +88,7 @@ export function badgeFilterRoute(view, params = {}, which, id, full = null) {
   const keep = {};
   for (const [k, v] of Object.entries(p)) if (!/^f_(c|pf)$/.test(k) && k !== 'council' && k !== 'cell') keep[k] = v;
   const stay = FILTER_VIEWS.has(view);
+  if (view === 'structure') { delete keep.pf; delete keep.concept; }
   const base = stay ? keep : Object.fromEntries(Object.entries(keep).filter(([k]) => /^f_(o|b)$/.test(k)));
   const out = { ...base, [which === 'pf' ? 'f_pf' : 'f_c']: S(id) };
   if (full) {

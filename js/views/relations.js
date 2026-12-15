@@ -8,7 +8,7 @@
  * #relations?rl_o=&rl_c=&rl_p=&rl_r=&rl_a=1&rl_q=&rl_v=tree
  * لا مبالغ مالية، والصورة لا تشمل إلا ما يراه المستخدم (store.full بعد صلاحياته).
  */
-import { buildRelations, filterWorks, filterCols, edgesOf, placesOfWork, worksIntoPlace, summaryParts, treeOf,
+import { buildRelations, filterWorks, filterCols, edgesOf, placesOfWork, worksIntoPlace, summaryDestinations, treeOf,
   parseRelFilters, relHref, relStats } from '../relations-model.js';
 import { LINK_ROLES, ROLE_KEYS, parseTargetKey, linksOn, findWorkRow } from '../links-model.js';
 import { canLink, pickRoleAndLink } from '../links-actions.js';
@@ -21,46 +21,56 @@ import { currentScope, scopeCouncilIds } from '../scope.js';
 
 const FOLD = 'wb_rel_fold';
 const NARROW = '(max-width: 700px)';
-let sel = null;          /* {type:'work'|'place', key} */
 let cleanup = null;
 
 const folded = () => prefs.getJSON(FOLD, {}, isObject);
 const setFold = (k, closed) => { const f = { ...folded() }; if (closed) f[k] = 1; else delete f[k]; prefs.setJSON(FOLD, f); };
 /* الرابط بلا hashchange، ومعه معاملات الموجّه كي لا يُعيد router.refresh() الفلاتر القديمة */
-function replaceRoute(router, f) {
-  const h = relHref(f);
-  history.replaceState(null, '', h);
-  if (router) router.currentRoute = { view: 'relations', params: Object.fromEntries(new URLSearchParams(h.split('?')[1] || '')) };
+function replaceRoute(router, f, sel = null) {
+  const next = new URLSearchParams(relHref(f).split('?')[1]);
+  for (const [k, v] of Object.entries(router?.currentRoute?.params || {})) {
+    if (k.startsWith('f_')) next.set(k, v);
+  }
+  if (sel) next.set('rl_' + sel.type, sel.key);
+  const h = '#relations' + (next.size ? '?' + next.toString().replace(/\+/g, '%20') : '');
+  if (h !== location.hash) history.replaceState(history.state, '', h);
+  if (router) router.currentRoute = { view: 'relations', params: Object.fromEntries(next) };
 }
+const placeHref = pl => pl.kind === 'portfolio' ? '#portfolio?pf=' + encodeURIComponent(pl.id) : '#seats?council=' + encodeURIComponent(pl.id);
 const roleBadge = (l) => `<span class="rl-badge" data-role="${attr(l.role)}">${l.icon} ${esc(l.role_ar)}</span>`;
 
 export function renderRelations(root, store, router, params = {}) {
   cleanup?.(); cleanup = null;
   const full = store.full || store.state || {};
   const f = parseRelFilters(params);
-  const R = buildRelations(full);
-  if (sel && !(sel.type === 'work' ? R.works.some(w => w.id === sel.key) : R.places.has(sel.key))) sel = null;
-
-  /* النطاق (أعلى اليمين) هو الافتراضي حين تخلو فلاتر rl_o/rl_c/rl_p المحلية */
+  let sel = params.rl_work ? { type: 'work', key: params.rl_work } : params.rl_place ? { type: 'place', key: params.rl_place } : null;
+  /* نطاق الشريط يحدّ الأعمدة والأعمال أولاً. تظلّ وجهات الروابط المرئية متاحة في ملخّص العمل. */
   const scope = currentScope(store);
+  /* عند تضييق البراند بمجلس تصبح شارة النطاق للمجلس ويبقى البراند في رابط المستوى. */
+  const brandId = scope.brandId || (store.orgsEnabled && router?.currentRoute?.params?.f_b);
+  const R = buildRelations(full, { brandId });
   const scopeIds = scopeCouncilIds(store, scope);
-  const inScope = (pl) => !!pl && scopeIds.includes(String(pl.councilId));
+  const ids = new Set(scopeIds);
+  const inScope = pl => pl && ids.has(pl.councilId) && (!scope.pfId || (pl.kind === 'portfolio' && pl.id === String(scope.pfId)));
   const RS = scopeIds.length ? {
     ...R,
-    cols: R.cols.map(c => ({ ...c, councils: c.councils.filter(cn => scopeIds.includes(String(cn.id))) })).filter(c => c.councils.length),
+    cols: R.cols.map(c => ({ ...c, councils: c.councils.filter(cn => ids.has(cn.id))
+      .map(cn => ({ ...cn, portfolios: cn.portfolios.filter(inScope) })) })).filter(c => c.councils.length),
     works: R.works.filter(w => [w.home, ...w.links.map(l => l.key)].some(k => inScope(R.places.get(k)))),
   } : R;
   const scopeNote = scopeIds.length && scope.label?.text ? `<p class="rl-sub" data-scope-note>ضمن النطاق: ${esc(String(scope.label.text).replace(/^●\s*/, ''))}</p>` : '';
-  const allCouncils = R.cols.flatMap(c => c.councils);
+  const allCouncils = RS.cols.flatMap(c => c.councils);
   const opt = (v, label, cur) => `<option value="${attr(v)}"${v === cur ? ' selected' : ''}>${esc(label)}</option>`;
   const councilsForOrg = allCouncils.filter(cn => !f.org || cn.orgId === f.org);
+  if (f.council && !councilsForOrg.some(c => c.id === f.council)) f.council = '';
   const pfsForScope = councilsForOrg.filter(cn => !f.council || cn.id === f.council).flatMap(cn => cn.portfolios.map(p => ({ ...p, cName: cn.name })));
 
+  if (f.pf && !pfsForScope.some(p => p.id === f.pf)) f.pf = '';
   root.innerHTML = `
     <section class="rl-hero">
       <div>
         <h2 class="rl-h">خريطة العلاقات</h2>
-        <p class="rl-sub">الكيانات ومجالسها ومحافظها، والأعمال المشتركة بخطوط إلى أماكنها. اضغط عملاً أو مكاناً لتُضيء علاقاته، و<kbd>Esc</kbd> للإلغاء.</p>
+        <p class="rl-sub">اختر عملاً لترى موطنه والجهات المرتبطة به. افتح أي جهة من الملخّص، أو اضغط <kbd>Esc</kbd> لإلغاء التحديد.</p>
         ${scopeNote}
       </div>
       <div class="rl-stats" data-stats></div>
@@ -71,9 +81,9 @@ export function renderRelations(root, store, router, params = {}) {
         <button type="button" role="radio" class="rl-seg-b" data-view="net" aria-checked="${f.view === 'net'}">🕸 شبكة</button>
         <button type="button" role="radio" class="rl-seg-b" data-view="tree" aria-checked="${f.view === 'tree'}">🌳 شجرة</button>
       </div>
-      <label class="rl-f"><span>الكيان</span><select data-f="org">${opt('', 'كل الكيانات', f.org)}${R.cols.map(c => opt(c.id, c.name, f.org)).join('')}</select></label>
-      <label class="rl-f"><span>المجلس</span><select data-f="council">${opt('', 'كل المجالس', f.council)}${councilsForOrg.map(c => opt(c.id, c.name, f.council)).join('')}</select></label>
-      <label class="rl-f"><span>المحفظة</span><select data-f="pf">${opt('', 'كل المحافظ', f.pf)}${pfsForScope.map(p => opt(p.id, `${p.name} · ${p.cName}`, f.pf)).join('')}</select></label>
+      ${store.orgsEnabled ? (f.org ? '<span>بلا كيان</span>' : '') : `<label class="rl-f"><span>الكيان</span><select data-f="org">${opt('', 'كل الكيانات', f.org)}${R.cols.map(c => opt(c.id, c.name, f.org)).join('')}</select></label>`}
+      <label class="rl-f"${scope.councilId ? ' hidden' : ''}><span>المجلس</span><select data-f="council">${opt('', 'كل المجالس', f.council)}${councilsForOrg.map(c => opt(c.id, c.name, f.council)).join('')}</select></label>
+      <label class="rl-f"${scope.pfId ? ' hidden' : ''}><span>المحفظة</span><select data-f="pf">${opt('', 'كل المحافظ', f.pf)}${pfsForScope.map(p => opt(p.id, `${p.name} · ${p.cName}`, f.pf)).join('')}</select></label>
       <label class="rl-f"><span>دور الرابط</span><select data-f="role">${opt('', 'كل الأدوار', f.role)}${ROLE_KEYS.map(r => opt(r, `${LINK_ROLES[r].icon} ${LINK_ROLES[r].ar}`, f.role)).join('')}</select></label>
       <label class="rl-f rl-q"><span>بحث</span><input type="search" data-f="q" value="${attr(f.q)}" placeholder="اسم العمل…" autocomplete="off"></label>
       <label class="rl-chk"><input type="checkbox" data-f="all"${f.all ? ' checked' : ''}> إظهار الكل</label>
@@ -89,13 +99,15 @@ export function renderRelations(root, store, router, params = {}) {
   const body = root.querySelector('[data-body]');
   const state = { f, works: [], cols: [] };
 
-  const sync = () => { replaceRoute(router, state.f); root.querySelector('[data-clear]').hidden = !(state.f.org || state.f.council || state.f.pf || state.f.role || state.f.q || state.f.all); };
+  const sync = () => { replaceRoute(router, state.f, sel); root.querySelector('[data-clear]').hidden = !(state.f.org || state.f.council || state.f.pf || state.f.role || state.f.q || state.f.all); };
 
   const draw = () => {
-    const base = (state.f.org || state.f.council || state.f.pf) ? R : RS;
-    state.works = filterWorks(base, state.f);
-    state.cols = filterCols(base, state.f);
-    const st = relStats(R, state.works);
+    state.works = filterWorks(RS, state.f);
+    state.cols = filterCols(RS, state.f);
+    if (sel?.type === 'work' && !state.works.some(w => w.id === sel.key)) sel = null;
+    if (sel?.type === 'place' && !state.cols.some(c => c.councils.some(cn => cn.key === sel.key || cn.portfolios.some(p => p.key === sel.key)))) sel = null;
+    sync();
+    const st = relStats({ ...RS, cols: state.cols }, state.works);
     root.querySelector('[data-stats]').innerHTML = `<span><b>${st.works}</b> ${state.f.all ? 'عملاً' : 'عملاً مشتركاً'}</span><span><b>${st.links}</b> رابطاً</span><span><b>${st.councils}</b> مجلساً</span>`;
     body.innerHTML = state.f.view === 'tree' ? treeHtml(R, state) : netHtml(R, state);
     wireBody();
@@ -172,11 +184,11 @@ export function renderRelations(root, store, router, params = {}) {
       paths.push(`<path class="rl-e" data-type="${e.type}" data-ew="${attr(e.work)}" data-ep="${attr(e.to)}" d="M${x1.toFixed(1)},${y1.toFixed(1)} C${x1.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${my.toFixed(1)} ${x2.toFixed(1)},${y2.toFixed(1)}"/>`);
     }
     svg.innerHTML = paths.join('');
-    applySel();
+    applySel(false);
   }
 
   /* ===== الإضاءة والملخّص ===== */
-  function applySel() {
+  function applySel(renderSummary = true) {
     const net = body;
     const hlWorks = new Set(), hlPlaces = new Set();
     let work = null;
@@ -192,12 +204,16 @@ export function renderRelations(root, store, router, params = {}) {
     net.querySelectorAll('[data-work]').forEach(el => { const h = hlWorks.has(el.dataset.work); el.classList.toggle('is-hl', h); el.setAttribute('aria-pressed', String(sel?.type === 'work' && sel.key === el.dataset.work)); });
     net.querySelectorAll('[data-place]').forEach(el => { el.classList.toggle('is-hl', hlPlaces.has(el.dataset.place)); el.setAttribute('aria-pressed', String(sel?.type === 'place' && sel.key === el.dataset.place)); });
     net.querySelectorAll('.rl-e').forEach(el => el.classList.toggle('is-hl', hlWorks.has(el.dataset.ew) && (sel?.type !== 'place' || hlPlaces.has(el.dataset.ep) || R.places.get(el.dataset.ep)?.councilId === R.places.get(sel.key)?.id)));
+    if (!renderSummary) return;  /* إعادة رسم الخطوط لا تستبدل الرابط الذي يحمل التركيز */
     const sum = root.querySelector('[data-summary]');
     if (work) {
       const row = findWorkRow(full, work.id)?.row;
       const linkable = row && canLink(store, row);
       sum.innerHTML = `<b class="rl-sn">${esc(work.name)}</b>
-        ${summaryParts(R, work).map((p, i) => `<span class="rl-sp" data-role="${p.role}">${i ? '<span aria-hidden="true">— </span>' : ''}${p.icon} ${esc(p.label)}: ${esc(p.place)}</span>`).join('')}
+        <div class="rl-destinations">${summaryDestinations(R, work).map(p => {
+          const roles = p.roles.map(r => `<span data-action="${r.role}">${r.icon} ${esc(r.label)}</span>`).join(' · ');
+          return `<a class="rl-sp" data-role="${p.roles[0].role}" href="${placeHref(R.places.get(p.key))}"><strong>${roles}:</strong> ${esc(p.place)}</a>`;
+        }).join('')}</div>
         <span class="rl-sa"><a class="btn sm" href="#item?id=${encodeURIComponent(work.id)}">افتح العمل</a>${linkable ? '<button type="button" class="btn ghost sm" data-sum-link>＋ ربط</button>' : ''}
         <button type="button" class="btn ghost sm" data-sum-clear aria-label="إلغاء الإضاءة">×</button></span>`;
       sum.hidden = false;
@@ -209,20 +225,28 @@ export function renderRelations(root, store, router, params = {}) {
     } else if (sel?.type === 'place' && R.places.has(sel.key)) {
       const pl = R.places.get(sel.key);
       sum.innerHTML = `<b class="rl-sn">${esc(pl.name)}</b><span class="rl-sp">${hlWorks.size} عملاً يدخل إليه (موطناً أو رابطاً)</span>
-        <span class="rl-sa"><a class="btn sm" href="${pl.kind === 'portfolio' ? `#portfolio?pf=${encodeURIComponent(pl.id)}` : `#councils?council=${encodeURIComponent(pl.id)}`}">افتح</a>
+        <span class="rl-sa"><a class="btn sm" href="${placeHref(pl)}">افتح</a>
         <button type="button" class="btn ghost sm" data-sum-clear aria-label="إلغاء الإضاءة">×</button></span>`;
       sum.hidden = false;
     } else { sum.innerHTML = ''; sum.hidden = true; }
-    sum.querySelector('[data-sum-clear]')?.addEventListener('click', () => { sel = null; applySel(); });
+    sum.querySelector('[data-sum-clear]')?.addEventListener('click', clearSelection);
+  }
+
+  function clearSelection() {
+    const selected = body.querySelector('[aria-pressed="true"]');
+    sel = null;
+    sync();
+    applySel();
+    selected?.focus({ preventScroll: true });
   }
 
   /* ===== الربط ===== */
   function wireBody() {
     body.querySelectorAll('[data-work]').forEach(el => el.addEventListener('click', () => {
-      sel = sel?.type === 'work' && sel.key === el.dataset.work ? null : { type: 'work', key: el.dataset.work }; applySel();
+      sel = sel?.type === 'work' && sel.key === el.dataset.work ? null : { type: 'work', key: el.dataset.work }; sync(); applySel();
     }));
     body.querySelectorAll('[data-place]').forEach(el => el.addEventListener('click', () => {
-      sel = sel?.type === 'place' && sel.key === el.dataset.place ? null : { type: 'place', key: el.dataset.place }; applySel();
+      sel = sel?.type === 'place' && sel.key === el.dataset.place ? null : { type: 'place', key: el.dataset.place }; sync(); applySel();
     }));
     body.querySelectorAll('details[data-col]').forEach(d => d.addEventListener('toggle', () => { setFold('col:' + d.dataset.col, !d.open); drawEdges(); }));
     body.querySelectorAll('details[data-fold]').forEach(d => d.addEventListener('toggle', () => setFold(d.dataset.fold, !d.open)));
@@ -248,33 +272,27 @@ export function renderRelations(root, store, router, params = {}) {
     state.f.view = b.dataset.view;
     sel = null;
     root.querySelectorAll('[data-view]').forEach(x => x.setAttribute('aria-checked', String(x === b)));
-    sync(); draw();
+    draw();
   }));
   const setF = (k, v) => {
     state.f[k] = v;
     /* تضييق السلّم: تغيير الكيان يُسقط المجلس والمحفظة الغريبين، والمجلس يُسقط المحفظة */
-    if (k === 'org' || k === 'council') { renderRelations(root, store, router, Object.fromEntries(new URLSearchParams(relHref(normalize(state.f)).split('?')[1] || ''))); replaceRoute(router, normalize(state.f)); return true; }
-    sync(); draw(); return false;
-  };
-  const normalize = (x) => {
-    const g = { ...x };
-    const cn = allCouncils.find(c => c.id === g.council);
-    if (g.council && (!cn || (g.org && cn.orgId !== g.org))) g.council = '';
-    const pfOk = allCouncils.filter(c => (!g.org || c.orgId === g.org) && (!g.council || c.id === g.council)).some(c => c.portfolios.some(p => p.id === g.pf));
-    if (g.pf && !pfOk) g.pf = '';
-    return g;
+    if (k === 'org' || k === 'council') {
+      renderRelations(root, store, router, Object.fromEntries(new URLSearchParams(relHref(state.f).split('?')[1])));
+      return;
+    }
+    draw();
   };
   root.querySelectorAll('select[data-f]').forEach(s => s.addEventListener('change', () => setF(s.dataset.f, s.value)));
   root.querySelector('[data-f="all"]').addEventListener('change', (e) => setF('all', e.target.checked));
   let t = null;
-  root.querySelector('[data-f="q"]').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => setF('q', e.target.value.trim()), 200); });
+  root.querySelector('[data-f="q"]').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { if (e.target.isConnected) setF('q', e.target.value.trim()); }, 200); });
   root.querySelector('[data-clear]').addEventListener('click', () => {
     const view = state.f.view;
-    replaceRoute(router, { view });
     renderRelations(root, store, router, view === 'tree' ? { rl_v: 'tree' } : {});
   });
 
-  const onKey = (e) => { if (e.key === 'Escape' && sel && !document.querySelector('.modal[data-open="true"], .os-sheet')) { sel = null; applySel(); } };
+  const onKey = (e) => { if (e.key === 'Escape' && sel && !document.querySelector('.modal[data-open="true"], .os-sheet')) clearSelection(); };
   document.addEventListener('keydown', onKey);
   let raf = 0;
   const onResize = () => { cancelAnimationFrame(raf); raf = requestAnimationFrame(() => { if (state.f.view === 'net') drawEdges(); }); };

@@ -11,11 +11,12 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.133.0';
+const VERSION = '6.133.1';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
   '/',
+  '/workbench.html',
   '/config.js',
   '/manifest.webmanifest',
   '/icons/icon-192.png',
@@ -213,6 +214,7 @@ const ASSETS = [
   '/js/resources-model.js',
   '/js/review-model.js',
   '/js/roadmap-model.js',
+  '/js/route-context.js',
   '/js/ruya-link.js',
   '/js/ruya-model.js',
   '/js/saved-views-model.js',
@@ -280,6 +282,8 @@ const ASSETS = [
   '/js/workshop-model.js'
 ];
 
+const STATIC_PATHS = new Set(ASSETS);
+
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE)
     .then(c => c.addAll(ASSETS.map(u => new Request(u, { cache: 'reload' }))))
@@ -298,11 +302,24 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
 
   if (url.origin === self.location.origin) {
-    e.respondWith(fetch(req).then(res => {
-      if (res.ok && !res.redirected && res.type === 'basic') { const copy = res.clone(); caches.open(CACHE).then(c => c.put(req, copy)); }
-      return res;
-    }).catch(async () => (await caches.match(req, { ignoreSearch: true }))
-      || (req.mode === 'navigate' ? caches.match('/') : Response.error())));
+    /* مسارات الملفات المعروفة فقط. لا نُرجع ردّ مسار خاص من أي مخزن قديم. */
+    const path = url.pathname === '/index.html' ? '/' : url.pathname;
+    if (!STATIC_PATHS.has(path) || req.headers.has('Authorization') || req.headers.has('Range')) return;
+    const navigation = req.mode === 'navigate';
+    if (url.search && !navigation) return;
+    const response = fetch(req);
+    /* الاحتفاظ بالنسخة السابقة عند تعذّر الكتابة، دون إبطاء الرد أو تخزين معاملات الرابط. */
+    e.waitUntil(response.then(async res => {
+      if (url.search || url.pathname !== path || req.cache === 'no-store' || res.status !== 200
+        || res.redirected || res.type !== 'basic' || /(?:no-store|private)/i.test(res.headers.get('Cache-Control') || '')) return;
+      const copy = res.clone();
+      const cache = await caches.open(CACHE);
+      await cache.put(req, copy);
+    }).catch(() => {}));
+    e.respondWith(response.catch(async () => {
+      const cache = await caches.open(CACHE);
+      return (await cache.match(path)) || (navigation && await cache.match('/')) || Response.error();
+    }));
     return;
   }
 

@@ -208,3 +208,26 @@ body.mt-open .lv-row, body.cb-printing .lv-row { display: none !important; }
 .ds-move select, .ds-move input { max-width: 100%; }
 .og-creator { color: var(--ink-2); font-size: var(--fs-sm); }
 @media print { .ds-banner { display: none !important; } }
+
+/* النطاق بجوار الشعار في الرأس المشترك */
+#shell-header .lhs:has(.lv-row) { display:flex; align-items:center; gap:10px; min-width:0; flex-wrap:wrap }
+#shell-header .lv-row { margin:0; padding:3px 6px; flex:1 1 auto; max-width:100%; border:0; background:transparent }
+#shell-header .lv-pin { display:none }
+#shell-header .lv-bar { flex-wrap:wrap }
+#shell-header .brand-sub { flex-basis:100%; margin:0 }
+#shell-header .lv-crumb[aria-current] { color:var(--brand-green); background:var(--gold-bg) }
+#shell-header .lv-home { font-size:0; padding:0 9px }
+#shell-header .lv-home::before { content:'×'; font-size:var(--fs-md) }
+#shell-header .lv-filter { max-width:min(75vw,320px) }
+#shell-header .lv-setup { max-width:100% }
+.cb-name .wbg-row { grid-column:1/-1; grid-row:3; min-width:0 }
+.cb-name .wbg,.ov-group .wbg,.sx-name .wbg { max-width:100%; white-space:normal; overflow-wrap:anywhere }
+.sx-table .sx-name:has(.wbg-row) { white-space:normal; overflow:visible }
+@media(max-width:640px) {
+  #shell-header .lv-row { flex:1 1 0; padding:0 }
+  #shell-header .brand-sub { display:none }
+}
+.sx-table .sx-name > a,.ov-group th a,.ln-work .ln-wn { display:inline-flex; min-height:28px; align-items:center; max-width:100% }
+.sx-portfolios { display:flex; flex-wrap:wrap; gap:8px; margin-block:12px }
+.sx-portfolios .btn { white-space:normal; overflow-wrap:anywhere; min-height:36px }
+.sx-portfolios [aria-pressed="true"] { background:var(--brand-green); color:var(--paper) }

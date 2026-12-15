@@ -1,14 +1,14 @@
 /**
  * level-model.js (V1 «شريط المستوى»)
  * المستوى هو النطاق الوحيد: منظومة قيمة (القابضة = الكل) ← الكيان ← البراند.
- * يُحمل في الرابط بمعاملين موجودين أصلاً: f_o (الكيان) وf_b (البراند)؛ بلا f_o = «منظومة قيمة».
+ * يحدد f_o الكيان وf_b البراند. قيمة f_o الفارغة تعني القمة حتى عند وجود مستوى محفوظ.
  * المجلس (f_c، council=، c=) والمحفظة (f_pf، pf=) فلاتر داخل الصفحة لا مستويات، لكنها تكشف كيان الصفحة.
- * S2: لا تبديل تلقائي. المستوى يتغيّر باختيار صريح في الشريط (أو شارة تقول ذلك) فقط؛ فتح صفحة كيان أو مجلس
- * أو عمل من كيان آخر يُبقي المستوى ويُظهر ملاحظة «هذا العمل في <كيان> — انتقل إليه» (levelNote).
+ * تفاصيل العمل والمجلس والمحفظة تحدد المستوى تلقائياً، أما وسوم الصفحة فتصفّي داخله.
  * applyLevel(full, level): البيانات داخل المستوى (المجالس والمحافظ والأعمال والبراندات) لكل صفحة تعرضها.
  * levelRouteParams: كتابة f_o/f_b في الرابط وإسقاط فلاتر الصفحة الخارجة عن الكيان.
  * دوال نقية بلا DOM (مختبرة في tests/level-model.test.mjs). تقرأ full وحده.
  */
+import { brandCouncilPaths } from './brand-journey-model.js';
 import { itemCouncil } from './links-model.js';
 import { lifeOf } from './lifecycle-model.js';
 
@@ -67,18 +67,7 @@ export function orgsList(full) {
 
 /* مجالس البراند: brand_id على المجلس، ومجلس موطنه (portfolio_id)، ومجالس أعماله الموسومة به */
 export function brandCouncilIds(full, brandId) {
-  const b = byId(full?.brands, brandId);
-  if (!b) return [];
-  const ids = new Set();
-  for (const c of full?.councils || []) if (!c.deleted_at && S(c.brand_id) === S(b.id)) ids.add(S(c.id));
-  const home = byId(full?.portfolios, b.portfolio_id);
-  if (home?.council_id != null) ids.add(S(home.council_id));
-  for (const t of ITEM_TABLES) for (const r of full?.[t] || []) {
-    if (r.deleted_at || S(r.brand_id) !== S(b.id)) continue;
-    const cid = itemCouncil(full, r);
-    if (cid != null) ids.add(S(cid));
-  }
-  return [...ids];
+  return brandCouncilPaths(full, brandId).map(path => path.id);
 }
 /* V1: نطاق البراند داخل كيان المستوى: مجالس البراند ∩ مجالس الكيان (البراند المرتبط لا يسرّب كياناً آخر) */
 export function brandScopeCouncilIds(full, brandId, orgId = null) {
@@ -193,32 +182,19 @@ export function urlLevel(view, params = {}, full = null) {
   return { orgId, brandId };
 }
 
-/**
- * S2: المستوى هو ما في الرابط (أو المحفوظ) وحده؛ الصفحة لا تغيّره. البراند يبقى إن كان من الكيان.
- */
+/* الموطن الصريح للصفحة يسبق الذاكرة والرابط القديم. لا نستنتج مستوى من وسوم التصفية هنا. */
 export function resolveLevel(view, params = {}, full = null) {
-  return urlLevel(view, params, full);
-}
-
-/* كلمة الصفحة في الملاحظة */
-const NOTE_NOUN = { item: 'هذا العمل', project: 'هذا العمل', concept: 'هذا المفهوم', portfolio: 'هذه المحفظة', org: 'هذا الكيان', brands: 'هذا البراند' };
-/**
- * S2: ملاحظة حين تقع الصفحة في كيان غير كيان المستوى: { text, action, level } أو null.
- * لا ملاحظة في «منظومة قيمة» (القمة تشمل كل شيء)، ولا لفلاتر الصفحة (f_c/f_pf) — هي فلاتر لا صفحات.
- */
-export function levelNote(view, params = {}, full = null, level = null) {
-  if (OUTSIDE_VIEWS.has(view)) return null;
-  const lv = level || resolveLevel(view, params, full);
-  if (!lv?.orgId) return null;
-  const p = { ...(params || {}) };
-  delete p.f_c; delete p.f_pf;
-  const page = pageLevel(view, p, full);
-  if (!page || !page.known || S(page.orgId) === S(lv.orgId)) return null;
-  const noun = NOTE_NOUN[view] || 'هذا المجلس';
-  if (!page.orgId) return { text: `${noun} خارج ${levelName(full, { orgId: lv.orgId })}`, action: `انتقل إلى ${TOP_NAME}`, level: { ...TOP } };
-  const brandId = page.brandId && brandInOrg(full, page.brandId, page.orgId) ? page.brandId : null;
-  const o = liveOrg(full, page.orgId);
-  return { text: `${noun} في ${o?.name_ar || ''}`, action: 'انتقل إليه', level: { orgId: page.orgId, brandId } };
+  const level = urlLevel(view, params, full);
+  if (OUTSIDE_VIEWS.has(view)) return level;
+  const detail = { ...params };
+  delete detail.f_c;
+  delete detail.f_pf;
+  const page = pageLevel(view, detail, full);
+  if (!page?.known) return level;
+  const { orgId, brandId } = page;
+  if (!brandId && level.brandId && orgId === level.orgId &&
+      (page.orgPage || brandScopeCouncilIds(full, level.brandId, orgId).includes(page.councilId))) return level;
+  return { orgId, brandId };
 }
 
 /**
@@ -237,7 +213,7 @@ export function applyLevel(full, level = TOP) {
   const portfolios = (full?.portfolios || []).filter(p => !p.deleted_at && has(p.council_id));
   const works = [];
   for (const t of ITEM_TABLES) for (const r of full?.[t] || []) {
-    if (r.deleted_at) continue;
+    if (r.deleted_at || (brandId && S(r.brand_id) !== brandId)) continue;
     if (!ids) { works.push(r); continue; }
     const cid = itemCouncil(full, r);
     if (cid != null ? ids.has(S(cid)) : (brandId ? S(r.brand_id) === brandId : brandInOrg(full, r.brand_id, orgId))) works.push(r);
@@ -282,10 +258,8 @@ export function levelRouteParams(view, params = {}, eff = params, level = TOP, f
   const out = { ...params };
   const top = !level?.orgId;
   const fromMem = !['f_o', 'f_c', 'f_pf', 'f_b'].some(k => k in params);
-  /* في القمة: مستوى محفوظ أو في الرابط (ميت أو متعدد) يُمسح صراحة، فلا يبقى فلتر خفي */
-  const staleTop = top && (S(eff.f_o) || S(eff.f_b) || S(params.f_o) || S(params.f_b));
   /* فلاتر محفوظة ترافق التنقل تُكتب صراحة كي لا يمحوها المستوى الصريح */
-  if ((!top || staleTop) && fromMem) {
+  if (fromMem) {
     if (eff.f_c) out.f_c = eff.f_c;
     if (eff.f_pf) out.f_pf = eff.f_pf;
   }
@@ -297,7 +271,7 @@ export function levelRouteParams(view, params = {}, eff = params, level = TOP, f
     if (out.f_pf) { const keep = S(out.f_pf).split(',').filter(Boolean).filter(id => inOrg(byId(full?.portfolios, id)?.council_id)); if (keep.length) out.f_pf = keep.join(','); else delete out.f_pf; }
     out.f_o = S(level.orgId);
     if (level.brandId) out.f_b = S(level.brandId); else if (out.f_b) out.f_b = '';
-  } else if (staleTop) {
+  } else {
     out.f_o = '';
     if ('f_b' in out || S(eff.f_b)) out.f_b = '';
   }

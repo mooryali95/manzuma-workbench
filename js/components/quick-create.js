@@ -20,7 +20,9 @@ import { escapeText as esc } from '../utils.js';
 import { LINK_ROLES, parseTargetKey, linksOn } from '../links-model.js';   /* S-2 */
 import { addLink } from '../links-actions.js';
 import { nextOrder } from '../order-model.js';   /* v6.65 */
-import { portfoliosUnder, councilAccess } from '../badges-model.js';   /* V3 */
+import { effectiveParams, hashRoute } from '../scope.js';
+import { resolveLevel, OUTSIDE_VIEWS } from '../level-model.js';
+import { portfoliosUnder, councilAccess, addPrefill } from '../badges-model.js';   /* V3 */
 
 /* V3: صلاحية الإضافة في مجلس المحفظة (لا المجلس الحالي): 'write' | 'propose' | null */
 const accessCtx = (store) => ({ auth: store.auth, flatAvailable: !!store.flatAvailable,
@@ -51,7 +53,16 @@ export function openQuickCreate(store, router, opts = {}) {
   if (proposeOnly && !worksOk) { toastError('الإضافة للمحررين'); return; }
   if (proposeOnly && opts.level && !useWorkForm(store, opts.level)) { toastError('إضافة الوسوم للمحررين'); return; }
   if (!opts.level) return chooseLevel(store, router, { ...opts, proposeOnly });
-  if (useWorkForm(store, opts.level)) return flatForm(store, router, opts);
+  if (useWorkForm(store, opts.level)) {
+    if (opts.prefill || !store.full) return flatForm(store, router, opts);
+    const { view, params } = hashRoute();
+    const eff = effectiveParams(params);
+    const level = resolveLevel(view, eff, store.full);
+    const ctx = accessCtx(store);
+    const prefill = addPrefill(store.full, level, OUTSIDE_VIEWS.has(view) ? {} : eff,
+      { canAdd: cid => !!councilAccess(ctx, cid) });
+    return flatForm(store, router, { ...opts, prefill });
+  }
   return createForm(store, router, opts);
 }
 

@@ -44,6 +44,13 @@ test('مسار فارغ: يظهر قطاعاً بلا نقاط، والحكم ل
   const s = new Store({ loadAll: async () => structuredClone(data) });
   await s.boot();
   const m = buildOrbit(s, { type: 'all' }, NOW);
+  const scoped = buildOrbit(s, { type: 'all', councilIds: ['c2'] }, NOW);
+  assert.equal(scoped.total, 0);
+  assert.equal(scoped.neck, null);
+  assert.deepEqual(scoped.sectors.map(c => c.id), ['c2']);
+  assert.equal(buildOrbit(s, { type: 'all', councilIds: [] }, NOW).total, 0);
+  assert.equal(buildOrbit(s, { type: 'all', portfolioId: 'p1' }, NOW).total, 1);
+  assert.equal(buildOrbit(s, { type: 'all', portfolioId: 'p2' }, NOW).total, 0);
   assert.equal(m.sectors.length, 2);
   assert.equal(m.sectors.find(x => x.id === 'c2').open, 0);
   assert.equal(m.items.length, 1);
@@ -199,4 +206,26 @@ test('v6.58: التوأم في supabase/_shared مطابق', async () => {
   const a = fs.readFileSync(new URL('../js/orbit-model.js', import.meta.url), 'utf8');
   const b = fs.readFileSync(new URL('../supabase/functions/_shared/orbit-model.js', import.meta.url), 'utf8');
   assert.equal(a, b);
+});
+
+test('نفس موطن المشروع في المدار ومستويات المحفظة وموجز الخادم مع تجاوز المنتج', async () => {
+  const shared = await import('../supabase/functions/_shared/orbit-model.js');
+  const full = {
+    portfolios: [{ id: 'a' }, { id: 'b' }],
+    concepts: [{ id: 'idea', portfolio_id: 'a' }],
+    products: [{ id: 'product', parent_id: 'idea', portfolio_override_id: 'b' }],
+    projects: [{ id: 'work', parent_item_id: 'product', parent_id: 'idea' }]
+  };
+  const store = { councils: [{ id: 'host' }], scopeFor: () => full };
+  for (const build of [buildOrbit, shared.buildOrbit]) {
+    for (const level of [{ type: 'all', portfolioId: 'b' }, { type: 'council', councilId: 'host' },
+      { type: 'portfolio', councilId: 'host', portfolioId: 'b' }]) {
+      const row = build(store, level, NOW).items.find(i => i.id === 'work');
+      assert.equal(row.portfolio.id, 'b');
+      assert.equal(row.concept.id, 'idea');
+      if (level.type === 'council') assert.equal(row.sector, 'b');
+    }
+    assert.equal(build(store, { type: 'all', portfolioId: 'a' }, NOW).total, 0);
+    assert.equal(build(store, { type: 'all', councilIds: [] }, NOW).total, 0);
+  }
 });

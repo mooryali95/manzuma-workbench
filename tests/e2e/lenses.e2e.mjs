@@ -60,7 +60,7 @@ const text = (page) => page.locator('.ln-page').innerText();
 async function la(page) {
   console.log(`${TAG} (a) منظور المحافظ والمجموع`);
   await gotoHash(page, '#lenses');
-  check(await page.locator('[data-lv="pf"][aria-checked="true"]').count() === 1, 'المحافظ افتراضياً');
+  check(await page.locator('[data-lens="pf"]').count() === 1, 'المحافظ افتراضياً');
   check(await page.locator('#section-tabs a[href^="#lenses?lv=pf"]').count() >= 1 && await page.locator('.main-nav .nav-link.active[data-nav="hub"]').count() === 1, 'V2: المنظور الأفقي تبويب فرعي «عبر الكيانات» في «المحافظ»');
   const rows = await page.locator('table[data-matrix="pf"] tbody th[scope="row"]').allInnerTexts();
   check(rows.join('|') === 'منظومة|رواد', 'صف لكل كيان', rows.join('|'));
@@ -102,18 +102,18 @@ async function lc(page) {
   console.log(`${TAG} (c) الحصر بالكيان و«الكل»`);
   await gotoHash(page, '#lenses?f_o=');
   await page.locator('[data-narrow="org_r"]').click(); await page.waitForTimeout(500);
-  const rows = await page.locator('table[data-matrix="pf"] tbody tr').count();
+  const rows = await page.locator('.sx-body').count();
   check(rows === 1 && /f_o=org_r/.test(await hash(page)), 'الحصر بكيان واحد');
-  await page.locator('[data-all]').click(); await page.waitForTimeout(500);
+  await page.locator('[data-lv-home]').click(); await page.waitForTimeout(500);
   check(await page.locator('table[data-matrix="pf"] tbody tr').count() === 2, '«الكل» يمسح الحصر');
 }
 
 async function ld(page) {
   console.log(`${TAG} (d) منظور المجالس`);
-  await page.locator('[data-lv="council"]').click(); await page.waitForTimeout(500);
+  await page.locator('.main-nav [data-nav="councils"]').click(); await page.waitForTimeout(500);
   check(/lv=council/.test(await hash(page)), 'المنظور في الرابط');
   await reload(page);
-  check(await page.locator('[data-lv="council"][aria-checked="true"]').count() === 1, 'المنظور باقٍ بعد التحميل');
+  check(await page.locator('[data-lens="council"]').count() === 1, 'المنظور باقٍ بعد التحميل');
   const a = page.locator('[data-council="council_a"]');
   check(/المقاعد 1\/2/.test(await a.locator('[data-seats]').innerText()), 'المقاعد x/N');
   const b = page.locator('[data-council="council_b"] [data-reqs]');

@@ -36,11 +36,6 @@ const FILTERS = [
 ];
 
 export function renderRoadmap(root, store, router, params = {}) {
-  /* S3: «لوحة المجلس» وضع داخل الخطة الشاملة */
-  if (params.view === 'overview') return import('./overview-2027.js').then(m => m.renderOverview(root, store, router, params));
-  if (params.view === 'board') {
-    return import('./council-board.js').then(m => m.renderCouncilBoard(root, store, router, params));
-  }
   const today = riyadhToday();   /* v6.58 (D-03): يوم الرياض من dates.js */
   const pf = params.pf || '';
   const zoom = params.zoom === 'quarter' ? 'quarter' : 'month';
@@ -202,7 +197,7 @@ export function renderRoadmap(root, store, router, params = {}) {
     /* من بداية المحور إن اتسع لليوم، وإلا اليوم في منتصف المنطقة الظاهرة */
     const vis = wrap.clientWidth - nw, at = tl.pos(today) * width;
     const x = smooth || at > vis * 0.75 ? Math.max(0, at - vis / 2) : 0;
-    wrap.scrollTo({ left: getComputedStyle(wrap).direction === 'rtl' ? -x : x, behavior: smooth ? 'smooth' : 'auto' });
+    wrap.scrollTo({ left: getComputedStyle(wrap).direction === 'rtl' ? -x : x, behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant' });
   };
 
   root.querySelector('.rm-sum').addEventListener('click', (e) => {
@@ -217,6 +212,7 @@ export function renderRoadmap(root, store, router, params = {}) {
   inp.addEventListener('input', () => {
     clearTimeout(timer);
     timer = setTimeout(() => {
+      if (!inp.isConnected) return;
       query = inp.value; const at = inp.selectionStart;
       rerender();
       const n = root.querySelector('.rm-search input'); n.focus(); n.setSelectionRange(at, at);

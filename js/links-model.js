@@ -5,6 +5,7 @@
  * المالية لا تمر عبر الرابط: الأماكن المرتبطة تعرض العمل بشارة 🔗 خارج العدّ والمجاميع.
  */
 
+import { lifeOf } from './lifecycle-model.js';
 import { resolveHome } from './hierarchy-model.js';
 
 export const LINK_ROLES = {
@@ -54,6 +55,61 @@ export function itemCouncil(full, item) {
   return resolveHome(item, full).councilId;
 }
 
+/* سياق محلي لكل قراءة. تتفق خريطة العلاقات ورحلة البراند على الأهداف التي تظهر.
+   لا يُستنتج المجلس من حقل target_council_id وحده إن غاب الهدف. */
+export function visibleLinks(full = {}) {
+  const life = lifeOf(full);
+  const isLive = (r, table) => live(r) && !r.archived_at && life.isLive(table, r);
+  const orgs = new Map((full.orgs || []).map(o => [String(o.id), o]));
+  const councils = (full.councils || []).filter(c => {
+    const org = orgs.get(String(c.org_id));
+    return !c._virtual && isLive(c, 'councils') && (!org || isLive(org, 'orgs'));
+  });
+  const visible = new Set(councils.map(c => String(c.id)));
+  function* entries({ brandId, itemId, includeLocal = false } = {}) {
+    if (!full.item_links?.length) return;
+    const works = new Map();
+    for (const table of ITEM_TABLES) for (const row of full[table] || []) {
+      works.set(String(row.id), { table, row });
+    }
+    for (const link of full.item_links) {
+      if (link.deleted_at || !ROLE_KEYS.includes(link.role)) continue;
+      if (itemId != null && String(link.item_id) !== String(itemId)) continue;
+      const work = works.get(String(link.item_id));
+      if (!work || !isLive(work.row, work.table)) continue;
+      if (brandId && String(work.row.brand_id) !== String(brandId)) continue;
+      const home = resolveHome(work.row, full);
+      if (!visible.has(String(home.councilId))) continue;
+      const target = placeOfTarget(full, link.target_kind, link.target_id, visible, isLive, works);
+      if (!target) continue;
+      /* قد يعتمد مشروع على آخر في نفس المحفظة. يظهر الرابط في التفاصيل دون رسم وصلة للمحفظة مع نفسها. */
+      if (!includeLocal && target.key === (home.portfolioId ? 'portfolio:' + home.portfolioId : 'council:' + home.councilId)) continue;
+      yield { link, target, home, ...work };
+    }
+  }
+  return { councils, visible, live: isLive, entries };
+}
+
+/* مكان الهدف ← {key, councilId, pfId} (أو null إن حُذف أو خرج من النطاق المرئي) */
+function placeOfTarget(full, kind, id, councilsVisible, live, works) {
+  let pfId = null, councilId = null;
+  if (kind === 'council') councilId = String(id);
+  else if (kind === 'portfolio') { const p = byId(full.portfolios, id); if (!live(p, 'portfolios')) return null; pfId = String(p.id); councilId = p.council_id != null ? String(p.council_id) : null; }
+  else if (kind === 'concept') {
+    const c = byId(full.concepts, id); if (!live(c, 'concepts')) return null;
+    const p = byId(full.portfolios, c.portfolio_id);
+    if (live(p, 'portfolios')) { pfId = String(p.id); councilId = p.council_id != null ? String(p.council_id) : null; }
+    else councilId = c.council_id != null ? String(c.council_id) : null;
+  } else if (kind === 'item') {
+    const w = works.get(String(id)); if (!w || !live(w.row, w.table)) return null;
+    const p = itemPortfolio(full, w.row); const pp = byId(full.portfolios, p);
+    pfId = live(pp, 'portfolios') ? String(pp.id) : null;
+    const c = itemCouncil(full, w.row); councilId = c != null ? String(c) : null;
+  } else return null;
+  if (!councilId || !councilsVisible.has(councilId)) return null;
+  return { key: pfId ? 'portfolio:' + pfId : 'council:' + councilId, councilId, pfId };
+}
+
 /* اسم الهدف للعرض */
 export function targetName(full, kind, id) {
   if (kind === 'council') return byId(full?.councils, id)?.name_ar || 'مجلس محذوف';
@@ -82,40 +138,39 @@ export function homeOf(full, item) {
 
 /* روابط عمل (الحية فقط)، مرتبة بالدور ثم الاسم */
 export function linksOf(full, itemId) {
-  return (full?.item_links || [])
-    .filter(l => !l.deleted_at && String(l.item_id) === String(itemId))
-    .map(l => ({ ...l, name: targetName(full, l.target_kind, l.target_id), href: targetHref(l.target_kind, l.target_id), role_ar: LINK_ROLES[l.role]?.ar || l.role }))
+  if (!full?.item_links?.length || itemId == null) return [];
+  return [...visibleLinks(full).entries({ itemId, includeLocal: true })]
+    .map(({ link: l }) => ({ ...l, name: targetName(full, l.target_kind, l.target_id), href: targetHref(l.target_kind, l.target_id), role_ar: LINK_ROLES[l.role]?.ar || l.role }))
     .sort((a, b) => ROLE_KEYS.indexOf(a.role) - ROLE_KEYS.indexOf(b.role) || a.name.localeCompare(b.name, 'ar'));
 }
 
-/* الأعمال المرتبطة بمكان (المرتبطة من خارجه فقط: ما موطنه هنا لا يتكرر).
-   للمحفظة: الرابط إليها أو إلى أحد مفاهيمها. للمجلس: الرابط إليه أو إلى محافظه ومفاهيمه. */
+/* عدّ الأعمال الواردة لكل مجلس مرة واحدة، مهما تعددت الروابط والأدوار. */
+export function incomingCouncilCounts(full) {
+  const ids = new Map();
+  if (full?.item_links?.length) for (const { row, target, home } of visibleLinks(full).entries()) {
+    if (String(home.councilId) === target.councilId) continue;
+    if (!ids.has(target.councilId)) ids.set(target.councilId, new Set());
+    ids.get(target.councilId).add(String(row.id));
+  }
+  return new Map([...ids].map(([key, set]) => [key, set.size]));
+}
+
+/* تُعرض في المكان المضيف خارج إجمالي الموطن. يشمل الرابط إلى عمل أو مفهوم فيه. */
 export function linkedInto(full, kind, id) {
+  if (!full?.item_links?.length) return [];
   const sid = String(id);
-  const pfsOfCouncil = kind === 'council' ? new Set((full?.portfolios || []).filter(p => String(p.council_id) === sid).map(p => String(p.id))) : null;
-  const conceptHit = (cid) => {
-    const c = byId(full?.concepts, cid);
-    if (!c) return false;
-    if (kind === 'portfolio') return String(c.portfolio_id) === sid;
-    if (kind === 'council') return String(c.council_id) === sid || pfsOfCouncil.has(String(c.portfolio_id));
-    return false;
-  };
-  const hit = (l) => (l.target_kind === kind && String(l.target_id) === sid)
-    || (kind === 'council' && l.target_kind === 'portfolio' && pfsOfCouncil.has(String(l.target_id)))
-    || (l.target_kind === 'concept' && conceptHit(l.target_id));
   const out = new Map();
-  for (const l of full?.item_links || []) {
-    if (l.deleted_at || !hit(l)) continue;
-    const w = findWorkRow(full, l.item_id);
-    if (!w || !live(w.row)) continue;
-    /* موطنه هنا أصلاً ← لا يُعرض كمرتبط */
-    if (kind === 'portfolio' && String(itemPortfolio(full, w.row)) === sid) continue;
-    if (kind === 'council' && String(itemCouncil(full, w.row)) === sid) continue;
-    const prev = out.get(String(w.row.id));
+  for (const { link: l, target, home, row, table } of visibleLinks(full).entries()) {
+    if (kind === 'council') {
+      if (target.councilId !== sid || String(home.councilId) === sid) continue;
+    } else if (kind === 'portfolio') {
+      if (target.pfId !== sid || String(home.portfolioId) === sid) continue;
+    } else if (l.target_kind !== kind || String(l.target_id) !== sid) continue;
+    const prev = out.get(String(row.id));
     const role = { role: l.role, role_ar: LINK_ROLES[l.role]?.ar || l.role };
     if (prev) { if (!prev.roles.some(r => r.role === l.role)) prev.roles.push(role); continue; }
-    out.set(String(w.row.id), { id: String(w.row.id), table: w.table, row: w.row, name: w.row.name || w.row.name_ar || '',
-      home: homeOf(full, w.row), roles: [role] });
+    out.set(String(row.id), { id: String(row.id), table, row, name: row.name || row.name_ar || '',
+      home: homeOf(full, row), roles: [role] });
   }
   return [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'ar'));
 }

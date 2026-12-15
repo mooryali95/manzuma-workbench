@@ -3,8 +3,12 @@
  * قسم صفحة البراند: شريط الرحلة (نشأ ← الآن · يُؤسَّس في)، سجل المراحل بالتاريخين، «انقل إلى مرحلة…» بمعاينة،
  * علاقات الكيانات بنوعها، ومجالس البراند بقوس المقاعد وسطر المتطلبات. وبراندات «بيت الكيان» بنوع العلاقة.
  */
+import { icon } from '../icons.js';
+import { currentScope } from '../scope.js';
+import { APP } from '../../config.js';
+import { progressLine } from '../reqs-model.js';
 import { journeyOn, journeyOf, foundsIn, brandRelations, freeOrgs, relationKinds, brandCouncils, linkableCouncils,
-  portfolioOptions, movePreview, orgBrandGroups, PRIMARY, FOUNDS_ICON, MAX_REASON } from '../brand-journey-model.js';
+  portfolioOptions, movePreview, orgBrandGroups, PRIMARY, MAX_REASON } from '../brand-journey-model.js';
 import { canEditJourney, canManageKinds, addRelation, changeRelation, removeRelation, addRelationKind, moveBrand, linkCouncil, unlinkCouncil } from '../brand-journey-actions.js';
 import { seatsOn } from '../seats-model.js';
 import { reqsOn } from '../reqs-model.js';
@@ -26,30 +30,54 @@ export function journeyHtml(store, b, originId) {
   const rels = brandRelations(F, b);
   const free = freeOrgs(F, b);
   const kinds = relationKinds(F);
-  const cs = brandCouncils(F, b.id, riyadhToday());
+  const related = !!APP.pilot?.brandPaths;
+  const cs = brandCouncils(F, b.id, riyadhToday(), { related });
+  const direct = cs.filter(c => c.direct).length;
   const sOn = seatsOn(store), rOn = reqsOn(store);
-  const place = (p) => p ? esc(p.portfolioName) + (p.councilName ? ` <small class="it-muted">${esc(p.councilName)}${p.orgName ? ' · ' + esc(p.orgName) : ''}</small>` : '') : '<span class="it-muted">بلا موطن بعد</span>';
+  const why = (c) => {
+    const badges = [];
+    if (c.direct) badges.push('<small>ارتباط مباشر</small>');
+    if (c.portfolio) badges.push(`<a href="#portfolio?pf=${enc(c.portfolio.id)}">عبر ${esc(c.portfolio.name_ar)}</a>`);
+    if (c.workIds.length) badges.push(`<small>عبر الأعمال الموسومة (${c.workIds.length})</small>`);
+    const paths = c.linkRoles.flatMap(({ role, label, works }) => works.map(w => {
+      const params = new URLSearchParams({ f_o: c.council.org_id || '', rl_c: c.id, rl_r: role, rl_work: w.id });
+      const title = `اعرض على الخريطة كيف يرتبط «${w.name}» بمجلس «${c.name}»`;
+      return `<a data-bj-role="${attr(role)}" href="#relations?${attr(params.toString())}" aria-label="${attr(title + ' · ' + label)}"><bdi>${esc(w.name)}</bdi> · ${esc(label)} <span aria-hidden="true">←</span></a>`;
+    }));
+    return `<div class="bj-paths" data-bj-paths>${badges.join('')}${paths.slice(0, 2).join('')}</div>
+      ${paths.length > 2 ? `<details data-bj-more><summary>باقي الروابط (${paths.length - 2})</summary><div class="bj-paths">${paths.slice(2).join('')}</div></details>` : ''}`;
+  };
+  const gap = c => {
+    if (!sOn || !related || c.seatSum.complete) return '';
+    const pending = c.seatSum.invited + c.seatSum.proposed;
+    const reasons = [c.seatSum.vacant && `شاغر ${c.seatSum.vacant}`, pending && `بانتظار التثبيت ${pending}`].filter(Boolean);
+    return `<span class="bj-gap tnum" data-bj-missing="${c.seatSum.missing}">${reasons.join(' · ')}</span>`;
+  };
+  const place = (p, key) => {
+    if (!p) return '<span class="it-muted">بلا موطن بعد</span>';
+    const label = [p.councilName, p.orgName].filter(Boolean).map(esc).join(' · ');
+    return `<a data-bj-place="${attr(key)}" href="#portfolio?pf=${enc(p.portfolioId)}">${esc(p.portfolioName)}</a>${label ? `<small class="it-muted">${label}</small>` : ''}`;
+  };
+  const orgId = currentScope(store).orgId || b.org_id || '';
   const kindOpts = (sel) => kinds.map(k => `<option value="${attr(k.id)}"${String(k.id) === String(sel) ? ' selected' : ''}>${esc(k.label_ar)}</option>`).join('');
   return `<section class="br-card bj" aria-label="رحلة البراند" data-bj>
-    <div class="bj-top">
-      <p class="bj-strip" data-bj-strip>
-        <span>🌱 نشأ: <b data-born>${place(J.born)}</b></span>
-        <span aria-hidden="true">←</span>
-        <span>📍 الآن: <b data-now>${place(J.now)}</b></span>
-        <span>· ${FOUNDS_ICON} يُؤسَّس في: <span data-founds>${founds.length ? founds.map(f => `<a href="${attr(f.href)}" title="${attr('من ' + f.from.join('، '))}">${esc(f.name)}</a>`).join('، ') : '<span class="it-muted">—</span>'}</span></span>
-      </p>
-      ${can ? '<button class="btn sm primary" type="button" data-bj-move>انقل إلى مرحلة…</button>' : ''}
+    <div class="bj-strip" data-bj-strip>
+      <div><span>${icon('growth')} نشأ</span><b data-born>${place(J.born, 'born')}</b></div>
+      <div><span>${icon('portfolio')} الآن</span><b data-now>${place(J.now, 'now')}</b></div>
+      <div><span>${icon('councils')} يُؤسَّس في</span><b data-founds>${founds.length ? founds.map(f => `<a href="${attr(f.href)}" title="${attr('من ' + f.from.join('، '))}">${esc(f.name)}</a>`).join('، ') : '<span class="it-muted">لا توجد روابط تأسيس</span>'}</b></div>
     </div>
-
     <div class="bj-grid">
       <section aria-label="سجل المراحل">
-        <h3 class="tk-gh">المراحل <span class="tk-count">${J.stages.length}</span></h3>
+        <div class="bj-heading">
+          <h3 class="tk-gh">المراحل <span class="tk-count">${J.stages.length}</span></h3>
+          ${can ? '<button class="btn sm primary" type="button" data-bj-move>انقل إلى مرحلة…</button>' : ''}
+        </div>
         ${J.stages.length ? `<ol class="bj-stages">${J.stages.map(s => `<li data-stage="${attr(s.id)}"${s.current ? ' data-current="1"' : ''}>
           <span class="bj-ic" aria-hidden="true">${s.born ? '🌱' : s.current ? '📍' : '•'}</span>
-          <div><b>${place(s.place)}</b>
+          <div><b>${place(s.place, s.id)}</b>
             <small class="bj-date" data-date>${esc(dualDate(s.started_on))}</small>
             ${s.reason ? `<small class="bj-reason">${esc(s.reason)}</small>` : ''}</div></li>`).join('')}</ol>`
-          : '<p class="tk-sub">لا مراحل بعد. أول نقل يسجّل «نشأ» من موطنه الحالي.</p>'}
+          : '<p class="tk-sub">سيظهر هنا تاريخ التنقل بين المحافظ بعد أول نقل.</p>'}
       </section>
 
       <section aria-label="الكيانات">
@@ -69,15 +97,24 @@ export function journeyHtml(store, b, originId) {
         ${canManageKinds(store) ? '<button class="tk-act" type="button" data-kind-add>＋ نوع علاقة…</button>' : ''}
       </section>
 
-      <section aria-label="مجالس البراند">
-        <h3 class="tk-gh">المجالس <span class="tk-count">${cs.length}</span></h3>
-        ${cs.length ? `<ul class="bj-councils">${cs.map(c => `<li data-bj-council="${attr(c.id)}">
+      <section class="bj-governance" aria-label="مجالس البراند">
+        <div class="bj-heading">
+          <h3 class="tk-gh">المجالس <span class="tk-count">${cs.length}</span></h3>
+          <div class="bj-tools">
+            ${related ? `<a class="btn sm ghost" data-bj-map href="#relations?f_o=${enc(orgId)}&amp;f_b=${enc(b.id)}&amp;rl_a=1">${icon('map')} خريطة الأعمال</a>` : ''}
+            ${can ? '<button class="btn sm" type="button" data-bj-link>اربط مجلساً…</button>' : ''}
+          </div>
+        </div>
+        ${related && cs.length ? `<p class="bj-split" data-bj-split>ارتباط مباشر ${direct} <span>·</span> عبر المحفظة أو الأعمال فقط ${cs.length - direct}</p>` : ''}
+        ${cs.length ? `<ul class="bj-councils">${cs.map(c => `<li data-bj-council="${attr(c.id)}" data-direct="${c.direct}">
           ${sOn ? seatArcSvg(c.seats, { label: c.name }) : ''}
-          <div><a href="#seats?council=${attr(enc(c.id))}">${esc(c.icon)} ${esc(c.name)}</a>
-            <small class="bj-line tnum" data-bj-line>${esc(sOn || rOn ? c.line || 'لا مقاعد ولا متطلبات بعد' : '')}</small></div>
-          ${can ? `<button class="btn sm ghost" type="button" data-bj-unlink="${attr(c.id)}" aria-label="${attr('فكّ ' + c.name + ' عن البراند')}">✕</button>` : ''}
+          <div class="bj-council-info">
+            ${related && c.orgName ? `<a class="bj-host" href="#org?o=${attr(enc(c.council.org_id))}">${esc(c.orgName)}</a>` : ''}
+            <a class="bj-seat-link" href="#seats?council=${attr(enc(c.id))}">${esc(c.name)}${gap(c)}</a>
+            ${related ? why(c) : ''}
+            <small class="bj-line tnum" data-bj-line>${esc(progressLine(sOn ? c.seatSum : null, rOn ? c.reqSum : null))}</small></div>
+          ${can && c.direct ? `<button class="btn sm ghost" type="button" data-bj-unlink="${attr(c.id)}" aria-label="${attr('فكّ ' + c.name + ' عن البراند')}">✕</button>` : ''}
         </li>`).join('')}</ul>` : '<p class="tk-sub">لا مجلس للبراند بعد.</p>'}
-        ${can ? '<button class="btn sm" type="button" data-bj-link>اربط مجلساً…</button>' : ''}
       </section>
     </div>
   </section>`;
@@ -100,7 +137,7 @@ export function wireJourney(root, store, router, b, originId) {
   }));
   box.querySelectorAll('[data-bj-unlink]').forEach(btn => btn.addEventListener('click', () => {
     const c = (F().councils || []).find(x => String(x.id) === btn.dataset.bjUnlink);
-    if (c) unlinkCouncil(store, b, c, { after });
+    if (c && String(c.brand_id) === String(b.id)) unlinkCouncil(store, b, c, { after });
   }));
   box.querySelector('[data-bj-link]')?.addEventListener('click', () => {
     const list = linkableCouncils(F(), b.id);

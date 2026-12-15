@@ -1342,3 +1342,4 @@ body.mt-open{ overflow:hidden; }
 .ob-dot.noplan .core{ fill:var(--line-solid); stroke:var(--ink-muted); stroke-width:1.2; stroke-dasharray:2 2; }
 .ob-legend .sw.noplan{ background:var(--line-solid); outline:1.5px dashed var(--ink-muted); outline-offset:-1px; }
 .ob-row-n.noplan, .ob-card-facts b.noplan, .mt-row-meta b.noplan{ color:var(--ink-3); }
+.cn-risk-entry .cn-risk { width:100% }

@@ -249,7 +249,7 @@ async function sd(page) {
   check(id === 'r2', 'End إلى آخر شريط في الصف', id);
   await page.locator('.cb-row[data-row-id="p_raed"] .cb-nm').click();
   await page.waitForTimeout(500);
-  check(await page.evaluate(() => location.hash) === '#item?id=p_raed&tab=plan', 'اسم الصف يفتح العمل على «الخطة»', await page.evaluate(() => location.hash));
+  check(await page.evaluate(() => location.hash) === '#item?id=p_raed&tab=plan&f_o=', 'اسم الصف يفتح العمل على «الخطة»', await page.evaluate(() => location.hash));
 }
 
 async function se(page) {

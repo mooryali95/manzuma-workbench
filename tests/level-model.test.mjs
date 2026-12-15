@@ -50,28 +50,14 @@ test('اشتقاق المستوى من الرابط: f_o وf_b، والبران�
   assert.deepEqual(L.resolveLevel('board', { f_o: 'ghost' }, full), { orgId: null, brandId: null });
 });
 
-test('S2: لا تبديل تلقائي — الصفحة لا تغيّر المستوى، والملاحظة تعرض كيانها بزر', () => {
-  assert.deepEqual(L.resolveLevel('org', { o: 'o2', f_o: 'o1' }, full), { orgId: 'o1', brandId: null }, 'بيت كيان آخر لا يبدّل');
-  assert.deepEqual(L.resolveLevel('board', { f_o: 'o2', f_c: 'c2' }, full), { orgId: 'o2', brandId: null }, 'فلتر مجلس لا يبدّل');
-  assert.deepEqual(L.resolveLevel('board', { council: 'c1' }, full), L.TOP);
-  assert.deepEqual(L.resolveLevel('portfolio', { pf: 'p3', f_o: 'o1' }, full), { orgId: 'o1', brandId: null });
-  assert.deepEqual(L.resolveLevel('item', { id: 'w2', f_o: 'o1', f_b: 'b1' }, full), { orgId: 'o1', brandId: 'b1' }, 'عمل من كيان آخر لا يبدّل');
-  assert.deepEqual(L.resolveLevel('item', { id: 'w1' }, full), L.TOP);
-  assert.deepEqual(L.resolveLevel('brands', { b: 'b2' }, full), L.TOP);
-  assert.deepEqual(L.resolveLevel('item', { id: 'w3', f_o: 'o1' }, full), { orgId: 'o1', brandId: null });
-  /* الملاحظة */
-  const n = L.levelNote('item', { id: 'w2', f_o: 'o1' }, full);
-  assert.equal(n.text, 'هذا العمل في نهر');
-  assert.equal(n.action, 'انتقل إليه');
-  assert.deepEqual(n.level, { orgId: 'o2', brandId: null });
-  assert.deepEqual(L.levelNote('item', { id: 'w1', f_o: 'o1' }, full), null, 'من الكيان نفسه: لا ملاحظة');
-  assert.equal(L.levelNote('item', { id: 'w2' }, full), null, 'في القمة: لا ملاحظة');
-  assert.deepEqual(L.levelNote('item', { id: 'w3', f_o: 'o1' }, full).level, L.TOP, 'مجلس بلا كيان ← القمة');
-  assert.match(L.levelNote('portfolio', { pf: 'p3', f_o: 'o1' }, full).text, /^هذه المحفظة في نهر/);
-  assert.match(L.levelNote('orbit', { c: 'c3', f_o: 'o1' }, full).text, /^هذا المجلس في نهر/);
-  assert.equal(L.levelNote('board', { f_o: 'o2', f_c: 'c2' }, full), null, 'فلتر الصفحة ليس صفحة');
-  assert.equal(L.levelNote('admin', { c: 'c3', f_o: 'o1' }, full), null, 'خارج المستوى');
-  assert.deepEqual(L.levelNote('item', { id: 'w1', f_o: 'o2' }, full).level, { orgId: 'o1', brandId: 'b1' }, 'براند العمل يرافق الانتقال');
+test('موطن التفاصيل يغلب الرابط القديم والوسم لا ينقل المستوى', () => {
+  for (const [view, params, orgId, brandId = null] of [
+    ['org', { o: 'o2' }, 'o2'], ['board', { f_c: 'c3' }, 'o1'],
+    ['board', { council: 'c1' }, 'o1', 'b1'], ['portfolio', { pf: 'p3' }, 'o2'],
+    ['item', { id: 'w2', f_b: 'b1' }, 'o2'], ['item', { id: 'w1' }, 'o1', 'b1'],
+    ['concept', { id: 'k1' }, 'o2'], ['orbit', { c: 'c3' }, 'o2'],
+    ['brands', { b: 'b2' }, 'o2', 'b2'], ['item', { id: 'w3' }, null]
+  ]) assert.deepEqual(L.resolveLevel(view, { f_o: 'o1', ...params }, full), { orgId, brandId }, view);
 });
 
 test('S2: applyLevel(full, level) — البيانات داخل المستوى', () => {
@@ -130,7 +116,7 @@ test('كتابة المستوى في الرابط: f_o/f_b، وفلاتر من �
   r = L.levelRouteParams('item', { id: 'w3', f_o: 'o1' }, { id: 'w3', f_o: 'o1' }, L.TOP, full);
   assert.deepEqual(r.params, { id: 'w3', f_o: '' }, 'منظومة قيمة: حقل فارغ صريح');
   r = L.levelRouteParams('board', {}, { f_c: 'c4' }, L.TOP, full);
-  assert.equal(r.changed, false, 'في القمة لا يُلمس الرابط');
+  assert.deepEqual(r.params, { f_o: '', f_c: 'c4' }, 'رابط القمة صريح وقابل للمشاركة');
 });
 
 test('النطاق: البراند يحصر المجالس، وsetScope يكتب f_b ويحفظه', () => {
@@ -194,12 +180,10 @@ test('(3) القيم المتعددة: الحي الوحيد، وإلا القم
   assert.equal(r.params.f_o, 'o1');
 });
 
-test('(4)(5) S2: البراند المرتبط والعمل اليتيم لا يبدّلان المستوى؛ الملاحظة تقترح كيانهما', () => {
-  assert.deepEqual(L.resolveLevel('brands', { b: 'b3', f_o: 'o1' }, full2), { orgId: 'o1', brandId: null });
-  assert.equal(L.levelNote('brands', { b: 'b3', f_o: 'o1' }, full2), null, 'المرتبط يُفتح في الكيان الحالي');
-  assert.deepEqual(L.resolveLevel('item', { id: 'w9', f_o: 'o1' }, full2), { orgId: 'o1', brandId: null });
-  assert.deepEqual(L.levelNote('item', { id: 'w9', f_o: 'o1' }, full2).level, { orgId: 'o2', brandId: 'b2' });
-  assert.deepEqual(L.levelNote('item', { id: 'w10', f_o: 'o1' }, full2).level, L.TOP);
+test('البراند المشترك يحفظ الكيان الصحيح والعمل اليتيم يتبع برانده', () => {
+  assert.deepEqual(L.resolveLevel('brands', { b: 'b3', f_o: 'o1' }, full2), { orgId: 'o1', brandId: 'b3' });
+  assert.deepEqual(L.resolveLevel('item', { id: 'w9', f_o: 'o1' }, full2), { orgId: 'o2', brandId: 'b2' });
+  assert.deepEqual(L.resolveLevel('item', { id: 'w10', f_o: 'o1' }, full2), L.TOP);
 });
 
 test('S2 (L1): رابط بفلتر مجلس وحده يبقي الكيان المحفوظ إن كان المجلس منه، وإلا كيان المجلس، ويُكتب f_o', () => {

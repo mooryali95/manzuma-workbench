@@ -43,7 +43,7 @@ const kindDot = (color) => color ? `<i class="kind-${attr(color)}" aria-hidden="
 
 export function renderOrg(root, store, router, params = {}) {
   const oid = params.o || (String(params.f_o || '').split(',')[0]) || '';
-  const S = oid ? orgSummary(store, oid) : null;
+  const S = oid ? orgSummary(store, oid, { brandId: params.f_b }) : null;
   if (!S) {
     const list = store.orgsEnabled ? store.orgs : [];
     root.innerHTML = `<section class="og-page"><h1>الكيانات</h1>
@@ -55,7 +55,7 @@ export function renderOrg(root, store, router, params = {}) {
   const stKey = store.life?.status?.('orgs', o) || 'active';
   const st = statusBadgeText(stKey);
   const n = S.works;
-  const o1 = encodeURIComponent(o.id);
+  const level = new URLSearchParams({ f_o: o.id, ...(params.f_b ? { f_b: params.f_b } : {}) }).toString();
   const brandsOld = `<section class="card og-card" data-sec="brands">
         <h3>البراندات <small class="tnum">${S.brands.length}</small></h3>
         ${S.brands.length ? `<ul>${S.brands.map(b => `<li><a href="#brands?b=${attr(encodeURIComponent(b.id))}">◆ ${esc(b.name)}</a></li>`).join('')}</ul>`
@@ -63,7 +63,7 @@ export function renderOrg(root, store, router, params = {}) {
       </section>`;
   root.innerHTML = `<section class="og-page" data-org="${attr(o.id)}">
     <header class="og-head">
-      <a class="btn sm" href="#roadmap?view=overview&year=2027&f_o=${encodeURIComponent(o.id)}">نظرة 2027</a>
+      <a class="btn sm" href="#roadmap?view=overview&year=2027&${attr(level)}">نظرة 2027</a>
       <h1>${icon('org')} ${esc(o.name_ar)}</h1>
       ${o.name_en ? `<span class="it-muted" dir="ltr">(${esc(o.name_en)})</span>` : ''}
       <span class="kind-chip">${esc(ORG_KIND_LABEL[o.kind] || o.kind || '')}</span>
@@ -72,19 +72,19 @@ export function renderOrg(root, store, router, params = {}) {
       <span class="og-fin" data-fin-status="${attr(S.finance.status)}" title="${attr(S.finance.label)}"><b aria-hidden="true">${esc(S.finance.badge)}</b> ${esc(S.finance.label)}</span>
     </header>
     <p class="bd-date">${esc(dualDate(riyadhToday()))} · ${esc(count(S.councils.length, 'council'))} · ${esc(count(S.portfolios.length, 'portfolio'))} · ${esc(count(n, 'work'))}</p>
-    ${ruyaOrgLine(store, o)}
+    ${params.f_b ? '' : ruyaOrgLine(store, o)}
 
     <section class="card og-card" aria-label="الصحة">
       <h3>الصحة <small>(Health)</small></h3>
       ${bar(S.health, n)}
       <div class="bd-legend">${ORDER.map(h => `<span><i class="bd-dot ${h}"></i>${HEALTH_LABEL[h]} <b class="tnum">${S.health[h] ?? 0}</b></span>`).join('')}</div>
-      <p><a href="#board?f_o=${attr(o1)}">كل محافظ الكيان ←</a></p>
+      <p><a href="#board?${attr(level)}">كل محافظ الكيان ←</a></p>
     </section>
 
     <div class="og-grid">
       <section class="card og-card" data-sec="councils">
         <h3>المجالس <small class="tnum">${S.councils.length}</small></h3>
-        ${S.councils.length ? `<ul>${S.councils.map(c => `<li data-council="${attr(c.id)}"><a href="#board?f_o=${attr(encodeURIComponent(oid))}&f_c=${attr(encodeURIComponent(c.id))}">${esc(c.icon || '🏛')} ${esc(c.name)}</a>
+        ${S.councils.length ? `<ul>${S.councils.map(c => `<li data-council="${attr(c.id)}"><a href="#councils?${attr(level)}&f_c=${attr(encodeURIComponent(c.id))}">${esc(c.icon || '🏛')} ${esc(c.name)}</a>
           ${c.kindLabel ? `<span class="kind-chip" data-kind="${attr(c.kind)}">${esc(c.kindLabel)}</span>` : ''}<small class="it-muted">${esc(count(c.portfolios, 'portfolio'))}</small></li>`).join('')}</ul>`
           : '<p class="it-muted">لا مجالس بعد.</p>'}
       </section>
@@ -93,7 +93,7 @@ export function renderOrg(root, store, router, params = {}) {
         ${S.decisions.length ? `<ul>${S.decisions.slice(0, 8).map(d => `<li><a href="#item?id=${attr(encodeURIComponent(d.id))}">${esc(d.name)}</a><small class="it-muted">${esc(d.question)}</small></li>`).join('')}</ul>`
           : '<p class="it-muted">لا قرارات منتظرة.</p>'}
       </section>
-      ${orgBrandsHtml(store, o.id, brandsOld)}
+      ${params.f_b ? brandsOld : orgBrandsHtml(store, o.id, brandsOld)}
     </div>
 
     <section class="og-kinds" aria-label="المحافظ حسب النوع">

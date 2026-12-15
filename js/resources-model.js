@@ -49,7 +49,25 @@ function formationCouncil(full, f) {
   return c?.council_id ? S(c.council_id) : '';
 }
 
-export function whereOf(full, kind, id) {
+/* سجلات المهام القديمة تحمل نصاً فقط. نطابقه مرة لكل عرض، قبل تصفية القائمة
+   حتى لا يجعل إخفاء أحد المتشابهين اسم الآخر فريداً بالخطأ. */
+export function resourceTaskIndex(full) {
+  const index = new Map();
+  for (const t of full?.tasks || []) {
+    const name = normName(t.assignee);
+    if (!name || t.deleted_at) continue;
+    if (!index.has(name)) index.set(name, { candidates: 0, tasks: [] });
+    index.get(name).tasks.push(t);
+  }
+  for (const table of ['individuals', 'entities']) for (const r of full?.[table] || []) {
+    if (r.deleted_at) continue;
+    const match = index.get(normName(r.name_ar));
+    if (match) match.candidates++;
+  }
+  return index;
+}
+
+export function whereOf(full, kind, id, index = resourceTaskIndex(full)) {
   const k = kindKey(kind);
   const sid = S(id);
   const councils = full?.councils || [];
@@ -65,9 +83,11 @@ export function whereOf(full, kind, id) {
     .map(f => ({ formation: f, councilId: formationCouncil(full, f), council: byId(councils, formationCouncil(full, f)) }));
   const rec = byId(full?.[KIND[k].table], id);
   const name = normName(rec?.name_ar);
-  const tasks = name ? (full?.tasks || []).filter(t => !t.deleted_at && t.assignee && normName(t.assignee) === name) : [];
+  const match = !rec?.deleted_at && index.get(name);
+  const ambiguous = match?.candidates > 1;
+  const tasks = match?.candidates === 1 ? match.tasks : [];
   const councilIds = [...new Set([...seats.map(s => S(s.council_id)), ...formations.map(f => f.councilId).filter(Boolean)])];
-  return { seats, formations, works: [], tasks, councilIds,
+  return { seats, formations, works: [], tasks, ambiguous, councilIds,
     count: seats.length + formations.length + tasks.length };
 }
 
@@ -76,6 +96,7 @@ export function whereLine(w) {
   if (w.seats.length) parts.push(`${w.seats.length} ${w.seats.length === 1 ? 'مقعد' : 'مقاعد'}`);
   if (w.formations.length) parts.push(`${w.formations.length} ${w.formations.length === 1 ? 'تشكيل' : 'تشكيلات'}`);
   if (w.tasks.length) parts.push(`${w.tasks.length} ${w.tasks.length === 1 ? 'مهمة' : 'مهام'}`);
+  if (w.ambiguous) parts.push('تشابه أسماء يحتاج مراجعة');
   return parts.length ? parts.join(' · ') : 'لا يعمل في شيء بعد';
 }
 
@@ -112,9 +133,9 @@ export const representatives = (full, entityId) => live(full?.individuals).filte
 export const sectorsOf = (list) => [...new Set(live(list).map(r => S(r.sector).trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
 
 /* حصر النطاق: ids فارغة ⇒ الكل؛ وإلا من يعمل في مجلس داخل النطاق فقط */
-export function inScope(full, kind, rec, ids) {
+export function inScope(full, kind, rec, ids, index) {
   if (!ids?.length) return true;
-  const w = whereOf(full, kind, rec.id);
+  const w = whereOf(full, kind, rec.id, index);
   return w.councilIds.some(c => ids.includes(c));
 }
 

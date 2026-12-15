@@ -645,10 +645,38 @@ body.tl-drag-start, body.tl-drag-end{ cursor:ew-resize; }
 
 /* ─── U5: رحلة البراند تحت الكيان ─── */
 .bj{ display:grid; gap:var(--s-3); margin-block:var(--s-3); }
-.bj-top{ display:flex; flex-wrap:wrap; gap:var(--s-2); align-items:center; justify-content:space-between; }
-.bj-strip{ display:flex; flex-wrap:wrap; gap:var(--s-1) var(--s-2); align-items:baseline; margin:0; line-height:1.9; min-width:0; overflow-wrap:anywhere; }
-.bj-strip a{ color:var(--gold-ink); }
-.bj-grid{ display:grid; gap:var(--s-4); grid-template-columns:repeat(auto-fit, minmax(240px, 1fr)); }
+.bj-strip{ display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:var(--s-4) 0; border-radius:var(--r-md);
+  background:linear-gradient(115deg,var(--brand-green-deep),var(--brand-green)); color:var(--mark-light); overflow-wrap:anywhere; }
+.bj-strip > div{ display:grid; gap:var(--s-2); align-content:start; padding-inline:var(--s-4); }
+.bj-strip > div + div{ border-inline-start:1px solid var(--gold-a25); }
+.bj-strip > div > span{ display:flex; align-items:center; gap:var(--s-2); color:var(--brand-gold-soft); font-size:.85rem; }
+.bj-strip .ic,.bj-tools .ic{ width:1.1rem; height:1.1rem; }
+.bj-strip a{ color:inherit; text-decoration-color:var(--gold-mid); text-underline-offset:4px; }
+.bj-strip a:hover{ color:var(--brand-gold-soft); }
+.bj-strip .it-muted{ color:var(--mark-light); opacity:.85; font-weight:400; }
+.bj-strip small, .bj-stages small{ display:block; margin-block-start:var(--s-1); }
+.bj-grid{ display:grid; gap:var(--s-4); grid-template-columns:repeat(2,minmax(0,1fr)); }
+.bj-heading,.bj-tools{ display:flex; align-items:center; gap:var(--s-2); flex-wrap:wrap; }
+.bj-heading{ justify-content:space-between; margin-bottom:var(--s-2); }
+.bj-heading .tk-gh{ margin:0; }
+.bj-governance{ grid-column:1/-1; border-top:1px solid var(--line); padding-top:var(--s-3); }
+.bj-councils{ grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr)); }
+.bj-councils .st-arc{ width:clamp(60px,7vw,92px); height:auto; }
+.bj-sel{ padding:var(--s-1) var(--s-2); border:1px solid var(--line-strong); color:var(--ink-1); background:var(--paper); border-radius:var(--r-md); }
+.bj .bj-seat-link{ text-decoration:none; font-size:1rem; }
+.bj .bj-seat-link:hover{ text-decoration:underline; }
+.bj [data-bj-unlink]{ align-self:flex-start; }
+.bj .bj-paths a{ min-height:28px; display:inline-flex; align-items:center; flex-wrap:wrap; gap:var(--s-1); }
+@media(min-width:701px){
+  .bj-grid > section:nth-child(2){ padding-inline-start:var(--s-4); border-inline-start:1px solid var(--line); }
+}
+@media(max-width:700px){
+  .bj-grid,.bj-strip{ grid-template-columns:minmax(0,1fr); }
+  .bj-strip{ padding:var(--s-1) var(--s-3); }
+  .bj-strip > div{ grid-template-columns:6rem minmax(0,1fr); padding:var(--s-3) 0; align-items:start; }
+  .bj-strip > div + div{ border-inline-start:none; border-block-start:1px solid var(--gold-a25); }
+  .bj-strip > div > span{ padding-top:2px; }
+}
 .bj-grid > section{ min-width:0; }
 .bj-stages, .bj-rels, .bj-councils, .bj-works{ list-style:none; margin:0; padding:0; display:grid; gap:var(--s-2); }
 .bj-stages li{ display:flex; gap:var(--s-2); align-items:flex-start; padding:var(--s-2); border:1px solid var(--line); border-radius:var(--r-md); background:var(--softest); }
@@ -666,3 +694,27 @@ body.tl-drag-start, body.tl-drag-end{ cursor:ew-resize; }
 .bj-with{ display:flex; gap:var(--s-2); align-items:center; font-weight:700; margin-block:var(--s-2); }
 .bj-warn{ color:var(--warn-ink); }
 .bj-og h4{ margin:var(--s-2) 0 var(--s-1); font-size:.9rem; color:var(--ink-2); }
+
+/* صلة المجلس بالبراند، ولو تعددت الأسباب يظهر المجلس مرة واحدة. */
+.bj-split{ color:var(--ink-2); margin:0 0 var(--s-3); font-size:.84rem; }
+.bj-split span{ margin-inline:var(--s-1); color:var(--gold-ink); }
+.bj-councils [data-direct]{ border:1px solid var(--line); border-inline-start:3px solid var(--gold-mid); padding:var(--s-3); border-radius:var(--r-md); }
+.bj-councils [data-direct="false"]{ border-inline-start-color:var(--line-strong); }
+.bj-council-info{ flex:1 1 140px; min-width:0; overflow-wrap:anywhere; }
+.bj-council-info > a{ display:block; font-weight:700; color:var(--ink-1); }
+.bj-council-info .bj-host{ color:var(--gold-ink); font-size:.82rem; margin-bottom:var(--s-1); }
+.bj-paths{ display:flex; flex-wrap:wrap; gap:var(--s-1); margin-block:var(--s-2); }
+.bj-paths :is(small,a){ font-size:.76rem; color:var(--ink-2); padding:2px var(--s-2); border-radius:var(--r-md); background:var(--softest); }
+.bj-paths a{ color:var(--gold-ink); text-decoration:underline; text-underline-offset:3px; overflow-wrap:anywhere; }
+.bj-paths a:is(:hover,:focus-visible){ background:var(--gold-bg); }
+.bj-gap{ display:inline-block; margin-inline-start:var(--s-2); font-size:.75rem; padding:2px var(--s-2); border-radius:var(--r-md); background:var(--warn-bg); color:var(--warn-ink); }
+.bj-council-info summary{ cursor:pointer; color:var(--ink-2); font-size:.84rem; }
+.bj-councils [data-direct="true"] .bj-paths small:first-child{ color:var(--gold-ink); background:var(--gold-bg); }
+
+/* تُترك الصفوف كاملة للبحث بالمتصفح ولقارئ الشاشة والطباعة. */
+@media screen {
+  .tk-list > .tk-row, .tk-rv-list > .tk-rv-card {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 132px;
+  }
+}

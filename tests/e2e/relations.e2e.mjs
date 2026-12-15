@@ -127,16 +127,20 @@ async function sb(page) {
 
 async function sc(page) {
   console.log(`${TAG} (c) الفلاتر في الرابط وبقاؤها بعد التحميل`);
-  await page.selectOption('select[data-f="org"]', 'org_c');
-  await page.waitForTimeout(500);
-  check(/rl_o=org_c/.test(await loc(page)), 'الكيان في الرابط', await loc(page));
+  await gotoHash(page, '#relations?rl_o=org_c');
+  check(/f_o=org_c/.test(await loc(page)) && !/rl_o=/.test(await loc(page)), 'الرابط القديم يختار مستوى الشريط', await loc(page));
   check(J(await works(page)) === J(['بناء الأهلية']), 'الكيان يُبقي ما يمسّه', J(await works(page)));
   check(J((await page.locator('.rl-col-h').allInnerTexts()).map(s => s.trim())) === J(['CMO']), 'عمود الكيان وحده');
   await reload(page);
   await page.waitForSelector('.rl-net', { timeout: 6000 });
-  check((await page.locator('select[data-f="org"]').inputValue()) === 'org_c' && J(await works(page)) === J(['بناء الأهلية']), 'الفلتر باقٍ بعد التحميل');
+  check(!(await page.locator('select[data-f="org"]').count()) && /f_o=org_c/.test(await loc(page)) && J(await works(page)) === J(['بناء الأهلية']), 'الفلتر باقٍ بلا محدد كيان ثانٍ بعد التحميل');
+  await page.selectOption('select[data-f="council"]', 'council_c');
+  check(/f_o=org_c/.test(await loc(page)) && /rl_c=council_c/.test(await loc(page)), 'فلتر المجلس يضيّق المستوى ويبقيه', await loc(page));
   await page.locator('[data-clear]').click();
-  await page.waitForTimeout(400);
+  check((await loc(page)) === '#relations?f_o=org_c' && await page.locator('.rl-col').count() === 1, 'مسح الفلاتر يحفظ المستوى', await loc(page));
+  await gotoHash(page, '#relations?f_o=org_c&rl_o=org_n&rl_c=council_m&rl_p=pf_n&rl_a=1');
+  check(!/rl_[ocp]=/.test(await loc(page)) && J(await works(page)) === J(['بناء الأهلية','مقر الأمناء']), 'الرابط المتعارض لا يتجاوز الكيان المختار', await loc(page));
+  await gotoHash(page, '#relations?f_o=');
   await page.selectOption('select[data-f="role"]', 'depends');
   await page.waitForTimeout(400);
   check(J(await works(page)) === J(['مشروع نهر']) && /rl_r=depends/.test(await loc(page)), 'فلتر الدور', J(await works(page)));
@@ -150,7 +154,7 @@ async function sc(page) {
   check(J(await works(page)) === J(['بناء الأهلية']), 'البحث يتسامح بالهمزة والتاء', J(await works(page)));
   await page.locator('[data-clear]').click();
   await page.waitForTimeout(400);
-  check((await loc(page)) === '#relations' && (await works(page)).length === 2, '«مسح» يعيد الافتراضي', await loc(page));
+  check((await loc(page)) === '#relations?f_o=' && (await works(page)).length === 2, '«مسح» يعيد الافتراضي', await loc(page));
 }
 
 async function sd(page) {

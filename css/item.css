@@ -1000,3 +1000,10 @@ body.mt-open #section-tabs, body.cb-printing #section-tabs{ display:none !import
   .bx-gallery.eg-flow{ display:block; overflow:visible; }
   .bx-gallery.eg-flow .eg-kind{ display:flex; overflow-x:auto; scroll-snap-type:x mandatory; scrollbar-width:none; gap:10px; padding-bottom:4px; }
 }
+
+@media screen {
+  .rm-grid > .rm-row {
+    content-visibility: auto;
+    contain-intrinsic-block-size: auto 56px;
+  }
+}

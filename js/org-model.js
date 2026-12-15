@@ -1,3 +1,4 @@
+import { brandScopeCouncilIds } from './level-model.js';
 /**
  * org-model.js (v6.71)
  * «بيت الكيان»: دوال نقية بلا DOM (مختبرة في tests/org-model.test.mjs).
@@ -29,10 +30,11 @@ export function groupByKind(rows = [], kinds = [], keyOf = (r) => r.kind) {
   return [...m.values()].sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9));
 }
 
-export function orgSummary(store, oid, { today = riyadhToday() } = {}) {
+export function orgSummary(store, oid, { today = riyadhToday(), brandId = null } = {}) {
   const org = store?.orgById?.(oid) || (store?.full?.orgs || []).find(o => String(o.id) === String(oid)) || null;
   if (!org) return null;
-  const councils = (store.councils || []).filter(c => String(c.org_id ?? '') === String(oid));
+  const ids = brandId ? new Set(brandScopeCouncilIds(store.full, brandId, oid)) : null;
+  const councils = (store.councils || []).filter(c => String(c.org_id ?? '') === String(oid) && (!ids || ids.has(String(c.id))));
   const cIds = new Set(councils.map(c => String(c.id)));
   const ckRaw = store.councilKinds || [], pkRaw = store.portfolioKinds || [];
   const ckinds = kindList('council', ckRaw), pkinds = kindList('portfolio', pkRaw);   /* S1 */
@@ -75,7 +77,7 @@ export function orgSummary(store, oid, { today = riyadhToday() } = {}) {
     org, finance: financeSource(org),
     councils: cRows, councilsByKind: groupByKind(cRows, ckinds),
     portfolios: pfs, portfoliosByKind: groupByKind(pfs, pkinds),
-    brands: (store.brands || []).filter(b => String(b.org_id ?? '') === String(oid)).map(b => ({ id: String(b.id), name: b.name, color: b.color || null })),
+    brands: (store.brands || []).filter(b => brandId ? String(b.id) === String(brandId) : String(b.org_id ?? '') === String(oid)).map(b => ({ id: String(b.id), name: b.name, color: b.color || null })),
     health, works, decisions
   };
 }

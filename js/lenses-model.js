@@ -59,7 +59,7 @@ export function lensContext(full, opts = {}) {
   };
   const ckindOf = (c) => { const k = resolveKind('council', c, { kinds: ckRaw }); return k && ckinds.some(x => S(x.id) === k) ? k : OTHER; };
 
-  const portfolios = (full?.portfolios || []).filter(p => live(p) && cById.has(S(p.council_id))).slice().sort(bySort)
+  const portfolios = (full?.portfolios || []).filter(p => live(p) && (!opts.portfolioId || S(p.id) === S(opts.portfolioId)) && cById.has(S(p.council_id))).slice().sort(bySort)
     .map(p => { const c = cById.get(S(p.council_id)); return { id: S(p.id), name: p.name_ar || '', row: p, councilId: S(c.id), councilName: c.name_ar || '', org: orgOfCouncil(c), kind: pkindOf(p, c) }; });
   const pfById = new Map(portfolios.map(p => [p.id, p]));
 

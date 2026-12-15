@@ -60,3 +60,17 @@ test('orgKindMatrix: الكيانات × أنواع المحافظ، والخل�
   assert.deepEqual(groupRows(st, rows, 'ckind').map(g => g.name), ['تنفيذي']);
   assert.equal(cellHealth({}, 0).dot, 'empty');
 });
+
+test('ملخص البراند يلتزم بحدود الكيان ومجالس البراند', () => {
+  const store = fakeStore();
+  store.full.brands = store.brands;
+  store.full.councils[1].brand_id = 'b1';
+  const empty = orgSummary(store, 'o1', { brandId: 'b1' });
+  assert.equal(empty.works, 0);
+  assert.equal(empty.councils.length, 0);
+  assert.deepEqual(empty.decisions, []);
+  store.full.councils[0].brand_id = 'b1';
+  const linked = orgSummary(store, 'o1', { brandId: 'b1' });
+  assert.deepEqual(linked.councils.map(c => c.id), ['c1']);
+  assert.equal(linked.works, 1);
+});

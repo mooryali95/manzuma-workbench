@@ -7,15 +7,11 @@
  * مفاتيح الأماكن: council:ID و portfolio:ID. الرابط إلى مفهوم يُنسب إلى محفظته (أو مجلسه)،
  * والرابط إلى عمل آخر يُنسب إلى موطن ذلك العمل.
  */
-import { LINK_ROLES, ROLE_KEYS, findWorkRow, itemPortfolio, itemCouncil } from './links-model.js';
-import { lifeOf } from './lifecycle-model.js';
+import { LINK_ROLES, ROLE_KEYS, visibleLinks, itemPortfolio, itemCouncil } from './links-model.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const KIND_AR = { products: 'منتج', initiatives: 'مبادرة', projects: 'مشروع' };
 const NO_ORG = '__none';
-/* الحي: مصفاة المنصة الواحدة (المؤرشف بنفسه أو تبعاً لأبيه، والمحذوف، خارج الصورة) */
-let L = null;
-const live = (r, tb) => !!r && !r.deleted_at && r.is_active !== false && (!L || !tb || L.isLive(tb, r));
 const byId = (rows, id) => (rows || []).find(r => String(r.id) === String(id)) || null;
 const order = (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name_ar || '').localeCompare(String(b.name_ar || ''), 'ar');
 
@@ -35,32 +31,11 @@ export function relHref(f = {}) {
   return '#relations' + (s ? '?' + s : '');
 }
 
-/* مكان الهدف ← {key, councilId, pfId} (أو null إن حُذف أو خرج من النطاق المرئي) */
-function placeOfTarget(full, kind, id, councilsVisible) {
-  let pfId = null, councilId = null;
-  if (kind === 'council') councilId = String(id);
-  else if (kind === 'portfolio') { const p = byId(full.portfolios, id); if (!live(p, 'portfolios')) return null; pfId = String(p.id); councilId = p.council_id != null ? String(p.council_id) : null; }
-  else if (kind === 'concept') {
-    const c = byId(full.concepts, id); if (!live(c, 'concepts')) return null;
-    const p = byId(full.portfolios, c.portfolio_id);
-    if (live(p, 'portfolios')) { pfId = String(p.id); councilId = p.council_id != null ? String(p.council_id) : null; }
-    else councilId = c.council_id != null ? String(c.council_id) : null;
-  } else if (kind === 'item') {
-    const w = findWorkRow(full, id); if (!w || !live(w.row, w.table)) return null;
-    const p = itemPortfolio(full, w.row); const pp = byId(full.portfolios, p);
-    pfId = live(pp, 'portfolios') ? String(pp.id) : null;
-    const c = itemCouncil(full, w.row); councilId = c != null ? String(c) : null;
-  } else return null;
-  if (!councilId || !councilsVisible.has(councilId)) return null;
-  return { key: pfId ? 'portfolio:' + pfId : 'council:' + councilId, councilId, pfId };
-}
-
 /* الصورة كاملة قبل الفلترة */
-export function buildRelations(full) {
+export function buildRelations(full, { brandId = null } = {}) {
   const f = full || {};
-  L = lifeOf(f);
-  const councils = (f.councils || []).filter(c => live(c, 'councils') && !c._virtual).sort(order);
-  const visible = new Set(councils.map(c => String(c.id)));
+  const { councils, visible, live, entries } = visibleLinks(f);
+  councils.sort(order);
   const pfs = (f.portfolios || []).filter(p => live(p, 'portfolios') && visible.has(String(p.council_id))).sort(order);
   const orgs = (f.orgs || []).filter(o => live(o, 'orgs')).sort(order);
   const orgIds = new Set(orgs.map(o => String(o.id)));
@@ -73,10 +48,14 @@ export function buildRelations(full) {
 
   /* الأعمال: الموطن، والروابط الحية المنسوبة إلى أماكن مرئية */
   const linksBy = new Map();
-  for (const l of f.item_links || []) { if (l.deleted_at) continue; const k = String(l.item_id); (linksBy.get(k) || linksBy.set(k, []).get(k)).push(l); }
+  for (const edge of entries({ brandId })) {
+    const id = String(edge.row.id);
+    if (!linksBy.has(id)) linksBy.set(id, []);
+    linksBy.get(id).push(edge);
+  }
   const works = [];
   for (const t of ITEM_TABLES) for (const r of f[t] || []) {
-    if (!live(r, t)) continue;
+    if (!live(r, t) || (brandId && String(r.brand_id) !== String(brandId))) continue;
     const pfId = itemPortfolio(f, r); const pf = byId(f.portfolios, pfId);
     const cId = itemCouncil(f, r);
     if (cId == null || !visible.has(String(cId))) continue;
@@ -84,10 +63,8 @@ export function buildRelations(full) {
     if (!places.has(homeKey)) continue;
     const seen = new Set();
     const links = [];
-    for (const l of linksBy.get(String(r.id)) || []) {
-      if (!LINK_ROLES[l.role]) continue;
-      const pl = placeOfTarget(f, l.target_kind, l.target_id, visible);
-      if (!pl || pl.key === homeKey || !places.has(pl.key)) continue;
+    for (const { link: l, target: pl } of linksBy.get(String(r.id)) || []) {
+      if (!places.has(pl.key)) continue;
       const k = pl.key + '|' + l.role;
       if (seen.has(k)) continue;
       seen.add(k);
@@ -182,6 +159,16 @@ export function summaryParts(R, w) {
   const parts = [{ icon: '📍', label: 'يعيش في', place: placeLabel(R, w.home), key: w.home, role: 'home' }];
   for (const l of w.links) parts.push({ icon: l.icon, label: l.role_ar, place: placeLabel(R, l.key), key: l.key, role: l.role });
   return parts;
+}
+
+/* الوجهة الواحدة تُفتح برابط واحد ولو اختلف دور العمل فيها. */
+export function summaryDestinations(R, w) {
+  const groups = new Map();
+  for (const part of summaryParts(R, w)) {
+    if (!groups.has(part.key)) groups.set(part.key, { key: part.key, place: part.place, roles: [] });
+    groups.get(part.key).roles.push({ role: part.role, label: part.label, icon: part.icon });
+  }
+  return [...groups.values()];
 }
 
 /* الشجرة: كيان ← مجلس ← محفظة ← أعمال موطنها هنا + المرتبطة بشارة «🔗 من …» */

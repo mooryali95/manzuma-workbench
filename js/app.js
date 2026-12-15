@@ -31,7 +31,7 @@ import { renderPortfolioDetail } from './views/portfolio.js';
 import { renderItem, renderConcept } from './views/item.js';
 import { openQuickCreate } from './components/quick-create.js';
 import { bindWorkBadges } from './components/work-badges.js';   /* V3 */
-import { badgeFilterRoute, addPrefill, councilAccess } from './badges-model.js';   /* V3 */
+import { badgeFilterRoute } from './badges-model.js';   /* V3 */
 import { syncEmptyGuide } from './components/empty-guide.js';   /* N5 */
 import { renderWorkbench } from './views/workbench.js';
 import { renderTree } from './views/tree.js';
@@ -63,7 +63,7 @@ import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope } from './filters.js';
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
-import { resolveLevel, levelRouteParams, levelNote, levelKey, orgsList, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote } from './level-model.js';   /* V1 */
+import { resolveLevel, levelRouteParams, orgsList, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
 import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
@@ -82,7 +82,8 @@ import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
 import { setHubAccess, renderSectionTabs } from './components/hub-tabs.js';
 import { mark as perfMark, summary as perfSummary, progressText } from './perf.js';   /* v6.74 */
-import { renderLazy, nextToken } from './lazy-view.js';   /* v6.74 */
+import { routeContext } from './route-context.js';
+import { renderLazy, nextToken, currentToken } from './lazy-view.js';   /* v6.74 */
 import { mountPlanBell } from './components/plan-bell.js';
 import { resetAiProbe } from './workshop-ai-actions.js';
 import { installAutoRefresh } from './auto-refresh.js';   /* G */
@@ -128,6 +129,7 @@ class Router {
   }
   init(appRoot) {
     this.appRoot = appRoot;
+    this.context = routeContext(appRoot, APP.pilot);
     /* workbench.html sets data-initial-view on <html> (v6.7: بلا سكربت مضمّن لأجل CSP) — must be honored here,
        BEFORE the default is applied (was previously dead code) */
     if (!location.hash) location.hash = (document.documentElement.dataset.initialView || startRoute());
@@ -148,8 +150,7 @@ class Router {
       if (qs) qs.split('&').forEach(pair => { const [k, v] = pair.split('='); params[decodeURIComponent(k)] = v !== undefined ? decodeURIComponent(v) : ''; });
       this.currentRoute = { view, params };
     }
-    this._soft = true;
-    try { this.render(); } finally { this._soft = false; }
+    this.render();
   }
   handle() {
     /* v6.59: «#tree» المجرّد (روابط قديمة) يصير «كل المحافظ» بنطاقه لمن يرى المحافظ،
@@ -164,14 +165,14 @@ class Router {
         const toBoard = !auth || auth.canSee('portfolios');
         if (!toBoard) keep.set('mode', 'big');
         const qs = keep.toString();
-        history.replaceState(null, '', '#' + (toBoard ? 'board' : 'tree') + (qs ? '?' + qs : ''));
+        history.replaceState(history.state, '', '#' + (toBoard ? 'board' : 'tree') + (qs ? '?' + qs : ''));
         window._markActiveNav?.();
       } else if (!q.get('mode')) {
         q.delete('mode');
         const toBoard = !auth || auth.canSee('portfolios');
         if (!toBoard) q.set('mode', 'big');
         const qs = q.toString();
-        history.replaceState(null, '', '#' + (toBoard ? 'board' : 'tree') + (qs ? '?' + qs : ''));
+        history.replaceState(history.state, '', '#' + (toBoard ? 'board' : 'tree') + (qs ? '?' + qs : ''));
         window._markActiveNav?.();
       }
     }
@@ -185,7 +186,7 @@ class Router {
       });
     }
     this.currentRoute = { view, params };
-    this.render();
+    this.render(this.context?.begin(view));
   }
   /* N5: يُستدعى عند الرسم وعند كل تغيّر في البيانات (أول عمل يُضاف يُخفي الدليل) */
   syncGuide(view = this.currentRoute?.view) {
@@ -200,8 +201,10 @@ class Router {
       .join('&');
     location.hash = view + (qs ? '?' + qs : '');
   }
-  render() {
+  render(arrive) {
     if (!this.appRoot || !store?.state) return;
+    /* حتى المسار المحجوب يلغي الرسم المؤجّل للمسار السابق. */
+    const viewToken = nextToken();
     let { view, params } = this.currentRoute;
     /* v6.65: الروابط القديمة ← تبويبها في «الإدارة» مع كل معاملات النطاق (replace فلا يدور زر الرجوع) */
     const legacy = redirectLegacy(view, params);
@@ -209,7 +212,7 @@ class Router {
       try { history.replaceState(history.state, '', location.pathname + location.search + hashOf(legacy)); } catch {}
       this.currentRoute = legacy;
       window._markActiveNav?.();
-      return this.render();
+      return this.render(arrive);
     }
     /* v6.64: رابط بمجلس حُذف أو دُمج أو أُرشف ← «كل المجالس»، ويُعاد كتابة الرابط بلا المجلس مع تنبيه مرة واحدة */
     store.includeArchived = false;   /* v6.64: «يشمل المؤرشف» يضبطه العرض نفسه من ?arch=1 */
@@ -225,12 +228,18 @@ class Router {
     /* v6.60: النطاق يُشتق في نقطة واحدة (?council= · orbit?c= · item/concept · portfolio?pf= · board?f_c=) */
     /* v6.61: اللوحة بلا نطاق في الرابط = «كل المحافظ» كما تقول الشارة؛ يُمسح المحفوظ كي لا يعود مجلس سابق */
     /* v6.61: لا مسح ضمني للنطاق؛ «كل المحافظ» و«الكل» يمسحانه صراحةً. النطاق المحفوظ يرافق التنقل */
-    /* S2: المستوى (منظومة قيمة ← الكيان ← البراند) من الرابط أو المحفوظ وحده، ويُكتب في الرابط؛ الصفحة لا تغيّره */
+    /* وحّد مستوى الرابط والصفحة قبل حساب النطاق والرسم. */
     if (!OUTSIDE_VIEWS.has(view) && store.orgsEnabled) {
+      /* روابط خريطة العلاقات القديمة تختار المستوى نفسه. الاختيار الصريح يسبق الرابط القديم والذاكرة. */
+      const legacyOrg = view === 'relations' && params.rl_o && params.rl_o !== '__none';
+      if (legacyOrg) {
+        params = { ...params, f_o: params.f_o ?? params.rl_o };
+        delete params.rl_o;
+      }
       const eff = effectiveParams(params);
       const lvl = resolveLevel(view, eff, store.full);
       const ap = levelRouteParams(view, params, eff, lvl, store.full);
-      if (ap.changed) {
+      if (ap.changed || legacyOrg) {
         params = ap.params;
         this.currentRoute = { view, params };
         const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== null)
@@ -248,13 +257,6 @@ class Router {
     if (scope.pfId && view === 'portfolio') { try { pushRecent(scope.pfId); } catch {} }
     syncCouncilTitle();
     syncRoleAttr();
-
-    /* v5.2: انتقال صفحات ناعم (يحترم تقليل الحركة) */
-    if (!this._soft) {
-      this.appRoot.classList.remove('view-enter');
-      void this.appRoot.offsetWidth;
-      this.appRoot.classList.add('view-enter');
-    }
 
     /* v4.8: حارس الصفحات المسموحة */
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios', risks:'portfolios', snapshots:'portfolios', snapshot:'portfolios', compare:'portfolios',
@@ -275,13 +277,6 @@ class Router {
       return;
     }
 
-    /* Save scroll position per view */
-    if (!this._soft) {
-      this.appRoot.classList.remove('fade-up');
-      void this.appRoot.offsetWidth;  /* re-trigger animation */
-      this.appRoot.classList.add('fade-up');
-    }
-
     syncTasksBadge();
     { const na = navAccess(); setHubAccess(na ? (k) => na.canSee(k) : null, na); }   /* v6.40 */
     renderSectionTabs(document.getElementById('section-tabs'), store);   /* S-1: تبويبات القسم */
@@ -289,9 +284,29 @@ class Router {
     rememberVisit(view, params);
     /* N5: الحالة الفارغة المرشدة (مكوّن واحد لكل صفحات التنقل؛ زر الكتابة للكاتب وحده) */
     this.syncGuide(view);
-    /* v6.74: رمز المسار للصفحات الكسولة (لا تُرسم وحدة وصلت بعد مغادرة صفحتها) */
-    const viewToken = nextToken();
-    const lazyFail = (e) => { console.error('lazy view:', e); toastError('تعذّر تحميل الصفحة، تحقّق من الاتصال وأعد المحاولة'); };
+    const root = this.appRoot;
+    let pending;
+    const lazy = (key, loader, pick, args = [root, store, this, params]) => {
+      if (arrive) {
+        const wait = document.createElement('p');
+        wait.className = 'it-muted';
+        wait.setAttribute('role', 'status');
+        wait.textContent = 'جارٍ تحميل الصفحة…';
+        root.replaceChildren(wait);
+      }
+      const onError = (e) => {
+        console.error('lazy view:', e);
+        if (arrive) {
+          const retry = document.createElement('button');
+          retry.className = 'btn sm';
+          retry.textContent = 'إعادة تحميل الصفحة';
+          retry.onclick = () => this.render(arrive);
+          root.replaceChildren(retry);
+        }
+        toastError('تعذّر تحميل الصفحة، تحقّق من الاتصال وأعد المحاولة');
+      };
+      pending = renderLazy(key, loader, pick, args, { token: viewToken, onError });
+    };
     switch (view) {
       case 'today':                                   /* v6.17 */
         renderToday(this.appRoot, store, this, params);
@@ -312,10 +327,10 @@ class Router {
         renderTasks(this.appRoot, store, this, params);
         break;
       case 'map':                                     /* v6.51: الخريطة */
-        renderLazy('map', () => import('./views/map.js'), 'renderMap', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        lazy('map', () => import('./views/map.js'), 'renderMap');
         break;
       case 'admin':                                   /* v6.65: مركز «الإدارة» */
-        renderLazy('admin', () => import('./views/admin.js'), 'renderAdmin', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        lazy('admin', () => import('./views/admin.js'), 'renderAdmin');
         if (params.modal === 'proposals' && auth?.isOwner) openProposalsModal();   /* v6.68: رابط إشعار المقترحات */
         break;
       case 'brands':                                  /* v6.10 */
@@ -328,13 +343,13 @@ class Router {
         renderRisks(this.appRoot, store, this, params);
         break;
       case 'snapshots':                               /* v6.85: مكتبة اللقطات (م1) */
-        renderLazy('snapshots', () => import('./views/snapshots.js'), 'renderSnapshots', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        lazy('snapshots', () => import('./views/snapshots.js'), 'renderSnapshots');
         break;
       case 'snapshot':                                /* v6.86: القراءة التاريخية (م2) */
-        renderLazy('compare', () => import('./views/compare.js'), 'renderSnapshotView', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        lazy('compare', () => import('./views/compare.js'), 'renderSnapshotView');
         break;
       case 'compare':                                 /* v6.86: المقارنة (م2) */
-        renderLazy('compare', () => import('./views/compare.js'), 'renderCompare', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        lazy('compare', () => import('./views/compare.js'), 'renderCompare');
         break;
       case 'org':                                     /* v6.71: بيت الكيان */
         renderOrg(this.appRoot, store, this, params);
@@ -358,35 +373,42 @@ class Router {
         renderConcept(this.appRoot, store, this, params);
         break;
       case 'structure':
-        renderLazy('structure', () => import('./views/structure.js'), 'renderStructure', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        lazy('structure', () => import('./views/structure.js'), 'renderStructure');
         break;
       case 'seats':   /* U3: مقاعد المجالس */
-        renderLazy('seats', () => import('./views/seats.js'), 'renderSeats', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        lazy('seats', () => import('./views/seats.js'), 'renderSeats');
         break;
       case 'reqs':   /* U4: متطلبات المجالس */
-        renderLazy('reqs', () => import('./views/reqs.js'), 'renderReqs', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        lazy('reqs', () => import('./views/reqs.js'), 'renderReqs');
         break;
       case 'lenses':   /* مركز المنظورات */
-        renderLazy('lenses', () => import('./views/lenses.js'), 'renderLenses', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        lazy('lenses', () => import('./views/lenses.js'), 'renderLenses');
         break;
       case 'resources':   /* U2: الموارد */
-        renderLazy('resources', () => import('./views/resources.js'), 'renderResources', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        lazy('resources', () => import('./views/resources.js'), 'renderResources');
         break;
       case 'relations':   /* S-3: خريطة العلاقات */
-        renderLazy('relations', () => import('./views/relations.js'), 'renderRelations', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        lazy('relations', () => import('./views/relations.js'), 'renderRelations');
         break;
       case 'roadmap':   /* v6.38: جانت المحفظة الشامل */
-        renderLazy('roadmap', () => import('./views/roadmap.js'), 'renderRoadmap', [this.appRoot, store, this, params], { token: viewToken, onError: lazyFail });
+        if (params.view === 'overview') lazy('overview-2027', () => import('./views/overview-2027.js'), 'renderOverview');
+        else if (params.view === 'board') lazy('council-board', () => import('./views/council-board.js'), 'renderCouncilBoard');
+        else lazy('roadmap', () => import('./views/roadmap.js'), 'renderRoadmap');
         break;
       case 'workshops':
       case 'workshop':
-        renderLazy('workshops', () => import('./views/workshops.js'), 'renderWorkshops', [this.appRoot, store, this, view === 'workshop' ? { ...params, id: params.id || '__none' } : params], { token: viewToken, onError: lazyFail });
+        lazy('workshops', () => import('./views/workshops.js'), 'renderWorkshops', [this.appRoot, store, this, view === 'workshop' ? { ...params, id: params.id || '__none' } : params]);
         break;
       case 'workbench':
         renderWorkbench(this.appRoot, store, this, params);
         break;
       default:
         location.hash = startRoute();
+        return;
+    }
+    if (arrive) {
+      if (pending) pending.then(ok => { if (ok && currentToken() === viewToken) arrive(); });
+      else arrive();
     }
   }
 }
@@ -479,6 +501,7 @@ function renderShellHeader(rootHeader) {
   rootHeader.innerHTML = `
     <div class="lhs">
       <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس" aria-label="منظومة قيمة — كل المجالس"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span class="sr-only">${escape(APP.brand)}</span></a></h1>
+      <div class="lv-row" id="level-row" hidden><nav class="lv-bar" id="level-bar" aria-label="المستوى"></nav></div>
       <div class="sub brand-sub">
         <span class="ver">الإصدار ${APP.version}</span>
       </div>
@@ -496,7 +519,7 @@ function renderShellHeader(rootHeader) {
       </nav>
       ${canWrite ? '<button class="btn primary qc-btn" id="btn-new" type="button" aria-label="إضافة">＋ إضافة</button>' : ''}
       <div class="tools-menu">
-        <button class="btn" id="btn-tools" aria-haspopup="menu" aria-expanded="false" aria-controls="tools-pop" aria-label="قائمة الإدارة">⚙ الإدارة</button>
+        <button class="btn" id="btn-tools" aria-haspopup="menu" aria-expanded="false" aria-controls="tools-pop" aria-label="قائمة الإدارة" title="أدوات الإدارة">⚙</button>
         <div class="tools-pop" id="tools-pop" role="menu" hidden>
           ${toolsHtml}
         </div>
@@ -655,7 +678,7 @@ function renderShellHeader(rootHeader) {
 
   /* إدارة المستخدمين (owner) */
   rootHeader.querySelector('#btn-users')?.addEventListener('click', () => openAccessModal({ store, auth }));
-  rootHeader.querySelector('#btn-new')?.addEventListener('click', () => openQuickCreate(store, router, { prefill: addPrefillHere() }));   /* v6.34، V3 */
+  rootHeader.querySelector('#btn-new')?.addEventListener('click', quickCreateHere);   /* v6.34، V3 */
   rootHeader.querySelector('#btn-reports')?.addEventListener('click', () => openReports(store.adapter));
   rootHeader.querySelector('#btn-feedback')?.addEventListener('click', () => openFeedback(store.adapter));
   rootHeader.querySelector('#btn-passkeys')?.addEventListener('click', () => openPasskeysModal(auth));
@@ -849,22 +872,8 @@ function syncCouncilTitle() {
     renderLevelBar(el, { full, level, view, outside: outside ? outsideNote(view) : '', filter, setup,
       onPick: (lv) => pickLevel(lv), onClearFilter: () => clearPageFilter(sc) });
   }
-  /* S2: الصفحة في كيان آخر ← ملاحظة بزر، لا تبديل */
-  /* S2: الصف يظهر حين تُحمَّل البيانات وتتوفر الكيانات (لا أثناء الإقلاع) */
   const rowEl = document.getElementById('level-row');
   if (rowEl) rowEl.hidden = !(full && store.orgsEnabled);
-  const noteEl = document.getElementById('level-note');
-  if (noteEl) {
-    const note = full && store.orgsEnabled && !outside ? levelNote(view, params, full, level) : null;
-    /* لا يُلمس DOM الملاحظة (aria-live) إلا حين يتغيّر نصها أو مستواها، فلا يُعاد إعلانها مع كل تحديث */
-    const key = note ? `${note.text}|${note.action}|${levelKey(note.level)}` : '';
-    if (noteEl.dataset.key !== key) {
-      noteEl.dataset.key = key;
-      noteEl.innerHTML = note ? `<span>${escape(note.text)}</span> — <button type="button" class="lv-go" data-lv-go>${escape(note.action)}</button>` : '';
-      noteEl.hidden = !note;
-      noteEl.querySelector('[data-lv-go]')?.addEventListener('click', () => pickLevel(note.level, { byBar: true, stay: true }));
-    }
-  }
   syncSetupBanner(view, full, outside || detail);
   document.title = `${APP.brand} · ${filter ? filter.text : levelName(full, level)}`;
   window._markActiveNav?.();   /* V2: روابط التبويبات بالمستوى */
@@ -894,26 +903,26 @@ function canSetupOrgs() {
   if (BACKEND === 'local' && !auth) return !guardAuth();
   return !!auth?.isOwner;
 }
-function pickLevel(lv, { byBar = true, stay = false } = {}) {
+function pickLevel(lv, { byBar = true } = {}) {
   if (!store) return;
   levelByBar = byBar;   /* V3: شارة 🔗 تنتقل بالمساعد نفسه لكن بتنبيه «انتقلت إلى…» */
   const { view, params } = hashRoute();
   const sc = setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
   const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
+    && !(view === 'relations' && ['rl_o', 'rl_c', 'rl_p', 'rl_work', 'rl_place'].includes(k))
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
-  /* S2: «انتقل إليه» من ملاحظة الصفحة يبقى في الصفحة نفسها (العمل، المجلس…) بمستواها */
-  if (stay) { navLevel(view, { ...Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_/.test(k))), ...sc }); return; }
   let toView = view || 'board', next = { ...keep, ...sc };
   /* V2: على وجهة التبويب (مثل «نظرة» أفقياً ← بيت الكيان) ينتقل المحتوى إلى وجهة المستوى الجديد ويبقى التبويب */
   const route = location.hash.slice(1);
   const was = lastLevel || currentLevel();
-  if (!OUTSIDE_VIEWS.has(view) && isTabLanding(route, was, navAccess())) {
+  if (view === 'lenses' || (!OUTSIDE_VIEWS.has(view) && isTabLanding(route, was, navAccess()))) {
     const [tv, tq = ''] = tabHref(navKeyOf(route), lv.orgId ? lv : null, navAccess()).slice(1).split('?');
     const tp = Object.fromEntries([...new URLSearchParams(tq)].filter(([k]) => !/^f_/.test(k)));
-    if (tv !== view) { navLevel(tv, { ...tp, ...sc }); return; }
+    if (tv !== view || view === 'lenses') { navLevel(tv, { ...tp, ...sc }); return; }
   }
+  if (view === 'structure') { delete next.pf; delete next.concept; }
   if (OUTSIDE_VIEWS.has(view)) next = { ...params };   /* الصفحات الشخصية لا تتغيّر؛ المستوى يُحفظ فقط */
-  else if (view === 'org') { if (lv.orgId) next = { o: lv.orgId, ...sc }; else { toView = 'lenses'; next = { ...sc }; } }
+  else if (view === 'org') { if (lv.orgId) next = { o: lv.orgId, ...sc }; else { toView = 'lenses'; next = { lv: 'org', ...sc }; } }
   else if (view === 'brands') next = lv.brandId ? { b: lv.brandId, ...sc } : { ...sc };
   else if (['portfolio', 'item', 'project', 'concept'].includes(view)) { toView = 'board'; next = { ...sc }; }
   if (toView === view && JSON.stringify(next) === JSON.stringify(params)) { levelByBar = false; syncCouncilTitle(); return; }
@@ -946,15 +955,6 @@ function badgeFilter(which, id) {
   const r = badgeFilterRoute(view, params, which, id, store.full);   /* كيان الهدف يغلب: الشريط والفلتر متفقان */
   router?.navigate ? router.navigate(r.view, r.params) : (location.hash = r.view + '?' + new URLSearchParams(r.params));
 }
-/* V3: «＋ إضافة» يعبّئ «تحت ماذا؟» من المستوى وفلتر الصفحة */
-function addPrefillHere() {
-  if (!store?.full) return null;
-  const { view, params } = hashRoute();
-  const lv = currentLevel() || { orgId: null, brandId: null };
-  const ctx = { auth: store.auth, localCanWrite: store.adapter?.localCanWriteCouncil ? (c) => store.adapter.localCanWriteCouncil(c) : null, flatAvailable: store.flatAvailable };
-  try { return addPrefill(store.full, lv, OUTSIDE_VIEWS.has(view) ? {} : effectiveParams(params), { canAdd: (cid) => !!councilAccess(ctx, cid) }); } catch { return null; }
-}
-
 /* v6.60: فتح/إغلاق مبدّل النطاق مع مزامنة aria-expanded */
 let switcherOpen = false;
 function toggleScopeSwitcher(force) {
@@ -1011,7 +1011,7 @@ function quickCreateHere() {
   const q = new URLSearchParams(qs);
   const itemId = view === 'item' ? q.get('id') : '';
   const parentId = itemId || currentScope().pfId || '';
-  openQuickCreate(store, router, { ...(parentId ? { parentId } : {}), prefill: addPrefillHere() });
+  openQuickCreate(store, router, parentId ? { parentId } : {});
 }
 window.addEventListener('manzuma:quick-create', () => quickCreateHere());
 
@@ -1193,7 +1193,6 @@ async function boot() {
   }
   shell.innerHTML = `
     <header class="app-header" id="shell-header"></header>
-    <div class="lv-row" id="level-row" hidden><nav class="lv-bar" id="level-bar" aria-label="المستوى"></nav><div class="lv-pnote" id="level-note" aria-live="polite"></div></div>
     <div class="ds-banner" id="setup-banner" role="status" hidden></div>
     <div id="section-tabs"></div>
     <div id="app-root"></div>

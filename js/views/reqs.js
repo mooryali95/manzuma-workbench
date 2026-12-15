@@ -23,7 +23,7 @@ function replaceRoute(router, patch) {
   const next = { ...params, ...patch };
   for (const k of Object.keys(next)) if (next[k] == null || next[k] === '') delete next[k];
   const qs = new URLSearchParams(next).toString();
-  history.replaceState(null, '', `#reqs${qs ? '?' + qs : ''}`);
+  history.replaceState(history.state, '', `#reqs${qs ? '?' + qs : ''}`);
   if (router) router.currentRoute = { view: 'reqs', params: next };
   return next;
 }
