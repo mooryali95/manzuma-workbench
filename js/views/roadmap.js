@@ -37,6 +37,7 @@ const FILTERS = [
 
 export function renderRoadmap(root, store, router, params = {}) {
   /* S3: «لوحة المجلس» وضع داخل الخطة الشاملة */
+  if (params.view === 'overview') return import('./overview-2027.js').then(m => m.renderOverview(root, store, router, params));
   if (params.view === 'board') {
     return import('./council-board.js').then(m => m.renderCouncilBoard(root, store, router, params));
   }

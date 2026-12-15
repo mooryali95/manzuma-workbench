@@ -72,6 +72,7 @@ export function renderLenses(root, store, router, params = {}) {
     <header class="ln-hero">
       <div><h2 class="ln-h">🔭 مركز المنظورات</h2>
         <p class="ln-sub">${esc(dualDate(today))} · انتقل بين منظور المحافظ والمجالس والكيانات. بلا مبالغ مالية.</p></div>
+      <a class="btn sm" href="#roadmap?view=overview&year=2027">نظرة 2027</a>
       ${switcher}
     </header>
     ${chips}

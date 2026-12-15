@@ -13,6 +13,7 @@ import { groupByEntity, homeAccessors } from '../entity-group-model.js';   /* S3
 import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { parseScoped, serializeFilters, filterBarHtml, bindFilterBar, rawMatcher, itemHealthStatus } from '../filters.js';
 import { scopedState } from '../scope-sync.js';
+import { councilData } from '../council-data.js';
 import { buildBoard, filterBoard, windowOf, geo, todayAt, kindCounts, parseBoardParams, serializeBoard,
   LANES, BOARD_STATES, BOARD_HEALTH } from '../council-board-model.js';
 import { PHASE_KINDS } from '../phase-kind.js';
@@ -45,9 +46,9 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   if (printing) s.zoom = 'year';
   else if (!params.z && narrow()) s.zoom = 'quarter';   /* الجوال: ربع واحد افتراضياً */
   const win = windowOf(s.year, s.zoom, s.q);
-  const st = scopedState(store, f.c);
+  const st = councilData(store, scopedState(store, f.c));
   const match = rawMatcher(store, f);
-  const board = buildBoard({ ...st, project_phases: store.full?.project_phases || st.project_phases || [] },
+  const board = buildBoard(st,
     { year: s.year, match, healthOf: (r) => itemHealthStatus(store, r, today) });
   const view = filterBoard(board, { lanes: s.lanes, kinds: s.kinds, states: s.states, health: s.health, q: s.bq });
   const kc = kindCounts(board);
@@ -59,7 +60,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   const isOwner = store.auth ? !!store.auth.isOwner : true;   /* baseline.approve للمالك؛ الخادم يحسم */
   /* الاعتماد: ما تُظهره اللوحة بفلاترها، وفي المجلس الحالي وحده (خط الأساس لمجلس واحد) */
   const approveIds = approvableIds(store, view);
-  const proposedCount = approvalPlan(store.full || {}, { itemIds: approveIds, year: s.year });
+  const proposedCount = approvalPlan(st, { itemIds: approveIds, year: s.year });
 
   const nm = (ids, rows, key = 'name_ar') => ids.map(id => { const x = (rows || []).find(r => String(r.id) === String(id)); return x?.[key] || x?.name || x?.name_ar || id; });
   const stampOf = (on = '') => scopeStamp({ year: s.year, zoom: s.zoom, q: s.q, lanes: s.lanes, kinds: s.kinds, states: s.states, health: s.health, search: s.bq,
@@ -134,7 +135,8 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     <section class="sx-hero rm-hero cb-hero">
       <div><h2 class="sx-h">🏛 لوحة المجلس · ${s.year}</h2>
         <p class="sx-sub">الخطة على مسارات المجلس الأربعة: مراحل كل عمل بلون نوعها، ومعالمه ◆، وخط اليوم. اضغط أي شريط لتفاصيله.</p></div>
-      <div class="sx-actions">${modeSwitch('board')}
+      <div class="sx-actions">${modeSwitch('board', s.year)}
+        ${!printing && s.year === 2027 ? `<a class="btn sm" data-overview href="#roadmap?view=overview&year=2027&${attr(new URLSearchParams(serializeFilters(f)).toString())}">نظرة 2027</a>` : ''}
         <button class="btn ghost sm" type="button" data-cb-print${view.shown ? '' : ' disabled'}>🖨 نسخة المجلس</button>
         <button class="btn ghost sm" type="button" data-cb-csv${view.shown ? '' : ' disabled'}>⬇ CSV</button>
         ${isOwner && !printing && !proposedCount.empty ? `<button class="btn primary sm" type="button" data-cb-approve>✓ اعتماد الخطة…</button>` : ''}</div>
@@ -298,7 +300,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   });
 
   /* ─── S6: اعتماد الخطة — النطاق والسبب ← المعاينة ← «معتمد» ← خط أساس من لقطة ← «تراجع» ─── */
-  root.querySelector('[data-cb-approve]')?.addEventListener('click', () => approvePlan(root, store, router, params, approveIds, s.year));
+  root.querySelector('[data-cb-approve]')?.addEventListener('click', () => approvePlan(root, store, router, params, approveIds, s.year, st));
 
   const wrap = root.querySelector('.cb-wrap');
   if (wrap && s.zoom === 'quarter') {
@@ -320,10 +322,9 @@ function approvableIds(store, view) {
   return view.lanes.flatMap(l => l.rows.map(r => r.id)).filter(id => mine.has(String(id)));
 }
 
-async function approvePlan(root, store, router, params, ids, year) {
+async function approvePlan(root, store, router, params, ids, year, full) {
   const [{ openForm }, { confirmDiff }, toast, { offerUndo }] = await Promise.all([import('../components/modal.js'),
     import('../components/impact-dialog.js'), import('../components/toast.js'), import('../components/undo.js')]);
-  const full = store.full || {};
   const lanes = LANES.filter(l => !approvalPlan(full, { lane: l.key, itemIds: ids, year }).empty);
   const all = approvalPlan(full, { itemIds: ids, year });
   openForm({ title: `اعتماد خطة ${year}`, confirmLabel: 'معاينة الأثر…',

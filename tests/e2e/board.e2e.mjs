@@ -152,6 +152,21 @@ async function si(page) {
   check(!/مبلغ|ميزانية|ريال|المالية/.test(txt), 'بلا مبالغ');
 }
 
+async function overview(page) {
+  await gotoHash(page, BOARD + '&f_pf=pf_foundation');
+  await page.locator('[data-overview]').click({ timeout: 4000 });
+  await page.waitForSelector('.ov-group', { timeout: 4000 });
+  check(await page.locator('.ov-group tbody tr').count() === 4, 'المصفوفة تلتزم بالمحفظة وتشمل العمل خارج المسارات');
+  check(await page.locator('[data-work="p_off"]').count() === 1, 'منتج بلا مسار');
+  check(await page.locator('[data-work="p_nadwa"]').count() === 0, 'لا تسريب من المحفظة الأخرى');
+  check(await overflow(page) <= 0, 'المصفوفة بلا تمرير أفقي');
+  if (SHOTS) await page.screenshot({ path: SHOTS + '/overview-' + page.viewportSize().width + '.png' });
+  await page.locator('.ov-banner a').click();
+  await page.waitForSelector('.cb-grid', { timeout: 4000 });
+  check((await hashParams(page)).f_pf === 'pf_foundation', 'يبقى النطاق بعد العودة للوحة');
+  await gotoHash(page, BOARD + '&f_c=');
+}
+
 async function sa(page) {
   console.log(`${TAG} (a) المسارات والصفوف`);
   await gotoHash(page, BOARD + '&z=year');
@@ -309,7 +324,7 @@ try {
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
     const steps = vp.width < 500 ? [sa, sc, se, sf, sg, sh] : [sa, sb, sc, sd, se, sf, sh, si];
-    for (const s of steps) {
+    for (const s of [overview, ...steps]) {
       try { await s(page); } catch (e) { if (process.env.E2E_DEBUG) console.log(e.stack); fail(`${s.name}: استثناء ${short(e.message, 300)}`); await page.keyboard.press('Escape').catch(() => {}); }
     }
     check(!errs.length, 'لا أخطاء JavaScript', short(errs.join(' | '), 400));

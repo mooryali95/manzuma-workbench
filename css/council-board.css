@@ -150,7 +150,7 @@
   .cb-mode{ margin:0 0 6px; }
   /* item.css يخفي أزرار رأس الخطة على الجوال؛ مبدّل الوضع والطباعة والتصدير تبقى */
   .rm-hero .sx-actions:has(.cb-mode){ display:flex; }
-  .rm-hero .sx-actions:has(.cb-mode) > :not(.cb-mode, [data-cb-print], [data-cb-csv], [data-cb-approve]){ display:none; }
+  .rm-hero .sx-actions:has(.cb-mode) > :not(.cb-mode, [data-overview], [data-cb-print], [data-cb-csv], [data-cb-approve]){ display:none; }
 }
 
 /* ─── نسخة المجلس (S4): رأس وتذييل وأسماء المعالم تظهر في الطباعة وحدها ─── */

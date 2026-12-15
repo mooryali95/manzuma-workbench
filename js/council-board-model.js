@@ -68,7 +68,7 @@ export function todayAt(win, today) {
 }
 
 /* ─── بناء اللوحة ─── */
-export function buildBoard(full = {}, { year = 2027, match = null, healthOf = null } = {}) {
+export function planRows(full = {}, { year = 2027, match = null, healthOf = null } = {}) {
   const y = Number(year);
   const yFrom = Date.UTC(y, 0, 1) / 864e5, yTo = Date.UTC(y + 1, 0, 1) / 864e5 - 1;
   const inYear = (p) => isIso(p.start_date) && dnum(p.start_date) <= yTo && dnum(isIso(p.end_date) ? p.end_date : p.start_date) >= yFrom;
@@ -79,12 +79,8 @@ export function buildBoard(full = {}, { year = 2027, match = null, healthOf = nu
     if (!byItem.has(k)) byItem.set(k, []);
     byItem.get(k).push(p);
   }
-  const lanes = LANES.map(l => ({ ...l, rows: [] }));
-  const laneOf = new Map(lanes.map(l => [l.key, l]));
-  let total = 0;
+  const rows = [];
   for (const tb of WORK_TABLES) for (const r of live(full[tb])) {
-    const lane = laneOf.get(r.plan_lane);
-    if (!lane) continue;
     if (match && !match(r)) continue;
     const ph = (byItem.get(sid(r.id)) || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.start_date).localeCompare(String(b.start_date)));
     const phases = [], milestones = [];
@@ -99,13 +95,21 @@ export function buildBoard(full = {}, { year = 2027, match = null, healthOf = nu
       }
     }
     const health = healthOf ? (healthOf(r) || 'noplan') : 'noplan';
-    lane.rows.push({ id: sid(r.id), table: tb, kind: KIND_OF_TABLE[tb], name: r.name || r.name_ar || 'بلا اسم',
-      lane: lane.key, state: r.plan_state || 'approved', health, sort: r.sort_order ?? 0, phases, milestones,
+    rows.push({ raw: r, id: sid(r.id), table: tb, kind: KIND_OF_TABLE[tb], name: r.name || r.name_ar || 'بلا اسم',
+      lane: r.plan_lane, state: r.plan_state || 'approved', health, sort: r.sort_order ?? 0, phases, milestones,
       href: `#item?id=${encodeURIComponent(sid(r.id))}&tab=plan` });
-    total++;
   }
+  return rows;
+}
+
+export function buildBoard(full = {}, opts = {}) {
+  const lanes = LANES.map(l => ({ ...l, rows: [] }));
+  const laneOf = new Map(lanes.map(l => [l.key, l]));
+  const match = r => laneOf.has(r.plan_lane) && (!opts.match || opts.match(r));
+  const rows = planRows(full, { ...opts, match });
+  for (const { raw, ...row } of rows) laneOf.get(raw.plan_lane).rows.push(row);
   for (const l of lanes) l.rows.sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, 'ar'));
-  return { year: y, lanes, total };
+  return { year: Number(opts.year ?? 2027), lanes, total: rows.length };
 }
 
 /* ─── التصفية ─── sel: { lanes, kinds, states, health: Set|Array, q }

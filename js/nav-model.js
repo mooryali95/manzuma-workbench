@@ -125,6 +125,7 @@ export function routeTab(route = '') {
     const lv = q.get('lv');
     return lv === 'org' ? { tab: 'overview', sub: 'overview' } : lv === 'council' ? { tab: 'councils', sub: 'clens' } : { tab: 'hub', sub: 'pflens' };
   }
+  if (v === 'roadmap' && q.get('view') === 'overview') return { tab: 'overview', sub: 'overview' };
   if (v === 'roadmap') return { tab: 'plan', sub: q.get('view') === 'board' ? 'planboard' : 'roadmap' };
   if (HUB_DETAIL.has(v)) return { tab: 'hub', sub: '' };
   if (ADMIN_ROUTES.has(v)) return { tab: 'admin', sub: '' };

@@ -71,3 +71,33 @@ button.ln-chip{ cursor:pointer; min-height:32px; }
 .ln-brand{ color:var(--gold-ink); font-size:.8rem; display:inline-flex; align-items:center; min-height:24px; }
 button.ln-cname { border: 0; background: none; padding: 0; font-family: inherit; font-size: inherit; color: var(--ink-1); cursor: pointer; text-align: start; min-height: 24px; }
 button.ln-cname:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+
+/* نظرة السنة ومصفوفة المحافظ */
+.ov-year { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; color:var(--ink-1) }
+.ov-year :is(h2,h3,dl,dd,p) { margin:0 }
+.ov-banner,.ov-group header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
+.ov-banner { padding:24px; border-radius:var(--r-lg); background:var(--brand-green); color:var(--paper) }
+.ov-banner .btn { background:var(--gold-bg); color:var(--gold-ink) }
+.ov-year dl { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); gap:10px }
+.ov-year dl div,.ov-group { background:var(--paper); border:1px solid var(--line); border-radius:var(--r-lg) }
+.ov-year dl div { padding:14px; display:flex; flex-direction:column; justify-content:space-between }
+.ov-year dd { color:var(--brand-green); font-size:1.65rem; font-weight:800 }
+.ov-year dl div:last-child,.ov-group strong { color:var(--gold-ink); background:var(--gold-bg) }
+.ov-group header { padding:16px; color:var(--brand-green); background:var(--paper-warm); border-radius:inherit }
+.ov-group table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:start }
+.ov-group :is(th,td) { text-align:start; vertical-align:top; padding:14px; border-top:1px solid var(--line) }
+.ov-group a { color:var(--brand-green); text-decoration:underline; text-underline-offset:4px; font-weight:700 }
+.ov-group small,.ov-stage { display:block }
+.ov-group small,.ov-empty,.ov-year p,.ov-year dt { color:var(--ink-2); line-height:1.8; font-size:.875rem }
+.ov-group small { margin-top:4px; font-weight:400 }
+.ov-stage + .ov-stage { margin-top:8px }
+@media(max-width:850px) {
+  .ov-year dl { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .ov-year dl div:last-child { grid-column:1/-1; flex-direction:row; align-items:center }
+  .ov-group :is(table,tbody,tr,td,th) { display:block }
+  .ov-group thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  .ov-group tbody th { border-top:3px solid var(--line) }
+  .ov-group td { display:grid; grid-template-columns:34% minmax(0,1fr); gap:4px }
+  .ov-group td::before { content:attr(data-label); font-weight:700; grid-column:1; grid-row:1 }
+  .ov-group td > * { grid-column:2 }
+}

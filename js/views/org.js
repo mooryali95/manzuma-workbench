@@ -63,6 +63,7 @@ export function renderOrg(root, store, router, params = {}) {
       </section>`;
   root.innerHTML = `<section class="og-page" data-org="${attr(o.id)}">
     <header class="og-head">
+      <a class="btn sm" href="#roadmap?view=overview&year=2027&f_o=${encodeURIComponent(o.id)}">نظرة 2027</a>
       <h1>${icon('org')} ${esc(o.name_ar)}</h1>
       ${o.name_en ? `<span class="it-muted" dir="ltr">(${esc(o.name_en)})</span>` : ''}
       <span class="kind-chip">${esc(ORG_KIND_LABEL[o.kind] || o.kind || '')}</span>
