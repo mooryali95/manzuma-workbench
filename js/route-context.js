@@ -54,9 +54,10 @@ export function routeContext(root, options = {}) {
         if (!changed || !options.routeMotion || reduced.matches || !root.animate) return;
         const style = getComputedStyle(document.documentElement);
         const duration = parseFloat(style.getPropertyValue('--motion-med')) || 200;
+        /* لا نخفّض عتامة الصفحة أثناء التنقل حتى يظل تباين النص مقروءاً طوال الحركة. */
         animation = root.animate([
-          { opacity: 0.7, transform: 'translateY(' + (position ? '-4px' : '4px') + ')' },
-          { opacity: 1, transform: 'translateY(0)' }
+          { transform: 'translateY(' + (position ? '-4px' : '4px') + ')' },
+          { transform: 'translateY(0)' }
         ], { duration, easing: style.getPropertyValue('--easing').trim() || 'ease-out' });
       };
     }

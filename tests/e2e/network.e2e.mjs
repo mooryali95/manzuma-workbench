@@ -37,7 +37,7 @@ try {
       window.motion = [];
       const animate = Element.prototype.animate;
       Element.prototype.animate = function (...args) {
-        if (this.id === 'app-root') window.motion.push(args[1].duration);
+        if (this.id === 'app-root') window.motion.push({ duration: args[1].duration, frames: args[0] });
         return animate.apply(this, args);
       };
     }, fixture);
@@ -91,6 +91,7 @@ try {
       assert.ok(Math.abs((await page.evaluate(() => scrollY)) - original.y) <= 2, 'عاد التمرير');
     }
     assert.equal(await page.evaluate(() => window.motion.length > 0), width === 1280 && !disabled);
+    assert.ok(await page.evaluate(() => window.motion.every(m => m.frames.every(f => Number(f.opacity ?? 1) === 1))), 'تظل النصوص كاملة التباين أثناء الانتقال');
     const requested = page.waitForRequest('**/overview-2027.js');
     await page.evaluate(() => { location.hash = 'roadmap?view=overview&year=2027'; });
     await requested;
