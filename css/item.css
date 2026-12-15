@@ -803,8 +803,6 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .td-neck.calm{ border-inline-start-color:var(--good); }
 .td-neck:hover{ box-shadow:var(--shadow-1); }
 .td-slip-bad{ color:var(--danger); } .td-slip-warn{ color:var(--warn); } .td-slip-muted{ color:var(--ink-4); }
-.td-mine .td-sh{ font-size:var(--fs-sm); }
-.td-mine .td-list{ font-size:var(--fs-sm); }
 
 /* v6.73 (WP5): حلقة تركيز ذهبية من الرموز لمحرر الخطة وتبويب الربط بـ«رؤية»، وحالة الانشغال (aria-busy) */
 .pe-modal .btn:focus-visible, .pe-modal [tabindex]:focus-visible,

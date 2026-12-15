@@ -29,6 +29,7 @@ import { prefs } from '../prefs.js';
 import { trendA11y } from '../trend-model.js';   /* X3: اتجاه أسبوعي */
 import { softFail } from '../soft-fail.js';
 import { scopeCouncilIds, councilInScope } from '../scope.js';   /* النطاق: بطاقات المجالس ضمن النطاق */
+import { icon } from '../icons.js';
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => prefs.get(WELCOME_KEY) === '1';
@@ -241,11 +242,33 @@ export function renderToday(root, store, router, params = {}) {
   root.innerHTML = `
     <section class="td">
       <header class="td-hero">
-        <p class="td-date">${esc(dateLine())}</p>
-        <h2 class="td-h">${esc(greeting())}</h2>
-        <p class="td-headline" role="status">${esc(m.headline)}</p>
-        ${all?.items.length ? '<button class="btn td-brief" id="td-brief">📋 الموجز الأسبوعي</button>' : ''}
+        <div class="td-hero-copy">
+          <p class="td-date">${icon('roadmap')} ${esc(dateLine())}</p>
+          <h2 class="td-h">${esc(greeting())}</h2>
+          <p class="td-headline" role="status">${esc(m.headline)}</p>
+        </div>
+        <div class="td-hero-actions">
+          <a class="btn td-tasks-link" href="#tasks">${icon('tasks')} مهامي</a>
+          ${all?.items.length ? `<button class="btn td-brief" id="td-brief" type="button">${icon('board')} الموجز الأسبوعي</button>` : ''}
+        </div>
       </header>
+
+      ${welcomeDone() ? '' : welcomeHtml()}
+
+      <div class="td-priorities${isOwner ? ' td-priorities-split' : ''}">
+        ${isOwner ? `<section class="td-sec td-decide" aria-labelledby="td-dec-h">
+          <h3 class="td-sh" id="td-dec-h">ينتظر قرارك ${decisions.length ? `<span class="tnum td-dec-n">${decisions.length}${trendHtml(trend('decisions'))}</span>` : ''}</h3>
+          ${decisions.length ? `<ul class="td-list">${decisions.map(d => focusRow(store, { kind: 'decision', item: d })).join('')}</ul>`
+            : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
+        </section>` : ''}
+
+        <section class="td-sec td-mine" aria-labelledby="td-focus-h">
+          <h3 class="td-sh" id="td-focus-h">مهامي اليوم</h3>
+          ${!mine.length ? `<p class="td-clear">✓ لا مهام متأخرة ولا مهام لليوم.</p>`
+            : `<ul class="td-list">${mine.map(f => focusRow(store, f)).join('')}</ul>
+               ${tm.more ? `<a class="td-more" href="#tasks" aria-label="${attr(`و${countAr(tm.more, ['بند آخر', 'بندان آخران', 'بنود أخرى', 'بنداً آخر'])} في مهامي`)}"><b class="tnum">+${tm.more}</b> في مهامي ←</a>` : ''}`}
+        </section>
+      </div>
 
       ${all ? dashHtml(store, parseScoped(params), todayStr) : ''}
 
@@ -253,24 +276,9 @@ export function renderToday(root, store, router, params = {}) {
 
       ${isOwner ? orgStripHtml(orgStrip(store, { today: todayStr })) : ''}
 
-      ${welcomeDone() ? '' : welcomeHtml()}
-
-      ${isOwner ? `<section class="td-sec td-decide" aria-labelledby="td-dec-h">
-        <h3 class="td-sh" id="td-dec-h">ينتظر قرارك ${decisions.length ? `<span class="tnum td-dec-n">${decisions.length}${trendHtml(trend('decisions'))}</span>` : ''}</h3>
-        ${decisions.length ? `<ul class="td-list">${decisions.map(d => focusRow(store, { kind: 'decision', item: d })).join('')}</ul>`
-          : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
-      </section>` : ''}
-
       ${neckHtml(necks)}
 
       ${slipHtml(store, all)}
-
-      <section class="td-sec td-mine" aria-labelledby="td-focus-h">
-        <h3 class="td-sh" id="td-focus-h">مهامي اليوم <a class="td-sh-link" href="#tasks">مهامي ←</a></h3>
-        ${!mine.length ? `<p class="td-clear">✓ لا مهام متأخرة ولا مهام لليوم.</p>`
-          : `<ul class="td-list">${mine.map(f => focusRow(store, f)).join('')}</ul>
-             ${tm.more ? `<a class="td-more" href="#tasks" aria-label="${attr(`و${countAr(tm.more, ['بند آخر', 'بندان آخران', 'بنود أخرى', 'بنداً آخر'])} في مهامي`)}"><b class="tnum">+${tm.more}</b> في مهامي ←</a>` : ''}`}
-      </section>
 
       ${m.councils.length ? `
       <section class="td-sec" aria-labelledby="td-c-h">
@@ -279,7 +287,6 @@ export function renderToday(root, store, router, params = {}) {
       </section>` : ''}
 
       <nav class="td-jump" aria-label="انتقال سريع">
-        <a href="#tasks">✓ التقط مهمة</a>
         <a href="#orbit">🪐 افتح المدار</a>
         <a href="#roadmap">🗓 الخطة الشاملة</a>
         <a href="#structure">🧭 الهيكل</a>

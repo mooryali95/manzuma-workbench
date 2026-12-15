@@ -1068,7 +1068,6 @@ body.dd-picking [data-drop-ready="true"]{
 .br-main small{ font-size:var(--fs-xs); color:var(--ink-3); overflow-wrap:anywhere; }
 .br-end{ flex:none; font-size:var(--fs-xs); color:var(--ink-2); white-space:nowrap; }
 .br-more, .br-empty{ font-size:var(--fs-xs); color:var(--ink-3); margin:6px 0 0; }
-.td-brief{ margin-top:12px; }
 @media (max-width:760px){
   .modal.br-modal{ width:94vw; }
   .br-kpis{ gap:6px; }

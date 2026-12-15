@@ -40,7 +40,7 @@
 /* العمود: الأصول ← العنصر ← الفروع */
 .mp{ display:grid; grid-template-columns:minmax(0, 1fr); gap:0; max-width:1120px; margin:0 auto; min-width:0; animation:mp-in .32s var(--easing) both; }
 .mp > *{ min-width:0; }   /* S1: شريط «في المستوى نفسه» يمرّر داخله لا الصفحة */
-@keyframes mp-in{ from{ opacity:0; transform:translateY(6px); } to{ opacity:1; transform:none; } }
+@keyframes mp-in{ from{ transform:translateY(6px); } to{ transform:none; } }
 .mp-cap{ margin:0 0 8px; font-size:var(--fs-xs); font-weight:800; letter-spacing:.04em; color:var(--ink-3); }
 .mp-cap small{ font-weight:700; color:var(--ink-3); margin-inline-start:4px; }
 
@@ -58,7 +58,7 @@
   box-shadow:var(--shadow-sm); transition:transform .15s var(--easing), border-color .15s, box-shadow .15s; }
 .mp-anc:hover, .mp-anc:focus-visible{ border-color:var(--lv); box-shadow:var(--shadow-md); transform:translateX(-2px); }
 .mp-anc-tx{ display:grid; min-width:0; line-height:1.3; }
-.mp-anc-tx small{ font-size:12px; font-weight:700; color:var(--lv); }
+.mp-anc-tx small{ font-size:12px; font-weight:700; color:var(--ink-3); }
 .mp-anc-tx b{ font-weight:700; color:var(--ink-1); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .mp-go{ flex:none; display:grid; place-items:center; width:30px; height:30px; border-radius:50%; text-decoration:none;
   color:var(--ink-3); border:1px solid transparent; font-size:14px; transition:background .15s, color .15s, border-color .15s; }
@@ -132,7 +132,7 @@ a.mp-chip:hover{ background:rgba(255,255,255,.16); }
 .mp-card-hd{ display:flex; align-items:center; gap:10px; text-decoration:none; color:inherit; padding-inline-end:34px; min-width:0; }
 .mp-card-hd::before{ content:''; position:absolute; inset:0; border-radius:inherit; }   /* البطاقة كلها تُضغط */
 .mp-card-tx{ display:grid; min-width:0; line-height:1.35; }
-.mp-card-tx small{ display:flex; align-items:center; gap:5px; font-size:12px; font-weight:700; color:var(--lv); }
+.mp-card-tx small{ display:flex; align-items:center; gap:5px; font-size:12px; font-weight:700; color:var(--ink-3); }
 .mp-card-tx b{ font-size:var(--fs-lg); font-weight:800; color:var(--ink-1); overflow-wrap:anywhere; }
 .mp-card .mp-go{ position:absolute; top:12px; inset-inline-end:10px; z-index:1; }
 .mp-card-meta{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; font-size:var(--fs-sm); color:var(--ink-3); }
