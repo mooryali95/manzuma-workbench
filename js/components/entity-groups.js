@@ -7,7 +7,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { hashRoute, effectiveParams } from '../scope.js';
 import { isTopLevel } from '../entity-group-model.js';
 
-const OWNER_LINK = '#admin?tab=structure';
+const OWNER_LINK = '#admin?tab=structure&at=setup';   /* S5: إلى بطاقة الإعداد مباشرة */
 
 /**
  * groups: من groupByEntity. renderItems(items, kindGroup, group) → HTML.

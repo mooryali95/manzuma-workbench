@@ -6,6 +6,7 @@
  * نموذج نقي: يقرأ full ولا يكتب. بلا مبالغ.
  */
 import { LINK_ROLES, visibleLinks, itemCouncil, itemPortfolio, targetName, targetHref } from './links-model.js';
+import { lifeOf } from './lifecycle-model.js';
 import { seatsOf, seatSummary } from './seats-model.js';
 import { reqsOf, reqSummary, progressLine } from './reqs-model.js';
 
@@ -202,8 +203,8 @@ export function movePreview(full, brand, targetPf, originId = null) {
 }
 
 /* «بيت الكيان»: براندات الكيان مجمّعة بنوع العلاقة (الأساس أولاً) */
-export function orgBrandGroups(full, orgId) {
-  const brands = (full?.brands || []).filter(b => live(b));
+export function orgBrandGroups(full, orgId, life = lifeOf(full)) {
+  const brands = (full?.brands || []).filter(b => live(b) && life.isLive('brands', b));
   const groups = new Map([[PRIMARY, { id: PRIMARY, label: kindLabel(full, PRIMARY), brands: [] }]]);
   for (const k of relationKinds(full)) groups.set(S(k.id), { id: S(k.id), label: k.label_ar, brands: [] });
   for (const b of brands) if (S(b.org_id) === S(orgId)) groups.get(PRIMARY).brands.push(b);

@@ -120,7 +120,7 @@ try {
 
   for (const [hash, content, action, label] of [
     ['#tasks', '.tk-row .tk-title', '#tk-cap-in', 'المهام'],
-    ['#tree?mode=big', '.bt [data-tog]', '#bt-open', 'الشجرة الكبرى'],
+    ['#map?mt=tree', '.bt [data-tog]', '#bt-open', 'الشجرة الكبرى'],
     ['#matrix', '.mx-table', '#mx-reload', 'المصفوفة'],
     ['#map', '#mp-title', '#mp-q', 'الخريطة'],
     ['#roadmap', '.rm-grid .rm-row', '.rm-zoom [data-zoom="quarter"]', 'الجانت']

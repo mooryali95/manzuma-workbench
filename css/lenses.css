@@ -101,3 +101,9 @@ button.ln-cname:focus-visible { outline: 2px solid var(--brand-gold); outline-of
   .ov-group td::before { content:attr(data-label); font-weight:700; grid-column:1; grid-row:1 }
   .ov-group td > * { grid-column:2 }
 }
+
+/* S5: «نظرة» في القمة (#home) */
+.hm-links{ display:flex; gap:var(--s-2); flex-wrap:wrap; }
+.hm-card .ln-mini small{ margin-inline-start:var(--s-1); }
+.hm-noorg{ border-style:dashed; }
+.mp-mt{ flex-wrap:wrap; }

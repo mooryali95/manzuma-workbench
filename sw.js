@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.133.1';
+const VERSION = '6.134.1';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -153,6 +153,7 @@ const ASSETS = [
   '/js/health-model.js',
   '/js/health-seal.js',
   '/js/hierarchy-model.js',
+  '/js/home-model.js',
   '/js/icons.js',
   '/js/item-model.js',
   '/js/kind-model.js',
@@ -215,6 +216,7 @@ const ASSETS = [
   '/js/review-model.js',
   '/js/roadmap-model.js',
   '/js/route-context.js',
+  '/js/route-redirects.js',
   '/js/ruya-link.js',
   '/js/ruya-model.js',
   '/js/saved-views-model.js',
@@ -248,6 +250,7 @@ const ASSETS = [
   '/js/views/council-exc.js',
   '/js/views/councils.js',
   '/js/views/data-health.js',
+  '/js/views/home.js',
   '/js/views/item.js',
   '/js/views/lenses.js',
   '/js/views/login.js',

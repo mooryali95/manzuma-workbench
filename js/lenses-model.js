@@ -8,7 +8,7 @@
  * نموذج نقي: يقرأ full (store.full أو بيانات الاختبار) ولا يكتب؛ النطاق يصل في opts.councils.
  * الصحة والحالة تُحقنان (healthOf / statusOf) فيبقى النموذج بلا متجر.
  */
-import { homeOf, LINK_ROLES } from './links-model.js';
+import { homeOf, LINK_ROLES, visibleLinks } from './links-model.js';
 import { lifeOf } from './lifecycle-model.js';
 import { latePhases } from './metrics.js';
 import { seatsOf, seatSummary } from './seats-model.js';
@@ -40,9 +40,14 @@ export const healthBucket = (h) => (HEALTH_KEYS.includes(h) ? h : 'other');
 /* السياق المشترك: المجالس والكيانات والأنواع والأعمال الحية، كلٌّ بموطنه */
 export function lensContext(full, opts = {}) {
   const today = opts.today || '';
-  const councils = (opts.councils || (full?.councils || []).filter(live)).filter(c => !c._virtual);
+  /* الحالة الفعلية (الموروثة من الخط والمحفظة والمجلس والكيان) من lifecycle-model، أو المحقونة من store.life */
+  const life = opts.statusOf ? null : lifeOf(full || {});
+  const statusOf = opts.statusOf || ((r, t) => life.status(t, r));
+  const graph = visibleLinks(full || {});
+  const visibleCouncils = new Map(graph.councils.map(c => [S(c.id), c]));
+  const councils = (opts.councils || graph.councils).filter(c => graph.visible.has(S(c.id)) && !c._virtual && statusOf(c, 'councils') !== 'archived');
   const cById = new Map(councils.map(c => [S(c.id), c]));
-  const allOrgs = (opts.orgs || (full?.orgs || []).filter(live)).slice().sort(bySort);
+  const allOrgs = (opts.orgs || full?.orgs || []).filter(o => live(o) && statusOf(o, 'orgs') !== 'archived').sort(bySort);
   const ckRaw = opts.councilKinds || full?.council_kinds || [], pkRaw = opts.portfolioKinds || full?.portfolio_kinds || [];
   const ckinds = kindList('council', ckRaw), pkinds = kindList('portfolio', pkRaw);   /* S1: القياسية أولاً بترتيبها */
   const orgOfCouncil = (c) => (c?.org_id && allOrgs.some(o => S(o.id) === S(c.org_id)) ? S(c.org_id) : NO_ORG);
@@ -59,7 +64,7 @@ export function lensContext(full, opts = {}) {
   };
   const ckindOf = (c) => { const k = resolveKind('council', c, { kinds: ckRaw }); return k && ckinds.some(x => S(x.id) === k) ? k : OTHER; };
 
-  const portfolios = (full?.portfolios || []).filter(p => live(p) && (!opts.portfolioId || S(p.id) === S(opts.portfolioId)) && cById.has(S(p.council_id))).slice().sort(bySort)
+  const portfolios = (full?.portfolios || []).filter(p => live(p) && statusOf(p, 'portfolios') !== 'archived' && (!opts.portfolioId || S(p.id) === S(opts.portfolioId)) && cById.has(S(p.council_id))).slice().sort(bySort)
     .map(p => { const c = cById.get(S(p.council_id)); return { id: S(p.id), name: p.name_ar || '', row: p, councilId: S(c.id), councilName: c.name_ar || '', org: orgOfCouncil(c), kind: pkindOf(p, c) }; });
   const pfById = new Map(portfolios.map(p => [p.id, p]));
 
@@ -67,9 +72,6 @@ export function lensContext(full, opts = {}) {
   const phasesBy = new Map();
   for (const ph of full?.project_phases || []) { if (ph.deleted_at) continue; const k = S(ph.item_id); (phasesBy.get(k) || phasesBy.set(k, []).get(k)).push(ph); }
 
-  /* الحالة الفعلية (الموروثة من الخط والمحفظة والمجلس والكيان) من lifecycle-model، أو المحقونة من store.life */
-  const life = opts.statusOf ? null : lifeOf(full || {});
-  const statusOf = opts.statusOf || ((r, t) => life.status(t, r));
   /* المفاهيم الحية وحدها تعطي موطناً (المحذوف والمؤرشف لا) */
   const concepts = new Map((full?.concepts || []).filter(c => live(c) && statusOf(c, 'concepts') !== 'archived').map(c => [S(c.id), c]));
   const allConceptIds = new Set((full?.concepts || []).map(c => S(c.id)));
@@ -112,20 +114,25 @@ export function lensContext(full, opts = {}) {
     (worksByPf.get(pf) || worksByPf.set(pf, []).get(pf)).push(workOf(t, r));
   }
   for (const list of worksByPf.values()) list.sort((a, b) => a.name.localeCompare(b.name, 'ar'));
-  /* الروابط مفهرسة مرة واحدة: المحفظة ← (العمل ← أدواره)، والرابط إلى أحد خطوطها يُحسب لها */
-  const linksByPf = new Map();
-  const conceptPf = new Map([...concepts.values()].map(c => [S(c.id), S(c.portfolio_id || '')]));
-  for (const l of full?.item_links || []) {
-    if (l.deleted_at) continue;
-    const pf = l.target_kind === 'portfolio' ? S(l.target_id) : l.target_kind === 'concept' ? conceptPf.get(S(l.target_id)) : '';
+  /* لا نُظهر ارتباط العمل إذا كان موطنه خارج النطاق المسموح. */
+  const homeInScope = (id) => { const h = homeById.get(id); return h !== undefined && (opts.restricted ? pfById.has(h) : true); };
+  /* نفس روابط الخريطة. قد يكون الهدف مجلساً بلا محفظة أو عملاً في محفظة أخرى. */
+  const linksByPf = new Map(), sharedByOrg = new Map();
+  for (const { link, home, target } of graph.entries()) {
+    const id = S(link.item_id), pf = target.pfId;
+    if (!homeInScope(id) || !cById.has(target.councilId) || (opts.portfolioId && pf !== S(opts.portfolioId))) continue;
+    const dest = orgOfCouncil(cById.get(target.councilId));
+    const source = orgOfCouncil(visibleCouncils.get(S(home.councilId)));
+    if (source !== dest) {
+      if (!sharedByOrg.has(dest)) sharedByOrg.set(dest, new Set());
+      sharedByOrg.get(dest).add(id);
+    }
     if (!pf || !pfById.has(pf)) continue;
     const m = linksByPf.get(pf) || linksByPf.set(pf, new Map()).get(pf);
-    const roles = m.get(S(l.item_id)) || m.set(S(l.item_id), new Set()).get(S(l.item_id));
-    roles.add(l.role);
+    const roles = m.get(id) || m.set(id, new Set()).get(id);
+    roles.add(link.role);
   }
-  /* موطن داخل النطاق: محفظته من محافظ النطاق (أو بلا نطاق: أي موطن حي) */
-  const homeInScope = (id) => { const h = homeById.get(id); return h !== undefined && (opts.restricted ? pfById.has(h) : true); };
-  return { full, today, councils, cById, rows, ckinds, pkinds, portfolios, pfById, worksByPf, orgOfCouncil, ckindOf, workOf, items, linksByPf, homeById, homeInScope };
+  return { full, today, councils, cById, rows, ckinds, pkinds, portfolios, pfById, worksByPf, orgOfCouncil, ckindOf, workOf, items, linksByPf, sharedByOrg, homeById, homeInScope, statusOf };
 }
 
 /* الأعمال المرتبطة بمحفظة من خارجها (🔗)، بصيغة العمل نفسها وشارة الموطن */
@@ -226,13 +233,10 @@ export function orgLens(full, opts = {}) {
       return { ...councilFacts(full, c, ctx.today), kindLabel: k?.label_ar || 'أخرى' };
     });
     const kinds = pf.cols.map(c => ({ id: c.id, label: c.label, ...pf.cells[r.id + '|' + c.id] })).filter(k => k.pfs);
-    const brands = r.id === NO_ORG ? 0 : (full?.brands || []).filter(b => live(b) && S(b.org_id) === r.id).length;
-    /* 🔗 الكيان: أعمال مميزة مرتبطة بمحافظه من خارج الكيان */
-    const ownOrg = new Set(), sh = new Set();
-    for (const p of ctx.portfolios) if (p.org === r.id) for (const w of ctx.worksByPf.get(p.id) || []) ownOrg.add(w.id);
-    for (const k of kinds) for (const id of pf.sharedIds[r.id + '|' + k.id] || []) sh.add(id);
+    const brands = r.id === NO_ORG ? 0 : (full?.brands || []).filter(b => live(b) && ctx.statusOf(b, 'brands') !== 'archived' && S(b.org_id) === r.id).length;
+    /* تعدّد المجالس أو الأدوار لا يكرر العمل عند الكيان المستضيف. */
     return { id: r.id, name: r.name, brands, councils, kinds,
-      works: kinds.reduce((s, k) => s + k.n, 0), shared: [...sh].filter(id => !ownOrg.has(id)).length };
+      works: kinds.reduce((s, k) => s + k.n, 0), shared: ctx.sharedByOrg.get(r.id)?.size || 0 };
   });
 }
 

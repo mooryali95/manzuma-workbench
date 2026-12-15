@@ -46,6 +46,7 @@ export function renderSeats(root, store, router, params = {}) {
         <h2 class="st-h">مقاعد المجالس</h2>
         <p class="st-sub">${board.length ? (need ? `${need} من ${board.length} ${board.length === 1 ? 'مجلس' : 'مجالس'} لم تكتمل مقاعده بعد.` : 'كل المجالس مكتملة المقاعد.') : 'لا مجالس بعد.'}</p>
         ${scopeNote}
+        <p class="st-sub"><a href="#resources?rt=ind" data-people-link>الأفراد ←</a></p>
       </div>
       <div class="st-legend" aria-label="مفتاح الحالات">${STATE_KEYS.map(k => `<span class="st-lg"><i class="st-dot-i" data-state="${k}" aria-hidden="true"></i>${SEAT_STATES[k].ar}</span>`).join('')}</div>
     </section>

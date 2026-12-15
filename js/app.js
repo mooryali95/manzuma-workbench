@@ -46,6 +46,7 @@ import { renderMatrix } from './views/matrix.js';
 import { renderBoard } from './views/board.js';   /* v6.56: «كل المحافظ» */
 import { renderOrg } from './views/org.js';   /* v6.71: «بيت الكيان» */
 import { redirectLegacy, hashOf, toolsMenu } from './admin-tabs-model.js';   /* v6.65 */
+import { redirectRoute, routeHash } from './route-redirects.js';   /* S5: دمج المكرر */
 import { exportBackup, importBackup, pinBaseline, registerOpeners } from './components/data-tools.js';   /* v6.65 */
 /* v6.56: البداية بحسب الحساب (المالك ← اليوم، غيره ← كل المحافظ)؛ استيراد عام كي لا يتعطل التحميل إن غابت الدالة */
 import * as todayModel from './today-model.js';
@@ -153,29 +154,7 @@ class Router {
     this.render();
   }
   handle() {
-    /* v6.59: «#tree» المجرّد (روابط قديمة) يصير «كل المحافظ» بنطاقه لمن يرى المحافظ،
-       وإلا الشجرة الكبرى صراحة. قبل الحارس وتسجيل الزيارة، ثم يُحدَّث إبراز التنقل */
-    const raw = location.hash.slice(1);
-    if (raw === 'tree' || raw.startsWith('tree?')) {
-      const q = new URLSearchParams(raw.split('?')[1] || '');
-      /* v6.61: «بطاقات» الشجرة صارت «كل المحافظ»؛ تبقى مرشّحات f_* وحدها */
-      if (q.get('mode') === 'cards') {
-        const keep = new URLSearchParams();
-        for (const [k, v] of q) if (k.startsWith('f_')) keep.set(k, v);
-        const toBoard = !auth || auth.canSee('portfolios');
-        if (!toBoard) keep.set('mode', 'big');
-        const qs = keep.toString();
-        history.replaceState(history.state, '', '#' + (toBoard ? 'board' : 'tree') + (qs ? '?' + qs : ''));
-        window._markActiveNav?.();
-      } else if (!q.get('mode')) {
-        q.delete('mode');
-        const toBoard = !auth || auth.canSee('portfolios');
-        if (!toBoard) q.set('mode', 'big');
-        const qs = q.toString();
-        history.replaceState(history.state, '', '#' + (toBoard ? 'board' : 'tree') + (qs ? '?' + qs : ''));
-        window._markActiveNav?.();
-      }
-    }
+    /* S5: تحويل #tree صار في redirectRoute (route-redirects.js) داخل render */
     const hash = location.hash.slice(1) || startRoute();
     const [view, queryStr] = hash.split('?');
     const params = {};
@@ -207,9 +186,10 @@ class Router {
     const viewToken = nextToken();
     let { view, params } = this.currentRoute;
     /* v6.65: الروابط القديمة ← تبويبها في «الإدارة» مع كل معاملات النطاق (replace فلا يدور زر الرجوع) */
-    const legacy = redirectLegacy(view, params);
+    const adm = redirectLegacy(view, params);
+    const legacy = adm || redirectRoute(view, params, (() => { const g = guardAuth(); return { canSeePortfolios: !g || g.canSee('portfolios'), canSeeTree: !g || g.canSee('tree'), orgsEnabled: !!store.orgsEnabled }; })());   /* S5: دمج المكرر */
     if (legacy) {
-      try { history.replaceState(history.state, '', location.pathname + location.search + hashOf(legacy)); } catch {}
+      try { history.replaceState(history.state, '', location.pathname + location.search + (adm ? hashOf(legacy) : routeHash(legacy))); } catch {}
       this.currentRoute = legacy;
       window._markActiveNav?.();
       return this.render(arrive);
@@ -262,10 +242,22 @@ class Router {
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios', risks:'portfolios', snapshots:'portfolios', snapshot:'portfolios', compare:'portfolios',
                        workbench:'workbench', workshops:'workbench', workshop:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
-    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map', 'relations'].includes(view);
+    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map', 'relations', 'home', 'lenses'].includes(view);   /* S5: #home و#lenses كالهيكل */
     /* v6.65: «الإدارة» للكاتب والمالك والمقترح، وللمشاهد الذي يرى الهيكل (تبويبات للقراءة)؛
        حصر التبويبات (الحوكمة للمالك، وإصلاحات البيانات له) داخل renderAdmin */
     const ga = guardAuth();   /* V2: الوضع المحلي بحصر mw-local-access */
+    /* S5: الشجرة داخل الخريطة تحتاج صلاحية «الشجرة»؛ من يرى المحافظ وحدها يُعاد إلى «شبكة» */
+    if (ga && view === 'map' && params.mt === 'tree' && !ga.canSee('tree')) {
+      const { mt: _mt, ...rest } = params;
+      if (ga.canSee('portfolios')) {
+        try { history.replaceState(history.state, '', location.pathname + location.search + routeHash({ view: 'map', params: rest })); } catch {}
+        this.currentRoute = { view: 'map', params: rest };
+        return this.render(arrive);
+      }
+      toastInfo('هذه الصفحة غير متاحة لحسابك');
+      this.navigate(ga.firstAllowedView());
+      return;
+    }
     const adminOk = view !== 'admin' || !ga || ga.canWrite || ga.canPropose || ga.canSee('tree') || ga.canSee('portfolios');
     if (ga && ((VIEW_KEY[view] && !ga.canSee(VIEW_KEY[view]))
         || !adminOk
@@ -327,7 +319,7 @@ class Router {
         renderTasks(this.appRoot, store, this, params);
         break;
       case 'map':                                     /* v6.51: الخريطة */
-        lazy('map', () => import('./views/map.js'), 'renderMap');
+        lazy('map', () => import('./views/map.js'), 'renderMap', [root, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }]);
         break;
       case 'admin':                                   /* v6.65: مركز «الإدارة» */
         lazy('admin', () => import('./views/admin.js'), 'renderAdmin');
@@ -350,6 +342,9 @@ class Router {
         break;
       case 'compare':                                 /* v6.86: المقارنة (م2) */
         lazy('compare', () => import('./views/compare.js'), 'renderCompare');
+        break;
+      case 'home':                                    /* S5: «نظرة» في القمة */
+        lazy('home', () => import('./views/home.js'), 'renderHome');
         break;
       case 'org':                                     /* v6.71: بيت الكيان */
         renderOrg(this.appRoot, store, this, params);
@@ -892,7 +887,7 @@ function syncSetupBanner(view, full, skip) {
   if (el.dataset.key === key) return;
   el.dataset.key = key;
   el.hidden = !show;
-  el.innerHTML = show ? `<a href="#admin?tab=structure" data-ds-banner>${escape(bannerText(k))}</a><button type="button" class="ds-x" data-ds-x aria-label="إخفاء اللافتة">✕</button>` : '';
+  el.innerHTML = show ? `<a href="#admin?tab=structure&at=setup" data-ds-banner>${escape(bannerText(k))}</a><button type="button" class="ds-x" data-ds-x aria-label="إخفاء اللافتة">✕</button>` : '';
   el.querySelector('[data-ds-x]')?.addEventListener('click', () => {
     try { localStorage.setItem(DS_OFF, String(k)); } catch {}
     el.hidden = true; el.dataset.key = '';
@@ -922,7 +917,7 @@ function pickLevel(lv, { byBar = true } = {}) {
   }
   if (view === 'structure') { delete next.pf; delete next.concept; }
   if (OUTSIDE_VIEWS.has(view)) next = { ...params };   /* الصفحات الشخصية لا تتغيّر؛ المستوى يُحفظ فقط */
-  else if (view === 'org') { if (lv.orgId) next = { o: lv.orgId, ...sc }; else { toView = 'lenses'; next = { lv: 'org', ...sc }; } }
+  else if (view === 'org') { if (lv.orgId) next = { o: lv.orgId, ...sc }; else { toView = 'home'; next = { ...sc }; } }
   else if (view === 'brands') next = lv.brandId ? { b: lv.brandId, ...sc } : { ...sc };
   else if (['portfolio', 'item', 'project', 'concept'].includes(view)) { toView = 'board'; next = { ...sc }; }
   if (toView === view && JSON.stringify(next) === JSON.stringify(params)) { levelByBar = false; syncCouncilTitle(); return; }

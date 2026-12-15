@@ -50,7 +50,7 @@ export function renderLenses(root, store, router, params = {}) {
   const go = (patch) => router.navigate('lenses', { lv: P.lv, ...patch });
 
   /* S3 (R4): «بلا كيان» آخراً (lenses-model)، وللمالك «انقل إلى كيان…» */
-  const orgName = (r) => r.id === NO_ORG ? `${esc(r.name)}${isOwnerOf(store) ? ' <a class="eg-move" href="#admin?tab=structure" data-eg-move>انقل إلى كيان…</a>' : ''}`
+  const orgName = (r) => r.id === NO_ORG ? `${esc(r.name)}${isOwnerOf(store) ? ' <a class="eg-move" href="#admin?tab=structure&at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}`
     : `<button type="button" class="ln-org" data-narrow="${attr(r.id)}" title="احصر النطاق بهذا الكيان">${esc(r.name)}</button>`;
 
   let body = '';

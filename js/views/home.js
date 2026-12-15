@@ -1,0 +1,72 @@
+/**
+ * views/home.js (S5 «دمج المكرر») — #home: «نظرة» في القمة.
+ *  بطاقة لكل كيان بترتيبه (المجالس واكتمال مقاعدها، المحافظ بنوعها، البراندات بعلاقتها، المشترك، «🌱 أنشأه»)،
+ *  و«بلا كيان» آخراً وللمالك رابط إلى بطاقة الإعداد في الإدارة.
+ *  داخل كيان تبقى «نظرة» بيت الكيان (#org?o=)؛ فيُحوَّل إليه هنا بلا خطوة تاريخ.
+ * النموذج في js/home-model.js. بلا مبالغ مالية.
+ */
+import { homeCards, SETUP_HREF } from '../home-model.js';
+import { healthOfItem } from '../health-model.js';
+import { isOwnerOf } from '../components/entity-groups.js';
+import { resolveLevel } from '../level-model.js';
+import { effectiveParams, setScope } from '../scope.js';
+import { dualDate, riyadhToday } from '../dates.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+const enc = encodeURIComponent;
+
+export function renderHome(root, store, router, params = {}) {
+  const full = store.full || store.state || {};
+  /* بلا كيانات: لا بطاقة «بلا كيان» وحيدة ولا دعوة إعداد؛ الوجهة السابقة (يحوّلها الموجّه أيضاً) */
+  if (!store.orgsEnabled) {
+    try { history.replaceState(history.state, '', location.pathname + location.search + '#lenses?lv=org'); } catch {}
+    return router.handle?.();
+  }
+  {
+    const lvl = resolveLevel('home', effectiveParams(params), full);
+    if (lvl?.orgId) {
+      const q = new URLSearchParams({ ...params, o: lvl.orgId });
+      try { history.replaceState(history.state, '', location.pathname + location.search + '#org?' + q.toString()); } catch {}
+      return router.handle?.();
+    }
+  }
+  const today = riyadhToday();
+  const cards = homeCards(full, {
+    today, councils: store.councils || [],
+    orgs: store.orgsEnabled ? store.orgs : [], councilKinds: store.councilKinds, portfolioKinds: store.portfolioKinds,
+    healthOf: (r) => healthOfItem(store, r, today),
+    statusOf: (r, t) => store.life?.status?.(t, r) || 'active'
+  });
+  const owner = isOwnerOf(store);
+  const seatsLine = (c) => c.councils.n
+    ? `<span data-seats>المجالس <b class="tnum">${c.councils.n}</b> · مكتملة المقاعد <b class="tnum">${c.councils.complete}/${c.councils.n}</b></span>`
+    : '<span class="it-muted">لا مجالس</span>';
+  const card = (c) => `<article class="ln-card hm-card${c.noOrg ? ' hm-noorg' : ''}" data-org="${attr(c.id)}">
+      <h3>${c.noOrg ? esc(c.name) : `<a href="${attr(c.href)}" data-home="${attr(c.id)}">${esc(c.name)}</a>`}</h3>
+      ${c.creator ? `<p class="og-creator" data-creator>${esc(c.creator)}</p>` : ''}
+      <p class="ln-facts tnum">${seatsLine(c)}${c.councils.n && !c.noOrg ? ` · <a href="#seats?f_o=${attr(enc(c.id))}" data-seats-link>المقاعد</a>` : ''}</p>
+      <h4>المحافظ <small class="tnum">${c.pfs}</small></h4>
+      ${c.kinds.length ? `<ul class="ln-mini" data-kinds>${c.kinds.map(k => `<li data-kind="${attr(k.id)}"><span>${esc(k.label)}</span><span class="tnum">${k.pfs} محفظة · ${k.n} عمل</span></li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}
+      ${c.noOrg ? '' : `<h4>البراندات <small class="tnum">${c.brands.length}</small></h4>
+      ${c.brands.length ? `<ul class="ln-mini" data-brands>${c.brands.map(b => `<li><a href="${attr(b.href)}">◆ ${esc(b.name)}</a><small class="it-muted">${esc(b.rel)}</small></li>`).join('')}</ul>` : '<p class="it-muted">لا براندات.</p>'}`}
+      <p class="ln-facts tnum"><span data-shared>🔗 أعمال مشتركة ${c.shared}</span> · <span>الأعمال ${c.works}</span></p>
+      ${c.noOrg && owner ? `<p><a class="eg-move" href="${attr(SETUP_HREF)}" data-eg-move data-setup-link>رتّب المجالس في كيانات…</a></p>` : ''}
+    </article>`;
+  root.innerHTML = `<section class="ln-page hm-page" data-home-page>
+    <header class="ln-hero">
+      <div><h2 class="ln-h">نظرة على منظومة قيمة</h2>
+        <p class="ln-sub">${esc(dualDate(today))} · بطاقة لكل كيان. افتح الكيان لتدخل مستواه. بلا مبالغ مالية.</p></div>
+      <nav class="hm-links" aria-label="مقارنات">
+        <a class="btn sm primary" href="#roadmap?view=overview&amp;year=2027&amp;f_o=">نظرة 2027</a>
+        <a class="btn sm ghost" href="#lenses?lv=pf&amp;f_o=">مقارنة الكيانات</a>
+        <a class="btn sm ghost" href="#lenses?lv=council&amp;f_o=">المجالس بالنوع</a>
+      </nav>
+    </header>
+    ${cards.length ? `<div class="ln-cards">${cards.map(card).join('')}</div>` : '<p class="it-muted ln-empty">لا كيانات بعد.</p>'}
+  </section>`;
+  root.querySelectorAll('[data-home]').forEach(a => a.addEventListener('click', (e) => {
+    e.preventDefault();
+    const id = a.dataset.home;
+    router.navigate('org', { o: id, ...setScope(store, { o: [id] }) });
+  }));
+}

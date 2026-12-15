@@ -224,28 +224,23 @@ async function s5(page) {
   await gotoHash(page, '#board?g=pkind');
   const ph = await page.$$eval('.bd-ghead', xs => xs.map(x => x.childNodes[0].textContent.trim()));
   check(ph.includes('نمو') && ph.includes('رؤية'), 'التجميع بنوع المحفظة', ph.join('، '));
-  await gotoHash(page, '#board?v=xmatrix');
-  await page.waitForSelector('.xm-table', { timeout: 5000 }).catch(() => {});
+  /* S5: مقارنة الكيانات صفحتها المعتمدة #lenses?lv=pf؛ #board?v=xmatrix يُحوَّل إليها بمعاملاته */
+  await gotoHash(page, '#board?v=xmatrix&f_o=');
+  check(/^#lenses\?lv=pf/.test(decodeURIComponent(await page.evaluate(() => location.hash))), 'xmatrix ← #lenses?lv=pf', await page.evaluate(() => location.hash));
+  await page.waitForSelector('table[data-matrix="pf"]', { timeout: 5000 }).catch(() => {});
   const mz = await orgIdOf(page, 'منظومة الخبرة');
-  const cols = await page.$$eval('.xm-table th[data-kind]', xs => xs.map(x => x.dataset.kind));
-  check(cols.join() === 'founding,growth,vision', 'الأعمدة أنواع المحافظ', cols.join());
-  const cell = page.locator(`.xm-table tr[data-org="${mz}"] td[data-cell="growth"]`);
-  check(await cell.getAttribute('data-dot').catch(() => '') === 'late', 'خلية «منظومة × نمو» حمراء (متأخر)', await cell.getAttribute('data-dot').catch(() => ''));
-  check((await page.locator(`.xm-table tr[data-org="${mz}"] td[data-cell="founding"]`).innerText().catch(() => '')).trim() === '—', 'الخلية الفارغة «—»');
+  const cols = await page.$$eval('table[data-matrix="pf"] thead th[data-kind]', xs => xs.map(x => x.dataset.kind));
+  check(cols.slice(0, 3).join() === 'founding,growth,vision', 'الأعمدة أنواع المحافظ', cols.join());
+  const cell = page.locator(`[data-cell="${mz}|growth"]`);
+  check(await cell.locator('[data-overdue]').count() === 1, 'خلية «منظومة × نمو» بمتأخر');
+  check((await page.locator(`table[data-matrix="pf"] tr[data-org="${mz}"] td[data-eg-kind="founding"]`).innerText().catch(() => '')).trim() === '—', 'الخلية الفارغة «—»');
   const nOrg = (await orgs(page)).length;
-  check(await page.locator('.xm-table tr[data-org]').count() === nOrg, `صف لكل كيان (${nOrg})`);
+  check(await page.locator('table[data-matrix="pf"] tbody tr[data-org]').count() >= nOrg, `صف لكل كيان (${nOrg})`);
   check(!AMOUNT_RE.test(await page.locator('#app-root').innerText()), 'لا مبالغ في المقارنة');
-  /* التعمّق من خلية يحفظ نوع المحفظة: لا تظهر محافظ من نوع آخر */
-  const drill = await page.$$eval('.xm-cell a[href^="#board?"]', xs => xs.map(a => ({ href: a.getAttribute('href'), kind: a.closest('td').dataset.cell })));
-  check(drill.length > 0, `خلايا متعددة المحافظ تتعمّق إلى «كل المحافظ» (${drill.length})`);
-  for (const d of drill.slice(0, 2)) {
-    const ids = (new URLSearchParams(d.href.split('?')[1]).get('f_pf') || '').split(',').filter(Boolean);
-    const kinds = await S(page, (ids) => ids.map(id => (window.__mw.store.full.portfolios.find(p => p.id === id) || {}).kind), ids);
-    check(ids.length > 1 && kinds.every(k => k === d.kind), `روابط الخلية ${d.kind} من نوعها فقط`, kinds.join());
-    await gotoHash(page, d.href);
-    const n = await page.locator('.bd-rows .bd-row').count();
-    check(n === ids.length, `التعمّق يعرض محافظ الخلية وحدها (${n}/${ids.length})`);
-  }
+  /* التعمّق من الخلية يحفظ نوع المحفظة: محافظ النوع وحده */
+  await cell.click(); await page.waitForTimeout(600);
+  const pfs = await page.$$eval('.ln-detail [data-pf]', xs => xs.map(x => x.dataset.pf));
+  check(pfs.length > 0 && pfs.every(id => ['pf_growth', 'pf_rgrowth'].includes(id)), `التعمّق يعرض محافظ النوع وحده (${pfs.join(',')})`);
 }
 
 async function s6(page) {
@@ -283,7 +278,7 @@ async function s7(page) {
 async function s8(page) {
   console.log(`${TAG} (8) 390px: لا تمرير أفقي`);
   const mz = await orgIdOf(page, 'منظومة الخبرة');
-  for (const h of ['#org?o=' + mz, '#board?v=xmatrix', '#board?g=org', '#admin?tab=structure', '#councils']) {
+  for (const h of ['#org?o=' + mz, '#lenses?lv=pf&f_o=', '#board?g=org', '#admin?tab=structure', '#councils']) {
     await gotoHash(page, h);
     const r = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }));
     check(r.s <= r.c, `لا تمرير أفقي في ${h}`, `${r.s} > ${r.c}`);
