@@ -137,11 +137,23 @@ async function sd(page) {
   const m = page.locator('.cb-ms[data-id="nm2"]');
   check(await m.evaluate(e => e.classList.contains('is-slip')), 'حلقة الانزياح على المعلم');
   check(/انزاح 45 يوماً/.test(await m.getAttribute('aria-label')), 'الوصف الصوتي يذكر الانزياح', await m.getAttribute('aria-label'));
-  await m.click();
-  await page.waitForTimeout(250);
-  const card = await page.locator('#cb-card').innerText();
-  check(/انزاح 45 يوماً/.test(card) && /في الخط/.test(card), 'البطاقة: الانزياح وتاريخ الخط', short(card));
-  await page.keyboard.press('Escape');
+  const tooltip = page.locator('#cb-card');
+  const before = await page.evaluate(() => [location.hash, history.length]);
+  const checkPinned = async (action) => {
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const card = await tooltip.innerText();
+    check(await tooltip.isVisible() && /انزاح 45 يوماً/.test(card) && /في الخط/.test(card),
+      action + ' يعرض الانزياح وتاريخ الخط', short(card));
+    check(await m.getAttribute('aria-describedby') === 'cb-card' &&
+      J(await page.evaluate(() => [location.hash, history.length])) === J(before),
+      action + ' يحافظ على ارتباط البطاقة بالمعلم ولا يغيّر النطاق أو سجل الرجوع');
+    await page.keyboard.press('Escape');
+    check(!await tooltip.isVisible(), 'إغلاق البطاقة بمفتاح Escape');
+  };
+  if (page.viewportSize().width < 500) { await m.tap(); await checkPinned('اللمس'); }
+  else { await m.click(); await checkPinned('النقر'); }
+  await m.press('Enter');
+  await checkPinned('مفتاح الإدخال');
   await gotoHash(page, '#roadmap?view=board&year=2026&z=year');
   const late = page.locator('.cb-ms[data-id="rm"]');
   check(await late.count() === 1 && await late.evaluate(e => e.classList.contains('is-late')) && /متأخر/.test(await late.getAttribute('aria-label')), 'المعلم الذي مضى موعده «متأخر» بحلقة حمراء');
@@ -168,7 +180,7 @@ const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath
 try {
   for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     TAG = `[${vp.width}px]`;
-    const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
+    const ctx = await browser.newContext({ viewport: vp, hasTouch: vp.width < 500, serviceWorkers: 'block' });
     await ctx.route(u => !u.href.startsWith(base), r => r.abort());
     await ctx.addInitScript(f => {
       if (!sessionStorage.getItem('e2e_seeded')) {

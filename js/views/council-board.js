@@ -185,7 +185,8 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     onChange: (stt) => { page = stt; }
   });
 
-  root.querySelectorAll('[data-zoom]').forEach(b => b.addEventListener('click', () => go({ zoom: b.dataset.zoom })));
+  /* تحمل حاوية اللوحة data-zoom للتنسيق أيضاً. تغيير المقياس من الزرين فقط. */
+  root.querySelectorAll('.cb-ctl button[data-zoom]').forEach(b => b.addEventListener('click', () => go({ zoom: b.dataset.zoom })));
   root.querySelectorAll('[data-q]').forEach(b => b.addEventListener('click', () => go({ zoom: 'quarter', q: Number(b.dataset.q) })));
   root.querySelector('[data-cb-reset]')?.addEventListener('click', () => { page = { q: '', sets: {}, flags: {} }; go({}); });
   root.querySelectorAll('[data-kind-toggle]').forEach(b => b.addEventListener('click', () => {
@@ -281,9 +282,16 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     place(anchor);
   };
   window.addEventListener('scroll', onScroll, { passive: true, capture: true });
-  /* المستمعات العامة تُزال عند مغادرة الصفحة */
-  cleanup = () => { document.removeEventListener('click', onDoc); window.removeEventListener('scroll', onScroll, { capture: true }); };
-  window.addEventListener('hashchange', () => { cleanup?.(); cleanup = null; }, { once: true });
+  /* عند تبديل الفلاتر قد تُرسم اللوحة الجديدة أثناء hashchange نفسه.
+     يزيل كل رسم مستمعاته وحدها حتى لا يُعطّل إغلاق البطاقة في الرسم التالي. */
+  const dispose = () => {
+    document.removeEventListener('click', onDoc);
+    window.removeEventListener('scroll', onScroll, true);
+    window.removeEventListener('hashchange', dispose);
+    if (cleanup === dispose) cleanup = null;
+  };
+  cleanup = dispose;
+  window.addEventListener('hashchange', dispose, { once: true });
 
   /* ─── السحب بين الأرباع على الجوال ─── */
   /* ─── نسخة المجلس: طباعة 16:9 وتصدير CSV ─── */
