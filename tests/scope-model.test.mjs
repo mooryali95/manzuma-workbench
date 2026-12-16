@@ -54,7 +54,8 @@ test('الترتيب: المجالس بـ sort_order والمحافظ الأسو
   assert.equal(c1.portfolios[0].late, 2);
   assert.equal(c1.open, true);
   assert.equal(m.councils[1].open, false);
-  assert.equal(c1.portfolios[1].active, 1);  /* المكتمل لا يُعدّ نشطاً، والتجاوز خارج المسطّح يبقى في محفظة مفهومه */
+  assert.equal(c1.portfolios[1].active, 0);
+  assert.equal(m.councils[1].portfolios[0].active, 1, 'التجاوز في محفظته الفعلية في الوضعين');
   assert.equal(m.allPortfolios.count, 4);
   assert.equal(m.allPortfolios.late, 2);
   assert.equal(m.allPortfolios.councils, 3);

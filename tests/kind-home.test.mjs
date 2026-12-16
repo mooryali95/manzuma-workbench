@@ -127,12 +127,12 @@ test('F6: المحذوف والمعطّل والمؤرشف لا يعطي موط�
   assert.equal(resolveHome(k.projects.find(r => r.id === 'j_pf'), k).portfolioId, null);
 });
 
-test('F1: rowsModel يعود إلى مسار الشجرة إن كان الموطن محفظة غير معروفة', () => {
+test('المحفظة المحجوبة لا تُحسب ضمن المحفظة القديمة ولا بلا محفظة', () => {
   const f = data();
   f.projects.push({ id: 'j_ghost', name: 'شبح', parent_id: 'cn1', portfolio_override_id: 'pf_gone' });
   const H = buildHierarchy(f);
   const store = { full: f, state: f, hierarchy: H, councils: f.councils, brands: [], planOf: () => null, life: null };
-  /* الموطن محفظة مخفية عن الشجرة (ليست بين صفوف المحافظ): يعود إلى مسار الشجرة لا «بلا محفظة» */
+  /* لا تنقل الأعمال المخفية إلى جهة قديمة. */
   f.projects.push({ id: 'j_hid', name: 'إلى مخفية', parent_id: 'cn1', portfolio_override_id: 'pf2' });
   const H3 = buildHierarchy(f); H3.list.find(n => n.key === 'portfolio:pf2').hidden = true;
   store.hierarchy = H3;
@@ -140,5 +140,6 @@ test('F1: rowsModel يعود إلى مسار الشجرة إن كان الموط
   const m = rowsModel(store, F, { today: '2026-12-01' });
   const syn = m.rows.filter(r => r.synthetic).flatMap(r => r.works.map(w => w.id));
   assert.ok(!syn.includes('j_hid'), 'j_hid ليس في «بلا محفظة»: ' + syn);
-  assert.ok(m.rows.find(r => String(r.id) === 'pf1').works.some(w => w.id === 'j_hid'), 'يعود إلى محفظة مسار الشجرة');
+  assert.ok(!m.rows.some(r => r.works.some(w => w.id === 'j_hid')), 'لا يعاد إسناد العمل عند حجب محفظته');
+  assert.ok(m.rows.find(r => String(r.id) === 'pf1').works.some(w => w.id === 'j_ghost'), 'المفتاح القديم غير الموجود يحافظ على المسار المتاح');
 });

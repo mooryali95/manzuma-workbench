@@ -525,6 +525,7 @@ async function completeTask(store, id, { quiet = false } = {}) {
   await store.taskCreate({
     ...(store.taskStartEnabled && span?.days > 1 ? { start_date: addDays(due, 1 - span.days) } : {}),
     title: t.title, link_level: t.link_level, link_id: t.link_id, confidence: 'confirmed',
+    ...(t.assignee_individual_id ? { assignee_individual_id: t.assignee_individual_id } : {}),
     assignee: t.assignee || null, source: t.source || 'manual', priority: Number(t.priority) || 2,
     recur: t.recur, due_date: due, is_new: false
   });

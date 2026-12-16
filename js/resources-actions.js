@@ -16,7 +16,7 @@ const guard = (store, what) => {
 const fail = (msg, e) => { toastError(`${msg}: ${e?.message || e}`); return false; };
 
 /* G: المقاعد المثبتة للفرد (لتنبيه التحويل إلى خارجي) */
-export const confirmedSeatsOf = (full, id) => (full?.council_seats || [])
+export const confirmedSeatsOf = (full, id) => (full?.features?.governance || full?.orgs?.length ? [] : full?.council_seats || [])
   .filter(s => !s.deleted_at && s.status === 'confirmed' && String(s.individual_id) === String(id));
 
 /* G: فشل سطر السجل لا يُلغي تغيير الانتماء (القيمة الصحيحة في القاعدة أهم من سطر التاريخ):
@@ -140,6 +140,10 @@ async function restoreRow(store, table, rec) {
 /* الدمج: يُنقل كل ما يشير إلى from إلى into، ثم يُحذف from (إلى المحذوفات)؛ والتراجع يعيد كل شيء */
 export async function mergeResource(store, kind, from, into, { after } = {}) {
   const k = kindKey(kind);
+  if (k === 'ind' && (store.full.resource_orgs?.some(r => !r.deleted_at && r.individual_id === from.id)
+    || store.full.tasks?.some(t => t.assignee_individual_id === from.id))) {
+    toastError('راجع ارتباطات الكيانات والتكليفات قبل دمج هذا المورد'); return false;
+  }
   const plan = mergePlan(store.full, k, from, into);
   if (!plan) { toastError('اختر مورداً آخر للدمج'); return false; }
   if (plan.clash.length) { toastError(`«${into.name_ar}» يشغل مقعداً في المجلس نفسه؛ فرّغ أحد المقعدين أولاً`); return false; }

@@ -53,8 +53,9 @@ test('توأم الخادم مطابق لملف التطبيق', () => {
   assert.equal(read('js/push-model.js'), read('supabase/functions/_shared/push-model.js'), 'انسخ js/push-model.js إلى supabase/functions/_shared/');
 });
 
-test('push-model بلا استيراد', () => {
-  assert.doesNotMatch(read('js/push-model.js'), /^\s*import\s/m);
+test('push-model يعتمد فقط على قارئ الموطن المشترك الخالي من تبعيات الواجهة', () => {
+  assert.deepEqual(read('js/push-model.js').match(/^import .+$/gm), ["import { rawHomeContext, resolveHome } from './hierarchy-model.js';"]);
+  assert.doesNotMatch(read('js/hierarchy-model.js'), /^\s*import\s/m);
 });
 
 test('من يُشعَر بماذا: المالك، والمحرر في مجلسه، والمشاهد، ومن لا مجلس له', () => {

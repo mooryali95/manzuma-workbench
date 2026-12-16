@@ -110,7 +110,7 @@ async function loadSnapshot() {
   /* v6.69: أعمدة دورة الحياة (v6.64) كي يطابق الإشعار ما تعرضه الصفحات (isLive/isPaused) */
   const LIFE = "status,archived_at,deleted_at";
   const [items, concepts, portfolios, councils, decisions, proposals, risks] = await Promise.all([
-    fetchAll(() => db.from("wb_items").select(`id,name,orbit_decision,parent_id,parent_item_id,portfolio_override_id,planner_project_id,is_active,${LIFE}`).eq("is_active", true).order("id")),
+    fetchAll(() => db.from("wb_items").select(`id,name,entity_type,orbit_decision,parent_id,parent_item_id,portfolio_override_id,planner_project_id,is_active,${LIFE}`).eq("is_active", true).order("id")),
     fetchAll(() => db.from("wb_concepts").select(`id,portfolio_id,council_id,${LIFE}`).order("id")),
     fetchAll(() => db.from("wb_portfolios").select(`id,name_ar,council_id,${LIFE}`).order("id")),
     fetchAll(() => db.from("wb_councils").select(`id,org_id,${LIFE}`).order("id")),

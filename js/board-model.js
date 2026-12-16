@@ -35,6 +35,7 @@ export function boardModel(store, f, group = 'line', today = todayISO()) {
     const ov = n.home?.portfolioId ?? n.raw?.portfolio_override_id;   /* S1: resolveHome */
     const council = p.find(x => x.level === 'council') || null;
     let pf = (ov != null && ov !== '') ? H.nodes.get('portfolio:' + ov) : null;
+    if (pf?.hidden) continue;
     pf = pf || p.find(x => x.level === 'portfolio') || null;
     if (!pf) {                    /* v6.61: بلا محفظة → صف «بلا محفظة · المجلس» */
       if (fpf.length) continue;
@@ -171,6 +172,7 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
     if (fiOn && !matchItem(store, H, n, fItems, today)) continue;
     /* v6.61: العضوية بالمحفظة الفعلية (portfolio_override_id أولاً) كبيت المحفظة، وإلا مسار الشجرة */
     const ov = n.home?.portfolioId ?? raw.portfolio_override_id;   /* S1: resolveHome */
+    if (ov && H.nodes.get('portfolio:' + ov)?.hidden) continue;
     const path = pathOf(H.nodes, n.key);
     const pfn = path.find(x => x.level === 'portfolio');
     /* F1: موطن resolveHome إن كان محفظة معروفة، وإلا مسار الشجرة (كـboardModel) */

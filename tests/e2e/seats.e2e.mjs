@@ -1,5 +1,5 @@
 /**
- * tests/e2e/seats.e2e.mjs (U3 «مقاعد المجلس»): النظرة العامة بالأقواس والحكم، تفاصيل المجلس، اشغل بفرد خارجي جديد، دعوة ثم تثبيت (يصبح داخلياً)،
+ * tests/e2e/seats.e2e.mjs (U3 «مقاعد المجلس»): النظرة العامة بالأقواس والحكم، تفاصيل المجلس، اشغل بفرد خارجي جديد، دعوة ثم تثبيت،
  *  التراجع، التفريغ، عدد المقاعد، «اطلب إكمال المجلس» ينشئ مهمة، قوس بطاقة المجلس يفتح المقاعد؛ 1280 و390.
  *   node tests/e2e/seats.e2e.mjs
  */
@@ -88,21 +88,21 @@ async function sb(page) {
   await undo(page);
   check(await seatState(page, 3) === 'vacant', 'التراجع يعيد المقعد شاغراً');
   await page.locator('.st-seat[data-seat="3"] [data-fill]').click(); await page.waitForTimeout(300);
-  await page.locator('[data-name="person"]').selectOption({ label: 'سارة · خارجي' }).catch(() => {});
+  await page.locator('[data-name="person"]').selectOption('ind_s');
   await confirmModal(page);
   check(await page.locator('.modal[data-open="true"]').count() > 0 || await seatState(page, 3) === 'vacant', 'الفرد نفسه لا يشغل مقعدين في مجلس واحد');
   await closeAll(page);
 }
 
 async function sc(page) {
-  console.log(`${TAG} (c) دعوة ثم تثبيت: الخارجي يصبح داخلياً`);
+  console.log(`${TAG} (c) دعوة ثم تثبيت: الخارجي يحتفظ بانتمائه`);
   await page.locator('.st-seat[data-seat="2"] [data-to="invited"]').click(); await page.waitForTimeout(600);
   check(await seatState(page, 2) === 'invited', 'المقعد 2 «مدعو»');
   await page.locator('.st-seat[data-seat="2"] [data-to="confirmed"]').click(); await page.waitForTimeout(700);
   check(await seatState(page, 2) === 'confirmed', 'المقعد 2 «مثبت»');
   const sara = (await LS(page)).individuals.find(p => p.id === 'ind_s');
-  check(sara.affiliation === 'internal' && !!sara.affiliation_at, 'سارة صارت داخلية بتاريخ', JSON.stringify(sara));
-  check(/داخلي/.test(await seatText(page, 2)), 'شارة «داخلي» على المقعد');
+  check(sara.affiliation === 'external', 'سارة بقيت خارجية', JSON.stringify(sara));
+  check(/غير محدد/.test(await seatText(page, 2)), 'الانتماء غير محدد داخل الكيان');
   await undo(page);
   const sara2 = (await LS(page)).individuals.find(p => p.id === 'ind_s');
   check(await seatState(page, 2) === 'invited' && sara2.affiliation === 'external', 'التراجع يعيد «مدعو» و«خارجي»', JSON.stringify(sara2));

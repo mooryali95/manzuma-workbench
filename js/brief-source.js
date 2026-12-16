@@ -1,3 +1,4 @@
+import { inHomeCouncil } from './hierarchy-model.js';
 /**
  * brief-source.js  (v6.27)
  * الموجز من صفوف القاعدة مباشرة، بلا Store ولا DOM، ليعمل في دالة الإرسال
@@ -48,10 +49,7 @@ export function miniStore(rows = {}) {
       const pfIds = new Set(out.portfolios.map(p => String(p.id)));
       out.concepts = full.concepts.filter(c => life.isLive('concepts', c) && (c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c)));
       const cIds = new Set(out.concepts.map(c => String(c.id)));
-      const itemIn = (tb) => (i) => life.isLive(tb, i) &&
-        (cIds.has(String(i.parent_id)) ||
-        (i.portfolio_override_id && pfIds.has(String(i.portfolio_override_id))) ||
-        (!i.parent_id && mine(i)));
+      const itemIn = tb => i => life.isLive(tb, i) && inHomeCouncil(i, full, councilId, pfIds, cIds, DEFAULT_COUNCIL);
       ITEM_TABLES.forEach(t => out[t] = full[t].filter(itemIn(t)));
       const iIds = new Set(ITEM_TABLES.flatMap(t => out[t].map(i => String(i.id))));
       out.project_phases = full.project_phases.filter(p => iIds.has(String(p.item_id)));

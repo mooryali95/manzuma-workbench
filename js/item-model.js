@@ -42,7 +42,7 @@ export function itemContext(state, id) {
   const concept = byId(state.concepts, h.conceptId);
   const product = kind === 'product' ? null : byId(live(state.products), h.productId);
   const portfolio = byId(state.portfolios, h.portfolioId);
-  const council = byId(state.councils, concept?.council_id || portfolio?.council_id || h.councilId);
+  const council = byId(state.councils, h.councilId);
   const children = kind !== 'product' ? [] : [
     ...live(state.initiatives).map(r => ({ ...r, _kind: 'initiative' })),
     ...live(state.projects).map(r => ({ ...r, _kind: 'project' }))
@@ -118,7 +118,7 @@ export function conceptContext(state, id) {
   const concept = byId(live(state.concepts), id);
   if (!concept) return null;
   const portfolio = byId(state.portfolios, concept.portfolio_id);
-  const council = byId(state.councils, concept.council_id || portfolio?.council_id);
+  const council = byId(state.councils, portfolio?.council_id || concept.council_id);
   const works = [
     ...live(state.projects).map(r => ({ ...r, _kind: 'project' })),
     ...live(state.initiatives).map(r => ({ ...r, _kind: 'initiative' }))

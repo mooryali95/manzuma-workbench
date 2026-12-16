@@ -54,6 +54,14 @@ function formationCouncil(full, f) {
 export function resourceTaskIndex(full) {
   const index = new Map();
   for (const t of full?.tasks || []) {
+    if (t.deleted_at) continue;
+    if (t.assignee_individual_id) {
+      const id = String(t.assignee_individual_id);
+      index.byId ??= new Map();
+      if (!index.byId.has(id)) index.byId.set(id, []);
+      index.byId.get(id).push(t);
+      continue;
+    }
     const name = normName(t.assignee);
     if (!name || t.deleted_at) continue;
     if (!index.has(name)) index.set(name, { candidates: 0, tasks: [] });
@@ -85,7 +93,8 @@ export function whereOf(full, kind, id, index = resourceTaskIndex(full)) {
   const name = normName(rec?.name_ar);
   const match = !rec?.deleted_at && index.get(name);
   const ambiguous = match?.candidates > 1;
-  const tasks = match?.candidates === 1 ? match.tasks : [];
+  const direct = k === 'ind' && !rec?.deleted_at ? index.byId?.get(sid) : null;
+  const tasks = [...(direct || []), ...(match?.candidates === 1 ? match.tasks : [])];
   const councilIds = [...new Set([...seats.map(s => S(s.council_id)), ...formations.map(f => f.councilId).filter(Boolean)])];
   return { seats, formations, works: [], tasks, ambiguous, councilIds,
     count: seats.length + formations.length + tasks.length };

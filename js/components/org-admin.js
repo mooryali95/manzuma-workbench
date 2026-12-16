@@ -5,6 +5,8 @@
  * (يقترح الكيانات من المجالس الحالية، يؤكد المالك، يُطبَّق دفعة واحدة مع تراجع، ولا يُحذف شيء).
  */
 
+import { bindReview, reviewSection } from './home-review.js';
+import { openBuilder } from './structure-builder.js';
 import { icon } from '../icons.js';
 import { proposeOrgs, planSize, reassign } from '../structure-wizard-model.js';
 import { financeSource } from '../finance-model.js';
@@ -38,6 +40,7 @@ export function renderOrgAdmin(host, store, { onChange = () => {} } = {}) {
     host.innerHTML = `
     <section class="card og-card adm-orgs" data-sec="orgs" aria-label="الكيانات">
       <header class="og-head"><h3>${icon('org')} الكيانات <small class="tnum">${orgs.length}</small></h3>
+        ${store.full.features?.councilSeats ? '<button type="button" class="btn sm" data-start-builder>بناء هيكل مخصص</button>' : ''}
         <button type="button" class="btn sm primary" data-org-new>＋ كيان</button></header>
       ${orgs.length ? `<ul>${orgs.map(o => { const fs = financeSource(o); return `<li data-org="${attr(o.id)}">
         <a href="#org?o=${attr(encodeURIComponent(o.id))}">${esc(o.name_ar)}</a>
@@ -50,7 +53,9 @@ export function renderOrgAdmin(host, store, { onChange = () => {} } = {}) {
         : '<p class="it-muted">لا كيانات بعد. ابدأ بمعالج الهيكل أدناه، أو أنشئ كياناً بالقالب القياسي.</p>'}
     </section>
 
-    <section class="card og-card adm-kinds" data-sec="kinds" aria-label="الأنواع">
+    <section class="card og-card" data-builder hidden></section>
+    ${reviewSection(store)}
+    <section class="card og-card adm-kinds"  data-sec="kinds" aria-label="الأنواع">
       <h3>الأنواع <small>(Kinds)</small></h3>
       <div class="og-grid">
         ${kindList('أنواع المجالس', 'council_kinds', store.councilKinds, store)}
@@ -68,6 +73,9 @@ export function renderOrgAdmin(host, store, { onChange = () => {} } = {}) {
   };
 
   const wire = () => {
+    bindReview(host, store);
+    host.querySelector('[data-start-builder]')?.addEventListener('click', () =>
+      openBuilder(host.querySelector('[data-builder]'), store, () => { draw(); onChange(); }));
     host.querySelector('[data-org-new]')?.addEventListener('click', () => orgForm(store, null, () => { draw(); onChange(); }));
     host.querySelectorAll('[data-org-edit]').forEach(b => b.addEventListener('click', () =>
       orgForm(store, store.orgById(b.dataset.orgEdit), () => { draw(); onChange(); })));

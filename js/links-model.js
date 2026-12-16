@@ -6,6 +6,7 @@
  */
 
 import { lifeOf } from './lifecycle-model.js';
+import { activeOn } from './governance-model.js';
 import { resolveHome } from './hierarchy-model.js';
 
 export const LINK_ROLES = {
@@ -39,7 +40,7 @@ export function targetCouncil(full, kind, id) {
   if (kind === 'portfolio') return byId(full?.portfolios, id)?.council_id ?? null;
   if (kind === 'concept') {
     const c = byId(full?.concepts, id);
-    return c?.council_id ?? byId(full?.portfolios, c?.portfolio_id)?.council_id ?? null;
+    return byId(full?.portfolios, c?.portfolio_id)?.council_id ?? c?.council_id ?? null;
   }
   if (kind === 'item') return itemCouncil(full, findWorkRow(full, id)?.row);
   return null;
@@ -73,7 +74,7 @@ export function visibleLinks(full = {}) {
       works.set(String(row.id), { table, row });
     }
     for (const link of full.item_links) {
-      if (link.deleted_at || !ROLE_KEYS.includes(link.role)) continue;
+      if (!activeOn(link) || !ROLE_KEYS.includes(link.role)) continue;
       if (itemId != null && String(link.item_id) !== String(itemId)) continue;
       const work = works.get(String(link.item_id));
       if (!work || !isLive(work.row, work.table)) continue;
@@ -185,7 +186,7 @@ export function linkProblem(full, item, kind, id, role) {
   if (kind === 'portfolio' && home?.portfolioId === String(id)) return 'هذه موطنه أصلاً';
   if (kind === 'concept' && String(item.parent_id) === String(id)) return 'هذا موطنه أصلاً';
   if (kind === 'council' && home?.councilId === String(id)) return 'هذا مجلس موطنه أصلاً';
-  if ((full?.item_links || []).some(l => !l.deleted_at && String(l.item_id) === String(item.id)
+  if ((full?.item_links || []).some(l => activeOn(l) && String(l.item_id) === String(item.id)
     && l.target_kind === kind && String(l.target_id) === String(id) && l.role === role)) return 'الرابط موجود بهذا الدور';
   return null;
 }

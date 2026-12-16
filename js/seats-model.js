@@ -12,6 +12,7 @@ export const SEAT_STATES = {
   confirmed: { ar: 'مثبت',  icon: '●', order: 3 }
 };
 export const STATE_KEYS = Object.keys(SEAT_STATES);
+import { affiliationIn } from './governance-model.js';
 import { AFFILIATION, affKey, affLabel } from './resources-model.js';
 export { AFFILIATION, affKey, affLabel };
 export const DEFAULT_SEATS = 6;
@@ -36,7 +37,7 @@ export function seatsOf(full, council) {
     const live = person && !person.deleted_at ? person : null;
     const status = live && row && STATE_KEYS.includes(row.status) && row.status !== 'vacant' ? row.status : 'vacant';
     return { no, row: row || null, status, state_ar: SEAT_STATES[status].ar, person: status === 'vacant' ? null : live,
-      title: row?.title || '', over, affiliation: status === 'vacant' ? null : (live?.affiliation || null) };
+      title: row?.title || '', over, affiliation: status === 'vacant' ? null : affiliationIn(full, live, council.org_id) };
   };
   for (let i = 1; i <= n; i++) out.push(mk(i, bySeat.get(i) || null));
   for (const s of rows) if (Number(s.seat_no) > n) { const x = mk(Number(s.seat_no), s, true); if (x.status !== 'vacant') out.push(x); }
@@ -95,4 +96,13 @@ export function completionTask(council, seats) {
 export function councilsSeatBoard(full, councils) {
   return (councils || []).map(c => { const seats = seatsOf(full, c); return { council: c, seats, sum: seatSummary(seats) }; })
     .sort((a, b) => Number(a.sum.complete) - Number(b.sum.complete) || a.sum.pct - b.sum.pct || String(a.council.name_ar || '').localeCompare(String(b.council.name_ar || ''), 'ar'));
+}
+
+/* مرآة مشغّل قاعدة البيانات بعد نجاح الحفظ، بما في ذلك الكتابة في التبويب نفسه. */
+export function reflectSeatCompletion(full, table, row) {
+  const id = table === 'councils' ? row?.id : table === 'council_seats' ? row?.council_id : null;
+  if (!id || !full.tasks?.some(t => t.seat_gap_id === id && !t.done)) return;
+  const council = full.councils?.find(c => c.id === id);
+  if (!council || !seatSummary(seatsOf(full, council)).complete) return;
+  for (const task of full.tasks) if (task.seat_gap_id === id && !task.done) Object.assign(task, { done: true, done_at: new Date().toISOString() });
 }

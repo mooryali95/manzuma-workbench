@@ -4,8 +4,12 @@
  * Used as a fallback when Supabase is unavailable or for offline mode.
  */
 
+import { resolveHome } from '../hierarchy-model.js';
+import { visibleLinks } from '../links-model.js';
+import { reflectSeatCompletion } from '../seats-model.js';
+import { startLocalTerm } from '../governance-model.js';
 import { DEFAULT_REQ_TEMPLATES } from '../reqs-model.js';   /* U4 */
-import { RESTORE_AFTER, RESTORE_HEAD, INSERT_ONLY } from './realtime-tables.js';   /* G */
+import { restorable, RESTORE_AFTER, RESTORE_HEAD, INSERT_ONLY } from './realtime-tables.js';   /* G */
 
 /* G: خطّاف محلي لمحاكاة رفض الإضافة (مثل سياسة RLS على wb_affiliation_log) — لا أثر له ما لم يُضبط المفتاح */
 function rejectIfAsked(table) {
@@ -91,8 +95,23 @@ export function applyLocalAccess(s, acc = localAccess()) {
   const ok = new Set(out.councils.map(c => String(c.id)));
   out.orgs = (s.orgs || []).filter(o => canSeeOrg(acc.role, rows, o.id, !!acc.all_councils,
     (oid) => (s.councils || []).filter(c => String(c.org_id) === String(oid)).map(c => c.id)));
-  const keep = (tb) => (r) => { const c = councilOf(s, { ...r, _tb: tb }, 'council_manzuma'); return c == null || ok.has(String(c)); };
+  const keep = (tb) => (r) => {
+    if (['products','initiatives','projects'].includes(tb)) {
+      const cid = resolveHome(r, s).councilId;
+      return cid != null && ok.has(String(cid));
+    }
+    const c = councilOf(s, { ...r, _tb: tb }, 'council_manzuma'); return c == null || ok.has(String(c)); };
   for (const tb of ['portfolios', 'concepts', 'products', 'initiatives', 'projects', 'formations']) out[tb] = (s[tb] || []).filter(keep(tb));
+  const orgs = new Set(out.orgs.map(o => String(o.id)));
+  const work = new Set(['products','initiatives','projects'].flatMap(t => out[t].map(i => String(i.id))));
+  for (const table of ['council_seats','council_reqs','council_terms','council_orgs']) {
+    out[table] = (s[table] || []).filter(r => ok.has(String(r.council_id)) && (table !== 'council_orgs' || orgs.has(String(r.org_id))));
+  }
+  out.resource_orgs = (s.resource_orgs || []).filter(r => orgs.has(String(r.org_id)));
+  out.item_links = [...visibleLinks(out).entries({ includeLocal: true })].map(({ link }) => link);
+  for (const table of ['finance','fin_snapshot','fin_links','risks','project_phases','ruya_change_orders']) {
+    out[table] = (s[table] || []).filter(r => work.has(String(r.item_id)));
+  }
   out.decisions = (s.decisions || []).filter(d => ok.has(String(d.council_id || 'council_manzuma')));
   return out;
 }
@@ -188,7 +207,8 @@ export class LocalAdapter extends DataAdapter {
       writeStore(s);
     }
     s.tasks ??= [];     /* v6.10 */
-    s.features = { owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true };
+    s.resource_orgs ??= []; s.council_terms ??= []; s.council_orgs ??= [];
+    s.features = { governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true };
     s.workshops ??= [];
     s.item_links ??= [];   /* S-2 */
     s.council_seats ??= [];   /* U3 */
@@ -219,13 +239,13 @@ export class LocalAdapter extends DataAdapter {
     s.features.ruya = true;
     /* v6.85: اللقطات لا تُحمَّل عند الإقلاع (تُقرأ عند الطلب) */
     const { snaps: _sn, snap_members: _sm, snap_blobs: _sb, baselines_v2: _bl, ...live } = s;
-    return { ...applyLocalAccess(live), risks: (s.risks || []).filter(r => !r.deleted_at),
+    return applyLocalAccess({ ...live, risks: (s.risks || []).filter(r => !r.deleted_at),
       finance: canFin ? (s.finance || []).map(r => ({ ...r })) : maskFinanceAll(s.finance || []),
       fin_links: (s.fin_links || []).map(r => ({ ...r })),
       fin_snapshot: canFin ? (s.fin_snapshot || []).map(r => ({ ...r })) : [],
       /* v6.76: المبلغ لا يُقرأ مباشرة (مرآة صلاحية الأعمدة) */
       ruya_change_orders: (s.ruya_change_orders || []).map(({ amount_impact, ...r }) => ({ ...r })),
-      ruya_decision_push: (s.ruya_decision_push || []).map(r => ({ ...r })) };
+      ruya_decision_push: (s.ruya_decision_push || []).map(r => ({ ...r })) });
   }
 
   /* v6.70: المالية — مرآة RLS: بلا صلاحية لا قراءة ولا كتابة */
@@ -784,6 +804,15 @@ export class LocalAdapter extends DataAdapter {
   /* المحلي: لا حسابات؛ قائمة الأفراد تأتي من datalist المسؤول نفسه (لا معرّفات وهمية تُحفظ) */
   async assignableUsers() { return []; }
 
+  async homeHistory() { return null; }
+  localIsOwner() { const access = localAccess(); return !access || access.role === 'owner'; }
+  async startTerm(id) {
+    if (!this.localIsOwner()) throw new Error('بدء الدورة للمالك');
+    const data = readStore();
+    startLocalTerm(data, id);
+    writeStore(data);
+  }
+
   async create(table, record) {
     /* G: محاكاة رفض سياسة الإضافة (للفحص الطرفي فقط): localStorage['mw-reject-insert'] = 'affiliation_log,…' */
     rejectIfAsked(table);
@@ -792,7 +821,10 @@ export class LocalAdapter extends DataAdapter {
     if (table === 'risks') record = riskRow(record);
     /* مرآة الخادم: الصف المنشأ يحمل updated_at (أساس فحص التعارض دون اتصال) */
     record = { ...record, updated_at: record.updated_at || new Date().toISOString() };
+    if (table === 'tasks' && record.seat_gap_id && !record.done && s.tasks.some(t => !t.done && t.seat_gap_id === record.seat_gap_id))
+      throw new Error('يوجد طلب مفتوح للمجلس');
     s[table].push(record);
+    reflectSeatCompletion(s, table, record);
     writeStore(s);
     return record;
   }
@@ -832,6 +864,7 @@ export class LocalAdapter extends DataAdapter {
     }
     rows[idx] = table === 'risks' ? { ...riskRow({ ...rows[idx], ...patch }, rows[idx]), updated_at: new Date().toISOString() }
       : { ...rows[idx], ...patch, updated_at: new Date().toISOString() };
+    reflectSeatCompletion(s, table, rows[idx]);
     writeStore(s);
     const out = rows[idx];
     if (restoring) await this._autoSnap('project', id, 'بعد الاستعادة: ' + String(out.name ?? id).slice(0, 120), { event: 'restore', item_id: String(id) });
@@ -1034,8 +1067,8 @@ export class LocalAdapter extends DataAdapter {
       if (!INSERT_ONLY.has(k)) return merge(k);
       /* السجل: إدراج بلا تحديث (مرآة on conflict do nothing) */
       const have = new Set((s[k] || []).map(r => String(r.id)));
-      s[k] = [...(s[k] || []), ...snap[k].filter(r => !have.has(String(r.id)))];
-      counts[k] = snap[k].length;
+      s[k] = [...(s[k] || []), ...restorable(k, snap[k]).filter(r => !have.has(String(r.id)))];
+      counts[k] = restorable(k, snap[k]).length;
     });
     writeStore(s);
     return counts;

@@ -1,3 +1,4 @@
+import { manageAssociated, bindAssociated } from '../components/associated-councils.js';
 /**
  * views/org.js (v6.71)
  * «بيت الكيان» #org?o=<id>: رأس الكيان (الاسم، النوع، الحالة، شارة المالية)، مجالسه بنوعها،
@@ -71,6 +72,7 @@ export function renderOrg(root, store, router, params = {}) {
       ${creatorLine(store.full, o) ? `<span class="og-creator" data-creator>${esc(creatorLine(store.full, o))}</span>` : ''}
       <span class="og-fin" data-fin-status="${attr(S.finance.status)}" title="${attr(S.finance.label)}"><b aria-hidden="true">${esc(S.finance.badge)}</b> ${esc(S.finance.label)}</span>
     </header>
+    ${params.f_b ? '' : manageAssociated(store, o)}
     <p class="bd-date">${esc(dualDate(riyadhToday()))} · ${esc(count(S.councils.length, 'council'))} · ${esc(count(S.portfolios.length, 'portfolio'))} · ${esc(count(n, 'work'))}</p>
     ${params.f_b ? '' : ruyaOrgLine(store, o)}
 
@@ -104,4 +106,5 @@ export function renderOrg(root, store, router, params = {}) {
       </section>`).join('')}</div>` : '<p class="it-muted">لا محافظ بعد.</p>'}
     </section>
   </section>`;
+  if (!params.f_b) bindAssociated(root, store, o, () => renderOrg(root, store, router, params));
 }

@@ -425,13 +425,19 @@ export function councilForm(store, router, c = null) {
         value:c?.wip_limit ?? 5, help:'تجاوزه يحمّر طرف المجلس في طوق المدار' },
       /* v6.71: الكيان ونوع المجلس (للمالك؛ القوائم من الإدارة) */
       ...(store.orgsEnabled && (!store.auth || store.auth.isOwner) ? [
+        ...(store.full.features?.councilSeats ? [{ name:'seat_count', label:'عدد المقاعد', type:'number', min:1, max:30, value:c?.seat_count ?? 6 }] : []),
+        ...(store.full.features?.brandJourney ? [{ name:'brand_id', label:'البراند المرتبط', type:'select', value:c?.brand_id || '',
+          options:[{ value:'', label:'بلا براند' }, ...(store.brands || []).map(b => ({ value:b.id, label:b.name }))] }] : []),
         { name:'org_id', label:'الكيان', type:'select', value:c?.org_id || '', options:[{ value:'', label:'— بلا كيان' }, ...store.orgs.map(o => ({ value:o.id, label:o.name_ar }))] },
         { name:'kind', label:'نوع المجلس', type:'select', value:c?.kind || '', options:[{ value:'', label:'—' }, ...store.councilKinds.map(k => ({ value:k.id, label:k.label_ar }))] }
       ] : [])
     ],
     confirm: async (d) => {
       if (!d.name_ar?.trim()) return false;
+      if ('seat_count' in d && (!Number.isInteger(+d.seat_count) || +d.seat_count < 1 || +d.seat_count > 30)) { toastError('عدد المقاعد بين ١ و٣٠'); return false; }
       const rec = {
+        ...('seat_count' in d ? { seat_count: +d.seat_count } : {}),
+        ...('brand_id' in d ? { brand_id: d.brand_id || null } : {}),
         name_ar: d.name_ar.trim(), description_ar: d.description_ar || null,
         icon: d.icon, color: d.color,
         /* v6.65: الترتيب بالسحب أو «أعلى/أسفل»؛ الجديد في الآخر */
