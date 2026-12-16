@@ -1,3 +1,4 @@
+import { personOptions } from '../governance-model.js';
 /**
  * views/reqs.js (U4 «متطلبات المجلس ومهامه»)
  *   #reqs[?ql=org|kind&qk=&qs=&qo=1]  ← مصفوفة المجالس × المتطلبات، مجمّعة بالكيان (أو بنوع المجلس)، بفلاتر في الرابط
@@ -116,9 +117,9 @@ function renderMatrix(root, store, router, params, all) {
 
 function requestForm(store, councils, after) {
   openForm({ title: 'اطلب الاستكمال', intro: `تُنشأ مهمة لكل مجلس غير مكتمل (${councils.length}) بقائمة متطلباته الناقصة.`,
-    fields: [{ name: 'assignee', label: 'المسؤول عن الاستكمال', placeholder: 'اسم أو جهة' }, { name: 'due_date', label: 'الموعد', type: 'date', value: addDays(riyadhToday(), 14) }],
+    fields: [...(store.full.features?.governance ? [{ name: 'assignee_individual_id', label: 'الفرد من الدليل', type: 'select', options: [{ value:'', label: 'بلا ربط بفرد' }, ...personOptions(store.full)] }] : []), { name: 'assignee', label: 'المسؤول عن الاستكمال', placeholder: 'اسم أو جهة' }, { name: 'due_date', label: 'الموعد', type: 'date', value: addDays(riyadhToday(), 14) }],
     confirmLabel: 'أنشئ المهام',
-    confirm: async (d) => { const r = await requestReqsCompletion(store, councils, { assignee: d.assignee, due_date: d.due_date || null }, { after }); return r.length ? undefined : false; } });
+    confirm: async (d) => { const r = await requestReqsCompletion(store, councils, { assignee: d.assignee, assignee_individual_id: d.assignee_individual_id, due_date: d.due_date || null }, { after }); return r.length ? undefined : false; } });
 }
 
 /* المرشحون للمسؤولية: أعضاء مقاعد المجلس أولاً ثم بقية الأفراد */
@@ -174,8 +175,8 @@ function renderOne(root, store, router, council) {
   root.querySelectorAll('[data-assign]').forEach(b => b.addEventListener('click', () => {
     const r = byId(b.dataset.assign);
     openForm({ title: `أسند «${r.title}»`, intro: 'تُنشأ مهمة على المجلس؛ اكتمالها يجعل المتطلب «منجزاً».',
-      fields: [{ name: 'assignee', label: 'المكلَّف', value: r.owner?.name_ar || '' }, { name: 'due_date', label: 'الموعد', type: 'date', value: r.row.due_on || addDays(today, 14) }],
-      confirmLabel: 'أسند', confirm: async (d) => (await assignReq(store, council, r, { assignee: d.assignee, due_date: d.due_date || null }, opts)) ? undefined : false });
+      fields: [...(store.full.features?.governance ? [{ name: 'assignee_individual_id', label: 'الفرد من الدليل', type: 'select', value: r.owner?.id || '', options: [{ value:'', label: 'بلا ربط بفرد' }, ...personOptions(store.full)] }] : []), { name: 'assignee', label: 'المكلَّف', value: r.owner?.name_ar || '' }, { name: 'due_date', label: 'الموعد', type: 'date', value: r.row.due_on || addDays(today, 14) }],
+      confirmLabel: 'أسند', confirm: async (d) => (await assignReq(store, council, r, { assignee: d.assignee, assignee_individual_id: d.assignee_individual_id, due_date: d.due_date || null }, opts)) ? undefined : false });
   }));
   root.querySelectorAll('[data-move]').forEach(b => b.addEventListener('click', () => moveReq(store, council, b.dataset.id, Number(b.dataset.move), opts)));
   root.querySelectorAll('[data-del]').forEach(b => b.addEventListener('click', () => {

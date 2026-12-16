@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.134.2';
+const VERSION = '6.135.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -69,6 +69,7 @@ const ASSETS = [
   '/js/caps-model.js',
   '/js/components/access-modal.js',
   '/js/components/assessment.js',
+  '/js/components/associated-councils.js',
   '/js/components/audit-panel.js',
   '/js/components/brief-mailer.js',
   '/js/components/brief.js',
@@ -91,6 +92,7 @@ const ASSETS = [
   '/js/components/gear.js',
   '/js/components/guide.js',
   '/js/components/home-line.js',
+  '/js/components/home-review.js',
   '/js/components/hub-tabs.js',
   '/js/components/impact-dialog.js',
   '/js/components/item-gear.js',
@@ -115,9 +117,12 @@ const ASSETS = [
   '/js/components/quick-create.js',
   '/js/components/reorder.js',
   '/js/components/reports.js',
+  '/js/components/resource-memberships.js',
   '/js/components/scope-switcher.js',
   '/js/components/seat-arc.js',
+  '/js/components/structure-builder.js',
   '/js/components/structure.js',
+  '/js/components/term-panel.js',
   '/js/components/timeline-drag.js',
   '/js/components/toast.js',
   '/js/components/undo.js',
@@ -149,6 +154,7 @@ const ASSETS = [
   '/js/fresh-actions.js',
   '/js/fresh-start-model.js',
   '/js/gates-model.js',
+  '/js/governance-model.js',
   '/js/guide-model.js',
   '/js/health-model.js',
   '/js/health-seal.js',
@@ -229,6 +235,7 @@ const ASSETS = [
   '/js/snap-export-model.js',
   '/js/soft-fail.js',
   '/js/store.js',
+  '/js/structure-plan.js',
   '/js/structure-wizard-model.js',
   '/js/task-timeline-model.js',
   '/js/tasks-match.js',

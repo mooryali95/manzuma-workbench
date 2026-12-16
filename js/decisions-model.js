@@ -1,3 +1,4 @@
+import { rawHomeContext, resolveHome } from './hierarchy-model.js';
 /**
  * decisions-model.js (v6.7)
  * طبقة حساب سجل القرارات والتكليفات — دوال نقية قابلة للاختبار
@@ -117,25 +118,9 @@ export function minutesText({ title, date, decisions = [], names = new Map(), fo
 /* G-07: مجلس المبادرة كما يشتقه wb_decision_council في القاعدة:
    محفظة التجاوز، ثم المفهوم (مجلسه أو مجلس محفظته)، ثم العنصر الأب.
    يعيد null إن تعذّر، ولا يرجع إلى مجلس افتراضي أبداً. */
-export function deriveCouncil(itemId, { items = [], portfolios = [], concepts = [] } = {}) {
-  const byId = (arr) => new Map(arr.map(r => [String(r.id), r]));
-  const I = byId(items), P = byId(portfolios), C = byId(concepts);
-  let cur = itemId == null ? null : String(itemId);
-  const seen = new Set();
-  while (cur && !seen.has(cur) && seen.size < 12) {
-    seen.add(cur);
-    const it = I.get(cur);
-    if (!it) return null;
-    const pf = it.portfolio_override_id != null ? P.get(String(it.portfolio_override_id)) : null;
-    if (pf?.council_id) return pf.council_id;
-    const c = it.parent_id != null ? C.get(String(it.parent_id)) : null;
-    if (c) {
-      const cc = c.council_id || (c.portfolio_id != null ? P.get(String(c.portfolio_id))?.council_id : null);
-      if (cc) return cc;
-    }
-    cur = it.parent_item_id != null ? String(it.parent_item_id) : null;
-  }
-  return null;
+export function deriveCouncil(itemId, snapshot = {}) {
+  const item = snapshot.items?.find(r => String(r.id) === String(itemId));
+  return item ? resolveHome(item, rawHomeContext(snapshot)).councilId : null;
 }
 
 /* G-02: سلسلة التصحيح. لكل قرار: ما صحّحه (supersedes) وما صحّحه لاحقاً (supersededBy) */

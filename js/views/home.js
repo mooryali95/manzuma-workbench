@@ -1,3 +1,4 @@
+import { associatedHtml } from '../components/associated-councils.js';
 /**
  * views/home.js (S5 «دمج المكرر») — #home: «نظرة» في القمة.
  *  بطاقة لكل كيان بترتيبه (المجالس واكتمال مقاعدها، المحافظ بنوعها، البراندات بعلاقتها، المشترك، «🌱 أنشأه»)،
@@ -45,6 +46,7 @@ export function renderHome(root, store, router, params = {}) {
       <h3>${c.noOrg ? esc(c.name) : `<a href="${attr(c.href)}" data-home="${attr(c.id)}">${esc(c.name)}</a>`}</h3>
       ${c.creator ? `<p class="og-creator" data-creator>${esc(c.creator)}</p>` : ''}
       <p class="ln-facts tnum">${seatsLine(c)}${c.councils.n && !c.noOrg ? ` · <a href="#seats?f_o=${attr(enc(c.id))}" data-seats-link>المقاعد</a>` : ''}</p>
+      ${associatedHtml(store.full, c.id)}
       <h4>المحافظ <small class="tnum">${c.pfs}</small></h4>
       ${c.kinds.length ? `<ul class="ln-mini" data-kinds>${c.kinds.map(k => `<li data-kind="${attr(k.id)}"><span>${esc(k.label)}</span><span class="tnum">${k.pfs} محفظة · ${k.n} عمل</span></li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}
       ${c.noOrg ? '' : `<h4>البراندات <small class="tnum">${c.brands.length}</small></h4>

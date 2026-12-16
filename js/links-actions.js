@@ -3,19 +3,25 @@
  * الكتابة لمن يكتب على العمل (canWriteItem)؛ المقترِح لا يربط (الرابط ليس محتوى يُعتمد).
  * الفكّ حذف ناعم (deleted_at) فيعيده التراجع كما كان.
  */
-import { linkProblem, linkRecord, targetName, LINK_ROLES, linksOn } from './links-model.js';
+import { riyadhToday } from './dates.js';
+import { activeOn } from './governance-model.js';
+import { findWorkRow, linkProblem, linkRecord, targetName, LINK_ROLES, linksOn } from './links-model.js';
 import { offerUndo } from './components/undo.js';
 import { toastError } from './components/toast.js';
 
 export const canLink = (store, item) => !!(linksOn(store) && item && !store.isProposer && store.canWriteItem?.(item) !== false
   && (store.auth ? store.auth.canWrite !== false : true));
 
-export async function addLink(store, item, kind, id, role, { after } = {}) {
+export async function addLink(store, item, kind, id, role, { after, valid_until = null } = {}) {
+  if (!canLink(store, item)) { toastError('لا تملك حق ربط العمل'); return null; }
+  if (valid_until && valid_until <= riyadhToday()) { toastError('اختر تاريخ انتهاء بعد اليوم'); return null; }
   const why = linkProblem(store.full, item, kind, id, role);
   if (why) { toastError(why); return null; }
   try {
     store.assertOnline?.('رابط');
-    const row = await store.actCreate('item_links', linkRecord(store.full, item, kind, id, role),
+    const record = linkRecord(store.full, item, kind, id, role);
+    if (store.full.features?.governance) Object.assign(record, { valid_from: riyadhToday(), valid_until: valid_until || null, source: 'manual' });
+    const row = await store.actCreate('item_links', record,
       `رابط: «${item.name || ''}» ${LINK_ROLES[role].ar} «${targetName(store.full, kind, id)}»`);
     if (!row) return null;
     await store.logAudit?.({ action: 'link_add', entity_type: 'item', entity_id: String(item.id),
@@ -31,6 +37,8 @@ export async function addLink(store, item, kind, id, role, { after } = {}) {
 }
 
 export async function removeLink(store, link, { after } = {}) {
+  const source = findWorkRow(store.full, link.item_id);
+  if (!canLink(store, source?.row)) { toastError('لا تملك حق فك الرابط'); return false; }
   try {
     store.assertOnline?.('فكّ رابط');
     await store.actUpdate('item_links', link.id, { deleted_at: new Date().toISOString() });
@@ -39,7 +47,7 @@ export async function removeLink(store, link, { after } = {}) {
       summary_ar: `فكّ رابط: ${LINK_ROLES[link.role]?.ar || ''} «${name}»` });
     /* التراجع لا يعيد رابطاً أُعيد إنشاؤه في الأثناء (الفهرس الفريد للحي) */
     offerUndo(`فُكّ الرابط مع «${name}»`, async () => {
-      const dup = (store.full.item_links || []).some(l => !l.deleted_at && String(l.id) !== String(link.id) && String(l.item_id) === String(link.item_id)
+      const dup = (store.full.item_links || []).some(l => activeOn(l) && String(l.id) !== String(link.id) && String(l.item_id) === String(link.item_id)
         && l.target_kind === link.target_kind && String(l.target_id) === String(link.target_id) && l.role === link.role);
       if (!dup) await store.actUpdate('item_links', link.id, { deleted_at: null });
     }, after);
@@ -55,7 +63,8 @@ export async function removeLink(store, link, { after } = {}) {
 export async function pickRoleAndLink(store, item, kind, id, { openForm, after } = {}) {
   const fields = [{ name: 'role', label: `دور الرابط مع «${targetName(store.full, kind, id)}»`, type: 'select', value: 'serves', required: true,
     options: Object.entries(LINK_ROLES).map(([k, r]) => ({ value: k, label: `${r.icon} ${r.ar}` })) }];
+  if (store.full.features?.governance) fields.push({ name: 'valid_until', type: 'date', label: 'ينتهي الارتباط مع بداية هذا اليوم (اختياري)' });
   openForm({ title: '＋ ربط', confirmLabel: 'اربط', fields,
     intro: 'الموطن لا يتغير؛ يظهر العمل في المكان المرتبط بشارة 🔗، والمالية تبقى في موطنه.',
-    confirm: async (d) => { const r = await addLink(store, item, kind, id, d.role, { after }); return r ? undefined : false; } });
+    confirm: async (d) => { const r = await addLink(store, item, kind, id, d.role, { after, valid_until: d.valid_until }); return r ? undefined : false; } });
 }

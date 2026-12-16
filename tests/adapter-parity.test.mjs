@@ -63,6 +63,7 @@ export const SUPABASE_ONLY = {
 };
 export const LOCAL_ONLY = {
   importLegacyBaselines: 'ترحيل baselines المحلية القديمة؛ wb_baselines أُزيل من الخادم في v6_91 بعد ترحيله',
+  localIsOwner: 'محاكاة دور المالك للدورات والروابط في الوضع المحلي فقط',
   localCanWriteCouncil: 'محاكاة سياسة الكتابة على المجلس (RLS) في الوضع المحلي؛ الخادم يفرضها بنفسه',
 };
 /* outbox يغلّف supabase بـ Proxy: ما لا يعرّفه يُمرَّر إلى remote؛ فكل دالة فيه إمّا تتجاوز دالة في supabase

@@ -82,7 +82,6 @@ export function lensContext(full, opts = {}) {
      فلا يُعدّ «موطنه هنا» هناك؛ لذا يُستبعد المرتبط الذي موطنه (بهذه القاعدة) في المحفظة نفسها. */
   const pfOfItem = (r, depth = 0) => {
     if (!r || depth > 6) return '';
-    if (r.portfolio_override_id) return S(r.portfolio_override_id);
     const h = resolveHome(r, full);   /* S1: يتسامح مع parent_id المشير إلى منتج */
     if (h.conceptId && allConceptIds.has(h.conceptId) && !concepts.has(h.conceptId)) return '';   /* خطه محذوف أو مؤرشف */
     return S(h.portfolioId || '');

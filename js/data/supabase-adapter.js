@@ -21,7 +21,7 @@
  *   portfolios / audit_log / baselines → wb_*
  */
 
-import { NEW_TABLES, NEW_TBL, RESTORE_AFTER, INSERT_ONLY, restorePlan, newRealtimeTables } from './realtime-tables.js';   /* G */
+import { restorable, NEW_TABLES, NEW_TBL, RESTORE_AFTER, INSERT_ONLY, restorePlan, newRealtimeTables } from './realtime-tables.js';   /* G */
 import { hexOf } from '../baseline-model.js';   /* v6.85 */
 import { DataAdapter } from './adapter.js';
 import { SUPABASE } from '../../config.js';
@@ -38,6 +38,9 @@ const SUPABASE_ESM = 'https://esm.sh/@supabase/supabase-js@2.117.2';
 const TBL = {
   workshops:          'wb_workshops',   /* W1 (v6_98) */
   item_links:         'wb_item_links',  /* S-2 (v6_99) */
+  resource_orgs: 'wb_resource_orgs',
+  council_terms: 'wb_council_terms',
+  council_orgs: 'wb_council_orgs',
   council_seats:      'wb_council_seats',  /* U3 (v6_100) */
   council_reqs:       'wb_council_reqs',   /* U4 (v6_102) */
   req_templates:      'wb_req_templates',  /* U4 (v6_102) */
@@ -164,6 +167,8 @@ export class SupabaseAdapter extends DataAdapter {
     const lifeP = c.from('wb_councils').select('status, deleted_at').limit(1);   /* v6.64: دورة الحياة */
     const libP = c.from('wb_items').select('imported_from').limit(1);   /* H0 (v6_96): أصل المستورد من الأرشيف */
     const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
+    const governanceP = Promise.all(NEW_TABLES.filter(t => t.feature === 'governance').map(async t =>
+      [t.table, await fetchAll(() => c.from(t.db).select('*').is('deleted_at', null), P(t.table))]));
     const seatsP = fetchAll(() => c.from('wb_council_seats').select('*').is('deleted_at', null), P('council_seats'));   /* U3 (v6_100) */
     const reqsP = fetchAll(() => c.from('wb_council_reqs').select('*').is('deleted_at', null), P('council_reqs'));   /* U4 (v6_102) */
     const reqTplP = fetchAll(() => c.from('wb_req_templates').select('*').is('deleted_at', null), P('req_templates'));
@@ -232,6 +237,8 @@ export class SupabaseAdapter extends DataAdapter {
       flatPortfolio: !(await flatP).error, lifecycle: !(await lifeP).error, library: !(await libP).error };
     const wsR = await wsP;
     const itemLinksR = await itemLinksP;
+    const governance = await governanceP;
+    features.governance = governance.every(([, r]) => !r.error && !r.truncated);
     const seatsR = await seatsP;
     const affLogR = await affLogP;
     features.resources = !affLogR.error;   /* U2: بلا الترحيل يظهر تنبيه التفعيل */
@@ -281,7 +288,7 @@ export class SupabaseAdapter extends DataAdapter {
     }
     const finLinks = mergeLinkStatus(linksR.data || [], statusR?.error ? [] : (statusR?.data || []));
     /* R14: جدول بلغ سقف الجلب الكلي → تحذير ظاهر (app.js) بدل مجاميع ناقصة بصمت */
-    features.truncated = Object.entries({ decisions, tasks, items, concepts, risks: risksR, finance: finR, fin_links: linksR,
+    features.truncated = Object.entries({ ...Object.fromEntries(governance), council_seats: seatsR, item_links: itemLinksR, decisions, tasks, items, concepts, risks: risksR, finance: finR, fin_links: linksR,
       individuals, entities, formation_members: formMembers, formation_entities: formEntities, project_phases: phases })
       .filter(([, r]) => r?.truncated).map(([k]) => k);
     features.loadedRows = Object.values(progress).reduce((a, b) => a + b, 0);
@@ -304,6 +311,7 @@ export class SupabaseAdapter extends DataAdapter {
       audit_log:          auditLog.data || [],
       workshops:          wsR.error ? [] : (wsR.data || []),
       item_links:         itemLinksR.error ? [] : (itemLinksR.data || []),
+      ...Object.fromEntries(governance.map(([table, r]) => [table, features.governance ? r.data || [] : []])),
       council_seats:      seatsR.error ? [] : (seatsR.data || []),
       council_reqs:       reqsR.error ? [] : (reqsR.data || []),
       req_templates:      reqTplR.error ? [] : (reqTplR.data || []),
@@ -430,6 +438,18 @@ export class SupabaseAdapter extends DataAdapter {
   }
 
   /* ─── Generic CRUD ───────────────────────────────────────────── */
+  async homeHistory() {
+    const result = await fetchAll(() => this.client.from('wb_work_homes')
+      .select('id,item_id,council_id,portfolio_id,source').is('valid_until', null));
+    if (result.error || result.truncated) throw new Error('سجل الموطن غير مكتمل');
+    return result.data;
+  }
+
+  async startTerm(id) {
+    const { error } = await this.client.rpc('wb_start_term', { p_term: id });
+    if (error) throw error;
+  }
+
   async create(table, record) {
     if (ITEM_KIND[table]) {
       record = { ...record, entity_type: ITEM_KIND[table] };
@@ -1177,7 +1197,7 @@ export class SupabaseAdapter extends DataAdapter {
     await up('wb_formation_entities', snap.formation_entities, 'formation_id,entity_id');
     await up('wb_project_phases', snap.project_phases);
     /* G: جداول v6_98..v6_103 (بعد آبائها) */
-    for (const t of RESTORE_AFTER) if (has(t)) await up(NEW_TBL[t], snap[t], 'id', INSERT_ONLY.has(t));   /* السجل: on conflict do nothing */
+    for (const t of RESTORE_AFTER) if (has(t)) await up(NEW_TBL[t], restorable(t, snap[t]), 'id', INSERT_ONLY.has(t));   /* السجل: on conflict do nothing */
     return counts;
   }
 

@@ -10,6 +10,9 @@
  *  - Track baseline + diff
  */
 
+import { resolveHome, inHomeCouncil, invalidateHome } from './hierarchy-model.js';
+import { reflectSeatCompletion } from './seats-model.js';
+import { taskIdentity } from './governance-model.js';
 import { planToPhases, todayIso } from './plan-phases.js';
 import { migrate } from './schema.js';
 import { toastSuccess, toast, toastFail } from './components/toast.js';
@@ -267,7 +270,8 @@ export class Store {
   /* الكتابة على مجلس العمل نفسه (لا المجلس المختار في المبدّل) */
   canWriteItem(item) {
     if (!item) return false;
-    const cid = councilOf(this.full || {}, { ...item, _tb: 'projects' }, null);
+    const cid = resolveHome(item, this.full).councilId;
+    if (cid == null && this.auth && !this.auth.isOwner) return false;
     if (!this.auth) return this.adapter.localCanWriteCouncil ? !!this.adapter.localCanWriteCouncil(cid) : true;
     return this.auth.canWriteIn ? this.auth.canWriteIn(cid) : !!this.auth.canWrite;
   }
@@ -289,7 +293,7 @@ export class Store {
   /* كيان العمل: العمل ← المجلس ← الكيان */
   orgOfItem(item) {
     if (!item) return null;
-    const cid = councilOf(this.full || {}, { ...item, _tb: 'projects' }, null);
+    const cid = resolveHome(item, this.full).councilId;
     return cid == null ? null : this.orgOf(cid);
   }
   /* شارة ربط العمل: 🔗 مرتبط · ⏳ اقتراح · — بلا مالية · ⚠ بلا ربط (في كيان له مالية) أو غير متاح في رؤية */
@@ -581,9 +585,8 @@ export class Store {
     out.concepts = (f.concepts || []).filter(c => L.isLive('concepts', c) &&
       (c.portfolio_id ? pfIds.has(String(c.portfolio_id)) : mine(c)));
     const cIds = new Set(out.concepts.map(c => String(c.id)));
-    const itemIn = (tb) => (i) => L.isLive(tb, i) && (cIds.has(String(i.parent_id)) ||
-      (i.portfolio_override_id && pfIds.has(String(i.portfolio_override_id))) ||
-      (!i.parent_id && mine(i)));
+    /* لا يُعد العمل مرتين إن خالفت محفظة التجاوز موطن المفهوم. */
+    const itemIn = tb => i => L.isLive(tb, i) && inHomeCouncil(i, f, councilId, pfIds, cIds, DEFAULT_COUNCIL);
     ITEM_TABLES.forEach(t => out[t] = (f[t] || []).filter(itemIn(t)));
     const iIds = new Set(ITEM_TABLES.flatMap(t => out[t].map(i => String(i.id))));
     out.project_phases = (f.project_phases || []).filter(p => iIds.has(String(p.item_id)));
@@ -810,6 +813,7 @@ export class Store {
   }
 
   async taskCreate(rec) {
+    rec = taskIdentity(this.full, rec);
     this.markLocalWrite();
     const now = new Date().toISOString();
     const row = await this.adapter.create('tasks', {
@@ -824,6 +828,7 @@ export class Store {
     const arr = this._arr('tasks');
     const i = arr.findIndex(t => String(t.id) === String(id));
     const prev = i > -1 ? { ...arr[i] } : null;
+    patch = taskIdentity(this.full, patch, prev);
     if (i > -1) { arr[i] = { ...arr[i], ...patch }; this.emit(); }   /* تفاؤلي */
     try {
       const row = await this.adapter.update('tasks', id, patch);
@@ -850,6 +855,7 @@ export class Store {
      أما إشعار المشتركين فيُجمع: عدة emit في الدورة نفسها = إشعار واحد عبر microtask.
      flushEmit() يُشعر فوراً لمن يحتاج التزامن (لا مستدعي حالياً يعتمد عليه). */
   emit() {
+    invalidateHome(this.full);
     this._project();
     this.invalidate();
     if (this._emitQueued) return;
@@ -988,9 +994,7 @@ export class Store {
   }
   /* portfolio_override_id إن وُجد، وإلا محفظة المفهوم الأم */
   effectivePortfolioId(item) {
-    if (item?.portfolio_override_id) return String(item.portfolio_override_id);
-    const concept = this.conceptById(item?.parent_id);
-    return concept?.portfolio_id ? String(concept.portfolio_id) : null;
+    return resolveHome(item, this.full || this.state).portfolioId;
   }
   /* عناصر واردة لمحفظة عبر التجاوز (مفهومها الأم في محفظة أخرى) */
   incomingItemsOfPortfolio(pfId) {
@@ -1042,6 +1046,7 @@ export class Store {
     const row = await this.adapter.create(table, record);
     if (row) {
       this._arr(table).push(row);
+      reflectSeatCompletion(this.full, table, row);
       this.emit();
     }
     return row;
@@ -1263,6 +1268,7 @@ export class Store {
       const arr = this._arr(table);
       const idx = arr.findIndex(r => String(r.id) === String(id));
       if (idx > -1) arr[idx] = { ...arr[idx], ...row };
+      reflectSeatCompletion(this.full, table, row);
       this.emit();
     }
     /* v6.12: إعادة تسمية المنتج الأصل تُعيد تسمية براندِه إن كان يحمل اسمه */

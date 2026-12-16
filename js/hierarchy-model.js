@@ -208,3 +208,21 @@ export function resolveHome(work, full, _seen = new Set()) {
   out.councilId = sid(pf?.council_id) || sid(concept?.council_id) || sid(work.council_id) || sid(product?.council_id) || inherited?.councilId || null;
   return out;
 }
+
+/* التعديل الفوري قد يبدّل صفاً من دون أن يغير طول المصفوفة. */
+export function invalidateHome(full) { if (full) homeIndex.delete(full); }
+
+/* تستخدمه لوحة المجلس والموجز من المخزن نفسه أو من صفوف الخادم. */
+export function inHomeCouncil(item, full, councilId, pfIds, cIds, legacyCouncil) {
+  const home = resolveHome(item, full);
+  if (home.councilId != null) return String(home.councilId) === String(councilId);
+  if (home.portfolioId != null) return pfIds.has(String(home.portfolioId));
+  return !full.orgs?.length && (cIds.has(String(item.parent_id)) || (!item.parent_id && legacyCouncil === councilId));
+}
+
+/* عند قراءة wb_items مجمّعة من القاعدة. */
+export function rawHomeContext({ items = [], portfolios = [], concepts = [] }) {
+  const products = [], initiatives = [], projects = [];
+  for (const i of items) (i.entity_type === 'منتج' ? products : i.entity_type === 'مبادرة' ? initiatives : projects).push(i);
+  return { products, initiatives, projects, portfolios, concepts };
+}

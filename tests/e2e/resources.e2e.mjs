@@ -178,13 +178,13 @@ async function rf(page) {
 }
 
 async function rg(page) {
-  console.log(`${TAG} (g) التثبيت في مقعد يسجّل سطر انتماء`);
+  console.log(`${TAG} (g) التثبيت لا يغيّر الانتماء`);
   await gotoHash(page, '#seats?council=council_a');
   await page.locator('.st-seat[data-seat="2"] [data-to="confirmed"]').click(); await page.waitForTimeout(700);
   const st = await LS(page);
-  check(st.affiliation_log.some(r => r.subject_id === 'ind_s2' && r.to_aff === 'internal'), 'سطر في السجل عند التثبيت');
+  check(st.council_seats.find(s => s.id === 's2').status === 'confirmed' && !st.affiliation_log.some(r => r.subject_id === 'ind_s2'), 'التثبيت مستقل عن سجل الانتماء');
   await undo(page);
-  check(!(await LS(page)).affiliation_log.some(r => r.subject_id === 'ind_s2'), 'التراجع يحذفه');
+  check(!(await LS(page)).affiliation_log.some(r => r.subject_id === 'ind_s2'), 'التراجع لا يغير الانتماء');
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
 }
 

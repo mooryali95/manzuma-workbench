@@ -119,21 +119,18 @@ test('G3: restoreAffIfUnchanged لا يكتب فوق تغيير لاحق', async
   assert.equal(full.individuals[1].affiliation, 'external', 'اليدوي باقٍ');
 });
 
-test('G3: إلغاء التثبيت/التفريغ يُرجعه خارجياً بسطر سجل عند الموافقة فقط؛ shouldOfferExternal', async () => {
+test('G3: تغييرات المقعد مستقلة عن الانتماء العام', async () => {
   const full = baseFull(); const store = fakeStore(full);
   const council = full.councils[0];
   const seat = { no: 1, row: full.council_seats[0], person: full.individuals[0], status: 'confirmed' };
-  assert.equal(sa.shouldOfferExternal(store, seat), true);
-  assert.equal(sa.shouldOfferExternal(store, { ...seat, status: 'proposed' }), false);
-  full.council_seats.push({ id: 's2', council_id: 'c9', seat_no: 1, individual_id: 'p1', status: 'confirmed' });
-  assert.equal(sa.shouldOfferExternal(store, seat), false, 'له مقعد مثبت آخر');
-  full.council_seats.pop();
-  await sa.setSeatStatus(store, council, seat, 'proposed', { toExternal: false });
-  assert.equal(full.individuals[0].affiliation, 'internal', 'بلا موافقة يبقى داخلياً');
-  full.council_seats[0].status = 'confirmed';
-  await sa.vacateSeat(store, council, { ...seat, row: full.council_seats[0] }, { toExternal: true });
-  assert.equal(full.individuals[0].affiliation, 'external');
-  assert.ok(full.affiliation_log.some(l => l.subject_id === 'p1' && l.to_aff === 'external' && /خروج/.test(l.reason)));
+  await sa.setSeatStatus(store, council, seat, 'invited');
+  assert.equal(full.council_seats[0].status, 'invited');
+  await sa.setSeatStatus(store, council, seat, 'confirmed');
+  await sa.vacateSeat(store, council, { ...seat, row: full.council_seats[0] });
+  assert.equal(full.council_seats[0].status, 'vacant');
+  assert.equal(full.individuals[0].affiliation, 'internal');
+  assert.equal(full.affiliation_log.length, 0);
+  assert.ok(store.writes.every(([,table]) => table === 'council_seats'));
 });
 
 test('G1: isBusy — نافذة aria-modal أو حقل مركّز يؤجل الرسم', () => {

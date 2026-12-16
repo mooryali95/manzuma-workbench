@@ -180,6 +180,7 @@ export function offlineError(kind = 'other') {
 }
 /* دوال المحوّل التي لا تُطابَر (تُرفض دون اتصال) ونوع سببها */
 export const SENSITIVE_METHODS = {
+  startTerm: 'other',
   purge: 'purge', mergeCouncils: 'merge', importSnapshot: 'other',
   setUserRole: 'access', setUserViews: 'access', setUserCouncilRoles: 'access', setUserCouncils: 'access',
   setItemMember: 'access',   /* v6.74: منح مدير المشروع */

@@ -16,6 +16,7 @@ import {
   spanOf, axisRange, axisTicks, applyDrag, patchFor, timelineGroups, addDays, diffDays, fmtDay, ZOOM, zoomOf,
   PERIODS, periodOf, periodRange, overlaps, fitRange, GROUP_BY, SORT_BY, groupOf, sortOf
 } from '../task-timeline-model.js';
+import { personOptions } from '../governance-model.js';
 import { LEVEL, taskKey, pathOf, nodeLabel, todayISO, PRIORITY, RECUR } from '../tasks-model.js';
 import { ensureOwnersList } from '../components/decisions-ui.js';
 import { wireTimelineDrag } from '../components/timeline-drag.js';
@@ -481,6 +482,8 @@ function openCard(store, t, anchor, { hasStart, refresh, commit, complete, relin
       ${hasStart ? `<label>البداية<input type="date" data-k="start" value="${attr(s.start)}"></label>` : ''}
       <label>الموعد<input type="date" data-k="end" value="${attr(s.end)}"></label>
     </div>
+    ${store.full?.features?.governance ? `<label class="tl-card-owner">الفرد<select data-k="person"><option value="">غير مرتبط</option>
+      ${personOptions(store.full).map(p => `<option value="${attr(p.value)}"${p.value === t.assignee_individual_id ? ' selected' : ''}>${esc(p.label)}</option>`).join('')}</select></label>` : ''}
     <label class="tl-card-owner">المسؤول<input data-k="assignee" list="dc-owners" maxlength="80" value="${attr(t.assignee || '')}" placeholder="اختر من القائمة"></label>
     <p class="tl-card-meta">${s.days > 1 ? nights(s.days) : 'يوم واحد'}${P ? ` · ${PRIORITY[Number(t.priority) || 2]}` : ''}${t.recur ? ` · ↻ ${RECUR[t.recur]}` : ''}</p>
     <footer>
@@ -511,6 +514,12 @@ function openCard(store, t, anchor, { hasStart, refresh, commit, complete, relin
   el.querySelector('[data-relink]')?.addEventListener('click', () => { close(); relink(t); });
   /* v6.74: المسؤول من قائمة المستخدمين (wb_assignable_users) والأفراد؛ النص القديم يبقى للعرض */
   ensureOwnersList(store);
+  el.querySelector('[data-k=person]')?.addEventListener('change', async e => {
+    try {
+      await store.taskUpdate(t.id, { assignee_individual_id: e.target.value || null, assignee: null });
+      close(); refresh();
+    } catch (err) { toastFail('تحديث الفرد', err); }
+  });
   el.querySelector('[data-k=assignee]')?.addEventListener('change', async (e) => {
     const v = e.target.value.trim() || null;
     if (v === (t.assignee || null)) return;

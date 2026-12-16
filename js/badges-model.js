@@ -6,6 +6,7 @@
  *   - شارة 🔗 لكل كيان آخر يرتبط به العمل (wb_item_links)، باسم الكيان والأدوار تلميحاً ← ينقل المستوى إليه.
  * المؤرشف والمحذوف (الرابط أو هدفه أو كيانه) خارج الشارات. يقرأ full وحده (مختبر في tests/badges-model.test.mjs).
  */
+import { activeOn } from './governance-model.js';
 import { itemPortfolio, itemCouncil, targetCouncil, LINK_ROLES, ROLE_KEYS } from './links-model.js';
 import { liveOrg, liveBrand, brandInOrg, brandScopeCouncilIds } from './level-model.js';
 
@@ -59,7 +60,7 @@ export function workBadges(full, item) {
   const homeOrg = c ? S(c.org_id) : '';
   const byOrg = new Map();
   for (const l of full?.item_links || []) {
-    if (l.deleted_at || S(l.item_id) !== S(item.id)) continue;
+    if (!activeOn(l) || S(l.item_id) !== S(item.id)) continue;
     if (!targetLive(full, l.target_kind, l.target_id)) continue;
     const o = targetOrg(full, l.target_kind, l.target_id);
     if (!o || S(o.id) === homeOrg) continue;

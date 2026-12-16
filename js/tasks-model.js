@@ -101,14 +101,18 @@ export function buildHierarchy(full, councils = [], opts = {}) {
     const cNode = h.conceptId ? nodes.get('concept:' + h.conceptId) : null;
     const fallback = () => pfKey(h.portfolioId) || councilKey(h.councilId && nodes.has('council:' + h.councilId) ? h.councilId : null);
     if (flat && n.kind === 'product') n.hidden = true;
+    const parentHome = pi && (pi.home || resolveHome(pi.raw, f));
+    const sameParent = parentHome && parentHome.councilId === h.councilId && parentHome.portfolioId === h.portfolioId;
+    const differentLine = cNode && pfKey(h.portfolioId) && cNode.parentKey !== pfKey(h.portfolioId);
     if (flat && n.kind !== 'product') {
       /* v6.56: عنصر أعلى غير منتج ← محفظة التجاوز ← محفظة المفهوم ← المجلس */
-      if (pi && pi.kind !== 'product' && canNest(pi.kind, n.kind)) n.parentKey = pi.key;
+      if (sameParent && pi.kind !== 'product' && canNest(pi.kind, n.kind)) n.parentKey = pi.key;
       else if (pfKey(h.portfolioId)) n.parentKey = pfKey(h.portfolioId);   /* S1: أسبقية resolveHome وحدها */
       else if (cNode) n.parentKey = cNode.parentKey;
       else n.parentKey = fallback();
     }
-    else if (pi && canNest(pi.kind, n.kind)) n.parentKey = pi.key;
+    else if (sameParent && canNest(pi.kind, n.kind)) n.parentKey = pi.key;
+    else if (differentLine) n.parentKey = fallback();
     else if (cNode) n.parentKey = cNode.key;
     else n.parentKey = fallback();
   }

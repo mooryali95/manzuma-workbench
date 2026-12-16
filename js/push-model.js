@@ -1,7 +1,8 @@
+import { rawHomeContext, resolveHome } from './hierarchy-model.js';
 /**
  * push-model.js (v6.68)
  * إشعارات الدفع (Web Push): من يُشعَر بماذا، والتجميع، وساعات الهدوء، ومفاتيح منع التكرار.
- * وحدة نقية بلا استيراد: نسختها المطابقة في supabase/functions/_shared/push-model.js
+ * وحدة نقية: نسختها المطابقة في supabase/functions/_shared/push-model.js
  * تستعملها دالة push-send، فما يُختبر هنا هو ما يُرسل (tests/push-model.test.mjs).
  * swClickTarget وpickClient منسوختان نصاً في sw.js (عامل الخدمة لا يستورد وحدات)، ويحرسهما الاختبار.
  */
@@ -125,30 +126,15 @@ export const adj = (n, [s, d, p = s, acc = s]) => {
 function indexSnap(snap) {
   if (snap._idx) return snap._idx;
   const byId = (arr) => new Map((arr || []).map(r => [String(r.id), r]));
-  const idx = { I: byId(snap.items), P: byId(snap.portfolios), C: byId(snap.concepts) };
+  const idx = { home: rawHomeContext(snap), I: byId(snap.items), P: byId(snap.portfolios), C: byId(snap.concepts) };
   Object.defineProperty(snap, '_idx', { value: idx, enumerable: false });
   return idx;
 }
 /* { councilId, portfolioId } أو nulls */
 export function placeOf(itemId, snap) {
-  const { I, P, C } = indexSnap(snap);
-  let cur = itemId == null ? null : String(itemId);
-  const seen = new Set();
-  while (cur && !seen.has(cur) && seen.size < 12) {
-    seen.add(cur);
-    const it = I.get(cur);
-    if (!it) break;
-    const pf = it.portfolio_override_id != null ? P.get(String(it.portfolio_override_id)) : null;
-    if (pf?.council_id) return { councilId: pf.council_id, portfolioId: String(pf.id) };
-    const c = it.parent_id != null ? C.get(String(it.parent_id)) : null;
-    if (c) {
-      const cpf = c.portfolio_id != null ? P.get(String(c.portfolio_id)) : null;
-      const cc = c.council_id || cpf?.council_id;
-      if (cc) return { councilId: cc, portfolioId: cpf ? String(cpf.id) : null };
-    }
-    cur = it.parent_item_id != null ? String(it.parent_item_id) : null;
-  }
-  return { councilId: null, portfolioId: null };
+  const { I, home } = indexSnap(snap);
+  const { councilId, portfolioId } = resolveHome(I.get(String(itemId)), home);
+  return { councilId, portfolioId };
 }
 
 /* ─── المهام الحرجة المتأخرة: فرع الحرجة من planTaskSignals في health-model ─── */

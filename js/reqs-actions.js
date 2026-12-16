@@ -131,13 +131,13 @@ export async function removeReq(store, council, req, { after } = {}) {
 }
 
 /* «أسند…»: مهمة على المجلس، ويحفظ المتطلب task_id ويصير «جارٍ» */
-export async function assignReq(store, council, req, { assignee = '', due_date = null } = {}, { after } = {}) {
+export async function assignReq(store, council, req, { assignee = '', assignee_individual_id = null, due_date = null } = {}, { after } = {}) {
   if (!store.tasksEnabled) { toastError('المهام غير مفعّلة'); return null; }
   let task = null;
   try {
     guard(store, council, 'إسناد المتطلب');
     const row = rowOf(store, req.id);
-    task = await store.taskCreate({ title: reqTaskTitle(council, req), link_level: 'council', link_id: String(council.id),
+    task = await store.taskCreate({ ...(store.full.features?.governance && assignee_individual_id ? { assignee_individual_id } : {}), title: reqTaskTitle(council, req), link_level: 'council', link_id: String(council.id),
       assignee: String(assignee || '').trim() || null, due_date: due_date || row?.due_on || null });
     if (!task) return null;
     const before = pick(row, ['task_id', 'status', 'due_on']);
@@ -169,7 +169,7 @@ export async function syncReqs(store, councils) {
 }
 
 /* «اطلب الاستكمال»: مهمة لكل مجلس غير مكتمل */
-export async function requestReqsCompletion(store, councils, { assignee = '', due_date = null } = {}, { after } = {}) {
+export async function requestReqsCompletion(store, councils, { assignee = '', assignee_individual_id = null, due_date = null } = {}, { after } = {}) {
   if (!store.tasksEnabled) { toastError('المهام غير مفعّلة'); return []; }
   const today = riyadhToday();
   const made = [];
@@ -179,7 +179,7 @@ export async function requestReqsCompletion(store, councils, { assignee = '', du
       if (!canEditReqs(store, c)) continue;
       const list = reqsOf(store.full, c, today);
       if (!list.some(r => r.status !== 'done' && r.status !== 'na')) continue;
-      const row = await store.taskCreate({ title: completionTitle(c, list), link_level: 'council', link_id: String(c.id),
+      const row = await store.taskCreate({ ...(store.full.features?.governance && assignee_individual_id ? { assignee_individual_id } : {}), title: completionTitle(c, list), link_level: 'council', link_id: String(c.id),
         assignee: String(assignee || '').trim() || null, due_date: due_date || null });
       if (row) { made.push(row); await audit(store, 'reqs_request', c, `طلب استكمال متطلبات «${c.name_ar}»`); }
     }
