@@ -1,3 +1,4 @@
+import { currentScope } from '../scope.js';
 /**
  * views/portfolios.js
  * Top-level kanban view: 4 columns (3 portfolios + Uncategorized).
@@ -184,10 +185,19 @@ const PF_COLORS = [
   { value: '#1F4E79', bg: '#E2EBF4', label: 'أزرق' }, { value: '#3C3489', bg: '#E9E7F5', label: 'بنفسجي' },
   { value: '#8A2C2C', bg: '#F5E3E3', label: 'عنابي' }, { value: '#5F5E5A', bg: '#ECEAE4', label: 'رمادي' }
 ];
-export function portfolioForm(store, pf, done) {
+export function portfolioForm(store, pf, done, initialCouncil) {
+  const scope = currentScope(store);
+  const councils = store.councils.filter(c => !c._virtual && (store.auth?.canWriteIn?.(c.id) ?? store.canWrite));
+  const options = councils.map(c => ({ value:c.id, label: (store.orgOf(c.id)?.name_ar || 'عام') + ' · ' + c.name_ar }));
+  const chosen = initialCouncil || scope.councilIds?.[0] || scope.councilId ||
+    (scope.orgId && councils.filter(c => c.org_id === scope.orgId).length === 1 ? councils.find(c => c.org_id === scope.orgId).id : '');
+  if (!pf && store.councilsEnabled && !options.length) return toastError('أنشئ مجلساً للكيان أو مجلساً عاماً أولاً');
   openForm({
     title: pf ? `تعديل «${pf.name_ar}»` : 'محفظة جديدة',
     fields: [
+      ...(!pf && store.councilsEnabled ? [{ name:'council_id', label:'الكيان والمجلس المالك', required:true, type:'select',
+        options:[{ value:'', label:'اختر وجهة المحفظة' }, ...options], value:chosen,
+        help:'للمحفظة العامة اختر مجلساً عاماً. يمكنك نقل المحفظة لاحقاً من شجرة النظرة.' }] : []),
       { name: 'name_ar', label: 'اسم المحفظة', required: true, value: pf?.name_ar || '', placeholder: 'مثل: محفظة الابتكار' },
       { name: 'description_ar', label: 'الوصف (اختياري)', type: 'textarea', value: pf?.description_ar || '' },
       { name: 'color', label: 'اللون', type: 'select', value: pf?.color || PF_COLORS[0].value, options: PF_COLORS },
@@ -208,8 +218,9 @@ export function portfolioForm(store, pf, done) {
           if (saved) offerUndoEdit(store, 'portfolios', pf, patch, name, done);
           await store.logAudit({ action: 'portfolio_update', entity_type: 'portfolio', entity_id: String(pf.id), summary_ar: `تعديل محفظة «${name}»` });
         } else {
-          const n = nextOrder((store.state.portfolios || []).filter(p => !p.deleted_at));   /* v6.65: في الآخر بفجوة */
-          const row = await store.actCreate('portfolios', { id: uid('pf'), name_ar: name, description_ar: d.description_ar || null,
+          if (store.councilsEnabled && !councils.some(c => c.id === d.council_id)) return false;
+          const n = nextOrder((store.full.portfolios || []).filter(p => !p.deleted_at && p.council_id === d.council_id));   /* v6.65: في الآخر بفجوة */
+          const row = await store.actCreate('portfolios', { id: uid('pf'), ...(d.council_id ? { council_id:d.council_id } : {}), name_ar: name, description_ar: d.description_ar || null,
             color: d.color, bg_color: bg, sort_order: n, ...('kind' in d && d.kind ? { kind: d.kind } : {}) }, `محفظة جديدة «${name}»`);
           if (!row) return;
           await store.logAudit({ action: 'portfolio_create', entity_type: 'portfolio', entity_id: String(row.id), summary_ar: `إنشاء محفظة «${name}»` });

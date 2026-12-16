@@ -1,3 +1,4 @@
+import { mountStudio } from '../components/overview-studio.js';
 import { manageAssociated, bindAssociated } from '../components/associated-councils.js';
 /**
  * views/org.js (v6.71)
@@ -106,5 +107,6 @@ export function renderOrg(root, store, router, params = {}) {
       </section>`).join('')}</div>` : '<p class="it-muted">لا محافظ بعد.</p>'}
     </section>
   </section>`;
+  mountStudio(root,store,router,params,o);
   if (!params.f_b) bindAssociated(root, store, o, () => renderOrg(root, store, router, params));
 }

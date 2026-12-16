@@ -412,7 +412,8 @@ function riskHtml(r, full) {
     </button>${workBadgesHtml(full, r.item)}</div>`;
 }
 
-export function councilForm(store, router, c = null) {
+export function councilForm(store, router, c = null, orgId = currentScope(store).orgId) {
+  const place = c ? c.org_id || '__general' : orgId || '';
   openForm({
     title: c ? `تعديل «${c.name_ar}»` : 'مجلس تنفيذي جديد',
     confirmLabel: c ? 'حفظ' : 'إنشاء',
@@ -428,7 +429,7 @@ export function councilForm(store, router, c = null) {
         ...(store.full.features?.councilSeats ? [{ name:'seat_count', label:'عدد المقاعد', type:'number', min:1, max:30, value:c?.seat_count ?? 6 }] : []),
         ...(store.full.features?.brandJourney ? [{ name:'brand_id', label:'البراند المرتبط', type:'select', value:c?.brand_id || '',
           options:[{ value:'', label:'بلا براند' }, ...(store.brands || []).map(b => ({ value:b.id, label:b.name }))] }] : []),
-        { name:'org_id', label:'الكيان', type:'select', value:c?.org_id || '', options:[{ value:'', label:'— بلا كيان' }, ...store.orgs.map(o => ({ value:o.id, label:o.name_ar }))] },
+        { name:'org_id', label:'الكيان المالك', type:'select', required:true, value:place, options:[{ value:'', label:'اختر الكيان أو النطاق العام' }, { value:'__general', label:'عام · منظومة قيمة' }, ...store.orgs.map(o => ({ value:o.id, label:o.name_ar }))] },
         { name:'kind', label:'نوع المجلس', type:'select', value:c?.kind || '', options:[{ value:'', label:'—' }, ...store.councilKinds.map(k => ({ value:k.id, label:k.label_ar }))] }
       ] : [])
     ],
@@ -443,7 +444,7 @@ export function councilForm(store, router, c = null) {
         /* v6.65: الترتيب بالسحب أو «أعلى/أسفل»؛ الجديد في الآخر */
         ...(c ? {} : { sort_order: nextOrder(store.allCouncils || store.councils) }),
         wip_limit: Math.min(30, Math.max(1, Number(d.wip_limit) || 5)),
-        ...('org_id' in d ? { org_id: d.org_id || null, kind: d.kind || null } : {})
+        ...('org_id' in d ? { org_id: d.org_id === '__general' ? null : d.org_id, kind: d.kind || null } : {})
       };
       try {
         if (c) {

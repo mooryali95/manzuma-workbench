@@ -64,6 +64,8 @@ jobs:
         run: node tests/e2e/network.e2e.mjs
       - name: هيكلة المجالس والدورات وتداخل الموارد
         run: node tests/e2e/governance.e2e.mjs
+      - name: مناظير النظرة وتخصيص المجالس والمحافظ ومهامها
+        run: node tests/e2e/overview-studio.e2e.mjs
       - name: فحص التبويبات الستة الثابتة (نظرة · المحافظ · المجالس · البراندات · الموارد · الخطة)
         run: node tests/e2e/tabs.e2e.mjs
       - name: فحص الشارات القابلة للضغط والإضافة بالمستوى

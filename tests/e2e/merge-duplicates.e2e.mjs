@@ -135,6 +135,7 @@ async function md(page) {
 async function me(page) {
   console.log(`${TAG} (e) روابط الإدارة العميقة`);
   await gotoHash(page, '#admin?tab=structure&at=setup');
+  await page.locator('#adm-setup').first().waitFor({state:'visible',timeout:12000});
   await page.waitForTimeout(800);
   check(await page.locator('.adm-tabs .hub-tab.on[data-tab="structure"]').count() === 1, 'تبويب الهيكل');
   check(await page.evaluate(() => document.activeElement?.id) === 'adm-setup', 'التركيز على بطاقة الإعداد', await page.evaluate(() => document.activeElement?.id || ''));

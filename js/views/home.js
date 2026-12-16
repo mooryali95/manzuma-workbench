@@ -1,3 +1,4 @@
+import { mountStudio } from '../components/overview-studio.js';
 import { associatedHtml } from '../components/associated-councils.js';
 /**
  * views/home.js (S5 «دمج المكرر») — #home: «نظرة» في القمة.
@@ -43,10 +44,11 @@ export function renderHome(root, store, router, params = {}) {
     ? `<span data-seats>المجالس <b class="tnum">${c.councils.n}</b> · مكتملة المقاعد <b class="tnum">${c.councils.complete}/${c.councils.n}</b></span>`
     : '<span class="it-muted">لا مجالس</span>';
   const card = (c) => `<article class="ln-card hm-card${c.noOrg ? ' hm-noorg' : ''}" data-org="${attr(c.id)}">
-      <h3>${c.noOrg ? esc(c.name) : `<a href="${attr(c.href)}" data-home="${attr(c.id)}">${esc(c.name)}</a>`}</h3>
+      <h3>${c.noOrg ? 'عام · '+esc(c.name) : `<a href="${attr(c.href)}" data-home="${attr(c.id)}">${esc(c.name)}</a>`}</h3>
       ${c.creator ? `<p class="og-creator" data-creator>${esc(c.creator)}</p>` : ''}
       <p class="ln-facts tnum">${seatsLine(c)}${c.councils.n && !c.noOrg ? ` · <a href="#seats?f_o=${attr(enc(c.id))}" data-seats-link>المقاعد</a>` : ''}</p>
       ${associatedHtml(store.full, c.id)}
+      <div class="vs-chips">${c.councils.list.map(x=>`<a href="#${c.noOrg?'home?f_o=':'org?o='+enc(c.id)+'&amp;f_o='+enc(c.id)}&amp;f_c=${enc(x.id)}">${esc(x.name)} ←</a>`).join('')}</div>
       <h4>المحافظ <small class="tnum">${c.pfs}</small></h4>
       ${c.kinds.length ? `<ul class="ln-mini" data-kinds>${c.kinds.map(k => `<li data-kind="${attr(k.id)}"><span>${esc(k.label)}</span><span class="tnum">${k.pfs} محفظة · ${k.n} عمل</span></li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}
       ${c.noOrg ? '' : `<h4>البراندات <small class="tnum">${c.brands.length}</small></h4>
@@ -56,16 +58,16 @@ export function renderHome(root, store, router, params = {}) {
     </article>`;
   root.innerHTML = `<section class="ln-page hm-page" data-home-page>
     <header class="ln-hero">
-      <div><h2 class="ln-h">نظرة على منظومة قيمة</h2>
-        <p class="ln-sub">${esc(dualDate(today))} · بطاقة لكل كيان. افتح الكيان لتدخل مستواه. بلا مبالغ مالية.</p></div>
+      <div><h2 class="ln-h">الكيانات</h2>
+        <p class="ln-sub">${esc(dualDate(today))}</p></div>
       <nav class="hm-links" aria-label="مقارنات">
-        <a class="btn sm primary" href="#roadmap?view=overview&amp;year=2027&amp;f_o=">نظرة 2027</a>
         <a class="btn sm ghost" href="#lenses?lv=pf&amp;f_o=">مقارنة الكيانات</a>
         <a class="btn sm ghost" href="#lenses?lv=council&amp;f_o=">المجالس بالنوع</a>
       </nav>
     </header>
     ${cards.length ? `<div class="ln-cards">${cards.map(card).join('')}</div>` : '<p class="it-muted ln-empty">لا كيانات بعد.</p>'}
   </section>`;
+  mountStudio(root,store,router,params);
   root.querySelectorAll('[data-home]').forEach(a => a.addEventListener('click', (e) => {
     e.preventDefault();
     const id = a.dataset.home;
