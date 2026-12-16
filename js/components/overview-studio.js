@@ -95,15 +95,34 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
     renderOrbit(scene.querySelector('[data-orbit-host]'),store,router,orbitScope);
   } else if(mode==='network'){
     const ids=new Set(works.map(w=>w.id));
-    const links=[...visibleLinks(store.full).entries({includeLocal:true})].map(x=>x.link).filter(l=>ids.has(l.item_id));
+    const receiving = new Set(councils.map(c=>c.id));
+    const links=[], incoming=new Map();
+    for (const {link:l,row:work,target,home} of visibleLinks(store.full).entries({includeLocal:true})) {
+      if (ids.has(work.id)) { links.push(l); continue; }
+      if (!receiving.has(target.councilId) || (pf && target.pfId!==pf.id) || (bid && work.brand_id!==bid)) continue;
+      if (pf ? home.portfolioId===pf.id : receiving.has(home.councilId)) continue;
+      if (!incoming.has(work.id)) incoming.set(work.id,{work,home,roles:new Set()});
+      incoming.get(work.id).roles.add(LINK_ROLES[l.role]?.ar || 'ارتباط');
+    }
     const related = group(links,l=>l.item_id);
-    scene.innerHTML=more('relations',{},'شبكة العلاقات')+' '+more('map',{},'الخريطة')+
-      grid(works.filter(w=>w.brand_id || related(w.id).length).map(w=>{
+    const shared = [...incoming.values()].map(({work,home,roles})=>{
+      const origin=store.orgOf(home.councilId);
+      return `<section class="vs-org" data-incoming="${attr(work.id)}">
+        <small>🔗 من ${esc(origin?.name_ar || 'النطاق العام')}</small>
+        <a class="vs-work" href="${attr(targetHref('item',work.id))}">${esc(title(work))} ←</a>
+        <p>${esc([...roles].join(' · '))}</p>
+        <a href="${attr(home.portfolioId ? targetHref('portfolio',home.portfolioId) : targetHref('council',home.councilId))}">فتح موطن العمل ←</a>
+      </section>`;
+    }).join('');
+    const local=works.filter(w=>w.brand_id || related(w.id).length).map(w=>{
         const b=store.brands.find(r=>r.id===w.brand_id);
         return `<section class="vs-org">${row(w)}${b?more('brands',{b:b.id},title(b)):''}
           <p>${esc(title(byId.get(w.home.councilId)))} · ${related(w.id).length} روابط</p>
           ${related(w.id).map(l=>`<a class="vs-work" href="${attr(targetHref(l.target_kind,l.target_id))}"><small>${esc(LINK_ROLES[l.role]?.ar || 'ارتباط')}</small> ${esc(targetName(store.full,l.target_kind,l.target_id))} ←</a>`).join('')}</section>`;
-      }).join(''));
+      }).join('');
+    scene.innerHTML=more('relations',{},'شبكة العلاقات')+' '+more('map',{},'الخريطة')+
+      (shared?`<h3>أعمال مشتركة من خارج النطاق · ${incoming.size}</h3>`+grid(shared):'')+
+      (local||!shared?(shared?'<h3>روابط أعمال النطاق</h3>':'')+grid(local):'');
   } else if(mode==='tasks'){
     scene.innerHTML=more('tasks',{},'كل مهامي')+' <button class="btn sm" data-add-step="task">＋ مهمة مرتبطة</button>'+
       (tasks.length?'<button class="btn sm" data-export-tasks>تصدير مهام النطاق · JSON</button>':'')+

@@ -47,6 +47,16 @@ try {
       await fits();
       const shot=async label=>{if(process.env.SHOTS) {await page.waitForTimeout(420);await page.screenshot({path:'/tmp/vs-'+label+width+'.png'});}};
       await shot('home');
+      await $('.hm-card[data-org=host] [data-shared]').click();
+      await $('[data-incoming=work]').waitFor();
+      assert.equal(await $('[data-incoming]').count(),1);
+      assert.match(await $('[data-incoming=work]').innerText(),/كيان المحفظة/);
+      await $('[data-focus=c]').selectOption('other');
+      await page.waitForURL(/f_c=other/);
+      await $('[data-scene] .vs-empty').waitFor();
+      assert.equal(await $('[data-incoming]').count(),0);
+      await go('home?f_o=');
+      await $('.hm-page .vs-stage').waitFor();
       await $('.vs-tools a[href*="look=tree"]').click();
       await $('[data-drop-o="origin"]').waitFor();
       await fits();
