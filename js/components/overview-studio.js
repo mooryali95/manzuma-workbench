@@ -1,8 +1,7 @@
 import { renderOrbit } from '../views/orbit.js';
 import { targetHref, targetName, LINK_ROLES, visibleLinks } from '../links-model.js';
-import { brandScopeCouncilIds } from '../level-model.js';
+import { overviewRows } from '../org-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { resolveHome } from '../hierarchy-model.js';
 import { icon } from '../icons.js';
 
 import { bindJourney } from './overview-journey.js';
@@ -12,33 +11,6 @@ const urlOf = (view, params) => '#' + view + '?' + new URLSearchParams(params);
 const link = (view, params) => attr(urlOf(view,params));
 const title = r => r.name_ar || r.name || '—';
 const option = (id,label,sel) => `<option value="${attr(id)}"${id===sel?' selected':''}>${esc(label)}</option>`;
-const active = r => !r.deleted_at && r.is_active !== false && r.status !== 'archived' && !r.archived_at;
-
-export function overviewRows(store, oid, params) {
-  const f = store.full;
-  const bid = params.f_b;
-  const orgCouncils = store.councils.filter(c => !c._virtual && (!oid || c.org_id === oid));
-  const permitted = bid ? new Set(brandScopeCouncilIds(f,bid,oid)) : null;
-  const all = orgCouncils.filter(c => !permitted || permitted.has(c.id));
-  const byId = new Map(all.map(c => [c.id,c]));
-  const pool = (f.portfolios || []).filter(p => active(p) && byId.has(p.council_id));
-  const pf = pool.find(p => p.id === params.f_pf);
-  const council = byId.get(pf?.council_id || params.f_c);
-  const councils = council ? [council] : all;
-  const portfolios = pool.filter(p => (!council || p.council_id === council.id) && (!pf || p.id === pf.id));
-  const works = ['products','initiatives','projects'].flatMap(t => (f[t] || []).filter(active)).flatMap(r => {
-    const h = resolveHome(r,f);
-    if (!byId.has(h.councilId) || (council && council.id !== h.councilId) || (pf && pf.id !== h.portfolioId) || (bid && r.brand_id !== bid)) return [];
-    return [{...r,home:h}];
-  });
-  const targets = new Set([...(pf?[]:councils).map(c=>'council:'+c.id), ...portfolios.map(p=>'portfolio:'+p.id),...works.map(w=>'item:'+w.id)]);
-  if (!council) for(const brand of store.brands || []) {
-    if(bid ? brand.id===bid : !oid || brand.org_id===oid) targets.add('brand:'+brand.id);
-  }
-  const tasks = (f.tasks || []).filter(t => !t.deleted_at && targets.has(t.link_level+':'+t.link_id));
-  return {oid,all,byId,pool,works,council,pf,councils,portfolios,tasks,bid};
-}
-
 function artwork(n) {
   return `<svg viewBox="0 0 320 210" aria-hidden="true" class="vs-art"><g transform="translate(160 105)" fill="none" stroke="currentColor">
   ${[0,60,120].map(a=>`<ellipse rx="118" ry="53" transform="rotate(${a})"/>`).join('')}
@@ -47,13 +19,13 @@ function artwork(n) {
   <path d="M0 -26L26 0 0 26 -26 0Z" fill="currentColor"/><path d="M0 -15L15 0 0 15 -15 0Z" class="vs-core"/></g></svg>`;
 }
 
-export function mountStudio(root,store,router,params,org) {
+export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
   const page = root.querySelector('.hm-page,.og-page');
   if (!page) return;
   const model = overviewRows(store,org?.id,params);
   const {all,byId,pool,works,council,pf,councils,portfolios,tasks,bid} = model;
   const owner = store.canWrite && !store.isProposer && (store.auth ? store.auth.isOwner : store.adapter?.localIsOwner?.() !== false);
-  const tabs = choices.filter(([key])=> key!=='tasks' || store.tasksEnabled);
+  const tabs = choices.filter(([key])=> (key!=='tasks' || store.tasksEnabled) && (key!=='tree' || canSeeTree));
   const mode = tabs.some(([k])=>k===params.look) ? params.look : 'cards';
   const scope = {f_o:org?.id || '',f_b:bid || '',f_c:council?.id || '',f_pf:pf?.id || ''};
   function route(look, cid=scope.f_c, pid=scope.f_pf, format=link) {
@@ -66,7 +38,7 @@ export function mountStudio(root,store,router,params,org) {
   const custom = mode!=='cards' || scoped;
   if (custom) for (const node of page.children) node.hidden=true;
   const heading = pf || council || (bid && store.brands.find(b=>b.id===bid)) || org;
-  const stat = (look,count,label) => `<a href="${route(look)}"><strong class="tnum">${count}</strong>${label}</a>`;
+  const stat = (look,count,label) => `<a href="${route(look==='tree'&&!canSeeTree?'cards':look)}"><strong class="tnum">${count}</strong>${label}</a>`;
   const buttons = [['org','كيان'],['council','مجلس'],['portfolio','محفظة'],['brand','براند'],['project','مشروع'],['task','مهمة']];
   const host = document.createElement('div');
   host.className='vs';
@@ -107,13 +79,13 @@ export function mountStudio(root,store,router,params,org) {
     ${inCouncil(c.id).map(portfolio).join('') || '<p>لا محافظ بعد</p>'}
     ${works.filter(w=>!w.home.portfolioId && w.home.councilId===c.id).map(row).join('')}</div>`;
   const grid = content=>`<div class="vs-grid">${content || empty}</div>`;
-  const more = (v,p,text)=>`<a class="btn sm" href="${link(v,{...scope,...p})}">${text} ←</a>`;
+  const more = (v,p,text)=>`<a class="btn sm" href="${link(v,{...scope,...p})}">${esc(text)} ←</a>`;
   if(mode==='tree'){
     const groups=[...store.orgs,{id:'',name_ar:'عام'}].filter(o=>!org || o.id===org.id);
     scene.innerHTML=more('map',{mt:'tree'},'الشجرة الكبرى')+' '+more('map',{key:pf?'portfolio:'+pf.id:council?'council:'+council.id:'cmo'},'الخريطة')+
       (owner?'<p>اسحب المجلس إلى الكيان أو المحفظة إلى المجلس، أو استخدم «نقل» لمراجعة الوجهة.</p>':'')+
       grid(groups.map(o=>({o,list:councils.filter(c=>(c.org_id||'')===o.id)})).filter(g=>!scoped||g.list.length)
-      .map(({o,list})=>`<section class="vs-org" data-drop-o="${attr(o.id)}"><h3>${o.id?`<a href="${link('org',{o:o.id,f_o:o.id})}">${esc(title(o))} ←</a>`:'عام'}</h3>${list.map(branch).join('') || '<p>لا مجالس بعد</p>'}</section>`).join(''));
+      .map(({o,list})=>`<section class="vs-org" data-drop-o="${attr(o.id)}"><h3>${o.id?`<a href="${link('org',{o:o.id,f_o:o.id,look:'tree'})}">${esc(title(o))} ←</a>`:'عام'}</h3>${list.map(branch).join('') || '<p>لا مجالس بعد</p>'}</section>`).join(''));
   } else if(mode==='grid'){
     scene.innerHTML=more('board',{},'لوحة المحافظ')+' '+more('lenses',{lv:'pf'},'مصفوفة الكيانات')+
       grid(portfolios.map(p=>`<section class="vs-org"><small>${esc(orgName(byId.get(p.council_id)))} · ${esc(title(byId.get(p.council_id)))}</small>${portfolio(p)}</section>`).join(''));

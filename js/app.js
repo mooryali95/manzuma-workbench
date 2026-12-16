@@ -344,10 +344,10 @@ class Router {
         lazy('compare', () => import('./views/compare.js'), 'renderCompare');
         break;
       case 'home':                                    /* S5: «نظرة» في القمة */
-        lazy('home', () => import('./views/home.js'), 'renderHome');
+        lazy('home', () => import('./views/home.js'), 'renderHome', [root, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }]);
         break;
       case 'org':                                     /* v6.71: بيت الكيان */
-        renderOrg(this.appRoot, store, this, params);
+        renderOrg(this.appRoot, store, this, params, { canSeeTree: !ga || ga.canSee('tree') });
         break;
       case 'matrix':                                  /* v6.11 */
         renderMatrix(this.appRoot, store, this, params);
@@ -879,15 +879,17 @@ const DS_OFF = 'wb_setup_banner_off';
 function syncSetupBanner(view, full, skip) {
   const el = document.getElementById('setup-banner');
   if (!el) return;
-  const k = !skip && view !== 'admin' && full && store?.orgsEnabled && canSetupOrgs() ? councilsWithoutOrg(full).length : 0;
+  const unplaced = !skip && view !== 'admin' && full && store?.orgsEnabled && canSetupOrgs() ? councilsWithoutOrg(full) : [];
+  const k = unplaced.length;
+  const general = !!k && store.orgs.length && unplaced.every(c=>!c.org_id);
   let off = '';
   try { off = localStorage.getItem(DS_OFF) || ''; } catch {}
   const show = k > 0 && off !== String(k);
-  const key = show ? String(k) : '';
+  const key = show ? (general ? 'general-' : '') + k : '';
   if (el.dataset.key === key) return;
   el.dataset.key = key;
   el.hidden = !show;
-  el.innerHTML = show ? `<a href="#admin?tab=structure&at=setup" data-ds-banner>${escape(bannerText(k))}</a><button type="button" class="ds-x" data-ds-x aria-label="إخفاء اللافتة">✕</button>` : '';
+  el.innerHTML = show ? `<a href="#admin?tab=structure&at=setup" data-ds-banner>${general ? 'المجالس العامة ('+k+') · تخصيصها لكيان' : escape(bannerText(k))}</a><button type="button" class="ds-x" data-ds-x aria-label="إخفاء اللافتة">✕</button>` : '';
   el.querySelector('[data-ds-x]')?.addEventListener('click', () => {
     try { localStorage.setItem(DS_OFF, String(k)); } catch {}
     el.hidden = true; el.dataset.key = '';
@@ -910,6 +912,10 @@ function pickLevel(lv, { byBar = true } = {}) {
   /* V2: على وجهة التبويب (مثل «نظرة» أفقياً ← بيت الكيان) ينتقل المحتوى إلى وجهة المستوى الجديد ويبقى التبويب */
   const route = location.hash.slice(1);
   const was = lastLevel || currentLevel();
+  if ((view === 'home' || view === 'org') && params.look) {
+    navLevel(lv.orgId ? 'org' : 'home', { ...sc, ...(lv.orgId ? {o: lv.orgId} : {}), look: params.look });
+    return;
+  }
   if (view === 'lenses' || (!OUTSIDE_VIEWS.has(view) && isTabLanding(route, was, navAccess()))) {
     const [tv, tq = ''] = tabHref(navKeyOf(route), lv.orgId ? lv : null, navAccess()).slice(1).split('?');
     const tp = Object.fromEntries([...new URLSearchParams(tq)].filter(([k]) => !/^f_/.test(k)));
@@ -937,7 +943,7 @@ function clearPageFilter(sc) {
   levelByBar = true;
   const up = params.f_pf && sc.councilId ? setScope(store, { c: [String(sc.councilId)] })
     : setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
-  if (params.f_pf && sc.councilId && lv.orgId) { up.f_o = lv.orgId; }
+  if (params.f_pf && sc.councilId && lv.orgId) { up.f_o = lv.orgId; if (lv.brandId) up.f_b = lv.brandId; }
   const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
   navLevel(view || 'board', { ...keep, ...up });

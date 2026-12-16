@@ -185,11 +185,11 @@ const PF_COLORS = [
   { value: '#1F4E79', bg: '#E2EBF4', label: 'أزرق' }, { value: '#3C3489', bg: '#E9E7F5', label: 'بنفسجي' },
   { value: '#8A2C2C', bg: '#F5E3E3', label: 'عنابي' }, { value: '#5F5E5A', bg: '#ECEAE4', label: 'رمادي' }
 ];
-export function portfolioForm(store, pf, done, initialCouncil) {
+export function portfolioForm(store, pf, done, initialCouncil, onCreated) {
   const scope = currentScope(store);
   const councils = store.councils.filter(c => !c._virtual && (store.auth?.canWriteIn?.(c.id) ?? store.canWrite));
   const options = councils.map(c => ({ value:c.id, label: (store.orgOf(c.id)?.name_ar || 'عام') + ' · ' + c.name_ar }));
-  const chosen = initialCouncil || scope.councilIds?.[0] || scope.councilId ||
+  const chosen = initialCouncil || scope.councilId || (scope.councilIds?.length === 1 && scope.councilIds[0]) ||
     (scope.orgId && councils.filter(c => c.org_id === scope.orgId).length === 1 ? councils.find(c => c.org_id === scope.orgId).id : '');
   if (!pf && store.councilsEnabled && !options.length) return toastError('أنشئ مجلساً للكيان أو مجلساً عاماً أولاً');
   openForm({
@@ -210,6 +210,7 @@ export function portfolioForm(store, pf, done, initialCouncil) {
     confirm: async (d) => {
       const name = d.name_ar?.trim();
       if (!name) return false;
+      let created;
       const bg = PF_COLORS.find(c => c.value === d.color)?.bg || null;
       try {
         if (pf) {
@@ -223,10 +224,11 @@ export function portfolioForm(store, pf, done, initialCouncil) {
           const row = await store.actCreate('portfolios', { id: uid('pf'), ...(d.council_id ? { council_id:d.council_id } : {}), name_ar: name, description_ar: d.description_ar || null,
             color: d.color, bg_color: bg, sort_order: n, ...('kind' in d && d.kind ? { kind: d.kind } : {}) }, `محفظة جديدة «${name}»`);
           if (!row) return;
+          created = row;
           await store.logAudit({ action: 'portfolio_create', entity_type: 'portfolio', entity_id: String(row.id), summary_ar: `إنشاء محفظة «${name}»` });
         }
         if (!pf) toastSuccess(`أُنشئت «${name}»`);
-        done();
+        if (created && onCreated) onCreated(created); else done();
       } catch (e) { if (e.code !== 'PROPOSAL_SUBMITTED') toastError('فشل الحفظ: ' + e.message); }
     }
   });

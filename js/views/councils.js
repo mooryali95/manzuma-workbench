@@ -412,7 +412,7 @@ function riskHtml(r, full) {
     </button>${workBadgesHtml(full, r.item)}</div>`;
 }
 
-export function councilForm(store, router, c = null, orgId = currentScope(store).orgId) {
+export function councilForm(store, router, c = null, orgId = currentScope(store).orgId, onCreated) {
   const place = c ? c.org_id || '__general' : orgId || '';
   openForm({
     title: c ? `تعديل «${c.name_ar}»` : 'مجلس تنفيذي جديد',
@@ -446,16 +446,18 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
         wip_limit: Math.min(30, Math.max(1, Number(d.wip_limit) || 5)),
         ...('org_id' in d ? { org_id: d.org_id === '__general' ? null : d.org_id, kind: d.kind || null } : {})
       };
+      if ('org_id' in d && d.org_id !== '__general' && !store.orgs.some(o=>o.id===d.org_id)) return false;
+      let created;
       try {
         if (c) {
           await store.actUpdate('councils', c.id, rec, `تعديل المجلس «${rec.name_ar}»`);
         } else {
-          await store.actCreate('councils', { id: uid('council'), ...rec }, `إنشاء المجلس «${rec.name_ar}»`);
+          created = await store.actCreate('councils', { id: uid('council'), ...rec }, `إنشاء المجلس «${rec.name_ar}»`);
         }
         await store.logAudit({ action: c ? 'council_update' : 'council_create', entity_type:'council',
           summary_ar: `${c ? 'تعديل' : 'إنشاء'} المجلس «${rec.name_ar}»` });
         toastSuccess(c ? 'تم الحفظ' : 'أُنشئ المجلس');
-        router.refresh();
+        if (created && onCreated) onCreated(created); else router.refresh();
       } catch (e) {
         if (e.code === 'PROPOSAL_SUBMITTED') return;
         toastError('فشل: ' + e.message);

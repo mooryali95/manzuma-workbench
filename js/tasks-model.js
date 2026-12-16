@@ -167,6 +167,8 @@ export function pathOf(nodes, key) {
 
 /* v6.56: البراند الفعلي للعقدة (المباشر ثم الموروث من المنتج الأب) */
 export const brandOf = (n) => n?.brandId ?? n?.inheritedBrandId ?? null;
+/* الوسم الصريح أو الموروث من المنتج أخصّ من مجلس مخصّص بالكامل لبراند. */
+export const workBrand = (node, council) => brandOf(node) ?? node?.raw?.brand_id ?? council?.brand_id ?? null;
 
 /* هل العقدة key داخل نطاق العقدة scopeKey؟ (البراند: كل ما يحمله وما تحته) */
 export function isUnder(nodes, key, scopeKey) {
