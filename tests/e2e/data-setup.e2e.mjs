@@ -213,8 +213,14 @@ async function sf(page) {
   check(li.includes('🌱 أنشأه: منظومة'), 'في قائمة الكيانات', li);
   await gotoHash(page, `#org?o=${ids.a}`);
   check((await page.locator('.og-head [data-creator]').innerText().catch(() => '')).includes('🌱 أنشأه: منظومة'), 'في بيت الكيان');
+  /* رابط النظرة القديم يراعي المستوى المحفوظ؛ العودة للقمة تذكر f_o= صراحة. */
   await gotoHash(page, '#lenses?lv=org');
-  check((await page.locator(`.ln-card[data-org="${ids.a}"] [data-creator]`).innerText().catch(() => '')).includes('🌱 أنشأه: منظومة'), 'على بطاقة العدسة');
+  await page.waitForURL(url => url.hash.startsWith('#org?') && new URLSearchParams(url.hash.split('?')[1]).get('o') === ids.a, { timeout: 5000 });
+  check((await page.locator('.og-head [data-creator]').innerText()).includes('🌱 أنشأه: منظومة'), 'رابط النظرة يحفظ مستوى الكيان ومنشئه');
+  await gotoHash(page, '#lenses?lv=org&f_o=');
+  await page.locator('[data-home-page]').waitFor({ state: 'visible', timeout: 5000 });
+  const creator = page.locator(`[data-home-page] .ln-card[data-org="${ids.a}"] [data-creator]`);
+  check(await creator.isVisible() && (await creator.innerText()).includes('🌱 أنشأه: منظومة'), 'على بطاقة الكيان في نظرة المنظومة');
   /* كيان معطّل: مجلسه يُعرض «بلا كيان» ويُعدّ في اللافتة؛ وقائمة الكيان تحفظ التركيز */
   await page.evaluate(async ({ m }) => { await window.__manzuma.store.actUpdate('orgs', m, { is_active: false }); }, ids);
   await gotoHash(page, '#board');
