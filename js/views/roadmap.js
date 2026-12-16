@@ -4,12 +4,12 @@
  *   محفظة (شريط بلونها) ← مفهوم (قوس ذهبي) ← منتج (شريط مجمّع) ← مبادرة أو مشروع (شريط بصحته وإنجازه ومعالمه).
  *   التأخير والصحة للأعمال المربوطة بخطة فقط. العمل بجدول يدوي شريط محايد بلا حكم، وبلا جدول صف بلا شريط.
  *
- * #roadmap?pf=…&zoom=month|quarter&h=late|at_risk|on_track|done|noplan&br=1
+ * #roadmap?f_pf=…&zoom=month|quarter&h=late|at_risk|on_track|done|noplan&br=1
  * v6.41: المنتج البراند بشارة ◆، وخطة البراند المستقلة صف تحته، وزر «◆ البراندات فقط».
  */
 
-import { parseScoped } from '../filters.js';
-import { scopedState } from '../scope-sync.js';
+import { bindFilterBar, filterBarHtml } from '../filters.js';
+import { planningScope, planParams } from '../council-data.js';
 import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly } from '../roadmap-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday, MONTHS } from '../dates.js';
@@ -17,7 +17,6 @@ import { hubTabsHtml } from '../components/hub-tabs.js';
 import { modeSwitch } from './council-board.js';
 
 const collapsed = new Set();
-let query = '';
 const ICON = { portfolio: '🗂', concept: '💡', product: '📦', initiative: '🚀', project: '🏗', loose: '▫️', brand: '◆', readiness: '🎯' };
 const LEVEL = { portfolio: 'محفظة', concept: 'مفهوم', product: 'منتج', initiative: 'مبادرة', project: 'مشروع', loose: '', brand: 'خطة البراند', readiness: 'جاهزية المنتج' };
 const HEALTH = { late: 'متأخرة عن خطتها', at_risk: 'معرّضة للخطر', on_track: 'في المسار', done: 'مكتملة' };
@@ -37,22 +36,34 @@ const FILTERS = [
 
 export function renderRoadmap(root, store, router, params = {}) {
   const today = riyadhToday();   /* v6.58 (D-03): يوم الرياض من dates.js */
-  const pf = params.pf || '';
+  const { f, state, breakdown } = planningScope(store, params);
+  const year = /^\d{4}$/.test(String(params.year)) ? Number(params.year) : 2027;
+  let query = params.rq || '';
   const zoom = params.zoom === 'quarter' ? 'quarter' : 'month';
   const health = FILTERS.some(f => f.key && f.key === params.h) ? params.h : '';
   const onlyBrands = !!params.br;
-  const st = scopedState(store, parseScoped(params).c);   /* v6.61: «الكل» = كل المجالس؛ f_c يضيّق */
-  const r = buildRoadmap(st, { planOf: (i) => store.planOf(i), planDataOf: (i) => store.planDataOf(i),
-    brandOf: (p) => store.productBrand(p), portfolioId: pf, today, groupByPortfolio: true });
+  const r = buildRoadmap(state, { planOf: (i) => store.planOf(i), planDataOf: (i) => store.planDataOf(i),
+    brandOf: (p) => store.productBrand(p), homeData: store.full, portfolioIds: f.pf, today, groupByPortfolio: true,
+    hideEmpty: !!(f.b.length || f.e.length || f.k.length || f.s.length || f.q) });
   const tree = filterTree(onlyBrands ? brandsOnly(r.tree) : r.tree, { health, q: query });
   const filtering = !!(health || query.trim() || onlyBrands);
   const tl = timeline(r.start, r.finish, today, zoom);
   const rows = visibleRows(tree, filtering ? new Set() : collapsed);
-  const pfs = (st.portfolios || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-  const go = (patch) => router.navigate('roadmap', { ...(pf ? { pf } : {}), ...(zoom !== 'month' ? { zoom } : {}), ...(health ? { h: health } : {}), ...(onlyBrands ? { br: 1 } : {}), ...patch });
+  const go = (patch, scope = f) => router.navigate('roadmap', { ...planParams(scope), year, rq: query,
+    ...(zoom !== 'month' ? { zoom } : {}), ...(health ? { h: health } : {}), ...(onlyBrands ? { br: 1 } : {}), ...patch });
   const unit = zoom === 'quarter' ? 156 : 104;   /* عرض الشهر أو الربع بالبكسل */
   let width = tl ? Math.max(760, tl.ticks.length * unit) : 760;
-  const rerender = () => renderRoadmap(root, store, router, params);
+  const rerender = () => {
+    const next = { ...params };
+    if (query) next.rq = query;
+    else delete next.rq;
+    if (query !== (params.rq || '')) {
+      const qs = new URLSearchParams(next).toString();
+      history.replaceState(history.state, '', '#roadmap' + (qs ? '?' + qs : ''));
+      router.currentRoute = { view: 'roadmap', params: next };
+    }
+    renderRoadmap(root, store, router, next);
+  };
 
   const pos = (d) => (tl.pos(d) * 100).toFixed(3) + '%';
   const wid = (a, b) => (Math.max(0.004, tl.pos(b) - tl.pos(a) + 1 / tl.span) * 100).toFixed(3) + '%';
@@ -74,7 +85,7 @@ export function renderRoadmap(root, store, router, params = {}) {
     if (isWork(n) || isSide(n)) return '';
     const works = (function count(x) { return isWork(x) ? 1 : x.children.reduce((s, c) => s + count(c), 0); })(n);
     const parts = [];
-    if (n.level === 'portfolio') parts.push(`${n.children.length} مفهوم`);
+    if (n.level === 'portfolio') parts.push(`${n.children.filter(x => x.level === 'concept').length} مفهوم`);
     if (n.level === 'concept') parts.push(`${n.children.filter(c => c.level === 'product').length} منتج`);
     if (n.level === 'product' && !n.hasReadiness) parts.push('بلا خطة جاهزية');
     parts.push(works ? `${works} ${works === 1 ? 'عمل' : 'أعمال'}` : 'لا أعمال بعد');
@@ -118,7 +129,7 @@ export function renderRoadmap(root, store, router, params = {}) {
   const grid = tl ? tl.ticks.map(k => `<i class="rm-gl${k.month === 0 ? ' y0' : ''}" style="inset-inline-start:${(k.pos * 100).toFixed(3)}%"></i>`).join('') : '';
 
   const row = ({ node: n, depth }) => `
-        <div class="rm-row lv-${n.level}${isWork(n) && !n.start ? ' is-empty' : ''}" style="${n.level === 'portfolio' ? `--pc:${attr(n.color || 'var(--rm-pf)')}` : ''}">
+        <div data-rm-key="${attr(n.key)}" class="rm-row lv-${n.level}${isWork(n) && !n.start ? ' is-empty' : ''}" style="${n.level === 'portfolio' ? `--pc:${attr(n.color || 'var(--rm-pf)')}` : ''}">
           <div class="rm-name" style="--d:${depth}">
             ${n.children.length ? `<button type="button" class="rm-tog" data-tog="${attr(n.key)}" aria-expanded="${filtering || !collapsed.has(n.key)}" aria-label="${!filtering && collapsed.has(n.key) ? 'فتح' : 'طيّ'} ${attr(n.name)}"${filtering ? ' disabled' : ''}><span class="rm-chev" aria-hidden="true"></span></button>` : '<span class="rm-tog" aria-hidden="true"></span>'}
             <span class="rm-ic" aria-hidden="true">${ICON[n.level]}</span>
@@ -140,7 +151,7 @@ export function renderRoadmap(root, store, router, params = {}) {
       <div><h2 class="sx-h">🗓 الخطة الشاملة</h2>
         <p class="sx-sub">كل محفظة ومفهوم ومنتج وعمل على خط زمني واحد. المدد والإنجاز من خطط المخطِّط، والحكم بالتأخير للمبادرات والمشاريع المربوطة بخطة فقط.</p></div>
       <div class="sx-actions">
-        ${modeSwitch('gantt')}
+        ${modeSwitch('gantt', year, f)}
         <button class="btn ghost" type="button" data-a="print">🖨 طباعة</button>
       </div>
     </section>
@@ -150,13 +161,10 @@ export function renderRoadmap(root, store, router, params = {}) {
       ${c.brands ? `<button type="button" class="rm-chip f-brand${onlyBrands ? ' on' : ''}" data-br="1" aria-pressed="${onlyBrands}">
         <b class="tnum">${c.brands}</b><span>◆ البراندات فقط</span></button>` : ''}
     </div>
-    <p class="rm-scope">${c.concepts} مفهوم · ${c.products} منتج${c.readiness ? ` (${c.readiness} بخطة جاهزية)` : ''}${c.brands ? ` (${c.brands} براند${c.brandPlans ? `، ${c.brandPlans} بخطة مستقلة` : ''})` : ''} · ${c.works} مبادرة ومشروع · ${c.planned} بخطة${c.manual ? ` · ${c.manual} بجدول يدوي` : ''}</p>
+    <p class="rm-scope">في النطاق · <span data-plan-counts>${breakdown}</span> · ${c.concepts} مفهوم${c.readiness ? ` (${c.readiness} بخطة جاهزية)` : ''}${c.brands ? ` (${c.brands} براند${c.brandPlans ? `، ${c.brandPlans} بخطة مستقلة` : ''})` : ''} · ${c.planned} بخطة${c.manual ? ` · ${c.manual} بجدول يدوي` : ''}</p>
+    ${filterBarHtml(store, f, { fields: ['c', 'pf', 'e'], search: false, count: c.products + c.works })}
     <div class="sx-bar rm-bar-ctl">
       <label class="sx-search rm-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث باسم مفهوم أو منتج أو عمل" value="${attr(query)}" aria-label="بحث في الخطة الشاملة"></label>
-      <select class="sx-concept" data-c="pf" aria-label="المحفظة">
-        <option value="">كل المحافظ</option>
-        ${pfs.map(p => `<option value="${attr(p.id)}"${String(p.id) === String(pf) ? ' selected' : ''}>${esc(p.name_ar)}</option>`).join('')}
-      </select>
       <div class="sx-tabs rm-zoom" role="group" aria-label="المقياس">
         <button type="button" class="sx-tab${zoom === 'month' ? ' on' : ''}" data-zoom="month" aria-pressed="${zoom === 'month'}">شهري</button>
         <button type="button" class="sx-tab${zoom === 'quarter' ? ' on' : ''}" data-zoom="quarter" aria-pressed="${zoom === 'quarter'}">ربع سنوي</button>
@@ -167,7 +175,7 @@ export function renderRoadmap(root, store, router, params = {}) {
         <button class="btn ghost sm" type="button" data-a="collapse"${filtering ? ' disabled' : ''}>⊟ المفاهيم فقط</button>
       </span>
     </div>
-    ${!r.tree.length ? '<div class="it-empty">لا مفاهيم في هذا النطاق بعد.</div>'
+    ${!r.tree.length ? '<div class="it-empty">لا توجد أعمال أو مفاهيم في هذا النطاق.</div>'
     : !tl ? '<div class="it-empty">لا خطط زمنية مربوطة بعد. اربط خطط المبادرات والمشاريع من صفحاتها لتظهر هنا.</div>'
     : !tree.length ? `<div class="it-empty">لا شيء يطابق ${health ? `«${esc(FILTERS.find(f => f.key === health).label)}»` : ''}${health && query.trim() ? ' و' : ''}${query.trim() ? `«${esc(query.trim())}»` : ''}. <button class="btn ghost sm" type="button" data-a="reset">إظهار الكل</button></div>`
     : `<div class="rm-wrap" role="region" aria-label="الخطة الشاملة" tabindex="0">
@@ -204,7 +212,7 @@ export function renderRoadmap(root, store, router, params = {}) {
     if (e.target.closest('[data-br]')) return go({ br: onlyBrands ? undefined : 1 });
     const b = e.target.closest('[data-h]'); if (b) go({ h: b.dataset.h || undefined });
   });
-  root.querySelector('[data-c="pf"]').addEventListener('change', (e) => go({ pf: e.target.value || undefined }));
+  bindFilterBar(root, f, nf => go({}, nf));
   root.querySelectorAll('[data-zoom]').forEach(b => b.addEventListener('click', () => go({ zoom: b.dataset.zoom === 'month' ? undefined : b.dataset.zoom })));
   root.querySelector('.rm-hero').addEventListener('click', (e) => { if (e.target.closest('[data-a="print"]')) window.print(); });
   const inp = root.querySelector('.rm-search input');

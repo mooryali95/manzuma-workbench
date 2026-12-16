@@ -21,6 +21,13 @@ const without = (p, ...keys) => { const o = { ...p }; for (const k of keys) dele
  */
 export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true } = {}) {
   const p = params || {};
+  /* وحّد رابط الجانت قبل اشتقاق المستوى. f_pf الصريح يسبق pf القديم حتى عند المسح. */
+  if ((view === 'roadmap' || view === 'structure') && ('pf' in p || 'council' in p)) {
+    const next = without(p, 'pf', 'council');
+    if ('pf' in p) next.f_pf ??= p.pf;
+    if ('council' in p) next.f_c ??= p.council;
+    return { view, params: next };
+  }
   /* بلا كيانات: «نظرة» تعود إلى وجهتها السابقة (#lenses?lv=org) */
   if (view === 'home' && !orgsEnabled) return { view: 'lenses', params: { lv: 'org', ...p } };
   if (view === 'tree') {

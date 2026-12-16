@@ -161,7 +161,7 @@ export function withLevel(href = '', level = null) {
   return path + (s ? '?' + s : '');
 }
 /* وجهة التبويب بالمستوى: الصفحة المناسبة إن سُمحت، وإلا أول صفحة مسموحة فيه. الأيقونات خارج المستوى */
-export function tabHref(key, level = null, access = null) {
+export function tabHref(key, level = null, access = null, route = '') {
   const u = UTIL.find(i => i.key === key);
   if (u) return u.href;
   const V = VARIANT[key];
@@ -169,7 +169,26 @@ export function tabHref(key, level = null, access = null) {
   const list = SECTION_TABS[key] || [];
   const first = list.find(i => allowed(i, access) && !i.advanced) || list.find(i => allowed(i, access));
   const href = v && allowed(v, access) ? v.href : first?.href || '#' + key;
-  return withLevel(href, level);
+  return withWorkScope(withLevel(href, level), route);
+}
+/* النطاق يرافق طرق عرض العمل فقط. اختيار مالك أو مستوى جديد يبدأ بنطاقه الصريح. */
+function withWorkScope(href, route) {
+  if (!route) return href;
+  const [path, search] = href.split('?');
+  if (!['#board', '#roadmap', '#map', '#structure', '#org', '#home'].includes(path)) return href;
+  const [view, qs] = route.split('?');
+  const from = new URLSearchParams(qs);
+  const to = new URLSearchParams(search);
+  if (view === 'portfolio' && from.get('pf')) {
+    from.set('f_pf', from.get('pf'));
+    from.delete('f_c');
+  }
+  for (const k of ['f_c', 'f_pf', 'f_e']) {
+    const value = from.get(k);
+    if (value && !to.has(k)) to.set(k, value);
+  }
+  if (view === 'roadmap' && path === '#roadmap' && /^\d{4}$/.test(from.get('year'))) to.set('year', from.get('year'));
+  return to.size ? path + '?' + to : path;
 }
 /* هل المسار هو وجهة تبويبه بهذا المستوى؟ (تبديل المستوى عندها ينقل إلى وجهة المستوى الجديد) */
 export function isTabLanding(route = '', level = null, access = null) {
@@ -217,7 +236,7 @@ export function sectionTabs(route = '', { access = null, flat = false, pf = '', 
   const total = tabs.length;
   tabs = tabs.filter(t => advanced || !t.advanced || t.active);
   if (level && tab !== 'today' && tab !== 'workbench') tabs = tabs.map(t => ({ ...t, href: withLevel(t.href, level) }));
-  return total < 2 ? [] : tabs;
+  return total < 2 ? [] : tabs.map(t => ({ ...t, href: withWorkScope(t.href, route) }));
 }
 /* هل في القسم الحالي تبويبات متقدمة مخفية؟ (لزر «إظهار المتقدم») */
 export function hiddenAdvanced(route = '', opts = {}) {
@@ -288,14 +307,15 @@ export function hubTabs(route = '', canSee = null, { flat = false, pf = '', pfNa
   const H = flat ? FLAT_HINTS : null;
   const [view, qs = ''] = String(route || '').split('?');
   const q = new URLSearchParams(qs);
-  const cur = ((view === 'portfolio' || view === 'roadmap') && q.get('pf')) || pf || '';
+  const selected = view === 'roadmap' ? q.get('f_pf') ?? q.get('pf') : view === 'portfolio' ? q.get('pf') : null;
+  const cur = String(selected ?? pf ?? '');
   const see = (k) => !canSee || canSee(k);
   const structureOk = see('tree') || see('portfolios');
   const enc = encodeURIComponent;
   const tabs = [
     see('portfolios') && { key: 'board', icon: 'board', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board' },
-    see('portfolios') && cur && { key: 'portfolio', icon: 'portfolios', label: 'المحفظة', hint: pfName || 'بيت المحفظة: الخطوط والصحة والقرارات', href: `#portfolio?pf=${enc(cur)}` },
-    structureOk && { key: 'roadmap', icon: 'roadmap', label: 'الخطة', hint: cur ? 'جانت المحفظة الحالية' : 'جانت المحفظة كلها', href: cur ? `#roadmap?pf=${enc(cur)}` : '#roadmap' }
+    see('portfolios') && cur && !cur.includes(',') && { key: 'portfolio', icon: 'portfolios', label: 'المحفظة', hint: pfName || 'بيت المحفظة: الخطوط والصحة والقرارات', href: `#portfolio?pf=${enc(cur)}` },
+    structureOk && { key: 'roadmap', icon: 'roadmap', label: 'الخطة', hint: cur ? 'جانت المحفظة الحالية' : 'جانت المحفظة كلها', href: cur ? `#roadmap?f_pf=${enc(cur)}` : '#roadmap' }
   ].filter(Boolean);
   const active = { board: 'board', portfolio: 'portfolio', roadmap: 'roadmap' }[view] || '';
   return tabs.map(t => ({ ...t, ...(H && H[t.key] ? { hint: H[t.key] } : {}), active: t.key === active }));

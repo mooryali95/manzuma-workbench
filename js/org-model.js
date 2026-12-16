@@ -6,6 +6,7 @@ import { brandScopeCouncilIds } from './level-model.js';
  * الصحة من healthOfItem، والعضوية من pathOf كما في board-model (لا منطق مكرر).
  */
 
+import { parseFilters } from './filters.js';
 import { pathOf, workBrand } from './tasks-model.js';
 import { healthOfItem } from './health-model.js';
 import { financeSource } from './finance-model.js';
@@ -95,6 +96,7 @@ export function orgSummary(store, oid, { today = riyadhToday(), brandId = null }
 export function overviewRows(store, oid, params = {}) {
   const f = store.full;
   const bid = params.f_b;
+  const filters = parseFilters(params);
   const permitted = bid ? new Set(brandScopeCouncilIds(f,bid,oid)) : null;
   const all = store.councils.filter(c => !c._virtual && (!oid || c.org_id === oid) && (!permitted || permitted.has(c.id)));
   const byId = new Map(all.map(c => [c.id,c]));
@@ -107,19 +109,26 @@ export function overviewRows(store, oid, params = {}) {
     if (!parent) continue;
     const brand = workBrand(n,parent);
     if (bid && brand!==bid) continue;
+    if (filters.e.length && !pathOf(store.hierarchy.nodes,n.key).some(a=>a.entityId && filters.e.includes(String(a.entityId)))) continue;
     brandPfs.add(n.home.portfolioId);
     items.push({...n.raw,brand_id:brand,home:n.home});
   }
   const pool = (f.portfolios || []).filter(p => p.is_active !== false && store.life.isLive('portfolios',p) && byId.has(p.council_id)
     && (!bid || brandPfs.has(p.id) || byId.get(p.council_id).brand_id===bid));
-  const pf = pool.find(p => p.id === params.f_pf);
-  const council = byId.get(pf?.council_id || params.f_c);
-  const councils = council ? [council] : all;
-  const portfolios = pool.filter(p => (!council || p.council_id === council.id) && (!pf || p.id === pf.id));
-  const works = items.filter(w => (!council || w.home.councilId===council.id) && (!pf || w.home.portfolioId===pf.id));
-  const taskCouncils = pf ? [] : councils.filter(c => !bid || c.brand_id===bid);
-  const taskPfs = portfolios.filter(p => !bid || p.id===selected?.portfolio_id || byId.get(p.council_id)?.brand_id===bid);
-  const taskBrands = council ? [] : store.brands.filter(b => bid ? b.id===bid : !oid || b.org_id===oid);
+  const selectedPf = new Set(filters.pf);
+  /* المعرّف غير المتاح يظل شرطاً في الرابط. حذفه قد يحوّل نتيجة فارغة إلى كل المجالس. */
+  const selectedCouncils = new Set(filters.c);
+  const matched = pool.filter(p=>!selectedPf.size || selectedPf.has(p.id));
+  const owners = new Set(matched.map(p=>p.council_id));
+  const councils = all.filter(c=>(!selectedCouncils.size || selectedCouncils.has(c.id)) && (!selectedPf.size || owners.has(c.id)));
+  const allowed = new Set(councils.map(c=>c.id));
+  const council = (selectedPf.size || selectedCouncils.size) && councils.length===1 ? councils[0] : null;
+  const portfolios = matched.filter(p=>allowed.has(p.council_id));
+  const pf = selectedPf.size===1 ? portfolios[0] || null : null;
+  const works = items.filter(w=>allowed.has(w.home.councilId) && (!selectedPf.size || selectedPf.has(w.home.portfolioId)));
+  const taskCouncils = selectedPf.size || filters.e.length ? [] : councils.filter(c => !bid || c.brand_id===bid);
+  const taskPfs = filters.e.length ? [] : portfolios.filter(p => !bid || p.id===selected?.portfolio_id || byId.get(p.council_id)?.brand_id===bid);
+  const taskBrands = selectedCouncils.size || selectedPf.size || filters.e.length ? [] : store.brands.filter(b => bid ? b.id===bid : !oid || b.org_id===oid);
   const targets = new Set([...taskCouncils.map(c=>'council:'+c.id), ...taskPfs.map(p=>'portfolio:'+p.id),
     ...taskBrands.map(b=>'brand:'+b.id), ...works.map(w=>'item:'+w.id)]);
   if (!bid) for (const line of f.concepts || []) {
@@ -127,5 +136,5 @@ export function overviewRows(store, oid, params = {}) {
     if (line.is_active!==false && store.life.isLive('concepts',line) && targets.has(parent)) targets.add('concept:'+line.id);
   }
   const tasks = (f.tasks || []).filter(t => !t.deleted_at && targets.has(t.link_level+':'+t.link_id));
-  return {oid,all,byId,pool,works,council,pf,councils,portfolios,tasks,bid,taskPfs,taskBrands,taskCouncils};
+  return {oid,all,byId,pool,works,council,pf,councils,portfolios,tasks,bid,taskPfs,taskBrands,taskCouncils,selectedPf,selectedCouncils};
 }

@@ -37,6 +37,17 @@ test('مهام المحفظة تشمل خطوطها وأعمالها الحية 
 });
 test('اختيار كيان آخر يعزل أعمال ومحافظ الكيان السابق حتى مع رابط قديم',()=>{
   const m=overviewRows(sample(),'host',{f_pf:'growth',f_c:'home'});
-  assert.deepEqual(ids(m.councils),['founding','other']);
+  assert.deepEqual(ids(m.councils),[]);
   assert.equal(m.works.length+m.portfolios.length+m.tasks.length,0);
+});
+test('المجلس غير المتاح وحده لا يلغي الفلتر ولا يوسّع النطاق',()=>{
+  for (const f_pf of ['', 'growth']) {
+    const m=overviewRows(sample(),'origin',{f_c:'missing',f_pf});
+    assert.deepEqual(ids(m.councils),[]);
+    assert.equal(m.pf,null);
+    assert.equal(m.works.length+m.portfolios.length+m.tasks.length,0);
+  }
+  const mixed=overviewRows(sample(),'origin',{f_c:'missing,home',f_pf:'growth'});
+  assert.deepEqual(ids(mixed.councils),['home']);
+  assert.equal(mixed.pf.id,'growth');
 });

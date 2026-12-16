@@ -5,6 +5,7 @@
  *     الجدول القائمة (slip_days في wb_variance_tolerance) — لا عتبة ثانية. والمعلم «متأخر» إن مضى تاريخه ولم يكتمل.
  *   • اعتماد الخطة: ما سيُعتمد (أعمال ومراحل ومعالم «مقترحة») للخطة كلها أو لمسار واحد، والعمليات وعكسها.
  */
+import { isPlanLane } from './council-board-model.js';
 import { DEFAULT_TOL } from './variance-model.js';
 
 const S = (x) => String(x ?? '');
@@ -83,7 +84,7 @@ function inYear(p, year) {
 export function approvalPlan(full = {}, { lane = APPROVE_SCOPE_ALL, itemIds = null, year = null } = {}) {
   const allow = itemIds ? new Set([...itemIds].map(S)) : null;
   const items = ['products', 'initiatives', 'projects'].flatMap(t => (full[t] || []).map(r => ({ ...r, _t: t })))
-    .filter(r => r.plan_lane && !r.deleted_at && (lane === APPROVE_SCOPE_ALL || r.plan_lane === lane) && (!allow || allow.has(S(r.id))));
+    .filter(r => isPlanLane(r.plan_lane) && r.is_active !== false && !r.archived_at && r.status !== 'archived' && !r.deleted_at && (lane === APPROVE_SCOPE_ALL || r.plan_lane === lane) && (!allow || allow.has(S(r.id))));
   const inScope = new Set(items.map(r => S(r.id)));
   const pItems = items.filter(r => r.plan_state === 'proposed');
   const phases = (full.project_phases || []).filter(p => inScope.has(S(p.item_id)) && !p.deleted_at && p.plan_state === 'proposed' && inYear(p, year));

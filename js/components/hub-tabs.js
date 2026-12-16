@@ -23,7 +23,8 @@ let lastPf = '';
 /* S-1: شريط تبويبات القسم الحالي (يرسمه الغلاف فوق الصفحة لكل الأقسام). '' إن لم يكن للمسار قسم بتبويبات */
 export function sectionTabsHtml(store, route = location.hash.slice(1)) {
   const [view, qs = ''] = route.split('?');
-  const rpf = new URLSearchParams(qs).get('pf') || '';
+  const params = new URLSearchParams(qs);
+  const rpf = (view === 'roadmap' ? params.get('f_pf') : null) ?? params.get('pf') ?? '';
   if ((view === 'portfolio' || view === 'roadmap') && rpf) lastPf = rpf;
   else if (view === 'board' || (view === 'roadmap' && !rpf)) lastPf = '';
   const pfRow = lastPf ? (store?.full?.portfolios || store?.state?.portfolios || []).find(p => String(p.id) === String(lastPf)) : null;

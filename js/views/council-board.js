@@ -12,11 +12,11 @@ import { workBadgesFor } from '../components/work-badges.js';
 
 import { groupByEntity, homeAccessors } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
-import { parseScoped, serializeFilters, filterBarHtml, bindFilterBar, rawMatcher, itemHealthStatus } from '../filters.js';
+import { filterBarHtml, bindFilterBar, itemHealthStatus } from '../filters.js';
 import { scopedState } from '../scope-sync.js';
-import { councilData } from '../council-data.js';
+import { councilData, planningScope, planParams } from '../council-data.js';
 import { buildBoard, filterBoard, windowOf, geo, todayAt, kindCounts, parseBoardParams, serializeBoard,
-  LANES, BOARD_STATES, BOARD_HEALTH } from '../council-board-model.js';
+  LANES, BOARD_LANES, UNASSIGNED, isPlanLane, BOARD_STATES, BOARD_HEALTH } from '../council-board-model.js';
 import { PHASE_KINDS } from '../phase-kind.js';
 import { PHASE_STATUSES } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -41,16 +41,15 @@ let cleanup = null;   /* مستمعات document/window من الرسم السا
 export function renderCouncilBoard(root, store, router, params = {}) {
   cleanup?.(); cleanup = null;
   const today = riyadhToday();
-  const f = parseScoped(params);
+  const { f, state, breakdown } = planningScope(store, params);
   const s = parseBoardParams(params, today);
   const printing = !!params.__print;   /* S4: نسخة المجلس — السنة كاملة والمسارات مفتوحة، بلا تغيير الرابط */
   if (printing) s.zoom = 'year';
   else if (!params.z && narrow()) s.zoom = 'quarter';   /* الجوال: ربع واحد افتراضياً */
   const win = windowOf(s.year, s.zoom, s.q);
-  const st = councilData(store, scopedState(store, f.c));
-  const match = rawMatcher(store, f);
+  const st = councilData(store, state);
   const board = buildBoard(st,
-    { year: s.year, match, healthOf: (r) => itemHealthStatus(store, r, today) });
+    { year: s.year, healthOf: (r) => itemHealthStatus(store, r, today) });
   const view = filterBoard(board, { lanes: s.lanes, kinds: s.kinds, states: s.states, health: s.health, q: s.bq });
   const kc = kindCounts(board);
   const folded = readFold();
@@ -58,7 +57,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   /* S6: المعلم مقابل خط أساس المجلس الساري (store.cmp)، و«متأخر» بلا خط أيضاً */
   const cmpRows = store.cmp && store.cmp.councilId === store.councilId ? (store.cmp.rows || []) : [];
   const msInfo = new Map(milestoneVariance(cmpRows, store.full?.project_phases || [], { today }).map(m => [m.phase_id, m]));
-  const isOwner = store.auth ? !!store.auth.isOwner : true;   /* baseline.approve للمالك؛ الخادم يحسم */
+  const isOwner = store.auth ? !!store.auth.isOwner : store.adapter?.localIsOwner?.() !== false;   /* baseline.approve للمالك؛ الخادم يحسم */
   /* الاعتماد: ما تُظهره اللوحة بفلاترها، وفي المجلس الحالي وحده (خط الأساس لمجلس واحد) */
   const approveIds = approvableIds(store, view);
   const proposedCount = approvalPlan(st, { itemIds: approveIds, year: s.year });
@@ -69,7 +68,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     scope: { councils: f._cFromO ? [] : nm(f.c, store.councils), portfolios: nm(f.pf, store.full?.portfolios), orgs: nm(f.o || [], store.orgs),
       brands: nm(f.b, store.brands, 'name'), entities: nm(f.e, store.full?.entities) } });
   let page = { q: s.bq, sets: { bl: [...s.lanes], bk: [...s.kinds], bs: [...s.states], bh: [...s.health] }, flags: {} };
-  const nav = (nf, patch = {}) => router.navigate('roadmap', { ...serializeFilters(nf || f),
+  const nav = (nf, patch = {}) => router.navigate('roadmap', { ...planParams(nf || f),
     ...serializeBoard({ ...s, lanes: page.sets.bl || [], kinds: page.sets.bk || [], states: page.sets.bs || [], health: page.sets.bh || [], bq: page.q || '', ...patch }) });
   const go = (patch) => nav(null, patch);
 
@@ -101,7 +100,9 @@ export function renderCouncilBoard(root, store, router, params = {}) {
           <a href="${attr(r.href)}" class="cb-nm" title="${attr(r.name)}">${esc(r.name)}</a>
           ${r.state === 'proposed' ? '<span class="cb-prop">مقترح</span>' : ''}
           ${printing ? '' : workBadgesFor(store.full, r.id)}
-          <small class="cb-sub">${LEVEL[r.kind] || ''} · ${esc(HEALTH_LABEL[r.health] || '')}</small>
+          ${!printing && isOwner && store.canWrite && !isPlanLane(r.lane)
+            ? `<button type="button" class="btn sm ghost cb-assign" data-assign-lane="${attr(r.id)}" aria-label="تحديد مسار ${attr(r.name)}">تحديد المسار</button>` : ''}
+          <small class="cb-sub">${LEVEL[r.kind] || ''} · ${esc(HEALTH_LABEL[r.health] || '')}${r.state === 'unknown' ? ' · الاعتماد غير محدد' : ''}</small>
         </div>
         <div class="cb-track">${grid}${r.phases.map(p => phaseBtn(r, p)).join('')}${r.milestones.map(m => msBtn(r, m)).join('')}
           ${!r.phases.some(p => geo(win, p.start, p.end)) && !r.milestones.some(m => geo(win, m.date)) ? `<span class="cb-empty">${s.zoom === 'quarter' ? 'لا مراحل في هذا الربع' : 'لا مراحل في السنة'}</span>` : ''}
@@ -116,6 +117,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     return `<section class="cb-lane" data-lane="${attr(l.key)}">
       <h3 class="cb-lh"><button type="button" class="cb-lt" data-fold="${attr(l.key)}" aria-expanded="${open}">
         <span class="cb-chev" aria-hidden="true"></span>${esc(l.name)}<span class="cb-ln tnum">${l.rows.length}</span></button></h3>
+      ${l.key === UNASSIGNED && open && l.rows.length ? '<p class="cb-none">تُحتسب هذه الأعمال في النطاق، ويتطلب اعتمادها تحديد مسار المجلس.</p>' : ''}
       ${open ? (l.rows.length ? (egTop
         ? entityGroupsHtml(groupByEntity(l.rows, r => egA.councilOf(egRaw(r)), store.full, { kindType: null }), (rows) => `<div class="cb-rows">${rows.map(rowHtml).join('')}</div>`, { isOwner: isOwnerOf(store), orgTag: 'h4', showKinds: false, cls: 'cb-eg' })
         : `<div class="cb-rows">${l.rows.map(rowHtml).join('')}</div>`) : '<p class="cb-none">لا أعمال تطابق الفلتر في هذا المسار.</p>') : ''}
@@ -136,9 +138,9 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   root.innerHTML = `${hubTabsHtml(store)}
     <section class="sx-hero rm-hero cb-hero">
       <div><h2 class="sx-h">🏛 لوحة المجلس · ${s.year}</h2>
-        <p class="sx-sub">الخطة على مسارات المجلس الأربعة: مراحل كل عمل بلون نوعها، ومعالمه ◆، وخط اليوم. اضغط أي شريط لتفاصيله.</p></div>
-      <div class="sx-actions">${modeSwitch('board', s.year)}
-        ${!printing && s.year === 2027 ? `<a class="btn sm" data-overview href="#roadmap?view=overview&year=2027&${attr(new URLSearchParams(serializeFilters(f)).toString())}">نظرة 2027</a>` : ''}
+        <p class="sx-sub">تظهر مراحل العمل ومعالمه على مسارات المجلس. اضغط على أي شريط لتفاصيله.</p></div>
+      <div class="sx-actions">${modeSwitch('board', s.year, f)}
+        ${!printing && s.year === 2027 ? `<a class="btn sm" data-overview href="#roadmap?view=overview&year=2027&${attr(new URLSearchParams(planParams(f)).toString())}">نظرة 2027</a>` : ''}
         <button class="btn ghost sm" type="button" data-cb-print${view.shown ? '' : ' disabled'}>🖨 نسخة المجلس</button>
         <button class="btn ghost sm" type="button" data-cb-csv${view.shown ? '' : ' disabled'}>⬇ CSV</button>
         ${isOwner && !printing && !proposedCount.empty ? `<button class="btn primary sm" type="button" data-cb-approve>✓ اعتماد الخطة…</button>` : ''}</div>
@@ -157,10 +159,11 @@ export function renderCouncilBoard(root, store, router, params = {}) {
         <button type="button" class="btn ghost sm" data-q="${s.q - 1}"${s.q <= 1 ? ' disabled' : ''} aria-label="الربع السابق">›</button>
         <b class="tnum" aria-live="polite">الربع ${s.q} · ${s.year}</b>
         <button type="button" class="btn ghost sm" data-q="${s.q + 1}"${s.q >= 4 ? ' disabled' : ''} aria-label="الربع التالي">‹</button></div>` : ''}
-      <span class="cb-count tnum" data-cb-count>${view.shown} من ${board.total} عملاً</span>
+      <span class="cb-count tnum">في النطاق · <span data-plan-counts>${breakdown}</span></span>
+      <span class="tnum" data-cb-count>${view.shown} من ${board.total} عملاً</span>
     </div>
     ${legend}
-    ${!board.total ? `<div class="it-empty">لا أعمال على لوحة ${s.year} في هذا النطاق بعد. استورد الخطة من «الإدارة ← خطة ${s.year}» أو عيّن مسار العمل.</div>`
+    ${!board.total ? `<div class="it-empty">لا توجد أعمال مطابقة للنطاق المحدد.</div>`
     : !view.shown ? '<div class="it-empty">لا شيء يطابق الفلتر. <button class="btn ghost sm" type="button" data-cb-reset>مسح فلاتر اللوحة</button></div>'
     : `<div class="cb-wrap" data-zoom="${s.zoom}">
       <div class="cb-grid" role="region" aria-label="لوحة المجلس ${s.year}${s.zoom === 'quarter' ? ` · الربع ${s.q}` : ''}">
@@ -177,7 +180,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     id: 'cboard', state: page, noun: 'عملاً', count: view.shown, total: board.total,
     search: { placeholder: 'ابحث باسم العمل…' },
     groups: [
-      { key: 'bl', label: 'المسار', options: LANES.map(l => ({ value: l.key, label: l.name, count: board.lanes.find(x => x.key === l.key)?.rows.length ?? 0 })) },
+      { key: 'bl', label: 'المسار', options: BOARD_LANES.map(l => ({ value: l.key, label: l.name, count: board.lanes.find(x => x.key === l.key)?.rows.length ?? 0 })) },
       { key: 'bk', label: 'نوع المرحلة', options: KIND_KEYS.filter(k => k !== 'none' || kc.none || s.kinds.includes('none')).map(k => ({ value: k, label: KMETA(k).label, dot: `var(${KMETA(k).token})`, count: kc[k] || 0 })) },
       { key: 'bs', label: 'الاعتماد', options: BOARD_STATES.map(x => ({ value: x.key, label: x.label })) },
       { key: 'bh', label: 'الصحة', options: BOARD_HEALTH.map(x => ({ value: x.key, label: x.label })) }
@@ -207,6 +210,23 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   /* ─── البطاقة ─── */
   const card = root.querySelector('#cb-card');
   const rowById = new Map(view.lanes.flatMap(l => l.rows).map(r => [r.id, r]));
+  root.querySelectorAll('[data-assign-lane]').forEach(btn => btn.addEventListener('click', async () => {
+    const row = rowById.get(btn.dataset.assignLane);
+    if (!row || !isOwner || !store.canWrite) return;
+    const [{ openForm }, { toastSuccess }] = await Promise.all([import('../components/modal.js'), import('../components/toast.js')]);
+    openForm({ title: 'تحديد مسار المجلس', confirmLabel: 'حفظ المسار',
+      intro: `<p>${esc(row.name)}</p><p class="muted">يتغير التصنيف فقط. تبقى ملكية العمل ومحفظته وحالة اعتماده كما هي.</p>`,
+      fields: [{ name: 'lane', label: 'المسار', type: 'select', required: true,
+        options: [{ value: '', label: 'اختر المسار' }, ...LANES.map(l => ({ value: l.key, label: l.name }))] }],
+      confirm: async ({ lane }) => {
+        const current = planningScope(store, params).state[row.table].find(r => String(r.id) === row.id);
+        if (!current || current.plan_lane !== row.lane || !isPlanLane(lane)) throw new Error('تغيّر العمل أو مساره. أعد فتح اللوحة.');
+        const saved = await store.actUpdate(row.table, row.id, { plan_lane: lane }, 'تحديد مسار المجلس');
+        if (saved?.plan_lane !== lane) throw new Error('تعذّر التحقق من حفظ المسار.');
+        toastSuccess('حُفظ مسار العمل');
+        return true;
+      } });
+  }));
   const cardHtml = (el) => {
     const r = rowById.get(el.dataset.row); if (!r) return '';
     if (el.dataset.card === 'ms') {
@@ -328,7 +348,8 @@ export function renderCouncilBoard(root, store, router, params = {}) {
 
 /* الطباعة على صفحة 16:9: يُقاس المحتوى بمقاس الصفحة ثم يُصغَّر ليتسع؛ تحت 60% تنقسم الصفحات بالمسارات */
 function approvableIds(store, view) {
-  const mine = new Set(['products', 'initiatives', 'projects'].flatMap(t => (scopedState(store, [store.councilId])[t] || []).map(r => String(r.id))));
+  const current = scopedState(store, [store.councilId]);
+  const mine = new Set(['products', 'initiatives', 'projects'].flatMap(t => (current[t] || []).map(r => String(r.id))));
   return view.lanes.flatMap(l => l.rows.map(r => r.id)).filter(id => mine.has(String(id)));
 }
 
@@ -424,9 +445,10 @@ function printBoard(root, after = null) {
 }
 
 /* مبدّل الوضع بين «الجانت» و«لوحة المجلس» (يُستعمل في الصفحتين) */
-export function modeSwitch(mode, year = 2027) {
+export function modeSwitch(mode, year = 2027, f = {}) {
+  const scope = attr(new URLSearchParams(planParams(f)).toString());
   return `<div class="sx-tabs cb-mode" role="group" aria-label="طريقة العرض">
-    <a class="sx-tab${mode === 'gantt' ? ' on' : ''}" href="#roadmap"${mode === 'gantt' ? ' aria-current="page"' : ''}>🗓 الجانت</a>
-    <a class="sx-tab${mode === 'board' ? ' on' : ''}" href="#roadmap?view=board&year=${year}"${mode === 'board' ? ' aria-current="page"' : ''}>🏛 لوحة المجلس</a>
+    <a class="sx-tab${mode === 'gantt' ? ' on' : ''}" href="#roadmap?year=${year}&amp;${scope}"${mode === 'gantt' ? ' aria-current="page"' : ''}>🗓 الجانت</a>
+    <a class="sx-tab${mode === 'board' ? ' on' : ''}" href="#roadmap?view=board&amp;year=${year}&amp;${scope}"${mode === 'board' ? ' aria-current="page"' : ''}>🏛 لوحة المجلس</a>
   </div>`;
 }

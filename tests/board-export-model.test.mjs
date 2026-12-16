@@ -9,10 +9,13 @@ const view = { lanes: [
     milestones: [{ label: 'خطة الدول', date: '2027-02-27', done: false, state: 'proposed' }] }] },
   { key: 'enablers', name: 'الممكنات', rows: [{ id: 'e', name: 'فارغ', state: 'approved', phases: [], milestones: [] }] }] };
 
-test('S4: صفوف CSV بالترتيب، والصف الفارغ لا يُصدَّر', () => {
+test('S4: صفوف CSV بالترتيب، والعمل بلا مراحل يحتفظ بسطر', () => {
   const rows = boardCsvRows(view, { hijriOf: (d) => 'هـ' + d });
-  assert.equal(rows.length, 3);
-  assert.deepEqual(rows.map(r => r[2] + ':' + r[5]), ['مرحلة:2027-01-01', 'مرحلة:2027-05-01', 'معلم ◆:2027-02-27']);
+  assert.equal(rows.length, 4);
+  assert.ok(rows.every(r => r.length === BOARD_CSV_COLS.length));
+  assert.deepEqual(rows.map(r => r.at(-1)), ['p1','p1','p1','e']);
+  assert.deepEqual(rows[3].slice(0, 3), ['الممكنات', 'فارغ', 'عمل بلا مراحل في السنة']);
+  assert.deepEqual(rows.slice(0, 3).map(r => r[2] + ':' + r[5]), ['مرحلة:2027-01-01', 'مرحلة:2027-05-01', 'معلم ◆:2027-02-27']);
   assert.equal(rows[0][10], 'مقترح', 'الاعتماد يرث حالة الصف');
   assert.equal(rows[0][9], 'قيد التنفيذ');
   assert.equal(rows[2][7], 'هـ2027-02-27');

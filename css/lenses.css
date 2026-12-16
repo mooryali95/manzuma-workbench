@@ -75,6 +75,8 @@ button.ln-cname:focus-visible { outline: 2px solid var(--brand-gold); outline-of
 /* نظرة السنة ومصفوفة المحافظ */
 .ov-year { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; color:var(--ink-1) }
 .ov-year :is(h2,h3,dl,dd,p) { margin:0 }
+.ov-head { display:flex; align-items:center; flex-wrap:wrap; gap:10px 18px }
+.ov-head .btn { margin-inline-start:auto; background:var(--gold-bg); color:var(--gold-ink); border-color:var(--gold-mid) }
 .ov-banner,.ov-group header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap }
 .ov-banner { padding:24px; border-radius:var(--r-lg); background:var(--brand-green); color:var(--paper) }
 .ov-banner .btn { background:var(--gold-bg); color:var(--gold-ink) }

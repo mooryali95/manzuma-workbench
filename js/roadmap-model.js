@@ -90,6 +90,46 @@ function rollup(kids) {
   };
 }
 
+/* لا نسحب خط العمل من مجلس آخر لإظهار مشروع مخصّص هنا. نجمعه في صف عرض
+   تحت محفظته الفعلية، ومع منتجه فقط إذا كان المنتج ظاهراً في الموطن نفسه. */
+function roadmapGroups(state, full, selected, hideEmpty, life) {
+  const rows = tb => live(state[tb]).filter(r => life.isLive(tb, r));
+  const inScope = id => !selected.size || selected.has(String(id));
+  const lines = new Map();
+  const direct = new Map();
+  for (const c of rows('concepts')) {
+    const pf = String(c.portfolio_id ?? '');
+    if (inScope(pf)) lines.set(String(c.id), { c, pf, products: [], works: [] });
+  }
+  const groupOf = home => {
+    const pf = home.portfolioId || '';
+    const line = lines.get(home.conceptId);
+    if (line && line.pf === pf) return line;
+    if (!direct.has(pf)) direct.set(pf, { c: null, pf, products: [], works: [] });
+    return direct.get(pf);
+  };
+  const parents = new Map();
+  for (const product of rows('products')) {
+    const home = resolveHome(product, full);
+    if (!inScope(home.portfolioId)) continue;
+    const entry = { product, home, works: [] };
+    groupOf(home).products.push(entry);
+    parents.set(String(product.id), entry);
+  }
+  for (const [tb, k] of [['projects', 'project'], ['initiatives', 'initiative']]) {
+    for (const r of rows(tb)) {
+      const home = resolveHome(r, full);
+      if (!inScope(home.portfolioId)) continue;
+      const parent = parents.get(home.directProductId);
+      const same = parent && parent.home.portfolioId === home.portfolioId && parent.home.councilId === home.councilId;
+      (same ? parent : groupOf(home)).works.push({ r, k });
+    }
+  }
+  return [...lines.values()].filter(g => !hideEmpty || g.products.length || g.works.length)
+    .sort((a, b) => (a.c.sort_order ?? 0) - (b.c.sort_order ?? 0) || String(a.c.name).localeCompare(String(b.c.name), 'ar'))
+    .concat([...direct.values()]);
+}
+
 /**
  * buildRoadmap(state, { planOf(item)→{overall_pct, health}|null, planDataOf(item)→data|null, portfolioId, today })
  * ← { tree: [concept…], start, finish, counts }
@@ -97,17 +137,14 @@ function rollup(kids) {
  * product: { key, level:'product', ..., children:[work…] }
  * work:    { key, level:'initiative'|'project', ..., hasPlan, milestones }
  */
-export function buildRoadmap(state, { planOf = () => null, planDataOf = () => null, brandOf = () => null, portfolioId = '', today = riyadhToday(), groupByPortfolio = false } = {}) {
-  const concepts = live(state.concepts)
-    .filter(c => !portfolioId || String(c.portfolio_id) === String(portfolioId))
-    .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || String(a.name).localeCompare(String(b.name), 'ar'));
-  const works = [...live(state.projects).map(r => ({ r, k: 'project' })), ...live(state.initiatives).map(r => ({ r, k: 'initiative' }))];
-  const homes = new Map(works.map(w => [w.r, resolveHome(w.r, state)]));
-  const homeOf = (r) => homes.get(r);
-  const L = lifeOf(state);   /* v6.64: الموقوف خارج عدّادات التأخر */
+export function buildRoadmap(state, { planOf = () => null, planDataOf = () => null, brandOf = () => null, portfolioId = '',
+  portfolioIds = portfolioId ? [portfolioId] : [], homeData = state, hideEmpty = false, today = riyadhToday(), groupByPortfolio = false } = {}) {
+  const selected = new Set(portfolioIds.map(String));
+  const L = lifeOf(homeData);
+  const groups = roadmapGroups(state, homeData, selected, hideEmpty, L);
   const counts = { works: 0, planned: 0, late: 0, at_risk: 0, on_track: 0, done: 0, paused: 0, noPlan: 0, manual: 0, products: 0, concepts: 0, brands: 0, brandPlans: 0, readiness: 0 };
   const phasesOf = new Map();
-  for (const ph of state.project_phases || []) { const k = String(ph.item_id); if (!phasesOf.has(k)) phasesOf.set(k, []); phasesOf.get(k).push(ph); }
+  for (const ph of state.project_phases || []) { if (ph.deleted_at) continue; const k = String(ph.item_id); if (!phasesOf.has(k)) phasesOf.set(k, []); phasesOf.get(k).push(ph); }
 
   const workRow = ({ r, k }) => {
     const sum = planOf(r);
@@ -137,12 +174,10 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
     return row;
   };
 
-  const tree = concepts.map(c => {
-    const cWorks = works.filter(w => homeOf(w.r).conceptId === String(c.id));   /* S1: resolveHome */
-    const prods = live(state.products).filter(p => String(p.parent_id) === String(c.id))
-      .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))
-      .map(p => {
-        const kids = cWorks.filter(w => homeOf(w.r).directProductId === String(p.id)).map(workRow)
+  const tree = groups.map(({ c, pf, products, works }) => {
+    const prods = products.sort((a, b) => String(a.product.name).localeCompare(String(b.product.name), 'ar'))
+      .map(({ product: p, works: children }) => {
+        const kids = children.map(workRow)
           .sort((a, b) => (a.start || '9999').localeCompare(b.start || '9999') || a.name.localeCompare(b.name, 'ar'));
         counts.products++;
         /* v6.41: المنتج البراند يحمل شارته، وخطة البراند المستقلة صف أول تحته (للعرض: لا تدخل مدى المنتج ولا حساب الصحة) */
@@ -153,23 +188,27 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
         const ready = p.planner_project_id ? readinessRow(p, planOf(p), planDataOf(p), today) : null;
         if (ready) counts.readiness++;
         const own = ready ? [ready, ...kids] : kids;   /* G-10 (S0): الجاهزية صف للعرض، لا تدخل تجميع المنتج */
-        return { key: 'p:' + p.id, level: 'product', id: String(p.id), name: productTail(c.name, p.name),
+        return { key: 'p:' + p.id, level: 'product', id: String(p.id), name: productTail(c?.name, p.name),
           href: `#item?id=${encodeURIComponent(p.id)}`, brand: b ? { id: String(b.id), name: b.name, color: b.color || '' } : null,
           hasReadiness: !!ready, ...(() => { const r = rollup(kids); return { ...r, wStart: r.start, wFinish: r.finish }; })(), ...span(own), children: brandRow ? [brandRow, ...own] : own };
       });
-    const pIds = new Set(prods.map(p => p.id));
-    const loose = cWorks.filter(w => !pIds.has(String(homeOf(w.r).directProductId))).map(workRow);
+    const loose = works.map(workRow);
+    if (!c) {
+      const children = [...prods, ...loose];
+      return { key: 'direct:' + pf, level: 'loose', id: '', name: 'أعمال مباشرة', href: '',
+        portfolioId: pf, ...rollup(children), children };
+    }
     const children = [...prods, ...(loose.length ? [{ key: 'x:' + c.id, level: 'loose', id: '', name: 'بلا منتج', href: '',
       ...rollup(loose), children: loose }] : [])];
     counts.concepts++;
     return { key: 'c:' + c.id, level: 'concept', id: String(c.id), name: c.name, href: `#concept?id=${encodeURIComponent(c.id)}`,
-      portfolioId: c.portfolio_id ? String(c.portfolio_id) : '', ...rollup(children), children };
+      portfolioId: pf, ...rollup(children), children };
   });
 
   const all = tree.flatMap(function walk(n) { return [n, ...n.children.flatMap(walk)]; }).filter(n => n.start);
   const start = all.length ? all.map(n => n.start).sort()[0] : null;
   const finish = all.length ? all.map(n => n.finish).sort().pop() : null;
-  return { tree: groupByPortfolio && !portfolioId ? byPortfolio(tree, state.portfolios) : tree, start, finish, counts };
+  return { tree: groupByPortfolio && selected.size !== 1 ? byPortfolio(tree, state.portfolios) : tree, start, finish, counts };
 }
 
 /* v6.41: صف خطة البراند: مداه وإنجازه ومعالمه من خطته، بلا حكم بالتأخير (الصحة للمبادرات والمشاريع فقط) */

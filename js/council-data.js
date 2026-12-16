@@ -1,19 +1,42 @@
-import { LANES, planRows } from './council-board-model.js';
+import { isPlanLane, planRows } from './council-board-model.js';
 import { resolveHome } from './hierarchy-model.js';
 import { supersedeMap } from './decisions-model.js';
+import { parseScoped, rawMatcher, serializeFilters } from './filters.js';
+import { scopedState } from './scope-sync.js';
+
+/* الإسقاط يحدّد السجلات المتاحة، ثم تُطبّق فلاتر الشجرة مرة واحدة قبل أي تجميع.
+   يظل store.full مرجع النسب حتى إذا لم يكن المنتج أو خط العمل ضمن النتائج. */
+export function planningScope(store, params, { includeOtherPortfolios = false } = {}) {
+  const f = parseScoped(params);
+  const scoped = scopedState(store, f.c);
+  /* يحتاج شريط الهيكل أعداد كل محفظة قبل اختيار إحداها. */
+  const match = rawMatcher(store, includeOtherPortfolios ? { ...f, _cFromO: f._cFromO, pf: [] } : f);
+  const state = { ...scoped };
+  for (const table of ['products', 'initiatives', 'projects']) {
+    state[table] = (scoped[table] || []).filter(r => r.is_active !== false && !r.deleted_at
+      && !r.archived_at && r.status !== 'archived' && (!match || match(r)));
+  }
+  const breakdown = `المنتجات ${state.products.length} · المبادرات ${state.initiatives.length} · المشاريع ${state.projects.length}`;
+  return { f, state, breakdown };
+}
+
+/* يظل رابط القمة صريحاً حتى عند فتحه وفي المتصفح نطاق محفوظ. */
+export const planParams = f => ({ f_o: '', ...serializeFilters(f) });
 
 /* نفس أولوية صفحة العمل، لكل المجالس. المعالم اليدوية مستقلة عن مراحل المخطّط.
    لا نضيف المراحل المحسوبة إلى المخزن أو نمرّر لها حالة اعتماد قابلة للكتابة. */
 export function councilData(store, scoped) {
   const linked = new Map();
+  const ids = new Set();
   for (const table of ['products', 'initiatives', 'projects']) {
     for (const item of scoped[table] || []) {
+      ids.add(String(item.id));
       const phases = store.planPhasesOf?.(item);
       if (phases?.length) linked.set(String(item.id), phases);
     }
   }
   const manual = store.full?.project_phases || scoped.project_phases || [];
-  const project_phases = manual.filter(p => !p.deleted_at && (p.is_milestone || !linked.has(String(p.item_id))));
+  const project_phases = manual.filter(p => ids.has(String(p.item_id)) && !p.deleted_at && (p.is_milestone || !linked.has(String(p.item_id))));
   for (const phases of linked.values()) project_phases.push(...phases);
   return { ...scoped, project_phases };
 }
@@ -58,7 +81,7 @@ export function overviewOf(store, data, match, today) {
     row.end = phases.filter(p => p.start <= at && p.end >= at);
     row.pending = String(raw.orbit_decision || '').trim();
     row.outcome = latest.get(id)?.outcome;
-    row.onBoard = LANES.some(l => l.key === row.lane);
+    row.classified = isPlanLane(row.lane);
     const kpi = finance?.get(id);
     if (kpi && !kpi.deleted_at) row.kpi = { name: kpi.kpi_name, target: kpi.kpi_target, actual: kpi.kpi_actual, unit: kpi.kpi_unit };
     groups.get(key).rows.push(row);
