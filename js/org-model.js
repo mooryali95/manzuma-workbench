@@ -6,13 +6,13 @@ import { brandScopeCouncilIds } from './level-model.js';
  * الصحة من healthOfItem، والعضوية من pathOf كما في board-model (لا منطق مكرر).
  */
 
-import { pathOf } from './tasks-model.js';
+import { pathOf, workBrand } from './tasks-model.js';
 import { healthOfItem } from './health-model.js';
 import { financeSource } from './finance-model.js';
 import { riyadhToday } from './dates.js';
 import { resolveKind, kindList } from './kind-model.js';
 
-const KINDS = new Set(['initiative', 'project']);
+const KINDS = new Set(['product', 'initiative', 'project']);
 const blank = () => ({ late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 });
 
 /* عناصر مصفوفة مجمّعة بمفتاح النوع، بترتيب قائمة الأنواع، و«بلا نوع» آخراً */
@@ -42,7 +42,7 @@ export function orgSummary(store, oid, { today = riyadhToday(), brandId = null }
   const pfs = [];
   const pfById = new Map();
   for (const n of H?.list || []) {
-    if (n.level !== 'portfolio' || n.hidden) continue;
+    if (n.level !== 'portfolio' || n.hidden || n.archived) continue;
     const cn = pathOf(H.nodes, n.key).find(x => x.level === 'council');
     if (!cn || !cIds.has(String(cn.id))) continue;
     const raw = (store.full?.portfolios || []).find(p => String(p.id) === String(n.id)) || {};
@@ -54,10 +54,11 @@ export function orgSummary(store, oid, { today = riyadhToday(), brandId = null }
   let works = 0;
   const decisions = [];
   for (const n of H?.list || []) {
-    if (n.level !== 'item' || n.hidden || !KINDS.has(n.kind)) continue;
+    if (n.level !== 'item' || n.hidden || n.archived || !KINDS.has(n.kind)) continue;
     const p = pathOf(H.nodes, n.key);
     const cn = p.find(x => x.level === 'council');
     if (!cn || !cIds.has(String(cn.id))) continue;
+    if (brandId && workBrand(n, store.full.councils?.find(c => c.id === cn.id)) !== brandId) continue;
     const ov = n.home?.portfolioId ?? n.raw?.portfolio_override_id;   /* S1 */
     const pfId = ov != null && ov !== '' ? String(ov) : String(p.find(x => x.level === 'portfolio')?.id ?? '');
     const h = healthOfItem(store, n.raw || {}, today);
@@ -66,6 +67,13 @@ export function orgSummary(store, oid, { today = riyadhToday(), brandId = null }
     if (r) { r.health[h] = (r.health[h] || 0) + 1; r.n++; }
     const q = String(n.raw?.orbit_decision || '').trim();
     if (q) decisions.push({ id: String(n.id), name: n.name, question: q, councilName: cn.name });
+  }
+  if (brandId) {
+    const selected = store.brands?.find(b => b.id === brandId)?.portfolio_id;
+    for (let i = pfs.length - 1; i >= 0; --i) {
+      const p = pfs[i];
+      if (!p.n && p.id !== selected && !store.full.councils?.some(c=>c.id===p.councilId && c.brand_id===brandId)) pfs.splice(i,1);
+    }
   }
   const cRows = councils.map(c => {
     const kid = resolveKind('council', c, { kinds: ckRaw });
@@ -80,4 +88,44 @@ export function orgSummary(store, oid, { today = riyadhToday(), brandId = null }
     brands: (store.brands || []).filter(b => brandId ? String(b.id) === String(brandId) : String(b.org_id ?? '') === String(oid)).map(b => ({ id: String(b.id), name: b.name, color: b.color || null })),
     health, works, decisions
   };
+}
+
+/* تعتمد كل مناظير النظرة على شجرة الأعمال الحية ذاتها. لا تنتقل مهام مجلس
+   كامل إلى براند لمجرد أن أحد أعمال ذلك المجلس موسوم به. */
+export function overviewRows(store, oid, params = {}) {
+  const f = store.full;
+  const bid = params.f_b;
+  const permitted = bid ? new Set(brandScopeCouncilIds(f,bid,oid)) : null;
+  const all = store.councils.filter(c => !c._virtual && (!oid || c.org_id === oid) && (!permitted || permitted.has(c.id)));
+  const byId = new Map(all.map(c => [c.id,c]));
+  const selected = store.brands.find(b=>b.id===bid);
+  const brandPfs = new Set([selected?.portfolio_id]);
+  const items = [];
+  for (const n of store.hierarchy.list) {
+    if (n.level !== 'item' || n.hidden || n.archived) continue;
+    const parent = byId.get(n.home?.councilId);
+    if (!parent) continue;
+    const brand = workBrand(n,parent);
+    if (bid && brand!==bid) continue;
+    brandPfs.add(n.home.portfolioId);
+    items.push({...n.raw,brand_id:brand,home:n.home});
+  }
+  const pool = (f.portfolios || []).filter(p => p.is_active !== false && store.life.isLive('portfolios',p) && byId.has(p.council_id)
+    && (!bid || brandPfs.has(p.id) || byId.get(p.council_id).brand_id===bid));
+  const pf = pool.find(p => p.id === params.f_pf);
+  const council = byId.get(pf?.council_id || params.f_c);
+  const councils = council ? [council] : all;
+  const portfolios = pool.filter(p => (!council || p.council_id === council.id) && (!pf || p.id === pf.id));
+  const works = items.filter(w => (!council || w.home.councilId===council.id) && (!pf || w.home.portfolioId===pf.id));
+  const taskCouncils = pf ? [] : councils.filter(c => !bid || c.brand_id===bid);
+  const taskPfs = portfolios.filter(p => !bid || p.id===selected?.portfolio_id || byId.get(p.council_id)?.brand_id===bid);
+  const taskBrands = council ? [] : store.brands.filter(b => bid ? b.id===bid : !oid || b.org_id===oid);
+  const targets = new Set([...taskCouncils.map(c=>'council:'+c.id), ...taskPfs.map(p=>'portfolio:'+p.id),
+    ...taskBrands.map(b=>'brand:'+b.id), ...works.map(w=>'item:'+w.id)]);
+  if (!bid) for (const line of f.concepts || []) {
+    const parent = line.portfolio_id ? 'portfolio:'+line.portfolio_id : 'council:'+line.council_id;
+    if (line.is_active!==false && store.life.isLive('concepts',line) && targets.has(parent)) targets.add('concept:'+line.id);
+  }
+  const tasks = (f.tasks || []).filter(t => !t.deleted_at && targets.has(t.link_level+':'+t.link_id));
+  return {oid,all,byId,pool,works,council,pf,councils,portfolios,tasks,bid,taskPfs,taskBrands,taskCouncils};
 }

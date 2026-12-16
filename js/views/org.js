@@ -1,3 +1,4 @@
+import { mountStudio } from '../components/overview-studio.js';
 import { manageAssociated, bindAssociated } from '../components/associated-councils.js';
 /**
  * views/org.js (v6.71)
@@ -42,7 +43,7 @@ function bar(h, n) {
 }
 const kindDot = (color) => color ? `<i class="kind-${attr(color)}" aria-hidden="true"></i>` : '';
 
-export function renderOrg(root, store, router, params = {}) {
+export function renderOrg(root, store, router, params = {}, access = {}) {
   const oid = params.o || (String(params.f_o || '').split(',')[0]) || '';
   const S = oid ? orgSummary(store, oid, { brandId: params.f_b }) : null;
   if (!S) {
@@ -106,5 +107,6 @@ export function renderOrg(root, store, router, params = {}) {
       </section>`).join('')}</div>` : '<p class="it-muted">لا محافظ بعد.</p>'}
     </section>
   </section>`;
-  if (!params.f_b) bindAssociated(root, store, o, () => renderOrg(root, store, router, params));
+  mountStudio(root,store,router,params,o,access);
+  if (!params.f_b) bindAssociated(root, store, o, () => renderOrg(root, store, router, params, access));
 }

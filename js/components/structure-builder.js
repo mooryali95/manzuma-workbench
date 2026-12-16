@@ -60,8 +60,9 @@ export function openBuilder(host, store, done) {
     try {
       if ('commit' in d) {
         host.querySelectorAll('button').forEach(x => x.disabled = true);
-        const result = await store.applySetupOps(structureOps(store.full, draft), 'org_create');
-        save(true); done();
+        const ops = structureOps(store.full, draft);
+        const result = await store.applySetupOps(ops, 'org_create');
+        save(true); done(ops[0].record.id);
         toastUndo('أُنشئ الهيكل', async () => { await store.undoStructure(result); done(); toastSuccess('تُراجع عن الإنشاء'); });
         return;
       }

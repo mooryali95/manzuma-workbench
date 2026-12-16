@@ -7,7 +7,7 @@
  * v6.71: f_o = الكيان (Entity)؛ بلا f_c تُشتق مجالسه في الذاكرة (f.c) ولا تُكتب في الرابط.
  */
 
-import { pathOf, todayISO } from './tasks-model.js';
+import { pathOf, todayISO, workBrand } from './tasks-model.js';
 import { normalizeAr } from './tasks-match.js';
 import { renderFilterPanel } from './components/filter-panel.js';
 import { healthOfItem } from './health-model.js';
@@ -63,7 +63,11 @@ export function matchItem(store, H, node, f, today) {
   if (f.o?.length && !f._cFromO && !chain.some(n => n.level === 'council' && f.o.includes(String(store.orgOf?.(n.id)?.id ?? '')))) return false;
   if (f.c.length && !chain.some(n => n.level === 'council' && f.c.includes(String(n.id)))) return false;
   if (f.pf.length && !chain.some(n => n.level === 'portfolio' && f.pf.includes(String(n.id)))) return false;
-  if (f.b.length && !chain.some(n => n.brandId && f.b.includes(String(n.brandId)))) return false;
+  if (f.b.length) {
+    const councilId = chain.find(n => n.level === 'council')?.id;
+    const tag = workBrand(node, store.full?.councils?.find(c => c.id === councilId));
+    if (tag ? !f.b.includes(String(tag)) : !chain.some(n => n.brandId && f.b.includes(String(n.brandId)))) return false;
+  }
   if (f.e.length && !chain.some(n => n.entityId && f.e.includes(String(n.entityId)))) return false;
   if (f.k.length && !f.k.includes(node.kind)) return false;
   if (f.s.length && !statusMatches(f.s, store, node.raw, today)) return false;
