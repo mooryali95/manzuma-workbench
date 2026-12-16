@@ -42,97 +42,152 @@ jobs:
         run: node scripts/check-shared-parity.mjs
       - name: sw.js محدَّث
         run: node scripts/gen-sw.mjs && git diff --exit-code sw.js
-  smoke:
+  browser:
     # v6.54: فحص متصفح — يفتح كل صفحة على الحاسوب والجوال ويفشل عند أي خطأ JavaScript
     # نسخة ثابتة: ubuntu-latest صار 26.04 ولا يدعمه playwright@1.56.1
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [navigation, structure, planning, governance, consistency]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
       - name: تثبيت المتصفح
-        run: npm install --no-save playwright@1.56.1 axe-core@4.10.2 && npx playwright install --with-deps chromium
+        # صورة Ubuntu تحتوي مكتبات Chromium. لا حاجة لتحديث مستودعات نظام التشغيل.
+        run: |
+          npm install --no-save playwright@1.56.1 axe-core@4.10.2
+          npx playwright install --only-shell chromium
       - name: فحص الصفحات
+        if: matrix.group == 'navigation'
         run: node tests/smoke/smoke.mjs
       - name: فحص النطاق طرفياً (end to end)
+        if: matrix.group == 'navigation'
         run: node tests/e2e/scope.e2e.mjs
       - name: فحص شريط المستوى (منظومة قيمة ← الكيان ← البراند)
+        if: matrix.group == 'navigation'
         run: node tests/e2e/levels.e2e.mjs
       - name: فحص علاقات البراند والرجوع وتقليل الحركة
+        if: matrix.group == 'navigation'
         run: node tests/e2e/network.e2e.mjs
       - name: هيكلة المجالس والدورات وتداخل الموارد
+        if: matrix.group == 'navigation'
         run: node tests/e2e/governance.e2e.mjs
       - name: مناظير النظرة وتخصيص المجالس والمحافظ ومهامها
+        if: matrix.group == 'navigation'
         run: node tests/e2e/overview-studio.e2e.mjs
       - name: فحص التبويبات الستة الثابتة (نظرة · المحافظ · المجالس · البراندات · الموارد · الخطة)
+        if: matrix.group == 'navigation'
         run: node tests/e2e/tabs.e2e.mjs
       - name: فحص الشارات القابلة للضغط والإضافة بالمستوى
+        if: matrix.group == 'structure'
         run: node tests/e2e/badges.e2e.mjs
       - name: فحص دورة الحياة (الإدارة والحذف والتراجع)
+        if: matrix.group == 'structure'
         run: node tests/e2e/lifecycle.e2e.mjs
       - name: فحص الإدارة والترتيب (end to end)
+        if: matrix.group == 'structure'
         run: node tests/e2e/admin.e2e.mjs
       - name: فحص الكتابة دون اتصال (end to end)
+        if: matrix.group == 'structure'
         run: node tests/e2e/offline.e2e.mjs
       - name: فحص المالية والمخاطر (end to end)
+        if: matrix.group == 'structure'
         run: node tests/e2e/finance.e2e.mjs
       - name: فحص الكيانات (end to end)
+        if: matrix.group == 'structure'
         run: node tests/e2e/orgs.e2e.mjs
       - name: فحص الربط بـ«رؤية» (المرحلة 2، «رؤية» مزيّفة)
+        if: matrix.group == 'structure'
         run: node tests/e2e/ruya-link.e2e.mjs
       - name: فحص اللقطات والمقارنة (خطوط الأساس م1–م2)
+        if: matrix.group == 'planning'
         run: node tests/e2e/snapshots.e2e.mjs
       - name: فحص اعتماد خطوط الأساس (م3)
+        if: matrix.group == 'planning'
         run: node tests/e2e/baseline.e2e.mjs
       - name: فحص المالية والانحراف (م4، بلا اتصال بـ«رؤية»)
+        if: matrix.group == 'planning'
         run: node tests/e2e/variance.e2e.mjs
       - name: "فحص الأتمتة (م5: الأحداث والاستبقاء)"
+        if: matrix.group == 'planning'
         run: node tests/e2e/automation.e2e.mjs
       - name: "فحص استيراد خطة 2027 (S2)"
+        if: matrix.group == 'planning'
         run: node tests/e2e/plan-import.e2e.mjs
       - name: "فحص لوحة المجلس (S3)"
+        if: matrix.group == 'planning'
         run: node tests/e2e/board.e2e.mjs
       - name: "فحص جاهزية التشغيل (S5)"
+        if: matrix.group == 'planning'
         run: node tests/e2e/readiness.e2e.mjs
       - name: "فحص تصحيح الهيكل (S1)"
+        if: matrix.group == 'planning'
         run: node tests/e2e/structure-fixes.e2e.mjs
       - name: "فحص المعالم كبوابات واعتماد الخطة (S6)"
+        if: matrix.group == 'planning'
         run: node tests/e2e/gates.e2e.mjs
       - name: "فحص البداية الجديدة ومكتبة الأرشيف (H0)"
+        if: matrix.group == 'planning'
         run: node tests/e2e/fresh-start.e2e.mjs
       - name: "فحص ترتيب بياناتك (S4)"
+        if: matrix.group == 'planning'
         run: node tests/e2e/data-setup.e2e.mjs
       - name: "فحص اجتماعات MI (الوارد والاستيراد والإقرار)"
+        if: matrix.group == 'governance'
         run: node tests/e2e/mi-meetings.e2e.mjs
       - name: "فحص ورش العمل (W1: اللوحة والاعتماد)"
+        if: matrix.group == 'governance'
         run: node tests/e2e/workshops.e2e.mjs
       - name: "فحص تحليل الورش (W2: «✨ حلّل» والمطابقة والتراجع)"
+        if: matrix.group == 'governance'
         run: node tests/e2e/workshop-analyze.e2e.mjs
       - name: "فحص الموطن والروابط (S-2: «＋ ربط» و«＋ إضافة»)"
+        if: matrix.group == 'governance'
         run: node tests/e2e/links.e2e.mjs
       - name: خريطة العلاقات (e2e)
+        if: matrix.group == 'governance'
         run: node tests/e2e/relations.e2e.mjs
       - name: مقاعد المجلس (e2e)
+        if: matrix.group == 'governance'
         run: node tests/e2e/seats.e2e.mjs
       - name: متطلبات المجلس (e2e)
+        if: matrix.group == 'governance'
         run: node tests/e2e/reqs.e2e.mjs
       - name: رحلة البراند (e2e)
+        if: matrix.group == 'governance'
         run: node tests/e2e/brand-journey.e2e.mjs
       - name: مركز المنظورات (e2e)
+        if: matrix.group == 'consistency'
         run: node tests/e2e/lenses.e2e.mjs
       - name: الموارد (e2e)
+        if: matrix.group == 'consistency'
         run: node tests/e2e/resources.e2e.mjs
       - name: الاتساق (e2e، G)
+        if: matrix.group == 'consistency'
         run: node tests/e2e/consistency.e2e.mjs
       - name: "الكيان في كل مكان (e2e، S3: التجميع بالكيان والمسار الموحّد)"
+        if: matrix.group == 'consistency'
         run: node tests/e2e/entity-everywhere.e2e.mjs
       - name: "فحص الانتقال والتصدير (م6: الترحيل ودون اتصال)"
+        if: matrix.group == 'consistency'
         run: node tests/e2e/migration.e2e.mjs
       - name: "فحص إغلاق المسار (م7: الحكم المختوم وخارج التسامح)"
+        if: matrix.group == 'consistency'
         run: node tests/e2e/closure.e2e.mjs
       - name: "دمج المكرر (e2e، S5: #home والتحويلات وشجرة/شبكة والروابط العميقة)"
+        if: matrix.group == 'consistency'
         run: node tests/e2e/merge-duplicates.e2e.mjs
       - name: فحص الإتاحة (axe، WCAG A/AA) وعرض 390px
+        if: matrix.group == 'consistency'
         run: node tests/e2e/a11y.e2e.mjs
+  smoke:
+    needs: browser
+    if: always()
+    runs-on: ubuntu-24.04
+    steps:
+      - name: التحقق من نجاح جميع مجموعات المتصفح
+        run: test "${{ needs.browser.result }}" = success
