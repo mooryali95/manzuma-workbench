@@ -162,6 +162,15 @@ export function close() {
   returnFocus = null;
 }
 
+/* لا تنقل التركيز من حقل اختاره المستخدم قبل اكتمال ظهور النافذة. */
+let initialFocusTimer;
+function focusOnOpen(target, delay) {
+  clearTimeout(initialFocusTimer);
+  initialFocusTimer = setTimeout(() => {
+    if (modalEl.dataset.open === 'true' && target?.isConnected && !modalEl.contains(document.activeElement)) target.focus();
+  }, delay);
+}
+
 function openShell() {
   if (modalEl.dataset.open !== 'true') returnFocus = document.activeElement;
   dirty = false;
@@ -239,10 +248,7 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
   openShell();
   /* v6.48: نموذج التعديل يعرف قيمه الأولى: «لا تغييرات» بدل حفظ فارغ، وتأكيد قبل تجاهل ما تغيّر */
   initial = edit ? collectFormData() : null;
-  setTimeout(() => {
-    const first = body.querySelector('[data-name]');
-    if (first) first.focus();
-  }, 100);
+  focusOnOpen(body.querySelector('[data-name]'), 100);
 }
 
 /* v6.x (UX-2): رسالة التأكيد وعنوان زرّه إلزاميان — لا سؤال تأكيد عام؛ تُذكر العاقبة والفعل (نمط brands.js) */
@@ -263,7 +269,7 @@ export function confirm({ title='تأكيد', message, confirmLabel, cancelLabel
   onCancel = null;
   openShell();
   /* الفعل الخطر لا يكون الافتراضي: التركيز على «إلغاء» */
-  setTimeout(() => modalEl.querySelector(isDanger ? '#modal-cancel' : '#modal-confirm')?.focus(), 50);
+  focusOnOpen(modalEl.querySelector(isDanger ? '#modal-cancel' : '#modal-confirm'), 50);
 }
 
 
@@ -298,5 +304,5 @@ export function reasonDialog({ title, message, label = 'السبب', placeholder
   };
   onCancel = null;
   openShell();
-  setTimeout(() => ta.focus(), 50);
+  focusOnOpen(ta, 50);
 }

@@ -59,7 +59,9 @@ export function resourceRows(store, list, k, scope, ids, params, index) {
 }
 
 export function facetLine(f) {
-  return `<span class="rs-chip">${esc(f.name)} · ${affLabel(f.aff)} · ${f.used}/${f.capacity ?? '—'} · ${states[f.state]}</span>`;
+  const state = f.state === 'available' ? 'المتبقي ' + (f.capacity - f.used) : states[f.state];
+  return `<span class="rs-load" data-cap="${attr(f.state)}"><b>${esc(f.name)}</b> ${affLabel(f.aff)}
+    <bdi class="tnum" dir="ltr">${f.used}/${f.capacity ?? '—'}</bdi><span class="rs-load-state">${state}</span></span>`;
 }
 
 export function membershipPanel(store, rec, oid) {
@@ -104,7 +106,7 @@ export function bindMemberships(root, store, rec, oid, ids, draw) {
     } });
   });
   root.querySelector('[data-person-task]')?.addEventListener('click', () => openForm({
-    title: 'إسناد مهمة إلى ' + rec.name_ar, intro: 'ستبقى المهمة في قائمتك الشخصية مرتبطة بمعرّف الفرد.',
+    title: 'إسناد مهمة إلى ' + rec.name_ar, intro: `ستبقى المهمة في قائمتك الشخصية مرتبطة بمعرّف الفرد <bdi dir="ltr">${esc(rec.id)}</bdi>.`,
     fields: [{ name: 'title', label: 'المهمة', required: true }, { name: 'due_date', label: 'الموعد', type: 'date' },
       { name: 'cid', label: 'المجلس', type: 'select', options: [{ value: '', label: 'بلا مجلس' },
         ...(store.councils || []).filter(c => !c._virtual && (!ids.length || ids.includes(String(c.id)))).map(c => ({ value: c.id, label: c.name_ar }))] }],

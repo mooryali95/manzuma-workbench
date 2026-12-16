@@ -49,6 +49,10 @@ try {
     try {
       await go('resources?rt=ind&f_o=&f_c=');
       await $('.rs-card[data-rid="person"]').waitFor();
+      await fits();
+      assert.ok(await $('.rs-f select, .rs-f input').evaluateAll(nodes => nodes.every(n => n.offsetHeight >= 44)));
+      assert.deepEqual((await $('.rs-card .rs-id bdi').allTextContents()).sort(), ['person', 'twin']);
+      assert.equal(await $('.rs-load[data-cap=available] .rs-load-state').textContent(), 'المتبقي 1');
       await $('select[data-f=rc]').selectOption('home');
       await $('select[data-f=rcap]').selectOption('full');
       assert.equal(await $('.rs-card').count(),1);
@@ -70,13 +74,24 @@ try {
       await $('[data-rid="twin"][class*=hero]').waitFor();
       assert.doesNotMatch(await $('[data-where-sec]').innerText(),/تكليف فريد/);
       await go('seats?council=home&f_o=origin');
-      await $('[data-plan-term]').click();
+      // Immediate interaction must survive the delayed initial focus of the form.
+      const keptFocus = await $('[data-plan-term]').evaluate(async button => {
+        button.click();
+        const input = document.querySelector('[data-name=seat_count]');
+        input.focus();
+        await new Promise(resolve => setTimeout(resolve, 150));
+        return document.activeElement === input;
+      });
+      assert.ok(keptFocus);
       await $('[data-name=seat_count]').fill('6');
       await $('[data-name=delegation]').fill('مراجعة الخطة');
       await confirm();
+      assert.equal((await stored()).council_terms.find(t => t.state === 'planned').seat_count, 6);
       await $('[data-plan-term]').click();
       await $('[data-name=seat_count]').fill('8');
       await confirm();
+      assert.equal((await stored()).council_terms.find(t => t.state === 'planned').seat_count, 8);
+      assert.match(await $('[data-next-term]').innerText(), /8 مقاعد/);
       assert.equal(await $('.st-seat').count(),4);
       await $('[data-start-term]').click();
       await confirm();

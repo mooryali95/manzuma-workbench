@@ -7,7 +7,7 @@
  */
 import { resourceRows, resourceFilters, scopedWhere, membershipPanel, bindMemberships, facetLine } from '../components/resource-memberships.js';
 import { AFFILIATION, AFF_FILTER, affKey, affLabel, affNext, ENTITY_ROLES, ROLE_KEYS, KIND, kindKey, resourcesOn, listOf, resourceTaskIndex, whereLine, filterResources,
-  affHistory, representatives, sectorsOf, dupsOf, mergePlan } from '../resources-model.js';
+  affHistory, representatives, sectorsOf, dupCandidates, dupsOf, mergePlan } from '../resources-model.js';
 import { canEditResources, createResource, updateResource, setAffiliation, confirmedSeatsOf, toggleRole, mergeResource } from '../resources-actions.js';
 import { SEAT_STATES } from '../seats-model.js';
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
@@ -59,6 +59,7 @@ function renderList(root, store, router, k, params) {
   const ids = scopeCouncilIds(store, scope);
   const scoped = scope.label?.kind && scope.label.kind !== 'all';
   const all = listOf(full, k);
+  const duplicateIds = new Set(dupCandidates(all).flat().map(r => r.id));
   const taskIndex = resourceTaskIndex(full);
   const base = resourceRows(store, all, k, scope, ids, params, taskIndex);
   const can = canEditResources(store);
@@ -94,7 +95,7 @@ function renderList(root, store, router, k, params) {
   const paint = (ff) => {
     const rows = filterResources(base, k === 'ind' ? { ...ff, aff: '' } : ff);
     list.innerHTML = rows.length ? `<p class="rs-count tnum">${rows.length} ${KIND[k].ar === 'فرد' ? (rows.length === 1 ? 'فرد' : 'أفراد') : (rows.length === 1 ? 'جهة' : 'جهات')}</p>
-      <div class="rs-grid">${rows.map(r => card(full, k, r, taskIndex, params.rc && k === 'ind' ? [params.rc] : ids)).join('')}</div>`
+      <div class="rs-grid">${rows.map(r => card(full, k, r, taskIndex, duplicateIds.has(r.id), params.rc && k === 'ind' ? [params.rc] : ids)).join('')}</div>`
       : `<p class="rs-empty">${base.length ? 'لا نتائج بهذه الفلاتر.' : scoped ? 'لا أحد يعمل في مجالس هذا النطاق.' : 'لا موارد بعد.'}</p>`;
   };
   paint(f);
@@ -108,11 +109,12 @@ function renderList(root, store, router, k, params) {
   root.querySelector('[data-add]')?.addEventListener('click', () => addForm(store, k, sectors, () => draw()));
 }
 
-function card(full, k, r, taskIndex, ids) {
+function card(full, k, r, taskIndex, duplicate, ids) {
   const w = scopedWhere(full, k, r.id, taskIndex, ids);
   const ent = k === 'ind' && r.entity_id ? (full.entities || []).find(e => String(e.id) === String(r.entity_id) && !e.deleted_at) : null;
   return `<a class="rs-card" href="${attr(hrefOf({ rt: k, rid: r.id }))}" data-rid="${attr(r.id)}" data-aff="${attr(affKey(r.affiliation))}">
     <span class="rs-card-h"><b class="rs-name">${esc(r.name_ar || '')}</b>${r.facets?.length > 1 ? '' : affBadge(r.affiliation)}</span>
+    ${duplicate ? `<span class="rs-id">معرّف ${KIND[k].ar} · <bdi dir="ltr">${esc(r.id)}</bdi></span>` : ''}
     <span class="rs-chips">
       ${(r.facets || []).map(facetLine).join('')}
       ${r.sector ? `<span class="rs-chip">${esc(r.sector)}</span>` : ''}
@@ -178,7 +180,7 @@ function renderOne(root, store, router, k, rec0) {
         <p class="rs-sub">${rec.sector ? `<span class="rs-chip">${esc(rec.sector)}</span>` : ''}${ent ? `<a class="rs-chip" href="${attr(hrefOf({ rt: 'ent', rid: ent.id }))}">يمثل ${esc(ent.name_ar || '')}</a>` : ''}
           ${rec.affiliation_at && AFFILIATION[rec.affiliation] ? `<span>${affLabel(rec.affiliation)} منذ ${esc(dualDate(rec.affiliation_at))}</span>` : ''}</p>
         ${rec.notes ? `<p class="rs-notes">${esc(rec.notes)}</p>` : ''}
-        ${dups.length ? `<p class="rs-dup" data-dup>⚠ اسم مشابه: ${dups.map(d => `<a href="${attr(hrefOf({ rt: k, rid: d.id }))}">${esc(d.name_ar)}</a>`).join('، ')}</p>` : ''}
+        ${dups.length ? `<p class="rs-id">المعرّف · <bdi dir="ltr">${esc(rec.id)}</bdi></p><p class="rs-dup" data-dup>⚠ اسم مشابه · ${dups.map(d => `<a href="${attr(hrefOf({ rt: k, rid: d.id }))}">${esc(d.name_ar)} · <bdi dir="ltr">${esc(d.id)}</bdi></a>`).join('، ')}</p>` : ''}
         ${can ? `<div class="rs-acts">
           <button type="button" class="btn sm primary" data-aff-change>⇄ غيّر الانتماء العام</button>
           <button type="button" class="btn sm ghost" data-edit>✎ تعديل</button>
@@ -243,7 +245,7 @@ function renderOne(root, store, router, k, rec0) {
     if (!others.length) { toastError('لا مورد آخر للدمج فيه'); return; }
     openForm({ title: `ادمج «${rec.name_ar}» في…`, intro: 'يُنقل كل ما يخصه (المقاعد والتشكيلات والممثلون والأعمال التي هو عميلها) إلى المورد المختار، ثم يذهب هو إلى المحذوفات.',
       fields: [{ name: 'into', label: 'المورد الباقي', type: 'select', value: String(others[0].id),
-        options: others.map(r => ({ value: String(r.id), label: `${r.name_ar}${dupIds.has(String(r.id)) ? ' · اسم مشابه' : ''}` })) }],
+        options: others.map(r => ({ value: String(r.id), label: `${r.name_ar}${dupIds.has(String(r.id)) ? ' · اسم مشابه · ' + r.id : ''}` })) }],
       confirmLabel: 'معاينة',
       confirm: (d) => {
         const into = others.find(r => String(r.id) === String(d.into));
