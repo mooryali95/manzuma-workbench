@@ -10,7 +10,7 @@
  *  (g) 390px: ربع واحد افتراضياً ولا تمرير أفقي للصفحة. ولا أخطاء JavaScript.
  *  (h) S4 نسخة المجلس: الطباعة من عرض الربع تطبع السنة كاملة بالمسارات مفتوحة، والختم بالنطاق والفلاتر والتاريخين،
  *      وأسماء المعالم، ثم تعود الصفحة كما كانت؛ و18 صفاً (عدد الخطة) في صفحة PDF واحدة 16:9.
- *  (i) S4 تصدير CSV: ملف بـBOM، يطابق الفلتر، بلا مبالغ، والصف بلا مراحل لا يُصدَّر.
+ *  (i) S4 تصدير CSV: ملف بـBOM، يطابق الفلتر، بلا مبالغ، وسطر مستقل لكل عمل بلا مراحل.
  */
 import { createServer } from 'node:http';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -44,11 +44,11 @@ const FIXTURE = {
     { id: 'c_f', name: 'الموهوب', entity_type: 'مفهوم', portfolio_id: 'pf_foundation', council_id: 'council_manzuma', is_active: true, updated_at: NOW }],
   products: [
     { id: 'p_nadwa', name: 'الندوة (5 دول)', entity_type: 'منتج', parent_id: 'c_g', is_active: true, status: 'active', plan_lane: 'growth', plan_state: 'proposed', updated_at: NOW },
-    { id: 'p_raed', name: 'رائد', entity_type: 'منتج', parent_id: 'c_f', is_active: true, status: 'active', plan_lane: 'foundation', updated_at: NOW },
-    { id: 'p_off', name: 'خارج اللوحة', entity_type: 'منتج', parent_id: 'c_f', is_active: true, status: 'active', updated_at: NOW }],
+    { id: 'p_raed', name: 'رائد', entity_type: 'منتج', parent_id: 'c_f', is_active: true, status: 'active', plan_lane: 'foundation', plan_state: 'approved', updated_at: NOW },
+    { id: 'p_off', name: 'ينتظر التصنيف', entity_type: 'منتج', parent_id: 'c_f', is_active: true, status: 'active', updated_at: NOW }],
   initiatives: [
     { id: 'i_hikma', name: 'مجلس الحكمة', entity_type: 'مبادرة', parent_id: 'c_f', is_active: true, status: 'active', plan_lane: 'councils', plan_state: 'proposed', updated_at: NOW },
-    { id: 'i_id', name: 'الهوية والظهور الرقمي', entity_type: 'مبادرة', parent_id: 'c_f', is_active: true, status: 'active', plan_lane: 'enablers', updated_at: NOW }],
+    { id: 'i_id', name: 'الهوية والظهور الرقمي', entity_type: 'مبادرة', parent_id: 'c_f', is_active: true, status: 'active', plan_lane: 'enablers', plan_state: 'approved', updated_at: NOW }],
   projects: [], decisions: [], individuals: [], entities: [], formations: [], formation_members: [], formation_entities: [],
   project_phases: [
     ph('n1', 'p_nadwa', 'تصميم', 'design', '2027-01-01', '2027-02-24', { plan_state: 'proposed', progress: 30 }),
@@ -97,7 +97,7 @@ async function sh(page) {
   check(p?.zoom === 'year', 'الطباعة من الربع تطبع السنة كاملة', p?.zoom);
   check(p?.rows === 2, 'المسار المطويّ مفتوح في الطباعة، والفلتر محفوظ (مقترح = 2)', String(p?.rows));
   check(p?.msl === 2 && p?.headShown && p?.filters === 'none', 'أسماء المعالم والختم ظاهران، والفلاتر مخفية');
-  check(/المجلس/.test(p?.head) && /الاعتماد: مقترح/.test(p?.head) && /2 من 4/.test(p?.head) && /14\d\d/.test(p?.head), 'الختم: النطاق والفلاتر والعدد والتاريخ الهجري', short(p?.head));
+  check(/المجلس/.test(p?.head) && /الاعتماد: مقترح/.test(p?.head) && /2 من 5/.test(p?.head) && /14\d\d/.test(p?.head), 'الختم: النطاق والفلاتر والعدد والتاريخ الهجري', short(p?.head));
   check(Number(p?.ps) > 0 && Number(p?.ps) <= 1, 'مقياس الصفحة محسوب', p?.ps);
   check(await page.locator('.cb-wrap[data-zoom="quarter"]').count() === 1 && !(await page.evaluate(() => document.body.classList.contains('cb-printing'))), 'الصفحة عادت إلى الربع بعد الطباعة');
   check((await hashParams(page)).qt === '2', 'الرابط لم يتغير');
@@ -107,7 +107,7 @@ async function sh(page) {
   /* 18 صفاً كالخطة الحقيقية ← صفحة PDF واحدة 16:9 */
   await page.evaluate(async () => {
     const s = window.__manzuma.store;
-    for (let i = 0; i < 14; i++) {
+    for (let i = 0; i < 13; i++) {
       await s.actCreate('initiatives', { id: 'x' + i, name: 'صف إضافي ' + (i + 1), entity_type: 'مبادرة', parent_id: 'c_f', is_active: true, status: 'active', plan_lane: ['growth', 'foundation', 'councils', 'enablers'][i % 4] });
       await s.actCreate('project_phases', { id: 'xp' + i, item_id: 'x' + i, name_ar: 'بناء', kind: 'build', start_date: '2027-02-01', end_date: '2027-06-30', status: 'not_started', progress: 0, sort_order: 0 });
       await s.actCreate('project_phases', { id: 'xm' + i, item_id: 'x' + i, name_ar: 'معلم ' + i, is_milestone: true, start_date: '2027-07-01', end_date: '2027-07-01', status: 'not_started', progress: 0, sort_order: 1 });
@@ -132,7 +132,7 @@ async function sh(page) {
     await page.emulateMedia({ media: 'screen' });
     await page.evaluate(() => { document.body.classList.remove('cb-printing'); document.getElementById('cb-page-style')?.remove(); const r = document.getElementById('app-root'); r.classList.remove('cb-print-root'); r.style.removeProperty('--cb-ps'); });
   }
-  await page.evaluate(async () => { const s = window.__manzuma.store; for (let i = 0; i < 14; i++) { await s.actRemove('project_phases', 'xp' + i); await s.actRemove('project_phases', 'xm' + i); await s.actRemove('initiatives', 'x' + i); } });
+  await page.evaluate(async () => { const s = window.__manzuma.store; for (let i = 0; i < 13; i++) { await s.actRemove('project_phases', 'xp' + i); await s.actRemove('project_phases', 'xm' + i); await s.actRemove('initiatives', 'x' + i); } });
 }
 
 async function si(page) {
@@ -164,6 +164,8 @@ async function overview(page) {
   await page.locator('.ov-banner a').click();
   await page.waitForSelector('.cb-grid', { timeout: 4000 });
   check((await hashParams(page)).f_pf === 'pf_foundation', 'يبقى النطاق بعد العودة للوحة');
+  check(await page.locator('.cb-row').count() === 4, 'اللوحة تعرض معرّفات المصفوفة نفسها');
+  check(await page.locator('[data-lane="unassigned"] [data-row-id="p_off"]').count() === 1, 'صف بلا مسار مستقل');
   await gotoHash(page, BOARD + '&f_c=');
 }
 
@@ -171,13 +173,13 @@ async function sa(page) {
   console.log(`${TAG} (a) المسارات والصفوف`);
   await gotoHash(page, BOARD + '&z=year');
   const lanes = await page.$$eval('.cb-lane', ls => ls.map(l => l.dataset.lane));
-  check(lanes.join() === 'growth,foundation,councils,enablers', 'المسارات الأربعة بالترتيب', lanes.join());
-  check(await page.locator('.cb-row').count() === 4, '4 صفوف (خارج اللوحة مستبعد)', String(await page.locator('.cb-row').count()));
-  check(await page.locator('.cb-bar').count() === 8, '8 مراحل', String(await page.locator('.cb-bar').count()));
+  check(lanes.join() === 'growth,foundation,councils,enablers,unassigned', 'المسارات الأربعة ثم بلا مسار', lanes.join());
+  check(await page.locator('.cb-row').count() === 5, 'كل الأعمال بما فيها غير المصنف', String(await page.locator('.cb-row').count()));
+  check(await page.locator('.cb-bar').count() === 9, '9 مراحل', String(await page.locator('.cb-bar').count()));
   check(await page.locator('.cb-ms').count() === 2, 'معلمان ◆');
   check(await page.locator('.cb-bar.is-proposed').count() === 5, 'المقترح بإطار متقطع (5)');
   check(await page.locator('.cb-row[data-row-id="p_nadwa"] .cb-prop').count() === 1, 'شارة «مقترح» على الصف');
-  check(/4 من 4/.test(await page.locator('[data-cb-count]').innerText()), 'العدّ «4 من 4»');
+  check(/5 من 5/.test(await page.locator('[data-cb-count]').innerText()), 'العدّ «5 من 5»');
   const kinds = await page.$$eval('.cb-bar', bs => [...new Set(bs.map(b => b.dataset.kind))].sort().join());
   check(kinds === 'build,cmo,continuous,design,emo,operate', 'الأنواع الستة ملوّنة', kinds);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/board-${page.viewportSize().width}.png`, fullPage: true });
@@ -201,7 +203,7 @@ async function sb(page) {
   await page.waitForTimeout(500);
   hp = await hashParams(page);
   check(hp.bk && !hp.bk.split(',').includes('design') && hp.bk.split(',').includes('build'), 'مفتاح القراءة يخفي «تصميم» ويكتبه في الرابط', hp.bk);
-  check(await page.locator('.cb-bar[data-kind="design"]').count() === 0 && await page.locator('.cb-bar').count() === 7, 'أشرطة التصميم اختفت');
+  check(await page.locator('.cb-bar[data-kind="design"]').count() === 0 && await page.locator('.cb-bar').count() === 8, 'أشرطة التصميم اختفت');
   check(await page.locator('[data-kind-toggle="design"]').getAttribute('aria-pressed') === 'false', 'الزر يعلن حالته (aria-pressed)');
   await page.locator('[data-kind-toggle="design"]').click();
   await page.waitForTimeout(500);
@@ -277,12 +279,12 @@ async function sf(page) {
   await gotoHash(page, BOARD + '&z=year');
   await page.locator('[data-fold="councils"]').click();
   await page.waitForTimeout(300);
-  check(await page.locator('[data-fold="councils"]').getAttribute('aria-expanded') === 'false' && await page.locator('.cb-row').count() === 3, 'طيّ «المجالس»');
+  check(await page.locator('[data-fold="councils"]').getAttribute('aria-expanded') === 'false' && await page.locator('.cb-row').count() === 4, 'طيّ «المجالس»');
   await page.reload(); await page.waitForSelector('#app-root > *'); await page.waitForTimeout(700);
-  check(await page.locator('.cb-row').count() === 3, 'الطيّ يبقى بعد إعادة التحميل');
+  check(await page.locator('.cb-row').count() === 4, 'الطيّ يبقى بعد إعادة التحميل');
   await page.locator('[data-fold="councils"]').click();
   await page.waitForTimeout(300);
-  check(await page.locator('.cb-row').count() === 4, 'الفتح يعيده');
+  check(await page.locator('.cb-row').count() === 5, 'الفتح يعيده');
   await gotoHash(page, '#roadmap');
   check(await page.locator('.cb-mode a[href^="#roadmap?view=board"]').count() === 1, 'الجانت فيه مبدّل «لوحة المجلس»');
   await page.locator('.cb-mode a[href^="#roadmap?view=board"]').click();

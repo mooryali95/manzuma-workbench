@@ -609,8 +609,8 @@ export function renderPortfolioHome(root, store, router, params = {}) {
     </section>
 
     <nav class="ph-links" aria-label="روابط">
-      <a href="#roadmap?pf=${attr(encodeURIComponent(pfId))}">${icon('roadmap')} الخطة الشاملة</a>
-      <a href="#structure?pf=${attr(encodeURIComponent(pfId))}">${icon('structure')} هيكل هذه المحفظة</a>
+      <a href="#roadmap?f_pf=${attr(encodeURIComponent(pfId))}">${icon('roadmap')} الخطة الشاملة</a>
+      <a href="#structure?f_pf=${attr(encodeURIComponent(pfId))}">${icon('structure')} هيكل هذه المحفظة</a>
       <a href="#map?key=${attr(encodeURIComponent('portfolio:' + pfId))}">${icon('map')} الخريطة</a>
     </nav>
 

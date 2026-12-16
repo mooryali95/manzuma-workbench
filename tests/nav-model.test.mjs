@@ -126,7 +126,7 @@ test('v6.61: ثلاثة تبويبات: كل المحافظ · المحفظة (�
   const keys = (route, o) => hubTabs(route, null, o).map(t => t.key + (t.active ? '*' : ''));
   assert.deepEqual(keys('board'), ['board*', 'roadmap']);
   assert.deepEqual(keys('portfolio?pf=p1'), ['board', 'portfolio*', 'roadmap']);
-  assert.equal(hubTabs('portfolio?pf=p1').find(t => t.key === 'roadmap').href, '#roadmap?pf=p1');
+  assert.equal(hubTabs('portfolio?pf=p1').find(t => t.key === 'roadmap').href, '#roadmap?f_pf=p1');
   assert.deepEqual(keys('roadmap?pf=p1'), ['board', 'portfolio', 'roadmap*']);
   assert.equal(hubTabs('roadmap', null, { pf: 'p2' }).find(t => t.key === 'portfolio').href, '#portfolio?pf=p2');
   assert.equal(hubTabs('roadmap').find(t => t.key === 'roadmap').href, '#roadmap');

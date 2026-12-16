@@ -7,7 +7,7 @@
  *   ← { portfolio, council, siblings:[{id,name,late}], health:{late,at_risk,on_track,noplan},
  *       kpis:{active,late,atRisk,coverage,due14,decisions}, exceptions:[{id,name,reason,kind,due,owner}], items:[...] }
  *
- * v6.61: العضوية = المحفظة الفعلية (portfolio_override_id إن وُجد، وإلا محفظة المفهوم الأم)،
+ * v6.61: العضوية = المحفظة الفعلية من resolveHome بما فيها التخصيص الموروث من المنتج،
  *   فتصح في الوضعين المسطّح والعادي كما في store.effectivePortfolioId.
  * v6.61: الصحة من healthOfItem، والتغطية بتعريف «كل المحافظ» (board-model): غير المكتمل الذي له planner_project_id، ومتوسط الإنجاز ليس مؤشراً رئيسياً.
  * v6.61: القرار المعلّق = orbit_decision غير فارغ على العنصر (كما في orbit-model).
@@ -31,27 +31,17 @@ const isoDay = (v) => (v ? String(v).slice(0, 10) : null);
 /* v6.61: البيانات الكاملة (المحفظة قد تكون في مجلس غير المجلس الحالي)، وإلا إسقاط المجلس */
 const dataOf = (store) => store?.full || store?.state || {};
 
-/* المحفظة الفعلية لعنصر (نسخة نقية من store.effectivePortfolioId) */
-export function effectivePf(item, conceptById) {
-  if (item?.portfolio_override_id != null && item.portfolio_override_id !== '') return String(item.portfolio_override_id);
-  const c = conceptById.get(String(item?.parent_id));
-  return c?.portfolio_id != null ? String(c.portfolio_id) : null;
-}
-/* S1: المحفظة الفعلية بـresolveHome (يشمل الشكل القديم parent_id → منتج، وportfolio_id المباشر) */
-function homePf(item, data, concepts) {
-  const pf = effectivePf(item, concepts);
-  if (pf != null) return pf;
-  const h = resolveHome(item, data);
-  return !h.conceptId || concepts.has(h.conceptId) ? h.portfolioId : null;   /* المفهوم المؤرشف لا يعطي موطناً */
-}
-
 /* أعمال التنفيذ (مبادرات ومشاريع) في المحفظة، موسومة بجدولها */
 export function membersOf(data, pfId) {
   const concepts = new Map(live(data, 'concepts').map(c => [String(c.id), c]));
   const id = String(pfId);
   const out = [];
-  for (const tb of ['initiatives', 'projects'])
-    for (const r of live(data, tb)) if (homePf(r, data, concepts) === id) out.push({ ...r, _tb: tb });
+  for (const tb of ['initiatives', 'projects']) {
+    for (const r of live(data, tb)) {
+      const home = resolveHome(r, data);
+      if (home.portfolioId === id && (!home.conceptId || concepts.has(home.conceptId))) out.push({ ...r, _tb: tb });
+    }
+  }
   return { items: out, concepts };
 }
 

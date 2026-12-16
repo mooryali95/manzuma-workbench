@@ -595,7 +595,7 @@ function renderShellHeader(rootHeader) {
     const header = rootHeader;
     /* V2: وجهة كل تبويب تتبع المستوى الحالي (f_o/f_b)، فتبديل التبويب يبقي المستوى */
     const lvl = currentLevel();
-    header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.setAttribute('href', tabHref(a.dataset.nav, lvl, navAccess())); });
+    header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.setAttribute('href', tabHref(a.dataset.nav, lvl, navAccess(), route)); });
     header.querySelectorAll('.nav-link[data-nav], .util-link[data-nav], .nav-more-item').forEach(a => {
       const active = a.dataset.nav === current;
       a.classList.toggle('active', active);

@@ -19,8 +19,7 @@ import { hubTabsHtml } from '../components/hub-tabs.js';
 import { openEditItemModal, deleteItem, openEditConceptModal } from './portfolio.js';
 import { runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
 import { gearHtml, wireGears } from '../components/gear.js';
-import { scopeCouncilIds } from '../scope.js';
-import { scopedState } from '../scope-sync.js';
+import { planningScope } from '../council-data.js';
 
 const ADD_LABEL = { concept: 'مفهوم جديد', product: 'منتج جديد', initiative: 'مبادرة جديدة', project: 'مشروع جديد' };
 const TABS = [
@@ -31,10 +30,11 @@ const TABS = [
 ];
 
 export function renderStructure(root, store, router, params = {}) {
-  const st = scopedState(store, scopeCouncilIds(store));
+  const { f, state: st } = planningScope(store, { ...params, q: '' }, { includeOtherPortfolios: true });
   const tab = TABS.some(t => t.key === params.tab) ? params.tab : (params.concept ? 'product' : 'product');
   const conceptId = params.concept || '';
-  const portfolioId = params.f_pf || params.pf || '';
+  const portfolioId = f.pf.join(',');
+  const selectedPfs = new Set(f.pf);
   const q = params.q || '';
   const counts = structureCounts(st);
   const workCounts = new Map();
@@ -42,13 +42,13 @@ export function renderStructure(root, store, router, params = {}) {
     let selected = 0;
     for (const row of st[KIND[kind].table] || []) {
       if (row.is_active === false || row.deleted_at) continue;
-      const id = resolveHome(row, st).portfolioId;
+      const id = resolveHome(row, store.full).portfolioId;
       workCounts.set(id, (workCounts.get(id) || 0) + 1);
-      if (id === portfolioId) selected++;
+      if (selectedPfs.has(id)) selected++;
     }
     if (portfolioId) counts[kind] = selected;
   }
-  if (portfolioId) counts.concept = (st.concepts || []).filter(c => c.is_active !== false && String(c.portfolio_id) === portfolioId).length;
+  if (portfolioId) counts.concept = (st.concepts || []).filter(c => c.is_active !== false && selectedPfs.has(String(c.portfolio_id))).length;
   const canWrite = store.canWrite && !store.isProposer;
   const pctOf = (r) => { const p = store.planOf(r); return p ? Number(p.overall_pct) || 0 : null; };
   const concept = conceptId ? (st.concepts || []).find(c => String(c.id) === String(conceptId)) : null;
@@ -74,7 +74,7 @@ export function renderStructure(root, store, router, params = {}) {
     </section>
     ${!pfTop && pfs.length ? `<div class="sx-portfolios" role="group" aria-label="محافظ الكيان">
       <button type="button" class="btn sm" data-sx-pf="" aria-pressed="${!portfolioId}">كل المحافظ</button>
-      ${pfs.map(p => `<button type="button" class="btn sm" data-sx-pf="${attr(p.id)}" aria-pressed="${String(p.id) === portfolioId}">${esc(pfLabel(p))} <b class="tnum">${workCounts.get(String(p.id)) || 0}</b></button>`).join('')}
+      ${pfs.map(p => `<button type="button" class="btn sm" data-sx-pf="${attr(p.id)}" aria-pressed="${selectedPfs.has(String(p.id))}">${esc(pfLabel(p))} <b class="tnum">${workCounts.get(String(p.id)) || 0}</b></button>`).join('')}
     </div>` : ''}
     <nav class="sx-tabs" role="tablist" aria-label="مستويات الهيكل">
       ${TABS.map(t => `<button role="tab" type="button" class="sx-tab${t.key === tab ? ' on' : ''}" aria-selected="${t.key === tab}" data-tab="${t.key}">
@@ -84,11 +84,12 @@ export function renderStructure(root, store, router, params = {}) {
       <label class="sx-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث بالاسم أو العميل أو المسؤول" value="${attr(q)}" aria-label="بحث"></label>
       ${pfTop && pfs.length ? `<select class="sx-concept sx-pf" aria-label="المحفظة">
         <option value="">كل المحافظ</option>
+        ${selectedPfs.size > 1 ? `<option value="${attr(portfolioId)}" selected>المحافظ المحددة · ${selectedPfs.size}</option>` : ''}
         ${pfs.map(p => `<option value="${attr(p.id)}"${String(p.id) === String(portfolioId) ? ' selected' : ''}>${esc(pfLabel(p))}</option>`).join('')}
       </select>` : ''}
       ${tab !== 'concept' ? `<select class="sx-concept" aria-label="المفهوم">
         <option value="">كل المفاهيم</option>
-        ${(st.concepts || []).filter(c => c.is_active !== false && (!portfolioId || String(c.portfolio_id) === String(portfolioId))).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))
+        ${(st.concepts || []).filter(c => c.is_active !== false && (!portfolioId || selectedPfs.has(String(c.portfolio_id)))).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))
           .map(c => `<option value="${attr(c.id)}"${String(c.id) === String(conceptId) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
       </select>` : ''}
       ${concept ? `<span class="sx-filter">المفهوم: <b>${esc(concept.name)}</b> <button type="button" data-a="clear" aria-label="إزالة التصفية">✕</button></span>` : ''}
@@ -97,7 +98,7 @@ export function renderStructure(root, store, router, params = {}) {
 
   const body = root.querySelector('.sx-body');
   body.innerHTML = (canWrite ? `<div class="it-toolbar"><button class="btn primary sm" type="button" data-a="add">＋ ${ADD_LABEL[tab]}</button></div>` : '')
-    + (tab === 'concept' ? conceptsHtml(store, q, portfolioId, canWrite) : groupedRows(store, st, structureRows(st, { kind: tab, conceptId, portfolioId, q, pctOf }), tab, canWrite));
+    + (tab === 'concept' ? conceptsHtml(store, st, q, selectedPfs, canWrite) : groupedRows(store, st, structureRows(st, { homeData: store.full, kind: tab, conceptId, portfolioId, q, pctOf }), tab, canWrite));
 
   root.querySelector('.sx-tabs').addEventListener('click', (e) => {
     const t = e.target.closest('[data-tab]'); if (t) go({ tab: t.dataset.tab });
@@ -106,7 +107,7 @@ export function renderStructure(root, store, router, params = {}) {
   let timer;
   inp.addEventListener('input', () => {
     clearTimeout(timer);
-    timer = setTimeout(() => { go({ q: inp.value.trim() || undefined }); }, 250);
+    timer = setTimeout(() => { if (inp.isConnected) go({ q: inp.value.trim() || undefined }); }, 250);
   });
   if (q) { inp.focus(); inp.setSelectionRange(q.length, q.length); }
   root.querySelector('.sx-concept:not(.sx-pf)')?.addEventListener('change', (e) => go({ concept: e.target.value || undefined }));
@@ -184,19 +185,22 @@ function rowsHtml(rows, kind, canAdd, canWrite = false, store = null) {
   </div>`;
 }
 
-function conceptsHtml(store, q, portfolioId = '', canWrite = false) {
-  const st = scopedState(store, scopeCouncilIds(store));
+function conceptsHtml(store, st, q, selectedPfs, canWrite = false) {
   const H = buildHierarchy(st, st.councils || []);
   const roll = rollupProgress(H.list.filter(n => n.level !== 'brand'),
     (n) => n.level === 'item' && n.planId ? store.planOf(n.raw)?.overall_pct ?? null : null);
   const norm = (s) => String(s ?? '').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه');
   const live = (a) => (a || []).filter(r => r.is_active !== false);
-  const list = live(st.concepts).filter(c => (!q || norm(c.name).includes(norm(q))) && (!portfolioId || String(c.portfolio_id) === String(portfolioId)))
+  const list = live(st.concepts).filter(c => (!q || norm(c.name).includes(norm(q))) && (!selectedPfs.size || selectedPfs.has(String(c.portfolio_id))))
     .sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
   if (!list.length) return '<div class="it-empty">لا مفاهيم هنا.</div>';
   const cards = (arr) => `<div class="sx-cards">${arr.map(c => {
-    const prods = live(st.products).filter(p => resolveHome(p, st).conceptId === String(c.id));   /* S1 */
-    const works = [...live(st.initiatives), ...live(st.projects)].filter(w => resolveHome(w, st).conceptId === String(c.id));
+    const belongs = row => {
+      const h = resolveHome(row, store.full);
+      return h.conceptId === String(c.id) && h.portfolioId === (c.portfolio_id == null ? null : String(c.portfolio_id));
+    };
+    const prods = live(st.products).filter(belongs);
+    const works = [...live(st.initiatives), ...live(st.projects)].filter(belongs);
     const r = roll.get('concept:' + c.id);
     return `<a class="sx-card" href="#concept?id=${attr(c.id)}">
       <span class="sx-card-h">💡 ${esc(c.name)}${canWrite ? actsHtml('concept', String(c.id), c.name, store) : ''}</span>

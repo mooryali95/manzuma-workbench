@@ -4,17 +4,17 @@
  *   boardCsv(view, { hijriOf, stamp })  ← نص CSV (BOM + CRLF) لما يظهر بعد الفلترة، بلا مبالغ
  *   boardCsvName(year, today)          ← council-board-2027-2026-12-09.csv
  *   scopeStamp({ ... })                ← أسطر الختم: النطاق والفلاتر بأسمائها
- * الخلايا عبر csvCell (حماية من حقن الصيغ). الصفوف بلا مراحل ولا معالم لا تُصدَّر (تظهر في الطباعة فقط).
+ * الخلايا عبر csvCell (حماية من حقن الصيغ). يحتفظ العمل بلا مراحل أو معالم بسطر مستقل.
  */
 
 import { csvCell } from './exec-model.js';
 import { PHASE_KINDS } from './phase-kind.js';
 import { PHASE_STATUSES } from './models.js';
-import { LANES, BOARD_STATES, BOARD_HEALTH } from './council-board-model.js';
+import { BOARD_LANES, BOARD_STATES, BOARD_HEALTH } from './council-board-model.js';
 
 export const BOARD_CSV_COLS = ['المسار', 'العمل', 'السطر', 'نوع المرحلة', 'الاسم', 'البداية (ميلادي)', 'النهاية (ميلادي)',
-  'البداية (هجري)', 'الإنجاز %', 'الحالة', 'الاعتماد'];
-const STATE = { proposed: 'مقترح', approved: 'معتمد' };
+  'البداية (هجري)', 'الإنجاز %', 'الحالة', 'الاعتماد', 'معرّف العمل'];
+const stateLabel = key => BOARD_STATES.find(s => s.key === key)?.label ?? 'غير محدد';
 
 /* صفوف التصدير بالترتيب: المسار ← العمل ← المراحل بتاريخ البداية ثم المعالم بتاريخها */
 export function boardCsvRows(view, { hijriOf = () => '' } = {}) {
@@ -23,10 +23,11 @@ export function boardCsvRows(view, { hijriOf = () => '' } = {}) {
     const ph = [...(r.phases || [])].sort((a, b) => String(a.start).localeCompare(String(b.start)));
     for (const p of ph) out.push([l.name, r.name, 'مرحلة', p.kindLabel || (PHASE_KINDS[p.kind]?.label ?? 'بلا نوع'), p.name || '',
       p.start, p.end, hijriOf(p.start), String(p.progress ?? 0), PHASE_STATUSES[p.status]?.label_ar || p.status || '',
-      STATE[p.state || r.state] || STATE.approved]);
+      stateLabel(p.state || r.state), r.id]);
     const ms = [...(r.milestones || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    if (!ph.length && !ms.length) out.push([l.name, r.name, 'عمل بلا مراحل في السنة', '', '', '', '', '', '', '', stateLabel(r.state), r.id]);
     for (const m of ms) out.push([l.name, r.name, 'معلم ◆', '', m.label || '', m.date, m.date, hijriOf(m.date),
-      m.done ? '100' : '0', m.done ? 'متحقق' : 'لم يتحقق', STATE[m.state || r.state] || STATE.approved]);
+      m.done ? '100' : '0', m.done ? 'متحقق' : 'لم يتحقق', stateLabel(m.state || r.state), r.id]);
   }
   return out;
 }
@@ -55,7 +56,7 @@ export function scopeStamp({ year, zoom = 'year', q = 1, scope = {}, lanes = [],
   if (scope.brands?.length) parts.push(['البراند', scope.brands.join('، ')]);
   if (scope.entities?.length) parts.push(['الجهة', scope.entities.join('، ')]);
   const filters = [
-    lanes.length && `المسار: ${names(lanes, LANES).join('، ')}`,
+    lanes.length && `المسار: ${names(lanes, BOARD_LANES).join('، ')}`,
     kinds.length && `النوع: ${kinds.map(kindName).join('، ')}`,
     states.length && `الاعتماد: ${names(states, BOARD_STATES, 'key', 'label').join('، ')}`,
     health.length && `الصحة: ${names(health, BOARD_HEALTH, 'key', 'label').join('، ')}`,

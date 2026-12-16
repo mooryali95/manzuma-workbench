@@ -8,7 +8,7 @@
  */
 
 import { productLabel, productTail, CLIENT_STATUS, resolveHome } from './hierarchy-model.js';
-import { portfolioHome, effectivePf } from './portfolio-home-model.js'; /* v6.61 */
+import { portfolioHome } from './portfolio-home-model.js'; /* v6.61 */
 import { councilTarget } from './nav-model.js'; /* v6.61: المجلس ذو المحفظة الواحدة يفتحها */
 
 export const KIND = {
@@ -63,17 +63,18 @@ export function itemContext(state, id) {
  * opts: { kind, conceptId, q, pctOf(item)→number|null, entities }
  * كل صف: { id, kind, name, concept, product, client, clientStatus, owner, pct, hasPlan, href }
  */
-export function structureRows(state, { kind, conceptId = '', portfolioId = '', q = '', pctOf = () => null } = {}) {
+export function structureRows(state, { kind, conceptId = '', portfolioId = '', homeData = state, q = '', pctOf = () => null } = {}) {
+  const selected = new Set(String(portfolioId).split(',').filter(Boolean));
   const concepts = new Map((state.concepts || []).map(c => [String(c.id), c]));
   const products = new Map(live(state.products).map(p => [String(p.id), p]));
   const ents = new Map((state.entities || []).map(e => [String(e.id), e]));
   const norm = (s) => String(s ?? '').trim().replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي');
   const nq = norm(q);
-  const hOf = (r) => resolveHome(r, state);   /* S1 */
+  const hOf = (r) => resolveHome(r, homeData);   /* S1 */
   return live(state[KIND[kind].table])
     .filter(r => !conceptId || String(hOf(r).conceptId) === String(conceptId))
     /* v6.35: المحفظة الفعلية: تجاوز العنصر إن وُجد، وإلا محفظة مفهومه */
-    .filter(r => !portfolioId || String(hOf(r).portfolioId || '') === String(portfolioId))
+    .filter(r => !selected.size || selected.has(hOf(r).portfolioId))
     .map(r => {
       const h = hOf(r);
       const c = concepts.get(String(h.conceptId));
@@ -90,7 +91,7 @@ export function structureRows(state, { kind, conceptId = '', portfolioId = '', q
         pct: pct === null || pct === undefined ? null : Math.round(pct),
         hasPlan: !!r.planner_project_id,
         children: kind === 'product'
-          ? [...live(state.initiatives), ...live(state.projects)].filter(w => hOf(w).directProductId === String(r.id)).length : null,
+          ? [...live(state.initiatives), ...live(state.projects)].filter(w => hOf(w).directProductId === String(r.id) && hOf(w).portfolioId === h.portfolioId).length : null,
         href: `#item?id=${encodeURIComponent(r.id)}`
       };
     })
@@ -175,13 +176,12 @@ export function itemBreadcrumb(store, id, { flat = !!store?.flat } = {}) {
   const f = findItem(data, id);
   if (!f) return null;
   const { item, kind } = f;
-  const concepts = new Map((data.concepts || []).map(c => [String(c.id), c]));
-  const concept = concepts.get(String(item.parent_id)) || null;
-  const pfId = effectivePf(item, concepts);
+  const { conceptId, productId, portfolioId: pfId, councilId } = resolveHome(item, data);
+  const concept = byId(data.concepts, conceptId);
   const portfolio = pfId ? byId(data.portfolios, pfId) : null;
   const councils = store?.councils || data.councils || [];
-  const council = byId(councils, portfolio?.council_id ?? concept?.council_id);
-  const product = kind === 'product' ? null : byId(live(data.products), item.parent_item_id);
+  const council = byId(councils, councilId);
+  const product = kind === 'product' ? null : byId(live(data.products), productId);
   const enc = encodeURIComponent;
   /* v6.61: «كل المحافظ» هي #board في كل مكان (#portfolios صارت «إدارة المحافظ»)، والمجلس عبر councilTarget */
   const councilHref = (cid) => {
@@ -215,8 +215,7 @@ export function troubledSiblings(store, itemId, opts = {}) {
   const data = dataOfStore(store);
   const f = findItem(data, itemId);
   if (!f) return null;
-  const concepts = new Map((data.concepts || []).map(c => [String(c.id), c]));
-  const pfId = effectivePf(f.item, concepts);
+  const { portfolioId: pfId } = resolveHome(f.item, data);
   if (!pfId) return null;
   const list = portfolioHome(store, pfId, { ...opts, maxExceptions: Infinity }).exceptions
     .map(e => ({ id: e.id, name: e.name, kind: e.kind }));

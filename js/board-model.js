@@ -23,7 +23,7 @@ export function boardModel(store, f, group = 'line', today = todayISO()) {
   const H = store.hierarchy;
   const fc = f.c.map(String);
   const pfC = (pf) => String(pathOf(H.nodes, pf.key).find(x => x.level === 'council')?.id ?? '');
-  const fpf = f.pf.map(String).filter(id => { const n = H.nodes.get('portfolio:' + id); return !fc.length || (n && fc.includes(pfC(n))); });
+  const fpf = f.pf.map(String);
   const fSc = { ...f, c: [], pf: [] };
   const fOn = activeCount(fSc) > 0;
   const brandName = new Map((store.brands || []).map(b => [String(b.id), b]));
@@ -127,9 +127,9 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
   /* كل المحافظ الظاهرة */
   const all = H.list.filter(n => n.level === 'portfolio' && !n.hidden).map(pf => ({ pf, council: cOf(pf.key) }));
   const pfCouncil = new Map(all.map(({ pf, council }) => [String(pf.id), council ? String(council.id) : '']));
-  /* v6.61: النطاق — محفظة من مجلس آخر غير المختار تُسقط */
+  /* تقاطع المجلس والمحفظة. التعارض ينتج صفراً ولا يوسّع النطاق إلى المجلس كله. */
   const fc = f.c.map(String);
-  const fpf = f.pf.map(String).filter(id => !fc.length || fc.includes(pfCouncil.get(id) ?? ''));
+  const fpf = f.pf.map(String);
   const inC = (cid) => !fc.length || fc.includes(String(cid ?? ''));
   /* رقائق المجالس: كل المجالس المقروءة مع عدد أعمالها (قبل فلتر المجلس) */
   const cMap = new Map();

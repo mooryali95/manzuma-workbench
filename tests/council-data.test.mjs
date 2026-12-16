@@ -30,7 +30,7 @@ test('النطاق والموطن والتواريخ وحالة المقترح �
   assert.equal(groups[0].portfolio.id, 'a');
   assert.equal(rows[0].now[0].id, 'today');
   assert.equal(rows[0].end[0].state, 'proposed');
-  assert.equal(rows[1].onBoard, false);
+  assert.equal(rows[1].classified, false);
   assert.deepEqual(rows[1].end, []);
   product.portfolio_override_id = 'b';
   full.project_phases.push({ id: 'cross', item_id: 'p', start_date: '2027-09-01', end_date: '2028-01-30' });

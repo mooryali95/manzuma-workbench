@@ -18,7 +18,11 @@ export const LANES = [
   { key: 'councils', name: 'التأسيس · المجالس' },
   { key: 'enablers', name: 'الممكنات' }
 ];
-export const BOARD_STATES = [{ key: 'proposed', label: 'مقترح' }, { key: 'approved', label: 'معتمد' }];
+/* «بلا مسار» فئة عرض فقط. لا تُكتب في plan_lane ولا تدخل في اعتماد الخطة. */
+export const UNASSIGNED = 'unassigned';
+export const BOARD_LANES = [...LANES, { key: UNASSIGNED, name: 'بلا مسار' }];
+export const isPlanLane = key => LANES.some(l => l.key === key);
+export const BOARD_STATES = [{ key: 'proposed', label: 'مقترح' }, { key: 'approved', label: 'معتمد' }, { key: 'unknown', label: 'غير محدد' }];
 export const BOARD_HEALTH = [
   { key: 'on_track', label: 'في المسار' }, { key: 'at_risk', label: 'معرّض للخطر' },
   { key: 'late', label: 'متأخر' }, { key: 'noplan', label: 'بلا حكم' }
@@ -26,7 +30,7 @@ export const BOARD_HEALTH = [
 const WORK_TABLES = ['products', 'initiatives', 'projects'];
 const KIND_OF_TABLE = { products: 'product', initiatives: 'initiative', projects: 'project' };
 const sid = (x) => String(x ?? '');
-const live = (arr) => (arr || []).filter(r => r && !r.deleted_at && r.is_active !== false && !r.archived_at);
+const live = (arr) => (arr || []).filter(r => r && !r.deleted_at && r.is_active !== false && !r.archived_at && r.status !== 'archived');
 
 /* ─── التقويم: أيام بتوقيت UTC من نص ISO (لا منطقة زمنية) ─── */
 const dnum = (iso) => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return Date.UTC(y, m - 1, d) / 864e5; };
@@ -96,18 +100,17 @@ export function planRows(full = {}, { year = 2027, match = null, healthOf = null
     }
     const health = healthOf ? (healthOf(r) || 'noplan') : 'noplan';
     rows.push({ raw: r, id: sid(r.id), table: tb, kind: KIND_OF_TABLE[tb], name: r.name || r.name_ar || 'بلا اسم',
-      lane: r.plan_lane, state: r.plan_state || 'approved', health, sort: r.sort_order ?? 0, phases, milestones,
+      lane: r.plan_lane, state: BOARD_STATES.some(s => s.key === r.plan_state) ? r.plan_state : 'unknown', health, sort: r.sort_order ?? 0, phases, milestones,
       href: `#item?id=${encodeURIComponent(sid(r.id))}&tab=plan` });
   }
   return rows;
 }
 
 export function buildBoard(full = {}, opts = {}) {
-  const lanes = LANES.map(l => ({ ...l, rows: [] }));
+  const rows = planRows(full, opts);
+  const lanes = (rows.some(r => !isPlanLane(r.lane)) ? BOARD_LANES : LANES).map(l => ({ ...l, rows: [] }));
   const laneOf = new Map(lanes.map(l => [l.key, l]));
-  const match = r => laneOf.has(r.plan_lane) && (!opts.match || opts.match(r));
-  const rows = planRows(full, { ...opts, match });
-  for (const { raw, ...row } of rows) laneOf.get(raw.plan_lane).rows.push(row);
+  for (const { raw, ...row } of rows) laneOf.get(isPlanLane(raw.plan_lane) ? raw.plan_lane : UNASSIGNED).rows.push(row);
   for (const l of lanes) l.rows.sort((a, b) => a.sort - b.sort || a.name.localeCompare(b.name, 'ar'));
   return { year: Number(opts.year ?? 2027), lanes, total: rows.length };
 }
@@ -146,7 +149,7 @@ export function parseBoardParams(params = {}, today = '') {
   const q = [1, 2, 3, 4].includes(Number(params.qt)) ? Number(params.qt)
     : (isIso(today) && Number(today.slice(0, 4)) === year ? quarterOf(today) : 1);
   return { year, zoom, q,
-    lanes: list(params.bl, LANES.map(l => l.key)), kinds: list(params.bk, kindKeys),
+    lanes: list(params.bl, BOARD_LANES.map(l => l.key)), kinds: list(params.bk, kindKeys),
     states: list(params.bs, BOARD_STATES.map(s => s.key)), health: list(params.bh, BOARD_HEALTH.map(h => h.key)),
     bq: String(params.bq || '') };
 }

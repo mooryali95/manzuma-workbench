@@ -61,6 +61,8 @@
 .cb-gl.q0{ border-inline-start-color:var(--line-strong); }
 
 /* المسار */
+.cb-assign{ grid-column:2 / -1; justify-self:start; }
+.cb-lane[data-lane="unassigned"] .cb-lh{ background:var(--gold-bg-soft); }
 .cb-lane + .cb-lane{ border-top:1px solid var(--line-strong); }
 .cb-lh{ margin:0; position:sticky; top:58px; z-index:4; background:linear-gradient(to left, var(--gold-bg), var(--softest)); border-bottom:1px solid var(--line); }
 .cb-lt{ position:sticky; inset-inline-start:0; display:inline-flex; align-items:center; gap:10px; padding:10px 14px; min-height:44px;
@@ -193,4 +195,6 @@ body.cb-printing .cb-print-foot{ display:flex; justify-content:space-between; ma
 }
 /* S3: نسخة المجلس بلا رؤوس الكيان (تبقى 18 صفاً في صفحة واحدة) */
 @media print{ .cb-print-root .cb-eg .eg-org-h{ display:none; } .cb-print-root .cb-eg{ margin:0; } }
-body.cb-printing .cb-name .wbg-row { display:none !important }
+body.cb-printing .cb-name .wbg-row,
+body.cb-printing .cb-assign,
+body.cb-printing [data-lane="unassigned"] > .cb-none { display:none !important }

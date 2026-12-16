@@ -1,7 +1,7 @@
+import { UNASSIGNED } from '../council-board-model.js';
 import { workBadgesHtml } from '../components/work-badges.js';
-import { parseScoped, serializeFilters, filterBarHtml, bindFilterBar, rawMatcher } from '../filters.js';
-import { scopedState } from '../scope-sync.js';
-import { councilData, overviewOf } from '../council-data.js';
+import { filterBarHtml, bindFilterBar } from '../filters.js';
+import { councilData, overviewOf, planParams, planningScope } from '../council-data.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { phaseKind, PHASE_KINDS } from '../phase-kind.js';
@@ -24,7 +24,7 @@ function stages(r, now) {
 function work(r, full) {
   const k = r.kpi;
   const cells = [
-    `<a href="${attr(r.href)}">${esc(r.name)}</a><small>${types[r.kind]}${r.state === 'proposed' ? ' · مقترح' : ''}${r.onBoard ? '' : ' · خارج مسارات المجلس'}</small>${workBadgesHtml(full, r.raw)}`,
+    `<a href="${attr(r.href)}">${esc(r.name)}</a><small>${types[r.kind]}${r.state === 'proposed' ? ' · مقترح' : ''}${r.classified ? '' : ' · بلا مسار'}</small>${workBadgesHtml(full, r.raw)}`,
     stages(r, true), stages(r, false),
     `<a href="${link(r, 'finance')}">${esc(k?.name || 'مؤشر الأثر')}</a>
       <small>المستهدف ${esc(k?.target ?? 'غير محدد')} · الفعلي ${esc(k?.actual ?? '—')} ${esc(k?.unit)}</small>`,
@@ -46,10 +46,10 @@ function matrix(g, full) {
 }
 
 export function renderOverview(root, store, router, params) {
-  const f = parseScoped(params);
+  const { f, state, breakdown } = planningScope(store, params);
   const today = riyadhToday();
-  const data = councilData(store, scopedState(store, f.c));
-  const { rows, groups } = overviewOf(store, data, rawMatcher(store, f), today);
+  const data = councilData(store, state);
+  const { rows, groups } = overviewOf(store, data, null, today);
   const products = rows.filter(r => r.kind === 'product');
   const metrics = [
     ['المحافظ الممثّلة', groups.filter(g => g.portfolio).length],
@@ -58,15 +58,17 @@ export function renderOverview(root, store, router, params) {
     ['أعمال لها مستهدف', rows.filter(r => r.kpi?.target != null).length],
     ['قرارات منتظرة', rows.filter(r => r.pending).length]
   ];
-  const board = new URLSearchParams({ view: 'board', year: '2027', ...serializeFilters(f) });
+  const board = new URLSearchParams({ view: 'board', year: '2027', ...planParams(f) });
+  const missing = rows.filter(r => !r.classified).length;
   root.innerHTML = `<section class="ov-year">
     <header class="ov-banner"><div><h2>نظرة 2027</h2><span>${esc(dualDate(today))}</span></div>
-      <a class="btn sm" href="#roadmap?${attr(board.toString())}">لوحة المجلس · ${rows.filter(r => r.onBoard).length}</a></header>
+      <a class="btn sm" href="#roadmap?${attr(board.toString())}">لوحة المجلس · ${rows.length}</a></header>
     <dl>${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd class="tnum">${value}</dd></div>`).join('')}</dl>
-    <h2>مصفوفة المحافظ</h2>
-    <p>تعرض المصفوفة المنتجات والمبادرات والمشاريع، وتشمل الأعمال خارج مسارات المجلس. نهاية السنة تعرض آخر مرحلة مجدولة في 2027. مستهدف الأثر يخص العمل دون تخصيص سنة.</p>
+    <div class="ov-head"><h2>مصفوفة المحافظ</h2><p class="tnum" data-plan-counts>${breakdown}</p>
+      ${missing ? `<a class="btn sm" data-missing href="#roadmap?${attr(board.toString())}&amp;bl=${UNASSIGNED}">بلا مسار · ${missing} من ${rows.length} ←</a>` : ''}</div>
+    <p>تعرض المصفوفة المنتجات والمبادرات والمشاريع، وتشمل جميع مسارات المجلس. نهاية السنة تعرض آخر مرحلة مجدولة في 2027. مستهدف الأثر يخص العمل دون تخصيص سنة.</p>
     ${filterBarHtml(store, f, { fields: ['o', 'c', 'pf', 'b', 'e'], count: rows.length, search: false })}
     ${groups.map(g => matrix(g, store.full)).join('') || '<p>لا توجد أعمال في النطاق المحدد.</p>'}
   </section>`;
-  bindFilterBar(root, f, nf => router.navigate('roadmap', { view: 'overview', year: '2027', ...serializeFilters(nf) }));
+  bindFilterBar(root, f, nf => router.navigate('roadmap', { view: 'overview', year: '2027', ...planParams(nf) }));
 }

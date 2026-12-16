@@ -10,7 +10,7 @@ const types = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascrip
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 const url = 'https://network.test';
 try {
-  for (const [width, disabled] of [[1280, false], [390, false]]) {
+  for (const width of [1280, 390]) for (const plan of [true, false]) {
     const ctx = await browser.newContext({ serviceWorkers: 'block', viewport: { width, height: 720 },
       reducedMotion: width === 390 ? 'reduce' : 'no-preference' });
     const errors = [];
@@ -21,11 +21,19 @@ try {
       let body = await readFile(path);
       if (u.pathname === '/config.js') {
         body = String(body).replace("BACKEND = 'supabase'", "BACKEND = 'local'");
-        if (disabled) body = body.replace(/(brandPaths|routeMotion|routeReturn): true/g, '$1: false');
       }
       await r.fulfill({ body, contentType: types[extname(path)] || 'application/octet-stream' });
     });
     const fixture = networkFixture();
+    if (plan) {
+      fixture.portfolios.push({ id:'pf2', name_ar:'محفظة أخرى', council_id:'home', key:'vision' });
+      fixture.concepts.push({ id:'line2', portfolio_id:'pf2', council_id:'home', name:'الخط الآخر' });
+      fixture.projects[0].plan_lane = 'growth';
+      fixture.projects.push(
+        { id:'missing', parent_id:'idea', name:'مشروع بلا مسار', plan_state:'proposed' },
+        { id:'other-work', parent_id:'line2', name:'مشروع محفظة ثانية' });
+      fixture.project_phases = [{ id:'phase', item_id:'work', start_date:'2027-01-01', end_date:'2027-03-01', name_ar:'بداية' }];
+    }
     await ctx.addInitScript(f => {
       if (!localStorage.getItem('manzuma_wb_v4')) localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
       localStorage.setItem('mi_welcome_done', '1');
@@ -42,6 +50,12 @@ try {
     const fits = async () => assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
     const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('manzuma_wb_v4')));
     try {
+      if (plan) {
+        await checkPlan({ page, $, go, fits, stored, confirm });
+        assert.deepEqual(errors, []);
+        console.log('✓', width, 'المشروعان نفسهما في النظرة واللوحة والتصدير والجدول والشجرة');
+        continue;
+      }
       await go('home?f_o=');
       await $('.vs-stage').waitFor();
       await fits();
@@ -182,3 +196,107 @@ try {
     } finally { await ctx.close(); }
   }
 } finally { await browser.close(); }
+
+async function checkPlan({ page, $, go, fits, stored, confirm }) {
+  const expected = ['missing', 'work'];
+  const params = () => new URLSearchParams(page.url().split('?')[1]);
+  const ids = async (selector, key) => {
+    await $(selector).first().waitFor();
+    return $(selector).evaluateAll((rows, k) => rows.map(n => n.dataset[k]).sort(), key);
+  };
+  const gantt = async () => {
+    assert.deepEqual(await ids('.rm-row.lv-project', 'rmKey'), expected.map(id => 'w:' + id));
+    assert.equal(params().get('f_pf'), 'growth');
+    assert.equal(params().has('pf'), false);
+    await fits();
+  };
+  await go('home?f_o=&f_c=other&f_pf=growth');
+  await $('.vs-empty').first().waitFor();
+  assert.equal(await $('[data-focus=c]').inputValue(), 'other');
+  assert.equal(await $('[data-focus=p] option:checked').innerText(), 'غير متاح في هذا النطاق');
+  assert.equal(await $('.vs-branch,.vs-work').count(), 0);
+  await fits();
+  await $('.vs-filters a').click();
+  await page.waitForURL(u=>!u.hash.includes('f_c=other'));
+  await $('[data-focus=p]').selectOption('growth');
+  await $('.og-page .vs-stage').waitFor();
+  await $('.vs-cta a').click();
+  assert.deepEqual(await ids('[data-work]', 'work'), expected);
+  const counts = await $('[data-plan-counts]').innerText();
+  assert.match(counts, /المشاريع 2/);
+  await $('.ov-banner a').click();
+  await $('.cb-grid').waitFor();
+  assert.equal(await $('[data-plan-counts]').innerText(), counts);
+  assert.deepEqual(await ids('.cb-row', 'rowId'), expected);
+  assert.equal(await $('[data-cb-approve]').count(), 0);
+  const [dl] = await Promise.all([page.waitForEvent('download'), $('[data-cb-csv]').click()]);
+  const csv = await readFile(await dl.path(), 'utf8');
+  assert.match(csv, /بلا مسار,مشروع بلا مسار,عمل بلا مراحل/);
+  assert.match(csv, /المشروع التجريبي,مرحلة/);
+  assert.doesNotMatch(csv, /مشروع محفظة ثانية/);
+  assert.deepEqual(csv.trim().split('\r\n').slice(-2).map(row => row.split(',').at(-1)).sort(), expected);
+  await $('.cb-mode a').first().click();
+  await gantt();
+  assert.equal(await $('[data-plan-counts]').innerText(), counts);
+  await $('.rm-search input').fill('التجريبي');
+  await page.waitForURL(u => new URLSearchParams(u.hash.split('?')[1]).get('rq') === 'التجريبي');
+  assert.deepEqual(await ids('.rm-row.lv-project', 'rmKey'), ['w:work']);
+  assert.equal(params().get('f_pf'), 'growth');
+  await page.reload();
+  assert.deepEqual(await ids('.rm-row.lv-project', 'rmKey'), ['w:work']);
+  assert.equal(await $('.rm-search input').inputValue(), 'التجريبي');
+  await $('.rm-search input').fill('');
+  await page.waitForURL(u => !new URLSearchParams(u.hash.split('?')[1]).has('rq'));
+  await gantt();
+  await $('.cb-mode a').last().click();
+  assert.deepEqual(await ids('.cb-row', 'rowId'), expected);
+  await $('[data-overview]').click();
+  await $('[data-missing]').click();
+  assert.deepEqual(await ids('.cb-row', 'rowId'), ['missing']);
+  await $('[data-assign-lane=missing]').click();
+  await $('#modal-body select[data-name=lane]').selectOption('enablers');
+  await confirm();
+  const work = (await stored()).projects.find(p => p.id === 'missing');
+  assert.equal(work.plan_lane, 'enablers');
+  assert.equal(work.plan_state, 'proposed');
+  assert.equal(work.parent_id, 'idea');
+  assert.ok(!work.portfolio_override_id);
+  await go('roadmap?view=board&f_o=origin&f_pf=growth');
+  await $('[data-lane=enablers] [data-row-id=missing]').waitFor();
+  assert.deepEqual(await ids('.cb-row', 'rowId'), expected);
+  await go('map?mt=tree&f_o=origin&f_pf=growth');
+  await $('.bt-node.lv-project.hit').first().waitFor();
+  assert.deepEqual(await $('.bt-node.lv-project.hit .bt-name').evaluateAll(rows =>
+    rows.map(n => new URLSearchParams(n.hash.split('?')[1]).get('id')).sort()), expected);
+  await go('roadmap?pf=growth');
+  await gantt();
+  await go('roadmap?pf=pf2&f_pf=growth&f_o=origin');
+  await page.waitForURL(u => !u.hash.includes('?pf='));
+  await gantt();
+  await go('roadmap?f_pf=growth&f_b=alpha&f_o=origin');
+  await page.waitForFunction(() => document.querySelectorAll('.rm-row.lv-project').length === 1);
+  assert.deepEqual(await ids('.rm-row.lv-project', 'rmKey'), ['w:work']);
+  await go('roadmap?view=board&f_o=origin&f_pf=growth,pf2');
+  assert.deepEqual(await ids('.cb-row', 'rowId'), ['missing','other-work','work']);
+  await $('.cb-mode a').first().click();
+  assert.deepEqual(await ids('.rm-row.lv-project', 'rmKey'), ['w:missing','w:other-work','w:work']);
+  await go('org?o=origin&f_o=origin&f_pf=growth,pf2&look=tree');
+  await $('.vs-branch').first().waitFor();
+  assert.equal(await $('.vs-pf .vs-work').count(), 3);
+  await $('.vs-cta a').click();
+  assert.deepEqual(await ids('[data-work]', 'work'), ['missing','other-work','work']);
+  await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({
+    role:'viewer', views:['portfolios'], rows:[{ council_id:'home', role:'viewer' }], all_councils:false
+  })));
+  await page.reload();
+  await $('.ov-year').waitFor();
+  await $('.ov-banner a').click();
+  await $('.cb-grid').waitFor();
+  assert.equal(await $('[data-lane=unassigned] [data-row-id=other-work]').count(), 1);
+  assert.equal(await $('[data-cb-approve],[data-assign-lane]').count(), 0);
+  await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role:'viewer', views:['portfolios'], rows:[] })));
+  await page.reload();
+  await $('[data-cb-count]').waitFor();
+  assert.equal(await $('.cb-row').count(), 0);
+  assert.equal(await $('[data-cb-csv]').isDisabled(), true);
+}

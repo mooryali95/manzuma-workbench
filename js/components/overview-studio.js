@@ -23,18 +23,28 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
   const page = root.querySelector('.hm-page,.og-page');
   if (!page) return;
   const model = overviewRows(store,org?.id,params);
-  const {all,byId,pool,works,council,pf,councils,portfolios,tasks,bid} = model;
+  const {all,byId,pool,works,council,pf,councils,portfolios,tasks,bid,selectedPf,selectedCouncils} = model;
   const owner = store.canWrite && !store.isProposer && (store.auth ? store.auth.isOwner : store.adapter?.localIsOwner?.() !== false);
   const tabs = choices.filter(([key])=> (key!=='tasks' || store.tasksEnabled) && (key!=='tree' || canSeeTree));
   const mode = tabs.some(([k])=>k===params.look) ? params.look : 'cards';
-  const scope = {f_o:org?.id || '',f_b:bid || '',f_c:council?.id || '',f_pf:pf?.id || ''};
+  const scope = {f_o:org?.id || '',f_b:bid || '',f_c:[...selectedCouncils].join(',') || council?.id || '',f_pf:[...selectedPf].join(','),...(params.f_e?{f_e:params.f_e}:{})};
   function route(look, cid=scope.f_c, pid=scope.f_pf, format=link) {
     const oid = byId.get(cid)?.org_id || org?.id || '';
     return format(oid?'org':'home',{...scope,...(oid?{o:oid}:{}),f_o:oid,f_c:cid,f_pf:pid,look});
   }
   const orgName = c => store.orgOf(c.id)?.name_ar || 'عام';
   const select = (key,label,items) => `<label>${label}<select data-focus="${key}"><option value="">الكل</option>${items.join('')}</select></label>`;
-  const scoped = !!(council || pf);
+  const scoped = !!(selectedCouncils.size || selectedPf.size || params.f_e);
+  const clear = link(org?'org':'home',{f_o:org?.id || '',...(org?{o:org.id}:{}),f_b:scope.f_b,look:mode});
+  const options = (rows, value, plural, label) => {
+    const items = rows.map(r=>option(r.id,label(r),value));
+    if (value && !rows.some(r=>r.id===value)) {
+      const count = value.split(',').length;
+      items.unshift(option(value,count>1 ? plural+' · '+count : 'غير متاح في هذا النطاق',value));
+    }
+    return items;
+  };
+  const pfOptions = pool.filter(p=>selectedCouncils.size ? selectedCouncils.has(p.council_id) : !council || p.council_id===council.id);
   const custom = mode!=='cards' || scoped;
   if (custom) for (const node of page.children) node.hidden=true;
   const heading = pf || council || (bid && store.brands.find(b=>b.id===bid)) || org;
@@ -51,9 +61,10 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
     <div data-journey hidden><div class="vs-flow">${buttons.filter(([k])=>k!=='task'||store.tasksEnabled).map(([k,v],i)=>`<button data-add-step="${k}"><b>${i+1}</b>${v}</button>`).join('')}</div>
     <div data-builder hidden class="card og-card"></div></div>
     <div class="vs-tools"><nav aria-label="مناظير النظرة">${tabs.map(([key,i,label])=>`<a href="${route(key)}" ${mode===key?'aria-current="page"':''}>${icon(i)}${label}</a>`).join('')}</nav>
-    <div class="vs-filters">${select('c','المجلس',all.map(c=>option(c.id,org?title(c):orgName(c)+' · '+title(c),council?.id)))}
-    ${select('p','المحفظة',pool.filter(p=>!council||p.council_id===council.id).map(p=>option(p.id,council?title(p):title(byId.get(p.council_id))+' · '+title(p),pf?.id)))}
-    ${scoped?`<a href="${route(mode,'','')}">مسح</a>`:''}</div></div>
+    <div class="vs-filters">${select('c','المجلس',options(all,scope.f_c,'مجالس',c=>org?title(c):orgName(c)+' · '+title(c)))}
+    ${select('p','المحفظة',options(pfOptions,scope.f_pf,'محافظ',p=>council?title(p):title(byId.get(p.council_id))+' · '+title(p)))}
+    ${params.f_e?'<span>تصفية بالجهة</span>':''}
+    ${scoped?`<a href="${clear}">مسح</a>`:''}</div></div>
     <section data-scene></section>`;
   page.prepend(host);
   host.querySelectorAll('select[data-focus]').forEach(el=>el.onchange=()=>{
@@ -99,8 +110,8 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
     const links=[], incoming=new Map();
     for (const {link:l,row:work,target,home} of visibleLinks(store.full).entries({includeLocal:true})) {
       if (ids.has(work.id)) { links.push(l); continue; }
-      if (!receiving.has(target.councilId) || (pf && target.pfId!==pf.id) || (bid && work.brand_id!==bid)) continue;
-      if (pf ? home.portfolioId===pf.id : receiving.has(home.councilId)) continue;
+      if (!receiving.has(target.councilId) || (selectedPf.size && !selectedPf.has(target.pfId)) || (bid && work.brand_id!==bid)) continue;
+      if (selectedPf.size ? selectedPf.has(home.portfolioId) : receiving.has(home.councilId)) continue;
       if (!incoming.has(work.id)) incoming.set(work.id,{work,home,roles:new Set()});
       incoming.get(work.id).roles.add(LINK_ROLES[l.role]?.ar || 'ارتباط');
     }
@@ -127,7 +138,8 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
     scene.innerHTML=more('tasks',{},'كل مهامي')+' <button class="btn sm" data-add-step="task">＋ مهمة مرتبطة</button>'+
       (tasks.length?'<button class="btn sm" data-export-tasks>تصدير مهام النطاق · JSON</button>':'')+
       grid(tasks.map(t=>`<a class="vs-org" href="${link('tasks',{node:t.link_level+':'+t.link_id})}"><small>${t.done?'✓ مكتملة':'قيد المتابعة'} · ${esc(t.due_date||'دون موعد')}</small><h3>${esc(t.title)}</h3></a>`).join(''));
-  } else if(scoped) scene.innerHTML=more('board',{},'لوحة المجلس')+' '+more('seats',{council:council.id},'المقاعد')+grid(branch(council));
+  } else if(scoped) scene.innerHTML=more('roadmap',{view:'board'},'لوحة المجلس')+' '+
+    (council?more('seats',{council:council.id},'المقاعد'):'')+grid(councils.map(branch).join(''));
   scene.querySelector('[data-export-tasks]')?.addEventListener('click',()=>{
     const rows=tasks.map(({id,title,done,due_date,link_level,link_id,assignee_individual_id})=>
       ({id,title,done,due_date,link_level,link_id,assignee_individual_id}));

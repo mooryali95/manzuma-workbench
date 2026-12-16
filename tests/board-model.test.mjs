@@ -122,14 +122,15 @@ test('«الكل»: كل المجالس وأعمالها خارج المحافظ
   assert.equal(M.kpi.active, 8);                    /* المصفوفة تعدّ المنتهي كما كانت */
   assert.ok(M.councils.some(c => c.rows.some(r => r.pf.synthetic && r.total === 2)));
 });
-test('f_c يحصر كل رقم في المجلس، والمحفظة الأجنبية تُسقط', () => {
+test('f_c يحصر كل رقم في المجلس، والتعارض مع المحفظة لا يوسّع النتائج', () => {
   const R = rowsModel(mkLoose(), F({ f_c: 'c3' }), { today: T });
   assert.deepEqual(R.rows.map(r => r.id), ['c:c3']);
   assert.equal(R.total.n, 2); assert.equal(R.total.late, 0); assert.equal(R.total.portfolios, 0);
   const R2 = rowsModel(mkLoose(), F({ f_c: 'c2', f_pf: 'pg' }), { today: T });
-  assert.deepEqual(R2.scope.pf, []);
-  assert.ok(R2.rows.every(r => r.councilId === 'c2'));
-  assert.equal(R2.total.n, 1);
+  assert.deepEqual(R2.scope.pf, ['pg']);
+  assert.equal(R2.rows.length, 0);
+  assert.equal(R2.total.n, 0);
+  assert.equal(boardModel(mkLoose(), F({ f_c: 'c2', f_pf: 'pg' }), 'line', T).items.length, 0);
   const M = boardModel(mkLoose(), F({ f_c: 'c4' }), 'line', T);
   assert.equal(M.kpi.active, 1); assert.equal(M.kpi.late, 1);
 });

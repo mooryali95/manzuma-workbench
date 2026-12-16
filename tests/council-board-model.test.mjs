@@ -19,10 +19,11 @@ const full = () => ({
     { id: 'd', item_id: 'i1', name_ar: 'CMO', kind: 'cmo', start_date: '2027-04-01', end_date: '2027-05-31' }]
 });
 
-test('S3: البناء — المسارات الأربعة، الصفوف بمسارها فقط، المراحل والمعالم داخل السنة', () => {
+test('S3: البناء — المسارات الأربعة وفئة بلا مسار، المراحل والمعالم داخل السنة', () => {
   const b = buildBoard(full(), { year: 2027, healthOf: (r) => r.id === 'p2' ? 'late' : null });
-  assert.deepEqual(b.lanes.map(l => l.key), ['growth', 'foundation', 'councils', 'enablers']);
-  assert.equal(b.total, 3, 'بلا مسار والمؤرشف خارج اللوحة');
+  assert.deepEqual(b.lanes.map(l => l.key), ['growth', 'foundation', 'councils', 'enablers', 'unassigned']);
+  assert.equal(b.total, 4, 'المؤرشف خارج اللوحة');
+  assert.deepEqual(b.lanes[4].rows.map(r => r.id), ['p3']);
   const p1 = b.lanes[0].rows[0];
   assert.equal(p1.state, 'proposed');
   assert.deepEqual(p1.phases.map(p => p.id), ['a', 'b'], 'المرحلة القديمة خارج السنة');
@@ -37,7 +38,7 @@ test('S3: البناء — المسارات الأربعة، الصفوف بمس
 
 test('S3: المطابقة بالنطاق تستبعد الصف', () => {
   const b = buildBoard(full(), { year: 2027, match: (r) => r.id !== 'i1' });
-  assert.equal(b.total, 2);
+  assert.equal(b.total, 3);
   assert.equal(b.lanes[2].rows.length, 0);
 });
 
@@ -46,14 +47,15 @@ test('S3: التصفية — المسار والحالة والصحة والبح
   assert.equal(filterBoard(b, { lanes: ['growth'] }).shown, 1);
   assert.equal(filterBoard(b, { lanes: ['growth'] }).lanes.length, 1);
   assert.equal(filterBoard(b, { states: ['proposed'] }).shown, 2);
-  assert.equal(filterBoard(b, { states: ['approved'] }).shown, 1, 'بلا plan_state = معتمد');
+  assert.equal(filterBoard(b, { states: ['approved'] }).shown, 0, 'الاعتماد يتطلب حالة صريحة');
+  assert.equal(filterBoard(b, { states: ['unknown'] }).shown, 2);
   assert.equal(filterBoard(b, { health: new Set(['late']) }).shown, 1);
   assert.equal(filterBoard(b, { q: 'الحكمه' }).shown, 1, 'البحث يتسامح مع التاء المربوطة');
   const k = filterBoard(b, { kinds: ['design'] });
   assert.equal(k.shown, 1);
   assert.deepEqual(k.lanes[0].rows[0].phases.map(p => p.id), ['a']);
   assert.equal(b.lanes[0].rows[0].phases.length, 2, 'الأصل لا يُعدَّل');
-  assert.equal(filterBoard(b, {}).shown, 3);
+  assert.equal(filterBoard(b, {}).shown, 4);
 });
 
 test('S3: النافذة والموضع — السنة والربع والقصّ واليوم', () => {
