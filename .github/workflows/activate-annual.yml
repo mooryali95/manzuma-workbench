@@ -26,15 +26,29 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, urllib.request
+          import json, pathlib
           def body(name):
               sql = pathlib.Path('supabase/migrations/v6_'+name+'.sql').read_text()
               return sql.split('BEGIN;',1)[1].rsplit('COMMIT;',1)[0]
           sql = "BEGIN; SET LOCAL lock_timeout='4s'; SET LOCAL statement_timeout='30s'; "
           sql += body('106_governance') + '\n' + body('108_annual_plans')
           sql += "\nNOTIFY pgrst, 'reload schema'; COMMIT;"
-          request = urllib.request.Request('https://api.supabase.com/v1/projects/urdgaplsjirwqovpncbn/database/query',
-            data=json.dumps({'query':sql}).encode(),headers={'User-Agent':'manzuma-workbench-deploy/1.0','Authorization':'Bearer '+os.environ['SUPABASE_ACCESS_TOKEN'],'Content-Type':'application/json'})
-          with urllib.request.urlopen(request,timeout=45) as response:
-              print('Migration status',response.status)
+          pathlib.Path('migration.json').write_text(json.dumps({'query':sql}))
           PY
+          test -n "$SUPABASE_ACCESS_TOKEN" || { echo "::error::Missing deployment credential"; exit 1; }
+          status=$(curl --silent --show-error --max-time 45 --output response.json --write-out '%{http_code}' \
+            --header "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" --header 'Content-Type: application/json' \
+            --data-binary @migration.json https://api.supabase.com/v1/projects/urdgaplsjirwqovpncbn/database/query)
+          echo "Migration status $status"
+          if [[ "$status" != 2* ]]; then
+            python3 - <<'PY'
+          import pathlib, re
+          body = pathlib.Path('response.json').read_text().lower()
+          for marker in ['cloudflare','insufficient','permission','privilege','access','forbidden','unauthorized','scope','token','not found','read only']:
+              if marker in body:
+                  print('Response category:',marker)
+          for code in re.findall(r'error: +([0-9a-z]{5}):',body):
+              print('SQLSTATE',code)
+          PY
+            exit 1
+          fi
