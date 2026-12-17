@@ -104,6 +104,13 @@ export function applyLocalAccess(s, acc = localAccess()) {
   for (const tb of ['portfolios', 'concepts', 'products', 'initiatives', 'projects', 'formations']) out[tb] = (s[tb] || []).filter(keep(tb));
   const orgs = new Set(out.orgs.map(o => String(o.id)));
   const work = new Set(['products','initiatives','projects'].flatMap(t => out[t].map(i => String(i.id))));
+  const pf = new Set(out.portfolios.map(p => p.id));
+  out.annual_plans = (s.annual_plans || []).filter(p => p.org_id ? orgs.has(p.org_id)
+    : p.council_id ? ok.has(p.council_id) : p.portfolio_id && pf.has(p.portfolio_id));
+  const plans = new Set(out.annual_plans.map(p => p.id));
+  out.annual_targets = (s.annual_targets || []).filter(t => plans.has(t.plan_id) && (!t.item_id || work.has(t.item_id)));
+  const targets = new Set(out.annual_targets.map(t => t.id));
+  out.annual_links = (s.annual_links || []).filter(l => plans.has(l.plan_id) && targets.has(l.target_id));
   for (const table of ['council_seats','council_reqs','council_terms','council_orgs']) {
     out[table] = (s[table] || []).filter(r => ok.has(String(r.council_id)) && (table !== 'council_orgs' || orgs.has(String(r.org_id))));
   }
@@ -208,7 +215,8 @@ export class LocalAdapter extends DataAdapter {
     }
     s.tasks ??= [];     /* v6.10 */
     s.resource_orgs ??= []; s.council_terms ??= []; s.council_orgs ??= [];
-    s.features = { governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true };
+    s.annual_plans ??= []; s.annual_targets ??= []; s.annual_links ??= [];
+    s.features = { annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true };
     s.workshops ??= [];
     s.item_links ??= [];   /* S-2 */
     s.council_seats ??= [];   /* U3 */

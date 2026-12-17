@@ -51,6 +51,7 @@ try {
     const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('manzuma_wb_v4')));
     try {
       if (plan) {
+        await checkAnnual({ page, $, go, fits, stored, confirm });
         await checkPlan({ page, $, go, fits, stored, confirm });
         assert.deepEqual(errors, []);
         console.log('✓', width, 'المشروعان نفسهما في النظرة واللوحة والتصدير والجدول والشجرة');
@@ -299,4 +300,54 @@ async function checkPlan({ page, $, go, fits, stored, confirm }) {
   await $('[data-cb-count]').waitFor();
   assert.equal(await $('.cb-row').count(), 0);
   assert.equal(await $('[data-cb-csv]').isDisabled(), true);
+}
+
+async function checkAnnual({ page, $, go, fits, stored, confirm }) {
+  const route='roadmap?view=annual&year=2031&f_o=';
+  const scope=k=>'[data-ap-scope="'+k+'"] ';
+  await go('roadmap?view=overview&year=2027&f_o=');
+  await $('.ov-year a[href*="view=annual"]').click();
+  await $('.ap h2').filter({hasText:'2027'}).waitFor();
+  await go(route);
+  for (const k of ['o:origin','p:growth','c:founding']) {
+    await $(scope(k)+'[data-ap-plan]').click();
+    await $('[data-name=purpose]').fill('خطة اختبار '+k);
+    await confirm();
+    await $(scope(k)+'[data-ap-add]').waitFor();
+  }
+  await $(scope('o:origin')+'[data-ap-add]').click();
+  for (const [k,v] of Object.entries({title:'مؤشر الاختبار',unit:'وحدة',goal:'20',q1:'0'}))
+    await $('[data-name='+k+']').fill(v);
+  await $('[data-name=item_id]').selectOption('work');
+  await confirm();
+  await $('[data-ap-edit]').waitFor();
+  const id=(await stored()).annual_targets[0].id;
+  for (const k of ['p:growth','c:founding']) {
+    await $(scope(k)+'[data-ap-link]').click();
+    await $('[data-name=target]').selectOption(id);
+    await confirm();
+    await $(scope(k)+'[data-ap-unlink]').waitFor();
+  }
+  assert.equal(await $('[data-ap-target]').count(),3);
+  assert.equal(await $('.ap dd').nth(1).innerText(),'1');
+  await $('[data-ap-edit]').click();
+  await $('[data-name=q2]').fill('10');
+  await confirm();
+  await page.reload();
+  await $('[data-ap-target]').first().waitFor();
+  assert.equal(await $('[data-ap-target]').filter({hasText:'50٪'}).count(),3);
+  await fits();
+  await $(scope('c:founding')+' [data-ap-focus]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-ap-target]').length===1);
+  assert.equal(await $('[data-ap-edit]').count(),0);
+  await $('[data-ap-source]').click();
+  await $('[data-ap-edit]').waitFor();
+  await go(route+'&f_c=founding');
+  await $('[data-ap-unlink]').click();
+  await $('[data-ap-target]').waitFor({state:'detached'});
+  assert.equal((await stored()).annual_targets.length,1);
+  console.log('✓ خطة سنوية ومؤشر واحد بين كيان ومحفظة ومجلس في كيان آخر');
+  await go('roadmap?view=annual&year=2032&f_o=');
+  await $('.ap h2').filter({hasText:'2032'}).waitFor();
+  assert.equal(await $('[data-ap-target]').count(),0);
 }

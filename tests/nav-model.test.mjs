@@ -82,8 +82,9 @@ test('V2: الشريط الفرعي لكل تبويب والنشط منه', () =
   assert.deepEqual(tabKeys('meeting?c=x'), ['councils', 'clens', 'seats', 'reqs', 'orbit*']);
   assert.deepEqual(tabKeys('lenses?lv=council'), ['councils', 'clens*', 'seats', 'reqs', 'orbit']);
   assert.deepEqual(tabKeys('reqs?council=c1'), ['councils', 'clens', 'seats', 'reqs*', 'orbit']);
-  assert.deepEqual(tabKeys('roadmap?view=board'), ['planboard*', 'roadmap']);
-  assert.deepEqual(tabKeys('snapshot?snap=a'), ['planboard', 'roadmap', 'snapshots*']);
+  assert.deepEqual(tabKeys('roadmap?view=annual'), ['planboard', 'annual*', 'roadmap']);
+  assert.deepEqual(tabKeys('roadmap?view=board'), ['planboard*', 'annual', 'roadmap']);
+  assert.deepEqual(tabKeys('snapshot?snap=a'), ['planboard', 'annual', 'roadmap', 'snapshots*']);
   assert.deepEqual(tabKeys('matrix'), ['brands', 'matrix*']);
   assert.deepEqual(tabKeys('brands'), ['brands*'], 'المصفوفة متقدمة: يبقى الشريط بزر «المتقدم»');
   assert.equal(hiddenAdvanced('brands'), 1);
@@ -104,7 +105,7 @@ test('V2: الشريط الفرعي يتبع الصلاحية', () => {
   assert.deepEqual(tabKeys('map', { access: viewer, advanced: true }), ['board', 'pflens', 'map*', 'relations', 'structure', 'risks'], 'الشجرة الكبرى أداة عمل');
   const treeOnly = acc({ restricted: true, canSee: k => k === 'tree' });
   assert.deepEqual(tabKeys('map', { access: treeOnly, advanced: true }), ['pflens', 'map*', 'relations', 'structure'], 'لا محافظ ولا مخاطر');
-  assert.deepEqual(tabKeys('roadmap', { access: treeOnly, advanced: true }), ['planboard', 'roadmap*'], 'لا لقطات');
+  assert.deepEqual(tabKeys('roadmap', { access: treeOnly, advanced: true }), ['planboard', 'annual', 'roadmap*'], 'لا لقطات');
   const all = Object.values(SECTION_TABS).flat();
   assert.equal(new Set(all.map(t => t.key)).size, all.length, 'لا تبويب مكرر');
 });

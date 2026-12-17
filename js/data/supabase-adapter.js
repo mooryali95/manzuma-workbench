@@ -36,6 +36,7 @@ const SUPABASE_ESM = 'https://esm.sh/@supabase/supabase-js@2.117.2';
 
 /* In-app table → DB table (1:1 tables) */
 const TBL = {
+  ...NEW_TBL,
   workshops:          'wb_workshops',   /* W1 (v6_98) */
   item_links:         'wb_item_links',  /* S-2 (v6_99) */
   resource_orgs: 'wb_resource_orgs',
@@ -167,6 +168,8 @@ export class SupabaseAdapter extends DataAdapter {
     const lifeP = c.from('wb_councils').select('status, deleted_at').limit(1);   /* v6.64: دورة الحياة */
     const libP = c.from('wb_items').select('imported_from').limit(1);   /* H0 (v6_96): أصل المستورد من الأرشيف */
     const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
+    const annualP = Promise.all(NEW_TABLES.filter(t => t.feature === 'annual').map(async t =>
+      [t.table, await fetchAll(() => c.from(t.db).select('*').order('id'), P(t.table))]));
     const governanceP = Promise.all(NEW_TABLES.filter(t => t.feature === 'governance').map(async t =>
       [t.table, await fetchAll(() => c.from(t.db).select('*').is('deleted_at', null), P(t.table))]));
     const seatsP = fetchAll(() => c.from('wb_council_seats').select('*').is('deleted_at', null), P('council_seats'));   /* U3 (v6_100) */
@@ -237,6 +240,8 @@ export class SupabaseAdapter extends DataAdapter {
       flatPortfolio: !(await flatP).error, lifecycle: !(await lifeP).error, library: !(await libP).error };
     const wsR = await wsP;
     const itemLinksR = await itemLinksP;
+    const annual = await annualP;
+    features.annual = annual.every(([, r]) => !r.error && !r.truncated);
     const governance = await governanceP;
     features.governance = governance.every(([, r]) => !r.error && !r.truncated);
     const seatsR = await seatsP;
@@ -288,7 +293,7 @@ export class SupabaseAdapter extends DataAdapter {
     }
     const finLinks = mergeLinkStatus(linksR.data || [], statusR?.error ? [] : (statusR?.data || []));
     /* R14: جدول بلغ سقف الجلب الكلي → تحذير ظاهر (app.js) بدل مجاميع ناقصة بصمت */
-    features.truncated = Object.entries({ ...Object.fromEntries(governance), council_seats: seatsR, item_links: itemLinksR, decisions, tasks, items, concepts, risks: risksR, finance: finR, fin_links: linksR,
+    features.truncated = Object.entries({ ...Object.fromEntries(annual), ...Object.fromEntries(governance), council_seats: seatsR, item_links: itemLinksR, decisions, tasks, items, concepts, risks: risksR, finance: finR, fin_links: linksR,
       individuals, entities, formation_members: formMembers, formation_entities: formEntities, project_phases: phases })
       .filter(([, r]) => r?.truncated).map(([k]) => k);
     features.loadedRows = Object.values(progress).reduce((a, b) => a + b, 0);
@@ -311,6 +316,7 @@ export class SupabaseAdapter extends DataAdapter {
       audit_log:          auditLog.data || [],
       workshops:          wsR.error ? [] : (wsR.data || []),
       item_links:         itemLinksR.error ? [] : (itemLinksR.data || []),
+      ...Object.fromEntries(annual.map(([table, r]) => [table, features.annual ? r.data || [] : []])),
       ...Object.fromEntries(governance.map(([table, r]) => [table, features.governance ? r.data || [] : []])),
       council_seats:      seatsR.error ? [] : (seatsR.data || []),
       council_reqs:       reqsR.error ? [] : (reqsR.data || []),

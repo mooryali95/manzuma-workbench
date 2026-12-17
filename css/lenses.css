@@ -202,3 +202,15 @@ button.ln-cname:focus-visible { outline: 2px solid var(--brand-gold); outline-of
 .vs-coverage{display:flex;align-items:center;gap:.7rem;color:var(--ink-2);margin:.75rem 0}
 .vs-coverage progress{flex:1;min-width:0;height:.55rem;accent-color:var(--green-ink)}
 .vs-flow button[aria-current=step]{background:var(--c2-tint);color:var(--c2-ink);border-color:var(--c2-line)}
+
+/* التخطيط السنوي */
+.ap-grid { display:grid; gap:18px; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); align-items:start }
+.ap-card { padding:22px; min-width:0; overflow-wrap:anywhere; border-block-start:3px solid var(--brand-green) }
+.ap-line,.ap-quarters { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:space-between }
+.ap-card h3 { margin:8px 0; font-size:1.22rem }
+.ap-card p { margin:8px 0 20px; white-space:pre-wrap }
+.ap-target { display:grid; gap:10px; padding-block:16px; border-top:1px solid var(--line); margin-top:14px }
+.ap-target progress { accent-color:var(--brand-green); width:100%; height:10px }
+.ap-quarters { background:var(--paper); padding:10px; border-radius:var(--r-md); font-size:.85rem }
+.ap-card small { color:var(--ink-2) }
+.ap-card .btn { margin:0 }
