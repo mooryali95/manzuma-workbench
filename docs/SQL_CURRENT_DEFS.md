@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 78 (غير المطبّق: 7). الكائنات: 277.
+الترحيلات: 78 (غير المطبّق: 3). الكائنات: 277.
 
 ## الدوال (FUNCTION)
 
@@ -60,7 +60,7 @@
 | `public.wb_finance_link_set(text,uuid,text)` | `v6_72_ruya_link.sql` | — |
 | `public.wb_finance_link_status()` | `v6_73b_finance_links_policy.sql` | — |
 | `public.wb_finance_pct()` | `v6_70_finance_risk.sql` | — |
-| `public.wb_finish_seat_gap()` | `v6_106_governance.sql` «غير مطبّق» | — |
+| `public.wb_finish_seat_gap()` | `v6_106_governance.sql` | — |
 | `public.wb_formation_council(text)` | `v6_18_permissions.sql` | — |
 | `public.wb_grant_apply(jsonb)` | `v6_80_caps_explain.sql` | — |
 | `public.wb_grant_log_append_only()` | `v6_79_caps_shadow.sql` | — |
@@ -166,7 +166,7 @@
 | `public.wb_snap_verify(uuid)` | `v6_85_snap_core.sql` | — |
 | `public.wb_soft_delete_owner_guard()` | `v6_64_lifecycle_archive.sql` | — |
 | `public.wb_sso_redeem(text)` | `v6_49_planner_sso.sql` | — |
-| `public.wb_start_term(text)` | `v6_106_governance.sql` «غير مطبّق» | — |
+| `public.wb_start_term(text)` | `v6_106_governance.sql` | — |
 | `public.wb_touch_updated_at()` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_variance_tolerance_set(text,numeric,numeric,numeric,int)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_void_decision(text,text)` | `v6_62_decision_integrity.sql` | — |
@@ -177,9 +177,9 @@
 | الكائن | التعريف الفعّال | السابقة |
 |---|---|---|
 | `public.wb_affiliation_log` | `v6_101_resources.sql` | — |
-| `public.wb_annual_links` | `v6_108_annual_plans.sql` «غير مطبّق» | — |
-| `public.wb_annual_plans` | `v6_108_annual_plans.sql` «غير مطبّق» | — |
-| `public.wb_annual_targets` | `v6_108_annual_plans.sql` «غير مطبّق» | — |
+| `public.wb_annual_links` | `v6_108_annual_plans.sql` | — |
+| `public.wb_annual_plans` | `v6_108_annual_plans.sql` | — |
+| `public.wb_annual_targets` | `v6_108_annual_plans.sql` | — |
 | `public.wb_audit` | `v6_56b_audit.sql` | — |
 | `public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
 | `public.wb_brand_orgs` | `v6_103_brand_journey.sql` | — |
@@ -192,10 +192,10 @@
 | `public.wb_capture_tokens` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_council_access` | `v6_2_council_access.sql` | — |
 | `public.wb_council_kinds` | `v6_71_orgs.sql` | — |
-| `public.wb_council_orgs` | `v6_106_governance.sql` «غير مطبّق» | — |
+| `public.wb_council_orgs` | `v6_106_governance.sql` | — |
 | `public.wb_council_reqs` | `v6_102_council_reqs.sql` | — |
 | `public.wb_council_seats` | `v6_100_council_seats.sql` | — |
-| `public.wb_council_terms` | `v6_106_governance.sql` «غير مطبّق» | — |
+| `public.wb_council_terms` | `v6_106_governance.sql` | — |
 | `public.wb_councils` | `v6_1_councils.sql` | — |
 | `public.wb_decisions` | `v6_7_decisions.sql` | — |
 | `public.wb_fin_history` | `v6_72_ruya_link.sql` | — |
@@ -221,7 +221,7 @@
 | `public.wb_push_subscriptions` | `v6_68_push.sql` | — |
 | `public.wb_reports` | `v6_28_reports.sql` | — |
 | `public.wb_req_templates` | `v6_102_council_reqs.sql` | — |
-| `public.wb_resource_orgs` | `v6_106_governance.sql` «غير مطبّق» | — |
+| `public.wb_resource_orgs` | `v6_106_governance.sql` | — |
 | `public.wb_risks` | `v6_70_finance_risk.sql` | — |
 | `public.wb_roles` | `v6_79_caps_shadow.sql` | — |
 | `public.wb_ruya_change_orders` | `v6_76_ruya_risks_import.sql` | — |
@@ -271,8 +271,8 @@
 | `public.wb_baseline_no_truncate ON public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
 | `public.wb_fin_snapshot_linked ON public.wb_fin_snapshot` | `v6_73_ruya_live.sql` | — |
 | `public.wb_fin_touch ON public.wb_item_finance` | `v6_70_finance_risk.sql` | — |
-| `public.wb_finish_count_gap ON public.wb_councils` | `v6_106_governance.sql` «غير مطبّق» | — |
-| `public.wb_finish_seat_gap ON public.wb_council_seats` | `v6_106_governance.sql` «غير مطبّق» | — |
+| `public.wb_finish_count_gap ON public.wb_councils` | `v6_106_governance.sql` | — |
+| `public.wb_finish_seat_gap ON public.wb_council_seats` | `v6_106_governance.sql` | — |
 | `public.wb_grant_log_append_only ON public.wb_grant_log` | `v6_79_caps_shadow.sql` | — |
 | `public.wb_grant_log_no_truncate ON public.wb_grant_log` | `v6_79_caps_shadow.sql` | — |
 | `public.wb_grants_log ON public.wb_grants` | `v6_79_caps_shadow.sql` | — |
