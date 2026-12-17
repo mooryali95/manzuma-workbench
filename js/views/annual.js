@@ -20,14 +20,15 @@ export function renderAnnual(root,store,router,params) {
   const {cards,plans,targets,works,limited} = model;
   const write = ready && owner && store.canWrite && !store.isProposer && !limited;
   const href = (view, y=year) => '#roadmap?'+attr(new URLSearchParams({...planParams(f),view,year:y}).toString());
-  const focus = s => {
+  const focus = (s,view='annual') => {
     const {org_id, council_id, portfolio_id} = s.ref;
     const cid = council_id || store.full.portfolios.find(p=>p.id===portfolio_id)?.council_id;
-    const q = {view:'annual',year,f_o:org_id || (cid && store.orgOf(cid)?.id) || ''};
+    const q = {view,year,f_o:org_id || (cid && store.orgOf(cid)?.id) || ''};
     if (council_id) q.f_c = council_id;
     if (portfolio_id) q.f_pf = portfolio_id;
     return '#roadmap?'+attr(new URLSearchParams(q).toString());
   };
+  const suggested = f.c.length===1 && !f._cFromO && !f.pf.length ? works.get(params.foundationWork) : null;
   const name = w => w.name || w.name_ar || 'عمل';
   const row = (t,s) => {
     const m = measurement(t);
@@ -51,6 +52,7 @@ export function renderAnnual(root,store,router,params) {
     return `<section class="card ap-card" data-ap-scope="${attr(s.key)}">
       <small>${esc([s.label,context].filter(Boolean).join('　/　'))}</small>
       <div class="ap-line"><h3><a data-ap-focus href="${focus(s)}">${esc(s.name)}</a></h3>${write ? btn('plan',s.plan?'تعديل الهدف':'＋ إنشاء خطة') : ''}</div>
+      ${s.ref.org_id || s.ref.council_id ? `<a href="${focus(s,'formation')}">التأسيس والتنفيذ ←</a>` : ''}
       <p>${esc(s.plan?.purpose || 'لم تُنشأ خطة لهذا العام.')}</p>
       ${s.plan ? `<div class="ap-line"><b>المستهدفات · ${s.targets.size}</b>${write ? btn('add','＋ مستهدف')+btn('link','ربط مستهدف') : ''}</div>` : ''}
       ${[...s.targets.values()].map(t=>row(t,s)).join('')}
@@ -66,6 +68,7 @@ export function renderAnnual(root,store,router,params) {
     ${filterBarHtml(store,f,{fields:['o','c','pf','b','e'],count:model.total,search:false})}
     <p>يُحتسب المستهدف المشترك مرة واحدة. يقارن التحقق آخر قراءة مسجلة بهدف السنة.</p>
     ${limited ? '<p>تظهر المستهدفات المرتبطة بالأعمال المطابقة فقط. امسح فلاتر الأعمال للتخطيط.</p>' : ''}
+    ${suggested ? `<p class="card ap-card">عمل التأسيس · <strong>${esc(name(suggested))}</strong> ${write?'سيُحدّد هذا العمل عند إضافة مستهدف جديد.':''}</p>` : ''}
     <div class="ap-grid">${cards.map(card).join('') || '<p>لا توجد خطط متاحة في هذا النطاق.</p>'}</div>`
     : '<p role="status">بيانات الخطط السنوية غير متاحة. تحقق من تفعيل جداول الخطط واكتمال المزامنة.</p>'}
   </section>`;
@@ -104,7 +107,7 @@ export function renderAnnual(root,store,router,params) {
       openForm({title:(t?'تحديث مستهدف':'مستهدف جديد')+' · '+s.name,
         intro:'أدخل القراءة التراكمية في نهاية كل ربع. اترك الربع غير المقاس فارغاً. يظهر التعديل في جميع الخطط المرتبطة.',
         fields:[field('title','اسم المؤشر',t?.title),field('unit','وحدة القياس',t?.unit),
-          field('goal','المستهدف السنوي',t?.goal,'number'),select('item_id','العمل المرتبط',items,t?.item_id,false),
+          field('goal','المستهدف السنوي',t?.goal,'number'),select('item_id','العمل المرتبط',items,t ? t.item_id : s.ref.council_id ? suggested?.id : null,false),
           ...quarters.map((k,i)=>({...field(k,'الربع '+(i+1),t?.[k],'number'),required:false}))],
         confirm:d=>save('annual_targets',t,{...(!t?{plan_id:plan.id}:{}),...targetData(d)})});
     };

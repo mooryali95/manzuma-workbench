@@ -214,3 +214,6 @@ button.ln-cname:focus-visible { outline: 2px solid var(--brand-gold); outline-of
 .ap-quarters { background:var(--paper); padding:10px; border-radius:var(--r-md); font-size:.85rem }
 .ap-card small { color:var(--ink-2) }
 .ap-card .btn { margin:0 }
+.fd-step { border-inline-start:2px solid var(--brand-green); padding:6px 14px; margin-top:20px }
+.fd-edge { display:grid; justify-items:start; gap:6px; padding:10px 0; overflow-wrap:anywhere }
+.fd-step .btn { margin:4px 0 }

@@ -59,9 +59,10 @@ export function annualModel(store, year, f, state, owner) {
     const t = targets.get(l.target_id);
     if (t && l.enabled && l.year === year) plans.get(l.plan_id)?.targets.set(t.id,t);
   }
-  const cards = [...scopes.values()].filter(s => s.visible && (!limited || s.targets.size));
+  const scopeCards = [...scopes.values()].filter(s => s.visible);
+  const cards = scopeCards.filter(s => !limited || s.targets.size);
   const unique = new Map(cards.flatMap(s => [...s.targets]));
   const measured = [...unique.values()].map(measurement).filter(Boolean);
-  return { cards, plans, targets, works, limited, total:unique.size, measured:measured.length,
+  return { scopeCards, cards, plans, targets, works, limited, total:unique.size, measured:measured.length,
     achieved:[...unique.values()].filter(t => (measurement(t)?.actual ?? -Infinity) >= t.goal).length };
 }
