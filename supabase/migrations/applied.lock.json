@@ -71,6 +71,10 @@
     "v6_100_council_seats.sql": "6afac75420fecface64175389eda7f63bd476098657df4eb2ef5cc7948ea5b02",
     "v6_101_resources.sql": "c92d4bdd0c078926eb7e08313880061542323a81197bb1f46100fa9e53991611",
     "v6_102_council_reqs.sql": "ba13ac2963fa19e27925f38f711cddafcaffb95687cff88327a30fbf46580fad",
-    "v6_103_brand_journey.sql": "108a22416dd781f9ab66c82ef8c3eedfc09ae1b15e38bd5f7811d636c360ca31"
+    "v6_103_brand_journey.sql": "108a22416dd781f9ab66c82ef8c3eedfc09ae1b15e38bd5f7811d636c360ca31",
+    "v6_105_entity_setup.sql": "cf26255ebe228979df8bbc6bdcab4df828d9a0fd150be4608167d91a60db96a1",
+    "v6_106_governance.sql": "da600c254da36c5980390b1b984a172830e087683c6ebc9db91d414b145c605f",
+    "v6_108_annual_plans.sql": "0a69db4d685cf7cd98c69967a9aebda08a4380ec18f3e0fbba8160aa306f4b34",
+    "v6_109_plan_deck.sql": "e9173fde5d9ba45a68cbc7a1ec7c5e8dd09512ce0935db5453b38c4ec5e5cee7"
   }
 }
