@@ -56,7 +56,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
     <h2>${heading ? esc(title(heading)) : 'المشهد الشامل'}</h2>
     <div class="vs-stats">${!org?stat('tree',store.orgs.length,'الكيانات'):''}${stat('tree',councils.length,'المجالس')}${stat('grid',portfolios.length,'المحافظ')}${stat('orbit',works.length,'الأعمال')}</div>
     </div>${artwork(councils.length)}
-    <div class="vs-cta"><a href="${link('roadmap',{...scope,view:'overview',year:'2027'})}">${icon('roadmap')} خطة ٢٠٢٧ ←</a>
+    <div class="vs-cta"><a data-executive href="${link('roadmap',{...scope,view:'executive',year:'2027'})}">${icon('overview')} الملف التنفيذي ←</a><a href="${link('roadmap',{...scope,view:'overview',year:'2027'})}">${icon('roadmap')} خطة ٢٠٢٧ ←</a>
     ${owner?'<button data-build aria-expanded="false">＋ رحلة البناء</button>':''}</div></section>
     <div data-journey hidden><div class="vs-flow">${buttons.filter(([k])=>k!=='task'||store.tasksEnabled).map(([k,v],i)=>`<button data-add-step="${k}"><b>${i+1}</b>${v}</button>`).join('')}</div>
     <div data-builder hidden class="card og-card"></div></div>

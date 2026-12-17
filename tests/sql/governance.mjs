@@ -56,6 +56,11 @@ try {
     insert into wb_item_finance values('w',20),('p',40);
   `);
   for (const m of ['99_item_links','99b_item_links_guard','100_council_seats']) await db.exec(await sql(m));
+  // نفس حدود معاملة نشر التأسيس والخطط. لا كتابة دائمة هنا.
+  const activation = await Promise.all(['106_governance','108_annual_plans'].map(async key =>
+    (await sql(key)).split('BEGIN;')[1].split('COMMIT;')[0]));
+  await db.exec("BEGIN; SET LOCAL lock_timeout='4s'; SET LOCAL statement_timeout='30s'; "+activation.join('\n')+"\nNOTIFY pgrst, 'reload schema'; ROLLBACK;");
+  assert.equal((await one("select to_regclass('public.wb_annual_plans') plans")).plans,null);
   await db.exec(governanceSql());
   assert.equal((await one("select to_regclass('public.wb_work_homes') homes")).homes, null);
   console.log('Dry run rolled back. No remaining schema changes.');
@@ -76,7 +81,29 @@ try {
   assert.deepEqual(first.filter(r => r.council_id !== legacy.find(l => l.id === r.item_id).council).map(r => r.item_id), ['child','nested','p']);
   console.log('Two migrations stable. Five homes match JS. Three legacy differences and one unresolved row.');
   await denied("insert into wb_work_homes(item_id,council_id,source,valid_from) values ('w','b','manual',now())",'23P01');
+  await db.exec(await sql('108_annual_plans'));
+  await db.exec(await sql('108_annual_plans'));
   await role('owner');
+  await db.exec(`
+    insert into wb_annual_plans(id,year,org_id,purpose) values ('o',2031,'a','A');
+    insert into wb_annual_plans(id,year,portfolio_id,purpose) values ('p',2031,'pa','P'),('other',2032,'pa','P');
+    insert into wb_annual_plans(id,year,council_id,purpose) values ('c',2031,'b','C');
+    insert into wb_annual_targets(id,year,plan_id,title,unit,goal) values ('t',2031,'o','Test','unit',5);
+    insert into wb_annual_links values ('link',2031,'p','t',true),('foreign',2031,'c','t',true);
+    update wb_annual_targets set q1=0 where id='t';
+  `);
+  await denied("insert into wb_annual_links values ('bad',2032,'other','t',true)", '23503');
+  await denied("insert into wb_annual_plans(id,year,org_id,purpose) values ('dup',2031,'a','test')",'23505');
+  await role('outside');
+  assert.equal(await count('wb_annual_plans'),1);
+  assert.equal(await count('wb_annual_targets'),0);
+  assert.equal(await count('wb_annual_links'),0);
+  await role('viewer');
+  assert.equal(await count('wb_annual_plans'),3);
+  assert.equal(await count('wb_annual_links'),1);
+  await denied("insert into wb_annual_plans(id,year,purpose) values ('bad',2031,'test')");
+  await role('owner');
+  console.log('Annual scopes, years, permissions and shared indicators passed.');
   await db.exec(`
     insert into wb_council_orgs(id,org_id,council_id,role) values ('relation','a','b','trustees');
     insert into wb_resource_orgs(id,individual_id,org_id,affiliation) values ('ra','p','a','internal'),('rb','p','b','external');

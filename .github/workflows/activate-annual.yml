@@ -1,0 +1,40 @@
+name: Activate governance and annual planning
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/activate-annual.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  activate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify approved migration files
+        run: |
+          sha256sum -c <<'HASHES'
+          da600c254da36c5980390b1b984a172830e087683c6ebc9db91d414b145c605f  supabase/migrations/v6_106_governance.sql
+          0a69db4d685cf7cd98c69967a9aebda08a4380ec18f3e0fbba8160aa306f4b34  supabase/migrations/v6_108_annual_plans.sql
+          HASHES
+      - name: Apply fixed migrations atomically
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.request
+          def body(name):
+              sql = pathlib.Path('supabase/migrations/v6_'+name+'.sql').read_text()
+              return sql.split('BEGIN;',1)[1].rsplit('COMMIT;',1)[0]
+          sql = "BEGIN; SET LOCAL lock_timeout='4s'; SET LOCAL statement_timeout='30s'; "
+          sql += body('106_governance') + '\n' + body('108_annual_plans')
+          sql += "\nNOTIFY pgrst, 'reload schema'; COMMIT;"
+          request = urllib.request.Request('https://api.supabase.com/v1/projects/urdgaplsjirwqovpncbn/database/query',
+            data=json.dumps({'query':sql}).encode(),headers={'User-Agent':'manzuma-workbench-deploy/1.0','Authorization':'Bearer '+os.environ['SUPABASE_ACCESS_TOKEN'],'Content-Type':'application/json'})
+          with urllib.request.urlopen(request,timeout=45) as response:
+              print('Migration status',response.status)
+          PY

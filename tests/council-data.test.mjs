@@ -71,3 +71,12 @@ test('المؤشر والقرار يتغيران مع المصدر مع حفظ �
   assert.equal(next.pending, '');
   assert.equal(next.outcome, 'ساري');
 });
+
+test('سنة الملف التنفيذي تحدد المرحلة الختامية دون تغيير مرحلة اليوم', () => {
+  const {store,full,read}=fixture();
+  full.project_phases.push({id:'next',item_id:'p',start_date:'2031-04-01',end_date:'2031-12-31'});
+  const row=overviewOf(store,councilData(store,full),null,'2026-03-15',2031).rows[0];
+  assert.equal(row.now[0].id,'today');
+  assert.equal(row.end[0].end,'2031-12-31');
+  assert.equal(read().rows[0].end[0].end,'2027-06-01');
+});

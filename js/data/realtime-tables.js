@@ -6,6 +6,10 @@
  * wb_mi_meetings ليس هنا: لا يُحمَّل في full (يُقرأ عند فتح «الوارد من MI») فلا حالة حية تُحدَّث.
  */
 export const NEW_TABLES = [
+  { table: 'annual_plans', db: 'wb_annual_plans', feature: 'annual' },
+  { table: 'annual_targets', db: 'wb_annual_targets', feature: 'annual' },
+  { table: 'annual_links', db: 'wb_annual_links', feature: 'annual' },
+
   { table: 'resource_orgs', db: 'wb_resource_orgs', feature: 'governance' },
   { table: 'council_terms', db: 'wb_council_terms', feature: 'governance' },
   { table: 'council_orgs', db: 'wb_council_orgs', feature: 'governance' },
@@ -44,4 +48,4 @@ export function restorePlan(snap = {}) {
   return steps;
 }
 /* req_templates قبل council_reqs (template_id)، وbrand_relation_kinds قبل brand_orgs (relation_kind) */
-export const RESTORE_AFTER = ['council_seats', 'resource_orgs', 'council_terms', 'council_orgs', 'req_templates', 'council_reqs', 'brand_relation_kinds', 'brand_orgs', 'brand_stages', 'affiliation_log', 'item_links'];
+export const RESTORE_AFTER = ['council_seats', 'resource_orgs', 'council_terms', 'council_orgs', 'req_templates', 'council_reqs', 'brand_relation_kinds', 'brand_orgs', 'brand_stages', 'affiliation_log', 'item_links', 'annual_plans', 'annual_targets', 'annual_links'];

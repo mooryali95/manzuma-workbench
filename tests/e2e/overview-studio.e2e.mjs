@@ -51,6 +51,10 @@ try {
     const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('manzuma_wb_v4')));
     try {
       if (plan) {
+        const original = fixture;
+        await checkAnnual({ page, $, go, fits, stored, confirm });
+        await page.evaluate(snapshot=>localStorage.setItem('manzuma_wb_v4',JSON.stringify(snapshot)),original);
+        await page.reload();
         await checkPlan({ page, $, go, fits, stored, confirm });
         assert.deepEqual(errors, []);
         console.log('✓', width, 'المشروعان نفسهما في النظرة واللوحة والتصدير والجدول والشجرة');
@@ -220,7 +224,21 @@ async function checkPlan({ page, $, go, fits, stored, confirm }) {
   await page.waitForURL(u=>!u.hash.includes('f_c=other'));
   await $('[data-focus=p]').selectOption('growth');
   await $('.og-page .vs-stage').waitFor();
-  await $('.vs-cta a').click();
+  await $('[data-executive]').click();
+  await $('[data-part=work]').click();
+  await $('[data-x-work]').first().waitFor();
+  assert.deepEqual(await ids('[data-x-work]','xWork'),expected);
+  await fits();
+  for(const part of ['goals','brands','boards','links','dates','action','tasks','brief']) {
+    await $('[data-part='+part+']').click();
+    await $('[data-part='+part+'][aria-current]').waitFor();
+    await fits();
+    assert.equal(params().get('f_pf'),'growth');
+  }
+  await go('home?f_o=');
+  await $('[data-focus=p]').selectOption('growth');
+  await $('.og-page .vs-stage').waitFor();
+  await $('.vs-cta a[href*="view=overview"]').click();
   assert.deepEqual(await ids('[data-work]', 'work'), expected);
   const counts = await $('[data-plan-counts]').innerText();
   assert.match(counts, /المشاريع 2/);
@@ -283,7 +301,7 @@ async function checkPlan({ page, $, go, fits, stored, confirm }) {
   await go('org?o=origin&f_o=origin&f_pf=growth,pf2&look=tree');
   await $('.vs-branch').first().waitFor();
   assert.equal(await $('.vs-pf .vs-work').count(), 3);
-  await $('.vs-cta a').click();
+  await $('.vs-cta a[href*="view=overview"]').click();
   assert.deepEqual(await ids('[data-work]', 'work'), ['missing','other-work','work']);
   await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({
     role:'viewer', views:['portfolios'], rows:[{ council_id:'home', role:'viewer' }], all_councils:false
@@ -299,4 +317,123 @@ async function checkPlan({ page, $, go, fits, stored, confirm }) {
   await $('[data-cb-count]').waitFor();
   assert.equal(await $('.cb-row').count(), 0);
   assert.equal(await $('[data-cb-csv]').isDisabled(), true);
+}
+
+async function checkAnnual({ page, $, go, fits, stored, confirm }) {
+  const route='roadmap?view=annual&year=2031&f_o=';
+  const scope=k=>'[data-ap-scope="'+k+'"] ';
+  await go('roadmap?view=overview&year=2027&f_o=');
+  await $('.ov-year a[href*="view=annual"]').click();
+  await $('.ap h2').filter({hasText:'2027'}).waitFor();
+  await go(route);
+  for (const k of ['o:origin','p:growth','c:founding']) {
+    await $(scope(k)+'[data-ap-plan]').click();
+    await $('[data-name=purpose]').fill('خطة اختبار '+k);
+    await confirm();
+    await $(scope(k)+'[data-ap-add]').waitFor();
+  }
+  await $(scope('o:origin')+'[data-ap-add]').click();
+  for (const [k,v] of Object.entries({title:'مؤشر الاختبار',unit:'وحدة',goal:'20',q1:'0'}))
+    await $('[data-name='+k+']').fill(v);
+  await $('[data-name=item_id]').selectOption('work');
+  await confirm();
+  await $('[data-ap-edit]').waitFor();
+  const id=(await stored()).annual_targets[0].id;
+  for (const k of ['p:growth','c:founding']) {
+    await $(scope(k)+'[data-ap-link]').click();
+    await $('[data-name=target]').selectOption(id);
+    await confirm();
+    await $(scope(k)+'[data-ap-unlink]').waitFor();
+  }
+  assert.equal(await $('[data-ap-target]').count(),3);
+  assert.equal(await $('.ap dd').nth(1).innerText(),'1');
+  await $('[data-ap-edit]').click();
+  await $('[data-name=q2]').fill('10');
+  await confirm();
+  await page.reload();
+  await $('[data-ap-target]').first().waitFor();
+  assert.equal(await $('[data-ap-target]').filter({hasText:'50٪'}).count(),3);
+  await fits();
+  await go('roadmap?view=executive&year=2031&f_o=');
+  await $('[data-x-org=origin]').click();
+  await page.waitForURL(u=>u.hash.includes('f_o=origin'));
+  await $('[data-part=goals]').click();
+  await $('[data-x-target]').first().waitFor();
+  assert.equal(await $('[data-x-target]').count(),1);
+  assert.match(await $('[data-x-target]').innerText(),/50٪/);
+  await fits();
+  await go(route);
+  await $(scope('c:founding')+' [data-ap-focus]').click();
+  await page.waitForFunction(()=>document.querySelectorAll('[data-ap-target]').length===1);
+  assert.equal(await $('[data-ap-edit]').count(),0);
+  await $('[data-ap-source]').click();
+  await $('[data-ap-edit]').waitFor();
+  await go(route+'&f_c=founding');
+  await $('[data-ap-unlink]').click();
+  await $('[data-ap-target]').waitFor({state:'detached'});
+  assert.equal((await stored()).annual_targets.length,1);
+  console.log('✓ خطة سنوية ومؤشر واحد بين كيان ومحفظة ومجلس في كيان آخر');
+  await go('roadmap?view=formation&year=2031&f_o=');
+  const founding='[data-found-card="c:founding"] ';
+  const other='[data-found-card="c:other"] ';
+  const host='[data-found-card="o:host"] ';
+  await $(founding+'[data-found-detach]').waitFor();
+  assert.match(await $(founding).innerText(),/المشروع التجريبي/);
+  assert.match(await $(founding).innerText(),/1 \/ 8/);
+  assert.match(await $(founding).innerText(),/خطة اختبار c:founding/);
+  await $(other+'[data-found-attach]').click();
+  await $('[data-name=source]').selectOption('work');
+  await confirm();
+  await $(other+'[data-found-detach]').waitFor();
+  await $(host+'[data-found-attach]').click();
+  await $('[data-name=source]').selectOption('home');
+  await confirm();
+  await page.reload();
+  await $(host+'[data-found-detach]').waitFor();
+  await fits();
+  assert.equal((await stored()).projects.find(w=>w.id==='work').parent_id,'idea');
+  await $(other+'[data-found-detach]').click();
+  await confirm();
+  await $(other+'[data-found-detach]').waitFor({state:'detached'});
+  assert.equal(await $(founding+'[data-found-detach]').count(),1);
+  await $(other+'[data-found-project]').click();
+  await $('[data-name=name]').fill('اختبار التأسيس الجديد');
+  await $('[data-name=pf]').selectOption('pf2');
+  await confirm();
+  await $(other+'[data-found-detach]').waitFor();
+  const saved=await stored();
+  const created=saved.projects.find(w=>w.name==='اختبار التأسيس الجديد');
+  assert.equal(saved.concepts.find(c=>c.id===created.parent_id).portfolio_id,'pf2');
+  assert.ok(saved.item_links.some(l=>l.role==='founds' && l.item_id===created.id && l.target_id==='other'));
+  await $(founding+'[data-found-sponsor]').click();
+  await $(scope('c:home')+'[data-ap-plan]').click();
+  await $('[data-name=purpose]').fill('خطة المجلس المؤسس');
+  await confirm();
+  await $(scope('c:home')+'[data-ap-add]').click();
+  assert.equal(await $('[data-name=item_id]').inputValue(),'work');
+  await $('#modal-cancel').click();
+  await go('roadmap?view=formation&year=2031&f_o=');
+  await $(founding+'a[href*="view=annual"]:not([data-found-sponsor])').click();
+  await $(scope('c:founding')+'[data-ap-plan]').waitFor();
+  assert.equal(new URLSearchParams(page.url().split('?')[1]).get('year'),'2031');
+  console.log('✓ مشروع التأسيس والمجلس المؤسّس وفتح خطة المجلس المستقلة');
+  await go('roadmap?view=annual&year=2032&f_o=');
+  await $('.ap h2').filter({hasText:'2032'}).waitFor();
+  assert.equal(await $('[data-ap-target]').count(),0);
+  await go('roadmap?view=formation&year=2032&f_o=');
+  await $('[data-found-org]').click();
+  await $('[data-org-name]').fill('كيان اختبار التأسيس');
+  await $('[data-empty]').click();
+  await $('[data-preview]').click();
+  await $('[data-commit]').click();
+  await $('[data-found-card] h3').filter({hasText:'كيان اختبار التأسيس'}).waitFor();
+  const org=(await stored()).orgs.find(o=>o.name_ar==='كيان اختبار التأسيس');
+  await $('[data-found-council]').click();
+  assert.equal(await $('[data-name=org_id]').inputValue(),org.id);
+  await $('[data-name=name_ar]').fill('مجلس اختبار التأسيس');
+  await confirm();
+  await $('[data-found-card] h3').filter({hasText:'مجلس اختبار التأسيس'}).waitFor();
+  assert.equal((await stored()).councils.find(c=>c.name_ar==='مجلس اختبار التأسيس').org_id,org.id);
+  await fits();
+  console.log('✓ تأسيس كيان ومجلس تابع من صفحة الخطة');
 }

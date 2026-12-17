@@ -202,3 +202,86 @@ button.ln-cname:focus-visible { outline: 2px solid var(--brand-gold); outline-of
 .vs-coverage{display:flex;align-items:center;gap:.7rem;color:var(--ink-2);margin:.75rem 0}
 .vs-coverage progress{flex:1;min-width:0;height:.55rem;accent-color:var(--green-ink)}
 .vs-flow button[aria-current=step]{background:var(--c2-tint);color:var(--c2-ink);border-color:var(--c2-line)}
+
+/* التخطيط السنوي */
+.ap-grid { display:grid; gap:18px; grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr)); align-items:start }
+.ap-card { padding:22px; min-width:0; overflow-wrap:anywhere; border-block-start:3px solid var(--brand-green) }
+.ap-line,.ap-quarters { display:flex; gap:8px; align-items:center; flex-wrap:wrap; justify-content:space-between }
+.ap-card h3 { margin:8px 0; font-size:1.22rem }
+.ap-card p { margin:8px 0 20px; white-space:pre-wrap }
+.ap-target { display:grid; gap:10px; padding-block:16px; border-top:1px solid var(--line); margin-top:14px }
+.ap-target progress { accent-color:var(--brand-green); width:100%; height:10px }
+.ap-quarters { background:var(--paper); padding:10px; border-radius:var(--r-md); font-size:.85rem }
+.ap-card small { color:var(--ink-2) }
+.ap-card .btn { margin:0 }
+.fd-step { border-inline-start:2px solid var(--brand-green); padding:6px 14px; margin-top:20px }
+.fd-edge { display:grid; justify-items:start; gap:6px; padding:10px 0; overflow-wrap:anywhere }
+.fd-step .btn { margin:4px 0 }
+
+/* الملف التنفيذي */
+.xf,.xf-body { display:grid; grid-template-columns:minmax(0,1fr); gap:18px; color:var(--ink-1); overflow-wrap:anywhere }
+.xf :is(h2,h3,p) { margin:0 }
+.xf a { text-decoration:none; color:var(--brand-green); transition:background-color .18s ease,transform .18s ease }
+.xf a:hover { text-decoration:underline; text-underline-offset:4px }
+.xf small { display:block; font-size:.83rem; color:var(--ink-2); font-weight:400; line-height:1.8 }
+.xf-hero { display:grid; grid-template-columns:minmax(0,1fr) repeat(2,minmax(155px,21%)); align-items:center; gap:24px; padding:clamp(24px,4vw,58px); border-radius:24px; color:var(--mark-light); background:radial-gradient(ellipse at top left, color-mix(in srgb,var(--brand-gold) 19%,transparent), transparent 58%),linear-gradient(126deg,var(--brand-green-deep),var(--brand-green)); box-shadow:var(--shadow-md) }
+.xf-hero a,.xf-hero h2 { color:inherit }
+.xf-hero h2 { font-size:clamp(1.8rem,3.6vw,3.4rem); line-height:1.4; margin:12px 0 }
+.xf-hero p { max-width:60ch; line-height:1.9; color:var(--brand-gold-soft) }
+.xf-top,.xf-year,.xf-heading,.xf-box header,.xf-edge { display:flex; align-items:center; flex-wrap:wrap; gap:10px }
+.xf-top { font-size:.9rem; font-weight:700; color:var(--brand-gold-soft) }
+.xf-year { margin-top:22px; font-variant-numeric:tabular-nums }
+.xf-year a,.xf-year b { padding:6px 13px; border-radius:10px; border:1px solid color-mix(in srgb,currentColor 30%,transparent) }
+.xf-year b { background:var(--brand-gold-soft); color:var(--brand-green-deep) }
+.xf-ring { display:grid; justify-items:center; gap:8px; text-align:center; font-size:.83rem; line-height:1.65 }
+.xf-dial { display:grid; width:min(100%,166px); align-items:center }
+.xf-dial>* { grid-area:1/1 }
+.xf-dial svg { width:100%; fill:none; stroke:var(--brand-gold-mid,var(--gold-mid)); transform:rotate(-90deg) }
+.xf-dial circle:nth-child(2) { stroke-width:6; opacity:.17 }
+.xf-dial circle:last-child { stroke-width:6; stroke-linecap:round }
+.xf-dial strong { font-size:clamp(1.35rem,2.4vw,2.3rem); font-weight:800; display:block }
+.xf-dial small { color:inherit; font-size:.75rem }
+.xf-metrics,.xf-grid,.xf-units { display:grid; gap:14px; grid-template-columns:repeat(5,minmax(0,1fr)) }
+.xf-metrics a,.xf-box,.xf-units a { padding:18px; border-radius:var(--r-lg); border:1px solid var(--line-strong); background:var(--paper); min-width:0 }
+.xf-metrics a { display:grid; gap:6px; grid-template-columns:1fr auto; align-items:center; font-weight:700 }
+.xf-metrics svg { grid-column:2; grid-row:1; color:var(--brand-gold-deep) }
+.xf-metrics strong { grid-column:1/-1; font-size:1.85rem; line-height:1.2 }
+.xf-metrics a:last-child,.xf-count,.xf-edge b { background:var(--gold-bg); color:var(--gold-ink) }
+.xf nav { display:flex; flex-wrap:wrap; gap:5px; padding:6px; background:var(--paper); border:1px solid var(--line); border-radius:16px }
+.xf nav a { padding:9px 13px; border-radius:11px; font-size:.9rem; font-weight:700 }
+.xf nav [aria-current] { background:var(--brand-green); color:var(--mark-light) }
+.xf-heading,.xf-box header,.xf-row { justify-content:space-between }
+.xf-box header { padding-bottom:12px }
+.xf-box h3 { font-size:1.06rem }
+.xf-count,.xf-edge b { font-size:.8rem; padding:4px 11px; border-radius:14px }
+.xf-grid { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start }
+.xf-units { grid-template-columns:repeat(auto-fit,minmax(min(100%,275px),1fr)) }
+.xf-units a { display:grid; gap:8px; background:var(--paper); border-block-start:3px solid var(--gold-mid); font-size:.9rem }
+.xf-units strong { font-size:1.12rem }
+.xf-units b { font-size:1.22rem }
+.xf-row,.xf-bar,.xf-work,.xf-edge { display:flex; align-items:center; gap:16px; padding:15px 3px; border-top:1px solid var(--line) }
+.xf-row b { flex-shrink:0; font-size:.9rem; color:var(--gold-ink) }
+.xf-bar,.xf-work { display:grid; grid-template-columns:1fr auto }
+.xf-work { grid-template-columns:1.35fr 1fr 1fr 1fr; font-size:.94rem }
+.xf progress { grid-column:1/-1; accent-color:var(--brand-green); width:100%; height:9px; border:0 }
+.xf-empty { padding:22px 0; text-align:center; color:var(--ink-2) }
+@media (prefers-reduced-motion:no-preference) {
+ .xf-body { animation:xf-open .24s ease-out }
+ .xf-metrics a:hover,.xf-units a:hover,.xf-ring:hover { transform:translateY(-3px) }
+}
+@keyframes xf-open { from {opacity:0;transform:translateY(6px)} }
+@media(max-width:850px) {
+ .xf-hero { grid-template-columns:repeat(2,minmax(0,1fr)); gap:18px }
+ .xf-hero>div { grid-column:1/-1 }
+ .xf-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px }
+ .xf-metrics a { padding:13px; font-size:.88rem }
+ .xf-metrics a:last-child { grid-column:1/-1 }
+ .xf-grid,.xf-work { grid-template-columns:minmax(0,1fr) }
+ .xf-work { gap:8px }
+ .xf nav a { font-size:.82rem; flex:auto; text-align:center; padding:8px }
+ .xf-dial small { font-size:.68rem }
+ .xf-box { padding:15px }
+ .vs-cta { flex-wrap:wrap }
+ .vs-cta>* { min-width:118px }
+}
+@media(prefers-reduced-motion:reduce) { .xf a { transition:none } }

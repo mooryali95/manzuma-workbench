@@ -63,6 +63,7 @@ export function renderOverview(root, store, router, params) {
   root.innerHTML = `<section class="ov-year">
     <header class="ov-banner"><div><h2>نظرة 2027</h2><span>${esc(dualDate(today))}</span></div>
       <a class="btn sm" href="#roadmap?${attr(board.toString())}">لوحة المجلس · ${rows.length}</a></header>
+    <a class="btn" href="#roadmap?view=annual&amp;year=2027&amp;${attr(new URLSearchParams(planParams(f)).toString())}">الخطط السنوية والمستهدفات ←</a>
     <dl>${metrics.map(([label, value]) => `<div><dt>${label}</dt><dd class="tnum">${value}</dd></div>`).join('')}</dl>
     <div class="ov-head"><h2>مصفوفة المحافظ</h2><p class="tnum" data-plan-counts>${breakdown}</p>
       ${missing ? `<a class="btn sm" data-missing href="#roadmap?${attr(board.toString())}&amp;bl=${UNASSIGNED}">بلا مسار · ${missing} من ${rows.length} ←</a>` : ''}</div>

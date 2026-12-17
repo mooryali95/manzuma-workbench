@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.137.0';
+const VERSION = '6.138.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -50,6 +50,7 @@ const ASSETS = [
   '/js/access-model.js',
   '/js/admin-model.js',
   '/js/admin-tabs-model.js',
+  '/js/annual-model.js',
   '/js/app.js',
   '/js/ar.js',
   '/js/audit-model.js',
@@ -150,9 +151,11 @@ const ASSETS = [
   '/js/entity-group-model.js',
   '/js/error-ar.js',
   '/js/exec-model.js',
+  '/js/executive-file-model.js',
   '/js/filter-model.js',
   '/js/filters.js',
   '/js/finance-model.js',
+  '/js/foundation-model.js',
   '/js/fresh-actions.js',
   '/js/fresh-start-model.js',
   '/js/gates-model.js',
@@ -249,6 +252,7 @@ const ASSETS = [
   '/js/variance-model.js',
   '/js/vendor/supabase-js-2.117.2.js',
   '/js/views/admin.js',
+  '/js/views/annual.js',
   '/js/views/archive.js',
   '/js/views/bigtree.js',
   '/js/views/board.js',
@@ -259,6 +263,8 @@ const ASSETS = [
   '/js/views/council-exc.js',
   '/js/views/councils.js',
   '/js/views/data-health.js',
+  '/js/views/executive-file.js',
+  '/js/views/foundation.js',
   '/js/views/home.js',
   '/js/views/item.js',
   '/js/views/lenses.js',

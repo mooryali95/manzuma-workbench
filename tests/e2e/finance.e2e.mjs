@@ -80,7 +80,10 @@ async function saveFin(page, vals) {
     if (await el.evaluate(e => e.tagName) === 'SELECT') await el.selectOption(v); else await el.fill(String(v));
   }
   await page.locator('[data-a="fin-save"]').click();
-  await page.waitForTimeout(500);
+  await page.waitForFunction(values=>{
+    const row=JSON.parse(localStorage.getItem('manzuma_wb_v4')).finance.find(r=>r.item_id==='w1');
+    return Object.entries(values).every(([k,v])=>row?.[k]===v);
+  },vals);
 }
 
 async function a_budget(page) {
@@ -103,6 +106,9 @@ async function a_budget(page) {
 
 async function b_value(page) {
   console.log(`${TAG} (b) القيمة ومؤشر الأثر`);
+  // ينتظر الفحص ظهور التعديل السابق قبل إدخال القيم التالية في حقول قد يُعاد رسمها.
+  await reload(page, FIN);
+  await page.waitForFunction(()=>document.querySelector('[data-f="kpi_name"]')?.value==='اختبار');
   await saveFin(page, { value_level: 'high', kpi_name: 'المستفيدون', kpi_target: 1000, kpi_actual: 250, kpi_unit: 'مستفيد' });
   await reload(page, FIN);
   check(await page.locator('[data-f="value_level"]').inputValue().catch(() => '') === 'high', 'المستوى «عالٍ» بعد إعادة التحميل');
