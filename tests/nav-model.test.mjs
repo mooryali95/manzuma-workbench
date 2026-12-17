@@ -12,7 +12,7 @@ const tabKeys = (r, o) => sectionTabs(r, o).map(t => t.key + (t.active ? '*' : '
 test('V2: ستة تبويبات ثابتة بالترتيب، و«اليوم/الورش/الإدارة» أيقونات خارج المستوى', () => {
   const T = ['overview', 'hub', 'councils', 'brands', 'resources', 'plan'];
   assert.deepEqual(keys(TABS), T);
-  assert.deepEqual(TABS.map(t => t.label), ['نظرة', 'المحافظ', 'المجالس', 'البراندات', 'الموارد', 'الخطة']);
+  assert.deepEqual(TABS.map(t => t.label), ['الكيانات', 'المحافظ', 'المجالس', 'البراندات', 'الموارد', 'الخطة']);
   assert.deepEqual(keys(buildNav(null).tabs), T);
   assert.deepEqual(keys(buildNav(null).util), ['today', 'workbench', 'admin']);
   assert.deepEqual(keys(buildNav(null).primary), [...T, 'today', 'workbench', 'admin']);
@@ -206,7 +206,7 @@ test('v6.60: g p و/ للمبدّل، وCtrl/⌘ 1..9 للمثبّتات، وا�
   for (const s of SC60) assert.ok(s.label && /[؀-ۿ]/.test(s.label), 'تسمية عربية: ' + s.keys);
 });
 
-test('V2: بلا المحافظ والهيكل يُخفى تبويب المحافظ والخطة ونظرة، وتبقى البراندات', () => {
+test('V2: بلا المحافظ والهيكل يُخفى تبويب المحافظ والخطة والكيانات، وتبقى البراندات', () => {
   const a = { canSee: k => !['tree', 'portfolios'].includes(k), canWrite: false, canPropose: false, restricted: true };
   const n = buildNav(a);
   assert.deepEqual(n.tabs.map(i => i.key), ['councils', 'brands', 'resources']);

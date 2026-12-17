@@ -1,6 +1,6 @@
 /**
  * tests/e2e/tabs.e2e.mjs  (V2 «التبويبات الستة الثابتة»)
- * ستة تبويبات بالترتيب (نظرة · المحافظ · المجالس · البراندات · الموارد · الخطة) يتبع محتواها المستوى:
+ * ستة تبويبات بالترتيب (الكيانات · المحافظ · المجالس · البراندات · الموارد · الخطة) يتبع محتواها المستوى:
  * الوجهة الأفقية في «المجموعة» ونسخة الكيان داخله، والتبويب ثابت عند تبديل المستوى؛ تبديل التبويب يحمل f_o/f_b؛
  * المسارات القديمة تُبرز تبويبها؛ أيقونات اليوم والورش والإدارة خارج المستوى؛ المحجوب لا يرى المحجوب؛ 390px بلا تمرير أفقي.
  *   node tests/e2e/tabs.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
@@ -113,7 +113,7 @@ async function t1(page) {
   await gotoHash(page, '#lenses?lv=org&f_o=');
   check((await tabs(page)).join(',') === ORDER.join(','), 'ستة تبويبات بالترتيب', (await tabs(page)).join(','));
   const labels = await page.$$eval('.main-nav .nav-link', xs => xs.map(x => x.textContent.trim()));
-  check(labels.join('|') === 'نظرة|المحافظ|المجالس|البراندات|الموارد|الخطة', 'الأسماء العربية', labels.join('|'));
+  check(labels.join('|') === 'الكيانات|المحافظ|المجالس|البراندات|الموارد|الخطة', 'الأسماء العربية', labels.join('|'));
   const util = await page.$$eval('.util-nav .util-link', xs => xs.map(x => [x.dataset.nav, x.getAttribute('aria-label'), x.getAttribute('title') || '']));
   check(util.map(u => u[0]).join(',') === 'today,workbench,admin', 'أيقونات اليوم والورش والإدارة', JSON.stringify(util));
   check(util.every(u => u[1] && u[2].startsWith(u[1])), 'لكل أيقونة اسم لقارئ الشاشة وتلميح', JSON.stringify(util));

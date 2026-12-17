@@ -1,6 +1,6 @@
 /**
  * tests/e2e/merge-duplicates.e2e.mjs (S5 «دمج المكرر»): #home ببطاقة لكل كيان بترتيبه و«بلا كيان» آخراً،
- *  «نظرة» داخل الكيان ← #org، المسارات القديمة تُحوَّل بمعاملاتها ومستواها (replaceState)، مفتاح «شجرة / شبكة»
+ *  «الكيانات» داخل الكيان ← #org، المسارات القديمة تُحوَّل بمعاملاتها ومستواها (replaceState)، مفتاح «شجرة / شبكة»
  *  في الخريطة يبقى في الرابط، روابط الإدارة العميقة تفتح تبويبها ومرساتها، 390px بلا تمرير أفقي، وaxe.
  *   node tests/e2e/merge-duplicates.e2e.mjs
  */
@@ -74,17 +74,17 @@ async function ma(page) {
   check(/مكتملة المقاعد/.test(m) && /نمو/.test(m) && /براند أ/.test(m) && /🔗 أعمال مشتركة 1/.test(m) && /🌱 أنشأه: رواد/.test(m), 'محتوى البطاقة: المقاعد والنوع والبراند والمشترك و«أنشأه»', m.replace(/\s+/g, ' ').slice(0, 200));
   check(!/(ر\.س|ريال|SAR|﷼)/.test(await page.locator('#app-root').innerText()), 'بلا مبالغ');
   await page.locator('.main-nav [data-nav="overview"]').first().click().catch(() => {}); await page.waitForTimeout(600);
-  check(/^#home/.test(await hash(page)), 'تبويب «نظرة» في القمة يهبط على #home', await hash(page));
+  check(/^#home/.test(await hash(page)), 'تبويب «الكيانات» في القمة يهبط على #home', await hash(page));
 }
 
 async function mb(page) {
-  console.log(`${TAG} (b) «نظرة» داخل كيان ← بيت الكيان`);
+  console.log(`${TAG} (b) «الكيانات» داخل كيان ← بيت الكيان`);
   await gotoHash(page, '#home?f_o=org_m');
   const h = await hash(page);
   check(/^#org\?/.test(h) && /o=org_m/.test(h), '#home بمستوى كيان ← #org', h);
   await gotoHash(page, '#board?f_o=org_m');
   await page.locator('.main-nav [data-nav="overview"]').first().click().catch(() => {}); await page.waitForTimeout(600);
-  check(/^#org\?o=org_m/.test(await hash(page)), 'تبويب «نظرة» داخل الكيان ← #org?o=', await hash(page));
+  check(/^#org\?o=org_m/.test(await hash(page)), 'تبويب «الكيانات» داخل الكيان ← #org?o=', await hash(page));
   await gotoHash(page, '#home?f_o=');
 }
 

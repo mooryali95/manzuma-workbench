@@ -343,7 +343,7 @@ class Router {
       case 'compare':                                 /* v6.86: المقارنة (م2) */
         lazy('compare', () => import('./views/compare.js'), 'renderCompare');
         break;
-      case 'home':                                    /* S5: «نظرة» في القمة */
+      case 'home':                                    /* S5: «الكيانات» في القمة */
         lazy('home', () => import('./views/home.js'), 'renderHome', [root, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }]);
         break;
       case 'org':                                     /* v6.71: بيت الكيان */
@@ -936,7 +936,7 @@ function pickLevel(lv, { byBar = true } = {}) {
     && !(view === 'relations' && ['rl_o', 'rl_c', 'rl_p', 'rl_work', 'rl_place'].includes(k))
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
   let toView = view || 'board', next = { ...keep, ...sc };
-  /* V2: على وجهة التبويب (مثل «نظرة» أفقياً ← بيت الكيان) ينتقل المحتوى إلى وجهة المستوى الجديد ويبقى التبويب */
+  /* V2: على وجهة التبويب (مثل «الكيانات» أفقياً ← بيت الكيان) ينتقل المحتوى إلى وجهة المستوى الجديد ويبقى التبويب */
   const route = location.hash.slice(1);
   const was = lastLevel || currentLevel();
   if ((view === 'home' || view === 'org') && params.look) {

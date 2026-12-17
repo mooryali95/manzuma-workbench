@@ -7,13 +7,13 @@
 
 /* v6.57: icon اسم أيقونة من js/icons.js لا رمز تعبيري */
 /* V2 «التبويبات الستة الثابتة»: التنقل الرئيسي ستة تبويبات يتبع محتواها المستوى في الشريط
-   (المجموعة ← كيان ← براند): نظرة · المحافظ · المجالس · البراندات · الموارد · الخطة.
+   (المجموعة ← كيان ← براند): الكيانات · المحافظ · المجالس · البراندات · الموارد · الخطة.
    «اليوم» و«الورش» و«الإدارة» أيقونات في آخر الترويسة خارج المستوى (UTIL).
    كل تبويب طبقة توجيه فوق صفحات قائمة: وجهته بحسب المستوى (VARIANT) وشريط فرعي لصفحاته (SECTION_TABS).
    المنظورات والشجرة الكبرى وأقسام الخريطة/المحافظ/المجالس القديمة اندمجت فيها؛ مساراتها باقية وتُبرز تبويبها. */
 const STRUCT = ['tree', 'portfolios'];
 export const TABS = [
-  { key: 'overview',  icon: 'overview', label: 'نظرة' },
+  { key: 'overview',  icon: 'org', label: 'الكيانات' },   /* أول التبويبات: منظور الكيانات (بيت الكيان داخل الكيان) */
   { key: 'hub',       icon: 'hub', label: 'المحافظ' },
   { key: 'councils',  icon: 'councils', label: 'المجالس' },
   { key: 'brands',    icon: 'brands', label: 'البراندات' },
@@ -55,7 +55,7 @@ export const MORE = [];
    gate/anyGate/tool/writers كما في القائمة؛ التبويب الذي حُجبت كل صفحاته يُخفى */
 export const SECTION_TABS = {
   overview: [
-    { key: 'overview', icon: 'overview', label: 'نظرة', hint: 'الكيانات وما يحتاج انتباهاً', href: '#home', anyGate: STRUCT }
+    { key: 'overview', icon: 'org', label: 'الكيانات', hint: 'كل كيان بمحافظه ومجالسه وبرانداته وما يحتاج انتباهاً', href: '#home', anyGate: STRUCT }
   ],
   hub: [
     { key: 'board',     icon: 'board', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board', gate: 'portfolios' },

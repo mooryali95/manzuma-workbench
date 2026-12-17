@@ -1,10 +1,10 @@
 import { mountStudio } from '../components/overview-studio.js';
 import { associatedHtml } from '../components/associated-councils.js';
 /**
- * views/home.js (S5 «دمج المكرر») — #home: «نظرة» في القمة.
+ * views/home.js (S5 «دمج المكرر») — #home: «الكيانات» في القمة.
  *  بطاقة لكل كيان بترتيبه (المجالس واكتمال مقاعدها، المحافظ بنوعها، البراندات بعلاقتها، المشترك، «🌱 أنشأه»)،
  *  و«بلا كيان» آخراً وللمالك رابط إلى بطاقة الإعداد في الإدارة.
- *  داخل كيان تبقى «نظرة» بيت الكيان (#org?o=)؛ فيُحوَّل إليه هنا بلا خطوة تاريخ.
+ *  داخل كيان تبقى «الكيانات» بيت الكيان (#org?o=)؛ فيُحوَّل إليه هنا بلا خطوة تاريخ.
  * النموذج في js/home-model.js. بلا مبالغ مالية.
  */
 import { homeCards, SETUP_HREF } from '../home-model.js';
