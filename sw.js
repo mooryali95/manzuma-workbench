@@ -32,6 +32,7 @@ const ASSETS = [
   '/css/filters.css',
   '/css/finance.css',
   '/css/gantt.css',
+  '/css/identity.css',
   '/css/item.css',
   '/css/lenses.css',
   '/css/library.css',

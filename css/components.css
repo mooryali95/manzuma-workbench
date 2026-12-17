@@ -118,11 +118,11 @@
 .card-ind{
   display:inline-flex; align-items:center; gap:6px;
   padding:5px 11px 5px 8px;
-  background:#F6F4FD;
-  border:1px solid #D4D0F0;
+  background:#FAF4F4;
+  border:1px solid #E6D3D4;
   border-radius:var(--r-pill);
   font-size:var(--fs-sm); font-weight:500;
-  color:#372F7A;
+  color:#7E3F44;
   cursor:grab;
   transition:all var(--motion-fast);
   user-select:none;
@@ -135,7 +135,7 @@
 .card-ind .sector{
   font-size:var(--fs-2xs); opacity:.65;
   padding-right:4px; margin-right:4px;
-  border-right:1px solid rgba(127,119,221,0.3);
+  border-right:1px solid rgba(176,127,130,0.3);
 }
 .card-ind .usage-badge{
   background:var(--c1-line); color:var(--paper);
@@ -354,7 +354,7 @@
 }
 .cu-panel{
   margin:14px 0 4px; padding:14px 18px;
-  background:#F7FAFE; border:1px solid var(--info-line); border-radius:var(--r-md);
+  background:#F4F8F8; border:1px solid var(--info-line); border-radius:var(--r-md);
 }
 .cu-panel-head{
   display:flex; align-items:center; gap:10px; flex-wrap:wrap;

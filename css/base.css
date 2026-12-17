@@ -11,7 +11,7 @@ html{
 }
 
 body{
-  font-family:'Tajawal',system-ui,-apple-system,sans-serif;
+  font-family:'DIN Next LT Arabic','Tajawal',system-ui,-apple-system,sans-serif;
   background:var(--canvas);
   color:var(--ink-1);
   line-height:1.6;
@@ -194,13 +194,13 @@ body{
 ::selection{ background:var(--brand-gold-soft); color:var(--brand-green-deep); }
 
 /* أشرطة تمرير رفيعة موحدة */
-*{ scrollbar-width:thin; scrollbar-color:rgba(138,109,47,0.35) transparent; }
+*{ scrollbar-width:thin; scrollbar-color:rgba(128,101,24,0.35) transparent; }
 *::-webkit-scrollbar{ width:8px; height:8px; }
 *::-webkit-scrollbar-thumb{
-  background:rgba(138,109,47,0.30); border-radius:var(--r-pill);
+  background:rgba(128,101,24,0.30); border-radius:var(--r-pill);
   border:2px solid transparent; background-clip:padding-box;
 }
-*::-webkit-scrollbar-thumb:hover{ background:rgba(138,109,47,0.5); background-clip:padding-box; }
+*::-webkit-scrollbar-thumb:hover{ background:rgba(128,101,24,0.5); background-clip:padding-box; }
 *::-webkit-scrollbar-track{ background:transparent; }
 
 /* v5.7.2: خاصية hidden يجب أن تتغلّب على أي display صريح (معيار HTML) */
