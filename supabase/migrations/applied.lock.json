@@ -75,6 +75,8 @@
     "v6_105_entity_setup.sql": "cf26255ebe228979df8bbc6bdcab4df828d9a0fd150be4608167d91a60db96a1",
     "v6_106_governance.sql": "da600c254da36c5980390b1b984a172830e087683c6ebc9db91d414b145c605f",
     "v6_108_annual_plans.sql": "0a69db4d685cf7cd98c69967a9aebda08a4380ec18f3e0fbba8160aa306f4b34",
-    "v6_109_plan_deck.sql": "e9173fde5d9ba45a68cbc7a1ec7c5e8dd09512ce0935db5453b38c4ec5e5cee7"
+    "v6_109_plan_deck.sql": "e9173fde5d9ba45a68cbc7a1ec7c5e8dd09512ce0935db5453b38c4ec5e5cee7",
+    "v6_104_realtime_consistency.sql": "e2665d1c482bc2e66a7504d0d400f9c11566a940c5c03bd0ff9cc3cd4a7871b0",
+    "v6_92_fix_phase_gate.sql": "b48c2f51869cc9408a51bbf5c9f536fd9c8c69cfade4d9ffc0495e7c16c82717"
   }
 }

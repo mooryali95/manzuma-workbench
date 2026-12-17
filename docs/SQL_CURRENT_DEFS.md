@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 78 (غير المطبّق: 3). الكائنات: 277.
+الترحيلات: 78 (غير المطبّق: 1). الكائنات: 277.
 
 ## الدوال (FUNCTION)
 
@@ -152,7 +152,7 @@
 | `public.wb_snap_num(jsonb)` | `v6_90_snap_legacy_import.sql` | — |
 | `public.wb_snap_on_archive()` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_on_decision()` | `v6_89_snap_events_schedule.sql` | — |
-| `public.wb_snap_on_phase_gate()` | `v6_92_fix_phase_gate.sql` «غير مطبّق» | `v6_89_snap_events_schedule.sql`، `v6_95_milestone_gate.sql` |
+| `public.wb_snap_on_phase_gate()` | `v6_92_fix_phase_gate.sql` | `v6_89_snap_events_schedule.sql`، `v6_95_milestone_gate.sql` |
 | `public.wb_snap_on_restore()` | `v6_89_snap_events_schedule.sql` | — |
 | `public.wb_snap_owner_or_console()` | `v6_90_snap_legacy_import.sql` | — |
 | `public.wb_snap_prune()` | `v6_89_snap_events_schedule.sql` | — |
