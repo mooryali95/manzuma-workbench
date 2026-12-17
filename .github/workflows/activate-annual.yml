@@ -34,7 +34,7 @@ jobs:
           sql += body('106_governance') + '\n' + body('108_annual_plans')
           sql += "\nNOTIFY pgrst, 'reload schema'; COMMIT;"
           request = urllib.request.Request('https://api.supabase.com/v1/projects/urdgaplsjirwqovpncbn/database/query',
-            data=json.dumps({'query':sql}).encode(),headers={'Authorization':'Bearer '+os.environ['SUPABASE_ACCESS_TOKEN'],'Content-Type':'application/json'})
+            data=json.dumps({'query':sql}).encode(),headers={'User-Agent':'manzuma-workbench-deploy/1.0','Authorization':'Bearer '+os.environ['SUPABASE_ACCESS_TOKEN'],'Content-Type':'application/json'})
           with urllib.request.urlopen(request,timeout=45) as response:
               print('Migration status',response.status)
           PY

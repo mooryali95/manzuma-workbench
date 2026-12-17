@@ -47,7 +47,7 @@ function current(phases, today) {
   return phases.filter(p => p.start_date <= today && (p.end_date || p.start_date) >= today && p.status !== 'completed');
 }
 
-export function overviewOf(store, data, match, today) {
+export function overviewOf(store, data, match, today, year = 2027) {
   const byItem = new Map();
   for (const p of data.project_phases) {
     if (p.is_milestone || p.deleted_at) continue;
@@ -67,7 +67,7 @@ export function overviewOf(store, data, match, today) {
   const portfolios = new Map((store.full.portfolios || []).map(p => [String(p.id), p]));
   const councils = new Map((store.councils || []).map(c => [String(c.id), c.name_ar]));
   const groups = new Map();
-  const rows = planRows(data, { year: 2027, match });
+  const rows = planRows(data, { year, match });
   for (const row of rows) {
     const { id, raw, phases } = row;
     const home = resolveHome(raw, store.full);
@@ -77,7 +77,8 @@ export function overviewOf(store, data, match, today) {
     row.now = current(byItem.get(id) || [], today);
     // آخر تاريخ تغطيه الخطة داخل السنة، مع إظهار التوازي وعدم تمديد مرحلة منتهية.
     const last = phases.reduce((date, p) => p.end > date ? p.end : date, '');
-    const at = last > '2027-12-31' ? '2027-12-31' : last;
+    const at = last > year+'-12-31' ? year+'-12-31' : last;
+    row.home = home;
     row.end = phases.filter(p => p.start <= at && p.end >= at);
     row.pending = String(raw.orbit_decision || '').trim();
     row.outcome = latest.get(id)?.outcome;

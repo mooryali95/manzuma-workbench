@@ -56,6 +56,11 @@ try {
     insert into wb_item_finance values('w',20),('p',40);
   `);
   for (const m of ['99_item_links','99b_item_links_guard','100_council_seats']) await db.exec(await sql(m));
+  // نفس حدود معاملة نشر التأسيس والخطط. لا كتابة دائمة هنا.
+  const activation = await Promise.all(['106_governance','108_annual_plans'].map(async key =>
+    (await sql(key)).split('BEGIN;')[1].split('COMMIT;')[0]));
+  await db.exec("BEGIN; SET LOCAL lock_timeout='4s'; SET LOCAL statement_timeout='30s'; "+activation.join('\n')+"\nNOTIFY pgrst, 'reload schema'; ROLLBACK;");
+  assert.equal((await one("select to_regclass('public.wb_annual_plans') plans")).plans,null);
   await db.exec(governanceSql());
   assert.equal((await one("select to_regclass('public.wb_work_homes') homes")).homes, null);
   console.log('Dry run rolled back. No remaining schema changes.');

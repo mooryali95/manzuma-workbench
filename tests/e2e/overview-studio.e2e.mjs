@@ -224,7 +224,21 @@ async function checkPlan({ page, $, go, fits, stored, confirm }) {
   await page.waitForURL(u=>!u.hash.includes('f_c=other'));
   await $('[data-focus=p]').selectOption('growth');
   await $('.og-page .vs-stage').waitFor();
-  await $('.vs-cta a').click();
+  await $('[data-executive]').click();
+  await $('[data-part=work]').click();
+  await $('[data-x-work]').first().waitFor();
+  assert.deepEqual(await ids('[data-x-work]','xWork'),expected);
+  await fits();
+  for(const part of ['goals','brands','boards','links','dates','action','tasks','brief']) {
+    await $('[data-part='+part+']').click();
+    await $('[data-part='+part+'][aria-current]').waitFor();
+    await fits();
+    assert.equal(params().get('f_pf'),'growth');
+  }
+  await go('home?f_o=');
+  await $('[data-focus=p]').selectOption('growth');
+  await $('.og-page .vs-stage').waitFor();
+  await $('.vs-cta a[href*="view=overview"]').click();
   assert.deepEqual(await ids('[data-work]', 'work'), expected);
   const counts = await $('[data-plan-counts]').innerText();
   assert.match(counts, /المشاريع 2/);
@@ -287,7 +301,7 @@ async function checkPlan({ page, $, go, fits, stored, confirm }) {
   await go('org?o=origin&f_o=origin&f_pf=growth,pf2&look=tree');
   await $('.vs-branch').first().waitFor();
   assert.equal(await $('.vs-pf .vs-work').count(), 3);
-  await $('.vs-cta a').click();
+  await $('.vs-cta a[href*="view=overview"]').click();
   assert.deepEqual(await ids('[data-work]', 'work'), ['missing','other-work','work']);
   await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({
     role:'viewer', views:['portfolios'], rows:[{ council_id:'home', role:'viewer' }], all_councils:false
@@ -340,6 +354,15 @@ async function checkAnnual({ page, $, go, fits, stored, confirm }) {
   await $('[data-ap-target]').first().waitFor();
   assert.equal(await $('[data-ap-target]').filter({hasText:'50٪'}).count(),3);
   await fits();
+  await go('roadmap?view=executive&year=2031&f_o=');
+  await $('[data-x-org=origin]').click();
+  await page.waitForURL(u=>u.hash.includes('f_o=origin'));
+  await $('[data-part=goals]').click();
+  await $('[data-x-target]').first().waitFor();
+  assert.equal(await $('[data-x-target]').count(),1);
+  assert.match(await $('[data-x-target]').innerText(),/50٪/);
+  await fits();
+  await go(route);
   await $(scope('c:founding')+' [data-ap-focus]').click();
   await page.waitForFunction(()=>document.querySelectorAll('[data-ap-target]').length===1);
   assert.equal(await $('[data-ap-edit]').count(),0);
