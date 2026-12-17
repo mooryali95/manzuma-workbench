@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 78 (غير المطبّق: 1). الكائنات: 277.
+الترحيلات: 78 (غير المطبّق: 0). الكائنات: 277.
 
 ## الدوال (FUNCTION)
 
@@ -51,7 +51,7 @@
 | `public.wb_council_role_for(uuid,text)` | `v6_71_orgs.sql` | `v6_68_push.sql` |
 | `public.wb_council_role(text)` | `v6_71_orgs.sql` | `v6_18_permissions.sql`، `v6_62c_council_access_closed.sql` |
 | `public.wb_decision_council_ok(text)` | `v6_62_decision_integrity.sql` | — |
-| `public.wb_decision_council(text)` | `v6_107_work_home.sql` «غير مطبّق» | `v6_62_decision_integrity.sql` |
+| `public.wb_decision_council(text)` | `v6_107_work_home.sql` | `v6_62_decision_integrity.sql` |
 | `public.wb_decisions_change_freeze()` | `v6_75_gov_change_decisions.sql` | — |
 | `public.wb_decisions_stamp()` | `v6_7_decisions.sql` | `v6_62_decision_integrity.sql` |
 | `public.wb_explain_cap(uuid,text,text,text)` | `v6_80_caps_explain.sql` | — |
@@ -75,15 +75,15 @@
 | `public.wb_has_finance_for(uuid)` | `v6_83_caps_switch.sql` | `v6_70_finance_risk.sql` |
 | `public.wb_has_finance_legacy()` | `v6_83_caps_switch.sql` | — |
 | `public.wb_has_finance()` | `v6_83_caps_switch.sql` | `v6_70_finance_risk.sql` |
-| `public.wb_home_allowed(wb_items,boolean)` | `v6_107_work_home.sql` «غير مطبّق» | — |
-| `public.wb_home_changed()` | `v6_107_work_home.sql` «غير مطبّق» | — |
-| `public.wb_home_finance_allowed(text)` | `v6_107_work_home.sql` «غير مطبّق» | — |
+| `public.wb_home_allowed(wb_items,boolean)` | `v6_107_work_home.sql` | — |
+| `public.wb_home_changed()` | `v6_107_work_home.sql` | — |
+| `public.wb_home_finance_allowed(text)` | `v6_107_work_home.sql` | — |
 | `public.wb_invite_revoke(text)` | `v6_18_permissions.sql` | — |
 | `public.wb_invite_save(text,text,jsonb,jsonb,text)` | `v6_18_permissions.sql` | — |
 | `public.wb_invite_set_finance(text,boolean)` | `v6_70_finance_risk.sql` | — |
 | `public.wb_is_item_pm(text)` | `v6_78_item_members.sql` | — |
 | `public.wb_is_non_owner_session()` | `v6_64_lifecycle_archive.sql` | — |
-| `public.wb_item_council(text)` | `v6_107_work_home.sql` «غير مطبّق» | `v6_18_permissions.sql` |
+| `public.wb_item_council(text)` | `v6_107_work_home.sql` | `v6_18_permissions.sql` |
 | `public.wb_item_finance_amount_guard()` | `v6_74_ssot_linked_amounts.sql` | — |
 | `public.wb_item_link_target_council(text,text)` | `v6_99b_item_links_guard.sql` | — |
 | `public.wb_item_links_stamp()` | `v6_99b_item_links_guard.sql` | — |
@@ -92,7 +92,7 @@
 | `public.wb_items_pm_delete_guard()` | `v6_78_item_members.sql` | — |
 | `public.wb_items_pm_guard()` | `v6_81_pm_guard_set_null.sql` | `v6_78_item_members.sql` |
 | `public.wb_latest_assessments()` | `v5_8_assessments.sql` | — |
-| `public.wb_link_allowed(text,text,text,boolean)` | `v6_107_work_home.sql` «غير مطبّق» | — |
+| `public.wb_link_allowed(text,text,text,boolean)` | `v6_107_work_home.sql` | — |
 | `public.wb_list_clickup_entities()` | `v6_9_security.sql` | — |
 | `public.wb_list_plans()` | `v6_30_planner_sync.sql` | — |
 | `public.wb_merge_councils(text,text)` | `v6_64_lifecycle_archive.sql` | — |
@@ -112,10 +112,10 @@
 | `public.wb_record_change_decision(text,uuid,text,text,text)` | `v6_75_gov_change_decisions.sql` | — |
 | `public.wb_record_decision(text,text,text,text,date,uuid,text)` | `v6_62_decision_integrity.sql` | — |
 | `public.wb_record_decision(text,text,text,text,date)` | `v6_7_decisions.sql` | — |
-| `public.wb_record_home(text)` | `v6_107_work_home.sql` «غير مطبّق» | — |
+| `public.wb_record_home(text)` | `v6_107_work_home.sql` | — |
 | `public.wb_report(text,text,text,text,text,text,text)` | `v6_28_reports.sql` | — |
 | `public.wb_reports_open_count()` | `v6_28_reports.sql` | — |
-| `public.wb_resolve_home(wb_items,text[])` | `v6_107_work_home.sql` «غير مطبّق» | — |
+| `public.wb_resolve_home(wb_items,text[])` | `v6_107_work_home.sql` | — |
 | `public.wb_risk_touch()` | `v6_70_finance_risk.sql` | — |
 | `public.wb_risks_source_freeze()` | `v6_76_ruya_risks_import.sql` | — |
 | `public.wb_risks_source_insert_guard()` | `v6_76_ruya_risks_import.sql` | — |
@@ -239,7 +239,7 @@
 | `public.wb_sso_tickets` | `v6_49_planner_sso.sql` | — |
 | `public.wb_tasks` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_variance_tolerance` | `v6_88_snap_finance_variance.sql` | — |
-| `public.wb_work_homes` | `v6_107_work_home.sql` «غير مطبّق» | — |
+| `public.wb_work_homes` | `v6_107_work_home.sql` | — |
 | `public.wb_workshops` | `v6_98_workshops.sql` | — |
 
 ## العروض (VIEW)
@@ -277,9 +277,9 @@
 | `public.wb_grant_log_no_truncate ON public.wb_grant_log` | `v6_79_caps_shadow.sql` | — |
 | `public.wb_grants_log ON public.wb_grants` | `v6_79_caps_shadow.sql` | — |
 | `public.wb_grants_stamp ON public.wb_grants` | `v6_79_caps_shadow.sql` | — |
-| `public.wb_home_changed ON public.wb_concepts` | `v6_107_work_home.sql` «غير مطبّق» | — |
-| `public.wb_home_changed ON public.wb_items` | `v6_107_work_home.sql` «غير مطبّق» | — |
-| `public.wb_home_changed ON public.wb_portfolios` | `v6_107_work_home.sql` «غير مطبّق» | — |
+| `public.wb_home_changed ON public.wb_concepts` | `v6_107_work_home.sql` | — |
+| `public.wb_home_changed ON public.wb_items` | `v6_107_work_home.sql` | — |
+| `public.wb_home_changed ON public.wb_portfolios` | `v6_107_work_home.sql` | — |
 | `public.wb_item_finance_amount_guard ON public.wb_item_finance` | `v6_74_ssot_linked_amounts.sql` | — |
 | `public.wb_item_links_stamp ON public.wb_item_links` | `v6_99b_item_links_guard.sql` | — |
 | `public.wb_owner_all_councils ON public.wb_user_roles` | `v6_62c_council_access_closed.sql` | — |
