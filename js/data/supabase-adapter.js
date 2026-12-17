@@ -166,6 +166,7 @@ export class SupabaseAdapter extends DataAdapter {
     const settingsP = c.from('wb_settings').select('key, value');
     const flatP = c.from('wb_concepts').select('is_default_line').limit(1);   /* v6.56: ترحيل التسطيح */
     const lifeP = c.from('wb_councils').select('status, deleted_at').limit(1);   /* v6.64: دورة الحياة */
+    const deckP = c.from('wb_items').select('ref_code').limit(1);   /* المرحلة 1 (v6_109): الرمز الثابت وحالة المستهدف وبطاقة العلامة */
     const libP = c.from('wb_items').select('imported_from').limit(1);   /* H0 (v6_96): أصل المستورد من الأرشيف */
     const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
     const annualP = Promise.all(NEW_TABLES.filter(t => t.feature === 'annual').map(async t =>
@@ -237,7 +238,7 @@ export class SupabaseAdapter extends DataAdapter {
     const features = { owners: !(await ownersP).error, taskPriority: this.hasTasks && !(await prioP).error,
       clients: !(await clientsP).error, brandPlans: !(await brandPlansP).error,
       conceptArchive: !(await archiveP).error, taskStart: this.hasTasks && !(await startP).error, trash: !(await trashP).error,
-      flatPortfolio: !(await flatP).error, lifecycle: !(await lifeP).error, library: !(await libP).error };
+      flatPortfolio: !(await flatP).error, lifecycle: !(await lifeP).error, library: !(await libP).error, planDeck: !(await deckP).error };
     const wsR = await wsP;
     const itemLinksR = await itemLinksP;
     const annual = await annualP;

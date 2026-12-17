@@ -121,6 +121,7 @@
   --id-rose-ink:  #7E3F44;
   --id-gold-bg:   #F4EDDD;
   --id-gold-ink:  #6E5713;
+  --id-gold-on-dark: #E8D7A6;   /* ذهبي فاتح للنص فوق الأخضر المزرق (تباين ≥4.5) */
 }
 
 /* ═══ v5.1 — Design Tokens: مصدر الحقيقة الواحد ═══ */

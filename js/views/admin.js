@@ -76,7 +76,14 @@ export function renderAdmin(root, store, router, params = {}, authOverride) {
   else if (tab === 'data') dataTab(ctx);
   else if (tab === 'governance') governanceTab(ctx);
   else if (tab === 'ruya') import('../ruya-link.js').then(m => m.renderRuyaLinkTab(body, store));
-  else if (tab === 'plan2027') import('../components/plan-import.js').then(m => m.renderPlanImport(body, store));
+  else if (tab === 'plan2027') {   /* الجدول الزمني ثم نموذج المحفظة (الرموز والدول والمستهدفات)، وكلٌّ يعيد رسم الآخر */
+    body.innerHTML = '<div data-plan-import></div><div data-plan-seed></div>';
+    const a = body.querySelector('[data-plan-import]'), b = body.querySelector('[data-plan-seed]');
+    Promise.all([import('../components/plan-import.js'), import('../components/plan-seed.js')]).then(([m, sd]) => {
+      const seed = () => sd.renderPlanSeed(b, store, { onChange: () => m.renderPlanImport(a, store, { onChange: seed }) });
+      m.renderPlanImport(a, store, { onChange: seed }); seed();
+    });
+  }
   else if (tab === 'access') import('../components/perm-center.js').then(m => m.renderPermCenter(body, store, { params }));
 
   /* S5: روابط عميقة #admin?tab=…&at=<مرساة> (المرساة #adm-<at>) */

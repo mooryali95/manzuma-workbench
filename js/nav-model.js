@@ -82,6 +82,7 @@ export const SECTION_TABS = {
   ],
   plan: [
     { key: 'planboard', icon: 'roadmap', label: 'اللوحة', hint: 'لوحة المجلس بالمسارات والمعالم', href: '#roadmap?view=board', anyGate: STRUCT },
+    { key: 'deck', icon: 'roadmap', label: 'خطة العام', hint: 'هدف العام ومستهدفاته وموضع كل منتج', href: '#roadmap?view=plan', anyGate: STRUCT },
     { key: 'executive', icon: 'overview', label: 'الملف التنفيذي', hint: 'المشهد التنفيذي للكيان أو المجموعة', href: '#roadmap?view=executive', anyGate: STRUCT },
     { key: 'formation', icon: 'councils', label: 'التأسيس والتنفيذ', hint: 'مشروع التأسيس والتشكيل وخطة العام', href: '#roadmap?view=formation', anyGate: STRUCT },
     { key: 'annual', icon: 'roadmap', label: 'الخطط السنوية', hint: 'أهداف العام والمستهدفات المشتركة بين الخطط', href: '#roadmap?view=annual', anyGate: STRUCT },
@@ -128,6 +129,7 @@ export function routeTab(route = '') {
     const lv = q.get('lv');
     return lv === 'org' ? { tab: 'overview', sub: 'overview' } : lv === 'council' ? { tab: 'councils', sub: 'clens' } : { tab: 'hub', sub: 'pflens' };
   }
+  if (v === 'roadmap' && q.get('view') === 'plan') return { tab: 'plan', sub: 'deck' };
   if (v === 'roadmap' && q.get('view') === 'executive') return { tab: 'plan', sub: 'executive' };
   if (v === 'roadmap' && q.get('view') === 'formation') return { tab: 'plan', sub: 'formation' };
   if (v === 'roadmap' && q.get('view') === 'annual') return { tab: 'plan', sub: 'annual' };

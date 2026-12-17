@@ -389,6 +389,7 @@ class Router {
         if (params.view === 'executive') lazy('executive-file', () => import('./views/executive-file.js'), 'renderExecutiveFile');
         else if (params.view === 'formation') lazy('foundation', () => import('./views/foundation.js'), 'renderFoundation');
         else if (params.view === 'annual') lazy('annual', () => import('./views/annual.js'), 'renderAnnual');
+        else if (params.view === 'plan') lazy('plan-deck', () => import('./views/plan-deck.js'), 'renderPlanDeck');
         else if (params.view === 'overview') lazy('overview-2027', () => import('./views/overview-2027.js'), 'renderOverview');
         else if (params.view === 'board') lazy('council-board', () => import('./views/council-board.js'), 'renderCouncilBoard');
         else lazy('roadmap', () => import('./views/roadmap.js'), 'renderRoadmap');
