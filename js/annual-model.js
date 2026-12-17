@@ -2,13 +2,20 @@
 export const quarters = ['q1','q2','q3','q4'];
 export function measurement(t) {
   const key = quarters.findLast(k => t[k] != null && t[k] !== '');
-  return key ? { quarter: key[1], actual: Number(t[key]), percent: Math.round(100 * t[key] / t.goal) } : null;
+  if (!key || !(Number(t.goal) > 0)) return null;   /* مستهدف «يُحدَّد» بلا رقم: لا نسبة تحقق */
+  return { quarter: key[1], actual: Number(t[key]), percent: Math.round(100 * t[key] / t.goal) };
 }
+/* حالة اعتماد المستهدف (v6_109): معتمد · مقترح · يُحدَّد (بلا رقم بعد) */
+export const TARGET_STATE_KEYS = ['approved', 'proposed', 'tbd'];
 export function targetData(d) {
-  const title = d.title.trim(), unit = d.unit.trim(), goal = Number(d.goal);
-  if (!title || !unit || title.length > 250 || unit.length > 60 || !Number.isFinite(goal) || goal <= 0)
-    throw new Error('أدخل مؤشراً ووحدة قياس ومستهدفاً موجباً.');
-  const out = { title, unit, goal, item_id: d.item_id || null };
+  const title = d.title.trim(), unit = d.unit.trim();
+  const blank = d.goal === '' || d.goal == null;
+  const goal = blank ? null : Number(d.goal);
+  const state = TARGET_STATE_KEYS.includes(d.state) ? d.state : undefined;
+  if (!title || !unit || title.length > 250 || unit.length > 60) throw new Error('أدخل مؤشراً ووحدة قياس.');
+  if (blank ? state !== 'tbd' : (!Number.isFinite(goal) || goal <= 0))
+    throw new Error(blank ? 'أدخل مستهدفاً موجباً، أو اختر الحالة «يُحدَّد» لمستهدف لم يُحسم رقمه.' : 'أدخل مؤشراً ووحدة قياس ومستهدفاً موجباً.');
+  const out = { title, unit, goal, item_id: d.item_id || null, ...(state ? { state: blank ? 'tbd' : state } : {}) };
   for (const k of quarters) {
     out[k] = d[k] === '' || d[k] == null ? null : Number(d[k]);
     if (out[k] != null && !Number.isFinite(out[k])) throw new Error('تحقق من قراءات الأرباع.');
@@ -64,5 +71,5 @@ export function annualModel(store, year, f, state, owner) {
   const unique = new Map(cards.flatMap(s => [...s.targets]));
   const measured = [...unique.values()].map(measurement).filter(Boolean);
   return { scopes, scopeCards, cards, plans, targets, works, limited, total:unique.size, measured:measured.length,
-    achieved:[...unique.values()].filter(t => (measurement(t)?.actual ?? -Infinity) >= t.goal).length };
+    achieved:[...unique.values()].filter(t => Number(t.goal) > 0 && (measurement(t)?.actual ?? -Infinity) >= t.goal).length };
 }

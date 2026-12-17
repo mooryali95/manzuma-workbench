@@ -142,6 +142,7 @@ export function renderBrands(root, store, router, params = {}) {
       <div>
         <h3 class="br-name">◆ ${esc(b.name)}</h3>
         ${b.description ? `<p class="tk-sub">${esc(b.description)}</p>` : ''}
+        ${brandCardHtml(b, store)}
       </div>
       <div class="tk-hero-actions">
         ${originNode ? `<a class="btn sm" href="#item?id=${attr(encodeURIComponent(originNode.id))}">${icon('archive')} صفحة المنتج</a>` : ''}
@@ -370,13 +371,29 @@ export function renderBrands(root, store, router, params = {}) {
   });
 }
 
+/* v6_109: بطاقة العلامة — تظهر الحقول المكتوبة فقط */
+function brandCardHtml(b, store) {
+  const owner = b.owner_individual_id ? (store.full?.individuals || []).find(p => String(p.id) === String(b.owner_individual_id))?.name_ar : '';
+  const rows = [['الرؤية', b.vision], ['الجمهور', b.audience], ['الوعد', b.promise], ['المالك', owner]].filter(([, v]) => String(v || '').trim());
+  return rows.length ? `<dl class="id-card" data-brand-card>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` : '';
+}
+
 /* v6.41: البراند لا يُنشأ هنا (يُختار من المنتجات)؛ يُعدَّل وصفه ولونه واسمه فقط */
 export function brandForm(store, router, brand) {
+  const card = !!store.full?.features?.planDeck;
+  const people = (store.full?.individuals || []).filter(p => p && !p.deleted_at).sort((x, y) => String(x.name_ar).localeCompare(String(y.name_ar), 'ar'));
+  const clip = (v, n) => (String(v || '').trim().slice(0, n) || null);
   openForm({
     title: `تعديل «${brand.name}»`,
     fields: [
       { name: 'name', label: 'اسم البراند', required: true, value: brand.name || '' },
       { name: 'description', label: 'الوصف', type: 'textarea', value: brand.description || '' },
+      /* v6_109: بطاقة العلامة (الرؤية، الجمهور، الوعد، المالك) */
+      ...(card ? [{ name: 'vision', label: 'الرؤية', type: 'textarea', value: brand.vision || '' },
+        { name: 'audience', label: 'الجمهور', value: brand.audience || '' },
+        { name: 'promise', label: 'الوعد', value: brand.promise || '' },
+        { name: 'owner_individual_id', label: 'مالك العلامة', type: 'select', value: brand.owner_individual_id || '',
+          options: [{ value: '', label: '— غير محدد' }, ...people.map(p => ({ value: p.id, label: p.name_ar }))] }] : []),
       { name: 'color', label: 'اللون', type: 'select', value: brand.color || '#8A6D2F', options: [
         { value: '#8A6D2F', label: 'ذهبي' }, { value: '#163A2C', label: 'أخضر' }, { value: '#3C3489', label: 'بنفسجي' },
         { value: '#8A2C2C', label: 'عنابي' }, { value: '#1F4E79', label: 'أزرق' } ] },
@@ -388,7 +405,8 @@ export function brandForm(store, router, brand) {
     confirm: async (d) => {
       if (!d.name?.trim()) return false;
       try {
-        await store.actUpdate('brands', brand.id, { name: d.name.trim(), description: d.description || null, color: d.color, ...('org_id' in d ? { org_id: d.org_id || null } : {}) });
+        await store.actUpdate('brands', brand.id, { name: d.name.trim(), description: d.description || null, color: d.color, ...('org_id' in d ? { org_id: d.org_id || null } : {}),
+          ...(card ? { vision: clip(d.vision, 600), audience: clip(d.audience, 400), promise: clip(d.promise, 400), owner_individual_id: d.owner_individual_id || null } : {}) });
         toastSuccess('تم الحفظ');
         router.refresh();
       } catch (err) { if (err.code !== 'PROPOSAL_SUBMITTED') toastFail('حفظ البراند', err); }

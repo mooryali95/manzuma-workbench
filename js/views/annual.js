@@ -4,6 +4,7 @@ import { filterBarHtml, bindFilterBar } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
+import { TARGET_STATES, STATE_KEYS, targetState } from '../plan-deck-model.js';
 
 const title = s => s.label+' · '+s.name;
 const btn = (key, label, id='') => `<button class="btn sm" data-ap-${key}="${attr(id)}">${label}</button>`;
@@ -16,6 +17,7 @@ export function renderAnnual(root,store,router,params) {
   const year = /^(20\d\d|2100)$/.test(params.year) ? Number(params.year) : 2027;
   const owner = store.auth ? store.auth.isOwner : store.adapter?.localIsOwner?.() === true;
   const ready = store.full.features?.annual;
+  const stateOn = !!store.full.features?.planDeck;   /* v6_109: حالة الاعتماد ومستهدف بلا رقم */
   const model = annualModel(store,year,f,state,owner);
   const {cards,plans,targets,works,limited} = model;
   const write = ready && owner && store.canWrite && !store.isProposer && !limited;
@@ -38,7 +40,7 @@ export function renderAnnual(root,store,router,params) {
     const refs = [...plans.values()].filter(p=>p!==home && p.targets.has(t.id));
     return `<article class="ap-target" data-ap-target="${attr(t.id)}">
       <div class="ap-line"><strong>${esc(t.title)}</strong>${write ? shared ? btn('unlink','فك الربط',t.id) : btn('edit','تحديث القياس',t.id) : ''}</div>
-      <div class="ap-line"><span>${m ? esc(String(m.actual)) : 'لم يُقَس'} / ${esc(String(t.goal))} ${esc(t.unit)}</span>
+      <div class="ap-line"><span>${m ? esc(String(m.actual)) : 'لم يُقَس'} / ${esc(String(t.goal ?? '؟'))} ${esc(t.unit)}${stateOn ? ` <span class="id-pill ${TARGET_STATES[targetState(t)].tone}">${TARGET_STATES[targetState(t)].label}</span>` : ''}</span>
       <b>${m ? 'الربع '+m.quarter+' · '+m.percent+'٪' : '—'}</b></div>
       ${m ? `<progress aria-label="نسبة التحقق" max="100" value="${Math.min(100,Math.max(0,m.percent))}"></progress>` : ''}
       <div class="ap-quarters">${quarters.map((k,i)=>`<span>ر${i+1}　${esc(String(t[k] ?? '—'))}</span>`).join('')}</div>
@@ -107,9 +109,10 @@ export function renderAnnual(root,store,router,params) {
       openForm({title:(t?'تحديث مستهدف':'مستهدف جديد')+' · '+s.name,
         intro:'أدخل القراءة التراكمية في نهاية كل ربع. اترك الربع غير المقاس فارغاً. يظهر التعديل في جميع الخطط المرتبطة.',
         fields:[field('title','اسم المؤشر',t?.title),field('unit','وحدة القياس',t?.unit),
-          field('goal','المستهدف السنوي',t?.goal,'number'),select('item_id','العمل المرتبط',items,t ? t.item_id : s.ref.council_id ? suggested?.id : null,false),
+          {...field('goal','المستهدف السنوي',t?.goal,'number'),required:!stateOn},
+          ...(stateOn ? [select('state','حالة الاعتماد',STATE_KEYS.map(k=>opt(k,TARGET_STATES[k].label)),t ? targetState(t) : 'proposed')] : []),select('item_id','العمل المرتبط',items,t ? t.item_id : s.ref.council_id ? suggested?.id : null,false),
           ...quarters.map((k,i)=>({...field(k,'الربع '+(i+1),t?.[k],'number'),required:false}))],
-        confirm:d=>save('annual_targets',t,{...(!t?{plan_id:plan.id}:{}),...targetData(d)})});
+        confirm:d=>save('annual_targets',t,{...(!t?{plan_id:plan.id}:{}),...targetData(stateOn ? d : {...d,state:undefined})})});
     };
     el.querySelector('[data-ap-add]').onclick=()=>edit(null);
     el.querySelectorAll('[data-ap-edit]').forEach(b=>b.onclick=()=>edit(targets.get(b.dataset.apEdit)));
@@ -121,7 +124,7 @@ export function renderAnnual(root,store,router,params) {
     };
     el.querySelector('[data-ap-link]').onclick=()=>{
       const options = [...targets.values()].filter(t=>!s.targets.has(t.id)).map(t=>
-        opt(t.id,title(plans.get(t.plan_id))+' / '+t.title+' · '+t.goal+' '+t.unit));
+        opt(t.id,title(plans.get(t.plan_id))+' / '+t.title+' · '+(t.goal ?? '؟')+' '+t.unit));
       openForm({title:'ربط مستهدف من خطة أخرى',
         intro:options.length?'يبقى القياس في خطة المصدر. لا يغيّر الربط صلاحيات الاطلاع.':'أنشئ مستهدفاً في خطة أخرى للسنة نفسها أولاً.',
         fields:[select('target','مستهدف السنة',[opt('','اختر مستهدفاً'),...options])],

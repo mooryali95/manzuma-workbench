@@ -389,6 +389,7 @@ class Router {
         if (params.view === 'executive') lazy('executive-file', () => import('./views/executive-file.js'), 'renderExecutiveFile');
         else if (params.view === 'formation') lazy('foundation', () => import('./views/foundation.js'), 'renderFoundation');
         else if (params.view === 'annual') lazy('annual', () => import('./views/annual.js'), 'renderAnnual');
+        else if (params.view === 'plan') lazy('plan-deck', () => import('./views/plan-deck.js'), 'renderPlanDeck');
         else if (params.view === 'overview') lazy('overview-2027', () => import('./views/overview-2027.js'), 'renderOverview');
         else if (params.view === 'board') lazy('council-board', () => import('./views/council-board.js'), 'renderCouncilBoard');
         else lazy('roadmap', () => import('./views/roadmap.js'), 'renderRoadmap');
@@ -454,7 +455,7 @@ function renderShellHeader(rootHeader) {
   if (!authed) {
     rootHeader.innerHTML = `
       <div class="lhs">
-        <h1 class="h1 brand" dir="ltr"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span class="sr-only">${escape(APP.brand)}</span></h1>
+        <h1 class="h1 brand" dir="ltr"><svg class="brand-mark" viewBox="0 0 74 16" aria-hidden="true" focusable="false"><circle class="bm-1" cx="8" cy="8" r="8"/><circle class="bm-2" cx="27.3" cy="8" r="8"/><circle class="bm-3" cx="46.6" cy="8" r="8"/><circle class="bm-4" cx="66" cy="8" r="8"/></svg><span class="sr-only">${escape(APP.brand)}</span></h1>
         <p class="sub">الإصدار ${APP.version}</p>
       </div>
       <div class="rhs">
@@ -498,7 +499,7 @@ function renderShellHeader(rootHeader) {
 
   rootHeader.innerHTML = `
     <div class="lhs">
-      <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس" aria-label="منظومة قيمة — كل المجالس"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span class="sr-only">${escape(APP.brand)}</span></a></h1>
+      <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس" aria-label="منظومة قيمة — كل المجالس"><svg class="brand-mark" viewBox="0 0 74 16" aria-hidden="true" focusable="false"><circle class="bm-1" cx="8" cy="8" r="8"/><circle class="bm-2" cx="27.3" cy="8" r="8"/><circle class="bm-3" cx="46.6" cy="8" r="8"/><circle class="bm-4" cx="66" cy="8" r="8"/></svg><span class="sr-only">${escape(APP.brand)}</span></a></h1>
       <div class="lv-row" id="level-row" hidden><nav class="lv-bar" id="level-bar" aria-label="المستوى"></nav></div>
       <div class="sub brand-sub">
         <span class="ver">الإصدار ${APP.version}</span>

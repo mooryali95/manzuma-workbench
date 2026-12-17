@@ -20,7 +20,7 @@ jobs:
       - name: الاختبارات
         run: node --test 'tests/*.test.mjs'
       - name: اختبار الترحيلات والصلاحيات في PostgreSQL معزول
-        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3 && node tests/sql/governance.mjs
+        run: npm install --no-save --ignore-scripts @electric-sql/pglite@0.6.3 && node tests/sql/governance.mjs && node tests/sql/plan-deck.mjs
   quality:
     # WP9: بوابات الجودة — ميزانية الفحص (lint ratchet)، سجل الترحيلات، النسخ التوأم
     runs-on: ubuntu-latest
@@ -118,6 +118,9 @@ jobs:
       - name: "فحص استيراد خطة 2027 (S2)"
         if: matrix.group == 'planning'
         run: node tests/e2e/plan-import.e2e.mjs
+      - name: "خطة العام وزرع نموذج المحفظة (المرحلة 1)"
+        if: matrix.group == 'planning'
+        run: node tests/e2e/plan-deck.e2e.mjs
       - name: "فحص لوحة المجلس (S3)"
         if: matrix.group == 'planning'
         run: node tests/e2e/board.e2e.mjs

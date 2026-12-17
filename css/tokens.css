@@ -5,78 +5,78 @@
 
 :root{
   /* ─── Surfaces ─── */
-  --canvas:        #FAF7F0;
+  --canvas:        #F8F4EF;
   --paper:         #FFFFFF;
-  --soft:          #F1ECDF;
-  --softer:        #F7F3E8;
-  --softest:       #FCFAF3;
-  --scrim:         rgba(20,15,5,0.4);   /* خلفية الحوارات */
+  --soft:          #EEE7DF;
+  --softer:        #F3ECE6;
+  --softest:       #FBF8F5;
+  --scrim:         rgba(31,42,48,0.45);   /* خلفية الحوارات */
 
   /* ─── Lines ─── */
-  --line:          rgba(60,40,10,0.09);
-  --line-strong:   rgba(60,40,10,0.18);
-  --line-vstrong:  rgba(60,40,10,0.28);
+  --line:          rgba(31,42,48,0.10);
+  --line-strong:   rgba(31,42,48,0.20);
+  --line-vstrong:  rgba(31,42,48,0.32);
 
   /* ─── Ink (text) ─── */
-  --ink-1:         #1A1815;
-  --ink-2:         #4A4640;
-  --ink-3:         #6F695F;   /* v6.20: تباين ≥4.6:1 على كل الأسطح (كان 3.7) */
-  --ink-4:         #B5AFA3;   /* v6.55: زخرفي فقط (فواصل/نقاط/حدود) — 2.2:1، لا يُستعمل لونَ نص؛ النص الخافت --ink-3 */
+  --ink-1:         #1F2A30;
+  --ink-2:         #3D484E;
+  --ink-3:         #5E666A;   /* v6.20: تباين ≥4.6:1 على كل الأسطح (كان 3.7) */
+  --ink-4:         #B4B0AA;   /* v6.55: زخرفي فقط (فواصل/نقاط/حدود) — 2.2:1، لا يُستعمل لونَ نص؛ النص الخافت --ink-3 */
 
   /* ─── Portfolio colors ─── */
-  --pf-foundation-ink: #8B6914;
-  --pf-foundation-bg:  #FBF5E4;
-  --pf-foundation-mid: #D4B978;
+  --pf-foundation-ink: #7A6118;
+  --pf-foundation-bg:  #F4EDDD;
+  --pf-foundation-mid: #C6A755;
 
-  --pf-growth-ink:     #085041;
-  --pf-growth-bg:      #E1F5EE;
-  --pf-growth-mid:     #1D9E75;
+  --pf-growth-ink:     #005961;
+  --pf-growth-bg:      #E3EEEE;
+  --pf-growth-mid:     #4D8C8F;
 
-  --pf-zero-ink:       #3C3489;
-  --pf-zero-bg:        #EEEDFE;
-  --pf-zero-mid:       #7F77DD;
+  --pf-zero-ink:       #7E3F44;
+  --pf-zero-bg:        #F5ECEC;
+  --pf-zero-mid:       #B07F82;
 
-  --pf-uncat-ink:      #4A4640;
-  --pf-uncat-bg:       #F1ECDF;
-  --pf-uncat-mid:      #B5AFA3;
+  --pf-uncat-ink:      #3D484E;
+  --pf-uncat-bg:       #EEE7DF;
+  --pf-uncat-mid:      #B4B0AA;
 
   /* ─── Concept palette (legacy 5 concept-color ramps) ─── */
-  --c1-tint:#EEEDFE; --c1-mid:#AFA9EC; --c1-ink:#3C3489; --c1-line:#7F77DD;
-  --c2-tint:#E1F5EE; --c2-mid:#9FE1CB; --c2-ink:#085041; --c2-line:#1D9E75;
-  --c3-tint:#FAEEDA; --c3-mid:#FAC775; --c3-ink:#633806; --c3-line:#EF9F27;
-  --c4-tint:#E6F1FB; --c4-mid:#B5D4F4; --c4-ink:#0C447C; --c4-line:#378ADD;
-  --c5-tint:#FAECE7; --c5-mid:#F5C4B3; --c5-ink:#712B13; --c5-line:#D85A30;
+  --c1-tint:#F5ECEC; --c1-mid:#D9BFC1; --c1-ink:#7E3F44; --c1-line:#B07F82;
+  --c2-tint:#E3EEEE; --c2-mid:#A6C5C7; --c2-ink:#005961; --c2-line:#4D8C8F;
+  --c3-tint:#F4EDDD; --c3-mid:#D9CBA3; --c3-ink:#5E4A12; --c3-line:#C6A755;
+  --c4-tint:#ECEEEF; --c4-mid:#B9C0C4; --c4-ink:#34424A; --c4-line:#6B7276;
+  --c5-tint:#F8EAE9; --c5-mid:#E3B5B2; --c5-ink:#7A211F; --c5-line:#B5534E;
 
   /* ─── Institutional gold (entities) ─── */
-  --gold-bg:   #FBF5E4;
-  --gold-mid:  #D4B978;
-  --gold-ink:  #5C4715;
-  --gold-icon: #9B7B2C;
+  --gold-bg:   #F4EDDD;
+  --gold-mid:  #C6A755;
+  --gold-ink:  #5E4A12;
+  --gold-icon: #9C7F2E;
 
   /* ─── Status / Signal ─── */
   --good:      #4A7A12;   /* v6.20: نص مقروء ≥4.8:1 */
   --good-bg:   #EAF3DE;
   --good-ink:  #3B640C;   /* نص أخضر على --good-bg بتباين ≥5.5:1 (--good وحده 4.49:1 عليه) */
   --warn:      #BA7517;
-  --warn-bg:   #FAEEDA;
+  --warn-bg:   #F4EDDD;
   --warn-ink:  #8A560F;   /* v6.25: نص تحذيري بتباين ≥5:1 (--warn للحدود والنقاط) */
-  --danger:    #A32D2D;
-  --danger-bg: #FCEBEB;
-  --info:      #378ADD;
-  --info-bg:   #E6F1FB;
-  --idle:      #888780;
-  --idle-bg:   #F1EFE8;
+  --danger:    #962A27;
+  --danger-bg: #F8EAE9;
+  --info:      #4D8C8F;
+  --info-bg:   #E3EEEE;
+  --idle:      #6B7276;
+  --idle-bg:   #EFEDEA;
   --success:   #2F7D4F;   /* v6.54: كان يُستعمل بلا تعريف (بقيمة احتياطية) */
   --accent:    var(--brand-gold-deep);   /* v6.65: خط الإدراج والتحديد في الإدارة */
-  --decision:  #5B4BB8;   /* v6.54: بنفسجي «ينتظر قراراً» — كان مكرراً حرفياً */
-  --status-paused:    #6B6A63;   /* v6.64: «موقوف» — رمادي محايد بتباين ≥5:1 على خلفيته */
-  --status-paused-bg: #ECEAE3;
-  --status-archived:    #5C4715;   /* v6.64: «مؤرشف» */
-  --status-archived-bg: #F1ECDF;
-  --on-brand:  #F6F1E3;   /* v6.54: نص فاتح فوق الأخضر */
+  --decision:  #7E3F44;   /* v6.54: بنفسجي «ينتظر قراراً» — كان مكرراً حرفياً */
+  --status-paused:    #5E666A;   /* v6.64: «موقوف» — رمادي محايد بتباين ≥5:1 على خلفيته */
+  --status-paused-bg: #ECE6DF;
+  --status-archived:    #5E4A12;   /* v6.64: «مؤرشف» */
+  --status-archived-bg: #EEE7DF;
+  --on-brand:  #F8F4EF;   /* v6.54: نص فاتح فوق الأخضر */
 
   /* ─── Radii ─── */
-  --r-xl:   20px;
+  --r-xl:   14px;
   --r-pill: 999px;
 
   /* ─── Spacing (4px scale) ─── */
@@ -109,37 +109,52 @@
   --easing:      cubic-bezier(.2,.7,.2,1);
 }
 
+/* ═══ هوية «خطة 2027»: الألوان الأربعة للعلامة (النقاط الأربع) ومشتقاتها ═══ */
+:root{
+  --id-maroon: #962A27;
+  --id-teal:   #005961;
+  --id-gold:   #C6A755;
+  --id-rose:   #B07F82;
+  --id-teal-mid:  #4D8C8F;
+  --id-teal-bg:   #E3EEEE;
+  --id-rose-bg:   #F5ECEC;
+  --id-rose-ink:  #7E3F44;
+  --id-gold-bg:   #F4EDDD;
+  --id-gold-ink:  #6E5713;
+  --id-gold-on-dark: #E8D7A6;   /* ذهبي فاتح للنص فوق الأخضر المزرق (تباين ≥4.5) */
+}
+
 /* ═══ v5.1 — Design Tokens: مصدر الحقيقة الواحد ═══ */
 :root{
   /* الهوية */
-  --brand-gold:        #C9A227;
-  --mark-gold:         #A97A2E;   /* علامة المعين (Milestone Impact) */
-  --mark-ink:          #0B272F;
-  --mark-light:        #F7F8F6;
-  --brand-gold-deep:   #8A6D2F;
-  --brand-gold-bright: #D4AF37;
-  --brand-gold-soft:   #F3E5BC;
-  --brand-green:       #163A2C;
-  --brand-green-deep:  #0F2E22;
+  --brand-gold:        #C6A755;
+  --mark-gold:         #C6A755;   /* علامة المعين (Milestone Impact) */
+  --mark-ink:          #1F2A30;
+  --mark-light:        #F8F4EF;
+  --brand-gold-deep:   #806518;
+  --brand-gold-bright: #D3B766;
+  --brand-gold-soft:   #F4EDDD;
+  --brand-green:       #005961;
+  --brand-green-deep:  #00444B;
 
   /* الجانت (S0): ألوان افتراضية لصفوف «الخطة الشاملة» حين لا يحمل الصف لونه */
-  --rm-pf:    #6F695F;   /* محفظة بلا لون */
-  --rm-ready: #378ADD;   /* جاهزية المنتج */
+  --rm-pf:    #5E666A;   /* محفظة بلا لون */
+  --rm-ready: #4D8C8F;   /* جاهزية المنتج */
   --rm-brand: var(--brand-gold-deep);
 
   /* أنواع المراحل (S1، «الجدول الزمني 2027») */
-  --ph-design:     #A8848A;
-  --ph-build:      #C4A85E;
-  --ph-operate:    #1F5560;
-  --ph-continuous: #D8CCA8;
-  --ph-cmo:        #A9544B;
-  --ph-emo:        #5E8D93;
+  --ph-design:     #B07F82;
+  --ph-build:      #C6A755;
+  --ph-operate:    #005961;
+  --ph-continuous: #D9CBA3;
+  --ph-cmo:        #B5534E;
+  --ph-emo:        #4D8C8F;
 
   /* مقياس أنصاف الأقطار (5 قيم بدل 14) */
-  --r-xs:   4px;
-  --r-sm:   10px;
-  --r-md:   12px;
-  --r-lg:   16px;
+  --r-xs:   3px;
+  --r-sm:   6px;
+  --r-md:   8px;
+  --r-lg:   10px;
   --r-pill: 999px;
 
   /* المقياس الطباعي (6 درجات بدل 14) */
@@ -159,38 +174,38 @@
 
 /* CC-3: ألوان كانت حرفية في ملفات العرض — كل رمز يساوي القيمة التي حلّ محلها حرفياً (لا تغيير بصري). */
 :root{
-  --amber-strong: #C08A1E;
-  --danger-bg-soft: #FBEFEF;
-  --rust: #B4412B;
-  --info-fg: #2A5B9E;
-  --info-line: #D5E2F4;
-  --info-bg-soft: #EEF3FB;
+  --amber-strong: #B58A2A;
+  --danger-bg-soft: #FBF1F0;
+  --rust: #B5534E;
+  --info-fg: #005961;
+  --info-line: #C9DEDF;
+  --info-bg-soft: #EFF5F5;
   /* v6.86 (م2): ترميز الفروقات — رمز نصي مع اللون دائماً (WCAG 1.4.1) */
   --diff-add: var(--good-ink);  --diff-add-bg: var(--good-bg);
   --diff-del: var(--danger);    --diff-del-bg: var(--danger-bg);
   --diff-chg: var(--warn-ink);  --diff-chg-bg: var(--warn-bg);
   --diff-mov: var(--info-fg);   --diff-mov-bg: var(--info-bg-soft);
   --snap-past-bg: var(--info-bg-soft);
-  --green-ink: #2F6B50;
+  --green-ink: #00666F;
   --danger-bright: #FF6B5E;
-  --danger-strong: #B23A3A;
-  --paper-warm: #FCFBF6;
-  --rm-track: #E7E2D3;   /* الافتراضي لشريط الخريطة الزمنية حين لا تُعرَّف --hb */
-  --rm-fill: #8E8676;    /* الافتراضي لتعبئته حين لا تُعرَّف --hf */
-  --gold-bg-soft: #FBF6E3;
+  --danger-strong: #962A27;
+  --paper-warm: #FCFAF8;
+  --rm-track: #E6DED6;   /* الافتراضي لشريط الخريطة الزمنية حين لا تُعرَّف --hb */
+  --rm-fill: #8A8F92;    /* الافتراضي لتعبئته حين لا تُعرَّف --hf */
+  --gold-bg-soft: #F8F3E7;
   --danger-light: #FFB4A8;
-  --paper-cream: #FBF8EF;
-  --danger-rust: #B23B2E;
+  --paper-cream: #FBF8F4;
+  --danger-rust: #A3332F;
   --good-bright: #7BC96F;
   --warn-bright: #E8B339;
   --danger-soft: #E57373;
-  --decision-bg: #F1EEFB;
-  --line-solid: #D9D4C8;
-  --ink-muted: #9A9384;
-  --rust-deep: #A3341F;
-  --ink-faint: #A39C8E;
-  --paper-ivory: #FBFAF4;
-  --soft-warm: #F3EFE6;
+  --decision-bg: #F5ECEC;
+  --line-solid: #DDD6CE;
+  --ink-muted: #969A9C;
+  --rust-deep: #962A27;
+  --ink-faint: #A3A6A7;
+  --paper-ivory: #FBF9F6;
+  --soft-warm: #F3ECE6;
   --black-a015: rgba(0,0,0,0.015);
   --black-a02: rgba(0,0,0,0.02);
   --black-a025: rgba(0,0,0,0.025);
@@ -210,55 +225,55 @@
   --black-a30: rgba(0,0,0,0.3);
   --black-a35: rgba(0,0,0,0.35);
   --black-a45: rgba(0,0,0,0.45);
-  --gold-a05: rgba(201,162,39,0.05);
-  --gold-a06: rgba(201,162,39,0.06);
-  --gold-a10: rgba(201,162,39,0.1);
-  --gold-a15: rgba(201,162,39,0.15);
-  --gold-a18: rgba(201,162,39,0.18);
-  --gold-a20: rgba(201,162,39,0.2);
-  --gold-a25: rgba(201,162,39,0.25);
-  --gold-bright-a07: rgba(212,175,55,0.07);
-  --gold-bright-a14: rgba(212,175,55,0.14);
-  --gold-bright-a15: rgba(212,175,55,0.15);
-  --gold-bright-a16: rgba(212,175,55,0.16);
-  --gold-bright-a18: rgba(212,175,55,0.18);
-  --gold-bright-a25: rgba(212,175,55,0.25);
-  --gold-bright-a28: rgba(212,175,55,0.28);
-  --gold-bright-a35: rgba(212,175,55,0.35);
-  --gold-bright-a45: rgba(212,175,55,0.45);
-  --gold-bright-a50: rgba(212,175,55,0.5);
-  --gold-deep-a25: rgba(138,109,47,0.25);
-  --gold-deep-a35: rgba(138,109,47,0.35);
-  --gold-deep-a50: rgba(138,109,47,0.5);
-  --gold-soft-a12: rgba(243,229,188,0.12);
-  --gold-soft-a45: rgba(243,229,188,0.45);
-  --gold-soft-a50: rgba(243,229,188,0.5);
-  --gold-soft-a70: rgba(243,229,188,0.7);
-  --green-a04: rgba(22,58,44,0.04);
-  --green-a05: rgba(22,58,44,0.05);
-  --green-a08: rgba(22,58,44,0.08);
-  --green-a14: rgba(22,58,44,0.14);
-  --green-a18: rgba(22,58,44,0.18);
-  --green-a25: rgba(22,58,44,0.25);
-  --green-a30: rgba(22,58,44,0.3);
-  --green-deep-a18: rgba(15,46,34,0.18);
-  --green-deep-a20: rgba(15,46,34,0.2);
-  --green-deep-a22: rgba(15,46,34,0.22);
-  --green-deep-a25: rgba(15,46,34,0.25);
-  --green-deep-a28: rgba(15,46,34,0.28);
-  --green-deep-a30: rgba(15,46,34,0.3);
-  --green-deep-a35: rgba(15,46,34,0.35);
-  --on-brand-a50: rgba(246,241,227,0.5);
-  --on-brand-a65: rgba(246,241,227,0.65);
-  --on-brand-a70: rgba(246,241,227,0.7);
-  --on-brand-a75: rgba(246,241,227,0.75);
-  --on-brand-a78: rgba(246,241,227,0.78);
-  --on-brand-a82: rgba(246,241,227,0.82);
-  --on-brand-a85: rgba(246,241,227,0.85);
-  --softer-a60: rgba(247,243,232,0.6);
-  --softer-a65: rgba(247,243,232,0.65);
-  --softer-a70: rgba(247,243,232,0.7);
-  --softer-a72: rgba(247,243,232,0.72);
+  --gold-a05: rgba(198,167,85,0.05);
+  --gold-a06: rgba(198,167,85,0.06);
+  --gold-a10: rgba(198,167,85,0.1);
+  --gold-a15: rgba(198,167,85,0.15);
+  --gold-a18: rgba(198,167,85,0.18);
+  --gold-a20: rgba(198,167,85,0.2);
+  --gold-a25: rgba(198,167,85,0.25);
+  --gold-bright-a07: rgba(211,183,102,0.07);
+  --gold-bright-a14: rgba(211,183,102,0.14);
+  --gold-bright-a15: rgba(211,183,102,0.15);
+  --gold-bright-a16: rgba(211,183,102,0.16);
+  --gold-bright-a18: rgba(211,183,102,0.18);
+  --gold-bright-a25: rgba(211,183,102,0.25);
+  --gold-bright-a28: rgba(211,183,102,0.28);
+  --gold-bright-a35: rgba(211,183,102,0.35);
+  --gold-bright-a45: rgba(211,183,102,0.45);
+  --gold-bright-a50: rgba(211,183,102,0.5);
+  --gold-deep-a25: rgba(128,101,24,0.25);
+  --gold-deep-a35: rgba(128,101,24,0.35);
+  --gold-deep-a50: rgba(128,101,24,0.5);
+  --gold-soft-a12: rgba(244,237,221,0.12);
+  --gold-soft-a45: rgba(244,237,221,0.45);
+  --gold-soft-a50: rgba(244,237,221,0.5);
+  --gold-soft-a70: rgba(244,237,221,0.7);
+  --green-a04: rgba(0,89,97,0.04);
+  --green-a05: rgba(0,89,97,0.05);
+  --green-a08: rgba(0,89,97,0.08);
+  --green-a14: rgba(0,89,97,0.14);
+  --green-a18: rgba(0,89,97,0.18);
+  --green-a25: rgba(0,89,97,0.25);
+  --green-a30: rgba(0,89,97,0.3);
+  --green-deep-a18: rgba(0,68,75,0.18);
+  --green-deep-a20: rgba(0,68,75,0.2);
+  --green-deep-a22: rgba(0,68,75,0.22);
+  --green-deep-a25: rgba(0,68,75,0.25);
+  --green-deep-a28: rgba(0,68,75,0.28);
+  --green-deep-a30: rgba(0,68,75,0.3);
+  --green-deep-a35: rgba(0,68,75,0.35);
+  --on-brand-a50: rgba(248,244,239,0.5);
+  --on-brand-a65: rgba(248,244,239,0.65);
+  --on-brand-a70: rgba(248,244,239,0.7);
+  --on-brand-a75: rgba(248,244,239,0.75);
+  --on-brand-a78: rgba(248,244,239,0.78);
+  --on-brand-a82: rgba(248,244,239,0.82);
+  --on-brand-a85: rgba(248,244,239,0.85);
+  --softer-a60: rgba(243,236,230,0.6);
+  --softer-a65: rgba(243,236,230,0.65);
+  --softer-a70: rgba(243,236,230,0.7);
+  --softer-a72: rgba(243,236,230,0.72);
   --white-a04: rgba(255,255,255,0.04);
   --white-a06: rgba(255,255,255,0.06);
   --white-a07: rgba(255,255,255,0.07);

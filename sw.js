@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.138.0';
+const VERSION = '6.139.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -32,6 +32,7 @@ const ASSETS = [
   '/css/filters.css',
   '/css/finance.css',
   '/css/gantt.css',
+  '/css/identity.css',
   '/css/item.css',
   '/css/lenses.css',
   '/css/library.css',
@@ -114,6 +115,7 @@ const ASSETS = [
   '/js/components/plan-bell.js',
   '/js/components/plan-editor.js',
   '/js/components/plan-import.js',
+  '/js/components/plan-seed.js',
   '/js/components/plan-status.js',
   '/js/components/planner-view.js',
   '/js/components/push-settings.js',
@@ -195,6 +197,8 @@ const ASSETS = [
   '/js/perf.js',
   '/js/phase-kind.js',
   '/js/plan-2027-data.js',
+  '/js/plan-2027-seed.js',
+  '/js/plan-deck-model.js',
   '/js/plan-events.js',
   '/js/plan-import-model.js',
   '/js/plan-naming.js',
@@ -202,6 +206,7 @@ const ASSETS = [
   '/js/plan-ops.js',
   '/js/plan-phases.js',
   '/js/plan-pick.js',
+  '/js/plan-seed-model.js',
   '/js/planner-engine/activity.js',
   '/js/planner-engine/ids.js',
   '/js/planner-engine/links.js',
@@ -275,6 +280,7 @@ const ASSETS = [
   '/js/views/orbit.js',
   '/js/views/org.js',
   '/js/views/overview-2027.js',
+  '/js/views/plan-deck.js',
   '/js/views/portfolio.js',
   '/js/views/portfolios.js',
   '/js/views/project.js',
