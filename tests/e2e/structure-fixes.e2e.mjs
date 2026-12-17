@@ -2,7 +2,7 @@
  * tests/e2e/structure-fixes.e2e.mjs  (S1 «تصحيح سريع للهيكل»)
  * بيانات بشكل الإنتاج: بلا كيانات، مجلس «المجلس التنفيذي لمنظومة» بنوع 'executive'، وثلاث محافظ بأنواع
  * 'foundation'/'growth'/'vision'، وأعمال بالشكل القديم (مفهوم ← منتج ← مشروع عبر parent_id إلى المنتج).
- *  (a) لا «MI» في الترويسة ولا العنوان، والاسم «منظومة قيمة».
+ *  (a) العنوان «MI · المجموعة»، والشعار ماسة واحدة بلا اسم كبير بجواره.
  *  (b) صفر أعمال يتيمة («بلا مجلس/بلا محفظة») على المحافظ والمصفوفة وبيت المحفظة والهيكل والشجرة.
  *  (c) الأنواع تظهر تأسيس/نمو/رؤية لا «أخرى» (المنظورات).
  *  (d) #map بلا تمرير أفقي على 390px ولا فيض يساري على 1280px. ولا أخطاء JavaScript.
@@ -68,11 +68,20 @@ const ORPHAN = /بلا مجلس|بلا محفظة/;
 async function sa(page) {
   console.log(`${TAG} (a) الاسم`);
   const t = await page.title();
-  check(!/\bMI\b/.test(t) && /منظومة قيمة/.test(t), 'العنوان «منظومة قيمة» بلا MI', t);
-  const head = await page.evaluate(() => document.querySelector('header, #root-header, .app-header')?.innerText || '');
-  check(!/\bMI\b/.test(head), 'لا «MI» في الترويسة', short(head));
+  check(/^MI · /.test(t) && /المجموعة/.test(t) && !/منظومة/.test(t), 'العنوان «MI · المجموعة»', t);
+  check(await page.locator('.app-header .brand-mark rect').count() === 1, 'الشعار ماسة واحدة');
   const brandVisible = await page.evaluate(() => { const s = document.querySelector('.h1.brand span'); return s ? s.getBoundingClientRect().width > 2 : false; });
   check(!brandVisible, 'لا اسم كبير بجوار الشعار');
+  /* مفتاح الألوان من قائمة الحساب: يشرح اللون والنقطة وشكل الإطار، ويُغلق بـEsc */
+  await page.locator('#btn-account').click();
+  await page.locator('#btn-legend').click();
+  const lg = page.locator('#legend-pop');
+  check(await lg.isVisible() && await lg.locator('.lg-chip').count() === 3 && await lg.locator('.lg-pill').count() === 3, 'مفتاح الألوان يشرح النوع والحالة والاعتماد');
+  const lb = await lg.boundingBox(); const vw = await page.evaluate(() => innerWidth);
+  check(lb.x >= 0 && lb.x + lb.width <= vw, 'مفتاح الألوان داخل الشاشة', JSON.stringify(lb));
+  await page.keyboard.press('Escape');
+  check(await lg.isHidden(), 'Esc يغلق مفتاح الألوان');
+  if (vw >= 1180) check(await page.evaluate(() => getComputedStyle(document.querySelector('#shell-header .main-nav')).position) === 'fixed', 'التنقل شريط جانبي على الحاسوب');
 }
 
 async function sb(page) {

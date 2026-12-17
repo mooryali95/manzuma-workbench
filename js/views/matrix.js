@@ -1,7 +1,7 @@
 /**
  * views/matrix.js  (v6.11)
  * مصفوفة البراندات: أين يقف كل عنصر، وأين يختنق المجلس كله.
- *   #matrix            منظومة قيمة: المجالس صفوفاً بمؤشرات موحّدة + حكم عبر الكل
+ *   #matrix            المجموعة: المجالس صفوفاً بمؤشرات موحّدة + حكم عبر الكل
  *   #matrix?c=ID       المجلس: العناصر × مسارات العمل (من خطط المخطِّط)
  *   #matrix?b=ID       البراند: كل تطبيقاته عبر المجالس × مساراتها
  *   &cell=ROW|COL      تفاصيل خلية: مهام المسار، المتأخر أولاً
@@ -122,7 +122,7 @@ function shell(store, council, brand) {
     <section class="tk-hero">
       <div>
         <nav class="mx-crumbs" aria-label="المسار">
-          <a href="#matrix">منظومة قيمة</a>${council ? ` <i>›</i> <span>${esc(council.name)}</span>` : ''}${brand ? ` <i>›</i> <span>براند</span>` : ''}
+          <a href="#matrix">المجموعة</a>${council ? ` <i>›</i> <span>${esc(council.name)}</span>` : ''}${brand ? ` <i>›</i> <span>براند</span>` : ''}
         </nav>
         <h2 class="tk-h">${title}</h2>
         <p class="tk-sub">${council || brand
@@ -189,7 +189,7 @@ function renderTop(root, store, router) {
           <td class="tnum">${p.adhoc || '<span class="mx-na">0</span>'}</td>
           <td class="mx-wide">${p.worstCol ? `<span class="mx-chip tone-${p.worstCol.red ? 'red' : 'amber'}">${esc(p.worstCol.name)} · ${p.worstCol.red || p.worstCol.amber}/${p.worstCol.present}</span>` : '<span class="mx-na">لا تعثر</span>'}</td>
         </tr>`;
-        /* S3 (R2): في «منظومة قيمة» صفوف المجالس تحت الكيان ثم نوع المجلس، و«بلا كيان» آخراً */
+        /* S3 (R2): في «المجموعة» صفوف المجالس تحت الكيان ثم نوع المجلس، و«بلا كيان» آخراً */
         if (!atTopLevel(store)) return `<tbody>${per.map(rowOf).join('')}</tbody>`;
         const owner = isOwnerOf(store);
         return groupByEntity(per, p => p.c.id, store.full, { kindType: 'council' }).map(g => `<tbody data-eg-org="${attr(g.key)}">

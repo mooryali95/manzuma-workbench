@@ -276,7 +276,7 @@ export function verdict(m, isOwner = true) {
   if (!m.items.length) return m.filtered ? 'لا أعمال تطابق الفلاتر الحالية.' : 'لا أعمال في هذا المستوى بعد.';
   const parts = [];
   if (m.decisions.length) {
-    const who = isOwner ? 'تنتظرك' : 'تنتظر قرار منظومة قيمة';
+    const who = isOwner ? 'تنتظرك' : 'تنتظر قرار المجموعة';
     parts.push(`${countAr(m.decisions.length, ['قرار واحد', 'قراران', 'قرارات', 'قراراً'])} ${who}، أقدمها ${m.decisions[0].decisionDays ? 'منذ ' + daysAr(m.decisions[0].decisionDays) : 'من اليوم'}`
       /* v6.55: المتأخر المنتظر قراراً يُسمّى صراحة لأنه أخطر ما في القائمة */
       + (m.lateAndDecision ? `، ${m.lateAndDecision === 1 ? 'منها واحدة متأخرة عن خطتها' : `منها ${m.lateAndDecision} متأخرة عن خطتها`}` : ''));

@@ -182,7 +182,7 @@ async function b5(page) {
   await closeModal(page);
   await gotoHash(page, '#board?f_o=');
   v = await addFlow(page, '#board');
-  check(await current(page) === 'منظومة قيمة' && !v.o && !v.c && !v.pf, 'في «منظومة قيمة» لا شيء مختار', JSON.stringify(v));
+  check(await current(page) === 'المجموعة' && !v.o && !v.c && !v.pf, 'في «المجموعة» لا شيء مختار', JSON.stringify(v));
   await closeModal(page);
 }
 

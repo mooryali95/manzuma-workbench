@@ -37,7 +37,7 @@ export function renderExecutiveFile(root,store,router,params={}) {
   const here=(section,patch={})=>path('roadmap',{...base,view:'executive',part:section,...patch});
   const other=(view,extra={})=>path('roadmap',{...base,view,...extra});
   const org=store.orgs.find(o=>o.id===f.o[0]);
-  const title=org?name(org):'منظومة قيمة';
+  const title=org?name(org):'المجموعة';
   const all=path('roadmap',{view:'executive',part,year,f_o:''});
   const focus=(o)=>path('roadmap',{view:'executive',year,f_o:o.id,part:'brief'});
   const planLink=s=>{

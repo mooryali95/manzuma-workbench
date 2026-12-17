@@ -61,9 +61,9 @@ test('isTopLevel: القمة بلا f_o، وداخل كيان لا', () => {
   assert.equal(isTopLevel({ orgsEnabled: false, full: f }, 'board', {}), false);
 });
 
-test('R1 المسار: منظومة قيمة › الكيان › المحفظة › المفهوم › المنتج › العمل، والروابط تضبط المستوى', () => {
+test('R1 المسار: المجموعة › الكيان › المحفظة › المفهوم › المنتج › العمل، والروابط تضبط المستوى', () => {
   const c = crumbsFor(full(), { kind: 'item', id: 'w1' });
-  assert.deepEqual(c.map(x => x.label), ['منظومة قيمة', 'منظومة', 'نمو', 'مفهوم', 'منتج', 'مشروع']);
+  assert.deepEqual(c.map(x => x.label), ['المجموعة', 'منظومة', 'نمو', 'مفهوم', 'منتج', 'مشروع']);
   assert.equal(c[0].href, '#board?f_o=');
   assert.equal(c[1].href, '#org?o=o1&f_o=o1');
   assert.match(c[2].href, /^#portfolio\?pf=p1g&f_o=o1$/);
@@ -73,14 +73,14 @@ test('R1 المسار: منظومة قيمة › الكيان › المحفظة
 test('R1: مجلس بلا كيان ← «بلا كيان» بلا رابط، والمستويات الغائبة تُتخطّى', () => {
   const f = full();
   const c = crumbsFor(f, { kind: 'item', id: 'wx' });
-  assert.deepEqual(c.map(x => x.label), ['منظومة قيمة', 'بلا كيان', 'يتيم']);
+  assert.deepEqual(c.map(x => x.label), ['المجموعة', 'بلا كيان', 'يتيم']);
   assert.equal(c[1].href, null);
-  assert.deepEqual(crumbsFor(f, { kind: 'portfolio', id: 'p2g' }).map(x => x.label), ['منظومة قيمة', 'CMO', 'تنفيذي CMO', 'نمو']);
+  assert.deepEqual(crumbsFor(f, { kind: 'portfolio', id: 'p2g' }).map(x => x.label), ['المجموعة', 'CMO', 'تنفيذي CMO', 'نمو']);
   assert.equal(crumbsFor(f, { kind: 'portfolio', id: 'p2g' })[2].href, '#board?f_c=c2e&f_o=o2');
-  assert.deepEqual(crumbsFor(f, { kind: 'council', id: 'c1e' }).map(x => x.label), ['منظومة قيمة', 'منظومة', 'تنفيذي منظومة']);
-  assert.deepEqual(crumbsFor(f, { kind: 'concept', id: 'k1' }).map(x => x.label), ['منظومة قيمة', 'منظومة', 'نمو', 'مفهوم']);
-  assert.deepEqual(crumbsFor(f, { kind: 'item', id: 'pr1' }).map(x => x.label), ['منظومة قيمة', 'منظومة', 'نمو', 'مفهوم', 'منتج']);
-  assert.deepEqual(crumbsFor(f, { kind: 'brand', id: 'b1' }).map(x => x.label), ['منظومة قيمة', 'CMO', 'ملكة']);
+  assert.deepEqual(crumbsFor(f, { kind: 'council', id: 'c1e' }).map(x => x.label), ['المجموعة', 'منظومة', 'تنفيذي منظومة']);
+  assert.deepEqual(crumbsFor(f, { kind: 'concept', id: 'k1' }).map(x => x.label), ['المجموعة', 'منظومة', 'نمو', 'مفهوم']);
+  assert.deepEqual(crumbsFor(f, { kind: 'item', id: 'pr1' }).map(x => x.label), ['المجموعة', 'منظومة', 'نمو', 'مفهوم', 'منتج']);
+  assert.deepEqual(crumbsFor(f, { kind: 'brand', id: 'b1' }).map(x => x.label), ['المجموعة', 'CMO', 'ملكة']);
 });
 
 test('extraKinds: دلو إضافي بعد الأنواع (أعمال بلا محفظة) لا يختلط بـ«بلا نوع»', () => {

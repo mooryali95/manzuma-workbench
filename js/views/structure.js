@@ -56,7 +56,7 @@ export function renderStructure(root, store, router, params = {}) {
   if (portfolioId) scopeParams.f_pf = portfolioId;
   const go = (patch) => router.navigate('structure', { ...(tab ? { tab } : {}), ...scopeParams, ...(conceptId ? { concept: conceptId } : {}), ...(q ? { q } : {}), ...patch });
   const pfs0 = (st.portfolios || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-  /* S3 (R2/R3): في «منظومة قيمة» المحافظ بترتيب الكيان ثم النوع، و«نمو · منظومة» عند الالتباس */
+  /* S3 (R2/R3): في «المجموعة» المحافظ بترتيب الكيان ثم النوع، و«نمو · منظومة» عند الالتباس */
   const pfTop = atTopLevel(store);
   const pfs = pfTop ? flattenGroups(groupByEntity(pfs0, p => p.council_id, store.full)) : pfs0;
   const pfLabel = pfTop ? entityLabeler(pfs, p => p.name_ar, p => p.council_id, store.full) : (p) => p.name_ar;
@@ -149,7 +149,7 @@ const actsHtml = (k, id, name, store) => `<span class="sx-acts" role="cell">${k 
       { a: 'delete', icon: '🗑', label: 'حذف…', danger: true }
     ], name, { id, k })}</span>`;
 
-/* S3 (R2): في «منظومة قيمة» الصفوف تحت الكيان ثم نوع المحفظة، و«بلا كيان» آخراً */
+/* S3 (R2): في «المجموعة» الصفوف تحت الكيان ثم نوع المحفظة، و«بلا كيان» آخراً */
 function groupedRows(store, st, rows, kind, canWrite) {
   if (!rows.length || !atTopLevel(store)) return rowsHtml(rows, kind, false, canWrite, store);
   const raws = new Map((st[KIND[kind]?.table] || []).map(r => [String(r.id), r]));
@@ -208,7 +208,7 @@ function conceptsHtml(store, st, q, selectedPfs, canWrite = false) {
       <span class="sx-card-p">${r ? `<span class="bt-pbar"><i style="width:${r.pct}%"></i></span> <span class="tnum">${r.pct}%</span>` : '<span class="it-muted">لا خطط بعد</span>'}</span>
     </a>`;
   }).join('')}</div>`;
-  /* S3 (R2): المفاهيم تحت الكيان ثم نوع المحفظة في «منظومة قيمة» */
+  /* S3 (R2): المفاهيم تحت الكيان ثم نوع المحفظة في «المجموعة» */
   if (!atTopLevel(store)) return cards(list);
   const A = homeAccessors(store.full);
   return entityGroupsHtml(groupByEntity(list, c => A.councilOf(c), store.full, { getPortfolio: c => A.portfolioOf(c) }), cards, { isOwner: isOwnerOf(store), orgTag: 'h3', kindTag: 'h4' });

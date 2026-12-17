@@ -131,7 +131,7 @@ export function renderBoard(root, store, router, params = {}) {
     const head = `<div class="bd-rhead" aria-hidden="true"><span>المحفظة</span><span>الصحة</span><span>${HEALTH_LABEL.late}</span><span>التغطية</span><span>مستحق ${DUE_DAYS} يوماً</span><span>قرارات</span><span>آخر تحديث</span>${FIN_COLS.filter(([k]) => cols.has(k)).map(([, l]) => `<span>${esc(l)}</span>`).join('')}</div>`;
     const list = (rows) => `<div class="bd-rows" role="list">${rows.map(rowHtml).join('')}</div>`;
     const groups = gby ? groupRows(store, R.rows, gby) : R.groups;
-    /* S3 (R2): في «منظومة قيمة» بلا تجميع صريح: الكيان ثم نوع المحفظة، و«بلا كيان» آخراً */
+    /* S3 (R2): في «المجموعة» بلا تجميع صريح: الكيان ثم نوع المحفظة، و«بلا كيان» آخراً */
     const top = !gby && !gc && isTopLevel(store, 'board', params, effectiveParams(params));
     const pfRow = (id) => (store.full?.portfolios || []).find(p => String(p.id) === String(id));
     const LOOSE_KIND = '_loose';   /* صفوف «بلا محفظة» في دلوها لا تحت «بلا نوع» */

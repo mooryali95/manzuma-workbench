@@ -7,7 +7,7 @@
 
 const MAX_ALTS = 3;
 
-/* مفتاح عقدة البديل بصيغة taskKey: «level:id»، ومنظومة قيمة «cmo:cmo» */
+/* مفتاح عقدة البديل بصيغة taskKey: «level:id»، والمجموعة «cmo:cmo» */
 export function altKey(a) {
   if (!a || !a.level) return null;
   return a.level === 'cmo' ? 'cmo:cmo' : `${a.level}:${a.id}`;

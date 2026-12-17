@@ -366,7 +366,7 @@ export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=$
   wrap.className = 'it-navbar';
   const bc = itemBreadcrumb(store, id);
   if (!bc) return wrap;
-  /* S3 (R1): المسار الموحّد منظومة قيمة › الكيان › المحفظة › المفهوم › المنتج › العمل */
+  /* S3 (R1): المسار الموحّد المجموعة › الكيان › المحفظة › المفهوم › المنتج › العمل */
   const map = mapKey ? `<li class="it-path-map"><a href="${attr(mapHref(mapKey))}" title="أين يقع وما يتفرع منه"><span aria-hidden="true">🗺</span> في الخريطة</a></li>` : '';
   const cr = crumbsEl(store, { kind: 'item', id }, { variant: 'bar', extraClass: 'it-path', tail: map });
   wrap.appendChild(cr);

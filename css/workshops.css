@@ -22,7 +22,7 @@
 .ws-sum { margin: 6px 0 10px; font-size: 13px; }
 .linklike { background: none; border: 0; padding: 0; font: inherit; color: var(--gold-ink); text-decoration: underline; cursor: pointer; text-align: start; }
 
-.ws-board { display: grid; gap: 10px; grid-template-columns: repeat(6, minmax(220px, 1fr)); overflow-x: auto; padding-bottom: 6px; }
+.ws-board { position: relative; display: grid; gap: 10px; grid-template-columns: repeat(6, minmax(220px, 1fr)); overflow-x: auto; padding-bottom: 6px; }
 .ws-col { background: var(--softest); border: 1px solid var(--line); border-radius: 14px; padding: 8px; min-width: 0; display: flex; flex-direction: column; }
 .ws-col[data-drag-over="true"] { border-color: var(--gold-mid); background: var(--gold-bg); }
 .ws-col-h { display: flex; justify-content: space-between; align-items: center; gap: 6px; }

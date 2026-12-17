@@ -367,7 +367,7 @@ async function s10(page) {
   const hash = await page.evaluate(() => decodeURIComponent(location.hash));
   check(!/council=/.test(hash), 'الرابط أُعيدت كتابته بلا council', hash);
   const title = await page.locator('#level-bar').innerText().catch(() => '');
-  check(/منظومة قيمة/.test(title) && !/فلتر الصفحة/.test(title), 'الشريط «منظومة قيمة» (كل المجالس)', short(title));
+  check(/المجموعة/.test(title) && !/فلتر الصفحة/.test(title), 'الشريط «المجموعة» (كل المجالس)', short(title));
   check(await page.evaluate(() => window.__manzuma.store.councilId) === 'council_m', 'المتجر على مجلس حي');
   const toast = await page.locator('.toast').allInnerTexts().catch(() => []);
   check(toast.some(t => /لم يعد متاحاً/.test(t)), 'تنبيه «المجلس المطلوب لم يعد متاحاً»', toast.join(' | '));

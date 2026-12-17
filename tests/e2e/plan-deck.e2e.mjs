@@ -56,7 +56,7 @@ async function run(page, vp) {
   console.log(`${TAG} (a) الهوية`);
   await page.goto(`${base}/index.html#admin?tab=plan2027`);
   await page.waitForSelector('[data-pi-apply]', { timeout: 15000 });
-  check(await page.locator('.app-header .brand-mark circle').count() === 4, 'العلامة بالنقاط الأربع');
+  check(await page.locator('.app-header .brand-mark rect').count() === 1, 'العلامة ماسة واحدة');
   const tok = await page.evaluate(() => { const c = getComputedStyle(document.documentElement); return ['--id-teal', '--id-gold', '--id-maroon', '--id-rose', '--brand-green'].map(k => c.getPropertyValue(k).trim().toUpperCase()); });
   check(J(tok) === J(['#005961', '#C6A755', '#962A27', '#B07F82', '#005961']), 'ألوان الهوية من الرموز', J(tok));
 

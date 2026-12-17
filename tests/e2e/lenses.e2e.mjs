@@ -83,7 +83,7 @@ async function lb(page) {
   check(/lvo=org_m/.test(h) && /lvk=growth/.test(h), 'التفاصيل في الرابط', h);
   /* V1: النقر على الخلية ينقل المستوى إلى كيانها */
   check(/f_o=org_m/.test(h) && (await page.locator('#level-bar .lv-crumb[aria-current]').innerText()).trim() === 'منظومة', 'الخلية تنقل المستوى إلى الكيان', h);
-  /* شارة 🔗 تُفحص في «منظومة قيمة» (في مستوى الكيان يُعدّ المرتبط من مواطن داخل النطاق فقط، كما في الحصر سابقاً) */
+  /* شارة 🔗 تُفحص في «المجموعة» (في مستوى الكيان يُعدّ المرتبط من مواطن داخل النطاق فقط، كما في الحصر سابقاً) */
   await gotoHash(page, '#lenses?lv=pf&lvo=org_m&lvk=growth&f_o=');
   const d = page.locator('.ln-detail');
   check(await d.locator('[data-pf="pf_g"]').count() === 1, 'محفظة الكيان من النوع');

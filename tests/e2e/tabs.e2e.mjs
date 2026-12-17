@@ -1,7 +1,7 @@
 /**
  * tests/e2e/tabs.e2e.mjs  (V2 «التبويبات الستة الثابتة»)
  * ستة تبويبات بالترتيب (نظرة · المحافظ · المجالس · البراندات · الموارد · الخطة) يتبع محتواها المستوى:
- * الوجهة الأفقية في «منظومة قيمة» ونسخة الكيان داخله، والتبويب ثابت عند تبديل المستوى؛ تبديل التبويب يحمل f_o/f_b؛
+ * الوجهة الأفقية في «المجموعة» ونسخة الكيان داخله، والتبويب ثابت عند تبديل المستوى؛ تبديل التبويب يحمل f_o/f_b؛
  * المسارات القديمة تُبرز تبويبها؛ أيقونات اليوم والورش والإدارة خارج المستوى؛ المحجوب لا يرى المحجوب؛ 390px بلا تمرير أفقي.
  *   node tests/e2e/tabs.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  */
@@ -126,7 +126,7 @@ async function t2(page) {
     await gotoHash(page, '#lenses?lv=org&f_o=');
     await clickTab(page, k);
     let h = await hashOf(page);
-    check(TOPV[k].test(h) && !/f_o=org/.test(h), `${k}: الوجهة الأفقية في «منظومة قيمة»`, h);
+    check(TOPV[k].test(h) && !/f_o=org/.test(h), `${k}: الوجهة الأفقية في «المجموعة»`, h);
     check(await activeTab(page) === k, `${k}: التبويب مُبرز`, await activeTab(page));
     const before = await rootText(page);
     await pick(page, 'top', 'منظومة الخبرة');
@@ -137,7 +137,7 @@ async function t2(page) {
     check((k === 'plan' || after !== before) && after.length > 10, `${k}: المحتوى تغيّر`, short(after));
     if (['overview', 'councils'].includes(k)) check(!/مجلس نهر|براند الضفة/.test(after), `${k}: لا عناصر من كيان آخر`, short(after, 300));
     if (k === 'brands') { const g = await page.locator('.bx-gallery').innerText().catch(() => ''); check(/براند الأفق/.test(g) && !/براند الضفة/.test(g), 'brands: براندات الكيان وحدها (الأساس والمرتبطة)', short(g, 300)); }
-    await crumb(page, 'top', 'منظومة قيمة');
+    await crumb(page, 'top', 'المجموعة');
     h = await hashOf(page);
     check(await activeTab(page) === k, `${k}: العودة إلى القمة تبقي التبويب`, await activeTab(page) + ' ' + h);
     if (k !== 'brands' && k !== 'resources' && k !== 'plan') check(TOPV[k].test(h), `${k}: والوجهة الأفقية تعود`, h);

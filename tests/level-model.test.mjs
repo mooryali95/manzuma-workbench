@@ -94,12 +94,12 @@ test('التنبيه: «انتقلت إلى …» عند التغيّر فقط،
   assert.equal(L.switchToast(full, a, a), null);
   assert.equal(L.switchToast(full, a, b), 'انتقلت إلى نهر');
   assert.equal(L.switchToast(full, a, br), 'انتقلت إلى براند أ');
-  assert.equal(L.switchToast(full, a, { orgId: null, brandId: null }), 'انتقلت إلى منظومة قيمة');
+  assert.equal(L.switchToast(full, a, { orgId: null, brandId: null }), 'انتقلت إلى المجموعة');
   assert.equal(L.switchToast(full, a, b, { byBar: true }), null);
 });
 
 test('المسار والاسم', () => {
-  assert.deepEqual(L.levelTrail(full, { orgId: 'o1', brandId: 'b1' }).map(t => t.name), ['منظومة قيمة', 'منظومة الخبرة', 'براند أ']);
+  assert.deepEqual(L.levelTrail(full, { orgId: 'o1', brandId: 'b1' }).map(t => t.name), ['المجموعة', 'منظومة الخبرة', 'براند أ']);
   assert.deepEqual(L.levelTrail(full, {}).map(t => t.level), ['top']);
   assert.equal(L.levelName(full, { orgId: 'o2' }), 'نهر');
 });
@@ -114,7 +114,7 @@ test('كتابة المستوى في الرابط: f_o/f_b، وفلاتر من �
   r = L.levelRouteParams('board', { f_o: 'o1' }, { f_o: 'o1' }, { orgId: 'o1', brandId: null }, full);
   assert.equal(r.changed, false);
   r = L.levelRouteParams('item', { id: 'w3', f_o: 'o1' }, { id: 'w3', f_o: 'o1' }, L.TOP, full);
-  assert.deepEqual(r.params, { id: 'w3', f_o: '' }, 'منظومة قيمة: حقل فارغ صريح');
+  assert.deepEqual(r.params, { id: 'w3', f_o: '' }, 'المجموعة: حقل فارغ صريح');
   r = L.levelRouteParams('board', {}, { f_c: 'c4' }, L.TOP, full);
   assert.deepEqual(r.params, { f_o: '', f_c: 'c4' }, 'رابط القمة صريح وقابل للمشاركة');
 });

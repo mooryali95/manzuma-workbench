@@ -59,7 +59,7 @@ function renderMatrix(root, store, router, params, all) {
   const unseeded = councils.filter(c => canEditReqs(store, c) && seedRows(store.full, c).length);
   const incomplete = councils.filter(c => canEditReqs(store, c) && reqsOf(store.full, c, today).some(r => r.status !== 'done' && r.status !== 'na'));
   const draw = () => renderReqs(root, store, router, hashRoute().params);
-  /* S3 (R2): عدسة الكيان في «منظومة قيمة»: الكيان بترتيبه ثم نوع المجلس، و«بلا كيان» آخراً؛ داخل كيان بلا رأس كيان */
+  /* S3 (R2): عدسة الكيان في «المجموعة»: الكيان بترتيبه ثم نوع المجلس، و«بلا كيان» آخراً؛ داخل كيان بلا رأس كيان */
   const top = lens === 'org' && atTopLevel(store);
   const groupsView = lens !== 'org' ? M.groups
     : top ? groupByEntity(M.groups.flatMap(g => g.rows), r => r.council.id, store.full, { kindType: 'council' }).map(eg => {

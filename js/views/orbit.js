@@ -1,7 +1,7 @@
 /**
  * views/orbit.js (v6.3)
  * المدار: قرص واحد يجيب عن ثلاثة أسئلة — أين نقف؟ أين يتكدّس العمل؟ ماذا ينتظر قراري؟
- * الشكل نفسه في كل مستوى (منظومة قيمة ← المجلس ← المحفظة)، والحساب كله في orbit-model.js
+ * الشكل نفسه في كل مستوى (المجموعة ← المجلس ← المحفظة)، والحساب كله في orbit-model.js
  *
  * هندسة القرص (من المركز للخارج):
  *   المركز (القرارات) · منطقة الانتظار · خمس حلقات للمحطات · طوق الحِمل
@@ -73,7 +73,7 @@ export function renderOrbit(root, store, router, params = {}) {
   const pred0 = orbitPredicate(obFilter);
   const pred = pred0 ? (scopePred ? (i) => scopePred(i) && pred0(i) : pred0) : null;
   const m = pred ? buildOrbit(store, level, Date.now(), pred) : all;
-  /* S3 (R2): في «منظومة قيمة» قطاعات المجالس بترتيب الكيان ثم نوع المجلس، والقوائم تحت كياناتها */
+  /* S3 (R2): في «المجموعة» قطاعات المجالس بترتيب الكيان ثم نوع المجلس، والقوائم تحت كياناتها */
   const egTop = level.type === 'all' && atTopLevel(store);
   if (egTop) for (const mm of new Set([m, all])) mm.sectors = flattenGroups(groupByEntity(mm.sectors, sc => sc.id, store.full, { kindType: 'council' }));
   const egList = (items, mode, none) => !items.length ? none
@@ -119,7 +119,7 @@ export function renderOrbit(root, store, router, params = {}) {
 
       <div class="ob-lists">
         <section class="ob-list" id="ob-decisions">
-          <h3>${isOwner ? 'ينتظر قرارك' : 'ينتظر قرار منظومة قيمة'} <span class="ob-count tnum">${m.decisions.length}</span></h3>
+          <h3>${isOwner ? 'ينتظر قرارك' : 'ينتظر قرار المجموعة'} <span class="ob-count tnum">${m.decisions.length}</span></h3>
           ${egList(m.decisions, 'decision', '<p class="ob-none">لا قرارات معلّقة ✓</p>')}
         </section>
         <section class="ob-list">
@@ -241,7 +241,7 @@ export function levelTitle(store, lv) {
 }
 function crumbs(store, lv) {
   const out = [];
-  if (store.councils.length > 1) out.push(lv.type === 'all' ? '<span class="on">منظومة قيمة</span>' : `<a href="#orbit${fqs().replace('&', '?')}">منظومة قيمة</a>`);
+  if (store.councils.length > 1) out.push(lv.type === 'all' ? '<span class="on">المجموعة</span>' : `<a href="#orbit${fqs().replace('&', '?')}">المجموعة</a>`);
   if (lv.type !== 'all') {
     const c = store.councils.find(x => x.id === lv.councilId);
     /* S3 (R1): الكيان بين القمة والمجلس، و«بلا كيان» لمجلس بلا كيان */

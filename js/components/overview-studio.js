@@ -52,7 +52,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
   const buttons = [['org','كيان'],['council','مجلس'],['portfolio','محفظة'],['brand','براند'],['project','مشروع'],['task','مهمة']];
   const host = document.createElement('div');
   host.className='vs';
-  host.innerHTML=`<section class="vs-stage"><div><span class="vs-kicker">${esc(org?.name_ar || 'منظومة قيمة')}　 /　 نظرة</span>
+  host.innerHTML=`<section class="vs-stage"><div><span class="vs-kicker">${esc(org?.name_ar || 'المجموعة')}　 /　 نظرة</span>
     <h2>${heading ? esc(title(heading)) : 'المشهد الشامل'}</h2>
     <div class="vs-stats">${!org?stat('tree',store.orgs.length,'الكيانات'):''}${stat('tree',councils.length,'المجالس')}${stat('grid',portfolios.length,'المحافظ')}${stat('orbit',works.length,'الأعمال')}</div>
     </div>${artwork(councils.length)}

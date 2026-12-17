@@ -138,7 +138,7 @@ export function renderCouncils(root, store, router) {
   const myToday = myOpen.filter(t => t.due_date === t0).length;
   const critical = sum('critical');
   const attention = [
-    { key: 'decision', n: om.decisions.length, label: isOwner ? 'قرارات تنتظرك' : 'قرارات تنتظر منظومة قيمة', tone: 'decision',
+    { key: 'decision', n: om.decisions.length, label: isOwner ? 'قرارات تنتظرك' : 'قرارات تنتظر المجموعة', tone: 'decision',
       sub: om.decisions.length ? `أقدمها منذ ${daysAr(om.decisions[0].decisionDays)}` : 'لا قرارات معلّقة', go: 'orbit' },
     { key: 'late', n: om.late, label: 'متأخرة عن خطتها', tone: 'danger',
       sub: om.late ? `منها «${trimText((om.items.find(isLate) || {}).name || '', 26)}»` : (om.noPlan ? `${count(om.noPlan, 'work')} بلا خطة: لا حكم بالتأخير` : 'كل الأعمال في مسار خططها'), go: 'roadmap' },
@@ -323,7 +323,7 @@ function kindChip(store, c) {
 function groupedCards(store, visible, canWrite, orderable) {
   const linked = linksOn(store) ? incomingCouncilCounts(store.full) : new Map();
   const card = ({ c, st, h }) => cardHtml(c, st, store, canWrite, h, orderable, linked.get(String(c.id)));
-  /* S3 (R2): في «منظومة قيمة» الكيان ثم نوع المجلس (تأسيسي ← تنفيذي ← أمناء ← المخصص)، و«بلا كيان» آخراً؛ داخل كيان بلا تجميع */
+  /* S3 (R2): في «المجموعة» الكيان ثم نوع المجلس (تأسيسي ← تنفيذي ← أمناء ← المخصص)، و«بلا كيان» آخراً؛ داخل كيان بلا تجميع */
   if (!store.orgsEnabled || !store.orgs.length || orderable || !atTopLevel(store)) return visible.map(card).join('');
   const groups = groupByEntity(visible, r => r.c.id, store.full, { kindType: 'council' });
   return entityGroupsHtml(groups, (rows) => rows.map(card).join(''), { isOwner: isOwnerOf(store), orgTag: 'h4', kindTag: 'h5', cls: 'cn-eg' });
@@ -429,7 +429,7 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
         ...(store.full.features?.councilSeats ? [{ name:'seat_count', label:'عدد المقاعد', type:'number', min:1, max:30, value:c?.seat_count ?? 6 }] : []),
         ...(store.full.features?.brandJourney ? [{ name:'brand_id', label:'البراند المرتبط', type:'select', value:c?.brand_id || '',
           options:[{ value:'', label:'بلا براند' }, ...(store.brands || []).map(b => ({ value:b.id, label:b.name }))] }] : []),
-        { name:'org_id', label:'الكيان المالك', type:'select', required:true, value:place, options:[{ value:'', label:'اختر الكيان أو النطاق العام' }, { value:'__general', label:'عام · منظومة قيمة' }, ...store.orgs.map(o => ({ value:o.id, label:o.name_ar }))] },
+        { name:'org_id', label:'الكيان المالك', type:'select', required:true, value:place, options:[{ value:'', label:'اختر الكيان أو النطاق العام' }, { value:'__general', label:'عام · المجموعة' }, ...store.orgs.map(o => ({ value:o.id, label:o.name_ar }))] },
         { name:'kind', label:'نوع المجلس', type:'select', value:c?.kind || '', options:[{ value:'', label:'—' }, ...store.councilKinds.map(k => ({ value:k.id, label:k.label_ar }))] }
       ] : [])
     ],

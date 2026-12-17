@@ -1,4 +1,4 @@
-/* S1: «المكتب الأم» اسم قديم للجذر؛ الاسم «منظومة قيمة». لا يعود إلى js/ */
+/* S1: «المكتب الأم» اسم قديم للجذر؛ الاسم «المجموعة». لا يعود إلى js/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -12,8 +12,14 @@ test('لا «المكتب الأم» في js/', () => {
   assert.deepEqual(hits, []);
 });
 
-test('لا علامة «MI» في الترويسة والعنوان', () => {
+/* اسم المنصة «MI»، والمستوى الأعلى «المجموعة»؛ «منظومة» كيان وبراند من البيانات لا اسماً للمنصة ولا للجذر */
+const OLD_ROOT = 'منظومة ' + 'قيمة';
+test('اسم المنصة «MI» في العنوان والإعداد', () => {
   const html = readFileSync('index.html', 'utf8');
-  assert.doesNotMatch(html, /<title>MI<\/title>|content="MI"/);
-  assert.doesNotMatch(readFileSync('config.js', 'utf8'), /brand:\s*'MI'/);
+  assert.match(html, /<title>MI<\/title>/);
+  assert.match(readFileSync('config.js', 'utf8'), /brand:\s*'MI'/);
+});
+test('لا اسم قديم للجذر في js/ ولا في الواجهة', () => {
+  const hits = [...walk('js'), 'config.js', 'index.html', 'manifest.webmanifest'].filter(p => readFileSync(p, 'utf8').includes(OLD_ROOT));
+  assert.deepEqual(hits, []);
 });

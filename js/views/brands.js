@@ -37,7 +37,7 @@ export function renderBrands(root, store, router, params = {}) {
   const lvOrg = String(params.f_o || '').split(',').filter(Boolean);
   const inOrg = !params.pick && lvOrg.length === 1 && store.orgsEnabled ? new Set(brandsOfOrg(store.full, lvOrg[0]).map(x => x.id)) : null;
   const brands = inOrg ? store.brands.filter(x => inOrg.has(String(x.id))) : store.brands;
-  const egTop = !inOrg && atTopLevel(store);   /* S3 (R2): البراندات تحت كياناتها في «منظومة قيمة» */
+  const egTop = !inOrg && atTopLevel(store);   /* S3 (R2): البراندات تحت كياناتها في «المجموعة» */
   const H = store.hierarchy;
   const canWrite = store.canWrite;
   /* اختيار البراندات ينشئ براندات ويحدّث المنتجات مباشرة، فهو للمحرر لا للمقترِح */

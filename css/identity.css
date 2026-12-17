@@ -1,19 +1,8 @@
 /* ═══════════════════════════════════════════════════════════════
    identity.css · طبقة هوية «خطة 2027»
-   العلامة بالنقاط الأربع، شريط العنوان، الخط الذهبي، وبطاقات المستهدفات.
+   شريط العنوان، الخط الذهبي، وبطاقات المستهدفات.
    الألوان من tokens.css وحده.
    ═══════════════════════════════════════════════════════════════ */
-
-/* العلامة: أربع نقاط (عنّابي، أخضر مزرق، ذهبي، وردي) */
-.brand-mark{ width:2.3em; height:.5em; transition:none; }
-.app-header .h1.brand a:hover .brand-mark{ transform:none; }
-.brand-mark .bm-1{ fill:var(--id-maroon); }
-.brand-mark .bm-2{ fill:var(--id-teal); }
-.brand-mark .bm-3{ fill:var(--id-gold); }
-.brand-mark .bm-4{ fill:var(--id-rose); }
-.mt-brand .brand-mark circle{ fill:currentColor; }
-.auth-logo.auth-mark{ background:var(--paper); border:1px solid var(--line-strong); }
-.auth-mark .brand-mark{ width:40px; height:9px; }
 
 /* عنوان الصفحة والقسم: شريط رأسي بلون العلامة كما في العرض */
 .id-title, .tk-h, .rk-h, .rq-h, .sx-h, .st-h, .rs-h, .ln-h, .td-h, .rl-h, .mp-h, .mp-title{

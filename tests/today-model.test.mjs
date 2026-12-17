@@ -44,7 +44,7 @@ test('non-owner does not get decisions in focus', () => {
   const all = orbit({ decisions: [{ id: 'd1', decision: 'x', decisionDays: 0 }] });
   const m = buildToday({ tasks: [], all, isOwner: false, now: NOW });
   assert.equal(m.focus.length, 0);
-  assert.match(m.headline, /ينتظر منظومة قيمة/);
+  assert.match(m.headline, /ينتظر المجموعة/);
 });
 
 test('limit caps focus and reports the rest', () => {

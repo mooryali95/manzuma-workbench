@@ -2,7 +2,7 @@
  * map-model.js (v6.51)
  * «الخريطة»: لأي عقدة في الهيكل، أين تقع وما يتفرع منها — دوال نقية بلا DOM.
  *
- *   الأصول: منظومة قيمة ← المجلس ← المحفظة ← المفهوم ← المنتج (حتى أب العقدة)
+ *   الأصول: المجموعة ← المجلس ← المحفظة ← المفهوم ← المنتج (حتى أب العقدة)
  *   العقدة: نوعها واسمها وأعداد ما تحتها بكل مستوى وإنجازها المجمّع
  *   الفروع: أبناؤها المباشرون، ولكل فرع أبناؤه (الأحفاد) وأعداده
  *   الإخوة: من يشاركها الأب نفسه
@@ -43,7 +43,7 @@ export function mapName(H, n) {
   return n.name || '';
 }
 
-/* المجلس الذي تتبعه العقدة (أو null لمنظومة قيمة) */
+/* المجلس الذي تتبعه العقدة (أو null لالمجموعة) */
 export function councilOf(H, key) {
   return chain(H.nodes, key).find(n => n.level === 'council') || null;
 }
@@ -191,7 +191,7 @@ function groupChildren(children) {
 
 /**
  * بحث في كل العقد (يتجاهل الهمزات والتاء المربوطة).
- * يعيد [{ key, kind, name, icon, levelLabel, path }] — path: أسماء الأصول بلا منظومة قيمة.
+ * يعيد [{ key, kind, name, icon, levelLabel, path }] — path: أسماء الأصول بلا المجموعة.
  * الترتيب: الجذر آخراً (S1) ← يبدأ بالنص ← الأعلى رتبة ← الاسم.
  */
 export function searchMap(H, q, limit = 12) {
@@ -222,7 +222,7 @@ export function keyFor(level, id) {
   return `${level}:${id}`;
 }
 
-/* نقطة البداية حين لا تُحدَّد عقدة: المجلس الحالي إن وُجد، وإلا منظومة قيمة */
+/* نقطة البداية حين لا تُحدَّد عقدة: المجلس الحالي إن وُجد، وإلا المجموعة */
 export function defaultKey(H, councilId) {
   const k = 'council:' + councilId;
   return councilId && H.nodes.has(k) ? k : 'cmo:cmo';
@@ -268,7 +268,7 @@ export function roadmapKeyOf(n) {
 
 /**
  * جزء الخطة الشاملة الخاص بالعقدة، مسطّحاً للعرض: [{ node, depth }]
- * tree: من buildRoadmap(..., { groupByPortfolio: true }). المجلس ومنظومة قيمة: الشجرة كلها.
+ * tree: من buildRoadmap(..., { groupByPortfolio: true }). المجلس والمجموعة: الشجرة كلها.
  * maxDepth: أعمق مستوى يُعرض تحت الجذر (المجلس: المحافظ والمفاهيم فقط، حتى لا يطول).
  */
 export function timelineRows(tree, n, maxDepth = 3) {

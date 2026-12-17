@@ -455,7 +455,7 @@ function renderShellHeader(rootHeader) {
   if (!authed) {
     rootHeader.innerHTML = `
       <div class="lhs">
-        <h1 class="h1 brand" dir="ltr"><svg class="brand-mark" viewBox="0 0 74 16" aria-hidden="true" focusable="false"><circle class="bm-1" cx="8" cy="8" r="8"/><circle class="bm-2" cx="27.3" cy="8" r="8"/><circle class="bm-3" cx="46.6" cy="8" r="8"/><circle class="bm-4" cx="66" cy="8" r="8"/></svg><span class="sr-only">${escape(APP.brand)}</span></h1>
+        <h1 class="h1 brand" dir="ltr"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span class="sr-only">${escape(APP.brand)}</span></h1>
         <p class="sub">الإصدار ${APP.version}</p>
       </div>
       <div class="rhs">
@@ -482,6 +482,7 @@ function renderShellHeader(rootHeader) {
           ${auth?.user || BACKEND === 'local' ? '<button class="tools-item" role="menuitem" id="btn-push">🔔 الإشعارات</button>' : ''}
           ${auth?.user ? '<button class="tools-item" role="menuitem" id="btn-feedback">💬 أرسل ملاحظة</button>' : ''}
           <button class="tools-item" role="menuitem" id="btn-guide">📘 دليل سريع</button>
+          <button class="tools-item" role="menuitem" id="btn-legend" title="ماذا تعني الألوان والأشكال؟">◐ مفتاح الألوان</button>
           ${auth?.user ? '<span class="tools-sep" role="separator"></span><button class="tools-item" role="menuitem" id="btn-signout">⎋ تسجيل الخروج</button>' : ''}
         </div>
       </div>`;
@@ -499,7 +500,7 @@ function renderShellHeader(rootHeader) {
 
   rootHeader.innerHTML = `
     <div class="lhs">
-      <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس" aria-label="منظومة قيمة — كل المجالس"><svg class="brand-mark" viewBox="0 0 74 16" aria-hidden="true" focusable="false"><circle class="bm-1" cx="8" cy="8" r="8"/><circle class="bm-2" cx="27.3" cy="8" r="8"/><circle class="bm-3" cx="46.6" cy="8" r="8"/><circle class="bm-4" cx="66" cy="8" r="8"/></svg><span class="sr-only">${escape(APP.brand)}</span></a></h1>
+      <h1 class="h1 brand"><a href="#councils" dir="ltr" title="كل المجالس" aria-label="المجموعة — كل المجالس"><svg class="brand-mark" viewBox="143 143 226 226" aria-hidden="true" focusable="false"><rect x="176" y="176" width="160" height="160" transform="rotate(45 256 256)"/></svg><span class="sr-only">${escape(APP.brand)}</span></a></h1>
       <div class="lv-row" id="level-row" hidden><nav class="lv-bar" id="level-bar" aria-label="المستوى"></nav></div>
       <div class="sub brand-sub">
         <span class="ver">الإصدار ${APP.version}</span>
@@ -512,6 +513,18 @@ function renderShellHeader(rootHeader) {
       </div>
       ${userChip}
       <span id="plan-bell-slot"></span>
+      <div class="lg-body" id="legend-pop" role="dialog" aria-label="مفتاح الألوان" hidden>
+        <button type="button" class="lg-x" id="legend-close" aria-label="إغلاق مفتاح الألوان">✕</button>
+          <h2 class="lg-h">اللون يدل على نوع المحفظة</h2>
+          <p class="lg-row"><span class="lg-chip" data-k="foundation">تأسيس</span><span class="lg-chip" data-k="growth">نمو</span><span class="lg-chip" data-k="zero">رؤية</span></p>
+          <h2 class="lg-h">النقطة تدل على الحالة</h2>
+          <p class="lg-row"><span class="lg-dot" data-s="good">سليم</span><span class="lg-dot" data-s="warn">يحتاج متابعة</span><span class="lg-dot" data-s="danger">متأخر أو خطر</span><span class="lg-dot" data-s="idle">متوقف</span></p>
+          <h2 class="lg-h">شكل الإطار يدل على الاعتماد</h2>
+          <p class="lg-row"><span class="lg-pill is-ok">معتمد</span><span class="lg-pill is-prop">مقترح</span><span class="lg-pill is-tbd">يُحدَّد</span></p>
+          <h2 class="lg-h">لون المرحلة في الخطة</h2>
+          <p class="lg-row"><span class="lg-ph" data-p="design">تصميم</span><span class="lg-ph" data-p="build">بناء</span><span class="lg-ph" data-p="operate">تشغيل</span></p>
+          <p class="lg-note">المجلس أو المحفظة التي اخترت لها لوناً خاصاً تحتفظ به، ويظهر نقطةً بجانب اسمها.</p>
+      </div>
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
         ${nav.tabs.map(i => `<a class="nav-link" data-nav="${i.key}" href="${tabHref(i.key, null, navAccess())}">${icon(i.icon)} <span>${i.label}</span></a>`).join('')}
@@ -556,6 +569,16 @@ function renderShellHeader(rootHeader) {
       }
     });
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
+    /* مفتاح الألوان: يُفتح من قائمة الحساب، ويُغلق بالنقر خارجه وبـEsc وعند التنقل */
+    const legend = () => document.getElementById('legend-pop');
+    const closeLegend = () => { const d = legend(); if (d) d.hidden = true; };
+    document.addEventListener('click', (e) => {
+      const d = legend(); if (!d) return;
+      if (e.target.closest('#btn-legend')) { d.hidden = false; document.getElementById('legend-close')?.focus(); return; }
+      if (!d.hidden && (e.target.closest('#legend-close') || !d.contains(e.target))) d.hidden = true;
+    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLegend(); });
+    window.addEventListener('hashchange', closeLegend);
     window.addEventListener('hashchange', closePop);
     /* v6.65: قائمة الحساب بالآلية نفسها */
     const closeAcct = () => {
@@ -851,7 +874,7 @@ function currentScope() {
 }
 /* U1: الشارة والصفحات من مصدر واحد (js/scope.js): الرابط أولاً ثم النطاق المحفوظ */
 function resolvedScope(view, params = {}) { return resolveScope(view, params, store); }
-/* V1: شريط المستوى بجوار الشعار يحل محل الشارة: منظومة قيمة ← الكيان ← البراند، وفلتر الصفحة رقاقة بعده */
+/* V1: شريط المستوى بجوار الشعار يحل محل الشارة: المجموعة ← الكيان ← البراند، وفلتر الصفحة رقاقة بعده */
 let lastLevel = null, levelByBar = false;
 function syncCouncilTitle() {
   const el = document.getElementById('level-bar');

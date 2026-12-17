@@ -42,7 +42,7 @@ export function renderSeats(root, store, router, params = {}) {
   const scopeNote = scope.label?.kind && scope.label.kind !== 'all'
     ? `<p class="st-sub">ضمن النطاق: ${esc(String(scope.label.text || '').replace(/^●\s*/, ''))}</p>` : '';
   const need = board.filter(b => !b.sum.complete).length;
-  const top = atTopLevel(store);   /* S3 (R2): الكيان ثم نوع المجلس في «منظومة قيمة» */
+  const top = atTopLevel(store);   /* S3 (R2): الكيان ثم نوع المجلس في «المجموعة» */
   root.innerHTML = `
     <section class="st-hero">
       <div>

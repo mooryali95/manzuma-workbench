@@ -140,7 +140,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
       where: shortPath(store, sib) || '☐ صندوق الالتقاط'
     };
     const k = row?.dataset.grp || '';
-    if (k === '_cmo') return { link: { link_level: 'cmo', link_id: 'cmo' }, where: '★ منظومة قيمة' };
+    if (k === '_cmo') return { link: { link_level: 'cmo', link_id: 'cmo' }, where: '★ المجموعة' };
     if (k.startsWith('a:')) return { link: {}, assignee: k.slice(2), where: `← ${esc(k.slice(2))}` };
     if (/^p[123]$/.test(k) && P) return { link: {}, priority: Number(k[1]), where: '☐ صندوق الالتقاط' };
     const node = k.startsWith('l:') ? store.hierarchy.nodes.get(k.slice(2)) : store.councils.some(c => c.id === k) ? store.hierarchy.nodes.get('council:' + k) : null;

@@ -90,7 +90,7 @@ export function renderRisks(root, store, router, params = {}) {
     ${acts(r)}
   </tr>`;
 
-  /* S3 (R2): في «منظومة قيمة» المخاطر تحت كيان عملها ثم نوع محفظته، و«بلا كيان» آخراً (الترتيب داخل المجموعة كما هو) */
+  /* S3 (R2): في «المجموعة» المخاطر تحت كيان عملها ثم نوع محفظته، و«بلا كيان» آخراً (الترتيب داخل المجموعة كما هو) */
   const riskBodies = () => {
     if (!atTopLevel(store)) return `<tbody>${R.rows.map(row).join('')}</tbody>`;
     const A = homeAccessors(store.full);

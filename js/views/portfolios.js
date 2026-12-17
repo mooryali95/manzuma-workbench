@@ -37,7 +37,7 @@ export function renderPortfolios(root, store, router, params = {}) {
   closeMenusOnOutsideClick();
 
   const sorted = (s.portfolios || []).slice().sort((a,b) => (a.sort_order||0) - (b.sort_order||0));
-  /* S3 (R2/R3): في «منظومة قيمة» الأعمدة بترتيب الكيان ثم نوع المحفظة، والاسم «نمو · منظومة» عند الالتباس */
+  /* S3 (R2/R3): في «المجموعة» الأعمدة بترتيب الكيان ثم نوع المحفظة، والاسم «نمو · منظومة» عند الالتباس */
   const egTop = atTopLevel(store);
   const portfolios = egTop ? flattenGroups(groupByEntity(sorted, p => p.council_id, store.full)) : sorted;
   const pfLabel = egTop ? entityLabeler(portfolios, p => p.name_ar, p => p.council_id, store.full) : (p) => p.name_ar;

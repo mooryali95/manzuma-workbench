@@ -59,7 +59,7 @@ async function undo(page) { await page.locator('.toast-undo .tu-btn').last().cli
 async function sa(page) {
   console.log(`${TAG} (a) النظرة العامة`);
   await gotoHash(page, '#seats');
-  /* S3: في «منظومة قيمة» البطاقات تحت الكيان ثم نوع المجلس (الأمناء قبل «بلا نوع»)، فالترتيب بالمجموعة لا بالحاجة وحدها */
+  /* S3: في «المجموعة» البطاقات تحت الكيان ثم نوع المجلس (الأمناء قبل «بلا نوع»)، فالترتيب بالمجموعة لا بالحاجة وحدها */
   const all = await page.locator('.st-card').evaluateAll(els => els.map(e => e.innerText.replace(/\s+/g, ' ')));
   const cards = [all.find(t => /الأهلية/.test(t)), all.find(t => /الأمناء/.test(t))];
   check(all.length === 2, 'بطاقتان للمجلسين', String(all.length));

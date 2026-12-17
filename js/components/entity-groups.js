@@ -27,7 +27,7 @@ export function entityGroupsHtml(groups, renderItems, opts = {}) {
 
 export const isOwnerOf = (store) => !store?.auth || !!store.auth.isOwner;
 
-/* القمة («منظومة قيمة») للصفحة الحالية من الرابط (أو المحفوظ) */
+/* القمة («المجموعة») للصفحة الحالية من الرابط (أو المحفوظ) */
 export function atTopLevel(store) {
   try { const { view, params } = hashRoute(); return isTopLevel(store, view, params, effectiveParams(params)); } catch { return false; }
 }

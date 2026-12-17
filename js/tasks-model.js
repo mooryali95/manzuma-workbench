@@ -2,7 +2,7 @@
  * tasks-model.js  (v6.10)
  * طبقة حساب المهام والهيكل — دوال نقية تقرأ بيانات كل المجالس (store.full).
  *
- * السلسلة: منظومة قيمة › مجلس › محفظة › مفهوم › منتج › مبادرة › مشروع
+ * السلسلة: المجموعة › مجلس › محفظة › مفهوم › منتج › مبادرة › مشروع
  *   كل حلقة بعد المحفظة اختيارية؛ العنصر يتبع عنصراً أعلى منه رتبةً فقط
  *   (parent_item_id) وإلا يتبع مفهومه (parent_id).
  * البراند وسم عابر للسلسلة (brand_id على العنصر)، والمهمة قد تُربط به مباشرة.
@@ -17,7 +17,7 @@ export const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 export const KIND_OF = { products: 'product', initiatives: 'initiative', projects: 'project' };
 export const RANK = { cmo: 0, council: 1, portfolio: 2, concept: 3, product: 4, initiative: 5, project: 6 };
 export const LEVEL = {
-  cmo:        { icon: '★', label: 'منظومة قيمة' },
+  cmo:        { icon: '★', label: 'المجموعة' },
   council:    { icon: '◼', label: 'مجلس' },
   portfolio:  { icon: '▤', label: 'محفظة' },
   concept:    { icon: '💡', label: 'مفهوم' },   /* v6.35: أيقونات موحّدة في كل الواجهة */
@@ -53,7 +53,7 @@ export function buildHierarchy(full, councils = [], opts = {}) {
   const flat = !!opts.flat;
   const nodes = new Map();
   const add = (n) => { nodes.set(n.key, n); return n; };
-  add({ key: 'cmo:' + CMO_ID, level: 'cmo', kind: 'cmo', id: CMO_ID, name: 'منظومة قيمة',
+  add({ key: 'cmo:' + CMO_ID, level: 'cmo', kind: 'cmo', id: CMO_ID, name: 'المجموعة',
         aliases: ['المكتب الام', 'المكتب', 'cmo'], parentKey: null });
 
   const cList = councils.length ? councils : (f.councils || []);
@@ -158,7 +158,7 @@ export function visibleChain(nodes, key) {
   return chain(nodes, key).filter(n => !n.hidden || n.key === key);
 }
 
-/* المسار المعروض: بلا «منظومة قيمة» إلا إن كان هو المستوى المربوط
+/* المسار المعروض: بلا «المجموعة» إلا إن كان هو المستوى المربوط
    v6.56: ويتخطى العقد المخفية؛ chain() يبقى كاملاً لمن يحتاج السلسلة الحقيقية */
 export function pathOf(nodes, key) {
   const c = visibleChain(nodes, key);

@@ -108,7 +108,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
           ${!r.phases.some(p => geo(win, p.start, p.end)) && !r.milestones.some(m => geo(win, m.date)) ? `<span class="cb-empty">${s.zoom === 'quarter' ? 'لا مراحل في هذا الربع' : 'لا مراحل في السنة'}</span>` : ''}
         </div>
       </div>`;
-  /* S3 (R2): في «منظومة قيمة» صفوف كل مسار تحت كياناتها (المسار هو النوع)، و«بلا كيان» آخراً */
+  /* S3 (R2): في «المجموعة» صفوف كل مسار تحت كياناتها (المسار هو النوع)، و«بلا كيان» آخراً */
   const egTop = !printing && atTopLevel(store);   /* نسخة المجلس (الطباعة) بلا رؤوس كيان: 18 صفاً في صفحة */
   const egA = egTop ? homeAccessors(store.full) : null;
   const egRaw = (r) => (store.full?.[r.table] || []).find(w => String(w.id) === String(r.id)) || { id: r.id };

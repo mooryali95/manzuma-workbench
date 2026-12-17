@@ -1,0 +1,63 @@
+/* ═══════════════════════════════════════════════════════════════
+   shell.css · هيكل التنقل: شريط جانبي على الحاسوب، ومفتاح الألوان
+   لا يغيّر بنية الترويسة؛ يعيد وضع .main-nav و.util-nav فقط.
+   الألوان من tokens.css وحده.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* ─── مفتاح الألوان ─── */
+.lg-body{ position:fixed; inset-inline-end:28px; top:72px; z-index:var(--z-drawer); width:min(340px, calc(100vw - 32px)); box-sizing:border-box;
+  max-height:calc(100dvh - 160px); overflow-y:auto; background:var(--paper); border:1px solid var(--line-strong); border-radius:var(--r-md);
+  box-shadow:var(--shadow-lg); padding:16px; display:grid; gap:8px; text-align:start; }
+.lg-body[hidden]{ display:none; }
+.lg-x{ position:absolute; top:8px; inset-inline-end:8px; width:32px; height:32px; border:0; border-radius:var(--r-sm); background:none; color:var(--ink-2);
+  font:inherit; cursor:pointer; }
+.lg-x:hover{ background:var(--soft); color:var(--ink-1); }
+.lg-h{ margin:8px 0 0; font-size:var(--fs-xs); font-weight:700; color:var(--ink-3); }
+.lg-h:first-of-type{ margin-top:0; padding-inline-end:36px; }
+.lg-row{ margin:0; display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; font-size:var(--fs-sm); color:var(--ink-1); }
+.lg-note{ margin:8px 0 0; padding-top:12px; border-top:1px solid var(--line); font-size:var(--fs-xs); color:var(--ink-3); line-height:1.8; }
+.lg-chip{ padding:2px 10px; border-radius:var(--r-xs); font-weight:700; }
+.lg-chip[data-k="foundation"]{ background:var(--pf-foundation-bg); color:var(--pf-foundation-ink); }
+.lg-chip[data-k="growth"]{ background:var(--pf-growth-bg); color:var(--pf-growth-ink); }
+.lg-chip[data-k="zero"]{ background:var(--pf-zero-bg); color:var(--pf-zero-ink); }
+.lg-dot{ display:inline-flex; align-items:center; gap:6px; }
+.lg-dot::before{ content:""; width:8px; height:8px; border-radius:50%; background:var(--idle); }
+.lg-dot[data-s="good"]::before{ background:var(--good); }
+.lg-dot[data-s="warn"]::before{ background:var(--warn); }
+.lg-dot[data-s="danger"]::before{ background:var(--danger); }
+.lg-pill{ padding:1px 12px; border-radius:var(--r-pill); font-size:var(--fs-xs); font-weight:700; color:var(--ink-1); border:1px solid var(--ink-1); }
+.lg-pill.is-prop{ border-style:dashed; border-color:var(--ink-3); color:var(--ink-2); }
+.lg-pill.is-tbd{ border-style:dotted; border-color:var(--ink-3); color:var(--ink-3); }
+.lg-ph{ display:inline-flex; align-items:center; gap:6px; }
+.lg-ph::before{ content:""; width:18px; height:6px; border-radius:3px; background:var(--ph-design); }
+.lg-ph[data-p="build"]::before{ background:var(--ph-build); }
+.lg-ph[data-p="operate"]::before{ background:var(--ph-operate); }
+@media (max-width:720px){ .lg-body{ inset-inline:16px; top:64px; width:auto; } }
+body.mt-open .lg-body, body.cb-printing .lg-body{ display:none; }
+@media print{ .lg-body{ display:none !important; } }
+
+/* ─── الشريط الجانبي (حاسوب) ─── */
+@media (min-width:1180px){
+  :root{ --rail-w:216px; }
+  .shell{ padding-inline-start:calc(var(--rail-w) + 28px); }
+  #shell-header .main-nav{
+    position:fixed; inset-block:0; inset-inline-start:0; width:var(--rail-w); box-sizing:border-box; z-index:var(--z-header);
+    display:flex; flex-direction:column; gap:2px; padding:84px 12px 148px;
+    background:var(--paper); border-radius:0; border-inline-end:1px solid var(--line-strong); overflow-y:auto;
+  }
+  #shell-header .nav-link{ gap:12px; padding:10px 12px; min-height:44px; box-sizing:border-box; font-size:var(--fs-md); font-weight:600; }
+  #shell-header .nav-link.active{ background:var(--ink-1); color:var(--paper); box-shadow:none; }
+  #shell-header .h1.brand{ position:fixed; top:24px; inset-inline-start:24px; z-index:calc(var(--z-header) + 1); margin:0; }
+  #shell-header .brand-sub{ position:fixed; bottom:12px; inset-inline-start:24px; z-index:calc(var(--z-header) + 1); margin:0; }
+  #shell-header .util-nav{
+    position:fixed; bottom:40px; inset-inline-start:0; width:var(--rail-w); box-sizing:border-box; z-index:calc(var(--z-header) + 1);
+    display:flex; flex-direction:column; align-items:stretch; gap:2px; padding:8px 12px 0; border-top:1px solid var(--line);
+  }
+  #shell-header .util-link{ width:auto; height:auto; min-height:32px; justify-content:flex-start; gap:12px; padding:4px 12px; font-size:var(--fs-sm); font-weight:600; }
+  #shell-header .util-link .util-tx{ position:static; width:auto; height:auto; overflow:visible; clip:auto; }
+  #shell-header .util-link .nav-badge{ position:static; margin-inline-start:auto; }
+  #shell-header .util-link.active{ background:var(--ink-1); color:var(--paper); }
+  body.mt-open .shell, body.cb-printing .shell{ padding-inline-start:28px; }
+  body.mt-open #shell-header :is(.main-nav,.util-nav,.h1.brand,.brand-sub){ display:none; }
+}
+@media print{ .shell{ padding-inline-start:0 !important; } }

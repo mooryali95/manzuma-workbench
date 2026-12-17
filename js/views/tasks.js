@@ -3,7 +3,7 @@
  * «مهامي»: المهام العارضة بجانب مهام الخطط، عبر كل المجالس.
  *  - موجز «منذ آخر زيارة»: كل ما التُقط ولم تؤكده بعد، والملتبس أولاً
  *  - التقاط سريع بالنص مع معاينة الربط قبل الحفظ
- *  - الربط بأي مستوى (منظومة قيمة · مجلس · محفظة · مفهوم · عنصر · براند)
+ *  - الربط بأي مستوى (المجموعة · مجلس · محفظة · مفهوم · عنصر · براند)
  *  - نقل فردي وجماعي مع تراجع وسجل لكل نقل
  *  - نطاق جهة: #tasks?node=council:ID (هذا المستوى فقط / وكل ما تحته)
  *  - مهام الخطط القريبة من المخطِّط (قراءة فقط)
@@ -317,7 +317,7 @@ function mountTaskFilters(root, store, router, scoped, shownOpen, ctx) {
       { value: 'week', label: 'خلال أسبوع' },
       { value: 'undated', label: 'بلا موعد', count: cnt(t => !t.due_date) }] },
     ...(councils.length > 1 ? [{ key: 'council', label: 'المجلس', options: [...councils,
-      { value: '_none', label: 'منظومة قيمة وبلا ربط', count: cnt(t => !ctx.councilOf(t)) }] }] : []),
+      { value: '_none', label: 'المجموعة وبلا ربط', count: cnt(t => !ctx.councilOf(t)) }] }] : []),
     ...(people.length ? [{ key: 'assignee', label: 'المسؤول', options: [
       ...people.map(p => ({ value: p, label: p, count: cnt(t => t.assignee === p) })),
       { value: '_none', label: 'أنا', count: cnt(t => !t.assignee) }] }] : []),

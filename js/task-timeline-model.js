@@ -167,7 +167,7 @@ export function timelineGroups(tasks, { councilOf, councils = [], linkOf, by = '
     if (!t.link_level) return ['_inbox', 'صندوق الالتقاط', '☐', 999];
     const c = councilOf?.(t);
     const i = councils.findIndex(x => x.id === c);
-    return c && i > -1 ? [c, councils[i].name_ar, councils[i].icon || '◼', i] : ['_cmo', 'منظومة قيمة', '★', 998];
+    return c && i > -1 ? [c, councils[i].name_ar, councils[i].icon || '◼', i] : ['_cmo', 'المجموعة', '★', 998];
   };
   const byKey = new Map();
   for (const t of dated) {

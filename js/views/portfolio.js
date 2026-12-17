@@ -81,8 +81,8 @@ function matchPf(store, i, f, skip = null) {
 
 
 /* v6.61: «بيت المحفظة» افتراضياً؛ الإدارة القديمة كما هي خلف «إدارة ⚙» (manage=1) و«غير مصنف» */
-/* S3: «غير مصنف» بلا كيان: منظومة قيمة › كل المحافظ › غير مصنف */
-const uncatCrumbs = (label) => [{ level: 'top', label: 'منظومة قيمة', href: '#board?f_o=' }, { level: 'section', label: 'كل المحافظ', href: '#board' }, { level: 'portfolio', label, current: true }];
+/* S3: «غير مصنف» بلا كيان: المجموعة › كل المحافظ › غير مصنف */
+const uncatCrumbs = (label) => [{ level: 'top', label: 'المجموعة', href: '#board?f_o=' }, { level: 'section', label: 'كل المحافظ', href: '#board' }, { level: 'portfolio', label, current: true }];
 
 export function renderPortfolioDetail(root, store, router, params = {}) {
   const pf = params.pf && params.pf !== UNCAT ? (store.full?.portfolios || store.state.portfolios || []).find(p => String(p.id) === String(params.pf)) : null;

@@ -43,6 +43,7 @@ const ASSETS = [
   '/css/reqs.css',
   '/css/resources.css',
   '/css/seats.css',
+  '/css/shell.css',
   '/css/switcher.css',
   '/css/tasks.css',
   '/css/tokens.css',

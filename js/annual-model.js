@@ -33,7 +33,7 @@ export function annualModel(store, year, f, state, owner) {
   }
   const match = (ids, id) => !ids.length || ids.includes(id);
   const narrow = f.pf.length || (f.c.length && !f._cFromO);
-  if (owner) add('المجموعة','منظومة قيمة',{},!narrow && !f.o.length);
+  if (owner) add('المجموعة','المجموعة',{},!narrow && !f.o.length);
   for (const o of store.orgs) add('كيان',o.name_ar || o.name,{org_id:o.id},!narrow && match(f.o,o.id));
   const visible = new Set();
   for (const c of store.councils) {
