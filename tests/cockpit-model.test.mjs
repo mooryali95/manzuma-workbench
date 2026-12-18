@@ -46,10 +46,13 @@ test('مستوى الكيان: بلا توزيع، والأعمال داخل ا�
   assert.ok(!m.needs.all.some(n => n.key === 'late:w1'));
 });
 
-test('الترتيب: متأخر ← مقاعد ← متطلبات ← اعتماد ← MI ← مهام، والأشد تأخراً أولاً', () => {
+test('الترتيب: متأخر ← معلم متأخر ← مقاعد ← متطلبات ← اعتماد ← MI ← مهام، والأشد تأخراً أولاً', () => {
   const m = buildCockpit(full(), opts());
   const types = m.needs.all.map(n => n.type);
-  assert.deepEqual([...new Set(types)], ['late', 'seats', 'reqs', 'approval', 'mi', 'task']);
+  /* L1: معلم w2 الفائت على عمل «على المسار» ← «معلم متأخر» لا «متأخر» */
+  assert.deepEqual([...new Set(types)], ['late', 'milestone_late', 'seats', 'reqs', 'approval', 'mi', 'task']);
+  assert.equal(m.late, 1);
+  assert.equal(m.late, types.filter(t => t === 'late').length);
   assert.equal(m.needs.all[0].key, 'late:w1');
   assert.equal(m.needs.all[0].days, 10);
   assert.match(m.needs.all.find(n => n.type === 'reqs').sub, /2 مجالس/);
@@ -62,7 +65,7 @@ test('الترتيب: متأخر ← مقاعد ← متطلبات ← اعتم�
 test('المحرّر: مجالسه ومهامه وحدها، ولا اعتماد ولا MI', () => {
   const m = buildCockpit(full(), opts({ owner: false, canWrite: cid => cid === 'c2' }));
   const keys = m.needs.all.map(n => n.key);
-  assert.ok(keys.includes('late:w2') && keys.includes('task:t1'));
+  assert.ok(keys.includes('ms:w2') && keys.includes('task:t1'));   /* L1: معلم متأخر على عمل على المسار */
   assert.ok(!keys.includes('late:w1') && !keys.includes('approval') && !keys.includes('mi'));
   assert.equal(m.needs.all.find(n => n.type === 'reqs').sub, 'ناقص في تنفيذي CMO');
   assert.equal(m.targets.adminHref, null);

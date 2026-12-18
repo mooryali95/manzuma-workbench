@@ -12,7 +12,7 @@ import { NO_ORG as EG_NO_ORG } from '../entity-group-model.js';   /* S3 */
 import { isOwnerOf } from '../components/entity-groups.js';
 import { councilBrand, journeyOn } from '../brand-journey-model.js';   /* U5 */
 import { lensContext, pfLens, pfCellDetail, councilLens, orgLens, lensParams, LENS_LABEL, NO_ORG } from '../lenses-model.js';
-import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
+import { verdictOf, HEALTH_LABEL } from '../health-model.js';
 import { creatorLine } from '../data-setup-model.js';   /* S4 */
 import { STATUS_LABEL } from '../lifecycle-model.js';
 import { seatsOn } from '../seats-model.js';
@@ -45,7 +45,7 @@ export function renderLenses(root, store, router, params = {}) {
   const ctx = lensContext(store.full, {
     today, councils, restricted: narrowed, portfolioId: scope.pfId,
     orgs: store.orgsEnabled ? store.orgs : [], councilKinds: store.councilKinds, portfolioKinds: store.portfolioKinds,
-    healthOf: (r) => healthOfItem(store, r, today),
+    healthOf: (r) => verdictOf(store, r, today),
     statusOf: (r, t) => store.life?.status?.(t, r) || 'active'
   });
   const go = (patch) => router.navigate('lenses', { lv: P.lv, ...patch });

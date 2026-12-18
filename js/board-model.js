@@ -8,6 +8,7 @@
  */
 import { pathOf, brandOf, todayISO } from './tasks-model.js';
 import { healthOfItem } from './health-model.js';
+import { DONE } from './scope-model.js';   /* L1: تعريف المنجز الواحد */
 import { activeCount, matchItem } from './filters.js';
 import { addDays } from './dates.js';
 import { planSpan } from './roadmap-model.js';
@@ -94,7 +95,6 @@ export const cellTone = (c) => !c?.n ? '' : ORDER.find(h => c[h] > 0) || 'noplan
 
 /* ─── v6.61: عرض «صفوف» ─────────────────────────────────────────── */
 export const DUE_DAYS = 14;
-const DONE = new Set(['completed', 'done', 'cancelled', 'canceled', 'closed']);
 
 /* v6.61: موعد العمل بتعريف «بيت المحفظة» نفسه (portfolio-home-model dueOf) ليتطابق «مستحق خلال 14 يوماً» بين الصفحتين:
    نهاية الخطة المربوطة، وإلا آخر نهاية مرحلة يدوية. مُصدَّر ليستعمله بيت المحفظة بدل نسخته. */

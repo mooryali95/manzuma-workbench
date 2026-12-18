@@ -649,6 +649,7 @@ export class Store {
     try {
       const plans = await this.adapter.getPlans([...ids]);
       for (const id of ids) this.planSignals.set(id, plans.has(id) ? planSignalsFn(plans.get(id)) : null);
+      this._planSignalsVer = (this._planSignalsVer || 0) + 1;   /* L1: الخريطة تُملأ في مكانها؛ العدّاد يبطل ذاكرة verdictOf */
       return true;
     } catch (e) { console.warn('plan signals unavailable:', e.message); return false; }
   }

@@ -18,7 +18,7 @@ import { APP } from '../config.js';
 import { riyadhToday } from './dates.js';
 import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
 import { riskSignals, spendPct, spendAhead, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70 */
-import { phasesLateOf, itemHealth as metricsItemHealth, HEALTH_DEFAULTS } from './metrics.js';
+import { phasesLateOf, lateTask, itemHealth as metricsItemHealth, HEALTH_DEFAULTS, DELAY } from './metrics.js';
 import { progressOf, rollupProgress, storeCtx, kindOf } from './progress-model.js';
 
 export { HEALTH_DEFAULTS };
@@ -36,7 +36,7 @@ export function planTaskSignals(data, today) {
   let lateTasks = 0, criticalLate = 0;
   tasks.forEach((t, i) => {
     if (isSummaryTask(tasks, i) ||   /* v6.58 (D-12): علامة الملخص من plan-normalize */
-        (Number(t.percent) || 0) >= 100 || !(t.finish && t.finish < today)) return;
+        !lateTask(t, today)) return;   /* L1: تعريف المهمة المتأخرة من metrics.js */
     if (t.critical) criticalLate++;
     if (!t.milestone) lateTasks++;
   });
@@ -117,3 +117,41 @@ export function healthOfItem(store, raw, today = riyadhToday(), cfg = APP.health
   if (base === 'on_track' && riskSignals(store?.risksOf?.(raw.id) || []).unmitigatedRed) return 'at_risk';
   return base;
 }
+
+/* ─── L1 «مصدر واحد للحكم» ───────────────────────────────────────
+   verdictOf هو الحكم: healthOfItem (فجوة الخطة + الحرجة + المراحل + تصعيد الخطر الأحمر + الموقوف)
+   مع ذاكرة لكل عنصر ويوم. الذاكرة تُبطل حين تتبدل فهارس المتجر (كل emit) أو الخطط أو إشاراتها،
+   أو حين يأتي صف العنصر بكائن آخر. كل رقم صحة أو تأخر معروض يمر من هنا أو من محوّلاته:
+   lateOf، وverdictFn (لـ buildOrbit ← delayOfWork/delayRollup في metrics.js). */
+const MEMO = new WeakMap();
+const tokensOf = (store) => [store?._idx ?? store?.idx, store?.plans, store?.planData, store?.planSignals, store?._planSignalsVer, store?.full?.risks, store?.full?.project_phases];
+export function verdictOf(store, raw, today = riyadhToday()) {
+  if (!raw) return DELAY.noplan;
+  if (!store || typeof store !== 'object') return healthOfItem(store, raw, today);
+  const tok = tokensOf(store);
+  let m = MEMO.get(store);
+  if (!m || m.tok.some((t, i) => t !== tok[i])) { m = { tok, map: new Map() }; MEMO.set(store, m); }
+  const key = String(raw.id) + '|' + today;
+  const hit = m.map.get(key);
+  if (hit && hit.raw === raw) return hit.v;
+  const v = healthOfItem(store, raw, today);
+  m.map.set(key, { raw, v });
+  return v;
+}
+/* «متأخر» بالحكم الموحّد */
+export const lateOf = (store, raw, today = riyadhToday()) => verdictOf(store, raw, today) === DELAY.late;
+/* دالة حكم جاهزة للنماذج النقية (healthOf) ولـ buildOrbit(…, { verdictOf }) */
+export const verdictFn = (store, today = riyadhToday()) => (raw) => verdictOf(store, raw, today);
+/* الحكم نفسه للنماذج النقية التي لا تملك متجراً (البيانات الكاملة full فقط): healthOfItem على متجر أدنى
+   (المراحل والمخاطر من full، بلا خطط محمّلة)، فلا قاعدة بديلة متباعدة. الموقوف يُقرأ من lifeOf إن مُرِّر. */
+const DATA_STORES = new WeakMap();
+export function dataStore(full = {}, life = null) {
+  if (!full || typeof full !== 'object') full = {};
+  let s = DATA_STORES.get(full);
+  if (!s || s.life !== life) {
+    s = { full, life, risksOf: (id) => (full.risks || []).filter(r => r && !r.deleted_at && String(r.item_id) === String(id)) };
+    DATA_STORES.set(full, s);
+  }
+  return s;
+}
+export const verdictOfData = (full, raw, today = riyadhToday(), life = null) => verdictOf(dataStore(full, life), raw, today);

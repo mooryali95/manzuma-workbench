@@ -7,6 +7,8 @@
  * المراحل المشتقة للقراءة فقط (_from_plan) — المخطِّط يبقى مصدر الحقيقة.
  */
 
+import { lateTask } from './metrics.js';
+
 const DAY = 86400000;
 
 export function todayIso(d = new Date()) {
@@ -29,7 +31,8 @@ function weighted(rows, val) {
   return d ? n / d : 0;
 }
 const isLeaf = (tasks, i) => !(tasks[i + 1] && (tasks[i + 1].level || 0) > (tasks[i].level || 0));
-const isLate = (t, today) => t.finish && t.finish < today && pct(t) < 100;
+/* L1: تعريف المهمة المتأخرة الواحد من metrics.js (كما في حكم الصحة planTaskSignals) */
+const isLate = lateTask;
 
 /* تقسيم الخطة إلى مجموعات: مهمة المستوى الأعلى + كل ما تحتها */
 function groups(tasks) {

@@ -396,7 +396,8 @@ async function checkAnnual({ page, $, go, fits, stored, confirm }) {
   await confirm();
   await $(other+'[data-found-detach]').waitFor({state:'detached'});
   /* البطاقات تُعاد رسماً بعد فك الرابط؛ انتظر بطاقة المجلس المؤسِّس قبل العدّ (سباق ظهر في CI) */
-  await $(founding+'[data-found-detach]').waitFor();
+  /* انتظر الحال النهائية بعد كل إعادات الرسم (لا أول ظهور عابر): زر فك المؤسِّس موجود ومستقر 300ms */
+  await page.waitForFunction(sel => { const n = document.querySelectorAll(sel).length; const w = window; if (n !== 1) { w.__fdStable = 0; return false; } w.__fdStable = (w.__fdStable || 0) + 1; return w.__fdStable >= 3; }, founding+'[data-found-detach]', { polling: 100, timeout: 10000 });
   assert.equal(await $(founding+'[data-found-detach]').count(),1);
   await $(other+'[data-found-project]').click();
   await $('[data-name=name]').fill('اختبار التأسيس الجديد');

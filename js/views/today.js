@@ -14,7 +14,7 @@ import { buildOrbit, daysAr, planSignals } from '../orbit-model.js';
 import { buildToday, greeting, countAr, workHealth, decisionHref, healthHref,
   isoWeek, trendOf, rollWeekSnap, WEEK_SNAP_KEY,
   pendingDecisions, bottlenecks, portfolioHealth, rankPortfolios, coverageText, portfolioHref } from '../today-model.js';
-import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
+import { verdictOf, verdictFn, HEALTH_LABEL } from '../health-model.js';
 import { finalStage } from '../orbit-config.js';
 import { openBrief } from '../components/brief.js';
 import { taskKey, pathOf, nodeLabel, todayISO } from '../tasks-model.js';
@@ -193,7 +193,7 @@ function slipHtml(store, all) {
   if (!all?.items.length) return '';
   const today = todayISO(), last = finalStage();
   const rows = all.items.filter(it => it.stage !== last && it.portfolio)
-    .map(it => ({ portfolio: it.portfolio, council: it.council, health: healthOfItem(store, it.raw, today) }));
+    .map(it => ({ portfolio: it.portfolio, council: it.council, health: verdictOf(store, it.raw, today) }));
   const top = rankPortfolios(portfolioHealth(rows));
   return `<section class="td-sec" aria-labelledby="td-slip-h">
     <h3 class="td-sh" id="td-slip-h">من ينزلق <a class="td-sh-link" href="#board">كل المحافظ ←</a></h3>
@@ -217,9 +217,10 @@ export function renderToday(root, store, router, params = {}) {
   const isOwner = !store.auth || store.auth.isOwner;
   applyStages(store.full?.orbit_stages);
   const councils = store.councils;
-  const all = councils.length ? buildOrbit(store, { type: 'all' }) : null;
+  const vo = { verdictOf: verdictFn(store, todayISO()) };   /* L1: الحكم الموحّد على أعمال المدار */
+  const all = councils.length ? buildOrbit(store, { type: 'all' }, Date.now(), null, vo) : null;
   const perCouncil = councils.length > 1
-    ? councils.map(c => ({ council: c, model: buildOrbit(store, { type: 'council', councilId: c.id }) }))
+    ? councils.map(c => ({ council: c, model: buildOrbit(store, { type: 'council', councilId: c.id }, Date.now(), null, vo) }))
     : [];
   /* النطاق أعلى اليمين: بطاقات المجالس و«عنق الزجاجة» تقتصر على مجالس النطاق */
   const scopeIds = scopeCouncilIds(store);
@@ -228,7 +229,7 @@ export function renderToday(root, store, router, params = {}) {
   /* v6.56: القرارات كاملة بقسمها، والمهام الشخصية وحدها في «مهامي اليوم» */
   /* v6.56: قاعدة تأخر واحدة في الصفحة: healthOfItem للخانات وعلم القرار و«من ينزلق» */
   const todayStr = todayISO();
-  const healthOf = (it) => healthOfItem(store, it.raw, todayStr);
+  const healthOf = (it) => verdictOf(store, it.raw, todayStr);
   const decisions = isOwner && all ? pendingDecisions(all.decisions, healthOf) : [];
   const tm = isOwner ? buildToday({ tasks: store.tasksEnabled ? store.tasks : [], isOwner: false }) : m;
   const mine = tm.focus;

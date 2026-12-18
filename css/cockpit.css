@@ -119,7 +119,7 @@
 .ck-need:last-child{ border-bottom:0; }
 .ck-need:hover{ background:var(--softest); }
 .ck-need-icon{ display:grid; place-items:center; width:40px; height:40px; border-radius:var(--r-lg); font-size:18px; background:var(--softer); }
-.ck-need-icon.late{ background:var(--danger-bg); } .ck-need-icon.seats{ background:var(--gold-bg); }
+.ck-need-icon.late{ background:var(--danger-bg); } .ck-need-icon.seats{ background:var(--gold-bg); } .ck-need-icon.milestone_late{ background:var(--warn-bg); }
 .ck-need-icon.reqs{ background:var(--info-bg); } .ck-need-icon.approval{ background:var(--id-rose-bg); }
 .ck-need-icon.mi{ background:var(--id-teal-bg); } .ck-need-icon.task{ background:var(--good-bg); }
 .ck-need-body{ display:grid; gap:3px; min-width:0; }

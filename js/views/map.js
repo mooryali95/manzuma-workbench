@@ -28,6 +28,7 @@ import { riyadhToday } from '../dates.js';
 import { prefs } from '../prefs.js';
 import { mapMode, mapToggleHtml } from '../route-redirects.js';   /* S5: «شجرة / شبكة» */
 import { renderBigTree } from './bigtree.js';
+import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
 
 const LAST = 'wb_map_key';
 const ST = { late: 'متأخر', plan: 'بخطة', noplan: 'بلا خطة' };
@@ -167,7 +168,7 @@ function planSection(store, H, node, canWrite) {
   const council = node.level === 'council' ? node : councilOf(H, node.key);
   const state = council && store.scopeFor ? store.scopeFor(council.id) : (store.full || store.state);
   const rm = buildRoadmap(state, { planOf: (i) => store.planOf(i), planDataOf: (i) => store.planDataOf(i),
-    brandOf: (p) => store.productBrand?.(p) || null, today, groupByPortfolio: true });
+    brandOf: (p) => store.productBrand?.(p) || null, today, groupByPortfolio: true, healthOf: verdictFn(store, today) });
   const depth = { cmo: 1, council: 1, portfolio: 2, concept: 3 }[node.level] ?? (node.kind === 'product' ? 2 : 0);
   const rows = timelineRows(rm.tree, node, depth);
   const keyHref = (n) => {

@@ -21,7 +21,7 @@ import { itemGearHtml, runItemAction } from '../components/item-gear.js';
 import { wireGears } from '../components/gear.js';
 import { parseFilters, parseScoped, serializeFilters, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { shortDate, hijri } from '../dates.js';
-import { healthOfItem, HEALTH_LABEL } from '../health-model.js';   /* v6.56: حكم الصف الموحّد */
+import { healthOfItem, verdictFn, HEALTH_LABEL } from '../health-model.js';   /* v6.56: حكم الصف الموحّد */
 import { itemsInScope } from '../dash-model.js';   /* X1: مسند صفوف المصفوفة وخانات «لوحة المؤشرات» */
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق التنقل داخل المصفوفة */
 
@@ -34,9 +34,9 @@ const stClass = (st) => st === 'late_start' ? 'amber' : st;
 function overWip(store, councilId = null) {
   try {
     /* v6.58 (PMO-3): في نطاق المجلس تُضاف قطاعات المحافظ بحدّها الخاص (wip_limit) */
-    const all = buildOrbit(store, { type: 'all' }).sectors.filter(sc => sc.open > sc.wip && (!councilId || String(sc.id) === String(councilId)));
+    const all = buildOrbit(store, { type: 'all' }, Date.now(), null, { verdictOf: verdictFn(store) }).sectors.filter(sc => sc.open > sc.wip && (!councilId || String(sc.id) === String(councilId)));
     if (!councilId) return all;
-    return all.concat(buildOrbit(store, { type: 'council', councilId }).sectors.filter(sc => sc.open > sc.wip));
+    return all.concat(buildOrbit(store, { type: 'council', councilId }, Date.now(), null, { verdictOf: verdictFn(store) }).sectors.filter(sc => sc.open > sc.wip));
   } catch { return []; }
 }
 

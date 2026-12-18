@@ -14,6 +14,7 @@ import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly } from '../
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday, MONTHS } from '../dates.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
+import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
 
 const collapsed = new Set();
 const ICON = { portfolio: '🗂', concept: '💡', product: '📦', initiative: '🚀', project: '🏗', loose: '▫️', brand: '◆', readiness: '🎯' };
@@ -42,7 +43,7 @@ export function renderRoadmap(root, store, router, params = {}) {
   const health = FILTERS.some(f => f.key && f.key === params.h) ? params.h : '';
   const onlyBrands = !!params.br;
   const r = buildRoadmap(state, { planOf: (i) => store.planOf(i), planDataOf: (i) => store.planDataOf(i),
-    brandOf: (p) => store.productBrand(p), homeData: store.full, portfolioIds: f.pf, today, groupByPortfolio: true,
+    brandOf: (p) => store.productBrand(p), homeData: store.full, portfolioIds: f.pf, today, groupByPortfolio: true, healthOf: verdictFn(store, today),
     hideEmpty: !!(f.b.length || f.e.length || f.k.length || f.s.length || f.q) });
   const tree = filterTree(onlyBrands ? brandsOnly(r.tree) : r.tree, { health, q: query });
   const filtering = !!(health || query.trim() || onlyBrands);

@@ -7,7 +7,7 @@ import { buildCockpit, NEED_LIMIT, SOON_DAYS } from '../cockpit-model.js';
 import { annualModel } from '../annual-model.js';
 import { deckTargets, topPlan, TARGET_STATES } from '../plan-deck-model.js';
 import { planningScope, planParams } from '../council-data.js';
-import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
+import { verdictOf, HEALTH_LABEL } from '../health-model.js';
 import { levelName } from '../level-model.js';
 import { seatsOn } from '../seats-model.js';
 import { miCached } from '../mi-actions.js';
@@ -46,7 +46,7 @@ export function cockpitModel(store, params = {}, level = { orgId: null, brandId:
   }
   const m = buildCockpit(full, {
     level, today, year: YEAR, owner, canWrite: (cid) => canWrite(store, cid), canFinance: !!store.canFinance,
-    healthOf: (r) => healthOfItem(store, r, today), targets, goal, portfolioKinds: store.portfolioKinds || [],
+    healthOf: (r) => verdictOf(store, r, today), targets, goal, portfolioKinds: store.portfolioKinds || [],
     miOn: owner && !!store.adapter?.miCall, miRows: owner && store.adapter?.miCall ? miRowsOf(full) : [],
     seatsOn: seatsOn(store), reqsOn: !!full.features?.councilReqs, tasksOn: !!store.tasksEnabled,
     councilOfTask: (t) => { try { return store.councilOfNode?.(t.link_level + ':' + t.link_id) ?? null; } catch { return null; } }

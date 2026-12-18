@@ -77,7 +77,11 @@ try {
       await page.locator('[data-bj-more] > summary').click();
       assert.ok((await page.evaluate(() => document.documentElement.scrollWidth)) <= width + 1);
     }
+    /* بعد الرجوع تُعاد رسم البطاقة؛ انتظرها واثبت التركيز قبل Enter حتى لا يذهب الضغط إلى عنصر زال (سباق ظهر في CI) */
+    await direct.waitFor();
+    await page.waitForFunction(() => !document.querySelector('[aria-busy="true"]'));
     await direct.focus();
+    await page.waitForFunction(el => el === document.activeElement, await direct.elementHandle());
     const original = await page.evaluate(() => ({ hash: location.hash, y: scrollY }));
     await direct.press('Enter');
     await page.locator('.st-hero-one').waitFor();

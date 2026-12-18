@@ -11,6 +11,7 @@
 import { homeOf, LINK_ROLES, visibleLinks } from './links-model.js';
 import { lifeOf } from './lifecycle-model.js';
 import { latePhases } from './metrics.js';
+import { verdictOfData } from './health-model.js';   /* L1: الحكم الموحّد */
 import { seatsOf, seatSummary } from './seats-model.js';
 import { reqsOf, reqSummary } from './reqs-model.js';
 import { resolveKind, kindList } from './kind-model.js';
@@ -30,11 +31,7 @@ const live = (r) => !!r && !r.deleted_at && !r.archived_at && r.is_active !== fa
 const bySort = (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0);
 const blankHealth = () => ({ on_track: 0, at_risk: 0, late: 0, other: 0 });
 
-/* الحالة الافتراضية بلا متجر: متأخر إن فاتت مرحلة، بلا خطة إن لم تكن مراحل، وإلا على المسار */
-export function defaultHealth(phases, today) {
-  if (latePhases(phases, today).length) return 'late';
-  return phases.length ? 'on_track' : 'noplan';
-}
+/* L1: لا قاعدة بديلة: الافتراضي بلا متجر هو الحكم الموحّد من البيانات (verdictOfData) */
 export const healthBucket = (h) => (HEALTH_KEYS.includes(h) ? h : 'other');
 
 /* السياق المشترك: المجالس والكيانات والأنواع والأعمال الحية، كلٌّ بموطنه */
@@ -93,7 +90,7 @@ export function lensContext(full, opts = {}) {
     const parent = pid ? items.get(S(pid)) : null;
     return parent ? workLive(parent.t, parent.r, depth + 1) : true;
   };
-  const healthOf = opts.healthOf || ((r) => defaultHealth(phasesBy.get(S(r.id)) || [], today));
+  const healthOf = opts.healthOf || ((r) => verdictOfData(full, r, today || undefined));
   const workOf = (t, r) => {
     const ph = phasesBy.get(S(r.id)) || [];
     const starts = ph.map(p => S(p.start_date).slice(0, 10)).filter(Boolean).sort();

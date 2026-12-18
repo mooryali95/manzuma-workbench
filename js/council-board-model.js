@@ -11,6 +11,7 @@
 
 import { phaseKindOf, PHASE_KINDS } from './phase-kind.js';
 import { normalizeAr } from './tasks-match.js';
+import { verdictOfData } from './health-model.js';   /* L1: الحكم الموحّد */
 
 export const LANES = [
   { key: 'growth', name: 'محفظة النمو' },
@@ -98,7 +99,7 @@ export function planRows(full = {}, { year = 2027, match = null, healthOf = null
           status: p.status || 'not_started', progress: Math.max(0, Math.min(100, Number(p.progress) || 0)), state: p.plan_state || null });
       }
     }
-    const health = healthOf ? (healthOf(r) || 'noplan') : 'noplan';
+    const health = (healthOf ? healthOf(r) : verdictOfData(full, r)) || 'noplan';
     rows.push({ raw: r, id: sid(r.id), table: tb, kind: KIND_OF_TABLE[tb], name: r.name || r.name_ar || 'بلا اسم',
       lane: r.plan_lane, state: BOARD_STATES.some(s => s.key === r.plan_state) ? r.plan_state : 'unknown', health, sort: r.sort_order ?? 0, phases, milestones,
       href: `#item?id=${encodeURIComponent(sid(r.id))}&tab=plan` });

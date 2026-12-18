@@ -19,6 +19,7 @@ import { followUp } from '../decisions-model.js';
 import { delayRollup, scopeHealth, latePhases } from '../metrics.js';
 import { finalStage } from '../orbit-config.js';
 import { buildOrbit, verdict, planSignals, daysAr, isLate } from '../orbit-model.js';
+import { verdictFn } from '../health-model.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, syncFilter, saveFilter, pageFilterParams, sortCouncils, parseHash } from '../filter-model.js';
 import { todayISO } from '../tasks-model.js';
@@ -114,7 +115,7 @@ export function renderCouncils(root, store, router) {
   const scoped = scopeIds.length > 0;
   const councils = scoped ? store.councils.filter(c => councilInScope(store, c.id, scopeIds)) : store.councils;
   const isOwner = !store.auth || store.auth.isOwner;
-  const om = buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id), portfolioId: scope.pfId });
+  const om = buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id), portfolioId: scope.pfId }, Date.now(), null, { verdictOf: verdictFn(store) });   /* L1: «متأخر» من الحكم الموحّد */
   const orbitBy = new Map(om.sectors.map(sc => [sc.id, sc]));
   const rows = councils.map(c => {
     const st = councilStats(store, c, scope.pfId);
