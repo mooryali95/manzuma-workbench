@@ -211,3 +211,28 @@
 .px-badge.follow{ background:var(--softer); color:var(--ink-2); }
 .px-empty{ padding:18px; color:var(--ink-2); }
 @media print{ .ck-hero{ box-shadow:none; } .ck-more{ display:none; } }
+
+/* L6 «الطابور» (#queue): صفوف «يحتاج قرارك» نفسها بعمود تحديد */
+.ck-needs .ck-queue-link{ color:var(--ink-2) !important; margin-inline-start:auto; font-size:var(--fs-sm); }
+.q-page{ display:grid; gap:14px; max-width:1100px; margin:0 auto; padding:18px 16px 96px; min-width:0; }
+.q-head{ display:flex; align-items:flex-start; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+.q-head h2{ margin:0; display:flex; align-items:center; gap:10px; }
+.q-head p{ margin:4px 0 0; }
+.q-list{ background:var(--paper); border:1px solid var(--line); border-radius:var(--r-xl); padding:4px 14px; }
+.q-row{ grid-template-columns:28px auto minmax(0,1fr) auto; }
+.q-sel{ display:grid; place-items:center; min-height:24px; }
+.q-sel input{ width:20px; height:20px; accent-color:var(--brand-green-deep); }
+.q-ctx{ font-size:var(--fs-xs); color:var(--ink-3); overflow-wrap:anywhere; }
+.q-note{ margin:0; font-size:var(--fs-xs); }
+.q-follow{ background:var(--paper); border:1px solid var(--line); border-radius:var(--r-xl); padding:12px 14px; margin-top:0; }
+.q-follow summary{ cursor:pointer; }
+.ck-need-title{ overflow-wrap:anywhere; }
+@media (max-width: 640px){
+  .q-row{ grid-template-columns:28px auto minmax(0,1fr); }
+  .q-row .ck-act, .q-row .ck-pill{ grid-column:3; justify-self:start; }
+  .q-list{ padding:2px 8px; }
+}
+.optools .tools-item[aria-current="page"]{ background:var(--softer); font-weight:700; }
+.optools{ display:flex; flex-direction:column; gap:2px; }
+.optools .tools-item{ text-decoration:none; color:inherit; }
+#tools-pop{ inset-inline-start:auto; inset-inline-end:0; max-width:calc(100vw - 32px); max-height:calc(100vh - 90px); overflow-y:auto; }

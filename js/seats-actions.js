@@ -3,7 +3,7 @@
  * إشغال مقعد بفرد، وتغيير حالته، والتفريغ، وعدد المقاعد، و«اطلب إكمال المجلس» — كلها بـ«تراجع».
  * حالة المقعد مستقلة عن انتماء الفرد.
  */
-import { SEAT_STATES, AFFILIATION, seatsOf, completionTask, personSeatIn, MAX_SEATS } from './seats-model.js';
+import { SEAT_STATES, AFFILIATION, seatsOf, personSeatIn, MAX_SEATS, completionTaskRec, openCompletionTask } from './seats-model.js';
 import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
 import { uid } from './models.js';
@@ -119,11 +119,9 @@ export async function requestCompletion(store, council, { assignee = '', assigne
   if (seats.every(s => s.over || s.status === 'confirmed')) { toastSuccess('المجلس مكتمل'); return null; }
   try {
     store.assertOnline?.('مهمة إكمال المجلس');
-    const tracked = store.full.features?.governance;
-    const pending = tracked && (store.full.tasks || []).find(t => !t.done && !t.deleted_at && t.seat_gap_id === String(council.id));
+    const pending = openCompletionTask(store.full, council);
     if (pending) { toastSuccess('توجد مهمة متابعة مفتوحة بالفعل'); return pending; }
-    const row = await store.taskCreate({ ...(tracked ? { seat_gap_id: String(council.id), assignee_individual_id: assignee_individual_id || null } : {}), title: completionTask(council, seats), link_level: 'council', link_id: String(council.id),
-      assignee: String(assignee || '').trim() || null, due_date: due_date || null });
+    const row = await store.taskCreate(completionTaskRec(store.full, council, { assignee, assignee_individual_id, due_date }));
     if (!row) return null;
     offerUndo('أُنشئت مهمة «أكمل المجلس»', () => store.taskRemove(row.id), after);
     after?.();

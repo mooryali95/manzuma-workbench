@@ -89,7 +89,9 @@ export const SECTION_TABS = {
   today: [
     { key: 'today', icon: 'today', label: 'اليوم', hint: 'ما يحتاجك اليوم', href: '#today' },
     { key: 'tasks', icon: 'tasks', label: 'مهامي', hint: 'مهامك بمواعيدها', href: '#tasks' },
-    { key: 'mine',  icon: 'tasks', label: 'مشاريعي', hint: 'الأعمال التي تديرها أو تعمل فيها', href: '#mine' }
+    { key: 'mine',  icon: 'tasks', label: 'مشاريعي', hint: 'الأعمال التي تديرها أو تعمل فيها', href: '#mine' },
+    /* L6: «يحتاج قرارك» كاملاً بأفعال جماعية؛ يتبع المستوى (ليس صفحة شخصية) */
+    { key: 'queue', icon: 'tasks', label: 'الطابور', hint: 'كل ما ينتظر قرارك، بتحديد متعدد', href: '#queue' }
   ],
   workbench: [
     { key: 'workshops', icon: 'workbench', label: 'ورش العمل', hint: 'المحاضر والبطاقات والاعتماد', href: '#workshops', gate: 'workbench', writers: true, tool: true },
@@ -108,7 +110,7 @@ const VARIANT = {
   plan:      { top: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }), org: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }) }
 };
 /* المسار ← التبويب الفرعي؛ والفرعي ← التبويب */
-const SUB_OF = { today: 'today', tasks: 'tasks', mine: 'mine', org: 'overview', home: 'overview',
+const SUB_OF = { today: 'today', tasks: 'tasks', mine: 'mine', queue: 'queue', org: 'overview', home: 'overview',
   board: 'board', portfolio: 'portfolio', map: 'map', relations: 'relations', structure: 'structure', risks: 'risks', tree: 'map',
   councils: 'councils', seats: 'seats', reqs: 'reqs', orbit: 'orbit', meeting: 'orbit',
   brands: 'brands', matrix: 'matrix', resources: 'resources',
@@ -301,6 +303,41 @@ export function hiddenAdvanced(route = '', opts = {}) {
   const shown = sectionTabs(route, { ...opts, advanced: false });
   return all.length - shown.length;
 }
+
+/* ─── L6: أدوات «التشغيل» مجمّعة بالفعل: متابعة · بناء · صيانة ───
+   قائمة «الأدوات» في الترويسة (التشغيل وحده)؛ لا تحذف شيئاً: كل صفحة تبقى في شريط قسمها، وهذه فهرس بالفعل.
+   level: المستوى يُلحق بروابط صفحات المستوى (لا بالصفحات الشخصية ولا بالإدارة). */
+export const OPS_GROUPS = [
+  { key: 'follow', label: 'متابعة', items: [
+    { key: 'today', icon: '☀', label: 'اليوم', href: '#today', personal: true },
+    { key: 'tasks', icon: '✅', label: 'مهامي', href: '#tasks', personal: true },
+    { key: 'queue', icon: '⚖', label: 'الطابور', href: '#queue' },
+    { key: 'matrix', icon: '▦', label: 'المصفوفة', href: '#matrix' },
+    { key: 'orbit', icon: '◎', label: 'المدار', href: '#orbit' },
+    { key: 'risks', icon: '⚠', label: 'المخاطر', href: '#risks', gate: 'portfolios' }] },
+  { key: 'build', label: 'بناء', items: [
+    { key: 'structure', icon: '🧱', label: 'الهيكل', href: '#structure', anyGate: STRUCT },
+    { key: 'map', icon: '🗺', label: 'الخريطة', href: '#map', anyGate: STRUCT },
+    { key: 'relations', icon: '🔗', label: 'العلاقات', href: '#relations', anyGate: STRUCT },
+    { key: 'gantt', icon: '📊', label: 'الجانت', href: '#roadmap?pv=gantt', anyGate: STRUCT },
+    { key: 'workshops', icon: '🛠', label: 'الورش', href: '#workshops', gate: 'workbench', writers: true, tool: true, personal: true }] },
+  { key: 'maint', label: 'صيانة', items: [
+    { key: 'admin', icon: '⚙', label: 'الإدارة', href: '#admin?tab=structure', anyGate: STRUCT, personal: true },
+    { key: 'snapshots', icon: '📸', label: 'اللقطات', href: '#snapshots', gate: 'portfolios' },
+    { key: 'plan2027', icon: '🗓', label: 'استيراد الخطة', href: '#admin?tab=plan2027', owner: true, personal: true },
+    { key: 'mi', icon: '📥', label: 'الوارد من MI', href: '#archive?sub=mi', owner: true, personal: true }] }
+];
+/* المجموعات المسموحة (الفارغة تُحذف)؛ active: مفتاح البند المطابق للمسار الحالي */
+export function opsToolGroups(access = null, level = null, route = '') {
+  const [v, qs = ''] = String(route || '').split('?');
+  const q = new URLSearchParams(qs);
+  const activeKey = v === 'roadmap' ? (q.get('pv') === 'gantt' ? 'gantt' : '') : v === 'admin' && q.get('tab') === 'plan2027' ? 'plan2027'
+    : v === 'archive' && q.get('sub') === 'mi' ? 'mi' : v === 'admin' ? 'admin' : v;
+  return OPS_GROUPS.map(g => ({ key: g.key, label: g.label, items: g.items.filter(i => allowed(i, access))
+    .map(({ gate, anyGate, writers, tool, owner, personal, ...i }) => ({ ...i, href: personal ? i.href : withLevel(i.href, level), active: i.key === activeKey })) }))
+    .filter(g => g.items.length);
+}
+export const isOpsToolsMode = (mode = DEFAULT_MODE) => mode === 'ops';
 
 /* توافق: لا «مزيد» بعد S-1 */
 export function activeMore() { return null; }

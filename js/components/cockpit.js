@@ -169,6 +169,13 @@ function needRow(n, i) {
     <a class="ck-act" href="${attr(n.href)}" data-ck-act="${attr(n.type)}">${esc(n.action)}</a></li>`;
 }
 
+/* L6: «الطابور» بالمستوى نفسه (صفوفه = «يحتاج قرارك» كاملاً بلا حد) */
+export function queueHref(m) {
+  const q = new URLSearchParams({ f_o: m.orgId || '' });
+  if (m.brandId) q.set('f_b', m.brandId);
+  return '#queue?' + q.toString();
+}
+
 export function cockpitHtml(m) {
   const T = m.targets;
   const lvl = m.brandId ? 'brand' : m.orgId ? 'org' : 'top';
@@ -195,7 +202,8 @@ export function cockpitHtml(m) {
       <div class="ck-kinds">${m.kinds.map(k => kindCard(k, m.top)).join('')}</div>
     </section>` : ''}
     <section class="ck-layer ck-needs" data-ck-layer="needs" aria-labelledby="ck-needs-h">
-      <div class="ck-layer-head"><h3 class="ck-h" id="ck-needs-h">يحتاج قرارك</h3>${m.needs.all.length ? `<small class="tnum" data-ck-count>${m.needs.all.length}</small>` : ''}</div>
+      <div class="ck-layer-head"><h3 class="ck-h" id="ck-needs-h">يحتاج قرارك</h3>${m.needs.all.length ? `<small class="tnum" data-ck-count>${m.needs.all.length}</small>` : ''}
+        <a class="ck-link ck-queue-link" href="${attr(queueHref(m))}" data-ck-queue>الطابور ←</a></div>
       ${m.needs.empty ? (m.follow.empty ? '<p class="ck-clear" data-ck-clear>🟢 لا شيء يحتاجك الآن</p>' : '<p class="ck-clear" data-ck-clear-act>🟢 لا شيء ينتظر قرارك الآن</p>')
         : `<ol class="ck-need-list" role="list">${m.needs.all.map(needRow).join('')}</ol>
         ${m.needs.more ? `<button type="button" class="ck-more" data-ck-more aria-expanded="false">عرض الكل <span class="tnum">(${m.needs.all.length})</span></button>` : ''}`}

@@ -127,14 +127,14 @@ export function buildCockpit(full = {}, opts = {}) {
     const what = worst ? (worst.p.is_milestone ? 'معلم' : 'مرحلة') + ' «' + nameOf(worst.p) + '»' : 'العمل';
     needs.push({ type: late ? 'late' : 'milestone_late', key: (late ? 'late:' : 'ms:') + S(w.id), weight: worst ? worst.days : 0, days: worst ? worst.days : null,
       title: nameOf(w), sub: worst ? `${what} متأخر ${worst.days} يوماً` : 'حكم الصحة: متأخر',
-      href: '#item?id=' + enc(S(w.id)) + '&tab=plan', follow: !may(cid) });
+      href: '#item?id=' + enc(S(w.id)) + '&tab=plan', follow: !may(cid), cids: cid ? [cid] : [], ref: S(w.id) });
   }
   /* 🪑 المقاعد الشاغرة */
   if (seatsOn) for (const c of L.councils) {
     const sm = seatSummary(seatsOf(full, c));
     if (!sm.vacant) continue;
     needs.push({ type: 'seats', key: 'seats:' + S(c.id), weight: sm.vacant, title: nameOf(c),
-      sub: `${sm.vacant} من ${sm.total} مقاعد شاغرة`, href: '#seats?council=' + enc(S(c.id)), follow: !may(c.id) });
+      sub: `${sm.vacant} من ${sm.total} مقاعد شاغرة`, href: '#seats?council=' + enc(S(c.id)), follow: !may(c.id), cids: [S(c.id)], ref: S(c.id) });
   }
   /* 📋 المتطلبات الناقصة: مجمّعة بالعنوان عبر المجالس */
   if (reqsOn) {
@@ -153,7 +153,7 @@ export function buildCockpit(full = {}, opts = {}) {
       const one = g.councils.length === 1;
       needs.push({ type: 'reqs', key: (g.follow ? 'reqs-f:' : 'reqs:') + g.title, follow: g.follow, weight: g.councils.length + g.overdue, title: g.title,
         sub: one ? `ناقص في ${nameOf(g.councils[0])}` : `ناقص في ${g.councils.length} مجالس`,
-        href: one ? '#reqs?council=' + enc(S(g.councils[0].id)) : '#reqs' });
+        href: one ? '#reqs?council=' + enc(S(g.councils[0].id)) : '#reqs', cids: g.councils.map(c => S(c.id)), ref: g.title, overdue: g.overdue });
     }
   }
   /* ⚖ الخطة المقترحة: للمالك وحده (الاعتماد من لوحة المجلس) */
@@ -165,15 +165,16 @@ export function buildCockpit(full = {}, opts = {}) {
       if (plan.counts.phases) parts.push(`${plan.counts.phases} مرحلة`);
       if (plan.counts.milestones) parts.push(`${plan.counts.milestones} معلماً`);
       needs.push({ type: 'approval', key: 'approval', weight: plan.items.length + plan.phases.length, title: `خطة ${year} المقترحة`,
-        sub: parts.join(' و') + ' بانتظار الاعتماد',
+        sub: parts.join(' و') + ' بانتظار الاعتماد', cids: [],
         href: '#roadmap?' + new URLSearchParams({ view: 'board', year: String(year), ...lv }).toString() });
     }
   }
   /* 📥 اجتماعات MI الجديدة: للمالك وحده، ومن المحفوظ محلياً */
   if (owner && miOn) {
-    const n = (miRows || []).filter(r => !r.deleted_at && (r.state || 'new') === 'new').length;
+    const fresh = (miRows || []).filter(r => !r.deleted_at && (r.state || 'new') === 'new');
+    const n = fresh.length;
     if (n) needs.push({ type: 'mi', key: 'mi', weight: n, title: `${n} ${n === 1 ? 'اجتماع جديد' : n === 2 ? 'اجتماعان جديدان' : 'اجتماعات جديدة'} من MI`,
-      sub: 'بانتظار المراجعة والاستيراد', href: '#archive?sub=mi' });
+      sub: 'بانتظار المراجعة والاستيراد', href: '#archive?sub=mi', cids: [], ids: fresh.map(r => S(r.id)) });
   }
   /* ✅ مهام اليوم: المفتوحة المستحقة اليوم في مجالس يكتب فيها المستخدم */
   if (tasksOn) for (const t of full.tasks || []) {
@@ -182,7 +183,7 @@ export function buildCockpit(full = {}, opts = {}) {
     const cid = councilOfTask(t);
     if (L.councilIds && (cid == null || !L.has(cid))) continue;
     needs.push({ type: 'task', key: 'task:' + S(t.id), weight: Number(t.priority) || 2, title: S(t.title),
-      sub: t.assignee ? `← ${S(t.assignee)}` : 'مستحقة اليوم', href: '#tasks' });
+      sub: t.assignee ? `← ${S(t.assignee)}` : 'مستحقة اليوم', href: '#tasks', cids: cid != null ? [S(cid)] : [], ref: S(t.id), due: today });
   }
   needs.sort((a, b) => NEED_TYPES[a.type].rank - NEED_TYPES[b.type].rank || b.weight - a.weight || a.title.localeCompare(b.title, 'ar'));
   for (const n of needs) Object.assign(n, { icon: NEED_TYPES[n.type].icon, label: NEED_TYPES[n.type].label, action: NEED_TYPES[n.type].action, follow: !!n.follow });
