@@ -8,6 +8,7 @@ import { associatedHtml } from '../components/associated-councils.js';
  * النموذج في js/home-model.js. بلا مبالغ مالية.
  */
 import { homeCards, SETUP_HREF } from '../home-model.js';
+import { cockpitModel, cockpitHtml, bindCockpit } from '../components/cockpit.js';   /* Q1: لوحة القيادة */
 import { healthOfItem } from '../health-model.js';
 import { isOwnerOf } from '../components/entity-groups.js';
 import { resolveLevel } from '../level-model.js';
@@ -57,7 +58,8 @@ export function renderHome(root, store, router, params = {}, access = {}) {
       <p class="ln-facts tnum">${c.noOrg ? `<span data-shared>🔗 أعمال مشتركة ${c.shared}</span> · الأعمال ${c.works}` : `<a data-shared href="${attr(c.href)}&amp;look=network">🔗 أعمال مشتركة ${c.shared}</a> · <a href="${attr(c.href)}&amp;look=orbit">الأعمال ${c.works} ←</a>`}</p>
       ${c.noOrg && owner ? `<p><a class="eg-move" href="${attr(SETUP_HREF)}" data-eg-move data-setup-link>رتّب المجالس في كيانات…</a></p>` : ''}
     </article>`;
-  root.innerHTML = `<section class="ln-page hm-page" data-home-page>
+  root.innerHTML = `${cockpitHtml(cockpitModel(store, params, { orgId: null, brandId: null }))}
+  <section class="ln-page hm-page" data-home-page>
     <header class="ln-hero">
       <div><h2 class="ln-h">الكيانات</h2>
         <p class="ln-sub">${esc(dualDate(today))}</p></div>
@@ -68,6 +70,7 @@ export function renderHome(root, store, router, params = {}, access = {}) {
     </header>
     ${cards.length ? `<div class="ln-cards">${cards.map(card).join('')}</div>` : '<p class="it-muted ln-empty">لا كيانات بعد.</p>'}
   </section>`;
+  bindCockpit(root);
   mountStudio(root,store,router,params,null,access);
   root.querySelectorAll('[data-home]').forEach(a => a.addEventListener('click', (e) => {
     e.preventDefault();

@@ -13,7 +13,7 @@ import { normalizeAr } from './tasks-match.js';
 import { riyadhToday } from './dates.js';
 
 const KINDS = new Set(['initiative', 'project']);
-const DONE = new Set(['completed', 'done', 'cancelled', 'canceled', 'closed']);
+export const DONE = new Set(['completed', 'done', 'cancelled', 'canceled', 'closed']);
 export const PIN_KEY = 'mi_pins';
 export const RECENT_KEY = 'mi_recent_pf';
 export const MAX_PINS = 9;
