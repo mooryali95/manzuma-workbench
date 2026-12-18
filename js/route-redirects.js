@@ -46,6 +46,13 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
     }
     return { view: 'map', params: { mt: 'tree', ...without(p, 'mode', 'mt') } };
   }
+  /* Q4: اختصارا البطاقة الموحدة cq (البحث) وcs (الحالة) ← فلاتر الصفحة الموحّدة fq وfs_cs */
+  if (view === 'councils' && ('cq' in p || 'cs' in p)) {
+    const next = without(p, 'cq', 'cs');
+    if ('cq' in p && !('fq' in p) && S(p.cq)) next.fq = S(p.cq);
+    if ('cs' in p && !('fs_cs' in p) && S(p.cs)) next.fs_cs = S(p.cs);
+    return { view, params: next };
+  }
   if (view === 'board' && p.v === 'xmatrix') return { view: 'lenses', params: { lv: 'pf', ...without(p, 'v', 'lv', 'g', 'cell') } };
   if (view === 'board' && p.g === 'ckind') return { view: 'lenses', params: { lv: 'council', ...without(p, 'g', 'lv', 'v', 'cell') } };
   if (view === 'lenses' && S(p.lv) === 'org' && orgsEnabled) return { view: 'home', params: without(p, 'lv', 'lvo', 'lvk', 'lb') };
@@ -60,6 +67,7 @@ export const REDIRECTS = [
   ['#board?v=xmatrix', '#lenses?lv=pf'],
   ['#board?g=ckind', '#lenses?lv=council'],
   ['#lenses?lv=org', '#home'],
+  ['#councils?cq=x&cs=late', '#councils?fq=x&fs_cs=late'],
   ['#roadmap?view=board', '#roadmap?pv=board'],
   ['#roadmap?view=plan', '#roadmap?pv=year'],
   ['#roadmap?view=annual', '#roadmap?pv=year&ys=annual&tx=1'],

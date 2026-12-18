@@ -109,7 +109,10 @@ async function run(vp) {
   check(await utilKeys(page) === 'today,workbench,admin', 'أيقونات اليوم والورش والإدارة باقية', await utilKeys(page));
   check(await subTabs(page) === 'board*,pflens,map', 'المحافظ: كل المحافظ، عبر الكيانات، الخريطة', await subTabs(page));
   await gotoHash(page, '#councils');
-  check(await subTabs(page) === 'councils*,seats,reqs', 'المجالس: المجالس، المقاعد، المتطلبات', await subTabs(page));
+  /* Q4: «المجالس» مدخل واحد (البطاقة الموحدة) بلا شريط؛ المقاعد والمتطلبات من البطاقة، ونشطةً يظهر الشريط */
+  check(await subTabs(page) === '', 'المجالس: مدخل واحد بلا شريط فرعي', await subTabs(page));
+  await gotoHash(page, '#seats');
+  check(await subTabs(page) === 'councils,seats*', 'المقاعد نشطة: المجالس والمقاعد', await subTabs(page));
   await gotoHash(page, '#roadmap?view=board');
   /* Q3: «الخطة» صفحة واحدة: لا شريط فرعي، والمبدّل (السنة · اللوحة · الجانت) والملف التنفيذي داخلها */
   check(await subTabs(page) === '', 'الخطة: صفحة واحدة بلا شريط فرعي', await subTabs(page));

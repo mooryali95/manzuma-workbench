@@ -111,7 +111,10 @@ async function lc(page) {
 
 async function ld(page) {
   console.log(`${TAG} (d) منظور المجالس`);
+  /* Q4: تبويب «المجالس» الرئيسي صار #councils (البطاقة الموحدة)؛ منظور المجالس يبقى صفحة تشغيل عبر الرابط */
   await page.locator('.main-nav [data-nav="councils"]').click(); await page.waitForTimeout(500);
+  check(/^#councils/.test(await hash(page)), 'تبويب المجالس ← البطاقة الموحدة');
+  await gotoHash(page, '#lenses?lv=council');
   check(/lv=council/.test(await hash(page)), 'المنظور في الرابط');
   await reload(page);
   check(await page.locator('[data-lens="council"]').count() === 1, 'المنظور باقٍ بعد التحميل');

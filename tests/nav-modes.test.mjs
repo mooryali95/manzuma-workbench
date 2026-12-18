@@ -19,15 +19,18 @@ test('الوضعان: القيادة افتراضي، والتشغيل كل شي
 test('صفحات القيادة داخل الأقسام', () => {
   assert.deepEqual(sub('home', 'lead'), [], 'نظرة وحدها: بلا شريط');
   assert.deepEqual(sub('board', 'lead'), ['board*', 'pflens', 'map']);
-  assert.deepEqual(sub('councils', 'lead'), ['councils*', 'seats', 'reqs']);
+  /* Q4: «المجالس» مدخل واحد (البطاقة الموحدة) بلا شريط؛ المقاعد والمتطلبات من البطاقة، ونشطةً تبقى ظاهرة */
+  assert.deepEqual(sub('councils', 'lead'), []);
+  assert.deepEqual(sub('seats', 'lead'), ['councils', 'seats*']);
+  assert.deepEqual(sub('councils', 'ops'), ['councils*', 'clens', 'seats', 'reqs', 'orbit']);
   /* Q3: «الخطة» صفحة واحدة بلا شريط فرعي في الوضعين */
   assert.deepEqual(sub('roadmap?view=board', 'lead'), []);
   assert.deepEqual(sub('roadmap?pv=year', 'lead'), []);
   assert.deepEqual(sub('roadmap?pv=board', 'ops'), []);
   assert.deepEqual(keys(SECTION_TABS.plan), ['plan']);
   assert.deepEqual(sub('brands', 'ops'), ['brands*', 'matrix']);
-  for (const k of ['overview', 'board', 'pflens', 'map', 'councils', 'seats', 'reqs', 'plan']) assert.ok(isLeadPage(k), k);
-  for (const k of ['relations', 'structure', 'risks', 'clens', 'orbit', 'matrix', 'snapshots', 'formation', 'annual', 'roadmap', 'planboard', 'deck', 'executive']) assert.ok(!isLeadPage(k), k);
+  for (const k of ['overview', 'board', 'pflens', 'map', 'councils', 'plan']) assert.ok(isLeadPage(k), k);
+  for (const k of ['relations', 'structure', 'risks', 'clens', 'seats', 'reqs', 'orbit', 'matrix', 'snapshots', 'formation', 'annual', 'roadmap', 'planboard', 'deck', 'executive']) assert.ok(!isLeadPage(k), k);
 });
 
 test('المسار المخفي في القيادة: تبويبه ظاهر نشط ولا يتيه المستخدم', () => {
