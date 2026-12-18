@@ -220,7 +220,7 @@ async function perms(browser) {
   await ctx.route(u => !u.href.startsWith(base), r => r.abort());
   await ctx.addInitScript(f => {
     if (!sessionStorage.getItem('e2e_seeded')) {
-      localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1');
+      localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', 'ops');   /* L4: «＋ إضافة» و«مشاريعي» في «التشغيل» */
       localStorage.setItem('mw-local-access', JSON.stringify({ role: 'editor', rows: [{ council_id: 'council_m2', role: 'editor' }, { council_id: 'council_m1', role: 'viewer' }] }));
       sessionStorage.setItem('e2e_seeded', '1');
     }
@@ -269,7 +269,7 @@ async function touch390(browser) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 3, serviceWorkers: 'block' });
   await ctx.route(u => !u.href.startsWith(base), r => r.abort());
   await ctx.addInitScript(f => {
-    if (!sessionStorage.getItem('e2e_seeded')) { localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1'); sessionStorage.setItem('e2e_seeded', '1'); }
+    if (!sessionStorage.getItem('e2e_seeded')) { localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', 'ops');   /* L4: «＋ إضافة» و«مشاريعي» في «التشغيل» */ sessionStorage.setItem('e2e_seeded', '1'); }
   }, FIXTURE);
   const page = await ctx.newPage();
   try {
@@ -302,7 +302,7 @@ try {
       if (!sessionStorage.getItem('e2e_seeded')) {
         localStorage.clear();
         localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
-        localStorage.setItem('mi_welcome_done', '1');
+        localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', 'ops');   /* L4: «＋ إضافة» و«مشاريعي» في «التشغيل» */
         sessionStorage.setItem('e2e_seeded', '1');
       }
     }, FIXTURE);

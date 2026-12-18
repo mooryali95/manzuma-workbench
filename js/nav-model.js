@@ -59,8 +59,8 @@ export const SECTION_TABS = {
   ],
   hub: [
     { key: 'board',     icon: 'board', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board', gate: 'portfolios', lead: true },
-    { key: 'pflens',    icon: 'matrix', label: 'عبر الكيانات', hint: 'الكيانات × تأسيس، نمو، رؤية', href: '#lenses?lv=pf', anyGate: STRUCT, lead: true },
-    { key: 'map',       icon: 'map', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه، شجرةً أو شبكة', href: '#map', anyGate: STRUCT, lead: true },
+    { key: 'pflens',    icon: 'matrix', label: 'عبر الكيانات', hint: 'الكيانات × تأسيس، نمو، رؤية', href: '#lenses?lv=pf', anyGate: STRUCT },
+    { key: 'map',       icon: 'map', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه، شجرةً أو شبكة', href: '#map', anyGate: STRUCT },
     { key: 'relations', icon: 'map', label: 'العلاقات', hint: 'الأعمال المشتركة بين الكيانات بخطوطها', href: '#relations', anyGate: STRUCT },
     { key: 'structure', icon: 'structure', label: 'الهيكل', hint: 'المحافظ والأعمال ووسومها', flatHint: 'المحافظ والأعمال، ووسم الخط', href: '#structure', anyGate: STRUCT },
     { key: 'risks',     icon: 'matrix', label: 'المخاطر', hint: 'سجل مخاطر المحافظ', href: '#risks', gate: 'portfolios' }
@@ -100,7 +100,8 @@ export const SECTION_TABS = {
 const VARIANT = {
   overview:  { top: () => ({ href: '#home', anyGate: STRUCT }),   /* S5 */
                org: (o) => ({ href: `#org?o=${encodeURIComponent(o)}`, gate: 'portfolios' }) },
-  hub:       { top: () => ({ href: '#lenses?lv=pf', anyGate: STRUCT }), org: () => ({ href: '#structure', anyGate: STRUCT }) },
+  /* L4: «المحافظ» تبدأ بـ«كل المحافظ» في المستويين (داخل الكيان مصفّاة به: #board?f_o=…) */
+  hub:       { top: () => ({ href: '#board', gate: 'portfolios' }), org: (o) => ({ href: `#board?f_o=${encodeURIComponent(o)}`, gate: 'portfolios' }) },
   councils:  { top: () => ({ href: '#councils' }), org: () => ({ href: '#councils' }) },   /* Q4: البطاقة الموحدة في المستويين */
   brands:    { top: () => ({ href: '#brands' }), org: () => ({ href: '#brands' }) },
   resources: { top: () => ({ href: '#resources' }), org: () => ({ href: '#resources' }) },
@@ -231,13 +232,30 @@ export function resolveMode(modePref = null, advancedPref = null) {
   return advancedPref === '1' ? 'ops' : DEFAULT_MODE;
 }
 /* التنقل الظاهر بالوضع: في «القيادة» التبويبات الرئيسية lead وحدها، وتبويب المسار الحالي يبقى ظاهراً نشطاً */
-export function navForMode(mode = DEFAULT_MODE, access = null, route = '') {
+export function navForMode(mode = DEFAULT_MODE, access = null, route = '', level = null) {
   const nav = buildNav(access);
   if (mode !== 'lead') return nav;
-  const cur = navKeyOf(route, nav.hub);
-  const tabs = nav.tabs.filter(t => t.lead || t.key === cur);
+  /* L4: أربعة تبويبات ثابتة؛ لا يُحقن تبويب مؤقت لصفحة تشغيل (شريط «صفحة تشغيل» بدلاً منه) */
+  /* وتبويب القيادة لا يهبط أبداً على صفحة تشغيل (من يرى الشجرة دون المحافظ: «المحافظ» تُخفى) */
+  const tabs = nav.tabs.filter(t => t.lead && !isOpsOnlyRoute(tabHref(t.key, level, access).slice(1)));
   return { ...nav, tabs, primary: [...tabs, ...nav.util] };
 }
+/* L4: صفحة تشغيل؟ (في «القيادة» تُفتح برابط فيظهر فوقها شريط «صفحة تشغيل — العودة إلى نظرة»).
+   صفحات القيادة: نظرة، كل المحافظ وبيت المحفظة، المجالس، الخطة؛ وصفحات التفاصيل (العمل والمفهوم) و«اليوم» ليست تشغيلاً */
+const LEAD_DETAIL = new Set(['item', 'project', 'concept', 'portfolio']);
+export function isOpsOnlyRoute(route = '') {
+  const v = String(route || '').split('?')[0];
+  if (!v || LEAD_DETAIL.has(v)) return false;
+  const { tab, sub } = routeTab(route);
+  if (tab === 'admin' || tab === 'workbench') return true;
+  if (!tab || tab === 'today') return false;
+  if (!TABS.find(t => t.key === tab)?.lead) return true;
+  return !!sub && !isLeadPage(sub);
+}
+/* L4: صفحة البداية بالوضع: «القيادة» ← نظرة للجميع؛ «التشغيل» ← السلوك القائم (fallback) */
+export const startRouteFor = (mode = DEFAULT_MODE, fallback = 'today') => (mode === 'lead' ? 'home' : fallback);
+/* L4: أدوات الترويسة (＋ إضافة، ⚙، الورش، الإدارة) في «التشغيل» وحده، والصلاحيات فوقها */
+export const showsTools = (mode = DEFAULT_MODE) => mode !== 'lead';
 /* الصفحات المخفية في «القيادة» داخل الأقسام (لاختبار العضوية والتلميح) */
 export const isLeadPage = (key) => Object.values(SECTION_TABS).flat().some(t => t.key === key && t.lead);
 
@@ -245,6 +263,8 @@ export const isLeadPage = (key) => Object.values(SECTION_TABS).flat().some(t => 
    opts: { access, flat, pf, pfName, advanced, level (يُلحق بالروابط داخل المستوى), mode ('lead'|'ops'؛ فارغ = السلوك القديم بـadvanced) } */
 export function sectionTabs(route = '', { access = null, flat = false, pf = '', pfName = '', advanced = false, level = null, mode = '' } = {}) {
   /* Q2: «التشغيل» كل شيء؛ وفي «القيادة» قسم خارجها (البراندات…) بلغته برابط يُعرض كاملاً بمتقدّمه */
+  /* L4: «القيادة» بلا أشرطة فرعية إطلاقاً */
+  if (mode === 'lead') return [];
   if (mode === 'ops' || (mode === 'lead' && !TABS.find(t => t.key === routeTab(route).tab)?.lead)) advanced = true;
   const [view, qs = ''] = String(route || '').split('?');
   const { tab, sub } = routeTab(route);

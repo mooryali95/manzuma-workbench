@@ -1,7 +1,7 @@
 /* Q2: الوضعان «القيادة» و«التشغيل» — العضوية والترحيل واستثناء المسار المخفي والصلاحيات */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { navForMode, resolveMode, sectionTabs, buildNav, MODES, DEFAULT_MODE, isLeadPage, TABS, SECTION_TABS, routeTab } from '../js/nav-model.js';
+import { navForMode, resolveMode, sectionTabs, buildNav, MODES, DEFAULT_MODE, isLeadPage, TABS, SECTION_TABS, routeTab, tabHref, isOpsOnlyRoute, startRouteFor, showsTools } from '../js/nav-model.js';
 
 const keys = (l) => l.map(i => i.key);
 const sub = (r, mode, o = {}) => sectionTabs(r, { mode, ...o }).map(t => t.key + (t.active ? '*' : ''));
@@ -17,11 +17,9 @@ test('الوضعان: القيادة افتراضي، والتشغيل كل شي
 });
 
 test('صفحات القيادة داخل الأقسام', () => {
-  assert.deepEqual(sub('home', 'lead'), [], 'نظرة وحدها: بلا شريط');
-  assert.deepEqual(sub('board', 'lead'), ['board*', 'pflens', 'map']);
-  /* Q4: «المجالس» مدخل واحد (البطاقة الموحدة) بلا شريط؛ المقاعد والمتطلبات من البطاقة، ونشطةً تبقى ظاهرة */
-  assert.deepEqual(sub('councils', 'lead'), []);
-  assert.deepEqual(sub('seats', 'lead'), ['councils', 'seats*']);
+  /* L4: «القيادة» بلا أشرطة فرعية إطلاقاً، في كل مسار */
+  for (const r of ['home', 'board', 'portfolio?pf=p1', 'councils', 'seats', 'reqs', 'map', 'relations', 'roadmap?pv=year', 'brands', 'matrix', 'resources', 'today', 'workshops'])
+    assert.deepEqual(sub(r, 'lead'), [], r);
   assert.deepEqual(sub('councils', 'ops'), ['councils*', 'clens', 'seats', 'reqs', 'orbit']);
   /* Q3: «الخطة» صفحة واحدة بلا شريط فرعي في الوضعين */
   assert.deepEqual(sub('roadmap?view=board', 'lead'), []);
@@ -29,21 +27,40 @@ test('صفحات القيادة داخل الأقسام', () => {
   assert.deepEqual(sub('roadmap?pv=board', 'ops'), []);
   assert.deepEqual(keys(SECTION_TABS.plan), ['plan']);
   assert.deepEqual(sub('brands', 'ops'), ['brands*', 'matrix']);
-  for (const k of ['overview', 'board', 'pflens', 'map', 'councils', 'plan']) assert.ok(isLeadPage(k), k);
-  for (const k of ['relations', 'structure', 'risks', 'clens', 'seats', 'reqs', 'orbit', 'matrix', 'snapshots', 'formation', 'annual', 'roadmap', 'planboard', 'deck', 'executive']) assert.ok(!isLeadPage(k), k);
+  for (const k of ['overview', 'board', 'councils', 'plan']) assert.ok(isLeadPage(k), k);
+  for (const k of ['pflens', 'map', 'relations', 'structure', 'risks', 'clens', 'seats', 'reqs', 'orbit', 'matrix', 'snapshots', 'formation', 'annual', 'roadmap', 'planboard', 'deck', 'executive']) assert.ok(!isLeadPage(k), k);
 });
 
-test('المسار المخفي في القيادة: تبويبه ظاهر نشط ولا يتيه المستخدم', () => {
-  assert.deepEqual(keys(navForMode('lead', null, 'resources').tabs), ['overview', 'hub', 'councils', 'resources', 'plan']);
-  assert.deepEqual(keys(navForMode('lead', null, 'matrix').tabs), ['overview', 'hub', 'councils', 'brands', 'plan']);
+test('L4: صفحة التشغيل في القيادة: لا تبويب مؤقت، بل شريط «صفحة تشغيل»', () => {
+  for (const r of ['resources', 'matrix', 'brands', 'relations', 'map', 'lenses?lv=pf', 'seats', 'reqs', 'orbit', 'structure', 'admin?tab=structure', 'snapshots', 'workshops', 'workbench']) {
+    assert.deepEqual(keys(navForMode('lead', null, r).tabs), ['overview', 'hub', 'councils', 'plan'], r);
+    assert.ok(isOpsOnlyRoute(r), 'صفحة تشغيل: ' + r);
+  }
+  for (const r of ['home', 'org?o=o1', 'lenses?lv=org', 'board', 'board?f_o=o1', 'portfolio?pf=p1', 'councils', 'roadmap?pv=year', 'roadmap?view=board', 'item?id=x', 'project?id=x', 'concept?id=x', 'today', 'tasks', 'mine', ''])
+    assert.ok(!isOpsOnlyRoute(r), 'ليست تشغيلاً: ' + r);
   assert.equal(routeTab('relations').tab, 'hub');
-  assert.deepEqual(sub('relations', 'lead'), ['board', 'pflens', 'map', 'relations*']);
   assert.equal(routeTab('snapshots').tab, 'admin', 'Q3: اللقطات تحت «الإدارة»');
-  assert.deepEqual(sub('snapshots', 'lead'), []);
-  assert.deepEqual(sub('matrix', 'lead'), ['brands', 'matrix*'], 'قسم خارج القيادة: شريطه كاملاً');
-  assert.deepEqual(sub('brands', 'lead'), ['brands*', 'matrix'], 'قسم خارج القيادة: بمتقدّمه (المصفوفة) فلا تضيع بلا زر «المتقدم»');
+  /* التشغيل كما كان */
+  assert.deepEqual(sub('relations', 'ops'), ['board', 'pflens', 'map', 'relations*', 'structure', 'risks']);
+  assert.deepEqual(sub('portfolio?pf=p1', 'ops'), ['board', 'portfolio*', 'pflens', 'map', 'relations', 'structure', 'risks']);
   assert.ok(!sub('roadmap?view=board', 'ops').includes('snapshots'), 'اللقطات خارج الخطة في الوضعين');
-  assert.deepEqual(sub('portfolio?pf=p1', 'lead'), ['board', 'portfolio*', 'pflens', 'map'], 'المحفظة في النطاق تبقى');
+});
+
+test('L4: وجهات التبويبات (VARIANT) وصفحة البداية والأدوات بالوضع', () => {
+  const org = { orgId: 'o1', brandId: null };
+  assert.equal(tabHref('overview', null), '#home');
+  assert.equal(tabHref('overview', org), '#org?o=o1&f_o=o1');
+  assert.equal(tabHref('hub', null), '#board');
+  assert.equal(tabHref('hub', org), '#board?f_o=o1');
+  assert.equal(tabHref('councils', null), '#councils');
+  assert.equal(tabHref('councils', org), '#councils?f_o=o1');
+  assert.equal(tabHref('plan', null), '#roadmap?pv=year');
+  assert.equal(startRouteFor('lead', 'today'), 'home', 'المالك في القيادة يبدأ بنظرة');
+  assert.equal(startRouteFor('lead', 'board'), 'home');
+  assert.equal(startRouteFor('ops', 'today'), 'today', 'التشغيل: السلوك القائم');
+  assert.equal(startRouteFor('ops', 'board'), 'board');
+  assert.equal(showsTools('lead'), false);
+  assert.equal(showsTools('ops'), true);
 });
 
 test('ترحيل تفضيل «المتقدم» القديم', () => {
@@ -59,13 +76,25 @@ test('الصلاحيات تُطبَّق فوق الوضع', () => {
   const blind = acc({ canSee: (k) => !['tree', 'portfolios'].includes(k) });
   assert.deepEqual(keys(navForMode('lead', blind, 'councils').tabs), ['councils']);
   assert.deepEqual(keys(navForMode('ops', blind, 'councils').tabs), keys(buildNav(blind).tabs));
-  assert.deepEqual(keys(navForMode('lead', blind, 'resources').tabs), ['councils', 'resources']);
+  assert.deepEqual(keys(navForMode('lead', blind, 'resources').tabs), ['councils'], 'L4: بلا تبويب مؤقت');
   const noPf = acc({ canSee: (k) => k !== 'portfolios' });
-  assert.ok(!sub('map', 'lead', { access: noPf }).includes('board'), 'كل المحافظ محجوبة بلا صلاحية في الوضعين');
+  assert.ok(!sub('map', 'ops', { access: noPf }).includes('board'), 'كل المحافظ محجوبة بلا صلاحية');
   assert.ok(!sub('roadmap?view=board', 'ops', { access: noPf }).includes('snapshots'));
 });
 
 test('الوضع غير المذكور يبقي السلوك القديم', () => {
   assert.deepEqual(sectionTabs('roadmap').map(t => t.key).includes('snapshots'), false);
   assert.deepEqual(sectionTabs('roadmap', { advanced: true }), [], 'Q3: ولا في المتقدم (اللقطات في الإدارة)');
+});
+
+test('L4: تبويب القيادة لا يهبط على صفحة تشغيل (الشجرة دون المحافظ)', () => {
+  const treeOnly = acc({ restricted: true, canSee: (k) => k === 'tree' });
+  const org = { orgId: 'o1', brandId: null };
+  for (const lvl of [null, org]) {
+    const tabs = navForMode('lead', treeOnly, 'home', lvl).tabs;
+    assert.ok(!keys(tabs).includes('hub'), 'المحافظ مخفية: ' + JSON.stringify(lvl));
+    for (const t of tabs) assert.ok(!isOpsOnlyRoute(tabHref(t.key, lvl, treeOnly).slice(1)), t.key);
+  }
+  assert.ok(keys(navForMode('ops', treeOnly, 'home').tabs).includes('hub'), 'التشغيل كما كان');
+  assert.deepEqual(keys(navForMode('lead', null, 'home', org).tabs), ['overview', 'hub', 'councils', 'plan']);
 });

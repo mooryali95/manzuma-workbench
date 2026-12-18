@@ -1,0 +1,218 @@
+/**
+ * tests/e2e/lead-structure.e2e.mjs  (L4 «هيكل القيادة»)
+ * «القيادة»: أربعة تبويبات ثابتة بلا أشرطة فرعية، وبلا ＋/⚙/الورش/الإدارة (وهي للمالك في «التشغيل»)؛
+ * صفحة تشغيل برابط ← شريط «صفحة تشغيل — العودة إلى نظرة» بزريه؛ البداية «نظرة» في القيادة؛
+ * 390px: المفتاح ظاهر بهدف ≥44px وبلا تمرير أفقي.
+ *   node tests/e2e/lead-structure.e2e.mjs   (L4_SHOTS=<مجلد> لالتقاط الصور)
+ */
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { extname, join, normalize, sep } from 'node:path';
+import { chromium } from 'playwright';
+
+const ROOT = normalize(join(import.meta.dirname, '..', '..'));
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+const server = createServer(async (req, res) => {
+  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  const p = normalize(join(ROOT, path.endsWith('/') ? path + 'index.html' : path));
+  if (p !== ROOT && !p.startsWith(ROOT + sep)) { res.writeHead(403).end(); return; }
+  try {
+    let body = await readFile(p);
+    if (path === '/config.js') body = String(body).replace(/BACKEND\s*=\s*'supabase'/, "BACKEND = 'local'");
+    res.writeHead(200, { 'content-type': TYPES[extname(p)] || 'application/octet-stream' }).end(body);
+  } catch { res.writeHead(404).end(); }
+});
+await new Promise(r => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+
+const C = (id, name, so, org, brand = null) => ({ id, name_ar: name, icon: '🏛', color: '#8B6914', sort_order: so, is_active: true, status: 'active', org_id: org, brand_id: brand });
+const FIXTURE = {
+  orgs: [{ id: 'org_m', name_ar: 'منظومة الخبرة', kind: 'company', sort_order: 1, is_active: true }, { id: 'org_n', name_ar: 'نهر', kind: 'company', sort_order: 2, is_active: true },
+    { id: 'org_x', name_ar: 'كيان مؤرشف', kind: 'company', sort_order: 3, is_active: true, status: 'archived' }],
+  brands: [
+    { id: 'br_a', name: 'براند الأفق', org_id: 'org_m', is_active: true },
+    { id: 'br_b', name: 'براند الضفة', org_id: 'org_n', is_active: true },
+    { id: 'br_s', name: 'براند مشترك', org_id: 'org_n', is_active: true }],
+  brand_orgs: [{ id: 'bro1', brand_id: 'br_s', org_id: 'org_m', relation_kind: 'partner', sort_order: 10 }],
+  councils: [C('council_m1', 'مجلس الأفق', 1, 'org_m', 'br_a'), C('council_m2', 'مجلس الخبرة', 2, 'org_m'), C('council_n', 'مجلس نهر', 3, 'org_n'),
+    C('council_ms', 'مجلس المشترك', 4, 'org_m', 'br_s'), C('council_ns', 'مجلس المشترك النهري', 5, 'org_n', 'br_s')],
+  portfolios: [
+    { id: 'pf_m1', key: 'm1', name_ar: 'محفظة الأفق', color: '#8B6914', bg_color: '#FBF5E4', sort_order: 1, council_id: 'council_m1' },
+    { id: 'pf_m2', key: 'm2', name_ar: 'محفظة الخبرة', color: '#085041', bg_color: '#E1F5EE', sort_order: 2, council_id: 'council_m2' },
+    { id: 'pf_n', key: 'n', name_ar: 'محفظة نهر', color: '#3C3489', bg_color: '#EEEDFE', sort_order: 3, council_id: 'council_n', kind: 'growth' },
+    { id: 'pf_ms', key: 'ms', name_ar: 'محفظة المشترك', color: '#8B6914', bg_color: '#FBF5E4', sort_order: 4, council_id: 'council_ms' },
+    { id: 'pf_ns', key: 'ns', name_ar: 'محفظة المشترك النهرية', color: '#8B6914', bg_color: '#FBF5E4', sort_order: 5, council_id: 'council_ns' }],
+  concepts: [
+    { id: 'k_m1', name: 'مفهوم الأفق', entity_type: 'مفهوم', portfolio_id: 'pf_m1', council_id: 'council_m1', is_active: true },
+    { id: 'k_m2', name: 'مفهوم الخبرة', entity_type: 'مفهوم', portfolio_id: 'pf_m2', council_id: 'council_m2', is_active: true },
+    { id: 'k_n', name: 'مفهوم نهر', entity_type: 'مفهوم', portfolio_id: 'pf_n', council_id: 'council_n', is_active: true },
+    { id: 'k_ms', name: 'مفهوم المشترك', entity_type: 'مفهوم', portfolio_id: 'pf_ms', council_id: 'council_ms', is_active: true },
+    { id: 'k_ns', name: 'مفهوم المشترك النهري', entity_type: 'مفهوم', portfolio_id: 'pf_ns', council_id: 'council_ns', is_active: true }],
+  products: [], initiatives: [],
+  projects: [
+    { id: 'w_a', name: 'مشروع الأفق', entity_type: 'مشروع', parent_id: 'k_m1', is_active: true, status: 'active', brand_id: 'br_a' },
+    { id: 'w_m', name: 'مشروع الخبرة', entity_type: 'مشروع', parent_id: 'k_m2', is_active: true, status: 'active' },
+    { id: 'w_n', name: 'مشروع نهر المشترك', entity_type: 'مشروع', parent_id: 'k_n', is_active: true, status: 'active' },
+    { id: 'w_ms', name: 'مشروع المشترك', entity_type: 'مشروع', parent_id: 'k_ms', is_active: true, status: 'active', brand_id: 'br_s' },
+    { id: 'w_ns', name: 'مشروع المشترك النهري', entity_type: 'مشروع', parent_id: 'k_ns', is_active: true, status: 'active', brand_id: 'br_s' },
+    { id: 'w_o', name: 'عمل يتيم للضفة', entity_type: 'مشروع', parent_id: null, is_active: true, status: 'active', brand_id: 'br_b' }],
+  item_links: [{ id: 'lk1', item_id: 'w_n', target_kind: 'portfolio', target_id: 'pf_m2', target_council_id: 'council_m2', role: 'serves' }],
+  project_phases: [], entities: [], tasks: [], decisions: [],
+  users: [{ user_id: 'local', email: 'owner@local', role: 'owner' }]
+};
+
+
+const failures = [];
+let TAG = '';
+const fail = (msg) => { failures.push(`${TAG} ${msg}`); console.log(`  ✗ ${msg}`); };
+const ok = (msg) => console.log(`  ✓ ${msg}`);
+const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(msg + (detail ? ` — ${detail}` : '')), !!cond);
+async function gotoHash(page, h) { await page.evaluate(x => { location.hash = x; }, h); await page.waitForTimeout(600); }
+const shownTabs = (page) => page.$$eval('.main-nav .nav-link[data-nav]', xs => xs.filter(x => !x.hidden && x.offsetParent !== null).map(x => x.dataset.nav).join(','));
+const subTabs = (page) => page.$$eval('#section-tabs .hub-tab[data-tab]', xs => xs.map(x => x.dataset.tab + (x.classList.contains('on') ? '*' : '')).join(','));
+const activeTab = (page) => page.$$eval('.main-nav .nav-link.active', xs => xs.map(x => x.dataset.nav).join(','));
+const utilKeys = (page) => page.$$eval('.util-nav .util-link', xs => xs.filter(x => !x.hidden && x.offsetParent !== null).map(x => x.dataset.nav).join(','));
+const modeOf = (page) => page.$$eval('.mode-sw .mode-opt[aria-checked="true"]', xs => xs.map(x => x.dataset.mode).join(','));
+const SHOTS = process.env.L4_SHOTS || '';
+const LEAD4 = 'overview,hub,councils,plan';
+const visible = (page, sel) => page.locator(sel).evaluateAll(xs => xs.some(x => !x.hidden && x.offsetParent !== null));
+/* المسار بلا معاملات النطاق (الموجّه قد يُلحق f_o بنطاق محفوظ) */
+const hashNow = (page) => page.evaluate(() => location.hash.split('?')[0]);
+
+async function boot(ctx, hash = '', mode = null) {
+  const page = await ctx.newPage();
+  page._errs = [];
+  page.on('pageerror', e => page._errs.push(e.message));
+  page.on('console', m => { if (m.type() === 'error' && !/Failed to load resource|ERR_FAILED|net::/.test(m.text())) page._errs.push(m.text()); });
+  await page.goto(`${base}/index.html${hash}`);
+  if (mode !== null) {
+    await page.evaluate(m => { if (m) localStorage.setItem('wb_nav_mode', m); else localStorage.removeItem('wb_nav_mode'); history.replaceState(null, '', location.pathname); }, mode);
+    await page.goto(`${base}/index.html${hash}`);
+  }
+  await page.waitForSelector('#app-root > *', { timeout: 15000 });
+  await page.waitForFunction(() => !!document.body.dataset.navMode);
+  await page.waitForTimeout(600);
+  return page;
+}
+
+async function run(vp) {
+  TAG = `[${vp.width}px]`;
+  const narrow = vp.width <= 420;
+  const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', deviceScaleFactor: 2 });
+  await ctx.route(u => !u.href.startsWith(base), r => r.abort());
+  await ctx.addInitScript(f => {
+    if (!sessionStorage.getItem('e2e_seeded')) {
+      localStorage.clear();
+      localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
+      localStorage.setItem('mi_welcome_done', '1');
+      sessionStorage.setItem('e2e_seeded', '1');
+    }
+  }, FIXTURE);
+
+  console.log(`${TAG} (1) البداية في «القيادة» نظرة (للمالك أيضاً)`);
+  let page = await boot(ctx, '', '');
+  check(await hashNow(page) === '#home', 'بلا رابط: البداية #home', await hashNow(page));
+  check(await page.evaluate(() => document.body.dataset.navMode) === 'lead', 'الوضع الافتراضي «القيادة»');
+  const noHScroll = async (what) => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${what}: بلا تمرير أفقي`);
+
+  console.log(`${TAG} (2) أربعة تبويبات بوجهاتها، بلا شريط فرعي`);
+  check(await shownTabs(page) === LEAD4, 'أربعة تبويبات: نظرة، المحافظ، المجالس، الخطة', await shownTabs(page));
+  const hrefs = await page.$$eval('.main-nav .nav-link[data-nav]', xs => Object.fromEntries(xs.filter(x => !x.hidden).map(x => [x.dataset.nav, x.getAttribute('href')])));
+  check(hrefs.overview === '#home' && hrefs.hub === '#board' && hrefs.councils === '#councils' && hrefs.plan === '#roadmap?pv=year', 'الوجهات: #home، #board، #councils، #roadmap?pv=year', JSON.stringify(hrefs));
+  for (const h of ['#home', '#board', '#portfolio?pf=pf_m1', '#councils', '#roadmap?pv=year']) {
+    await gotoHash(page, h);
+    check(await subTabs(page) === '', `${h}: بلا شريط فرعي`, await subTabs(page));
+    check(!(await page.locator('#ops-banner').isVisible()), `${h}: لا شريط «صفحة تشغيل»`);
+    check(await shownTabs(page) === LEAD4, `${h}: التبويبات الأربعة`, await shownTabs(page));
+  }
+
+  console.log(`${TAG} (3) أدوات الترويسة مخفية في القيادة`);
+  await gotoHash(page, '#home');
+  check(!(await visible(page, '#btn-new')), '＋ إضافة مخفية');
+  check(!(await visible(page, '#btn-tools')), 'قائمة ⚙ مخفية');
+  check(!(await visible(page, '.util-link[data-nav="workbench"]')), 'أيقونة الورش مخفية');
+  check(!(await visible(page, '.util-link[data-nav="admin"]')), 'أيقونة الإدارة مخفية');
+  const sw = page.locator('.mode-sw');
+  check(await sw.isVisible(), 'مفتاح «القيادة/التشغيل» ظاهر في الترويسة');
+  for (const b of await page.locator('.mode-sw .mode-opt').all()) {
+    const box = await b.boundingBox();
+    if (narrow) check(box && box.height >= 44 && box.width >= 44, 'هدف لمس ≥44px: ' + (await b.textContent()), JSON.stringify(box));
+    check(box && box.x >= 0 && box.x + box.width <= vp.width, 'المفتاح داخل الشاشة', JSON.stringify(box));
+  }
+  await noHScroll('القيادة');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/l4-lead-${vp.width}.png`, fullPage: false });
+
+  console.log(`${TAG} (4) صفحة تشغيل برابط: شريط «صفحة تشغيل» بزريه، بلا تبويب مؤقت`);
+  await gotoHash(page, '#relations');
+  const bn = page.locator('#ops-banner');
+  check(await bn.isVisible(), 'الشريط ظاهر على #relations');
+  check(await shownTabs(page) === LEAD4, 'لا تبويب مؤقت', await shownTabs(page));
+  check(await subTabs(page) === '', 'لا شريط فرعي', await subTabs(page));
+  check(await bn.getAttribute('role') === 'region' && !!(await bn.getAttribute('aria-label')), 'الشريط region مسمّى');
+  check(await bn.locator('[role="status"]').count() === 1, 'نصه status');
+  check(/صفحة تشغيل/.test(await bn.textContent()) && /العودة إلى نظرة/.test(await bn.textContent()), 'النص «صفحة تشغيل — العودة إلى نظرة»');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/l4-banner-${vp.width}.png`, fullPage: false });
+  await noHScroll('الشريط');
+  /* بلوحة المفاتيح: الرابط يعود إلى نظرة */
+  await bn.locator('a[href="#home"]').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => ['#home', '#org'].includes(location.hash.split('?')[0]));
+  await page.waitForTimeout(500);
+  check(['#home', '#org'].includes(await hashNow(page)), '«العودة إلى نظرة» ← #home (وداخل الكيان بيته #org كما في تبويب نظرة)', await page.evaluate(() => location.hash));
+  check(!(await bn.isVisible()), 'الشريط يختفي في نظرة');
+  for (const h of ['#seats', '#map', '#admin?tab=structure', '#workshops', '#brands']) {
+    await gotoHash(page, h);
+    check(await bn.isVisible(), `${h}: شريط «صفحة تشغيل»`);
+  }
+  await gotoHash(page, '#structure');
+  await bn.locator('#ops-banner-go').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.body.dataset.navMode === 'ops');
+  await page.waitForTimeout(400);
+  check(await hashNow(page) === '#structure', '«انتقل إلى التشغيل» يبقي الصفحة', await hashNow(page));
+  check(await page.evaluate(() => { const a = document.activeElement; if (a?.id === 'btn-account') return innerWidth <= 420; return a?.classList.contains('mode-opt') && a.dataset.mode === 'ops' && a.getAttribute('aria-checked') === 'true'; }),
+    'التركيز ينتقل إلى خيار «التشغيل» المختار (لا يسقط إلى body)', await page.evaluate(() => document.activeElement?.outerHTML?.slice(0, 80)));
+  check(!(await bn.isVisible()), 'الشريط يختفي في التشغيل');
+  check((await shownTabs(page)).split(',').length === 6, 'التشغيل: ستة تبويبات', await shownTabs(page));
+  check(/structure\*/.test(await subTabs(page)), 'التشغيل: الشريط الفرعي بصفحته', await subTabs(page));
+
+  console.log(`${TAG} (5) التشغيل للمالك: الأدوات ظاهرة، والبداية كما كانت`);
+  check(await visible(page, '#btn-new'), '＋ إضافة ظاهرة');
+  check(await visible(page, '#btn-tools'), 'قائمة ⚙ ظاهرة');
+  check(await visible(page, '.util-link[data-nav="workbench"]'), 'أيقونة الورش ظاهرة');
+  check(await visible(page, '.util-link[data-nav="admin"]'), 'أيقونة الإدارة ظاهرة');
+  await gotoHash(page, '#board');
+  if (SHOTS) await page.screenshot({ path: `${SHOTS}/l4-ops-${vp.width}.png`, fullPage: false });
+  await noHScroll('التشغيل');
+  if (page._errs.length) fail(`أخطاء JavaScript: ${page._errs.join(' | ').slice(0, 400)}`);
+  await page.close();
+  page = await boot(ctx, '', 'ops');
+  check(await hashNow(page) === '#today', 'التشغيل للمالك: البداية «اليوم» كما كانت', await hashNow(page));
+  await page.close();
+  page = await boot(ctx, '', 'lead');
+  check(await hashNow(page) === '#home', 'العودة إلى القيادة: البداية #home', await hashNow(page));
+
+  console.log(`${TAG} (6) مستخدم بلا «نظرة»: رابط العودة يتبع صفحة بدايته، وتبويبات القيادة لا تهبط على تشغيل`);
+  await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: ['workbench'] })));
+  await gotoHash(page, '#seats');
+  await page.reload();
+  await page.waitForSelector('#app-root > *', { timeout: 15000 });
+  await page.waitForTimeout(700);
+  const back = await page.locator('#ops-banner a.ops-banner-home').getAttribute('href').catch(() => null);
+  check(page.url().includes('#seats') && await page.locator('#ops-banner').isVisible(), 'الشريط على #seats', page.url());
+  check(back && back !== '#home', 'رابط العودة ليس #home المحجوب', String(back));
+  const tabsNo = await shownTabs(page);
+  check(!tabsNo.split(',').includes('hub') && !tabsNo.split(',').includes('overview'), 'لا «نظرة» ولا «المحافظ» بلا صلاحيتهما', tabsNo);
+  await page.evaluate(() => localStorage.removeItem('mw-local-access'));
+  if (page._errs.length) fail(`أخطاء JavaScript: ${page._errs.join(' | ').slice(0, 400)}`);
+  await ctx.close();
+}
+
+const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
+try {
+  for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
+    try { await run(vp); } catch (e) { fail(`استثناء ${String(e.message).slice(0, 300)}`); }
+  }
+} finally { await browser.close(); server.close(); }
+if (failures.length) { console.error(`\nفشل فحص هيكل القيادة (${failures.length}):\n` + failures.join('\n')); process.exit(1); }
+console.log('\nفحص «هيكل القيادة» سليم.');

@@ -106,6 +106,9 @@ async function lc(page) {
   const rows = await page.locator('.sx-body').count();
   check(rows === 1 && /f_o=org_r/.test(await hash(page)), 'الحصر بكيان واحد');
   await page.locator('[data-lv-home]').click(); await page.waitForTimeout(500);
+  /* L4: «الهيكل» لم يعد وجهة «المحافظ»، فالعودة إلى القمة تبقى فيه وتمسح الحصر؛ والمنظور الأفقي يعود بلا حصر */
+  check(!/f_o=org_r/.test(await hash(page)), '«الكل» يمسح الحصر من الرابط');
+  await gotoHash(page, '#lenses?lv=pf');
   check(await page.locator('table[data-matrix="pf"] tbody tr').count() === 2, '«الكل» يمسح الحصر');
 }
 
@@ -175,6 +178,7 @@ try {
         localStorage.clear();
         localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
         localStorage.setItem('mi_welcome_done', '1');
+        localStorage.setItem('wb_nav_mode', 'ops');   /* L4: المنظورات صفحة تشغيل؛ القيادة بلا أشرطة فرعية */
         sessionStorage.setItem('e2e_seeded_ln', '1');
       }
     }, FIXTURE);
