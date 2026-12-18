@@ -77,8 +77,9 @@ test('V2: كل مسار يُبرز تبويبه، والمسارات القدي�
 });
 
 test('V2: الشريط الفرعي لكل تبويب والنشط منه', () => {
-  assert.deepEqual(tabKeys('today'), ['today*', 'tasks', 'mine']);
-  assert.deepEqual(tabKeys('mine'), ['today', 'tasks', 'mine*']);
+  assert.deepEqual(tabKeys('today'), ['today*', 'tasks', 'mine', 'queue']);   /* L6: «الطابور» تحت «اليوم» */
+  assert.deepEqual(tabKeys('mine'), ['today', 'tasks', 'mine*', 'queue']);
+  assert.deepEqual(tabKeys('queue'), ['today', 'tasks', 'mine', 'queue*']);
   assert.deepEqual(tabKeys('map'), ['board', 'pflens', 'map*', 'relations', 'structure', 'risks'], 'الشجرة الكبرى متقدمة');
   assert.deepEqual(tabKeys('lenses?lv=pf'), ['board', 'pflens*', 'map', 'relations', 'structure', 'risks']);
   assert.deepEqual(tabKeys('map', { advanced: true }), ['board', 'pflens', 'map*', 'relations', 'structure', 'risks']);

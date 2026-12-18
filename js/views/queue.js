@@ -1,0 +1,117 @@
+/**
+ * views/queue.js (L6 «الطابور»)
+ * #queue?f_o=…[&f_b=…][&f_c=…][&qk=reqs,seats][&qq=نص]
+ * «يحتاج قرارك» كاملاً بلا حد: الصفوف من buildCockpit(...).needs.all بالمستوى والصلاحية نفسها (cockpitModel)،
+ * فعدد الطابور بلا فلاتر = «ينتظر قراري» في «نظرة». الفلاتر بمكوّن filter-panel عبر filters.js:
+ * المجلس (f_c) ونوع الاحتياج (qk) والبحث (qq)؛ الكيان والبراند شريط المستوى (parseScoped).
+ * التحديد المتعدد للأنواع ذات الفعل الجماعي الآمن وحدها (queue-model: BULK)، ومعاينة واحدة ثم «تراجع» واحد للدفعة.
+ * دون اتصال: الفعل الجماعي يُرفض برسالة (كالأفعال الحساسة). بلا مبالغ مالية.
+ */
+import { cockpitModel } from '../components/cockpit.js';
+import { parseQueue, serializeQueue, filterRows, kindCounts, isSelectable, bulkPlan, contextOf, QUEUE_KINDS, BULK } from '../queue-model.js';
+import { NEED_TYPES } from '../cockpit-model.js';
+import { parseScoped, serializeFilters, filterBarHtml, bindFilterBar } from '../filters.js';
+import { bulkBarHtml, bindBulkBar, runBulk } from '../components/bulk-bar.js';
+import { toastError, toastInfo } from '../components/toast.js';
+import { miCached } from '../mi-actions.js';
+import { canWriteCouncil, execPlan } from '../queue-actions.js';
+import { dualDate, riyadhToday } from '../dates.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+const ui = { sel: new Set(), followOpen: false };
+
+function miRowsOf(full) {
+  const out = new Map();
+  for (const r of [...(full.mi_meetings || []), ...miCached()]) if (r?.id != null) out.set(String(r.id), r);
+  return [...out.values()];
+}
+const isOwner = (store) => (store.auth ? !!store.auth.isOwner : store.adapter?.localIsOwner?.() !== false);
+
+function rowHtml(r, full, selectable) {
+  const ctx = contextOf(full, r.cids);
+  const when = r.type === 'task' && r.due ? `مستحقة ${dualDate(r.due, { year: false })}` : r.type === 'reqs' && r.overdue ? `⚠ ${r.overdue} متأخر` : '';
+  return `<li class="ck-need q-row" data-queue-row="${attr(r.key)}" data-queue-type="${attr(r.type)}"${selectable ? ' data-queue-selectable' : ''}>
+    <span class="q-sel">${selectable ? `<input type="checkbox" data-q-sel="${attr(r.key)}" ${ui.sel.has(r.key) ? 'checked' : ''} aria-label="${attr(`تحديد: ${r.title} (${BULK[r.type].verb})`)}">` : ''}</span>
+    <span class="ck-need-icon ${attr(r.type)}" aria-hidden="true">${r.icon}</span>
+    <span class="ck-need-body"><span class="ck-need-title">${esc(r.title)}</span>
+      <span class="ck-need-sub"><span class="ck-need-type">${esc(r.label)}</span> · ${esc(r.sub)}</span>
+      ${ctx || when ? `<span class="q-ctx">${ctx ? `<span data-q-ctx>${esc(ctx)}</span>` : ''}${ctx && when ? ' · ' : ''}${when ? `<span data-q-when>${esc(when)}</span>` : ''}</span>` : ''}</span>
+    <a class="ck-act" href="${attr(r.href)}" data-q-act="${attr(r.type)}">${esc(r.action)}</a></li>`;
+}
+
+function followHtml(r, full) {
+  const ctx = contextOf(full, r.cids);
+  return `<li class="ck-need follow q-row" data-queue-follow-row="${attr(r.key)}" data-queue-type="${attr(r.type)}">
+    <span class="q-sel"></span>
+    <span class="ck-need-icon ${attr(r.type)}" aria-hidden="true">${r.icon}</span>
+    <span class="ck-need-body"><a class="ck-need-title" href="${attr(r.href)}">${esc(r.title)}</a>
+      <span class="ck-need-sub"><span class="ck-need-type">${esc(r.label)}</span> · ${esc(r.sub)}${ctx ? ' · ' + esc(ctx) : ''}</span></span>
+    <span class="ck-pill">للمتابعة</span></li>`;
+}
+
+export function renderQueue(root, store, router, params = {}) {
+  const full = store.full || {};
+  const f = parseScoped(params);
+  const orgId = f.o.length === 1 ? f.o[0] : null;
+  const level = { orgId, brandId: orgId && f.b.length === 1 ? f.b[0] : null };
+  const m = cockpitModel(store, params, level, { pulseOnly: true });
+  const qf = parseQueue(params);
+  const councils = f._cFromO ? [] : f.c;
+  const all = m.needs.all;
+  const rows = filterRows(all, { k: qf.k, c: councils, q: qf.q }, full);
+  const follow = filterRows(m.follow.all, { k: qf.k, c: councils, q: qf.q }, full);
+  const owner = isOwner(store);
+  const can = { tasks: !!store.tasksEnabled, writeIn: (cid) => canWriteCouncil(store, cid), mi: owner && !!store.adapter?.miCall };
+  const selectable = rows.filter(r => isSelectable(r, can));
+  const selKeys = new Set(selectable.map(r => r.key));
+  for (const k of [...ui.sel]) if (!selKeys.has(k)) ui.sel.delete(k);
+  const counts = kindCounts(all);
+  let page = { q: qf.q, sets: qf.k.length ? { qk: [...qf.k] } : {}, flags: {} };
+  const nav = (nf) => router.navigate('queue', { ...serializeFilters(nf), ...serializeQueue({ k: page.sets.qk || [], q: page.q }) });
+  const refresh = () => renderQueue(root, store, router, params);
+  const back = m.orgId ? '#org?' + new URLSearchParams({ o: m.orgId, ...(m.brandId ? { f_b: m.brandId } : {}) }).toString() : '#home';
+  const filtered = rows.length !== all.length;
+
+  root.innerHTML = `<section class="q-page" data-queue data-n="${rows.length}" data-total="${all.length}" aria-labelledby="q-h">
+    <header class="q-head">
+      <div><h2 id="q-h">⚖ الطابور <span class="px-n tnum" data-queue-count>${rows.length}</span></h2>
+        <p class="it-muted">كل ما ينتظر قرارك في ${esc(m.name)}${filtered ? ` · <span data-queue-filtered>${rows.length} من ${all.length} بالفلتر</span>` : ''}</p></div>
+      <a class="btn sm ghost" href="${attr(back)}">العودة إلى نظرة</a>
+    </header>
+    ${filterBarHtml(store, f, { fields: ['c'], count: rows.length, total: all.length, search: false })}
+    ${selectable.length ? bulkBarHtml({ prefix: 'q', count: ui.sel.size, total: selectable.length, label: 'تحديد عناصر الطابور',
+      actions: [{ key: 'apply', label: 'طبّق على المحدد…' }] }) + `<p class="q-note it-muted" data-q-bulk-note>التحديد المتعدد لما له فعل جماعي آمن: ${QUEUE_KINDS.filter(k => BULK[k]).map(k => `${NEED_TYPES[k].label} ← «${BULK[k].verb}»`).join('، ')}.</p>` : ''}
+    ${rows.length ? `<ol class="ck-need-list q-list" role="list">${rows.map(r => rowHtml(r, full, selKeys.has(r.key))).join('')}</ol>`
+      : `<p class="ck-clear" data-queue-empty>${all.length ? 'لا شيء يطابق الفلتر.' : '🟢 لا شيء ينتظر قرارك الآن'}</p>`}
+    ${follow.length ? `<details class="ck-follow q-follow" data-queue-follow${ui.followOpen ? ' open' : ''}>
+      <summary class="ck-h ck-follow-h">للمتابعة <small class="tnum" data-queue-follow-count>${follow.length}</small></summary>
+      <p class="ck-follow-note">تراه ولا تملك الكتابة فيه؛ الفعل لمحرري مجلسه.</p>
+      <ol class="ck-need-list" role="list">${follow.map(r => followHtml(r, full)).join('')}</ol></details>` : ''}
+  </section>`;
+
+  bindFilterBar(root, f, (nf) => nav(nf), {
+    id: 'queue', state: page, noun: 'عنصراً', count: rows.length, total: all.length,
+    search: { placeholder: 'بحث في الطابور…' },
+    groups: [{ key: 'qk', label: 'النوع', options: QUEUE_KINDS.filter(k => counts[k] || qf.k.includes(k)).map(k => ({ value: k, label: `${NEED_TYPES[k].icon} ${NEED_TYPES[k].label} (${counts[k]})` })) }],
+    onChange: (st) => { page = st; }
+  });
+  root.querySelector('[data-queue-follow]')?.addEventListener('toggle', (e) => { ui.followOpen = e.target.open; });
+
+  const apply = (keys) => {
+    if (!store.online) { toastError(store.offlineReason('bulk')); return; }
+    const picked = selectable.filter(r => keys.includes(r.key));
+    const plan = bulkPlan(full, picked, { today: riyadhToday(), miRows: can.mi ? miRowsOf(full) : [] });
+    if (plan.empty) { toastInfo(plan.summary); return; }
+    runBulk({ title: 'معاينة الفعل الجماعي', confirmLabel: 'طبّق', summary: plan.summary, items: plan.items,
+      note: '«تراجع» واحد يعيد الدفعة كلها.',
+      undoLabel: `طُبّق على ${picked.length} من الطابور`,
+      apply: async () => {
+        if (!store.online) throw new Error(store.offlineReason('bulk'));
+        const undo = await execPlan(store, plan);
+        ui.sel.clear();
+        return undo;
+      },
+      after: refresh });
+  };
+  bindBulkBar(root, { prefix: 'q', sel: ui.sel, boxAttr: 'data-q-sel', actions: { apply } });
+}

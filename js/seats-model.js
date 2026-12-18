@@ -92,6 +92,22 @@ export function completionTask(council, seats) {
   return title.length > 300 ? title.slice(0, 297) + '…' : title;
 }
 
+/* مهمة «اطلب إكمال المجلس» الواحدة: السجل نفسه من صفحة المقاعد ومن «الطابور» (لا انحراف بين المسارين) */
+export function completionTaskRec(full, council, { assignee = '', assignee_individual_id = null, due_date = null } = {}) {
+  const tracked = !!full?.features?.governance;
+  return { ...(tracked ? { seat_gap_id: String(council.id), assignee_individual_id: assignee_individual_id || null } : {}),
+    title: completionTask(council, seatsOf(full, council)), link_level: 'council', link_id: String(council.id),
+    assignee: String(assignee || '').trim() || null, due_date: due_date || null };
+}
+/* مهمة إكمال مفتوحة للمجلس؟ seat_gap_id (كصفحة المقاعد وreflectSeatCompletion)، أو بادئة العنوان الثابتة
+   («أكمل مقاعد «…»» من هنا، و«أكمل مجلس «…»» من بطاقة المجلس) لما أُنشئ بلا حوكمة */
+export function openCompletionTask(full, council) {
+  const id = String(council?.id ?? ''), name = council?.name_ar || '';
+  return (full?.tasks || []).find(t => !t.done && !t.deleted_at && (String(t.seat_gap_id ?? '') === id
+    || (String(t.link_level) === 'council' && String(t.link_id) === id
+      && (String(t.title || '').startsWith(`أكمل مقاعد «${name}»`) || String(t.title || '').startsWith(`أكمل مجلس «${name}»`))))) || null;
+}
+
 /* نظرة على كل المجالس: الأحوج أولاً */
 export function councilsSeatBoard(full, councils) {
   return (councils || []).map(c => { const seats = seatsOf(full, c); return { council: c, seats, sum: seatSummary(seats) }; })

@@ -224,6 +224,22 @@ export function applyLevel(full, level = TOP) {
   return { top: !orgId, orgId, brandId, councilIds: ids, councils, portfolios, works, brands, has };
 }
 
+/**
+ * L6: فلاتر الصفحة المتسقة مع مستوى جديد. تغيير الكيان/البراند من الشريط يُسقط f_c/f_pf التي لا تنتمي إليه:
+ *  المجلس ينتمي إن كان من مجالس المستوى (كيانه = الكيان الجديد، وفي البراند: ضمن نطاق البراند)،
+ *  والمحفظة إن كان مجلسها كذلك. في القمة (بلا كيان) يسقط الاثنان: الفلتر يعيد اشتقاق كيان قديم.
+ *  params: { f_c, f_pf } ← { f_c, f_pf } نصوص (فارغة = لا فلتر)
+ */
+export function coherentPageFilters(full, level = TOP, params = {}) {
+  const L = applyLevel(full, level);
+  if (L.top) return { f_c: '', f_pf: '' };
+  const ids = (v) => S(v).split(',').filter(Boolean);
+  const live = (r) => !!r && !r.deleted_at && !r.archived_at && r.is_active !== false;   /* المحذوف والمؤرشف يسقطان */
+  const c = ids(params.f_c).filter(id => { const x = byId(full?.councils, id); return live(x) && L.has(id); });
+  const pf = ids(params.f_pf).filter(id => { const p = byId(full?.portfolios, id); return live(p) && p.council_id != null && live(byId(full?.councils, p.council_id)) && L.has(p.council_id); });
+  return { f_c: c.join(','), f_pf: pf.join(',') };
+}
+
 export const levelKey = (l) => `${S(l?.orgId)}|${S(l?.brandId)}`;
 export const sameLevel = (a, b) => levelKey(a) === levelKey(b);
 export const levelParams = (l) => ({ f_o: S(l?.orgId), f_b: S(l?.brandId) });

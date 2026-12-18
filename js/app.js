@@ -61,10 +61,10 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navForMode, MODES, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, isOpsOnlyRoute, startRouteFor, showsTools, tabAllowed } from './nav-model.js';
+import { buildNav, navForMode, MODES, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, isOpsOnlyRoute, startRouteFor, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope } from './filters.js';
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
-import { resolveLevel, levelRouteParams, orgsList, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote } from './level-model.js';   /* V1 */
+import { resolveLevel, levelRouteParams, orgsList, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
 import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
@@ -307,6 +307,9 @@ class Router {
       case 'today':                                   /* v6.17 */
         renderToday(this.appRoot, store, this, params);
         break;
+      case 'queue':                                   /* L6: «الطابور» */
+        lazy('queue', () => import('./views/queue.js'), 'renderQueue');
+        break;
       case 'mine':                                    /* v6.74: «مشاريعي» */
         renderMyWorks(this.appRoot, store, this);
         break;
@@ -527,6 +530,7 @@ function renderShellHeader(rootHeader) {
       <div class="tools-menu">
         <button class="btn" id="btn-tools" aria-haspopup="menu" aria-expanded="false" aria-controls="tools-pop" aria-label="قائمة الإدارة" title="أدوات الإدارة">⚙</button>
         <div class="tools-pop" id="tools-pop" role="menu" hidden>
+          <div class="optools" id="optools-pop" role="presentation" data-optools></div>
           ${toolsHtml}
         </div>
       </div>
@@ -618,6 +622,13 @@ function renderShellHeader(rootHeader) {
     const tools = showsTools(mode);
     header.querySelectorAll('#btn-new, .tools-menu, .util-link[data-nav="workbench"], .util-link[data-nav="admin"]').forEach(el => { el.hidden = !tools; });
     syncOpsBanner(route, mode);
+    /* L6: أعلى قائمة ⚙ الأدوات مجمّعة بالفعل (متابعة · بناء · صيانة)، بالصلاحيات والمستوى (التشغيل وحده؛ تُخفى مع .tools-menu في «القيادة») */
+    const opsPop = header.querySelector('#optools-pop');
+    if (opsPop && tools) {
+      opsPop.innerHTML = opsToolGroups(navAccess(), lvl, route).map((g, gi) => `${gi ? '<span class="tools-sep" role="separator"></span>' : ''}
+          <div class="tools-head" role="presentation" data-optools-group="${g.key}">${escape(g.label)}</div>
+          ${g.items.map(i => `<a class="tools-item" role="menuitem" data-optool="${i.key}" href="${escape(i.href)}"${i.active ? ' aria-current="page"' : ''}><span aria-hidden="true">${i.icon}</span> ${escape(i.label)}</a>`).join('')}`).join('') + '<span class="tools-sep" role="separator"></span>';
+    }
     header.querySelectorAll('.nav-link[data-nav], .util-link[data-nav], .nav-more-item').forEach(a => {
       const active = a.dataset.nav === current;
       a.classList.toggle('active', active);
@@ -989,6 +1000,12 @@ function pickLevel(lv, { byBar = true } = {}) {
   else if (view === 'org') { if (lv.orgId) next = { o: lv.orgId, ...sc }; else { toView = 'home'; next = { ...sc }; } }
   else if (view === 'brands') next = lv.brandId ? { b: lv.brandId, ...sc } : { ...sc };
   else if (['portfolio', 'item', 'project', 'concept'].includes(view)) { toView = 'board'; next = { ...sc }; }
+  /* L6: فلتر الصفحة (f_c/f_pf) يبقى إن انتمى إلى المستوى الجديد، ويسقط ما لا ينتمي (coherentPageFilters) */
+  if (!OUTSIDE_VIEWS.has(view) && toView === view && (params.f_c || params.f_pf)) {
+    const coh = coherentPageFilters(store.full, lv, params);
+    if (coh.f_c) next.f_c = coh.f_c;
+    if (coh.f_pf) next.f_pf = coh.f_pf;
+  }
   if (toView === view && JSON.stringify(next) === JSON.stringify(params)) { levelByBar = false; syncCouncilTitle(); return; }
   navLevel(toView, next);
   if (OUTSIDE_VIEWS.has(view)) { levelByBar = false; syncCouncilTitle(); }
