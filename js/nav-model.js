@@ -13,12 +13,12 @@
    المنظورات والشجرة الكبرى وأقسام الخريطة/المحافظ/المجالس القديمة اندمجت فيها؛ مساراتها باقية وتُبرز تبويبها. */
 const STRUCT = ['tree', 'portfolios'];
 export const TABS = [
-  { key: 'overview',  icon: 'overview', label: 'نظرة' },
-  { key: 'hub',       icon: 'hub', label: 'المحافظ' },
-  { key: 'councils',  icon: 'councils', label: 'المجالس' },
+  { key: 'overview',  icon: 'overview', label: 'نظرة', lead: true },
+  { key: 'hub',       icon: 'hub', label: 'المحافظ', lead: true },
+  { key: 'councils',  icon: 'councils', label: 'المجالس', lead: true },
   { key: 'brands',    icon: 'brands', label: 'البراندات' },
   { key: 'resources', icon: 'people', label: 'الموارد' },
-  { key: 'plan',      icon: 'roadmap', label: 'الخطة' }
+  { key: 'plan',      icon: 'roadmap', label: 'الخطة', lead: true }
 ];
 export const UTIL = [
   { key: 'today',     icon: 'today', label: 'اليوم', hint: 'ما يحتاجك اليوم ومهامك ومشاريعك', href: '#today' },
@@ -55,22 +55,22 @@ export const MORE = [];
    gate/anyGate/tool/writers كما في القائمة؛ التبويب الذي حُجبت كل صفحاته يُخفى */
 export const SECTION_TABS = {
   overview: [
-    { key: 'overview', icon: 'overview', label: 'نظرة', hint: 'الكيانات وما يحتاج انتباهاً', href: '#home', anyGate: STRUCT }
+    { key: 'overview', icon: 'overview', label: 'نظرة', hint: 'الكيانات وما يحتاج انتباهاً', href: '#home', anyGate: STRUCT, lead: true }
   ],
   hub: [
-    { key: 'board',     icon: 'board', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board', gate: 'portfolios' },
-    { key: 'pflens',    icon: 'matrix', label: 'عبر الكيانات', hint: 'الكيانات × تأسيس، نمو، رؤية', href: '#lenses?lv=pf', anyGate: STRUCT },
-    { key: 'map',       icon: 'map', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه، شجرةً أو شبكة', href: '#map', anyGate: STRUCT },
+    { key: 'board',     icon: 'board', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board', gate: 'portfolios', lead: true },
+    { key: 'pflens',    icon: 'matrix', label: 'عبر الكيانات', hint: 'الكيانات × تأسيس، نمو، رؤية', href: '#lenses?lv=pf', anyGate: STRUCT, lead: true },
+    { key: 'map',       icon: 'map', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه، شجرةً أو شبكة', href: '#map', anyGate: STRUCT, lead: true },
     { key: 'relations', icon: 'map', label: 'العلاقات', hint: 'الأعمال المشتركة بين الكيانات بخطوطها', href: '#relations', anyGate: STRUCT },
     { key: 'structure', icon: 'structure', label: 'الهيكل', hint: 'المحافظ والأعمال ووسومها', flatHint: 'المحافظ والأعمال، ووسم الخط', href: '#structure', anyGate: STRUCT },
     { key: 'risks',     icon: 'matrix', label: 'المخاطر', hint: 'سجل مخاطر المحافظ', href: '#risks', gate: 'portfolios' }
     /* S5: «الشجرة الكبرى» صارت مفتاح «شجرة / شبكة» داخل الخريطة (#map?mt=tree) */
   ],
   councils: [
-    { key: 'councils', icon: 'councils', label: 'المجالس', hint: 'المجالس وكياناتها', href: '#councils' },
+    { key: 'councils', icon: 'councils', label: 'المجالس', hint: 'المجالس وكياناتها', href: '#councils', lead: true },
     { key: 'clens',    icon: 'matrix', label: 'بالنوع', hint: 'كل المجالس مجمّعة بنوعها عبر الكيانات', href: '#lenses?lv=council', anyGate: STRUCT },
-    { key: 'seats',    icon: 'councils', label: 'المقاعد', hint: 'أين وصل كل مجلس في مقاعده', href: '#seats' },
-    { key: 'reqs',     icon: 'councils', label: 'المتطلبات', hint: 'ما أنجز كل مجلس من متطلباته، بالكيان', href: '#reqs' },
+    { key: 'seats',    icon: 'councils', label: 'المقاعد', hint: 'أين وصل كل مجلس في مقاعده', href: '#seats', lead: true },
+    { key: 'reqs',     icon: 'councils', label: 'المتطلبات', hint: 'ما أنجز كل مجلس من متطلباته، بالكيان', href: '#reqs', lead: true },
     { key: 'orbit',    icon: 'orbit', label: 'المدار', hint: 'المجلس في مدار، ووضع الاجتماع', href: '#orbit' }
   ],
   brands: [
@@ -81,9 +81,9 @@ export const SECTION_TABS = {
     { key: 'resources', icon: 'people', label: 'الموارد', hint: 'الأفراد والجهات وأين يعمل كل منهم', href: '#resources' }
   ],
   plan: [
-    { key: 'planboard', icon: 'roadmap', label: 'اللوحة', hint: 'لوحة المجلس بالمسارات والمعالم', href: '#roadmap?view=board', anyGate: STRUCT },
-    { key: 'deck', icon: 'roadmap', label: 'خطة العام', hint: 'هدف العام ومستهدفاته وموضع كل منتج', href: '#roadmap?view=plan', anyGate: STRUCT },
-    { key: 'executive', icon: 'overview', label: 'الملف التنفيذي', hint: 'المشهد التنفيذي للكيان أو المجموعة', href: '#roadmap?view=executive', anyGate: STRUCT },
+    { key: 'planboard', icon: 'roadmap', label: 'اللوحة', hint: 'لوحة المجلس بالمسارات والمعالم', href: '#roadmap?view=board', anyGate: STRUCT, lead: true },
+    { key: 'deck', icon: 'roadmap', label: 'خطة العام', hint: 'هدف العام ومستهدفاته وموضع كل منتج', href: '#roadmap?view=plan', anyGate: STRUCT, lead: true },
+    { key: 'executive', icon: 'overview', label: 'الملف التنفيذي', hint: 'المشهد التنفيذي للكيان أو المجموعة', href: '#roadmap?view=executive', anyGate: STRUCT, lead: true },
     { key: 'formation', icon: 'councils', label: 'التأسيس والتنفيذ', hint: 'مشروع التأسيس والتشكيل وخطة العام', href: '#roadmap?view=formation', anyGate: STRUCT },
     { key: 'annual', icon: 'roadmap', label: 'الخطط السنوية', hint: 'أهداف العام والمستهدفات المشتركة بين الخطط', href: '#roadmap?view=annual', anyGate: STRUCT },
     { key: 'roadmap',   icon: 'roadmap', label: 'الخطة', hint: 'جانت الأعمال بمراحلها', href: '#roadmap', anyGate: STRUCT },
@@ -223,9 +223,37 @@ export function buildNav(access = null) {
   return { tabs, util, primary: [...tabs, ...util], more: [], hub: tabs.some(t => t.key === 'hub') };
 }
 
+/* ─── Q2: الوضعان «القيادة» (lead، الافتراضي) و«التشغيل» (ops: كل شيء) ───
+   العضوية تصريحية: lead: true على التبويب أو الصفحة. لا يُحذف شيء: كل رابط يعمل في الوضعين،
+   والصلاحيات تُطبَّق فوق الوضع. التفضيل القديم «المتقدم» (wb_nav_advanced=1) يُرحَّل إلى «التشغيل». */
+export const MODES = [
+  { key: 'lead', label: 'القيادة', hint: 'ما يحتاجه القائد: نظرة والمحافظ والمجالس والخطة' },
+  { key: 'ops',  label: 'التشغيل', hint: 'كل الصفحات والأدوات' }
+];
+export const DEFAULT_MODE = 'lead';
+export const MODE_PREF = 'wb_nav_mode';
+export const LEGACY_ADVANCED_PREF = 'wb_nav_advanced';
+/* modePref: القيمة المحفوظة للوضع؛ advancedPref: تفضيل «المتقدم» القديم */
+export function resolveMode(modePref = null, advancedPref = null) {
+  if (MODES.some(m => m.key === modePref)) return modePref;
+  return advancedPref === '1' ? 'ops' : DEFAULT_MODE;
+}
+/* التنقل الظاهر بالوضع: في «القيادة» التبويبات الرئيسية lead وحدها، وتبويب المسار الحالي يبقى ظاهراً نشطاً */
+export function navForMode(mode = DEFAULT_MODE, access = null, route = '') {
+  const nav = buildNav(access);
+  if (mode !== 'lead') return nav;
+  const cur = navKeyOf(route, nav.hub);
+  const tabs = nav.tabs.filter(t => t.lead || t.key === cur);
+  return { ...nav, tabs, primary: [...tabs, ...nav.util] };
+}
+/* الصفحات المخفية في «القيادة» داخل الأقسام (لاختبار العضوية والتلميح) */
+export const isLeadPage = (key) => Object.values(SECTION_TABS).flat().some(t => t.key === key && t.lead);
+
 /* الشريط الفرعي للتبويب الحالي. [] إن لم يكن للمسار تبويب بصفحات (صفحة عمل، الإدارة…) أو بقي تبويب واحد.
-   opts: { access, flat, pf, pfName, advanced, level (يُلحق بالروابط داخل المستوى) } */
-export function sectionTabs(route = '', { access = null, flat = false, pf = '', pfName = '', advanced = false, level = null } = {}) {
+   opts: { access, flat, pf, pfName, advanced, level (يُلحق بالروابط داخل المستوى), mode ('lead'|'ops'؛ فارغ = السلوك القديم بـadvanced) } */
+export function sectionTabs(route = '', { access = null, flat = false, pf = '', pfName = '', advanced = false, level = null, mode = '' } = {}) {
+  /* Q2: «التشغيل» كل شيء؛ وفي «القيادة» قسم خارجها (البراندات…) بلغته برابط يُعرض كاملاً بمتقدّمه */
+  if (mode === 'ops' || (mode === 'lead' && !TABS.find(t => t.key === routeTab(route).tab)?.lead)) advanced = true;
   const [view, qs = ''] = String(route || '').split('?');
   const { tab, sub } = routeTab(route);
   const list = SECTION_TABS[tab];
@@ -243,6 +271,12 @@ export function sectionTabs(route = '', { access = null, flat = false, pf = '', 
   /* شريط بتبويب ظاهر واحد يبقى إن خلفه تبويب متقدم (زر «المتقدم» يكشفه)، كي لا تصير صفحة بلا مدخل */
   const total = tabs.length;
   tabs = tabs.filter(t => advanced || !t.advanced || t.active);
+  /* Q2: «القيادة» تُبقي في أقسامها صفحات القائد وحدها (lead)، والنشطة تبقى ظاهرة كي لا يتيه.
+     قسم خارج القيادة (البراندات، الموارد…) بلغته برابط: شريطه كاملاً */
+  if (mode === 'lead' && TABS.find(t => t.key === tab)?.lead) {
+    tabs = tabs.filter(t => t.lead || t.active || t.key === 'portfolio');
+    if (tabs.length < 2) return [];
+  }
   if (level && tab !== 'today' && tab !== 'workbench') tabs = tabs.map(t => ({ ...t, href: withLevel(t.href, level) }));
   return total < 2 ? [] : tabs.map(t => ({ ...t, href: withWorkScope(t.href, route) }));
 }

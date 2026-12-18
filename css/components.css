@@ -494,6 +494,37 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   box-shadow:0 2px 8px var(--green-a30);
 }
 
+/* Q2: مفتاح الوضع «القيادة | التشغيل»: مقطع مدمج بإطار ذهبي، والمختار ذهبي على عاجي */
+.mode-sw{
+  display:inline-flex; align-items:center; gap:2px; padding:3px;
+  border:1px solid var(--gold-a25); border-radius:var(--r-pill); background:var(--paper);
+  box-shadow:inset 0 1px 2px var(--black-a04);
+}
+.mode-opt{
+  border:0; background:none; cursor:pointer; font:inherit; font-size:var(--fs-xs); font-weight:700;
+  color:var(--ink-2); padding:5px 12px; border-radius:var(--r-pill); white-space:nowrap;
+  transition:background .16s ease, color .16s ease, box-shadow .16s ease;
+}
+.mode-opt:hover{ color:var(--ink-1); background:var(--gold-a06); }
+.mode-opt[aria-checked="true"]{
+  background:var(--gold-bg); color:var(--gold-ink);
+  box-shadow:0 0 0 1px var(--gold-mid), 0 2px 6px var(--gold-a20);
+}
+@media (prefers-reduced-motion: reduce){ .mode-opt{ transition:none; } }
+@media (max-width:760px){ .mode-opt{ padding:4px 9px; } }
+/* الهاتف الضيق: المفتاح يُطوى في قائمة الحساب (👤) كي تبقى الترويسة سطرين */
+.mode-mi-head, .mode-mi{ display:none; }
+.mode-mi[aria-checked="true"]{ background:var(--gold-bg); color:var(--gold-ink); font-weight:700; }
+.mode-mi[aria-checked="true"]::after{ content:' ✓'; }
+@media (max-width:420px){
+  .app-header .mode-sw{ display:none; }
+  .acct-pop .mode-mi-head{ display:block; }
+  .acct-pop .tools-sep.mode-mi-head{ display:block; }
+  .acct-pop .mode-mi{ display:block; }
+  .app-header .acct-pop{ inset-inline-end:auto; inset-inline-start:0; max-width:calc(100vw - 32px); }
+}
+@media (pointer:coarse){ .mode-opt{ min-height:36px; } }
+
 /* V2: «اليوم» و«الورش» و«الإدارة» أيقونات مدمجة في آخر الترويسة (خارج المستوى) */
 .util-nav{ display:inline-flex; gap:2px; align-items:center; }
 .util-link{

@@ -4,7 +4,7 @@
  * أربع صفحات مترابطة صارت تبويبات واضحة بدل روابط متفرقة في «المزيد».
  */
 
-import { sectionTabs, hiddenAdvanced } from '../nav-model.js';
+import { sectionTabs, resolveMode, MODE_PREF, LEGACY_ADVANCED_PREF } from '../nav-model.js';
 import { prefs } from '../prefs.js';
 import { icon } from '../icons.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -14,8 +14,13 @@ import { effectiveParams } from '../scope.js';
 let access = null;
 /* يضبطها الموجّه بصلاحيات الحساب (null = كل شيء ظاهر). acc: {canSee, canWrite, canPropose, restricted, isOwner} */
 export const setHubAccess = (fn, acc = null) => { access = acc || (fn ? { canSee: fn, canWrite: true, canPropose: true, restricted: false } : null); };
-const ADV = 'wb_nav_advanced';
-export const showAdvanced = () => prefs.get(ADV) === '1';
+/* Q2: الوضع «القيادة | التشغيل» يحلّ محل زر «المتقدم» (التفضيل القديم يُرحَّل إلى «التشغيل») */
+export const navMode = () => resolveMode(prefs.get(MODE_PREF), prefs.get(LEGACY_ADVANCED_PREF));
+export function setNavMode(mode) {
+  prefs.set(MODE_PREF, resolveMode(mode));
+  prefs.remove(LEGACY_ADVANCED_PREF);
+}
+export const showAdvanced = () => navMode() === 'ops';   /* توافق */
 
 /* v6.61: آخر محفظة في النطاق: تبقى تبويباً أثناء التنقل بين «المحفظة» و«الخطة»،
    وتسقط عند «كل المحافظ» (النطاق صار الكل) */
@@ -32,10 +37,9 @@ export function sectionTabsHtml(store, route = location.hash.slice(1)) {
   /* V2: روابط الشريط الفرعي تحمل المستوى (f_o/f_b) */
   let level = null;
   try { if (store?.full && store.orgsEnabled) level = resolveLevel(view, effectiveParams(Object.fromEntries(new URLSearchParams(qs))), store.full); } catch { level = null; }
-  const opts = { access, flat: !!store?.flat, pf: lastPf, pfName: pfRow?.name_ar || pfRow?.name || '', advanced: showAdvanced(), level };
+  const opts = { access, flat: !!store?.flat, pf: lastPf, pfName: pfRow?.name_ar || pfRow?.name || '', mode: navMode(), level };
   const tabs = sectionTabs(route, opts);
   if (!tabs.length) return '';
-  const more = hiddenAdvanced(route, { ...opts, advanced: false });
   /* على الجوال الشريط يُمرَّر أفقياً: أظهر التبويب الحالي بعد الرسم */
   requestAnimationFrame(() => {
     const on = document.querySelector('#section-tabs .hub-tab.on'), bar = on?.parentElement;
@@ -49,18 +53,12 @@ export function sectionTabsHtml(store, route = location.hash.slice(1)) {
       <span class="hub-ic" aria-hidden="true">${icon(t.icon)}</span>
       <span class="hub-tx"><b>${esc(t.label)}</b><small>${esc(t.hint)}</small></span>
     </a>`).join('')}
-    ${more || showAdvanced() ? `<button type="button" class="hub-tab minor sec-adv" data-sec="advanced" aria-pressed="${showAdvanced()}">
-      <span class="hub-tx"><b>${showAdvanced() ? 'إخفاء المتقدم' : `المتقدم (${more})`}</b></span></button>` : ''}
   </nav>`;
 }
-/* يرسم الشريط في مضيفه ويربط زر «المتقدم» */
+/* يرسم الشريط في مضيفه */
 export function renderSectionTabs(host, store) {
   if (!host) return;
   host.innerHTML = sectionTabsHtml(store);
-  host.querySelector('[data-sec="advanced"]')?.addEventListener('click', () => {
-    prefs.set(ADV, showAdvanced() ? '' : '1');
-    renderSectionTabs(host, store);
-  });
 }
 
 /* قبل S-1 كانت الصفحات ترسم شريط المحفظة بنفسها؛ صار الغلاف يرسمه للأقسام كلها، فهذه للتوافق ولا ترسم شيئاً */
