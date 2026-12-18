@@ -21,7 +21,8 @@ export const ADMIN_TABS = [
   { key: 'governance', label: 'الحوكمة', icon: '🛡', owner: true },
   { key: 'ruya', label: 'الربط بـ«رؤية»', icon: '🔗', owner: true },   /* المرحلة 2 */
   { key: 'access', label: 'الصلاحيات', icon: '🔑', owner: true },      /* v6.80: مركز الصلاحيات (الظل) */
-  { key: 'plan2027', label: 'خطة 2027', icon: '🗓', owner: true }      /* S2: استيراد «الجدول الزمني 2027» */
+  { key: 'plan2027', label: 'خطة 2027', icon: '🗓', owner: true },     /* S2: استيراد «الجدول الزمني 2027» */
+  { key: 'snapshots', label: 'اللقطات', icon: '📸', href: '#snapshots', gate: 'portfolios' }   /* Q3: من شريط «الخطة»؛ رابط إلى صفحتها */
 ];
 export const STATUS_FILTERS = ['active', 'paused', 'archived'];
 /* التبويبات التي تقبل الترتيب، والتي تقبل التحديد المتعدد */
@@ -49,13 +50,14 @@ export function visibleTabs(auth) {
   const r = roleOf(auth);
   return ADMIN_TABS.filter(t => {
     if (t.owner) return r.owner;
+    if (t.key === 'snapshots') return r.see('portfolios');   /* كبوابة التنقل القديمة ومسار #snapshots */
     if (t.key === 'data') return r.write;
     if (t.key === 'workbench') return r.write && r.see('workbench');
     return true;
   }).map(t => ({ ...t, readOnly: !r.write, fixes: t.key === 'data' ? r.owner : undefined }));
 }
 export function resolveTab(tab, auth) {
-  const v = visibleTabs(auth);
+  const v = visibleTabs(auth).filter(t => !t.href);   /* تبويب الرابط (اللقطات) ليس لوحة داخل الإدارة */
   return (v.find(t => t.key === tab) || v[0] || { key: 'structure' }).key;
 }
 

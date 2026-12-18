@@ -11,7 +11,11 @@
  *   • الشجرة الكبرى صارت مفتاحاً داخل الخريطة (#map?mt=tree)؛ #tree و#tree?mode=big يُحوَّلان إليها،
  *     و#tree?mode=cards يبقى «كل المحافظ» كما كان (v6.61).
  *   • #matrix (المنتجات × البراندات) ليس مكرراً لمقارنة الكيانات فيبقى في «البراندات».
+ *   • Q3 «الخطة صفحة واحدة»: #roadmap?view=board|plan|annual|formation ← #roadmap?pv=… (plan-unify-model.js)،
+ *     و#roadmap بمعاملات الجانت ← pv=gantt. الملف التنفيذي ونظرة 2027 صفحتان وثيقتان باقيتان.
  */
+
+import { legacyPlanParams } from './plan-unify-model.js';
 
 const S = (x) => String(x ?? '');
 const without = (p, ...keys) => { const o = { ...p }; for (const k of keys) delete o[k]; return o; };
@@ -26,8 +30,12 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
     const next = without(p, 'pf', 'council');
     if ('pf' in p) next.f_pf ??= p.pf;
     if ('council' in p) next.f_c ??= p.council;
+    /* Q3: #roadmap?pf= رابط الجانت القديم: يبقى جانتاً في الصفحة الموحدة */
+    if (view === 'roadmap' && !('pv' in p) && !('view' in p)) return { view, params: { pv: 'gantt', ...next } };
     return { view, params: next };
   }
+  /* Q3: صفحات الخطة السبع صارت صفحة واحدة بمبدّل عرض (بعد توحيد النطاق أعلاه) */
+  if (view === 'roadmap') { const next = legacyPlanParams(p); if (next) return { view, params: next }; }
   /* بلا كيانات: «نظرة» تعود إلى وجهتها السابقة (#lenses?lv=org) */
   if (view === 'home' && !orgsEnabled) return { view: 'lenses', params: { lv: 'org', ...p } };
   if (view === 'tree') {
@@ -51,7 +59,12 @@ export const REDIRECTS = [
   ['#tree?mode=cards', '#board'],
   ['#board?v=xmatrix', '#lenses?lv=pf'],
   ['#board?g=ckind', '#lenses?lv=council'],
-  ['#lenses?lv=org', '#home']
+  ['#lenses?lv=org', '#home'],
+  ['#roadmap?view=board', '#roadmap?pv=board'],
+  ['#roadmap?view=plan', '#roadmap?pv=year'],
+  ['#roadmap?view=annual', '#roadmap?pv=year&ys=annual&tx=1'],
+  ['#roadmap?view=formation', '#roadmap?pv=year&ys=formation'],
+  ['#roadmap?zoom=quarter', '#roadmap?pv=gantt&zoom=quarter']
 ];
 
 /* تحويل رابط كامل (#view?qs) — للاختبار ولمن يحمل روابط محفوظة */

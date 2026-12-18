@@ -105,8 +105,8 @@ async function clickTab(page, key) {
 }
 const ORDER = ['overview', 'hub', 'councils', 'brands', 'resources', 'plan'];
 /* الوجهة الأفقية ← وجهة الكيان */
-const TOPV = { overview: /^#home/, hub: /^#lenses\?lv=pf/, councils: /^#lenses\?lv=council/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?view=board/ };
-const ORGV = { overview: /^#org\?o=org_m/, hub: /^#structure/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?view=board/ };
+const TOPV = { overview: /^#home/, hub: /^#lenses\?lv=pf/, councils: /^#lenses\?lv=council/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
+const ORGV = { overview: /^#org\?o=org_m/, hub: /^#structure/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
 
 async function t1(page) {
   console.log(`${TAG} (1) ستة تبويبات بالترتيب، والأيقونات الثلاث خارجها`);
@@ -163,7 +163,7 @@ async function t4(page) {
   console.log(`${TAG} (4) المسارات القديمة تُبرز تبويبها`);
   const R = { '#lenses': 'hub', '#tree?mode=big': 'hub', '#councils': 'councils', '#brands': 'brands', '#map': 'hub', '#seats': 'councils', '#reqs': 'councils',
     '#roadmap?view=board': 'plan', '#lenses?lv=council': 'councils', '#lenses?lv=org': 'overview', '#board': 'hub', '#structure': 'hub', '#relations': 'hub', '#orbit': 'councils',
-    '#resources': 'resources', '#snapshots': 'plan', '#matrix': 'brands', '#org?o=org_n': 'overview' };
+    '#resources': 'resources', '#snapshots': 'admin', '#matrix': 'brands', '#org?o=org_n': 'overview' };
   for (const [h, k] of Object.entries(R)) {
     await gotoHash(page, h);
     check(await activeTab(page) === k, `${h} ← ${k}`, await activeTab(page));

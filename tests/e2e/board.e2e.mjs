@@ -194,7 +194,7 @@ async function sb(page) {
   await page.locator('[data-done]:visible').first().click().catch(() => {});
   await page.waitForTimeout(500);
   let hp = await hashParams(page);
-  check(hp.bl === 'growth' && hp.view === 'board', 'فلتر المسار في الرابط', JSON.stringify(hp));
+  check(hp.bl === 'growth' && hp.pv === 'board', 'فلتر المسار في الرابط (Q3: pv)', JSON.stringify(hp));
   check(await page.locator('.cb-lane').count() === 1 && await page.locator('.cb-row').count() === 1, 'مسار النمو وحده ظاهر');
   await page.reload(); await page.waitForSelector('#app-root > *'); await page.waitForTimeout(700);
   check(await page.locator('.cb-lane').count() === 1, 'الفلتر يبقى بعد إعادة التحميل');
@@ -285,9 +285,9 @@ async function sf(page) {
   await page.locator('[data-fold="councils"]').click();
   await page.waitForTimeout(300);
   check(await page.locator('.cb-row').count() === 5, 'الفتح يعيده');
-  await gotoHash(page, '#roadmap');
-  check(await page.locator('.cb-mode a[href^="#roadmap?view=board"]').count() === 1, 'الجانت فيه مبدّل «لوحة المجلس»');
-  await page.locator('.cb-mode a[href^="#roadmap?view=board"]').click();
+  await gotoHash(page, '#roadmap?pv=gantt');   /* Q3: المبدّل في ترويسة «الخطة» الموحدة (pv) */
+  check(await page.locator('.cb-mode a[href^="#roadmap?pv=board"]').count() === 1, 'الجانت فيه مبدّل «لوحة المجلس»');
+  await page.locator('.cb-mode a[href^="#roadmap?pv=board"]').click();
   await page.waitForTimeout(600);
   check(await page.locator('.cb-grid').count() === 1, 'المبدّل يفتح اللوحة');
 }

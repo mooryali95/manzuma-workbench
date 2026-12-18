@@ -14,7 +14,6 @@ import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly } from '../
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday, MONTHS } from '../dates.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
-import { modeSwitch } from './council-board.js';
 
 const collapsed = new Set();
 const ICON = { portfolio: '🗂', concept: '💡', product: '📦', initiative: '🚀', project: '🏗', loose: '▫️', brand: '◆', readiness: '🎯' };
@@ -49,15 +48,17 @@ export function renderRoadmap(root, store, router, params = {}) {
   const filtering = !!(health || query.trim() || onlyBrands);
   const tl = timeline(r.start, r.finish, today, zoom);
   const rows = visibleRows(tree, filtering ? new Set() : collapsed);
-  const go = (patch, scope = f) => router.navigate('roadmap', { ...planParams(scope), year, rq: query,
+  const go = (patch, scope = f) => router.navigate('roadmap', { pv: 'gantt', ...planParams(scope), year, rq: query,
     ...(zoom !== 'month' ? { zoom } : {}), ...(health ? { h: health } : {}), ...(onlyBrands ? { br: 1 } : {}), ...patch });
   const unit = zoom === 'quarter' ? 156 : 104;   /* عرض الشهر أو الربع بالبكسل */
   let width = tl ? Math.max(760, tl.ticks.length * unit) : 760;
   const rerender = () => {
-    const next = { ...params };
+    const next = { pv: 'gantt', ...params };
+    /* Q3: tx حيّ في الرابط (يبدّله نقر الترويسة بلا إعادة رسم) */
+    if (new URLSearchParams(location.hash.split('?')[1] || '').get('tx') === '1') next.tx = '1'; else delete next.tx;
     if (query) next.rq = query;
     else delete next.rq;
-    if (query !== (params.rq || '')) {
+    if (query !== (params.rq || '') || (next.tx || '') !== (params.tx || '')) {
       const qs = new URLSearchParams(next).toString();
       history.replaceState(history.state, '', '#roadmap' + (qs ? '?' + qs : ''));
       router.currentRoute = { view: 'roadmap', params: next };
@@ -151,7 +152,6 @@ export function renderRoadmap(root, store, router, params = {}) {
       <div><h2 class="sx-h">🗓 الخطة الشاملة</h2>
         <p class="sx-sub">كل محفظة ومفهوم ومنتج وعمل على خط زمني واحد. المدد والإنجاز من خطط المخطِّط، والحكم بالتأخير للمبادرات والمشاريع المربوطة بخطة فقط.</p></div>
       <div class="sx-actions">
-        ${modeSwitch('gantt', year, f)}
         <button class="btn ghost" type="button" data-a="print">🖨 طباعة</button>
       </div>
     </section>

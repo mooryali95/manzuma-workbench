@@ -11,7 +11,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { chromium } from 'playwright';
 import { GUIDES, NAV_KEYS } from '../../js/empty-guide-model.js';
 /* N5: مسار كل مفتاح تنقل حين لا يطابق اسمه */
-const EMPTY_ROUTE = { hub: 'board', admin: 'admin?tab=structure', tree: 'tree?mode=big', overview: 'home', plan: 'roadmap?view=board' };
+const EMPTY_ROUTE = { hub: 'board', admin: 'admin?tab=structure', tree: 'tree?mode=big', overview: 'home', plan: 'roadmap?pv=board' };
 
 const ROOT = normalize(join(import.meta.dirname, '..', '..'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };

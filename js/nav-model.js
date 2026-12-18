@@ -80,14 +80,10 @@ export const SECTION_TABS = {
   resources: [
     { key: 'resources', icon: 'people', label: 'الموارد', hint: 'الأفراد والجهات وأين يعمل كل منهم', href: '#resources' }
   ],
+  /* Q3 «الخطة صفحة واحدة»: الصفحات السبع صارت صفحة واحدة بمبدّل عرض (السنة · اللوحة · الجانت)
+     وشرائح داخلها؛ فلا شريط فرعي. «اللقطات» انتقلت إلى «الإدارة» (ومسارها #snapshots باقٍ) */
   plan: [
-    { key: 'planboard', icon: 'roadmap', label: 'اللوحة', hint: 'لوحة المجلس بالمسارات والمعالم', href: '#roadmap?view=board', anyGate: STRUCT, lead: true },
-    { key: 'deck', icon: 'roadmap', label: 'خطة العام', hint: 'هدف العام ومستهدفاته وموضع كل منتج', href: '#roadmap?view=plan', anyGate: STRUCT, lead: true },
-    { key: 'executive', icon: 'overview', label: 'الملف التنفيذي', hint: 'المشهد التنفيذي للكيان أو المجموعة', href: '#roadmap?view=executive', anyGate: STRUCT, lead: true },
-    { key: 'formation', icon: 'councils', label: 'التأسيس والتنفيذ', hint: 'مشروع التأسيس والتشكيل وخطة العام', href: '#roadmap?view=formation', anyGate: STRUCT },
-    { key: 'annual', icon: 'roadmap', label: 'الخطط السنوية', hint: 'أهداف العام والمستهدفات المشتركة بين الخطط', href: '#roadmap?view=annual', anyGate: STRUCT },
-    { key: 'roadmap',   icon: 'roadmap', label: 'الخطة', hint: 'جانت الأعمال بمراحلها', href: '#roadmap', anyGate: STRUCT },
-    { key: 'snapshots', icon: 'archive', label: 'اللقطات', hint: 'صور مجمّدة للنطاق', href: '#snapshots', gate: 'portfolios', advanced: true }
+    { key: 'plan', icon: 'roadmap', label: 'الخطة', hint: 'هدف العام ومستهدفاته، والسنة واللوحة والجانت في صفحة واحدة', href: '#roadmap?pv=year', anyGate: STRUCT, lead: true }
   ],
   today: [
     { key: 'today', icon: 'today', label: 'اليوم', hint: 'ما يحتاجك اليوم', href: '#today' },
@@ -107,20 +103,19 @@ const VARIANT = {
   councils:  { top: () => ({ href: '#lenses?lv=council', anyGate: STRUCT }), org: () => ({ href: '#councils' }) },
   brands:    { top: () => ({ href: '#brands' }), org: () => ({ href: '#brands' }) },
   resources: { top: () => ({ href: '#resources' }), org: () => ({ href: '#resources' }) },
-  plan:      { top: () => ({ href: '#roadmap?view=board', anyGate: STRUCT }), org: () => ({ href: '#roadmap?view=board', anyGate: STRUCT }) }
+  plan:      { top: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }), org: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }) }
 };
 /* المسار ← التبويب الفرعي؛ والفرعي ← التبويب */
 const SUB_OF = { today: 'today', tasks: 'tasks', mine: 'mine', org: 'overview', home: 'overview',
   board: 'board', portfolio: 'portfolio', map: 'map', relations: 'relations', structure: 'structure', risks: 'risks', tree: 'map',
   councils: 'councils', seats: 'seats', reqs: 'reqs', orbit: 'orbit', meeting: 'orbit',
   brands: 'brands', matrix: 'matrix', resources: 'resources',
-  snapshots: 'snapshots', snapshot: 'snapshots', compare: 'snapshots',
   workshops: 'workshops', workshop: 'workshops', workbench: 'workbench' };
 const TAB_OF_SUB = { portfolio: 'hub' };
 for (const [sec, list] of Object.entries(SECTION_TABS)) for (const t of list) TAB_OF_SUB[t.key] = sec;
 /* صفحات العمل والمفهوم تحت «المحافظ» بلا شريط؛ والروابط القديمة للإدارة تُبرز أيقونتها */
 const HUB_DETAIL = new Set(['item', 'project', 'concept']);
-const ADMIN_ROUTES = new Set(['admin', 'archive', 'portfolios', 'data-health']);
+const ADMIN_ROUTES = new Set(['admin', 'archive', 'portfolios', 'data-health', 'snapshots', 'snapshot', 'compare']);   /* Q3: اللقطات في «الإدارة» */
 /* المسار ← { tab, sub } (tab: أحد TABS أو today|workbench|admin، أو '') */
 export function routeTab(route = '') {
   const [v, qs = ''] = String(route || '').split('?');
@@ -129,12 +124,8 @@ export function routeTab(route = '') {
     const lv = q.get('lv');
     return lv === 'org' ? { tab: 'overview', sub: 'overview' } : lv === 'council' ? { tab: 'councils', sub: 'clens' } : { tab: 'hub', sub: 'pflens' };
   }
-  if (v === 'roadmap' && q.get('view') === 'plan') return { tab: 'plan', sub: 'deck' };
-  if (v === 'roadmap' && q.get('view') === 'executive') return { tab: 'plan', sub: 'executive' };
-  if (v === 'roadmap' && q.get('view') === 'formation') return { tab: 'plan', sub: 'formation' };
-  if (v === 'roadmap' && q.get('view') === 'annual') return { tab: 'plan', sub: 'annual' };
   if (v === 'roadmap' && q.get('view') === 'overview') return { tab: 'overview', sub: 'overview' };
-  if (v === 'roadmap') return { tab: 'plan', sub: q.get('view') === 'board' ? 'planboard' : 'roadmap' };
+  if (v === 'roadmap') return { tab: 'plan', sub: 'plan' };   /* Q3: صفحة واحدة (والملف التنفيذي منها) */
   if (HUB_DETAIL.has(v)) return { tab: 'hub', sub: '' };
   if (ADMIN_ROUTES.has(v)) return { tab: 'admin', sub: '' };
   const sub = SUB_OF[v];
