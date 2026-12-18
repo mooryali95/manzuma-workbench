@@ -105,7 +105,7 @@ async function clickTab(page, key) {
 }
 const ORDER = ['overview', 'hub', 'councils', 'brands', 'resources', 'plan'];
 /* الوجهة الأفقية ← وجهة الكيان */
-const TOPV = { overview: /^#home/, hub: /^#lenses\?lv=pf/, councils: /^#lenses\?lv=council/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
+const TOPV = { overview: /^#home/, hub: /^#lenses\?lv=pf/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
 const ORGV = { overview: /^#org\?o=org_m/, hub: /^#structure/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
 
 async function t1(page) {

@@ -395,6 +395,8 @@ async function checkAnnual({ page, $, go, fits, stored, confirm }) {
   await $(other+'[data-found-detach]').click();
   await confirm();
   await $(other+'[data-found-detach]').waitFor({state:'detached'});
+  /* البطاقات تُعاد رسماً بعد فك الرابط؛ انتظر بطاقة المجلس المؤسِّس قبل العدّ (سباق ظهر في CI) */
+  await $(founding+'[data-found-detach]').waitFor();
   assert.equal(await $(founding+'[data-found-detach]').count(),1);
   await $(other+'[data-found-project]').click();
   await $('[data-name=name]').fill('اختبار التأسيس الجديد');

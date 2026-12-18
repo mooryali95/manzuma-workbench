@@ -67,10 +67,11 @@ export const SECTION_TABS = {
     /* S5: «الشجرة الكبرى» صارت مفتاح «شجرة / شبكة» داخل الخريطة (#map?mt=tree) */
   ],
   councils: [
-    { key: 'councils', icon: 'councils', label: 'المجالس', hint: 'المجالس وكياناتها', href: '#councils', lead: true },
+    { key: 'councils', icon: 'councils', label: 'المجالس', hint: 'بطاقة لكل مجلس: المقاعد والمتطلبات والاجتماع القادم', href: '#councils', lead: true },
     { key: 'clens',    icon: 'matrix', label: 'بالنوع', hint: 'كل المجالس مجمّعة بنوعها عبر الكيانات', href: '#lenses?lv=council', anyGate: STRUCT },
-    { key: 'seats',    icon: 'councils', label: 'المقاعد', hint: 'أين وصل كل مجلس في مقاعده', href: '#seats', lead: true },
-    { key: 'reqs',     icon: 'councils', label: 'المتطلبات', hint: 'ما أنجز كل مجلس من متطلباته، بالكيان', href: '#reqs', lead: true },
+    /* Q4: في «القيادة» بطاقة المجلس الموحدة وحدها؛ المقاعد والمتطلبات من روابط البطاقة وفي «التشغيل» */
+    { key: 'seats',    icon: 'councils', label: 'المقاعد', hint: 'أين وصل كل مجلس في مقاعده', href: '#seats' },
+    { key: 'reqs',     icon: 'councils', label: 'المتطلبات', hint: 'ما أنجز كل مجلس من متطلباته، بالكيان', href: '#reqs' },
     { key: 'orbit',    icon: 'orbit', label: 'المدار', hint: 'المجلس في مدار، ووضع الاجتماع', href: '#orbit' }
   ],
   brands: [
@@ -100,7 +101,7 @@ const VARIANT = {
   overview:  { top: () => ({ href: '#home', anyGate: STRUCT }),   /* S5 */
                org: (o) => ({ href: `#org?o=${encodeURIComponent(o)}`, gate: 'portfolios' }) },
   hub:       { top: () => ({ href: '#lenses?lv=pf', anyGate: STRUCT }), org: () => ({ href: '#structure', anyGate: STRUCT }) },
-  councils:  { top: () => ({ href: '#lenses?lv=council', anyGate: STRUCT }), org: () => ({ href: '#councils' }) },
+  councils:  { top: () => ({ href: '#councils' }), org: () => ({ href: '#councils' }) },   /* Q4: البطاقة الموحدة في المستويين */
   brands:    { top: () => ({ href: '#brands' }), org: () => ({ href: '#brands' }) },
   resources: { top: () => ({ href: '#resources' }), org: () => ({ href: '#resources' }) },
   plan:      { top: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }), org: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }) }
