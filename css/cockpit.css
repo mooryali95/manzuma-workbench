@@ -164,4 +164,50 @@
   .ck-target, .ck-kind, .ck-act, .ck-need, .ck-ring-val{ transition:none; }
   .ck-target:hover, .ck-kind:hover, .ck-act:hover{ transform:none; }
 }
+
+/* ─── L5 «قمرة القيادة»: جملة الحكم والأرقام الثلاثة ─── */
+.ck-pulse{ display:grid; gap:16px; padding:22px 26px; border-radius:var(--r-xl); background:var(--paper);
+  border:1px solid var(--gold-a25); border-inline-start:6px solid var(--id-gold); box-shadow:var(--shadow-lg); min-width:0; }
+.ck-verdict{ font-size:20px; line-height:1.6; font-weight:600; color:var(--ink-1); }
+.ck-verdict b{ font-weight:800; }
+.ck-pulse.tone-red .ck-verdict b{ color:var(--danger); }
+.ck-pulse.tone-amber .ck-verdict b{ color:var(--warn); }
+.ck-pulse.tone-green .ck-verdict b{ color:var(--good); }
+.ck-stats{ display:grid; gap:12px; grid-template-columns:repeat(3, minmax(0,1fr)); }
+.ck-stat{ display:grid; gap:6px; height:100%; padding:14px 16px; border-radius:var(--r-lg); background:var(--gold-bg-soft);
+  border:1px solid var(--gold-a20); transition:transform var(--motion-med) var(--easing), border-color var(--motion-med) var(--easing); }
+.ck-stat:hover, .ck-stat:focus-visible{ transform:translateY(-2px); border-color:var(--id-gold); }
+.ck-stat:focus-visible{ outline:2px solid var(--id-gold); outline-offset:2px; }
+.ck-stat-label{ font-size:var(--fs-sm); font-weight:700; color:var(--ink-2); }
+.ck-stat-row{ display:flex; align-items:baseline; gap:10px; }
+.ck-stat-n{ font-size:36px; font-weight:800; line-height:1.1; color:var(--ink-1); }
+.ck-stat.late .ck-stat-n{ color:var(--danger); }
+.ck-stat.risk .ck-stat-n{ color:var(--warn); }
+.ck-stat.need .ck-stat-n{ color:var(--gold-ink); }
+.ck-arrow{ display:inline-flex; align-items:baseline; gap:2px; font-weight:800; font-size:var(--fs-md); color:var(--ink-2); }
+.ck-arrow.bad{ color:var(--danger); } .ck-arrow.good{ color:var(--good); }
+.ck-arrow small{ font-size:var(--fs-sm); }
+@media (max-width: 720px){
+  .ck-pulse{ padding:16px 14px; }
+  .ck-verdict{ font-size:17px; }
+  .ck-stats{ gap:8px; }
+  .ck-stat{ padding:10px; }
+  .ck-stat-n{ font-size:28px; }
+}
+@media (prefers-reduced-motion: reduce){ .ck-stat{ transition:none; } .ck-stat:hover{ transform:none; } }
+
+/* L5: قائمة الرقم في «الهيكل» (#structure?fh=…) */
+.px-page{ display:grid; gap:16px; min-width:0; overflow-wrap:anywhere; }
+.px-head{ display:flex; flex-wrap:wrap; align-items:baseline; gap:8px 16px; }
+.px-head h2{ margin:0; font-size:24px; font-weight:800; }
+.px-head .px-n{ color:var(--gold-ink); }
+.px-tabs{ display:flex; flex-wrap:wrap; gap:8px; }
+.px-rows{ list-style:none; margin:0; padding:0; background:var(--paper); border:1px solid var(--line); border-radius:var(--r-lg); box-shadow:var(--shadow-1); }
+.px-row{ display:grid; grid-template-columns:minmax(0,1fr) auto; gap:4px 12px; align-items:center; padding:12px 16px; border-top:1px solid var(--line); }
+.px-row:first-child{ border-top:0; }
+.px-row a{ font-weight:700; color:var(--ink-1); }
+.px-sub{ grid-column:1; font-size:var(--fs-sm); color:var(--ink-3); }
+.px-badge{ grid-row:1 / span 2; grid-column:2; white-space:nowrap; font-size:var(--fs-sm); padding:3px 10px; border-radius:var(--r-pill); background:var(--gold-bg); color:var(--gold-ink); }
+.px-badge.follow{ background:var(--softer); color:var(--ink-2); }
+.px-empty{ padding:18px; color:var(--ink-2); }
 @media print{ .ck-hero{ box-shadow:none; } .ck-more{ display:none; } }

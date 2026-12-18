@@ -243,9 +243,12 @@ export function navForMode(mode = DEFAULT_MODE, access = null, route = '', level
 /* L4: صفحة تشغيل؟ (في «القيادة» تُفتح برابط فيظهر فوقها شريط «صفحة تشغيل — العودة إلى نظرة»).
    صفحات القيادة: نظرة، كل المحافظ وبيت المحفظة، المجالس، الخطة؛ وصفحات التفاصيل (العمل والمفهوم) و«اليوم» ليست تشغيلاً */
 const LEAD_DETAIL = new Set(['item', 'project', 'concept', 'portfolio']);
+/* L5: قائمة رقم «نظرة» (#structure?fh=late|risk|need) امتداد لـ«نظرة» لا صفحة تشغيل؛ مرآة PULSE_KEYS في cockpit-model.js */
+export const PULSE_ROUTE_KEYS = ['late', 'risk', 'need'];
 export function isOpsOnlyRoute(route = '') {
-  const v = String(route || '').split('?')[0];
+  const [v, qs = ''] = String(route || '').split('?');
   if (!v || LEAD_DETAIL.has(v)) return false;
+  if (v === 'structure' && PULSE_ROUTE_KEYS.includes(new URLSearchParams(qs).get('fh') || '')) return false;
   const { tab, sub } = routeTab(route);
   if (tab === 'admin' || tab === 'workbench') return true;
   if (!tab || tab === 'today') return false;

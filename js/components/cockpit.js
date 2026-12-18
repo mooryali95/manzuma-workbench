@@ -3,7 +3,9 @@
  * يرسم طبقات «نظرة» الثلاث فوق js/cockpit-model.js: العام (هدف السنة والمستهدفات)، المحافظ، «يحتاج قرارك».
  * يُركَّب في #home (القمة) وفي رأس #org (الكيان، والبراند بـf_b). بلا مبالغ مالية.
  */
-import { buildCockpit, NEED_LIMIT, SOON_DAYS } from '../cockpit-model.js';
+import { buildCockpit, NEED_LIMIT, SOON_DAYS, PULSE, PULSE_KEYS, pulseHref, pulseStampKey, pulseSentence, pulseArrow, rollStamp } from '../cockpit-model.js';
+import { countHealthWas } from '../trend-model.js';
+import { visibleWorks } from '../visible-works.js';
 import { annualModel } from '../annual-model.js';
 import { deckTargets, topPlan, TARGET_STATES } from '../plan-deck-model.js';
 import { planningScope, planParams } from '../council-data.js';
@@ -38,12 +40,40 @@ function canSeeView(store, k) {
 }
 
 /* نموذج اللوحة من المتجر والمستوى */
-export function cockpitModel(store, params = {}, level = { orgId: null, brandId: null }) {
+/* L5: ختم الأرقام الثلاثة المحلي (مفتاح لكل مستوى)؛ السهم من ختم الصحة إن وُجد، وإلا من هنا */
+export const PULSE_STAMP = 'mw-pulse-stamp';
+function whoOf(store) {
+  if (store.auth) {
+    const a = store.auth;
+    return { userId: a.user?.id || '', role: a.role || '', views: Array.isArray(a.allowedViews) ? a.allowedViews : null,
+      councils: Array.isArray(a.councilRows) ? a.councilRows.map(r => `${r.council_id}:${r.role || ''}`) : null };
+  }
+  const la = prefs.getJSON('mw-local-access', null);
+  return { userId: String(store.myUserId ?? 'local'), role: la?.role || 'owner', views: Array.isArray(la?.views) ? la.views : null,
+    councils: Array.isArray(la?.rows) ? la.rows.map(r => `${r.council_id}:${r.role || ''}`).concat(la.all_councils ? ['*all'] : []) : null };
+}
+function pulsePrev(store, m, level, access, today) {
+  const all = prefs.getJSON(PULSE_STAMP, {}) || {};
+  const k = pulseStampKey(whoOf(store), level);
+  const { prev, next } = rollStamp(all[k], today, m.counts);
+  try { prefs.setJSON(PULSE_STAMP, { ...all, [k]: next }); } catch { /* التخزين غير متاح: بلا سهم لاحقاً */ }
+  const out = { ...(prev || {}) };
+  if (store.healthPrev) {
+    const works = visibleWorks(store.full || {}, access, { level });
+    for (const [key, v] of [['late', 'late'], ['risk', 'at_risk']]) {
+      const was = countHealthWas(works, v, store.healthPrev);
+      if (was != null) out[key] = was;
+    }
+  }
+  return out;
+}
+
+export function cockpitModel(store, params = {}, level = { orgId: null, brandId: null }, { pulseOnly = false } = {}) {
   const today = riyadhToday();
   const full = store.full || {};
   const owner = isOwner(store);
   let targets = [], goal = '', annualHref = '';
-  if (full.features?.annual) {
+  if (full.features?.annual && !pulseOnly) {
     try {
       const { f, state } = planningScope(store, { ...params, f_o: level.orgId || '', f_b: level.brandId || '', f_c: '', f_pf: '' });
       const am = annualModel(store, YEAR, f, state, owner);
@@ -52,14 +82,34 @@ export function cockpitModel(store, params = {}, level = { orgId: null, brandId:
       annualHref = '#roadmap?' + new URLSearchParams({ ...planParams(f), view: 'annual', year: String(YEAR) }).toString();
     } catch { /* الخطط غير متاحة: حالة فارغة */ }
   }
+  const access = { canSee: (k) => canSeeView(store, k) };
   const m = buildCockpit(full, {
-    level, today, year: YEAR, owner, access: { canSee: (k) => canSeeView(store, k) }, canWrite: (cid) => canWrite(store, cid), canFinance: !!store.canFinance,
+    level, today, year: YEAR, owner, access, canWrite: (cid) => canWrite(store, cid), canFinance: !!store.canFinance,
     healthOf: (r) => verdictOf(store, r, today), targets, goal, portfolioKinds: store.portfolioKinds || [],
     miOn: owner && !!store.adapter?.miCall, miRows: owner && store.adapter?.miCall ? miRowsOf(full) : [],
     seatsOn: seatsOn(store), reqsOn: !!full.features?.councilReqs, tasksOn: !!store.tasksEnabled,
     councilOfTask: (t) => { try { return store.councilOfNode?.(t.link_level + ':' + t.link_id) ?? null; } catch { return null; } }
   });
-  return { ...m, today, annualHref, name: levelName(full, level), owner };
+  const lv = { orgId: m.orgId, brandId: m.brandId };
+  const prev = pulseOnly ? {} : pulsePrev(store, m, lv, access, today);
+  const stats = PULSE_KEYS.map(k => ({ key: k, ...PULSE[k], n: m.counts[k], arrow: pulseArrow(m.counts[k], prev[k]), href: pulseHref(k, lv) }));
+  return { ...m, today, annualHref, name: levelName(full, level), owner, sentence: pulseSentence(m.counts, m.works), stats };
+}
+
+/* L5: الجملة الواحدة والأرقام الثلاثة أعلى «نظرة» */
+function pulseHtml(m) {
+  const s = m.sentence;
+  return `<section class="ck-pulse tone-${attr(s.tone)}" data-ck-pulse aria-labelledby="ck-pulse-h">
+    <p class="ck-verdict" id="ck-pulse-h" data-ck-verdict="${attr(s.tone)}"><span aria-hidden="true">${s.icon}</span> <b>${esc(s.head)}</b> — <span>${esc(s.text)}</span></p>
+    <ul class="ck-stats" role="list">${m.stats.map(x => {
+      const a = x.arrow;
+      const aria = `${x.label}: ${x.n}${a ? ' · ' + a.label : ''} — افتح القائمة`;
+      return `<li><a class="ck-stat ${attr(x.key)}" href="${attr(x.href)}" data-ck-stat="${attr(x.key)}" data-n="${x.n}" aria-label="${attr(aria)}">
+        <span class="ck-stat-label"><span aria-hidden="true">${x.icon}</span> ${esc(x.label)}</span>
+        <span class="ck-stat-row"><b class="ck-stat-n tnum">${x.n}</b>${a ? `<span class="ck-arrow ${attr(a.dir)}${a.good === true ? ' good' : a.good === false ? ' bad' : ''}" data-ck-arrow="${attr(a.dir)}" aria-hidden="true">${a.glyph}${a.delta ? `<small class="tnum">${a.delta}</small>` : ''}</span>` : ''}</span>
+      </a></li>`;
+    }).join('')}</ul>
+  </section>`;
 }
 
 const ring = (pct, size = 64, stroke = 6) => {
@@ -123,6 +173,7 @@ export function cockpitHtml(m) {
   const T = m.targets;
   const lvl = m.brandId ? 'brand' : m.orgId ? 'org' : 'top';
   return `<section class="ck" data-cockpit data-level="${lvl}" aria-label="لوحة القيادة">
+    ${pulseHtml(m)}
     <header class="ck-hero" data-ck-layer="year">
       <div class="ck-hero-text">
         <p class="ck-eyebrow">لوحة القيادة · ${esc(m.name)}</p>

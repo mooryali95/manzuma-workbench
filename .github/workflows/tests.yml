@@ -82,6 +82,15 @@ jobs:
       - name: فحص التبويبات الستة الثابتة (نظرة · المحافظ · المجالس · البراندات · الموارد · الخطة)
         if: matrix.group == 'navigation'
         run: node tests/e2e/tabs.e2e.mjs
+      - name: "قمرة القيادة (L5): جملة الحكم والأرقام الثلاثة وقوائمها بالعدد نفسه"
+        if: matrix.group == 'navigation'
+        run: node tests/e2e/cockpit-l5.e2e.mjs
+      - name: "لوحة القيادة (Q1): طبقات «نظرة» الثلاث"
+        if: matrix.group == 'navigation'
+        run: node tests/e2e/cockpit.e2e.mjs
+      - name: "هيكل القيادة (L4): التبويبات الأربعة وشريط صفحة التشغيل"
+        if: matrix.group == 'navigation'
+        run: node tests/e2e/lead-structure.e2e.mjs
       - name: فحص الشارات القابلة للضغط والإضافة بالمستوى
         if: matrix.group == 'structure'
         run: node tests/e2e/badges.e2e.mjs
