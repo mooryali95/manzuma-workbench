@@ -1,0 +1,146 @@
+/**
+ * components/cockpit.js (Q1 «لوحة القيادة»)
+ * يرسم طبقات «نظرة» الثلاث فوق js/cockpit-model.js: العام (هدف السنة والمستهدفات)، المحافظ، «يحتاج قرارك».
+ * يُركَّب في #home (القمة) وفي رأس #org (الكيان، والبراند بـf_b). بلا مبالغ مالية.
+ */
+import { buildCockpit, NEED_LIMIT, SOON_DAYS } from '../cockpit-model.js';
+import { annualModel } from '../annual-model.js';
+import { deckTargets, topPlan, TARGET_STATES } from '../plan-deck-model.js';
+import { planningScope, planParams } from '../council-data.js';
+import { healthOfItem, HEALTH_LABEL } from '../health-model.js';
+import { levelName } from '../level-model.js';
+import { seatsOn } from '../seats-model.js';
+import { miCached } from '../mi-actions.js';
+import { dualDate, riyadhToday } from '../dates.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+const YEAR = 2027;
+/* الوارد من MI: المحفوظ محلياً (manzuma_mi_cache_v1) مع ما في المتجر، بلا تكرار */
+function miRowsOf(full) {
+  const out = new Map();
+  for (const r of [...(full.mi_meetings || []), ...miCached()]) if (r?.id != null) out.set(String(r.id), r);
+  return [...out.values()];
+}
+const HEALTH_KEYS = ['on_track', 'at_risk', 'late', 'paused'];
+
+function isOwner(store) { return store.auth ? !!store.auth.isOwner : store.adapter?.localIsOwner?.() !== false; }
+function canWrite(store, cid) {
+  if (!store.auth) return store.adapter?.localCanWriteCouncil ? !!store.adapter.localCanWriteCouncil(cid) : true;
+  return store.auth.canWriteIn ? !!store.auth.canWriteIn(cid) : !!store.auth.canWrite;
+}
+
+/* نموذج اللوحة من المتجر والمستوى */
+export function cockpitModel(store, params = {}, level = { orgId: null, brandId: null }) {
+  const today = riyadhToday();
+  const full = store.full || {};
+  const owner = isOwner(store);
+  let targets = [], goal = '', annualHref = '';
+  if (full.features?.annual) {
+    try {
+      const { f, state } = planningScope(store, { ...params, f_o: level.orgId || '', f_b: level.brandId || '', f_c: '', f_pf: '' });
+      const am = annualModel(store, YEAR, f, state, owner);
+      const top = topPlan(am, f);
+      if (top?.plan) { targets = deckTargets([...top.targets.values()]); goal = top.plan.purpose || ''; }
+      annualHref = '#roadmap?' + new URLSearchParams({ ...planParams(f), view: 'annual', year: String(YEAR) }).toString();
+    } catch { /* الخطط غير متاحة: حالة فارغة */ }
+  }
+  const m = buildCockpit(full, {
+    level, today, year: YEAR, owner, canWrite: (cid) => canWrite(store, cid), canFinance: !!store.canFinance,
+    healthOf: (r) => healthOfItem(store, r, today), targets, goal, portfolioKinds: store.portfolioKinds || [],
+    miOn: owner && !!store.adapter?.miCall, miRows: owner && store.adapter?.miCall ? miRowsOf(full) : [],
+    seatsOn: seatsOn(store), reqsOn: !!full.features?.councilReqs, tasksOn: !!store.tasksEnabled,
+    councilOfTask: (t) => { try { return store.councilOfNode?.(t.link_level + ':' + t.link_id) ?? null; } catch { return null; } }
+  });
+  return { ...m, today, annualHref, name: levelName(full, level), owner };
+}
+
+const ring = (pct, size = 64, stroke = 6) => {
+  const r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const v = pct == null ? 0 : pct;
+  return `<svg class="ck-ring-svg" viewBox="0 0 ${size} ${size}" width="${size}" height="${size}" aria-hidden="true">
+    <circle class="ck-ring-track" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}"/>
+    <circle class="ck-ring-val" cx="${size / 2}" cy="${size / 2}" r="${r}" stroke-width="${stroke}"
+      stroke-dasharray="${(c * v / 100).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
+};
+
+function targetsHtml(m) {
+  const T = m.targets;
+  if (T.empty) return `<div class="ck-empty" data-ck-targets-empty>
+      <p>لم تُضبط مستهدفات ${m.year} لهذا المستوى بعد.</p>
+      ${T.adminHref ? `<a class="ck-link" href="${attr(T.adminHref)}" data-ck-admin>الإدارة ← خطة ${m.year}</a>` : ''}</div>`;
+  return `<ul class="ck-rings" role="list">${T.list.map(t => {
+    const st = TARGET_STATES[t.state];
+    const href = t.itemId ? '#item?id=' + encodeURIComponent(t.itemId) + '&tab=plan' : m.annualHref || '#roadmap?view=plan&year=' + m.year;
+    return `<li><a class="ck-target" data-ck-target="${attr(t.id)}" data-state="${attr(t.state)}" href="${attr(href)}"
+        aria-label="${attr(`${t.title}: ${t.ring == null ? 'لم يُقَس' : t.ring + '٪'} · ${st.label}`)}">
+      <span class="ck-ring ${attr(st.tone)}">${ring(t.ring)}<b class="tnum">${t.ring == null ? '—' : t.ring + '٪'}</b></span>
+      <span class="ck-t-title">${esc(t.title)}</span>
+      <span class="ck-t-goal tnum" dir="ltr">${esc(t.todayText)} / ${esc(t.goalText)}</span>
+      <span class="ck-pill ${attr(st.tone)}">${esc(st.label)}</span></a></li>`;
+  }).join('')}</ul>`;
+}
+
+function kindCard(k, top) {
+  const tot = HEALTH_KEYS.reduce((s, h) => s + k.health[h], 0);
+  const lab = HEALTH_KEYS.filter(h => k.health[h]).map(h => `${HEALTH_LABEL[h]} ${k.health[h]}`).join('، ') || 'بلا حكم صحة';
+  return `<a class="ck-kind ${attr(k.tone)}" data-ck-kind="${attr(k.id)}" href="${attr(k.href)}">
+    <span class="ck-kind-head"><span class="ck-kind-icon" aria-hidden="true">${k.icon}</span><span class="ck-kind-name">${esc(k.label)}</span>
+      <b class="ck-kind-n tnum">${k.n}</b><small>عمل</small></span>
+    <span class="ck-health" role="img" aria-label="${attr(lab)}">${tot ? HEALTH_KEYS.filter(h => k.health[h]).map(h => `<i class="${h}" style="flex:${k.health[h]}"></i>`).join('') : '<i class="none"></i>'}</span>
+    <span class="ck-legend">${HEALTH_KEYS.filter(h => h !== 'paused' || k.health.paused).map(h => `<span><i class="ck-dot ${h}" aria-hidden="true"></i>${HEALTH_LABEL[h]} <b class="tnum">${k.health[h]}</b></span>`).join('')}</span>
+    <span class="ck-soon" data-ck-soon>◆ <b class="tnum">${k.soon}</b> ${k.soon === 1 ? 'معلم' : 'معالم'} خلال ${SOON_DAYS} يوماً</span>
+    ${k.finance && k.finance.redRisks ? `<span class="ck-risk" data-ck-risk>⚠ <b class="tnum">${k.finance.redRisks}</b> خطر أحمر</span>` : ''}
+    ${top && k.split.length ? `<span class="ck-split" data-ck-split>${k.split.map(s => `${esc(s.name)} <b class="tnum">${s.n}</b>`).join(' · ')}</span>` : ''}
+  </a>`;
+}
+
+function needRow(n, i) {
+  return `<li class="ck-need" data-ck-need="${attr(n.type)}"${i >= NEED_LIMIT ? ' data-ck-extra hidden' : ''}>
+    <span class="ck-need-icon ${attr(n.type)}" aria-hidden="true">${n.icon}</span>
+    <span class="ck-need-body"><span class="ck-need-title">${esc(n.title)}</span>
+      <span class="ck-need-sub"><span class="ck-need-type">${esc(n.label)}</span> · ${esc(n.sub)}</span></span>
+    <a class="ck-act" href="${attr(n.href)}" data-ck-act="${attr(n.type)}">${esc(n.action)}</a></li>`;
+}
+
+export function cockpitHtml(m) {
+  const T = m.targets;
+  const lvl = m.brandId ? 'brand' : m.orgId ? 'org' : 'top';
+  return `<section class="ck" data-cockpit data-level="${lvl}" aria-label="لوحة القيادة">
+    <header class="ck-hero" data-ck-layer="year">
+      <div class="ck-hero-text">
+        <p class="ck-eyebrow">لوحة القيادة · ${esc(m.name)}</p>
+        <h2 class="ck-title">أين نحن من هدف <span class="tnum" dir="ltr">${m.year}</span>؟</h2>
+        <p class="ck-goal" data-ck-goal>${m.goal ? esc(m.goal) : 'لم يُكتب هدف العام بعد.'}</p>
+        <p class="ck-date">${esc(dualDate(m.today))}</p>
+      </div>
+      <div class="ck-overall" role="img" aria-label="${attr((T.overall == null ? 'لا قياس بعد' : `متوسط التحقق ${T.overall}٪`) + ' · ' + Object.entries(TARGET_STATES).map(([k, s]) => `${s.label} ${T.states[k]}`).join('، '))}">
+        <span class="ck-ring big">${ring(T.overall, 120, 9)}<b class="tnum">${T.overall == null ? '—' : T.overall + '٪'}</b></span>
+        <span class="ck-states">${Object.entries(TARGET_STATES).map(([k, s]) => `<span><i class="ck-dot ${attr(s.tone)}" aria-hidden="true"></i>${esc(s.label)} <b class="tnum">${T.states[k]}</b></span>`).join('')}</span>
+      </div>
+      <div class="ck-targets" data-ck-layer="targets">
+        <h3 class="ck-h">المستهدفات <small class="tnum">${T.list.length}</small></h3>
+        ${targetsHtml(m)}
+      </div>
+    </header>
+    <section class="ck-layer" data-ck-layer="kinds" aria-labelledby="ck-kinds-h">
+      <div class="ck-layer-head"><h3 class="ck-h" id="ck-kinds-h">المحافظ</h3><small class="tnum">${m.works} عمل في النطاق</small></div>
+      <div class="ck-kinds">${m.kinds.map(k => kindCard(k, m.top)).join('')}</div>
+    </section>
+    <section class="ck-layer ck-needs" data-ck-layer="needs" aria-labelledby="ck-needs-h">
+      <div class="ck-layer-head"><h3 class="ck-h" id="ck-needs-h">يحتاج قرارك</h3>${m.needs.all.length ? `<small class="tnum" data-ck-count>${m.needs.all.length}</small>` : ''}</div>
+      ${m.needs.empty ? '<p class="ck-clear" data-ck-clear>🟢 لا شيء يحتاجك الآن</p>'
+        : `<ol class="ck-need-list" role="list">${m.needs.all.map(needRow).join('')}</ol>
+        ${m.needs.more ? `<button type="button" class="ck-more" data-ck-more aria-expanded="false">عرض الكل <span class="tnum">(${m.needs.all.length})</span></button>` : ''}`}
+    </section>
+  </section>`;
+}
+
+export function bindCockpit(root) {
+  const btn = root.querySelector('[data-ck-more]');
+  btn?.addEventListener('click', () => {
+    const open = btn.getAttribute('aria-expanded') !== 'true';
+    root.querySelectorAll('[data-ck-extra]').forEach(li => { li.hidden = !open; });
+    btn.setAttribute('aria-expanded', String(open));
+    btn.firstChild.textContent = open ? 'عرض الأهم ' : 'عرض الكل ';
+  });
+}

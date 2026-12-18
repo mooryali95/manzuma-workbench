@@ -8,6 +8,7 @@ import { manageAssociated, bindAssociated } from '../components/associated-counc
  */
 
 import { orgSummary } from '../org-model.js';
+import { cockpitModel, cockpitHtml, bindCockpit } from '../components/cockpit.js';   /* Q1: لوحة القيادة بمستوى الكيان/البراند */
 import { creatorLine } from '../data-setup-model.js';   /* S4 */
 import { FINANCE_PLACEHOLDER } from '../finance-model.js';
 import { LINK_STATUS } from '../ruya-model.js';   /* المرحلة 2 */
@@ -76,6 +77,7 @@ export function renderOrg(root, store, router, params = {}, access = {}) {
     ${params.f_b ? '' : manageAssociated(store, o)}
     <p class="bd-date">${esc(dualDate(riyadhToday()))} · ${esc(count(S.councils.length, 'council'))} · ${esc(count(S.portfolios.length, 'portfolio'))} · ${esc(count(n, 'work'))}</p>
     ${params.f_b ? '' : ruyaOrgLine(store, o)}
+    ${cockpitHtml(cockpitModel(store, params, { orgId: o.id, brandId: params.f_b || null }))}
 
     <section class="card og-card" aria-label="الصحة">
       <h3>الصحة <small>(Health)</small></h3>
@@ -107,6 +109,7 @@ export function renderOrg(root, store, router, params = {}, access = {}) {
       </section>`).join('')}</div>` : '<p class="it-muted">لا محافظ بعد.</p>'}
     </section>
   </section>`;
+  bindCockpit(root);
   mountStudio(root,store,router,params,o,access);
   if (!params.f_b) bindAssociated(root, store, o, () => renderOrg(root, store, router, params, access));
 }

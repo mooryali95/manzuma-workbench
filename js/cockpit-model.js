@@ -1,0 +1,195 @@
+/**
+ * cockpit-model.js (Q1 «لوحة القيادة»)
+ * «نظرة» صفحة الهبوط: ثلاث طبقات تتبع شريط المستوى (منظومة قيمة › الكيان › البراند):
+ *   1. العام: هدف السنة والمستهدفات (من deckTargets) بحلقات تقدّم وحالة اعتماد.
+ *   2. المحافظ: تأسيس · نمو · رؤية (resolveKind + resolveHome): العدد، شريط الصحة، معالم 30 يوماً،
+ *      وفي القمة توزيع على الكيانات.
+ *   3. «يحتاج قرارك»: قائمة واحدة مرتبة (متأخر ← مقاعد ← متطلبات ← اعتماد ← MI ← مهام اليوم).
+ * نموذج نقي: لا DOM ولا متجر؛ الصحة والكتابة والمهام تُمرَّر بدوال. بلا مبالغ مالية.
+ */
+import { applyLevel, TOP } from './level-model.js';
+import { resolveKind } from './kind-model.js';
+import { resolveHome } from './hierarchy-model.js';
+import { seatsOf, seatSummary } from './seats-model.js';
+import { reqsOf } from './reqs-model.js';
+import { approvalPlan } from './gates-model.js';
+import { dayDiff, addDays } from './dates.js';
+import { isRedOpen } from './finance-model.js';
+import { DONE } from './scope-model.js';
+
+const S = (v) => (v == null ? '' : String(v));
+const nameOf = (r) => r?.name_ar || r?.name || '';
+const enc = encodeURIComponent;
+
+export const KIND_CARDS = [
+  { id: 'founding', label: 'تأسيس', icon: '🏗', tone: 'gold' },
+  { id: 'growth', label: 'نمو', icon: '🌱', tone: 'teal' },
+  { id: 'vision', label: 'رؤية', icon: '🔭', tone: 'rose' }
+];
+export const NEED_TYPES = {
+  late:     { icon: '⏰', label: 'متأخر', action: 'افتح', rank: 0 },
+  seats:    { icon: '🪑', label: 'مقاعد شاغرة', action: 'اطلب الإكمال', rank: 1 },
+  reqs:     { icon: '📋', label: 'متطلبات ناقصة', action: 'أسند', rank: 2 },
+  approval: { icon: '⚖', label: 'بانتظار الاعتماد', action: 'اعتمد', rank: 3 },
+  mi:       { icon: '📥', label: 'اجتماعات MI جديدة', action: 'راجع', rank: 4 },
+  task:     { icon: '✅', label: 'مهمة اليوم', action: 'افتح', rank: 5 }
+};
+export const NEED_LIMIT = 7;
+export const SOON_DAYS = 30;
+export const PLAN_ADMIN_HREF = '#admin?tab=plan2027';
+
+const liveWork = (r) => r && !r.deleted_at && !r.archived_at && r.is_active !== false && r.status !== 'archived';
+const done = (p) => DONE.has(S(p.status));   /* المكتمل والملغى والمغلق: لا تأخر ولا «خلال 30 يوماً» */
+const phaseDate = (p) => S(p.end_date || p.start_date).slice(0, 10);
+
+/* حلقة المستهدف: نسبة 0..100 أو null */
+export function ringOf(t) {
+  return { ...t, ring: t.percent == null ? null : Math.max(0, Math.min(100, Math.round(t.percent))) };
+}
+
+/**
+ * buildCockpit(full, opts) → { top, level, year, goal, targets, kinds, needs }
+ * opts: { level, today, year, owner, canWrite(cid), canFinance, healthOf(raw), targets (deckTargets), goal,
+ *         portfolioKinds, miRows, miOn, seatsOn, reqsOn, tasksOn, councilOfTask(t), limit }
+ */
+export function buildCockpit(full = {}, opts = {}) {
+  const { level = TOP, today = '', year = 2027, owner = false, canWrite = () => owner, canFinance = false,
+    healthOf = () => 'noplan', targets = [], goal = '', portfolioKinds = [], miRows = [], miOn = false,
+    seatsOn = false, reqsOn = false, tasksOn = false, councilOfTask = () => null, limit = NEED_LIMIT } = opts;
+  const L = applyLevel(full, level);
+  const may = (cid) => owner || (cid != null && !!canWrite(S(cid)));
+  const councils = new Map((full.councils || []).map(c => [S(c.id), c]));
+  const pfs = new Map((full.portfolios || []).map(p => [S(p.id), p]));
+  const orgs = new Map((full.orgs || []).map(o => [S(o.id), o]));
+  const kindOf = (pf) => resolveKind('portfolio', pf, { kinds: portfolioKinds, council: councils.get(S(pf?.council_id)) });
+  const soonEnd = addDays(today, SOON_DAYS);
+  const phasesBy = new Map();
+  for (const p of full.project_phases || []) {
+    if (p.deleted_at) continue;
+    const k = S(p.item_id);
+    (phasesBy.get(k) || phasesBy.set(k, []).get(k)).push(p);
+  }
+
+  /* ─── 2. المحافظ ─── */
+  const works = L.works.filter(liveWork);
+  const cards = new Map(KIND_CARDS.map(k => [k.id, { ...k, n: 0, health: { on_track: 0, at_risk: 0, late: 0, noplan: 0, paused: 0 },
+    soon: 0, pfIds: new Set(), split: new Map(), finance: canFinance ? { redRisks: 0 } : null }]));
+  const workInfo = [];
+  for (const w of works) {
+    const home = resolveHome(w, full);
+    const pf = home.portfolioId ? pfs.get(S(home.portfolioId)) : null;
+    const cid = S(home.councilId || pf?.council_id || '');
+    const h = healthOf(w);
+    workInfo.push({ w, cid, h });
+    const card = pf ? cards.get(kindOf(pf)) : null;
+    if (!card) continue;
+    card.n++;
+    card.health[card.health[h] != null ? h : 'noplan']++;
+    card.pfIds.add(S(pf.id));
+    const oid = S(councils.get(cid)?.org_id || '');
+    if (oid) card.split.set(oid, (card.split.get(oid) || 0) + 1);
+    for (const p of phasesBy.get(S(w.id)) || []) {
+      const d = phaseDate(p);
+      if (p.is_milestone && !done(p) && d && d >= today && d <= soonEnd) card.soon++;
+    }
+    if (card.finance) card.finance.redRisks += (full.risks || []).filter(r => S(r.item_id) === S(w.id) && isRedOpen(r)).length;
+  }
+  const lv = { ...(L.orgId ? { f_o: L.orgId } : { f_o: '' }), ...(L.brandId ? { f_b: L.brandId } : {}) };
+  const kinds = [...cards.values()].map(c => ({
+    id: c.id, label: c.label, icon: c.icon, tone: c.tone, n: c.n, health: c.health, soon: c.soon, finance: c.finance,
+    split: L.top ? [...c.split].map(([id, n]) => ({ id, name: nameOf(orgs.get(id)), n }))
+      .sort((a, b) => b.n - a.n || (orgs.get(a.id)?.sort_order ?? 0) - (orgs.get(b.id)?.sort_order ?? 0)) : [],
+    href: '#board?' + new URLSearchParams({ ...lv, ...(c.pfIds.size ? { f_pf: [...c.pfIds].join(',') } : {}) }).toString()
+  }));
+
+  /* ─── 3. يحتاج قرارك ─── */
+  const needs = [];
+  /* ⏰ المتأخر: أسوأ مرحلة أو معلم متأخر لكل عمل، أو حكم «متأخر» بلا مرحلة */
+  for (const { w, cid, h } of workInfo) {
+    if (!may(cid) || h === 'paused') continue;   /* الموقوف (بنفسه أو بأبيه) لا يُعدّ متأخراً */
+    let worst = null;
+    for (const p of phasesBy.get(S(w.id)) || []) {
+      const d = phaseDate(p);
+      if (done(p) || !d || d >= today) continue;
+      const days = dayDiff(d, today);
+      if (!worst || days > worst.days) worst = { p, days };
+    }
+    if (!worst && h !== 'late') continue;
+    const what = worst ? (worst.p.is_milestone ? 'معلم' : 'مرحلة') + ' «' + nameOf(worst.p) + '»' : 'العمل';
+    needs.push({ type: 'late', key: 'late:' + S(w.id), weight: worst ? worst.days : 0, days: worst ? worst.days : null,
+      title: nameOf(w), sub: worst ? `${what} متأخر ${worst.days} يوماً` : 'حكم الصحة: متأخر',
+      href: '#item?id=' + enc(S(w.id)) + '&tab=plan' });
+  }
+  /* 🪑 المقاعد الشاغرة */
+  if (seatsOn) for (const c of L.councils) {
+    if (!may(c.id)) continue;
+    const sm = seatSummary(seatsOf(full, c));
+    if (!sm.vacant) continue;
+    needs.push({ type: 'seats', key: 'seats:' + S(c.id), weight: sm.vacant, title: nameOf(c),
+      sub: `${sm.vacant} من ${sm.total} مقاعد شاغرة`, href: '#seats?council=' + enc(S(c.id)) });
+  }
+  /* 📋 المتطلبات الناقصة: مجمّعة بالعنوان عبر المجالس */
+  if (reqsOn) {
+    const byTitle = new Map();
+    for (const c of L.councils) {
+      if (!may(c.id)) continue;
+      for (const r of reqsOf(full, c, today)) {
+        if (r.status === 'done' || r.status === 'na') continue;
+        const k = S(r.title).trim();
+        const g = byTitle.get(k) || byTitle.set(k, { title: k, councils: [], overdue: 0 }).get(k);
+        if (!g.councils.some(x => S(x.id) === S(c.id))) g.councils.push(c);
+        if (r.overdue) g.overdue++;
+      }
+    }
+    for (const g of byTitle.values()) {
+      const one = g.councils.length === 1;
+      needs.push({ type: 'reqs', key: 'reqs:' + g.title, weight: g.councils.length + g.overdue, title: g.title,
+        sub: one ? `ناقص في ${nameOf(g.councils[0])}` : `ناقص في ${g.councils.length} مجالس`,
+        href: one ? '#reqs?council=' + enc(S(g.councils[0].id)) : '#reqs' });
+    }
+  }
+  /* ⚖ الخطة المقترحة: للمالك وحده (الاعتماد من لوحة المجلس) */
+  if (owner) {
+    const plan = approvalPlan(full, { itemIds: works.map(w => S(w.id)), year });
+    if (!plan.empty) {
+      const parts = [];
+      if (plan.counts.items) parts.push(`${plan.counts.items} عملاً`);
+      if (plan.counts.phases) parts.push(`${plan.counts.phases} مرحلة`);
+      if (plan.counts.milestones) parts.push(`${plan.counts.milestones} معلماً`);
+      needs.push({ type: 'approval', key: 'approval', weight: plan.items.length + plan.phases.length, title: `خطة ${year} المقترحة`,
+        sub: parts.join(' و') + ' بانتظار الاعتماد',
+        href: '#roadmap?' + new URLSearchParams({ view: 'board', year: String(year), ...lv }).toString() });
+    }
+  }
+  /* 📥 اجتماعات MI الجديدة: للمالك وحده، ومن المحفوظ محلياً */
+  if (owner && miOn) {
+    const n = (miRows || []).filter(r => !r.deleted_at && (r.state || 'new') === 'new').length;
+    if (n) needs.push({ type: 'mi', key: 'mi', weight: n, title: `${n} ${n === 1 ? 'اجتماع جديد' : n === 2 ? 'اجتماعان جديدان' : 'اجتماعات جديدة'} من MI`,
+      sub: 'بانتظار المراجعة والاستيراد', href: '#archive?sub=mi' });
+  }
+  /* ✅ مهام اليوم: المفتوحة المستحقة اليوم في مجالس يكتب فيها المستخدم */
+  if (tasksOn) for (const t of full.tasks || []) {
+    if (t.deleted_at || t.done || S(t.due_date).slice(0, 10) !== today) continue;
+    /* مهام المستخدم نفسه (RLS): لا تُحجب بصلاحية الكتابة؛ وبلا مجلس تظهر في القمة وحدها */
+    const cid = councilOfTask(t);
+    if (L.councilIds && (cid == null || !L.has(cid))) continue;
+    needs.push({ type: 'task', key: 'task:' + S(t.id), weight: Number(t.priority) || 2, title: S(t.title),
+      sub: t.assignee ? `← ${S(t.assignee)}` : 'مستحقة اليوم', href: '#tasks' });
+  }
+  needs.sort((a, b) => NEED_TYPES[a.type].rank - NEED_TYPES[b.type].rank || b.weight - a.weight || a.title.localeCompare(b.title, 'ar'));
+  for (const n of needs) Object.assign(n, { icon: NEED_TYPES[n.type].icon, label: NEED_TYPES[n.type].label, action: NEED_TYPES[n.type].action });
+
+  /* ─── 1. العام ─── */
+  const rings = targets.map(ringOf);
+  const st = { approved: 0, proposed: 0, tbd: 0 };
+  for (const t of rings) if (st[t.state] != null) st[t.state]++;
+  const measured = rings.filter(t => t.ring != null);
+  const overall = measured.length ? Math.round(measured.reduce((s, t) => s + t.ring, 0) / measured.length) : null;
+
+  return {
+    top: L.top, orgId: L.orgId, brandId: L.brandId, year, goal: S(goal),
+    targets: { list: rings, empty: !rings.length, states: st, overall, adminHref: owner ? PLAN_ADMIN_HREF : null },
+    kinds, works: works.length,
+    needs: { all: needs, top: needs.slice(0, limit), more: Math.max(0, needs.length - limit), empty: !needs.length }
+  };
+}
