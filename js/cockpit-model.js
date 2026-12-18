@@ -188,6 +188,11 @@ export function buildCockpit(full = {}, opts = {}) {
   for (const n of needs) Object.assign(n, { icon: NEED_TYPES[n.type].icon, label: NEED_TYPES[n.type].label, action: NEED_TYPES[n.type].action, follow: !!n.follow });
   /* L3: «يحتاج قرارك» = ما يقدر على فعله وحده (فيبقى «ينتظر قراري» صادقاً)؛ «للمتابعة» مجموعة بعددها */
   const act = needs.filter(n => !n.follow), follow = needs.filter(n => n.follow);
+  /* L5 «قمرة القيادة»: الأرقام الثلاثة وقوائمها من مصدر واحد؛ العدد = طول القائمة (لا عدّ منفصل) */
+  const riskRows = workInfo.filter(x => x.h === 'at_risk').map(({ w, cid }) => ({ type: 'risk', key: 'risk:' + S(w.id), title: nameOf(w),
+    sub: 'حكم الصحة: معرّض للخطر', href: '#item?id=' + enc(S(w.id)) + '&tab=plan', follow: !may(cid) }))
+    .sort((a, b) => a.title.localeCompare(b.title, 'ar'));
+  const pulse = { late: needs.filter(n => n.type === 'late'), risk: riskRows, need: act };
 
   /* ─── 1. العام ─── */
   const rings = targets.map(ringOf);
@@ -201,8 +206,64 @@ export function buildCockpit(full = {}, opts = {}) {
     targets: { list: rings, empty: !rings.length, states: st, overall, adminHref: owner ? PLAN_ADMIN_HREF : null },
     kinds: seePf ? kinds : [], portfolios: seePf, works: works.length,
     /* L1: عدد «متأخر» = عدد احتياجات «متأخر» (الحكم الموحّد)؛ L3: القابلة للفعل و«للمتابعة» معاً كما في #board */
-    late: needs.filter(n => n.type === 'late').length,
+    late: pulse.late.length,
+    pulse, counts: { late: pulse.late.length, risk: pulse.risk.length, need: pulse.need.length },
     needs: { all: act, top: act.slice(0, limit), more: Math.max(0, act.length - limit), empty: !act.length },
     follow: { all: follow, n: follow.length, empty: !follow.length }
   };
+}
+
+/* ─── L5 «قمرة القيادة»: الجملة والأرقام الثلاثة والأسهم ─── */
+export const PULSE_KEYS = ['late', 'risk', 'need'];
+export const PULSE = {
+  late: { label: 'متأخر', icon: '⏰', title: 'الأعمال المتأخرة' },
+  risk: { label: 'معرّض', icon: '⚠', title: 'الأعمال المعرّضة للخطر' },
+  need: { label: 'ينتظر قراري', icon: '⚖', title: 'ما ينتظر قراري' }
+};
+export const isPulseKey = (k) => PULSE_KEYS.includes(S(k));
+/* القائمة المستهدفة لرقم: الصفوف نفسها التي عُدّ منها الرقم */
+export const pulseRows = (m, key) => (isPulseKey(key) && m?.pulse ? m.pulse[key] : []);
+
+/* رابط القائمة: #structure?fh=…&f_o=…[&f_b=…] بالمستوى صريحاً (فتُبنى القائمة بالمستوى نفسه) */
+export function pulseHref(key, level = {}) {
+  const q = new URLSearchParams({ fh: key, f_o: S(level.orgId || '') });
+  if (level.brandId) q.set('f_b', S(level.brandId));
+  return '#structure?' + q.toString();
+}
+
+/* الجملة الواحدة بالحكم: حتمية من الأعداد (works: أعمال النطاق لنسبة المتأخر) */
+export function pulseSentence({ late = 0, risk = 0, need = 0 } = {}, works = 0) {
+  const parts = (late || risk) ? [late ? `${late} متأخر` : '', risk ? `${risk} معرّض` : ''].filter(Boolean).join(' و') : 'لا متأخر ولا معرّض';
+  if (need > 0) return { tone: 'red', icon: '🔴', head: 'يحتاج تدخلك', text: `${need} ينتظر قرارك · ${parts}` };
+  if (late > 0 && late * 4 >= Math.max(1, works)) return { tone: 'amber', icon: '🟠', head: 'يحتاج متابعة', text: parts };
+  return { tone: 'green', icon: '🟢', head: 'على المسار', text: parts };
+}
+
+/* السهم مقابل السابق؛ بلا سابق ← null (لا سهم). كل الثلاثة: النقص تحسّن */
+export function pulseArrow(now, prev) {
+  if (prev == null || !Number.isFinite(Number(prev))) return null;
+  const d = Number(now) - Number(prev);
+  if (d > 0) return { dir: 'up', glyph: '↑', delta: d, label: `ارتفع ${d} عن السابق`, good: false };
+  if (d < 0) return { dir: 'down', glyph: '↓', delta: -d, label: `انخفض ${-d} عن السابق`, good: true };
+  return { dir: 'same', glyph: '=', delta: 0, label: 'بلا تغيّر عن السابق', good: null };
+}
+
+/* مفتاح الختم: المستخدم وبصمة صلاحيته والمستوى، فلا يُقارن رقم مستخدم برقم غيره على الجهاز نفسه */
+export function pulseStampKey({ userId = '', role = '', views = null, councils = null } = {}, level = {}) {
+  const fp = [S(role), views ? [...views].map(S).sort().join(',') : '*', councils ? [...councils].map(S).sort().join(',') : '*'].join('|');
+  let h = 0;
+  for (const ch of fp) h = (h * 31 + ch.codePointAt(0)) >>> 0;
+  const lv = level.brandId ? `o:${level.orgId}:b:${level.brandId}` : level.orgId ? `o:${level.orgId}` : 'top';
+  return `u:${S(userId) || 'anon'}#${h.toString(36)}#${lv}`;
+}
+
+/* الختم المحلي السابق (حين لا يكفي ختم الصحة): مرة لكل يوم؛ «السابق» = آخر يوم قبل اليوم.
+   stored: { day, cur:{late,risk,need}, prev:{…}|null } أو null ← { prev, next } */
+export function rollStamp(stored, today, counts) {
+  const ok = (o) => o && PULSE_KEYS.every(k => Number.isFinite(Number(o[k])));
+  const cur = Object.fromEntries(PULSE_KEYS.map(k => [k, Number(counts?.[k]) || 0]));
+  if (!stored || !ok(stored.cur) || !stored.day) return { prev: null, next: { day: today, cur, prev: null } };
+  if (S(stored.day) < S(today)) return { prev: stored.cur, next: { day: today, cur, prev: stored.cur } };
+  const prev = ok(stored.prev) ? stored.prev : null;
+  return { prev, next: { day: S(stored.day), cur, prev } };
 }

@@ -26,9 +26,11 @@ const KINDS = [{ id: 'product', name: 'منتج' }, { id: 'initiative', name: '�
 /* v6.56: «معرّض للخطر» خيار مستقل؛ 'plan' (بخطة) يبقى للتوافق ويشمل المعرّض وعلى المسار */
 const STATUSES = [{ id: 'late', name: 'متأخر' }, { id: 'at_risk', name: 'معرّض للخطر' }, { id: 'plan', name: 'بخطة' }, { id: 'noplan', name: 'بلا خطة' }];
 
+const FH = new Set(['late', 'risk', 'need']);   /* L5: مرآة PULSE_KEYS في cockpit-model.js */
 export function parseFilters(params = {}) {
   const f = { q: String(params.q || '').trim(), arch: String(params.arch || '') === '1' };   /* v6.64: «يشمل المؤرشف» */
   for (const [k, d] of Object.entries(FIELDS)) f[k] = params[d.param] ? String(params[d.param]).split(',').filter(Boolean) : [];
+  if (FH.has(String(params.fh || ''))) f.fh = String(params.fh);   /* L5: قائمة رقم «نظرة» (late|risk|need) */
   return f;
 }
 export function serializeFilters(f) {
@@ -36,6 +38,7 @@ export function serializeFilters(f) {
   for (const [k, d] of Object.entries(FIELDS)) if (f[k]?.length && !(k === 'c' && f._cFromO)) out[d.param] = f[k].join(',');
   if (f.q) out.q = f.q;
   if (f.arch) out.arch = '1';
+  if (f.fh) out.fh = f.fh;
   return out;
 }
 export const activeCount = (f) => Object.keys(FIELDS).reduce((a, k) => a + (f[k]?.length && !(k === 'c' && f._cFromO) ? 1 : 0), 0) + (f.q ? 1 : 0);

@@ -20,6 +20,9 @@ import { openEditItemModal, deleteItem, openEditConceptModal } from './portfolio
 import { runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
 import { gearHtml, wireGears } from '../components/gear.js';
 import { planningScope } from '../council-data.js';
+import { cockpitModel } from '../components/cockpit.js';   /* L5 */
+import { parseFilters } from '../filters.js';
+import { PULSE, PULSE_KEYS, isPulseKey, pulseRows, pulseHref } from '../cockpit-model.js';
 
 const ADD_LABEL = { concept: 'مفهوم جديد', product: 'منتج جديد', initiative: 'مبادرة جديدة', project: 'مشروع جديد' };
 const TABS = [
@@ -29,7 +32,29 @@ const TABS = [
   { key: 'project',    label: 'المشاريع',  icon: KIND.project.icon }
 ];
 
+/* L5 «قمرة القيادة»: #structure?fh=late|risk|need&f_o=…[&f_b=…] — قائمة الرقم نفسها من cockpit-model
+   (pulseRows على نموذج buildCockpit بالمستوى والصلاحيات نفسها)، فعدد الصفوف = الرقم أعلى «نظرة» */
+function renderPulseList(root, store, params) {
+  const key = String(params.fh);
+  const level = { orgId: params.f_o || null, brandId: params.f_o && params.f_b ? params.f_b : null };
+  const m = cockpitModel(store, params, level, { pulseOnly: true });
+  const rows = pulseRows(m, key);
+  const lv = { orgId: m.orgId, brandId: m.brandId };
+  const back = m.orgId ? '#org?' + new URLSearchParams({ o: m.orgId, ...(m.brandId ? { f_b: m.brandId } : {}) }).toString() : '#home';
+  root.innerHTML = `<section class="px-page" data-pulse-list="${attr(key)}" data-n="${rows.length}">
+    <header class="px-head"><h2>${esc(PULSE[key].icon)} ${esc(PULSE[key].title)} <span class="px-n tnum" data-pulse-count>${rows.length}</span></h2>
+      <span class="it-muted">${esc(m.name)}</span>
+      <a class="btn sm ghost" href="${attr(back)}">العودة إلى نظرة</a></header>
+    <nav class="px-tabs" aria-label="أرقام نظرة">${PULSE_KEYS.map(k => `<a class="btn sm${k === key ? ' primary' : ''}" href="${attr(pulseHref(k, lv))}"${k === key ? ' aria-current="page"' : ''}>${esc(PULSE[k].label)} <b class="tnum">${m.counts[k]}</b></a>`).join('')}</nav>
+    ${rows.length ? `<ol class="px-rows" role="list">${rows.map(r => `<li class="px-row" data-pulse-row="${attr(r.key)}" data-pulse-type="${attr(r.type)}">
+      <a href="${attr(r.href)}">${esc(r.title)}</a><span class="px-sub">${r.label ? esc(r.label) + ' · ' : ''}${esc(r.sub)}</span>
+      <span class="px-badge${r.follow ? ' follow' : ''}">${r.follow ? 'للمتابعة' : esc(r.action || 'افتح')}</span></li>`).join('')}</ol>`
+      : '<p class="px-rows px-empty" data-pulse-empty>🟢 لا شيء هنا الآن.</p>'}
+  </section>`;
+}
+
 export function renderStructure(root, store, router, params = {}) {
+  { const fh = parseFilters(params).fh; if (isPulseKey(fh)) return renderPulseList(root, store, { ...params, fh }); }
   const { f, state: st } = planningScope(store, { ...params, q: '' }, { includeOtherPortfolios: true });
   const tab = TABS.some(t => t.key === params.tab) ? params.tab : (params.concept ? 'product' : 'product');
   const conceptId = params.concept || '';

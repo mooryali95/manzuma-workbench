@@ -1,6 +1,8 @@
 /* Q2: الوضعان «القيادة» و«التشغيل» — العضوية والترحيل واستثناء المسار المخفي والصلاحيات */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { PULSE_KEYS } from '../js/cockpit-model.js';
+import { PULSE_ROUTE_KEYS } from '../js/nav-model.js';
 import { navForMode, resolveMode, sectionTabs, buildNav, MODES, DEFAULT_MODE, isLeadPage, TABS, SECTION_TABS, routeTab, tabHref, isOpsOnlyRoute, startRouteFor, showsTools } from '../js/nav-model.js';
 
 const keys = (l) => l.map(i => i.key);
@@ -97,4 +99,14 @@ test('L4: تبويب القيادة لا يهبط على صفحة تشغيل (ا
   }
   assert.ok(keys(navForMode('ops', treeOnly, 'home').tabs).includes('hub'), 'التشغيل كما كان');
   assert.deepEqual(keys(navForMode('lead', null, 'home', org).tabs), ['overview', 'hub', 'councils', 'plan']);
+});
+
+test('L5: قائمة رقم «نظرة» ليست صفحة تشغيل، و«الهيكل» بلا fh صالح يبقى تشغيلاً', () => {
+  assert.deepEqual(PULSE_ROUTE_KEYS, PULSE_KEYS);
+  for (const k of PULSE_KEYS) {
+    assert.equal(isOpsOnlyRoute(`structure?fh=${k}&f_o=`), false, k);
+    assert.equal(isOpsOnlyRoute(`structure?fh=${k}&f_o=o1&f_b=b1`), false, k);
+  }
+  assert.equal(isOpsOnlyRoute('structure'), true);
+  assert.equal(isOpsOnlyRoute('structure?fh=milestone_late'), true);
 });
