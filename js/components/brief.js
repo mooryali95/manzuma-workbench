@@ -12,13 +12,14 @@ import { escapeText as esc } from '../utils.js';
 import { toastSuccess, toastInfo } from './toast.js';
 import { gregorian } from '../dates.js';
 import { softFail } from '../soft-fail.js';
+import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
 
 const ID = 'brief';
 const fmtDay = (iso) => gregorian(iso, { year: false });
 
 /* level: { type:'all' } أو مستوى المدار؛ title: اسم المستوى */
 export function openBrief(store, level = { type: 'all' }, title = 'كل المجالس') {
-  const m = buildOrbit(store, level);
+  const m = buildOrbit(store, level, Date.now(), null, { verdictOf: verdictFn(store) });   /* L1 */
   let b = buildBrief({ m, decisions: store.decisions || [], risks: store.full?.risks || [], title });
   const mm = mount();
   mm.querySelector('#br-title').textContent = 'الموجز الأسبوعي';

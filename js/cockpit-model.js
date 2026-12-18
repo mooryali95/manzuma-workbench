@@ -16,6 +16,7 @@ import { approvalPlan } from './gates-model.js';
 import { dayDiff, addDays } from './dates.js';
 import { isRedOpen } from './finance-model.js';
 import { DONE } from './scope-model.js';
+import { latePhase } from './metrics.js';   /* L1: تعريف المرحلة المتأخرة الواحد */
 
 const S = (v) => (v == null ? '' : String(v));
 const nameOf = (r) => r?.name_ar || r?.name || '';
@@ -28,11 +29,13 @@ export const KIND_CARDS = [
 ];
 export const NEED_TYPES = {
   late:     { icon: '⏰', label: 'متأخر', action: 'افتح', rank: 0 },
-  seats:    { icon: '🪑', label: 'مقاعد شاغرة', action: 'اطلب الإكمال', rank: 1 },
-  reqs:     { icon: '📋', label: 'متطلبات ناقصة', action: 'أسند', rank: 2 },
-  approval: { icon: '⚖', label: 'بانتظار الاعتماد', action: 'اعتمد', rank: 3 },
-  mi:       { icon: '📥', label: 'اجتماعات MI جديدة', action: 'راجع', rank: 4 },
-  task:     { icon: '✅', label: 'مهمة اليوم', action: 'افتح', rank: 5 }
+  /* L1: معلم أو مرحلة فات موعدها على عمل حكمه غير «متأخر»: يُعرض منفصلاً ولا يُعدّ في «متأخر» */
+  milestone_late: { icon: '◆', label: 'معلم متأخر', action: 'افتح', rank: 1 },
+  seats:    { icon: '🪑', label: 'مقاعد شاغرة', action: 'اطلب الإكمال', rank: 2 },
+  reqs:     { icon: '📋', label: 'متطلبات ناقصة', action: 'أسند', rank: 3 },
+  approval: { icon: '⚖', label: 'بانتظار الاعتماد', action: 'اعتمد', rank: 4 },
+  mi:       { icon: '📥', label: 'اجتماعات MI جديدة', action: 'راجع', rank: 5 },
+  task:     { icon: '✅', label: 'مهمة اليوم', action: 'افتح', rank: 6 }
 };
 export const NEED_LIMIT = 7;
 export const SOON_DAYS = 30;
@@ -104,19 +107,21 @@ export function buildCockpit(full = {}, opts = {}) {
 
   /* ─── 3. يحتاج قرارك ─── */
   const needs = [];
-  /* ⏰ المتأخر: أسوأ مرحلة أو معلم متأخر لكل عمل، أو حكم «متأخر» بلا مرحلة */
+  /* ⏰ المتأخر: حكم الصحة الموحّد وحده (healthOf = verdictOf)، فيساوي عددُه «متأخر» في البطاقات والمجالس؛
+     وأسوأ مرحلة أو معلم متأخر يشرحه. L1: المعلم أو المرحلة الفائتة على عمل حكمه غير «متأخر» ← «معلم متأخر» */
+  const overdue = (p) => !done(p) && (latePhase(p, today) || (!!p.is_milestone && !p.end_date && !!phaseDate(p) && phaseDate(p) < today));
   for (const { w, cid, h } of workInfo) {
     if (!may(cid) || h === 'paused') continue;   /* الموقوف (بنفسه أو بأبيه) لا يُعدّ متأخراً */
     let worst = null;
     for (const p of phasesBy.get(S(w.id)) || []) {
-      const d = phaseDate(p);
-      if (done(p) || !d || d >= today) continue;
-      const days = dayDiff(d, today);
+      if (!overdue(p)) continue;
+      const days = dayDiff(phaseDate(p), today);
       if (!worst || days > worst.days) worst = { p, days };
     }
-    if (!worst && h !== 'late') continue;
+    const late = h === 'late';
+    if (!worst && !late) continue;
     const what = worst ? (worst.p.is_milestone ? 'معلم' : 'مرحلة') + ' «' + nameOf(worst.p) + '»' : 'العمل';
-    needs.push({ type: 'late', key: 'late:' + S(w.id), weight: worst ? worst.days : 0, days: worst ? worst.days : null,
+    needs.push({ type: late ? 'late' : 'milestone_late', key: (late ? 'late:' : 'ms:') + S(w.id), weight: worst ? worst.days : 0, days: worst ? worst.days : null,
       title: nameOf(w), sub: worst ? `${what} متأخر ${worst.days} يوماً` : 'حكم الصحة: متأخر',
       href: '#item?id=' + enc(S(w.id)) + '&tab=plan' });
   }
@@ -190,6 +195,8 @@ export function buildCockpit(full = {}, opts = {}) {
     top: L.top, orgId: L.orgId, brandId: L.brandId, year, goal: S(goal),
     targets: { list: rings, empty: !rings.length, states: st, overall, adminHref: owner ? PLAN_ADMIN_HREF : null },
     kinds, works: works.length,
+    /* L1: عدد «متأخر» = عدد احتياجات «متأخر» (الحكم الموحّد) */
+    late: needs.filter(n => n.type === 'late').length,
     needs: { all: needs, top: needs.slice(0, limit), more: Math.max(0, needs.length - limit), empty: !needs.length }
   };
 }

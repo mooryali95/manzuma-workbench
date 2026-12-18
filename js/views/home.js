@@ -9,7 +9,7 @@ import { associatedHtml } from '../components/associated-councils.js';
  */
 import { homeCards, SETUP_HREF } from '../home-model.js';
 import { cockpitModel, cockpitHtml, bindCockpit } from '../components/cockpit.js';   /* Q1: لوحة القيادة */
-import { healthOfItem } from '../health-model.js';
+import { verdictOf } from '../health-model.js';
 import { isOwnerOf } from '../components/entity-groups.js';
 import { resolveLevel } from '../level-model.js';
 import { effectiveParams, setScope } from '../scope.js';
@@ -37,7 +37,7 @@ export function renderHome(root, store, router, params = {}, access = {}) {
   const cards = homeCards(full, {
     today, councils: store.councils || [],
     orgs: store.orgsEnabled ? store.orgs : [], councilKinds: store.councilKinds, portfolioKinds: store.portfolioKinds,
-    healthOf: (r) => healthOfItem(store, r, today),
+    healthOf: (r) => verdictOf(store, r, today),
     statusOf: (r, t) => store.life?.status?.(t, r) || 'active'
   });
   const owner = isOwnerOf(store);

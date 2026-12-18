@@ -14,7 +14,8 @@
  */
 
 import { portfolioFinance, financeIndexSSOT, groupByItem, withoutAmounts } from './finance-model.js';   /* v6.70 */
-import { healthOfItem } from './health-model.js';
+import { verdictOf } from './health-model.js';
+import { DONE } from './scope-model.js';   /* L1: تعريف المنجز الواحد */
 import { riyadhToday, dayDiff } from './dates.js';
 import { count } from './ar.js';
 import { dueDateOf } from './board-model.js';
@@ -23,7 +24,6 @@ import { resolveHome } from './hierarchy-model.js';
 
 /* v6.64: الحيّ بالمصفاة الموحّدة (lifecycle-model.isLive): لا المؤرشف بنفسه أو تبعاً لمحفظته أو مجلسه، ولا المحذوف */
 const live = (data, tb) => { const L = lifeOf(data); return (data?.[tb] || []).filter(r => r && r.is_active !== false && L.isLive(tb, r)); };
-const DONE = new Set(['completed', 'done', 'cancelled', 'canceled', 'closed']);
 export const HEALTH_ORDER = { late: 0, at_risk: 1, noplan: 2, on_track: 3 };
 export const EXC_ORDER = { late: 0, at_risk: 1, noplan: 2, stale: 3 };
 const isoDay = (v) => (v ? String(v).slice(0, 10) : null);
@@ -72,7 +72,7 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
   const portfolio = live(data, 'portfolios').find(p => String(p.id) === id) || null;
   const councils = store?.councils || data.councils || store?.full?.councils || [];
   const council = portfolio?.council_id != null ? councils.find(c => String(c.id) === String(portfolio.council_id)) || null : null;
-  const hOf = healthOf || ((raw) => healthOfItem(store, raw, today));
+  const hOf = healthOf || ((raw) => verdictOf(store, raw, today));   /* L1: الحكم الموحّد */
 
   const { items: raws, concepts } = membersOf(data, id);
   const brands = new Map((store?.brands || data.brands || []).map(b => [String(b.id), b]));

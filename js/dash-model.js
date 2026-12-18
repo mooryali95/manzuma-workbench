@@ -14,6 +14,7 @@ import { riskRegister } from './exec-model.js';
 import { riyadhToday } from './dates.js';
 import { isRedOpen, needsMitigation } from './finance-model.js';
 import { WEEK_MS, countWas, wasRed, wasNomit, wasDecisionPending, dashTrend, countHealthWas } from './trend-model.js';   /* X3 */
+import { verdictFn } from './health-model.js';   /* L1: الحكم الموحّد */
 
 const SCOPE = ['o', 'c', 'pf', 'b', 'e'];
 export const DASH_OPEN_KEY = 'mi_dash_open';
@@ -46,7 +47,7 @@ export function itemsInScope(store, f, today = riyadhToday(), extra = () => true
 export function decisionsInScope(store, f, now = Date.now()) {
   if (!store?.councils?.length) return [];
   const m = rawMatcher(store, scopeOnly(f));
-  return buildOrbit(store, { type: 'all' }, now, m ? (i) => m(i.raw || i) : null).decisions;
+  return buildOrbit(store, { type: 'all' }, now, m ? (i) => m(i.raw || i) : null, { verdictOf: verdictFn(store) }).decisions;
 }
 
 /* خانات اللوحة: { key, n, label, tone, href } */

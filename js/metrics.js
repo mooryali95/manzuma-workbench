@@ -31,9 +31,20 @@ export function itemHealth({ planned = null, actual = null, criticalLate = 0, la
   return DELAY.on_track;
 }
 
-/* مراحل يدوية متأخرة: غير مكتملة وانتهى موعدها (today بصيغة YYYY-MM-DD) */
-export const latePhases = (phases, today) =>
-  (phases || []).filter(p => p && p.status !== 'completed' && p.end_date && p.end_date < today);
+/* L1: تعريف واحد للمنجز (المكتمل والملغى والمغلق)؛ scope-model يعيد تصديره لبقية الواجهة */
+export const DONE = new Set(['completed', 'done', 'cancelled', 'canceled', 'closed']);
+export const isDone = (status) => DONE.has(String(status ?? '').toLowerCase());
+
+/* L1: مرحلة (أو معلم) متأخرة: غير محذوفة ولا منجزة، وانتهى موعدها end_date قبل اليوم (YYYY-MM-DD) */
+export const latePhase = (p, today) =>
+  !!(p && !p.deleted_at && !isDone(p.status) && p.end_date && String(p.end_date).slice(0, 10) < today);
+/* مراحل يدوية متأخرة: غير منجزة وانتهى موعدها */
+export const latePhases = (phases, today) => (phases || []).filter(p => latePhase(p, today));
+/* L1: مهمة خطة المخطِّط متأخرة: لم تكتمل (percent < 100) وانتهى موعدها finish */
+export const lateTask = (t, today) => !!(t && t.finish && t.finish < today && Math.max(0, Math.min(100, Number(t.percent) || 0)) < 100);
+/* L1: المهام العارضة المفتوحة التي فات موعدها due_date */
+export const overdueTasks = (tasks, today) =>
+  (tasks || []).filter(t => t && !t.deleted_at && !t.done && t.due_date && String(t.due_date).slice(0, 10) < today);
 export const phasesLateOf = (phases, today) => latePhases(phases, today).length > 0;
 
 /* حكم التأخر لعمل واحد من إشاراته */
@@ -45,8 +56,11 @@ export function delayBand({ hasPlan = false, planHealth = null, criticalLate = 0
   return DELAY.on_track;
 }
 
-/* عمل المدار (toInitiative) ← إشارات الحكم */
-export const delayOfWork = (it) => delayBand({
+/* عمل المدار (toInitiative) ← إشارات الحكم.
+   L1: إن حمل العمل الحكم الموحّد (verdict من verdictOf في الواجهة) فهو الحكم، والموقوف يبقى موقوفاً؛
+   وإلا (الموجز في الخادم) فمن الإشارات */
+const VERDICTS = new Set(Object.values(DELAY));
+export const delayOfWork = (it) => it?.paused ? DELAY.paused : VERDICTS.has(it?.verdict) ? it.verdict : delayBand({
   hasPlan: !!it?.planId, planHealth: it?.planHealth || null, criticalLate: it?.criticalLate || 0,
   phasesLate: !!it?.phasesLate, paused: !!it?.paused
 });

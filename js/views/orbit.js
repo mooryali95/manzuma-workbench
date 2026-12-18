@@ -10,6 +10,7 @@
 import { councilOrg, NO_ORG_LABEL, groupByEntity, flattenGroups } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, atTopLevel } from '../components/entity-groups.js';
 import { ORBIT, applyStages } from '../orbit-config.js';
+import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
 import { buildOrbit, verdict, planBand, nextSteps, daysAr, planSignals, isLateAndDecision, arcPath, polar, sectorAngles, trimText } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { parseFilters, parseScoped, serializeFilters, rawMatcher, filterBarHtml, bindFilterBar, activeCount as scopeActive } from '../filters.js';
@@ -69,10 +70,11 @@ export function renderOrbit(root, store, router, params = {}) {
   const effF = { ...curF, k: [], s: [], ...Object.fromEntries(['c', 'pf', 'b', 'e'].filter(k => !obFields.includes(k)).map(k => [k, []])) };
   const scope = rawMatcher(store, effF);
   const scopePred = scope ? (i) => scope(i.raw || i) : null;
-  const all = buildOrbit(store, level, Date.now(), scopePred);
+  const vo = { verdictOf: verdictFn(store) };   /* L1 */
+  const all = buildOrbit(store, level, Date.now(), scopePred, vo);
   const pred0 = orbitPredicate(obFilter);
   const pred = pred0 ? (scopePred ? (i) => scopePred(i) && pred0(i) : pred0) : null;
-  const m = pred ? buildOrbit(store, level, Date.now(), pred) : all;
+  const m = pred ? buildOrbit(store, level, Date.now(), pred, vo) : all;
   /* S3 (R2): في «منظومة قيمة» قطاعات المجالس بترتيب الكيان ثم نوع المجلس، والقوائم تحت كياناتها */
   const egTop = level.type === 'all' && atTopLevel(store);
   if (egTop) for (const mm of new Set([m, all])) mm.sectors = flattenGroups(groupByEntity(mm.sectors, sc => sc.id, store.full, { kindType: 'council' }));
@@ -521,7 +523,7 @@ function wire(root, store, router, m, level) {
     openList(list, `${sec?.name || ''} · ${where}`, level, (it) => openCard(it, store, router, reopen));
   }));
   root.querySelector('#ob-classify')?.addEventListener('click', () =>
-    openClassifier(buildOrbit(store, level).items, store, reopen));
+    openClassifier(buildOrbit(store, level, Date.now(), null, { verdictOf: verdictFn(store) }).items, store, reopen));
   root.querySelector('.ob-legend')?.addEventListener('toggle', (e) => { legendOpen = e.target.open; });
   const center = root.querySelector('[data-center]');
   if (center) act(center, () => root.querySelector('#ob-decisions')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth' }));

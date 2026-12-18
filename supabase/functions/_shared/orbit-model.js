@@ -167,7 +167,9 @@ export function bottleneck(items) {
 const validWip = (v) => { const n = Number(v); return v != null && v !== '' && Number.isInteger(n) && n >= 1 && n <= 50 ? n : null; };
 export const wipOf = (pfWip, councilWip) => validWip(pfWip) ?? validWip(councilWip) ?? ORBIT.wipDefault;
 
-export function buildOrbit(store, level, now = Date.now(), filter = null) {
+/* L1: opts.verdictOf(raw, tb) (اختياري) يختم على كل عمل الحكم الموحّد (health-model.verdictOf)،
+   فيحسب delayRollup والعدّادات بالحكم نفسه في القيادة والتشغيل؛ بلاه (الخادم) فمن إشارات الخطة */
+export function buildOrbit(store, level, now = Date.now(), filter = null, { verdictOf = null } = {}) {
   const councils = store.councils;
   let items = [];
   const sectors = new Map();
@@ -232,6 +234,7 @@ export function buildOrbit(store, level, now = Date.now(), filter = null) {
         /* v6.64: الموقوف يظهر بشارة وخارج عدّاد المتأخر */
         if (store.life?.isPaused?.(tb, raw)) items[items.length - 1].paused = true;
         if (store.includeArchived && store.life && !store.life.isLive(tb, raw)) items[items.length - 1].archived = true;
+        if (verdictOf) items[items.length - 1].verdict = verdictOf(raw, tb);
       }
     }
   }

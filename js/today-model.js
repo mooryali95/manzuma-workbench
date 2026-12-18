@@ -5,15 +5,16 @@
  */
 
 import { briefOf, groupTasks } from './tasks-model.js';
-import { daysAr, countAr, planBand, neckBody } from './orbit-model.js';
+import { daysAr, countAr, neckBody } from './orbit-model.js';
 import { count, verb } from './ar.js';
 import { finalStage, ORBIT } from './orbit-config.js';
+import { delayOfWork } from './metrics.js';
 
 /* v6.39: صحة الأعمال المفتوحة من خططها (بلا خطة: لا حكم) */
 /* v6.56: حكم الصحة يُمرَّر (healthOf(it) ← late|at_risk|on_track|noplan) لتوحيد قاعدة التأخر في الصفحة
    مع «من ينزلق» (healthOfItem)؛ الافتراضي من planBand ليبقى نقياً قابلاً للاختبار */
-const BAND_TO_HEALTH = { late: 'late', medium: 'at_risk', normal: 'on_track' };
-export const bandHealth = (it) => BAND_TO_HEALTH[planBand(it)] || 'noplan';
+/* L1: الافتراضي محوّل الحكم الموحّد (delayOfWork: الحكم المختوم verdict على العمل، وإلا الإشارات) */
+export const bandHealth = (it) => delayOfWork(it);
 export function workHealth(items = [], healthOf = bandHealth) {
   const last = finalStage();
   const h = { late: 0, risk: 0, ok: 0, noPlan: 0, total: 0 };

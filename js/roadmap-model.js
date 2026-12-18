@@ -18,6 +18,7 @@ import { productTail, resolveHome } from './hierarchy-model.js';
 import { norm } from './plan-pick.js';
 import { itemHealth, healthInputs } from './health-model.js';
 import { lifeOf } from './lifecycle-model.js';
+import { riskSignals } from './finance-model.js';
 
 const DAY = 86400000;
 const t = (d) => Date.parse(d + 'T00:00:00Z');
@@ -138,12 +139,14 @@ function roadmapGroups(state, full, selected, hideEmpty, life) {
  * work:    { key, level:'initiative'|'project', ..., hasPlan, milestones }
  */
 export function buildRoadmap(state, { planOf = () => null, planDataOf = () => null, brandOf = () => null, portfolioId = '',
-  portfolioIds = portfolioId ? [portfolioId] : [], homeData = state, hideEmpty = false, today = riyadhToday(), groupByPortfolio = false } = {}) {
+  portfolioIds = portfolioId ? [portfolioId] : [], homeData = state, hideEmpty = false, today = riyadhToday(), groupByPortfolio = false, healthOf = null } = {}) {
   const selected = new Set(portfolioIds.map(String));
   const L = lifeOf(homeData);
   const groups = roadmapGroups(state, homeData, selected, hideEmpty, L);
   const counts = { works: 0, planned: 0, late: 0, at_risk: 0, on_track: 0, done: 0, paused: 0, noPlan: 0, manual: 0, products: 0, concepts: 0, brands: 0, brandPlans: 0, readiness: 0 };
   const phasesOf = new Map();
+  /* L1: «على المسار» مع خطر أحمر مفتوح بلا معالجة ← «معرّض للخطر» (كما في healthOfItem) */
+  const escalate = (h, id) => h === 'on_track' && riskSignals((homeData.risks || []).filter(k => String(k.item_id) === String(id))).unmitigatedRed ? 'at_risk' : h;
   for (const ph of state.project_phases || []) { if (ph.deleted_at) continue; const k = String(ph.item_id); if (!phasesOf.has(k)) phasesOf.set(k, []); phasesOf.get(k).push(ph); }
 
   const workRow = ({ r, k }) => {
@@ -165,7 +168,8 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
        verdict لكل عمل؛ health (لون الشريط والتجميع) للعمل المخطَّط فقط، واليدوي يبقى محايداً */
     const hIn = healthInputs({ hasPlan: !!r.planner_project_id, data: planDataOf(r), summary: sum, phases: phasesOf.get(String(r.id)) || [], today });
     row.paused = L.isPaused(k === 'project' ? 'projects' : 'initiatives', r);
-    row.verdict = row.paused ? 'paused' : itemHealth(hIn);
+    /* L1: الحكم الموحّد الممرَّر (verdictOf، بتصعيد الخطر الأحمر)؛ وبلا متجر: القاعدة نفسها من البيانات */
+    row.verdict = row.paused ? 'paused' : healthOf ? healthOf(r) : escalate(itemHealth(hIn), r.id);
     if (span) row.health = actual >= 100 ? 'done' : row.verdict;
     counts.works++;
     if (span) counts.planned++; else counts.noPlan++;
