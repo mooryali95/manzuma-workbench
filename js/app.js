@@ -61,7 +61,7 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding } from './nav-model.js';
+import { buildNav, navForMode, MODES, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope } from './filters.js';
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
 import { resolveLevel, levelRouteParams, orgsList, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote } from './level-model.js';   /* V1 */
@@ -81,7 +81,7 @@ import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } f
 import { toast, toastError, toastSuccess, toastInfo, friendlyError } from './components/toast.js';
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
-import { setHubAccess, renderSectionTabs } from './components/hub-tabs.js';
+import { setHubAccess, renderSectionTabs, navMode, setNavMode } from './components/hub-tabs.js';
 import { mark as perfMark, summary as perfSummary, progressText } from './perf.js';   /* v6.74 */
 import { routeContext } from './route-context.js';
 import { renderLazy, nextToken, currentToken } from './lazy-view.js';   /* v6.74 */
@@ -478,6 +478,9 @@ function renderShellHeader(rootHeader) {
           <span class="acct-caret" aria-hidden="true">▾</span>
         </button>
         <div class="tools-pop acct-pop" id="acct-pop" role="menu" hidden>
+          <div class="tools-head mode-mi-head" role="presentation">وضع العرض</div>
+          ${MODES.map(m => `<button class="tools-item mode-mi" role="menuitemradio" data-mode="${m.key}" aria-checked="${navMode() === m.key}" title="${escape(m.hint)}">${escape(m.label)}</button>`).join('')}
+          <span class="tools-sep mode-mi-head" role="separator"></span>
           ${auth?.user ? '<button class="tools-item" role="menuitem" id="btn-passkeys">🔑 مفاتيح المرور</button>' : ''}
           ${auth?.user || BACKEND === 'local' ? '<button class="tools-item" role="menuitem" id="btn-push">🔔 الإشعارات</button>' : ''}
           ${auth?.user ? '<button class="tools-item" role="menuitem" id="btn-feedback">💬 أرسل ملاحظة</button>' : ''}
@@ -513,8 +516,11 @@ function renderShellHeader(rootHeader) {
       ${userChip}
       <span id="plan-bell-slot"></span>
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
+      <div class="mode-sw" role="radiogroup" aria-label="وضع العرض">
+        ${MODES.map(m => `<button type="button" class="mode-opt" role="radio" data-mode="${m.key}" aria-checked="${navMode() === m.key}" tabindex="${navMode() === m.key ? 0 : -1}" title="${escape(m.hint)}">${escape(m.label)}</button>`).join('')}
+      </div>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
-        ${nav.tabs.map(i => `<a class="nav-link" data-nav="${i.key}" href="${tabHref(i.key, null, navAccess())}">${icon(i.icon)} <span>${i.label}</span></a>`).join('')}
+        ${nav.tabs.map(i => `<a class="nav-link" data-nav="${i.key}"${i.lead ? ' data-lead="1"' : ''} href="${tabHref(i.key, null, navAccess())}">${icon(i.icon)} <span>${i.label}</span></a>`).join('')}
       </nav>
       ${canWrite ? '<button class="btn primary qc-btn" id="btn-new" type="button" aria-label="إضافة">＋ إضافة</button>' : ''}
       <div class="tools-menu">
@@ -569,7 +575,7 @@ function renderShellHeader(rootHeader) {
       if (btn.contains(e.target)) {
         pop.hidden = !pop.hidden;
         btn.setAttribute('aria-expanded', String(!pop.hidden));
-        if (!pop.hidden) pop.querySelector('.tools-item')?.focus();
+        if (!pop.hidden) [...pop.querySelectorAll('.tools-item')].find(x => x.offsetParent !== null)?.focus();
       } else closeAcct();
     });
     document.addEventListener('keydown', (e) => {
@@ -582,7 +588,7 @@ function renderShellHeader(rootHeader) {
       if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Home' && e.key !== 'End') return;
       const pop = ['tools-pop', 'acct-pop'].map(id => document.getElementById(id)).find(p => p && !p.hidden && p.contains(document.activeElement));
       if (!pop) return;
-      const items = [...pop.querySelectorAll('.tools-item')];
+      const items = [...pop.querySelectorAll('.tools-item')].filter(x => x.offsetParent !== null);
       const i = items.indexOf(document.activeElement);
       const n = e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : (i + (e.key === 'ArrowDown' ? 1 : -1) + items.length) % items.length;
       e.preventDefault();
@@ -600,6 +606,13 @@ function renderShellHeader(rootHeader) {
     /* V2: وجهة كل تبويب تتبع المستوى الحالي (f_o/f_b)، فتبديل التبويب يبقي المستوى */
     const lvl = currentLevel();
     header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.setAttribute('href', tabHref(a.dataset.nav, lvl, navAccess(), route)); });
+    /* Q2: الوضع يخفي التبويبات خارج «القيادة»، وتبويب المسار الحالي يبقى ظاهراً */
+    const mode = navMode();
+    const shown = new Set(navForMode(mode, navAccess(), route).tabs.map(t => t.key));
+    header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.hidden = !shown.has(a.dataset.nav); });
+    header.querySelectorAll('.mode-opt').forEach(b => { const on = b.dataset.mode === mode; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
+    header.querySelectorAll('.mode-mi').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+    document.body.dataset.navMode = mode;
     header.querySelectorAll('.nav-link[data-nav], .util-link[data-nav], .nav-more-item').forEach(a => {
       const active = a.dataset.nav === current;
       a.classList.toggle('active', active);
@@ -613,6 +626,30 @@ function renderShellHeader(rootHeader) {
     }
   };
   markActiveNav();
+  /* Q2: مفتاح الوضع (radiogroup: النقر والأسهم وHome/End) */
+  const sw = rootHeader.querySelector('.mode-sw');
+  const pickMode = (m, focus = false) => {
+    if (m === navMode()) return;
+    setNavMode(m);
+    markActiveNav();
+    renderSectionTabs(document.getElementById('section-tabs'), store);
+    if (focus) sw?.querySelector(`.mode-opt[data-mode="${m}"]`)?.focus();
+    const lab = MODES.find(x => x.key === m);
+    try { toastInfo(`وضع ${lab.label}: ${lab.hint}`); } catch {}
+  };
+  sw?.addEventListener('click', (e) => { const b = e.target.closest('.mode-opt'); if (b) pickMode(b.dataset.mode); });
+  /* على الهاتف الضيق يُطوى المفتاح في قائمة الحساب */
+  rootHeader.querySelectorAll('.mode-mi').forEach(b => b.addEventListener('click', () => pickMode(b.dataset.mode)));
+  sw?.addEventListener('keydown', (e) => {
+    const keys = MODES.map(m => m.key), i = keys.indexOf(navMode());
+    /* RTL: السهم الأيسر يتقدم */
+    const n = e.key === 'Home' ? 0 : e.key === 'End' ? keys.length - 1
+      : ['ArrowLeft', 'ArrowDown'].includes(e.key) ? (i + 1) % keys.length
+      : ['ArrowRight', 'ArrowUp'].includes(e.key) ? (i - 1 + keys.length) % keys.length : -1;
+    if (n < 0) return;
+    e.preventDefault();
+    pickMode(keys[n], true);
+  });
   if (window._markActiveNav) window.removeEventListener('hashchange', window._markActiveNav);
   window._markActiveNav = markActiveNav;
   window.addEventListener('hashchange', markActiveNav);

@@ -981,8 +981,6 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 #section-tabs:empty{ display:none; }
 .sec-tabs{ overflow-x:auto; scrollbar-width:none; }
 .sec-tabs::-webkit-scrollbar{ display:none; }
-.sec-adv{ background:none; border:0; font:inherit; cursor:pointer; color:var(--on-brand-a82); }
-.sec-adv b{ font-size:var(--fs-sm) !important; font-weight:600 !important; }
 body.mt-open #section-tabs, body.cb-printing #section-tabs{ display:none !important; }
 @media print{ #section-tabs{ display:none !important; } }
 
