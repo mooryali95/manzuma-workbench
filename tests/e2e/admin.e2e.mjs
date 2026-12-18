@@ -282,7 +282,7 @@ async function sg(page) {
     m.renderAdmin(document.getElementById('app-root'), store, router, { tab: 'works' }, { canSee: () => true, user: { email: 'v@x' } });
     return { tabs: [...document.querySelectorAll('.adm-tabs [data-tab]')].map(a => a.dataset.tab), ck: document.querySelectorAll('[data-sel]').length, handles: document.querySelectorAll('.drag-handle').length };
   });
-  check(J(viewer.tabs) === J(['structure', 'tags', 'works', 'archive']) && viewer.ck === 0, 'المشاهد: تبويبات القراءة بلا تحديد', J(viewer));
+  check(J(viewer.tabs) === J(['structure', 'tags', 'works', 'archive', 'snapshots']) &&   /* Q3: اللقطات لمن يرى المحافظ */ viewer.ck === 0, 'المشاهد: تبويبات القراءة بلا تحديد', J(viewer));
   await gotoHash(page, '#admin?tab=governance');
   check(await page.locator('.adm-body [data-gov="audit"]').count() === 1, 'تبويب «الحوكمة» يعرض أزراره');
 }

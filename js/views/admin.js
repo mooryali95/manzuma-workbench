@@ -35,6 +35,9 @@ const badge = (st) => st === 'paused' ? `<span class="badge-paused">${STATUS_LAB
 const openHref = (r) => r.kind === 'portfolio' ? `#portfolio?pf=${encodeURIComponent(r.id)}` : r.kind === 'line' ? `#concept?id=${encodeURIComponent(r.id)}`
   : r.kind === 'work' ? `#item?id=${encodeURIComponent(r.id)}` : r.kind === 'brand' ? '#brands' : r.kind === 'formation' ? '#workbench' : '#councils';
 
+/* Q3: تبويب رابط (اللقطات) يحمل نطاق الصفحة f_* */
+const scopeQs = (params = {}) => { const q = new URLSearchParams(); for (const k of ['f_o', 'f_c', 'f_pf', 'f_b', 'f_e']) if (params[k]) q.set(k, params[k]); const s = q.toString(); return s ? '?' + s : ''; };
+
 export function renderAdmin(root, store, router, params = {}, authOverride) {
   const auth = authOverride !== undefined ? authOverride : (store.auth || null);
   const role = roleOf(auth);
@@ -63,7 +66,7 @@ export function renderAdmin(root, store, router, params = {}, authOverride) {
     </section>
     <nav class="hub-tabs adm-tabs" role="tablist" aria-label="تبويبات الإدارة">
       ${tabs.map(t => { const n = badgeN(t); return `<a class="hub-tab${t.key === tab ? ' on' : ''}" role="tab" data-tab="${t.key}" aria-selected="${t.key === tab}"${t.key === tab ? ' aria-current="page"' : ''}
-        href="${attr(adminHref(t.key, params))}"><span class="hub-ic" aria-hidden="true">${t.icon}</span><span class="hub-tx"><b>${esc(t.label)}${n != null ? ` <i class="hub-n tnum">${n}</i>` : ''}</b></span></a>`; }).join('')}
+        href="${attr(t.href ? t.href + scopeQs(params) : adminHref(t.key, params))}"><span class="hub-ic" aria-hidden="true">${t.icon}</span><span class="hub-tx"><b>${esc(t.label)}${n != null ? ` <i class="hub-n tnum">${n}</i>` : ''}</b></span></a>`; }).join('')}
     </nav>
     <div class="adm-body" data-tab="${tab}"></div>
     <div class="bulk-bar" role="region" aria-label="العناصر المحددة" hidden></div>`;

@@ -87,7 +87,7 @@ test('التحميل الكسول: الوحدة تُجلب مرة، ولا تُ�
 
 test('app.js: الخريطة والجانت والهيكلة والإدارة كسولة (لا استيراد ثابت)', () => {
   const app = read('js/app.js');
-  for (const v of ['map', 'roadmap', 'structure', 'admin']) {
+  for (const v of ['map', 'plan-page', 'structure', 'admin']) {   /* Q3: #roadmap صفحة «الخطة» الموحدة (والجانت يُحمَّل داخلها كسولاً) */
     assert.doesNotMatch(app, new RegExp(`^import .* from '\\./views/${v}\\.js'`, 'm'), v);
     assert.match(app, new RegExp(`import\\('\\./views/${v}\\.js'\\)`), v);
   }

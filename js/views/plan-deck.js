@@ -19,7 +19,7 @@ const split = (name) => { const i = String(name).indexOf(' · '); return i < 0 ?
 const pill = (tone, label) => `<span class="id-pill ${tone}">${esc(label)}</span>`;
 const code = (c) => (c ? `<span class="id-code" dir="ltr">${esc(c)}</span>` : '');
 
-function targetCard(t, href) {
+export function targetCard(t, href) {
   const st = TARGET_STATES[t.state];
   return `<a class="pd-target ${st.tone}" data-pd-target="${attr(t.id)}" data-state="${t.state}" href="${href}">
     <span class="pd-t-label">${esc(t.title)}</span>
@@ -67,7 +67,8 @@ function trackRow(t, year) {
     <td data-label="نهاية ${year}">${t.end ? `<span class="id-pill kind-${t.end}">${TRACK_LABEL[t.end]}</span>` : '<span class="pd-none">بلا مرحلة</span>'}</td></tr>`;
 }
 
-export function renderPlanDeck(root, store, router, params) {
+/* Q3: embedded — داخل صفحة «الخطة» الموحدة: هدف العام والمستهدفات في ترويستها فلا تتكرر هنا */
+export function renderPlanDeck(root, store, router, params, { embedded = false } = {}) {
   const year = /^(20\d\d|2100)$/.test(params.year) ? Number(params.year) : 2027;
   const { f, state } = planningScope(store, params);
   const today = riyadhToday();
@@ -89,8 +90,7 @@ export function renderPlanDeck(root, store, router, params) {
   const annualHref = q('annual');
   const proposed = rows.some(r => r.state !== 'approved');
 
-  root.innerHTML = `<section class="pd" data-pd="${year}">
-    <header class="pd-head">
+  const intro = embedded ? `${filterBarHtml(store, f, { fields: ['o', 'c', 'pf', 'b', 'e'], count: rows.length, search: false })}` : `<header class="pd-head">
       <div><h2 class="pd-title id-title">خطة <span class="tnum" dir="ltr">${year}</span></h2>
         <p class="pd-sub">المحافظ والمستهدفات وموضع كل منتج · ${esc(dualDate(today))}</p></div>
       <nav class="pd-links" aria-label="صفحات الخطة">
@@ -110,7 +110,10 @@ export function renderPlanDeck(root, store, router, params) {
       <div class="pd-block-h"><h3 id="pd-h-targets" class="id-title">إلى أين نريد أن نصل</h3>
         <p>${targets.length ? `${targets.length} مستهدفات للسنة · «يُحدَّد» يضع رقمه المجلس التنفيذي` : 'لا مستهدفات في خطة هذا النطاق بعد.'}</p></div>
       ${targets.length ? `<div class="pd-targets">${targets.map(t => targetCard(t, annualHref)).join('')}</div>` : ''}
-    </section>
+    </section>`;
+
+  root.innerHTML = `<section class="pd${embedded ? ' pd-embedded' : ''}" data-pd="${year}">
+    ${intro}
 
     <section class="pd-block" aria-labelledby="pd-h-all">
       <div class="pd-block-h"><h3 id="pd-h-all" class="id-title">المحفظة كاملة</h3>
@@ -129,5 +132,5 @@ export function renderPlanDeck(root, store, router, params) {
 
     <footer class="pd-foot"><span>خطة ${year} · محفظة منظومة</span>${proposed ? '<span>التوزيع والتواريخ مقترحة للنقاش</span>' : ''}</footer>
   </section>`;
-  bindFilterBar(root, f, nf => router.navigate('roadmap', { ...planParams(nf), view: 'plan', year }));
+  bindFilterBar(root, f, nf => router.navigate('roadmap', { ...planParams(nf), ...(embedded ? { pv: 'year' } : { view: 'plan' }), year }));
 }

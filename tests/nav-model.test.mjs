@@ -42,8 +42,8 @@ test('V2: وجهة التبويب تتبع المستوى وتحمله (f_o/f_b)
   assert.equal(tabHref('councils', org), '#councils?f_o=o1');
   assert.equal(tabHref('brands', br), '#brands?f_o=o1&f_b=b1');
   assert.equal(tabHref('resources', org), '#resources?f_o=o1');
-  assert.equal(tabHref('plan', top), '#roadmap?view=board');
-  assert.equal(tabHref('plan', org), '#roadmap?view=board&f_o=o1');
+  assert.equal(tabHref('plan', top), '#roadmap?pv=year');
+  assert.equal(tabHref('plan', org), '#roadmap?pv=year&f_o=o1');
   assert.equal(tabHref('today', org), '#today', 'الأيقونات خارج المستوى');
   /* من لا يرى المحافظ: بيت الكيان محجوب فيبقى المنظور الأفقي بمستواه */
   const treeOnly = acc({ restricted: true, canSee: k => k === 'tree' });
@@ -62,12 +62,14 @@ test('V2: كل مسار يُبرز تبويبه، والمسارات القدي�
     lenses: 'hub', 'lenses?lv=pf': 'hub', board: 'hub', 'portfolio?pf=x': 'hub', map: 'hub', relations: 'hub', structure: 'hub', 'tree?mode=big': 'hub', risks: 'hub', 'item?id=3': 'hub', 'project?id=3': 'hub', 'concept?id=c': 'hub',
     councils: 'councils', 'lenses?lv=council': 'councils', orbit: 'councils', 'meeting?c=x': 'councils', 'seats?council=c': 'councils', 'reqs?council=c': 'councils',
     brands: 'brands', 'brands?b=x': 'brands', matrix: 'brands', 'resources?rt=ent': 'resources',
-    roadmap: 'plan', 'roadmap?view=board': 'plan', 'roadmap?pf=p': 'plan', snapshots: 'plan', 'snapshot?snap=a': 'plan', 'compare?cmp=a..b': 'plan',
+    roadmap: 'plan', 'roadmap?view=board': 'plan', 'roadmap?pf=p': 'plan', 'roadmap?view=executive': 'plan', 'roadmap?pv=gantt': 'plan',
+    snapshots: 'admin', 'snapshot?snap=a': 'admin', 'compare?cmp=a..b': 'admin',   /* Q3: اللقطات في «الإدارة» */
     workshops: 'workbench', 'workshop?id=w': 'workbench', workbench: 'workbench', 'admin?tab=tags': 'admin', portfolios: 'admin', 'archive?tab=trash': 'admin', 'data-health': 'admin' };
   for (const [r, k] of Object.entries(sec)) assert.equal(navKeyOf(r), k, r);
   assert.equal(navKeyOf('unknown'), '');
   assert.equal(navKeyOf('board', false), '', 'من لا يرى المحافظ لا يُبرز تبويبها');
-  assert.deepEqual(routeTab('roadmap?view=board'), { tab: 'plan', sub: 'planboard' });
+  assert.deepEqual(routeTab('roadmap?view=board'), { tab: 'plan', sub: 'plan' });
+  assert.deepEqual(routeTab('roadmap?pv=board'), { tab: 'plan', sub: 'plan' });
   assert.equal(activeMore(), null);
 });
 
@@ -82,17 +84,16 @@ test('V2: الشريط الفرعي لكل تبويب والنشط منه', () =
   assert.deepEqual(tabKeys('meeting?c=x'), ['councils', 'clens', 'seats', 'reqs', 'orbit*']);
   assert.deepEqual(tabKeys('lenses?lv=council'), ['councils', 'clens*', 'seats', 'reqs', 'orbit']);
   assert.deepEqual(tabKeys('reqs?council=c1'), ['councils', 'clens', 'seats', 'reqs*', 'orbit']);
-  assert.deepEqual(tabKeys('roadmap?view=formation'), ['planboard', 'deck', 'executive', 'formation*', 'annual', 'roadmap']);
-  assert.deepEqual(tabKeys('roadmap?view=annual'), ['planboard', 'deck', 'executive', 'formation', 'annual*', 'roadmap']);
-  assert.deepEqual(tabKeys('roadmap?view=board'), ['planboard*', 'deck', 'executive', 'formation', 'annual', 'roadmap']);
-  assert.deepEqual(tabKeys('snapshot?snap=a'), ['planboard', 'deck', 'executive', 'formation', 'annual', 'roadmap', 'snapshots*']);
-  assert.deepEqual(tabKeys('roadmap?view=plan'), ['planboard', 'deck*', 'executive', 'formation', 'annual', 'roadmap']);
+  /* Q3: «الخطة» صفحة واحدة بلا شريط فرعي (المبدّل داخلها)، واللقطات في «الإدارة» */
+  for (const r of ['roadmap', 'roadmap?pv=year', 'roadmap?pv=board', 'roadmap?view=formation', 'roadmap?view=annual', 'roadmap?view=board', 'roadmap?view=plan', 'roadmap?view=executive', 'snapshot?snap=a', 'snapshots'])
+    assert.deepEqual(tabKeys(r), [], 'بلا شريط: ' + r);
+  assert.deepEqual(tabKeys('roadmap', { advanced: true }), [], 'ولا في التشغيل');
   assert.deepEqual(tabKeys('matrix'), ['brands', 'matrix*']);
   assert.deepEqual(tabKeys('brands'), ['brands*'], 'المصفوفة متقدمة: يبقى الشريط بزر «المتقدم»');
   assert.equal(hiddenAdvanced('brands'), 1);
   assert.deepEqual(tabKeys('workshop?id=w'), ['workshops*', 'workbench']);
   assert.equal(hiddenAdvanced('board'), 0, 'S5: لا متقدم في المحافظ بعد دمج الشجرة في الخريطة');
-  assert.equal(hiddenAdvanced('roadmap'), 1);
+  assert.equal(hiddenAdvanced('roadmap'), 0, 'Q3: لا متقدم في الخطة (اللقطات في الإدارة)');
   assert.equal(hiddenAdvanced('today'), 0);
   for (const r of ['item?id=3', 'project?id=3', 'concept?id=c', 'admin?tab=structure', 'resources', 'org?o=o1', 'unknown']) assert.deepEqual(sectionTabs(r), [], 'بلا شريط: ' + r);
   /* داخل المستوى تحمل الروابط f_o، والأيقونات لا */
@@ -107,7 +108,8 @@ test('V2: الشريط الفرعي يتبع الصلاحية', () => {
   assert.deepEqual(tabKeys('map', { access: viewer, advanced: true }), ['board', 'pflens', 'map*', 'relations', 'structure', 'risks'], 'الشجرة الكبرى أداة عمل');
   const treeOnly = acc({ restricted: true, canSee: k => k === 'tree' });
   assert.deepEqual(tabKeys('map', { access: treeOnly, advanced: true }), ['pflens', 'map*', 'relations', 'structure'], 'لا محافظ ولا مخاطر');
-  assert.deepEqual(tabKeys('roadmap', { access: treeOnly, advanced: true }), ['planboard', 'deck', 'executive', 'formation', 'annual', 'roadmap*'], 'لا لقطات');
+  assert.deepEqual(tabKeys('roadmap', { access: treeOnly, advanced: true }), [], 'Q3: صفحة واحدة');
+  assert.equal(tabHref('plan', null, treeOnly), '#roadmap?pv=year', 'الخطة لمن يرى الشجرة');
   const all = Object.values(SECTION_TABS).flat();
   assert.equal(new Set(all.map(t => t.key)).size, all.length, 'لا تبويب مكرر');
 });

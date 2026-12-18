@@ -139,7 +139,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     <section class="sx-hero rm-hero cb-hero">
       <div><h2 class="sx-h">🏛 لوحة المجلس · ${s.year}</h2>
         <p class="sx-sub">تظهر مراحل العمل ومعالمه على مسارات المجلس. اضغط على أي شريط لتفاصيله.</p></div>
-      <div class="sx-actions">${modeSwitch('board', s.year, f)}
+      <div class="sx-actions">
         ${!printing && s.year === 2027 ? `<a class="btn sm" data-overview href="#roadmap?view=overview&year=2027&${attr(new URLSearchParams(planParams(f)).toString())}">نظرة 2027</a>` : ''}
         <button class="btn ghost sm" type="button" data-cb-print${view.shown ? '' : ' disabled'}>🖨 نسخة المجلس</button>
         <button class="btn ghost sm" type="button" data-cb-csv${view.shown ? '' : ' disabled'}>⬇ CSV</button>
@@ -411,7 +411,9 @@ async function approvePlan(root, store, router, params, ids, year, full) {
 /* 16:9 = 338.67×190.5mm (13.33×7.5in)، وتُطرح الهوامش في PRINT_PAGE */
 export const PAGE_CSS = '@page{size:338.67mm 190.5mm;margin:7mm}';
 
-function printBoard(root, after = null) {
+function printBoard(view, after = null) {
+  /* Q3: اللوحة في جسم صفحة «الخطة» الموحدة؛ الجذر المطبوع جذر التطبيق (الترويسة مخفية في الطباعة) */
+  const root = view.closest?.('#app-root') || view;
   const body = document.body;
   body.classList.add('cb-printing');
   root.classList.add('cb-print-root');
@@ -444,11 +446,11 @@ function printBoard(root, after = null) {
   window.print();
 }
 
-/* مبدّل الوضع بين «الجانت» و«لوحة المجلس» (يُستعمل في الصفحتين) */
+/* Q3: مبدّل العرض صار في ترويسة «الخطة» الموحدة (components/plan-head.js)؛ يبقى للتوافق بروابط pv */
 export function modeSwitch(mode, year = 2027, f = {}) {
   const scope = attr(new URLSearchParams(planParams(f)).toString());
   return `<div class="sx-tabs cb-mode" role="group" aria-label="طريقة العرض">
-    <a class="sx-tab${mode === 'gantt' ? ' on' : ''}" href="#roadmap?year=${year}&amp;${scope}"${mode === 'gantt' ? ' aria-current="page"' : ''}>🗓 الجانت</a>
-    <a class="sx-tab${mode === 'board' ? ' on' : ''}" href="#roadmap?view=board&amp;year=${year}&amp;${scope}"${mode === 'board' ? ' aria-current="page"' : ''}>🏛 لوحة المجلس</a>
+    <a class="sx-tab${mode === 'gantt' ? ' on' : ''}" href="#roadmap?pv=gantt&amp;year=${year}&amp;${scope}"${mode === 'gantt' ? ' aria-current="page"' : ''}>🗓 الجانت</a>
+    <a class="sx-tab${mode === 'board' ? ' on' : ''}" href="#roadmap?pv=board&amp;year=${year}&amp;${scope}"${mode === 'board' ? ' aria-current="page"' : ''}>🏛 لوحة المجلس</a>
   </div>`;
 }

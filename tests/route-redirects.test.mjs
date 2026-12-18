@@ -37,3 +37,10 @@ test('المراجعة: صلاحية «الشجرة» وبلا كيانات', ()
   assert.equal(redirectHash('#lenses?lv=org', { orgsEnabled: false }), null, 'ولا دوران');
   assert.equal(mapToggleHtml({}, { canSeeTree: false }), '', 'المفتاح مخفي بلا «الشجرة»');
 });
+
+test('Q3: روابط الخطة القديمة تُحوَّل بفلاترها، والوثيقتان باقيتان', () => {
+  assert.equal(redirectHash('#roadmap?view=board&year=2027&bl=growth&bk=design&bs=proposed&bh=late&bq=x&qt=3&f_o=o1'), '#roadmap?pv=board&year=2027&bl=growth&bk=design&bs=proposed&bh=late&bq=x&qt=3&f_o=o1');
+  assert.equal(redirectHash('#roadmap?view=formation&f_c=c1'), '#roadmap?pv=year&ys=formation&f_c=c1');
+  for (const h of ['#roadmap?pv=year', '#roadmap?pv=board&bl=x', '#roadmap?view=executive&part=goals', '#roadmap?view=overview&year=2027', '#snapshots'])
+    assert.equal(redirectHash(h), null, h);
+});

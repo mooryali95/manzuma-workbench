@@ -253,7 +253,7 @@ async function checkPlan({ page, $, go, fits, stored, confirm }) {
   assert.match(csv, /المشروع التجريبي,مرحلة/);
   assert.doesNotMatch(csv, /مشروع محفظة ثانية/);
   assert.deepEqual(csv.trim().split('\r\n').slice(-2).map(row => row.split(',').at(-1)).sort(), expected);
-  await $('.cb-mode a').first().click();
+  await $('.cb-mode a[data-pv="gantt"]').click();   /* Q3: المبدّل الثلاثي (السنة · اللوحة · الجانت) */
   await gantt();
   assert.equal(await $('[data-plan-counts]').innerText(), counts);
   await $('.rm-search input').fill('التجريبي');
@@ -266,7 +266,7 @@ async function checkPlan({ page, $, go, fits, stored, confirm }) {
   await $('.rm-search input').fill('');
   await page.waitForURL(u => !new URLSearchParams(u.hash.split('?')[1]).has('rq'));
   await gantt();
-  await $('.cb-mode a').last().click();
+  await $('.cb-mode a[data-pv="board"]').click();
   assert.deepEqual(await ids('.cb-row', 'rowId'), expected);
   await $('[data-overview]').click();
   await $('[data-missing]').click();
@@ -291,12 +291,12 @@ async function checkPlan({ page, $, go, fits, stored, confirm }) {
   await go('roadmap?pf=pf2&f_pf=growth&f_o=origin');
   await page.waitForURL(u => !u.hash.includes('?pf='));
   await gantt();
-  await go('roadmap?f_pf=growth&f_b=alpha&f_o=origin');
+  await go('roadmap?pv=gantt&f_pf=growth&f_b=alpha&f_o=origin');   /* Q3: #roadmap المجرد صار «السنة»؛ الجانت pv=gantt */
   await page.waitForFunction(() => document.querySelectorAll('.rm-row.lv-project').length === 1);
   assert.deepEqual(await ids('.rm-row.lv-project', 'rmKey'), ['w:work']);
   await go('roadmap?view=board&f_o=origin&f_pf=growth,pf2');
   assert.deepEqual(await ids('.cb-row', 'rowId'), ['missing','other-work','work']);
-  await $('.cb-mode a').first().click();
+  await $('.cb-mode a[data-pv="gantt"]').click();   /* Q3: المبدّل الثلاثي (السنة · اللوحة · الجانت) */
   assert.deepEqual(await ids('.rm-row.lv-project', 'rmKey'), ['w:missing','w:other-work','w:work']);
   await go('org?o=origin&f_o=origin&f_pf=growth,pf2&look=tree');
   await $('.vs-branch').first().waitFor();

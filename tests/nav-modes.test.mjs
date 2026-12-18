@@ -20,11 +20,14 @@ test('صفحات القيادة داخل الأقسام', () => {
   assert.deepEqual(sub('home', 'lead'), [], 'نظرة وحدها: بلا شريط');
   assert.deepEqual(sub('board', 'lead'), ['board*', 'pflens', 'map']);
   assert.deepEqual(sub('councils', 'lead'), ['councils*', 'seats', 'reqs']);
-  assert.deepEqual(sub('roadmap?view=board', 'lead'), ['planboard*', 'deck', 'executive']);
-  assert.deepEqual(sub('roadmap?view=board', 'ops'), keys(SECTION_TABS.plan).map(k => k === 'planboard' ? k + '*' : k), 'التشغيل يكشف المتقدم (اللقطات)');
+  /* Q3: «الخطة» صفحة واحدة بلا شريط فرعي في الوضعين */
+  assert.deepEqual(sub('roadmap?view=board', 'lead'), []);
+  assert.deepEqual(sub('roadmap?pv=year', 'lead'), []);
+  assert.deepEqual(sub('roadmap?pv=board', 'ops'), []);
+  assert.deepEqual(keys(SECTION_TABS.plan), ['plan']);
   assert.deepEqual(sub('brands', 'ops'), ['brands*', 'matrix']);
-  for (const k of ['overview', 'board', 'pflens', 'map', 'councils', 'seats', 'reqs', 'planboard', 'deck', 'executive']) assert.ok(isLeadPage(k), k);
-  for (const k of ['relations', 'structure', 'risks', 'clens', 'orbit', 'matrix', 'snapshots', 'formation', 'annual', 'roadmap']) assert.ok(!isLeadPage(k), k);
+  for (const k of ['overview', 'board', 'pflens', 'map', 'councils', 'seats', 'reqs', 'plan']) assert.ok(isLeadPage(k), k);
+  for (const k of ['relations', 'structure', 'risks', 'clens', 'orbit', 'matrix', 'snapshots', 'formation', 'annual', 'roadmap', 'planboard', 'deck', 'executive']) assert.ok(!isLeadPage(k), k);
 });
 
 test('المسار المخفي في القيادة: تبويبه ظاهر نشط ولا يتيه المستخدم', () => {
@@ -32,10 +35,11 @@ test('المسار المخفي في القيادة: تبويبه ظاهر نش�
   assert.deepEqual(keys(navForMode('lead', null, 'matrix').tabs), ['overview', 'hub', 'councils', 'brands', 'plan']);
   assert.equal(routeTab('relations').tab, 'hub');
   assert.deepEqual(sub('relations', 'lead'), ['board', 'pflens', 'map', 'relations*']);
-  assert.deepEqual(sub('snapshots', 'lead'), ['planboard', 'deck', 'executive', 'snapshots*']);
+  assert.equal(routeTab('snapshots').tab, 'admin', 'Q3: اللقطات تحت «الإدارة»');
+  assert.deepEqual(sub('snapshots', 'lead'), []);
   assert.deepEqual(sub('matrix', 'lead'), ['brands', 'matrix*'], 'قسم خارج القيادة: شريطه كاملاً');
   assert.deepEqual(sub('brands', 'lead'), ['brands*', 'matrix'], 'قسم خارج القيادة: بمتقدّمه (المصفوفة) فلا تضيع بلا زر «المتقدم»');
-  assert.ok(!sub('roadmap?view=board', 'lead').includes('snapshots'), 'قسم القيادة يبقى مختصراً');
+  assert.ok(!sub('roadmap?view=board', 'ops').includes('snapshots'), 'اللقطات خارج الخطة في الوضعين');
   assert.deepEqual(sub('portfolio?pf=p1', 'lead'), ['board', 'portfolio*', 'pflens', 'map'], 'المحفظة في النطاق تبقى');
 });
 
@@ -60,5 +64,5 @@ test('الصلاحيات تُطبَّق فوق الوضع', () => {
 
 test('الوضع غير المذكور يبقي السلوك القديم', () => {
   assert.deepEqual(sectionTabs('roadmap').map(t => t.key).includes('snapshots'), false);
-  assert.deepEqual(sectionTabs('roadmap', { advanced: true }).map(t => t.key).includes('snapshots'), true);
+  assert.deepEqual(sectionTabs('roadmap', { advanced: true }), [], 'Q3: ولا في المتقدم (اللقطات في الإدارة)');
 });

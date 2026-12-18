@@ -83,11 +83,11 @@ test('S3: الرابط ↔ الحالة ذهاباً وإياباً، والقي
   const s = parseBoardParams({ year: '2027', z: 'quarter', qt: '3', bl: 'growth,xx', bk: 'design,none,zz', bs: 'proposed', bh: 'late', bq: ' ندوة ' });
   assert.deepEqual([s.zoom, s.q, s.lanes, s.kinds, s.states, s.health], ['quarter', 3, ['growth'], ['design', 'none'], ['proposed'], ['late']]);
   const o = serializeBoard(s);
-  assert.deepEqual(o, { view: 'board', year: 2027, z: 'quarter', qt: 3, bl: 'growth', bk: 'design,none', bs: 'proposed', bh: 'late', bq: 'ندوة' });
+  assert.deepEqual(o, { pv: 'board', year: 2027, z: 'quarter', qt: 3, bl: 'growth', bk: 'design,none', bs: 'proposed', bh: 'late', bq: 'ندوة' });
   assert.deepEqual(parseBoardParams(Object.fromEntries(Object.entries(o).map(([k, v]) => [k, String(v)]))).lanes, ['growth']);
   assert.equal(parseBoardParams({}, '2027-08-01').q, 3, 'الربع الافتراضي ربع اليوم في السنة نفسها');
   assert.equal(parseBoardParams({}, '2026-12-08').q, 1);
-  assert.deepEqual(serializeBoard(parseBoardParams({})), { view: 'board', year: 2027, z: 'year' });
+  assert.deepEqual(serializeBoard(parseBoardParams({})), { pv: 'board', year: 2027, z: 'year' });   /* Q3: pv في الصفحة الموحدة */
 });
 
 test('S3 مراجعة: المراحل بلا نوع تُصفّى بـ none، وصف المعالم وحدها يبقى مع فلتر النوع', () => {

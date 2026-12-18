@@ -111,7 +111,9 @@ async function run(vp) {
   await gotoHash(page, '#councils');
   check(await subTabs(page) === 'councils*,seats,reqs', 'المجالس: المجالس، المقاعد، المتطلبات', await subTabs(page));
   await gotoHash(page, '#roadmap?view=board');
-  check(await subTabs(page) === 'planboard*,deck,executive', 'الخطة: اللوحة، خطة العام، الملف التنفيذي', await subTabs(page));
+  /* Q3: «الخطة» صفحة واحدة: لا شريط فرعي، والمبدّل (السنة · اللوحة · الجانت) والملف التنفيذي داخلها */
+  check(await subTabs(page) === '', 'الخطة: صفحة واحدة بلا شريط فرعي', await subTabs(page));
+  check(await page.locator('.pu-switch [data-pv]').count() === 3 && await page.locator('[data-pu-exec]').count() === 1, 'الخطة: المبدّل الثلاثي وزر الملف التنفيذي');
   await gotoHash(page, '#home');
   check(await subTabs(page) === '', 'نظرة وحدها بلا شريط', await subTabs(page));
   const narrow = vp.width <= 420;
@@ -167,7 +169,9 @@ async function run(vp) {
   check(await shownTabs(page) === 'overview,hub,councils,brands,resources,plan', 'التشغيل: ستة تبويبات', await shownTabs(page));
   check(await subTabs(page) === 'board*,pflens,map,relations,structure,risks', 'التشغيل: كل صفحات المحافظ', await subTabs(page));
   await gotoHash(page, '#roadmap?view=board');
-  check(/snapshots/.test(await subTabs(page)), 'التشغيل يكشف «اللقطات» (المتقدم سابقاً)', await subTabs(page));
+  check(await subTabs(page) === '', 'Q3: الخطة بلا شريط فرعي في التشغيل أيضاً', await subTabs(page));
+  await gotoHash(page, '#admin?tab=structure');
+  check(await page.locator('.adm-tabs a[data-tab="snapshots"][href^="#snapshots"]').count() === 1, 'Q3: «اللقطات» من «الإدارة»');
   check(await page.locator('[data-sec="advanced"]').count() === 0, 'لا زر «المتقدم» بعد اليوم');
   await noHScroll('التشغيل');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/q2-ops-${vp.width}.png`, clip: { x: 0, y: 0, width: vp.width, height: vp.width < 500 ? 844 : 260 } });

@@ -89,12 +89,12 @@ async function run(page, vp) {
   check(tr.length === 11 && tr.every(([code]) => /^P\d+B?$/.test(code || '')), 'مسار 11 منتجاً برموزها', J(tr));
   check(tr.find(([code]) => code === 'P9')?.[1] === 'operate' && tr.find(([code]) => code === 'P5')?.[1] === 'build' && tr.find(([code]) => code === 'P8')?.[1] === 'design', 'موضع نهاية السنة: الأيتام تشغيل، الشرعي بناء، المنصة تصميم', J(tr));
   check(await page.locator('[data-pd-cap]').count() === 1, 'سطر حد الطاقة ظاهر');
-  check(await page.locator('a[href^="#roadmap?view=plan"]', { hasText: 'خطة العام' }).count() >= 1, 'التبويب الفرعي «خطة العام»');
+  check(await page.locator('.pu-switch a[href^="#roadmap?pv=year"][aria-current="page"]', { hasText: 'السنة' }).count() === 1, 'Q3: «السنة» في مبدّل صفحة الخطة');
   check(await overflow(page) <= 0, 'بلا تمرير أفقي', `${await overflow(page)}px`);
 
   console.log(`${TAG} (d) القياس من الخطط السنوية`);
   await page.locator('[data-pd-target][data-state="approved"]').click(); await page.waitForTimeout(700);
-  check(/view=annual/.test(await page.evaluate(() => location.hash)), 'البطاقة تفتح الخطط السنوية');
+  check(/pv=year/.test(await page.evaluate(() => location.hash)) && /ys=annual/.test(await page.evaluate(() => location.hash)), 'البطاقة تفتح الخطط السنوية (شريحة «الخطط والمستهدفات»)');
   const tid = await page.evaluate(() => window.__manzuma.store.full.annual_targets.find(t => t.title === 'التوسع').id);
   await page.locator(`[data-ap-edit="${tid}"]`).click();
   await page.waitForSelector('#modal-confirm');

@@ -91,12 +91,14 @@ test('بلا مسار يشمل التصنيف المجهول ولا يمنح ا�
 });
 
 test('روابط الخطة القديمة والاختيار الصريح والمسح ونقل الفلاتر بين التبويبات', () => {
-  assert.equal(redirectHash('#roadmap?pf=second&council=home'), '#roadmap?f_pf=second&f_c=home');
-  assert.equal(redirectHash('#roadmap?pf=growth&f_pf='), '#roadmap?f_pf=');
-  assert.equal(redirectHash('#roadmap?pf=growth&f_pf=second'), '#roadmap?f_pf=second');
+  /* Q3: رابط الجانت القديم بـpf يبقى جانتاً (pv=gantt) في الصفحة الموحدة */
+  assert.equal(redirectHash('#roadmap?pf=second&council=home'), '#roadmap?pv=gantt&f_pf=second&f_c=home');
+  assert.equal(redirectHash('#roadmap?pf=growth&f_pf='), '#roadmap?pv=gantt&f_pf=');
+  assert.equal(redirectHash('#roadmap?pf=growth&f_pf=second'), '#roadmap?pv=gantt&f_pf=second');
   assert.equal(redirectHash('#portfolio?pf=growth'), null);
   const route = 'roadmap?view=board&f_c=home&f_pf=growth,second&year=2028&bl=unassigned';
-  const next = sectionTabs(route).find(t => t.key === 'roadmap').href;
-  assert.equal(next, '#roadmap?f_c=home&f_pf=growth%2Csecond&year=2028');
+  /* Q3: الخطة بلا شريط فرعي؛ التبويب الرئيسي يحمل النطاق والسنة إلى الصفحة الموحدة */
+  assert.deepEqual(sectionTabs(route), []);
+  assert.equal(tabHref('plan', null, null, route), '#roadmap?pv=year&f_c=home&f_pf=growth%2Csecond&year=2028');
   assert.match(tabHref('plan', null, null, 'portfolio?pf=second'), /f_pf=second/);
 });

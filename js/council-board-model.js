@@ -154,7 +154,7 @@ export function parseBoardParams(params = {}, today = '') {
     bq: String(params.bq || '') };
 }
 export function serializeBoard(s) {
-  const out = { view: 'board', year: s.year, z: s.zoom === 'quarter' ? 'quarter' : 'year' };   /* z صريح: الجوال يفترض الربع حين يغيب */
+  const out = { pv: 'board', year: s.year, z: s.zoom === 'quarter' ? 'quarter' : 'year' };   /* z صريح: الجوال يفترض الربع حين يغيب */
   if (s.zoom === 'quarter') out.qt = s.q;   /* qt لا q: q بحث النطاق في filters.js */
   for (const [k, p] of [['lanes', 'bl'], ['kinds', 'bk'], ['states', 'bs'], ['health', 'bh']]) if (s[k]?.length) out[p] = s[k].join(',');
   if (s.bq?.trim()) out.bq = s.bq.trim();

@@ -15,8 +15,10 @@ test('visibleTabs بحسب الدور', () => {
   assert.deepEqual(keys(null), ADMIN_TABS.map(t => t.key), 'الوضع المحلي = مالك');
   assert.ok(!keys(WRITER).includes('governance'), 'الحوكمة للمالك');
   assert.ok(keys(WRITER).includes('data'));
-  assert.deepEqual(keys(PROPOSER), ['structure', 'tags', 'works', 'archive']);
-  assert.deepEqual(keys(VIEWER), ['structure', 'tags', 'works', 'archive']);
+  assert.deepEqual(keys(PROPOSER), ['structure', 'tags', 'works', 'archive', 'snapshots'], 'Q3: اللقطات لمن يرى المحافظ');
+  assert.deepEqual(keys(VIEWER), ['structure', 'tags', 'works', 'archive', 'snapshots']);
+  assert.ok(!keys({ canSee: k => k !== 'portfolios' }).includes('snapshots'), 'اللقطات خلف بوابة المحافظ');
+  assert.equal(resolveTab('snapshots', VIEWER), 'structure', 'تبويب الرابط ليس لوحة: الرجوع للأول');
   assert.ok(visibleTabs(VIEWER).every(t => t.readOnly));
   assert.ok(!keys({ canWrite: true, canSee: k => k !== 'workbench' }).includes('workbench'), 'الورشة لمن يراها');
   assert.equal(visibleTabs(WRITER).find(t => t.key === 'data').fixes, false, 'إصلاحات الصحة للمالك');
