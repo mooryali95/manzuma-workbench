@@ -1,0 +1,36 @@
+/**
+ * visible-works.js (L3 «الصلاحيات في الوضعين»)
+ * المصفاة الواحدة للأعمال التي يحق للمستخدم أن يراها، في «القيادة» و«التشغيل» معاً:
+ *   نطاق المستوى (applyLevel) × صلاحية صفحة «المحافظ» (canSee('portfolios')) × رؤية مجلس البيت × الحي وحده.
+ * المبدأ: الصلاحية أولاً ثم الوضع؛ والوضع ليس صلاحية أبداً. والرؤية غير الكتابة:
+ * من يرى ولا يكتب يرى العمل «للمتابعة»، والكتابة تقرر زر الفعل وحده (cockpit-model).
+ * نموذج نقي بلا DOM؛ المصدر متجر (store.full) أو full مباشرة.
+ */
+import { applyLevel, TOP } from './level-model.js';
+import { resolveHome } from './hierarchy-model.js';
+
+const S = (v) => (v == null ? '' : String(v));
+
+/* الحي: لا محذوف ولا مؤرشف ولا معطّل */
+export const liveWork = (r) => !!r && !r.deleted_at && !r.archived_at && r.is_active !== false && r.status !== 'archived';
+
+/* هل يرى صفحة «المحافظ»؟ بلا access (الوضع المحلي بلا حصر) = نعم */
+export const seesPortfolios = (access) => !access || typeof access.canSee !== 'function' || access.canSee('portfolios') !== false;
+
+/**
+ * visibleWorks(src, access, { level }) → الأعمال الحية المرئية في المستوى
+ * access: { canSee(key)→bool, canSeeCouncil?(cid)→bool } أو null
+ *   بلا «المحافظ» لا أعمال (هي بيانات محافظ). رؤية المجلس: تحصرها البيانات أصلاً (RLS/mw-local-access)،
+ *   وcanSeeCouncil إن مُرِّرت تحصر فوقها.
+ */
+export function visibleWorks(src, access = null, { level = TOP } = {}) {
+  if (!seesPortfolios(access)) return [];
+  const full = src?.full || src || {};
+  const seeC = typeof access?.canSeeCouncil === 'function' ? access.canSeeCouncil : null;
+  return applyLevel(full, level).works.filter(w => {
+    if (!liveWork(w)) return false;
+    if (!seeC) return true;
+    const cid = resolveHome(w, full).councilId;
+    return cid == null || !!seeC(S(cid));
+  });
+}
