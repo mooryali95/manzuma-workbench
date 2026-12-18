@@ -17,6 +17,7 @@ import { dayDiff, addDays } from './dates.js';
 import { isRedOpen } from './finance-model.js';
 import { DONE } from './scope-model.js';
 import { latePhase } from './metrics.js';   /* L1: تعريف المرحلة المتأخرة الواحد */
+import { visibleWorks, seesPortfolios } from './visible-works.js';   /* L3: المصفاة الواحدة */
 
 const S = (v) => (v == null ? '' : String(v));
 const nameOf = (r) => r?.name_ar || r?.name || '';
@@ -41,7 +42,6 @@ export const NEED_LIMIT = 7;
 export const SOON_DAYS = 30;
 export const PLAN_ADMIN_HREF = '#admin?tab=plan2027';
 
-const liveWork = (r) => r && !r.deleted_at && !r.archived_at && r.is_active !== false && r.status !== 'archived';
 const done = (p) => DONE.has(S(p.status));   /* المكتمل والملغى والمغلق: لا تأخر ولا «خلال 30 يوماً» */
 const phaseDate = (p) => S(p.end_date || p.start_date).slice(0, 10);
 
@@ -53,12 +53,15 @@ export function ringOf(t) {
 /**
  * buildCockpit(full, opts) → { top, level, year, goal, targets, kinds, needs }
  * opts: { level, today, year, owner, canWrite(cid), canFinance, healthOf(raw), targets (deckTargets), goal,
- *         portfolioKinds, miRows, miOn, seatsOn, reqsOn, tasksOn, councilOfTask(t), limit }
+ *         portfolioKinds, miRows, miOn, seatsOn, reqsOn, tasksOn, councilOfTask(t), limit, access }
+ * L3: access { canSee(key), canSeeCouncil?(cid) } يحصر ما يُسرد (الرؤية)؛ canWrite يقرر زر الفعل وحده:
+ *   ما يُرى ولا يُكتب فيه يبقى مسروداً «للمتابعة» (follow: true) بلا زر، ولا يُعدّ في «يحتاج قرارك».
  */
 export function buildCockpit(full = {}, opts = {}) {
   const { level = TOP, today = '', year = 2027, owner = false, canWrite = () => owner, canFinance = false,
     healthOf = () => 'noplan', targets = [], goal = '', portfolioKinds = [], miRows = [], miOn = false,
-    seatsOn = false, reqsOn = false, tasksOn = false, councilOfTask = () => null, limit = NEED_LIMIT } = opts;
+    seatsOn = false, reqsOn = false, tasksOn = false, councilOfTask = () => null, limit = NEED_LIMIT, access = null } = opts;
+  const seePf = seesPortfolios(access);
   const L = applyLevel(full, level);
   const may = (cid) => owner || (cid != null && !!canWrite(S(cid)));
   const councils = new Map((full.councils || []).map(c => [S(c.id), c]));
@@ -74,7 +77,8 @@ export function buildCockpit(full = {}, opts = {}) {
   }
 
   /* ─── 2. المحافظ ─── */
-  const works = L.works.filter(liveWork);
+  /* L3: بلا «المحافظ» لا أعمال ولا بطاقات محافظ ولا أرقام مشتقة منها */
+  const works = visibleWorks(full, access, { level });
   const cards = new Map(KIND_CARDS.map(k => [k.id, { ...k, n: 0, health: { on_track: 0, at_risk: 0, late: 0, noplan: 0, paused: 0 },
     soon: 0, pfIds: new Set(), split: new Map(), finance: canFinance ? { redRisks: 0 } : null }]));
   const workInfo = [];
@@ -111,7 +115,7 @@ export function buildCockpit(full = {}, opts = {}) {
      وأسوأ مرحلة أو معلم متأخر يشرحه. L1: المعلم أو المرحلة الفائتة على عمل حكمه غير «متأخر» ← «معلم متأخر» */
   const overdue = (p) => !done(p) && (latePhase(p, today) || (!!p.is_milestone && !p.end_date && !!phaseDate(p) && phaseDate(p) < today));
   for (const { w, cid, h } of workInfo) {
-    if (!may(cid) || h === 'paused') continue;   /* الموقوف (بنفسه أو بأبيه) لا يُعدّ متأخراً */
+    if (h === 'paused') continue;   /* الموقوف (بنفسه أو بأبيه) لا يُعدّ متأخراً */
     let worst = null;
     for (const p of phasesBy.get(S(w.id)) || []) {
       if (!overdue(p)) continue;
@@ -123,32 +127,31 @@ export function buildCockpit(full = {}, opts = {}) {
     const what = worst ? (worst.p.is_milestone ? 'معلم' : 'مرحلة') + ' «' + nameOf(worst.p) + '»' : 'العمل';
     needs.push({ type: late ? 'late' : 'milestone_late', key: (late ? 'late:' : 'ms:') + S(w.id), weight: worst ? worst.days : 0, days: worst ? worst.days : null,
       title: nameOf(w), sub: worst ? `${what} متأخر ${worst.days} يوماً` : 'حكم الصحة: متأخر',
-      href: '#item?id=' + enc(S(w.id)) + '&tab=plan' });
+      href: '#item?id=' + enc(S(w.id)) + '&tab=plan', follow: !may(cid) });
   }
   /* 🪑 المقاعد الشاغرة */
   if (seatsOn) for (const c of L.councils) {
-    if (!may(c.id)) continue;
     const sm = seatSummary(seatsOf(full, c));
     if (!sm.vacant) continue;
     needs.push({ type: 'seats', key: 'seats:' + S(c.id), weight: sm.vacant, title: nameOf(c),
-      sub: `${sm.vacant} من ${sm.total} مقاعد شاغرة`, href: '#seats?council=' + enc(S(c.id)) });
+      sub: `${sm.vacant} من ${sm.total} مقاعد شاغرة`, href: '#seats?council=' + enc(S(c.id)), follow: !may(c.id) });
   }
   /* 📋 المتطلبات الناقصة: مجمّعة بالعنوان عبر المجالس */
   if (reqsOn) {
     const byTitle = new Map();
     for (const c of L.councils) {
-      if (!may(c.id)) continue;
+      const follow = !may(c.id);   /* L3: المجموعة القابلة للفعل منفصلة عن «للمتابعة» */
       for (const r of reqsOf(full, c, today)) {
         if (r.status === 'done' || r.status === 'na') continue;
-        const k = S(r.title).trim();
-        const g = byTitle.get(k) || byTitle.set(k, { title: k, councils: [], overdue: 0 }).get(k);
+        const t = S(r.title).trim(), k = (follow ? 'f:' : 'a:') + t;
+        const g = byTitle.get(k) || byTitle.set(k, { title: t, councils: [], overdue: 0, follow }).get(k);
         if (!g.councils.some(x => S(x.id) === S(c.id))) g.councils.push(c);
         if (r.overdue) g.overdue++;
       }
     }
     for (const g of byTitle.values()) {
       const one = g.councils.length === 1;
-      needs.push({ type: 'reqs', key: 'reqs:' + g.title, weight: g.councils.length + g.overdue, title: g.title,
+      needs.push({ type: 'reqs', key: (g.follow ? 'reqs-f:' : 'reqs:') + g.title, follow: g.follow, weight: g.councils.length + g.overdue, title: g.title,
         sub: one ? `ناقص في ${nameOf(g.councils[0])}` : `ناقص في ${g.councils.length} مجالس`,
         href: one ? '#reqs?council=' + enc(S(g.councils[0].id)) : '#reqs' });
     }
@@ -182,7 +185,9 @@ export function buildCockpit(full = {}, opts = {}) {
       sub: t.assignee ? `← ${S(t.assignee)}` : 'مستحقة اليوم', href: '#tasks' });
   }
   needs.sort((a, b) => NEED_TYPES[a.type].rank - NEED_TYPES[b.type].rank || b.weight - a.weight || a.title.localeCompare(b.title, 'ar'));
-  for (const n of needs) Object.assign(n, { icon: NEED_TYPES[n.type].icon, label: NEED_TYPES[n.type].label, action: NEED_TYPES[n.type].action });
+  for (const n of needs) Object.assign(n, { icon: NEED_TYPES[n.type].icon, label: NEED_TYPES[n.type].label, action: NEED_TYPES[n.type].action, follow: !!n.follow });
+  /* L3: «يحتاج قرارك» = ما يقدر على فعله وحده (فيبقى «ينتظر قراري» صادقاً)؛ «للمتابعة» مجموعة بعددها */
+  const act = needs.filter(n => !n.follow), follow = needs.filter(n => n.follow);
 
   /* ─── 1. العام ─── */
   const rings = targets.map(ringOf);
@@ -194,9 +199,10 @@ export function buildCockpit(full = {}, opts = {}) {
   return {
     top: L.top, orgId: L.orgId, brandId: L.brandId, year, goal: S(goal),
     targets: { list: rings, empty: !rings.length, states: st, overall, adminHref: owner ? PLAN_ADMIN_HREF : null },
-    kinds, works: works.length,
-    /* L1: عدد «متأخر» = عدد احتياجات «متأخر» (الحكم الموحّد) */
+    kinds: seePf ? kinds : [], portfolios: seePf, works: works.length,
+    /* L1: عدد «متأخر» = عدد احتياجات «متأخر» (الحكم الموحّد)؛ L3: القابلة للفعل و«للمتابعة» معاً كما في #board */
     late: needs.filter(n => n.type === 'late').length,
-    needs: { all: needs, top: needs.slice(0, limit), more: Math.max(0, needs.length - limit), empty: !needs.length }
+    needs: { all: act, top: act.slice(0, limit), more: Math.max(0, act.length - limit), empty: !act.length },
+    follow: { all: follow, n: follow.length, empty: !follow.length }
   };
 }

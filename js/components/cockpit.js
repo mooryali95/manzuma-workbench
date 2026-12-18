@@ -12,6 +12,7 @@ import { levelName } from '../level-model.js';
 import { seatsOn } from '../seats-model.js';
 import { miCached } from '../mi-actions.js';
 import { dualDate, riyadhToday } from '../dates.js';
+import { prefs } from '../prefs.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const YEAR = 2027;
@@ -27,6 +28,13 @@ function isOwner(store) { return store.auth ? !!store.auth.isOwner : store.adapt
 function canWrite(store, cid) {
   if (!store.auth) return store.adapter?.localCanWriteCouncil ? !!store.adapter.localCanWriteCouncil(cid) : true;
   return store.auth.canWriteIn ? !!store.auth.canWriteIn(cid) : !!store.auth.canWrite;
+}
+
+/* L3: صلاحية صفحة (tree|portfolios|workbench): المصادقة، أو مرآة views في mw-local-access بالوضع المحلي */
+function canSeeView(store, k) {
+  if (store.auth) return typeof store.auth.canSee === 'function' ? store.auth.canSee(k) !== false : true;
+  const la = prefs.getJSON('mw-local-access', null);
+  return !la || !Array.isArray(la.views) || la.views.map(String).includes(k);
 }
 
 /* نموذج اللوحة من المتجر والمستوى */
@@ -45,7 +53,7 @@ export function cockpitModel(store, params = {}, level = { orgId: null, brandId:
     } catch { /* الخطط غير متاحة: حالة فارغة */ }
   }
   const m = buildCockpit(full, {
-    level, today, year: YEAR, owner, canWrite: (cid) => canWrite(store, cid), canFinance: !!store.canFinance,
+    level, today, year: YEAR, owner, access: { canSee: (k) => canSeeView(store, k) }, canWrite: (cid) => canWrite(store, cid), canFinance: !!store.canFinance,
     healthOf: (r) => verdictOf(store, r, today), targets, goal, portfolioKinds: store.portfolioKinds || [],
     miOn: owner && !!store.adapter?.miCall, miRows: owner && store.adapter?.miCall ? miRowsOf(full) : [],
     seatsOn: seatsOn(store), reqsOn: !!full.features?.councilReqs, tasksOn: !!store.tasksEnabled,
@@ -94,6 +102,15 @@ function kindCard(k, top) {
   </a>`;
 }
 
+/* L3: «للمتابعة»: يُرى ولا يُكتب فيه ← بلا زر فعل، والعنوان رابط قراءة */
+function followRow(n) {
+  return `<li class="ck-need follow" data-ck-need="${attr(n.type)}" data-ck-follow>
+    <span class="ck-need-icon ${attr(n.type)}" aria-hidden="true">${n.icon}</span>
+    <span class="ck-need-body"><a class="ck-need-title" href="${attr(n.href)}">${esc(n.title)}</a>
+      <span class="ck-need-sub"><span class="ck-need-type">${esc(n.label)}</span> · ${esc(n.sub)}</span></span>
+    <span class="ck-pill" data-ck-follow-badge>للمتابعة</span></li>`;
+}
+
 function needRow(n, i) {
   return `<li class="ck-need" data-ck-need="${attr(n.type)}"${i >= NEED_LIMIT ? ' data-ck-extra hidden' : ''}>
     <span class="ck-need-icon ${attr(n.type)}" aria-hidden="true">${n.icon}</span>
@@ -122,15 +139,19 @@ export function cockpitHtml(m) {
         ${targetsHtml(m)}
       </div>
     </header>
-    <section class="ck-layer" data-ck-layer="kinds" aria-labelledby="ck-kinds-h">
-      <div class="ck-layer-head"><h3 class="ck-h" id="ck-kinds-h">المحافظ</h3><small class="tnum">${m.works} عمل في النطاق</small></div>
+    ${m.portfolios ? `<section class="ck-layer" data-ck-layer="kinds" aria-labelledby="ck-kinds-h">
+      <div class="ck-layer-head"><h3 class="ck-h" id="ck-kinds-h">المحافظ</h3><small class="tnum">${m.works} عمل في النطاق · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></div>
       <div class="ck-kinds">${m.kinds.map(k => kindCard(k, m.top)).join('')}</div>
-    </section>
+    </section>` : ''}
     <section class="ck-layer ck-needs" data-ck-layer="needs" aria-labelledby="ck-needs-h">
       <div class="ck-layer-head"><h3 class="ck-h" id="ck-needs-h">يحتاج قرارك</h3>${m.needs.all.length ? `<small class="tnum" data-ck-count>${m.needs.all.length}</small>` : ''}</div>
-      ${m.needs.empty ? '<p class="ck-clear" data-ck-clear>🟢 لا شيء يحتاجك الآن</p>'
+      ${m.needs.empty ? (m.follow.empty ? '<p class="ck-clear" data-ck-clear>🟢 لا شيء يحتاجك الآن</p>' : '<p class="ck-clear" data-ck-clear-act>🟢 لا شيء ينتظر قرارك الآن</p>')
         : `<ol class="ck-need-list" role="list">${m.needs.all.map(needRow).join('')}</ol>
         ${m.needs.more ? `<button type="button" class="ck-more" data-ck-more aria-expanded="false">عرض الكل <span class="tnum">(${m.needs.all.length})</span></button>` : ''}`}
+      ${m.follow.empty ? '' : `<div class="ck-follow" data-ck-follow-group>
+        <h4 class="ck-h ck-follow-h">للمتابعة <small class="tnum" data-ck-follow-count>${m.follow.n}</small></h4>
+        <p class="ck-follow-note">تراه ولا تملك الكتابة فيه؛ الفعل لمحرري مجلسه.</p>
+        <ol class="ck-need-list" role="list">${m.follow.all.map(followRow).join('')}</ol></div>`}
     </section>
   </section>`;
 }
