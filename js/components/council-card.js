@@ -1,0 +1,73 @@
+/**
+ * components/council-card.js (Q4 «بطاقة المجلس الموحدة»)
+ * يرسم بطاقة المجلس فوق js/council-card-model.js: الرأس، قوس المقاعد، شريط المتطلبات، الاجتماع القادم، والأفعال.
+ * والمجموعات بملخصها (عدد المجالس، متوسط الإنجاز، المتطلب الأكثر نقصاً). الألوان من css/council-card.css (tokens وحدها).
+ */
+import { seatArcSvg } from './seat-arc.js';
+import { dualDate } from '../dates.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+const tone = (k) => ({ complete: 'good', needs: 'warn', late: 'danger' }[k] || 'warn');
+
+function seatsHtml(c) {
+  if (!c.seats) return '';
+  return `<a class="cc-seats cn-seats" data-seats href="${attr(c.hrefs.seats)}" title="مقاعد المجلس">
+      ${seatArcSvg(c.seats.list, { label: c.name })}
+      <span class="cc-seats-line tnum" data-cc-seats>${esc(c.seats.line)}</span></a>`;
+}
+
+function reqsHtml(c) {
+  const r = c.reqs;
+  if (!r) return '';
+  if (!r.seeded) return `<a class="cc-reqs" data-reqs data-cc-reqs href="${attr(c.hrefs.reqs)}"><span class="cc-reqs-h">المتطلبات</span><span class="cc-muted">لم تُبذر بعد</span></a>`;
+  return `<a class="cc-reqs" data-reqs data-cc-reqs href="${attr(c.hrefs.reqs)}"${r.overdue ? ' data-late="1"' : ''}>
+      <span class="cc-reqs-h tnum">المتطلبات ${r.done}/${r.total}${r.overdue ? ` <b class="cc-late" data-cc-overdue="${r.overdue}">⚠ ${r.overdue} متأخر</b>` : ''}</span>
+      <span class="cc-bar" role="img" aria-label="${attr(`المتطلبات ${r.done} من ${r.total}`)}"><i style="width:${r.pct}%"></i></span>
+      ${r.firstMissing ? `<span class="cc-miss" data-cc-first>الناقص أولاً: ${esc(r.firstMissing)}</span>` : '<span class="cc-miss done">كل المتطلبات منجزة</span>'}</a>`;
+}
+
+function meetingHtml(c, can) {
+  const m = c.meeting;
+  if (m) return `<p class="cc-meet" data-cc-meeting="${attr(m.date)}"><span aria-hidden="true">📅</span>
+      <span>الاجتماع القادم: <b>${esc(dualDate(m.date))}</b>${m.pending ? ` · <span class="tnum">${m.pending}</span> ${m.pending === 1 ? 'قرار معلّق' : 'قرارات معلّقة'}` : ''}</span>
+      ${can ? `<button class="btn sm" type="button" data-cc-schedule="${attr(c.id)}">تعديل</button>` : ''}</p>`;
+  return `<p class="cc-meet none" data-cc-meeting=""><span aria-hidden="true">📅</span><span>لا اجتماع مجدول${c.pending ? ` · <span class="tnum">${c.pending}</span> ${c.pending === 1 ? 'قرار معلّق' : 'قرارات معلّقة'}` : ''}</span>
+      ${can ? `<button class="btn sm" type="button" data-cc-schedule="${attr(c.id)}">جدولة</button>` : ''}</p>`;
+}
+
+/**
+ * councilCardHtml(card, opts) — opts: { can (الكتابة)، current، extra (HTML بعد الرأس)، tools (أزرار ✎ ⚙) }
+ */
+export function councilCardHtml(c, { can = false, current = false, extra = '', tools = '', color = '' } = {}) {
+  const sub = [c.kind?.label, c.org?.name, c.brand?.name].filter(Boolean);
+  const needsMore = c.status !== 'complete';
+  return `<article class="cn-card cc-card${current ? ' current' : ''}" data-enter="${attr(c.id)}" data-cc="${attr(c.id)}" data-cc-status="${attr(c.status)}"${color ? ` style="--cn:${attr(color)}"` : ''}>
+    <header class="cc-head">
+      <span class="cc-icon" aria-hidden="true">${esc(c.icon)}</span>
+      <div class="cc-title">
+        <h3 class="cc-name">${esc(c.name)}</h3>
+        ${sub.length ? `<p class="cc-sub">${sub.map((s, i) => `<span${i === 0 && c.kind ? ` class="kind-chip" data-kind="${attr(c.kind.id)}"` : ''}>${esc(s)}</span>`).join('<i aria-hidden="true">·</i>')}</p>` : ''}
+      </div>
+      <span class="cc-status ${tone(c.status)}" data-cc-state>${esc(c.status_ar)}</span>
+    </header>
+    ${extra}
+    <div class="cc-body">${seatsHtml(c)}${reqsHtml(c)}</div>
+    ${meetingHtml(c, can)}
+    <footer class="cc-actions">
+      <button class="btn sm" type="button" data-meeting="${attr(c.id)}">▶ وضع الاجتماع</button>
+      ${can && needsMore ? `<button class="btn sm" type="button" data-cc-request="${attr(c.id)}">اطلب الإكمال</button>` : ''}
+      <span class="cc-tools">${tools}</span>
+      <button class="btn sm primary" type="button" data-enter="${attr(c.id)}" data-cc-open>افتح المجلس ←</button>
+    </footer>
+  </article>`;
+}
+
+/* ملخص المجموعة فوقها */
+export function groupSummaryHtml(s) {
+  if (!s || !s.councils) return '';
+  return `<p class="cc-gsum" data-cc-gsum>
+    <span><b class="tnum">${s.councils}</b> ${s.councils === 1 ? 'مجلس' : s.councils === 2 ? 'مجلسان' : 'مجالس'}</span>
+    <span>متوسط الإنجاز <b class="tnum">${s.avg}٪</b></span>
+    ${s.mostMissing ? `<span class="cc-gmiss" data-cc-gmiss>${esc(s.mostMissing.title)} ناقص في <b class="tnum">${s.mostMissing.count}</b> من <b class="tnum">${s.mostMissing.of}</b></span>` : '<span class="cc-gok">لا متطلبات ناقصة</span>'}
+  </p>`;
+}

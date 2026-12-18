@@ -1,0 +1,69 @@
+/* ═══════════════════════════════════════════════════════════════
+   council-card.css · «بطاقة المجلس الموحدة» (Q4) في #councils
+   الرأس · قوس المقاعد · شريط المتطلبات · الاجتماع القادم · الأفعال، وملخص المجموعة.
+   على نسق «لوحة القيادة» (cockpit.css). الألوان من tokens.css وحده.
+   ═══════════════════════════════════════════════════════════════ */
+
+.cc-card{ gap:12px; padding:20px 20px 14px; border-radius:var(--r-xl);
+  background:linear-gradient(180deg, var(--paper-ivory) 0%, var(--paper) 60%); box-shadow:var(--shadow-md);
+  border-inline-start:4px solid var(--id-gold); overflow-wrap:anywhere; }
+.cc-card:focus-within{ border-color:var(--id-gold); }
+.cc-card :is(h3,p){ margin:0; }
+
+.cc-head{ display:flex; align-items:flex-start; gap:12px; min-width:0; }
+.cc-icon{ font-size:24px; width:44px; height:44px; flex:none; display:grid; place-items:center; border-radius:var(--r-md);
+  background:var(--id-gold-bg); }
+.cc-title{ flex:1; min-width:0; display:grid; gap:4px; }
+.cc-name{ font-size:var(--fs-lg); font-weight:800; line-height:1.4; color:var(--ink-1); }
+.cc-sub{ display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; font-size:var(--fs-sm); color:var(--ink-3); }
+.cc-sub i{ font-style:normal; color:var(--ink-4); }
+.cc-status{ flex:none; padding:3px 10px; border-radius:var(--r-pill); font-size:var(--fs-xs); font-weight:800; white-space:nowrap; }
+.cc-status.good{ background:var(--good-bg); color:var(--good-ink); }
+.cc-status.warn{ background:var(--warn-bg); color:var(--warn-ink); }
+.cc-status.danger{ background:var(--danger-bg); color:var(--danger-strong); }
+
+.cc-body{ display:grid; grid-template-columns:auto minmax(0,1fr); gap:14px; align-items:center; }
+.cc-card a{ color:inherit; text-decoration:none; }
+.cc-seats{ display:grid; justify-items:center; gap:4px; padding:6px; border-radius:var(--r-md); }
+.cc-seats:hover, .cc-seats:focus-visible{ background:var(--gold-a10); }
+.cc-seats-line{ font-size:var(--fs-xs); color:var(--ink-2); text-align:center; }
+.cc-reqs{ display:grid; gap:6px; min-width:0; padding:8px 10px; border-radius:var(--r-md); border:1px solid var(--line); background:var(--paper); }
+.cc-reqs:hover, .cc-reqs:focus-visible{ border-color:var(--id-gold); }
+.cc-reqs-h{ font-size:var(--fs-sm); font-weight:700; color:var(--ink-1); }
+.cc-late{ color:var(--danger-strong); font-weight:800; }
+.cc-bar{ display:block; height:8px; border-radius:var(--r-pill); background:var(--rm-track); overflow:hidden; }
+.cc-bar i{ display:block; height:100%; border-radius:inherit; background:linear-gradient(90deg, var(--id-gold) 0%, var(--brand-gold-deep) 100%); }
+.cc-reqs[data-late] .cc-bar i{ background:var(--danger); }
+.cc-miss{ font-size:var(--fs-xs); color:var(--ink-2); }
+.cc-miss.done, .cc-muted{ color:var(--ink-3); font-size:var(--fs-xs); }
+
+.cc-meet{ display:flex; align-items:center; flex-wrap:wrap; gap:6px 8px; font-size:var(--fs-sm); color:var(--ink-2);
+  padding:8px 10px; border-radius:var(--r-md); background:var(--id-teal-bg); }
+.cc-meet.none{ background:var(--softest); color:var(--ink-3); }
+.cc-meet > span:nth-child(2){ flex:1; min-width:0; }
+.cc-meet b{ color:var(--ink-1); }
+
+.cc-actions{ display:flex; flex-wrap:wrap; gap:6px; align-items:center; border-top:1px solid var(--line); padding-top:10px; }
+.cc-tools{ display:inline-flex; gap:4px; margin-inline-start:auto; }
+.cc-tools:empty{ display:none; }
+.cc-actions [data-cc-open]{ margin-inline-start:auto; }
+.cc-tools:not(:empty) + [data-cc-open]{ margin-inline-start:0; }
+
+/* أدوات الصفحة: «بالكيان / بالنوع» */
+.cc-bar-tools{ display:flex; flex-wrap:wrap; gap:8px 12px; align-items:center; justify-content:space-between; margin-block:4px 12px; }
+
+/* ملخص المجموعة */
+.cc-gsum{ grid-column:1 / -1; display:flex; flex-wrap:wrap; gap:6px 18px; margin:0 0 2px; padding:10px 14px;
+  border-radius:var(--r-lg); background:var(--id-gold-bg); color:var(--ink-2); font-size:var(--fs-sm); }
+.cc-gsum b{ color:var(--ink-1); }
+.cc-gmiss{ color:var(--id-gold-ink); }
+.cn-grid .cc-group{ display:contents; }
+.cn-grid .cc-group-h{ grid-column:1 / -1; margin:8px 0 0; font-size:var(--fs-lg); font-weight:800; color:var(--ink-1); }
+
+@media (max-width:480px){
+  .cc-card{ padding:16px 14px 12px; }
+  .cc-body{ grid-template-columns:minmax(0,1fr); justify-items:stretch; }
+  .cc-seats{ justify-self:center; }
+}
+@media (prefers-reduced-motion:reduce){ .cc-bar i{ transition:none; } }
+.cc-bar-tools a.db-sort-btn{ text-decoration:none; }

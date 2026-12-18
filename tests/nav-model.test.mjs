@@ -38,7 +38,7 @@ test('V2: وجهة التبويب تتبع المستوى وتحمله (f_o/f_b)
   assert.equal(tabHref('overview', br), '#org?o=o1&f_o=o1&f_b=b1');
   assert.equal(tabHref('hub', top), '#lenses?lv=pf');
   assert.equal(tabHref('hub', org), '#structure?f_o=o1');
-  assert.equal(tabHref('councils', top), '#lenses?lv=council');
+  assert.equal(tabHref('councils', top), '#councils');   /* Q4: البطاقة الموحدة في القمة أيضاً */
   assert.equal(tabHref('councils', org), '#councils?f_o=o1');
   assert.equal(tabHref('brands', br), '#brands?f_o=o1&f_b=b1');
   assert.equal(tabHref('resources', org), '#resources?f_o=o1');
