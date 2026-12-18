@@ -61,7 +61,7 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navForMode, MODES, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding } from './nav-model.js';
+import { buildNav, navForMode, MODES, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, isOpsOnlyRoute, startRouteFor, showsTools, tabAllowed } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope } from './filters.js';
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
 import { resolveLevel, levelRouteParams, orgsList, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote } from './level-model.js';   /* V1 */
@@ -97,7 +97,11 @@ let outbox = null;   /* «الكتابة دون اتصال»: طابور الت�
 
 /* v6.56: مسار البداية: landingRoute(auth) من today-model، و APP.default_view احتياطاً */
 function startRoute() {
-  try { return todayModel.landingRoute?.(auth) || APP.default_view; } catch { return APP.default_view; }
+  try {
+    const fallback = todayModel.landingRoute?.(auth) || APP.default_view;
+    /* L4: «القيادة» تبدأ بـ«نظرة» للجميع (المالك أيضاً) إن سمحت الصلاحية بها؛ «التشغيل» كما كان */
+    return navMode() === 'lead' && tabAllowed('overview', navAccess()) ? startRouteFor('lead', fallback) : fallback;
+  } catch { return APP.default_view; }
 }
 
 /* G: اشتراك عام واحد: إعادة رسم المسار الحالي (مجمّعة بإطار)، وتحديث شارة «المحذوفات»، وربط «تراجع» بإعادة الرسم */
@@ -605,11 +609,15 @@ function renderShellHeader(rootHeader) {
     header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.setAttribute('href', tabHref(a.dataset.nav, lvl, navAccess(), route)); });
     /* Q2: الوضع يخفي التبويبات خارج «القيادة»، وتبويب المسار الحالي يبقى ظاهراً */
     const mode = navMode();
-    const shown = new Set(navForMode(mode, navAccess(), route).tabs.map(t => t.key));
+    const shown = new Set(navForMode(mode, navAccess(), route, lvl).tabs.map(t => t.key));
     header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.hidden = !shown.has(a.dataset.nav); });
     header.querySelectorAll('.mode-opt').forEach(b => { const on = b.dataset.mode === mode; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
     header.querySelectorAll('.mode-mi').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
     document.body.dataset.navMode = mode;
+    /* L4: أدوات الترويسة في «التشغيل» وحده (الصلاحيات فوقها كما هي) */
+    const tools = showsTools(mode);
+    header.querySelectorAll('#btn-new, .tools-menu, .util-link[data-nav="workbench"], .util-link[data-nav="admin"]').forEach(el => { el.hidden = !tools; });
+    syncOpsBanner(route, mode);
     header.querySelectorAll('.nav-link[data-nav], .util-link[data-nav], .nav-more-item').forEach(a => {
       const active = a.dataset.nav === current;
       a.classList.toggle('active', active);
@@ -622,6 +630,18 @@ function renderShellHeader(rootHeader) {
       header.querySelector('#nav-more-label').textContent = m ? m.label : 'المزيد';
     }
   };
+  /* L4: صفحة تشغيل فُتحت برابط في «القيادة»: شريط رفيع بدل تبويب مؤقت */
+  function syncOpsBanner(route, mode) {
+    const el = document.getElementById('ops-banner');
+    if (!el) return;
+    const on = mode === 'lead' && isOpsOnlyRoute(route);
+    el.hidden = !on;
+    if (on && el.firstChild) { el.querySelector('.ops-banner-home')?.setAttribute('href', '#' + startRoute()); return; }
+    if (!on) return;   /* محتوى ثابت يُرسم مرة: إعادة الرسم مع كل تغيّر في الرابط تُفقد التركيز */
+    el.innerHTML = `<p class="ops-banner-tx" role="status"><span>صفحة تشغيل</span> — <a href="#${escape(startRoute())}" class="ops-banner-home">العودة إلى نظرة</a></p>
+      <button type="button" class="btn ops-banner-go" id="ops-banner-go">انتقل إلى التشغيل</button>`;
+    el.querySelector('#ops-banner-go').addEventListener('click', () => pickMode('ops', true));   /* الزر يختفي: التركيز إلى الخيار المختار */
+  }
   markActiveNav();
   /* Q2: مفتاح الوضع (radiogroup: النقر والأسهم وHome/End) */
   const sw = rootHeader.querySelector('.mode-sw');
@@ -630,7 +650,10 @@ function renderShellHeader(rootHeader) {
     setNavMode(m);
     markActiveNav();
     renderSectionTabs(document.getElementById('section-tabs'), store);
-    if (focus) sw?.querySelector(`.mode-opt[data-mode="${m}"]`)?.focus();
+    if (focus) {   /* L4: على الهاتف في «التشغيل» يعود المفتاح إلى قائمة الحساب، فالتركيز إلى زر الحساب */
+      const opt = sw?.querySelector(`.mode-opt[data-mode="${m}"]`);
+      (opt?.getClientRects().length ? opt : rootHeader.querySelector('#btn-account'))?.focus();
+    }
     const lab = MODES.find(x => x.key === m);
     try { toastInfo(`وضع ${lab.label}: ${lab.hint}`); } catch {}
   };
@@ -954,10 +977,12 @@ function pickLevel(lv, { byBar = true } = {}) {
     navLevel(lv.orgId ? 'org' : 'home', { ...sc, ...(lv.orgId ? {o: lv.orgId} : {}), look: params.look });
     return;
   }
-  if (view === 'lenses' || (!OUTSIDE_VIEWS.has(view) && isTabLanding(route, was, navAccess()))) {
+  /* L4: «المنظورات» صفحة تشغيل مقصودة: تغيير المستوى يُبقيها بمنظورها (lv) ولا يهبط على وجهة التبويب */
+  if (view === 'lenses') { navLevel('lenses', { ...(params.lv ? { lv: params.lv } : {}), ...sc }); return; }
+  if (!OUTSIDE_VIEWS.has(view) && isTabLanding(route, was, navAccess())) {
     const [tv, tq = ''] = tabHref(navKeyOf(route), lv.orgId ? lv : null, navAccess()).slice(1).split('?');
     const tp = Object.fromEntries([...new URLSearchParams(tq)].filter(([k]) => !/^f_/.test(k)));
-    if (tv !== view || view === 'lenses') { navLevel(tv, { ...tp, ...sc }); return; }
+    if (tv !== view) { navLevel(tv, { ...tp, ...sc }); return; }
   }
   if (view === 'structure') { delete next.pf; delete next.concept; }
   if (OUTSIDE_VIEWS.has(view)) next = { ...params };   /* الصفحات الشخصية لا تتغيّر؛ المستوى يُحفظ فقط */
@@ -1233,6 +1258,7 @@ async function boot() {
   shell.innerHTML = `
     <header class="app-header" id="shell-header"></header>
     <div class="ds-banner" id="setup-banner" role="status" hidden></div>
+    <div class="ops-banner" id="ops-banner" role="region" aria-label="صفحة تشغيل" hidden></div>
     <div id="section-tabs"></div>
     <div id="app-root"></div>
   `;

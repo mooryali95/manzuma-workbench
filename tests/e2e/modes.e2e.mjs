@@ -70,14 +70,17 @@ async function gotoHash(page, h) { await page.evaluate(x => { location.hash = x;
 const shownTabs = (page) => page.$$eval('.main-nav .nav-link[data-nav]', xs => xs.filter(x => !x.hidden && x.offsetParent !== null).map(x => x.dataset.nav).join(','));
 const subTabs = (page) => page.$$eval('#section-tabs .hub-tab[data-tab]', xs => xs.map(x => x.dataset.tab + (x.classList.contains('on') ? '*' : '')).join(','));
 const activeTab = (page) => page.$$eval('.main-nav .nav-link.active', xs => xs.map(x => x.dataset.nav).join(','));
-const utilKeys = (page) => page.$$eval('.util-nav .util-link', xs => xs.map(x => x.dataset.nav).join(','));
+const utilKeys = (page) => page.$$eval('.util-nav .util-link', xs => xs.filter(x => !x.hidden && x.offsetParent !== null).map(x => x.dataset.nav).join(','));
 const modeOf = (page) => page.$$eval('.mode-sw .mode-opt[aria-checked="true"]', xs => xs.map(x => x.dataset.mode).join(','));
 const menuModeOf = (page) => page.$$eval('.acct-pop .mode-mi[aria-checked="true"]', xs => xs.map(x => x.dataset.mode).join(','));
-/* على الهاتف الضيق المفتاح في قائمة الحساب */
-async function setMode(page, m, narrow) {
-  if (narrow) { await page.locator('#btn-account').click(); await page.locator(`.acct-pop .mode-mi[data-mode="${m}"]`).click(); }
-  else await page.locator(`.mode-opt[data-mode="${m}"]`).click();
-  await page.waitForTimeout(400);
+/* L4: المفتاح في الترويسة، إلا «التشغيل» على الهاتف فيعود إلى قائمة الحساب */
+async function setMode(page, m) {
+  /* في «التشغيل» على الهاتف يعود المفتاح إلى قائمة الحساب (السطر يضيق بالأدوات) */
+  const opt = page.locator(`.mode-opt[data-mode="${m}"]`);
+  if (await opt.isVisible()) await opt.click();
+  else { await page.locator('#btn-account').click(); await page.locator(`.acct-pop .mode-mi[data-mode="${m}"]`).click(); }
+  await page.waitForFunction(x => document.body.dataset.navMode === x, m);
+  await page.waitForTimeout(300);
 }
 const SHOTS = process.env.Q2_SHOTS || '';
 
@@ -106,13 +109,14 @@ async function run(vp) {
   console.log(`${TAG} (1) القيادة افتراضياً: أربعة تبويبات وصفحاتها الأساسية`);
   check(await menuModeOf(page) === 'lead', 'الوضع الافتراضي «القيادة»', await menuModeOf(page));
   check(await shownTabs(page) === 'overview,hub,councils,plan', 'أربعة تبويبات رئيسية', await shownTabs(page));
-  check(await utilKeys(page) === 'today,workbench,admin', 'أيقونات اليوم والورش والإدارة باقية', await utilKeys(page));
-  check(await subTabs(page) === 'board*,pflens,map', 'المحافظ: كل المحافظ، عبر الكيانات، الخريطة', await subTabs(page));
+  check(await utilKeys(page) === 'today', 'L4: «اليوم» وحده؛ الورش والإدارة في التشغيل', await utilKeys(page));
+  check(await subTabs(page) === '', 'L4: المحافظ بلا شريط فرعي في القيادة', await subTabs(page));
   await gotoHash(page, '#councils');
   /* Q4: «المجالس» مدخل واحد (البطاقة الموحدة) بلا شريط؛ المقاعد والمتطلبات من البطاقة، ونشطةً يظهر الشريط */
   check(await subTabs(page) === '', 'المجالس: مدخل واحد بلا شريط فرعي', await subTabs(page));
   await gotoHash(page, '#seats');
-  check(await subTabs(page) === 'councils,seats*', 'المقاعد نشطة: المجالس والمقاعد', await subTabs(page));
+  check(await subTabs(page) === '', 'L4: المقاعد في القيادة بلا شريط (شريط «صفحة تشغيل» بدلاً منه)', await subTabs(page));
+  check(await page.locator('#ops-banner').isVisible(), 'المقاعد: شريط «صفحة تشغيل»');
   await gotoHash(page, '#roadmap?view=board');
   /* Q3: «الخطة» صفحة واحدة: لا شريط فرعي، والمبدّل (السنة · اللوحة · الجانت) والملف التنفيذي داخلها */
   check(await subTabs(page) === '', 'الخطة: صفحة واحدة بلا شريط فرعي', await subTabs(page));
@@ -123,16 +127,11 @@ async function run(vp) {
   const sw = page.locator('.mode-sw');
   check(await sw.getAttribute('role') === 'radiogroup', 'المفتاح radiogroup');
   check(await menuModeOf(page) === 'lead', 'قائمة الحساب تعرف الوضع', await menuModeOf(page));
+  check(await sw.isVisible(), 'المفتاح ظاهر في الترويسة');
   if (narrow) {
-    await page.locator('#btn-account').click();
-    const mi = page.locator('.acct-pop .mode-mi');
-    check(await mi.count() === 2 && await mi.first().isVisible(), 'على الجوال: المفتاح في قائمة الحساب (👤) ظاهر', String(await mi.count()));
-    const box = await mi.first().boundingBox();
-    check(box && box.x >= 0 && box.x + box.width <= vp.width, 'خيارات الوضع داخل الشاشة', JSON.stringify(box));
-    if (SHOTS) await page.screenshot({ path: `${SHOTS}/q2-menu-${vp.width}.png`, clip: { x: 0, y: 0, width: vp.width, height: 520 } });
-    await page.keyboard.press('Escape');
+    const box = await sw.boundingBox();
+    check(box && box.x >= 0 && box.x + box.width <= vp.width, 'L4: المفتاح داخل الشاشة على الجوال', JSON.stringify(box));
   } else {
-    check(await sw.isVisible(), 'المفتاح ظاهر في الترويسة');
     await page.locator('#btn-account').focus();
     await page.keyboard.press('Enter');
     await page.waitForTimeout(200);
@@ -144,37 +143,37 @@ async function run(vp) {
     await page.keyboard.press('Escape');
   }
   await gotoHash(page, '#brands');
-  check(await subTabs(page) === 'brands*,matrix', 'البراندات في القيادة: المصفوفة ظاهرة', await subTabs(page));
+  check(await subTabs(page) === '', 'L4: البراندات في القيادة بلا شريط', await subTabs(page));
   await gotoHash(page, '#home');
   await noHScroll('القيادة');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/q2-lead-${vp.width}.png`, clip: { x: 0, y: 0, width: vp.width, height: vp.width < 500 ? 844 : 260 } });
 
-  console.log(`${TAG} (2) رابط مباشر لصفحة مخفية يعمل ويُبرز تبويبه`);
-  for (const [h, tab, re] of [['#resources', 'resources', /resources/], ['#matrix', 'brands', /matrix/], ['#relations', 'hub', /relations\*/]]) {
+  console.log(`${TAG} (2) رابط مباشر لصفحة تشغيل يعمل: لا تبويب مؤقت، بل شريط «صفحة تشغيل»`);
+  for (const h of ['#resources', '#matrix', '#relations']) {
     await gotoHash(page, h);
-    check(await activeTab(page) === tab, `${h}: التبويب «${tab}» مُبرز`, await activeTab(page));
-    check((await shownTabs(page)).split(',').includes(tab), `${h}: تبويبه ظاهر`, await shownTabs(page));
+    check(await shownTabs(page) === 'overview,hub,councils,plan', `${h}: التبويبات الأربعة وحدها`, await shownTabs(page));
     check(await page.locator('#app-root > *').count() > 0, `${h}: الصفحة رُسمت`);
-    if (h !== '#resources') check(re.test(await subTabs(page)), `${h}: صفحتها نشطة في الشريط`, await subTabs(page));
+    check(await page.locator('#ops-banner').isVisible(), `${h}: شريط «صفحة تشغيل»`);
   }
   await gotoHash(page, '#board');
   check(await shownTabs(page) === 'overview,hub,councils,plan', 'بعد المغادرة يعود الشريط أربعة', await shownTabs(page));
 
   console.log(`${TAG} (3) التبديل إلى التشغيل بلوحة المفاتيح، والبقاء بعد التحميل`);
-  if (narrow) await setMode(page, 'ops', true);
+  if (narrow) await setMode(page, 'ops');
   else {
     await page.locator('.mode-opt[data-mode="lead"]').focus();
     await page.keyboard.press('ArrowLeft');
     await page.waitForTimeout(400);
     check(await page.evaluate(() => document.activeElement?.dataset?.mode) === 'ops', 'التركيز على الخيار المختار');
   }
-  check(await menuModeOf(page) === 'ops', (narrow ? 'القائمة' : 'السهم') + ' ينقل إلى «التشغيل»', await menuModeOf(page));
+  check(await menuModeOf(page) === 'ops', (narrow ? 'النقر' : 'السهم') + ' ينقل إلى «التشغيل»', await menuModeOf(page));
   check(await shownTabs(page) === 'overview,hub,councils,brands,resources,plan', 'التشغيل: ستة تبويبات', await shownTabs(page));
   check(await subTabs(page) === 'board*,pflens,map,relations,structure,risks', 'التشغيل: كل صفحات المحافظ', await subTabs(page));
   await gotoHash(page, '#roadmap?view=board');
   check(await subTabs(page) === '', 'Q3: الخطة بلا شريط فرعي في التشغيل أيضاً', await subTabs(page));
   await gotoHash(page, '#admin?tab=structure');
   check(await page.locator('.adm-tabs a[data-tab="snapshots"][href^="#snapshots"]').count() === 1, 'Q3: «اللقطات» من «الإدارة»');
+  check(!(await page.locator('#ops-banner').isVisible()), 'التشغيل: لا شريط «صفحة تشغيل»');
   check(await page.locator('[data-sec="advanced"]').count() === 0, 'لا زر «المتقدم» بعد اليوم');
   await noHScroll('التشغيل');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/q2-ops-${vp.width}.png`, clip: { x: 0, y: 0, width: vp.width, height: vp.width < 500 ? 844 : 260 } });
@@ -182,7 +181,7 @@ async function run(vp) {
   await page.waitForSelector('#app-root > *', { timeout: 15000 });
   await page.waitForTimeout(700);
   check(await menuModeOf(page) === 'ops' && (await shownTabs(page)).split(',').length === 6, 'الوضع محفوظ بعد إعادة التحميل', await modeOf(page));
-  await setMode(page, 'lead', narrow);
+  await setMode(page, 'lead');
   check(await menuModeOf(page) === 'lead' && await shownTabs(page) === 'overview,hub,councils,plan', 'النقر يعيد «القيادة»', await shownTabs(page));
 
   console.log(`${TAG} (4) ترحيل تفضيل «المتقدم» القديم`);

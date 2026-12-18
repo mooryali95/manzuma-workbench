@@ -105,8 +105,9 @@ async function clickTab(page, key) {
 }
 const ORDER = ['overview', 'hub', 'councils', 'brands', 'resources', 'plan'];
 /* الوجهة الأفقية ← وجهة الكيان */
-const TOPV = { overview: /^#home/, hub: /^#lenses\?lv=pf/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
-const ORGV = { overview: /^#org\?o=org_m/, hub: /^#structure/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
+/* L4: «المحافظ» تبدأ بـ«كل المحافظ» في المستويين (داخل الكيان مصفّاة به) */
+const TOPV = { overview: /^#home/, hub: /^#board(\?f_o=)?$/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
+const ORGV = { overview: /^#org\?o=org_m/, hub: /^#board\?f_o=org_m/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
 
 async function t1(page) {
   console.log(`${TAG} (1) ستة تبويبات بالترتيب، والأيقونات الثلاث خارجها`);

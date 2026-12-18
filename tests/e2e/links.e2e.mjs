@@ -167,7 +167,7 @@ try {
       if (!sessionStorage.getItem('e2e_seeded_lk')) {
         localStorage.clear();
         localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
-        localStorage.setItem('mi_welcome_done', '1');
+        localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', 'ops');   /* L4: «＋ إضافة» و«مشاريعي» في «التشغيل» */
         sessionStorage.setItem('e2e_seeded_lk', '1');
       }
     }, FIXTURE);

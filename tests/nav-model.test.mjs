@@ -36,8 +36,10 @@ test('V2: وجهة التبويب تتبع المستوى وتحمله (f_o/f_b)
   assert.equal(tabHref('overview', top), '#home');   /* S5 */
   assert.equal(tabHref('overview', org), '#org?o=o1&f_o=o1');
   assert.equal(tabHref('overview', br), '#org?o=o1&f_o=o1&f_b=b1');
-  assert.equal(tabHref('hub', top), '#lenses?lv=pf');
-  assert.equal(tabHref('hub', org), '#structure?f_o=o1');
+  /* L4: «المحافظ» تبدأ بـ«كل المحافظ»، وداخل الكيان مصفّاة به */
+  assert.equal(tabHref('hub', top), '#board');
+  assert.equal(tabHref('hub', org), '#board?f_o=o1');
+  assert.equal(tabHref('hub', org, acc({ restricted: true, canSee: k => k === 'tree' })), '#lenses?lv=pf&f_o=o1', 'بلا المحافظ: أول صفحة مسموحة');
   assert.equal(tabHref('councils', top), '#councils');   /* Q4: البطاقة الموحدة في القمة أيضاً */
   assert.equal(tabHref('councils', org), '#councils?f_o=o1');
   assert.equal(tabHref('brands', br), '#brands?f_o=o1&f_b=b1');
@@ -51,7 +53,8 @@ test('V2: وجهة التبويب تتبع المستوى وتحمله (f_o/f_b)
   assert.equal(withLevel('#x?f_o=o2', org), '#x?f_o=o2');
   assert.ok(isTabLanding('home', top));
   assert.ok(isTabLanding('org?o=o1&f_o=o1', org));
-  assert.ok(isTabLanding('structure?f_o=o1', org));
+  assert.ok(isTabLanding('board?f_o=o1', org));
+  assert.ok(!isTabLanding('structure?f_o=o1', org));
   assert.ok(!isTabLanding('map?f_o=o1', org));
   assert.ok(!isTabLanding('today', org));
 });

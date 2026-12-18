@@ -516,14 +516,32 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 .mode-mi-head, .mode-mi{ display:none; }
 .mode-mi[aria-checked="true"]{ background:var(--gold-bg); color:var(--gold-ink); font-weight:700; }
 .mode-mi[aria-checked="true"]::after{ content:' ✓'; }
+/* L4: على الهاتف يبقى المفتاح ظاهراً في الترويسة بهدف لمس ≥44px (لا يُدفن في قائمة الحساب) */
 @media (max-width:420px){
-  .app-header .mode-sw{ display:none; }
-  .acct-pop .mode-mi-head{ display:block; }
-  .acct-pop .tools-sep.mode-mi-head{ display:block; }
-  .acct-pop .mode-mi{ display:block; }
+  .app-header .mode-sw{ padding:0; gap:0; }
+  .app-header .mode-opt{ min-height:44px; min-width:44px; padding:0 10px; }
   .app-header .acct-pop{ inset-inline-end:auto; inset-inline-start:0; max-width:calc(100vw - 32px); }
 }
+/* L4: في «التشغيل» تعود الأدوات إلى الترويسة فيضيق السطر؛ المفتاح يعود إلى قائمة الحساب كما كان */
+@media (max-width:420px){
+  body[data-nav-mode="ops"] .app-header .mode-sw{ display:none; }
+  body[data-nav-mode="ops"] .acct-pop .mode-mi-head,
+  body[data-nav-mode="ops"] .acct-pop .tools-sep.mode-mi-head,
+  body[data-nav-mode="ops"] .acct-pop .mode-mi{ display:block; }
+}
 @media (pointer:coarse){ .mode-opt{ min-height:36px; } }
+
+/* L4: شريط «صفحة تشغيل» الرفيع فوق صفحة تشغيل فُتحت برابط في «القيادة» */
+.ops-banner{
+  display:flex; align-items:center; justify-content:space-between; gap:var(--s-3, 12px); flex-wrap:wrap;
+  margin:8px 16px 0; padding:6px 12px; border:1px solid var(--gold-a25); border-radius:var(--r-md, 10px);
+  background:var(--gold-bg); color:var(--gold-ink); font-size:var(--fs-sm);
+}
+.ops-banner[hidden]{ display:none; }
+.ops-banner-tx{ margin:0; }
+.ops-banner-tx span{ font-weight:700; }
+.ops-banner a{ color:inherit; text-decoration:underline; font-weight:700; }
+.ops-banner a, .ops-banner .btn{ min-height:44px; display:inline-flex; align-items:center; }
 
 /* V2: «اليوم» و«الورش» و«الإدارة» أيقونات مدمجة في آخر الترويسة (خارج المستوى) */
 .util-nav{ display:inline-flex; gap:2px; align-items:center; }
