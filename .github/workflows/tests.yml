@@ -196,6 +196,9 @@ jobs:
       - name: الاتساق (e2e، G)
         if: matrix.group == 'consistency'
         run: node tests/e2e/consistency.e2e.mjs
+      - name: "مصدر واحد للأرقام (R1، e2e): نظرة وكل المحافظ والمجالس واليوم بالعدد نفسه، واليوم والخريطة بالمستوى"
+        if: matrix.group == 'consistency'
+        run: node tests/e2e/one-source.e2e.mjs
       - name: "الكيان في كل مكان (e2e، S3: التجميع بالكيان والمسار الموحّد)"
         if: matrix.group == 'consistency'
         run: node tests/e2e/entity-everywhere.e2e.mjs

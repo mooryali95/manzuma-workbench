@@ -83,7 +83,8 @@ test('S2: applyLevel(full, level) — البيانات داخل المستوى',
 
 test('الصفحات الشخصية والإدارية خارج المستوى: لا تبديل تلقائي', () => {
   assert.deepEqual(L.resolveLevel('admin', { c: 'c3', f_o: 'o1' }, full), { orgId: 'o1', brandId: null });
-  assert.ok(L.OUTSIDE_VIEWS.has('today') && L.OUTSIDE_VIEWS.has('workshops'));
+  /* R1: «اليوم» صار داخل المستوى (مهامه وأرقامه بالكيان المختار)؛ «مهامي» والورش باقية خارجه */
+  assert.ok(!L.OUTSIDE_VIEWS.has('today') && L.OUTSIDE_VIEWS.has('mine') && L.OUTSIDE_VIEWS.has('workshops'));
   assert.match(L.outsideNote('admin'), /خارج المستوى/);
   assert.equal(L.outsideNote('board'), '');
 });

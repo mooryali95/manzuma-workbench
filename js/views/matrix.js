@@ -22,7 +22,10 @@ import { wireGears } from '../components/gear.js';
 import { parseFilters, parseScoped, serializeFilters, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { shortDate, hijri } from '../dates.js';
 import { healthOfItem, verdictFn, HEALTH_LABEL } from '../health-model.js';   /* v6.56: حكم الصف الموحّد */
-import { itemsInScope } from '../dash-model.js';   /* X1: مسند صفوف المصفوفة وخانات «لوحة المؤشرات» */
+import { itemsInScope } from '../dash-model.js';
+import { resolveLevel, levelName } from '../level-model.js';   /* R1: رأس المصفوفة باسم المستوى */
+import { effectiveParams } from '../scope.js';
+import { parseHash } from '../filter-model.js';   /* X1: مسند صفوف المصفوفة وخانات «لوحة المؤشرات» */
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق التنقل داخل المصفوفة */
 
 const plans = { cache: new Map(), busy: null };
@@ -118,11 +121,13 @@ export function renderMatrix(root, store, router, params = {}) {
 function shell(store, council, brand) {
   const brands = store.brandsEnabled ? store.brands : [];
   const title = council ? `${esc(council.name)}` : brand ? `◆ ${esc(brand.name)}` : 'مصفوفة المحفظة';
+  let lvName = 'منظومة قيمة';
+  try { if (store.orgsEnabled) lvName = levelName(store.full, resolveLevel('matrix', effectiveParams(parseHash(location.hash).params), store.full)); } catch { /* القمة */ }
   return `
     <section class="tk-hero">
       <div>
         <nav class="mx-crumbs" aria-label="المسار">
-          <a href="#matrix">منظومة قيمة</a>${council ? ` <i>›</i> <span>${esc(council.name)}</span>` : ''}${brand ? ` <i>›</i> <span>براند</span>` : ''}
+          <a href="#matrix">${esc(lvName)}</a>${council ? ` <i>›</i> <span>${esc(council.name)}</span>` : ''}${brand ? ` <i>›</i> <span>براند</span>` : ''}
         </nav>
         <h2 class="tk-h">${title}</h2>
         <p class="tk-sub">${council || brand

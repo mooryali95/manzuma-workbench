@@ -13,7 +13,7 @@ import { verdictOf, HEALTH_LABEL } from '../health-model.js';
 import { levelName } from '../level-model.js';
 import { seatsOn } from '../seats-model.js';
 import { miCached } from '../mi-actions.js';
-import { dualDate, riyadhToday } from '../dates.js';
+import { pageDate, riyadhToday } from '../dates.js';
 import { prefs } from '../prefs.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
@@ -39,6 +39,8 @@ function canSeeView(store, k) {
   return !la || !Array.isArray(la.views) || la.views.map(String).includes(k);
 }
 
+/* R1: الصلاحية نفسها لكل صفحة تعدّ الأعمال (نظرة واليوم والمجالس): visibleWorks(…, access) */
+export const viewAccess = (store) => ({ canSee: (k) => canSeeView(store, k) });
 /* نموذج اللوحة من المتجر والمستوى */
 /* L5: ختم الأرقام الثلاثة المحلي (مفتاح لكل مستوى)؛ السهم من ختم الصحة إن وُجد، وإلا من هنا */
 export const PULSE_STAMP = 'mw-pulse-stamp';
@@ -82,7 +84,7 @@ export function cockpitModel(store, params = {}, level = { orgId: null, brandId:
       annualHref = '#roadmap?' + new URLSearchParams({ ...planParams(f), view: 'annual', year: String(YEAR) }).toString();
     } catch { /* الخطط غير متاحة: حالة فارغة */ }
   }
-  const access = { canSee: (k) => canSeeView(store, k) };
+  const access = viewAccess(store);
   const m = buildCockpit(full, {
     level, today, year: YEAR, owner, access, canWrite: (cid) => canWrite(store, cid), canFinance: !!store.canFinance,
     healthOf: (r) => verdictOf(store, r, today), targets, goal, portfolioKinds: store.portfolioKinds || [],
@@ -186,7 +188,7 @@ export function cockpitHtml(m) {
         <p class="ck-eyebrow">لوحة القيادة · ${esc(m.name)}</p>
         <h2 class="ck-title">أين نحن من هدف <span class="tnum" dir="ltr">${m.year}</span>؟</h2>
         <p class="ck-goal" data-ck-goal>${m.goal ? esc(m.goal) : 'لم يُكتب هدف العام بعد.'}</p>
-        <p class="ck-date">${esc(dualDate(m.today))}</p>
+        <p class="ck-date">${esc(pageDate(m.today))}</p>
       </div>
       <div class="ck-overall" role="img" aria-label="${attr((T.overall == null ? 'لا قياس بعد' : `متوسط التحقق ${T.overall}٪`) + ' · ' + Object.entries(TARGET_STATES).map(([k, s]) => `${s.label} ${T.states[k]}`).join('، '))}">
         <span class="ck-ring big">${ring(T.overall, 120, 9)}<b class="tnum">${T.overall == null ? '—' : T.overall + '٪'}</b></span>
@@ -198,7 +200,7 @@ export function cockpitHtml(m) {
       </div>
     </header>
     ${m.portfolios ? `<section class="ck-layer" data-ck-layer="kinds" aria-labelledby="ck-kinds-h">
-      <div class="ck-layer-head"><h3 class="ck-h" id="ck-kinds-h">المحافظ</h3><small class="tnum">${m.works} عمل في النطاق · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></div>
+      <div class="ck-layer-head"><h3 class="ck-h" id="ck-kinds-h">المحافظ</h3><small class="tnum" data-one-works="${m.works}">${m.works} عمل في النطاق · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></div>
       <div class="ck-kinds">${m.kinds.map(k => kindCard(k, m.top)).join('')}</div>
     </section>` : ''}
     <section class="ck-layer ck-needs" data-ck-layer="needs" aria-labelledby="ck-needs-h">

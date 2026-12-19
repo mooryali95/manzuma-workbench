@@ -4,7 +4,7 @@
  * S2: صف كامل العرض تحت الترويسة. الافتراضي «منظومة قيمة»، اختيار كيان ثم براند، الفتات تعود، «× عودة»،
  * لا تبديل تلقائي: فتح مجلس أو عمل من كيان آخر يبقي المستوى ويُظهر «… في <كيان> — انتقل إليه»، ورقائق المجالس بالمستوى،
  * ودعوة «رتّب المجالس في كيانات» بلا كيانات، والورقة السفلية على 390px، النقر على كيان في المنظورات، العمل المرتبط 🔗، الرابط يحمل المستوى ويبقى بعد التحميل،
- * رابط مجلس قديم يضبط كيانه، «اليوم» و«الإدارة» خارج المستوى، ولوحة المفاتيح، و390px بلا تمرير أفقي.
+ * رابط مجلس قديم يضبط كيانه، «الإدارة» خارج المستوى و«اليوم» داخله (R1)، ولوحة المفاتيح، و390px بلا تمرير أفقي.
  *   node tests/e2e/levels.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  */
 import { createServer } from 'node:http';
@@ -219,9 +219,13 @@ async function l6(page) {
   check(/براند مشترك/.test(await bar(page)) && /f_b=br_s/.test(await hashOf(page)), 'آخر مستوى يرافق التنقل ويُكتب في الرابط', await hashOf(page));
 }
 async function l7(page) {
-  console.log(`${TAG} (7) «اليوم» و«الإدارة» خارج المستوى`);
+  console.log(`${TAG} (7) «الإدارة» خارج المستوى، و«اليوم» داخله (R1)`);
   await gotoHash(page, '#board?f_o=org_m&f_b=');
-  for (const h of ['#today', '#admin?tab=structure']) {
+  /* R1: «اليوم» يحمل المستوى في الرابط ولا ملاحظة «خارج المستوى» (مهامه وأرقامه بالكيان) */
+  await gotoHash(page, '#today');
+  check(/f_o=org_m/.test(await hashOf(page)), '#today: المستوى يرافقه في الرابط (R1)', await hashOf(page));
+  check(await page.locator('#level-bar[data-outside="1"] .lv-note').count() === 0, '#today: بلا ملاحظة «خارج المستوى» (R1)', await bar(page));
+  for (const h of ['#admin?tab=structure']) {
     await gotoHash(page, h);
     const hh = await hashOf(page);
     check(!/f_o=/.test(hh), `${h}: الرابط لا يُلمس`, hh);

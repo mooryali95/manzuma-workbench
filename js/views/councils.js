@@ -16,14 +16,14 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { uid } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { followUp } from '../decisions-model.js';
-import { delayRollup, scopeHealth, latePhases } from '../metrics.js';
-import { finalStage } from '../orbit-config.js';
-import { buildOrbit, verdict, planSignals, daysAr, isLate } from '../orbit-model.js';
-import { verdictFn } from '../health-model.js';
+import { scopeHealth, latePhases } from '../metrics.js';
+import { buildOrbit, verdict, planSignals, daysAr } from '../orbit-model.js';
+import { verdictFn, verdictOf, verdictTally, worksInCouncils } from '../health-model.js';   /* R1: مصدر الأرقام الواحد */
+import { taskInOrgScope } from '../task-pf-model.js';   /* R1: «مهامي» بالمستوى */
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, syncFilter, saveFilter, pageFilterParams, sortCouncils, parseHash } from '../filter-model.js';
 import { todayISO } from '../tasks-model.js';
-import { dualDate, riyadhToday } from '../dates.js';
+import { pageDate, riyadhToday } from '../dates.js';
 import { rollupProgress, progressOf, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
 import { count } from '../ar.js';
 import { openObjectSheet } from '../components/object-sheet.js';
@@ -108,7 +108,7 @@ const health = (st) => scopeHealth({ late: st.late || 0, blocked: st.blocked, ov
 /* ─── الرسم (v6.14: لوحة قيادة) ─────────────────────────────────
    الترتيب من السؤال إلى التفصيل: جملة الحكم ← ما يحتاج انتباهك الآن
    ← أربعة مؤشرات ← المجالس (فلترة وترتيب) ← أبرز المخاطر. */
-export function renderCouncils(root, store, router) {
+export function renderCouncils(root, store, router, access = null) {
   syncFilter('councils');   /* الفلاتر من الرابط (fq/fs_/ff) */
   const scope = currentScope(store);
   const scopeIds = scopeCouncilIds(store, scope);
@@ -124,10 +124,15 @@ export function renderCouncils(root, store, router) {
     st.open = sec?.open || 0; st.wip = sec?.wip || 0; st.overWip = !!sec && sec.open > sec.wip;
     st.decisions = its.filter(i => i.decision).length;
     st.critical = its.reduce((a, i) => a + (i.criticalLate || 0), 0);
-    st.late = delayRollup(its, { finalStage: finalStage() }).late;
+    /* R1: «متأخر» المجلس من عدّاد الحكم الواحد على أعماله (منتجات ومبادرات ومشاريع) كنظرة وكل المحافظ */
+    st.late = verdictTally(store, worksInCouncils(store, [c.id], { pfId: scope.pfId, access }), today()).late;
     return { c, st, h: health(st) };
   });
   const sum = (k) => rows.reduce((a, r) => a + r.st[k], 0);
+  /* R1: أعمال النطاق وعدّاد حكمها: الأرقام نفسها في «نظرة» و«كل المحافظ» و«اليوم» */
+  const scopeWorks = worksInCouncils(store, councils.map(c => c.id), { pfId: scope.pfId, access });
+  const tally = verdictTally(store, scopeWorks, today());
+  const firstLate = scopeWorks.find(w => verdictOf(store, w, today()) === 'late');
   /* v6.58: إنجاز الكل من الدالة نفسها على كل الأعمال (لا متوسط المتوسطات) */
   const rollAll = rollupProgress(rows.flatMap(r => r.st.all), storeCtx(store, today()));
   const avgAll = pctText(rollAll);
@@ -135,15 +140,19 @@ export function renderCouncils(root, store, router) {
 
   /* ما يحتاج انتباهك: كل بطاقة تفتح مكانها بالفلتر المناسب */
   const t0 = todayISO();
-  const myOpen = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
+  const { params } = parseHash(location.hash);
+  let level = TOP;
+  try { if (store.orgsEnabled) level = resolveLevel('councils', effectiveParams(params), store.full); } catch { level = TOP; }
+  /* R1: «مهامي» بالمستوى (taskInOrgScope: منظومة قيمة وبلا ربط ظاهرة في كل مستوى) */
+  const myOpen = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level && taskInOrgScope(store.full, t, level)) : [];
   const myLate = myOpen.filter(t => t.due_date && t.due_date < t0).length;
   const myToday = myOpen.filter(t => t.due_date === t0).length;
   const critical = sum('critical');
   const attention = [
     { key: 'decision', n: om.decisions.length, label: isOwner ? 'قرارات تنتظرك' : 'قرارات تنتظر منظومة قيمة', tone: 'decision',
       sub: om.decisions.length ? `أقدمها منذ ${daysAr(om.decisions[0].decisionDays)}` : 'لا قرارات معلّقة', go: 'orbit' },
-    { key: 'late', n: om.late, label: 'متأخرة عن خطتها', tone: 'danger',
-      sub: om.late ? `منها «${trimText((om.items.find(isLate) || {}).name || '', 26)}»` : (om.noPlan ? `${count(om.noPlan, 'work')} بلا خطة: لا حكم بالتأخير` : 'كل الأعمال في مسار خططها'), go: 'roadmap' },
+    { key: 'late', n: tally.late, label: 'متأخرة عن خطتها', tone: 'danger',
+      sub: tally.late ? `منها «${trimText(firstLate?.name || firstLate?.name_ar || '', 26)}»` : (tally.noplan ? `${count(tally.noplan, 'work')} بلا خطة ولا مراحل: لا حكم بالتأخير` : 'كل الأعمال في مسار خططها'), go: 'roadmap' },
     { key: 'critical', n: critical, label: 'مهام حرجة متأخرة في الخطط', tone: 'danger',
       sub: critical ? 'على المسار الحرج في المخطِّط' : (store.planSignals || !store.adapter.getPlans ? 'المسار الحرج سليم' : 'جارٍ قراءة الخطط…'), go: 'orbit' },
     ...(store.tasksEnabled ? [{ key: 'tasks', n: myLate + myToday, label: 'مهامي اليوم والمتأخرة', tone: myLate ? 'danger' : 'warn',
@@ -151,10 +160,7 @@ export function renderCouncils(root, store, router) {
   ];
 
   /* Q4: بطاقة واحدة لكل مجلس (council-card-model)؛ الترتيب من الفرز، والبحث والحالة والتجميع في النموذج */
-  const { params } = parseHash(location.hash);
   const grouping = groupingOf(params);
-  let level = TOP;
-  try { if (store.orgsEnabled) level = resolveLevel('councils', effectiveParams(params), store.full); } catch { level = TOP; }
   const sorted = sortCouncils(rows, cnSort);
   const rowBy = new Map(rows.map(r => [String(r.c.id), r]));
   const cm = buildCouncilCards(store.full, { councils: sorted.map(r => r.c), level, today: today(),
@@ -169,13 +175,13 @@ export function renderCouncils(root, store, router) {
   const cardOf = new Map(cm.all.map(c => [c.id, c]));
   const toggleHref = (g) => { const p = { ...params }; if (g === 'org') delete p.cg; else p.cg = g;
     const qs = new URLSearchParams(p).toString(); return '#councils' + (qs ? '?' + qs : ''); };
-  const dateStr = dualDate(new Date(), { weekday: true, year: false });
+  const dateStr = pageDate();   /* R1: صيغة التاريخ الواحدة (dates.js) */
 
   root.innerHTML = `
     <section class="db-hero">
       <div class="db-hero-text">
         <p class="db-date">${escapeText(dateStr)}</p>
-        <h2 class="cn-title">المجالس التنفيذية</h2>
+        <h2 class="cn-title">المجالس</h2>
         <p class="db-verdict" role="status">${escapeText(verdict(om, isOwner))}</p>
       </div>
       <div class="db-hero-actions">
@@ -186,7 +192,7 @@ export function renderCouncils(root, store, router) {
 
     <section class="db-attn" aria-label="يحتاج انتباهك الآن">
       ${attention.map(a => `
-        <button class="db-tile ${a.n ? 't-' + a.tone : 'calm'}" data-go="${a.go}" data-flag="${a.key}">
+        <button class="db-tile ${a.n ? 't-' + a.tone : 'calm'}" data-go="${a.go}" data-flag="${a.key}" data-n="${a.n}">
           <span class="db-tile-n tnum">${a.n ? a.n : '✓'}</span>
           <span class="db-tile-l">${escapeText(a.label)}</span>
           <span class="db-tile-s">${escapeText(a.sub)}</span>
@@ -194,9 +200,10 @@ export function renderCouncils(root, store, router) {
     </section>
 
     <section class="kpi-strip cn-kpis db-kpis">
-      ${kpi('مبادرات مفتوحة', sum('open'))}
+      ${kpi('أعمال', tally.n, '', 'works')}
+      ${kpi('معرّض للخطر', tally.at_risk, tally.at_risk ? 'warn' : '', 'at_risk')}
       ${kpi(`متوسط الإنجاز (${coverageText(rollAll.coverage)})`, avgAll)}
-      ${kpi('مراحل متأخرة', sum('overdue'), sum('overdue') ? 'danger' : '')}
+      ${kpi('مراحل ومعالم متأخرة', sum('overdue'), sum('overdue') ? 'danger' : '')}
       ${kpi('تجاوز حدّ العمل', rows.filter(r => r.st.overWip).length, rows.some(r => r.st.overWip) ? 'danger' : '')}
     </section>
     <p class="db-structure tnum">
@@ -245,15 +252,15 @@ export function renderCouncils(root, store, router) {
       flags: [],
       groups: [{ key: 'cs', label: 'الحالة', options: Object.values(CARD_STATUS)
         .map(st => ({ value: st.key, label: st.ar, count: cm.counts[st.key] })).filter(o => o.count || (cnFilter.sets.cs || []).includes(o.value)) }],
-      onChange: (st) => { saveFilter('councils', st); renderCouncils(root, store, router); }
+      onChange: (st) => { saveFilter('councils', st); renderCouncils(root, store, router, access); }
     }).setCount(visible.length, cm.total, 'مجلس');
   }
   if (orderable) wireReorderList(root.querySelector('.cn-grid'), { store, table: 'councils', rows: store.councils.filter(c => !c._virtual),
-    onDone: () => renderCouncils(root, store, router) });
+    onDone: () => renderCouncils(root, store, router, access) });
   root.querySelectorAll('[data-sort]').forEach(b => b.addEventListener('click', () => {
     cnSort = b.dataset.sort;
     prefs.set('cn_sort', cnSort);
-    renderCouncils(root, store, router);
+    renderCouncils(root, store, router, access);
   }));
   root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.go === 'tasks') {
@@ -266,7 +273,7 @@ export function renderCouncils(root, store, router) {
   /* إشارات الخطط (المهام الحرجة) تُجلب مرة في الخلفية ثم يُعاد الرسم */
   store.loadPlanSignals(planSignals).then(fresh => {
     if (fresh && root.isConnected && root.querySelector('.db-attn') && (location.hash || '#councils').startsWith('#councils')) {
-      renderCouncils(root, store, router);
+      renderCouncils(root, store, router, access);
     }
   });
 
@@ -295,7 +302,7 @@ export function renderCouncils(root, store, router) {
   root.querySelectorAll('[data-meeting]').forEach(el =>
     el.addEventListener('click', (e) => { e.stopPropagation(); router.navigate('meeting', { c: el.dataset.meeting }); }));
   /* Q4: «اطلب الإكمال» و«جدولة» */
-  const again = () => { if (root.isConnected) renderCouncils(root, store, router); };
+  const again = () => { if (root.isConnected) renderCouncils(root, store, router, access); };
   root.querySelectorAll('[data-cc-request]').forEach(el => el.addEventListener('click', (e) => {
     e.stopPropagation();
     const c = cardOf.get(el.dataset.ccRequest);
@@ -336,8 +343,8 @@ function archivedCouncilsHtml(store, canWrite) {
 
 const trimText = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
 
-function kpi(label, value, tone = '') {
-  return `<div class="kpi ${tone}"><div class="kpi-label">${escapeText(label)}</div><div class="kpi-value tnum">${escapeText(String(value))}</div></div>`;
+function kpi(label, value, tone = '', one = '') {
+  return `<div class="kpi ${tone}"${one ? ` data-one="${escapeAttr(one)}"` : ''}><div class="kpi-label">${escapeText(label)}</div><div class="kpi-value tnum">${escapeText(String(value))}</div></div>`;
 }
 
 /* Q4: البطاقة الموحدة؛ بالكيان (رؤوس الكيانات في القمة) أو بالنوع، وملخص فوق كل مجموعة */

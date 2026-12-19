@@ -39,6 +39,7 @@ import { renderCouncils } from './views/councils.js';
 import { renderOrbit } from './views/orbit.js';
 import { renderTasks } from './views/tasks.js';
 import { renderToday } from './views/today.js';
+import { viewAccess } from './components/cockpit.js';   /* R1: صلاحية العدّ الواحدة */
 import { renderMyWorks } from './views/my-works.js';   /* v6.74 */
 import { renderRisks } from './views/risks.js';   /* v6.74 (WP12a) */
 import { renderBrands } from './views/brands.js';
@@ -305,7 +306,7 @@ class Router {
     };
     switch (view) {
       case 'today':                                   /* v6.17 */
-        renderToday(this.appRoot, store, this, params);
+        renderToday(this.appRoot, store, this, params, viewAccess(store));
         break;
       case 'queue':                                   /* L6: «الطابور» */
         lazy('queue', () => import('./views/queue.js'), 'renderQueue');
@@ -314,7 +315,7 @@ class Router {
         renderMyWorks(this.appRoot, store, this);
         break;
       case 'councils':
-        renderCouncils(this.appRoot, store, this);
+        renderCouncils(this.appRoot, store, this, viewAccess(store));
         break;
       case 'orbit':
         renderOrbit(this.appRoot, store, this, params);

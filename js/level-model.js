@@ -15,7 +15,7 @@ import { lifeOf } from './lifecycle-model.js';
 export const TOP_NAME = 'منظومة قيمة';
 export const LEVEL_PARAMS = { org: 'f_o', brand: 'f_b' };
 /* صفحات شخصية أو إدارية خارج المستوى: لا تتأثر به ولا تغيّره */
-export const OUTSIDE_VIEWS = new Set(['today', 'mine', 'tasks', 'workshops', 'workshop', 'workbench', 'admin']);
+export const OUTSIDE_VIEWS = new Set(['mine', 'tasks', 'workshops', 'workshop', 'workbench', 'admin']);
 export const OUTSIDE_NOTE = { admin: 'الإدارة خارج المستوى', workshops: 'الورش خارج المستوى', workshop: 'الورش خارج المستوى', workbench: 'الورش خارج المستوى' };
 export const outsideNote = (view) => OUTSIDE_NOTE[view] || (OUTSIDE_VIEWS.has(view) ? 'صفحة شخصية خارج المستوى' : '');
 
@@ -251,6 +251,8 @@ export function levelName(full, l) {
   if (b) return b.name_ar || b.name || '';
   return o ? o.name_ar || '' : TOP_NAME;
 }
+/* R1: عنوان «المحافظ» بالمستوى: القمة «كل المحافظ»، والكيان أو البراند «محافظ ‹الاسم›» */
+export const portfoliosTitle = (full, l) => (l?.orgId && liveOrg(full, l.orgId) ? `محافظ ${levelName(full, l)}` : 'كل المحافظ');
 export function levelTrail(full, l) {
   const out = [{ level: 'top', id: null, name: TOP_NAME }];
   const o = liveOrg(full, l?.orgId);

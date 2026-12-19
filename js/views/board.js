@@ -14,7 +14,7 @@
 import { groupByEntity, entityLabeler, isTopLevel } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, isOwnerOf } from '../components/entity-groups.js';
 import { resolveKind } from '../kind-model.js';
-import { applyLevel, resolveLevel } from '../level-model.js';   /* S2 */
+import { applyLevel, resolveLevel, portfoliosTitle } from '../level-model.js';   /* S2 · R1 */
 import { effectiveParams } from '../scope.js';
 import { portfolioFinance, groupByItem, valueCostPoints, quadrantOf, QUADRANTS, fmtPct, fmtSAR, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER, withoutAmounts } from '../finance-model.js';   /* v6.70 */
 import { todayISO, LEVEL, pathOf } from '../tasks-model.js';
@@ -24,7 +24,7 @@ import { getPinned } from '../scope-model.js';
 import { count } from '../ar.js';
 import { parseScoped, rememberScope, serializeFilters, activeCount, filterBarHtml, bindFilterBar } from '../filters.js';
 import { prependHubTabs } from '../components/hub-tabs.js';
-import { dualDate } from '../dates.js';
+import { dualDate, pageDate } from '../dates.js';
 import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
@@ -66,7 +66,7 @@ export function renderBoard(root, store, router, params = {}) {
   /* الرأس: شريط صحة إجمالي ومؤشرات */
   const kpiHtml = `<div class="bd-agg">${healthBar(t, t.n, 'big')}
     <div class="bd-legend">${ORDER.map(h => `<span><i class="bd-dot ${h}"></i>${HEALTH_LABEL[h]} <b class="tnum">${t[h] ?? 0}</b></span>`).join('')}</div></div>
-  <div class="bd-kpis">
+  <div class="bd-kpis" data-one-works="${t.n}" data-one-late="${t.late}" data-one-at_risk="${t.at_risk}">
     <div class="bd-kpi"><b class="tnum">${t.portfolios}</b><span>المحافظ</span><small>${count(t.n, 'work')} قيد التنفيذ${t.loose ? ` · ${t.loose} بلا محفظة` : ''}</small></div>
     <div class="bd-kpi late"><b class="tnum">${t.late}</b><span>${HEALTH_LABEL.late}</span></div>
     <div class="bd-kpi"><b class="tnum">${t.coverage == null ? '—' : t.coverage + '٪'}</b><span>التغطية</span><small>بخطة في المخطِّط</small></div>
@@ -145,7 +145,7 @@ export function renderBoard(root, store, router, params = {}) {
 
   root.innerHTML = `<section class="bd-page">
     <header class="bd-head">
-      <div><h1>كل المحافظ</h1><p class="bd-date">${esc(dualDate(today))}</p></div>
+      <div><h1>${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
       ${tools}
     </header>
     ${kpiHtml}

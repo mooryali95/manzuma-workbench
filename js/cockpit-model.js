@@ -16,7 +16,8 @@ import { approvalPlan } from './gates-model.js';
 import { dayDiff, addDays } from './dates.js';
 import { isRedOpen } from './finance-model.js';
 import { DONE } from './scope-model.js';
-import { latePhase } from './metrics.js';   /* L1: تعريف المرحلة المتأخرة الواحد */
+import { latePhase, isDone } from './metrics.js';
+import { hasBaseline, LATE_NO_BASELINE } from './health-model.js';   /* R1: وسم «متأخر (بلا خط أساس)» */   /* L1: تعريف المرحلة المتأخرة الواحد */
 import { visibleWorks, seesPortfolios } from './visible-works.js';   /* L3: المصفاة الواحدة */
 
 const S = (v) => (v == null ? '' : String(v));
@@ -78,7 +79,8 @@ export function buildCockpit(full = {}, opts = {}) {
 
   /* ─── 2. المحافظ ─── */
   /* L3: بلا «المحافظ» لا أعمال ولا بطاقات محافظ ولا أرقام مشتقة منها */
-  const works = visibleWorks(full, access, { level });
+  /* R1: العمل المعدود = حيّ مرئي في المستوى وغير منجز (health-model.worksAtLevel بالتعريف نفسه) */
+  const works = visibleWorks(full, access, { level }).filter(w => !isDone(w.status));
   const cards = new Map(KIND_CARDS.map(k => [k.id, { ...k, n: 0, health: { on_track: 0, at_risk: 0, late: 0, noplan: 0, paused: 0 },
     soon: 0, pfIds: new Set(), split: new Map(), finance: canFinance ? { redRisks: 0 } : null }]));
   const workInfo = [];
@@ -126,7 +128,7 @@ export function buildCockpit(full = {}, opts = {}) {
     if (!worst && !late) continue;
     const what = worst ? (worst.p.is_milestone ? 'معلم' : 'مرحلة') + ' «' + nameOf(worst.p) + '»' : 'العمل';
     needs.push({ type: late ? 'late' : 'milestone_late', key: (late ? 'late:' : 'ms:') + S(w.id), weight: worst ? worst.days : 0, days: worst ? worst.days : null,
-      title: nameOf(w), sub: worst ? `${what} متأخر ${worst.days} يوماً` : 'حكم الصحة: متأخر',
+      title: nameOf(w), sub: (late && !hasBaseline(w) ? LATE_NO_BASELINE + ' · ' : '') + (worst ? `${what} متأخر ${worst.days} يوماً` : 'حكم الصحة: متأخر'),
       href: '#item?id=' + enc(S(w.id)) + '&tab=plan', follow: !may(cid), cids: cid ? [cid] : [], ref: S(w.id) });
   }
   /* 🪑 المقاعد الشاغرة */

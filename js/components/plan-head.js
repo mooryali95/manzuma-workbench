@@ -9,7 +9,7 @@ import { annualModel } from '../annual-model.js';
 import { deckTargets, topPlan } from '../plan-deck-model.js';
 import { targetCard } from '../views/plan-deck.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { dualDate, riyadhToday } from '../dates.js';
+import { pageDate } from '../dates.js';   /* R1: تاريخ رأس الصفحة الواحد */
 import { PLAN_VIEWS, PLAN_VIEW_LABEL, YEAR_SECTIONS, YEAR_SECTION_LABEL, planView, yearSection, targetsOpen,
   planSwitchHrefs, yearSectionHrefs, executiveHref, planHref } from '../plan-unify-model.js';
 
@@ -42,7 +42,7 @@ export function planHeadHtml(m) {
   return `<header class="pu-head" data-pu-head data-pu-view="${m.pv}">
     <div class="pu-top">
       <div class="pu-id">
-        <span class="pu-eyebrow">الخطة · ${esc(dualDate(riyadhToday()))}</span>
+        <span class="pu-eyebrow">الخطة · ${esc(pageDate())}</span>
         <h2 class="pu-title id-title">خطة <span class="tnum" dir="ltr">${m.year}</span></h2>
       </div>
       <section class="pu-goal" data-pd-goal aria-label="هدف العام">

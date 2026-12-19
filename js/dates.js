@@ -24,6 +24,8 @@ export function dualDate(d, { weekday = false, year = true } = {}) {
   if (!ok(d)) return '';
   return `${gregorian(d, { weekday, year })} · ${hijri(d, { year })}`;
 }
+/* R1: تاريخ رأس الصفحة الواحد (نظرة، كل المحافظ، المجالس، اليوم، الخطة، المنظورات): يوم الرياض بالميلادي والهجري وبالسنة */
+export const pageDate = (day = riyadhToday()) => dualDate(day);
 export const shortDate = (d) => gregorian(d, { year: false, month: 'short' });
 export const weekdayName = (d) => ok(d) ? toDate(d).toLocaleDateString(G, { weekday: 'long' }) : '';
 /* تاريخ ووقت (ميلادي، بتوقيت الرياض) للسجلات والتقارير */

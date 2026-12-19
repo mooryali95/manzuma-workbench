@@ -18,7 +18,7 @@ import { STATUS_LABEL } from '../lifecycle-model.js';
 import { seatsOn } from '../seats-model.js';
 import { reqsOn } from '../reqs-model.js';
 import { currentScope, scopeCouncilIds, councilInScope, setScope } from '../scope.js';
-import { dualDate, riyadhToday } from '../dates.js';
+import { dualDate, pageDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const BAR_KEYS = ['late', 'at_risk', 'on_track', 'other'];
@@ -67,7 +67,7 @@ export function renderLenses(root, store, router, params = {}) {
   root.innerHTML = `<section class="ln-page" data-lens="${P.lv}">
     <header class="ln-hero">
       <div><h2 class="ln-h">${P.lv === 'org' ? 'نظرة على الكيانات' : LENS_LABEL[P.lv]}</h2>
-        <p class="ln-sub">${esc(dualDate(today))}</p></div>
+        <p class="ln-sub">${esc(pageDate(today))}</p></div>
       <a class="btn sm" href="#roadmap?view=overview&year=2027">نظرة 2027</a>
     </header>
     ${body}

@@ -217,7 +217,10 @@ export function troubledSiblings(store, itemId, opts = {}) {
   if (!f) return null;
   const { portfolioId: pfId } = resolveHome(f.item, data);
   if (!pfId) return null;
+  /* R1: بيت المحفظة يعدّ المنتجات أعمالاً؛ تنقّل «المتعثرون» في صفحة العمل يبقى بين المبادرات والمشاريع كما كان */
+  const productIds = new Set((data.products || []).map(p => String(p.id)));
   const list = portfolioHome(store, pfId, { ...opts, maxExceptions: Infinity }).exceptions
+    .filter(e => !productIds.has(String(e.id)))
     .map(e => ({ id: e.id, name: e.name, kind: e.kind }));
   const others = list.filter(e => e.id !== String(itemId));
   if (!others.length) return null;

@@ -32,7 +32,7 @@ const orgOpts = (full) => [{ value: '', label: '— بلا —' }, ...(full.orgs
 const orgName = (full, id) => S((full.orgs || []).find(o => S(o.id) === S(id))?.name_ar);
 const liveWorks = (full) => ['projects', 'initiatives', 'products'].flatMap(t => (full[t] || []).filter(r => !r.deleted_at && r.status !== 'archived').map(r => ({ value: S(r.id), label: S(r.name || r.name_ar), tb: t })))
   .sort((a, b) => a.label.localeCompare(b.label, 'ar'));
-const crumbs = (extra = '') => `<nav class="breadcrumb"><a href="#admin?tab=workbench">الإدارة</a><span class="sep">›</span><a href="#workbench">الورشة</a><span class="sep">›</span>${extra ? `<a href="#workshops">ورش العمل</a><span class="sep">›</span><span class="current">${esc(extra)}</span>` : '<span class="current">ورش العمل</span>'}</nav>`;
+const crumbs = (extra = '') => `<nav class="breadcrumb"><a href="#admin?tab=workbench">الأدوات</a><span class="sep">›</span><a href="#workbench">الورشة</a><span class="sep">›</span>${extra ? `<a href="#workshops">ورش العمل</a><span class="sep">›</span><span class="current">${esc(extra)}</span>` : '<span class="current">ورش العمل</span>'}</nav>`;
 
 /* الورشة في النطاق: بمجلسها إن وُجد، وإلا بجهتها (كيان النطاق أو كيانات مجالسه)؛ بلا مجلس ولا جهة ⇒ ظاهرة */
 function wsInScope(store, w, scope) {
