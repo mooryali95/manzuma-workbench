@@ -181,7 +181,9 @@ export function buildCockpit(full = {}, opts = {}) {
     if (t.deleted_at || t.done || S(t.due_date).slice(0, 10) !== today) continue;
     /* مهام المستخدم نفسه (RLS): لا تُحجب بصلاحية الكتابة؛ وبلا مجلس تظهر في القمة وحدها */
     const cid = councilOfTask(t);
-    if (L.councilIds && (cid == null || !L.has(cid))) continue;
+    /* N1: مهمة الكيان بلا مجلس: تظهر في القمة وفي مستوى كيانها (وبراند من براندات كيانها) */
+    if (t.link_level === 'org') { if (L.orgId && S(t.link_id) !== L.orgId) continue; }
+    else if (L.councilIds && (cid == null || !L.has(cid))) continue;
     needs.push({ type: 'task', key: 'task:' + S(t.id), weight: Number(t.priority) || 2, title: S(t.title),
       sub: t.assignee ? `← ${S(t.assignee)}` : 'مستحقة اليوم', href: '#tasks', cids: cid != null ? [S(cid)] : [], ref: S(t.id), due: today });
   }

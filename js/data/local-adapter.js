@@ -22,6 +22,7 @@ import { gateSnapName, gateSnapRef } from '../gates-model.js';
 import { DataAdapter } from './adapter.js';
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
+import { canTaskOrg } from '../task-pf-model.js';   /* N1 */
 import { councilOf } from '../trash-model.js';
 import { explainRows, previewChanges, applyChanges, validateChange, worldFrom, switchDiff, switchOn } from '../caps-model.js';   /* v6.80 · v6.83 */
 import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers, validateProposal, validateReject, canTransition, nextSeq, sha256Hex,
@@ -84,6 +85,17 @@ export const DEFAULT_PORTFOLIO_KINDS = [
 /* v6.71: «المستخدم» المحلي — مرآة RLS للمجالس (wb_can_see_council مع منحة الكيان) للفحص الطرفي.
    localStorage['mw-local-access'] = { role, rows:[{council_id|org_id, role}], all_councils }؛ غيابه = مالك */
 const ACC_KEY = 'mw-local-access';
+/* N1 (v6_110): مرآة الخادم — link_level المسموح، pf_kind القياسي، والكتابة على مهمة الكيان
+   للمالك أو لمحرر فأعلى في مجلس من مجالسه (wb_can_task_org) */
+const TASK_LEVELS = ['cmo', 'council', 'portfolio', 'concept', 'item', 'brand', 'org'];
+const TASK_PF = ['founding', 'growth', 'vision'];
+export function guardTaskRow(s, row, acc = localAccess(), prev = null) {
+  if (row.link_level != null && !TASK_LEVELS.includes(row.link_level)) throw new Error('مستوى ربط المهمة غير معروف');
+  if (row.pf_kind != null && !TASK_PF.includes(row.pf_kind)) throw new Error('نوع المحفظة غير معروف');
+  /* كالزناد trg_wb_tasks_org_guard: الفحص عند الربط بكيان لأول مرة أو بكيان آخر فقط */
+  const relink = !prev || prev.link_level !== 'org' || String(prev.link_id) !== String(row.link_id);
+  if (row.link_level === 'org' && relink && !canTaskOrg({ councils: s.councils, acc }, row.link_id)) throw new Error('لا صلاحية لإضافة مهمة على هذا الكيان');
+}
 export function localAccess() { try { return JSON.parse(localStorage.getItem(ACC_KEY) || 'null'); } catch { return null; } }
 export function applyLocalAccess(s, acc = localAccess()) {
   if (!acc || acc.role === 'owner') return s;
@@ -216,7 +228,7 @@ export class LocalAdapter extends DataAdapter {
     s.tasks ??= [];     /* v6.10 */
     s.resource_orgs ??= []; s.council_terms ??= []; s.council_orgs ??= [];
     s.annual_plans ??= []; s.annual_targets ??= []; s.annual_links ??= [];
-    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true };
+    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true };
     s.workshops ??= [];
     s.item_links ??= [];   /* S-2 */
     s.council_seats ??= [];   /* U3 */
@@ -829,6 +841,7 @@ export class LocalAdapter extends DataAdapter {
     if (table === 'risks') record = riskRow(record);
     /* مرآة الخادم: الصف المنشأ يحمل updated_at (أساس فحص التعارض دون اتصال) */
     record = { ...record, updated_at: record.updated_at || new Date().toISOString() };
+    if (table === 'tasks') guardTaskRow(s, record);   /* N1: مرآة قيود v6_110 */
     if (table === 'tasks' && record.seat_gap_id && !record.done && s.tasks.some(t => !t.done && t.seat_gap_id === record.seat_gap_id))
       throw new Error('يوجد طلب مفتوح للمجلس');
     s[table].push(record);
@@ -870,6 +883,7 @@ export class LocalAdapter extends DataAdapter {
       await this._autoSnap('project', id, 'قبل الأرشفة: ' + String(before.name ?? id).slice(0, 120), { event: 'archive', item_id: String(id) }, 'pre_action');
       return this.update(table, id, patch, true);   /* أُعيد قراءة المخزن بعد اللقطة، مرة واحدة */
     }
+    if (table === 'tasks') guardTaskRow(s, { ...rows[idx], ...patch }, localAccess(), rows[idx]);   /* N1 */
     rows[idx] = table === 'risks' ? { ...riskRow({ ...rows[idx], ...patch }, rows[idx]), updated_at: new Date().toISOString() }
       : { ...rows[idx], ...patch, updated_at: new Date().toISOString() };
     reflectSeatCompletion(s, table, rows[idx]);

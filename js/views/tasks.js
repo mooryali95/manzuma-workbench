@@ -32,6 +32,8 @@ import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
 import { prefs } from '../prefs.js';
 import { currentScope, scopeCouncilIds } from '../scope.js';   /* U1 */
+import { taskPfKind, taskInOrgScope, orgTaskInCouncils, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn } from '../task-pf-model.js';   /* N1 */
+import { pfBadge, pfCtl, bindPfCtl } from '../components/task-pf.js';
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
 const SRC_F = { ...SRC, decision: 'قرار' };   /* v6.24: فلتر المصدر يشمل تكليفات القرارات */
@@ -46,7 +48,8 @@ function taskCtx(store) {
   const N = store.hierarchy.nodes;
   return {
     councilOf: (t) => { const k = taskKey(t); return k ? chain(N, k).find(n => n.level === 'council')?.id || null : null; },
-    pathText: (t) => { const k = taskKey(t); return k ? pathOf(N, k).map(n => n.name).join(' ') : ''; }
+    pathText: (t) => { const k = taskKey(t); return k ? pathOf(N, k).map(n => n.name).join(' ') : ''; },
+    pfOf: (t) => taskPfKind(store.full, t)   /* N1: وسم المحفظة */
   };
 }
 
@@ -99,7 +102,7 @@ function taskRow(store, t, { brief = false } = {}) {
       : `<input type="checkbox" class="tk-check" data-done="${attr(t.id)}" ${t.done ? 'checked' : ''} aria-label="تمّت">`}
     <div class="tk-body">
       <div class="tk-title">${esc(t.title)}${t.assignee ? `<span class="tk-assignee">← ${esc(t.assignee)}</span>` : ''}</div>
-      <div class="tk-meta">${pathHtml(store, key)}</div>
+      <div class="tk-meta">${pathHtml(store, key)} ${pfBadge(store, t)}</div>
       ${alts}
       <div class="tk-tags">
         ${prioCtl}
@@ -109,6 +112,7 @@ function taskRow(store, t, { brief = false } = {}) {
           <input type="date" data-due="${attr(t.id)}" value="${attr(t.due_date || '')}" aria-label="تغيير الموعد">
         </label>
         ${recurCtl}
+        ${pfCtl(store, t)}
         <button class="tk-act tk-link-btn" data-move="${attr(t.id)}"${key ? ` data-cur="${attr(key)}"` : ''}>📍 ${key ? 'انقل' : 'اربط'}</button>
         ${!t.done ? `<label class="tk-act tk-snooze" title="تأجيل">⏭ أجّل<select data-snooze="${attr(t.id)}" aria-label="تأجيل المهمة">
           <option value="">أجّل إلى…</option><option value="tomorrow">غداً</option><option value="2d">بعد يومين</option>
@@ -176,7 +180,10 @@ export function renderTasks(root, store, router, params = {}) {
   const H = store.hierarchy;
   const scopeKey = params.node && H.nodes.has(params.node) ? params.node : null;
   const scopeSelf = params.scope === 'self';
-  const inScope = (t) => !scopeKey || (scopeSelf ? taskKey(t) === scopeKey : isUnder(H.nodes, taskKey(t), scopeKey));
+  const scopeOrg = scopeKey && H.nodes.get(scopeKey)?.level === 'org' ? H.nodes.get(scopeKey).id : null;
+  const inScope = (t) => !scopeKey || (scopeSelf ? taskKey(t) === scopeKey
+    : scopeOrg != null ? taskInOrgScope(store.full, t, { orgId: scopeOrg })   /* N1: شجرة الكيان كلها */
+    : isUnder(H.nodes, taskKey(t), scopeKey));
   const ctx = taskCtx(store);
   /* U1: نطاق الشارة؛ المربوطة بمجلس/محفظة خارجه تُخفى، وغير المربوطة (الشخصية) تبقى */
   const gScope = currentScope(store);
@@ -184,6 +191,10 @@ export function renderTasks(root, store, router, params = {}) {
   const inGlobal = (t) => {
     const k = taskKey(t);
     if (!k || !H.nodes.has(k)) return true;
+    /* N1: شريط المستوى بالكيان أو البراند يضيّق إلى شجرته (مهام الكيان نفسه ومجالسه ومحافظه وأعماله) */
+    if ((gScope.orgId || gScope.brandId) && !taskInOrgScope(store.full, t, { orgId: gScope.orgId || null, brandId: gScope.brandId || null })) return false;
+    /* مهمة الكيان تحت نطاق مجالس: تظهر إن كان كيانها كيانَ أحد المجالس المحصورة */
+    if (t.link_level === 'org') return orgTaskInCouncils(store.full, t, gIds);
     const ch = chain(H.nodes, k);
     const c = ch.find(n => n.level === 'council')?.id;
     if (gIds.length && c != null && !gIds.includes(String(c))) return false;
@@ -318,6 +329,8 @@ function mountTaskFilters(root, store, router, scoped, shownOpen, ctx) {
       { value: 'undated', label: 'بلا موعد', count: cnt(t => !t.due_date) }] },
     ...(councils.length > 1 ? [{ key: 'council', label: 'المجلس', options: [...councils,
       { value: '_none', label: 'منظومة قيمة وبلا ربط', count: cnt(t => !ctx.councilOf(t)) }] }] : []),
+    { key: 'pf', label: 'المحفظة', options: pfOptions().map(o => ({ value: o.value, label: `${o.icon} ${o.label}`, count: cnt(t => ctx.pfOf(t) === o.value) }))
+      .filter(o => o.count || tkFilter.sets.pf?.includes(o.value)) },   /* N1 */
     ...(people.length ? [{ key: 'assignee', label: 'المسؤول', options: [
       ...people.map(p => ({ value: p, label: p, count: cnt(t => t.assignee === p) })),
       { value: '_none', label: 'أنا', count: cnt(t => !t.assignee) }] }] : []),
@@ -397,6 +410,8 @@ function bind(root, store, router, params) {
     const pc = parseCapture(raw);   /* v6.14: «غداً»، «الأحد»، «@سارة» */
     const v = pc.text || raw;
     const m = capLink(v);
+    if (m?.level === 'org' && !orgTasksOn(store)) { toastFail('حفظ المهمة', new Error('مهام الكيان تحتاج الترحيل v6_110')); return; }
+    if (m?.level === 'org' && !canTaskOrg(taskOrgCtx(store), m.id)) { toastFail('حفظ المهمة', new Error('لا صلاحية لإضافة مهمة على هذا الكيان')); return; }
     try {
       await store.taskCreate({
         title: cleanTitle(v, m?.said),
@@ -435,6 +450,7 @@ function bind(root, store, router, params) {
     try { await store.taskUpdate(d.dataset.due, duePatch(t, d.value || null)); refresh(); }
     catch (err) { toastFail('تغيير الموعد', err); }
   }));
+  bindPfCtl(root, store, refresh);
   root.querySelectorAll('[data-snooze]').forEach(sel => sel.addEventListener('change', async () => {
     const to = postponeTo(sel.value);
     if (!to) return;
@@ -537,6 +553,8 @@ async function moveTasks(store, router, ids, key) {
   const H = store.hierarchy;
   const n = H.nodes.get(key);
   if (!n) return;
+  if (n.level === 'org' && !orgTasksOn(store)) { toastFail('النقل', new Error('مهام الكيان تحتاج الترحيل v6_110')); return; }
+  if (n.level === 'org' && !canTaskOrg(taskOrgCtx(store), n.id)) { toastFail('النقل', new Error('لا صلاحية لربط مهمة بهذا الكيان')); return; }
   const before = [];
   try {
     for (const id of ids) {

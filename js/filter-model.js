@@ -95,6 +95,7 @@ export function taskPredicate(f, ctx = {}, now = Date.now()) {
     if (!inSet(f, 'source', t.source || 'manual')) return false;
     if (!inSet(f, 'assignee', t.assignee || '_none')) return false;
     if (!inSet(f, 'priority', Number(t.priority) || 2)) return false;   /* v6.22 */
+    if (ctx.pfOf && !inSet(f, 'pf', ctx.pfOf(t))) return false;   /* N1: وسم المحفظة */
     if (fl.recur && !t.recur) return false;
     if (f.sets?.due?.length) {
       const w = dueWindow(t.due_date, now);

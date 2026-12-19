@@ -1,0 +1,77 @@
+/**
+ * components/task-pf.js (N1)
+ * شارة المحفظة على المهمة (🏗/🌱/🔭 + النوع · الكيان)، ومنتقي النوع لمهام الكيان والمجلس،
+ * و«مهام الكيان» في بيت الكيان. النموذج في js/task-pf-model.js.
+ */
+import { taskPfTag, taskInOrgScope, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn, PF_OWN_LEVELS, PF_LABEL, PF_ICON, PF_DEFAULT } from '../task-pf-model.js';
+import { toastFail, toastSuccess } from './toast.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { shortDate, riyadhToday } from '../dates.js';
+
+/* N1: شارة المحفظة 🏗/🌱/🔭 + النوع · الكيان على كل مهمة */
+export function pfBadge(store, t) {
+  const g = taskPfTag(store.full, t);
+  return `<span class="tk-pf" data-pf="${attr(g.kind)}" title="المحفظة: ${attr(g.text)}"><span aria-hidden="true">${g.icon}</span> ${esc(g.text)}</span>`;
+}
+/* N1: منتقي النوع لمهام الكيان والمجلس (لا محفظة ترث منها)؛ الافتراضي تأسيس */
+export function pfCtl(store, t) {
+  if (t.done || !orgTasksOn(store) || !PF_OWN_LEVELS.includes(t.link_level)) return '';
+  const k = t.pf_kind || PF_DEFAULT;
+  return `<label class="tk-act tk-pf-pick" title="نوع المحفظة">${PF_ICON[k]} ${PF_LABEL[k]}
+      <select data-pfk="${attr(t.id)}" aria-label="نوع محفظة المهمة">${pfOptions().map(o => `<option value="${o.value}"${o.value === k ? ' selected' : ''}>${o.icon} ${o.label}</option>`).join('')}</select></label>`;
+}
+export function bindPfCtl(root, store, refresh) {
+  root.querySelectorAll('[data-pfk]').forEach(sel => sel.addEventListener('change', async () => {
+    try { await store.taskUpdate(sel.dataset.pfk, { pf_kind: sel.value }); refresh(); }
+    catch (err) { toastFail('تغيير نوع المحفظة', err); refresh(); }
+  }));
+}
+
+
+/* «مهام الكيان» في #org?o=…: مهامه المباشرة أولاً ثم مهام شجرته (مجالسه ومحافظه وأعماله) */
+export function orgTasksHtml(store, org) {
+  if (!store.tasksEnabled) return '';
+  const on = orgTasksOn(store);
+  const tree = (store.tasks || []).filter(t => !t.done && taskInOrgScope(store.full, t, { orgId: org.id }));
+  const own = tree.filter(t => t.link_level === 'org');
+  const rest = tree.filter(t => t.link_level !== 'org');
+  const may = on && canTaskOrg(taskOrgCtx(store), org.id);
+  const row = (t) => `<li class="og-task" data-task="${attr(t.id)}">
+      <input type="checkbox" class="tk-check" data-og-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}">
+      <span class="og-task-t">${esc(t.title)}</span>
+      ${t.due_date ? `<small class="it-muted tnum">${esc(shortDate(t.due_date))}</small>` : ''}
+      ${pfBadge(store, t)} ${pfCtl(store, t)}</li>`;
+  return `<section class="card og-card og-tasks" data-sec="tasks" aria-label="مهام الكيان">
+    <h3>مهام الكيان <small class="tnum">${tree.length}</small></h3>
+    ${may ? `<form class="og-task-add" id="og-task-add" autocomplete="off">
+      <input type="text" name="title" maxlength="300" required placeholder="مهمة على الكيان…" aria-label="مهمة جديدة على الكيان">
+      <label class="og-task-pf">المحفظة <select name="pf" aria-label="نوع المحفظة">${pfOptions().map(o => `<option value="${o.value}"${o.value === PF_DEFAULT ? ' selected' : ''}>${o.icon} ${o.label}</option>`).join('')}</select></label>
+      <button class="btn sm primary" type="submit">أضف</button></form>`
+      : on ? '<p class="it-muted" data-og-task-ro>إضافة مهمة على الكيان للمالك ولمحرري مجالسه.</p>' : ''}
+    ${own.length ? `<ul class="og-task-list" data-og-own>${own.map(row).join('')}</ul>` : '<p class="it-muted">لا مهام على الكيان نفسه.</p>'}
+    ${rest.length ? `<details class="og-task-tree"><summary>ومن مجالسه ومحافظه وأعماله (${rest.length})</summary>
+      <ul class="og-task-list">${rest.map(row).join('')}</ul></details>` : ''}
+    <p><a href="#tasks?node=${attr(encodeURIComponent('org:' + org.id))}">كل مهام الكيان ←</a></p>
+  </section>`;
+}
+export function bindOrgTasks(root, store, org, refresh) {
+  const host = root.querySelector('.og-tasks');
+  if (!host) return;
+  bindPfCtl(host, store, refresh);
+  host.querySelector('#og-task-add')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const title = String(fd.get('title') || '').trim();
+    if (!title) return;
+    try {
+      await store.taskCreate({ title, link_level: 'org', link_id: org.id, pf_kind: String(fd.get('pf') || PF_DEFAULT),
+        due_date: riyadhToday(), confidence: 'confirmed', source: 'manual' });
+      toastSuccess('أُضيفت المهمة على الكيان');
+      refresh();
+    } catch (err) { toastFail('حفظ المهمة', err); }
+  });
+  host.querySelectorAll('[data-og-done]').forEach(c => c.addEventListener('change', async () => {
+    try { await store.taskUpdate(c.dataset.ogDone, { done: true, done_at: new Date().toISOString(), is_new: false }); refresh(); }
+    catch (err) { toastFail('تحديث المهمة', err); refresh(); }
+  }));
+}
