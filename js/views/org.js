@@ -10,6 +10,7 @@ import { manageAssociated, bindAssociated } from '../components/associated-counc
 import { orgSummary } from '../org-model.js';
 import { cockpitModel, cockpitHtml, bindCockpit } from '../components/cockpit.js';   /* Q1: لوحة القيادة بمستوى الكيان/البراند */
 import { creatorLine } from '../data-setup-model.js';   /* S4 */
+import { bornFrom, journeyOf } from '../graduation-model.js';   /* N3 */
 import { FINANCE_PLACEHOLDER } from '../finance-model.js';
 import { LINK_STATUS } from '../ruya-model.js';   /* المرحلة 2 */
 
@@ -75,6 +76,7 @@ export function renderOrg(root, store, router, params = {}, access = {}) {
       ${creatorLine(store.full, o) ? `<span class="og-creator" data-creator>${esc(creatorLine(store.full, o))}</span>` : ''}
       <span class="og-fin" data-fin-status="${attr(S.finance.status)}" title="${attr(S.finance.label)}"><b aria-hidden="true">${esc(S.finance.badge)}</b> ${esc(S.finance.label)}</span>
     </header>
+    ${bornHtml(store, o)}
     ${params.f_b ? '' : manageAssociated(store, o)}
     <p class="bd-date">${esc(dualDate(riyadhToday()))} · ${esc(count(S.councils.length, 'council'))} · ${esc(count(S.portfolios.length, 'portfolio'))} · ${esc(count(n, 'work'))}</p>
     ${params.f_b ? '' : ruyaOrgLine(store, o)}
@@ -115,4 +117,15 @@ export function renderOrg(root, store, router, params = {}, access = {}) {
   if (!params.f_b) bindOrgTasks(root, store, o, () => renderOrg(root, store, router, params, access));
   mountStudio(root,store,router,params,o,access);
   if (!params.f_b) bindAssociated(root, store, o, () => renderOrg(root, store, router, params, access));
+}
+
+/* N3: «🌱 نشأ من <منتج> في <الكيان الأم> · التاريخين» وخط الرحلة */
+function bornHtml(store, o) {
+  const b = bornFrom(store.full, o);
+  if (!b?.product) return '';
+  const j = journeyOf(store.full, o);
+  return `<div class="og-born" data-born>
+    <p>🌱 ${esc(b.label)} <a href="#item?id=${attr(encodeURIComponent(b.product.id))}">${esc(b.product.name || '')}</a>${b.parent ? ` في <a href="#org?o=${attr(encodeURIComponent(b.parent.id))}">${esc(b.parent.name_ar)}</a>` : ''}${b.at ? ` · <span class="tnum">${esc(dualDate(b.at))}</span>` : ''}</p>
+    <ol class="og-journey" aria-label="رحلة الكيان">${j.map(x => `<li data-j="${attr(x.key)}"><a href="${attr(x.href)}"><span aria-hidden="true">${x.icon}</span> ${esc(x.label)}</a></li>`).join('')}</ol>
+  </div>`;
 }
