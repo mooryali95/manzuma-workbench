@@ -28,6 +28,8 @@ import { riyadhToday } from '../dates.js';
 import { prefs } from '../prefs.js';
 import { mapMode, mapToggleHtml } from '../route-redirects.js';   /* S5: «شجرة / شبكة» */
 import { renderBigTree } from './bigtree.js';
+import { currentToken } from '../lazy-view.js';
+import { toastError } from '../components/toast.js';
 import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
 
 const LAST = 'wb_map_key';
@@ -40,6 +42,23 @@ const recall = () => prefs.get(LAST) || '';
 export function renderMap(root, store, router, params = {}, access = {}) {
   /* S5: الشجرة الكبرى مفتاح داخل الخريطة (#map?mt=tree)؛ لوحة مفاتيحها وإتاحتها كما هي */
   if (mapMode(params) === 'tree') return renderBigTree(root, store, router, { ...params, mode: 'big' });
+  /* N2: «الشبكة» الكاملة للمستوى (#map?mt=graph) */
+  if (mapMode(params) === 'graph') {
+    const tok = currentToken();
+    const live = () => currentToken() === tok && root.isConnected;
+    return import('./network-map.js').then(m => { if (live()) m.renderNetworkMap(root, store, router, params, access); return live(); })
+      .catch(e => {
+        console.error('lazy view:', e);
+        if (!live()) return false;
+        const retry = document.createElement('button');
+        retry.className = 'btn sm';
+        retry.textContent = 'إعادة تحميل الصفحة';
+        retry.onclick = () => renderMap(root, store, router, params, access);
+        root.replaceChildren(retry);
+        toastError('تعذّر تحميل الصفحة، تحقّق من الاتصال وأعد المحاولة');
+        return false;
+      });
+  }
   const H = store.hierarchy;
   const want = params.key || recall();
   const key = want && H.nodes.has(want) ? want : defaultKey(H, store.councilId);

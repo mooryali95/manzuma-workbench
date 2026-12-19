@@ -80,11 +80,12 @@ test('V2: الشريط الفرعي لكل تبويب والنشط منه', () =
   assert.deepEqual(tabKeys('today'), ['today*', 'tasks', 'mine', 'queue']);   /* L6: «الطابور» تحت «اليوم» */
   assert.deepEqual(tabKeys('mine'), ['today', 'tasks', 'mine*', 'queue']);
   assert.deepEqual(tabKeys('queue'), ['today', 'tasks', 'mine', 'queue*']);
-  assert.deepEqual(tabKeys('map'), ['board', 'pflens', 'map*', 'relations', 'structure', 'risks'], 'الشجرة الكبرى متقدمة');
-  assert.deepEqual(tabKeys('lenses?lv=pf'), ['board', 'pflens*', 'map', 'relations', 'structure', 'risks']);
-  assert.deepEqual(tabKeys('map', { advanced: true }), ['board', 'pflens', 'map*', 'relations', 'structure', 'risks']);
-  assert.deepEqual(tabKeys('tree?mode=big'), ['board', 'pflens', 'map*', 'relations', 'structure', 'risks'], 'S5: الشجرة مفتاح داخل الخريطة');
-  assert.deepEqual(tabKeys('portfolio?pf=p1'), ['board', 'portfolio*', 'pflens', 'map', 'relations', 'structure', 'risks']);
+  assert.deepEqual(tabKeys('map'), ['board', 'pflens', 'map*', 'netmap', 'relations', 'structure', 'risks'], 'الشجرة الكبرى متقدمة');
+  assert.deepEqual(tabKeys('lenses?lv=pf'), ['board', 'pflens*', 'map', 'netmap', 'relations', 'structure', 'risks']);
+  assert.deepEqual(tabKeys('map', { advanced: true }), ['board', 'pflens', 'map*', 'netmap', 'relations', 'structure', 'risks']);
+  assert.deepEqual(tabKeys('tree?mode=big'), ['board', 'pflens', 'map*', 'netmap', 'relations', 'structure', 'risks'], 'S5: الشجرة مفتاح داخل الخريطة');
+  assert.deepEqual(tabKeys('map?mt=graph'), ['board', 'pflens', 'map', 'netmap*', 'relations', 'structure', 'risks'], 'N2: «الشبكة» تبويب نشط');
+  assert.deepEqual(tabKeys('portfolio?pf=p1'), ['board', 'portfolio*', 'pflens', 'map', 'netmap', 'relations', 'structure', 'risks']);
   assert.deepEqual(tabKeys('meeting?c=x'), ['councils', 'clens', 'seats', 'reqs', 'orbit*']);
   assert.deepEqual(tabKeys('lenses?lv=council'), ['councils', 'clens*', 'seats', 'reqs', 'orbit']);
   assert.deepEqual(tabKeys('reqs?council=c1'), ['councils', 'clens', 'seats', 'reqs*', 'orbit']);
@@ -109,9 +110,9 @@ test('V2: الشريط الفرعي لكل تبويب والنشط منه', () =
 test('V2: الشريط الفرعي يتبع الصلاحية', () => {
   const viewer = acc();
   assert.deepEqual(tabKeys('workshops', { access: viewer }), [], 'التشكيلات أداة للكاتب');
-  assert.deepEqual(tabKeys('map', { access: viewer, advanced: true }), ['board', 'pflens', 'map*', 'relations', 'structure', 'risks'], 'الشجرة الكبرى أداة عمل');
+  assert.deepEqual(tabKeys('map', { access: viewer, advanced: true }), ['board', 'pflens', 'map*', 'netmap', 'relations', 'structure', 'risks'], 'الشجرة الكبرى أداة عمل');
   const treeOnly = acc({ restricted: true, canSee: k => k === 'tree' });
-  assert.deepEqual(tabKeys('map', { access: treeOnly, advanced: true }), ['pflens', 'map*', 'relations', 'structure'], 'لا محافظ ولا مخاطر');
+  assert.deepEqual(tabKeys('map', { access: treeOnly, advanced: true }), ['pflens', 'map*', 'netmap', 'relations', 'structure'], 'لا محافظ ولا مخاطر');
   assert.deepEqual(tabKeys('roadmap', { access: treeOnly, advanced: true }), [], 'Q3: صفحة واحدة');
   assert.equal(tabHref('plan', null, treeOnly), '#roadmap?pv=year', 'الخطة لمن يرى الشجرة');
   const all = Object.values(SECTION_TABS).flat();

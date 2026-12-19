@@ -326,7 +326,7 @@ class Router {
         renderTasks(this.appRoot, store, this, params);
         break;
       case 'map':                                     /* v6.51: الخريطة */
-        lazy('map', () => import('./views/map.js'), 'renderMap', [root, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }]);
+        lazy('map', () => import('./views/map.js'), 'renderMap', [root, store, this, params, { canSeeTree: !ga || ga.canSee('tree'), ga }]);
         break;
       case 'admin':                                   /* v6.65: مركز «الإدارة» */
         lazy('admin', () => import('./views/admin.js'), 'renderAdmin');

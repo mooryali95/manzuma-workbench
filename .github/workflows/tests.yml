@@ -169,6 +169,9 @@ jobs:
       - name: خريطة العلاقات (e2e)
         if: matrix.group == 'governance'
         run: node tests/e2e/relations.e2e.mjs
+      - name: "خريطة الشبكة (N2، e2e)"
+        if: matrix.group == 'governance'
+        run: node tests/e2e/network-map.e2e.mjs
       - name: مقاعد المجلس (e2e)
         if: matrix.group == 'governance'
         run: node tests/e2e/seats.e2e.mjs

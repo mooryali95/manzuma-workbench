@@ -168,7 +168,7 @@ async function run(vp) {
   }
   check(await menuModeOf(page) === 'ops', (narrow ? 'النقر' : 'السهم') + ' ينقل إلى «التشغيل»', await menuModeOf(page));
   check(await shownTabs(page) === 'overview,hub,councils,brands,resources,plan', 'التشغيل: ستة تبويبات', await shownTabs(page));
-  check(await subTabs(page) === 'board*,pflens,map,relations,structure,risks', 'التشغيل: كل صفحات المحافظ', await subTabs(page));
+  check(await subTabs(page) === 'board*,pflens,map,netmap,relations,structure,risks', 'التشغيل: كل صفحات المحافظ', await subTabs(page));
   await gotoHash(page, '#roadmap?view=board');
   check(await subTabs(page) === '', 'Q3: الخطة بلا شريط فرعي في التشغيل أيضاً', await subTabs(page));
   await gotoHash(page, '#admin?tab=structure');

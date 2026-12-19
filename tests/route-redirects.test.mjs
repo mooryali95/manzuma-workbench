@@ -25,7 +25,8 @@ test('المسارات المعتمدة لا تُحوَّل', () => {
 test('مفتاح «شجرة / شبكة» في الخريطة', () => {
   assert.equal(mapMode({ mt: 'tree' }), 'tree');
   assert.equal(mapMode({}), 'net');
-  assert.deepEqual(mapToggleHrefs({ mt: 'tree', f_o: 'o1', key: 'council:c1' }), { tree: '#map?mt=tree&f_o=o1&key=council%3Ac1', net: '#map?f_o=o1&key=council%3Ac1' });
+  assert.deepEqual(mapToggleHrefs({ mt: 'tree', f_o: 'o1', key: 'council:c1' }), { tree: '#map?mt=tree&f_o=o1&key=council%3Ac1', net: '#map?f_o=o1&key=council%3Ac1', graph: '#map?mt=graph&f_o=o1&key=council%3Ac1' });
+  assert.equal(mapMode({ mt: 'graph' }), 'graph');
   const html = mapToggleHtml({ mt: 'tree', f_o: 'o1' });
   assert.match(html, /data-mt="tree" aria-current="true"/);
   assert.match(html, /href="#map\?f_o=o1" data-mt="net"/);
@@ -35,7 +36,9 @@ test('المراجعة: صلاحية «الشجرة» وبلا كيانات', ()
   assert.equal(redirectHash('#tree?mode=cards&f_c=c1', { canSeePortfolios: false, canSeeTree: false }), '#board?f_c=c1', 'بلا «الشجرة» لا تُرسل إلى mt=tree');
   assert.equal(redirectHash('#home?f_o=', { orgsEnabled: false }), '#lenses?lv=org&f_o=', 'بلا كيانات: الوجهة السابقة');
   assert.equal(redirectHash('#lenses?lv=org', { orgsEnabled: false }), null, 'ولا دوران');
-  assert.equal(mapToggleHtml({}, { canSeeTree: false }), '', 'المفتاح مخفي بلا «الشجرة»');
+  const noTree = mapToggleHtml({}, { canSeeTree: false });
+  assert.doesNotMatch(noTree, /data-mt="tree"/, 'زر «الشجرة» مخفي بلا صلاحيتها');
+  assert.match(noTree, /data-mt="net"/); assert.match(noTree, /data-mt="graph"/);
 });
 
 test('Q3: روابط الخطة القديمة تُحوَّل بفلاترها، والوثيقتان باقيتان', () => {
