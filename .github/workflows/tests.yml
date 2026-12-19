@@ -112,6 +112,9 @@ jobs:
       - name: فحص الكيانات (end to end)
         if: matrix.group == 'structure'
         run: node tests/e2e/orgs.e2e.mjs
+      - name: مهام الكيان ووسم المحفظة (N1، end to end)
+        if: matrix.group == 'structure'
+        run: node tests/e2e/org-tasks.e2e.mjs
       - name: فحص الربط بـ«رؤية» (المرحلة 2، «رؤية» مزيّفة)
         if: matrix.group == 'structure'
         run: node tests/e2e/ruya-link.e2e.mjs

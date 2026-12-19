@@ -718,3 +718,17 @@ body.tl-drag-start, body.tl-drag-end{ cursor:ew-resize; }
     contain-intrinsic-block-size: auto 132px;
   }
 }
+
+/* ─── N1: شارة المحفظة على المهمة ومنتقي النوع، و«مهام الكيان» ─── */
+.tk-pf{ display:inline-flex; align-items:center; gap:4px; font-size:var(--fs-2xs); border-radius:var(--r-pill); padding:0 8px;
+  background:var(--pf-uncat-bg); color:var(--pf-uncat-ink); white-space:nowrap; max-width:100%; overflow:hidden; text-overflow:ellipsis; }
+.tk-pf[data-pf="founding"]{ background:var(--pf-foundation-bg); color:var(--pf-foundation-ink); }
+.tk-pf[data-pf="growth"]{ background:var(--pf-growth-bg); color:var(--pf-growth-ink); }
+.tk-pf[data-pf="vision"]{ background:var(--pf-zero-bg); color:var(--pf-zero-ink); }
+.tk-pf-pick{ position:relative; }
+.tk-pf-pick select{ position:absolute; inset:0; opacity:0; cursor:pointer; width:100%; }
+.og-tasks{ margin-top:var(--s-3); }
+.og-task-add{ display:flex; flex-wrap:wrap; gap:var(--s-2); align-items:center; margin-bottom:var(--s-2); }
+.og-task-add input[type=text]{ flex:1 1 180px; min-width:0; }
+.og-task{ display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.og-task-t{ flex:1 1 140px; min-width:0; overflow-wrap:anywhere; }

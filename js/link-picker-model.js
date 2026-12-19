@@ -11,6 +11,7 @@ import { prefs, strings } from './prefs.js';
 /* مرشحات المستوى بترتيب السلسلة؛ منظومة قيمة مع المجالس */
 export const LINK_LEVELS = {
   all:        { label: 'الكل', icon: '' },
+  org:        { label: 'الكيان', icon: LEVEL.org.icon, kinds: ['org'] },   /* N1 */
   council:    { label: 'المجالس', icon: LEVEL.council.icon, kinds: ['cmo', 'council'] },
   portfolio:  { label: 'المحافظ', icon: LEVEL.portfolio.icon, kinds: ['portfolio'] },
   concept:    { label: 'المفاهيم', icon: LEVEL.concept.icon, kinds: ['concept'] },
@@ -23,6 +24,7 @@ export const levelOf = (kind) => Object.keys(LINK_LEVELS).find(k => LINK_LEVELS[
 
 /* كلمات المستوى في أول البحث: «مشروع …»، «مبادرات …»، «براند …» */
 const LEVEL_WORDS = {
+  org: ['كيان', 'كيانات', 'الكيان', 'الكيانات'],
   council: ['مجلس', 'مجالس', 'المجلس', 'المجالس'],
   portfolio: ['محفظه', 'محافظ', 'المحفظه', 'المحافظ'],
   concept: ['مفهوم', 'مفاهيم', 'المفهوم', 'المفاهيم'],

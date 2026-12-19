@@ -24,7 +24,8 @@ export const LEVEL = {
   product:    { icon: '📦', label: 'منتج' },
   initiative: { icon: '🚀', label: 'مبادرة' },
   project:    { icon: '🏗', label: 'مشروع' },
-  brand:      { icon: '◆', label: 'براند' }
+  brand:      { icon: '◆', label: 'براند' },
+  org:        { icon: '🏢', label: 'كيان' }   /* N1: مهام الكيان */
 };
 export const CMO_ID = 'cmo';
 const DEFAULT_COUNCIL = 'council_manzuma';
@@ -128,6 +129,10 @@ export function buildHierarchy(full, councils = [], opts = {}) {
     const par = parId ? rawOf.get(String(parId)) : null;
     n.inheritedBrandId = !n.brandId && par && (par.entity_type === 'منتج' || nodes.get('item:' + par.id)?.kind === 'product')
       && par.brand_id && liveBrands.has(String(par.brand_id)) ? par.brand_id : null;
+  }
+  /* N1: الكيان عقدة ربط للمهام فقط (تحت منظومة قيمة)؛ لا يعيد ترتيب المجالس — شجرته في task-pf-model */
+  for (const o of (f.features?.orgTasks ? f.orgs || [] : []).filter(x => !x.deleted_at)) {   /* قبل v6_110: لا عقدة */
+    add({ key: 'org:' + o.id, level: 'org', kind: 'org', id: o.id, name: o.name_ar || o.name || '', parentKey: 'cmo:' + CMO_ID });
   }
   for (const b of (f.brands || []).filter(x => x.is_active !== false)) {
     add({ key: 'brand:' + b.id, level: 'brand', kind: 'brand', id: b.id, name: b.name, color: b.color,

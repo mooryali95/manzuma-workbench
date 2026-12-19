@@ -26,7 +26,8 @@ function ruyaOrgLine(store, o) {
   return note + `<p class="og-ruya" data-ruya-org>${Object.entries(n).filter(([, v]) => v).map(([k, v]) =>
     `<span class="ruya-badge" data-ruya-status="${k}" title="${esc(LINK_STATUS[k].label)}"><b aria-hidden="true">${esc(LINK_STATUS[k].badge)}</b> ${esc(LINK_STATUS[k].label)} <span class="tnum">${v}</span></span>`).join(' ') || '<span class="it-muted">لا أعمال بعد.</span>'}</p>`;
 }
-import { orgBrandsHtml } from './brand-journey-ui.js';   /* U5: البراندات بنوع العلاقة */
+import { orgBrandsHtml } from './brand-journey-ui.js';
+import { orgTasksHtml, bindOrgTasks } from '../components/task-pf.js';   /* N1: مهام الكيان */   /* U5: البراندات بنوع العلاقة */
 import { statusBadgeText } from '../lifecycle-model.js';
 import { HEALTH_LABEL } from '../health-model.js';
 import { ORDER } from '../board-model.js';
@@ -100,6 +101,7 @@ export function renderOrg(root, store, router, params = {}, access = {}) {
       </section>
       ${params.f_b ? brandsOld : orgBrandsHtml(store, o.id, brandsOld)}
     </div>
+    ${params.f_b ? '' : orgTasksHtml(store, o)}
 
     <section class="og-kinds" aria-label="المحافظ حسب النوع">
       <h2 class="cn-h3">المحافظ حسب النوع</h2>
@@ -110,6 +112,7 @@ export function renderOrg(root, store, router, params = {}, access = {}) {
     </section>
   </section>`;
   bindCockpit(root);
+  if (!params.f_b) bindOrgTasks(root, store, o, () => renderOrg(root, store, router, params, access));
   mountStudio(root,store,router,params,o,access);
   if (!params.f_b) bindAssociated(root, store, o, () => renderOrg(root, store, router, params, access));
 }
