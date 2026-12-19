@@ -13,6 +13,7 @@
  *   • #matrix (المنتجات × البراندات) ليس مكرراً لمقارنة الكيانات فيبقى في «البراندات».
  *   • Q3 «الخطة صفحة واحدة»: #roadmap?view=board|plan|annual|formation ← #roadmap?pv=… (plan-unify-model.js)،
  *     و#roadmap بمعاملات الجانت ← pv=gantt. الملف التنفيذي ونظرة 2027 صفحتان وثيقتان باقيتان.
+ *   • N4: «الوارد من MI» في قسم «الورش»: #admin?tab=archive&sub=mi ← #workshops?sub=mi.
  */
 
 import { legacyPlanParams } from './plan-unify-model.js';
@@ -53,6 +54,8 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
     if ('cs' in p && !('fs_cs' in p) && S(p.cs)) next.fs_cs = S(p.cs);
     return { view, params: next };
   }
+  /* N4: «الوارد من MI» صار في قسم «الورش»؛ #admin?tab=archive&sub=mi (ومنه #archive?sub=mi) ← #workshops?sub=mi بمعاملاته */
+  if (view === 'admin' && S(p.tab) === 'archive' && S(p.sub) === 'mi') return { view: 'workshops', params: { sub: 'mi', ...without(p, 'tab', 'sub') } };
   if (view === 'board' && p.v === 'xmatrix') return { view: 'lenses', params: { lv: 'pf', ...without(p, 'v', 'lv', 'g', 'cell') } };
   if (view === 'board' && p.g === 'ckind') return { view: 'lenses', params: { lv: 'council', ...without(p, 'g', 'lv', 'v', 'cell') } };
   if (view === 'lenses' && S(p.lv) === 'org' && orgsEnabled) return { view: 'home', params: without(p, 'lv', 'lvo', 'lvk', 'lb') };

@@ -1394,5 +1394,14 @@ a.tools-item{ display:block; text-decoration:none; color:inherit; }
 .gw-preview{ margin:0 0 10px; padding-inline-start:18px; display:grid; gap:6px; }
 .og-born{ margin:6px 0 12px; }
 .og-born p{ margin:0 0 6px; }
-.og-journey{ list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px; }
-.og-journey li + li::before{ content:'←'; margin-inline-end:6px; color:var(--ink-3); }
+
+/* N4: شريط الرحلة (journey-strip.js) — سطر واحد يلتف على 390px بلا تمرير أفقي */
+.jr-strip{ margin:8px 0 12px; max-width:100%; }
+.jr-list{ list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
+.jr-step{ display:inline-flex; align-items:center; min-width:0; max-width:100%; }
+.jr-step + .jr-step::before{ content:'←'; margin-inline-end:6px; color:var(--ink-3); }
+.jr-link{ display:inline-flex; flex-wrap:wrap; align-items:center; gap:4px; min-width:0; max-width:100%; padding:4px 10px; border:1px solid var(--line); border-radius:var(--r-pill); background:var(--paper); color:var(--ink-1); text-decoration:none; font-size:var(--fs-sm); overflow-wrap:anywhere; }
+.jr-link:hover{ border-color:var(--line-strong); background:var(--soft); }
+.jr-link:focus-visible{ outline:2px solid var(--accent); outline-offset:2px; }
+.jr-link[aria-current="page"]{ border-color:var(--line-vstrong); font-weight:600; }
+.jr-date, .jr-inh{ color:var(--ink-2); }

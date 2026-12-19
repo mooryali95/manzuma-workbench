@@ -174,7 +174,7 @@ export function buildCockpit(full = {}, opts = {}) {
     const fresh = (miRows || []).filter(r => !r.deleted_at && (r.state || 'new') === 'new');
     const n = fresh.length;
     if (n) needs.push({ type: 'mi', key: 'mi', weight: n, title: `${n} ${n === 1 ? 'اجتماع جديد' : n === 2 ? 'اجتماعان جديدان' : 'اجتماعات جديدة'} من MI`,
-      sub: 'بانتظار المراجعة والاستيراد', href: '#archive?sub=mi', cids: [], ids: fresh.map(r => S(r.id)) });
+      sub: 'بانتظار المراجعة والاستيراد', href: '#workshops?sub=mi', cids: [], ids: fresh.map(r => S(r.id)) });
   }
   /* ✅ مهام اليوم: المفتوحة المستحقة اليوم في مجالس يكتب فيها المستخدم */
   if (tasksOn) for (const t of full.tasks || []) {

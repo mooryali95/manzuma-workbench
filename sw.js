@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.151.0';
+const VERSION = '6.152.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -105,6 +105,7 @@ const ASSETS = [
   '/js/components/hub-tabs.js',
   '/js/components/impact-dialog.js',
   '/js/components/item-gear.js',
+  '/js/components/journey-strip.js',
   '/js/components/level-bar.js',
   '/js/components/library-panel.js',
   '/js/components/link-picker.js',
@@ -181,6 +182,7 @@ const ASSETS = [
   '/js/home-model.js',
   '/js/icons.js',
   '/js/item-model.js',
+  '/js/journey-model.js',
   '/js/kind-model.js',
   '/js/labels.js',
   '/js/lazy-view.js',

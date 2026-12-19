@@ -35,6 +35,7 @@ import { auditRowHtml } from '../components/audit-panel.js';
 import { friendlyError } from '../components/toast.js';
 import { linksOn } from '../links-model.js';   /* S-2 */
 import { renderHomeLine } from '../components/home-line.js';   /* S-2 */
+import { journeyStrip } from '../components/journey-strip.js';   /* N4 */
 import { canGraduate, graduatedBadgeHtml, openGraduationWizard } from '../components/graduation-wizard.js';   /* N3 */
 
 const TABS = [
@@ -129,6 +130,9 @@ export function renderItem(root, store, router, params = {}) {
   /* S-2: «📍 يعيش في … — 🔗 …» */
   const homeEl = hero.querySelector('[data-home]');
   if (homeEl) renderHomeLine(homeEl, store, item);
+  /* N4: شريط الرحلة (ورشة ← قرار ← منتج ← مهام ← إنجاز/كيان) */
+  const jr = journeyStrip(store, { kind: 'item', id: item.id }, { label: kind === 'product' ? 'رحلة المنتج' : 'رحلة العمل' });
+  if (jr) hero.insertAdjacentHTML('afterend', jr);
 
   /* ─── المراحل ─── */
   const steps = document.createElement('ol');

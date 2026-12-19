@@ -10,7 +10,8 @@ import { manageAssociated, bindAssociated } from '../components/associated-counc
 import { orgSummary } from '../org-model.js';
 import { cockpitModel, cockpitHtml, bindCockpit } from '../components/cockpit.js';   /* Q1: لوحة القيادة بمستوى الكيان/البراند */
 import { creatorLine } from '../data-setup-model.js';   /* S4 */
-import { bornFrom, journeyOf } from '../graduation-model.js';   /* N3 */
+import { bornFrom } from '../graduation-model.js';   /* N3 */
+import { journeyStrip } from '../components/journey-strip.js';   /* N4: خط الرحلة الموحّد */
 import { FINANCE_PLACEHOLDER } from '../finance-model.js';
 import { LINK_STATUS } from '../ruya-model.js';   /* المرحلة 2 */
 
@@ -123,9 +124,8 @@ export function renderOrg(root, store, router, params = {}, access = {}) {
 function bornHtml(store, o) {
   const b = bornFrom(store.full, o);
   if (!b?.product) return '';
-  const j = journeyOf(store.full, o);
   return `<div class="og-born" data-born>
     <p>🌱 ${esc(b.label)} <a href="#item?id=${attr(encodeURIComponent(b.product.id))}">${esc(b.product.name || '')}</a>${b.parent ? ` في <a href="#org?o=${attr(encodeURIComponent(b.parent.id))}">${esc(b.parent.name_ar)}</a>` : ''}${b.at ? ` · <span class="tnum">${esc(dualDate(b.at))}</span>` : ''}</p>
-    <ol class="og-journey" aria-label="رحلة الكيان">${j.map(x => `<li data-j="${attr(x.key)}"><a href="${attr(x.href)}"><span aria-hidden="true">${x.icon}</span> ${esc(x.label)}</a></li>`).join('')}</ol>
+    ${journeyStrip(store, { kind: 'org', id: o.id }, { label: 'رحلة الكيان' })}
   </div>`;
 }

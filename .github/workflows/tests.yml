@@ -118,6 +118,9 @@ jobs:
       - name: تخرّج المنتج إلى كيان (N3، end to end)
         if: matrix.group == 'structure'
         run: node tests/e2e/graduation.e2e.mjs
+      - name: شريط الرحلة والوارد من MI في الورش (N4، end to end)
+        if: matrix.group == 'structure'
+        run: node tests/e2e/journey.e2e.mjs
       - name: فحص الربط بـ«رؤية» (المرحلة 2، «رؤية» مزيّفة)
         if: matrix.group == 'structure'
         run: node tests/e2e/ruya-link.e2e.mjs
