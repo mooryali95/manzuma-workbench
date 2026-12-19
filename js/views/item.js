@@ -35,6 +35,7 @@ import { auditRowHtml } from '../components/audit-panel.js';
 import { friendlyError } from '../components/toast.js';
 import { linksOn } from '../links-model.js';   /* S-2 */
 import { renderHomeLine } from '../components/home-line.js';   /* S-2 */
+import { canGraduate, graduatedBadgeHtml, openGraduationWizard } from '../components/graduation-wizard.js';   /* N3 */
 
 const TABS = [
   { key: 'overview',  label: 'نظرة عامة' },
@@ -99,6 +100,7 @@ export function renderItem(root, store, router, params = {}) {
         ${kind !== 'product' ? (item.planner_project_id
           ? `<span class="it-chip is-good" title="مربوط بخطة في المخطِّط">📋 خطته: ${esc(plan?.name || 'خطة مربوطة')}</span>`
           : '<span class="it-chip is-warn" title="لا خطة مربوطة بعد، وزر الإنشاء يُنشئ خطة جديدة باسمه">📋 لا خطة مربوطة</span>') : ''}
+        ${kind === 'product' ? graduatedBadgeHtml(store, item) : ''}
         ${kind === 'product' ? `<span class="it-chip">${children.length} ${children.length === 1 ? 'عمل' : 'أعمال'} تحته</span>` : ''}
         ${(() => { const rs = store.ruyaStatus?.(item); return rs ? `<a class="it-chip" data-ruya-chip href="#item?id=${attr(item.id)}&tab=finance">${ruyaBadgeHtml(rs)}</a>` : ''; })()}
         ${healthWarnings(store, item).map(w => `<a class="it-chip is-warn" data-warn="${attr(w.key)}" href="#item?id=${attr(item.id)}&tab=finance">⚠ ${esc(w.text)}</a>`).join('')}
@@ -110,6 +112,7 @@ export function renderItem(root, store, router, params = {}) {
           ? `<button class="btn primary it-open-planner" type="button" data-a="open-plan" title="يفتح خطته المربوطة${plan?.name ? ' «' + attr(plan.name) + '»' : ''} في المخطِّط">فتح في المخطِّط ↗</button>`
           : canWrite ? '<button class="btn" type="button" data-a="link-plan">🔗 ربط خطة</button>' : ''}
         ${canWrite && kind === 'product' ? '<button class="btn" type="button" data-a="add-work">＋ مبادرة أو مشروع</button>' : ''}
+        ${kind === 'product' && canGraduate(store, item) ? '<button class="btn" type="button" data-a="graduate">🎓 تخرّج إلى كيان…</button>' : ''}
         <a class="btn ghost" href="#tasks?node=${attr('item:' + item.id)}">✓ المهام</a>
         ${canWrite ? gearHtml([
           { a: 'edit', icon: '✎', label: 'تعديل…' },
@@ -176,6 +179,7 @@ export function renderItem(root, store, router, params = {}) {
     else if (a === 'open-plan') openInPlanner(item.planner_project_id);
     else if (a === 'link-plan') openLinkPlanModal(store, item, () => router.refresh());
     else if (a === 'add-work') openQuickCreate(store, router, { level: 'initiative', parentId: item.id });
+    else if (a === 'graduate') openGraduationWizard(store, (store.full?.products || []).find(p => String(p.id) === String(item.id)) || item, () => router.refresh());
   };
   hero.addEventListener('click', (e) => { if (e.target.closest('.gear')) return; const a = e.target.closest('[data-a]')?.dataset.a; if (a) heroAct(a); });
   wireGears(hero, heroAct);

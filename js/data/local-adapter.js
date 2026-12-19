@@ -228,7 +228,7 @@ export class LocalAdapter extends DataAdapter {
     s.tasks ??= [];     /* v6.10 */
     s.resource_orgs ??= []; s.council_terms ??= []; s.council_orgs ??= [];
     s.annual_plans ??= []; s.annual_targets ??= []; s.annual_links ??= [];
-    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true };
+    s.features = { planDeck: true, annual: true, governance: true, owners: true, taskPriority: true, clients: true, brandPlans: true, conceptArchive: true, taskStart: true, orgTasks: true, trash: true, flatPortfolio: true, lifecycle: true, library: true, workshops: true, workshopOrigin: true, itemLinks: true, councilSeats: true, resources: true, councilReqs: true, brandJourney: true, graduation: true };
     s.workshops ??= [];
     s.item_links ??= [];   /* S-2 */
     s.council_seats ??= [];   /* U3 */

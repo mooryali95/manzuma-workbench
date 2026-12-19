@@ -1383,3 +1383,16 @@ a.tools-item{ display:block; text-decoration:none; color:inherit; }
 .wbg-pf[data-kind="vision"] { background: var(--info-bg); color: var(--info-fg); }
 .wbg-link { border-style: dashed; }
 @media (pointer: coarse) { .wbg { min-height: 32px; } }
+
+/* ─── N3: معالج تخرّج المنتج إلى كيان، وسطر «نشأ من» ─── */
+.modal.gw-modal{ width:560px; }
+.gw-steps{ display:flex; flex-wrap:wrap; gap:6px 14px; margin:0; padding:10px 22px 0; list-style:none; font-size:13px; color:var(--ink-3); }
+.gw-steps .is-on{ color:var(--ink); font-weight:700; }
+.gw-rel{ border:0; padding:0; margin:12px 0 0; display:flex; flex-wrap:wrap; gap:8px 16px; }
+.gw-row{ display:flex; gap:8px; align-items:flex-start; margin:0 0 10px; }
+.gw-list{ list-style:none; margin:0 0 12px; padding:0; display:grid; gap:6px; }
+.gw-preview{ margin:0 0 10px; padding-inline-start:18px; display:grid; gap:6px; }
+.og-born{ margin:6px 0 12px; }
+.og-born p{ margin:0 0 6px; }
+.og-journey{ list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:6px; }
+.og-journey li + li::before{ content:'←'; margin-inline-end:6px; color:var(--ink-3); }
