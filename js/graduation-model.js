@@ -17,6 +17,7 @@ import { TEMPLATE } from './store.js';
 import { resolveHome } from './hierarchy-model.js';
 import { resolvePortfolioKind } from './kind-model.js';
 import { count } from './ar.js';
+import { buildJourney } from './journey-model.js';   /* N4 */
 
 export const RELATIONS = [
   { id: 'born_from',  label: 'نشأ من' },
@@ -177,17 +178,8 @@ export function bornFrom(full, org) {
     label: RELATION_LABEL[org.born_relation] || RELATION_LABEL.born_from };
 }
 
-/* خط الرحلة: 🎙 ورشة ← ⚖ قرارات ← 💡 المنتج ← 🏛 الكيان */
+/* خط الرحلة: توافق N3 — صار مصدره الوحيد buildJourney (journey-model.js، N4)؛ الكيان هنا بأيقونة 🏛 كما كان */
 export function journeyOf(full, org) {
-  const b = bornFrom(full, org);
-  if (!b?.product) return [];
-  const p = b.product;
-  const out = [];
-  const ws = find(full.workshops, p.workshop_id);
-  if (ws) out.push({ icon: '🎙', key: 'workshop', label: ws.title || 'ورشة', href: `#workshop?id=${encodeURIComponent(ws.id)}` });
-  const n = (full.decisions || []).filter(d => S(d.item_id) === S(p.id)).length;
-  if (n) out.push({ icon: '⚖', key: 'decisions', label: count(n, 'decision'), href: `#item?id=${encodeURIComponent(p.id)}&tab=decisions` });
-  out.push({ icon: '💡', key: 'product', label: p.name || '', href: `#item?id=${encodeURIComponent(p.id)}` });
-  out.push({ icon: '🏛', key: 'org', label: org.name_ar || '', href: `#org?o=${encodeURIComponent(org.id)}` });
-  return out;
+  if (!org?.id) return [];
+  return buildJourney(full, { kind: 'org', id: org.id }).map(x => (x.key === 'org' ? { ...x, icon: '🏛' } : x));
 }

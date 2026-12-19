@@ -40,7 +40,7 @@ export function renderMiInbox(panel, store, router, params = {}, scope = {}) {
   const ents = miEntities(full);
   const online = store.online;
   const at = miCacheAt();
-  const go = (patch) => router.navigate('admin', { tab: 'archive', ...scope, sub: 'mi', ...miQuery({ ...f, ...patch }) });
+  const go = (patch) => router.navigate('workshops', { ...scope, sub: 'mi', ...miQuery({ ...f, ...patch }) })   /* N4: في قسم «الورش» */;
   const again = () => {
     renderMiInbox(panel, store, router, params, scope);
     const n = document.querySelector('[data-tab="mi"] .hub-n'); if (n) n.textContent = String(miCounts(miCached()).new);

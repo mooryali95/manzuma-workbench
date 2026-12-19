@@ -202,14 +202,17 @@ async function sf(page) {
 async function sg(page) {
   console.log(`${TAG} (g) غير المالك`);
   const r = await page.evaluate(async () => {
-    const m = await import('/js/views/admin.js');
+    /* N4: «الوارد من MI» صار في «الورش» (#workshops?sub=mi)؛ غير المالك على المسار الجديد */
+    const m = await import('/js/views/workshops.js');
     const { store, router } = window.__manzuma;
     const root = document.getElementById('app-root');
-    m.renderAdmin(root, store, router, { tab: 'archive', sub: 'mi' }, { isOwner: false, canWrite: true, canSee: () => true, user: { email: 'w@x' } });
+    const auth = store.auth;
+    store.auth = { isOwner: false, canWrite: true, canSee: () => true, user: { email: 'w@x' } };
+    try { m.renderWorkshops(root, store, router, { sub: 'mi' }); } finally { store.auth = auth; }
     await new Promise(res => setTimeout(res, 300));
-    return { tab: root.querySelectorAll('[data-tab="mi"]').length, cards: root.querySelectorAll('.mi-card').length };
+    return { tab: root.querySelectorAll('[data-tab="mi"]').length, cards: root.querySelectorAll('.mi-card').length, denied: root.querySelectorAll('[data-mi="denied"]').length };
   });
-  check(r.tab === 0 && r.cards === 0, 'لا تبويب ولا اجتماعات', J(r));
+  check(r.tab === 0 && r.cards === 0 && r.denied === 1, 'غير المالك على #workshops?sub=mi: «للمالك وحده» بلا تبويب ولا اجتماعات', J(r));
   await gotoHash(page, '#workbench');
 }
 

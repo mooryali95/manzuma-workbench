@@ -18,6 +18,8 @@ import { WS_COLS, COL_KEYS, colOf, CARD_STATES, newCard, cardsIn, moveCard, patc
   fromMiMeeting, suggestFromText, matchWork, summaryText, filterWorkshops, TEXT_EXT, cleanTranscript } from '../workshop-model.js';
 import { workshops, workshopById, wsCreate, wsSave, wsMutate, wsDelete, wsUpload, wsFileUrl, approveCard, unapproveCard, tagOf, matchedTarget } from '../workshop-actions.js';
 import { miCached } from '../mi-actions.js';
+import { miCounts } from '../mi-model.js';   /* N4 */
+import { renderMiInbox } from '../components/mi-inbox.js';   /* N4 */
 import { aiProbe, aiAnalyze, aiUndo, aiSetMatch, aiLastBatch, matchSources } from '../workshop-ai-actions.js';
 import { matchKindOf, confidenceLabel } from '../workshop-match-model.js';
 import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';
@@ -42,7 +44,34 @@ function wsInScope(store, w, scope) {
   return ids.some(id => S(store.orgOf?.(id)?.id ?? (store.councils || []).find(c => S(c.id) === id)?.org_id) === S(w.org_id));
 }
 
+/* N4: «📥 الوارد من MI» تبويب في قسم «الورش» (كان في مكتبة الأرشيف) — للمالك وحده */
+const miOn = (store) => isOwner(store) && !!store.adapter?.miCall;
+function wsTabs(store, tab) {
+  if (!miOn(store)) return '';
+  return `<div class="it-tabs ws-tabs" role="tablist" aria-label="الورش">
+    <button type="button" class="it-tab${tab === 'list' ? ' on' : ''}" role="tab" aria-selected="${tab === 'list'}" data-tab="list">🧩 ورش العمل</button>
+    <button type="button" class="it-tab${tab === 'mi' ? ' on' : ''}" role="tab" aria-selected="${tab === 'mi'}" data-tab="mi">📥 الوارد من MI <i class="hub-n tnum">${miCounts(miCached()).new}</i></button>
+  </div>`;
+}
+function bindWsTabs(root, router, scope) {
+  root.querySelectorAll('.ws-tabs [data-tab]').forEach(b => b.addEventListener('click', () =>
+    router.navigate('workshops', b.dataset.tab === 'mi' ? { ...scope, sub: 'mi' } : { ...scope })));
+}
+const MI_SCOPE = ['c', 'council', 'pf', 'brand', 'entity'];
+function renderMiTab(root, store, router, params) {
+  const scope = {};
+  for (const k of MI_SCOPE) if (params[k]) scope[k] = params[k];
+  root.innerHTML = `${crumbs('الوارد من MI')}
+    <header class="app-header ws-head"><div class="lhs"><h1>📥 الوارد من MI</h1></div></header>
+    ${wsTabs(store, 'mi')}<div class="ws-mi-panel"></div>`;
+  bindWsTabs(root, router, scope);
+  const panel = root.querySelector('.ws-mi-panel');
+  if (!isOwner(store)) { panel.innerHTML = '<div class="tk-empty" data-mi="denied">الوارد من MI للمالك وحده.</div>'; return; }
+  renderMiInbox(panel, store, router, params, scope);
+}
+
 export function renderWorkshops(root, store, router, params = {}) {
+  if (params.sub === 'mi' && !params.id) return renderMiTab(root, store, router, params);
   if (!store.full?.features?.workshops) {
     root.innerHTML = `${crumbs()}<div class="tk-setup">لتفعيل ورش العمل طبّق ترحيل <code>v6_98_workshops.sql</code> ثم أعد التحميل.</div>`;
     return;
@@ -60,6 +89,7 @@ export function renderWorkshops(root, store, router, params = {}) {
       <p class="tk-sub">ابدأ ورشة، الصق محضرها أو أرفق ملفاتها، ثم رتّب ما ذُكر في ستة أعمدة واعتمد ما يدخل المنصة.</p></div>
       <div class="rhs">${canEdit(store) ? `<button class="btn primary" data-ws="new">＋ ورشة جديدة</button>
         ${mis.length ? '<button class="btn" data-ws="from-mi">📥 من اجتماع MI…</button>' : ''}` : ''}</div></header>
+    ${wsTabs(store, 'list')}
     <div class="lib-bar ws-bar">
       <label class="sx-search lib-search"><span aria-hidden="true">🔍</span><input type="search" data-ws="q" placeholder="ابحث في الورش وبطاقاتها" value="${attr(f.q)}" aria-label="ابحث في الورش"></label>
       <label class="ws-sel">الجهة <select data-ws="org">${orgOpts(full).map(o => `<option value="${attr(o.value)}"${o.value === f.org ? ' selected' : ''}>${esc(o.value ? o.label : 'الكل')}</option>`).join('')}</select></label>
@@ -78,6 +108,7 @@ export function renderWorkshops(root, store, router, params = {}) {
   root.querySelector('[data-ws="org"]')?.addEventListener('change', (e) => go({ wo: e.target.value }));
   root.querySelectorAll('[data-ws-st]').forEach(b => b.addEventListener('click', () => go({ wst: b.dataset.wsSt })));
   root.querySelector('[data-ws="new"]')?.addEventListener('click', () => newFlow(store, router));
+  bindWsTabs(root, router, {});
   root.querySelector('[data-ws="from-mi"]')?.addEventListener('click', () => fromMiFlow(store, router, mis));
 }
 

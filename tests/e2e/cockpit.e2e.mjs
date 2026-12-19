@@ -147,7 +147,7 @@ async function cb(page) {
   const idx = types.map(t => order.indexOf(t));
   check(idx.every((v, i) => i === 0 || v >= idx[i - 1]), 'الترتيب: متأخر ← مقاعد ← متطلبات ← اعتماد ← MI ← مهام', types.join(','));
   for (const [t, label, rx] of [['late', 'افتح', /^#item\?id=/], ['seats', 'اطلب الإكمال', /^#seats\?council=/], ['reqs', 'أسند', /^#reqs/],
-    ['approval', 'اعتمد', /^#roadmap\?.*view=board/], ['mi', 'راجع', /^#archive\?sub=mi/], ['task', 'افتح', /^#tasks/]]) {
+    ['approval', 'اعتمد', /^#roadmap\?.*view=board/], ['mi', 'راجع', /^#workshops\?sub=mi/], ['task', 'افتح', /^#tasks/]]) {
     const a = page.locator(`[data-ck-act="${t}"]`).first();
     check(await a.count() && (await a.innerText()).trim() === label && rx.test(await a.getAttribute('href')), `${t}: «${label}»`, await a.getAttribute('href').catch(() => ''));
   }

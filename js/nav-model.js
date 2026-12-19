@@ -327,14 +327,14 @@ export const OPS_GROUPS = [
     { key: 'admin', icon: '⚙', label: 'الإدارة', href: '#admin?tab=structure', anyGate: STRUCT, personal: true },
     { key: 'snapshots', icon: '📸', label: 'اللقطات', href: '#snapshots', gate: 'portfolios' },
     { key: 'plan2027', icon: '🗓', label: 'استيراد الخطة', href: '#admin?tab=plan2027', owner: true, personal: true },
-    { key: 'mi', icon: '📥', label: 'الوارد من MI', href: '#archive?sub=mi', owner: true, personal: true }] }
+    { key: 'mi', icon: '📥', label: 'الوارد من MI', href: '#workshops?sub=mi', owner: true, personal: true }] }
 ];
 /* المجموعات المسموحة (الفارغة تُحذف)؛ active: مفتاح البند المطابق للمسار الحالي */
 export function opsToolGroups(access = null, level = null, route = '') {
   const [v, qs = ''] = String(route || '').split('?');
   const q = new URLSearchParams(qs);
   const activeKey = v === 'roadmap' ? (q.get('pv') === 'gantt' ? 'gantt' : '') : v === 'admin' && q.get('tab') === 'plan2027' ? 'plan2027'
-    : v === 'archive' && q.get('sub') === 'mi' ? 'mi' : v === 'admin' ? 'admin' : v;
+    : (v === 'workshops' || v === 'archive') && q.get('sub') === 'mi' ? 'mi' : v === 'admin' ? 'admin' : v;
   return OPS_GROUPS.map(g => ({ key: g.key, label: g.label, items: g.items.filter(i => allowed(i, access))
     .map(({ gate, anyGate, writers, tool, owner, personal, ...i }) => ({ ...i, href: personal ? i.href : withLevel(i.href, level), active: i.key === activeKey })) }))
     .filter(g => g.items.length);
