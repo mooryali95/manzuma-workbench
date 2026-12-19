@@ -166,7 +166,7 @@ async function mg(page) {
   await gotoHash(page, '#tree?mode=big&f_o=');
   const h = await hash(page);
   check(/^#map/.test(h) && !/mt=tree/.test(h), 'بلا «الشجرة»: #tree ← الخريطة «شبكة»', h);
-  check(await page.locator('ul.bt[role="tree"]').count() === 0 && await page.locator('.mp-mt').count() === 0, 'لا شجرة ولا مفتاح «شجرة»');
+  check(await page.locator('ul.bt[role="tree"]').count() === 0 && await page.locator('.mp-mt [data-mt="tree"]').count() === 0 && await page.locator('.mp-mt [data-mt="graph"]').count() === 1, 'لا شجرة ولا زر «شجرة» (وتبقى «الشبكة»)');
   await gotoHash(page, '#map?mt=tree&f_o=');
   check(!/mt=tree/.test(await hash(page)), '#map?mt=tree مباشرة يُعاد إلى «شبكة»', await hash(page));
   /* حساب بلا هيكل ولا محافظ: #home و#lenses محجوبان */

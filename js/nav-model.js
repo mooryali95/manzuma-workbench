@@ -61,6 +61,7 @@ export const SECTION_TABS = {
     { key: 'board',     icon: 'board', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board', gate: 'portfolios', lead: true },
     { key: 'pflens',    icon: 'matrix', label: 'عبر الكيانات', hint: 'الكيانات × تأسيس، نمو، رؤية', href: '#lenses?lv=pf', anyGate: STRUCT },
     { key: 'map',       icon: 'map', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه، شجرةً أو شبكة', href: '#map', anyGate: STRUCT },
+    { key: 'netmap',    icon: 'map', label: 'الشبكة', hint: 'الكيانات ومجالسها ومحافظها وأعمالها ومهامها في شبكة واحدة', href: '#map?mt=graph', anyGate: STRUCT },   /* N2 */
     { key: 'relations', icon: 'map', label: 'العلاقات', hint: 'الأعمال المشتركة بين الكيانات بخطوطها', href: '#relations', anyGate: STRUCT },
     { key: 'structure', icon: 'structure', label: 'الهيكل', hint: 'المحافظ والأعمال ووسومها', flatHint: 'المحافظ والأعمال، ووسم الخط', href: '#structure', anyGate: STRUCT },
     { key: 'risks',     icon: 'matrix', label: 'المخاطر', hint: 'سجل مخاطر المحافظ', href: '#risks', gate: 'portfolios' }
@@ -129,7 +130,8 @@ export function routeTab(route = '') {
     return lv === 'org' ? { tab: 'overview', sub: 'overview' } : lv === 'council' ? { tab: 'councils', sub: 'clens' } : { tab: 'hub', sub: 'pflens' };
   }
   if (v === 'roadmap' && q.get('view') === 'overview') return { tab: 'overview', sub: 'overview' };
-  if (v === 'roadmap') return { tab: 'plan', sub: 'plan' };   /* Q3: صفحة واحدة (والملف التنفيذي منها) */
+  if (v === 'roadmap') return { tab: 'plan', sub: 'plan' };
+  if (v === 'map' && q.get('mt') === 'graph') return { tab: 'hub', sub: 'netmap' };   /* N2: «الشبكة» */   /* Q3: صفحة واحدة (والملف التنفيذي منها) */
   if (HUB_DETAIL.has(v)) return { tab: 'hub', sub: '' };
   if (ADMIN_ROUTES.has(v)) return { tab: 'admin', sub: '' };
   const sub = SUB_OF[v];

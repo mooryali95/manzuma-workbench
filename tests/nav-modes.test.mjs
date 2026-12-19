@@ -31,6 +31,7 @@ test('صفحات القيادة داخل الأقسام', () => {
   assert.deepEqual(sub('brands', 'ops'), ['brands*', 'matrix']);
   for (const k of ['overview', 'board', 'councils', 'plan']) assert.ok(isLeadPage(k), k);
   for (const k of ['pflens', 'map', 'relations', 'structure', 'risks', 'clens', 'seats', 'reqs', 'orbit', 'matrix', 'snapshots', 'formation', 'annual', 'roadmap', 'planboard', 'deck', 'executive']) assert.ok(!isLeadPage(k), k);
+  assert.ok(isOpsOnlyRoute('map?mt=graph'), 'N2: «الشبكة» صفحة تشغيل');
 });
 
 test('L4: صفحة التشغيل في القيادة: لا تبويب مؤقت، بل شريط «صفحة تشغيل»', () => {
@@ -43,8 +44,8 @@ test('L4: صفحة التشغيل في القيادة: لا تبويب مؤقت�
   assert.equal(routeTab('relations').tab, 'hub');
   assert.equal(routeTab('snapshots').tab, 'admin', 'Q3: اللقطات تحت «الإدارة»');
   /* التشغيل كما كان */
-  assert.deepEqual(sub('relations', 'ops'), ['board', 'pflens', 'map', 'relations*', 'structure', 'risks']);
-  assert.deepEqual(sub('portfolio?pf=p1', 'ops'), ['board', 'portfolio*', 'pflens', 'map', 'relations', 'structure', 'risks']);
+  assert.deepEqual(sub('relations', 'ops'), ['board', 'pflens', 'map', 'netmap', 'relations*', 'structure', 'risks']);
+  assert.deepEqual(sub('portfolio?pf=p1', 'ops'), ['board', 'portfolio*', 'pflens', 'map', 'netmap', 'relations', 'structure', 'risks']);
   assert.ok(!sub('roadmap?view=board', 'ops').includes('snapshots'), 'اللقطات خارج الخطة في الوضعين');
 });
 

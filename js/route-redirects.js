@@ -88,17 +88,16 @@ export function redirectHash(hash = '', opts = {}) {
 }
 
 /* مفتاح «شجرة / شبكة» في الخريطة: الرابطان بكل المعاملات (والمستوى f_o/f_b)، والحالة في mt */
-export const mapMode = (params = {}) => (S(params.mt) === 'tree' ? 'tree' : 'net');
+export const mapMode = (params = {}) => (S(params.mt) === 'tree' ? 'tree' : S(params.mt) === 'graph' ? 'graph' : 'net');
 export function mapToggleHrefs(params = {}) {
   const base = without(params || {}, 'mt', 'mode');
   const enc = (p) => { const q = new URLSearchParams(); for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== null) q.set(k, v); const s = q.toString(); return '#map' + (s ? '?' + s : ''); };
-  return { tree: enc({ mt: 'tree', ...base }), net: enc(base) };
+  return { tree: enc({ mt: 'tree', ...base }), net: enc(base), graph: enc({ mt: 'graph', ...base }) };   /* N2: «الشبكة» */
 }
 export function mapToggleHtml(params = {}, { canSeeTree = true } = {}) {
-  if (!canSeeTree) return '';
   const m = mapMode(params), h = mapToggleHrefs(params);
   const a = (k, href, label) => `<a class="tk-seg-btn${m === k ? ' on' : ''}" href="${href.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" data-mt="${k}"${m === k ? ' aria-current="true"' : ''}>${label}</a>`;
-  return `<div class="tk-seg mp-mt" role="group" aria-label="طريقة عرض الخريطة">${a('tree', h.tree, '🌳 شجرة')}${a('net', h.net, '🗺 شبكة')}</div>`;
+  return `<div class="tk-seg mp-mt" role="group" aria-label="طريقة عرض الخريطة">${canSeeTree ? a('tree', h.tree, '🌳 شجرة') : ''}${a('net', h.net, '🗺 شبكة')}${a('graph', h.graph, '🕸 الشبكة')}</div>`;
 }
 
 /* رابط المسار المحوَّل: يُبقي القيم الفارغة (f_o= تعني «القمة» صراحةً فلا يعود مستوى محفوظ) */
