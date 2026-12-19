@@ -228,6 +228,12 @@ async function checkPlan({ page, $, go, fits, stored, confirm }) {
   await $('[data-part=work]').click();
   await $('[data-x-work]').first().waitFor();
   assert.deepEqual(await ids('[data-x-work]','xWork'),expected);
+  await $("[data-x-brief]").first().click();
+  await $(".xf-body").getByText("المهام حسب الاستحقاق").waitFor();
+  assert.equal(params().get("f_pf"),"growth");
+  await fits();
+  await $(".xf-body").getByText("العودة إلى أعمال النطاق").click();
+  await $("[data-x-work]").first().waitFor();
   await fits();
   for(const part of ['goals','brands','boards','links','dates','action','tasks','brief']) {
     await $('[data-part='+part+']').click();

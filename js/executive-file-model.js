@@ -67,3 +67,38 @@ export function executiveFile(store,params={},today=riyadhToday()) {
     late:rows.filter(r=>r.health==='late'),overdue:milestones.filter(m=>!m.done && m.date<today),
     vacant:councils.reduce((sum,c)=>sum+(c.seats?.missing||0),0)};
 }
+
+// Resolve only work visible in the current scope. Related items retain their own home.
+export function workBrief(model,id) {
+  const work=model.rows.find(r=>r.id===id);
+  if (!work) return null;
+  const tasks=model.tasks.filter(t=>t.link_level==='item' && t.link_id===id);
+  const open=tasks.filter(t=>!t.done).sort((a,b)=>(a.due_date||'9999').localeCompare(b.due_date||'9999'));
+  const outgoing=model.links.filter(e=>e.row.id===id);
+  const incoming=model.links.filter(e=>e.link.target_kind==='item' && e.link.target_id===id);
+  return {work,open,done:tasks.length-open.length,outgoing,incoming,
+    targets:[...model.annual.targets.values()].filter(t=>t.item_id===id),
+    risks:model.risks.filter(e=>e.work.id===id),
+    milestones:model.milestones.filter(e=>e.work.id===id && !e.done)};
+}
+
+// Shortest visible dependency paths. No inferred schedule changes.
+export function impactOf(model,id) {
+  const visible=new Map(model.rows.map(r=>[r.id,r]));
+  if (!visible.has(id)) return [];
+  const edges=new Map();
+  for (const {row,link} of model.links) {
+    if (link.role!=='depends' || link.target_kind!=='item' || !visible.has(row.id)) continue;
+    if (!edges.has(link.target_id)) edges.set(link.target_id,new Set());
+    edges.get(link.target_id).add(row.id);
+  }
+  const seen=new Set([id]), queue=[{work:visible.get(id),depth:0}];
+  for (const {work,depth} of queue) {
+    for (const next of edges.get(work.id)||[]) {
+      if (seen.has(next)) continue;
+      seen.add(next);
+      queue.push({work:visible.get(next),via:work,depth:depth+1});
+    }
+  }
+  return queue.slice(1);
+}
