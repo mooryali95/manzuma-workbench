@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 80 (غير المطبّق: 2). الكائنات: 280.
+الترحيلات: 80 (غير المطبّق: 0). الكائنات: 280.
 
 ## الدوال (FUNCTION)
 
@@ -35,7 +35,7 @@
 | `public.wb_can_see_council_legacy(text)` | `v6_83_caps_switch.sql` | — |
 | `public.wb_can_see_council(text)` | `v6_83_caps_switch.sql` | `v6_2_council_access.sql`، `v6_62c_council_access_closed.sql`، `v6_71_orgs.sql` |
 | `public.wb_can_see_org(text)` | `v6_71_orgs.sql` | — |
-| `public.wb_can_task_org(text)` | `v6_110_org_tasks.sql` «غير مطبّق» | — |
+| `public.wb_can_task_org(text)` | `v6_110_org_tasks.sql` | — |
 | `public.wb_can_write_legacy()` | `v6_83_caps_switch.sql` | — |
 | `public.wb_can_write()` | `v6_83_caps_switch.sql` | — |
 | `public.wb_caps_backfill(boolean)` | `v6_79_caps_shadow.sql` | — |
@@ -168,7 +168,7 @@
 | `public.wb_soft_delete_owner_guard()` | `v6_64_lifecycle_archive.sql` | — |
 | `public.wb_sso_redeem(text)` | `v6_49_planner_sso.sql` | — |
 | `public.wb_start_term(text)` | `v6_106_governance.sql` | — |
-| `public.wb_tasks_org_guard()` | `v6_110_org_tasks.sql` «غير مطبّق» | — |
+| `public.wb_tasks_org_guard()` | `v6_110_org_tasks.sql` | — |
 | `public.wb_touch_updated_at()` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_variance_tolerance_set(text,numeric,numeric,numeric,int)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_void_decision(text,text)` | `v6_62_decision_integrity.sql` | — |
@@ -266,7 +266,7 @@
 | `public.trg_wb_items_pm_delete_guard ON public.wb_items` | `v6_78_item_members.sql` | — |
 | `public.trg_wb_items_pm_guard ON public.wb_items` | `v6_78_item_members.sql` | — |
 | `public.trg_wb_orbit_stamp ON public.wb_items` | `v6_3_orbit.sql` | — |
-| `public.trg_wb_tasks_org_guard ON public.wb_tasks` | `v6_110_org_tasks.sql` «غير مطبّق» | — |
+| `public.trg_wb_tasks_org_guard ON public.wb_tasks` | `v6_110_org_tasks.sql` | — |
 | `public.trg_wb_tasks_touch ON public.wb_tasks` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_apply_invite ON public.wb_user_roles` | `v6_18_permissions.sql` | — |
 | `public.wb_audit_trg ON public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
