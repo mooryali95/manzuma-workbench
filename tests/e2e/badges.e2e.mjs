@@ -135,9 +135,10 @@ async function b3(page) {
   await page.locator('.ph-rows [data-wbg="c"]').first().click();
   await page.waitForTimeout(700);
   const h = await hashOf(page);
-  check(/f_c=council_m2/.test(h) && !/f_pf=/.test(h), 'فلتر f_c', h);
+  /* R6: شارة المجلس على «كل المحافظ» تصفّي بوسم المجلس xc (f_c يُنقل إليه) */
+  check(/xc=council_m2/.test(h) && !/f_c=/.test(h) && !/f_pf=/.test(h), 'فلتر وسم المجلس xc', h);
   check(await current(page) === 'منظومة الخبرة', 'المستوى كما هو');
-  check(/مجلس الخبرة/.test(await chip(page)), 'رقاقة المجلس ظاهرة', await chip(page));
+  check(/مجلس الخبرة/.test(await page.locator('[data-cx-summary]').innerText()), 'وسم المجلس ظاهر في شريط السياق', await page.locator('[data-cx-summary]').innerText());
 }
 
 async function b4(page, vp) {
@@ -178,9 +179,11 @@ async function b5(page) {
   check(v.o === 'org_m' && v.b === 'br_a' && v.pf === 'pf_m1' && v.c === 'council_m1', 'مستوى البراند: البراند ومحفظة موطنه مختاران', JSON.stringify(v));
   await closeModal(page);
   v = await addFlow(page, '#board?f_o=org_m&f_c=council_m2');
-  check(v.c === 'council_m2' && v.pf === 'pf_m2', 'فلتر الصفحة f_c يصير المجلس الافتراضي', JSON.stringify(v));
+  /* R6: الرابط القديم f_c يصير وسم xc، والوسم بمجلس واحد يبقى المجلس الافتراضي للإضافة */
+  check(v.c === 'council_m2' && v.pf === 'pf_m2', 'وسم المجلس (من f_c) يصير المجلس الافتراضي', JSON.stringify(v));
   await closeModal(page);
-  await gotoHash(page, '#board?f_o=');
+  /* R6: وسم المجلس سياق يرافق التنقل (R3)؛ «كل المجالس» الصريح على اللوحة هو f_c= الفارغ فيُسقطه */
+  await gotoHash(page, '#board?f_o=&f_c=');
   v = await addFlow(page, '#board');
   check(await current(page) === 'منظومة قيمة' && !v.o && !v.c && !v.pf, 'في «منظومة قيمة» لا شيء مختار', JSON.stringify(v));
   await closeModal(page);
@@ -196,8 +199,8 @@ async function b7(page) {
   await linked.click();
   await page.waitForTimeout(800);
   const h = await hashOf(page);
-  check(/f_c=council_n/.test(h) && /f_o=org_n/.test(h), 'الفلتر ومستوى كيانه معاً', h);
-  check(await current(page) === 'نهر' && /مجلس نهر/.test(await chip(page)), 'الشريط والرقاقة على نهر', `${await current(page)} / ${await chip(page)}`);
+  check(/xc=council_n/.test(h) && /f_o=org_n/.test(h), 'الفلتر (xc) ومستوى كيانه معاً', h);
+  check(await current(page) === 'نهر' && /مجلس نهر/.test(await page.locator('[data-cx-summary]').innerText()), 'الشريط ووسم السياق على نهر', `${await current(page)} / ${await page.locator('[data-cx-summary]').innerText()}`);
   check(/انتقلت إلى نهر/.test(await lastToast(page)), 'تنبيه «انتقلت إلى نهر»', await lastToast(page));
   check(!/محفظة الخبرة/.test(await page.locator('#app-root').innerText()), 'المحتوى محصور بنهر');
 }
@@ -288,7 +291,7 @@ async function touch390(browser) {
     check(hgt >= 30, 'هدف لمس الشارة ≥ 32px تقريباً', String(hgt));
     await page.locator('.it-hero [data-wbg="c"]').tap();
     await page.waitForTimeout(700);
-    check(/f_c=council_m2/.test(await hashOf(page)), 'النقر باللمس يصفّي بالمجلس', await hashOf(page));
+    check(/xc=council_m2/.test(await hashOf(page)), 'النقر باللمس يصفّي بالمجلس (xc)', await hashOf(page));
   } catch (e) { fail(`touch390: استثناء ${short(e.message, 300)}`); }
   await ctx.close();
 }

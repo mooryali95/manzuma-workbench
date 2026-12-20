@@ -223,13 +223,34 @@ try {
     check(/مشروع/.test(await text(page, '[data-cx-summary]')) && /متأخر/.test(await text(page, '[data-cx-summary]')), 'وتظهر في الملخص (لا فلتر خفي)');
     await page.locator('[data-cx-clear]').click(); await page.waitForTimeout(700);
     const cs = F.councils.map(c => c.id);
+    /* R6: على «كل المحافظ» f_c يُنقل إلى وسم المجلس xc (يحلّ محل الوسم السابق) فلا تعارض هناك */
     await go(page, `#board?f_o=&f_c=${cs[0]}&xc=${cs[1]}`);
-    check(await page.locator('[data-cx-clash]').count() === 1, 'f_c وxc لا يلتقيان: تنبيه ظاهر');
+    h = await hashOf(page);
+    check(!('f_c' in qp(h)) && qp(h).xc === cs[0] && await page.locator('[data-cx-clash]').count() === 0, '#board: f_c صار xc بلا تعارض', h);
+    await page.locator('[data-cx-clear]').click(); await page.waitForTimeout(700);
+    /* التنبيه باقٍ حيث f_c نطاق حقيقي للصفحة (#councils) */
+    await go(page, `#councils?f_o=&f_c=${cs[0]}&xc=${cs[1]}`);
+    check(await page.locator('[data-cx-clash]').count() === 1, 'f_c وxc لا يلتقيان (#councils): تنبيه ظاهر');
     await page.locator('[data-cx-clash-fix]').click(); await page.waitForTimeout(700);
     h = await hashOf(page);
     check(!('xc' in qp(h)) && qp(h).f_c === cs[0] && await page.locator('[data-cx-clash]').count() === 0, '«أسقط وسم المجلس» يزيل xc ويبقي f_c', h);
-    await go(page, `#board?f_o=&f_c=${cs[0]}&xc=${cs[0]}`);
+    await go(page, `#councils?f_o=&f_c=${cs[0]}&xc=${cs[0]}`);
     check(await page.locator('[data-cx-clash]').count() === 0, 'متفقان: بلا تنبيه');
+    await page.locator('[data-cx-clear]').click(); await page.waitForTimeout(700);
+    /* R6 (مراجعة): مجلس النطاق المحفوظ (A من #councils) لا يتقاطع مع وسم xc=B على «كل المحافظ» */
+    await go(page, `#councils?f_o=&f_c=${cs[0]}`);
+    await go(page, `#home?f_o=&xc=${cs[1]}`);
+    await go(page, '#board');
+    h = await hashOf(page);
+    const nB = Number(await page.locator('[data-one-works]').first().getAttribute('data-one-works').catch(() => '0'));
+    check(qp(h).xc === cs[1] && !('f_c' in qp(h)) && nB > 0, '#board: وسم B وحده يحصر (لا فارغ، ولا f_c من النطاق المحفوظ)', `${h} · أعمال ${nB}`);
+    const gcIn = page.locator('.bd-gc-in');
+    if (await gcIn.count()) { await gcIn.first().click(); await page.waitForTimeout(800); }
+    else { await go(page, '#board?gc=1'); }
+    h = await hashOf(page);
+    check(qp(h).xc === cs[1] && !('f_c' in qp(h)), 'تغيير أداة في اللوحة يبقي xc=B ولا يعيد f_c', h);
+    await go(page, `#councils?f_o=&f_c=${cs[0]}`);
+    check(qp(await hashOf(page)).f_c === cs[0], 'نطاق المجلس A باقٍ في #councils');
     await page.locator('[data-cx-clear]').click(); await page.waitForTimeout(700);
 
     /* (7) 390px: الشريط يمرّ داخله وحده */

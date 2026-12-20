@@ -170,7 +170,8 @@ export function taskInPeriod(t, range, today = riyadhToday()) {
 }
 
 /* الروابط القديمة: f_k (نوع العمل) ← xt، وf_s (الحالة) ← xs: late/at_risk كما هما، و«بخطة» (plan) ← على المسار + معرّض.
-   «بلا خطة» (noplan) لا وسم له فيُسقط. يعيد معاملات جديدة أو null إن لم يكن شيء */
+   «بلا خطة» (noplan) لا وسم له فيُسقط. يعيد معاملات جديدة أو null إن لم يكن شيء.
+   (فلتر المجلس القديم على #board في migrateBoardCouncil أدناه) */
 export function migrateLegacyTags(params = {}) {
   if (!('f_k' in params) && !('f_s' in params)) return null;
   const out = { ...params };
@@ -180,4 +181,18 @@ export function migrateLegacyTags(params = {}) {
   delete out.f_k; delete out.f_s;
   add('xt', k); add('xs', s);
   return out;
+}
+
+/* R6: على «كل المحافظ» (#board) فلتر المجلس وسم السياق xc وحده (رقائق f_c أُزيلت).
+   رابط #board بـf_c (قديم، أو من المبدّل/الشارة/الخريطة) يُنقل: f_c=X ← وسم المجلس X بدل وسم المجلس السابق،
+   وf_c= الفارغ («كل المجالس» صراحة) ← بلا وسم مجلس. بقية السياق (الفترة والوسوم الأخرى) من الرابط إن حمله وإلا من المحفوظ (base).
+   وفي غير #board يبقى f_c نطاقاً حقيقياً للصفحة (المجالس، البناء، المدار…). يعيد { params, ctx } أو null */
+export function migrateBoardCouncil(params = {}, base = { per: '', tags: {} }) {
+  if (!('f_c' in params)) return null;
+  const from = hasContextParams(params) ? parseContext(params) : (base || { per: '', tags: {} });
+  const ctx = { per: from.per || '', tags: { ...(from.tags || {}), c: S(params.f_c).split(',').filter(Boolean) } };
+  const out = { ...params };
+  delete out.f_c;
+  for (const k of CTX_PARAMS) delete out[k];
+  return { params: { ...out, ...contextParams(ctx) }, ctx };
 }

@@ -132,6 +132,9 @@ test('الخادم: delayBand/delayOfWork يرى قاعدة المعلم الق�
   assert.equal(delayBand({ phasesSoon: true }), DELAY.at_risk);
   assert.equal(delayBand({ phasesSoon: true, phasesLate: true }), DELAY.late);
   assert.equal(delayBand({}), DELAY.noplan);
+  /* R6: مراحل يدوية غير متأخرة ← «على المسار» لا «بلا خطة» */
+  assert.equal(delayBand({ hasPhases: true }), DELAY.on_track);
+  assert.equal(delayBand({ hasPhases: true, phasesLate: true }), DELAY.late);
   const now = Date.parse(TODAY + 'T09:00:00Z');
   const soon = toInitiative({ id: 'x', name: 'x', is_active: true }, { tb: 'projects', council: { id: 'c' }, phases: [{ end_date: '2026-12-22', is_milestone: true, status: 'not_started' }] }, now);
   assert.equal(soon.phasesSoon, true);
@@ -141,9 +144,10 @@ test('الخادم: delayBand/delayOfWork يرى قاعدة المعلم الق�
   const s = await boot();
   const { buildOrbit } = await import('../js/orbit-model.js');
   const srv = buildOrbit(s, { type: 'all' }, now).items, ui = buildOrbit(s, { type: 'all' }, now, null, { verdictOf: (r) => verdictOf(s, r, TODAY) }).items;
-  /* المتأخر والمعرّض متطابقان؛ «بلا خطة» يختلف قبل R1 (الخادم يعدّ المراحل اليدوية غير المتأخرة «بلا خطة») */
-  const pick = ({ open, late, atRisk, paused }) => ({ open, late, atRisk, paused });
-  assert.deepEqual(pick(delayRollup(srv)), pick(delayRollup(ui)));
+  /* R6: تكافؤ كامل بما فيه «بلا خطة» (المراحل اليدوية غير المتأخرة «على المسار» في الخادم أيضاً) */
+  assert.deepEqual(delayRollup(srv), delayRollup(ui));
+  assert.ok(delayRollup(srv).noPlan > 0 || delayRollup(srv).tracked > 0);
+  assert.deepEqual(srv.map(i => [i.id, delayOfWork(i)]), ui.map(i => [i.id, delayOfWork(i)]), 'الحكم لكل عمل متطابق');
 });
 
 test('الصلاحية: بلا «المحافظ» لا أعمال في اليوم والمجالس كقمرة القيادة', async () => {
@@ -163,4 +167,12 @@ test('لقطة الأسبوع بمفتاح المستوى، والقمة على 
   assert.equal(weekSnapKey({ orgId: null }), WEEK_SNAP_KEY);
   assert.notEqual(weekSnapKey({ orgId: 'org_a' }), WEEK_SNAP_KEY);
   assert.notEqual(weekSnapKey({ orgId: 'org_a', brandId: 'b' }), weekSnapKey({ orgId: 'org_a' }));
+});
+
+test('R6: تعريف خط الأساس الواحد (hasBaseline): خطة مربوطة أو plan_state = approved', () => {
+  assert.equal(hasBaseline({ planner_project_id: 'p1' }), true);
+  assert.equal(hasBaseline({ plan_state: 'approved' }), true);
+  assert.equal(hasBaseline({ plan_state: 'proposed' }), false);
+  assert.equal(hasBaseline({}), false);
+  assert.equal(hasBaseline(null), false);
 });

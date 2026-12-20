@@ -59,7 +59,9 @@ export function openQuickCreate(store, router, opts = {}) {
     const eff = effectiveParams(params);
     const level = resolveLevel(view, eff, store.full);
     const ctx = accessCtx(store);
-    const prefill = addPrefill(store.full, level, OUTSIDE_VIEWS.has(view) ? {} : eff,
+    /* R6: على «كل المحافظ» مجلس الصفحة وسم السياق xc (مجلس واحد يُعبّأ كما كان f_c) */
+    const effC = view === 'board' && params.xc ? { ...eff, f_c: params.xc } : eff;
+    const prefill = addPrefill(store.full, level, OUTSIDE_VIEWS.has(view) ? {} : effC,
       { canAdd: cid => !!councilAccess(ctx, cid) });
     return flatForm(store, router, { ...opts, prefill });
   }

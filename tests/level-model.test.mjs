@@ -116,8 +116,11 @@ test('كتابة المستوى في الرابط: f_o/f_b، وفلاتر من �
   assert.equal(r.changed, false);
   r = L.levelRouteParams('item', { id: 'w3', f_o: 'o1' }, { id: 'w3', f_o: 'o1' }, L.TOP, full);
   assert.deepEqual(r.params, { id: 'w3', f_o: '' }, 'منظومة قيمة: حقل فارغ صريح');
-  r = L.levelRouteParams('board', {}, { f_c: 'c4' }, L.TOP, full);
+  r = L.levelRouteParams('tree', {}, { f_c: 'c4' }, L.TOP, full);
   assert.deepEqual(r.params, { f_o: '', f_c: 'c4' }, 'رابط القمة صريح وقابل للمشاركة');
+  /* R6: على «كل المحافظ» مجلس النطاق المحفوظ لا يُكتب (المجلس وسم xc وحده) */
+  r = L.levelRouteParams('board', {}, { f_c: 'c4' }, L.TOP, full);
+  assert.deepEqual([r.params, r.changed], [{}, false]);
 });
 
 test('النطاق: البراند يحصر المجالس، وsetScope يكتب f_b ويحفظه', () => {
