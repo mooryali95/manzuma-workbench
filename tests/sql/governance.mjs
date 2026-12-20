@@ -83,6 +83,9 @@ try {
   await denied("insert into wb_work_homes(item_id,council_id,source,valid_from) values ('w','b','manual',now())",'23P01');
   await db.exec(await sql('108_annual_plans'));
   await db.exec(await sql('108_annual_plans'));
+  const checks=await rows(await readFile(new URL('../../scripts/sql/check-annual.sql',import.meta.url),'utf8'));
+  assert.equal(checks.length,6);
+  assert.ok(checks.every(t=>t.present && t.rls && !t.anon_read && t.member_read && Number(t.policies)>=2));
   await role('owner');
   await db.exec(`
     insert into wb_annual_plans(id,year,org_id,purpose) values ('o',2031,'a','A');

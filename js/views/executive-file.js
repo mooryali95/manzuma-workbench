@@ -1,4 +1,4 @@
-import { executiveFile } from '../executive-file-model.js';
+import { executiveFile, workBrief, impactOf } from '../executive-file-model.js';
 import { measurement } from '../annual-model.js';
 import { planParams } from '../council-data.js';
 import { filterBarHtml, bindFilterBar } from '../filters.js';
@@ -49,7 +49,7 @@ export function renderExecutiveFile(root,store,router,params={}) {
   const metrics=[['work','الأعمال',rows.length,'portfolio'],['goals','المستهدفات',flags.annual?goals.length:'—','roadmap'],
     ['boards','المجالس',councils.length,'councils'],['dates','المعالم',milestones.length,'roadmap'],['action','قرارات مطلوبة',decisions.length,'overview']];
   const workRow=r=>`<div class="xf-work" data-x-work="${attr(r.id)}">
-    <a href="${item(r)}"><strong>${esc(r.name)}</strong><small>${kind[r.kind]} · ${esc(HEALTH_LABEL[r.health] || '')}</small></a>
+    <a data-x-brief href="${here('work',{work:r.id})}"><strong>${esc(r.name)}</strong><small>بطاقة العمل ← · ${kind[r.kind]} · ${esc(HEALTH_LABEL[r.health] || '')}</small></a>
     <div><small>مرحلة اليوم</small>${esc(phases(r.now))}</div>
     <div><small>آخر مرحلة في ${year}</small>${esc(phases(r.end))}${r.end.length && r.end[0].end < year+'-12-31'?`<small>حتى ${esc(shortDate(r.end[0].end))}</small>`:''}</div>
     <a href="${item(r,'decisions')}">${esc(r.pending || r.outcome || 'سجل القرارات')} ←</a></div>`;
@@ -79,6 +79,42 @@ export function renderExecutiveFile(root,store,router,params={}) {
           ${v?ratio(Math.max(0,Math.min(100,v.percent)),100):''}</div>`;
       }),count(goals.length)));
   }
+  function detail() {
+    const d=workBrief(m,params.work);
+    const back=link(here('work'),'العودة إلى أعمال النطاق');
+    if (!d) return back+empty('العمل غير متاح في النطاق الحالي.');
+    const {work:r,open,done,outgoing,incoming,targets}=d;
+    const c=store.councils.find(o=>o.id===r.home.councilId);
+    const p=pf.find(g=>g.p.id===r.home.portfolioId)?.p;
+    const brand=store.brands.find(b=>b.id===r.brandId);
+    const taskUrl=path('tasks',{node:'item:'+r.id});
+    const related=id=>rows.some(w=>w.id===id)?here('work',{work:id}):item({id});
+    const context=[r.raw.orbit_owner || r.raw.owner || 'المسؤول غير محدد',HEALTH_LABEL[r.health]].filter(Boolean);
+    const impact=impactOf(m,r.id);
+    return back+box(r.name,link(item(r),'فتح خطة العمل',context.join(' · '))+
+      link(item(r,'decisions'),r.pending || 'سجل القرارات',r.outcome || '')+
+      link(item(r),'اليوم · '+phases(r.now),'آخر مرحلة في '+year+' · '+phases(r.end)))+
+      group(box('الموطن', (c?link(other('board',{f_c:c.id,f_pf:''}),name(c),name(store.orgOf(c.id))):empty('المجلس غير محدد'))+
+        (p?link(path('portfolio',{pf:p.id}),name(p),'المحفظة'):'')+
+        (brand?link(path('brands',{b:brand.id}),name(brand),'البراند'):''))+
+      box('المهام حسب الاستحقاق',!store.tasksEnabled?empty('المهام غير متاحة'):
+        link(taskUrl,'كل مهام العمل',done+' مكتملة · '+open.length+' مفتوحة')+
+        list(open,t=>link(taskUrl,t.title,[t.assignee,t.due_date?dualDate(t.due_date):'بلا موعد'].filter(Boolean).join(' · '),
+          t.due_date && t.due_date<m.today?'متأخرة':''),'لا مهام مفتوحة'))+
+      box('المستهدفات المرتبطة · '+year,!flags.annual?empty('الخطط السنوية غير متاحة'):
+        list(targets,t=>link(planLink(annual.plans.get(t.plan_id)),t.title,t.goal+' '+t.unit,
+          measurement(t)?measurement(t).percent+'٪':'لم يُقَس')))+
+      box('المعالم المفتوحة · '+year,list(d.milestones,timeline))+
+      box('أثر التأخير المحتمل داخل النطاق',!flags.itemLinks?empty('العلاقات غير متاحة'):
+        list(impact,e=>link(related(e.work.id),e.work.name,e.depth===1?'اعتماد مباشر':'عبر '+e.via.name,
+          HEALTH_LABEL[e.work.health] || ''),'لا أعمال تعتمد عليه ضمن النطاق'),flags.itemLinks?count(impact.length):'')+
+      box('العلاقات الصادرة',!flags.itemLinks?empty('العلاقات غير متاحة'):list(outgoing,({link:l})=>
+        link(l.target_kind==='item'?related(l.target_id):attr(targetHref(l.target_kind,l.target_id)),
+          targetName(store.full,l.target_kind,l.target_id),LINK_ROLES[l.role].ar)))+
+      box('الأعمال المرتبطة بهذا العمل',!flags.itemLinks?empty('العلاقات غير متاحة'):
+        list(incoming,e=>link(related(e.row.id),name(e.row),e.link.role==='depends'?'يعتمد على هذا العمل':LINK_ROLES[e.link.role].ar+' هذا العمل')))+
+      box('المخاطر الحمراء المفتوحة',store.risksEnabled?list(d.risks,e=>link(item(r,'finance'),e.risk.title)):empty('المخاطر غير متاحة')));
+  }
   function workView() {
     const cards=pf.map(g=>box(name(g.p),`<a href="${path('portfolio',{pf:g.p.id})}">${esc(name(store.councils.find(c=>c.id===g.p.council_id)))} · فتح المحفظة ←</a>`+list(g.rows,workRow,'لا أعمال في هذه المحفظة'),count(g.rows.length))).join('');
     return box('متابعة الأعمال',link(other('board'),'لوحة المجلس','المراحل والمعالم على خط الزمن',year))+
@@ -98,7 +134,7 @@ export function renderExecutiveFile(root,store,router,params={}) {
   function section(){
     if(part==='brief') return brief();
     if(part==='goals') return goalsView();
-    if(part==='work') return workView();
+    if(part==='work') return params.work?detail():workView();
     if(part==='boards') return boardsView();
     if(part==='brands') return group(list(brands,g=>box(name(g.b),link(path('brands',{b:g.b.id}),'رحلة البراند',name(store.orgs.find(o=>o.id===g.b.org_id)))+
       g.rows.map(r=>link(item(r),r.name,phases(r.now))).join(''),count(g.rows.length))));
