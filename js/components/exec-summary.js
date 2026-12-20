@@ -3,6 +3,7 @@
  * «الملخص التنفيذي» في وضع «القيادة»: قالب واحد لـ#home (القمة) ولـ#org (الكيان والبراند).
  * يرسم فوق نموذج قمرة القيادة (cockpitModel) ونموذج js/exec-summary-model.js:
  *   الحكم ← الأرقام الثلاثة ← بطاقات المحافظ ← «يحتاج قرارك» (7) ← مستهدفات السنة [← الكيانات في القمة].
+ * R4: الأرقام وبطاقات الأنواع تحمل data-dr فتفتح درج التفصيل (drill-drawer.js) بدل صفحة التشغيل.
  * للقراءة: الفعلان الوحيدان «اعتمد» على القرار، وضبط هدف السنة للمالك. بلا جداول ولا خانات ولا «＋ إضافة».
  */
 import { execVerdict, execNumbers, execNeeds, execBlocks, EXEC_NEED_MAX } from '../exec-summary-model.js';
@@ -34,13 +35,13 @@ export function execSummaryHtml(m, { scopeName = '', entitiesHtml = '', queueHre
         <h2 class="ex-sentence" data-exec-verdict="${attr(v.tone)}">${esc(v.text)}</h2>
       </header>`,
     numbers: `<section class="ex-block ex-numbers" data-exec-block="numbers" data-ck-pulse aria-label="الأرقام الثلاثة">
-        <ul class="ex-nums" role="list">${nums.map(x => `<li><a class="ex-num ck-stat ${attr(x.key)}" href="${attr(x.href)}" data-ck-stat="${attr(x.key)}" data-exec-num="${attr(x.key)}" data-n="${x.n}"
+        <ul class="ex-nums" role="list">${nums.map(x => `<li><a class="ex-num ck-stat ${attr(x.key)}" href="${attr(x.href)}" data-ck-stat="${attr(x.key)}" data-exec-num="${attr(x.key)}" data-dr="${attr('n:' + x.key)}" data-n="${x.n}"
             aria-label="${attr(`${x.label}: ${x.n} — افتح القائمة`)}">
           <b class="ex-num-n ck-stat-n tnum">${x.n}</b><span class="ex-num-label"><span aria-hidden="true">${NUM_ICON[x.key]}</span> ${esc(x.label)}</span></a></li>`).join('')}</ul>
       </section>`,
     kinds: `<section class="ex-block" data-exec-block="kinds" data-ck-layer="kinds" aria-labelledby="ex-kinds-h">
         <h3 class="ex-h" id="ex-kinds-h">المحافظ <small class="tnum" data-one-works="${m.works}">${m.works} عمل · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></h3>
-        <div class="ck-kinds ex-kinds">${m.kinds.map(k => kindCard(k, m.top)).join('')}</div>
+        <div class="ck-kinds ex-kinds">${m.kinds.map(k => kindCard(k, m.top).replace('<a class="ck-kind', `<a data-dr="${attr('k:' + k.id)}" class="ck-kind`)).join('')}</div>
       </section>`,
     needs: `<section class="ex-block ex-needs" data-exec-block="needs" data-ck-layer="needs" aria-labelledby="ex-needs-h">
         <h3 class="ex-h" id="ex-needs-h">يحتاج قرارك ${needs.total ? `<small class="tnum" data-ck-count>${needs.total}</small>` : ''}

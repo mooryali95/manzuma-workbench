@@ -157,10 +157,11 @@ export const tabAllowed = (key, a = null) => (SECTION_TABS[key] || []).some(i =>
 
 /* يُلحق المستوى (f_o/f_b) بالرابط إن لم يكن فيه */
 export function withLevel(href = '', level = null) {
-  if (!level?.orgId) return href;
+  if (!level?.orgId && !level?.brandId) return href;
   const [path, qs = ''] = String(href).split('?');
   const q = new URLSearchParams(qs);
-  if (!q.has('f_o')) q.set('f_o', String(level.orgId));
+  /* R4: البراند في القمة يُكتب f_o=&f_b=B (الفارغ صريح) فيبقى عبر التبويبات */
+  if (!q.has('f_o')) q.set('f_o', String(level.orgId || ''));
   if (level.brandId && !q.has('f_b')) q.set('f_b', String(level.brandId));
   const s = q.toString();
   return path + (s ? '?' + s : '');
@@ -169,6 +170,12 @@ export function withLevel(href = '', level = null) {
 export function tabHref(key, level = null, access = null, route = '') {
   const u = UTIL.find(i => i.key === key);
   if (u) return u.href;
+  /* R4: تبويبا القيادة الجديدان */
+  if (key === 'entities') return withLevel('#entities', level);
+  if (key === 'governance') {
+    const g = govTabs(access, level)[0];
+    return withWorkScope(g ? g.href : withLevel('#councils', level), route);
+  }
   const V = VARIANT[key];
   const v = V ? (level?.orgId ? V.org(level.orgId, level.brandId) : V.top()) : null;
   const list = SECTION_TABS[key] || [];
@@ -237,13 +244,40 @@ export function resolveMode(modePref = null, advancedPref = null) {
   if (MODES.some(m => m.key === modePref)) return modePref;
   return advancedPref === '1' ? 'ops' : DEFAULT_MODE;
 }
-/* التنقل الظاهر بالوضع: في «القيادة» التبويبات الرئيسية lead وحدها، وتبويب المسار الحالي يبقى ظاهراً نشطاً */
+/* ─── R4 «الكيانات والتفصيل»: تنقل «القيادة» أربعة تبويبات بالضبط ───
+   الملخص (نظرة/بيت الكيان) · الكيانات (#entities: بطاقات في القمة، وشبكة المحافظ × المجالس داخل الكيان)
+   · الحوكمة (المجالس والمحافظ تبويبين في صفحة واحدة: #councils و#board) · الخطة.
+   «التشغيل» بتبويباته الستة كما هو (TABS). */
+export const LEAD_TABS = [
+  { key: 'overview',   icon: 'overview', label: 'الملخص', lead: true, anyGate: STRUCT },
+  { key: 'entities',   icon: 'matrix', label: 'الكيانات', lead: true, anyGate: STRUCT, href: '#entities' },
+  { key: 'governance', icon: 'councils', label: 'الحوكمة', lead: true, href: '#councils' },
+  { key: 'plan',       icon: 'roadmap', label: 'الخطة', lead: true, anyGate: STRUCT }
+];
+/* تبويبا «الحوكمة» داخل الصفحة الواحدة (القيادة) */
+export const GOV_TABS = [
+  { key: 'councils', label: 'المجالس', href: '#councils' },
+  { key: 'board', label: 'المحافظ', href: '#board', gate: 'portfolios' }
+];
+export const govTabs = (access = null, level = null) => GOV_TABS.filter(t => allowed(t, access)).map(({ gate, ...t }) => ({ ...t, href: withLevel(t.href, level) }));
+/* مسارات تتبع «الحوكمة» و«الكيانات» في القيادة */
+const GOV_ROUTES = new Set(['councils', 'board', 'portfolio']);
+export function leadNavKeyOf(route = '') {
+  const [v, qs = ''] = String(route || '').split('?');
+  if (v === 'entities') return 'entities';
+  if (v === 'lenses' && (new URLSearchParams(qs).get('lv') || 'pf') === 'pf') return 'entities';
+  if (GOV_ROUTES.has(v)) return 'governance';
+  const { tab } = routeTab(route);
+  return tab === 'overview' || tab === 'plan' ? tab : '';
+}
+/* التنقل الظاهر بالوضع: في «القيادة» التبويبات الأربعة (LEAD_TABS) بالصلاحيات */
 export function navForMode(mode = DEFAULT_MODE, access = null, route = '', level = null) {
   const nav = buildNav(access);
   if (mode !== 'lead') return nav;
   /* L4: أربعة تبويبات ثابتة؛ لا يُحقن تبويب مؤقت لصفحة تشغيل (شريط «صفحة تشغيل» بدلاً منه) */
-  /* وتبويب القيادة لا يهبط أبداً على صفحة تشغيل (من يرى الشجرة دون المحافظ: «المحافظ» تُخفى) */
-  const tabs = nav.tabs.filter(t => t.lead && !isOpsOnlyRoute(tabHref(t.key, level, access).slice(1)));
+  /* وتبويب القيادة لا يهبط أبداً على صفحة تشغيل */
+  const strip = ({ anyGate, gate, writers, tool, ...i }) => i;
+  const tabs = LEAD_TABS.filter(t => allowed(t, access) && !isOpsOnlyRoute(tabHref(t.key, level, access).slice(1))).map(strip);
   return { ...nav, tabs, primary: [...tabs, ...nav.util] };
 }
 /* L4: صفحة تشغيل؟ (في «القيادة» تُفتح برابط فيظهر فوقها شريط «صفحة تشغيل — العودة إلى نظرة»).
@@ -255,6 +289,7 @@ export function isOpsOnlyRoute(route = '') {
   const [v, qs = ''] = String(route || '').split('?');
   if (!v || LEAD_DETAIL.has(v)) return false;
   if (v === 'structure' && PULSE_ROUTE_KEYS.includes(new URLSearchParams(qs).get('fh') || '')) return false;
+  if (v === 'entities') return false;   /* R4: «الكيانات» صفحة قيادة */
   const { tab, sub } = routeTab(route);
   if (tab === 'admin' || tab === 'workbench') return true;
   if (!tab || tab === 'today') return false;

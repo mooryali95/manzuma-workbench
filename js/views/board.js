@@ -156,7 +156,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     </header>
     <p class="lead-summary" data-lead-summary>${esc(leadTallyLine(t))}</p>
     ${kpiHtml}
-    ${cards.length ? `<ul class="lead-cards">${cards.map(r => `<li><a class="lead-card" href="${attr(r.href)}" data-lead-card="${attr(r.id)}">
+    ${cards.length ? `<ul class="lead-cards">${cards.map(r => `<li><a class="lead-card" href="${attr(r.href)}" data-lead-card="${attr(r.id)}" data-dr="${attr('pf:' + r.id)}">
       <span class="lead-card-head"><b>${esc(r.name)}</b><small>${esc(r.councilName || '')}</small></span>
       ${healthBar(r.health, r.n)}
       <span class="lead-card-facts tnum">${count(r.n, 'work')} · ${HEALTH_LABEL.late} ${r.late} · قرارات ${r.decisions}</span>

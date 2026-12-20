@@ -12,7 +12,7 @@ const acc = (o = {}) => ({ canSee: () => true, canWrite: false, canPropose: fals
 test('الوضعان: القيادة افتراضي، والتشغيل كل شيء', () => {
   assert.deepEqual(keys(MODES), ['lead', 'ops']);
   assert.equal(DEFAULT_MODE, 'lead');
-  assert.deepEqual(keys(navForMode('lead', null, 'home').tabs), ['overview', 'hub', 'councils', 'plan']);
+  assert.deepEqual(keys(navForMode('lead', null, 'home').tabs), ['overview', 'entities', 'governance', 'plan']);
   assert.deepEqual(keys(navForMode('ops', null, 'home').tabs), keys(TABS));
   assert.deepEqual(keys(navForMode('lead').util), ['today', 'workbench', 'admin'], 'الأيقونات باقية');
   assert.deepEqual(keys(navForMode('lead', acc()).util), ['today', 'admin'], 'الورش للكاتب وحده');
@@ -36,7 +36,7 @@ test('صفحات القيادة داخل الأقسام', () => {
 
 test('L4: صفحة التشغيل في القيادة: لا تبويب مؤقت، بل شريط «صفحة تشغيل»', () => {
   for (const r of ['resources', 'matrix', 'brands', 'relations', 'map', 'lenses?lv=pf', 'seats', 'reqs', 'orbit', 'structure', 'admin?tab=structure', 'snapshots', 'workshops', 'workbench']) {
-    assert.deepEqual(keys(navForMode('lead', null, r).tabs), ['overview', 'hub', 'councils', 'plan'], r);
+    assert.deepEqual(keys(navForMode('lead', null, r).tabs), ['overview', 'entities', 'governance', 'plan'], r);
     assert.ok(isOpsOnlyRoute(r), 'صفحة تشغيل: ' + r);
   }
   for (const r of ['home', 'org?o=o1', 'lenses?lv=org', 'board', 'board?f_o=o1', 'portfolio?pf=p1', 'councils', 'roadmap?pv=year', 'roadmap?view=board', 'item?id=x', 'project?id=x', 'concept?id=x', 'today', 'tasks', 'mine', ''])
@@ -77,9 +77,9 @@ test('ترحيل تفضيل «المتقدم» القديم', () => {
 
 test('الصلاحيات تُطبَّق فوق الوضع', () => {
   const blind = acc({ canSee: (k) => !['tree', 'portfolios'].includes(k) });
-  assert.deepEqual(keys(navForMode('lead', blind, 'councils').tabs), ['councils']);
+  assert.deepEqual(keys(navForMode('lead', blind, 'councils').tabs), ['governance'], 'R4: الحوكمة وحدها (المجالس)');
   assert.deepEqual(keys(navForMode('ops', blind, 'councils').tabs), keys(buildNav(blind).tabs));
-  assert.deepEqual(keys(navForMode('lead', blind, 'resources').tabs), ['councils'], 'L4: بلا تبويب مؤقت');
+  assert.deepEqual(keys(navForMode('lead', blind, 'resources').tabs), ['governance'], 'L4: بلا تبويب مؤقت');
   const noPf = acc({ canSee: (k) => k !== 'portfolios' });
   assert.ok(!sub('map', 'ops', { access: noPf }).includes('board'), 'كل المحافظ محجوبة بلا صلاحية');
   assert.ok(!sub('roadmap?view=board', 'ops', { access: noPf }).includes('snapshots'));
@@ -99,7 +99,7 @@ test('L4: تبويب القيادة لا يهبط على صفحة تشغيل (ا
     for (const t of tabs) assert.ok(!isOpsOnlyRoute(tabHref(t.key, lvl, treeOnly).slice(1)), t.key);
   }
   assert.ok(keys(navForMode('ops', treeOnly, 'home').tabs).includes('hub'), 'التشغيل كما كان');
-  assert.deepEqual(keys(navForMode('lead', null, 'home', org).tabs), ['overview', 'hub', 'councils', 'plan']);
+  assert.deepEqual(keys(navForMode('lead', null, 'home', org).tabs), ['overview', 'entities', 'governance', 'plan']);
 });
 
 test('L5: قائمة رقم «نظرة» ليست صفحة تشغيل، و«الهيكل» بلا fh صالح يبقى تشغيلاً', () => {

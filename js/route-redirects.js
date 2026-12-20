@@ -24,8 +24,22 @@ const without = (p, ...keys) => { const o = { ...p }; for (const k of keys) dele
 /**
  * redirectRoute(view, params, { canSeePortfolios }) → { view, params } أو null
  */
-export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true } = {}) {
+export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true, mode = '' } = {}) {
   const p = params || {};
+  /* R4 «الكيانات والتفصيل»: «الحوكمة» اسم مستعار لتبويبيها (#governance?gt=pf ← #board، وإلا #councils) */
+  if (view === 'governance') {
+    const gt = S(p.gt);
+    return { view: (gt === 'pf' || gt === 'portfolios') && canSeePortfolios ? 'board' : 'councils', params: without(p, 'gt') };
+  }
+  /* «الكيانات» صفحة القيادة؛ مقارنة الكيانات القديمة (#lenses?lv=pf) تُحوَّل إليها في القيادة،
+     و#entities في «التشغيل» تعود إلى صفحتها هناك (التشغيل بلا تغيير). الخلية القديمة lvo ← f_o */
+  if (mode === 'lead' && view === 'lenses' && (S(p.lv) || 'pf') === 'pf' && orgsEnabled) {
+    const next = without(p, 'lv', 'lvo', 'lvk', 'lb');
+    if (p.lvo && p.lvo !== '__none' && !S(next.f_o)) next.f_o = S(p.lvo);
+    return { view: 'entities', params: next };
+  }
+  if (mode === 'ops' && view === 'entities') return { view: 'lenses', params: { lv: 'pf', ...without(p, 'dr', 'lv') } };
+  if (view === 'entities' && !orgsEnabled) return { view: 'lenses', params: { lv: 'pf', ...without(p, 'dr', 'lv') } };
   /* وحّد رابط الجانت قبل اشتقاق المستوى. f_pf الصريح يسبق pf القديم حتى عند المسح. */
   if ((view === 'roadmap' || view === 'structure') && ('pf' in p || 'council' in p)) {
     const next = without(p, 'pf', 'council');
@@ -75,7 +89,16 @@ export const REDIRECTS = [
   ['#roadmap?view=plan', '#roadmap?pv=year'],
   ['#roadmap?view=annual', '#roadmap?pv=year&ys=annual&tx=1'],
   ['#roadmap?view=formation', '#roadmap?pv=year&ys=formation'],
-  ['#roadmap?zoom=quarter', '#roadmap?pv=gantt&zoom=quarter']
+  ['#roadmap?zoom=quarter', '#roadmap?pv=gantt&zoom=quarter'],
+  /* R4 (القيادة) */
+  ['#governance', '#councils'],
+  ['#governance?gt=pf', '#board']
+];
+/* R4: تحويلات «القيادة» وحدها (mode: 'lead') */
+export const LEAD_REDIRECTS = [
+  ['#lenses?lv=pf', '#entities'],
+  ['#lenses', '#entities'],
+  ['#lenses?lv=pf&lvo=o1&lvk=found', '#entities?f_o=o1']
 ];
 
 /* تحويل رابط كامل (#view?qs) — للاختبار ولمن يحمل روابط محفوظة */

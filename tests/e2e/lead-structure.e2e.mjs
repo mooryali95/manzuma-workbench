@@ -74,7 +74,7 @@ const activeTab = (page) => page.$$eval('.main-nav .nav-link.active', xs => xs.m
 const utilKeys = (page) => page.$$eval('.util-nav .util-link', xs => xs.filter(x => !x.hidden && x.offsetParent !== null).map(x => x.dataset.nav).join(','));
 const modeOf = (page) => page.$$eval('.mode-sw .mode-opt[aria-checked="true"]', xs => xs.map(x => x.dataset.mode).join(','));
 const SHOTS = process.env.L4_SHOTS || '';
-const LEAD4 = 'overview,hub,councils,plan';
+const LEAD4 = 'overview,entities,governance,plan';   /* R4: الملخص · الكيانات · الحوكمة · الخطة */
 const visible = (page, sel) => page.locator(sel).evaluateAll(xs => xs.some(x => !x.hidden && x.offsetParent !== null));
 /* المسار بلا معاملات النطاق (الموجّه قد يُلحق f_o بنطاق محفوظ) */
 const hashNow = (page) => page.evaluate(() => location.hash.split('?')[0]);
@@ -116,9 +116,9 @@ async function run(vp) {
   const noHScroll = async (what) => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${what}: بلا تمرير أفقي`);
 
   console.log(`${TAG} (2) أربعة تبويبات بوجهاتها، بلا شريط فرعي`);
-  check(await shownTabs(page) === LEAD4, 'أربعة تبويبات: نظرة، المحافظ، المجالس، الخطة', await shownTabs(page));
+  check(await shownTabs(page) === LEAD4, 'أربعة تبويبات: الملخص، الكيانات، الحوكمة، الخطة', await shownTabs(page));
   const hrefs = await page.$$eval('.main-nav .nav-link[data-nav]', xs => Object.fromEntries(xs.filter(x => !x.hidden).map(x => [x.dataset.nav, x.getAttribute('href')])));
-  check(hrefs.overview === '#home' && hrefs.hub === '#board' && hrefs.councils === '#councils' && hrefs.plan === '#roadmap?pv=year', 'الوجهات: #home، #board، #councils، #roadmap?pv=year', JSON.stringify(hrefs));
+  check(hrefs.overview === '#home' && hrefs.entities === '#entities' && hrefs.governance === '#councils' && hrefs.plan === '#roadmap?pv=year', 'الوجهات: #home، #entities، #councils، #roadmap?pv=year', JSON.stringify(hrefs));
   for (const h of ['#home', '#board', '#portfolio?pf=pf_m1', '#councils', '#roadmap?pv=year']) {
     await gotoHash(page, h);
     check(await subTabs(page) === '', `${h}: بلا شريط فرعي`, await subTabs(page));

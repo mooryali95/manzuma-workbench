@@ -100,6 +100,9 @@ jobs:
       - name: "هيكل القيادة (L4): التبويبات الأربعة وشريط صفحة التشغيل"
         if: matrix.group == 'navigation'
         run: node tests/e2e/lead-structure.e2e.mjs
+      - name: "الكيانات والتفصيل (R4): تنقل القيادة الأربعة، شبكة الكيان، أنشأ/أنشأه، الدرج، نطاق البراند"
+        if: matrix.group == 'navigation'
+        run: node tests/e2e/entities-drill.e2e.mjs
       - name: فحص الشارات القابلة للضغط والإضافة بالمستوى
         if: matrix.group == 'structure'
         run: node tests/e2e/badges.e2e.mjs

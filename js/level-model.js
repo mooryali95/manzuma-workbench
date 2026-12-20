@@ -6,6 +6,11 @@
  * تفاصيل العمل والمجلس والمحفظة تحدد المستوى تلقائياً، أما وسوم الصفحة فتصفّي داخله.
  * applyLevel(full, level): البيانات داخل المستوى (المجالس والمحافظ والأعمال والبراندات) لكل صفحة تعرضها.
  * levelRouteParams: كتابة f_o/f_b في الرابط وإسقاط فلاتر الصفحة الخارجة عن الكيان.
+ * R4 «نطاق البراند» (القاعدة الموثّقة): البراند مستوى كامل في كل مكان (visibleWorks والعدّ وشبكة الكيان والدرج وشريط السياق).
+ *   • داخل كيان (f_o=كيان&f_b=براند): الأعمال الموسومة بالبراند (brand_id) وموطنها في مجالس الكيان ضمن نطاق البراند
+ *     (brandScopeCouncilIds)؛ فالبراند المرتبط بعدة كيانات لا يسرّب أعمال كيان آخر.
+ *   • في القمة (f_o=&f_b=براند، الفارغ صريح): كل الأعمال الموسومة بالبراند عبر كل كياناته.
+ *   • f_b بلا مفتاح f_o: يُفتح البراند في كيانه الأساس (السلوك القائم V1).
  * دوال نقية بلا DOM (مختبرة في tests/level-model.test.mjs). تقرأ full وحده.
  */
 import { brandCouncilPaths } from './brand-journey-model.js';
@@ -177,8 +182,10 @@ export function urlLevel(view, params = {}, full = null) {
     }
   }
   const b = brandId ? liveBrand(full, brandId) : null;
-  if (b && !orgId && !rawO.length) orgId = brandLiveOrgs(full, b)[0] || null;
-  if (brandId && !brandInOrg(full, brandId, orgId)) brandId = null;
+  /* R4: f_o= الصريح مع f_b ← البراند في القمة (كل أعماله عبر كياناته)؛ وبلا f_o يُفتح في كيانه الأساس كما كان */
+  const explicitTop = 'f_o' in p && !rawO.length && !p._memO;
+  if (b && !orgId && !rawO.length && !explicitTop) orgId = brandLiveOrgs(full, b)[0] || null;
+  if (brandId && (orgId ? !brandInOrg(full, brandId, orgId) : !(explicitTop && b))) brandId = null;
   return { orgId, brandId };
 }
 
@@ -203,7 +210,8 @@ export function resolveLevel(view, params = {}, full = null) {
  */
 export function applyLevel(full, level = TOP) {
   const orgId = liveOrg(full, level?.orgId) ? S(level.orgId) : null;
-  const brandId = orgId && liveBrand(full, level?.brandId) && brandInOrg(full, level.brandId, orgId) ? S(level.brandId) : null;
+  /* R4: البراند في القمة (بلا كيان) مستوى كامل: كل أعماله الموسومة به عبر كل كياناته */
+  const brandId = liveBrand(full, level?.brandId) && (orgId ? brandInOrg(full, level.brandId, orgId) : true) ? S(level.brandId) : null;
   const allCouncils = (full?.councils || []).filter(c => !c.deleted_at && !c.archived_at);
   let ids = null;
   if (brandId) ids = new Set(brandScopeCouncilIds(full, brandId, orgId));
@@ -216,12 +224,14 @@ export function applyLevel(full, level = TOP) {
     if (r.deleted_at || (brandId && S(r.brand_id) !== brandId)) continue;
     if (!ids) { works.push(r); continue; }
     const cid = itemCouncil(full, r);
+    /* البراند في القمة: الوسم وحده يكفي (أي مجلس من أي كيان) */
+    if (brandId && !orgId) { works.push(r); continue; }
     if (cid != null ? ids.has(S(cid)) : (brandId ? S(r.brand_id) === brandId : brandInOrg(full, r.brand_id, orgId))) works.push(r);
   }
   const brands = brandId ? (full?.brands || []).filter(b => S(b.id) === brandId)
     : orgId ? (full?.brands || []).filter(b => brandsOfOrg(full, orgId).some(x => x.id === S(b.id)))
     : (full?.brands || []).filter(b => liveIn(full, 'brands', b));
-  return { top: !orgId, orgId, brandId, councilIds: ids, councils, portfolios, works, brands, has };
+  return { top: !orgId && !brandId, orgId, brandId, councilIds: ids, councils, portfolios, works, brands, has };
 }
 
 /**
@@ -247,7 +257,7 @@ export const levelParams = (l) => ({ f_o: S(l?.orgId), f_b: S(l?.brandId) });
 /* اسم المستوى: البراند ثم الكيان ثم «منظومة قيمة» */
 export function levelName(full, l) {
   const o = liveOrg(full, l?.orgId);
-  const b = o ? liveBrand(full, l?.brandId) : null;
+  const b = o || l?.brandId ? liveBrand(full, l?.brandId) : null;
   if (b) return b.name_ar || b.name || '';
   return o ? o.name_ar || '' : TOP_NAME;
 }
@@ -257,7 +267,7 @@ export function levelTrail(full, l) {
   const out = [{ level: 'top', id: null, name: TOP_NAME }];
   const o = liveOrg(full, l?.orgId);
   if (o) out.push({ level: 'org', id: S(o.id), name: o.name_ar || '' });
-  const b = o ? liveBrand(full, l?.brandId) : null;
+  const b = liveBrand(full, l?.brandId);   /* R4: والبراند في القمة تحت «منظومة قيمة» مباشرة */
   if (b) out.push({ level: 'brand', id: S(b.id), name: b.name_ar || b.name || '' });
   return out;
 }
@@ -291,7 +301,8 @@ export function levelRouteParams(view, params = {}, eff = params, level = TOP, f
     if (level.brandId) out.f_b = S(level.brandId); else if (out.f_b) out.f_b = '';
   } else {
     out.f_o = '';
-    if ('f_b' in out || S(eff.f_b)) out.f_b = '';
+    if (level?.brandId) out.f_b = S(level.brandId);   /* R4: البراند في القمة */
+    else if ('f_b' in out || S(eff.f_b)) out.f_b = '';
   }
   for (const k of ['f_c', 'f_pf']) if (k in out && out[k] === undefined) delete out[k];
   const keys = new Set([...Object.keys(params), ...Object.keys(out)]);

@@ -72,6 +72,8 @@ a.nm-card:hover{ border-color:var(--gold-mid); box-shadow:var(--shadow-md); }
 .nm-e-link[data-role="shares"]{ stroke:var(--c4-line); }
 .nm-e-link[data-role="depends"]{ stroke:var(--c1-line); }
 .nm-e-link.is-cross{ stroke-width:2.2; }
+.nm-e-created{ stroke:var(--good); stroke-dasharray:4 3; stroke-width:2; }   /* R4: «أنشأ» بين الكيانات */
+.nm-c0 .en-created{ margin:4px 34px 0 0; font-size:.75rem; }
 
 /* الإضاءة */
 .nm.is-dim .nm-card{ opacity:.35; }

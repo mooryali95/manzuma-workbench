@@ -1,0 +1,239 @@
+/**
+ * components/drill-drawer.js (R4 «التفصيل في درج جانبي»)
+ * في «القيادة»: النقر على رقم كبير أو خلية في شبكة الكيان أو بطاقة نوع/محفظة أو عمل ([data-dr]) يفتح درجاً
+ * جانبياً بدل الانتقال إلى صفحة تشغيل. يمين الشاشة (RTL) على الحاسوب، وورقة سفلية على ≤600px.
+ *  • الحالة في الرابط (dr=…، drill-model.js): الفتح pushState فيعمل الرجوع والتقدم وإعادة التحميل.
+ *  • الإتاحة: role="dialog" وaria-modal وحصر التركيز وEsc وإعادة التركيز إلى ما فتحه، والخلفية inert.
+ *  • القائمة بالمكوّن الواحد work-rows.js، وتفصيل العمل بشريط الرحلة (journey-strip.js).
+ *  • «افتح في التشغيل»: ينقل الوضع إلى «التشغيل» ويفتح الصفحة التي تعرض القائمة نفسها (opsHref).
+ * الأعداد من المصدر الواحد: قمرة القيادة (pulseRows) وworksAtLevel وentityGrid، فعدد الصفوف = الرقم.
+ */
+import { parseDr, drValue, withDr, opsHref, workRow, worksOfKind, worksOfPortfolio, drTitle, workKind } from '../drill-model.js';
+import { entityGrid, cellWorks } from '../entity-grid-model.js';
+import { cockpitModel, viewAccess } from './cockpit.js';
+import { pulseRows } from '../cockpit-model.js';
+import { worksAtLevel, verdictOf, verdictLabel } from '../health-model.js';
+import { resolveLevel, brandInOrg, levelName } from '../level-model.js';
+import { resolveHome } from '../hierarchy-model.js';
+import { effectiveParams } from '../scope.js';
+import { workRowHtml, workRange } from './work-rows.js';
+import { journeyStrip } from './journey-strip.js';
+import { STATUS_LABEL } from '../lifecycle-model.js';
+import { setNavMode } from './hub-tabs.js';
+import { riyadhToday } from '../dates.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+const S = (v) => (v == null ? '' : String(v));
+let state = null;          /* { el, prevFocus, onKey, value } */
+let pushed = '';           /* الرابط الذي دفعناه عند الفتح (للإغلاق بالرجوع) */
+let routerRef = null;
+
+const isLead = () => document.body?.dataset?.mode === 'lead';
+const findWork = (full, id) => { for (const t of ['products', 'initiatives', 'projects']) { const r = (full?.[t] || []).find(x => S(x.id) === S(id)); if (r) return { t, r }; } return null; };
+
+/* المستوى الذي يُبنى به الدرج: مستوى الصفحة، أو كيان صريح في القيمة (بطاقة كيان في القمة: n:late|org) */
+function drawerLevel(store, view, params, spec) {
+  const full = store.full || {};
+  let level = { orgId: null, brandId: null };
+  try { if (store.orgsEnabled) level = resolveLevel(view, effectiveParams(params), full); } catch { /* القمة */ }
+  if (spec.type === 'n' && spec.b) {
+    const bid = level.brandId && brandInOrg(full, level.brandId, spec.b) ? level.brandId : null;
+    return { orgId: spec.b, brandId: bid };
+  }
+  return level;
+}
+
+function rowsFor(store, full, list) {
+  const today = riyadhToday();
+  const opts = { healthOf: (r) => verdictOf(store, r, today), statusOf: (r, t) => store.life?.status?.(t, r) || 'active', today };
+  return list.map(raw => workRow(full, raw, opts));
+}
+
+/* المحتوى: { title, sub, html, count, ops } */
+function content(store, view, params, spec) {
+  const full = store.full || {};
+  const level = drawerLevel(store, view, params, spec);
+  const pk = store.portfolioKinds || [];
+  const scopeName = levelName(full, level);
+  const list = (rows) => rows.length ? `<ul class="ln-works dd-list" data-dd-list>${rows.map(w => workRowHtml(w, full, { drill: true })).join('')}</ul>`
+    : '<p class="it-muted" data-dd-empty>لا أعمال هنا.</p>';
+  if (spec.type === 'n') {
+    const m = cockpitModel(store, params, level, { pulseOnly: true });
+    const rows = pulseRows(m, spec.a);
+    const works = [], other = [];
+    for (const r of rows) {
+      const id = r.ref || (/^(late|risk):/.test(r.key || '') ? S(r.key).split(':')[1] : '');
+      const w = id && (r.type === 'late' || r.type === 'risk') ? findWork(full, id) : null;
+      if (w) works.push(w.r); else other.push(r);
+    }
+    const otherHtml = other.map(r => `<li class="ln-work dd-need" data-dd-need="${attr(r.type)}"><a class="ln-wn" href="${attr(r.href)}">${esc(r.title)}</a><span class="ln-wk">${esc(r.sub || '')}</span></li>`).join('');
+    const workHtml = rowsFor(store, full, works).map(w => workRowHtml(w, full, { drill: true })).join('');
+    return { title: drTitle(spec), sub: scopeName, count: rows.length,
+      html: rows.length ? `<ul class="ln-works dd-list" data-dd-list>${workHtml}${otherHtml}</ul>` : '<p class="it-muted" data-dd-empty>لا شيء هنا الآن.</p>',
+      ops: opsHref(spec, level) };
+  }
+  /* بلا «المحافظ»: لا قوائم محافظ ولا رابط إلى #board (قاعدة seePf) */
+  if (viewAccess(store).canSee('portfolios') === false) return { title: drTitle(spec, { full }), sub: scopeName, count: 0, html: '<p class="it-muted" data-dd-empty>هذه القائمة تحتاج صلاحية «المحافظ».</p>', ops: '' };
+  const works = worksAtLevel(store, level, viewAccess(store));
+  if (spec.type === 'cell') {
+    const today = riyadhToday();
+    const grid = entityGrid(full, { orgId: level.orgId, works, healthOf: (r) => verdictOf(store, r, today), portfolioKinds: pk });
+    const ids = new Set(cellWorks(grid, spec.a, spec.b));
+    const raws = works.filter(w => ids.has(S(w.id)));
+    const pfIds = grid.cells[`${spec.a}|${spec.b}`]?.pfIds || [];
+    return { title: drTitle(spec, { full, grid }), sub: scopeName, count: raws.length, html: list(rowsFor(store, full, raws)), ops: opsHref(spec, level, { pfIds }) };
+  }
+  if (spec.type === 'k') {
+    const raws = worksOfKind(full, works, spec.a, pk);
+    const pfIds = [...new Set(raws.map(w => workKind(full, w, pk).pfId).filter(Boolean))];
+    return { title: drTitle(spec), sub: scopeName, count: raws.length, html: list(rowsFor(store, full, raws)), ops: opsHref(spec, level, { pfIds }) };
+  }
+  if (spec.type === 'pf') {
+    const raws = worksOfPortfolio(full, works, spec.a);
+    const pf = (full.portfolios || []).find(p => S(p.id) === spec.a);
+    const council = pf ? (full.councils || []).find(c => S(c.id) === S(pf.council_id)) : null;
+    return { title: drTitle(spec, { full }), sub: council ? (council.name_ar || '') : scopeName, count: raws.length, html: list(rowsFor(store, full, raws)), ops: opsHref(spec, level) };
+  }
+  /* w: تفصيل عمل */
+  const found = findWork(full, spec.a);
+  if (!found) return { title: 'عمل', sub: '', count: 0, html: '<p class="it-muted" data-dd-empty>العمل غير موجود أو خارج صلاحيتك.</p>', ops: opsHref(spec, level) };
+  const today = riyadhToday();
+  const w = rowsFor(store, full, [found.r])[0];
+  const h = resolveHome(found.r, full);
+  const pf = h.portfolioId != null ? (full.portfolios || []).find(p => S(p.id) === S(h.portfolioId)) : null;
+  const council = (full.councils || []).find(c => S(c.id) === S(h.councilId ?? pf?.council_id)) || null;
+  const path = [council?.name_ar, pf?.name_ar || pf?.name].filter(Boolean).join(' › ');
+  const html = `<dl class="dd-facts" data-dd-work="${attr(w.id)}">
+      <div><dt>النوع</dt><dd>${esc(w.kindLabel)}</dd></div>
+      <div><dt>الحكم</dt><dd><span class="ln-h-chip" data-h="${attr(w.bucket)}">${esc(verdictLabel(store, found.r, today))}</span></dd></div>
+      ${STATUS_LABEL[w.status] ? `<div><dt>الحالة</dt><dd>${esc(STATUS_LABEL[w.status])}</dd></div>` : ''}
+      ${path ? `<div><dt>الموطن</dt><dd>${esc(path)}</dd></div>` : ''}
+      <div><dt>المدة</dt><dd>${workRange(w)}</dd></div>
+    </dl>
+    ${journeyStrip(store, { kind: 'item', id: w.id }, { label: 'رحلة العمل' }) || ''}`;
+  return { title: w.name, sub: path || scopeName, count: 1, html, ops: opsHref(spec, level) };
+}
+
+function setInert(on) {
+  for (const sel of ['#shell-header', '#app-root', '#section-tabs', '#ctx-bar', '#ops-banner', '#setup-banner']) {
+    document.querySelectorAll(sel).forEach(el => { if (on) el.setAttribute('inert', ''); else el.removeAttribute('inert'); });
+  }
+}
+
+function focusables(el) {
+  return [...el.querySelectorAll('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"]), input, select, textarea')].filter(x => x.getClientRects().length);
+}
+
+export function closeDrawerDom() {
+  if (!state) return;
+  const { el, onKey, value } = state;
+  document.removeEventListener('keydown', onKey, true);
+  el.remove();
+  setInert(false);
+  document.body.classList.remove('dd-open');
+  state = null;
+  /* التركيز يعود إلى ما فتح الدرج (إن بقي في الصفحة)، وإلا المحتوى */
+  try {
+    const back = document.querySelector(`#app-root [data-dr="${CSS.escape(value)}"]`) || document.querySelector('#app-root');
+    if (back && !back.matches('a, button, [tabindex]')) back.setAttribute('tabindex', '-1');
+    back?.focus?.({ preventScroll: true });
+  } catch { /* عنصر زال */ }
+}
+
+/* إغلاق بطلب المستخدم: بالرجوع إن كان الدرج فُتح بدفعنا، وإلا بإزالة dr من الرابط */
+export function requestClose() {
+  if (pushed && location.hash === pushed) { pushed = ''; history.back(); return; }
+  pushed = '';
+  try { history.replaceState(history.state, '', location.pathname + location.search + withDr(location.hash, '')); } catch { /* بلا تاريخ */ }
+  routerRef?.handle?.();
+}
+
+export function openDrawer(value) {
+  if (!value || !parseDr(value)) return;
+  const next = withDr(location.hash || '#home', value);
+  if (next === location.hash) return;
+  /* التنقل داخل الدرج المفتوح (خلية ← عمل) يستبدل المدخل (replaceState): للدرج مدخل تاريخ واحد،
+     فـEsc و✕ و«إغلاق» تغلقه كاملاً بضغطة واحدة، والرجوع من أي عمق يغلقه ويعود إلى الصفحة كما كانت */
+  const inside = !!state;
+  try {
+    if (inside) { history.replaceState(history.state, '', location.pathname + location.search + next); if (pushed) pushed = next; }
+    else { history.pushState({ dd: 1 }, '', location.pathname + location.search + next); pushed = next; }
+  } catch { location.hash = next; return; }
+  routerRef?.handle?.();
+}
+
+/* يُستدعى بعد كل رسم: يفتح الدرج أو يحدّثه أو يغلقه بحسب dr في الرابط والوضع */
+export function syncDrawer({ store, router, view, params = {}, mode = 'lead' }) {
+  routerRef = router;
+  bindOnce();
+  const value = S(params.dr);
+  const spec = mode === 'lead' ? parseDr(value) : null;
+  if (!spec) { closeDrawerDom(); return; }
+  let c;
+  try { c = content(store, view, params, spec); } catch (e) { console.warn('drawer:', e); closeDrawerDom(); return; }
+  const wasOpen = !!state;
+  const prevFocus = wasOpen ? state.prevFocus : document.activeElement;
+  /* إعادة رسم الدرج نفسه (تحديث تلقائي للبيانات) لا تسرق التركيز إلا إن كان فيه */
+  const hadFocus = wasOpen && state.el.contains(document.activeElement);
+  const same = wasOpen && state.value === drValue(spec);
+  if (wasOpen) { document.removeEventListener('keydown', state.onKey, true); state.el.remove(); }
+  const el = document.createElement('div');
+  el.className = 'dd-root';
+  el.innerHTML = `<div class="dd-scrim" data-dd-close aria-hidden="true"></div>
+    <aside class="dd" role="dialog" aria-modal="true" aria-labelledby="dd-h" aria-describedby="dd-sub" data-dd="${attr(drValue(spec))}" data-dd-type="${attr(spec.type)}" tabindex="-1">
+      <header class="dd-head">
+        <span class="dd-grip" aria-hidden="true"></span>
+        <div class="dd-titles"><h2 class="dd-h" id="dd-h">${esc(c.title)}</h2>
+          <p class="dd-sub" id="dd-sub">${esc(c.sub || '')}${spec.type !== 'w' ? ` · <b class="tnum" data-dd-count="${c.count}">${c.count}</b>` : ''}</p></div>
+        <button type="button" class="btn sm ghost dd-x" data-dd-close aria-label="إغلاق الدرج">✕</button>
+      </header>
+      <div class="dd-body">${c.html}</div>
+      <footer class="dd-foot">
+        ${c.ops ? `<a class="btn sm dd-ops" href="${attr(c.ops)}" data-dd-ops>افتح في التشغيل</a>` : '<span></span>'}
+        <button type="button" class="btn sm ghost" data-dd-close>إغلاق</button>
+      </footer>
+    </aside>`;
+  document.body.appendChild(el);
+  document.body.classList.add('dd-open');
+  setInert(true);
+  const dlg = el.querySelector('.dd');
+  const onKey = (e) => {
+    if (!state) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); requestClose(); return; }
+    if (e.key !== 'Tab') return;
+    const f = focusables(dlg);
+    if (!f.length) { e.preventDefault(); dlg.focus(); return; }
+    const first = f[0], last = f[f.length - 1];
+    if (!dlg.contains(document.activeElement)) { e.preventDefault(); first.focus(); return; }
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  document.addEventListener('keydown', onKey, true);
+  el.querySelectorAll('[data-dd-close]').forEach(b => b.addEventListener('click', () => requestClose()));
+  el.querySelector('[data-dd-ops]')?.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
+    e.preventDefault();
+    const href = e.currentTarget.getAttribute('href');
+    pushed = '';
+    closeDrawerDom();
+    setNavMode('ops');
+    location.hash = href;
+    window._markActiveNav?.();
+  });
+  state = { el, prevFocus, onKey, value: drValue(spec) };
+  if (!same || hadFocus) dlg.focus({ preventScroll: true });
+}
+
+/* النقر على [data-dr] في «القيادة» يفتح الدرج (الصفحة أو الدرج نفسه)؛ Ctrl/⌘ يبقي الرابط كما هو */
+let bound = false;
+function bindOnce() {
+  if (bound) return;
+  bound = true;
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest?.('[data-dr]');
+    if (!t || !isLead() || e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return;
+    if (!t.closest('#app-root') && !t.closest('.dd')) return;
+    e.preventDefault();
+    openDrawer(t.dataset.dr);
+  });
+}

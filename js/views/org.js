@@ -13,7 +13,8 @@ import { execSummaryHtml } from '../components/exec-summary.js';   /* R2: الق
 import { isLeadView } from '../components/hub-tabs.js';   /* Q1: لوحة القيادة بمستوى الكيان/البراند */
 import { creatorLine } from '../data-setup-model.js';   /* S4 */
 import { bornFrom } from '../graduation-model.js';   /* N3 */
-import { journeyStrip } from '../components/journey-strip.js';   /* N4: خط الرحلة الموحّد */
+import { journeyStrip } from '../components/journey-strip.js';
+import { createdHtml } from '../components/created-by.js';   /* R4: أنشأ / أنشأه */   /* N4: خط الرحلة الموحّد */
 import { FINANCE_PLACEHOLDER } from '../finance-model.js';
 import { LINK_STATUS } from '../ruya-model.js';   /* المرحلة 2 */
 
@@ -63,7 +64,7 @@ export function renderOrg(root, store, router, params = {}, access = {}, opts = 
   if (isLeadView(opts)) {
     /* R2: «القيادة»: «بيت الكيان» هو الملخص التنفيذي بالقالب نفسه للقمة (بلا مهام ولا أدوات تحرير) */
     const m = cockpitModel(store, params, { orgId: o.id, brandId: params.f_b || null });
-    root.innerHTML = `<div class="og-page" data-org="${attr(o.id)}">${execSummaryHtml(m, { scopeName: m.name, queueHref: queueHref(m) })}</div>`;
+    root.innerHTML = `<div class="og-page" data-org="${attr(o.id)}">${execSummaryHtml(m, { scopeName: m.name, queueHref: queueHref(m) })}${createdHtml(store.full || {}, o.id) ? `<section class="ex-block en-created-block" aria-label="أنشأ / أنشأه">${createdHtml(store.full || {}, o.id)}</section>` : ''}</div>`;   /* R4: «أنشأ / أنشأه» */
     return;
   }
   const stKey = store.life?.status?.('orgs', o) || 'active';
@@ -86,6 +87,7 @@ export function renderOrg(root, store, router, params = {}, access = {}, opts = 
       <span class="og-fin" data-fin-status="${attr(S.finance.status)}" title="${attr(S.finance.label)}"><b aria-hidden="true">${esc(S.finance.badge)}</b> ${esc(S.finance.label)}</span>
     </header>
     ${bornHtml(store, o)}
+    ${createdHtml(store.full || {}, o.id)}
     ${params.f_b ? '' : manageAssociated(store, o)}
     <p class="bd-date">${esc(dualDate(riyadhToday()))} · ${esc(count(S.councils.length, 'council'))} · ${esc(count(S.portfolios.length, 'portfolio'))} · ${esc(count(n, 'work'))}</p>
     ${params.f_b ? '' : ruyaOrgLine(store, o)}

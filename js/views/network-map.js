@@ -8,7 +8,8 @@
  * ≤700px: مخطط متدرج عمودي بلا خطوط (شارة 🔗 بالعدد).
  * الفلاتر في الرابط: pk (نوع المحفظة) · f_c (المجلس) · nt=0 (إخفاء المهام) · nq (البحث).
  */
-import { buildNetwork, netFilters, summaryLine } from '../network-model.js';
+import { buildNetwork, netFilters, summaryLine, NONE_ORG } from '../network-model.js';
+import { createdHtml } from '../components/created-by.js';   /* R4: أنشأ / أنشأه في الشبكة */
 import { applyLevel, resolveLevel, TOP } from '../level-model.js';
 import { effectiveParams } from '../scope.js';
 import { verdictFn, HEALTH_LABEL } from '../health-model.js';
@@ -81,7 +82,7 @@ export function renderNetworkMap(root, store, router, params = {}, access = {}) 
     const councils = o.children.map(node).filter(n => n.type === 'council');
     const kinds = o.children.map(node).filter(n => n.type === 'kind');
     return `<section class="nm-org" data-nm-org="${attr(o.rid)}" aria-label="${attr(o.label)}">
-      <div class="nm-c0">${foldBtn(oid, closed, o.label)}${card(o)}</div>
+      <div class="nm-c0">${foldBtn(oid, closed, o.label)}${card(o)}${o.rid !== NONE_ORG ? createdHtml(full, o.rid, { compact: true }) : ''}</div>
       <div class="nm-c12"${closed ? ' hidden' : ''}>
         ${councils.length ? `<div class="nm-councils" role="group" aria-label="المجالس">${councils.map(c => card(c)).join('')}</div>` : ''}
         ${kinds.map(k => `<div class="nm-kind" data-kind="${attr(k.kind)}">

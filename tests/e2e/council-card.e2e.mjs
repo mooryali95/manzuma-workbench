@@ -223,9 +223,10 @@ async function sf(page) {
   await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead'));
   await reload(page);
   await gotoHash(page, '#councils?f_o=');
-  check(await page.locator('#section-tabs a.hub-tab').count() === 0, '«القيادة»: بلا شريط فرعي في المجالس');
-  const href = await page.locator('.main-nav .nav-link[data-nav="councils"]').getAttribute('href');
-  check(/^#councils/.test(href || ''), 'تبويب المجالس في القمة ← #councils', href);
+  /* R4: «القيادة» بلا شريط الصفحات الفرعية (المقاعد/المتطلبات…)؛ فوق المجالس تبويبا «الحوكمة» وحدهما (المجالس · المحافظ) */
+  check(await page.locator('#section-tabs a.hub-tab:not([data-gov])').count() === 0, '«القيادة»: بلا شريط فرعي في المجالس (سوى تبويبي الحوكمة)');
+  const href = await page.locator('.main-nav .nav-link[data-nav="governance"]').getAttribute('href');
+  check(/^#councils/.test(href || ''), 'تبويب «الحوكمة» في القمة ← #councils', href);
   /* R2: «المجالس» في «القيادة» بطاقات قراءة (data-lead-card) تفتح المجلس نفسه، بلا أدوات البطاقة الكاملة */
   await page.locator('[data-lead-card="council_a"]').click(); await page.waitForTimeout(600);
   check(/f_c=council_a/.test(await hashOf(page)), '«افتح المجلس» يحصر الصفحة به', await hashOf(page));
