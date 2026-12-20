@@ -11,6 +11,8 @@
  */
 
 import { crumbsEl } from '../components/crumbs.js';   /* S3 */
+import { parseFrom, resolveList, stepInList, itemHrefFrom, drillAttrs } from '../drill-model.js';   /* C2 */
+import { riyadhToday } from '../dates.js';
 import { itemContext, conceptContext, KIND, itemBreadcrumb, troubledSiblings } from '../item-model.js';
 import { mapHref } from '../map-model.js';
 import { CLIENT_STATUS } from '../hierarchy-model.js';
@@ -85,7 +87,7 @@ export function renderItem(root, store, router, params = {}) {
 
   /* ─── المسار ─── */
   /* v6.61: المسار الموحّد (كل المحافظ › المجلس › المحفظة › العمل) مع التنقل بين المتعثرين */
-  root.appendChild(itemNavBar(store, item.id, { mapKey: 'item:' + item.id, hrefOf: (id) => `#item?id=${encodeURIComponent(id)}` }));
+  root.appendChild(itemNavBar(store, item.id, { mapKey: 'item:' + item.id, hrefOf: (id) => `#item?id=${encodeURIComponent(id)}`, from: params.from, router }));
 
   /* ─── الواجهة ─── */
   const hero = document.createElement('header');
@@ -109,7 +111,8 @@ export function renderItem(root, store, router, params = {}) {
           ? `<span class="it-chip is-good" title="مربوط بخطة في المخطِّط">📋 خطته: ${esc(plan?.name || 'خطة مربوطة')}</span>`
           : '<span class="it-chip is-warn" title="لا خطة مربوطة بعد، وزر الإنشاء يُنشئ خطة جديدة باسمه">📋 لا خطة مربوطة</span>') : ''}
         ${kind === 'product' ? graduatedBadgeHtml(store, item) : ''}
-        ${kind === 'product' ? `<span class="it-chip">${children.length} ${children.length === 1 ? 'عمل' : 'أعمال'} تحته</span>` : ''}
+        ${kind === 'product' ? (() => { const n = resolveList(store.full || store.state, `product:${item.id}:works`)?.count ?? 0;   /* C2: الرقم من قائمته */
+          return `<button type="button" class="it-chip is-drill" ${drillAttrs('product', item.id, 'works', n)}><b class="tnum">${n}</b> ${n === 1 ? 'عمل' : 'أعمال'} تحته</button>`; })() : ''}
         ${(() => { const rs = store.ruyaStatus?.(item); return rs ? `<a class="it-chip" data-ruya-chip href="#item?id=${attr(item.id)}&tab=finance">${ruyaBadgeHtml(rs)}</a>` : ''; })()}
         ${healthWarnings(store, item).map(w => `<a class="it-chip is-warn" data-warn="${attr(w.key)}" href="#item?id=${attr(item.id)}&tab=finance">⚠ ${esc(w.text)}</a>`).join('')}
       </div>
@@ -293,7 +296,11 @@ export function renderConcept(root, store, router, params = {}) {
       <div style="margin-top:14px"><a href="#structure?tab=concept" class="btn">← المفاهيم</a></div></div>`;
     return;
   }
-  const { concept, products, works, orphans, counts } = ctx;
+  const { concept, products, works, orphans } = ctx;
+  /* C2: الأعداد من قوائمها (resolveList)، فكل رقم يفتح ما وراءه بالعدد نفسه (المغلق خارج العدّ كما في C1) */
+  const L = (list) => resolveList(store.full || store.state, `concept:${concept.id}:${list}`)?.count ?? 0;
+  const counts = { products: L('products'), projects: L('projects'), initiatives: L('initiatives'), works: L('works') };
+  const drill = (list, n, inner, cls = 'it-chip is-drill') => `<button type="button" class="${cls}" ${drillAttrs('concept', concept.id, list, n)}>${inner}</button>`;
   const canWrite = store.canWrite && !store.isProposer;
   const tab = CTABS.some(t => t.key === params.tab) ? params.tab : 'overview';
   const pcts = works.map(w => store.planOf(w)?.overall_pct).filter(v => Number.isFinite(Number(v)));
@@ -314,9 +321,9 @@ export function renderConcept(root, store, router, params = {}) {
       <p class="it-sub">${esc(ctx.portfolio?.name_ar || 'غير مصنف')}${ctx.council ? ' · ' + esc(ctx.council.name_ar) : ''}</p>
       <div class="it-chips">
         ${concept.imported_from ? `<a class="it-chip" data-imported href="#admin?tab=archive&sub=library" title="الأصل في مكتبة الأرشيف">📚 مستورد من الأرشيف</a>` : ''}
-        <span class="it-chip">📦 ${counts.products} منتج</span>
-        <span class="it-chip">🏗 ${counts.projects} مشروع</span>
-        <span class="it-chip">🚀 ${counts.initiatives} مبادرة</span>
+        ${drill('products', counts.products, `<span aria-hidden="true">📦</span> <b class="tnum">${counts.products}</b> منتج`)}
+        ${drill('projects', counts.projects, `<span aria-hidden="true">🏗</span> <b class="tnum">${counts.projects}</b> مشروع`)}
+        ${drill('initiatives', counts.initiatives, `<span aria-hidden="true">🚀</span> <b class="tnum">${counts.initiatives}</b> مبادرة`)}
         ${orphans.length ? `<span class="it-chip is-warn">${orphans.length} بلا منتج</span>` : ''}
       </div>
       <div class="it-actions">
@@ -333,7 +340,7 @@ export function renderConcept(root, store, router, params = {}) {
   const tl = document.createElement('div');
   tl.className = 'it-tabs';
   tl.setAttribute('role', 'tablist');
-  const badge = { products: counts.products, works: works.length };
+  const badge = { products: counts.products, works: works.length };   /* شارة التبويب: كل ما في التبويب (والمغلق في قسمه) */
   tl.innerHTML = CTABS.map(t => `<a role="tab" aria-selected="${t.key === tab}" class="it-tab${t.key === tab ? ' on' : ''}"
       href="#concept?id=${attr(concept.id)}&tab=${t.key}">${t.label}${badge[t.key] !== undefined ? ` <small>${badge[t.key]}</small>` : ''}</a>`).join('');
   root.appendChild(tl);
@@ -354,8 +361,8 @@ export function renderConcept(root, store, router, params = {}) {
     panel.innerHTML = `${next}
       <dl class="it-kpis">
         <div><dt>الإنجاز</dt><dd class="tnum">${pct === null ? '—' : pct + '%'}<small>${pcts.length ? `متوسط ${pcts.length} عمل بخطة` : 'لا خطط مربوطة بعد'}</small></dd></div>
-        <div><dt>المنتجات</dt><dd class="tnum">${counts.products}<small>نسخ المفهوم لفئاته</small></dd></div>
-        <div><dt>الأعمال</dt><dd class="tnum">${works.length}<small>${counts.projects} مشروع · ${counts.initiatives} مبادرة</small></dd></div>
+        <div><dt>المنتجات</dt><dd class="tnum">${drill('products', counts.products, String(counts.products), 'it-kpi-n is-drill')}<small>نسخ المفهوم لفئاته</small></dd></div>
+        <div><dt>الأعمال</dt><dd class="tnum">${drill('works', counts.works, String(counts.works), 'it-kpi-n is-drill')}<small>${drill('projects', counts.projects, `${counts.projects} مشروع`, 'it-sub-n is-drill')} · ${drill('initiatives', counts.initiatives, `${counts.initiatives} مبادرة`, 'it-sub-n is-drill')}</small></dd></div>
       </dl>
       <div class="it-desc card"><h3>الوصف</h3><p>${concept.description ? esc(concept.description) : '<span class="it-muted">لا وصف بعد.</span>'}</p></div>
       ${products.length ? `<h3 class="it-h3">المنتجات</h3>${productsHtml(store, products, false)}` : ''}
@@ -382,11 +389,14 @@ function productsHtml(store, products, canWrite) {
   <div class="sx-cards">${products.map(p => {
     const ps = p._works.map(w => store.planOf(w)?.overall_pct).filter(v => Number.isFinite(Number(v)));
     const v = ps.length ? Math.round(ps.reduce((a, b) => a + Number(b), 0) / ps.length) : null;
-    return `<a class="sx-card" href="#item?id=${attr(p.id)}">
-      <span class="sx-card-h">📦 ${esc(p._label)}</span>
-      <span class="sx-card-m"><span><b class="tnum">${p._works.filter(w => w._kind === 'project').length}</b> مشروع</span><span><b class="tnum">${p._works.filter(w => w._kind === 'initiative').length}</b> مبادرة</span></span>
+    /* C2: البطاقة لم تعد رابطاً واحداً: الاسم يفتح المنتج، والعددان يفتحان قائمتيهما (لا عنصر تفاعلي داخل رابط) */
+    const n = (list) => resolveList(store.full || store.state, `product:${p.id}:${list}`)?.count ?? 0;
+    const np = n('projects'), ni = n('initiatives');
+    return `<div class="sx-card" data-product-card="${attr(p.id)}">
+      <a class="sx-card-h" href="#item?id=${attr(p.id)}">📦 ${esc(p._label)}</a>
+      <span class="sx-card-m"><button type="button" class="sx-n is-drill" ${drillAttrs('product', p.id, 'projects', np)}><b class="tnum">${np}</b> مشروع</button><button type="button" class="sx-n is-drill" ${drillAttrs('product', p.id, 'initiatives', ni)}><b class="tnum">${ni}</b> مبادرة</button></span>
       <span class="sx-card-p">${v === null ? '<span class="it-muted">لا خطط بعد</span>' : `<span class="bt-pbar"><i style="width:${v}%"></i></span> <span class="tnum">${v}%</span>`}</span>
-    </a>`;
+    </div>`;
   }).join('')}</div>`;
 }
 
@@ -396,7 +406,7 @@ function productsHtml(store, products, canWrite) {
  * الحلقات من itemBreadcrumb، وشارات الخط والبراند في الوضع المسطّح،
  * وزرّا «‹ السابق | التالي ›» بين الأعمال المتعثرة في المحفظة نفسها (يختفيان إن لم يوجد غيره).
  */
-export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=${encodeURIComponent(x)}` } = {}) {
+export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=${encodeURIComponent(x)}`, from = '', router = null } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'it-navbar';
   const bc = itemBreadcrumb(store, id);
@@ -406,13 +416,24 @@ export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=$
   const cr = crumbsEl(store, { kind: 'item', id }, { variant: 'bar', extraClass: 'it-path', tail: map });
   wrap.appendChild(cr);
   requestAnimationFrame(() => cr.querySelector?.('.is-here')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
-  const chips = bc.chips.map(c => `<span class="it-chip">${c.kind === 'brand' ? '🏷' : '〰'} ${esc(c.label)}</span>`).join('');
+  /* C2: جاء من قائمة عدّاد (from=…&dr=c:…): رقاقة العودة باسم الأصل والقائمة، والسابق/التالي فيها */
+  let step = null, fromInfo = null;
+  try {
+    fromInfo = parseFrom(from);
+    if (fromInfo?.key) step = stepInList(resolveList(store.full || store.state || {}, fromInfo.key, { today: riyadhToday() }), id);
+  } catch { step = null; }
+  const back = step ? `<a class="it-chip it-from" data-from-back href="${attr(fromInfo.origin)}" aria-label="${attr('عُد إلى ' + step.label)}"><span aria-hidden="true">›</span> ${esc(step.label)}</a>` : '';
+  const chips = back + bc.chips.map(c => `<span class="it-chip">${c.kind === 'brand' ? '🏷' : '〰'} ${esc(c.label)}</span>`).join('');
   let sib = null;
-  try { sib = troubledSiblings(store, id); } catch { sib = null; }
+  if (!step) { try { sib = troubledSiblings(store, id); } catch { sib = null; } }
+  const hrefFor = (s) => (step ? itemHrefFrom(s.id, from) : hrefOf(s.id));
   const btn = (s, txt) => s
-    ? `<a class="btn ghost sm" href="${attr(hrefOf(s.id))}" title="${attr(s.name)}">${txt}</a>`
+    ? `<a class="btn ghost sm" href="${attr(hrefFor(s))}" title="${attr(s.name || s.raw?.name || '')}"${step ? ' data-step' : ''}>${txt}</a>`
     : `<span class="btn ghost sm" aria-disabled="true" style="opacity:.45;pointer-events:none">${txt}</span>`;
-  const nav = sib ? `<span class="it-sibnav" role="group" aria-label="التنقل بين الأعمال المتعثرة في المحفظة">
+  const nav = step ? `<span class="it-sibnav" role="group" aria-label="${attr('التنقل في ' + step.label)}" data-step-nav>
+      ${btn(step.prev, '‹ السابق')}<span class="muted" aria-hidden="true">|</span>${btn(step.next, 'التالي ›')}
+      <small class="muted" data-step-pos>${esc(step.label.split(' › ').pop().replace(/ \(\d+\)$/, ''))} ${step.index + 1} من ${step.total}</small></span>`
+    : sib ? `<span class="it-sibnav" role="group" aria-label="التنقل بين الأعمال المتعثرة في المحفظة">
       ${btn(sib.prev, '‹ السابق')}<span class="muted" aria-hidden="true">|</span>${btn(sib.next, 'التالي ›')}
       ${sib.index >= 0 ? `<small class="muted">المتعثر ${sib.index + 1} من ${sib.total}</small>` : ''}</span>` : '';
   if (chips || nav) {
@@ -421,6 +442,20 @@ export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=$
     row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin:6px 0';
     row.innerHTML = `<span class="it-chips">${chips}</span>${nav}`;
     wrap.appendChild(row);
+    if (step) {
+      /* العودة: إن كان المدخل السابق هو الأصل (جئنا من الدرج) فالرجوع نفسه، وإلا انتقال إلى الأصل بدرجه */
+      row.querySelector('[data-from-back]')?.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return;
+        if (history.state?.ddFrom === from) { e.preventDefault(); history.back(); }
+      });
+      /* السابق/التالي يستبدل المدخل: الرجوع من أي خطوة يعيد إلى الدرج مباشرة */
+      row.querySelectorAll('[data-step]').forEach(a => a.addEventListener('click', (e) => {
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return;
+        e.preventDefault();
+        try { history.replaceState(history.state, '', location.pathname + location.search + a.getAttribute('href')); } catch { location.hash = a.getAttribute('href'); return; }
+        router?.handle ? router.handle() : window.dispatchEvent(new HashChangeEvent('hashchange'));
+      }));
+    }
   }
   return wrap;
 }

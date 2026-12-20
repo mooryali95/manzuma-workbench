@@ -59,6 +59,7 @@ export function linkedSectionHtml(store, kind, id) {
     </section>`;
 }
 import { conceptItems, itemLink, computePortfolioStats } from '../portfolio-model.js';   /* CC-4 */
+import { drillAttrs } from '../drill-model.js';   /* C2 */
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
@@ -585,7 +586,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
     </div>
 
     <div class="ph-kpis">
-      ${kpi('أعمال نشطة', K.active)}
+      ${pfId !== UNCAT ? `<button type="button" class="ph-kpi is-drill" ${drillAttrs('portfolio', pfId, 'active', K.active)}><b class="tnum">${K.active}</b><span>أعمال نشطة</span></button>` : kpi('أعمال نشطة', K.active)}
       ${kpi('متأخر', K.late, K.late ? 'late' : '')}
       ${kpi('معرّض للخطر', K.atRisk, K.atRisk ? 'risk' : '')}
       ${kpi('تغطية الخطط', K.coverage == null ? '—' : K.coverage + '٪', '', `بخطة ${K.coverageOf.withPlan} من ${K.coverageOf.total}`)}

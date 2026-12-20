@@ -1031,3 +1031,14 @@ body.mt-open #section-tabs, body.cb-printing #section-tabs{ display:none !import
 .cw-closed-list{ list-style:none; margin:4px 0 0; padding:0; display:grid; gap:6px; }
 .cw-closed-list li{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; min-width:0; }
 .cw-closed-list a{ font-weight:700; overflow-wrap:anywhere; }
+
+/* C2 «الأرقام تفتح ما وراءها»: العدّاد زر يفتح قائمته في الدرج (data-dr=c:…) */
+:where(button.is-drill){ font:inherit; color:inherit; background:none; border:0; padding:0; text-align:inherit; }
+button.is-drill{ cursor:pointer; }
+button.it-chip.is-drill:hover{ border-color:var(--gold-bright-a50); }
+button.is-drill:hover{ text-decoration:underline; text-underline-offset:3px; }
+button.is-drill:focus-visible{ outline:2px solid var(--brand-gold); outline-offset:2px; border-radius:var(--r-sm); }
+.it-kpi-n.is-drill{ font-size:inherit; font-weight:inherit; }
+.sx-card-h{ text-decoration:none; }
+.sx-n.is-drill{ display:inline-flex; gap:4px; align-items:baseline; min-height:24px; }
+.it-from{ text-decoration:none; }

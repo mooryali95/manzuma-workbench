@@ -9,15 +9,26 @@
  *  dr=k:<نوع>                 بطاقة نوع المحافظ (تأسيس/نمو/رؤية) في المستوى
  *  dr=pf:<محفظة>              بطاقة محفظة
  *  dr=w:<عمل>                 عمل: تفاصيله وشريط رحلته
+ *  dr=c:<كائن>:<معرّف>:<قائمة>  C2 «الأرقام تفتح ما وراءها»: عدّاد في صفحة (المفهوم، المنتج، المحفظة، الكيان، المجلس)
+ *                             يفتح القائمة التي يتكوّن منها. يعمل في الوضعين (قراءة فقط في «القيادة»).
+ *                             العدد المعروض = resolveList(...).rows.length، فالرقم والقائمة من مصدر واحد.
+ *  from=<مسار الأصل بدرجه>     C2: صفحة العمل المفتوحة من قائمة درج: رقاقة «‹ الأصل › القائمة (n)» وخطوة السابق/التالي فيها.
  */
 import { resolveKind } from './kind-model.js';
 import { resolveHome } from './hierarchy-model.js';
 import { latePhases } from './metrics.js';
 import { healthBucket, WORK_KIND_LABEL } from './lenses-model.js';
 import { pulseHref, PULSE_KEYS } from './cockpit-model.js';
+import { countedWork } from './health-model.js';
+import { visibleWorks, liveWork } from './visible-works.js';
+import { seatsOf } from './seats-model.js';
+import { reqsOf } from './reqs-model.js';
+import { membersOf } from './portfolio-home-model.js';
+import { DONE } from './scope-model.js';
+import { isClosed } from './close-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
-export const DR_TYPES = ['n', 'cell', 'k', 'pf', 'w'];
+export const DR_TYPES = ['n', 'cell', 'k', 'pf', 'w', 'c'];
 export const DR_TITLE = { late: 'الأعمال المتأخرة', risk: 'الأعمال المعرّضة للخطر', need: 'ما ينتظر قراري' };
 const KIND_LABEL = { founding: 'تأسيس', growth: 'نمو', vision: 'رؤية' };
 
@@ -31,6 +42,7 @@ export function parseDr(v) {
   const [a, b = ''] = rest.split('|');
   if (type === 'n' && !PULSE_KEYS.includes(a)) return null;
   if (type === 'cell' && (!a || !b)) return null;
+  if (type === 'c') return parseListKey(rest) ? { type, a: rest, b: '' } : null;
   return { type, a, b };
 }
 export const drValue = (spec) => (spec ? `${spec.type}:${spec.a}${spec.b ? '|' + spec.b : ''}` : '');
@@ -52,6 +64,7 @@ export function opsHref(spec, level = {}, { pfIds = [] } = {}) {
   if (spec.type === 'n') return pulseHref(spec.a, level || {});
   if (spec.type === 'w') return '#item?id=' + encodeURIComponent(spec.a);
   if (spec.type === 'pf') return '#portfolio?pf=' + encodeURIComponent(spec.a);
+  if (spec.type === 'c') return listOpsHref(parseListKey(spec.a));
   if (spec.type === 'cell') return '#board?' + q({ ...lv, f_c: spec.b, ...(pfIds.length ? { f_pf: pfIds.join(',') } : {}) });
   if (spec.type === 'k') return '#board?' + q({ ...lv, ...(pfIds.length ? { f_pf: pfIds.join(',') } : {}) });
   return '#today';
@@ -102,4 +115,146 @@ export function drTitle(spec, { full = {}, grid = null } = {}) {
     return 'عمل';
   }
   return '';
+}
+
+/* ═══ C2 «الأرقام تفتح ما وراءها»: قوائم العدّادات ═══
+ * المفتاح «<كائن>:<معرّف>:<قائمة>». لكل كائن محلّل نقي واحد يعيد صفوف الرقم بالمرشحات نفسها
+ * (الحي، وcountedWork من C1: المغلق والمنجز خارج العدّ). الصفحة ترسم الرقم من rows.length نفسها. */
+export const LIST_LABEL = {
+  works: 'الأعمال', initiatives: 'المبادرات', projects: 'المشاريع', products: 'المنتجات',
+  active: 'الأعمال النشطة', tasks: 'المهام المفتوحة', 'seats-vacant': 'المقاعد الشاغرة', 'reqs-open': 'المتطلبات غير المنجزة'
+};
+/* المفرد للعدّ في الرقاقة (aria-label) */
+export const LIST_UNIT = { active: 'عمل نشط', works: 'عمل', initiatives: 'مبادرة', projects: 'مشروع', products: 'منتج', tasks: 'مهمة', 'seats-vacant': 'مقعد شاغر', 'reqs-open': 'متطلب' };
+export const LIST_OWNERS = {
+  concept: ['works', 'initiatives', 'projects', 'products'],
+  product: ['works', 'initiatives', 'projects'],
+  portfolio: ['works', 'initiatives', 'projects', 'products', 'active'],
+  org: ['works', 'initiatives', 'projects', 'products'],
+  council: ['works', 'tasks', 'seats-vacant', 'reqs-open']
+};
+
+export function parseListKey(v) {
+  const m = /^([a-z]+):([^:|]+):([a-z-]+)$/.exec(S(v));
+  if (!m || !LIST_OWNERS[m[1]]?.includes(m[3])) return null;
+  return { owner: m[1], id: m[2], list: m[3] };
+}
+export const listKey = (owner, id, list) => `${owner}:${id}:${list}`;
+export const listDr = (owner, id, list) => 'c:' + listKey(owner, id, list);
+
+const liveRows = (a) => (a || []).filter(liveWork);
+const tagged = (rows, table) => rows.map(raw => ({ kind: 'work', table, raw, id: S(raw.id) }));
+/* أعمال (مبادرات ومشاريع) معدودة بشرط موطن */
+function countedBy(full, pred) {
+  const out = { initiatives: [], projects: [] };
+  for (const t of ['initiatives', 'projects']) {
+    out[t] = liveRows(full?.[t]).filter(countedWork).filter(r => pred(resolveHome(r, full), r));
+  }
+  return out;
+}
+const byName = (a, b) => S(a.raw?.name || a.title).localeCompare(S(b.raw?.name || b.title), 'ar');
+function pickWorks(w, list) {
+  if (list === 'initiatives') return tagged(w.initiatives, 'initiatives').sort(byName);
+  if (list === 'projects') return tagged(w.projects, 'projects').sort(byName);
+  /* الأعمال: المشاريع أولاً ثم المبادرات */
+  return [...tagged(w.projects, 'projects').sort(byName), ...tagged(w.initiatives, 'initiatives').sort(byName)];
+}
+const ownerRow = (full, owner, id) => {
+  const t = { concept: 'concepts', product: 'products', portfolio: 'portfolios', org: 'orgs', council: 'councils' }[owner];
+  return (full?.[t] || []).find(r => S(r.id) === S(id)) || null;
+};
+const ownerName = (r) => (r ? (r.name_ar || r.name || '') : '');
+
+/**
+ * resolveList(full, key, { today }) → { key, owner, id, list, title, ownerName, ownerHref, rows, count } | null
+ * rows: { kind:'work', table, raw, id } أو { kind:'link', id, title, sub, href }
+ */
+export function resolveList(full = {}, key = '', { today = '' } = {}) {
+  const k = typeof key === 'string' ? parseListKey(key) : key;
+  if (!k) return null;
+  const { owner, id, list } = k;
+  const o = ownerRow(full, owner, id);
+  if (!o || o.deleted_at) return null;
+  let rows = [];
+  if (owner === 'concept') {
+    if (list === 'products') rows = tagged(liveRows(full.products).filter(p => S(p.parent_id) === S(id)), 'products').sort(byName);
+    else rows = pickWorks(countedBy(full, (h) => S(h.conceptId) === S(id)), list);
+  } else if (owner === 'product') {
+    rows = pickWorks(countedBy(full, (h) => S(h.directProductId) === S(id)), list);
+  } else if (owner === 'portfolio') {
+    if (list === 'products') rows = tagged(liveRows(full.products).filter(p => S(resolveHome(p, full).portfolioId) === S(id)), 'products').sort(byName);
+    /* «أعمال نشطة» في بيت المحفظة: أعضاؤها (والمنتجات منها، R1) بلا المنجز والمغلق — تعريف portfolioHome نفسه */
+    else if (list === 'active') rows = membersOf(full, id).items.filter(r => !DONE.has(S(r.status).toLowerCase()) && !isClosed(r))
+      .map(r => ({ kind: 'work', table: r._tb, raw: r, id: S(r.id) })).sort(byName);
+    else rows = pickWorks(countedBy(full, (h) => S(h.portfolioId) === S(id)), list);
+  } else if (owner === 'org') {
+    const lv = visibleWorks(full, null, { level: { orgId: S(id), brandId: null }, filter: false });
+    const ids = new Set(lv.map(w => S(w.id)));
+    if (list === 'products') rows = tagged(liveRows(full.products).filter(p => ids.has(S(p.id))), 'products').sort(byName);
+    else rows = pickWorks(countedBy(full, (_h, r) => ids.has(S(r.id))), list);
+  } else if (owner === 'council') {
+    const enc = encodeURIComponent(S(id));
+    if (list === 'works') rows = pickWorks(countedBy(full, (h) => S(h.councilId) === S(id)), 'works');
+    else if (list === 'tasks') rows = (full.tasks || []).filter(t => !t.deleted_at && !t.done && S(t.link_level) === 'council' && S(t.link_id) === S(id))
+      .map(t => ({ kind: 'link', id: S(t.id), title: t.title || 'مهمة', sub: t.due_date ? 'الاستحقاق ' + S(t.due_date).slice(0, 10) : '', href: '#tasks?node=' + encodeURIComponent('council:' + id) }));
+    else if (list === 'seats-vacant') rows = seatsOf(full, o).filter(s => !s.over && s.status === 'vacant')
+      .map(s => ({ kind: 'link', id: 'seat-' + s.no, title: `المقعد ${s.no}${s.title ? ' · ' + s.title : ''}`, sub: 'شاغر', href: '#seats?council=' + enc }));
+    else if (list === 'reqs-open') rows = reqsOf(full, o, today).filter(r => r.status !== 'done' && r.status !== 'na')
+      .map(r => ({ kind: 'link', id: S(r.id), title: r.title, sub: r.state_ar + (r.overdue ? ' · ⚠ متأخر' : ''), href: '#reqs?council=' + enc }));
+  }
+  const ownerHref = { concept: '#concept?id=', product: '#item?id=', portfolio: '#portfolio?pf=', org: '#org?o=', council: '#seats?council=' }[owner] + encodeURIComponent(S(id));
+  return { key: listKey(owner, id, list), owner, id: S(id), list, title: LIST_LABEL[list], ownerName: ownerName(o), ownerHref, rows, count: rows.length };
+}
+
+/* وجهة «افتح في التشغيل» لقائمة عدّاد: صفحة الكائن نفسها في التشغيل */
+export function listOpsHref(k) {
+  if (!k) return '#today';
+  if (k.owner === 'council') return k.list === 'reqs-open' ? '#reqs?council=' + encodeURIComponent(k.id) : '#seats?council=' + encodeURIComponent(k.id);
+  return { concept: '#concept?id=', product: '#item?id=', portfolio: '#portfolio?pf=', org: '#org?o=' }[k.owner] + encodeURIComponent(k.id)
+    + (k.owner === 'concept' && k.list !== 'products' ? '&tab=works' : k.owner === 'product' ? '&tab=works' : '');
+}
+
+/* زر العدّاد: رقم يفتح قائمته (HTML؛ النص كما تعرضه الصفحة، والعدد من القائمة نفسها) */
+export function drillAttrs(owner, id, list, n) {
+  return `data-dr="${listDr(owner, id, list)}" data-drill-n="${n}" aria-haspopup="dialog" aria-label="${n} ${LIST_UNIT[list] || ''} — اعرض ${LIST_LABEL[list] || ''}"`;
+}
+
+/* ─── العودة: from= ─── */
+/* قيمة from: مسار الأصل (بلا #) بدرجه مفتوحاً، مثل «concept?id=7&dr=c:concept:7:projects» */
+export function fromValue(originHash = '') {
+  const [v, qs = ''] = S(originHash).replace(/^#/, '').split('?');
+  const q = new URLSearchParams(qs);
+  q.delete('from');
+  const s = q.toString();
+  return v + (s ? '?' + s : '');
+}
+/* تحليل from: { origin:'#…', view, dr:spec|null, key:parsedListKey|null } أو null */
+export function parseFrom(v) {
+  const s = S(v);
+  if (!s || /^[a-z]+:\/\//i.test(s) || s.startsWith('//')) return null;
+  const [view, qs = ''] = s.replace(/^#/, '').split('?');
+  if (!/^[a-z0-9-]+$/i.test(view)) return null;
+  const q = new URLSearchParams(qs);
+  const spec = parseDr(q.get('dr'));
+  return { origin: '#' + view + (qs ? '?' + qs : ''), view, dr: spec, key: spec?.type === 'c' ? parseListKey(spec.a) : null };
+}
+/* رابط عمل يحمل from */
+export const itemHrefFrom = (id, from = '') => '#item?id=' + encodeURIComponent(S(id)) + (from ? '&from=' + encodeURIComponent(from) : '');
+
+/* الخطوة في القائمة التي جاء منها: { prev, next, index, total, label } أو null */
+export function stepInList(resolved, itemId) {
+  if (!resolved) return null;
+  const list = resolved.rows.filter(r => r.kind === 'work');
+  const index = list.findIndex(r => r.id === S(itemId));
+  if (index < 0) return null;
+  return { prev: list[index - 1] || null, next: list[index + 1] || null, index, total: list.length,
+    label: `${resolved.ownerName} › ${resolved.title} (${resolved.count})` };
+}
+
+/* C2: حارس القائمة بصلاحية صفحتها وميزتها (رابط dr مصنوع لا يكشف ما لا تكشفه الصفحة) */
+export function listAllowed(list, { canSee = () => true, tasksEnabled = true, seatsOn = true, reqsOn = true } = {}) {
+  if (list === 'tasks') return canSee('tasks') !== false && !!tasksEnabled;
+  if (list === 'seats-vacant') return canSee('seats') !== false && !!seatsOn;
+  if (list === 'reqs-open') return canSee('reqs') !== false && !!reqsOn;
+  return canSee('portfolios') !== false;
 }
