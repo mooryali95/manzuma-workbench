@@ -12,6 +12,7 @@ import { normalizeAr } from './tasks-match.js';
 import { renderFilterPanel } from './components/filter-panel.js';
 import { healthOfItem } from './health-model.js';
 import { prefs, sessionPrefs, isObject } from './prefs.js';
+import { parseContext, contextParams, hasContextParams, TAG_KEYS as CTX_TAGS } from './context-model.js';   /* R3 */
 
 export const FIELDS = {
   o:  { param: 'f_o',  label: 'الكيان' },   /* v6.71 */
@@ -247,4 +248,21 @@ function parseScopedRaw(params = {}) {
   const s = memGet();
   if (s) for (const k of SCOPE) f[k] = Array.isArray(s[k]) ? s[k].map(String) : [];
   return dropDeadOrgs(dropDeadCouncils(f));
+}
+
+/* ─── R3 «شريط السياق»: الفترة والوسوم ترافقك بين الصفحات كالنطاق ───
+   الرابط أولاً (per/xk/xc/xs/xt)؛ رابط بلا أي منها يستعيد آخر سياق اخترته (مخزّن محلياً). */
+const CKEY = 'mi_ctx';
+export function rememberContext(ctx) {
+  prefs.setJSON(CKEY, { per: ctx?.per || '', tags: Object.fromEntries(CTX_TAGS.map(k => [k, [...(ctx?.tags?.[k] || [])].map(String)])) });
+}
+export function peekContext() {
+  const s = prefs.getJSON(CKEY, null, isObject);
+  const tags = Object.fromEntries(CTX_TAGS.map(k => [k, Array.isArray(s?.tags?.[k]) ? s.tags[k].map(String) : []]));
+  return { per: typeof s?.per === 'string' ? s.per : '', tags };
+}
+export function parseScopedContext(params = {}) {
+  if (hasContextParams(params)) { const c = parseContext(params); rememberContext(c); return { ctx: c, restored: false }; }
+  const mem = parseContext(contextParams(peekContext()));
+  return { ctx: mem, restored: !!(mem.per || CTX_TAGS.some(k => mem.tags[k].length)) };
 }

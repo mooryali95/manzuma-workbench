@@ -1,5 +1,6 @@
 import { resolveHome } from '../hierarchy-model.js';
 import { workBadgesHtml } from '../components/work-badges.js';
+import { cxTagHtml } from '../components/context-bar.js';   /* R3: شارة المجلس تضبط رقاقة السياق */
 /**
  * views/councils.js  (v6.1)
  * صفحة المجالس: المستوى الأعلى فوق كل المجالس التنفيذية.
@@ -381,7 +382,7 @@ function cardsHtml(store, cm, rowBy, canWrite, orderable) {
     const r = rowBy.get(cc.id);
     if (!r) return '';
     return councilCardHtml(cc, { can: canWrite && canActOn(store, r.c), current: r.c.id === store.councilId, color: r.c.color || '',
-      extra: linkedHtml(linked.get(String(r.c.id))) + (ownStatus(r.c) === 'paused' ? `<p class="cn-desc"><span class="badge-paused">${STATUS_LABEL.paused}</span></p>` : ''),
+      extra: linkedHtml(linked.get(String(r.c.id))) + (r.c._virtual ? '' : `<p class="cn-desc cx-tagrow">${cxTagHtml('c', String(r.c.id), r.c.name_ar || String(r.c.id))}</p>`) + (ownStatus(r.c) === 'paused' ? `<p class="cn-desc"><span class="badge-paused">${STATUS_LABEL.paused}</span></p>` : ''),
       tools: (canWrite && !r.c._virtual ? `<button class="btn-icon sm" data-edit="${escapeAttr(r.c.id)}" aria-label="تعديل المجلس" title="تعديل">✎</button>
         <button class="btn-icon sm" type="button" data-sheet="${escapeAttr(r.c.id)}" aria-haspopup="menu" aria-label="إدارة «${escapeAttr(r.c.name_ar)}»" title="إدارة…">⚙</button>` : '')
         + (orderable ? `<span class="order-slot"></span>` : '') })

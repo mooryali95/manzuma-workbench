@@ -72,3 +72,31 @@ export function stampTime(at, now = Date.now()) {
   if (day === riyadhToday(now)) return `اليوم ${time}`;
   return `${dualDate(day)} · ${time}`;
 }
+
+/* ─── R3 «شريط السياق»: الفترة الواحدة (per=) لكل الصفحات المشتركة ───
+   per: 'y2027' | 'q1'..'q4' (أرباع سنة الرياض الحالية) | 'm' (الشهر الحالي) | 'cycle:<id>' (دورة مجلس من cycles).
+   الافتراضي (فارغ أو غير معروف، أو دورة غير موجودة) = الربع الحالي بتوقيت الرياض.
+   يعيد { key, from, to, label } بتواريخ 'YYYY-MM-DD' شاملة الطرفين. */
+export const QUARTER_NAMES = ['الربع الأول', 'الربع الثاني', 'الربع الثالث', 'الربع الرابع'];
+export const currentPer = (now = Date.now()) => 'q' + (Math.floor((Number(riyadhToday(now).slice(5, 7)) - 1) / 3) + 1);
+const monthEnd = (y, m) => `${y}-${pad(m)}-${pad(new Date(Date.UTC(y, m, 0)).getUTCDate())}`;
+export function periodRange(per, now = Date.now(), { cycles = [] } = {}) {
+  const today = riyadhToday(now);
+  const y = Number(today.slice(0, 4)), mo = Number(today.slice(5, 7));
+  const p = String(per || '');
+  if (/^y\d{4}$/.test(p)) { const yy = p.slice(1); return { key: p, from: `${yy}-01-01`, to: `${yy}-12-31`, label: yy }; }
+  if (p === 'm') return { key: 'm', from: `${y}-${pad(mo)}-01`, to: monthEnd(y, mo), label: `${MONTHS[mo - 1]} ${y}` };
+  if (p.startsWith('cycle:')) {
+    const id = p.slice(6);
+    const c = (cycles || []).find(x => String(x.id) === id);
+    if (c && c.from) return { key: p, from: c.from, to: c.to || '9999-12-31', label: c.label || 'دورة المجلس' };
+  }
+  const q = /^q[1-4]$/.test(p) ? Number(p[1]) : Number(currentPer(now)[1]);
+  return { key: 'q' + q, from: `${y}-${pad(q * 3 - 2)}-01`, to: monthEnd(y, q * 3), label: `${QUARTER_NAMES[q - 1]} ${y}` };
+}
+/* هل يقع تاريخ (أو مدى [a,b]) داخل الفترة؟ بلا تاريخ ← null (غير معروف) */
+export function inPeriod(range, a, b = a) {
+  const s = String(a || b || '').slice(0, 10), e = String(b || a || '').slice(0, 10);
+  if (!s && !e) return null;
+  return s <= range.to && e >= range.from;
+}

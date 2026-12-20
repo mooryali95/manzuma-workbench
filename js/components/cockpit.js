@@ -6,6 +6,7 @@
 import { buildCockpit, NEED_LIMIT, SOON_DAYS, PULSE, PULSE_KEYS, pulseHref, pulseStampKey, pulseSentence, pulseArrow, rollStamp } from '../cockpit-model.js';
 import { countHealthWas } from '../trend-model.js';
 import { visibleWorks } from '../visible-works.js';
+import { activeFilter, withCtx, isDefaultCtx } from '../context-model.js';   /* R3 */
 import { annualModel } from '../annual-model.js';
 import { deckTargets, topPlan, TARGET_STATES } from '../plan-deck-model.js';
 import { planningScope, planParams } from '../council-data.js';
@@ -55,6 +56,7 @@ function whoOf(store) {
     councils: Array.isArray(la?.rows) ? la.rows.map(r => `${r.council_id}:${r.role || ''}`).concat(la.all_councils ? ['*all'] : []) : null };
 }
 function pulsePrev(store, m, level, access, today) {
+  if (!isDefaultCtx(activeFilter()?.ctx)) return {};   /* R3: بسياق مفلتر لا ختم ولا سهم (الختم للعدّ الكامل وحده) */
   const all = prefs.getJSON(PULSE_STAMP, {}) || {};
   const k = pulseStampKey(whoOf(store), level);
   const { prev, next } = rollStamp(all[k], today, m.counts);
@@ -94,7 +96,11 @@ export function cockpitModel(store, params = {}, level = { orgId: null, brandId:
   });
   const lv = { orgId: m.orgId, brandId: m.brandId };
   const prev = pulseOnly ? {} : pulsePrev(store, m, lv, access, today);
-  const stats = PULSE_KEYS.map(k => ({ key: k, ...PULSE[k], n: m.counts[k], arrow: pulseArrow(m.counts[k], prev[k]), href: pulseHref(k, lv) }));
+  /* R3: روابط الأرقام الكبرى تحمل الفترة والوسوم، فعدد صفوف القائمة = الرقم */
+  const cx = activeFilter()?.ctx || null;
+  const cxHref = (h) => cx ? withCtx(h, cx) : h;
+  const stats = PULSE_KEYS.map(k => ({ key: k, ...PULSE[k], n: m.counts[k], arrow: pulseArrow(m.counts[k], prev[k]), href: cxHref(pulseHref(k, lv)) }));
+  if (cx) for (const k of m.kinds || []) k.href = cxHref(k.href);
   return { ...m, today, annualHref, name: levelName(full, level), owner, sentence: pulseSentence(m.counts, m.works), stats };
 }
 
@@ -175,7 +181,8 @@ function needRow(n, i) {
 export function queueHref(m) {
   const q = new URLSearchParams({ f_o: m.orgId || '' });
   if (m.brandId) q.set('f_b', m.brandId);
-  return '#queue?' + q.toString();
+  const cx = activeFilter()?.ctx;   /* R3: الطابور بالسياق نفسه */
+  return cx ? withCtx('#queue?' + q.toString(), cx) : '#queue?' + q.toString();
 }
 
 export function cockpitHtml(m) {

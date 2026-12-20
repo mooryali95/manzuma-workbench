@@ -345,6 +345,8 @@ async function checkAnnual({ page, $, go, fits, stored, confirm }) {
     await confirm();
     await $(scope(k)+'[data-ap-unlink]').waitFor();
   }
+  /* ينتظر استقرار إعادة الرسم بعد آخر ربط: العدّ الفوري قد يقع بين مسح الجسم وإعادة رسمه */
+  await page.waitForFunction(() => document.querySelectorAll('[data-ap-target]').length === 3, null, { timeout: 15000 });
   assert.equal(await $('[data-ap-target]').count(),3);
   assert.equal(await $('.ap dd').nth(1).innerText(),'1');
   await $('[data-ap-edit]').click();

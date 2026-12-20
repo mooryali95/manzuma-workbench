@@ -88,6 +88,9 @@ jobs:
       - name: "الوضع يصل إلى الصفحة (R2): الصفحات الخمس تختلف بين القيادة والتشغيل"
         if: matrix.group == 'navigation'
         run: node tests/e2e/modes-pages.e2e.mjs
+      - name: "شريط السياق (R3): الفترة والوسوم في الصفحات الخمس بالوضعين"
+        if: matrix.group == 'navigation'
+        run: node tests/e2e/context-bar.e2e.mjs
       - name: "الطابور (L6): يحتاج قرارك كاملاً بأفعال جماعية، والأدوات المجمّعة"
         if: matrix.group == 'navigation'
         run: node tests/e2e/queue.e2e.mjs

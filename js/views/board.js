@@ -25,7 +25,8 @@ import { count } from '../ar.js';
 import { parseScoped, rememberScope, serializeFilters, activeCount, filterBarHtml, bindFilterBar } from '../filters.js';
 import { prependHubTabs, isLeadView } from '../components/hub-tabs.js';
 import { dualDate, pageDate } from '../dates.js';
-import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
+import { workBadgesFor } from '../components/work-badges.js';
+import { cxTagHtml } from '../components/context-bar.js';   /* R3 */   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 /* v6.61: النموذج نُقل إلى board-model.js؛ يُعاد تصديره هنا للتوافق */
@@ -171,7 +172,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     </header>
     ${kpiHtml}
     ${chips}
-    ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['o', 'c', 'pf', 'b', 'e', 'k', 's'] : ['o', 'b', 'e', 'k', 's'], count: R.rows.length, total: null })}
+    ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['o', 'c', 'pf', 'b', 'e'] : ['o', 'b', 'e'], count: R.rows.length, total: null })}
     ${body}
   </section>`;
   prependHubTabs(root, store);
@@ -313,7 +314,8 @@ function cardsHtml(store, M, selPf, selCol, group) {
     const n = it.node, b = it.brandId != null ? brands.get(String(it.brandId)) : null;
     return `${n.lineName ? `<span class="bd-chip line">الخط: ${esc(n.lineName)}</span>` : ''}${b ? `<span class="bd-chip brand" style="--chip:${attr(b.color || 'var(--ink-3)')}"><i class="bd-dot" style="background:var(--chip)"></i>${esc(b.name)}</span>` : ''}`;
   };
-  const badge = (h) => h === 'paused' ? '<span class="badge-paused">موقوف</span>' : `<span class="bd-badge ${h}">${HEALTH_LABEL[h]}</span>`;
+  /* R3: النوع والحالة شارتان تضبطان رقاقة السياق (النوع/الحالة صارا في شريط السياق وحده) */
+  const badge = (h) => h === 'noplan' ? `<span class="bd-badge ${h}">${HEALTH_LABEL[h]}</span>` : cxTagHtml('s', h, HEALTH_LABEL[h], h === 'paused' ? 'badge-paused' : 'bd-badge ' + h);
   /* المشاريع التي أبوها مبادرة في الخلية نفسها تُعرض داخلها */
   const children = new Map();
   for (const it of list) {
@@ -327,7 +329,7 @@ function cardsHtml(store, M, selPf, selCol, group) {
   const cards = tops.map(it => {
     const kids = children.get(it.node.key) || [];
     return `<article class="bd-card ${it.health}">
-      <div class="bd-card-top"><span class="bd-kind">${esc(LEVEL[it.node.kind]?.label || '')}</span>${badge(it.health)}</div>
+      <div class="bd-card-top">${cxTagHtml('t', it.node.kind, LEVEL[it.node.kind]?.label || '', 'bd-kind') || `<span class="bd-kind">${esc(LEVEL[it.node.kind]?.label || '')}</span>`}${badge(it.health)}</div>
       <a class="bd-card-title" href="#item?id=${attr(encodeURIComponent(it.node.id))}">${esc(it.node.name)}</a>
       <div class="bd-chips">${workBadgesFor(store.full, it.node.id)}${chips(it)}</div>
       ${kids.length ? `<div class="bd-strip" aria-label="المشاريع">${kids.map(k =>

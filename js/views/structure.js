@@ -7,6 +7,7 @@ import { workBadgesFor } from '../components/work-badges.js';
  * #structure?tab=concept|product|initiative|project&concept=…&q=…
  */
 
+import { activeFilter, withCtx } from '../context-model.js';   /* R3: تبويبات الأرقام بالسياق نفسه */
 import { groupByEntity, homeAccessors, flattenGroups, entityLabeler } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { structureRows, structureCounts, KIND } from '../item-model.js';
@@ -45,7 +46,7 @@ function renderPulseList(root, store, params) {
     <header class="px-head"><h2>${esc(PULSE[key].icon)} ${esc(PULSE[key].title)} <span class="px-n tnum" data-pulse-count>${rows.length}</span></h2>
       <span class="it-muted">${esc(m.name)}</span>
       <a class="btn sm ghost" href="${attr(back)}">العودة إلى نظرة</a></header>
-    <nav class="px-tabs" aria-label="أرقام نظرة">${PULSE_KEYS.map(k => `<a class="btn sm${k === key ? ' primary' : ''}" href="${attr(pulseHref(k, lv))}"${k === key ? ' aria-current="page"' : ''}>${esc(PULSE[k].label)} <b class="tnum">${m.counts[k]}</b></a>`).join('')}</nav>
+    <nav class="px-tabs" aria-label="أرقام نظرة">${PULSE_KEYS.map(k => `<a class="btn sm${k === key ? ' primary' : ''}" href="${attr(activeFilter() ? withCtx(pulseHref(k, lv), activeFilter().ctx) : pulseHref(k, lv))}"${k === key ? ' aria-current="page"' : ''}>${esc(PULSE[k].label)} <b class="tnum">${m.counts[k]}</b></a>`).join('')}</nav>
     ${rows.length ? `<ol class="px-rows" role="list">${rows.map(r => `<li class="px-row" data-pulse-row="${attr(r.key)}" data-pulse-type="${attr(r.type)}">
       <a href="${attr(r.href)}">${esc(r.title)}</a><span class="px-sub">${r.label ? esc(r.label) + ' · ' : ''}${esc(r.sub)}</span>
       <span class="px-badge${r.follow ? ' follow' : ''}">${r.follow ? 'للمتابعة' : esc(r.action || 'افتح')}</span></li>`).join('')}</ol>`

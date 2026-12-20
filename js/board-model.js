@@ -13,6 +13,7 @@ import { activeCount, matchItem } from './filters.js';
 import { addDays } from './dates.js';
 import { planSpan } from './roadmap-model.js';
 import { resolveKind, kindList } from './kind-model.js';
+import { activeFilter } from './context-model.js';   /* R3: مرشّح السياق كـvisibleWorks */
 
 export const NONE = '_';                 /* عمود «بلا خط» أو «بلا براند» */
 /* R1: «العمل» منتج أو مبادرة أو مشروع كقمرة القيادة (visibleWorks)، فيتطابق عدد «كل المحافظ» مع «نظرة» */
@@ -30,8 +31,10 @@ export function boardModel(store, f, group = 'line', today = todayISO()) {
   const fOn = activeCount(fSc) > 0;
   const brandName = new Map((store.brands || []).map(b => [String(b.id), b]));
   const items = [];
+  const cx = activeFilter();
   for (const n of H.list) {
     if (n.level !== 'item' || n.hidden || !KINDS.has(n.kind)) continue;
+    if (cx && !cx(n.raw || {})) continue;
     if (fOn && !matchItem(store, H, n, fSc, today)) continue;
     const p = pathOf(H.nodes, n.key);
     const ov = n.home?.portfolioId ?? n.raw?.portfolio_override_id;   /* S1: resolveHome */
@@ -165,11 +168,13 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
   const fItems = { ...f, q: '', c: [], pf: [] };
   const fiOn = activeCount(fItems) > 0;
   const hit = new Set();
+  const cx = activeFilter();
   const norm = (s) => String(s || '').toLowerCase();
   for (const n of H.list) {
     if (n.level !== 'item' || n.hidden || !KINDS.has(n.kind)) continue;
     const raw = n.raw || {};
     if (DONE.has(String(raw.status || '').toLowerCase())) continue;
+    if (cx && !cx(raw)) continue;
     if (fiOn && !matchItem(store, H, n, fItems, today)) continue;
     /* v6.61: العضوية بالمحفظة الفعلية (portfolio_override_id أولاً) كبيت المحفظة، وإلا مسار الشجرة */
     const ov = n.home?.portfolioId ?? raw.portfolio_override_id;   /* S1: resolveHome */

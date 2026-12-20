@@ -8,6 +8,7 @@
  */
 import { applyLevel, TOP } from './level-model.js';
 import { resolveHome } from './hierarchy-model.js';
+import { activeFilter } from './context-model.js';   /* R3: مرشّح السياق (فترة ووسوم) */
 
 const S = (v) => (v == null ? '' : String(v));
 
@@ -23,12 +24,15 @@ export const seesPortfolios = (access) => !access || typeof access.canSee !== 'f
  *   بلا «المحافظ» لا أعمال (هي بيانات محافظ). رؤية المجلس: تحصرها البيانات أصلاً (RLS/mw-local-access)،
  *   وcanSeeCouncil إن مُرِّرت تحصر فوقها.
  */
-export function visibleWorks(src, access = null, { level = TOP } = {}) {
+export function visibleWorks(src, access = null, { level = TOP, filter } = {}) {
   if (!seesPortfolios(access)) return [];
   const full = src?.full || src || {};
   const seeC = typeof access?.canSeeCouncil === 'function' ? access.canSeeCouncil : null;
+  /* R3: filter صريح (دالة)، أو false بلا سياق، وإلا مرشّح السياق النشط للعرض الحالي */
+  const ctx = filter === false ? null : typeof filter === 'function' ? filter : activeFilter();
   return applyLevel(full, level).works.filter(w => {
     if (!liveWork(w)) return false;
+    if (ctx && !ctx(w)) return false;
     if (!seeC) return true;
     const cid = resolveHome(w, full).councilId;
     return cid == null || !!seeC(S(cid));

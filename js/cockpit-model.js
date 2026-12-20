@@ -18,7 +18,8 @@ import { isRedOpen } from './finance-model.js';
 import { DONE } from './scope-model.js';
 import { latePhase, isDone } from './metrics.js';
 import { hasBaseline, LATE_NO_BASELINE } from './health-model.js';   /* R1: وسم «متأخر (بلا خط أساس)» */   /* L1: تعريف المرحلة المتأخرة الواحد */
-import { visibleWorks, seesPortfolios } from './visible-works.js';   /* L3: المصفاة الواحدة */
+import { visibleWorks, seesPortfolios } from './visible-works.js';
+   /* L3: المصفاة الواحدة */
 
 const S = (v) => (v == null ? '' : String(v));
 const nameOf = (r) => r?.name_ar || r?.name || '';
@@ -99,7 +100,7 @@ export function buildCockpit(full = {}, opts = {}) {
     if (oid) card.split.set(oid, (card.split.get(oid) || 0) + 1);
     for (const p of phasesBy.get(S(w.id)) || []) {
       const d = phaseDate(p);
-      if (p.is_milestone && !done(p) && d && d >= today && d <= soonEnd) card.soon++;
+      if (p.is_milestone && !done(p) && d && d >= today && d <= soonEnd) card.soon++;   /* «خلال 30 يوماً» نافذة صريحة في عنوانها، لا الفترة */
     }
     if (card.finance) card.finance.redRisks += (full.risks || []).filter(r => S(r.item_id) === S(w.id) && isRedOpen(r)).length;
   }

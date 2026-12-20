@@ -63,7 +63,10 @@ import { openPushSettings } from './components/push-settings.js';   /* v6.68: إ
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, isOpsOnlyRoute, startRouteFor, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
-import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope } from './filters.js';
+import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, parseScopedContext, rememberContext } from './filters.js';
+import { parseContext, hasContextParams, contextParams, setActiveFilter, activeFilter, CTX_PARAMS, migrateLegacyTags } from './context-model.js';   /* R3 */
+import { contextFilter } from './health-model.js';   /* R3 */
+import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
 import { resolveLevel, levelRouteParams, orgsList, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
@@ -285,6 +288,29 @@ class Router {
     /* R2: الوضع يصل إلى الصفحة: الصفحات المشتركة (نظرة، المحافظ، المجالس، الخطة، اليوم) ترسم بحسبه */
     const mode = navMode();
     document.body.dataset.mode = mode;
+    /* R3 «شريط السياق»: الصفحات المشتركة في الوضعين تحمل الفترة والوسوم (الرابط أولاً ثم آخر سياق)،
+       وغيرها يطبّقها فقط إن حملها الرابط صراحة (قائمة رقم «نظرة» من رابطه) */
+    {
+      const shared = CTX_VIEWS.has(view);
+      let cx = null;
+      if (shared) {
+        /* R3: الروابط القديمة بفلتر النوع/الحالة (f_k/f_s) في الصفحات المشتركة تُنقل إلى الوسوم (xt/xs)، فلا فلتر خفي */
+        const mig = migrateLegacyTags(params);
+        if (mig) {
+          params = mig;
+          try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
+        }
+        const r = parseScopedContext(params);
+        cx = r.ctx;
+        if (r.restored) {
+          params = { ...params, ...contextParams(cx) };
+          try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
+        }
+      } else if (hasContextParams(params)) cx = parseContext(params);   /* غيرها (قائمة الرقم، الطابور، الكيان، المنظورات): بالسياق الصريح في الرابط وحده، لا المحفوظ ولا الربع الافتراضي */
+      setActiveFilter(cx ? contextFilter(store, cx) : null);
+      const pageC = String(params.f_c || '').split(',').filter(Boolean);
+      renderContextBar(document.getElementById('ctx-bar'), { show: shared, full: store.full || {}, ctx: cx || { per: '', tags: {} }, onChange: goContext, pageCouncils: pageC });
+    }
     let pending;
     const lazy = (key, loader, pick, args = [root, store, this, params]) => {
       if (arrive) {
@@ -723,6 +749,13 @@ function renderShellHeader(rootHeader) {
 
   syncCouncilTitle();
   bindScopeKeys();
+  bindContextTags((k, v) => {   /* R3: شارة بطاقة ← رقاقة السياق المطابقة */
+    const { params } = hashRoute();
+    const cur = activeFilter()?.ctx || parseContext(params);
+    const tags = { ...(cur.tags || {}) };
+    tags[k] = [...new Set([...(tags[k] || []), String(v)])];
+    goContext({ ...cur, tags });
+  });
   bindWorkBadges({ onFilter: badgeFilter, onLevel: (orgId) => orgId && pickLevel({ orgId, brandId: null }, { byBar: false }) });   /* V3 */
 
   /* دليل سريع */
@@ -1019,6 +1052,17 @@ function pickLevel(lv, { byBar = true } = {}) {
   navLevel(toView, next);
   if (OUTSIDE_VIEWS.has(view)) { levelByBar = false; syncCouncilTitle(); }
 }
+/* R3: تغيير السياق: يُحفظ ثم يُكتب في الرابط (بقية المعاملات كما هي، ولو فارغة كـf_o=) */
+const CTX_VIEWS = new Set(['home', 'board', 'councils', 'roadmap', 'today']);
+function goContext(next) {
+  rememberContext(next);
+  const [v, qs = ''] = location.hash.slice(1).split('?');
+  const q = new URLSearchParams(qs);
+  for (const k of CTX_PARAMS) q.delete(k);
+  for (const [k, val] of Object.entries(contextParams(next))) q.set(k, val);
+  const str = q.toString();
+  location.hash = (v || 'home') + (str ? '?' + str : '');
+}
 /* انتقال من الشريط: العلم levelByBar يُصفَّر في كل مسار (لم يتغيّر الرابط، أو خطأ) */
 function navLevel(view, next) {
   const before = location.hash;
@@ -1283,6 +1327,7 @@ async function boot() {
   }
   shell.innerHTML = `
     <header class="app-header" id="shell-header"></header>
+    <div class="cx-host" id="ctx-bar" hidden></div>
     <div class="ds-banner" id="setup-banner" role="status" hidden></div>
     <div class="ops-banner" id="ops-banner" role="region" aria-label="صفحة تشغيل" hidden></div>
     <div id="section-tabs"></div>
