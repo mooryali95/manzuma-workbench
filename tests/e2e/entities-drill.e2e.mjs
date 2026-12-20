@@ -253,6 +253,8 @@ async function run(vp) {
   const opsHref = await page.$eval('.dd [data-dd-ops]', a => a.getAttribute('href'));
   await page.click('.dd [data-dd-ops]');
   await settle(page, () => document.body.dataset.navMode === 'ops');
+  /* R6: ينتظر تحويل f_c إلى xc (replaceState) قبل قراءة الرابط، وإلا تقع القراءة بينهما */
+  await page.waitForFunction(() => /[?&]xc=/.test(location.hash), null, { timeout: 15000 }).catch(() => {});
   check(await page.evaluate(() => document.body.dataset.navMode) === 'ops' && (await hashNow(page)).startsWith('#board') && /xc=c_m1/.test(await hashNow(page)) && /f_pf=pf_m1/.test(await hashNow(page)), '«افتح في التشغيل» ينقل إلى التشغيل وصفحته بنطاق الخلية (R6: مجلس الخلية وسم xc)', `${opsHref} → ${await hashNow(page)}`);
   check(!(await ddOpen(page)), 'لا درج في التشغيل');
   /* R6: وسم المجلس سياق يرافق التنقل (R3)؛ يُمسح كي لا يحصر الخطوات التالية */
