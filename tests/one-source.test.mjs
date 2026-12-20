@@ -83,6 +83,30 @@ test('المنجز والمؤرشف خارج العدّ في كل الصفحات
   assert.deepEqual([bd.n, bd.late], [t.n, t.late]);
 });
 
+test('C1: العمل المغلق خارج العدّ في كل الصفحات معاً', async () => {
+  const seed = oneSourceSeed(TODAY);
+  seed.products.find(r => r.id === 'w_m_exec_late').closed_at = '2026-12-10T12:00:00+03:00';
+  const s = await boot(seed);
+  for (const [name, level] of Object.entries(LEVELS)) {
+    const t = levelTally(s, { level, today: TODAY });
+    const ck = buildCockpit(s.full, { level, today: TODAY, healthOf: r => verdictOf(s, r, TODAY) });
+    const bd = rowsModel(s, parseScoped(level.orgId ? { f_o: level.orgId } : {}), { today: TODAY }).total;
+    const bm = boardModel(s, parseScoped(level.orgId ? { f_o: level.orgId } : {}), 'line', TODAY).kpi;
+    const L = applyLevel(s.full, level);
+    const cn = verdictTally(s, worksInCouncils(s, L.councils.map(c => c.id)), TODAY);
+    const lens = pfLens(s.full, { ctx: lensContext(s.full, { today: TODAY, councils: L.councils, restricted: !L.top, orgs: s.orgs,
+      councilKinds: s.councilKinds, portfolioKinds: s.portfolioKinds, healthOf: r => verdictOf(s, r, TODAY) }) });
+    const ln = Object.values(lens.total).reduce((a, c) => ({ n: a.n + c.n, late: a.late + c.health.late, at_risk: a.at_risk + c.health.at_risk }), { n: 0, late: 0, at_risk: 0 });
+    const expect = { n: t.n, late: t.late, at_risk: t.at_risk };
+    if (name !== 'الأهلية') assert.equal(t.n, name === 'القمة' ? 36 : 9, 'المغلق نقص واحداً · ' + name);
+    assert.deepEqual({ n: ck.works, late: ck.counts.late, at_risk: ck.counts.risk }, expect, 'نظرة · ' + name);
+    assert.deepEqual({ n: bd.n, late: bd.late, at_risk: bd.at_risk }, expect, 'كل المحافظ (صفوف) · ' + name);
+    assert.deepEqual({ n: bm.active, late: bm.late, at_risk: bm.at_risk }, expect, 'كل المحافظ (مصفوفة) · ' + name);
+    assert.deepEqual({ n: cn.n, late: cn.late, at_risk: cn.at_risk }, expect, 'المجالس · ' + name);
+    assert.deepEqual(ln, expect, 'المنظورات · ' + name);
+  }
+});
+
 test('وسم «متأخر (بلا خط أساس)» للمتأخر بلا خطة مربوطة ولا خطة معتمدة', async () => {
   const seed = oneSourceSeed(TODAY);
   delete seed.products.find(r => r.id === 'w_m_exec_late').plan_state;

@@ -7,6 +7,7 @@
  *  - Click an item → navigate to project detail or workbench
  */
 
+import { closedSectionHtml } from '../components/close-work.js';   /* C1 */
 import { fmtSAR, fmtPct, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER } from '../finance-model.js';   /* v6.70 */
 import { barHtml } from '../components/finance-tab.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
@@ -623,6 +624,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       </div>
       <div class="ph-fp"></div>
       <div class="ph-list"></div>
+      ${closedSectionHtml(store, m.closed || [])}
     </section>
     ${linkedSectionHtml(store, 'portfolio', pfId)}`;
 

@@ -7,8 +7,8 @@
  * الصحة من healthOfItem، والعضوية من pathOf (تعمل في الوضعين المسطّح وغيره).
  */
 import { pathOf, brandOf, todayISO } from './tasks-model.js';
-import { verdictOf as healthOfItem } from './health-model.js';   /* R1: الحكم الموحّد بذاكرته */
-import { DONE } from './scope-model.js';   /* L1: تعريف المنجز الواحد */
+import { verdictOf as healthOfItem, countedWork } from './health-model.js';
+import { isClosed } from './close-model.js';   /* C1 */   /* R1: الحكم الموحّد بذاكرته */
 import { activeCount, matchItem } from './filters.js';
 import { addDays } from './dates.js';
 import { planSpan } from './roadmap-model.js';
@@ -34,6 +34,7 @@ export function boardModel(store, f, group = 'line', today = todayISO()) {
   const cx = activeFilter();
   for (const n of H.list) {
     if (n.level !== 'item' || n.hidden || !KINDS.has(n.kind)) continue;
+    if (isClosed(n.raw)) continue;   /* C1: المغلق خارج المصفوفة (يُعدّ منجزاً كما في levelTally) */
     if (cx && !cx(n.raw || {})) continue;
     if (fOn && !matchItem(store, H, n, fSc, today)) continue;
     const p = pathOf(H.nodes, n.key);
@@ -173,7 +174,7 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
   for (const n of H.list) {
     if (n.level !== 'item' || n.hidden || !KINDS.has(n.kind)) continue;
     const raw = n.raw || {};
-    if (DONE.has(String(raw.status || '').toLowerCase())) continue;
+    if (!countedWork(raw)) continue;   /* C1: المنجز والمغلق كـlevelTally */
     if (cx && !cx(raw)) continue;
     if (fiOn && !matchItem(store, H, n, fItems, today)) continue;
     /* v6.61: العضوية بالمحفظة الفعلية (portfolio_override_id أولاً) كبيت المحفظة، وإلا مسار الشجرة */

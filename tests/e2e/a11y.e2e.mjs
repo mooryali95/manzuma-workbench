@@ -173,6 +173,16 @@ try {
       const v = await axe(page);
       check(!v.length, `التشغيل · ${h} بلا مخالفات`, `${v.length}: ` + v.slice(0, 30).join(' | '));
     }
+    /* C1: صفحة العمل في «التشغيل» بزر «✅ أغلق المشروع»، وورقة الإغلاق مفتوحة */
+    await gotoHash(page, '#item?id=w1');
+    { const v = await axe(page); check(!v.length, 'التشغيل · #item?id=w1 بلا مخالفات', `${v.length}: ` + v.slice(0, 30).join(' | ')); }
+    const cw = page.locator('[data-a="close-work"]').first();
+    if (check(await cw.count() > 0, 'زر «✅ أغلق المشروع» في صفحة العمل (التشغيل)')) {
+      await cw.click(); await page.waitForSelector('.cw-sheet', { timeout: 3000 }).catch(() => {});
+      const v = await axe(page);
+      check(!v.length, 'ورقة الإغلاق بلا مخالفات', `${v.length}: ` + v.slice(0, 30).join(' | '));
+      await page.keyboard.press('Escape'); await page.waitForTimeout(200);
+    }
     await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead'));
     await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
     /* V3: شارات العمل أزرار حقيقية بوسم aria، وبطاقات اللوحة بشاراتها بلا مخالفات */

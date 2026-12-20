@@ -1005,3 +1005,29 @@ body.mt-open #section-tabs, body.cb-printing #section-tabs{ display:none !import
     contain-intrinsic-block-size: auto 56px;
   }
 }
+
+/* ─── C1 «إغلاق المشروع»: ورقة المعاينة والشارة ─── */
+.cw-sheet{ width:min(440px, calc(100vw - 16px)); }
+.cw-sheet .os-body{ padding:12px 14px 14px; display:grid; gap:10px; }
+.cw-field{ display:grid; gap:4px; font-weight:700; font-size:var(--fs-sm); }
+.cw-field input, .cw-field textarea{ font:inherit; font-weight:400; padding:8px 10px; border:1px solid var(--line-strong); border-radius:var(--r-sm); background:var(--paper); color:var(--ink-1); max-width:100%; }
+.cw-dual{ margin:-4px 0 0; font-size:var(--fs-xs); }
+.cw-plan{ display:grid; gap:6px; padding:10px; border:1px solid var(--line); border-radius:var(--r-md); background:var(--softer); }
+.cw-check{ display:flex; gap:8px; align-items:flex-start; font-weight:700; cursor:pointer; }
+.cw-check input{ margin-top:4px; }
+.cw-tasks{ list-style:none; margin:0; padding:0; display:grid; gap:2px; max-height:160px; overflow:auto; font-size:var(--fs-sm); }
+.cw-tasks li{ display:flex; justify-content:space-between; gap:8px; min-width:0; }
+.cw-tasks li span{ overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cw-note{ margin:0; font-size:var(--fs-sm); color:var(--warn-ink); }
+.cw-fail{ display:grid; gap:6px; padding:10px; border:1px solid var(--danger); border-radius:var(--r-md); background:var(--danger-bg); }
+.cw-fail p{ margin:0; }
+.cw-acts{ display:flex; flex-wrap:wrap; gap:8px; }
+.cw-closed{ margin-top:10px; }
+.cw-closed > summary{ cursor:pointer; font-weight:700; color:var(--ink-2); padding:6px 0; }
+.cw-closed-date{ font-size:var(--fs-xs); color:var(--ink-3); }
+.cw-chip{ display:inline-flex; align-items:center; padding:1px 8px; border-radius:var(--r-pill); font-size:var(--fs-xs); font-weight:700; white-space:nowrap; }
+.cw-chip.is-good{ background:var(--good-bg); color:var(--good-ink); }
+.cw-chip.is-warn{ background:var(--warn-bg); color:var(--warn-ink); }
+.cw-closed-list{ list-style:none; margin:4px 0 0; padding:0; display:grid; gap:6px; }
+.cw-closed-list li{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; min-width:0; }
+.cw-closed-list a{ font-weight:700; overflow-wrap:anywhere; }

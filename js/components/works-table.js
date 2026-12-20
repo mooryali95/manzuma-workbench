@@ -22,6 +22,10 @@ import { bulkBarHtml, bindBulkBar } from './bulk-bar.js';
 import { confirmDiff } from './impact-dialog.js';
 import { offerUndo } from './undo.js';
 import { toastError, toastInfo } from './toast.js';
+import { closedSectionHtml } from './close-work.js';   /* C1 */
+import { visibleWorks } from '../visible-works.js';
+import { isClosed } from '../close-model.js';
+import { isDone } from '../metrics.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
@@ -49,6 +53,22 @@ export function worksTableRows(store, params = {}) {
     /* المراحل اليدوية من البيانات كلها (store.full) لا من حالة المجلس الحالي */
     phasesOf: (id) => (full.project_phases || []).filter(p => String(p.item_id) === id),
     canWrite: (_w, cid) => canWriteCouncil(store, cid)
+  });
+}
+
+/* C1: الأعمال المغلقة في النطاق نفسه (خارج العدّ؛ تُعرض مطوية «المكتملة (n)») */
+export function closedWorksAt(store, params = {}) {
+  const full = store.full || {};
+  let level = null;
+  try { if (store.orgsEnabled) level = resolveLevel('board', effectiveParams(params), full); } catch { level = null; }
+  const f = parseScoped(params);
+  const cs = f._cFromO ? [] : f.c.map(String), pfs = f.pf.map(String);
+  return visibleWorks(full, viewAccess(store), { level: level || undefined }).filter(w => {
+    if (!isClosed(w) || isDone(w.status)) return false;
+    if (!cs.length && !pfs.length) return true;
+    const h = resolveHome(w, full);
+    if (cs.length && !cs.includes(S(h.councilId))) return false;
+    return !pfs.length || pfs.includes(S(h.portfolioId));
   });
 }
 
@@ -101,6 +121,7 @@ export function renderWorksTable(host, store, router, params = {}) {
       <thead><tr>${anyW ? '<th scope="col" class="wt-ck"><span class="sr-only">تحديد</span></th>' : ''}<th scope="col">العنوان</th><th scope="col">النوع</th><th scope="col">المحفظة</th><th scope="col">المجلس</th><th scope="col">المسؤول</th><th scope="col">الحالة/الحكم</th><th scope="col">المعلم التالي</th><th scope="col">الموعد</th></tr></thead>
       <tbody>${rows.map(r => rowHtml(r, anyW)).join('')}</tbody></table>`
       : '<p class="wt-empty muted" data-wt-empty>لا أعمال في هذا النطاق.</p>'}
+    ${closedSectionHtml(store, closedWorksAt(store, params))}
   </section>`;
 
   const byId = new Map(rows.map(r => [r.id, r]));
