@@ -248,8 +248,12 @@ class Router {
         try { const pf0 = parseFilters(params); if (view === 'board' && !('f_c' in params)) pf0.c = peekScope().c; rememberScope(pf0); } catch {}
       }
       /* R4: درج من مستوى سابق لا يبقى مفتوحاً على مستوى جديد (أي مسار غيّر المستوى) */
-      if (params.dr && lastLevel && !sameLevel(lastLevel, lvl)) {
-        params = { ...params }; delete params.dr;
+      /* C2: والأصل (from) كذلك: قائمة من مستوى سابق لا تُخطى في مستوى جديد */
+      /* C2: صفحة العمل تأخذ براند العمل نفسه؛ الانتقال أصل↔عمل في الكيان نفسه بفرق البراند وحده ليس تغيير مستوى
+         (تغيير الشريط يمر بـnavLevel الذي يسقطهما صراحةً) */
+      const brandOnlyHop = lastLevel && String(lastLevel.orgId ?? '') === String(lvl.orgId ?? '') && (view === 'item' || lastLevelView === 'item');
+      if ((params.dr || params.from) && lastLevel && !sameLevel(lastLevel, lvl) && !brandOnlyHop) {
+        params = { ...params }; delete params.dr; delete params.from;
         this.currentRoute = { view, params };
         const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== null)
           .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
@@ -258,6 +262,7 @@ class Router {
       const msg = switchToast(store.full, lastLevel, lvl, { byBar: levelByBar });
       if (msg) { try { toastInfo(msg); } catch {} }
       lastLevel = lvl;
+      lastLevelView = view;
     }
     levelByBar = false;
     const scope = resolvedScope(view, params);
@@ -1029,6 +1034,7 @@ function currentScope() {
 /* U1: الشارة والصفحات من مصدر واحد (js/scope.js): الرابط أولاً ثم النطاق المحفوظ */
 function resolvedScope(view, params = {}) { return resolveScope(view, params, store); }
 /* V1: شريط المستوى بجوار الشعار يحل محل الشارة: منظومة قيمة ← الكيان ← البراند، وفلتر الصفحة رقاقة بعده */
+let lastLevelView = '';   /* C2 */
 let lastLevel = null, levelByBar = false;
 function syncCouncilTitle() {
   const el = document.getElementById('level-bar');
@@ -1086,7 +1092,7 @@ function pickLevel(lv, { byBar = true } = {}) {
   levelByBar = byBar;   /* V3: شارة 🔗 تنتقل بالمساعد نفسه لكن بتنبيه «انتقلت إلى…» */
   const { view, params } = hashRoute();
   const sc = setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
-  const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council' && k !== 'dr'
+  const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council' && k !== 'dr' && k !== 'from'
     && !(view === 'relations' && ['rl_o', 'rl_c', 'rl_p', 'rl_work', 'rl_place'].includes(k))
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
   let toView = view || 'board', next = { ...keep, ...sc };
@@ -1138,7 +1144,7 @@ function goContext(next) {
 /* انتقال من الشريط: العلم levelByBar يُصفَّر في كل مسار (لم يتغيّر الرابط، أو خطأ) */
 function navLevel(view, next) {
   /* R4: تغيير المستوى يغلق درج التفصيل (dr يخص المستوى السابق) */
-  if (next && 'dr' in next) { next = { ...next }; delete next.dr; }
+  if (next && ('dr' in next || 'from' in next)) { next = { ...next }; delete next.dr; delete next.from; }
   const before = location.hash;
   try { router?.navigate ? router.navigate(view, next) : (location.hash = view + '?' + new URLSearchParams(next)); }
   finally { if (location.hash === before) levelByBar = false; }
@@ -1151,7 +1157,7 @@ function clearPageFilter(sc) {
   const up = params.f_pf && sc.councilId ? setScope(store, { c: [String(sc.councilId)] })
     : setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
   if (params.f_pf && sc.councilId && lv.orgId) { up.f_o = lv.orgId; if (lv.brandId) up.f_b = lv.brandId; }
-  const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council' && k !== 'dr'
+  const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council' && k !== 'dr' && k !== 'from'
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
   /* R6: على «كل المحافظ» مجلس الصفحة هو وسم xc؛ الصعود من المجلس يسقطه أيضاً */
   if ((view || 'board') === 'board' && !(params.f_pf && sc.councilId)) { delete keep.xc; dropContextCouncil(); }

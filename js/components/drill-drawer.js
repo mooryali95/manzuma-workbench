@@ -6,9 +6,11 @@
  *  • الإتاحة: role="dialog" وaria-modal وحصر التركيز وEsc وإعادة التركيز إلى ما فتحه، والخلفية inert.
  *  • القائمة بالمكوّن الواحد work-rows.js، وتفصيل العمل بشريط الرحلة (journey-strip.js).
  *  • «افتح في التشغيل»: ينقل الوضع إلى «التشغيل» ويفتح الصفحة التي تعرض القائمة نفسها (opsHref).
+ * C2: dr=c:<كائن>:<معرّف>:<قائمة> (عدّادات الصفحات) يعمل في الوضعين؛ صفوفه تنقل إلى العمل بمعامل from
+ * (رقاقة العودة والسابق/التالي في القائمة)، والرجوع يعيد الدرج مفتوحاً على موضع التمرير نفسه.
  * الأعداد من المصدر الواحد: قمرة القيادة (pulseRows) وworksAtLevel وentityGrid، فعدد الصفوف = الرقم.
  */
-import { parseDr, drValue, withDr, opsHref, workRow, worksOfKind, worksOfPortfolio, drTitle, workKind } from '../drill-model.js';
+import { parseDr, drValue, withDr, opsHref, workRow, worksOfKind, worksOfPortfolio, drTitle, workKind, resolveList, fromValue, itemHrefFrom, listAllowed } from '../drill-model.js';
 import { entityGrid, cellWorks } from '../entity-grid-model.js';
 import { cockpitModel, viewAccess } from './cockpit.js';
 import { pulseRows } from '../cockpit-model.js';
@@ -21,6 +23,9 @@ import { journeyStrip } from './journey-strip.js';
 import { STATUS_LABEL } from '../lifecycle-model.js';
 import { setNavMode } from './hub-tabs.js';
 import { riyadhToday } from '../dates.js';
+import { sessionPrefs } from '../prefs.js';
+import { seatsOn } from '../seats-model.js';
+import { reqsOn } from '../reqs-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -72,6 +77,7 @@ function content(store, view, params, spec) {
       html: rows.length ? `<ul class="ln-works dd-list" data-dd-list>${workHtml}${otherHtml}</ul>` : '<p class="it-muted" data-dd-empty>لا شيء هنا الآن.</p>',
       ops: opsHref(spec, level) };
   }
+  if (spec.type === 'c') return listContent(store, full, spec, scopeName);
   /* بلا «المحافظ»: لا قوائم محافظ ولا رابط إلى #board (قاعدة seePf) */
   if (viewAccess(store).canSee('portfolios') === false) return { title: drTitle(spec, { full }), sub: scopeName, count: 0, html: '<p class="it-muted" data-dd-empty>هذه القائمة تحتاج صلاحية «المحافظ».</p>', ops: '' };
   const works = worksAtLevel(store, level, viewAccess(store));
@@ -113,6 +119,28 @@ function content(store, view, params, spec) {
     ${journeyStrip(store, { kind: 'item', id: w.id }, { label: 'رحلة العمل' }) || ''}`;
   return { title: w.name, sub: path || scopeName, count: 1, html, ops: opsHref(spec, level) };
 }
+
+/* C2: قائمة عدّاد: الصفوف من resolveList نفسها التي رسمت الرقم */
+function listContent(store, full, spec, scopeName) {
+  const r = resolveList(full, spec.a, { today: riyadhToday() });
+  if (!r) return { title: 'قائمة', sub: scopeName, count: 0, html: '<p class="it-muted" data-dd-empty>القائمة غير متاحة.</p>', ops: '' };
+  const acc = viewAccess(store);
+  const allowed = listAllowed(r.list, { canSee: (k) => acc.canSee(k), tasksEnabled: store.tasksEnabled !== false, seatsOn: seatsOn(store), reqsOn: reqsOn(store) });
+  if (!allowed) return { title: r.title, sub: r.ownerName, count: 0, html: '<p class="it-muted" data-dd-empty data-dd-denied>لا صلاحية لعرض هذه القائمة.</p>', ops: '' };
+  const from = fromValue(withDr(location.hash || '', 'c:' + r.key));
+  const works = rowsFor(store, full, r.rows.filter(x => x.kind === 'work').map(x => x.raw));
+  const byId = new Map(works.map(w => [w.id, w]));
+  const items = r.rows.map(x => x.kind === 'work'
+    ? workRowHtml(byId.get(x.id), full, { go: itemHrefFrom(x.id, from) })
+    : `<li class="ln-work dd-need" data-dd-link="${attr(x.id)}"><a class="ln-wn" href="${attr(x.href)}" data-dd-go>${esc(x.title)}</a><span class="ln-wk">${esc(x.sub || '')}</span></li>`).join('');
+  return { title: `${r.title}`, sub: r.ownerName, count: r.count,
+    html: r.count ? `<ul class="ln-works dd-list" data-dd-list>${items}</ul>` : '<p class="it-muted" data-dd-empty>لا شيء هنا.</p>',
+    ops: opsHref(spec) };
+}
+
+const SCROLL_KEY = 'dd-scroll:';
+const scrollGet = (v) => Number(sessionPrefs.get(SCROLL_KEY + v)) || 0;
+const scrollSet = (v, y) => { if (y) sessionPrefs.set(SCROLL_KEY + v, String(y)); else sessionPrefs.remove(SCROLL_KEY + v); };
 
 function setInert(on) {
   for (const sel of ['#shell-header', '#app-root', '#section-tabs', '#ctx-bar', '#ops-banner', '#setup-banner']) {
@@ -167,7 +195,9 @@ export function syncDrawer({ store, router, view, params = {}, mode = 'lead' }) 
   routerRef = router;
   bindOnce();
   const value = S(params.dr);
-  const spec = mode === 'lead' ? parseDr(value) : null;
+  const parsed = parseDr(value);
+  /* «التشغيل»: قوائم العدّادات (c:) وحدها؛ أدراج «القيادة» الأخرى لها صفحاتها هناك */
+  const spec = mode === 'lead' || parsed?.type === 'c' ? parsed : null;
   if (!spec) { closeDrawerDom(); return; }
   let c;
   try { c = content(store, view, params, spec); } catch (e) { console.warn('drawer:', e); closeDrawerDom(); return; }
@@ -189,7 +219,7 @@ export function syncDrawer({ store, router, view, params = {}, mode = 'lead' }) 
       </header>
       <div class="dd-body">${c.html}</div>
       <footer class="dd-foot">
-        ${c.ops ? `<a class="btn sm dd-ops" href="${attr(c.ops)}" data-dd-ops>افتح في التشغيل</a>` : '<span></span>'}
+        ${c.ops && mode === 'lead' ? `<a class="btn sm dd-ops" href="${attr(c.ops)}" data-dd-ops>افتح في التشغيل</a>` : '<span></span>'}
         <button type="button" class="btn sm ghost" data-dd-close>إغلاق</button>
       </footer>
     </aside>`;
@@ -220,7 +250,19 @@ export function syncDrawer({ store, router, view, params = {}, mode = 'lead' }) 
     location.hash = href;
     window._markActiveNav?.();
   });
+  /* C2: صف القائمة ينقل إلى العمل (مدخل تاريخ جديد يحمل الأصل)؛ الرجوع يعيد الدرج على موضع التمرير نفسه */
+  const body = el.querySelector('.dd-body');
+  el.querySelectorAll('[data-dd-go]').forEach(a => a.addEventListener('click', (e) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return;
+    e.preventDefault();
+    const href = a.getAttribute('href');
+    scrollSet(drValue(spec), body?.scrollTop || 0);
+    const from = new URLSearchParams(href.split('?')[1] || '').get('from') || '';
+    try { history.pushState({ ddFrom: from }, '', location.pathname + location.search + href); } catch { location.hash = href; return; }
+    routerRef?.handle?.();
+  }));
   state = { el, prevFocus, onKey, value: drValue(spec) };
+  if (!same) { const y = scrollGet(drValue(spec)); if (y && body) { body.scrollTop = y; scrollSet(drValue(spec), 0); } }
   if (!same || hadFocus) dlg.focus({ preventScroll: true });
 }
 
@@ -231,7 +273,7 @@ function bindOnce() {
   bound = true;
   document.addEventListener('click', (e) => {
     const t = e.target.closest?.('[data-dr]');
-    if (!t || !isLead() || e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return;
+    if (!t || !(isLead() || S(t.dataset.dr).startsWith('c:')) || e.metaKey || e.ctrlKey || e.shiftKey || e.button > 0) return;
     if (!t.closest('#app-root') && !t.closest('.dd')) return;
     e.preventDefault();
     openDrawer(t.dataset.dr);
