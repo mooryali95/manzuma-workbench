@@ -12,7 +12,8 @@ const opt = (value,label) => ({value,label});
 const field = (name,label,value='',type='text') => ({name,label,value,type,required:true});
 const select = (name,label,options,value='',required=true) => ({name,label,type:'select',options,value,required});
 
-export function renderAnnual(root,store,router,params) {
+import { isLeadView } from '../components/hub-tabs.js';   /* R2 */
+export function renderAnnual(root,store,router,params,opts={}) {
   const {f,state} = planningScope(store,params);
   const year = /^(20\d\d|2100)$/.test(params.year) ? Number(params.year) : 2027;
   const owner = store.auth ? store.auth.isOwner : store.adapter?.localIsOwner?.() === true;
@@ -21,6 +22,7 @@ export function renderAnnual(root,store,router,params) {
   const model = annualModel(store,year,f,state,owner);
   const {cards,plans,targets,works,limited} = model;
   const write = ready && owner && store.canWrite && !store.isProposer && !limited;
+  const edit = write && !isLeadView(opts);   /* R2: «القيادة»: هدف السنة وحده (data-ap-plan)، بلا تحرير القياس ولا الربط */
   const href = (view, y=year) => '#roadmap?'+attr(new URLSearchParams({...planParams(f),view,year:y}).toString());
   const focus = (s,view='annual') => {
     const {org_id, council_id, portfolio_id} = s.ref;
@@ -39,7 +41,7 @@ export function renderAnnual(root,store,router,params) {
     const work = works.get(t.item_id);
     const refs = [...plans.values()].filter(p=>p!==home && p.targets.has(t.id));
     return `<article class="ap-target" data-ap-target="${attr(t.id)}">
-      <div class="ap-line"><strong>${esc(t.title)}</strong>${write ? shared ? btn('unlink','فك الربط',t.id) : btn('edit','تحديث القياس',t.id) : ''}</div>
+      <div class="ap-line"><strong>${esc(t.title)}</strong>${edit ? shared ? btn('unlink','فك الربط',t.id) : btn('edit','تحديث القياس',t.id) : ''}</div>
       <div class="ap-line"><span>${m ? esc(String(m.actual)) : 'لم يُقَس'} / ${esc(String(t.goal ?? '؟'))} ${esc(t.unit)}${stateOn ? ` <span class="id-pill ${TARGET_STATES[targetState(t)].tone}">${TARGET_STATES[targetState(t)].label}</span>` : ''}</span>
       <b>${m ? 'الربع '+m.quarter+' · '+m.percent+'٪' : '—'}</b></div>
       ${m ? `<progress aria-label="نسبة التحقق" max="100" value="${Math.min(100,Math.max(0,m.percent))}"></progress>` : ''}
@@ -56,7 +58,7 @@ export function renderAnnual(root,store,router,params) {
       <div class="ap-line"><h3><a data-ap-focus href="${focus(s)}">${esc(s.name)}</a></h3>${write ? btn('plan',s.plan?'تعديل الهدف':'＋ إنشاء خطة') : ''}</div>
       ${s.ref.org_id || s.ref.council_id ? `<a href="${focus(s,'formation')}">التأسيس والتنفيذ ←</a>` : ''}
       <p>${esc(s.plan?.purpose || 'لم تُنشأ خطة لهذا العام.')}</p>
-      ${s.plan ? `<div class="ap-line"><b>المستهدفات · ${s.targets.size}</b>${write ? btn('add','＋ مستهدف')+btn('link','ربط مستهدف') : ''}</div>` : ''}
+      ${s.plan ? `<div class="ap-line"><b>المستهدفات · ${s.targets.size}</b>${edit ? btn('add','＋ مستهدف')+btn('link','ربط مستهدف') : ''}</div>` : ''}
       ${[...s.targets.values()].map(t=>row(t,s)).join('')}
     </section>`;
   };
@@ -88,14 +90,14 @@ export function renderAnnual(root,store,router,params) {
     const result = record ? await store.actUpdate(table,record.id,data,'تحديث الخطة السنوية')
       : await store.actCreate(table,{year,...data},'إضافة إلى الخطة السنوية');
     if (!result) throw new Error('لم يتم الحفظ.');
-    if (panel.isConnected) renderAnnual(root,store,router,params);
+    if (panel.isConnected) renderAnnual(root,store,router,params,opts);
     toastSuccess('حُفظت التغييرات');
     return true;
   }
   root.querySelectorAll('[data-ap-scope]').forEach(el=>{
     const s = cards.find(c=>c.key===el.dataset.apScope);
     const plan = s.plan;
-    el.querySelector('[data-ap-plan]').onclick=()=>openForm({
+    (el.querySelector('[data-ap-plan]')||{}).onclick=()=>openForm({
       title:title(s)+' · '+year,fields:[field('purpose','هدف العام',plan?.purpose,'textarea')],
       confirm:({purpose})=>{
         if (!purpose || purpose.length>2000) throw new Error('أدخل هدفاً حتى ٢٠٠٠ حرف.');
@@ -114,7 +116,7 @@ export function renderAnnual(root,store,router,params) {
           ...quarters.map((k,i)=>({...field(k,'الربع '+(i+1),t?.[k],'number'),required:false}))],
         confirm:d=>save('annual_targets',t,{...(!t?{plan_id:plan.id}:{}),...targetData(stateOn ? d : {...d,state:undefined})})});
     };
-    el.querySelector('[data-ap-add]').onclick=()=>edit(null);
+    (el.querySelector('[data-ap-add]')||{}).onclick=()=>edit(null);
     el.querySelectorAll('[data-ap-edit]').forEach(b=>b.onclick=()=>edit(targets.get(b.dataset.apEdit)));
     const link = (id,enabled) => {
       const old = (store.full.annual_links || []).find(l=>l.plan_id===plan.id && l.target_id===id);
@@ -122,7 +124,7 @@ export function renderAnnual(root,store,router,params) {
         throw new Error('تحقق من حالة الربط الحالية.');
       return save('annual_links',old,old?{enabled}:{plan_id:plan.id,target_id:id,enabled});
     };
-    el.querySelector('[data-ap-link]').onclick=()=>{
+    (el.querySelector('[data-ap-link]')||{}).onclick=()=>{
       const options = [...targets.values()].filter(t=>!s.targets.has(t.id)).map(t=>
         opt(t.id,title(plans.get(t.plan_id))+' / '+t.title+' · '+(t.goal ?? '؟')+' '+t.unit));
       openForm({title:'ربط مستهدف من خطة أخرى',

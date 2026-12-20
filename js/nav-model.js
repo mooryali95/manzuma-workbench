@@ -224,10 +224,12 @@ export function buildNav(access = null) {
    العضوية تصريحية: lead: true على التبويب أو الصفحة. لا يُحذف شيء: كل رابط يعمل في الوضعين،
    والصلاحيات تُطبَّق فوق الوضع. التفضيل القديم «المتقدم» (wb_nav_advanced=1) يُرحَّل إلى «التشغيل». */
 export const MODES = [
-  { key: 'lead', label: 'القيادة', hint: 'ما يحتاجه القائد: نظرة والمحافظ والمجالس والخطة' },
-  { key: 'ops',  label: 'التشغيل', hint: 'كل الصفحات والأدوات' }
+  { key: 'lead', label: 'القيادة', badge: 'القيادة: للحكم والقرار', hint: 'للحكم والقرار: ملخص تنفيذي وبطاقات للقراءة، والفعل اعتماد القرار وهدف السنة' },
+  { key: 'ops',  label: 'التشغيل', badge: 'التشغيل: للعمل اليومي', hint: 'للعمل اليومي: كل الصفحات والأدوات والقوائم بالإضافة والتحرير' }
 ];
 export const DEFAULT_MODE = 'lead';
+/* R2: شارة الوضع بجوار المفتاح */
+export const modeBadge = (mode = DEFAULT_MODE) => (MODES.find(m => m.key === mode) || MODES[0]).badge;
 export const MODE_PREF = 'wb_nav_mode';
 export const LEGACY_ADVANCED_PREF = 'wb_nav_advanced';
 /* modePref: القيمة المحفوظة للوضع؛ advancedPref: تفضيل «المتقدم» القديم */

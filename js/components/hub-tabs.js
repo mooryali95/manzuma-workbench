@@ -21,6 +21,9 @@ export function setNavMode(mode) {
   prefs.remove(LEGACY_ADVANCED_PREF);
 }
 export const showAdvanced = () => navMode() === 'ops';   /* توافق */
+/* R2: وضع الصفحة: ما مرّره الموجّه (opts.mode) وإلا المحفوظ على الجهاز (توافق المستدعين القدامى) */
+export const viewMode = (opts = null) => (opts && (opts.mode === 'lead' || opts.mode === 'ops') ? opts.mode : navMode());
+export const isLeadView = (opts = null) => viewMode(opts) === 'lead';
 
 /* v6.61: آخر محفظة في النطاق: تبقى تبويباً أثناء التنقل بين «المحفظة» و«الخطة»،
    وتسقط عند «كل المحافظ» (النطاق صار الكل) */

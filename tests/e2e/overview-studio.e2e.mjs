@@ -36,7 +36,7 @@ try {
     }
     await ctx.addInitScript(f => {
       if (!localStorage.getItem('manzuma_wb_v4')) localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
-      localStorage.setItem('mi_welcome_done', '1');
+      localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', 'ops');   /* R2: الفحص يمرّن أدوات «التشغيل» (الصفحات في «القيادة» ملخص للقراءة) */
     }, fixture);
     const page = await ctx.newPage();
     page.setDefaultTimeout(25000);

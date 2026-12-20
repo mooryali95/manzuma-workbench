@@ -23,7 +23,7 @@ import { boardModel, cellTone, rowsModel, NONE, ORDER, DUE_DAYS, GROUP_BY, group
 import { getPinned } from '../scope-model.js';
 import { count } from '../ar.js';
 import { parseScoped, rememberScope, serializeFilters, activeCount, filterBarHtml, bindFilterBar } from '../filters.js';
-import { prependHubTabs } from '../components/hub-tabs.js';
+import { prependHubTabs, isLeadView } from '../components/hub-tabs.js';
 import { dualDate, pageDate } from '../dates.js';
 import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -47,7 +47,10 @@ function healthBar(h, total, cls = '') {
 const FIN_COLS = [...(AMOUNTS_ENABLED ? [['spend', 'الصرف٪']] : []), ['red', 'مخاطر حمراء'], ['value', 'القيمة']];
 const colsOf = (params) => new Set(String(params.cols || '').split(',').filter(k => FIN_COLS.some(([c]) => c === k)));
 
-export function renderBoard(root, store, router, params = {}) {
+import { leadTallyLine } from '../exec-summary-model.js';
+
+export function renderBoard(root, store, router, params = {}, opts = {}) {
+  const lead = isLeadView(opts);   /* R2: «القيادة» بطاقات وملخص بلا أدوات؛ «التشغيل» الأدوات كاملة */
   const f = parseScoped(params);
   const view = params.v === 'value' ? 'value' : params.v === 'xmatrix' ? 'xmatrix' : params.v === 'matrix' && !isNarrow() ? 'matrix' : 'rows';
   /* v6.71: تجميع الصفوف بالكيان أو نوع المجلس أو نوع المحفظة (g=org|ckind|pkind) */
@@ -118,7 +121,7 @@ export function renderBoard(root, store, router, params = {}) {
     /* S3 (R3): «نمو · منظومة» حين يتكرر اسم المحفظة في أكثر من كيان (في القمة) */
     const lab = isTopLevel(store, 'board', params, effectiveParams(params)) ? entityLabeler(R.rows.filter(r => !r.synthetic), r => r.name, r => r.councilId, store.full) : null;
     const nameOf = (r) => (lab && !r.synthetic ? lab(r) : r.name);
-    const rowHtml = (r) => `<a class="bd-row${r.synthetic ? ' loose' : ''}" role="listitem" href="${attr(r.href)}"${r.synthetic ? ' title="أعمال تحت المجلس أو مفهوم بلا محفظة — تُفتح في الشجرة الكبرى"' : ''}>
+    const rowHtml = (r) => `<div class="bd-li" role="listitem"><a class="bd-row${r.synthetic ? ' loose' : ''}" href="${attr(r.href)}"${r.synthetic ? ' title="أعمال تحت المجلس أو مفهوم بلا محفظة — تُفتح في الشجرة الكبرى"' : ''}>
       <span class="bd-r-name">${r.pinned ? '<span class="bd-star" aria-label="مثبّتة">★</span>' : ''}<i class="bd-dot" style="${r.color ? `background:${attr(r.color)}` : ''}"></i><b>${esc(nameOf(r))}</b>${gc ? '' : `<small>${esc(r.councilName)}</small>`}</span>
       <span class="bd-r-health">${healthBar(r.health, r.n)}<small class="tnum">${r.n}</small></span>
       <span class="bd-r-late tnum${r.late ? ' on' : ''}" title="${HEALTH_LABEL.late}"><em>${HEALTH_LABEL.late}</em>${r.late}</span>
@@ -127,7 +130,7 @@ export function renderBoard(root, store, router, params = {}) {
       <span class="bd-r-dec tnum${r.decisions ? ' on' : ''}" title="قرارات منتظرة"><em>قرارات</em>${r.decisions}</span>
       <span class="bd-r-upd"><em>آخر تحديث</em>${r.updated ? esc(dualDate(r.updated, { year: false })) : '—'}</span>
       ${finCells(r)}
-    </a>`;
+    </a></div>`;
     const head = `<div class="bd-rhead" aria-hidden="true"><span>المحفظة</span><span>الصحة</span><span>${HEALTH_LABEL.late}</span><span>التغطية</span><span>مستحق ${DUE_DAYS} يوماً</span><span>قرارات</span><span>آخر تحديث</span>${FIN_COLS.filter(([k]) => cols.has(k)).map(([, l]) => `<span>${esc(l)}</span>`).join('')}</div>`;
     const list = (rows) => `<div class="bd-rows" role="list">${rows.map(rowHtml).join('')}</div>`;
     const groups = gby ? groupRows(store, R.rows, gby) : R.groups;
@@ -143,6 +146,24 @@ export function renderBoard(root, store, router, params = {}) {
       : list(R.rows)}</div>`;
   }
 
+  if (lead) {
+    /* R2: «القيادة»: ملخص المستوى وبطاقة لكل محفظة (للقراءة): لا مبدّل عرض ولا خانات ولا فلاتر ولا أعمدة */
+    const cards = R.rows.filter(r => !r.synthetic);
+    root.innerHTML = `<section class="bd-page lead-page" data-lead-page="board">
+    <header class="bd-head">
+      <div><h1>${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
+    </header>
+    <p class="lead-summary" data-lead-summary>${esc(leadTallyLine(t))}</p>
+    ${kpiHtml}
+    ${cards.length ? `<ul class="lead-cards">${cards.map(r => `<li><a class="lead-card" href="${attr(r.href)}" data-lead-card="${attr(r.id)}">
+      <span class="lead-card-head"><b>${esc(r.name)}</b><small>${esc(r.councilName || '')}</small></span>
+      ${healthBar(r.health, r.n)}
+      <span class="lead-card-facts tnum">${count(r.n, 'work')} · ${HEALTH_LABEL.late} ${r.late} · قرارات ${r.decisions}</span>
+    </a></li>`).join('')}</ul>` : '<div class="bd-empty"><p>لا محافظ ظاهرة في هذا النطاق.</p></div>'}
+  </section>`;
+    prependHubTabs(root, store);
+    return;
+  }
   root.innerHTML = `<section class="bd-page">
     <header class="bd-head">
       <div><h1>${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>

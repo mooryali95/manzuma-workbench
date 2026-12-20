@@ -8,7 +8,9 @@ import { manageAssociated, bindAssociated } from '../components/associated-counc
  */
 
 import { orgSummary } from '../org-model.js';
-import { cockpitModel, cockpitHtml, bindCockpit } from '../components/cockpit.js';   /* Q1: لوحة القيادة بمستوى الكيان/البراند */
+import { cockpitModel, cockpitHtml, bindCockpit, queueHref } from '../components/cockpit.js';
+import { execSummaryHtml } from '../components/exec-summary.js';   /* R2: القالب نفسه في القمة والكيان */
+import { isLeadView } from '../components/hub-tabs.js';   /* Q1: لوحة القيادة بمستوى الكيان/البراند */
 import { creatorLine } from '../data-setup-model.js';   /* S4 */
 import { bornFrom } from '../graduation-model.js';   /* N3 */
 import { journeyStrip } from '../components/journey-strip.js';   /* N4: خط الرحلة الموحّد */
@@ -47,7 +49,7 @@ function bar(h, n) {
 }
 const kindDot = (color) => color ? `<i class="kind-${attr(color)}" aria-hidden="true"></i>` : '';
 
-export function renderOrg(root, store, router, params = {}, access = {}) {
+export function renderOrg(root, store, router, params = {}, access = {}, opts = {}) {
   const oid = params.o || (String(params.f_o || '').split(',')[0]) || '';
   const S = oid ? orgSummary(store, oid, { brandId: params.f_b }) : null;
   if (!S) {
@@ -58,6 +60,12 @@ export function renderOrg(root, store, router, params = {}, access = {}) {
     return;
   }
   const o = S.org;
+  if (isLeadView(opts)) {
+    /* R2: «القيادة»: «بيت الكيان» هو الملخص التنفيذي بالقالب نفسه للقمة (بلا مهام ولا أدوات تحرير) */
+    const m = cockpitModel(store, params, { orgId: o.id, brandId: params.f_b || null });
+    root.innerHTML = `<div class="og-page" data-org="${attr(o.id)}">${execSummaryHtml(m, { scopeName: m.name, queueHref: queueHref(m) })}</div>`;
+    return;
+  }
   const stKey = store.life?.status?.('orgs', o) || 'active';
   const st = statusBadgeText(stKey);
   const n = S.works;
@@ -115,9 +123,9 @@ export function renderOrg(root, store, router, params = {}, access = {}) {
     </section>
   </section>`;
   bindCockpit(root);
-  if (!params.f_b) bindOrgTasks(root, store, o, () => renderOrg(root, store, router, params, access));
+  if (!params.f_b) bindOrgTasks(root, store, o, () => renderOrg(root, store, router, params, access, opts));
   mountStudio(root,store,router,params,o,access);
-  if (!params.f_b) bindAssociated(root, store, o, () => renderOrg(root, store, router, params, access));
+  if (!params.f_b) bindAssociated(root, store, o, () => renderOrg(root, store, router, params, access, opts));
 }
 
 /* N3: «🌱 نشأ من <منتج> في <الكيان الأم> · التاريخين» وخط الرحلة */

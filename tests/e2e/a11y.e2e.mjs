@@ -162,6 +162,17 @@ try {
       const v = await axe(page);
       check(!v.length, `${h} بلا مخالفات`, `${v.length}: ` + v.slice(0, 30).join(' | '));
     }
+    /* R2: الصفحات الخمس المشتركة تُرسم بالوضع؛ PAGES أعلاه في «القيادة» (الافتراضي)، وهنا نسخها في «التشغيل» */
+    console.log(`${TAG} (a0) الصفحات المشتركة في «التشغيل»`);
+    await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'ops'));
+    await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
+    for (const h of ['#home', '#board', '#councils', '#roadmap', '#today']) {
+      await gotoHash(page, h);
+      const v = await axe(page);
+      check(!v.length, `التشغيل · ${h} بلا مخالفات`, `${v.length}: ` + v.slice(0, 30).join(' | '));
+    }
+    await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead'));
+    await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
     /* V3: شارات العمل أزرار حقيقية بوسم aria، وبطاقات اللوحة بشاراتها بلا مخالفات */
     console.log(`${TAG} (a1) شارات العمل`);
     await gotoHash(page, '#item?id=w1');

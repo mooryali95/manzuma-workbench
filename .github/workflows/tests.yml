@@ -85,6 +85,9 @@ jobs:
       - name: "قمرة القيادة (L5): جملة الحكم والأرقام الثلاثة وقوائمها بالعدد نفسه"
         if: matrix.group == 'navigation'
         run: node tests/e2e/cockpit-l5.e2e.mjs
+      - name: "الوضع يصل إلى الصفحة (R2): الصفحات الخمس تختلف بين القيادة والتشغيل"
+        if: matrix.group == 'navigation'
+        run: node tests/e2e/modes-pages.e2e.mjs
       - name: "الطابور (L6): يحتاج قرارك كاملاً بأفعال جماعية، والأدوات المجمّعة"
         if: matrix.group == 'navigation'
         run: node tests/e2e/queue.e2e.mjs

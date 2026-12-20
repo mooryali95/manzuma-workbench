@@ -124,6 +124,39 @@
   --id-gold-on-dark: #E8D7A6;   /* ذهبي فاتح للنص فوق الأخضر المزرق (تباين ≥4.5) */
 }
 
+/* ═══ R2: الوضع يصل إلى الصفحة — كثافة كل وضع وألوانه (body[data-mode]) ═══
+   القيادة: بطاقات ومسافات أكبر، شريط علوي رفيع داكن بلون منظومة، والأحمر للاستثناء وحده.
+   التشغيل: صفوف مضغوطة. */
+:root{
+  --mode-strip:      var(--id-teal);
+  --mode-strip-h:    0px;
+  --mode-gap:        12px;
+  --mode-card-pad:   14px;
+  --mode-row-pad:    10px;
+  --mode-num-fs:     2rem;
+  --mode-exception:  var(--danger);
+  --mode-calm:       var(--ink-1);
+  --mode-badge-bg:   var(--softer);
+  --mode-badge-ink:  var(--ink-2);
+}
+body[data-mode="lead"]{
+  --mode-strip-h:    4px;
+  --mode-gap:        22px;
+  --mode-card-pad:   24px;
+  --mode-row-pad:    14px;
+  --mode-num-fs:     3rem;
+  --mode-badge-bg:   var(--id-teal-bg);
+  --mode-badge-ink:  var(--id-teal);
+}
+body[data-mode="ops"]{
+  --mode-gap:        8px;
+  --mode-card-pad:   10px;
+  --mode-row-pad:    6px;
+  --mode-num-fs:     1.6rem;
+  --mode-badge-bg:   var(--id-gold-bg);
+  --mode-badge-ink:  var(--id-gold-ink);
+}
+
 /* ═══ v5.1 — Design Tokens: مصدر الحقيقة الواحد ═══ */
 :root{
   /* الهوية */

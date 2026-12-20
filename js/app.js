@@ -62,7 +62,7 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navForMode, MODES, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, isOpsOnlyRoute, startRouteFor, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
+import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, isOpsOnlyRoute, startRouteFor, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope } from './filters.js';
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
 import { resolveLevel, levelRouteParams, orgsList, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
@@ -282,6 +282,9 @@ class Router {
     /* N5: الحالة الفارغة المرشدة (مكوّن واحد لكل صفحات التنقل؛ زر الكتابة للكاتب وحده) */
     this.syncGuide(view);
     const root = this.appRoot;
+    /* R2: الوضع يصل إلى الصفحة: الصفحات المشتركة (نظرة، المحافظ، المجالس، الخطة، اليوم) ترسم بحسبه */
+    const mode = navMode();
+    document.body.dataset.mode = mode;
     let pending;
     const lazy = (key, loader, pick, args = [root, store, this, params]) => {
       if (arrive) {
@@ -306,7 +309,7 @@ class Router {
     };
     switch (view) {
       case 'today':                                   /* v6.17 */
-        renderToday(this.appRoot, store, this, params, viewAccess(store));
+        renderToday(this.appRoot, store, this, params, viewAccess(store), { mode });
         break;
       case 'queue':                                   /* L6: «الطابور» */
         lazy('queue', () => import('./views/queue.js'), 'renderQueue');
@@ -315,7 +318,7 @@ class Router {
         renderMyWorks(this.appRoot, store, this);
         break;
       case 'councils':
-        renderCouncils(this.appRoot, store, this, viewAccess(store));
+        renderCouncils(this.appRoot, store, this, viewAccess(store), { mode });
         break;
       case 'orbit':
         renderOrbit(this.appRoot, store, this, params);
@@ -337,7 +340,7 @@ class Router {
         renderBrands(this.appRoot, store, this, params);
         break;
       case 'board':                                   /* v6.56: كل المحافظ */
-        renderBoard(this.appRoot, store, this, params);
+        renderBoard(this.appRoot, store, this, params, { mode });
         break;
       case 'risks':                                   /* v6.74: سجل المخاطر */
         renderRisks(this.appRoot, store, this, params);
@@ -352,10 +355,10 @@ class Router {
         lazy('compare', () => import('./views/compare.js'), 'renderCompare');
         break;
       case 'home':                                    /* S5: «نظرة» في القمة */
-        lazy('home', () => import('./views/home.js'), 'renderHome', [root, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }]);
+        lazy('home', () => import('./views/home.js'), 'renderHome', [root, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }, { mode }]);
         break;
       case 'org':                                     /* v6.71: بيت الكيان */
-        renderOrg(this.appRoot, store, this, params, { canSeeTree: !ga || ga.canSee('tree') });
+        renderOrg(this.appRoot, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }, { mode });
         break;
       case 'matrix':                                  /* v6.11 */
         renderMatrix(this.appRoot, store, this, params);
@@ -397,7 +400,7 @@ class Router {
         /* Q3: صفحة «الخطة» واحدة بمبدّل عرض (pv)؛ الملف التنفيذي ونظرة 2027 صفحتان وثيقتان */
         if (params.view === 'executive') lazy('executive-file', () => import('./views/executive-file.js'), 'renderExecutiveFile');
         else if (params.view === 'overview') lazy('overview-2027', () => import('./views/overview-2027.js'), 'renderOverview');
-        else lazy('plan-page', () => import('./views/plan-page.js'), 'renderPlanPage');
+        else lazy('plan-page', () => import('./views/plan-page.js'), 'renderPlanPage', [root, store, this, params, { mode }]);
         break;
       case 'workshops':
       case 'workshop':
@@ -524,6 +527,7 @@ function renderShellHeader(rootHeader) {
       <div class="mode-sw" role="radiogroup" aria-label="وضع العرض">
         ${MODES.map(m => `<button type="button" class="mode-opt" role="radio" data-mode="${m.key}" aria-checked="${navMode() === m.key}" tabindex="${navMode() === m.key ? 0 : -1}" title="${escape(m.hint)}">${escape(m.label)}</button>`).join('')}
       </div>
+      <span class="mode-badge" id="mode-badge" data-mode-badge>${escape(modeBadge(navMode()))}</span>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
         ${nav.tabs.map(i => `<a class="nav-link" data-nav="${i.key}"${i.lead ? ' data-lead="1"' : ''} href="${tabHref(i.key, null, navAccess())}">${icon(i.icon)} <span>${i.label}</span></a>`).join('')}
       </nav>
@@ -619,6 +623,9 @@ function renderShellHeader(rootHeader) {
     header.querySelectorAll('.mode-opt').forEach(b => { const on = b.dataset.mode === mode; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
     header.querySelectorAll('.mode-mi').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
     document.body.dataset.navMode = mode;
+    document.body.dataset.mode = mode;   /* R2: كثافة الوضع وألوانه (tokens.css) */
+    const badge = header.querySelector('#mode-badge');
+    if (badge) badge.textContent = modeBadge(mode);
     /* L4: أدوات الترويسة في «التشغيل» وحده (الصلاحيات فوقها كما هي) */
     const tools = showsTools(mode);
     header.querySelectorAll('#btn-new, .tools-menu, .util-link[data-nav="workbench"], .util-link[data-nav="admin"]').forEach(el => { el.hidden = !tools; });
@@ -662,6 +669,7 @@ function renderShellHeader(rootHeader) {
     setNavMode(m);
     markActiveNav();
     renderSectionTabs(document.getElementById('section-tabs'), store);
+    router?.render?.();   /* R2: الصفحة نفسها تُرسم بالوضع الجديد */
     if (focus) {   /* L4: على الهاتف في «التشغيل» يعود المفتاح إلى قائمة الحساب، فالتركيز إلى زر الحساب */
       const opt = sw?.querySelector(`.mode-opt[data-mode="${m}"]`);
       (opt?.getClientRects().length ? opt : rootHeader.querySelector('#btn-account'))?.focus();
