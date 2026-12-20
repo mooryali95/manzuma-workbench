@@ -120,8 +120,9 @@ async function qa(page) {
   for (const [h, qh] of [['#home?f_o=', '#queue?f_o='], ['#org?o=org_c&f_o=org_c', '#queue?f_o=org_c'], ['#org?o=org_m&f_o=org_m', '#queue?f_o=org_m']]) {
     const n = await needN(page, h);
     const link = await page.locator('[data-ck-queue]').getAttribute('href').catch(() => '');
-    check(link === qh, `رابط «الطابور ←» بالمستوى (${qh})`, link);
-    await queue(page, qh);
+    /* R3: الرابط يحمل سياق «نظرة» (الفترة الفعلية) فيعدّ الطابور بها؛ والمستوى كما هو */
+    check(link.replace(/&per=[^&]*/, '') === qh, `رابط «الطابور ←» بالمستوى (${qh})`, link);
+    await queue(page, link);
     const rows = await page.locator('[data-queue-row]').count();
     const head = Number(await page.locator('[data-queue-count]').innerText().catch(() => '-1'));
     check(rows === n && head === n && n > 0, `${qh}: ${rows} صفاً = «ينتظر قراري» ${n}`, `head=${head}`);

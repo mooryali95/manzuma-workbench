@@ -11,6 +11,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { chromium } from 'playwright';
 
+import { periodRange } from '../../js/dates.js';
 const ROOT = normalize(join(import.meta.dirname, '..', '..'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
 const server = createServer(async (req, res) => {
@@ -28,10 +29,17 @@ const base = `http://127.0.0.1:${server.address().port}`;
 
 /* التواريخ نسبية إلى «اليوم» بتوقيت الرياض فلا يتقادم الفحص */
 const TODAY = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+/* R3: الفترة الافتراضية = الربع الحالي؛ الخطة المقترحة داخله، وعمل مستقبلي (w_fut) بعده عمداً */
+const Q = periodRange('', Date.now());
+const FUT = new Date(Date.parse(Q.to + 'T00:00:00Z') + 5 * 86400e3).toISOString().slice(0, 10);
+const FUT_END = new Date(Date.parse(Q.to + 'T00:00:00Z') + 40 * 86400e3).toISOString().slice(0, 10);
+/* معلم «خلال 30 يوماً» داخل الربع الحالي أيضاً (لا يتقادم قرب نهاية الربع) */
+const SOON2_AT = () => { const d = new Date(Date.parse(TODAY + 'T00:00:00Z') + 20 * 86400e3).toISOString().slice(0, 10); return d > Q.to ? Q.to : d; };
 const day = (n) => new Date(Date.parse(TODAY + 'T00:00:00Z') + n * 86400e3).toISOString().slice(0, 10);
 
 const council = (id, name, org, kind, extra = {}) => ({ id, name_ar: name, icon: '🏛', sort_order: 10, is_active: true, status: 'active', org_id: org, kind, seat_count: 6, ...extra });
 const work = (id, name, concept, extra = {}) => ({ id, name, entity_type: 'مشروع', parent_id: concept, is_active: true, status: 'active', ...extra });
+const SOON2 = SOON2_AT();
 export const FIXTURE = {
   orgs: [{ id: 'org_m', name_ar: 'منظومة', kind: 'company', sort_order: 1, is_active: true }, { id: 'org_c', name_ar: 'CMO', kind: 'company', sort_order: 2, is_active: true }],
   councils: [
@@ -56,15 +64,17 @@ export const FIXTURE = {
     work('w_late', 'منصة البيانات', 'k_mg', { plan_lane: 'growth', plan_state: 'approved' }),
     work('w_ok', 'برنامج الشراكات', 'k_mg'),
     work('w_vis', 'استشراف 2030', 'k_mv'),
+    work('w_fut', 'دراسة مستقبلية', 'k_mv'),   /* R3: يبدأ بعد الربع الحالي: خارج العدّ الافتراضي */
     work('w_cmo', 'حملة CMO', 'k_cg'),
     work('w_cmo2', 'هوية CMO', 'k_cg')],
   project_phases: [
     { id: 'ph_late', item_id: 'w_late', name_ar: 'البناء', start_date: day(-60), end_date: day(-12), status: 'in_progress', sort_order: 1 },
     { id: 'ms_late', item_id: 'w_cmo', name_ar: 'إطلاق الحملة', start_date: day(-5), end_date: day(-5), status: 'not_started', is_milestone: true, sort_order: 1 },
     { id: 'ms_soon', item_id: 'w_ok', name_ar: 'توقيع الشراكة', start_date: day(10), end_date: day(10), status: 'not_started', is_milestone: true, sort_order: 1 },
-    { id: 'ms_soon2', item_id: 'w_gov', name_ar: 'اعتماد اللائحة', start_date: day(20), end_date: day(20), status: 'not_started', is_milestone: true, sort_order: 1 },
+    { id: 'ms_soon2', item_id: 'w_gov', name_ar: 'اعتماد اللائحة', start_date: SOON2, end_date: SOON2, status: 'not_started', is_milestone: true, sort_order: 1 },
     { id: 'ph_ok', item_id: 'w_ok', name_ar: 'التشغيل', start_date: day(-10), end_date: day(90), status: 'in_progress', sort_order: 2 },
-    { id: 'ph_prop', item_id: 'w_app', name_ar: 'التصميم', start_date: '2027-01-10', end_date: '2027-03-30', status: 'not_started', plan_state: 'proposed', sort_order: 1 }],
+    { id: 'ph_prop', item_id: 'w_app', name_ar: 'التصميم', start_date: TODAY, end_date: Q.to, status: 'not_started', plan_state: 'proposed', sort_order: 1 },
+    { id: 'ph_fut', item_id: 'w_fut', name_ar: 'الدراسة', start_date: FUT, end_date: FUT_END, status: 'not_started', sort_order: 1 }],
   brands: [{ id: 'br1', name: 'براند الأعضاء', org_id: 'org_m', is_active: true }],
   entities: [], decisions: [],
   tasks: [
@@ -110,6 +120,18 @@ const setFinance = (page, on) => page.evaluate(v => localStorage.setItem('mw-loc
 async function reload(page) { await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await page.waitForTimeout(700); }
 async function home(page) { await gotoHash(page, '#home?f_o='); await page.waitForSelector('[data-cockpit]', { timeout: 6000 }).catch(() => {}); }
 const needTypes = (page) => page.$$eval('[data-ck-need]', xs => xs.map(x => x.dataset.ckNeed));
+
+/* R3: الربع الافتراضي يُسقط العمل المستقبلي غير المتأخر، وفترة سنته تُدخله؛ والملخص يسمّي الفترة */
+async function cperiod(page) {
+  console.log(`${TAG} (R3) الفترة: الربع الحالي افتراضياً، والعمل المستقبلي في فترة سنته`);
+  const visN = async () => Number(await page.locator('[data-ck-kind="vision"] .ck-kind-n').innerText().catch(() => 'NaN'));
+  await home(page);
+  check(await visN() === 1, 'الربع الحالي: الرؤية 1 (المستقبلي خارجها)', String(await visN()));
+  check((await page.locator('[data-cx-summary]').innerText()) === Q.label, `الملخص «${Q.label}»`);
+  await gotoHash(page, '#home?f_o=&per=y' + FUT.slice(0, 4));
+  check(await visN() === 2, `فترة ${FUT.slice(0, 4)}: الرؤية 2 (المستقبلي داخلها)`, String(await visN()));
+  await page.locator('[data-cx-clear]').click(); await page.waitForTimeout(600);
+}
 
 async function ca(page) {
   console.log(`${TAG} (a) القمة: الطبقات الثلاث`);
@@ -239,7 +261,7 @@ try {
       await home(page); await page.waitForTimeout(500);
       await page.screenshot({ path: join(process.env.SHOTS, `q1-${vp.width}.png`), fullPage: true });
     }
-    for (const s of [ca, cb, cc, cd, ce, cf]) {
+    for (const s of [cperiod, ca, cb, cc, cd, ce, cf]) {
       try { await s(page); } catch (e) { if (process.env.E2E_DEBUG) console.log(e.stack); fail(`${s.name}: استثناء ${short(e.message, 300)}`); }
     }
     check(!errs.length, 'لا أخطاء JavaScript', short(errs.join(' | '), 400));

@@ -20,6 +20,7 @@ import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
 import { riskSignals, spendPct, spendAhead, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70 */
 import { phasesLateOf, phasesSoonOf, lateTask, itemHealth as metricsItemHealth, HEALTH_DEFAULTS, DELAY, isDone } from './metrics.js';
 import { visibleWorks } from './visible-works.js';
+import { ctxPredicate } from './context-model.js';   /* R3 */
 import { resolveHome } from './hierarchy-model.js';   /* R1: عضوية «العمل» الواحدة (كقمرة القيادة) */
 import { progressOf, rollupProgress, storeCtx, kindOf } from './progress-model.js';
 
@@ -168,8 +169,13 @@ export const emptyTally = () => ({ n: 0, late: 0, at_risk: 0, on_track: 0, nopla
 /* العمل المعدود: حيّ (visibleWorks) وغير منجز */
 export const countedWork = (raw) => !!raw && !isDone(raw.status);
 /* الأعمال المعدودة في المستوى (level من resolveLevel؛ access كما في قمرة القيادة) */
-export function worksAtLevel(store, level = null, access = null) {
-  return visibleWorks(store?.full || store || {}, access, { level: level || undefined }).filter(countedWork);
+/* R3: filters = { per, tags } (سياق صريح) أو null/undefined ← مرشّح السياق النشط للعرض الحالي */
+export function contextFilter(store, filters, today = riyadhToday()) {
+  if (!filters) return undefined;
+  return ctxPredicate(store?.full || store || {}, filters, { verdict: (r) => verdictOf(store, r, today), today, now: Date.parse(today + 'T12:00:00+03:00') });
+}
+export function worksAtLevel(store, level = null, access = null, filters = null) {
+  return visibleWorks(store?.full || store || {}, access, { level: level || undefined, filter: contextFilter(store, filters) }).filter(countedWork);
 }
 /* عدّاد الحكم لقائمة أعمال (صفوف خام) */
 export function verdictTally(store, works = [], today = riyadhToday()) {
@@ -182,18 +188,18 @@ export function verdictTally(store, works = [], today = riyadhToday()) {
   return t;
 }
 /* الأعمال المعدودة في مجالس بعينها (موطن العمل resolveHome)، ومحفظة اختيارية: لصفحة المجالس ونطاقها */
-export function worksInCouncils(store, councilIds = [], { pfId = null, access = null } = {}) {
+export function worksInCouncils(store, councilIds = [], { pfId = null, access = null, filters = null } = {}) {
   const full = store?.full || store || {};
   const ids = new Set((councilIds || []).map(String));
-  return worksAtLevel(store, null, access).filter(w => {
+  return worksAtLevel(store, null, access, filters).filter(w => {
     const h = resolveHome(w, full);
     if (pfId != null && pfId !== '' && String(h.portfolioId ?? '') !== String(pfId)) return false;
     return h.councilId != null && ids.has(String(h.councilId));
   });
 }
 /* عدّاد المستوى كاملاً: الرقم الذي يجب أن تعرضه كل الصفحات للنطاق نفسه */
-export const levelTally = (store, { level = null, access = null, today = riyadhToday() } = {}) =>
-  verdictTally(store, worksAtLevel(store, level, access), today);
+export const levelTally = (store, { level = null, access = null, today = riyadhToday(), per, tags } = {}) =>
+  verdictTally(store, worksAtLevel(store, level, access, per !== undefined || tags ? { per: per || '', tags: tags || {} } : null), today);
 
 /* R1 (قرار المالك): العمل الذي فات موعد مرحلته أو معلمه بلا خط أساس «متأخر» أيضاً، ويُوسم «متأخر (بلا خط أساس)».
    خط الأساس: خطة مربوطة في المخطِّط أو خطة معتمدة (plan_state = approved، اعتماد لوحة المجلس). لا يُعاد ختم اللقطات القديمة. */

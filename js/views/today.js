@@ -14,7 +14,8 @@ import { buildOrbit, daysAr, planSignals } from '../orbit-model.js';
 import { buildToday, greeting, countAr, decisionHref, healthHref,
   isoWeek, trendOf, rollWeekSnap, weekSnapKey,
   pendingDecisions, bottlenecks, portfolioHealth, rankPortfolios, coverageText, portfolioHref } from '../today-model.js';
-import { verdictOf, verdictFn, HEALTH_LABEL, levelTally, worksAtLevel } from '../health-model.js';   /* R1: مصدر الأرقام الواحد */
+import { verdictOf, verdictFn, HEALTH_LABEL, levelTally, worksAtLevel } from '../health-model.js';
+import { activeFilter, taskInPeriod, isDefaultCtx } from '../context-model.js';   /* R3 */   /* R1: مصدر الأرقام الواحد */
 import { resolveLevel, applyLevel, TOP } from '../level-model.js';   /* R1: «اليوم» بالمستوى */
 import { taskInOrgScope } from '../task-pf-model.js';
 import { resolveHome } from '../hierarchy-model.js';
@@ -233,7 +234,8 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   try { if (store.orgsEnabled) level = resolveLevel('today', effectiveParams(params), store.full); } catch { level = TOP; }
   const L = applyLevel(store.full || {}, level);
   const councils = L.top ? store.councils : store.councils.filter(c => L.has(c.id));
-  const levelTasks = store.tasksEnabled ? store.tasks.filter(t => taskInOrgScope(store.full, t, level)) : [];
+  const cxRange = activeFilter()?.range || null;   /* R3: فترة شريط السياق */
+  const levelTasks = store.tasksEnabled ? store.tasks.filter(t => taskInOrgScope(store.full, t, level) && taskInPeriod(t, cxRange)) : [];
   const vo = { verdictOf: verdictFn(store, todayISO()) };   /* L1: الحكم الموحّد على أعمال المدار */
   const all = councils.length ? buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id) }, Date.now(), null, vo) : null;
   const perCouncil = councils.length > 1
@@ -255,7 +257,8 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   const lt = levelTally(store, { level, access, today: todayStr });
   const hw = { late: lt.late, risk: lt.at_risk, ok: lt.on_track, noPlan: lt.noplan, total: lt.n };   /* الموقوف يُعدّ عملاً كنظرة وكل المحافظ والمجالس */
   const lvWorks = worksAtLevel(store, level, access);
-  const trend = hw.total || decisions.length
+  /* R3: الاتجاه الأسبوعي يُختم ويُقارن على السياق الافتراضي وحده */
+  const trend = isDefaultCtx(activeFilter()?.ctx) && (hw.total || decisions.length)
     ? weekTrend(level, { late: hw.late, at_risk: hw.risk, on_track: hw.ok, noplan: hw.noPlan, ...(isOwner ? { decisions: decisions.length } : {}) })
     : () => null;
   const necks = bottlenecks(perCouncil.length ? perCouncilInScope : (all && councils[0] ? [{ council: councils[0], model: all }] : []));
