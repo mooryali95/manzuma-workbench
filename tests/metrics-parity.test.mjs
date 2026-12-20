@@ -36,6 +36,7 @@ test('metrics.js نسخة حرفية في _shared (الموجز في الخاد�
 test('delayBand: جدول الحالات', () => {
   assert.equal(delayBand({}), DELAY.noplan);
   assert.equal(delayBand({ phasesLate: true }), DELAY.late);
+  assert.equal(delayBand({ hasPhases: true }), DELAY.on_track, 'R6: مراحل يدوية غير متأخرة');
   assert.equal(delayBand({ hasPlan: true, criticalLate: 1 }), DELAY.late);
   assert.equal(delayBand({ hasPlan: true, planHealth: 'late' }), DELAY.late);
   assert.equal(delayBand({ hasPlan: true, planHealth: 'at_risk' }), DELAY.at_risk);

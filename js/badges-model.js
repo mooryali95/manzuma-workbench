@@ -92,6 +92,7 @@ export function badgeFilterRoute(view, params = {}, which, id, full = null) {
   const stay = FILTER_VIEWS.has(view) || (view === 'today' && ['tasks', 'projects'].includes(S(p.dk)));
   if (view === 'structure') { delete keep.pf; delete keep.concept; }
   const base = stay ? keep : Object.fromEntries(Object.entries(keep).filter(([k]) => /^f_(o|b)$/.test(k)));
+  /* R6: على «كل المحافظ» يُنقل f_c في app.js (migrateBoardCouncil) إلى وسم المجلس xc ويُحفظ نطاقاً، فالشارة والمبدّل مسار واحد */
   const out = { ...base, [which === 'pf' ? 'f_pf' : 'f_c']: S(id) };
   if (full) {
     const cid = which === 'pf' ? byId(full?.portfolios, id)?.council_id : id;

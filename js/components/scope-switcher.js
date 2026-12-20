@@ -8,7 +8,8 @@
  */
 
 import { scopeModel, getPinned, togglePin, getRecent, pushRecent } from '../scope-model.js';
-import { setScope, currentScope as scopeNow } from '../scope.js';   /* U1: الكتابة الوحيدة للنطاق (تتابع تنازلي ويُحفظ) */
+import { setScope, currentScope as scopeNow } from '../scope.js';
+import { dropContextCouncil } from '../filters.js';   /* R6 */   /* U1: الكتابة الوحيدة للنطاق (تتابع تنازلي ويُحفظ) */
 import { count, verb } from '../ar.js';
 import { icon } from '../icons.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -173,9 +174,10 @@ function activate(el) {
   const act = el.dataset.act, id = el.dataset.id, r = S.router, st = S.store;   /* go() يُغلق المبدّل (S=null) قبل التنفيذ */
   const nav = (view, params) => r?.navigate ? r.navigate(view, params) : (location.hash = view + (params ? '?' + new URLSearchParams(params) : ''));
   if (act === 'pf') { pushRecent(id); setScope(st, { pf: [id] }); go(() => nav('portfolio', { pf: id })); }
-  else if (act === 'all') go(() => nav('board', setScope(st, {})));   /* «الكل» صريح يمسح المحفوظ */
+  /* R6: على «كل المحافظ» فلتر المجلس وسم السياق xc؛ «الكل» والكيان يسقطانه كما يسقطان مجلس النطاق */
+  else if (act === 'all') { dropContextCouncil(); go(() => nav('board', setScope(st, {}))); }   /* «الكل» صريح يمسح المحفوظ */
   else if (act === 'council') go(() => nav('board', setScope(st, { c: [id] })));
-  else if (act === 'org') go(() => nav('board', setScope(st, { o: [id] })));   /* الكيان يمسح المجلس والمحفظة */
+  else if (act === 'org') { dropContextCouncil(); go(() => nav('board', setScope(st, { o: [id] }))); }   /* الكيان يمسح المجلس والمحفظة */
   else if (act === 'item') go(() => nav('item', { id }));
   else if (act === 'warn') go(() => nav('councils'));
 }

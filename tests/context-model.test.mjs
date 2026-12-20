@@ -155,3 +155,15 @@ test('الروابط القديمة f_k/f_s تُنقل إلى xt/xs', () => {
   assert.equal(C.migrateLegacyTags({ f_o: '' }), null);
   assert.deepEqual(C.migrateLegacyTags({ f_o: '', f_k: 'project', f_s: 'late,plan,noplan', xs: 'late' }), { f_o: '', xt: 'project', xs: 'late,on_track,at_risk' });
 });
+test('R6: f_c على #board يُنقل إلى وسم المجلس xc ببقية السياق', () => {
+  assert.equal(C.migrateBoardCouncil({ f_o: 'o1' }), null, 'بلا f_c لا شيء');
+  /* f_c=X يحلّ محل وسم المجلس السابق، والفترة والوسوم الأخرى من المحفوظ إن خلا الرابط منها */
+  assert.deepEqual(C.migrateBoardCouncil({ f_o: 'o1', f_c: 'c1' }, { per: '2027-Q1', tags: { c: ['c9'], t: ['project'] } }),
+    { params: { f_o: 'o1', per: '2027-Q1', xc: 'c1', xt: 'project' }, ctx: { per: '2027-Q1', tags: { c: ['c1'], t: ['project'] } } });
+  /* سياق صريح في الرابط يغلب المحفوظ */
+  assert.deepEqual(C.migrateBoardCouncil({ f_c: 'c1,c2', xs: 'late' }, { per: '', tags: { t: ['project'] } }).params, { xc: 'c1,c2', xs: 'late' });
+  /* f_c= الفارغ («كل المجالس» صراحة) يُسقط وسم المجلس ويبقي غيره */
+  assert.deepEqual(C.migrateBoardCouncil({ f_c: '' }, { per: '', tags: { c: ['c9'], s: ['late'] } }).params, { xs: 'late' });
+  /* f_k/f_s وحدهما في migrateLegacyTags؛ f_c لا يمسه */
+  assert.equal(C.migrateLegacyTags({ f_c: 'c1' }), null);
+});

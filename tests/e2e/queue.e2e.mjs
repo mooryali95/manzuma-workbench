@@ -275,7 +275,8 @@ async function qg(page) {
     await page.waitForSelector('.lv-menu .lv-mi', { timeout: 3000 }).catch(() => {});
     await page.locator('.lv-menu .lv-mi', { hasText: 'CMO' }).first().click(); await page.waitForTimeout(800);
     const hh = await hash(page);
-    check(/f_o=org_c/.test(hh) && !/f_c=c_me/.test(hh) && !/f_pf=pf_mg/.test(hh), `${h} ← CMO: يسقط فلتر منظومة`, hh);
+    /* R6: f_c على «كل المحافظ» صار وسم xc؛ وسم مجلس منظومة يسقط أيضاً عند الانتقال إلى CMO */
+    check(/f_o=org_c/.test(hh) && !/(f_c|xc)=c_me/.test(hh) && !/f_pf=pf_mg/.test(hh), `${h} ← CMO: يسقط فلتر منظومة`, hh);
   }
   /* إيجابي: المجلس المتسق يبقى (منظومة ← براند الأعضاء، وc_me من نطاقه) */
   await gotoHash(page, '#board?f_o=org_m&f_c=c_me');
@@ -284,7 +285,7 @@ async function qg(page) {
   await page.waitForSelector('.lv-menu .lv-mi', { timeout: 3000 }).catch(() => {});
   await page.locator('.lv-menu .lv-mi', { hasText: 'براند الأعضاء' }).first().click(); await page.waitForTimeout(800);
   const kh = await hash(page);
-  check(/f_b=br1/.test(kh) && /f_c=c_me/.test(kh), 'منظومة ← براند الأعضاء: f_c=c_me المتسق يبقى', kh);
+  check(/f_b=br1/.test(kh) && /xc=c_me/.test(kh), 'منظومة ← براند الأعضاء: المجلس المتسق c_me يبقى (وسم xc، R6)', kh);
   await setMode(page, 'lead');
 }
 

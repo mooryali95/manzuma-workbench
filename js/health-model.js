@@ -10,7 +10,12 @@
  *   late     الفجوة ≥ lateGap (١٥) أو الحرجة المتأخرة ≥ lateCritical (١) أو مرحلة يدوية متأخرة
  *            أو أن المخطِّط نفسه أعلن «متأخر».
  *   at_risk  الفجوة ≥ riskGap (٥) أو مهام متأخرة غير حرجة أو أن المخطِّط أعلن «معرّض».
- *   on_track ما سوى ذلك.
+ *   on_track ما سوى ذلك (ومنه العمل بمراحل يدوية غير متأخرة؛ والموجز في الخادم يطابقه، delayBand/hasPhases).
+ *
+ * خط الأساس (R1، قرار المالك؛ التعريف الواحد هنا، hasBaseline أدناه):
+ *   للعمل خط أساس إن رُبط بخطة في المخطِّط (planner_project_id) أو كانت خطته معتمدة (plan_state = 'approved').
+ *   العمل الذي فات موعد مرحلته أو معلمه وهو بلا خط أساس «متأخر» أيضاً، ويُوسم «متأخر (بلا خط أساس)» (LATE_NO_BASELINE).
+ *   لا يغيّر الوسمُ الحكمَ ولا العدّ، ولا تُعاد ختم اللقطات القديمة.
  * دوال نقية بلا DOM.
  */
 
@@ -201,8 +206,7 @@ export function worksInCouncils(store, councilIds = [], { pfId = null, access = 
 export const levelTally = (store, { level = null, access = null, today = riyadhToday(), per, tags } = {}) =>
   verdictTally(store, worksAtLevel(store, level, access, per !== undefined || tags ? { per: per || '', tags: tags || {} } : null), today);
 
-/* R1 (قرار المالك): العمل الذي فات موعد مرحلته أو معلمه بلا خط أساس «متأخر» أيضاً، ويُوسم «متأخر (بلا خط أساس)».
-   خط الأساس: خطة مربوطة في المخطِّط أو خطة معتمدة (plan_state = approved، اعتماد لوحة المجلس). لا يُعاد ختم اللقطات القديمة. */
+/* R1: قاعدة خط الأساس موثّقة في رأس الملف (التعريف الواحد) */
 export const LATE_NO_BASELINE = 'متأخر (بلا خط أساس)';
 export const hasBaseline = (raw) => !!(raw?.planner_project_id || raw?.plan_state === 'approved');
 export function verdictLabel(store, raw, today = riyadhToday()) {
