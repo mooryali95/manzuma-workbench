@@ -81,7 +81,7 @@
 .bd-rhead,.bd-row{display:grid; grid-template-columns:minmax(180px,2.2fr) minmax(120px,1.6fr) 70px 80px 90px 70px minmax(110px,1fr); gap:10px; align-items:center; padding:10px 14px}
 .bd-rhead{font-size:12px; color:var(--ink-3); background:var(--softest); border-bottom:1px solid var(--line)}
 .bd-row{color:var(--ink-2); text-decoration:none; border-bottom:1px solid var(--line); font-size:13px}
-.bd-row:last-child{border-bottom:0}
+.bd-li:last-child > .bd-row{border-bottom:0}
 .bd-row:hover{background:var(--softest)}
 .bd-row em{display:none; font-style:normal; color:var(--ink-3); font-size:11px; margin-inline-end:4px}
 .bd-r-name{display:flex; align-items:center; gap:4px; min-width:0}
@@ -105,7 +105,7 @@
   .bd-rhead{display:none}
   .bd-rows{display:flex; flex-direction:column; gap:8px}
   .bd-row{grid-template-columns:repeat(4,minmax(0,1fr)); background:var(--paper); border:1px solid var(--line); border-radius:12px}
-  .bd-row:last-child{border-bottom:1px solid var(--line)}
+  .bd-li:last-child > .bd-row{border-bottom:1px solid var(--line)}
   .bd-r-name,.bd-r-health{grid-column:1 / -1}
   .bd-r-upd{grid-column:1 / -1}
   .bd-row em{display:block}

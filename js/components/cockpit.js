@@ -123,7 +123,7 @@ const ring = (pct, size = 64, stroke = 6) => {
       stroke-dasharray="${(c * v / 100).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 ${size / 2} ${size / 2})"/></svg>`;
 };
 
-function targetsHtml(m) {
+export function targetsHtml(m) {
   const T = m.targets;
   if (T.empty) return `<div class="ck-empty" data-ck-targets-empty>
       <p>لم تُضبط مستهدفات ${m.year} لهذا المستوى بعد.</p>
@@ -140,7 +140,7 @@ function targetsHtml(m) {
   }).join('')}</ul>`;
 }
 
-function kindCard(k, top) {
+export function kindCard(k, top) {
   const tot = HEALTH_KEYS.reduce((s, h) => s + k.health[h], 0);
   const lab = HEALTH_KEYS.filter(h => k.health[h]).map(h => `${HEALTH_LABEL[h]} ${k.health[h]}`).join('، ') || 'بلا حكم صحة';
   return `<a class="ck-kind ${attr(k.tone)}" data-ck-kind="${attr(k.id)}" href="${attr(k.href)}">

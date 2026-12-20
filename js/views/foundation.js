@@ -16,13 +16,14 @@ const title = r=>r.name_ar || r.name || '—';
 const btn = (action,label,id='')=>`<button class="btn sm" data-found-${action}="${attr(id)}">${label}</button>`;
 const url = (view,p)=>'#'+view+'?'+attr(new URLSearchParams(p).toString());
 
-export function renderFoundation(root,store,router,params) {
+import { isLeadView } from '../components/hub-tabs.js';   /* R2 */
+export function renderFoundation(root,store,router,params,opts={}) {
   const {f,state}=planningScope(store,params);
   const year=/^(20\d\d|2100)$/.test(params.year)?Number(params.year):2027;
   const full=store.full;
   const owner=store.auth ? store.auth.isOwner : store.adapter?.localIsOwner?.()===true;
   const annual=annualModel(store,year,f,state,owner);
-  const write=owner && store.canWrite && !store.isProposer && !annual.limited;
+  const write=owner && store.canWrite && !store.isProposer && !annual.limited && !isLeadView(opts);   /* R2: «القيادة» للقراءة: لا إنشاء ولا ربط ولا فك */
   const rows=foundations(store,annual).filter(r=>!r.scope.ref.portfolio_id || f.pf.length);
   const councils=store.councils.filter(c=>!c._virtual);
   const context=c=>[store.orgOf(c.id)?.name_ar,title(c)].filter(Boolean).join(' · ');
@@ -81,13 +82,13 @@ export function renderFoundation(root,store,router,params) {
   bindFilterBar(root,f,nf=>router.navigate('roadmap',{...planParams(nf),view:'formation',year}));
   if (!write) return;
   const panel=root.querySelector('.ap-grid');
-  const refresh=()=>{ if(panel.isConnected) renderFoundation(root,store,router,params); };
+  const refresh=()=>{ if(panel.isConnected) renderFoundation(root,store,router,params,opts); };
   async function createCouncil(orgId) {
     const {councilForm}=await import('./councils.js');
     councilForm(store,router,null,orgId,c=>go(null,c));
   }
-  root.querySelector('[data-found-new]').onclick=()=>createCouncil(f.o.length===1?f.o[0]:null);
-  root.querySelector('[data-found-org]').onclick=async()=>{
+  (root.querySelector('[data-found-new]')||{}).onclick=()=>createCouncil(f.o.length===1?f.o[0]:null);
+  (root.querySelector('[data-found-org]')||{}).onclick=async()=>{
     const {openBuilder}=await import('../components/structure-builder.js');
     const host=root.querySelector('[data-founder]');
     host.hidden=false;

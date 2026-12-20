@@ -33,6 +33,8 @@ import { trendA11y } from '../trend-model.js';   /* X3: اتجاه أسبوعي 
 import { softFail } from '../soft-fail.js';
 import { scopeCouncilIds, councilInScope } from '../scope.js';   /* النطاق: بطاقات المجالس ضمن النطاق */
 import { icon } from '../icons.js';
+import { isLeadView, viewMode } from '../components/hub-tabs.js';   /* R2 */
+import { leadTallyLine, EXEC_NEED_MAX } from '../exec-summary-model.js';
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => prefs.get(WELCOME_KEY) === '1';
@@ -57,7 +59,7 @@ function whereOf(store, t) {
   return p.length ? nodeLabel(p[p.length - 1]) : '';
 }
 
-function focusRow(store, f) {
+function focusRow(store, f, lead = false) {
   if (f.kind === 'decision') {
     const it = f.item;
     return `<li class="td-row">
@@ -81,7 +83,7 @@ function focusRow(store, f) {
   const t = f.task;
   const where = whereOf(store, t);
   return `<li class="td-row">
-    <input type="checkbox" class="tk-check" data-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}" ${store.canWrite ? '' : 'disabled'}>
+    ${lead ? '<span class="td-mark" aria-hidden="true">•</span>' : `<input type="checkbox" class="tk-check" data-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}" ${store.canWrite ? '' : 'disabled'}>`}
     <a class="td-body" href="#tasks">
       <span class="td-title">${esc(t.title)}${t.assignee ? `<span class="tk-assignee">← ${esc(t.assignee)}</span>` : ''}</span>
       ${where ? `<span class="td-meta">${esc(where)}</span>` : ''}
@@ -222,7 +224,8 @@ function slipHtml(store, works) {
   </section>`;
 }
 
-export function renderToday(root, store, router, params = {}, access = null) {
+export function renderToday(root, store, router, params = {}, access = null, opts = {}) {
+  const lead = isLeadView(opts);   /* R2: «القيادة» للحكم: قراءة بلا خانات ولا أدوات؛ «التشغيل» مكتب العمل */
   const isOwner = !store.auth || store.auth.isOwner;
   applyStages(store.full?.orbit_stages);
   /* R1: «اليوم» بالمستوى المختار (f_o/f_b): المجالس والمهام والأرقام؛ المهام بقاعدة taskInOrgScope (منظومة قيمة وبلا ربط في كل مستوى) */
@@ -258,45 +261,46 @@ export function renderToday(root, store, router, params = {}, access = null) {
   const necks = bottlenecks(perCouncil.length ? perCouncilInScope : (all && councils[0] ? [{ council: councils[0], model: all }] : []));
 
   root.innerHTML = `
-    <section class="td">
+    <section class="td${lead ? ' lead-page' : ''}"${lead ? ' data-lead-page="today"' : ''}>
       <header class="td-hero">
         <div class="td-hero-copy">
           <p class="td-date">${icon('roadmap')} ${esc(dateLine())}</p>
           <h2 class="td-h">${esc(greeting())}</h2>
           <p class="td-headline" role="status">${esc(m.headline)}</p>
+          ${lead ? `<p class="lead-summary" data-lead-summary>${esc(leadTallyLine(lt))}</p>` : ''}
         </div>
-        <div class="td-hero-actions">
+        ${lead ? '' : `<div class="td-hero-actions">
           <a class="btn td-tasks-link" href="#tasks">${icon('tasks')} مهامي</a>
           ${all?.items.length ? `<button class="btn td-brief" id="td-brief" type="button">${icon('board')} الموجز الأسبوعي</button>` : ''}
-        </div>
+        </div>`}
       </header>
 
-      ${welcomeDone() ? '' : welcomeHtml()}
+      ${welcomeDone() || lead ? '' : welcomeHtml()}
 
       <div class="td-priorities${isOwner ? ' td-priorities-split' : ''}">
         ${isOwner ? `<section class="td-sec td-decide" aria-labelledby="td-dec-h">
           <h3 class="td-sh" id="td-dec-h">ينتظر قرارك ${decisions.length ? `<span class="tnum td-dec-n">${decisions.length}${trendHtml(trend('decisions'))}</span>` : ''}</h3>
-          ${decisions.length ? `<ul class="td-list">${decisions.map(d => focusRow(store, { kind: 'decision', item: d })).join('')}</ul>`
+          ${decisions.length ? `<ul class="td-list">${(lead ? decisions.slice(0, EXEC_NEED_MAX) : decisions).map(d => focusRow(store, { kind: 'decision', item: d })).join('')}</ul>`
             : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
         </section>` : ''}
 
         <section class="td-sec td-mine" aria-labelledby="td-focus-h">
           <h3 class="td-sh" id="td-focus-h">مهامي اليوم</h3>
           ${!mine.length ? `<p class="td-clear">✓ لا مهام متأخرة ولا مهام لليوم.</p>`
-            : `<ul class="td-list">${mine.map(f => focusRow(store, f)).join('')}</ul>
+            : `<ul class="td-list">${mine.map(f => focusRow(store, f, lead)).join('')}</ul>
                ${tm.more ? `<a class="td-more" href="#tasks" aria-label="${attr(`و${countAr(tm.more, ['بند آخر', 'بندان آخران', 'بنود أخرى', 'بنداً آخر'])} في مهامي`)}"><b class="tnum">+${tm.more}</b> في مهامي ←</a>` : ''}`}
         </section>
       </div>
 
-      ${all ? dashHtml(store, parseScoped(params), todayStr) : ''}
+      ${all && !lead ? dashHtml(store, parseScoped(params), todayStr) : ''}
 
       ${healthHtml(hw, councils.length <= 1, trend)}
 
       ${isOwner ? orgStripHtml(orgStrip(store, { today: todayStr })) : ''}
 
-      ${neckHtml(necks)}
+      ${lead ? '' : neckHtml(necks)}
 
-      ${slipHtml(store, lvWorks)}
+      ${lead ? '' : slipHtml(store, lvWorks)}
 
       ${m.councils.length ? `
       <section class="td-sec" aria-labelledby="td-c-h">
@@ -304,12 +308,12 @@ export function renderToday(root, store, router, params = {}, access = null) {
         <div class="td-councils">${m.councils.map(councilCard).join('')}</div>
       </section>` : ''}
 
-      <nav class="td-jump" aria-label="انتقال سريع">
+      ${lead ? '' : `<nav class="td-jump" aria-label="انتقال سريع">
         <a href="#orbit">🪐 افتح المدار</a>
         <a href="#roadmap">🗓 الخطة الشاملة</a>
         <a href="#structure">🧭 الهيكل</a>
         ${store.risksEnabled ? '<a href="#risks">⚠ سجل المخاطر</a>' : ''}
-      </nav>
+      </nav>`}
     </section>`;
 
   root.querySelector('#td-brief')?.addEventListener('click', () => openBrief(store, { type: 'all' }, councils.length > 1 ? 'كل المجالس' : (councils[0]?.name_ar || '')));
@@ -330,9 +334,11 @@ export function renderToday(root, store, router, params = {}, access = null) {
   }));
 
   /* أيام الوقوف تتدقق بإشارات الخطط: تُجلب مرة ثم يعاد الرسم إن بقي المستخدم هنا */
+  const td0 = root.querySelector('.td'), mode0 = lead ? 'lead' : 'ops';
   store.loadPlanSignals?.(planSignals).then(fresh => {
-    if (fresh && root.isConnected && root.querySelector('.td') && (location.hash || '#today').startsWith('#today')) {
-      renderToday(root, store, router, params, access);
+    /* R2: الوضع الحالي لا المرسوم: إن تبدّل الوضع أو أُعيد رسم الصفحة منذئذ فلا رسم متأخر بالخيارات القديمة */
+    if (fresh && root.isConnected && root.querySelector('.td') === td0 && viewMode() === mode0 && (location.hash || '#today').startsWith('#today')) {
+      renderToday(root, store, router, params, access, { ...opts, mode: mode0 });
     }
   }).catch(softFail('today:304'));
 }

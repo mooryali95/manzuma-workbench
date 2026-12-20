@@ -70,7 +70,7 @@ try {
     console.log(`\n— ${vp.width}px —`);
     const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
     await ctx.route(u => !u.href.startsWith(base), r => r.abort());
-    await ctx.addInitScript((f) => { if (!sessionStorage.getItem('s')) { localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', 'lead'); sessionStorage.setItem('s', '1'); } }, F);
+    await ctx.addInitScript((f) => { if (!sessionStorage.getItem('s')) { localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', 'ops'); /* R2: عناصر العدّ المقروءة هنا (البلاطات والمؤشرات) في «التشغيل»؛ تطابق أرقام «القيادة» في modes-pages.e2e */ sessionStorage.setItem('s', '1'); } }, F);
     const page = await ctx.newPage();
     const errs = [];
     page.on('pageerror', e => errs.push(e.message));

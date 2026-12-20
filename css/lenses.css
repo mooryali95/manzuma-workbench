@@ -152,6 +152,7 @@ button.ln-cname:focus-visible { outline: 2px solid var(--brand-gold); outline-of
 .vs-chips a,.vs-move{padding:.28rem .65rem;font-size:.8rem;min-height:34px}
 .vs-branch,.vs-pf{margin-block:.7rem;padding:.85rem;background:var(--soft);border-radius:14px;border-inline-start:3px solid var(--c2-line)}
 .vs-pf{background:var(--paper);border-color:var(--c3-line)}
+.vs-pf > a{display:inline-flex;align-items:center;min-height:24px}   /* R2: هدف لمس ≥ 24px (ظهر في فحص الإتاحة بوضع «التشغيل») */
 .vs-line,.vs-work{justify-content:space-between}
 .vs-line a{font-weight:750}
 .vs-work,.vs-pf summary{padding:.7rem .15rem;border-bottom:1px solid var(--line);cursor:pointer}

@@ -103,22 +103,34 @@ async function cell(page, role, mode) {
   const want = navForMode(mode, accessOf(role), 'home').tabs.map(t => t.key).join(',');
   check(await navTabs(page) === want, 'التبويبات الظاهرة = الصلاحية ثم الوضع', `${await navTabs(page)} ≠ ${want}`);
 
-  const acts = await page.$$eval('.ck-need:not(.follow)', xs => xs.map(x => ({ t: x.dataset.ckNeed, act: !!x.querySelector('[data-ck-act]'), title: x.querySelector('.ck-need-title')?.textContent || '' })));
-  const follows = await page.$$eval('[data-ck-follow]', xs => xs.map(x => ({ t: x.dataset.ckNeed, act: !!x.querySelector('[data-ck-act]'), title: x.querySelector('.ck-need-title')?.textContent || '' })));
-  check(follows.every(f => !f.act), '«للمتابعة» بلا زر فعل');
-  const count = await page.locator('[data-ck-count]').count() ? Number((await page.locator('[data-ck-count]').innerText()).trim()) : 0;
-  check(count === acts.length, '«يحتاج قرارك» = القابل للفعل وحده', `${count} ≠ ${acts.length}`);
-  const fc = await page.locator('[data-ck-follow-count]').count() ? Number((await page.locator('[data-ck-follow-count]').innerText()).trim()) : 0;
-  check(fc === follows.length, 'عدد «للمتابعة» = صفوفها', `${fc} ≠ ${follows.length}`);
-
-  if (role.writer === 'none') {
-    check(await page.locator('[data-ck-act]').count() === 0, 'غير المحرر: لا أزرار فعل', acts.map(a => a.t).join(','));
-    check(follows.length > 0 && await page.locator('[data-ck-follow-group]').count() === 1, '«للمتابعة» ظاهرة', follows.map(f => f.t).join(','));
-  } else if (role.writer === 'c_ce') {
-    check(acts.some(a => a.title === 'حملة CMO') && !acts.some(a => a.title === 'منصة البيانات'), 'المحرر: فعل في مجلسه وحده', short(acts.map(a => a.title).join('|')));
-    check(follows.some(f => f.title === 'منصة البيانات' && f.t === 'late'), 'المرئي غير المكتوب «للمتابعة» لا مخفي', short(follows.map(f => f.title).join('|')));
+  /* R2: «القيادة» ملخص تنفيذي: «يحتاج قرارك» سبعة على الأكثر والفعل الوحيد «اعتمد»، بلا «للمتابعة» (الطابور والتشغيل لهما)؛
+     فطبقة الأدوار (فعل/متابعة) تُفحص في «التشغيل» حيث القمرة كاملة، وفي «القيادة» يُفحص أن لا فعل لغير المحرر وأن العدد صادق */
+  let acts = [], follows = [];
+  if (mode === 'lead') {
+    const rows = await page.$$eval('[data-exec-need]', xs => xs.map(x => ({ t: x.dataset.ckNeed, act: !!x.querySelector('[data-ck-act]') })));
+    const count = await page.locator('[data-ck-count]').count() ? Number((await page.locator('[data-ck-count]').innerText()).trim()) : 0;
+    check(rows.length <= 7 && count >= rows.length, 'القيادة: «يحتاج قرارك» ≤ 7 والعدد الكامل ظاهر', `${rows.length} / ${count}`);
+    check(rows.every(r => !r.act || r.t === 'approval'), 'القيادة: الفعل الوحيد «اعتمد»', rows.map(r => r.t).join(','));
+    if (role.writer === 'none') check(await page.locator('[data-ck-act]').count() === 0, 'غير المحرر: لا أزرار فعل');
+    acts = rows;
   } else {
-    check(follows.length === 0 && acts.some(a => a.t === 'late' && a.act), 'الكاتب: كل شيء بزر فعل، ولا «للمتابعة»', short(follows.map(f => f.title).join('|')));
+    acts = await page.$$eval('.ck-need:not(.follow)', xs => xs.map(x => ({ t: x.dataset.ckNeed, act: !!x.querySelector('[data-ck-act]'), title: x.querySelector('.ck-need-title')?.textContent || '' })));
+    follows = await page.$$eval('[data-ck-follow]', xs => xs.map(x => ({ t: x.dataset.ckNeed, act: !!x.querySelector('[data-ck-act]'), title: x.querySelector('.ck-need-title')?.textContent || '' })));
+    check(follows.every(f => !f.act), '«للمتابعة» بلا زر فعل');
+    const count = await page.locator('[data-ck-count]').count() ? Number((await page.locator('[data-ck-count]').innerText()).trim()) : 0;
+    check(count === acts.length, '«يحتاج قرارك» = القابل للفعل وحده', `${count} ≠ ${acts.length}`);
+    const fc = await page.locator('[data-ck-follow-count]').count() ? Number((await page.locator('[data-ck-follow-count]').innerText()).trim()) : 0;
+    check(fc === follows.length, 'عدد «للمتابعة» = صفوفها', `${fc} ≠ ${follows.length}`);
+
+    if (role.writer === 'none') {
+      check(await page.locator('[data-ck-act]').count() === 0, 'غير المحرر: لا أزرار فعل', acts.map(a => a.t).join(','));
+      check(follows.length > 0 && await page.locator('[data-ck-follow-group]').count() === 1, '«للمتابعة» ظاهرة', follows.map(f => f.t).join(','));
+    } else if (role.writer === 'c_ce') {
+      check(acts.some(a => a.title === 'حملة CMO') && !acts.some(a => a.title === 'منصة البيانات'), 'المحرر: فعل في مجلسه وحده', short(acts.map(a => a.title).join('|')));
+      check(follows.some(f => f.title === 'منصة البيانات' && f.t === 'late'), 'المرئي غير المكتوب «للمتابعة» لا مخفي', short(follows.map(f => f.title).join('|')));
+    } else {
+      check(follows.length === 0 && acts.some(a => a.t === 'late' && a.act), 'الكاتب: كل شيء بزر فعل، ولا «للمتابعة»', short(follows.map(f => f.title).join('|')));
+    }
   }
 
   const homeText = await page.locator('#app-root').innerText();
@@ -129,7 +141,8 @@ async function cell(page, role, mode) {
   if (role.pf) {
     const ckLate = Number(await page.locator('[data-ck-late]').getAttribute('data-ck-late'));
     const rows = [...acts, ...follows].filter(n => n.t === 'late').length;
-    check(ckLate === rows, '«متأخر» في اللوحة = صفوف «متأخر» (فعل + متابعة)', `${ckLate} ≠ ${rows}`);
+    if (mode === 'ops') check(ckLate === rows, '«متأخر» في اللوحة = صفوف «متأخر» (فعل + متابعة)', `${ckLate} ≠ ${rows}`);
+    else check(ckLate === Number(await page.locator('[data-exec-num="late"]').getAttribute('data-n')), 'القيادة: «متأخر» الكبير = عدّ المحافظ');
     await gotoHash(page, '#board?f_o=');
     await page.waitForSelector('.bd-kpi.late b', { timeout: 8000 });
     const bd = Number((await page.locator('.bd-kpi.late b').innerText()).trim());
@@ -165,14 +178,15 @@ try {
     await page.goto(`${base}/index.html#today`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ')}`); await ctx.close(); continue; }
-    const plan = narrow ? [[ROLES.find(r => r.key === 'viewer'), 'lead']] : ROLES.flatMap(r => [[r, 'lead'], [r, 'ops']]);
+    const plan = narrow ? [[ROLES.find(r => r.key === 'viewer'), 'lead'], [ROLES.find(r => r.key === 'viewer'), 'ops']]   /* R2: «للمتابعة» على 390px في «التشغيل» */ : ROLES.flatMap(r => [[r, 'lead'], [r, 'ops']]);
     for (const [r, mode] of plan) {
       try { await cell(page, r, mode); } catch (e) { fail(`استثناء ${short(e.message, 300)}`); }
       if (narrow) {
         TAG = `[390px·${r.key}]`;
         await home(page);
         check(await overflow(page) <= 1, 'لا تمرير أفقي', await overflow(page));
-        check(await page.locator('[data-ck-follow-group]').isVisible(), '«للمتابعة» ظاهرة على 390px');
+        /* R2: «للمتابعة» في قمرة «التشغيل»؛ ملخص «القيادة» بلا مجموعة متابعة */
+        if (mode === 'ops') check(await page.locator('[data-ck-follow-group]').isVisible(), '«للمتابعة» ظاهرة على 390px');
       }
     }
     TAG = `[${vp.width}px]`;

@@ -226,7 +226,8 @@ async function sf(page) {
   check(await page.locator('#section-tabs a.hub-tab').count() === 0, '«القيادة»: بلا شريط فرعي في المجالس');
   const href = await page.locator('.main-nav .nav-link[data-nav="councils"]').getAttribute('href');
   check(/^#councils/.test(href || ''), 'تبويب المجالس في القمة ← #councils', href);
-  await card(page, 'council_a').locator('[data-cc-open]').click(); await page.waitForTimeout(600);
+  /* R2: «المجالس» في «القيادة» بطاقات قراءة (data-lead-card) تفتح المجلس نفسه، بلا أدوات البطاقة الكاملة */
+  await page.locator('[data-lead-card="council_a"]').click(); await page.waitForTimeout(600);
   check(/f_c=council_a/.test(await hashOf(page)), '«افتح المجلس» يحصر الصفحة به', await hashOf(page));
   await gotoHash(page, '#councils?f_o=');
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
@@ -243,6 +244,7 @@ try {
         localStorage.clear();
         localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
         localStorage.setItem('mi_welcome_done', '1');
+        localStorage.setItem('wb_nav_mode', 'ops');   /* R2: البطاقة الموحّدة بأدواتها في «التشغيل»؛ «القيادة» تُفحص أدناه */
         sessionStorage.setItem('e2e_seeded_cc', '1');
       }
     }, FIXTURE);

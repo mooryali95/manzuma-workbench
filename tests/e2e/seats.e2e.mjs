@@ -153,7 +153,7 @@ try {
       if (!sessionStorage.getItem('e2e_seeded_st')) {
         localStorage.clear();
         localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
-        localStorage.setItem('mi_welcome_done', '1');
+        localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', 'ops');   /* R2: الفحص يمرّن أدوات «التشغيل» (الصفحات في «القيادة» ملخص للقراءة) */
         sessionStorage.setItem('e2e_seeded_st', '1');
       }
     }, FIXTURE);

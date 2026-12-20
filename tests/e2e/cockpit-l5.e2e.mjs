@@ -231,7 +231,7 @@ try {
         localStorage.clear();
         localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
         localStorage.setItem('mi_welcome_done', '1');
-        localStorage.setItem('wb_nav_mode', 'lead');
+        localStorage.setItem('wb_nav_mode', 'ops');   /* R2: قمرة القيادة بطبقاتها في «التشغيل»؛ «القيادة» ملخص تنفيذي يفحصه modes-pages.e2e */
         sessionStorage.setItem('e2e_seeded_l5', '1');
       }
     }, FIXTURE);

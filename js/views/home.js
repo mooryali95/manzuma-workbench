@@ -10,6 +10,9 @@ import { associatedHtml } from '../components/associated-councils.js';
 import { homeCards, SETUP_HREF } from '../home-model.js';
 import { cockpitModel, cockpitHtml, bindCockpit } from '../components/cockpit.js';   /* Q1: لوحة القيادة */
 import { verdictOf } from '../health-model.js';
+import { execSummaryHtml } from '../components/exec-summary.js';   /* R2: الملخص التنفيذي في «القيادة» */
+import { queueHref } from '../components/cockpit.js';
+import { isLeadView } from '../components/hub-tabs.js';
 import { isOwnerOf } from '../components/entity-groups.js';
 import { resolveLevel } from '../level-model.js';
 import { effectiveParams, setScope } from '../scope.js';
@@ -18,7 +21,8 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const enc = encodeURIComponent;
 
-export function renderHome(root, store, router, params = {}, access = {}) {
+export function renderHome(root, store, router, params = {}, access = {}, opts = {}) {
+  const lead = isLeadView(opts);   /* R2: «القيادة» ملخص تنفيذي للقراءة، و«التشغيل» مكتب العمل */
   const full = store.full || store.state || {};
   /* بلا كيانات: لا بطاقة «بلا كيان» وحيدة ولا دعوة إعداد؛ الوجهة السابقة (يحوّلها الموجّه أيضاً) */
   if (!store.orgsEnabled) {
@@ -56,8 +60,19 @@ export function renderHome(root, store, router, params = {}, access = {}) {
       ${c.noOrg ? '' : `<h4>البراندات <small class="tnum">${c.brands.length}</small></h4>
       ${c.brands.length ? `<ul class="ln-mini" data-brands>${c.brands.map(b => `<li><a href="${attr(b.href)}">◆ ${esc(b.name)}</a><small class="it-muted">${esc(b.rel)}</small></li>`).join('')}</ul>` : '<p class="it-muted">لا براندات.</p>'}`}
       <p class="ln-facts tnum">${c.noOrg ? `<span data-shared>🔗 أعمال مشتركة ${c.shared}</span> · الأعمال ${c.works}` : `<a data-shared href="${attr(c.href)}&amp;look=network">🔗 أعمال مشتركة ${c.shared}</a> · <a href="${attr(c.href)}&amp;look=orbit">الأعمال ${c.works} ←</a>`}</p>
-      ${c.noOrg && owner ? `<p><a class="eg-move" href="${attr(SETUP_HREF)}" data-eg-move data-setup-link>رتّب المجالس في كيانات…</a></p>` : ''}
+      ${c.noOrg && owner && !lead ? `<p><a class="eg-move" href="${attr(SETUP_HREF)}" data-eg-move data-setup-link>رتّب المجالس في كيانات…</a></p>` : ''}
     </article>`;
+  if (lead) {
+    const m = cockpitModel(store, params, { orgId: null, brandId: null });
+    const ents = cards.length ? `<h3 class="ex-h">الكيانات <small class="tnum">${cards.length}</small></h3><div class="ln-cards hm-page" data-home-page>${cards.map(card).join('')}</div>` : '';
+    root.innerHTML = execSummaryHtml(m, { entitiesHtml: ents, queueHref: queueHref(m) });
+    root.querySelectorAll('[data-home]').forEach(a => a.addEventListener('click', (e) => {
+      e.preventDefault();
+      const id = a.dataset.home;
+      router.navigate('org', { o: id, ...setScope(store, { o: [id] }) });
+    }));
+    return;
+  }
   root.innerHTML = `${cockpitHtml(cockpitModel(store, params, { orgId: null, brandId: null }))}
   <section class="ln-page hm-page" data-home-page>
     <header class="ln-hero">

@@ -187,7 +187,7 @@ try {
     const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', deviceScaleFactor: SHOTS ? 2 : 1 });
     await ctx.route(u => !u.href.startsWith(base), r => r.abort());
     await ctx.addInitScript(f => {
-      if (!sessionStorage.getItem('e2e_seeded')) { localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1'); sessionStorage.setItem('e2e_seeded', '1'); }
+      if (!sessionStorage.getItem('e2e_seeded')) { localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', 'ops');   /* R2: الفحص يمرّن أدوات «التشغيل» (الصفحات في «القيادة» ملخص للقراءة) */ sessionStorage.setItem('e2e_seeded', '1'); }
     }, FIXTURE);
     const page = await ctx.newPage();
     const errs = [];

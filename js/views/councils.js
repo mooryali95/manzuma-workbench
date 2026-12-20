@@ -33,6 +33,8 @@ import { incomingCouncilCounts, linksOn } from '../links-model.js';   /* S-2 */
 import { seatsOn } from '../seats-model.js';   /* U3 */
 import { reqsOn } from '../reqs-model.js';   /* U4 */
 import { prefs } from '../prefs.js';
+import { isLeadView } from '../components/hub-tabs.js';   /* R2 */
+import { leadTallyLine } from '../exec-summary-model.js';
 import { currentScope, scopeCouncilIds, councilInScope, effectiveParams } from '../scope.js';   /* النطاق أعلى اليمين */
 import { resolveLevel, TOP } from '../level-model.js';
 import { buildCouncilCards, groupingOf, GROUPINGS, CARD_STATUS } from '../council-card-model.js';   /* Q4 */
@@ -108,7 +110,8 @@ const health = (st) => scopeHealth({ late: st.late || 0, blocked: st.blocked, ov
 /* ─── الرسم (v6.14: لوحة قيادة) ─────────────────────────────────
    الترتيب من السؤال إلى التفصيل: جملة الحكم ← ما يحتاج انتباهك الآن
    ← أربعة مؤشرات ← المجالس (فلترة وترتيب) ← أبرز المخاطر. */
-export function renderCouncils(root, store, router, access = null) {
+export function renderCouncils(root, store, router, access = null, opts = {}) {
+  const lead = isLeadView(opts);   /* R2: «القيادة» بطاقات وملخص بلا أدوات؛ «التشغيل» الأدوات كاملة */
   syncFilter('councils');   /* الفلاتر من الرابط (fq/fs_/ff) */
   const scope = currentScope(store);
   const scopeIds = scopeCouncilIds(store, scope);
@@ -177,6 +180,30 @@ export function renderCouncils(root, store, router, access = null) {
     const qs = new URLSearchParams(p).toString(); return '#councils' + (qs ? '?' + qs : ''); };
   const dateStr = pageDate();   /* R1: صيغة التاريخ الواحدة (dates.js) */
 
+  if (lead) {
+    /* R2: «القيادة»: الحكم والملخص وبطاقة قراءة لكل مجلس؛ لا فرز ولا تجميع ولا فلاتر ولا ترتيب ولا «+ مجلس جديد» */
+    root.innerHTML = `<section class="lead-page" data-lead-page="councils">
+    <section class="db-hero">
+      <div class="db-hero-text">
+        <p class="db-date">${escapeText(dateStr)}</p>
+        <h2 class="cn-title">المجالس</h2>
+        <p class="db-verdict" role="status">${escapeText(verdict(om, isOwner))}</p>
+      </div>
+    </section>
+    <p class="lead-summary" data-lead-summary>${escapeText(leadTallyLine(tally))}</p>
+    <section class="kpi-strip cn-kpis db-kpis">
+      ${kpi('أعمال', tally.n, '', 'works')}
+      ${kpi('متأخر', tally.late, tally.late ? 'danger' : '', 'late')}
+      ${kpi('معرّض للخطر', tally.at_risk, tally.at_risk ? 'warn' : '', 'at_risk')}
+      ${kpi('قرارات تنتظر', om.decisions.length)}
+    </section>
+    ${visible.length ? `<ul class="lead-cards">${visible.map(r => { const cc = cardOf.get(String(r.c.id)); return `<li><a class="lead-card" href="${escapeAttr(cc?.hrefs.open || '#councils?f_c=' + encodeURIComponent(r.c.id))}" data-lead-card="${escapeAttr(r.c.id)}">
+      <span class="lead-card-head"><b>${escapeText(r.c.icon || '🏛')} ${escapeText(r.c.name_ar || '')}</b><small>${escapeText(cc?.org?.name || '')}</small></span>
+      <span class="lead-card-facts tnum">${escapeText(count(r.st.portfolios.length, 'portfolio'))} · متأخر ${r.st.late} · قرارات ${r.st.decisions}</span>
+    </a></li>`; }).join('')}</ul>` : '<div class="cn-empty idle">لا مجالس في هذا النطاق.</div>'}
+    </section>`;
+    return;
+  }
   root.innerHTML = `
     <section class="db-hero">
       <div class="db-hero-text">
@@ -252,15 +279,15 @@ export function renderCouncils(root, store, router, access = null) {
       flags: [],
       groups: [{ key: 'cs', label: 'الحالة', options: Object.values(CARD_STATUS)
         .map(st => ({ value: st.key, label: st.ar, count: cm.counts[st.key] })).filter(o => o.count || (cnFilter.sets.cs || []).includes(o.value)) }],
-      onChange: (st) => { saveFilter('councils', st); renderCouncils(root, store, router, access); }
+      onChange: (st) => { saveFilter('councils', st); renderCouncils(root, store, router, access, opts); }
     }).setCount(visible.length, cm.total, 'مجلس');
   }
   if (orderable) wireReorderList(root.querySelector('.cn-grid'), { store, table: 'councils', rows: store.councils.filter(c => !c._virtual),
-    onDone: () => renderCouncils(root, store, router, access) });
+    onDone: () => renderCouncils(root, store, router, access, opts) });
   root.querySelectorAll('[data-sort]').forEach(b => b.addEventListener('click', () => {
     cnSort = b.dataset.sort;
     prefs.set('cn_sort', cnSort);
-    renderCouncils(root, store, router, access);
+    renderCouncils(root, store, router, access, opts);
   }));
   root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.go === 'tasks') {
@@ -273,7 +300,7 @@ export function renderCouncils(root, store, router, access = null) {
   /* إشارات الخطط (المهام الحرجة) تُجلب مرة في الخلفية ثم يُعاد الرسم */
   store.loadPlanSignals(planSignals).then(fresh => {
     if (fresh && root.isConnected && root.querySelector('.db-attn') && (location.hash || '#councils').startsWith('#councils')) {
-      renderCouncils(root, store, router, access);
+      renderCouncils(root, store, router, access, opts);
     }
   });
 
@@ -302,7 +329,7 @@ export function renderCouncils(root, store, router, access = null) {
   root.querySelectorAll('[data-meeting]').forEach(el =>
     el.addEventListener('click', (e) => { e.stopPropagation(); router.navigate('meeting', { c: el.dataset.meeting }); }));
   /* Q4: «اطلب الإكمال» و«جدولة» */
-  const again = () => { if (root.isConnected) renderCouncils(root, store, router, access); };
+  const again = () => { if (root.isConnected) renderCouncils(root, store, router, access, opts); };
   root.querySelectorAll('[data-cc-request]').forEach(el => el.addEventListener('click', (e) => {
     e.stopPropagation();
     const c = cardOf.get(el.dataset.ccRequest);

@@ -1,0 +1,70 @@
+/* R2: نموذج «الملخص التنفيذي» (js/exec-summary-model.js): جملة الحكم، الأرقام الثلاثة = عدّاد المستوى وطابور القرار، سقف الكتل */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { execVerdict, execCounts, execNumbers, execNeeds, execBlocks, leadTallyLine, EXEC_MAX_BLOCKS, EXEC_NEED_MAX, EXEC_BLOCKS } from '../js/exec-summary-model.js';
+import { levelTally, emptyTally } from '../js/health-model.js';
+import { MODES, modeBadge, DEFAULT_MODE } from '../js/nav-model.js';
+
+test('جملة الحكم: المثال المطلوب حرفياً', () => {
+  assert.equal(execVerdict({ late: 3, risk: 1, need: 2 }, 40).text, 'المنظومة على المسار، مع 3 أعمال متأخرة تحتاج قرارك');
+});
+test('جملة الحكم: لا شيء ← على المسار بلا استثناء، والنبرة خضراء', () => {
+  const v = execVerdict({}, 10);
+  assert.equal(v.tone, 'green');
+  assert.match(v.text, /^المنظومة على المسار، بلا أعمال متأخرة/);
+});
+test('جملة الحكم: المتأخر ربع الأعمال أو أكثر ← «تحتاج تدخلك» بالأحمر، وباسم الكيان', () => {
+  const v = execVerdict({ late: 3 }, 8, 'نهر');
+  assert.equal(v.tone, 'red');
+  assert.match(v.text, /^نهر تحتاج تدخلك، مع 3 أعمال متأخرة$/);
+});
+test('جملة الحكم: معرّض وحده، وقرار وحده', () => {
+  assert.match(execVerdict({ risk: 1 }, 9).text, /عمل واحد معرّض للخطر/);
+  assert.match(execVerdict({ need: 1 }, 9).text, /1 بند ينتظر قرارك/);
+});
+
+test('الأرقام الثلاثة = levelTally (متأخر، معرّض) وطول الطابور (ينتظر قراري)', () => {
+  const store = { full: { orgs: [], councils: [], portfolios: [], concepts: [], products: [], initiatives: [], projects: [] } };
+  const tally = levelTally(store);
+  assert.deepEqual(tally, emptyTally());
+  const t = { ...emptyTally(), n: 9, late: 3, at_risk: 2, on_track: 4 };
+  const c = execCounts({ tally: t, queue: 5 });
+  assert.deepEqual(c, { late: 3, risk: 2, need: 5 });
+  const nums = execNumbers(c, (k) => '#structure?fh=' + k);
+  assert.deepEqual(nums.map(x => [x.key, x.label, x.n, x.href]), [
+    ['late', 'متأخر', 3, '#structure?fh=late'], ['risk', 'معرّض', 2, '#structure?fh=risk'], ['need', 'ينتظر قراري', 5, '#structure?fh=need']]);
+});
+test('counts من نموذج القمرة (أطوال القوائم) لها الأولوية على العدّاد', () => {
+  assert.deepEqual(execCounts({ tally: { late: 9, at_risk: 9 }, queue: 9, counts: { late: 1, risk: 0, need: 2 } }), { late: 1, risk: 0, need: 2 });
+});
+
+test('«يحتاج قرارك» سبعة على الأكثر، والفعل للاعتماد وحده', () => {
+  const all = Array.from({ length: 10 }, (_, i) => ({ type: i % 2 ? 'approval' : 'seats', title: 't' + i }));
+  const n = execNeeds(all);
+  assert.equal(EXEC_NEED_MAX, 7);
+  assert.equal(n.list.length, 7);
+  assert.equal(n.more, 3);
+  assert.ok(n.list.every(x => x.act === (x.type === 'approval')));
+});
+
+test('الكتل: الترتيب ثابت والسقف سبع، والحكم والأرقام دائماً', () => {
+  assert.equal(EXEC_MAX_BLOCKS, 7);
+  assert.deepEqual(execBlocks({}), ['verdict', 'numbers']);
+  assert.deepEqual(execBlocks({ kinds: true, needs: true, targets: true }), ['verdict', 'numbers', 'kinds', 'needs', 'targets']);
+  assert.ok(execBlocks({ kinds: true, needs: true, targets: true, entities: true }).length <= EXEC_MAX_BLOCKS);
+  assert.ok(EXEC_BLOCKS.length <= EXEC_MAX_BLOCKS);
+  assert.equal(execBlocks({ kinds: true, needs: true }, 3).length, 3);
+});
+
+test('سطر الملخص لصفحات القيادة', () => {
+  assert.equal(leadTallyLine({ n: 0 }), 'لا أعمال في هذا النطاق بعد');
+  assert.equal(leadTallyLine({ n: 5, late: 1, at_risk: 2, on_track: 2 }), '5 أعمال · 1 متأخر · 2 معرّض · 2 على المسار');
+});
+
+test('شارة الوضع ونصوص التلميح', () => {
+  assert.equal(modeBadge('lead'), 'القيادة: للحكم والقرار');
+  assert.equal(modeBadge('ops'), 'التشغيل: للعمل اليومي');
+  assert.equal(modeBadge(DEFAULT_MODE), 'القيادة: للحكم والقرار');
+  assert.match(MODES.find(m => m.key === 'lead').hint, /^للحكم والقرار/);
+  assert.match(MODES.find(m => m.key === 'ops').hint, /^للعمل اليومي/);
+});
