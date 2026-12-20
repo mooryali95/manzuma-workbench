@@ -103,6 +103,9 @@ jobs:
       - name: "الكيانات والتفصيل (R4): تنقل القيادة الأربعة، شبكة الكيان، أنشأ/أنشأه، الدرج، نطاق البراند"
         if: matrix.group == 'navigation'
         run: node tests/e2e/entities-drill.e2e.mjs
+      - name: "مكتب التشغيل (R5): أقسام «اليوم»، جدول الأعمال القابل للتحرير، الهيكل والوسوم خارج الإدارة"
+        if: matrix.group == 'navigation'
+        run: node tests/e2e/ops-desk.e2e.mjs
       - name: فحص الشارات القابلة للضغط والإضافة بالمستوى
         if: matrix.group == 'structure'
         run: node tests/e2e/badges.e2e.mjs

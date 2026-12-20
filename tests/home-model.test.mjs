@@ -27,7 +27,7 @@ test('بطاقة لكل كيان بترتيبه و«بلا كيان» آخراً
   assert.deepEqual(cards.map(c => c.id), ['o1', 'o2', cards.at(-1).id]);
   assert.equal(cards.at(-1).noOrg, true);
   assert.equal(cards.at(-1).href, SETUP_HREF, '«بلا كيان» إلى بطاقة الإعداد');
-  assert.equal(SETUP_HREF, '#admin?tab=structure&at=setup');
+  assert.equal(SETUP_HREF, '#build?at=setup');   /* R5: «تحرير الهيكل» خرج من «الإدارة» */
 });
 
 test('محتوى البطاقة: المقاعد والمحافظ بنوعها والبراندات والمشترك', () => {

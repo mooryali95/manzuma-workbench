@@ -69,7 +69,7 @@ async function ma(page) {
   check(ids[0] === 'org_m' && ids[1] === 'org_r' && ids.length === 3 && ids[2] !== 'org_m' && ids[2] !== 'org_r', 'الترتيب: منظومة ثم رواد ثم «بلا كيان»', ids.join(','));
   const last = page.locator('.hm-card').last();
   check(/بلا كيان/.test(await last.innerText()), '«بلا كيان» آخراً');
-  check(await last.locator('a[data-setup-link]').getAttribute('href') === '#admin?tab=structure&at=setup', 'رابط المالك إلى بطاقة الإعداد');
+  check(await last.locator('a[data-setup-link]').getAttribute('href') === '#build?at=setup', 'رابط المالك إلى بطاقة الإعداد (R5: #build)');
   const m = await page.locator('.hm-card[data-org="org_m"]').innerText();
   check(/مكتملة المقاعد/.test(m) && /نمو/.test(m) && /براند أ/.test(m) && /🔗 أعمال مشتركة 1/.test(m) && /🌱 أنشأه: رواد/.test(m), 'محتوى البطاقة: المقاعد والنوع والبراند والمشترك و«أنشأه»', m.replace(/\s+/g, ' ').slice(0, 200));
   check(!/(ر\.س|ريال|SAR|﷼)/.test(await page.locator('#app-root').innerText()), 'بلا مبالغ');

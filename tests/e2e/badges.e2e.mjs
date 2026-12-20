@@ -250,7 +250,8 @@ async function mine(page) {
   await page.locator('.mw-row[data-item="w_m"] [data-wbg="pf"]').click();
   await page.waitForTimeout(700);
   const ids = await page.$$eval('.mw-row', xs => xs.map(x => x.dataset.item));
-  check(/^#mine/.test(await hashOf(page)) && ids.join(',') === 'w_m', 'يبقى في «مشاريعي» بأعمال المحفظة وحدها', `${await hashOf(page)} ${ids.join(',')}`);
+  /* R5: في «التشغيل» #mine قسم «مشاريعي» في المكتب (#today?dk=projects) */
+  check(/^#(mine|today\?dk=projects)/.test(await hashOf(page)) && ids.join(',') === 'w_m', 'يبقى في «مشاريعي» بأعمال المحفظة وحدها', `${await hashOf(page)} ${ids.join(',')}`);
 }
 
 async function b6(page, vp) {

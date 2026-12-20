@@ -19,7 +19,7 @@ test('التحويل يحفظ المعاملات والمستوى (f_o/f_b)', ()
 test('المسارات المعتمدة لا تُحوَّل', () => {
   for (const h of ['#map', '#map?mt=tree', '#lenses?lv=pf', '#lenses?lv=council', '#lenses', '#board', '#board?g=org', '#board?g=pkind', '#board?v=matrix', '#matrix', '#home', '#org?o=o1', '#admin?tab=access'])
     assert.equal(redirectHash(h), null, h);
-  assert.equal(redirectRoute('admin', { tab: 'structure' }), null);
+  assert.equal(redirectRoute('admin', { tab: 'works' }), null);   /* R5: structure/tags صارا #build و#tags (اختبار OPS_REDIRECTS) */
 });
 
 test('مفتاح «شجرة / شبكة» في الخريطة', () => {

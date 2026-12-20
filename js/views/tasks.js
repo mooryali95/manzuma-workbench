@@ -167,16 +167,8 @@ function actionRow(store, a) {
   </li>`;
 }
 
-export function renderTasks(root, store, router, params = {}) {
-  syncFilter('tasks'); lastQ = tkFilter.q;   /* الفلاتر من الرابط */
-  if (!store.tasksEnabled) {
-    root.innerHTML = `
-      <section class="tk-hero"><div><h2 class="tk-h">مهامي</h2>
-      <p class="tk-sub">المهام العارضة والتقاطها بسيري والصورة.</p></div></section>
-      <div class="tk-setup">لتفعيل المهام والبراندات طبّق ترحيل قاعدة البيانات
-        <code>supabase/migrations/v6_10_brands_tasks.sql</code> مرة واحدة، ثم أعد تحميل الصفحة.</div>`;
-    return;
-  }
+/* R5: قوائم «مهامي» بنطاقها (العقدة node/scope ونطاق الشارة) وتكليفات القرارات — المصدر الواحد للصفحة ولعدّاد قسمها في المكتب */
+export function taskLists(store, params = {}) {
   const H = store.hierarchy;
   const scopeKey = params.node && H.nodes.has(params.node) ? params.node : null;
   const scopeSelf = params.scope === 'self';
@@ -184,7 +176,6 @@ export function renderTasks(root, store, router, params = {}) {
   const inScope = (t) => !scopeKey || (scopeSelf ? taskKey(t) === scopeKey
     : scopeOrg != null ? taskInOrgScope(store.full, t, { orgId: scopeOrg })   /* N1: شجرة الكيان كلها */
     : isUnder(H.nodes, taskKey(t), scopeKey));
-  const ctx = taskCtx(store);
   /* U1: نطاق الشارة؛ المربوطة بمجلس/محفظة خارجه تُخفى، وغير المربوطة (الشخصية) تبقى */
   const gScope = currentScope(store);
   const gIds = scopeCouncilIds(store, gScope);
@@ -202,10 +193,31 @@ export function renderTasks(root, store, router, params = {}) {
     return !gScope.pfId || pf == null || String(pf) === String(gScope.pfId);
   };
   const scoped = store.tasks.filter(t => inScope(t) && inGlobal(t));
-  const fpred = taskPredicate(tkFilter, ctx);
-  const all = fpred ? scoped.filter(fpred) : scoped;
   /* v6.24: تكليفات القرارات المفتوحة في النطاق نفسه وبالفلاتر نفسها */
   const scopedActs = store.decisionsEnabled ? decisionTasks(store.decisions).filter(a => H.nodes.has('item:' + a.link_id) && inScope(a) && inGlobal(a)) : [];
+  return { H, scopeKey, scopeSelf, scoped, scopedActs };
+}
+/* عدد المفتوح في «مهامي» (المهام والتكليفات غير المنجزة) بلا فلاتر الصفحة */
+export const openTaskCount = (store, params = {}) => {
+  if (!store.tasksEnabled) return null;
+  const { scoped, scopedActs } = taskLists(store, params);
+  return scoped.filter(t => !t.done).length + scopedActs.filter(a => !a.done).length;
+};
+
+export function renderTasks(root, store, router, params = {}) {
+  syncFilter('tasks'); lastQ = tkFilter.q;   /* الفلاتر من الرابط */
+  if (!store.tasksEnabled) {
+    root.innerHTML = `
+      <section class="tk-hero"><div><h2 class="tk-h">مهامي</h2>
+      <p class="tk-sub">المهام العارضة والتقاطها بسيري والصورة.</p></div></section>
+      <div class="tk-setup">لتفعيل المهام والبراندات طبّق ترحيل قاعدة البيانات
+        <code>supabase/migrations/v6_10_brands_tasks.sql</code> مرة واحدة، ثم أعد تحميل الصفحة.</div>`;
+    return;
+  }
+  const { H, scopeKey, scopeSelf, scoped, scopedActs } = taskLists(store, params);
+  const ctx = taskCtx(store);
+  const fpred = taskPredicate(tkFilter, ctx);
+  const all = fpred ? scoped.filter(fpred) : scoped;
   const acts = fpred ? scopedActs.filter(fpred) : scopedActs;
   const brief = scopeKey ? { fresh: [] } : briefOf(all);
   const freshIds = new Set(brief.fresh.map(t => String(t.id)));
@@ -220,6 +232,7 @@ export function renderTasks(root, store, router, params = {}) {
       <ul class="tk-list">${list.map(t => taskRow(store, t)).join('')}</ul></section>` : '';
 
   root.innerHTML = `
+    <span hidden data-tk-open="${scoped.filter(t => !t.done).length + scopedActs.filter(a => !a.done).length}"></span>
     <section class="tk-hero">
       <div>
         <h2 class="tk-h">${scopeNode ? `${LEVEL[scopeNode.kind]?.icon || ''} ${esc(nodeLabel(scopeNode))}` : 'مهامي'}</h2>

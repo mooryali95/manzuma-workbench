@@ -20,8 +20,8 @@ import { lifeOf } from './lifecycle-model.js';
 export const TOP_NAME = 'منظومة قيمة';
 export const LEVEL_PARAMS = { org: 'f_o', brand: 'f_b' };
 /* صفحات شخصية أو إدارية خارج المستوى: لا تتأثر به ولا تغيّره */
-export const OUTSIDE_VIEWS = new Set(['mine', 'tasks', 'workshops', 'workshop', 'workbench', 'admin']);
-export const OUTSIDE_NOTE = { admin: 'الإدارة خارج المستوى', workshops: 'الورش خارج المستوى', workshop: 'الورش خارج المستوى', workbench: 'الورش خارج المستوى' };
+export const OUTSIDE_VIEWS = new Set(['mine', 'tasks', 'workshops', 'workshop', 'workbench', 'admin', 'build', 'tags']);   /* R5: أداتا الهيكل والوسوم كالإدارة */
+export const OUTSIDE_NOTE = { admin: 'الإدارة خارج المستوى', build: 'الهيكل خارج المستوى', tags: 'الوسوم خارج المستوى', workshops: 'الورش خارج المستوى', workshop: 'الورش خارج المستوى', workbench: 'الورش خارج المستوى' };
 export const outsideNote = (view) => OUTSIDE_NOTE[view] || (OUTSIDE_VIEWS.has(view) ? 'صفحة شخصية خارج المستوى' : '');
 
 const S = (v) => (v == null ? '' : String(v));

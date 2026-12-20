@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.156.0';
+const VERSION = '6.157.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -150,6 +150,7 @@ const ASSETS = [
   '/js/components/work-badges.js',
   '/js/components/work-fields.js',
   '/js/components/work-rows.js',
+  '/js/components/works-table.js',
   '/js/concept-model.js',
   '/js/context-model.js',
   '/js/council-board-model.js',
@@ -170,6 +171,7 @@ const ASSETS = [
   '/js/data/supabase-adapter.js',
   '/js/dates.js',
   '/js/decisions-model.js',
+  '/js/desk-model.js',
   '/js/drill-model.js',
   '/js/empty-guide-model.js',
   '/js/entity-grid-model.js',
@@ -299,6 +301,7 @@ const ASSETS = [
   '/js/views/council-exc.js',
   '/js/views/councils.js',
   '/js/views/data-health.js',
+  '/js/views/desk.js',
   '/js/views/entities.js',
   '/js/views/executive-file.js',
   '/js/views/foundation.js',
@@ -336,6 +339,8 @@ const ASSETS = [
   '/js/views/workbench.js',
   '/js/views/workshops.js',
   '/js/visible-works.js',
+  '/js/works-table-actions.js',
+  '/js/works-table-model.js',
   '/js/workshop-actions.js',
   '/js/workshop-ai-actions.js',
   '/js/workshop-match-model.js',

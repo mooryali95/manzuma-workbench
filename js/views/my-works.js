@@ -13,12 +13,11 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const KIND = { products: 'منتج', initiatives: 'مبادرة', projects: 'مشروع' };
 
-export function renderMyWorks(root, store) {
-  /* U1: الأعمال التي مجلسها خارج نطاق الشارة تُخفى */
-  const scope = currentScope(store);
+/* R5: قائمة «مشاريعي» بنطاقها — المصدر الواحد لصفحتها ولعدّاد قسمها في «مكتب التشغيل» */
+export function myWorksList(store, scope = currentScope(store)) {
   const ids = scopeCouncilIds(store, scope);
   const pf = String(hashRoute().params?.f_pf || '').split(',').filter(Boolean);
-  const list = store.myWorks().filter(({ item }) => {
+  return store.myWorks().filter(({ item }) => {
     if (!ids.length) return true;
     const c = store.councilOfNode('item:' + item.id);
     return c == null || ids.includes(String(c));
@@ -26,6 +25,12 @@ export function renderMyWorks(root, store) {
     /* V3: شارة المحفظة (f_pf) تحصر الأعمال بمحفظتها، لا بمجلسها وحده */
     return !pf.length || pf.includes(String(itemPortfolio(store.full, item) ?? ''));
   });
+}
+
+export function renderMyWorks(root, store) {
+  /* U1: الأعمال التي مجلسها خارج نطاق الشارة تُخفى */
+  const scope = currentScope(store);
+  const list = myWorksList(store, scope);
   const note = scope.label?.kind !== 'all' ? `<p class="muted" data-mw-scope>ضمن النطاق: ${esc(String(scope.label.text || '').replace(/^●\s*/, ''))}</p>` : '';
   const pms = list.filter(x => x.role === 'pm').length;
   const row = ({ item, role }) => `<li class="mw-row" data-item="${attr(item.id)}">
@@ -34,7 +39,7 @@ export function renderMyWorks(root, store) {
       ${workBadgesHtml(store.full, item)}
       <span class="chip mw-role">${esc(ROLE_LABEL[role] || role)}</span>
     </li>`;
-  root.innerHTML = `<section class="card mw-page">
+  root.innerHTML = `<section class="card mw-page" data-mw-n="${list.length}">
     <h2 class="tk-h">مشاريعي</h2>${note}
     <p class="muted" data-mw-summary>${list.length
       ? `${esc(count(list.length, 'work'))}، تدير منها ${esc(count(pms, 'work', { zero: false }))} بصفتك مدير المشروع (PM).`

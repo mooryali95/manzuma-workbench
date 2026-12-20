@@ -17,6 +17,10 @@
  */
 
 import { legacyPlanParams } from './plan-unify-model.js';
+import { deskRedirect } from './desk-model.js';   /* R5 */
+
+/* R5 «مكتب التشغيل»: «الهيكل» و«الوسوم» خرجا من «الإدارة» إلى أدوات التشغيل؛ الروابط العميقة القديمة تُحوَّل بمعاملاتها */
+export const ADMIN_TOOL_ROUTES = { structure: 'build', tags: 'tags' };
 
 const S = (x) => String(x ?? '');
 const without = (p, ...keys) => { const o = { ...p }; for (const k of keys) delete o[k]; return o; };
@@ -26,6 +30,10 @@ const without = (p, ...keys) => { const o = { ...p }; for (const k of keys) dele
  */
 export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true, mode = '' } = {}) {
   const p = params || {};
+  /* R5: #tasks · #mine · #queue ← أقسام «اليوم» (#today?dk=…) في «التشغيل» وحده */
+  { const d = deskRedirect(view, p, mode); if (d) return d; }
+  /* R5: #admin?tab=structure|tags ← #build | #tags (في الوضعين؛ الأداتان صفحتا تشغيل) */
+  if (view === 'admin' && ADMIN_TOOL_ROUTES[S(p.tab)]) return { view: ADMIN_TOOL_ROUTES[S(p.tab)], params: without(p, 'tab') };
   /* R4 «الكيانات والتفصيل»: «الحوكمة» اسم مستعار لتبويبيها (#governance?gt=pf ← #board، وإلا #councils) */
   if (view === 'governance') {
     const gt = S(p.gt);
@@ -93,6 +101,14 @@ export const REDIRECTS = [
   /* R4 (القيادة) */
   ['#governance', '#councils'],
   ['#governance?gt=pf', '#board']
+];
+/* R5: تحويلات «التشغيل» وحدها (mode: 'ops') */
+export const OPS_REDIRECTS = [
+  ['#tasks', '#today?dk=tasks'],
+  ['#mine', '#today?dk=projects'],
+  ['#queue?qk=reqs', '#today?dk=queue&qk=reqs'],
+  ['#admin?tab=structure&at=setup', '#build?at=setup'],
+  ['#admin?tab=tags', '#tags']
 ];
 /* R4: تحويلات «القيادة» وحدها (mode: 'lead') */
 export const LEAD_REDIRECTS = [

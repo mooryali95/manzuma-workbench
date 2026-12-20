@@ -114,3 +114,13 @@ test('v6.64: parseScoped يُسقط مجلساً غير حي من الرابط �
     assert.equal(parseScoped({ arch: '1' }).arch, true, '«يشمل المؤرشف»');
   } finally { setLiveCouncils(null); }
 });
+
+test('R5: dropStaleCouncil يُسقط c غير الحي في «تحرير الهيكل» و«الوسوم» كالإدارة', () => {
+  const st = { councils: [{ id: 'c1' }] };
+  for (const v of ['build', 'tags', 'admin']) {
+    const r = dropStaleCouncil(v, { c: 'gone', status: 'paused' }, st);
+    assert.ok(r.changed, v); assert.deepEqual(r.params, { status: 'paused' }, v);
+    assert.equal(dropStaleCouncil(v, { c: 'c1' }, st).changed, false, v + ': الحي باقٍ');
+  }
+  assert.equal(typeof STALE_COUNCIL_MSG, 'string');
+});

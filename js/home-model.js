@@ -13,7 +13,7 @@ import { creatorLine } from './data-setup-model.js';
 const S = (v) => (v == null ? '' : String(v));
 
 /* رابط «رتّب بياناتك» في الإدارة (بطاقة الإعداد) */
-export const SETUP_HREF = '#admin?tab=structure&at=setup';
+export const SETUP_HREF = '#build?at=setup';
 
 /**
  * homeCards(full, opts) → [{ id, name, noOrg, councils:{ n, complete, confirmed, total, list }, kinds:[{ id, label, pfs, n }],

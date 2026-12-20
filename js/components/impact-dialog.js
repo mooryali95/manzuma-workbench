@@ -223,7 +223,8 @@ async function execute(store, kind, objs, ims, { mode = 'all', target = null }) 
  * v6.80: معاينة فرق قبل التطبيق (مركز الصلاحيات). لا تنفّذ شيئاً: تعيد true عند التأكيد.
  *  items: [{ head, plus: [نص], minus: [نص] }] — كل النصوص تُهرَّب هنا.
  */
-export function confirmDiff({ title = 'أثر التغيير', summary = '', items = [], note = '', confirmLabel = 'طبّق', danger = false }) {
+/* R5: fields (اختياري) حقول تُطلب داخل المعاينة نفسها (مثل المُسنَد إليه)؛ عندها تعيد قيمها بدل true */
+export function confirmDiff({ title = 'أثر التغيير', summary = '', items = [], note = '', confirmLabel = 'طبّق', danger = false, fields = [] }) {
   const list = items.length ? `<ul class="imp-diff">${items.map(it => `<li><b>${esc(it.head)}</b>
       ${(it.plus || []).length ? `<span class="imp-plus">＋ ${it.plus.map(esc).join('، ')}</span>` : ''}
       ${(it.minus || []).length ? `<span class="imp-minus">－ ${it.minus.map(esc).join('، ')}</span>` : ''}</li>`).join('')}</ul>`
@@ -233,6 +234,6 @@ export function confirmDiff({ title = 'أثر التغيير', summary = '', ite
     const fin = (v) => { if (!done) { done = true; resolve(v); } };
     openForm({ title, confirmLabel, danger,
       intro: `<div class="imp-preview" data-imp="diff">${summary ? `<p class="imp-sum">${esc(summary)}</p>` : ''}${list}${note ? `<p class="imp-note muted">${esc(note)}</p>` : ''}</div>`,
-      fields: [], confirm: () => fin(true), cancel: () => fin(false) });
+      fields, confirm: (d) => fin(fields.length ? (d || {}) : true), cancel: () => fin(false) });
   });
 }

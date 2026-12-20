@@ -61,6 +61,16 @@ export function resolveTab(tab, auth) {
   return (v.find(t => t.key === tab) || v[0] || { key: 'structure' }).key;
 }
 
+/* R5 «مكتب التشغيل»: «الهيكل» و«الوسوم» أداتا تشغيل خارج «الإدارة» (#build و#tags)؛ «الإدارة» صيانة وحدها.
+   النموذج يبقى واحداً (الصفوف والعدّادات والأفعال)، والفرق في أين يُعرض التبويب */
+export const TOOL_TABS = { structure: '#build', tags: '#tags' };
+export const maintTabs = (auth) => visibleTabs(auth).filter(t => !TOOL_TABS[t.key]);
+export const toolTabs = (auth) => visibleTabs(auth).filter(t => TOOL_TABS[t.key]).map(t => ({ ...t, href: TOOL_TABS[t.key] }));
+export function resolveMaintTab(tab, auth) {
+  const v = maintTabs(auth).filter(t => !t.href);
+  return (v.find(t => t.key === tab) || v[0] || { key: 'works' }).key;
+}
+
 /* المجلس الذي ينتمي إليه الصف (للحصر بنطاق المجلس) */
 function councilOf(s, kind, row) {
   const pf = (id) => (s.portfolios || []).find(p => sid(p.id) === sid(id));
@@ -175,7 +185,7 @@ export function adminHref(tab, params = {}, extra = {}) {
 export function toolsMenu(auth, { trash = 0 } = {}) {
   const r = roleOf(auth);
   const groups = [];
-  const admin = [{ id: 'tm-admin', label: 'مركز الإدارة', icon: '⚙', href: '#admin?tab=structure' }];
+  const admin = [{ id: 'tm-admin', label: 'مركز الإدارة', icon: '⚙', href: '#admin?tab=works' }];   /* R5 */
   if (r.write) {
     admin.push({ id: 'tm-trash', label: 'المحذوفات', icon: '↺', href: '#admin?tab=archive&sub=trash', badge: trash || 0, badgeId: 'trash-badge' });
     admin.push({ id: 'tm-manage', label: 'بحث الإدارة…', icon: '🔎', manage: true });

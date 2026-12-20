@@ -4,7 +4,7 @@
  *  (a) ترتيب التشكيلات بسحب ⋮⋮ في الورشة، ويبقى بعد إعادة التحميل.
  *  (b) ترتيب أعضاء التشكيل بالسحب، ويبقى بعد إعادة التحميل.
  *  (c) لوحة المفاتيح: Alt+↑ على مقبض عضو ← «تم الترتيب» ← يبقى بعد التحميل؛ ثم نقلة أخرى و«تراجع» يعيدها.
- *  (d) «أسفل» من ورقة المجلس في #admin?tab=structure، ويبقى بعد التحميل.
+ *  (d) «أسفل» من ورقة المجلس في «تحرير الهيكل» (#build؛ R5: خرج من «الإدارة»، والرابط القديم #admin?tab=structure يُحوَّل إليه)، ويبقى بعد التحميل.
  *  (e) تحديد عملين في #admin?tab=works ← «أرشفة»: معاينة واحدة تسردهما ← تأكيد ← غابا عن «نشط» وظهرا في «مؤرشف» ← «تراجع» يعيدهما.
  *  (f) الروابط القديمة: #portfolios?c=… و#archive?tab=trash و#data-health تنتهي إلى تبويبها في #admin بنطاقها.
  *  (g) الصلاحيات: الكاتب بلا تبويب «الحوكمة»، والمالك يراه.
@@ -185,7 +185,9 @@ async function sc(page) {
 
 async function sd(page) {
   console.log(`${TAG} (d) «أسفل» من ورقة المجلس`);
+  /* R5: «الهيكل» أداة تشغيل (#build)؛ الرابط القديم يُحوَّل إليها والتأكيدات نفسها هناك */
   await gotoHash(page, '#admin?tab=structure');
+  check((await page.evaluate(() => location.hash)).startsWith('#build') && await page.locator('[data-ops-tool="build"]').count() === 1, '#admin?tab=structure ← #build', await page.evaluate(() => location.hash));
   const order = () => page.evaluate(() => window.__manzuma.store.councils.map(c => c.id));
   check(J(await order()) === J(['council_manzuma', 'council_smoke']), 'ترتيب المجالس الأولي', J(await order()));
   const gear = page.locator('.adm-row[data-kind="council"][data-id="council_manzuma"] [data-sheet]');
@@ -197,7 +199,7 @@ async function sd(page) {
   await down.click();
   await page.waitForTimeout(400);
   check(J(await order()) === J(['council_smoke', 'council_manzuma']), 'نزل المجلس خطوة', J(await order()));
-  await reload(page, '#admin?tab=structure');
+  await reload(page, '#build');
   check(J(await order()) === J(['council_smoke', 'council_manzuma']), 'باقٍ بعد إعادة التحميل', J(await order()));
   const rows = await page.$$eval('.adm-councils > .adm-node .adm-row[data-kind="council"]', xs => xs.map(x => x.dataset.id));
   check(J(rows) === J(['council_smoke', 'council_manzuma']), 'القائمة بالترتيب الجديد', J(rows));
@@ -244,7 +246,7 @@ async function sf(page) {
   const hash = () => page.evaluate(() => decodeURIComponent(location.hash));
   await gotoHash(page, '#portfolios?c=council_smoke');
   await page.waitForTimeout(200);
-  check(await hash() === '#admin?tab=structure&c=council_smoke', '#portfolios ← الهيكل بنطاقه', await hash());
+  check(await hash() === '#build?c=council_smoke', '#portfolios ← «تحرير الهيكل» بنطاقه (R5)', await hash());
   const chip = await page.locator('#level-bar').innerText().catch(() => '');
   check(/مجلس الفحص/.test(chip), 'شارة النطاق «مجلس الفحص»', short(chip));
   const rows = await page.$$eval('.adm-row[data-kind="portfolio"]', xs => xs.map(x => x.dataset.id));
@@ -264,7 +266,7 @@ async function sf(page) {
 
 async function sg(page) {
   console.log(`${TAG} (g) الصلاحيات: «الحوكمة» للمالك`);
-  await gotoHash(page, '#admin?tab=structure');
+  await gotoHash(page, '#admin?tab=works');   /* R5: «الإدارة» تبدأ بالأعمال */
   check(await page.locator('.adm-tabs [data-tab="governance"]').count() === 1, 'المالك يرى «الحوكمة»');
   await sj(page);
   const tabs = await page.evaluate(async () => {
@@ -275,26 +277,35 @@ async function sg(page) {
   });
   check(!tabs.includes('governance'), 'الكاتب بلا «الحوكمة»', J(tabs));
   check(tabs.includes('data'), 'الكاتب يرى «البيانات»');
-  check(await page.locator('.adm-tabs .hub-tab.on').getAttribute('data-tab') === 'structure', 'تبويب محجوب يرجع إلى الأول');
+  check(await page.locator('.adm-tabs .hub-tab.on').getAttribute('data-tab') === 'works', 'تبويب محجوب يرجع إلى الأول (الأعمال، R5)');
   const viewer = await page.evaluate(async () => {
     const m = await import('/js/views/admin.js');
     const { store, router } = window.__manzuma;
     m.renderAdmin(document.getElementById('app-root'), store, router, { tab: 'works' }, { canSee: () => true, user: { email: 'v@x' } });
     return { tabs: [...document.querySelectorAll('.adm-tabs [data-tab]')].map(a => a.dataset.tab), ck: document.querySelectorAll('[data-sel]').length, handles: document.querySelectorAll('.drag-handle').length };
   });
-  check(J(viewer.tabs) === J(['structure', 'tags', 'works', 'archive', 'snapshots']) &&   /* Q3: اللقطات لمن يرى المحافظ */ viewer.ck === 0, 'المشاهد: تبويبات القراءة بلا تحديد', J(viewer));
+  check(J(viewer.tabs) === J(['works', 'archive', 'snapshots']) &&   /* Q3: اللقطات لمن يرى المحافظ؛ R5: الهيكل والوسوم أداتان */ viewer.ck === 0, 'المشاهد: تبويبات القراءة بلا تحديد', J(viewer));
+  /* R5: الأداتان للمشاهد للقراءة بالتبويبين نفسيهما (structure · tags) بلا تحديد */
+  const vtool = await page.evaluate(async () => {
+    const m = await import('/js/views/admin.js');
+    const { store, router } = window.__manzuma;
+    m.renderAdmin(document.getElementById('app-root'), store, router, { tab: 'structure' }, { canSee: () => true, user: { email: 'v@x' } }, { tool: 'build' });
+    return { tabs: [...document.querySelectorAll('.adm-tabs [data-tab]')].map(a => a.dataset.tab), ck: document.querySelectorAll('[data-sel]').length, rows: document.querySelectorAll('.adm-row').length };
+  });
+  check(J(vtool.tabs) === J(['structure', 'tags']) && vtool.ck === 0 && vtool.rows > 0, 'المشاهد: «تحرير الهيكل» و«الوسوم» للقراءة بلا تحديد', J(vtool));
   await gotoHash(page, '#admin?tab=governance');
   check(await page.locator('.adm-body [data-gov="audit"]').count() === 1, 'تبويب «الحوكمة» يعرض أزراره');
 }
 
 async function sh(page) {
   console.log(`${TAG} (h) لا تمرير أفقي على 390px`);
-  for (const t of ['structure', 'tags', 'works', 'workbench', 'archive', 'archive&sub=trash', 'data', 'governance']) {
-    await gotoHash(page, '#admin?tab=' + t);
+  /* R5: الهيكل والوسوم في أداتيهما (#build · #tags) */
+  for (const t of ['#build', '#tags', ...['works', 'workbench', 'archive', 'archive&sub=trash', 'data', 'governance'].map(x => '#admin?tab=' + x)]) {
+    await gotoHash(page, t);
     const ov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    check(ov <= 0, `#admin?tab=${t} بلا تمرير أفقي`, `${ov}px`);
+    check(ov <= 0, `${t} بلا تمرير أفقي`, `${ov}px`);
     const rowOv = await page.$$eval('#app-root .adm-row', rs => rs.filter(r => r.scrollWidth > r.clientWidth + 1).length);
-    check(rowOv === 0, `#admin?tab=${t} صفوف لا تفيض عن عرضها`, `${rowOv} صف`);
+    check(rowOv === 0, `${t} صفوف لا تفيض عن عرضها`, `${rowOv} صف`);
   }
   /* v6.77: «سجل التغييرات» — السجل الموثوق (wb_audit) بتغذية مزيّفة، مرشّحات وصفحات وحجب، عند 390px */
   await gotoHash(page, '#admin?tab=governance');

@@ -251,8 +251,9 @@ async function qf(page) {
   check(/^#structure/.test(await hash(page)), 'البند ينقل إلى صفحته', await hash(page));
   check(await page.locator('#tools-pop').isHidden(), 'القائمة تُغلق بعد التنقل');
   await gotoHash(page, '#today');
-  const strip = await page.$$eval('#section-tabs a', xs => xs.map(a => a.getAttribute('href') || ''));
-  check(strip.some(h => h.startsWith('#queue')), '«الطابور» في شريط «اليوم» بالتشغيل', strip.join(','));
+  /* R5: «اليوم» في «التشغيل» مكتب بأقسامه؛ «الطابور» قسم فيه (#today?dk=queue) لا رابط في شريط فرعي */
+  const strip = await page.$$eval('.desk-tabs a[data-dk]', xs => xs.map(a => a.getAttribute('href') || ''));
+  check(strip.some(h => h.startsWith('#today?dk=queue')), '«الطابور» في أقسام «اليوم» بالتشغيل', strip.join(','));
   await setMode(page, 'lead');
   await gotoHash(page, '#home?f_o=');
   check(!(await page.locator('#btn-tools').isVisible()), 'القيادة: بلا «الأدوات»');

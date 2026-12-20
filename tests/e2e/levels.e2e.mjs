@@ -369,13 +369,13 @@ try {
     console.log(`${TAG} (11) دعوة «رتّب المجالس في كيانات»`);
     check((await crumbs(page)).join('|') === 'منظومة قيمة', '«منظومة قيمة» وحدها', (await crumbs(page)).join('|'));
     const cta = page.locator('#level-bar [data-lv-setup]');
-    check(await cta.count() === 1 && /رتّب المجالس في كيانات/.test(await cta.textContent()) && await cta.getAttribute('href') === '#admin?tab=structure', 'الدعوة إلى معالج الهيكل', await bar(page));
+    check(await cta.count() === 1 && /رتّب المجالس في كيانات/.test(await cta.textContent()) && await cta.getAttribute('href') === '#build', 'الدعوة إلى معالج الهيكل (R5: «تحرير الهيكل» #build)', await bar(page));
     check(await page.locator('.bd-page, #app-root > *').count() > 0 && await page.locator('.modal[data-open="true"]').count() === 0, 'ليست حاجبة: الصفحة مرسومة');
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'لا تمرير أفقي');
     await cta.click();
     /* معالج الهيكل يُحمَّل عند الطلب بعد رسم صفحة الإدارة. */
     await page.locator('[data-sec="wizard"]').waitFor({ state: 'visible', timeout: 10000 });
-    check(/#admin\?tab=structure/.test(await hashOf(page)) && await page.locator('[data-sec="wizard"]').count() === 1, 'تفتح معالج الهيكل', await hashOf(page));
+    check(/#build/.test(await hashOf(page)) && await page.locator('[data-sec="wizard"]').count() === 1, 'تفتح معالج الهيكل', await hashOf(page));
     /* غير المالك (حصر محلي بدور محرر) لا يرى الدعوة */
     await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'editor', views: ['tree', 'portfolios'] })));
     await page.reload(); await page.waitForSelector('#level-bar .lv-crumb', { timeout: 15000 }).catch(() => {});

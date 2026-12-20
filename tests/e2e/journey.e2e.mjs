@@ -78,7 +78,8 @@ async function s1(page) {
   const focusable = await S(page, () => [...document.querySelectorAll('[data-journey] a')].every(a => a.tabIndex >= 0));
   check(focusable, 'كل الخطوات روابط قابلة للتركيز');
   await page.locator('[data-journey] [data-j="tasks"] a').click(); await page.waitForTimeout(700);
-  check((await S(page, () => location.hash)).startsWith('#tasks?node=item'), 'النقر على المهام يفتح قائمة المهام المحصورة');
+  /* R5: في «التشغيل» #tasks قسم «مهامي» في المكتب بمعاملاته (#today?dk=tasks&node=…) */
+  check(/^#(tasks\?|today\?dk=tasks&)node=item/.test(await S(page, () => location.hash)), 'النقر على المهام يفتح قائمة المهام المحصورة', await S(page, () => location.hash));
   await gotoHash(page, '#item?id=pr_s');
   await page.locator('[data-journey] [data-j="org"] a').click(); await page.waitForTimeout(800);
   const oh = await S(page, () => location.hash);

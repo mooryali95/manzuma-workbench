@@ -7,7 +7,7 @@
  * التحديد المتعدد يُظهر شريطاً عائماً؛ كل فعل هدّام يمر بـ confirmImpact مرة واحدة لكل نوع (معاينة واحدة ودفعة واحدة).
  */
 
-import { visibleTabs, resolveTab, rowsFor, countsFor, bulkActions, adminHref, roleOf,
+import { maintTabs, toolTabs, resolveMaintTab, TOOL_TABS, rowsFor, countsFor, bulkActions, adminHref, roleOf,
   ORDERABLE_TABS, LIST_TABS, MAIN_KIND, KIND_NOUN, STATUS_FILTERS } from '../admin-tabs-model.js';
 import { STATUS_LABEL } from '../lifecycle-model.js';
 import { parseScoped } from '../filters.js';
@@ -36,21 +36,24 @@ const openHref = (r) => r.kind === 'portfolio' ? `#portfolio?pf=${encodeURICompo
   : r.kind === 'work' ? `#item?id=${encodeURIComponent(r.id)}` : r.kind === 'brand' ? '#brands' : r.kind === 'formation' ? '#workbench' : '#councils';
 
 /* Q3: تبويب رابط (اللقطات) يحمل نطاق الصفحة f_* */
-const scopeQs = (params = {}) => { const q = new URLSearchParams(); for (const k of ['f_o', 'f_c', 'f_pf', 'f_b', 'f_e']) if (params[k]) q.set(k, params[k]); const s = q.toString(); return s ? '?' + s : ''; };
+const scopeQs = (params = {}) => { const q = new URLSearchParams(); for (const k of ['c', 'f_o', 'f_c', 'f_pf', 'f_b', 'f_e']) if (params[k]) q.set(k, params[k]); const s = q.toString(); return s ? '?' + s : ''; };
 
-export function renderAdmin(root, store, router, params = {}, authOverride) {
+/* R5: opts.tool = 'build' | 'tags' — التبويب أداة تشغيل خارج «الإدارة» (#build · #tags) بالمحتوى نفسه */
+export function renderAdmin(root, store, router, params = {}, authOverride, opts = {}) {
+  const tool = opts?.tool === 'build' || opts?.tool === 'tags' ? opts.tool : '';
   const auth = authOverride !== undefined ? authOverride : (store.auth || null);
   const role = roleOf(auth);
   /* الكتابة الفعلية: دور الحساب وصلاحيته في المجلس الحالي */
   const writable = role.write && (authOverride !== undefined || !store.auth || (store.canWrite && !store.isProposer));
-  const tabs = visibleTabs(auth);
-  const tab = resolveTab(params.tab, auth);
+  const tabs = tool ? toolTabs(auth) : maintTabs(auth);
+  const tab = tool ? (tool === 'build' ? 'structure' : 'tags') : resolveMaintTab(params.tab, auth);
   if (selTab !== tab) { sel.clear(); selTab = tab; }
   parseScoped(params);   /* يحفظ النطاق الصريح ليرافق التنقل */
   const councilId = sid(params.c || params.council || '');
   const status = STATUS_FILTERS.includes(params.status) ? params.status : '';
   const full = store.full || store.state || {};
-  const rerender = () => renderAdmin(root, store, router, params, authOverride);
+  const rerender = () => renderAdmin(root, store, router, params, authOverride, opts);
+  const routeOf = tool || 'admin';
 
   const badgeN = (t) => {
     if (LIST_TABS.has(t.key)) return countsFor(full, t.key, councilId, MAIN_KIND[t.key]).total;
@@ -61,10 +64,10 @@ export function renderAdmin(root, store, router, params = {}, authOverride) {
 
   root.innerHTML = `
     <section class="tk-hero adm-hero">
-      <div><h2 class="tk-h">⚙ الإدارة</h2>
-        <p class="tk-sub">${council ? `مجلس «${esc(council.name_ar)}» · ` : ''}كل ما يُدار في مكان واحد: الهيكل والوسوم والأعمال والترتيب، والأرشيف والبيانات.${role.write ? '' : ' (للقراءة)'}</p></div>
+      <div><h2 class="tk-h">${tool === 'build' ? '🧭 الهيكل' : tool === 'tags' ? '🏷 الوسوم' : '⚙ الإدارة'}</h2>
+        <p class="tk-sub">${council ? `مجلس «${esc(council.name_ar)}» · ` : ''}${tool === 'build' ? 'المجالس والمحافظ وترتيبها، والكيانات ومعالج الهيكل.' : tool === 'tags' ? 'الوسوم (الخطوط) وترتيبها وأعمالها.' : 'الصيانة: الأعمال والورشة والأرشيف والبيانات والحوكمة. الهيكل والوسوم صارا أداتين في «التشغيل».'}${role.write ? '' : ' (للقراءة)'}</p></div>
     </section>
-    <nav class="hub-tabs adm-tabs" role="tablist" aria-label="تبويبات الإدارة">
+    <nav class="hub-tabs adm-tabs" role="tablist" aria-label="${tool ? 'أداتا الهيكل والوسوم' : 'تبويبات الإدارة'}"${tool ? ` data-ops-tool="${tool}"` : ''}>
       ${tabs.map(t => { const n = badgeN(t); return `<a class="hub-tab${t.key === tab ? ' on' : ''}" role="tab" data-tab="${t.key}" aria-selected="${t.key === tab}"${t.key === tab ? ' aria-current="page"' : ''}
         href="${attr(t.href ? t.href + scopeQs(params) : adminHref(t.key, params))}"><span class="hub-ic" aria-hidden="true">${t.icon}</span><span class="hub-tx"><b>${esc(t.label)}${n != null ? ` <i class="hub-n tnum">${n}</i>` : ''}</b></span></a>`; }).join('')}
     </nav>
@@ -73,7 +76,7 @@ export function renderAdmin(root, store, router, params = {}, authOverride) {
   requestAnimationFrame(() => root.querySelector('.adm-tabs .hub-tab.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
 
   const body = root.querySelector('.adm-body');
-  const ctx = { root, body, store, router, params, auth, role, writable, councilId, status, full, rerender, tab };
+  const ctx = { root, body, store, router, params, auth, role, writable, councilId, status, full, rerender, tab, routeOf };
   if (LIST_TABS.has(tab)) listTab(ctx);
   else if (tab === 'archive') renderArchivePanel(body, store, router, { ...params, sub: params.sub || 'archived' }, auth);
   else if (tab === 'data') dataTab(ctx);
@@ -94,7 +97,7 @@ export function renderAdmin(root, store, router, params = {}, authOverride) {
   delete params.at;   /* S5: مرة واحدة — إعادة الرسم (rerender) لا تعيد التمرير */
   if (tab === 'structure' && params.new && writable) {   /* من البحث السريع: «محفظة جديدة» */
     const { new: _n, ...rest } = params;
-    try { history.replaceState(history.state, '', adminHref('structure', rest)); } catch {}
+    try { history.replaceState(history.state, '', tool ? TOOL_TABS.structure + scopeQs(rest) : adminHref('structure', rest)); } catch {}
     import('./portfolios.js').then(m => m.portfolioForm(store, null, rerender));
   }
 }
@@ -159,7 +162,8 @@ function listTab(ctx) {
     t = setTimeout(() => { qBy[tab] = e.target.value; draw(); }, 150);
   });
   body.querySelectorAll('[data-status]').forEach(b => b.addEventListener('click', () => {
-    ctx.router.navigate('admin', { ...params, tab, status: b.dataset.status || '' });
+    if (ctx.routeOf !== 'admin') { const { tab: _t, ...rest } = params; ctx.router.navigate(ctx.routeOf, { ...rest, status: b.dataset.status || '' }); }
+    else ctx.router.navigate('admin', { ...params, tab, status: b.dataset.status || '' });
   }));
   body.querySelectorAll('[data-new]').forEach(b => b.addEventListener('click', () => createNew(ctx, b.dataset.new)));
   body.querySelector('[data-structure]')?.addEventListener('click', async () => {

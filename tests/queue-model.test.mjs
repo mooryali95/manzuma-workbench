@@ -135,13 +135,13 @@ test('خطة الفعل الجماعي: معاينة «سيُنشأ…» بلا 
 test('أدوات «التشغيل» مجمّعة: متابعة · بناء · صيانة، بالصلاحيات والمستوى', () => {
   assert.deepEqual(OPS_GROUPS.map(g => g.label), ['متابعة', 'بناء', 'صيانة']);
   assert.deepEqual(OPS_GROUPS[0].items.map(i => i.key), ['today', 'tasks', 'queue', 'matrix', 'orbit', 'risks']);
-  assert.deepEqual(OPS_GROUPS[1].items.map(i => i.key), ['structure', 'map', 'relations', 'gantt', 'workshops']);
+  assert.deepEqual(OPS_GROUPS[1].items.map(i => i.key), ['structure', 'build', 'tags', 'map', 'relations', 'gantt', 'workshops']   /* R5: تحرير الهيكل والوسوم */);
   assert.deepEqual(OPS_GROUPS[2].items.map(i => i.key), ['admin', 'snapshots', 'plan2027', 'mi']);
   const all = opsToolGroups(null, { orgId: 'o1' }, 'roadmap?pv=gantt');
   const flat = all.flatMap(g => g.items);
-  assert.equal(flat.find(i => i.key === 'queue').href, '#queue?f_o=o1', 'صفحات المستوى تحمل المستوى');
+  assert.equal(flat.find(i => i.key === 'queue').href, '#today?dk=queue&f_o=o1'   /* R5: قسم المكتب */, 'صفحات المستوى تحمل المستوى');
   assert.equal(flat.find(i => i.key === 'today').href, '#today', 'الشخصية بلا مستوى');
-  assert.equal(flat.find(i => i.key === 'admin').href, '#admin?tab=structure');
+  assert.equal(flat.find(i => i.key === 'admin').href, '#admin?tab=works');   /* R5 */
   assert.ok(flat.find(i => i.key === 'gantt').active);
   assert.ok(!('gate' in flat[0]) && !('personal' in flat[0]));
   /* مشاهد بلا المحافظ ولا الورشة: بلا المخاطر واللقطات والورش، وبلا بنود المالك */
@@ -151,7 +151,9 @@ test('أدوات «التشغيل» مجمّعة: متابعة · بناء · ص
   assert.ok(vk.includes('queue') && vk.includes('structure') && vk.includes('admin'));
   /* «الطابور» في شريط «اليوم» بالتشغيل، و«القيادة» بلا أشرطة ولا تتغير تبويباتها */
   assert.deepEqual(routeTab('queue'), { tab: 'today', sub: 'queue' });
-  assert.ok(sectionTabs('queue', { mode: 'ops' }).some(t => t.key === 'queue' && t.active));
+  /* R5: «اليوم» في «التشغيل» مكتب بأقسامه (dk) فلا شريط فرعي؛ #queue يُحوَّل إلى #today?dk=queue (desk-model.test) */
+  assert.deepEqual(sectionTabs('queue', { mode: 'ops' }), []);
+  assert.ok(sectionTabs('queue', {}).some(t => t.key === 'queue' && t.active), 'بلا وضع: الشريط القديم كما هو');
   assert.deepEqual(sectionTabs('queue', { mode: 'lead' }), []);
   assert.deepEqual(navForMode('lead').tabs.map(t => t.key), ['overview', 'entities', 'governance', 'plan']);
   assert.equal(isOpsOnlyRoute('queue'), false, 'امتداد «نظرة» لا صفحة تشغيل');

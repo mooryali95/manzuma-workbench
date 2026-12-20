@@ -173,6 +173,7 @@ export const SENSITIVE_REASON = {
   setup:    'ترتيب البيانات (الكيانات والأنواع وشكل الأعمال) يحتاج اتصالاً',   /* S4 */
   baseline: 'اقتراح خط الأساس واعتماده ورفضه تحتاج اتصالاً',   /* v6.90 (م6) */
   bulk:     'الأفعال الجماعية في «الطابور» تحتاج اتصالاً — أعد المحاولة حين يعود الاتصال',   /* L6 */
+  archive:  'الأرشفة من جدول الأعمال تحتاج اتصالاً — أعد المحاولة حين يعود الاتصال',   /* R5 */
   other:    'هذا الإجراء يحتاج اتصالاً'
 };
 export const isSensitive = (kind) => Object.prototype.hasOwnProperty.call(SENSITIVE_REASON, kind);
