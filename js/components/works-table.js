@@ -61,7 +61,7 @@ export function closedWorksAt(store, params = {}) {
   const full = store.full || {};
   let level = null;
   try { if (store.orgsEnabled) level = resolveLevel('board', effectiveParams(params), full); } catch { level = null; }
-  const f = parseScoped(params);
+  const f = parseBoardScoped(params);
   const cs = f._cFromO ? [] : f.c.map(String), pfs = f.pf.map(String);
   return visibleWorks(full, viewAccess(store), { level: level || undefined }).filter(w => {
     if (!isClosed(w) || isDone(w.status)) return false;
