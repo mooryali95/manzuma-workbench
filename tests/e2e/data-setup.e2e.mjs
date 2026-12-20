@@ -76,7 +76,7 @@ async function sa(page) {
   check(await b.isVisible(), 'اللافتة ظاهرة');
   check(/لديك 2 مجالس بلا كيان — رتّبها/.test(await b.innerText()), 'نص اللافتة', short(await b.innerText()));
   await b.locator('[data-ds-banner]').click(); await page.waitForTimeout(700);
-  check(/tab=structure/.test(page.url()), 'اللافتة تقود إلى الإدارة ← الهيكل');
+  check(/#build/.test(page.url()), 'اللافتة تقود إلى «تحرير الهيكل» (R5: خرج من الإدارة)');
   check(await page.locator('#setup-banner').isHidden(), 'اللافتة لا تظهر داخل الإدارة');
 }
 

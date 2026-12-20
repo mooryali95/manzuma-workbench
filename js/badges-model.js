@@ -88,7 +88,8 @@ export function badgeFilterRoute(view, params = {}, which, id, full = null) {
   const p = params || {};
   const keep = {};
   for (const [k, v] of Object.entries(p)) if (!/^f_(c|pf)$/.test(k) && k !== 'council' && k !== 'cell') keep[k] = v;
-  const stay = FILTER_VIEWS.has(view);
+  /* R5: قسما «مهامي» و«مشاريعي» في مكتب التشغيل (#today?dk=…) كصفحتيهما */
+  const stay = FILTER_VIEWS.has(view) || (view === 'today' && ['tasks', 'projects'].includes(S(p.dk)));
   if (view === 'structure') { delete keep.pf; delete keep.concept; }
   const base = stay ? keep : Object.fromEntries(Object.entries(keep).filter(([k]) => /^f_(o|b)$/.test(k)));
   const out = { ...base, [which === 'pf' ? 'f_pf' : 'f_c']: S(id) };

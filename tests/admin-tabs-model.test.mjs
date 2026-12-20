@@ -90,7 +90,7 @@ test('toolsMenu: 8 بنود على الأكثر، وبلا مفاتيح المر
     const all = g.flatMap(x => x.items);
     for (const bad of ['btn-passkeys', 'btn-guide', 'btn-feedback', 'btn-structure', 'btn-flat', 'btn-brief-mail'])
       assert.ok(!all.some(i => i.id === bad), bad);
-    assert.ok(all.some(i => i.href === '#admin?tab=structure'), 'مركز الإدارة');
+    assert.ok(all.some(i => i.href === '#admin?tab=works'), 'مركز الإدارة (R5: يبدأ بالأعمال)');
   }
   const own = toolsMenu(OWNER, { trash: 3 });
   assert.deepEqual(own.map(g => g.head), ['إدارة', 'البيانات', 'الحوكمة']);

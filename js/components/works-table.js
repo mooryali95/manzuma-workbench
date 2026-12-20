@@ -1,0 +1,162 @@
+/**
+ * components/works-table.js (R5 «مكتب التشغيل»)
+ * جدول الأعمال القابل للتحرير في «كل المحافظ» (التشغيل وحده):
+ *   العنوان · النوع · المحفظة · المجلس · المسؤول · الحالة/الحكم · المعلم التالي · الموعد.
+ *  • تحرير في السطر للحالة والمسؤول والموعد، ثم «تراجع» (offerUndo).
+ *  • خانات وشريط جماعي (bulk-bar): نقل محفظة · تغيير الحالة · أسند · أرشفة — معاينة واحدة (confirmDiff، والمُسنَد إليه يُطلب فيها)
+ *    ثم التطبيق ثم «تراجع» واحد للدفعة. الأرشفة حساسة: تُرفض دون اتصال.
+ *  • الصفوف من worksAtLevel (المصدر الواحد) فتتبع المستوى وشريط السياق، ثم فلتر المجلس/المحفظة في الرابط.
+ *  • لا أدوات تحرير لمن لا يكتب في مجلس الصف (canWriteCouncil).
+ *  • 390px: الجدول بطاقات (CSS) بلا تمرير أفقي.
+ */
+import { worksAtLevel, verdictOf, verdictLabel } from '../health-model.js';
+import { resolveHome } from '../hierarchy-model.js';
+import { resolveLevel, applyLevel } from '../level-model.js';
+import { effectiveParams } from '../scope.js';
+import { parseScoped } from '../filters.js';
+import { viewAccess } from './cockpit.js';
+import { canWriteCouncil } from '../queue-actions.js';
+import { workRows, editPlan, BULK_ACTIONS, STATUS_AR, EDIT_STATUSES } from '../works-table-model.js';
+import { execEdit } from '../works-table-actions.js';
+import { bulkBarHtml, bindBulkBar } from './bulk-bar.js';
+import { confirmDiff } from './impact-dialog.js';
+import { offerUndo } from './undo.js';
+import { toastError, toastInfo } from './toast.js';
+import { dualDate, riyadhToday } from '../dates.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+const sel = new Set();
+const S = (x) => String(x ?? '');
+const VERDICT_CLASS = { late: 'bad', at_risk: 'warn', on_track: 'good', noplan: 'muted', paused: 'muted' };
+
+export function worksTableRows(store, params = {}) {
+  const full = store.full || {};
+  let level = null;
+  try { if (store.orgsEnabled) level = resolveLevel('board', effectiveParams(params), full); } catch { level = null; }
+  const f = parseScoped(params);
+  const cs = f._cFromO ? [] : f.c.map(String), pfs = f.pf.map(String);
+  const today = riyadhToday();
+  const access = viewAccess(store);
+  const works = worksAtLevel(store, level, access).filter(w => {
+    if (!cs.length && !pfs.length) return true;
+    const h = resolveHome(w, full);
+    if (cs.length && !cs.includes(S(h.councilId))) return false;
+    return !pfs.length || pfs.includes(S(h.portfolioId));
+  });
+  return workRows(full, works, {
+    home: (w) => resolveHome(w, full), today,
+    verdict: (w) => verdictOf(store, w, today), verdictLabel: (w) => verdictLabel(store, w, today),
+    /* المراحل اليدوية من البيانات كلها (store.full) لا من حالة المجلس الحالي */
+    phasesOf: (id) => (full.project_phases || []).filter(p => String(p.item_id) === id),
+    canWrite: (_w, cid) => canWriteCouncil(store, cid)
+  });
+}
+
+/* R5: وجهات النقل: محافظ حية يكتب المستخدم في مجلسها (canWriteCouncil)، داخل المستوى الحالي */
+export function pfOptions(store, params = {}) {
+  const full = store.full || {};
+  let lv = null;
+  try { if (store.orgsEnabled) lv = applyLevel(full, resolveLevel('board', effectiveParams(params), full)); } catch { lv = null; }
+  return (full.portfolios || []).filter(p => !p.deleted_at && p.is_active !== false && p.status !== 'archived')
+    .filter(p => canWriteCouncil(store, p.council_id) && (!lv || lv.has(p.council_id)))
+    .map(p => ({ value: S(p.id), label: p.name_ar || p.name || S(p.id) }));
+}
+
+function rowHtml(r, anyW) {
+  const w = r.writable;
+  const status = w
+    ? `<select class="wt-in" data-wt-edit="status" aria-label="${attr(`حالة «${r.title}»`)}">${EDIT_STATUSES.map(s => `<option value="${s}"${r.status === s ? ' selected' : ''}>${esc(STATUS_AR[s])}</option>`).join('')}</select>`
+    : `<span data-wt-status>${esc(STATUS_AR[r.status] || '')}</span>`;
+  const owner = w
+    ? `<input class="wt-in" type="text" data-wt-edit="owner" value="${attr(r.ownerField)}" placeholder="${attr(r.owner || 'بلا مسؤول')}" maxlength="80" aria-label="${attr(`مسؤول «${r.title}»`)}">`
+    : `<span data-wt-owner>${esc(r.owner || '—')}</span>`;
+  const due = w && r.dueId
+    ? `<input class="wt-in" type="date" data-wt-edit="due" value="${attr(r.due)}" aria-label="${attr(`موعد «${r.title}»`)}"><small class="wt-dual">${esc(dualDate(r.due, { year: false }))}</small>`
+    : `<span data-wt-due>${r.due ? esc(dualDate(r.due, { year: false })) : '—'}</span>`;
+  return `<tr class="wt-row${sel.has(r.id) ? ' is-sel' : ''}" data-wt-row="${attr(r.id)}" data-council="${attr(r.councilId)}">
+    ${anyW ? `<td class="wt-ck" data-label="تحديد">${w ? `<input type="checkbox" data-wt-sel="${attr(r.id)}"${sel.has(r.id) ? ' checked' : ''} aria-label="${attr(`تحديد «${r.title}»`)}">` : ''}</td>` : ''}
+    <th scope="row" class="wt-title" data-label="العنوان"><a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(r.title)}</a></th>
+    <td data-label="النوع">${esc(r.kind)}</td>
+    <td data-label="المحفظة" data-wt-pf>${esc(r.portfolio || '—')}</td>
+    <td data-label="المجلس">${esc(r.council || '—')}</td>
+    <td data-label="المسؤول">${owner}</td>
+    <td data-label="الحالة/الحكم">${status} <span class="wt-v wt-v-${VERDICT_CLASS[r.verdict] || 'muted'}" data-wt-verdict="${attr(r.verdict)}">${esc(r.verdictText)}</span></td>
+    <td data-label="المعلم التالي">${r.next ? `${r.nextMilestone ? '◆ ' : ''}${esc(r.next)}` : '—'}</td>
+    <td data-label="الموعد" class="${r.late ? 'wt-late' : ''}">${due}</td>
+  </tr>`;
+}
+
+export function renderWorksTable(host, store, router, params = {}) {
+  if (!host) return;
+  const rows = worksTableRows(store, params);
+  const ids = new Set(rows.filter(r => r.writable).map(r => r.id));
+  for (const k of [...sel]) if (!ids.has(k)) sel.delete(k);
+  const anyW = ids.size > 0;
+  const redraw = () => renderWorksTable(host, store, router, params);
+  const after = () => { redraw(); };
+  host.innerHTML = `<section class="wt" data-works-table data-n="${rows.length}" data-editable="${anyW ? '1' : '0'}" aria-labelledby="wt-h">
+    <h2 class="wt-h" id="wt-h">جدول الأعمال <small class="tnum" data-wt-count>${rows.length}</small></h2>
+    ${anyW ? bulkBarHtml({ prefix: 'wt', count: sel.size, total: ids.size, label: 'تحديد الأعمال', actions: BULK_ACTIONS.map(a => ({ key: a.key, label: a.label })) }) : ''}
+    ${rows.length ? `<table class="wt-table">
+      <thead><tr>${anyW ? '<th scope="col" class="wt-ck"><span class="sr-only">تحديد</span></th>' : ''}<th scope="col">العنوان</th><th scope="col">النوع</th><th scope="col">المحفظة</th><th scope="col">المجلس</th><th scope="col">المسؤول</th><th scope="col">الحالة/الحكم</th><th scope="col">المعلم التالي</th><th scope="col">الموعد</th></tr></thead>
+      <tbody>${rows.map(r => rowHtml(r, anyW)).join('')}</tbody></table>`
+      : '<p class="wt-empty muted" data-wt-empty>لا أعمال في هذا النطاق.</p>'}
+  </section>`;
+
+  const byId = new Map(rows.map(r => [r.id, r]));
+  /* فشل جزئي: ما طُبّق عُكس (execEdit)؛ وإن تعذّر العكس يُعرض «تراجع» لما بقي مطبّقاً */
+  const failed = (e, what) => {
+    if (e?.code === 'PROPOSAL_SUBMITTED') return;
+    const done = e?.reverted ? ` — أُعيد ما طُبّق (${e.reverted})` : '';
+    toastError(`${what}: ${e?.message || e}${done}`);
+    if (typeof e?.undo === 'function') offerUndo(`طُبّق جزء (${e.partial}) ولم يُعكس · تراجع`, e.undo, after);
+  };
+  const pfo = pfOptions(store, params);
+  const names = { pf: Object.fromEntries((store.full?.portfolios || []).map(p => [S(p.id), p.name_ar || p.name || S(p.id)])) };
+  const pfAllowed = new Set(pfo.map(o => o.value));
+
+  /* التحرير في السطر: تنفيذ ثم «تراجع» */
+  host.querySelectorAll('[data-wt-edit]').forEach(el => el.addEventListener('change', async () => {
+    const r = byId.get(el.closest('[data-wt-row]')?.dataset.wtRow);
+    if (!r) return;
+    const field = el.dataset.wtEdit;
+    const plan = editPlan([r], field, el.value.trim(), { names });
+    if (plan.empty) return;
+    try {
+      const undo = await execEdit(store, plan);
+      if (undo) offerUndo(`عُدّل ${plan.items[0]?.plus?.[0] || ''} في «${r.title}»`, undo, after);
+    } catch (e) { failed(e, 'تعذّر الحفظ'); }
+    after();
+  }));
+
+  const picked = () => [...sel].map(id => byId.get(id)).filter(Boolean);
+  const bulk = async (key) => {
+    const list = picked();
+    if (!list.length) return;
+    const A = BULK_ACTIONS.find(a => a.key === key);
+    if (A.sensitive && !store.online) { toastError(store.offlineReason('archive')); return; }
+    let fields = [];
+    if (key === 'move') { const o = pfo; if (!o.length) { toastInfo('لا محافظ للنقل إليها'); return; } fields = [{ name: 'value', label: 'المحفظة', type: 'select', required: true, value: o[0].value, options: o }]; }
+    if (key === 'status') fields = [{ name: 'value', label: 'الحالة', type: 'select', required: true, value: 'paused', options: EDIT_STATUSES.map(s => ({ value: s, label: STATUS_AR[s] })) }];
+    if (key === 'assign') fields = [{ name: 'value', label: 'المُسنَد إليه', required: true, value: '', placeholder: 'اسم المسؤول' }];
+    /* المعاينة: الصفوف المحددة بقيمتها الحالية؛ القيمة الجديدة تُختار فيها (والأرشفة بلا حقول) */
+    const pre = editPlan(list, A.field, key === 'archive' ? '' : '\u0000', { names, archive: key === 'archive' });
+    const items = key === 'archive' ? pre.items : pre.items.map(it => ({ head: it.head, minus: it.minus }));
+    const res = await confirmDiff({ title: `معاينة: ${A.label}`, summary: key === 'archive' ? pre.summary : `${A.label}: ${list.length} ${list.length === 1 ? 'عمل' : 'أعمال'}`,
+      items, note: '«تراجع» واحد يعيد الدفعة كلها.', confirmLabel: 'طبّق', danger: key === 'archive', fields });
+    if (!res) return;
+    const value = key === 'archive' ? '' : S(res.value).trim();
+    if (key === 'assign' && !value) { toastError('اكتب اسم المُسنَد إليه'); return; }
+    const plan = editPlan(list, A.field, value, { names, archive: key === 'archive', pfAllowed });
+    if (plan.denied) { toastError(plan.denied); return; }
+    if (plan.empty) { toastInfo(plan.summary); return; }
+    try {
+      const undo = await execEdit(store, plan);
+      sel.clear();
+      if (undo) offerUndo(`${plan.summary} · تراجع`, undo, after);
+    } catch (e) { failed(e, 'تعذّر التطبيق'); }
+    after();
+  };
+  if (anyW) bindBulkBar(host, { prefix: 'wt', sel, boxAttr: 'data-wt-sel',
+    actions: Object.fromEntries(BULK_ACTIONS.map(a => [a.key, () => bulk(a.key)])) });
+}

@@ -49,7 +49,8 @@ function followHtml(r, full) {
     <span class="ck-pill">للمتابعة</span></li>`;
 }
 
-export function renderQueue(root, store, router, params = {}) {
+/* R5: صفوف الطابور بنطاقها وفلاترها — المصدر الواحد للصفحة ولعدّاد قسمها في مكتب التشغيل */
+export function queueRows(store, params = {}) {
   const full = store.full || {};
   const f = parseScoped(params);
   const orgId = f.o.length === 1 ? f.o[0] : null;
@@ -58,7 +59,12 @@ export function renderQueue(root, store, router, params = {}) {
   const qf = parseQueue(params);
   const councils = f._cFromO ? [] : f.c;
   const all = m.needs.all;
-  const rows = filterRows(all, { k: qf.k, c: councils, q: qf.q }, full);
+  return { f, m, qf, councils, all, rows: filterRows(all, { k: qf.k, c: councils, q: qf.q }, full) };
+}
+
+export function renderQueue(root, store, router, params = {}) {
+  const full = store.full || {};
+  const { f, m, qf, councils, all, rows } = queueRows(store, params);
   const follow = filterRows(m.follow.all, { k: qf.k, c: councils, q: qf.q }, full);
   const owner = isOwner(store);
   const can = { tasks: !!store.tasksEnabled, writeIn: (cid) => canWriteCouncil(store, cid), mi: owner && !!store.adapter?.miCall };

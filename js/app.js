@@ -41,6 +41,7 @@ import { renderTasks } from './views/tasks.js';
 import { renderToday } from './views/today.js';
 import { viewAccess } from './components/cockpit.js';   /* R1: صلاحية العدّ الواحدة */
 import { renderMyWorks } from './views/my-works.js';   /* v6.74 */
+import { renderDesk } from './views/desk.js';   /* R5 «مكتب التشغيل» */
 import { renderRisks } from './views/risks.js';   /* v6.74 (WP12a) */
 import { renderBrands } from './views/brands.js';
 import { renderMatrix } from './views/matrix.js';
@@ -284,7 +285,7 @@ class Router {
       this.navigate(ga.firstAllowedView());
       return;
     }
-    const adminOk = view !== 'admin' || !ga || ga.canWrite || ga.canPropose || ga.canSee('tree') || ga.canSee('portfolios');
+    const adminOk = !['admin', 'build', 'tags'].includes(view) || !ga || ga.canWrite || ga.canPropose || ga.canSee('tree') || ga.canSee('portfolios');
     if (ga && ((VIEW_KEY[view] && !ga.canSee(VIEW_KEY[view]))
         || !adminOk
         || (itemView && !ga.canSee('tree') && !ga.canSee('portfolios')
@@ -353,7 +354,9 @@ class Router {
     };
     switch (view) {
       case 'today':                                   /* v6.17 */
-        renderToday(this.appRoot, store, this, params, viewAccess(store), { mode });
+        /* R5: في «التشغيل» «اليوم» مكتب بأقسام (dk)؛ «القيادة» كما هي */
+        if (mode === 'ops') renderDesk(this.appRoot, store, this, params, viewAccess(store), { mode });
+        else renderToday(this.appRoot, store, this, params, viewAccess(store), { mode });
         break;
       case 'queue':                                   /* L6: «الطابور» */
         lazy('queue', () => import('./views/queue.js'), 'renderQueue');
@@ -379,6 +382,10 @@ class Router {
       case 'admin':                                   /* v6.65: مركز «الإدارة» */
         lazy('admin', () => import('./views/admin.js'), 'renderAdmin');
         if (params.modal === 'proposals' && auth?.isOwner) openProposalsModal();   /* v6.68: رابط إشعار المقترحات */
+        break;
+      case 'build':                                   /* R5: «الهيكل» (تحرير) أداة تشغيل خارج «الإدارة» */
+      case 'tags':                                    /* R5: «الوسوم» أداة تشغيل */
+        lazy('admin', () => import('./views/admin.js'), 'renderAdmin', [root, store, this, { ...params, tab: view === 'build' ? 'structure' : 'tags' }, undefined, { tool: view }]);
         break;
       case 'brands':                                  /* v6.10 */
         renderBrands(this.appRoot, store, this, params);
@@ -1015,7 +1022,7 @@ function syncCouncilTitle() {
     ? { kind: label.kind, text: label.kind === 'portfolio' && label.council ? `${label.council} › ${label.portfolio}` : label.short } : null;
   if (el) {
     const setup = full && store.orgsEnabled && !orgsList(full).length && canSetupOrgs()
-      ? { text: (store.councils || []).length ? 'رتّب المجالس في كيانات' : 'أنشئ أول كيان', href: '#admin?tab=structure' } : null;
+      ? { text: (store.councils || []).length ? 'رتّب المجالس في كيانات' : 'أنشئ أول كيان', href: '#build' } : null;
     renderLevelBar(el, { full, level, view, outside: outside ? outsideNote(view) : '', filter, setup,
       onPick: (lv) => pickLevel(lv), onClearFilter: () => clearPageFilter(sc) });
   }
@@ -1031,7 +1038,7 @@ const DS_OFF = 'wb_setup_banner_off';
 function syncSetupBanner(view, full, skip) {
   const el = document.getElementById('setup-banner');
   if (!el) return;
-  const unplaced = !skip && view !== 'admin' && full && store?.orgsEnabled && canSetupOrgs() ? councilsWithoutOrg(full) : [];
+  const unplaced = !skip && !['admin', 'build'].includes(view) && full && store?.orgsEnabled && canSetupOrgs() ? councilsWithoutOrg(full) : [];
   const k = unplaced.length;
   const general = !!k && store.orgs.length && unplaced.every(c=>!c.org_id);
   let off = '';
@@ -1041,7 +1048,7 @@ function syncSetupBanner(view, full, skip) {
   if (el.dataset.key === key) return;
   el.dataset.key = key;
   el.hidden = !show;
-  el.innerHTML = show ? `<a href="#admin?tab=structure&at=setup" data-ds-banner>${general ? 'المجالس العامة ('+k+') · تخصيصها لكيان' : escape(bannerText(k))}</a><button type="button" class="ds-x" data-ds-x aria-label="إخفاء اللافتة">✕</button>` : '';
+  el.innerHTML = show ? `<a href="#build?at=setup" data-ds-banner>${general ? 'المجالس العامة ('+k+') · تخصيصها لكيان' : escape(bannerText(k))}</a><button type="button" class="ds-x" data-ds-x aria-label="إخفاء اللافتة">✕</button>` : '';
   el.querySelector('[data-ds-x]')?.addEventListener('click', () => {
     try { localStorage.setItem(DS_OFF, String(k)); } catch {}
     el.hidden = true; el.dataset.key = '';

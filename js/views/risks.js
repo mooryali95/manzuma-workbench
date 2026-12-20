@@ -100,7 +100,7 @@ export function renderRisks(root, store, router, params = {}) {
     const cols = ui.bulk ? 9 : 8;
     const owner = isOwnerOf(store);
     return groupByEntity(R.rows, r => A.councilOf(work(r.itemId)), store.full, { getPortfolio: r => A.portfolioOf(work(r.itemId)) }).map(g => `<tbody data-eg-org="${attr(g.key)}">
-      <tr class="rk-grp"><th scope="rowgroup" colspan="${cols}" class="eg-org-h">${esc(g.name)}${!g.org && owner ? ' <a class="eg-move" href="#admin?tab=structure&at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</th></tr>
+      <tr class="rk-grp"><th scope="rowgroup" colspan="${cols}" class="eg-org-h">${esc(g.name)}${!g.org && owner ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</th></tr>
       ${g.kindGroups.map(k => `${k.kind ? `<tr class="rk-kind" data-eg-kind="${attr(k.kind.id)}"><th scope="rowgroup" colspan="${cols}" class="eg-kind-h">${esc(k.kind.label)}</th></tr>` : ''}${k.items.map(row).join('')}`).join('')}</tbody>`).join('');
   };
   root.innerHTML = `

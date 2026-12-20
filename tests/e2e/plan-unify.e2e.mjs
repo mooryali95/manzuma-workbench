@@ -166,7 +166,7 @@ async function run(page, vp) {
   await gotoHash(page, '#roadmap?pv=year&year=2027&f_pf=');
 
   console.log(`${TAG} (6) «اللقطات» من «الإدارة»`);
-  await gotoHash(page, '#admin?tab=structure');
+  await gotoHash(page, '#admin?tab=works');   /* R5: «الإدارة» تبدأ بالأعمال (structure صار #build) */
   const snapA = page.locator('.adm-tabs a[data-tab="snapshots"]');
   check(await snapA.count() === 1, 'تبويب «اللقطات» في الإدارة');
   await snapA.click(); await page.waitForTimeout(800);

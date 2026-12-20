@@ -1,13 +1,13 @@
 /**
  * components/entity-groups.js  (S3، R2/R4)
  * رسم موحّد لمجموعات groupByEntity: عنوان الكيان (h2) ثم عنوان النوع (h3) ثم العناصر بدالة المستدعي.
- * «بلا كيان» آخراً، وللمالك رابط «انقل إلى كيان…» (#admin?tab=structure؛ النقل الجماعي في S4).
+ * «بلا كيان» آخراً، وللمالك رابط «انقل إلى كيان…» (#build؛ R5، النقل الجماعي في S4).
  */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { hashRoute, effectiveParams } from '../scope.js';
 import { isTopLevel } from '../entity-group-model.js';
 
-const OWNER_LINK = '#admin?tab=structure&at=setup';   /* S5: إلى بطاقة الإعداد مباشرة */
+const OWNER_LINK = '#build?at=setup';   /* S5: إلى بطاقة الإعداد مباشرة */
 
 /**
  * groups: من groupByEntity. renderItems(items, kindGroup, group) → HTML.

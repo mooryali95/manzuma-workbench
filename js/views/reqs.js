@@ -92,7 +92,7 @@ function renderMatrix(root, store, router, params, all) {
         <thead><tr><th scope="col" class="rq-cn">المجلس</th><th scope="col">الإنجاز</th>${M.columns.map(c => `<th scope="col" class="rq-col"><span>${esc(c.title)}</span></th>`).join('')}</tr></thead>
         ${groupsView.map(g => `<tbody data-group="${attr(g.key)}"${g.eg ? ` data-eg-org="${attr(g.eg.key)}"` : ''}>
           ${g.head === false ? '' : `<tr class="rq-grp"><th scope="rowgroup" colspan="${M.columns.length + 2}">
-            <span class="rq-grp-n eg-org-h">${esc(g.name_ar)}${g.eg && !g.eg.org && isOwnerOf(store) ? ' <a class="eg-move" href="#admin?tab=structure&at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</span>
+            <span class="rq-grp-n eg-org-h">${esc(g.name_ar)}${g.eg && !g.eg.org && isOwnerOf(store) ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</span>
             <span class="rq-agg tnum" data-agg>${g.agg.councils} ${g.agg.councils === 1 ? 'مجلس' : 'مجالس'} · متوسط ${g.agg.avg}%${g.agg.overdue ? ` · ⚠ ${g.agg.overdue} متأخر` : ''}${g.agg.mostMissing ? ` · الأكثر نقصاً: «${esc(g.agg.mostMissing.title)}» (${g.agg.mostMissing.count})` : ''}</span>
           </th></tr>`}
           ${(g.kinds || [{ kind: null, items: g.rows }]).map(k => `${k.kind ? `<tr class="rq-kind" data-eg-kind="${attr(k.kind.id)}"><th scope="rowgroup" colspan="${M.columns.length + 2}" class="eg-kind-h">${esc(k.kind.label)}</th></tr>` : ''}

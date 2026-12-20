@@ -23,7 +23,7 @@ export const TABS = [
 export const UTIL = [
   { key: 'today',     icon: 'today', label: 'اليوم', hint: 'ما يحتاجك اليوم ومهامك ومشاريعك', href: '#today' },
   { key: 'workbench', icon: 'workbench', label: 'الورش', hint: 'ورش العمل والتشكيلات', href: '#workshops', gate: 'workbench', writers: true, tool: true },
-  { key: 'admin',     icon: 'settings', label: 'الإدارة', hint: 'صيانة الهيكل والوسوم والأرشيف', href: '#admin?tab=structure', anyGate: STRUCT }
+  { key: 'admin',     icon: 'settings', label: 'الإدارة', hint: 'صيانة الأعمال والأرشيف والبيانات', href: '#admin?tab=works', anyGate: STRUCT }   /* R5: الهيكل والوسوم صارا أداتي تشغيل */
 ];
 /* توافق: القائمة كلها (التبويبات ثم الأيقونات) */
 export const PRIMARY = [...TABS, ...UTIL];
@@ -61,6 +61,9 @@ export const SECTION_TABS = {
     { key: 'board',     icon: 'board', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board', gate: 'portfolios', lead: true },
     { key: 'pflens',    icon: 'matrix', label: 'عبر الكيانات', hint: 'الكيانات × تأسيس، نمو، رؤية', href: '#lenses?lv=pf', anyGate: STRUCT },
     { key: 'map',       icon: 'map', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه، شجرةً أو شبكة', href: '#map', anyGate: STRUCT },
+    /* R5 «مكتب التشغيل»: تحرير الهيكل والوسوم خرجا من «الإدارة» إلى هنا (تحت الخريطة) */
+    { key: 'build',     icon: 'structure', label: 'تحرير الهيكل', hint: 'المجالس والمحافظ وترتيبها، والكيانات ومعالج الهيكل', href: '#build', anyGate: STRUCT },
+    { key: 'tags',      icon: 'structure', label: 'الوسوم', hint: 'الوسوم (الخطوط) وترتيبها', href: '#tags', anyGate: STRUCT },
     { key: 'netmap',    icon: 'map', label: 'الشبكة', hint: 'الكيانات ومجالسها ومحافظها وأعمالها ومهامها في شبكة واحدة', href: '#map?mt=graph', anyGate: STRUCT },   /* N2 */
     { key: 'relations', icon: 'map', label: 'العلاقات', hint: 'الأعمال المشتركة بين الكيانات بخطوطها', href: '#relations', anyGate: STRUCT },
     { key: 'structure', icon: 'structure', label: 'الهيكل', hint: 'المحافظ والأعمال ووسومها', flatHint: 'المحافظ والأعمال، ووسم الخط', href: '#structure', anyGate: STRUCT },
@@ -111,7 +114,7 @@ const VARIANT = {
   plan:      { top: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }), org: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }) }
 };
 /* المسار ← التبويب الفرعي؛ والفرعي ← التبويب */
-const SUB_OF = { today: 'today', tasks: 'tasks', mine: 'mine', queue: 'queue', org: 'overview', home: 'overview',
+const SUB_OF = { build: 'build', tags: 'tags', today: 'today', tasks: 'tasks', mine: 'mine', queue: 'queue', org: 'overview', home: 'overview',
   board: 'board', portfolio: 'portfolio', map: 'map', relations: 'relations', structure: 'structure', risks: 'risks', tree: 'map',
   councils: 'councils', seats: 'seats', reqs: 'reqs', orbit: 'orbit', meeting: 'orbit',
   brands: 'brands', matrix: 'matrix', resources: 'resources',
@@ -309,6 +312,8 @@ export function sectionTabs(route = '', { access = null, flat = false, pf = '', 
   /* Q2: «التشغيل» كل شيء؛ وفي «القيادة» قسم خارجها (البراندات…) بلغته برابط يُعرض كاملاً بمتقدّمه */
   /* L4: «القيادة» بلا أشرطة فرعية إطلاقاً */
   if (mode === 'lead') return [];
+  /* R5: «اليوم» في «التشغيل» مكتب بأقسامه (dk) فلا شريط فرعي فوقه */
+  if (mode === 'ops' && routeTab(route).tab === 'today') return [];
   if (mode === 'ops' || (mode === 'lead' && !TABS.find(t => t.key === routeTab(route).tab)?.lead)) advanced = true;
   const [view, qs = ''] = String(route || '').split('?');
   const { tab, sub } = routeTab(route);
@@ -349,19 +354,21 @@ export function hiddenAdvanced(route = '', opts = {}) {
 export const OPS_GROUPS = [
   { key: 'follow', label: 'متابعة', items: [
     { key: 'today', icon: '☀', label: 'اليوم', href: '#today', personal: true },
-    { key: 'tasks', icon: '✅', label: 'مهامي', href: '#tasks', personal: true },
-    { key: 'queue', icon: '⚖', label: 'الطابور', href: '#queue' },
+    { key: 'tasks', icon: '✅', label: 'مهامي', href: '#today?dk=tasks', personal: true },   /* R5: أقسام المكتب */
+    { key: 'queue', icon: '⚖', label: 'الطابور', href: '#today?dk=queue' },
     { key: 'matrix', icon: '▦', label: 'المصفوفة', href: '#matrix' },
     { key: 'orbit', icon: '◎', label: 'المدار', href: '#orbit' },
     { key: 'risks', icon: '⚠', label: 'المخاطر', href: '#risks', gate: 'portfolios' }] },
   { key: 'build', label: 'بناء', items: [
     { key: 'structure', icon: '🧱', label: 'الهيكل', href: '#structure', anyGate: STRUCT },
+    { key: 'build', icon: '🧭', label: 'تحرير الهيكل', href: '#build', anyGate: STRUCT, personal: true },   /* R5 */
+    { key: 'tags', icon: '🏷', label: 'الوسوم', href: '#tags', anyGate: STRUCT, personal: true },        /* R5 */
     { key: 'map', icon: '🗺', label: 'الخريطة', href: '#map', anyGate: STRUCT },
     { key: 'relations', icon: '🔗', label: 'العلاقات', href: '#relations', anyGate: STRUCT },
     { key: 'gantt', icon: '📊', label: 'الجانت', href: '#roadmap?pv=gantt', anyGate: STRUCT },
     { key: 'workshops', icon: '🛠', label: 'الورش', href: '#workshops', gate: 'workbench', writers: true, tool: true, personal: true }] },
   { key: 'maint', label: 'صيانة', items: [
-    { key: 'admin', icon: '⚙', label: 'الإدارة', href: '#admin?tab=structure', anyGate: STRUCT, personal: true },
+    { key: 'admin', icon: '⚙', label: 'الإدارة', href: '#admin?tab=works', anyGate: STRUCT, personal: true },
     { key: 'snapshots', icon: '📸', label: 'اللقطات', href: '#snapshots', gate: 'portfolios' },
     { key: 'plan2027', icon: '🗓', label: 'استيراد الخطة', href: '#admin?tab=plan2027', owner: true, personal: true },
     { key: 'mi', icon: '📥', label: 'الوارد من MI', href: '#workshops?sub=mi', owner: true, personal: true }] }
@@ -371,7 +378,8 @@ export function opsToolGroups(access = null, level = null, route = '') {
   const [v, qs = ''] = String(route || '').split('?');
   const q = new URLSearchParams(qs);
   const activeKey = v === 'roadmap' ? (q.get('pv') === 'gantt' ? 'gantt' : '') : v === 'admin' && q.get('tab') === 'plan2027' ? 'plan2027'
-    : (v === 'workshops' || v === 'archive') && q.get('sub') === 'mi' ? 'mi' : v === 'admin' ? 'admin' : v;
+    : (v === 'workshops' || v === 'archive') && q.get('sub') === 'mi' ? 'mi' : v === 'admin' ? 'admin'
+    : v === 'today' && ['tasks', 'queue'].includes(q.get('dk')) ? q.get('dk') : v;   /* R5: أقسام المكتب */
   return OPS_GROUPS.map(g => ({ key: g.key, label: g.label, items: g.items.filter(i => allowed(i, access))
     .map(({ gate, anyGate, writers, tool, owner, personal, ...i }) => ({ ...i, href: personal ? i.href : withLevel(i.href, level), active: i.key === activeKey })) }))
     .filter(g => g.items.length);
@@ -390,7 +398,7 @@ export const SHORTCUTS = [
   { keys: 'g s', label: 'الهيكل',       href: '#structure',  hub: true },
   { keys: 'g w', label: 'الخريطة',      href: '#map',        hub: true },
   { keys: 'g h', label: 'كل المحافظ',   href: '#board',      gate: 'portfolios' },   /* v6.56 */
-  { keys: 'g l', label: 'الإدارة',      href: '#admin?tab=structure', hub: true },   /* v6.65: كانت «المحافظ» */
+  { keys: 'g l', label: 'الإدارة',      href: '#admin?tab=works', hub: true },   /* v6.65: كانت «المحافظ» */
   { keys: 'g b', label: 'البراندات',    href: '#brands' },
   { keys: 'g r', label: 'الخطة الشاملة', href: '#roadmap',    hub: true },
   { keys: 'g x', label: 'المصفوفة',     href: '#matrix' },

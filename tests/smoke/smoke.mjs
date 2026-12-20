@@ -11,7 +11,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { chromium } from 'playwright';
 import { GUIDES, NAV_KEYS } from '../../js/empty-guide-model.js';
 /* N5: مسار كل مفتاح تنقل حين لا يطابق اسمه */
-const EMPTY_ROUTE = { hub: 'board', admin: 'admin?tab=structure', tree: 'tree?mode=big', overview: 'home', plan: 'roadmap?pv=board' };
+const EMPTY_ROUTE = { hub: 'board', admin: 'admin?tab=works', tree: 'tree?mode=big', overview: 'home', plan: 'roadmap?pv=board' };
 
 const ROOT = normalize(join(import.meta.dirname, '..', '..'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -62,8 +62,9 @@ const ROUTES = ['today', 'tasks', 'orbit', 'councils', 'board', 'board?g=brand',
   /* v6.65: مركز «الإدارة» بتبويباته السبعة، والروابط القديمة تنتهي إليه */
   ...['structure', 'tags', 'works', 'workbench', 'archive', 'archive&sub=trash', 'data', 'governance', 'ruya'].map(t => 'admin?tab=' + t), 'admin?tab=structure&c=council_smoke', 'data-health'];
 /* v6.65: الروابط القديمة تُحوَّل (replace) إلى #admin */
-const MUST_HASH = { portfolios: '#admin?tab=structure', archive: '#admin?tab=archive', 'archive?tab=trash': '#admin?tab=archive&sub=trash', 'data-health': '#admin?tab=data' };
-const MUST_SHOW = { 'admin?tab=ruya': 'تحميل كتالوج رؤية', 'item?id=p_smoke&tab=finance': 'بيانات قديمة', 'admin?tab=structure': 'الإدارة', 'admin?tab=workbench': 'تشكيل أول', tree: 'الشجرة الكبرى', 'tree?mode=big': 'الشجرة الكبرى', board: 'كل المحافظ', 'board?g=brand': 'كل المحافظ', 'item?id=p_smoke': 'مشروع الفحص', 'project?id=p_smoke': 'مشروع الفحص', 'concept?id=c_smoke': 'مفهوم الفحص' };
+/* R5: «الهيكل» خرج من «الإدارة» إلى #build (#portfolios ← #admin?tab=structure ← #build) */
+const MUST_HASH = { portfolios: '#build', archive: '#admin?tab=archive', 'archive?tab=trash': '#admin?tab=archive&sub=trash', 'data-health': '#admin?tab=data' };
+const MUST_SHOW = { 'admin?tab=ruya': 'تحميل كتالوج رؤية', 'item?id=p_smoke&tab=finance': 'بيانات قديمة', 'admin?tab=structure': 'الهيكل', 'admin?tab=works': 'الإدارة', 'admin?tab=workbench': 'تشكيل أول', tree: 'الشجرة الكبرى', 'tree?mode=big': 'الشجرة الكبرى', board: 'كل المحافظ', 'board?g=brand': 'كل المحافظ', 'item?id=p_smoke': 'مشروع الفحص', 'project?id=p_smoke': 'مشروع الفحص', 'concept?id=c_smoke': 'مفهوم الفحص' };
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 const failures = [];

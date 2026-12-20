@@ -44,8 +44,8 @@ test('L4: صفحة التشغيل في القيادة: لا تبويب مؤقت�
   assert.equal(routeTab('relations').tab, 'hub');
   assert.equal(routeTab('snapshots').tab, 'admin', 'Q3: اللقطات تحت «الإدارة»');
   /* التشغيل كما كان */
-  assert.deepEqual(sub('relations', 'ops'), ['board', 'pflens', 'map', 'netmap', 'relations*', 'structure', 'risks']);
-  assert.deepEqual(sub('portfolio?pf=p1', 'ops'), ['board', 'portfolio*', 'pflens', 'map', 'netmap', 'relations', 'structure', 'risks']);
+  assert.deepEqual(sub('relations', 'ops'), ['board', 'pflens', 'map', 'build', 'tags', 'netmap', 'relations*', 'structure', 'risks']);
+  assert.deepEqual(sub('portfolio?pf=p1', 'ops'), ['board', 'portfolio*', 'pflens', 'map', 'build', 'tags', 'netmap', 'relations', 'structure', 'risks']);
   assert.ok(!sub('roadmap?view=board', 'ops').includes('snapshots'), 'اللقطات خارج الخطة في الوضعين');
 });
 

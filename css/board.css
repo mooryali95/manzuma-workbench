@@ -173,3 +173,35 @@
 [data-builder][hidden] { display:none }
 [data-terms] details { margin-block:.6rem; overflow-wrap:anywhere }
 [data-terms] summary { cursor:pointer }
+
+/* ─── R5 «مكتب التشغيل»: جدول الأعمال القابل للتحرير (التشغيل) ─── */
+.wt { margin: var(--s-3) 0; }
+.wt-h { font-size: 1.05rem; margin: var(--s-3) 0 var(--s-2); }
+.wt-h small { color: var(--ink-3); font-weight: 500; }
+.wt-table { width: 100%; border-collapse: collapse; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-xl); font-size: .9rem; }
+.wt-table th, .wt-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: middle; }
+.wt-table thead th { color: var(--ink-3); font-weight: 600; background: var(--softest); }
+.wt-row.is-sel { background: var(--info-bg); }
+.wt-title a { color: var(--ink-1); font-weight: 600; text-decoration: none; }
+.wt-in { font: inherit; padding: 2px 6px; border: 1px solid var(--line-strong); border-radius: 6px; background: var(--paper); color: var(--ink-1); max-width: 11rem; }
+.wt-dual { display: block; color: var(--ink-3); font-size: .75rem; }
+.wt-v { display: inline-block; font-size: .78rem; padding: 0 6px; border-radius: var(--r-pill); }
+.wt-v-bad { background: var(--danger-bg); color: var(--danger); }
+.wt-v-warn { background: var(--warn-bg); color: var(--warn-ink); }
+.wt-v-good { background: var(--good-bg); color: var(--good-ink); }
+.wt-v-muted { background: var(--soft); color: var(--ink-2); }
+.wt-late { color: var(--danger); }
+.wt .tk-bulkbar { position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
+.bd-pf-h { margin-top: var(--s-4); }
+.desk-tabs { margin-bottom: var(--s-3); }
+/* 390px: الجدول بطاقات بلا تمرير أفقي */
+@media (max-width: 720px) {
+  .wt-table, .wt-table tbody, .wt-table tr, .wt-table th, .wt-table td { display: block; width: 100%; box-sizing: border-box; }
+  .wt-table { border: 0; background: none; }
+  .wt-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .wt-row { background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-xl); margin-bottom: var(--s-2); padding: 6px 4px; }
+  .wt-table th, .wt-table td { border: 0; padding: 3px 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; }
+  .wt-table td::before { content: attr(data-label); color: var(--ink-3); font-size: .78rem; min-width: 5.5rem; }
+  .wt-table td.wt-ck::before { content: none; }
+  .wt-in { max-width: 100%; min-width: 0; flex: 1 1 8rem; }
+}

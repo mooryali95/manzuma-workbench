@@ -49,6 +49,7 @@ const FIN_COLS = [...(AMOUNTS_ENABLED ? [['spend', 'الصرف٪']] : []), ['red
 const colsOf = (params) => new Set(String(params.cols || '').split(',').filter(k => FIN_COLS.some(([c]) => c === k)));
 
 import { leadTallyLine } from '../exec-summary-model.js';
+import { renderWorksTable } from '../components/works-table.js';   /* R5 */
 
 export function renderBoard(root, store, router, params = {}, opts = {}) {
   const lead = isLeadView(opts);   /* R2: «القيادة» بطاقات وملخص بلا أدوات؛ «التشغيل» الأدوات كاملة */
@@ -173,9 +174,12 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     ${kpiHtml}
     ${chips}
     ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['o', 'c', 'pf', 'b', 'e'] : ['o', 'b', 'e'], count: R.rows.length, total: null })}
+    ${view === 'rows' ? '<div class="wt-host" data-wt-host></div><h2 class="wt-h bd-pf-h">المحافظ</h2>' : ''}
     ${body}
   </section>`;
   prependHubTabs(root, store);
+  /* R5 «مكتب التشغيل»: جدول الأعمال القابل للتحرير (التشغيل وحده؛ «القيادة» عادت أعلاه) */
+  { const wh = root.querySelector('[data-wt-host]'); if (wh) renderWorksTable(wh, store, router, params); }
 
   bindFilterBar(root, f, (nf) => nav(nf));
   root.querySelectorAll('.bd-cchip').forEach(b => b.addEventListener('click', () => {

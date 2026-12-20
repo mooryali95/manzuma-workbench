@@ -308,7 +308,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   /* فتح المجلس يبقي تبويب المجالس ومقاعده ومتطلباته. */
   const enter = (id, view = 'council') => {
     store.setCouncil(id);
-    if (view === 'admin') return router.navigate('admin', { tab: 'structure', c: id });   /* v6.65 */
+    if (view === 'admin') return router.navigate('build', { c: id });   /* v6.65؛ R5: «تحرير الهيكل» */
     if (view !== 'council') return router.navigate(view);
     router.navigate('councils', { f_c: id });
   };
