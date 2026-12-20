@@ -47,7 +47,8 @@ import { renderMatrix } from './views/matrix.js';
 import { renderBoard } from './views/board.js';   /* v6.56: «كل المحافظ» */
 import { renderOrg } from './views/org.js';   /* v6.71: «بيت الكيان» */
 import { redirectLegacy, hashOf, toolsMenu } from './admin-tabs-model.js';   /* v6.65 */
-import { redirectRoute, routeHash } from './route-redirects.js';   /* S5: دمج المكرر */
+import { redirectRoute, routeHash } from './route-redirects.js';
+import { syncDrawer } from './components/drill-drawer.js';   /* R4: درج التفصيل */   /* S5: دمج المكرر */
 import { exportBackup, importBackup, pinBaseline, registerOpeners } from './components/data-tools.js';   /* v6.65 */
 /* v6.56: البداية بحسب الحساب (المالك ← اليوم، غيره ← كل المحافظ)؛ استيراد عام كي لا يتعطل التحميل إن غابت الدالة */
 import * as todayModel from './today-model.js';
@@ -62,13 +63,13 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, isOpsOnlyRoute, startRouteFor, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
+import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, isOpsOnlyRoute, startRouteFor, leadNavKeyOf, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, parseScopedContext, rememberContext } from './filters.js';
 import { parseContext, hasContextParams, contextParams, setActiveFilter, activeFilter, CTX_PARAMS, migrateLegacyTags } from './context-model.js';   /* R3 */
 import { contextFilter } from './health-model.js';   /* R3 */
 import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
-import { resolveLevel, levelRouteParams, orgsList, switchToast, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
+import { resolveLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
 import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
@@ -172,7 +173,16 @@ class Router {
         params[decodeURIComponent(k)] = v !== undefined ? decodeURIComponent(v) : '';
       });
     }
+    /* R4: تغيّر الدرج وحده (dr) لا يعيد رسم الصفحة: يفتح الدرج أو يغلقه فوقها */
+    const prev = this.currentRoute;
+    const strip = (p) => { const o = { ...(p || {}) }; delete o.dr; return JSON.stringify(Object.keys(o).sort().map(k => [k, String(o[k])])); };
+    if (prev && this._drawn && prev.view === view && (prev.params?.dr || params.dr) && strip(prev.params) === strip(params)) {
+      this.currentRoute = { view, params };
+      syncDrawer({ store, router: this, view, params, mode: navMode() });
+      return;
+    }
     this.currentRoute = { view, params };
+    this._drawn = true;
     this.render(this.context?.begin(view));
   }
   /* N5: يُستدعى عند الرسم وعند كل تغيّر في البيانات (أول عمل يُضاف يُخفي الدليل) */
@@ -195,7 +205,7 @@ class Router {
     let { view, params } = this.currentRoute;
     /* v6.65: الروابط القديمة ← تبويبها في «الإدارة» مع كل معاملات النطاق (replace فلا يدور زر الرجوع) */
     const adm = redirectLegacy(view, params);
-    const legacy = adm || redirectRoute(view, params, (() => { const g = guardAuth(); return { canSeePortfolios: !g || g.canSee('portfolios'), canSeeTree: !g || g.canSee('tree'), orgsEnabled: !!store.orgsEnabled }; })());   /* S5: دمج المكرر */
+    const legacy = adm || redirectRoute(view, params, (() => { const g = guardAuth(); return { canSeePortfolios: !g || g.canSee('portfolios'), canSeeTree: !g || g.canSee('tree'), orgsEnabled: !!store.orgsEnabled, mode: navMode() }; })());   /* S5: دمج المكرر؛ R4: بالوضع */
     if (legacy) {
       try { history.replaceState(history.state, '', location.pathname + location.search + (adm ? hashOf(legacy) : routeHash(legacy))); } catch {}
       this.currentRoute = legacy;
@@ -235,6 +245,14 @@ class Router {
         try { history.replaceState(history.state, '', location.pathname + location.search + '#' + view + (qs ? '?' + qs : '')); } catch {}
         try { rememberScope(parseFilters(params)); } catch {}
       }
+      /* R4: درج من مستوى سابق لا يبقى مفتوحاً على مستوى جديد (أي مسار غيّر المستوى) */
+      if (params.dr && lastLevel && !sameLevel(lastLevel, lvl)) {
+        params = { ...params }; delete params.dr;
+        this.currentRoute = { view, params };
+        const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== null)
+          .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
+        try { history.replaceState(history.state, '', location.pathname + location.search + '#' + view + (qs ? '?' + qs : '')); } catch {}
+      }
       const msg = switchToast(store.full, lastLevel, lvl, { byBar: levelByBar });
       if (msg) { try { toastInfo(msg); } catch {} }
       lastLevel = lvl;
@@ -250,7 +268,7 @@ class Router {
     const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios', risks:'portfolios', snapshots:'portfolios', snapshot:'portfolios', compare:'portfolios',
                        workbench:'workbench', workshops:'workbench', workshop:'workbench' };
     /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
-    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map', 'relations', 'home', 'lenses'].includes(view);   /* S5: #home و#lenses كالهيكل */
+    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map', 'relations', 'home', 'lenses', 'entities'].includes(view);   /* S5: #home و#lenses كالهيكل */
     /* v6.65: «الإدارة» للكاتب والمالك والمقترح، وللمشاهد الذي يرى الهيكل (تبويبات للقراءة)؛
        حصر التبويبات (الحوكمة للمالك، وإصلاحات البيانات له) داخل renderAdmin */
     const ga = guardAuth();   /* V2: الوضع المحلي بحصر mw-local-access */
@@ -413,6 +431,9 @@ class Router {
       case 'reqs':   /* U4: متطلبات المجالس */
         lazy('reqs', () => import('./views/reqs.js'), 'renderReqs');
         break;
+      case 'entities':   /* R4: «الكيانات» في القيادة */
+        lazy('entities', () => import('./views/entities.js'), 'renderEntities');
+        break;
       case 'lenses':   /* مركز المنظورات */
         lazy('lenses', () => import('./views/lenses.js'), 'renderLenses');
         break;
@@ -443,9 +464,19 @@ class Router {
       if (pending) pending.then(ok => { if (ok && currentToken() === viewToken) arrive(); });
       else arrive();
     }
+    /* R4: درج التفصيل في «القيادة» (dr في الرابط) بعد رسم الصفحة */
+    const dd = () => syncDrawer({ store, router: this, view, params, mode });
+    if (pending) pending.then(ok => { if (ok && currentToken() === viewToken) dd(); });
+    else dd();
   }
 }
 
+
+/* R4: روابط التنقل الرئيسي بالوضع: «القيادة» أربعة (LEAD_TABS)، و«التشغيل» الستة (buildNav) */
+function navLinksHtml(mode) {
+  const list = mode === 'lead' ? navForMode('lead', navAccess(), '', null).tabs : buildNav(navAccess()).tabs;
+  return list.map(i => `<a class="nav-link" data-nav="${i.key}"${i.lead ? ' data-lead="1"' : ''} href="${tabHref(i.key, null, navAccess())}">${icon(i.icon)} <span>${i.label}</span></a>`).join('');
+}
 
 /* ─── Header (global app header outside the view) ───────────────── */
 /* v6.57: تلميحات «المزيد» تتبع وضع التسطيح؛ تُحدَّث نصوصها في مكانها
@@ -554,8 +585,8 @@ function renderShellHeader(rootHeader) {
         ${MODES.map(m => `<button type="button" class="mode-opt" role="radio" data-mode="${m.key}" aria-checked="${navMode() === m.key}" tabindex="${navMode() === m.key ? 0 : -1}" title="${escape(m.hint)}">${escape(m.label)}</button>`).join('')}
       </div>
       <span class="mode-badge" id="mode-badge" data-mode-badge>${escape(modeBadge(navMode()))}</span>
-      <nav class="main-nav" aria-label="التنقل الرئيسي">
-        ${nav.tabs.map(i => `<a class="nav-link" data-nav="${i.key}"${i.lead ? ' data-lead="1"' : ''} href="${tabHref(i.key, null, navAccess())}">${icon(i.icon)} <span>${i.label}</span></a>`).join('')}
+      <nav class="main-nav" aria-label="التنقل الرئيسي" data-nav-set="${navMode()}">
+        ${navLinksHtml(navMode())}
       </nav>
       ${canWrite ? '<button class="btn primary qc-btn" id="btn-new" type="button" aria-label="إضافة">＋ إضافة</button>' : ''}
       <div class="tools-menu">
@@ -637,13 +668,20 @@ function renderShellHeader(rootHeader) {
      صفحة من «المزيد» تُبرز الزر نفسه ويحمل اسمها */
   const markActiveNav = () => {
     const route = location.hash.slice(1) || startRoute();
-    const current = navKeyOf(route, nav.hub);
+    const current = navMode() === 'lead' ? leadNavKeyOf(route) : navKeyOf(route, nav.hub);
     const header = rootHeader;
     /* V2: وجهة كل تبويب تتبع المستوى الحالي (f_o/f_b)، فتبديل التبويب يبقي المستوى */
     const lvl = currentLevel();
     header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.setAttribute('href', tabHref(a.dataset.nav, lvl, navAccess(), route)); });
     /* Q2: الوضع يخفي التبويبات خارج «القيادة»، وتبويب المسار الحالي يبقى ظاهراً */
     const mode = navMode();
+    /* R4: تبويبات «القيادة» الأربعة (الملخص · الكيانات · الحوكمة · الخطة) غير الستة؛ تُرسم الروابط بالوضع */
+    const mainNav = header.querySelector('.main-nav');
+    if (mainNav && mainNav.dataset.navSet !== mode) {
+      mainNav.innerHTML = navLinksHtml(mode);
+      mainNav.dataset.navSet = mode;
+      header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.setAttribute('href', tabHref(a.dataset.nav, lvl, navAccess(), route)); });
+    }
     const shown = new Set(navForMode(mode, navAccess(), route, lvl).tabs.map(t => t.key));
     header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.hidden = !shown.has(a.dataset.nav); });
     header.querySelectorAll('.mode-opt').forEach(b => { const on = b.dataset.mode === mode; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
@@ -1019,7 +1057,7 @@ function pickLevel(lv, { byBar = true } = {}) {
   levelByBar = byBar;   /* V3: شارة 🔗 تنتقل بالمساعد نفسه لكن بتنبيه «انتقلت إلى…» */
   const { view, params } = hashRoute();
   const sc = setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
-  const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
+  const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council' && k !== 'dr'
     && !(view === 'relations' && ['rl_o', 'rl_c', 'rl_p', 'rl_work', 'rl_place'].includes(k))
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
   let toView = view || 'board', next = { ...keep, ...sc };
@@ -1053,7 +1091,7 @@ function pickLevel(lv, { byBar = true } = {}) {
   if (OUTSIDE_VIEWS.has(view)) { levelByBar = false; syncCouncilTitle(); }
 }
 /* R3: تغيير السياق: يُحفظ ثم يُكتب في الرابط (بقية المعاملات كما هي، ولو فارغة كـf_o=) */
-const CTX_VIEWS = new Set(['home', 'board', 'councils', 'roadmap', 'today']);
+const CTX_VIEWS = new Set(['home', 'board', 'councils', 'roadmap', 'today', 'entities']);   /* R4: «الكيانات» تحمل شريط السياق */
 function goContext(next) {
   rememberContext(next);
   const [v, qs = ''] = location.hash.slice(1).split('?');
@@ -1065,6 +1103,8 @@ function goContext(next) {
 }
 /* انتقال من الشريط: العلم levelByBar يُصفَّر في كل مسار (لم يتغيّر الرابط، أو خطأ) */
 function navLevel(view, next) {
+  /* R4: تغيير المستوى يغلق درج التفصيل (dr يخص المستوى السابق) */
+  if (next && 'dr' in next) { next = { ...next }; delete next.dr; }
   const before = location.hash;
   try { router?.navigate ? router.navigate(view, next) : (location.hash = view + '?' + new URLSearchParams(next)); }
   finally { if (location.hash === before) levelByBar = false; }
@@ -1077,7 +1117,7 @@ function clearPageFilter(sc) {
   const up = params.f_pf && sc.councilId ? setScope(store, { c: [String(sc.councilId)] })
     : setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
   if (params.f_pf && sc.councilId && lv.orgId) { up.f_o = lv.orgId; if (lv.brandId) up.f_b = lv.brandId; }
-  const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council'
+  const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council' && k !== 'dr'
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
   navLevel(view || 'board', { ...keep, ...up });
 }

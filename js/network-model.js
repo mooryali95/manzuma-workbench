@@ -5,7 +5,8 @@
  *   الكيان ← مجالسه (بترتيب النوع: تأسيسي، تنفيذي، أمناء، ثم المخصص)
  *   الكيان ← مجموعات المحافظ بالنوع (🏗 تأسيس · 🌱 نمو · 🔭 رؤية) ← المحافظ ← الأعمال (المفاهيم والمنتجات والأعمال بموطنها resolveHome)
  *   المجلس ← المحافظ التي يحكمها (وصلة «يحكم»)
- *   🔗 روابط wb_item_links (متقطعة بلون الدور كخريطة العلاقات)، ومنها العابرة للكيانات. «وُلد من» (N3) خارجها.
+ *   🔗 روابط wb_item_links (متقطعة بلون الدور كخريطة العلاقات)، ومنها العابرة للكيانات.
+ *   R4: «أنشأ» بين الكيانات (created_by_org_id، ومنه التخرّج N3) حافة type='created' من الأم إلى الابن.
  *
  * لكل عقدة: الاسم، النوع، الحكم (verdictOf للأعمال؛ الأسوأ للحاويات مع العدّ)، المهام المفتوحة والمتأخرة
  * (بدوال N1: taskOrgOf / taskCouncilId / taskPortfolioId؛ المنجزة خارج العدّ).
@@ -20,6 +21,7 @@ import { taskPfKind, PF_ICON, PF_LABEL, PF_KINDS } from './task-pf-model.js';
 import { visibleLinks, LINK_ROLES } from './links-model.js';
 import { verdictOfData } from './health-model.js';
 import { riyadhToday } from './dates.js';
+import { createdEdges } from './created-by-model.js';   /* R4 */
 
 const S = (v) => (v == null ? '' : String(v));
 const live = (r) => !!r && !r.deleted_at && !r.archived_at && r.is_active !== false;
@@ -94,6 +96,8 @@ export function buildNetwork(full = {}, level = TOP, access = null, opts = {}) {
     const o = (f.orgs || []).find(x => S(x.id) === oid);
     add({ id: 'org:' + oid, rid: oid, type: 'org', col: 0, label: o ? (o.name_ar || '') : 'بلا كيان', org: oid });
   }
+  /* R4: «أنشأ» بين كيانين مرسومين (التخرّج born_from و«أنشأه» اليدوي) */
+  for (const e of createdEdges(f, orgIds)) edges.push(e);
   /* المجالس بترتيب النوع */
   const ck = (c) => resolveCouncilKind(c, { kinds: f.council_kinds || [] });
   const sorted = councils.slice().sort((a, b) => kindOrder('council', ck(a), f.council_kinds || []) - kindOrder('council', ck(b), f.council_kinds || [])

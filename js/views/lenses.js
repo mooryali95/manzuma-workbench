@@ -1,5 +1,5 @@
 import { associatedHtml } from '../components/associated-councils.js';
-import { workBadgesFor } from '../components/work-badges.js';
+import { workRowHtml } from '../components/work-rows.js';
 /**
  * views/lenses.js («مركز المنظورات») — #lenses?lv=pf|council|org
  *  • المحافظ (افتراضي): الكيانات × أنواع المحافظ، والخلية تفتح محافظ الكيان من النوع بأعمالها (lvo + lvk).
@@ -14,11 +14,10 @@ import { councilBrand, journeyOn } from '../brand-journey-model.js';   /* U5 */
 import { lensContext, pfLens, pfCellDetail, councilLens, orgLens, lensParams, LENS_LABEL, NO_ORG } from '../lenses-model.js';
 import { verdictOf, HEALTH_LABEL } from '../health-model.js';
 import { creatorLine } from '../data-setup-model.js';   /* S4 */
-import { STATUS_LABEL } from '../lifecycle-model.js';
 import { seatsOn } from '../seats-model.js';
 import { reqsOn } from '../reqs-model.js';
 import { currentScope, scopeCouncilIds, councilInScope, setScope } from '../scope.js';
-import { dualDate, pageDate, riyadhToday } from '../dates.js';
+import { pageDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const BAR_KEYS = ['late', 'at_risk', 'on_track', 'other'];
@@ -30,10 +29,6 @@ function bar(h, n) {
   const lab = BAR_KEYS.filter(k => h[k]).map(k => `${BAR_LABEL[k]} ${h[k]}`).join('، ');
   return `<span class="bd-bar" role="img" aria-label="${attr(lab)}" title="${attr(lab)}">${BAR_KEYS.filter(k => h[k]).map(k => `<i class="${k === 'other' ? 'noplan' : k}" style="flex:${h[k]}"></i>`).join('')}</span>`;
 }
-
-const range = (w) => w.start || w.end
-  ? `<span class="ln-dates">${w.start ? esc(dualDate(w.start)) : '—'} <span aria-hidden="true">←</span> ${w.end ? esc(dualDate(w.end)) : '—'}</span>`
-  : '<span class="ln-dates it-muted">بلا تواريخ</span>';
 
 export function renderLenses(root, store, router, params = {}) {
   const P = lensParams(params);
@@ -123,18 +118,7 @@ function pfBody(M, orgName, P) {
   </div>`;
 }
 
-function workLi(w, full) {
-  const st = STATUS_LABEL[w.status] || '';
-  return `<li class="ln-work" data-work="${attr(w.id)}"${w.linked ? ' data-linked="1"' : ''}>
-    <a href="#item?id=${attr(enc(w.id))}" class="ln-wn">${esc(w.name)}</a>
-    <span class="ln-wk">${esc(w.kindLabel)}</span>
-    ${st ? `<span class="ln-st">${esc(st)}</span>` : ''}
-    <span class="ln-h-chip" data-h="${attr(w.bucket)}">${esc(HEALTH_LABEL[w.health] || BAR_LABEL.other)}</span>
-    ${w.overdue ? '<span class="ln-late">⚠ متأخر</span>' : ''}
-    ${w.linked ? `<span class="ln-badge" data-badge="linked" title="${attr('موطنه: ' + w.home)}">🔗 مرتبط · ${esc(w.home)}</span>` : '<span class="ln-badge" data-badge="home">📍 موطن</span>'}
-    ${range(w)}${workBadgesFor(full, w.id)}
-  </li>`;
-}
+const workLi = (w, full) => workRowHtml(w, full);   /* R4: المكوّن الواحد للصف */
 
 function detailBody(D, full) {
   return `<section class="ln-detail" aria-label="${attr(`${D.org.name} · ${D.kind.label}`)}">

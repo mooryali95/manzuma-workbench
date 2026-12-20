@@ -197,6 +197,32 @@ try {
       check(!v.length, 'قائمة المستوى مفتوحة بلا مخالفات', `${v.length}: ` + v.slice(0, 20).join(' | '));
       await page.keyboard.press('Escape');
     }
+    /* R4: «الكيانات» وشبكة الكيان والدرج مفتوحاً (dialog بـaria-modal، والخلفية inert) */
+    console.log(`${TAG} (a2b) الكيانات والدرج مفتوحاً`);
+    await gotoHash(page, '#entities?f_o=');
+    {
+      const v = await axe(page);
+      check(!v.length, '#entities (البطاقات) بلا مخالفات', `${v.length}: ` + v.slice(0, 20).join(' | '));
+      const num = page.locator('[data-entity-num]').first();
+      if (await num.count()) {
+        await num.click();
+        await page.waitForSelector('.dd-root .dd[role="dialog"]', { timeout: 4000 }).catch(() => {});
+        await page.waitForTimeout(300);
+        const st = await page.evaluate(() => { const d = document.querySelector('.dd'); return d ? { modal: d.getAttribute('aria-modal'), focus: d.contains(document.activeElement) } : null; });
+        check(st && st.modal === 'true' && st.focus, 'الدرج مفتوح: aria-modal والتركيز داخله', JSON.stringify(st));
+        const vd = await axe(page);
+        check(!vd.length, 'الدرج مفتوحاً بلا مخالفات', `${vd.length}: ` + vd.slice(0, 20).join(' | '));
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(() => !document.querySelector('.dd-root'), null, { timeout: 4000 }).catch(() => {});
+        check(await page.evaluate(() => !document.querySelector('.dd-root')), 'Esc يغلق الدرج');
+      }
+      const org = await page.locator('[data-entity-open]').first().getAttribute('data-entity-open').catch(() => null);
+      if (org) {
+        await gotoHash(page, `#entities?f_o=${org}`);
+        const vg = await axe(page);
+        check(!vg.length, '#entities (شبكة الكيان) بلا مخالفات', `${vg.length}: ` + vg.slice(0, 20).join(' | '));
+      }
+    }
     /* V2: التبويبات الستة وأيقونات «اليوم/الورش/الإدارة» خارج المستوى: اسم لقارئ الشاشة، وتركيز بلوحة المفاتيح */
     console.log(`${TAG} (a3) التبويبات الستة والأيقونات`);
     await gotoHash(page, '#lenses?lv=org');
@@ -204,7 +230,8 @@ try {
       tabs: [...document.querySelectorAll('.main-nav .nav-link')].map(a => a.textContent.trim()),
       util: [...document.querySelectorAll('.util-nav .util-link')].map(a => ({ name: a.getAttribute('aria-label'), tab: a.tabIndex, cur: a.getAttribute('aria-current') })),
       cur: document.querySelector('.main-nav .nav-link[aria-current="page"]')?.dataset.nav || '' }));
-    check(nav.tabs.length === 6 && nav.cur === 'overview', 'ستة تبويبات والنشط بـaria-current', JSON.stringify(nav));
+    /* R4: «القيادة» (الافتراضي هنا) أربعة تبويبات بالضبط: الملخص · الكيانات · الحوكمة · الخطة (التشغيل ستة كما هو) */
+    check(nav.tabs.length === 4 && nav.cur === 'overview', 'أربعة تبويبات في القيادة والنشط بـaria-current', JSON.stringify(nav));
     check(nav.util.length >= 2 && nav.util.every(u => u.name && u.tab >= 0), 'الأيقونات بأسماء وقابلة للتركيز', JSON.stringify(nav.util));
     await page.locator('.util-nav .util-link').first().focus();
     check(await page.evaluate(() => document.activeElement?.classList.contains('util-link')), 'التركيز يصل إلى الأيقونة');

@@ -67,7 +67,7 @@ export function deriveScope(view, params = {}, store = null) {
   if (council?.org_id) orgId = String(council.org_id);
   else if (view === 'org' && p.o) orgId = String(p.o);
   else if (p.f_o && String(p.f_o).split(',').filter(Boolean).length === 1) orgId = String(p.f_o).split(',')[0];
-  else if (brand?.org_id) orgId = String(brand.org_id);
+  else if (brand?.org_id && !('f_o' in p && !String(p.f_o ?? ''))) orgId = String(brand.org_id);   /* R4: f_o= الصريح ← البراند في القمة */
   const org = orgId ? (store?.orgs || []).find(o => String(o.id) === orgId) || null : null;
   /* U1: نوع الشارة لا يتوقف على الصفحة */
   if (portfolio) kind = 'portfolio';

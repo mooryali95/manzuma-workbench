@@ -184,11 +184,18 @@ async function run(vp) {
     const nums = await page.$$eval('[data-exec-num]', xs => xs.map(x => ({ k: x.dataset.execNum, n: Number(x.dataset.n), href: x.getAttribute('href') })));
     check(nums.map(x => x.k).join(',') === 'late,risk,need', `${label}: ثلاثة أرقام (متأخر · معرّض · ينتظر قراري)`, JSON.stringify(nums));
     for (const x of nums) {
+      /* R4: في «القيادة» النقر يفتح درج التفصيل بالعدد نفسه (لا صفحة تشغيل)، ورابط الرقم يبقى قائمة التشغيل بالعدد نفسه */
       await gotoHash(page, h);
       await page.locator(`[data-exec-num="${x.k}"]`).click();
+      await page.waitForFunction(() => !!document.querySelector('.dd [data-dd-count]'), null, { timeout: 6000 }).catch(() => {});
+      const dd = Number(await page.locator('.dd [data-dd-count]').getAttribute('data-dd-count').catch(() => -1));
+      check(dd === x.n && (await page.evaluate(() => location.hash.split('?')[0])) === h.split('?')[0], `${label}: «${x.k}» ${x.n} ← درج بـ${dd} صفاً في الصفحة نفسها`);
+      await page.keyboard.press('Escape');
+      await page.waitForFunction(() => !document.querySelector('.dd-root'), null, { timeout: 4000 }).catch(() => {});
+      await gotoHash(page, x.href);
       await page.waitForSelector(`[data-pulse-list="${x.k}"]`, { timeout: 6000 }).catch(() => {});
       const rows = await page.locator('[data-pulse-row]').count();
-      check(rows === x.n, `${label}: «${x.k}» ${x.n} ← قائمة بـ${rows} صفاً`);
+      check(rows === x.n, `${label}: «${x.k}» ${x.n} ← قائمة التشغيل بـ${rows} صفاً`);
     }
   }
   await gotoHash(page, '#home?f_o=');

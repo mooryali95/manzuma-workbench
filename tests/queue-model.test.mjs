@@ -153,7 +153,7 @@ test('أدوات «التشغيل» مجمّعة: متابعة · بناء · ص
   assert.deepEqual(routeTab('queue'), { tab: 'today', sub: 'queue' });
   assert.ok(sectionTabs('queue', { mode: 'ops' }).some(t => t.key === 'queue' && t.active));
   assert.deepEqual(sectionTabs('queue', { mode: 'lead' }), []);
-  assert.deepEqual(navForMode('lead').tabs.map(t => t.key), ['overview', 'hub', 'councils', 'plan']);
+  assert.deepEqual(navForMode('lead').tabs.map(t => t.key), ['overview', 'entities', 'governance', 'plan']);
   assert.equal(isOpsOnlyRoute('queue'), false, 'امتداد «نظرة» لا صفحة تشغيل');
 });
 

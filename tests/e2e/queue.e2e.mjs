@@ -257,7 +257,7 @@ async function qf(page) {
   await gotoHash(page, '#home?f_o=');
   check(!(await page.locator('#btn-tools').isVisible()), 'القيادة: بلا «الأدوات»');
   const tabs = await page.$$eval('.main-nav .nav-link', xs => xs.filter(x => !x.hidden).map(x => x.dataset.nav));
-  check(tabs.join(',') === 'overview,hub,councils,plan', 'القيادة: أربعة تبويبات كما هي', tabs.join(','));
+  check(tabs.join(',') === 'overview,entities,governance,plan', 'القيادة: أربعة تبويبات كما هي (R4: الملخص · الكيانات · الحوكمة · الخطة)', tabs.join(','));
   await queue(page, '#queue?f_o=');
   const banner = await page.locator('#ops-banner').evaluate(el => el.hidden || getComputedStyle(el).display === 'none').catch(() => true);
   check(banner, 'الطابور في القيادة بلا شريط «صفحة تشغيل» (امتداد «نظرة»)');

@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.155.0';
+const VERSION = '6.156.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -30,6 +30,7 @@ const ASSETS = [
   '/css/components.css',
   '/css/council-board.css',
   '/css/council-card.css',
+  '/css/entities.css',
   '/css/explore.css',
   '/css/filters.css',
   '/css/finance.css',
@@ -87,11 +88,13 @@ const ASSETS = [
   '/js/components/concept-actions.js',
   '/js/components/context-bar.js',
   '/js/components/council-card.js',
+  '/js/components/created-by.js',
   '/js/components/crumbs.js',
   '/js/components/data-setup.js',
   '/js/components/data-tools.js',
   '/js/components/decisions-ui.js',
   '/js/components/drag-drop.js',
+  '/js/components/drill-drawer.js',
   '/js/components/empty-guide.js',
   '/js/components/entity-groups.js',
   '/js/components/exec-summary.js',
@@ -146,12 +149,14 @@ const ASSETS = [
   '/js/components/undo.js',
   '/js/components/work-badges.js',
   '/js/components/work-fields.js',
+  '/js/components/work-rows.js',
   '/js/concept-model.js',
   '/js/context-model.js',
   '/js/council-board-model.js',
   '/js/council-card-actions.js',
   '/js/council-card-model.js',
   '/js/council-data.js',
+  '/js/created-by-model.js',
   '/js/crumbs-model.js',
   '/js/dash-model.js',
   '/js/data-health-model.js',
@@ -165,7 +170,9 @@ const ASSETS = [
   '/js/data/supabase-adapter.js',
   '/js/dates.js',
   '/js/decisions-model.js',
+  '/js/drill-model.js',
   '/js/empty-guide-model.js',
+  '/js/entity-grid-model.js',
   '/js/entity-group-model.js',
   '/js/error-ar.js',
   '/js/exec-model.js',
@@ -292,6 +299,7 @@ const ASSETS = [
   '/js/views/council-exc.js',
   '/js/views/councils.js',
   '/js/views/data-health.js',
+  '/js/views/entities.js',
   '/js/views/executive-file.js',
   '/js/views/foundation.js',
   '/js/views/home.js',

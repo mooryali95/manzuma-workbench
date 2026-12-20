@@ -108,7 +108,8 @@ async function run(vp) {
 
   console.log(`${TAG} (1) القيادة افتراضياً: أربعة تبويبات وصفحاتها الأساسية`);
   check(await menuModeOf(page) === 'lead', 'الوضع الافتراضي «القيادة»', await menuModeOf(page));
-  check(await shownTabs(page) === 'overview,hub,councils,plan', 'أربعة تبويبات رئيسية', await shownTabs(page));
+  /* R4: تنقل «القيادة» صار الملخص · الكيانات · الحوكمة · الخطة (overview,entities,governance,plan) */
+  check(await shownTabs(page) === 'overview,entities,governance,plan', 'أربعة تبويبات رئيسية', await shownTabs(page));
   check(await utilKeys(page) === 'today', 'L4: «اليوم» وحده؛ الورش والإدارة في التشغيل', await utilKeys(page));
   check(await subTabs(page) === '', 'L4: المحافظ بلا شريط فرعي في القيادة', await subTabs(page));
   await gotoHash(page, '#councils');
@@ -151,12 +152,12 @@ async function run(vp) {
   console.log(`${TAG} (2) رابط مباشر لصفحة تشغيل يعمل: لا تبويب مؤقت، بل شريط «صفحة تشغيل»`);
   for (const h of ['#resources', '#matrix', '#relations']) {
     await gotoHash(page, h);
-    check(await shownTabs(page) === 'overview,hub,councils,plan', `${h}: التبويبات الأربعة وحدها`, await shownTabs(page));
+    check(await shownTabs(page) === 'overview,entities,governance,plan', `${h}: التبويبات الأربعة وحدها`, await shownTabs(page));
     check(await page.locator('#app-root > *').count() > 0, `${h}: الصفحة رُسمت`);
     check(await page.locator('#ops-banner').isVisible(), `${h}: شريط «صفحة تشغيل»`);
   }
   await gotoHash(page, '#board');
-  check(await shownTabs(page) === 'overview,hub,councils,plan', 'بعد المغادرة يعود الشريط أربعة', await shownTabs(page));
+  check(await shownTabs(page) === 'overview,entities,governance,plan', 'بعد المغادرة يعود الشريط أربعة', await shownTabs(page));
 
   console.log(`${TAG} (3) التبديل إلى التشغيل بلوحة المفاتيح، والبقاء بعد التحميل`);
   if (narrow) await setMode(page, 'ops');
@@ -182,7 +183,7 @@ async function run(vp) {
   await page.waitForTimeout(700);
   check(await menuModeOf(page) === 'ops' && (await shownTabs(page)).split(',').length === 6, 'الوضع محفوظ بعد إعادة التحميل', await modeOf(page));
   await setMode(page, 'lead');
-  check(await menuModeOf(page) === 'lead' && await shownTabs(page) === 'overview,hub,councils,plan', 'النقر يعيد «القيادة»', await shownTabs(page));
+  check(await menuModeOf(page) === 'lead' && await shownTabs(page) === 'overview,entities,governance,plan', 'النقر يعيد «القيادة»', await shownTabs(page));
 
   console.log(`${TAG} (4) ترحيل تفضيل «المتقدم» القديم`);
   await page.evaluate(() => { localStorage.removeItem('wb_nav_mode'); localStorage.setItem('wb_nav_advanced', '1'); });

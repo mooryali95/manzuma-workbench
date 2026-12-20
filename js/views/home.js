@@ -29,8 +29,10 @@ export function renderHome(root, store, router, params = {}, access = {}, opts =
     try { history.replaceState(history.state, '', location.pathname + location.search + '#lenses?lv=org'); } catch {}
     return router.handle?.();
   }
+  let topBrand = null;   /* R4: البراند في القمة (f_o=&f_b=) نطاق كامل للملخص */
   {
     const lvl = resolveLevel('home', effectiveParams(params), full);
+    topBrand = lvl?.brandId && !lvl.orgId ? lvl.brandId : null;
     if (lvl?.orgId) {
       const q = new URLSearchParams({ ...params, o: lvl.orgId });
       try { history.replaceState(history.state, '', location.pathname + location.search + '#org?' + q.toString()); } catch {}
@@ -63,7 +65,7 @@ export function renderHome(root, store, router, params = {}, access = {}, opts =
       ${c.noOrg && owner && !lead ? `<p><a class="eg-move" href="${attr(SETUP_HREF)}" data-eg-move data-setup-link>رتّب المجالس في كيانات…</a></p>` : ''}
     </article>`;
   if (lead) {
-    const m = cockpitModel(store, params, { orgId: null, brandId: null });
+    const m = cockpitModel(store, params, { orgId: null, brandId: topBrand });
     const ents = cards.length ? `<h3 class="ex-h">الكيانات <small class="tnum">${cards.length}</small></h3><div class="ln-cards hm-page" data-home-page>${cards.map(card).join('')}</div>` : '';
     root.innerHTML = execSummaryHtml(m, { entitiesHtml: ents, queueHref: queueHref(m) });
     root.querySelectorAll('[data-home]').forEach(a => a.addEventListener('click', (e) => {
@@ -73,7 +75,7 @@ export function renderHome(root, store, router, params = {}, access = {}, opts =
     }));
     return;
   }
-  root.innerHTML = `${cockpitHtml(cockpitModel(store, params, { orgId: null, brandId: null }))}
+  root.innerHTML = `${cockpitHtml(cockpitModel(store, params, { orgId: null, brandId: topBrand }))}
   <section class="ln-page hm-page" data-home-page>
     <header class="ln-hero">
       <div><h2 class="ln-h">الكيانات</h2>

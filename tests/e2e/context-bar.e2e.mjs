@@ -168,7 +168,14 @@ try {
     const n = Number(await stat.getAttribute('data-n'));
     const href = await stat.getAttribute('href');
     check(/per=y2027/.test(href) && /xs=late/.test(href), 'رابط الرقم الكبير يحمل الفترة والوسوم', href);
+    /* R4: في «القيادة» النقر على الرقم يفتح درج التفصيل بالعدد نفسه (بالسياق نفسه)، وقائمة التشغيل برابط الرقم */
     await stat.click();
+    await page.waitForFunction(() => !!document.querySelector('.dd [data-dd-count]'), null, { timeout: 6000 }).catch(() => {});
+    const ddN = await page.locator('.dd [data-dd-count]').getAttribute('data-dd-count').catch(() => null);
+    check(Number(ddN) === n, `الدرج بعدد الرقم (${n})`, String(ddN));
+    await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.dd-root'), null, { timeout: 4000 }).catch(() => {});
+    await go(page, href);
     await page.waitForSelector('[data-pulse-list]', { timeout: 6000 }).catch(() => {});
     await page.waitForTimeout(500);
     const rows = await page.locator('[data-pulse-row]').count();
