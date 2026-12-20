@@ -133,6 +133,8 @@ export function toInitiative(raw, ctx, now = Date.now()) {
     planHealth: ctx.planHealth || null,
     /* v6.75: مرحلة يدوية متأخرة تُحتسب كما في health-model وصفحة المجالس */
     phasesLate: phasesLateOf(ctx.phases || [], new Date(now + 3 * 3600e3).toISOString().slice(0, 10)),
+    /* R6: للعمل مراحل يدوية ← ليس «بلا خطة» في الموجز (تكافؤ verdictOf) */
+    hasPhases: (ctx.phases || []).length > 0,
     /* R1: معلم مفتوح خلال riskDays ← «معرّض» (الموجز في الخادم بلا verdict) */
     phasesSoon: phasesSoonOf(ctx.phases || [], new Date(now + 3 * 3600e3).toISOString().slice(0, 10), new Date(now + 3 * 3600e3 + HEALTH_DEFAULTS.riskDays * 86400e3).toISOString().slice(0, 10)),
     importance: imp >= 1 && imp <= 3 ? imp : 2,

@@ -111,8 +111,11 @@ async function l1(page) {
   check(/#board/.test(await hashOf(page)), 'يبقى في التبويب نفسه');
   t = await rootText(page);
   check(!/محفظة نهر/.test(t), 'الكيان يحصر اللوحة (لا محفظة نهر)', short(t));
-  const chipsTxt = await page.$$eval('.bd-cchip', xs => xs.map(x => x.textContent.trim()).join('|'));
-  check(/مجلس الخبرة/.test(chipsTxt) && !/مجلس نهر/.test(chipsTxt), 'رقائق المجالس بمستوى الكيان (لا مجلس نهر)', chipsTxt);
+  /* R6: لا رقائق مجالس؛ فلتر المجلس وسم xc في شريط السياق، ووسم مجلس من كيان آخر يسقط بالمستوى (لا مجلس نهر) */
+  check(await page.locator('.bd-cchip').count() === 0 && await page.locator('[data-cx]').count() === 1, 'لا رقائق مجالس، وشريط السياق حاضر', String(await page.locator('.bd-cchip').count()));
+  await gotoHash(page, '#board?f_o=org_m&xc=council_n');
+  check(!/xc=council_n/.test(await hashOf(page)) && !/محفظة نهر/.test(await rootText(page)), 'وسم مجلس نهر يسقط في مستوى الكيان (لا مجلس نهر)', await hashOf(page));
+  await gotoHash(page, '#board?f_o=org_m');
   check(await page.locator('#shell-header .brand + #level-row').count() === 1, 'المستوى بجوار الشعار');
   await page.locator('#level-bar .lv-li.is-last .lv-drop').click();
   await page.waitForSelector('.lv-menu .lv-mi', { timeout: 3000 });
@@ -158,15 +161,15 @@ async function l3(page) {
   check(await page.locator('#level-note').count() === 0, 'لا حاجة للانتقال اليدوي');
   await gotoHash(page, '#board?f_o=org_m&f_c=council_m1');
   check(await current(page) === 'منظومة الخبرة', 'فلتر مجلس لا يغيّر المستوى', await bar(page));
-  check(await page.locator('#level-bar .lv-filter').count() === 1 && /مجلس الأفق/.test(await page.locator('#level-bar .lv-filter').innerText()), 'المجلس فلتر داخل الصفحة لا مستوى', await bar(page));
-  await page.locator('#level-bar [data-scope-x]').click();
+  /* R6: f_c على «كل المحافظ» صار وسم المجلس xc في شريط السياق (لا فلتر صفحة في شريط المستوى) */
+  check(/xc=council_m1/.test(await hashOf(page)) && !/f_c=/.test(await hashOf(page)) && /مجلس الأفق/.test(await page.locator('[data-cx-summary]').innerText()), 'المجلس وسم سياق داخل الصفحة لا مستوى', await hashOf(page) + ' ' + await bar(page));
+  await page.locator('[data-cx-clear]').click();
   await page.waitForTimeout(600);
-  check(await page.locator('#level-bar .lv-filter').count() === 0 && await current(page) === 'منظومة الخبرة', '✕ يزيل فلتر المجلس ويبقى المستوى', await bar(page) + ' ' + await hashOf(page));
+  check(!/xc=/.test(await hashOf(page)) && await current(page) === 'منظومة الخبرة', '✕ السياق يزيل وسم المجلس ويبقى المستوى', await bar(page) + ' ' + await hashOf(page));
   await gotoHash(page, '#board?f_o=org_m');
   await gotoHash(page, '#board?f_c=council_m2');
   check(await current(page) === 'منظومة الخبرة' && /f_o=org_m/.test(await hashOf(page)), 'رابط f_c وحده يبقي الكيان المحفوظ (المجلس منه) ويكتب f_o', await hashOf(page));
-  const chipsF = await page.$$eval('.bd-cchip', xs => xs.map(x => x.textContent.trim()).join('|'));
-  check(!/مجلس نهر/.test(chipsF), 'والرقائق بالمستوى', chipsF);
+  check(/xc=council_m2/.test(await hashOf(page)) && !/f_c=/.test(await hashOf(page)), 'وf_c صار وسم المجلس xc (R6)', await hashOf(page));
   await gotoHash(page, '#board?f_c=council_n');
   check(await current(page) === 'نهر' && /f_o=org_n/.test(await hashOf(page)), 'رابط f_c لمجلس من كيان آخر ← كيانه', await hashOf(page));
   await gotoHash(page, '#org?o=org_m');

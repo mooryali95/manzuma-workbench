@@ -71,12 +71,7 @@
 .bd-bar i.late{background:var(--bd-late)} .bd-bar i.at_risk{background:var(--bd-at_risk)}
 .bd-bar i.on_track{background:var(--bd-on_track)} .bd-bar i.noplan{background:var(--bd-noplan)}
 .bd-legend b{color:var(--ink-2); font-weight:600}
-.bd-chiprow{display:flex; gap:6px; flex-wrap:wrap}
-.bd-cchip{border:1px solid var(--line-strong); background:var(--paper); color:var(--ink-2); padding:5px 12px; border-radius:999px; font:inherit; font-size:13px; cursor:pointer; display:inline-flex; align-items:center; gap:4px}
-.bd-cchip small{color:var(--ink-3)}
-.bd-cchip.on{background:var(--ink-1); color:var(--paper); border-color:var(--ink-1)}
-.bd-cchip.on small{color:inherit}
-.bd-cchip:focus-visible,.bd-row:focus-visible{outline:2px solid var(--ink-2); outline-offset:2px}
+.bd-row:focus-visible{outline:2px solid var(--ink-2); outline-offset:2px}
 .bd-rowsbox{background:var(--paper); border:1px solid var(--line); border-radius:12px; overflow:hidden}
 .bd-rhead,.bd-row{display:grid; grid-template-columns:minmax(180px,2.2fr) minmax(120px,1.6fr) 70px 80px 90px 70px minmax(110px,1fr); gap:10px; align-items:center; padding:10px 14px}
 .bd-rhead{font-size:12px; color:var(--ink-3); background:var(--softest); border-bottom:1px solid var(--line)}

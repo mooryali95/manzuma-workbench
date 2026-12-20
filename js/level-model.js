@@ -286,6 +286,8 @@ export function levelRouteParams(view, params = {}, eff = params, level = TOP, f
   const out = { ...params };
   const top = !level?.orgId;
   const fromMem = !['f_o', 'f_c', 'f_pf', 'f_b'].some(k => k in params);
+  /* R6: «كل المحافظ» بمجلس نطاق محفوظ: لا يُكتب شيء (المجلس وسم xc، والكتابة الصريحة تحجب نطاق المجلس عن الشارة) */
+  if (fromMem && view === 'board' && eff.f_c) return { params, changed: false };
   /* فلاتر محفوظة ترافق التنقل تُكتب صراحة كي لا يمحوها المستوى الصريح */
   if (fromMem) {
     if (eff.f_c) out.f_c = eff.f_c;

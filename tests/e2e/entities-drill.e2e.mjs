@@ -253,8 +253,10 @@ async function run(vp) {
   const opsHref = await page.$eval('.dd [data-dd-ops]', a => a.getAttribute('href'));
   await page.click('.dd [data-dd-ops]');
   await settle(page, () => document.body.dataset.navMode === 'ops');
-  check(await page.evaluate(() => document.body.dataset.navMode) === 'ops' && (await hashNow(page)).startsWith('#board') && /f_c=c_m1/.test(await hashNow(page)), '«افتح في التشغيل» ينقل إلى التشغيل وصفحته بنطاق الخلية', `${opsHref} → ${await hashNow(page)}`);
+  check(await page.evaluate(() => document.body.dataset.navMode) === 'ops' && (await hashNow(page)).startsWith('#board') && /xc=c_m1/.test(await hashNow(page)) && /f_pf=pf_m1/.test(await hashNow(page)), '«افتح في التشغيل» ينقل إلى التشغيل وصفحته بنطاق الخلية (R6: مجلس الخلية وسم xc)', `${opsHref} → ${await hashNow(page)}`);
   check(!(await ddOpen(page)), 'لا درج في التشغيل');
+  /* R6: وسم المجلس سياق يرافق التنقل (R3)؛ يُمسح كي لا يحصر الخطوات التالية */
+  await page.click('[data-cx-clear]'); await page.waitForTimeout(500);
   await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead'));
 
   console.log(`${TAG} (8) الرقم الكبير في الملخص يفتح الدرج بعدده`);

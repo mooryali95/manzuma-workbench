@@ -235,6 +235,13 @@ function deriveOrgCouncils(f) {
   return f;
 }
 /* إن جاء الرابط بلا أي فلتر: يُستعاد آخر نطاق اخترته؛ وإن جاء بفلتر: يُحفظ هو */
+/* R6: على «كل المحافظ» وسم السياق xc فلتر المجلس الوحيد: مجلس النطاق (المحفوظ أو من الرابط) لا يُطبَّق ولا يُكتب،
+   ويبقى المحفوظ كما هو للصفحات الأخرى؛ مجالس الكيان/البراند تُشتق كالعادة */
+export function parseBoardScoped(params = {}) {
+  const f = parseScopedRaw(params);
+  f.c = [];
+  return deriveOrgCouncils(f);
+}
 export function parseScoped(params = {}) {
   if (params && 'o' in params && !('f_o' in params)) params = { ...params, f_o: params.o };   /* #org?o= */
   return deriveOrgCouncils(parseScopedRaw(params));
@@ -255,6 +262,11 @@ function parseScopedRaw(params = {}) {
 const CKEY = 'mi_ctx';
 export function rememberContext(ctx) {
   prefs.setJSON(CKEY, { per: ctx?.per || '', tags: Object.fromEntries(CTX_TAGS.map(k => [k, [...(ctx?.tags?.[k] || [])].map(String)])) });
+}
+/* R6: إسقاط وسم المجلس من السياق المحفوظ (الصعود من المجلس إلى الكيان/الكل على «كل المحافظ») */
+export function dropContextCouncil() {
+  const c = peekContext();
+  if (c.tags.c?.length) rememberContext({ ...c, tags: { ...c.tags, c: [] } });
 }
 export function peekContext() {
   const s = prefs.getJSON(CKEY, null, isObject);

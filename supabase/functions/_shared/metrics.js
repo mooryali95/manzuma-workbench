@@ -54,9 +54,10 @@ export const phasesSoonOf = (phases, today, end) => (phases || []).some(p => mil
 
 /* حكم التأخر لعمل واحد من إشاراته */
 /* R1: phasesSoon (معلم مفتوح خلال riskDays) ← «معرّض» كما في itemHealth، فيتفق الموجز في الخادم مع الواجهة */
-export function delayBand({ hasPlan = false, planHealth = null, criticalLate = 0, phasesLate = false, paused = false, phasesSoon = false } = {}) {
+/* R6: «بلا خطة» لما لا خطة له ولا مراحل يدوية فقط؛ المراحل اليدوية غير المتأخرة «على المسار» كما في verdictOf (hasPhases) */
+export function delayBand({ hasPlan = false, planHealth = null, criticalLate = 0, phasesLate = false, paused = false, phasesSoon = false, hasPhases = false } = {}) {
   if (paused) return DELAY.paused;
-  if (!hasPlan && !phasesLate && !phasesSoon) return DELAY.noplan;
+  if (!hasPlan && !hasPhases && !phasesLate && !phasesSoon) return DELAY.noplan;
   if ((Number(criticalLate) || 0) > 0 || planHealth === 'late' || phasesLate) return DELAY.late;
   if (planHealth === 'at_risk' || phasesSoon) return DELAY.at_risk;
   return DELAY.on_track;
@@ -68,7 +69,7 @@ export function delayBand({ hasPlan = false, planHealth = null, criticalLate = 0
 const VERDICTS = new Set(Object.values(DELAY));
 export const delayOfWork = (it) => it?.paused ? DELAY.paused : VERDICTS.has(it?.verdict) ? it.verdict : delayBand({
   hasPlan: !!it?.planId, planHealth: it?.planHealth || null, criticalLate: it?.criticalLate || 0,
-  phasesLate: !!it?.phasesLate, paused: !!it?.paused, phasesSoon: !!it?.phasesSoon
+  phasesLate: !!it?.phasesLate, paused: !!it?.paused, phasesSoon: !!it?.phasesSoon, hasPhases: !!it?.hasPhases
 });
 export const isLateWork = (it) => delayOfWork(it) === DELAY.late;
 

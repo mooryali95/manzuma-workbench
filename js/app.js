@@ -65,12 +65,12 @@ import { openPushSettings } from './components/push-settings.js';   /* v6.68: إ
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, isOpsOnlyRoute, startRouteFor, leadNavKeyOf, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
-import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, parseScopedContext, rememberContext } from './filters.js';
-import { parseContext, hasContextParams, contextParams, setActiveFilter, activeFilter, CTX_PARAMS, migrateLegacyTags } from './context-model.js';   /* R3 */
+import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, parseScopedContext, rememberContext, peekContext, peekScope, dropContextCouncil } from './filters.js';
+import { parseContext, hasContextParams, contextParams, setActiveFilter, activeFilter, CTX_PARAMS, migrateLegacyTags, migrateBoardCouncil } from './context-model.js';   /* R3 */
 import { contextFilter } from './health-model.js';   /* R3 */
 import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
-import { resolveLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
+import { applyLevel, resolveLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
 import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
@@ -244,7 +244,8 @@ class Router {
         const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== null)
           .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
         try { history.replaceState(history.state, '', location.pathname + location.search + '#' + view + (qs ? '?' + qs : '')); } catch {}
-        try { rememberScope(parseFilters(params)); } catch {}
+        /* R6: على «كل المحافظ» لا يُكتب مجلس النطاق في الرابط؛ المحفوظ يبقى للصفحات الأخرى */
+        try { const pf0 = parseFilters(params); if (view === 'board' && !('f_c' in params)) pf0.c = peekScope().c; rememberScope(pf0); } catch {}
       }
       /* R4: درج من مستوى سابق لا يبقى مفتوحاً على مستوى جديد (أي مسار غيّر المستوى) */
       if (params.dr && lastLevel && !sameLevel(lastLevel, lvl)) {
@@ -319,8 +320,29 @@ class Router {
           params = mig;
           try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
         }
+        /* R6: f_c على «كل المحافظ» ← وسم المجلس xc (لا رقائق مجالس ولا فلتر خفي) */
+        const bc = view === 'board' ? migrateBoardCouncil(params, peekContext()) : null;
+        if (bc) {
+          /* النطاق الصريح في الرابط يُحفظ كما كان يفعل parseScoped (فيبقى مجلس النطاق للصفحات الأخرى وللشارة)،
+             وحقول النطاق الفارغة (f_o= …) تُسقط كي لا تعني «الكل» صراحة فتحجب المحفوظ؛ غير الفارغة تبقى */
+          rememberScope(parseFilters(params));
+          params = Object.fromEntries(Object.entries(bc.params).filter(([k, v]) => !(['f_o', 'f_pf', 'f_b', 'f_e'].includes(k) && !v)));
+          rememberContext(bc.ctx);
+          try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
+        }
         const r = parseScopedContext(params);
         cx = r.ctx;
+        /* R6 (كـL6 coherentPageFilters): وسم المجلس على «كل المحافظ» لا يبقى لمجلس خارج المستوى (لا نتيجة فارغة صامتة بعد تبديل الكيان) */
+        if (view === 'board' && store.orgsEnabled && cx.tags.c?.length) {
+          const inLv = applyLevel(store.full, resolveLevel(view, effectiveParams(params), store.full));
+          const keepC = cx.tags.c.filter(id => inLv.has(id));
+          if (keepC.length !== cx.tags.c.length) {
+            cx = { ...cx, tags: { ...cx.tags, c: keepC } };
+            rememberContext(cx);
+            params = { ...Object.fromEntries(Object.entries(params).filter(([k]) => !CTX_PARAMS.includes(k))), ...contextParams(cx) };
+            try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
+          }
+        }
         if (r.restored) {
           params = { ...params, ...contextParams(cx) };
           try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
@@ -1100,8 +1122,13 @@ function pickLevel(lv, { byBar = true } = {}) {
 /* R3: تغيير السياق: يُحفظ ثم يُكتب في الرابط (بقية المعاملات كما هي، ولو فارغة كـf_o=) */
 const CTX_VIEWS = new Set(['home', 'board', 'councils', 'roadmap', 'today', 'entities']);   /* R4: «الكيانات» تحمل شريط السياق */
 function goContext(next) {
-  rememberContext(next);
   const [v, qs = ''] = location.hash.slice(1).split('?');
+  /* R6: على «كل المحافظ» وسم المجلس هو فلتر المجلس الوحيد: تغييره يُسقط مجلس النطاق المحفوظ (يبقى الكيان/البراند) */
+  if (v === 'board' && String(next?.tags?.c || []) !== String(peekContext().tags.c || [])) {
+    const mem = peekScope();
+    rememberScope({ o: mem.o, b: mem.b || [], c: [], pf: [], e: mem.e || [] });
+  }
+  rememberContext(next);
   const q = new URLSearchParams(qs);
   for (const k of CTX_PARAMS) q.delete(k);
   for (const [k, val] of Object.entries(contextParams(next))) q.set(k, val);
@@ -1126,6 +1153,8 @@ function clearPageFilter(sc) {
   if (params.f_pf && sc.councilId && lv.orgId) { up.f_o = lv.orgId; if (lv.brandId) up.f_b = lv.brandId; }
   const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council' && k !== 'dr'
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
+  /* R6: على «كل المحافظ» مجلس الصفحة هو وسم xc؛ الصعود من المجلس يسقطه أيضاً */
+  if ((view || 'board') === 'board' && !(params.f_pf && sc.councilId)) { delete keep.xc; dropContextCouncil(); }
   navLevel(view || 'board', { ...keep, ...up });
 }
 

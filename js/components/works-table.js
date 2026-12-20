@@ -13,7 +13,7 @@ import { worksAtLevel, verdictOf, verdictLabel } from '../health-model.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { resolveLevel, applyLevel } from '../level-model.js';
 import { effectiveParams } from '../scope.js';
-import { parseScoped } from '../filters.js';
+import { parseBoardScoped } from '../filters.js';   /* R6: جدول «كل المحافظ»: المجلس وسم xc وحده */
 import { viewAccess } from './cockpit.js';
 import { canWriteCouncil } from '../queue-actions.js';
 import { workRows, editPlan, BULK_ACTIONS, STATUS_AR, EDIT_STATUSES } from '../works-table-model.js';
@@ -33,7 +33,7 @@ export function worksTableRows(store, params = {}) {
   const full = store.full || {};
   let level = null;
   try { if (store.orgsEnabled) level = resolveLevel('board', effectiveParams(params), full); } catch { level = null; }
-  const f = parseScoped(params);
+  const f = parseBoardScoped(params);
   const cs = f._cFromO ? [] : f.c.map(String), pfs = f.pf.map(String);
   const today = riyadhToday();
   const access = viewAccess(store);

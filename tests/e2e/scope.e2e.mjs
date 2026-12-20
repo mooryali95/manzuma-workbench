@@ -207,9 +207,9 @@ async function s1(page) {
 async function s2(page) {
   console.log(`${TAG} (2) «كل المحافظ» مع «الكل» = كل المجالس`);
   await gotoHash(page, '#board'); await page.waitForSelector('.bd-page', { timeout: 8000 });
-  const allChip = page.locator('.bd-cchip[data-c=""]');
-  if (await allChip.count()) { await allChip.click(); await page.waitForTimeout(300); }
-  check(await page.locator('.bd-cchip[data-c=""][aria-pressed="true"]').count() === 1, 'رقاقة «الكل» مختارة');
+  /* R6: لا رقائق مجالس في اللوحة؛ «الكل» = بلا وسم مجلس (xc) في شريط السياق */
+  check(await page.locator('.bd-cchip').count() === 0, 'لا رقائق مجالس (R6)');
+  check(!/[?&]xc=/.test(await hashOf(page)) && !/[?&]f_c=/.test(await hashOf(page)), '«الكل»: بلا وسم مجلس ولا f_c', await hashOf(page));
   const rows = await boardRows(page);
   const txt = rows.map(r => `${r.name}/${r.council}`).join(' | ');
   check(rows.some(r => /منظومة/.test(r.council) && !r.loose), 'صفوف منظومة ظاهرة', txt);
@@ -230,8 +230,9 @@ async function s3(page) {
   console.log(`${TAG} (3) اختيار منظومة من المبدّل يحصر كل الصفحات`);
   await openSwitcher(page);
   await page.locator('.ss-row.ss-council[data-id="council_manzuma"] .ss-name').click();
-  await page.waitForFunction(() => /f_c=council_manzuma/.test(location.hash), null, { timeout: 4000 }).catch(() => {});
-  check(/f_c=council_manzuma/.test(await hashOf(page)), 'الرابط يحوي f_c=منظومة', await hashOf(page));
+  /* R6: المبدّل يكتب f_c ثم يُنقل على «كل المحافظ» إلى وسم المجلس xc (والنطاق المحفوظ يبقى للصفحات الأخرى) */
+  await page.waitForFunction(() => /xc=council_manzuma/.test(location.hash), null, { timeout: 4000 }).catch(() => {});
+  check(/xc=council_manzuma/.test(await hashOf(page)) && !/f_c=/.test(await hashOf(page)), 'الرابط يحوي xc=منظومة لا f_c', await hashOf(page));
   await page.waitForSelector('.bd-page', { timeout: 6000 });
   await page.waitForTimeout(300);
   check(/منظومة/.test(await chipText(page)), 'الشارة تعرض منظومة', await chipText(page));
@@ -246,7 +247,7 @@ async function s3(page) {
   check(num(kpiBy(ks, /متأخر/)?.v) === EXP.manzuma.late, `متأخر منظومة = ${EXP.manzuma.late}`, `وُجد ${kpiBy(ks, /متأخر/)?.v}`);
   check(num(kpiBy(ks, /مستحق/)?.v) === EXP.manzuma.due, `مستحق منظومة = ${EXP.manzuma.due}`, `وُجد ${kpiBy(ks, /مستحق/)?.v}`);
   check(num(kpiBy(ks, /قرارات/)?.v) === 0, 'قرارات منظومة = 0', `وُجد ${kpiBy(ks, /قرارات/)?.v}`);
-  check(await page.locator('.bd-cchip[data-c="council_manzuma"][aria-pressed="true"]').count() === 1, 'رقاقة منظومة مختارة في اللوحة');
+  check(await page.locator('.bd-cchip').count() === 0 && /منظومة/.test(await page.locator('[data-cx-summary]').innerText().catch(() => '')), 'وسم منظومة في شريط السياق بدل الرقاقة (R6)', await page.locator('[data-cx-summary]').innerText().catch(() => ''));
 
   const PAGES = [['#matrix', 'المصفوفة'], ['#roadmap', 'الخطة الشاملة'], ['#orbit', 'المدار'], ['#map?mt=tree', 'الشجرة الكبرى']];
   for (const [href, label] of PAGES) {

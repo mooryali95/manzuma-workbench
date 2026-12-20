@@ -1,7 +1,7 @@
 /**
  * views/board.js  (v6.56 · v6.61)
  * v6.61: العرض الافتراضي «صفوف» (صف لكل محفظة، الأسوأ أولاً، المثبّتة ★ في الأعلى، تجميع بالمجلس اختياري)
- *   ورقائق المجالس تضبط f_c، والمصفوفة عرض ثانٍ «صفوف | مصفوفة» على الحاسوب فقط.
+ *   R6: فلتر المجلس وسم السياق xc وحده (رقائق f_c أُزيلت، والروابط القديمة تُنقل في app.js)، والمصفوفة عرض ثانٍ «صفوف | مصفوفة» على الحاسوب فقط.
  *   #board?v=matrix&gc=1  — v: العرض، gc: التجميع بالمجلس.
  * «كل المحافظ»: نظرة واحدة على كل المحافظ الظاهرة.
  *   رأس بمؤشرات (المبادرات والمشاريع النشطة · المتأخر · المعرّض للخطر · التغطية بخطط)
@@ -14,15 +14,15 @@
 import { groupByEntity, entityLabeler, isTopLevel } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, isOwnerOf } from '../components/entity-groups.js';
 import { resolveKind } from '../kind-model.js';
-import { applyLevel, resolveLevel, portfoliosTitle } from '../level-model.js';   /* S2 · R1 */
+import { resolveLevel, portfoliosTitle } from '../level-model.js';   /* S2 · R1 */
 import { effectiveParams } from '../scope.js';
 import { portfolioFinance, groupByItem, valueCostPoints, quadrantOf, QUADRANTS, fmtPct, fmtSAR, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER, withoutAmounts } from '../finance-model.js';   /* v6.70 */
-import { todayISO, LEVEL, pathOf } from '../tasks-model.js';
+import { todayISO, LEVEL } from '../tasks-model.js';
 import { HEALTH_LABEL } from '../health-model.js';
 import { boardModel, cellTone, rowsModel, NONE, ORDER, DUE_DAYS, GROUP_BY, groupRows, orgKindMatrix } from '../board-model.js';
 import { getPinned } from '../scope-model.js';
 import { count } from '../ar.js';
-import { parseScoped, rememberScope, serializeFilters, activeCount, filterBarHtml, bindFilterBar } from '../filters.js';
+import { parseBoardScoped, serializeFilters, activeCount, filterBarHtml, bindFilterBar } from '../filters.js';
 import { prependHubTabs, isLeadView } from '../components/hub-tabs.js';
 import { dualDate, pageDate } from '../dates.js';
 import { workBadgesFor } from '../components/work-badges.js';
@@ -53,7 +53,7 @@ import { renderWorksTable } from '../components/works-table.js';   /* R5 */
 
 export function renderBoard(root, store, router, params = {}, opts = {}) {
   const lead = isLeadView(opts);   /* R2: «القيادة» بطاقات وملخص بلا أدوات؛ «التشغيل» الأدوات كاملة */
-  const f = parseScoped(params);
+  const f = parseBoardScoped(params);   /* R6: لا مجلس نطاق على اللوحة؛ المجلس وسم xc وحده */
   const view = params.v === 'value' ? 'value' : params.v === 'xmatrix' ? 'xmatrix' : params.v === 'matrix' && !isNarrow() ? 'matrix' : 'rows';
   /* v6.71: تجميع الصفوف بالكيان أو نوع المجلس أو نوع المحفظة (g=org|ckind|pkind) */
   const gby = store.orgsEnabled && GROUP_BY[params.g] ? params.g : '';
@@ -78,16 +78,6 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     <div class="bd-kpi"><b class="tnum">${t.due}</b><span>مستحق خلال ${DUE_DAYS} يوماً</span></div>
     <div class="bd-kpi dec"><b class="tnum">${t.decisions}</b><span>قرارات منتظرة</span><small>على الأعمال</small></div>
   </div>`;
-
-  /* رقائق المجالس: اختيار واحد يضبط f_c */
-  const selC = f.c.length === 1 && !f._cFromO ? f.c[0] : null;
-  /* S2: الرقائق داخل المستوى (applyLevel)، ولا رقاقة لمجلس من كيان آخر */
-  const lvData = store.orgsEnabled ? applyLevel(store.full, resolveLevel('board', effectiveParams(params), store.full)) : null;
-  const chipCouncils = R.councils.filter(c => !lvData || lvData.has(c.id));
-  const chips = chipCouncils.length || selC ? `<div class="bd-chiprow" role="group" aria-label="المجلس">
-    <button type="button" class="bd-cchip${!selC ? ' on' : ''}" data-c="" aria-pressed="${!selC}">الكل</button>
-    ${chipCouncils.filter(c => c.id).map(c => `<button type="button" class="bd-cchip${selC === c.id ? ' on' : ''}" data-c="${attr(c.id)}" aria-pressed="${selC === c.id}">${c.color ? `<i class="bd-dot" style="background:${attr(c.color)}"></i>` : ''}${esc(c.name)} <small class="tnum">${c.n}</small></button>`).join('')}
-  </div>` : '';
 
   const tools = `<div class="bd-tools">
     <div class="bd-group bd-views" role="group" aria-label="العرض">
@@ -172,8 +162,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
       ${tools}
     </header>
     ${kpiHtml}
-    ${chips}
-    ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['o', 'c', 'pf', 'b', 'e'] : ['o', 'b', 'e'], count: R.rows.length, total: null })}
+    ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['o', 'pf', 'b', 'e'] : ['o', 'b', 'e'], count: R.rows.length, total: null })}
     ${view === 'rows' ? '<div class="wt-host" data-wt-host></div><h2 class="wt-h bd-pf-h">المحافظ</h2>' : ''}
     ${body}
   </section>`;
@@ -182,17 +171,6 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
   { const wh = root.querySelector('[data-wt-host]'); if (wh) renderWorksTable(wh, store, router, params); }
 
   bindFilterBar(root, f, (nf) => nav(nf));
-  root.querySelectorAll('.bd-cchip').forEach(b => b.addEventListener('click', () => {
-    const c = b.dataset.c;
-    const nc = c && selC !== c ? [c] : [];
-    /* «الكل» يمحو النطاق المحفوظ كي لا يُستعاد؛ والمحفظة من مجلس آخر تُسقط */
-    const pfIn = (id) => { const n = store.hierarchy.nodes.get('portfolio:' + id); return n && pathOf(store.hierarchy.nodes, n.key).some(x => x.level === 'council' && nc.includes(String(x.id))); };
-    /* S2: الرقائق فلتر داخل المستوى: الكيان والبراند يبقيان (المستوى لا يتغيّر إلا من الشريط) */
-    const nf = { ...f, c: nc, pf: nc.length ? f.pf.filter(pfIn) : [] };
-    if (f._cFromO) delete nf._cFromO;
-    rememberScope(nf);
-    nav(nf);
-  }));
   root.querySelectorAll('.bd-views .bd-g').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.v !== view) nav(f, { v: ['matrix', 'value', 'xmatrix'].includes(b.dataset.v) ? b.dataset.v : '', cell: '', g: b.dataset.v === 'matrix' ? '' : gby });
   }));
