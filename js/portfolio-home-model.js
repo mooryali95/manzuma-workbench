@@ -13,6 +13,7 @@
  * v6.61: القرار المعلّق = orbit_decision غير فارغ على العنصر (كما في orbit-model).
  */
 
+import { isClosed } from './close-model.js';   /* C1 */
 import { portfolioFinance, financeIndexSSOT, groupByItem, withoutAmounts } from './finance-model.js';   /* v6.70 */
 import { verdictOf } from './health-model.js';
 import { DONE } from './scope-model.js';   /* L1: تعريف المنجز الواحد */
@@ -81,7 +82,7 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
     const brand = raw.brand_id != null ? brands.get(String(raw.brand_id)) : null;
     const due = dueOf(store, raw, today);
     const updated = updatedOf(store, raw);
-    const done = DONE.has(String(raw.status || '').toLowerCase());
+    const done = DONE.has(String(raw.status || '').toLowerCase()) || isClosed(raw);   /* C1: المغلق منجز */
     return {
       id: String(raw.id), name: raw.name || '—', kind: raw._tb === 'projects' ? 'project' : raw._tb === 'products' ? 'product' : 'initiative', tb: raw._tb,
       health: hOf(raw), due, updated, owner: raw.owner || null, done,
@@ -141,7 +142,8 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
   const finance = withoutAmounts(portfolioFinance(items.map(i => i.raw), financeIndexSSOT({ finance: data.finance || [], links: data.fin_links || [], snapshots: data.fin_snapshot || [] }),
     groupByItem((data.risks || []).filter(r => !r.deleted_at)), { canFinance: !!store?.canFinance }));
 
-  return { portfolio, council, siblings, health, kpis, exceptions, items, finance };
+  /* C1: المغلقة خارج «كل الأعمال»؛ تُعرض مطوية «المكتملة (n)» */
+  return { portfolio, council, siblings, health, kpis, exceptions, items: items.filter(i => !isClosed(i.raw)), closed: items.filter(i => isClosed(i.raw)).map(i => i.raw), finance };
 }
 
 /* السابق والتالي بين الأشقاء (دائري) */

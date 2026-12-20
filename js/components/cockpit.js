@@ -3,6 +3,8 @@
  * يرسم طبقات «نظرة» الثلاث فوق js/cockpit-model.js: العام (هدف السنة والمستهدفات)، المحافظ، «يحتاج قرارك».
  * يُركَّب في #home (القمة) وفي رأس #org (الكيان، والبراند بـf_b). بلا مبالغ مالية.
  */
+import { closeStateOf } from '../close-model.js';   /* C1 */
+import { canCloseWork } from './close-work.js';
 import { buildCockpit, NEED_LIMIT, SOON_DAYS, PULSE, PULSE_KEYS, pulseHref, pulseStampKey, pulseSentence, pulseArrow, rollStamp } from '../cockpit-model.js';
 import { countHealthWas } from '../trend-model.js';
 import { visibleWorks } from '../visible-works.js';
@@ -92,6 +94,7 @@ export function cockpitModel(store, params = {}, level = { orgId: null, brandId:
     healthOf: (r) => verdictOf(store, r, today), targets, goal, portfolioKinds: store.portfolioKinds || [],
     miOn: owner && !!store.adapter?.miCall, miRows: owner && store.adapter?.miCall ? miRowsOf(full) : [],
     seatsOn: seatsOn(store), reqsOn: !!full.features?.councilReqs, tasksOn: !!store.tasksEnabled,
+    closeOf: (r) => closeStateOf(store, r), closeCan: (r) => canCloseWork(store, r),   /* C1 */
     councilOfTask: (t) => { try { return store.councilOfNode?.(t.link_level + ':' + t.link_id) ?? null; } catch { return null; } }
   });
   const lv = { orgId: m.orgId, brandId: m.brandId };

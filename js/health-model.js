@@ -28,6 +28,7 @@ import { visibleWorks } from './visible-works.js';
 import { ctxPredicate } from './context-model.js';   /* R3 */
 import { resolveHome } from './hierarchy-model.js';   /* R1: عضوية «العمل» الواحدة (كقمرة القيادة) */
 import { progressOf, rollupProgress, storeCtx, kindOf } from './progress-model.js';
+import { isClosed } from './close-model.js';   /* C1: العمل المغلق منجز في كل العدّادات */
 
 export { HEALTH_DEFAULTS };
 export const HEALTH_LABEL = { late: 'متأخر', at_risk: 'معرّض للخطر', on_track: 'على المسار', noplan: 'بلا خطة', paused: 'موقوف' };
@@ -91,7 +92,7 @@ export const WARNINGS = {
   spend_ahead: 'صرف يسبق الإنجاز'
 };
 export function healthWarnings(store, raw, today = riyadhToday()) {
-  if (!raw) return [];
+  if (!raw || isClosed(raw)) return [];
   /* المؤرشف والموقوف خارج التحذيرات كما في healthOfItem */
   const life = store?.life;
   if (life?.isPaused?.('products', raw) || (life?.isLive && !life.isLive('products', raw))) return [];
@@ -113,6 +114,8 @@ export function healthWarnings(store, raw, today = riyadhToday()) {
 
 /* محوّل المتجر: يجمع المدخلات من store.planOf / planDataOf / planSignals / المراحل */
 export function healthOfItem(store, raw, today = riyadhToday(), cfg = APP.health) {
+  /* C1: المغلق منجز أولاً (قبل الموقوف): لا تأخر ولا خطر، ويخرج من العدّادات عبر countedWork */
+  if (isClosed(raw)) return DELAY.on_track;
   /* v6.64: الموقوف (بنفسه أو تبعاً لأبيه) خارج مؤشرات التأخر والخطر والإنذار */
   if (raw && store?.life?.isPaused?.('products', raw)) return 'paused';
   const pid = raw?.planner_project_id ? String(raw.planner_project_id) : '';
@@ -171,8 +174,8 @@ export const verdictOfData = (full, raw, today = riyadhToday(), life = null) => 
    تعدّ من هنا: العمل = منتج أو مبادرة أو مشروع حيّ مرئي في المستوى (visibleWorks) وغير منجز، والحكم = verdictOf. */
 export const TALLY_KEYS = ['late', 'at_risk', 'on_track', 'noplan', 'paused'];
 export const emptyTally = () => ({ n: 0, late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 });
-/* العمل المعدود: حيّ (visibleWorks) وغير منجز */
-export const countedWork = (raw) => !!raw && !isDone(raw.status);
+/* العمل المعدود: حيّ (visibleWorks) وغير منجز. C1: المغلق (closed_at) منجز كالمكتمل، هنا وحده */
+export const countedWork = (raw) => !!raw && !isDone(raw.status) && !isClosed(raw);
 /* الأعمال المعدودة في المستوى (level من resolveLevel؛ access كما في قمرة القيادة) */
 /* R3: filters = { per, tags } (سياق صريح) أو null/undefined ← مرشّح السياق النشط للعرض الحالي */
 export function contextFilter(store, filters, today = riyadhToday()) {

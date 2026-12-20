@@ -8,14 +8,13 @@
  */
 
 import { pathOf } from './tasks-model.js';
-import { healthOfItem } from './health-model.js';
+import { healthOfItem, countedWork } from './health-model.js';
 import { normalizeAr } from './tasks-match.js';
 import { riyadhToday } from './dates.js';
 
 const KINDS = new Set(['initiative', 'project']);
 /* L1: التعريف الواحد للمنجز في metrics.js، ويُستورد من هنا في الواجهة */
 export { DONE, isDone } from './metrics.js';
-import { DONE } from './metrics.js';
 export const PIN_KEY = 'mi_pins';
 export const RECENT_KEY = 'mi_recent_pf';
 export const MAX_PINS = 9;
@@ -104,7 +103,7 @@ export function scopeModel(store, { pinned = [], recent = [], query = '', curren
     let h = null;
     if (row || (!pfn && allowed)) {
       h = healthOfItem(store, n.raw || {}, today);
-      const active = !DONE.has(String(n.raw?.status || '').toLowerCase());
+      const active = countedWork(n.raw || {});   /* C1: المنجز والمغلق كـlevelTally */
       if (row) { row.health[h] = (row.health[h] || 0) + 1; if (active) row.active++; }
       if (cid && allowed) {
         const st = statOf(cid);

@@ -32,11 +32,13 @@ import { renderFinanceTab } from '../components/finance-tab.js';   /* v6.70 */
 import { healthWarnings } from '../health-model.js';
 import { loadRowHistory, ROW_HISTORY_PAGE } from '../audit-model.js';
 import { auditRowHtml } from '../components/audit-panel.js';
-import { friendlyError } from '../components/toast.js';
+import { friendlyError, toastInfo } from '../components/toast.js';
 import { linksOn } from '../links-model.js';   /* S-2 */
 import { renderHomeLine } from '../components/home-line.js';   /* S-2 */
 import { journeyStrip } from '../components/journey-strip.js';   /* N4 */
 import { canGraduate, graduatedBadgeHtml, openGraduationWizard } from '../components/graduation-wizard.js';   /* N3 */
+import { closeStateOf, splitClosed } from '../close-model.js';   /* C1 */
+import { openCloseSheet, reopenWork, closeBadgeHtml, closedSectionHtml, canCloseWork, closeDenyReason } from '../components/close-work.js';   /* C1 */
 
 const TABS = [
   { key: 'overview',  label: 'نظرة عامة' },
@@ -72,6 +74,10 @@ export function renderItem(root, store, router, params = {}) {
   const canWrite = store.canWrite && !store.isProposer;
   const canEdit = canWrite || (store.canEditItem?.(item.id) ?? false);   /* v6.74: مدير العمل يعدّله */
   const isPm = !canWrite && canEdit;
+  /* C1: الإغلاق للأعمال (مبادرة أو مشروع) لمن يعدّلها، وخارج «وضع القيادة» (قراءة فقط) */
+  const closeSt = kind !== 'product' ? closeStateOf(store, item) : 'open';
+  const isClosedNow = closeSt === 'closed' || closeSt === 'closed_pending';
+  const canClose = kind !== 'product' && canCloseWork(store, item);
   const tabs = TABS.filter(t => !t.only || t.only === kind);
   const tab = tabs.some(t => t.key === params.tab) ? params.tab : 'overview';
   const { stage, estimated } = resolveStage(item, phases, !!item.planner_project_id);
@@ -92,6 +98,7 @@ export function renderItem(root, store, router, params = {}) {
       <p class="it-sub">${esc([concept?.name, product && kind !== 'product' ? ctx.path.find(p => p.level === 'product')?.label : null].filter(Boolean).join(' · ') || '—')}</p>
       ${kind !== 'product' && linksOn(store) ? '<div class="it-home" data-home></div>' : ''}
       <div class="it-chips">
+        ${closeBadgeHtml(closeSt, item)}
         ${workBadgesHtml(store.full, item)}
         ${kind !== 'product' ? (ent
           ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(ent.name_ar)}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
@@ -108,6 +115,8 @@ export function renderItem(root, store, router, params = {}) {
       </div>
       <div class="it-actions">
         ${canEdit ? '<button class="btn primary" type="button" data-a="edit">✎ تعديل</button>' : ''}
+        ${canClose && !isClosedNow ? `<button class="btn${closeSt === 'ready' ? ' primary' : ''}" type="button" data-a="close-work">✅ أغلق المشروع</button>` : ''}
+        ${canClose && isClosedNow ? '<button class="btn" type="button" data-a="reopen-work">↺ أعد فتح</button>' : ''}
         ${isPm ? '<span class="chip it-pm-chip" title="تعدّل هذا العمل بصفتك مديره">مدير المشروع (PM)</span>' : ''}
         ${item.planner_project_id
           ? `<button class="btn primary it-open-planner" type="button" data-a="open-plan" title="يفتح خطته المربوطة${plan?.name ? ' «' + attr(plan.name) + '»' : ''} في المخطِّط">فتح في المخطِّط ↗</button>`
@@ -176,6 +185,7 @@ export function renderItem(root, store, router, params = {}) {
 
   /* ─── الأفعال ─── */
   const withKind = { ...item, _kind: kind };
+  const liveItem = () => (store.full?.[table] || []).find(r => String(r.id) === String(item.id)) || item;
   const heroAct = (a, _d, g) => {
     if (a === 'edit') openEditItemModal(store, router, withKind);
     else if (a === 'manage') openObjectSheet({ store, router, kind: 'work', id: item.id, anchor: g || null, onDone: () => router.refresh() });
@@ -183,10 +193,25 @@ export function renderItem(root, store, router, params = {}) {
     else if (a === 'open-plan') openInPlanner(item.planner_project_id);
     else if (a === 'link-plan') openLinkPlanModal(store, item, () => router.refresh());
     else if (a === 'add-work') openQuickCreate(store, router, { level: 'initiative', parentId: item.id });
+    else if (a === 'close-work') openCloseSheet(store, liveItem(), () => router.refresh());
+    else if (a === 'reopen-work') reopenWork(store, liveItem(), () => router.refresh());
     else if (a === 'graduate') openGraduationWizard(store, (store.full?.products || []).find(p => String(p.id) === String(item.id)) || item, () => router.refresh());
   };
   hero.addEventListener('click', (e) => { if (e.target.closest('.gear')) return; const a = e.target.closest('[data-a]')?.dataset.a; if (a) heroAct(a); });
   wireGears(hero, heroAct);
+  /* C1: أفعال «يحتاج قرارك» (?act=close|reopen|open-plan) تُنفَّذ مرة ثم تُزال من الرابط */
+  if (params.act) {
+    const act = String(params.act);
+    delete params.act;   /* refresh يعيد استعمال المعاملات نفسها */
+    try { history.replaceState(null, '', location.hash.replace(/([?&])act=[^&]*&?/, '$1').replace(/[?&]$/, '')); } catch { /* بلا تاريخ */ }
+    if (act === 'open-plan' && item.planner_project_id) openInPlanner(item.planner_project_id);
+    else if (act === 'close' || act === 'reopen') {
+      if (!canClose) toastInfo(closeDenyReason(store));
+      else if (act === 'close' && isClosedNow) toastInfo('العمل مغلق بالفعل');
+      else if (act === 'reopen' && !isClosedNow) toastInfo('العمل مفتوح بالفعل');
+      else heroAct(act === 'close' ? 'close-work' : 'reopen-work');
+    }
+  }
   panel.addEventListener('click', (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
     if (a === 'add-work') openQuickCreate(store, router, { level: 'initiative', parentId: item.id });
@@ -225,7 +250,8 @@ function renderOverview(panel, store, ctx, { pct, pctSrc, decisions, openActions
 
 function worksHtml(store, children, canWrite) {
   const ents = new Map((store.state.entities || []).map(e => [String(e.id), e]));
-  const rows = children.map(c => {
+  const { open, closed } = splitClosed(children);   /* C1: المكتملة مطوية بتاريخ إغلاقها */
+  const rows = open.map(c => {
     const p = store.planOf(c);
     const pct = p ? Math.round(Number(p.overall_pct) || 0) : null;
     const e = ents.get(String(c.entity_id));
@@ -237,7 +263,8 @@ function worksHtml(store, children, canWrite) {
     </a>`;
   }).join('');
   return `${canWrite ? '<div class="it-toolbar"><button class="btn primary sm" type="button" data-a="add-work">＋ مبادرة أو مشروع تحت هذا المنتج</button></div>' : ''}
-    ${rows ? `<div class="it-works">${rows}</div>` : '<div class="it-empty">لا أعمال تحت هذا المنتج بعد.</div>'}`;
+    ${rows ? `<div class="it-works">${rows}</div>` : closed.length ? '' : '<div class="it-empty">لا أعمال تحت هذا المنتج بعد.</div>'}
+    ${closedSectionHtml(store, closed)}`;
 }
 
 function ringHtml(pct) {

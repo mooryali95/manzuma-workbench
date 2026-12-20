@@ -25,6 +25,7 @@ import { boardCsv, boardCsvName, scopeStamp, printScale } from '../board-export-
 import { APP } from '../../config.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { prefs } from '../prefs.js';
+import { closeChipFor } from '../components/close-work.js';   /* C1 */
 import { milestoneVariance, slipText, approvalPlan, approvalSummary, approvalOps, approvalUndo, approvalSnapName, APPROVE_SCOPE_ALL } from '../gates-model.js';
 
 const FOLD_KEY = 'mw-cboard-folded';
@@ -99,6 +100,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
           <i class="cb-hdot h-${attr(r.health)}" title="${attr(HEALTH_LABEL[r.health] || '')}" aria-hidden="true"></i>
           <a href="${attr(r.href)}" class="cb-nm" title="${attr(r.name)}">${esc(r.name)}</a>
           ${r.state === 'proposed' ? '<span class="cb-prop">مقترح</span>' : ''}
+          ${printing ? '' : closeChipFor(store, r.id)}
           ${printing ? '' : workBadgesFor(store.full, r.id)}
           ${!printing && isOwner && store.canWrite && !isPlanLane(r.lane)
             ? `<button type="button" class="btn sm ghost cb-assign" data-assign-lane="${attr(r.id)}" aria-label="تحديد مسار ${attr(r.name)}">تحديد المسار</button>` : ''}

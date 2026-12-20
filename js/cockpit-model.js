@@ -17,7 +17,7 @@ import { dayDiff, addDays } from './dates.js';
 import { isRedOpen } from './finance-model.js';
 import { DONE } from './scope-model.js';
 import { latePhase, isDone } from './metrics.js';
-import { hasBaseline, LATE_NO_BASELINE } from './health-model.js';   /* R1: وسم «متأخر (بلا خط أساس)» */   /* L1: تعريف المرحلة المتأخرة الواحد */
+import { hasBaseline, LATE_NO_BASELINE, countedWork } from './health-model.js';   /* R1: وسم «متأخر (بلا خط أساس)» */   /* L1: تعريف المرحلة المتأخرة الواحد */
 import { visibleWorks, seesPortfolios } from './visible-works.js';
    /* L3: المصفاة الواحدة */
 
@@ -38,7 +38,10 @@ export const NEED_TYPES = {
   reqs:     { icon: '📋', label: 'متطلبات ناقصة', action: 'أسند', rank: 3 },
   approval: { icon: '⚖', label: 'بانتظار الاعتماد', action: 'اعتمد', rank: 4 },
   mi:       { icon: '📥', label: 'اجتماعات MI جديدة', action: 'راجع', rank: 5 },
-  task:     { icon: '✅', label: 'مهمة اليوم', action: 'افتح', rank: 6 }
+  task:     { icon: '✅', label: 'مهمة اليوم', action: 'افتح', rank: 6 },
+  /* C1: الإغلاق مقابل المخطِّط */
+  close_gap:   { icon: '⚠', label: 'فرق مع المخطِّط', action: 'افتح في المخطِّط', rank: 7 },
+  close_ready: { icon: '✅', label: 'جاهز للإغلاق', action: 'أغلق', rank: 8 }
 };
 export const NEED_LIMIT = 7;
 export const SOON_DAYS = 30;
@@ -62,7 +65,8 @@ export function ringOf(t) {
 export function buildCockpit(full = {}, opts = {}) {
   const { level = TOP, today = '', year = 2027, owner = false, canWrite = () => owner, canFinance = false,
     healthOf = () => 'noplan', targets = [], goal = '', portfolioKinds = [], miRows = [], miOn = false,
-    seatsOn = false, reqsOn = false, tasksOn = false, councilOfTask = () => null, limit = NEED_LIMIT, access = null } = opts;
+    seatsOn = false, reqsOn = false, tasksOn = false, councilOfTask = () => null, limit = NEED_LIMIT, access = null,
+    closeOf = null, closeCan = null } = opts;   /* C1: closeOf(raw) ← open | ready | closed | closed_pending */
   const seePf = seesPortfolios(access);
   const L = applyLevel(full, level);
   const may = (cid) => owner || (cid != null && !!canWrite(S(cid)));
@@ -81,7 +85,8 @@ export function buildCockpit(full = {}, opts = {}) {
   /* ─── 2. المحافظ ─── */
   /* L3: بلا «المحافظ» لا أعمال ولا بطاقات محافظ ولا أرقام مشتقة منها */
   /* R1: العمل المعدود = حيّ مرئي في المستوى وغير منجز (health-model.worksAtLevel بالتعريف نفسه) */
-  const works = visibleWorks(full, access, { level }).filter(w => !isDone(w.status));
+  const live = visibleWorks(full, access, { level });
+  const works = live.filter(countedWork);   /* C1: المغلق خارج العدّ والتأخر */
   const cards = new Map(KIND_CARDS.map(k => [k.id, { ...k, n: 0, health: { on_track: 0, at_risk: 0, late: 0, noplan: 0, paused: 0 },
     soon: 0, pfIds: new Set(), split: new Map(), finance: canFinance ? { redRisks: 0 } : null }]));
   const workInfo = [];
@@ -189,6 +194,22 @@ export function buildCockpit(full = {}, opts = {}) {
     else if (L.councilIds && (cid == null || !L.has(cid))) continue;
     needs.push({ type: 'task', key: 'task:' + S(t.id), weight: Number(t.priority) || 2, title: S(t.title),
       sub: t.assignee ? `← ${S(t.assignee)}` : 'مستحقة اليوم', href: '#tasks', cids: cid != null ? [S(cid)] : [], ref: S(t.id), due: today });
+  }
+  /* C1: المغلق هنا والمخطِّط ما زال مفتوحاً ← «فرق مع المخطِّط»؛ المفتوح وكل مهامه منجزة ← «جاهز للإغلاق» */
+  if (closeOf) for (const w of live) {
+    if (isDone(w.status) || w.entity_type === 'منتج') continue;
+    const st = closeOf(w);
+    if (st !== 'closed_pending' && st !== 'ready') continue;
+    const home = resolveHome(w, full);
+    const cid = S(home.councilId || pfs.get(S(home.portfolioId))?.council_id || '');
+    const id = enc(S(w.id));
+    const cantClose = closeCan ? !closeCan(w) : !may(cid);   /* الصلاحية الواحدة لصفحة العمل (canCloseWork) */
+    needs.push(st === 'closed_pending'
+      ? { type: 'close_gap', key: 'close-gap:' + S(w.id), weight: 0, title: nameOf(w), sub: 'مغلق هنا ومهامه مفتوحة في المخطِّط',
+          href: '#item?id=' + id + '&act=open-plan', acts: [{ label: 'أعد فتح هنا', href: '#item?id=' + id + '&act=reopen' }],
+          follow: cantClose, cids: cid ? [cid] : [], ref: S(w.id) }
+      : { type: 'close_ready', key: 'close-ready:' + S(w.id), weight: 0, title: nameOf(w), sub: 'كل مهامه منجزة ولم يُغلق بعد',
+          href: '#item?id=' + id + '&act=close', follow: cantClose, cids: cid ? [cid] : [], ref: S(w.id) });
   }
   needs.sort((a, b) => NEED_TYPES[a.type].rank - NEED_TYPES[b.type].rank || b.weight - a.weight || a.title.localeCompare(b.title, 'ar'));
   for (const n of needs) Object.assign(n, { icon: NEED_TYPES[n.type].icon, label: NEED_TYPES[n.type].label, action: NEED_TYPES[n.type].action, follow: !!n.follow });

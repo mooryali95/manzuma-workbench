@@ -27,6 +27,13 @@ function miRowsOf(full) {
 }
 const isOwner = (store) => (store.auth ? !!store.auth.isOwner : store.adapter?.localIsOwner?.() !== false);
 
+/* C1: فعل ثانٍ اختياري (r.acts) بجانب الفعل الأساسي */
+function actsHtml(r) {
+  const main = `<a class="ck-act" href="${attr(r.href)}" data-q-act="${attr(r.type)}">${esc(r.action)}</a>`;
+  if (!r.acts?.length) return main;
+  return `<span class="q-acts">${main}${r.acts.map(a => `<a class="ck-act ghost" href="${attr(a.href)}" data-q-act2="${attr(r.type)}">${esc(a.label)}</a>`).join('')}</span>`;
+}
+
 function rowHtml(r, full, selectable) {
   const ctx = contextOf(full, r.cids);
   const when = r.type === 'task' && r.due ? `مستحقة ${dualDate(r.due, { year: false })}` : r.type === 'reqs' && r.overdue ? `⚠ ${r.overdue} متأخر` : '';
@@ -36,7 +43,7 @@ function rowHtml(r, full, selectable) {
     <span class="ck-need-body"><span class="ck-need-title">${esc(r.title)}</span>
       <span class="ck-need-sub"><span class="ck-need-type">${esc(r.label)}</span> · ${esc(r.sub)}</span>
       ${ctx || when ? `<span class="q-ctx">${ctx ? `<span data-q-ctx>${esc(ctx)}</span>` : ''}${ctx && when ? ' · ' : ''}${when ? `<span data-q-when>${esc(when)}</span>` : ''}</span>` : ''}</span>
-    <a class="ck-act" href="${attr(r.href)}" data-q-act="${attr(r.type)}">${esc(r.action)}</a></li>`;
+    ${actsHtml(r)}</li>`;
 }
 
 function followHtml(r, full) {
