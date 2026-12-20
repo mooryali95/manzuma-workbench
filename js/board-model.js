@@ -7,7 +7,7 @@
  * الصحة من healthOfItem، والعضوية من pathOf (تعمل في الوضعين المسطّح وغيره).
  */
 import { pathOf, brandOf, todayISO } from './tasks-model.js';
-import { healthOfItem } from './health-model.js';
+import { verdictOf as healthOfItem } from './health-model.js';   /* R1: الحكم الموحّد بذاكرته */
 import { DONE } from './scope-model.js';   /* L1: تعريف المنجز الواحد */
 import { activeCount, matchItem } from './filters.js';
 import { addDays } from './dates.js';
@@ -15,7 +15,8 @@ import { planSpan } from './roadmap-model.js';
 import { resolveKind, kindList } from './kind-model.js';
 
 export const NONE = '_';                 /* عمود «بلا خط» أو «بلا براند» */
-const KINDS = new Set(['initiative', 'project']);
+/* R1: «العمل» منتج أو مبادرة أو مشروع كقمرة القيادة (visibleWorks)، فيتطابق عدد «كل المحافظ» مع «نظرة» */
+const KINDS = new Set(['product', 'initiative', 'project']);
 export const ORDER = ['late', 'at_risk', 'on_track', 'noplan', 'paused'];   /* v6.64: الموقوف آخراً وخارج المتأخر */
 
 /* ─── النموذج (بلا DOM) ───────────────────────────────────────── */

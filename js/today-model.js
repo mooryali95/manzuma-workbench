@@ -208,6 +208,8 @@ export const portfolioHref = (p) => '#portfolio?pf=' + encodeURIComponent(String
 /* v6.57: اتجاه أسبوعي على «اليوم»: لقطة لكل جهاز في localStorage ('mi_week_snap')
    بالأسبوع الحالي والسابق فقط، وسهم بجانب كل خانة مقارنةً بالأسبوع الماضي */
 export const WEEK_SNAP_KEY = 'mi_week_snap';
+/* R1: مفتاح لقطة الأسبوع بالمستوى؛ القمة = المفتاح القديم (توافق) */
+export const weekSnapKey = (level = null) => level?.orgId ? `${WEEK_SNAP_KEY}:o=${level.orgId}${level.brandId ? ':b=' + level.brandId : ''}` : WEEK_SNAP_KEY;
 /* أسبوع ISO (يبدأ الاثنين، والأسبوع الأول فيه أول خميس) بصيغة '2026-W49' */
 export function isoWeek(date = new Date()) {
   const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));

@@ -13,7 +13,7 @@ import { verdictOf } from '../health-model.js';
 import { isOwnerOf } from '../components/entity-groups.js';
 import { resolveLevel } from '../level-model.js';
 import { effectiveParams, setScope } from '../scope.js';
-import { dualDate, riyadhToday } from '../dates.js';
+import { pageDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const enc = encodeURIComponent;
@@ -62,7 +62,7 @@ export function renderHome(root, store, router, params = {}, access = {}) {
   <section class="ln-page hm-page" data-home-page>
     <header class="ln-hero">
       <div><h2 class="ln-h">الكيانات</h2>
-        <p class="ln-sub">${esc(dualDate(today))}</p></div>
+        <p class="ln-sub">${esc(pageDate(today))}</p></div>
       <nav class="hm-links" aria-label="مقارنات">
         <a class="btn sm ghost" href="#lenses?lv=pf&amp;f_o=">مقارنة الكيانات</a>
         <a class="btn sm ghost" href="#lenses?lv=council&amp;f_o=">المجالس بالنوع</a>

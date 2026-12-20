@@ -174,15 +174,17 @@ async function t4(page) {
 }
 
 async function t5(page) {
-  console.log(`${TAG} (5) أيقونات اليوم والورش والإدارة تعمل وخارج المستوى`);
+  console.log(`${TAG} (5) أيقونات اليوم والورش والإدارة تعمل (الورش والإدارة خارج المستوى، واليوم داخله · R1)`);
   await gotoHash(page, '#board?f_o=org_m');
   for (const [k, re] of [['today', /^#today/], ['workbench', /^#workshops/], ['admin', /^#admin/]]) {
     await page.locator(`.util-nav .util-link[data-nav="${k}"]`).click();
     await page.waitForTimeout(700);
     const h = await hashOf(page);
-    check(re.test(h) && !/f_o=/.test(h), `${k}: يفتح صفحته بلا مستوى في الرابط`, h);
+    /* R1: «اليوم» داخل المستوى (يحمله في الرابط بلا ملاحظة)؛ الورش والإدارة خارجه */
+    const inLevel = k === 'today';
+    check(re.test(h) && (inLevel ? /f_o=org_m/.test(h) : !/f_o=/.test(h)), `${k}: يفتح صفحته ${inLevel ? 'بالمستوى' : 'بلا مستوى'} في الرابط`, h);
     check(await activeTab(page) === k, `${k}: الأيقونة مُبرزة ولا تبويب`, await activeTab(page));
-    check(await page.locator('#level-bar[data-outside="1"]').count() === 1, `${k}: «خارج المستوى»`, await bar(page));
+    check(await page.locator('#level-bar[data-outside="1"]').count() === (inLevel ? 0 : 1), `${k}: ${inLevel ? 'داخل المستوى' : '«خارج المستوى»'}`, await bar(page));
   }
   const href = await page.locator('.main-nav .nav-link[data-nav="councils"]').getAttribute('href');
   check(/f_o=org_m/.test(href), 'من خارج المستوى تعود التبويبات إلى آخر مستوى', href);

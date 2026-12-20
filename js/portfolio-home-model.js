@@ -31,12 +31,12 @@ const isoDay = (v) => (v ? String(v).slice(0, 10) : null);
 /* v6.61: البيانات الكاملة (المحفظة قد تكون في مجلس غير المجلس الحالي)، وإلا إسقاط المجلس */
 const dataOf = (store) => store?.full || store?.state || {};
 
-/* أعمال التنفيذ (مبادرات ومشاريع) في المحفظة، موسومة بجدولها */
+/* أعمال المحفظة (منتجات ومبادرات ومشاريع؛ R1: تعريف «العمل» الواحد كنظرة وكل المحافظ)، موسومة بجدولها */
 export function membersOf(data, pfId) {
   const concepts = new Map(live(data, 'concepts').map(c => [String(c.id), c]));
   const id = String(pfId);
   const out = [];
-  for (const tb of ['initiatives', 'projects']) {
+  for (const tb of ['products', 'initiatives', 'projects']) {
     for (const r of live(data, tb)) {
       const home = resolveHome(r, data);
       if (home.portfolioId === id && (!home.conceptId || concepts.has(home.conceptId))) out.push({ ...r, _tb: tb });
@@ -83,7 +83,7 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
     const updated = updatedOf(store, raw);
     const done = DONE.has(String(raw.status || '').toLowerCase());
     return {
-      id: String(raw.id), name: raw.name || '—', kind: raw._tb === 'projects' ? 'project' : 'initiative', tb: raw._tb,
+      id: String(raw.id), name: raw.name || '—', kind: raw._tb === 'projects' ? 'project' : raw._tb === 'products' ? 'product' : 'initiative', tb: raw._tb,
       health: hOf(raw), due, updated, owner: raw.owner || null, done,
       decision: String(raw.orbit_decision || '').trim() || null,
       lineId: line && !line.is_default_line ? String(line.id) : null, lineName: line && !line.is_default_line ? (line.name || '') : '',

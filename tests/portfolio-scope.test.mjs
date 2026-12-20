@@ -49,9 +49,10 @@ for (const flat of [false, true]) test('معرّفات العمل بعد تخص�
     const board = buildBoard(plan);
     assert.deepEqual(ids(rows.filter(r => r.kind === 'project')), expected);
     assert.deepEqual(ids(board.lanes.flatMap(l => l.rows).filter(r => r.kind === 'project')), expected);
-    assert.deepEqual(ids(membersOf(store.full, pf).items), expected);
-    assert.deepEqual(ids(boardModel(store, filter).items.map(i => i.node)), expected);
-    assert.deepEqual(ids(rowsModel(store, filter).rows.flatMap(r => r.works)), expected);
+    assert.deepEqual(ids(membersOf(store.full, pf).items.filter(r => r._tb !== 'products')), expected);
+    /* R1: «كل المحافظ» تعدّ المنتجات أعمالاً كقمرة القيادة؛ المقارنة هنا للمشاريع */
+    assert.deepEqual(ids(boardModel(store, filter).items.map(i => i.node).filter(n => n.kind !== 'product')), expected);
+    assert.deepEqual(ids(rowsModel(store, filter).rows.flatMap(r => r.works).filter(r => r.id !== 'parent')), expected);
     assert.deepEqual(ids(overviewRows(store, null, params).works.filter(r => r.id !== 'parent')), expected);
     assert.deepEqual(ids(projects(buildRoadmap(store.full, { portfolioId:pf }).tree)), expected);
     for (const id of expected) {

@@ -12,9 +12,9 @@
  * #map?key=concept:ID  (المفاتيح من store.hierarchy: cmo | council | portfolio | concept | item)
  */
 
-import { applyLevel, resolveLevel } from '../level-model.js';   /* S2 */
+import { applyLevel, resolveLevel, levelName } from '../level-model.js';   /* S2 · R1 */
 import { effectiveParams } from '../scope.js';
-import { lensOf, searchMap, mapHref, defaultKey, planCoverage, timelineRows, councilOf } from '../map-model.js';
+import { lensOf, searchMap, mapHref, defaultKey, planCoverage, timelineRows, councilOf, countsLabel } from '../map-model.js';
 import { buildRoadmap } from '../roadmap-model.js';
 import { chain } from '../tasks-model.js';
 import { miniGanttHtml } from '../components/mini-gantt.js';
@@ -60,15 +60,32 @@ export function renderMap(root, store, router, params = {}, access = {}) {
       });
   }
   const H = store.hierarchy;
-  const want = params.key || recall();
-  const key = want && H.nodes.has(want) ? want : defaultKey(H, store.councilId);
-  remember(key);
-  const pctOf = (n) => { const p = store.planOf(n.raw); return p ? Number(p.overall_pct) || 0 : null; };
-  const L0 = lensOf(H, key, { pctOf, statusOf: (n) => itemStatus(store, n.raw) });
   const full = store.full || store.state || {};
   /* S2: تحت الجذر مجالس المستوى وحده (applyLevel) */
   const lvData = store.orgsEnabled ? applyLevel(full, resolveLevel('map', effectiveParams(params), full)) : null;
-  const L = lvData && !lvData.top && L0.node.level === 'cmo' ? { ...L0, children: L0.children.filter(c => c.level !== 'council' || lvData.has(c.id)) } : L0;
+  /* R1: العقدة المحفوظة أو مجلس النطاق خارج المستوى المختار ← جذر المستوى، فيتبدّل نص الخريطة مع f_o */
+  const inLevel = (k) => { if (!lvData || lvData.top || !k || !H.nodes.has(k)) return true;
+    const c = H.nodes.get(k)?.level === 'council' ? H.nodes.get(k) : councilOf(H, k);
+    return !c || lvData.has(c.id); };
+  const want0 = params.key || recall();
+  const want = inLevel(want0) ? want0 : null;
+  const def = defaultKey(H, store.councilId);
+  const key = want && H.nodes.has(want) ? want : (inLevel(def) ? def : 'cmo:cmo');
+  remember(key);
+  const pctOf = (n) => { const p = store.planOf(n.raw); return p ? Number(p.overall_pct) || 0 : null; };
+  const L0 = lensOf(H, key, { pctOf, statusOf: (n) => itemStatus(store, n.raw) });
+  let L = L0;
+  if (lvData && !lvData.top && L0.node.level === 'cmo') {
+    /* R1: جذر المستوى: اسم الكيان وأعداد ما تحت مجالسه وحدها (لا الهيكل كله) */
+    const children = L0.children.filter(c => c.level !== 'council' || lvData.has(c.id));
+    const counts = { portfolio: 0, concept: 0, product: 0, initiative: 0, project: 0, total: 0 };
+    for (const c of children) {
+      for (const k of Object.keys(counts)) counts[k] += c.counts?.[k] || 0;
+      if (counts[c.kind] !== undefined) { counts[c.kind]++; counts.total++; }
+    }
+    L = { ...L0, children, groups: L0.groups.map(g => ({ ...g, items: g.items.filter(i => children.includes(i)) })).filter(g => g.items.length),
+      node: { ...L0.node, name: levelName(full, resolveLevel('map', effectiveParams(params), full)), counts, countsText: countsLabel(counts) } };
+  }
   const ent = L.node.entityId ? (full.entities || []).find(e => String(e.id) === String(L.node.entityId)) : null;
   const brand = L.node.brandId ? (full.brands || []).find(b => String(b.id) === String(L.node.brandId)) : null;
   const N = L.node;
@@ -79,7 +96,7 @@ export function renderMap(root, store, router, params = {}, access = {}) {
   const node = H.nodes.get(key);
   const isItem = N.level === 'item', isProduct = N.kind === 'product';
   const planWord = isProduct ? 'خطة الجاهزية' : 'الخطة';
-  const plan = planSection(store, H, node, canWrite);
+  const plan = planSection(store, H, node, canWrite, lvData);
 
   root.innerHTML = `${hubTabsHtml(store)}
     <section class="mp-hero">
@@ -179,13 +196,24 @@ export function renderMap(root, store, router, params = {}, access = {}) {
 }
 
 /* الخطة والجدول الزمني لما تحت العقدة */
-function planSection(store, H, node, canWrite) {
+function planSection(store, H, node, canWrite, lvData = null) {
   if (!node) return '';
-  const cov = planCoverage(H, node.key);
+  /* R1: جذر المستوى (كيان أو براند): التغطية والجدول لمجالس المستوى وحدها */
+  const lvRoot = node.level === 'cmo' && lvData && !lvData.top;
+  const cov = lvRoot ? lvData.councils.map(c => planCoverage(H, 'council:' + c.id)).reduce((a, x) => ({
+    works: a.works + x.works, worksPlanned: a.worksPlanned + x.worksPlanned, products: a.products + x.products,
+    productsPlanned: a.productsPlanned + x.productsPlanned, missing: a.missing.concat(x.missing) }), { works: 0, worksPlanned: 0, products: 0, productsPlanned: 0, missing: [] })
+    : planCoverage(H, node.key);
   if (!cov.works && !cov.products) return '';
   const today = riyadhToday();   /* v6.58 (D-03): يوم الرياض من dates.js */
   const council = node.level === 'council' ? node : councilOf(H, node.key);
-  const state = council && store.scopeFor ? store.scopeFor(council.id) : (store.full || store.state);
+  const full0 = store.full || store.state;
+  const lvIds = lvRoot ? new Set(lvData.works.map(w => String(w.id))) : null;
+  const state = council && store.scopeFor ? store.scopeFor(council.id)
+    : lvRoot ? { ...full0, councils: lvData.councils, portfolios: lvData.portfolios,
+      concepts: (full0.concepts || []).filter(k => lvData.has(k.council_id) || lvData.portfolios.some(p => String(p.id) === String(k.portfolio_id))),
+      ...Object.fromEntries(['products', 'initiatives', 'projects'].map(t => [t, (full0[t] || []).filter(r => lvIds.has(String(r.id)))])) }
+    : full0;
   const rm = buildRoadmap(state, { planOf: (i) => store.planOf(i), planDataOf: (i) => store.planDataOf(i),
     brandOf: (p) => store.productBrand?.(p) || null, today, groupByPortfolio: true, healthOf: verdictFn(store, today) });
   const depth = { cmo: 1, council: 1, portfolio: 2, concept: 3 }[node.level] ?? (node.kind === 'product' ? 2 : 0);
@@ -206,7 +234,7 @@ function planSection(store, H, node, canWrite) {
   return `<section class="mp-plan" aria-label="الخطة والجدول الزمني">
     <header class="mp-plan-hd">
       <div><h3 class="mp-gh">🗓 الخطة والجدول الزمني</h3>
-        <p class="mp-plan-sub">لكل مبادرة ومشروع خطته، ولكل منتج خطة جاهزيته. التأخير يُحكم به على المبادرات والمشاريع المربوطة بخطة فقط.</p></div>
+        <p class="mp-plan-sub">لكل مبادرة ومشروع خطته، ولكل منتج خطة جاهزيته. يُحكم بالتأخير على كل عمل فات موعد مرحلته أو معلمه، وما لا خط أساس له يُوسم «متأخر (بلا خط أساس)».</p></div>
       <a class="btn ghost sm" href="${attr(rmHref)}">🗓 في الخطة الشاملة</a>
     </header>
     <div class="mp-covs">

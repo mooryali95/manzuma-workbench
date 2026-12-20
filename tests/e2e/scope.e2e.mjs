@@ -70,9 +70,10 @@ const FIXTURE = {
 };
 /* المتوقع، من البيانات نفسها */
 const EXP = {
-  total: 9, late: 4, decisions: 2,
-  manzuma: { n: 4, late: 2, due: 1, portfolios: 3 },
-  growth: { n: 2, late: 1, due: 1 }
+  /* R1: «العمل» منتج أو مبادرة أو مشروع كنظرة: المنتجات الأربعة (بلا مراحل ← بلا خطة) تُعدّ؛ المتأخر لا يتغيّر */
+  total: 13, late: 4, decisions: 2,
+  manzuma: { n: 6, late: 2, due: 1, portfolios: 3 },
+  growth: { n: 3, late: 1, due: 1 }
 };
 const MANZUMA_ITEMS = ['مشروع منظومة المتأخر', 'مشروع التأسيس المتأخر'];
 const BASIRA_ITEMS = ['مشروع بصيرة للرصد', 'مشروع بصيرة للتحليل'];

@@ -8,7 +8,7 @@
  *   paused    موقوف بنفسه أو تبعاً لأبيه: خارج عدّادات التأخر.
  *   noplan    لا خطة مربوطة ولا مرحلة يدوية متأخرة: لا حكم بالتأخير.
  *   late      مهمة حرجة متأخرة، أو أعلن المخطِّط «متأخر»، أو مرحلة يدوية متأخرة.
- *   at_risk   أعلن المخطِّط «معرّض».
+ *   at_risk   أعلن المخطِّط «معرّض»، أو (R1) معلم مفتوح يحلّ موعده خلال riskDays (٧) أيام.
  *   on_track  ما سوى ذلك.
  * وحدة نقية بلا استيراد، منسوخة حرفياً إلى supabase/functions/_shared/metrics.js (الموجز في الخادم).
  */
@@ -17,9 +17,9 @@ export const DELAY = Object.freeze({ late: 'late', at_risk: 'at_risk', on_track:
 
 /* حكم صحة العنصر في الخطة الشاملة والمصفوفة والفلتر (كان في health-model):
    يضيف إلى delayBand فجوة المخطط والفعلي (نقاط مئوية) والمهام المتأخرة غير الحرجة. */
-export const HEALTH_DEFAULTS = Object.freeze({ lateGap: 15, riskGap: 5, lateCritical: 1 });
+export const HEALTH_DEFAULTS = Object.freeze({ lateGap: 15, riskGap: 5, lateCritical: 1, riskDays: 7 });
 const num = (v) => (v === null || v === undefined || v === '' || !Number.isFinite(Number(v)) ? null : Number(v));
-export function itemHealth({ planned = null, actual = null, criticalLate = 0, lateTasks = 0, hasPlan = false, phasesLate = false, hasPhases = false, given = null } = {}, cfg = null) {
+export function itemHealth({ planned = null, actual = null, criticalLate = 0, lateTasks = 0, hasPlan = false, phasesLate = false, hasPhases = false, given = null, phasesSoon = false } = {}, cfg = null) {
   const c = { ...HEALTH_DEFAULTS, ...(cfg || {}) };
   if (!hasPlan && !hasPhases && !phasesLate) return DELAY.noplan;
   const p = num(planned), a = num(actual);
@@ -27,7 +27,7 @@ export function itemHealth({ planned = null, actual = null, criticalLate = 0, la
   const crit = Number(criticalLate) || 0;
   const nonCrit = Math.max(0, (Number(lateTasks) || 0) - crit);
   if (gap >= c.lateGap || crit >= c.lateCritical || phasesLate || given === 'late') return DELAY.late;
-  if (gap >= c.riskGap || nonCrit > 0 || given === 'at_risk') return DELAY.at_risk;
+  if (gap >= c.riskGap || nonCrit > 0 || given === 'at_risk' || phasesSoon) return DELAY.at_risk;
   return DELAY.on_track;
 }
 
@@ -46,13 +46,19 @@ export const lateTask = (t, today) => !!(t && t.finish && t.finish < today && Ma
 export const overdueTasks = (tasks, today) =>
   (tasks || []).filter(t => t && !t.deleted_at && !t.done && t.due_date && String(t.due_date).slice(0, 10) < today);
 export const phasesLateOf = (phases, today) => latePhases(phases, today).length > 0;
+/* R1: معلم مفتوح (غير منجز) يحلّ موعده من اليوم حتى today + days: إشارة «معرّض للخطر» للعمل بمراحل يدوية.
+   end (YYYY-MM-DD) محسوب مسبقاً لتبقى الوحدة بلا استيراد. */
+export const milestoneSoon = (p, today, end) =>
+  !!(p && p.is_milestone && !p.deleted_at && !isDone(p.status) && p.end_date && String(p.end_date).slice(0, 10) >= today && String(p.end_date).slice(0, 10) <= end);
+export const phasesSoonOf = (phases, today, end) => (phases || []).some(p => milestoneSoon(p, today, end));
 
 /* حكم التأخر لعمل واحد من إشاراته */
-export function delayBand({ hasPlan = false, planHealth = null, criticalLate = 0, phasesLate = false, paused = false } = {}) {
+/* R1: phasesSoon (معلم مفتوح خلال riskDays) ← «معرّض» كما في itemHealth، فيتفق الموجز في الخادم مع الواجهة */
+export function delayBand({ hasPlan = false, planHealth = null, criticalLate = 0, phasesLate = false, paused = false, phasesSoon = false } = {}) {
   if (paused) return DELAY.paused;
-  if (!hasPlan && !phasesLate) return DELAY.noplan;
+  if (!hasPlan && !phasesLate && !phasesSoon) return DELAY.noplan;
   if ((Number(criticalLate) || 0) > 0 || planHealth === 'late' || phasesLate) return DELAY.late;
-  if (planHealth === 'at_risk') return DELAY.at_risk;
+  if (planHealth === 'at_risk' || phasesSoon) return DELAY.at_risk;
   return DELAY.on_track;
 }
 
@@ -62,7 +68,7 @@ export function delayBand({ hasPlan = false, planHealth = null, criticalLate = 0
 const VERDICTS = new Set(Object.values(DELAY));
 export const delayOfWork = (it) => it?.paused ? DELAY.paused : VERDICTS.has(it?.verdict) ? it.verdict : delayBand({
   hasPlan: !!it?.planId, planHealth: it?.planHealth || null, criticalLate: it?.criticalLate || 0,
-  phasesLate: !!it?.phasesLate, paused: !!it?.paused
+  phasesLate: !!it?.phasesLate, paused: !!it?.paused, phasesSoon: !!it?.phasesSoon
 });
 export const isLateWork = (it) => delayOfWork(it) === DELAY.late;
 

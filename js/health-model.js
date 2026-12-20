@@ -15,10 +15,12 @@
  */
 
 import { APP } from '../config.js';
-import { riyadhToday } from './dates.js';
+import { riyadhToday, addDays } from './dates.js';
 import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
 import { riskSignals, spendPct, spendAhead, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70 */
-import { phasesLateOf, lateTask, itemHealth as metricsItemHealth, HEALTH_DEFAULTS, DELAY } from './metrics.js';
+import { phasesLateOf, phasesSoonOf, lateTask, itemHealth as metricsItemHealth, HEALTH_DEFAULTS, DELAY, isDone } from './metrics.js';
+import { visibleWorks } from './visible-works.js';
+import { resolveHome } from './hierarchy-model.js';   /* R1: عضوية «العمل» الواحدة (كقمرة القيادة) */
 import { progressOf, rollupProgress, storeCtx, kindOf } from './progress-model.js';
 
 export { HEALTH_DEFAULTS };
@@ -63,7 +65,7 @@ export function planProgress(data, today) {
 export { phasesLateOf };
 
 /* مدخلات الحكم من بيانات خطة عنصر (مشترك بين المسارات الثلاثة) */
-export function healthInputs({ hasPlan, data = null, summary = null, signals = null, phases = [], today }) {
+export function healthInputs({ hasPlan, data = null, summary = null, signals = null, phases = [], today, riskDays = APP.health?.riskDays ?? HEALTH_DEFAULTS.riskDays }) {
   const prog = hasPlan ? planProgress(data, today) : null;
   const ts = hasPlan && data ? planTaskSignals(data, today) : { lateTasks: 0, criticalLate: 0 };
   const pct = num(summary?.overall_pct);
@@ -71,7 +73,9 @@ export function healthInputs({ hasPlan, data = null, summary = null, signals = n
     hasPlan: !!hasPlan, hasPhases: !!(phases || []).length,
     planned: prog?.planned ?? null, actual: pct !== null ? Math.round(pct) : prog?.actual ?? null,
     criticalLate: Math.max(ts.criticalLate, Number(signals?.criticalLate) || 0), lateTasks: ts.lateTasks,
-    phasesLate: phasesLateOf(phases, today), given: hasPlan ? summary?.health || null : null
+    phasesLate: phasesLateOf(phases, today), given: hasPlan ? summary?.health || null : null,
+    /* R1: معلم مفتوح خلال riskDays ← «معرّض للخطر» (قاعدة الخطر الواحدة للأعمال بمراحل يدوية وبخطة) */
+    phasesSoon: phasesSoonOf(phases, today, addDays(today, riskDays))
   };
 }
 
@@ -155,3 +159,48 @@ export function dataStore(full = {}, life = null) {
   return s;
 }
 export const verdictOfData = (full, raw, today = riyadhToday(), life = null) => verdictOf(dataStore(full, life), raw, today);
+
+/* ─── R1 «مصدر واحد للأرقام» ─────────────────────────────────────
+   كل صفحة تعرض «أعمال / متأخر / معرّض» (نظرة وقمرة القيادة، كل المحافظ، المجالس، اليوم، الخطة، المنظورات، الطابور)
+   تعدّ من هنا: العمل = منتج أو مبادرة أو مشروع حيّ مرئي في المستوى (visibleWorks) وغير منجز، والحكم = verdictOf. */
+export const TALLY_KEYS = ['late', 'at_risk', 'on_track', 'noplan', 'paused'];
+export const emptyTally = () => ({ n: 0, late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 });
+/* العمل المعدود: حيّ (visibleWorks) وغير منجز */
+export const countedWork = (raw) => !!raw && !isDone(raw.status);
+/* الأعمال المعدودة في المستوى (level من resolveLevel؛ access كما في قمرة القيادة) */
+export function worksAtLevel(store, level = null, access = null) {
+  return visibleWorks(store?.full || store || {}, access, { level: level || undefined }).filter(countedWork);
+}
+/* عدّاد الحكم لقائمة أعمال (صفوف خام) */
+export function verdictTally(store, works = [], today = riyadhToday()) {
+  const t = emptyTally();
+  for (const w of works || []) {
+    if (!countedWork(w)) continue;
+    const v = verdictOf(store, w, today);
+    t.n++; t[TALLY_KEYS.includes(v) ? v : 'noplan']++;
+  }
+  return t;
+}
+/* الأعمال المعدودة في مجالس بعينها (موطن العمل resolveHome)، ومحفظة اختيارية: لصفحة المجالس ونطاقها */
+export function worksInCouncils(store, councilIds = [], { pfId = null, access = null } = {}) {
+  const full = store?.full || store || {};
+  const ids = new Set((councilIds || []).map(String));
+  return worksAtLevel(store, null, access).filter(w => {
+    const h = resolveHome(w, full);
+    if (pfId != null && pfId !== '' && String(h.portfolioId ?? '') !== String(pfId)) return false;
+    return h.councilId != null && ids.has(String(h.councilId));
+  });
+}
+/* عدّاد المستوى كاملاً: الرقم الذي يجب أن تعرضه كل الصفحات للنطاق نفسه */
+export const levelTally = (store, { level = null, access = null, today = riyadhToday() } = {}) =>
+  verdictTally(store, worksAtLevel(store, level, access), today);
+
+/* R1 (قرار المالك): العمل الذي فات موعد مرحلته أو معلمه بلا خط أساس «متأخر» أيضاً، ويُوسم «متأخر (بلا خط أساس)».
+   خط الأساس: خطة مربوطة في المخطِّط أو خطة معتمدة (plan_state = approved، اعتماد لوحة المجلس). لا يُعاد ختم اللقطات القديمة. */
+export const LATE_NO_BASELINE = 'متأخر (بلا خط أساس)';
+export const hasBaseline = (raw) => !!(raw?.planner_project_id || raw?.plan_state === 'approved');
+export function verdictLabel(store, raw, today = riyadhToday()) {
+  const v = verdictOf(store, raw, today);
+  if (v === DELAY.late && !hasBaseline(raw)) return LATE_NO_BASELINE;
+  return HEALTH_LABEL[v] || HEALTH_LABEL.noplan;
+}

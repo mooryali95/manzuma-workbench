@@ -1,0 +1,142 @@
+/* R1 «مصدر واحد للأرقام»: للمتجر والنطاق نفسيهما تعرض نظرة (قمرة القيادة) والطابور وكل المحافظ والمجالس واليوم
+   والمنظورات العدد نفسه للأعمال والمتأخر والمعرّض. البذرة في fixtures/one-source-seed.mjs (يستعملها الفحص الطرفي أيضاً). */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const mem = {}, ses = {};
+globalThis.localStorage = { getItem: k => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: k => { delete mem[k]; } };
+globalThis.sessionStorage = { getItem: k => ses[k] ?? null, setItem: (k, v) => { ses[k] = String(v); }, removeItem: k => { delete ses[k]; } };
+const { LocalAdapter } = await import('../js/data/local-adapter.js');
+const { Store } = await import('../js/store.js');
+const { oneSourceSeed } = await import('./fixtures/one-source-seed.mjs');
+const { parseScoped, setOrgResolver, setLiveCouncils } = await import('../js/filters.js');
+const { buildCockpit } = await import('../js/cockpit-model.js');
+const { rowsModel, boardModel } = await import('../js/board-model.js');
+const { applyLevel, portfoliosTitle } = await import('../js/level-model.js');
+const { pfLens, lensContext } = await import('../js/lenses-model.js');
+const { levelTally, verdictTally, worksInCouncils, worksAtLevel, verdictOf, verdictLabel, hasBaseline, LATE_NO_BASELINE, healthInputs } = await import('../js/health-model.js');
+const { itemHealth, DELAY } = await import('../js/metrics.js');
+const { pageDate, dualDate } = await import('../js/dates.js');
+
+const TODAY = '2026-12-20';
+async function boot(seed = oneSourceSeed(TODAY)) {
+  for (const k of Object.keys(mem)) delete mem[k];
+  mem.manzuma_wb_v4 = JSON.stringify(seed);
+  const s = new Store(new LocalAdapter());
+  s.adapter.logAudit = async (e) => e;
+  await s.boot();
+  setLiveCouncils(() => s.councils.map(c => c.id));
+  setOrgResolver({ live: () => s.orgs.map(o => o.id), councils: (oid) => (s.councilsOfOrg?.(oid) || []).map(c => c.id) });
+  return s;
+}
+const LEVELS = { 'القمة': { orgId: null, brandId: null }, 'منظومة': { orgId: 'org_m', brandId: null }, 'الأهلية': { orgId: 'org_a', brandId: null } };
+
+test('القاعدة الواحدة: المتأخر بمرحلته الفائتة، والمعرّض بمعلم خلال 7 أيام، والمستقر على المسار', async () => {
+  const s = await boot();
+  const v = (id) => verdictOf(s, s.full.projects.concat(s.full.products).find(r => r.id === id), TODAY);
+  assert.equal(v('w_m_exec_late'), DELAY.late);
+  assert.equal(v('w_m_exec_risk'), DELAY.at_risk);
+  assert.equal(v('w_m_exec_ok'), DELAY.on_track);
+  /* الحقل health على العمل ليس عموداً في القاعدة ولا يُقرأ: الخطر من القاعدة وحدها */
+  assert.equal(itemHealth(healthInputs({ hasPlan: false, phases: [{ end_date: '2026-12-22', is_milestone: true, status: 'not_started' }], today: TODAY })), DELAY.at_risk);
+  assert.equal(itemHealth(healthInputs({ hasPlan: false, phases: [{ end_date: '2026-12-22', is_milestone: true, status: 'completed' }], today: TODAY })), DELAY.on_track);
+  assert.equal(itemHealth(healthInputs({ hasPlan: false, phases: [{ end_date: '2027-02-22', is_milestone: true }], today: TODAY })), DELAY.on_track);
+});
+
+test('العدد نفسه في كل الصفحات لكل مستوى (أعمال · متأخر · معرّض)', async () => {
+  const s = await boot();
+  for (const [name, level] of Object.entries(LEVELS)) {
+    const t = levelTally(s, { level, today: TODAY });
+    const ck = buildCockpit(s.full, { level, today: TODAY, healthOf: r => verdictOf(s, r, TODAY) });
+    const bd = rowsModel(s, parseScoped(level.orgId ? { f_o: level.orgId } : {}), { today: TODAY }).total;
+    const bm = boardModel(s, parseScoped(level.orgId ? { f_o: level.orgId } : {}), 'line', TODAY).kpi;
+    const L = applyLevel(s.full, level);
+    const cn = verdictTally(s, worksInCouncils(s, L.councils.map(c => c.id)), TODAY);
+    const lens = pfLens(s.full, { ctx: lensContext(s.full, { today: TODAY, councils: L.councils, restricted: !L.top, orgs: s.orgs,
+      councilKinds: s.councilKinds, portfolioKinds: s.portfolioKinds, healthOf: r => verdictOf(s, r, TODAY) }) });
+    const ln = Object.values(lens.total).reduce((a, c) => ({ n: a.n + c.n, late: a.late + c.health.late, at_risk: a.at_risk + c.health.at_risk }), { n: 0, late: 0, at_risk: 0 });
+    /* يشمل عملاً موقوفاً في منظومة (يُعدّ عملاً، لا متأخراً) */
+    const expect = name === 'القمة' ? { n: 37, late: 12, at_risk: 12 } : name === 'منظومة' ? { n: 10, late: 3, at_risk: 3 } : { n: 9, late: 3, at_risk: 3 };
+    assert.deepEqual({ n: t.n, late: t.late, at_risk: t.at_risk }, expect, 'levelTally · ' + name);
+    assert.deepEqual({ n: ck.works, late: ck.counts.late, at_risk: ck.counts.risk }, expect, 'نظرة · ' + name);
+    assert.deepEqual({ n: bd.n, late: bd.late, at_risk: bd.at_risk }, expect, 'كل المحافظ (صفوف) · ' + name);
+    assert.deepEqual({ n: bm.active, late: bm.late, at_risk: bm.at_risk }, expect, 'كل المحافظ (مصفوفة) · ' + name);
+    assert.deepEqual({ n: cn.n, late: cn.late, at_risk: cn.at_risk }, expect, 'المجالس · ' + name);
+    assert.deepEqual(ln, expect, 'المنظورات · ' + name);
+    /* الطابور = needs.all من قمرة القيادة نفسها؛ صفوف «متأخر» فيه = عدد المتأخر */
+    assert.equal(ck.needs.all.filter(n => n.type === 'late').length + ck.follow.all.filter(n => n.type === 'late').length, expect.late, 'الطابور · ' + name);
+    assert.equal(worksAtLevel(s, level).length, expect.n);
+  }
+});
+
+test('المنجز والمؤرشف خارج العدّ في كل الصفحات معاً', async () => {
+  const seed = oneSourceSeed(TODAY);
+  seed.products.find(r => r.id === 'w_m_exec_late').status = 'completed';
+  seed.projects.find(r => r.id === 'w_m_founding_ok').status = 'archived';
+  const s = await boot(seed);
+  const level = LEVELS['القمة'];
+  const t = levelTally(s, { level, today: TODAY });
+  const ck = buildCockpit(s.full, { level, today: TODAY, healthOf: r => verdictOf(s, r, TODAY) });
+  const bd = rowsModel(s, parseScoped({}), { today: TODAY }).total;
+  assert.equal(t.n, 35);
+  assert.deepEqual([ck.works, ck.counts.late], [t.n, t.late]);
+  assert.deepEqual([bd.n, bd.late], [t.n, t.late]);
+});
+
+test('وسم «متأخر (بلا خط أساس)» للمتأخر بلا خطة مربوطة ولا خطة معتمدة', async () => {
+  const seed = oneSourceSeed(TODAY);
+  delete seed.products.find(r => r.id === 'w_m_exec_late').plan_state;
+  const s = await boot(seed);
+  const raw = s.full.products.find(r => r.id === 'w_m_exec_late');
+  assert.equal(hasBaseline(raw), false);
+  assert.equal(verdictLabel(s, raw, TODAY), LATE_NO_BASELINE);
+  const ok = s.full.products.find(r => r.id === 'w_c_exec_late');
+  assert.equal(verdictLabel(s, ok, TODAY), 'متأخر');
+});
+
+test('العناوين والتاريخ الواحد', async () => {
+  const s = await boot();
+  assert.equal(portfoliosTitle(s.full, LEVELS['القمة']), 'كل المحافظ');
+  assert.equal(portfoliosTitle(s.full, LEVELS['الأهلية']), 'محافظ الأهلية للأيتام');
+  assert.equal(pageDate(TODAY), dualDate(TODAY));
+  assert.match(pageDate(TODAY), /20 ديسمبر 2026/);
+});
+
+test('الخادم: delayBand/delayOfWork يرى قاعدة المعلم القريب (الموجز بلا verdict)', async () => {
+  const { delayBand, delayOfWork, delayRollup } = await import('../js/metrics.js');
+  const { toInitiative } = await import('../js/orbit-model.js');
+  assert.equal(delayBand({ phasesSoon: true }), DELAY.at_risk);
+  assert.equal(delayBand({ phasesSoon: true, phasesLate: true }), DELAY.late);
+  assert.equal(delayBand({}), DELAY.noplan);
+  const now = Date.parse(TODAY + 'T09:00:00Z');
+  const soon = toInitiative({ id: 'x', name: 'x', is_active: true }, { tb: 'projects', council: { id: 'c' }, phases: [{ end_date: '2026-12-22', is_milestone: true, status: 'not_started' }] }, now);
+  assert.equal(soon.phasesSoon, true);
+  assert.equal(delayOfWork(soon), DELAY.at_risk);
+  assert.equal(delayRollup([soon]).atRisk, 1);
+  /* الواجهة والخادم يتفقان على بذرة R1 (بلا verdict مقابل verdictOf) */
+  const s = await boot();
+  const { buildOrbit } = await import('../js/orbit-model.js');
+  const srv = buildOrbit(s, { type: 'all' }, now).items, ui = buildOrbit(s, { type: 'all' }, now, null, { verdictOf: (r) => verdictOf(s, r, TODAY) }).items;
+  /* المتأخر والمعرّض متطابقان؛ «بلا خطة» يختلف قبل R1 (الخادم يعدّ المراحل اليدوية غير المتأخرة «بلا خطة») */
+  const pick = ({ open, late, atRisk, paused }) => ({ open, late, atRisk, paused });
+  assert.deepEqual(pick(delayRollup(srv)), pick(delayRollup(ui)));
+});
+
+test('الصلاحية: بلا «المحافظ» لا أعمال في اليوم والمجالس كقمرة القيادة', async () => {
+  const s = await boot();
+  const access = { canSee: (k) => k !== 'portfolios' };
+  const ck = buildCockpit(s.full, { level: LEVELS['القمة'], today: TODAY, access, healthOf: r => verdictOf(s, r, TODAY) });
+  assert.equal(levelTally(s, { level: LEVELS['القمة'], access, today: TODAY }).n, ck.works);
+  assert.equal(verdictTally(s, worksInCouncils(s, s.councils.map(c => c.id), { access }), TODAY).n, 0);
+  const seeC = { canSee: () => true, canSeeCouncil: (cid) => cid.startsWith('c_m_') };
+  assert.equal(levelTally(s, { access: seeC, today: TODAY }).n, 10);
+  assert.equal(verdictTally(s, worksInCouncils(s, s.councils.map(c => c.id), { access: seeC }), TODAY).n, 10);
+});
+
+test('لقطة الأسبوع بمفتاح المستوى، والقمة على المفتاح القديم', async () => {
+  const { weekSnapKey, WEEK_SNAP_KEY } = await import('../js/today-model.js');
+  assert.equal(weekSnapKey(null), WEEK_SNAP_KEY);
+  assert.equal(weekSnapKey({ orgId: null }), WEEK_SNAP_KEY);
+  assert.notEqual(weekSnapKey({ orgId: 'org_a' }), WEEK_SNAP_KEY);
+  assert.notEqual(weekSnapKey({ orgId: 'org_a', brandId: 'b' }), weekSnapKey({ orgId: 'org_a' }));
+});
