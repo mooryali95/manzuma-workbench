@@ -1,4 +1,5 @@
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { membership, loadIn, affiliationIn } from '../governance-model.js';
 import { affLabel, affKey, whereOf, inScope } from '../resources-model.js';
 import { SEAT_STATES } from '../seats-model.js';
@@ -60,7 +61,7 @@ export function resourceRows(store, list, k, scope, ids, params, index) {
 
 export function facetLine(f) {
   const state = f.state === 'available' ? 'المتبقي ' + (f.capacity - f.used) : states[f.state];
-  return `<span class="rs-load" data-cap="${attr(f.state)}"><b>${esc(f.name)}</b> ${affLabel(f.aff)}
+  return `<span class="rs-load" data-cap="${attr(f.state)}"><b>${esc(nm(f.name))}</b> ${affLabel(f.aff)}
     <bdi class="tnum" dir="ltr">${f.used}/${f.capacity ?? '—'}</bdi><span class="rs-load-state">${state}</span></span>`;
 }
 

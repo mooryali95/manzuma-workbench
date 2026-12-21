@@ -3,6 +3,7 @@
  * سطر واحد أعلى صفحة العمل: «📍 يعيش في: المحفظة · المجلس — 🔗 يؤسس لـ: … · يخدم: …»
  * مع «＋ ربط» (منتقي الشجرة ثم الدور) و«×» لفكّ رابط، وكلاهما بـ«تراجع».
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { homeOf, linksOf, linkedInto, LINK_ROLES, ROLE_KEYS } from '../links-model.js';
 import { canLink, removeLink } from '../links-actions.js';
 import { openLinkSearch } from './link-search.js';
@@ -16,10 +17,10 @@ export function homeLineHtml(full, item, { editable = false } = {}) {
   return `
     <span class="hl-home">📍 يعيش في: ${home.href ? `<a href="${attr(home.href)}">${esc(home.label)}</a>` : esc(home.label)}</span>
     ${groups.map(([r, ls]) => `<span class="hl-group" data-role="${attr(r)}"><span class="hl-sep" aria-hidden="true">—</span> 🔗 ${esc(LINK_ROLES[r].ar)}:
-      ${ls.map(l => `<span class="hl-link"><a href="${attr(l.href)}">${esc(l.name)}</a>${editable
+      ${ls.map(l => `<span class="hl-link"><a href="${attr(l.href)}">${esc(nm(l.name))}</a>${editable
         ? `<button type="button" class="hl-x" data-unlink="${attr(l.id)}" aria-label="فكّ الرابط مع ${attr(l.name)}" title="فكّ الرابط">×</button>` : ''}</span>`).join('<span aria-hidden="true">، </span>')}</span>`).join('')}
     ${(() => { const inc = linkedInto(full, 'item', item.id);   /* C3: الطرف الآخر يرى الرابط فوراً */
-      return inc.length ? `<span class="hl-group" data-incoming><span class="hl-sep" aria-hidden="true">—</span> ↩ مرتبط به: ${inc.map(r => `<a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(r.name)}</a> <small>(${esc(r.roles.map(x => x.role_ar).join('، '))})</small>`).join('<span aria-hidden="true">، </span>')}</span>` : ''; })()}
+      return inc.length ? `<span class="hl-group" data-incoming><span class="hl-sep" aria-hidden="true">—</span> ↩ مرتبط به: ${inc.map(r => `<a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(nm(r.name))}</a> <small>(${esc(r.roles.map(x => x.role_ar).join('، '))})</small>`).join('<span aria-hidden="true">، </span>')}</span>` : ''; })()}
     ${editable ? '<button type="button" class="btn ghost sm hl-add" data-link-add>＋ ربط</button>' : ''}`;
 }
 

@@ -9,6 +9,7 @@
  *  - العرض الثاني: البطاقات (?mode=cards)
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { mapToggleHtml } from '../route-redirects.js';   /* S5 */
 import { LEVEL, pathOf, isUnder, taskKey } from '../tasks-model.js';
 import { parseScoped, serializeFilters, activeCount, matchItem, itemStatus, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
@@ -22,7 +23,7 @@ function btClient(n, store) {
   const e = (store.full?.entities || store.state.entities || []).find(x => String(x.id) === String(n.entityId));
   if (!e) return '';
   const st = CLIENT_STATUS[n.raw?.client_status] || '';
-  return ` <small class="oc-client ${attr(n.raw?.client_status || '')}">🤝 ${esc(e.name_ar)}${st ? ' · ' + st : ''}</small>`;
+  return ` <small class="oc-client ${attr(n.raw?.client_status || '')}">🤝 ${esc(nm(e.name_ar))}${st ? ' · ' + st : ''}</small>`;
 }
 
 const open = new Set(['cmo:cmo']);

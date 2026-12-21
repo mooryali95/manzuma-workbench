@@ -1,4 +1,5 @@
 import { resolveHome } from '../hierarchy-model.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { workBadgesHtml } from '../components/work-badges.js';
 import { cxTagHtml } from '../components/context-bar.js';   /* R3: شارة المجلس تضبط رقاقة السياق */
 /**
@@ -209,7 +210,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
     </section>
     ${glossaryHtml()}
     ${visible.length ? `<ul class="lead-cards">${visible.map(r => { const cc = cardOf.get(String(r.c.id)); return `<li><a class="lead-card" href="${escapeAttr(cc?.hrefs.open || '#councils?f_c=' + encodeURIComponent(r.c.id))}" data-lead-card="${escapeAttr(r.c.id)}">
-      <span class="lead-card-head"><b>${escapeText(r.c.icon || '🏛')} ${escapeText(r.c.name_ar || '')}</b><small>${escapeText(cc?.org?.name || '')}</small></span>
+      <span class="lead-card-head"><b>${escapeText(r.c.icon || '🏛')} ${escapeText(nm(r.c.name_ar || ''))}</b><small>${escapeText(nm(cc?.org?.name || ''))}</small></span>
       <span class="lead-card-facts tnum">${escapeText(count(r.st.portfolios.length, 'portfolio'))} · متأخر ${r.st.late} · قرارات ${r.st.decisions}</span>
     </a></li>`; }).join('')}</ul>` : '<div class="cn-empty idle">لا مجالس في هذا النطاق.</div>'}
     </section>`;
@@ -375,7 +376,7 @@ function archivedCouncilsHtml(store, canWrite) {
   return `<section class="cn-archived">
       <h3 class="cn-h3">المجالس المؤرشفة <i class="hub-n tnum">${list.length}</i></h3>
       <ul class="cn-arch-list">${list.map(c => `<li class="cn-arch-row">
-        <span>${escapeText(c.icon || '🏛')} ${escapeText(c.name_ar || c.id)} <span class="badge-archived">مؤرشف</span></span>
+        <span>${escapeText(c.icon || '🏛')} ${escapeText(nm(c.name_ar || c.id))} <span class="badge-archived">مؤرشف</span></span>
         ${canWrite ? `<button class="btn-icon sm" type="button" data-sheet="${escapeAttr(c.id)}" aria-haspopup="menu" aria-label="إدارة «${escapeAttr(c.name_ar)}»" title="إدارة…">⚙</button>` : ''}
       </li>`).join('')}</ul>
     </section>`;
@@ -402,7 +403,7 @@ function cardsHtml(store, cm, rowBy, canWrite, orderable) {
   };
   if (!cm.groups.length) return '';
   if (cm.grouping === 'type') return cm.groups.map(g => `<section class="cc-group" data-cc-group="${escapeAttr(g.key)}">
-      <h4 class="cc-group-h">${escapeText(g.name)} <small class="tnum">${g.cards.length}</small></h4>${groupSummaryHtml(g.summary)}${g.cards.map(card).join('')}</section>`).join('');
+      <h4 class="cc-group-h">${escapeText(nm(g.name))} <small class="tnum">${g.cards.length}</small></h4>${groupSummaryHtml(g.summary)}${g.cards.map(card).join('')}</section>`).join('');
   if (cm.groups[0].kindGroups) {
     const byKey = new Map(cm.groups.map(g => [g.key, g]));
     const html = entityGroupsHtml(cm.groups.map(g => ({ org: g.org, key: g.key, name: g.name, kindGroups: g.kindGroups })),
@@ -420,8 +421,8 @@ const linkedHtml = (n) => n ? `<p class="cn-desc" data-linked-n="${n}" title="أ
 function riskHtml(r, full) {
   return `
     <div class="cn-risk-entry"><button class="cn-risk" data-risk="${escapeAttr(r.item.id)}" data-tb="${r.item._tb}" data-council="${escapeAttr(r.council.id)}">
-      <span class="cn-risk-council" style="--cn:${escapeAttr(r.council.color || '#8B6914')}">${escapeText(r.council.icon || '🏛')} ${escapeText(r.council.name_ar)}</span>
-      <span class="cn-risk-name">${escapeText(r.item.name || r.item.name_ar || '')}</span>
+      <span class="cn-risk-council" style="--cn:${escapeAttr(r.council.color || '#8B6914')}">${escapeText(r.council.icon || '🏛')} ${escapeText(nm(r.council.name_ar))}</span>
+      <span class="cn-risk-name">${escapeText(nm(r.item.name || r.item.name_ar || ''))}</span>
       <span class="cn-risk-meta tnum">${r.prog}% · <b>${r.late} متأخرة</b></span>
     </button>${workBadgesHtml(full, r.item)}</div>`;
 }

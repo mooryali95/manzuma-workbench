@@ -11,6 +11,7 @@
  *     و«العروض» تحفظ رابط الصفحة الحالي باسم في هذا المتصفح (saved-views-model.js) وتفتحه وتعيد تسميته وتحذفه.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { activeCount } from '../filter-model.js';
 import { loadViews, storeViews, addView, renameView, removeView, restoreView, safeHash } from '../saved-views-model.js';
@@ -41,7 +42,7 @@ export function renderFilterPanel(host, opts) {
           <li><label class="fp-opt">
             <input type="checkbox" data-gk="${attr(g.key)}" value="${attr(o.value)}" ${sel.includes(String(o.value)) ? 'checked' : ''}>
             ${o.dot ? `<i class="fp-dot" style="--c:${attr(o.dot)}"></i>` : ''}
-            <span>${esc(o.label)}</span>${o.count != null ? `<small class="tnum">${o.count}</small>` : ''}
+            <span>${esc(nm(o.label))}</span>${o.count != null ? `<small class="tnum">${o.count}</small>` : ''}
           </label></li>`).join('') || '<li class="fp-none">لا خيارات</li>'}</ul>
         <button type="button" class="btn sm primary fp-done" data-done>تم</button>
       </div>
@@ -51,8 +52,8 @@ export function renderFilterPanel(host, opts) {
   const pills = [];
   for (const g of groups) for (const v of state.sets[g.key] || []) {
     const o = g.options.find(x => String(x.value) === String(v));
-    if (o) pills.push(`<button type="button" class="fp-pill" data-unset="${attr(g.key)}" data-v="${attr(v)}" aria-label="إزالة ${attr(o.label)}">
-      <span class="fp-pill-k">${esc(g.label)}:</span> ${esc(o.label)} <span aria-hidden="true">✕</span></button>`);
+    if (o) pills.push(`<button type="button" class="fp-pill" data-unset="${attr(g.key)}" data-v="${attr(v)}" aria-label="إزالة ${attr(nm(o.label))}">
+      <span class="fp-pill-k">${esc(g.label)}:</span> ${esc(nm(o.label))} <span aria-hidden="true">✕</span></button>`);
   }
   const n = activeCount(state);
   const isScope = (k) => scopeKeys.includes(k);
@@ -236,7 +237,7 @@ function drawViews(pop, editId = null) {
       <input class="fp-vname" maxlength="60" value="${attr(v.name)}" aria-label="الاسم الجديد">
       <button type="submit" class="btn sm primary">حفظ</button></form></li>` : `
     <li class="fp-vitem${v.hash === cur ? ' on' : ''}" data-vid="${attr(v.id)}">
-      <button type="button" class="fp-vopen" data-act="open" title="${attr(v.hash)}">${esc(v.name)}${v.hash === cur ? ' <small>(الحالي)</small>' : ''}</button>
+      <button type="button" class="fp-vopen" data-act="open" title="${attr(v.hash)}">${esc(nm(v.name))}${v.hash === cur ? ' <small>(الحالي)</small>' : ''}</button>
       <button type="button" class="fp-link" data-act="ren" aria-label="إعادة تسمية ${attr(v.name)}">تسمية</button>
       <button type="button" class="fp-link fp-vdel" data-act="del" aria-label="حذف ${attr(v.name)}">حذف</button>
     </li>`).join('') : '<li class="fp-none">لا عروض محفوظة بعد. اضبط الفلاتر ثم احفظها باسم.</li>';

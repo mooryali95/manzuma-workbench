@@ -4,6 +4,7 @@
  * يخدم · يؤسس لـ · يشارك في · يعتمد على. الرابط بـaddLink نفسه (التحقق والسجل و«تراجع»)،
  * ويظهر في الطرفين فوراً (سطر الموطن هنا، و«↩ مرتبط به» في صفحة العمل الهدف، وقسم «🔗 مرتبطة» في المحفظة).
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { linkCandidates, LINK_ROLES, linkProblem } from '../links-model.js';
 import { addLink } from '../links-actions.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -32,7 +33,7 @@ export function openLinkSearch(store, item, { after } = {}) {
   };
   document.addEventListener('keydown', onKey);
   back.addEventListener('click', close);
-  m.innerHTML = `<div class="modal-head"><h3 id="ls-title">＋ ربط «${esc(item.name || '')}»</h3><button class="btn sm ghost" type="button" data-ls-x aria-label="إغلاق">✕</button></div>
+  m.innerHTML = `<div class="modal-head"><h3 id="ls-title">＋ ربط «${esc(nm(item.name || ''))}»</h3><button class="btn sm ghost" type="button" data-ls-x aria-label="إغلاق">✕</button></div>
     <div class="modal-body">
       <div class="field"><label for="ls-q">ابحث بالاسم: عمل أو مجلس أو محفظة</label><input id="ls-q" type="search" autocomplete="off" data-ls-q placeholder="اكتب جزءاً من الاسم…"></div>
       <ul class="ls-list" data-ls-list role="listbox" aria-label="النتائج"></ul>
@@ -47,7 +48,7 @@ export function openLinkSearch(store, item, { after } = {}) {
   const draw = () => {
     const rows = linkCandidates(full, st.q, { item, limit: 25 });
     list.innerHTML = rows.length ? rows.map(r => `<li><button type="button" class="ls-opt${st.pick?.key === r.key ? ' on' : ''}" role="option" aria-selected="${st.pick?.key === r.key}" data-ls-key="${attr(r.key)}">
-      <span aria-hidden="true">${r.icon}</span> <b>${esc(r.name)}</b> <small>${esc(r.sub)}</small></button></li>`).join('')
+      <span aria-hidden="true">${r.icon}</span> <b>${esc(nm(r.name))}</b> <small>${esc(r.sub)}</small></button></li>`).join('')
       : '<li class="it-muted" data-ls-empty>لا نتائج.</li>';
     list._rows = rows;
   };

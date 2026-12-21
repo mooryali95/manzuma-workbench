@@ -2,6 +2,7 @@
  * views/data-health.js  (v6.61)
  * «صحة البيانات» للمالك: تشخيص فقط بلا أفعال مدمّرة في هذه المرحلة.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { dataHealth, duplicateAdvice, fixesFor } from '../data-health-model.js';
 import { count } from '../ar.js';
 import { dualDate } from '../dates.js';
@@ -14,13 +15,13 @@ import { orphanCounts, orphanOps, undoOps, orphanSummary, ORPHAN_REASONS, ORPHAN
 function orphanHtml(rows, fixes, fixBtns) {
   const n = orphanCounts(rows);
   const chips = ORPHAN_REASONS.filter(r => n.by[r]).map(r => `<span class="dh-chip r-${attr(r)}">${esc(ORPHAN_REASON_LABEL[r])} <b class="tnum">${n.by[r]}</b></span>`).join('');
-  const sug = (r) => r.fix === 'move' ? `انقل إلى «${esc(r.target.name)}»` : 'أرشفه، أو «انقل» إلى مفهوم حي';
+  const sug = (r) => r.fix === 'move' ? `انقل إلى «${esc(nm(r.target.name))}»` : 'أرشفه، أو «انقل» إلى مفهوم حي';
   return `<p class="dh-chips" data-dh="orphan-reasons">${chips}</p>
     ${fixes ? `<div class="dh-bulk"><label><input type="checkbox" data-dh="orphan-all"> تحديد الكل</label>
       <button type="button" class="btn sm primary" data-dh="orphan-fix" disabled>أصلح المحدد…</button></div>` : ''}
     <ul class="dh-orphans" data-dh="orphans">${rows.map(r => `<li data-orphan="${attr(r.id)}" data-reason="${attr(r.reason)}">
       ${fixes ? `<input type="checkbox" data-dh="orphan-pick" value="${attr(r.id)}" aria-label="حدّد ${attr(r.name)}">` : ''}
-      <a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(r.name || r.id)}</a>
+      <a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(nm(r.name || r.id))}</a>
       <span class="dh-reason">${esc(ORPHAN_REASON_LABEL[r.reason])}</span>
       <span class="dh-sug muted">${sug(r)}</span>${fixBtns('orphan', 'work', r.id)}</li>`).join('')}</ul>`;
 }
@@ -49,7 +50,7 @@ export function renderDataHealthPanel(root, store, router = null, { fixes = fals
     ${advice ? `<p class="muted">${esc(advice)}</p>` : ''}
     ${n ? body : '<p class="muted">لا شيء هنا — سليم.</p>'}
   </section>`;
-  const nameRow = (type) => (x) => `<li>${x.kind === 'council' ? 'مجلس' : 'محفظة'}: ${x.kind === 'council' ? link(x.id, x.name) : `<a href="#portfolio?pf=${attr(encodeURIComponent(x.id))}">${esc(x.name)}</a>`}${fixBtns(type, x.kind, x.id)}</li>`;
+  const nameRow = (type) => (x) => `<li>${x.kind === 'council' ? 'مجلس' : 'محفظة'}: ${x.kind === 'council' ? link(x.id, x.name) : `<a href="#portfolio?pf=${attr(encodeURIComponent(x.id))}">${esc(nm(x.name))}</a>`}${fixBtns(type, x.kind, x.id)}</li>`;
 
   root.innerHTML = `${fixes ? freshStartHtml(store) : ''}<section class="dh-head"><h3 class="tk-h">صحة البيانات</h3>
       <p class="muted">${fixes ? 'كل إصلاح يمر بمعاينة الأثر أو منتقي الدمج، ويُتراجع عنه.' : 'تشخيص للقراءة فقط: الإصلاح للمالك.'}</p></section>
@@ -61,7 +62,7 @@ export function renderDataHealthPanel(root, store, router = null, { fixes = fals
     ${section('مجالس فارغة', h.emptyCouncils.length, `<ul>${h.emptyCouncils.map(m => `<li>${link(m.id, m.name)} — أُنشئ ${esc(when(m.created_at))}${fixBtns('empty', 'council', m.id)}</li>`).join('')}</ul>`, 'بلا محافظ: أرشفتها آمنة إن لم تكن قيد الإعداد.')}
     ${section('أعمال يتيمة', h.orphanItems.length, orphanHtml(h.orphanItems, fixes, fixBtns),
       'تشير إلى مفهوم أو محفظة حُذفا نهائياً (المؤرشف ليس يُتماً: أبناؤه يُخفون معه). الإصلاح: «انقل» إلى مفهوم حي، أو أرشفة جماعية تُتراجع. لا حذف تلقائياً.')}
-    ${h.contractedUnlinked ? section('متعاقد بلا ربط', h.contractedUnlinked.length, `<ul data-dh="ruya-unlinked">${h.contractedUnlinked.map(i => `<li><a href="#item?id=${attr(encodeURIComponent(i.id))}&tab=finance">${esc(i.name)}</a>${fixes ? ' <a class="btn sm ghost" href="#admin?tab=ruya">اربط</a>' : ''}</li>`).join('')}</ul>`,
+    ${h.contractedUnlinked ? section('متعاقد بلا ربط', h.contractedUnlinked.length, `<ul data-dh="ruya-unlinked">${h.contractedUnlinked.map(i => `<li><a href="#item?id=${attr(encodeURIComponent(i.id))}&tab=finance">${esc(nm(i.name))}</a>${fixes ? ' <a class="btn sm ghost" href="#admin?tab=ruya">اربط</a>' : ''}</li>`).join('')}</ul>`,
       'أعمال متعاقدة أو في كيان له مالية، بلا ربط بمشروع في «رؤية» ولا قرار «بلا مالية».') : ''}
     <section class="card dh-sec"><h3>مشاريع بلا خطة</h3><p>${esc(count(h.itemsWithoutPlan, 'project'))} بلا خطة مربوطة.</p></section>`;
   if (fixes) wireFreshStart(root, store, () => renderDataHealthPanel(root, store, router, { fixes: true }));

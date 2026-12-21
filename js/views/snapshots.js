@@ -8,6 +8,7 @@
  * #snapshots?f_o=…&f_c=…&f_pf=…
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { parseScoped, serializeFilters, filterBarHtml, bindFilterBar } from '../filters.js';
 import { captureScopeFrom, buildMembers, groupByMonth, validateCapture, SNAP_SCOPE_LABEL, SNAP_KIND_LABEL, snapCause, NAME_MAX,
   BL_REASONS, BL_STATE, blLabel, baselineBySnap, activeBaseline, validateProposal, validateReject } from '../baseline-model.js';
@@ -134,7 +135,7 @@ function cardHtml(store, s, ctx = {}) {
   const late = r.phases_late ? ` (${count(r.phases_late, ['متأخرة', 'متأخرتان', 'متأخرة', 'متأخرة'], { zero: false })})` : '';
   const hash = String(s.content_hash || '');
   return `<li class="snp-card" data-snap="${attr(s.id)}">
-    <div class="snp-top"><b class="snp-name">${esc(s.name)}</b>
+    <div class="snp-top"><b class="snp-name">${esc(nm(s.name))}</b>
       <span class="snp-kind" data-snp-kind="${attr(s.kind || '')}">${esc(SNAP_KIND_LABEL[s.kind] || s.kind || '')}${snapCause(s) ? ` · ${esc(snapCause(s))}` : ''}</span>${sealHtml(s.id)}${bl ? blBadge(bl) : rej ? blBadge(rej) : ''}</div>
     ${bl ? blLine(bl) : rej ? blLine(rej) : ''}
     <div class="snp-meta">${esc(scopeText(store, s.scope_type, s.scope_id))} · <time datetime="${attr(s.taken_at)}">${esc(stampTime(s.taken_at))}</time></div>

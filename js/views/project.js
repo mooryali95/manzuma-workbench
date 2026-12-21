@@ -9,6 +9,7 @@
  *  - Description + owner
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { kindOptions, isKind } from '../phase-kind.js';
 import { renderGantt } from '../components/gantt.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
@@ -69,10 +70,10 @@ export function renderProjectDetail(root, store, router, params) {
   header.innerHTML = `
     <div class="lhs">
       <h1 class="h1" style="display:flex;align-items:center;gap:10px;">
-        ${escapeText(project.name)}
+        ${escapeText(nm(project.name))}
         <span class="kind-badge" data-kind="${isProject ? 'project' : 'initiative'}">${kindLabel}</span>
       </h1>
-      <p class="sub">${escapeText(concept.name || '—')} · ${escapeText(portfolio.name_ar)}</p>
+      <p class="sub">${escapeText(nm(concept.name || '—'))} · ${escapeText(nm(portfolio.name_ar))}</p>
     </div>
     <div class="rhs">
       ${project.planner_project_id ? '<button class="btn primary" data-act="open-plan" title="يفتح خطته المربوطة في المخطِّط">فتح في المخطِّط ↗</button>' : ''}
@@ -188,8 +189,8 @@ export function renderProjectDetail(root, store, router, params) {
       row.style.cssText = 'display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:13px;';
       row.innerHTML = `
         <div style="flex:1;min-width:0;">
-          <div style="font-weight:500;color:var(--ink-1);">${escapeText(p.name_ar)}</div>
-          <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">${escapeText(p.start_date || '?')} ← ${escapeText(p.end_date || '?')}${dep ? ` · <span class="dep-meta">⛓ بعد: ${escapeText(dep.name_ar)}</span>` : ''}</div>
+          <div style="font-weight:500;color:var(--ink-1);">${escapeText(nm(p.name_ar))}</div>
+          <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">${escapeText(p.start_date || '?')} ← ${escapeText(p.end_date || '?')}${dep ? ` · <span class="dep-meta">⛓ بعد: ${escapeText(nm(dep.name_ar))}</span>` : ''}</div>
         </div>
         <span class="status-pill" data-s="${p.status}">${statusLabelAr(p.status)}</span>
         <span class="tnum" style="font-size:11px;color:var(--ink-2);min-width:35px;text-align:left;">${p.progress || 0}%</span>

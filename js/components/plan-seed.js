@@ -4,6 +4,7 @@
  * وينشئ مشاريع الدول الخمس تحت برنامج الأيتام، وخطة السنة بهدفها ومستهدفاتها السبعة بحالة اعتمادها.
  * معاينة قبل التنفيذ، ولا يُكتب فوق شيء قائم، وتراجع بالدفعة. المنطق في plan-seed-model.js.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { SEED_2027 } from '../plan-2027-seed.js';
 import { seedPreview, seedSummary, seedOps, seedUndoOps, seedBatches, SEED_STATUS, SEED_PREFIX } from '../plan-seed-model.js';
 import { TARGET_STATES } from '../plan-deck-model.js';
@@ -58,9 +59,9 @@ export function renderPlanSeed(el, store, { onChange } = {}) {
       <span>${esc(b.batch)} · ${b.codes} رمزاً · ${b.projects} مشروعاً · ${b.targets} مستهدفاً</span>
       <button type="button" class="btn sm ghost" data-ps-undo="${attr(b.batch)}">تراجع عن الزرع…</button></li>`).join('')}</ul></section>` : ''}
     <section class="pi-group" data-ps-group="codes"><h4>الرموز الثابتة (${pv.codes.length})</h4>
-      <ul class="pi-list" role="list">${pv.codes.map(c => row(`<span class="id-code" dir="ltr">${esc(c.code)}</span>${esc(c.name)}`, c)).join('')}</ul></section>
+      <ul class="pi-list" role="list">${pv.codes.map(c => row(`<span class="id-code" dir="ltr">${esc(c.code)}</span>${esc(nm(c.name))}`, c)).join('')}</ul></section>
     <section class="pi-group" data-ps-group="projects"><h4>مشاريع الدول (${pv.projects.length})</h4>
-      <ul class="pi-list" role="list">${pv.projects.map(p => row(`<span class="id-code" dir="ltr">${esc(p.code)}</span>${esc(p.name)}`, p)).join('')}</ul></section>
+      <ul class="pi-list" role="list">${pv.projects.map(p => row(`<span class="id-code" dir="ltr">${esc(p.code)}</span>${esc(nm(p.name))}`, p)).join('')}</ul></section>
     <section class="pi-group" data-ps-group="targets"><h4>خطة ${SEED_2027.year} · ${esc(pv.plan.scopeName)} (${pv.plan.status === 'add' ? 'تُنشأ' : 'قائمة، يبقى هدفها'})</h4>
       <ul class="pi-list" role="list">${pv.targets.map(t => row(`${esc(t.title)} · <span dir="ltr">${t.goal == null ? '؟' : esc(String(t.goal))}</span> ${esc(t.unit)}
         <span class="id-pill ${TARGET_STATES[t.state].tone}">${TARGET_STATES[t.state].label}</span>`, t)).join('')}</ul></section>`;

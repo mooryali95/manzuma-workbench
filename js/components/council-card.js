@@ -3,16 +3,18 @@
  * يرسم بطاقة المجلس فوق js/council-card-model.js: الرأس، قوس المقاعد، شريط المتطلبات، الاجتماع القادم، والأفعال.
  * والمجموعات بملخصها (عدد المجالس، متوسط الإنجاز، المتطلب الأكثر نقصاً). الألوان من css/council-card.css (tokens وحدها).
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { seatArcSvg } from './seat-arc.js';
 import { dualDate } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { trackCouncil } from '../terms.js';   /* T3 */
 
 const tone = (k) => ({ complete: 'good', needs: 'warn', late: 'danger' }[k] || 'warn');
 
 function seatsHtml(c) {
   if (!c.seats) return '';
   return `<a class="cc-seats cn-seats" data-seats href="${attr(c.hrefs.seats)}" title="مقاعد المجلس">
-      ${seatArcSvg(c.seats.list, { label: c.name })}
+      ${seatArcSvg(c.seats.list, { label: nm(c.name) })}
       <span class="cc-seats-line tnum" data-cc-seats>${esc(c.seats.line)}</span></a>`;
 }
 
@@ -40,12 +42,15 @@ function meetingHtml(c, can) {
  */
 export function councilCardHtml(c, { can = false, current = false, extra = '', tools = '', color = '' } = {}) {
   const sub = [c.kind?.label, c.org?.name, c.brand?.name].filter(Boolean);
+  /* T3: الزوج «نمو · المجلس التنفيذي» — المسار أولاً ثم اسم المجلس */
+  const pair = c.track ? `<p class="cc-track" data-track-council>${esc(trackCouncil(c.track, c.name))}</p>` : '';
   const needsMore = c.status !== 'complete';
-  return `<article class="cn-card cc-card${current ? ' current' : ''}" data-enter="${attr(c.id)}" data-cc="${attr(c.id)}" data-cc-status="${attr(c.status)}"${color ? ` style="--cn:${attr(color)}"` : ''}>
+  return `<article class="cn-card cc-card${current ? ' current' : ''}" data-enter="${attr(c.id)}" data-cc="${attr(c.id)}" data-cc-status="${attr(c.status)}" aria-label="${attr(nm(c.name))}"${color ? ` style="--cn:${attr(color)}"` : ''}>
     <header class="cc-head">
       <span class="cc-icon" aria-hidden="true">${esc(c.icon)}</span>
       <div class="cc-title">
-        <h3 class="cc-name">${esc(c.name)}</h3>
+        <h3 class="cc-name">${esc(nm(c.name))}</h3>
+        ${pair}
         ${sub.length ? `<p class="cc-sub">${sub.map((s, i) => `<span${i === 0 && c.kind ? ` class="kind-chip" data-kind="${attr(c.kind.id)}"` : ''}>${esc(s)}</span>`).join('<i aria-hidden="true">·</i>')}</p>` : ''}
       </div>
       <span class="cc-status ${tone(c.status)}" data-cc-state>${esc(c.status_ar)}</span>

@@ -3,7 +3,6 @@
  * Shared low-level helpers: HTML escaping, relative time, dates, SVG icons.
  * Single source — imported by views and components instead of local copies.
  */
-
 export function escapeText(s) {
   return String(s ?? '').replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
 }

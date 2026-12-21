@@ -1,4 +1,5 @@
 import { associatedHtml } from '../components/associated-councils.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { workRowHtml } from '../components/work-rows.js';
 /**
  * views/lenses.js («مركز المنظورات») — #lenses?lv=pf|council|org
@@ -46,8 +47,8 @@ export function renderLenses(root, store, router, params = {}) {
   const go = (patch) => router.navigate('lenses', { lv: P.lv, ...patch });
 
   /* S3 (R4): «بلا كيان» آخراً (lenses-model)، وللمالك «انقل إلى كيان…» */
-  const orgName = (r) => r.id === NO_ORG ? `${esc(r.name)}${isOwnerOf(store) ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}`
-    : `<button type="button" class="ln-org" data-narrow="${attr(r.id)}" title="احصر النطاق بهذا الكيان">${esc(r.name)}</button>`;
+  const orgName = (r) => r.id === NO_ORG ? `${esc(nm(r.name))}${isOwnerOf(store) ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}`
+    : `<button type="button" class="ln-org" data-narrow="${attr(r.id)}" title="احصر النطاق بهذا الكيان">${esc(nm(r.name))}</button>`;
 
   let body = '';
   if (!ctx.rows.length) body = '<p class="it-muted ln-empty">لا كيانات في هذا النطاق بعد.</p>';
@@ -109,7 +110,7 @@ function pfBody(M, orgName, P) {
     </button></td>`;
   };
   return `<div class="ln-legend" aria-label="مفتاح الصحة">${BAR_KEYS.map(k => `<span><i class="ln-dot ${k === 'other' ? 'noplan' : k}" aria-hidden="true"></i>${esc(BAR_LABEL[k])}</span>`).join('')}<span>⚠ متأخر</span><span>🔗 مرتبط من خارجها</span></div>
-  <div class="ln-scroll" role="region" aria-label="مصفوفة المحافظ بالكيان ونوع المحفظة" tabindex="0">
+  <div class="ln-scroll" role="region" aria-label="مصفوفة المحافظ بالكيان والمسار" tabindex="0">
     <table class="ln-table" data-matrix="pf">
       <thead><tr><th scope="col">الكيان</th>${M.cols.map(c => `<th scope="col" data-kind="${attr(c.id)}">${esc(c.label)}</th>`).join('')}</tr></thead>
       <tbody>${M.rows.map(r => `<tr data-org="${attr(r.id)}"${M.rows.length > 1 ? ` data-eg-org="${attr(r.id === NO_ORG ? EG_NO_ORG : r.id)}"` : ''}><th scope="row">${orgName(r)}</th>${M.cols.map(c => cell(r, c, M.cells[r.id + '|' + c.id]).replace('<td', `<td data-eg-kind="${attr(c.id)}"`)).join('')}</tr>`).join('')}</tbody>
@@ -122,9 +123,9 @@ const workLi = (w, full) => workRowHtml(w, full);   /* R4: المكوّن الو
 
 function detailBody(D, full) {
   return `<section class="ln-detail" aria-label="${attr(`${D.org.name} · ${D.kind.label}`)}">
-    <header class="ln-dh"><h3>${esc(D.org.name)} · محافظ ${esc(D.kind.label)}</h3><button type="button" class="btn sm ghost" data-close>إغلاق</button></header>
+    <header class="ln-dh"><h3>${esc(nm(D.org.name))} · محافظ ${esc(D.kind.label)}</h3><button type="button" class="btn sm ghost" data-close>إغلاق</button></header>
     ${D.portfolios.length ? D.portfolios.map(p => `<article class="ln-pf" data-pf="${attr(p.id)}">
-      <h4><a href="#portfolio?pf=${attr(enc(p.id))}">${esc(p.name)}</a> <small class="it-muted">${esc(p.councilName)}</small></h4>
+      <h4><a href="#portfolio?pf=${attr(enc(p.id))}">${esc(nm(p.name))}</a> <small class="it-muted">${esc(nm(p.councilName))}</small></h4>
       ${p.works.length || p.linked.length ? `<ul class="ln-works">${p.works.map(w => workLi(w, full)).join('')}${p.linked.map(w => workLi(w, full)).join('')}</ul>` : '<p class="it-muted">لا أعمال بعد.</p>'}
     </article>`).join('') : '<p class="it-muted">لا محفظة من هذا النوع.</p>'}
   </section>`;
@@ -137,8 +138,8 @@ function councilBody(store, M, orgName, byBrand = false) {
   const sortCell = (list) => !byBrand ? list : list.slice().sort((a, b) => (brandOf(a) ? 0 : 1) - (brandOf(b) ? 0 : 1)
     || String(brandOf(a)?.name || '').localeCompare(String(brandOf(b)?.name || ''), 'ar') || String(a.name).localeCompare(String(b.name), 'ar'));
   const one = (c) => { const br = brandOf(c); return `<li class="ln-cn" data-council="${attr(c.id)}">
-    <button type="button" class="ln-cname" data-corg title="انقل المستوى إلى كيان هذا المجلس">${esc(c.icon || '🏛')} ${esc(c.name)}</button>
-    ${br ? `<a class="ln-brand" href="#brands?b=${attr(enc(br.id))}" data-brand="${attr(br.id)}">◆ ${esc(br.name)}</a>` : ''}
+    <button type="button" class="ln-cname" data-corg title="انقل المستوى إلى كيان هذا المجلس">${esc(c.icon || '🏛')} ${esc(nm(c.name))}</button>
+    ${br ? `<a class="ln-brand" href="#brands?b=${attr(enc(br.id))}" data-brand="${attr(br.id)}">◆ ${esc(nm(br.name))}</a>` : ''}
     ${sOn ? `<a class="ln-seats tnum" href="#seats?council=${attr(enc(c.id))}" data-seats${c.seats.complete ? ' data-done="1"' : ''}>المقاعد ${c.seats.confirmed}/${c.seats.total}</a>` : ''}
     ${rOn ? `<a class="ln-reqs tnum" href="#reqs?council=${attr(enc(c.id))}" data-reqs>${c.reqs.seeded ? `المتطلبات ${c.reqs.done}/${c.reqs.total}` : 'المتطلبات —'}${c.reqs.overdue ? ` · <span class="ln-late">⚠ ${c.reqs.overdue} متأخر</span>` : ''}</a>` : ''}
   </li>`; };
@@ -158,11 +159,11 @@ function councilBody(store, M, orgName, byBrand = false) {
 const crOf = (full, id) => creatorLine(full, (full?.orgs || []).find(x => String(x.id) === String(id)));
 function orgBody(cards, full) {
   return `<div class="ln-cards">${cards.map(o => `<article class="ln-card" data-org="${attr(o.id)}">
-    <h3>${o.id === NO_ORG ? esc(o.name) : `<a href="#org?o=${attr(enc(o.id))}" data-home="${attr(o.id)}">${esc(o.name)}</a>`}</h3>
+    <h3>${o.id === NO_ORG ? esc(nm(o.name)) : `<a href="#org?o=${attr(enc(o.id))}" data-home="${attr(o.id)}">${esc(nm(o.name))}</a>`}</h3>
     ${o.id !== NO_ORG && crOf(full, o.id) ? `<p class="og-creator" data-creator>${esc(crOf(full, o.id))}</p>` : ''}
     <p class="ln-facts tnum"><span>البراندات ${o.brands}</span> · <span>الأعمال ${o.works}</span>${o.shared ? ` · <span data-shared>🔗 ${o.shared} مرتبط</span>` : ''}</p>
     <h4>المجالس</h4>
-    ${o.councils.length ? `<ul class="ln-mini">${o.councils.map(c => `<li><span>${esc(c.name)} <small class="it-muted">${esc(c.kindLabel)}</small></span>
+    ${o.councils.length ? `<ul class="ln-mini">${o.councils.map(c => `<li><span>${esc(nm(c.name))} <small class="it-muted">${esc(c.kindLabel)}</small></span>
       <span class="tnum">المقاعد ${c.seats.confirmed}/${c.seats.total}${c.reqs.seeded ? ` · المتطلبات ${c.reqs.done}/${c.reqs.total}` : ''}</span></li>`).join('')}</ul>` : '<p class="it-muted">لا مجالس.</p>'}
     <h4>المحافظ</h4>
     ${o.kinds.length ? `<ul class="ln-mini">${o.kinds.map(k => `<li><span>${esc(k.label)} <small class="it-muted tnum">${k.pfs} محفظة · ${k.n} عمل</small></span>${bar(k.health, k.n)}</li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}

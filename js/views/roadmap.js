@@ -8,6 +8,7 @@
  * v6.41: المنتج البراند بشارة ◆، وخطة البراند المستقلة صف تحته، وزر «◆ البراندات فقط».
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { bindFilterBar, filterBarHtml } from '../filters.js';
 import { planningScope, planParams } from '../council-data.js';
 import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly } from '../roadmap-model.js';
@@ -137,7 +138,7 @@ export function renderRoadmap(root, store, router, params = {}) {
             <span class="rm-ic" aria-hidden="true">${ICON[n.level]}</span>
             <span class="rm-txt">
               <span class="rm-l1">
-                ${n.href ? `<a href="${attr(n.href)}" class="rm-nm" title="${attr(n.name)}">${esc(n.name)}</a>` : `<span class="rm-nm">${esc(n.name)}</span>`}
+                ${n.href ? `<a href="${attr(n.href)}" class="rm-nm" title="${attr(nm(n.name))}">${esc(nm(n.name))}</a>` : `<span class="rm-nm">${esc(nm(n.name))}</span>`}
                 ${n.brand ? `<a class="rm-brand" href="#brands?b=${attr(n.brand.id)}" style="--br:${attr(n.brand.color || 'var(--rm-brand)')}" title="براند: ${attr(n.brand.name)}">◆ براند</a>` : ''}
                 ${!isWork(n) && !isSide(n) && n.actual !== null && n.actual !== undefined ? `<span class="rm-pct tnum">${n.actual}%</span>` : ''}
               </span>

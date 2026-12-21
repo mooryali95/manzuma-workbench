@@ -114,7 +114,7 @@ export function buildCockpit(full = {}, opts = {}) {
   }
   const lv = { ...(L.orgId ? { f_o: L.orgId } : { f_o: '' }), ...(L.brandId ? { f_b: L.brandId } : {}) };
   const kinds = [...cards.values()].map(c => ({
-    id: c.id, label: c.label, icon: c.icon, tone: c.tone, n: c.n, health: c.health, soon: c.soon, finance: c.finance,
+    id: c.id, label: c.label, icon: c.icon, tone: c.tone, n: c.n, pfs: c.pfIds.size, health: c.health, soon: c.soon, finance: c.finance,
     split: L.top ? [...c.split].map(([id, n]) => ({ id, name: nameOf(orgs.get(id)), n }))
       .sort((a, b) => b.n - a.n || (orgs.get(a.id)?.sort_order ?? 0) - (orgs.get(b.id)?.sort_order ?? 0)) : [],
     href: '#board?' + new URLSearchParams({ ...lv, ...(c.pfIds.size ? { f_pf: [...c.pfIds].join(',') } : {}) }).toString()
@@ -244,6 +244,7 @@ export function buildCockpit(full = {}, opts = {}) {
     top: L.top, orgId: L.orgId, brandId: L.brandId, year, goal: S(goal),
     targets: { list: rings, empty: !rings.length, states: st, overall, adminHref: owner ? PLAN_ADMIN_HREF : null },
     kinds: seePf ? kinds : [], portfolios: seePf, works: works.length,
+    pfTotal: seePf ? new Set([...cards.values()].flatMap(c => [...c.pfIds])).size : 0,   /* T3: «3 مسارات · 15 محفظة» */
     /* L1: عدد «متأخر» = عدد احتياجات «متأخر» (الحكم الموحّد)؛ L3: القابلة للفعل و«للمتابعة» معاً كما في #board */
     late: pulse.late.length,
     /* T1: المحدِّد الواحد (kpi-model.kpisOf) يقرأ هذه: «بلا خطة» بالحكم الموحّد، والقرارات الرسمية وحدها */

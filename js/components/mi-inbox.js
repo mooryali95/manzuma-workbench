@@ -5,6 +5,7 @@
  * وبعد الاستيراد: اعتماد القرارات المقترحة (على عمل) والتكليفات (إلى المهام).
  * دون اتصال: القراءة من المحفوظ، والأفعال تُرفض برسالة (لا تُجدول).
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm } from './modal.js';
 import { confirmDiff } from './impact-dialog.js';
 import { toastError, toastSuccess, toastInfo } from './toast.js';
@@ -61,7 +62,7 @@ export function renderMiInbox(panel, store, router, params = {}, scope = {}) {
       `<button type="button" class="it-tab${f.state === k ? ' on' : ''}" role="tab" aria-selected="${f.state === k}" data-mi-state="${k}">${esc(l)} <i class="hub-n tnum">${counts[k]}</i></button>`).join('')}</div>
     <div class="lib-bar mi-bar">
       <label class="sx-search lib-search"><span aria-hidden="true">🔍</span><input type="search" data-mi="q" placeholder="ابحث في العناوين والملخصات" value="${attr(f.q)}" aria-label="ابحث في الاجتماعات"></label>
-      <div class="lib-chips" role="group" aria-label="الجهة">${ents.map(e => `<button type="button" class="chip${f.entities.includes(e.key) ? ' on' : ''}" aria-pressed="${f.entities.includes(e.key)}" data-mi-ent="${attr(e.key)}">${esc(e.name)}</button>`).join('')}</div>
+      <div class="lib-chips" role="group" aria-label="الجهة">${ents.map(e => `<button type="button" class="chip${f.entities.includes(e.key) ? ' on' : ''}" aria-pressed="${f.entities.includes(e.key)}" data-mi-ent="${attr(e.key)}">${esc(nm(e.name))}</button>`).join('')}</div>
       <div class="lib-dates"><label>من <input type="date" data-mi="from" value="${attr(f.from)}"></label><label>إلى <input type="date" data-mi="to" value="${attr(f.to)}"></label></div>
       <span class="lib-count muted" data-mi="count">${rows.length} من ${counts[f.state]}</span>
       ${active ? '<button type="button" class="btn sm ghost" data-mi="clear">مسح</button>' : ''}

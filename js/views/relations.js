@@ -8,6 +8,7 @@
  * #relations?rl_o=&rl_c=&rl_p=&rl_r=&rl_a=1&rl_q=&rl_v=tree
  * لا مبالغ مالية، والصورة لا تشمل إلا ما يراه المستخدم (store.full بعد صلاحياته).
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { buildRelations, filterWorks, filterCols, edgesOf, placesOfWork, worksIntoPlace, summaryDestinations, treeOf,
   parseRelFilters, relHref, relStats } from '../relations-model.js';
 import { LINK_ROLES, ROLE_KEYS, parseTargetKey, linksOn, findWorkRow } from '../links-model.js';
@@ -119,10 +120,10 @@ export function renderRelations(root, store, router, params = {}) {
   function netHtml(R, s) {
     if (!s.cols.length) return '<p class="rl-empty">لا مجالس في هذا النطاق.</p>';
     const place = (p, cls) => `<button type="button" class="rl-place ${cls}" data-place="${attr(p.key)}" aria-pressed="false">
-        <span class="rl-pn">${esc(p.name)}</span><span class="rl-pc" title="موطنها هنا · مرتبطة به">${p.home}${p.linked ? ` · 🔗${p.linked}` : ''}</span></button>`;
+        <span class="rl-pn">${esc(nm(p.name))}</span><span class="rl-pc" title="موطنها هنا · مرتبطة به">${p.home}${p.linked ? ` · 🔗${p.linked}` : ''}</span></button>`;
     const cols = s.cols.map(c => `
       <details class="rl-col" data-col="${attr(c.id)}"${folded()['col:' + c.id] ? '' : ' open'}>
-        <summary class="rl-col-h">${esc(c.name)}</summary>
+        <summary class="rl-col-h">${esc(nm(c.name))}</summary>
         <div class="rl-col-b">${c.councils.map(cn => `
           <div class="rl-council">${place(cn, 'is-council')}
             <div class="rl-pfs">${cn.portfolios.map(p => place(p, 'is-pf')).join('') || '<span class="rl-none">بلا محافظ</span>'}</div>
@@ -131,7 +132,7 @@ export function renderRelations(root, store, router, params = {}) {
     const works = s.works.length ? s.works.map((w, i) => `
       <button type="button" class="rl-work${w.shared ? '' : ' is-solo'}" data-work="${attr(w.id)}" aria-pressed="false" tabindex="${i === 0 ? 0 : -1}">
         <span class="rl-wk">${esc(w.kind_ar)}</span>
-        <span class="rl-wn">${esc(w.name)}</span>
+        <span class="rl-wn">${esc(nm(w.name))}</span>
         <span class="rl-badges">${w.links.map(roleBadge).join('') || '<span class="rl-badge is-home">📍 موطنه فقط</span>'}</span>
       </button>`).join('')
       : `<p class="rl-empty">${state.f.all ? 'لا أعمال تطابق الفلتر.' : 'لا أعمال مشتركة في هذا النطاق بعد. اربط عملاً بمكان آخر من صفحته («＋ ربط»)، أو فعّل «إظهار الكل».'}</p>`;
@@ -145,9 +146,9 @@ export function renderRelations(root, store, router, params = {}) {
   /* ===== الشجرة ===== */
   function treeHtml(R, s) {
     const T = treeOf(R, s.works, s.cols);
-    const workRow = (w) => `<li class="rl-tw"><a href="#item?id=${encodeURIComponent(w.id)}" data-work-link="${attr(w.id)}">${esc(w.name)}</a> <span class="rl-wk">${esc(w.kind_ar)}</span>
+    const workRow = (w) => `<li class="rl-tw"><a href="#item?id=${encodeURIComponent(w.id)}" data-work-link="${attr(w.id)}">${esc(nm(w.name))}</a> <span class="rl-wk">${esc(w.kind_ar)}</span>
       ${w.links.map(roleBadge).join('')}</li>`;
-    const linkedRow = (w) => `<li class="rl-tw is-linked"><a href="#item?id=${encodeURIComponent(w.id)}">${esc(w.name)}</a>
+    const linkedRow = (w) => `<li class="rl-tw is-linked"><a href="#item?id=${encodeURIComponent(w.id)}">${esc(nm(w.name))}</a>
       <span class="rl-from">🔗 من ${esc(w.from)}</span> ${w.via.map(roleBadge).join('')}</li>`;
     const list = (n) => {
       const rows = [...n.homeWorks.map(workRow), ...n.linkedWorks.map(linkedRow)];
@@ -209,7 +210,7 @@ export function renderRelations(root, store, router, params = {}) {
     if (work) {
       const row = findWorkRow(full, work.id)?.row;
       const linkable = row && canLink(store, row);
-      sum.innerHTML = `<b class="rl-sn">${esc(work.name)}</b>
+      sum.innerHTML = `<b class="rl-sn">${esc(nm(work.name))}</b>
         <div class="rl-destinations">${summaryDestinations(R, work).map(p => {
           const roles = p.roles.map(r => `<span data-action="${r.role}">${r.icon} ${esc(r.label)}</span>`).join(' · ');
           return `<a class="rl-sp" data-role="${p.roles[0].role}" href="${placeHref(R.places.get(p.key))}"><strong>${roles}:</strong> ${esc(p.place)}</a>`;
@@ -224,7 +225,7 @@ export function renderRelations(root, store, router, params = {}) {
       } }));
     } else if (sel?.type === 'place' && R.places.has(sel.key)) {
       const pl = R.places.get(sel.key);
-      sum.innerHTML = `<b class="rl-sn">${esc(pl.name)}</b><span class="rl-sp">${hlWorks.size} عملاً يدخل إليه (موطناً أو رابطاً)</span>
+      sum.innerHTML = `<b class="rl-sn">${esc(nm(pl.name))}</b><span class="rl-sp">${hlWorks.size} عملاً يدخل إليه (موطناً أو رابطاً)</span>
         <span class="rl-sa"><a class="btn sm" href="${placeHref(pl)}">افتح</a>
         <button type="button" class="btn ghost sm" data-sum-clear aria-label="إلغاء الإضاءة">×</button></span>`;
       sum.hidden = false;

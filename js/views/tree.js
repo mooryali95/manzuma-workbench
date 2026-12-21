@@ -8,6 +8,7 @@
  * في محفظته الفعلية ضمن بطاقة «↩ عناصر واردة».
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { orderHierarchy, productTail, CLIENT_STATUS } from '../hierarchy-model.js';
 import { escapeText } from '../utils.js';
 import { projectStatus, statusLabelAr } from '../models.js';
@@ -26,7 +27,7 @@ function clientChip(item, store) {
   const e = (store.state.entities || []).find(x => String(x.id) === String(item.entity_id));
   if (!e) return '';
   const st = CLIENT_STATUS[item.client_status] || '';
-  return ` <small class="oc-client ${item.client_status || ''}" title="العميل${st ? ' · ' + st : ''}">🤝 ${escapeText(e.name_ar)}${st ? ' · ' + st : ''}</small>`;
+  return ` <small class="oc-client ${item.client_status || ''}" title="العميل${st ? ' · ' + st : ''}">🤝 ${escapeText(nm(e.name_ar))}${st ? ' · ' + st : ''}</small>`;
 }
 const KIND_ICON  = { product:'📦', initiative:'🚀', project:'🏗' };
 /* مفتاح الرموز — ترميز مزدوج (أيقونة + لون) وفق أفضل ممارسات Data Viz */
@@ -332,7 +333,7 @@ function drawChart(wrap, model, store, router) {
         <span class="ring-num tnum" data-count="${R.avg}">0</span>
       </div>
       <div class="oc-root-text">
-        <div class="oc-root-name">${escapeText(store.currentCouncil?.icon || '🏛')} ${escapeText(store.currentCouncil?.name_ar || APP.name_ar)}</div>
+        <div class="oc-root-name">${escapeText(store.currentCouncil?.icon || '🏛')} ${escapeText(nm(store.currentCouncil?.name_ar || APP.name_ar))}</div>
         <div class="oc-root-meta">
           <b class="tnum" data-count="${R.total}">0</b> عنصر ·
           <b class="tnum" data-count="${R.phases}">0</b> مرحلة ·
@@ -355,7 +356,7 @@ function drawChart(wrap, model, store, router) {
           <div class="oc-acc ${open ? 'open' : ''}">
             <div class="oc-pf-head" style="--pfc:${escapeText(p.pf.color || '#8A6D2F')};--pfbg:${escapeText(p.pf.bg_color || '#F6F1E4')}"
                  data-acc="${escapeText(p.pf.id)}">
-              <span class="oc-pf-name">${open ? '▾' : '◂'} ${escapeText(p.pf.name_ar)}</span>
+              <span class="oc-pf-name">${open ? '▾' : '◂'} ${escapeText(nm(p.pf.name_ar))}</span>
               <span class="oc-pf-meta tnum" title="${coverageText(p.agg.coverage)}">${pctText(p.agg)} · ${coverageText(p.agg.coverage)}${p.agg.overdue ? ` | <b>${p.agg.overdue} متأخرة</b>` : ''}</span>
             </div>
             ${open ? `<div class="oc-cards">${p.visCards.map(c => cardHtml(c, p.pf, store, q, hit)).join('') || '<div class="oc-empty">لا مفاهيم</div>'}</div>` : ''}
@@ -552,7 +553,7 @@ function columnHtml(p, store, q, hit) {
   <div class="oc-col">
     <div class="oc-pf-head" style="--pfc:${escapeText(color)};--pfbg:${escapeText(bg)}"
          data-nav-pf="${escapeText(pf.id)}" role="link" tabindex="0">
-      <span class="oc-pf-name">${escapeText(pf.name_ar)}</span>
+      <span class="oc-pf-name">${escapeText(nm(pf.name_ar))}</span>
       <span class="oc-pf-meta tnum">${pctText(agg)} · ${coverageText(agg.coverage)}${agg.overdue ? ` | <b>${agg.overdue} متأخرة</b>` : ''}</span>
     </div>
     <div class="oc-cards">
@@ -575,7 +576,7 @@ function cardHtml(card, pf, store, q, hit) {
 
   /* نقاط الحالة: نقطة لكل عنصر */
   const dots = card.nodes.slice(0, 8).map(n =>
-    `<span class="oc-dot s-${n.status}" title="${escapeText(n.item.name)} — ${statusLabelAr(n.status)}"></span>`
+    `<span class="oc-dot s-${n.status}" title="${escapeText(nm(n.item.name))} — ${statusLabelAr(n.status)}"></span>`
   ).join('') + (card.nodes.length > 8 ? `<span class="oc-dot-more">+${card.nodes.length - 8}</span>` : '');
 
   const itemsList = !open ? '' : `
@@ -632,7 +633,7 @@ function itemRowHtml(n, card, pf, store, hit, depth = 0) {
     <span class="oc-item-icon" aria-label="${escapeText(KIND_LABEL[n.item._kind] || '')}">${KIND_ICON[n.item._kind] || '▫️'}</span>
     <span class="oc-item-name">${escapeText(n.item._kind === 'product' && card.concept ? productTail(card.concept.name, n.item.name) : n.item.name)}${n.item.orbit_owner ? `<small class="oc-owner"> · ${escapeText(n.item.orbit_owner)}</small>` : ''}${clientChip(n.item, store)}</span>
     ${card.kind === 'incoming' && n.homeConcept
-      ? `<span class="tn-tag">↩ ${escapeText(n.homeConcept.name)}</span>` : ''}
+      ? `<span class="tn-tag">↩ ${escapeText(nm(n.homeConcept.name))}</span>` : ''}
     <span class="oc-item-meta tnum">
       ${n.plan ? '<span title="مربوط بخطة في المخطِّط">📋</span>' : ''}
       ${n.progress !== null ? n.progress + '%' : '—'}

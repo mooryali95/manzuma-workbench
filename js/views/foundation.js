@@ -1,4 +1,5 @@
 import { planningScope, planParams } from '../council-data.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { annualModel } from '../annual-model.js';
 import { foundations } from '../foundation-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -52,7 +53,7 @@ export function renderFoundation(root,store,router,params,opts={}) {
     const orgName=council && store.orgOf(id)?.name_ar;
     return `<section class="card ap-card" data-found-card="${attr(s.key)}">
       <small>${esc([s.label,orgName].filter(Boolean).join(' / '))}</small>
-      <h3>${esc(s.name)}</h3>
+      <h3>${esc(nm(s.name))}</h3>
       ${org || council ? `<section class="fd-step"><b>١　${org?'المجلس المؤسّس':'مشروع التأسيس'}</b>
         ${incoming.map(e=>edge(e,true)).join('') || '<p>لا توجد علاقة تأسيس ظاهرة.</p>'}
         ${write && (org?full.features?.governance:linksOn(store)) ? btn('attach',org?'ربط مجلس مؤسّس':'ربط عمل تأسيس'):''}

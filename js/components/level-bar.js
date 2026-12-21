@@ -10,6 +10,7 @@
  * على 390px: أيقونة الجذر 📍 واسم المستوى الحالي؛ النقر على أيهما يفتح ورقة سفلية بالمستويات الثلاثة.
  * العقد: renderLevelBar(el, { full, level, view, outside, filter, setup:{text,href}|null, onPick(level), onClearFilter() }).
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { levelTrail, orgsList, brandsOfOrg, TOP_NAME } from '../level-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
@@ -42,7 +43,7 @@ function openMenu(btn, items, label, onPick, { sheet = false } = {}) {
   const inner = items.length
     ? items.map((it, i) => it.head
       ? `<div class="lv-mh" role="presentation">${esc(it.head)}</div>`
-      : `<button type="button" role="menuitemradio" class="lv-mi${it.current ? ' is-current' : ''}" aria-checked="${it.current ? 'true' : 'false'}" tabindex="-1" data-i="${i}">${it.dot ? `<i class="lv-dot" style="background:${attr(it.dot)}" aria-hidden="true"></i>` : ''}<span>${esc(it.name)}</span>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</button>`).join('')
+      : `<button type="button" role="menuitemradio" class="lv-mi${it.current ? ' is-current' : ''}" aria-checked="${it.current ? 'true' : 'false'}" tabindex="-1" data-i="${i}">${it.dot ? `<i class="lv-dot" style="background:${attr(it.dot)}" aria-hidden="true"></i>` : ''}<span>${esc(nm(it.name))}</span>${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</button>`).join('')
     : '<div class="lv-mh" role="presentation">لا عناصر</div>';
   el.innerHTML = sheet ? `<div role="menu" aria-label="${attr(label)}">${inner}</div>` : inner;
   let backdrop = null, overflow = '';
@@ -140,7 +141,7 @@ export function renderLevelBar(el, { full, level, view = '', outside = '', filte
     const showDrop = t.level === 'top' ? orgsList(full).length > 0 : !!menuKind;
     return `<li class="lv-li${isLast ? ' is-last' : ''}" data-level="${t.level}">
       ${k ? '<span class="lv-sep" aria-hidden="true">›</span>' : ''}
-      <button type="button" class="lv-crumb" data-lv-crumb="${t.level}" data-id="${attr(t.id || '')}"${isLast ? ' aria-current="location"' : ''}>${esc(t.name)}</button>
+      <button type="button" class="lv-crumb" data-lv-crumb="${t.level}" data-id="${attr(t.id || '')}"${isLast ? ' aria-current="location"' : ''}>${esc(nm(t.name))}</button>
       ${showDrop ? `<button type="button" class="lv-drop" data-lv-menu="${menuKind}" data-from="${t.level}" aria-haspopup="menu" aria-expanded="false" aria-label="${attr(t.level === 'top' ? 'اختر الكيان' : 'اختر البراند')}"><span aria-hidden="true">▾</span></button>` : ''}
     </li>`;
   };

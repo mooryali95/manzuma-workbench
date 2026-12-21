@@ -7,6 +7,7 @@
  * التحديد المتعدد يُظهر شريطاً عائماً؛ كل فعل هدّام يمر بـ confirmImpact مرة واحدة لكل نوع (معاينة واحدة ودفعة واحدة).
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { freeTagsSectionHtml, bindFreeTags } from '../components/free-tags.js';   /* C3 */
 import { maintTabs, toolTabs, resolveMaintTab, TOOL_TABS, rowsFor, countsFor, bulkActions, adminHref, roleOf,
   ORDERABLE_TABS, LIST_TABS, MAIN_KIND, KIND_NOUN, STATUS_FILTERS } from '../admin-tabs-model.js';
@@ -70,7 +71,7 @@ export function renderAdmin(root, store, router, params = {}, authOverride, opts
   root.innerHTML = `
     <section class="tk-hero adm-hero">
       <div><h2 class="tk-h">${tool === 'build' ? '🧭 الهيكل' : tool === 'tags' ? '🏷 الوسوم' : '⚙ الإدارة'}</h2>
-        <p class="tk-sub">${council ? `مجلس «${esc(council.name_ar)}» · ` : ''}${tool === 'build' ? 'المجالس والمحافظ وترتيبها، والكيانات ومعالج الهيكل.' : tool === 'tags' ? 'الوسوم (الخطوط) وترتيبها وأعمالها.' : 'الصيانة: الأعمال والورشة والأرشيف والبيانات والحوكمة. الهيكل والوسوم صارا أداتين في «التشغيل».'}${role.write ? '' : ' (للقراءة)'}</p></div>
+        <p class="tk-sub">${council ? `مجلس «${esc(nm(council.name_ar))}» · ` : ''}${tool === 'build' ? 'المجالس والمحافظ وترتيبها، والكيانات ومعالج الهيكل.' : tool === 'tags' ? 'الوسوم (الخطوط) وترتيبها وأعمالها.' : 'الصيانة: الأعمال والورشة والأرشيف والبيانات والحوكمة. الهيكل والوسوم صارا أداتين في «التشغيل».'}${role.write ? '' : ' (للقراءة)'}</p></div>
     </section>
     <nav class="hub-tabs adm-tabs" role="tablist" aria-label="${tool ? 'أداتا الهيكل والوسوم' : 'تبويبات الإدارة'}"${tool ? ` data-ops-tool="${tool}"` : ''}>
       ${tabs.map(t => { const n = badgeN(t); return `<a class="hub-tab${t.key === tab ? ' on' : ''}" role="tab" data-tab="${t.key}" aria-selected="${t.key === tab}"${t.key === tab ? ' aria-current="page"' : ''}
@@ -224,7 +225,7 @@ function drawList(ctx, host) {
       <span class="order-slot"></span>
       ${writable ? `<label class="adm-ck"><input type="checkbox" data-sel="${attr(r.kind + ':' + r.id)}" data-table="${attr(r.table)}"${sel.has(r.kind + ':' + r.id) ? ' checked' : ''} aria-label="حدد «${attr(r.name)}»"></label>` : ''}
       <span class="adm-main">
-        <a class="adm-name" href="${attr(openHref(r))}">${esc(r.name)}</a> ${badge(r.status)}
+        <a class="adm-name" href="${attr(openHref(r))}">${esc(nm(r.name))}</a> ${badge(r.status)}
         ${r.path.length ? `<small class="adm-path">${r.path.map(esc).join(' › ')}</small>` : ''}
       </span>
       ${r.noun ? `<span class="adm-kids tnum">${esc(count(r.children, r.noun))}</span>` : '<span class="adm-kids"></span>'}

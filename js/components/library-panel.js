@@ -4,6 +4,7 @@
  * وقارئ مريح بالنص كما كُتب، وبحث وفلاتر في الرابط (lq/lk/lo/lf/lt)، و«استورد…» نسخاً إلى مكان في الهيكل الحالي
  * بمعاينة و«تراجع». التحديد المتعدد يستورد عدة بطاقات إلى المكان نفسه.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm } from './modal.js';
 import { confirmDiff } from './impact-dialog.js';
 import { toastError, toastSuccess } from './toast.js';
@@ -68,16 +69,16 @@ export function renderLibrary(panel, store, router, params = {}, scope = {}) {
     ${!all.length ? '<div class="tk-empty" data-lib="empty">المكتبة فارغة: ما تؤرشفه (أو ما تنقله «البداية الجديدة») يظهر هنا.</div>'
       : !rows.length ? '<div class="tk-empty">لا شيء يطابق البحث والفلاتر.</div>'
       : groups.map(g => `<section class="lib-org" data-lib-org-group="${attr(g.orgId)}">
-        <h3 class="lib-org-h">${esc(g.orgName)} <i class="hub-n tnum">${g.n}</i></h3>
+        <h3 class="lib-org-h">${esc(nm(g.orgName))} <i class="hub-n tnum">${g.n}</i></h3>
         ${g.kinds.map(k => `<div class="lib-kind" data-lib-kind-group="${k.kind}"><h4 class="lib-kind-h">${LIB_KINDS[k.kind].icon} ${esc(LIB_KINDS[k.kind].label)} <i class="tnum">${k.rows.length}</i></h4>
           <div class="lib-grid">${k.rows.map(e => `<article class="lib-card" data-lib-card="${attr(e.key)}">
             <header class="lib-card-h">${canImport && !e.readOnly ? `<input type="checkbox" data-lib="pick" value="${attr(e.key)}" aria-label="حدّد ${attr(e.name)}">` : ''}
-              <h5>${esc(e.name)}</h5></header>
+              <h5>${esc(nm(e.name))}</h5></header>
             <p class="lib-meta muted">${esc([e.councilName, e.portfolioName].filter(Boolean).join(' · '))}${e.date ? ` · ${e.kind === 'meeting' || e.kind === 'workshop' ? 'عُقد' : 'أُرشف'} ${esc(dualDate(e.date))}` : ''}</p>
             ${e.excerpt ? `<p class="lib-ex">${esc(e.excerpt)}</p>` : ''}
             ${countsLine(e) ? `<p class="lib-counts tnum">${esc(countsLine(e))}</p>` : ''}
             <details class="lib-reader"><summary>اقرأ</summary><div class="lib-doc" data-lib="doc">${readerHtml(e.text)}
-              ${e.children.length ? `<h6>الأعمال</h6><ul>${e.children.map(c => `<li>${LIB_KINDS[c.kind]?.icon || ''} ${esc(c.name)}</li>`).join('')}</ul>` : ''}</div></details>
+              ${e.children.length ? `<h6>الأعمال</h6><ul>${e.children.map(c => `<li>${LIB_KINDS[c.kind]?.icon || ''} ${esc(nm(c.name))}</li>`).join('')}</ul>` : ''}</div></details>
             ${e.href ? `<a class="btn sm" href="${attr(e.href)}" data-lib="open">افتح الورشة ←</a>` : ''}
             ${canImport && !e.readOnly ? `<button type="button" class="btn sm" data-lib="import" data-key="${attr(e.key)}">استورد…</button>` : ''}
           </article>`).join('')}</div></div>`).join('')}

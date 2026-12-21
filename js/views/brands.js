@@ -7,6 +7,7 @@
  *  - وسم عنصر قائم بالبراند، ومهام البراند
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity } from '../entity-group-model.js';
 import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { crumbsOf } from '../components/crumbs.js';   /* S3 */
@@ -74,8 +75,8 @@ export function renderBrands(root, store, router, params = {}) {
     const h = HEALTH[plan?.health];
     const nApps = H.list.filter(n => n.level === 'item' && String(n.brandId) === String(x.id) && n.key !== on?.key).length;
     return `<a class="bx-card${b && x.id === b.id ? ' on' : ''}" href="#brands?b=${attr(x.id)}" style="--br:${attr(x.color || '#8A6D2F')}"${b && x.id === b.id ? ' aria-current="true"' : ''}>
-      <span class="bx-top"><b class="bx-name">◆ ${esc(x.name)}</b>${!o ? '<span class="bx-tag">بلا منتج</span>' : ''}</span>
-      <span class="bx-path">${concept ? `💡 ${esc(concept.name)}` : ''}${pf ? ` <i>·</i> 🗂 ${esc(pf.name)}` : ''}${!concept && !pf ? (o && store.life.isLive('products', o) ? `📦 ${esc(o.name)}` : 'براند قديم بلا منتج أصل') : ''}</span>
+      <span class="bx-top"><b class="bx-name">◆ ${esc(nm(x.name))}</b>${!o ? '<span class="bx-tag">بلا منتج</span>' : ''}</span>
+      <span class="bx-path">${concept ? `💡 ${esc(nm(concept.name))}` : ''}${pf ? ` <i>·</i> 🗂 ${esc(nm(pf.name))}` : ''}${!concept && !pf ? (o && store.life.isLive('products', o) ? `📦 ${esc(nm(o.name))}` : 'براند قديم بلا منتج أصل') : ''}</span>
       <span class="bx-plan">${x.planner_project_id
         ? `<span class="bx-bar"><i style="width:${pct ?? 0}%"></i></span><span class="tnum">${pct !== null ? pct + '%' : '—'}</span>${h ? `<span class="pp-h ${h.cls}">${h.label}</span>` : ''}`
         : '<span class="bx-noplan">بلا خطة بعد</span>'}</span>
@@ -105,15 +106,15 @@ export function renderBrands(root, store, router, params = {}) {
         <span class="bx-count tnum"><b>${chosen}</b> براند من ${prods.length} منتج</span>
       </div>
       <label class="sx-search bx-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث باسم منتج أو مفهوم" value="${attr(pickQuery)}" aria-label="ابحث في المنتجات"></label>
-      ${sorted.length ? sorted.map(g => `<fieldset class="bx-group"><legend>💡 ${esc(g.name)}</legend>
+      ${sorted.length ? sorted.map(g => `<fieldset class="bx-group"><legend>💡 ${esc(nm(g.name))}</legend>
         ${g.items.sort((x, y) => String(x.name).localeCompare(String(y.name), 'ar')).map(p => {
           const pb = store.productBrand(p);
           const other = !pb && p.brand_id ? brands.find(x => String(x.id) === String(p.brand_id)) : null;
           const fp = pb ? store.brandFootprint(pb.id) : null;
           return `<label class="bx-row${pb ? ' on' : ''}">
             <input type="checkbox" data-prod="${attr(p.id)}"${pb ? ' checked' : ''}>
-            <span class="bx-row-main"><b>📦 ${esc(p.name)}</b>
-              <small>${pb ? `◆ براند${fp.plan ? ' · له خطة' : ''}${fp.tagged.length ? ` · ${fp.tagged.length} تطبيق` : ''}` : other ? `يحمل وسم ◆ ${esc(other.name)}` : 'منتج'}</small></span>
+            <span class="bx-row-main"><b>📦 ${esc(nm(p.name))}</b>
+              <small>${pb ? `◆ براند${fp.plan ? ' · له خطة' : ''}${fp.tagged.length ? ` · ${fp.tagged.length} تطبيق` : ''}` : other ? `يحمل وسم ◆ ${esc(nm(other.name))}` : 'منتج'}</small></span>
           </label>`;
         }).join('')}</fieldset>`).join('')
         : `<div class="tk-empty sm">${prods.length ? 'لا منتج يطابق البحث.' : 'لا منتجات في هذا المجلس بعد. أضف منتجاً من «＋ إضافة».'}</div>`}
@@ -140,7 +141,7 @@ export function renderBrands(root, store, router, params = {}) {
     ${crumbsOf(store, { kind: 'brand', id: b.id })}
     <section class="br-head" style="--br:${attr(b.color || 'var(--brand-gold-deep)')}">
       <div>
-        <h3 class="br-name">◆ ${esc(b.name)}</h3>
+        <h3 class="br-name">◆ ${esc(nm(b.name))}</h3>
         ${b.description ? `<p class="tk-sub">${esc(b.description)}</p>` : ''}
         ${brandCardHtml(b, store)}
       </div>
@@ -172,12 +173,12 @@ export function renderBrands(root, store, router, params = {}) {
       </div>
       <ol class="br-steps">
         <li class="${conceptNode ? 'on' : ''}"><span class="br-step-ic">◇</span><div><small>المفهوم</small>
-          <b>${conceptNode ? esc(conceptNode.name) : '—'}</b></div></li>
+          <b>${conceptNode ? esc(nm(conceptNode.name)) : '—'}</b></div></li>
         <li class="${originNode ? 'on' : ''}"><span class="br-step-ic">●</span><div><small>المنتج الأصل</small>
-          <b>${originNode ? `<a href="#tasks?node=${attr(encodeURIComponent(originNode.key))}">${esc(originNode.name)}</a>` : 'لم يُحدَّد'}</b>
+          <b>${originNode ? `<a href="#tasks?node=${attr(encodeURIComponent(originNode.key))}">${esc(nm(originNode.name))}</a>` : 'لم يُحدَّد'}</b>
           ${originNode && pctOf(originNode) != null ? `<em>${pctOf(originNode)}% من خطته</em>` : ''}</div></li>
         <li class="${apps2.length ? 'on' : ''}"><span class="br-step-ic">⟡</span><div><small>التطبيقات</small>
-          <b>${apps2.length ? apps2.map(n => `<a class="br-pill" href="#tasks?node=${attr(encodeURIComponent(n.key))}" title="${attr(n.name)}">${esc(n.entityId ? entName(n.entityId) : n.name)}${pctOf(n) != null ? ` · ${pctOf(n)}%` : ''}</a>`).join('') : 'لا تطبيقات بعد'}</b></div></li>
+          <b>${apps2.length ? apps2.map(n => `<a class="br-pill" href="#tasks?node=${attr(encodeURIComponent(n.key))}" title="${attr(nm(n.name))}">${esc(n.entityId ? entName(n.entityId) : n.name)}${pctOf(n) != null ? ` · ${pctOf(n)}%` : ''}</a>`).join('') : 'لا تطبيقات بعد'}</b></div></li>
         <li class="${outputs.length ? 'on' : ''}"><span class="br-step-ic">✓</span><div><small>المخرجات</small>
           <b>${outputs.length ? outputs.map(n => esc(n.entityId ? entName(n.entityId) : n.name)).join('، ') : 'لم يكتمل تطبيق بعد'}</b></div></li>
       </ol>
@@ -190,7 +191,7 @@ export function renderBrands(root, store, router, params = {}) {
           <li>
             <div class="br-app-main">
               <a class="tk-path" href="#tasks?node=${attr(encodeURIComponent(n.key))}">
-                <span class="tk-lv">${LEVEL[n.kind].icon}</span>${pathOf(H.nodes, n.key).map(x => esc(nodeLabel(x))).join('<i class="tk-sep">›</i>')}</a>
+                <span class="tk-lv">${LEVEL[n.kind].icon}</span>${pathOf(H.nodes, n.key).map(x => esc(nm(nodeLabel(x)))).join('<i class="tk-sep">›</i>')}</a>
               ${workBadgesFor(store.full, n.id)}
               <div class="br-ent">${n.key === originNode?.key ? '<span class="idle">المنتج الذي تُطبَّق منه نسخ البراند</span>' : n.entityId ? `الجهة: <b>${esc(entName(n.entityId))}</b>` : '<span class="idle">بلا جهة بعد</span>'}</div>
             </div>
@@ -198,7 +199,7 @@ export function renderBrands(root, store, router, params = {}) {
             ${canWrite && !n.entityId && n.key !== originNode?.key && freeEnts.length ? `
               <select class="br-sel" data-convert="${attr(n.key)}" aria-label="اربط بجهة">
                 <option value="">اربط بجهة…</option>
-                ${freeEnts.map(e => `<option value="${attr(e.id)}">${esc(e.name_ar)}</option>`).join('')}
+                ${freeEnts.map(e => `<option value="${attr(e.id)}">${esc(nm(e.name_ar))}</option>`).join('')}
               </select>` : ''}
           </li>`).join('')}</ul>` : '<p class="tk-sub">لا تطبيقات بعد. طبّقه على جهة أو اوسم عنصراً قائماً.</p>'}
       </section>
@@ -206,13 +207,13 @@ export function renderBrands(root, store, router, params = {}) {
       ${canWrite ? `
       <section class="br-card">
         <h3 class="tk-gh">طبّق على جهة جديدة</h3>
-        <p class="tk-sub">تُنشأ مبادرة باسم «${esc(b.name)} – الجهة» تحت المفهوم أو المنتج الذي تختاره.</p>
+        <p class="tk-sub">تُنشأ مبادرة باسم «${esc(nm(b.name))} – الجهة» تحت المفهوم أو المنتج الذي تختاره.</p>
         <div class="br-form">
           <label class="field-lbl">الجهة
-            <select id="br-ent">${freeEnts.length ? '<option value="">اختر الجهة…</option>' + freeEnts.map(e => `<option value="${attr(e.id)}">${esc(e.name_ar)}</option>`).join('')
+            <select id="br-ent">${freeEnts.length ? '<option value="">اختر الجهة…</option>' + freeEnts.map(e => `<option value="${attr(e.id)}">${esc(nm(e.name_ar))}</option>`).join('')
               : '<option value="">كل الجهات مطبَّق لها هذا البراند</option>'}</select></label>
           <label class="field-lbl">تحت
-            <select id="br-par">${parents.map(n => `<option value="${attr(n.key)}" ${n.key === originNode?.key ? 'selected' : ''}>${esc(pathOf(H.nodes, n.key).map(nodeLabel).join(' › '))}</option>`).join('')}</select></label>
+            <select id="br-par">${parents.map(n => `<option value="${attr(n.key)}" ${n.key === originNode?.key ? 'selected' : ''}>${esc(pathOf(H.nodes, n.key).map(n => nm(nodeLabel(n))).join(' › '))}</option>`).join('')}</select></label>
           <button class="btn primary sm" id="br-apply" ${freeEnts.length && parents.length ? '' : 'disabled'}>أنشئ المبادرة</button>
         </div>
         <p class="tk-sub sm">الجهات تُدار من «الورشة» ← الكيانات.</p>
@@ -223,9 +224,9 @@ export function renderBrands(root, store, router, params = {}) {
         <div class="br-form">
           <select id="br-tag-item" aria-label="العنصر">
             <option value="">اختر منتجاً أو مبادرة أو مشروعاً…</option>
-            ${untagged.map(n => `<option value="${attr(n.key)}">${esc(pathOf(H.nodes, n.key).map(nodeLabel).join(' › '))}</option>`).join('')}
+            ${untagged.map(n => `<option value="${attr(n.key)}">${esc(pathOf(H.nodes, n.key).map(n => nm(nodeLabel(n))).join(' › '))}</option>`).join('')}
           </select>
-          <button class="btn sm" id="br-tag">اوسمه بـ «${esc(b.name)}»</button>
+          <button class="btn sm" id="br-tag">اوسمه بـ «${esc(nm(b.name))}»</button>
         </div>
       </section>` : ''}
     </div>` : ''}

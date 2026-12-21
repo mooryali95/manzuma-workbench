@@ -8,6 +8,7 @@
  * المعاينة تُحسب محلياً بمحرك المخطِّط نفسه، فالتواريخ تتحرك قبل الحفظ.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { escapeText } from '../utils.js';
 import { riyadhToday } from '../dates.js';
 import { applyOps, viewOf, sameValue, FIELD_AR } from '../plan-ops.js';
@@ -187,7 +188,7 @@ export async function openPlanEditor(store, item, onSaved) {
     const ro = !st.canEdit || t.linked;
     const last = extra.get(t.id)?.last;
     return `<div class="pe-detail">
-      <div class="pe-dh"><b>${escapeText(t.name)}</b><button class="btn ghost sm pe-close" data-act="unsel" aria-label="إغلاق التفاصيل">✕</button>${last ? `<span class="pe-last">آخر تعديل: ${escapeText(last.by || '')} · ${escapeText(last.label || '')}</span>` : ''}</div>
+      <div class="pe-dh"><b>${escapeText(nm(t.name))}</b><button class="btn ghost sm pe-close" data-act="unsel" aria-label="إغلاق التفاصيل">✕</button>${last ? `<span class="pe-last">آخر تعديل: ${escapeText(last.by || '')} · ${escapeText(last.label || '')}</span>` : ''}</div>
       <div class="pe-grid">
         <label>البداية الفعلية<input data-d="actualStart" type="date" value="${t.actualStart || ''}" ${ro ? 'disabled' : ''}></label>
         <label>النهاية الفعلية<input data-d="actualFinish" type="date" value="${t.actualFinish || ''}" ${ro ? 'disabled' : ''}></label>
@@ -400,7 +401,7 @@ function shell(item) {
   m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'pe-t');
   m.innerHTML = `
     <div class="pp-head pe-head">
-      <div><h3 id="pe-t">✏️ تعديل الخطة</h3><p class="pp-for">«${escapeText(item.name)}»</p>
+      <div><h3 id="pe-t">✏️ تعديل الخطة</h3><p class="pp-for">«${escapeText(nm(item.name))}»</p>
         <p class="pp-sub">يُحفظ في المخطِّط مباشرة، ويظهر لفريق الخطة في «ما الذي تغيّر» باسمك</p></div>
       <button class="btn ghost" type="button" data-pe="x" aria-label="إغلاق">✕</button>
     </div>

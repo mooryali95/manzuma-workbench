@@ -7,6 +7,7 @@
  * التحديد المتعدد للأنواع ذات الفعل الجماعي الآمن وحدها (queue-model: BULK)، ومعاينة واحدة ثم «تراجع» واحد للدفعة.
  * دون اتصال: الفعل الجماعي يُرفض برسالة (كالأفعال الحساسة). بلا مبالغ مالية.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { cockpitModel } from '../components/cockpit.js';
 import { parseQueue, serializeQueue, filterRows, kindCounts, isSelectable, bulkPlan, contextOf, QUEUE_KINDS, BULK } from '../queue-model.js';
 import { NEED_TYPES } from '../cockpit-model.js';
@@ -92,7 +93,7 @@ export function renderQueue(root, store, router, params = {}) {
   root.innerHTML = `<section class="q-page" data-queue data-n="${rows.length}" data-total="${all.length}" aria-labelledby="q-h">
     <header class="q-head">
       <div><h2 id="q-h">⚖ الطابور <span class="px-n tnum" data-queue-count>${rows.length}</span></h2>
-        <p class="it-muted">كل ما يحتاج انتباهك في ${esc(m.name)}${filtered ? ` · <span data-queue-filtered>${rows.length} من ${all.length} بالفلتر</span>` : ''}</p></div>
+        <p class="it-muted">كل ما يحتاج انتباهك في ${esc(nm(m.name))}${filtered ? ` · <span data-queue-filtered>${rows.length} من ${all.length} بالفلتر</span>` : ''}</p></div>
       <span class="q-head-acts">${closeAll.length ? `<button class="btn sm" type="button" data-q-close-all>📁 أغلق الكل <span class="tnum">(${closeAll.length})</span></button>` : ''}
       <a class="btn sm ghost" href="${attr(back)}">العودة إلى الملخص</a></span>
     </header>

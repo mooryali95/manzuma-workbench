@@ -7,6 +7,7 @@
  *  - ملخص بشري بسطر لكل شخص، ومعاينة حيّة أثناء التعديل
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { icon } from '../icons.js';
 import {
   ROLE_INFO, GRANTABLE, PAGES, RANK,
@@ -109,7 +110,7 @@ export async function openAccessModal({ store, auth }) {
         : '<p class="acc-legend-hint">لا يدير عملاً بعد.</p>'}
       <div class="acc-pm-add">
         <select data-pm-pick aria-label="اختر عملاً"><option value="">اختر عملاً…</option>
-          ${works.filter(w => !mine.includes(w.id)).map(w => `<option value="${attr(w.id)}">${esc(w.name)}</option>`).join('')}</select>
+          ${works.filter(w => !mine.includes(w.id)).map(w => `<option value="${attr(w.id)}">${esc(nm(w.name))}</option>`).join('')}</select>
         <button type="button" class="btn sm" data-pm-add>＋ منح إدارة العمل</button>
       </div>
     </fieldset>`;
@@ -144,7 +145,7 @@ export async function openAccessModal({ store, auth }) {
           ${orgs.map(o => {
             const v = d.orgChoice[o.id] || 'none';
             return `<label class="acc-council acc-org">
-              <span class="acc-c-name">${icon('org')} الكيان ${esc(o.name_ar)} <small>(كل مجالسه)</small></span>
+              <span class="acc-c-name">${icon('org')} الكيان ${esc(nm(o.name_ar))} <small>(كل مجالسه)</small></span>
               <select data-org="${attr(o.id)}" aria-label="الدور في الكيان ${attr(o.name_ar)}">
                 <option value="none"${v === 'none' ? ' selected' : ''}>لا منحة على مستوى الكيان</option>
                 <option value="inherit"${v === 'inherit' ? ' selected' : ''}>بالدور العام (${esc(ROLE_INFO[d.role]?.label || '')})</option>
@@ -158,10 +159,10 @@ export async function openAccessModal({ store, auth }) {
           ${councils.map(c => {
             const v = d.choice[c.id] || 'inherit';
             const viaOrg = c.org_id != null && (d.orgChoice[c.org_id] || 'none') !== 'none';
-            if (viaOrg) return `<label class="acc-council is-via-org"><span class="acc-c-name">${esc(c.icon || '🏛')} ${esc(c.name_ar)}</span>
+            if (viaOrg) return `<label class="acc-council is-via-org"><span class="acc-c-name">${esc(c.icon || '🏛')} ${esc(nm(c.name_ar))}</span>
               <select disabled aria-label="الدور في ${attr(c.name_ar)}"><option>عبر منحة الكيان</option></select></label>`;
             return `<label class="acc-council">
-              <span class="acc-c-name">${esc(c.icon || '🏛')} ${esc(c.name_ar)}</span>
+              <span class="acc-c-name">${esc(c.icon || '🏛')} ${esc(nm(c.name_ar))}</span>
               <select data-council="${attr(c.id)}" aria-label="الدور في ${attr(c.name_ar)}">
                 <option value="inherit"${v === 'inherit' ? ' selected' : ''}>بالدور العام (${esc(ROLE_INFO[d.role]?.label || '')})</option>
                 ${GRANTABLE.filter(r => RANK[r] < RANK[d.role]).map(r =>

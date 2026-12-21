@@ -12,6 +12,7 @@
  * المهمة تبقى مهمة: الشريط بلون أولويتها، بلا حكم تأخر أو صحة.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import {
   spanOf, axisRange, axisTicks, applyDrag, patchFor, timelineGroups, addDays, diffDays, fmtDay, ZOOM, zoomOf,
   PERIODS, periodOf, periodRange, overlaps, fitRange, GROUP_BY, SORT_BY, groupOf, sortOf
@@ -55,7 +56,7 @@ function shortPath(store, t) {
   if (!k) return '';
   const p = pathOf(store.hierarchy.nodes, k).filter(n => n.level !== 'council');
   const last = p[p.length - 1];
-  return last ? `${LEVEL[last.kind]?.icon || ''} ${esc(p.slice(-2).map(nodeLabel).join(' › '))}` : '';
+  return last ? `${LEVEL[last.kind]?.icon || ''} ${esc(p.slice(-2).map(n => nm(nodeLabel(n))).join(' › '))}` : '';
 }
 
 /* tasks: مهام النطاق قبل الفلاتر؛ match: شرط الفلاتر (أو null). «التركيز» يرسم غير المطابق باهتاً. */
@@ -144,7 +145,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
     if (k.startsWith('a:')) return { link: {}, assignee: k.slice(2), where: `← ${esc(k.slice(2))}` };
     if (/^p[123]$/.test(k) && P) return { link: {}, priority: Number(k[1]), where: '☐ صندوق الالتقاط' };
     const node = k.startsWith('l:') ? store.hierarchy.nodes.get(k.slice(2)) : store.councils.some(c => c.id === k) ? store.hierarchy.nodes.get('council:' + k) : null;
-    if (node) return { link: { link_level: node.level, link_id: node.id }, where: `${LEVEL[node.kind]?.icon || ''} ${esc(nodeLabel(node))}` };
+    if (node) return { link: { link_level: node.level, link_id: node.id }, where: `${LEVEL[node.kind]?.icon || ''} ${esc(nm(nodeLabel(node)))}` };
     return { link: {}, where: '☐ صندوق الالتقاط' };
   };
 
@@ -572,7 +573,7 @@ function openCreate(store, anchor, { start, end, hasStart, base, refresh, undoBa
       onPick: (key) => {
         const node = store.hierarchy.nodes.get(key);
         base.link = { link_level: node.level, link_id: node.id };
-        el.querySelector('[data-where] b').innerHTML = `${LEVEL[node.kind]?.icon || ''} ${esc(nodeLabel(node))}`;
+        el.querySelector('[data-where] b').innerHTML = `${LEVEL[node.kind]?.icon || ''} ${esc(nm(nodeLabel(node)))}`;
       },
       /* بعد إغلاق المنتقي (اختياراً أو إلغاءً) تعود البطاقة لسلوكها */
       onClose: () => {

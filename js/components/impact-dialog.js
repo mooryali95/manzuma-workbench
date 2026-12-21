@@ -9,6 +9,7 @@
  *  • دمج المجلس (للمالك): منتقي المجلس الهدف وكتابة اسم المصدر تأكيداً، ثم store.mergeCouncils.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm } from './modal.js';
 import { toastUndo, toastSuccess, toastError } from './toast.js';
 import { escapeText as esc } from '../utils.js';
@@ -133,7 +134,7 @@ function preview(store, kind, objs, ims, action, onDone) {
   }).join('');
   /* v6.65: في الدفعة تُسرد العناصر المحددة نفسها */
   const shown = single ? kids : objs.map(o => ({ name: o.name_ar || o.name || '' }));
-  const list = shown.slice(0, 8).map(c => `<li>${esc(c.name)}</li>`).join('') + (shown.length > 8 ? `<li class="more">و${shown.length - 8} غيرها</li>` : '');
+  const list = shown.slice(0, 8).map(c => `<li>${esc(nm(c.name))}</li>`).join('') + (shown.length > 8 ? `<li class="more">و${shown.length - 8} غيرها</li>` : '');
   const archiving = action === 'archive';
   const shownNotes = archiving ? ['يُخفى الأبناء تبعاً له دون تغيير حالاتهم، ويعودون كما كانوا عند استعادته.'] : notes;
   openForm({

@@ -8,6 +8,7 @@
  * للقراءة فقط: التعديل يتم في المخطِّط، والورشة تعكسه عند العودة.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { planOverview, todayIso, daysBetween, HEALTH_AR } from '../plan-phases.js';
 import { renderGantt } from './gantt.js';
 import { renderPlanView, openInPlanner, openLinkPlanModal, syncPlansNow } from './planner-view.js';
@@ -40,7 +41,7 @@ export function renderPlanStatus(root, store, project, phases) {
     <div class="ps-hero-main">
       <p class="ps-eyebrow"><span class="ps-live" aria-hidden="true"></span> مستوردة تلقائياً من المخطِّط</p>
       <h2 class="ps-title">حالة المشروع</h2>
-      <p class="ps-plan">خطة «${escapeText(o.name || project.name)}» · <span class="tnum">${o.taskCount}</span> مهمة · <span class="tnum">${phases.length}</span> مراحل أساسية</p>
+      <p class="ps-plan">خطة «${escapeText(nm(o.name || project.name))}» · <span class="tnum">${o.taskCount}</span> مهمة · <span class="tnum">${phases.length}</span> مراحل أساسية</p>
       <span class="ps-health" data-h="${o.health}"><span aria-hidden="true">${h.icon}</span> ${h.label}</span>
       <dl class="ps-stats">
         <div><dt>المخطط حتى اليوم</dt><dd class="tnum">${o.planned}%</dd></div>
@@ -77,7 +78,7 @@ export function renderPlanStatus(root, store, project, phases) {
           <span class="ps-mile-icon" aria-hidden="true">◆</span>
           <div>
             <div class="ps-k">المعلم القادم</div>
-            <div class="ps-v">${escapeText(o.nextMilestone.name)}</div>
+            <div class="ps-v">${escapeText(nm(o.nextMilestone.name))}</div>
             <div class="ps-k tnum">${fmt(o.nextMilestone.date)} · بعد ${Math.max(0, daysBetween(today, o.nextMilestone.date))} يوماً</div>
           </div>
         </div>` : ''}
@@ -89,7 +90,7 @@ export function renderPlanStatus(root, store, project, phases) {
               <li>
                 ${t.critical ? '<span class="ps-crit">حرجة</span>' : ''}
                 ${t.wbs ? `<span class="ps-wbs tnum">${escapeText(t.wbs)}</span>` : ''}
-                <span class="ps-task">${escapeText(t.name)}</span>
+                <span class="ps-task">${escapeText(nm(t.name))}</span>
                 <span class="ps-days tnum">+${t.daysLate} يوم</span>
               </li>`).join('')}
           </ul>
@@ -229,13 +230,13 @@ function phaseCard(p, i, today) {
   const late = p._overdue ? `<span class="ps-flag is-bad">تجاوز موعده ${daysBetween(p.end_date, today)} يوماً</span>`
     : p._late ? `<span class="ps-flag is-warn">${p._late} مهمة متأخرة</span>` : '';
   const miles = p._milestones.slice(0, 2).map(m =>
-    `<span class="ps-chip ${m.done ? 'is-done' : ''}">◆ ${escapeText(m.name)}${m.date ? ` · <span class="tnum">${fmt(m.date)}</span>` : ''}</span>`).join('');
+    `<span class="ps-chip ${m.done ? 'is-done' : ''}">◆ ${escapeText(nm(m.name))}${m.date ? ` · <span class="tnum">${fmt(m.date)}</span>` : ''}</span>`).join('');
   return `
     <li class="ps-step" data-s="${escapeAttr(p.status)}">
       <span class="ps-step-n tnum" aria-hidden="true">${p.status === 'completed' ? '✓' : i + 1}</span>
       <div class="ps-step-body">
         <div class="ps-step-top">
-          <h4>${escapeText(p.name_ar)}</h4>
+          <h4>${escapeText(nm(p.name_ar))}</h4>
           <span class="status-pill" data-s="${escapeAttr(p.status)}">${statusLabelAr(p.status)}</span>
         </div>
         <div class="ps-k tnum">${fmt(p.start_date)} ← ${fmt(p.end_date)} · ${p._taskCount} مهمة</div>

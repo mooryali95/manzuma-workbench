@@ -8,6 +8,7 @@
  *  - ≤640px: the two columns become tabs (التشكيلات / المجمّع)
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError, toastInfo } from '../components/toast.js';
@@ -106,7 +107,7 @@ function renderConceptBlock(concept, store, router, viewRoot, params) {
 
   block.innerHTML = `
     <div class="wb-concept-head">
-      <div class="wb-concept-name">${escapeText(concept.name)}</div>
+      <div class="wb-concept-name">${escapeText(nm(concept.name))}</div>
       <div style="font-size:11px;color:var(--ink-3);">${formations.length} تشكيل · ${store.productsOfConcept(concept.id).length} منتج · ${store.projectsOfConcept(concept.id).length} مشروع</div>
     </div>
     <div class="wb-concept-body"></div>
@@ -127,7 +128,7 @@ function renderConceptBlock(concept, store, router, viewRoot, params) {
   /* Add formation button */
   const addBtn = document.createElement('button');
   addBtn.className = 'add-formation';
-  addBtn.innerHTML = `+ إضافة تشكيل جديد لـ «${escapeText(concept.name)}»`;
+  addBtn.innerHTML = `+ إضافة تشكيل جديد لـ «${escapeText(nm(concept.name))}»`;
   addBtn.addEventListener('click', () => addFormation(store, router, concept, viewRoot, params));
   body.appendChild(addBtn);
 
@@ -277,7 +278,7 @@ function renderInd(ind, formation, store, viewRoot, router) {
   el.innerHTML = `
     ${svgPerson()}
     ${ ind.sector ? `<span class="sector">${escapeText(ind.sector)}</span>` : '' }
-    <span class="ci-name">${escapeText(ind.name_ar)}</span>
+    <span class="ci-name">${escapeText(nm(ind.name_ar))}</span>
     <button type="button" class="ci-gear" data-sheet title="إجراءات العضو (أعلى/أسفل/إزالة)" aria-label="إجراءات «${escapeAttr(ind.name_ar)}»">⚙</button>
     <span title="إزالة من التشكيل" data-remove role="button" tabindex="0" aria-label="إزالة من التشكيل" style="margin-right:4px;color:var(--ink-3);cursor:pointer;font-weight:700">×</span>
   `;
@@ -308,7 +309,7 @@ function renderEnt(ent, formation, store, viewRoot, router) {
   el.innerHTML = `
     ${svgBuilding()}
     ${ ent.kind ? `<span class="kind">${escapeText(ent.kind)}</span>` : '' }
-    ${escapeText(ent.name_ar)}
+    ${escapeText(nm(ent.name_ar))}
     <span title="إزالة" data-remove role="button" tabindex="0" aria-label="إزالة من التشكيل" style="margin-right:4px;color:var(--ink-3);cursor:pointer;font-weight:700">×</span>
   `;
   wireDraggable(el, { type:'entity', id: ent.id });
@@ -329,7 +330,7 @@ function renderProd(prod, formation, store, viewRoot, router) {
   el.className = 'card-item';
   el.dataset.kind = isInit ? 'initiative' : 'product';
   el.style.cssText = 'border-top:2px solid var(--c2-mid);padding:7px 10px;font-size:11.5px;text-align:right;background:#fff;display:inline-flex;align-items:center;gap:6px;';
-  el.innerHTML = `${escapeText(prod.name)} <span style="font-size:10px;color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
+  el.innerHTML = `${escapeText(nm(prod.name))} <span style="font-size:10px;color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
   wireDraggable(el, { type:'product', id: prod.id, kind: isInit ? 'initiative' : 'product' });
   /* v6.33: كل عنصر يفتح صفحته (المنتج كان لا يستجيب) */
   el.title = 'افتح صفحة العنصر';

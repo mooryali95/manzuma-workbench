@@ -11,6 +11,7 @@
  * لا كتابة في المخطِّط إلا بالخيار المؤشَّر، ولا plan-edit دون اتصال. الإغلاق المحلي يمر من actUpdate
  * (فيصطف في طابور الكتابة دون اتصال كأي تعديل). «تراجع» يمسح حقول الإغلاق ولا يعيد نسب المخطِّط.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openInfoSheet, closeObjectSheet } from './object-sheet.js';
 import { toastUndo, toastError } from './toast.js';
 import { errorAr, errorArDetail } from '../error-ar.js';
@@ -103,7 +104,7 @@ export async function openCloseSheet(store, item, after) {
         ${st.loading ? '<p class="it-muted" data-cw-loading>جارٍ قراءة الخطة من المخطِّط…</p>' : ''}
         ${!st.loading && st.canPlanner && st.tasks.length ? `<label class="cw-check"><input type="checkbox" data-cw-planner${st.wantPlanner ? ' checked' : ''}>
             <span>أكمل المهام المفتوحة في المخطِّط أيضاً <small class="it-muted">(${st.tasks.length})</small></span></label>` : ''}
-        ${!st.loading && st.tasks.length ? `<ul class="cw-tasks" data-cw-tasks role="list">${st.tasks.slice(0, 50).map(t => `<li data-cw-task="${attr(t.id)}"><span>${esc(t.name || '—')}</span> <small class="tnum">${t.percent}%</small></li>`).join('')}
+        ${!st.loading && st.tasks.length ? `<ul class="cw-tasks" data-cw-tasks role="list">${st.tasks.slice(0, 50).map(t => `<li data-cw-task="${attr(t.id)}"><span>${esc(nm(t.name || '—'))}</span> <small class="tnum">${t.percent}%</small></li>`).join('')}
             ${st.tasks.length > 50 ? `<li class="it-muted">و${st.tasks.length - 50} أخرى</li>` : ''}</ul>` : ''}
         ${!st.loading && !st.tasks.length && st.planKnown ? '<p class="it-muted" data-cw-alldone>لا مهام مفتوحة في خطته ✓</p>' : ''}
         ${!st.loading && !st.planKnown ? `<p class="cw-note is-warn" data-cw-unknown>⚠ تعذّرت قراءة الخطة${st.why ? ' (' + esc(st.why) + ')' : ''}. ${PENDING_NOTE}.</p>` : ''}
@@ -207,7 +208,7 @@ export function closedSectionHtml(store, rows = [], { label = 'المكتملة'
   return `<details class="cw-closed" data-closed-section data-n="${list.length}">
     <summary>${esc(list.some(r => !isClosed(r) && isCancelled(r)) && label === 'المكتملة' ? 'المكتملة والملغاة' : label)} <span class="tnum">(${list.length})</span></summary>
     <ul class="cw-closed-list" role="list">${list.map(r => `<li data-closed-row="${attr(r.id)}">
-      <a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(r.name || r.name_ar || '—')}</a>
+      <a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(nm(r.name || r.name_ar || '—'))}</a>
       ${isClosed(r) ? closeChipFor(store, r) : isCancelled(r) ? '<span class="cw-chip is-muted" data-close-chip="cancelled">ملغى</span>'
         : '<span class="cw-chip is-good" data-close-chip="completed">مكتمل</span>'}
       ${isClosed(r) ? `<span class="cw-closed-date">أُغلق ${esc(dualDate(String(r.closed_at).slice(0, 10)))}</span>`

@@ -8,6 +8,7 @@
 
 import { DAY_NAMES, LIMITS, DEFAULTS, parseRecipients, validateSettings, statusLine } from '../brief-schedule.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { toastSuccess, toastError, toastInfo } from './toast.js';
 import { dateTime } from '../dates.js';
 
@@ -80,7 +81,7 @@ export async function openBriefMailer(store) {
 
       <section class="bm-sec"><h4>المحتوى</h4>
         ${councils.length > 1 ? `<div class="field"><label>المجالس <small>(بلا اختيار = كل المجالس)</small></label>
-          <div class="field-checks">${councils.map(c => `<label class="check-chip"><input type="checkbox" data-scope value="${attr(c.id)}"${s.scope.includes(c.id) ? ' checked' : ''}> ${esc(c.name_ar)}</label>`).join('')}</div></div>` : ''}
+          <div class="field-checks">${councils.map(c => `<label class="check-chip"><input type="checkbox" data-scope value="${attr(c.id)}"${s.scope.includes(c.id) ? ' checked' : ''}> ${esc(nm(c.name_ar))}</label>`).join('')}</div></div>` : ''}
         <div class="field"><label for="bm-prefix">عنوان الرسالة يبدأ بـ</label>
           <input id="bm-prefix" maxlength="60" value="${attr(s.subject_prefix)}"></div>
       </section>

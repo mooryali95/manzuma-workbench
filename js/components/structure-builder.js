@@ -1,4 +1,5 @@
 import { sessionPrefs } from '../prefs.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { TEMPLATE } from '../store.js';
 import { structureOps, oversightRoles } from '../structure-plan.js';
@@ -25,7 +26,7 @@ export function openBuilder(host, store, done) {
     `<option value="${attr(value)}"${value === selected ? ' selected' : ''}>${esc(label)}</option>`).join('');
   const existing = (store.councils || []).filter(c => !c._virtual);
   const row = (r, i) => `<fieldset data-row="${i}" class="sb-row"><legend>مجلس ${i + 1}</legend>
-    <label>المصدر<select data-field="existing">${options([['', 'مجلس جديد'], ...(store.full.features.governance ? existing.map(c => [c.id, c.name_ar + ' · ' + (store.orgOf(c.id)?.name_ar || 'بلا كيان')]) : [])], r.existing)}</select></label>
+    <label>المصدر<select data-field="existing">${options([['', 'مجلس جديد'], ...(store.full.features.governance ? existing.map(c => [c.id, nm(c.name_ar) + ' · ' + (store.orgOf(c.id)?.name_ar || 'بلا كيان')]) : [])], r.existing)}</select></label>
     ${r.existing ? `<label>نوع الربط<select data-field="role">${options(Object.entries(oversightRoles), r.role)}</select></label>` :
     `<label>اسم المجلس<input data-field="name" value="${attr(r.name)}"></label>
     <label>نوع المجلس<select data-field="kind">${options([['', 'بلا نوع'], ...choices(store.councilKinds)], r.kind)}</select></label>
@@ -35,9 +36,9 @@ export function openBuilder(host, store, done) {
   function draw(preview = false) {
     const plans = preview ? structureOps(store.full, draft) : [];
     host.hidden = false;
-    host.innerHTML = `<h3 tabindex="-1">${preview ? 'معاينة الهيكل · ' + esc(draft.name) : 'بناء كيان ومجالسه'}</h3>
+    host.innerHTML = `<h3 tabindex="-1">${preview ? 'معاينة الهيكل · ' + esc(nm(draft.name)) : 'بناء كيان ومجالسه'}</h3>
       ${preview ? `<p>سيُنشأ كيان واحد، ${plans.filter(o => o.table === 'councils').length} مجالس، ${plans.filter(o => o.table === 'portfolios').length} محافظ. تحتفظ المجالس المرتبطة بموطنها وصلاحياتها.</p>
-      <ol>${draft.rows.map(r => `<li>${r.existing ? 'ربط · ' + esc(existing.find(c => c.id === r.existing)?.name_ar) + ' · ' + oversightRoles[r.role] : esc(r.name) + ' · ' + Number(r.count) + ' مقاعد · ' + esc(store.portfolioKinds.find(k => k.id === r.portfolio)?.label_ar || 'بلا محفظة')}</li>`).join('')}</ol>
+      <ol>${draft.rows.map(r => `<li>${r.existing ? 'ربط · ' + esc(nm(existing.find(c => c.id === r.existing)?.name_ar)) + ' · ' + oversightRoles[r.role] : esc(nm(r.name)) + ' · ' + Number(r.count) + ' مقاعد · ' + esc(store.portfolioKinds.find(k => k.id === r.portfolio)?.label_ar || 'بلا محفظة')}</li>`).join('')}</ol>
       <button class="btn primary" data-commit>اعتماد وإنشاء</button> <button class="btn" data-back>تعديل</button>` :
       `<label>اسم الكيان<input data-org-name value="${attr(draft.name)}"></label>
       <p>تُحفظ المسودة داخل هذا التبويب. يمكنك تعديل القالب أو بناء هيكل مخصص.</p>

@@ -7,6 +7,7 @@
  * العقد: openScopeSwitcher({ store, router, anchor, access, onClose }) و closeScopeSwitcher().
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { scopeModel, getPinned, togglePin, getRecent, pushRecent } from '../scope-model.js';
 import { setScope, currentScope as scopeNow } from '../scope.js';
 import { dropContextCouncil } from '../filters.js';   /* R6 */   /* U1: الكتابة الوحيدة للنطاق (تتابع تنازلي ويُحفظ) */
@@ -44,7 +45,7 @@ function pfRow(r, idx, group) {
   return `<li class="ss-row ss-pf${r.current ? ' is-current' : ''}" role="option" id="${id}" aria-selected="false"${r.current ? ' aria-current="true"' : ''}
       data-act="pf" data-id="${attr(r.id)}" data-group="${group}">
     <i class="ss-dot" style="background:${attr(r.color || 'var(--ink-4)')}" aria-hidden="true"></i>
-    <span class="ss-name">${esc(r.name)}${group !== 'council' && r.councilName ? `<small>${esc(r.councilName)}</small>` : ''}</span>
+    <span class="ss-name">${esc(nm(r.name))}${group !== 'council' && r.councilName ? `<small>${esc(nm(r.councilName))}</small>` : ''}</span>
     ${r.paused ? '<span class="badge-paused">موقوف</span>' : ''}
     ${healthBar(r.health)}
     ${r.late ? `<span class="ss-late" title="${attr(lateLabel(r.late))}">${r.late}</span>` : ''}
@@ -64,7 +65,7 @@ function render() {
   const take = () => rows++ < MAX_ROWS;
 
   /* v6.71: المسار بأربعة مستويات: المجموعة ← الكيان ← المجلس ← المحفظة */
-  if (S.trailEl) S.trailEl.innerHTML = m.trail.map((t, k) => `${k ? '<span class="ss-sep" aria-hidden="true">←</span>' : ''}<button type="button" class="ss-crumb${k === m.trail.length - 1 ? ' is-current' : ''}" data-crumb="${t.level}" data-id="${attr(t.id || '')}"${k === m.trail.length - 1 ? ' aria-current="true"' : ''}>${esc(t.name)}</button>`).join('');
+  if (S.trailEl) S.trailEl.innerHTML = m.trail.map((t, k) => `${k ? '<span class="ss-sep" aria-hidden="true">←</span>' : ''}<button type="button" class="ss-crumb${k === m.trail.length - 1 ? ' is-current' : ''}" data-crumb="${t.level}" data-id="${attr(t.id || '')}"${k === m.trail.length - 1 ? ' aria-current="true"' : ''}>${esc(nm(t.name))}</button>`).join('');
   if (!q) {
     out.push(`<li class="ss-row ss-all" role="option" id="ss-o-${i++}" aria-selected="false" data-act="all">
       <span class="ss-ic" aria-hidden="true">${icon('board')}</span>
@@ -85,7 +86,7 @@ function render() {
       for (const o of m.orgs) {
         out.push(`<li class="ss-row ss-org${o.current ? ' is-current' : ''}" role="option" id="ss-o-${i++}" aria-selected="false"${o.current ? ' aria-current="true"' : ''} data-act="org" data-id="${attr(o.id)}">
           <span class="ss-ic" aria-hidden="true">${icon('org')}</span>
-          <span class="ss-name">${esc(o.name)}<small>${esc(count(o.councils, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']))}</small></span>
+          <span class="ss-name">${esc(nm(o.name))}<small>${esc(count(o.councils, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']))}</small></span>
           ${o.late ? `<span class="ss-late" title="${attr(lateLabel(o.late))}">${o.late}</span>` : ''}
           ${o.current ? '<span class="ss-check" aria-hidden="true">✓</span><span class="sr-only">(الحالي)</span>' : ''}
           <a class="ss-home" href="#org?o=${attr(encodeURIComponent(o.id))}" data-home="${attr(o.id)}">بيت الكيان</a></li>`);
@@ -102,7 +103,7 @@ function render() {
       const sub = has ? `${count(c.pfCount, 'portfolio')} · ${works}` : (c.empty ? 'لا محافظ ولا أعمال' : `لا محافظ — ${works}`);
       out.push(`<li class="ss-row ss-council${has ? '' : ' ss-nopf'}${c.current ? ' is-current' : ''}" role="option" id="ss-o-${i++}" aria-selected="false"${has ? ` aria-expanded="${open}"` : ''}${c.current ? ' aria-current="true"' : ''} data-act="council" data-id="${attr(c.id)}">
         ${has ? `<span class="ss-chev${open ? ' open' : ''}" data-toggle="${attr(c.id)}" aria-hidden="true">‹</span>` : '<span class="ss-chev ss-chev-none" aria-hidden="true"></span>'}
-        <span class="ss-name">${c.icon ? `<span aria-hidden="true">${esc(c.icon)}</span> ` : ''}${esc(c.name)}<small>${esc(sub)}</small></span>
+        <span class="ss-name">${c.icon ? `<span aria-hidden="true">${esc(c.icon)}</span> ` : ''}${esc(nm(c.name))}<small>${esc(sub)}</small></span>
         ${has ? '' : healthBar(c.loose.health)}
         ${c.late ? `<span class="ss-late" title="${attr(lateLabel(c.late))}">${c.late}</span>` : ''}
         ${c.current ? '<span class="ss-check" aria-hidden="true">✓</span><span class="sr-only">(الحالي)</span>' : ''}</li>`);
@@ -112,7 +113,7 @@ function render() {
     if (m.pinned.length) {
       out.push(`<li role="presentation" class="ss-pins"><span class="ss-pins-h" aria-hidden="true">★ المثبّتة</span>${m.pinned.slice(0, 9).map(r =>
         `<button type="button" tabindex="-1" class="ss-chip${r.current ? ' is-current' : ''}" role="option" id="ss-o-${i++}" aria-selected="false" data-act="pf" data-id="${attr(r.id)}" aria-label="${attr(r.name + ' (مثبّتة)')}">
-          <i class="ss-dot" style="background:${attr(r.color || 'var(--ink-4)')}" aria-hidden="true"></i>${esc(r.name)}${r.late ? `<span class="ss-late">${r.late}</span>` : ''}</button>`).join('')}</li>`);
+          <i class="ss-dot" style="background:${attr(r.color || 'var(--ink-4)')}" aria-hidden="true"></i>${esc(nm(r.name))}${r.late ? `<span class="ss-late">${r.late}</span>` : ''}</button>`).join('')}</li>`);
     }
   } else {
     const pfs = m.portfolios, cs = m.councils, ps = m.projects;
@@ -123,19 +124,19 @@ function render() {
     if (m.orgs.length) {
       out.push(`<li class="ss-h" role="presentation">الكيانات</li>`);
       m.orgs.forEach(o => take() && out.push(`<li class="ss-row ss-org" role="option" id="ss-o-${i++}" aria-selected="false" data-act="org" data-id="${attr(o.id)}">
-        <span class="ss-name">${esc(o.name)}</span><span class="ss-go" aria-hidden="true">←</span></li>`));
+        <span class="ss-name">${esc(nm(o.name))}</span><span class="ss-go" aria-hidden="true">←</span></li>`));
     }
     const nq = cs.filter(c => c.name);
     if (nq.length) {
       out.push(`<li class="ss-h" role="presentation">المجالس</li>`);
       nq.forEach(c => take() && out.push(`<li class="ss-row ss-council" role="option" id="ss-o-${i++}" aria-selected="false" data-act="council" data-id="${attr(c.id)}">
-        <span class="ss-name">${esc(c.name)}<small>${esc(count(c.portfolios.length, 'portfolio'))}</small></span>${c.late ? `<span class="ss-late">${c.late}</span>` : ''}<span class="ss-go" aria-hidden="true">←</span></li>`));
+        <span class="ss-name">${esc(nm(c.name))}<small>${esc(count(c.portfolios.length, 'portfolio'))}</small></span>${c.late ? `<span class="ss-late">${c.late}</span>` : ''}<span class="ss-go" aria-hidden="true">←</span></li>`));
     }
     if (ps.length) {
       out.push(`<li class="ss-h" role="presentation">المشاريع</li>`);
       ps.forEach(p => take() && out.push(`<li class="ss-row ss-proj" role="option" id="ss-o-${i++}" aria-selected="false" data-act="item" data-id="${attr(p.id)}">
         <i class="ss-hdot ${p.health}" title="${attr(HEALTH_LABEL[p.health] || '')}" aria-hidden="true"></i>
-        <span class="ss-name">${esc(p.name)}<small>${esc([p.councilName, p.pfName].filter(Boolean).join(' › '))}</small></span></li>`));
+        <span class="ss-name">${esc(nm(p.name))}<small>${esc([p.councilName, p.pfName].filter(Boolean).join(' › '))}</small></span></li>`));
     }
     if (!pfs.length && !nq.length && !ps.length && !m.orgs.length) out.push(`<li class="ss-empty" role="presentation">لا نتائج — جرّب اسم المجلس</li>`);
   }

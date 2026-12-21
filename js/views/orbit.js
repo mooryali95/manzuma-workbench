@@ -7,6 +7,7 @@
  *   المركز (القرارات) · منطقة الانتظار · خمس حلقات للمحطات · طوق الحِمل
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { councilOrg, NO_ORG_LABEL, groupByEntity, flattenGroups } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, atTopLevel } from '../components/entity-groups.js';
 import { ORBIT, applyStages } from '../orbit-config.js';
@@ -258,10 +259,10 @@ function crumbs(store, lv) {
     /* S3 (R1): الكيان بين القمة والمجلس، و«بلا كيان» لمجلس بلا كيان */
     if (store.orgsEnabled && store.councils.length > 1) {
       const o = councilOrg(store.full, lv.councilId);
-      out.push(o ? `<a href="#orbit?f_o=${encodeURIComponent(o.id)}">${escapeText(o.name_ar || '')}</a>` : `<span class="cr-none">${NO_ORG_LABEL}</span>`);
+      out.push(o ? `<a href="#orbit?f_o=${encodeURIComponent(o.id)}">${escapeText(nm(o.name_ar || ''))}</a>` : `<span class="cr-none">${NO_ORG_LABEL}</span>`);
     }
-    out.push(lv.type === 'council' ? `<span class="on">${escapeText(c?.name_ar || '')}</span>`
-      : `<a href="#orbit?c=${encodeURIComponent(lv.councilId)}${fqs()}">${escapeText(c?.name_ar || '')}</a>`);
+    out.push(lv.type === 'council' ? `<span class="on">${escapeText(nm(c?.name_ar || ''))}</span>`
+      : `<a href="#orbit?c=${encodeURIComponent(lv.councilId)}${fqs()}">${escapeText(nm(c?.name_ar || ''))}</a>`);
   }
   if (lv.type === 'portfolio') out.push(`<span class="on">${escapeText(levelTitle(store, lv))}</span>`);
   return out.join('<span class="sep">‹</span>');
@@ -354,7 +355,7 @@ function dialSvg(m, isOwner) {
         ${band === 'late' || band === 'decision' ? `<circle class="halo" r="${R + 4}"/>` : ''}
         <circle class="core" r="${R}"/>
         ${it.criticalLate ? `<circle class="crit-badge" cx="${(R * 0.75).toFixed(1)}" cy="${(-R * 0.75).toFixed(1)}" r="3.4"/>` : ''}
-        <title>${escapeText(it.name)} · ${escapeText(dotA11y(it))}</title></g>`);
+        <title>${escapeText(nm(it.name))} · ${escapeText(dotA11y(it))}</title></g>`);
     });
   }
 
@@ -451,7 +452,7 @@ function openClassifier(items, store, refresh) {
     <p class="ob-hint">التقدير يضع أغلب الأعمال في المحطة الأولى. اختر المحطة الفعلية لكل عمل، أو اضبطها للكل ثم عدّل الاستثناءات.</p>
     <label class="ob-cl-all">للكل: <select data-all><option value="">اختر…</option>${opts('')}</select></label>
     <ul class="ob-cl-list">${list.map(i => `<li>
-      <span class="ob-cl-name"><b>${escapeText(i.name)}</b><small>${escapeText([i.council?.name_ar, i.portfolio?.name_ar].filter(Boolean).join(' ‹ '))}</small></span>
+      <span class="ob-cl-name"><b>${escapeText(nm(i.name))}</b><small>${escapeText([i.council?.name_ar, i.portfolio?.name_ar].filter(Boolean).join(' ‹ '))}</small></span>
       <select data-cl="${escapeAttr(i.id)}" aria-label="محطة ${escapeAttr(i.name)}">${opts(i.stage)}</select></li>`).join('')}</ul>
     <footer><button class="btn primary sm" data-save>حفظ المحطات</button><span class="ob-cl-note" data-note></span></footer></article>`;
   document.body.appendChild(bg);
@@ -501,7 +502,7 @@ function rowHtml(it, mode, level) {
     ? `<span class="ob-row-q">${escapeText(it.decision)}${isLateAndDecision(it) ? ' <b class="ob-latedec">متأخر وينتظر قراراً</b>' : ''}</span><span class="ob-row-n tnum">${daysAr(it.decisionDays)}</span>`
     : `<span class="ob-row-q">${escapeText(stageLabel(it.stage))}${it.estimated ? ' (مقدّرة)' : ''}</span><span class="ob-row-n tnum ${planBand(it)}">${daysAr(it.days)}</span>`;
   return `<button class="ob-row" data-item="${escapeAttr(it.id)}">
-    <span class="ob-row-name">${escapeText(it.name)}</span>
+    <span class="ob-row-name">${escapeText(nm(it.name))}</span>
     <span class="ob-row-where">${escapeText(where || '')}${it.raw?.orbit_owner ? ` · ${escapeText(it.raw.orbit_owner)}` : ''}</span>${meta}</button>`;
 }
 
@@ -571,9 +572,9 @@ function openCard(it, store, router, refresh) {
   bg.className = 'ob-card-bg';
   const path = [it.council?.name_ar, it.portfolio?.name_ar, it.concept?.name].filter(Boolean).join(' ‹ ');
   bg.innerHTML = `
-    <article class="ob-card" role="dialog" aria-modal="true" aria-label="${escapeAttr(it.name)}" style="--c:${escapeAttr(it.council?.color || '#8B6914')}">
+    <article class="ob-card" role="dialog" aria-modal="true" aria-label="${escapeAttr(nm(it.name))}" style="--c:${escapeAttr(it.council?.color || '#8B6914')}">
       <header>
-        <div><p class="ob-card-path">${escapeText(path)}</p><h3>${escapeText(it.name)}${it.paused ? ' <span class="badge-paused">موقوف</span>' : ''}${it.archived ? ' <span class="badge-archived">مؤرشف</span>' : ''}</h3></div>
+        <div><p class="ob-card-path">${escapeText(path)}</p><h3>${escapeText(nm(it.name))}${it.paused ? ' <span class="badge-paused">موقوف</span>' : ''}${it.archived ? ' <span class="badge-archived">مؤرشف</span>' : ''}</h3></div>
         <button class="btn-icon" data-close aria-label="إغلاق">✕</button>
       </header>
       <div class="ob-card-facts">
@@ -641,7 +642,7 @@ function openCard(it, store, router, refresh) {
       if (!box) return;
       const steps = nextSteps(plan);
       box.innerHTML = steps.length ? `<ol>${steps.map(t => `<li>${t.critical ? '<span class="crit" title="على المسار الحرج">حرج</span>' : ''}
-        <span class="nm">${escapeText(t.name || '')}</span><span class="dt tnum">${escapeText(t.start || '')}</span></li>`).join('')}</ol>`
+        <span class="nm">${escapeText(nm(t.name || ''))}</span><span class="dt tnum">${escapeText(t.start || '')}</span></li>`).join('')}</ol>`
         : '<p class="ob-none">كل مهام الخطة مكتملة ✓</p>';
     }).catch(() => {
       const box = bg.querySelector('[data-steps]');

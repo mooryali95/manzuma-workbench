@@ -4,6 +4,7 @@
  * ويعرض المعاينة (مطابَق، جديد، غير مطابق، متخطّى)، وينفّذ بنقرة بعد تأكيد الأثر، ويتراجع بنقرة (فوراً أو لاحقاً بالدفعة).
  * كل ما يُنشأ «مقترح للنقاش». لا يُكتب فوق مراحل قائمة، ولا يُنشأ مجلس. المنطق في plan-import-model.js.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { PLAN_2027 } from '../plan-2027-data.js';
 import { matchPlan, summary, buildOps, undoOps, batchesOf, STATUS_LABEL, spanDates, dayOf } from '../plan-import-model.js';
 import { PHASE_KINDS } from '../phase-kind.js';
@@ -35,7 +36,7 @@ function rowHtml(m) {
     return `<span class="ph-kind" data-kind="${attr(k)}" style="--phk:var(${PHASE_KINDS[k]?.token || '--line'})" title="${attr(`${dualDate(d.start_date)} ← ${dualDate(d.end_date)}`)}">${esc(PHASE_KINDS[k]?.label || k)}</span>`; }).join('');
   const ms = (m.row.ms || []).map(([at, l]) => `<span class="pi-ms" title="${attr(dualDate(dayOf(PLAN_2027.year, at)))}">◆ ${esc(l)}</span>`).join('');
   const pick = m.ambiguous ? `<label class="pi-force"><input type="checkbox" data-force="${attr(m.row.name)}"${force.has(m.row.name) ? ' checked' : ''}> أنشئه جديداً</label>` : '';
-  return `<li class="pi-row" data-pi-status="${m.status}"><div class="pi-h"><b>${esc(m.row.name)}</b>
+  return `<li class="pi-row" data-pi-status="${m.status}"><div class="pi-h"><b>${esc(nm(m.row.name))}</b>
     <span class="pi-st" data-st="${m.status}">${STATUS_LABEL[m.status]}</span><small class="muted">${esc(m.reason)}</small>${pick}</div>
     <div class="pi-segs">${segs}${ms}</div></li>`;
 }

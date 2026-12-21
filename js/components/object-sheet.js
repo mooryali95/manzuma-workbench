@@ -6,6 +6,7 @@
  * الأفعال الهدّامة تمر حصراً بـ confirmImpact (impact-dialog.js).
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { actionsFor, findObject, impactOf, pathOf, childrenLabel, KIND_LABEL, statusFor, inheritedReason } from '../admin-model.js';
 import { STATUS_LABEL } from '../lifecycle-model.js';
 import { escapeText as esc } from '../utils.js';
@@ -58,7 +59,7 @@ export function openObjectSheet({ store, router, kind, id, anchor = null, auth =
   el.innerHTML = `
     <header class="os-head">
       <div class="os-kind">${esc(KIND_LABEL[kind] || '')}</div>
-      <div class="os-name">${esc(im.name)} ${badge}</div>
+      <div class="os-name">${esc(nm(im.name))} ${badge}</div>
       ${inherited ? `<div class="os-inherit">${esc(inherited)}</div>` : ''}
       ${path.length ? `<div class="os-path">${path.map(esc).join(' <span aria-hidden="true">›</span> ')}</div>` : ''}
       ${kids ? `<div class="os-kids">${esc(kids)}</div>` : ''}

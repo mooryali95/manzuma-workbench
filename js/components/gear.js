@@ -9,6 +9,7 @@
  *   wireGears(container, (action, data, gearEl) => …)   // data = dataset الزر (id, k, …)
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 let open = null;        /* { pop, btn } */
@@ -24,7 +25,7 @@ export function gearHtml(actions, label, data = {}, { size = '', inButton = fals
   return `<span class="gear${size ? ' gear-' + size : ''}"${ds}>
     <${tag} ${btnAttrs} class="gear-btn" aria-haspopup="menu" aria-expanded="false" title="خيارات" aria-label="خيارات «${attr(label)}»">⚙</${tag}>
     <span class="gear-pop" role="menu" aria-label="خيارات «${attr(label)}»" hidden>
-      <span class="gear-title" aria-hidden="true">${esc(label)}</span>
+      <span class="gear-title" aria-hidden="true">${esc(nm(label))}</span>
       ${items.map(x => x.sep ? '<span class="gear-sep" role="separator"></span>'
         : `<${tag} ${inButton ? '' : 'type="button" '}role="menuitem" tabindex="-1" class="gear-item${x.danger ? ' danger' : ''}" data-ga="${attr(x.a)}"${x.hint ? ` title="${attr(x.hint)}"` : ''}>
             <span class="gear-ic" aria-hidden="true">${x.icon || ''}</span><span>${esc(x.label)}</span></${tag}>`).join('')}

@@ -5,6 +5,7 @@
  * (applySetupOps ← undoStructure، ولا يعمل دون اتصال).
  * من صفحة منتج: يُقترح معالج التخرّج القائم بدلاً منه (ينقل الأعمال والمهام ويحفظ الأصل).
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { planNewEntity, RELATIONS } from '../graduation-model.js';
 import { canGraduate, openGraduationWizard, isOwnerHere } from './graduation-wizard.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -50,11 +51,11 @@ export function openNewEntity(store, router, { fromProductId = '' } = {}) {
   };
   m.innerHTML = `<div class="modal-head"><h3 id="ne-title">🏛 كيان جديد</h3><button class="btn sm ghost" type="button" data-ne-x aria-label="إغلاق">✕</button></div>
     <div class="modal-body">
-      ${gradOk ? `<div class="it-next" data-ne-grad><b>هذا منتج</b><span>لتحويل «${esc(product.name || '')}» إلى كيان بأعماله ومهامه وحفظ أصله، استعمل معالج التخرّج.</span>
+      ${gradOk ? `<div class="it-next" data-ne-grad><b>هذا منتج</b><span>لتحويل «${esc(nm(product.name || ''))}» إلى كيان بأعماله ومهامه وحفظ أصله، استعمل معالج التخرّج.</span>
         <span class="it-next-acts"><button class="btn sm primary" type="button" data-ne-graduate>🎓 معالج التخرّج…</button></span></div>` : ''}
       <div class="field"><label for="ne-name">اسم الكيان <span aria-hidden="true">*</span></label><input id="ne-name" type="text" data-ne-name maxlength="80" required></div>
       <div class="field"><label for="ne-parent">مرتبط بكيان (اختياري)</label>
-        <select id="ne-parent" data-ne-parent><option value="">— مستقل —</option>${orgs.map(o => `<option value="${attr(o.id)}">${esc(o.name_ar)}</option>`).join('')}</select></div>
+        <select id="ne-parent" data-ne-parent><option value="">— مستقل —</option>${orgs.map(o => `<option value="${attr(o.id)}">${esc(nm(o.name_ar))}</option>`).join('')}</select></div>
       <fieldset class="gw-rel" data-ne-rel hidden><legend>العلاقة</legend>
         ${RELATIONS.map((r, i) => `<label><input type="radio" name="ne-rel" value="${attr(r.id)}" ${i === 0 ? 'checked' : ''}> ${esc(r.id === 'powered_by' ? 'بدعم من (Powered by)' : r.label)}</label>`).join('')}
       </fieldset>

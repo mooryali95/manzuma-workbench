@@ -5,6 +5,7 @@ import { personOptions } from '../governance-model.js';
  *   #reqs?council=ID                   ← متطلبات مجلس واحد: الحالة، الموعد، المسؤول، الملاحظة، «أسند…»، «＋ متطلب»، الترتيب، «اطلب الاستكمال»
  *   «القوالب…» للمالك: مجمّعة بالكيان ثم النوع.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity } from '../entity-group-model.js';   /* S3 */
 import { isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { crumbsHtml } from '../components/crumbs.js';   /* S3 */
@@ -92,12 +93,12 @@ function renderMatrix(root, store, router, params, all) {
         <thead><tr><th scope="col" class="rq-cn">المجلس</th><th scope="col">الإنجاز</th>${M.columns.map(c => `<th scope="col" class="rq-col"><span>${esc(c.title)}</span></th>`).join('')}</tr></thead>
         ${groupsView.map(g => `<tbody data-group="${attr(g.key)}"${g.eg ? ` data-eg-org="${attr(g.eg.key)}"` : ''}>
           ${g.head === false ? '' : `<tr class="rq-grp"><th scope="rowgroup" colspan="${M.columns.length + 2}">
-            <span class="rq-grp-n eg-org-h">${esc(g.name_ar)}${g.eg && !g.eg.org && isOwnerOf(store) ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</span>
+            <span class="rq-grp-n eg-org-h">${esc(nm(g.name_ar))}${g.eg && !g.eg.org && isOwnerOf(store) ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</span>
             <span class="rq-agg tnum" data-agg>${g.agg.councils} ${g.agg.councils === 1 ? 'مجلس' : 'مجالس'} · متوسط ${g.agg.avg}%${g.agg.overdue ? ` · ⚠ ${g.agg.overdue} متأخر` : ''}${g.agg.mostMissing ? ` · الأكثر نقصاً: «${esc(g.agg.mostMissing.title)}» (${g.agg.mostMissing.count})` : ''}</span>
           </th></tr>`}
           ${(g.kinds || [{ kind: null, items: g.rows }]).map(k => `${k.kind ? `<tr class="rq-kind" data-eg-kind="${attr(k.kind.id)}"><th scope="rowgroup" colspan="${M.columns.length + 2}" class="eg-kind-h">${esc(k.kind.label)}</th></tr>` : ''}
           ${k.items.map(r => `<tr class="rq-row" data-council="${attr(r.council.id)}">
-            <th scope="row" class="rq-cn"><a href="#reqs?council=${encodeURIComponent(r.council.id)}">${esc(r.council.name_ar || '')}</a>
+            <th scope="row" class="rq-cn"><a href="#reqs?council=${encodeURIComponent(r.council.id)}">${esc(nm(r.council.name_ar || ''))}</a>
               <small>${esc(lens === 'kind' ? r.org_name : kindOf(r.council))}</small></th>
             <td class="tnum rq-pct">${r.sum.seeded ? `${r.sum.done}/${r.sum.total}` : '—'}${r.sum.overdue ? ` <span class="rq-od">⚠ ${r.sum.overdue}</span>` : ''}</td>
             ${M.columns.map(c => `<td>${cell(r.cells.get(c.key))}</td>`).join('')}
@@ -140,7 +141,7 @@ function renderOne(root, store, router, council) {
   root.innerHTML = `
     ${crumbsHtml(withSection(crumbsFor(store.full, { kind: 'council', id: council.id }), { label: 'المتطلبات', href: '#reqs' }), { extraClass: 'rq-crumbs' })}
     <section class="rq-hero rq-hero-one">
-      <div><h2 class="rq-h">${esc(council.icon || '🏛')} ${esc(council.name_ar || '')}</h2>
+      <div><h2 class="rq-h">${esc(council.icon || '🏛')} ${esc(nm(council.name_ar || ''))}</h2>
         <p class="rq-sub tnum" data-req-line>${esc(sum.line)}</p>
         <span class="rq-bar" aria-hidden="true"><i style="width:${sum.pct}%"></i></span></div>
       <div class="rq-acts">
@@ -188,7 +189,7 @@ function renderOne(root, store, router, council) {
 function reqItem(r, can, i, n) {
   const meta = [
     r.row.due_on ? `<span class="rq-due${r.overdue ? ' is-late' : ''}">${r.overdue ? '⚠ متأخر · ' : ''}${esc(dualDate(r.row.due_on))}</span>` : '',
-    r.owner ? `<span>👤 ${esc(r.owner.name_ar || '')}</span>` : '',
+    r.owner ? `<span>👤 ${esc(nm(r.owner.name_ar || ''))}</span>` : '',
     r.task ? `<a class="rq-task" data-task-link href="#tasks">📋 ${r.task.done ? 'مهمة منجزة' : 'مرتبط بمهمة مفتوحة'}${r.task.assignee ? ` · ${esc(r.task.assignee)}` : ''}</a>` : '',
     r.auto === 'seats' ? '<span>يُحسب من المقاعد</span>' : ''
   ].filter(Boolean).join('');
@@ -226,7 +227,7 @@ function renderTemplates(root, store, router) {
       <p class="rq-sub">مبنية للكيان: الأخص يغلب (كيان ونوع ← كيان ← نوع ← الافتراضي) عند تطابق العنوان.</p></div>
       <div class="rq-acts">${can ? '<button type="button" class="btn sm primary" data-tadd>＋ قالب</button>' : ''}</div></section>
     ${can ? '' : '<p class="rq-empty">القوالب يعدّلها المالك وحده.</p>'}
-    ${G.map(og => `<section class="rq-tg" data-org="${attr(og.org_id || '')}"><h3 class="rq-tg-h">${esc(og.name_ar)}</h3>
+    ${G.map(og => `<section class="rq-tg" data-org="${attr(og.org_id || '')}"><h3 class="rq-tg-h">${esc(nm(og.name_ar))}</h3>
       ${og.kinds.map(kg => `<div class="rq-tk"><h4>${esc(kg.label_ar)}</h4><ol class="rq-tl">
         ${kg.items.map((t, i) => `<li data-tpl-id="${attr(t.id)}"><span>${esc(t.title)}${t.auto_kind === 'seats' ? ' <small>(محسوب)</small>' : ''}</span>
           ${can ? `<span class="rq-item-a">

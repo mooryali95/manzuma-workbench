@@ -7,6 +7,7 @@
  *    بمن حذفه ومتى ومن أين، والأيام الباقية قبل حذفه نهائياً (30 أو 90 يوماً)، واستعادة أو حذف نهائي.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { confirmImpact } from '../components/impact-dialog.js';
 import { confirm as confirmDialog } from '../components/modal.js';
@@ -94,7 +95,7 @@ function archivedPanel(panel, store, canWrite, again) {
             <h4 class="ar-name">${TRASH_KINDS[r._tb]?.icon || ''} ${esc(nameOf(r))} <span class="badge-archived">${STATUS_LABEL.archived}</span></h4>
             <p class="ar-meta">${from ? `${esc(from)} · ` : ''}أُرشف ${esc(timeAgo(r.archived_at))}${r.archived_at ? ` · ${esc(dateOf(r.archived_at))}` : ''}${r.archived_by ? ` · ${esc(r.archived_by)}` : ''}${mates ? ` · <b>أُرشف معه ${count(mates, 'item')}</b>` : ''}</p>
             ${what(r) ? `<p class="ar-sum">${esc(what(r))}</p>` : ''}
-            ${ct?.items.length ? `<ul class="pf-del-list">${ct.items.slice(0, 8).map(i => `<li>${icon[i._kind]} ${esc(i.name)}</li>`).join('')}${ct.items.length > 8 ? `<li class="more">و${ct.items.length - 8} غيرها</li>` : ''}</ul>` : ''}
+            ${ct?.items.length ? `<ul class="pf-del-list">${ct.items.slice(0, 8).map(i => `<li>${icon[i._kind]} ${esc(nm(i.name))}</li>`).join('')}${ct.items.length > 8 ? `<li class="more">و${ct.items.length - 8} غيرها</li>` : ''}</ul>` : ''}
           </div>
           ${canWrite ? `<div class="ar-acts">
             <button class="btn primary sm" type="button" data-ar="restore" data-k="${attr(r._tb + ':' + r.id)}">↺ استعادة${mates ? ` (${mates + 1})` : ''}</button>

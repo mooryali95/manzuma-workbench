@@ -76,6 +76,7 @@ import { parseContext, hasContextParams, contextParams, setActiveFilter, activeF
 import { contextFilter } from './health-model.js';   /* R3 */
 import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
+import { setDisplayScope } from './terms.js';   /* T3 «لغة واحدة» */
 import { applyLevel, resolveLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
@@ -234,6 +235,7 @@ class Router {
     /* v6.61: اللوحة بلا نطاق في الرابط = «كل المحافظ» كما تقول الشارة؛ يُمسح المحفوظ كي لا يعود مجلس سابق */
     /* v6.61: لا مسح ضمني للنطاق؛ «كل المحافظ» و«الكل» يمسحانه صراحةً. النطاق المحفوظ يرافق التنقل */
     /* وحّد مستوى الرابط والصفحة قبل حساب النطاق والرسم. */
+    setDisplayScope('');   /* T3: القمة وما خارج المستويات تُبقي لاحقة الكيان */
     if (!OUTSIDE_VIEWS.has(view) && store.orgsEnabled) {
       /* روابط خريطة العلاقات القديمة تختار المستوى نفسه. الاختيار الصريح يسبق الرابط القديم والذاكرة. */
       const legacyOrg = view === 'relations' && params.rl_o && params.rl_o !== '__none';
@@ -243,6 +245,7 @@ class Router {
       }
       const eff = effectiveParams(params);
       const lvl = resolveLevel(view, eff, store.full);
+      { const oid = lvl?.orgId || (view === 'org' ? params.o : null); setDisplayScope(oid ? (store.orgById(oid)?.name_ar || '') : ''); }   /* T3: لا لاحقة كيان داخل نطاقه */
       const ap = levelRouteParams(view, params, eff, lvl, store.full);
       if (ap.changed || legacyOrg) {
         params = ap.params;
@@ -271,6 +274,7 @@ class Router {
       lastLevelView = view;
     }
     levelByBar = false;
+    if (view === 'org' && params.o) setDisplayScope(store.orgById(params.o)?.name_ar || '');   /* T3: صفحة الكيان نطاقه */
     const scope = resolvedScope(view, params);
     if (scope.councilId && scope.councilId !== store.councilId) store.setCouncil(scope.councilId);
     if (scope.pfId && view === 'portfolio') { try { pushRecent(scope.pfId); } catch {} }
