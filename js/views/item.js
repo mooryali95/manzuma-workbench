@@ -35,7 +35,7 @@ import { tagsOf, tagStats, tagsOn } from '../tags-model.js';
 
 import { openLinkPlanModal, openInPlanner, createPlanFor } from '../components/planner-view.js';
 import { renderFinanceTab } from '../components/finance-tab.js';   /* v6.70 */
-import { healthWarnings } from '../health-model.js';
+import { healthWarnings, isDone as isDoneWork } from '../health-model.js';
 import { loadRowHistory, ROW_HISTORY_PAGE } from '../audit-model.js';
 import { auditRowHtml } from '../components/audit-panel.js';
 import { friendlyError, toastInfo, toastError } from '../components/toast.js';
@@ -278,7 +278,7 @@ function renderOverview(panel, store, ctx, { pct, pctSrc, decisions, openActions
 
 function worksHtml(store, children, canWrite) {
   const ents = new Map((store.state.entities || []).map(e => [String(e.id), e]));
-  const { open, closed } = splitClosed(children);   /* C1: المكتملة مطوية بتاريخ إغلاقها */
+  const { open, closed } = splitClosed(children, isDoneWork);   /* C1: المكتملة مطوية بتاريخ إغلاقها */
   const rows = open.map(c => {
     const p = store.planOf(c);
     const pct = p ? Math.round(Number(p.overall_pct) || 0) : null;

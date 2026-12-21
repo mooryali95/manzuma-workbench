@@ -17,7 +17,7 @@ import { dayDiff, addDays } from './dates.js';
 import { isRedOpen } from './finance-model.js';
 import { DONE } from './scope-model.js';
 import { latePhase, isDone } from './metrics.js';
-import { hasBaseline, LATE_NO_BASELINE, countedWork } from './health-model.js';   /* R1: وسم «متأخر (بلا خط أساس)» */   /* L1: تعريف المرحلة المتأخرة الواحد */
+import { hasBaseline, LATE_NO_BASELINE, countedWork, needsFormalClose } from './health-model.js';   /* R1: وسم «متأخر (بلا خط أساس)» */   /* L1: تعريف المرحلة المتأخرة الواحد */
 import { visibleWorks, seesPortfolios } from './visible-works.js';
    /* L3: المصفاة الواحدة */
 
@@ -41,7 +41,9 @@ export const NEED_TYPES = {
   task:     { icon: '✅', label: 'مهمة اليوم', action: 'افتح', rank: 6 },
   /* C1: الإغلاق مقابل المخطِّط */
   close_gap:   { icon: '⚠', label: 'فرق مع المخطِّط', action: 'افتح في المخطِّط', rank: 7 },
-  close_ready: { icon: '✅', label: 'جاهز للإغلاق', action: 'أغلق', rank: 8 }
+  close_ready: { icon: '✅', label: 'جاهز للإغلاق', action: 'أغلق', rank: 8 },
+  /* D1: مكتمل بالحالة القديمة (completed) ولم يُغلق رسمياً: خارج العدّ أصلاً، والحاجة تنظيف السجل */
+  close_formal: { icon: '📁', label: 'أغلقه رسمياً', action: 'أغلقه رسمياً', rank: 9 }
 };
 export const NEED_LIMIT = 7;
 export const SOON_DAYS = 30;
@@ -196,6 +198,15 @@ export function buildCockpit(full = {}, opts = {}) {
       sub: t.assignee ? `← ${S(t.assignee)}` : 'مستحقة اليوم', href: '#tasks', cids: cid != null ? [S(cid)] : [], ref: S(t.id), due: today });
   }
   /* C1: المغلق هنا والمخطِّط ما زال مفتوحاً ← «فرق مع المخطِّط»؛ المفتوح وكل مهامه منجزة ← «جاهز للإغلاق» */
+  /* D1: المكتمل بالحالة القديمة بلا closed_at ← «أغلقه رسمياً» (الفعل الجماعي «أغلق الكل» في الطابور) */
+  if (closeOf) for (const w of live) {
+    if (!needsFormalClose(w) || w.entity_type === 'منتج' || (full.products || []).some(p => S(p.id) === S(w.id))) continue;
+    const home = resolveHome(w, full);
+    const cid = S(home.councilId || pfs.get(S(home.portfolioId))?.council_id || '');
+    const tb = (full.initiatives || []).some(x => S(x.id) === S(w.id)) ? 'initiatives' : 'projects';
+    needs.push({ type: 'close_formal', key: 'close-formal:' + S(w.id), weight: 0, title: nameOf(w), sub: 'حالته «مكتمل» ولم يُغلق رسمياً',
+      href: '#item?id=' + enc(S(w.id)) + '&act=close', follow: closeCan ? !closeCan(w) : !may(cid), cids: cid ? [cid] : [], ref: S(w.id), tb });
+  }
   if (closeOf) for (const w of live) {
     if (isDone(w.status) || w.entity_type === 'منتج') continue;
     const st = closeOf(w);

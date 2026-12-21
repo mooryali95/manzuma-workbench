@@ -22,11 +22,14 @@ export const isQueueKind = (k) => QUEUE_KINDS.includes(S(k));
 /* صيغ العدد من ar.js (واحد · اثنان · 3–10 · 11+) */
 const TASKS = ['مهمة', 'مهمتان', 'مهام', 'مهمة'];
 const MEETINGS = ['اجتماع', 'اجتماعان', 'اجتماعات', 'اجتماعاً'];
+const WORKS = ['عمل', 'عملان', 'أعمال', 'عملاً'];
 export const BULK = {
   reqs:  { verb: 'أسند', head: (n) => `سيُنشأ للمتطلبات: ${count(n, TASKS)} إسناد` },
   seats: { verb: 'اطلب الإكمال', head: (n) => `سيُنشأ «أكمل المقاعد»: ${count(n, TASKS)}` },
   task:  { verb: 'أنجز', head: (n) => `سيُنجز: ${count(n, TASKS)}` },
-  mi:    { verb: 'تجاهل', head: (n) => `سيُتجاهل من MI: ${count(n, MEETINGS)}` }
+  mi:    { verb: 'تجاهل', head: (n) => `سيُتجاهل من MI: ${count(n, MEETINGS)}` },
+  /* D1: إغلاق رسمي هنا فقط (closed_at)، بلا كتابة في المخطِّط؛ «تراجع» يمسح حقول الإغلاق */
+  close_formal: { verb: 'أغلق', head: (n) => `سيُغلق رسمياً: ${count(n, WORKS)} (هنا فقط، لا كتابة في المخطِّط)` }
 };
 export const hasBulk = (type) => Object.prototype.hasOwnProperty.call(BULK, S(type));
 
@@ -83,6 +86,7 @@ export function isSelectable(row, can = {}) {
     return !!can.tasks && (row.cids || []).length > 0 && row.cids.every(cid => !!w(S(cid)));
   }
   if (row.type === 'mi') return !!can.mi && (row.ids || []).length > 0;
+  if (row.type === 'close_formal') return !!can.close && !!row.ref;   /* D1: المالك والمحرر (canCloseWork في row.follow) */
   return false;
 }
 
@@ -93,11 +97,11 @@ export function isSelectable(row, can = {}) {
  *  items: للمعاينة [{ head, plus:[نص] }] ؛ opts: { today, miRows }
  *  لا تكرار: متطلب بمهمة مفتوحة، أو مجلس بمهمة «أكمل المقاعد» مفتوحة، لا يُنشأ له جديد.
  */
-export function bulkPlan(full = {}, rows = [], { today = '', miRows = [] } = {}) {
+export function bulkPlan(full = {}, rows = [], { today = '', miRows = [], closeAt = '', closeBy = '' } = {}) {
   const ops = [];
   const councils = new Map((full.councils || []).map(c => [S(c.id), c]));
   const openTasks = (full.tasks || []).filter(t => !t.deleted_at && !t.done);
-  const seenReq = new Set(), seenSeat = new Set(), seenTask = new Set(), seenMi = new Set();
+  const seenReq = new Set(), seenSeat = new Set(), seenTask = new Set(), seenMi = new Set(), seenClose = new Set();
   for (const r of rows) {
     if (r.type === 'reqs') {
       for (const cid of r.cids || []) {
@@ -134,10 +138,19 @@ export function bulkPlan(full = {}, rows = [], { today = '', miRows = [] } = {})
         seenMi.add(S(id));
         ops.push({ op: 'miIgnore', id: S(id), title: S(m?.title) || 'اجتماع' });
       }
+    } else if (r.type === 'close_formal') {
+      /* ما زال «مكتمل» بلا closed_at لحظة النقر؛ ما أُغلق منذئذٍ يُسقط */
+      const tb = r.tb === 'initiatives' ? 'initiatives' : 'projects';
+      const w = (full[tb] || []).find(x => S(x.id) === S(r.ref));
+      if (!w || seenClose.has(S(r.ref)) || w.closed_at || S(w.status).toLowerCase() !== 'completed') continue;
+      seenClose.add(S(r.ref));
+      ops.push({ op: 'closeFormal', table: tb, id: S(w.id), title: nameOf(w),
+        patch: { closed_at: closeAt || (today ? `${today}T12:00:00+03:00` : new Date().toISOString()), closed_by: S(closeBy).slice(0, 200) || null,
+          close_note: 'إغلاق رسمي لعمل مكتمل (تنظيف السجل)', close_sync: 'local' } });
     }
   }
-  const KIND_OF = { reqTask: 'reqs', seatTask: 'seats', taskDone: 'task', miIgnore: 'mi' };
-  const counts = { reqs: 0, seats: 0, task: 0, mi: 0 };
+  const KIND_OF = { reqTask: 'reqs', seatTask: 'seats', taskDone: 'task', miIgnore: 'mi', closeFormal: 'close_formal' };
+  const counts = { reqs: 0, seats: 0, task: 0, mi: 0, close_formal: 0 };
   for (const o of ops) counts[KIND_OF[o.op]]++;
   const items = Object.entries(counts).filter(([, n]) => n)
     .map(([k, n]) => ({ head: BULK[k].head(n), plus: ops.filter(o => KIND_OF[o.op] === k).map(o => o.title) }));
@@ -146,6 +159,7 @@ export function bulkPlan(full = {}, rows = [], { today = '', miRows = [] } = {})
   if (created) parts.push(`سيُنشأ ${count(created, TASKS)}`);
   if (counts.task) parts.push(`يُنجز ${count(counts.task, TASKS)}`);
   if (counts.mi) parts.push(`يُتجاهل ${count(counts.mi, MEETINGS)} من MI`);
+  if (counts.close_formal) parts.push(`يُغلق رسمياً ${count(counts.close_formal, WORKS)}`);
   return { ops, items, counts, empty: !ops.length, summary: parts.length ? parts.join(' و') + '…' : 'لا شيء يُطبَّق: المحدد مُسنَد أو منجز بالفعل.' };
 }
 
@@ -163,6 +177,7 @@ export function undoPlan(done = []) {
     } else if (d.op === 'seatTask') { if (d.taskId) steps.push({ undo: 'removeTask', id: S(d.taskId) }); }
     else if (d.op === 'taskDone') steps.push({ undo: 'taskOpen', id: S(d.id) });
     else if (d.op === 'miIgnore') steps.push({ undo: 'miState', id: S(d.id), state: 'new' });
+    else if (d.op === 'closeFormal') steps.push({ undo: 'reopen', table: d.table, id: S(d.id) });
   }
   return steps;
 }

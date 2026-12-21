@@ -23,7 +23,7 @@ import { APP } from '../config.js';
 import { riyadhToday, addDays } from './dates.js';
 import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
 import { riskSignals, spendPct, spendAhead, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70 */
-import { phasesLateOf, phasesSoonOf, lateTask, itemHealth as metricsItemHealth, HEALTH_DEFAULTS, DELAY, isDone } from './metrics.js';
+import { phasesLateOf, phasesSoonOf, lateTask, itemHealth as metricsItemHealth, HEALTH_DEFAULTS, DELAY, isDone as statusDone } from './metrics.js';
 import { visibleWorks } from './visible-works.js';
 import { ctxPredicate } from './context-model.js';   /* R3 */
 import { resolveHome } from './hierarchy-model.js';   /* R1: عضوية «العمل» الواحدة (كقمرة القيادة) */
@@ -175,7 +175,12 @@ export const verdictOfData = (full, raw, today = riyadhToday(), life = null) => 
 export const TALLY_KEYS = ['late', 'at_risk', 'on_track', 'noplan', 'paused'];
 export const emptyTally = () => ({ n: 0, late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 });
 /* العمل المعدود: حيّ (visibleWorks) وغير منجز. C1: المغلق (closed_at) منجز كالمكتمل، هنا وحده */
-export const countedWork = (raw) => !!raw && !isDone(raw.status) && !isClosed(raw);
+/* D1 «المكتمل واحد في كل مكان»: التعريف الواحد للعمل المنجز = مغلق رسمياً (closed_at) أو حالته منجزة
+   (completed القديمة، ومعها done/closed/cancelled من metrics.DONE). كل عدّ أو قائمة تستثني المنجز تستعمله. */
+export const isDone = (raw) => !!raw && (isClosed(raw) || statusDone(raw.status));
+/* المكتمل بالحالة القديمة ولم يُغلق رسمياً بعد (حاجة «أغلقه رسمياً» في قمرة القيادة والطابور) */
+export const needsFormalClose = (raw) => !!raw && !isClosed(raw) && String(raw.status ?? '').toLowerCase() === 'completed';
+export const countedWork = (raw) => !!raw && !isDone(raw);
 /* الأعمال المعدودة في المستوى (level من resolveLevel؛ access كما في قمرة القيادة) */
 /* R3: filters = { per, tags } (سياق صريح) أو null/undefined ← مرشّح السياق النشط للعرض الحالي */
 export function contextFilter(store, filters, today = riyadhToday()) {

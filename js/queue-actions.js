@@ -4,6 +4,7 @@
  */
 import { undoPlan } from './queue-model.js';
 import { miSetState } from './mi-actions.js';
+import { reopenPatch } from './close-model.js';
 
 const nowIso = () => new Date().toISOString();
 
@@ -42,6 +43,10 @@ export async function execPlan(store, plan) {
       } else if (o.op === 'miIgnore') {
         await miSetState(store, { id: o.id }, 'ignored');
         done.push({ op: o.op, id: o.id });
+      } else if (o.op === 'closeFormal') {
+        /* D1: إغلاق هنا فقط عبر actUpdate (يصطف دون اتصال كأي تعديل)؛ لا plan-edit */
+        await store.actUpdate(o.table, o.id, o.patch, `إغلاق رسمي «${o.title}» من الطابور`);
+        done.push({ op: o.op, table: o.table, id: o.id });
       }
     }
   } catch (e) { await revertSteps(store, undoPlan(done), new Set()).catch(() => {}); throw e; }
@@ -57,6 +62,7 @@ export async function revertSteps(store, steps, reverted) {
     else if (s.undo === 'restoreReq') await store.actUpdate('council_reqs', s.id, s.before, 'تراجع عن الإسناد');
     else if (s.undo === 'taskOpen') { if (hasTask(store, s.id)) await store.taskUpdate(s.id, { done: false, done_at: null }); }
     else if (s.undo === 'miState') await miSetState(store, { id: s.id }, s.state);
+    else if (s.undo === 'reopen') await store.actUpdate(s.table, s.id, reopenPatch(), 'تراجع عن الإغلاق الرسمي');
     reverted.add(i);
   }
 }

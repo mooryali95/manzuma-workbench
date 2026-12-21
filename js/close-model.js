@@ -82,10 +82,11 @@ export function closePatch({ at, by = '', note = '', sync = 'local' } = {}) {
 export const reopenPatch = () => ({ closed_at: null, closed_by: null, close_note: null, close_sync: null });
 
 /* تقسيم قائمة أعمال إلى مفتوحة ومكتملة (للقسم المطوي «المكتملة (n)») */
-export function splitClosed(rows = []) {
+/* D1: done اختياري (health-model.isDone) فيدخل المكتمل بالحالة القديمة أيضاً */
+export function splitClosed(rows = [], done = isClosed) {
   const open = [], closed = [];
-  for (const r of rows || []) (isClosed(r) ? closed : open).push(r);
-  closed.sort((a, b) => String(b.closed_at).localeCompare(String(a.closed_at)));
+  for (const r of rows || []) (done(r) ? closed : open).push(r);
+  closed.sort((a, b) => String(b.closed_at || '').localeCompare(String(a.closed_at || '')));
   return { open, closed };
 }
 

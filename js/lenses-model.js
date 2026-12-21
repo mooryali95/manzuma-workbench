@@ -16,7 +16,7 @@ import { seatsOf, seatSummary } from './seats-model.js';
 import { reqsOf, reqSummary } from './reqs-model.js';
 import { resolveKind, kindList } from './kind-model.js';
 import { resolveHome } from './hierarchy-model.js';
-import { isClosed } from './close-model.js';   /* C1 */
+import { isDone } from './health-model.js';   /* D1: تعريف المنجز الواحد */
 
 export const LENS_KEYS = ['pf', 'council', 'org'];
 export const LENS_LABEL = { pf: 'المحافظ', council: 'المجالس', org: 'الكيانات' };
@@ -104,7 +104,7 @@ export function lensContext(full, opts = {}) {
   const worksByPf = new Map();
   const homeById = new Map();   /* العمل الحي ← موطنه (أي محفظة حية، داخل النطاق أو خارجه) */
   for (const { t, r } of items.values()) {
-    if (!workLive(t, r) || isClosed(r)) continue;   /* C1: المغلق منجز، خارج العدّ */
+    if (!workLive(t, r) || isDone(r)) continue;   /* D1: المنجز (المغلق والمكتمل) خارج العدّ */
     const pf = pfOfItem(r);
     homeById.set(S(r.id), pf);
     if (!pfById.has(pf)) continue;
