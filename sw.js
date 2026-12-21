@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.163.0';
+const VERSION = '6.164.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -209,6 +209,7 @@ const ASSETS = [
   '/js/kpi-model.js',
   '/js/labels.js',
   '/js/lazy-view.js',
+  '/js/lead-readonly.js',
   '/js/lenses-model.js',
   '/js/level-model.js',
   '/js/library-model.js',
@@ -354,7 +355,8 @@ const ASSETS = [
   '/js/workshop-actions.js',
   '/js/workshop-ai-actions.js',
   '/js/workshop-match-model.js',
-  '/js/workshop-model.js'
+  '/js/workshop-model.js',
+  '/js/write-gate.js'
 ];
 
 const STATIC_PATHS = new Set(ASSETS);

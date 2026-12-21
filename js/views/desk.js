@@ -1,10 +1,10 @@
 /**
  * views/desk.js (R5 «مكتب التشغيل»)
- * «اليوم» في «التشغيل» مكتب واحد بأقسام (#today?dk=today|tasks|projects|queue):
+ * «اليوم» مكتب واحد بأقسام (#today?dk=today|tasks|projects|queue):
  *  اليوم (renderToday) · مهامي (renderTasks) · مشاريعي (renderMyWorks) · الطابور (renderQueue) — كلٌّ داخل جسم المكتب.
  *  العدّادات: «اليوم» = المتأخر + المعرّض من levelTally (health-model، المصدر الواحد)، و«مشاريعي» من myWorksList،
  *  و«الطابور» من queueRows و«مهامي» من openTaskCount: الدالتان اللتان ترسمان القسمين (بالنطاق وتكليفات القرارات).
- *  «القيادة» لا تمر من هنا (renderToday كما هو).
+ *  T2: الوضعان يمران من هنا؛ «القيادة» تقرأ أقسامه (lead-readonly.js) و«اليوم» بكثافتها.
  */
 import { resolveDesk, deskCounts, deskTabs } from '../desk-model.js';
 import { levelTally } from '../health-model.js';

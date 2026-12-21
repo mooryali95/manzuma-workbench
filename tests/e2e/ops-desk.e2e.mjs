@@ -325,23 +325,25 @@ try {
     await ctx.close();
   }
 
-  /* ─── «القيادة» بلا تغيير ─── */
+  /* ─── T2: «القيادة» بالهيكل نفسه: المكتب نفسه بأقسامه، و«اليوم» يُقرأ بكثافة القيادة وأقسام العمل بلا أفعال ─── */
   {
     TAG = '[lead]';
-    console.log(`${TAG} (11) القيادة`);
+    console.log(`${TAG} (11) القيادة: المكتب نفسه للقراءة`);
     const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block' });
     await ctx.route(u => !u.href.startsWith(base), r => r.abort());
     const page = await boot(ctx, '#board', 'lead');
     await waitFn(page, () => !!document.querySelector('[data-lead-page="board"]'));
     check(await page.locator('[data-works-table], [data-wt-edit]').count() === 0, 'لا جدول تحرير في «القيادة»');
     const tabs = await page.$$eval('.main-nav .nav-link[data-nav]', xs => xs.filter(x => !x.hidden).map(x => x.dataset.nav).join(','));
-    check(tabs === 'overview,entities,governance,plan', 'أربعة تبويبات', tabs);
+    check(tabs === 'today,overview,hub,councils,brands,resources,plan', 'التبويبات نفسها («اليوم» أولاً)', tabs);
     await go(page, '#today');
     await waitFn(page, () => !!document.querySelector('.td'));
-    check(await page.locator('.desk-tabs').count() === 0, '«اليوم» بلا أقسام المكتب');
+    check(await page.locator('.desk-tabs [data-dk]').count() >= 3, '«اليوم» المكتب نفسه بأقسامه');
+    check(await page.locator('[data-lead-page="today"]').count() === 1, '«اليوم» بكثافة القيادة (ملخص بلا أدوات)');
     await go(page, '#tasks');
     await page.waitForTimeout(300);
-    check((await hash(page)).startsWith('#tasks'), '#tasks في «القيادة» بلا تحويل', await hash(page));
+    check((await hash(page)).startsWith('#today?dk=tasks'), 'T2: #tasks ← قسم المكتب في الوضعين', await hash(page));
+    check(await page.locator('#app-root[data-ro="lead"]').count() === 1 && await page.$$eval('#app-root input[type="checkbox"]', xs => xs.filter(x => x.offsetParent !== null).length) === 0, 'مهامي في القيادة للقراءة (بلا خانات إنجاز)');
     check(!page._errs.length, 'لا أخطاء JavaScript', page._errs.join(' | '));
     await ctx.close();
   }

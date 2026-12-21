@@ -45,8 +45,8 @@ function renderPulseList(root, store, params) {
   root.innerHTML = `<section class="px-page" data-pulse-list="${attr(key)}" data-n="${rows.length}">
     <header class="px-head"><h2>${esc(PULSE[key].icon)} ${esc(PULSE[key].title)} <span class="px-n tnum" data-pulse-count>${rows.length}</span></h2>
       <span class="it-muted">${esc(m.name)}</span>
-      <a class="btn sm ghost" href="${attr(back)}">العودة إلى نظرة</a></header>
-    <nav class="px-tabs" aria-label="أرقام نظرة">${PULSE_KEYS.map(k => `<a class="btn sm${k === key ? ' primary' : ''}" href="${attr(activeFilter() ? withCtx(pulseHref(k, lv), activeFilter().ctx) : pulseHref(k, lv))}"${k === key ? ' aria-current="page"' : ''}>${esc(PULSE[k].label)} <b class="tnum">${m.counts[k]}</b></a>`).join('')}</nav>
+      <a class="btn sm ghost" href="${attr(back)}">العودة إلى الملخص</a></header>
+    <nav class="px-tabs" aria-label="أرقام الملخص">${PULSE_KEYS.map(k => `<a class="btn sm${k === key ? ' primary' : ''}" href="${attr(activeFilter() ? withCtx(pulseHref(k, lv), activeFilter().ctx) : pulseHref(k, lv))}"${k === key ? ' aria-current="page"' : ''}>${esc(PULSE[k].label)} <b class="tnum">${m.counts[k]}</b></a>`).join('')}</nav>
     ${rows.length ? `<ol class="px-rows" role="list">${rows.map(r => `<li class="px-row" data-pulse-row="${attr(r.key)}" data-pulse-type="${attr(r.type)}">
       <a href="${attr(r.href)}">${esc(r.title)}</a><span class="px-sub">${r.label ? esc(r.label) + ' · ' : ''}${esc(r.sub)}</span>
       <span class="px-badge${r.follow ? ' follow' : ''}">${r.follow ? 'للمتابعة' : esc(r.action || 'افتح')}</span></li>`).join('')}</ol>`

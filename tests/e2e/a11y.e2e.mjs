@@ -235,15 +235,17 @@ try {
         check(!vg.length, '#entities (شبكة الكيان) بلا مخالفات', `${vg.length}: ` + vg.slice(0, 20).join(' | '));
       }
     }
-    /* V2: التبويبات الستة وأيقونات «اليوم/الورش/الإدارة» خارج المستوى: اسم لقارئ الشاشة، وتركيز بلوحة المفاتيح */
-    console.log(`${TAG} (a3) التبويبات الستة والأيقونات`);
+    /* T2: التبويبات السبعة وأيقونتا «الورش/الإدارة» خارج المستوى: اسم لقارئ الشاشة، وتركيز بلوحة المفاتيح */
+    console.log(`${TAG} (a3) التبويبات السبعة والأيقونات`);
     await gotoHash(page, '#lenses?lv=org');
     const nav = await page.evaluate(() => ({
       tabs: [...document.querySelectorAll('.main-nav .nav-link')].map(a => a.textContent.trim()),
       util: [...document.querySelectorAll('.util-nav .util-link')].map(a => ({ name: a.getAttribute('aria-label'), tab: a.tabIndex, cur: a.getAttribute('aria-current') })),
       cur: document.querySelector('.main-nav .nav-link[aria-current="page"]')?.dataset.nav || '' }));
-    /* R4: «القيادة» (الافتراضي هنا) أربعة تبويبات بالضبط: الملخص · الكيانات · الحوكمة · الخطة (التشغيل ستة كما هو) */
-    check(nav.tabs.length === 4 && nav.cur === 'overview', 'أربعة تبويبات في القيادة والنشط بـaria-current', JSON.stringify(nav));
+    /* T2: تنقل واحد في الوضعين: سبعة تبويبات بأسماء ظاهرة، «اليوم» أولاً باسمه، والنشط بـaria-current */
+    check(nav.tabs.length === 7 && nav.tabs[0].startsWith('اليوم') && nav.cur === 'overview', 'سبعة تبويبات و«اليوم» أولاً باسمه والنشط بـaria-current', JSON.stringify(nav));
+    const note = await page.evaluate(() => { const sw = document.querySelector('.mode-sw'); const id = sw?.getAttribute('aria-describedby'); return id ? document.getElementById(id)?.textContent.trim() : ''; });
+    check(/القيادة: ملخص للقرار — التشغيل: مكتب العمل اليومي/.test(note), 'مفتاح الوضع موصوف بسطر الشرح (aria-describedby)', note);
     check(nav.util.length >= 2 && nav.util.every(u => u.name && u.tab >= 0), 'الأيقونات بأسماء وقابلة للتركيز', JSON.stringify(nav.util));
     await page.locator('.util-nav .util-link').first().focus();
     check(await page.evaluate(() => document.activeElement?.classList.contains('util-link')), 'التركيز يصل إلى الأيقونة');

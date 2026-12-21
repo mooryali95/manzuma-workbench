@@ -38,7 +38,6 @@ import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
 import { renderOrbit } from './views/orbit.js';
 import { renderTasks } from './views/tasks.js';
-import { renderToday } from './views/today.js';
 import { viewAccess } from './components/cockpit.js';   /* R1: صلاحية العدّ الواحدة */
 import { renderMyWorks } from './views/my-works.js';   /* v6.74 */
 import { renderDesk } from './views/desk.js';   /* R5 «مكتب التشغيل» */
@@ -49,10 +48,17 @@ import { renderBoard } from './views/board.js';   /* v6.56: «كل المحاف�
 import { renderOrg } from './views/org.js';   /* v6.71: «بيت الكيان» */
 import { redirectLegacy, hashOf, toolsMenu } from './admin-tabs-model.js';   /* v6.65 */
 import { redirectRoute, routeHash } from './route-redirects.js';
+import { syncLeadReadOnly } from './lead-readonly.js';   /* T2 */
+/* T2: «القيادة» على صفحة تُقرأ ترفض الكتابة في طبقة البيانات؛ الرسالة هادئة بزر يبدّل الوضع في مكانه */
+let lastRefuse = 0;
+setWriteGate(() => navMode() === 'lead' && leadReadOnly(location.hash.slice(1)), () => {
+  if (Date.now() - lastRefuse < 1500) return;
+  lastRefuse = Date.now();
+  try { toastUndo(LEAD_RO_MSG, () => { const o = [...document.querySelectorAll('.mode-opt[data-mode="ops"], .mode-mi[data-mode="ops"]')].find(x => x.getClientRects().length) || document.querySelector('.mode-opt[data-mode="ops"]'); o?.click(); }, { label: 'انتقل إلى التشغيل' }); } catch { /* بلا رسائل */ }
+});
 import { syncDrawer } from './components/drill-drawer.js';   /* R4: درج التفصيل */   /* S5: دمج المكرر */
 import { exportBackup, importBackup, pinBaseline, registerOpeners } from './components/data-tools.js';   /* v6.65 */
-/* v6.56: البداية بحسب الحساب (المالك ← اليوم، غيره ← كل المحافظ)؛ استيراد عام كي لا يتعطل التحميل إن غابت الدالة */
-import * as todayModel from './today-model.js';
+/* T2: البداية بالوضع (startRouteFor في nav-model.js): القيادة ← الملخص، التشغيل ← اليوم */
 import { initCommandPalette, setPaletteAccess, rememberVisit, openManage } from './components/command-palette.js';
 import { resolvePendingPlans, setPlannerSSO } from './components/planner-view.js';
 import { renderAuditPanel } from './components/audit-panel.js';   /* v6.77 */
@@ -64,7 +70,7 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, isOpsOnlyRoute, startRouteFor, leadNavKeyOf, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
+import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, leadReadOnly, startRouteFor, MODE_NOTE, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, parseScopedContext, rememberContext, peekContext, peekScope, dropContextCouncil } from './filters.js';
 import { parseContext, hasContextParams, contextParams, setActiveFilter, activeFilter, CTX_PARAMS, migrateLegacyTags, migrateBoardCouncil } from './context-model.js';   /* R3 */
 import { contextFilter } from './health-model.js';   /* R3 */
@@ -84,7 +90,8 @@ import { mountOutboxUI } from './components/outbox-ui.js';
 import { count as countAr } from './ar.js';
 import { autoSnapshot, persistStorage, stampAr, loadSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr, wipeDeviceData, reconcileSnapshot } from './offline.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
-import { toast, toastError, toastSuccess, toastInfo, friendlyError } from './components/toast.js';
+import { toast, toastError, toastSuccess, toastInfo, toastUndo, friendlyError } from './components/toast.js';
+import { setWriteGate, systemWrite, LEAD_RO_MSG } from './write-gate.js';   /* T2: بوابة الكتابة الواحدة */
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
 import { setHubAccess, renderSectionTabs, navMode, setNavMode } from './components/hub-tabs.js';
@@ -101,12 +108,11 @@ let router = null;
 let auth = null;
 let outbox = null;   /* «الكتابة دون اتصال»: طابور التعديلات */
 
-/* v6.56: مسار البداية: landingRoute(auth) من today-model، و APP.default_view احتياطاً */
+/* مسار البداية بالوضع، و APP.default_view احتياطاً */
 function startRoute() {
   try {
-    const fallback = todayModel.landingRoute?.(auth) || APP.default_view;
-    /* L4: «القيادة» تبدأ بـ«نظرة» للجميع (المالك أيضاً) إن سمحت الصلاحية بها؛ «التشغيل» كما كان */
-    return navMode() === 'lead' && tabAllowed('overview', navAccess()) ? startRouteFor('lead', fallback) : fallback;
+    /* T2: «القيادة» تبدأ بالملخص (#home) إن سمحت الصلاحية به، و«التشغيل» باليوم (#today: المكتب) */
+    return navMode() === 'lead' && tabAllowed('overview', navAccess()) ? startRouteFor('lead') : startRouteFor('ops');
   } catch { return APP.default_view; }
 }
 
@@ -316,7 +322,8 @@ class Router {
     /* R3 «شريط السياق»: الصفحات المشتركة في الوضعين تحمل الفترة والوسوم (الرابط أولاً ثم آخر سياق)،
        وغيرها يطبّقها فقط إن حملها الرابط صراحة (قائمة رقم «نظرة» من رابطه) */
     {
-      const shared = CTX_VIEWS.has(view);
+      /* T2: أقسام المكتب (مهامي · مشاريعي · الطابور) قوائم كصفحاتها القديمة: السياق من الرابط وحده (فعدد الطابور = رقم «ينتظر قراري») */
+      const shared = CTX_VIEWS.has(view) && !(view === 'today' && params.dk && params.dk !== 'today');
       let cx = null;
       if (shared) {
         /* R3: الروابط القديمة بفلتر النوع/الحالة (f_k/f_s) في الصفحات المشتركة تُنقل إلى الوسوم (xt/xs)، فلا فلتر خفي */
@@ -381,9 +388,8 @@ class Router {
     };
     switch (view) {
       case 'today':                                   /* v6.17 */
-        /* R5: في «التشغيل» «اليوم» مكتب بأقسام (dk)؛ «القيادة» كما هي */
-        if (mode === 'ops') renderDesk(this.appRoot, store, this, params, viewAccess(store), { mode });
-        else renderToday(this.appRoot, store, this, params, viewAccess(store), { mode });
+        /* R5/T2: «اليوم» مكتب بأقسام (dk) في الوضعين؛ «القيادة» تقرؤه بكثافتها (renderToday بالوضع) */
+        renderDesk(this.appRoot, store, this, params, viewAccess(store), { mode });
         break;
       case 'queue':                                   /* L6: «الطابور» */
         lazy('queue', () => import('./views/queue.js'), 'renderQueue');
@@ -499,6 +505,8 @@ class Router {
       else arrive();
     }
     /* R4: درج التفصيل في «القيادة» (dr في الرابط) بعد رسم الصفحة */
+    /* T2: صفحة تشغيل في «القيادة» تُقرأ بلا أفعال تعديل (لا شريط ولا تحويل) */
+    syncLeadReadOnly(this.appRoot, mode === 'lead' && leadReadOnly(location.hash.slice(1)));
     const dd = () => syncDrawer({ store, router: this, view, params, mode });
     if (pending) pending.then(ok => { if (ok && currentToken() === viewToken) dd(); });
     else dd();
@@ -506,10 +514,9 @@ class Router {
 }
 
 
-/* R4: روابط التنقل الرئيسي بالوضع: «القيادة» أربعة (LEAD_TABS)، و«التشغيل» الستة (buildNav) */
-function navLinksHtml(mode) {
-  const list = mode === 'lead' ? navForMode('lead', navAccess(), '', null).tabs : buildNav(navAccess()).tabs;
-  return list.map(i => `<a class="nav-link" data-nav="${i.key}"${i.lead ? ' data-lead="1"' : ''} href="${tabHref(i.key, null, navAccess())}">${icon(i.icon)} <span>${i.label}</span></a>`).join('');
+/* T2: روابط التنقل الرئيسي واحدة في الوضعين (buildNav بالصلاحيات): «اليوم» أولاً باسمه ثم الستة */
+function navLinksHtml() {
+  return buildNav(navAccess()).tabs.map(i => `<a class="nav-link" data-nav="${i.key}" href="${tabHref(i.key, null, navAccess())}">${icon(i.icon)} <span>${i.label}</span>${i.key === 'today' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('');
 }
 
 /* ─── Header (global app header outside the view) ───────────────── */
@@ -578,6 +585,7 @@ function renderShellHeader(rootHeader) {
         </button>
         <div class="tools-pop acct-pop" id="acct-pop" role="menu" hidden>
           <div class="tools-head mode-mi-head" role="presentation">وضع العرض</div>
+          <div class="tools-head mode-mi-head mode-mi-note" role="presentation">${escape(MODE_NOTE)}</div>
           ${MODES.map(m => `<button class="tools-item mode-mi" role="menuitemradio" data-mode="${m.key}" aria-checked="${navMode() === m.key}" title="${escape(m.hint)}">${escape(m.label)}</button>`).join('')}
           <span class="tools-sep mode-mi-head" role="separator"></span>
           ${auth?.user ? '<button class="tools-item" role="menuitem" id="btn-passkeys">🔑 مفاتيح المرور</button>' : ''}
@@ -615,12 +623,15 @@ function renderShellHeader(rootHeader) {
       ${userChip}
       <span id="plan-bell-slot"></span>
       <button class="btn btn-search" id="btn-search" aria-label="بحث سريع (Ctrl+K)" title="بحث سريع في كل المجالس">🔍 <span>بحث</span> <kbd>Ctrl K</kbd></button>
-      <div class="mode-sw" role="radiogroup" aria-label="وضع العرض">
+      <div class="mode-box">
+      <div class="mode-sw" role="radiogroup" aria-label="وضع العرض" aria-describedby="mode-note">
         ${MODES.map(m => `<button type="button" class="mode-opt" role="radio" data-mode="${m.key}" aria-checked="${navMode() === m.key}" tabindex="${navMode() === m.key ? 0 : -1}" title="${escape(m.hint)}">${escape(m.label)}</button>`).join('')}
       </div>
+      <p class="mode-note" id="mode-note" data-mode-note>${escape(MODE_NOTE)}</p>
+      </div>
       <span class="mode-badge" id="mode-badge" data-mode-badge>${escape(modeBadge(navMode()))}</span>
-      <nav class="main-nav" aria-label="التنقل الرئيسي" data-nav-set="${navMode()}">
-        ${navLinksHtml(navMode())}
+      <nav class="main-nav" aria-label="التنقل الرئيسي">
+        ${navLinksHtml()}
       </nav>
       ${canWrite ? '<button class="btn primary qc-btn" id="btn-new" type="button" aria-label="إضافة">＋ إضافة</button>' : ''}
       <div class="tools-menu">
@@ -631,7 +642,7 @@ function renderShellHeader(rootHeader) {
         </div>
       </div>
       <nav class="util-nav" aria-label="خارج المستوى">
-        ${nav.util.map(i => `<a class="util-link" data-nav="${i.key}" href="${i.href}" aria-label="${escape(i.label)}" title="${escape(i.label + ' — ' + i.hint)}">${icon(i.icon)}<span class="util-tx">${escape(i.label)}</span>${i.key === 'today' ? '<span class="nav-badge" id="nav-tasks-badge" hidden></span>' : ''}</a>`).join('')}
+        ${nav.util.map(i => `<a class="util-link" data-nav="${i.key}" href="${i.href}" aria-label="${escape(i.label)}" title="${escape(i.label + ' — ' + i.hint)}">${icon(i.icon)}<span class="util-tx">${escape(i.label)}</span></a>`).join('')}
       </nav>
     </div>
   `;
@@ -702,21 +713,14 @@ function renderShellHeader(rootHeader) {
      صفحة من «المزيد» تُبرز الزر نفسه ويحمل اسمها */
   const markActiveNav = () => {
     const route = location.hash.slice(1) || startRoute();
-    const current = navMode() === 'lead' ? leadNavKeyOf(route) : navKeyOf(route, nav.hub);
+    const current = navKeyOf(route, nav.hub);   /* T2: مفتاح واحد في الوضعين */
     const header = rootHeader;
     /* V2: وجهة كل تبويب تتبع المستوى الحالي (f_o/f_b)، فتبديل التبويب يبقي المستوى */
     const lvl = currentLevel();
     header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.setAttribute('href', tabHref(a.dataset.nav, lvl, navAccess(), route)); });
-    /* Q2: الوضع يخفي التبويبات خارج «القيادة»، وتبويب المسار الحالي يبقى ظاهراً */
+    /* T2: التبويبات واحدة في الوضعين؛ الصلاحيات وحدها تخفي */
     const mode = navMode();
-    /* R4: تبويبات «القيادة» الأربعة (الملخص · الكيانات · الحوكمة · الخطة) غير الستة؛ تُرسم الروابط بالوضع */
-    const mainNav = header.querySelector('.main-nav');
-    if (mainNav && mainNav.dataset.navSet !== mode) {
-      mainNav.innerHTML = navLinksHtml(mode);
-      mainNav.dataset.navSet = mode;
-      header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.setAttribute('href', tabHref(a.dataset.nav, lvl, navAccess(), route)); });
-    }
-    const shown = new Set(navForMode(mode, navAccess(), route, lvl).tabs.map(t => t.key));
+    const shown = new Set(navForMode(mode, navAccess()).tabs.map(t => t.key));
     header.querySelectorAll('.main-nav .nav-link[data-nav]').forEach(a => { a.hidden = !shown.has(a.dataset.nav); });
     header.querySelectorAll('.mode-opt').forEach(b => { const on = b.dataset.mode === mode; b.setAttribute('aria-checked', String(on)); b.tabIndex = on ? 0 : -1; });
     header.querySelectorAll('.mode-mi').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
@@ -724,10 +728,9 @@ function renderShellHeader(rootHeader) {
     document.body.dataset.mode = mode;   /* R2: كثافة الوضع وألوانه (tokens.css) */
     const badge = header.querySelector('#mode-badge');
     if (badge) badge.textContent = modeBadge(mode);
-    /* L4: أدوات الترويسة في «التشغيل» وحده (الصلاحيات فوقها كما هي) */
+    /* L4/T2: أفعال الترويسة (＋ إضافة، ⚙) في «التشغيل» وحده؛ الوجهات (الورش، الإدارة) في الوضعين بالصلاحيات */
     const tools = showsTools(mode);
-    header.querySelectorAll('#btn-new, .tools-menu, .util-link[data-nav="workbench"], .util-link[data-nav="admin"]').forEach(el => { el.hidden = !tools; });
-    syncOpsBanner(route, mode);
+    header.querySelectorAll('#btn-new, .tools-menu').forEach(el => { el.hidden = !tools; });
     /* L6: أعلى قائمة ⚙ الأدوات مجمّعة بالفعل (متابعة · بناء · صيانة)، بالصلاحيات والمستوى (التشغيل وحده؛ تُخفى مع .tools-menu في «القيادة») */
     const opsPop = header.querySelector('#optools-pop');
     if (opsPop && tools) {
@@ -747,18 +750,6 @@ function renderShellHeader(rootHeader) {
       header.querySelector('#nav-more-label').textContent = m ? m.label : 'المزيد';
     }
   };
-  /* L4: صفحة تشغيل فُتحت برابط في «القيادة»: شريط رفيع بدل تبويب مؤقت */
-  function syncOpsBanner(route, mode) {
-    const el = document.getElementById('ops-banner');
-    if (!el) return;
-    const on = mode === 'lead' && isOpsOnlyRoute(route);
-    el.hidden = !on;
-    if (on && el.firstChild) { el.querySelector('.ops-banner-home')?.setAttribute('href', '#' + startRoute()); return; }
-    if (!on) return;   /* محتوى ثابت يُرسم مرة: إعادة الرسم مع كل تغيّر في الرابط تُفقد التركيز */
-    el.innerHTML = `<p class="ops-banner-tx" role="status"><span>صفحة تشغيل</span> — <a href="#${escape(startRoute())}" class="ops-banner-home">العودة إلى نظرة</a></p>
-      <button type="button" class="btn ops-banner-go" id="ops-banner-go">انتقل إلى التشغيل</button>`;
-    el.querySelector('#ops-banner-go').addEventListener('click', () => pickMode('ops', true));   /* الزر يختفي: التركيز إلى الخيار المختار */
-  }
   markActiveNav();
   /* Q2: مفتاح الوضع (radiogroup: النقر والأسهم وHome/End) */
   const sw = rootHeader.querySelector('.mode-sw');
@@ -1213,7 +1204,7 @@ function bindScopeKeys() {
       return;
     }
     /* X1: «c» إنشاء سريع للمحررين، والأب من النطاق الحالي */
-    if ((e.key === 'c' || e.key === 'C' || e.code === 'KeyC') && !e.shiftKey && !switcherOpen && shortcutAction('c', auth)) {
+    if ((e.key === 'c' || e.key === 'C' || e.code === 'KeyC') && !e.shiftKey && !switcherOpen && navMode() !== 'lead' && shortcutAction('c', auth)) {
       e.preventDefault(); e.stopPropagation(); quickCreateHere(); return;
     }
     if (e.key === 'g' || e.key === 'G' || e.code === 'KeyG') gAt = Date.now();
@@ -1223,6 +1214,7 @@ function bindScopeKeys() {
 /* X1: إنشاء سريع والأب من النطاق: عنصر مفتوح ← هو، وإلا المحفظة في النطاق */
 function quickCreateHere() {
   if (!store || (auth && !auth.canWrite)) return;
+  if (navMode() === 'lead') return;   /* T2: الإنشاء (＋ والاختصار c) من «التشغيل» وحده */
   const [view, qs = ''] = (location.hash.slice(1) || '').split('?');
   const q = new URLSearchParams(qs);
   const itemId = view === 'item' ? q.get('id') : '';
@@ -1411,7 +1403,6 @@ async function boot() {
     <header class="app-header" id="shell-header"></header>
     <div class="cx-host" id="ctx-bar" hidden></div>
     <div class="ds-banner" id="setup-banner" role="status" hidden></div>
-    <div class="ops-banner" id="ops-banner" role="region" aria-label="صفحة تشغيل" hidden></div>
     <div id="section-tabs"></div>
     <div id="app-root"></div>
   `;
@@ -1585,7 +1576,7 @@ async function boot() {
   }
 
   /* v6.48: ما تجاوز مدة الاحتفاظ في المحذوفات يُحذف نهائياً (المالك وحده) */
-  store.purgeExpired().then(n => { if (n) router.refresh(); }).catch(e => console.warn('trash purge skipped:', e?.message || e));
+  systemWrite(() => store.purgeExpired()).then(n => { if (n) router.refresh(); }).catch(e => console.warn('trash purge skipped:', e?.message || e));
 
   /* v6.49: فتح المخطِّط بالجلسة نفسها (تذكرة لمرة واحدة) */
   if (auth?.user) setPlannerSSO(store.adapter);

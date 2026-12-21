@@ -12,8 +12,11 @@
    كل تبويب طبقة توجيه فوق صفحات قائمة: وجهته بحسب المستوى (VARIANT) وشريط فرعي لصفحاته (SECTION_TABS).
    المنظورات والشجرة الكبرى وأقسام الخريطة/المحافظ/المجالس القديمة اندمجت فيها؛ مساراتها باقية وتُبرز تبويبها. */
 const STRUCT = ['tree', 'portfolios'];
+/* T2 «هيكل واحد للوضعين»: قائمة واحدة بالأسماء والمسارات نفسها في «القيادة» و«التشغيل»؛
+   «اليوم» أول بند باسمه (لا أيقونة بلا نص)، و«نظرة» صارت «الملخص». الوضع يغيّر صفحة البداية والكثافة والأفعال فقط. */
 export const TABS = [
-  { key: 'overview',  icon: 'overview', label: 'نظرة', lead: true },
+  { key: 'today',     icon: 'today', label: 'اليوم', hint: 'ما يحتاجك اليوم ومهامك ومشاريعك', lead: true },
+  { key: 'overview',  icon: 'overview', label: 'الملخص', lead: true },
   { key: 'hub',       icon: 'hub', label: 'المحافظ', lead: true },
   { key: 'councils',  icon: 'councils', label: 'المجالس', lead: true },
   { key: 'brands',    icon: 'brands', label: 'البراندات' },
@@ -21,7 +24,6 @@ export const TABS = [
   { key: 'plan',      icon: 'roadmap', label: 'الخطة', lead: true }
 ];
 export const UTIL = [
-  { key: 'today',     icon: 'today', label: 'اليوم', hint: 'ما يحتاجك اليوم ومهامك ومشاريعك', href: '#today' },
   { key: 'workbench', icon: 'workbench', label: 'الورش', hint: 'ورش العمل والتشكيلات', href: '#workshops', gate: 'workbench', writers: true, tool: true },
   { key: 'admin',     icon: 'settings', label: 'الإدارة', hint: 'صيانة الأعمال والأرشيف والبيانات', href: '#admin?tab=works', anyGate: STRUCT }   /* R5: الهيكل والوسوم صارا أداتي تشغيل */
 ];
@@ -55,7 +57,9 @@ export const MORE = [];
    gate/anyGate/tool/writers كما في القائمة؛ التبويب الذي حُجبت كل صفحاته يُخفى */
 export const SECTION_TABS = {
   overview: [
-    { key: 'overview', icon: 'overview', label: 'نظرة', hint: 'الكيانات وما يحتاج انتباهاً', href: '#home', anyGate: STRUCT, lead: true }
+    { key: 'overview', icon: 'overview', label: 'الملخص', hint: 'الكيانات وما يحتاج انتباهاً', href: '#home', anyGate: STRUCT, lead: true },
+    /* T2: «الكيانات» (#entities) صفحة واحدة في الوضعين تحت «الملخص» (كانت تبويب القيادة وحدها) */
+    { key: 'entities', icon: 'matrix', label: 'الكيانات', hint: 'بطاقة لكل كيان بصحته وأرقامه', href: '#entities', anyGate: STRUCT, lead: true }
   ],
   hub: [
     { key: 'board',     icon: 'board', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board', gate: 'portfolios', lead: true },
@@ -114,7 +118,7 @@ const VARIANT = {
   plan:      { top: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }), org: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }) }
 };
 /* المسار ← التبويب الفرعي؛ والفرعي ← التبويب */
-const SUB_OF = { build: 'build', tags: 'tags', today: 'today', tasks: 'tasks', mine: 'mine', queue: 'queue', org: 'overview', home: 'overview',
+const SUB_OF = { entities: 'entities', build: 'build', tags: 'tags', today: 'today', tasks: 'tasks', mine: 'mine', queue: 'queue', org: 'overview', home: 'overview',
   board: 'board', portfolio: 'portfolio', map: 'map', relations: 'relations', structure: 'structure', risks: 'risks', tree: 'map',
   councils: 'councils', seats: 'seats', reqs: 'reqs', orbit: 'orbit', meeting: 'orbit',
   brands: 'brands', matrix: 'matrix', resources: 'resources',
@@ -173,12 +177,7 @@ export function withLevel(href = '', level = null) {
 export function tabHref(key, level = null, access = null, route = '') {
   const u = UTIL.find(i => i.key === key);
   if (u) return u.href;
-  /* R4: تبويبا القيادة الجديدان */
-  if (key === 'entities') return withLevel('#entities', level);
-  if (key === 'governance') {
-    const g = govTabs(access, level)[0];
-    return withWorkScope(g ? g.href : withLevel('#councils', level), route);
-  }
+  if (key === 'today') return '#today';   /* T2: «اليوم» خارج المستوى كما كان أيقونةً */
   const V = VARIANT[key];
   const v = V ? (level?.orgId ? V.org(level.orgId, level.brandId) : V.top()) : null;
   const list = SECTION_TABS[key] || [];
@@ -230,13 +229,17 @@ export function buildNav(access = null) {
   return { tabs, util, primary: [...tabs, ...util], more: [], hub: tabs.some(t => t.key === 'hub') };
 }
 
-/* ─── Q2: الوضعان «القيادة» (lead، الافتراضي) و«التشغيل» (ops: كل شيء) ───
-   العضوية تصريحية: lead: true على التبويب أو الصفحة. لا يُحذف شيء: كل رابط يعمل في الوضعين،
-   والصلاحيات تُطبَّق فوق الوضع. التفضيل القديم «المتقدم» (wb_nav_advanced=1) يُرحَّل إلى «التشغيل». */
+/* ─── Q2: الوضعان «القيادة» (lead، الافتراضي) و«التشغيل» (ops) ───
+   T2 «هيكل واحد للوضعين»: الوجهات والأسماء والمسارات واحدة في الوضعين (TABS وSECTION_TABS).
+   الوضع يغيّر ثلاثة أشياء فقط: صفحة البداية (القيادة ← الملخص #home، التشغيل ← اليوم #today)،
+   والكثافة (tokens.css)، والأفعال الظاهرة (القيادة قراءة إلا اعتماد القرار وهدف السنة).
+   الوضع لا يمنح صلاحية: الصلاحيات تُطبَّق فوقه كما هي. التفضيل القديم «المتقدم» (wb_nav_advanced=1) يُرحَّل إلى «التشغيل». */
 export const MODES = [
-  { key: 'lead', label: 'القيادة', badge: 'القيادة: للحكم والقرار', hint: 'للحكم والقرار: ملخص تنفيذي وبطاقات للقراءة، والفعل اعتماد القرار وهدف السنة' },
-  { key: 'ops',  label: 'التشغيل', badge: 'التشغيل: للعمل اليومي', hint: 'للعمل اليومي: كل الصفحات والأدوات والقوائم بالإضافة والتحرير' }
+  { key: 'lead', label: 'القيادة', badge: 'القيادة: ملخص للقرار', hint: 'ملخص للقرار: الصفحات نفسها للقراءة، والفعل اعتماد القرار وهدف السنة' },
+  { key: 'ops',  label: 'التشغيل', badge: 'التشغيل: مكتب العمل اليومي', hint: 'مكتب العمل اليومي: الصفحات نفسها بالإضافة والتحرير والأدوات' }
 ];
+/* T2: سطر الشرح تحت مفتاح الوضع */
+export const MODE_NOTE = 'القيادة: ملخص للقرار — التشغيل: مكتب العمل اليومي';
 export const DEFAULT_MODE = 'lead';
 /* R2: شارة الوضع بجوار المفتاح */
 export const modeBadge = (mode = DEFAULT_MODE) => (MODES.find(m => m.key === mode) || MODES[0]).badge;
@@ -247,74 +250,47 @@ export function resolveMode(modePref = null, advancedPref = null) {
   if (MODES.some(m => m.key === modePref)) return modePref;
   return advancedPref === '1' ? 'ops' : DEFAULT_MODE;
 }
-/* ─── R4 «الكيانات والتفصيل»: تنقل «القيادة» أربعة تبويبات بالضبط ───
-   الملخص (نظرة/بيت الكيان) · الكيانات (#entities: بطاقات في القمة، وشبكة المحافظ × المجالس داخل الكيان)
-   · الحوكمة (المجالس والمحافظ تبويبين في صفحة واحدة: #councils و#board) · الخطة.
-   «التشغيل» بتبويباته الستة كما هو (TABS). */
-export const LEAD_TABS = [
-  { key: 'overview',   icon: 'overview', label: 'الملخص', lead: true, anyGate: STRUCT },
-  { key: 'entities',   icon: 'matrix', label: 'الكيانات', lead: true, anyGate: STRUCT, href: '#entities' },
-  { key: 'governance', icon: 'councils', label: 'الحوكمة', lead: true, href: '#councils' },
-  { key: 'plan',       icon: 'roadmap', label: 'الخطة', lead: true, anyGate: STRUCT }
-];
-/* تبويبا «الحوكمة» داخل الصفحة الواحدة (القيادة) */
-export const GOV_TABS = [
-  { key: 'councils', label: 'المجالس', href: '#councils' },
-  { key: 'board', label: 'المحافظ', href: '#board', gate: 'portfolios' }
-];
-export const govTabs = (access = null, level = null) => GOV_TABS.filter(t => allowed(t, access)).map(({ gate, ...t }) => ({ ...t, href: withLevel(t.href, level) }));
-/* مسارات تتبع «الحوكمة» و«الكيانات» في القيادة */
-const GOV_ROUTES = new Set(['councils', 'board', 'portfolio']);
-export function leadNavKeyOf(route = '') {
-  const [v, qs = ''] = String(route || '').split('?');
-  if (v === 'entities') return 'entities';
-  if (v === 'lenses' && (new URLSearchParams(qs).get('lv') || 'pf') === 'pf') return 'entities';
-  if (GOV_ROUTES.has(v)) return 'governance';
-  const { tab } = routeTab(route);
-  return tab === 'overview' || tab === 'plan' ? tab : '';
+/* T2: التنقل واحد في الوضعين (buildNav بالصلاحيات)؛ المعامل mode باقٍ للتوافق ولا يغيّر شيئاً */
+export function navForMode(_mode = DEFAULT_MODE, access = null) {
+  return buildNav(access);
 }
-/* التنقل الظاهر بالوضع: في «القيادة» التبويبات الأربعة (LEAD_TABS) بالصلاحيات */
-export function navForMode(mode = DEFAULT_MODE, access = null, route = '', level = null) {
-  const nav = buildNav(access);
-  if (mode !== 'lead') return nav;
-  /* L4: أربعة تبويبات ثابتة؛ لا يُحقن تبويب مؤقت لصفحة تشغيل (شريط «صفحة تشغيل» بدلاً منه) */
-  /* وتبويب القيادة لا يهبط أبداً على صفحة تشغيل */
-  const strip = ({ anyGate, gate, writers, tool, ...i }) => i;
-  const tabs = LEAD_TABS.filter(t => allowed(t, access) && !isOpsOnlyRoute(tabHref(t.key, level, access).slice(1))).map(strip);
-  return { ...nav, tabs, primary: [...tabs, ...nav.util] };
-}
-/* L4: صفحة تشغيل؟ (في «القيادة» تُفتح برابط فيظهر فوقها شريط «صفحة تشغيل — العودة إلى نظرة»).
-   صفحات القيادة: نظرة، كل المحافظ وبيت المحفظة، المجالس، الخطة؛ وصفحات التفاصيل (العمل والمفهوم) و«اليوم» ليست تشغيلاً */
+/* صفحة كثيفة بالتشغيل (أدوات وقوائم تحرير)؟ في «القيادة» تُفتح كما هي بكثافة القراءة: بلا أفعال تعديل، وبلا شريط ولا تحويل.
+   صفحات القراءة: الملخص والكيانات، كل المحافظ وبيت المحفظة، المجالس، الخطة؛ وصفحات التفاصيل (العمل والمفهوم) و«اليوم» */
 const LEAD_DETAIL = new Set(['item', 'project', 'concept', 'portfolio']);
-/* L5: قائمة رقم «نظرة» (#structure?fh=late|risk|need) امتداد لـ«نظرة» لا صفحة تشغيل؛ مرآة PULSE_KEYS في cockpit-model.js */
+/* L5: قائمة رقم «الملخص» (#structure?fh=late|risk|need) امتداد له لا صفحة تشغيل؛ مرآة PULSE_KEYS في cockpit-model.js */
 export const PULSE_ROUTE_KEYS = ['late', 'risk', 'need'];
 export function isOpsOnlyRoute(route = '') {
   const [v, qs = ''] = String(route || '').split('?');
   if (!v || LEAD_DETAIL.has(v)) return false;
   if (v === 'structure' && PULSE_ROUTE_KEYS.includes(new URLSearchParams(qs).get('fh') || '')) return false;
-  if (v === 'entities') return false;   /* R4: «الكيانات» صفحة قيادة */
+  if (v === 'entities') return false;
   const { tab, sub } = routeTab(route);
   if (tab === 'admin' || tab === 'workbench') return true;
   if (!tab || tab === 'today') return false;
   if (!TABS.find(t => t.key === tab)?.lead) return true;
   return !!sub && !isLeadPage(sub);
 }
-/* L4: صفحة البداية بالوضع: «القيادة» ← نظرة للجميع؛ «التشغيل» ← السلوك القائم (fallback) */
-export const startRouteFor = (mode = DEFAULT_MODE, fallback = 'today') => (mode === 'lead' ? 'home' : fallback);
-/* L4: أدوات الترويسة (＋ إضافة، ⚙، الورش، الإدارة) في «التشغيل» وحده، والصلاحيات فوقها */
+/* T2: هل تُعرض الصفحة في «القيادة» للقراءة (تُخفى أفعال التعديل)؟ صفحات التشغيل، وأقسام المكتب غير «اليوم»
+   (مهامي · مشاريعي · الطابور: قوائم عمل). القرار وهدف السنة في صفحات القراءة فيبقى فعلهما. */
+export function leadReadOnly(route = '') {
+  const [v, qs = ''] = String(route || '').split('?');
+  if (v === 'tasks' || v === 'mine' || v === 'queue') return true;
+  if (v === 'today') { const dk = new URLSearchParams(qs).get('dk'); return !!dk && dk !== 'today'; }
+  return isOpsOnlyRoute(route);
+}
+/* T2: صفحة البداية بالوضع: «القيادة» ← الملخص (#home)، «التشغيل» ← اليوم (#today: المكتب) */
+export const startRouteFor = (mode = DEFAULT_MODE) => (mode === 'lead' ? 'home' : 'today');
+/* L4: أفعال الترويسة (＋ إضافة، ⚙ الأدوات) في «التشغيل» وحده، والصلاحيات فوقها؛ الوجهات (الورش، الإدارة) في الوضعين */
 export const showsTools = (mode = DEFAULT_MODE) => mode !== 'lead';
-/* الصفحات المخفية في «القيادة» داخل الأقسام (لاختبار العضوية والتلميح) */
+/* صفحات القراءة داخل الأقسام (للاختبار والقراءة في «القيادة») */
 export const isLeadPage = (key) => Object.values(SECTION_TABS).flat().some(t => t.key === key && t.lead);
 
 /* الشريط الفرعي للتبويب الحالي. [] إن لم يكن للمسار تبويب بصفحات (صفحة عمل، الإدارة…) أو بقي تبويب واحد.
    opts: { access, flat, pf, pfName, advanced, level (يُلحق بالروابط داخل المستوى), mode ('lead'|'ops'؛ فارغ = السلوك القديم بـadvanced) } */
 export function sectionTabs(route = '', { access = null, flat = false, pf = '', pfName = '', advanced = false, level = null, mode = '' } = {}) {
-  /* Q2: «التشغيل» كل شيء؛ وفي «القيادة» قسم خارجها (البراندات…) بلغته برابط يُعرض كاملاً بمتقدّمه */
-  /* L4: «القيادة» بلا أشرطة فرعية إطلاقاً */
-  if (mode === 'lead') return [];
-  /* R5: «اليوم» في «التشغيل» مكتب بأقسامه (dk) فلا شريط فرعي فوقه */
-  if (mode === 'ops' && routeTab(route).tab === 'today') return [];
-  if (mode === 'ops' || (mode === 'lead' && !TABS.find(t => t.key === routeTab(route).tab)?.lead)) advanced = true;
+  /* T2: الشريط الفرعي واحد في الوضعين (الوجهات نفسها)؛ «اليوم» مكتب بأقسامه (dk) فلا شريط فوقه */
+  if (mode && routeTab(route).tab === 'today') return [];
+  if (mode) advanced = true;
   const [view, qs = ''] = String(route || '').split('?');
   const { tab, sub } = routeTab(route);
   const list = SECTION_TABS[tab];
@@ -332,12 +308,6 @@ export function sectionTabs(route = '', { access = null, flat = false, pf = '', 
   /* شريط بتبويب ظاهر واحد يبقى إن خلفه تبويب متقدم (زر «المتقدم» يكشفه)، كي لا تصير صفحة بلا مدخل */
   const total = tabs.length;
   tabs = tabs.filter(t => advanced || !t.advanced || t.active);
-  /* Q2: «القيادة» تُبقي في أقسامها صفحات القائد وحدها (lead)، والنشطة تبقى ظاهرة كي لا يتيه.
-     قسم خارج القيادة (البراندات، الموارد…) بلغته برابط: شريطه كاملاً */
-  if (mode === 'lead' && TABS.find(t => t.key === tab)?.lead) {
-    tabs = tabs.filter(t => t.lead || t.active || t.key === 'portfolio');
-    if (tabs.length < 2) return [];
-  }
   if (level && tab !== 'today' && tab !== 'workbench') tabs = tabs.map(t => ({ ...t, href: withLevel(t.href, level) }));
   return total < 2 ? [] : tabs.map(t => ({ ...t, href: withWorkScope(t.href, route) }));
 }

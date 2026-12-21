@@ -2,8 +2,6 @@
    الألوان من tokens.css وحده. */
 
 /* تبويبا «الحوكمة» في القيادة */
-.gov-tabs{ align-items:center; }
-.gov-h{ font-weight:800; color:var(--on-brand); padding-inline:var(--s-2) var(--s-3); white-space:nowrap; }
 
 /* بطاقات الكيانات */
 .en-card h3{ display:flex; align-items:baseline; justify-content:space-between; gap:var(--s-2); flex-wrap:wrap; }

@@ -1,6 +1,6 @@
 /**
  * tests/e2e/entities-drill.e2e.mjs  (R4 «الكيانات والتفصيل»)
- * القيادة: أربعة تبويبات بالضبط (الملخص · الكيانات · الحوكمة · الخطة)؛ بطاقات الكيانات بأرقام = «الملخص» للكيان؛
+ * T2: تنقل واحد في الوضعين، و«الكيانات» (#entities) تحت «الملخص» بلا تحويل بالوضع؛ بطاقات الكيانات بأرقام = «الملخص» للكيان؛
  * شبكة المحافظ × المجالس وعدد الخلية = صفوف الدرج؛ «أنشأ / أنشأه» في الاتجاهين وفي الشبكة؛ الدرج (فتح/Esc/رجوع/
  * إعادة تحميل/«افتح في التشغيل») بإتاحته؛ نطاق البراند f_b (داخل الكيان وفي القمة)؛ تحويل المسارات القديمة؛
  * التشغيل بتبويباته الستة كما هو؛ 390px ورقة سفلية بلا تمرير أفقي.
@@ -107,13 +107,10 @@ async function run(vp) {
   }, FIXTURE);
   const page = await boot(ctx, '#home?f_o=', 'lead');
 
-  console.log(`${TAG} (1) تنقل القيادة: أربعة تبويبات بالضبط`);
-  if (!narrow) {
-    check(await shownTabs(page) === 'overview,entities,governance,plan', 'الملخص · الكيانات · الحوكمة · الخطة', await shownTabs(page));
-    check(/^.*الملخص.*،.*الكيانات.*،.*الحوكمة.*،.*الخطة.*$/.test(await tabLabels(page)), 'التسميات بالعربية بالترتيب', await tabLabels(page));
-    const hrefs = await page.$$eval('.main-nav .nav-link[data-nav]', xs => Object.fromEntries(xs.map(x => [x.dataset.nav, x.getAttribute('href')])));
-    check(/^#entities/.test(hrefs.entities) && /^#councils/.test(hrefs.governance), 'وجهتا الكيانات والحوكمة', JSON.stringify(hrefs));
-  } else check((await page.$$eval('.main-nav .nav-link[data-nav]', xs => xs.filter(x => !x.hidden).length)) === 4, 'أربعة روابط في التنقل (الجوال)');
+  console.log(`${TAG} (1) التنقل الواحد، و«الكيانات» في شريط «الملخص»`);
+  check(await shownTabs(page) === 'today,overview,hub,councils,brands,resources,plan', 'اليوم · الملخص · المحافظ · المجالس · البراندات · الموارد · الخطة', await shownTabs(page));
+  if (!narrow) check(/^.*اليوم.*،.*الملخص.*،.*المحافظ.*،.*المجالس.*،.*الخطة.*$/.test(await tabLabels(page)), 'التسميات بالعربية بالترتيب', await tabLabels(page));
+  check(await page.$$eval('#section-tabs a.hub-tab[data-tab="entities"]', xs => xs.length === 1 && /^#entities/.test(xs[0].getAttribute('href'))), '«الكيانات» تبويب فرعي تحت «الملخص» ← #entities');
 
   console.log(`${TAG} (2) بطاقات الكيانات في القمة: الأرقام = «الملخص» للكيان`);
   await go(page, '#entities?f_o=', '[data-entities="top"]');
@@ -152,27 +149,26 @@ async function run(vp) {
     check(await page.$('path.nm-e-created[data-from="org:org_m"][data-to="org:org_y"]') !== null, 'الشبكة: حافة «أنشأ» من الأم إلى الابن');
   }
 
-  console.log(`${TAG} (4) التشغيل بلا تغيير: ستة تبويبات، و#entities تعود إلى المنظورات`);
-  if (!narrow) check((await shownTabs(page)) === 'overview,hub,councils,brands,resources,plan', 'التشغيل: التبويبات الستة كما هي', await shownTabs(page));
+  console.log(`${TAG} (4) التشغيل: التبويبات نفسها، و#entities الصفحة نفسها (لا تحويل بالوضع)`);
+  check((await shownTabs(page)) === 'today,overview,hub,councils,brands,resources,plan', 'التشغيل: التبويبات نفسها', await shownTabs(page));
   await go(page, '#entities?f_o=');
-  await settle(page, () => location.hash.startsWith('#lenses'));
-  check((await hashNow(page)).startsWith('#lenses?lv=pf'), 'التشغيل: #entities ← #lenses?lv=pf', await hashNow(page));
+  await settle(page, () => !!document.querySelector('[data-entities]'));
+  check((await hashNow(page)).startsWith('#entities') && await page.locator('[data-entities]').count() > 0, 'التشغيل: #entities صفحة «الكيانات» نفسها', await hashNow(page));
   await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead'));
   await page.reload(); await page.waitForSelector('#app-root > *'); await page.waitForTimeout(300);
 
-  console.log(`${TAG} (5) المسارات القديمة في القيادة`);
-  for (const [from, to] of [['#lenses?lv=pf&f_o=', '#entities'], ['#lenses?lv=pf&lvo=org_m&lvk=founding', '#entities'], ['#governance?gt=pf', '#board'], ['#governance', '#councils']]) {
+  console.log(`${TAG} (5) المسارات القديمة في القيادة: «الحوكمة» ← المجالس/المحافظ، و«عبر الكيانات» صفحتها`);
+  for (const [from, to] of [['#lenses?lv=pf&f_o=', '#lenses?lv=pf'], ['#governance?gt=pf', '#board'], ['#governance', '#councils']]) {
     await go(page, from);
     await settle(page, (t) => location.hash.startsWith(t), to);
     check((await hashNow(page)).startsWith(to), `${from} ← ${to}`, await hashNow(page));
   }
-  check(/f_o=org_m/.test(await (async () => { await go(page, '#lenses?lv=pf&lvo=org_m&lvk=founding'); await settle(page, () => location.hash.startsWith('#entities')); return hashNow(page); })()), 'الخلية القديمة lvo ← f_o');
   await go(page, '#councils');
-  check(await page.$('#section-tabs [data-gov-tabs] [data-gov="councils"].on') !== null && await page.$('#section-tabs [data-gov="board"]') !== null, 'الحوكمة: تبويبا المجالس والمحافظ في صفحة واحدة');
-  check(await page.$eval('.main-nav .nav-link.active', x => x.dataset.nav).catch(() => '') === 'governance' || narrow, '«الحوكمة» نشطة على #councils');
+  check(await page.$('#section-tabs [data-gov-tabs]') === null && await page.$('#section-tabs a.hub-tab[data-tab="councils"].on') !== null, 'المجالس: شريطها الفرعي (لا «الحوكمة»)');
+  check(await page.$eval('.main-nav .nav-link.active', x => x.dataset.nav).catch(() => '') === 'councils', '«المجالس» نشطة على #councils');
   await go(page, '#board');
-  check(await page.$('#section-tabs [data-gov="board"].on') !== null, 'الحوكمة: المحافظ تبويب نشط على #board');
-  check(!(await page.locator('#ops-banner').isVisible()), 'لا شريط «صفحة تشغيل» في الحوكمة والكيانات');
+  check(await page.$eval('.main-nav .nav-link.active', x => x.dataset.nav).catch(() => '') === 'hub' && await page.$('#section-tabs a.hub-tab[data-tab="board"].on') !== null, '«المحافظ» نشطة على #board');
+  check(await page.locator('#ops-banner').count() === 0, 'لا شريط «صفحة تشغيل»');
   /* بطاقة المحفظة في الحوكمة تفتح الدرج لا صفحة المحفظة */
   await page.click('[data-lead-card="pf_m1"]');
   await settle(page, () => document.querySelector('.dd')?.dataset.ddType === 'pf');
@@ -296,7 +292,8 @@ async function run(vp) {
 
   if (!narrow) {
     const th = await page.$$eval('.main-nav .nav-link[data-nav]', xs => Object.fromEntries(xs.map(x => [x.dataset.nav, x.getAttribute('href')])));
-    check(/f_o=(&|$)/.test(th.entities) && /f_b=br_s/.test(th.entities) && /f_b=br_s/.test(th.governance), 'روابط التبويبات تحفظ البراند في القمة (f_o=&f_b=)', JSON.stringify(th));
+    const ent = await page.$eval('#section-tabs a.hub-tab[data-tab="entities"]', a => a.getAttribute('href')).catch(() => '');
+    check(/f_o=(&|$)/.test(th.overview) && /f_b=br_s/.test(th.overview) && /f_b=br_s/.test(th.councils) && /f_b=br_s/.test(ent), 'روابط التبويبات و«الكيانات» تحفظ البراند في القمة (f_o=&f_b=)', JSON.stringify({ ...th, ent }));
   }
 
   console.log(`${TAG} (9b) تغيير المستوى يغلق الدرج`);

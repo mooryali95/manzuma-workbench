@@ -7,7 +7,7 @@ import { applyLevel, urlLevel, resolveLevel, levelRouteParams, levelTrail, TOP }
 import { visibleWorks } from '../js/visible-works.js';
 import { parseDr, drValue, withDr, opsHref, worksOfKind, worksOfPortfolio } from '../js/drill-model.js';
 import { redirectHash, LEAD_REDIRECTS, REDIRECTS } from '../js/route-redirects.js';
-import { navForMode, leadNavKeyOf, tabHref, isOpsOnlyRoute, govTabs, TABS } from '../js/nav-model.js';
+import { navForMode, navKeyOf, tabHref, isOpsOnlyRoute, TABS, sectionTabs } from '../js/nav-model.js';
 
 const C = (id, org, brand = null) => ({ id, name_ar: 'مجلس ' + id, org_id: org, brand_id: brand, is_active: true, sort_order: Number(id.replace(/\D/g, '')) || 0 });
 const PF = (id, council, kind) => ({ id, name_ar: 'محفظة ' + id, council_id: council, kind });
@@ -130,29 +130,25 @@ test('الدرج: القيمة في الرابط، ووجهة «افتح في ا
   assert.deepEqual(worksOfPortfolio(f, works, 'p2v').map(w => w.id), ['w4']);
 });
 
-test('تنقل القيادة أربعة بالضبط، والتشغيل ستة، والتحويلات', () => {
+test('T2: تنقل واحد في الوضعين، و«الكيانات» تحت «الملخص» بلا تحويل بالوضع', () => {
   const keys = (l) => l.map(t => t.key);
-  assert.deepEqual(keys(navForMode('lead', null, 'home').tabs), ['overview', 'entities', 'governance', 'plan']);
-  assert.deepEqual(navForMode('lead').tabs.map(t => t.label), ['الملخص', 'الكيانات', 'الحوكمة', 'الخطة']);
-  assert.deepEqual(keys(navForMode('ops', null, 'home').tabs), keys(TABS));
-  assert.equal(tabHref('entities', { orgId: 'o1' }), '#entities?f_o=o1');
-  assert.equal(tabHref('governance', null), '#councils');
-  /* البراند في القمة يبقى عبر التبويبات */
-  assert.equal(tabHref('entities', { orgId: null, brandId: 'bS' }), '#entities?f_o=&f_b=bS');
-  assert.equal(tabHref('governance', { orgId: null, brandId: 'bS' }), '#councils?f_o=&f_b=bS');
+  assert.deepEqual(keys(navForMode('lead', null).tabs), keys(TABS));
+  assert.deepEqual(keys(navForMode('ops', null).tabs), keys(TABS));
+  assert.deepEqual(navForMode('lead').tabs.map(t => t.label), navForMode('ops').tabs.map(t => t.label));
+  assert.deepEqual(sectionTabs('entities?f_o=o1', { mode: 'lead' }).map(t => t.key), ['overview', 'entities']);
+  assert.equal(sectionTabs('home', { level: { orgId: null, brandId: 'bS' }, mode: 'ops' }).find(t => t.key === 'entities').href, '#entities?f_o=&f_b=bS', 'البراند في القمة يبقى');
   assert.equal(tabHref('overview', { orgId: null, brandId: 'bS' }), '#home?f_o=&f_b=bS');
-  assert.equal(leadNavKeyOf('board?f_o=o1'), 'governance');
-  assert.equal(leadNavKeyOf('councils'), 'governance');
-  assert.equal(leadNavKeyOf('entities?f_o=o1'), 'entities');
-  assert.equal(leadNavKeyOf('lenses?lv=pf'), 'entities');
-  assert.equal(leadNavKeyOf('home'), 'overview');
-  assert.equal(leadNavKeyOf('roadmap?pv=year'), 'plan');
+  assert.equal(navKeyOf('entities?f_o=o1'), 'overview');
+  assert.equal(navKeyOf('board?f_o=o1'), 'hub');
+  assert.equal(navKeyOf('councils'), 'councils');
+  assert.equal(navKeyOf('roadmap?pv=year'), 'plan');
   assert.equal(isOpsOnlyRoute('entities?f_o=o1'), false);
-  assert.deepEqual(govTabs(null).map(t => t.key), ['councils', 'board']);
-  assert.deepEqual(govTabs({ canSee: (k) => k !== 'portfolios' }).map(t => t.key), ['councils'], 'المحافظ بصلاحيتها');
-  for (const [from, to] of LEAD_REDIRECTS) assert.equal(redirectHash(from, { mode: 'lead' }), to, from);
-  for (const [from, to] of REDIRECTS) assert.equal(redirectHash(from, { mode: 'lead' }) ?? from, redirectHash(from) ?? from, 'المشترك نفسه في الوضعين: ' + from + ' ← ' + to);
-  assert.equal(redirectHash('#lenses?lv=pf', { mode: 'ops' }), null, 'التشغيل: المنظورات كما هي');
-  assert.equal(redirectHash('#entities?f_o=o1&dr=n%3Alate', { mode: 'ops' }), '#lenses?lv=pf&f_o=o1');
-  assert.equal(redirectHash('#lenses?lv=council', { mode: 'lead' }), null);
+  assert.deepEqual(LEAD_REDIRECTS, []);
+  for (const [from, to] of REDIRECTS) assert.equal(redirectHash(from, { mode: 'lead' }) ?? from, redirectHash(from, { mode: 'ops' }) ?? from, 'التحويل نفسه في الوضعين: ' + from + ' ← ' + to);
+  for (const mode of ['lead', 'ops']) {
+    assert.equal(redirectHash('#lenses?lv=pf', { mode }), null, mode + ': «عبر الكيانات» كما هي');
+    assert.equal(redirectHash('#entities?f_o=o1', { mode }), null, mode + ': «الكيانات» كما هي');
+    assert.equal(redirectHash('#governance', { mode }), '#councils', mode);
+  }
+  assert.equal(redirectHash('#entities?f_o=o1', { orgsEnabled: false }), '#lenses?lv=pf&f_o=o1', 'بلا كيانات: المنظور');
 });
