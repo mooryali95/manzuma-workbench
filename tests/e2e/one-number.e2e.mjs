@@ -13,6 +13,8 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { chromium } from 'playwright';
+import { createRequire } from 'node:module';
+const AXE_PATH = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 import { oneSourceSeed } from '../fixtures/one-source-seed.mjs';
 
 const ROOT = normalize(join(import.meta.dirname, '..', '..'));
@@ -98,6 +100,7 @@ try {
         await page.evaluate(() => { const h = document.querySelector('.td-h'); const hero = document.querySelector('.td-hero'); return !!h && getComputedStyle(h).color !== getComputedStyle(hero).borderTopColor; }),
         `${lv}: عنوان «اليوم» بلون فاتح لا تيل على تيل`);
       await go(page, '#orbit', fo);
+      check(await attrNum(page, '#ob-decisions [data-one-decisions]', 'data-one-decisions') === dec, `${lv}: قرارات #orbit = الملخص (${dec})`, String(await attrNum(page, '#ob-decisions [data-one-decisions]', 'data-one-decisions')));
       const chip = await page.evaluate(() => { const c = document.querySelector('.ob-kpis ~ [data-kpi-basis], [data-kpi-basis]'); return c ? { t: c.textContent, aria: c.getAttribute('aria-label') || '', title: c.getAttribute('title') || '' } : null; });
       check(!!chip && new RegExp(`= ${works} `).test(chip.t) && chip.title && chip.aria, `${lv}: #orbit حاشية الأساس المختلف بتلميح وaria`, chip ? chip.t : 'لا حاشية');
       if (mode === 'lead') {
@@ -114,6 +117,19 @@ try {
       await go(page, '#admin?tab=works');
       const t = await page.evaluate(() => document.querySelector('.adm-sum [data-kpi-basis]')?.textContent || '');
       check(/= \d+ \+ \d+ منجزة أو مغلقة/.test(t), '#admin الأعمال: حاشية «المنجزة أو المغلقة»', t);
+    }
+
+    /* axe على الحواشي والمسرد حيث تظهر (#board بفلتر، #orbit، #councils، #admin) */
+    if (vp.width === 1280) for (const h of ['#board?f_k=project', '#orbit', '#councils', '#admin?tab=works', '#home']) {
+      await go(page, h);
+      if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: AXE_PATH });
+      const v = await page.evaluate(async () => {
+        const inc = [...document.querySelectorAll('[data-kpi-basis], [data-kpi-glossary], [data-kpi-decisions]')];
+        if (!inc.length) return null;
+        const r = await window.axe.run(inc, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] } });
+        return r.violations.map(x => x.id);
+      });
+      if (v !== null) check(!v.length, `${h}: axe بلا مخالفات على الحاشية والمسرد`, v.join(','));
     }
 
     /* المسرد */

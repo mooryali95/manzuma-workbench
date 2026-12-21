@@ -18,7 +18,7 @@ import { uid } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { followUp } from '../decisions-model.js';
 import { scopeHealth, latePhases } from '../metrics.js';
-import { buildOrbit, verdict, planSignals, daysAr } from '../orbit-model.js';
+import { buildOrbit, verdict, planSignals } from '../orbit-model.js';
 import { verdictFn, verdictOf, verdictTally, worksInCouncils } from '../health-model.js';   /* R1: مصدر الأرقام الواحد */
 import { taskInOrgScope } from '../task-pf-model.js';   /* R1: «مهامي» بالمستوى */
 import { renderFilterPanel } from '../components/filter-panel.js';
@@ -142,7 +142,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const tally = verdictTally(store, scopeWorks, today());
   /* T1: المحدِّد الواحد؛ القرارات الرسمية = على الأعمال (المدار) + الخطة بانتظار الاعتماد */
   const K = scopeKpis(store, parseHash(location.hash).params || {});
-  const decN = om.decisions.length + (K?.decisionParts.plans || 0);
+  const decN = K ? K.pendingDecisions : om.decisions.length;   /* T1: تعريف واحد (kpi-model) */
   const structN = sum('items');
   const structNote = K ? basisNote(structN, tally.n, [{ n: rows.reduce((a, r) => a + r.st.all.filter(isDoneWork).length, 0), label: 'منجزة أو مغلقة' }], 'الأعمال') : null;
   const firstLate = scopeWorks.find(w => verdictOf(store, w, today()) === 'late');
@@ -163,7 +163,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const critical = sum('critical');
   const attention = [
     { key: 'decision', n: decN, label: isOwner ? 'قرارات معلّقة' : 'قرارات معلّقة على منظومة قيمة', tone: 'decision',
-      sub: om.decisions.length ? `أقدمها منذ ${daysAr(om.decisions[0].decisionDays)}` : decN ? 'خطة بانتظار الاعتماد' : 'لا قرارات معلّقة', go: 'orbit' },
+      sub: K?.decisionParts.works ? `${K.decisionParts.works} على الأعمال${K.decisionParts.plans ? ' + خطة بانتظار الاعتماد' : ''}` : decN ? 'خطة بانتظار الاعتماد' : 'لا قرارات معلّقة', go: 'today' },
     { key: 'late', n: tally.late, label: 'متأخرة عن خطتها', tone: 'danger',
       sub: tally.late ? `منها «${trimText(firstLate?.name || firstLate?.name_ar || '', 26)}»` : (tally.noplan ? `${count(tally.noplan, 'work')} بلا خطة ولا مراحل: لا حكم بالتأخير` : 'كل الأعمال في مسار خططها'), go: 'roadmap' },
     { key: 'critical', n: critical, label: 'مهام حرجة متأخرة في الخطط', tone: 'danger',
@@ -302,6 +302,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
     renderCouncils(root, store, router, access, opts);
   }));
   root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.go === 'today') return router.navigate('today', {});   /* T1: قائمة «قرارات معلّقة» الواحدة */
     if (b.dataset.go === 'tasks') {
       return router.navigate('tasks', pageFilterParams({ sets: { due: ['overdue', 'today'] } }));
     }

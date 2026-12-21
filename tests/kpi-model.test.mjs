@@ -115,3 +115,27 @@ test('الأرقام مُثبتة للبذرة: القرارات الرسمية 
   const ro = kpisOf(ck(s, { orgId: null, brandId: null }, false));
   assert.deepEqual(ro.decisionParts, { works: 1, plans: 0 }, 'الخطة المقترحة قرار المالك وحده');
 });
+
+test('«قرارات معلّقة» تعريف واحد: قرار على منتج يُعدّ، وقرار على عمل منجز لا يُعدّ، والقائمة = الرقم', async () => {
+  const seed = seedT1();
+  seed.products.find(r => r.id === 'w_m_exec_late').orbit_decision = 'تسعير المنتج';
+  seed.projects.find(r => r.id === 'w_m_done').orbit_decision = 'قرار قديم';
+  const s = await boot(seed);
+  for (const level of [{ orgId: null, brandId: null }, { orgId: 'org_m', brandId: null }]) {
+    const m = ck(s, level);
+    const K = kpisOf(m);
+    assert.equal(K.decisionParts.works, 2, 'w_m_exec_ok + منتج، بلا المنجز');
+    assert.equal(m.decisions.rows.length, K.decisionParts.works, 'قائمة «اليوم» = الرقم');
+    assert.ok(!m.decisions.rows.some(r => r.id === 'w_m_done'));
+    const L = applyLevel(s.full, level);
+    const orbit = buildOrbit(s, { type: 'all', councilIds: L.councils.map(c => c.id) }, Date.parse(TODAY), null, { verdictOf: verdictFn(s, TODAY) });
+    const obLive = orbit.decisions.filter(i => !isDone(i.raw)).length;
+    const prodDec = m.decisions.rows.filter(r => s.full.products.some(p => p.id === r.id)).length;
+    assert.equal(obLive + prodDec, K.decisionParts.works, 'المدار (حيّ) + المنتجات = المحدِّد');
+    const board = rowsModel(s, parseScoped(level.orgId ? { f_o: level.orgId } : {}), { today: TODAY }).total;
+    assert.equal(board.decisions, K.decisionParts.works, 'اللوحة = المحدِّد');
+    /* غير المالك: قرارات الأعمال نفسها، والخطة للمالك وحده */
+    const ro = kpisOf(ck(s, level, false));
+    assert.equal(ro.decisionParts.works, K.decisionParts.works); assert.equal(ro.decisionParts.plans, 0);
+  }
+});

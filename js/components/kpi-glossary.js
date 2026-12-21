@@ -21,11 +21,11 @@ export function glossaryHtml(keys = GLOSSARY_KEYS) {
 
 export function basisChip(note) {
   if (!note) return '';
-  return `<span class="kpi-basis tnum" data-kpi-basis title="${attr(note.title)}" aria-label="${attr(note.text + ' — ' + note.title)}" tabindex="0">${esc(note.text)}</span>`;
+  return `<span class="kpi-basis tnum" role="note" data-kpi-basis title="${attr(note.title)}" aria-label="${attr(note.text + ' — ' + note.title)}" tabindex="0">${esc(note.text)}</span>`;
 }
 
-/* «قرارات معلّقة» تفتح قائمة القرارات في المدار بالمستوى نفسه */
-export const decHref = (m = {}) => '#orbit?' + new URLSearchParams({ f_o: m.orgId || '', ...(m.brandId ? { f_b: m.brandId } : {}) }).toString();
+/* «قرارات معلّقة» تفتح قسمها في «اليوم»: القائمة نفسها التي عُدّت (cockpit decisions.rows) */
+export const decHref = (m = {}) => '#today?' + new URLSearchParams({ f_o: m.orgId || '', ...(m.brandId ? { f_b: m.brandId } : {}) }).toString();
 
 export function decisionsChip(k, href = '#orbit') {
   const n = Number(k?.pendingDecisions) || 0;

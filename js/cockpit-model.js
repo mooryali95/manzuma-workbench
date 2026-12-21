@@ -248,7 +248,10 @@ export function buildCockpit(full = {}, opts = {}) {
     late: pulse.late.length,
     /* T1: المحدِّد الواحد (kpi-model.kpisOf) يقرأ هذه: «بلا خطة» بالحكم الموحّد، والقرارات الرسمية وحدها */
     noPlan: workInfo.filter(x => x.h === 'noplan').length,
-    decisions: { works: works.filter(isPendingDecision).length, plans: needs.some(n => n.type === 'approval') ? 1 : 0 },
+    decisions: { works: works.filter(isPendingDecision).length, plans: needs.some(n => n.type === 'approval') ? 1 : 0,
+      /* T1: القائمة نفسها التي عُدّت (أعمال حية غير منجزة بما فيها المنتجات) + الخطة للمالك */
+      rows: works.filter(isPendingDecision).map(w => ({ id: S(w.id), title: nameOf(w), sub: S(w.orbit_decision).trim(), href: '#item?id=' + enc(S(w.id)) })),
+      planHref: needs.find(n => n.type === 'approval')?.href || '' },
     pulse, counts: { late: pulse.late.length, risk: pulse.risk.length, need: pulse.need.length },
     needs: { all: act, top: act.slice(0, limit), more: Math.max(0, act.length - limit), empty: !act.length },
     follow: { all: follow, n: follow.length, empty: !follow.length }

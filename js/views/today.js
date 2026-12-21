@@ -13,7 +13,7 @@ import { applyStages } from '../orbit-config.js';
 import { buildOrbit, daysAr, planSignals } from '../orbit-model.js';
 import { buildToday, greeting, countAr, decisionHref, healthHref,
   isoWeek, trendOf, rollWeekSnap, weekSnapKey,
-  pendingDecisions, bottlenecks, portfolioHealth, rankPortfolios, coverageText, portfolioHref } from '../today-model.js';
+  bottlenecks, portfolioHealth, rankPortfolios, coverageText, portfolioHref } from '../today-model.js';
 import { verdictOf, verdictFn, HEALTH_LABEL, levelTally, worksAtLevel } from '../health-model.js';
 import { activeFilter, taskInPeriod, isDefaultCtx } from '../context-model.js';   /* R3 */   /* R1: مصدر الأرقام الواحد */
 import { resolveLevel, applyLevel, TOP } from '../level-model.js';   /* R1: «اليوم» بالمستوى */
@@ -250,13 +250,13 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   /* v6.56: القرارات كاملة بقسمها، والمهام الشخصية وحدها في «مهامي اليوم» */
   /* v6.56: قاعدة تأخر واحدة في الصفحة: healthOfItem للخانات وعلم القرار و«من ينزلق» */
   const todayStr = todayISO();
-  const healthOf = (it) => verdictOf(store, it.raw, todayStr);
-  const decisions = isOwner && all ? pendingDecisions(all.decisions, healthOf) : [];
-  /* T1: المحدِّد الواحد؛ «قرارات معلّقة» = على الأعمال + الخطة بانتظار الاعتماد (كالملخص واللوحة والمجالس) */
+  /* T1: «قرارات معلّقة» تعريف واحد (kpi-model): القائمة نفسها التي عدّتها القمرة (أعمال حية بما فيها المنتجات)
+     + الخطة بانتظار الاعتماد للمالك وحده (تقرره القمرة)؛ الرقم = طول القائمة في كل الصفحات */
   const K = scopeKpis(store, params);
-  const planDec = isOwner ? (K?.decisionParts.plans || 0) : 0;
-  const decN = decisions.length + planDec;
-  const planHref = K?.m?.needs?.all?.find(n => n.type === 'approval')?.href || '#roadmap?view=board';
+  const decisions = K?.m?.decisions?.rows || [];
+  const planDec = K?.decisionParts.plans || 0;
+  const decN = K?.pendingDecisions || 0;
+  const planHref = K?.m?.decisions?.planHref || '#roadmap?view=board';
   const tm = isOwner ? buildToday({ tasks: levelTasks, isOwner: false }) : m;
   const mine = tm.focus;
   /* v6.57: عدّ هذا الأسبوع (الخانات + القرارات المعلقة) يُحفظ ويُقارن بالأسبوع الماضي */
@@ -265,8 +265,8 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   const hw = { late: lt.late, risk: lt.at_risk, ok: lt.on_track, noPlan: lt.noplan, total: lt.n };   /* الموقوف يُعدّ عملاً كنظرة وكل المحافظ والمجالس */
   const lvWorks = worksAtLevel(store, level, access);
   /* R3: الاتجاه الأسبوعي يُختم ويُقارن على السياق الافتراضي وحده */
-  const trend = isDefaultCtx(activeFilter()?.ctx) && (hw.total || decisions.length)
-    ? weekTrend(level, { late: hw.late, at_risk: hw.risk, on_track: hw.ok, noplan: hw.noPlan, ...(isOwner ? { decisions: decisions.length } : {}) })
+  const trend = isDefaultCtx(activeFilter()?.ctx) && (hw.total || decN)
+    ? weekTrend(level, { late: hw.late, at_risk: hw.risk, on_track: hw.ok, noplan: hw.noPlan, decisions: decN })
     : () => null;
   const necks = bottlenecks(perCouncil.length ? perCouncilInScope : (all && councils[0] ? [{ council: councils[0], model: all }] : []));
 
@@ -289,10 +289,10 @@ export function renderToday(root, store, router, params = {}, access = null, opt
       ${welcomeDone() || lead ? '' : welcomeHtml()}
 
       <div class="td-priorities${isOwner ? ' td-priorities-split' : ''}">
-        ${isOwner ? `<section class="td-sec td-decide" aria-labelledby="td-dec-h">
+        ${decN || isOwner ? `<section class="td-sec td-decide" aria-labelledby="td-dec-h">
           <h3 class="td-sh" id="td-dec-h">قرارات معلّقة ${decN ? `<span class="tnum td-dec-n" data-one-decisions="${decN}">${decN}${trendHtml(trend('decisions'))}</span>` : ''}</h3>
           ${planDec ? `<p class="td-plan-dec"><a href="${attr(planHref)}" data-td-plan-dec>⚖ خطة السنة بانتظار الاعتماد ←</a></p>` : ''}
-          ${decisions.length ? `<ul class="td-list">${(lead ? decisions.slice(0, EXEC_NEED_MAX) : decisions).map(d => focusRow(store, { kind: 'decision', item: d })).join('')}</ul>`
+          ${decisions.length ? `<ul class="td-list">${(lead ? decisions.slice(0, EXEC_NEED_MAX) : decisions).map(d => `<li class="td-row" data-td-decision="${attr(d.id)}"><a href="${attr(d.href)}">${esc(d.title)}</a><small class="it-muted"> · ${esc(d.sub)}</small></li>`).join('')}</ul>`
             : planDec ? '' : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
         </section>` : ''}
 
