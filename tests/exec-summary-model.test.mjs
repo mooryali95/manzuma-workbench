@@ -6,7 +6,7 @@ import { levelTally, emptyTally } from '../js/health-model.js';
 import { MODES, modeBadge, DEFAULT_MODE } from '../js/nav-model.js';
 
 test('جملة الحكم: المثال المطلوب حرفياً', () => {
-  assert.equal(execVerdict({ late: 3, risk: 1, need: 2 }, 40).text, 'المنظومة على المسار، مع 3 أعمال متأخرة تحتاج قرارك');
+  assert.equal(execVerdict({ late: 3, risk: 1, need: 2 }, 40).text, 'المنظومة على المسار، مع 3 أعمال متأخرة تحتاج انتباهك');
 });
 test('جملة الحكم: لا شيء ← على المسار بلا استثناء، والنبرة خضراء', () => {
   const v = execVerdict({}, 10);
@@ -20,10 +20,10 @@ test('جملة الحكم: المتأخر ربع الأعمال أو أكثر �
 });
 test('جملة الحكم: معرّض وحده، وقرار وحده', () => {
   assert.match(execVerdict({ risk: 1 }, 9).text, /عمل واحد معرّض للخطر/);
-  assert.match(execVerdict({ need: 1 }, 9).text, /1 بند ينتظر قرارك/);
+  assert.match(execVerdict({ need: 1 }, 9).text, /1 بند يحتاج انتباهك/);
 });
 
-test('الأرقام الثلاثة = levelTally (متأخر، معرّض) وطول الطابور (ينتظر قراري)', () => {
+test('الأرقام الثلاثة = levelTally (متأخر، معرّض) وطول الطابور (يحتاج انتباهك)', () => {
   const store = { full: { orgs: [], councils: [], portfolios: [], concepts: [], products: [], initiatives: [], projects: [] } };
   const tally = levelTally(store);
   assert.deepEqual(tally, emptyTally());
@@ -32,7 +32,7 @@ test('الأرقام الثلاثة = levelTally (متأخر، معرّض) وط�
   assert.deepEqual(c, { late: 3, risk: 2, need: 5 });
   const nums = execNumbers(c, (k) => '#structure?fh=' + k);
   assert.deepEqual(nums.map(x => [x.key, x.label, x.n, x.href]), [
-    ['late', 'متأخر', 3, '#structure?fh=late'], ['risk', 'معرّض', 2, '#structure?fh=risk'], ['need', 'ينتظر قراري', 5, '#structure?fh=need']]);
+    ['late', 'متأخر', 3, '#structure?fh=late'], ['risk', 'معرّض', 2, '#structure?fh=risk'], ['need', 'يحتاج انتباهك', 5, '#structure?fh=need']]);
 });
 test('counts من نموذج القمرة (أطوال القوائم) لها الأولوية على العدّاد', () => {
   assert.deepEqual(execCounts({ tally: { late: 9, at_risk: 9 }, queue: 9, counts: { late: 1, risk: 0, need: 2 } }), { late: 1, risk: 0, need: 2 });

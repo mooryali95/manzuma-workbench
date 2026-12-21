@@ -28,7 +28,7 @@ import { worksWithTag, canonicalTag, normTag } from './tags-model.js';   /* C3 *
 
 const S = (v) => (v == null ? '' : String(v));
 export const DR_TYPES = ['n', 'cell', 'k', 'pf', 'w', 'c'];
-export const DR_TITLE = { late: 'الأعمال المتأخرة', risk: 'الأعمال المعرّضة للخطر', need: 'ما ينتظر قراري' };
+export const DR_TITLE = { late: 'الأعمال المتأخرة', risk: 'الأعمال المعرّضة للخطر', need: 'ما يحتاج انتباهك' };
 const KIND_LABEL = { founding: 'تأسيس', growth: 'نمو', vision: 'رؤية' };
 
 /* «n:late» ← { type:'n', a:'late', b:'' }؛ قيمة غير صالحة ← null */

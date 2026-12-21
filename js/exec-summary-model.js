@@ -15,7 +15,7 @@ export const EXEC_BLOCKS = ['verdict', 'numbers', 'kinds', 'needs', 'targets', '
 export const EXEC_NUMBERS = [
   { key: 'late', label: 'متأخر' },
   { key: 'risk', label: 'معرّض' },
-  { key: 'need', label: 'ينتظر قراري' }
+  { key: 'need', label: 'يحتاج انتباهك' }
 ];
 
 const N = (v) => Math.max(0, Number(v) || 0);
@@ -34,11 +34,11 @@ export function execVerdict({ late = 0, risk = 0, need = 0 } = {}, works = 0, sc
   const off = late > 0 && late * 4 >= Math.max(1, N(works));
   const tone = need > 0 || off ? (off ? 'red' : 'amber') : late || risk ? 'amber' : 'green';
   const head = off ? 'تحتاج تدخلك' : 'على المسار';
-  if (!late && !risk && !need) return { tone, text: `${who} ${head}، بلا أعمال متأخرة ولا قرارات تنتظرك` };
+  if (!late && !risk && !need) return { tone, text: `${who} ${head}، بلا أعمال متأخرة ولا شيء يحتاج انتباهك` };
   const parts = [];
   if (late) parts.push(`${count(late, 'work')} ${late === 1 ? 'متأخر' : late === 2 ? 'متأخران' : 'متأخرة'}`);
   if (risk && !late) parts.push(`${count(risk, 'work')} ${risk === 1 ? 'معرّض' : risk === 2 ? 'معرّضان' : 'معرّضة'} للخطر`);
-  const tail = need ? (parts.length ? ' تحتاج قرارك' : `${need} ${need === 1 ? 'بند ينتظر' : 'بنود تنتظر'} قرارك`) : '';
+  const tail = need ? (parts.length ? ' تحتاج انتباهك' : `${need} ${need === 1 ? 'بند يحتاج' : 'بنود تحتاج'} انتباهك`) : '';
   return { tone, text: `${who} ${head}، مع ${parts.join('')}${tail}` };
 }
 

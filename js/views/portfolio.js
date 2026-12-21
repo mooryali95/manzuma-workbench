@@ -28,6 +28,7 @@ import {
 import { workFields, readWork } from '../components/work-fields.js';
 import { deleteConceptSafely, runConceptAction, conceptGearHtml } from '../components/concept-actions.js';
 import { wireGears } from '../components/gear.js';
+import { ITEM_KIND_AR } from '../labels.js';
 import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
 /* v6.61: «بيت المحفظة» */
@@ -287,7 +288,7 @@ function renderItemCard(item, store, router) {
       </div>`;
   }
 
-  const kindLabel = { product:'📦 منتج', initiative:'🚀 مبادرة', project:'🏗 مشروع' }[item._kind] || item._kind;
+  const kindLabel = { product:'📦 منتج', initiative:'🚀 مبادرة', project:'🏗 مشروع' }[item._kind] || 'عمل';
 
   card.innerHTML = `
     <div class="head">
@@ -495,11 +496,11 @@ function kpiSmall(label, value) {
 const phFilter = getFilter('portfolio-home');
 const HEALTH_KEYS = ['late', 'at_risk', 'on_track', 'noplan'];
 const H_SHORT = { late: 'متأخر', at_risk: 'معرّض', on_track: 'على المسار', noplan: 'بلا خطة' };
-const KIND_AR = { project: 'مشروع', initiative: 'مبادرة' };
+const KIND_AR = ITEM_KIND_AR;   /* T1: المنتج كان «undefined» */
 const GROUP_KEY = 'mi_pfh_group';
 const readGroup = () => prefs.get(GROUP_KEY) || 'none';
 const writeGroup = (v) => { prefs.set(GROUP_KEY, v); };
-const shortDual = (d) => (d ? dualDate(d, { year: false }) : '—');
+const shortDual = (d) => (d ? dualDate(d) : '—');
 
 /* v6.70: ثلاث بطاقات: الميزانية والصرف، المخاطر الحمراء، القيمة المتوقعة */
 function financeCardsHtml(F, store, pfId) {
@@ -660,7 +661,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
   const rowHtml = (i) => `<li><a class="ph-row h-${i.health}" href="#item?id=${attr(encodeURIComponent(i.id))}">
       <span class="ph-hdot" title="${attr(HEALTH_LABEL[i.health] || '')}" aria-label="${attr(HEALTH_LABEL[i.health] || '')}"></span>
       <span class="ph-row-name"><b>${esc(i.name)}</b>
-        <span class="ph-tags"><span class="ph-tag">${KIND_AR[i.kind]}</span>${i.lineName ? `<span class="ph-tag">${esc(i.lineName)}</span>` : ''}${i.brandName ? `<span class="ph-tag">${esc(i.brandName)}</span>` : ''}${i.decision ? '<span class="ph-tag t-decision">ينتظر قراراً</span>' : ''}</span></span>
+        <span class="ph-tags"><span class="ph-tag">${KIND_AR[i.kind] || 'عمل'}</span>${i.lineName ? `<span class="ph-tag">${esc(i.lineName)}</span>` : ''}${i.brandName ? `<span class="ph-tag">${esc(i.brandName)}</span>` : ''}${i.decision ? '<span class="ph-tag t-decision">ينتظر قراراً</span>' : ''}</span></span>
       <span class="ph-row-meta"><span>${esc(shortDual(i.due))}</span><span>${esc(i.owner || '')}</span></span></a>${workBadgesFor(store.full, i.id, { skip: ['pf'] })}</li>`;
 
   const drawList = () => {

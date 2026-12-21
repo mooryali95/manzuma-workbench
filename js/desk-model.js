@@ -10,7 +10,7 @@ export const DESK_SECTIONS = [
   { key: 'today', label: 'اليوم', icon: '☀', hint: 'ما يحتاجك اليوم: الأعمال المتأخرة والمعرّضة', legacy: null },
   { key: 'tasks', label: 'مهامي', icon: '✅', hint: 'مهامك المفتوحة بمواعيدها', legacy: 'tasks' },
   { key: 'projects', label: 'مشاريعي', icon: '📁', hint: 'الأعمال التي تديرها أو تعمل فيها', legacy: 'mine' },
-  { key: 'queue', label: 'الطابور', icon: '⚖', hint: 'كل ما ينتظر قرارك، بتحديد متعدد', legacy: 'queue' }
+  { key: 'queue', label: 'الطابور', icon: '⚖', hint: 'كل ما يحتاج انتباهك، بتحديد متعدد', legacy: 'queue' }
 ];
 export const DESK_KEYS = DESK_SECTIONS.map(s => s.key);
 const LEGACY = Object.fromEntries(DESK_SECTIONS.filter(s => s.legacy).map(s => [s.legacy, s.key]));

@@ -29,6 +29,11 @@ import { orbitPredicate, getFilter, syncFilter, saveFilter, pageFilterParams, ac
 import { dualDate } from '../dates.js';
 import { count, verb } from '../ar.js';
 import { softFail } from '../soft-fail.js';
+import { scopeKpis } from '../components/scope-kpis.js';   /* T1 */
+import { basisNote } from '../kpi-model.js';
+import { basisChip, glossaryHtml } from '../components/kpi-glossary.js';
+import { isDone as isDoneWork } from '../health-model.js';
+import { delayOfWork, DELAY } from '../metrics.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -107,7 +112,7 @@ export function renderOrbit(root, store, router, params = {}) {
       <div class="ob-fwrap" id="ob-fwrap" data-open="${filtersOpen || fActive ? '1' : '0'}">
         ${filterBarHtml(store, curF, { fields: obFields, archived: true })}
       </div>
-      ${all.items.length ? kpisHtml(all, m, canClassify(store)) : ''}
+      ${all.items.length ? kpisHtml(all, m, canClassify(store), orbitNote(store, params, all)) : ''}
 
       <div class="ob-stage">
         <div class="ob-dial-wrap">
@@ -121,7 +126,7 @@ export function renderOrbit(root, store, router, params = {}) {
 
       <div class="ob-lists">
         <section class="ob-list" id="ob-decisions">
-          <h3>${isOwner ? 'ينتظر قرارك' : 'ينتظر قرار منظومة قيمة'} <span class="ob-count tnum">${m.decisions.length}</span></h3>
+          <h3>${isOwner ? 'قرارات معلّقة' : 'قرارات معلّقة على منظومة قيمة'} <span class="ob-count tnum">${m.decisions.length}</span></h3>
           ${egList(m.decisions, 'decision', '<p class="ob-none">لا قرارات معلّقة ✓</p>')}
         </section>
         <section class="ob-list">
@@ -215,7 +220,7 @@ function mountFilters(root, store, router, all, m, level) {
     { key: 'late', label: 'متأخرة عن خطتها', tone: 'danger', count: all.late },
     { key: 'critical', label: 'مهام حرجة متأخرة', tone: 'danger', count: cnt(i => i.criticalLate > 0) },
     { key: 'estimated', label: 'محطة مقدّرة', count: cnt(i => i.estimated) },
-    { key: 'noPlan', label: 'بلا خطة', count: cnt(i => !i.planId) }
+    { key: 'noPlan', label: 'بلا خطة', count: cnt(i => delayOfWork(i) === DELAY.noplan) }   /* T1: كالملخص واللوحة */
   ].filter(f => f.count || obFilter.flags[f.key]);
   bindFilterBar(root, curF, nav, {
     id: 'orbit', state: obFilter, groups, flags,
@@ -383,18 +388,28 @@ function legendHtml(m) {
     <p class="ob-hint">اضغط اسم القطاع لعزله، واضغطه ثانيةً للدخول إلى مستواه. اضغط نقطة لبطاقتها.</p>`;
 }
 
+/* T1: المدار يعدّ المشاريع والمبادرات بمحطاتها (بلا المنتجات، ومعها المنجز في محطة التسليم):
+   حاشية تشرح الفرق عن رقم الأعمال في الملخص (المحدِّد الواحد) */
+function orbitNote(store, params, all) {
+  const K = scopeKpis(store, params);
+  if (!K) return '';
+  const done = all.items.filter(i => isDoneWork(i.raw)).length;
+  const live = all.items.length - done;
+  return basisChip(basisNote(all.items.length, K.works, [{ n: live - K.works, label: 'منتجات خارج المدار' }, { n: done, label: 'منجزة في محطة التسليم' }], 'الأعمال'));
+}
+
 /* شريط أرقام علوي: يقرأه المدير قبل القرص */
-function kpisHtml(all, m, canEdit) {
+function kpisHtml(all, m, canEdit, note = '') {
   const est = all.items.filter(i => i.estimated).length;
   const k = (n, label, tone = '', act = '') => `<div class="ob-kpi ${tone}"${act}><b class="tnum">${n}</b><span>${label}</span></div>`;
   return `<div class="ob-kpis">
     ${k(m.filtered ? `${m.items.length}<small>/${all.items.length}</small>` : all.items.length, all.items.length === 1 ? 'عمل' : all.items.length === 2 ? 'عملان' : all.items.length <= 10 ? 'أعمال' : 'عملاً')}
-    ${k(m.decisions.length, 'ينتظر قراراً', m.decisions.length ? 'decision' : '')}
+    ${k(m.decisions.length, 'قرارات معلّقة', m.decisions.length ? 'decision' : '')}
     ${k(m.late, 'متأخرة عن خطتها', m.late ? 'danger' : '')}
     ${k(all.overWip.length, 'تجاوز حدّ العمل', all.overWip.length ? 'danger' : '')}
     ${est ? `<div class="ob-kpi est"><b class="tnum">${est}</b><span>محطتها مقدّرة</span>
       ${canEdit ? '<button class="btn sm primary" id="ob-classify">صنّف المحطات</button>' : ''}</div>` : ''}
-  </div>`;
+  </div>${note}${glossaryHtml()}`;
 }
 
 /* قائمة الفقاعة: المبادرات التي لم تتسع لها الخلية */

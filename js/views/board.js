@@ -50,6 +50,9 @@ const colsOf = (params) => new Set(String(params.cols || '').split(',').filter(k
 
 import { leadTallyLine } from '../exec-summary-model.js';
 import { renderWorksTable } from '../components/works-table.js';   /* R5 */
+import { scopeKpis } from '../components/scope-kpis.js';   /* T1 */
+import { basisNote } from '../kpi-model.js';
+import { basisChip, glossaryHtml } from '../components/kpi-glossary.js';
 
 export function renderBoard(root, store, router, params = {}, opts = {}) {
   const lead = isLeadView(opts);   /* R2: «القيادة» بطاقات وملخص بلا أدوات؛ «التشغيل» الأدوات كاملة */
@@ -67,6 +70,9 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
   const pinned = getPinned({ portfolios: store.full?.portfolios || [] });
   const R = rowsModel(store, f, { pinned, groupByCouncil: gc, today });
   const t = R.total;
+  /* T1: المحدِّد الواحد للنطاق؛ القرارات الرسمية = على الأعمال (صفوف اللوحة) + الخطة بانتظار الاعتماد */
+  const K = scopeKpis(store, params);
+  const dec = t.decisions + (K?.decisionParts.plans || 0);
 
   /* الرأس: شريط صحة إجمالي ومؤشرات */
   const kpiHtml = `<div class="bd-agg">${healthBar(t, t.n, 'big')}
@@ -74,10 +80,10 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
   <div class="bd-kpis" data-one-works="${t.n}" data-one-late="${t.late}" data-one-at_risk="${t.at_risk}">
     <div class="bd-kpi"><b class="tnum">${t.portfolios}</b><span>المحافظ</span><small>${count(t.n, 'work')} قيد التنفيذ${t.loose ? ` · ${t.loose} بلا محفظة` : ''}</small></div>
     <div class="bd-kpi late"><b class="tnum">${t.late}</b><span>${HEALTH_LABEL.late}</span></div>
-    <div class="bd-kpi"><b class="tnum">${t.coverage == null ? '—' : t.coverage + '٪'}</b><span>التغطية</span><small>بخطة في المخطِّط</small></div>
+    <div class="bd-kpi" data-one-coverage="${t.coverage ?? ''}"><b class="tnum">${t.coverage == null ? '—' : t.coverage + '٪'}</b><span>التغطية</span><small>بخطة أو مراحل</small></div>
     <div class="bd-kpi"><b class="tnum">${t.due}</b><span>مستحق خلال ${DUE_DAYS} يوماً</span></div>
-    <div class="bd-kpi dec"><b class="tnum">${t.decisions}</b><span>قرارات منتظرة</span><small>على الأعمال</small></div>
-  </div>`;
+    <div class="bd-kpi dec" data-one-decisions="${dec}"><b class="tnum">${dec}</b><span>قرارات معلّقة</span><small>${K?.decisionParts.plans ? 'على الأعمال + خطة بانتظار الاعتماد' : 'على الأعمال'}</small></div>
+  </div>${basisChip(K ? basisNote(t.n, K.works, [{ n: t.n - K.works, label: 'خارج الفلتر أو النطاق' }], 'الأعمال') : null)}${glossaryHtml()}`;
 
   const tools = `<div class="bd-tools">
     <div class="bd-group bd-views" role="group" aria-label="العرض">
@@ -120,7 +126,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
       <span class="bd-r-cov tnum" title="تغطية الخطط"><em>التغطية</em>${r.coverage == null ? '—' : r.coverage + '٪'}</span>
       <span class="bd-r-due tnum" title="مستحق خلال ${DUE_DAYS} يوماً"><em>مستحق</em>${r.due}</span>
       <span class="bd-r-dec tnum${r.decisions ? ' on' : ''}" title="قرارات منتظرة"><em>قرارات</em>${r.decisions}</span>
-      <span class="bd-r-upd"><em>آخر تحديث</em>${r.updated ? esc(dualDate(r.updated, { year: false })) : '—'}</span>
+      <span class="bd-r-upd"><em>آخر تحديث</em>${r.updated ? esc(dualDate(r.updated)) : '—'}</span>
       ${finCells(r)}
     </a></div>`;
     const head = `<div class="bd-rhead" aria-hidden="true"><span>المحفظة</span><span>الصحة</span><span>${HEALTH_LABEL.late}</span><span>التغطية</span><span>مستحق ${DUE_DAYS} يوماً</span><span>قرارات</span><span>آخر تحديث</span>${FIN_COLS.filter(([k]) => cols.has(k)).map(([, l]) => `<span>${esc(l)}</span>`).join('')}</div>`;

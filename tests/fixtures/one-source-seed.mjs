@@ -21,7 +21,7 @@ export function oneSourceSeed(TODAY) {
         F[tbl].push({ id, name: `${tbl === 'products' ? 'منتج' : 'مشروع'} ${pl} ${st === 'ok' ? 'المستقر' : st === 'risk' ? 'المهدد' : 'المتأخر'} (${name})`, entity_type: tbl === 'products' ? 'منتج' : 'مشروع', parent_id: kc, is_active: true, status: 'active', plan_lane: PFK[k], plan_state: 'approved', ...(st === 'risk' ? { health: 'at_risk' } : {}) });
         F.project_phases.push({ id: 'ph_' + id, item_id: id, name_ar: 'البناء', start_date: day(-60), end_date: day(off), status: 'in_progress', sort_order: 1 });
         F.project_phases.push({ id: 'ms_' + id, item_id: id, name_ar: 'معلم الإطلاق', start_date: day(off - 3), end_date: day(off - 3), status: 'not_started', is_milestone: true, sort_order: 2 });
-        F.tasks.push({ id: 't_' + id, title: `مهمة متابعة ${id}`, link_level: 'item', link_id: id, due_date: day(st === 'late' ? -4 : st === 'risk' ? 0 : 12), done: false, created_at: day(-10) });
+        F.tasks.push({ id: 't_' + id, title: `مهمة متابعة ${pl} ${st === 'ok' ? 'المستقر' : st === 'risk' ? 'المهدد' : 'المتأخر'} (${name})`, link_level: 'item', link_id: id, due_date: day(st === 'late' ? -4 : st === 'risk' ? 0 : 12), done: false, created_at: day(-10) });
       }
       F.tasks.push({ id: 't_' + c, title: `تحضير اجتماع ${kl} ${name}`, link_level: 'council', link_id: c, due_date: day(3), done: false, created_at: day(-3) });
     }

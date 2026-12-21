@@ -11,6 +11,7 @@
 
 import { normalizeAr } from './tasks-match.js';
 import { isLate } from './orbit-model.js';
+import { delayOfWork, DELAY } from './metrics.js';
 import { todayISO } from './tasks-model.js';
 
 export const emptyFilter = () => ({ q: '', sets: {}, flags: {} });
@@ -52,7 +53,7 @@ export function orbitPredicate(f) {
     if (fl.late && !isLate(it)) return false;   /* v6.38: متأخر عن خطته */
     if (fl.critical && !it.criticalLate) return false;
     if (fl.estimated && !it.estimated) return false;
-    if (fl.noPlan && it.planId) return false;
+    if (fl.noPlan && delayOfWork(it) !== DELAY.noplan) return false;   /* T1: «بلا خطة» بالحكم الموحّد (لا خطة ولا مراحل) */
     return true;
   };
 }

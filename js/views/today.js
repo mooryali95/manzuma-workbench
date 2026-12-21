@@ -36,6 +36,8 @@ import { scopeCouncilIds, councilInScope } from '../scope.js';   /* النطاق
 import { icon } from '../icons.js';
 import { isLeadView, viewMode } from '../components/hub-tabs.js';   /* R2 */
 import { leadTallyLine, EXEC_NEED_MAX } from '../exec-summary-model.js';
+import { scopeKpis } from '../components/scope-kpis.js';   /* T1 */
+import { glossaryHtml } from '../components/kpi-glossary.js';
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => prefs.get(WELCOME_KEY) === '1';
@@ -250,6 +252,11 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   const todayStr = todayISO();
   const healthOf = (it) => verdictOf(store, it.raw, todayStr);
   const decisions = isOwner && all ? pendingDecisions(all.decisions, healthOf) : [];
+  /* T1: المحدِّد الواحد؛ «قرارات معلّقة» = على الأعمال + الخطة بانتظار الاعتماد (كالملخص واللوحة والمجالس) */
+  const K = scopeKpis(store, params);
+  const planDec = isOwner ? (K?.decisionParts.plans || 0) : 0;
+  const decN = decisions.length + planDec;
+  const planHref = K?.m?.needs?.all?.find(n => n.type === 'approval')?.href || '#roadmap?view=board';
   const tm = isOwner ? buildToday({ tasks: levelTasks, isOwner: false }) : m;
   const mine = tm.focus;
   /* v6.57: عدّ هذا الأسبوع (الخانات + القرارات المعلقة) يُحفظ ويُقارن بالأسبوع الماضي */
@@ -271,6 +278,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
           <h2 class="td-h">${esc(greeting())}</h2>
           <p class="td-headline" role="status">${esc(m.headline)}</p>
           ${lead ? `<p class="lead-summary" data-lead-summary>${esc(leadTallyLine(lt))}</p>` : ''}
+          ${glossaryHtml()}
         </div>
         ${lead ? '' : `<div class="td-hero-actions">
           <a class="btn td-tasks-link" href="#tasks">${icon('tasks')} مهامي</a>
@@ -282,9 +290,10 @@ export function renderToday(root, store, router, params = {}, access = null, opt
 
       <div class="td-priorities${isOwner ? ' td-priorities-split' : ''}">
         ${isOwner ? `<section class="td-sec td-decide" aria-labelledby="td-dec-h">
-          <h3 class="td-sh" id="td-dec-h">ينتظر قرارك ${decisions.length ? `<span class="tnum td-dec-n">${decisions.length}${trendHtml(trend('decisions'))}</span>` : ''}</h3>
+          <h3 class="td-sh" id="td-dec-h">قرارات معلّقة ${decN ? `<span class="tnum td-dec-n" data-one-decisions="${decN}">${decN}${trendHtml(trend('decisions'))}</span>` : ''}</h3>
+          ${planDec ? `<p class="td-plan-dec"><a href="${attr(planHref)}" data-td-plan-dec>⚖ خطة السنة بانتظار الاعتماد ←</a></p>` : ''}
           ${decisions.length ? `<ul class="td-list">${(lead ? decisions.slice(0, EXEC_NEED_MAX) : decisions).map(d => focusRow(store, { kind: 'decision', item: d })).join('')}</ul>`
-            : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
+            : planDec ? '' : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
         </section>` : ''}
 
         <section class="td-sec td-mine" aria-labelledby="td-focus-h">

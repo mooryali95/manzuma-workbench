@@ -90,8 +90,8 @@ try {
       const tTop = await text(page, '.td-mine');
       await go(page, '#today', 'org_a');
       const tA = await text(page, '.td-mine');
-      check(/w_m_/.test(tTop), 'اليوم في القمة: مهام منظومة ظاهرة', short(tTop, 120));
-      check(!/w_m_|w_c_|w_q_/.test(tA) && /w_a_/.test(tA), 'اليوم في الأهلية: مهام الأهلية وحدها', short(tA, 160));
+      check(/\(منظومة\)/.test(tTop), 'اليوم في القمة: مهام منظومة ظاهرة', short(tTop, 120));
+      check(!/\((منظومة|CMO|ملكة)\)/.test(tA) && /\(الأهلية للأيتام\)/.test(tA), 'اليوم في الأهلية: مهام الأهلية وحدها', short(tA, 160));
       await go(page, '#councils', '');
       const mTop = await attrNum(page, '.db-tile[data-flag="tasks"]', 'data-n');
       await go(page, '#councils', 'org_a');

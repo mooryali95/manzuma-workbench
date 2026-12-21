@@ -196,7 +196,7 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
     const h = healthOfItem(store, raw, today);
     r.n++; r.health[h]++;
     r.works.push(raw);   /* v6.70: لأعمدة المالية ومصفوفة القيمة مقابل التكلفة */
-    if (n.planId || raw.planner_project_id) r.withPlan++;
+    if (h !== 'noplan') r.withPlan++;   /* T1: التغطية بقاعدة واحدة (kpi-model.coveragePct): خطة أو مراحل */
     { const d = dueDateOf(store, raw, today); if (d && d >= today && d <= until) r.due++; }
     if (String(raw.orbit_decision || '').trim()) r.decisions++;
     r.updated = latestOf(r.updated, raw.updated_at || null);

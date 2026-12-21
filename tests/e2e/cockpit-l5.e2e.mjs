@@ -138,7 +138,7 @@ async function la(page) {
   check(S.need.n >= 3, 'ينتظر قراري: احتياجات المالك كلها (لا حد 7)', S.need.n);
   const allNeeds = await page.locator('[data-ck-need]:not([data-ck-follow])').count();
   check(allNeeds === S.need.n, '«ينتظر قراري» = عدد «يحتاج قرارك» كاملاً', `${allNeeds} / ${S.need.n}`);
-  check(/يحتاج تدخلك/.test(v) && v.includes(`${S.need.n} ينتظر قرارك`), 'الجملة حتمية من الأعداد', short(v));
+  check(/يحتاج تدخلك/.test(v) && v.includes(`${S.need.n} يحتاج انتباهك`), 'الجملة حتمية من الأعداد', short(v));
   check(Object.values(S).every(x => !x.arrow), 'بلا ختم سابق: لا سهم');
   check(Object.values(S).every(x => /افتح القائمة/.test(x.aria) && x.aria.includes(String(x.n))), 'aria-label بالرقم والوجهة');
   check(!/(ر\.س|ريال|SAR|﷼)/.test(await page.locator('[data-ck-pulse]').innerText()), 'بلا مبالغ');

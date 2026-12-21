@@ -37,7 +37,7 @@ function actsHtml(r) {
 
 function rowHtml(r, full, selectable) {
   const ctx = contextOf(full, r.cids);
-  const when = r.type === 'task' && r.due ? `مستحقة ${dualDate(r.due, { year: false })}` : r.type === 'reqs' && r.overdue ? `⚠ ${r.overdue} متأخر` : '';
+  const when = r.type === 'task' && r.due ? `مستحقة ${dualDate(r.due)}` : r.type === 'reqs' && r.overdue ? `⚠ ${r.overdue} متأخر` : '';
   return `<li class="ck-need q-row" data-queue-row="${attr(r.key)}" data-queue-type="${attr(r.type)}"${selectable ? ' data-queue-selectable' : ''}>
     <span class="q-sel">${selectable ? `<input type="checkbox" data-q-sel="${attr(r.key)}" ${ui.sel.has(r.key) ? 'checked' : ''} aria-label="${attr(`تحديد: ${r.title} (${BULK[r.type].verb})`)}">` : ''}</span>
     <span class="ck-need-icon ${attr(r.type)}" aria-hidden="true">${r.icon}</span>
@@ -92,7 +92,7 @@ export function renderQueue(root, store, router, params = {}) {
   root.innerHTML = `<section class="q-page" data-queue data-n="${rows.length}" data-total="${all.length}" aria-labelledby="q-h">
     <header class="q-head">
       <div><h2 id="q-h">⚖ الطابور <span class="px-n tnum" data-queue-count>${rows.length}</span></h2>
-        <p class="it-muted">كل ما ينتظر قرارك في ${esc(m.name)}${filtered ? ` · <span data-queue-filtered>${rows.length} من ${all.length} بالفلتر</span>` : ''}</p></div>
+        <p class="it-muted">كل ما يحتاج انتباهك في ${esc(m.name)}${filtered ? ` · <span data-queue-filtered>${rows.length} من ${all.length} بالفلتر</span>` : ''}</p></div>
       <span class="q-head-acts">${closeAll.length ? `<button class="btn sm" type="button" data-q-close-all>📁 أغلق الكل <span class="tnum">(${closeAll.length})</span></button>` : ''}
       <a class="btn sm ghost" href="${attr(back)}">العودة إلى نظرة</a></span>
     </header>
@@ -100,7 +100,7 @@ export function renderQueue(root, store, router, params = {}) {
     ${selectable.length ? bulkBarHtml({ prefix: 'q', count: ui.sel.size, total: selectable.length, label: 'تحديد عناصر الطابور',
       actions: [{ key: 'apply', label: 'طبّق على المحدد…' }] }) + `<p class="q-note it-muted" data-q-bulk-note>التحديد المتعدد لما له فعل جماعي آمن: ${QUEUE_KINDS.filter(k => BULK[k]).map(k => `${NEED_TYPES[k].label} ← «${BULK[k].verb}»`).join('، ')}.</p>` : ''}
     ${rows.length ? `<ol class="ck-need-list q-list" role="list">${rows.map(r => rowHtml(r, full, selKeys.has(r.key))).join('')}</ol>`
-      : `<p class="ck-clear" data-queue-empty>${all.length ? 'لا شيء يطابق الفلتر.' : '🟢 لا شيء ينتظر قرارك الآن'}</p>`}
+      : `<p class="ck-clear" data-queue-empty>${all.length ? 'لا شيء يطابق الفلتر.' : '🟢 لا شيء يحتاج انتباهك الآن'}</p>`}
     ${follow.length ? `<details class="ck-follow q-follow" data-queue-follow${ui.followOpen ? ' open' : ''}>
       <summary class="ck-h ck-follow-h">للمتابعة <small class="tnum" data-queue-follow-count>${follow.length}</small></summary>
       <p class="ck-follow-note">تراه ولا تملك الكتابة فيه؛ الفعل لمحرري مجلسه.</p>

@@ -182,7 +182,7 @@ async function run(vp) {
   for (const [label, h] of [['القمة', '#home?f_o='], ['الكيان', '#org?o=org_m&f_o=org_m']]) {
     await gotoHash(page, h);
     const nums = await page.$$eval('[data-exec-num]', xs => xs.map(x => ({ k: x.dataset.execNum, n: Number(x.dataset.n), href: x.getAttribute('href') })));
-    check(nums.map(x => x.k).join(',') === 'late,risk,need', `${label}: ثلاثة أرقام (متأخر · معرّض · ينتظر قراري)`, JSON.stringify(nums));
+    check(nums.map(x => x.k).join(',') === 'late,risk,need', `${label}: ثلاثة أرقام (متأخر · معرّض · يحتاج انتباهك)`, JSON.stringify(nums));
     for (const x of nums) {
       /* R4: في «القيادة» النقر يفتح درج التفصيل بالعدد نفسه (لا صفحة تشغيل)، ورابط الرقم يبقى قائمة التشغيل بالعدد نفسه */
       await gotoHash(page, h);
@@ -193,8 +193,10 @@ async function run(vp) {
       await page.keyboard.press('Escape');
       await page.waitForFunction(() => !document.querySelector('.dd-root'), null, { timeout: 4000 }).catch(() => {});
       await gotoHash(page, x.href);
-      await page.waitForSelector(`[data-pulse-list="${x.k}"]`, { timeout: 6000 }).catch(() => {});
-      const rows = await page.locator('[data-pulse-row]').count();
+      /* T1: «يحتاج انتباهك» (need) رابطه الطابور نفسه */
+      const q = x.k === 'need';
+      await page.waitForSelector(q ? '[data-queue-count]' : `[data-pulse-list="${x.k}"]`, { timeout: 6000 }).catch(() => {});
+      const rows = await page.locator(q ? '[data-queue-row]' : '[data-pulse-row]').count();
       check(rows === x.n, `${label}: «${x.k}» ${x.n} ← قائمة التشغيل بـ${rows} صفاً`);
     }
   }
