@@ -112,19 +112,9 @@ export function planGraduation(full, productId, opts = {}) {
   }
   let newCouncils = 0, newPfs = 0;
   if (opts.template !== false) {
-    const base = (f.councils || []).length;
-    TEMPLATE.forEach((t, k) => {
-      if (founding && t.council === 'founding') return;
-      if (pfByKind[t.portfolio]) return;
-      const cid = uid('council'), pid = uid('pf');
-      const pk = (f.portfolio_kinds || []).find(x => x.id === t.portfolio);
-      ops.push({ op: 'create', table: 'councils', record: { id: cid, name_ar: `${t.councilName} — ${name}`, org_id: orgId, kind: t.council,
-        icon: '🏛', color: null, sort_order: base + k + 1, is_active: true, status: 'active' } });
-      ops.push({ op: 'create', table: 'portfolios', record: { id: pid, council_id: cid, kind: t.portfolio, key: t.portfolio,
-        name_ar: `محفظة ${pk?.label_ar || t.portfolioLabel}`, sort_order: k + 1, is_active: true, status: 'active' } });
-      pfByKind[t.portfolio] = pid;
-      newCouncils++; newPfs++;
-    });
+    const T = templateOps(f, orgId, name, { uid, skip: (t) => (founding && t.council === 'founding') || !!pfByKind[t.portfolio] });
+    ops.push(...T.ops); Object.assign(pfByKind, T.pfByKind);
+    newCouncils = T.councils; newPfs = T.portfolios;
   }
 
   /* الأعمال */
@@ -167,6 +157,57 @@ export function planGraduation(full, productId, opts = {}) {
       : `💡 يبقى المنتج «${product.name || ''}» في ${parent ? parent.name_ar : 'مكانه'} بشارة «🎓 تخرّج»`
   ].filter(Boolean);
   return { ok: true, orgId, ops, counts, moves, preview: lines.join('\n'), lines };
+}
+
+/* القالب القياسي (TEMPLATE): مجلس ومحفظة لكل نوع — مشترك بين التخرّج و«🏛 كيان جديد» (C3) */
+export function templateOps(full, orgId, name, { uid = defUid, skip = () => false } = {}) {
+  const f = full || {};
+  const ops = [], pfByKind = {};
+  let councils = 0, portfolios = 0;
+  const base = (f.councils || []).length;
+  TEMPLATE.forEach((t, k) => {
+    if (skip(t)) return;
+    const cid = uid('council'), pid = uid('pf');
+    const pk = (f.portfolio_kinds || []).find(x => x.id === t.portfolio);
+    ops.push({ op: 'create', table: 'councils', record: { id: cid, name_ar: `${t.councilName} — ${name}`, org_id: orgId, kind: t.council,
+      icon: '🏛', color: null, sort_order: base + k + 1, is_active: true, status: 'active' } });
+    ops.push({ op: 'create', table: 'portfolios', record: { id: pid, council_id: cid, kind: t.portfolio, key: t.portfolio,
+      name_ar: `محفظة ${pk?.label_ar || t.portfolioLabel}`, sort_order: k + 1, is_active: true, status: 'active' } });
+    pfByKind[t.portfolio] = pid;
+    councils++; portfolios++;
+  });
+  return { ops, pfByKind, councils, portfolios };
+}
+
+/**
+ * C3 «🏛 كيان جديد» (للمالك): كيان بالقالب القياسي، وعلاقته بكيان آخر اختيارية
+ * (created_by_org_id + born_relation من v6_105/v6_111؛ born_from_item_id فارغ إذ لا منتج أصل).
+ * يعيد { ok, orgId, ops, counts, lines } أو { ok:false, error }. يُطبَّق بـapplySetupOps ويُتراجع بـundoStructure.
+ */
+export function planNewEntity(full, { name = '', relation = '', parentOrgId = '', uid = defUid, now = new Date().toISOString(), graduation = !!(full?.features?.graduation) } = {}) {
+  const f = full || {};
+  const nm = S(name).trim();
+  if (!nm) return { ok: false, error: 'اسم الكيان مطلوب' };
+  if ((f.orgs || []).some(o => !o.deleted_at && S(o.name_ar).trim() === nm)) return { ok: false, error: 'يوجد كيان بهذا الاسم' };
+  const parent = parentOrgId ? find(f.orgs, parentOrgId) : null;
+  if (parentOrgId && (!parent || parent.deleted_at)) return { ok: false, error: 'الكيان المرتبط غير موجود' };
+  /* بلا ترحيل v6_111 (features.graduation) لا تُرسل أعمدة born_* أصلاً، ولا تُرسل المفاتيح الفارغة */
+  const rel = graduation && parent && RELATION_LABEL[relation] ? relation : null;
+  const orgId = uid('org');
+  const record = { id: orgId, name_ar: nm, kind: 'company', has_finance: false, status: 'active',
+    sort_order: (f.orgs || []).filter(o => !o.deleted_at).length + 1 };
+  if (parent) record.created_by_org_id = S(parent.id);
+  if (rel) { record.born_relation = rel; record.born_at = now; }
+  const ops = [{ op: 'create', table: 'orgs', record }];
+  const T = templateOps(f, orgId, nm, { uid });
+  ops.push(...T.ops);
+  const counts = { councils: T.councils, portfolios: T.portfolios };
+  const lines = [
+    `🏛 كيان جديد «${nm}»${rel ? ` — ${RELATION_LABEL[rel]} ${parent.name_ar}` : parent ? ` — أنشأه ${parent.name_ar}` : ' — مستقل'}`,
+    `${count(T.councils, 'council')} و${count(T.portfolios, 'portfolio')} بالقالب القياسي`,
+    ...T.ops.filter(o => o.table === 'councils').map(o => `• ${o.record.name_ar}`)
+  ];
+  return { ok: true, orgId, ops, counts, lines };
 }
 
 /* السطر على بيت الكيان: «🌱 نشأ من <منتج> في <الكيان الأم>» (التاريخ يضيفه العرض عبر dates.js) */

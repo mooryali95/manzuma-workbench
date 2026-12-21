@@ -23,6 +23,12 @@ import { nextOrder } from '../order-model.js';   /* v6.65 */
 import { effectiveParams, hashRoute } from '../scope.js';
 import { resolveLevel, OUTSIDE_VIEWS } from '../level-model.js';
 import { portfoliosUnder, councilAccess, addPrefill } from '../badges-model.js';   /* V3 */
+import { mountTagInput } from './tag-input.js';   /* C3 */
+import { tagStats, cleanTags, tagsOn } from '../tags-model.js';
+import { pageContext, whereLine, levelPrefill } from '../quick-create-model.js';
+import { openNewEntity } from './new-entity.js';   /* C3: «🏛 كيان جديد» */
+import { isOwnerHere } from './graduation-wizard.js';
+import { errorArDetail } from '../error-ar.js';
 
 /* V3: صلاحية الإضافة في مجلس المحفظة (لا المجلس الحالي): 'write' | 'propose' | null */
 const accessCtx = (store) => ({ auth: store.auth, flatAvailable: !!store.flatAvailable,
@@ -52,6 +58,12 @@ export function openQuickCreate(store, router, opts = {}) {
   const worksOk = store.flatAvailable ? anyWorkAccess(store) : !proposeOnly;
   if (proposeOnly && !worksOk) { toastError('الإضافة للمحررين'); return; }
   if (proposeOnly && opts.level && !useWorkForm(store, opts.level)) { toastError('إضافة الوسوم للمحررين'); return; }
+  /* C3: من صفحة مفهوم أو منتج أو عمل أو محفظة يُعبّأ «تحت ماذا؟» منها (ما لم يمرّر المستدعي أباً) */
+  { const pc = pageContext(hashRoute());
+    if (pc?.fromProductId && !opts.fromProductId) opts = { ...opts, fromProductId: pc.fromProductId };
+    /* سياق الصفحة يُحفظ ويُترجَم بحسب المستوى المختار (levelPrefill) */
+    if (pc && !opts.parentId && !opts.conceptId && !opts.lineId && !opts.prefill) opts = { ...opts, pageCtx: pc }; }
+  if (opts.level && opts.pageCtx) { const { pageCtx, ...rest } = opts; opts = { ...rest, ...levelPrefill(store.full || store.state || {}, pageCtx, opts.level) }; }
   if (!opts.level) return chooseLevel(store, router, { ...opts, proposeOnly });
   if (useWorkForm(store, opts.level)) {
     if (opts.prefill || !store.full) return flatForm(store, router, opts);
@@ -78,6 +90,8 @@ function chooseLevel(store, router, opts) {
   /* في وضع التسطيح لا يُنشأ «براند» من هنا (البراند يُختار من قائمة البراندات) */
   const tags = opts.proposeOnly ? [] : TAG_CHOICES.filter(t => !store.flat || t.key === 'concept');
   const opener = document.activeElement;
+  /* C3: «🏛 كيان جديد» للمالك وحده متى فُعّلت الكيانات */
+  const entityOk = !opts.proposeOnly && !!store.orgsEnabled && isOwnerHere(store);
   m.innerHTML = `
     <div class="modal-head"><h3 id="qc-t">＋ إضافة: ما هو؟</h3><button class="btn ghost" data-x aria-label="إغلاق">✕</button></div>
     <div class="modal-body">
@@ -87,6 +101,8 @@ function chooseLevel(store, router, opts) {
           <span class="qc-ic" aria-hidden="true">${icon(l.icon)}</span>
           <b>${l.ar}</b><small>${esc(l.hint)}</small>
         </button>`).join('')}</div>
+      ${entityOk ? `<p class="qc-lead">أو</p><div class="qc-grid"><button type="button" class="qc-card" data-new-entity>
+          <span class="qc-ic" aria-hidden="true">🏛</span><b>كيان جديد</b><small>بقالب قياسي: 3 مجالس و3 محافظ</small></button></div>` : ''}
       ${tags.length ? `<div class="qc-tags" role="group" aria-labelledby="qc-tags-l">
         <span id="qc-tags-l">أو أضف ${TAGS_NOTE}:</span>
         ${tags.map((t, i) => `${i ? '<span aria-hidden="true">·</span>' : ''}<button type="button" class="qc-tag" data-level="${t.key}" title="${esc(t.hint)}" aria-label="${esc(`${t.ar}: ${t.hint}`)}">${t.ar}</button>`).join('')}
@@ -111,6 +127,7 @@ function chooseLevel(store, router, opts) {
   bd.addEventListener('click', () => close());
   m.querySelector('[data-x]').addEventListener('click', () => close());
   m.addEventListener('click', (e) => {
+    if (e.target.closest('[data-new-entity]')) { close(false); openNewEntity(store, router, { fromProductId: opts.fromProductId || '' }); return; }
     const c = e.target.closest('[data-level]');
     if (!c) return;
     close(false);
@@ -133,6 +150,8 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
     return;
   }
   const concepts = new Map((state.concepts || []).map(c => [String(c.id), c]));
+  /* C3: معرّف ليس خياراً صالحاً في الحقل يُتجاهل */
+  if (parentId && !parents.some(o => String(o.value) === String(parentId))) parentId = '';
 
   const fields = [];
   if (level === 'product') {
@@ -295,7 +314,8 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
         let row;
         try {
           row = await store.createFlatWork(work.kind, { portfolioId: data._pf, lineId: data._line || null, brandId: data._brand || null, parentItemId: pre.parentItemId || null,
-          name, owner: data.owner || null, description: data.description || null, ...work.patch });
+          name, owner: data.owner || null, description: data.description || null, ...work.patch,
+          ...(tagsOn(store) && cleanTags(String(data._tags || '').split(',')).length ? { tags: cleanTags(String(data._tags || '').split(',')) } : {}) });
         } catch (e) { restore(); throw e; }
         if (!row) { restore(); return; }   /* اقتراح أُرسل للمالك */
         await store.logAudit({ action: `${level}_create`, entity_type: level, entity_id: String(row.id),
@@ -306,7 +326,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
         router.navigate('item', { id: row.id });
       } catch (e) {
         if (e?.message === 'PROPOSAL_SUBMITTED') return;
-        toastError('تعذّرت الإضافة: ' + (e.message || e));
+        toastError(errorArDetail(e, 'تعذّرت الإضافة', { owner: isOwnerHere(store) }));
         return false;
       }
     }
@@ -314,6 +334,27 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
   /* v6.56: تحديث خيارات الخط عند تغيير المحفظة، مع إبقاء الخط المختار إن بقي صالحاً */
   const pfSel = document.querySelector('#modal-body select[data-name="_pf"]');
   const lineSel = document.querySelector('#modal-body select[data-name="_line"]');
+  /* C3: سطر «📍 سيُضاف إلى: …» يتبع الاختيار، والوسوم الحرة بإكمال تلقائي */
+  const mbody = document.querySelector('#modal-body');
+  if (mbody) {
+    const where = document.createElement('p');
+    where.className = 'qc-where'; where.dataset.qcWhere = ''; where.setAttribute('aria-live', 'polite');
+    mbody.prepend(where);
+    const nameOf = (arr, id, k = 'name') => (arr || []).find(x => String(x.id) === String(id))?.[k] || '';
+    const parentName = pre.parentItemId ? nameOf([...(F.products || []), ...(F.initiatives || []), ...(F.projects || [])], pre.parentItemId) : '';
+    const syncWhere = () => { where.textContent = whereLine({ parent: parentName, line: nameOf(lines, lineSel?.value), portfolio: nameOf(pfsAll, pfSel?.value, 'name_ar') }); };
+    syncWhere();
+    pfSel?.addEventListener('change', () => setTimeout(syncWhere));
+    lineSel?.addEventListener('change', syncWhere);
+    if (tagsOn(store)) {
+      const wrap = document.createElement('div');
+      wrap.className = 'field'; wrap.dataset.qcTags = '';
+      wrap.innerHTML = '<label>وسوم حرة (اختياري)</label><div data-tagin-host></div><div class="field-help">تصنيف حر بجانب الخط والبراند؛ يُقترح من الوسوم المستعملة.</div>';
+      const ownerF = mbody.querySelector('[data-name="owner"]')?.closest('.field');
+      if (ownerF) ownerF.before(wrap); else mbody.append(wrap);
+      mountTagInput(wrap.querySelector('[data-tagin-host]'), { name: '_tags', stats: tagStats(store.full || {}) });
+    }
+  }
   /* V3: الكيان يحصر المجالس، والمجلس يحصر المحافظ، مع إبقاء المختار إن بقي صالحاً */
   const orgSel = document.querySelector('#modal-body select[data-name="_org"]');
   const cSel = document.querySelector('#modal-body select[data-name="_council"]');

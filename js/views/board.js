@@ -162,7 +162,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
       ${tools}
     </header>
     ${kpiHtml}
-    ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['o', 'pf', 'b', 'e'] : ['o', 'b', 'e'], count: R.rows.length, total: null })}
+    ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['o', 'pf', 'b', 'e', 'tg'] : ['o', 'b', 'e', 'tg'], count: R.rows.length, total: null })}
     ${view === 'rows' ? '<div class="wt-host" data-wt-host></div><h2 class="wt-h bd-pf-h">المحافظ</h2>' : ''}
     ${body}
   </section>`;

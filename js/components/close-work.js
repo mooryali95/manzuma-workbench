@@ -13,7 +13,8 @@
  */
 import { openInfoSheet, closeObjectSheet } from './object-sheet.js';
 import { toastUndo, toastError } from './toast.js';
-import { errorAr } from '../error-ar.js';
+import { errorAr, errorArDetail } from '../error-ar.js';
+import { isOwnerHere } from './graduation-wizard.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { findWorkRow } from '../links-model.js';
@@ -59,7 +60,7 @@ export async function reopenWork(store, item, after) {
   const back = { closed_at: item.closed_at, closed_by: item.closed_by ?? null, close_note: item.close_note ?? null, close_sync: item.close_sync ?? null };
   try {
     await store.actUpdate(table, item.id, reopenPatch(), `إعادة فتح «${item.name}»`);
-  } catch (e) { toastError(errorAr(e, 'تعذّرت إعادة الفتح')); return; }
+  } catch (e) { toastError(errorArDetail(e, 'تعذّرت إعادة الفتح', { owner: isOwnerHere(store) })); return; }
   after?.();
   toastUndo(`أُعيد فتح «${item.name}»`, async () => { await store.actUpdate(table, item.id, back, `تراجع عن إعادة فتح «${item.name}»`); after?.(); });
 }
@@ -135,7 +136,7 @@ export async function openCloseSheet(store, item, after) {
       st.busy = false;
       if (st.plannerWritten) st.failed = '';
       render();
-      toastError(errorAr(e, 'تعذّر الإغلاق'));
+      toastError(errorArDetail(e, 'تعذّر الإغلاق', { owner: isOwnerHere(store) }));
     }
   };
 

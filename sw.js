@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.160.0';
+const VERSION = '6.161.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -102,6 +102,7 @@ const ASSETS = [
   '/js/components/exec-summary.js',
   '/js/components/filter-panel.js',
   '/js/components/finance-tab.js',
+  '/js/components/free-tags.js',
   '/js/components/fresh-start.js',
   '/js/components/gantt.js',
   '/js/components/gear.js',
@@ -117,10 +118,12 @@ const ASSETS = [
   '/js/components/level-bar.js',
   '/js/components/library-panel.js',
   '/js/components/link-picker.js',
+  '/js/components/link-search.js',
   '/js/components/meeting-mode.js',
   '/js/components/mi-inbox.js',
   '/js/components/mini-gantt.js',
   '/js/components/modal.js',
+  '/js/components/new-entity.js',
   '/js/components/object-sheet.js',
   '/js/components/org-admin.js',
   '/js/components/outbox-ui.js',
@@ -144,6 +147,7 @@ const ASSETS = [
   '/js/components/seat-arc.js',
   '/js/components/structure-builder.js',
   '/js/components/structure.js',
+  '/js/components/tag-input.js',
   '/js/components/task-pf.js',
   '/js/components/term-panel.js',
   '/js/components/timeline-drag.js',
@@ -281,6 +285,7 @@ const ASSETS = [
   '/js/store.js',
   '/js/structure-plan.js',
   '/js/structure-wizard-model.js',
+  '/js/tags-model.js',
   '/js/task-pf-model.js',
   '/js/task-timeline-model.js',
   '/js/tasks-match.js',

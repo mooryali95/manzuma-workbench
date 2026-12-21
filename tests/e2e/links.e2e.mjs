@@ -63,22 +63,27 @@ const links = async (page) => ((await LS(page)).item_links || []).filter(l => !l
 const undo = (page) => page.locator('.toast-undo .tu-btn').last().click().then(() => page.waitForTimeout(700));
 const homeText = (page) => page.locator('.it-home').innerText().then(t => t.replace(/\s+/g, ' ').trim()).catch(() => '');
 
-async function pickTarget(page, q) {
+/* C3: «＋ ربط» حوار بحث بالاسم ثم زر الدور (الموطن لا يظهر في النتائج) */
+async function pickTarget(page, q, role = 'serves') {
   await page.locator('[data-link-add]').click();
-  await page.waitForSelector('#lp', { timeout: 4000 });
-  await page.fill('#lp-q', q);
+  await page.waitForSelector('[data-link-search]', { timeout: 4000 });
+  await page.fill('#ls-q', q);
   await page.waitForTimeout(300);
-  await page.locator('#lp-list .lp-opt', { hasText: q }).first().click();
-  await page.waitForSelector('.modal[data-open="true"] select[data-name="role"]', { timeout: 4000 });
+  const opt = page.locator('[data-link-search] .ls-opt', { hasText: q }).first();
+  if (!(await opt.count())) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); return false; }
+  await opt.click();
+  const btn = page.locator(`[data-link-search] [data-ls-role="${role}"]`);
+  if (await btn.isDisabled()) { await page.keyboard.press('Escape'); await page.waitForTimeout(200); return false; }
+  await btn.click();
+  await page.waitForTimeout(500);
+  return true;
 }
 
 async function sa(page) {
   console.log(`${TAG} (a) «📍 يعيش في» و«＋ ربط» بدور ثم «تراجع»`);
   await gotoHash(page, '#item?id=i_ah');
   check(/📍 يعيش في: محفظة النمو · المجلس التنفيذي/.test(await homeText(page)), 'سطر الموطن', await homeText(page));
-  await pickTarget(page, 'مجلس أمناء CMO');
-  await page.selectOption('.modal[data-open="true"] select[data-name="role"]', 'founds');
-  await confirmModal(page);
+  await pickTarget(page, 'مجلس أمناء CMO', 'founds');
   const ls = await links(page);
   check(ls.length === 1 && ls[0].target_kind === 'council' && ls[0].target_id === 'council_c' && ls[0].role === 'founds' && ls[0].target_council_id === 'council_c',
     'رابط «يؤسس لـ» إلى مجلس الأمناء بمجلس الهدف', J(ls));
@@ -86,15 +91,11 @@ async function sa(page) {
   await undo(page);
   check((await links(page)).length === 0 && !/يؤسس لـ/.test(await homeText(page)), '«تراجع» يفكّ الرابط');
   /* نعيده للمراحل التالية، ونضيف رابط «يخدم» إلى محفظة التأسيس */
-  await pickTarget(page, 'مجلس أمناء CMO');
-  await page.selectOption('.modal[data-open="true"] select[data-name="role"]', 'founds');
-  await confirmModal(page);
+  await pickTarget(page, 'مجلس أمناء CMO', 'founds');
   await pickTarget(page, 'محفظة التأسيس');
-  await confirmModal(page);
   check((await links(page)).length === 2, 'رابطان: مجلس ومحفظة');
   /* الموطن لا يُربط، ولا التكرار */
   await pickTarget(page, 'محفظة النمو');
-  await confirmModal(page);
   check((await links(page)).length === 2, 'ربط الموطن مرفوض');
   await closeAll(page);
   check(await overflow(page) <= 1, 'بلا تمرير أفقي', String(await overflow(page)));

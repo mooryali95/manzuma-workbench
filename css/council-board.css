@@ -195,6 +195,7 @@ body.cb-printing .cb-print-foot{ display:flex; justify-content:space-between; ma
 }
 /* S3: نسخة المجلس بلا رؤوس الكيان (تبقى 18 صفاً في صفحة واحدة) */
 @media print{ .cb-print-root .cb-eg .eg-org-h{ display:none; } .cb-print-root .cb-eg{ margin:0; } }
+.cb-name .wbg-row.wbg-tags{ grid-column:1 / -1; grid-row:4; margin-inline-start:0; }   /* C3: الوسوم الحرة سطر مستقل تحت الشارات (switcher.css يضع الشارات في الصف 3) */
 body.cb-printing .cb-name .wbg-row,
 body.cb-printing .cb-assign,
 body.cb-printing [data-lane="unassigned"] > .cb-none { display:none !important }

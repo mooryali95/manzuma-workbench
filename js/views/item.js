@@ -20,7 +20,7 @@ import { ORBIT } from '../orbit-config.js';
 import { resolveStage } from '../orbit-model.js';
 import { historyOf, actionState } from '../decisions-model.js';
 import { projectProgress } from '../models.js';
-import { workBadgesHtml } from '../components/work-badges.js';   /* V3 */
+import { workBadgesHtml, freeTagsHtml } from '../components/work-badges.js';   /* V3، C3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { ruyaBadgeHtml } from '../ruya-link.js';   /* المرحلة 2 */
 import { renderProjectDetail, renderDecisionsSection } from './project.js';
@@ -29,12 +29,18 @@ import { runConceptAction, conceptGearHtml } from '../components/concept-actions
 import { gearHtml, wireGears } from '../components/gear.js';
 import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { openQuickCreate } from '../components/quick-create.js';
+import { isLeadView } from '../components/hub-tabs.js';   /* C3 */
+import { mountTagInput } from '../components/tag-input.js';
+import { tagsOf, tagStats, tagsOn } from '../tags-model.js';
+
 import { openLinkPlanModal, openInPlanner, createPlanFor } from '../components/planner-view.js';
 import { renderFinanceTab } from '../components/finance-tab.js';   /* v6.70 */
 import { healthWarnings } from '../health-model.js';
 import { loadRowHistory, ROW_HISTORY_PAGE } from '../audit-model.js';
 import { auditRowHtml } from '../components/audit-panel.js';
-import { friendlyError, toastInfo } from '../components/toast.js';
+import { friendlyError, toastInfo, toastError } from '../components/toast.js';
+import { offerUndo } from '../components/undo.js';   /* C3 */
+import { errorArDetail } from '../error-ar.js';
 import { linksOn } from '../links-model.js';   /* S-2 */
 import { renderHomeLine } from '../components/home-line.js';   /* S-2 */
 import { journeyStrip } from '../components/journey-strip.js';   /* N4 */
@@ -124,7 +130,7 @@ export function renderItem(root, store, router, params = {}) {
         ${item.planner_project_id
           ? `<button class="btn primary it-open-planner" type="button" data-a="open-plan" title="يفتح خطته المربوطة${plan?.name ? ' «' + attr(plan.name) + '»' : ''} في المخطِّط">فتح في المخطِّط ↗</button>`
           : canWrite ? '<button class="btn" type="button" data-a="link-plan">🔗 ربط خطة</button>' : ''}
-        ${canWrite && kind === 'product' ? '<button class="btn" type="button" data-a="add-work">＋ مبادرة أو مشروع</button>' : ''}
+        ${canWrite && kind === 'product' && !isLeadView() ? '<button class="btn" type="button" data-a="add-work" data-add-here>＋ مشروع / مبادرة</button>' : ''}
         ${kind === 'product' && canGraduate(store, item) ? '<button class="btn" type="button" data-a="graduate">🎓 تخرّج إلى كيان…</button>' : ''}
         <a class="btn ghost" href="#tasks?node=${attr('item:' + item.id)}">✓ المهام</a>
         ${canWrite ? gearHtml([
@@ -142,6 +148,25 @@ export function renderItem(root, store, router, params = {}) {
   /* S-2: «📍 يعيش في … — 🔗 …» */
   const homeEl = hero.querySelector('[data-home]');
   if (homeEl) renderHomeLine(homeEl, store, item);
+  /* C3: الوسوم الحرة للمحرر (خارج «القيادة»)، بالحفظ الفوري و«تراجع» (actUpdate يعمل دون اتصال عبر الطابور) */
+  if (kind !== 'product' && tagsOn(store) && canEdit && !isLeadView()) {
+    const box = document.createElement('div');
+    box.className = 'it-tags'; box.dataset.itTags = '';
+    box.innerHTML = '<span class="it-tags-l" id="it-tags-l">🏷 وسوم حرة</span><div data-tagin-host></div>';
+    hero.querySelector('.it-chips')?.after(box);
+    mountTagInput(box.querySelector('[data-tagin-host]'), { value: tagsOf(item), stats: tagStats(store.full || {}), label: 'وسوم حرة',
+      onChange: async (next) => {
+        const before = Array.isArray(item.tags) ? [...item.tags] : [];
+        try {
+          await store.actUpdate(table, item.id, { tags: next }, `وسوم «${item.name || ''}»`);
+          item.tags = next;
+          offerUndo('عُدّلت الوسوم', async () => { await store.actUpdate(table, item.id, { tags: before }); item.tags = before; }, () => router.refresh());
+          const chips = hero.querySelector('.it-chips .wbg-tags');
+          const html = freeTagsHtml(store.full, { ...item, tags: next });
+          if (chips) chips.outerHTML = html || ''; else if (html) hero.querySelector('.it-chips')?.insertAdjacentHTML('afterbegin', html);
+        } catch (e) { if (e?.code !== 'PROPOSAL_SUBMITTED') toastError(errorArDetail(e, 'تعذّر حفظ الوسوم', { owner: !store.auth || !!store.auth.isOwner })); }
+      } });
+  }
   /* N4: شريط الرحلة (ورشة ← قرار ← منتج ← مهام ← إنجاز/كيان) */
   const jr = journeyStrip(store, { kind: 'item', id: item.id }, { label: kind === 'product' ? 'رحلة المنتج' : 'رحلة العمل' });
   if (jr) hero.insertAdjacentHTML('afterend', jr);
@@ -328,7 +353,7 @@ export function renderConcept(root, store, router, params = {}) {
       </div>
       <div class="it-actions">
         ${canWrite ? '<button class="btn primary" type="button" data-a="add-product">＋ منتج</button>' : ''}
-        ${canWrite && products.length ? '<button class="btn" type="button" data-a="add-work">＋ مبادرة أو مشروع</button>' : ''}
+        ${canWrite && !isLeadView() && (products.length || store.flatAvailable) ? '<button class="btn" type="button" data-a="add-work" data-add-here>＋ مشروع / مبادرة</button>' : ''}
         ${canWrite ? '<button class="btn" type="button" data-a="edit">✎ تعديل</button>' : ''}
         <a class="btn ghost" href="#workbench?concept=${attr(concept.id)}">🛠 التشكيلات</a>
         ${canWrite ? conceptGearHtml(concept, store, { open: false }) : ''}

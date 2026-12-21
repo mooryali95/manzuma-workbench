@@ -80,6 +80,7 @@
     "v6_92_fix_phase_gate.sql": "b48c2f51869cc9408a51bbf5c9f536fd9c8c69cfade4d9ffc0495e7c16c82717",
     "v6_107_work_home.sql": "6d310d9f14e2552453bf6130d5872294c0a71f9f5c8533fc3050dc736ad963bf",
     "v6_110_org_tasks.sql": "71e97a6419b230421dd080d8251f5e8f0af2e1f9f78ac6ec9ddd0c8e92501b45",
-    "v6_111_graduation.sql": "4635d9dfbce6de1f69aa8ee7b3f628fec3d18fbdd97edc58642c20e04bb8807c"
+    "v6_111_graduation.sql": "4635d9dfbce6de1f69aa8ee7b3f628fec3d18fbdd97edc58642c20e04bb8807c",
+    "v6_112_work_close.sql": "ef4dd67eeaed4d31c6a17c948b6d445eb349e8b49e38e4be14a699a4e87db6dd"
   }
 }

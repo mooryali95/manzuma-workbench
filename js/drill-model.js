@@ -26,6 +26,7 @@ import { reqsOf } from './reqs-model.js';
 import { membersOf } from './portfolio-home-model.js';
 import { DONE } from './scope-model.js';
 import { isClosed } from './close-model.js';
+import { worksWithTag, canonicalTag, normTag } from './tags-model.js';   /* C3 */
 
 const S = (v) => (v == null ? '' : String(v));
 export const DR_TYPES = ['n', 'cell', 'k', 'pf', 'w', 'c'];
@@ -131,7 +132,8 @@ export const LIST_OWNERS = {
   product: ['works', 'initiatives', 'projects'],
   portfolio: ['works', 'initiatives', 'projects', 'products', 'active'],
   org: ['works', 'initiatives', 'projects', 'products'],
-  council: ['works', 'tasks', 'seats-vacant', 'reqs-open']
+  council: ['works', 'tasks', 'seats-vacant', 'reqs-open'],
+  tag: ['works']   /* C3: c:tag:<وسم>:works — الأعمال المعدودة بوسم حر */
 };
 
 export function parseListKey(v) {
@@ -173,6 +175,12 @@ export function resolveList(full = {}, key = '', { today = '' } = {}) {
   const k = typeof key === 'string' ? parseListKey(key) : key;
   if (!k) return null;
   const { owner, id, list } = k;
+  if (owner === 'tag') {   /* C3: لا صف مالك؛ الوسم نفسه */
+    const rows = worksWithTag(full, id);
+    const name = canonicalTag(full, id);
+    return { key: listKey(owner, normTag(id), list), owner, id: normTag(id), list, title: LIST_LABEL[list], ownerName: '🏷 ' + name,
+      ownerHref: '#board?tg=' + encodeURIComponent(name), rows, count: rows.length };
+  }
   const o = ownerRow(full, owner, id);
   if (!o || o.deleted_at) return null;
   let rows = [];
@@ -209,6 +217,7 @@ export function resolveList(full = {}, key = '', { today = '' } = {}) {
 /* وجهة «افتح في التشغيل» لقائمة عدّاد: صفحة الكائن نفسها في التشغيل */
 export function listOpsHref(k) {
   if (!k) return '#today';
+  if (k.owner === 'tag') return '#board?tg=' + encodeURIComponent(k.id);
   if (k.owner === 'council') return k.list === 'reqs-open' ? '#reqs?council=' + encodeURIComponent(k.id) : '#seats?council=' + encodeURIComponent(k.id);
   return { concept: '#concept?id=', product: '#item?id=', portfolio: '#portfolio?pf=', org: '#org?o=' }[k.owner] + encodeURIComponent(k.id)
     + (k.owner === 'concept' && k.list !== 'products' ? '&tab=works' : k.owner === 'product' ? '&tab=works' : '');
