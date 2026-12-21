@@ -355,7 +355,8 @@ const ASSETS = [
   '/js/workshop-actions.js',
   '/js/workshop-ai-actions.js',
   '/js/workshop-match-model.js',
-  '/js/workshop-model.js'
+  '/js/workshop-model.js',
+  '/js/write-gate.js'
 ];
 
 const STATIC_PATHS = new Set(ASSETS);

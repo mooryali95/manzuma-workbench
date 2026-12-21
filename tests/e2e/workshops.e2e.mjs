@@ -201,6 +201,7 @@ try {
         localStorage.clear();
         localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
         localStorage.setItem('mi_welcome_done', '1');
+        localStorage.setItem('wb_nav_mode', 'ops');
         localStorage.setItem('manzuma_mi_cache_v1', JSON.stringify({ at: '2026-12-09T00:00:00Z', rows: f.mi_meetings }));
         sessionStorage.setItem('e2e_seeded_ws', '1');
       }

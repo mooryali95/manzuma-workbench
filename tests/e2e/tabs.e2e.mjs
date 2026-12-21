@@ -103,20 +103,20 @@ async function clickTab(page, key) {
   await page.locator(`.main-nav .nav-link[data-nav="${key}"]`).click();
   await page.waitForTimeout(700);
 }
-const ORDER = ['overview', 'hub', 'councils', 'brands', 'resources', 'plan'];
+const ORDER = ['today', 'overview', 'hub', 'councils', 'brands', 'resources', 'plan'];   /* T2: «اليوم» أول بند باسمه */
 /* الوجهة الأفقية ← وجهة الكيان */
 /* L4: «المحافظ» تبدأ بـ«كل المحافظ» في المستويين (داخل الكيان مصفّاة به) */
-const TOPV = { overview: /^#home/, hub: /^#board(\?f_o=)?$/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
-const ORGV = { overview: /^#org\?o=org_m/, hub: /^#board\?f_o=org_m/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
+const TOPV = { today: /^#today/, overview: /^#home/, hub: /^#board(\?f_o=)?$/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
+const ORGV = { today: /^#today/, overview: /^#org\?o=org_m/, hub: /^#board\?f_o=org_m/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
 
 async function t1(page) {
-  console.log(`${TAG} (1) ستة تبويبات بالترتيب، والأيقونات الثلاث خارجها`);
+  console.log(`${TAG} (1) سبعة تبويبات بالترتيب («اليوم» أولاً)، والأيقونتان خارجها`);
   await gotoHash(page, '#lenses?lv=org&f_o=');
-  check((await tabs(page)).join(',') === ORDER.join(','), 'ستة تبويبات بالترتيب', (await tabs(page)).join(','));
-  const labels = await page.$$eval('.main-nav .nav-link', xs => xs.map(x => x.textContent.trim()));
-  check(labels.join('|') === 'نظرة|المحافظ|المجالس|البراندات|الموارد|الخطة', 'الأسماء العربية', labels.join('|'));
+  check((await tabs(page)).join(',') === ORDER.join(','), 'سبعة تبويبات بالترتيب', (await tabs(page)).join(','));
+  const labels = await page.$$eval('.main-nav .nav-link', xs => xs.map(x => x.querySelector('span:not(.nav-badge)').textContent.trim()));
+  check(labels.join('|') === 'اليوم|الملخص|المحافظ|المجالس|البراندات|الموارد|الخطة', 'الأسماء العربية', labels.join('|'));
   const util = await page.$$eval('.util-nav .util-link', xs => xs.map(x => [x.dataset.nav, x.getAttribute('aria-label'), x.getAttribute('title') || '']));
-  check(util.map(u => u[0]).join(',') === 'today,workbench,admin', 'أيقونات اليوم والورش والإدارة', JSON.stringify(util));
+  check(util.map(u => u[0]).join(',') === 'workbench,admin', 'أيقونتا الورش والإدارة («اليوم» صار تبويباً باسمه)', JSON.stringify(util));
   check(util.every(u => u[1] && u[2].startsWith(u[1])), 'لكل أيقونة اسم لقارئ الشاشة وتلميح', JSON.stringify(util));
   check(await page.locator('.main-nav .util-link, #level-bar .util-link').count() === 0, 'الأيقونات خارج التبويبات وخارج شريط المستوى');
 }
@@ -177,7 +177,7 @@ async function t5(page) {
   console.log(`${TAG} (5) أيقونات اليوم والورش والإدارة تعمل (الورش والإدارة خارج المستوى، واليوم داخله · R1)`);
   await gotoHash(page, '#board?f_o=org_m');
   for (const [k, re] of [['today', /^#today/], ['workbench', /^#workshops/], ['admin', /^#admin/]]) {
-    await page.locator(`.util-nav .util-link[data-nav="${k}"]`).click();
+    await page.locator(k === 'today' ? '.main-nav .nav-link[data-nav="today"]' : `.util-nav .util-link[data-nav="${k}"]`).click();
     await page.waitForTimeout(700);
     const h = await hashOf(page);
     /* R1: «اليوم» داخل المستوى (يحمله في الرابط بلا ملاحظة)؛ الورش والإدارة خارجه */
@@ -188,7 +188,7 @@ async function t5(page) {
   }
   const href = await page.locator('.main-nav .nav-link[data-nav="councils"]').getAttribute('href');
   check(/f_o=org_m/.test(href), 'من خارج المستوى تعود التبويبات إلى آخر مستوى', href);
-  await page.locator('.util-nav .util-link[data-nav="today"]').focus();
+  await page.locator('.main-nav .nav-link[data-nav="today"]').focus();
   await page.keyboard.press('Enter');
   await page.waitForTimeout(600);
   check(/^#today/.test(await hashOf(page)), 'لوحة المفاتيح: Enter على أيقونة «اليوم»', await hashOf(page));
@@ -211,9 +211,9 @@ async function t7(page) {
   await page.reload();
   await page.waitForSelector('#app-root > *', { timeout: 15000 });
   await page.waitForTimeout(500);
-  check((await tabs(page)).join(',') === 'councils,brands,resources', 'بلا هيكل ولا محافظ: المجالس والبراندات والموارد وحدها', (await tabs(page)).join(','));
+  check((await tabs(page)).join(',') === 'today,councils,brands,resources', 'بلا هيكل ولا محافظ: اليوم والمجالس والبراندات والموارد وحدها', (await tabs(page)).join(','));
   const util = await page.$$eval('.util-nav .util-link', xs => xs.map(x => x.dataset.nav));
-  check(util.join(',') === 'today', 'الورش للكاتب والإدارة لمن يرى الهيكل', util.join(','));
+  check(util.join(',') === '', 'الورش للكاتب والإدارة لمن يرى الهيكل', util.join(','));
   const ch = await page.locator('.main-nav .nav-link[data-nav="councils"]').getAttribute('href');
   check(/^#councils/.test(ch), 'المجالس تفتح أول صفحة مسموحة', ch);
   await gotoHash(page, '#seats');
@@ -277,8 +277,8 @@ async function touchHeader({ touch = true, wide = false } = {}) {
       .filter(([, l, rr]) => l < -1 || rr > innerWidth + 1));
     check(!bad.length, 'لا عنصر مقصوص خارج الشاشة', JSON.stringify(bad));
     const hit = await page.$$eval('.util-nav .util-link', xs => xs.map(x => { const r = x.getBoundingClientRect(); return [x.dataset.nav, Math.round(r.width), Math.round(r.height)]; }));
-    if (touch) check(hit.length === 3 && hit.every(h => h[1] >= 44 && h[2] >= 44), 'أهداف لمس 44px للأيقونات', JSON.stringify(hit));
-    await page.locator('.util-nav .util-link[data-nav="today"]')[touch ? 'tap' : 'click']();
+    if (touch) check(hit.length === 2 && hit.every(h => h[1] >= 44 && h[2] >= 44), 'أهداف لمس 44px للأيقونات', JSON.stringify(hit));
+    await page.locator('.main-nav .nav-link[data-nav="today"]')[touch ? 'tap' : 'click']();
     await page.waitForTimeout(500);
     check(/#today/.test(await hashOf(page)), 'النقر على «اليوم» يعمل', await hashOf(page));
   } catch (e) { fail(`touchHeader: استثناء ${short(e.message, 300)}`); }

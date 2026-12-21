@@ -1,44 +1,17 @@
 /**
  * lead-readonly.js (T2 «هيكل واحد للوضعين»)
- * في «القيادة» تُفتح صفحات التشغيل كما هي بكثافة القراءة: بلا شريط ولا تحويل، وتُخفى أفعال التعديل فيها
- * (إضافة، تحرير، حذف، أرشفة، نقل، تحديد متعدد، سحب). الوضع لا يمنح ولا يسحب صلاحية؛ يخفي الأفعال فقط،
- * والتبديل إلى «التشغيل» يعيدها لمن يملك صلاحيتها. الفلاتر والبحث والتنقل تبقى.
+ * في «القيادة» تُفتح صفحات التشغيل كما هي بكثافة القراءة: بلا شريط ولا تحويل.
+ * المنع الحقيقي في طبقة البيانات (write-gate.js: كل كتابة تُرفض برسالة بزر «انتقل إلى التشغيل»).
+ * والإخفاء اختياري بعلامة صريحة لا بنص الزر: #app-root[data-ro="lead"] يخفي [data-mut] وسمات أفعال التعديل
+ * المسماة في MUT_SELECTOR (css/components.css بالقائمة نفسها). الفلاتر والفرز والإغلاق والتنقل لا تُمس.
  */
+/* سمات أفعال التعديل المعروفة (علامات صريحة في مواضع رسمها)؛ مرآة القاعدة في css/components.css */
+export const MUT_SELECTOR = '[data-mut], [data-add], [data-add-here], [data-kind-add], [data-del], [data-remove], [data-edit], [data-save], [data-move], [data-tmove], [data-done], [data-sel], [data-dec], [data-prio], [data-q-sel], [data-q-close-all], [data-wt-sel], [data-wt-edit], [data-assign], [data-grant], [data-revoke], [data-gap], [data-vacate], [data-unlink], [data-unset], [data-merge], [data-aff-change], [data-ws-act], [data-ws-add], [data-ws-move], [data-mi-act], [data-tr], [data-fs], [data-pc], [data-dh], [data-bl-a], [data-pi-undo], [data-drag], .drag-handle';
 
-/* أفعال التعديل بنص الزر (عربي) أو رموزه */
-export const MUTATING_RE = /(＋|^\s*\+|إضافة|أضف|حذف|احذف|تعديل|عدّل|حرّر|تحرير|حفظ|احفظ|أرشف|أرشفة|استرجع|أرجِع|انقل|نقل إلى|أنشئ|إنشاء|فعّل|تفعيل|استورد|أغلق|إغلاق|عيّن|تعيين|امنح|منح|رتّب|ترتيب|ادمج|دمج|ابدأ|اعتمد|اعتماد|تجاهل|سجّل|ارفع|رفع|غيّر|التقط|أصلح|إصلاح|ألغِ|تراجع|✎|✏|🗑)/;
-/* حاويات لا تُمس: الفلاتر والبحث والتنقل والحوارات */
-const KEEP = '.fp-pop, .fp, [class^="fp-"], .filter-panel, .flt, [data-filter], nav, [role="tablist"], [role="dialog"], .modal, .sheet, .drill-drawer, .dd';
-
-export function isMutatingControl(el) {
-  if (!el || el.closest(KEEP)) return false;
-  if (el.matches('input[type="checkbox"], [draggable="true"], [contenteditable="true"], [data-drag], .drag-handle')) return true;
-  if (!el.matches('button, [role="button"], a.btn')) return false;
-  if (el.matches('a.btn') && !el.matches('[data-act], [data-action]')) return false;   /* الروابط تنقّل لا فعل */
-  const t = `${el.textContent || ''} ${el.getAttribute('aria-label') || ''}`.trim();
-  return MUTATING_RE.test(t);
-}
-
-function sweep(root) {
-  for (const el of root.querySelectorAll('button, [role="button"], a.btn, input[type="checkbox"], [draggable="true"], [contenteditable="true"], [data-drag], .drag-handle')) {
-    if (el.hasAttribute('data-ro-hidden') || !isMutatingControl(el)) continue;
-    el.setAttribute('data-ro-hidden', '');
-    el.hidden = true;
-    if (el.getAttribute('draggable') === 'true') el.setAttribute('draggable', 'false');
-  }
-}
-
-let observer = null;
-/* on: الصفحة الحالية تُقرأ في «القيادة»؛ يعيد الحالة */
+/* on: الصفحة الحالية تُقرأ في «القيادة» */
 export function syncLeadReadOnly(root, on) {
   if (!root) return false;
-  if (observer) { observer.disconnect(); observer = null; }
   if (!on) { delete root.dataset.ro; return false; }
   root.dataset.ro = 'lead';
-  sweep(root);
-  if (typeof MutationObserver === 'function') {
-    observer = new MutationObserver(() => sweep(root));
-    observer.observe(root, { childList: true, subtree: true });
-  }
   return true;
 }

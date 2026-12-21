@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { chromium } from 'playwright';
-import { MUTATING_RE } from '../../js/lead-readonly.js';
+import { MUT_SELECTOR } from '../../js/lead-readonly.js';
 import { MODE_NOTE } from '../../js/nav-model.js';
 
 const ROOT = normalize(join(import.meta.dirname, '..', '..'));
@@ -59,7 +59,7 @@ const FIXTURE = {
     { id: 'w_ns', name: 'مشروع المشترك النهري', entity_type: 'مشروع', parent_id: 'k_ns', is_active: true, status: 'active', brand_id: 'br_s' },
     { id: 'w_o', name: 'عمل يتيم للضفة', entity_type: 'مشروع', parent_id: null, is_active: true, status: 'active', brand_id: 'br_b' }],
   item_links: [{ id: 'lk1', item_id: 'w_n', target_kind: 'portfolio', target_id: 'pf_m2', target_council_id: 'council_m2', role: 'serves' }],
-  project_phases: [], entities: [], tasks: [], decisions: [],
+  project_phases: [], entities: [], tasks: [{ id: 't_ia', title: 'مراجعة الخطة', link_level: 'item', link_id: 'w_m', due_date: '2099-01-10', done: false, priority: 2, assignee_user_id: 'local', confidence: 'confirmed', source: 'manual', is_new: false, history: [] }], decisions: [],
   users: [{ user_id: 'local', email: 'owner@local', role: 'owner' }]
 };
 
@@ -86,16 +86,17 @@ async function setMode(page, m) {
   await page.waitForFunction(x => document.body.dataset.navMode === x, m);
   await page.waitForTimeout(400);
 }
-/* أفعال التعديل الظاهرة في جسم الصفحة (المعيار نفسه في lead-readonly.js) */
-const mutating = (page) => page.$$eval('#app-root button, #app-root [role="button"], #app-root input[type="checkbox"]', (xs, src) => {
-  const re = new RegExp(src);
-  const keep = '.fp-pop, .fp, [class^="fp-"], .filter-panel, .flt, [data-filter], nav, [role="tablist"], [role="dialog"], .modal, .sheet, .drill-drawer, .dd';
-  return xs.filter(x => x.offsetParent !== null && !x.closest(keep) && (x.matches('input[type="checkbox"]') || re.test(`${x.textContent || ''} ${x.getAttribute('aria-label') || ''}`)))
-    .map(x => (x.textContent || x.getAttribute('aria-label') || x.type || '').trim().slice(0, 30));
-}, MUTATING_RE.source);
+/* أفعال التعديل الظاهرة في جسم الصفحة: العلامات الصريحة نفسها في lead-readonly.js */
+const mutating = (page) => page.$$eval(`#app-root :is(${MUT_SELECTOR})`, xs => xs.filter(x => x.getClientRects().length).map(x => (x.textContent || x.getAttribute('aria-label') || x.tagName).trim().slice(0, 30)));
+/* كتابة برمجية مباشرة في المتجر: تُرفض في «القيادة» على صفحة تُقرأ (بوابة البيانات) */
+const tryWrite = (page) => page.evaluate(async () => {
+  const st = window.__manzuma.store;
+  const t = (st.full.tasks || [])[0];
+  try { await st.taskUpdate(t.id, { priority: 1 }); return 'ok'; } catch (e) { return e.code || e.message; }
+});
 const noBanner = async (page, what) => {
   check(await page.locator('#ops-banner, .ops-banner').count() === 0, `${what}: لا شريط «صفحة تشغيل»`);
-  const t = await page.locator('body').innerText();
+  const t = await page.locator('#app-root, #section-tabs, #shell-header').allInnerTexts().then(x => x.join(' '));
   check(!/صفحة تشغيل|العودة إلى نظرة|انتقل إلى التشغيل/.test(t), `${what}: لا نص طريق مسدود`);
 };
 const OPS_PAGES = ['#seats', '#reqs', '#resources', '#matrix', '#relations', '#map', '#build', '#tags', '#admin?tab=works', '#workshops', '#lenses?lv=pf', '#today?dk=tasks', '#today?dk=projects'];
@@ -187,6 +188,27 @@ async function run(browser, vp) {
     const m = await mutating(page);
     check(m.length === 0, `${h}: لا أفعال تعديل ظاهرة`, m.join(' | '));
   }
+  console.log(`${TAG} (4b) الفلاتر والإغلاق باقية، والأفعال المعلَّمة مخفية، والبوابة ترفض الكتابة`);
+  await gotoHash(page, '#reqs');
+  check(await page.locator('.rq-f input[type="checkbox"][data-f="qo"]').isVisible(), '#reqs: خانة الفلتر «المتأخر فقط» باقية');
+  await gotoHash(page, '#relations');
+  check(await page.$$eval('#app-root input[type="checkbox"]', xs => xs.some(x => x.getClientRects().length)), '#relations: خانات الفلتر باقية');
+  await gotoHash(page, '#map?mt=graph');
+  check(await page.$$eval('#app-root .nm-f input, #app-root input[type="checkbox"]', xs => xs.some(x => x.getClientRects().length)), 'خريطة الشبكة: خانات الفلتر باقية');
+  await gotoHash(page, '#today?dk=tasks');
+  check(await page.$$eval('#app-root [data-prio]', xs => xs.every(x => !x.getClientRects().length)), 'مهامي: قائمة الأولوية مخفية');
+  check(await tryWrite(page) === 'LEAD_READONLY', 'مهامي: كتابة برمجية تُرفض في طبقة البيانات');
+  check(await page.locator('.toast', { hasText: 'التعديل من «التشغيل»' }).count() > 0, 'الرفض برسالة هادئة «التعديل من «التشغيل»»');
+  await gotoHash(page, '#workbench');
+  check(await page.$$eval('#app-root [data-remove]', xs => xs.every(x => !x.getClientRects().length)), 'التشكيلات: «×» الإزالة مخفية');
+  await gotoHash(page, '#lenses?lv=pf');
+  const cell = page.locator('#app-root [data-cell]').first();
+  if (await cell.count()) { await cell.click().catch(() => {}); await page.waitForTimeout(400); }
+  const lnClose = page.locator('.ln-dh [data-close]');
+  if (await lnClose.count()) check(await lnClose.isVisible(), '«عبر الكيانات»: «إغلاق» ظاهر (ليس فعل تعديل)');
+  await gotoHash(page, '#home');
+  await page.keyboard.press('c'); await page.waitForTimeout(400);
+  check(await page.locator('.modal[data-open="true"]').count() === 0, 'الاختصار c لا يفتح الإنشاء في القيادة');
   for (const h of ['#home', '#board', '#councils', '#roadmap?pv=year', '#entities', '#today']) {
     await gotoHash(page, h);
     await noBanner(page, h);
@@ -199,8 +221,15 @@ async function run(browser, vp) {
   await setMode(page, 'ops');
   check(await page.locator('#app-root[data-ro]').count() === 0, 'التبديل يرفع القناع في مكانه');
   check(await page.locator('#btn-new').isVisible(), 'التشغيل: «＋ إضافة» ظاهر');
+  await gotoHash(page, '#today?dk=tasks');
   const opsActs = await mutating(page);
-  check(opsActs.length > 0, 'التشغيل: أفعال التعديل ظاهرة في #build (التغطية ليست فارغة)', String(opsActs.length));
+  check(opsActs.length > 0, 'التشغيل: أفعال التعديل ظاهرة في مهامي (التغطية ليست فارغة)', String(opsActs.length));
+  check(await tryWrite(page) === 'ok', 'التشغيل: الكتابة نفسها تمر');
+  await gotoHash(page, '#home');
+  await page.keyboard.press('c'); await page.waitForTimeout(500);
+  check(await page.locator('.modal[data-open="true"]').count() === 1, 'التشغيل: الاختصار c يفتح الإنشاء');
+  await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+  await gotoHash(page, '#build');
   await setMode(page, 'lead');
   check(await page.locator('#app-root[data-ro="lead"]').count() === 1 && (await mutating(page)).length === 0, 'العودة إلى القيادة تخفيها في مكانها');
 

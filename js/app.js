@@ -49,6 +49,13 @@ import { renderOrg } from './views/org.js';   /* v6.71: «بيت الكيان» 
 import { redirectLegacy, hashOf, toolsMenu } from './admin-tabs-model.js';   /* v6.65 */
 import { redirectRoute, routeHash } from './route-redirects.js';
 import { syncLeadReadOnly } from './lead-readonly.js';   /* T2 */
+/* T2: «القيادة» على صفحة تُقرأ ترفض الكتابة في طبقة البيانات؛ الرسالة هادئة بزر يبدّل الوضع في مكانه */
+let lastRefuse = 0;
+setWriteGate(() => navMode() === 'lead' && leadReadOnly(location.hash.slice(1)), () => {
+  if (Date.now() - lastRefuse < 1500) return;
+  lastRefuse = Date.now();
+  try { toastUndo(LEAD_RO_MSG, () => { const o = [...document.querySelectorAll('.mode-opt[data-mode="ops"], .mode-mi[data-mode="ops"]')].find(x => x.getClientRects().length) || document.querySelector('.mode-opt[data-mode="ops"]'); o?.click(); }, { label: 'انتقل إلى التشغيل' }); } catch { /* بلا رسائل */ }
+});
 import { syncDrawer } from './components/drill-drawer.js';   /* R4: درج التفصيل */   /* S5: دمج المكرر */
 import { exportBackup, importBackup, pinBaseline, registerOpeners } from './components/data-tools.js';   /* v6.65 */
 /* T2: البداية بالوضع (startRouteFor في nav-model.js): القيادة ← الملخص، التشغيل ← اليوم */
@@ -83,7 +90,8 @@ import { mountOutboxUI } from './components/outbox-ui.js';
 import { count as countAr } from './ar.js';
 import { autoSnapshot, persistStorage, stampAr, loadSnapshot, snapshotUsable, OfflineAuth, SnapshotAdapter, ageAr, wipeDeviceData, reconcileSnapshot } from './offline.js';
 import { installErrorMonitor, openFeedback, openReports, refreshReportsBadge } from './components/reports.js';
-import { toast, toastError, toastSuccess, toastInfo, friendlyError } from './components/toast.js';
+import { toast, toastError, toastSuccess, toastInfo, toastUndo, friendlyError } from './components/toast.js';
+import { setWriteGate, systemWrite, LEAD_RO_MSG } from './write-gate.js';   /* T2: بوابة الكتابة الواحدة */
 import { openForm, confirm as confirmDialog } from './components/modal.js';
 import { escapeText as escape } from './utils.js';
 import { setHubAccess, renderSectionTabs, navMode, setNavMode } from './components/hub-tabs.js';
@@ -1196,7 +1204,7 @@ function bindScopeKeys() {
       return;
     }
     /* X1: «c» إنشاء سريع للمحررين، والأب من النطاق الحالي */
-    if ((e.key === 'c' || e.key === 'C' || e.code === 'KeyC') && !e.shiftKey && !switcherOpen && shortcutAction('c', auth)) {
+    if ((e.key === 'c' || e.key === 'C' || e.code === 'KeyC') && !e.shiftKey && !switcherOpen && navMode() !== 'lead' && shortcutAction('c', auth)) {
       e.preventDefault(); e.stopPropagation(); quickCreateHere(); return;
     }
     if (e.key === 'g' || e.key === 'G' || e.code === 'KeyG') gAt = Date.now();
@@ -1206,6 +1214,7 @@ function bindScopeKeys() {
 /* X1: إنشاء سريع والأب من النطاق: عنصر مفتوح ← هو، وإلا المحفظة في النطاق */
 function quickCreateHere() {
   if (!store || (auth && !auth.canWrite)) return;
+  if (navMode() === 'lead') return;   /* T2: الإنشاء (＋ والاختصار c) من «التشغيل» وحده */
   const [view, qs = ''] = (location.hash.slice(1) || '').split('?');
   const q = new URLSearchParams(qs);
   const itemId = view === 'item' ? q.get('id') : '';
@@ -1567,7 +1576,7 @@ async function boot() {
   }
 
   /* v6.48: ما تجاوز مدة الاحتفاظ في المحذوفات يُحذف نهائياً (المالك وحده) */
-  store.purgeExpired().then(n => { if (n) router.refresh(); }).catch(e => console.warn('trash purge skipped:', e?.message || e));
+  systemWrite(() => store.purgeExpired()).then(n => { if (n) router.refresh(); }).catch(e => console.warn('trash purge skipped:', e?.message || e));
 
   /* v6.49: فتح المخطِّط بالجلسة نفسها (تذكرة لمرة واحدة) */
   if (auth?.user) setPlannerSSO(store.adapter);

@@ -15,6 +15,7 @@ import { reflectSeatCompletion } from './seats-model.js';
 import { taskIdentity } from './governance-model.js';
 import { planToPhases, todayIso } from './plan-phases.js';
 import { migrate } from './schema.js';
+import { checkWriteGate } from './write-gate.js';   /* T2: «القيادة» للقراءة على صفحات التشغيل */
 import { toastSuccess, toast, toastFail } from './components/toast.js';
 import { sortRows, nextOrder } from './order-model.js';   /* v6.65 */
 import { APP } from '../config.js';
@@ -166,6 +167,7 @@ export class Store {
   }
 
   assertWrite() {
+    checkWriteGate();
     if (!this.canWrite) {
       const msg = this.isProposer
         ? 'هذه العملية (حذف/تشكيلات) تتطلب اعتماد المالك ولا تُقترَح حالياً'
@@ -213,7 +215,7 @@ export class Store {
     throw e;
   }
 
-  markLocalWrite() { this.lastLocalWriteAt = Date.now(); }
+  markLocalWrite() { checkWriteGate(); this.lastLocalWriteAt = Date.now(); }
 
   /* ─── v6.70: التكلفة والقيمة والمخاطر ───────────────────────── */
   get financeEnabled() { return Array.isArray(this.full?.finance); }
