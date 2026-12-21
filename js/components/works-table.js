@@ -20,10 +20,12 @@ import { effectiveParams } from '../scope.js';
 import { parseBoardScoped } from '../filters.js';   /* R6: جدول «كل المحافظ»: المجلس وسم xc وحده */
 import { viewAccess } from './cockpit.js';
 import { canWriteCouncil } from '../queue-actions.js';
-import { workRows, editPlan, BULK_ACTIONS, STATUS_AR, EDIT_STATUSES } from '../works-table-model.js';
+import { workRows, editPlan, BULK_ACTIONS, bulkActionsFor, actionFits, STATUS_AR, EDIT_STATUSES } from '../works-table-model.js';
+import { activeFilter } from '../context-model.js';   /* T5: مرشّح السياق (xc/xk/xt/xs والفترة) للمؤرشفة كالحية */
+import { isOwnerOf } from './entity-groups.js';
 import { execEdit } from '../works-table-actions.js';
 import { bulkBarHtml, bindBulkBar } from './bulk-bar.js';
-import { confirmDiff } from './impact-dialog.js';
+import { confirmDiff, confirmImpact } from './impact-dialog.js';
 import { offerUndo } from './undo.js';
 import { toastError, toastInfo } from './toast.js';
 import { closedSectionHtml } from './close-work.js';   /* C1 */
@@ -90,8 +92,10 @@ export function archivedWorksAt(store, params = {}) {
   const f = parseBoardScoped(params);
   const cs = f._cFromO ? [] : f.c.map(String), pfs = f.pf.map(String);
   const seeC = typeof access?.canSeeCouncil === 'function' ? access.canSeeCouncil : null;
+  const ctx = activeFilter();   /* السياق النشط نفسه الذي يحصر الحية (visibleWorks) */
   return applyLevel(full, level || TOP).works.filter(w => {
     if (!w || w.deleted_at || liveWork(w) || isDoneWork(w)) return false;
+    if (ctx && !ctx(w)) return false;
     if (f.tg?.length && !matchesTags(w, f.tg)) return false;
     const h = resolveHome(w, full);
     if (seeC && h.councilId != null && !seeC(S(h.councilId))) return false;
@@ -121,7 +125,7 @@ export function pfOptions(store, params = {}) {
 }
 
 function rowHtml(r, anyW, full = {}) {
-  const w = r.writable;
+  const w = r.writable && !r.archived;   /* T5: المؤرشف يُحدَّد (استعادة/حذف) ولا يُحرَّر في السطر */
   const status = w
     ? `<select class="wt-in" data-wt-edit="status" aria-label="${attr(`حالة «${r.title}»`)}">${EDIT_STATUSES.map(s => `<option value="${s}"${r.status === s ? ' selected' : ''}>${esc(STATUS_AR[s])}</option>`).join('')}</select>`
     : r.archived ? `<span class="badge-archived" data-wt-status>${esc(STATUS_AR.archived)}</span>` : `<span data-wt-status>${esc(STATUS_AR[r.status] || '')}</span>`;
@@ -132,7 +136,7 @@ function rowHtml(r, anyW, full = {}) {
     ? `<input class="wt-in" type="date" data-wt-edit="due" value="${attr(r.due)}" aria-label="${attr(`موعد «${r.title}»`)}"><small class="wt-dual">${esc(dualDate(r.due))}</small>`
     : `<span data-wt-due>${r.due ? esc(dualDate(r.due)) : '—'}</span>`;
   return `<tr class="wt-row${sel.has(r.id) ? ' is-sel' : ''}${r.archived ? ' is-archived-row' : ''}" data-wt-row="${attr(r.id)}" data-council="${attr(r.councilId)}"${r.archived ? ' data-wt-archived' : ''}>
-    ${anyW ? `<td class="wt-ck" data-label="تحديد">${w ? `<input type="checkbox" data-wt-sel="${attr(r.id)}"${sel.has(r.id) ? ' checked' : ''} aria-label="${attr(`تحديد «${r.title}»`)}">` : ''}</td>` : ''}
+    ${anyW ? `<td class="wt-ck" data-label="تحديد">${r.writable ? `<input type="checkbox" data-wt-sel="${attr(r.id)}"${sel.has(r.id) ? ' checked' : ''} aria-label="${attr(`تحديد «${r.title}»`)}">` : ''}</td>` : ''}
     <th scope="row" class="wt-title" data-label="العنوان"><a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(r.title)}</a>${freeTagsHtml(full, findWorkRow(full, r.id)?.row)}</th>
     <td data-label="النوع">${esc(r.kind)}</td>
     <td data-label="المحفظة" data-wt-pf>${esc(nm(r.portfolio || '—'))}</td>
@@ -144,6 +148,12 @@ function rowHtml(r, anyW, full = {}) {
   </tr>`;
 }
 
+/* انتظار إغلاق نافذة المعاينة (تأكيد أو إلغاء) */
+const waitModal = () => new Promise((resolve) => {
+  const tick = () => document.querySelector('.modal[data-open="true"]') ? setTimeout(tick, 150) : resolve();
+  setTimeout(tick, 150);
+});
+
 export function renderWorksTable(host, store, router, params = {}) {
   if (!host) return;
   const live = worksTableRows(store, params);
@@ -152,8 +162,8 @@ export function renderWorksTable(host, store, router, params = {}) {
   const archRaw = archivedWorksAt(store, params);
   const archRows = arch ? workRows(store.full || {}, archRaw, {
     home: (w) => resolveHome(w, store.full || {}), today: riyadhToday(), verdict: () => 'paused', verdictLabel: () => STATUS_AR.archived,
-    phasesOf: () => [], canWrite: () => false
-  }).map(r => ({ ...r, status: 'archived', writable: false, archived: true })) : [];
+    phasesOf: () => [], canWrite: (_w, cid) => canWriteCouncil(store, cid)
+  }).map(r => ({ ...r, status: 'archived', archived: true })) : [];
   const rows = [...live, ...archRows];
   const closed = closedWorksAt(store, params);
   const keepQ = Object.fromEntries(Object.entries(params).filter(([k, v]) => v != null && k !== 'arch' && (v !== '' || k.startsWith('f_'))));
@@ -162,12 +172,13 @@ export function renderWorksTable(host, store, router, params = {}) {
   const ids = new Set(rows.filter(r => r.writable).map(r => r.id));
   for (const k of [...sel]) if (!ids.has(k)) sel.delete(k);
   const anyW = ids.size > 0;
+  const acts = bulkActionsFor({ owner: isOwnerOf(store), archived: !!arch });
   const redraw = () => renderWorksTable(host, store, router, params);
   const after = () => { redraw(); };
   host.innerHTML = `<section class="wt" data-works-table data-n="${rows.length}" data-live="${live.length}" data-arch="${arch ? '1' : '0'}" data-editable="${anyW ? '1' : '0'}" aria-labelledby="wt-h">
     <h2 class="wt-h" id="wt-h">جدول الأعمال <small class="tnum" data-wt-count>${rows.length}</small></h2>
     ${archBasisHtml({ live: live.length, archived: archRaw.length, done: closed.length, on: arch, href: archHref, offHref })}
-    ${anyW ? bulkBarHtml({ prefix: 'wt', count: sel.size, total: ids.size, label: 'تحديد الأعمال', actions: BULK_ACTIONS.map(a => ({ key: a.key, label: a.label })) }) : ''}
+    ${anyW ? bulkBarHtml({ prefix: 'wt', count: sel.size, total: ids.size, label: 'تحديد الأعمال', actions: acts.map(a => ({ key: a.key, label: a.label })) }) : ''}
     ${rows.length ? `<table class="wt-table">
       <thead><tr>${anyW ? '<th scope="col" class="wt-ck"><span class="sr-only">تحديد</span></th>' : ''}<th scope="col">العنوان</th><th scope="col">النوع</th><th scope="col">المحفظة</th><th scope="col">المسار · المجلس</th><th scope="col">المسؤول</th><th scope="col">الحالة/الحكم</th><th scope="col">المعلم التالي</th><th scope="col">الموعد</th></tr></thead>
       <tbody>${rows.map(r => rowHtml(r, anyW, store.full || {})).join('')}</tbody></table>`
@@ -184,7 +195,8 @@ export function renderWorksTable(host, store, router, params = {}) {
     if (typeof e?.undo === 'function') offerUndo(`طُبّق جزء (${e.partial}) ولم يُعكس · تراجع`, e.undo, after);
   };
   const pfo = pfOptions(store, params);
-  const names = { pf: Object.fromEntries((store.full?.portfolios || []).map(p => [S(p.id), p.name_ar || p.name || S(p.id)])) };
+  const names = { pf: Object.fromEntries((store.full?.portfolios || []).map(p => [S(p.id), p.name_ar || p.name || S(p.id)])),
+    line: Object.fromEntries((store.full?.concepts || []).map(c => [S(c.id), nm(c.name_ar || c.name || S(c.id))])) };
   const pfAllowed = new Set(pfo.map(o => o.value));
 
   /* التحرير في السطر: تنفيذ ثم «تراجع» */
@@ -203,14 +215,20 @@ export function renderWorksTable(host, store, router, params = {}) {
 
   const picked = () => [...sel].map(id => byId.get(id)).filter(Boolean);
   const bulk = async (key) => {
-    const list = picked();
-    if (!list.length) return;
     const A = BULK_ACTIONS.find(a => a.key === key);
+    const all = picked();
+    const list = all.filter(r => actionFits(A, r));
+    /* T5: المؤرشف يُستعاد أو يُحذف وحده؛ والحي لا «يُستعاد» */
+    const off = all.length - list.length;
+    if (off) toastInfo(A.on === 'archived' ? `تُخطّى ${off} غير مؤرشف: «${A.label}» للمؤرشفة وحدها` : `تُخطّى ${off} مؤرشف: المؤرشفة تُستعاد أو تُحذف فقط`);
+    if (!list.length) return;
+    if (A.impact) return impactBulk(A, list);
     if (A.sensitive && !store.online) { toastError(store.offlineReason('archive')); return; }
     let fields = [];
     if (key === 'move') { const o = pfo; if (!o.length) { toastInfo('لا محافظ للنقل إليها'); return; } fields = [{ name: 'value', label: 'المحفظة', type: 'select', required: true, value: o[0].value, options: o }]; }
     if (key === 'status') fields = [{ name: 'value', label: 'الحالة', type: 'select', required: true, value: 'paused', options: EDIT_STATUSES.map(s => ({ value: s, label: STATUS_AR[s] })) }];
     if (key === 'assign') fields = [{ name: 'value', label: 'المُسنَد إليه', required: true, value: '', placeholder: 'اسم المسؤول' }];
+    if (key === 'retag') { const o = lineOptions(); if (!o.length) { toastInfo('لا خطوط لنقل الأعمال إليها'); return; } fields = [{ name: 'value', label: 'الخط', type: 'select', required: true, value: o[0].value, options: o }]; }
     /* المعاينة: الصفوف المحددة بقيمتها الحالية؛ القيمة الجديدة تُختار فيها (والأرشفة بلا حقول) */
     const pre = editPlan(list, A.field, key === 'archive' ? '' : '\u0000', { names, archive: key === 'archive' });
     const items = key === 'archive' ? pre.items : pre.items.map(it => ({ head: it.head, minus: it.minus }));
@@ -229,6 +247,31 @@ export function renderWorksTable(host, store, router, params = {}) {
     } catch (e) { failed(e, 'تعذّر التطبيق'); }
     after();
   };
+  /* «تغيير الوسم…»: الخطوط الحية في المستوى نفسه ومجلس يكتب فيه المستخدم */
+  const lineOptions = () => {
+    let lv = null;
+    try { if (store.orgsEnabled) lv = applyLevel(store.full || {}, resolveLevel('board', effectiveParams(params), store.full || {})); } catch { lv = null; }
+    const pfById = new Map((store.full?.portfolios || []).map(p => [S(p.id), p]));
+    return (store.full?.concepts || []).filter(c => !c.deleted_at && c.is_active !== false && c.status !== 'archived')
+      .filter(c => { const pf = pfById.get(S(c.portfolio_id)); const cid = pf?.council_id ?? c.council_id ?? null;
+        return canWriteCouncil(store, cid) && (!lv || cid == null || lv.has(cid)); })
+      .map(c => ({ value: S(c.id), label: names.line[S(c.id)] || S(c.id) }));
+  };
+  /* «استعادة» و«حذف…»: معاينة الأثر نفسها (confirmImpact) لكل جدول بالتتابع، وفيها «تراجع» كما كانت في «الإدارة» */
+  const impactBulk = async (A, list) => {
+    if (A.owner && !isOwnerOf(store)) { toastError('الحذف للمالك وحده'); return; }
+    const byTable = new Map();
+    for (const r of list) { if (!byTable.has(r.table)) byTable.set(r.table, []); byTable.get(r.table).push(r.id); }
+    for (const ids of byTable.values()) {
+      await new Promise((resolve) => {
+        Promise.resolve(confirmImpact({ store, router, kind: 'work', ids, action: A.key, onDone: resolve }))
+          .then(shown => { if (shown === false || !document.querySelector('.modal[data-open="true"]')) resolve(); else waitModal().then(resolve); })
+          .catch(e => { toastError('تعذّر التنفيذ: ' + (e?.message || e)); resolve(); });
+      });
+    }
+    sel.clear();
+    after();
+  };
   if (anyW) bindBulkBar(host, { prefix: 'wt', sel, boxAttr: 'data-wt-sel',
-    actions: Object.fromEntries(BULK_ACTIONS.map(a => [a.key, () => bulk(a.key)])) });
+    actions: Object.fromEntries(acts.map(a => [a.key, () => bulk(a.key)])) });
 }

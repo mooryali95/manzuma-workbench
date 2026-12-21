@@ -7,6 +7,9 @@
  *  (4) «إعداد الهيكل» بيت واحد (#build · #tags) يُبلغ من #structure و#admin و#workbench و«المزيد» والروابط القديمة.
  *  (5) التعديل الجماعي للأعمال في #board وحده (الإدارة ترسل «تعديل جماعي في اللوحة»)، و«يشمل المؤرشف» يشرح فرق العدد.
  *  (6) بلا تمرير أفقي على 390px، ولا أخطاء JavaScript.
+ *  (7) المراجعة: المؤرشفة تتبع السياق (xc)، و«تغيير الوسم…» و«حذف…» (للمالك) و«استعادة» في اللوحة بمعاينة و«تراجع»، ونطاق «الإدارة» (f_c/f_pf)
+ *      يرافق الرابط، وAlt+↑ في «حول عنصر» وحده، و«المزيد» ul/li وتُغلق بـTab، والرابط مخفي في «القيادة».
+ *  (8) من يرى «الشجرة» بلا «المحافظ»: جماعيّ الأعمال باقٍ في «الإدارة» بلا رابط ميت.
  *   node tests/e2e/one-home.e2e.mjs
  */
 import { createServer } from 'node:http';
@@ -241,7 +244,8 @@ async function bulkOnBoard(page, mode) {
   check(/arch=1/.test(await hashNow(page)), '«يشمل المؤرشف» في الرابط', await hashNow(page));
   const n1 = Number(await page.locator('[data-works-table]').getAttribute('data-n'));
   check(n1 === LIVE + ARCH && await page.locator('[data-wt-archived]').count() === ARCH, `الجدول ${LIVE + ARCH} = ${LIVE} حية + ${ARCH} مؤرشفة`, String(n1));
-  check(await page.locator('[data-wt-archived] [data-wt-sel]').count() === 0 && await page.locator('[data-wt-archived] [data-wt-edit]').count() === 0, 'المؤرشفة للقراءة بلا تحديد ولا تحرير');
+  /* المراجعة: المؤرشفة تُحدَّد للاستعادة والحذف، ولا تُحرَّر في السطر */
+  check(await page.locator('[data-wt-archived] [data-wt-sel]').count() === ARCH && await page.locator('[data-wt-archived] [data-wt-edit]').count() === 0, 'المؤرشفة تُحدَّد (استعادة/حذف) بلا تحرير في السطر');
   const chip = await page.locator('[data-wt-basis][data-arch="1"] [data-kpi-basis]').innerText().catch(() => '');
   check(chip === `${LIVE + ARCH} = ${LIVE} حية + ${ARCH} مؤرشفة`, 'حاشية الأساس تشرح الفرق', chip);
   check(await page.locator('.fp-flag[data-flag="arch"][aria-pressed="true"]').count() === 1, 'المفتاح «يشمل المؤرشف» في شريط الفلاتر الموحّد مُفعّل');
@@ -254,6 +258,135 @@ async function bulkOnBoard(page, mode) {
   await page.locator('[data-wt-sel="w_a"]').check(); await page.locator('[data-wt-sel="w_b"]').check();
   check(/2/.test(await page.locator('[data-bulk="wt"] [data-bulk-count]').innerText().catch(() => '')), '#board: العدّاد «2 محددة»');
   await page.locator('[data-wt-sel="w_a"]').uncheck(); await page.locator('[data-wt-sel="w_b"]').uncheck();
+}
+
+/* ─── مراجعة T5: السياق للمؤرشفة، والأفعال المنقولة، والنطاق في الرابط، وAlt+↑، و«المزيد»، والقيادة ─── */
+const proj = (page, id) => page.evaluate(x => { const r = window.__manzuma.store.full.projects.find(p => p.id === x); return r ? { parent: r.parent_id, status: r.status || 'active', del: !!r.deleted_at } : null; }, id);
+const undoLast = async (page) => { const u = page.locator('.toast-undo .tu-btn').last(); if (!(await u.count())) return false; await u.click(); await page.waitForTimeout(700); return true; };
+const confirmIfOpen = async (page) => {
+  const open = await page.waitForSelector('.modal[data-open="true"]', { timeout: 2500 }).then(() => true, () => false);
+  if (open) { await page.locator('#modal-confirm').evaluate(b => b.click()); await page.waitForSelector('.modal[data-open="true"]', { state: 'detached', timeout: 4000 }).catch(() => {}); }
+  await page.waitForTimeout(600);
+  return open;
+};
+
+async function reviewFixes(page, vp, mode) {
+  console.log(`${TAG} (7) المراجعة: السياق والأفعال والنطاق وAlt+↑ و«المزيد» والقيادة`);
+  /* 6/7: «المزيد» قائمة روابط عادية (ul/li، دور الرابط باقٍ) وتُغلق بـTab خارجها */
+  await gotoHash(page, '#map');
+  const shape = await page.evaluate(() => {
+    const m = document.querySelector('#section-tabs .hub-more-menu');
+    const as = [...(m?.querySelectorAll('a.hub-more-a') || [])];
+    return { tag: m?.tagName, li: as.every(a => a.parentElement.tagName === 'LI'), roles: as.map(a => a.getAttribute('role')).filter(Boolean), n: as.length };
+  });
+  check(shape.tag === 'UL' && shape.li && shape.n >= 2 && !shape.roles.length, '«المزيد»: ul/li بروابط عادية (بلا role يحجب دور الرابط)', JSON.stringify(shape));
+  await page.locator('#section-tabs [data-hub-more] > summary').click();
+  check(await page.evaluate(() => document.querySelector('#section-tabs [data-hub-more]').open), '«المزيد» مفتوحة');
+  await page.locator('#section-tabs .hub-more-a').last().focus();
+  await page.keyboard.press('Tab'); await page.waitForTimeout(200);
+  check(!(await page.evaluate(() => document.querySelector('#section-tabs [data-hub-more]')?.open)), 'Tab خارج «المزيد» يغلقها');
+
+  /* 5: Alt+↑ في «حول عنصر» وحده؛ لا هدف قديم في «خريطة العلاقات» و«شبكة الكيانات» */
+  await gotoHash(page, '#map?key=portfolio%3Apf_m');
+  await page.locator('#mp-q').waitFor({ timeout: 5000 }).catch(() => {});
+  const up = await page.locator('#app-root [data-up]').first().getAttribute('href').catch(() => null);
+  if (check(!!up, '«حول عنصر»: للمحفظة أب (↑)', await hashNow(page))) {
+    await page.keyboard.press('Alt+ArrowUp'); await page.waitForTimeout(500);
+    const want = decodeURIComponent(up).replace(/([?&])f_o=[^&]*&?/, '$1').replace(/[?&]$/, '');
+    check(await hashNow(page) === want, '«حول عنصر»: Alt+↑ يصعد إلى الأب', `${await hashNow(page)} ≠ ${want}`);
+    await gotoHash(page, '#map?key=portfolio%3Apf_m');   /* هدف Alt+↑ مضبوط قبل الانتقال إلى الأوضاع الأخرى */
+  }
+  for (const mt of ['rel', 'graph']) {
+    await gotoHash(page, `#map?mt=${mt}`);
+    await page.keyboard.press('Alt+ArrowUp'); await page.waitForTimeout(500);
+    check((await hashNow(page)).startsWith(`#map?mt=${mt}`), `mt=${mt}: Alt+↑ لا ينقل إلى هدف قديم`, await hashNow(page));
+  }
+
+  /* 3: نطاق «الإدارة» يرافق «تعديل جماعي في اللوحة» */
+  await gotoHash(page, '#admin?tab=works&c=council_m');
+  const link = page.locator('[data-bulk-link]');
+  const href = (await link.getAttribute('href').catch(() => '')) || '';
+  check(/[?&]f_c=council_m(&|$)/.test(href) && /arch=1/.test(href), 'الرابط يحمل مجلس «الإدارة» (f_c) و«يشمل المؤرشف»', href);
+  check(/[?&]f_pf=pf_m(&|$)/.test(await page.evaluate(async () => (await import('/js/views/admin.js')).bulkOnBoardHref({ c: 'council_m', pf: 'pf_m' }))), 'والمحفظة (f_pf) كذلك');
+  if (mode === 'lead') {
+    /* 8: في «القيادة» اللوحة للقراءة؛ الرابط مخفي (data-mut) */
+    check(await link.count() === 1 && !(await link.isVisible()), 'القيادة: «تعديل جماعي في اللوحة» مخفي');
+    return;
+  }
+  check(await link.isVisible(), 'التشغيل: «تعديل جماعي في اللوحة» ظاهر');
+  await link.click();
+  await page.waitForSelector('[data-works-table]', { timeout: 6000 }).catch(() => {});
+  await page.waitForTimeout(400);
+  const scoped = await page.$$eval('[data-wt-row]', xs => xs.map(x => x.dataset.council));
+  check(/xc=council_m/.test(await hashNow(page)) && scoped.length === 3 && scoped.every(c => c === 'council_m'), 'اللوحة محصورة بمجلس «الإدارة» (xc): 2 حية + 1 مؤرشفة', `${await hashNow(page)} ${JSON.stringify(scoped)}`);
+
+  /* 1: المؤرشفة تتبع السياق النشط (وسم المجلس xc) كالحية */
+  await gotoHash(page, '#board?f_o=&arch=1&xc=council_n');
+  await page.waitForTimeout(300);
+  const archN = await page.$$eval('[data-wt-archived]', xs => xs.map(x => x.dataset.wtRow));
+  check(JSON.stringify(archN) === '["w_ar2"]', 'xc=council_n: المؤرشفة من مجلس نهر وحده', JSON.stringify(archN));
+  const chipN = await page.locator('[data-wt-basis][data-arch="1"] [data-kpi-basis]').innerText().catch(() => '');
+  check(chipN === '2 = 1 حية + 1 مؤرشفة', 'الحاشية بالسياق نفسه', chipN);
+  await gotoHash(page, '#board?f_o=&xc=council_n');
+  const offTxt = await page.locator('[data-wt-basis][data-arch="0"]').innerText().catch(() => '');
+  check(/المؤرشفة \(1\)/.test(offTxt), 'وعدّ المؤرشفة خارج الجدول بالسياق نفسه', offTxt);
+
+  /* 2: «تغيير الوسم…» و«حذف…» (للمالك) و«استعادة» للمؤرشفة في اللوحة */
+  await gotoHash(page, '#board?f_o=&f_c=');   /* f_c فارغ يمسح وسم المجلس المحفوظ في السياق */
+  check(await page.locator('#wt-bulk-retag').count() === 1 && await page.locator('#wt-bulk-delete').count() === 1 && await page.locator('#wt-bulk-restore').count() === 0,
+    'بلا «يشمل المؤرشف»: «تغيير الوسم…» و«حذف…» بلا «استعادة»');
+  await page.locator('[data-wt-sel="w_b"]').check();
+  await page.locator('#wt-bulk-retag').click();
+  const retagOpen = await page.waitForSelector('.modal[data-open="true"] select[data-name="value"]', { timeout: 4000 }).then(() => true, () => false);
+  if (check(retagOpen, '«تغيير الوسم…»: معاينة باختيار الخط')) {
+    await page.locator('.modal[data-open="true"] select[data-name="value"]').selectOption('k_n');
+    check(/مشروع الأفق الثاني/.test(await page.locator('.modal[data-open="true"]').innerText()), 'المعاينة تسرد العمل');
+    await page.locator('#modal-confirm').click(); await page.waitForTimeout(700);
+    check((await proj(page, 'w_b'))?.parent === 'k_n', 'تغيّر خط العمل', JSON.stringify(await proj(page, 'w_b')));
+    check(await undoLast(page) && (await proj(page, 'w_b'))?.parent === 'k_m', '«تراجع» أعاد الخط', JSON.stringify(await proj(page, 'w_b')));
+  }
+  await gotoHash(page, '#board?f_o=&f_c=&arch=1');
+  check(await page.locator('[data-wt-sel="w_ar1"]').count() === 1 && await page.locator('[data-wt-row="w_ar1"] [data-wt-edit]').count() === 0, 'المؤرشف يُحدَّد ولا يُحرَّر في السطر');
+  check(await page.locator('#wt-bulk-restore').count() === 1, '«يشمل المؤرشف»: «استعادة من الأرشيف» ظاهرة');
+  await page.locator('[data-wt-sel="w_ar1"]').check();
+  await page.locator('#wt-bulk-restore').click();
+  await confirmIfOpen(page);
+  check((await proj(page, 'w_ar1'))?.status === 'active', '«استعادة» أعادت المؤرشف حياً', JSON.stringify(await proj(page, 'w_ar1')));
+  check(await undoLast(page) && (await proj(page, 'w_ar1'))?.status === 'archived', '«تراجع» أعاد أرشفته', JSON.stringify(await proj(page, 'w_ar1')));
+  /* «حذف…» لعملين مؤرشفين: معاينة واحدة تسردهما (كما كانت في «الإدارة») ثم «تراجع» */
+  await gotoHash(page, '#board?f_o=&f_c=&arch=1');
+  await page.locator('[data-wt-sel="w_ar1"]').check(); await page.locator('[data-wt-sel="w_ar2"]').check();
+  await page.locator('#wt-bulk-delete').click();
+  const delShown = await page.waitForSelector('.modal[data-open="true"]', { timeout: 4000 }).then(() => true, () => false);
+  if (check(delShown, '«حذف…»: معاينة الأثر قبل التنفيذ')) {
+    const t = await page.locator('.modal[data-open="true"]').innerText();
+    check(/مشروع مؤرشف أول/.test(t) && /مشروع مؤرشف ثانٍ/.test(t), 'المعاينة تسرد العملين');
+    await confirmIfOpen(page);
+    const gone = [await proj(page, 'w_ar1'), await proj(page, 'w_ar2')];
+    check(gone.every(g => !g || g.del), 'حُذف المؤرشفان', JSON.stringify(gone));
+    await undoLast(page);
+    const back = [await proj(page, 'w_ar1'), await proj(page, 'w_ar2')];
+    check(back.every(g => g && !g.del), '«تراجع» أعاد المحذوفين', JSON.stringify(back));
+  }
+}
+
+/* 4: من يرى «الشجرة» بلا «المحافظ» لا يفتح اللوحة؛ يبقى جماعيّ الأعمال في «الإدارة» ولا رابط ميت */
+async function treeOnlyAdmin(vp) {
+  TAG = `[${vp.width} tree-only]`;
+  console.log(`${TAG} (8) بلا «المحافظ»: الجماعي باقٍ في «الإدارة»`);
+  const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
+  await ctx.route(u => !u.href.startsWith(base), r => r.abort());
+  await ctx.addInitScript((f) => { if (!sessionStorage.getItem('s')) { localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', 'ops');
+    localStorage.setItem('mw-local-access', JSON.stringify({ role: 'editor', views: ['tree'], all_councils: true })); sessionStorage.setItem('s', '1'); } }, FIXTURE);
+  const page = await ctx.newPage();
+  const errs = [];
+  page.on('pageerror', e => errs.push(e.message));
+  await page.goto(`${base}/index.html#admin?tab=works`);
+  await page.waitForSelector('.adm-row[data-kind="work"]', { timeout: 15000 }).catch(() => {});
+  check(await page.locator('[data-sel^="work:"]').count() > 0, 'خانات تحديد الأعمال باقية في «الإدارة»');
+  check(await page.locator('[data-bulk-link]').count() === 0, 'ولا رابط إلى لوحة لا يفتحها');
+  check(!errs.length, 'لا أخطاء JavaScript', errs.join(' | '));
+  await ctx.close();
 }
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
@@ -279,9 +412,11 @@ try {
       await redirects(page);
       await structureHome(page, mode);
       await bulkOnBoard(page, mode);
+      await reviewFixes(page, vp, mode);
       check(!errs.length, 'لا أخطاء JavaScript', errs.join(' | '));
       await ctx.close();
     }
+    await treeOnlyAdmin(vp);
     TAG = `[${vp.width}]`;
     check(sigs.lead.length && JSON.stringify(sigs.lead) === JSON.stringify(sigs.ops), 'T2: الشريط الفرعي بالأسماء والوجهات نفسها في الوضعين',
       sigs.lead.find((x, i) => x !== sigs.ops[i]) || '');

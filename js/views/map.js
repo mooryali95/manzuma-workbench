@@ -38,11 +38,14 @@ const ST = { late: 'متأخر', plan: 'بخطة', noplan: 'بلا خطة' };
 let q = '', upHref = '', keysBound = false;
 const modeMods = {};   /* T5: وحدتا «خريطة العلاقات» و«شبكة الكيانات» بعد أول تحميل */
 
+/* معاملات الرابط الحالي (وضع الخريطة عند الضغط لا عند الرسم) */
+const hashParams = () => Object.fromEntries(new URLSearchParams(location.hash.split('?')[1] || ''));
 const remember = (k) => { prefs.set(LAST, k); };
 const recall = () => prefs.get(LAST) || '';
 
 export function renderMap(root, store, router, params = {}, access = {}) {
   /* S5: الشجرة الكبرى مفتاح داخل الخريطة (#map?mt=tree)؛ لوحة مفاتيحها وإتاحتها كما هي */
+  upHref = '';   /* T5: Alt+↑ لعرض «حول عنصر» وحده؛ يُعاد ضبطه هناك، فلا هدف قديم في الأوضاع الأخرى */
   if (mapMode(params) === 'tree' && mapTreeView(params) === 'all') return renderBigTree(root, store, router, { ...params, mode: 'big' });
   /* N2: «شبكة الكيانات» (#map?mt=graph)؛ T5: «خريطة العلاقات» (#map?mt=rel، كانت #relations) — وضعان في الصفحة نفسها */
   const mode = mapMode(params);
@@ -197,7 +200,7 @@ export function renderMap(root, store, router, params = {}, access = {}) {
     keysBound = true;
     /* Alt+↑ للأب، كما في مستكشف الملفات */
     document.addEventListener('keydown', (e) => {
-      if (e.altKey && e.key === 'ArrowUp' && upHref && location.hash.startsWith('#map')) { e.preventDefault(); location.hash = upHref; }
+      if (e.altKey && e.key === 'ArrowUp' && upHref && location.hash.startsWith('#map') && mapMode(hashParams()) === 'tree' && mapTreeView(hashParams()) === 'focus') { e.preventDefault(); location.hash = upHref; }
     });
   }
 }

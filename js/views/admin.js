@@ -26,6 +26,8 @@ import { renderDataHealthPanel } from './data-health.js';
 import { scopeKpis } from '../components/scope-kpis.js';   /* T1 */
 import { basisNote } from '../kpi-model.js';
 import { basisChip } from '../components/kpi-glossary.js';
+import { viewAccess } from '../components/cockpit.js';
+import { seesPortfolios } from '../visible-works.js';
 import { isDone as isDoneWork } from '../health-model.js';
 import { exportBackup, importBackup, pinBaseline, toggleFlat, govOpeners } from '../components/data-tools.js';
 
@@ -83,7 +85,9 @@ export function renderAdmin(root, store, router, params = {}, authOverride, opts
   requestAnimationFrame(() => root.querySelector('.adm-tabs .hub-tab.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
 
   const body = root.querySelector('.adm-body');
-  const ctx = { root, body, store, router, params, auth, role, writable, councilId, status, full, rerender, tab, routeOf };
+  /* T5: من لا يفتح «اللوحة» (#board: صلاحية «المحافظ») يبقى جماعيّ الأعمال هنا كما كان، ولا رابط ميت إليها */
+  const boardOk = seesPortfolios(viewAccess(store));
+  const ctx = { root, body, store, router, params, auth, role, writable, councilId, status, full, rerender, tab, routeOf, boardOk };
   if (LIST_TABS.has(tab)) listTab(ctx);
   else if (tab === 'archive') renderArchivePanel(body, store, router, { ...params, sub: params.sub || 'archived' }, auth);
   else if (tab === 'data') dataTab(ctx);
@@ -140,13 +144,18 @@ function worksNote({ tab, councilId, store, full, params }, c) {
    «يشمل المؤرشف» هناك يشرح الفرق بين عدد هذه القائمة (كل الحالات) وعدد الجدول (الحية وحدها) */
 export function bulkOnBoardHref(params = {}) {
   const q = new URLSearchParams();
-  for (const k of ['f_o', 'f_b']) if (params[k] != null && params[k] !== '') q.set(k, params[k]);
+  const put = (k, v) => { if (v != null && v !== '') q.set(k, String(v)); };
+  put('f_o', params.f_o); put('f_b', params.f_b);
+  /* نطاق «الإدارة» يرافق الرابط: المجلس (c/council/f_c) ← f_c (تحوّله اللوحة إلى وسم xc)، والمحفظة ← f_pf */
+  put('f_c', params.f_c || params.c || params.council);
+  put('f_pf', params.f_pf || params.pf);
   q.set('arch', '1');
   return '#board?' + q.toString();
 }
+/* data-mut: في «القيادة» تُقرأ «الإدارة» بلا أفعال تعديل، واللوحة هناك للقراءة، فلا يُعرض الرابط */
 function bulkOnBoardHtml(params, writable) {
-  return `<p class="adm-bulk-home" data-bulk-home><a class="btn sm" href="${attr(bulkOnBoardHref(params))}" data-bulk-link>☑ تعديل جماعي في اللوحة</a>
-    <small class="muted">${writable ? 'التحديد المتعدد (نقل، حالة، إسناد، أرشفة) في جدول «الأعمال» وحده؛ وفيه «يشمل المؤرشف» يشرح فرق العدد.' : 'جدول «الأعمال» يعرض الحية، و«يشمل المؤرشف» فيه يشرح فرق العدد.'}</small></p>`;
+  return `<p class="adm-bulk-home" data-bulk-home data-mut><a class="btn sm" href="${attr(bulkOnBoardHref(params))}" data-bulk-link>☑ تعديل جماعي في اللوحة</a>
+    <small class="muted">${writable ? 'التحديد المتعدد (نقل، حالة، إسناد، تغيير الوسم، أرشفة، استعادة، حذف) في جدول «الأعمال» وحده؛ وفيه «يشمل المؤرشف» يشرح فرق العدد.' : 'جدول «الأعمال» يعرض الحية، و«يشمل المؤرشف» فيه يشرح فرق العدد.'}</small></p>`;
 }
 
 /* ─── التبويبات ذات القوائم ─── */
@@ -166,7 +175,7 @@ function listTab(ctx) {
       ${writable ? newButtons(tab) : ''}
     </div>
     <p class="adm-sum muted">${esc(summary)}${worksNote(ctx, c)}</p>
-    ${tab === 'works' ? bulkOnBoardHtml(params, writable) : ''}
+    ${tab === 'works' && ctx.boardOk ? bulkOnBoardHtml(params, writable) : ''}
     ${tab === 'structure' && writable ? '<p class="adm-extra"><button type="button" class="btn sm ghost" data-structure>🧭 الهيكلة والعملاء…</button></p>' : ''}
     ${tab === 'workbench' ? workbenchSummary(store, params) : ''}
     ${tab === 'structure' && writable && (!ctx.auth || ctx.auth.isOwner) ? '<div class="adm-setup-host og-page" id="adm-setup" tabindex="-1" data-ds-host></div><div class="adm-orgs-host og-page"></div>' : ''}
@@ -239,7 +248,7 @@ function drawList(ctx, host) {
   const rowHtml = (r, orderable) => `
     <div class="adm-row${sel.has(r.kind + ':' + r.id) ? ' is-sel' : ''}" data-kind="${r.kind}" data-id="${attr(r.id)}"${orderable ? ` data-order-key="${attr(r.id)}"` : ''}>
       <span class="order-slot"></span>
-      ${writable && tab !== 'works' ? `<label class="adm-ck"><input type="checkbox" data-sel="${attr(r.kind + ':' + r.id)}" data-table="${attr(r.table)}"${sel.has(r.kind + ':' + r.id) ? ' checked' : ''} aria-label="حدد «${attr(r.name)}»"></label>` : ''}
+      ${writable && (tab !== 'works' || !ctx.boardOk) ? `<label class="adm-ck"><input type="checkbox" data-sel="${attr(r.kind + ':' + r.id)}" data-table="${attr(r.table)}"${sel.has(r.kind + ':' + r.id) ? ' checked' : ''} aria-label="حدد «${attr(r.name)}»"></label>` : ''}
       <span class="adm-main">
         <a class="adm-name" href="${attr(openHref(r))}">${esc(nm(r.name))}</a> ${badge(r.status)}
         ${r.path.length ? `<small class="adm-path">${r.path.map(esc).join(' › ')}</small>` : ''}

@@ -62,8 +62,8 @@ export function sectionTabsHtml(store, route = location.hash.slice(1)) {
     ${shown.map(tabHtml).join('')}
     ${more.length ? `<details class="hub-more" data-hub-more${moreOn ? ' data-on' : ''}>
       <summary class="hub-tab hub-more-btn" aria-label="المزيد من الصفحات: ${attr(more.map(t => t.label).join('، '))}"><span class="hub-tx"><b>المزيد <span aria-hidden="true">▾</span></b></span></summary>
-      <div class="hub-more-menu" role="list">${more.map(t => `<a class="hub-more-a${t.current ? ' on' : ''}" role="listitem" data-tab="${attr(t.key)}" href="${attr(t.href)}"${t.current ? ' aria-current="page"' : ''}>
-        <span class="hub-ic" aria-hidden="true">${icon(t.icon)}</span><span><b>${esc(t.label)}</b><small>${esc(t.hint)}</small></span></a>`).join('')}</div>
+      <ul class="hub-more-menu">${more.map(t => `<li><a class="hub-more-a${t.current ? ' on' : ''}" data-tab="${attr(t.key)}" href="${attr(t.href)}"${t.current ? ' aria-current="page"' : ''}>
+        <span class="hub-ic" aria-hidden="true">${icon(t.icon)}</span><span><b>${esc(t.label)}</b><small>${esc(t.hint)}</small></span></a></li>`).join('')}</ul>
     </details>` : ''}
   </nav>`;
 }
@@ -73,7 +73,7 @@ export function renderSectionTabs(host, store) {
   if (!host) return;
   moreOff?.(); moreOff = null;
   host.innerHTML = sectionTabsHtml(store);
-  /* T5: «المزيد ▾» يُغلق بالنقر خارجه أو Esc، وباختيار بند */
+  /* T5: «المزيد ▾» قائمة روابط عادية (ul/li، دور الرابط باقٍ)؛ تُغلق بالنقر خارجها أو Esc أو Tab خارجها، وباختيار بند */
   const d = host.querySelector('[data-hub-more]');
   if (!d) return;
   const close = (e) => { if (!d.isConnected) { off(); return; } if (!e || !d.contains(e.target)) d.open = false; };
@@ -82,6 +82,8 @@ export function renderSectionTabs(host, store) {
   document.addEventListener('click', close, true);
   document.addEventListener('keydown', key);
   d.querySelectorAll('.hub-more-a').forEach(a => a.addEventListener('click', () => { d.open = false; }));
+  /* ومغادرة القائمة بـTab (التركيز خارجها) تغلقها كذلك */
+  d.addEventListener('focusout', (e) => { if (d.open && !(e.relatedTarget && d.contains(e.relatedTarget))) d.open = false; });
 }
 
 /* قبل S-1 كانت الصفحات ترسم شريط المحفظة بنفسها؛ صار الغلاف يرسمه للأقسام كلها، فهذه للتوافق ولا ترسم شيئاً */

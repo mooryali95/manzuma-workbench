@@ -238,7 +238,9 @@ async function se(page) {
   check(batches === 1, 'دفعة أرشفة واحدة');
   /* «يشمل المؤرشف» (arch=1): يظهران مؤرشفين للقراءة بلا خانة، والحاشية تشرح فرق العدّ */
   const archRows = await page.$$eval('[data-wt-archived]', xs => xs.map(x => x.closest('[data-wt-row]')?.dataset.wtRow || x.dataset.wtRow || ''));
-  check(await page.locator('[data-wt-archived]').count() >= 2 && await page.locator('[data-wt-sel="w1"], [data-wt-sel="w2"]').count() === 0, 'ظهرا مؤرشفين بلا خانة تحديد', J(archRows));
+  /* المراجعة: المؤرشف يُحدَّد للاستعادة والحذف، ولا يُحرَّر في السطر */
+  check(await page.locator('[data-wt-archived]').count() >= 2 && await page.locator('[data-wt-archived] [data-wt-edit]').count() === 0, 'ظهرا مؤرشفين بلا تحرير في السطر', J(archRows));
+  check(await page.locator('#wt-bulk-restore').count() === 1 && await page.locator('#wt-bulk-retag').count() === 1, 'في اللوحة «استعادة من الأرشيف» و«تغيير الوسم…»');
   check(await page.locator('[data-wt-basis][data-arch="1"]').count() === 1, 'حاشية الأساس تذكر المؤرشفة');
   await page.locator('[data-wt-arch="0"]').click();
   await page.waitForTimeout(500);
