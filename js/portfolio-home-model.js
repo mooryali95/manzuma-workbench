@@ -17,6 +17,7 @@ import { portfolioFinance, financeIndexSSOT, groupByItem, withoutAmounts } from 
 import { verdictOf, isDone } from './health-model.js';
 import { riyadhToday, dayDiff } from './dates.js';
 import { count } from './ar.js';
+import { coveragePct } from './kpi-model.js';   /* T1 */
 import { dueDateOf } from './board-model.js';
 import { lifeOf } from './lifecycle-model.js';
 import { resolveHome } from './hierarchy-model.js';
@@ -97,8 +98,9 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
   for (const i of active) health[i.health] = (health[i.health] || 0) + 1;
 
   /* v6.61: تغطية الخطط بتعريف «كل المحافظ» نفسه (board-model rowsModel): الأعمال غير المكتملة، وما له خطة مربوطة (planner_project_id) */
-  const coverageOf = { withPlan: active.filter(i => i.raw?.planner_project_id).length, total: active.length };
-  const cov = coverageOf.total ? Math.round(100 * coverageOf.withPlan / coverageOf.total) : null;
+  /* T1: التغطية بقاعدة kpi-model الواحدة (خطة أو مراحل = ما ليس «بلا خطة» بالحكم الموحّد)، كصف اللوحة */
+  const coverageOf = { withPlan: active.filter(i => i.health !== 'noplan').length, total: active.length };
+  const cov = coveragePct(coverageOf.total, coverageOf.total - coverageOf.withPlan);
   const kpis = {
     active: active.length,
     late: health.late,
