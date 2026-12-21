@@ -240,3 +240,4 @@
 .optools{ display:flex; flex-direction:column; gap:2px; }
 .optools .tools-item{ text-decoration:none; color:inherit; }
 #tools-pop{ inset-inline-start:auto; inset-inline-end:0; max-width:calc(100vw - 32px); max-height:calc(100vh - 90px); overflow-y:auto; }
+.q-head-acts{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }

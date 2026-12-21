@@ -17,6 +17,7 @@ import { miCached } from '../mi-actions.js';
 import { canWriteCouncil, execPlan } from '../queue-actions.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { navMode } from '../components/hub-tabs.js';
 
 const ui = { sel: new Set(), followOpen: false };
 
@@ -74,7 +75,9 @@ export function renderQueue(root, store, router, params = {}) {
   const { f, m, qf, councils, all, rows } = queueRows(store, params);
   const follow = filterRows(m.follow.all, { k: qf.k, c: councils, q: qf.q }, full);
   const owner = isOwner(store);
-  const can = { tasks: !!store.tasksEnabled, writeIn: (cid) => canWriteCouncil(store, cid), mi: owner && !!store.adapter?.miCall };
+  /* D1: «أغلق» للمالك والمحرر (الصف نفسه مرّ بـcanCloseWork وإلا صار «للمتابعة»)؛ لا للمقترِح ولا في «القيادة» */
+  const can = { tasks: !!store.tasksEnabled, writeIn: (cid) => canWriteCouncil(store, cid), mi: owner && !!store.adapter?.miCall,
+    close: !store.isProposer && navMode() !== 'lead' };
   const selectable = rows.filter(r => isSelectable(r, can));
   const selKeys = new Set(selectable.map(r => r.key));
   for (const k of [...ui.sel]) if (!selKeys.has(k)) ui.sel.delete(k);
@@ -84,12 +87,14 @@ export function renderQueue(root, store, router, params = {}) {
   const refresh = () => renderQueue(root, store, router, params);
   const back = m.orgId ? '#org?' + new URLSearchParams({ o: m.orgId, ...(m.brandId ? { f_b: m.brandId } : {}) }).toString() : '#home';
   const filtered = rows.length !== all.length;
+  const closeAll = selectable.filter(r => r.type === 'close_formal');   /* D1: «أغلق الكل» = كل «أغلقه رسمياً» القابل للتحديد */
 
   root.innerHTML = `<section class="q-page" data-queue data-n="${rows.length}" data-total="${all.length}" aria-labelledby="q-h">
     <header class="q-head">
       <div><h2 id="q-h">⚖ الطابور <span class="px-n tnum" data-queue-count>${rows.length}</span></h2>
         <p class="it-muted">كل ما ينتظر قرارك في ${esc(m.name)}${filtered ? ` · <span data-queue-filtered>${rows.length} من ${all.length} بالفلتر</span>` : ''}</p></div>
-      <a class="btn sm ghost" href="${attr(back)}">العودة إلى نظرة</a>
+      <span class="q-head-acts">${closeAll.length ? `<button class="btn sm" type="button" data-q-close-all>📁 أغلق الكل <span class="tnum">(${closeAll.length})</span></button>` : ''}
+      <a class="btn sm ghost" href="${attr(back)}">العودة إلى نظرة</a></span>
     </header>
     ${filterBarHtml(store, f, { fields: ['c'], count: rows.length, total: all.length, search: false })}
     ${selectable.length ? bulkBarHtml({ prefix: 'q', count: ui.sel.size, total: selectable.length, label: 'تحديد عناصر الطابور',
@@ -113,7 +118,7 @@ export function renderQueue(root, store, router, params = {}) {
   const apply = (keys) => {
     if (!store.online) { toastError(store.offlineReason('bulk')); return; }
     const picked = selectable.filter(r => keys.includes(r.key));
-    const plan = bulkPlan(full, picked, { today: riyadhToday(), miRows: can.mi ? miRowsOf(full) : [] });
+    const plan = bulkPlan(full, picked, { today: riyadhToday(), miRows: can.mi ? miRowsOf(full) : [], closeBy: store.auth?.user?.email || store.auth?.profile?.name || '' });
     if (plan.empty) { toastInfo(plan.summary); return; }
     runBulk({ title: 'معاينة الفعل الجماعي', confirmLabel: 'طبّق', summary: plan.summary, items: plan.items,
       note: '«تراجع» واحد يعيد الدفعة كلها.',
@@ -127,4 +132,5 @@ export function renderQueue(root, store, router, params = {}) {
       after: refresh });
   };
   bindBulkBar(root, { prefix: 'q', sel: ui.sel, boxAttr: 'data-q-sel', actions: { apply } });
+  root.querySelector('[data-q-close-all]')?.addEventListener('click', () => apply(closeAll.map(r => r.key)));
 }

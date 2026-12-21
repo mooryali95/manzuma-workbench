@@ -13,6 +13,7 @@ import { periodRange, currentPer, riyadhToday, MONTHS } from './dates.js';
 import { resolveHome } from './hierarchy-model.js';
 import { resolveKind, PORTFOLIO_KINDS } from './kind-model.js';
 import { isDone } from './metrics.js';
+import { isClosed } from './close-model.js';   /* D1: المغلق رسمياً منجز */
 
 const S = (v) => (v == null ? '' : String(v));
 
@@ -105,7 +106,7 @@ export function workInPeriod(full, raw, range, today = riyadhToday(), ix) {
   if (!sp) return true;
   if (sp.from <= range.to && sp.to >= range.from) return true;
   /* يُحمل المتأخر المفتوح وحده؛ المنجز الذي انتهى قبل الفترة خارجها */
-  return sp.to < range.from && sp.to < today && !isDone(raw?.status);
+  return sp.to < range.from && sp.to < today && !isDone(raw?.status) && !isClosed(raw);
 }
 
 const ITEM_KIND = { products: 'product', initiatives: 'initiative', projects: 'project' };

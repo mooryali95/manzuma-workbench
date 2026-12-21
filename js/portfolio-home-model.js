@@ -13,10 +13,8 @@
  * v6.61: القرار المعلّق = orbit_decision غير فارغ على العنصر (كما في orbit-model).
  */
 
-import { isClosed } from './close-model.js';   /* C1 */
 import { portfolioFinance, financeIndexSSOT, groupByItem, withoutAmounts } from './finance-model.js';   /* v6.70 */
-import { verdictOf } from './health-model.js';
-import { DONE } from './scope-model.js';   /* L1: تعريف المنجز الواحد */
+import { verdictOf, isDone } from './health-model.js';
 import { riyadhToday, dayDiff } from './dates.js';
 import { count } from './ar.js';
 import { dueDateOf } from './board-model.js';
@@ -82,7 +80,7 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
     const brand = raw.brand_id != null ? brands.get(String(raw.brand_id)) : null;
     const due = dueOf(store, raw, today);
     const updated = updatedOf(store, raw);
-    const done = DONE.has(String(raw.status || '').toLowerCase()) || isClosed(raw);   /* C1: المغلق منجز */
+    const done = isDone(raw);   /* D1: تعريف المنجز الواحد */
     return {
       id: String(raw.id), name: raw.name || '—', kind: raw._tb === 'projects' ? 'project' : raw._tb === 'products' ? 'product' : 'initiative', tb: raw._tb,
       health: hOf(raw), due, updated, owner: raw.owner || null, done,
@@ -132,7 +130,7 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
     const same = live(data, 'portfolios').filter(p => String(p.council_id ?? '') === String(portfolio.council_id ?? ''));
     siblings = same.map(p => {
       const late = String(p.id) === id ? health.late
-        : membersOf(data, p.id).items.filter(r => !DONE.has(String(r.status || '').toLowerCase()) && hOf(r) === 'late').length;
+        : membersOf(data, p.id).items.filter(r => !isDone(r) && hOf(r) === 'late').length;
       return { id: String(p.id), name: p.name_ar || p.name || '', late, so: p.sort_order ?? 0 };
     }).sort((a, b) => b.late - a.late || a.so - b.so || a.name.localeCompare(b.name, 'ar'))
       .map(({ so, ...s }) => s);
@@ -142,8 +140,8 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
   const finance = withoutAmounts(portfolioFinance(items.map(i => i.raw), financeIndexSSOT({ finance: data.finance || [], links: data.fin_links || [], snapshots: data.fin_snapshot || [] }),
     groupByItem((data.risks || []).filter(r => !r.deleted_at)), { canFinance: !!store?.canFinance }));
 
-  /* C1: المغلقة خارج «كل الأعمال»؛ تُعرض مطوية «المكتملة (n)» */
-  return { portfolio, council, siblings, health, kpis, exceptions, items: items.filter(i => !isClosed(i.raw)), closed: items.filter(i => isClosed(i.raw)).map(i => i.raw), finance };
+  /* C1/D1: المنجزة (المغلقة والمكتملة) خارج «كل الأعمال»؛ تُعرض مطوية «المكتملة (n)» */
+  return { portfolio, council, siblings, health, kpis, exceptions, items: items.filter(i => !i.done), closed: items.filter(i => i.done).map(i => i.raw), finance };
 }
 
 /* السابق والتالي بين الأشقاء (دائري) */

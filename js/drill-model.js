@@ -19,13 +19,11 @@ import { resolveHome } from './hierarchy-model.js';
 import { latePhases } from './metrics.js';
 import { healthBucket, WORK_KIND_LABEL } from './lenses-model.js';
 import { pulseHref, PULSE_KEYS } from './cockpit-model.js';
-import { countedWork } from './health-model.js';
+import { countedWork, isDone } from './health-model.js';
 import { visibleWorks, liveWork } from './visible-works.js';
 import { seatsOf } from './seats-model.js';
 import { reqsOf } from './reqs-model.js';
 import { membersOf } from './portfolio-home-model.js';
-import { DONE } from './scope-model.js';
-import { isClosed } from './close-model.js';
 import { worksWithTag, canonicalTag, normTag } from './tags-model.js';   /* C3 */
 
 const S = (v) => (v == null ? '' : String(v));
@@ -192,7 +190,7 @@ export function resolveList(full = {}, key = '', { today = '' } = {}) {
   } else if (owner === 'portfolio') {
     if (list === 'products') rows = tagged(liveRows(full.products).filter(p => S(resolveHome(p, full).portfolioId) === S(id)), 'products').sort(byName);
     /* «أعمال نشطة» في بيت المحفظة: أعضاؤها (والمنتجات منها، R1) بلا المنجز والمغلق — تعريف portfolioHome نفسه */
-    else if (list === 'active') rows = membersOf(full, id).items.filter(r => !DONE.has(S(r.status).toLowerCase()) && !isClosed(r))
+    else if (list === 'active') rows = membersOf(full, id).items.filter(r => !isDone(r))
       .map(r => ({ kind: 'work', table: r._tb, raw: r, id: S(r.id) })).sort(byName);
     else rows = pickWorks(countedBy(full, (h) => S(h.portfolioId) === S(id)), list);
   } else if (owner === 'org') {

@@ -84,7 +84,7 @@ test('السياق: «الكيان › المجلس»', () => {
 });
 
 test('القابل للتحديد: الفعل الجماعي الآمن وحده، وصلاحية كل صف', () => {
-  assert.deepEqual(Object.keys(BULK), ['reqs', 'seats', 'task', 'mi']);
+  assert.deepEqual(Object.keys(BULK), ['reqs', 'seats', 'task', 'mi', 'close_formal']);   /* D1: «أغلق الكل» */
   assert.ok(!hasBulk('late') && !hasBulk('approval') && !hasBulk('milestone_late'));
   const m = buildCockpit(full(), base(ROLES.owner));
   const sel = m.needs.all.filter(r => isSelectable(r, CAN.owner)).map(r => r.type);

@@ -9,7 +9,7 @@
  *  • لا أدوات تحرير لمن لا يكتب في مجلس الصف (canWriteCouncil).
  *  • 390px: الجدول بطاقات (CSS) بلا تمرير أفقي.
  */
-import { worksAtLevel, verdictOf, verdictLabel } from '../health-model.js';
+import { worksAtLevel, verdictOf, verdictLabel, isDone as isDoneWork } from '../health-model.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { resolveLevel, applyLevel } from '../level-model.js';
 import { effectiveParams } from '../scope.js';
@@ -24,8 +24,6 @@ import { offerUndo } from './undo.js';
 import { toastError, toastInfo } from './toast.js';
 import { closedSectionHtml } from './close-work.js';   /* C1 */
 import { visibleWorks } from '../visible-works.js';
-import { isClosed } from '../close-model.js';
-import { isDone } from '../metrics.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { matchesTags } from '../tags-model.js';   /* C3: فلتر الوسوم الحرة (tg) */
@@ -60,7 +58,7 @@ export function worksTableRows(store, params = {}) {
   });
 }
 
-/* C1: الأعمال المغلقة في النطاق نفسه (خارج العدّ؛ تُعرض مطوية «المكتملة (n)») */
+/* C1/D1: الأعمال المنجزة (المغلقة والمكتملة بالحالة) في النطاق نفسه (خارج العدّ؛ تُعرض مطوية «المكتملة (n)») */
 export function closedWorksAt(store, params = {}) {
   const full = store.full || {};
   let level = null;
@@ -68,7 +66,7 @@ export function closedWorksAt(store, params = {}) {
   const f = parseBoardScoped(params);
   const cs = f._cFromO ? [] : f.c.map(String), pfs = f.pf.map(String);
   return visibleWorks(full, viewAccess(store), { level: level || undefined }).filter(w => {
-    if (!isClosed(w) || isDone(w.status)) return false;
+    if (!isDoneWork(w)) return false;   /* D1: المغلق والمكتمل معاً */
     if (f.tg?.length && !matchesTags(w, f.tg)) return false;
     if (!cs.length && !pfs.length) return true;
     const h = resolveHome(w, full);

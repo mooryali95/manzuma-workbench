@@ -7,8 +7,8 @@
  * الصحة من healthOfItem، والعضوية من pathOf (تعمل في الوضعين المسطّح وغيره).
  */
 import { pathOf, brandOf, todayISO } from './tasks-model.js';
-import { verdictOf as healthOfItem, countedWork } from './health-model.js';
-import { isClosed } from './close-model.js';   /* C1 */   /* R1: الحكم الموحّد بذاكرته */
+import { verdictOf as healthOfItem, countedWork, isDone } from './health-model.js';
+/* R1: الحكم الموحّد بذاكرته */
 import { activeCount, matchItem } from './filters.js';
 import { addDays } from './dates.js';
 import { planSpan } from './roadmap-model.js';
@@ -34,7 +34,7 @@ export function boardModel(store, f, group = 'line', today = todayISO()) {
   const cx = activeFilter();
   for (const n of H.list) {
     if (n.level !== 'item' || n.hidden || !KINDS.has(n.kind)) continue;
-    if (isClosed(n.raw)) continue;   /* C1: المغلق خارج المصفوفة (يُعدّ منجزاً كما في levelTally) */
+    if (isDone(n.raw)) continue;   /* D1: المنجز (المغلق والمكتمل) خارج المصفوفة كما في levelTally */
     if (cx && !cx(n.raw || {})) continue;
     if (fOn && !matchItem(store, H, n, fSc, today)) continue;
     const p = pathOf(H.nodes, n.key);

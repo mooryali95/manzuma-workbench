@@ -82,7 +82,7 @@ test('التجميع بالمجلس', () => {
 
 test('المصفوفة ما زالت تعمل', () => {
   const M = boardModel(mkStore(), F(), 'line', T);
-  assert.equal(M.kpi.active, 5);   /* المصفوفة تعدّ المكتمل كما في v6.56 */
+  assert.equal(M.kpi.active, 4);   /* D1: المصفوفة تستثني المكتمل (isDone) كباقي الصفحات */
 });
 
 /* v6.61: تطابق «مستحق» والعضوية بالمحفظة الفعلية مع بيت المحفظة */
@@ -119,7 +119,7 @@ test('«الكل»: كل المجالس وأعمالها خارج المحافظ
   assert.deepEqual(R.councils.map(c => c.id).sort(), ['c1', 'c2', 'c3', 'c4']);
   assert.equal(R.councils.find(c => c.id === 'c3').n, 2);
   const M = boardModel(mkLoose(), F(), 'line', T);
-  assert.equal(M.kpi.active, 8);                    /* المصفوفة تعدّ المنتهي كما كانت */
+  assert.equal(M.kpi.active, 7);                    /* D1: المنتهي خارج المصفوفة كـrowsModel */
   assert.ok(M.councils.some(c => c.rows.some(r => r.pf.synthetic && r.total === 2)));
 });
 test('f_c يحصر كل رقم في المجلس، والتعارض مع المحفظة لا يوسّع النتائج', () => {

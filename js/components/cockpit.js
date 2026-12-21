@@ -188,6 +188,9 @@ export function queueHref(m) {
   return cx ? withCtx('#queue?' + q.toString(), cx) : '#queue?' + q.toString();
 }
 
+/* D1: «أغلقه رسمياً» الذي يقدر عليه المستخدم ← رابط «أغلق الكل» إلى الطابور (المعاينة والتراجع هناك) */
+const closeFormalN = (m) => m.needs.all.filter(n => n.type === 'close_formal').length;
+
 export function cockpitHtml(m) {
   const T = m.targets;
   const lvl = m.brandId ? 'brand' : m.orgId ? 'org' : 'top';
@@ -215,6 +218,7 @@ export function cockpitHtml(m) {
     </section>` : ''}
     <section class="ck-layer ck-needs" data-ck-layer="needs" aria-labelledby="ck-needs-h">
       <div class="ck-layer-head"><h3 class="ck-h" id="ck-needs-h">يحتاج قرارك</h3>${m.needs.all.length ? `<small class="tnum" data-ck-count>${m.needs.all.length}</small>` : ''}
+        ${closeFormalN(m) ? `<a class="ck-link" href="${attr(queueHref(m) + '&qk=close_formal')}" data-ck-close-all>📁 أغلق الكل <span class="tnum">(${closeFormalN(m)})</span></a>` : ''}
         <a class="ck-link ck-queue-link" href="${attr(queueHref(m))}" data-ck-queue>الطابور ←</a></div>
       ${m.needs.empty ? (m.follow.empty ? '<p class="ck-clear" data-ck-clear>🟢 لا شيء يحتاجك الآن</p>' : '<p class="ck-clear" data-ck-clear-act>🟢 لا شيء ينتظر قرارك الآن</p>')
         : `<ol class="ck-need-list" role="list">${m.needs.all.map(needRow).join('')}</ol>
