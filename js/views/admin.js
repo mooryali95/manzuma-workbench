@@ -7,6 +7,7 @@
  * التحديد المتعدد يُظهر شريطاً عائماً؛ كل فعل هدّام يمر بـ confirmImpact مرة واحدة لكل نوع (معاينة واحدة ودفعة واحدة).
  */
 
+import { freeTagsSectionHtml, bindFreeTags } from '../components/free-tags.js';   /* C3 */
 import { maintTabs, toolTabs, resolveMaintTab, TOOL_TABS, rowsFor, countsFor, bulkActions, adminHref, roleOf,
   ORDERABLE_TABS, LIST_TABS, MAIN_KIND, KIND_NOUN, STATUS_FILTERS } from '../admin-tabs-model.js';
 import { STATUS_LABEL } from '../lifecycle-model.js';
@@ -255,7 +256,8 @@ function drawList(ctx, host) {
         <div class="adm-list" data-list="ln:${attr(pf)}">${ls.map(l => rowHtml(l, orderOk)).join('')}</div></div>`).join('') : empty('لا خطوط')}
       </section>
       <section class="adm-sec"><h3 class="adm-h">البراندات <i class="hub-n tnum">${esc(count(brands.length, 'brand'))}</i></h3>
-      ${brands.length ? `<div class="adm-list" data-list="brands">${brands.map(b => rowHtml(b, orderOk)).join('')}</div>` : empty('لا براندات')}</section>`;
+      ${brands.length ? `<div class="adm-list" data-list="brands">${brands.map(b => rowHtml(b, orderOk)).join('')}</div>` : empty('لا براندات')}</section>
+      ${freeTagsSectionHtml(store)}`;
     if (orderOk) {
       for (const [pf, ls] of groups) if (ls.length > 1) lists.push({ sel: `[data-list="ln:${cssEsc(pf)}"]`, table: 'concepts', rows: ls.map(r => r.row) });
       if (brands.length > 1) lists.push({ sel: '[data-list="brands"]', table: 'brands', rows: brands.map(r => r.row) });
@@ -271,6 +273,7 @@ function drawList(ctx, host) {
     if (orderOk) for (const [cid, fs] of groups) if (fs.length > 1) lists.push({ sel: `[data-list="fm:${cssEsc(cid)}"]`, table: 'formations', rows: fs.map(r => r.row) });
   }
   host.innerHTML = html;
+  if (tab === 'tags') bindFreeTags(host.querySelector('[data-free-tags]'), store, ctx.rerender);   /* C3 */
   for (const l of lists) {
     const el = host.querySelector(l.sel);
     if (el) wireReorderList(el, { store, table: l.table, rows: l.rows, onDone: ctx.rerender, auth: authOverrideOr(store, auth, ctx) });

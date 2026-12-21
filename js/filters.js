@@ -11,6 +11,7 @@ import { pathOf, todayISO, workBrand } from './tasks-model.js';
 import { normalizeAr } from './tasks-match.js';
 import { renderFilterPanel } from './components/filter-panel.js';
 import { healthOfItem } from './health-model.js';
+import { tagStats, matchesTags, tagsOn } from './tags-model.js';   /* C3 */
 import { prefs, sessionPrefs, isObject } from './prefs.js';
 import { parseContext, contextParams, hasContextParams, TAG_KEYS as CTX_TAGS } from './context-model.js';   /* R3 */
 
@@ -21,7 +22,8 @@ export const FIELDS = {
   b:  { param: 'f_b',  label: 'البراند' },
   e:  { param: 'f_e',  label: 'الجهة' },
   k:  { param: 'f_k',  label: 'النوع' },
-  s:  { param: 'f_s',  label: 'الحالة' }
+  s:  { param: 'f_s',  label: 'الحالة' },
+  tg: { param: 'tg',   label: 'وسم حر' }   /* C3: الوسوم الحرة (فلتر صفحة «كل المحافظ»، لا وسم سياق) */
 };
 const KINDS = [{ id: 'product', name: 'منتج' }, { id: 'initiative', name: 'مبادرة' }, { id: 'project', name: 'مشروع' }];
 /* v6.56: «معرّض للخطر» خيار مستقل؛ 'plan' (بخطة) يبقى للتوافق ويشمل المعرّض وعلى المسار */
@@ -75,6 +77,7 @@ export function matchItem(store, H, node, f, today) {
   if (f.e.length && !chain.some(n => n.entityId && f.e.includes(String(n.entityId)))) return false;
   if (f.k.length && !f.k.includes(node.kind)) return false;
   if (f.s.length && !statusMatches(f.s, store, node.raw, today)) return false;
+  if (f.tg?.length && !matchesTags(node.raw, f.tg)) return false;   /* C3: يحمل كل الوسوم المختارة */
   if (f.q) {
     const q = normalizeAr(f.q);
     if (!chain.some(n => normalizeAr(n.name).includes(q))) return false;
@@ -110,7 +113,8 @@ export function filterOptions(store, f) {
   const used = new Set(H.list.filter(n => n.entityId).map(n => String(n.entityId)));
   const ents = (store.full?.entities || []).filter(e => used.has(String(e.id)))
     .map(e => ({ id: e.id, name: e.name_ar })).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
-  return { o: orgs, c: councils, pf: pfs, b: brands, e: ents, k: KINDS, s: STATUSES };
+  const tg = tagsOn(store) ? tagStats(store.full || {}).map(t => ({ id: t.tag, name: `${t.tag} (${t.count})` })) : [];
+  return { o: orgs, c: councils, pf: pfs, b: brands, e: ents, k: KINDS, s: STATUSES, tg };
 }
 
 /* ─── شريط الفلترة (v6.54: مكوّن واحد هو filter-panel لكل الصفحات) ─── */

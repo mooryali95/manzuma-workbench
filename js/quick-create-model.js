@@ -71,3 +71,37 @@ export function workPrefill(state, { parentId = '', conceptId = '', lineId = '',
   }
   return { portfolioId: pf, lineId: line, parentItemId, brandId };
 }
+
+/* ─── C3 «الإضافة بحسب السياق» ───
+   pageContext({ view, params }): من صفحة مفهوم أو منتج/عمل أو محفظة يُعبّأ «تحت ماذا؟» منها.
+   الكيان والمجلس يعبّئهما addPrefill من المستوى كما كانا. null = لا سياق صفحة. */
+export function pageContext({ view = '', params = {} } = {}) {
+  const s = (v) => (v == null ? '' : String(v));
+  if (view === 'concept' && s(params.id)) return { conceptId: s(params.id) };
+  if ((view === 'item' || view === 'project') && s(params.id)) return { itemId: s(params.id), fromProductId: s(params.id) };
+  if (view === 'portfolio' && s(params.pf)) return { portfolioId: s(params.pf) };
+  return null;
+}
+/* سياق الصفحة ← تعبئة المستوى المختار (لا يتسرب معرّف عمل إلى حقل خط أو محفظة):
+   العمل ← المنتج/العمل أو الخط أو المحفظة · المنتج ← خط الصفحة · المفهوم ← محفظة الصفحة. */
+export function levelPrefill(state = {}, pc = null, level = '') {
+  if (!pc) return {};
+  const s = (v) => (v == null ? '' : String(v));
+  const cs = state.concepts || [];
+  const item = pc.itemId ? ['products', 'initiatives', 'projects'].map(t => (state[t] || []).find(r => s(r.id) === pc.itemId)).find(Boolean) : null;
+  const lineOf = () => pc.conceptId || (item && cs.some(c => s(c.id) === s(item.parent_id)) ? s(item.parent_id) : '');
+  const pfOf = () => pc.portfolioId || s(item?.portfolio_override_id) || s(cs.find(c => s(c.id) === lineOf())?.portfolio_id);
+  if (level === 'initiative' || level === 'project') {
+    if (pc.itemId) return { parentId: pc.itemId };
+    if (pc.conceptId) return { conceptId: pc.conceptId };
+    return pc.portfolioId ? { parentId: pc.portfolioId } : {};
+  }
+  if (level === 'product') { const l = lineOf(); return l ? { parentId: l } : {}; }
+  if (level === 'concept') { const p = pfOf(); return p ? { parentId: p } : {}; }
+  return {};
+}
+/* سطر الملخص «📍 سيُضاف إلى: الأب · الخط · المحفظة» (الفارغ يسقط) */
+export function whereLine({ parent = '', line = '', portfolio = '' } = {}) {
+  const parts = [parent, line, portfolio].map(x => String(x || '').trim()).filter(Boolean);
+  return parts.length ? `📍 سيُضاف إلى: ${parts.join(' · ')}` : '📍 اختر المحفظة التي يُضاف إليها';
+}

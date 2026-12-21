@@ -22,3 +22,25 @@ export function errorAr(err, fallback = 'تعذّر إتمام العملية. �
   for (const [re, ar] of MAP) if (re.test(msg)) return ar;
   return fallback;
 }
+
+/* ─── تفاصيل الخطأ الخام بعد البادئة العربية (رمز PostgREST + الرسالة) ───
+   يُنقّى من الأسرار (JWT، مفاتيح، رموز طويلة) ويُقصّ. PGRST204 (ذاكرة المخطط) يُضاف له تلميح للمالك. */
+const SECRET_RX = [/eyJ[\w-]{8,}\.[\w-]{8,}(\.[\w-]+)?/g, /\b(sk|pk|sb|key|token|secret|bearer)[-_ ]?[\w-]{12,}/gi, /\b[A-Za-z0-9_-]{32,}\b/g];
+export function errorDetail(err) {
+  if (!err || typeof err === 'string') return '';
+  const code = String(err.code || '').trim();
+  let msg = String(err.message || err.error || err.details || '').trim();
+  if (!msg || AR.test(msg)) return code && !AR.test(msg) ? code : '';
+  for (const re of SECRET_RX) msg = msg.replace(re, '…');
+  if (msg.length > 160) msg = msg.slice(0, 159) + '…';
+  return code ? `${code}: ${msg}` : msg;
+}
+export const SCHEMA_HINT = "حدّث مخطط قاعدة البيانات: NOTIFY pgrst, 'reload schema'";
+/* «تعذّر الإغلاق — PGRST204: Could not find…» (+ تلميح المخطط للمالك) */
+export function errorArDetail(err, prefix, { owner = false } = {}) {
+  const base = errorAr(err, prefix);
+  const d = errorDetail(err);
+  let out = d && base === prefix ? `${prefix} — ${d}` : d ? `${prefix} — ${base} (${d})` : (base === prefix ? prefix : `${prefix} — ${base}`);
+  if (owner && String(err?.code || '') === 'PGRST204') out += ` · ${SCHEMA_HINT}`;
+  return out;
+}

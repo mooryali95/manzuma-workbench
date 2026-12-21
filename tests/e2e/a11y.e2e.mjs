@@ -52,7 +52,7 @@ const FIXTURE = {
   brand_stages: [{ id: 'bst1', brand_id: 'b_a11y', portfolio_id: 'pf_main', started_on: '2026-01-10', reason: 'نشأ' },
     { id: 'bst2', brand_id: 'b_a11y', portfolio_id: 'pf_smoke', started_on: '2026-11-01', reason: 'انتقال' }],
   projects: [
-    { id: 'w1', name: 'مشروع أول للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active', plan_lane: 'foundation', plan_state: 'proposed' },   /* S3: صف على لوحة المجلس */
+    { id: 'w1', name: 'مشروع أول للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active', plan_lane: 'foundation', plan_state: 'proposed', tags: ['تعليم'] },   /* C3: وسم حر */   /* S3: صف على لوحة المجلس */
     { id: 'w2', name: 'مشروع ثانٍ للتحديد', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' },
     { id: 'w3', name: 'مشروع باقٍ', entity_type: 'مشروع', parent_id: 'c1', is_active: true, status: 'active' }],
   individuals: [{ id: 'ind_a', name_ar: 'أحمد' }, { id: 'ind_b', name_ar: 'بدر' }, { id: 'ind_c', name_ar: 'جابر' }],

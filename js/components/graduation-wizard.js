@@ -13,6 +13,8 @@ import { prefs } from '../prefs.js';
 const S = (v) => (v == null ? '' : String(v));
 /* الوضع المحلي بلا مصادقة: مرآة الدور من mw-local-access (كما في brand-journey-actions) */
 function localRole() { try { return JSON.parse(prefs.get('mw-local-access') || 'null')?.role || 'owner'; } catch { return 'owner'; } }
+/* C3: هل المستخدم الحالي مالك؟ (الحساب، وإلا مرآة الدور المحلي) */
+export const isOwnerHere = (store) => (store?.auth ? !!store.auth.isOwner : localRole() === 'owner');
 
 /* هل يظهر الزر؟ ميزة الترحيل، والمالك (إنشاء الكيانات للمالك)، والمنتج لم يتخرّج */
 export function canGraduate(store, product) {

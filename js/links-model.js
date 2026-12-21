@@ -199,3 +199,31 @@ export function linkRecord(full, item, kind, id, role, note = null) {
 
 /* الروابط مفعّلة بعد ترحيل v6_99 (features.itemLinks)؛ واجهة المتجر العامة مجمّدة فلا getter عليه */
 export const linksOn = (store) => !!store?.full?.features?.itemLinks;
+
+/* ─── C3 «＋ ربط» أوضح: بحث بالاسم في الأعمال والمجالس والمحافظ ───
+   linkCandidates(full, q, { item, limit }) → [{ key:'item:ID'|'council:ID'|'portfolio:ID', kind, id, name, sub, icon }]
+   المطابقة بتوحيد الهمزة والتاء المربوطة والياء؛ يستبعد العمل نفسه وموطنه. */
+const normQ = (s) => String(s || '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي')
+  .replace(/[\u064B-\u0652\u0640]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
+export function linkCandidates(full = {}, q = '', { item = null, limit = 30 } = {}) {
+  const k = normQ(q);
+  const home = item ? homeOf(full, item) : null;
+  const cname = new Map((full.councils || []).map(c => [String(c.id), c.name_ar || c.name || '']));
+  const out = [];
+  for (const c of (full.councils || []).filter(c => live(c) && !c._virtual && c.status !== 'archived')) {
+    if (home && String(home.councilId) === String(c.id)) continue;
+    out.push({ key: 'council:' + c.id, kind: 'council', id: String(c.id), name: c.name_ar || c.name || '', sub: 'مجلس', icon: '🏛' });
+  }
+  for (const p of (full.portfolios || []).filter(p => live(p) && p.status !== 'archived')) {
+    if (home && String(home.portfolioId) === String(p.id)) continue;
+    out.push({ key: 'portfolio:' + p.id, kind: 'portfolio', id: String(p.id), name: p.name_ar || p.name || '', sub: 'محفظة · ' + (cname.get(String(p.council_id)) || ''), icon: '📁' });
+  }
+  const AR = { products: 'منتج', initiatives: 'مبادرة', projects: 'مشروع' };
+  for (const t of ITEM_TABLES) for (const r of (full[t] || []).filter(r => live(r) && r.status !== 'archived')) {
+    if (item && String(r.id) === String(item.id)) continue;
+    out.push({ key: 'item:' + r.id, kind: 'item', id: String(r.id), name: r.name || '', sub: AR[t], icon: t === 'projects' ? '🏗' : t === 'initiatives' ? '🚀' : '📦' });
+  }
+  const hit = k ? out.filter(x => normQ(x.name).includes(k)) : out;
+  const starts = (x) => (normQ(x.name).startsWith(k) ? 0 : 1);
+  return hit.sort((a, b) => starts(a) - starts(b) || a.name.localeCompare(b.name, 'ar')).slice(0, limit);
+}

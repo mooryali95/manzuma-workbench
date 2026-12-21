@@ -10,6 +10,29 @@
 import { workBadges } from '../badges-model.js';
 import { findWorkRow } from '../links-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { tagsOf, tagStats, tagKey } from '../tags-model.js';   /* C3 */
+import { listDr } from '../drill-model.js';
+
+/* C3: عدّ الوسوم مرة لكل نسخة بيانات (العدد = صفوف درج c:tag:…:works) */
+const statsCache = new WeakMap();
+function tagCountOf(full, tag) {
+  if (!full || typeof full !== 'object') return 0;
+  let m = statsCache.get(full);
+  if (!m) {   /* صالح لدورة رسم واحدة: البيانات تُعدَّل في مكانها فيُمسح بعدها */
+    m = new Map(tagStats(full).map(t => [t.key, t.count])); statsCache.set(full, m);
+    setTimeout(() => statsCache.delete(full), 0);
+  }
+  return m.get(tagKey(tag)) || 0;
+}
+/* C3: الوسوم الحرة شارات محايدة منفصلة عن البنيوية؛ النقر يفتح درج «الأعمال بهذا الوسم» */
+export function freeTagsHtml(full, item) {
+  const tags = tagsOf(item);
+  if (!tags.length) return '';
+  return `<span class="wbg-row wbg-tags" role="group" aria-label="وسوم حرة">${tags.map(t => {
+    const n = tagCountOf(full, t);
+    return `<button type="button" class="wbg wbg-tag" data-tag="${attr(t)}" data-dr="${attr(listDr('tag', t, 'works'))}" data-drill-n="${n}" aria-haspopup="dialog" aria-label="${attr(`الوسم ${t}: ${n} عمل — اعرض الأعمال`)}"><span aria-hidden="true">#</span>${esc(t)}</button>`;
+  }).join('')}</span>`;
+}
 
 /* skip: مجموعة ما لا يُعرض ('pf' | 'c' | 'link')، مثل المجلس داخل صفحة المجلس نفسه */
 export function workBadgesHtml(full, item, { skip = [] } = {}) {
@@ -27,7 +50,8 @@ export function workBadgesHtml(full, item, { skip = [] } = {}) {
   if (!skip.includes('link')) for (const l of B.links) {
     out.push(`<button type="button" class="wbg wbg-link" data-wbg="link" data-org="${attr(l.orgId)}" title="${attr(l.title)}" aria-label="${attr(`انتقل إلى ${l.name} (${l.roles.join('، ')})`)}"><span aria-hidden="true">🔗</span> ${esc(l.name)}</button>`);
   }
-  return out.length ? `<span class="wbg-row" role="group" aria-label="شارات العمل">${out.join('')}</span>` : '';
+  const free = skip.includes('tag') ? '' : freeTagsHtml(full, item);
+  return (out.length ? `<span class="wbg-row" role="group" aria-label="شارات العمل">${out.join('')}</span>` : '') + free;
 }
 
 /* بالمعرّف: يبحث عن صف العمل في full (منتج أو مبادرة أو مشروع) */

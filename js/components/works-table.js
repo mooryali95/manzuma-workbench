@@ -28,6 +28,9 @@ import { isClosed } from '../close-model.js';
 import { isDone } from '../metrics.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { matchesTags } from '../tags-model.js';   /* C3: فلتر الوسوم الحرة (tg) */
+import { freeTagsHtml } from './work-badges.js';
+import { findWorkRow } from '../links-model.js';
 
 const sel = new Set();
 const S = (x) => String(x ?? '');
@@ -42,6 +45,7 @@ export function worksTableRows(store, params = {}) {
   const today = riyadhToday();
   const access = viewAccess(store);
   const works = worksAtLevel(store, level, access).filter(w => {
+    if (f.tg?.length && !matchesTags(w, f.tg)) return false;
     if (!cs.length && !pfs.length) return true;
     const h = resolveHome(w, full);
     if (cs.length && !cs.includes(S(h.councilId))) return false;
@@ -65,6 +69,7 @@ export function closedWorksAt(store, params = {}) {
   const cs = f._cFromO ? [] : f.c.map(String), pfs = f.pf.map(String);
   return visibleWorks(full, viewAccess(store), { level: level || undefined }).filter(w => {
     if (!isClosed(w) || isDone(w.status)) return false;
+    if (f.tg?.length && !matchesTags(w, f.tg)) return false;
     if (!cs.length && !pfs.length) return true;
     const h = resolveHome(w, full);
     if (cs.length && !cs.includes(S(h.councilId))) return false;
@@ -82,7 +87,7 @@ export function pfOptions(store, params = {}) {
     .map(p => ({ value: S(p.id), label: p.name_ar || p.name || S(p.id) }));
 }
 
-function rowHtml(r, anyW) {
+function rowHtml(r, anyW, full = {}) {
   const w = r.writable;
   const status = w
     ? `<select class="wt-in" data-wt-edit="status" aria-label="${attr(`حالة «${r.title}»`)}">${EDIT_STATUSES.map(s => `<option value="${s}"${r.status === s ? ' selected' : ''}>${esc(STATUS_AR[s])}</option>`).join('')}</select>`
@@ -95,7 +100,7 @@ function rowHtml(r, anyW) {
     : `<span data-wt-due>${r.due ? esc(dualDate(r.due, { year: false })) : '—'}</span>`;
   return `<tr class="wt-row${sel.has(r.id) ? ' is-sel' : ''}" data-wt-row="${attr(r.id)}" data-council="${attr(r.councilId)}">
     ${anyW ? `<td class="wt-ck" data-label="تحديد">${w ? `<input type="checkbox" data-wt-sel="${attr(r.id)}"${sel.has(r.id) ? ' checked' : ''} aria-label="${attr(`تحديد «${r.title}»`)}">` : ''}</td>` : ''}
-    <th scope="row" class="wt-title" data-label="العنوان"><a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(r.title)}</a></th>
+    <th scope="row" class="wt-title" data-label="العنوان"><a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(r.title)}</a>${freeTagsHtml(full, findWorkRow(full, r.id)?.row)}</th>
     <td data-label="النوع">${esc(r.kind)}</td>
     <td data-label="المحفظة" data-wt-pf>${esc(r.portfolio || '—')}</td>
     <td data-label="المجلس">${esc(r.council || '—')}</td>
@@ -119,7 +124,7 @@ export function renderWorksTable(host, store, router, params = {}) {
     ${anyW ? bulkBarHtml({ prefix: 'wt', count: sel.size, total: ids.size, label: 'تحديد الأعمال', actions: BULK_ACTIONS.map(a => ({ key: a.key, label: a.label })) }) : ''}
     ${rows.length ? `<table class="wt-table">
       <thead><tr>${anyW ? '<th scope="col" class="wt-ck"><span class="sr-only">تحديد</span></th>' : ''}<th scope="col">العنوان</th><th scope="col">النوع</th><th scope="col">المحفظة</th><th scope="col">المجلس</th><th scope="col">المسؤول</th><th scope="col">الحالة/الحكم</th><th scope="col">المعلم التالي</th><th scope="col">الموعد</th></tr></thead>
-      <tbody>${rows.map(r => rowHtml(r, anyW)).join('')}</tbody></table>`
+      <tbody>${rows.map(r => rowHtml(r, anyW, store.full || {})).join('')}</tbody></table>`
       : '<p class="wt-empty muted" data-wt-empty>لا أعمال في هذا النطاق.</p>'}
     ${closedSectionHtml(store, closedWorksAt(store, params))}
   </section>`;
