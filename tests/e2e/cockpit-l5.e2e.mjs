@@ -159,9 +159,9 @@ async function lb(page) {
   check(await overflow(page) <= 1, 'القائمة بلا تمرير أفقي', await overflow(page));
   for (const [h, back] of [['#structure?fh=risk&f_o=', '#home'], ['#structure?fh=late&f_o=org_c', '#org?o=org_c']]) {
     await gotoHash(page, h); await page.waitForSelector('[data-pulse-list]', { timeout: 6000 }).catch(() => {});
-    const hidden = await page.locator('#ops-banner').evaluate(el => el.hidden || getComputedStyle(el).display === 'none').catch(() => true);
-    const links = await page.$$eval('a', xs => xs.filter(a => a.offsetParent && a.textContent.trim() === 'العودة إلى نظرة').map(a => a.getAttribute('href')));
-    check(hidden && links.length === 1 && links[0] === back, `القيادة: بلا شريط تشغيل ورابط عودة واحد إلى ${back}`, `hidden=${hidden} ${links.join(',')}`);
+    const none = await page.locator('#ops-banner').count() === 0;
+    const links = await page.$$eval('a', xs => xs.filter(a => a.offsetParent && a.textContent.trim() === 'العودة إلى الملخص').map(a => a.getAttribute('href')));
+    check(none && links.length === 1 && links[0] === back, `القيادة: بلا شريط تشغيل ورابط عودة واحد إلى ${back} («الملخص» اسم واحد)`, `none=${none} ${links.join(',')}`);
   }
 }
 

@@ -62,9 +62,10 @@ test('سطر الملخص لصفحات القيادة', () => {
 });
 
 test('شارة الوضع ونصوص التلميح', () => {
-  assert.equal(modeBadge('lead'), 'القيادة: للحكم والقرار');
-  assert.equal(modeBadge('ops'), 'التشغيل: للعمل اليومي');
-  assert.equal(modeBadge(DEFAULT_MODE), 'القيادة: للحكم والقرار');
-  assert.match(MODES.find(m => m.key === 'lead').hint, /^للحكم والقرار/);
-  assert.match(MODES.find(m => m.key === 'ops').hint, /^للعمل اليومي/);
+  /* T2: الشارة والتلميح بالوصف الواحد «القيادة: ملخص للقرار — التشغيل: مكتب العمل اليومي» */
+  assert.equal(modeBadge('lead'), 'القيادة: ملخص للقرار');
+  assert.equal(modeBadge('ops'), 'التشغيل: مكتب العمل اليومي');
+  assert.equal(modeBadge(DEFAULT_MODE), 'القيادة: ملخص للقرار');
+  assert.match(MODES.find(m => m.key === 'lead').hint, /^ملخص للقرار/);
+  assert.match(MODES.find(m => m.key === 'ops').hint, /^مكتب العمل اليومي/);
 });

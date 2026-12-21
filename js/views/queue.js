@@ -94,7 +94,7 @@ export function renderQueue(root, store, router, params = {}) {
       <div><h2 id="q-h">⚖ الطابور <span class="px-n tnum" data-queue-count>${rows.length}</span></h2>
         <p class="it-muted">كل ما يحتاج انتباهك في ${esc(m.name)}${filtered ? ` · <span data-queue-filtered>${rows.length} من ${all.length} بالفلتر</span>` : ''}</p></div>
       <span class="q-head-acts">${closeAll.length ? `<button class="btn sm" type="button" data-q-close-all>📁 أغلق الكل <span class="tnum">(${closeAll.length})</span></button>` : ''}
-      <a class="btn sm ghost" href="${attr(back)}">العودة إلى نظرة</a></span>
+      <a class="btn sm ghost" href="${attr(back)}">العودة إلى الملخص</a></span>
     </header>
     ${filterBarHtml(store, f, { fields: ['c'], count: rows.length, total: all.length, search: false })}
     ${selectable.length ? bulkBarHtml({ prefix: 'q', count: ui.sel.size, total: selectable.length, label: 'تحديد عناصر الطابور',

@@ -155,8 +155,10 @@ test('أدوات «التشغيل» مجمّعة: متابعة · بناء · ص
   assert.deepEqual(sectionTabs('queue', { mode: 'ops' }), []);
   assert.ok(sectionTabs('queue', {}).some(t => t.key === 'queue' && t.active), 'بلا وضع: الشريط القديم كما هو');
   assert.deepEqual(sectionTabs('queue', { mode: 'lead' }), []);
-  assert.deepEqual(navForMode('lead').tabs.map(t => t.key), ['overview', 'entities', 'governance', 'plan']);
-  assert.equal(isOpsOnlyRoute('queue'), false, 'امتداد «نظرة» لا صفحة تشغيل');
+  /* T2: التنقل واحد في الوضعين */
+  assert.deepEqual(navForMode('lead').tabs.map(t => t.key), navForMode('ops').tabs.map(t => t.key));
+  assert.deepEqual(navForMode('lead').tabs.map(t => t.key), ['today', 'overview', 'hub', 'councils', 'brands', 'resources', 'plan']);
+  assert.equal(isOpsOnlyRoute('queue'), false, 'امتداد «الملخص» لا صفحة تشغيل');
 });
 
 test('تغيّر المستوى: يُسقط f_c/f_pf التي لا تنتمي ويُبقي المتسق', () => {

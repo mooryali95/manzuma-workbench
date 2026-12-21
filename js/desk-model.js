@@ -1,7 +1,7 @@
 /**
  * desk-model.js (R5 «مكتب التشغيل»)
- * «اليوم» في «التشغيل» مكتب واحد بأقسام: اليوم · مهامي · مشاريعي · الطابور (#today?dk=…).
- * الصفحات القديمة (#tasks · #mine · #queue) تُحوَّل إلى قسمها في «التشغيل» وحده؛ «القيادة» بلا تغيير.
+ * «اليوم» مكتب واحد بأقسام: اليوم · مهامي · مشاريعي · الطابور (#today?dk=…).
+ * الصفحات القديمة (#tasks · #mine · #queue) تُحوَّل إلى قسمها في الوضعين (T2: «اليوم» مكتب واحد).
  * دوال نقية بلا DOM (مختبرة). الأرقام تُمرَّر من مصادرها: الحكم والعدّ من health-model (levelTally)،
  * والطابور من cockpitModel (المصدر نفسه لرقم «ينتظر قراري» في «نظرة»).
  */
@@ -18,9 +18,8 @@ const LEGACY = Object.fromEntries(DESK_SECTIONS.filter(s => s.legacy).map(s => [
 /* القسم من الرابط (dk)؛ غير المعروف ← «اليوم» */
 export const resolveDesk = (params = {}) => (DESK_KEYS.includes(String(params?.dk || '')) ? String(params.dk) : 'today');
 
-/* المسار القديم ← قسمه في المكتب (التشغيل وحده)، بكل معاملاته */
-export function deskRedirect(view, params = {}, mode = '') {
-  if (mode !== 'ops') return null;
+/* المسار القديم ← قسمه في المكتب (T2: في الوضعين)، بكل معاملاته */
+export function deskRedirect(view, params = {}) {
   const dk = LEGACY[view];
   if (!dk) return null;
   const { dk: _old, ...rest } = params || {};

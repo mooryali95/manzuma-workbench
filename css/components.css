@@ -531,17 +531,6 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 }
 @media (pointer:coarse){ .mode-opt{ min-height:36px; } }
 
-/* L4: شريط «صفحة تشغيل» الرفيع فوق صفحة تشغيل فُتحت برابط في «القيادة» */
-.ops-banner{
-  display:flex; align-items:center; justify-content:space-between; gap:var(--s-3, 12px); flex-wrap:wrap;
-  margin:8px 16px 0; padding:6px 12px; border:1px solid var(--gold-a25); border-radius:var(--r-md, 10px);
-  background:var(--gold-bg); color:var(--gold-ink); font-size:var(--fs-sm);
-}
-.ops-banner[hidden]{ display:none; }
-.ops-banner-tx{ margin:0; }
-.ops-banner-tx span{ font-weight:700; }
-.ops-banner a{ color:inherit; text-decoration:underline; font-weight:700; }
-.ops-banner a, .ops-banner .btn{ min-height:44px; display:inline-flex; align-items:center; }
 
 /* V2: «اليوم» و«الورش» و«الإدارة» أيقونات مدمجة في آخر الترويسة (خارج المستوى) */
 .util-nav{ display:inline-flex; gap:2px; align-items:center; }
@@ -1490,3 +1479,11 @@ ul.lead-cards > li{ display:grid; min-width:0; }
   background:var(--paper); color:var(--ink-2); font-size:var(--fs-xs); cursor:help; }
 .bd-kpis + .kpi-basis, .bd-kpis ~ .kpi-gl{ margin-top:var(--s-2); }
 @media (max-width:640px){ .kpi-gl-list{ position:static; width:auto; margin-top:6px; } }
+
+/* T2: سطر الشرح تحت مفتاح الوضع (الوضعان صفحاتهما واحدة؛ الفرق البداية والكثافة والأفعال) */
+.mode-box{ display:inline-flex; flex-direction:column; align-items:center; gap:1px; }
+.mode-note{ margin:0; font-size:10.5px; line-height:1.3; color:var(--ink-3); white-space:nowrap; }
+@media (max-width:1100px){ .mode-note{ display:none; } }
+.mode-mi-note{ font-weight:400; color:var(--ink-3); white-space:normal; }
+/* T2: «اليوم» بند باسمه في الشريط (ومنه شارة المهام) */
+.nav-link .nav-badge{ margin-inline-start:2px; }

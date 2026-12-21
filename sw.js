@@ -209,6 +209,7 @@ const ASSETS = [
   '/js/kpi-model.js',
   '/js/labels.js',
   '/js/lazy-view.js',
+  '/js/lead-readonly.js',
   '/js/lenses-model.js',
   '/js/level-model.js',
   '/js/library-model.js',

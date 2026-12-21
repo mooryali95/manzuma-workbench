@@ -28,10 +28,10 @@ const without = (p, ...keys) => { const o = { ...p }; for (const k of keys) dele
 /**
  * redirectRoute(view, params, { canSeePortfolios }) → { view, params } أو null
  */
-export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true, mode = '' } = {}) {
+export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true } = {}) {
   const p = params || {};
-  /* R5: #tasks · #mine · #queue ← أقسام «اليوم» (#today?dk=…) في «التشغيل» وحده */
-  { const d = deskRedirect(view, p, mode); if (d) return d; }
+  /* R5/T2: #tasks · #mine · #queue ← أقسام «اليوم» (#today?dk=…) في الوضعين */
+  { const d = deskRedirect(view, p); if (d) return d; }
   /* R5: #admin?tab=structure|tags ← #build | #tags (في الوضعين؛ الأداتان صفحتا تشغيل) */
   if (view === 'admin' && ADMIN_TOOL_ROUTES[S(p.tab)]) return { view: ADMIN_TOOL_ROUTES[S(p.tab)], params: without(p, 'tab') };
   /* R4 «الكيانات والتفصيل»: «الحوكمة» اسم مستعار لتبويبيها (#governance?gt=pf ← #board، وإلا #councils) */
@@ -39,14 +39,7 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
     const gt = S(p.gt);
     return { view: (gt === 'pf' || gt === 'portfolios') && canSeePortfolios ? 'board' : 'councils', params: without(p, 'gt') };
   }
-  /* «الكيانات» صفحة القيادة؛ مقارنة الكيانات القديمة (#lenses?lv=pf) تُحوَّل إليها في القيادة،
-     و#entities في «التشغيل» تعود إلى صفحتها هناك (التشغيل بلا تغيير). الخلية القديمة lvo ← f_o */
-  if (mode === 'lead' && view === 'lenses' && (S(p.lv) || 'pf') === 'pf' && orgsEnabled) {
-    const next = without(p, 'lv', 'lvo', 'lvk', 'lb');
-    if (p.lvo && p.lvo !== '__none' && !S(next.f_o)) next.f_o = S(p.lvo);
-    return { view: 'entities', params: next };
-  }
-  if (mode === 'ops' && view === 'entities') return { view: 'lenses', params: { lv: 'pf', ...without(p, 'dr', 'lv') } };
+  /* T2 «هيكل واحد للوضعين»: لا تحويل بالوضع. #entities صفحة «الكيانات» و#lenses?lv=pf «عبر الكيانات» في الوضعين */
   if (view === 'entities' && !orgsEnabled) return { view: 'lenses', params: { lv: 'pf', ...without(p, 'dr', 'lv') } };
   /* وحّد رابط الجانت قبل اشتقاق المستوى. f_pf الصريح يسبق pf القديم حتى عند المسح. */
   if ((view === 'roadmap' || view === 'structure') && ('pf' in p || 'council' in p)) {
@@ -100,22 +93,17 @@ export const REDIRECTS = [
   ['#roadmap?zoom=quarter', '#roadmap?pv=gantt&zoom=quarter'],
   /* R4 (القيادة) */
   ['#governance', '#councils'],
-  ['#governance?gt=pf', '#board']
-];
-/* R5: تحويلات «التشغيل» وحدها (mode: 'ops') */
-export const OPS_REDIRECTS = [
+  ['#governance?gt=pf', '#board'],
+  /* R5/T2: المكتب والأدوات (في الوضعين) */
   ['#tasks', '#today?dk=tasks'],
   ['#mine', '#today?dk=projects'],
   ['#queue?qk=reqs', '#today?dk=queue&qk=reqs'],
   ['#admin?tab=structure&at=setup', '#build?at=setup'],
   ['#admin?tab=tags', '#tags']
 ];
-/* R4: تحويلات «القيادة» وحدها (mode: 'lead') */
-export const LEAD_REDIRECTS = [
-  ['#lenses?lv=pf', '#entities'],
-  ['#lenses', '#entities'],
-  ['#lenses?lv=pf&lvo=o1&lvk=found', '#entities?f_o=o1']
-];
+/* T2: لم تعد تحويلات بالوضع؛ يبقى المُصدَّران فارغين للتوافق (الوضع لا يغيّر وجهة أي رابط) */
+export const OPS_REDIRECTS = [];
+export const LEAD_REDIRECTS = [];
 
 /* تحويل رابط كامل (#view?qs) — للاختبار ولمن يحمل روابط محفوظة */
 export function redirectHash(hash = '', opts = {}) {

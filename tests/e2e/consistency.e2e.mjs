@@ -239,6 +239,7 @@ try {
         localStorage.clear();
         localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
         localStorage.setItem('mi_welcome_done', '1');
+        localStorage.setItem('wb_nav_mode', 'ops');   /* T2: أفعال التعديل في «التشغيل»؛ «القيادة» تقرأ صفحاته بلا أفعال */
         sessionStorage.setItem('e2e_seeded_cs', '1');
       }
     }, FIXTURE);

@@ -4,7 +4,7 @@
  * أربع صفحات مترابطة صارت تبويبات واضحة بدل روابط متفرقة في «المزيد».
  */
 
-import { sectionTabs, govTabs, resolveMode, MODE_PREF, LEGACY_ADVANCED_PREF } from '../nav-model.js';
+import { sectionTabs, resolveMode, MODE_PREF, LEGACY_ADVANCED_PREF } from '../nav-model.js';
 import { prefs } from '../prefs.js';
 import { icon } from '../icons.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -41,14 +41,6 @@ export function sectionTabsHtml(store, route = location.hash.slice(1)) {
   let level = null;
   try { if (store?.full && store.orgsEnabled) level = resolveLevel(view, effectiveParams(Object.fromEntries(new URLSearchParams(qs))), store.full); } catch { level = null; }
   const opts = { access, flat: !!store?.flat, pf: lastPf, pfName: pfRow?.name_ar || pfRow?.name || '', mode: navMode(), level };
-  /* R4: «الحوكمة» في القيادة صفحة واحدة بتبويبين: المجالس (#councils) والمحافظ (#board) */
-  if (opts.mode === 'lead' && (view === 'councils' || view === 'board')) {
-    const g = govTabs(access, level);
-    return `<nav class="hub-tabs sec-tabs gov-tabs" aria-label="الحوكمة" data-gov-tabs>
-      <span class="gov-h">الحوكمة</span>
-      ${g.map(t => `<a class="hub-tab${t.key === view ? ' on' : ''}" data-gov="${attr(t.key)}" href="${attr(t.href)}"${t.key === view ? ' aria-current="page"' : ''}><span class="hub-tx"><b>${esc(t.label)}</b></span></a>`).join('')}
-    </nav>`;
-  }
   const tabs = sectionTabs(route, opts);
   if (!tabs.length) return '';
   /* على الجوال الشريط يُمرَّر أفقياً: أظهر التبويب الحالي بعد الرسم */

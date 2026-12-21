@@ -1,4 +1,4 @@
-/* R5 «مكتب التشغيل»: أقسام «اليوم» وعدّاداتها، وتحويل المسارات القديمة في «التشغيل» وحده */
+/* R5 «مكتب التشغيل»: أقسام «اليوم» وعدّاداتها، وتحويل المسارات القديمة (T2: في الوضعين) */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DESK_KEYS, resolveDesk, deskRedirect, deskHref, deskCounts, deskTabs } from '../js/desk-model.js';
@@ -11,15 +11,17 @@ test('الأقسام الأربعة بالترتيب، والقسم من dk', ()
   assert.equal(resolveDesk({}), 'today');
 });
 
-test('المسارات القديمة ← قسمها في «التشغيل» بكل معاملاتها؛ «القيادة» بلا تحويل', () => {
-  assert.deepEqual(deskRedirect('tasks', { f_o: 'o1' }, 'ops'), { view: 'today', params: { dk: 'tasks', f_o: 'o1' } });
-  assert.deepEqual(deskRedirect('mine', {}, 'ops'), { view: 'today', params: { dk: 'projects' } });
-  assert.deepEqual(deskRedirect('queue', { qk: 'reqs', dk: 'zz' }, 'ops'), { view: 'today', params: { dk: 'queue', qk: 'reqs' } });
-  assert.equal(deskRedirect('tasks', {}, 'lead'), null);
-  assert.equal(deskRedirect('today', {}, 'ops'), null);
-  for (const [from, to] of OPS_REDIRECTS) assert.equal(redirectHash(from, { mode: 'ops' }), to, from);
-  assert.equal(redirectHash('#tasks', { mode: 'lead' }), null, 'القيادة: #tasks كما هو');
-  assert.equal(redirectHash('#queue', { mode: 'lead' }), null);
+test('T2: المسارات القديمة ← قسمها في المكتب بكل معاملاتها، في الوضعين', () => {
+  assert.deepEqual(deskRedirect('tasks', { f_o: 'o1' }), { view: 'today', params: { dk: 'tasks', f_o: 'o1' } });
+  assert.deepEqual(deskRedirect('mine', {}), { view: 'today', params: { dk: 'projects' } });
+  assert.deepEqual(deskRedirect('queue', { qk: 'reqs', dk: 'zz' }), { view: 'today', params: { dk: 'queue', qk: 'reqs' } });
+  assert.equal(deskRedirect('today', {}), null);
+  assert.deepEqual(OPS_REDIRECTS, [], 'لا تحويل بالوضع');
+  for (const mode of ['lead', 'ops', '']) {
+    assert.equal(redirectHash('#tasks', { mode }), '#today?dk=tasks', mode);
+    assert.equal(redirectHash('#mine', { mode }), '#today?dk=projects', mode);
+    assert.equal(redirectHash('#queue?qk=reqs', { mode }), '#today?dk=queue&qk=reqs', mode);
+  }
 });
 
 test('روابط «الإدارة» القديمة للهيكل والوسوم ← #build و#tags في الوضعين', () => {

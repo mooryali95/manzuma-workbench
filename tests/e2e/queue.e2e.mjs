@@ -129,7 +129,7 @@ async function qa(page) {
   }
   await needN(page);
   await page.locator('[data-ck-queue]').click(); await page.waitForSelector('[data-queue]', { timeout: 6000 }).catch(() => {});
-  check(/^#queue/.test(await hash(page)), 'النقر على «الطابور ←» يفتح الطابور', await hash(page));
+  check(/^#today\?dk=queue/.test(await hash(page)) && await page.locator('[data-queue]').count() === 1, 'النقر على «الطابور ←» يفتح الطابور (T2: قسم المكتب في الوضعين)', await hash(page));
   check(await page.locator('[data-ck-stat="need"]').count() === 0, 'الطابور صفحة مستقلة');
   const acts = await page.$$eval('[data-queue-row] [data-q-act]', xs => xs.map(a => a.getAttribute('href')));
   check(acts.length && acts.every(Boolean), 'لكل صف زر فعله المباشر');
@@ -168,6 +168,8 @@ async function qb(page) {
 
 async function qc(page) {
   console.log(`${TAG} (c) فعل جماعي: معاينة ← تطبيق ← «تراجع» يعيد الدفعة`);
+  /* T2: الأفعال الجماعية في «التشغيل»؛ «القيادة» تقرأ الطابور بلا تحديد (تُفحص في qf) */
+  await setMode(page, 'ops');
   await queue(page, '#queue?f_o=');
   const selTypes = await page.$$eval('[data-queue-selectable]', xs => xs.map(x => x.dataset.queueType));
   check(!selTypes.includes('late') && !selTypes.includes('milestone_late') && !selTypes.includes('approval'), 'المتأخر والمعلم والاعتماد غير قابلة للتحديد', selTypes.join(','));
@@ -258,10 +260,11 @@ async function qf(page) {
   await gotoHash(page, '#home?f_o=');
   check(!(await page.locator('#btn-tools').isVisible()), 'القيادة: بلا «الأدوات»');
   const tabs = await page.$$eval('.main-nav .nav-link', xs => xs.filter(x => !x.hidden).map(x => x.dataset.nav));
-  check(tabs.join(',') === 'overview,entities,governance,plan', 'القيادة: أربعة تبويبات كما هي (R4: الملخص · الكيانات · الحوكمة · الخطة)', tabs.join(','));
+  check(tabs.join(',') === 'today,overview,hub,councils,brands,resources,plan', 'T2: القيادة بالتبويبات نفسها («اليوم» أولاً)', tabs.join(','));
   await queue(page, '#queue?f_o=');
-  const banner = await page.locator('#ops-banner').evaluate(el => el.hidden || getComputedStyle(el).display === 'none').catch(() => true);
-  check(banner, 'الطابور في القيادة بلا شريط «صفحة تشغيل» (امتداد «نظرة»)');
+  check(await page.locator('#ops-banner').count() === 0 && /^#today\?dk=queue/.test(await hash(page)), 'الطابور في القيادة قسم المكتب نفسه بلا شريط «صفحة تشغيل»', await hash(page));
+  check(await page.locator('[data-queue-row]').count() > 0, 'القيادة: صفوف الطابور تُقرأ');
+  check(await page.$$eval('[data-q-sel], [data-q-close-all]', xs => xs.filter(x => x.offsetParent !== null).length) === 0, 'القيادة: بلا تحديد ولا «أغلق الكل» (قراءة)');
 }
 
 async function qg(page) {
