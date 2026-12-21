@@ -86,8 +86,10 @@ async function sa(page) {
   check(J(cols.map(s => s.trim())) === J(['منظومة', 'نهر', 'CMO']), 'ثلاثة أعمدة بالكيانات', J(cols));
   check(J(await works(page)) === J(['بناء الأهلية', 'مشروع نهر']), 'المشترك فقط افتراضياً', J(await works(page)));
   check(/2\s*عملاً مشتركاً/.test(await page.locator('[data-stats]').innerText()), 'العدّ في الرأس');
-  const tab = await page.locator('#section-tabs a', { hasText: 'العلاقات' }).getAttribute('aria-current').catch(() => null);
-  check(tab === 'page' || (await page.locator('#section-tabs .is-active, #section-tabs [aria-selected="true"]', { hasText: 'العلاقات' }).count()) > 0, 'تبويب «العلاقات» نشط في قسم الخريطة');
+  /* T5: «خريطة العلاقات» وضع في «الخريطة»: #relations ← #map?mt=rel، والوضع نشط وتبويب «الخريطة» نشط */
+  check((await loc(page)).startsWith('#map?mt=rel'), '#relations ← #map?mt=rel', await loc(page));
+  check(await page.locator('.mp-mt [data-mt="rel"][aria-current="true"]').count() === 1 && /خريطة العلاقات/.test(await page.locator('.mp-mt [data-mt="rel"]').innerText()), 'الوضع «خريطة العلاقات» نشط');
+  check(await page.locator('#section-tabs a.hub-tab.on[data-tab="map"][aria-current="page"]').count() === 1, 'تبويب «الخريطة» نشط في قسم المحافظ');
   if (await narrow(page)) {
     check((await page.locator('.rl-e').count()) === 0, 'لا خطوط على الجوال');
     check(/يؤسس لـ/.test(await page.locator('.rl-work', { hasText: 'بناء الأهلية' }).innerText()), 'شارات الأدوار بدل الخطوط');
@@ -137,7 +139,7 @@ async function sc(page) {
   await page.selectOption('select[data-f="council"]', 'council_c');
   check(/f_o=org_c/.test(await loc(page)) && /rl_c=council_c/.test(await loc(page)), 'فلتر المجلس يضيّق المستوى ويبقيه', await loc(page));
   await page.locator('[data-clear]').click();
-  check((await loc(page)) === '#relations?f_o=org_c' && await page.locator('.rl-col').count() === 1, 'مسح الفلاتر يحفظ المستوى', await loc(page));
+  check((await loc(page)) === '#map?mt=rel&f_o=org_c' && await page.locator('.rl-col').count() === 1, 'مسح الفلاتر يحفظ المستوى', await loc(page));
   await gotoHash(page, '#relations?f_o=org_c&rl_o=org_n&rl_c=council_m&rl_p=pf_n&rl_a=1');
   check(!/rl_[ocp]=/.test(await loc(page)) && J(await works(page)) === J(['بناء الأهلية','مقر الأمناء']), 'الرابط المتعارض لا يتجاوز الكيان المختار', await loc(page));
   await gotoHash(page, '#relations?f_o=');
@@ -154,7 +156,7 @@ async function sc(page) {
   check(J(await works(page)) === J(['بناء الأهلية']), 'البحث يتسامح بالهمزة والتاء', J(await works(page)));
   await page.locator('[data-clear]').click();
   await page.waitForTimeout(400);
-  check((await loc(page)) === '#relations?f_o=' && (await works(page)).length === 2, '«مسح» يعيد الافتراضي', await loc(page));
+  check((await loc(page)) === '#map?mt=rel&f_o=' && (await works(page)).length === 2, '«مسح» يعيد الافتراضي', await loc(page));
 }
 
 async function sd(page) {
@@ -199,11 +201,11 @@ async function se(page) {
 }
 
 async function sf(page) {
-  console.log(`${TAG} (f) الصفحة من القائمة، وبلا روابط مفعّلة لا تنكسر`);
+  console.log(`${TAG} (f) الصفحة من مفتاح الخريطة، وبلا روابط مفعّلة لا تنكسر`);
   await gotoHash(page, '#map');
-  await page.locator('#section-tabs a', { hasText: 'العلاقات' }).click();
+  await page.locator('.mp-mt [data-mt="rel"]').click();
   await page.waitForTimeout(500);
-  check((await loc(page)).startsWith('#relations') && (await page.locator('.rl-net').count()) === 1, 'التبويب يفتح الصفحة');
+  check((await loc(page)).startsWith('#map?mt=rel') && (await page.locator('.rl-net').count()) === 1, 'وضع «خريطة العلاقات» يفتح الصفحة');
   await gotoHash(page, '#today');
   check(!(await page.locator('#app-root').evaluate(r => r.classList.contains('rl-focus'))), 'الإضاءة لا تتسرب إلى صفحة أخرى');
 }

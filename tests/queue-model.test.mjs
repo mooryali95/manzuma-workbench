@@ -135,7 +135,9 @@ test('خطة الفعل الجماعي: معاينة «سيُنشأ…» بلا 
 test('أدوات «التشغيل» مجمّعة: متابعة · بناء · صيانة، بالصلاحيات والمستوى', () => {
   assert.deepEqual(OPS_GROUPS.map(g => g.label), ['متابعة', 'بناء', 'صيانة']);
   assert.deepEqual(OPS_GROUPS[0].items.map(i => i.key), ['today', 'tasks', 'queue', 'matrix', 'orbit', 'risks']);
-  assert.deepEqual(OPS_GROUPS[1].items.map(i => i.key), ['structure', 'build', 'tags', 'map', 'relations', 'gantt', 'workshops']   /* R5: تحرير الهيكل والوسوم */);
+  assert.deepEqual(OPS_GROUPS[1].items.map(i => i.key), ['structure', 'build', 'map', 'gantt', 'workshops']   /* T5: «إعداد الهيكل» يضم الوسوم، و«الخريطة» تضم العلاقات */);
+  assert.equal(OPS_GROUPS[1].items.find(i => i.key === 'build').label, 'إعداد الهيكل');
+  assert.ok(opsToolGroups(null, null, 'tags').flatMap(g => g.items).find(i => i.key === 'build').active, '#tags يُبرز «إعداد الهيكل»');
   assert.deepEqual(OPS_GROUPS[2].items.map(i => i.key), ['admin', 'snapshots', 'plan2027', 'mi']);
   const all = opsToolGroups(null, { orgId: 'o1' }, 'roadmap?pv=gantt');
   const flat = all.flatMap(g => g.items);

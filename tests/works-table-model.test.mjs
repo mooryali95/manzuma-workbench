@@ -1,7 +1,7 @@
 /* R5 «مكتب التشغيل»: صفوف جدول الأعمال وخطة التحرير (معاينة الفرق، والعكس لـ«تراجع» واحد) */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { workRows, nextMilestone, editPlan, inverseSteps, groupStatus, tableOf, BULK_ACTIONS } from '../js/works-table-model.js';
+import { workRows, nextMilestone, editPlan, inverseSteps, groupStatus, tableOf, BULK_ACTIONS, bulkActionsFor, actionFits } from '../js/works-table-model.js';
 
 const full = {
   councils: [{ id: 'c1', name_ar: 'مجلس أ' }, { id: 'c2', name_ar: 'مجلس ب' }],
@@ -52,7 +52,27 @@ test('الأرشفة حساسة، والحالة مجمّعة بالجدول، �
   const inv = inverseSteps(s.steps);
   assert.deepEqual(inv, [{ table: 'initiatives', id: 'w1', field: 'status', before: 'paused', after: 'active' }]);
   assert.deepEqual(inverseSteps(inverseSteps(a.steps)), a.steps, 'عكس العكس = الأصل');
-  assert.deepEqual(BULK_ACTIONS.map(b => b.key), ['move', 'status', 'assign', 'archive']);
+  assert.deepEqual(BULK_ACTIONS.map(b => b.key), ['move', 'status', 'assign', 'retag', 'archive', 'restore', 'delete']);
+});
+
+/* ─── T5: الجماعي في اللوحة وحدها: «تغيير الوسم…» و«حذف…» (للمالك) و«استعادة» للمؤرشفة ─── */
+test('T5: الأفعال بالمالك و«يشمل المؤرشف»، والمؤرشف يُستعاد أو يُحذف ولا يُحرَّر', () => {
+  const keys = (o) => bulkActionsFor(o).map(a => a.key);
+  assert.deepEqual(keys({}), ['move', 'status', 'assign', 'retag', 'archive']);
+  assert.deepEqual(keys({ owner: true }), ['move', 'status', 'assign', 'retag', 'archive', 'delete']);
+  assert.deepEqual(keys({ owner: true, archived: true }), ['move', 'status', 'assign', 'retag', 'archive', 'restore', 'delete']);
+  assert.ok(!keys({ archived: true }).includes('delete'), 'الحذف للمالك وحده');
+  const A = (k) => BULK_ACTIONS.find(a => a.key === k);
+  const live = { id: 'w1' }, arch = { id: 'w9', archived: true };
+  assert.ok(actionFits(A('retag'), live) && !actionFits(A('retag'), arch));
+  assert.ok(actionFits(A('restore'), arch) && !actionFits(A('restore'), live));
+  assert.ok(actionFits(A('delete'), arch) && actionFits(A('delete'), live));
+  /* الخط (parent_id): المعاينة بالاسم، والمؤرشف يُتخطى */
+  const r = rows().map(x => ({ ...x, lineId: 'l1' }));
+  const t = editPlan([...r, { ...r[0], id: 'w9', archived: true }], 'line', 'l2', { names: { line: { l1: 'أ', l2: 'ب' } } });
+  assert.equal(t.steps.length, r.filter(x => x.writable).length);
+  assert.deepEqual(t.items[0].plus, ['الخط: ب']); assert.deepEqual(t.items[0].minus, ['الخط: أ']);
+  assert.match(t.summary, /بلا صلاحية/);
 });
 
 /* ─── R5 (مراجعة): الفشل الجزئي يعكس ما طُبّق، ووجهة النقل بصلاحية ─── */

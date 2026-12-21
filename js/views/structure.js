@@ -15,7 +15,6 @@ import { structureRows, structureCounts, KIND } from '../item-model.js';
 import { rollupProgress, resolveHome } from '../hierarchy-model.js';
 import { buildHierarchy } from '../tasks-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { openStructure } from '../components/structure.js';
 import { openQuickCreate } from '../components/quick-create.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { openEditItemModal, deleteItem, openEditConceptModal } from './portfolio.js';
@@ -92,10 +91,10 @@ export function renderStructure(root, store, router, params = {}) {
     <section class="sx-hero">
       <div>
         <h2 class="sx-h">الهيكل</h2>
-        <p class="sx-sub">مفهوم ← منتج ← مبادرة (عميل محتمل) أو مشروع (عميل متعاقد). اضغط اسم العمل لفتح صفحته، أو شارة المحفظة والمجلس لتصفية الأعمال.</p>
+        <p class="sx-sub">مفهوم ← منتج ← مبادرة (عميل محتمل) أو مشروع (عميل متعاقد). اضغط اسم العمل لفتح صفحته، أو شارة المحفظة والمجلس لتصفية الأعمال. تحرير الكيانات والمجالس والمحافظ والوسوم وضبط الهيكلة في «إعداد الهيكل».</p>
       </div>
       <div class="sx-actions">
-        ${canWrite ? '<button class="btn" type="button" data-a="fix">🧭 ضبط الهيكلة والعملاء</button>' : ''}
+        <a class="btn" href="#build" data-structure-home>🧭 إعداد الهيكل</a>
         <a class="btn" href="#map">🗺 الخريطة</a>
       </div>
     </section>
@@ -144,8 +143,7 @@ export function renderStructure(root, store, router, params = {}) {
   /* على عناصر الصفحة لا على الحاوية المشتركة (مستمعها يبقى بعد مغادرة الصفحة) */
   const onAct = (e) => {
     const a = e.target.closest('[data-a]')?.dataset.a;
-    if (a === 'fix') openStructure(store, { onChange: () => router.refresh() });
-    else if (a === 'clear') go({ concept: undefined });
+    if (a === 'clear') go({ concept: undefined });
     else if (a === 'add') openQuickCreate(store, router, { level: tab, ...(tab === 'product' && conceptId ? { parentId: conceptId } : conceptId ? { conceptId } : {}) });
   };
   for (const el of root.querySelectorAll('.sx-hero, .sx-bar, .sx-body')) el.addEventListener('click', onAct);

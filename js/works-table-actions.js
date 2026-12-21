@@ -10,9 +10,10 @@ import { groupStatus } from './works-table-model.js';
 const FIELD_PATCH = {
   owner: (v) => ({ owner: v || null }),
   pf: (v) => ({ portfolio_override_id: v || null }),
-  due: (v) => ({ end_date: v || null })
+  due: (v) => ({ end_date: v || null }),
+  line: (v) => ({ parent_id: v || null })   /* T5: «تغيير الوسم…» (الخط) انتقل من «الإدارة» */
 };
-const LABEL = { owner: 'تعديل المسؤول من جدول الأعمال', pf: 'نقل محفظة من جدول الأعمال', due: 'تعديل الموعد من جدول الأعمال' };
+const LABEL = { owner: 'تعديل المسؤول من جدول الأعمال', pf: 'نقل محفظة من جدول الأعمال', due: 'تعديل الموعد من جدول الأعمال', line: 'تغيير الخط من جدول الأعمال' };
 
 /* الوحدات الذرية للتنفيذ: مجموعة حالة (setStatus بدفعة) أو حقل لصف واحد؛ لكلٍّ run وundo */
 export function units(store, plan) {

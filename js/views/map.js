@@ -27,7 +27,7 @@ import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday } from '../dates.js';
 import { prefs } from '../prefs.js';
-import { mapMode, mapToggleHtml } from '../route-redirects.js';   /* S5: «شجرة / شبكة» */
+import { mapMode, mapTreeView, mapToggleHtml } from '../route-redirects.js';   /* S5 · T5: أوضاع الخريطة الثلاثة */
 import { renderBigTree } from './bigtree.js';
 import { currentToken } from '../lazy-view.js';
 import { toastError } from '../components/toast.js';
@@ -36,19 +36,28 @@ import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّ
 const LAST = 'wb_map_key';
 const ST = { late: 'متأخر', plan: 'بخطة', noplan: 'بلا خطة' };
 let q = '', upHref = '', keysBound = false;
+const modeMods = {};   /* T5: وحدتا «خريطة العلاقات» و«شبكة الكيانات» بعد أول تحميل */
 
+/* معاملات الرابط الحالي (وضع الخريطة عند الضغط لا عند الرسم) */
+const hashParams = () => Object.fromEntries(new URLSearchParams(location.hash.split('?')[1] || ''));
 const remember = (k) => { prefs.set(LAST, k); };
 const recall = () => prefs.get(LAST) || '';
 
 export function renderMap(root, store, router, params = {}, access = {}) {
   /* S5: الشجرة الكبرى مفتاح داخل الخريطة (#map?mt=tree)؛ لوحة مفاتيحها وإتاحتها كما هي */
-  if (mapMode(params) === 'tree') return renderBigTree(root, store, router, { ...params, mode: 'big' });
-  /* N2: «الشبكة» الكاملة للمستوى (#map?mt=graph) */
-  if (mapMode(params) === 'graph') {
+  upHref = '';   /* T5: Alt+↑ لعرض «حول عنصر» وحده؛ يُعاد ضبطه هناك، فلا هدف قديم في الأوضاع الأخرى */
+  if (mapMode(params) === 'tree' && mapTreeView(params) === 'all') return renderBigTree(root, store, router, { ...params, mode: 'big' });
+  /* N2: «شبكة الكيانات» (#map?mt=graph)؛ T5: «خريطة العلاقات» (#map?mt=rel، كانت #relations) — وضعان في الصفحة نفسها */
+  const mode = mapMode(params);
+  if (mode === 'graph' || mode === 'rel') {
     const tok = currentToken();
     const live = () => currentToken() === tok && root.isConnected;
-    return import('./network-map.js').then(m => { if (live()) m.renderNetworkMap(root, store, router, params, access); return live(); })
-      .catch(e => {
+    const draw = (m) => { if (mode === 'graph') m.renderNetworkMap(root, store, router, params, access); else m.renderRelations(root, store, router, params, access); };
+    /* الوحدة المحمّلة تُرسم في الحال، فيستعيد الرجوع التركيز قبل أي إعادة رسم تلقائية */
+    if (modeMods[mode]) { draw(modeMods[mode]); return true; }
+    const load = (mode === 'graph' ? import('./network-map.js') : import('./relations.js'))
+      .then(m => { modeMods[mode] = m; if (live()) draw(m); return live(); });
+    return load.catch(e => {
         console.error('lazy view:', e);
         if (!live()) return false;
         const retry = document.createElement('button');
@@ -103,7 +112,7 @@ export function renderMap(root, store, router, params = {}, access = {}) {
     <section class="mp-hero">
       <div>
         <h2 class="mp-h">الخريطة</h2>
-        <p class="mp-sub">اختر أي عنصر لترى أين يقع وما يتفرع منه. اضغط أي بطاقة لتنتقل إليها، و<b>↗</b> لفتح صفحته.</p>
+        <p class="mp-sub">«شجرة» حول عنصر: اختر أي عنصر لترى أين يقع وما يتفرع منه. اضغط أي بطاقة لتنتقل إليها، و<b>↗</b> لفتح صفحته.</p>
       </div>
       ${mapToggleHtml(params, access)}
       <div class="mp-find" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-owns="mp-results">
@@ -191,7 +200,7 @@ export function renderMap(root, store, router, params = {}, access = {}) {
     keysBound = true;
     /* Alt+↑ للأب، كما في مستكشف الملفات */
     document.addEventListener('keydown', (e) => {
-      if (e.altKey && e.key === 'ArrowUp' && upHref && location.hash.startsWith('#map')) { e.preventDefault(); location.hash = upHref; }
+      if (e.altKey && e.key === 'ArrowUp' && upHref && location.hash.startsWith('#map') && mapMode(hashParams()) === 'tree' && mapTreeView(hashParams()) === 'focus') { e.preventDefault(); location.hash = upHref; }
     });
   }
 }

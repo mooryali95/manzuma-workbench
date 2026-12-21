@@ -43,7 +43,7 @@ export function journeyHtml(store, b, originId) {
     const paths = c.linkRoles.flatMap(({ role, label, works }) => works.map(w => {
       const params = new URLSearchParams({ f_o: c.council.org_id || '', rl_c: c.id, rl_r: role, rl_work: w.id });
       const title = `اعرض على الخريطة كيف يرتبط «${w.name}» بمجلس «${c.name}»`;
-      return `<a data-bj-role="${attr(role)}" href="#relations?${attr(params.toString())}" aria-label="${attr(title + ' · ' + label)}"><bdi>${esc(nm(w.name))}</bdi> · ${esc(label)} <span aria-hidden="true">←</span></a>`;
+      return `<a data-bj-role="${attr(role)}" href="#map?mt=rel&amp;${attr(params.toString())}" aria-label="${attr(title + ' · ' + label)}"><bdi>${esc(nm(w.name))}</bdi> · ${esc(label)} <span aria-hidden="true">←</span></a>`;
     }));
     return `<div class="bj-paths" data-bj-paths>${badges.join('')}${paths.slice(0, 2).join('')}</div>
       ${paths.length > 2 ? `<details data-bj-more><summary>باقي الروابط (${paths.length - 2})</summary><div class="bj-paths">${paths.slice(2).join('')}</div></details>` : ''}`;
@@ -102,7 +102,7 @@ export function journeyHtml(store, b, originId) {
         <div class="bj-heading">
           <h3 class="tk-gh">المجالس <span class="tk-count">${cs.length}</span></h3>
           <div class="bj-tools">
-            ${related ? `<a class="btn sm ghost" data-bj-map href="#relations?f_o=${enc(orgId)}&amp;f_b=${enc(b.id)}&amp;rl_a=1">${icon('map')} خريطة الأعمال</a>` : ''}
+            ${related ? `<a class="btn sm ghost" data-bj-map href="#map?mt=rel&amp;f_o=${enc(orgId)}&amp;f_b=${enc(b.id)}&amp;rl_a=1">${icon('map')} خريطة الأعمال</a>` : ''}
             ${can ? '<button class="btn sm" type="button" data-bj-link>اربط مجلساً…</button>' : ''}
           </div>
         </div>

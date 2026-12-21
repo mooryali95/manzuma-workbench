@@ -80,14 +80,17 @@ function pagesIndex() {
   const hub = see('tree') || see('portfolios');
   const pages = SHORTCUTS.filter(s => shortcutTarget(s.keys.slice(2), access))
     .map(s => ({ kind: 'page', name: s.label, sub: '', hint: s.keys, href: s.href }));
-  if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة الكبرى', sub: '', href: '#tree?mode=big' });
+  if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة الكبرى', sub: 'الخريطة · شجرة', href: '#map?mt=tree' });
+  /* T5: أوضاع الخريطة الثلاثة بأسمائها */
+  if (hub) pages.push({ kind: 'page', name: 'خريطة العلاقات', sub: 'الخريطة · الأعمال المشتركة بين الكيانات', href: '#map?mt=rel' },
+    { kind: 'page', name: 'شبكة الكيانات', sub: 'الخريطة · الكيانات ومجالسها ومحافظها وأعمالها', href: '#map?mt=graph' });
   if (hub) for (const [name, h] of [['المتأخرة عن خطتها', 'late'], ['المعرّضة للخطر', 'at_risk'], ['الأعمال بلا خطة', 'noplan']]) {
     pages.push({ kind: 'page', name, sub: 'الخطة الشاملة مصفّاة', href: '#roadmap?h=' + h });
   }
   /* v6.51: «خريطة » ثم اسم أي عنصر: أين يقع وما يتفرع منه */
   if (hub) pages.push({ kind: 'action', icon: '🗺', name: 'أين يقع…', sub: 'اكتب اسم أي مجلس أو محفظة أو مفهوم أو عمل لتراه في الخريطة', run: () => setQuery('خريطة ') });
   /* v6.65: مركز «الإدارة» بتبويباته */
-  if (hub) pages.push({ kind: 'page', name: 'الإدارة', sub: 'الهيكل والوسوم والأعمال والترتيب', href: '#build' },
+  if (hub) pages.push({ kind: 'page', name: 'إعداد الهيكل', sub: 'الكيانات والمجالس والمحافظ والوسوم والبراندات وترتيبها', href: '#build' },
     { kind: 'page', name: 'الأرشيف', sub: 'كل ما أُرشف', href: '#admin?tab=archive&sub=archived' },
     { kind: 'page', name: 'المحذوفات', sub: 'استعادة ما حُذف خلال 30 أو 90 يوماً', href: '#admin?tab=archive&sub=trash' });
   if (!access || access.canWrite) {
@@ -95,7 +98,7 @@ function pagesIndex() {
     pages.push({ kind: 'action', icon: '⚙', name: 'إدارة…', sub: 'اكتب اسم مجلس أو محفظة أو خط أو براند أو عمل', run: () => setQuery(ADMIN_WORD + ' ') });
     pages.push({ kind: 'action', icon: '＋', name: 'إنشاء…', sub: 'بالنطاق الحالي أباً', hint: 'c', run: () => window.dispatchEvent(new Event('manzuma:quick-create')) });
     pages.push({ kind: 'action', name: 'إضافة جديد', sub: 'مفهوم، منتج، مبادرة، مشروع، مهمة', run: () => document.getElementById('btn-new')?.click() });
-    if (hub && see('portfolios')) pages.push({ kind: 'action', name: 'محفظة جديدة', sub: 'من «تحرير الهيكل»', href: '#build?new=1' });
+    if (hub && see('portfolios')) pages.push({ kind: 'action', name: 'محفظة جديدة', sub: 'من «إعداد الهيكل»', href: '#build?new=1' });
     if (hub) pages.push({ kind: 'action', name: 'اختر البراندات من المنتجات', sub: 'قائمة اختيار', href: '#brands?pick=1' });
   }
   return pages;

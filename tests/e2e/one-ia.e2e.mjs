@@ -76,7 +76,8 @@ const hashNow = (page) => page.evaluate(() => location.hash.replace(/([?&])f_o=(
 /* التنقل كما يراه المستخدم: المفتاح والاسم والوجهة (بلا معاملات النطاق) */
 const navSig = (page) => page.$$eval('.main-nav .nav-link[data-nav], .util-nav .util-link[data-nav]', xs => xs.filter(x => !x.hidden && x.offsetParent !== null)
   .map(x => `${x.dataset.nav}|${(x.querySelector('span:not(.nav-badge):not(.util-tx)') || x.querySelector('.util-tx') || x).textContent.trim()}|${(x.getAttribute('href') || '').split('?')[0]}`).join(' · '));
-const subSig = (page) => page.$$eval('#section-tabs .hub-tab[data-tab]', xs => xs.map(x => x.dataset.tab + '|' + (x.getAttribute('href') || '').split('?')[0]).join(','));
+/* T5: الظاهر وبنود «المزيد ▾» معاً */
+const subSig = (page) => page.$$eval('#section-tabs [data-tab]', xs => xs.map(x => x.dataset.tab + '|' + (x.getAttribute('href') || '').split('?')[0]).join(','));
 const modeNow = (page) => page.evaluate(() => document.body.dataset.navMode);
 async function setMode(page, m) {
   if (await modeNow(page) === m) return;
@@ -99,7 +100,7 @@ const noBanner = async (page, what) => {
   const t = await page.locator('#app-root, #section-tabs, #shell-header').allInnerTexts().then(x => x.join(' '));
   check(!/صفحة تشغيل|العودة إلى نظرة|انتقل إلى التشغيل/.test(t), `${what}: لا نص طريق مسدود`);
 };
-const OPS_PAGES = ['#seats', '#reqs', '#resources', '#matrix', '#relations', '#map', '#build', '#tags', '#admin?tab=works', '#workshops', '#lenses?lv=pf', '#today?dk=tasks', '#today?dk=projects'];
+const OPS_PAGES = ['#seats', '#reqs', '#resources', '#matrix', '#map?mt=rel', '#map',   /* T5: «العلاقات» وضع في الخريطة */ '#build', '#tags', '#admin?tab=works', '#workshops', '#lenses?lv=pf', '#today?dk=tasks', '#today?dk=projects'];
 
 async function boot(browser, vp, extra = null) {
   const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
@@ -191,8 +192,8 @@ async function run(browser, vp) {
   console.log(`${TAG} (4b) الفلاتر والإغلاق باقية، والأفعال المعلَّمة مخفية، والبوابة ترفض الكتابة`);
   await gotoHash(page, '#reqs');
   check(await page.locator('.rq-f input[type="checkbox"][data-f="qo"]').isVisible(), '#reqs: خانة الفلتر «المتأخر فقط» باقية');
-  await gotoHash(page, '#relations');
-  check(await page.$$eval('#app-root input[type="checkbox"]', xs => xs.some(x => x.getClientRects().length)), '#relations: خانات الفلتر باقية');
+  await gotoHash(page, '#map?mt=rel');
+  check(await page.$$eval('#app-root input[type="checkbox"]', xs => xs.some(x => x.getClientRects().length)), 'خريطة العلاقات: خانات الفلتر باقية');
   await gotoHash(page, '#map?mt=graph');
   check(await page.$$eval('#app-root .nm-f input, #app-root input[type="checkbox"]', xs => xs.some(x => x.getClientRects().length)), 'خريطة الشبكة: خانات الفلتر باقية');
   await gotoHash(page, '#today?dk=tasks');

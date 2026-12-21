@@ -382,7 +382,7 @@ export function renderConcept(root, store, router, params = {}) {
     const next = !products.length
       ? '<div class="it-next"><b>الخطوة التالية</b><span>أضف أول منتج: نسخة من المفهوم لفئة محددة، مثل «الأيتام» أو «الموهوبون».</span><span class="it-next-acts"><button class="btn sm primary" type="button" data-a="add-product">＋ منتج</button></span></div>'
       : orphans.length
-        ? `<div class="it-next"><b>يحتاج ضبطاً</b><span>${orphans.length} من الأعمال بلا منتج. افتحها واختر منتجها من «تعديل»، أو من «🧭 ضبط الهيكلة».</span></div>`
+        ? `<div class="it-next"><b>يحتاج ضبطاً</b><span>${orphans.length} من الأعمال بلا منتج. افتحها واختر منتجها من «تعديل»، أو من «🧭 إعداد الهيكل ← الهيكلة والعملاء».</span></div>`
         : '';
     panel.innerHTML = `${next}
       <dl class="it-kpis">

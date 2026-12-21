@@ -170,12 +170,13 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
       ${tools}
     </header>
     ${kpiHtml}
-    ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['o', 'pf', 'b', 'e', 'tg'] : ['o', 'b', 'e', 'tg'], count: R.rows.length, total: null })}
+    ${filterBarHtml(store, f, { fields: view === 'matrix' ? ['o', 'pf', 'b', 'e', 'tg'] : ['o', 'b', 'e', 'tg'], count: R.rows.length, total: null, archived: view === 'rows' })}
     ${view === 'rows' ? '<div class="wt-host" data-wt-host></div><h2 class="wt-h bd-pf-h">المحافظ</h2>' : ''}
     ${body}
   </section>`;
   prependHubTabs(root, store);
-  /* R5 «مكتب التشغيل»: جدول الأعمال القابل للتحرير (التشغيل وحده؛ «القيادة» عادت أعلاه) */
+  /* R5 «مكتب التشغيل»: جدول الأعمال القابل للتحرير (التشغيل وحده؛ «القيادة» عادت أعلاه).
+     T5: التعديل الجماعي للأعمال هنا وحده، و«يشمل المؤرشف» (arch) في شريط الفلاتر يشرح فرق العدد */
   { const wh = root.querySelector('[data-wt-host]'); if (wh) renderWorksTable(wh, store, router, params); }
 
   bindFilterBar(root, f, (nf) => nav(nf));

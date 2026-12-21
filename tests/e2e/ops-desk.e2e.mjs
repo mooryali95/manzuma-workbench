@@ -9,7 +9,7 @@
  *  (7) الأرشفة دون اتصال تُرفض (فعل حساس) ولا يتغيّر شيء.
  *  (8) المشاهد بلا أدوات تحرير.
  *  (9) فلتر شريط السياق (xt) يحصر الجدول.
- * (10) «تحرير الهيكل» (#build) و«الوسوم» (#tags) خارج «الإدارة»، وروابط «الإدارة» العميقة القديمة تُحوَّل.
+ * (10) «إعداد الهيكل» (#build، والوسوم #tags قسم فيه) خارج «الإدارة»، وروابط «الإدارة» العميقة القديمة تُحوَّل.
  * (11) «القيادة» بلا تغيير: لا جدول تحرير، وأربعة تبويبات، و«اليوم» بلا أقسام.
  * (12) 390px: الجدول بطاقات بلا تمرير أفقي، والمكتب كذلك.
  *  ولا أخطاء JavaScript. الانتظار لحالة مستقرة بـwaitForFunction لا بالعدّ فور النقر.
@@ -275,7 +275,7 @@ try {
       String(await page.locator('[data-wt-row]').count()));
     await go(page, '#board?xt=');
 
-    console.log(`${TAG} (10) «تحرير الهيكل» و«الوسوم» خارج «الإدارة»، والروابط القديمة تُحوَّل`);
+    console.log(`${TAG} (10) «إعداد الهيكل» (الهيكل والوسوم) خارج «الإدارة»، والروابط القديمة تُحوَّل`);
     await go(page, '#admin?tab=structure&at=setup');
     check(await waitFn(page, () => location.hash.startsWith('#build') && !!document.querySelector('[data-ops-tool="build"]') && !!document.querySelector('.adm-row')), '#admin?tab=structure ← #build', await hash(page));
     check(/at=setup/.test(await hash(page)) || await page.locator('#adm-setup').count() === 1, 'المعاملات ترافق التحويل');
@@ -286,8 +286,12 @@ try {
     const at = await page.$$eval('.adm-tabs [data-tab]', xs => xs.map(x => x.dataset.tab));
     check(!at.includes('structure') && !at.includes('tags') && at.includes('works') && at.includes('archive'), '«الإدارة» صيانة وحدها (بلا الهيكل والوسوم)', at.join(','));
     await go(page, '#map');
-    await waitFn(page, () => !!document.querySelector('#section-tabs a[href^="#build"]'));
-    check(await page.locator('#section-tabs a[href^="#build"]').count() >= 1 && await page.locator('#section-tabs a[href^="#tags"]').count() >= 1, '«تحرير الهيكل» و«الوسوم» في شريط «المحافظ» بجوار الخريطة');
+    /* T5: «إعداد الهيكل» بيت واحد: في «المزيد ▾» من شريط «المحافظ»، و«الوسوم» قسم داخله */
+    await waitFn(page, () => !!document.querySelector('#section-tabs [data-hub-more] a[href^="#build"]'));
+    check(await page.locator('#section-tabs [data-hub-more] a[href^="#build"]').count() === 1 && await page.locator('#section-tabs a[href^="#tags"]').count() === 0, '«إعداد الهيكل» في «المزيد» من شريط «المحافظ» (والوسوم داخله لا تبويباً)');
+    await go(page, '#build');
+    await waitFn(page, () => !!document.querySelector('[data-ops-tool="build"] a[href^="#tags"]'));
+    check(await page.locator('[data-ops-tool="build"] a[href^="#tags"]').count() >= 1, '«الوسوم والبراندات» قسم داخل «إعداد الهيكل»');
     check(!page._errs.length, 'لا أخطاء JavaScript', page._errs.join(' | '));
     await ctx.close();
   }

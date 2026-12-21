@@ -61,18 +61,17 @@ export const SECTION_TABS = {
     /* T2: «الكيانات» (#entities) صفحة واحدة في الوضعين تحت «الملخص» (كانت تبويب القيادة وحدها) */
     { key: 'entities', icon: 'matrix', label: 'الكيانات', hint: 'بطاقة لكل كيان بصحته وأرقامه', href: '#entities', anyGate: STRUCT, lead: true }
   ],
+  /* T5 «بيت واحد لكل وظيفة»: أربعة تبويبات ظاهرة (الأعمال · الخريطة · الهيكل · المخاطر) والبقية في «المزيد ▾» (more)،
+     وكل بند في «المزيد» له تبويب أب (parent) يُبرز حين تكون فيه. «الخريطة» صفحة واحدة بثلاثة أوضاع (شجرة · خريطة العلاقات ·
+     شبكة الكيانات)، و«إعداد الهيكل» بيت تحرير الهيكل والوسوم (#build · #tags). المسارات القديمة تُحوَّل (route-redirects.js). */
   hub: [
-    { key: 'board',     icon: 'board', label: 'كل المحافظ', hint: 'المحافظ والخطوط والصحة في نظرة', href: '#board', gate: 'portfolios', lead: true },
-    { key: 'pflens',    icon: 'matrix', label: 'عبر الكيانات', hint: 'الكيانات × تأسيس، نمو، رؤية', href: '#lenses?lv=pf', anyGate: STRUCT },
-    { key: 'map',       icon: 'map', label: 'الخريطة', hint: 'أين يقع كل عنصر وفروعه، شجرةً أو شبكة', href: '#map', anyGate: STRUCT },
-    /* R5 «مكتب التشغيل»: تحرير الهيكل والوسوم خرجا من «الإدارة» إلى هنا (تحت الخريطة) */
-    { key: 'build',     icon: 'structure', label: 'تحرير الهيكل', hint: 'المجالس والمحافظ وترتيبها، والكيانات ومعالج الهيكل', href: '#build', anyGate: STRUCT },
-    { key: 'tags',      icon: 'structure', label: 'الوسوم', hint: 'الوسوم (الخطوط) وترتيبها', href: '#tags', anyGate: STRUCT },
-    { key: 'netmap',    icon: 'map', label: 'الشبكة', hint: 'الكيانات ومجالسها ومحافظها وأعمالها ومهامها في شبكة واحدة', href: '#map?mt=graph', anyGate: STRUCT },   /* N2 */
-    { key: 'relations', icon: 'map', label: 'العلاقات', hint: 'الأعمال المشتركة بين الكيانات بخطوطها', href: '#relations', anyGate: STRUCT },
-    { key: 'structure', icon: 'structure', label: 'الهيكل', hint: 'المحافظ والأعمال ووسومها', flatHint: 'المحافظ والأعمال، ووسم الخط', href: '#structure', anyGate: STRUCT },
-    { key: 'risks',     icon: 'matrix', label: 'المخاطر', hint: 'سجل مخاطر المحافظ', href: '#risks', gate: 'portfolios' }
-    /* S5: «الشجرة الكبرى» صارت مفتاح «شجرة / شبكة» داخل الخريطة (#map?mt=tree) */
+    { key: 'board',     icon: 'board', label: 'الأعمال', hint: 'كل المحافظ وجدول أعمالها وصحتها في نظرة', href: '#board', gate: 'portfolios', lead: true },
+    { key: 'map',       icon: 'map', label: 'الخريطة', hint: 'شجرة · خريطة العلاقات · شبكة الكيانات', href: '#map', anyGate: STRUCT },
+    { key: 'structure', icon: 'structure', label: 'الهيكل', hint: 'المفاهيم والمنتجات والأعمال، و«إعداد الهيكل»', flatHint: 'الخطوط والأعمال، و«إعداد الهيكل»', href: '#structure', anyGate: STRUCT },
+    { key: 'risks',     icon: 'matrix', label: 'المخاطر', hint: 'سجل مخاطر المحافظ', href: '#risks', gate: 'portfolios' },
+    { key: 'pflens',    icon: 'matrix', label: 'عبر الكيانات', hint: 'الكيانات × تأسيس، نمو، رؤية', href: '#lenses?lv=pf', anyGate: STRUCT, more: true, parent: 'board' },
+    { key: 'build',     icon: 'structure', label: 'إعداد الهيكل', hint: 'الكيانات والمجالس والمحافظ والبراندات والوسوم في بيت واحد', href: '#build', anyGate: STRUCT, more: true, parent: 'structure' }
+    /* S5: «الشجرة الكبرى» مفتاح داخل الخريطة (#map?mt=tree)؛ T5: «الشبكة» و«العلاقات» وضعان فيها (mt=graph · mt=rel) */
   ],
   councils: [
     { key: 'councils', icon: 'councils', label: 'المجالس', hint: 'بطاقة لكل مجلس: المقاعد والمتطلبات والاجتماع القادم', href: '#councils', lead: true },
@@ -118,13 +117,16 @@ const VARIANT = {
   plan:      { top: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }), org: () => ({ href: '#roadmap?pv=year', anyGate: STRUCT }) }
 };
 /* المسار ← التبويب الفرعي؛ والفرعي ← التبويب */
-const SUB_OF = { entities: 'entities', build: 'build', tags: 'tags', today: 'today', tasks: 'tasks', mine: 'mine', queue: 'queue', org: 'overview', home: 'overview',
-  board: 'board', portfolio: 'portfolio', map: 'map', relations: 'relations', structure: 'structure', risks: 'risks', tree: 'map',
+const SUB_OF = { entities: 'entities', build: 'build', tags: 'build', today: 'today', tasks: 'tasks', mine: 'mine', queue: 'queue', org: 'overview', home: 'overview',
+  board: 'board', portfolio: 'portfolio', map: 'map', relations: 'map', structure: 'structure', risks: 'risks', tree: 'map',
   councils: 'councils', seats: 'seats', reqs: 'reqs', orbit: 'orbit', meeting: 'orbit',
   brands: 'brands', matrix: 'matrix', resources: 'resources',
   workshops: 'workshops', workshop: 'workshops', workbench: 'workbench' };
 const TAB_OF_SUB = { portfolio: 'hub' };
-for (const [sec, list] of Object.entries(SECTION_TABS)) for (const t of list) TAB_OF_SUB[t.key] = sec;
+/* T5: بند «المزيد» ← تبويبه الظاهر (المحفظة الحالية تحت «الأعمال») */
+const PARENT_OF = { portfolio: 'board' };
+for (const [sec, list] of Object.entries(SECTION_TABS)) for (const t of list) { TAB_OF_SUB[t.key] = sec; if (t.parent) PARENT_OF[t.key] = t.parent; }
+export const parentTab = (sub) => PARENT_OF[sub] || '';
 /* صفحات العمل والمفهوم تحت «المحافظ» بلا شريط؛ والروابط القديمة للإدارة تُبرز أيقونتها */
 const HUB_DETAIL = new Set(['item', 'project', 'concept']);
 const ADMIN_ROUTES = new Set(['admin', 'archive', 'portfolios', 'data-health', 'snapshots', 'snapshot', 'compare']);   /* Q3: اللقطات في «الإدارة» */
@@ -138,7 +140,7 @@ export function routeTab(route = '') {
   }
   if (v === 'roadmap' && q.get('view') === 'overview') return { tab: 'overview', sub: 'overview' };
   if (v === 'roadmap') return { tab: 'plan', sub: 'plan' };
-  if (v === 'map' && q.get('mt') === 'graph') return { tab: 'hub', sub: 'netmap' };   /* N2: «الشبكة» */   /* Q3: صفحة واحدة (والملف التنفيذي منها) */
+  /* T5: أوضاع الخريطة الثلاثة كلها تحت «الخريطة» */
   if (HUB_DETAIL.has(v)) return { tab: 'hub', sub: '' };
   if (ADMIN_ROUTES.has(v)) return { tab: 'admin', sub: '' };
   const sub = SUB_OF[v];
@@ -295,14 +297,17 @@ export function sectionTabs(route = '', { access = null, flat = false, pf = '', 
   const { tab, sub } = routeTab(route);
   const list = SECTION_TABS[tab];
   if (!list || !sub) return [];
-  let tabs = list.filter(t => allowed(t, access)).map(({ flatHint, ...t }) => ({
-    ...t, ...(flat && flatHint ? { hint: flatHint } : {}), active: t.key === sub }));
+  const par = PARENT_OF[sub] || '';
+  /* T5: active للبند الحالي (وأبوه الظاهر يُبرز معه: on)؛ current للبند نفسه وحده (aria-current) */
+  let tabs = list.filter(t => allowed(t, access)).map(({ flatHint, parent, ...t }) => ({
+    ...t, ...(flat && flatHint ? { hint: flatHint } : {}), active: t.key === sub || (!t.more && t.key === par), current: t.key === sub }));
   if (tab === 'hub') {
     const cur = (view === 'portfolio' && new URLSearchParams(qs).get('pf')) || pf || '';
     if (cur && (!access || access.canSee('portfolios'))) {
-      const at = tabs.findIndex(t => t.key === 'board');
-      tabs.splice(at + 1, 0, { key: 'portfolio', icon: 'portfolios', label: 'المحفظة', hint: pfName || 'بيت المحفظة: الخطوط والصحة والقرارات',
-        href: `#portfolio?pf=${encodeURIComponent(cur)}`, active: sub === 'portfolio' });
+      /* T5: المحفظة الحالية بند في «المزيد» (أول بنوده) لا تبويب خامس */
+      const at = tabs.findIndex(t => t.more);
+      tabs.splice(at < 0 ? tabs.length : at, 0, { key: 'portfolio', icon: 'portfolios', label: 'المحفظة', hint: pfName || 'بيت المحفظة: الخطوط والصحة والقرارات',
+        href: `#portfolio?pf=${encodeURIComponent(cur)}`, more: true, active: sub === 'portfolio', current: sub === 'portfolio' });
     }
   }
   /* شريط بتبويب ظاهر واحد يبقى إن خلفه تبويب متقدم (زر «المتقدم» يكشفه)، كي لا تصير صفحة بلا مدخل */
@@ -331,10 +336,9 @@ export const OPS_GROUPS = [
     { key: 'risks', icon: '⚠', label: 'المخاطر', href: '#risks', gate: 'portfolios' }] },
   { key: 'build', label: 'بناء', items: [
     { key: 'structure', icon: '🧱', label: 'الهيكل', href: '#structure', anyGate: STRUCT },
-    { key: 'build', icon: '🧭', label: 'تحرير الهيكل', href: '#build', anyGate: STRUCT, personal: true },   /* R5 */
-    { key: 'tags', icon: '🏷', label: 'الوسوم', href: '#tags', anyGate: STRUCT, personal: true },        /* R5 */
+    /* T5: «إعداد الهيكل» بيت الهيكل والوسوم (#build · #tags)، و«الخريطة» بأوضاعها الثلاثة (العلاقات وضع فيها) */
+    { key: 'build', icon: '🧭', label: 'إعداد الهيكل', href: '#build', anyGate: STRUCT, personal: true },   /* R5 */
     { key: 'map', icon: '🗺', label: 'الخريطة', href: '#map', anyGate: STRUCT },
-    { key: 'relations', icon: '🔗', label: 'العلاقات', href: '#relations', anyGate: STRUCT },
     { key: 'gantt', icon: '📊', label: 'الجانت', href: '#roadmap?pv=gantt', anyGate: STRUCT },
     { key: 'workshops', icon: '🛠', label: 'الورش', href: '#workshops', gate: 'workbench', writers: true, tool: true, personal: true }] },
   { key: 'maint', label: 'صيانة', items: [
@@ -347,7 +351,7 @@ export const OPS_GROUPS = [
 export function opsToolGroups(access = null, level = null, route = '') {
   const [v, qs = ''] = String(route || '').split('?');
   const q = new URLSearchParams(qs);
-  const activeKey = v === 'roadmap' ? (q.get('pv') === 'gantt' ? 'gantt' : '') : v === 'admin' && q.get('tab') === 'plan2027' ? 'plan2027'
+  const activeKey = v === 'tags' ? 'build' : v === 'relations' ? 'map' : v === 'roadmap' ? (q.get('pv') === 'gantt' ? 'gantt' : '') : v === 'admin' && q.get('tab') === 'plan2027' ? 'plan2027'
     : (v === 'workshops' || v === 'archive') && q.get('sub') === 'mi' ? 'mi' : v === 'admin' ? 'admin'
     : v === 'today' && ['tasks', 'queue'].includes(q.get('dk')) ? q.get('dk') : v;   /* R5: أقسام المكتب */
   return OPS_GROUPS.map(g => ({ key: g.key, label: g.label, items: g.items.filter(i => allowed(i, access))

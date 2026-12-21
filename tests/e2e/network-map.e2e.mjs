@@ -6,7 +6,7 @@
  *  (4) تغيير المستوى (f_o) يعيد بناء الشبكة.
  *  (5) الطيّ محفوظ بعد إعادة التحميل.
  *  (6) لوحة المفاتيح: ↓ و← و→ تنقل التركيز، والمرور يضيء المسار.
- *  (7) المفتاح في الخريطة وتبويب «الشبكة» في شريط القسم.
+ *  (7) المفتاح في الخريطة («شبكة الكيانات» وضع فيها، T5) وتبويب «الخريطة» نشط في شريط القسم.
  *  (8) 390px: مخطط عمودي بلا تمرير أفقي ولا خطوط.
  *   node tests/e2e/network-map.e2e.mjs
  */
@@ -160,9 +160,10 @@ async function s7(page) {
   await page.waitForSelector('.mp-mt [data-mt="graph"]', { timeout: 6000 }).catch(() => {});
   await page.locator('.mp-mt [data-mt="graph"]').click();
   await page.waitForTimeout(700);
-  check(await page.locator('[data-nm-root]').count() === 1 && await page.locator('.mp-mt [data-mt="graph"][aria-current="true"]').count() === 1, 'مفتاح «🕸 الشبكة» في الخريطة');
-  const tab = await page.locator('a[href*="mt=graph"]').filter({ hasText: 'الشبكة' }).count();
-  check(tab >= 1, 'تبويب «الشبكة» في شريط القسم', String(tab));
+  check(await page.locator('[data-nm-root]').count() === 1 && await page.locator('.mp-mt [data-mt="graph"][aria-current="true"]').count() === 1, 'مفتاح «🕸 شبكة الكيانات» في الخريطة');
+  /* T5: «شبكة الكيانات» وضع في «الخريطة» (لا تبويب منفصل): اسمها مميّز، و«الخريطة» نشط في شريط القسم */
+  check((await page.locator('.mp-mt [data-mt="graph"]').innerText()).includes('شبكة الكيانات'), 'الوضع باسمه «شبكة الكيانات»');
+  check(await page.locator('#section-tabs a.hub-tab.on[data-tab="map"]').count() === 1 && await page.locator('#section-tabs [data-tab="netmap"]').count() === 0, 'تبويب «الخريطة» نشط ولا تبويب «الشبكة» منفصل');
 }
 
 async function s8(page) {

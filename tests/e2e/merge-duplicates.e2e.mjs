@@ -1,6 +1,6 @@
 /**
  * tests/e2e/merge-duplicates.e2e.mjs (S5 «دمج المكرر»): #home ببطاقة لكل كيان بترتيبه و«بلا كيان» آخراً،
- *  «نظرة» داخل الكيان ← #org، المسارات القديمة تُحوَّل بمعاملاتها ومستواها (replaceState)، مفتاح «شجرة / شبكة»
+ *  «نظرة» داخل الكيان ← #org، المسارات القديمة تُحوَّل بمعاملاتها ومستواها (replaceState)، أوضاع الخريطة الثلاثة
  *  في الخريطة يبقى في الرابط، روابط الإدارة العميقة تفتح تبويبها ومرساتها، 390px بلا تمرير أفقي، وaxe.
  *   node tests/e2e/merge-duplicates.e2e.mjs
  */
@@ -112,7 +112,7 @@ async function mc(page) {
 }
 
 async function md(page) {
-  console.log(`${TAG} (d) الخريطة: «شجرة / شبكة» في الرابط`);
+  console.log(`${TAG} (d) الخريطة: أوضاعها الثلاثة في الرابط`);
   await gotoHash(page, '#map?f_o=');
   await page.waitForSelector('.mp-mt', { timeout: 5000 }).catch(() => {});
   await page.locator('.mp-mt [data-mt="tree"]').click(); await page.waitForTimeout(700);
@@ -128,8 +128,12 @@ async function md(page) {
     await tog.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(500);
     check(await page.locator('.bt li').count() !== before, 'الطي/الفتح بلوحة المفاتيح');
   }
-  await page.locator('.mp-mt [data-mt="net"]').click(); await page.waitForTimeout(700);
-  check(!/mt=tree/.test(await hash(page)) && await page.locator('.mp-hero').count() === 1, '«شبكة» تعود إلى الخريطة');
+  /* T5: ثلاثة أوضاع بأسماء مميزة (لا «شبكة» مكررة)، و«حول عنصر» عرض داخل «شجرة» */
+  const names = await page.locator('.mp-mt [data-mt]').allInnerTexts();
+  check(names.length === 3 && new Set(names.map(t => t.trim())).size === 3 && await page.locator('.mp-mt [data-mt="net"]').count() === 0, 'ثلاثة أوضاع بأسماء مميزة', names.join(' | '));
+  await page.locator('.mp-tv [data-tv="focus"]').click(); await page.waitForTimeout(700);
+  check(!/mt=tree/.test(await hash(page)) && await page.locator('.mp-hero').count() === 1, '«حول عنصر» تعود إلى الخريطة حول العنصر');
+  check(await page.locator('.mp-mt [data-mt="tree"][aria-current="true"]').count() === 1, '«حول عنصر» عرض داخل وضع «شجرة»');
 }
 
 async function me(page) {
@@ -165,10 +169,12 @@ async function mg(page) {
   await reload(page);
   await gotoHash(page, '#tree?mode=big&f_o=');
   const h = await hash(page);
-  check(/^#map/.test(h) && !/mt=tree/.test(h), 'بلا «الشجرة»: #tree ← الخريطة «شبكة»', h);
-  check(await page.locator('ul.bt[role="tree"]').count() === 0 && await page.locator('.mp-mt [data-mt="tree"]').count() === 0 && await page.locator('.mp-mt [data-mt="graph"]').count() === 1, 'لا شجرة ولا زر «شجرة» (وتبقى «الشبكة»)');
+  check(/^#map/.test(h) && !/mt=tree/.test(h), 'بلا «الشجرة»: #tree ← الخريطة حول عنصر', h);
+  /* T5: زر «شجرة» يفتح «حول عنصر» وحده؛ لا «الشجرة كاملة» ولا رابط إليها */
+  check(await page.locator('ul.bt[role="tree"]').count() === 0 && await page.locator('.mp-tv [data-tv="all"]').count() === 0
+    && await page.locator('a[href*="mt=tree"]').count() === 0 && await page.locator('.mp-mt [data-mt="graph"]').count() === 1, 'لا شجرة كاملة ولا رابط إليها (وتبقى «شبكة الكيانات»)');
   await gotoHash(page, '#map?mt=tree&f_o=');
-  check(!/mt=tree/.test(await hash(page)), '#map?mt=tree مباشرة يُعاد إلى «شبكة»', await hash(page));
+  check(!/mt=tree/.test(await hash(page)), '#map?mt=tree مباشرة يُعاد إلى «حول عنصر»', await hash(page));
   /* حساب بلا هيكل ولا محافظ: #home و#lenses محجوبان */
   await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: ['workbench'] })));
   await reload(page);

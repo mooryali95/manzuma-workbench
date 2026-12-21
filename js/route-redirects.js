@@ -14,6 +14,8 @@
  *   • Q3 «الخطة صفحة واحدة»: #roadmap?view=board|plan|annual|formation ← #roadmap?pv=… (plan-unify-model.js)،
  *     و#roadmap بمعاملات الجانت ← pv=gantt. الملف التنفيذي ونظرة 2027 صفحتان وثيقتان باقيتان.
  *   • N4: «الوارد من MI» في قسم «الورش»: #admin?tab=archive&sub=mi ← #workshops?sub=mi.
+ *   • T5 «بيت واحد لكل وظيفة»: الخرائط صفحة واحدة #map بثلاثة أوضاع (mt=tree|rel|graph)؛
+ *     #relations ← #map?mt=rel، وmt=net القديم ← «حول عنصر» (#map بلا mt).
  */
 
 import { legacyPlanParams } from './plan-unify-model.js';
@@ -54,6 +56,10 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
   if (view === 'roadmap') { const next = legacyPlanParams(p); if (next) return { view, params: next }; }
   /* بلا كيانات: «نظرة» تعود إلى وجهتها السابقة (#lenses?lv=org) */
   if (view === 'home' && !orgsEnabled) return { view: 'lenses', params: { lv: 'org', ...p } };
+  /* T5: «خريطة العلاقات» وضع داخل الخريطة: #relations?… ← #map?mt=rel&… بكل معاملاتها */
+  if (view === 'relations') return { view: 'map', params: { mt: 'rel', ...without(p, 'mt') } };
+  /* T5: معامل الوضع القديم mt=net («🗺 شبكة» = حول عنصر) ← الخريطة بلا mt */
+  if (view === 'map' && S(p.mt) === 'net') return { view: 'map', params: without(p, 'mt') };
   if (view === 'tree') {
     if (p.mode === 'cards') {
       const keep = {};
@@ -80,6 +86,10 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
 /* المسارات القديمة للاختبار والتوثيق: القديم ← الجديد */
 export const REDIRECTS = [
   ['#tree', '#map?mt=tree'],
+  /* T5: الخرائط الثلاث صفحة واحدة بأوضاع */
+  ['#relations', '#map?mt=rel'],
+  ['#relations?rl_a=1&rl_v=tree', '#map?mt=rel&rl_a=1&rl_v=tree'],
+  ['#map?mt=net&key=council%3Ac1', '#map?key=council%3Ac1'],
   ['#tree?mode=big', '#map?mt=tree'],
   ['#tree?mode=cards', '#board'],
   ['#board?v=xmatrix', '#lenses?lv=pf'],
@@ -117,17 +127,35 @@ export function redirectHash(hash = '', opts = {}) {
   return '#' + r.view + (s ? '?' + s : '');
 }
 
-/* مفتاح «شجرة / شبكة» في الخريطة: الرابطان بكل المعاملات (والمستوى f_o/f_b)، والحالة في mt */
-export const mapMode = (params = {}) => (S(params.mt) === 'tree' ? 'tree' : S(params.mt) === 'graph' ? 'graph' : 'net');
+/* T5 «بيت واحد لكل وظيفة»: الخريطة صفحة واحدة (#map) بثلاثة أوضاع بأسماء مميزة في mt:
+     tree  «🌳 شجرة»            — الشجرة كاملة (mt=tree) أو حول عنصر (بلا mt، ?key=…: «ينتمي إلى · يتفرع منه»)
+     rel   «🔗 خريطة العلاقات»  — الأعمال المشتركة بين الكيانات بخطوطها (كانت #relations)
+     graph «🕸 شبكة الكيانات»   — الكيانات ومجالسها ومحافظها وأعمالها (كانت «الشبكة»)
+   الروابط تحمل كل المعاملات (والمستوى f_o/f_b)، والحالة في mt */
+export const MAP_MODES = [
+  { key: 'tree', icon: '🌳', label: 'شجرة', hint: 'الشجرة كاملة، أو حول عنصر: أين يقع وما يتفرع منه' },
+  { key: 'rel', icon: '🔗', label: 'خريطة العلاقات', hint: 'الأعمال المشتركة بين الكيانات بخطوطها' },
+  { key: 'graph', icon: '🕸', label: 'شبكة الكيانات', hint: 'الكيانات ومجالسها ومحافظها وأعمالها في شبكة واحدة' }
+];
+export const mapMode = (params = {}) => (S(params.mt) === 'graph' ? 'graph' : S(params.mt) === 'rel' ? 'rel' : 'tree');
+/* داخل «شجرة»: الشجرة كاملة (all) أو حول عنصر (focus) */
+export const mapTreeView = (params = {}) => (S(params.mt) === 'tree' ? 'all' : 'focus');
 export function mapToggleHrefs(params = {}) {
   const base = without(params || {}, 'mt', 'mode');
   const enc = (p) => { const q = new URLSearchParams(); for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== null) q.set(k, v); const s = q.toString(); return '#map' + (s ? '?' + s : ''); };
-  return { tree: enc({ mt: 'tree', ...base }), net: enc(base), graph: enc({ mt: 'graph', ...base }) };   /* N2: «الشبكة» */
+  return { tree: enc({ mt: 'tree', ...base }), focus: enc(base), rel: enc({ mt: 'rel', ...base }), graph: enc({ mt: 'graph', ...base }) };
 }
+const hrefAttr = (h) => h.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 export function mapToggleHtml(params = {}, { canSeeTree = true } = {}) {
   const m = mapMode(params), h = mapToggleHrefs(params);
-  const a = (k, href, label) => `<a class="tk-seg-btn${m === k ? ' on' : ''}" href="${href.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}" data-mt="${k}"${m === k ? ' aria-current="true"' : ''}>${label}</a>`;
-  return `<div class="tk-seg mp-mt" role="group" aria-label="طريقة عرض الخريطة">${canSeeTree ? a('tree', h.tree, '🌳 شجرة') : ''}${a('net', h.net, '🗺 شبكة')}${a('graph', h.graph, '🕸 الشبكة')}</div>`;
+  /* «شجرة» تفتح الشجرة كاملة لمن يراها، وإلا «حول عنصر» (الخريطة بلا صلاحية «الشجرة») */
+  const href = { tree: canSeeTree ? h.tree : h.focus, rel: h.rel, graph: h.graph };
+  const a = (M) => `<a class="tk-seg-btn${m === M.key ? ' on' : ''}" href="${hrefAttr(href[M.key])}" data-mt="${M.key}" title="${M.hint}"${m === M.key ? ' aria-current="true"' : ''}><span aria-hidden="true">${M.icon}</span> ${M.label}</a>`;
+  const main = `<div class="tk-seg mp-mt" role="group" aria-label="وضع الخريطة">${MAP_MODES.map(a).join('')}</div>`;
+  if (m !== 'tree' || !canSeeTree) return main;
+  const tv = mapTreeView(params);
+  const b = (k, hr, label) => `<a class="tk-seg-btn${tv === k ? ' on' : ''}" href="${hrefAttr(hr)}" data-tv="${k}"${tv === k ? ' aria-current="true"' : ''}>${label}</a>`;
+  return main + `<div class="tk-seg mp-tv" role="group" aria-label="عرض الشجرة">${b('all', h.tree, 'الشجرة كاملة')}${b('focus', h.focus, 'حول عنصر')}</div>`;
 }
 
 /* رابط المسار المحوَّل: يُبقي القيم الفارغة (f_o= تعني «القمة» صراحةً فلا يعود مستوى محفوظ) */

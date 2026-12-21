@@ -18,13 +18,23 @@ export const WORK_TABLES = ['products', 'initiatives', 'projects'];
 export const KIND_AR = { products: 'منتج', initiatives: 'مبادرة', projects: 'مشروع' };
 export const STATUS_AR = { active: 'نشط', paused: 'موقوف', archived: 'مؤرشف' };
 export const EDIT_STATUSES = ['active', 'paused'];
+/* T5: الجماعي للأعمال في اللوحة وحدها، فانتقل إليه ما كان في «الإدارة ← الأعمال»: «تغيير الوسم…» (الخط) و«حذف…» (للمالك).
+   on: 'live' للحية وحدها، 'archived' للمؤرشفة وحدها (مع «يشمل المؤرشف»)، 'any' للاثنتين. owner: للمالك وحده. impact: يمر بمعاينة الأثر (confirmImpact) */
 export const BULK_ACTIONS = [
-  { key: 'move', label: 'نقل محفظة', field: 'pf' },
-  { key: 'status', label: 'تغيير الحالة', field: 'status' },
-  { key: 'assign', label: 'أسند', field: 'owner' },
-  { key: 'archive', label: 'أرشفة', field: 'status', sensitive: true }
+  { key: 'move', label: 'نقل محفظة', field: 'pf', on: 'live' },
+  { key: 'status', label: 'تغيير الحالة', field: 'status', on: 'live' },
+  { key: 'assign', label: 'أسند', field: 'owner', on: 'live' },
+  { key: 'retag', label: 'تغيير الوسم…', field: 'line', on: 'live' },
+  { key: 'archive', label: 'أرشفة', field: 'status', sensitive: true, on: 'live' },
+  { key: 'restore', label: 'استعادة من الأرشيف', on: 'archived', impact: true },
+  { key: 'delete', label: 'حذف…', on: 'any', owner: true, impact: true }
 ];
-export const FIELD_AR = { status: 'الحالة', owner: 'المسؤول', pf: 'المحفظة', due: 'الموعد' };
+/* الأفعال الظاهرة: «استعادة» حين «يشمل المؤرشف» وحده، و«حذف…» للمالك وحده */
+export const bulkActionsFor = ({ owner = false, archived = false } = {}) =>
+  BULK_ACTIONS.filter(a => (!a.owner || owner) && (a.on !== 'archived' || archived));
+/* هل ينطبق الفعل على الصف؟ (المؤرشف لا يُحرَّر؛ يُستعاد أو يُحذف) */
+export const actionFits = (a, row) => a.on === 'any' || (a.on === 'archived' ? !!row?.archived : !row?.archived);
+export const FIELD_AR = { status: 'الحالة', owner: 'المسؤول', pf: 'المحفظة', due: 'الموعد', line: 'الخط' };
 
 const S = (x) => String(x ?? '');
 const day = (x) => S(x).slice(0, 10);
@@ -67,7 +77,7 @@ export function workRows(full = {}, works = [], { home = () => ({}), verdict = (
       pfId: pf ? S(pf.id) : '', portfolio: pf ? (pf.name_ar || pf.name || '') : '',
       councilId: c ? S(c.id) : (h.councilId != null ? S(h.councilId) : ''), council: c ? (c.name_ar || c.name || '') : '',
       track: pf ? trackLabel(pf, { council: c }) : '',   /* T3: «نمو · المجلس التنفيذي» */
-      owner: S(w.owner || w.orbit_owner || ''), ownerField: S(w.owner || ''), pfOverride: S(w.portfolio_override_id || ''),
+      owner: S(w.owner || w.orbit_owner || ''), ownerField: S(w.owner || ''), pfOverride: S(w.portfolio_override_id || ''), lineId: S(w.parent_id || ''),
       status: w.status === 'paused' ? 'paused' : w.status === 'archived' ? 'archived' : 'active',
       verdict: v, verdictText: verdictLabel ? verdictLabel(w) : v,
       next: next ? next.name : '', nextMilestone: !!next?.milestone, due: next ? next.date : '', dueId: next ? next.id : '', late: !!next?.late,
@@ -77,10 +87,11 @@ export function workRows(full = {}, works = [], { home = () => ({}), verdict = (
 }
 
 /* قيمة الحقل الحالية في الصف (للمعاينة والعكس) */
-const current = (row, field) => field === 'status' ? row.status : field === 'owner' ? row.ownerField : field === 'pf' ? row.pfOverride : field === 'due' ? row.due : '';
+const current = (row, field) => field === 'status' ? row.status : field === 'owner' ? row.ownerField : field === 'pf' ? row.pfOverride : field === 'due' ? row.due : field === 'line' ? (row.lineId || '') : '';
 const shown = (field, v, names = {}) => {
   if (field === 'status') return STATUS_AR[v] || v || '—';
   if (field === 'pf') return v ? (names.pf?.[v] || v) : 'حسب الخط الأم';
+  if (field === 'line') return v ? (names.line?.[v] || v) : '—';
   return v || '—';
 };
 
@@ -100,7 +111,7 @@ export function editPlan(rows = [], field, value, { names = {}, archive = false,
   const steps = [], items = [];
   let skipped = 0, same = 0;
   for (const r of rows || []) {
-    if (!r?.writable) { skipped++; continue; }
+    if (!r?.writable || r.archived) { skipped++; continue; }   /* T5: المؤرشف لا يُحرَّر */
     if (f === 'due' && !r.dueId) { skipped++; continue; }
     const before = current(r, f);
     if (S(before) === after) { same++; continue; }

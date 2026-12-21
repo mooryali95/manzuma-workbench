@@ -173,6 +173,7 @@
 .wt { margin: var(--s-3) 0; }
 .wt-h { font-size: 1.05rem; margin: var(--s-3) 0 var(--s-2); }
 .wt-h small { color: var(--ink-3); font-weight: 500; }
+.wt-basis { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: 0 0 var(--s-2); font-size: var(--fs-sm); }   /* T5: حاشية «يشمل المؤرشف» */
 .wt-table { width: 100%; border-collapse: collapse; background: var(--paper); border: 1px solid var(--line); border-radius: var(--r-xl); font-size: .9rem; }
 .wt-table th, .wt-table td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: start; vertical-align: middle; }
 .wt-table thead th { color: var(--ink-3); font-weight: 600; background: var(--softest); }
