@@ -69,7 +69,8 @@ const ok = (msg) => console.log(`  ✓ ${msg}`);
 const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(msg + (detail ? ` — ${detail}` : '')), !!cond);
 async function gotoHash(page, h) { await page.evaluate(x => { location.hash = x; }, h); await page.waitForTimeout(600); }
 const shownTabs = (page) => page.$$eval('.main-nav .nav-link[data-nav]', xs => xs.filter(x => !x.hidden && x.offsetParent !== null).map(x => x.dataset.nav).join(','));
-const subTabs = (page) => page.$$eval('#section-tabs .hub-tab[data-tab]', xs => xs.map(x => x.dataset.tab + (x.classList.contains('on') ? '*' : '')).join(','));
+/* T5: «+» بند في «المزيد ▾» */
+const subTabs = (page) => page.$$eval('#section-tabs [data-tab]', xs => xs.map(x => (x.closest('.hub-more') ? '+' : '') + x.dataset.tab + (x.classList.contains('on') ? '*' : '')).join(','));
 const activeTab = (page) => page.$$eval('.main-nav .nav-link.active', xs => xs.map(x => x.dataset.nav).join(','));
 const utilKeys = (page) => page.$$eval('.util-nav .util-link', xs => xs.filter(x => !x.hidden && x.offsetParent !== null).map(x => x.dataset.nav).join(','));
 const modeOf = (page) => page.$$eval('.mode-sw .mode-opt[aria-checked="true"]', xs => xs.map(x => x.dataset.mode).join(','));
@@ -77,7 +78,8 @@ const SHOTS = process.env.L4_SHOTS || '';
 const NAV7 = 'today,overview,hub,councils,brands,resources,plan';   /* T2: تنقل واحد في الوضعين */
 const visible = (page, sel) => page.locator(sel).evaluateAll(xs => xs.some(x => !x.hidden && x.offsetParent !== null));
 /* المسار بلا معاملات النطاق (الموجّه قد يُلحق f_o بنطاق محفوظ) */
-const hashNow = (page) => page.evaluate(() => location.hash.split('?')[0]);
+/* T5: أوضاع الخريطة (mt) جزء من المسار */
+const hashNow = (page) => page.evaluate(() => { const [v, qs = ''] = location.hash.split('?'); const mt = new URLSearchParams(qs).get('mt'); return v + (v === '#map' && mt ? '?mt=' + mt : ''); });
 
 async function boot(ctx, hash = '', mode = null) {
   const page = await ctx.newPage();
@@ -119,7 +121,7 @@ async function run(vp) {
   check(await shownTabs(page) === NAV7, 'سبعة: اليوم، الملخص، المحافظ، المجالس، البراندات، الموارد، الخطة', await shownTabs(page));
   const hrefs = await page.$$eval('.main-nav .nav-link[data-nav]', xs => Object.fromEntries(xs.filter(x => !x.hidden).map(x => [x.dataset.nav, (x.getAttribute('href') || '').split('?')[0]])));
   check(hrefs.today === '#today' && hrefs.overview === '#home' && hrefs.hub === '#board' && hrefs.councils === '#councils' && hrefs.plan === '#roadmap', 'الوجهات: #today، #home، #board، #councils، #roadmap', JSON.stringify(hrefs));
-  for (const [h, sub] of [['#home', 'overview*,entities'], ['#board', 'board*,pflens,map,build,tags,netmap,relations,structure,risks'], ['#councils', 'councils*,clens,seats,reqs,orbit'], ['#roadmap?pv=year', '']]) {
+  for (const [h, sub] of [['#home', 'overview*,entities'], ['#board', 'board*,map,structure,risks,+pflens,+build'], ['#councils', 'councils*,clens,seats,reqs,orbit'], ['#roadmap?pv=year', '']]) {
     await gotoHash(page, h);
     check(await subTabs(page) === sub, `${h}: الشريط الفرعي نفسه في الوضعين`, await subTabs(page));
     check(await page.locator('#ops-banner').count() === 0, `${h}: لا شريط «صفحة تشغيل»`);
@@ -143,9 +145,9 @@ async function run(vp) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/l4-lead-${vp.width}.png`, fullPage: false });
 
   console.log(`${TAG} (4) صفحة تشغيل برابط: تُقرأ في مكانها بلا شريط ولا تحويل ولا أفعال`);
-  for (const h of ['#relations', '#seats', '#map', '#admin?tab=works', '#workshops', '#brands', '#structure']) {
+  for (const h of ['#map?mt=rel', '#seats', '#map', '#admin?tab=works', '#workshops', '#brands', '#structure']) {   /* T5: «العلاقات» وضع في الخريطة */
     await gotoHash(page, h);
-    check(await hashNow(page) === h.split('?')[0], `${h}: لا تحويل`, await hashNow(page));
+    check(await hashNow(page) === (h.startsWith('#map') ? h : h.split('?')[0]), `${h}: لا تحويل`, await hashNow(page));
     check(await page.locator('#ops-banner').count() === 0 && !/صفحة تشغيل|العودة إلى نظرة/.test(await page.locator('body').innerText()), `${h}: لا شريط ولا طريق مسدود`);
     check(await shownTabs(page) === NAV7, `${h}: التبويبات نفسها`, await shownTabs(page));
     check(await page.locator('#app-root[data-ro="lead"]').count() === 1 && await page.locator('#app-root [data-ro-hidden]').evaluateAll(xs => xs.every(x => x.hidden)), `${h}: للقراءة (أفعال التعديل مخفية)`);

@@ -13,7 +13,7 @@
  *   #project?id=ID                → Project detail (with Gantt)
  *   #workbench[?concept=ID]       → Formations workbench
  *   #workshops · #workshop?id=    → ورش العمل (W1)
- *   #relations?rl_*=…             → خريطة العلاقات (S-3)
+ *   #map?mt=rel&rl_*=…            → خريطة العلاقات (S-3؛ T5: وضع في الخريطة، و#relations يُحوَّل)
  *   #seats · #seats?council=      → مقاعد المجالس (U3)
  *   #lenses[?lv=pf|council|org&lvo=&lvk=] → مركز المنظورات
  *   #reqs[?ql=&qk=&qs=&qo=] · #reqs?council= · #reqs?tpl=1 → متطلبات المجالس (U4)
@@ -238,7 +238,7 @@ class Router {
     setDisplayScope('');   /* T3: القمة وما خارج المستويات تُبقي لاحقة الكيان */
     if (!OUTSIDE_VIEWS.has(view) && store.orgsEnabled) {
       /* روابط خريطة العلاقات القديمة تختار المستوى نفسه. الاختيار الصريح يسبق الرابط القديم والذاكرة. */
-      const legacyOrg = view === 'relations' && params.rl_o && params.rl_o !== '__none';
+      const legacyOrg = view === 'map' && params.mt === 'rel' && params.rl_o && params.rl_o !== '__none';   /* T5: #relations ← #map?mt=rel */
       if (legacyOrg) {
         params = { ...params, f_o: params.f_o ?? params.rl_o };
         delete params.rl_o;
@@ -1088,7 +1088,7 @@ function pickLevel(lv, { byBar = true } = {}) {
   const { view, params } = hashRoute();
   const sc = setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
   const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council' && k !== 'dr' && k !== 'from'
-    && !(view === 'relations' && ['rl_o', 'rl_c', 'rl_p', 'rl_work', 'rl_place'].includes(k))
+    && !((view === 'relations' || (view === 'map' && params.mt === 'rel')) && ['rl_o', 'rl_c', 'rl_p', 'rl_work', 'rl_place'].includes(k))
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
   let toView = view || 'board', next = { ...keep, ...sc };
   /* V2: على وجهة التبويب (مثل «نظرة» أفقياً ← بيت الكيان) ينتقل المحتوى إلى وجهة المستوى الجديد ويبقى التبويب */

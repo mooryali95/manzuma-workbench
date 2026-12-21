@@ -51,17 +51,37 @@ export function sectionTabsHtml(store, route = location.hash.slice(1)) {
     if (a.left < b.left) bar.scrollLeft -= b.left - a.left + 6;
     else if (a.right > b.right) bar.scrollLeft += a.right - b.right + 6;
   });
-  return `<nav class="hub-tabs sec-tabs" aria-label="صفحات التبويب">
-    ${tabs.map(t => `<a class="hub-tab${t.active ? ' on' : ''}" data-tab="${attr(t.key)}" href="${attr(t.href)}"${t.active ? ' aria-current="page"' : ''} title="${attr(t.hint)}">
+  /* T5: التبويبات الظاهرة (أربعة على الأكثر في «المحافظ») ثم «المزيد ▾» لبقية الصفحات؛ لا اسم مقصوص (الشريط يلتف) */
+  const shown = tabs.filter(t => !t.more), more = tabs.filter(t => t.more);
+  const moreOn = more.some(t => t.current);
+  const tabHtml = (t) => `<a class="hub-tab${t.active ? ' on' : ''}" data-tab="${attr(t.key)}" href="${attr(t.href)}"${t.current ? ' aria-current="page"' : ''} title="${attr(t.hint)}">
       <span class="hub-ic" aria-hidden="true">${icon(t.icon)}</span>
       <span class="hub-tx"><b>${esc(t.label)}</b><small>${esc(t.hint)}</small></span>
-    </a>`).join('')}
+    </a>`;
+  return `<nav class="hub-tabs sec-tabs" aria-label="صفحات التبويب" data-sec-n="${shown.length}">
+    ${shown.map(tabHtml).join('')}
+    ${more.length ? `<details class="hub-more" data-hub-more${moreOn ? ' data-on' : ''}>
+      <summary class="hub-tab hub-more-btn" aria-label="المزيد من الصفحات: ${attr(more.map(t => t.label).join('، '))}"><span class="hub-tx"><b>المزيد <span aria-hidden="true">▾</span></b></span></summary>
+      <div class="hub-more-menu" role="list">${more.map(t => `<a class="hub-more-a${t.current ? ' on' : ''}" role="listitem" data-tab="${attr(t.key)}" href="${attr(t.href)}"${t.current ? ' aria-current="page"' : ''}>
+        <span class="hub-ic" aria-hidden="true">${icon(t.icon)}</span><span><b>${esc(t.label)}</b><small>${esc(t.hint)}</small></span></a>`).join('')}</div>
+    </details>` : ''}
   </nav>`;
 }
 /* يرسم الشريط في مضيفه */
+let moreOff = null;
 export function renderSectionTabs(host, store) {
   if (!host) return;
+  moreOff?.(); moreOff = null;
   host.innerHTML = sectionTabsHtml(store);
+  /* T5: «المزيد ▾» يُغلق بالنقر خارجه أو Esc، وباختيار بند */
+  const d = host.querySelector('[data-hub-more]');
+  if (!d) return;
+  const close = (e) => { if (!d.isConnected) { off(); return; } if (!e || !d.contains(e.target)) d.open = false; };
+  const key = (e) => { if (e.key === 'Escape' && d.open) { d.open = false; d.querySelector('summary')?.focus(); } };
+  const off = moreOff = () => { document.removeEventListener('click', close, true); document.removeEventListener('keydown', key); };
+  document.addEventListener('click', close, true);
+  document.addEventListener('keydown', key);
+  d.querySelectorAll('.hub-more-a').forEach(a => a.addEventListener('click', () => { d.open = false; }));
 }
 
 /* قبل S-1 كانت الصفحات ترسم شريط المحفظة بنفسها؛ صار الغلاف يرسمه للأقسام كلها، فهذه للتوافق ولا ترسم شيئاً */

@@ -70,10 +70,11 @@ export function renderAdmin(root, store, router, params = {}, authOverride, opts
 
   root.innerHTML = `
     <section class="tk-hero adm-hero">
-      <div><h2 class="tk-h">${tool === 'build' ? '🧭 الهيكل' : tool === 'tags' ? '🏷 الوسوم' : '⚙ الإدارة'}</h2>
-        <p class="tk-sub">${council ? `مجلس «${esc(nm(council.name_ar))}» · ` : ''}${tool === 'build' ? 'المجالس والمحافظ وترتيبها، والكيانات ومعالج الهيكل.' : tool === 'tags' ? 'الوسوم (الخطوط) وترتيبها وأعمالها.' : 'الصيانة: الأعمال والورشة والأرشيف والبيانات والحوكمة. الهيكل والوسوم صارا أداتين في «التشغيل».'}${role.write ? '' : ' (للقراءة)'}</p></div>
+      <div><h2 class="tk-h">${tool ? '🧭 إعداد الهيكل' : '⚙ الإدارة'}</h2>
+        <p class="tk-sub">${council ? `مجلس «${esc(nm(council.name_ar))}» · ` : ''}${tool === 'build' ? 'بيت واحد لتحرير الهيكل: الكيانات والمجالس والمحافظ وترتيبها ومعالج الهيكل، ثم الوسوم والبراندات.' : tool === 'tags' ? 'بيت واحد لتحرير الهيكل: الوسوم (الخطوط) والبراندات والوسوم الحرة وترتيبها.' : 'الصيانة: الأعمال والورشة والأرشيف والبيانات والحوكمة.'}${role.write ? '' : ' (للقراءة)'}</p></div>
+      ${tool ? '' : `<a class="btn sm" href="${attr(TOOL_TABS.structure + scopeQs(params))}" data-structure-home>🧭 إعداد الهيكل ←</a>`}
     </section>
-    <nav class="hub-tabs adm-tabs" role="tablist" aria-label="${tool ? 'أداتا الهيكل والوسوم' : 'تبويبات الإدارة'}"${tool ? ` data-ops-tool="${tool}"` : ''}>
+    <nav class="hub-tabs adm-tabs" role="tablist" aria-label="${tool ? 'أقسام إعداد الهيكل' : 'تبويبات الإدارة'}"${tool ? ` data-ops-tool="${tool}"` : ''}>
       ${tabs.map(t => { const n = badgeN(t); return `<a class="hub-tab${t.key === tab ? ' on' : ''}" role="tab" data-tab="${t.key}" aria-selected="${t.key === tab}"${t.key === tab ? ' aria-current="page"' : ''}
         href="${attr(t.href ? t.href + scopeQs(params) : adminHref(t.key, params))}"><span class="hub-ic" aria-hidden="true">${t.icon}</span><span class="hub-tx"><b>${esc(t.label)}${n != null ? ` <i class="hub-n tnum">${n}</i>` : ''}</b></span></a>`; }).join('')}
     </nav>
@@ -131,7 +132,21 @@ function worksNote({ tab, councilId, store, full, params }, c) {
   const K = scopeKpis(store, params || {});
   if (!K) return '';
   const done = ['projects', 'products', 'initiatives'].reduce((n, tb) => n + (full?.[tb] || []).filter(x => !x.deleted_at && x.is_active !== false && isDoneWork(x)).length, 0);
-  return ' ' + basisChip(basisNote(c.total, K.works, [{ n: done, label: 'منجزة أو مغلقة' }], 'الأعمال'));
+  /* T5: والمؤرشفة (يعرضها جدول «الأعمال» بـ«يشمل المؤرشف») */
+  return ' ' + basisChip(basisNote(c.total, K.works, [{ n: done, label: 'منجزة أو مغلقة' }, { n: c.archived || 0, label: 'مؤرشفة' }], 'الأعمال'));
+}
+
+/* T5 «بيت واحد لكل وظيفة»: التعديل الجماعي للأعمال في جدول «الأعمال» (#board) وحده؛ هنا رابط إليه.
+   «يشمل المؤرشف» هناك يشرح الفرق بين عدد هذه القائمة (كل الحالات) وعدد الجدول (الحية وحدها) */
+export function bulkOnBoardHref(params = {}) {
+  const q = new URLSearchParams();
+  for (const k of ['f_o', 'f_b']) if (params[k] != null && params[k] !== '') q.set(k, params[k]);
+  q.set('arch', '1');
+  return '#board?' + q.toString();
+}
+function bulkOnBoardHtml(params, writable) {
+  return `<p class="adm-bulk-home" data-bulk-home><a class="btn sm" href="${attr(bulkOnBoardHref(params))}" data-bulk-link>☑ تعديل جماعي في اللوحة</a>
+    <small class="muted">${writable ? 'التحديد المتعدد (نقل، حالة، إسناد، أرشفة) في جدول «الأعمال» وحده؛ وفيه «يشمل المؤرشف» يشرح فرق العدد.' : 'جدول «الأعمال» يعرض الحية، و«يشمل المؤرشف» فيه يشرح فرق العدد.'}</small></p>`;
 }
 
 /* ─── التبويبات ذات القوائم ─── */
@@ -151,6 +166,7 @@ function listTab(ctx) {
       ${writable ? newButtons(tab) : ''}
     </div>
     <p class="adm-sum muted">${esc(summary)}${worksNote(ctx, c)}</p>
+    ${tab === 'works' ? bulkOnBoardHtml(params, writable) : ''}
     ${tab === 'structure' && writable ? '<p class="adm-extra"><button type="button" class="btn sm ghost" data-structure>🧭 الهيكلة والعملاء…</button></p>' : ''}
     ${tab === 'workbench' ? workbenchSummary(store, params) : ''}
     ${tab === 'structure' && writable && (!ctx.auth || ctx.auth.isOwner) ? '<div class="adm-setup-host og-page" id="adm-setup" tabindex="-1" data-ds-host></div><div class="adm-orgs-host og-page"></div>' : ''}
@@ -223,7 +239,7 @@ function drawList(ctx, host) {
   const rowHtml = (r, orderable) => `
     <div class="adm-row${sel.has(r.kind + ':' + r.id) ? ' is-sel' : ''}" data-kind="${r.kind}" data-id="${attr(r.id)}"${orderable ? ` data-order-key="${attr(r.id)}"` : ''}>
       <span class="order-slot"></span>
-      ${writable ? `<label class="adm-ck"><input type="checkbox" data-sel="${attr(r.kind + ':' + r.id)}" data-table="${attr(r.table)}"${sel.has(r.kind + ':' + r.id) ? ' checked' : ''} aria-label="حدد «${attr(r.name)}»"></label>` : ''}
+      ${writable && tab !== 'works' ? `<label class="adm-ck"><input type="checkbox" data-sel="${attr(r.kind + ':' + r.id)}" data-table="${attr(r.table)}"${sel.has(r.kind + ':' + r.id) ? ' checked' : ''} aria-label="حدد «${attr(r.name)}»"></label>` : ''}
       <span class="adm-main">
         <a class="adm-name" href="${attr(openHref(r))}">${esc(nm(r.name))}</a> ${badge(r.status)}
         ${r.path.length ? `<small class="adm-path">${r.path.map(esc).join(' › ')}</small>` : ''}

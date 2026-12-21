@@ -132,7 +132,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
           <p>${esc(title(byId.get(w.home.councilId)))} · ${related(w.id).length} روابط</p>
           ${related(w.id).map(l=>`<a class="vs-work" href="${attr(targetHref(l.target_kind,l.target_id))}"><small>${esc(LINK_ROLES[l.role]?.ar || 'ارتباط')}</small> ${esc(targetName(store.full,l.target_kind,l.target_id))} ←</a>`).join('')}</section>`;
       }).join('');
-    scene.innerHTML=more('relations',{},'شبكة العلاقات')+' '+more('map',{},'الخريطة')+
+    scene.innerHTML=more('map',{mt:'rel'},'خريطة العلاقات')+' '+more('map',{},'الخريطة')+
       (shared?`<h3>أعمال مشتركة من خارج النطاق · ${incoming.size}</h3>`+grid(shared):'')+
       (local||!shared?(shared?'<h3>روابط أعمال النطاق</h3>':'')+grid(local):'');
   } else if(mode==='tasks'){

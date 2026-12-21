@@ -65,7 +65,9 @@ export function resolveTab(tab, auth) {
    النموذج يبقى واحداً (الصفوف والعدّادات والأفعال)، والفرق في أين يُعرض التبويب */
 export const TOOL_TABS = { structure: '#build', tags: '#tags' };
 export const maintTabs = (auth) => visibleTabs(auth).filter(t => !TOOL_TABS[t.key]);
-export const toolTabs = (auth) => visibleTabs(auth).filter(t => TOOL_TABS[t.key]).map(t => ({ ...t, href: TOOL_TABS[t.key] }));
+/* T5: قسما «إعداد الهيكل» (بيت واحد لتحرير الهيكل والوسوم) */
+export const TOOL_LABELS = { structure: 'الكيانات والمجالس والمحافظ', tags: 'الوسوم والبراندات' };
+export const toolTabs = (auth) => visibleTabs(auth).filter(t => TOOL_TABS[t.key]).map(t => ({ ...t, label: TOOL_LABELS[t.key] || t.label, href: TOOL_TABS[t.key] }));
 export function resolveMaintTab(tab, auth) {
   const v = maintTabs(auth).filter(t => !t.href);
   return (v.find(t => t.key === tab) || v[0] || { key: 'works' }).key;

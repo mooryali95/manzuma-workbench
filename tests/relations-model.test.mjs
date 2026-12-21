@@ -89,7 +89,8 @@ test('الرابط: الفلاتر ذهاباً وإياباً، والقيم ا
   const params = Object.fromEntries(new URLSearchParams(h.split('?')[1]));
   assert.deepEqual(parseRelFilters(params), f);
   assert.equal(parseRelFilters({ rl_r: 'evil', rl_v: 'x' }).role, '');
-  assert.equal(relHref({}), '#relations');
+  assert.equal(relHref({}), '#map?mt=rel', 'T5: وضع في الخريطة');
+  assert.equal(relHref({ all: true }), '#map?mt=rel&rl_a=1');
   assert.equal(relStats(buildRelations(F()), filterWorks(buildRelations(F()), {})).links, 3);
 });
 

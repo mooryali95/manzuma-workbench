@@ -298,3 +298,5 @@ button.pc-c:focus-visible { outline: 2px solid var(--accent); outline-offset: 1p
   .pc-rt th, .pc-rt td { border: 0; padding: 2px 0; }
 }
 .pc-rscroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); border-radius: var(--r-md, 10px); background: var(--paper); }
+/* T5 «بيت واحد لكل وظيفة»: التعديل الجماعي للأعمال في «الأعمال» (#board) وحده؛ هنا رابط إليه */
+.adm-bulk-home { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-2); margin: var(--s-2) 0; }

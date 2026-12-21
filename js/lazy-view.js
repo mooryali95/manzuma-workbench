@@ -20,7 +20,9 @@ export async function renderLazy(key, loader, pick, args, { token = seq, onError
   try {
     const mod = await loadView(key, loader);
     if (token !== seq) return false;
-    mod[pick](...args);
+    /* T5: صفحة تحمّل وضعها كسولاً (الخريطة ← خريطة العلاقات/شبكة الكيانات) تعيد وعداً؛ ننتظره قبل استعادة التركيز */
+    const r = mod[pick](...args);
+    if (r && typeof r.then === 'function') return (await r) !== false && token === seq;
     return true;
   } catch (e) {
     if (token === seq) onError?.(e);

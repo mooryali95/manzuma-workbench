@@ -5,7 +5,7 @@
  *   الشجرة: كيان ← مجلس ← محفظة ← أعمال، والمرتبط يظهر في مكانه الآخر بشارة «🔗 من …».
  *   الضغط على عمل يُضيء أماكنه ويُخفت الباقي مع سطر ملخّص؛ والضغط على مكان يُضيء ما يدخل إليه. Esc يلغي.
  *   على الجوال (≤700px) لا خطوط: شارات الأدوار تحت كل عمل، والأعمدة أقسام تُطوى.
- * #relations?rl_o=&rl_c=&rl_p=&rl_r=&rl_a=1&rl_q=&rl_v=tree
+ * #map?mt=rel&rl_o=&rl_c=&rl_p=&rl_r=&rl_a=1&rl_q=&rl_v=tree  (T5: كانت #relations، والرابط القديم يُحوَّل)
  * لا مبالغ مالية، والصورة لا تشمل إلا ما يراه المستخدم (store.full بعد صلاحياته).
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
@@ -19,6 +19,7 @@ import { toastError } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { prefs, isObject } from '../prefs.js';
 import { currentScope, scopeCouncilIds } from '../scope.js';
+import { mapToggleHtml } from '../route-redirects.js';   /* T5: أوضاع الخريطة الثلاثة */
 
 const FOLD = 'wb_rel_fold';
 const NARROW = '(max-width: 700px)';
@@ -33,14 +34,15 @@ function replaceRoute(router, f, sel = null) {
     if (k.startsWith('f_')) next.set(k, v);
   }
   if (sel) next.set('rl_' + sel.type, sel.key);
-  const h = '#relations' + (next.size ? '?' + next.toString().replace(/\+/g, '%20') : '');
+  /* T5: «خريطة العلاقات» وضع في الخريطة (#map?mt=rel) */
+  const h = '#map' + (next.size ? '?' + next.toString().replace(/\+/g, '%20') : '');
   if (h !== location.hash) history.replaceState(history.state, '', h);
-  if (router) router.currentRoute = { view: 'relations', params: Object.fromEntries(next) };
+  if (router) router.currentRoute = { view: 'map', params: Object.fromEntries(next) };
 }
 const placeHref = pl => pl.kind === 'portfolio' ? '#portfolio?pf=' + encodeURIComponent(pl.id) : '#seats?council=' + encodeURIComponent(pl.id);
 const roleBadge = (l) => `<span class="rl-badge" data-role="${attr(l.role)}">${l.icon} ${esc(l.role_ar)}</span>`;
 
-export function renderRelations(root, store, router, params = {}) {
+export function renderRelations(root, store, router, params = {}, access = {}) {
   cleanup?.(); cleanup = null;
   const full = store.full || store.state || {};
   const f = parseRelFilters(params);
@@ -70,17 +72,18 @@ export function renderRelations(root, store, router, params = {}) {
   root.innerHTML = `
     <section class="rl-hero">
       <div>
-        <h2 class="rl-h">خريطة العلاقات</h2>
+        <h2 class="rl-h">الخريطة · خريطة العلاقات</h2>
         <p class="rl-sub">اختر عملاً لترى موطنه والجهات المرتبطة به. افتح أي جهة من الملخّص، أو اضغط <kbd>Esc</kbd> لإلغاء التحديد.</p>
         ${scopeNote}
       </div>
+      ${mapToggleHtml(params, access)}
       <div class="rl-stats" data-stats></div>
     </section>
     ${linksOn(store) ? '' : '<div class="tk-setup rl-setup">الروابط غير مفعّلة بعد: طبّق ترحيل <code>v6_99_item_links.sql</code> ثم أعد التحميل. تظهر الأعمال بمواطنها فقط.</div>'}
     <div class="rl-bar" role="group" aria-label="أدوات خريطة العلاقات">
       <div class="rl-seg" role="radiogroup" aria-label="طريقة العرض">
-        <button type="button" role="radio" class="rl-seg-b" data-view="net" aria-checked="${f.view === 'net'}">🕸 شبكة</button>
-        <button type="button" role="radio" class="rl-seg-b" data-view="tree" aria-checked="${f.view === 'tree'}">🌳 شجرة</button>
+        <button type="button" role="radio" class="rl-seg-b" data-view="net" aria-checked="${f.view === 'net'}">↔ بالخطوط</button>
+        <button type="button" role="radio" class="rl-seg-b" data-view="tree" aria-checked="${f.view === 'tree'}">☰ متدرّجة</button>
       </div>
       ${store.orgsEnabled ? (f.org ? '<span>بلا كيان</span>' : '') : `<label class="rl-f"><span>الكيان</span><select data-f="org">${opt('', 'كل الكيانات', f.org)}${R.cols.map(c => opt(c.id, c.name, f.org)).join('')}</select></label>`}
       <label class="rl-f"${scope.councilId ? ' hidden' : ''}><span>المجلس</span><select data-f="council">${opt('', 'كل المجالس', f.council)}${councilsForOrg.map(c => opt(c.id, c.name, f.council)).join('')}</select></label>
@@ -279,7 +282,7 @@ export function renderRelations(root, store, router, params = {}) {
     state.f[k] = v;
     /* تضييق السلّم: تغيير الكيان يُسقط المجلس والمحفظة الغريبين، والمجلس يُسقط المحفظة */
     if (k === 'org' || k === 'council') {
-      renderRelations(root, store, router, Object.fromEntries(new URLSearchParams(relHref(state.f).split('?')[1])));
+      renderRelations(root, store, router, Object.fromEntries(new URLSearchParams(relHref(state.f).split('?')[1])), access);
       return;
     }
     draw();
@@ -290,7 +293,7 @@ export function renderRelations(root, store, router, params = {}) {
   root.querySelector('[data-f="q"]').addEventListener('input', (e) => { clearTimeout(t); t = setTimeout(() => { if (e.target.isConnected) setF('q', e.target.value.trim()); }, 200); });
   root.querySelector('[data-clear]').addEventListener('click', () => {
     const view = state.f.view;
-    renderRelations(root, store, router, view === 'tree' ? { rl_v: 'tree' } : {});
+    renderRelations(root, store, router, view === 'tree' ? { mt: 'rel', rl_v: 'tree' } : { mt: 'rel' }, access);
   });
 
   const onKey = (e) => { if (e.key === 'Escape' && sel && !document.querySelector('.modal[data-open="true"], .os-sheet')) clearSelection(); };
@@ -301,7 +304,7 @@ export function renderRelations(root, store, router, params = {}) {
   ro?.observe(root);
   window.addEventListener('resize', onResize);
   /* يُنظَّف حين تغادر الصفحة أو تُرسم من جديد */
-  const onHash = () => { if (!location.hash.startsWith('#relations')) { sel = null; cleanup?.(); cleanup = null; } };
+  const onHash = () => { if (!/^#map\?(.*&)?mt=rel(&|$)/.test(location.hash)) { sel = null; cleanup?.(); cleanup = null; } };
   window.addEventListener('hashchange', onHash);
   cleanup = () => { document.removeEventListener('keydown', onKey); ro?.disconnect(); window.removeEventListener('resize', onResize);
     window.removeEventListener('hashchange', onHash); cancelAnimationFrame(raf); clearTimeout(t); };

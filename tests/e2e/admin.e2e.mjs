@@ -5,7 +5,8 @@
  *  (b) ترتيب أعضاء التشكيل بالسحب، ويبقى بعد إعادة التحميل.
  *  (c) لوحة المفاتيح: Alt+↑ على مقبض عضو ← «تم الترتيب» ← يبقى بعد التحميل؛ ثم نقلة أخرى و«تراجع» يعيدها.
  *  (d) «أسفل» من ورقة المجلس في «تحرير الهيكل» (#build؛ R5: خرج من «الإدارة»، والرابط القديم #admin?tab=structure يُحوَّل إليه)، ويبقى بعد التحميل.
- *  (e) تحديد عملين في #admin?tab=works ← «أرشفة»: معاينة واحدة تسردهما ← تأكيد ← غابا عن «نشط» وظهرا في «مؤرشف» ← «تراجع» يعيدهما.
+ *  (e) T5: «الإدارة ← الأعمال» بلا خانات وفيها «تعديل جماعي في اللوحة» ← #board (يشمل المؤرشف) ← تحديد عملين ← «أرشفة»: معاينة واحدة تسردهما ← تأكيد
+ *      ← يظهران مؤرشفين بلا خانة و«الحية وحدها» تخفيهما، وفي «مؤرشف» بالإدارة ← «تراجع» يعيدهما.
  *  (f) الروابط القديمة: #portfolios?c=… و#archive?tab=trash و#data-health تنتهي إلى تبويبها في #admin بنطاقها.
  *  (g) الصلاحيات: الكاتب بلا تبويب «الحوكمة»، والمالك يراه.
  *  (h) 390×844: لا تمرير أفقي في كل تبويب ولا في الورشة (وضع التبويبين).
@@ -207,17 +208,26 @@ async function sd(page) {
 }
 
 async function se(page) {
-  console.log(`${TAG} (e) تحديد متعدد ← أرشفة بمعاينة واحدة ← تراجع`);
+  console.log(`${TAG} (e) T5: التعديل الجماعي في «اللوحة» وحدها ← أرشفة بمعاينة واحدة ← تراجع`);
   await gotoHash(page, '#admin?tab=works');
-  for (const id of ['w1', 'w2']) await page.locator(`[data-sel="work:${id}"]`).check();
-  const bar = page.locator('.bulk-bar');
+  await page.locator('.adm-row[data-kind="work"]').first().waitFor({ timeout: 6000 }).catch(() => {});
+  check(await page.locator('[data-sel^="work:"]').count() === 0, '«الإدارة ← الأعمال» بلا خانات تحديد (الجماعي في اللوحة)');
+  const link = page.locator('[data-bulk-link]');
+  if (!check(await link.count() === 1 && /تعديل جماعي في اللوحة/.test(await link.innerText()), 'رابط «تعديل جماعي في اللوحة»')) return;
+  check(/arch=1/.test(await link.getAttribute('href')), 'الرابط يفتح اللوحة «يشمل المؤرشف»', await link.getAttribute('href'));
+  await link.click();
+  await page.waitForFunction(() => location.hash.startsWith('#board'), null, { timeout: 6000 }).catch(() => {});
+  const ok = await page.waitForSelector('[data-wt-sel="w1"]', { timeout: 8000 }).then(() => true, () => false);
+  if (!check(ok, '#board: خانات التحديد ظاهرة', await page.evaluate(() => location.hash))) return;
+  for (const id of ['w1', 'w2']) await page.locator(`[data-wt-sel="${id}"]`).check();
+  const bar = page.locator('.bulk-bar[data-bulk="wt"]');
   check(await bar.isVisible(), 'شريط التحديد ظاهر');
-  check(/محدد: عنصران/.test(await bar.innerText()), '«محدد: عنصران»', short(await bar.innerText()));
-  await bar.locator('[data-bulk="archive"]').click();
-  const shown = await page.waitForSelector('.modal[data-open="true"] .imp', { timeout: 4000 }).then(() => true, () => false);
+  check(/2|عنصران/.test(await bar.locator('[data-bulk-count]').innerText()), 'العدّاد: عنصران', short(await bar.innerText()));
+  await page.locator('#wt-bulk-archive').click();
+  const shown = await page.waitForSelector('.modal[data-open="true"] .imp-preview', { timeout: 4000 }).then(() => true, () => false);
   if (!check(shown, 'معاينة الأثر ظهرت')) { await closeAll(page); return; }
   check(await page.locator('.modal[data-open="true"]').count() === 1, 'معاينة واحدة فقط');
-  const txt = await page.locator('.modal[data-open="true"] .imp').innerText();
+  const txt = await page.locator('.modal[data-open="true"] .imp-preview').innerText();
   check(/مشروع أول للتحديد/.test(txt) && /مشروع ثانٍ للتحديد/.test(txt), 'المعاينة تسرد العملين', short(txt));
   await page.locator('#modal-confirm').evaluate(b => b.click());
   await page.waitForSelector('.modal[data-open="true"]', { state: 'detached', timeout: 4000 }).catch(() => {});
@@ -226,14 +236,18 @@ async function se(page) {
   check(J(await st()) === J(['archived', 'archived', 'active']), 'أُرشف العملان وحدهما', J(await st()));
   const batches = await page.evaluate(() => new Set(['w1', 'w2'].map(id => window.__manzuma.store.full.projects.find(p => p.id === id)?.archived_batch)).size);
   check(batches === 1, 'دفعة أرشفة واحدة');
-  await page.locator('.adm-seg-b[data-status="active"]').click();
-  await page.waitForTimeout(400);
-  const active = await page.$$eval('.adm-row[data-kind="work"]', xs => xs.map(x => x.dataset.id));
-  check(!active.includes('w1') && !active.includes('w2') && active.includes('w3'), 'غابا عن «نشط»', J(active));
+  /* «يشمل المؤرشف» (arch=1): يظهران مؤرشفين للقراءة بلا خانة، والحاشية تشرح فرق العدّ */
+  const archRows = await page.$$eval('[data-wt-archived]', xs => xs.map(x => x.closest('[data-wt-row]')?.dataset.wtRow || x.dataset.wtRow || ''));
+  check(await page.locator('[data-wt-archived]').count() >= 2 && await page.locator('[data-wt-sel="w1"], [data-wt-sel="w2"]').count() === 0, 'ظهرا مؤرشفين بلا خانة تحديد', J(archRows));
+  check(await page.locator('[data-wt-basis][data-arch="1"]').count() === 1, 'حاشية الأساس تذكر المؤرشفة');
+  await page.locator('[data-wt-arch="0"]').click();
+  await page.waitForTimeout(500);
+  check(await page.locator('[data-wt-archived]').count() === 0 && !/arch=1/.test(await page.evaluate(() => location.hash)), '«الحية وحدها» تخفي المؤرشف', await page.evaluate(() => location.hash));
+  await gotoHash(page, '#admin?tab=works');
   await page.locator('.adm-seg-b[data-status="archived"]').click();
   await page.waitForTimeout(400);
   const arch = await page.$$eval('.adm-row[data-kind="work"]', xs => xs.map(x => x.dataset.id));
-  check(arch.includes('w1') && arch.includes('w2'), 'ظهرا تحت «مؤرشف»', J(arch));
+  check(arch.includes('w1') && arch.includes('w2'), 'ظهرا تحت «مؤرشف» في «الإدارة»', J(arch));
   const undo = page.locator('.toast-undo .tu-btn').last();
   if (!check(await undo.count() > 0, 'شريط «تراجع» باقٍ')) return;
   await undo.click();

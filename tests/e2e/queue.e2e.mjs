@@ -245,8 +245,10 @@ async function qf(page) {
   const heads = await page.$$eval('#optools-pop [data-optools-group]', xs => xs.map(x => x.textContent.trim()));
   check(heads.join(',') === 'متابعة,بناء,صيانة', 'ثلاث مجموعات: متابعة · بناء · صيانة', heads.join(','));
   const keys = await page.$$eval('#optools-pop [data-optool]', xs => xs.map(x => x.dataset.optool));
-  for (const k of ['today', 'tasks', 'queue', 'matrix', 'orbit', 'risks', 'structure', 'map', 'relations', 'gantt', 'workshops', 'admin', 'snapshots', 'plan2027', 'mi'])
+  /* T5: «خريطة العلاقات» وضع في «الخريطة»، و«الوسوم» قسم في «إعداد الهيكل» (build) */
+  for (const k of ['today', 'tasks', 'queue', 'matrix', 'orbit', 'risks', 'structure', 'build', 'map', 'gantt', 'workshops', 'admin', 'snapshots', 'plan2027', 'mi'])
     if (!keys.includes(k)) fail(`بند «${k}» غائب من الأدوات`);
+  for (const k of ['relations', 'tags']) if (keys.includes(k)) fail(`بند «${k}» مكرر في الأدوات (صار داخل بيته)`);
   check(await page.locator('#optools-pop [data-optool="queue"][aria-current="page"]').count() === 1, 'البند الحالي مُبرز');
   check(await overflow(page) <= 1, 'القائمة بلا تمرير أفقي', await overflow(page));
   await page.locator('#optools-pop [data-optool="structure"]').click(); await page.waitForTimeout(700);

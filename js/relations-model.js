@@ -28,7 +28,7 @@ export function relHref(f = {}) {
   if (f.all) p.set(REL_PARAMS.all, '1');
   if (f.view === 'tree') p.set(REL_PARAMS.view, 'tree');
   const s = p.toString();
-  return '#relations' + (s ? '?' + s : '');
+  return '#map?mt=rel' + (s ? '&' + s : '');   /* T5: وضع في الخريطة */
 }
 
 /* الصورة كاملة قبل الفلترة */
