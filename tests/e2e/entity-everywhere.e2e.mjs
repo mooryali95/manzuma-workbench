@@ -145,7 +145,7 @@ async function sLabels(page) {
   check(/نمو · منظومة/.test(txt) && /نمو · CMO/.test(txt) && /نمو · بلا كيان/.test(txt), 'أسماء «نمو» بكيانها', short(txt));
   await gotoHash(page, '#board?f_o=o1');
   const in1 = await page.locator('.bd-rowsbox').innerText().catch(() => '');
-  check(!/نمو · /.test(in1), 'داخل الكيان بلا لاحقة', short(in1));
+  check(!/(تأسيس|نمو|رؤية) · (منظومة|CMO|بلا كيان)/.test(in1) && /نمو/.test(in1), 'داخل الكيان بلا لاحقة (والزوج «نمو · ‹المجلس›» مسموح)', short(in1));
   await gotoHash(page, '#board?f_o=');
 }
 

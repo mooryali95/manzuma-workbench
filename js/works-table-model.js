@@ -12,6 +12,8 @@
  *    archive الأرشفة (فعل حساس: يُرفض دون اتصال) — store.setStatus(…, 'archived') و«تراجع» بدفعتها
  */
 
+import { trackLabel } from './terms.js';   /* T3 */
+
 export const WORK_TABLES = ['products', 'initiatives', 'projects'];
 export const KIND_AR = { products: 'منتج', initiatives: 'مبادرة', projects: 'مشروع' };
 export const STATUS_AR = { active: 'نشط', paused: 'موقوف', archived: 'مؤرشف' };
@@ -64,6 +66,7 @@ export function workRows(full = {}, works = [], { home = () => ({}), verdict = (
       id: S(w.id), table, title: w.name || '—', kind: KIND_AR[table] || '',
       pfId: pf ? S(pf.id) : '', portfolio: pf ? (pf.name_ar || pf.name || '') : '',
       councilId: c ? S(c.id) : (h.councilId != null ? S(h.councilId) : ''), council: c ? (c.name_ar || c.name || '') : '',
+      track: pf ? trackLabel(pf, { council: c }) : '',   /* T3: «نمو · المجلس التنفيذي» */
       owner: S(w.owner || w.orbit_owner || ''), ownerField: S(w.owner || ''), pfOverride: S(w.portfolio_override_id || ''),
       status: w.status === 'paused' ? 'paused' : w.status === 'archived' ? 'archived' : 'active',
       verdict: v, verdictText: verdictLabel ? verdictLabel(w) : v,

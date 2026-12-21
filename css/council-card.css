@@ -17,6 +17,7 @@
 .cc-name{ font-size:var(--fs-lg); font-weight:800; line-height:1.4; color:var(--ink-1); }
 .cc-sub{ display:flex; flex-wrap:wrap; gap:4px 6px; align-items:center; font-size:var(--fs-sm); color:var(--ink-3); }
 .cc-sub i{ font-style:normal; color:var(--ink-4); }
+.cc-track{ margin:2px 0 0; font-size:var(--fs-xs); color:var(--ink-2); font-weight:600; }
 .cc-status{ flex:none; padding:3px 10px; border-radius:var(--r-pill); font-size:var(--fs-xs); font-weight:800; white-space:nowrap; }
 .cc-status.good{ background:var(--good-bg); color:var(--good-ink); }
 .cc-status.warn{ background:var(--warn-bg); color:var(--warn-ink); }

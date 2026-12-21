@@ -11,6 +11,7 @@
  * يعمل في الوضعين: المسطّح وغيره (المحفظة تُقرأ من السلسلة الظاهرة pathOf في الحالتين).
  */
 
+import { trackCouncil } from '../terms.js';   /* T3 */
 import { groupByEntity, entityLabeler, isTopLevel } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, isOwnerOf } from '../components/entity-groups.js';
 import { resolveKind } from '../kind-model.js';
@@ -120,7 +121,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     const lab = isTopLevel(store, 'board', params, effectiveParams(params)) ? entityLabeler(R.rows.filter(r => !r.synthetic), r => r.name, r => r.councilId, store.full) : null;
     const nameOf = (r) => (lab && !r.synthetic ? lab(r) : r.name);
     const rowHtml = (r) => `<div class="bd-li" role="listitem"><a class="bd-row${r.synthetic ? ' loose' : ''}" href="${attr(r.href)}"${r.synthetic ? ' title="أعمال تحت المجلس أو مفهوم بلا محفظة — تُفتح في الشجرة الكبرى"' : ''}>
-      <span class="bd-r-name">${r.pinned ? '<span class="bd-star" aria-label="مثبّتة">★</span>' : ''}<i class="bd-dot" style="${r.color ? `background:${attr(r.color)}` : ''}"></i><b>${esc(nameOf(r))}</b>${gc ? '' : `<small>${esc(r.councilName)}</small>`}</span>
+      <span class="bd-r-name">${r.pinned ? '<span class="bd-star" aria-label="مثبّتة">★</span>' : ''}<i class="bd-dot" style="${r.color ? `background:${attr(r.color)}` : ''}"></i><b>${esc(nameOf(r))}</b>${gc ? '' : `<small data-track-council>${esc(r.synthetic ? r.councilName : trackCouncil(r.track, r.councilName))}</small>`}</span>
       <span class="bd-r-health">${healthBar(r.health, r.n)}<small class="tnum">${r.n}</small></span>
       <span class="bd-r-late tnum${r.late ? ' on' : ''}" title="${HEALTH_LABEL.late}"><em>${HEALTH_LABEL.late}</em>${r.late}</span>
       <span class="bd-r-cov tnum" title="تغطية الخطط"><em>التغطية</em>${r.coverage == null ? '—' : r.coverage + '٪'}</span>
@@ -154,7 +155,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     <p class="lead-summary" data-lead-summary>${esc(leadTallyLine(t))}</p>
     ${kpiHtml}
     ${cards.length ? `<ul class="lead-cards">${cards.map(r => `<li><a class="lead-card" href="${attr(r.href)}" data-lead-card="${attr(r.id)}" data-dr="${attr('pf:' + r.id)}">
-      <span class="lead-card-head"><b>${esc(r.name)}</b><small>${esc(r.councilName || '')}</small></span>
+      <span class="lead-card-head"><b>${esc(r.name)}</b><small data-track-council>${esc(trackCouncil(r.track, r.councilName || ''))}</small></span>
       ${healthBar(r.health, r.n)}
       <span class="lead-card-facts tnum">${count(r.n, 'work')} · ${HEALTH_LABEL.late} ${r.late} · قرارات ${r.decisions}</span>
     </a></li>`).join('')}</ul>` : '<div class="bd-empty"><p>لا محافظ ظاهرة في هذا النطاق.</p></div>'}
@@ -202,7 +203,7 @@ function orgMatrixHtml(store, rows) {
       <a href="${x.pfs.length === 1 ? '#portfolio?pf=' + attr(encodeURIComponent(x.pfs[0].id)) : '#board?' + attr(new URLSearchParams({ ...(r.id.startsWith('_') ? {} : { f_o: r.id }), f_pf: x.pfs.map(p => p.id).join(',') }))}" aria-label="${attr(r.name + ' · ' + c.name + ': ' + lab)}">
         <i class="bd-hdot ${attr(x.dot)}" aria-hidden="true"></i><b class="tnum">${x.score == null ? '—' : x.score + '٪'}</b><small class="tnum">${x.n}</small></a></td>`;
   }).join('')}</tr>`).join('');
-  return `<section class="xm card" aria-label="مقارنة الكيانات بأنواع المحافظ">
+  return `<section class="xm card" aria-label="مقارنة الكيانات بالمسارات">
     <h2 class="vm-h">مقارنة الكيانات <small>(Entities × portfolio kinds)</small></h2>
     <div class="xm-wrap"><table class="xm-table">${head}${body}</table></div>
     <p class="vm-note">الخلية: أسوأ حالة صحة، ونسبة الأعمال على المسار، وعدد الأعمال.</p>

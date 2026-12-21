@@ -202,7 +202,7 @@ export function portfolioForm(store, pf, done, initialCouncil, onCreated) {
       { name: 'description_ar', label: 'الوصف (اختياري)', type: 'textarea', value: pf?.description_ar || '' },
       { name: 'color', label: 'اللون', type: 'select', value: pf?.color || PF_COLORS[0].value, options: PF_COLORS },
       /* v6.71: نوع المحفظة من القائمة المُدارة */
-      ...(store.orgsEnabled && store.portfolioKinds.length ? [{ name: 'kind', label: 'نوع المحفظة', type: 'select', value: pf?.kind || '',
+      ...(store.orgsEnabled && store.portfolioKinds.length ? [{ name: 'kind', label: 'المسار', type: 'select', value: pf?.kind || '',
         options: [{ value: '', label: '—' }, ...store.portfolioKinds.map(k => ({ value: k.id, label: k.label_ar }))] }] : [])
     ],
     confirmLabel: pf ? 'حفظ التعديلات' : 'إنشاء المحفظة',

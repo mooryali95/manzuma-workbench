@@ -1,4 +1,5 @@
 import { resolveHome } from './hierarchy-model.js';
+import { fixCouncilName } from './terms.js';
 import { normName } from './resources-model.js';
 import { activeOn } from './governance-model.js';
 import { uid } from './models.js';
@@ -24,7 +25,7 @@ export function structureOps(full, draft, makeId = uid) {
   const seen = new Set();
   for (const [i, row] of draft.rows.entries()) {
     const existing = row.existing && full.councils?.find(c => c.id === row.existing && live(c));
-    const label = existing ? existing.name_ar : row.name?.trim();
+    const label = existing ? existing.name_ar : fixCouncilName(row.name?.trim());   /* T3: لا «المجلس الأمناء» في اسم جديد */
     const key = existing ? 'id:' + existing.id : 'name:' + normName(label);
     if (!label || !normName(label) || seen.has(key)) throw new Error('راجع اسم المجلس والتكرار في السطر ' + (i + 1));
     seen.add(key);

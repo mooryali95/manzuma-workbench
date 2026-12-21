@@ -6,6 +6,7 @@
  *     القرارات المنتظرة (orbit_decision)، آخر تحديث. الترتيب الأسوأ أولاً والمثبّتة في الأعلى.
  * الصحة من healthOfItem، والعضوية من pathOf (تعمل في الوضعين المسطّح وغيره).
  */
+import { trackLabel } from './terms.js';
 import { pathOf, brandOf, todayISO } from './tasks-model.js';
 import { verdictOf as healthOfItem, countedWork, isDone } from './health-model.js';
 /* R1: الحكم الموحّد بذاكرته */
@@ -152,6 +153,8 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
   const rowOf = new Map(inScope.map(({ pf, council }) => [pf.key, mkRow({
     id: String(pf.id), key: pf.key, name: pf.name, color: pf.color || pf.raw?.color || null,
     councilId: council ? String(council.id) : '', councilName: council?.name || 'بلا مجلس',
+    track: trackLabel((store.full?.portfolios || []).find(p => String(p.id) === String(pf.id)) || pf.raw || pf,
+      { council: (store.full?.councils || []).find(c => String(c.id) === String(council?.id ?? '')) }),   /* T3: «نمو · المجلس التنفيذي» */
     pinned: pinSet.has(String(pf.id)), updated: pf.raw?.updated_at || null,
     href: '#portfolio?pf=' + encodeURIComponent(String(pf.id))
   })]));
@@ -228,7 +231,7 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
 }
 
 /* ─── v6.71: التجميع بالكيان أو نوع المجلس أو نوع المحفظة، والمقارنة الأفقية ─── */
-export const GROUP_BY = { org: 'الكيان', ckind: 'نوع المجلس', pkind: 'نوع المحفظة' };
+export const GROUP_BY = { org: 'الكيان', ckind: 'نوع المجلس', pkind: 'المسار' };
 const NO_ORG = '_no_org', NO_KIND = '_no_kind';
 
 function structIndex(store) {

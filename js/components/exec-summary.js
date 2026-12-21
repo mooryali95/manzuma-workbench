@@ -12,6 +12,7 @@ import { pageDate } from '../dates.js';
 import { kpisOf } from '../kpi-model.js';   /* T1: المحدِّد الواحد */
 import { glossaryHtml, decisionsChip, decHref } from './kpi-glossary.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { TERMS, countsLine } from '../terms.js';   /* T3: «المسارات» لا «المحافظ» */
 
 const NUM_ICON = { late: '⏰', risk: '⚠', need: '⚖' };
 
@@ -44,7 +45,7 @@ export function execSummaryHtml(m, { scopeName = '', entitiesHtml = '', queueHre
         <div class="kpi-aside">${decisionsChip(k, decHref(m))}${glossaryHtml()}</div>
       </section>`,
     kinds: `<section class="ex-block" data-exec-block="kinds" data-ck-layer="kinds" aria-labelledby="ex-kinds-h">
-        <h3 class="ex-h" id="ex-kinds-h">المحافظ <small class="tnum" data-one-works="${m.works}">${m.works} عمل · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></h3>
+        <h3 class="ex-h" id="ex-kinds-h">${TERMS.track.plural} <small class="tnum" data-terms-counts>${esc(countsLine({ track: m.kinds.length, portfolio: m.pfTotal || 0 }))}</small> <small class="tnum" data-one-works="${m.works}">${m.works} عمل · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></h3>
         <div class="ck-kinds ex-kinds">${m.kinds.map(k => kindCard(k, m.top).replace('<a class="ck-kind', `<a data-dr="${attr('k:' + k.id)}" class="ck-kind`)).join('')}</div>
       </section>`,
     needs: `<section class="ex-block ex-needs" data-exec-block="needs" data-ck-layer="needs" aria-labelledby="ex-needs-h">

@@ -294,6 +294,7 @@ const ASSETS = [
   '/js/task-timeline-model.js',
   '/js/tasks-match.js',
   '/js/tasks-model.js',
+  '/js/terms.js',
   '/js/today-model.js',
   '/js/trash-model.js',
   '/js/trend-model.js',

@@ -116,8 +116,8 @@ export function renderOrg(root, store, router, params = {}, access = {}, opts = 
     </div>
     ${params.f_b ? '' : orgTasksHtml(store, o)}
 
-    <section class="og-kinds" aria-label="المحافظ حسب النوع">
-      <h2 class="cn-h3">المحافظ حسب النوع</h2>
+    <section class="og-kinds" aria-label="المحافظ حسب المسار">
+      <h2 class="cn-h3">المحافظ حسب المسار</h2>
       ${S.portfoliosByKind.length ? `<div class="og-grid">${S.portfoliosByKind.map(g => `<section class="card og-card og-kind" data-pkind="${attr(g.id)}">
         <h3>${kindDot(g.color)}${esc(g.id === '_none' ? g.label : 'محافظ ' + g.label)} <small class="tnum">${g.rows.length}</small></h3>
         <ul>${g.rows.map(p => `<li><a href="#portfolio?pf=${attr(encodeURIComponent(p.id))}">${esc(p.name)}</a>${bar(p.health, p.n)}<small class="it-muted">${esc(p.councilName)}</small></li>`).join('')}</ul>

@@ -1,4 +1,5 @@
 import { resolveHome } from '../hierarchy-model.js';
+import { fixCouncilName } from '../terms.js';   /* T3: الاسم المحفوظ من النموذج بلا «المجلس الأمناء» */
 import { workBadgesHtml } from '../components/work-badges.js';
 import { cxTagHtml } from '../components/context-bar.js';   /* R3: شارة المجلس تضبط رقاقة السياق */
 /**
@@ -453,7 +454,7 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
       const rec = {
         ...('seat_count' in d ? { seat_count: +d.seat_count } : {}),
         ...('brand_id' in d ? { brand_id: d.brand_id || null } : {}),
-        name_ar: d.name_ar.trim(), description_ar: d.description_ar || null,
+        name_ar: fixCouncilName(d.name_ar.trim()), description_ar: d.description_ar || null,
         icon: d.icon, color: d.color,
         /* v6.65: الترتيب بالسحب أو «أعلى/أسفل»؛ الجديد في الآخر */
         ...(c ? {} : { sort_order: nextOrder(store.allCouncils || store.councils) }),

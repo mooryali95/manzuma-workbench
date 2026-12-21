@@ -59,7 +59,7 @@ export function renderOrgAdmin(host, store, { onChange = () => {} } = {}) {
       <h3>الأنواع <small>(Kinds)</small></h3>
       <div class="og-grid">
         ${kindList('أنواع المجالس', 'council_kinds', store.councilKinds, store)}
-        ${kindList('أنواع المحافظ', 'portfolio_kinds', store.portfolioKinds, store)}
+        ${kindList('المسارات (أنواع المحافظ)', 'portfolio_kinds', store.portfolioKinds, store)}
       </div>
     </section>
 

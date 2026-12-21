@@ -81,7 +81,8 @@ async function s1(page) {
   await page.locator('#og-task-add button[type=submit]').click();
   await page.waitForTimeout(700);
   const b = await badgeOf(page, '[data-og-own] .og-task', 'مهمة الكيان الأولى');
-  check(b?.pf === 'founding' && /🏗/.test(b.text) && /تأسيس · كيان ألف/.test(b.text), 'الشارة «🏗 تأسيس · كيان ألف»', JSON.stringify(b));
+  /* T3: داخل نطاق «كيان ألف» تُحذف لاحقته من الشارة؛ في «مهامي» بالقمة تبقى (s3) */
+  check(b?.pf === 'founding' && /🏗/.test(b.text) && /تأسيس/.test(b.text) && !/كيان ألف/.test(b.text), 'الشارة «🏗 تأسيس» بلا لاحقة الكيان داخل نطاقه', JSON.stringify(b));
   const row = await S(page, () => window.__mw.store.tasks.find(t => t.title === 'مهمة الكيان الأولى'));
   check(row?.link_level === 'org' && row.link_id === 'o_a' && row.pf_kind === 'founding', 'المحفوظ: link_level=org و pf_kind=founding', JSON.stringify(row && { l: row.link_level, i: row.link_id, k: row.pf_kind }));
   const tree = await page.locator('.og-task-tree summary').innerText().catch(() => '');
@@ -94,7 +95,7 @@ async function s2(page) {
   await page.locator(`[data-og-own] select[data-pfk="${id}"]`).selectOption('growth');
   await page.waitForTimeout(700);
   const b = await badgeOf(page, '[data-og-own] .og-task', 'مهمة الكيان الأولى');
-  check(b?.pf === 'growth' && /🌱/.test(b.text) && /نمو · كيان ألف/.test(b.text), 'الشارة صارت «🌱 نمو · كيان ألف»', JSON.stringify(b));
+  check(b?.pf === 'growth' && /🌱/.test(b.text) && /نمو/.test(b.text) && !/كيان ألف/.test(b.text), 'الشارة صارت «🌱 نمو» (بلا لاحقة داخل الكيان)', JSON.stringify(b));
 }
 
 async function s3(page) {

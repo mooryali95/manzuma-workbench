@@ -17,13 +17,13 @@ export function pfBadge(store, t) {
 export function pfCtl(store, t) {
   if (t.done || !orgTasksOn(store) || !PF_OWN_LEVELS.includes(t.link_level)) return '';
   const k = t.pf_kind || PF_DEFAULT;
-  return `<label class="tk-act tk-pf-pick" title="نوع المحفظة">${PF_ICON[k]} ${PF_LABEL[k]}
+  return `<label class="tk-act tk-pf-pick" title="المسار">${PF_ICON[k]} ${PF_LABEL[k]}
       <select data-pfk="${attr(t.id)}" aria-label="نوع محفظة المهمة">${pfOptions().map(o => `<option value="${o.value}"${o.value === k ? ' selected' : ''}>${o.icon} ${o.label}</option>`).join('')}</select></label>`;
 }
 export function bindPfCtl(root, store, refresh) {
   root.querySelectorAll('[data-pfk]').forEach(sel => sel.addEventListener('change', async () => {
     try { await store.taskUpdate(sel.dataset.pfk, { pf_kind: sel.value }); refresh(); }
-    catch (err) { toastFail('تغيير نوع المحفظة', err); refresh(); }
+    catch (err) { toastFail('تغيير المسار', err); refresh(); }
   }));
 }
 
@@ -45,7 +45,7 @@ export function orgTasksHtml(store, org) {
     <h3>مهام الكيان <small class="tnum">${tree.length}</small></h3>
     ${may ? `<form class="og-task-add" id="og-task-add" autocomplete="off">
       <input type="text" name="title" maxlength="300" required placeholder="مهمة على الكيان…" aria-label="مهمة جديدة على الكيان">
-      <label class="og-task-pf">المحفظة <select name="pf" aria-label="نوع المحفظة">${pfOptions().map(o => `<option value="${o.value}"${o.value === PF_DEFAULT ? ' selected' : ''}>${o.icon} ${o.label}</option>`).join('')}</select></label>
+      <label class="og-task-pf">المسار <select name="pf" aria-label="المسار">${pfOptions().map(o => `<option value="${o.value}"${o.value === PF_DEFAULT ? ' selected' : ''}>${o.icon} ${o.label}</option>`).join('')}</select></label>
       <button class="btn sm primary" type="submit">أضف</button></form>`
       : on ? '<p class="it-muted" data-og-task-ro>إضافة مهمة على الكيان للمالك ولمحرري مجالسه.</p>' : ''}
     ${own.length ? `<ul class="og-task-list" data-og-own>${own.map(row).join('')}</ul>` : '<p class="it-muted">لا مهام على الكيان نفسه.</p>'}

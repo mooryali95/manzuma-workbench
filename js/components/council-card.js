@@ -6,6 +6,7 @@
 import { seatArcSvg } from './seat-arc.js';
 import { dualDate } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { trackCouncil } from '../terms.js';   /* T3 */
 
 const tone = (k) => ({ complete: 'good', needs: 'warn', late: 'danger' }[k] || 'warn');
 
@@ -40,12 +41,15 @@ function meetingHtml(c, can) {
  */
 export function councilCardHtml(c, { can = false, current = false, extra = '', tools = '', color = '' } = {}) {
   const sub = [c.kind?.label, c.org?.name, c.brand?.name].filter(Boolean);
+  /* T3: الزوج «نمو · المجلس التنفيذي» — المسار أولاً ثم اسم المجلس */
+  const pair = c.track ? `<p class="cc-track" data-track-council>${esc(trackCouncil(c.track, c.name))}</p>` : '';
   const needsMore = c.status !== 'complete';
   return `<article class="cn-card cc-card${current ? ' current' : ''}" data-enter="${attr(c.id)}" data-cc="${attr(c.id)}" data-cc-status="${attr(c.status)}"${color ? ` style="--cn:${attr(color)}"` : ''}>
     <header class="cc-head">
       <span class="cc-icon" aria-hidden="true">${esc(c.icon)}</span>
       <div class="cc-title">
         <h3 class="cc-name">${esc(c.name)}</h3>
+        ${pair}
         ${sub.length ? `<p class="cc-sub">${sub.map((s, i) => `<span${i === 0 && c.kind ? ` class="kind-chip" data-kind="${attr(c.kind.id)}"` : ''}>${esc(s)}</span>`).join('<i aria-hidden="true">·</i>')}</p>` : ''}
       </div>
       <span class="cc-status ${tone(c.status)}" data-cc-state>${esc(c.status_ar)}</span>

@@ -21,6 +21,7 @@ import { prefs } from '../prefs.js';
 import { kpisOf } from '../kpi-model.js';   /* T1 */
 import { glossaryHtml, decisionsChip, decHref } from './kpi-glossary.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { TERMS, countsLine } from '../terms.js';   /* T3: «المسارات» لا «المحافظ» */
 
 const YEAR = 2027;
 /* الوارد من MI: المحفوظ محلياً (manzuma_mi_cache_v1) مع ما في المتجر، بلا تكرار */
@@ -161,6 +162,7 @@ export function kindCard(k, top) {
     <span class="ck-health" role="img" aria-label="${attr(lab)}">${tot ? HEALTH_KEYS.filter(h => k.health[h]).map(h => `<i class="${h}" style="flex:${k.health[h]}"></i>`).join('') : '<i class="none"></i>'}</span>
     <span class="ck-legend">${HEALTH_KEYS.filter(h => h !== 'paused' || k.health.paused).map(h => `<span><i class="ck-dot ${h}" aria-hidden="true"></i>${HEALTH_LABEL[h]} <b class="tnum">${k.health[h]}</b></span>`).join('')}</span>
     <span class="ck-soon" data-ck-soon>◆ <b class="tnum">${k.soon}</b> ${k.soon === 1 ? 'معلم' : 'معالم'} خلال ${SOON_DAYS} يوماً</span>
+    ${k.pfs != null ? `<span class="ck-soon" data-ck-kind-pfs>مسار · ${esc(countsLine({ portfolio: k.pfs }))}</span>` : ''}
     ${k.finance && k.finance.redRisks ? `<span class="ck-risk" data-ck-risk>⚠ <b class="tnum">${k.finance.redRisks}</b> خطر أحمر</span>` : ''}
     ${top && k.split.length ? `<span class="ck-split" data-ck-split>${k.split.map(s => `${esc(s.name)} <b class="tnum">${s.n}</b>`).join(' · ')}</span>` : ''}
   </a>`;
@@ -216,7 +218,7 @@ export function cockpitHtml(m) {
       </div>
     </header>
     ${m.portfolios ? `<section class="ck-layer" data-ck-layer="kinds" aria-labelledby="ck-kinds-h">
-      <div class="ck-layer-head"><h3 class="ck-h" id="ck-kinds-h">المحافظ</h3><small class="tnum" data-one-works="${m.works}">${m.works} عمل في النطاق · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></div>
+      <div class="ck-layer-head"><h3 class="ck-h" id="ck-kinds-h">${TERMS.track.plural}</h3><small class="tnum" data-terms-counts>${esc(countsLine({ track: m.kinds.length, portfolio: m.pfTotal || 0 }))}</small><small class="tnum" data-one-works="${m.works}">${m.works} عمل في النطاق · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></div>
       <div class="ck-kinds">${m.kinds.map(k => kindCard(k, m.top)).join('')}</div>
     </section>` : ''}
     <section class="ck-layer ck-needs" data-ck-layer="needs" aria-labelledby="ck-needs-h">

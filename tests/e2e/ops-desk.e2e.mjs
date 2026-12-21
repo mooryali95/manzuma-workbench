@@ -193,7 +193,7 @@ try {
     await go(page, '#board');
     check(await waitFn(page, () => document.querySelectorAll('[data-works-table] [data-wt-row]').length === 4), 'الجدول بأعمال المستوى الأربعة');
     const heads = await page.$$eval('.wt-table thead th:not(.wt-ck)', xs => xs.map(x => x.textContent.trim()).join('|'));
-    check(heads === 'العنوان|النوع|المحفظة|المجلس|المسؤول|الحالة/الحكم|المعلم التالي|الموعد', 'الأعمدة بالترتيب', heads);
+    check(heads === 'العنوان|النوع|المحفظة|المسار · المجلس|المسؤول|الحالة/الحكم|المعلم التالي|الموعد', 'الأعمدة بالترتيب', heads);
     check(await page.locator('.bd-kpis').count() === 1, 'مؤشرات «كل المحافظ» باقية فوق الجدول');
     const own = page.locator('[data-wt-row="w1"] [data-wt-edit="owner"]');
     await own.fill('نورة'); await own.press('Tab');

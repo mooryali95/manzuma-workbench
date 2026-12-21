@@ -109,7 +109,7 @@ function pfBody(M, orgName, P) {
     </button></td>`;
   };
   return `<div class="ln-legend" aria-label="مفتاح الصحة">${BAR_KEYS.map(k => `<span><i class="ln-dot ${k === 'other' ? 'noplan' : k}" aria-hidden="true"></i>${esc(BAR_LABEL[k])}</span>`).join('')}<span>⚠ متأخر</span><span>🔗 مرتبط من خارجها</span></div>
-  <div class="ln-scroll" role="region" aria-label="مصفوفة المحافظ بالكيان ونوع المحفظة" tabindex="0">
+  <div class="ln-scroll" role="region" aria-label="مصفوفة المحافظ بالكيان والمسار" tabindex="0">
     <table class="ln-table" data-matrix="pf">
       <thead><tr><th scope="col">الكيان</th>${M.cols.map(c => `<th scope="col" data-kind="${attr(c.id)}">${esc(c.label)}</th>`).join('')}</tr></thead>
       <tbody>${M.rows.map(r => `<tr data-org="${attr(r.id)}"${M.rows.length > 1 ? ` data-eg-org="${attr(r.id === NO_ORG ? EG_NO_ORG : r.id)}"` : ''}><th scope="row">${orgName(r)}</th>${M.cols.map(c => cell(r, c, M.cells[r.id + '|' + c.id]).replace('<td', `<td data-eg-kind="${attr(c.id)}"`)).join('')}</tr>`).join('')}</tbody>

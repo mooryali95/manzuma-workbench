@@ -9,6 +9,7 @@
  *  • لا أدوات تحرير لمن لا يكتب في مجلس الصف (canWriteCouncil).
  *  • 390px: الجدول بطاقات (CSS) بلا تمرير أفقي.
  */
+import { trackCouncil } from '../terms.js';   /* T3 */
 import { worksAtLevel, verdictOf, verdictLabel, isDone as isDoneWork } from '../health-model.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { resolveLevel, applyLevel } from '../level-model.js';
@@ -101,7 +102,7 @@ function rowHtml(r, anyW, full = {}) {
     <th scope="row" class="wt-title" data-label="العنوان"><a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(r.title)}</a>${freeTagsHtml(full, findWorkRow(full, r.id)?.row)}</th>
     <td data-label="النوع">${esc(r.kind)}</td>
     <td data-label="المحفظة" data-wt-pf>${esc(r.portfolio || '—')}</td>
-    <td data-label="المجلس">${esc(r.council || '—')}</td>
+    <td data-label="المسار · المجلس" data-track-council>${esc(trackCouncil(r.track, r.council) || '—')}</td>
     <td data-label="المسؤول">${owner}</td>
     <td data-label="الحالة/الحكم">${status} <span class="wt-v wt-v-${VERDICT_CLASS[r.verdict] || 'muted'}" data-wt-verdict="${attr(r.verdict)}">${esc(r.verdictText)}</span></td>
     <td data-label="المعلم التالي">${r.next ? `${r.nextMilestone ? '◆ ' : ''}${esc(r.next)}` : '—'}</td>
@@ -121,7 +122,7 @@ export function renderWorksTable(host, store, router, params = {}) {
     <h2 class="wt-h" id="wt-h">جدول الأعمال <small class="tnum" data-wt-count>${rows.length}</small></h2>
     ${anyW ? bulkBarHtml({ prefix: 'wt', count: sel.size, total: ids.size, label: 'تحديد الأعمال', actions: BULK_ACTIONS.map(a => ({ key: a.key, label: a.label })) }) : ''}
     ${rows.length ? `<table class="wt-table">
-      <thead><tr>${anyW ? '<th scope="col" class="wt-ck"><span class="sr-only">تحديد</span></th>' : ''}<th scope="col">العنوان</th><th scope="col">النوع</th><th scope="col">المحفظة</th><th scope="col">المجلس</th><th scope="col">المسؤول</th><th scope="col">الحالة/الحكم</th><th scope="col">المعلم التالي</th><th scope="col">الموعد</th></tr></thead>
+      <thead><tr>${anyW ? '<th scope="col" class="wt-ck"><span class="sr-only">تحديد</span></th>' : ''}<th scope="col">العنوان</th><th scope="col">النوع</th><th scope="col">المحفظة</th><th scope="col">المسار · المجلس</th><th scope="col">المسؤول</th><th scope="col">الحالة/الحكم</th><th scope="col">المعلم التالي</th><th scope="col">الموعد</th></tr></thead>
       <tbody>${rows.map(r => rowHtml(r, anyW, store.full || {})).join('')}</tbody></table>`
       : '<p class="wt-empty muted" data-wt-empty>لا أعمال في هذا النطاق.</p>'}
     ${closedSectionHtml(store, closedWorksAt(store, params))}
