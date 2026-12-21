@@ -117,3 +117,16 @@ test('«أغلق الكل»: خطة بلا مخطِّط، تسقط ما أُغل
   const steps = undoPlan(plan.ops.map(o => ({ op: o.op, table: o.table, id: o.id })));
   assert.deepEqual(steps, [{ undo: 'reopen', table: 'initiatives', id: 'i' }, { undo: 'reopen', table: 'projects', id: 'a' }]);
 });
+
+test('الملغى: خارج العدّ، وفي القسم المطوي «ملغى» محايداً بلا «لم يُغلق رسمياً»، والعنوان «المكتملة والملغاة»', async () => {
+  globalThis.document ??= undefined;
+  const { closedSectionHtml, isCancelled } = await import('../js/components/close-work.js');
+  const c = { id: 'x', name: 'ملغى', status: 'cancelled' };
+  assert.equal(isDone(c), true); assert.equal(countedWork(c), false); assert.equal(isCancelled(c), true);
+  const html = closedSectionHtml({}, [c, { id: 'y', name: 'مكتمل', status: 'completed' }]);
+  assert.match(html, /data-close-chip="cancelled">ملغى/);
+  assert.equal((html.match(/data-closed-informal/g) || []).length, 1, 'السطر للمكتمل وحده');
+  assert.match(html, /المكتملة والملغاة/);
+  assert.match(html, /data-n="2"/);
+  assert.doesNotMatch(closedSectionHtml({}, [{ id: 'y', name: 'م', status: 'completed' }]), /الملغاة/);
+});

@@ -23,6 +23,8 @@ import { navMode } from './hub-tabs.js';
 import { openPlanTasks, completeOps, closePatch, reopenPatch, syncFor, PENDING_NOTE, isClosed, closeStateOf } from '../close-model.js';
 
 const doneStatus = (r) => statusDone(r?.status);
+/* D1: الملغى منجز في العدّ، لكنه يُعرض «ملغى» محايداً لا «مكتمل» */
+export const isCancelled = (r) => ['cancelled', 'canceled'].includes(String(r?.status ?? '').toLowerCase());
 const tableOf = (store, item) => ['initiatives', 'projects', 'products'].find(t => (store.full?.[t] || []).some(r => String(r.id) === String(item.id))) || 'projects';
 const whoAmI = (store) => store.auth?.user?.email || store.auth?.profile?.name || '';
 /* اليوم بتوقيت الرياض → طابع منتصف النهار (يبقى اليوم نفسه في أي منطقة زمنية) */
@@ -203,11 +205,12 @@ export function closedSectionHtml(store, rows = [], { label = 'المكتملة'
   const list = (rows || []).filter(r => isClosed(r) || doneStatus(r)).sort((a, b) => String(b.closed_at || '').localeCompare(String(a.closed_at || '')));
   if (!list.length) return '';
   return `<details class="cw-closed" data-closed-section data-n="${list.length}">
-    <summary>${esc(label)} <span class="tnum">(${list.length})</span></summary>
+    <summary>${esc(list.some(r => !isClosed(r) && isCancelled(r)) && label === 'المكتملة' ? 'المكتملة والملغاة' : label)} <span class="tnum">(${list.length})</span></summary>
     <ul class="cw-closed-list" role="list">${list.map(r => `<li data-closed-row="${attr(r.id)}">
       <a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(r.name || r.name_ar || '—')}</a>
-      ${isClosed(r) ? closeChipFor(store, r) : '<span class="cw-chip is-good" data-close-chip="completed">مكتمل</span>'}
+      ${isClosed(r) ? closeChipFor(store, r) : isCancelled(r) ? '<span class="cw-chip is-muted" data-close-chip="cancelled">ملغى</span>'
+        : '<span class="cw-chip is-good" data-close-chip="completed">مكتمل</span>'}
       ${isClosed(r) ? `<span class="cw-closed-date">أُغلق ${esc(dualDate(String(r.closed_at).slice(0, 10)))}</span>`
-        : '<span class="cw-closed-date" data-closed-informal>لم يُغلق رسمياً بعد</span>'}</li>`).join('')}</ul>
+        : isCancelled(r) ? '' : '<span class="cw-closed-date" data-closed-informal>لم يُغلق رسمياً بعد</span>'}</li>`).join('')}</ul>
   </details>`;
 }

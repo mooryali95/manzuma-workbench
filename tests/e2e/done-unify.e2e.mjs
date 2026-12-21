@@ -33,6 +33,8 @@ const F = oneSourceSeed(TODAY);
 const CLOSED = 'w_m_founding_late', COMPLETED = 'w_m_founding_risk';
 [...F.projects, ...F.products].find(r => r.id === CLOSED).closed_at = TODAY + 'T09:00:00+03:00';
 [...F.projects, ...F.products].find(r => r.id === COMPLETED).status = 'completed';
+const CANCELLED = 'w_m_exec_ok';   /* الملغى: خارج العدّ، و«ملغى» محايد في القسم المطوي */
+[...F.projects, ...F.products].find(r => r.id === CANCELLED).status = 'cancelled';
 
 const failures = [];
 let TAG = '';
@@ -74,12 +76,16 @@ async function counts(page) {
     const c = await readCounts(page, fo);
     const vals = Object.values(c).map(x => JSON.stringify(x));
     check(new Set(vals).size === 1, `الصفحات متطابقة ${fo || 'القمة'}`, JSON.stringify(c));
-    check(c['نظرة'].works === (fo ? 8 : 35), `نقص اثنان (المغلق والمكتمل) ${fo || 'القمة'}`, String(c['نظرة'].works));
+    check(c['نظرة'].works === (fo ? 7 : 34), `نقص ثلاثة (المغلق والمكتمل والملغى) ${fo || 'القمة'}`, String(c['نظرة'].works));
   }
   await go(page, '#portfolio?pf=pf_m_founding');
   const sec = page.locator('[data-closed-section]').first();
   check(Number(await sec.getAttribute('data-n').catch(() => 0)) === 2, '«المكتملة (2)» في المحفظة تضم النوعين');
   check(await page.locator(`[data-closed-row="${COMPLETED}"] [data-closed-informal]`).count() === 1, 'المكتمل بلا إغلاق: «لم يُغلق رسمياً بعد»');
+  await go(page, '#portfolio?pf=pf_m_exec');
+  const cr = page.locator(`[data-closed-row="${CANCELLED}"]`);
+  check(await cr.locator('[data-close-chip="cancelled"]').count() === 1 && await cr.locator('[data-closed-informal], [data-close-chip="completed"]').count() === 0, 'الملغى: «ملغى» محايد بلا «مكتمل» ولا «لم يُغلق رسمياً»');
+  check(/المكتملة والملغاة/.test(await page.locator('[data-closed-section] summary').first().innerText().catch(() => '')), 'العنوان «المكتملة والملغاة (n)»');
 }
 
 async function cockpit(page) {
@@ -114,7 +120,7 @@ async function bulk(page) {
     check(!r2.closed_at && !r2.close_sync, '«تراجع» مسح حقول الإغلاق', JSON.stringify(r2));
   }
   const c = await readCounts(page, null);
-  check(new Set(Object.values(c).map(x => JSON.stringify(x))).size === 1 && c['نظرة'].works === 35, 'العدد لم يتغير بالإغلاق والتراجع', JSON.stringify(c));
+  check(new Set(Object.values(c).map(x => JSON.stringify(x))).size === 1 && c['نظرة'].works === 34, 'العدد لم يتغير بالإغلاق والتراجع', JSON.stringify(c));
 }
 
 async function narrow(page, vp) {

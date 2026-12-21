@@ -1028,6 +1028,7 @@ body.mt-open #section-tabs, body.cb-printing #section-tabs{ display:none !import
 .cw-chip{ display:inline-flex; align-items:center; padding:1px 8px; border-radius:var(--r-pill); font-size:var(--fs-xs); font-weight:700; white-space:nowrap; }
 .cw-chip.is-good{ background:var(--good-bg); color:var(--good-ink); }
 .cw-chip.is-warn{ background:var(--warn-bg); color:var(--warn-ink); }
+.cw-chip.is-muted{ background:transparent; color:var(--ink-2); border:1px solid var(--line-strong); }
 .cw-closed-list{ list-style:none; margin:4px 0 0; padding:0; display:grid; gap:6px; }
 .cw-closed-list li{ display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; min-width:0; }
 .cw-closed-list a{ font-weight:700; overflow-wrap:anywhere; }
