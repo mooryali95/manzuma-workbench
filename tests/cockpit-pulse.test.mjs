@@ -70,7 +70,7 @@ test('الجملة: حتمية من الأعداد', () => {
   assert.equal(pulseSentence({ late: 0, risk: 0, need: 0 }, 5).text, 'لا متأخر ولا معرّض');
   assert.equal(pulseSentence({ late: 3, risk: 0, need: 0 }, 6).tone, 'amber');
   const r = pulseSentence({ late: 1, risk: 0, need: 4 }, 10);
-  assert.equal(r.tone, 'red'); assert.equal(r.head, 'يحتاج تدخلك'); assert.equal(r.text, '4 ينتظر قرارك · 1 متأخر');
+  assert.equal(r.tone, 'red'); assert.equal(r.head, 'يحتاج تدخلك'); assert.equal(r.text, '4 يحتاج انتباهك · 1 متأخر');
 });
 
 test('السهم: ↑ ↓ = ولا سهم بلا سابق', () => {

@@ -86,7 +86,7 @@ export function renderRisks(root, store, router, params = {}) {
     <td class="rk-where">${esc([r.org, r.council, r.portfolio].filter(Boolean).join(' · '))}</td>
     <td>${esc(r.statusLabel)}</td>
     <td>${esc(r.owner || '—')}</td>
-    <td class="rk-date${r.review_date && r.review_date <= today && r.status !== 'closed' ? ' late' : ''}">${r.review_date ? esc(dualDate(r.review_date, { year: false })) : '—'}</td>
+    <td class="rk-date${r.review_date && r.review_date <= today && r.status !== 'closed' ? ' late' : ''}">${r.review_date ? esc(dualDate(r.review_date)) : '—'}</td>
     ${acts(r)}
   </tr>`;
 

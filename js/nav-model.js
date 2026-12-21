@@ -95,7 +95,7 @@ export const SECTION_TABS = {
     { key: 'tasks', icon: 'tasks', label: 'مهامي', hint: 'مهامك بمواعيدها', href: '#tasks' },
     { key: 'mine',  icon: 'tasks', label: 'مشاريعي', hint: 'الأعمال التي تديرها أو تعمل فيها', href: '#mine' },
     /* L6: «يحتاج قرارك» كاملاً بأفعال جماعية؛ يتبع المستوى (ليس صفحة شخصية) */
-    { key: 'queue', icon: 'tasks', label: 'الطابور', hint: 'كل ما ينتظر قرارك، بتحديد متعدد', href: '#queue' }
+    { key: 'queue', icon: 'tasks', label: 'الطابور', hint: 'كل ما يحتاج انتباهك، بتحديد متعدد', href: '#queue' }
   ],
   workbench: [
     { key: 'workshops', icon: 'workbench', label: 'ورش العمل', hint: 'المحاضر والبطاقات والاعتماد', href: '#workshops', gate: 'workbench', writers: true, tool: true },

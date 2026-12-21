@@ -17,6 +17,7 @@ import { dayDiff, addDays } from './dates.js';
 import { isRedOpen } from './finance-model.js';
 import { DONE } from './scope-model.js';
 import { latePhase, isDone } from './metrics.js';
+import { isPendingDecision } from './kpi-model.js';   /* T1 */
 import { hasBaseline, LATE_NO_BASELINE, countedWork, needsFormalClose } from './health-model.js';   /* R1: وسم «متأخر (بلا خط أساس)» */   /* L1: تعريف المرحلة المتأخرة الواحد */
 import { visibleWorks, seesPortfolios } from './visible-works.js';
    /* L3: المصفاة الواحدة */
@@ -245,6 +246,12 @@ export function buildCockpit(full = {}, opts = {}) {
     kinds: seePf ? kinds : [], portfolios: seePf, works: works.length,
     /* L1: عدد «متأخر» = عدد احتياجات «متأخر» (الحكم الموحّد)؛ L3: القابلة للفعل و«للمتابعة» معاً كما في #board */
     late: pulse.late.length,
+    /* T1: المحدِّد الواحد (kpi-model.kpisOf) يقرأ هذه: «بلا خطة» بالحكم الموحّد، والقرارات الرسمية وحدها */
+    noPlan: workInfo.filter(x => x.h === 'noplan').length,
+    decisions: { works: works.filter(isPendingDecision).length, plans: needs.some(n => n.type === 'approval') ? 1 : 0,
+      /* T1: القائمة نفسها التي عُدّت (أعمال حية غير منجزة بما فيها المنتجات) + الخطة للمالك */
+      rows: works.filter(isPendingDecision).map(w => ({ id: S(w.id), title: nameOf(w), sub: S(w.orbit_decision).trim(), href: '#item?id=' + enc(S(w.id)) })),
+      planHref: needs.find(n => n.type === 'approval')?.href || '' },
     pulse, counts: { late: pulse.late.length, risk: pulse.risk.length, need: pulse.need.length },
     needs: { all: act, top: act.slice(0, limit), more: Math.max(0, act.length - limit), empty: !act.length },
     follow: { all: follow, n: follow.length, empty: !follow.length }
@@ -256,7 +263,7 @@ export const PULSE_KEYS = ['late', 'risk', 'need'];
 export const PULSE = {
   late: { label: 'متأخر', icon: '⏰', title: 'الأعمال المتأخرة' },
   risk: { label: 'معرّض', icon: '⚠', title: 'الأعمال المعرّضة للخطر' },
-  need: { label: 'ينتظر قراري', icon: '⚖', title: 'ما ينتظر قراري' }
+  need: { label: 'يحتاج انتباهك', icon: '⚖', title: 'ما يحتاج انتباهك' }   /* T1: حجم الطابور، لا القرارات الرسمية */
 };
 export const isPulseKey = (k) => PULSE_KEYS.includes(S(k));
 /* القائمة المستهدفة لرقم: الصفوف نفسها التي عُدّ منها الرقم */
@@ -272,7 +279,7 @@ export function pulseHref(key, level = {}) {
 /* الجملة الواحدة بالحكم: حتمية من الأعداد (works: أعمال النطاق لنسبة المتأخر) */
 export function pulseSentence({ late = 0, risk = 0, need = 0 } = {}, works = 0) {
   const parts = (late || risk) ? [late ? `${late} متأخر` : '', risk ? `${risk} معرّض` : ''].filter(Boolean).join(' و') : 'لا متأخر ولا معرّض';
-  if (need > 0) return { tone: 'red', icon: '🔴', head: 'يحتاج تدخلك', text: `${need} ينتظر قرارك · ${parts}` };
+  if (need > 0) return { tone: 'red', icon: '🔴', head: 'يحتاج تدخلك', text: `${need} يحتاج انتباهك · ${parts}` };
   if (late > 0 && late * 4 >= Math.max(1, works)) return { tone: 'amber', icon: '🟠', head: 'يحتاج متابعة', text: parts };
   return { tone: 'green', icon: '🟢', head: 'على المسار', text: parts };
 }

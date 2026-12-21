@@ -67,7 +67,7 @@ test('الصحة والمؤشرات الستة', () => {
   assert.equal('avgProgress' in m.kpis, false);
 });
 
-test('v6.61 التغطية بتعريف «كل المحافظ»: غير المكتمل الذي له planner_project_id', () => {
+test('T1 التغطية بتعريف «كل المحافظ»: غير المكتمل الذي له خطة أو مراحل', () => {
   const st = mkStore();
   const d = st.full || st;
   const P = d.projects;
@@ -75,9 +75,9 @@ test('v6.61 التغطية بتعريف «كل المحافظ»: غير المك
   P.find(p => p.id === 'a2').planner_project_id = 'pl2';
   P.push({ id: 'dn', name: 'مكتمل', parent_id: 'kA', status: 'completed', planner_project_id: 'pl3' });
   const m = portfolioHome(st, 'pA', opts);
-  /* المكتمل لا يدخل؛ المراحل وحدها لا تكفي (a4 له مراحل وبلا planner) */
-  assert.deepEqual(m.kpis.coverageOf, { withPlan: 2, total: 6 });
-  assert.equal(m.kpis.coverage, 33);
+  /* المكتمل لا يدخل؛ T1: التغطية بقاعدة kpi-model الواحدة (خطة مربوطة أو مراحل يدوية، أي ما ليس «بلا خطة»)، كصف «كل المحافظ» */
+  assert.deepEqual(m.kpis.coverageOf, { withPlan: 5, total: 6 });
+  assert.equal(m.kpis.coverage, 83);
 });
 
 test('ترتيب الاستثناءات: متأخر ثم معرّض ثم بلا خطة ثم بلا تحديث', () => {

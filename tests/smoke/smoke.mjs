@@ -99,6 +99,7 @@ try {
       if (text.length < 10) bad.push('الصفحة فارغة');
       if (MUST_SHOW[r] && !text.includes(MUST_SHOW[r])) bad.push(`لم يظهر «${MUST_SHOW[r]}»`);
       if (overflow > 4) bad.push(`تمرير أفقي ${overflow}px`);
+      { const raw = text.match(/\b(w|pf|council|org)_[a-z0-9_]+\b|\bundefined\b|\bnull\b|\bNaN\b/); if (raw) bad.push(`نص خام «${raw[0]}» (T1: معرّف داخلي أو undefined)`); }
       if (MUST_HASH[r]) { const h = await page.evaluate(() => decodeURIComponent(location.hash)); if (!h.startsWith(MUST_HASH[r])) bad.push(`لم يُحوَّل إلى ${MUST_HASH[r]} (${h})`); }
       if (bad.length) failures.push(`${tag}: ${bad.join(' · ')}`);
       console.log(`${bad.length ? '✗' : '✓'} ${tag}`);

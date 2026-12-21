@@ -94,8 +94,8 @@ function rowHtml(r, anyW, full = {}) {
     ? `<input class="wt-in" type="text" data-wt-edit="owner" value="${attr(r.ownerField)}" placeholder="${attr(r.owner || 'بلا مسؤول')}" maxlength="80" aria-label="${attr(`مسؤول «${r.title}»`)}">`
     : `<span data-wt-owner>${esc(r.owner || '—')}</span>`;
   const due = w && r.dueId
-    ? `<input class="wt-in" type="date" data-wt-edit="due" value="${attr(r.due)}" aria-label="${attr(`موعد «${r.title}»`)}"><small class="wt-dual">${esc(dualDate(r.due, { year: false }))}</small>`
-    : `<span data-wt-due>${r.due ? esc(dualDate(r.due, { year: false })) : '—'}</span>`;
+    ? `<input class="wt-in" type="date" data-wt-edit="due" value="${attr(r.due)}" aria-label="${attr(`موعد «${r.title}»`)}"><small class="wt-dual">${esc(dualDate(r.due))}</small>`
+    : `<span data-wt-due>${r.due ? esc(dualDate(r.due)) : '—'}</span>`;
   return `<tr class="wt-row${sel.has(r.id) ? ' is-sel' : ''}" data-wt-row="${attr(r.id)}" data-council="${attr(r.councilId)}">
     ${anyW ? `<td class="wt-ck" data-label="تحديد">${w ? `<input type="checkbox" data-wt-sel="${attr(r.id)}"${sel.has(r.id) ? ' checked' : ''} aria-label="${attr(`تحديد «${r.title}»`)}">` : ''}</td>` : ''}
     <th scope="row" class="wt-title" data-label="العنوان"><a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(r.title)}</a>${freeTagsHtml(full, findWorkRow(full, r.id)?.row)}</th>

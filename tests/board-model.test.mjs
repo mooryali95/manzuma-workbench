@@ -40,7 +40,7 @@ for (const flat of [false, true]) {
     const R = rowsModel(mkStore({ flat }), F(), { today: T });
     assert.equal(R.rows[0].id, 'pg');
     const g = R.rows.find(r => r.id === 'pg');
-    assert.equal(g.late, 2); assert.equal(g.decisions, 1); assert.equal(g.coverage, 0);
+    assert.equal(g.late, 2); assert.equal(g.decisions, 1); assert.equal(g.coverage, 100, 'T1: المراحل اليدوية خطة (التغطية بقاعدة kpi-model)');
     assert.equal(g.updated, '2026-10-10T08:00:00Z');
     const a = R.rows.find(r => r.id === 'pa');
     assert.equal(a.n, 1, 'المكتمل لا يُعدّ'); assert.equal(a.coverage, 100);

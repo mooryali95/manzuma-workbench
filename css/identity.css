@@ -220,3 +220,8 @@ td[data-kind="operate"] .pd-seg.on{ background:var(--ph-operate); }
 /* نسخة المجلس (الطباعة): الترويسة خارج الورقة */
 body.cb-printing .pu-head{ display:none !important; }
 @media print{ .pu-head .pu-nav, .pu-tx-btn{ display:none; } }
+
+/* T1: عنوان «اليوم» فوق الشريط الأخضر بلون فاتح من الرموز (كان تيلاً على تيل) */
+.td-hero .td-h{ color:var(--on-brand); }
+.td-hero .td-h::before{ background:var(--brand-gold-soft); }
+.td-hero .lead-summary{ color:var(--on-brand); }

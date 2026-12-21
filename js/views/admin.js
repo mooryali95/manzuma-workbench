@@ -22,6 +22,10 @@ import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError, toastInfo } from '../components/toast.js';
 import { renderArchivePanel } from './archive.js';
 import { renderDataHealthPanel } from './data-health.js';
+import { scopeKpis } from '../components/scope-kpis.js';   /* T1 */
+import { basisNote } from '../kpi-model.js';
+import { basisChip } from '../components/kpi-glossary.js';
+import { isDone as isDoneWork } from '../health-model.js';
 import { exportBackup, importBackup, pinBaseline, toggleFlat, govOpeners } from '../components/data-tools.js';
 
 /* حالة الوحدة: التحديد (kind:id) والبحث لكل تبويب */
@@ -120,6 +124,15 @@ function focusAnchor(root, at) {
   } catch {}
 }
 
+/* T1: قائمة الصيانة تعدّ المنجز والمغلق أيضاً؛ حاشية تشرح الفرق عن «الأعمال» في الملخص (المحدِّد الواحد) */
+function worksNote({ tab, councilId, store, full, params }, c) {
+  if (tab !== 'works' || councilId) return '';
+  const K = scopeKpis(store, params || {});
+  if (!K) return '';
+  const done = ['projects', 'products', 'initiatives'].reduce((n, tb) => n + (full?.[tb] || []).filter(x => !x.deleted_at && x.is_active !== false && isDoneWork(x)).length, 0);
+  return ' ' + basisChip(basisNote(c.total, K.works, [{ n: done, label: 'منجزة أو مغلقة' }], 'الأعمال'));
+}
+
 /* ─── التبويبات ذات القوائم ─── */
 function listTab(ctx) {
   const { body, store, tab, writable, status, councilId, full, params } = ctx;
@@ -136,7 +149,7 @@ function listTab(ctx) {
       </div>
       ${writable ? newButtons(tab) : ''}
     </div>
-    <p class="adm-sum muted">${esc(summary)}</p>
+    <p class="adm-sum muted">${esc(summary)}${worksNote(ctx, c)}</p>
     ${tab === 'structure' && writable ? '<p class="adm-extra"><button type="button" class="btn sm ghost" data-structure>🧭 الهيكلة والعملاء…</button></p>' : ''}
     ${tab === 'workbench' ? workbenchSummary(store, params) : ''}
     ${tab === 'structure' && writable && (!ctx.auth || ctx.auth.isOwner) ? '<div class="adm-setup-host og-page" id="adm-setup" tabindex="-1" data-ds-host></div><div class="adm-orgs-host og-page"></div>' : ''}

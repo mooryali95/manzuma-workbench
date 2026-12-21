@@ -18,7 +18,7 @@ import { uid } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { followUp } from '../decisions-model.js';
 import { scopeHealth, latePhases } from '../metrics.js';
-import { buildOrbit, verdict, planSignals, daysAr } from '../orbit-model.js';
+import { buildOrbit, verdict, planSignals } from '../orbit-model.js';
 import { verdictFn, verdictOf, verdictTally, worksInCouncils } from '../health-model.js';   /* R1: مصدر الأرقام الواحد */
 import { taskInOrgScope } from '../task-pf-model.js';   /* R1: «مهامي» بالمستوى */
 import { renderFilterPanel } from '../components/filter-panel.js';
@@ -41,6 +41,10 @@ import { resolveLevel, TOP } from '../level-model.js';
 import { buildCouncilCards, groupingOf, GROUPINGS, CARD_STATUS } from '../council-card-model.js';   /* Q4 */
 import { councilCardHtml, groupSummaryHtml } from '../components/council-card.js';
 import { requestCardCompletion, scheduleMeeting, canActOn } from '../council-card-actions.js';
+import { scopeKpis } from '../components/scope-kpis.js';   /* T1 */
+import { basisNote } from '../kpi-model.js';
+import { basisChip, glossaryHtml } from '../components/kpi-glossary.js';
+import { isDone as isDoneWork } from '../health-model.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const today = () => riyadhToday();   /* v6.58: يوم الرياض لا يوم الجهاز */
@@ -136,6 +140,11 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   /* R1: أعمال النطاق وعدّاد حكمها: الأرقام نفسها في «نظرة» و«كل المحافظ» و«اليوم» */
   const scopeWorks = worksInCouncils(store, councils.map(c => c.id), { pfId: scope.pfId, access });
   const tally = verdictTally(store, scopeWorks, today());
+  /* T1: المحدِّد الواحد؛ القرارات الرسمية = على الأعمال (المدار) + الخطة بانتظار الاعتماد */
+  const K = scopeKpis(store, parseHash(location.hash).params || {});
+  const decN = K ? K.pendingDecisions : om.decisions.length;   /* T1: تعريف واحد (kpi-model) */
+  const structN = sum('items');
+  const structNote = K ? basisNote(structN, tally.n, [{ n: rows.reduce((a, r) => a + r.st.all.filter(isDoneWork).length, 0), label: 'منجزة أو مغلقة' }], 'الأعمال') : null;
   const firstLate = scopeWorks.find(w => verdictOf(store, w, today()) === 'late');
   /* v6.58: إنجاز الكل من الدالة نفسها على كل الأعمال (لا متوسط المتوسطات) */
   const rollAll = rollupProgress(rows.flatMap(r => r.st.all), storeCtx(store, today()));
@@ -153,8 +162,8 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const myToday = myOpen.filter(t => t.due_date === t0).length;
   const critical = sum('critical');
   const attention = [
-    { key: 'decision', n: om.decisions.length, label: isOwner ? 'قرارات تنتظرك' : 'قرارات تنتظر منظومة قيمة', tone: 'decision',
-      sub: om.decisions.length ? `أقدمها منذ ${daysAr(om.decisions[0].decisionDays)}` : 'لا قرارات معلّقة', go: 'orbit' },
+    { key: 'decision', n: decN, label: isOwner ? 'قرارات معلّقة' : 'قرارات معلّقة على منظومة قيمة', tone: 'decision',
+      sub: K?.decisionParts.works ? `${K.decisionParts.works} على الأعمال${K.decisionParts.plans ? ' + خطة بانتظار الاعتماد' : ''}` : decN ? 'خطة بانتظار الاعتماد' : 'لا قرارات معلّقة', go: 'today' },
     { key: 'late', n: tally.late, label: 'متأخرة عن خطتها', tone: 'danger',
       sub: tally.late ? `منها «${trimText(firstLate?.name || firstLate?.name_ar || '', 26)}»` : (tally.noplan ? `${count(tally.noplan, 'work')} بلا خطة ولا مراحل: لا حكم بالتأخير` : 'كل الأعمال في مسار خططها'), go: 'roadmap' },
     { key: 'critical', n: critical, label: 'مهام حرجة متأخرة في الخطط', tone: 'danger',
@@ -196,8 +205,9 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
       ${kpi('أعمال', tally.n, '', 'works')}
       ${kpi('متأخر', tally.late, tally.late ? 'danger' : '', 'late')}
       ${kpi('معرّض للخطر', tally.at_risk, tally.at_risk ? 'warn' : '', 'at_risk')}
-      ${kpi('قرارات تنتظر', om.decisions.length)}
+      ${kpi('قرارات معلّقة', decN, decN ? 'decision' : '', 'decisions')}
     </section>
+    ${glossaryHtml()}
     ${visible.length ? `<ul class="lead-cards">${visible.map(r => { const cc = cardOf.get(String(r.c.id)); return `<li><a class="lead-card" href="${escapeAttr(cc?.hrefs.open || '#councils?f_c=' + encodeURIComponent(r.c.id))}" data-lead-card="${escapeAttr(r.c.id)}">
       <span class="lead-card-head"><b>${escapeText(r.c.icon || '🏛')} ${escapeText(r.c.name_ar || '')}</b><small>${escapeText(cc?.org?.name || '')}</small></span>
       <span class="lead-card-facts tnum">${escapeText(count(r.st.portfolios.length, 'portfolio'))} · متأخر ${r.st.late} · قرارات ${r.st.decisions}</span>
@@ -238,6 +248,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
       <span><b>${councils.length}</b> مجالس</span><span><b>${rows.reduce((a, r) => a + r.st.portfolios.length, 0)}</b> محافظ</span>
       <span><b>${sum('concepts')}</b> مفاهيم</span><span><b>${sum('products')}</b> منتجات</span>
       <span><b>${sum('initiatives')}</b> مبادرات</span><span><b>${sum('projects')}</b> مشاريع</span>
+      ${basisChip(structNote)}
     </p>
     ${scoped && scope.label?.text ? `<p class="cn-note">ضمن النطاق: ${escapeText(String(scope.label.text).replace(/^●\s*/, ''))}</p>` : ''}
 
@@ -291,6 +302,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
     renderCouncils(root, store, router, access, opts);
   }));
   root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
+    if (b.dataset.go === 'today') return router.navigate('today', {});   /* T1: قائمة «قرارات معلّقة» الواحدة */
     if (b.dataset.go === 'tasks') {
       return router.navigate('tasks', pageFilterParams({ sets: { due: ['overdue', 'today'] } }));
     }

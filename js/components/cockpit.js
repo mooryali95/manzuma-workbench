@@ -18,6 +18,8 @@ import { seatsOn } from '../seats-model.js';
 import { miCached } from '../mi-actions.js';
 import { pageDate, riyadhToday } from '../dates.js';
 import { prefs } from '../prefs.js';
+import { kpisOf } from '../kpi-model.js';   /* T1 */
+import { glossaryHtml, decisionsChip, decHref } from './kpi-glossary.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const YEAR = 2027;
@@ -120,6 +122,7 @@ function pulseHtml(m) {
         <span class="ck-stat-row"><b class="ck-stat-n tnum">${x.n}</b>${a ? `<span class="ck-arrow ${attr(a.dir)}${a.good === true ? ' good' : a.good === false ? ' bad' : ''}" data-ck-arrow="${attr(a.dir)}" aria-hidden="true">${a.glyph}${a.delta ? `<small class="tnum">${a.delta}</small>` : ''}</span>` : ''}</span>
       </a></li>`;
     }).join('')}</ul>
+    <div class="kpi-aside">${decisionsChip(kpisOf(m), decHref(m))}${glossaryHtml()}</div>
   </section>`;
 }
 
@@ -217,10 +220,10 @@ export function cockpitHtml(m) {
       <div class="ck-kinds">${m.kinds.map(k => kindCard(k, m.top)).join('')}</div>
     </section>` : ''}
     <section class="ck-layer ck-needs" data-ck-layer="needs" aria-labelledby="ck-needs-h">
-      <div class="ck-layer-head"><h3 class="ck-h" id="ck-needs-h">يحتاج قرارك</h3>${m.needs.all.length ? `<small class="tnum" data-ck-count>${m.needs.all.length}</small>` : ''}
+      <div class="ck-layer-head"><h3 class="ck-h" id="ck-needs-h">يحتاج انتباهك</h3>${m.needs.all.length ? `<small class="tnum" data-ck-count>${m.needs.all.length}</small>` : ''}
         ${closeFormalN(m) ? `<a class="ck-link" href="${attr(queueHref(m) + '&qk=close_formal')}" data-ck-close-all>📁 أغلق الكل <span class="tnum">(${closeFormalN(m)})</span></a>` : ''}
         <a class="ck-link ck-queue-link" href="${attr(queueHref(m))}" data-ck-queue>الطابور ←</a></div>
-      ${m.needs.empty ? (m.follow.empty ? '<p class="ck-clear" data-ck-clear>🟢 لا شيء يحتاجك الآن</p>' : '<p class="ck-clear" data-ck-clear-act>🟢 لا شيء ينتظر قرارك الآن</p>')
+      ${m.needs.empty ? (m.follow.empty ? '<p class="ck-clear" data-ck-clear>🟢 لا شيء يحتاجك الآن</p>' : '<p class="ck-clear" data-ck-clear-act>🟢 لا شيء يحتاج انتباهك الآن</p>')
         : `<ol class="ck-need-list" role="list">${m.needs.all.map(needRow).join('')}</ol>
         ${m.needs.more ? `<button type="button" class="ck-more" data-ck-more aria-expanded="false">عرض الكل <span class="tnum">(${m.needs.all.length})</span></button>` : ''}`}
       ${m.follow.empty ? '' : `<div class="ck-follow" data-ck-follow-group>

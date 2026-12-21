@@ -86,7 +86,7 @@ export function entityCardModel({ card, lens = null, m = null } = {}) {
     numbers: [
       { key: 'late', label: 'متأخر', n: counts.late },
       { key: 'risk', label: 'معرّض', n: counts.risk },
-      { key: 'need', label: 'ينتظر قراري', n: counts.need }
+      { key: 'need', label: 'يحتاج انتباهك', n: counts.need }
     ],
     pfs: card?.pfs || 0, kinds: card?.kinds || [],
     councils: { n: card?.councils?.n || 0, seats: { confirmed: card?.councils?.confirmed || 0, total: card?.councils?.total || 0 }, reqs },

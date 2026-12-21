@@ -1468,3 +1468,25 @@ ul.lead-cards > li{ display:grid; min-width:0; }
 .it-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; min-width: 0; }
 .it-tags-l { font-size: var(--fs-xs); color: var(--ink-3); }
 .it-tags > div { flex: 1 1 14em; min-width: 0; }
+
+/* ─── T1: «قرارات معلّقة» والمسرد وحاشية الأساس المختلف ─── */
+.kpi-aside{ display:flex; flex-wrap:wrap; align-items:flex-start; gap:var(--s-2) var(--s-3); margin-top:var(--s-2); }
+.kpi-dec{ display:inline-flex; align-items:baseline; gap:6px; min-height:32px; padding:4px 12px; border-radius:999px;
+  border:1px solid var(--line); background:var(--paper); color:var(--ink-2); font-size:var(--fs-sm); text-decoration:none; }
+.kpi-dec b{ font-size:15px; color:var(--ink); }
+.kpi-dec small{ color:var(--ink-3); }
+.kpi-dec.on{ border-color:var(--id-teal); }
+.kpi-gl{ position:relative; font-size:var(--fs-sm); }
+.kpi-gl-btn{ cursor:pointer; list-style:none; display:inline-flex; align-items:center; gap:4px; min-height:32px; padding:4px 10px;
+  border-radius:999px; border:1px dashed var(--line-strong); color:var(--ink-2); background:var(--paper); }
+.kpi-gl-btn::-webkit-details-marker{ display:none; }
+.kpi-gl[open] .kpi-gl-btn{ border-style:solid; border-color:var(--id-teal); }
+.kpi-gl-list{ position:absolute; z-index:30; inset-inline-start:0; top:calc(100% + 6px); width:min(340px, calc(100vw - 32px)); margin:0;
+  padding:var(--s-3); border-radius:var(--r-md); border:1px solid var(--line-strong); background:var(--paper); color:var(--ink);
+  box-shadow:var(--shadow-lg); display:grid; gap:var(--s-2); }
+.kpi-gl-row dt{ font-weight:700; color:var(--ink); }
+.kpi-gl-row dd{ margin:0; color:var(--ink-2); line-height:1.6; }
+.kpi-basis{ display:inline-block; margin-inline-start:var(--s-2); padding:2px 8px; border-radius:999px; border:1px solid var(--line);
+  background:var(--paper); color:var(--ink-2); font-size:var(--fs-xs); cursor:help; }
+.bd-kpis + .kpi-basis, .bd-kpis ~ .kpi-gl{ margin-top:var(--s-2); }
+@media (max-width:640px){ .kpi-gl-list{ position:static; width:auto; margin-top:6px; } }
