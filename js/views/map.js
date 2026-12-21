@@ -12,6 +12,7 @@
  * #map?key=concept:ID  (المفاتيح من store.hierarchy: cmo | council | portfolio | concept | item)
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { applyLevel, resolveLevel, levelName } from '../level-model.js';   /* S2 · R1 */
 import { effectiveParams } from '../scope.js';
 import { lensOf, searchMap, mapHref, defaultKey, planCoverage, timelineRows, councilOf, countsLabel } from '../map-model.js';
@@ -121,7 +122,7 @@ export function renderMap(root, store, router, params = {}, access = {}) {
           <li style="--i:${i}">
             <a class="mp-anc" data-kind="${attr(a.kind)}" href="${attr(a.mapHref)}" title="انتقل إلى ${attr(a.name)}">
               <span class="mp-ic" aria-hidden="true">${esc(a.icon)}</span>
-              <span class="mp-anc-tx"><small>${esc(a.levelLabel)}</small><b>${esc(a.name)}</b></span>
+              <span class="mp-anc-tx"><small>${esc(a.levelLabel)}</small><b>${esc(nm(a.name))}</b></span>
             </a>
             <a class="mp-go" href="${attr(a.href)}" aria-label="فتح صفحة ${attr(a.name)}" title="فتح صفحته">↗</a>
           </li>`).join('')}
@@ -131,17 +132,17 @@ export function renderMap(root, store, router, params = {}, access = {}) {
       <article class="mp-focus" data-kind="${attr(N.kind)}" aria-labelledby="mp-title">
         <div class="mp-focus-main">
           <span class="mp-badge"><span aria-hidden="true">${esc(N.icon)}</span> ${esc(N.levelLabel)}</span>
-          <h1 class="mp-title" id="mp-title">${esc(N.name)}</h1>
-          ${P ? `<p class="mp-under">يتبع <a href="${attr(P.mapHref)}">${esc(P.name)}</a></p>` : '<p class="mp-under">أعلى الهيكل</p>'}
+          <h1 class="mp-title" id="mp-title">${esc(nm(N.name))}</h1>
+          ${P ? `<p class="mp-under">يتبع <a href="${attr(P.mapHref)}">${esc(nm(P.name))}</a></p>` : '<p class="mp-under">أعلى الهيكل</p>'}
           <div class="mp-chips">
             ${isItem ? workBadgesFor(full, N.id) : ''}
             ${N.countsText ? `<span class="mp-chip">${esc(N.countsText)}</span>` : '<span class="mp-chip is-dim">لا فروع تحته</span>'}
             ${isProduct ? `<span class="mp-chip${N.planId ? '' : ' is-dim'}">🎯 ${N.planId ? 'جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}
             ${N.status ? `<span class="mp-chip"><i class="mp-dot mp-dot-${attr(N.status)}" aria-hidden="true"></i>${ST[N.status]}</span>` : ''}
-            ${ent ? `<span class="mp-chip">🤝 ${esc(ent.name_ar)}${N.clientStatus && CLIENT_STATUS[N.clientStatus] ? ' · ' + CLIENT_STATUS[N.clientStatus] : ''}</span>` : ''}
+            ${ent ? `<span class="mp-chip">🤝 ${esc(nm(ent.name_ar))}${N.clientStatus && CLIENT_STATUS[N.clientStatus] ? ' · ' + CLIENT_STATUS[N.clientStatus] : ''}</span>` : ''}
             ${N.owner ? `<span class="mp-chip">👤 ${esc(N.owner)}</span>` : ''}
-            ${brand ? `<a class="mp-chip" href="#brands">◆ ${esc(brand.name)}</a>` : ''}
-            ${N.line ? `<span class="mp-chip mp-line" title="الخط (المفهوم)">〰 ${esc(N.line.name)}</span>` : ''}
+            ${brand ? `<a class="mp-chip" href="#brands">◆ ${esc(nm(brand.name))}</a>` : ''}
+            ${N.line ? `<span class="mp-chip mp-line" title="الخط (المفهوم)">〰 ${esc(nm(N.line.name))}</span>` : ''}
           </div>
           <div class="mp-actions">
             ${N.level !== 'cmo' ? `<a class="btn primary" href="${attr(N.href)}">↗ فتح صفحته</a>` : `<a class="btn primary" href="#councils">↗ المجالس</a>`}
@@ -149,7 +150,7 @@ export function renderMap(root, store, router, params = {}, access = {}) {
             ${isItem && !N.planId && canWrite ? `<button class="btn" type="button" data-plan="create" data-id="${attr(N.id)}">＋ إنشاء ${planWord}</button>
               <button class="btn" type="button" data-plan="link" data-id="${attr(N.id)}">🔗 ربط ${planWord}</button>` : ''}
             ${N.level !== 'cmo' ? `<a class="btn" href="#tasks?node=${attr(N.key)}">✓ المهام</a>` : ''}
-            ${P ? `<a class="btn ghost" href="${attr(P.mapHref)}" data-up>↑ إلى ${esc(P.name)}</a>` : ''}
+            ${P ? `<a class="btn ghost" href="${attr(P.mapHref)}" data-up>↑ إلى ${esc(nm(P.name))}</a>` : ''}
           </div>
         </div>
         ${N.progress || L.children.length ? ringHtml(N.progress) : ''}
@@ -245,7 +246,7 @@ function planSection(store, H, node, canWrite, lvData = null) {
     ${others.length ? `<div class="mp-miss">
       <p class="mp-cap">تحتاج خطة <small class="tnum">${others.length}</small></p>
       <ul>${others.slice(0, 12).map(m => `<li data-kind="${attr(m.kind)}">
-        <a class="mp-pill" data-kind="${attr(m.kind)}" href="${attr(m.mapHref)}"><span aria-hidden="true">${esc(m.icon)}</span>${esc(m.name)}</a>
+        <a class="mp-pill" data-kind="${attr(m.kind)}" href="${attr(m.mapHref)}"><span aria-hidden="true">${esc(m.icon)}</span>${esc(nm(m.name))}</a>
         <small>${m.kind === 'product' ? 'خطة جاهزية' : 'خطة ' + esc(m.levelLabel)}</small>
         ${canWrite ? `<span class="mp-miss-act"><button class="btn sm" type="button" data-plan="create" data-id="${attr(m.id)}">＋ إنشاء</button><button class="btn ghost sm" type="button" data-plan="link" data-id="${attr(m.id)}">🔗 ربط</button></span>` : ''}
       </li>`).join('')}</ul>
@@ -260,7 +261,7 @@ function branchHtml(c) {
   return `<article class="mp-card" data-kind="${attr(c.kind)}">
     <a class="mp-card-hd" href="${attr(c.mapHref)}" title="انتقل إلى ${attr(c.name)}">
       <span class="mp-ic" aria-hidden="true">${esc(c.icon)}</span>
-      <span class="mp-card-tx"><small>${esc(c.levelLabel)}${c.status ? ` · <i class="mp-dot mp-dot-${attr(c.status)}" aria-hidden="true"></i>${ST[c.status]}` : ''}${c.kind === 'product' ? ` · <span class="${c.planId ? 'mp-ready' : 'mp-unready'}">${c.planId ? '🎯 جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}</small><b>${esc(c.name)}</b>${c.line ? `<span class="mp-line" title="الخط (المفهوم)">〰 ${esc(c.line.name)}</span>` : ''}</span>
+      <span class="mp-card-tx"><small>${esc(c.levelLabel)}${c.status ? ` · <i class="mp-dot mp-dot-${attr(c.status)}" aria-hidden="true"></i>${ST[c.status]}` : ''}${c.kind === 'product' ? ` · <span class="${c.planId ? 'mp-ready' : 'mp-unready'}">${c.planId ? '🎯 جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}</small><b>${esc(nm(c.name))}</b>${c.line ? `<span class="mp-line" title="الخط (المفهوم)">〰 ${esc(nm(c.line.name))}</span>` : ''}</span>
     </a>
     <a class="mp-go" href="${attr(c.href)}" aria-label="فتح صفحة ${attr(c.name)}" title="فتح صفحته">↗</a>
     ${c.countsText || p ? `<div class="mp-card-meta">
@@ -272,7 +273,7 @@ function branchHtml(c) {
 }
 
 const chip = (n) => `<a class="mp-pill" data-kind="${attr(n.kind)}" href="${attr(n.mapHref)}" title="${attr(n.levelLabel + ': ' + n.name)}">
-  <span aria-hidden="true">${esc(n.icon)}</span>${n.status ? `<i class="mp-dot mp-dot-${attr(n.status)}" aria-hidden="true"></i>` : ''}${esc(n.name)}</a>`;
+  <span aria-hidden="true">${esc(n.icon)}</span>${n.status ? `<i class="mp-dot mp-dot-${attr(n.status)}" aria-hidden="true"></i>` : ''}${esc(nm(n.name))}</a>`;
 
 function ringHtml(p) {
   const r = 34, c = 2 * Math.PI * r, v = p ? Math.max(0, Math.min(100, p.pct)) : 0;
@@ -296,7 +297,7 @@ function wireSearch(root, H, router) {
       <li role="option" id="mp-r${i}" aria-selected="${i === at}" class="${i === at ? 'on' : ''}" data-kind="${attr(h.kind)}">
         <a href="${attr(mapHref(h.key))}" data-key="${attr(h.key)}">
           <span class="mp-ic" aria-hidden="true">${esc(h.icon)}</span>
-          <span class="mp-r-tx"><b>${esc(h.name)}</b><small>${esc(h.levelLabel)}${h.path ? ' · ' + esc(h.path) : ''}</small></span>
+          <span class="mp-r-tx"><b>${esc(nm(h.name))}</b><small>${esc(h.levelLabel)}${h.path ? ' · ' + esc(h.path) : ''}</small></span>
         </a></li>`).join('')
       : '<li class="mp-r-none">لا عنصر بهذا الاسم</li>';
     input.setAttribute('aria-activedescendant', hits.length ? 'mp-r' + at : '');

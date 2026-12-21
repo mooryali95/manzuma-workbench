@@ -8,6 +8,7 @@
  *  • البراند (f_b) نطاق كامل: داخل الكيان أعمال البراند فيه، وفي القمة (f_o=&f_b=) كيانات البراند وأعماله كلها.
  * للقراءة: بلا أفعال تحرير. النماذج: entity-grid-model.js وcreated-by-model.js.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { homeCards } from '../home-model.js';
 import { orgLens } from '../lenses-model.js';
 import { entityGrid, entityCardModel, GRID_ROWS, cellKey } from '../entity-grid-model.js';
@@ -51,7 +52,7 @@ export function renderEntities(root, store, router, params = {}) {
     return entityCardModel({ card: c, lens: lens.get(c.id), m });
   });
   const card = (e) => `<article class="ln-card en-card tone-${attr(e.verdict.tone)}" data-entity="${attr(e.id)}">
-      <h3><a href="#entities?${attr(lvQ(e.id))}" data-entity-open="${attr(e.id)}">${esc(e.name)}</a>
+      <h3><a href="#entities?${attr(lvQ(e.id))}" data-entity-open="${attr(e.id)}">${esc(nm(e.name))}</a>
         <a class="en-sum" href="${attr(`#org?o=${enc(e.id)}&${lvQ(e.id)}`)}">الملخص ←</a></h3>
       <p class="en-verdict" data-entity-verdict="${attr(e.verdict.tone)}">${esc(e.verdict.text)}</p>
       <ul class="en-nums" role="list">${e.numbers.map(x => `<li><a class="en-num ${attr(x.key)}" href="${attr('#entities?' + lvQ(''))}" data-dr="${attr(`n:${x.key}|${e.id}`)}" data-entity-num="${attr(x.key)}" data-n="${x.n}"
@@ -63,11 +64,11 @@ export function renderEntities(root, store, router, params = {}) {
       ${progress(e.councils.seats.confirmed, e.councils.seats.total, 'المقاعد المؤكدة')}
       ${progress(e.councils.reqs.done, e.councils.reqs.total, 'المتطلبات المنجزة')}
       <h4>البراندات <small class="tnum">${e.brands.length}</small></h4>
-      ${e.brands.length ? `<ul class="en-brands" data-brands>${e.brands.map(b => `<li><a href="${attr(b.href)}">◆ ${esc(b.name)}</a> <small class="it-muted">${esc(b.rel)}</small></li>`).join('')}</ul>` : '<p class="it-muted">لا براندات.</p>'}
+      ${e.brands.length ? `<ul class="en-brands" data-brands>${e.brands.map(b => `<li><a href="${attr(b.href)}">◆ ${esc(nm(b.name))}</a> <small class="it-muted">${esc(b.rel)}</small></li>`).join('')}</ul>` : '<p class="it-muted">لا براندات.</p>'}
     </article>`;
   root.innerHTML = `<section class="ln-page en-page" data-entities="top">
     <header class="ln-hero">
-      <div><h2 class="ln-h">الكيانات${brand ? ` · ◆ ${esc(brand.name_ar || brand.name || '')}` : ''}</h2>
+      <div><h2 class="ln-h">الكيانات${brand ? ` · ◆ ${esc(nm(brand.name_ar || brand.name || ''))}` : ''}</h2>
         <p class="ln-sub">${esc(pageDate(today))} · ${esc(count(cards.length, 'org'))}</p></div>
     </header>
     ${cards.length ? `<div class="ln-cards en-cards">${cards.map(card).join('')}</div>` : '<p class="it-muted ln-empty">لا كيانات في هذا النطاق بعد.</p>'}
@@ -106,7 +107,7 @@ function renderGrid(root, store, level, today, lvQ) {
     <div class="ln-legend en-legend" aria-label="مفتاح الألوان">${['late', 'at_risk', 'on_track', 'noplan'].map(k => `<span><i class="ln-dot ${k}" aria-hidden="true"></i>${esc(HEALTH_LABEL[k])}</span>`).join('')}</div>
     ${G.cols.length ? `<div class="ln-scroll en-scroll" role="region" aria-label="شبكة المحافظ بالنوع والمجالس" tabindex="0">
       <table class="ln-table en-grid" data-grid>
-        <thead><tr><th scope="col">المحفظة</th>${G.cols.map(c => `<th scope="col" data-council="${attr(c.id)}">${esc(c.name)}</th>`).join('')}</tr></thead>
+        <thead><tr><th scope="col">المحفظة</th>${G.cols.map(c => `<th scope="col" data-council="${attr(c.id)}">${esc(nm(c.name))}</th>`).join('')}</tr></thead>
         <tbody>${GRID_ROWS.map(r => `<tr data-kind="${attr(r.id)}"><th scope="row"><span aria-hidden="true">${r.icon}</span> ${esc(r.label)}</th>${G.cols.map(c => cell(r, c)).join('')}</tr>`).join('')}</tbody>
       </table>
     </div>` : '<p class="it-muted ln-empty">لا مجالس لهذا الكيان بعد.</p>'}
@@ -129,7 +130,7 @@ function renderCouncilsOnly(root, store, level, today, lvQ) {
     </header>
     ${createdHtml(full, level.orgId)}
     <p class="it-muted" data-entities-empty>شبكة المحافظ تحتاج صلاحية «المحافظ»؛ تظهر هنا المجالس وحدها.</p>
-    ${cs.length ? `<ul class="ln-mini" data-councils>${cs.map(c => `<li data-council="${attr(c.id)}"><span>${esc(c.name)} <small class="it-muted">${esc(c.kindLabel)}</small></span>
+    ${cs.length ? `<ul class="ln-mini" data-councils>${cs.map(c => `<li data-council="${attr(c.id)}"><span>${esc(nm(c.name))} <small class="it-muted">${esc(c.kindLabel)}</small></span>
       <span class="tnum">المقاعد ${c.seats.confirmed}/${c.seats.total}${c.reqs.seeded ? ` · المتطلبات ${c.reqs.done}/${c.reqs.total}` : ''}</span></li>`).join('')}</ul>` : '<p class="it-muted">لا مجالس لهذا الكيان بعد.</p>'}
   </section>`;
 }

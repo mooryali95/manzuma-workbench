@@ -5,6 +5,7 @@
  *  (2) داخل نطاق «منظومة» لا لاحقة «— منظومة»، وفي القمة تبقى لتمييز الكيانات.
  *  (3) «المسارات» (تأسيس/نمو/رؤية) لا «المحافظ» في ملخص الأنواع، والأعداد بمعدودها «3 مسارات · N محفظة».
  *  (4) الزوج «‹المسار› · ‹المجلس›» على صفوف المحافظ وبطاقاتها وبطاقات المجالس وجدول الأعمال.
+ *  (6) aria-label بطاقة المجلس = الاسم الظاهر. (7) النص الحر وقيم النماذج حرفية في نموذج التعديل وبعد الحفظ.
  *  (5) 390px: لا تمرير أفقي، ولا أخطاء JavaScript.
  *   node tests/e2e/one-language.e2e.mjs      (يحتاج playwright)
  */
@@ -103,6 +104,28 @@ try {
     await go(page, '#councils', 'org_m');
     const cc = await texts(page, '.cc-track[data-track-council]');
     check(!cc.length || cc.some(p => /^(تأسيس|نمو|رؤية) · /.test(p)), 'بطاقة المجلس بمسارها', short(cc.join(' | ')));
+
+    /* (6) الاسم للعرض وحده: aria-label بطاقة المجلس = الاسم الظاهر */
+    if (mode === 'ops') {
+    await go(page, '#councils', 'org_m');
+    const ar = await page.evaluate(() => { const a = document.querySelector('[data-cc="c_m_trustees"]'); return a ? [a.getAttribute('aria-label'), a.querySelector('.cc-name')?.textContent.trim()] : null; });
+    check(ar && ar[0] === ar[1] && ar[1] === 'مجلس الأمناء', 'aria-label بطاقة المجلس يطابق الاسم الظاهر', JSON.stringify(ar));
+    }
+    /* (7) النص الحر وقيم النماذج حرفية: الوصف يبقى كما كُتب في النموذج وبعد الحفظ */
+    if (mode === 'ops') {
+      const TXT = 'قرار المجلس الأمناء — منظومة، ثم يُرفع (منظومة) — منظومة';
+      await page.evaluate((t) => window.__mw.store.actUpdate('councils', 'c_m_trustees', { description_ar: t }, 'اختبار'), TXT);
+      await go(page, '#councils', 'org_m');
+      await page.locator('[data-edit="c_m_trustees"]').first().click();
+      await page.waitForSelector('textarea[data-name="description_ar"]', { timeout: 5000 }).catch(() => {});
+      const form = await page.evaluate(() => [document.querySelector('textarea[data-name="description_ar"]')?.value, document.querySelector('input[data-name="name_ar"]')?.value]);
+      check(form[0] === TXT, 'الوصف حرفي في نموذج التعديل', JSON.stringify(form[0]));
+      check(form[1] === 'المجلس الأمناء — منظومة', 'اسم المجلس في النموذج كما خُزّن (لا تعديل صامت)', JSON.stringify(form[1]));
+      await page.locator('#modal-confirm').click();
+      await page.waitForTimeout(700);
+      const saved = await page.evaluate(() => { const c = window.__mw.store.full.councils.find(x => x.id === 'c_m_trustees'); return [c.description_ar, c.name_ar]; });
+      check(saved[0] === TXT && saved[1] === 'المجلس الأمناء — منظومة', 'بعد الحفظ: الوصف والاسم المخزنان بلا تغيير', JSON.stringify(saved));
+    }
 
     /* (5) */
     if (vp.width === 390) for (const h of ['#home', '#board', '#councils']) { await go(page, h, 'org_m'); check(!(await hScroll(page)), `${h}: لا تمرير أفقي`); }

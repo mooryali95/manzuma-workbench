@@ -11,6 +11,7 @@
  * يعمل في الوضعين: المسطّح وغيره (المحفظة تُقرأ من السلسلة الظاهرة pathOf في الحالتين).
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { trackCouncil } from '../terms.js';   /* T3 */
 import { groupByEntity, entityLabeler, isTopLevel } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, isOwnerOf } from '../components/entity-groups.js';
@@ -121,7 +122,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     const lab = isTopLevel(store, 'board', params, effectiveParams(params)) ? entityLabeler(R.rows.filter(r => !r.synthetic), r => r.name, r => r.councilId, store.full) : null;
     const nameOf = (r) => (lab && !r.synthetic ? lab(r) : r.name);
     const rowHtml = (r) => `<div class="bd-li" role="listitem"><a class="bd-row${r.synthetic ? ' loose' : ''}" href="${attr(r.href)}"${r.synthetic ? ' title="أعمال تحت المجلس أو مفهوم بلا محفظة — تُفتح في الشجرة الكبرى"' : ''}>
-      <span class="bd-r-name">${r.pinned ? '<span class="bd-star" aria-label="مثبّتة">★</span>' : ''}<i class="bd-dot" style="${r.color ? `background:${attr(r.color)}` : ''}"></i><b>${esc(nameOf(r))}</b>${gc ? '' : `<small data-track-council>${esc(r.synthetic ? r.councilName : trackCouncil(r.track, r.councilName))}</small>`}</span>
+      <span class="bd-r-name">${r.pinned ? '<span class="bd-star" aria-label="مثبّتة">★</span>' : ''}<i class="bd-dot" style="${r.color ? `background:${attr(r.color)}` : ''}"></i><b>${esc(nm(nameOf(r)))}</b>${gc ? '' : `<small data-track-council>${esc(r.synthetic ? r.councilName : trackCouncil(r.track, r.councilName))}</small>`}</span>
       <span class="bd-r-health">${healthBar(r.health, r.n)}<small class="tnum">${r.n}</small></span>
       <span class="bd-r-late tnum${r.late ? ' on' : ''}" title="${HEALTH_LABEL.late}"><em>${HEALTH_LABEL.late}</em>${r.late}</span>
       <span class="bd-r-cov tnum" title="تغطية الخطط"><em>التغطية</em>${r.coverage == null ? '—' : r.coverage + '٪'}</span>
@@ -141,7 +142,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     body = `<div class="bd-rowsbox" data-fincols="${cols.size}"${gby ? ` data-gby="${gby}"` : ''}${eg ? ' data-gby="entity"' : ''}>${head}${eg
       ? entityGroupsHtml(eg, (rows) => list(rows), { isOwner: isOwnerOf(store) })
       : groups
-      ? groups.map(g => `<h2 class="bd-ghead">${esc(g.name)} <small class="tnum">${g.rows.length}</small></h2>${list(g.rows)}`).join('')
+      ? groups.map(g => `<h2 class="bd-ghead">${esc(nm(g.name))} <small class="tnum">${g.rows.length}</small></h2>${list(g.rows)}`).join('')
       : list(R.rows)}</div>`;
   }
 
@@ -155,7 +156,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     <p class="lead-summary" data-lead-summary>${esc(leadTallyLine(t))}</p>
     ${kpiHtml}
     ${cards.length ? `<ul class="lead-cards">${cards.map(r => `<li><a class="lead-card" href="${attr(r.href)}" data-lead-card="${attr(r.id)}" data-dr="${attr('pf:' + r.id)}">
-      <span class="lead-card-head"><b>${esc(r.name)}</b><small data-track-council>${esc(trackCouncil(r.track, r.councilName || ''))}</small></span>
+      <span class="lead-card-head"><b>${esc(nm(r.name))}</b><small data-track-council>${esc(trackCouncil(r.track, r.councilName || ''))}</small></span>
       ${healthBar(r.health, r.n)}
       <span class="lead-card-facts tnum">${count(r.n, 'work')} · ${HEALTH_LABEL.late} ${r.late} · قرارات ${r.decisions}</span>
     </a></li>`).join('')}</ul>` : '<div class="bd-empty"><p>لا محافظ ظاهرة في هذا النطاق.</p></div>'}
@@ -194,8 +195,8 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
 function orgMatrixHtml(store, rows) {
   const M = orgKindMatrix(store, rows);
   if (!M.rows.length || !M.cols.length) return '<div class="bd-empty"><p>لا كيانات بعد.</p><small>رتّب الهيكل من «الإدارة ← الهيكل ← معالج الهيكل».</small></div>';
-  const head = `<tr><th scope="col" class="bd-corner">الكيان</th>${M.cols.map(c => `<th scope="col" data-kind="${attr(c.id)}">${c.color ? `<i class="bd-dot kind-${attr(c.color)}"></i>` : ''}محافظ ${esc(c.name)}</th>`).join('')}</tr>`;
-  const body = M.rows.map(r => `<tr data-org="${attr(r.id)}"><th scope="row"><a href="${r.id.startsWith('_') ? '#board' : '#org?o=' + attr(encodeURIComponent(r.id))}">${esc(r.name)}</a></th>${M.cols.map(c => {
+  const head = `<tr><th scope="col" class="bd-corner">الكيان</th>${M.cols.map(c => `<th scope="col" data-kind="${attr(c.id)}">${c.color ? `<i class="bd-dot kind-${attr(c.color)}"></i>` : ''}محافظ ${esc(nm(c.name))}</th>`).join('')}</tr>`;
+  const body = M.rows.map(r => `<tr data-org="${attr(r.id)}"><th scope="row"><a href="${r.id.startsWith('_') ? '#board' : '#org?o=' + attr(encodeURIComponent(r.id))}">${esc(nm(r.name))}</a></th>${M.cols.map(c => {
     const x = r.cells.get(c.id);
     if (!x) return `<td class="xm-cell is-empty" data-cell="${attr(c.id)}">—</td>`;
     const lab = `${HEALTH_LABEL[x.dot] || ''}${x.score != null ? ` · ${x.score}٪ على المسار` : ''} · ${count(x.n, 'work')}`;
@@ -220,7 +221,7 @@ function valueMatrixHtml(store, works, finIdx) {
   const x = (p) => W - P - p.nx * (W - 2 * P);   /* RTL: التكلفة تزيد نحو اليسار */
   const y = (p) => H - P - p.ny * (H - 2 * P);
   const q = (k, tx, ty, anchor) => `<text class="vm-q" x="${tx}" y="${ty}" text-anchor="${anchor}">${esc(QUADRANTS[k])}</text>`;
-  const dots = pts.map(p => `<a href="#item?id=${attr(encodeURIComponent(p.id))}"><circle class="vm-dot" data-q="${quadrantOf(p)}" cx="${x(p).toFixed(1)}" cy="${y(p).toFixed(1)}" r="7"><title>${esc(p.name)} · ${esc(QUADRANTS[quadrantOf(p)])}</title></circle></a>`).join('');
+  const dots = pts.map(p => `<a href="#item?id=${attr(encodeURIComponent(p.id))}"><circle class="vm-dot" data-q="${quadrantOf(p)}" cx="${x(p).toFixed(1)}" cy="${y(p).toFixed(1)}" r="7"><title>${esc(nm(p.name))} · ${esc(QUADRANTS[quadrantOf(p)])}</title></circle></a>`).join('');
   return `<section class="vm card" aria-label="مصفوفة القيمة مقابل التكلفة">
     <h2 class="vm-h">مصفوفة القيمة مقابل التكلفة <small>(Value vs cost)</small></h2>
     <svg class="vm-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${attr(pts.length + ' نقطة')}" preserveAspectRatio="xMidYMid meet">
@@ -255,11 +256,11 @@ function matrixHtml(store, f, params, today) {
     return `<span class="bd-ring" style="background:conic-gradient(${stops})" aria-hidden="true"></span>`;
   };
   const head = `<tr><th scope="col" class="bd-corner">المحفظة</th>${M.cols.map(c =>
-    `<th scope="col"${c.key === NONE ? ' class="bd-none"' : ''}>${c.color ? `<i class="bd-dot" style="background:${attr(c.color)}"></i>` : ''}${esc(c.name)}${c.isDefault ? ' <small>(افتراضي)</small>' : ''}</th>`).join('')}<th scope="col">المجموع</th></tr>`;
+    `<th scope="col"${c.key === NONE ? ' class="bd-none"' : ''}>${c.color ? `<i class="bd-dot" style="background:${attr(c.color)}"></i>` : ''}${esc(nm(c.name))}${c.isDefault ? ' <small>(افتراضي)</small>' : ''}</th>`).join('')}<th scope="col">المجموع</th></tr>`;
   const rows = M.councils.map(cg => `
-    <tr class="bd-council"><th colspan="${M.cols.length + 2}" scope="rowgroup">${esc(cg.name)}</th></tr>
+    <tr class="bd-council"><th colspan="${M.cols.length + 2}" scope="rowgroup">${esc(nm(cg.name))}</th></tr>
     ${cg.rows.map(r => `<tr>
-      <th scope="row"${r.pf.synthetic ? ' class="bd-loose"' : ''}><a href="${r.pf.synthetic ? attr('#tree?mode=big' + lvQs + (r.pf.councilId ? '&f_c=' + encodeURIComponent(r.pf.councilId) : '')) : '#portfolio?pf=' + attr(encodeURIComponent(r.pf.id))}">${esc(r.pf.name)}</a></th>
+      <th scope="row"${r.pf.synthetic ? ' class="bd-loose"' : ''}><a href="${r.pf.synthetic ? attr('#tree?mode=big' + lvQs + (r.pf.councilId ? '&f_c=' + encodeURIComponent(r.pf.councilId) : '')) : '#portfolio?pf=' + attr(encodeURIComponent(r.pf.id))}">${esc(nm(r.pf.name))}</a></th>
       ${M.cols.map(c => {
         const cell = r.cells.get(c.key);
         if (!cell) return '<td class="bd-cell empty">·</td>';
@@ -294,14 +295,14 @@ function cardsHtml(store, M, selPf, selCol, group) {
   const list = M.items.filter(x => String(x.pf.id) === selPf && x.col === selCol);
   const col = M.cols.find(c => c.key === selCol);
   const pfName = list[0]?.pf.name || store.hierarchy.nodes.get('portfolio:' + selPf)?.name || '';
-  const head = `<div class="bd-cards-head"><h2>${esc(pfName)} · ${esc(col?.name || '')} <small class="tnum">(${list.length})</small></h2>
+  const head = `<div class="bd-cards-head"><h2>${esc(pfName)} · ${esc(nm(col?.name || ''))} <small class="tnum">(${list.length})</small></h2>
     <button type="button" class="btn btn-ghost btn-sm bd-clear">إغلاق</button></div>`;
   if (!list.length) return `<section class="bd-cards">${head}<div class="bd-empty"><p>لا عناصر في هذه الخلية.</p></div></section>`;
   const brands = new Map((store.brands || []).map(b => [String(b.id), b]));
   const inCell = new Set(list.map(x => x.node.key));
   const chips = (it) => {
     const n = it.node, b = it.brandId != null ? brands.get(String(it.brandId)) : null;
-    return `${n.lineName ? `<span class="bd-chip line">الخط: ${esc(n.lineName)}</span>` : ''}${b ? `<span class="bd-chip brand" style="--chip:${attr(b.color || 'var(--ink-3)')}"><i class="bd-dot" style="background:var(--chip)"></i>${esc(b.name)}</span>` : ''}`;
+    return `${n.lineName ? `<span class="bd-chip line">الخط: ${esc(n.lineName)}</span>` : ''}${b ? `<span class="bd-chip brand" style="--chip:${attr(b.color || 'var(--ink-3)')}"><i class="bd-dot" style="background:var(--chip)"></i>${esc(nm(b.name))}</span>` : ''}`;
   };
   /* R3: النوع والحالة شارتان تضبطان رقاقة السياق (النوع/الحالة صارا في شريط السياق وحده) */
   const badge = (h) => h === 'noplan' ? `<span class="bd-badge ${h}">${HEALTH_LABEL[h]}</span>` : cxTagHtml('s', h, HEALTH_LABEL[h], h === 'paused' ? 'badge-paused' : 'bd-badge ' + h);
@@ -319,10 +320,10 @@ function cardsHtml(store, M, selPf, selCol, group) {
     const kids = children.get(it.node.key) || [];
     return `<article class="bd-card ${it.health}">
       <div class="bd-card-top">${cxTagHtml('t', it.node.kind, LEVEL[it.node.kind]?.label || '', 'bd-kind') || `<span class="bd-kind">${esc(LEVEL[it.node.kind]?.label || '')}</span>`}${badge(it.health)}</div>
-      <a class="bd-card-title" href="#item?id=${attr(encodeURIComponent(it.node.id))}">${esc(it.node.name)}</a>
+      <a class="bd-card-title" href="#item?id=${attr(encodeURIComponent(it.node.id))}">${esc(nm(it.node.name))}</a>
       <div class="bd-chips">${workBadgesFor(store.full, it.node.id)}${chips(it)}</div>
       ${kids.length ? `<div class="bd-strip" aria-label="المشاريع">${kids.map(k =>
-        `<a class="bd-proj ${k.health}" href="#item?id=${attr(encodeURIComponent(k.node.id))}" title="${attr(HEALTH_LABEL[k.health])}"><i class="bd-dot ${k.health}"></i>${esc(k.node.name)}</a>`).join('')}</div>` : ''}
+        `<a class="bd-proj ${k.health}" href="#item?id=${attr(encodeURIComponent(k.node.id))}" title="${attr(HEALTH_LABEL[k.health])}"><i class="bd-dot ${k.health}"></i>${esc(nm(k.node.name))}</a>`).join('')}</div>` : ''}
     </article>`;
   }).join('');
   return `<section class="bd-cards" aria-live="polite">${head}<div class="bd-grid">${cards}</div></section>`;

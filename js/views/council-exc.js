@@ -7,6 +7,7 @@
  *  - كل عمل رابط إلى المقارنة (الخط ← الحالي). بلا خط ساري: لا بطاقة.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { buildMembers, scheduleVariance, cmpParam, blLabel } from '../baseline-model.js';
 import { earnedScheduleByItem, finVariance, exceptions, tolFor, EXC_LABEL } from '../variance-model.js';
 import { liveFin } from './variance.js';
@@ -54,7 +55,7 @@ export function councilExcHtml(r, { max = 5 } = {}) {
   const shown = r.ex.slice(0, max);
   return `<section class="td-exc" data-dash-exc="${r.ex.length}" aria-labelledby="td-exc-h">${head}
     <ul class="td-exc-list" role="list">${shown.map(e => `<li data-dash-exc-item="${attr(e.item_id)}"><a href="${attr(href)}">
-      <b>${esc(e.name)}</b> ${e.reasons.map(x => `<span class="fin-chip" data-tone="red">${esc(EXC_LABEL[x.kind])} ${esc(val(x))}</span>`).join(' ')}</a></li>`).join('')}</ul>
+      <b>${esc(nm(e.name))}</b> ${e.reasons.map(x => `<span class="fin-chip" data-tone="red">${esc(EXC_LABEL[x.kind])} ${esc(val(x))}</span>`).join(' ')}</a></li>`).join('')}</ul>
     ${r.ex.length > max ? `<a class="td-exc-more" href="${attr(href)}">و${r.ex.length - max} غيرها في المقارنة ←</a>` : ''}
   </section>`;
 }

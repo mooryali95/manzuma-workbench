@@ -6,6 +6,7 @@
  * R4: الأرقام وبطاقات الأنواع تحمل data-dr فتفتح درج التفصيل (drill-drawer.js) بدل صفحة التشغيل.
  * للقراءة: الفعلان الوحيدان «اعتمد» على القرار، وضبط هدف السنة للمالك. بلا جداول ولا خانات ولا «＋ إضافة».
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { execNumbers, execNeeds, execBlocks, EXEC_NEED_MAX } from '../exec-summary-model.js';
 import { kindCard, targetsHtml, queueHref as queueOf } from './cockpit.js';
 import { pageDate } from '../dates.js';
@@ -19,7 +20,7 @@ const NUM_ICON = { late: '⏰', risk: '⚠', need: '⚖' };
 function needRow(n) {
   return `<li class="ex-need" data-ck-need="${attr(n.type)}" data-exec-need>
     <span class="ck-need-icon ${attr(n.type)}" aria-hidden="true">${n.icon}</span>
-    <span class="ck-need-body">${n.act ? `<span class="ck-need-title">${esc(n.title)}</span>` : `<a class="ck-need-title" href="${attr(n.href)}">${esc(n.title)}</a>`}
+    <span class="ck-need-body">${n.act ? `<span class="ck-need-title">${esc(n.type === 'task' ? n.title : nm(n.title))}</span>` : `<a class="ck-need-title" href="${attr(n.href)}">${esc(n.type === 'task' ? n.title : nm(n.title))}</a>`}
       <span class="ck-need-sub"><span class="ck-need-type">${esc(n.label)}</span> · ${esc(n.sub)}</span></span>
     ${n.act ? `<a class="ck-act" href="${attr(n.href)}" data-ck-act="${attr(n.type)}" data-exec-approve>${esc(n.action)}</a>` : ''}</li>`;
 }
@@ -35,7 +36,7 @@ export function execSummaryHtml(m, { scopeName = '', entitiesHtml = '', queueHre
   const blocks = execBlocks({ kinds: !!m.portfolios, needs: true, targets: true, entities: !!entitiesHtml });
   const html = {
     verdict: `<header class="ex-block ex-verdict tone-${attr(v.tone)}" data-exec-block="verdict">
-        <p class="ex-eyebrow">الملخص التنفيذي · ${esc(m.name)} · <span>${esc(pageDate(m.today))}</span></p>
+        <p class="ex-eyebrow">الملخص التنفيذي · ${esc(nm(m.name))} · <span>${esc(pageDate(m.today))}</span></p>
         <h2 class="ex-sentence" data-exec-verdict="${attr(v.tone)}">${esc(v.text)}</h2>
       </header>`,
     numbers: `<section class="ex-block ex-numbers" data-exec-block="numbers" data-ck-pulse aria-label="الأرقام الثلاثة">

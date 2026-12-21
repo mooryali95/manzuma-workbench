@@ -6,6 +6,7 @@
  * لا طلب إلى «رؤية»: القراءة من النسخة المحلية المختومة وحدها.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { earnedScheduleByItem, finVariance, finRollup, exceptions, tolFor, levelOfScope, indexTone, slipTone, validateTol,
   TONE_LABEL, EXC_LABEL, TOL_LEVEL_LABEL } from '../variance-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -63,7 +64,7 @@ function exceptionsHtml(ex) {
   if (!ex.length) return '<p class="var-ok" data-var-exc="0">لا استثناءات: لا مؤشر تحت الحد الأحمر ولا انزياح فوق الحد.</p>';
   const val = (r) => (r.kind === 'slip' ? `${r.value} يوماً` : fmtIdx(r.value));
   return `<div class="var-exc" data-var-exc="${ex.length}" role="status"><b>استثناءات (${ex.length})</b>
-    <ul>${ex.map(e => `<li data-var-exc-item="${attr(e.item_id)}"><b>${esc(e.name)}</b>: ${e.reasons.map(r =>
+    <ul>${ex.map(e => `<li data-var-exc-item="${attr(e.item_id)}"><b>${esc(nm(e.name))}</b>: ${e.reasons.map(r =>
       `<span class="fin-chip" data-tone="red">${esc(EXC_LABEL[r.kind])} ${esc(val(r))}</span>`).join(' ')}
       <span class="var-hint">يقترح قراراً أو إعادة تأسيس</span></li>`).join('')}</ul></div>`;
 }

@@ -5,6 +5,7 @@
  *                        وأفعال: اشغل · ادعُ · ثبّت · أعِد مقترحاً · فرّغ · الصفة، و«اطلب إكمال المجلس» وعدد المقاعد.
  * التثبيت مستقل عن الانتماء.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { affiliationIn, personOptions, gapActions } from '../governance-model.js';
 import { saveMembership } from '../components/resource-memberships.js';
 import { termPanel, bindTerms } from '../components/term-panel.js';
@@ -60,7 +61,7 @@ export function renderSeats(root, store, router, params = {}) {
 /* بطاقة مجلس في النظرة العامة */
 const cardOf = ({ council: c, seats, sum: S }) => `
         <a class="st-card" href="#seats?council=${encodeURIComponent(c.id)}" data-council="${attr(c.id)}">
-          <span class="st-card-h"><span class="st-card-n">${esc(c.icon || '🏛')} ${esc(c.name_ar || '')}</span>${verdictChip(S)}</span>
+          <span class="st-card-h"><span class="st-card-n">${esc(c.icon || '🏛')} ${esc(nm(c.name_ar || ''))}</span>${verdictChip(S)}</span>
           ${seatArcSvg(seats, { label: c.name_ar })}
           <span class="st-line tnum">${esc(S.line)}</span>
           <span class="st-bar" aria-hidden="true"><i style="width:${S.pct}%"></i></span>
@@ -79,7 +80,7 @@ function renderOne(root, store, router, council) {
         <div class="st-arc-mid"><b class="tnum">${S.confirmed}/${S.total}</b><span>مثبت</span></div>
       </div>
       <div class="st-hero-t">
-        <h2 class="st-h">${esc(council.icon || '🏛')} ${esc(council.name_ar || '')}</h2>
+        <h2 class="st-h">${esc(council.icon || '🏛')} ${esc(nm(council.name_ar || ''))}</h2>
         <p class="st-sub">${verdictChip(S)} <span class="tnum" data-seat-line>${esc(S.line)}</span></p>
         ${reqsOn(store) ? (() => { const R = reqSummary(reqsOf(store.full, council, riyadhToday())); return `<p class="st-sub tnum"><a class="cn-reqs" data-reqs href="#reqs?council=${encodeURIComponent(council.id)}"${R.overdue ? ' data-late="1"' : ''}>${esc(progressLine(S, R))}</a></p>`; })() : ''}
         <div class="st-acts">
@@ -133,7 +134,7 @@ function seatCard(s, can) {
   return `<article class="st-seat" role="listitem" data-seat="${s.no}" data-state="${s.status}">
     <header class="st-seat-h"><span class="st-no tnum">${s.no}</span><span class="st-title">${esc(s.title || 'عضو')}</span>
       <span class="st-pill" data-state="${s.status}">${SEAT_STATES[s.status].icon} ${esc(s.state_ar)}</span></header>
-    <div class="st-person">${s.person ? `<b>${esc(s.person.name_ar || '')}</b> ${affBadge(s.affiliation)}` : '<span class="st-empty">مقعد شاغر</span>'}</div>
+    <div class="st-person">${s.person ? `<b>${esc(nm(s.person.name_ar || ''))}</b> ${affBadge(s.affiliation)}` : '<span class="st-empty">مقعد شاغر</span>'}</div>
     ${s.over ? '<p class="st-over">فوق عدد المقاعد: فرّغه أو زِد العدد.</p>' : ''}
     ${can ? `<div class="st-seat-a">
       ${s.person ? '' : `<button type="button" class="btn sm primary" data-fill="${s.no}">＋ اشغل</button>`}

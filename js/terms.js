@@ -10,7 +10,7 @@
  *   countsLine({ track: 3, portfolio: 15 })          → «3 مسارات · 15 محفظة»
  *
  * العرض فقط: لا يُكتب شيء في البيانات المخزنة. الأسماء المخزنة بالخطأ «المجلس الأمناء»
- * تُصحَّح عند الرسم (fixCouncilName) عبر escapeText، فلا حاجة إلى ترحيل.
+ * تُصحَّح عند رسم حقول الأسماء (nameText/displayName)، لا في النص الحر ولا في قيم النماذج.
  */
 import { PORTFOLIO_KINDS, resolvePortfolioKind } from './kind-model.js';
 import { count } from './ar.js';
@@ -43,11 +43,8 @@ export function fixCouncilName(s) {
 const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export function stripOrgSuffix(name, orgName) {
   const t = S(name), o = S(orgName).trim();
-  if (!o || !t.includes(o) || t === o) return t;
-  /* «— ‹الكيان›» حيث وقع قبل فاصل (· › ، ) أو آخر النص)؛ و«· ‹الكيان›» في آخر النص فقط */
-  const out = t.replace(new RegExp(`\\s*[—–]\\s*${esc(o)}(?=\\s*(?:[·›،)]|$))`, 'g'), '')
-    .replace(new RegExp(`\\s+·\\s*${esc(o)}$`), '');
-  return out.trim() || t;
+  if (!o || !t.endsWith(o) || t === o) return t;
+  return t.replace(new RegExp(`\\s*[—–·]\\s*${esc(o)}$`), '').trim() || t;
 }
 
 /* اسم العرض: يصحّح ويحذف لاحقة كيان النطاق. obj صف (name_ar/name) أو نص؛ scopeOrg صف كيان أو اسمه */
@@ -59,7 +56,7 @@ export function displayName(obj, scopeOrg = null) {
 
 /* الزوج على البطاقة: «نمو · المجلس التنفيذي»؛ وإن كان اسم المجلس يحمل المسار نفسه يكفي اسم واحد */
 export function trackCouncil(track, councilName) {
-  const t = S(track).trim(), c = fixCouncilName(councilName).trim();
+  const t = S(track).trim(), c = nameText(councilName).trim();   /* اسم المجلس بالنطاق المحيط */
   if (!t) return c;
   if (!c) return t;
   return c.includes(t) ? c : `${t} · ${c}`;
@@ -77,7 +74,12 @@ export function countsLine(parts = {}) {
 let scopeOrgName = '';
 export function setDisplayScope(orgName) { scopeOrgName = S(orgName).trim(); }
 export function displayScope() { return scopeOrgName; }
-export function displayText(s) {
+/* اسم سجل (كيان/مجلس/محفظة/براند) للعرض بالنطاق المحيط — للأسماء وحدها، لا للنص الحر ولا لقيم النماذج */
+export function nameText(s) {
   const t = fixCouncilName(s);
-  return scopeOrgName ? stripOrgSuffix(t, scopeOrgName) : t;
+  if (!scopeOrgName || !t.includes(scopeOrgName)) return t;
+  /* اسم مركّب من أسماء («مفهوم — منظومة · منتج»، «مجلس › محفظة»): كل جزء يُعامل اسماً بلاحقة في آخره */
+  const parts = t.split(/( · | › )/).map((x, i) => i % 2 ? x : stripOrgSuffix(x, scopeOrgName));
+  if (parts.length > 2 && parts[parts.length - 1].trim() === scopeOrgName) parts.splice(-2);   /* «نمو · ‹الكيان›» ← «نمو» */
+  return parts.join('');
 }

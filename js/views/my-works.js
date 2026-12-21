@@ -3,6 +3,7 @@
  * «مشاريعي»: الأعمال التي يديرها الحساب (مدير المشروع PM) أو هو عضو في فريقها.
  * المصدر واحد: wb_item_members عبر store.myWorks() (الحية فقط بحسب دورة الحياة).
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { count } from '../ar.js';
 import { dualDate } from '../dates.js';
 import { ROLE_LABEL } from '../pm-model.js';
@@ -34,7 +35,7 @@ export function renderMyWorks(root, store) {
   const note = scope.label?.kind !== 'all' ? `<p class="muted" data-mw-scope>ضمن النطاق: ${esc(String(scope.label.text || '').replace(/^●\s*/, ''))}</p>` : '';
   const pms = list.filter(x => x.role === 'pm').length;
   const row = ({ item, role }) => `<li class="mw-row" data-item="${attr(item.id)}">
-      <a href="#item?id=${attr(encodeURIComponent(item.id))}">${esc(item.name || item.id)}</a>
+      <a href="#item?id=${attr(encodeURIComponent(item.id))}">${esc(nm(item.name || item.id))}</a>
       <span class="mw-kind">${esc(KIND[item._tb] || item.entity_type || '')}${item.updated_at ? ' · حُدّث ' + esc(dualDate(item.updated_at)) : ''}</span>
       ${workBadgesHtml(store.full, item)}
       <span class="chip mw-role">${esc(ROLE_LABEL[role] || role)}</span>

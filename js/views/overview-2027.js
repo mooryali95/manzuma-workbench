@@ -1,4 +1,5 @@
 import { UNASSIGNED } from '../council-board-model.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { workBadgesHtml } from '../components/work-badges.js';
 import { filterBarHtml, bindFilterBar } from '../filters.js';
 import { councilData, overviewOf, planParams, planningScope } from '../council-data.js';
@@ -24,9 +25,9 @@ function stages(r, now) {
 function work(r, full) {
   const k = r.kpi;
   const cells = [
-    `<a href="${attr(r.href)}">${esc(r.name)}</a><small>${types[r.kind]}${r.state === 'proposed' ? ' · مقترح' : ''}${r.classified ? '' : ' · بلا مسار'}</small>${workBadgesHtml(full, r.raw)}`,
+    `<a href="${attr(r.href)}">${esc(nm(r.name))}</a><small>${types[r.kind]}${r.state === 'proposed' ? ' · مقترح' : ''}${r.classified ? '' : ' · بلا مسار'}</small>${workBadgesHtml(full, r.raw)}`,
     stages(r, true), stages(r, false),
-    `<a href="${link(r, 'finance')}">${esc(k?.name || 'مؤشر الأثر')}</a>
+    `<a href="${link(r, 'finance')}">${esc(nm(k?.name || 'مؤشر الأثر'))}</a>
       <small>المستهدف ${esc(k?.target ?? 'غير محدد')} · الفعلي ${esc(k?.actual ?? '—')} ${esc(k?.unit)}</small>`,
     `<a href="${link(r, 'decisions')}">${r.pending ? '<strong>بانتظار قرار</strong>' : r.outcome ? 'آخر قرار سارٍ' : 'سجل القرارات'}</a>
       <small>${esc(r.pending || r.outcome || 'لا قرار مسجّل')}</small>`
@@ -37,9 +38,9 @@ function work(r, full) {
 function matrix(g, full) {
   const pf = g.portfolio;
   return `<section class="ov-group">
-    <header><h3>${pf ? `<a href="#portfolio?pf=${encodeURIComponent(pf.id)}">${esc(pf.name_ar || pf.name)}</a>` : 'بلا محفظة محددة'}</h3>
-      <span>${esc(g.council)} · عدد الأعمال ${g.rows.length}</span></header>
-    <table aria-label="${attr(pf?.name_ar || 'أعمال المحفظة')}">
+    <header><h3>${pf ? `<a href="#portfolio?pf=${encodeURIComponent(pf.id)}">${esc(nm(pf.name_ar || pf.name))}</a>` : 'بلا محفظة محددة'}</h3>
+      <span>${esc(nm(g.council))} · عدد الأعمال ${g.rows.length}</span></header>
+    <table aria-label="${attr(nm(pf?.name_ar || 'أعمال المحفظة'))}">
       <thead><tr>${labels.map(l => `<th scope="col">${l}</th>`).join('')}</tr></thead>
       <tbody>${g.rows.map(r => work(r, full)).join('')}</tbody>
     </table></section>`;

@@ -10,6 +10,7 @@
  * #item?id=…&tab=overview|works|plan|decisions|finance|history
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { crumbsEl } from '../components/crumbs.js';   /* S3 */
 import { parseFrom, resolveList, stepInList, itemHrefFrom, drillAttrs } from '../drill-model.js';   /* C2 */
 import { riyadhToday } from '../dates.js';
@@ -109,12 +110,12 @@ export function renderItem(root, store, router, params = {}) {
         ${closeBadgeHtml(closeSt, item)}
         ${workBadgesHtml(store.full, item)}
         ${kind !== 'product' ? (ent
-          ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(ent.name_ar)}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
+          ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(nm(ent.name_ar))}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
           : '<span class="it-chip is-warn">بلا عميل بعد</span>') : ''}
         ${item.imported_from ? `<a class="it-chip" data-imported href="#admin?tab=archive&sub=library" title="الأصل في مكتبة الأرشيف">📚 مستورد من الأرشيف</a>` : ''}
         ${item.orbit_owner || item.owner ? `<span class="it-chip">👤 ${esc(item.orbit_owner || item.owner)}</span>` : ''}
         ${kind !== 'product' ? (item.planner_project_id
-          ? `<span class="it-chip is-good" title="مربوط بخطة في المخطِّط">📋 خطته: ${esc(plan?.name || 'خطة مربوطة')}</span>`
+          ? `<span class="it-chip is-good" title="مربوط بخطة في المخطِّط">📋 خطته: ${esc(nm(plan?.name || 'خطة مربوطة'))}</span>`
           : '<span class="it-chip is-warn" title="لا خطة مربوطة بعد، وزر الإنشاء يُنشئ خطة جديدة باسمه">📋 لا خطة مربوطة</span>') : ''}
         ${kind === 'product' ? graduatedBadgeHtml(store, item) : ''}
         ${kind === 'product' ? (() => { const n = resolveList(store.full || store.state, `product:${item.id}:works`)?.count ?? 0;   /* C2: الرقم من قائمته */
@@ -267,7 +268,7 @@ function renderOverview(panel, store, ctx, { pct, pctSrc, decisions, openActions
       ${kind === 'product'
         ? `<div><dt>الأعمال</dt><dd class="tnum">${children.length}<small>${children.filter(c => c._kind === 'project').length} مشروع · ${children.filter(c => c._kind === 'initiative').length} مبادرة</small></dd></div>
            <div><dt>المكتمل</dt><dd class="tnum">${done}<small>من ${children.length}</small></dd></div>`
-        : `<div><dt>العميل</dt><dd>${esc(ent?.name_ar || '—')}<small>${CLIENT_STATUS[item.client_status] || 'لم يُحدَّد'}</small></dd></div>`}
+        : `<div><dt>العميل</dt><dd>${esc(nm(ent?.name_ar || '—'))}<small>${CLIENT_STATUS[item.client_status] || 'لم يُحدَّد'}</small></dd></div>`}
       <div><dt>القرارات</dt><dd class="tnum">${decisions.length}<small>${openActions ? `${openActions} تكليف مفتوح` : 'لا تكليفات مفتوحة'}</small></dd></div>
     </dl>
     ${item.orbit_decision ? `<div class="it-pending"><b>قرار منتظر</b> ${esc(item.orbit_decision)}</div>` : ''}
@@ -285,8 +286,8 @@ function worksHtml(store, children, canWrite) {
     const e = ents.get(String(c.entity_id));
     return `<a class="it-work" href="#item?id=${attr(c.id)}" data-kind="${c._kind}">
       <span class="it-work-kind">${KIND[c._kind].icon} ${KIND[c._kind].ar}</span>
-      <span class="it-work-name">${esc(c.name)}</span>
-      <span class="it-work-client">${e ? '🤝 ' + esc(e.name_ar) : '<span class="it-muted">بلا عميل</span>'}</span>
+      <span class="it-work-name">${esc(nm(c.name))}</span>
+      <span class="it-work-client">${e ? '🤝 ' + esc(nm(e.name_ar)) : '<span class="it-muted">بلا عميل</span>'}</span>
       <span class="it-work-pct tnum">${pct === null ? '<span class="it-muted">بلا خطة</span>' : `<span class="bt-pbar"><i style="width:${pct}%"></i></span> ${pct}%`}</span>
     </a>`;
   }).join('');
@@ -342,8 +343,8 @@ export function renderConcept(root, store, router, params = {}) {
   hero.innerHTML = `
     <div class="it-hero-main">
       <span class="it-kind"><span aria-hidden="true">💡</span> مفهوم</span>
-      <h1 class="it-title">${esc(concept.name)}</h1>
-      <p class="it-sub">${esc(ctx.portfolio?.name_ar || 'غير مصنف')}${ctx.council ? ' · ' + esc(ctx.council.name_ar) : ''}</p>
+      <h1 class="it-title">${esc(nm(concept.name))}</h1>
+      <p class="it-sub">${esc(nm(ctx.portfolio?.name_ar || 'غير مصنف'))}${ctx.council ? ' · ' + esc(nm(ctx.council.name_ar)) : ''}</p>
       <div class="it-chips">
         ${concept.imported_from ? `<a class="it-chip" data-imported href="#admin?tab=archive&sub=library" title="الأصل في مكتبة الأرشيف">📚 مستورد من الأرشيف</a>` : ''}
         ${drill('products', counts.products, `<span aria-hidden="true">📦</span> <b class="tnum">${counts.products}</b> منتج`)}
@@ -453,7 +454,7 @@ export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=$
   if (!step) { try { sib = troubledSiblings(store, id); } catch { sib = null; } }
   const hrefFor = (s) => (step ? itemHrefFrom(s.id, from) : hrefOf(s.id));
   const btn = (s, txt) => s
-    ? `<a class="btn ghost sm" href="${attr(hrefFor(s))}" title="${attr(s.name || s.raw?.name || '')}"${step ? ' data-step' : ''}>${txt}</a>`
+    ? `<a class="btn ghost sm" href="${attr(hrefFor(s))}" title="${attr(nm(s.name || s.raw?.name || ''))}"${step ? ' data-step' : ''}>${txt}</a>`
     : `<span class="btn ghost sm" aria-disabled="true" style="opacity:.45;pointer-events:none">${txt}</span>`;
   const nav = step ? `<span class="it-sibnav" role="group" aria-label="${attr('التنقل في ' + step.label)}" data-step-nav>
       ${btn(step.prev, '‹ السابق')}<span class="muted" aria-hidden="true">|</span>${btn(step.next, 'التالي ›')}

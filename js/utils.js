@@ -3,11 +3,8 @@
  * Shared low-level helpers: HTML escaping, relative time, dates, SVG icons.
  * Single source — imported by views and components instead of local copies.
  */
-import { displayText } from './terms.js';
-
-/* T3: النص المعروض يمر بـdisplayText (تصحيح «المجلس الأمناء» وحذف لاحقة كيان النطاق) — العرض فقط */
 export function escapeText(s) {
-  return displayText(String(s ?? '')).replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
+  return String(s ?? '').replace(/[&<>]/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;' }[c]));
 }
 
 export function escapeAttr(s) {

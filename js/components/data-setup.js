@@ -6,6 +6,7 @@
  *  • «أصلح الكل»: الأعمال بالشكل القديم (parent_id ← منتج) ← الشكل الحديث الذي يتوقعه resolveHome.
  * النموذج في js/data-setup-model.js. دون اتصال: يُرفض قبل أي كتابة (assertOnline('setup')).
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { councilsWithoutOrg, portfoliosOf, planMove, kindFixes, kindOps, workShapeFixes, workOps } from '../data-setup-model.js';
 import { kindLabel } from '../kind-model.js';
 import { uid } from '../models.js';
@@ -48,11 +49,11 @@ export function renderDataSetup(host, store, { onChange = () => {} } = {}) {
       <p class="it-muted">حدّد المجالس ثم انقلها إلى كيان. محافظ المجلس تتبعه (كيان المحفظة من مجلسها).</p>
       <label class="ds-all"><input type="checkbox" data-ds-all${st.sel.size === councils.length ? ' checked' : ''}> تحديد الكل</label>
       <ul class="ds-list">${councils.map(c => `<li><label><input type="checkbox" data-ds-c="${attr(c.id)}"${st.sel.has(String(c.id)) ? ' checked' : ''}>
-        ${esc(c.icon || '🏛')} ${esc(c.name_ar)} <small class="it-muted tnum">${pfN(c)} محفظة</small></label></li>`).join('')}</ul>
+        ${esc(c.icon || '🏛')} ${esc(nm(c.name_ar))} <small class="it-muted tnum">${pfN(c)} محفظة</small></label></li>`).join('')}</ul>
       <div class="ds-move">
         <label>الكيان <select data-ds-target aria-label="الكيان الهدف">
           <option value="">— اختر —</option>
-          ${orgs.map(o => `<option value="${attr(o.id)}"${String(o.id) === st.target ? ' selected' : ''}>${esc(o.name_ar)}</option>`).join('')}
+          ${orgs.map(o => `<option value="${attr(o.id)}"${String(o.id) === st.target ? ' selected' : ''}>${esc(nm(o.name_ar))}</option>`).join('')}
           <option value="${NEW}"${st.target === NEW ? ' selected' : ''}>＋ كيان جديد…</option></select></label>
         ${st.target === NEW ? `<label>اسم الكيان <input type="text" data-ds-new value="${attr(st.newName)}" placeholder="مثل: منظومة"></label>` : ''}
         <button type="button" class="btn sm primary" data-ds-move${st.sel.size ? '' : ' disabled'}>انقل إلى كيان…</button>
@@ -62,7 +63,7 @@ export function renderDataSetup(host, store, { onChange = () => {} } = {}) {
     <section class="card og-card ds-card" data-ds="kinds" aria-label="الأنواع">
       <header class="og-head"><h3>🏷 الأنواع <small class="tnum">${kinds.length}</small></h3>
         ${kinds.length ? '<button type="button" class="btn sm" data-ds-kinds>أصلح الأنواع</button>' : ''}</header>
-      ${kinds.length ? `<ul class="ds-list">${kinds.map(f => `<li data-ds-kind="${attr(f.table + ':' + f.id)}">${esc(f.name)} <small class="it-muted"><span dir="ltr">${esc(f.from)}</span> ← ${esc(kl(f))}</small></li>`).join('')}</ul>`
+      ${kinds.length ? `<ul class="ds-list">${kinds.map(f => `<li data-ds-kind="${attr(f.table + ':' + f.id)}">${esc(nm(f.name))} <small class="it-muted"><span dir="ltr">${esc(f.from)}</span> ← ${esc(kl(f))}</small></li>`).join('')}</ul>`
         : '<p class="it-muted" data-ds-done>كل الأنواع بمفاتيحها القياسية.</p>'}
     </section>
 
@@ -70,7 +71,7 @@ export function renderDataSetup(host, store, { onChange = () => {} } = {}) {
       <header class="og-head"><h3>🧩 شكل الأعمال <small class="tnum">${works.length}</small></h3>
         ${works.length ? '<button type="button" class="btn sm" data-ds-works>أصلح الكل</button>' : ''}</header>
       ${works.length ? `<p class="it-muted">أعمال تشير مباشرة إلى منتج (الشكل القديم): تُنقل إلى «المفهوم ← المنتج» دون تغيير موطنها، ولا يُحذف شيء.</p>
-        <ul class="ds-list">${works.map(f => `<li data-ds-work="${attr(f.id)}">${esc(f.name)} <small class="it-muted">← ${esc(f.product)}</small></li>`).join('')}</ul>`
+        <ul class="ds-list">${works.map(f => `<li data-ds-work="${attr(f.id)}">${esc(nm(f.name))} <small class="it-muted">← ${esc(f.product)}</small></li>`).join('')}</ul>`
         : '<p class="it-muted" data-ds-done>كل الأعمال بالشكل الحديث.</p>'}
     </section>`;
     wire(councils, kinds, works);

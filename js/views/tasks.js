@@ -12,6 +12,7 @@
  *  - v6.44: عرض «خط زمني» بجانب القائمة، بالسحب والإفلات (views/tasks-timeline.js)
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import {
   LEVEL, taskKey, pathOf, nodeLabel, isUnder, matchNodes,
   briefOf, groupTasks, nearPlanTasks, todayISO, chain, parseCapture, postponeTo,
@@ -61,9 +62,9 @@ function pathHtml(store, key, { link = true } = {}) {
   if (!p.length) return '<span class="tk-path tk-path-lost">⚠ الجهة المربوطة لم تعد موجودة</span>';
   const last = p[p.length - 1];
   const brand = last.brandId ? H.nodes.get('brand:' + last.brandId) : null;
-  const inner = `<span class="tk-lv" aria-hidden="true">${LEVEL[last.kind]?.icon || '●'}</span>${p.map(n => esc(nodeLabel(n))).join('<i class="tk-sep">›</i>')}`;
+  const inner = `<span class="tk-lv" aria-hidden="true">${LEVEL[last.kind]?.icon || '●'}</span>${p.map(n => esc(nm(nodeLabel(n)))).join('<i class="tk-sep">›</i>')}`;
   return `${link ? `<a class="tk-path" href="#tasks?node=${attr(encodeURIComponent(key))}">${inner}</a>` : `<span class="tk-path">${inner}</span>`}${
-    brand ? ` <a class="tk-brand" href="#brands?b=${attr(brand.id)}">◆ ${esc(brand.name)}</a>` : ''}`;
+    brand ? ` <a class="tk-brand" href="#brands?b=${attr(brand.id)}">◆ ${esc(nm(brand.name))}</a>` : ''}`;
 }
 
 function dueLabel(d) {
@@ -86,7 +87,7 @@ function taskRow(store, t, { brief = false } = {}) {
         ${t.alts.map(a => {
           const k = a.level === 'cmo' ? 'cmo:cmo' : `${a.level}:${a.id}`;
           const n = store.hierarchy.nodes.get(k);
-          return n ? `<button class="tk-alt" data-quick="${attr(t.id)}" data-key="${attr(k)}">${LEVEL[n.kind]?.icon || ''} ${esc(nodeLabel(n))}</button>` : '';
+          return n ? `<button class="tk-alt" data-quick="${attr(t.id)}" data-key="${attr(k)}">${LEVEL[n.kind]?.icon || ''} ${esc(nm(nodeLabel(n)))}</button>` : '';
         }).join('<span class="tk-or">أو</span>')}</div>` : '';
   const hist = Array.isArray(t.history) && t.history.length ? `<div class="tk-hist">↺ ${esc(t.history[t.history.length - 1].text || '')}</div>` : '';
   const P = store.taskPriorityEnabled;
@@ -139,7 +140,7 @@ function reviewCard(store, t) {
     <div class="tk-meta">${pathHtml(store, key)}</div>
     ${alts.length ? `<div class="tk-rv-alts"><span class="tk-rv-lbl">أو:</span>${alts.map(a => {
       const n = N.get(a.key);
-      return `<button type="button" class="tk-alt" data-rv-alt="${attr(t.id)}" data-key="${attr(a.key)}">${LEVEL[n.kind]?.icon || ''} ${esc(nodeLabel(n))}</button>`;
+      return `<button type="button" class="tk-alt" data-rv-alt="${attr(t.id)}" data-key="${attr(a.key)}">${LEVEL[n.kind]?.icon || ''} ${esc(nm(nodeLabel(n)))}</button>`;
     }).join('')}</div>` : ''}
     <div class="tk-rv-acts">
       ${key && N.has(key) ? `<button type="button" class="btn sm primary" data-rv-ok="${attr(t.id)}">✓ تأكيد الربط الحالي</button>` : ''}
@@ -235,7 +236,7 @@ export function renderTasks(root, store, router, params = {}) {
     <span hidden data-tk-open="${scoped.filter(t => !t.done).length + scopedActs.filter(a => !a.done).length}"></span>
     <section class="tk-hero">
       <div>
-        <h2 class="tk-h">${scopeNode ? `${LEVEL[scopeNode.kind]?.icon || ''} ${esc(nodeLabel(scopeNode))}` : 'مهامي'}</h2>
+        <h2 class="tk-h">${scopeNode ? `${LEVEL[scopeNode.kind]?.icon || ''} ${esc(nm(nodeLabel(scopeNode)))}` : 'مهامي'}</h2>
         ${scopeNode ? `<p class="tk-sub">${pathHtml(store, scopeKey, { link: false })}</p>`
           : '<p class="tk-sub">ما التقطته اليوم، مربوطاً بجهته، بجانب ما تقترب مواعيده في الخطط.</p>'}
       </div>
@@ -600,7 +601,7 @@ function capPinHtml(store, scopeKey) {
   if (!n) return `<button type="button" class="tk-cap-pin" id="tk-cap-pin" data-cap-pick title="اختر الجهة التي تُربط بها المهام (أو اكتب #)">
     📍 <span>${scopeKey ? esc(nodeLabel(H.nodes.get(scopeKey))) : 'الجهة'}</span></button>`;
   return `<span class="tk-cap-pin on" id="tk-cap-pin">
-    <button type="button" data-cap-pick title="${attr(pathOf(H.nodes, k).map(nodeLabel).join(' › '))}">${LEVEL[n.kind]?.icon || '📍'} <span>${esc(nodeLabel(n))}</span></button>
+    <button type="button" data-cap-pick title="${attr(pathOf(H.nodes, k).map(n => nm(nodeLabel(n))).join(' › '))}">${LEVEL[n.kind]?.icon || '📍'} <span>${esc(nm(nodeLabel(n)))}</span></button>
     <button type="button" class="x" data-cap-unpin aria-label="إلغاء التثبيت">✕</button></span>`;
 }
 
@@ -620,7 +621,7 @@ function bindHashLinks(store, inp, box, onPick) {
     box.innerHTML = res.length ? res.map((e, i) => `
       <li role="option" id="tk-ac-${i}" class="${i === act ? 'on' : ''}" aria-selected="${i === act}" data-i="${i}">
         <span class="lp-ic" aria-hidden="true">${LEVEL[e.node.kind]?.icon || '●'}</span>
-        <span class="lp-tx"><b>${esc(e.node.name)}</b>${e.trail.length ? `<small>${e.trail.map(esc).join(' › ')}</small>` : ''}</span>
+        <span class="lp-tx"><b>${esc(nm(e.node.name))}</b>${e.trail.length ? `<small>${e.trail.map(esc).join(' › ')}</small>` : ''}</span>
         <span class="lp-lvl">${esc(LEVEL[e.node.kind]?.label || '')}</span></li>`).join('')
       + '<li class="tk-ac-more" data-more>⌕ كل الجهات…</li>'
       : `<li class="tk-ac-none">لا جهة بهذا الاسم · <span data-more class="fp-link">تصفّح الهيكل</span></li>`;
@@ -700,7 +701,7 @@ async function renderPlans(root, store, scopeKey, scopeSelf) {
         ${n.table === 'projects' ? `<a class="tk-act" href="#project?id=${attr(n.id)}">الخطة ←</a>` : ''}</div>
       <ul class="tk-plan-list">${rows.slice(0, 6).map(r => `
         <li class="${r.late ? 'late' : ''}">
-          <span class="tk-plan-name">${r.critical ? '<b class="tk-crit" title="مسار حرج">◆</b>' : ''}${esc(r.name)}${r.resource ? ` <small>· ${esc(r.resource)}</small>` : ''}</span>
+          <span class="tk-plan-name">${r.critical ? '<b class="tk-crit" title="مسار حرج">◆</b>' : ''}${esc(nm(r.name))}${r.resource ? ` <small>· ${esc(r.resource)}</small>` : ''}</span>
           <span class="tk-plan-due">${esc(dueLabel(r.finish))} · ${r.percent}%</span>
         </li>`).join('')}${rows.length > 6 ? `<li class="more">و${rows.length - 6} أخرى</li>` : ''}</ul>
     </div>`).join('') : '<div class="tk-empty sm">لا مهام خطة قريبة أو متأخرة ✓</div>';

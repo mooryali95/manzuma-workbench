@@ -9,6 +9,7 @@
  *        و«مهامي اليوم» قسم أصغر منفصل أسفلها لا يختلط بالقرارات.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { applyStages } from '../orbit-config.js';
 import { buildOrbit, daysAr, planSignals } from '../orbit-model.js';
 import { buildToday, greeting, countAr, decisionHref, healthHref,
@@ -69,7 +70,7 @@ function focusRow(store, f, lead = false) {
       <span class="td-mark td-mark-decision" aria-hidden="true">◆</span>
       <a class="td-body" href="${attr(decisionHref(it))}">
         <span class="td-title">${esc(it.decision)}${it.lateFlag ? ' <span class="td-flag">متأخرة عن خطتها</span>' : ''}</span>
-        <span class="td-meta">${esc(it.name)}${it.council ? ` · ${esc(it.council.name_ar)}` : ''}</span>
+        <span class="td-meta">${esc(nm(it.name))}${it.council ? ` · ${esc(nm(it.council.name_ar))}` : ''}</span>
       </a>
       <span class="td-when">${it.decisionDays ? 'منذ ' + esc(daysAr(it.decisionDays)) : 'اليوم'}</span>
     </li>`;
@@ -99,7 +100,7 @@ function councilCard(c) {
   return `<a class="td-council td-${c.tone}" href="#orbit?c=${attr(c.id)}"${c.color ? ` style="--cc:${attr(c.color)}"` : ''}>
     <span class="td-c-icon" aria-hidden="true">${esc(c.icon)}</span>
     <span class="td-c-body">
-      <span class="td-c-name">${esc(c.name)}</span>
+      <span class="td-c-name">${esc(nm(c.name))}</span>
       <span class="td-c-facts">${c.facts.map(esc).join(' · ')}</span>
     </span>
     <span class="td-c-open tnum" title="أعمال مفتوحة">${c.open}</span>
@@ -161,7 +162,7 @@ function orgStripHtml(rows) {
     if (o.red) facts.push(`<span class="bad">${esc(count(o.red, ['خطر أحمر', 'خطران أحمران', 'مخاطر حمراء', 'خطراً أحمر']))}</span>`);
     if (!facts.length) facts.push(o.works ? '<span>في المسار</span>' : '<span>بلا أعمال</span>');
     return `<a class="td-org ${attr(o.tone)}" href="${attr(orgHref(o))}" data-org="${attr(o.id)}">
-      <b>${esc(o.name)}</b>
+      <b>${esc(nm(o.name))}</b>
       <span class="td-org-facts">${facts.join('')}<span class="tnum">${esc(count(o.councils, 'council'))}</span></span>
     </a>`;
   }).join('')}</section>`;
@@ -193,7 +194,7 @@ function neckHtml(lines) {
     <h3 class="td-sh" id="td-neck-h">أين الاختناق <a class="td-sh-link" href="#orbit">المدار ←</a></h3>
     <ul class="td-necks">${lines.map(l => `<li><a class="td-neck${l.days ? '' : ' calm'}" href="#orbit?c=${attr(l.id)}">
       <span class="td-c-icon" aria-hidden="true">${esc(l.icon)}</span>
-      <span class="td-c-body"><span class="td-c-name">${esc(l.name)}</span><span class="td-c-facts">${esc(l.sentence)}</span></span>
+      <span class="td-c-body"><span class="td-c-name">${esc(nm(l.name))}</span><span class="td-c-facts">${esc(l.sentence)}</span></span>
     </a></li>`).join('')}</ul>
   </section>`;
 }
@@ -218,8 +219,8 @@ function slipHtml(store, works) {
       return `<li class="td-row">
         <span class="td-mark td-slip-${p.late ? 'bad' : p.at_risk ? 'warn' : 'muted'}" aria-hidden="true">●</span>
         <a class="td-body" href="${attr(portfolioHref(p))}">
-          <span class="td-title">${esc(p.name)}</span>
-          <span class="td-meta">${esc([...facts, p.council?.name_ar].filter(Boolean).join(' · ') || 'لا تأخر')}</span>
+          <span class="td-title">${esc(nm(p.name))}</span>
+          <span class="td-meta">${esc([...facts, p.council?.name_ar && nm(p.council.name_ar)].filter(Boolean).join(' · ') || 'لا تأخر')}</span>
         </a>
         <span class="td-when tnum" title="ما له خطة من الإجمالي">${esc(coverageText(p))}</span>
       </li>`;

@@ -7,6 +7,7 @@
  *  - Click an item → navigate to project detail or workbench
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { closedSectionHtml } from '../components/close-work.js';   /* C1 */
 import { fmtSAR, fmtPct, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER } from '../finance-model.js';   /* v6.70 */
 import { barHtml } from '../components/finance-tab.js';
@@ -55,7 +56,7 @@ export function linkedSectionHtml(store, kind, id) {
       <h3 id="ph-linked-h">🔗 مرتبطة من أماكن أخرى <span class="tnum">${rows.length}</span></h3>
       <p class="ph-empty">تعمل هنا وموطنها في مكان آخر؛ لا تدخل في العدّ ولا في المالية.</p>
       <ul class="ph-rows" role="list">${rows.map(r => `<li><a class="ph-row" href="#item?id=${escapeAttr(encodeURIComponent(r.id))}">
-        <span class="ph-row-name"><b>${escapeText(r.name)}</b>
+        <span class="ph-row-name"><b>${escapeText(nm(r.name))}</b>
           <span class="ph-tags">${r.roles.map(x => `<span class="ph-tag">🔗 ${escapeText(x.role_ar)}</span>`).join('')}<span class="ph-tag">📍 ${escapeText(r.home.label)}</span></span></span></a>${workBadgesHtml(store.full, r.row)}</li>`).join('')}</ul>
     </section>`;
 }
@@ -125,7 +126,7 @@ export function renderPortfolioManage(root, store, router, params) {
 
   header.innerHTML = `
     <div>
-      <div class="pf-title">${escapeText(pf.name_ar)}</div>
+      <div class="pf-title">${escapeText(nm(pf.name_ar))}</div>
       <div class="pf-desc">${escapeText(pf.description_ar || '')}</div>
     </div>
     <div class="kpi-strip" style="margin:0;gap:10px;flex:1;max-width:680px;">
@@ -207,7 +208,7 @@ function renderConceptSections(root, store, router, concepts) {
     sec.innerHTML = `
       <div class="concept-section-head">
         <div class="lhs">
-          <div class="cs-name">${escapeText(c.name)} ${linkBadgeHtml(store, c)}</div>
+          <div class="cs-name">${escapeText(nm(c.name))} ${linkBadgeHtml(store, c)}</div>
           <div class="cs-stats">
             <span><b>${counts.products}</b> منتج</span>
             <span><b>${counts.initiatives}</b> مبادرة</span>
@@ -293,7 +294,7 @@ function renderItemCard(item, store, router) {
   card.innerHTML = `
     <div class="head">
       <div style="flex:1;min-width:0">
-        <div class="name">${escapeText(item.name)}</div>
+        <div class="name">${escapeText(nm(item.name))}</div>
         <div class="meta">${escapeText(item.owner || item.description || '—')}</div>
       </div>
       <div class="badges">
@@ -563,7 +564,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
     ${pfId !== UNCAT ? crumbsOf(store, { kind: 'portfolio', id: pfId }) : crumbsHtml(uncatCrumbs(name))}
     <nav class="ph-bc" aria-label="محافظ المجلس">
       <details class="ph-menu"><summary>${esc(name)} <span aria-hidden="true">▾</span></summary>
-        <ul role="list">${m.siblings.map(s => `<li><a href="#portfolio?pf=${attr(encodeURIComponent(s.id))}"${s.id === pfId ? ' aria-current="true"' : ''}>${esc(s.name)}${s.late ? ` <span class="ph-late tnum">${s.late}</span>` : ''}</a></li>`).join('')}</ul></details>
+        <ul role="list">${m.siblings.map(s => `<li><a href="#portfolio?pf=${attr(encodeURIComponent(s.id))}"${s.id === pfId ? ' aria-current="true"' : ''}>${esc(nm(s.name))}${s.late ? ` <span class="ph-late tnum">${s.late}</span>` : ''}</a></li>`).join('')}</ul></details>
       ${prev ? `<span class="ph-step">
         <a class="btn ghost sm" href="#portfolio?pf=${attr(encodeURIComponent(prev.id))}" title="السابقة: ${attr(prev.name)}" aria-label="المحفظة السابقة">‹</a>
         <a class="btn ghost sm" href="#portfolio?pf=${attr(encodeURIComponent(next.id))}" title="التالية: ${attr(next.name)}" aria-label="المحفظة التالية">›</a></span>` : ''}
@@ -601,7 +602,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       ${m.exceptions.length ? `<ul class="ph-exc-list" role="list">${m.exceptions.map(e => `
         <li class="ph-exc-row k-${e.kind}" data-id="${attr(e.id)}">
           <a class="ph-exc-main" href="#item?id=${attr(encodeURIComponent(e.id))}">
-            <b>${esc(e.name)}</b><span class="ph-reason">${esc(e.reason)}</span></a>
+            <b>${esc(nm(e.name))}</b><span class="ph-reason">${esc(e.reason)}</span></a>
           <span class="ph-exc-meta"><span title="الموعد">${esc(shortDual(e.due))}</span><span title="المسؤول">${esc(e.owner || '—')}</span></span>
           <span class="ph-exc-btns">
             ${writer && store.tasksEnabled ? `<button type="button" class="btn sm" data-assign="${attr(e.id)}">تكليف</button>` : ''}
@@ -660,7 +661,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
 
   const rowHtml = (i) => `<li><a class="ph-row h-${i.health}" href="#item?id=${attr(encodeURIComponent(i.id))}">
       <span class="ph-hdot" title="${attr(HEALTH_LABEL[i.health] || '')}" aria-label="${attr(HEALTH_LABEL[i.health] || '')}"></span>
-      <span class="ph-row-name"><b>${esc(i.name)}</b>
+      <span class="ph-row-name"><b>${esc(nm(i.name))}</b>
         <span class="ph-tags"><span class="ph-tag">${KIND_AR[i.kind] || 'عمل'}</span>${i.lineName ? `<span class="ph-tag">${esc(i.lineName)}</span>` : ''}${i.brandName ? `<span class="ph-tag">${esc(i.brandName)}</span>` : ''}${i.decision ? '<span class="ph-tag t-decision">ينتظر قراراً</span>' : ''}</span></span>
       <span class="ph-row-meta"><span>${esc(shortDual(i.due))}</span><span>${esc(i.owner || '')}</span></span></a>${workBadgesFor(store.full, i.id, { skip: ['pf'] })}</li>`;
 

@@ -5,6 +5,7 @@
  *  • العملاء: قائمة الجهات بمبادراتها (محتمل) ومشاريعها (متعاقد)، إضافة وتعديل.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { hierarchyIssues, clientSummary, productOptions, matchClient, CLIENT_STATUS, KIND_OF_STATUS } from '../hierarchy-model.js';
 import { clientFields, clientsEnabled } from './work-fields.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -38,9 +39,9 @@ export function openStructure(store, { tab = 'issues', onChange } = {}) {
   const clientSel = (w) => {
     const ents = [...(store.state.entities || [])].sort((a, b) => String(a.name_ar).localeCompare(String(b.name_ar), 'ar'));
     return `<select class="st-sel" data-fix-client="${attr(w.id)}" data-kind="${w._kind}" aria-label="اختر عميل «${attr(w.name)}»">
-      <option value="">اختر العميل…</option>${ents.map(e => `<option value="${attr(e.id)}">${esc(e.name_ar)}</option>`).join('')}</select>`;
+      <option value="">اختر العميل…</option>${ents.map(e => `<option value="${attr(e.id)}">${esc(nm(e.name_ar))}</option>`).join('')}</select>`;
   };
-  const row = (w, ctl) => `<li class="st-row"><span class="st-name"><b>${esc(w.name)}</b><small>${KIND_AR[w._kind] || 'منتج'} · ${where(w)}</small></span>${ctl}</li>`;
+  const row = (w, ctl) => `<li class="st-row"><span class="st-name"><b>${esc(nm(w.name))}</b><small>${KIND_AR[w._kind] || 'منتج'} · ${where(w)}</small></span>${ctl}</li>`;
   const section = (title, hint, list, ctl) => list.length ? `
     <section class="st-sec"><h4>${title} <small>${list.length}</small></h4><p class="bm-note">${hint}</p>
       <ul class="st-list">${list.map(w => row(w, ctl(w))).join('')}</ul></section>` : '';
@@ -65,11 +66,11 @@ export function openStructure(store, { tab = 'issues', onChange } = {}) {
         <button class="btn primary sm" data-add-client>+ عميل جديد</button></div>
       ${list.length ? `<ul class="st-list">${list.map(({ entity: e, initiatives, projects }) => `
         <li class="st-client">
-          <div class="st-name"><b>${esc(e.name_ar)}</b><small>${esc([e.sector, e.contact].filter(Boolean).join(' · ') || '—')}</small></div>
+          <div class="st-name"><b>${esc(nm(e.name_ar))}</b><small>${esc([e.sector, e.contact].filter(Boolean).join(' · ') || '—')}</small></div>
           <div class="st-counts"><span class="oc-chip" title="مبادرات (عميل محتمل)">🚀 ${initiatives.length}</span><span class="oc-chip good" title="مشاريع (متعاقد)">🏗 ${projects.length}</span></div>
           <button class="btn sm ghost" data-edit-client="${attr(e.id)}" aria-label="تعديل ${attr(e.name_ar)}">تعديل</button>
           ${initiatives.length + projects.length ? `<details><summary>الأعمال</summary><ul class="st-works">${[...projects, ...initiatives].map(w =>
-            `<li>${w._kind === 'project' ? '🏗' : '🚀'} ${esc(w.name)} <small>${CLIENT_STATUS[w.client_status] || ''}</small></li>`).join('')}</ul></details>` : ''}
+            `<li>${w._kind === 'project' ? '🏗' : '🚀'} ${esc(nm(w.name))} <small>${CLIENT_STATUS[w.client_status] || ''}</small></li>`).join('')}</ul></details>` : ''}
         </li>`).join('')}</ul>` : '<p class="bm-note">لا عملاء بعد.</p>'}`;
   };
 

@@ -3,6 +3,7 @@
  * جرس إشعارات الخطط: ما تغيّر في خطط المشاريع من المخطِّط أو من اللوحة، بمن غيّره ومتى.
  * علامة «رأيتُ» محلية لهذا القارئ على هذا الجهاز، ولا يُبلَّغ المرء بما صنعه بنفسه.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { escapeText } from '../utils.js';
 import { eventLine, unseen } from '../plan-events.js';
 import { agoAr } from './planner-view.js';
@@ -47,7 +48,7 @@ export function mountPlanBell(store, slot) {
       ${list.length ? `<div class="bell-list">${list.map(e => {
         const it = byPlan.get(String(e.plan_id));
         return `<a class="bell-item ${Date.parse(e.at) > seen ? 'new' : ''}" href="#item?id=${encodeURIComponent(it.id)}&tab=plan">
-          <span class="bell-proj">${escapeText(it.name || '')}<span class="bell-via">${e.via === 'dash' ? 'من اللوحة' : 'من المخطِّط'}</span></span>
+          <span class="bell-proj">${escapeText(nm(it.name || ''))}<span class="bell-via">${e.via === 'dash' ? 'من اللوحة' : 'من المخطِّط'}</span></span>
           <span class="bell-txt">${escapeText(eventLine(e))}</span>
           <span class="bell-ago">${agoAr(e.at)}</span></a>`;
       }).join('')}</div>` : '<p class="bell-empty">لا تغييرات من غيرك في خطط المشاريع خلال الأيام الأخيرة.</p>'}`;

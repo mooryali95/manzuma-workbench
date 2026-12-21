@@ -245,7 +245,7 @@ class Router {
       }
       const eff = effectiveParams(params);
       const lvl = resolveLevel(view, eff, store.full);
-      setDisplayScope(lvl?.orgId ? (store.orgById(lvl.orgId)?.name_ar || '') : '');   /* T3: لا لاحقة كيان داخل نطاقه */
+      { const oid = lvl?.orgId || (view === 'org' ? params.o : null); setDisplayScope(oid ? (store.orgById(oid)?.name_ar || '') : ''); }   /* T3: لا لاحقة كيان داخل نطاقه */
       const ap = levelRouteParams(view, params, eff, lvl, store.full);
       if (ap.changed || legacyOrg) {
         params = ap.params;
@@ -274,6 +274,7 @@ class Router {
       lastLevelView = view;
     }
     levelByBar = false;
+    if (view === 'org' && params.o) setDisplayScope(store.orgById(params.o)?.name_ar || '');   /* T3: صفحة الكيان نطاقه */
     const scope = resolvedScope(view, params);
     if (scope.councilId && scope.councilId !== store.councilId) store.setCouncil(scope.councilId);
     if (scope.pfId && view === 'portfolio') { try { pushRecent(scope.pfId); } catch {} }

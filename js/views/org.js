@@ -1,4 +1,5 @@
 import { mountStudio } from '../components/overview-studio.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { manageAssociated, bindAssociated } from '../components/associated-councils.js';
 /**
  * views/org.js (v6.71)
@@ -56,7 +57,7 @@ export function renderOrg(root, store, router, params = {}, access = {}, opts = 
   if (!S) {
     const list = store.orgsEnabled ? store.orgs : [];
     root.innerHTML = `<section class="og-page"><h1>الكيانات</h1>
-      ${list.length ? `<ul class="og-list">${list.map(o => `<li><a href="#org?o=${attr(encodeURIComponent(o.id))}">${icon('org')} ${esc(o.name_ar)}</a></li>`).join('')}</ul>`
+      ${list.length ? `<ul class="og-list">${list.map(o => `<li><a href="#org?o=${attr(encodeURIComponent(o.id))}">${icon('org')} ${esc(nm(o.name_ar))}</a></li>`).join('')}</ul>`
         : '<p class="it-muted">لا كيانات بعد. رتّبها من «الإدارة ← الهيكل ← معالج الهيكل».</p>'}</section>`;
     return;
   }
@@ -73,13 +74,13 @@ export function renderOrg(root, store, router, params = {}, access = {}, opts = 
   const level = new URLSearchParams({ f_o: o.id, ...(params.f_b ? { f_b: params.f_b } : {}) }).toString();
   const brandsOld = `<section class="card og-card" data-sec="brands">
         <h3>البراندات <small class="tnum">${S.brands.length}</small></h3>
-        ${S.brands.length ? `<ul>${S.brands.map(b => `<li><a href="#brands?b=${attr(encodeURIComponent(b.id))}">◆ ${esc(b.name)}</a></li>`).join('')}</ul>`
+        ${S.brands.length ? `<ul>${S.brands.map(b => `<li><a href="#brands?b=${attr(encodeURIComponent(b.id))}">◆ ${esc(nm(b.name))}</a></li>`).join('')}</ul>`
           : '<p class="it-muted">لا براندات.</p>'}
       </section>`;
   root.innerHTML = `<section class="og-page" data-org="${attr(o.id)}">
     <header class="og-head">
       <a class="btn sm" href="#roadmap?view=overview&year=2027&${attr(level)}">نظرة 2027</a>
-      <h1>${icon('org')} ${esc(o.name_ar)}</h1>
+      <h1>${icon('org')} ${esc(nm(o.name_ar))}</h1>
       ${o.name_en ? `<span class="it-muted" dir="ltr">(${esc(o.name_en)})</span>` : ''}
       <span class="kind-chip">${esc(ORG_KIND_LABEL[o.kind] || o.kind || '')}</span>
       ${st ? `<span class="badge-${attr(stKey)}">${esc(st)}</span>` : ''}
@@ -103,13 +104,13 @@ export function renderOrg(root, store, router, params = {}, access = {}, opts = 
     <div class="og-grid">
       <section class="card og-card" data-sec="councils">
         <h3>المجالس <small class="tnum">${S.councils.length}</small></h3>
-        ${S.councils.length ? `<ul>${S.councils.map(c => `<li data-council="${attr(c.id)}"><a href="#councils?${attr(level)}&f_c=${attr(encodeURIComponent(c.id))}">${esc(c.icon || '🏛')} ${esc(c.name)}</a>
+        ${S.councils.length ? `<ul>${S.councils.map(c => `<li data-council="${attr(c.id)}"><a href="#councils?${attr(level)}&f_c=${attr(encodeURIComponent(c.id))}">${esc(c.icon || '🏛')} ${esc(nm(c.name))}</a>
           ${c.kindLabel ? `<span class="kind-chip" data-kind="${attr(c.kind)}">${esc(c.kindLabel)}</span>` : ''}<small class="it-muted">${esc(count(c.portfolios, 'portfolio'))}</small></li>`).join('')}</ul>`
           : '<p class="it-muted">لا مجالس بعد.</p>'}
       </section>
       <section class="card og-card" data-sec="decisions">
         <h3>قرارات منتظرة <small class="tnum">${S.decisions.length}</small></h3>
-        ${S.decisions.length ? `<ul>${S.decisions.slice(0, 8).map(d => `<li><a href="#item?id=${attr(encodeURIComponent(d.id))}">${esc(d.name)}</a><small class="it-muted">${esc(d.question)}</small></li>`).join('')}</ul>`
+        ${S.decisions.length ? `<ul>${S.decisions.slice(0, 8).map(d => `<li><a href="#item?id=${attr(encodeURIComponent(d.id))}">${esc(nm(d.name))}</a><small class="it-muted">${esc(d.question)}</small></li>`).join('')}</ul>`
           : '<p class="it-muted">لا قرارات منتظرة.</p>'}
       </section>
       ${params.f_b ? brandsOld : orgBrandsHtml(store, o.id, brandsOld)}
@@ -120,7 +121,7 @@ export function renderOrg(root, store, router, params = {}, access = {}, opts = 
       <h2 class="cn-h3">المحافظ حسب المسار</h2>
       ${S.portfoliosByKind.length ? `<div class="og-grid">${S.portfoliosByKind.map(g => `<section class="card og-card og-kind" data-pkind="${attr(g.id)}">
         <h3>${kindDot(g.color)}${esc(g.id === '_none' ? g.label : 'محافظ ' + g.label)} <small class="tnum">${g.rows.length}</small></h3>
-        <ul>${g.rows.map(p => `<li><a href="#portfolio?pf=${attr(encodeURIComponent(p.id))}">${esc(p.name)}</a>${bar(p.health, p.n)}<small class="it-muted">${esc(p.councilName)}</small></li>`).join('')}</ul>
+        <ul>${g.rows.map(p => `<li><a href="#portfolio?pf=${attr(encodeURIComponent(p.id))}">${esc(nm(p.name))}</a>${bar(p.health, p.n)}<small class="it-muted">${esc(nm(p.councilName))}</small></li>`).join('')}</ul>
       </section>`).join('')}</div>` : '<p class="it-muted">لا محافظ بعد.</p>'}
     </section>
   </section>`;
@@ -135,7 +136,7 @@ function bornHtml(store, o) {
   const b = bornFrom(store.full, o);
   if (!b?.product) return '';
   return `<div class="og-born" data-born>
-    <p>🌱 ${esc(b.label)} <a href="#item?id=${attr(encodeURIComponent(b.product.id))}">${esc(b.product.name || '')}</a>${b.parent ? ` في <a href="#org?o=${attr(encodeURIComponent(b.parent.id))}">${esc(b.parent.name_ar)}</a>` : ''}${b.at ? ` · <span class="tnum">${esc(dualDate(b.at))}</span>` : ''}</p>
+    <p>🌱 ${esc(b.label)} <a href="#item?id=${attr(encodeURIComponent(b.product.id))}">${esc(nm(b.product.name || ''))}</a>${b.parent ? ` في <a href="#org?o=${attr(encodeURIComponent(b.parent.id))}">${esc(nm(b.parent.name_ar))}</a>` : ''}${b.at ? ` · <span class="tnum">${esc(dualDate(b.at))}</span>` : ''}</p>
     ${journeyStrip(store, { kind: 'org', id: o.id }, { label: 'رحلة الكيان' })}
   </div>`;
 }

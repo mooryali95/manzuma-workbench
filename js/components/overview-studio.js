@@ -1,4 +1,5 @@
 import { renderOrbit } from '../views/orbit.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { targetHref, targetName, LINK_ROLES, visibleLinks } from '../links-model.js';
 import { overviewRows } from '../org-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -9,7 +10,7 @@ import { bindJourney } from './overview-journey.js';
 const choices = [['cards','overview','ملخص'],['orbit','orbit','المدار'],['tree','tree','الشجرة'],['grid','matrix','المحافظ'],['network','structure','الروابط'],['tasks','tasks','المهام']];
 const urlOf = (view, params) => '#' + view + '?' + new URLSearchParams(params);
 const link = (view, params) => attr(urlOf(view,params));
-const title = r => r.name_ar || r.name || '—';
+const title = r => nm(r.name_ar || r.name || '—');
 const option = (id,label,sel) => `<option value="${attr(id)}"${id===sel?' selected':''}>${esc(label)}</option>`;
 function artwork(n) {
   return `<svg viewBox="0 0 320 210" aria-hidden="true" class="vs-art"><g transform="translate(160 105)" fill="none" stroke="currentColor">
@@ -32,7 +33,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
     const oid = byId.get(cid)?.org_id || org?.id || '';
     return format(oid?'org':'home',{...scope,...(oid?{o:oid}:{}),f_o:oid,f_c:cid,f_pf:pid,look});
   }
-  const orgName = c => store.orgOf(c.id)?.name_ar || 'عام';
+  const orgName = c => nm(store.orgOf(c.id)?.name_ar || 'عام');
   const select = (key,label,items) => `<label>${label}<select data-focus="${key}"><option value="">الكل</option>${items.join('')}</select></label>`;
   const scoped = !!(selectedCouncils.size || selectedPf.size || params.f_e);
   const clear = link(org?'org':'home',{f_o:org?.id || '',...(org?{o:org.id}:{}),f_b:scope.f_b,look:mode});
@@ -52,7 +53,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
   const buttons = [['org','كيان'],['council','مجلس'],['portfolio','محفظة'],['brand','براند'],['project','مشروع'],['task','مهمة']];
   const host = document.createElement('div');
   host.className='vs';
-  host.innerHTML=`<section class="vs-stage"><div><span class="vs-kicker">${esc(org?.name_ar || 'منظومة قيمة')}　 /　 الملخص</span>
+  host.innerHTML=`<section class="vs-stage"><div><span class="vs-kicker">${esc(nm(org?.name_ar || 'منظومة قيمة'))}　 /　 الملخص</span>
     <h2>${heading ? esc(title(heading)) : 'المشهد الشامل'}</h2>
     <div class="vs-stats">${!org?stat('tree',store.orgs.length,'الكيانات'):''}${stat('tree',councils.length,'المجالس')}${stat('grid',portfolios.length,'المحافظ')}${stat('orbit',works.length,'الأعمال')}</div>
     </div>${artwork(councils.length)}
@@ -119,7 +120,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
     const shared = [...incoming.values()].map(({work,home,roles})=>{
       const origin=store.orgOf(home.councilId);
       return `<section class="vs-org" data-incoming="${attr(work.id)}">
-        <small>🔗 من ${esc(origin?.name_ar || 'النطاق العام')}</small>
+        <small>🔗 من ${esc(nm(origin?.name_ar || 'النطاق العام'))}</small>
         <a class="vs-work" href="${attr(targetHref('item',work.id))}">${esc(title(work))} ←</a>
         <p>${esc([...roles].join(' · '))}</p>
         <a href="${attr(home.portfolioId ? targetHref('portfolio',home.portfolioId) : targetHref('council',home.councilId))}">فتح موطن العمل ←</a>

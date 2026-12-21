@@ -11,6 +11,7 @@
  * wb_items.linked_bot_entity_id — workbench-owned columns.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { escapeText, timeAgo } from '../utils.js';
 
 /* ─── Directory cache (per page-load, refreshed lazily) ─────────── */
@@ -142,7 +143,7 @@ export function clickupPanelHtml(store, record) {
   return `<div class="cu-panel">
     <div class="cu-panel-head">
       <span class="cu-badge">🔗 ClickUp</span>
-      <span class="cu-panel-name">${escapeText(cu.name)}</span>
+      <span class="cu-panel-name">${escapeText(nm(cu.name))}</span>
       <span class="cu-panel-kind">${escapeText(cu.entity_type)}</span>
     </div>
     ${body}

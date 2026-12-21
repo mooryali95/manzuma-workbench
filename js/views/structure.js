@@ -7,6 +7,7 @@ import { workBadgesFor } from '../components/work-badges.js';
  * #structure?tab=concept|product|initiative|project&concept=…&q=…
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { activeFilter, withCtx } from '../context-model.js';   /* R3: تبويبات الأرقام بالسياق نفسه */
 import { groupByEntity, homeAccessors, flattenGroups, entityLabeler } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
@@ -44,7 +45,7 @@ function renderPulseList(root, store, params) {
   const back = m.orgId ? '#org?' + new URLSearchParams({ o: m.orgId, ...(m.brandId ? { f_b: m.brandId } : {}) }).toString() : '#home';
   root.innerHTML = `<section class="px-page" data-pulse-list="${attr(key)}" data-n="${rows.length}">
     <header class="px-head"><h2>${esc(PULSE[key].icon)} ${esc(PULSE[key].title)} <span class="px-n tnum" data-pulse-count>${rows.length}</span></h2>
-      <span class="it-muted">${esc(m.name)}</span>
+      <span class="it-muted">${esc(nm(m.name))}</span>
       <a class="btn sm ghost" href="${attr(back)}">العودة إلى الملخص</a></header>
     <nav class="px-tabs" aria-label="أرقام الملخص">${PULSE_KEYS.map(k => `<a class="btn sm${k === key ? ' primary' : ''}" href="${attr(activeFilter() ? withCtx(pulseHref(k, lv), activeFilter().ctx) : pulseHref(k, lv))}"${k === key ? ' aria-current="page"' : ''}>${esc(PULSE[k].label)} <b class="tnum">${m.counts[k]}</b></a>`).join('')}</nav>
     ${rows.length ? `<ol class="px-rows" role="list">${rows.map(r => `<li class="px-row" data-pulse-row="${attr(r.key)}" data-pulse-type="${attr(r.type)}">
@@ -85,7 +86,7 @@ export function renderStructure(root, store, router, params = {}) {
   /* S3 (R2/R3): في «منظومة قيمة» المحافظ بترتيب الكيان ثم النوع، و«نمو · منظومة» عند الالتباس */
   const pfTop = atTopLevel(store);
   const pfs = pfTop ? flattenGroups(groupByEntity(pfs0, p => p.council_id, store.full)) : pfs0;
-  const pfLabel = pfTop ? entityLabeler(pfs, p => p.name_ar, p => p.council_id, store.full) : (p) => p.name_ar;
+  const pfLabel = pfTop ? entityLabeler(pfs, p => p.name_ar, p => p.council_id, store.full) : (p) => nm(p.name_ar);
 
   root.innerHTML = `${hubTabsHtml(store)}
     <section class="sx-hero">
@@ -116,9 +117,9 @@ export function renderStructure(root, store, router, params = {}) {
       ${tab !== 'concept' ? `<select class="sx-concept" aria-label="المفهوم">
         <option value="">كل المفاهيم</option>
         ${(st.concepts || []).filter(c => c.is_active !== false && (!portfolioId || selectedPfs.has(String(c.portfolio_id)))).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'))
-          .map(c => `<option value="${attr(c.id)}"${String(c.id) === String(conceptId) ? ' selected' : ''}>${esc(c.name)}</option>`).join('')}
+          .map(c => `<option value="${attr(c.id)}"${String(c.id) === String(conceptId) ? ' selected' : ''}>${esc(nm(c.name))}</option>`).join('')}
       </select>` : ''}
-      ${concept ? `<span class="sx-filter">المفهوم: <b>${esc(concept.name)}</b> <button type="button" data-a="clear" aria-label="إزالة التصفية">✕</button></span>` : ''}
+      ${concept ? `<span class="sx-filter">المفهوم: <b>${esc(nm(concept.name))}</b> <button type="button" data-a="clear" aria-label="إزالة التصفية">✕</button></span>` : ''}
     </div>
     <div class="sx-body"></div>`;
 
@@ -201,8 +202,8 @@ function rowsHtml(rows, kind, canAdd, canWrite = false, store = null) {
     </div>
     ${rows.map(r => `
     <div class="sx-row" role="row">
-      <span role="cell" class="sx-name"><a href="${attr(r.href)}">${esc(r.name)}</a>${workBadgesFor(store.full, r.id)}${r.hasPlan ? ' <span class="sx-plan" title="مربوط بخطة">📋</span>' : ''}</span>
-      <span role="cell" class="sx-path">${isProduct ? esc(r.concept) : `${r.product ? esc(r.product) : '<span class="it-muted">بلا منتج</span>'} <small>· ${esc(r.concept)}</small>`}</span>
+      <span role="cell" class="sx-name"><a href="${attr(r.href)}">${esc(nm(r.name))}</a>${workBadgesFor(store.full, r.id)}${r.hasPlan ? ' <span class="sx-plan" title="مربوط بخطة">📋</span>' : ''}</span>
+      <span role="cell" class="sx-path">${isProduct ? esc(nm(r.concept)) : `${r.product ? esc(nm(r.product)) : '<span class="it-muted">بلا منتج</span>'} <small>· ${esc(nm(r.concept))}</small>`}</span>
       <span role="cell">${isProduct ? `<span class="tnum">${r.children}</span>` : r.client ? `${esc(r.client)} <small>${esc(r.clientStatus)}</small>` : '<span class="it-muted">—</span>'}</span>
       <span role="cell">${r.owner ? esc(r.owner) : '<span class="it-muted">—</span>'}</span>
       <span role="cell" class="sx-pct tnum">${r.pct === null ? '<span class="it-muted">—</span>' : `<span class="bt-pbar"><i style="width:${r.pct}%"></i></span> ${r.pct}%`}</span>
@@ -229,7 +230,7 @@ function conceptsHtml(store, st, q, selectedPfs, canWrite = false) {
     const works = [...live(st.initiatives), ...live(st.projects)].filter(belongs);
     const r = roll.get('concept:' + c.id);
     return `<a class="sx-card" href="#concept?id=${attr(c.id)}">
-      <span class="sx-card-h">💡 ${esc(c.name)}${canWrite ? actsHtml('concept', String(c.id), c.name, store) : ''}</span>
+      <span class="sx-card-h">💡 ${esc(nm(c.name))}${canWrite ? actsHtml('concept', String(c.id), c.name, store) : ''}</span>
       <span class="sx-card-m"><span><b class="tnum">${prods.length}</b> منتج</span><span><b class="tnum">${works.filter(w => w.entity_type === 'مشروع').length}</b> مشروع</span><span><b class="tnum">${works.filter(w => w.entity_type === 'مبادرة').length}</b> مبادرة</span></span>
       <span class="sx-card-p">${r ? `<span class="bt-pbar"><i style="width:${r.pct}%"></i></span> <span class="tnum">${r.pct}%</span>` : '<span class="it-muted">لا خطط بعد</span>'}</span>
     </a>`;

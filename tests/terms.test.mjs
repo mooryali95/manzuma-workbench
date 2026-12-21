@@ -1,7 +1,7 @@
 /* T3 «لغة واحدة»: المسرد ودوال العرض (js/terms.js) */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TERMS, trackLabel, fixCouncilName, stripOrgSuffix, displayName, trackCouncil, countsLine, setDisplayScope, displayText } from '../js/terms.js';
+import { TERMS, trackLabel, fixCouncilName, stripOrgSuffix, displayName, trackCouncil, countsLine, setDisplayScope, nameText } from '../js/terms.js';
 import { escapeText } from '../js/utils.js';
 import { TEMPLATE } from '../js/store.js';
 
@@ -27,7 +27,8 @@ test('«المجلس الأمناء» ← «مجلس الأمناء» ولا ي�
 test('لاحقة الكيان تُحذف داخل نطاقه فقط', () => {
   assert.equal(stripOrgSuffix('المجلس التنفيذي — منظومة', 'منظومة'), 'المجلس التنفيذي');
   assert.equal(stripOrgSuffix('نمو · منظومة', 'منظومة'), 'نمو');
-  assert.equal(stripOrgSuffix('المجلس التأسيسي — منظومة · محفظة التأسيس', 'منظومة'), 'المجلس التأسيسي · محفظة التأسيس');
+  /* نهاية الاسم فقط: لا حذف في وسط النص */
+  assert.equal(stripOrgSuffix('قرار المجلس الأمناء — منظومة، ثم التالي', 'منظومة'), 'قرار المجلس الأمناء — منظومة، ثم التالي');
   assert.equal(stripOrgSuffix('المجلس التنفيذي — CMO', 'منظومة'), 'المجلس التنفيذي — CMO');
   assert.equal(stripOrgSuffix('عام · منظومة قيمة', 'منظومة'), 'عام · منظومة قيمة');
   assert.equal(stripOrgSuffix('منظومة', 'منظومة'), 'منظومة');
@@ -53,14 +54,16 @@ test('الأعداد بمعدودها', () => {
   assert.equal(countsLine({ portfolio: 1 }), 'محفظة واحدة');
 });
 
-test('escapeText يمر بالعرض: التصحيح دائماً والحذف بالنطاق المحيط', () => {
-  setDisplayScope('');
-  assert.equal(escapeText('المجلس الأمناء — منظومة'), 'مجلس الأمناء — منظومة');
+test('escapeText هروب فقط؛ nameText للأسماء بالنطاق المحيط', () => {
   setDisplayScope('منظومة');
-  assert.equal(escapeText('المجلس الأمناء — منظومة'), 'مجلس الأمناء');
-  assert.equal(displayText('<b> — منظومة'), '<b>');
-  assert.equal(escapeText('<b>'), '&lt;b&gt;');
+  assert.equal(escapeText('المجلس الأمناء — منظومة، ملاحظة <b>'), 'المجلس الأمناء — منظومة، ملاحظة &lt;b&gt;');
+  assert.equal(nameText('المجلس الأمناء — منظومة'), 'مجلس الأمناء');
+  assert.equal(nameText('مفهوم — منظومة · منتج (منظومة)'), 'مفهوم · منتج (منظومة)');
+  assert.equal(nameText('المجلس التنفيذي — CMO'), 'المجلس التنفيذي — CMO');
+  assert.equal(nameText('تأسيس · منظومة'), 'تأسيس');
+  assert.equal(nameText('منظومة'), 'منظومة');
   setDisplayScope('');
+  assert.equal(nameText('المجلس الأمناء — منظومة'), 'مجلس الأمناء — منظومة');
 });
 
 test('القالب القياسي لا يولّد «المجلس الأمناء»', () => {

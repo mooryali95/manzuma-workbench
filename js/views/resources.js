@@ -5,6 +5,7 @@
  *                                             أدوار الجهة وممثلوها، والفرد يمثل جهة)
  * كل فعل بـ«تراجع». النطاق: غير «الكل» ⇒ من يعمل في مجالسه فقط.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { resourceRows, resourceFilters, scopedWhere, membershipPanel, bindMemberships, facetLine } from '../components/resource-memberships.js';
 import { AFFILIATION, AFF_FILTER, affKey, affLabel, affNext, ENTITY_ROLES, ROLE_KEYS, KIND, kindKey, resourcesOn, listOf, resourceTaskIndex, whereLine, filterResources,
   affHistory, representatives, sectorsOf, dupCandidates, dupsOf, mergePlan } from '../resources-model.js';
@@ -113,13 +114,13 @@ function card(full, k, r, taskIndex, duplicate, ids) {
   const w = scopedWhere(full, k, r.id, taskIndex, ids);
   const ent = k === 'ind' && r.entity_id ? (full.entities || []).find(e => String(e.id) === String(r.entity_id) && !e.deleted_at) : null;
   return `<a class="rs-card" href="${attr(hrefOf({ rt: k, rid: r.id }))}" data-rid="${attr(r.id)}" data-aff="${attr(affKey(r.affiliation))}">
-    <span class="rs-card-h"><b class="rs-name">${esc(r.name_ar || '')}</b>${r.facets?.length > 1 ? '' : affBadge(r.affiliation)}</span>
+    <span class="rs-card-h"><b class="rs-name">${esc(nm(r.name_ar || ''))}</b>${r.facets?.length > 1 ? '' : affBadge(r.affiliation)}</span>
     ${duplicate ? `<span class="rs-id">معرّف ${KIND[k].ar} · <bdi dir="ltr">${esc(r.id)}</bdi></span>` : ''}
     <span class="rs-chips">
       ${(r.facets || []).map(facetLine).join('')}
       ${r.sector ? `<span class="rs-chip">${esc(r.sector)}</span>` : ''}
       ${k === 'ent' ? (r.roles || []).filter(x => ENTITY_ROLES[x]).map(x => `<span class="rs-chip rs-role" data-role="${x}">${ENTITY_ROLES[x].ar}</span>`).join('') : ''}
-      ${ent ? `<span class="rs-chip">يمثل ${esc(ent.name_ar || '')}</span>` : ''}
+      ${ent ? `<span class="rs-chip">يمثل ${esc(nm(ent.name_ar || ''))}</span>` : ''}
     </span>
     <span class="rs-where" data-where>أين يعمل: <span class="tnum">${esc(whereLine(w))}</span></span>
   </a>`;
@@ -173,14 +174,14 @@ function renderOne(root, store, router, k, rec0) {
   const roles = Array.isArray(rec.roles) ? rec.roles : [];
 
   root.innerHTML = `
-    <nav class="rs-crumbs" aria-label="المسار"><a href="${attr(hrefOf({ rt: k }))}">الموارد · ${KIND[k].plural}</a> <span aria-hidden="true">›</span> <span>${esc(rec.name_ar || '')}</span></nav>
+    <nav class="rs-crumbs" aria-label="المسار"><a href="${attr(hrefOf({ rt: k }))}">الموارد · ${KIND[k].plural}</a> <span aria-hidden="true">›</span> <span>${esc(nm(rec.name_ar || ''))}</span></nav>
     <section class="rs-hero rs-hero-one" data-rid="${attr(rec.id)}">
       <div class="rs-hero-t">
-        <h2 class="rs-h">${KIND[k].icon} ${esc(rec.name_ar || '')} <span data-badge>${affBadge(rec.affiliation)}${k === 'ind' && full.features?.governance ? ' <small>عام</small>' : ''}</span></h2>
-        <p class="rs-sub">${rec.sector ? `<span class="rs-chip">${esc(rec.sector)}</span>` : ''}${ent ? `<a class="rs-chip" href="${attr(hrefOf({ rt: 'ent', rid: ent.id }))}">يمثل ${esc(ent.name_ar || '')}</a>` : ''}
+        <h2 class="rs-h">${KIND[k].icon} ${esc(nm(rec.name_ar || ''))} <span data-badge>${affBadge(rec.affiliation)}${k === 'ind' && full.features?.governance ? ' <small>عام</small>' : ''}</span></h2>
+        <p class="rs-sub">${rec.sector ? `<span class="rs-chip">${esc(rec.sector)}</span>` : ''}${ent ? `<a class="rs-chip" href="${attr(hrefOf({ rt: 'ent', rid: ent.id }))}">يمثل ${esc(nm(ent.name_ar || ''))}</a>` : ''}
           ${rec.affiliation_at && AFFILIATION[rec.affiliation] ? `<span>${affLabel(rec.affiliation)} منذ ${esc(dualDate(rec.affiliation_at))}</span>` : ''}</p>
         ${rec.notes ? `<p class="rs-notes">${esc(rec.notes)}</p>` : ''}
-        ${dups.length ? `<p class="rs-id">المعرّف · <bdi dir="ltr">${esc(rec.id)}</bdi></p><p class="rs-dup" data-dup>⚠ اسم مشابه · ${dups.map(d => `<a href="${attr(hrefOf({ rt: k, rid: d.id }))}">${esc(d.name_ar)} · <bdi dir="ltr">${esc(d.id)}</bdi></a>`).join('، ')}</p>` : ''}
+        ${dups.length ? `<p class="rs-id">المعرّف · <bdi dir="ltr">${esc(rec.id)}</bdi></p><p class="rs-dup" data-dup>⚠ اسم مشابه · ${dups.map(d => `<a href="${attr(hrefOf({ rt: k, rid: d.id }))}">${esc(nm(d.name_ar))} · <bdi dir="ltr">${esc(d.id)}</bdi></a>`).join('، ')}</p>` : ''}
         ${can ? `<div class="rs-acts">
           <button type="button" class="btn sm primary" data-aff-change>⇄ غيّر الانتماء العام</button>
           <button type="button" class="btn sm ghost" data-edit>✎ تعديل</button>
@@ -193,14 +194,14 @@ function renderOne(root, store, router, k, rec0) {
       <div class="rs-roles" role="group" aria-label="أدوار الجهة">${ROLE_KEYS.map(v => `<button type="button" class="rs-role-t" data-role-t="${v}" aria-pressed="${roles.includes(v)}"${can ? '' : ' disabled'}>${roles.includes(v) ? '✓ ' : ''}${ENTITY_ROLES[v].ar}</button>`).join('')}</div>
     </section>
     <section class="rs-sec"><h3 class="rs-h3">الممثلون <span class="rs-n tnum">${reps.length}</span></h3>
-      ${reps.length ? `<ul class="rs-ul">${reps.map(p => `<li><a href="${attr(hrefOf({ rt: 'ind', rid: p.id }))}">${esc(p.name_ar)}</a> ${affBadge(p.affiliation)}</li>`).join('')}</ul>` : '<p class="rs-empty">لا ممثلين بعد. اختر الجهة من صفحة الفرد («يمثل جهة»).</p>'}
+      ${reps.length ? `<ul class="rs-ul">${reps.map(p => `<li><a href="${attr(hrefOf({ rt: 'ind', rid: p.id }))}">${esc(nm(p.name_ar))}</a> ${affBadge(p.affiliation)}</li>`).join('')}</ul>` : '<p class="rs-empty">لا ممثلين بعد. اختر الجهة من صفحة الفرد («يمثل جهة»).</p>'}
     </section>` : ''}
     ${k === 'ind' ? membershipPanel(store, rec, scope.orgId) : ''}
     <section class="rs-sec" data-where-sec><h3 class="rs-h3">أين يعمل</h3>
       ${w.ambiguous ? '<p class="rs-empty" data-ambiguous>يوجد أكثر من مورد بهذا الاسم. استُبعدت المهام المرتبطة من الإجمالي حتى التحقق من صاحبها.</p>' : ''}
       ${w.count ? `
-        ${w.seats.length ? `<h4 class="rs-h4">المقاعد</h4><ul class="rs-ul">${w.seats.map(s => `<li data-seat><a href="#seats?council=${encodeURIComponent(s.council_id)}">${esc(s.council.name_ar || '')}</a> · المقعد <span class="tnum">${esc(s.seat_no)}</span>${s.title ? ` (${esc(s.title)})` : ''} · <b>${esc(SEAT_STATES[s.status]?.ar || s.status)}</b></li>`).join('')}</ul>` : ''}
-        ${w.formations.length ? `<h4 class="rs-h4">التشكيلات</h4><ul class="rs-ul">${w.formations.map(x => `<li>${esc(x.formation.name_ar || x.formation.name || '')}${x.council ? ` · ${esc(x.council.name_ar || '')}` : ''}</li>`).join('')}</ul>` : ''}
+        ${w.seats.length ? `<h4 class="rs-h4">المقاعد</h4><ul class="rs-ul">${w.seats.map(s => `<li data-seat><a href="#seats?council=${encodeURIComponent(s.council_id)}">${esc(nm(s.council.name_ar || ''))}</a> · المقعد <span class="tnum">${esc(s.seat_no)}</span>${s.title ? ` (${esc(s.title)})` : ''} · <b>${esc(SEAT_STATES[s.status]?.ar || s.status)}</b></li>`).join('')}</ul>` : ''}
+        ${w.formations.length ? `<h4 class="rs-h4">التشكيلات</h4><ul class="rs-ul">${w.formations.map(x => `<li>${esc(nm(x.formation.name_ar || x.formation.name || ''))}${x.council ? ` · ${esc(nm(x.council.name_ar || ''))}` : ''}</li>`).join('')}</ul>` : ''}
         ${w.tasks.length ? `<h4 class="rs-h4">المهام المطابقة بالاسم</h4><ul class="rs-ul">${w.tasks.slice(0, 20).map(t => `<li>${esc(t.title || '')} · ${t.assignee_individual_id ? 'بمعرّف الفرد' : 'تطابق اسم قديم'}${t.done ? ' <span data-done aria-label="منجزة">✓</span>' : ''}</li>`).join('')}</ul>` : ''}`
       : w.ambiguous ? '' : '<p class="rs-empty">لا يعمل في شيء بعد.</p>'}
     </section>

@@ -4,6 +4,7 @@
  * وزر «🖨 الملف التنفيذي»، ومبدّل العرض (السنة · اللوحة · الجانت)، وشرائح «السنة».
  * تقرأ النماذج القائمة (annualModel ← topPlan ← deckTargets) ولا تكرر حساباً؛ والبطاقة targetCard من plan-deck.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { planningScope, planParams } from '../council-data.js';
 import { annualModel } from '../annual-model.js';
 import { deckTargets, topPlan } from '../plan-deck-model.js';
@@ -48,7 +49,7 @@ export function planHeadHtml(m) {
       <section class="pu-goal" data-pd-goal aria-label="هدف العام">
         <span class="pu-goal-tab">هدف العام</span>
         <p>${goal}</p>
-        ${m.top?.plan ? `<small>${esc(m.top.label)} · ${esc(m.top.name)}</small>` : ''}
+        ${m.top?.plan ? `<small>${esc(m.top.label)} · ${esc(nm(m.top.name))}</small>` : ''}
       </section>
       <div class="pu-actions">
         <a class="btn sm pu-exec" data-pu-exec href="${attr(executiveHref(m.scoped))}" title="المشهد التنفيذي للطباعة والعرض">🖨 الملف التنفيذي</a>

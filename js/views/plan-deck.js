@@ -4,6 +4,7 @@
  *   هدف العام ومستهدفاته بحالة اعتمادها، المحافظ الثلاث بما تحتها، وموضع كل منتج اليوم ونهاية السنة.
  * لا كتابة هنا: التعديل في «الخطط السنوية» وصفحة العمل، وهذه الصفحة تعكسه. النموذج في plan-deck-model.js.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { planningScope, planParams, councilData, overviewOf } from '../council-data.js';
 import { annualModel } from '../annual-model.js';
 import { deckTargets, stageTrack, designLoad, panorama, topPlan, TARGET_STATES, TRACK, TRACK_LABEL, KIND_TITLE } from '../plan-deck-model.js';
@@ -103,7 +104,7 @@ export function renderPlanDeck(root, store, router, params, { embedded = false }
     <section class="pd-goal" data-pd-goal aria-label="هدف العام">
       <span class="pd-goal-tab">هدف العام</span>
       <p>${top?.plan ? esc(top.plan.purpose) : annualOn ? 'لم يُكتب هدف العام بعد. أضفه من «الخطط السنوية».' : 'بيانات الخطط السنوية غير متاحة.'}</p>
-      ${top?.plan ? `<small>${esc(top.label)} · ${esc(top.name)}</small>` : ''}
+      ${top?.plan ? `<small>${esc(top.label)} · ${esc(nm(top.name))}</small>` : ''}
     </section>
 
     <section class="pd-block" aria-labelledby="pd-h-targets">

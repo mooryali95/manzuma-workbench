@@ -14,6 +14,7 @@
  * لا مبالغ هنا: المالية تظهر اسمَ قدرة فقط.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { CAPS, ROLE_CAPS, CAP_LABEL, ROLE_LABEL, SCOPE_LABEL, OP_LABEL, DECISION_LABEL, GRANTABLE_ROLES, SINGLE_CAPS,
   cellState, explainRows, validateChange, groupPreview, inverseChange, matrixColumns, worldFrom, logRows,
   switchOn, switchBanner, switchSummary } from '../caps-model.js';
@@ -180,7 +181,7 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
     const legend = `<p class="pc-legend" aria-label="مفتاح الرموز">${['explicit', 'inherited', 'denied'].map(k => `<span class="pc-c pc-${k}"><span class="pc-sym">${KIND[k].sym}</span></span> ${KIND[k].label}`).join(' · ')}
       · <span class="pc-c pc-explicit pc-temp"><span class="pc-t">⏱</span></span> مؤقتة · <b>$</b> الاطلاع المالي</p>`;
     const table = `<div class="pc-scroll"><table class="pc-matrix"><thead><tr><th scope="col" class="pc-uh">المستخدم</th>
-      ${cols.map(c => `<th scope="col" class="pc-th d${c.depth} t-${c.type}" title="${attr(SCOPE_LABEL[c.type])}"><span>${esc(c.name)}</span><i>${esc(SCOPE_LABEL[c.type])}</i></th>`).join('')}</tr></thead>
+      ${cols.map(c => `<th scope="col" class="pc-th d${c.depth} t-${c.type}" title="${attr(SCOPE_LABEL[c.type])}"><span>${esc(nm(c.name))}</span><i>${esc(SCOPE_LABEL[c.type])}</i></th>`).join('')}</tr></thead>
       <tbody>${users.map(u => `<tr data-user="${attr(sid(u.user_id))}"><th scope="row" class="pc-uh"><span class="pc-un">${esc(label(u))}</span>
         <i class="pc-ur">${esc(ROLE_LABEL[u.role] || u.role || '')}</i>
         ${u.role !== 'owner' ? `<button type="button" class="btn sm ghost pc-add" data-grant="${attr(sid(u.user_id))}" aria-label="منحة جديدة لـ ${attr(label(u))}">＋ منحة</button>` : ''}</th>
@@ -188,8 +189,8 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
     const list = `<div class="pc-list">${users.map(u => `<section class="pc-card" data-user="${attr(sid(u.user_id))}">
         <header><b>${esc(label(u))}</b> <i class="pc-ur">${esc(ROLE_LABEL[u.role] || u.role || '')}</i>
         ${u.role !== 'owner' ? `<button type="button" class="btn sm ghost pc-add" data-grant="${attr(sid(u.user_id))}">＋ منحة</button>` : ''}</header>
-        ${groupsFor().map(g => `<details class="pc-grp"${g.open || touches(u, g) ? ' open' : ''}><summary>${esc(g.head.name)} <i>${esc(SCOPE_LABEL[g.head.type])}</i> ${cellHtml(u, g.head, '')}</summary>
-          <ul>${g.kids.map(c => `<li class="d${c.depth}"><span class="pc-ln">${esc(c.name)} <i>${esc(SCOPE_LABEL[c.type])}</i></span>${cellHtml(u, c, '')}</li>`).join('') || '<li class="muted">لا نطاقات تحته</li>'}</ul></details>`).join('')}
+        ${groupsFor().map(g => `<details class="pc-grp"${g.open || touches(u, g) ? ' open' : ''}><summary>${esc(nm(g.head.name))} <i>${esc(SCOPE_LABEL[g.head.type])}</i> ${cellHtml(u, g.head, '')}</summary>
+          <ul>${g.kids.map(c => `<li class="d${c.depth}"><span class="pc-ln">${esc(nm(c.name))} <i>${esc(SCOPE_LABEL[c.type])}</i></span>${cellHtml(u, c, '')}</li>`).join('') || '<li class="muted">لا نطاقات تحته</li>'}</ul></details>`).join('')}
       </section>`).join('')}</div>`;
     return legend + table + list;
   }

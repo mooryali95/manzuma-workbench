@@ -9,6 +9,7 @@
  *  - التواريخ من dates.js، الألوان من tokens.css (--diff-*)، والرمز النصي مع اللون دائماً
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { buildMembers, diffMembers, scheduleVariance, scopeCreep, drillGroups, parseCmp, cmpParam,
   DIFF_KINDS, DIFF_MARK, DIFF_LABEL, ENTITY_LABEL, SNAP_SCOPE_LABEL } from '../baseline-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -43,7 +44,7 @@ export function renderSnapshotView(root, store, router, params = {}) {
     if (!head) { failBody(body, 'اللقطة غير موجودة أو غير مسموحة.'); return; }
     body.removeAttribute('aria-busy');
     body.innerHTML = `${bannerHtml(head)}
-      <h2 class="rk-h">${esc(head.name)}</h2>
+      <h2 class="rk-h">${esc(nm(head.name))}</h2>
       <p class="rk-sub">${esc(SNAP_SCOPE_LABEL[head.scope_type] || head.scope_type)} · ${esc(count(rows.length, ['عنصر', 'عنصران', 'عناصر', 'عنصراً']))} · قراءة فقط</p>
       <ul class="snp-tree" aria-label="محتوى اللقطة">${rows.map(r => {
         const depth = String(r.path || '').split('/').length - 1;
@@ -56,7 +57,7 @@ export function renderSnapshotView(root, store, router, params = {}) {
 
 function bannerHtml(head) {
   return `<div class="snp-banner" role="status">
-    <span>تعرض لقطة «${esc(head.name)}» · <time datetime="${attr(head.taken_at)}">${esc(dualDate(riyadhDay(head.taken_at)))}</time></span>
+    <span>تعرض لقطة «${esc(nm(head.name))}» · <time datetime="${attr(head.taken_at)}">${esc(dualDate(riyadhDay(head.taken_at)))}</time></span>
     <span class="snp-banner-acts"><a class="btn sm" href="#snapshots">عودة للحالي</a>
     <a class="btn sm primary" href="#compare?cmp=${attr(encodeURIComponent(cmpParam(head.id, LIVE)))}">قارن بالحالي</a></span></div>`;
 }
@@ -97,7 +98,7 @@ export function renderCompare(root, store, router, params = {}) {
     const varHtml = await loadVariance({ store, a, b, bIsLive, ra, rb, sv }).catch(() => '');
     if (stale(root, body)) return;
     body.removeAttribute('aria-busy');
-    body.innerHTML = pick + `<p class="cmp-sides">«أ» ${esc(a.name)} · ${esc(stampTime(a.taken_at))} ← «ب» ${bIsLive ? 'الحالي' : `${esc(b.name)} · ${esc(stampTime(b.taken_at))}`}</p>`
+    body.innerHTML = pick + `<p class="cmp-sides">«أ» ${esc(nm(a.name))} · ${esc(stampTime(a.taken_at))} ← «ب» ${bIsLive ? 'الحالي' : `${esc(nm(b.name))} · ${esc(stampTime(b.taken_at))}`}</p>`
       + summaryHtml(summary, scopeCreep(summary, baseItems))
       + drillHtml(rows, at, ra, rb, pair)
       + toolsHtml()
@@ -115,7 +116,7 @@ export function renderCompare(root, store, router, params = {}) {
 }
 
 function optHtml(s, sel) {
-  return `<option value="${attr(s.id)}"${sel ? ' selected' : ''}>${esc(s.name)} · ${esc(stampTime(s.taken_at))}</option>`;
+  return `<option value="${attr(s.id)}"${sel ? ' selected' : ''}>${esc(nm(s.name))} · ${esc(stampTime(s.taken_at))}</option>`;
 }
 function pickersHtml(list, scoped, pair) {
   return `<form class="cmp-pick" data-cmp-form>
@@ -177,7 +178,7 @@ function ganttHtml(sv) {
   const bar = (s, e, cls) => { const x = pos(s || e), y = pos(e || s); return `<span class="${cls}" style="inset-inline-start:${x.toFixed(2)}%;width:${Math.max(1, y - x).toFixed(2)}%"></span>`; };
   return `<section class="cmp-gantt"><h3 class="snp-month">الجدول (شبح الخط تحت الحالي)</h3>
     <ul class="gh-list">${rows.map(r => `<li class="gh-row" data-gh="${attr(r.key)}">
-      <div class="gh-name"><b>${esc(r.name || r.row_id)}</b> <span class="gh-var${r.finish_var > 0 ? ' late' : ''}">${esc(dayStr(r.finish_var))}</span></div>
+      <div class="gh-name"><b>${esc(nm(r.name || r.row_id))}</b> <span class="gh-var${r.finish_var > 0 ? ' late' : ''}">${esc(dayStr(r.finish_var))}</span></div>
       <div class="gh-track" aria-hidden="true">${bar(r.base.start, r.base.end, 'gh-ghost')}${bar(r.cur.start, r.cur.end, 'gh-bar')}</div>
       <span class="sr-only">الخط ${esc(show(r.base.start))} إلى ${esc(show(r.base.end))}؛ الحالي ${esc(show(r.cur.start))} إلى ${esc(show(r.cur.end))}</span></li>`).join('')}</ul></section>`;
 }

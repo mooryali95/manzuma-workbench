@@ -7,6 +7,7 @@
  *   - 🔗 كيان ← ينقل المستوى إليه بمساعد V1 نفسه (التنبيه «انتقلت إلى…» والرابط).
  * العقد: workBadgesHtml(full, item, { skip? }) نص HTML، وbindWorkBadges({ onFilter(which,id), onLevel(orgId) }) مرة واحدة.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { workBadges } from '../badges-model.js';
 import { findWorkRow } from '../links-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -45,10 +46,10 @@ export function workBadgesHtml(full, item, { skip = [] } = {}) {
   }
   if (B.council && !skip.includes('c')) {
     const c = B.council;
-    out.push(`<button type="button" class="wbg wbg-c" data-wbg="c" data-id="${attr(c.id)}" title="${attr('المجلس: ' + c.name)}" aria-label="${attr('صفِّ بالمجلس: ' + c.name)}"><span aria-hidden="true">🏛</span> ${esc(c.name)}</button>`);
+    out.push(`<button type="button" class="wbg wbg-c" data-wbg="c" data-id="${attr(c.id)}" title="${attr('المجلس: ' + c.name)}" aria-label="${attr('صفِّ بالمجلس: ' + c.name)}"><span aria-hidden="true">🏛</span> ${esc(nm(c.name))}</button>`);
   }
   if (!skip.includes('link')) for (const l of B.links) {
-    out.push(`<button type="button" class="wbg wbg-link" data-wbg="link" data-org="${attr(l.orgId)}" title="${attr(l.title)}" aria-label="${attr(`انتقل إلى ${l.name} (${l.roles.join('، ')})`)}"><span aria-hidden="true">🔗</span> ${esc(l.name)}</button>`);
+    out.push(`<button type="button" class="wbg wbg-link" data-wbg="link" data-org="${attr(l.orgId)}" title="${attr(l.title)}" aria-label="${attr(`انتقل إلى ${l.name} (${l.roles.join('، ')})`)}"><span aria-hidden="true">🔗</span> ${esc(nm(l.name))}</button>`);
   }
   const free = skip.includes('tag') ? '' : freeTagsHtml(full, item);
   return (out.length ? `<span class="wbg-row" role="group" aria-label="شارات العمل">${out.join('')}</span>` : '') + free;

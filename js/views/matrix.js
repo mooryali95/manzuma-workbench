@@ -8,6 +8,7 @@
  * قراءة الصف: أين يقف هذا العنصر. قراءة العمود: أين يختنق المجلس.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity } from '../entity-group-model.js';   /* S3 */
 import { isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { buildMatrix, matrixVerdict, cellTasks, OTHER } from '../matrix-model.js';
@@ -120,14 +121,14 @@ export function renderMatrix(root, store, router, params = {}) {
 
 function shell(store, council, brand) {
   const brands = store.brandsEnabled ? store.brands : [];
-  const title = council ? `${esc(council.name)}` : brand ? `◆ ${esc(brand.name)}` : 'مصفوفة المحفظة';
+  const title = council ? `${esc(nm(council.name))}` : brand ? `◆ ${esc(nm(brand.name))}` : 'مصفوفة المحفظة';
   let lvName = 'منظومة قيمة';
   try { if (store.orgsEnabled) lvName = levelName(store.full, resolveLevel('matrix', effectiveParams(parseHash(location.hash).params), store.full)); } catch { /* القمة */ }
   return `
     <section class="tk-hero">
       <div>
         <nav class="mx-crumbs" aria-label="المسار">
-          <a href="#matrix">${esc(lvName)}</a>${council ? ` <i>›</i> <span>${esc(council.name)}</span>` : ''}${brand ? ` <i>›</i> <span>براند</span>` : ''}
+          <a href="#matrix">${esc(lvName)}</a>${council ? ` <i>›</i> <span>${esc(nm(council.name))}</span>` : ''}${brand ? ` <i>›</i> <span>براند</span>` : ''}
         </nav>
         <h2 class="tk-h">${title}</h2>
         <p class="tk-sub">${council || brand
@@ -136,7 +137,7 @@ function shell(store, council, brand) {
       </div>
       <div class="tk-hero-actions">
         ${brands.length && !council ? `<select class="mx-brand" id="mx-brand" aria-label="عرض حسب البراند">
-          <option value="">كل البراندات</option>${brands.map(b => `<option value="${attr(b.id)}" ${brand?.id === b.id ? 'selected' : ''}>◆ ${esc(b.name)}</option>`).join('')}</select>` : ''}
+          <option value="">كل البراندات</option>${brands.map(b => `<option value="${attr(b.id)}" ${brand?.id === b.id ? 'selected' : ''}>◆ ${esc(nm(b.name))}</option>`).join('')}</select>` : ''}
         <button class="btn sm" id="mx-reload" title="إعادة قراءة الخطط من المخطِّط">⟳ تحديث الخطط</button>
       </div>
     </section>`;
@@ -186,19 +187,19 @@ function renderTop(root, store, router) {
       ${(() => {
         const rowOf = (p) => `
         <tr class="mx-click" data-go="${attr(p.c.id)}" tabindex="0" aria-label="فتح مصفوفة ${attr(p.c.name)}">
-          <th scope="row" class="mx-rowh"><span class="mx-dot tone-${tone(p)}"></span>${esc(p.c.name)}<small>${count(p.items, 'work')}</small></th>
+          <th scope="row" class="mx-rowh"><span class="mx-dot tone-${tone(p)}"></span>${esc(nm(p.c.name))}<small>${count(p.items, 'work')}</small></th>
           <td class="tnum">${p.withPlan}</td>
           <td class="tnum ${p.red ? 'is-red' : ''}">${p.red}</td>
           <td class="tnum ${p.late ? 'is-amber' : ''}">${p.late}</td>
           <td>${p.pct == null ? '<span class="mx-na">—</span>' : `<div class="mx-bar"><i style="width:${p.pct}%"></i></div><span class="tnum">${p.pct}%</span>`}<small class="tnum">${coverageText(p.coverage)}</small></td>
           <td class="tnum">${p.adhoc || '<span class="mx-na">0</span>'}</td>
-          <td class="mx-wide">${p.worstCol ? `<span class="mx-chip tone-${p.worstCol.red ? 'red' : 'amber'}">${esc(p.worstCol.name)} · ${p.worstCol.red || p.worstCol.amber}/${p.worstCol.present}</span>` : '<span class="mx-na">لا تعثر</span>'}</td>
+          <td class="mx-wide">${p.worstCol ? `<span class="mx-chip tone-${p.worstCol.red ? 'red' : 'amber'}">${esc(nm(p.worstCol.name))} · ${p.worstCol.red || p.worstCol.amber}/${p.worstCol.present}</span>` : '<span class="mx-na">لا تعثر</span>'}</td>
         </tr>`;
         /* S3 (R2): في «منظومة قيمة» صفوف المجالس تحت الكيان ثم نوع المجلس، و«بلا كيان» آخراً */
         if (!atTopLevel(store)) return `<tbody>${per.map(rowOf).join('')}</tbody>`;
         const owner = isOwnerOf(store);
         return groupByEntity(per, p => p.c.id, store.full, { kindType: 'council' }).map(g => `<tbody data-eg-org="${attr(g.key)}">
-          <tr class="mx-grp"><th scope="rowgroup" colspan="7" class="eg-org-h">${esc(g.name)}${!g.org && owner ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</th></tr>
+          <tr class="mx-grp"><th scope="rowgroup" colspan="7" class="eg-org-h">${esc(nm(g.name))}${!g.org && owner ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</th></tr>
           ${g.kindGroups.map(k => `<tr class="mx-kind" data-eg-kind="${attr(k.kind?.id ?? '')}"><th scope="rowgroup" colspan="7" class="eg-kind-h">${esc(k.kind?.label || '')}</th></tr>${k.items.map(rowOf).join('')}`).join('')}</tbody>`).join('');
       })()}
     </table></div>
@@ -230,7 +231,7 @@ function renderGrid(root, store, router, params, council, brand) {
     const txt = c.status === 'done' ? '✓' : c.late ? c.late : c.status === 'idle' ? '—' : c.status === 'late_start' ? '⏱ لم يبدأ' : `${c.pct}%`;   /* v6.58: علامة مرئية لا لون فقط */
     return `<td class="mx-cell"><button class="mx-c st-${stClass(c.status)}${on ? ' on' : ''}" data-cell="${attr(r.key)}|${attr(col.key)}"
       aria-label="${attr(r.label)} · ${attr(col.name)}: ${ST_LABEL[c.status]}${c.late ? `، ${c.late} متأخرة` : ''}"
-      title="${attr(col.name)}: ${ST_LABEL[c.status]} · إنجاز ${c.pct}%${c.late ? ` · ${c.late} متأخرة` : ''}">${txt}</button></td>`;
+      title="${attr(nm(col.name))}: ${ST_LABEL[c.status]} · إنجاز ${c.pct}%${c.late ? ` · ${c.late} متأخرة` : ''}">${txt}</button></td>`;
   };
 
   let detail = '';
@@ -250,7 +251,7 @@ function renderGrid(root, store, router, params, council, brand) {
         </header>
         <ul class="tk-plan-list">${list.map(t => `
           <li class="${t.late ? 'late' : ''}${t.done ? ' done' : ''}">
-            <span class="tk-plan-name">${t.critical ? '<b class="tk-crit" title="مسار حرج">◆</b>' : ''}${esc(t.name)}${t.resource ? ` <small>· ${esc(t.resource)}</small>` : ''}</span>
+            <span class="tk-plan-name">${t.critical ? '<b class="tk-crit" title="مسار حرج">◆</b>' : ''}${esc(nm(t.name))}${t.resource ? ` <small>· ${esc(t.resource)}</small>` : ''}</span>
             <span class="tk-plan-due">${t.done ? 'تمت' : t.finish ? `<span title="${attr(hijri(t.finish))}">${esc(shortDate(t.finish))}</span>` : '—'} · ${t.percent}%</span>
           </li>`).join('') || '<li>لا مهام في هذا المسار.</li>'}</ul>
         <div class="mx-detail-actions">
@@ -266,7 +267,7 @@ function renderGrid(root, store, router, params, council, brand) {
     <div class="mx-scroll"><table class="mx-table">
       <thead><tr>
         <th scope="col" class="mx-rowh">${brand ? 'التطبيق' : 'العنصر'}</th>
-        ${m.columns.map(c => `<th scope="col" class="mx-colh${c.jam ? ' jam' : ''}" title="${attr(c.name)}"><span>${esc(c.name)}</span></th>`).join('')}
+        ${m.columns.map(c => `<th scope="col" class="mx-colh${c.jam ? ' jam' : ''}" title="${attr(nm(c.name))}"><span>${esc(nm(c.name))}</span></th>`).join('')}
         <th scope="col" class="mx-colh mx-meta"><span>الإنجاز</span></th>
         <th scope="col" class="mx-colh mx-meta"><span>عوارض</span></th>
       </tr></thead>

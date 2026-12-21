@@ -1,4 +1,5 @@
 import { executiveFile } from '../executive-file-model.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { measurement } from '../annual-model.js';
 import { planParams } from '../council-data.js';
 import { filterBarHtml, bindFilterBar } from '../filters.js';
@@ -49,7 +50,7 @@ export function renderExecutiveFile(root,store,router,params={}) {
   const metrics=[['work','الأعمال',rows.length,'portfolio'],['goals','المستهدفات',flags.annual?goals.length:'—','roadmap'],
     ['boards','المجالس',councils.length,'councils'],['dates','المعالم',milestones.length,'roadmap'],['action','قرارات مطلوبة',decisions.length,'overview']];
   const workRow=r=>`<div class="xf-work" data-x-work="${attr(r.id)}">
-    <a href="${item(r)}"><strong>${esc(r.name)}</strong><small>${kind[r.kind]} · ${esc(HEALTH_LABEL[r.health] || '')}</small></a>
+    <a href="${item(r)}"><strong>${esc(nm(r.name))}</strong><small>${kind[r.kind]} · ${esc(HEALTH_LABEL[r.health] || '')}</small></a>
     <div><small>مرحلة اليوم</small>${esc(phases(r.now))}</div>
     <div><small>آخر مرحلة في ${year}</small>${esc(phases(r.end))}${r.end.length && r.end[0].end < year+'-12-31'?`<small>حتى ${esc(shortDate(r.end[0].end))}</small>`:''}</div>
     <a href="${item(r,'decisions')}">${esc(r.pending || r.outcome || 'سجل القرارات')} ←</a></div>`;

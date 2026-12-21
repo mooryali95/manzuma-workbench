@@ -4,6 +4,7 @@
  * تُنسخ نصاً للإرسال، أو تُطبع صفحة واحدة نظيفة قبل الاجتماع.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { buildBrief, briefText } from '../brief-model.js';
 import { buildOrbit, daysAr } from '../orbit-model.js';
 import { dueAr } from '../decisions-model.js';
@@ -57,12 +58,12 @@ function bodyHtml(b) {
   const kpi = (n, label, tone = '') => `<div class="br-kpi ${tone}"><b class="tnum">${n}</b><span>${esc(label)}</span></div>`;
   const body = [
     sec('تكليفات متأخرة', c.overdue, b.overdue.map(r => li(esc(r.action), [r.action_owner && esc(r.action_owner), at(r)].filter(Boolean).join(' · '), esc(dueAr(r)))), 'late', b.overdueMore),
-    sec('قرارات تنتظر المجلس', c.waiting, b.waiting.map(r => li(esc(r.name), esc(r.decision), r.decisionDays ? 'منذ ' + esc(daysAr(r.decisionDays)) : 'اليوم')), 'decision'),
-    sec('متأخرة عن خطتها', c.stalled, b.stalled.map(r => li(esc(r.name), esc(r.council?.name_ar || ''), r.criticalLate ? `${r.criticalLate} حرجة` : '')), 'late'),
+    sec('قرارات تنتظر المجلس', c.waiting, b.waiting.map(r => li(esc(nm(r.name)), esc(r.decision), r.decisionDays ? 'منذ ' + esc(daysAr(r.decisionDays)) : 'اليوم')), 'decision'),
+    sec('متأخرة عن خطتها', c.stalled, b.stalled.map(r => li(esc(nm(r.name)), esc(nm(r.council?.name_ar || '')), r.criticalLate ? `${r.criticalLate} حرجة` : '')), 'late'),
     sec('قرارات الأسبوع', c.decided, b.decided.map(r => li(esc(r.outcome), at(r) + (r.action ? ` · تكليف: ${esc(r.action)}` : ''))), 'good', b.decidedMore),
     sec('تستحق خلال أيام', c.soon, b.soon.map(r => li(esc(r.action), [r.action_owner && esc(r.action_owner), at(r)].filter(Boolean).join(' · '), esc(dueAr(r))))),
     sec('تكليفات أُنجزت', c.done, b.done.map(r => li(esc(r.action), [r.action_owner && esc(r.action_owner), at(r)].filter(Boolean).join(' · '))), 'good'),
-    sec('ما تغيّر في الخطط', c.planChanged || 0, (b.planned || []).map(r => li(esc(r.name), r.last.map(e => esc(eventLine(e))).join('<br>'), `${r.count} تغيير`)), '', b.plannedMore)
+    sec('ما تغيّر في الخطط', c.planChanged || 0, (b.planned || []).map(r => li(esc(nm(r.name)), r.last.map(e => esc(eventLine(e))).join('<br>'), `${r.count} تغيير`)), '', b.plannedMore)
   ].join('');
 
   return `

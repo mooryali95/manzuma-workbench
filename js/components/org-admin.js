@@ -5,6 +5,7 @@
  * (يقترح الكيانات من المجالس الحالية، يؤكد المالك، يُطبَّق دفعة واحدة مع تراجع، ولا يُحذف شيء).
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { bindReview, reviewSection } from './home-review.js';
 import { openBuilder } from './structure-builder.js';
 import { icon } from '../icons.js';
@@ -43,7 +44,7 @@ export function renderOrgAdmin(host, store, { onChange = () => {} } = {}) {
         ${store.full.features?.councilSeats ? '<button type="button" class="btn sm" data-start-builder>بناء هيكل مخصص</button>' : ''}
         <button type="button" class="btn sm primary" data-org-new>＋ كيان</button></header>
       ${orgs.length ? `<ul>${orgs.map(o => { const fs = financeSource(o); return `<li data-org="${attr(o.id)}">
-        <a href="#org?o=${attr(encodeURIComponent(o.id))}">${esc(o.name_ar)}</a>
+        <a href="#org?o=${attr(encodeURIComponent(o.id))}">${esc(nm(o.name_ar))}</a>
         <span class="kind-chip">${esc(ORG_KIND_LABEL[o.kind] || o.kind || '')}</span>
         <small class="it-muted">${esc(count(cCount(o.id), 'council'))}</small>
         <span class="og-fin" title="${attr(fs.label)}">${esc(fs.badge)}</span>
@@ -127,8 +128,8 @@ function wizardHtml(store, plan) {
   return `<div class="sw-wrap"><table class="sw-table" data-wiz-plan>
     <thead><tr><th>المجلس</th><th>الكيان المقترح</th><th>نوع المجلس</th><th>ملاحظة</th></tr></thead>
     <tbody>${plan.rows.map(r => `<tr data-wiz-row="${attr(r.councilId)}">
-      <td>${esc(r.councilName)}</td>
-      <td><select data-wiz-org="${attr(r.councilId)}" aria-label="كيان ${attr(r.councilName)}">${opts.map(o => `<option value="${attr(o.id)}"${String(o.id) === String(r.orgId) ? ' selected' : ''}>${esc(o.name)}</option>`).join('')}</select></td>
+      <td>${esc(nm(r.councilName))}</td>
+      <td><select data-wiz-org="${attr(r.councilId)}" aria-label="كيان ${attr(r.councilName)}">${opts.map(o => `<option value="${attr(o.id)}"${String(o.id) === String(r.orgId) ? ' selected' : ''}>${esc(nm(o.name))}</option>`).join('')}</select></td>
       <td>${esc(ck(r.kind))}</td><td>${r.note ? `<span class="kind-chip">${esc(r.note)}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>
     <p class="it-muted" data-wiz-sum>${esc([count(plan.orgsToCreate.length, 'org') + ' جديدة',
       plan.brandsToCreate.length ? `براند جديد: ${plan.brandsToCreate.map(b => b.name).join('، ')}` : '',

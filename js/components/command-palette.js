@@ -7,6 +7,7 @@
  *        واختصارات g ثم حرف الصفحة (g s الهيكل، g b البراندات، g r الخطة الشاملة…).
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { escapeText } from '../utils.js';
 import { SHORTCUTS, shortcutTarget, councilTarget } from '../nav-model.js';
 import { loadViews } from '../saved-views-model.js';
@@ -217,7 +218,7 @@ function drawAdmin(rest) {
       return `${g ? `<div class="cmdk-group">${escapeText(g.heading)}${g.total > g.items.length ? ` · ${g.items.length}/${g.total}` : ''}</div>` : ''}
       <div class="cmdk-row k-${h.kind}${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
         <span class="cmdk-ico">⚙</span>
-        <span class="cmdk-name">${escapeText(h.name)}${h.status === 'paused' ? ' <span class="badge-paused">موقوف</span>' : h.status === 'archived' ? ' <span class="badge-archived">مؤرشف</span>' : ''}</span>
+        <span class="cmdk-name">${escapeText(nm(h.name))}${h.status === 'paused' ? ' <span class="badge-paused">موقوف</span>' : h.status === 'archived' ? ' <span class="badge-archived">مؤرشف</span>' : ''}</span>
         <span class="cmdk-kind">${escapeText(ch)}</span>
         <span class="cmdk-sub">${escapeText(h.path.join(' › '))}</span>
       </div>`; }).join('')
@@ -237,7 +238,7 @@ function draw(q) {
     list.innerHTML = `<div class="cmdk-group">${mode.icon} اختر ما تريد أن ترى موقعه وفروعه</div>` + (hits.length ? hits.map((h, i) => `
       <div class="cmdk-row k-${h.kind}${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
         <span class="cmdk-ico">${mode.icon}</span>
-        <span class="cmdk-name">${escapeText(h.name)}</span>
+        <span class="cmdk-name">${escapeText(nm(h.name))}</span>
         <span class="cmdk-kind">${KIND[h.kind].icon} ${KIND[h.kind].label}</span>
         ${h.sub ? `<span class="cmdk-sub">${escapeText(h.sub)}</span>` : '<span></span>'}
       </div>`).join('') : '<div class="cmdk-empty">لا نتائج</div>');
@@ -269,7 +270,7 @@ function draw(q) {
     ${groups?.get(i) ? `<div class="cmdk-group">${escapeText(groups.get(i))}</div>` : ''}
     <div class="cmdk-row k-${h.kind}${i === sel ? ' on' : ''}" role="option" data-i="${i}" aria-selected="${i === sel}">
       <span class="cmdk-ico">${h.icon || KIND[h.kind].icon}</span>
-      <span class="cmdk-name">${escapeText(h.name)}</span>
+      <span class="cmdk-name">${escapeText(nm(h.name))}</span>
       ${h.hint ? `<span class="cmdk-keys">${h.hint.split(' ').map(k => `<kbd>${k}</kbd>`).join('')}</span>` : `<span class="cmdk-kind">${KIND[h.kind].label}</span>`}
       ${h.sub ? `<span class="cmdk-sub">${escapeText(h.sub)}</span>` : '<span></span>'}
     </div>`).join('') : '<div class="cmdk-empty">لا نتائج</div>';

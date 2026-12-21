@@ -1,4 +1,5 @@
 import { homeReview } from '../structure-plan.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { escapeText as esc } from '../utils.js';
 
 export const reviewSection = store => `<section class="card og-card" data-home-review>
@@ -24,7 +25,7 @@ export function bindReview(host, store) {
       const report = homeReview(store.full, history);
       const name = id => esc((store.councils || []).find(c => c.id === id)?.name_ar || 'غير محدد');
       const group = (title, rows) => rows.length ? `<details><summary>${title} · ${rows.length}</summary>
-        <ul>${rows.map(r => `<li><a href="#item?id=${encodeURIComponent(r.id)}">${esc(r.name)}</a>
+        <ul>${rows.map(r => `<li><a href="#item?id=${encodeURIComponent(r.id)}">${esc(nm(r.name))}</a>
           <small>${name(r.previous)} ← ${name(r.current)} · ${reasons[r.source] || 'يحتاج مراجعة'}</small></li>`).join('')}</ul></details>` : '';
       target.innerHTML = `<p>${history ? 'تمت المقارنة مع سجل القاعدة' : 'مقارنة محلية فقط'} · ${report.matched} متطابقة مع مجلس المفهوم · ${report.mismatch.length + report.unresolved.length} للمراجعة</p>
         ${group('موطن غير محسوم', report.unresolved)}${group('فرق مع سجل القاعدة', report.mismatch)}${group('اختلاف عن مجلس المفهوم', report.changed)}`;

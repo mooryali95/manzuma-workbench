@@ -4,6 +4,7 @@
  * يستورد بيانات المخطط ويعرضها كجدول WBS + Gantt مصغّر
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { escapeText } from '../utils.js';
 import { rankPlans, HEALTH } from '../plan-pick.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
@@ -206,7 +207,7 @@ export async function openLinkPlanModal(store, item, onDone, { kind = 'item' } =
         aria-selected="${String(p.id) === selected}" data-id="${escapeText(p.id)}">
       <span class="pp-radio" aria-hidden="true"></span>
       <span class="pp-main">
-        <span class="pp-name">${sug ? '<span class="pp-sug">✨ مقترحة</span>' : ''}${r.current ? '<span class="pp-cur">الحالية</span>' : ''}${escapeText(p.name || 'بلا اسم')}</span>
+        <span class="pp-name">${sug ? '<span class="pp-sug">✨ مقترحة</span>' : ''}${r.current ? '<span class="pp-cur">الحالية</span>' : ''}${escapeText(nm(p.name || 'بلا اسم'))}</span>
         <span class="pp-meta"><span class="tnum">${Number(p.task_count) || 0}</span> مهمة${h ? ` · <span class="pp-h ${h.cls}">${h.label}</span>` : ''}${r.linkedTo ? ` · <span class="pp-taken">مربوطة بـ «${escapeText(r.linkedTo)}»</span>` : ''}</span>
       </span>
       <span class="pp-pct"><span class="pp-bar"><i style="width:${pct}%"></i></span><b class="tnum">${pct}%</b></span>
@@ -283,7 +284,7 @@ function pickerShell(item, isBrand = false) {
   m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'pp-t');
   m.innerHTML = `
     <div class="pp-head">
-      <div><h3 id="pp-t">📋 ${isBrand ? 'خطة البراند' : 'ربط خطة'}</h3><p class="pp-for">بـ ${isBrand ? '◆ ' : ''}«${escapeText(item.name)}»</p><p class="pp-sub">خطط مُخطِّط بصيرة</p></div>
+      <div><h3 id="pp-t">📋 ${isBrand ? 'خطة البراند' : 'ربط خطة'}</h3><p class="pp-for">بـ ${isBrand ? '◆ ' : ''}«${escapeText(nm(item.name))}»</p><p class="pp-sub">خطط مُخطِّط بصيرة</p></div>
       <button class="btn ghost" type="button" data-pp="x" aria-label="إغلاق">✕</button>
     </div>
     <label class="pp-search"><span aria-hidden="true">🔍</span><input type="search" placeholder="ابحث باسم الخطة" aria-label="ابحث باسم الخطة"></label>
@@ -382,7 +383,7 @@ export async function renderPlanView(container, store, item, opts = {}) {
 
   container.innerHTML = `
     <div class="plan-header">
-      <span class="plan-title">📋 ${escapeText(plan.name || 'الخطة')}</span>
+      <span class="plan-title">📋 ${escapeText(nm(plan.name || 'الخطة'))}</span>
       <span class="plan-meta tnum">${plan.task_count || tasks.length} مهمة · ${summaryPct}% إنجاز${plan.dates === 'summary' ? ' · المراحل من ملخص المخطِّط' : plan.dates === 'computed' ? ' · تواريخ تقديرية' : ''}</span>
       <span class="plan-actions">
         ${store.canWrite && store.adapter.loadPlanForEdit ? '<button class="btn sm primary" id="plan-edit">✏️ تعديل الخطة</button>' : ''}
@@ -410,7 +411,7 @@ export async function renderPlanView(container, store, item, opts = {}) {
             const isSummary = tasks[i+1] && (tasks[i+1].level||0) > (t.level||0);
             return `<tr class="${t.milestone ? 'row-mile' : ''} ${isSummary ? 'row-summary' : ''} ${t.critical ? 'row-crit' : ''}">
               <td class="tnum">${escapeText(t.wbs || '')}</td>
-              <td style="padding-right:${indent + 8}px">${t.milestone ? '◆ ' : ''}${escapeText(t.name || '')}</td>
+              <td style="padding-right:${indent + 8}px">${t.milestone ? '◆ ' : ''}${escapeText(nm(t.name || ''))}</td>
               <td class="tnum">${t.milestone ? '0' : (t.duration || '')}</td>
               <td class="tnum">${t.start ? t.start.slice(5) : ''}</td>
               <td class="tnum">${t.finish ? t.finish.slice(5) : ''}</td>

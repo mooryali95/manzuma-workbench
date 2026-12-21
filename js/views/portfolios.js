@@ -5,6 +5,7 @@ import { currentScope } from '../scope.js';
  * Drag concepts between columns to assign portfolio.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity, flattenGroups, entityLabeler } from '../entity-group-model.js';   /* S3 */
 import { atTopLevel } from '../components/entity-groups.js';
 import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
@@ -64,7 +65,7 @@ export function renderPortfolios(root, store, router, params = {}) {
   if (baseline) {
     const ago = timeAgo(baseline.created_at);
     bl.innerHTML = `
-      <span>🎯 آخر خط أساس: ${escapeText(baseline.name)} · ${ago}</span>
+      <span>🎯 آخر خط أساس: ${escapeText(nm(baseline.name))} · ${ago}</span>
       <span class="changes" id="bl-changes-count">— تغييرات</span>
     `;
   } else {
@@ -262,7 +263,7 @@ function renderConceptCard(concept, store, router, canWrite = false, rerender = 
   const counts = countsForConcept(store, concept.id);
   card.innerHTML = `
     <div class="cc-head">
-      <div class="cc-name">${escapeText(concept.name)}</div>
+      <div class="cc-name">${escapeText(nm(concept.name))}</div>
       ${linkBadgeHtml(store, concept)}
       ${canWrite ? conceptGearHtml(concept, store) : ''}
     </div>

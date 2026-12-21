@@ -4,6 +4,7 @@
  * ← الاعتماد ينشئ في المنصة (جهة، عمل، قرار، مهمة) بمعاينة و«تراجع» ← الملخص للطباعة.
  * لا يدخل شيء المنصة إلا بالاعتماد. W2: «✨ حلّل» (بمفتاح Anthropic في الخادم) يُنزل بطاقات مقترحة بثقتها واقتباسها ومطابقتها.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm } from '../components/modal.js';
 import { confirmDiff } from '../components/impact-dialog.js';
 import { toastError, toastSuccess, toastInfo } from '../components/toast.js';
@@ -170,7 +171,7 @@ function renderOne(root, store, router, params) {
         ${edit ? `<div class="ws-sel-bar" role="group" aria-label="أضف المحدد إلى">ظلّل نصاً ثم أضفه إلى: ${WS_COLS.map(k => `<button type="button" class="btn sm" data-ws-quote="${k.key}">${k.icon} ${esc(k.label)}</button>`).join('')}
           <button type="button" class="btn sm ghost" data-ws="suggest" title="النقاط تحت عناوين مثل «الجهات:» و«القرارات:» تنزل في أعمدتها">✨ اقترح من النقاط</button></div>` : ''}
         <div class="ws-files"><h6>الملفات</h6>
-          ${(ws.files || []).length ? `<ul>${ws.files.map((f, i) => `<li><button type="button" class="linklike" data-ws-file="${i}">📎 ${esc(f.name)}</button> <span class="muted">${Math.max(1, Math.round((f.size || 0) / 1024))} ك.ب</span></li>`).join('')}</ul>` : '<p class="muted">لا ملفات.</p>'}
+          ${(ws.files || []).length ? `<ul>${ws.files.map((f, i) => `<li><button type="button" class="linklike" data-ws-file="${i}">📎 ${esc(nm(f.name))}</button> <span class="muted">${Math.max(1, Math.round((f.size || 0) / 1024))} ك.ب</span></li>`).join('')}</ul>` : '<p class="muted">لا ملفات.</p>'}
           ${edit ? `<label class="btn sm ws-up">⬆ أرفق ملفاً<input type="file" data-ws="file" multiple accept=".txt,.md,.vtt,.srt,.pdf,.doc,.docx,audio/*,video/*" hidden></label>
             <p class="muted ws-hint">ملفات النص والترجمة (txt · md · vtt · srt) يُضاف نصها إلى المحضر تلقائياً. الصوت والـPDF يُحفظان مرجعاً؛ لتحليل التسجيل استورد الاجتماع من MI.</p>` : ''}
         </div>
@@ -372,7 +373,7 @@ function approveFlow(store, router, ws, card, again, setWs) {
   const pfs = targetOptions(full);
   const guess = aiWork(card, works) || matchWork(works.map(w => ({ id: w.value, name: w.label })), card.title);
   openForm({ title: card.col === 'ideas' ? 'حوّل الإطار إلى عمل' : 'اعتماد عمل', confirmLabel: 'معاينة…',
-    intro: `<p class="ws-q">«${esc(card.title)}»</p>${guess ? `<p class="muted">يشبه عملاً موجوداً: «${esc(guess.name)}».</p>` : ''}`,
+    intro: `<p class="ws-q">«${esc(card.title)}»</p>${guess ? `<p class="muted">يشبه عملاً موجوداً: «${esc(nm(guess.name))}».</p>` : ''}`,
     fields: [{ name: 'mode', label: 'ماذا تريد؟', type: 'select', value: guess && card.col === 'works' ? 'link' : 'create',
         options: [{ value: 'create', label: 'أنشئ عملاً جديداً' }, ...(works.length ? [{ value: 'link', label: 'اربط بعمل موجود' }] : [])] },
       { name: 'table', label: 'النوع (للجديد)', type: 'select', value: 'initiatives', options: [{ value: 'initiatives', label: '🚀 مبادرة: إطار وخطة تنفيذية' }, { value: 'projects', label: '🏗 مشروع: جدول زمني وحزم عمل' }] },
@@ -466,7 +467,7 @@ function renderSummary(root, store, router, ws) {
       ${ws.summary ? `<section><h2>الملخص</h2>${readerHtml(ws.summary)}</section>` : ''}
       ${WS_COLS.map(k => { const cards = cardsIn(ws.cards || [], k.key).filter(x => x.state !== 'dropped'); return cards.length ? `<section><h2>${k.icon} ${esc(k.label)} (${cards.length})</h2><ul>
         ${cards.map(x => `<li><b>${esc(x.title)}</b>${x.state === 'approved' ? ` <span class="ws-chip approved">${esc(name(x))}</span>` : ' <span class="ws-chip proposed">مقترحة</span>'}${x.note ? `<br><span class="muted">${esc(x.note)}</span>` : ''}</li>`).join('')}</ul></section>` : ''; }).join('')}
-      ${(ws.files || []).length ? `<section><h2>الملفات</h2><ul>${ws.files.map(f => `<li>📎 ${esc(f.name)}</li>`).join('')}</ul></section>` : ''}
+      ${(ws.files || []).length ? `<section><h2>الملفات</h2><ul>${ws.files.map(f => `<li>📎 ${esc(nm(f.name))}</li>`).join('')}</ul></section>` : ''}
       <footer class="muted">🏷 ${esc(tagOf(store, ws))}</footer>
     </article>
     <div class="ws-print-acts no-print"><button class="btn primary" data-ws="print-btn">🖨 اطبع</button>

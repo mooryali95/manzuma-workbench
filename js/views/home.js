@@ -1,4 +1,5 @@
 import { mountStudio } from '../components/overview-studio.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { associatedHtml } from '../components/associated-councils.js';
 /**
  * views/home.js (S5 «دمج المكرر») — #home: «نظرة» في القمة.
@@ -51,16 +52,16 @@ export function renderHome(root, store, router, params = {}, access = {}, opts =
     ? `<span data-seats>المجالس <b class="tnum">${c.councils.n}</b> · مكتملة المقاعد <b class="tnum">${c.councils.complete}/${c.councils.n}</b></span>`
     : '<span class="it-muted">لا مجالس</span>';
   const card = (c) => `<article class="ln-card hm-card${c.noOrg ? ' hm-noorg' : ''}" data-org="${attr(c.id)}">
-      <h3>${c.noOrg ? 'عام · '+esc(c.name) : `<a href="${attr(c.href)}" data-home="${attr(c.id)}">${esc(c.name)}</a>`}</h3>
+      <h3>${c.noOrg ? 'عام · '+esc(nm(c.name)) : `<a href="${attr(c.href)}" data-home="${attr(c.id)}">${esc(nm(c.name))}</a>`}</h3>
       ${c.creator ? `<p class="og-creator" data-creator>${esc(c.creator)}</p>` : ''}
       <p class="ln-facts tnum">${seatsLine(c)}${c.councils.n && !c.noOrg ? ` · <a href="#seats?f_o=${attr(enc(c.id))}" data-seats-link>المقاعد</a>` : ''}</p>
       ${c.councils.total ? `<div class="vs-coverage"><progress max="${c.councils.total}" value="${c.councils.confirmed}" aria-label="المقاعد المؤكدة"></progress><small>${c.councils.confirmed} من ${c.councils.total} مقعدًا مؤكدًا</small></div>` : ''}
       ${associatedHtml(store.full, c.id)}
-      <div class="vs-chips">${c.councils.list.map(x=>`<a href="#${c.noOrg?'home?f_o=':'org?o='+enc(c.id)+'&amp;f_o='+enc(c.id)}&amp;f_c=${enc(x.id)}">${esc(x.name)} ←</a>`).join('')}</div>
+      <div class="vs-chips">${c.councils.list.map(x=>`<a href="#${c.noOrg?'home?f_o=':'org?o='+enc(c.id)+'&amp;f_o='+enc(c.id)}&amp;f_c=${enc(x.id)}">${esc(nm(x.name))} ←</a>`).join('')}</div>
       <h4>المحافظ <small class="tnum">${c.pfs}</small></h4>
       ${c.kinds.length ? `<ul class="ln-mini" data-kinds>${c.kinds.map(k => `<li data-kind="${attr(k.id)}"><span>${esc(k.label)}</span><span class="tnum">${k.pfs} محفظة · ${k.n} عمل</span></li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}
       ${c.noOrg ? '' : `<h4>البراندات <small class="tnum">${c.brands.length}</small></h4>
-      ${c.brands.length ? `<ul class="ln-mini" data-brands>${c.brands.map(b => `<li><a href="${attr(b.href)}">◆ ${esc(b.name)}</a><small class="it-muted">${esc(b.rel)}</small></li>`).join('')}</ul>` : '<p class="it-muted">لا براندات.</p>'}`}
+      ${c.brands.length ? `<ul class="ln-mini" data-brands>${c.brands.map(b => `<li><a href="${attr(b.href)}">◆ ${esc(nm(b.name))}</a><small class="it-muted">${esc(b.rel)}</small></li>`).join('')}</ul>` : '<p class="it-muted">لا براندات.</p>'}`}
       <p class="ln-facts tnum">${c.noOrg ? `<span data-shared>🔗 أعمال مشتركة ${c.shared}</span> · الأعمال ${c.works}` : `<a data-shared href="${attr(c.href)}&amp;look=network">🔗 أعمال مشتركة ${c.shared}</a> · <a href="${attr(c.href)}&amp;look=orbit">الأعمال ${c.works} ←</a>`}</p>
       ${c.noOrg && owner && !lead ? `<p><a class="eg-move" href="${attr(SETUP_HREF)}" data-eg-move data-setup-link>رتّب المجالس في كيانات…</a></p>` : ''}
     </article>`;

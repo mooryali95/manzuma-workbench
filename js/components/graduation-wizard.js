@@ -4,6 +4,7 @@
  * المنطق كله في graduation-model.js؛ التطبيق دفعة واحدة عبر store.applySetupOps (للمالك، يرفض دون اتصال)،
  * والتراجع store.undoStructure.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { planGraduation, candidates, foundingCandidate, isGraduated, RELATIONS, RELATION_LABEL } from '../graduation-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { toastUndo, toastFail, toastError } from './toast.js';
@@ -26,7 +27,7 @@ export function canGraduate(store, product) {
 
 export function graduatedBadgeHtml(store, product) {
   const o = (store?.full?.orgs || []).find(x => S(x.id) === S(product?.graduated_to_org_id) && !x.deleted_at);
-  return o ? `<a class="it-chip is-good" data-graduated href="#org?o=${attr(encodeURIComponent(o.id))}">🎓 تخرّج إلى ${esc(o.name_ar)}</a>` : '';
+  return o ? `<a class="it-chip is-good" data-graduated href="#org?o=${attr(encodeURIComponent(o.id))}">🎓 تخرّج إلى ${esc(nm(o.name_ar))}</a>` : '';
 }
 
 export function openGraduationWizard(store, product, after) {
@@ -71,19 +72,19 @@ export function openGraduationWizard(store, product, after) {
       </fieldset>`;
     if (st.step === 2) return `
       <label class="gw-row"><input type="checkbox" data-gw-template ${st.template ? 'checked' : ''}> القالب القياسي: ثلاثة مجالس (تنفيذي، تأسيس، أمناء) لكل منها محفظة (نمو، تأسيس، رؤية)</label>
-      ${founding ? `<label class="gw-row"><input type="checkbox" data-gw-founding ${st.moveFounding ? 'checked' : ''}> انقل «${esc(founding.name_ar || founding.name || '')}» مجلساً تأسيسياً للكيان الجديد — ينتقل كاملاً بكل ما فيه، والمنتج نفسه معه</label>` : '<p class="it-muted">لا مجلس تأسيسي للمنتج؛ يُنشأ من القالب.</p>'}`;
+      ${founding ? `<label class="gw-row"><input type="checkbox" data-gw-founding ${st.moveFounding ? 'checked' : ''}> انقل «${esc(nm(founding.name_ar || founding.name || ''))}» مجلساً تأسيسياً للكيان الجديد — ينتقل كاملاً بكل ما فيه، والمنتج نفسه معه</label>` : '<p class="it-muted">لا مجلس تأسيسي للمنتج؛ يُنشأ من القالب.</p>'}`;
     if (st.step === 3) return `
       <h4>الأعمال <small class="tnum">${cand.works.length}</small></h4>
-      ${cand.works.length ? `<ul class="gw-list">${cand.works.map(w => `<li><label><input type="checkbox" data-gw-work="${attr(w.id)}" ${st.works.has(w.id) ? 'checked' : ''}> ${esc(w.name)}${w.done ? ' <small class="it-muted">(منجز، يبقى)</small>' : ''}</label></li>`).join('')}</ul>` : '<p class="it-muted">لا أعمال تحت المنتج.</p>'}
+      ${cand.works.length ? `<ul class="gw-list">${cand.works.map(w => `<li><label><input type="checkbox" data-gw-work="${attr(w.id)}" ${st.works.has(w.id) ? 'checked' : ''}> ${esc(nm(w.name))}${w.done ? ' <small class="it-muted">(منجز، يبقى)</small>' : ''}</label></li>`).join('')}</ul>` : '<p class="it-muted">لا أعمال تحت المنتج.</p>'}
       <h4>المهام <small class="tnum">${cand.tasks.length}</small></h4>
-      ${!orgTasks ? '<p class="it-muted">نقل المهام يحتاج الترحيل v6_110.</p>' : cand.tasks.length ? `<ul class="gw-list">${cand.tasks.map(t => `<li><label><input type="checkbox" data-gw-task="${attr(t.id)}" ${st.tasks.has(t.id) ? 'checked' : ''}> ${esc(t.name)}${t.done ? ' <small class="it-muted">(منجزة، تبقى)</small>' : ''}</label></li>`).join('')}</ul>` : '<p class="it-muted">لا مهام على المنتج.</p>'}`;
+      ${!orgTasks ? '<p class="it-muted">نقل المهام يحتاج الترحيل v6_110.</p>' : cand.tasks.length ? `<ul class="gw-list">${cand.tasks.map(t => `<li><label><input type="checkbox" data-gw-task="${attr(t.id)}" ${st.tasks.has(t.id) ? 'checked' : ''}> ${esc(nm(t.name))}${t.done ? ' <small class="it-muted">(منجزة، تبقى)</small>' : ''}</label></li>`).join('')}</ul>` : '<p class="it-muted">لا مهام على المنتج.</p>'}`;
     const p = plan();
     if (!p.ok) return `<p class="it-warn" role="alert">${esc(p.error)}</p>`;
     return `<ul class="gw-preview" data-gw-preview>${p.lines.map(l => `<li>${esc(l)}</li>`).join('')}</ul>
       <p class="it-muted" data-gw-counts="${attr(JSON.stringify(p.counts))}">${esc(dualDate(new Date()))} · التطبيق دفعة واحدة، و«تراجع» يعيد كل شيء.</p>`;
   }
   function render() {
-    m.innerHTML = `<div class="modal-head"><h3 id="gw-title">🎓 تخرّج «${esc(product.name || '')}» إلى كيان</h3><button class="btn sm ghost" type="button" data-gw-x aria-label="إغلاق">✕</button></div>
+    m.innerHTML = `<div class="modal-head"><h3 id="gw-title">🎓 تخرّج «${esc(nm(product.name || ''))}» إلى كيان</h3><button class="btn sm ghost" type="button" data-gw-x aria-label="إغلاق">✕</button></div>
       <ol class="gw-steps">${steps.map((s, i) => `<li ${i + 1 === st.step ? 'aria-current="step" class="is-on"' : ''}>${i + 1}. ${esc(s)}</li>`).join('')}</ol>
       <div class="modal-body" data-gw-step="${st.step}">${body()}</div>
       <div class="modal-foot">

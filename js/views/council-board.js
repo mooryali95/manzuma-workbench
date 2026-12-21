@@ -10,6 +10,7 @@ import { workBadgesFor } from '../components/work-badges.js';
  *     الأسهم تنتقل بين الأشرطة، اسم الصف يفتح العمل على تبويب «الخطة»، والمسار يُطوى ويُحفظ طيّه.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity, homeAccessors } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { filterBarHtml, bindFilterBar, itemHealthStatus } from '../filters.js';
@@ -63,11 +64,11 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   const approveIds = approvableIds(store, view);
   const proposedCount = approvalPlan(st, { itemIds: approveIds, year: s.year });
 
-  const nm = (ids, rows, key = 'name_ar') => ids.map(id => { const x = (rows || []).find(r => String(r.id) === String(id)); return x?.[key] || x?.name || x?.name_ar || id; });
+  const idNames = (ids, rows, key = 'name_ar') => ids.map(id => { const x = (rows || []).find(r => String(r.id) === String(id)); return x?.[key] || x?.name || x?.name_ar || id; });
   const stampOf = (on = '') => scopeStamp({ year: s.year, zoom: s.zoom, q: s.q, lanes: s.lanes, kinds: s.kinds, states: s.states, health: s.health, search: s.bq,
     shown: view.shown, total: board.total, printedOn: on,
-    scope: { councils: f._cFromO ? [] : nm(f.c, store.councils), portfolios: nm(f.pf, store.full?.portfolios), orgs: nm(f.o || [], store.orgs),
-      brands: nm(f.b, store.brands, 'name'), entities: nm(f.e, store.full?.entities) } });
+    scope: { councils: f._cFromO ? [] : idNames(f.c, store.councils), portfolios: idNames(f.pf, store.full?.portfolios), orgs: idNames(f.o || [], store.orgs),
+      brands: idNames(f.b, store.brands, 'name'), entities: idNames(f.e, store.full?.entities) } });
   let page = { q: s.bq, sets: { bl: [...s.lanes], bk: [...s.kinds], bs: [...s.states], bh: [...s.health] }, flags: {} };
   const nav = (nf, patch = {}) => router.navigate('roadmap', { ...planParams(nf || f),
     ...serializeBoard({ ...s, lanes: page.sets.bl || [], kinds: page.sets.bk || [], states: page.sets.bs || [], health: page.sets.bh || [], bq: page.q || '', ...patch }) });
@@ -98,7 +99,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
       <div class="cb-row" data-row-id="${attr(r.id)}">
         <div class="cb-name">
           <i class="cb-hdot h-${attr(r.health)}" title="${attr(HEALTH_LABEL[r.health] || '')}" aria-hidden="true"></i>
-          <a href="${attr(r.href)}" class="cb-nm" title="${attr(r.name)}">${esc(r.name)}</a>
+          <a href="${attr(r.href)}" class="cb-nm" title="${attr(nm(r.name))}">${esc(nm(r.name))}</a>
           ${r.state === 'proposed' ? '<span class="cb-prop">مقترح</span>' : ''}
           ${printing ? '' : closeChipFor(store, r.id)}
           ${printing ? '' : workBadgesFor(store.full, r.id)}
@@ -118,7 +119,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     const open = printing || !folded.has(l.key);
     return `<section class="cb-lane" data-lane="${attr(l.key)}">
       <h3 class="cb-lh"><button type="button" class="cb-lt" data-fold="${attr(l.key)}" aria-expanded="${open}">
-        <span class="cb-chev" aria-hidden="true"></span>${esc(l.name)}<span class="cb-ln tnum">${l.rows.length}</span></button></h3>
+        <span class="cb-chev" aria-hidden="true"></span>${esc(nm(l.name))}<span class="cb-ln tnum">${l.rows.length}</span></button></h3>
       ${l.key === UNASSIGNED && open && l.rows.length ? '<p class="cb-none">تُحتسب هذه الأعمال في النطاق، ويتطلب اعتمادها تحديد مسار المجلس.</p>' : ''}
       ${open ? (l.rows.length ? (egTop
         ? entityGroupsHtml(groupByEntity(l.rows, r => egA.councilOf(egRaw(r)), store.full, { kindType: null }), (rows) => `<div class="cb-rows">${rows.map(rowHtml).join('')}</div>`, { isOwner: isOwnerOf(store), orgTag: 'h4', showKinds: false, cls: 'cb-eg' })
@@ -217,7 +218,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     if (!row || !isOwner || !store.canWrite) return;
     const [{ openForm }, { toastSuccess }] = await Promise.all([import('../components/modal.js'), import('../components/toast.js')]);
     openForm({ title: 'تحديد مسار المجلس', confirmLabel: 'حفظ المسار',
-      intro: `<p>${esc(row.name)}</p><p class="muted">يتغير التصنيف فقط. تبقى ملكية العمل ومحفظته وحالة اعتماده كما هي.</p>`,
+      intro: `<p>${esc(nm(row.name))}</p><p class="muted">يتغير التصنيف فقط. تبقى ملكية العمل ومحفظته وحالة اعتماده كما هي.</p>`,
       fields: [{ name: 'lane', label: 'المسار', type: 'select', required: true,
         options: [{ value: '', label: 'اختر المسار' }, ...LANES.map(l => ({ value: l.key, label: l.name }))] }],
       confirm: async ({ lane }) => {
@@ -233,14 +234,14 @@ export function renderCouncilBoard(root, store, router, params = {}) {
     const r = rowById.get(el.dataset.row); if (!r) return '';
     if (el.dataset.card === 'ms') {
       const m = r.milestones.find(x => x.id === el.dataset.id); if (!m) return '';
-      return `<b class="cc-h">◆ ${esc(m.label || 'مَعلَم')}</b><span class="cc-w">${esc(r.name)}</span>
+      return `<b class="cc-h">◆ ${esc(m.label || 'مَعلَم')}</b><span class="cc-w">${esc(nm(r.name))}</span>
         <span class="cc-d">${esc(dualDate(m.date))}</span>
         <span class="cc-s">${m.done ? '✓ تحقّق' : 'لم يتحقق بعد'}${m.state === 'proposed' ? ' · مقترح' : ''}</span>
         ${(() => { const mi = msInfo.get(m.id); const t = slipText(mi); return t ? `<span class="cc-slip${mi.tone === 'red' || mi.late ? ' red' : ''}" data-cb-slip>${esc(t)}${mi.base ? ` · في الخط ${esc(dualDate(mi.base))}` : ''}</span>` : ''; })()}`;
     }
     const p = r.phases.find(x => x.id === el.dataset.id); if (!p) return '';
-    return `<b class="cc-h"><i class="cc-k" style="--phc:var(${p.kind ? PHASE_KINDS[p.kind].token : '--ink-4'})"></i>${esc(p.kindLabel)}${p.name && p.name !== p.kindLabel ? ` · ${esc(p.name)}` : ''}</b>
-      <span class="cc-w">${esc(r.name)}</span>
+    return `<b class="cc-h"><i class="cc-k" style="--phc:var(${p.kind ? PHASE_KINDS[p.kind].token : '--ink-4'})"></i>${esc(p.kindLabel)}${p.name && p.name !== p.kindLabel ? ` · ${esc(nm(p.name))}` : ''}</b>
+      <span class="cc-w">${esc(nm(r.name))}</span>
       <span class="cc-d">${esc(dualDate(p.start))}</span><span class="cc-d">← ${esc(dualDate(p.end))}</span>
       <span class="cc-p"><i style="width:${p.progress}%"></i></span>
       <span class="cc-s tnum">${p.progress}% · ${esc(PHASE_STATUSES[p.status]?.label_ar || p.status)}${p.state === 'proposed' ? ' · مقترح للنقاش' : ''}</span>`;

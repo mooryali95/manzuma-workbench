@@ -8,6 +8,7 @@
  * على 390px يمرّ الشريط أفقياً داخل نفسه وحده، لا الصفحة.
  * العقد: renderContextBar(host, { show, full, ctx, onChange(nextCtx) })، وbindContextTags(onTag) لشارات البطاقات [data-cx-tag="k:growth"].
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { renderFilterPanel } from './filter-panel.js';
 import { TAGS, TAG_KEYS, periodOptions, ctxRange, ctxSummary, tagCount } from '../context-model.js';
 import { currentPer } from '../dates.js';
@@ -75,7 +76,7 @@ export function renderContextBar(host, { show = false, full = {}, ctx = { per: '
 /* شارات البطاقات (نوع المحفظة، المجلس، الحالة، النوع) أزرار تضبط الرقاقة المطابقة */
 export function cxTagHtml(key, value, label, extraClass = '') {
   if (!value || !TAGS[key]) return '';
-  return `<button type="button" class="cx-tagb${extraClass ? ' ' + attr(extraClass) : ''}" data-cx-tag="${attr(key + ':' + value)}" aria-label="${attr(`صفِّ بـ${TAGS[key].label}: ${label}`)}">${esc(label)}</button>`;
+  return `<button type="button" class="cx-tagb${extraClass ? ' ' + attr(extraClass) : ''}" data-cx-tag="${attr(key + ':' + value)}" aria-label="${attr(`صفِّ بـ${TAGS[key].label}: ${nm(label)}`)}">${esc(nm(label))}</button>`;
 }
 let tagHandler = null;
 export function bindContextTags(onTag) {

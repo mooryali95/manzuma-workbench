@@ -1,4 +1,5 @@
 import { annualModel, measurement, quarters, targetData } from '../annual-model.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { planningScope, planParams } from '../council-data.js';
 import { filterBarHtml, bindFilterBar } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -55,7 +56,7 @@ export function renderAnnual(root,store,router,params,opts={}) {
     const context = parent ? [store.orgOf(parent)?.name_ar,s.ref.portfolio_id && store.councils.find(c=>c.id===parent)?.name_ar].filter(Boolean).join(' · ') : '';
     return `<section class="card ap-card" data-ap-scope="${attr(s.key)}">
       <small>${esc([s.label,context].filter(Boolean).join('　/　'))}</small>
-      <div class="ap-line"><h3><a data-ap-focus href="${focus(s)}">${esc(s.name)}</a></h3>${write ? btn('plan',s.plan?'تعديل الهدف':'＋ إنشاء خطة') : ''}</div>
+      <div class="ap-line"><h3><a data-ap-focus href="${focus(s)}">${esc(nm(s.name))}</a></h3>${write ? btn('plan',s.plan?'تعديل الهدف':'＋ إنشاء خطة') : ''}</div>
       ${s.ref.org_id || s.ref.council_id ? `<a href="${focus(s,'formation')}">التأسيس والتنفيذ ←</a>` : ''}
       <p>${esc(s.plan?.purpose || 'لم تُنشأ خطة لهذا العام.')}</p>
       ${s.plan ? `<div class="ap-line"><b>المستهدفات · ${s.targets.size}</b>${edit ? btn('add','＋ مستهدف')+btn('link','ربط مستهدف') : ''}</div>` : ''}

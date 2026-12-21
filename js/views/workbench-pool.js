@@ -4,6 +4,7 @@
  * مفصول عن workbench.js وفق مبدأ المسؤولية الواحدة (v5.7).
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { wireDraggable } from '../components/drag-drop.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
@@ -173,7 +174,7 @@ export function renderPool(store, router, viewRoot) {
       el.className = 'card-item';
       el.dataset.kind = isInit ? 'initiative' : 'product';
       el.style.cssText = 'padding:7px 10px;font-size:11.5px;text-align:right;display:flex;justify-content:space-between;align-items:center;gap:6px;';
-      el.innerHTML = `<span style="flex:1">${escapeText(p.name)}</span><span style="font-size:10px;color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
+      el.innerHTML = `<span style="flex:1">${escapeText(nm(p.name))}</span><span style="font-size:10px;color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
       wireDraggable(el, { type:'product', id:p.id, kind: isInit ? 'initiative' : 'product' });
       el.title = 'اسحبه إلى تشكيل، أو اضغط لفتح صفحته';
       el.addEventListener('click', () => router.navigate('item', { id: p.id }));   /* v6.33 */
@@ -194,7 +195,7 @@ export function renderPool(store, router, viewRoot) {
       el.className = 'card-item';
       el.dataset.kind = 'project';
       el.style.cssText = 'padding:7px 10px;font-size:11.5px;text-align:right;display:flex;justify-content:space-between;align-items:center;gap:6px;';
-      el.innerHTML = `<span style="flex:1">${escapeText(p.name)}</span><span style="font-size:10px;color:var(--ink-3);">مشروع</span>`;
+      el.innerHTML = `<span style="flex:1">${escapeText(nm(p.name))}</span><span style="font-size:10px;color:var(--ink-3);">مشروع</span>`;
       wireDraggable(el, { type:'product', id:p.id, kind:'project' });
       el.title = 'اسحبه إلى تشكيل، أو اضغط لفتح صفحته';
       el.addEventListener('click', () => router.navigate('item', { id: p.id }));   /* v6.33 */
@@ -217,7 +218,7 @@ function renderPoolInd(ind, store, viewRoot, router) {
     <span style="display:inline-flex;align-items:center;gap:5px;">
       ${svgPerson()}
       ${ ind.sector ? `<span class="sector">${escapeText(ind.sector)}</span>` : '' }
-      ${escapeText(ind.name_ar)}
+      ${escapeText(nm(ind.name_ar))}
     </span>
     ${gearHtml(POOL_ACTIONS, ind.name_ar, {}, { size: 'sm', inButton: true })}
   `;
@@ -288,7 +289,7 @@ function renderPoolEnt(ent, store, viewRoot, router) {
     <span style="display:inline-flex;align-items:center;gap:5px;">
       ${svgBuilding()}
       ${ ent.kind ? `<span class="kind">${escapeText(ent.kind)}</span>` : '' }
-      ${escapeText(ent.name_ar)}
+      ${escapeText(nm(ent.name_ar))}
     </span>
     ${gearHtml(POOL_ACTIONS, ent.name_ar, {}, { size: 'sm', inButton: true })}
   `;

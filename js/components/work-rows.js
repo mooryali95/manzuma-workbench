@@ -5,6 +5,7 @@
  * opts.go (C2): رابط العمل بمعامل from، فينتقل الصف إلى صفحة العمل ويعود بالرجوع.
  * opts.drill: في الدرج يصير الاسم زراً يفتح العمل في الدرج نفسه (dr=w:…) بدل الانتقال.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { workBadgesFor } from './work-badges.js';
 import { HEALTH_LABEL } from '../health-model.js';
 import { STATUS_LABEL } from '../lifecycle-model.js';
@@ -22,10 +23,10 @@ export function workRowHtml(w, full, { drill = false, go = '' } = {}) {
   const st = STATUS_LABEL[w.status] || '';
   /* C2: go = رابط العمل بمعامل from (قائمة عدّاد في الدرج): الصف ينقل إلى العمل ويُعاد إليه بالرجوع */
   const name = go
-    ? `<a href="${attr(go)}" class="ln-wn" data-dd-go>${esc(w.name)}</a>`
+    ? `<a href="${attr(go)}" class="ln-wn" data-dd-go>${esc(nm(w.name))}</a>`
     : drill
-    ? `<button type="button" class="ln-wn dd-open" data-dr="${attr('w:' + w.id)}">${esc(w.name)}</button>`
-    : `<a href="#item?id=${attr(enc(w.id))}" class="ln-wn">${esc(w.name)}</a>`;
+    ? `<button type="button" class="ln-wn dd-open" data-dr="${attr('w:' + w.id)}">${esc(nm(w.name))}</button>`
+    : `<a href="#item?id=${attr(enc(w.id))}" class="ln-wn">${esc(nm(w.name))}</a>`;
   return `<li class="ln-work" data-work="${attr(w.id)}"${w.linked ? ' data-linked="1"' : ''}>
     ${name}
     <span class="ln-wk">${esc(w.kindLabel)}</span>

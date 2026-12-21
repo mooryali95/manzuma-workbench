@@ -5,6 +5,7 @@
  *   المبادرة والمشروع بصحة خطتهما، الجاهزية وخطة البراند والجدول اليدوي بلا حكم، والآباء مدى مجمّع.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { timeline } from '../roadmap-model.js';
 import { MONTHS } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -43,11 +44,11 @@ export function miniGanttHtml(rows, today, { hrefOf = (n) => n.href || '' } = {}
 
   const row = ({ node: n, depth }) => {
     const href = hrefOf(n);
-    const name = esc(n.name);
+    const name = esc(nm(n.name));
     return `<div class="mg-row lv-${attr(n.level)}">
       <div class="mg-name" style="--d:${depth}">
         <span class="mg-ic" aria-hidden="true">${ICON[n.level] || '•'}</span>
-        ${href ? `<a href="${attr(href)}" title="${attr(n.name)}">${name}</a>` : `<span>${name}</span>`}
+        ${href ? `<a href="${attr(href)}" title="${attr(nm(n.name))}">${name}</a>` : `<span>${name}</span>`}
         ${n.health ? `<i class="mg-dot h-${attr(n.health)}" title="${attr(HEALTH[n.health])}"></i>` : ''}
       </div>
       <div class="mg-track">${grid}${bar(n)}</div>

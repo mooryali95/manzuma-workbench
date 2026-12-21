@@ -5,6 +5,7 @@
  * التنقل: الأسهم أو المسافة أو النقر · Esc للخروج. سمة فاتحة.
  */
 
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { ORBIT } from '../orbit-config.js';
 import { count } from '../ar.js';   /* v6.58 (L-04، L-09): العدّ بصيغه، و«أطول وقوف» = neck.max */
 import { meetingSlides, verdict, daysAr, planBand } from '../orbit-model.js';
@@ -51,7 +52,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes, 
 
   const itemRow = (it, meta) => `
     <button class="mt-row" data-item="${escapeAttr(it.id)}">
-      <span class="mt-row-name">${escapeText(it.name)}</span>
+      <span class="mt-row-name">${escapeText(nm(it.name))}</span>
       <span class="mt-row-meta">${meta}</span></button>`;
 
   const body = () => {
@@ -99,7 +100,7 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes, 
       return `<div class="mt-sector">
         <header><h2>القرارات المطلوبة في هذا الاجتماع</h2><span class="mt-sub">${m.decisions.length ? `${count(m.decisions.length, 'decision')}، الأقدم أولاً` : ''}</span></header>
         ${m.decisions.length ? `<div class="mt-list wide">${m.decisions.map(it => itemRow(it,
-          `<em>${escapeText(it.decision)}</em> · ${escapeText(it.council?.name_ar || '')} · <b>${daysAr(it.decisionDays)}</b>`)).join('')}</div>`
+          `<em>${escapeText(it.decision)}</em> · ${escapeText(nm(it.council?.name_ar || ''))} · <b>${daysAr(it.decisionDays)}</b>`)).join('')}</div>`
           : '<p class="mt-empty">لا قرارات معلّقة ✓</p>'}</div>`;
     }
     const s = sl.s;

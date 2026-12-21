@@ -9,6 +9,7 @@
  *  • لا أدوات تحرير لمن لا يكتب في مجلس الصف (canWriteCouncil).
  *  • 390px: الجدول بطاقات (CSS) بلا تمرير أفقي.
  */
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { trackCouncil } from '../terms.js';   /* T3 */
 import { worksAtLevel, verdictOf, verdictLabel, isDone as isDoneWork } from '../health-model.js';
 import { resolveHome } from '../hierarchy-model.js';
@@ -101,7 +102,7 @@ function rowHtml(r, anyW, full = {}) {
     ${anyW ? `<td class="wt-ck" data-label="تحديد">${w ? `<input type="checkbox" data-wt-sel="${attr(r.id)}"${sel.has(r.id) ? ' checked' : ''} aria-label="${attr(`تحديد «${r.title}»`)}">` : ''}</td>` : ''}
     <th scope="row" class="wt-title" data-label="العنوان"><a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(r.title)}</a>${freeTagsHtml(full, findWorkRow(full, r.id)?.row)}</th>
     <td data-label="النوع">${esc(r.kind)}</td>
-    <td data-label="المحفظة" data-wt-pf>${esc(r.portfolio || '—')}</td>
+    <td data-label="المحفظة" data-wt-pf>${esc(nm(r.portfolio || '—'))}</td>
     <td data-label="المسار · المجلس" data-track-council>${esc(trackCouncil(r.track, r.council) || '—')}</td>
     <td data-label="المسؤول">${owner}</td>
     <td data-label="الحالة/الحكم">${status} <span class="wt-v wt-v-${VERDICT_CLASS[r.verdict] || 'muted'}" data-wt-verdict="${attr(r.verdict)}">${esc(r.verdictText)}</span></td>
