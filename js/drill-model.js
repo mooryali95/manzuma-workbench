@@ -21,6 +21,7 @@ import { pulseHref, PULSE, isPulseKey } from './cockpit-model.js';
 import { countedWork, isDone } from './health-model.js';
 import { dualDate } from './dates.js';
 import { visibleWorks, liveWork } from './visible-works.js';
+import { activeFilter } from './context-model.js';
 import { seatsOf } from './seats-model.js';
 import { reqsOf } from './reqs-model.js';
 import { membersOf } from './portfolio-home-model.js';
@@ -191,7 +192,7 @@ export function resolveList(full = {}, key = '', { today = '' } = {}) {
   } else if (owner === 'portfolio') {
     if (list === 'products') rows = tagged(liveRows(full.products).filter(p => S(resolveHome(p, full).portfolioId) === S(id)), 'products').sort(byName);
     /* «أعمال نشطة» في بيت المحفظة: أعضاؤها (والمنتجات منها، R1) بلا المنجز والمغلق — تعريف portfolioHome نفسه */
-    else if (list === 'active') rows = membersOf(full, id).items.filter(r => !isDone(r))
+    else if (list === 'active') rows = membersOf(full, id).items.filter(r => !isDone(r) && (!activeFilter() || activeFilter()(r)))
       .map(r => ({ kind: 'work', table: r._tb, raw: r, id: S(r.id) })).sort(byName);
     else rows = pickWorks(countedBy(full, (h) => S(h.portfolioId) === S(id)), list);
   } else if (owner === 'org') {

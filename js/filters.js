@@ -27,7 +27,7 @@ export const FIELDS = {
 };
 const KINDS = [{ id: 'product', name: 'منتج' }, { id: 'initiative', name: 'مبادرة' }, { id: 'project', name: 'مشروع' }];
 /* v6.56: «معرّض للخطر» خيار مستقل؛ 'plan' (بخطة) يبقى للتوافق ويشمل المعرّض وعلى المسار */
-const STATUSES = [{ id: 'late', name: 'متأخر' }, { id: 'at_risk', name: 'معرّض للخطر' }, { id: 'plan', name: 'بخطة' }, { id: 'noplan', name: 'بلا خطة' }];
+const STATUSES = [{ id: 'late', name: 'متأخر' }, { id: 'at_risk', name: 'معرّض للخطر' }, { id: 'plan', name: 'بخطة' }, { id: 'noplan', name: 'بلا خطة' }, { id: 'paused', name: 'موقوف' }];
 
 const FH = new Set(['late', 'risk', 'need', 'ok', 'noplan', 'paused']);   /* L5: مرآة PULSE_LIST_KEYS في cockpit-model.js */
 export function parseFilters(params = {}) {
@@ -57,6 +57,9 @@ export function itemStatus(store, raw, today = todayISO()) {
 }
 /* P1a: «بلا خطة» بالحكم الموحّد (لا خطة مربوطة ولا مراحل يدوية)، لا بغياب ربط المخطِّط وحده */
 const legacyStatus = (h, raw) => h === 'late' || h === 'noplan' ? h : h === 'paused' && !raw.planner_project_id ? 'paused' : 'plan';
+/* P1a: وصف حالة itemStatus للشجرة والخريطة، من مكان واحد؛ والحكم غير المعروف لا يُسقط الصفحة (بلا خطة) */
+const STATUS_VIEW = { late: { cls: 'late', t: 'متأخر' }, plan: { cls: 'plan', t: 'بخطة' }, noplan: { cls: 'none', t: 'بلا خطة' }, paused: { cls: 'paused', t: 'موقوف' } };
+export const statusView = (st) => STATUS_VIEW[st] || STATUS_VIEW.noplan;
 /* مطابقة خيارات الحالة: 'late' و'at_risk' بالحكم الكامل، و'plan'/'noplan' بالمعرّف القديم */
 export function statusMatches(sel, store, raw, today = todayISO()) {
   const h = itemHealthStatus(store, raw, today);

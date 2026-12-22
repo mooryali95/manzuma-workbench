@@ -24,7 +24,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday, dualDate, hijri, MONTHS } from '../dates.js';
 import { boardCsv, boardCsvName, scopeStamp, printScale } from '../board-export-model.js';
 import { APP } from '../../config.js';
-import { isDone } from '../health-model.js';
+import { isDone, outsidePeriod } from '../health-model.js';
 import { basisNote } from '../kpi-model.js';
 import { basisChip } from '../components/kpi-glossary.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
@@ -54,7 +54,8 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   const win = windowOf(s.year, s.zoom, s.q);
   const st = councilData(store, state);
   /* P1a: اللوحة تعرض المنجز مع الحي؛ المحدِّد يعدّ الحي وحده: الفرق في الحاشية */
-  const doneN = [...(st.products || []), ...(st.initiatives || []), ...(st.projects || [])].filter(isDone).length;
+  const allW = [...(st.products || []), ...(st.initiatives || []), ...(st.projects || [])];
+  const doneN = allW.filter(isDone).length, outN = outsidePeriod(store, allW);
   const board = buildBoard(st,
     { year: s.year, healthOf: (r) => itemHealthStatus(store, r, today) });
   const view = filterBoard(board, { lanes: s.lanes, kinds: s.kinds, states: s.states, health: s.health, q: s.bq });
@@ -168,7 +169,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
         <b class="tnum" aria-live="polite">الربع ${s.q} · ${s.year}</b>
         <button type="button" class="btn ghost sm" data-q="${s.q + 1}"${s.q >= 4 ? ' disabled' : ''} aria-label="الربع التالي">‹</button></div>` : ''}
       <span class="cb-count tnum">في النطاق · <span data-plan-counts>${breakdown}</span></span>
-      <span class="tnum" data-cb-count>${view.shown} من ${board.total} عملاً</span>${basisChip(doneN ? basisNote(board.total, board.total - doneN, [{ n: doneN, label: 'منجزة أو مغلقة' }]) : null)}
+      <span class="tnum" data-cb-count>${view.shown} من ${board.total} عملاً</span>${basisChip(doneN || outN ? basisNote(board.total, board.total - doneN - outN, [{ n: outN, label: 'خارج الربع الحالي' }, { n: doneN, label: 'منجزة أو مغلقة' }]) : null)}
     </div>
     ${legend}
     ${!board.total ? `<div class="it-empty">لا توجد أعمال مطابقة للنطاق المحدد.</div>`

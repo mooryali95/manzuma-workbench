@@ -14,7 +14,8 @@
  */
 
 import { portfolioFinance, financeIndexSSOT, groupByItem, withoutAmounts } from './finance-model.js';   /* v6.70 */
-import { verdictOf, isDone } from './health-model.js';
+import { verdictOf, verdictReason, isDone } from './health-model.js';
+import { activeFilter } from './context-model.js';
 import { riyadhToday, dayDiff } from './dates.js';
 import { count } from './ar.js';
 import { coveragePct } from './kpi-model.js';   /* T1 */
@@ -66,7 +67,7 @@ export function reasonOf(kind, { due = null, today, staleFor = 0, decision = nul
   return '';
 }
 
-export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 14, dueDays = 14, maxExceptions = 7, healthOf = null } = {}) {
+export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 14, dueDays = 14, maxExceptions = 7, healthOf = null, keep = activeFilter() } = {}) {
   const data = dataOf(store);
   const id = String(pfId ?? '');
   const portfolio = live(data, 'portfolios').find(p => String(p.id) === id) || null;
@@ -74,7 +75,9 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
   const council = portfolio?.council_id != null ? councils.find(c => String(c.id) === String(portfolio.council_id)) || null : null;
   const hOf = healthOf || ((raw) => verdictOf(store, raw, today));   /* L1: الحكم الموحّد */
 
-  const { items: raws, concepts } = membersOf(data, id);
+  const { items: allRaws, concepts } = membersOf(data, id);
+  /* P1a: بفترة شريط السياق ووسومه كصف المحفظة في «كل المحافظ»؛ outside: ما خرج منها يُذكر عدده */
+  const raws = keep ? allRaws.filter(keep) : allRaws;
   const brands = new Map((store?.brands || data.brands || []).map(b => [String(b.id), b]));
   const items = raws.map(raw => {
     const line = concepts.get(String(resolveHome(raw, data).conceptId));
@@ -112,6 +115,7 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
   };
 
   /* «يحتاج تدخلك»: متأخر ← معرّض ← بلا خطة ← بلا تحديث أكثر من staleDays */
+  const whyOf = (i, kind) => { const t = kind === 'late' || kind === 'at_risk' ? verdictReason(store, i.raw, today).text : ''; return t && i.decision ? t + ' · وينتظر قراراً' : t; };
   const ex = [];
   for (const i of active) {
     let kind = ['late', 'at_risk', 'noplan'].includes(i.health) ? i.health : null;
@@ -119,7 +123,8 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
     if (!kind && staleFor != null && staleFor > staleDays) kind = 'stale';
     if (!kind) continue;
     ex.push({ id: i.id, name: i.name, kind, tb: i.tb, due: i.due, owner: i.owner,
-      reason: reasonOf(kind, { due: i.due, today, staleFor, decision: i.decision }), _s: staleFor ?? 0 });
+      /* P1a: سبب التأخر والخطر من verdictReason، كصفحة العمل والطابور */
+      reason: whyOf(i, kind) || reasonOf(kind, { due: i.due, today, staleFor, decision: i.decision }), _s: staleFor ?? 0 });
   }
   ex.sort((a, b) => EXC_ORDER[a.kind] - EXC_ORDER[b.kind]
     || (a.kind === 'stale' ? b._s - a._s : (a.due || '9999').localeCompare(b.due || '9999'))
@@ -132,18 +137,18 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
     const same = live(data, 'portfolios').filter(p => String(p.council_id ?? '') === String(portfolio.council_id ?? ''));
     siblings = same.map(p => {
       const late = String(p.id) === id ? health.late
-        : membersOf(data, p.id).items.filter(r => !isDone(r) && hOf(r) === 'late').length;
+        : membersOf(data, p.id).items.filter(r => !isDone(r) && (!keep || keep(r)) && hOf(r) === 'late').length;
       return { id: String(p.id), name: p.name_ar || p.name || '', late, so: p.sort_order ?? 0 };
     }).sort((a, b) => b.late - a.late || a.so - b.so || a.name.localeCompare(b.name, 'ar'))
       .map(({ so, ...s }) => s);
   }
 
   /* v6.70: الميزانية والصرف والمخاطر الحمراء والقيمة (المبالغ لمن يملك «المالية» فقط) */
-  const finance = withoutAmounts(portfolioFinance(items.map(i => i.raw), financeIndexSSOT({ finance: data.finance || [], links: data.fin_links || [], snapshots: data.fin_snapshot || [] }),
+  const finance = withoutAmounts(portfolioFinance(allRaws, financeIndexSSOT({ finance: data.finance || [], links: data.fin_links || [], snapshots: data.fin_snapshot || [] }),
     groupByItem((data.risks || []).filter(r => !r.deleted_at)), { canFinance: !!store?.canFinance }));
 
   /* C1/D1: المنجزة (المغلقة والمكتملة) خارج «كل الأعمال»؛ تُعرض مطوية «المكتملة (n)» */
-  return { portfolio, council, siblings, health, kpis, exceptions, items: items.filter(i => !i.done), closed: items.filter(i => i.done).map(i => i.raw), finance };
+  return { portfolio, council, siblings, health, kpis, exceptions, items: items.filter(i => !i.done), closed: items.filter(i => i.done).map(i => i.raw), finance, outside: allRaws.length - raws.length };
 }
 
 /* السابق والتالي بين الأشقاء (دائري) */

@@ -10,7 +10,7 @@
  *   verdict          جملة الحكم الواحدة (exec-summary-model.execVerdict)
  * والمسرد (KPI_DEFS) المصدر الواحد لتعريفات «ما معنى هذا الرقم؟». دوال نقية بلا DOM.
  */
-import { execVerdict } from './exec-summary-model.js';
+import { execVerdict, hiddenVerdict } from './exec-summary-model.js';
 
 export const KPI_KEYS = ['works', 'late', 'risk', 'needsAttention', 'pendingDecisions', 'noPlan', 'coverage', 'verdict'];
 
@@ -54,7 +54,9 @@ export function kpisOf(m = {}, scopeName = '') {
     decisionParts: { works: N(dec.works), plans: N(dec.plans) },
     noPlan, coverage: coveragePct(works, noPlan)
   };
-  k.verdict = execVerdict({ late: k.late, risk: k.risk, need: k.needsAttention }, works, (scopeName || (m.top !== false && !m.orgId ? 'المنظومة' : m.name || '')) + (m.filtered ? ' (ضمن الفلتر)' : ''));   /* P1a: الحكم المصفّى لا يُقرأ حكماً على الكل */
+  /* P1a: بلا «المحافظ» الأعمال محجوبة لا صفر: الصفحات تُسقط أرقامها (hidden)، والحكم «غير متاحة لحسابك» */
+  k.hidden = m.portfolios === false;
+  k.verdict = k.hidden ? hiddenVerdict(k.needsAttention) : execVerdict({ late: k.late, risk: k.risk, need: k.needsAttention }, works, (scopeName || (m.top !== false && !m.orgId ? 'المنظومة' : m.name || '')) + (m.filtered ? ' (ضمن الفلتر)' : ''));   /* P1a: الحكم المصفّى لا يُقرأ حكماً على الكل */
   return k;
 }
 

@@ -9,6 +9,10 @@
  *  (4) الكمية نفسها بالرقم نفسه: #lenses و#orbit و#matrix و#roadmap (أو حاشية «س = ص ± …»)، ومجموع الكيانات.
  *  (5) فلتر المجلس في شريط السياق: الكيان خارج الفلتر «خارج الفلتر» بلا حكم ولا أرقام، والحكم المصفّى يسمّي نفسه.
  *  (6) «المجلس الأمناء» لا يظهر. و390px بلا تمرير أفقي، ولا أخطاء JavaScript.
+ *  (7) كل رقم صحة في #home و#today و#councils = صفوف قائمته تحت xt وxk وxc، على القمة والكيان والمجلس.
+ *  (8) حكم الكيان نفسه في #entities و#org و#councils و#matrix و#orbit مع أعمال تبدأ في فترة لاحقة، والفترة مكتوبة على الصفحة بلا شريط،
+ *      وكل حكم مصفّى «ضمن الفلتر» باسم الكيان. (9) شريط كيانات «اليوم» «خارج الفلتر»، وبطاقة المجلس تعدّ قرار المنتج.
+ *  (10) عمل موقوف بلا خطة في كل أوضاع الخريطة. (11) مجلس واحد بلا «المحافظ»: لا «0» ولا «لا عمل متأخر» ولا رابط لصفحة محجوبة.
  *   node tests/e2e/trust.e2e.mjs      (يحتاج playwright)
  */
 import { createServer } from 'node:http';
@@ -43,6 +47,16 @@ work('w_done', 'مشروع مكتمل', { status: 'completed' });
 work('w_closed', 'مشروع مغلق', { closed_at: day(-3) + 'T09:00:00Z', close_sync: 'local' });
 F.project_phases.push({ id: 'ph_closed', item_id: 'w_closed', name_ar: 'البناء', start_date: day(-90), end_date: day(-20), status: 'in_progress', sort_order: 1 });
 work('w_arch', 'مشروع في الأرشيف', { status: 'archived', archived_at: day(-6) });
+work('w_cancel', 'مشروع ملغى', { status: 'cancelled' });
+work('w_del', 'مشروع محذوف', { deleted_at: day(-1) + 'T09:00:00Z' });
+/* ثلاثة أعمال تبدأ بعد الربع الحالي في CMO: خارج الفترة الافتراضية في كل صفحة، فلا يتبدل حكم الكيان بين صفحة وأخرى */
+for (const i of [1, 2, 3]) {
+  work('w_next' + i, 'مشروع السنة القادمة ' + i, { parent_id: 'k_c_exec' });
+  F.project_phases.push({ id: 'ph_next' + i, item_id: 'w_next' + i, name_ar: 'الإعداد', start_date: day(100), end_date: day(180), status: 'not_started', sort_order: 1 });
+}
+/* قرار على منتج: يدخل «قرارات» بطاقة مجلسه كما يدخل الرقم الأعلى */
+{ const p = F.products.find(x => /^w_m_exec/.test(x.id)) || F.products[0]; p.orbit_decision = 'اعتماد النسخة'; F.DEC_COUNCIL = 'c_' + p.id.split('_').slice(1, 3).join('_'); }
+const DEC_COUNCIL = F.DEC_COUNCIL; delete F.DEC_COUNCIL;
 F.mi_meetings = [1, 2].map(i => ({ id: 'mi' + i, title: 'اجتماع ' + i, state: 'new', started_at: day(-i) + 'T09:00:00Z', decisions: [], actions: [], participants: [], applied: {} }));
 
 const failures = [];
@@ -58,7 +72,8 @@ const VERDICTS = { '#home': '[data-ck-verdict], [data-exec-verdict], [data-exec-
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
-  for (const mode of ['lead', 'ops']) for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  /* TRUST_PART=ctx يشغّل أقسام السياق والحجب وحدها أثناء التطوير */
+  if (process.env.TRUST_PART !== 'ctx') for (const mode of ['lead', 'ops']) for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
     TAG = `[${mode} ${vp.width}]`;
     console.log(`\n— ${mode} · ${vp.width}px —`);
     const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
@@ -127,6 +142,10 @@ try {
     }
     await go(page, '#item?id=w_arch');
     check(await attrOf(page, '[data-work-gone]', 'data-work-gone') === 'archived' && !/غير موجود/.test(await text(page, '#app-root')) && /#admin\?tab=archive/.test(await attrOf(page, '[data-gone-open]', 'href') || ''), 'المؤرشف: حاله وطريق إليه', await text(page, '#app-root'));
+    await go(page, '#item?id=w_del');
+    check(await attrOf(page, '[data-work-gone]', 'data-work-gone') === 'deleted' && /sub=trash/.test(await attrOf(page, '[data-gone-open]', 'href') || ''), 'المحذوف: باسمه وطريقه إلى المحذوفات', (await text(page, '#app-root')).slice(0, 120));
+    await go(page, '#item?id=w_cancel');
+    { const t = await text(page, '#app-root'); check(await attrOf(page, '[data-work-verdict]', 'data-work-verdict') === 'cancelled' && !/100%|منجز|مكتمل/.test(await text(page, '.it-hero')) && !/اربط هذا العمل/.test(t), 'الملغى «ملغى» محايد بلا 100% ولا «منجز»', (await text(page, '.it-hero')).slice(0, 200)); }
     await go(page, '#item?id=nope');
     check(/غير موجود/.test(await text(page, '#app-root')), 'ما لا وجود له يبقى «غير موجود»');
 
@@ -204,6 +223,118 @@ try {
       check(over <= 1, `${h}: بلا تمرير أفقي`, over);
     }
     check(!errs.length, 'لا أخطاء JavaScript', errs.slice(0, 2).join(' | '));
+    await ctx.close();
+  }
+
+  /* ───────── مراجعة P1a: السياق واحد، والحجب صامت، والموقوف لا يُسقط صفحة ───────── */
+  const boot = async (mode, vp, access = null) => {
+    const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
+    await ctx.route(u => !u.href.startsWith(base), r => r.abort());
+    await ctx.addInitScript(([f, m, a]) => { if (!sessionStorage.getItem('s')) { localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', m); if (a) localStorage.setItem('mw-local-access', JSON.stringify(a)); sessionStorage.setItem('s', '1'); } }, [F, mode, access]);
+    const page = await ctx.newPage(), errs = [];
+    page.on('pageerror', e => errs.push(e.message));
+    page.on('console', m => { if (m.type() === 'error' && /lazy view|TypeError/.test(m.text())) errs.push(m.text()); });
+    await page.goto(`${base}/index.html#home`);
+    await page.waitForSelector('#app-root > *', { timeout: 15000 }); await page.waitForTimeout(800);
+    return { ctx, page, errs };
+  };
+  const tone = (t) => /تحتاج تدخلك|يحتاج تدخلك/.test(t) ? 'red' : /على المسار/.test(t) ? 'ok' : /لا أعمال|غير متاح/.test(t) ? 'none' : '';
+  const lateIn = (t) => /عمل واحد متأخر|عمل متأخر/.test(t) ? 1 : /عملين متأخرين|عملان متأخران/.test(t) ? 2 : Number((t.match(/(\d+) (?:أعمال متأخرة|عملاً متأخراً)/) || [0, 0])[1]);
+  /* كل رقم صحة في الصفحة وما يفتحه */
+  const numbersOn = (page) => page.evaluate(() => {
+    const out = [];
+    for (const a of document.querySelectorAll('[data-ck-stat]')) if (a.dataset.ckStat !== 'need') out.push([a.dataset.ckStat, Number(a.dataset.n), a.getAttribute('href')]);
+    for (const a of document.querySelectorAll('.td-h-tile')) out.push([a.dataset.one, Number(a.dataset.n), a.getAttribute('href')]);
+    for (const a of document.querySelectorAll('[data-dash="late"], [data-dash="at_risk"]')) out.push(['اللوحة ' + a.dataset.dash, Number(a.querySelector('b').textContent), a.getAttribute('href')]);
+    for (const b of document.querySelectorAll('[data-go="late"]')) out.push(['زر المتأخر', Number(b.dataset.n), null]);
+    return out;
+  });
+  for (const mode of ['lead', 'ops']) {
+    TAG = `[سياق ${mode}]`; console.log(`\n— السياق المشترك · ${mode} —`);
+    const { ctx, page, errs } = await boot(mode, { width: 1280, height: 900 });
+
+    console.log('(7) الرقم = قائمته تحت كل فلتر');
+    for (const f of ['xt=project', 'xk=growth', 'xc=c_m_exec']) for (const lv of ['f_o=', 'f_o=org_m', 'f_o=org_m&f_c=c_m_exec']) for (const h of ['#home', '#today', '#councils']) {
+      const url = `${h}?${lv}&${f}`;
+      await go(page, url);
+      const nums = await numbersOn(page);
+      if (h !== '#councils') check(nums.length >= 2, `${url}: أرقام الصحة ظاهرة`, nums.length);
+      const bad = [];
+      for (const [k, n, href] of nums) {
+        if (href == null) { await go(page, url); await page.click('[data-go="late"]'); await page.waitForTimeout(750); } else await go(page, href);
+        const rows = await page.locator('[data-pulse-row]').count();
+        if (rows !== n) bad.push(`${k}: ${n} يفتح ${rows}`);
+      }
+      check(!bad.length, `${url}: ${nums.length} أرقام = صفوف قوائمها`, bad.join(' | '));
+    }
+
+    const clear = async () => { await go(page, '#admin'); await page.evaluate(() => localStorage.removeItem('mi_ctx')); };
+    await clear();
+    console.log('(8) حكم الكيان نفسه في كل صفحة، والسنة القادمة خارج الفترة');
+    for (const f of ['', '&xt=project']) {
+      const said = {};
+      await go(page, '#entities?f_o=' + f);
+      said['#entities'] = await text(page, '[data-entity="org_c"] [data-entity-verdict]');
+      for (const [h, sel] of [['#org?o=org_c', VERDICTS['#home']], ['#councils?f_o=org_c', VERDICTS['#councils']], ['#matrix?f_o=org_c', VERDICTS['#matrix']], ['#orbit?f_o=org_c', VERDICTS['#orbit']]]) {
+        await go(page, h + f); said[h] = await text(page, sel);
+        if (/org|matrix|orbit/.test(h.split('?')[0])) check(await page.locator('#ctx-bar:not([hidden]) [data-cx-summary]').count() === 1, `${h}${f}: الفترة مكتوبة على الصفحة`);
+      }
+      const ts = Object.values(said).map(t => tone(t) + ':' + lateIn(t));
+      check(new Set(ts).size === 1 && !ts[0].startsWith(':'), `CMO${f}: الحكم والمتأخر نفسهما في ${ts.length} صفحات (${ts[0]})`, JSON.stringify(said));
+      check(Object.values(said).every(t => /CMO/.test(t)), `CMO${f}: الجملة تسمّي الكيان`, JSON.stringify(said));
+      if (f) check(Object.entries(said).every(([, t]) => /ضمن الفلتر/.test(t)), `CMO${f}: كل حكم مصفّى يقول «ضمن الفلتر»`, JSON.stringify(said));
+    }
+    await go(page, '#councils?f_o=org_m&f_c=c_m_exec&xt=project');
+    check(/ضمن الفلتر/.test(await text(page, VERDICTS['#councils'])), 'حكم المجلس المضيَّق المصفّى يقول «ضمن الفلتر»', await text(page, VERDICTS['#councils']));
+    /* السياق المحفوظ يلازم الصفحة بلا شريط */
+    await go(page, '#home?f_o=&xt=project'); await go(page, '#matrix?f_o=org_c');
+    check(/ضمن الفلتر/.test(await text(page, VERDICTS['#matrix'])), 'السياق المحفوظ يحكم #matrix أيضاً');
+    await page.click('[data-cx-clear]', { timeout: 3000 }).catch(() => fail('لا زر ✕ على شارة الفترة')); await page.waitForTimeout(700);
+    check(!/ضمن الفلتر/.test(await text(page, VERDICTS['#matrix'])), '✕ على شارة الفترة يعيد الافتراضي');
+
+    console.log('(9) شريط الكيانات وبطاقة المجلس');
+    await go(page, '#today?f_o=&xc=c_m_exec');
+    const strip = await page.evaluate(() => [...document.querySelectorAll('.td-org')].map(a => ({ id: a.dataset.org, out: a.hasAttribute('data-outside'), t: a.innerText.replace(/\s+/g, ' ') })));
+    if (strip.length) {
+      check(strip.filter(o => !o.out).map(o => o.id).join() === 'org_m' && strip.filter(o => o.out).every(o => /خارج الفلتر/.test(o.t) && !/على المسار|متأخر/.test(o.t)), '#today: كيان خارج الفلتر بلا حكم', JSON.stringify(strip));
+      await go(page, '#today?f_o=&xt=project');
+      const sum = await page.evaluate(() => ({ strip: [...document.querySelectorAll('.td-org')].map(a => a.innerText), late: Number(document.querySelector('.td-h-tile[data-one="late"]').dataset.n) }));
+      check(sum.strip.reduce((a, t) => a + lateIn(t), 0) === sum.late, `#today: مجموع الكيانات = خانة المتأخر (${sum.late})`, JSON.stringify(sum));
+    } else check(mode === 'lead', '#today: شريط الكيانات');
+    await clear();
+    if (mode === 'lead') { await go(page, '#councils?f_o='); const card = await text(page, `[data-lead-card="${DEC_COUNCIL}"]`); check(/قرارات 1/.test(card), 'بطاقة المجلس تعدّ قرار المنتج', card); }
+    await go(page, '#portfolio?pf=pf_c_exec');
+    check(/متأخر \d+ (يوماً|أيام): (مرحلة|معلم) «/.test(await text(page, '#app-root')), 'صفحة المحفظة: سبب التأخر من مصدر الطابور');
+
+    console.log('(10) الموقوف لا يُسقط الخريطة');
+    for (const h of ['#map?mt=tree&f_o=org_m&f_c=c_m_exec', '#map?mt=graph&f_o=org_m', '#map?mt=rel&f_o=org_m', '#map?mt=net&f_o=org_m', '#map?key=item:w_m_exec_paused', '#map?key=concept:k_m_exec', '#item?id=w_m_exec_paused']) {
+      errs.length = 0; await go(page, h); await page.waitForTimeout(400);
+      const t = await text(page, '#app-root');
+      check(!errs.length && t.length > 40 && !/undefined/.test(t), `${h}: تُرسم بلا خطأ ولا undefined`, errs[0] || t.slice(0, 80));
+      if (h.includes('mt=tree')) check(await page.locator('.bt-node').count() > 3, 'الشجرة الكبرى: عقدها ظاهرة', await page.locator('.bt-node').count());
+    }
+    check(!errs.length, 'لا أخطاء JavaScript', errs[0]);
+    await ctx.close();
+  }
+
+  for (const views of [['workbench'], ['tree', 'workbench']]) for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+    TAG = `[محجوب ${views.join('+')} ${vp.width}]`; console.log(`\n(11) مجلس واحد بلا «المحافظ» · ${views.join('+')} · ${vp.width}px`);
+    const { ctx, page, errs } = await boot('ops', vp, { role: 'viewer', rows: [{ council_id: 'c_m_exec', role: 'viewer' }], views });
+    for (const h of ['#home', '#today', '#councils', '#orbit', '#matrix', '#entities', '#org?o=org_m']) {
+      await go(page, h);
+      const t = await text(page, '#app-root');
+      check(!/لا عمل متأخر|بلا أعمال متأخرة|لا أعمال في هذا النطاق|✓ لا قرارات معلّقة/.test(t), `${h}: لا يُقال «لا متأخر» عمّا حُجب`, (t.match(/.{0,50}(لا عمل متأخر|بلا أعمال متأخرة|لا أعمال في هذا النطاق).{0,30}/) || [''])[0]);
+      const v = await page.evaluate(() => [...document.querySelectorAll('[data-verdict], [data-entity-verdict], [data-ck-verdict]')].map(e => e.innerText.replace(/\s+/g, ' ')).filter(x => /على المسار|تدخلك/.test(x)));
+      check(!v.length, `${h}: لا حكم على محجوب`, v[0]);
+      const zero = await page.evaluate(() => [...document.querySelectorAll('[data-dash="late"], [data-dash="at_risk"], [data-ck-stat="late"], [data-ck-stat="risk"], [data-entity-num="late"], .td-h-tile, [data-go="late"]')].filter(e => /^\s*0/.test(e.innerText) || e.dataset.n === '0').map(e => e.innerText.replace(/\s+/g, ' ')));
+      check(!zero.length, `${h}: لا «0» زائفة`, zero.join(' | '));
+      for (const href of await page.evaluate(() => [...new Set([...document.querySelectorAll('#app-root a[data-dash], #app-root a[data-ck-stat], #app-root .td-h-tile')].map(a => a.getAttribute('href')))])) {
+        await go(page, href);
+        const at = await page.evaluate(() => location.hash);
+        check(at.split('?')[0] === href.split('?')[0], `${h}: ${href} يفتح صفحة متاحة`, at);
+      }
+    }
+    check(!errs.length, 'لا أخطاء JavaScript', errs[0]);
     await ctx.close();
   }
 } finally {

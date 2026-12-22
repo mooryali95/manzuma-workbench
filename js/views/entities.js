@@ -17,7 +17,7 @@ import { cockpitModel, viewAccess } from '../components/cockpit.js';
 import { verdictOf, worksAtLevel, HEALTH_LABEL } from '../health-model.js';
 import { resolveLevel, brandInOrg, brandLiveOrgs, liveBrand, levelName } from '../level-model.js';
 import { effectiveParams } from '../scope.js';
-import { activeFilter } from '../context-model.js';
+import { activeFilter, ctxHref, orgsInFilter } from '../context-model.js';
 import { NEED_TYPES } from '../cockpit-model.js';
 import { basisChip } from '../components/kpi-glossary.js';
 import { count } from '../ar.js';
@@ -51,8 +51,7 @@ export function renderEntities(root, store, router, params = {}) {
   const brand = level.brandId ? liveBrand(full, level.brandId) : null;
   const inBrand = brand ? new Set(brandLiveOrgs(full, brand)) : null;
   /* P1a: فلتر المجلس في شريط السياق: الكيان بلا مجلس مختار «خارج الفلتر» بلا حكم ولا أرقام */
-  const cx = activeFilter()?.ctx || null, fc = cx?.tags?.c || [];
-  const inOrgs = fc.length ? new Set((full.councils || []).filter(c => fc.includes(S(c.id))).map(c => S(c.org_id))) : null;
+  const cx = activeFilter()?.ctx || null, inOrgs = orgsInFilter(full);
   const queues = [];
   const cards = homeCards(full, opts).filter(c => !c.noOrg && (!inBrand || inBrand.has(c.id))).map(c => {
     if (inOrgs && !inOrgs.has(S(c.id))) return entityCardModel({ card: c, lens: lens.get(c.id), outside: true });
@@ -66,7 +65,7 @@ export function renderEntities(root, store, router, params = {}) {
   const tagged = !!cx && ['k', 'c', 's', 't'].some(k => cx.tags?.[k]?.length);
   const card = (e) => `<article class="ln-card en-card tone-${attr(e.verdict.tone)}" data-entity="${attr(e.id)}"${e.outside ? ' data-outside' : ''}>
       <h3><a href="#entities?${attr(lvQ(e.id))}" data-entity-open="${attr(e.id)}">${esc(nm(e.name))}</a>
-        <a class="en-sum" href="${attr(`#org?o=${enc(e.id)}&${lvQ(e.id)}`)}">الملخص ←</a></h3>
+        <a class="en-sum" href="${attr(ctxHref(`#org?o=${enc(e.id)}&${lvQ(e.id)}`))}">الملخص ←</a></h3>
       <p class="en-verdict" data-entity-verdict="${attr(e.verdict.tone)}"><span aria-hidden="true">${e.verdict.icon}</span> ${esc(e.verdict.text)}</p>
       ${e.outside ? '' : `<ul class="en-nums" role="list">${e.numbers.map(x => `<li><a class="en-num ${attr(x.key)}" href="${attr('#entities?' + lvQ(''))}" data-dr="${attr(`n:${x.key}|${e.id}`)}" data-entity-num="${attr(x.key)}" data-n="${x.n}"
           aria-label="${attr(`${x.label}: ${x.n} — افتح القائمة`)}"><b class="tnum">${x.n}</b><span><span aria-hidden="true">${NUM_ICON[x.key]}</span> ${esc(x.label)}</span></a></li>`).join('')}</ul>`}
@@ -115,7 +114,7 @@ function renderGrid(root, store, level, today, lvQ) {
       <div><p class="ln-sub"><a href="#entities?${attr(lvQ('') )}" data-entities-up>← كل الكيانات</a></p>
         <h2 class="ln-h">${esc(name)} · المحافظ × المجالس</h2>
         <p class="ln-sub">${esc(pageDate(today))} · <span data-grid-total="${G.total}">${esc(count(G.total, 'work'))}</span></p></div>
-      <a class="btn sm ghost" href="${attr(`#org?o=${enc(level.orgId)}&${lvQ(level.orgId)}`)}">الملخص ←</a>
+      <a class="btn sm ghost" href="${attr(ctxHref(`#org?o=${enc(level.orgId)}&${lvQ(level.orgId)}`))}">الملخص ←</a>
     </header>
     ${createdHtml(full, level.orgId)}
     <div class="ln-legend en-legend" aria-label="مفتاح الألوان">${['late', 'at_risk', 'on_track', 'noplan'].map(k => `<span><i class="ln-dot ${k}" aria-hidden="true"></i>${esc(HEALTH_LABEL[k])}</span>`).join('')}</div>

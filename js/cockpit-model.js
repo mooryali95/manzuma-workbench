@@ -23,6 +23,7 @@ import { isPendingDecision } from './kpi-model.js';   /* T1 */
 import { hasBaseline, countedWork, needsFormalClose, worstOverdue, reasonText } from './health-model.js';   /* P1a: سبب الحكم من مصدر واحد */
 import { visibleWorks, seesPortfolios } from './visible-works.js';
    /* L3: المصفاة الواحدة */
+import { ctxHref } from './context-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const nameOf = (r) => r?.name_ar || r?.name || '';
@@ -296,7 +297,7 @@ export const pulseRows = (m, key) => (isPulseKey(key) && m?.pulse ? m.pulse[key]
 export function pulseHref(key, level = {}) {
   const q = new URLSearchParams({ fh: key, f_o: S(level.orgId || '') });
   if (level.brandId) q.set('f_b', S(level.brandId));
-  return '#structure?' + q.toString();
+  return ctxHref('#structure?' + q.toString());   /* P1a: بسياق الصفحة دائماً */
 }
 
 /* السهم مقابل السابق؛ بلا سابق ← null (لا سهم). كل الثلاثة: النقص تحسّن */

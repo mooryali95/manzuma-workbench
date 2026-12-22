@@ -14,8 +14,8 @@ import { parseDr, drValue, withDr, opsHref, workRow, worksOfKind, worksOfPortfol
 import { entityGrid, cellWorks } from '../entity-grid-model.js';
 import { cockpitModel, viewAccess, needSubHtml } from './cockpit.js';
 import { pulseRows } from '../cockpit-model.js';
-import { worksAtLevel, verdictOf, verdictLabel, verdictReason, isDone } from '../health-model.js';
-import { closedLine } from './work-verdict.js';
+import { worksAtLevel, verdictOf, verdictLabel, verdictReason } from '../health-model.js';
+import { doneState } from './work-verdict.js';
 import { nameText as nm } from '../terms.js';
 import { resolveLevel, brandInOrg, levelName } from '../level-model.js';
 import { resolveHome } from '../hierarchy-model.js';
@@ -112,10 +112,11 @@ function content(store, view, params, spec) {
   const pf = h.portfolioId != null ? (full.portfolios || []).find(p => S(p.id) === S(h.portfolioId)) : null;
   const council = (full.councils || []).find(c => S(c.id) === S(h.councilId ?? pf?.council_id)) || null;
   const path = [council?.name_ar, pf?.name_ar || pf?.name].filter(Boolean).map(nm).join(' › ');
-  const why = isDone(found.r) ? closedLine(found.r) : verdictReason(store, found.r, today).text;   /* P1a: السبب نفسه في الطابور وصفحة العمل */
+  const over = doneState(found.r);
+  const why = over ? over.line : verdictReason(store, found.r, today).text;   /* P1a: السبب نفسه في الطابور وصفحة العمل */
   const html = `<dl class="dd-facts" data-dd-work="${attr(w.id)}">
       <div><dt>النوع</dt><dd>${esc(w.kindLabel)}</dd></div>
-      <div><dt>الحكم</dt><dd><span class="ln-h-chip" data-h="${attr(w.bucket)}">${esc(verdictLabel(store, found.r, today))}</span>${why ? `<small class="wv-why" data-verdict-reason>${esc(why)}</small>` : ''}</dd></div>
+      <div><dt>الحكم</dt><dd><span class="ln-h-chip" data-h="${attr(over?.chip || w.bucket)}">${esc(over?.label || verdictLabel(store, found.r, today))}</span>${why ? `<small class="wv-why" data-verdict-reason>${esc(why)}</small>` : ''}</dd></div>
       ${STATUS_LABEL[w.status] ? `<div><dt>الحالة</dt><dd>${esc(STATUS_LABEL[w.status])}</dd></div>` : ''}
       ${path ? `<div><dt>الموطن</dt><dd>${esc(path)}</dd></div>` : ''}
       <div><dt>المدة</dt><dd>${workRange(w)}</dd></div>

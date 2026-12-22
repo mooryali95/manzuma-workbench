@@ -11,6 +11,7 @@ import { pathOf, workBrand } from './tasks-model.js';
 import { healthOfItem, isDone } from './health-model.js';
 import { financeSource } from './finance-model.js';
 import { riyadhToday } from './dates.js';
+import { activeFilter } from './context-model.js';
 import { resolveKind, kindList } from './kind-model.js';
 
 const KINDS = new Set(['product', 'initiative', 'project']);
@@ -31,7 +32,8 @@ export function groupByKind(rows = [], kinds = [], keyOf = (r) => r.kind) {
   return [...m.values()].sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9));
 }
 
-export function orgSummary(store, oid, { today = riyadhToday(), brandId = null } = {}) {
+/* P1a: keep = مرشّح شريط السياق (الفترة والوسوم)، فأعداد الكيان هنا = الملخص والكيانات */
+export function orgSummary(store, oid, { today = riyadhToday(), brandId = null, keep = activeFilter() } = {}) {
   const org = store?.orgById?.(oid) || (store?.full?.orgs || []).find(o => String(o.id) === String(oid)) || null;
   if (!org) return null;
   const ids = brandId ? new Set(brandScopeCouncilIds(store.full, brandId, oid)) : null;
@@ -62,6 +64,7 @@ export function orgSummary(store, oid, { today = riyadhToday(), brandId = null }
     if (brandId && workBrand(n, store.full.councils?.find(c => c.id === cn.id)) !== brandId) continue;
     const ov = n.home?.portfolioId ?? n.raw?.portfolio_override_id;   /* S1 */
     const pfId = ov != null && ov !== '' ? String(ov) : String(p.find(x => x.level === 'portfolio')?.id ?? '');
+    if (keep && !keep(n.raw)) continue;
     if (isDone(n.raw)) continue;   /* P1a: المنجز والمغلق خارج العدّ كالملخص (countedWork) */
     const h = healthOfItem(store, n.raw || {}, today);
     health[h] = (health[h] || 0) + 1; works++;

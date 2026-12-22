@@ -17,6 +17,7 @@ import { isSummaryTask } from './plan-normalize.js';
 import { productTail, resolveHome } from './hierarchy-model.js';
 import { norm } from './plan-pick.js';
 import { itemHealth, healthInputs, isDone } from './health-model.js';
+import { isCancelled } from './close-model.js';
 import { lifeOf } from './lifecycle-model.js';
 import { riskSignals } from './finance-model.js';
 
@@ -161,7 +162,7 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
       hasPlan: !!r.planner_project_id, manual: !!manual,
       start: span?.start || manual?.start || null, finish: span?.finish || manual?.finish || null,
       actual: span ? actual : manual ? manual.actual : null, planned: span?.planned ?? null,
-      health: null, verdict: null, done: isDone(r),
+      health: null, verdict: null, done: isDone(r), cancelled: isCancelled(r) && !r.closed_at,
       milestones: span?.milestones || manual?.milestones || [], children: []
     };
     /* v6.56: الحكم الموحّد (نفس healthOfItem في الفلتر والمصفوفة): فجوة الخطة + الحرجة المتأخرة + المراحل.

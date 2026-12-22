@@ -15,7 +15,7 @@ import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly, healthKey,
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday, MONTHS } from '../dates.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
-import { verdictFn, verdictOf, countedWork, HEALTH_LABEL } from '../health-model.js';   /* L1: الحكم الموحّد */
+import { verdictFn, verdictOf, countedWork, outsidePeriod, HEALTH_LABEL } from '../health-model.js';   /* L1: الحكم الموحّد */
 import { basisNote } from '../kpi-model.js';
 import { basisChip } from '../components/kpi-glossary.js';
 
@@ -79,6 +79,7 @@ export function renderRoadmap(root, store, router, params = {}) {
     if (!isWork(n)) return '';
     const dates = n.start ? `<span class="rm-dates tnum">${fmt(n.start)} ← ${fmtY(n.finish)}</span>` : '';
     const hk = healthKey(n);
+    if (n.cancelled) return `<span class="rm-st rm-st-manual"><i></i>ملغى</span>${dates}`;   /* P1a: الملغى ليس «منجزاً» */
     if (hk === 'paused') return `<span class="rm-st rm-st-manual"><i></i>${HEALTH.paused}</span>${dates}`;
     if (hk !== 'noplan' && n.start) return `<span class="rm-st h-${hk}"${n.manual ? ' title="الحكم من مراحله اليدوية"' : ''}><i></i>${HEALTH[hk]}</span>${dates}`;
     if (n.manual) return `<span class="rm-st rm-st-manual" title="جدول مُدخل يدوياً بلا خطة مربوطة"><i></i>جدول يدوي</span>${dates}`;
@@ -153,7 +154,8 @@ export function renderRoadmap(root, store, router, params = {}) {
   /* P1a: الخطة الشاملة تعدّ المبادرات والمشاريع ومعها المنجز، والمحدِّد يعدّ المنتجات ولا يعدّ المنجز: الفرق في الحاشية */
   const prods = (state.products || []).filter(p => countedWork(p) && store.life?.isLive?.('products', p) !== false);
   const lateP = prods.filter(p => verdictOf(store, p, today) === 'late').length, live = c.works - c.tally.done + prods.length;
-  const basis = basisChip(basisNote(c.works, live, [{ n: -prods.length, label: 'منتجات خارج العدّ' }, { n: c.tally.done, label: 'منجزة أو مغلقة' }]))
+  const out = outsidePeriod(store, [...prods, ...[['initiatives', state.initiatives], ['projects', state.projects]].flatMap(([t, xs]) => (xs || []).filter(w => store.life?.isLive?.(t, w) !== false))]);
+  const basis = basisChip(basisNote(c.works, live - out, [{ n: -prods.length, label: 'منتجات خارج العدّ' }, { n: out, label: 'خارج الربع الحالي' }, { n: c.tally.done, label: 'منجزة أو مغلقة' }]))
     + basisChip(basisNote(c.tally.late, c.tally.late + lateP, [{ n: -lateP, label: 'منتجات متأخرة خارج العدّ' }], 'المتأخر'));
   root.innerHTML = `${hubTabsHtml(store)}
     <section class="sx-hero rm-hero">

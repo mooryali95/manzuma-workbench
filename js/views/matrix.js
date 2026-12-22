@@ -24,7 +24,10 @@ import { parseFilters, parseScoped, serializeFilters, filterBarHtml, bindFilterB
 import { shortDate, hijri } from '../dates.js';
 import { verdictOf, verdictFn, countedWork, HEALTH_LABEL } from '../health-model.js';   /* v6.56: حكم الصف الموحّد */
 import { tallyVerdict } from '../exec-summary-model.js';
-import { verdictLine } from '../components/scope-kpis.js';   /* P1a: الحكم الواحد */
+import { verdictLine, scopeKpis, orbitKeep, filteredName } from '../components/scope-kpis.js';
+import { viewAccess } from '../components/cockpit.js';
+import { seesPortfolios } from '../visible-works.js';
+import { activeFilter, taggedCouncils } from '../context-model.js';   /* P1a: الحكم الواحد */
 import { itemsInScope } from '../dash-model.js';
 import { resolveLevel, levelName } from '../level-model.js';   /* R1: رأس المصفوفة باسم المستوى */
 import { effectiveParams } from '../scope.js';
@@ -40,9 +43,10 @@ const stClass = (st) => st === 'late_start' ? 'amber' : st;
 function overWip(store, councilId = null) {
   try {
     /* v6.58 (PMO-3): في نطاق المجلس تُضاف قطاعات المحافظ بحدّها الخاص (wip_limit) */
-    const all = buildOrbit(store, { type: 'all' }, Date.now(), null, { verdictOf: verdictFn(store) }).sectors.filter(sc => sc.open > sc.wip && (!councilId || String(sc.id) === String(councilId)));
+    const keep = orbitKeep();   /* P1a: بفترة الصفحة ووسومها كصفوفها */
+    const all = buildOrbit(store, { type: 'all' }, Date.now(), keep, { verdictOf: verdictFn(store) }).sectors.filter(sc => sc.open > sc.wip && (!councilId || String(sc.id) === String(councilId)));
     if (!councilId) return all;
-    return all.concat(buildOrbit(store, { type: 'council', councilId }, Date.now(), null, { verdictOf: verdictFn(store) }).sectors.filter(sc => sc.open > sc.wip));
+    return all.concat(buildOrbit(store, { type: 'council', councilId }, Date.now(), keep, { verdictOf: verdictFn(store) }).sectors.filter(sc => sc.open > sc.wip));
   } catch { return []; }
 }
 
@@ -66,7 +70,8 @@ function itemRows(store, filter, today = todayISO()) {
   const open = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
   const ctx = storeCtx(store, today);
   const under = countUnder(H.nodes, open.map(taskKey));   /* v6.74: بدل isUnder لكل صف × كل مهمة */
-  return itemsInScope(store, curF, today, filter).map(n => {   /* المسند نفسه لخانات «لوحة المؤشرات» */
+  const cx = activeFilter();   /* P1a: فترة شريط السياق ووسومه، فأرقام الصفحة وحكمها = الملخص */
+  return itemsInScope(store, curF, today, filter).filter(n => !cx || cx(n.raw)).map(n => {   /* المسند نفسه لخانات «لوحة المؤشرات» */
     const p = pathOf(H.nodes, n.key);
     const item = { ...n.raw, _tb: n.table || n.raw?._tb };
     const pr = progressOf(item, ctx);   /* v6.58 (L-02): نسبة الصف نفسها في كل الشاشات */
@@ -156,15 +161,20 @@ function bindShell(root, store, router, planIds) {
 
 /* P1a: الحكم من execVerdict على صفوف الصفحة المعدودة (بلا المنجز)، ثم قراءة المسارات من خطط المخطِّط */
 const tallyRows = (rows) => rows.filter(r => r.counted).reduce((t, r) => { t.n++; t[r.health] = (t[r.health] || 0) + 1; return t; }, { n: 0, late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 });
-function verdictHtml(v, tally, name) {
-  return `<p class="mx-one" role="status">${verdictLine(tallyVerdict(tally, nm(name)))}</p><section class="mx-verdict tone-${v.tone}"><b>${esc(v.text)}</b>${v.sub ? `<span>${esc(v.sub)}</span>` : ''}</section>`;
+/* given: حكم المستوى كاملاً (scopeKpis) حيث لا فلتر أضيق، فالجملة نفسها في الملخص والمصفوفة. وبلا «المحافظ» لا جملة حكم: الأرقام هنا كما كانت */
+function verdictHtml(store, v, tally, name, given = null) {
+  const one = seesPortfolios(viewAccess(store)) ? `<p class="mx-one" role="status">${verdictLine(given || tallyVerdict(tally, filteredName(name)))}</p>` : '';
+  return `${one}<section class="mx-verdict tone-${v.tone}"><b>${esc(v.text)}</b>${v.sub ? `<span>${esc(v.sub)}</span>` : ''}</section>`;
 }
 
+/* أضيق من المستوى: مجلس صريح أو محفظة أو جهة أو نوع أو حالة أو بحث أو أكثر من كيان؛ ومجالس الكيان المشتقة (_cFromO) هي المستوى نفسه */
+const narrower = () => (curF.c.length > 0 && !curF._cFromO) || curF.pf.length > 0 || curF.e.length > 0 || curF.k.length > 0 || curF.s.length > 0 || !!curF.q || !!curF.tg?.length || curF.o.length > 1 || (curF.b.length > 0 && !(curF.b.length === 1 && curF.o.length === 1));
 /* اسم نطاق الصفحة: المستوى، أو «النطاق المختار» مع فلتر أضيق */
 function topName(store, councils) {
-  const one = curF.c.length === 1 && councils[0];
-  if (one) return one.name;
-  if (curF.c.length || curF.pf.length || curF.e.length || curF.k.length || curF.s.length || curF.q || curF.o.length > 1) return 'النطاق المختار';
+  if (narrower()) {
+    const only = curF.c.length === 1 && !curF._cFromO && !(curF.pf.length || curF.e.length || curF.k.length || curF.s.length || curF.q || curF.tg?.length || curF.b.length);
+    return only && councils[0] ? councils[0].name : 'النطاق المختار';
+  }
   let name = '';
   try { if (store.orgsEnabled) { const lv = resolveLevel('matrix', effectiveParams(parseHash(location.hash).params), store.full); name = lv?.orgId || lv?.brandId ? levelName(store.full, lv) : ''; } } catch { name = ''; }
   return name || 'المنظومة';
@@ -173,7 +183,8 @@ function topName(store, councils) {
 function renderTop(root, store, router) {
   const H = store.hierarchy;
   const today = todayISO();
-  const councils = H.list.filter(n => n.level === 'council' && (!curF.c.length || curF.c.includes(String(n.id))));
+  const inTag = taggedCouncils();   /* P1a: مجلس خارج وسم الشريط لا يُعرض صفاً بأصفار */
+  const councils = H.list.filter(n => n.level === 'council' && (!curF.c.length || curF.c.includes(String(n.id))) && (!inTag || inTag.has(String(n.id))));
   const allRows = itemRows(store, () => true, today);
   const all = buildMatrix(allRows, { today });
   const T = tallyRows(allRows);
@@ -192,7 +203,7 @@ function renderTop(root, store, router) {
   });
   const tone = (p) => p.red || p.lateWorks ? 'red' : p.late ? 'amber' : p.covered ? 'green' : 'idle';
 
-  root.innerHTML = shell(store, null, null) + verdictHtml(matrixVerdict(all, 'work', { wip: overWip(store), lateWorks: T.late }), T, topName(store, councils)) + `
+  root.innerHTML = shell(store, null, null) + verdictHtml(store, matrixVerdict(all, 'work', { wip: overWip(store), lateWorks: T.late }), T, topName(store, councils), narrower() ? null : scopeKpis(store, parseHash(location.hash).params || {})?.verdict) + `
     <div class="mx-scroll"><table class="mx-table mx-top">
       <thead><tr>
         <th scope="col" class="mx-rowh">المجلس</th>
@@ -278,7 +289,7 @@ function renderGrid(root, store, router, params, council, brand) {
     }
   }
 
-  root.innerHTML = shell(store, council, brand) + verdictHtml(matrixVerdict(m, brand ? ['تطبيق', 'تطبيقان', 'تطبيقات', 'تطبيقاً'] : 'work', { wip: brand ? [] : overWip(store, council?.id), lateWorks: G.late }), G, council ? council.name : 'البراند ' + brand.name) + `
+  root.innerHTML = shell(store, council, brand) + verdictHtml(store, matrixVerdict(m, brand ? ['تطبيق', 'تطبيقان', 'تطبيقات', 'تطبيقاً'] : 'work', { wip: brand ? [] : overWip(store, council?.id), lateWorks: G.late }), G, narrower() || curF.b.length ? 'النطاق المختار' : council ? council.name : 'البراند ' + brand.name) + `
     ${withPlan.length ? `
     <div class="mx-scroll"><table class="mx-table">
       <thead><tr>

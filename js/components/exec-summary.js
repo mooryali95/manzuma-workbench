@@ -32,7 +32,7 @@ export function execSummaryHtml(m, { scopeName = '', entitiesHtml = '', queueHre
   const who = scopeName || (lvl === 'top' ? 'المنظومة' : m.name);
   const k = kpisOf(m, who);
   const v = k.verdict;
-  const nums = execNumbers(m.counts, (k) => k === 'need' ? queueOf(m) : m.stats.find(s => s.key === k)?.href || '');   /* T1: «يحتاج انتباهك» يفتح الطابور */
+  const nums = execNumbers(m.counts, (k) => k === 'need' ? queueOf(m) : m.stats.find(s => s.key === k)?.href || '').filter(x => m.stats.some(s => s.key === x.key));   /* T1: «يحتاج انتباهك» يفتح الطابور */
   const needs = execNeeds(m.needs.all, EXEC_NEED_MAX);
   const blocks = execBlocks({ kinds: !!m.portfolios, needs: true, targets: true, entities: !!entitiesHtml });
   const html = {

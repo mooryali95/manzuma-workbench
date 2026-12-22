@@ -104,6 +104,7 @@ a.mp-chip:hover{ background:rgba(255,255,255,.16); }
 .mp-dot-late{ background:var(--danger); box-shadow:0 0 0 3px rgba(163,45,45,.16); }
 .mp-dot-plan{ background:var(--good); }
 .mp-dot-noplan{ background:var(--ink-4); }
+.mp-dot-paused{ background:var(--status-paused); }
 
 /* في المستوى نفسه */
 .mp-sibs{ margin:16px 0 0; }

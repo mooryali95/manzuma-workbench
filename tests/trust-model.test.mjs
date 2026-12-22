@@ -1,13 +1,19 @@
 /* P1a «الثقة»: حكم واحد (execVerdict)، وسبب التأخر بسطر واحد، والقوائم بعدد أرقامها، وفلتر المجلس على كل مكوّن */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execVerdict, tallyVerdict } from '../js/exec-summary-model.js';
+import { execVerdict, tallyVerdict, hiddenVerdict, leadTallyLine, HIDDEN_WORKS } from '../js/exec-summary-model.js';
 import { count, agree, beside, forDays } from '../js/ar.js';
 import { overduePhase, worstOverdue, reasonText, verdictReason } from '../js/health-model.js';
 import { buildCockpit, pulseRows, pulseHref, PULSE_LIST_KEYS, HEALTH_LIST } from '../js/cockpit-model.js';
 import { entityCardModel, attentionBasis } from '../js/entity-grid-model.js';
 import { kpisOf } from '../js/kpi-model.js';
 import { healthKey, healthCounts } from '../js/roadmap-model.js';
+import { setActiveFilter, ctxHref, normCtx, isTagged } from '../js/context-model.js';
+import { currentPer } from '../js/dates.js';
+import { healthListHref, dashTiles } from '../js/dash-model.js';
+import { seesPortfolios } from '../js/visible-works.js';
+import { statusView } from '../js/filters.js';
+import { doneState, workVerdictHtml, findGone } from '../js/components/work-verdict.js';
 
 const T = '2026-12-22';
 
@@ -121,4 +127,52 @@ test('الخطة الشاملة: الخانة بالحكم الواحد للمخ
   const w = (o) => ({ level: 'project', children: [], ...o });
   assert.deepEqual(healthCounts([{ level: 'concept', children: [w({ verdict: 'late' }), w({ done: true }), w({ verdict: 'noplan' })] }]),
     { late: 1, at_risk: 0, on_track: 0, done: 1, noplan: 1, paused: 0 });
+});
+
+/* ─── مراجعة P1a ─── */
+const withFilter = (ctx, fn) => { setActiveFilter(Object.assign(() => true, { ctx })); try { return fn(); } finally { setActiveFilter(null); } };
+test('السياق: رابط كل رقم يحمل الفترة والوسوم من مساعد واحد', () => {
+  const ctx = { per: '', tags: { t: ['project'], c: ['c1'] } };
+  const f = { o: [], c: [], pf: [], b: [], e: [] };
+  for (const mk of [() => pulseHref('late', {}), () => healthListHref('late', f)]) {
+    assert.doesNotMatch(mk(), /xt=/);
+    const h = new URLSearchParams(withFilter(ctx, mk).split('?')[1]);
+    assert.equal(h.get('xt'), 'project'); assert.equal(h.get('xc'), 'c1'); assert.equal(h.get('fh'), 'late');
+  }
+  assert.equal(ctxHref('#orbit'), '#orbit');
+  assert.equal(normCtx({ per: currentPer(), tags: {} }).per, '', 'الربع الحالي هو الافتراضي فلا يُحفظ');
+  assert.equal(withFilter(ctx, isTagged), true);
+  assert.match(withFilter(ctx, () => execVerdict({}, 0).text), /الفلتر/);
+  assert.match(withFilter({ per: '', tags: {} }, () => execVerdict({}, 0).text), /الفترة/);
+});
+test('المحجوب: لا رقم ولا حكم ولا خانة لمن لا يرى «المحافظ»', () => {
+  const access = { canSeePortfolios: false, canSee: (k) => k !== 'portfolios' };
+  assert.equal(seesPortfolios(access), false);
+  assert.match(tallyVerdict({ n: 0, late: 0, hidden: true }).text, /غير متاحة لحسابك/);
+  assert.match(hiddenVerdict(3).text, /ولديك 3 بنود/); assert.match(hiddenVerdict(2).text, /ولديك بندان يحتاجان/);
+  assert.equal(leadTallyLine({ n: 0, late: 0, hidden: true }), HIDDEN_WORKS);
+  assert.deepEqual(dashTiles({ full: full(), hierarchy: { list: [], nodes: new Map() }, risksEnabled: true }, {}, { access }), []);
+});
+test('حالة itemStatus: الموقوف موصوف، والقيمة غير المعروفة لا تُسقط الصفحة', () => {
+  assert.deepEqual(statusView('paused'), { cls: 'paused', t: 'موقوف' });
+  for (const v of ['late', 'plan', 'noplan', 'paused', 'جديدة', undefined, null]) { assert.ok(statusView(v).cls); assert.ok(statusView(v).t); }
+  assert.equal(statusView('xyz').t, 'بلا خطة');
+});
+test('السبب يذكر المخطِّط لعمل مربوط به وحده', () => {
+  const worst = worstOverdue([ph({ is_milestone: true, name_ar: 'توقيع' })], T);
+  assert.doesNotMatch(reasonText('on_track', { worst, today: T }), /المخطِّط/);
+  assert.match(reasonText('on_track', { worst, today: T, linked: true }), /المخطِّط/);
+});
+test('الملغى «ملغى» لا «منجز»، والمغلق رسمياً منجز', () => {
+  assert.deepEqual([doneState({ status: 'cancelled' }).key, doneState({ status: 'canceled' }).label], ['cancelled', 'ملغى']);
+  assert.equal(doneState({ status: 'completed' }).key, 'done');
+  assert.equal(doneState({ status: 'active', closed_at: '2026-12-01' }).key, 'done');
+  assert.equal(doneState({ status: 'active' }), null);
+  assert.match(workVerdictHtml({ full: {} }, { id: 'w', status: 'cancelled' }), /data-h="other">ملغى</);
+});
+test('المحذوف يُعثر عليه في full.trash لمن يكتب في مجلسه وحده', () => {
+  const store = (w) => ({ full: { projects: [], trash: [{ id: 'g1', _tb: 'projects', name: 'محذوف', deleted_at: 'x' }, { id: 'g2', _tb: 'councils' }] }, canWriteItem: () => w });
+  assert.deepEqual([findGone(store(true), 'g1').state, findGone(store(true), 'g1').kind], ['deleted', 'project']);
+  assert.equal(findGone(store(false), 'g1'), null, 'لا يُكشف اسم محذوف لمن لا يكتب في مجلسه');
+  assert.equal(findGone(store(true), 'g2'), null, 'ليس عملاً');
 });

@@ -160,6 +160,21 @@ export function ctxSummary(ctx = {}, full = {}, now = Date.now()) {
 let ACTIVE = null;
 export function setActiveFilter(fn) { ACTIVE = typeof fn === 'function' ? fn : null; }
 export const activeFilter = () => ACTIVE;
+/* P1a: الطريق الواحد لروابط الأرقام: كل رابط رقم صحة أو حكم يمر من هنا فيحمل سياق الصفحة (الفترة والوسوم)،
+   فعدد صفوف القائمة التي يفتحها = الرقم. بلا سياق نشط يبقى الرابط كما هو */
+export const ctxHref = (href) => (ACTIVE?.ctx && href ? withCtx(href, ACTIVE.ctx) : href);
+/* «لا أعمال»: بسياق نشط قد تكون أعماله خارج الفترة (السنة القادمة)، فلا يُقال «بعد» */
+export const emptyScopeText = () => (isTagged() ? 'لا أعمال تطابق الفلتر في هذا النطاق' : ACTIVE?.ctx ? 'لا أعمال في هذا النطاق ضمن الفترة المختارة' : 'لا أعمال في هذا النطاق بعد');
+/* هل على الصفحة وسوم نشطة؟ (الحكم عندها «ضمن الفلتر»؛ الفترة وحدها ليست فلتراً) */
+export const isTagged = () => tagCount(ACTIVE?.ctx) > 0;
+/* الفترة الحالية المكتوبة صراحة = الافتراضية: لا تُحفظ فلا تتقادم مع الربع التالي */
+export const normCtx = (ctx, now = Date.now()) => ({ per: ctx?.per && ctx.per !== currentPer(now) ? ctx.per : '', tags: ctx?.tags || {} });
+/* المجالس المختارة بوسم المجلس (null = بلا وسم): كيان بلا مجلس مختار «خارج الفلتر» لا «على المسار» */
+export const taggedCouncils = () => { const c = ACTIVE?.ctx?.tags?.c || []; return c.length ? new Set(c.map(S)) : null; };
+export function orgsInFilter(full = {}) {
+  const cs = taggedCouncils();
+  return cs && new Set((full.councils || []).filter(c => cs.has(S(c.id))).map(c => S(c.org_id)));
+}
 
 /* المهمة داخل الفترة: بلا موعد تبقى، وموعدها فيها، أو متأخرة مفتوحة (تُحمل كالعمل) */
 export function taskInPeriod(t, range, today = riyadhToday()) {
@@ -178,7 +193,7 @@ export function migrateLegacyTags(params = {}) {
   const out = { ...params };
   const add = (key, vals) => { const cur = S(out[key]).split(',').filter(Boolean); const v = [...new Set([...cur, ...vals])]; if (v.length) out[key] = v.join(','); };
   const k = S(params.f_k).split(',').filter(v => TAGS.t.options.some(o => o.id === v));
-  const s = S(params.f_s).split(',').flatMap(v => v === 'plan' ? ['on_track', 'at_risk'] : ['late', 'at_risk'].includes(v) ? [v] : []);
+  const s = S(params.f_s).split(',').flatMap(v => v === 'plan' ? ['on_track', 'at_risk'] : ['late', 'at_risk', 'paused'].includes(v) ? [v] : []);
   delete out.f_k; delete out.f_s;
   add('xt', k); add('xs', s);
   return out;

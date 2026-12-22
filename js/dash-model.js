@@ -16,6 +16,8 @@ import { WEEK_MS, countWas, wasRed, wasNomit, wasDecisionPending, dashTrend, cou
 import { worksAtLevel, verdictOf } from './health-model.js';   /* L1: الحكم الموحّد */
 import { isPendingDecision } from './kpi-model.js';
 import { HEALTH_LIST } from './cockpit-model.js';
+import { ctxHref } from './context-model.js';
+import { seesPortfolios } from './visible-works.js';
 
 const SCOPE = ['o', 'c', 'pf', 'b', 'e'];
 export const DASH_OPEN_KEY = 'mi_dash_open';
@@ -57,7 +59,7 @@ export function healthWorks(store, f, { access = null } = {}) {
   return narrow ? rows.filter(narrow) : rows;
 }
 /* رابط قائمة رقم الصحة: قائمة الملخص نفسها بالنطاق نفسه */
-export const healthListHref = (verdict, f) => '#structure?' + new URLSearchParams({ fh: HEALTH_LIST[verdict] || 'late', f_o: '', ...scopeParams(f) }).toString();
+export const healthListHref = (verdict, f) => ctxHref('#structure?' + new URLSearchParams({ fh: HEALTH_LIST[verdict] || 'late', f_o: '', ...scopeParams(f) }).toString());
 
 /* خانات اللوحة: { key, n, label, tone, href }؛ plans: خطة السنة بانتظار الاعتماد (kpi.decisionParts.plans) ورابطها */
 export function dashTiles(store, f, { today = riyadhToday(), now = Date.now(), access = null, plans = 0, planHref = '' } = {}) {
@@ -65,10 +67,12 @@ export function dashTiles(store, f, { today = riyadhToday(), now = Date.now(), a
   const works = healthWorks(store, sc, { access });
   const nOf = (v) => works.filter(w => verdictOf(store, w, today) === v).length;
   const dec = works.filter(isPendingDecision).length, pl = narrowMatcher(store, sc) ? 0 : Number(plans) || 0;
+  /* P1a: بلا «المحافظ» لا أعمال مرئية ولا صفحة تفتحها الخانات (القائمة وسجل المخاطر محجوبان): لا «0» ولا رابط ميت */
+  if (!seesPortfolios(access)) return [];
   const tiles = [
     { key: 'late', n: nOf('late'), label: 'متأخر', tone: 'bad', href: healthListHref('late', sc) },
     { key: 'at_risk', n: nOf('at_risk'), label: 'معرّض للخطر', tone: 'warn', href: healthListHref('at_risk', sc) },
-    { key: 'decisions', n: dec + pl, label: 'قرارات معلّقة', tone: 'decision', href: !dec && pl && planHref ? planHref : href('orbit', sc) }
+    { key: 'decisions', n: dec + pl, label: 'قرارات معلّقة', tone: 'decision', href: !dec && pl && planHref ? planHref : ctxHref(href('orbit', sc)) }
   ];
   if (store?.risksEnabled && Array.isArray(store?.full?.risks)) {
     const R = riskRegister(store, sc, { today });

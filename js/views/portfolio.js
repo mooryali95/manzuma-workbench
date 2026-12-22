@@ -37,7 +37,7 @@ import { crumbsOf, crumbsHtml } from '../components/crumbs.js';   /* S3 */
 import { crumbsFor } from '../crumbs-model.js';
 import { portfolioHome, neighbors, filterItems, groupItems } from '../portfolio-home-model.js';
 import { getPinned, togglePin } from '../scope-model.js';
-import { HEALTH_LABEL, verdictOf, isDone } from '../health-model.js';
+import { HEALTH_LABEL, verdictOf } from '../health-model.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { verb } from '../ar.js';
 import { icon } from '../icons.js';
@@ -45,6 +45,8 @@ import { escapeAttr } from '../utils.js';
 const DUE_DAYS = 14;   /* v6.61: نافذة «مستحق خلال» — مصدر واحد للنموذج والنص */
 import { decideFormHtml, bindDecideForm } from '../components/decisions-ui.js';
 import { prefs } from '../prefs.js';
+import { doneState } from '../components/work-verdict.js';
+import { activeFilter, isTagged } from '../context-model.js';
 import { softFail } from '../soft-fail.js';
 import { linkedInto, linksOn } from '../links-model.js';   /* S-2 */
 /* S-2: «🔗 مرتبطة من أماكن أخرى» — خارج العدّ والصحة والمالية (المالية في الموطن وحده) */
@@ -276,9 +278,10 @@ function renderItemCard(item, store, router) {
   /* v6.38: الحالة والتأخير للمبادرة والمشروع المربوطين بخطة فقط، ومن الخطة نفسها */
   const plan = item._kind !== 'product' ? store.planOf(item) : null;
   /* P1a: الحكم الواحد (verdictOf)، لا صحة المخطِّط وحدها؛ والمراحل اليدوية ليست «بلا خطة» */
-  const vk = isDone(item) ? 'done' : verdictOf(store, item);
-  const PILL = { late: 'blocked', at_risk: 'in_progress', on_track: 'completed', done: 'completed', paused: 'in_progress', noplan: 'noplan' };
-  const label = vk === 'done' ? 'منجز' : HEALTH_LABEL[vk];
+  const over = doneState(item);
+  const vk = over ? over.key : verdictOf(store, item);
+  const PILL = { late: 'blocked', at_risk: 'in_progress', on_track: 'completed', done: 'completed', paused: 'in_progress', noplan: 'noplan', cancelled: 'not_started' };
+  const label = over ? over.label.replace(' ✓', '') : HEALTH_LABEL[vk];
   if (!plan) statusBadge = `<span class="status-pill" data-s="${PILL[vk]}">${label}</span>`;
   if (plan) {
     const prog = Math.round(Number(plan.overall_pct) || 0);
@@ -496,7 +499,7 @@ function kpiSmall(label, value) {
    «يحتاج تدخلك»، ثم «كل المشاريع» بالفلتر الموحّد و«جمّع حسب». */
 const phFilter = getFilter('portfolio-home');
 const HEALTH_KEYS = ['late', 'at_risk', 'on_track', 'noplan'];
-const H_SHORT = { late: 'متأخر', at_risk: 'معرّض', on_track: 'على المسار', noplan: 'بلا خطة' };
+const H_SHORT = { late: 'متأخر', at_risk: 'معرّض', on_track: 'على المسار', noplan: 'بلا خطة', paused: 'موقوف' };
 const KIND_AR = ITEM_KIND_AR;   /* T1: المنتج كان «undefined» */
 const GROUP_KEY = 'mi_pfh_group';
 const readGroup = () => prefs.get(GROUP_KEY) || 'none';
@@ -554,7 +557,8 @@ export function renderPortfolioHome(root, store, router, params = {}) {
   const { prev, next } = neighbors(m.siblings, pfId);
   const pinned = () => getPinned({ portfolios: allPfs, access }).includes(pfId);
   const name = pf.name_ar || pf.name || '';
-  const total = HEALTH_KEYS.reduce((a, k) => a + m.health[k], 0);
+  const PHK = m.health.paused ? [...HEALTH_KEYS, 'paused'] : HEALTH_KEYS;   /* P1a: الموقوف يُعدّ في «أعمال نشطة» فيظهر هنا */
+  const total = PHK.reduce((a, k) => a + m.health[k], 0);
   const K = m.kpis;
 
   const kpi = (label, val, tone = '', hint = '') => `<div class="ph-kpi${tone ? ' t-' + tone : ''}"${hint ? ` title="${attr(hint)}"` : ''}>
@@ -583,8 +587,8 @@ export function renderPortfolioHome(root, store, router, params = {}) {
     </header>
 
     <div class="ph-health" role="group" aria-label="الصحة">
-      ${total ? `<div class="ph-bar">${HEALTH_KEYS.filter(k => m.health[k]).map(k => `<button type="button" class="ph-seg h-${k}" style="flex-grow:${m.health[k]}" data-h="${k}" aria-pressed="false" aria-label="${attr(HEALTH_LABEL[k])}: ${m.health[k]}"></button>`).join('')}</div>` : ''}
-      <div class="ph-legend">${HEALTH_KEYS.map(k => `<button type="button" class="ph-lg h-${k}" data-h="${k}" aria-pressed="false"><i aria-hidden="true"></i>${H_SHORT[k]} <b class="tnum">${m.health[k]}</b></button>`).join('<span class="ph-dot" aria-hidden="true">·</span>')}</div>
+      ${total ? `<div class="ph-bar">${PHK.filter(k => m.health[k]).map(k => `<button type="button" class="ph-seg h-${k}" style="flex-grow:${m.health[k]}" data-h="${k}" aria-pressed="false" aria-label="${attr(HEALTH_LABEL[k])}: ${m.health[k]}"></button>`).join('')}</div>` : ''}
+      <div class="ph-legend">${PHK.map(k => `<button type="button" class="ph-lg h-${k}" data-h="${k}" aria-pressed="false"><i aria-hidden="true"></i>${H_SHORT[k]} <b class="tnum">${m.health[k]}</b></button>`).join('<span class="ph-dot" aria-hidden="true">·</span>')}</div>
     </div>
 
     <div class="ph-kpis">
@@ -595,6 +599,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       ${kpi(`مستحق خلال ${arN(DUE_DAYS, 'day')}`, K.due14)}
       ${kpi('قرارات معلّقة', K.decisions, K.decisions ? 'decision' : '')}
     </div>
+    ${m.outside ? `<p class="it-muted" data-ph-outside="${m.outside}">${esc(arN(m.outside, 'work'))} من المحفظة خارج الفترة أو الفلتر المعروض أعلى الصفحة؛ والمالية والمخاطر للمحفظة كلها.${isTagged() || activeFilter()?.ctx?.per === 'y2027' ? '' : ` <a href="#portfolio?pf=${attr(encodeURIComponent(pfId))}&per=y2027">اعرض 2027 ←</a>`}</p>` : ''}
     ${financeCardsHtml(m.finance, store, pfId)}
 
     <section class="ph-exc" aria-labelledby="ph-exc-h">
@@ -680,7 +685,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       search: { placeholder: 'بحث في أعمال المحفظة...' },
       groups: [
         { key: 'kind', label: 'النوع', options: opts('kind', [['project', 'مشاريع'], ['initiative', 'مبادرات']], i => i.kind) },
-        { key: 'health', label: 'الصحة', options: opts('health', HEALTH_KEYS.map(k => [k, HEALTH_LABEL[k]]), i => i.health) },
+        { key: 'health', label: 'الصحة', options: opts('health', PHK.map(k => [k, HEALTH_LABEL[k]]), i => i.health) },
         ...(lines.length ? [{ key: 'line', label: 'الخط', options: opts('line', lines, i => i.lineId) }] : []),
         ...(brands.length ? [{ key: 'brand', label: 'البراند', options: opts('brand', brands, i => i.brandId) }] : [])
       ],

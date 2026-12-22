@@ -20,6 +20,7 @@ import { reqsOn } from '../reqs-model.js';
 import { currentScope, scopeCouncilIds, councilInScope, setScope } from '../scope.js';
 import { count } from '../ar.js';
 import { pageDate, riyadhToday } from '../dates.js';
+import { activeFilter } from '../context-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const BAR_KEYS = ['late', 'at_risk', 'on_track', 'other'];
@@ -42,7 +43,7 @@ export function renderLenses(root, store, router, params = {}) {
   const ctx = lensContext(store.full, {
     today, councils, restricted: narrowed, portfolioId: scope.pfId,
     orgs: store.orgsEnabled ? store.orgs : [], councilKinds: store.councilKinds, portfolioKinds: store.portfolioKinds,
-    healthOf: (r) => verdictOf(store, r, today),
+    healthOf: (r) => verdictOf(store, r, today), keep: activeFilter(),   /* P1a: بفترة الملخص ووسومه */
     statusOf: (r, t) => store.life?.status?.(t, r) || 'active'
   });
   const go = (patch) => router.navigate('lenses', { lv: P.lv, ...patch });

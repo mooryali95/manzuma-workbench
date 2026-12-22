@@ -70,9 +70,9 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, leadReadOnly, startRouteFor, MODE_NOTE, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
+import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, leadReadOnly, startRouteFor, MODE_NOTE, showsTools, tabAllowed, opsToolGroups, PULSE_ROUTE_KEYS } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, parseScopedContext, rememberContext, peekContext, peekScope, dropContextCouncil } from './filters.js';
-import { parseContext, hasContextParams, contextParams, setActiveFilter, activeFilter, CTX_PARAMS, migrateLegacyTags, migrateBoardCouncil } from './context-model.js';   /* R3 */
+import { parseContext, hasContextParams, contextParams, normCtx, setActiveFilter, activeFilter, CTX_PARAMS, migrateLegacyTags, migrateBoardCouncil } from './context-model.js';   /* R3 */
 import { contextFilter } from './health-model.js';   /* R3 */
 import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
@@ -328,6 +328,10 @@ class Router {
     {
       /* T2: أقسام المكتب (مهامي · مشاريعي · الطابور) قوائم كصفحاتها القديمة: السياق من الرابط وحده (فعدد الطابور = رقم «ينتظر قراري») */
       const shared = CTX_VIEWS.has(view) && !(view === 'today' && params.dk && params.dk !== 'today');
+      /* P1a: صفحات الحكم بلا شريط (الكيان، المصفوفة، المدار، المحفظة، المنظورات، قائمة الرقم، أقسام المكتب) بالسياق المشترك نفسه
+         (الرابط ثم المحفوظ ثم الربع الحالي)، فحكم النطاق واحد في كل صفحة، وفترتها تُكتب بشارة صغيرة مكان الشريط */
+      const quiet = !shared && (view === 'today' || (view === 'portfolio' && !params.manage) || ['org', 'matrix', 'orbit', 'lenses'].includes(view)
+        || (view === 'structure' && PULSE_ROUTE_KEYS.includes(parseFilters(params).fh)));
       let cx = null;
       if (shared) {
         /* R3: الروابط القديمة بفلتر النوع/الحالة (f_k/f_s) في الصفحات المشتركة تُنقل إلى الوسوم (xt/xs)، فلا فلتر خفي */
@@ -363,10 +367,17 @@ class Router {
           params = { ...params, ...contextParams(cx) };
           try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
         }
-      } else if (hasContextParams(params)) cx = parseContext(params);   /* غيرها (قائمة الرقم، الطابور، الكيان، المنظورات): بالسياق الصريح في الرابط وحده، لا المحفوظ ولا الربع الافتراضي */
+      } else if (quiet) {
+        cx = hasContextParams(params) ? normCtx(parseContext(params)) : normCtx(peekContext());
+        rememberContext(cx);
+        if (!hasContextParams(params) && Object.keys(contextParams(cx)).length) {   /* المحفوظ يُكتب في الرابط كالصفحات المشتركة: يُشارَك، و✕ يغيّره */
+          params = { ...params, ...contextParams(cx) };
+          try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
+        }
+      } else if (hasContextParams(params)) cx = parseContext(params);   /* غيرها (العمل، الخريطة، الإدارة…): بالسياق الصريح في الرابط وحده */
       setActiveFilter(cx ? contextFilter(store, cx) : null);
       const pageC = String(params.f_c || '').split(',').filter(Boolean);
-      renderContextBar(document.getElementById('ctx-bar'), { show: shared, full: store.full || {}, ctx: cx || { per: '', tags: {} }, onChange: goContext, pageCouncils: pageC });
+      renderContextBar(document.getElementById('ctx-bar'), { show: shared, chip: quiet && !['tasks', 'projects'].includes(params.dk), full: store.full || {}, ctx: cx || { per: '', tags: {} }, onChange: goContext, pageCouncils: pageC });
     }
     let pending;
     const lazy = (key, loader, pick, args = [root, store, this, params]) => {

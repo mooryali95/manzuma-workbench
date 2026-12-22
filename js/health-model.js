@@ -25,7 +25,7 @@ import { count, days, forDays } from './ar.js';
 import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
 import { riskSignals, spendPct, spendAhead, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70 */
 import { phasesLateOf, phasesSoonOf, latePhase, milestoneSoon, lateTask, itemHealth as metricsItemHealth, HEALTH_DEFAULTS, DELAY, isDone as statusDone } from './metrics.js';
-import { visibleWorks } from './visible-works.js';
+import { visibleWorks, seesPortfolios } from './visible-works.js';
 import { ctxPredicate } from './context-model.js';   /* R3 */
 import { resolveHome } from './hierarchy-model.js';   /* R1: عضوية «العمل» الواحدة (كقمرة القيادة) */
 import { progressOf, rollupProgress, storeCtx, kindOf } from './progress-model.js';
@@ -188,6 +188,11 @@ export function contextFilter(store, filters, today = riyadhToday()) {
   if (!filters) return undefined;
   return ctxPredicate(store?.full || store || {}, filters, { verdict: (r) => verdictOf(store, r, today), today, now: Date.parse(today + 'T12:00:00+03:00') });
 }
+/* P1a: الخطة تعرض السنة كاملة والملخص ربعه الحالي: كم من أعمالها المعدودة خارج الربع (لحاشية الفرق) */
+export function outsidePeriod(store, works = []) {
+  const f = contextFilter(store, { per: '', tags: {} });
+  return (works || []).filter(w => countedWork(w) && !f(w)).length;
+}
 export function worksAtLevel(store, level = null, access = null, filters = null) {
   return visibleWorks(store?.full || store || {}, access, { level: level || undefined, filter: contextFilter(store, filters) }).filter(countedWork);
 }
@@ -213,7 +218,9 @@ export function worksInCouncils(store, councilIds = [], { pfId = null, access = 
 }
 /* عدّاد المستوى كاملاً: الرقم الذي يجب أن تعرضه كل الصفحات للنطاق نفسه */
 export const levelTally = (store, { level = null, access = null, today = riyadhToday(), per, tags } = {}) =>
-  verdictTally(store, worksAtLevel(store, level, access, per !== undefined || tags ? { per: per || '', tags: tags || {} } : null), today);
+  withHidden(verdictTally(store, worksAtLevel(store, level, access, per !== undefined || tags ? { per: per || '', tags: tags || {} } : null), today), access);
+/* P1a: بلا «المحافظ» العدّاد صفرٌ لأنه محجوب لا لأنه لا متأخر: hidden يمنع الصفحة من قوله */
+export const withHidden = (tally, access) => (seesPortfolios(access) ? tally : { ...tally, hidden: true });
 
 /* R1: قاعدة خط الأساس موثّقة في رأس الملف (التعريف الواحد) */
 export const LATE_NO_BASELINE = 'متأخر (بلا خط أساس)';
@@ -241,11 +248,12 @@ export function worstOverdue(phases = [], today = riyadhToday()) {
   }
   return worst;
 }
-const phaseWord = (x) => `${x.milestone ? 'معلم' : 'مرحلة'} «${x.name}»`;
+const phaseWord = (x) => `${x.milestone ? 'معلم' : 'مرحلة'} ${x.name ? `«${x.name}»` : 'بلا اسم'}`;
 /* نص السبب من الحكم وأسوأ مرحلة وإشارات الخطة (نقي) */
-export function reasonText(verdict, { worst = null, soon = null, inputs = null, red = false, today = '', baseline = true } = {}) {
+export function reasonText(verdict, { worst = null, soon = null, inputs = null, red = false, today = '', baseline = true, linked = false } = {}) {
   const tail = verdict === DELAY.late && !baseline ? ' · بلا خط أساس' : '';
-  if (worst && verdict !== DELAY.at_risk && verdict !== DELAY.late) return `${phaseWord(worst)} ${worst.milestone ? 'متأخر' : 'متأخرة'} ${forDays(worst.days)}، والحكم من خطته في المخطِّط`;
+  /* المعلم المفتوح الذي فات موعده لا يغيّر الحكم وحده؛ والمخطِّط يُذكر لعمل مربوط به وحده (linked) */
+  if (worst && verdict !== DELAY.at_risk && verdict !== DELAY.late) return `${phaseWord(worst)} ${worst.milestone ? 'متأخر' : 'متأخرة'} ${forDays(worst.days)}${linked ? '، والحكم من خطته في المخطِّط' : ''}`;
   if (worst && verdict === DELAY.late) return `متأخر ${forDays(worst.days)}: ${phaseWord(worst)} ${worst.milestone ? 'لم يتحقق' : 'لم تكتمل'}${tail}`;
   const i = inputs || {};
   const gap = i.planned != null && i.actual != null ? i.planned - i.actual : 0;
@@ -284,5 +292,5 @@ export function verdictReason(store, raw, today = riyadhToday()) {
     soon = phases.filter(p => milestoneSoon(p, today, end)).sort((a, b) => phaseDay(a).localeCompare(phaseDay(b)))[0] || null;
     red = !soon && !inputs.lateTasks && riskSignals(store?.risksOf?.(raw.id) || []).unmitigatedRed;
   }
-  return { ...none, text: reasonText(verdict, { worst, soon, inputs, red, today, baseline: hasBaseline(raw) }), days: worst ? worst.days : null, worst };
+  return { ...none, text: reasonText(verdict, { worst, soon, inputs, red, today, baseline: hasBaseline(raw), linked: !!raw.planner_project_id }), days: worst ? worst.days : null, worst };
 }

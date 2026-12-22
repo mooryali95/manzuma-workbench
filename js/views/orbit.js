@@ -31,7 +31,7 @@ import { dualDate } from '../dates.js';
 import { count, verb } from '../ar.js';
 import { softFail } from '../soft-fail.js';
 import { viewAccess } from '../components/cockpit.js';
-import { scopeKpis, scopeVerdict, verdictLine, namedOrbit } from '../components/scope-kpis.js';   /* T1 */
+import { scopeKpis, scopeVerdict, verdictLine, namedOrbit, orbitKeep } from '../components/scope-kpis.js';   /* T1 */
 import { basisNote } from '../kpi-model.js';
 import { basisChip, glossaryHtml } from '../components/kpi-glossary.js';
 import { isDone as isDoneWork } from '../health-model.js';
@@ -76,7 +76,9 @@ export function renderOrbit(root, store, router, params = {}) {
   /* المستوى يحدد المجلس/المحفظة؛ نطاق غير ظاهر هنا يُحفظ ولا يُطبَّق */
   const effF = { ...curF, k: [], s: [], ...Object.fromEntries(['c', 'pf', 'b', 'e'].filter(k => !obFields.includes(k)).map(k => [k, []])) };
   const scope = rawMatcher(store, effF);
-  const scopePred = scope ? (i) => scope(i.raw || i) : null;
+  /* P1a: الكيان والبراند هما المستوى (مجالس f_o المشتقة ليست فلتراً أضيق منه)، فلا يُسمّى «النطاق المختار» */
+  const narrower = obFields.some(k => effF[k]?.length && !(k === 'c' && curF._cFromO) && !(k === 'b' && curF.b.length === 1 && curF.o.length === 1)) || curF.o.length > 1;
+  const scopePred = orbitKeep(scope);   /* P1a: ومعه فترة شريط السياق ووسومه، كالحكم أعلى الصفحة */
   const vo = { verdictOf: verdictFn(store) };   /* L1 */
   const all = namedOrbit(buildOrbit(store, level, Date.now(), scopePred, vo));
   const pred0 = orbitPredicate(obFilter);
@@ -89,13 +91,15 @@ export function renderOrbit(root, store, router, params = {}) {
     : egTop ? entityGroupsHtml(groupByEntity(items, i => i.council?.id, store.full, { kindType: null }), (arr) => arr.map(i => rowHtml(i, mode, level)).join(''), { isOwner, orgTag: 'h4', showKinds: false })
     : items.map(i => rowHtml(i, mode, level)).join('');
   /* T1: «قرارات معلّقة» بتعريف kpi-model الواحد على مستوى الكل بلا فلاتر العناصر؛ القائمة هنا أعمال المدار الحية منها */
-  const OK = level.type === 'all' && !pred0 ? scopeKpis(store, params) : null;
+  const LK = level.type === 'all' ? scopeKpis(store, params) : null;
   const obDec = m.decisions.filter(i => !isDoneWork(i.raw));
   const title = levelTitle(store, level);
   /* P1a: الحكم من execVerdict: المستوى كالملخص، والمجلس والمحفظة من العدّاد الواحد بفلتر النطاق (الجهة والبراند) نفسه */
   const access = viewAccess(store);
-  const V = OK && !scopePred ? OK.verdict : scopeVerdict(store, level.type === 'all' ? store.councils.map(c => c.id) : [level.councilId],
-    { pfId: level.portfolioId || null, access, keep: scope, name: level.type === 'all' ? (scopePred ? 'النطاق المختار' : 'المنظومة') : title });
+  const V = LK && !narrower ? LK.verdict : scopeVerdict(store, level.type === 'all' ? store.councils.map(c => c.id) : [level.councilId],
+    { pfId: level.portfolioId || null, access, keep: scope, name: level.type === 'all' ? (narrower ? 'النطاق المختار' : 'المنظومة') : title });
+  /* P1a: القرارات بتعريف kpi-model في كل مستوى (منها المنتجات)؛ وبلا «المحافظ» لا حكم من أعمال محجوبة، وتبقى أرقام المدار وحركته */
+  const decN = pred0 || V.hidden ? m.decisions.length : LK && !narrower ? LK.pendingDecisions : V.decisions;
   /* v6.7: متابعة تكليفات القرارات في هذا المستوى */
   const fu = store.decisionsEnabled ? followUp(store.decisions, m.items.map(i => i.id)) : null;
   const itemById = new Map(m.items.map(i => [i.id, i]));
@@ -115,13 +119,13 @@ export function renderOrbit(root, store, router, params = {}) {
             ? '<button class="btn sm" id="ob-stages">⚙ إدارة المحطات</button>' : ''}
           </span>
         </div>
-        <p class="ob-verdict" role="status">${pred ? '<span class="ob-filtered">حركة المحطات حسب الفلاتر</span> ' : ''}${verdictLine(V, [flowSentence(m, isOwner), fuVerdict.trim()].filter(Boolean).join(' '))}</p>
+        <p class="ob-verdict" role="status">${pred ? '<span class="ob-filtered">حركة المحطات حسب الفلاتر</span> ' : ''}${V.hidden ? `<small class="vd-flow">${escapeText([flowSentence(m, isOwner), fuVerdict.trim()].filter(Boolean).join(' '))}</small>` : verdictLine(V, [flowSentence(m, isOwner), fuVerdict.trim()].filter(Boolean).join(' '))}</p>
       </header>
       <button class="btn ob-ftoggle${fActive ? ' on' : ''}" id="ob-ftoggle" aria-expanded="${filtersOpen || fActive ? 'true' : 'false'}" aria-controls="ob-fwrap">⚲ الفلاتر${fActive ? ` <b class="tnum">${fActive}</b>` : ''}</button>
       <div class="ob-fwrap" id="ob-fwrap" data-open="${filtersOpen || fActive ? '1' : '0'}">
         ${filterBarHtml(store, curF, { fields: obFields, archived: true })}
       </div>
-      ${all.items.length ? kpisHtml(all, m, canClassify(store), orbitNote(store, params, all, V), OK ? OK.pendingDecisions : m.decisions.length) : ''}
+      ${all.items.length ? kpisHtml(all, m, canClassify(store), orbitNote(store, params, all, V), decN) : ''}
 
       <div class="ob-stage">
         <div class="ob-dial-wrap">
@@ -135,9 +139,9 @@ export function renderOrbit(root, store, router, params = {}) {
 
       <div class="ob-lists">
         <section class="ob-list" id="ob-decisions">
-          <h3>${isOwner ? 'قرارات معلّقة' : 'قرارات معلّقة على منظومة قيمة'} <span class="ob-count tnum" data-one-decisions="${OK ? OK.pendingDecisions : m.decisions.length}">${OK ? OK.pendingDecisions : m.decisions.length}</span></h3>
+          <h3>${isOwner ? 'قرارات معلّقة' : 'قرارات معلّقة على منظومة قيمة'} <span class="ob-count tnum" data-one-decisions="${decN}">${decN}</span></h3>
           ${egList(obDec, 'decision', '<p class="ob-none">لا قرارات على أعمال المدار ✓</p>')}
-          ${OK && OK.pendingDecisions > obDec.length ? `<p class="ob-none"><a href="#today" data-ob-dec-more>القائمة كاملة (منتجات وخطة بانتظار الاعتماد) في «اليوم» ←</a></p>` : ''}
+          ${decN > obDec.length && !pred0 && !V.hidden ? `<p class="ob-none"><a href="#today" data-ob-dec-more>القائمة كاملة (منتجات وخطة بانتظار الاعتماد) في «اليوم» ←</a></p>` : ''}
         </section>
         <section class="ob-list">
           <h3>الأطول وقوفاً</h3>
@@ -179,7 +183,7 @@ export function renderOrbit(root, store, router, params = {}) {
     const STATE = { overdue: 'متأخر', soon: 'قريب', open: 'مفتوح' };
     const mi = isOwner && level.councilId ? latestForCouncil(miCached(), level.councilId) : null;
     openMeeting(m, {
-      title: nm(title), isOwner, verdict: V, lateCount: lateN(m),
+      title: nm(title), isOwner, verdict: V.hidden ? null : V, lateCount: lateN(m),
       miSummary: mi ? { title: mi.title, when: mi.started_at ? dualDate(mi.started_at) : '', summary: String(mi.summary || mi.summary_preview || '').slice(0, 1200),
         decisions: (mi.decisions || []).slice(0, 8), actions: (mi.actions || []).slice(0, 8) } : null,
       onOpenItem: (it) => openCard(it, store, router, () => renderOrbit(root, store, router, routeParams(level))),
@@ -403,7 +407,7 @@ function legendHtml(m) {
 const lateN = (m) => m.items.filter(isLate).length;   /* P1a: عدد نتائج فلتر «متأخر» نفسه، بما فيها ما في محطة التسليم ولم يُغلق */
 function orbitNote(store, params, all, V) {
   const K = scopeKpis(store, params);
-  if (!K) return '';
+  if (!K || V?.hidden) return '';
   /* P1a: المتأخر في المدار بلا المنتجات: يُشرح الفرق عن رقم الحكم أعلى الصفحة */
   const nl = lateN(all), late = V?.tally ? V.tally.late : K.late;
   const lateNote = nl !== late ? basisChip(basisNote(nl, late, [{ n: nl - late, label: 'منتجات متأخرة خارج المدار' }], 'المتأخر')) : '';

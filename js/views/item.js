@@ -48,7 +48,7 @@ import { renderHomeLine } from '../components/home-line.js';   /* S-2 */
 import { journeyStrip } from '../components/journey-strip.js';   /* N4 */
 import { canGraduate, graduatedBadgeHtml, openGraduationWizard } from '../components/graduation-wizard.js';   /* N3 */
 import { closeStateOf, splitClosed } from '../close-model.js';   /* C1 */
-import { workVerdictHtml, lateNextHtml, findGone, goneHtml } from '../components/work-verdict.js';   /* P1a */
+import { workVerdictHtml, lateNextHtml, findGone, goneHtml, doneState } from '../components/work-verdict.js';   /* P1a */
 import { openCloseSheet, reopenWork, closeBadgeHtml, closedSectionHtml, canCloseWork, closeDenyReason } from '../components/close-work.js';   /* C1 */
 
 const TABS = [
@@ -81,11 +81,11 @@ export function renderItem(root, store, router, params = {}) {
   const phases = store.planPhasesOf(item) || store.phasesOfProject?.(item.id) || [];
   /* الإنجاز: من خطة العنصر، وإلا من مراحله، وللمنتج متوسط أعماله التي لها خطة */
   const kidPcts = children.map(c => store.planOf(c)?.overall_pct).filter(v => Number.isFinite(Number(v)));
-  const finished = isDoneWork(item);   /* P1a: المنجز يُقرأ منجزاً: لا 0% ولا «اربط خطته» */
-  const pct = finished ? 100 : plan ? Math.round(Number(plan.overall_pct) || 0)
+  const over = doneState(item), finished = !!over;   /* P1a: المنجز يُقرأ منجزاً: لا 0% ولا «اربط خطته»؛ والملغى «ملغى» بإنجازه الفعلي لا 100% */
+  const pct = over?.key === 'done' ? 100 : plan ? Math.round(Number(plan.overall_pct) || 0)
     : phases.length ? projectProgress(store, item.id)
     : kidPcts.length ? Math.round(kidPcts.reduce((a, b) => a + Number(b), 0) / kidPcts.length) : null;
-  const pctSrc = finished ? 'منجز' : plan ? 'من الخطة' : phases.length ? 'من المراحل' : kidPcts.length ? `متوسط ${kidPcts.length} من أعماله` : 'لا خطة ولا مراحل';
+  const pctSrc = over?.key === 'done' ? 'منجز' : over && !plan && !phases.length && !kidPcts.length ? 'ملغى' : plan ? 'من الخطة' : phases.length ? 'من المراحل' : kidPcts.length ? `متوسط ${kidPcts.length} من أعماله` : 'لا خطة ولا مراحل';
   const ent = (store.state.entities || []).find(e => String(e.id) === String(item.entity_id));
   const decisions = historyOf(store.decisions, item.id);
   const openActions = decisions.filter(d => ['open', 'soon', 'overdue'].includes(actionState(d))).length;
@@ -99,7 +99,7 @@ export function renderItem(root, store, router, params = {}) {
   const tabs = TABS.filter(t => !t.only || t.only === kind);
   const tab = tabs.some(t => t.key === params.tab) ? params.tab : 'overview';
   const { stage, estimated } = resolveStage(item, phases, !!item.planner_project_id);
-  const stIdx = finished ? ORBIT.stages.length : Math.max(0, ORBIT.stages.findIndex(s => s.key === stage));
+  const stIdx = over?.key === 'done' ? ORBIT.stages.length : Math.max(0, ORBIT.stages.findIndex(s => s.key === stage));
 
   /* ─── المسار ─── */
   /* v6.61: المسار الموحّد (كل المحافظ › المجلس › المحفظة › العمل) مع التنقل بين المتعثرين */
@@ -186,7 +186,7 @@ export function renderItem(root, store, router, params = {}) {
   /* ─── المراحل ─── */
   const steps = document.createElement('ol');
   steps.className = 'it-steps';
-  steps.setAttribute('aria-label', `المرحلة الحالية: ${finished ? 'منجز' : ORBIT.stages[stIdx]?.label || ''}${estimated ? ' (مقدّرة)' : ''}`);
+  steps.setAttribute('aria-label', `المرحلة الحالية: ${over ? over.label.replace(' ✓', '') : ORBIT.stages[stIdx]?.label || ''}${estimated ? ' (مقدّرة)' : ''}`);
   steps.innerHTML = ORBIT.stages.map((s, i) => `
     <li class="${i < stIdx ? 'is-done' : i === stIdx ? 'is-now' : ''}">
       <span class="it-step-dot" aria-hidden="true">${i < stIdx ? '✓' : i + 1}</span>

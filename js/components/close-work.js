@@ -21,11 +21,11 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { findWorkRow } from '../links-model.js';
 import { isDone as statusDone } from '../metrics.js';
 import { navMode } from './hub-tabs.js';
-import { openPlanTasks, completeOps, closePatch, reopenPatch, syncFor, PENDING_NOTE, isClosed, closeStateOf } from '../close-model.js';
+import { openPlanTasks, completeOps, closePatch, reopenPatch, syncFor, PENDING_NOTE, isClosed, isCancelled, closeStateOf } from '../close-model.js';
 
 const doneStatus = (r) => statusDone(r?.status);
 /* D1: الملغى منجز في العدّ، لكنه يُعرض «ملغى» محايداً لا «مكتمل» */
-export const isCancelled = (r) => ['cancelled', 'canceled'].includes(String(r?.status ?? '').toLowerCase());
+export { isCancelled };
 const tableOf = (store, item) => ['initiatives', 'projects', 'products'].find(t => (store.full?.[t] || []).some(r => String(r.id) === String(item.id))) || 'projects';
 const whoAmI = (store) => store.auth?.user?.email || store.auth?.profile?.name || '';
 /* اليوم بتوقيت الرياض → طابع منتصف النهار (يبقى اليوم نفسه في أي منطقة زمنية) */

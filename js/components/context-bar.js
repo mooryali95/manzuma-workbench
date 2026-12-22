@@ -22,9 +22,17 @@ function councilOptions(full) {
     .map(c => ({ id: S(c.id), name: c.name_ar || c.name || S(c.id) }));
 }
 
-export function renderContextBar(host, { show = false, full = {}, ctx = { per: '', tags: {} }, onChange, pageCouncils = [] } = {}) {
+/* P1a: صفحات الحكم بلا شريط: شارة الفترة والوسوم التي حُسبت بها أرقام الصفحة، و✕ يعيدها إلى الربع الحالي بلا وسوم */
+const chipHtml = (ctx, full, now) => `<p class="cx-sum" data-cx-chip data-per="${attr(ctxRange(ctx, full, now).key)}" role="note">🗓 أرقام الصفحة لفترة: <span data-cx-summary>${esc(ctxSummary(ctx, full, now))}</span>${
+  tagCount(ctx) + (ctx.per ? 1 : 0) ? ' <button type="button" class="cx-clear" data-cx-clear aria-label="مسح السياق كله والعودة إلى الربع الحالي">✕</button>' : ''}</p>`;
+export function renderContextBar(host, { show = false, chip = false, full = {}, ctx = { per: '', tags: {} }, onChange, pageCouncils = [] } = {}) {
   if (!host) return;
-  host.hidden = !show;
+  host.hidden = !show && !chip;
+  if (!show && chip) {
+    host.innerHTML = chipHtml(ctx, full, Date.now());
+    host.querySelector('[data-cx-clear]')?.addEventListener('click', () => onChange?.({ per: '', tags: {} }));
+    return;
+  }
   if (!show) { host.replaceChildren(); return; }
   const now = Date.now();
   const range = ctxRange(ctx, full, now);

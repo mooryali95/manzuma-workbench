@@ -11,6 +11,7 @@ import { pathOf } from './tasks-model.js';
 import { orgSummary } from './org-model.js';
 import { riskScore, riskTone, isRedOpen, needsMitigation, reviewDue, RISK_STATUS } from './finance-model.js';
 import { matchItem } from './filters.js';
+import { orgsInFilter } from './context-model.js';
 import { riyadhToday } from './dates.js';
 
 /* نبرة صحة الكيان: أحمر إن تأخر عمل، كهرماني إن تعرّض للخطر أو انتظر قراراً، وإلا أخضر؛ وبلا أعمال «muted» */
@@ -30,9 +31,11 @@ export function orgStrip(store, { today = riyadhToday() } = {}) {
   for (const r of store.full?.risks || []) if (isRedOpen(r)) redByItem.set(String(r.item_id), (redByItem.get(String(r.item_id)) || 0) + 1);
   const H = store.hierarchy;
   const rows = [];
+  const inF = orgsInFilter(store.full);   /* P1a: كيان بلا مجلس مختار «خارج الفلتر» لا «على المسار» */
   for (const o of orgs) {
     const s = orgSummary(store, o.id, { today });
     if (!s) continue;
+    if (inF && !inF.has(String(o.id))) { rows.push({ id: String(o.id), name: o.name_ar || '', councils: s.councils.length, outside: true, works: 0, late: 0, atRisk: 0, decisions: 0, red: 0, tone: 'muted' }); continue; }
     const cIds = new Set(s.councils.map(c => c.id));
     let red = 0;
     if (redByItem.size && H) for (const [iid, n] of redByItem) {
@@ -42,7 +45,7 @@ export function orgStrip(store, { today = riyadhToday() } = {}) {
     const facts = { works: s.works, late: s.health.late || 0, atRisk: s.health.at_risk || 0, decisions: s.decisions.length, red };
     rows.push({ id: String(o.id), name: o.name_ar || '', councils: s.councils.length, ...facts, tone: orgTone(facts) });
   }
-  return rows.length > 1 ? rows : [];
+  return rows.length > 1 ? rows.sort((a, b) => !!a.outside - !!b.outside) : [];
 }
 
 export const orgHref = (o) => '#org?o=' + encodeURIComponent(String(o.id));

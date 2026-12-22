@@ -215,8 +215,8 @@ async function le(page) {
   check(V.late.n === 2, 'المشاهد يرى المتأخر «للمتابعة» في العدد', V.late.n);
   await setAccess(page, { role: 'viewer', views: ['tree'], rows: [], all_councils: true });
   await reload(page);
-  const N = await clickEach(page, 'بلا «المحافظ»');
-  check(N.late.n === 0 && N.risk.n === 0, 'بلا «المحافظ»: لا أعمال فلا متأخر ولا معرّض', JSON.stringify(N));
+  await home(page);   /* P1a: المحجوب لا يُعرض «0 متأخر»: لا خانة ولا حكم، بل «غير متاحة لحسابك» */
+  check(await page.locator('[data-ck-stat="late"], [data-ck-stat="risk"]').count() === 0 && /غير متاحة لحسابك/.test(await page.locator('#app-root').innerText()), 'بلا «المحافظ»: لا خانة متأخر ولا معرّض، والحكم «غير متاحة لحسابك»');
   await setAccess(page, null); await reload(page);
 }
 

@@ -12,7 +12,7 @@
 import { agree } from './ar.js';
 import { resolveKind } from './kind-model.js';
 import { resolveHome } from './hierarchy-model.js';
-import { execVerdict, execCounts } from './exec-summary-model.js';
+import { execVerdict, hiddenVerdict, execCounts } from './exec-summary-model.js';
 import { fixCouncilName } from './terms.js';
 import { basisNote } from './kpi-model.js';
 
@@ -80,17 +80,16 @@ export const cellWorks = (grid, kind, councilId) => (grid?.cells?.[cellKey(kind,
 /* P1a: outside = الكيان خارج فلتر المجلس في شريط السياق: لا حكم ولا أرقام (الصفر ليس «على المسار») */
 export function entityCardModel({ card, lens = null, m = null, outside = false } = {}) {
   const counts = execCounts({ counts: m?.counts || { late: 0, risk: 0, need: 0 } });
-  const works = Number(m?.works) || 0;
+  const works = Number(m?.works) || 0, hidden = m?.portfolios === false;   /* بلا «المحافظ»: لا «0 متأخر» */
   const verdict = outside ? { tone: 'muted', icon: '⚪', head: 'خارج الفلتر', text: 'خارج الفلتر: لا مجلس مختاراً في هذا الكيان' }
-    : execVerdict(counts, works, fixCouncilName(card?.name || ''));
+    : hidden ? hiddenVerdict(counts.need) : execVerdict(counts, works, fixCouncilName(card?.name || '') + (m?.filtered ? ' (ضمن الفلتر)' : ''));
   const cs = lens?.councils || [];
   const reqs = { done: cs.reduce((s, c) => s + (c.reqs?.seeded ? c.reqs.done || 0 : 0), 0), total: cs.reduce((s, c) => s + (c.reqs?.seeded ? c.reqs.total || 0 : 0), 0) };
   return {
     id: S(card?.id), name: card?.name || '', noOrg: !!card?.noOrg, href: card?.href || '',
     verdict, counts, works, outside,
     numbers: outside ? [] : [
-      { key: 'late', label: 'متأخر', n: counts.late },
-      { key: 'risk', label: 'معرّض', n: counts.risk },
+      ...(hidden ? [] : [{ key: 'late', label: 'متأخر', n: counts.late }, { key: 'risk', label: 'معرّض', n: counts.risk }]),
       { key: 'need', label: 'يحتاج انتباهك', n: counts.need }
     ],
     pfs: card?.pfs || 0, kinds: card?.kinds || [],

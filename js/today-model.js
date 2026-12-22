@@ -10,6 +10,7 @@ import { count, verb, agree } from './ar.js';
 import { finalStage, ORBIT } from './orbit-config.js';
 import { delayOfWork } from './metrics.js';
 import { pulseHref, HEALTH_LIST } from './cockpit-model.js';
+import { activeFilter } from './context-model.js';
 
 /* v6.39: صحة الأعمال المفتوحة من خططها (بلا خطة: لا حكم) */
 /* v6.56: حكم الصحة يُمرَّر (healthOf(it) ← late|at_risk|on_track|noplan) لتوحيد قاعدة التأخر في الصفحة
@@ -46,7 +47,7 @@ export { countAr };   /* v6.25: نُقلت إلى orbit-model لتُستخدم �
  *  limit:    أقصى عدد لبنود «ابدأ بهذا»
  */
 export const DECISION_QUOTA = 3;
-export function buildToday({ tasks = [], all = null, councils = [], isOwner = true, now = Date.now(), limit = 6, pending = null } = {}) {
+export function buildToday({ tasks = [], all = null, councils = [], isOwner = true, now = Date.now(), limit = 6, pending = null, hidden = false } = {}) {
   const brief = briefOf(tasks);
   /* الملتقطة بربط غير مؤكد تُعرض كبند واحد للمراجعة، وما عداها في قوائمه */
   const lowIds = new Set(brief.low.map(t => String(t.id)));
@@ -84,34 +85,36 @@ export function buildToday({ tasks = [], all = null, councils = [], isOwner = tr
     focus: shown,
     more: Math.max(0, focus.length - picked.size),
     /* P1a: عدد القرارات من kpi-model (كعنوان القسم) إن مُرّر؛ والمدار لا يعدّ قرارات المنتجات ولا الخطة */
-    headline: headline(pending == null ? counts : { ...counts, decisions: pending }, isOwner),
-    councils: councils.map(({ council, model, late }) => councilLine(council, model, late))
+    headline: headline(pending == null ? counts : { ...counts, decisions: pending }, isOwner, hidden),
+    councils: councils.map(({ council, model, late, hidden: h }) => councilLine(council, model, late, h))
       .sort((a, b) => b.weight - a.weight)
   };
 }
 
 /* جملة واحدة تلخص اليوم، الأهم أولاً */
-export function headline(c, isOwner = true) {
+export function headline(c, isOwner = true, hidden = false) {
   const parts = [];
   /* v6.58 (L-09): الفعل يتبع العدد: قرار واحد ينتظرك، قراران ينتظرانك، 3 قرارات تنتظرك */
   if (c.decisions) parts.push(`${count(c.decisions, 'decision')} ${isOwner ? verb(c.decisions, ['ينتظرك', 'ينتظرانك', 'تنتظرك']) : verb(c.decisions, ['ينتظر منظومة قيمة', 'ينتظران منظومة قيمة', 'تنتظر منظومة قيمة'])}`);
   if (c.overdue) parts.push(`${countAr(c.overdue, ['مهمة متأخرة', 'مهمتان متأخرتان', 'مهام متأخرة', 'مهمة متأخرة'])}`);
   if (c.today) parts.push(`${countAr(c.today, ['مهمة اليوم', 'مهمتان اليوم', 'مهام اليوم', 'مهمة اليوم'])}`);
+  if (!parts.length && hidden && !c.unsure) return 'لا مهام عاجلة لك اليوم.';   /* P1a: أعمال المحافظ محجوبة: لا «كل شيء في مساره» */
   if (!parts.length) return c.unsure ? 'لا شيء عاجل. راجع ما التقطته ليُربط بجهته.' : 'لا شيء عاجل اليوم. كل شيء في مساره.';
   return parts.join('، ') + '.';
 }
 
 /* سطر المجلس: حالته بكلمة، ووزن للترتيب (الأحوج للانتباه أولاً) */
-export function councilLine(council, m0, late = null) {
-  const m = late == null ? m0 : { ...m0, late: Number(late) || 0 };   /* P1a: المتأخر بالحكم الواحد (بما فيه المنتجات)، لا أعمال المدار وحدها */
+/* hidden: بلا «المحافظ» لا يُذكر المتأخر ولا «على المسار»؛ حركة المدار (القرارات والوقوف) كما هي */
+export function councilLine(council, m0, late = null, hidden = false) {
+  const m = hidden ? { ...m0, late: 0 } : late == null ? m0 : { ...m0, late: Number(late) || 0 };   /* P1a: المتأخر بالحكم الواحد (بما فيه المنتجات)، لا أعمال المدار وحدها */
   const open = m.sectors.reduce((s, x) => s + x.open, 0);
-  const tone = m.decisions.length || m.late ? 'warn' : m.items.length ? 'ok' : 'idle';
+  const tone = m.decisions.length || m.late ? 'warn' : m.items.length && !hidden ? 'ok' : 'idle';
   const facts = [];
   if (m.decisions.length) facts.push(countAr(m.decisions.length, ['قرار معلّق', 'قراران معلّقان', 'قرارات معلّقة', 'قراراً معلّقاً']));
   /* v6.58 (L-04): «عمل/أعمال» للعدّ، و(L-01) «أطول وقوف» = neck.max لا المجموع */
   if (m.late) facts.push(countAr(m.late, ['عمل متأخر', 'عملان متأخران', 'أعمال متأخرة', 'عملاً متأخراً']));
   if (m.neck && m.neck.max > 0 && !facts.length) facts.push(`أطول وقوف ${daysAr(m.neck.max)}`);
-  if (!facts.length) facts.push(m.items.length ? 'على المسار' : 'لا أعمال بعد');
+  if (!facts.length) facts.push(hidden ? 'الحكم غير متاح لحسابك' : m.items.length ? 'على المسار' : noWorks());
   return {
     id: council.id, name: council.name_ar, icon: council.icon || '🏛', color: council.color || null,
     open, decisions: m.decisions.length, late: m.late, tone, facts,
@@ -146,15 +149,17 @@ export function pendingDecisions(decisions = [], healthOf = bandHealth) {
     .sort((a, b) => (b.decisionDays || 0) - (a.decisionDays || 0) || (b.lateFlag - a.lateFlag));
 }
 
+const noWorks = () => (activeFilter() ? 'لا أعمال في الفترة المختارة' : 'لا أعمال بعد');
 /* v6.56: جملة الاختناق وحدها من نموذج المدار (تظهر دائماً، ولو وُجدت قرارات أو متأخرات) */
-export function neckSentence(m, late = null) {
-  if (!m || !m.items?.length) return 'لا أعمال بعد.';
+export function neckSentence(m, late = null, hidden = false) {
+  if (!m || !m.items?.length) return hidden ? 'لا أعمال في مداره.' : noWorks() + '.';
   const n = m.neck;
   /* P1a: الجملة تبدأ بالمتأخر، ولا تقول «بلا اختناق» وفي المجلس عمل متأخر (late من الحكم الموحّد) */
-  const nLate = Number(late ?? m.late) || 0;
+  const nLate = hidden ? 0 : Number(late ?? m.late) || 0;
   const lead = nLate ? `${count(nLate, 'work')} ${agree(nLate, ['متأخر', 'متأخران', 'متأخرة', 'متأخراً'])}` : '';
   if (!n || !(n.max > 0)) {
     if (m.overWip?.length) return `${lead ? lead + '؛ ' : ''}${m.overWip.map(s => `«${s.name}»`).join(' و')} ${m.overWip.length > 1 ? 'تجاوزت' : 'تجاوز'} حدّ العمل الجاري.`;
+    if (hidden) return 'لا عمل واقف في محطته.';
     return lead ? `${lead} عن الموعد.` : 'لا عمل متأخر ولا واقف في محطته.';
   }
   const label = ORBIT.stages.find(s => s.key === n.stage)?.label || n.stage;
@@ -167,9 +172,9 @@ export function neckSentence(m, late = null) {
    v6.58 (NL-01): الترتيب بأطول وقوف فردي (neck.max) لا بالمجموع، فلا يتقدم المجلس الأكثر أعمالاً؛
    التعادل بالمجموع ثم الاسم */
 export function bottlenecks(councils = []) {
-  return councils.map(({ council, model, late = null }) => ({
+  return councils.map(({ council, model, late = null, hidden = false }) => ({
     id: council.id, name: council.name_ar, icon: council.icon || '🏛',
-    sentence: neckSentence(model, late), late: Number(late ?? model?.late) || 0, days: model?.neck?.max || 0, total: model?.neck?.total ?? model?.neck?.days ?? 0
+    sentence: neckSentence(model, late, hidden), late: hidden ? 0 : Number(late ?? model?.late) || 0, days: model?.neck?.max || 0, total: model?.neck?.total ?? model?.neck?.days ?? 0
   })).sort((a, b) => b.days - a.days || b.total - a.total);
 }
 

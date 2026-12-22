@@ -9,7 +9,7 @@ import { canCloseWork } from './close-work.js';
 import { buildCockpit, NEED_LIMIT, SOON_DAYS, PULSE, PULSE_KEYS, pulseHref, pulseStampKey, pulseArrow, rollStamp } from '../cockpit-model.js';
 import { countHealthWas } from '../trend-model.js';
 import { visibleWorks } from '../visible-works.js';
-import { activeFilter, withCtx, isDefaultCtx } from '../context-model.js';   /* R3 */
+import { activeFilter, ctxHref, isTagged, isDefaultCtx } from '../context-model.js';   /* R3 */
 import { annualModel } from '../annual-model.js';
 import { deckTargets, topPlan, TARGET_STATES } from '../plan-deck-model.js';
 import { planningScope, planParams } from '../council-data.js';
@@ -106,11 +106,12 @@ export function cockpitModel(store, params = {}, level = { orgId: null, brandId:
   });
   const lv = { orgId: m.orgId, brandId: m.brandId };
   const prev = pulseOnly ? {} : pulsePrev(store, m, lv, access, today);
-  /* R3: روابط الأرقام الكبرى تحمل الفترة والوسوم، فعدد صفوف القائمة = الرقم */
-  const cxHref = (h) => cx ? withCtx(h, cx) : h;
-  const stats = PULSE_KEYS.map(k => ({ key: k, ...PULSE[k], n: m.counts[k], arrow: pulseArrow(m.counts[k], prev[k]), href: cxHref(pulseHref(k, lv)) }));
-  if (cx) for (const k of m.kinds || []) k.href = cxHref(k.href);
-  const out = { ...m, today, annualHref, name: levelName(full, level), owner, stats, cxNote: contextNote(cx, m), filtered: Object.values(cx?.tags || {}).some(t => t?.length) };
+  /* R3/P1a: روابط الأرقام الكبرى تحمل الفترة والوسوم (ctxHref)، فعدد صفوف القائمة = الرقم؛
+     وبلا «المحافظ» لا «0 متأخر»: يبقى «يحتاج انتباهك» وحده */
+  const stats = PULSE_KEYS.filter(k => m.portfolios || k === 'need')
+    .map(k => ({ key: k, ...PULSE[k], n: m.counts[k], arrow: pulseArrow(m.counts[k], prev[k]), href: pulseHref(k, lv) }));
+  for (const k of m.kinds || []) k.href = ctxHref(k.href);
+  const out = { ...m, today, annualHref, name: levelName(full, level), owner, stats, cxNote: contextNote(cx, m), filtered: isTagged() };
   return { ...out, verdict: kpisOf(out, m.top && !m.brandId ? '' : out.name).verdict };   /* P1a: الحكم من execVerdict وحدها */
 }
 
@@ -123,12 +124,12 @@ export function verdictHtml(v) {
 function contextNote(cx, m) {
   const on = [['k', 'المحفظة'], ['s', 'الحالة'], ['t', 'النوع']].filter(([k]) => cx?.tags?.[k]?.length).map(([, l]) => l);
   if (!on.length) return '';
-  const rest = [['seats', 'المقاعد'], ['reqs', 'المتطلبات'], ['mi', 'اجتماعات MI'], ['task', 'المهام'], ['close_formal', 'الإغلاق']].filter(([k]) => m.needs.all.some(n => n.type === k)).map(([, l]) => l);
+  const rest = [['seats', 'المقاعد'], ['reqs', 'المتطلبات'], ['mi', 'اجتماعات MI'], ['task', 'المهام']].filter(([k]) => m.needs.all.some(n => n.type === k)).map(([, l]) => l);
   return rest.length ? `فلتر ${on.join(' و')} يصفّي الأعمال وحدها؛ و«يحتاج انتباهك» يشمل بلا تصفية: ${rest.join('، ')}.` : '';
 }
 export const contextNoteHtml = (m) => m.cxNote ? `<p class="it-muted kpi-cx-note" data-cx-unfiltered role="note">${esc(m.cxNote)}</p>` : '';
 /* P1a: صفحة لا يصفّي شريطُ السياق كل ما فيها تقول ذلك (وسم محفظة أو مجلس أو حالة أو نوع نشط) */
-export const unfilteredNote = (text) => (Object.values(activeFilter()?.ctx?.tags || {}).some(t => t?.length) ? `<p class="it-muted kpi-cx-note" data-cx-unfiltered role="note">${esc(text)}</p>` : '');
+export const unfilteredNote = (text) => (isTagged() ? `<p class="it-muted kpi-cx-note" data-cx-unfiltered role="note">${esc(text)}</p>` : '');
 /* P1a: سطر البند: «متأخر» مرة واحدة إن بدأ السبب بها («متأخر 5 أيام: مرحلة …») */
 export function needSubHtml(n) {
   const sub = String(n.sub || ''), label = String(n.label || '');
@@ -215,8 +216,7 @@ function needRow(n, i) {
 export function queueHref(m) {
   const q = new URLSearchParams({ f_o: m.orgId || '' });
   if (m.brandId) q.set('f_b', m.brandId);
-  const cx = activeFilter()?.ctx;   /* R3: الطابور بالسياق نفسه */
-  return cx ? withCtx('#queue?' + q.toString(), cx) : '#queue?' + q.toString();
+  return ctxHref('#queue?' + q.toString());   /* R3: الطابور بالسياق نفسه */
 }
 
 /* D1: «أغلقه رسمياً» الذي يقدر عليه المستخدم ← رابط «أغلق الكل» إلى الطابور (المعاينة والتراجع هناك) */
