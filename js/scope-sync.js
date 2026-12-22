@@ -7,7 +7,7 @@
  * وحدة نقية بلا DOM (مختبرة). store يكفي فيه: councils, full, councilOfNode, inScope, currentCouncil.
  */
 
-import { liveBrand } from './level-model.js';
+import { liveBrand, listValue } from './level-model.js';
 
 /**
  * v6.64: رابط قديم بمجلس لم يعد حياً (حُذف، دُمج، أُرشف) ← معاملات بلا ذلك المجلس.
@@ -24,7 +24,7 @@ export function dropStaleCouncil(view, params = {}, store = null) {
   if (out.f_c) {
     const ids = String(out.f_c).split(',').filter(Boolean);
     const keep = ids.filter(id => live.has(String(id)));
-    if (keep.length !== ids.length) { changed = true; if (keep.length) out.f_c = keep.join(','); else delete out.f_c; }
+    if (keep.length !== ids.length) { changed = true; if (keep.length) out.f_c = listValue(view, out.f_c, keep); else delete out.f_c; }
   }
   return { params: changed ? out : params, changed };
 }
@@ -39,6 +39,7 @@ export function deriveScope(view, params = {}, store = null) {
 
   /* ?council= صريح في أي مسار يغلب */
   if (p.council) councilId = p.council;
+  else if (view === 'council' && p.id) councilId = p.id;   /* T4: صفحة المجلس */
   else if ((view === 'orbit' || view === 'meeting' || view === 'admin' || view === 'build' || view === 'tags') && p.c) councilId = p.c;   /* v6.65: مركز الإدارة بمجلس؛ R5: وأداتا الهيكل والوسوم */
   else if (view === 'portfolio' && p.pf) {
     pfId = String(p.pf);

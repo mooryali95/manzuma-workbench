@@ -1,13 +1,12 @@
 /**
  * reqs-actions.js (U4 «متطلبات المجلس ومهامه»)
  * بذر المجلس من القوالب، والحالة، والتعديل، والإضافة، والترتيب، والحذف (ناعم)، والإسناد بمهمة،
- * والمزامنة مع المهام، و«اطلب الاستكمال» لمجلس أو أكثر، ومحرر القوالب للمالك — كلها بـ«تراجع».
+ * والمزامنة مع المهام، ومحرر القوالب للمالك — كلها بـ«تراجع».
  */
-import { REQ_STATES, MAX_TITLE, MAX_NOTE, seedRows, reqsOf, reqRowsOf, syncPatches, completionTitle, reqTaskTitle, swapOrder, liveTemplates } from './reqs-model.js';
+import { REQ_STATES, MAX_TITLE, MAX_NOTE, seedRows, reqRowsOf, syncPatches, reqTaskTitle, swapOrder, liveTemplates } from './reqs-model.js';
 import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
 import { uid } from './models.js';
-import { riyadhToday } from './dates.js';
 
 const nowIso = () => new Date().toISOString();
 const T = 'council_reqs';
@@ -101,8 +100,10 @@ export async function addReq(store, council, { title, due_on = null, owner_indiv
   } catch (e) { toastError('تعذّر الإضافة: ' + (e?.message || e)); return null; }
 }
 
-export async function moveReq(store, council, id, dir, { after } = {}) {
-  const sw = swapOrder(reqRowsOf(store.full, council.id), id, dir);
+/* within: معرّفات القسم المعروض (المتأخر/الناقص/المنجز) فيتبادل المتطلب ترتيبه مع جاره الظاهر لا مع صف مطوي */
+export async function moveReq(store, council, id, dir, { after, within = null } = {}) {
+  const rows = reqRowsOf(store.full, council.id);
+  const sw = swapOrder(within ? rows.filter(r => within.includes(String(r.id))) : rows, id, dir);
   if (!sw) return false;
   try {
     guard(store, council, 'ترتيب المتطلبات');
@@ -166,31 +167,6 @@ export async function syncReqs(store, councils) {
     for (const p of patches) { try { await store.actUpdate(T, p.id, { status: p.status, updated_at: nowIso() }); n++; } catch { /* تبقى مشتقّة حتى المحاولة التالية */ } }
   } finally { syncing = false; }
   return n;
-}
-
-/* «اطلب الاستكمال»: مهمة لكل مجلس غير مكتمل */
-export async function requestReqsCompletion(store, councils, { assignee = '', assignee_individual_id = null, due_date = null } = {}, { after } = {}) {
-  if (!store.tasksEnabled) { toastError('المهام غير مفعّلة'); return []; }
-  const today = riyadhToday();
-  const made = [];
-  try {
-    store.assertOnline?.('مهمة استكمال المتطلبات');
-    for (const c of councils || []) {
-      if (!canEditReqs(store, c)) continue;
-      const list = reqsOf(store.full, c, today);
-      if (!list.some(r => r.status !== 'done' && r.status !== 'na')) continue;
-      const row = await store.taskCreate({ ...(store.full.features?.governance && assignee_individual_id ? { assignee_individual_id } : {}), title: completionTitle(c, list), link_level: 'council', link_id: String(c.id),
-        assignee: String(assignee || '').trim() || null, due_date: due_date || null });
-      if (row) { made.push(row); await audit(store, 'reqs_request', c, `طلب استكمال متطلبات «${c.name_ar}»`); }
-    }
-    if (!made.length) { toastSuccess('لا متطلبات ناقصة'); return []; }
-    offerUndo(made.length === 1 ? 'أُنشئت مهمة «استكمل المتطلبات»' : `أُنشئت ${made.length} مهام استكمال`, async () => { for (const t of made) await store.taskRemove(t.id); }, after);
-    after?.();
-    return made;
-  } catch (e) {
-    toastError('تعذّر إنشاء المهام: ' + (e?.message || e));
-    return made;
-  }
 }
 
 /* ─── محرر القوالب (المالك) ─── */

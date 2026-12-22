@@ -19,6 +19,8 @@ import { textMatch } from './filter-model.js';
 const S = (v) => (v == null ? '' : String(v));
 const norm = (t) => S(t).trim().replace(/\s+/g, ' ');
 const nameOf = (r) => r?.name_ar || r?.name || '';
+/* T4: رابط صفحة المجلس الواحد، وsec يقفز إلى قسمها (seats|reqs|tasks|works|links|compare|terms) */
+export const councilHref = (id, sec = '') => `#council?id=${encodeURIComponent(S(id))}${sec ? '&sec=' + sec : ''}`;
 
 export const CARD_STATUS = {
   late:     { key: 'late', ar: 'متأخر', rank: 0 },
@@ -101,7 +103,7 @@ export function councilCard(full, council, { today = '', seatsOn = true, reqsOn 
   const num = parts[0][0] + parts[1][0], den = parts[0][1] + parts[1][1];
   const pct = den ? Math.round(num / den * 100) : 0;
   const seatsDone = !seats || seats.complete;
-  const reqsDone = !reqs || !reqs.total || reqs.complete;
+  const reqsDone = !reqs || (reqs.seeded && (reqs.complete || !reqs.total));   /* T4: بلا متطلبات مُنشأة ليس مكتملاً؛ وكلها «لا ينطبق» مكتمل */
   const status = reqs?.overdue ? CARD_STATUS.late : seatsDone && reqsDone && den > 0 ? CARD_STATUS.complete : CARD_STATUS.needs;
 
   return {
@@ -110,21 +112,22 @@ export function councilCard(full, council, { today = '', seatsOn = true, reqsOn 
     org: org ? { id: S(org.id), name: nameOf(org) } : null,
     brand: brand ? { id: S(brand.id), name: nameOf(brand) } : null,
     seats, reqs, meeting, pending, pct, status: status.key, status_ar: status.ar,
-    hrefs: { seats: '#seats?council=' + encodeURIComponent(cid), reqs: '#reqs?council=' + encodeURIComponent(cid),
-      open: '#councils?f_c=' + encodeURIComponent(cid), meeting: '#meeting?c=' + encodeURIComponent(cid) }
+    hrefs: { seats: councilHref(cid, 'seats'), reqs: councilHref(cid, 'reqs'), open: councilHref(cid), meeting: '#meeting?c=' + encodeURIComponent(cid) }
   };
 }
 
 /* عنوان مهمة «اطلب الإكمال» الواحدة: المقاعد غير المثبتة ثم المتطلبات الناقصة */
 export function completionItems(card) {
   const seats = (card?.seats?.open || []).map(s => `المقعد ${s.no}${s.title ? ` (${s.title})` : ''}: ${s.state_ar}${s.person ? ` · ${s.person.name_ar || ''}` : ''}`);
-  const reqs = (card?.reqs?.missing || []).filter(r => r.auto !== 'seats').map(r => `${r.title}${r.overdue ? ' (متأخر)' : ''}`);
+  const reqs = card?.reqs && !card.reqs.seeded ? ['إنشاء متطلبات المجلس']
+    : (card?.reqs?.missing || []).filter(r => r.auto !== 'seats').map(r => `${r.title}${r.overdue ? ' (متأخر)' : ''}`);
   return { seats, reqs, empty: !seats.length && !reqs.length };
 }
-/* مفتاح ثابت لمهمة الإكمال المفتوحة (العنوان يتغيّر بتغيّر النواقص) */
-export const completionPrefix = (card) => `أكمل مجلس «${card?.name || ''}»`;
-export const isCompletionTask = (t, card) => !!t && !t.deleted_at && !t.done && S(t.link_level) === 'council'
-  && S(t.link_id) === S(card?.id) && S(t.title).startsWith(completionPrefix(card));
+/* مهمة الإكمال المفتوحة على المجلس، بأي صيغة كُتبت: «أكمل مجلس» (الواحدة اليوم)، و«أكمل مقاعد» (المقاعد والطابور)،
+   و«استكمل متطلبات» (المتطلبات قبل T4)، أو مفتاح المقاعد seat_gap_id. البادئة بلا الاسم كي لا يكسرها تغيير اسم المجلس */
+const COMPLETION_TITLE = /^(أكمل مجلس|أكمل مقاعد|استكمل متطلبات) «/;
+export const isCompletionTask = (t, card) => !!t && !t.deleted_at && !t.done && !!card?.id && (S(t.seat_gap_id) === S(card.id)
+  || (S(t.link_level) === 'council' && S(t.link_id) === S(card.id) && COMPLETION_TITLE.test(S(t.title))));
 export function completionTaskTitle(card) {
   const { seats, reqs } = completionItems(card);
   const parts = [];

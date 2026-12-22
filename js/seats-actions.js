@@ -1,11 +1,11 @@
 /**
  * seats-actions.js (U3 «مقاعد المجلس»، v6.119)
- * إشغال مقعد بفرد، وتغيير حالته، والتفريغ، وعدد المقاعد، و«اطلب إكمال المجلس» — كلها بـ«تراجع».
+ * إشغال مقعد بفرد، وتغيير حالته، والتفريغ، وعدد المقاعد — كلها بـ«تراجع».
  * حالة المقعد مستقلة عن انتماء الفرد.
  */
-import { SEAT_STATES, AFFILIATION, seatsOf, personSeatIn, MAX_SEATS, completionTaskRec, openCompletionTask } from './seats-model.js';
+import { SEAT_STATES, AFFILIATION, personSeatIn, MAX_SEATS } from './seats-model.js';
 import { offerUndo } from './components/undo.js';
-import { toastError, toastSuccess } from './components/toast.js';
+import { toastError } from './components/toast.js';
 import { uid } from './models.js';
 import { logAffiliationSafe } from './resources-actions.js';
 
@@ -109,22 +109,4 @@ export async function createPerson(store, { name_ar, affiliation = 'external', n
   if (row && row.affiliation === 'internal') await logAffiliationSafe(store, 'ind', row.id, null, 'internal', 'إنشاء', name);   /* G */
   await store.logAudit?.({ action: 'individual_create', entity_type: 'individual', summary_ar: `إضافة فرد: «${name}»` });
   return row;
-}
-
-/* «اطلب إكمال المجلس»: مهمة على المجلس بقائمة المقاعد غير المثبتة */
-export async function requestCompletion(store, council, { assignee = '', assignee_individual_id = null, due_date = null, after } = {}) {
-  if (!store.tasksEnabled) { toastError('المهام غير مفعّلة'); return null; }
-  if (!canEditSeats(store, council)) { toastError('لا تملك صلاحية الكتابة في هذا المجلس'); return null; }
-  const seats = seatsOf(store.full, council);
-  if (seats.every(s => s.over || s.status === 'confirmed')) { toastSuccess('المجلس مكتمل'); return null; }
-  try {
-    store.assertOnline?.('مهمة إكمال المجلس');
-    const pending = openCompletionTask(store.full, council);
-    if (pending) { toastSuccess('توجد مهمة متابعة مفتوحة بالفعل'); return pending; }
-    const row = await store.taskCreate(completionTaskRec(store.full, council, { assignee, assignee_individual_id, due_date }));
-    if (!row) return null;
-    offerUndo('أُنشئت مهمة «أكمل المجلس»', () => store.taskRemove(row.id), after);
-    after?.();
-    return row;
-  } catch (e) { toastError('تعذّر إنشاء المهمة: ' + (e?.message || e)); return null; }
 }

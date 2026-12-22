@@ -142,7 +142,7 @@ export function pageLevel(view, params = {}, full = null) {
     if (base?.orgId) return base;
     return fallbackLevel(full, c.brand_id, base?.councilId || null);
   }
-  const cid = p.council || ((view === 'orbit' || view === 'meeting') && p.c) || null;
+  const cid = p.council || ((view === 'orbit' || view === 'meeting') && p.c) || (view === 'council' && p.id) || null;   /* T4: صفحة المجلس تنقل المستوى إلى كيانه */
   if (cid) return fromCouncil(full, cid);
   const pfId = (view === 'portfolio' && p.pf) || one(p.f_pf);
   if (pfId) { const pf = byId(full?.portfolios, pfId); if (pf?.council_id != null) return fromCouncil(full, pf.council_id); }
@@ -340,6 +340,8 @@ export function switchToast(full, prev, next, { byBar = false } = {}) {
   return `انتقلت إلى ${levelName(full, next)}`;
 }
 
+/* T4: قائمة مجالس بقي منها واحد تبقى قائمة («X,») فلا يقرؤها الموجّه رابطاً إلى صفحة ذلك المجلس */
+export const listValue = (view, raw, keep) => keep.join(',') + (view === 'councils' && keep.length === 1 && S(raw).includes(',') ? ',' : '');
 /**
  * معاملات الرابط بعد ضبط المستوى: تكتب f_o/f_b، وتُسقط فلاتر الصفحة (f_c، f_pf) التي لا تنتمي للكيان.
  * eff: المعاملات الفعلية (الرابط أو المحفوظ). يعيد { params, changed }.
@@ -351,7 +353,9 @@ export function levelRouteParams(view, params = {}, eff = params, level = TOP, f
   /* R6: «كل المحافظ» بمجلس نطاق محفوظ: لا يُكتب شيء (المجلس وسم xc، والكتابة الصريحة تحجب نطاق المجلس عن الشارة) */
   if (fromMem && view === 'board' && eff.f_c) return { params, changed: false };
   /* فلاتر محفوظة ترافق التنقل تُكتب صراحة كي لا يمحوها المستوى الصريح */
-  if (fromMem) {
+  /* T4: صفحة المجلس وقائمة المجالس لا يُكتب في رابطهما مجلس من الذاكرة: #councils?f_c=X رابط صريح إلى صفحة المجلس */
+  if (view === 'council') { delete out.f_c; delete out.f_pf; }
+  else if (fromMem && view !== 'councils') {
     if (eff.f_c) out.f_c = eff.f_c;
     if (eff.f_pf) out.f_pf = eff.f_pf;
   }
@@ -359,7 +363,7 @@ export function levelRouteParams(view, params = {}, eff = params, level = TOP, f
     /* S2: في مستوى البراند: داخل نطاق البراند وحده (brandScopeCouncilIds) */
     const bScope = level.brandId ? new Set(brandScopeCouncilIds(full, level.brandId, level.orgId)) : null;
     const inOrg = (cid) => { const c = byId(full?.councils, cid); return !c || (S(c.org_id) === S(level.orgId) && (!bScope || bScope.has(S(c.id)))); };
-    if (out.f_c) { const keep = S(out.f_c).split(',').filter(Boolean).filter(inOrg); if (keep.length) out.f_c = keep.join(','); else delete out.f_c; }
+    if (out.f_c) { const keep = S(out.f_c).split(',').filter(Boolean).filter(inOrg); if (keep.length) out.f_c = listValue(view, out.f_c, keep); else delete out.f_c; }
     if (out.f_pf) { const keep = S(out.f_pf).split(',').filter(Boolean).filter(id => inOrg(byId(full?.portfolios, id)?.council_id)); if (keep.length) out.f_pf = keep.join(','); else delete out.f_pf; }
     out.f_o = S(level.orgId);
     if (level.brandId) out.f_b = S(level.brandId); else if (out.f_b) out.f_b = '';

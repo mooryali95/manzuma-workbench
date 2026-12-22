@@ -193,20 +193,11 @@ test('v6.57: hubTabs/تبويبات الأقسام بتلميحات الوضع �
   assert.ok(!sectionTabs('matrix', { flat: true }).some(t => 'flatHint' in t));
 });
 
-test('v6.59: «دخول» المجلس — محفظة واحدة تُفتح مباشرة، وأكثر من ذلك «كل المحافظ» مصفّاة به', () => {
-  const store = (pfs) => ({ scopeFor: () => ({ portfolios: pfs }) });
-  assert.deepEqual(councilTarget(store([{ id: 'p1' }]), 'c1'), ['portfolio', { pf: 'p1' }]);
-  assert.deepEqual(councilTarget(store([{ id: 'p1' }, { id: 'p2' }]), 'c1'), ['board', { f_c: 'c1' }]);
-  assert.deepEqual(councilTarget(store([]), 'c1'), ['board', { f_c: 'c1' }]);
-  /* v6.64: المؤرشفة خارج الإسقاط (scopeFor) أصلاً؛ المحذوفة تُستبعد دفاعياً */
-  assert.deepEqual(councilTarget(store([{ id: 'p1' }, { id: 'x', deleted_at: '2026-01-01' }]), 'c1'), ['portfolio', { pf: 'p1' }], 'المحذوفة لا تُحسب');
-});
-
-test('v6.59: من لا يرى المحافظ يدخل المجلس عبر الشجرة الكبرى المصفّاة به', () => {
+test('T4: «دخول» المجلس صفحته، بعدد محافظه أياً كان ولمن لا يرى المحافظ كذلك', () => {
   const store = { scopeFor: () => ({ portfolios: [{ id: 'p1' }] }) };
-  assert.deepEqual(councilTarget(store, 'c1', { canSee: k => k === 'tree' }), ['map', { mt: 'tree', f_c: 'c1' }]);
-  assert.deepEqual(councilTarget(store, 'c1', { canSee: () => false }), ['today', {}]);
-  assert.deepEqual(councilTarget(store, 'c1', { canSee: () => true }), ['portfolio', { pf: 'p1' }]);
+  assert.deepEqual(councilTarget(store, 'c1'), ['council', { id: 'c1' }]);
+  assert.deepEqual(councilTarget({ scopeFor: () => ({ portfolios: [] }) }, 'c1'), ['council', { id: 'c1' }]);
+  assert.deepEqual(councilTarget(store, 'c1', { canSee: () => false }), ['council', { id: 'c1' }]);
 });
 
 /* v6.60: مبدّل الشارة في قائمة الاختصارات */

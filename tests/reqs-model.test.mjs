@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { templatesFor, templateTier, seedRows, effectiveStatus, reqsOf, reqSummary, progressLine, syncPatches, reqMatrix,
-  completionTitle, templateGroups, swapOrder, groupAggregate, DEFAULT_REQ_TEMPLATES } from '../js/reqs-model.js';
+  templateGroups, swapOrder, groupAggregate, DEFAULT_REQ_TEMPLATES } from '../js/reqs-model.js';
 
 const C1 = { id: 'c1', name_ar: 'مجلس أ', org_id: 'o1', kind: 'founding', seat_count: 2 };
 const C2 = { id: 'c2', name_ar: 'مجلس ب', org_id: 'o2', kind: 'exec', seat_count: 2 };
@@ -61,7 +61,6 @@ test('الملخص والتأخر وسطر البطاقة', () => {
   const s = reqSummary(list);
   assert.deepEqual([s.done, s.total, s.overdue], [1, 2, 1]);
   assert.equal(progressLine({ confirmed: 4, total: 6 }, s), 'المقاعد 4/6 · المتطلبات 1/2 · ⚠ 1 متأخر');
-  assert.match(completionTitle(C2, list), /1 من 2 غير منجزة — ب \(متأخر\)/);
 });
 
 test('المزامنة تلتقط المهمة المنجزة', () => {

@@ -77,7 +77,7 @@ import { contextFilter } from './health-model.js';   /* R3 */
 import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
 import { setDisplayScope } from './terms.js';   /* T3 «لغة واحدة» */
-import { applyLevel, resolveLevel, urlLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, WORK_VIEWS, workHome, workLevel, workRouteParams, awayNote, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
+import { applyLevel, resolveLevel, urlLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, WORK_VIEWS, workHome, workLevel, workRouteParams, awayNote, outsideNote, coherentPageFilters, listValue } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
 import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
@@ -348,7 +348,7 @@ class Router {
       const shared = CTX_VIEWS.has(view) && !(view === 'today' && params.dk && params.dk !== 'today');
       /* P1a: صفحات الحكم بلا شريط (الكيان، المصفوفة، المدار، المحفظة، المنظورات، قائمة الرقم، أقسام المكتب) بالسياق المشترك نفسه
          (الرابط ثم المحفوظ ثم الربع الحالي)، فحكم النطاق واحد في كل صفحة، وفترتها تُكتب بشارة صغيرة مكان الشريط */
-      const quiet = !shared && (view === 'today' || (view === 'portfolio' && !params.manage) || ['org', 'matrix', 'orbit', 'lenses'].includes(view)
+      const quiet = !shared && (view === 'today' || (view === 'portfolio' && !params.manage) || ['org', 'matrix', 'orbit', 'lenses', 'council'].includes(view)
         || (view === 'structure' && PULSE_ROUTE_KEYS.includes(parseFilters(params).fh)));
       let cx = null;
       if (shared) {
@@ -435,6 +435,9 @@ class Router {
         break;
       case 'councils':
         renderCouncils(this.appRoot, store, this, viewAccess(store), { mode });
+        break;
+      case 'council':   /* T4: صفحة المجلس الواحد */
+        lazy('council', () => import('./views/council.js'), 'renderCouncil', [root, store, this, params, viewAccess(store), { mode }]);
         break;
       case 'orbit':
         renderOrbit(this.appRoot, store, this, params);
@@ -1149,7 +1152,7 @@ function syncCouncilTitle() {
   const outside = OUTSIDE_VIEWS.has(view);
   const level = full && store.orgsEnabled ? resolveLevel(view, effectiveParams(params), full) : { orgId: null, brandId: null };
   /* فلتر الصفحة (مجلس/محفظة من الرابط أو المحفوظ)؛ صفحة التفاصيل نفسها ليست فلتراً */
-  const detail = ['portfolio', 'item', 'project', 'concept'].includes(view);
+  const detail = ['portfolio', 'item', 'project', 'concept', 'council'].includes(view);
   const filter = !detail && ['portfolio', 'council', 'councils'].includes(label.kind)
     ? { kind: label.kind, text: label.kind === 'portfolio' && label.council ? `${label.council} › ${label.portfolio}` : label.short } : null;
   if (el) {
@@ -1220,10 +1223,11 @@ function pickLevel(lv, { byBar = true } = {}) {
   else if (view === 'org') { if (lv.orgId) next = { o: lv.orgId, ...sc }; else { toView = 'home'; next = { ...sc }; } }
   else if (view === 'brands') next = lv.brandId ? { b: lv.brandId, ...sc } : { ...sc };
   else if (['portfolio', 'item', 'project', 'concept'].includes(view)) { toView = 'board'; next = { ...sc }; }
+  else if (view === 'council') { toView = 'councils'; next = { ...sc }; }   /* T4: مجالس المستوى الجديد */
   /* L6: فلتر الصفحة (f_c/f_pf) يبقى إن انتمى إلى المستوى الجديد، ويسقط ما لا ينتمي (coherentPageFilters) */
   if (!OUTSIDE_VIEWS.has(view) && toView === view && (params.f_c || params.f_pf)) {
     const coh = coherentPageFilters(store.full, lv, params);
-    if (coh.f_c) next.f_c = coh.f_c;
+    if (coh.f_c) next.f_c = listValue(view, params.f_c, String(coh.f_c).split(','));   /* T4: قائمة تبقى قائمة */
     if (coh.f_pf) next.f_pf = coh.f_pf;
   }
   if (toView === view && JSON.stringify(next) === JSON.stringify(params)) { levelByBar = false; syncCouncilTitle(); return; }

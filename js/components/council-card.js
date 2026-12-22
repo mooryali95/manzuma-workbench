@@ -21,7 +21,7 @@ function seatsHtml(c) {
 function reqsHtml(c) {
   const r = c.reqs;
   if (!r) return '';
-  if (!r.seeded) return `<a class="cc-reqs" data-reqs data-cc-reqs href="${attr(c.hrefs.reqs)}"><span class="cc-reqs-h">المتطلبات</span><span class="cc-muted">لم تُبذر بعد</span></a>`;
+  if (!r.seeded) return `<a class="cc-reqs" data-reqs data-cc-reqs href="${attr(c.hrefs.reqs)}"><span class="cc-reqs-h">المتطلبات</span><span class="cc-muted">لم تُنشأ متطلبات</span></a>`;
   return `<a class="cc-reqs" data-reqs data-cc-reqs href="${attr(c.hrefs.reqs)}"${r.overdue ? ' data-late="1"' : ''}>
       <span class="cc-reqs-h tnum">المتطلبات ${r.done}/${r.total}${r.overdue ? ` <b class="cc-late" data-cc-overdue="${r.overdue}">⚠ ${r.overdue} متأخر</b>` : ''}</span>
       <span class="cc-bar" role="img" aria-label="${attr(`المتطلبات ${r.done} من ${r.total}`)}"><i style="width:${r.pct}%"></i></span>
