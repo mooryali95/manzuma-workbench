@@ -49,6 +49,9 @@ test('مستوى صفحة العمل: رابط جديد يقرره، والرج�
 test('رابط صفحة العمل يحمل المستوى وحده بلا فلاتر الصفحات الأخرى', () => {
   const r = L.workRouteParams({ id: 'w1', tab: 'plan', f_c: 'c2', f_pf: 'p2', f_o: 'o2' }, { orgId: 'o1', brandId: null });
   assert.deepEqual(r, { params: { id: 'w1', tab: 'plan', f_o: 'o1' }, changed: true });
+  const ctx = { id: 'w1', per: 'y2027', xc: 'c2', xt: 'project' };
+  assert.deepEqual(L.workRouteParams(ctx, L.TOP).params, { id: 'w1', f_o: '' }, 'ولا الفترة والوسوم');
+  assert.deepEqual(L.workRouteParams({ ...ctx, pf: 'p1' }, L.TOP, { keepCtx: true }).params, { ...ctx, pf: 'p1', f_o: '' }, 'إلا بيت المحفظة');
   assert.equal(L.workRouteParams({ id: 'w1', f_o: 'o1' }, { orgId: 'o1', brandId: null }).changed, false);
   assert.deepEqual(L.workRouteParams({ id: 'w1' }, { orgId: 'o1', brandId: 'b1' }).params, { id: 'w1', f_o: 'o1', f_b: 'b1' });
 });
@@ -86,6 +89,21 @@ test('المستوى لكل تبويب، والمحفوظ لا يكتبه إلا
   assert.equal(F.bootTabScope(true), false); assert.deepEqual(F.peekScope().o, ['o2'], 'وإعادة التحميل تُبقيه');
   F.rememberScope({ o: ['o1'] }); assert.deepEqual([F.peekScope().o, o()], [['o1'], ['o1']], 'والاختيار الصريح يكتب الاثنين');
   F.bootTabScope(false); assert.deepEqual(F.peekScope().o, ['o1']);
+});
+
+test('السياق (الفترة والوسوم) لكل تبويب كالمستوى', () => {
+  const C = (per, t = []) => ({ per, tags: { k: [], c: [], s: [], t } });
+  const saved = () => JSON.parse(mem.get('mi_ctx') || '{}').per;
+  F.rememberContext(C('q1')); F.bootTabScope(false);
+  assert.equal(F.peekContext().per, 'q1', 'التبويب الجديد من المحفوظ');
+  F.noteContext(C('y2027', ['project']), 'tab');
+  assert.deepEqual([F.peekContext(), saved()], [C('y2027', ['project']), 'q1'], 'رابط مشارَك: التبويب وحده');
+  F.setPassiveScope('off'); F.parseScopedContext({ per: 'q2' }); assert.deepEqual([F.peekContext().per, saved()], ['q2', 'q1'], 'وبيت المحفظة كذلك');
+  F.setPassiveScope('save'); F.parseScopedContext({ per: 'q2' }); assert.equal(saved(), 'q1', 'رسم بلا تغيير لا يحفظ');
+  F.parseScopedContext({ per: 'q3' }); assert.deepEqual([F.peekContext().per, saved()], ['q3', 'q3']);
+  mem.set('mi_ctx', JSON.stringify(C('q4'))); assert.equal(F.peekContext().per, 'q3', 'تبويب آخر لا يغيّر هذا');
+  F.bootTabScope(true); assert.equal(F.peekContext().per, 'q3');
+  F.rememberContext(C('')); assert.deepEqual([F.peekContext().per, saved()], ['', '']);
 });
 
 test('مجلس صفحة العمل من العمل نفسه، لا من فلتر باقٍ', () => {

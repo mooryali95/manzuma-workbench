@@ -27,9 +27,9 @@ export const FIELDS = {
 };
 const KINDS = [{ id: 'product', name: 'منتج' }, { id: 'initiative', name: 'مبادرة' }, { id: 'project', name: 'مشروع' }];
 /* v6.56: «معرّض للخطر» خيار مستقل؛ 'plan' (بخطة) يبقى للتوافق ويشمل المعرّض وعلى المسار */
-const STATUSES = [{ id: 'late', name: 'متأخر' }, { id: 'at_risk', name: 'معرّض للخطر' }, { id: 'plan', name: 'بخطة' }, { id: 'noplan', name: 'بلا خطة' }];
+const STATUSES = [{ id: 'late', name: 'متأخر' }, { id: 'at_risk', name: 'معرّض للخطر' }, { id: 'plan', name: 'بخطة' }, { id: 'noplan', name: 'بلا خطة' }, { id: 'paused', name: 'موقوف' }];
 
-const FH = new Set(['late', 'risk', 'need']);   /* L5: مرآة PULSE_KEYS في cockpit-model.js */
+const FH = new Set(['late', 'risk', 'need', 'ok', 'noplan', 'paused']);   /* L5: مرآة PULSE_LIST_KEYS في cockpit-model.js */
 export function parseFilters(params = {}) {
   const f = { q: String(params.q || '').trim(), arch: String(params.arch || '') === '1' };   /* v6.64: «يشمل المؤرشف» */
   for (const [k, d] of Object.entries(FIELDS)) f[k] = params[d.param] ? String(params[d.param]).split(',').filter(Boolean) : [];
@@ -48,19 +48,22 @@ export const activeCount = (f) => Object.keys(FIELDS).reduce((a, k) => a + (f[k]
 
 /* حالة العنصر — v6.56: من الحكم الموحّد healthOfItem (فجوة الخطة + الحرجة المتأخرة + المراحل المتأخرة).
    itemHealthStatus ← 'late' | 'at_risk' | 'on_track' | 'noplan' (الحكم الكامل).
-   itemStatus يبقى بمعرّفاته القديمة للعرض ('late' | 'plan' | 'noplan'): المعرّض وعلى المسار ← 'plan' إن رُبطت خطة. */
+   itemStatus يبقى بمعرّفاته القديمة للعرض ('late' | 'plan' | 'noplan'): المعرّض وعلى المسار ← 'plan'. */
 export function itemHealthStatus(store, raw, today = todayISO()) {
   return healthOfItem(store, raw, today);
 }
 export function itemStatus(store, raw, today = todayISO()) {
-  const h = itemHealthStatus(store, raw, today);
-  return h === 'late' ? 'late' : raw.planner_project_id ? 'plan' : 'noplan';
+  return legacyStatus(itemHealthStatus(store, raw, today), raw);
 }
+/* P1a: «بلا خطة» بالحكم الموحّد (لا خطة مربوطة ولا مراحل يدوية)، لا بغياب ربط المخطِّط وحده */
+const legacyStatus = (h, raw) => h === 'late' || h === 'noplan' ? h : h === 'paused' && !raw.planner_project_id ? 'paused' : 'plan';
+/* P1a: وصف حالة itemStatus للشجرة والخريطة، من مكان واحد؛ والحكم غير المعروف لا يُسقط الصفحة (بلا خطة) */
+const STATUS_VIEW = { late: { cls: 'late', t: 'متأخر' }, plan: { cls: 'plan', t: 'بخطة' }, noplan: { cls: 'none', t: 'بلا خطة' }, paused: { cls: 'paused', t: 'موقوف' } };
+export const statusView = (st) => STATUS_VIEW[st] || STATUS_VIEW.noplan;
 /* مطابقة خيارات الحالة: 'late' و'at_risk' بالحكم الكامل، و'plan'/'noplan' بالمعرّف القديم */
 export function statusMatches(sel, store, raw, today = todayISO()) {
   const h = itemHealthStatus(store, raw, today);
-  const legacy = h === 'late' ? 'late' : raw.planner_project_id ? 'plan' : 'noplan';
-  return sel.includes(legacy) || sel.includes(h);
+  return sel.includes(legacyStatus(h, raw)) || sel.includes(h);
 }
 
 /* هل العقدة (عنصر) تطابق الفلتر؟ */
@@ -214,7 +217,9 @@ export function bootTabScope(reloaded = false) {
   tabOn = true;
   if (reloaded && tabGet()) return false;
   sessionPrefs.remove(TKEY);
+  sessionPrefs.remove(CTKEY);
   sessionPrefs.setJSON(TKEY, pack(peekScope()));
+  sessionPrefs.setJSON(CTKEY, packCtx(peekContext()));
   return true;
 }
 /* v6.61: مسح النطاق المحفوظ صراحةً («الكل» = كل المجالس، لا استعادة لمجلس سابق) */
@@ -289,10 +294,21 @@ function parseScopedRaw(params = {}) {
 }
 
 /* ─── R3 «شريط السياق»: الفترة والوسوم ترافقك بين الصفحات كالنطاق ───
-   الرابط أولاً (per/xk/xc/xs/xt)؛ رابط بلا أي منها يستعيد آخر سياق اخترته (مخزّن محلياً). */
-const CKEY = 'mi_ctx';
+   الرابط أولاً (per/xk/xc/xs/xt)؛ رابط بلا أي منها يستعيد آخر سياق اخترته.
+   كالمستوى (P1b): لكل تبويب متصفح سياقه، والمحفوظ يبذر التبويب الجديد فقط، فرابط مشارَك في تبويب لا يغيّر سياق غيره. */
+const CKEY = 'mi_ctx', CTKEY = 'mi_ctx_tab';
+const packCtx = (ctx) => ({ per: ctx?.per || '', tags: Object.fromEntries(CTX_TAGS.map(k => [k, [...(ctx?.tags?.[k] || [])].map(String)])) });
+/* الاختيار الصريح: يغيّر التبويب والمحفوظ معاً */
 export function rememberContext(ctx) {
-  prefs.setJSON(CKEY, { per: ctx?.per || '', tags: Object.fromEntries(CTX_TAGS.map(k => [k, [...(ctx?.tags?.[k] || [])].map(String)])) });
+  const next = packCtx(ctx);
+  if (tabOn) sessionPrefs.setJSON(CTKEY, next);
+  prefs.setJSON(CKEY, next);
+}
+/* ما يقرؤه الرسم من الرابط: بأوضاع noteScope نفسها. صفحة المحفظة ('off') تكتب سياق التبويب وحده */
+export function noteContext(ctx, mode = passive) {
+  const next = packCtx(ctx);
+  if (JSON.stringify(next) === JSON.stringify(packCtx(peekContext()))) return;
+  if (mode === 'save' || !tabOn) rememberContext(next); else sessionPrefs.setJSON(CTKEY, next);
 }
 /* R6: إسقاط وسم المجلس من السياق المحفوظ (الصعود من المجلس إلى الكيان/الكل على «كل المحافظ») */
 export function dropContextCouncil() {
@@ -300,12 +316,12 @@ export function dropContextCouncil() {
   if (c.tags.c?.length) rememberContext({ ...c, tags: { ...c.tags, c: [] } });
 }
 export function peekContext() {
-  const s = prefs.getJSON(CKEY, null, isObject);
+  const s = (tabOn && sessionPrefs.getJSON(CTKEY, null, isObject)) || prefs.getJSON(CKEY, null, isObject);
   const tags = Object.fromEntries(CTX_TAGS.map(k => [k, Array.isArray(s?.tags?.[k]) ? s.tags[k].map(String) : []]));
   return { per: typeof s?.per === 'string' ? s.per : '', tags };
 }
 export function parseScopedContext(params = {}) {
-  if (hasContextParams(params)) { const c = parseContext(params); rememberContext(c); return { ctx: c, restored: false }; }
+  if (hasContextParams(params)) { const c = parseContext(params); noteContext(c); return { ctx: c, restored: false }; }
   const mem = parseContext(contextParams(peekContext()));
   return { ctx: mem, restored: !!(mem.per || CTX_TAGS.some(k => mem.tags[k].length)) };
 }

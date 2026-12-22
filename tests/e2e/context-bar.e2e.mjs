@@ -125,8 +125,9 @@ try {
     check(await page.locator('#ctx-bar [data-g="s"].on').count() === 1, 'رقاقة الحالة مفعّلة بعد التحميل');
     {
       const f1 = await followCounts();
-      check(JSON.stringify(f1) === JSON.stringify(follow0) && f1.rows > 0, 'الكيان وقائمة الرقم بلا سياق في الرابط: العدّ الكامل (لا فلتر خفي من المحفوظ)', `${JSON.stringify(f1)} vs ${JSON.stringify(follow0)}`);
-      check(await page.evaluate(() => document.getElementById('ctx-bar').hidden), 'بلا شريط في صفحات الأرقام');
+      /* P1a: السياق واحد: صفحات الأرقام بلا سياق في الرابط تتبع المحفوظ كغيرها، ومكتوباً في شارة ظاهرة (لا فلتر خفي) */
+      check(/risk=0/.test(f1.org) && f1.rows > 0 && JSON.stringify(f1) !== JSON.stringify(follow0), 'الكيان وقائمة الرقم يتبعان السياق المحفوظ (متأخر · 2027)', `${JSON.stringify(f1)} vs ${JSON.stringify(follow0)}`);
+      check(await page.locator('#ctx-bar [data-cx-chip]').count() === 1 && await page.locator('#ctx-bar [data-cx]').count() === 0 && /2027 · متأخر/.test(await text(page, '[data-cx-summary]')), 'بلا شريط في صفحات الأرقام: شارة السياق وحدها', await text(page, '#ctx-bar'));
     }
     for (const p of PAGES.slice(1)) {
       await go(page, p + '?f_o=');   /* رابط التبويب بلا سياق: يُستعاد ويُكتب في الرابط */

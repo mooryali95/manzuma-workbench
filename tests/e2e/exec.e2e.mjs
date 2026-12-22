@@ -154,8 +154,10 @@ async function e_dash(page) {
   const obN = Number(await page.locator('#ob-decisions .ob-count').innerText().catch(() => 'NaN'));
   check(obN === dec, 'قرارات المدار = رقم الخانة', `${obN} ≠ ${dec}`);
   await gotoHash(page, '#today?f_o=');
+  const lateN = await n('late');
   await page.locator('[data-dash="late"]').click(); await page.waitForTimeout(600);
-  check(/^#matrix\?.*f_s=late/.test(await page.evaluate(() => location.hash)), 'المتأخر يفتح المصفوفة بحالة «متأخر»');
+  check(/^#structure\?fh=late/.test(await page.evaluate(() => location.hash)), 'P1a: المتأخر يفتح قائمة الأعمال نفسها');
+  check(await page.locator('[data-pulse-row]').count() === lateN, 'وصفوف القائمة = رقم الخانة', String(lateN));
   /* الحصر بالكيان: بصيرة بلا قرار ولا أحمر، والمتأخر لها */
   await gotoHash(page, '#today?f_o=o2');
   check(await n('decisions') === 0 && await n('red') === 0 && await n('late') === 1, 'النطاق بكيان بصيرة', `${await n('late')}/${await n('decisions')}/${await n('red')}`);

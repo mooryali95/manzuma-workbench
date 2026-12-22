@@ -18,7 +18,8 @@ import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات
 import { kindChip } from '../phase-kind.js';
 
 import { escapeText, escapeAttr } from '../utils.js';
-import { isoDate, riyadhToday } from '../dates.js';   /* v6.57: بدل toLocaleDateString المباشر */
+import { overduePhase } from '../health-model.js';   /* P1a: المرحلة المتأخرة بالتعريف الواحد */
+import { gregorian, dualDate, riyadhToday } from '../dates.js';   /* v6.57: بدل toLocaleDateString المباشر */
 
 const AR_MONTHS = [
   'يناير','فبراير','مارس','أبريل','مايو','يونيو',
@@ -104,19 +105,20 @@ export function renderGantt(root, phases, opts = {}) {
     const row = document.createElement('div');
     row.className = 'gantt-row';
     const dateRange = (start && end)
-      ? `${isoDate(start)} ← ${isoDate(end)}`
+      ? `${gregorian(p.start_date)} ← ${gregorian(p.end_date)}`
       : 'بدون تاريخ';
+    const late = overduePhase(p, riyadhToday());
 
     row.innerHTML = `
       <div class="row-label">
         ${p.is_milestone ? '◆ ' : ''}${escapeText(nm(p.name_ar || 'بلا اسم'))}${kindChip(p, escapeAttr)}${p.plan_state === 'proposed' ? '<span class="ph-proposed" title="من استيراد خطة 2027">مقترح</span>' : ''}
-        <span class="row-meta">${escapeText(dateRange)}</span>
+        <span class="row-meta"${start && end ? ` title="${escapeAttr(`${dualDate(p.start_date)} ← ${dualDate(p.end_date)}`)}"` : ''}>${escapeText(dateRange)}</span>
       </div>
       <div class="row-track" style="--months:${monthsCount}">
         ${ p.is_milestone && start
-          ? `<span class="row-ms" style="right:${rightPct.toFixed(3)}%" data-phase-id="${escapeAttr(p.id)}" title="◆ ${escapeAttr(p.name_ar || '')} · ${escapeAttr(isoDate(start))}"></span>`
+          ? `<span class="row-ms" style="right:${rightPct.toFixed(3)}%" data-phase-id="${escapeAttr(p.id)}" title="◆ ${escapeAttr(p.name_ar || '')} · ${escapeAttr(dualDate(p.start_date))}"></span>`
           : start && end
-          ? `<div class="row-bar" data-s="${escapeAttr(p.status)}" style="right:${rightPct.toFixed(3)}%;width:${widthPct.toFixed(3)}%" data-phase-id="${escapeAttr(p.id)}">
+          ? `<div class="row-bar" data-s="${escapeAttr(p.status)}"${late ? ' data-late' : ''} style="right:${rightPct.toFixed(3)}%;width:${widthPct.toFixed(3)}%" data-phase-id="${escapeAttr(p.id)}">
                 ${ p.status === 'in_progress' && p.progress
                   ? `<div class="progress-fill" style="width:${p.progress}%"></div>` : '' }
                 <span style="position:relative;z-index:2">${ p.progress || 0 }%</span>
@@ -203,7 +205,7 @@ export function renderGantt(root, phases, opts = {}) {
     <span class="gantt-legend-item"><span class="sw completed"></span>مكتمل</span>
     <span class="gantt-legend-item"><span class="sw in_progress"></span>قيد التنفيذ</span>
     <span class="gantt-legend-item"><span class="sw not_started"></span>لم يبدأ</span>
-    <span class="gantt-legend-item"><span class="sw blocked"></span>متعثر</span>
+    <span class="gantt-legend-item"><span class="sw blocked"></span>متأخر أو متعثر</span>
   `;
   root.appendChild(legend);
 }

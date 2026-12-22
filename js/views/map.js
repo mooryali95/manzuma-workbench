@@ -20,7 +20,7 @@ import { buildRoadmap } from '../roadmap-model.js';
 import { chain } from '../tasks-model.js';
 import { miniGanttHtml } from '../components/mini-gantt.js';
 import { createPlanFor, openLinkPlanModal, openInPlanner } from '../components/planner-view.js';
-import { itemStatus } from '../filters.js';
+import { itemStatus, statusView } from '../filters.js';
 import { CLIENT_STATUS } from '../hierarchy-model.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
@@ -34,7 +34,6 @@ import { toastError } from '../components/toast.js';
 import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
 
 const LAST = 'wb_map_key';
-const ST = { late: 'متأخر', plan: 'بخطة', noplan: 'بلا خطة' };
 let q = '', upHref = '', keysBound = false;
 const modeMods = {};   /* T5: وحدتا «خريطة العلاقات» و«شبكة الكيانات» بعد أول تحميل */
 
@@ -147,7 +146,7 @@ export function renderMap(root, store, router, params = {}, access = {}) {
             ${isItem ? workBadgesFor(full, N.id) : ''}
             ${N.countsText ? `<span class="mp-chip">${esc(N.countsText)}</span>` : '<span class="mp-chip is-dim">لا فروع تحته</span>'}
             ${isProduct ? `<span class="mp-chip${N.planId ? '' : ' is-dim'}">🎯 ${N.planId ? 'جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}
-            ${N.status ? `<span class="mp-chip"><i class="mp-dot mp-dot-${attr(N.status)}" aria-hidden="true"></i>${ST[N.status]}</span>` : ''}
+            ${N.status ? `<span class="mp-chip"><i class="mp-dot mp-dot-${attr(N.status)}" aria-hidden="true"></i>${statusView(N.status).t}</span>` : ''}
             ${ent ? `<span class="mp-chip">🤝 ${esc(nm(ent.name_ar))}${N.clientStatus && CLIENT_STATUS[N.clientStatus] ? ' · ' + CLIENT_STATUS[N.clientStatus] : ''}</span>` : ''}
             ${N.owner ? `<span class="mp-chip">👤 ${esc(N.owner)}</span>` : ''}
             ${brand ? `<a class="mp-chip" href="#brands">◆ ${esc(nm(brand.name))}</a>` : ''}
@@ -270,7 +269,7 @@ function branchHtml(c) {
   return `<article class="mp-card" data-kind="${attr(c.kind)}">
     <a class="mp-card-hd" href="${attr(c.mapHref)}" title="انتقل إلى ${attr(c.name)}">
       <span class="mp-ic" aria-hidden="true">${esc(c.icon)}</span>
-      <span class="mp-card-tx"><small>${esc(c.levelLabel)}${c.status ? ` · <i class="mp-dot mp-dot-${attr(c.status)}" aria-hidden="true"></i>${ST[c.status]}` : ''}${c.kind === 'product' ? ` · <span class="${c.planId ? 'mp-ready' : 'mp-unready'}">${c.planId ? '🎯 جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}</small><b>${esc(nm(c.name))}</b>${c.line ? `<span class="mp-line" title="الخط (المفهوم)">〰 ${esc(nm(c.line.name))}</span>` : ''}</span>
+      <span class="mp-card-tx"><small>${esc(c.levelLabel)}${c.status ? ` · <i class="mp-dot mp-dot-${attr(c.status)}" aria-hidden="true"></i>${statusView(c.status).t}` : ''}${c.kind === 'product' ? ` · <span class="${c.planId ? 'mp-ready' : 'mp-unready'}">${c.planId ? '🎯 جاهزيته بخطة' : 'بلا خطة جاهزية'}</span>` : ''}</small><b>${esc(nm(c.name))}</b>${c.line ? `<span class="mp-line" title="الخط (المفهوم)">〰 ${esc(nm(c.line.name))}</span>` : ''}</span>
     </a>
     <a class="mp-go" href="${attr(c.href)}" aria-label="فتح صفحة ${attr(c.name)}" title="فتح صفحته">↗</a>
     ${c.countsText || p ? `<div class="mp-card-meta">

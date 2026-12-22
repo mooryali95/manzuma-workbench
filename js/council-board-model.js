@@ -25,7 +25,7 @@ export const BOARD_LANES = [...LANES, { key: UNASSIGNED, name: 'بلا مسار'
 export const isPlanLane = key => LANES.some(l => l.key === key);
 export const BOARD_STATES = [{ key: 'proposed', label: 'مقترح' }, { key: 'approved', label: 'معتمد' }, { key: 'unknown', label: 'غير محدد' }];
 export const BOARD_HEALTH = [
-  { key: 'on_track', label: 'في المسار' }, { key: 'at_risk', label: 'معرّض للخطر' },
+  { key: 'on_track', label: 'على المسار' }, { key: 'at_risk', label: 'معرّض للخطر' },
   { key: 'late', label: 'متأخر' }, { key: 'noplan', label: 'بلا حكم' }
 ];
 const WORK_TABLES = ['products', 'initiatives', 'projects'];

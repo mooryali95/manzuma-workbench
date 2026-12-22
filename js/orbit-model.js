@@ -276,8 +276,9 @@ export function neckBody(n) {
   return `${countAr(n.count, WORK)} بمتوسط وقوف ${daysAr(Math.round(n.total / n.count))}، أقدمها ${daysAr(n.max)}`;
 }
 
-/* جملة الحكم أعلى الصفحة */
-export function verdict(m, isOwner = true) {
+/* جملة حركة العمل في المحطات (القرارات، العنق، حدّ العمل): وصف ثانوي لا حكم.
+   P1a: الحكم من execVerdict وحدها (exec-summary-model.js)؛ وبلا ما يُقال ← '' (لا «بلا اختناق ظاهر» وفي النطاق متأخر) */
+export function flowSentence(m, isOwner = true) {
   const stageLabel = (k) => ORBIT.stages.find(s => s.key === k)?.label || k;
   /* v6.58 (L-04): «عمل/أعمال» للعدّ المختلط، و«مبادرة/مشروع» شارة نوع فقط */
   if (!m.items.length) return m.filtered ? 'لا أعمال تطابق الفلاتر الحالية.' : 'لا أعمال في هذا المستوى بعد.';
@@ -286,14 +287,14 @@ export function verdict(m, isOwner = true) {
     const who = isOwner ? 'تنتظرك' : 'تنتظر قرار منظومة قيمة';
     parts.push(`${countAr(m.decisions.length, ['قرار واحد', 'قراران', 'قرارات', 'قراراً'])} ${who}، أقدمها ${m.decisions[0].decisionDays ? 'منذ ' + daysAr(m.decisions[0].decisionDays) : 'من اليوم'}`
       /* v6.55: المتأخر المنتظر قراراً يُسمّى صراحة لأنه أخطر ما في القائمة */
-      + (m.lateAndDecision ? `، ${m.lateAndDecision === 1 ? 'منها واحدة متأخرة عن خطتها' : `منها ${m.lateAndDecision} متأخرة عن خطتها`}` : ''));
+      + (m.lateAndDecision ? `، ${m.lateAndDecision === 1 ? 'منها واحدة متأخرة' : `منها ${m.lateAndDecision} متأخرة`}` : ''));
   }
   if (m.neck && m.neck.max > 0) {
     /* v6.14: المتوسط والأقدم يُقرآن أسرع من مجموع الأيام */
     parts.push(`العنق في «${stageLabel(m.neck.stage)}»${m.neckSector ? ` لدى «${m.neckSector.name}»` : ''}: ` + neckBody(m.neck));
   }
   if (m.overWip.length) parts.push(`${m.overWip.map(s => `«${s.name}»`).join(' و')} ${m.overWip.length > 1 ? 'تجاوزت' : 'تجاوز'} حدّ العمل الجاري`);
-  if (!parts.length) return 'المحفظة تتحرك بلا اختناق ظاهر.';
+  if (!parts.length) return '';
   return parts.join('. ') + '.';
 }
 

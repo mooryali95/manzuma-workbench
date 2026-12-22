@@ -18,6 +18,7 @@
 import { brandCouncilPaths } from './brand-journey-model.js';
 import { itemCouncil } from './links-model.js';
 import { lifeOf } from './lifecycle-model.js';
+import { CTX_PARAMS } from './context-model.js';
 
 export const TOP_NAME = 'منظومة قيمة';
 export const LEVEL_PARAMS = { org: 'f_o', brand: 'f_b' };
@@ -212,8 +213,9 @@ export function workLevel(view, params = {}, full = null, { boot = false, fresh 
   return fresh && ('f_o' in p || 'f_b' in p) ? urlLevel(view, p, full) : null;
 }
 /* P1b: رابط صفحة العمل يحمل المستوى المختار وحده؛ فلاتر الصفحات الأخرى (f_c/f_pf/council) لا تتبعها */
-export function workRouteParams(params = {}, level = TOP) {
+export function workRouteParams(params = {}, level = TOP, { keepCtx = false } = {}) {
   const out = { ...params };
+  if (!keepCtx) for (const k of CTX_PARAMS) delete out[k];   /* الفترة والوسوم لا تصفّي صفحة عمل أو مفهوم؛ وبيت المحفظة يعرضها بشارته */
   for (const k of ['f_c', 'f_pf', 'council', 'f_b']) delete out[k];
   out.f_o = S(level?.orgId);
   if (level?.brandId) out.f_b = S(level.brandId);

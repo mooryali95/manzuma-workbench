@@ -8,6 +8,7 @@
  * نموذج نقي: لا DOM ولا متجر؛ الصحة والكتابة والمهام تُمرَّر بدوال. بلا مبالغ مالية.
  */
 import { applyLevel, TOP } from './level-model.js';
+import { miBadge } from './mi-model.js';
 import { resolveKind } from './kind-model.js';
 import { resolveHome } from './hierarchy-model.js';
 import { seatsOf, seatSummary } from './seats-model.js';
@@ -16,11 +17,13 @@ import { approvalPlan } from './gates-model.js';
 import { dayDiff, addDays } from './dates.js';
 import { isRedOpen } from './finance-model.js';
 import { DONE } from './scope-model.js';
-import { latePhase, isDone } from './metrics.js';
+import { isDone } from './metrics.js';
+import { count, forDays } from './ar.js';
 import { isPendingDecision } from './kpi-model.js';   /* T1 */
-import { hasBaseline, LATE_NO_BASELINE, countedWork, needsFormalClose } from './health-model.js';   /* R1: وسم «متأخر (بلا خط أساس)» */   /* L1: تعريف المرحلة المتأخرة الواحد */
+import { hasBaseline, countedWork, needsFormalClose, worstOverdue, reasonText } from './health-model.js';   /* P1a: سبب الحكم من مصدر واحد */
 import { visibleWorks, seesPortfolios } from './visible-works.js';
    /* L3: المصفاة الواحدة */
+import { ctxHref } from './context-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const nameOf = (r) => r?.name_ar || r?.name || '';
@@ -39,7 +42,7 @@ export const NEED_TYPES = {
   reqs:     { icon: '📋', label: 'متطلبات ناقصة', action: 'أسند', rank: 3 },
   approval: { icon: '⚖', label: 'بانتظار الاعتماد', action: 'اعتمد', rank: 4 },
   mi:       { icon: '📥', label: 'اجتماعات MI جديدة', action: 'راجع', rank: 5 },
-  task:     { icon: '✅', label: 'مهمة اليوم', action: 'افتح', rank: 6 },
+  task:     { icon: '✅', label: 'مهمة مستحقة', action: 'افتح', rank: 6 },
   /* C1: الإغلاق مقابل المخطِّط */
   close_gap:   { icon: '⚠', label: 'فرق مع المخطِّط', action: 'افتح في المخطِّط', rank: 7 },
   close_ready: { icon: '✅', label: 'جاهز للإغلاق', action: 'أغلق', rank: 8 },
@@ -50,6 +53,12 @@ export const NEED_LIMIT = 7;
 export const SOON_DAYS = 30;
 export const PLAN_ADMIN_HREF = '#admin?tab=plan2027';
 
+/* الكيان المصنّف له اجتماع MI: المستورد له، أو المقترح المؤكد (mi-model.miBadge)؛ وإلا '' */
+function miOrgOf(r, full) {
+  if (r.entity_key) return S(r.entity_key);
+  const b = miBadge(r, full);
+  return b.kind === 'sure' ? S(b.key) : '';
+}
 const done = (p) => DONE.has(S(p.status));   /* المكتمل والملغى والمغلق: لا تأخر ولا «خلال 30 يوماً» */
 const phaseDate = (p) => S(p.end_date || p.start_date).slice(0, 10);
 
@@ -69,7 +78,11 @@ export function buildCockpit(full = {}, opts = {}) {
   const { level = TOP, today = '', year = 2027, owner = false, canWrite = () => owner, canFinance = false,
     healthOf = () => 'noplan', targets = [], goal = '', portfolioKinds = [], miRows = [], miOn = false,
     seatsOn = false, reqsOn = false, tasksOn = false, councilOfTask = () => null, limit = NEED_LIMIT, access = null,
-    closeOf = null, closeCan = null } = opts;   /* C1: closeOf(raw) ← open | ready | closed | closed_pending */
+    closeOf = null, closeCan = null,   /* C1: closeOf(raw) ← open | ready | closed | closed_pending */
+    /* P1a: reasonOf(raw) ← سبب الحكم من المتجر (verdictReason)؛ onlyCouncils: وسم المجلس في شريط السياق يصفّي كل مكوّنات الرقم */
+    reasonOf = null, onlyCouncils = null } = opts;
+  const cxC = onlyCouncils?.length ? new Set(onlyCouncils.map(S)) : null;
+  const inCx = (cid) => !cxC || (cid != null && cxC.has(S(cid)));
   const seePf = seesPortfolios(access);
   const L = applyLevel(full, level);
   const may = (cid) => owner || (cid != null && !!canWrite(S(cid)));
@@ -124,24 +137,18 @@ export function buildCockpit(full = {}, opts = {}) {
   const needs = [];
   /* ⏰ المتأخر: حكم الصحة الموحّد وحده (healthOf = verdictOf)، فيساوي عددُه «متأخر» في البطاقات والمجالس؛
      وأسوأ مرحلة أو معلم متأخر يشرحه. L1: المعلم أو المرحلة الفائتة على عمل حكمه غير «متأخر» ← «معلم متأخر» */
-  const overdue = (p) => !done(p) && (latePhase(p, today) || (!!p.is_milestone && !p.end_date && !!phaseDate(p) && phaseDate(p) < today));
   for (const { w, cid, h } of workInfo) {
     if (h === 'paused') continue;   /* الموقوف (بنفسه أو بأبيه) لا يُعدّ متأخراً */
-    let worst = null;
-    for (const p of phasesBy.get(S(w.id)) || []) {
-      if (!overdue(p)) continue;
-      const days = dayDiff(phaseDate(p), today);
-      if (!worst || days > worst.days) worst = { p, days };
-    }
     const late = h === 'late';
+    const worst = worstOverdue(phasesBy.get(S(w.id)) || [], today);
     if (!worst && !late) continue;
-    const what = worst ? (worst.p.is_milestone ? 'معلم' : 'مرحلة') + ' «' + nameOf(worst.p) + '»' : 'العمل';
+    const text = (worst ? '' : reasonOf?.(w)) || reasonText(late ? h : 'on_track', { worst, today, baseline: hasBaseline(w) });
     needs.push({ type: late ? 'late' : 'milestone_late', key: (late ? 'late:' : 'ms:') + S(w.id), weight: worst ? worst.days : 0, days: worst ? worst.days : null,
-      title: nameOf(w), sub: (late && !hasBaseline(w) ? LATE_NO_BASELINE + ' · ' : '') + (worst ? `${what} متأخر ${worst.days} يوماً` : 'حكم الصحة: متأخر'),
+      title: nameOf(w), sub: text,
       href: '#item?id=' + enc(S(w.id)) + '&tab=plan', follow: !may(cid), cids: cid ? [cid] : [], ref: S(w.id) });
   }
   /* 🪑 المقاعد الشاغرة */
-  if (seatsOn) for (const c of L.councils) {
+  if (seatsOn) for (const c of L.councils.filter(c => inCx(c.id))) {
     const sm = seatSummary(seatsOf(full, c));
     if (!sm.vacant) continue;
     needs.push({ type: 'seats', key: 'seats:' + S(c.id), weight: sm.vacant, title: nameOf(c),
@@ -150,7 +157,7 @@ export function buildCockpit(full = {}, opts = {}) {
   /* 📋 المتطلبات الناقصة: مجمّعة بالعنوان عبر المجالس */
   if (reqsOn) {
     const byTitle = new Map();
-    for (const c of L.councils) {
+    for (const c of L.councils.filter(c => inCx(c.id))) {
       const follow = !may(c.id);   /* L3: المجموعة القابلة للفعل منفصلة عن «للمتابعة» */
       for (const r of reqsOf(full, c, today)) {
         if (r.status === 'done' || r.status === 'na') continue;
@@ -163,7 +170,7 @@ export function buildCockpit(full = {}, opts = {}) {
     for (const g of byTitle.values()) {
       const one = g.councils.length === 1;
       needs.push({ type: 'reqs', key: (g.follow ? 'reqs-f:' : 'reqs:') + g.title, follow: g.follow, weight: g.councils.length + g.overdue, title: g.title,
-        sub: one ? `ناقص في ${nameOf(g.councils[0])}` : `ناقص في ${g.councils.length} مجالس`,
+        sub: one ? `ناقص في ${nameOf(g.councils[0])}` : `ناقص في ${g.councils.length === 2 ? 'مجلسين' : count(g.councils.length, 'council')}`,
         href: one ? '#reqs?council=' + enc(S(g.councils[0].id)) : '#reqs', cids: g.councils.map(c => S(c.id)), ref: g.title, overdue: g.overdue });
     }
   }
@@ -172,31 +179,36 @@ export function buildCockpit(full = {}, opts = {}) {
     const plan = approvalPlan(full, { itemIds: works.map(w => S(w.id)), year });
     if (!plan.empty) {
       const parts = [];
-      if (plan.counts.items) parts.push(`${plan.counts.items} عملاً`);
-      if (plan.counts.phases) parts.push(`${plan.counts.phases} مرحلة`);
-      if (plan.counts.milestones) parts.push(`${plan.counts.milestones} معلماً`);
+      if (plan.counts.items) parts.push(count(plan.counts.items, 'work'));
+      if (plan.counts.phases) parts.push(count(plan.counts.phases, 'phase'));
+      if (plan.counts.milestones) parts.push(count(plan.counts.milestones, ['معلم', 'معلمان', 'معالم', 'معلماً']));
       needs.push({ type: 'approval', key: 'approval', weight: plan.items.length + plan.phases.length, title: `خطة ${year} المقترحة`,
         sub: parts.join(' و') + ' بانتظار الاعتماد', cids: [],
         href: '#roadmap?' + new URLSearchParams({ view: 'board', year: String(year), ...lv }).toString() });
     }
   }
-  /* 📥 اجتماعات MI الجديدة: للمالك وحده، ومن المحفوظ محلياً */
-  if (owner && miOn) {
-    const fresh = (miRows || []).filter(r => !r.deleted_at && (r.state || 'new') === 'new');
+  /* 📥 اجتماعات MI الجديدة: للمالك وحده، ومن المحفوظ محلياً.
+     P1a: في القمة كلها، وفي الكيان ما صُنّف له مؤكداً وحده (لا يُنسب اجتماع بلا كيان إلى كل كيان)؛ والاجتماع بلا مجلس، فوسم المجلس يخرجه */
+  if (owner && miOn && !cxC && !L.brandId) {
+    const fresh = (miRows || []).filter(r => !r.deleted_at && (r.state || 'new') === 'new')
+      .filter(r => !L.orgId || miOrgOf(r, full) === S(L.orgId));
     const n = fresh.length;
-    if (n) needs.push({ type: 'mi', key: 'mi', weight: n, title: `${n} ${n === 1 ? 'اجتماع جديد' : n === 2 ? 'اجتماعان جديدان' : 'اجتماعات جديدة'} من MI`,
+    if (n) needs.push({ type: 'mi', key: 'mi', weight: n, title: `${n === 1 ? 'اجتماع جديد' : count(n, ['اجتماع جديد', 'اجتماعان جديدان', 'اجتماعات جديدة', 'اجتماعاً جديداً'])} من MI`,
       sub: 'بانتظار المراجعة والاستيراد', href: '#workshops?sub=mi', cids: [], ids: fresh.map(r => S(r.id)) });
   }
-  /* ✅ مهام اليوم: المفتوحة المستحقة اليوم في مجالس يكتب فيها المستخدم */
+  /* ✅ المهام المستحقة: مهام اليوم والمتأخرة المفتوحة (P1a: المتأخرة كانت خارج الطابور) */
   if (tasksOn) for (const t of full.tasks || []) {
-    if (t.deleted_at || t.done || S(t.due_date).slice(0, 10) !== today) continue;
+    const due = S(t.due_date).slice(0, 10);
+    if (t.deleted_at || t.done || !due || due > today) continue;
     /* مهام المستخدم نفسه (RLS): لا تُحجب بصلاحية الكتابة؛ وبلا مجلس تظهر في القمة وحدها */
     const cid = councilOfTask(t);
     /* N1: مهمة الكيان بلا مجلس: تظهر في القمة وفي مستوى كيانها (وبراند من براندات كيانها) */
     if (t.link_level === 'org') { if (L.orgId && S(t.link_id) !== L.orgId) continue; }
     else if (L.councilIds && (cid == null || !L.has(cid))) continue;
-    needs.push({ type: 'task', key: 'task:' + S(t.id), weight: Number(t.priority) || 2, title: S(t.title),
-      sub: t.assignee ? `← ${S(t.assignee)}` : 'مستحقة اليوم', href: '#tasks', cids: cid != null ? [S(cid)] : [], ref: S(t.id), due: today });
+    if (!inCx(cid)) continue;
+    const lateBy = due < today ? dayDiff(due, today) : 0;
+    needs.push({ type: 'task', key: 'task:' + S(t.id), weight: lateBy * 10 + (Number(t.priority) || 2), title: S(t.title), overdue: lateBy,
+      sub: (lateBy ? `متأخرة ${forDays(lateBy)}` : 'مستحقة اليوم') + (t.assignee ? ` ← ${S(t.assignee)}` : ''), href: '#tasks', cids: cid != null ? [S(cid)] : [], ref: S(t.id), due });
   }
   /* C1: المغلق هنا والمخطِّط ما زال مفتوحاً ← «فرق مع المخطِّط»؛ المفتوح وكل مهامه منجزة ← «جاهز للإغلاق» */
   /* D1: المكتمل بالحالة القديمة بلا closed_at ← «أغلقه رسمياً» (الفعل الجماعي «أغلق الكل» في الطابور) */
@@ -228,10 +240,14 @@ export function buildCockpit(full = {}, opts = {}) {
   /* L3: «يحتاج قرارك» = ما يقدر على فعله وحده (فيبقى «ينتظر قراري» صادقاً)؛ «للمتابعة» مجموعة بعددها */
   const act = needs.filter(n => !n.follow), follow = needs.filter(n => n.follow);
   /* L5 «قمرة القيادة»: الأرقام الثلاثة وقوائمها من مصدر واحد؛ العدد = طول القائمة (لا عدّ منفصل) */
-  const riskRows = workInfo.filter(x => x.h === 'at_risk').map(({ w, cid }) => ({ type: 'risk', key: 'risk:' + S(w.id), title: nameOf(w),
-    sub: 'حكم الصحة: معرّض للخطر', href: '#item?id=' + enc(S(w.id)) + '&tab=plan', follow: !may(cid) }))
+  const riskRows = workInfo.filter(x => x.h === 'at_risk').map(({ w, cid }) => ({ type: 'risk', key: 'risk:' + S(w.id), ref: S(w.id), title: nameOf(w),
+    sub: reasonOf?.(w) || 'معرّض للخطر بحكم الصحة', href: '#item?id=' + enc(S(w.id)) + '&tab=plan', follow: !may(cid) }))
     .sort((a, b) => a.title.localeCompare(b.title, 'ar'));
-  const pulse = { late: needs.filter(n => n.type === 'late'), risk: riskRows, need: act };
+  /* P1a «كل رقم يفتح قائمته»: «على المسار» و«بلا خطة» و«موقوف» قوائم بالحكم نفسه (بلاطات «اليوم») */
+  const rowsOf = (v, sub) => workInfo.filter(x => x.h === v).map(({ w, cid }) => ({ type: v, key: v + ':' + S(w.id), ref: S(w.id), title: nameOf(w),
+    sub, href: '#item?id=' + enc(S(w.id)) + '&tab=plan', follow: !may(cid) })).sort((a, b) => a.title.localeCompare(b.title, 'ar'));
+  const pulse = { late: needs.filter(n => n.type === 'late'), risk: riskRows, need: act,
+    ok: rowsOf('on_track', 'على المسار'), noplan: rowsOf('noplan', 'بلا خطة مربوطة ولا مراحل'), paused: rowsOf('paused', 'موقوف: خارج عدّ التأخر') };
 
   /* ─── 1. العام ─── */
   const rings = targets.map(ringOf);
@@ -264,9 +280,16 @@ export const PULSE_KEYS = ['late', 'risk', 'need'];
 export const PULSE = {
   late: { label: 'متأخر', icon: '⏰', title: 'الأعمال المتأخرة' },
   risk: { label: 'معرّض', icon: '⚠', title: 'الأعمال المعرّضة للخطر' },
-  need: { label: 'يحتاج انتباهك', icon: '⚖', title: 'ما يحتاج انتباهك' }   /* T1: حجم الطابور، لا القرارات الرسمية */
+  need: { label: 'يحتاج انتباهك', icon: '⚖', title: 'ما يحتاج انتباهك' },   /* T1: حجم الطابور، لا القرارات الرسمية */
+  ok: { label: 'على المسار', icon: '✓', title: 'الأعمال على المسار' },
+  noplan: { label: 'بلا خطة', icon: '📋', title: 'أعمال بلا خطة' },
+  paused: { label: 'موقوف', icon: '⏸', title: 'الأعمال الموقوفة' }
 };
-export const isPulseKey = (k) => PULSE_KEYS.includes(S(k));
+/* P1a: قوائم أحكام الصحة كلها (بلاطات «اليوم»)؛ الأرقام الكبيرة الثلاثة تبقى PULSE_KEYS */
+export const PULSE_LIST_KEYS = [...PULSE_KEYS, 'ok', 'noplan', 'paused'];
+export const isPulseKey = (k) => PULSE_LIST_KEYS.includes(S(k));
+/* حكم الصحة ← مفتاح قائمته */
+export const HEALTH_LIST = Object.freeze({ late: 'late', at_risk: 'risk', on_track: 'ok', noplan: 'noplan', paused: 'paused' });
 /* القائمة المستهدفة لرقم: الصفوف نفسها التي عُدّ منها الرقم */
 export const pulseRows = (m, key) => (isPulseKey(key) && m?.pulse ? m.pulse[key] : []);
 
@@ -274,15 +297,7 @@ export const pulseRows = (m, key) => (isPulseKey(key) && m?.pulse ? m.pulse[key]
 export function pulseHref(key, level = {}) {
   const q = new URLSearchParams({ fh: key, f_o: S(level.orgId || '') });
   if (level.brandId) q.set('f_b', S(level.brandId));
-  return '#structure?' + q.toString();
-}
-
-/* الجملة الواحدة بالحكم: حتمية من الأعداد (works: أعمال النطاق لنسبة المتأخر) */
-export function pulseSentence({ late = 0, risk = 0, need = 0 } = {}, works = 0) {
-  const parts = (late || risk) ? [late ? `${late} متأخر` : '', risk ? `${risk} معرّض` : ''].filter(Boolean).join(' و') : 'لا متأخر ولا معرّض';
-  if (need > 0) return { tone: 'red', icon: '🔴', head: 'يحتاج تدخلك', text: `${need} يحتاج انتباهك · ${parts}` };
-  if (late > 0 && late * 4 >= Math.max(1, works)) return { tone: 'amber', icon: '🟠', head: 'يحتاج متابعة', text: parts };
-  return { tone: 'green', icon: '🟢', head: 'على المسار', text: parts };
+  return ctxHref('#structure?' + q.toString());   /* P1a: بسياق الصفحة دائماً */
 }
 
 /* السهم مقابل السابق؛ بلا سابق ← null (لا سهم). كل الثلاثة: النقص تحسّن */

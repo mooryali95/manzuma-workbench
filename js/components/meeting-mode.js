@@ -8,14 +8,15 @@
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { ORBIT } from '../orbit-config.js';
 import { count } from '../ar.js';   /* v6.58 (L-04، L-09): العدّ بصيغه، و«أطول وقوف» = neck.max */
-import { meetingSlides, verdict, daysAr, planBand } from '../orbit-model.js';
+import { meetingSlides, flowSentence, daysAr, planBand } from '../orbit-model.js';
+import { verdictLine } from './scope-kpis.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { dualDate } from '../dates.js';
 import { softFail } from '../soft-fail.js';
 
 const stageLabel = (k) => ORBIT.stages.find(s => s.key === k)?.label || k;
 
-export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes, miSummary }) {
+export function openMeeting(m, { title, isOwner, verdict = null, lateCount = m.late, onOpenItem, followUp, minutes, miSummary }) {
   /* v6.8.3: التكليفات المفتوحة أول الاجتماع، والمحضر آخره (حين يتوفر سجل القرارات) */
   const slides = [
     { kind: 'cover' },
@@ -61,11 +62,11 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes, 
       return `<div class="mt-cover">
         <p class="mt-kicker">${escapeText(dualDate(new Date(), { weekday: true }))}</p>
         <h1>${escapeText(title)}</h1>
-        <p class="mt-verdict">${escapeText(verdict(m, isOwner))}</p>
+        <p class="mt-verdict">${verdict ? verdictLine(verdict, flowSentence(m, isOwner)) : escapeText(flowSentence(m, isOwner))}</p>
         <div class="mt-kpis">
           ${kpi(m.items.length === 1 ? 'عمل' : m.items.length === 2 ? 'عملان' : m.items.length >= 3 && m.items.length <= 10 ? 'أعمال' : 'عملاً', m.items.length)}
           ${kpi(isOwner ? 'ينتظر قرارك' : 'ينتظر قراراً', m.decisions.length, m.decisions.length ? 'decision' : '')}
-          ${kpi('متأخرة عن خطتها', m.late, m.late ? 'late' : '')}
+          ${kpi('متأخر', lateCount, lateCount ? 'late' : '')}
           ${kpi('تجاوز حدّ العمل', m.overWip.length, m.overWip.length ? 'late' : '')}
         </div></div>`;
     }
@@ -105,12 +106,12 @@ export function openMeeting(m, { title, isOwner, onOpenItem, followUp, minutes, 
     }
     const s = sl.s;
     return `<div class="mt-sector" style="--c:${escapeAttr(s.sector.color)}">
-      <header><h2>${escapeText(`${s.sector.icon} ${s.sector.name}`)}</h2>
-        <span class="mt-sub">${s.neck && s.neck.max ? `العنق في «${escapeText(stageLabel(s.neck.stage))}»: أطول وقوف ${daysAr(s.neck.max)}` : (s.total ? 'لا اختناق ظاهر' : 'لا أعمال بعد')}</span></header>
+      <header><h2>${escapeText(`${s.sector.icon} ${nm(s.sector.name)}`)}</h2>
+        <span class="mt-sub">${s.neck && s.neck.max ? `العنق في «${escapeText(stageLabel(s.neck.stage))}»: أطول وقوف ${daysAr(s.neck.max)}` : (s.late ? count(s.late, ['عمل متأخر', 'عملان متأخران', 'أعمال متأخرة', 'عملاً متأخراً']) : s.total ? 'لا عمل واقف في محطته' : 'لا أعمال بعد')}</span></header>
       <div class="mt-kpis">
         ${kpi('مفتوحة من حدّ ' + s.sector.wip, s.open, s.overWip ? 'late' : '')}
-        ${kpi('قرارات منتظرة', s.decisions.length, s.decisions.length ? 'decision' : '')}
-        ${kpi('متأخرة عن خطتها', s.late, s.late ? 'late' : '')}
+        ${kpi('قرارات معلّقة', s.decisions.length, s.decisions.length ? 'decision' : '')}
+        ${kpi('متأخر', s.late, s.late ? 'late' : '')}
         ${kpi('مهام حرجة متأخرة', s.criticalLate, s.criticalLate ? 'late' : '')}
       </div>
       <div class="mt-cols">

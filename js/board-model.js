@@ -79,7 +79,7 @@ export function boardModel(store, f, group = 'line', today = todayISO()) {
     if (!byCouncil.has(c.id)) byCouncil.set(c.id, { id: c.id, name: c.name, color: c.color || null, rows: [] });
     const cells = new Map();
     for (const it of items.filter(x => x.pf.key === pf.key)) {
-      const cell = cells.get(it.col) || { n: 0, late: 0, at_risk: 0, on_track: 0, noplan: 0 };
+      const cell = cells.get(it.col) || { n: 0, late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 };
       cell.n++; cell[it.health]++;
       cells.set(it.col, cell);
     }
@@ -214,7 +214,7 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
   const n = sum('n'), wp = sum('withPlan');
   const total = {
     portfolios: rows.filter(r => !r.synthetic).length, loose: rows.filter(r => r.synthetic).length, n, late: sum(r => r.health.late), at_risk: sum(r => r.health.at_risk),
-    on_track: sum(r => r.health.on_track), noplan: sum(r => r.health.noplan),
+    on_track: sum(r => r.health.on_track), noplan: sum(r => r.health.noplan), paused: sum(r => r.health.paused),   /* P1a: الأحكام الخمسة تجمع n */
     coverage: n ? Math.round(100 * wp / n) : null, due: sum('due'), decisions: sum('decisions')
   };
   let groups = null;

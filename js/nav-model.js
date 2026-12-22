@@ -288,8 +288,8 @@ export function navForMode(_mode = DEFAULT_MODE, access = null) {
 const LEAD_DETAIL = new Set(['item', 'project', 'concept', 'portfolio']);
 /* P1b: اعتماد القرار باقٍ في «القيادة» على صفحات التفاصيل (بوابة الكتابة تستثني فعل 'decision' هناك وحده) */
 export const leadDecides = (route = '') => LEAD_DETAIL.has(String(route || '').split('?')[0]);
-/* L5: قائمة رقم «الملخص» (#structure?fh=late|risk|need) امتداد له لا صفحة تشغيل؛ مرآة PULSE_KEYS في cockpit-model.js */
-export const PULSE_ROUTE_KEYS = ['late', 'risk', 'need'];
+/* L5: قائمة رقم «الملخص» (#structure?fh=late|risk|need|ok|noplan|paused) امتداد له لا صفحة تشغيل؛ مرآة PULSE_LIST_KEYS في cockpit-model.js */
+export const PULSE_ROUTE_KEYS = ['late', 'risk', 'need', 'ok', 'noplan', 'paused'];
 export function isOpsOnlyRoute(route = '') {
   const [v, qs = ''] = String(route || '').split('?');
   if (!v || LEAD_DETAIL.has(v)) return false;

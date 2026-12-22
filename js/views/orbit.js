@@ -12,7 +12,7 @@ import { councilOrg, NO_ORG_LABEL, groupByEntity, flattenGroups } from '../entit
 import { entityGroupsHtml, atTopLevel } from '../components/entity-groups.js';
 import { ORBIT, applyStages } from '../orbit-config.js';
 import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
-import { buildOrbit, verdict, planBand, nextSteps, daysAr, planSignals, isLateAndDecision, arcPath, polar, sectorAngles, trimText } from '../orbit-model.js';
+import { isLate, buildOrbit, flowSentence, planBand, nextSteps, daysAr, planSignals, isLateAndDecision, arcPath, polar, sectorAngles, trimText } from '../orbit-model.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { parseFilters, parseScoped, serializeFilters, rawMatcher, filterBarHtml, bindFilterBar, activeCount as scopeActive } from '../filters.js';
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق كل تنقل داخل المدار */
@@ -30,7 +30,8 @@ import { orbitPredicate, getFilter, syncFilter, saveFilter, pageFilterParams, ac
 import { dualDate } from '../dates.js';
 import { count, verb } from '../ar.js';
 import { softFail } from '../soft-fail.js';
-import { scopeKpis } from '../components/scope-kpis.js';   /* T1 */
+import { viewAccess } from '../components/cockpit.js';
+import { scopeKpis, scopeVerdict, verdictLine, namedOrbit, orbitKeep } from '../components/scope-kpis.js';   /* T1 */
 import { basisNote } from '../kpi-model.js';
 import { basisChip, glossaryHtml } from '../components/kpi-glossary.js';
 import { isDone as isDoneWork } from '../health-model.js';
@@ -75,12 +76,14 @@ export function renderOrbit(root, store, router, params = {}) {
   /* المستوى يحدد المجلس/المحفظة؛ نطاق غير ظاهر هنا يُحفظ ولا يُطبَّق */
   const effF = { ...curF, k: [], s: [], ...Object.fromEntries(['c', 'pf', 'b', 'e'].filter(k => !obFields.includes(k)).map(k => [k, []])) };
   const scope = rawMatcher(store, effF);
-  const scopePred = scope ? (i) => scope(i.raw || i) : null;
+  /* P1a: الكيان والبراند هما المستوى (مجالس f_o المشتقة ليست فلتراً أضيق منه)، فلا يُسمّى «النطاق المختار» */
+  const narrower = obFields.some(k => effF[k]?.length && !(k === 'c' && curF._cFromO) && !(k === 'b' && curF.b.length === 1 && curF.o.length === 1)) || curF.o.length > 1;
+  const scopePred = orbitKeep(scope);   /* P1a: ومعه فترة شريط السياق ووسومه، كالحكم أعلى الصفحة */
   const vo = { verdictOf: verdictFn(store) };   /* L1 */
-  const all = buildOrbit(store, level, Date.now(), scopePred, vo);
+  const all = namedOrbit(buildOrbit(store, level, Date.now(), scopePred, vo));
   const pred0 = orbitPredicate(obFilter);
   const pred = pred0 ? (scopePred ? (i) => scopePred(i) && pred0(i) : pred0) : null;
-  const m = pred ? buildOrbit(store, level, Date.now(), pred, vo) : all;
+  const m = pred ? namedOrbit(buildOrbit(store, level, Date.now(), pred, vo)) : all;
   /* S3 (R2): في «منظومة قيمة» قطاعات المجالس بترتيب الكيان ثم نوع المجلس، والقوائم تحت كياناتها */
   const egTop = level.type === 'all' && atTopLevel(store);
   if (egTop) for (const mm of new Set([m, all])) mm.sectors = flattenGroups(groupByEntity(mm.sectors, sc => sc.id, store.full, { kindType: 'council' }));
@@ -88,9 +91,15 @@ export function renderOrbit(root, store, router, params = {}) {
     : egTop ? entityGroupsHtml(groupByEntity(items, i => i.council?.id, store.full, { kindType: null }), (arr) => arr.map(i => rowHtml(i, mode, level)).join(''), { isOwner, orgTag: 'h4', showKinds: false })
     : items.map(i => rowHtml(i, mode, level)).join('');
   /* T1: «قرارات معلّقة» بتعريف kpi-model الواحد على مستوى الكل بلا فلاتر العناصر؛ القائمة هنا أعمال المدار الحية منها */
-  const OK = level.type === 'all' && !pred0 ? scopeKpis(store, params) : null;
+  const LK = level.type === 'all' ? scopeKpis(store, params) : null;
   const obDec = m.decisions.filter(i => !isDoneWork(i.raw));
   const title = levelTitle(store, level);
+  /* P1a: الحكم من execVerdict: المستوى كالملخص، والمجلس والمحفظة من العدّاد الواحد بفلتر النطاق (الجهة والبراند) نفسه */
+  const access = viewAccess(store);
+  const V = LK && !narrower ? LK.verdict : scopeVerdict(store, level.type === 'all' ? store.councils.map(c => c.id) : [level.councilId],
+    { pfId: level.portfolioId || null, access, keep: scope, name: level.type === 'all' ? (narrower ? 'النطاق المختار' : 'المنظومة') : title });
+  /* P1a: القرارات بتعريف kpi-model في كل مستوى (منها المنتجات)؛ وبلا «المحافظ» لا حكم من أعمال محجوبة، وتبقى أرقام المدار وحركته */
+  const decN = pred0 || V.hidden ? m.decisions.length : LK && !narrower ? LK.pendingDecisions : V.decisions;
   /* v6.7: متابعة تكليفات القرارات في هذا المستوى */
   const fu = store.decisionsEnabled ? followUp(store.decisions, m.items.map(i => i.id)) : null;
   const itemById = new Map(m.items.map(i => [i.id, i]));
@@ -102,7 +111,7 @@ export function renderOrbit(root, store, router, params = {}) {
       <nav class="ob-crumbs" aria-label="مستويات المدار">${crumbs(store, level)}</nav>
       <header class="ob-head">
         <div class="ob-title-row">
-          <h2 class="ob-title">${escapeText(title.startsWith('المدار') ? title : 'المدار · ' + title)}</h2>
+          <h2 class="ob-title">${escapeText(title.startsWith('المدار') ? nm(title) : 'المدار · ' + nm(title))}</h2>
           <span class="ob-actions">
           ${m.items.length ? '<button class="btn sm primary" id="ob-meeting">▶ وضع الاجتماع</button>' : ''}
           ${all.items.length ? '<button class="btn sm" id="ob-brief">📋 الموجز الأسبوعي</button>' : ''}
@@ -110,13 +119,13 @@ export function renderOrbit(root, store, router, params = {}) {
             ? '<button class="btn sm" id="ob-stages">⚙ إدارة المحطات</button>' : ''}
           </span>
         </div>
-        <p class="ob-verdict" role="status">${pred ? '<span class="ob-filtered">حسب الفلاتر</span> ' : ''}${escapeText(verdict(m, isOwner) + fuVerdict)}</p>
+        <p class="ob-verdict" role="status">${pred ? '<span class="ob-filtered">حركة المحطات حسب الفلاتر</span> ' : ''}${V.hidden ? `<small class="vd-flow">${escapeText([flowSentence(m, isOwner), fuVerdict.trim()].filter(Boolean).join(' '))}</small>` : verdictLine(V, [flowSentence(m, isOwner), fuVerdict.trim()].filter(Boolean).join(' '))}</p>
       </header>
       <button class="btn ob-ftoggle${fActive ? ' on' : ''}" id="ob-ftoggle" aria-expanded="${filtersOpen || fActive ? 'true' : 'false'}" aria-controls="ob-fwrap">⚲ الفلاتر${fActive ? ` <b class="tnum">${fActive}</b>` : ''}</button>
       <div class="ob-fwrap" id="ob-fwrap" data-open="${filtersOpen || fActive ? '1' : '0'}">
         ${filterBarHtml(store, curF, { fields: obFields, archived: true })}
       </div>
-      ${all.items.length ? kpisHtml(all, m, canClassify(store), orbitNote(store, params, all), OK ? OK.pendingDecisions : m.decisions.length) : ''}
+      ${all.items.length ? kpisHtml(all, m, canClassify(store), orbitNote(store, params, all, V), decN) : ''}
 
       <div class="ob-stage">
         <div class="ob-dial-wrap">
@@ -130,9 +139,9 @@ export function renderOrbit(root, store, router, params = {}) {
 
       <div class="ob-lists">
         <section class="ob-list" id="ob-decisions">
-          <h3>${isOwner ? 'قرارات معلّقة' : 'قرارات معلّقة على منظومة قيمة'} <span class="ob-count tnum" data-one-decisions="${OK ? OK.pendingDecisions : m.decisions.length}">${OK ? OK.pendingDecisions : m.decisions.length}</span></h3>
+          <h3>${isOwner ? 'قرارات معلّقة' : 'قرارات معلّقة على منظومة قيمة'} <span class="ob-count tnum" data-one-decisions="${decN}">${decN}</span></h3>
           ${egList(obDec, 'decision', '<p class="ob-none">لا قرارات على أعمال المدار ✓</p>')}
-          ${OK && OK.pendingDecisions > obDec.length ? `<p class="ob-none"><a href="#today" data-ob-dec-more>القائمة كاملة (منتجات وخطة بانتظار الاعتماد) في «اليوم» ←</a></p>` : ''}
+          ${decN > obDec.length && !pred0 && !V.hidden ? `<p class="ob-none"><a href="#today" data-ob-dec-more>القائمة كاملة (منتجات وخطة بانتظار الاعتماد) في «اليوم» ←</a></p>` : ''}
         </section>
         <section class="ob-list">
           <h3>الأطول وقوفاً</h3>
@@ -174,7 +183,7 @@ export function renderOrbit(root, store, router, params = {}) {
     const STATE = { overdue: 'متأخر', soon: 'قريب', open: 'مفتوح' };
     const mi = isOwner && level.councilId ? latestForCouncil(miCached(), level.councilId) : null;
     openMeeting(m, {
-      title, isOwner,
+      title: nm(title), isOwner, verdict: V.hidden ? null : V, lateCount: lateN(m),
       miSummary: mi ? { title: mi.title, when: mi.started_at ? dualDate(mi.started_at) : '', summary: String(mi.summary || mi.summary_preview || '').slice(0, 1200),
         decisions: (mi.decisions || []).slice(0, 8), actions: (mi.actions || []).slice(0, 8) } : null,
       onOpenItem: (it) => openCard(it, store, router, () => renderOrbit(root, store, router, routeParams(level))),
@@ -222,7 +231,7 @@ function mountFilters(root, store, router, all, m, level) {
   }
   const flags = [
     { key: 'decision', label: 'ينتظر قراراً', tone: 'decision', count: all.decisions.length },
-    { key: 'late', label: 'متأخرة عن خطتها', tone: 'danger', count: all.late },
+    { key: 'late', label: 'متأخر', tone: 'danger', count: cnt(isLate) },
     { key: 'critical', label: 'مهام حرجة متأخرة', tone: 'danger', count: cnt(i => i.criticalLate > 0) },
     { key: 'estimated', label: 'محطة مقدّرة', count: cnt(i => i.estimated) },
     { key: 'noPlan', label: 'بلا خطة', count: cnt(i => delayOfWork(i) === DELAY.noplan) }   /* T1: كالملخص واللوحة */
@@ -360,7 +369,7 @@ function dialSvg(m, isOwner) {
   }
 
   /* المركز */
-  parts.push(`<g class="ob-center" data-center tabindex="0" role="button" aria-label="${m.decisions.length} قرارات منتظرة، اعرض القائمة">
+  parts.push(`<g class="ob-center" data-center tabindex="0" role="button" aria-label="${count(m.decisions.length, ['قرار معلّق', 'قراران معلّقان', 'قرارات معلّقة', 'قراراً معلّقاً'])}، اعرض القائمة">
     <circle r="${G.center}"/>
     <text class="n tnum" text-anchor="middle" dy="2">${m.decisions.length}</text>
     <text class="l" text-anchor="middle" dy="20">${isOwner ? 'قراراتك' : 'بانتظار المكتب'}</text></g>`);
@@ -380,9 +389,9 @@ const trim = trimText;
 function legendHtml(m) {
   return `
     <div class="ob-lg-group"><b>لون النقطة · صحة الخطة</b>
-      <span><i class="sw normal"></i>في المسار</span>
+      <span><i class="sw normal"></i>على المسار</span>
       <span><i class="sw medium"></i>معرّضة للخطر</span>
-      <span><i class="sw late"></i>متأخرة عن خطتها (بطوق)</span>
+      <span><i class="sw late"></i>متأخر (بطوق)</span>
       <span><i class="sw noplan"></i>بلا خطة: لا حكم بالتأخير</span>
       <span><i class="sw decision"></i>ينتظر قراراً</span>
       <span><i class="sw crit"></i>نقطة حمراء صغيرة: مهام حرجة متأخرة في الخطة</span></div>
@@ -395,12 +404,19 @@ function legendHtml(m) {
 
 /* T1: المدار يعدّ المشاريع والمبادرات بمحطاتها (بلا المنتجات، ومعها المنجز في محطة التسليم):
    حاشية تشرح الفرق عن رقم الأعمال في الملخص (المحدِّد الواحد) */
-function orbitNote(store, params, all) {
+const lateN = (m) => m.items.filter(isLate).length;   /* P1a: عدد نتائج فلتر «متأخر» نفسه، بما فيها ما في محطة التسليم ولم يُغلق */
+function orbitNote(store, params, all, V) {
   const K = scopeKpis(store, params);
-  if (!K) return '';
+  if (!K || V?.hidden) return '';
+  /* P1a: المتأخر في المدار بلا المنتجات: يُشرح الفرق عن رقم الحكم أعلى الصفحة */
+  const nl = lateN(all), late = V?.tally ? V.tally.late : K.late;
+  const lateNote = nl !== late ? basisChip(basisNote(nl, late, [{ n: nl - late, label: 'منتجات متأخرة خارج المدار' }], 'المتأخر')) : '';
+  return worksNote(all, V?.tally ? V.tally.n : K.works) + lateNote;
+}
+function worksNote(all, base) {
   const done = all.items.filter(i => isDoneWork(i.raw)).length;
   const live = all.items.length - done;
-  return basisChip(basisNote(all.items.length, K.works, [{ n: live - K.works, label: 'منتجات خارج المدار' }, { n: done, label: 'منجزة في محطة التسليم' }], 'الأعمال'));
+  return basisChip(basisNote(all.items.length, base, [{ n: live - base, label: 'منتجات خارج المدار' }, { n: done, label: 'منجزة في محطة التسليم' }], 'الأعمال'));
 }
 
 /* شريط أرقام علوي: يقرأه المدير قبل القرص */
@@ -410,8 +426,8 @@ function kpisHtml(all, m, canEdit, note = '', decN = m.decisions.length) {
   return `<div class="ob-kpis">
     ${k(m.filtered ? `${m.items.length}<small>/${all.items.length}</small>` : all.items.length, all.items.length === 1 ? 'عمل' : all.items.length === 2 ? 'عملان' : all.items.length <= 10 ? 'أعمال' : 'عملاً')}
     ${k(decN, 'قرارات معلّقة', decN ? 'decision' : '')}
-    ${k(m.late, 'متأخرة عن خطتها', m.late ? 'danger' : '')}
-    ${k(all.overWip.length, 'تجاوز حدّ العمل', all.overWip.length ? 'danger' : '')}
+    ${k(lateN(m), 'متأخر', lateN(m) ? 'danger' : '')}
+    ${k(all.overWip.length, 'قطاعات تجاوزت حدّ العمل الجاري', all.overWip.length ? 'danger' : '')}
     ${est ? `<div class="ob-kpi est"><b class="tnum">${est}</b><span>محطتها مقدّرة</span>
       ${canEdit ? '<button class="btn sm primary" id="ob-classify">صنّف المحطات</button>' : ''}</div>` : ''}
   </div>${note}${glossaryHtml()}`;

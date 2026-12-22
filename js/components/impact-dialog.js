@@ -179,7 +179,7 @@ export function mergePicker(store, src, onDone = null) {
         <p class="imp-note">الروابط القديمة إلى هذا المجلس تعرض «كل المجالس».</p>
       </div>`,
     fields: [
-      { name: 'dst', label: 'المجلس الهدف', type: 'select', value: targets[0].id, options: targets.map(c => ({ value: c.id, label: c.name_ar || c.id })) },
+      { name: 'dst', label: 'المجلس الهدف', type: 'select', value: targets[0].id, options: targets.map(c => ({ value: c.id, label: nm(c.name_ar) || c.id })) },
       { name: 'confirm_name', label: `اكتب «${name}» للتأكيد`, type: 'text', value: '' }
     ],
     confirmLabel: 'ادمج',

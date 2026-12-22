@@ -1,7 +1,7 @@
 /* Q2: الوضعان «القيادة» و«التشغيل» — العضوية والترحيل واستثناء المسار المخفي والصلاحيات */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PULSE_KEYS } from '../js/cockpit-model.js';
+import { PULSE_LIST_KEYS } from '../js/cockpit-model.js';
 import { PULSE_ROUTE_KEYS } from '../js/nav-model.js';
 import { navForMode, resolveMode, sectionTabs, buildNav, MODES, MODE_NOTE, DEFAULT_MODE, isLeadPage, TABS, SECTION_TABS, routeTab, tabHref, isOpsOnlyRoute, leadReadOnly, leadDecides, startRouteFor, showsTools } from '../js/nav-model.js';
 
@@ -118,8 +118,8 @@ test('تبويب لا يهبط على صفحة محجوبة (الشجرة دون
 });
 
 test('L5: قائمة رقم «الملخص» ليست صفحة تشغيل، و«الهيكل» بلا fh صالح يبقى تشغيلاً', () => {
-  assert.deepEqual(PULSE_ROUTE_KEYS, PULSE_KEYS);
-  for (const k of PULSE_KEYS) {
+  assert.deepEqual(PULSE_ROUTE_KEYS, PULSE_LIST_KEYS);   /* P1a: وقوائم «على المسار» و«بلا خطة» و«موقوف» */
+  for (const k of PULSE_LIST_KEYS) {
     assert.equal(isOpsOnlyRoute(`structure?fh=${k}&f_o=`), false, k);
     assert.equal(isOpsOnlyRoute(`structure?fh=${k}&f_o=o1&f_b=b1`), false, k);
   }

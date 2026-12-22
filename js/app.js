@@ -70,9 +70,9 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, leadReadOnly, leadDecides, pageName, documentTitle, startRouteFor, MODE_NOTE, MODE_PREF, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
-import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, noteScope, setPassiveScope, bootTabScope, parseScopedContext, rememberContext, peekContext, peekScope, dropContextCouncil } from './filters.js';
-import { parseContext, hasContextParams, contextParams, setActiveFilter, activeFilter, CTX_PARAMS, migrateLegacyTags, migrateBoardCouncil } from './context-model.js';   /* R3 */
+import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, leadReadOnly, leadDecides, pageName, documentTitle, startRouteFor, MODE_NOTE, MODE_PREF, showsTools, tabAllowed, opsToolGroups, PULSE_ROUTE_KEYS } from './nav-model.js';
+import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, noteScope, setPassiveScope, bootTabScope, parseScopedContext, rememberContext, noteContext, peekContext, peekScope, dropContextCouncil } from './filters.js';
+import { parseContext, hasContextParams, contextParams, normCtx, setActiveFilter, activeFilter, CTX_PARAMS, migrateLegacyTags, migrateBoardCouncil } from './context-model.js';   /* R3 */
 import { contextFilter } from './health-model.js';   /* R3 */
 import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
@@ -240,6 +240,7 @@ class Router {
     const boot = !booted; booted = true;
     const newTab = boot && bootTabScope(navReloaded());
     setPassiveScope(WORK_VIEWS.has(view) ? 'off' : boot ? 'tab' : 'save');
+    let freshWork = true;   /* صفحة عمل بمدخل تاريخ لم يُرسم من قبل */
     setDisplayScope('');   /* T3: القمة وما خارج المستويات تُبقي لاحقة الكيان */
     if (!OUTSIDE_VIEWS.has(view) && store.orgsEnabled) {
       /* روابط خريطة العلاقات القديمة تختار المستوى نفسه. الاختيار الصريح يسبق الرابط القديم والذاكرة. */
@@ -252,12 +253,13 @@ class Router {
          يغيّره رابط مشارَك في تبويب جديد أو رابط لُصق بمستوى صريح، وللتبويب وحده لا للمحفوظ */
       const work = WORK_VIEWS.has(view);
       if (work) {
-        const at = workLevel(view, params, store.full, { boot: newTab, fresh: !history.state?.mwLv });
+        freshWork = !history.state?.mwLv;
+        const at = workLevel(view, params, store.full, { boot: newTab, fresh: freshWork });
         if (at) noteScope({ o: [at.orgId].filter(Boolean), b: [at.brandId].filter(Boolean) }, 'tab');
         const cur = tabLevel();
         /* رجوع إلى عمل بعد تغيير المستوى: الدرج والأصل يخصان المستوى السابق فيسقطان (كما في navLevel) */
         if (('f_o' in params || 'f_b' in params) && !sameLevel(cur, urlLevel(view, params, store.full))) { params = { ...params }; delete params.dr; delete params.from; }
-        params = workRouteParams(params, cur).params;
+        params = workRouteParams(params, cur, { keepCtx: view === 'portfolio' }).params;
       }
       const eff = effectiveParams(params);
       const lvl = resolveLevel(view, eff, store.full);
@@ -344,6 +346,10 @@ class Router {
     {
       /* T2: أقسام المكتب (مهامي · مشاريعي · الطابور) قوائم كصفحاتها القديمة: السياق من الرابط وحده (فعدد الطابور = رقم «ينتظر قراري») */
       const shared = CTX_VIEWS.has(view) && !(view === 'today' && params.dk && params.dk !== 'today');
+      /* P1a: صفحات الحكم بلا شريط (الكيان، المصفوفة، المدار، المحفظة، المنظورات، قائمة الرقم، أقسام المكتب) بالسياق المشترك نفسه
+         (الرابط ثم المحفوظ ثم الربع الحالي)، فحكم النطاق واحد في كل صفحة، وفترتها تُكتب بشارة صغيرة مكان الشريط */
+      const quiet = !shared && (view === 'today' || (view === 'portfolio' && !params.manage) || ['org', 'matrix', 'orbit', 'lenses'].includes(view)
+        || (view === 'structure' && PULSE_ROUTE_KEYS.includes(parseFilters(params).fh)));
       let cx = null;
       if (shared) {
         /* R3: الروابط القديمة بفلتر النوع/الحالة (f_k/f_s) في الصفحات المشتركة تُنقل إلى الوسوم (xt/xs)، فلا فلتر خفي */
@@ -359,7 +365,7 @@ class Router {
              وحقول النطاق الفارغة (f_o= …) تُسقط كي لا تعني «الكل» صراحة فتحجب المحفوظ؛ غير الفارغة تبقى */
           noteScope(parseFilters(params));
           params = Object.fromEntries(Object.entries(bc.params).filter(([k, v]) => !(['f_o', 'f_pf', 'f_b', 'f_e'].includes(k) && !v)));
-          rememberContext(bc.ctx);
+          noteContext(bc.ctx);
           try { history.replaceState(history.state, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
         }
         const r = parseScopedContext(params);
@@ -370,7 +376,7 @@ class Router {
           const keepC = cx.tags.c.filter(id => inLv.has(id));
           if (keepC.length !== cx.tags.c.length) {
             cx = { ...cx, tags: { ...cx.tags, c: keepC } };
-            rememberContext(cx);
+            noteContext(cx);
             params = { ...Object.fromEntries(Object.entries(params).filter(([k]) => !CTX_PARAMS.includes(k))), ...contextParams(cx) };
             try { history.replaceState(history.state, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
           }
@@ -379,10 +385,20 @@ class Router {
           params = { ...params, ...contextParams(cx) };
           try { history.replaceState(history.state, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
         }
-      } else if (hasContextParams(params)) cx = parseContext(params);   /* غيرها (قائمة الرقم، الطابور، الكيان، المنظورات): بالسياق الصريح في الرابط وحده، لا المحفوظ ولا الربع الافتراضي */
+      } else if (quiet) {
+        /* P1b: الرجوع إلى بيت محفظة رُسم من قبل يُبقي آخر سياق اختاره المستخدم كما يُبقي مستواه، لا سياق المدخل القديم */
+        const own = hasContextParams(params) && (view !== 'portfolio' || freshWork);
+        cx = normCtx(own ? parseContext(params) : peekContext());
+        noteContext(cx);
+        if (!own && (hasContextParams(params) || Object.keys(contextParams(cx)).length)) {   /* المحفوظ يُكتب في الرابط كالصفحات المشتركة: يُشارَك، و✕ يغيّره */
+          params = { ...Object.fromEntries(Object.entries(params).filter(([k]) => !CTX_PARAMS.includes(k))), ...contextParams(cx) };
+          this.currentRoute = { view, params };
+          try { history.replaceState(history.state, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
+        }
+      } else if (hasContextParams(params) && !['item', 'project', 'concept'].includes(view)) cx = parseContext(params);   /* غيرها (الخريطة، الإدارة…): بالسياق الصريح في الرابط وحده؛ وصفحة العمل والمفهوم بلا سياق: لا فلتر خفي عليها */
       setActiveFilter(cx ? contextFilter(store, cx) : null);
       const pageC = String(params.f_c || '').split(',').filter(Boolean);
-      renderContextBar(document.getElementById('ctx-bar'), { show: shared, full: store.full || {}, ctx: cx || { per: '', tags: {} }, onChange: goContext, pageCouncils: pageC });
+      renderContextBar(document.getElementById('ctx-bar'), { show: shared, chip: quiet && !['tasks', 'projects'].includes(params.dk), full: store.full || {}, ctx: cx || { per: '', tags: {} }, onChange: goContext, pageCouncils: pageC });
     }
     let pending;
     const lazy = (key, loader, pick, args = [root, store, this, params]) => {

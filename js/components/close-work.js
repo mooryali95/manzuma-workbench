@@ -21,13 +21,13 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { findWorkRow } from '../links-model.js';
 import { isDone as statusDone } from '../metrics.js';
 import { navMode } from './hub-tabs.js';
-import { openPlanTasks, completeOps, closePatch, reopenPatch, syncFor, PENDING_NOTE, isClosed, closeStateOf } from '../close-model.js';
+import { openPlanTasks, completeOps, closePatch, reopenPatch, syncFor, PENDING_NOTE, isClosed, isCancelled, closeStateOf } from '../close-model.js';
 import { guardEdit } from './edit-guard.js';
 import { plannerWrite, writeAllowed } from '../write-gate.js';
 
 const doneStatus = (r) => statusDone(r?.status);
 /* D1: الملغى منجز في العدّ، لكنه يُعرض «ملغى» محايداً لا «مكتمل» */
-export const isCancelled = (r) => ['cancelled', 'canceled'].includes(String(r?.status ?? '').toLowerCase());
+export { isCancelled };
 const tableOf = (store, item) => ['initiatives', 'projects', 'products'].find(t => (store.full?.[t] || []).some(r => String(r.id) === String(item.id))) || 'projects';
 const whoAmI = (store) => store.auth?.user?.email || store.auth?.profile?.name || '';
 /* اليوم بتوقيت الرياض → طابع منتصف النهار (يبقى اليوم نفسه في أي منطقة زمنية) */
@@ -50,10 +50,10 @@ async function closeLocal(store, item, { day, note, sync, plannerDone = 0 }, aft
 
 /* الصلاحية الواحدة للإغلاق وإعادة الفتح (صفحة العمل والطابور): عمل لا منتج، يعدّله المستخدم،
    ليس مقترِحاً، وخارج «وضع القيادة» (قراءة فقط) */
-export function canCloseWork(store, item) {
+export function canCloseWork(store, item, { anyMode = false } = {}) {
   if (!item || item.entity_type === 'منتج' || (store?.full?.products || []).some(p => String(p.id) === String(item.id))) return false;
   if (store?.isProposer) return false;
-  if (navMode() === 'lead') return false;
+  if (!anyMode && navMode() === 'lead') return false;   /* anyMode: عدّ الطابور بالصلاحية وحدها */
   const canWrite = !!store?.canWrite;
   return canWrite || !!store?.canEditItem?.(item.id);
 }

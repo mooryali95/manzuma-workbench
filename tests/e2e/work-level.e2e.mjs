@@ -4,6 +4,8 @@
  *  scope-3    الصفحة تُرسم من مجلسها في كل رسم، وفلتر مجلس محفوظ لا يخفي العمل بعد نقر تبويب
  *  scope-4/5/8 المستوى لكل تبويب متصفح: رابط في تبويب آخر أو إقلاع من «الإدارة» لا يغيّره ولا المحفوظ، والرجوع يُبقي آخر اختيار
  *  scope-6/7  من بيت المحفظة: داخل المستوى يبقى والمحفظة فلتر، وخارجه ينتقل إلى كيانها بتنبيه (التبويبات ورابطا الصفحة)
+ *  معاً       المستوى والسياق (الفترة والوسوم): فتح عمل ثم الرجوع يُبقيهما، ورابط بسياق في تبويب آخر لا يغيّرهما ولا المحفوظ،
+ *             ووسم مجلس لا يخفي صفحة عمل ولا يصفّيها، والرجوع إلى بيت محفظة بآخر سياق ومستوى
  *  write-*    «تراجع» الإضافة يزيل براندها وحده، وقرار أمر التغيير في «القيادة»، ولا كتابة في المخطِّط بعد تبدّل الوضع، وقرار MI على أي عمل
  *   node tests/e2e/work-level.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  */
@@ -190,6 +192,49 @@ async function perTab(browser, vp) {
   check(await current(page) === 'CMO' && await saved(page) === 'org_m', 'رابط عمل بمستوى صريح يُتبع في تبويبه ولا يُحفظ', `${await current(page)} ${await saved(page)}`);
   await ctx.close();
 }
+async function together(browser, vp) {
+  console.log(`${TAG} المستوى والسياق معاً`);
+  const { ctx, page } = await open(browser, vp, '#board?f_o=org_m');
+  const ctxSaved = (p) => p.evaluate(() => { const c = JSON.parse(localStorage.getItem('mi_ctx') || '{}'); return `${c.per || ''}|${(c.tags?.t || []).join()}|${(c.tags?.c || []).join()}`; });
+  await go(page, '#board?f_o=org_m&per=y2027&xt=project');
+  await go(page, '#item?id=w_c');
+  check(await current(page) === 'منظومة الخبرة' && !/per=|xt=/.test(await hashOf(page)), 'عمل كيان آخر: المستوى ثابت ورابطه بلا سياق', await hashOf(page));
+  await page.goBack(); await wait(page, 600);
+  check(/#board/.test(await hashOf(page)) && /f_o=org_m/.test(await hashOf(page)) && /per=y2027/.test(await hashOf(page)) && /xt=project/.test(await hashOf(page)) && await current(page) === 'منظومة الخبرة', 'والرجوع بالمستوى والفترة والوسم', await hashOf(page));
+  await go(page, '#item?id=w_c'); await tab(page, 'hub').click(); await wait(page);
+  check(/f_o=org_m/.test(await hashOf(page)) && /per=y2027/.test(await hashOf(page)) && /xt=project/.test(await hashOf(page)), 'والتبويب الرئيسي من العمل بهما كذلك', await hashOf(page));
+  /* وسم مجلس لا يخفي عملاً ولا يصفّي صفحته */
+  await go(page, '#home?f_o=org_m&xc=council_m2');
+  for (const h of ['#item?id=w_m', '#item?id=w_m&xc=council_c&f_c=council_c', '#concept?id=k_m', '#concept?id=k_m&xc=council_m2']) {
+    await go(page, h);
+    const first = await rootText(page);
+    const tabs = page.locator('#app-root .it-tab:visible'); if (await tabs.count() > 1) { await tabs.nth(1).click(); await wait(page, 400); }
+    const t = first + await rootText(page);
+    check(!/غير موجود/.test(t) && (!/concept/.test(h) || await page.locator('#app-root a[href*="w_m"], #app-root [data-id="w_m"]').count() > 0 || /مشروع خبرة|1 مشروع|مشروع واحد/.test(t)) && !/xc=|f_c=/.test(await hashOf(page)), `وسم مجلس آخر ← ${h}: الصفحة ومحتواها كاملان`, `${await hashOf(page)} ${short(t, 160)}`);
+    check(await page.locator('#ctx-bar').isHidden(), 'وبلا شارة سياق لا أثر له');
+  }
+  /* رابط مشارَك بمستوى وسياق في تبويب ثانٍ */
+  await go(page, '#home?f_o=org_m&per=y2027&xt=project&xc=');
+  const [lv0, cx0] = [await saved(page), await ctxSaved(page)];
+  for (const h of ['#home?f_o=org_c&per=q1&xt=product', '#portfolio?pf=pf_c&f_o=org_c&per=q1&xt=product']) {
+    const two = await open(browser, vp, h, { ctx });
+    check(await current(two.page) === 'CMO' && /per=q1/.test(await hashOf(two.page)) && /xt=product/.test(await hashOf(two.page)), `${h.split('?')[0]}: الرابط يُفتح بمستواه وسياقه`, await hashOf(two.page));
+    check(await saved(page) === lv0 && await ctxSaved(page) === cx0, 'ولا يكتب فوق المحفوظ', `${await saved(page)} ${await ctxSaved(page)}`);
+    await two.page.close();
+    await go(page, '#item?id=w_c'); await tab(page, 'hub').click(); await wait(page);
+    check(await current(page) === 'منظومة الخبرة' && /per=y2027/.test(await hashOf(page)) && /xt=project/.test(await hashOf(page)), 'والتبويب الأول على مستواه وسياقه', await hashOf(page));
+  }
+  /* بيت المحفظة: شارة السياق، والرجوع بآخر اختيار */
+  await go(page, '#portfolio?pf=pf_m1');
+  check(/xt=project/.test(await hashOf(page)) && await page.locator('#ctx-bar [data-cx-chip]').count() === 1, 'بيت المحفظة بالسياق وشارته', await hashOf(page));
+  await go(page, '#home?f_o=org_c&xt=product&per=');
+  await page.goBack(); await wait(page, 600);
+  check(/#portfolio/.test(await hashOf(page)) && await current(page) === 'CMO' && /xt=product/.test(await hashOf(page)) && !/per=y2027/.test(await hashOf(page)), 'والرجوع إليه بآخر مستوى وآخر سياق', `${await current(page)} ${await hashOf(page)}`);
+  await page.locator('#ctx-bar [data-cx-clear]').click(); await wait(page, 600);
+  check(!/xt=|per=/.test(await hashOf(page)) && await ctxSaved(page) === '||', 'و✕ على الشارة اختيار صريح يُحفظ', await hashOf(page));
+  check(!page._errs.length, 'لا أخطاء JavaScript', page._errs.join(' | '));
+  await ctx.close();
+}
 async function pfLinks(browser, vp) {
   console.log(`${TAG} scope-6/7: الخروج من بيت المحفظة`);
   const { ctx, page } = await open(browser, vp, '#structure?f_o=');
@@ -261,6 +306,8 @@ async function writes(browser, vp) {
   /* محرر الخطة: تعديل غير محفوظ وتبدّل الوضع من تبويب آخر */
   const e = await open(browser, vp, '#board', { planner: true });
   await go(e.page, '#item?id=w_m&tab=plan'); await wait(e.page, 400);
+  const wide = await e.page.evaluate(() => { const w = document.querySelector('.plan-table-wrap'); return [document.documentElement.scrollWidth - innerWidth, w ? w.scrollWidth - w.clientWidth : -1]; });
+  check(wide[0] <= 1 && wide[1] >= 0 && (vp.width !== 390 || wide[1] > 0), 'العمل بخطة مربوطة: لا تمرير أفقي للصفحة، والجدول يُمرَّر داخل حاويته', wide.join());
   const btn = e.page.locator('#plan-edit');
   if (await btn.count()) {
     await btn.click(); await wait(e.page, 600);
@@ -294,7 +341,7 @@ const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath
 try {
   for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     TAG = `[${vp.width}px]`;
-    for (const s of [prefill, rerender, perTab, pfLinks, writes].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
+    for (const s of [prefill, rerender, perTab, together, pfLinks, writes].filter(f => !process.env.ONLY || process.env.ONLY.split(',').includes(f.name))) {
       try { await s(browser, vp); } catch (e) { fail(`${s.name}: استثناء ${short(e.message, 900)}`); }
     }
   }

@@ -1,5 +1,5 @@
 import { executiveFile } from '../executive-file-model.js';
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, countsLine } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { measurement } from '../annual-model.js';
 import { planParams } from '../council-data.js';
 import { filterBarHtml, bindFilterBar } from '../filters.js';
@@ -64,7 +64,7 @@ export function renderExecutiveFile(root,store,router,params={}) {
     const portrait=org?box('توزيع الأعمال على المحافظ',list([...pf,...(m.loose.length?[{rows:m.loose}]:[])],g=>
       `<a class="xf-bar" href="${here('work',g.p?{f_pf:g.p.id}:{})}"><span>${g.p?esc(name(g.p)):'بلا محفظة محددة'}</span><b>${g.rows.length}</b>${ratio(g.rows.length,rows.length)}</a>`)):
       box('مقارنة الكيانات',`<div class="xf-units">${list(units,u=>`<a data-x-org="${attr(u.org.id)}" href="${focus(u.org)}">
-      <strong>${esc(name(u.org))} ←</strong><small>${u.councils} مجالس　·　${u.portfolios} محافظ</small>
+      <strong>${esc(name(u.org))} ←</strong><small>${esc(countsLine({ council: u.councils, portfolio: u.portfolios }))}</small>
       <div><b>${u.works.length}</b> أعمال　<b>${flags.annual?u.targets:'—'}</b> مستهدفات　<b>${u.decisions}</b> قرارات مطلوبة</div>
       ${ratio(u.works.length,rows.length)}<small>حصة الكيان من الأعمال</small></a>`)}</div>`,count(units.length));
     return portrait+group(box('ما يحتاج انتباهك',attention)+box('أقرب المعالم المفتوحة',list(agenda,timeline,'لا معالم مفتوحة في السنة'),`<a href="${here('dates')}">العام كاملًا ←</a>`))+

@@ -44,6 +44,7 @@
 .h-at_risk.ph-seg, .h-at_risk > i, .h-at_risk .ph-hdot { background: var(--warn); }
 .h-on_track.ph-seg, .h-on_track > i, .h-on_track .ph-hdot { background: var(--good); }
 .h-noplan.ph-seg, .h-noplan > i, .h-noplan .ph-hdot { background: var(--idle); }
+.h-paused.ph-seg, .h-paused > i, .h-paused .ph-hdot { background: var(--status-paused); }
 
 /* المؤشرات */
 .ph-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--s-2); }

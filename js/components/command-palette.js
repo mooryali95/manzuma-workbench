@@ -84,8 +84,8 @@ function pagesIndex() {
   /* T5: أوضاع الخريطة الثلاثة بأسمائها */
   if (hub) pages.push({ kind: 'page', name: 'خريطة العلاقات', sub: 'الخريطة · الأعمال المشتركة بين الكيانات', href: '#map?mt=rel' },
     { kind: 'page', name: 'شبكة الكيانات', sub: 'الخريطة · الكيانات ومجالسها ومحافظها وأعمالها', href: '#map?mt=graph' });
-  if (hub) for (const [name, h] of [['المتأخرة عن خطتها', 'late'], ['المعرّضة للخطر', 'at_risk'], ['الأعمال بلا خطة', 'noplan']]) {
-    pages.push({ kind: 'page', name, sub: 'الخطة الشاملة مصفّاة', href: '#roadmap?h=' + h });
+  if (hub) for (const [name, h] of [['الأعمال المتأخرة', 'late'], ['الأعمال المعرّضة للخطر', 'risk'], ['الأعمال بلا خطة', 'noplan']]) {
+    pages.push({ kind: 'page', name, sub: 'قائمة الملخص بالحكم الواحد', href: '#structure?fh=' + h + '&f_o=' });
   }
   /* v6.51: «خريطة » ثم اسم أي عنصر: أين يقع وما يتفرع منه */
   if (hub) pages.push({ kind: 'action', icon: '🗺', name: 'أين يقع…', sub: 'اكتب اسم أي مجلس أو محفظة أو مفهوم أو عمل لتراه في الخريطة', run: () => setQuery('خريطة ') });

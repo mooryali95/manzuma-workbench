@@ -28,7 +28,7 @@
 .bt-brand.on{ background:var(--brand-gold-deep); color:var(--paper); }
 .bt-meta{ margin-inline-start:auto; display:inline-flex; gap:6px; align-items:center; flex:none; }
 .bt-st{ display:inline-block; width:9px; height:9px; border-radius:50%; }
-.st-late{ background:var(--danger); } .st-plan{ background:var(--good); } .st-none{ background:var(--ink-4); }
+.st-late{ background:var(--danger); } .st-plan{ background:var(--good); } .st-none{ background:var(--ink-4); } .st-paused{ background:var(--status-paused); }
 .bt-adhoc{ font-size:var(--fs-2xs); font-weight:700; background:var(--soft); color:var(--ink-2); border-radius:var(--r-pill); padding:0 7px; }
 .bt-n{ font-size:var(--fs-2xs); color:var(--ink-3); }
 .bt-node.hit > .bt-row .bt-name{ font-weight:700; }

@@ -78,8 +78,8 @@ test('الفلاتر: النوع والمجلس والبحث، والرابط ذ
 
 test('السياق: «الكيان › المجلس»', () => {
   assert.equal(contextOf(full(), ['c1']), 'منظومة › تنفيذي');
-  assert.equal(contextOf(full(), ['c1', 'c3']), 'منظومة › 2 مجالس');
-  assert.equal(contextOf(full(), ['c1', 'c2']), '2 كيانات › 2 مجالس');
+  assert.equal(contextOf(full(), ['c1', 'c3']), 'منظومة › مجلسان');
+  assert.equal(contextOf(full(), ['c1', 'c2']), 'كيانان › مجلسان');
   assert.equal(contextOf(full(), []), '');
 });
 

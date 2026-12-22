@@ -66,7 +66,7 @@ test('councils: the one needing attention sorts first', () => {
   assert.deepEqual(m.councils.map(c => c.id), ['b', 'a']);
   assert.equal(m.councils[0].tone, 'warn');
   assert.deepEqual(m.councils[0].facts, ['قراران معلّقان', 'عمل متأخر']);
-  assert.deepEqual(m.councils[1].facts, ['يتحرك بلا اختناق']);
+  assert.deepEqual(m.councils[1].facts, ['على المسار']);
   assert.equal(councilLine({ id: 'c', name_ar: 'ج' }, orbit()).tone, 'idle');
 });
 
@@ -93,12 +93,11 @@ test('decisionHref يحمل المجلس والبند', () => {
   assert.equal(decisionHref({ id: 7 }), '#orbit?i=7');
   assert.equal(decisionHref(null), '#orbit');
 });
-test('healthHref: مجلس واحد للخطة الشاملة، عدة مجالس للمصفوفة مصفّاة', () => {
-  assert.equal(healthHref('late', true), '#roadmap?h=late');
-  assert.equal(healthHref('late', false), '#matrix?f_s=late');
-  assert.equal(healthHref('at_risk', false), '#matrix');
-  assert.equal(healthHref('on_track', false), '#matrix');
-  assert.equal(healthHref('noplan', false), '#matrix?f_s=noplan');
+test('healthHref: رقم الصحة يفتح قائمة أعماله بالحكم نفسه، لا المصفوفة ولا الخطة (P1a)', () => {
+  assert.equal(healthHref('late'), '#structure?fh=late&f_o=');
+  assert.equal(healthHref('at_risk', { orgId: 'o1' }), '#structure?fh=risk&f_o=o1');
+  assert.equal(healthHref('on_track'), '#structure?fh=ok&f_o=');
+  assert.equal(healthHref('noplan', { orgId: 'o1', brandId: 'b1' }), '#structure?fh=noplan&f_o=o1&f_b=b1');
 });
 
 /* ─── v6.58 D-15: حصة «ابدأ بهذا» ─── */

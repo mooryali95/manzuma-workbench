@@ -4,6 +4,8 @@ import { targetHref, targetName, LINK_ROLES, visibleLinks } from '../links-model
 import { overviewRows } from '../org-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { icon } from '../icons.js';
+import { beside } from '../ar.js';
+import { countedWork } from '../health-model.js';
 
 import { bindJourney } from './overview-journey.js';
 
@@ -25,6 +27,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
   if (!page) return;
   const model = overviewRows(store,org?.id,params);
   const {all,byId,pool,works,council,pf,councils,portfolios,tasks,bid,selectedPf,selectedCouncils} = model;
+  const liveN = works.filter(countedWork).length;   /* P1a: بلا المنجز كالملخص */
   const owner = store.canWrite && !store.isProposer && (store.auth ? store.auth.isOwner : store.adapter?.localIsOwner?.() !== false);
   const tabs = choices.filter(([key])=> (key!=='tasks' || store.tasksEnabled) && (key!=='tree' || canSeeTree));
   const mode = tabs.some(([k])=>k===params.look) ? params.look : 'cards';
@@ -55,7 +58,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
   host.className='vs';
   host.innerHTML=`<section class="vs-stage"><div><span class="vs-kicker">${esc(nm(org?.name_ar || 'منظومة قيمة'))}　 /　 الملخص</span>
     <h2>${heading ? esc(title(heading)) : 'المشهد الشامل'}</h2>
-    <div class="vs-stats">${!org?stat('tree',store.orgs.length,'الكيانات'):''}${stat('tree',councils.length,'المجالس')}${stat('grid',portfolios.length,'المحافظ')}${stat('orbit',works.length,'الأعمال')}</div>
+    <div class="vs-stats">${!org?stat('tree',store.orgs.length,beside(store.orgs.length,'org')):''}${stat('tree',councils.length,beside(councils.length,'council'))}${stat('grid',portfolios.length,beside(portfolios.length,'portfolio'))}${stat('orbit',liveN,beside(liveN,'work'))}</div>
     </div>${artwork(councils.length)}
     <div class="vs-cta"><a data-executive href="${link('roadmap',{...scope,view:'executive',year:'2027'})}">${icon('overview')} الملف التنفيذي ←</a><a href="${link('roadmap',{...scope,view:'overview',year:'2027'})}">${icon('roadmap')} خطة ٢٠٢٧ ←</a>
     ${owner?'<button data-build aria-expanded="false">＋ رحلة البناء</button>':''}</div></section>

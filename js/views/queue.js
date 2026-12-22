@@ -8,7 +8,7 @@
  * دون اتصال: الفعل الجماعي يُرفض برسالة (كالأفعال الحساسة). بلا مبالغ مالية.
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { cockpitModel } from '../components/cockpit.js';
+import { cockpitModel, needSubHtml, contextNoteHtml } from '../components/cockpit.js';
 import { parseQueue, serializeQueue, filterRows, kindCounts, isSelectable, bulkPlan, contextOf, QUEUE_KINDS, BULK } from '../queue-model.js';
 import { NEED_TYPES } from '../cockpit-model.js';
 import { parseScoped, serializeFilters, filterBarHtml, bindFilterBar } from '../filters.js';
@@ -36,25 +36,29 @@ function actsHtml(r) {
   return `<span class="q-acts">${main}${r.acts.map(a => `<a class="ck-act ghost" href="${attr(a.href)}" data-q-act2="${attr(r.type)}">${esc(a.label)}</a>`).join('')}</span>`;
 }
 
+/* الأسماء بتصحيحها (terms.js)؛ عنوان المهمة نص حر يبقى كما كُتب */
+const titleOf = (r) => (r.type === 'task' ? r.title : nm(r.title));
+const ctxOf = (full, cids) => contextOf(full, cids).split(' › ').map(nm).join(' › ');
+
 function rowHtml(r, full, selectable) {
-  const ctx = contextOf(full, r.cids);
+  const ctx = ctxOf(full, r.cids);
   const when = r.type === 'task' && r.due ? `مستحقة ${dualDate(r.due)}` : r.type === 'reqs' && r.overdue ? `⚠ ${r.overdue} متأخر` : '';
   return `<li class="ck-need q-row" data-queue-row="${attr(r.key)}" data-queue-type="${attr(r.type)}"${selectable ? ' data-queue-selectable' : ''}>
     <span class="q-sel">${selectable ? `<input type="checkbox" data-q-sel="${attr(r.key)}" ${ui.sel.has(r.key) ? 'checked' : ''} aria-label="${attr(`تحديد: ${r.title} (${BULK[r.type].verb})`)}">` : ''}</span>
     <span class="ck-need-icon ${attr(r.type)}" aria-hidden="true">${r.icon}</span>
-    <span class="ck-need-body"><span class="ck-need-title">${esc(r.title)}</span>
-      <span class="ck-need-sub"><span class="ck-need-type">${esc(r.label)}</span> · ${esc(r.sub)}</span>
+    <span class="ck-need-body"><span class="ck-need-title">${esc(titleOf(r))}</span>
+      <span class="ck-need-sub">${needSubHtml(r)}</span>
       ${ctx || when ? `<span class="q-ctx">${ctx ? `<span data-q-ctx>${esc(ctx)}</span>` : ''}${ctx && when ? ' · ' : ''}${when ? `<span data-q-when>${esc(when)}</span>` : ''}</span>` : ''}</span>
     ${actsHtml(r)}</li>`;
 }
 
 function followHtml(r, full) {
-  const ctx = contextOf(full, r.cids);
+  const ctx = ctxOf(full, r.cids);
   return `<li class="ck-need follow q-row" data-queue-follow-row="${attr(r.key)}" data-queue-type="${attr(r.type)}">
     <span class="q-sel"></span>
     <span class="ck-need-icon ${attr(r.type)}" aria-hidden="true">${r.icon}</span>
-    <span class="ck-need-body"><a class="ck-need-title" href="${attr(r.href)}">${esc(r.title)}</a>
-      <span class="ck-need-sub"><span class="ck-need-type">${esc(r.label)}</span> · ${esc(r.sub)}${ctx ? ' · ' + esc(ctx) : ''}</span></span>
+    <span class="ck-need-body"><a class="ck-need-title" href="${attr(r.href)}">${esc(titleOf(r))}</a>
+      <span class="ck-need-sub">${needSubHtml(r)}${ctx ? ' · ' + esc(ctx) : ''}</span></span>
     <span class="ck-pill">للمتابعة</span></li>`;
 }
 
@@ -98,8 +102,9 @@ export function renderQueue(root, store, router, params = {}) {
       <a class="btn sm ghost" href="${attr(back)}">العودة إلى الملخص</a></span>
     </header>
     ${filterBarHtml(store, f, { fields: ['c'], count: rows.length, total: all.length, search: false })}
+    ${contextNoteHtml(m)}
     ${selectable.length ? bulkBarHtml({ prefix: 'q', count: ui.sel.size, total: selectable.length, label: 'تحديد عناصر الطابور',
-      actions: [{ key: 'apply', label: 'طبّق على المحدد…' }] }) + `<p class="q-note it-muted" data-q-bulk-note>التحديد المتعدد لما له فعل جماعي آمن: ${QUEUE_KINDS.filter(k => BULK[k]).map(k => `${NEED_TYPES[k].label} ← «${BULK[k].verb}»`).join('، ')}.</p>` : ''}
+      actions: [{ key: 'apply', label: 'طبّق على المحدد…' }] }) + `<details class="q-note it-muted" data-q-bulk-note><summary>ما الذي يقبل التحديد؟</summary>${QUEUE_KINDS.filter(k => BULK[k]).map(k => `${NEED_TYPES[k].label} ← «${BULK[k].verb}»`).join('، ')}.</details>` : ''}
     ${rows.length ? `<ol class="ck-need-list q-list" role="list">${rows.map(r => rowHtml(r, full, selKeys.has(r.key))).join('')}</ol>`
       : `<p class="ck-clear" data-queue-empty>${all.length ? 'لا شيء يطابق الفلتر.' : '🟢 لا شيء يحتاج انتباهك الآن'}</p>`}
     ${follow.length ? `<details class="ck-follow q-follow" data-queue-follow${ui.followOpen ? ' open' : ''}>

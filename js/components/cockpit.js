@@ -6,14 +6,15 @@
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { closeStateOf } from '../close-model.js';   /* C1 */
 import { canCloseWork } from './close-work.js';
-import { buildCockpit, NEED_LIMIT, SOON_DAYS, PULSE, PULSE_KEYS, pulseHref, pulseStampKey, pulseSentence, pulseArrow, rollStamp } from '../cockpit-model.js';
+import { buildCockpit, NEED_LIMIT, SOON_DAYS, PULSE, PULSE_KEYS, pulseHref, pulseStampKey, pulseArrow, rollStamp } from '../cockpit-model.js';
 import { countHealthWas } from '../trend-model.js';
 import { visibleWorks } from '../visible-works.js';
-import { activeFilter, withCtx, isDefaultCtx } from '../context-model.js';   /* R3 */
+import { activeFilter, ctxHref, isTagged, isDefaultCtx } from '../context-model.js';   /* R3 */
 import { annualModel } from '../annual-model.js';
 import { deckTargets, topPlan, TARGET_STATES } from '../plan-deck-model.js';
 import { planningScope, planParams } from '../council-data.js';
-import { verdictOf, HEALTH_LABEL } from '../health-model.js';
+import { verdictOf, verdictReason, HEALTH_LABEL } from '../health-model.js';
+import { count, beside } from '../ar.js';
 import { levelName } from '../level-model.js';
 import { seatsOn } from '../seats-model.js';
 import { miCached } from '../mi-actions.js';
@@ -93,29 +94,54 @@ export function cockpitModel(store, params = {}, level = { orgId: null, brandId:
     } catch { /* الخطط غير متاحة: حالة فارغة */ }
   }
   const access = viewAccess(store);
+  const cx = activeFilter()?.ctx || null;
+  const onlyCouncils = cx?.tags?.c || [];   /* P1a: وسم المجلس يصفّي المقاعد والمتطلبات والمهام أيضاً */
   const m = buildCockpit(full, {
     level, today, year: YEAR, owner, access, canWrite: (cid) => canWrite(store, cid), canFinance: !!store.canFinance,
-    healthOf: (r) => verdictOf(store, r, today), targets, goal, portfolioKinds: store.portfolioKinds || [],
+    healthOf: (r) => verdictOf(store, r, today), reasonOf: (r) => verdictReason(store, r, today).text, onlyCouncils, targets, goal, portfolioKinds: store.portfolioKinds || [],
     miOn: owner && !!store.adapter?.miCall, miRows: owner && store.adapter?.miCall ? miRowsOf(full) : [],
     seatsOn: seatsOn(store), reqsOn: !!full.features?.councilReqs, tasksOn: !!store.tasksEnabled,
-    closeOf: (r) => closeStateOf(store, r), closeCan: (r) => canCloseWork(store, r),   /* C1 */
+    closeOf: (r) => closeStateOf(store, r), closeCan: (r) => canCloseWork(store, r, { anyMode: true }),   /* C1؛ P1a: العدد بالصلاحية لا بالوضع، فيتساوى الطابور في الوضعين */
     councilOfTask: (t) => { try { return store.councilOfNode?.(t.link_level + ':' + t.link_id) ?? null; } catch { return null; } }
   });
   const lv = { orgId: m.orgId, brandId: m.brandId };
   const prev = pulseOnly ? {} : pulsePrev(store, m, lv, access, today);
-  /* R3: روابط الأرقام الكبرى تحمل الفترة والوسوم، فعدد صفوف القائمة = الرقم */
-  const cx = activeFilter()?.ctx || null;
-  const cxHref = (h) => cx ? withCtx(h, cx) : h;
-  const stats = PULSE_KEYS.map(k => ({ key: k, ...PULSE[k], n: m.counts[k], arrow: pulseArrow(m.counts[k], prev[k]), href: cxHref(pulseHref(k, lv)) }));
-  if (cx) for (const k of m.kinds || []) k.href = cxHref(k.href);
-  return { ...m, today, annualHref, name: levelName(full, level), owner, sentence: pulseSentence(m.counts, m.works), stats };
+  /* R3/P1a: روابط الأرقام الكبرى تحمل الفترة والوسوم (ctxHref)، فعدد صفوف القائمة = الرقم؛
+     وبلا «المحافظ» لا «0 متأخر»: يبقى «يحتاج انتباهك» وحده */
+  const stats = PULSE_KEYS.filter(k => m.portfolios || k === 'need')
+    .map(k => ({ key: k, ...PULSE[k], n: m.counts[k], arrow: pulseArrow(m.counts[k], prev[k]), href: pulseHref(k, lv) }));
+  for (const k of m.kinds || []) k.href = ctxHref(k.href);
+  const out = { ...m, today, annualHref, name: levelName(full, level), owner, stats, cxNote: contextNote(cx, m), filtered: isTagged() };
+  return { ...out, verdict: kpisOf(out, m.top && !m.brandId ? '' : out.name).verdict };   /* P1a: الحكم من execVerdict وحدها */
+}
+
+/* جملة الحكم وفيها رأسها بارزاً («تحتاج تدخلك» / «على المسار») */
+export function verdictHtml(v) {
+  const i = v.head ? v.text.indexOf(v.head) : -1;
+  return i < 0 ? esc(v.text) : `${esc(v.text.slice(0, i))}<b>${esc(v.head)}</b>${esc(v.text.slice(i + v.head.length))}`;
+}
+/* P1a: وسوم السياق على الأعمال وحدها (المحفظة والحالة والنوع) لا تصفّي المقاعد والمتطلبات والمهام والاجتماعات: يُسمّى ما لم يُصفَّ */
+function contextNote(cx, m) {
+  const on = [['k', 'المحفظة'], ['s', 'الحالة'], ['t', 'النوع']].filter(([k]) => cx?.tags?.[k]?.length).map(([, l]) => l);
+  if (!on.length) return '';
+  const rest = [['seats', 'المقاعد'], ['reqs', 'المتطلبات'], ['mi', 'اجتماعات MI'], ['task', 'المهام']].filter(([k]) => m.needs.all.some(n => n.type === k)).map(([, l]) => l);
+  return rest.length ? `فلتر ${on.join(' و')} يصفّي الأعمال وحدها؛ و«يحتاج انتباهك» يشمل بلا تصفية: ${rest.join('، ')}.` : '';
+}
+export const contextNoteHtml = (m) => m.cxNote ? `<p class="it-muted kpi-cx-note" data-cx-unfiltered role="note">${esc(m.cxNote)}</p>` : '';
+/* P1a: صفحة لا يصفّي شريطُ السياق كل ما فيها تقول ذلك (وسم محفظة أو مجلس أو حالة أو نوع نشط) */
+export const unfilteredNote = (text) => (isTagged() ? `<p class="it-muted kpi-cx-note" data-cx-unfiltered role="note">${esc(text)}</p>` : '');
+/* P1a: سطر البند: «متأخر» مرة واحدة إن بدأ السبب بها («متأخر 5 أيام: مرحلة …») */
+export function needSubHtml(n) {
+  const sub = String(n.sub || ''), label = String(n.label || '');
+  if (label && sub.startsWith(label)) return `<span class="ck-need-type">${esc(label)}</span>${esc(sub.slice(label.length))}`;
+  return `${label ? `<span class="ck-need-type">${esc(label)}</span> · ` : ''}${esc(sub)}`;
 }
 
 /* L5: الجملة الواحدة والأرقام الثلاثة أعلى «نظرة» */
 function pulseHtml(m) {
-  const s = m.sentence;
+  const s = m.verdict;
   return `<section class="ck-pulse tone-${attr(s.tone)}" data-ck-pulse aria-labelledby="ck-pulse-h">
-    <p class="ck-verdict" id="ck-pulse-h" data-ck-verdict="${attr(s.tone)}"><span aria-hidden="true">${s.icon}</span> <b>${esc(s.head)}</b> — <span>${esc(s.text)}</span></p>
+    <p class="ck-verdict" id="ck-pulse-h" data-ck-verdict="${attr(s.tone)}"><span aria-hidden="true">${s.icon}</span> <span>${verdictHtml(s)}</span></p>
     <ul class="ck-stats" role="list">${m.stats.map(x => {
       const a = x.arrow;
       const aria = `${x.label}: ${x.n}${a ? ' · ' + a.label : ''} — افتح القائمة`;
@@ -124,7 +150,7 @@ function pulseHtml(m) {
         <span class="ck-stat-row"><b class="ck-stat-n tnum">${x.n}</b>${a ? `<span class="ck-arrow ${attr(a.dir)}${a.good === true ? ' good' : a.good === false ? ' bad' : ''}" data-ck-arrow="${attr(a.dir)}" aria-hidden="true">${a.glyph}${a.delta ? `<small class="tnum">${a.delta}</small>` : ''}</span>` : ''}</span>
       </a></li>`;
     }).join('')}</ul>
-    <div class="kpi-aside">${decisionsChip(kpisOf(m), decHref(m))}${glossaryHtml()}</div>
+    <div class="kpi-aside">${decisionsChip(kpisOf(m), decHref(m))}${glossaryHtml()}</div>${contextNoteHtml(m)}
   </section>`;
 }
 
@@ -159,10 +185,10 @@ export function kindCard(k, top) {
   const lab = HEALTH_KEYS.filter(h => k.health[h]).map(h => `${HEALTH_LABEL[h]} ${k.health[h]}`).join('، ') || 'بلا حكم صحة';
   return `<a class="ck-kind ${attr(k.tone)}" data-ck-kind="${attr(k.id)}" href="${attr(k.href)}">
     <span class="ck-kind-head"><span class="ck-kind-icon" aria-hidden="true">${k.icon}</span><span class="ck-kind-name">${esc(k.label)}</span>
-      <b class="ck-kind-n tnum">${k.n}</b><small>عمل</small></span>
+      <b class="ck-kind-n tnum">${k.n}</b><small>${beside(k.n, 'work')}</small></span>
     <span class="ck-health" role="img" aria-label="${attr(lab)}">${tot ? HEALTH_KEYS.filter(h => k.health[h]).map(h => `<i class="${h}" style="flex:${k.health[h]}"></i>`).join('') : '<i class="none"></i>'}</span>
     <span class="ck-legend">${HEALTH_KEYS.filter(h => h !== 'paused' || k.health.paused).map(h => `<span><i class="ck-dot ${h}" aria-hidden="true"></i>${HEALTH_LABEL[h]} <b class="tnum">${k.health[h]}</b></span>`).join('')}</span>
-    <span class="ck-soon" data-ck-soon>◆ <b class="tnum">${k.soon}</b> ${k.soon === 1 ? 'معلم' : 'معالم'} خلال ${SOON_DAYS} يوماً</span>
+    <span class="ck-soon" data-ck-soon>◆ <b class="tnum">${k.soon}</b> ${beside(k.soon, ['معلم', 'معلمان', 'معالم', 'معلماً'])} خلال ${SOON_DAYS} يوماً</span>
     ${k.pfs != null ? `<span class="ck-soon" data-ck-kind-pfs>${esc(countsLine({ portfolio: k.pfs }))}</span>` : ''}
     ${k.finance && k.finance.redRisks ? `<span class="ck-risk" data-ck-risk>⚠ <b class="tnum">${k.finance.redRisks}</b> خطر أحمر</span>` : ''}
     ${top && k.split.length ? `<span class="ck-split" data-ck-split>${k.split.map(s => `${esc(nm(s.name))} <b class="tnum">${s.n}</b>`).join(' · ')}</span>` : ''}
@@ -174,7 +200,7 @@ function followRow(n) {
   return `<li class="ck-need follow" data-ck-need="${attr(n.type)}" data-ck-follow>
     <span class="ck-need-icon ${attr(n.type)}" aria-hidden="true">${n.icon}</span>
     <span class="ck-need-body"><a class="ck-need-title" href="${attr(n.href)}">${esc(n.type === 'task' ? n.title : nm(n.title))}</a>
-      <span class="ck-need-sub"><span class="ck-need-type">${esc(n.label)}</span> · ${esc(n.sub)}</span></span>
+      <span class="ck-need-sub">${needSubHtml(n)}</span></span>
     <span class="ck-pill" data-ck-follow-badge>للمتابعة</span></li>`;
 }
 
@@ -182,7 +208,7 @@ function needRow(n, i) {
   return `<li class="ck-need" data-ck-need="${attr(n.type)}"${i >= NEED_LIMIT ? ' data-ck-extra hidden' : ''}>
     <span class="ck-need-icon ${attr(n.type)}" aria-hidden="true">${n.icon}</span>
     <span class="ck-need-body"><span class="ck-need-title">${esc(n.type === 'task' ? n.title : nm(n.title))}</span>
-      <span class="ck-need-sub"><span class="ck-need-type">${esc(n.label)}</span> · ${esc(n.sub)}</span></span>
+      <span class="ck-need-sub">${needSubHtml(n)}</span></span>
     <a class="ck-act" href="${attr(n.href)}" data-ck-act="${attr(n.type)}">${esc(n.action)}</a></li>`;
 }
 
@@ -190,8 +216,7 @@ function needRow(n, i) {
 export function queueHref(m) {
   const q = new URLSearchParams({ f_o: m.orgId || '' });
   if (m.brandId) q.set('f_b', m.brandId);
-  const cx = activeFilter()?.ctx;   /* R3: الطابور بالسياق نفسه */
-  return cx ? withCtx('#queue?' + q.toString(), cx) : '#queue?' + q.toString();
+  return ctxHref('#queue?' + q.toString());   /* R3: الطابور بالسياق نفسه */
 }
 
 /* D1: «أغلقه رسمياً» الذي يقدر عليه المستخدم ← رابط «أغلق الكل» إلى الطابور (المعاينة والتراجع هناك) */
@@ -219,7 +244,7 @@ export function cockpitHtml(m) {
       </div>
     </header>
     ${m.portfolios ? `<section class="ck-layer" data-ck-layer="kinds" aria-labelledby="ck-kinds-h">
-      <div class="ck-layer-head"><h3 class="ck-h" id="ck-kinds-h">${TERMS.track.plural}</h3><small class="tnum" data-terms-counts>${esc(countsLine({ track: m.kinds.length, portfolio: m.pfTotal || 0 }))}</small><small class="tnum" data-one-works="${m.works}">${m.works} عمل في النطاق · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></div>
+      <div class="ck-layer-head"><h3 class="ck-h" id="ck-kinds-h">${TERMS.track.plural}</h3><small class="tnum" data-terms-counts>${esc(countsLine({ track: m.kinds.length, portfolio: m.pfTotal || 0 }))}</small><small class="tnum" data-one-works="${m.works}">${esc(count(m.works, 'work'))} في النطاق · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></div>
       <div class="ck-kinds">${m.kinds.map(k => kindCard(k, m.top)).join('')}</div>
     </section>` : ''}
     <section class="ck-layer ck-needs" data-ck-layer="needs" aria-labelledby="ck-needs-h">

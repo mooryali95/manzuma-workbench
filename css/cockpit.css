@@ -174,7 +174,7 @@
 .ck-verdict{ font-size:20px; line-height:1.6; font-weight:600; color:var(--ink-1); }
 .ck-verdict b{ font-weight:800; }
 .ck-pulse.tone-red .ck-verdict b{ color:var(--danger); }
-.ck-pulse.tone-amber .ck-verdict b{ color:var(--warn); }
+.ck-pulse.tone-amber .ck-verdict b{ color:var(--warn-ink); }
 .ck-pulse.tone-green .ck-verdict b{ color:var(--good); }
 .ck-stats{ display:grid; gap:12px; grid-template-columns:repeat(3, minmax(0,1fr)); }
 .ck-stat{ display:grid; gap:6px; height:100%; padding:14px 16px; border-radius:var(--r-lg); background:var(--gold-bg-soft);
@@ -244,3 +244,19 @@
 .optools .tools-item{ text-decoration:none; color:inherit; }
 #tools-pop{ inset-inline-start:auto; inset-inline-end:0; max-width:calc(100vw - 32px); max-height:calc(100vh - 90px); overflow-y:auto; }
 .q-head-acts{ display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+
+/* ─── P1a «حكم واحد»: سطر الحكم ووصف الحركة تحته، وسبب التأخر في صفحة العمل والدرج ─── */
+.vd-line{ font-weight:700; }
+.vd-line b{ font-weight:800; }
+.vd-line.tone-red b{ color:var(--danger); }
+.vd-flow{ display:block; font-size:var(--fs-sm); font-weight:400; color:var(--ink-3); }
+.mx-one{ margin:0 0 var(--s-2); font-size:var(--fs-lg); line-height:1.7; }
+.kpi-basis + .kpi-basis{ margin-block-start:var(--s-1); }
+.rm-basis{ display:flex; flex-wrap:wrap; gap:var(--s-1); margin:0 0 var(--s-2); }
+.rm-basis .kpi-basis{ margin:0; }
+.wv{ display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; margin:6px 0; font-size:var(--fs-md); line-height:1.7; }
+.wv-why{ color:var(--ink-2); overflow-wrap:anywhere; }
+.it-hero .wv-why{ color:var(--on-brand); }
+.dd-facts .wv-why{ display:block; margin-block-start:4px; }
+.wv-acts{ display:flex; flex-wrap:wrap; justify-content:center; gap:var(--s-2); margin-block-start:14px; }
+.mx-cov{ display:block; color:var(--ink-3); }
