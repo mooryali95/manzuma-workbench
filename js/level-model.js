@@ -200,10 +200,37 @@ export function workHome(view, params = {}, full = null) {
   const h = pageLevel(view, { id: p.id, pf: p.pf }, full);
   return h?.known ? { orgId: h.orgId, brandId: h.brandId } : null;
 }
-/* P1b: رابط عمل بلا مستوى يُفتح أول مرة (رابط مشارَك أو جديد) ← القمة صراحةً، لا آخر مستوى محفوظ */
-export function bootWorkParams(view, params = {}) {
+/**
+ * P1b: مستوى التبويب عند فتح صفحة عمل. يعيد المستوى الجديد، أو null (يبقى ما اختاره المستخدم).
+ *  boot: أول رسم في تبويب جديد (رابط مشارَك أو جديد): مستوى الرابط، وبلا مستوى ← القمة.
+ *  fresh: مدخل تاريخ لم يُرسم من قبل (رابط لُصق بمستوى صريح f_o/f_b). الرجوع إلى مدخل رُسم ليس fresh: يبقى آخر اختيار.
+ */
+export function workLevel(view, params = {}, full = null, { boot = false, fresh = false } = {}) {
+  if (!WORK_VIEWS.has(view)) return null;
   const p = params || {};
-  return WORK_VIEWS.has(view) && !['f_o', 'f_b', 'f_c', 'f_pf'].some(k => k in p) ? { ...p, f_o: '' } : p;
+  if (boot) return ['f_o', 'f_b', 'f_c', 'f_pf'].some(k => k in p) ? urlLevel(view, p, full) : { ...TOP };
+  return fresh && ('f_o' in p || 'f_b' in p) ? urlLevel(view, p, full) : null;
+}
+/* P1b: رابط صفحة العمل يحمل المستوى المختار وحده؛ فلاتر الصفحات الأخرى (f_c/f_pf/council) لا تتبعها */
+export function workRouteParams(params = {}, level = TOP) {
+  const out = { ...params };
+  for (const k of ['f_c', 'f_pf', 'council', 'f_b']) delete out[k];
+  out.f_o = S(level?.orgId);
+  if (level?.brandId) out.f_b = S(level.brandId);
+  const keys = new Set([...Object.keys(params), ...Object.keys(out)]);
+  const changed = [...keys].some(k => (k in params) !== (k in out) || S(params[k]) !== S(out[k]));
+  return { params: changed ? out : params, changed };
+}
+/**
+ * P1b: من بيت المحفظة إلى صفحة مفلترة بها { f_o, f_b?, f_pf } (تبويبات القسم وروابط الصفحة معاً).
+ *  المحفظة داخل المستوى (أو في القمة): المستوى كما هو والمحفظة فلتر.
+ *  خارجه: ينتقل المستوى إلى كيان المحفظة (بتنبيه «انتقلت إلى…» المعتاد)، فلا يسقط الفلتر بصمت.
+ */
+export function portfolioScopeParams(full, pfId, level = TOP) {
+  const pf = byId(full?.portfolios, pfId);
+  const inside = (!level?.orgId && !level?.brandId) || !pf || applyLevel(full, level).has(pf.council_id);
+  const at = inside ? level : { orgId: pf.council_id != null ? fromCouncil(full, pf.council_id)?.orgId : null, brandId: null };
+  return { f_o: S(at?.orgId), ...(at?.brandId ? { f_b: S(at.brandId) } : {}), f_pf: S(pfId) };
 }
 const WORK_THIS = { item: 'هذا العمل', project: 'هذا العمل', concept: 'هذا المفهوم', portfolio: 'هذه المحفظة' };
 /**

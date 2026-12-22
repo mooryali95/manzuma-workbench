@@ -22,6 +22,8 @@ import { findWorkRow } from '../links-model.js';
 import { isDone as statusDone } from '../metrics.js';
 import { navMode } from './hub-tabs.js';
 import { openPlanTasks, completeOps, closePatch, reopenPatch, syncFor, PENDING_NOTE, isClosed, closeStateOf } from '../close-model.js';
+import { guardEdit } from './edit-guard.js';
+import { plannerWrite, writeAllowed } from '../write-gate.js';
 
 const doneStatus = (r) => statusDone(r?.status);
 /* D1: الملغى منجز في العدّ، لكنه يُعرض «ملغى» محايداً لا «مكتمل» */
@@ -90,6 +92,8 @@ export async function openCloseSheet(store, item, after) {
 
   const el = openInfoSheet({ title: `أغلق «${item.name}»`, kicker: '✅ إغلاق المشروع', cls: 'cw-sheet', html: '<div data-cw></div>' });
   const host = el.querySelector('[data-cw]');
+  /* كُتب في المخطِّط ولم يُغلق هنا بعد، أو فيه ملاحظة: لا يُغلق بتبديل الوضع */
+  guardEdit(el, { close: closeObjectSheet, dirty: () => st.busy || st.plannerWritten || !!st.note.trim() || st.day !== today });
   let base = null;   /* updated من load، لكشف التعارض */
 
   const confirmLabel = () => {
@@ -146,7 +150,7 @@ export async function openCloseSheet(store, item, after) {
   };
 
   async function confirm() {
-    if (st.busy) return;
+    if (st.busy || !writeAllowed()) return;   /* P1b: البوابة قبل أي كتابة في المخطِّط، فلا إغلاق ناقص */
     if (!linked) return finish('local', 0);
     /* كُتب في المخطِّط وتعذّر الإغلاق هنا: إعادة المحاولة محلياً فقط، بلا إعادة إرسال العمليات */
     if (st.plannerWritten) return finish('synced', st.plannerDone);
@@ -154,7 +158,7 @@ export async function openCloseSheet(store, item, after) {
     if (!wantPlanner) return finish(syncFor({ linked: true, plannerDone: st.planKnown && !st.tasks.length }), 0);
     if (!store.online) { st.failed = 'انقطع الاتصال: لا كتابة في المخطِّط دون اتصال'; render(); return; }
     st.busy = true; render();
-    const r = await store.adapter.savePlanOps(item.planner_project_id, base, completeOps(st.tasks)).catch(e => ({ ok: false, error: errorAr(e) }));
+    const r = await plannerWrite(() => store.adapter.savePlanOps(item.planner_project_id, base, completeOps(st.tasks))).catch(e => ({ ok: false, error: errorAr(e) }));
     st.busy = false;
     if (r?.ok) {
       st.plannerWritten = true; st.plannerDone = st.tasks.length;

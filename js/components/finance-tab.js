@@ -144,7 +144,7 @@ export function renderFinanceTab(el, store, item, { readOnly: archived = false, 
     ${warns.length ? `<div class="fin-warns">${warns.map(w => `<span class="fin-chip" data-tone="${w.key === 'risk_unmitigated' ? 'red' : 'amber'}" data-warn="${w.key}">⚠ ${esc(w.text)}</span>`).join('')}</div>` : ''}
     ${archived ? '<p class="fin-note">العمل مؤرشف: للقراءة فقط.</p>' : ''}
     <div class="fin-cards">${budgetCard}${valueCard}</div>
-    ${changeOrdersHtml(store, item, { readOnly })}
+    ${changeOrdersHtml(store, item, { readOnly: archived })   /* P1b: قرار المجلس باقٍ في «القيادة» */}
     ${riskCard}`;
 
   /* ─── الأفعال ─── */

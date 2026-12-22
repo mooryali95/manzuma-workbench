@@ -8,6 +8,7 @@ import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات
 import { linkCandidates, LINK_ROLES, linkProblem } from '../links-model.js';
 import { addLink } from '../links-actions.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { guardEdit } from './edit-guard.js';
 
 const ROLE_ORDER = ['serves', 'founds', 'shares', 'depends'];
 
@@ -43,6 +44,7 @@ export function openLinkSearch(store, item, { after } = {}) {
       <p class="it-muted">الموطن لا يتغير؛ يظهر العمل في المكان المرتبط بشارة 🔗، والمالية تبقى في موطنه.</p>
     </div>`;
   document.body.append(back, m);
+  guardEdit(m, { close: () => close() });
   const list = m.querySelector('[data-ls-list]');
   const picked = m.querySelector('[data-ls-picked]');
   const draw = () => {

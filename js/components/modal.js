@@ -5,6 +5,7 @@
 
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastError, toastInfo } from './toast.js';
+import { guardEdit } from './edit-guard.js';
 
 let modalEl = null, backdropEl = null;
 let onConfirm = null, onCancel = null;
@@ -69,7 +70,7 @@ function ensure() {
   });
   modalEl.querySelector('#modal-confirm').addEventListener('click', async () => {
     const btn = modalEl.querySelector('#modal-confirm');
-    if (btn.dataset.busy === '1') return;            /* منع الإرسال المزدوج */
+    if (btn.dataset.busy === '1' || modalEl.dataset.modeLock) return;            /* منع الإرسال المزدوج */
 
     modalEl.querySelectorAll('.field-invalid').forEach(clearField);
     /* تحقق مرئي: الحقول الإلزامية الفارغة تتوهج ولا يُغلق النموذج */
@@ -206,6 +207,7 @@ function openShell() {
   document.body.append(backdropEl, modalEl);
   backdropEl.dataset.open = 'true';
   modalEl.dataset.open = 'true';
+  guardEdit(modalEl, { close, dirty: isDirty });   /* P1b: تبديل الوضع والنافذة مفتوحة */
 }
 
 /**

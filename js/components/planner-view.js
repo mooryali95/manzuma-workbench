@@ -14,6 +14,7 @@ import { planNameFor } from '../plan-naming.js';
 import { prefs, isArray } from '../prefs.js';
 import { systemWrite } from '../write-gate.js';   /* P1b */
 import { isLeadView } from './hub-tabs.js';   /* P1b */
+import { guardEdit } from './edit-guard.js';
 
 const PLANNER_URL = 'https://planner.sunkvalue.com';
 const PENDING_KEY = 'manzuma.pendingPlans';
@@ -304,6 +305,7 @@ function pickerShell(item, isBrand = false) {
   bd.addEventListener('click', closePicker);
   m.querySelectorAll('[data-pp="x"]').forEach(b => b.addEventListener('click', closePicker));
   document.addEventListener('keydown', escClose);
+  guardEdit(m, { close: closePicker, dirty: () => false });   /* اختيار فقط: لا كتابة تضيع */
   return m;
 }
 function escClose(e) { if (e.key === 'Escape') closePicker(); }

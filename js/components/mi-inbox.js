@@ -8,6 +8,7 @@
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm, fieldError } from './modal.js';
 import { homeChoices, worksWithin, PICK_PF } from '../home-choices.js';   /* P1b */
+import { resolveHome } from '../hierarchy-model.js';
 import { confirmDiff } from './impact-dialog.js';
 import { toastError, toastSuccess, toastInfo } from './toast.js';
 import { offerUndo } from './undo.js';
@@ -275,13 +276,19 @@ async function runImport(store, r, d, again) {
 
 function decide(store, r, i, again) {
   const full = store.full || {};
-  /* P1b: أعمال جهة الاجتماع وحدها، ولا يُختار أول عمل نيابة عنك */
-  const wk = worksWithin(full, works(full), { orgId: r.entity_key && r.entity_key !== GENERAL ? S(r.entity_key) : null });
+  /* P1b: أعمال جهة الاجتماع أولاً ثم بقية الأعمال الحية (والعمل المرتبط منها)، ولا يُختار أول عمل نيابة عنك */
+  const all = works(full);
+  const near = worksWithin(full, all, { orgId: r.entity_key && r.entity_key !== GENERAL ? S(r.entity_key) : null });
+  const linked = all.find(w => w.value === S(r.item_id)) || null;
+  /* ما هو خارج جهة الاجتماع يُسمّى كيانه، فلا يُختار سهواً */
+  const orgOfWork = (w) => { const c = resolveHome((full[w.tb] || []).find(x => S(x.id) === w.value), full).councilId; return S((full.councils || []).find(x => S(x.id) === S(c))?.org_id); };
+  const wk = [...new Set([...near, ...(linked ? [linked] : []), ...all])]
+    .map(w => { if (near.includes(w)) return w; const o = orgOfWork(w); return o ? { ...w, label: `${w.label} · ${entityName(full, o)}` } : w; });
   if (!wk.length) { toastError('لا عمل حياً يُسجَّل عليه القرار'); return; }
   const d = pending(r).decisions[i];
   openForm({ title: 'اعتماد قرار من الاجتماع', confirmLabel: 'معاينة…',
     intro: `<p class="mi-quote">«${esc(d.text)}»</p><p class="muted">يُسجَّل في سجل القرارات على العمل المختار (السجل لا يُحذف منه؛ يُصحَّح بـ«تصحيح»).</p>`,
-    fields: [{ name: 'item', label: 'على أي عمل؟', type: 'select', value: S(r.item_id) && wk.some(w => w.value === S(r.item_id)) ? S(r.item_id) : wk.length === 1 ? wk[0].value : '', options: [{ value: '', label: 'اختر العمل…' }, ...wk], required: true }],
+    fields: [{ name: 'item', label: 'على أي عمل؟', type: 'select', value: linked ? linked.value : near.length === 1 ? near[0].value : wk.length === 1 ? wk[0].value : '', options: [{ value: '', label: 'اختر العمل…' }, ...wk], required: true }],
     confirm: (v) => { setTimeout(async () => {
       const w = wk.find(x => x.value === v.item);
       const ok = await confirmDiff({ title: 'معاينة القرار', summary: `سيُسجَّل قرار واحد على «${w.label}».`, items: [{ head: w.label, plus: [d.text] }], confirmLabel: 'اعتمد' });

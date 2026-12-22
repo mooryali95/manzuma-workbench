@@ -23,8 +23,8 @@ test('Store يمر بالبوابة في assertWrite وmarkLocalWrite', () => {
   const src = readFileSync(new URL('../js/store.js', import.meta.url), 'utf8');
   assert.match(src, /assertWrite\(act = ''\) \{\n\s+checkWriteGate\(act\);/);
   assert.match(src, /markLocalWrite\(act = ''\) \{ checkWriteGate\(act\);/);
-  /* P1b: اسم الفعل المستثنى يمرّره recordDecision وحده */
-  assert.deepEqual([...src.matchAll(/(?:assertWrite|markLocalWrite)\('(\w+)'\)/g)].map(m => m[1]), ['decision', 'decision']);
+  /* P1b: اسم الفعل المستثنى يمرّره اعتماد القرار وحده: recordDecision وrecordChangeDecision (أمر التغيير) */
+  assert.deepEqual([...src.matchAll(/(?:assertWrite|markLocalWrite)\('(\w+)'\)/g)].map(m => m[1]), ['decision', 'decision', 'decision']);
 });
 
 test('P1b: المجسّ يستثني «decision» على صفحات التفاصيل وحدها، ولا يمنح شيئاً غيره', () => {

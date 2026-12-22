@@ -14,7 +14,7 @@ import { kindOptions, isKind } from '../phase-kind.js';
 import { renderGantt } from '../components/gantt.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
-import { offerUndoDelete, offerUndo } from '../components/undo.js';
+import { offerUndoDelete, offerUndoConvert } from '../components/undo.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
 import { escapeText, escapeAttr, addMonths } from '../utils.js';
 import { riyadhToday, gregorian, addDays } from '../dates.js';
@@ -24,6 +24,7 @@ import { historyOf } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, bindDoneToggles } from '../components/decisions-ui.js';
 import { isLeadView } from '../components/hub-tabs.js';   /* P1b */
 import { renderPlanStatus, planSyncingBanner } from '../components/plan-status.js';
+import { scopedState } from '../scope-sync.js';
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
   linkAuditEntry, clickupPanelHtml
@@ -210,9 +211,8 @@ export function renderProjectDetail(root, store, router, params) {
 
 function findProject(store, id) {
   /* Look in both projects and initiatives */
-  return (store.state.projects || []).find(p => String(p.id) === String(id))
-      || (store.state.initiatives || []).find(p => String(p.id) === String(id))
-      || (store.state.products || []).find(p => String(p.id) === String(id));   /* v6.33 */
+  const at = (st) => { for (const t of ['projects', 'initiatives', 'products']) { const r = (st?.[t] || []).find(p => String(p.id) === String(id)); if (r) return r; } return null; };   /* v6.33 */
+  return at(store.state) || at(scopedState(store));   /* P1b: كصفحة العمل الأم */
 }
 
 /* ─── Phase dependency helpers (v4.3) ─── */
@@ -379,26 +379,11 @@ function toggleKind(store, router, project) {
     confirmLabel: 'تأكيد',
     onConfirm: async () => {
       try {
-        const tblOld = isProject ? 'projects' : 'initiatives';
-        const tblNew = isProject ? 'initiatives' : 'projects';
-        await store.actUpdate(tblOld, project.id, { entity_type: newKind });
-        /* move row between in-memory categories */
-        const arrOld = store.state[tblOld] || [];
-        const arrNew = store.state[tblNew] || [];
-        const idx = arrOld.findIndex(p => String(p.id) === String(project.id));
-        if (idx > -1) {
-          const moved = arrOld.splice(idx, 1)[0];
-          moved.entity_type = newKind;
-          arrNew.push(moved);
-        }
-        await store.logAudit({
-          action: isProject ? 'project_to_initiative' : 'initiative_to_project',
-          entity_type:'project', entity_id:String(project.id),
-          summary_ar:`«${project.name}» ${isProject ? '→ مبادرة' : '→ مشروع'}`
-        });
-        /* P1b (nav-10): التحويل قابل للعكس كغيره */
+        /* P1b (nav-10): التحويل المشترك (ينقل السجل ويسجّل)، وقابل للعكس كغيره */
         const [was, now] = isProject ? ['project', 'initiative'] : ['initiative', 'project'];
-        offerUndo(`حُوّل «${project.name}» إلى ${newKind}`, () => store.convertItemKind({ id: project.id, name: project.name }, now, was), () => router.refresh());
+        const before = { ...project };
+        await store.convertItemKind(project, was, now);
+        offerUndoConvert(store, { before, from: was, to: now, message: `حُوّل «${project.name}» إلى ${newKind}`, after: () => router.refresh() });
         router.refresh();
       } catch (e) { toastError('فشل: ' + e.message); }
     }

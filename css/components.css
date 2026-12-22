@@ -671,6 +671,8 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 /* ═══ v5.2 — التكامل: تحقق مرئي، هيكل انتظار، انتقالات ═══ */
 
 /* الحقل غير الصالح */
+/* P1b: نافذة تعديل بقيت مفتوحة بعد التحول إلى «القيادة» (edit-guard.js) */
+.mode-lock-note{ display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:0 0 12px; padding:10px 12px; border-radius:var(--r-sm); background:var(--warn-bg); color:var(--warn-ink); font-size:13px; }
 .field-error{
   display:none; font-size:var(--fs-2xs); color:var(--danger);
   margin-top:4px; font-weight:700;

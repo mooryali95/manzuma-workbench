@@ -8,7 +8,6 @@
  */
 
 import { liveBrand } from './level-model.js';
-const ITEM_TABLES = ['projects', 'initiatives', 'products'];
 
 /**
  * v6.64: رابط قديم بمجلس لم يعد حياً (حُذف، دُمج، أُرشف) ← معاملات بلا ذلك المجلس.
@@ -45,10 +44,9 @@ export function deriveScope(view, params = {}, store = null) {
     pfId = String(p.pf);
     portfolio = (store?.full?.portfolios || store?.state?.portfolios || []).find(x => String(x.id) === pfId) || null;
     if (portfolio) councilId = portfolio.council_id || store?.currentCouncil?.id || null;
-  } else if ((view === 'item' || view === 'project') && p.id && !store?.inScope?.(ITEM_TABLES, p.id)) {
-    councilId = store?.councilOfNode?.('item:' + p.id) ?? null;
-  } else if (view === 'concept' && p.id && !store?.inScope?.(['concepts'], p.id)) {
-    councilId = store?.councilOfNode?.('concept:' + p.id) ?? null;
+  /* P1b: صفحة العمل والمفهوم من مجلسها هي في كل رسم، لا من فلتر أو مجلس باقٍ من صفحة أخرى */
+  } else if ((view === 'item' || view === 'project' || view === 'concept') && p.id) {
+    councilId = store?.councilOfNode?.((view === 'concept' ? 'concept:' : 'item:') + p.id) ?? null;
   } else if (p.f_pf && String(p.f_pf).split(',').filter(Boolean).length === 1) {   /* U1: محفظة في أي صفحة */
     pfId = String(p.f_pf).split(',')[0];
     portfolio = (store?.full?.portfolios || store?.state?.portfolios || []).find(x => String(x.id) === pfId) || null;

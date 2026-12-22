@@ -282,7 +282,7 @@ export class Store {
     if (!['approved', 'rejected'].includes(verdict)) throw new Error('حكم غير صالح');
     this.assertOnline('ruya');
     if (!this.adapter.recordChangeDecision) throw new Error('قرار أوامر التغيير غير متاح في هذا الوضع');
-    this.markLocalWrite();
+    this.markLocalWrite('decision');   /* P1b: قرار المجلس على أمر التغيير اعتماد قرار: باقٍ في «القيادة» */
     const row = await this.adapter.recordChangeDecision(String(item.id), changeOrderId, verdict, outcome);
     if (row) {
       const log = this._arr('decisions');
@@ -949,11 +949,14 @@ export class Store {
   }
 
   /* ─── تحويل نوع العنصر (v4.7): منتج ⇄ مبادرة ⇄ مشروع ─── */
-  async convertItemKind(item, oldKindUi, newKindUi) {
+  /* patch: حقول تُكتب مع النوع في التحديث نفسه (التراجع عن تحويل) */
+  async convertItemKind(item, oldKindUi, newKindUi, patch = {}) {
     const AR = ITEM_KIND_AR, TBL = ITEM_KIND_TABLE;
     if (oldKindUi === newKindUi) return false;
     this.assertWrite();
-    await this.actUpdate(TBL[oldKindUi], item.id, { entity_type: AR[newKindUi] });
+    const saved = await this.actUpdate(TBL[oldKindUi], item.id, { ...patch, entity_type: AR[newKindUi] });
+    /* قاعدة الخادم تشتق النوع من حالة العميل: إن أبقته فالتحويل لم يتم، ولا يُقال غير ذلك */
+    if (saved?.entity_type && saved.entity_type !== AR[newKindUi]) throw new Error(`بقي النوع «${saved.entity_type}»: حالة العميل تحدده، فغيّرها أولاً`);
     /* نقل السجل بين السلال في الذاكرة */
     const arrOld = this._arr(TBL[oldKindUi]);
     const idx = arrOld.findIndex(p => String(p.id) === String(item.id));

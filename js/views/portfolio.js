@@ -15,7 +15,7 @@ import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, syncFilter, saveFilter, textMatch } from '../filter-model.js';
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
-import { offerUndoEdit, offerUndo } from '../components/undo.js';
+import { offerUndoEdit, offerUndoConvert } from '../components/undo.js';
 import { countsForConcept, projectStatus, uid } from '../models.js';
 import { count as arN } from '../ar.js';
 import { escapeText } from '../utils.js';
@@ -62,6 +62,12 @@ export function linkedSectionHtml(store, kind, id) {
 }
 import { conceptItems, itemLink, computePortfolioStats } from '../portfolio-model.js';   /* CC-4 */
 import { drillAttrs } from '../drill-model.js';   /* C2 */
+import { effectiveParams, hashRoute } from '../scope.js';
+import { urlLevel, portfolioScopeParams } from '../level-model.js';
+
+/* P1b: رابط من بيت المحفظة إلى صفحة مفلترة بها، بالقاعدة نفسها لتبويبات القسم (portfolioScopeParams) */
+const pfHref = (store, view, pfId) => `#${view}?${new URLSearchParams(portfolioScopeParams(store.full, pfId,
+  store.orgsEnabled ? urlLevel('portfolio', effectiveParams(hashRoute().params), store.full) : {}))}`;
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
@@ -472,12 +478,10 @@ export async function openEditItemModal(store, router, item) {
         /* التراجع لما لم يغيّر النوع (تحويل النوع ينقل العنصر بين الجداول) */
         if (saved && !(data._kind && data._kind !== item._kind)) offerUndoEdit(store, TBL_BY_KIND[item._kind], item, patch, data.name, () => router.refresh());
         else if (saved) {
-          /* P1b (nav-10): تحويل النوع يُعاد بالعكس، ثم القيم السابقة لما تغيّر معه */
+          /* P1b (nav-10): تحويل النوع يُعاد مع القيم السابقة لما تغيّر معه */
           const was = Object.fromEntries(Object.keys(patch).filter(k => JSON.stringify(item[k] ?? null) !== JSON.stringify(patch[k] ?? null)).map(k => [k, item[k] ?? null]));
-          offerUndo(`حُوّل «${data.name}» إلى ${{ product: 'منتج', initiative: 'مبادرة', project: 'مشروع' }[data._kind] || 'نوع آخر'}`, async () => {
-            await store.convertItemKind({ ...item, name: data.name }, data._kind, item._kind);
-            if (Object.keys(was).length) await store.actUpdate(TBL_BY_KIND[item._kind], item.id, was, `تراجع عن تحويل «${item.name}»`);
-          }, () => router.refresh());
+          offerUndoConvert(store, { before: item, from: item._kind, to: data._kind, was,
+            message: `حُوّل «${data.name}» إلى ${{ product: 'منتج', initiative: 'مبادرة', project: 'مشروع' }[data._kind] || 'نوع آخر'}`, after: () => router.refresh() });
         }
         else toastSuccess('تم التحديث');
         router.refresh();
@@ -622,8 +626,8 @@ export function renderPortfolioHome(root, store, router, params = {}) {
     </section>
 
     <nav class="ph-links" aria-label="روابط">
-      <a href="#roadmap?f_pf=${attr(encodeURIComponent(pfId))}">${icon('roadmap')} الخطة الشاملة</a>
-      <a href="#structure?f_pf=${attr(encodeURIComponent(pfId))}">${icon('structure')} هيكل هذه المحفظة</a>
+      <a href="${attr(pfHref(store, 'roadmap', pfId))}">${icon('roadmap')} الخطة الشاملة</a>
+      <a href="${attr(pfHref(store, 'structure', pfId))}">${icon('structure')} هيكل هذه المحفظة</a>
       <a href="#map?key=${attr(encodeURIComponent('portfolio:' + pfId))}">${icon('map')} الخريطة</a>
     </nav>
 

@@ -15,7 +15,7 @@ import { LEVEL, pathOf, nodeLabel, isUnder, taskKey, brandInitiativeName, canNes
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { gearHtml, wireGears } from '../components/gear.js';
 import { toastSuccess, toastFail, toastUndo } from '../components/toast.js';
-import { offerUndo } from '../components/undo.js';   /* P1b */
+import { offerUndo, offerUndoConvert } from '../components/undo.js';   /* P1b */
 import { uid } from '../models.js';
 import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -345,7 +345,7 @@ export function renderBrands(root, store, router, params = {}) {
     const entId = sel.value;
     if (!n || !entId) return;
     const name = brandInitiativeName(b.name, entName(entId));
-    const was = { name: n.raw?.name ?? n.name, entity_id: n.raw?.entity_id ?? null, parent_item_id: n.raw?.parent_item_id ?? null };
+    const before = { ...(n.raw || {}), id: n.id, name: n.raw?.name ?? n.name };
     try {
       if (n.kind !== 'initiative') {
         /* المبادرة لا تقع تحت مبادرة/مشروع: يُفك الأب العنصري إن خالف الترتيب */
@@ -358,10 +358,9 @@ export function renderBrands(root, store, router, params = {}) {
       await store.actUpdate('initiatives', n.id, { name, entity_id: entId });
       await store.logAudit({ action: 'brand_apply', entity_type: 'initiative', entity_id: String(n.id),
         summary_ar: `ربط «${n.name}» بجهة «${entName(entId)}» وتحويله مبادرة: ${name}` });
-      offerUndo(`تحوّل إلى مبادرة: ${name}`, async () => {   /* P1b (nav-10) */
-        if (n.kind !== 'initiative') await store.convertItemKind({ id: n.id, name }, 'initiative', n.kind);
-        await store.actUpdate(TABLE_OF[n.kind], n.id, was);
-      }, () => router.refresh());
+      const was = { name: before.name, entity_id: before.entity_id ?? null, parent_item_id: before.parent_item_id ?? null };
+      if (n.kind !== 'initiative') offerUndoConvert(store, { before, from: n.kind, to: 'initiative', was, message: `تحوّل إلى مبادرة: ${name}`, after: () => router.refresh() });   /* P1b (nav-10) */
+      else offerUndo(`رُبط بجهة: ${name}`, () => store.actUpdate('initiatives', n.id, was), () => router.refresh());
       router.refresh();
     } catch (err) { if (err.code !== 'PROPOSAL_SUBMITTED') toastFail('التحويل', err); router.refresh(); }
   }));

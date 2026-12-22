@@ -7,6 +7,8 @@
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastSuccess, toastError } from './toast.js';
 import { dualDate } from '../dates.js';
+import { guardEdit } from './edit-guard.js';
+import { checkWriteGate } from '../write-gate.js';
 
 /* ═══ الأبعاد الاستراتيجية (5 لكل نوع) ═══ */
 const DIMS = {
@@ -252,6 +254,7 @@ export async function openAssessmentModal(store, targetType, targetId, targetNam
   }
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 
+  guardEdit(overlay, { close });
   overlay.querySelector('#assess-save').addEventListener('click', async () => {
     const btn = overlay.querySelector('#assess-save');
     btn.disabled = true; btn.textContent = 'جارٍ الحفظ…';
@@ -259,6 +262,7 @@ export async function openAssessmentModal(store, targetType, targetId, targetNam
     const combined = da * 0.6 + ca * 0.4;
     const lbl = overallLabel(combined);
     try {
+      checkWriteGate();
       await store.adapter.createAssessment({
         target_type: targetType, target_id: targetId,
         dimensions: dimScores, competencies: compScores,

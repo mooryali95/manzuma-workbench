@@ -183,12 +183,39 @@ const SCOPE = ['o', 'c', 'pf', 'b', 'e'];
 const SKEY = 'mi_scope';
 /* U1: النطاق يُحفظ في localStorage فيعود عند فتح المنصة من جديد (كان sessionStorage)؛ ترحيل لمرة واحدة */
 function memGet() {
-  let s = prefs.getJSON(SKEY, null, isObject);
+  let s = tabGet() || prefs.getJSON(SKEY, null, isObject);
   if (!s) { s = sessionPrefs.getJSON(SKEY, null, isObject); if (s) prefs.setJSON(SKEY, s); }
   return s;
 }
+/* P1b: المستوى لكل تبويب متصفح (sessionStorage)، والمحفوظ (localStorage) يبذر التبويب الجديد فقط:
+   تبويب آخر أو رابط مشارَك لا يغيّر مستوى هذا التبويب ولا المحفوظ. */
+const TKEY = 'mi_scope_tab';
+let tabOn = false;   /* تعمل طبقة التبويب بعد إقلاع التطبيق (bootTabScope) */
+const tabGet = () => (tabOn ? sessionPrefs.getJSON(TKEY, null, isObject) : null);
+const pack = (f) => Object.fromEntries(SCOPE.map(k => [k, k === 'c' && f._cFromO ? [] : (f[k] || []).map(String)]));
+/* الاختيار الصريح: يغيّر التبويب والمحفوظ معاً */
 export function rememberScope(f) {
-  prefs.setJSON(SKEY, Object.fromEntries(SCOPE.map(k => [k, k === 'c' && f._cFromO ? [] : f[k] || []])));
+  const next = pack(f);
+  if (tabOn) sessionPrefs.setJSON(TKEY, next);
+  prefs.setJSON(SKEY, next);
+}
+/* ما يقرؤه الرسم من الرابط: 'save' (الافتراضي) تغييرٌ في التبويب يُحفظ · 'tab' أول رسم من رابط: التبويب وحده ·
+   'off' صفحات العمل: لا كتابة إطلاقاً. وما يطابق مستوى التبويب لا يُعيد كتابة المحفوظ. */
+let passive = 'save';
+export function setPassiveScope(mode) { passive = ['save', 'tab', 'off'].includes(mode) ? mode : 'save'; }
+export function noteScope(f, mode = passive) {
+  if (mode === 'off') return;
+  const next = pack(f);
+  if (mode === 'save' && JSON.stringify(next) === JSON.stringify(pack(peekScope()))) return;
+  if (mode === 'save' || !tabOn) rememberScope(next); else sessionPrefs.setJSON(TKEY, next);
+}
+/* عند إقلاع الصفحة: التبويب المُعاد تحميله يُبقي مستواه، والجديد يبدأ من المحفوظ. يعيد true للتبويب الجديد */
+export function bootTabScope(reloaded = false) {
+  tabOn = true;
+  if (reloaded && tabGet()) return false;
+  sessionPrefs.remove(TKEY);
+  sessionPrefs.setJSON(TKEY, pack(peekScope()));
+  return true;
 }
 /* v6.61: مسح النطاق المحفوظ صراحةً («الكل» = كل المجالس، لا استعادة لمجلس سابق) */
 export function clearScope() { rememberScope({}); }
@@ -255,7 +282,7 @@ function parseScopedRaw(params = {}) {
   /* v6.55: النطاق صريح فقط إن حمل الرابط حقلاً من حقوله؛ رابط بحالة أو بحث وحده لا يمحو النطاق المحفوظ */
   /* v6.61: حقل فارغ (f_c=) صريح أيضاً: يعني «الكل» ويمسح المحفوظ */
   const explicit = SCOPE.some(k => FIELDS[k].param in params);
-  if (explicit) { rememberScope(f); return f; }
+  if (explicit) { noteScope(f); return f; }
   const s = memGet();
   if (s) for (const k of SCOPE) f[k] = Array.isArray(s[k]) ? s[k].map(String) : [];
   return dropDeadOrgs(dropDeadCouncils(f));

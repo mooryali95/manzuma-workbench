@@ -12,6 +12,7 @@
 
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { crumbsEl } from '../components/crumbs.js';   /* S3 */
+import { scopedState } from '../scope-sync.js';
 import { parseFrom, resolveList, stepInList, itemHrefFrom, drillAttrs } from '../drill-model.js';   /* C2 */
 import { riyadhToday } from '../dates.js';
 import { itemContext, conceptContext, KIND, itemBreadcrumb, troubledSiblings } from '../item-model.js';
@@ -59,7 +60,7 @@ const TABS = [
 ];
 
 export function renderItem(root, store, router, params = {}) {
-  const ctx = itemContext(store.state, params.id);
+  const ctx = itemContext(store.state, params.id) || itemContext(scopedState(store), params.id);   /* P1b: من كل البيانات الظاهرة إن غاب عن مجلس الإسقاط */
   root.innerHTML = '';
   if (!ctx) {
     root.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="title">العنصر غير موجود</div>
@@ -317,7 +318,7 @@ const CTABS = [
 ];
 
 export function renderConcept(root, store, router, params = {}) {
-  const ctx = conceptContext(store.state, params.id);
+  const ctx = conceptContext(store.state, params.id) || conceptContext(scopedState(store), params.id);
   root.innerHTML = '';
   if (!ctx) {
     root.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="title">المفهوم غير موجود</div>

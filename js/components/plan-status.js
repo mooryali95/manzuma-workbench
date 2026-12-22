@@ -19,6 +19,7 @@ import { statusLabelAr } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { shortDate } from '../dates.js';
 import { isLeadView } from './hub-tabs.js';   /* P1b */
+import { plannerWrite } from '../write-gate.js';
 
 export function renderPlanStatus(root, store, project, phases) {
   const plan = store.planDataOf(project);
@@ -192,7 +193,7 @@ async function renderTrend(el, store, project, plan, phases, phasesSec, today) {
     message: 'تواريخ الخطة الحالية تصبح المرجع، ويُقاس عليها الانزياح من الآن. خط الأساس السابق لا يُحفظ.',
     confirmLabel: '📌 ثبّت',
     onConfirm: async () => {
-      try { await store.adapter.setPlanBaseline(project.planner_project_id); toastSuccess('ثُبّت خط أساس جديد'); renderTrend(el, store, project, plan, phases, phasesSec, today); }
+      try { await plannerWrite(() => store.adapter.setPlanBaseline(project.planner_project_id)); toastSuccess('ثُبّت خط أساس جديد'); renderTrend(el, store, project, plan, phases, phasesSec, today); }
       catch (err) { toastError(err.message || 'تعذّر التثبيت'); }
     }
   }));

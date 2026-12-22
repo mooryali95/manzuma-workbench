@@ -53,7 +53,7 @@ export function changeOrdersHtml(store, item, { readOnly = false, now = Date.now
   const stale = asOf && isStale(asOf, now);
   return `<section class="card fin-card co-card" data-fin="change-orders">
     <h3 class="fin-h">أوامر التغيير من رؤية <small>(Change orders)</small></h3>
-    ${!canDecide ? '<p class="fin-note" data-co-readonly>للاطلاع فقط: القرار لمن يكتب على مجلس هذا العمل.</p>'
+    ${!canDecide ? `<p class="fin-note" data-co-readonly>${store.canWriteItem(item) ? 'العمل مؤرشف: لا قرار على أوامره.' : 'للاطلاع فقط: القرار لمن يكتب على مجلس هذا العمل.'}</p>`
       : !online ? '<p class="fin-note" data-co-offline role="status">القرار يحتاج اتصالاً (يُرسَل إلى «رؤية»).</p>' : ''}
     ${cos.length ? `<div class="fin-table-wrap"><table class="fin-table co-table">
       <thead><tr><th>الوصف</th><th>النوع</th><th>أثر المدة</th>${showAmt ? '<th>أثر المبلغ (SAR)</th>' : ''}<th>في «رؤية»</th><th>قرار الحوكمة</th><th></th></tr></thead>

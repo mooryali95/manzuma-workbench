@@ -97,6 +97,7 @@ const ASSETS = [
   '/js/components/decisions-ui.js',
   '/js/components/drag-drop.js',
   '/js/components/drill-drawer.js',
+  '/js/components/edit-guard.js',
   '/js/components/empty-guide.js',
   '/js/components/entity-groups.js',
   '/js/components/exec-summary.js',

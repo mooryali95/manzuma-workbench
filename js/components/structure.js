@@ -11,7 +11,7 @@ import { clientFields, clientsEnabled } from './work-fields.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openForm } from './modal.js';
 import { toastSuccess, toastError } from './toast.js';
-import { offerUndo } from './undo.js';   /* P1b */
+import { offerUndoConvert } from './undo.js';   /* P1b */
 import { uid } from '../models.js';
 
 const ID = 'st';
@@ -124,8 +124,8 @@ export function openStructure(store, { tab = 'issues', onChange } = {}) {
       const w = findWork(t.dataset.fixKind, t.dataset.kind);
       const to = KIND_OF_STATUS[w.client_status];
       t.disabled = true;
-      try { const from = t.dataset.kind; await store.convertItemKind(w, from, to); onChange?.(); render();
-        offerUndo(`حُوّل «${w.name || ''}» إلى ${to === 'project' ? 'مشروع' : 'مبادرة'}`, () => store.convertItemKind({ id: w.id, name: w.name }, to, from), () => { onChange?.(); render(); }); }
+      try { const from = t.dataset.kind, before = { ...w }; await store.convertItemKind(w, from, to); onChange?.(); render();
+        offerUndoConvert(store, { before, from, to, message: `حُوّل «${w.name || ''}» إلى ${to === 'project' ? 'مشروع' : 'مبادرة'}`, after: () => { onChange?.(); render(); } }); }
       catch (err) { t.disabled = false; toastError(err.message || 'تعذّر التحويل'); }
       return;
     }

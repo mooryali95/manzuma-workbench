@@ -189,8 +189,8 @@ export function tabHref(key, level = null, access = null, route = '') {
 }
 /* النطاق يرافق طرق عرض العمل فقط. اختيار مالك أو مستوى جديد يبدأ بنطاقه الصريح.
    P1b: التبويب الرئيسي (main) من بيت المحفظة يعيد إلى مستوى المستخدم بلا فلتر المحفظة؛ والشريط الفرعي يبقيها فلتراً
-   في المستوى نفسه (f_o= الصريح في القمة كي لا يُشتق كيان المحفظة منها). */
-function withWorkScope(href, route, { main = false } = {}) {
+   في المستوى نفسه (f_o= الصريح في القمة كي لا يُشتق كيان المحفظة منها)، أو في كيانها إن كانت خارجه. */
+function withWorkScope(href, route, { main = false, pfScope = null } = {}) {
   if (!route) return href;
   const [path, search] = href.split('?');
   if (!['#board', '#roadmap', '#map', '#structure', '#org', '#home'].includes(path)) return href;
@@ -200,7 +200,9 @@ function withWorkScope(href, route, { main = false } = {}) {
   if (view === 'portfolio' && from.get('pf') && !main) {
     from.set('f_pf', from.get('pf'));
     from.delete('f_c');
-    if (!to.has('f_o')) to.set('f_o', '');
+    /* محفظة خارج المستوى: الرابط ينقل إلى كيانها (portfolioScopeParams)، فالكيان والمحفظة فيه متفقان دائماً */
+    if (pfScope) { to.set('f_o', pfScope.f_o || ''); if (pfScope.f_b) to.set('f_b', pfScope.f_b); else to.delete('f_b'); }
+    else if (!to.has('f_o')) to.set('f_o', '');
   }
   for (const k of ['f_c', 'f_pf', 'f_e']) {
     const value = from.get(k);
@@ -318,7 +320,7 @@ export const isLeadPage = (key) => Object.values(SECTION_TABS).flat().some(t => 
 
 /* الشريط الفرعي للتبويب الحالي. [] إن لم يكن للمسار تبويب بصفحات (صفحة عمل، الإدارة…) أو بقي تبويب واحد.
    opts: { access, flat, pf, pfName, advanced, level (يُلحق بالروابط داخل المستوى), mode ('lead'|'ops'؛ فارغ = السلوك القديم بـadvanced) } */
-export function sectionTabs(route = '', { access = null, flat = false, pf = '', pfName = '', advanced = false, level = null, mode = '' } = {}) {
+export function sectionTabs(route = '', { access = null, flat = false, pf = '', pfName = '', advanced = false, level = null, mode = '', pfScope = null } = {}) {
   /* T2: الشريط الفرعي واحد في الوضعين (الوجهات نفسها)؛ «اليوم» مكتب بأقسامه (dk) فلا شريط فوقه */
   if (mode && routeTab(route).tab === 'today') return [];
   if (mode) advanced = true;
@@ -343,7 +345,7 @@ export function sectionTabs(route = '', { access = null, flat = false, pf = '', 
   const total = tabs.length;
   tabs = tabs.filter(t => advanced || !t.advanced || t.active);
   if (level && tab !== 'today' && tab !== 'workbench') tabs = tabs.map(t => ({ ...t, href: withLevel(t.href, level) }));
-  return total < 2 ? [] : tabs.map(t => ({ ...t, href: withWorkScope(t.href, route) }));
+  return total < 2 ? [] : tabs.map(t => ({ ...t, href: withWorkScope(t.href, route, { pfScope }) }));
 }
 /* هل في القسم الحالي تبويبات متقدمة مخفية؟ (لزر «إظهار المتقدم») */
 export function hiddenAdvanced(route = '', opts = {}) {

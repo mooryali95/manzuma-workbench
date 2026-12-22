@@ -11,6 +11,7 @@ import { canGraduate, openGraduationWizard, isOwnerHere } from './graduation-wiz
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { toastUndo, toastError } from './toast.js';
 import { errorArDetail } from '../error-ar.js';
+import { guardEdit } from './edit-guard.js';
 
 const S = (v) => (v == null ? '' : String(v));
 
@@ -64,6 +65,7 @@ export function openNewEntity(store, router, { fromProductId = '' } = {}) {
     </div>
     <div class="modal-foot"><button class="btn" type="button" data-ne-x>إلغاء</button><button class="btn primary" type="button" data-ne-apply>🏛 أنشئ الكيان</button></div>`;
   document.body.append(back, m);
+  guardEdit(m, { close: () => close() });
   const refresh = () => { m.querySelector('[data-ne-prev]').innerHTML = previewHtml(); m.querySelector('[data-ne-rel]').hidden = !st.parent || !relOn; };
   m.querySelectorAll('[data-ne-x]').forEach(b => b.addEventListener('click', close));
   m.querySelector('[data-ne-name]').addEventListener('input', (e) => { st.name = e.target.value; refresh(); });

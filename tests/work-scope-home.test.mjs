@@ -3,9 +3,13 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
-globalThis.sessionStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+const ses = new Map();
+globalThis.sessionStorage = { getItem: k => ses.has(k) ? ses.get(k) : null, setItem: (k, v) => ses.set(k, String(v)), removeItem: k => ses.delete(k) };
 const L = await import('../js/level-model.js');
 const { tabHref, sectionTabs, pageName, documentTitle } = await import('../js/nav-model.js');
+const F = await import('../js/filters.js');
+const { homePrefill, brandFitsPortfolio } = await import('../js/badges-model.js');
+const { deriveScope } = await import('../js/scope-sync.js');
 const { homeChoices, worksWithin, PICK_PF } = await import('../js/home-choices.js');
 
 const full = {
@@ -30,11 +34,66 @@ test('الموطن من العمل، والمستوى من الرابط وحده
   assert.deepEqual(L.resolveLevel('councils', { council: 'c2', f_o: 'o1' }, full), { orgId: 'o2', brandId: null }, 'وصفحة المجلس');
 });
 
-test('الرابط المشارَك بلا مستوى يُفتح في القمة، وبمستوى يبقى', () => {
-  assert.deepEqual(L.bootWorkParams('item', { id: 'w1' }), { id: 'w1', f_o: '' });
-  assert.deepEqual(L.bootWorkParams('item', { id: 'w1', f_o: 'o2' }), { id: 'w1', f_o: 'o2' });
-  assert.deepEqual(L.bootWorkParams('item', { id: 'w1', f_b: 'b1' }), { id: 'w1', f_b: 'b1' });
-  assert.deepEqual(L.bootWorkParams('board', {}), {});
+test('مستوى صفحة العمل: رابط جديد يقرره، والرجوع يُبقي اختيار المستخدم', () => {
+  const O2 = { orgId: 'o2', brandId: null };
+  assert.deepEqual(L.workLevel('item', { id: 'w1' }, full, { boot: true, fresh: true }), L.TOP, 'رابط بلا مستوى في تبويب جديد ← القمة');
+  assert.deepEqual(L.workLevel('item', { id: 'w1', f_o: 'o2' }, full, { boot: true, fresh: true }), O2);
+  assert.equal(L.workLevel('item', { id: 'w1', f_b: 'b1' }, full, { boot: true })?.brandId, 'b1');
+  assert.equal(L.workLevel('item', { id: 'w1' }, full, { fresh: true }), null, 'رابط داخلي بلا مستوى: يبقى الاختيار');
+  assert.deepEqual(L.workLevel('item', { id: 'w1', f_o: 'o2' }, full, { fresh: true }), O2, 'رابط لُصق بمستوى صريح');
+  assert.equal(L.workLevel('item', { id: 'w1', f_o: 'o2' }, full, {}), null, 'رجوع إلى مدخل رُسم: لا يعيد مستوى قديماً');
+  assert.equal(L.workLevel('item', { id: 'w1', f_c: 'c2' }, full, { fresh: true }), null, 'وفلتر صفحة أخرى ليس مستوى');
+  assert.equal(L.workLevel('board', { f_o: 'o2' }, full, { boot: true }), null);
+});
+
+test('رابط صفحة العمل يحمل المستوى وحده بلا فلاتر الصفحات الأخرى', () => {
+  const r = L.workRouteParams({ id: 'w1', tab: 'plan', f_c: 'c2', f_pf: 'p2', f_o: 'o2' }, { orgId: 'o1', brandId: null });
+  assert.deepEqual(r, { params: { id: 'w1', tab: 'plan', f_o: 'o1' }, changed: true });
+  assert.equal(L.workRouteParams({ id: 'w1', f_o: 'o1' }, { orgId: 'o1', brandId: null }).changed, false);
+  assert.deepEqual(L.workRouteParams({ id: 'w1' }, { orgId: 'o1', brandId: 'b1' }).params, { id: 'w1', f_o: 'o1', f_b: 'b1' });
+});
+
+test('من بيت المحفظة: داخل المستوى تبقى فلتراً، وخارجه ينتقل المستوى إلى كيانها', () => {
+  assert.deepEqual(L.portfolioScopeParams(full, 'p1', L.TOP), { f_o: '', f_pf: 'p1' });
+  assert.deepEqual(L.portfolioScopeParams(full, 'p1', { orgId: 'o1', brandId: null }), { f_o: 'o1', f_pf: 'p1' });
+  assert.deepEqual(L.portfolioScopeParams(full, 'p1', { orgId: 'o2', brandId: null }), { f_o: 'o1', f_pf: 'p1' });
+  const pfScope = L.portfolioScopeParams(full, 'p1', { orgId: 'o2', brandId: null });
+  const hrefs = sectionTabs('portfolio?pf=p1&f_o=o2', { pfScope }).map(t => t.href || t.route).filter(h => /structure|roadmap|board/.test(h || ''));
+  assert.ok(hrefs.length && hrefs.filter(h => /f_pf=p1/.test(h)).every(h => /f_o=o1/.test(h)), hrefs.join(' '));
+  assert.ok(hrefs.some(h => /f_pf=p1/.test(h)), 'المحفظة تصحب التبويب: ' + hrefs.join(' '));
+});
+
+test('«＋ إضافة» من موطن الصفحة وحده', () => {
+  const f = { ...full, concepts: [...full.concepts, { id: 'kfree', name: 'حر', council_id: 'c1b' }] };
+  assert.deepEqual(homePrefill(f, 'concept', { id: 'kfree', f_o: 'o2', f_b: 'b1', f_c: 'c2' }), { orgId: 'o1', brandId: '', portfolioId: '', askPf: true, councilId: 'c1b' }, 'لا شيء من مستوى الرابط');
+  assert.equal(homePrefill(f, 'item', { id: 'w2', f_o: 'o1' }).orgId, 'o2');
+  assert.equal(homePrefill(f, 'item', { id: 'w2' }, { canAdd: () => false }).councilId, '', 'مجلس لا يضيف فيه المستخدم لا يُعبّأ');
+  assert.equal(brandFitsPortfolio(f, 'b1', 'p1'), true);
+  assert.equal(brandFitsPortfolio(f, 'b1', 'p2'), false, 'براند كيان آخر');
+  assert.equal(brandFitsPortfolio(f, 'b1', ''), false);
+});
+
+test('المستوى لكل تبويب، والمحفوظ لا يكتبه إلا اختيار', () => {
+  const o = () => JSON.parse(mem.get('mi_scope') || '{}').o;
+  F.rememberScope({ o: ['o1'] });
+  assert.equal(F.bootTabScope(false), true, 'تبويب جديد يبدأ من المحفوظ');
+  assert.deepEqual(F.peekScope().o, ['o1']);
+  F.noteScope({ o: ['o2'] }, 'off'); assert.deepEqual([F.peekScope().o, o()], [['o1'], ['o1']], 'صفحة عمل: لا كتابة');
+  F.noteScope({ o: ['o2'] }, 'tab'); assert.deepEqual([F.peekScope().o, o()], [['o2'], ['o1']], 'أول رسم من رابط: التبويب وحده');
+  F.noteScope({ o: ['o2'] }, 'save'); assert.deepEqual(o(), ['o1'], 'رسم بلا تغيير لا يحفظ');
+  mem.set('mi_scope', JSON.stringify({ o: ['o3'] }));
+  assert.deepEqual(F.peekScope().o, ['o2'], 'تبويب آخر لا يغيّر هذا');
+  assert.equal(F.bootTabScope(true), false); assert.deepEqual(F.peekScope().o, ['o2'], 'وإعادة التحميل تُبقيه');
+  F.rememberScope({ o: ['o1'] }); assert.deepEqual([F.peekScope().o, o()], [['o1'], ['o1']], 'والاختيار الصريح يكتب الاثنين');
+  F.bootTabScope(false); assert.deepEqual(F.peekScope().o, ['o1']);
+});
+
+test('مجلس صفحة العمل من العمل نفسه، لا من فلتر باقٍ', () => {
+  const store = { full, council: null, councilId: 'c2', inScope: () => true, councilOfNode: (n) => ({ 'item:w1': 'c1', 'concept:k1': 'c1' }[n] ?? null) };
+  for (const x of [{}, { f_c: 'c1b' }, { f_pf: 'p1b' }, { f_c: 'c2', f_o: 'o2' }]) {
+    assert.equal(deriveScope('item', { id: 'w1', ...x }, store).councilId, 'c1', JSON.stringify(x));
+    assert.equal(deriveScope('concept', { id: 'k1', ...x }, store).councilId, 'c1');
+  }
 });
 
 test('سطر «📍» حين يخالف الموطن المستوى وحده', () => {

@@ -16,6 +16,8 @@ import { Engine } from '../planner-engine/scheduler.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
 import { confirm as confirmDialog } from './modal.js';
 import { errorAr } from '../error-ar.js';
+import { guardEdit } from './edit-guard.js';
+import { plannerWrite, writeAllowed } from '../write-gate.js';
 
 const DEP_RE = /^(\d+)\s*(FS|SS|FF|SF)?\s*(?:([+-])\s*(\d+))?$/i;
 
@@ -355,6 +357,7 @@ export async function openPlanEditor(store, item, onSaved) {
     message: 'تجاهل كل التعديلات غير المحفوظة؟',
     onConfirm: () => { st.ops = []; st.history = []; st.conflicts = []; recompute(); render(); } });
   m._dirty = () => st.ops.length > 0;
+  guardEdit(m, { close: () => closeEditor(true), dirty: m._dirty });
   /* تغيّرت الخطة في المخطِّط والمحرر مفتوح: يُقال، والحفظ يدمج ما لا تعارض فيه */
   const onRemote = (e) => {
     if (!m.isConnected) return window.removeEventListener('plan:changed', onRemote);
@@ -364,8 +367,9 @@ export async function openPlanEditor(store, item, onSaved) {
   window.addEventListener('plan:changed', onRemote);
 
   m.querySelector('[data-pe="save"]').onclick = async () => {
+    if (!writeAllowed()) return;   /* «القيادة»: التعديلات باقية هنا ولا يُكتب شيء في المخطِّط */
     st.saving = true; render();
-    const r = await store.adapter.savePlanOps(planId, st.meta.updated, st.ops).catch(e => ({ ok: false, error: errorAr(e) }));
+    const r = await plannerWrite(() => store.adapter.savePlanOps(planId, st.meta.updated, st.ops)).catch(e => ({ ok: false, error: errorAr(e) }));
     st.saving = false;
     if (r?.ok) {
       st.base = r.tasks; st.meta.updated = r.updated; st.meta.uid = r.uid ?? st.meta.uid; keepExtra(r.tasks);
@@ -430,6 +434,7 @@ function shell(item) {
   bd.addEventListener('click', () => closeEditor());
   m.querySelectorAll('[data-pe="x"]').forEach(b => b.addEventListener('click', () => closeEditor()));
   document.addEventListener('keydown', escClose);
+  guardEdit(m, { close: () => closeEditor(true) });
   return m;
 }
 /* نافذة تأكيد مشتركة مفتوحة فوق المحرر: Esc لها لا للمحرر */

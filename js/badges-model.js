@@ -8,7 +8,7 @@
  */
 import { activeOn } from './governance-model.js';
 import { itemPortfolio, itemCouncil, targetCouncil, LINK_ROLES, ROLE_KEYS } from './links-model.js';
-import { liveOrg, liveBrand, brandInOrg, brandScopeCouncilIds } from './level-model.js';
+import { pageLevel, liveOrg, liveBrand, brandInOrg, brandScopeCouncilIds } from './level-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const byId = (rows, id) => (id == null || id === '' ? null : (rows || []).find(r => S(r.id) === S(id)) || null);
@@ -161,6 +161,23 @@ export function addPrefill(full, level = {}, params = {}, { canAdd = null } = {}
     }
   }
   return out;
+}
+
+/**
+ * P1b: التعبئة على صفحة عمل أو مفهوم أو محفظة: من موطن الصفحة نفسها (pageLevel) وحده، لا من مستوى المستخدم ولا فلاتره.
+ * المحفظة المعروفة يمررها الأب الصريح (workPrefill)؛ وما لا محفظة له يبقى فارغاً إلزامياً (askPf) ولو كان في الكيان محفظة واحدة.
+ */
+export function homePrefill(full, view, params = {}, { canAdd = null } = {}) {
+  const h = pageLevel(view, { id: params?.id, pf: params?.pf }, full) || {};
+  const c = byId(full?.councils, h.councilId);
+  return { orgId: S(h.orgId), brandId: S(h.brandId), portfolioId: '', askPf: true,
+    councilId: c && live(c) && (!canAdd || canAdd(S(c.id))) ? S(c.id) : '' };
+}
+/* براند المستوى يُعبّأ فقط إن انتمى إلى كيان المحفظة المختارة (مجلس بلا كيان: لا براند) */
+export function brandFitsPortfolio(full, brandId, portfolioId) {
+  const pf = byId(full?.portfolios, portfolioId);
+  const c = pf && byId(full?.councils, pf.council_id);
+  return !!brandId && !!c?.org_id && brandInOrg(full, brandId, c.org_id);
 }
 
 /* خيارات المحافظ بعد حصرها بالكيان والمجلس (لنموذج الإضافة) */
