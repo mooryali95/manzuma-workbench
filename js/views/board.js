@@ -151,7 +151,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     const cards = R.rows.filter(r => !r.synthetic);
     root.innerHTML = `<section class="bd-page lead-page" data-lead-page="board">
     <header class="bd-head">
-      <div><h1>${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
+      <div><h1>الأعمال · ${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
     </header>
     <p class="lead-summary" data-lead-summary>${esc(leadTallyLine(t))}</p>
     ${kpiHtml}
@@ -166,7 +166,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
   }
   root.innerHTML = `<section class="bd-page">
     <header class="bd-head">
-      <div><h1>${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
+      <div><h1>الأعمال · ${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
       ${tools}
     </header>
     ${kpiHtml}

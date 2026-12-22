@@ -21,7 +21,6 @@ import { effectiveParams } from '../scope.js';
 import { workRowHtml, workRange } from './work-rows.js';
 import { journeyStrip } from './journey-strip.js';
 import { STATUS_LABEL } from '../lifecycle-model.js';
-import { setNavMode } from './hub-tabs.js';
 import { riyadhToday } from '../dates.js';
 import { sessionPrefs } from '../prefs.js';
 import { seatsOn } from '../seats-model.js';
@@ -30,7 +29,6 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const S = (v) => (v == null ? '' : String(v));
 let state = null;          /* { el, prevFocus, onKey, value } */
-let pushed = '';           /* الرابط الذي دفعناه عند الفتح (للإغلاق بالرجوع) */
 let routerRef = null;
 
 const isLead = () => document.body?.dataset?.mode === 'lead';
@@ -170,8 +168,8 @@ export function closeDrawerDom() {
 
 /* إغلاق بطلب المستخدم: بالرجوع إن كان الدرج فُتح بدفعنا، وإلا بإزالة dr من الرابط */
 export function requestClose() {
-  if (pushed && location.hash === pushed) { pushed = ''; history.back(); return; }
-  pushed = '';
+  const depth = Number(history.state?.dd) || 0;
+  if (depth > 0) { history.go(-depth); return; }
   try { history.replaceState(history.state, '', location.pathname + location.search + withDr(location.hash, '')); } catch { /* بلا تاريخ */ }
   routerRef?.handle?.();
 }
@@ -180,12 +178,15 @@ export function openDrawer(value) {
   if (!value || !parseDr(value)) return;
   const next = withDr(location.hash || '#home', value);
   if (next === location.hash) return;
-  /* التنقل داخل الدرج المفتوح (خلية ← عمل) يستبدل المدخل (replaceState): للدرج مدخل تاريخ واحد،
-     فـEsc و✕ و«إغلاق» تغلقه كاملاً بضغطة واحدة، والرجوع من أي عمق يغلقه ويعود إلى الصفحة كما كانت */
+  /* P1b (task-06): كل خطوة داخل الدرج (قائمة ← عمل) مدخل تاريخ يحمل عمقه (dd)، فالرجوع من العمل يعيد القائمة
+     على موضع التمرير نفسه (scrollSet)؛ وEsc و✕ و«إغلاق» تغلق الدرج كاملاً بضغطة واحدة من أي عمق (history.go) */
+  const depth = Number(history.state?.dd) || 0;
   const inside = !!state;
+  if (inside) scrollSet(state.value, state.el.querySelector('.dd-body')?.scrollTop || 0);
   try {
-    if (inside) { history.replaceState(history.state, '', location.pathname + location.search + next); if (pushed) pushed = next; }
-    else { history.pushState({ dd: 1 }, '', location.pathname + location.search + next); pushed = next; }
+    /* درج فُتح من رابط مباشر (بلا مدخل دفعناه): التنقل داخله يستبدل كما كان، فلا يُحسب عمق ناقص */
+    if (inside && !depth) history.replaceState(history.state, '', location.pathname + location.search + next);
+    else history.pushState({ dd: inside ? depth + 1 : 1 }, '', location.pathname + location.search + next);
   } catch { location.hash = next; return; }
   routerRef?.handle?.();
 }
@@ -215,6 +216,7 @@ export function syncDrawer({ store, router, view, params = {}, mode = 'lead' }) 
         <span class="dd-grip" aria-hidden="true"></span>
         <div class="dd-titles"><h2 class="dd-h" id="dd-h">${esc(c.title)}</h2>
           <p class="dd-sub" id="dd-sub">${esc(c.sub || '')}${spec.type !== 'w' ? ` · <b class="tnum" data-dd-count="${c.count}">${c.count}</b>` : ''}</p></div>
+        ${Number(history.state?.dd) > 1 ? '<button type="button" class="btn sm ghost dd-back" data-dd-back aria-label="عُد إلى القائمة"><span aria-hidden="true">‹</span> القائمة</button>' : ''}
         <button type="button" class="btn sm ghost dd-x" data-dd-close aria-label="إغلاق الدرج">✕</button>
       </header>
       <div class="dd-body">${c.html}</div>
@@ -244,12 +246,11 @@ export function syncDrawer({ store, router, view, params = {}, mode = 'lead' }) 
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
     const href = e.currentTarget.getAttribute('href');
-    pushed = '';
     closeDrawerDom();
-    setNavMode('ops');
-    location.hash = href;
-    window._markActiveNav?.();
+    /* P1b (task-09): التبديل مُعلَن، والرجوع يعيد «القيادة» والدرج (js/app.js) */
+    window.dispatchEvent(new CustomEvent('manzuma:open-in-ops', { detail: { href } }));
   });
+  el.querySelector('[data-dd-back]')?.addEventListener('click', () => history.back());
   /* C2: صف القائمة ينقل إلى العمل (مدخل تاريخ جديد يحمل الأصل)؛ الرجوع يعيد الدرج على موضع التمرير نفسه */
   const body = el.querySelector('.dd-body');
   el.querySelectorAll('[data-dd-go]').forEach(a => a.addEventListener('click', (e) => {

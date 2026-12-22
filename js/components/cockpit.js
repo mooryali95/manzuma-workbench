@@ -200,11 +200,11 @@ const closeFormalN = (m) => m.needs.all.filter(n => n.type === 'close_formal').l
 export function cockpitHtml(m) {
   const T = m.targets;
   const lvl = m.brandId ? 'brand' : m.orgId ? 'org' : 'top';
-  return `<section class="ck" data-cockpit data-level="${lvl}" aria-label="لوحة القيادة">
+  return `<section class="ck" data-cockpit data-level="${lvl}" aria-label="الملخص">
     ${pulseHtml(m)}
     <header class="ck-hero" data-ck-layer="year">
       <div class="ck-hero-text">
-        <p class="ck-eyebrow">لوحة القيادة · ${esc(nm(m.name))}</p>
+        <p class="ck-eyebrow">الملخص · ${esc(nm(m.name))}</p>
         <h2 class="ck-title">أين نحن من هدف <span class="tnum" dir="ltr">${m.year}</span>؟</h2>
         <p class="ck-goal" data-ck-goal>${m.goal ? esc(m.goal) : 'لم يُكتب هدف العام بعد.'}</p>
         <p class="ck-date">${esc(pageDate(m.today))}</p>

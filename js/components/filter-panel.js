@@ -18,6 +18,7 @@ import { loadViews, storeViews, addView, renameView, removeView, restoreView, sa
 import { toastSuccess, toastWarn, toastUndo } from './toast.js';
 
 let lastFocus = null;   /* { id, pos, at } لاستعادة التركيز بعد إعادة الرسم */
+let focusGroup = null;   /* P1b: زر الفلتر الذي يعود إليه التركيز بعد Esc */
 let globalBound = false;
 
 export function renderFilterPanel(host, opts) {
@@ -153,6 +154,14 @@ export function renderFilterPanel(host, opts) {
     dirty = true;
   }));
   const commit = () => { closeAll(); if (dirty) { dirty = false; fire(); } };
+  /* P1b (mob-09): Esc يعيد التركيز إلى زر الفلتر الفاتح، ولو أعاد التطبيق رسم الصفحة (focusGroup أدناه) */
+  host._fpEsc = () => {
+    const g = pops.find(p => !p.hidden)?.dataset.pop;
+    if (g) focusGroup = { id, g, at: Date.now() };
+    commit();
+    if (g) host.querySelector(`[data-g="${CSS.escape(g)}"]`)?.focus();
+  };
+  if (focusGroup?.id === id && Date.now() - focusGroup.at < 1500) host.querySelector(`[data-g="${CSS.escape(focusGroup.g)}"]`)?.focus({ preventScroll: true });
   host.querySelectorAll('[data-done]').forEach(b => b.addEventListener('click', commit));
   host.querySelectorAll('[data-gclear]').forEach(b => b.addEventListener('click', () => {
     delete state.sets[b.dataset.gclear]; closeAll(); fire();
@@ -162,7 +171,7 @@ export function renderFilterPanel(host, opts) {
     globalBound = true;
     document.addEventListener('click', () => document.querySelectorAll('[data-fp]').forEach(h => h._fpCommit?.()));
     document.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') document.querySelectorAll('[data-fp]').forEach(h => h._fpCommit?.());
+      if (e.key === 'Escape') document.querySelectorAll('[data-fp]').forEach(h => (h._fpEsc || h._fpCommit)?.());
     });
   }
 

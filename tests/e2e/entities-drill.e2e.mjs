@@ -216,20 +216,23 @@ async function run(vp) {
   await page.click('.dd [data-dd-list] > li:first-child .dd-open');
   await settle(page, () => document.querySelector('.dd')?.dataset.ddType === 'w');
   check(await page.$('.dd [data-dd-work]') !== null, 'النقر على عمل في الدرج يفتح تفصيله في الدرج نفسه');
-  /* للدرج مدخل تاريخ واحد: Esc بعد التعمّق يغلقه كاملاً بضغطة واحدة ويعود إلى الصفحة قبل الدرج */
+  /* P1b: لكل درجة في الدرج مدخل تاريخ، وEsc يطويها كلها: Esc بعد التعمّق يغلقه كاملاً بضغطة واحدة ويعود إلى الصفحة قبل الدرج */
   const preDrawer = await page.evaluate(() => history.length);
   await page.keyboard.press('Escape');
   await settle(page, () => !document.querySelector('.dd-root'));
   check(!(await ddOpen(page)) && !/dr=/.test(await hashNow(page)), 'فتح ← تعمّق داخل الدرج ← Esc واحد يغلقه كاملاً', await hashNow(page));
   check((await hashNow(page)).startsWith('#entities?f_o=org_m'), 'العودة إلى الصفحة قبل الدرج', await hashNow(page) + ' len=' + preDrawer);
-  /* والرجوع من عمق التعمّق يغلقه أيضاً (السلوك الموثّق) */
+  /* P1b (task-06): الرجوع من العمل يعيد القائمة، والرجوع منها يغلق الدرج */
   await page.click('[data-grid] td[data-cell="founding|c_m1"] button');
   await settle(page, () => !!document.querySelector('.dd [data-dd-list]'));
   await page.click('.dd [data-dd-list] > li:first-child .dd-open');
   await settle(page, () => document.querySelector('.dd')?.dataset.ddType === 'w');
   await page.goBack();
+  await settle(page, () => !!document.querySelector('.dd [data-dd-list]'));
+  check(await ddOpen(page) && await page.$('.dd [data-dd-list]') !== null, 'الرجوع من العمل المتعمَّق يعيد قائمته في الدرج');
+  await page.goBack();
   await settle(page, () => !document.querySelector('.dd-root'));
-  check(!(await ddOpen(page)), 'الرجوع من العمل المتعمَّق يغلق الدرج ويعود إلى الصفحة');
+  check(!(await ddOpen(page)), 'والرجوع من القائمة يغلق الدرج ويعود إلى الصفحة');
   await page.click('[data-grid] td[data-cell="founding|c_m1"] button');
   await settle(page, () => !!document.querySelector('.dd [data-dd-list]'));
   await page.reload(); await page.waitForSelector('#app-root > *');

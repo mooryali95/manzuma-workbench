@@ -197,7 +197,7 @@ async function l4(page) {
   check(/#structure/.test(await hashOf(page)), 'يعرض أعمال الكيان في المحافظ', await hashOf(page));
 }
 async function l5(page) {
-  console.log(`${TAG} (5) عمل مرتبط 🔗 من كيان آخر: ينتقل إلى موطنه`);
+  console.log(`${TAG} (5) عمل مرتبط 🔗 من كيان آخر: يُفتح والمستوى كما هو (P1b)`);
   await gotoHash(page, '#board?f_o=org_m');
   await gotoHash(page, '#portfolio?pf=pf_m2');
   check(await current(page) === 'منظومة الخبرة', 'بيت المحفظة في المستوى نفسه', await bar(page));
@@ -206,8 +206,10 @@ async function l5(page) {
   if (await a.count()) await a.click(); else { fail('لا رابط 🔗 للعمل المرتبط — فُتح بالرابط'); await gotoHash(page, '#item?id=w_n'); }
   await page.waitForTimeout(700);
   check(/#item\?id=w_n/.test(await hashOf(page)), 'فُتح العمل المرتبط', await hashOf(page));
-  check(/انتقلت إلى نهر/.test(await lastToast(page)), 'تنبيه انتقال العمل', await lastToast(page));
-  check(await current(page) === 'نهر' && /#item\?id=w_n/.test(await hashOf(page)) && /f_o=org_n/.test(await hashOf(page)), 'النقر يبدّل إلى نهر ويبقى في العمل', await hashOf(page));
+  /* P1b (قرار المالك): فتح عمل لا يغيّر المستوى ولا ينبّه؛ الصفحة تقول أين يعيش العمل */
+  check(!/انتقلت إلى/.test(await lastToast(page)), 'لا تنبيه انتقال عند فتح عمل', await lastToast(page));
+  check(await current(page) === 'منظومة الخبرة' && /#item\?id=w_n/.test(await hashOf(page)) && /f_o=org_m/.test(await hashOf(page)), 'المستوى يبقى «منظومة الخبرة» والعمل مفتوح', await hashOf(page));
+  check(/في «نهر»/.test(await page.locator('[data-away-note]').innerText().catch(() => '')), 'الصفحة تقول إن العمل في «نهر»');
 }
 async function l6(page) {
   console.log(`${TAG} (6) الرابط يحمل المستوى ويبقى بعد إعادة التحميل`);
@@ -294,7 +296,7 @@ async function l9(page) {
   check(/f_o=org_m/.test(await hashOf(page)), 'لا قفز إلى الكيان الأساس', await hashOf(page));
   await gotoHash(page, '#board?f_o=org_m');
   await gotoHash(page, '#item?id=w_o');
-  check(/f_o=org_n/.test(await hashOf(page)) && /f_b=br_b/.test(await hashOf(page)), 'العمل اليتيم يتبع البراند', await bar(page));
+  check(/f_o=org_m/.test(await hashOf(page)) && /في «نهر/.test(await page.locator('[data-away-note]').innerText().catch(() => '')), 'العمل اليتيم موطنه من براندِه (في سطر الموطن)، والمستوى كما هو (P1b)', await bar(page));
 }
 async function l10(page, vp) {
   console.log(`${TAG} (10) القائمة: التبديل والتركيز وTab، والعلم بعد اختيار المستوى نفسه، وخلايا المنظورات`);

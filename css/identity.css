@@ -16,11 +16,11 @@
 .auth-mark .brand-mark{ width:40px; height:9px; }
 
 /* عنوان الصفحة والقسم: شريط رأسي بلون العلامة كما في العرض */
-.id-title, .tk-h, .rk-h, .rq-h, .sx-h, .st-h, .rs-h, .ln-h, .td-h, .rl-h, .mp-h, .mp-title{
+.id-title, .tk-h, .rk-h, .rq-h, .sx-h, .st-h, .rs-h, .ln-h, .td-h, .rl-h, .mp-h{
   position:relative; padding-inline-start:14px; color:var(--id-teal);
 }
 .id-title::before, .tk-h::before, .rk-h::before, .rq-h::before, .sx-h::before, .st-h::before, .rs-h::before,
-.ln-h::before, .td-h::before, .rl-h::before, .mp-h::before, .mp-title::before{
+.ln-h::before, .td-h::before, .rl-h::before, .mp-h::before{
   content:""; position:absolute; inset-inline-start:0; top:.12em; bottom:.12em; width:4px; background:var(--id-teal);
 }
 

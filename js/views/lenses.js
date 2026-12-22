@@ -31,6 +31,8 @@ function bar(h, n) {
   return `<span class="bd-bar" role="img" aria-label="${attr(lab)}" title="${attr(lab)}">${BAR_KEYS.filter(k => h[k]).map(k => `<i class="${k === 'other' ? 'noplan' : k}" style="flex:${h[k]}"></i>`).join('')}</span>`;
 }
 
+/* P1b (nav-11): العنوان يبدأ باسم التبويب، فلا يلتبس بصفحتي «الأعمال» و«المجالس» */
+const LENS_TITLE = { pf: 'عبر الكيانات · المحافظ', council: 'بالنوع · المجالس', org: 'نظرة على الكيانات' };
 export function renderLenses(root, store, router, params = {}) {
   const P = lensParams(params);
   const today = riyadhToday();
@@ -62,7 +64,7 @@ export function renderLenses(root, store, router, params = {}) {
 
   root.innerHTML = `<section class="ln-page" data-lens="${P.lv}">
     <header class="ln-hero">
-      <div><h2 class="ln-h">${P.lv === 'org' ? 'نظرة على الكيانات' : LENS_LABEL[P.lv]}</h2>
+      <div><h2 class="ln-h">${LENS_TITLE[P.lv] || esc(LENS_LABEL[P.lv])}</h2>
         <p class="ln-sub">${esc(pageDate(today))}</p></div>
       <a class="btn sm" href="#roadmap?view=overview&year=2027">نظرة 2027</a>
     </header>

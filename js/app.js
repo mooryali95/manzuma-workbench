@@ -51,7 +51,7 @@ import { redirectRoute, routeHash } from './route-redirects.js';
 import { syncLeadReadOnly } from './lead-readonly.js';   /* T2 */
 /* T2: «القيادة» على صفحة تُقرأ ترفض الكتابة في طبقة البيانات؛ الرسالة هادئة بزر يبدّل الوضع في مكانه */
 let lastRefuse = 0;
-setWriteGate(() => navMode() === 'lead' && leadReadOnly(location.hash.slice(1)), () => {
+setWriteGate((act) => navMode() === 'lead' && leadReadOnly(location.hash.slice(1)) && !(act === 'decision' && leadDecides(location.hash.slice(1))), () => {
   if (Date.now() - lastRefuse < 1500) return;
   lastRefuse = Date.now();
   try { toastUndo(LEAD_RO_MSG, () => { const o = [...document.querySelectorAll('.mode-opt[data-mode="ops"], .mode-mi[data-mode="ops"]')].find(x => x.getClientRects().length) || document.querySelector('.mode-opt[data-mode="ops"]'); o?.click(); }, { label: 'انتقل إلى التشغيل' }); } catch { /* بلا رسائل */ }
@@ -70,14 +70,14 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, leadReadOnly, startRouteFor, MODE_NOTE, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
+import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, leadReadOnly, leadDecides, pageName, documentTitle, startRouteFor, MODE_NOTE, showsTools, tabAllowed, opsToolGroups } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, parseScopedContext, rememberContext, peekContext, peekScope, dropContextCouncil } from './filters.js';
 import { parseContext, hasContextParams, contextParams, setActiveFilter, activeFilter, CTX_PARAMS, migrateLegacyTags, migrateBoardCouncil } from './context-model.js';   /* R3 */
 import { contextFilter } from './health-model.js';   /* R3 */
 import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
 import { setDisplayScope } from './terms.js';   /* T3 «لغة واحدة» */
-import { applyLevel, resolveLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
+import { applyLevel, resolveLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, WORK_VIEWS, workHome, bootWorkParams, awayNote, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
 import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
@@ -171,6 +171,7 @@ class Router {
     this.render();
   }
   handle() {
+    restoreLeadOnBack();   /* P1b (task-09) */
     /* S5: تحويل #tree صار في redirectRoute (route-redirects.js) داخل render */
     const hash = location.hash.slice(1) || startRoute();
     const [view, queryStr] = hash.split('?');
@@ -243,9 +244,11 @@ class Router {
         params = { ...params, f_o: params.f_o ?? params.rl_o };
         delete params.rl_o;
       }
+      /* P1b: صفحة عمل بلا مستوى في الرابط عند أول فتح ← القمة؛ وأثناء التنقل يبقى مستوى المستخدم */
+      if (lastLevel === null) params = bootWorkParams(view, params);
       const eff = effectiveParams(params);
       const lvl = resolveLevel(view, eff, store.full);
-      { const oid = lvl?.orgId || (view === 'org' ? params.o : null); setDisplayScope(oid ? (store.orgById(oid)?.name_ar || '') : ''); }   /* T3: لا لاحقة كيان داخل نطاقه */
+      { const oid = (WORK_VIEWS.has(view) ? workHome(view, params, store.full)?.orgId : lvl?.orgId) || (view === 'org' ? params.o : null); setDisplayScope(oid ? (store.orgById(oid)?.name_ar || '') : ''); }   /* T3: لا لاحقة كيان داخل نطاقه */
       const ap = levelRouteParams(view, params, eff, lvl, store.full);
       if (ap.changed || legacyOrg) {
         params = ap.params;
@@ -258,20 +261,19 @@ class Router {
       }
       /* R4: درج من مستوى سابق لا يبقى مفتوحاً على مستوى جديد (أي مسار غيّر المستوى) */
       /* C2: والأصل (from) كذلك: قائمة من مستوى سابق لا تُخطى في مستوى جديد */
-      /* C2: صفحة العمل تأخذ براند العمل نفسه؛ الانتقال أصل↔عمل في الكيان نفسه بفرق البراند وحده ليس تغيير مستوى
-         (تغيير الشريط يمر بـnavLevel الذي يسقطهما صراحةً) */
-      const brandOnlyHop = lastLevel && String(lastLevel.orgId ?? '') === String(lvl.orgId ?? '') && (view === 'item' || lastLevelView === 'item');
-      if ((params.dr || params.from) && lastLevel && !sameLevel(lastLevel, lvl) && !brandOnlyHop) {
+      /* P1b: فتح عمل لا يغيّر المستوى، فالأصل يبقى معه من أي كيان (تغيير الشريط يمر بـnavLevel الذي يسقطهما صراحةً) */
+      if ((params.dr || params.from) && lastLevel && !sameLevel(lastLevel, lvl)) {
         params = { ...params }; delete params.dr; delete params.from;
         this.currentRoute = { view, params };
         const qs = Object.entries(params).filter(([, v]) => v !== undefined && v !== null)
           .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
         try { history.replaceState(history.state, '', location.pathname + location.search + '#' + view + (qs ? '?' + qs : '')); } catch {}
       }
-      const msg = switchToast(store.full, lastLevel, lvl, { byBar: levelByBar });
+      /* P1b: المستوى المحفوظ يطابق مستوى صفحة العمل، فالتبويب الرئيسي يعيد إليه */
+      if (WORK_VIEWS.has(view) && !sameLevel(lvl, { orgId: peekScope().o[0], brandId: peekScope().b?.[0] })) { try { rememberScope(parseFilters(params)); } catch { /* تفضيل */ } }
+      const msg = WORK_VIEWS.has(view) ? null : switchToast(store.full, lastLevel, lvl, { byBar: levelByBar });
       if (msg) { try { toastInfo(msg); } catch {} }
       lastLevel = lvl;
-      lastLevelView = view;
     }
     levelByBar = false;
     if (view === 'org' && params.o) setDisplayScope(store.orgById(params.o)?.name_ar || '');   /* T3: صفحة الكيان نطاقه */
@@ -334,7 +336,7 @@ class Router {
         const mig = migrateLegacyTags(params);
         if (mig) {
           params = mig;
-          try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
+          try { history.replaceState(history.state, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
         }
         /* R6: f_c على «كل المحافظ» ← وسم المجلس xc (لا رقائق مجالس ولا فلتر خفي) */
         const bc = view === 'board' ? migrateBoardCouncil(params, peekContext()) : null;
@@ -344,7 +346,7 @@ class Router {
           rememberScope(parseFilters(params));
           params = Object.fromEntries(Object.entries(bc.params).filter(([k, v]) => !(['f_o', 'f_pf', 'f_b', 'f_e'].includes(k) && !v)));
           rememberContext(bc.ctx);
-          try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
+          try { history.replaceState(history.state, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
         }
         const r = parseScopedContext(params);
         cx = r.ctx;
@@ -356,12 +358,12 @@ class Router {
             cx = { ...cx, tags: { ...cx.tags, c: keepC } };
             rememberContext(cx);
             params = { ...Object.fromEntries(Object.entries(params).filter(([k]) => !CTX_PARAMS.includes(k))), ...contextParams(cx) };
-            try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
+            try { history.replaceState(history.state, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
           }
         }
         if (r.restored) {
           params = { ...params, ...contextParams(cx) };
-          try { history.replaceState(null, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
+          try { history.replaceState(history.state, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
         }
       } else if (hasContextParams(params)) cx = parseContext(params);   /* غيرها (قائمة الرقم، الطابور، الكيان، المنظورات): بالسياق الصريح في الرابط وحده، لا المحفوظ ولا الربع الافتراضي */
       setActiveFilter(cx ? contextFilter(store, cx) : null);
@@ -504,9 +506,11 @@ class Router {
         location.hash = startRoute();
         return;
     }
+    if (WORK_VIEWS.has(view)) syncAwayNote(this.appRoot, view, params);
     if (arrive) {
-      if (pending) pending.then(ok => { if (ok && currentToken() === viewToken) arrive(); });
-      else arrive();
+      const done = () => { arrive(); if (focusTitleNext) { focusTitleNext = false; focusPageTitle(this.appRoot); } };
+      if (pending) pending.then(ok => { if (ok && currentToken() === viewToken) done(); });
+      else done();
     }
     /* R4: درج التفصيل في «القيادة» (dr في الرابط) بعد رسم الصفحة */
     /* T2: صفحة تشغيل في «القيادة» تُقرأ بلا أفعال تعديل (لا شريط ولا تحويل) */
@@ -517,6 +521,63 @@ class Router {
   }
 }
 
+
+/* P1b: سطر «📍» فوق صفحة العمل حين يعيش خارج المستوى المختار: الشريط لا يتغيّر، والصفحة تقول أين هو */
+function syncAwayNote(root, view, params) {
+  if (!store.orgsEnabled) return;
+  const n = awayNote(store.full, view, lastLevel, workHome(view, params, store.full));
+  if (!n || !root) return;
+  const p = document.createElement('p');
+  p.className = 'away-note';
+  p.dataset.awayNote = '';
+  p.innerHTML = `<span aria-hidden="true">📍</span> ${escape(n.text)}.${n.href ? ` <a href="${escape(n.href)}">انتقل إلى مستوى «${escape(n.name)}»</a>` : ''}`;
+  const nav = root.querySelector('.it-navbar, .breadcrumb, [data-crumbs]');
+  if (nav) nav.after(p); else root.prepend(p);
+}
+/* P1b (mob-08): بعد النقر على الشريط الفرعي ينتقل التركيز إلى عنوان الصفحة الجديدة (كان يضيع على body) */
+let focusTitleNext = false;
+function focusPageTitle(root) {
+  const h = [...(root?.querySelectorAll('h1, h2') || [])].find(x => x.getClientRects().length);
+  if (!h) return;
+  if (!h.hasAttribute('tabindex')) h.tabIndex = -1;
+  h.focus({ preventScroll: true });
+}
+document.addEventListener('click', (e) => {
+  const a = e.target.closest?.('#section-tabs a[href^="#"]');
+  if (a && !e.metaKey && !e.ctrlKey && !e.shiftKey && a.getAttribute('href') !== location.hash) focusTitleNext = true;
+}, true);
+
+/* ─── P1b: تبديل الوضع بإعلان ───
+   «عدّل في التشغيل» ([data-to-ops]) يبقى في الصفحة نفسها. و«افتح في التشغيل» (درج القيادة) انتقالٌ تبعه تبديل الوضع:
+   يُعلَن، والرجوع إلى الصفحة التي بدأ منها يعيد «القيادة» بإعلان ما لم يبدّل المستخدم الوضع بنفسه بعدها. */
+let opsByLink = false;
+function restoreLeadOnBack() {
+  if (!opsByLink || !history.state?.mwLead) return;
+  opsByLink = false;
+  if (navMode() !== 'ops') return;
+  setNavMode('lead');
+  window._markActiveNav?.();
+  toastInfo('عدت إلى «القيادة»: الصفحات للقراءة واعتماد القرار');
+}
+window.addEventListener('manzuma:open-in-ops', (e) => {
+  const href = String(e.detail?.href || '');
+  if (!href.startsWith('#')) return;
+  if (navMode() === 'lead') {
+    try { history.replaceState({ ...history.state, mwLead: 1 }, ''); opsByLink = true; } catch { /* بلا تاريخ */ }
+    setNavMode('ops');
+    toast('انتقلت إلى «التشغيل» للتعديل. زر الرجوع يعيدك إلى «القيادة»', 'info', 5000);
+  }
+  location.hash = href;
+  window._markActiveNav?.();
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest?.('[data-to-ops]') || navMode() !== 'lead') return;
+  opsByLink = false;
+  setNavMode('ops');
+  router?.render?.();
+  focusPageTitle(document.getElementById('app-root'));
+  toast('أنت الآن في «التشغيل»: يمكنك التعديل هنا. للعودة اختر «القيادة» من مفتاح الوضع أو قائمة الحساب', 'info', 5000);
+});
 
 /* T2: روابط التنقل الرئيسي واحدة في الوضعين (buildNav بالصلاحيات): «اليوم» أولاً باسمه ثم الستة */
 function navLinksHtml() {
@@ -673,11 +734,15 @@ function renderShellHeader(rootHeader) {
       if (onBtn) {                                   /* نقر الزر: قلب الحالة */
         pop.hidden = !pop.hidden;
         btn.setAttribute('aria-expanded', String(!pop.hidden));
+        if (!pop.hidden) [...pop.querySelectorAll('.tools-item')].find(x => x.offsetParent !== null)?.focus();   /* P1b (mob-09): كقائمة الحساب */
       } else {                                        /* نقر عنصر بداخلها أو خارجها: أغلق */
         closePop();
       }
     });
-    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePop(); });
+    document.addEventListener('keydown', (e) => {
+      const pop = document.getElementById('tools-pop');
+      if (e.key === 'Escape' && pop && !pop.hidden) { closePop(); document.getElementById('btn-tools')?.focus(); }
+    });
     window.addEventListener('hashchange', closePop);
     /* v6.65: قائمة الحساب بالآلية نفسها */
     const closeAcct = () => {
@@ -759,6 +824,7 @@ function renderShellHeader(rootHeader) {
   const sw = rootHeader.querySelector('.mode-sw');
   const pickMode = (m, focus = false) => {
     if (m === navMode()) return;
+    opsByLink = false;
     setNavMode(m);
     markActiveNav();
     renderSectionTabs(document.getElementById('section-tabs'), store);
@@ -1029,7 +1095,6 @@ function currentScope() {
 /* U1: الشارة والصفحات من مصدر واحد (js/scope.js): الرابط أولاً ثم النطاق المحفوظ */
 function resolvedScope(view, params = {}) { return resolveScope(view, params, store); }
 /* V1: شريط المستوى بجوار الشعار يحل محل الشارة: منظومة قيمة ← الكيان ← البراند، وفلتر الصفحة رقاقة بعده */
-let lastLevelView = '';   /* C2 */
 let lastLevel = null, levelByBar = false;
 function syncCouncilTitle() {
   const el = document.getElementById('level-bar');
@@ -1052,7 +1117,7 @@ function syncCouncilTitle() {
   const rowEl = document.getElementById('level-row');
   if (rowEl) rowEl.hidden = !(full && store.orgsEnabled);
   syncSetupBanner(view, full, outside || detail);
-  document.title = `${APP.brand} · ${filter ? filter.text : levelName(full, level)}`;
+  document.title = documentTitle([pageName(location.hash.slice(1), full), detail ? '' : filter ? filter.text : levelName(full, level)], APP.brand);
   window._markActiveNav?.();   /* V2: روابط التبويبات بالمستوى */
 }
 /* V1: اختيار مستوى من الشريط: يبقى في التبويب نفسه، وصفحات التفاصيل تعود إلى ما يناسب المستوى */

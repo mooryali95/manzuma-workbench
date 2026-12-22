@@ -63,23 +63,24 @@ test('isTopLevel: القمة بلا f_o، وداخل كيان لا', () => {
 
 test('R1 المسار: منظومة قيمة › الكيان › المحفظة › المفهوم › المنتج › العمل، والروابط تضبط المستوى', () => {
   const c = crumbsFor(full(), { kind: 'item', id: 'w1' });
-  assert.deepEqual(c.map(x => x.label), ['منظومة قيمة', 'منظومة', 'نمو', 'مفهوم', 'منتج', 'مشروع']);
+  assert.deepEqual(c.map(x => x.label), ['منظومة قيمة', 'منظومة', 'تنفيذي منظومة', 'نمو', 'مفهوم', 'منتج', 'مشروع']);   /* P1b: المجلس في المسار دائماً */
   assert.equal(c[0].href, '#board?f_o=');
   assert.equal(c[1].href, '#org?o=o1&f_o=o1');
-  assert.match(c[2].href, /^#portfolio\?pf=p1g&f_o=o1$/);
+  assert.equal(c[2].href, '#councils?council=c1e', 'المجلس صفحته (تنقل المستوى إليه)');
+  assert.equal(c[3].href, '#portfolio?pf=p1g', 'P1b: المحفظة لا تحمل مستوى');
   assert.equal(c.at(-1).current, true);
 });
 
 test('R1: مجلس بلا كيان ← «بلا كيان» بلا رابط، والمستويات الغائبة تُتخطّى', () => {
   const f = full();
   const c = crumbsFor(f, { kind: 'item', id: 'wx' });
-  assert.deepEqual(c.map(x => x.label), ['منظومة قيمة', 'بلا كيان', 'يتيم']);
+  assert.deepEqual(c.map(x => x.label), ['منظومة قيمة', 'بلا كيان', 'Mahr', 'يتيم']);
   assert.equal(c[1].href, null);
   assert.deepEqual(crumbsFor(f, { kind: 'portfolio', id: 'p2g' }).map(x => x.label), ['منظومة قيمة', 'CMO', 'تنفيذي CMO', 'نمو']);
-  assert.equal(crumbsFor(f, { kind: 'portfolio', id: 'p2g' })[2].href, '#board?f_c=c2e&f_o=o2');
+  assert.equal(crumbsFor(f, { kind: 'portfolio', id: 'p2g' })[2].href, '#councils?council=c2e');
   assert.deepEqual(crumbsFor(f, { kind: 'council', id: 'c1e' }).map(x => x.label), ['منظومة قيمة', 'منظومة', 'تنفيذي منظومة']);
-  assert.deepEqual(crumbsFor(f, { kind: 'concept', id: 'k1' }).map(x => x.label), ['منظومة قيمة', 'منظومة', 'نمو', 'مفهوم']);
-  assert.deepEqual(crumbsFor(f, { kind: 'item', id: 'pr1' }).map(x => x.label), ['منظومة قيمة', 'منظومة', 'نمو', 'مفهوم', 'منتج']);
+  assert.deepEqual(crumbsFor(f, { kind: 'concept', id: 'k1' }).map(x => x.label), ['منظومة قيمة', 'منظومة', 'تنفيذي منظومة', 'نمو', 'مفهوم']);
+  assert.deepEqual(crumbsFor(f, { kind: 'item', id: 'pr1' }).map(x => x.label), ['منظومة قيمة', 'منظومة', 'تنفيذي منظومة', 'نمو', 'مفهوم', 'منتج']);
   assert.deepEqual(crumbsFor(f, { kind: 'brand', id: 'b1' }).map(x => x.label), ['منظومة قيمة', 'CMO', 'ملكة']);
 });
 

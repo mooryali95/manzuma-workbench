@@ -18,6 +18,7 @@ import { confirm as confirmDialog } from './modal.js';
 import { statusLabelAr } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { shortDate } from '../dates.js';
+import { isLeadView } from './hub-tabs.js';   /* P1b */
 
 export function renderPlanStatus(root, store, project, phases) {
   const plan = store.planDataOf(project);
@@ -25,7 +26,7 @@ export function renderPlanStatus(root, store, project, phases) {
   const o = planOverview(plan, today);
   const h = HEALTH_AR[o.health];
   const pid = project.planner_project_id;
-  const canLink = store.canWrite && !store.isProposer;
+  const canLink = store.canWrite && !store.isProposer && !isLeadView();   /* P1b */
 
   /* ─── لوحة الحالة ─── */
   const hero = document.createElement('section');
@@ -158,7 +159,7 @@ async function renderTrend(el, store, project, plan, phases, phasesSec, today) {
   const hist = (ex?.history || []).map(h => ({ day: String(h.day).slice(0, 10), actual: Number(h.actual), planned: Number(h.planned) }));
   if (!hist.length || hist[hist.length - 1].day !== today) hist.push({ day: today, actual: now.actual, planned: now.planned });
   const shift = baselineShift(plan, ex?.baseline);
-  const canBase = store.canWrite && !store.isProposer && !!store.adapter.setPlanBaseline && !!ex;
+  const canBase = store.canWrite && !store.isProposer && !isLeadView() && !!store.adapter.setPlanBaseline && !!ex;
 
   const endTxt = !shift || shift.end === null ? '' : shift.end === 0 ? 'الختام مطابق لخط الأساس'
     : shift.end > 0 ? `الختام متأخر ${shift.end} يوماً عن خط الأساس` : `الختام متقدم ${-shift.end} يوماً عن خط الأساس`;

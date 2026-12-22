@@ -102,7 +102,7 @@ export function renderOrbit(root, store, router, params = {}) {
       <nav class="ob-crumbs" aria-label="مستويات المدار">${crumbs(store, level)}</nav>
       <header class="ob-head">
         <div class="ob-title-row">
-          <h2 class="ob-title">${escapeText(title)}</h2>
+          <h2 class="ob-title">${escapeText(title.startsWith('المدار') ? title : 'المدار · ' + title)}</h2>
           <span class="ob-actions">
           ${m.items.length ? '<button class="btn sm primary" id="ob-meeting">▶ وضع الاجتماع</button>' : ''}
           ${all.items.length ? '<button class="btn sm" id="ob-brief">📋 الموجز الأسبوعي</button>' : ''}
@@ -245,7 +245,7 @@ export function resolveLevel(store, p) {
   return { type: 'all' };
 }
 export function levelTitle(store, lv) {
-  if (lv.type === 'all') return 'مدار المحفظة · كل المسارات';
+  if (lv.type === 'all') return 'المدار · كل المسارات';
   const c = store.councils.find(x => x.id === lv.councilId);
   if (lv.type === 'council') return c?.name_ar || '';
   const pf = store.scopeFor(lv.councilId).portfolios.find(p => String(p.id) === String(lv.portfolioId));

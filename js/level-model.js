@@ -3,7 +3,9 @@
  * المستوى هو النطاق الوحيد: منظومة قيمة (القابضة = الكل) ← الكيان ← البراند.
  * يحدد f_o الكيان وf_b البراند. قيمة f_o الفارغة تعني القمة حتى عند وجود مستوى محفوظ.
  * المجلس (f_c، council=، c=) والمحفظة (f_pf، pf=) فلاتر داخل الصفحة لا مستويات، لكنها تكشف كيان الصفحة.
- * تفاصيل العمل والمجلس والمحفظة تحدد المستوى تلقائياً، أما وسوم الصفحة فتصفّي داخله.
+ * صفحة الكيان أو البراند أو المجلس تنقل المستوى إليها. وصفحات العمل (WORK_VIEWS: العمل والمفهوم والمحفظة) لا تغيّره (P1b):
+ *   المستوى ما اختاره المستخدم (الرابط ثم الذاكرة)، وموطن الصفحة من workHome يظهر في مسارها وفي سطر «📍» عند الاختلاف.
+ * أما وسوم الصفحة فتصفّي داخل المستوى.
  * applyLevel(full, level): البيانات داخل المستوى (المجالس والمحافظ والأعمال والبراندات) لكل صفحة تعرضها.
  * levelRouteParams: كتابة f_o/f_b في الرابط وإسقاط فلاتر الصفحة الخارجة عن الكيان.
  * R4 «نطاق البراند» (القاعدة الموثّقة): البراند مستوى كامل في كل مكان (visibleWorks والعدّ وشبكة الكيان والدرج وشريط السياق).
@@ -22,6 +24,8 @@ export const LEVEL_PARAMS = { org: 'f_o', brand: 'f_b' };
 /* صفحات شخصية أو إدارية خارج المستوى: لا تتأثر به ولا تغيّره */
 export const OUTSIDE_VIEWS = new Set(['mine', 'tasks', 'workshops', 'workshop', 'workbench', 'admin', 'build', 'tags']);   /* R5: أداتا الهيكل والوسوم كالإدارة */
 export const OUTSIDE_NOTE = { admin: 'الإدارة خارج المستوى', build: 'الهيكل خارج المستوى', tags: 'الوسوم خارج المستوى', workshops: 'الورش خارج المستوى', workshop: 'الورش خارج المستوى', workbench: 'الورش خارج المستوى' };
+/* P1b: صفحات العمل: تُفتح دون أن تغيّر المستوى المختار */
+export const WORK_VIEWS = new Set(['item', 'project', 'concept', 'portfolio']);
 export const outsideNote = (view) => OUTSIDE_NOTE[view] || (OUTSIDE_VIEWS.has(view) ? 'صفحة شخصية خارج المستوى' : '');
 
 const S = (v) => (v == null ? '' : String(v));
@@ -189,10 +193,39 @@ export function urlLevel(view, params = {}, full = null) {
   return { orgId, brandId };
 }
 
-/* الموطن الصريح للصفحة يسبق الذاكرة والرابط القديم. لا نستنتج مستوى من وسوم التصفية هنا. */
+/* P1b: موطن صفحة العمل نفسها { orgId, brandId } (أو null لصفحة غيرها أو سجل غير موجود) */
+export function workHome(view, params = {}, full = null) {
+  if (!WORK_VIEWS.has(view)) return null;
+  const p = params || {};
+  const h = pageLevel(view, { id: p.id, pf: p.pf }, full);
+  return h?.known ? { orgId: h.orgId, brandId: h.brandId } : null;
+}
+/* P1b: رابط عمل بلا مستوى يُفتح أول مرة (رابط مشارَك أو جديد) ← القمة صراحةً، لا آخر مستوى محفوظ */
+export function bootWorkParams(view, params = {}) {
+  const p = params || {};
+  return WORK_VIEWS.has(view) && !['f_o', 'f_b', 'f_c', 'f_pf'].some(k => k in p) ? { ...p, f_o: '' } : p;
+}
+const WORK_THIS = { item: 'هذا العمل', project: 'هذا العمل', concept: 'هذا المفهوم', portfolio: 'هذه المحفظة' };
+/**
+ * P1b: سطر «📍» حين يعيش العمل خارج المستوى المختار: { text, name, href } أو null (داخله أو في القمة).
+ * القمة تضم الجميع فالمسار يكفي؛ والبراند يقارن داخل الكيان نفسه.
+ */
+export function awayNote(full, view, level, home) {
+  if (!home || (!level?.orgId && !level?.brandId)) return null;
+  const outOrg = !!level.orgId && S(home.orgId) !== S(level.orgId);
+  const outBrand = !!level.brandId && S(home.brandId) !== S(level.brandId);
+  if (!outOrg && !outBrand) return null;
+  const at = outOrg ? { orgId: home.orgId, brandId: null } : home;
+  const name = home.orgId || (!outOrg && home.brandId) ? levelName(full, at) : '';
+  const where = !name ? 'خارج أي كيان' : outOrg || home.brandId ? `في «${name}»` : 'خارج هذا البراند';
+  return { text: `${WORK_THIS[view] || 'هذا العمل'} ${where}، ومستواك «${levelName(full, level)}» كما هو`,
+    name: outOrg ? name : '', href: outOrg && home.orgId ? `#org?o=${encodeURIComponent(S(home.orgId))}&f_o=${encodeURIComponent(S(home.orgId))}` : '' };
+}
+
+/* الموطن الصريح للصفحة يسبق الذاكرة والرابط القديم (إلا صفحات العمل: المستوى المختار يبقى). لا نستنتج مستوى من وسوم التصفية هنا. */
 export function resolveLevel(view, params = {}, full = null) {
   const level = urlLevel(view, params, full);
-  if (OUTSIDE_VIEWS.has(view)) return level;
+  if (OUTSIDE_VIEWS.has(view) || WORK_VIEWS.has(view)) return level;
   const detail = { ...params };
   delete detail.f_c;
   delete detail.f_pf;

@@ -58,7 +58,7 @@
 .ss-foot { padding: var(--s-2) var(--s-4); border-top: 1px solid var(--line); font-size: var(--fs-xs); color: var(--ink-3); }
 /* v6.60: الشارة في الرأس */
 .scope-chip { display: inline-flex; align-items: center; gap: var(--s-1); max-width: min(52vw, 420px); min-width: 0; font: inherit; cursor: pointer; }
-.scope-chip:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.scope-chip:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .ss-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }   /* زر الإغلاق للورقة نفسها */
 .scope-chip .scope-dot { color: var(--pf, var(--gold-icon)); flex: none; }
 .scope-chip .scope-council { color: var(--ink-3); white-space: nowrap; flex: none; }
@@ -123,8 +123,8 @@
 @media (max-width: 640px) { .ss-chip { min-height: 36px; padding: 0 var(--s-3); } }
 /* U1: ✕ بجانب الشارة يصعد مستوى في النطاق */
 .scope-x { display: inline-flex; align-items: center; justify-content: center; min-width: 24px; min-height: 24px; margin-inline-start: 2px; border: 0; border-radius: 999px; background: transparent; color: var(--ink-3); font: inherit; font-size: 12px; cursor: pointer; }
-.scope-x:hover { background: var(--gold-bg, var(--bg-2)); color: var(--ink); }
-.scope-x:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.scope-x:hover { background: var(--gold-bg, var(--bg-2)); color: var(--ink-1); }
+.scope-x:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .scope-x[hidden] { display: none; }
 
 /* ─── V1: شريط المستوى بجوار الشعار (منظومة قيمة ← الكيان ← البراند) ─── */
@@ -140,8 +140,10 @@
 .lv-pnote { font-size: var(--fs-sm); color: var(--ink-2); display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; min-width: 0; }
 .lv-pnote[hidden], .lv-row[hidden] { display: none; }
 .lv-go { border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink-1); padding: 0 10px; }
-.lv-home:focus-visible, .lv-setup:focus-visible, .lv-go:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
-.lv-menu.is-sheet { position: fixed; inset: auto 0 0 0; width: auto; max-height: 70vh; border-radius: var(--r-md) var(--r-md) 0 0; padding: var(--s-2) var(--s-2) calc(var(--s-2) + env(safe-area-inset-bottom)); }
+.lv-home:focus-visible, .lv-setup:focus-visible, .lv-go:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+/* P1b (mob-01): فوق شريط التنقل السفلي (main-nav: 198)، والصفوف 44px، والورقة تُمرَّر حين تطول */
+.lv-menu.is-sheet .lv-mi { min-height: 44px; }
+.lv-menu.is-sheet { position: fixed; inset: auto 0 0 0; z-index: calc(var(--z-modal) + 1); width: auto; max-height: 70vh; overscroll-behavior: contain; border-radius: var(--r-md) var(--r-md) 0 0; padding: var(--s-2) var(--s-2) calc(var(--s-2) + env(safe-area-inset-bottom)); }
 .lv-trail { display: inline-flex; align-items: center; gap: 2px; list-style: none; margin: 0; padding: 0; min-width: 0; flex-wrap: wrap; }
 .lv-li { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
 .lv-sep { color: var(--ink-3); padding-inline: 2px; }
@@ -153,7 +155,7 @@
 .lv-crumb { min-width: 48px; flex: 0 1 auto; }
 .lv-li.is-last { flex: none; }
 .lv-drop:hover, .lv-more:hover, .lv-drop[aria-expanded="true"] { background: var(--gold-bg); color: var(--ink-1); }
-.lv-crumb:focus-visible, .lv-drop:focus-visible, .lv-more:focus-visible, .lv-mi:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.lv-crumb:focus-visible, .lv-drop:focus-visible, .lv-more:focus-visible, .lv-mi:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .lv-more[hidden] { display: none; }
 .lv-more { display: none; }
 .lv-filter { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 10px; border: 1px dashed var(--line-strong); border-radius: var(--r-pill); font-size: var(--fs-sm); color: var(--ink-2); min-width: 0; max-width: 100%; }
@@ -193,14 +195,14 @@
 /* S2: صف المستوى لا يُطبع ولا يظهر في وضع الاجتماع وطباعة اللوحة */
 body.mt-open .lv-row, body.cb-printing .lv-row { display: none !important; }
 @media print { .lv-row { display: none !important; } }
-.lv-backdrop { position: fixed; inset: 0; z-index: 59; background: var(--line-vstrong); }
+.lv-backdrop { position: fixed; inset: 0; z-index: var(--z-modal); background: var(--line-vstrong); }
 
 /* S4 «ترتيب بياناتك»: لافتة المالك وبطاقات الإدارة */
 .ds-banner { display: flex; align-items: center; gap: 8px; margin: 6px 16px 0; padding: 6px 12px; border: 1px dashed var(--gold-mid); border-radius: var(--r-pill); background: var(--paper); font-size: var(--fs-sm); max-width: 100%; box-sizing: border-box; }
 .ds-banner[hidden] { display: none; }
 .ds-banner a { color: var(--ink-1); font-weight: 700; flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .ds-x { border: 0; background: none; color: var(--ink-2); cursor: pointer; min-width: 28px; min-height: 28px; font: inherit; }
-.ds-x:focus-visible, .ds-banner a:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+.ds-x:focus-visible, .ds-banner a:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .ds-list { list-style: none; padding: 0; margin: 6px 0; display: grid; gap: 4px; }
 .ds-list label, .ds-all { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; min-height: 28px; }
 .ds-move { display: flex; flex-wrap: wrap; gap: 8px; align-items: end; }

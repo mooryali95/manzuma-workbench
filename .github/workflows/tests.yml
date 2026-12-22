@@ -223,6 +223,9 @@ jobs:
       - name: "دمج المكرر (e2e، S5: #home والتحويلات وشجرة/شبكة والروابط العميقة)"
         if: matrix.group == 'consistency'
         run: node tests/e2e/merge-duplicates.e2e.mjs
+      - name: "أفعال سليمة ونطاق ثابت (e2e، P1b: المستوى ثابت عند فتح عمل، القيادة قراءة، الإضافة والاعتماد والتراجع)"
+        if: matrix.group == 'consistency'
+        run: node tests/e2e/actions-scope.e2e.mjs
       - name: فحص الإتاحة (axe، WCAG A/AA) وعرض 390px
         if: matrix.group == 'consistency'
         run: node tests/e2e/a11y.e2e.mjs

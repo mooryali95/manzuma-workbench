@@ -1,5 +1,5 @@
 /* «مركز المنظورات» — الألوان من tokens.css فقط */
-.ln-page{ --bd-late: var(--danger); --bd-at_risk: var(--warn); --bd-on_track: var(--good); --bd-noplan: var(--ink-4); min-width:0; }
+.ln-page{ min-width:0; }
 .ln-hero{ display:flex; flex-wrap:wrap; gap:var(--s-3); align-items:flex-end; justify-content:space-between; margin-bottom:var(--s-3); }
 .ln-h{ margin:0; font-size:1.5rem; font-weight:800; color:var(--ink-1); }
 .ln-sub{ margin:var(--s-1) 0 0; color:var(--ink-3); line-height:1.8; }
@@ -70,7 +70,7 @@ button.ln-chip{ cursor:pointer; min-height:32px; }
 /* U5: براند المجلس */
 .ln-brand{ color:var(--gold-ink); font-size:.8rem; display:inline-flex; align-items:center; min-height:24px; }
 button.ln-cname { border: 0; background: none; padding: 0; font-family: inherit; font-size: inherit; color: var(--ink-1); cursor: pointer; text-align: start; min-height: 24px; }
-button.ln-cname:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 2px; }
+button.ln-cname:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 
 /* نظرة السنة ومصفوفة المحافظ */
 .ov-year { display:grid; gap:16px; grid-template-columns:minmax(0,1fr); overflow-wrap:anywhere; color:var(--ink-1) }
@@ -141,14 +141,14 @@ button.ln-cname:focus-visible { outline: 2px solid var(--brand-gold); outline-of
 .vs-grid a,.vs-filters a,.hm-card h3 a,.og-card a{color:var(--brand-green)}
 .hm-card,.vs-org,.og-page .og-card{background:var(--paper);border:1px solid var(--line);padding:1.25rem;border-radius:22px;box-shadow:var(--shadow-sm);overflow-wrap:anywhere}
 .hm-card,.vs-org{border-block-start:4px solid var(--c2-line)}
-.hm-card:nth-child(3n+2),.vs-org:nth-child(3n+2){border-block-start-color:var(--c3-line)}
-.hm-card:nth-child(3n),.vs-org:nth-child(3n){border-block-start-color:var(--c1-line)}
 .hm-card h3,.vs-org h3{font-size:1.2rem;margin:0 0 .6rem}
 .hm-card h3 a::after{content:'←';float:left}
 .hm-card .ln-mini li{display:flex;flex-wrap:wrap;justify-content:space-between;padding:.55rem .7rem;border-radius:10px;background:var(--soft);color:var(--ink-2)}
-.hm-card .ln-mini li:first-child,.vs-chips a{background:var(--c2-tint);color:var(--c2-ink)}
-.hm-card .ln-mini li:nth-child(2){background:var(--c3-tint);color:var(--c3-ink)}
-.hm-card .ln-mini li:nth-child(3){background:var(--c1-tint);color:var(--c1-ink)}
+.vs-chips a{background:var(--c2-tint);color:var(--c2-ink)}
+/* P1b: لون المسار بنوعه لا بترتيب السطر، وهو نفسه في كل صفحة (تأسيس ذهبي، نمو أخضر مزرق، رؤية وردي) */
+.ln-mini li[data-kind="founding"]{background:var(--pf-foundation-bg);color:var(--pf-foundation-ink)}
+.ln-mini li[data-kind="growth"]{background:var(--pf-growth-bg);color:var(--pf-growth-ink)}
+.ln-mini li[data-kind="vision"]{background:var(--pf-zero-bg);color:var(--pf-zero-ink)}
 .vs-chips a,.vs-move{padding:.28rem .65rem;font-size:.8rem;min-height:34px}
 .vs-branch,.vs-pf{margin-block:.7rem;padding:.85rem;background:var(--soft);border-radius:14px;border-inline-start:3px solid var(--c2-line)}
 .vs-pf{background:var(--paper);border-color:var(--c3-line)}

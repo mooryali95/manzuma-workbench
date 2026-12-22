@@ -71,11 +71,12 @@ function ensure() {
     const btn = modalEl.querySelector('#modal-confirm');
     if (btn.dataset.busy === '1') return;            /* منع الإرسال المزدوج */
 
+    modalEl.querySelectorAll('.field-invalid').forEach(clearField);
     /* تحقق مرئي: الحقول الإلزامية الفارغة تتوهج ولا يُغلق النموذج */
     let firstInvalid = null;
     modalEl.querySelectorAll('[data-required="1"]').forEach(inp => {
       const empty = !(inp.value && String(inp.value).trim());
-      inp.closest('.field').classList.toggle('field-invalid', empty);
+      if (empty) markField(inp, 'هذا الحقل مطلوب'); else clearField(inp.closest('.field'));
       if (empty && !firstInvalid) firstInvalid = inp;
     });
     if (firstInvalid) {
@@ -131,6 +132,33 @@ function ensure() {
       }
     }
   });
+}
+
+/* P1b (task-08): الخطأ على الحقل نفسه: إطار وaria-invalid ورسالة تحته مرتبطة به، والتركيز عليه.
+   يعيد false إن لم يوجد الحقل (فيعرض المستدعي تنبيهاً عاماً) */
+let fieldErrN = 0;
+function markField(inp, msg) {
+  const wrap = inp.closest('.field');
+  if (!wrap) return false;
+  let box = wrap.querySelector('.field-error');
+  if (!box) { box = document.createElement('div'); box.className = 'field-error'; inp.after(box); }
+  if (!box.id) box.id = `field-error-${++fieldErrN}`;
+  box.textContent = msg;
+  wrap.classList.add('field-invalid');
+  inp.setAttribute('aria-invalid', 'true');
+  inp.setAttribute('aria-describedby', box.id);
+  return true;
+}
+function clearField(wrap) {
+  wrap.classList.remove('field-invalid');
+  wrap.querySelectorAll('[aria-invalid]').forEach(x => { x.removeAttribute('aria-invalid'); x.removeAttribute('aria-describedby'); });
+}
+export function fieldError(name, msg) {
+  const inp = modalEl?.dataset.open === 'true' ? modalEl.querySelector(`[data-name="${CSS.escape(String(name))}"]`) : null;
+  if (!inp || !markField(inp, msg)) return false;
+  inp.focus();
+  inp.closest('.field').scrollIntoView({ block: 'nearest' });
+  return true;
 }
 
 function collectFormData() {
@@ -228,14 +256,17 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
     } else {
       inputHtml = `<input type="text" data-name="${escapeAttr(f.name)}" value="${escapeAttr(val)}" placeholder="${escapeAttr(f.placeholder||'')}">`;
     }
-    wrap.innerHTML = `<label>${escapeText(f.label)}${reqStar}</label>${inputHtml}` +
+    const lid = `mf-${++fieldErrN}`;   /* P1b: كل حقل باسمه المرئي لقارئ الشاشة */
+    wrap.innerHTML = `<label for="${lid}">${escapeText(f.label)}${reqStar}</label>${inputHtml}` +
       (f.required ? `<div class="field-error">هذا الحقل مطلوب</div>` : '') +
       (f.help ? `<div class="field-help">${escapeText(f.help)}</div>` : '');
     body.appendChild(wrap);
+    { const c = wrap.querySelector('[data-name]'); if (c) c.id = lid; else wrap.querySelector('label')?.removeAttribute('for'); }
+    wrap.addEventListener('input', () => clearField(wrap));
     if (f.required) {
       const inp = wrap.querySelector('[data-name]');
       inp.dataset.required = '1';
-      inp.addEventListener('input', () => wrap.classList.remove('field-invalid'));
+      inp.setAttribute('aria-required', 'true');
     }
   }
 

@@ -201,6 +201,7 @@ const ASSETS = [
   '/js/health-model.js',
   '/js/health-seal.js',
   '/js/hierarchy-model.js',
+  '/js/home-choices.js',
   '/js/home-model.js',
   '/js/icons.js',
   '/js/item-model.js',

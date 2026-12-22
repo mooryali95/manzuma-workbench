@@ -24,6 +24,9 @@ export const showAdvanced = () => navMode() === 'ops';   /* توافق */
 /* R2: وضع الصفحة: ما مرّره الموجّه (opts.mode) وإلا المحفوظ على الجهاز (توافق المستدعين القدامى) */
 export const viewMode = (opts = null) => (opts && (opts.mode === 'lead' || opts.mode === 'ops') ? opts.mode : navMode());
 export const isLeadView = (opts = null) => viewMode(opts) === 'lead';
+/* P1b: صفحات التفاصيل في «القيادة» للقراءة، وزرّ واحد ظاهر يبدّل الوضع ويبقى في الصفحة (js/app.js يعالجه).
+   can: من يملك التعديل فعلاً؛ فالزر لا يعد بما لا تتيحه الصلاحية */
+export const editInOpsHtml = (can, cls = 'btn primary') => (can && isLeadView() ? `<button type="button" class="${cls}" data-to-ops>✎ عدّل في التشغيل</button>` : '');
 
 /* v6.61: آخر محفظة في النطاق: تبقى تبويباً أثناء التنقل بين «المحفظة» و«الخطة»،
    وتسقط عند «كل المحافظ» (النطاق صار الكل) */

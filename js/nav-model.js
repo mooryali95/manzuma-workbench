@@ -185,19 +185,22 @@ export function tabHref(key, level = null, access = null, route = '') {
   const list = SECTION_TABS[key] || [];
   const first = list.find(i => allowed(i, access) && !i.advanced) || list.find(i => allowed(i, access));
   const href = v && allowed(v, access) ? v.href : first?.href || '#' + key;
-  return withWorkScope(withLevel(href, level), route);
+  return withWorkScope(withLevel(href, level), route, { main: true });
 }
-/* النطاق يرافق طرق عرض العمل فقط. اختيار مالك أو مستوى جديد يبدأ بنطاقه الصريح. */
-function withWorkScope(href, route) {
+/* النطاق يرافق طرق عرض العمل فقط. اختيار مالك أو مستوى جديد يبدأ بنطاقه الصريح.
+   P1b: التبويب الرئيسي (main) من بيت المحفظة يعيد إلى مستوى المستخدم بلا فلتر المحفظة؛ والشريط الفرعي يبقيها فلتراً
+   في المستوى نفسه (f_o= الصريح في القمة كي لا يُشتق كيان المحفظة منها). */
+function withWorkScope(href, route, { main = false } = {}) {
   if (!route) return href;
   const [path, search] = href.split('?');
   if (!['#board', '#roadmap', '#map', '#structure', '#org', '#home'].includes(path)) return href;
   const [view, qs] = route.split('?');
   const from = new URLSearchParams(qs);
   const to = new URLSearchParams(search);
-  if (view === 'portfolio' && from.get('pf')) {
+  if (view === 'portfolio' && from.get('pf') && !main) {
     from.set('f_pf', from.get('pf'));
     from.delete('f_c');
+    if (!to.has('f_o')) to.set('f_o', '');
   }
   for (const k of ['f_c', 'f_pf', 'f_e']) {
     const value = from.get(k);
@@ -205,6 +208,28 @@ function withWorkScope(href, route) {
   }
   if (view === 'roadmap' && path === '#roadmap' && /^\d{4}$/.test(from.get('year'))) to.set('year', from.get('year'));
   return to.size ? path + '?' + to : path;
+}
+/* P1b (nav-11، mob-08): اسم الصفحة كما في تبويبها، أو اسم السجل في صفحات التفاصيل */
+const PAGE_NAMES = { archive: 'الأرشيف', snapshots: 'اللقطات', snapshot: 'لقطة', compare: 'مقارنة اللقطات', admin: 'الإدارة', tags: 'الوسوم', workshop: 'ورش العمل' };
+const DESK_NAMES = { tasks: 'مهامي', projects: 'مشاريعي', queue: 'الطابور' };
+export function pageName(route = '', full = null) {
+  const [v, qs = ''] = String(route || '').split('?');
+  const q = new URLSearchParams(qs);
+  const rec = (tbs, id) => { for (const t of tbs) { const r = id && (full?.[t] || []).find(x => String(x.id) === String(id)); if (r) return r.name_ar || r.name || ''; } return ''; };
+  const own = v === 'item' || v === 'project' ? rec(['products', 'initiatives', 'projects'], q.get('id'))
+    : v === 'concept' ? rec(['concepts'], q.get('id')) : v === 'portfolio' ? rec(['portfolios'], q.get('pf'))
+    : v === 'org' ? rec(['orgs'], q.get('o')) : v === 'brands' ? rec(['brands'], q.get('b')) : '';
+  if (own) return own;
+  if (PAGE_NAMES[v]) return PAGE_NAMES[v];
+  if (v === 'today' && DESK_NAMES[q.get('dk')]) return DESK_NAMES[q.get('dk')];
+  const { tab, sub } = routeTab(route);
+  return (SECTION_TABS[tab] || []).find(t => t.key === sub)?.label || PRIMARY.find(t => t.key === tab)?.label || '';
+}
+/* عنوان المتصفح: «الصفحة · المستوى أو الفلتر · المنصة» بلا تكرار (القمة اسمها اسم المنصة) */
+export function documentTitle(parts = [], brand = '') {
+  const out = [];
+  for (const p of [...parts, brand]) { const s = String(p || '').trim(); if (s && !out.includes(s)) out.push(s); }
+  return out.join(' · ');
 }
 /* هل المسار هو وجهة تبويبه بهذا المستوى؟ (تبديل المستوى عندها ينقل إلى وجهة المستوى الجديد) */
 export function isTabLanding(route = '', level = null, access = null) {
@@ -259,6 +284,8 @@ export function navForMode(_mode = DEFAULT_MODE, access = null) {
 /* صفحة كثيفة بالتشغيل (أدوات وقوائم تحرير)؟ في «القيادة» تُفتح كما هي بكثافة القراءة: بلا أفعال تعديل، وبلا شريط ولا تحويل.
    صفحات القراءة: الملخص والكيانات، كل المحافظ وبيت المحفظة، المجالس، الخطة؛ وصفحات التفاصيل (العمل والمفهوم) و«اليوم» */
 const LEAD_DETAIL = new Set(['item', 'project', 'concept', 'portfolio']);
+/* P1b: اعتماد القرار باقٍ في «القيادة» على صفحات التفاصيل (بوابة الكتابة تستثني فعل 'decision' هناك وحده) */
+export const leadDecides = (route = '') => LEAD_DETAIL.has(String(route || '').split('?')[0]);
 /* L5: قائمة رقم «الملخص» (#structure?fh=late|risk|need) امتداد له لا صفحة تشغيل؛ مرآة PULSE_KEYS في cockpit-model.js */
 export const PULSE_ROUTE_KEYS = ['late', 'risk', 'need'];
 export function isOpsOnlyRoute(route = '') {
@@ -273,9 +300,11 @@ export function isOpsOnlyRoute(route = '') {
   return !!sub && !isLeadPage(sub);
 }
 /* T2: هل تُعرض الصفحة في «القيادة» للقراءة (تُخفى أفعال التعديل)؟ صفحات التشغيل، وأقسام المكتب غير «اليوم»
-   (مهامي · مشاريعي · الطابور: قوائم عمل). القرار وهدف السنة في صفحات القراءة فيبقى فعلهما. */
+   (مهامي · مشاريعي · الطابور: قوائم عمل)، وصفحات التفاصيل (العمل والمفهوم والمحفظة) مع بقاء اعتماد القرار فيها.
+   القرار وهدف السنة في صفحات القراءة فيبقى فعلهما. */
 export function leadReadOnly(route = '') {
   const [v, qs = ''] = String(route || '').split('?');
+  if (LEAD_DETAIL.has(v)) return true;   /* P1b: العمل والمفهوم والمحفظة: قراءة، والتعديل بزر «عدّل في التشغيل» */
   if (v === 'tasks' || v === 'mine' || v === 'queue') return true;
   if (v === 'today') { const dk = new URLSearchParams(qs).get('dk'); return !!dk && dk !== 'today'; }
   return isOpsOnlyRoute(route);

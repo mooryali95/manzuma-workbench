@@ -15,12 +15,12 @@ import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, syncFilter, saveFilter, textMatch } from '../filter-model.js';
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
-import { offerUndoEdit } from '../components/undo.js';
+import { offerUndoEdit, offerUndo } from '../components/undo.js';
 import { countsForConcept, projectStatus, uid } from '../models.js';
 import { count as arN } from '../ar.js';
 import { escapeText } from '../utils.js';
 import { workBadgesHtml, workBadgesFor } from '../components/work-badges.js';   /* V3 */
-import { prependHubTabs } from '../components/hub-tabs.js';
+import { prependHubTabs, isLeadView, editInOpsHtml } from '../components/hub-tabs.js';
 import { coverageText } from '../progress-model.js';   /* v6.58 RC-01 */
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
@@ -90,7 +90,8 @@ const uncatCrumbs = (label) => [{ level: 'top', label: 'منظومة قيمة', 
 
 export function renderPortfolioDetail(root, store, router, params = {}) {
   const pf = params.pf && params.pf !== UNCAT ? (store.full?.portfolios || store.state.portfolios || []).find(p => String(p.id) === String(params.pf)) : null;
-  if (!pf || params.manage === '1' || params.focus) return renderPortfolioManage(root, store, router, params);
+  /* P1b: «الإدارة» تحرير كلها، فـ«القيادة» تعرض بيت المحفظة ولو كان الرابط manage=1 */
+  if (!pf || ((params.manage === '1' || params.focus) && !isLeadView())) return renderPortfolioManage(root, store, router, params);
   return renderPortfolioHome(root, store, router, params);
 }
 
@@ -218,8 +219,8 @@ function renderConceptSections(root, store, router, concepts) {
         </div>
         <div style="display:flex; gap:6px; align-items:center;">
           <a class="btn ghost sm" href="#workbench?concept=${encodeURIComponent(c.id)}">🛠 ورشة الهيكل</a>
-          <button class="btn ghost sm" data-act="add-project" data-concept-id="${c.id}">+ عنصر جديد</button>
-          ${store.canWrite && !store.isProposer ? conceptGearHtml(c, store) : ''}
+          <button class="btn ghost sm" data-mut data-act="add-project" data-concept-id="${c.id}">+ عنصر جديد</button>
+          ${store.canWrite && !store.isProposer && !isLeadView() ? conceptGearHtml(c, store) : ''}
           <button class="toggle" aria-label="طيّ">▾</button>
         </div>
       </div>
@@ -306,7 +307,7 @@ function renderItemCard(item, store, router) {
     </div>
     ${progressBar}
     <div style="display:flex;justify-content:flex-end;gap:2px;margin-top:6px;">
-      <button class="btn-icon sm" data-act="edit-item" title="تعديل">✎</button>
+      <button class="btn-icon sm" data-mut data-act="edit-item" title="تعديل">✎</button>
     </div>
   `;
 
@@ -470,6 +471,14 @@ export async function openEditItemModal(store, router, item) {
         }
         /* التراجع لما لم يغيّر النوع (تحويل النوع ينقل العنصر بين الجداول) */
         if (saved && !(data._kind && data._kind !== item._kind)) offerUndoEdit(store, TBL_BY_KIND[item._kind], item, patch, data.name, () => router.refresh());
+        else if (saved) {
+          /* P1b (nav-10): تحويل النوع يُعاد بالعكس، ثم القيم السابقة لما تغيّر معه */
+          const was = Object.fromEntries(Object.keys(patch).filter(k => JSON.stringify(item[k] ?? null) !== JSON.stringify(patch[k] ?? null)).map(k => [k, item[k] ?? null]));
+          offerUndo(`حُوّل «${data.name}» إلى ${{ product: 'منتج', initiative: 'مبادرة', project: 'مشروع' }[data._kind] || 'نوع آخر'}`, async () => {
+            await store.convertItemKind({ ...item, name: data.name }, data._kind, item._kind);
+            if (Object.keys(was).length) await store.actUpdate(TBL_BY_KIND[item._kind], item.id, was, `تراجع عن تحويل «${item.name}»`);
+          }, () => router.refresh());
+        }
         else toastSuccess('تم التحديث');
         router.refresh();
       } catch (e) { toastError('فشل: ' + e.message); }
@@ -577,8 +586,8 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       </div>
       <div class="ph-actions">
         <button type="button" class="btn ghost sm ph-pin" data-pin aria-pressed="${pinned()}" title="تثبيت في المبدّل">${pinned() ? '★' : '☆'}</button>
-        <a class="btn sm" href="#portfolio?pf=${attr(encodeURIComponent(pfId))}&manage=1">إدارة ⚙</a>
-        ${pfId !== UNCAT ? `<button type="button" class="btn-icon sm" data-ph-sheet aria-haspopup="menu" aria-label="إدارة «${attr(name)}»" title="إدارة…">⚙</button>` : ''}
+        ${isLeadView() ? editInOpsHtml(writer, 'btn sm') : `<a class="btn sm" href="#portfolio?pf=${attr(encodeURIComponent(pfId))}&manage=1">إدارة ⚙</a>`}
+        ${pfId !== UNCAT && !isLeadView() ? `<button type="button" class="btn-icon sm" data-ph-sheet aria-haspopup="menu" aria-label="إدارة «${attr(name)}»" title="إدارة…">⚙</button>` : ''}
       </div>
     </header>
 

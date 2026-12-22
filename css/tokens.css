@@ -74,6 +74,13 @@
   --status-archived:    #5E4A12;   /* v6.64: «مؤرشف» */
   --status-archived-bg: #EEE7DF;
   --on-brand:  #F8F4EF;   /* v6.54: نص فاتح فوق الأخضر */
+  --focus-ring: var(--brand-gold-deep);   /* P1b: حلقة التركيز على الأسطح الفاتحة (≥4.9:1)؛ الذهبي الفاتح على الداكن وحده (base.css) */
+
+  /* ─── صحة الأعمال (P1b: كانت معرّفة في board.css وlenses.css وحدهما فتظهر أشرطة #org فارغة) ─── */
+  --bd-late:     var(--danger);
+  --bd-at_risk:  var(--warn);
+  --bd-on_track: var(--good);
+  --bd-noplan:   var(--ink-4);
 
   /* ─── Radii ─── */
   --r-xl:   14px;

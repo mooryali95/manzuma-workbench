@@ -42,8 +42,8 @@ export function renderGantt(root, phases, opts = {}) {
     root.innerHTML = `
       <div class="gantt-empty">
         <div class="ttl">لا توجد مراحل بعد</div>
-        <div class="dsc">أضف مرحلة لبدء جدولة المشروع</div>
-        <button class="btn primary sm" style="margin-top:14px" id="gantt-first-add">+ إضافة أول مرحلة</button>
+        ${opts.onAddPhase ? `<div class="dsc">أضف مرحلة لبدء جدولة المشروع</div>
+        <button class="btn primary sm" style="margin-top:14px" id="gantt-first-add">+ إضافة أول مرحلة</button>` : ''}
       </div>`;
     if (opts.onAddPhase) {
       root.querySelector('#gantt-first-add').addEventListener('click', opts.onAddPhase);

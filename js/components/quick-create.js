@@ -14,6 +14,7 @@ import { icon } from '../icons.js';
 import { workFields, readWork } from './work-fields.js';
 import { openForm } from './modal.js';
 import { toastSuccess, toastError } from './toast.js';
+import { offerUndo } from './undo.js';   /* P1b */
 import { uid } from '../models.js';
 import { escapeText as esc } from '../utils.js';
 
@@ -137,6 +138,21 @@ function chooseLevel(store, router, opts) {
   m.querySelector('[data-level]').focus();
 }
 
+/* P1b (task-08): «متعاقد» يستلزم عميلاً، فلا يكون افتراضياً: المشروع يبدأ «لم يُحدَّد» والنوع يبقى كما اختير */
+const defaultStatus = (level) => (level === 'project' ? '' : 'prospect');
+
+/* P1b: «تراجع» بعد الإضافة: حذف ناعم إلى «المحذوفات» (يُستعاد منها)، ثم العودة إلى حيث كان المستخدم.
+   بلا سلة محذوفات أو لمقترِح: التنبيه وحده كما كان */
+function offerUndoCreate(store, table, row, message) {
+  if (!store.trashEnabled || !store.canWrite || store.isProposer) { toastSuccess(message); return; }
+  const from = location.hash;
+  offerUndo(message, async () => {
+    await store.actRemove(table, row.id);
+    await store.logAudit({ action: 'undo_create', entity_type: table, entity_id: String(row.id), summary_ar: `تراجع عن إضافة «${row.name || ''}»` });
+    if (new URLSearchParams(location.hash.split('?')[1] || '').get('id') === String(row.id)) location.hash = from || '#board';
+  });
+}
+
 /* ─── الخطوة 2 ─── */
 function createForm(store, router, { level, parentId = '', conceptId = '' }) {
   const L = CREATE_LEVELS.find(l => l.key === level);
@@ -168,7 +184,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
   } else {
     fields.push({ name: 'name', label: `اسم ${L.ar}`, required: true, placeholder: 'مثل: أيتام كوسوفو' });
     /* المنتج والعميل وحالته من حقول الهيكلة نفسها، والحالة مضبوطة على المستوى المختار */
-    const wf = workFields(store, conceptId, { parent_item_id: parentId, client_status: level === 'project' ? 'contracted' : 'prospect' });
+    const wf = workFields(store, conceptId, { parent_item_id: parentId, client_status: defaultStatus(level) });
     if (!wf.length) {   /* قبل ترحيل v6.29: المنتج وحده */
       fields.push({ name: '_product', label: 'البراند (المنتج)', type: 'select', required: true, value: parentId,
         options: [{ value: '', label: 'اختر البراند…' }, ...parents],
@@ -213,7 +229,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
         if (!row) return;   /* اقتراح أُرسل للمالك */
         await store.logAudit({ action: `${level}_create`, entity_type: level, entity_id: String(row.id),
           summary_ar: `إضافة ${LABEL[level]}: «${name}»` });
-        toastSuccess(`تمت إضافة ${LABEL[level]}: ${name}`);
+        offerUndoCreate(store, level === 'concept' ? 'concepts' : level === 'product' ? 'products' : TABLE[row.entity_type === AR.project ? 'project' : 'initiative'], row, `تمت إضافة ${LABEL[level]}: ${name}`);
         router.navigate(...href);
       } catch (e) {
         if (e?.message === 'PROPOSAL_SUBMITTED') return;
@@ -248,7 +264,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
   const linesOf = (pf) => lines.filter(c => !pf || c.portfolio_id == null || String(c.portfolio_id) === String(pf));
   const lineOptions = (pf) => [{ value: '', label: '— بلا خط —' }, ...linesOf(pf).map(c => ({ value: c.id, label: c.name }))];
   const brands = store.brandsEnabled ? store.brands : [];
-  const wf = workFields(store, '', { client_status: level === 'project' ? 'contracted' : 'prospect' }).filter(f => f.name !== '_product');
+  const wf = workFields(store, '', { client_status: defaultStatus(level) }).filter(f => f.name !== '_product');
   /* V3: الأب الصريح (خط/منتج/مبادرة/مشروع) من كل البيانات، ومحفظته تغلب تعبئة المستوى وفلتر الصفحة */
   const F = store.full || state;
   const pre = workPrefill({ ...state, portfolios: pfsAny, concepts: F.concepts || state.concepts, products: F.products || state.products,
@@ -271,7 +287,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
     ...(orgMode ? [
       { name: '_org', label: 'تحت ماذا؟ الكيان', type: 'select', value: oPick,
         options: [{ value: '', label: '— كل الكيانات —' }, ...orgsLive.map(o => ({ value: o.id, label: o.name_ar }))],
-        help: 'معبّأ من المستوى الحالي، ويمكنك تغييره.' },
+        help: 'معبّأ من الصفحة أو المستوى الحالي، ويمكنك تغييره.' },
       { name: '_council', label: 'المجلس', type: 'select', value: cPick, options: councilOptions(oPick) }] : []),
     { name: '_pf', label: 'المحفظة', type: 'select', required: true, value: pf0,
       options: pfOptions(oPick, cPick) },
@@ -322,7 +338,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
           summary_ar: `إضافة ${L.ar}: «${name}»` });
         const tgt = parseTargetKey(data._link_to);
         if (tgt) await addLink(store, row, tgt.kind, tgt.id, data._link_role || 'serves');
-        toastSuccess(`تمت إضافة ${L.ar}: ${name}`);
+        offerUndoCreate(store, work.kind === 'project' ? 'projects' : 'initiatives', row, `تمت إضافة ${L.ar}: ${name}`);
         router.navigate('item', { id: row.id });
       } catch (e) {
         if (e?.message === 'PROPOSAL_SUBMITTED') return;

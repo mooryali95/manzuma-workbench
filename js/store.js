@@ -166,8 +166,8 @@ export class Store {
     try { return (await this.adapter.assignableUsers()) || []; } catch { return []; }
   }
 
-  assertWrite() {
-    checkWriteGate();
+  assertWrite(act = '') {
+    checkWriteGate(act);
     if (!this.canWrite) {
       const msg = this.isProposer
         ? 'هذه العملية (حذف/تشكيلات) تتطلب اعتماد المالك ولا تُقترَح حالياً'
@@ -215,7 +215,7 @@ export class Store {
     throw e;
   }
 
-  markLocalWrite() { checkWriteGate(); this.lastLocalWriteAt = Date.now(); }
+  markLocalWrite(act = '') { checkWriteGate(act); this.lastLocalWriteAt = Date.now(); }
 
   /* ─── v6.70: التكلفة والقيمة والمخاطر ───────────────────────── */
   get financeEnabled() { return Array.isArray(this.full?.finance); }
@@ -699,8 +699,8 @@ export class Store {
   get decisionsEnabled() { return Array.isArray(this.full?.decisions) && !!this.adapter.recordDecision; }
   get decisions() { return this.full?.decisions || []; }
   async recordDecision(tb, item, input) {
-    this.assertWrite();
-    this.markLocalWrite();
+    this.assertWrite('decision');   /* P1b: الاعتماد باقٍ في «القيادة» على صفحات التفاصيل */
+    this.markLocalWrite('decision');
     /* v6.62 (G-06): المسؤول المرتبط بمستخدم والتصحيح يُرسلان في نداء القاعدة نفسه (معاملة واحدة) */
     let row;
     /* التصحيح والمسؤول المرتبط بمستخدم: نداء القاعدة الذري، لا يُطابَر */
