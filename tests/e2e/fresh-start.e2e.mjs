@@ -35,6 +35,8 @@ const FIXTURE = {
   councils: [{ id: 'council_m', name_ar: 'المجلس التنفيذي', icon: '🏛', color: '#8B6914', sort_order: 10, is_active: true, status: 'active', org_id: 'org_m' },
     { id: 'council_c', name_ar: 'المجلس التأسيسي', icon: '🏛', color: '#085041', sort_order: 20, is_active: true, status: 'active', org_id: 'org_c' }],
   portfolios: [{ id: 'pf_m', key: 'm', name_ar: 'محفظة النمو', color: '#8B6914', bg_color: '#FBF5E4', sort_order: 10, council_id: 'council_m' },
+    /* P1b: محفظتان في مجلس واحد: الاستيراد يسأل ولا يختار الأولى */
+    { id: 'pf_m2', key: 'm2', name_ar: 'محفظة الرؤية', color: '#8B6914', bg_color: '#FBF5E4', sort_order: 15, council_id: 'council_m' },
     { id: 'pf_c', key: 'c', name_ar: 'محفظة التأسيس', color: '#085041', bg_color: '#E1F5EE', sort_order: 20, council_id: 'council_c' }],
   concepts: [
     { id: 'dl_m', name: 'عام', entity_type: 'مفهوم', portfolio_id: 'pf_m', council_id: 'council_m', is_active: true, is_default_line: true },
@@ -102,7 +104,7 @@ async function sa(page) {
   const batch = row(s, 'projects', 'j_pl').archived_batch;
   check(/^fresh-\d{4}-\d{2}-\d{2}$/.test(batch || ''), 'دفعة fresh-<اليوم>', String(batch));
   check(ARCH.every(([t, id]) => row(s, t, id).status === 'archived' && row(s, t, id).archived_batch === batch && !row(s, t, id).deleted_at), 'أُرشف المحتوى كله بالدفعة نفسها، بلا حذف');
-  check(row(s, 'concepts', 'dl_m').status !== 'archived' && (s.portfolios || []).length === 2 && (s.councils || []).every(c => c.status === 'active') && (s.orgs || []).length === 2, 'الهيكل باقٍ: الكيانات والمجالس والمحافظ والخط الافتراضي');
+  check(row(s, 'concepts', 'dl_m').status !== 'archived' && (s.portfolios || []).length === 3 && (s.councils || []).every(c => c.status === 'active') && (s.orgs || []).length === 2, 'الهيكل باقٍ: الكيانات والمجالس والمحافظ والخط الافتراضي');
   check((s.phase_kinds === undefined || true) && (s.project_phases || []).length === 2 && (s.tasks || []).length === 1, 'المراحل والمهام محفوظة (تُخفى مع أعمالها)');
   const refs = (s.snaps || []).filter(x => /مرجع ما قبل البداية الجديدة/.test(x.name));
   check(refs.length === 2 && new Set(refs.map(r => r.scope_id)).size === 2, 'لقطة مرجعية لكل مجلس', String(refs.length));
@@ -143,7 +145,14 @@ async function sb(page) {
   /* الاستيراد إلى CMO بالمراحل والمهام */
   await page.locator('[data-lib-card="projects:j_pl"] [data-lib="import"]').click();
   await page.waitForSelector('.modal[data-open="true"] [data-name="pf"]', { timeout: 3000 });
-  await page.locator('[data-name="pf"]').selectOption('pf_c');
+  /* P1b: الأصل من «منظومة» وفيها محفظتان: «اختر المحفظة…» إلزامية، ومحافظ كيانه أولاً */
+  const pfSel = page.locator('.modal[data-open="true"] [data-name="pf"]');
+  const pfOpts = () => pfSel.locator('option').evaluateAll(xs => xs.map(x => x.value));
+  check(await pfSel.inputValue() === '' && (await pfOpts()).slice(0, 3).sort().join() === ',pf_m,pf_m2' && (await pfOpts()).at(-1) === 'pf_c', 'أكثر من محفظة تصلح: الاختيار لك، ومحافظ كيان الأصل أولاً', J(await pfOpts()));
+  await page.locator('#modal-confirm').click();
+  await page.waitForTimeout(300);
+  check(await pfSel.getAttribute('aria-invalid') === 'true' && await page.locator('[data-imp="diff"]').count() === 0, 'بلا محفظة: يُرفض والخطأ على الحقل');
+  await pfSel.selectOption('pf_c');
   const tasksBox = page.locator('.modal[data-open="true"] [data-checks="take"] input[value="tasks"]');
   await tasksBox.check();
   await page.locator('#modal-confirm').click();
@@ -168,6 +177,8 @@ async function sb(page) {
   /* استيراد ثانٍ ثم «تراجع» */
   await page.locator('[data-lib-card="initiatives:i_ah"] [data-lib="import"]').click();
   await page.waitForSelector('.modal[data-open="true"] [data-name="pf"]', { timeout: 3000 });
+  check(await pfSel.inputValue() === '', 'والمبادرة تحت مفهوم: الاختيار لك أيضاً');
+  await pfSel.selectOption('pf_m');
   await page.locator('#modal-confirm').click();
   await page.waitForSelector('.modal[data-open="true"] [data-imp="diff"]', { timeout: 3000 });
   await page.locator('#modal-confirm').click();
@@ -179,6 +190,19 @@ async function sb(page) {
   await page.waitForTimeout(900);
   s = await LS(page);
   check(!(s.initiatives || []).some(p => p.imported_from === 'initiatives:i_ah' && !p.deleted_at), '«تراجع» يحذف النسخة');
+  /* P1b: أصل من CMO (محفظة واحدة) ← محفظته مختارة؛ وأصول من كيانين معاً ← الاختيار لك */
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('manzuma_wb_v4')); d.projects.push({ id: 'j_c', name: 'أرشيف المكتب', entity_type: 'مشروع', portfolio_override_id: 'pf_c', is_active: true, status: 'archived' }); localStorage.setItem('manzuma_wb_v4', JSON.stringify(d)); });
+  await reload(page);
+  const dismiss = async () => { await page.locator('#modal-cancel').click(); await page.waitForTimeout(300); };
+  await page.locator('[data-lib-card="projects:j_c"] [data-lib="import"]').click();
+  await pfSel.waitFor({ timeout: 3000 });
+  check(await pfSel.inputValue() === 'pf_c', 'محفظة واحدة في كيان الأصل: مختارة', await pfSel.inputValue());
+  await dismiss();
+  for (const k of ['projects:j_c', 'projects:j_pl']) await page.locator(`[data-lib="pick"][value="${k}"]`).check();
+  await page.locator('[data-lib="import-many"]').click();
+  await pfSel.waitFor({ timeout: 3000 });
+  check(await pfSel.inputValue() === '', 'أصول من كيانين: لا ترجيح', await pfSel.inputValue());
+  await dismiss();
   const ov = await overflow(page); check(ov <= 0, 'المكتبة بلا تمرير أفقي', `${ov}px`);
 }
 
