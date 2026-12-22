@@ -29,7 +29,7 @@ const KINDS = [{ id: 'product', name: 'منتج' }, { id: 'initiative', name: '�
 /* v6.56: «معرّض للخطر» خيار مستقل؛ 'plan' (بخطة) يبقى للتوافق ويشمل المعرّض وعلى المسار */
 const STATUSES = [{ id: 'late', name: 'متأخر' }, { id: 'at_risk', name: 'معرّض للخطر' }, { id: 'plan', name: 'بخطة' }, { id: 'noplan', name: 'بلا خطة' }];
 
-const FH = new Set(['late', 'risk', 'need']);   /* L5: مرآة PULSE_KEYS في cockpit-model.js */
+const FH = new Set(['late', 'risk', 'need', 'ok', 'noplan', 'paused']);   /* L5: مرآة PULSE_LIST_KEYS في cockpit-model.js */
 export function parseFilters(params = {}) {
   const f = { q: String(params.q || '').trim(), arch: String(params.arch || '') === '1' };   /* v6.64: «يشمل المؤرشف» */
   for (const [k, d] of Object.entries(FIELDS)) f[k] = params[d.param] ? String(params[d.param]).split(',').filter(Boolean) : [];
@@ -48,19 +48,19 @@ export const activeCount = (f) => Object.keys(FIELDS).reduce((a, k) => a + (f[k]
 
 /* حالة العنصر — v6.56: من الحكم الموحّد healthOfItem (فجوة الخطة + الحرجة المتأخرة + المراحل المتأخرة).
    itemHealthStatus ← 'late' | 'at_risk' | 'on_track' | 'noplan' (الحكم الكامل).
-   itemStatus يبقى بمعرّفاته القديمة للعرض ('late' | 'plan' | 'noplan'): المعرّض وعلى المسار ← 'plan' إن رُبطت خطة. */
+   itemStatus يبقى بمعرّفاته القديمة للعرض ('late' | 'plan' | 'noplan'): المعرّض وعلى المسار ← 'plan'. */
 export function itemHealthStatus(store, raw, today = todayISO()) {
   return healthOfItem(store, raw, today);
 }
 export function itemStatus(store, raw, today = todayISO()) {
-  const h = itemHealthStatus(store, raw, today);
-  return h === 'late' ? 'late' : raw.planner_project_id ? 'plan' : 'noplan';
+  return legacyStatus(itemHealthStatus(store, raw, today), raw);
 }
+/* P1a: «بلا خطة» بالحكم الموحّد (لا خطة مربوطة ولا مراحل يدوية)، لا بغياب ربط المخطِّط وحده */
+const legacyStatus = (h, raw) => h === 'late' || h === 'noplan' ? h : h === 'paused' && !raw.planner_project_id ? 'paused' : 'plan';
 /* مطابقة خيارات الحالة: 'late' و'at_risk' بالحكم الكامل، و'plan'/'noplan' بالمعرّف القديم */
 export function statusMatches(sel, store, raw, today = todayISO()) {
   const h = itemHealthStatus(store, raw, today);
-  const legacy = h === 'late' ? 'late' : raw.planner_project_id ? 'plan' : 'noplan';
-  return sel.includes(legacy) || sel.includes(h);
+  return sel.includes(legacyStatus(h, raw)) || sel.includes(h);
 }
 
 /* هل العقدة (عنصر) تطابق الفلتر؟ */

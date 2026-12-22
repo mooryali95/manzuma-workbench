@@ -16,7 +16,7 @@ import { riyadhToday } from './dates.js';
 import { isSummaryTask } from './plan-normalize.js';
 import { productTail, resolveHome } from './hierarchy-model.js';
 import { norm } from './plan-pick.js';
-import { itemHealth, healthInputs } from './health-model.js';
+import { itemHealth, healthInputs, isDone } from './health-model.js';
 import { lifeOf } from './lifecycle-model.js';
 import { riskSignals } from './finance-model.js';
 
@@ -161,7 +161,7 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
       hasPlan: !!r.planner_project_id, manual: !!manual,
       start: span?.start || manual?.start || null, finish: span?.finish || manual?.finish || null,
       actual: span ? actual : manual ? manual.actual : null, planned: span?.planned ?? null,
-      health: null, verdict: null,
+      health: null, verdict: null, done: isDone(r),
       milestones: span?.milestones || manual?.milestones || [], children: []
     };
     /* v6.56: الحكم الموحّد (نفس healthOfItem في الفلتر والمصفوفة): فجوة الخطة + الحرجة المتأخرة + المراحل.
@@ -259,13 +259,21 @@ function byPortfolio(tree, portfolios) {
   }).filter(g => g.children.length);
 }
 
-/* v6.40: تصفية بالصحة والبحث. health: late|at_risk|on_track|done|noplan.
+/* v6.40: تصفية بالصحة والبحث. health: late|at_risk|on_track|done|noplan|paused (healthKey).
    العمل يُطابق بصحته أو اسمه؛ الآباء يبقون إن طابق أحد أبنائهم، والأب يطابق باسمه فيبقى بكل ما تحته. */
+/* P1a: خانة العمل في «الخطة الشاملة»: منجز، وإلا الحكم الواحد (verdict) للمخطَّط واليدوي معاً */
+export const healthKey = (n) => (n.done || n.health === 'done' ? 'done' : n.verdict || 'noplan');
+export function healthCounts(tree = []) {
+  const out = { late: 0, at_risk: 0, on_track: 0, done: 0, noplan: 0, paused: 0 };
+  const walk = (n) => { if (n.level === 'initiative' || n.level === 'project') out[healthKey(n)]++; n.children.forEach(walk); };
+  tree.forEach(walk);
+  return out;
+}
 export function filterTree(tree, { health = '', q = '' } = {}) {
   if (!health && !q) return tree;
   const nq = norm(q.trim());
   const isWork = (n) => n.level === 'initiative' || n.level === 'project';
-  const okHealth = (n) => !health || (health === 'noplan' ? !n.hasPlan : n.health === health);
+  const okHealth = (n) => !health || healthKey(n) === health;
   const okName = (n) => !nq || norm(n.name).includes(nq);
   const walk = (n, parentHit) => {
     if (isWork(n)) return okHealth(n) && (parentHit || okName(n)) ? n : null;

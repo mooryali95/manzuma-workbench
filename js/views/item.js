@@ -14,6 +14,7 @@ import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات
 import { crumbsEl } from '../components/crumbs.js';   /* S3 */
 import { parseFrom, resolveList, stepInList, itemHrefFrom, drillAttrs } from '../drill-model.js';   /* C2 */
 import { riyadhToday } from '../dates.js';
+import { beside } from '../ar.js';
 import { itemContext, conceptContext, KIND, itemBreadcrumb, troubledSiblings } from '../item-model.js';
 import { mapHref } from '../map-model.js';
 import { CLIENT_STATUS } from '../hierarchy-model.js';
@@ -47,6 +48,7 @@ import { renderHomeLine } from '../components/home-line.js';   /* S-2 */
 import { journeyStrip } from '../components/journey-strip.js';   /* N4 */
 import { canGraduate, graduatedBadgeHtml, openGraduationWizard } from '../components/graduation-wizard.js';   /* N3 */
 import { closeStateOf, splitClosed } from '../close-model.js';   /* C1 */
+import { workVerdictHtml, lateNextHtml, findGone, goneHtml } from '../components/work-verdict.js';   /* P1a */
 import { openCloseSheet, reopenWork, closeBadgeHtml, closedSectionHtml, canCloseWork, closeDenyReason } from '../components/close-work.js';   /* C1 */
 
 const TABS = [
@@ -61,6 +63,12 @@ const TABS = [
 export function renderItem(root, store, router, params = {}) {
   const ctx = itemContext(store.state, params.id);
   root.innerHTML = '';
+  const gone = ctx ? null : findGone(store, params.id);
+  if (gone && gone.state !== 'hidden') {   /* P1a: المؤرشف والمحذوف يُسمّيان بحالهما وطريقهما */
+    root.innerHTML = goneHtml(gone, { canRestore: store.canWrite && !store.isProposer && !isLeadView(), canAdmin: store.canWrite });
+    root.querySelector('[data-gone-restore]')?.addEventListener('click', (e) => openObjectSheet({ store, router, kind: 'work', id: gone.raw.id, anchor: e.currentTarget, onDone: () => router.refresh() }));
+    return;
+  }
   if (!ctx) {
     root.innerHTML = `<div class="empty-state"><div class="icon">⚠️</div><div class="title">العنصر غير موجود</div>
       <div class="desc">قد يكون حُذف أو يتبع مجلساً آخر.</div>
@@ -73,10 +81,11 @@ export function renderItem(root, store, router, params = {}) {
   const phases = store.planPhasesOf(item) || store.phasesOfProject?.(item.id) || [];
   /* الإنجاز: من خطة العنصر، وإلا من مراحله، وللمنتج متوسط أعماله التي لها خطة */
   const kidPcts = children.map(c => store.planOf(c)?.overall_pct).filter(v => Number.isFinite(Number(v)));
-  const pct = plan ? Math.round(Number(plan.overall_pct) || 0)
+  const finished = isDoneWork(item);   /* P1a: المنجز يُقرأ منجزاً: لا 0% ولا «اربط خطته» */
+  const pct = finished ? 100 : plan ? Math.round(Number(plan.overall_pct) || 0)
     : phases.length ? projectProgress(store, item.id)
     : kidPcts.length ? Math.round(kidPcts.reduce((a, b) => a + Number(b), 0) / kidPcts.length) : null;
-  const pctSrc = plan ? 'من الخطة' : phases.length ? 'من المراحل' : kidPcts.length ? `متوسط ${kidPcts.length} من أعماله` : 'لا خطة ولا مراحل';
+  const pctSrc = finished ? 'منجز' : plan ? 'من الخطة' : phases.length ? 'من المراحل' : kidPcts.length ? `متوسط ${kidPcts.length} من أعماله` : 'لا خطة ولا مراحل';
   const ent = (store.state.entities || []).find(e => String(e.id) === String(item.entity_id));
   const decisions = historyOf(store.decisions, item.id);
   const openActions = decisions.filter(d => ['open', 'soon', 'overdue'].includes(actionState(d))).length;
@@ -90,7 +99,7 @@ export function renderItem(root, store, router, params = {}) {
   const tabs = TABS.filter(t => !t.only || t.only === kind);
   const tab = tabs.some(t => t.key === params.tab) ? params.tab : 'overview';
   const { stage, estimated } = resolveStage(item, phases, !!item.planner_project_id);
-  const stIdx = Math.max(0, ORBIT.stages.findIndex(s => s.key === stage));
+  const stIdx = finished ? ORBIT.stages.length : Math.max(0, ORBIT.stages.findIndex(s => s.key === stage));
 
   /* ─── المسار ─── */
   /* v6.61: المسار الموحّد (كل المحافظ › المجلس › المحفظة › العمل) مع التنقل بين المتعثرين */
@@ -105,21 +114,23 @@ export function renderItem(root, store, router, params = {}) {
       <span class="it-kind"><span aria-hidden="true">${K.icon}</span> ${K.ar}</span>
       <h1 class="it-title">${esc(ctx.title)}</h1>
       <p class="it-sub">${esc([concept?.name, product && kind !== 'product' ? ctx.path.find(p => p.level === 'product')?.label : null].filter(Boolean).join(' · ') || '—')}</p>
+      ${workVerdictHtml(store, item)}
       ${kind !== 'product' && linksOn(store) ? '<div class="it-home" data-home></div>' : ''}
       <div class="it-chips">
         ${closeBadgeHtml(closeSt, item)}
         ${workBadgesHtml(store.full, item)}
         ${kind !== 'product' ? (ent
           ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(nm(ent.name_ar))}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
-          : '<span class="it-chip is-warn">بلا عميل بعد</span>') : ''}
+          : finished ? '' : '<span class="it-chip is-warn">بلا عميل بعد</span>') : ''}
         ${item.imported_from ? `<a class="it-chip" data-imported href="#admin?tab=archive&sub=library" title="الأصل في مكتبة الأرشيف">📚 مستورد من الأرشيف</a>` : ''}
         ${item.orbit_owner || item.owner ? `<span class="it-chip">👤 ${esc(item.orbit_owner || item.owner)}</span>` : ''}
         ${kind !== 'product' ? (item.planner_project_id
           ? `<span class="it-chip is-good" title="مربوط بخطة في المخطِّط">📋 خطته: ${esc(nm(plan?.name || 'خطة مربوطة'))}</span>`
+          : finished ? '' : phases.length ? '<span class="it-chip" title="مراحله تُدار هنا، وليس مربوطاً بخطة في المخطِّط">📋 مراحل يدوية، بلا ربط بالمخطِّط</span>'
           : '<span class="it-chip is-warn" title="لا خطة مربوطة بعد، وزر الإنشاء يُنشئ خطة جديدة باسمه">📋 لا خطة مربوطة</span>') : ''}
         ${kind === 'product' ? graduatedBadgeHtml(store, item) : ''}
         ${kind === 'product' ? (() => { const n = resolveList(store.full || store.state, `product:${item.id}:works`)?.count ?? 0;   /* C2: الرقم من قائمته */
-          return `<button type="button" class="it-chip is-drill" ${drillAttrs('product', item.id, 'works', n)}><b class="tnum">${n}</b> ${n === 1 ? 'عمل' : 'أعمال'} تحته</button>`; })() : ''}
+          return `<button type="button" class="it-chip is-drill" ${drillAttrs('product', item.id, 'works', n)}><b class="tnum">${n}</b> ${beside(n, 'work')} تحته</button>`; })() : ''}
         ${(() => { const rs = store.ruyaStatus?.(item); return rs ? `<a class="it-chip" data-ruya-chip href="#item?id=${attr(item.id)}&tab=finance">${ruyaBadgeHtml(rs)}</a>` : ''; })()}
         ${healthWarnings(store, item).map(w => `<a class="it-chip is-warn" data-warn="${attr(w.key)}" href="#item?id=${attr(item.id)}&tab=finance">⚠ ${esc(w.text)}</a>`).join('')}
       </div>
@@ -130,7 +141,7 @@ export function renderItem(root, store, router, params = {}) {
         ${isPm ? '<span class="chip it-pm-chip" title="تعدّل هذا العمل بصفتك مديره">مدير المشروع (PM)</span>' : ''}
         ${item.planner_project_id
           ? `<button class="btn primary it-open-planner" type="button" data-a="open-plan" title="يفتح خطته المربوطة${plan?.name ? ' «' + attr(plan.name) + '»' : ''} في المخطِّط">فتح في المخطِّط ↗</button>`
-          : canWrite ? '<button class="btn" type="button" data-a="link-plan">🔗 ربط خطة</button>' : ''}
+          : canWrite && !finished ? '<button class="btn" type="button" data-a="link-plan">🔗 ربط خطة</button>' : ''}
         ${canWrite && kind === 'product' && !isLeadView() ? '<button class="btn" type="button" data-a="add-work" data-add-here>＋ مشروع / مبادرة</button>' : ''}
         ${kind === 'product' && canGraduate(store, item) ? '<button class="btn" type="button" data-a="graduate">🎓 تخرّج إلى كيان…</button>' : ''}
         <a class="btn ghost" href="#tasks?node=${attr('item:' + item.id)}">✓ المهام</a>
@@ -175,7 +186,7 @@ export function renderItem(root, store, router, params = {}) {
   /* ─── المراحل ─── */
   const steps = document.createElement('ol');
   steps.className = 'it-steps';
-  steps.setAttribute('aria-label', `المرحلة الحالية: ${ORBIT.stages[stIdx]?.label || ''}${estimated ? ' (مقدّرة)' : ''}`);
+  steps.setAttribute('aria-label', `المرحلة الحالية: ${finished ? 'منجز' : ORBIT.stages[stIdx]?.label || ''}${estimated ? ' (مقدّرة)' : ''}`);
   steps.innerHTML = ORBIT.stages.map((s, i) => `
     <li class="${i < stIdx ? 'is-done' : i === stIdx ? 'is-now' : ''}">
       <span class="it-step-dot" aria-hidden="true">${i < stIdx ? '✓' : i + 1}</span>
@@ -252,7 +263,9 @@ export function renderItem(root, store, router, params = {}) {
 function renderOverview(panel, store, ctx, { pct, pctSrc, decisions, openActions, ent }) {
   const { item, kind, children } = ctx;
   const done = children.filter(c => (store.planOf(c)?.overall_pct ?? 0) >= 100).length;
-  const nextStep = !item.planner_project_id && kind !== 'product'
+  const late = lateNextHtml(store, item);
+  /* P1a: المنجز بلا خطوة تالية، والمتأخر يُعالَج تأخيره أولاً ثم يُقترح الربط */
+  const nextStep = isDoneWork(item) ? '' : !item.planner_project_id && kind !== 'product'
     ? `<div class="it-next"><b>الخطوة التالية</b><span>اربط هذا العمل بخطته في المخطِّط ليظهر جدوله الزمني وإنجازه هنا.</span>
         <span class="it-next-acts"><button class="btn sm primary" type="button" data-a="link-plan">🔗 ربط خطة</button>
         <button class="btn sm" type="button" data-a="create-plan">＋ أنشئ خطة</button></span></div>`
@@ -262,7 +275,7 @@ function renderOverview(panel, store, ctx, { pct, pctSrc, decisions, openActions
         ? '<div class="it-next"><b>الخطوة التالية</b><span>أضف أول مبادرة أو مشروع تحت هذا المنتج.</span><span class="it-next-acts"><button class="btn sm primary" type="button" data-a="add-work">＋ مبادرة أو مشروع</button></span></div>'
         : '';
   panel.innerHTML = `
-    ${nextStep}
+    ${late}${late ? nextStep.replace('<b>الخطوة التالية</b>', '<b>وبعدها</b>') : nextStep}
     <dl class="it-kpis">
       <div><dt>الإنجاز</dt><dd class="tnum">${pct === null ? '—' : pct + '%'}<small>${pctSrc}</small></dd></div>
       ${kind === 'product'
@@ -288,7 +301,7 @@ function worksHtml(store, children, canWrite) {
       <span class="it-work-kind">${KIND[c._kind].icon} ${KIND[c._kind].ar}</span>
       <span class="it-work-name">${esc(nm(c.name))}</span>
       <span class="it-work-client">${e ? '🤝 ' + esc(nm(e.name_ar)) : '<span class="it-muted">بلا عميل</span>'}</span>
-      <span class="it-work-pct tnum">${pct === null ? '<span class="it-muted">بلا خطة</span>' : `<span class="bt-pbar"><i style="width:${pct}%"></i></span> ${pct}%`}</span>
+      <span class="it-work-pct tnum">${pct === null ? `<span class="it-muted">${c.planner_project_id ? '—' : 'بلا ربط بالمخطِّط'}</span>` : `<span class="bt-pbar"><i style="width:${pct}%"></i></span> ${pct}%`}</span>
     </a>`;
   }).join('');
   return `${canWrite ? '<div class="it-toolbar"><button class="btn primary sm" type="button" data-a="add-work">＋ مبادرة أو مشروع تحت هذا المنتج</button></div>' : ''}

@@ -60,7 +60,8 @@ test('بطاقة الكيان: الحكم والأرقام الثلاثة من �
   assert.deepEqual(e.numbers.map(x => [x.key, x.n]), [['late', 1], ['risk', 2], ['need', 3]]);
   assert.equal(e.verdict.tone, 'amber');
   assert.deepEqual(e.councils, { n: 3, seats: { confirmed: 2, total: 5 }, reqs: { done: 1, total: 4 } });
-  assert.equal(entityCardModel({ card: { id: 'x', name: 'س' } }).verdict.tone, 'green', 'بلا أرقام: على المسار');
+  assert.equal(entityCardModel({ card: { id: 'x', name: 'س' } }).verdict.tone, 'muted', 'P1a: كيان بلا أعمال ولا بنود ← «لا أعمال»، لا «على المسار»');
+  assert.equal(entityCardModel({ card: { id: 'x', name: 'س' }, m: { counts: { late: 0, risk: 0, need: 0 }, works: 4 } }).verdict.tone, 'green');
 });
 
 test('أنشأ / أنشأه في الاتجاهين، والتخرّج والبراند، والمحذوف خارجها', () => {

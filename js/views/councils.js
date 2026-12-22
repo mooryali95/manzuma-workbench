@@ -19,7 +19,7 @@ import { uid } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
 import { followUp } from '../decisions-model.js';
 import { scopeHealth, latePhases } from '../metrics.js';
-import { buildOrbit, verdict, planSignals } from '../orbit-model.js';
+import { buildOrbit, flowSentence, planSignals } from '../orbit-model.js';
 import { verdictFn, verdictOf, verdictTally, worksInCouncils } from '../health-model.js';   /* R1: مصدر الأرقام الواحد */
 import { taskInOrgScope } from '../task-pf-model.js';   /* R1: «مهامي» بالمستوى */
 import { renderFilterPanel } from '../components/filter-panel.js';
@@ -27,7 +27,9 @@ import { getFilter, syncFilter, saveFilter, pageFilterParams, sortCouncils, pars
 import { todayISO } from '../tasks-model.js';
 import { pageDate, riyadhToday } from '../dates.js';
 import { rollupProgress, progressOf, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
-import { count } from '../ar.js';
+import { count, beside } from '../ar.js';
+import { healthListHref } from '../dash-model.js';
+import { parseScoped } from '../filters.js';
 import { openObjectSheet } from '../components/object-sheet.js';
 import { wireReorderList, reorderAuth } from '../components/reorder.js';   /* v6.65 */
 import { nextOrder, canReorder } from '../order-model.js';   /* v6.62: ⚙ المجلس ← ورقة الإجراءات */
@@ -42,7 +44,7 @@ import { resolveLevel, TOP } from '../level-model.js';
 import { buildCouncilCards, groupingOf, GROUPINGS, CARD_STATUS } from '../council-card-model.js';   /* Q4 */
 import { councilCardHtml, groupSummaryHtml } from '../components/council-card.js';
 import { requestCardCompletion, scheduleMeeting, canActOn } from '../council-card-actions.js';
-import { scopeKpis } from '../components/scope-kpis.js';   /* T1 */
+import { scopeKpis, scopeVerdict, verdictLine, namedOrbit } from '../components/scope-kpis.js';   /* T1 */
 import { basisNote } from '../kpi-model.js';
 import { basisChip, glossaryHtml } from '../components/kpi-glossary.js';
 import { isDone as isDoneWork } from '../health-model.js';
@@ -124,7 +126,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const scoped = scopeIds.length > 0;
   const councils = scoped ? store.councils.filter(c => councilInScope(store, c.id, scopeIds)) : store.councils;
   const isOwner = !store.auth || store.auth.isOwner;
-  const om = buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id), portfolioId: scope.pfId }, Date.now(), null, { verdictOf: verdictFn(store) });   /* L1: «متأخر» من الحكم الموحّد */
+  const om = namedOrbit(buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id), portfolioId: scope.pfId }, Date.now(), null, { verdictOf: verdictFn(store) }));   /* L1: «متأخر» من الحكم الموحّد */
   const orbitBy = new Map(om.sectors.map(sc => [sc.id, sc]));
   const rows = councils.map(c => {
     const st = councilStats(store, c, scope.pfId);
@@ -144,7 +146,11 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   /* T1: المحدِّد الواحد؛ القرارات الرسمية = على الأعمال (المدار) + الخطة بانتظار الاعتماد */
   const K = scopeKpis(store, parseHash(location.hash).params || {});
   const decN = K ? K.pendingDecisions : om.decisions.length;   /* T1: تعريف واحد (kpi-model) */
-  const structN = sum('items');
+  /* P1a: جملة الحكم الواحدة: حكم المستوى كالملخص، ونطاق المجلس أو المحفظة من العدّاد الواحد */
+  const narrowed = !!scope.pfId || !!scope.councilId || (scoped && !scope.orgId && !scope.brandId);
+  const V = K && !narrowed ? K.verdict : scopeVerdict(store, councils.map(c => c.id), { pfId: scope.pfId, access, today: today(),
+    name: councils.length === 1 && !scope.pfId ? councils[0].name_ar : scope.label?.text ? String(scope.label.text).replace(/^●\s*/, '') : 'المنظومة' });
+  const structN = sum('items'), pfN = rows.reduce((a, r) => a + r.st.portfolios.length, 0);
   const structNote = K ? basisNote(structN, tally.n, [{ n: rows.reduce((a, r) => a + r.st.all.filter(isDoneWork).length, 0), label: 'منجزة أو مغلقة' }], 'الأعمال') : null;
   const firstLate = scopeWorks.find(w => verdictOf(store, w, today()) === 'late');
   /* v6.58: إنجاز الكل من الدالة نفسها على كل الأعمال (لا متوسط المتوسطات) */
@@ -165,8 +171,8 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const attention = [
     { key: 'decision', n: decN, label: isOwner ? 'قرارات معلّقة' : 'قرارات معلّقة على منظومة قيمة', tone: 'decision',
       sub: K?.decisionParts.works ? `${K.decisionParts.works} على الأعمال${K.decisionParts.plans ? ' + خطة بانتظار الاعتماد' : ''}` : decN ? 'خطة بانتظار الاعتماد' : 'لا قرارات معلّقة', go: 'today' },
-    { key: 'late', n: tally.late, label: 'متأخرة عن خطتها', tone: 'danger',
-      sub: tally.late ? `منها «${trimText(firstLate?.name || firstLate?.name_ar || '', 26)}»` : (tally.noplan ? `${count(tally.noplan, 'work')} بلا خطة ولا مراحل: لا حكم بالتأخير` : 'كل الأعمال في مسار خططها'), go: 'roadmap' },
+    { key: 'late', n: tally.late, label: beside(tally.late, ['عمل متأخر', 'عملان متأخران', 'أعمال متأخرة', 'عملاً متأخراً']), tone: 'danger',
+      sub: tally.late ? `منها «${trimText(firstLate?.name || firstLate?.name_ar || '', 26)}»` : (tally.noplan ? `${count(tally.noplan, 'work')} بلا خطة ولا مراحل: لا حكم بالتأخير` : 'لا عمل متأخر'), go: 'late' },
     { key: 'critical', n: critical, label: 'مهام حرجة متأخرة في الخطط', tone: 'danger',
       sub: critical ? 'على المسار الحرج في المخطِّط' : (store.planSignals || !store.adapter.getPlans ? 'المسار الحرج سليم' : 'جارٍ قراءة الخطط…'), go: 'orbit' },
     ...(store.tasksEnabled ? [{ key: 'tasks', n: myLate + myToday, label: 'مهامي اليوم والمتأخرة', tone: myLate ? 'danger' : 'warn',
@@ -198,7 +204,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
       <div class="db-hero-text">
         <p class="db-date">${escapeText(dateStr)}</p>
         <h2 class="cn-title">المجالس</h2>
-        <p class="db-verdict" role="status">${escapeText(verdict(om, isOwner))}</p>
+        <p class="db-verdict" role="status">${verdictLine(V, flowSentence(om, isOwner))}</p>
       </div>
     </section>
     <p class="lead-summary" data-lead-summary>${escapeText(leadTallyLine(tally))}</p>
@@ -221,7 +227,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
       <div class="db-hero-text">
         <p class="db-date">${escapeText(dateStr)}</p>
         <h2 class="cn-title">المجالس</h2>
-        <p class="db-verdict" role="status">${escapeText(verdict(om, isOwner))}</p>
+        <p class="db-verdict" role="status">${verdictLine(V, flowSentence(om, isOwner))}</p>
       </div>
       <div class="db-hero-actions">
         <a class="btn sm" href="#orbit">🪐 المدار</a>
@@ -242,13 +248,13 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
       ${kpi('أعمال', tally.n, '', 'works')}
       ${kpi('معرّض للخطر', tally.at_risk, tally.at_risk ? 'warn' : '', 'at_risk')}
       ${kpi(`متوسط الإنجاز (${coverageText(rollAll.coverage)})`, avgAll)}
-      ${kpi('مراحل ومعالم متأخرة', sum('overdue'), sum('overdue') ? 'danger' : '')}
-      ${kpi('تجاوز حدّ العمل', rows.filter(r => r.st.overWip).length, rows.some(r => r.st.overWip) ? 'danger' : '')}
+      ${kpi('مراحل ومعالم متأخرة (لا أعمال)', sum('overdue'), sum('overdue') ? 'danger' : '')}
+      ${kpi('مجالس تجاوزت حدّ العمل الجاري', rows.filter(r => r.st.overWip).length, rows.some(r => r.st.overWip) ? 'danger' : '')}
     </section>
     <p class="db-structure tnum">
-      <span><b>${councils.length}</b> مجالس</span><span><b>${rows.reduce((a, r) => a + r.st.portfolios.length, 0)}</b> محافظ</span>
-      <span><b>${sum('concepts')}</b> مفاهيم</span><span><b>${sum('products')}</b> منتجات</span>
-      <span><b>${sum('initiatives')}</b> مبادرات</span><span><b>${sum('projects')}</b> مشاريع</span>
+      <span><b>${councils.length}</b> ${beside(councils.length, 'council')}</span><span><b>${pfN}</b> ${beside(pfN, 'portfolio')}</span>
+      <span><b>${sum('concepts')}</b> ${beside(sum('concepts'), 'concept')}</span><span><b>${sum('products')}</b> ${beside(sum('products'), 'product')}</span>
+      <span><b>${sum('initiatives')}</b> ${beside(sum('initiatives'), 'initiative')}</span><span><b>${sum('projects')}</b> ${beside(sum('projects'), 'project')}</span>
       ${basisChip(structNote)}
     </p>
     ${scoped && scope.label?.text ? `<p class="cn-note">ضمن النطاق: ${escapeText(String(scope.label.text).replace(/^●\s*/, ''))}</p>` : ''}
@@ -304,6 +310,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   }));
   root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
     if (b.dataset.go === 'today') return router.navigate('today', {});   /* T1: قائمة «قرارات معلّقة» الواحدة */
+    if (b.dataset.go === 'late') { location.hash = healthListHref('late', parseScoped(parseHash(location.hash).params || {})); return; }   /* P1a: قائمة المتأخر نفسها */
     if (b.dataset.go === 'tasks') {
       return router.navigate('tasks', pageFilterParams({ sets: { due: ['overdue', 'today'] } }));
     }

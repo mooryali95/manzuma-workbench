@@ -9,6 +9,10 @@ import { planningScope, planParams, councilData, overviewOf } from '../council-d
 import { annualModel } from '../annual-model.js';
 import { deckTargets, stageTrack, designLoad, panorama, topPlan, TARGET_STATES, TRACK, TRACK_LABEL, KIND_TITLE } from '../plan-deck-model.js';
 import { resolveKind } from '../kind-model.js';
+import { isDone } from '../health-model.js';
+import { basisNote } from '../kpi-model.js';
+import { basisChip } from '../components/kpi-glossary.js';
+import { count } from '../ar.js';
 import { filterBarHtml, bindFilterBar } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { dualDate, riyadhToday } from '../dates.js';
@@ -44,10 +48,11 @@ function column(col, partnerOf) {
   const tone = KIND_TONE[col.kind] || 'slate';
   const rows = col.portfolios.flatMap(p => p.rows);
   const main = rows.filter(r => r.kind !== 'project'), projects = rows.filter(r => r.kind === 'project');
+  const doneN = rows.filter(r => isDone(r.raw)).length;   /* P1a: الخطة تعرض المنجز، والمحدِّد لا يعدّه: الفرق في الحاشية */
   const names = col.portfolios.map(p => p.name).join('، ');
   return `<section class="pd-col ${tone}" data-pd-col="${col.kind}">
     <header><h4>${esc(col.portfolios.length === 1 ? col.portfolios[0].name : KIND_TITLE[col.kind])}</h4>
-      <span class="tnum">${rows.length ? `${rows.length} عملاً` : 'تُحدَّد لاحقاً'}</span></header>
+      <span class="tnum">${rows.length ? count(rows.length, 'work') : 'تُحدَّد لاحقاً'}</span>${basisChip(doneN ? basisNote(rows.length, rows.length - doneN, [{ n: doneN, label: 'منجزة أو مغلقة' }]) : null)}</header>
     ${col.portfolios.length > 1 ? `<p class="pd-col-sub">${esc(names)}</p>` : ''}
     ${rows.length ? `<ul role="list">${main.map(r => workLine(r, partnerOf)).join('')}</ul>
       ${projects.length ? `<details class="pd-proj"><summary>المشاريع · <span class="tnum">${projects.length}</span></summary><ul role="list">${projects.map(r => workLine(r, partnerOf)).join('')}</ul></details>` : ''}`

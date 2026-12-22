@@ -55,8 +55,8 @@ test('الترتيب: متأخر ← معلم متأخر ← مقاعد ← مت
   assert.equal(m.late, types.filter(t => t === 'late').length);
   assert.equal(m.needs.all[0].key, 'late:w1');
   assert.equal(m.needs.all[0].days, 10);
-  assert.match(m.needs.all.find(n => n.type === 'reqs').sub, /2 مجالس/);
-  assert.match(m.needs.all.find(n => n.type === 'mi').title, /^1 /);
+  assert.match(m.needs.all.find(n => n.type === 'reqs').sub, /في مجلسين$/);
+  assert.match(m.needs.all.find(n => n.type === 'mi').title, /^اجتماع جديد من MI/);
   assert.ok(!m.needs.all.some(n => n.key === 'task:t2'));
   assert.ok(m.needs.top.length <= NEED_LIMIT);
   assert.equal(m.needs.more, Math.max(0, m.needs.all.length - NEED_LIMIT));

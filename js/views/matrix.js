@@ -14,7 +14,7 @@ import { isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { buildMatrix, matrixVerdict, cellTasks, OTHER } from '../matrix-model.js';
 import { pathOf, taskKey, countUnder, LEVEL } from '../tasks-model.js';
 import { riyadhToday as todayISO } from '../dates.js';   /* v6.58: يوم الرياض لا يوم الجهاز */
-import { progressOf, rollupProgress, storeCtx, coverageText } from '../progress-model.js';   /* v6.58 RC-01 */
+import { progressOf, rollupProgress, storeCtx } from '../progress-model.js';   /* v6.58 RC-01 */
 import { buildOrbit } from '../orbit-model.js';
 import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -22,7 +22,9 @@ import { itemGearHtml, runItemAction } from '../components/item-gear.js';
 import { wireGears } from '../components/gear.js';
 import { parseFilters, parseScoped, serializeFilters, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { shortDate, hijri } from '../dates.js';
-import { healthOfItem, verdictFn, HEALTH_LABEL } from '../health-model.js';   /* v6.56: حكم الصف الموحّد */
+import { verdictOf, verdictFn, countedWork, HEALTH_LABEL } from '../health-model.js';   /* v6.56: حكم الصف الموحّد */
+import { tallyVerdict } from '../exec-summary-model.js';
+import { verdictLine } from '../components/scope-kpis.js';   /* P1a: الحكم الواحد */
 import { itemsInScope } from '../dash-model.js';
 import { resolveLevel, levelName } from '../level-model.js';   /* R1: رأس المصفوفة باسم المستوى */
 import { effectiveParams } from '../scope.js';
@@ -75,7 +77,7 @@ function itemRows(store, filter, today = todayISO()) {
       plan: n.planId ? plans.cache.get(String(n.planId)) || null : null,
       adhoc: under.get(n.key) || 0,
       /* v6.56: الحكم من health-model (ملخص المخطِّط، إشارات الحرج، المراحل) — نفسه في الفلتر والخطة الشاملة */
-      health: healthOfItem(store, n.raw, today),
+      health: verdictOf(store, n.raw, today), counted: countedWork(n.raw) && !n.archived,
       item, pct: pr.covered ? pr.pct : undefined, covered: pr.covered
     };
   }).sort((a, b) => (b.plan ? 1 : 0) - (a.plan ? 1 : 0) || String(a.label).localeCompare(String(b.label), 'ar'));
@@ -152,10 +154,21 @@ function bindShell(root, store, router, planIds) {
   });
 }
 
-function verdictHtml(v) {
-  return `<section class="mx-verdict tone-${v.tone}"><b>${esc(v.text)}</b>${v.sub ? `<span>${esc(v.sub)}</span>` : ''}</section>`;
+/* P1a: الحكم من execVerdict على صفوف الصفحة المعدودة (بلا المنجز)، ثم قراءة المسارات من خطط المخطِّط */
+const tallyRows = (rows) => rows.filter(r => r.counted).reduce((t, r) => { t.n++; t[r.health] = (t[r.health] || 0) + 1; return t; }, { n: 0, late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 });
+function verdictHtml(v, tally, name) {
+  return `<p class="mx-one" role="status">${verdictLine(tallyVerdict(tally, nm(name)))}</p><section class="mx-verdict tone-${v.tone}"><b>${esc(v.text)}</b>${v.sub ? `<span>${esc(v.sub)}</span>` : ''}</section>`;
 }
 
+/* اسم نطاق الصفحة: المستوى، أو «النطاق المختار» مع فلتر أضيق */
+function topName(store, councils) {
+  const one = curF.c.length === 1 && councils[0];
+  if (one) return one.name;
+  if (curF.c.length || curF.pf.length || curF.e.length || curF.k.length || curF.s.length || curF.q || curF.o.length > 1) return 'النطاق المختار';
+  let name = '';
+  try { if (store.orgsEnabled) { const lv = resolveLevel('matrix', effectiveParams(parseHash(location.hash).params), store.full); name = lv?.orgId || lv?.brandId ? levelName(store.full, lv) : ''; } } catch { name = ''; }
+  return name || 'المنظومة';
+}
 /* ─── المستوى الأعلى: المجالس ─────────────────────────────────── */
 function renderTop(root, store, router) {
   const H = store.hierarchy;
@@ -163,6 +176,7 @@ function renderTop(root, store, router) {
   const councils = H.list.filter(n => n.level === 'council' && (!curF.c.length || curF.c.includes(String(n.id))));
   const allRows = itemRows(store, () => true, today);
   const all = buildMatrix(allRows, { today });
+  const T = tallyRows(allRows);
   const per = councils.map(c => {
     const rows = itemRows(store, n => councilOf(H, n.key)?.id === c.id, today);
     const m = buildMatrix(rows, { today });
@@ -171,36 +185,38 @@ function renderTop(root, store, router) {
     const worstCol = m.columns.filter(x => x.key !== OTHER && x.present).sort((a, b) => b.red - a.red || b.late - a.late)[0];
     /* v6.58 (L-02/L-13): rollupProgress — الرقم نفسه في المجالس والمحافظ والشجرة، والتغطية بجانبه */
     const roll = rollupProgress(rows.map(r => r.item), storeCtx(store, today));
-    const pct = roll.pct, coverage = roll.coverage;
-    return { c, items: rows.length, coverage, withPlan: withPlan.length, red, late: withPlan.reduce((a, r) => a + r.late, 0),
+    const pct = roll.pct;
+    const t = tallyRows(rows);
+    return { c, items: t.n, done: rows.length - t.n, lateWorks: t.late, covered: t.n - t.noplan, withPlan: withPlan.length, red, late: withPlan.reduce((a, r) => a + r.late, 0),
              adhoc: rows.reduce((a, r) => a + r.adhoc, 0), worstCol: worstCol && (worstCol.red || worstCol.amber) ? worstCol : null, pct };
   });
-  const tone = (p) => p.red ? 'red' : p.late ? 'amber' : p.withPlan ? 'green' : 'idle';
+  const tone = (p) => p.red || p.lateWorks ? 'red' : p.late ? 'amber' : p.covered ? 'green' : 'idle';
 
-  root.innerHTML = shell(store, null, null) + verdictHtml(matrixVerdict(all, 'work', { wip: overWip(store) })) + `
+  root.innerHTML = shell(store, null, null) + verdictHtml(matrixVerdict(all, 'work', { wip: overWip(store), lateWorks: T.late }), T, topName(store, councils)) + `
     <div class="mx-scroll"><table class="mx-table mx-top">
       <thead><tr>
         <th scope="col" class="mx-rowh">المجلس</th>
-        <th scope="col">بخطط</th><th scope="col">متعثرة</th><th scope="col">مهام متأخرة</th>
-        <th scope="col">الإنجاز</th><th scope="col">عوارض مفتوحة</th><th scope="col" class="mx-wide">أشد مسار</th>
+        <th scope="col">أعمال متأخرة</th><th scope="col">مربوطة بالمخطِّط</th><th scope="col">مساراتها متعثرة</th><th scope="col">مهام خططها المتأخرة</th>
+        <th scope="col">الإنجاز</th><th scope="col">مهام مفتوحة</th><th scope="col" class="mx-wide">أشد مسار</th>
       </tr></thead>
       ${(() => {
         const rowOf = (p) => `
         <tr class="mx-click" data-go="${attr(p.c.id)}" tabindex="0" aria-label="فتح مصفوفة ${attr(p.c.name)}">
-          <th scope="row" class="mx-rowh"><span class="mx-dot tone-${tone(p)}"></span>${esc(nm(p.c.name))}<small>${count(p.items, 'work')}</small></th>
+          <th scope="row" class="mx-rowh"><span class="mx-dot tone-${tone(p)}"></span>${esc(nm(p.c.name))}<small>${count(p.items, 'work')}${p.done ? ` · ${p.done} منجز` : ''}</small></th>
+          <td class="tnum ${p.lateWorks ? 'is-red' : ''}" data-mx-late="${p.lateWorks}">${p.lateWorks}</td>
           <td class="tnum">${p.withPlan}</td>
           <td class="tnum ${p.red ? 'is-red' : ''}">${p.red}</td>
           <td class="tnum ${p.late ? 'is-amber' : ''}">${p.late}</td>
-          <td>${p.pct == null ? '<span class="mx-na">—</span>' : `<div class="mx-bar"><i style="width:${p.pct}%"></i></div><span class="tnum">${p.pct}%</span>`}<small class="tnum">${coverageText(p.coverage)}</small></td>
+          <td>${p.pct == null ? '<span class="mx-na">—</span>' : `<div class="mx-bar"><i style="width:${p.pct}%"></i></div><span class="tnum">${p.pct}%</span>`} <small class="tnum mx-cov">بخطة أو مراحل ${p.covered} من ${p.items}</small></td>
           <td class="tnum">${p.adhoc || '<span class="mx-na">0</span>'}</td>
-          <td class="mx-wide">${p.worstCol ? `<span class="mx-chip tone-${p.worstCol.red ? 'red' : 'amber'}">${esc(nm(p.worstCol.name))} · ${p.worstCol.red || p.worstCol.amber}/${p.worstCol.present}</span>` : '<span class="mx-na">لا تعثر</span>'}</td>
+          <td class="mx-wide">${p.worstCol ? `<span class="mx-chip tone-${p.worstCol.red ? 'red' : 'amber'}">${esc(nm(p.worstCol.name))} · ${p.worstCol.red || p.worstCol.amber}/${p.worstCol.present}</span>` : `<span class="mx-na">${p.withPlan ? 'لا تعثر' : '—'}</span>`}</td>
         </tr>`;
         /* S3 (R2): في «منظومة قيمة» صفوف المجالس تحت الكيان ثم نوع المجلس، و«بلا كيان» آخراً */
         if (!atTopLevel(store)) return `<tbody>${per.map(rowOf).join('')}</tbody>`;
         const owner = isOwnerOf(store);
         return groupByEntity(per, p => p.c.id, store.full, { kindType: 'council' }).map(g => `<tbody data-eg-org="${attr(g.key)}">
-          <tr class="mx-grp"><th scope="rowgroup" colspan="7" class="eg-org-h">${esc(nm(g.name))}${!g.org && owner ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</th></tr>
-          ${g.kindGroups.map(k => `<tr class="mx-kind" data-eg-kind="${attr(k.kind?.id ?? '')}"><th scope="rowgroup" colspan="7" class="eg-kind-h">${esc(k.kind?.label || '')}</th></tr>${k.items.map(rowOf).join('')}`).join('')}</tbody>`).join('');
+          <tr class="mx-grp"><th scope="rowgroup" colspan="8" class="eg-org-h">${esc(nm(g.name))}${!g.org && owner ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</th></tr>
+          ${g.kindGroups.map(k => `<tr class="mx-kind" data-eg-kind="${attr(k.kind?.id ?? '')}"><th scope="rowgroup" colspan="8" class="eg-kind-h">${esc(k.kind?.label || '')}</th></tr>${k.items.map(rowOf).join('')}`).join('')}</tbody>`).join('');
       })()}
     </table></div>
     ${legend()}
@@ -218,7 +234,7 @@ function renderGrid(root, store, router, params, council, brand) {
   const H = store.hierarchy;
   const today = todayISO();
   const rows = itemRows(store, n => (council ? councilOf(H, n.key)?.id === council.id : true) && (brand ? n.brandId === brand.id : true), today);
-  const m = buildMatrix(rows, { today });
+  const m = buildMatrix(rows, { today }), G = tallyRows(rows);
   const withPlan = m.rows.filter(r => r.hasPlan);
   const noPlan = m.rows.filter(r => !r.hasPlan);
   const [selRow, selCol] = (params.cell || '').split('|');
@@ -262,14 +278,14 @@ function renderGrid(root, store, router, params, council, brand) {
     }
   }
 
-  root.innerHTML = shell(store, council, brand) + verdictHtml(matrixVerdict(m, brand ? ['تطبيق', 'تطبيقان', 'تطبيقات', 'تطبيقاً'] : 'work', { wip: brand ? [] : overWip(store, council?.id) })) + `
+  root.innerHTML = shell(store, council, brand) + verdictHtml(matrixVerdict(m, brand ? ['تطبيق', 'تطبيقان', 'تطبيقات', 'تطبيقاً'] : 'work', { wip: brand ? [] : overWip(store, council?.id), lateWorks: G.late }), G, council ? council.name : 'البراند ' + brand.name) + `
     ${withPlan.length ? `
     <div class="mx-scroll"><table class="mx-table">
       <thead><tr>
         <th scope="col" class="mx-rowh">${brand ? 'التطبيق' : 'العنصر'}</th>
         ${m.columns.map(c => `<th scope="col" class="mx-colh${c.jam ? ' jam' : ''}" title="${attr(nm(c.name))}"><span>${esc(nm(c.name))}</span></th>`).join('')}
         <th scope="col" class="mx-colh mx-meta"><span>الإنجاز</span></th>
-        <th scope="col" class="mx-colh mx-meta"><span>عوارض</span></th>
+        <th scope="col" class="mx-colh mx-meta"><span>مهام مفتوحة</span></th>
       </tr></thead>
       <tbody>
         ${withPlan.map(r => `

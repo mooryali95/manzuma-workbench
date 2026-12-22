@@ -48,10 +48,10 @@ async function closeLocal(store, item, { day, note, sync, plannerDone = 0 }, aft
 
 /* الصلاحية الواحدة للإغلاق وإعادة الفتح (صفحة العمل والطابور): عمل لا منتج، يعدّله المستخدم،
    ليس مقترِحاً، وخارج «وضع القيادة» (قراءة فقط) */
-export function canCloseWork(store, item) {
+export function canCloseWork(store, item, { anyMode = false } = {}) {
   if (!item || item.entity_type === 'منتج' || (store?.full?.products || []).some(p => String(p.id) === String(item.id))) return false;
   if (store?.isProposer) return false;
-  if (navMode() === 'lead') return false;
+  if (!anyMode && navMode() === 'lead') return false;   /* anyMode: عدّ الطابور بالصلاحية وحدها */
   const canWrite = !!store?.canWrite;
   return canWrite || !!store?.canEditItem?.(item.id);
 }

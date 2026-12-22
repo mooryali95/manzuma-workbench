@@ -251,7 +251,7 @@ function drawList(ctx, host) {
       ${writable && (tab !== 'works' || !ctx.boardOk) ? `<label class="adm-ck"><input type="checkbox" data-sel="${attr(r.kind + ':' + r.id)}" data-table="${attr(r.table)}"${sel.has(r.kind + ':' + r.id) ? ' checked' : ''} aria-label="حدد «${attr(r.name)}»"></label>` : ''}
       <span class="adm-main">
         <a class="adm-name" href="${attr(openHref(r))}">${esc(nm(r.name))}</a> ${badge(r.status)}
-        ${r.path.length ? `<small class="adm-path">${r.path.map(esc).join(' › ')}</small>` : ''}
+        ${r.path.length ? `<small class="adm-path">${r.path.map(x => esc(nm(x))).join(' › ')}</small>` : ''}
       </span>
       ${r.noun ? `<span class="adm-kids tnum">${esc(count(r.children, r.noun))}</span>` : '<span class="adm-kids"></span>'}
       <button type="button" class="gear-btn adm-gear" data-sheet aria-label="إجراءات «${attr(r.name)}»" title="إجراءات">⚙</button>

@@ -17,7 +17,9 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { offerUndoDelete } from '../components/undo.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
 import { escapeText, addMonths } from '../utils.js';
-import { riyadhToday, gregorian, addDays } from '../dates.js';
+import { riyadhToday, gregorian, addDays, dualDate, dayDiff } from '../dates.js';
+import { overduePhase } from '../health-model.js';   /* P1a: المرحلة المتأخرة بالتعريف الواحد */
+import { forDays } from '../ar.js';
 import { renderPlanView, openInPlanner } from '../components/planner-view.js';
 import { itemNavBar } from './item.js'; /* v6.61: المسار الموحّد */
 import { historyOf } from '../decisions-model.js';
@@ -190,8 +192,9 @@ export function renderProjectDetail(root, store, router, params) {
       row.innerHTML = `
         <div style="flex:1;min-width:0;">
           <div style="font-weight:500;color:var(--ink-1);">${escapeText(nm(p.name_ar))}</div>
-          <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">${escapeText(p.start_date || '?')} ← ${escapeText(p.end_date || '?')}${dep ? ` · <span class="dep-meta">⛓ بعد: ${escapeText(nm(dep.name_ar))}</span>` : ''}</div>
+          <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">${escapeText(p.start_date ? dualDate(p.start_date) : '—')} ← ${escapeText(p.end_date ? dualDate(p.end_date) : '—')}${dep ? ` · <span class="dep-meta">⛓ بعد: ${escapeText(nm(dep.name_ar))}</span>` : ''}</div>
         </div>
+        ${overduePhase(p, riyadhToday()) ? `<span class="status-pill" data-s="blocked" data-phase-late>متأخرة ${forDays(dayDiff(String(p.end_date || p.start_date).slice(0, 10), riyadhToday()))}</span>` : ''}
         <span class="status-pill" data-s="${p.status}">${statusLabelAr(p.status)}</span>
         <span class="tnum" style="font-size:11px;color:var(--ink-2);min-width:35px;text-align:left;">${p.progress || 0}%</span>
         <button class="btn-icon sm" data-edit="${p.id}">✎</button>

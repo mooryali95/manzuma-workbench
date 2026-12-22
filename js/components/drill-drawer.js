@@ -12,9 +12,11 @@
  */
 import { parseDr, drValue, withDr, opsHref, workRow, worksOfKind, worksOfPortfolio, drTitle, workKind, resolveList, fromValue, itemHrefFrom, listAllowed } from '../drill-model.js';
 import { entityGrid, cellWorks } from '../entity-grid-model.js';
-import { cockpitModel, viewAccess } from './cockpit.js';
+import { cockpitModel, viewAccess, needSubHtml } from './cockpit.js';
 import { pulseRows } from '../cockpit-model.js';
-import { worksAtLevel, verdictOf, verdictLabel } from '../health-model.js';
+import { worksAtLevel, verdictOf, verdictLabel, verdictReason, isDone } from '../health-model.js';
+import { closedLine } from './work-verdict.js';
+import { nameText as nm } from '../terms.js';
 import { resolveLevel, brandInOrg, levelName } from '../level-model.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { effectiveParams } from '../scope.js';
@@ -33,6 +35,7 @@ let state = null;          /* { el, prevFocus, onKey, value } */
 let pushed = '';           /* الرابط الذي دفعناه عند الفتح (للإغلاق بالرجوع) */
 let routerRef = null;
 
+const WORK_ROWS = new Set(['late', 'risk', 'on_track', 'noplan', 'paused']);
 const isLead = () => document.body?.dataset?.mode === 'lead';
 const findWork = (full, id) => { for (const t of ['products', 'initiatives', 'projects']) { const r = (full?.[t] || []).find(x => S(x.id) === S(id)); if (r) return { t, r }; } return null; };
 
@@ -67,11 +70,11 @@ function content(store, view, params, spec) {
     const rows = pulseRows(m, spec.a);
     const works = [], other = [];
     for (const r of rows) {
-      const id = r.ref || (/^(late|risk):/.test(r.key || '') ? S(r.key).split(':')[1] : '');
-      const w = id && (r.type === 'late' || r.type === 'risk') ? findWork(full, id) : null;
+      const id = r.ref || (/^(late|risk|on_track|noplan|paused):/.test(r.key || '') ? S(r.key).split(':')[1] : '');
+      const w = id && WORK_ROWS.has(r.type) ? findWork(full, id) : null;
       if (w) works.push(w.r); else other.push(r);
     }
-    const otherHtml = other.map(r => `<li class="ln-work dd-need" data-dd-need="${attr(r.type)}"><a class="ln-wn" href="${attr(r.href)}">${esc(r.title)}</a><span class="ln-wk">${esc(r.sub || '')}</span></li>`).join('');
+    const otherHtml = other.map(r => `<li class="ln-work dd-need" data-dd-need="${attr(r.type)}"><a class="ln-wn" href="${attr(r.href)}">${esc(r.type === 'task' ? r.title : nm(r.title))}</a><span class="ln-wk">${needSubHtml(r)}</span></li>`).join('');
     const workHtml = rowsFor(store, full, works).map(w => workRowHtml(w, full, { drill: true })).join('');
     return { title: drTitle(spec), sub: scopeName, count: rows.length,
       html: rows.length ? `<ul class="ln-works dd-list" data-dd-list>${workHtml}${otherHtml}</ul>` : '<p class="it-muted" data-dd-empty>لا شيء هنا الآن.</p>',
@@ -98,7 +101,7 @@ function content(store, view, params, spec) {
     const raws = worksOfPortfolio(full, works, spec.a);
     const pf = (full.portfolios || []).find(p => S(p.id) === spec.a);
     const council = pf ? (full.councils || []).find(c => S(c.id) === S(pf.council_id)) : null;
-    return { title: drTitle(spec, { full }), sub: council ? (council.name_ar || '') : scopeName, count: raws.length, html: list(rowsFor(store, full, raws)), ops: opsHref(spec, level) };
+    return { title: drTitle(spec, { full }), sub: council ? nm(council.name_ar || '') : scopeName, count: raws.length, html: list(rowsFor(store, full, raws)), ops: opsHref(spec, level) };
   }
   /* w: تفصيل عمل */
   const found = findWork(full, spec.a);
@@ -108,10 +111,11 @@ function content(store, view, params, spec) {
   const h = resolveHome(found.r, full);
   const pf = h.portfolioId != null ? (full.portfolios || []).find(p => S(p.id) === S(h.portfolioId)) : null;
   const council = (full.councils || []).find(c => S(c.id) === S(h.councilId ?? pf?.council_id)) || null;
-  const path = [council?.name_ar, pf?.name_ar || pf?.name].filter(Boolean).join(' › ');
+  const path = [council?.name_ar, pf?.name_ar || pf?.name].filter(Boolean).map(nm).join(' › ');
+  const why = isDone(found.r) ? closedLine(found.r) : verdictReason(store, found.r, today).text;   /* P1a: السبب نفسه في الطابور وصفحة العمل */
   const html = `<dl class="dd-facts" data-dd-work="${attr(w.id)}">
       <div><dt>النوع</dt><dd>${esc(w.kindLabel)}</dd></div>
-      <div><dt>الحكم</dt><dd><span class="ln-h-chip" data-h="${attr(w.bucket)}">${esc(verdictLabel(store, found.r, today))}</span></dd></div>
+      <div><dt>الحكم</dt><dd><span class="ln-h-chip" data-h="${attr(w.bucket)}">${esc(verdictLabel(store, found.r, today))}</span>${why ? `<small class="wv-why" data-verdict-reason>${esc(why)}</small>` : ''}</dd></div>
       ${STATUS_LABEL[w.status] ? `<div><dt>الحالة</dt><dd>${esc(STATUS_LABEL[w.status])}</dd></div>` : ''}
       ${path ? `<div><dt>الموطن</dt><dd>${esc(path)}</dd></div>` : ''}
       <div><dt>المدة</dt><dd>${workRange(w)}</dd></div>

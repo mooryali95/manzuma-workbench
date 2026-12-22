@@ -6,7 +6,7 @@
  * الأعداد لا تُحسب هنا: تأتي من نموذج قمرة القيادة (cockpit-model: counts = أطوال قوائم #structure?fh=)
  * ومن عدّاد المستوى الواحد (health-model: levelTally). دوال نقية بلا DOM.
  */
-import { count } from './ar.js';
+import { count, agree } from './ar.js';
 
 export const EXEC_MAX_BLOCKS = 7;
 export const EXEC_NEED_MAX = 7;
@@ -27,19 +27,32 @@ export function execCounts({ tally = null, queue = 0, counts = null } = {}) {
   return { late: N(tally?.late), risk: N(tally?.at_risk), need: N(queue) };
 }
 
-/* جملة الحكم الواحدة: «المنظومة على المسار، مع 3 أعمال متأخرة تحتاج قرارك» */
-export function execVerdict({ late = 0, risk = 0, need = 0 } = {}, works = 0, scopeName = 'المنظومة') {
+/* P1a «حكم واحد»: جملة الحكم الواحدة لكل نطاق (المنظومة، الكيان، المجلس، المحفظة) في كل صفحة وفي الوضعين.
+   «تحتاج تدخلك» (أحمر) إن تأخر ربع الأعمال أو أكثر، وإلا «على المسار»؛ وبنود الطابور وحدها لا تُحمِّر الحكم:
+   «على المسار، مع 7 بنود تحتاج انتباهك». المتأخر والمعرّض يُذكران دائماً إن وُجدا، فلا تناقض الجملة الأرقام بجوارها.
+   { tone, icon, head, text } — الفعل يتبع الاسم: «المجلس … يحتاج» و«المنظومة تحتاج». */
+export const VERDICT_ICON = { red: '🔴', amber: '🟠', green: '🟢' };
+const works2 = (n) => (n === 2 ? 'عملين' : count(n, 'work'));   /* بعد «مع» */
+const needsYou = (n) => agree(n, ['يحتاج', 'يحتاجان', 'تحتاج', 'يحتاج']) + ' انتباهك';
+/* نطاق بلا أعمال ولا بنود: لا «على المسار» لما لا شيء فيه */
+const EMPTY_VERDICT = { tone: 'muted', icon: '⚪', head: 'لا أعمال', text: 'لا أعمال في هذا النطاق بعد' };
+/* works: عدد أعمال النطاق (null = غير معروف) */
+export function execVerdict({ late = 0, risk = 0, need = 0 } = {}, works = null, scopeName = 'المنظومة') {
   late = N(late); risk = N(risk); need = N(need);
+  if (works != null && !N(works) && !late && !risk && !need) return { ...EMPTY_VERDICT };
   const who = String(scopeName || 'المنظومة');
   const off = late > 0 && late * 4 >= Math.max(1, N(works));
-  const tone = need > 0 || off ? (off ? 'red' : 'amber') : late || risk ? 'amber' : 'green';
-  const head = off ? 'تحتاج تدخلك' : 'على المسار';
-  if (!late && !risk && !need) return { tone, text: `${who} ${head}، بلا أعمال متأخرة ولا شيء يحتاج انتباهك` };
-  const parts = [];
-  if (late) parts.push(`${count(late, 'work')} ${late === 1 ? 'متأخر' : late === 2 ? 'متأخران' : 'متأخرة'}`);
-  if (risk && !late) parts.push(`${count(risk, 'work')} ${risk === 1 ? 'معرّض' : risk === 2 ? 'معرّضان' : 'معرّضة'} للخطر`);
-  const tail = need ? (parts.length ? ' تحتاج انتباهك' : `${need} ${need === 1 ? 'بند يحتاج' : 'بنود تحتاج'} انتباهك`) : '';
-  return { tone, text: `${who} ${head}، مع ${parts.join('')}${tail}` };
+  const tone = off ? 'red' : late || risk || need ? 'amber' : 'green';
+  const head = off ? (/^(ال)?مجلس(\s|$)/.test(who) ? 'يحتاج تدخلك' : 'تحتاج تدخلك') : 'على المسار';
+  const out = (tail) => ({ tone, icon: VERDICT_ICON[tone], head, text: `${who} ${head}، ${tail}` });
+  if (!late && !risk && !need) return out('بلا أعمال متأخرة ولا شيء يحتاج انتباهك');
+  if (late) return out(`مع ${works2(late)} ${agree(late, ['متأخر', 'متأخرين', 'متأخرة', 'متأخراً'])}${need ? ' ' + needsYou(late) : ''}`);
+  if (risk) return out(`مع ${works2(risk)} ${agree(risk, ['معرّض', 'معرّضين', 'معرّضة', 'معرّضاً'])} للخطر${need ? ' ' + needsYou(risk) : ''}`);
+  return out(`مع ${need === 2 ? 'بندين' : count(need, ['بند', 'بندان', 'بنود', 'بنداً'])} ${needsYou(need)}`);
+}
+/* الجملة من عدّاد الحكم (health-model: levelTally/verdictTally) لنطاق بلا طابور: المجلس والمحفظة والمدار */
+export function tallyVerdict(tally = {}, scopeName = '', need = 0) {
+  return execVerdict({ late: tally?.late, risk: tally?.at_risk, need }, N(tally?.n), scopeName);
 }
 
 /* الأرقام الكبيرة بروابطها (hrefOf(key) ← قائمة التشغيل التي عدد صفوفها = الرقم) */

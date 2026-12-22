@@ -8,7 +8,8 @@
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { execNumbers, execNeeds, execBlocks, EXEC_NEED_MAX } from '../exec-summary-model.js';
-import { kindCard, targetsHtml, queueHref as queueOf } from './cockpit.js';
+import { kindCard, targetsHtml, queueHref as queueOf, needSubHtml, contextNoteHtml } from './cockpit.js';
+import { count } from '../ar.js';
 import { pageDate } from '../dates.js';
 import { kpisOf } from '../kpi-model.js';   /* T1: المحدِّد الواحد */
 import { glossaryHtml, decisionsChip, decHref } from './kpi-glossary.js';
@@ -21,7 +22,7 @@ function needRow(n) {
   return `<li class="ex-need" data-ck-need="${attr(n.type)}" data-exec-need>
     <span class="ck-need-icon ${attr(n.type)}" aria-hidden="true">${n.icon}</span>
     <span class="ck-need-body">${n.act ? `<span class="ck-need-title">${esc(n.type === 'task' ? n.title : nm(n.title))}</span>` : `<a class="ck-need-title" href="${attr(n.href)}">${esc(n.type === 'task' ? n.title : nm(n.title))}</a>`}
-      <span class="ck-need-sub"><span class="ck-need-type">${esc(n.label)}</span> · ${esc(n.sub)}</span></span>
+      <span class="ck-need-sub">${needSubHtml(n)}</span></span>
     ${n.act ? `<a class="ck-act" href="${attr(n.href)}" data-ck-act="${attr(n.type)}" data-exec-approve>${esc(n.action)}</a>` : ''}</li>`;
 }
 
@@ -43,10 +44,10 @@ export function execSummaryHtml(m, { scopeName = '', entitiesHtml = '', queueHre
         <ul class="ex-nums" role="list">${nums.map(x => `<li><a class="ex-num ck-stat ${attr(x.key)}" href="${attr(x.href)}" data-ck-stat="${attr(x.key)}" data-exec-num="${attr(x.key)}" data-dr="${attr('n:' + x.key)}" data-n="${x.n}"
             aria-label="${attr(`${x.label}: ${x.n} — افتح القائمة`)}">
           <b class="ex-num-n ck-stat-n tnum">${x.n}</b><span class="ex-num-label"><span aria-hidden="true">${NUM_ICON[x.key]}</span> ${esc(x.label)}</span></a></li>`).join('')}</ul>
-        <div class="kpi-aside">${decisionsChip(k, decHref(m))}${glossaryHtml()}</div>
+        <div class="kpi-aside">${decisionsChip(k, decHref(m))}${glossaryHtml()}</div>${contextNoteHtml(m)}
       </section>`,
     kinds: `<section class="ex-block" data-exec-block="kinds" data-ck-layer="kinds" aria-labelledby="ex-kinds-h">
-        <h3 class="ex-h" id="ex-kinds-h">${TERMS.track.plural} <small class="tnum" data-terms-counts>${esc(countsLine({ track: m.kinds.length, portfolio: m.pfTotal || 0 }))}</small> <small class="tnum" data-one-works="${m.works}">${m.works} عمل · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></h3>
+        <h3 class="ex-h" id="ex-kinds-h">${TERMS.track.plural} <small class="tnum" data-terms-counts>${esc(countsLine({ track: m.kinds.length, portfolio: m.pfTotal || 0 }))}</small> <small class="tnum" data-one-works="${m.works}">${esc(count(m.works, 'work'))} · <span data-ck-late="${m.late}">⏰ ${m.late} متأخر</span></small></h3>
         <div class="ck-kinds ex-kinds">${m.kinds.map(k => kindCard(k, m.top).replace('<a class="ck-kind', `<a data-dr="${attr('k:' + k.id)}" class="ck-kind`)).join('')}</div>
       </section>`,
     needs: `<section class="ex-block ex-needs" data-exec-block="needs" data-ck-layer="needs" aria-labelledby="ex-needs-h">

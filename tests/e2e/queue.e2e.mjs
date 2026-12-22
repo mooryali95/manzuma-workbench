@@ -151,7 +151,7 @@ async function qb(page) {
   await queue(page, '#queue?f_o=org_m&f_c=c_me');
   await reload(page);
   const cs = await page.$$eval('[data-queue-row] [data-q-ctx]', xs => xs.map(x => x.textContent));
-  check(/f_c=c_me/.test(await hash(page)) && cs.length && cs.every(c => /المجلس التنفيذي لمنظومة|مجالس/.test(c)), 'المجلس f_c باقٍ ويصفّي', short(cs.join(' | ')));
+  check(/f_c=c_me/.test(await hash(page)) && cs.length && cs.every(c => /المجلس التنفيذي لمنظومة|مجالس|مجلسان/.test(c)), 'المجلس f_c باقٍ ويصفّي', short(cs.join(' | ')));
   await queue(page, '#queue?f_o=&qq=' + encodeURIComponent('الميثاق'));
   await reload(page);
   t = await rowTypes(page);

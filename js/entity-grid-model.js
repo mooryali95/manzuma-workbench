@@ -9,9 +9,12 @@
  *    قائمة الخلية في الدرج (cellWorks) هي الصفوف نفسها التي عُدّت، فالعدد = صفوف القائمة.
  * الأعمال تُمرَّر (works) من المصدر الواحد worksAtLevel(store, level)، فيحترم المستوى والبراند وشريط السياق.
  */
+import { agree } from './ar.js';
 import { resolveKind } from './kind-model.js';
 import { resolveHome } from './hierarchy-model.js';
 import { execVerdict, execCounts } from './exec-summary-model.js';
+import { fixCouncilName } from './terms.js';
+import { basisNote } from './kpi-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const live = (r) => !!r && !r.deleted_at && !r.archived_at && r.is_active !== false;
@@ -74,16 +77,18 @@ export const cellWorks = (grid, kind, councilId) => (grid?.cells?.[cellKey(kind,
  *  card: homeCards(…)[i] (المجالس والمقاعد والمحافظ والبراندات)، lens: orgLens(…)[i] (متطلبات المجالس)،
  *  m: cockpitModel للكيان ({ counts, works }) — المصدر الواحد للأرقام.
  */
-export function entityCardModel({ card, lens = null, m = null } = {}) {
+/* P1a: outside = الكيان خارج فلتر المجلس في شريط السياق: لا حكم ولا أرقام (الصفر ليس «على المسار») */
+export function entityCardModel({ card, lens = null, m = null, outside = false } = {}) {
   const counts = execCounts({ counts: m?.counts || { late: 0, risk: 0, need: 0 } });
   const works = Number(m?.works) || 0;
-  const verdict = execVerdict(counts, works, card?.name || '');
+  const verdict = outside ? { tone: 'muted', icon: '⚪', head: 'خارج الفلتر', text: 'خارج الفلتر: لا مجلس مختاراً في هذا الكيان' }
+    : execVerdict(counts, works, fixCouncilName(card?.name || ''));
   const cs = lens?.councils || [];
   const reqs = { done: cs.reduce((s, c) => s + (c.reqs?.seeded ? c.reqs.done || 0 : 0), 0), total: cs.reduce((s, c) => s + (c.reqs?.seeded ? c.reqs.total || 0 : 0), 0) };
   return {
     id: S(card?.id), name: card?.name || '', noOrg: !!card?.noOrg, href: card?.href || '',
-    verdict, counts, works,
-    numbers: [
+    verdict, counts, works, outside,
+    numbers: outside ? [] : [
       { key: 'late', label: 'متأخر', n: counts.late },
       { key: 'risk', label: 'معرّض', n: counts.risk },
       { key: 'need', label: 'يحتاج انتباهك', n: counts.need }
@@ -92,4 +97,21 @@ export function entityCardModel({ card, lens = null, m = null } = {}) {
     councils: { n: card?.councils?.n || 0, seats: { confirmed: card?.councils?.confirmed || 0, total: card?.councils?.total || 0 }, reqs },
     brands: card?.brands || []
   };
+}
+
+/**
+ * P1a: حاشية «مجموع البطاقات ≠ رقم الملخص» لـ«يحتاج انتباهك»: مجموع أطوال الطوابير (rowsByOrg) مقابل طابور القمة (top)،
+ * مفروزةً بنوع البند. المتطلب الناقص نفسه بند واحد في القمة وبند في كل كيان، وما لا كيان له (اجتماع، خطة، مهمة) في القمة وحدها.
+ * ← basisNote أو null إن تطابقا.
+ */
+const SURPLUS = { reqs: ['متطلب مكرر', 'متطلبات مكررة', 'متطلبات مكررة', 'متطلباً مكرراً'].map(x => x + ' بين الكيانات') };   /* في البطاقات أكثر */
+const MISSING = { mi: ['اجتماع', 'اجتماعات', 'اجتماعات', 'اجتماعاً'].map(x => x + ' بلا كيان مؤكد'), task: ['مهمة', 'مهام', 'مهام', 'مهمة'].map(x => x + ' بلا كيان'), approval: Array(4).fill('خطة بانتظار الاعتماد') };   /* في القمة وحدها */
+export function attentionBasis(rowsByOrg = [], top = [], labelOf = (t) => t) {
+  const by = new Map();
+  const add = (list, sign) => { for (const r of list || []) by.set(r.type, (by.get(r.type) || 0) + sign); };
+  for (const l of rowsByOrg) add(l, 1);
+  add(top, -1);
+  const parts = [...by].filter(([, n]) => n).map(([t, n]) => ({ n, label: (n > 0 ? SURPLUS : MISSING)[t] ? agree(n, (n > 0 ? SURPLUS : MISSING)[t]) : `«${labelOf(t)}» ${n > 0 ? 'مكرر' : 'بلا كيان'}` }));
+  const note = basisNote(rowsByOrg.reduce((s, l) => s + (l || []).length, 0), (top || []).length, parts, '«يحتاج انتباهك»');
+  return note && { ...note, text: 'مجموع البطاقات ' + note.text };
 }

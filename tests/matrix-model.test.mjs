@@ -123,11 +123,13 @@ test('L-03 الحكم لا يطمئن مع ما بلا خطة أو تجاوز ح
   const m = buildMatrix([{ key: 'a', label: 'أ', plan: ok }, { key: 'b', label: 'ب', plan: null }], { today: T0 });
   const v = matrixVerdict(m);
   assert.notEqual(v.tone, 'good');
-  assert.match(v.sub, /عمل واحد بلا خطة/);
+  assert.match(v.sub, /عمل واحد بلا ربط بالمخطِّط/);
   const v2 = matrixVerdict(buildMatrix([{ key: 'a', label: 'أ', plan: ok }], { today: T0 }), 'work', { wip: [{ name: 'بصيرة' }] });
   assert.equal(v2.tone, 'amber');
   assert.match(v2.sub, /تجاوز حد العمل في بصيرة/);
   assert.equal(matrixVerdict(buildMatrix([{ key: 'a', label: 'أ', plan: ok }], { today: T0 })).tone, 'good');
+  const v3 = matrixVerdict(buildMatrix([{ key: 'a', label: 'أ', plan: ok }], { today: T0 }), 'work', { lateWorks: 3 });   /* P1a: لا «بلا تعثر» مطمئنة وفي النطاق أعمال متأخرة */
+  assert.equal(v3.tone, 'amber'); assert.match(v3.text, /المتأخر/);
 });
 
 test('D-12 علامة الملخص من plan-normalize تتقدم على الترتيب', () => {

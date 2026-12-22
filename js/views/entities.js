@@ -8,15 +8,18 @@
  *  • البراند (f_b) نطاق كامل: داخل الكيان أعمال البراند فيه، وفي القمة (f_o=&f_b=) كيانات البراند وأعماله كلها.
  * للقراءة: بلا أفعال تحرير. النماذج: entity-grid-model.js وcreated-by-model.js.
  */
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, countsLine } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { homeCards } from '../home-model.js';
 import { orgLens } from '../lenses-model.js';
-import { entityGrid, entityCardModel, GRID_ROWS, cellKey } from '../entity-grid-model.js';
+import { entityGrid, entityCardModel, attentionBasis, GRID_ROWS, cellKey } from '../entity-grid-model.js';
 import { createdHtml } from '../components/created-by.js';
 import { cockpitModel, viewAccess } from '../components/cockpit.js';
 import { verdictOf, worksAtLevel, HEALTH_LABEL } from '../health-model.js';
 import { resolveLevel, brandInOrg, brandLiveOrgs, liveBrand, levelName } from '../level-model.js';
 import { effectiveParams } from '../scope.js';
+import { activeFilter } from '../context-model.js';
+import { NEED_TYPES } from '../cockpit-model.js';
+import { basisChip } from '../components/kpi-glossary.js';
 import { count } from '../ar.js';
 import { pageDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -43,23 +46,33 @@ export function renderEntities(root, store, router, params = {}) {
 
   /* ─── القمة: بطاقة لكل كيان ─── */
   const opts = { today, councils: store.councils || [], orgs: store.orgsEnabled ? store.orgs : [], councilKinds: store.councilKinds, portfolioKinds: store.portfolioKinds,
-    healthOf: (r) => verdictOf(store, r, today), statusOf: (r, t) => store.life?.status?.(t, r) || 'active' };
+    healthOf: (r) => verdictOf(store, r, today), keep: activeFilter(), statusOf: (r, t) => store.life?.status?.(t, r) || 'active' };
   const lens = new Map(orgLens(full, opts).map(o => [o.id, o]));
   const brand = level.brandId ? liveBrand(full, level.brandId) : null;
   const inBrand = brand ? new Set(brandLiveOrgs(full, brand)) : null;
+  /* P1a: فلتر المجلس في شريط السياق: الكيان بلا مجلس مختار «خارج الفلتر» بلا حكم ولا أرقام */
+  const cx = activeFilter()?.ctx || null, fc = cx?.tags?.c || [];
+  const inOrgs = fc.length ? new Set((full.councils || []).filter(c => fc.includes(S(c.id))).map(c => S(c.org_id))) : null;
+  const queues = [];
   const cards = homeCards(full, opts).filter(c => !c.noOrg && (!inBrand || inBrand.has(c.id))).map(c => {
+    if (inOrgs && !inOrgs.has(S(c.id))) return entityCardModel({ card: c, lens: lens.get(c.id), outside: true });
     const m = cockpitModel(store, params, { orgId: c.id, brandId: brand ? S(brand.id) : null }, { pulseOnly: true });
+    queues.push(m.needs.all);
     return entityCardModel({ card: c, lens: lens.get(c.id), m });
-  });
-  const card = (e) => `<article class="ln-card en-card tone-${attr(e.verdict.tone)}" data-entity="${attr(e.id)}">
+  }).sort((a, b) => a.outside - b.outside);
+  const shown = cards.filter(c => !c.outside).length;
+  const topNeeds = cards.length > 1 && !brand ? cockpitModel(store, params, { orgId: null, brandId: null }, { pulseOnly: true }).needs.all : null;
+  const basis = topNeeds ? basisChip(attentionBasis(queues, topNeeds, (t) => NEED_TYPES[t]?.label || t)) : '';
+  const tagged = !!cx && ['k', 'c', 's', 't'].some(k => cx.tags?.[k]?.length);
+  const card = (e) => `<article class="ln-card en-card tone-${attr(e.verdict.tone)}" data-entity="${attr(e.id)}"${e.outside ? ' data-outside' : ''}>
       <h3><a href="#entities?${attr(lvQ(e.id))}" data-entity-open="${attr(e.id)}">${esc(nm(e.name))}</a>
         <a class="en-sum" href="${attr(`#org?o=${enc(e.id)}&${lvQ(e.id)}`)}">الملخص ←</a></h3>
-      <p class="en-verdict" data-entity-verdict="${attr(e.verdict.tone)}">${esc(e.verdict.text)}</p>
-      <ul class="en-nums" role="list">${e.numbers.map(x => `<li><a class="en-num ${attr(x.key)}" href="${attr('#entities?' + lvQ(''))}" data-dr="${attr(`n:${x.key}|${e.id}`)}" data-entity-num="${attr(x.key)}" data-n="${x.n}"
-          aria-label="${attr(`${x.label}: ${x.n} — افتح القائمة`)}"><b class="tnum">${x.n}</b><span><span aria-hidden="true">${NUM_ICON[x.key]}</span> ${esc(x.label)}</span></a></li>`).join('')}</ul>
+      <p class="en-verdict" data-entity-verdict="${attr(e.verdict.tone)}"><span aria-hidden="true">${e.verdict.icon}</span> ${esc(e.verdict.text)}</p>
+      ${e.outside ? '' : `<ul class="en-nums" role="list">${e.numbers.map(x => `<li><a class="en-num ${attr(x.key)}" href="${attr('#entities?' + lvQ(''))}" data-dr="${attr(`n:${x.key}|${e.id}`)}" data-entity-num="${attr(x.key)}" data-n="${x.n}"
+          aria-label="${attr(`${x.label}: ${x.n} — افتح القائمة`)}"><b class="tnum">${x.n}</b><span><span aria-hidden="true">${NUM_ICON[x.key]}</span> ${esc(x.label)}</span></a></li>`).join('')}</ul>`}
       ${createdHtml(full, e.id)}
-      ${seePf ? `<h4>المحافظ <small class="tnum">${e.pfs}</small></h4>
-      ${e.kinds.length ? `<ul class="ln-mini" data-kinds>${e.kinds.map(k => `<li data-kind="${attr(k.id)}"><span>${esc(k.label)}</span><span class="tnum">${k.pfs} محفظة · ${k.n} عمل</span></li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}` : ''}
+      ${seePf && !e.outside ? `<h4>المحافظ <small class="tnum">${e.pfs}</small></h4>
+      ${e.kinds.length ? `<ul class="ln-mini" data-kinds>${e.kinds.map(k => `<li data-kind="${attr(k.id)}"><span>${esc(k.label)}</span><span class="tnum">${esc(countsLine({ portfolio: k.pfs, work: k.n }))}</span></li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}` : ''}
       <h4>المجالس <small class="tnum">${e.councils.n}</small></h4>
       ${progress(e.councils.seats.confirmed, e.councils.seats.total, 'المقاعد المؤكدة')}
       ${progress(e.councils.reqs.done, e.councils.reqs.total, 'المتطلبات المنجزة')}
@@ -69,7 +82,8 @@ export function renderEntities(root, store, router, params = {}) {
   root.innerHTML = `<section class="ln-page en-page" data-entities="top">
     <header class="ln-hero">
       <div><h2 class="ln-h">الكيانات${brand ? ` · ◆ ${esc(nm(brand.name_ar || brand.name || ''))}` : ''}</h2>
-        <p class="ln-sub">${esc(pageDate(today))} · ${esc(count(cards.length, 'org'))}</p></div>
+        <p class="ln-sub">${esc(pageDate(today))} · ${esc(count(shown, 'org'))}${shown < cards.length ? ` · ${esc(count(cards.length - shown, 'org'))} خارج الفلتر` : ''}</p>
+        ${tagged ? '<p class="it-muted" data-cx-unfiltered role="note">الفلتر يصفّي الأعمال وأرقامها؛ والمقاعد والمتطلبات والبراندات في البطاقة للكيان كله.</p>' : ''}${basis}</div>
     </header>
     ${cards.length ? `<div class="ln-cards en-cards">${cards.map(card).join('')}</div>` : '<p class="it-muted ln-empty">لا كيانات في هذا النطاق بعد.</p>'}
   </section>`;
@@ -88,7 +102,7 @@ function renderGrid(root, store, level, today, lvQ) {
   const name = levelName(full, level);
   const cell = (r, c) => {
     const x = G.cells[cellKey(r.id, c.id)];
-    const label = `${r.label} · ${c.name}: ${x.n} عمل${x.tone ? '، ' + (TONE_LABEL[x.tone] || '') : ''}`;
+    const label = `${r.label} · ${nm(c.name)}: ${count(x.n, 'work')}${x.tone ? '، ' + (TONE_LABEL[x.tone] || '') : ''}`;
     if (!x.n) return `<td class="en-cell empty" data-cell="${attr(cellKey(r.id, c.id))}" data-n="0"><span class="it-muted" aria-label="${attr(label)}">—</span></td>`;
     return `<td class="en-cell" data-cell="${attr(cellKey(r.id, c.id))}" data-n="${x.n}" data-tone="${attr(x.tone)}">
       <button type="button" class="en-cbtn" data-dr="${attr(`cell:${r.id}|${c.id}`)}" aria-label="${attr(label + ' — افتح القائمة')}">

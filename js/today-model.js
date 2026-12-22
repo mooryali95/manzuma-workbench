@@ -6,9 +6,10 @@
 
 import { briefOf, groupTasks } from './tasks-model.js';
 import { daysAr, countAr, neckBody } from './orbit-model.js';
-import { count, verb } from './ar.js';
+import { count, verb, agree } from './ar.js';
 import { finalStage, ORBIT } from './orbit-config.js';
 import { delayOfWork } from './metrics.js';
+import { pulseHref, HEALTH_LIST } from './cockpit-model.js';
 
 /* v6.39: صحة الأعمال المفتوحة من خططها (بلا خطة: لا حكم) */
 /* v6.56: حكم الصحة يُمرَّر (healthOf(it) ← late|at_risk|on_track|noplan) لتوحيد قاعدة التأخر في الصفحة
@@ -45,7 +46,7 @@ export { countAr };   /* v6.25: نُقلت إلى orbit-model لتُستخدم �
  *  limit:    أقصى عدد لبنود «ابدأ بهذا»
  */
 export const DECISION_QUOTA = 3;
-export function buildToday({ tasks = [], all = null, councils = [], isOwner = true, now = Date.now(), limit = 6 } = {}) {
+export function buildToday({ tasks = [], all = null, councils = [], isOwner = true, now = Date.now(), limit = 6, pending = null } = {}) {
   const brief = briefOf(tasks);
   /* الملتقطة بربط غير مؤكد تُعرض كبند واحد للمراجعة، وما عداها في قوائمه */
   const lowIds = new Set(brief.low.map(t => String(t.id)));
@@ -82,8 +83,9 @@ export function buildToday({ tasks = [], all = null, councils = [], isOwner = tr
     counts,
     focus: shown,
     more: Math.max(0, focus.length - picked.size),
-    headline: headline(counts, isOwner),
-    councils: councils.map(({ council, model }) => councilLine(council, model))
+    /* P1a: عدد القرارات من kpi-model (كعنوان القسم) إن مُرّر؛ والمدار لا يعدّ قرارات المنتجات ولا الخطة */
+    headline: headline(pending == null ? counts : { ...counts, decisions: pending }, isOwner),
+    councils: councils.map(({ council, model, late }) => councilLine(council, model, late))
       .sort((a, b) => b.weight - a.weight)
   };
 }
@@ -100,7 +102,8 @@ export function headline(c, isOwner = true) {
 }
 
 /* سطر المجلس: حالته بكلمة، ووزن للترتيب (الأحوج للانتباه أولاً) */
-export function councilLine(council, m) {
+export function councilLine(council, m0, late = null) {
+  const m = late == null ? m0 : { ...m0, late: Number(late) || 0 };   /* P1a: المتأخر بالحكم الواحد (بما فيه المنتجات)، لا أعمال المدار وحدها */
   const open = m.sectors.reduce((s, x) => s + x.open, 0);
   const tone = m.decisions.length || m.late ? 'warn' : m.items.length ? 'ok' : 'idle';
   const facts = [];
@@ -108,7 +111,7 @@ export function councilLine(council, m) {
   /* v6.58 (L-04): «عمل/أعمال» للعدّ، و(L-01) «أطول وقوف» = neck.max لا المجموع */
   if (m.late) facts.push(countAr(m.late, ['عمل متأخر', 'عملان متأخران', 'أعمال متأخرة', 'عملاً متأخراً']));
   if (m.neck && m.neck.max > 0 && !facts.length) facts.push(`أطول وقوف ${daysAr(m.neck.max)}`);
-  if (!facts.length) facts.push(m.items.length ? 'يتحرك بلا اختناق' : 'لا أعمال بعد');
+  if (!facts.length) facts.push(m.items.length ? 'على المسار' : 'لا أعمال بعد');
   return {
     id: council.id, name: council.name_ar, icon: council.icon || '🏛', color: council.color || null,
     open, decisions: m.decisions.length, late: m.late, tone, facts,
@@ -125,15 +128,8 @@ export function decisionHref(it) {
   return '#orbit' + (s ? '?' + s : '');
 }
 
-/* v6.55: خانة الصحة: مجلس واحد ← الخطة الشاملة بحالتها، عدة مجالس ← المصفوفة لكلها بحالة المصفي
-   (المصفي يعرف متأخر/بخطة/بلا خطة، فالمعرّضة للخطر وفي المسار تذهبان إلى «بخطة») */
-/* حالة المصفوفة بالمعنى نفسه فقط؛ «معرّضة» و«سليمة» لا مقابل لهما فتفتح المصفوفة بلا تصفية */
-const HEALTH_TO_STATUS = { late: 'late', noplan: 'noplan' };
-export function healthHref(h, oneCouncil = true) {
-  if (oneCouncil) return '#roadmap?h=' + encodeURIComponent(h);
-  const s = HEALTH_TO_STATUS[h];
-  return s ? '#matrix?f_s=' + s : '#matrix';
-}
+/* P1a: خانة الصحة تفتح قائمة أعمالها بالحكم نفسه (#structure?fh=…)، فعدد صفوفها = الرقم؛ لا المصفوفة ولا الخطة */
+export const healthHref = (h, level = {}) => pulseHref(HEALTH_LIST[h] || 'late', level || {});
 
 /* ─── v6.56: «اليوم» لوحة قرار ─── */
 
@@ -151,25 +147,29 @@ export function pendingDecisions(decisions = [], healthOf = bandHealth) {
 }
 
 /* v6.56: جملة الاختناق وحدها من نموذج المدار (تظهر دائماً، ولو وُجدت قرارات أو متأخرات) */
-export function neckSentence(m) {
+export function neckSentence(m, late = null) {
   if (!m || !m.items?.length) return 'لا أعمال بعد.';
   const n = m.neck;
-  if (!n || !(n.max > 0)) return m.overWip?.length
-    ? `${m.overWip.map(s => `«${s.name}»`).join(' و')} ${m.overWip.length > 1 ? 'تجاوزت' : 'تجاوز'} حدّ العمل الجاري.`
-    : 'يتحرك بلا اختناق ظاهر.';
+  /* P1a: الجملة تبدأ بالمتأخر، ولا تقول «بلا اختناق» وفي المجلس عمل متأخر (late من الحكم الموحّد) */
+  const nLate = Number(late ?? m.late) || 0;
+  const lead = nLate ? `${count(nLate, 'work')} ${agree(nLate, ['متأخر', 'متأخران', 'متأخرة', 'متأخراً'])}` : '';
+  if (!n || !(n.max > 0)) {
+    if (m.overWip?.length) return `${lead ? lead + '؛ ' : ''}${m.overWip.map(s => `«${s.name}»`).join(' و')} ${m.overWip.length > 1 ? 'تجاوزت' : 'تجاوز'} حدّ العمل الجاري.`;
+    return lead ? `${lead} عن الموعد.` : 'لا عمل متأخر ولا واقف في محطته.';
+  }
   const label = ORBIT.stages.find(s => s.key === n.stage)?.label || n.stage;
   const where = m.neckSector ? ` لدى «${m.neckSector.name}»` : '';
   const body = neckBody({ ...n, total: n.total ?? n.days });
-  return `العنق في «${label}»${where}: ${body}.`;
+  return `${lead ? lead + '؛ ' : ''}العنق في «${label}»${where}: ${body}.`;
 }
 
 /* v6.56: اختناق كل مجلس: [{ council, model }] ← أسطر مرتبة بالأطول وقوفاً.
    v6.58 (NL-01): الترتيب بأطول وقوف فردي (neck.max) لا بالمجموع، فلا يتقدم المجلس الأكثر أعمالاً؛
    التعادل بالمجموع ثم الاسم */
 export function bottlenecks(councils = []) {
-  return councils.map(({ council, model }) => ({
+  return councils.map(({ council, model, late = null }) => ({
     id: council.id, name: council.name_ar, icon: council.icon || '🏛',
-    sentence: neckSentence(model), days: model?.neck?.max || 0, total: model?.neck?.total ?? model?.neck?.days ?? 0
+    sentence: neckSentence(model, late), late: Number(late ?? model?.late) || 0, days: model?.neck?.max || 0, total: model?.neck?.total ?? model?.neck?.days ?? 0
   })).sort((a, b) => b.days - a.days || b.total - a.total);
 }
 

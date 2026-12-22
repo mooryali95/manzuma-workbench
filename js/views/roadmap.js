@@ -11,16 +11,19 @@
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { bindFilterBar, filterBarHtml } from '../filters.js';
 import { planningScope, planParams } from '../council-data.js';
-import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly } from '../roadmap-model.js';
+import { buildRoadmap, visibleRows, timeline, filterTree, brandsOnly, healthKey, healthCounts } from '../roadmap-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday, MONTHS } from '../dates.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
-import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
+import { verdictFn, verdictOf, countedWork, HEALTH_LABEL } from '../health-model.js';   /* L1: الحكم الموحّد */
+import { basisNote } from '../kpi-model.js';
+import { basisChip } from '../components/kpi-glossary.js';
 
 const collapsed = new Set();
 const ICON = { portfolio: '🗂', concept: '💡', product: '📦', initiative: '🚀', project: '🏗', loose: '▫️', brand: '◆', readiness: '🎯' };
 const LEVEL = { portfolio: 'محفظة', concept: 'مفهوم', product: 'منتج', initiative: 'مبادرة', project: 'مشروع', loose: '', brand: 'خطة البراند', readiness: 'جاهزية المنتج' };
-const HEALTH = { late: 'متأخرة عن خطتها', at_risk: 'معرّضة للخطر', on_track: 'في المسار', done: 'مكتملة' };
+/* P1a: مسميات الحكم الواحد (health-model)، والمنجز معها */
+const HEALTH = { ...HEALTH_LABEL, done: 'منجز' };
 const fmt = (d) => { const x = new Date(d + 'T00:00:00Z'); return `${x.getUTCDate()} ${MONTHS[x.getUTCMonth()]}`; };
 const fmtY = (d) => `${fmt(d)} ${d.slice(0, 4)}`;
 const isWork = (n) => n.level === 'initiative' || n.level === 'project';
@@ -28,11 +31,7 @@ const isWork = (n) => n.level === 'initiative' || n.level === 'project';
 const isSide = (n) => n.level === 'brand' || n.level === 'readiness';
 const FILTERS = [
   { key: '',         label: 'كل الأعمال',     count: (c) => c.works },
-  { key: 'late',     label: 'متأخرة عن خطتها', count: (c) => c.late },
-  { key: 'at_risk',  label: 'معرّضة للخطر',   count: (c) => c.at_risk },
-  { key: 'on_track', label: 'في المسار',      count: (c) => c.on_track },
-  { key: 'done',     label: 'مكتملة',         count: (c) => c.done },
-  { key: 'noplan',   label: 'بلا خطة',        count: (c) => c.noPlan }
+  ...['late', 'at_risk', 'on_track', 'done', 'noplan', 'paused'].map(key => ({ key, label: HEALTH[key], count: (c) => c.tally[key] }))
 ];
 
 export function renderRoadmap(root, store, router, params = {}) {
@@ -79,8 +78,10 @@ export function renderRoadmap(root, store, router, params = {}) {
       : '<span class="rm-st rm-st-none"><i></i>الخطة بلا تواريخ بعد</span>';
     if (!isWork(n)) return '';
     const dates = n.start ? `<span class="rm-dates tnum">${fmt(n.start)} ← ${fmtY(n.finish)}</span>` : '';
-    if (n.health) return `<span class="rm-st h-${n.health}"><i></i>${HEALTH[n.health]}</span>${dates}`;
-    if (n.manual) return `<span class="rm-st rm-st-manual" title="جدول مُدخل يدوياً بلا خطة مربوطة: لا يُحكم عليه بالتأخير"><i></i>جدول يدوي</span>${dates}`;
+    const hk = healthKey(n);
+    if (hk === 'paused') return `<span class="rm-st rm-st-manual"><i></i>${HEALTH.paused}</span>${dates}`;
+    if (hk !== 'noplan' && n.start) return `<span class="rm-st h-${hk}"${n.manual ? ' title="الحكم من مراحله اليدوية"' : ''}><i></i>${HEALTH[hk]}</span>${dates}`;
+    if (n.manual) return `<span class="rm-st rm-st-manual" title="جدول مُدخل يدوياً بلا خطة مربوطة"><i></i>جدول يدوي</span>${dates}`;
     if (n.hasPlan) return '<span class="rm-st rm-st-none"><i></i>الخطة بلا تواريخ بعد</span>';
     return '<span class="rm-st rm-st-none"><i></i>بلا خطة</span>';
   };
@@ -111,7 +112,7 @@ export function renderRoadmap(root, store, router, params = {}) {
         <i class="rm-fill" style="width:${pct ?? 0}%"></i><b class="rm-lbl tnum">${pct ?? 0}%</b></span>
       ${(n.milestones || []).map(m => `<span class="rm-ms${m.done ? ' done' : ''}" style="inset-inline-start:${pos(m.date)}" title="${attr(`◆ ${m.name} · ${fmtY(m.date)}`)}"></span>`).join('')}`;
     if (!isWork(n)) return `<span class="rm-bar rm-p" style="${geo}" title="${attr(tip)}"><i class="rm-fill" style="width:${pct ?? 0}%"></i></span>`;
-    const cls = n.health ? `h-${n.health}` : 'h-manual';
+    const hk = healthKey(n), cls = ['late', 'at_risk', 'on_track', 'done'].includes(hk) ? `h-${hk}` : 'h-manual';
     return `<span class="rm-bar rm-w ${cls}" style="${geo}" title="${attr(tip)}">
         <i class="rm-fill" style="width:${pct ?? 0}%"></i>
         ${n.health && n.planned !== null && pct < 100 ? `<i class="rm-plan" style="inset-inline-start:${n.planned}%" aria-hidden="true"></i>` : ''}
@@ -148,21 +149,27 @@ export function renderRoadmap(root, store, router, params = {}) {
           <div class="rm-track">${grid}${bar(n)}</div>
         </div>`;
 
-  const c = r.counts;
+  const c = { ...r.counts, tally: healthCounts(r.tree) };
+  /* P1a: الخطة الشاملة تعدّ المبادرات والمشاريع ومعها المنجز، والمحدِّد يعدّ المنتجات ولا يعدّ المنجز: الفرق في الحاشية */
+  const prods = (state.products || []).filter(p => countedWork(p) && store.life?.isLive?.('products', p) !== false);
+  const lateP = prods.filter(p => verdictOf(store, p, today) === 'late').length, live = c.works - c.tally.done + prods.length;
+  const basis = basisChip(basisNote(c.works, live, [{ n: -prods.length, label: 'منتجات خارج العدّ' }, { n: c.tally.done, label: 'منجزة أو مغلقة' }]))
+    + basisChip(basisNote(c.tally.late, c.tally.late + lateP, [{ n: -lateP, label: 'منتجات متأخرة خارج العدّ' }], 'المتأخر'));
   root.innerHTML = `${hubTabsHtml(store)}
     <section class="sx-hero rm-hero">
       <div><h2 class="sx-h">🗓 الخطة الشاملة</h2>
-        <p class="sx-sub">كل محفظة ومفهوم ومنتج وعمل على خط زمني واحد. المدد والإنجاز من خطط المخطِّط، والحكم بالتأخير للمبادرات والمشاريع المربوطة بخطة فقط.</p></div>
+        <p class="sx-sub">كل محفظة ومفهوم ومنتج وعمل على خط زمني واحد. المدد والإنجاز من خطط المخطِّط، والحكم على المبادرات والمشاريع هو الحكم الواحد في كل الصفحات.</p></div>
       <div class="sx-actions">
         <button class="btn ghost" type="button" data-a="print">🖨 طباعة</button>
       </div>
     </section>
     <div class="rm-sum" role="group" aria-label="تصفية بالصحة">
-      ${FILTERS.map(f => `<button type="button" class="rm-chip${f.key ? ` f-${f.key}` : ''}${f.key === health ? ' on' : ''}" data-h="${f.key}" aria-pressed="${f.key === health}">
+      ${FILTERS.filter(x => x.key !== 'paused' || c.tally.paused || health === 'paused').map(f => `<button type="button" class="rm-chip${f.key ? ` f-${f.key}` : ''}${f.key === health ? ' on' : ''}" data-h="${f.key}" aria-pressed="${f.key === health}">
         <b class="tnum">${f.count(c)}</b><span>${f.key ? '<i aria-hidden="true"></i>' : ''}${f.label}</span></button>`).join('')}
       ${c.brands ? `<button type="button" class="rm-chip f-brand${onlyBrands ? ' on' : ''}" data-br="1" aria-pressed="${onlyBrands}">
         <b class="tnum">${c.brands}</b><span>◆ البراندات فقط</span></button>` : ''}
     </div>
+    ${basis ? `<p class="rm-basis">${basis}</p>` : ''}
     <p class="rm-scope">في النطاق · <span data-plan-counts>${breakdown}</span> · ${c.concepts} مفهوم${c.readiness ? ` (${c.readiness} بخطة جاهزية)` : ''}${c.brands ? ` (${c.brands} براند${c.brandPlans ? `، ${c.brandPlans} بخطة مستقلة` : ''})` : ''} · ${c.planned} بخطة${c.manual ? ` · ${c.manual} بجدول يدوي` : ''}</p>
     ${filterBarHtml(store, f, { fields: ['c', 'pf', 'e'], search: false, count: c.products + c.works })}
     <div class="sx-bar rm-bar-ctl">
@@ -193,9 +200,9 @@ export function renderRoadmap(root, store, router, params = {}) {
       </div>
     </div>
     <div class="rm-legend" aria-label="مفتاح القراءة">
-      <span><i class="lg h-on_track"></i>في المسار</span><span><i class="lg h-at_risk"></i>معرّضة للخطر</span>
-      <span><i class="lg h-late"></i>متأخرة عن خطتها</span><span><i class="lg h-done"></i>مكتملة</span>
-      <span><i class="lg h-manual"></i>جدول يدوي (بلا حكم)</span>${c.readiness ? '<span><i class="lg lg-ready"></i>جاهزية المنتج</span>' : ''}${c.brandPlans ? '<span><i class="lg lg-brand"></i>خطة براند</span>' : ''}
+      <span><i class="lg h-on_track"></i>${HEALTH.on_track}</span><span><i class="lg h-at_risk"></i>${HEALTH.at_risk}</span>
+      <span><i class="lg h-late"></i>${HEALTH.late}</span><span><i class="lg h-done"></i>${HEALTH.done}</span>
+      <span><i class="lg h-manual"></i>موقوف أو بلا حكم</span>${c.readiness ? '<span><i class="lg lg-ready"></i>جاهزية المنتج</span>' : ''}${c.brandPlans ? '<span><i class="lg lg-brand"></i>خطة براند</span>' : ''}
       <span><i class="lg-plan"></i>المخطط حتى اليوم</span><span><i class="lg-ms"></i>مَعلَم</span>
       <span><i class="lg-c"></i>مدى المفهوم</span><span><i class="lg-today"></i>اليوم</span>
     </div>`}`;

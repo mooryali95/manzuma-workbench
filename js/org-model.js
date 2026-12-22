@@ -8,7 +8,7 @@ import { brandScopeCouncilIds } from './level-model.js';
 
 import { parseFilters } from './filters.js';
 import { pathOf, workBrand } from './tasks-model.js';
-import { healthOfItem } from './health-model.js';
+import { healthOfItem, isDone } from './health-model.js';
 import { financeSource } from './finance-model.js';
 import { riyadhToday } from './dates.js';
 import { resolveKind, kindList } from './kind-model.js';
@@ -62,6 +62,7 @@ export function orgSummary(store, oid, { today = riyadhToday(), brandId = null }
     if (brandId && workBrand(n, store.full.councils?.find(c => c.id === cn.id)) !== brandId) continue;
     const ov = n.home?.portfolioId ?? n.raw?.portfolio_override_id;   /* S1 */
     const pfId = ov != null && ov !== '' ? String(ov) : String(p.find(x => x.level === 'portfolio')?.id ?? '');
+    if (isDone(n.raw)) continue;   /* P1a: المنجز والمغلق خارج العدّ كالملخص (countedWork) */
     const h = healthOfItem(store, n.raw || {}, today);
     health[h] = (health[h] || 0) + 1; works++;
     const r = pfById.get(pfId);

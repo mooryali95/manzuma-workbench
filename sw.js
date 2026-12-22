@@ -158,6 +158,7 @@ const ASSETS = [
   '/js/components/work-badges.js',
   '/js/components/work-fields.js',
   '/js/components/work-rows.js',
+  '/js/components/work-verdict.js',
   '/js/components/works-table.js',
   '/js/concept-model.js',
   '/js/context-model.js',

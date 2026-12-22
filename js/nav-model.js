@@ -259,8 +259,8 @@ export function navForMode(_mode = DEFAULT_MODE, access = null) {
 /* صفحة كثيفة بالتشغيل (أدوات وقوائم تحرير)؟ في «القيادة» تُفتح كما هي بكثافة القراءة: بلا أفعال تعديل، وبلا شريط ولا تحويل.
    صفحات القراءة: الملخص والكيانات، كل المحافظ وبيت المحفظة، المجالس، الخطة؛ وصفحات التفاصيل (العمل والمفهوم) و«اليوم» */
 const LEAD_DETAIL = new Set(['item', 'project', 'concept', 'portfolio']);
-/* L5: قائمة رقم «الملخص» (#structure?fh=late|risk|need) امتداد له لا صفحة تشغيل؛ مرآة PULSE_KEYS في cockpit-model.js */
-export const PULSE_ROUTE_KEYS = ['late', 'risk', 'need'];
+/* L5: قائمة رقم «الملخص» (#structure?fh=late|risk|need|ok|noplan|paused) امتداد له لا صفحة تشغيل؛ مرآة PULSE_LIST_KEYS في cockpit-model.js */
+export const PULSE_ROUTE_KEYS = ['late', 'risk', 'need', 'ok', 'noplan', 'paused'];
 export function isOpsOnlyRoute(route = '') {
   const [v, qs = ''] = String(route || '').split('?');
   if (!v || LEAD_DETAIL.has(v)) return false;

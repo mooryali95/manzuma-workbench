@@ -1,5 +1,5 @@
 import { associatedHtml } from '../components/associated-councils.js';
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, countsLine } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { workRowHtml } from '../components/work-rows.js';
 /**
  * views/lenses.js («مركز المنظورات») — #lenses?lv=pf|council|org
@@ -18,6 +18,7 @@ import { creatorLine } from '../data-setup-model.js';   /* S4 */
 import { seatsOn } from '../seats-model.js';
 import { reqsOn } from '../reqs-model.js';
 import { currentScope, scopeCouncilIds, councilInScope, setScope } from '../scope.js';
+import { count } from '../ar.js';
 import { pageDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
@@ -102,14 +103,14 @@ export function renderLenses(root, store, router, params = {}) {
 function pfBody(M, orgName, P) {
   const cell = (r, c, x) => {
     const sel = P.org === r.id && P.kind === c.id;
-    const label = `${r.name} · ${c.label}: ${x.n} عمل${x.overdue ? `، ${x.overdue} متأخر` : ''}${x.shared ? `، ${x.shared} مرتبط` : ''}`;
+    const label = `${r.name} · ${c.label}: ${count(x.n, 'work')}${x.overdue ? `، ${x.overdue} متأخر` : ''}${x.shared ? `، ${x.shared} مرتبط` : ''}`;
     if (!x.pfs && !x.shared) return '<td class="ln-cell empty"><span class="it-muted" aria-label="لا محفظة">—</span></td>';
     return `<td class="ln-cell"><button type="button" class="ln-cbtn" data-cell="${attr(r.id + '|' + c.id)}" aria-expanded="${sel}" aria-label="${attr(label)}">
       <span class="ln-n tnum">${x.n}</span>${bar(x.health, x.n)}
       <span class="ln-meta">${x.overdue ? `<span class="ln-late" data-overdue>⚠ <span class="tnum">${x.overdue}</span></span>` : ''}${x.shared ? `<span class="ln-shared" data-shared>🔗 <span class="tnum">${x.shared}</span></span>` : ''}</span>
     </button></td>`;
   };
-  return `<div class="ln-legend" aria-label="مفتاح الصحة">${BAR_KEYS.map(k => `<span><i class="ln-dot ${k === 'other' ? 'noplan' : k}" aria-hidden="true"></i>${esc(BAR_LABEL[k])}</span>`).join('')}<span>⚠ متأخر</span><span>🔗 مرتبط من خارجها</span></div>
+  return `<div class="ln-legend" aria-label="مفتاح الصحة">${BAR_KEYS.map(k => `<span><i class="ln-dot ${k === 'other' ? 'noplan' : k}" aria-hidden="true"></i>${esc(BAR_LABEL[k])}</span>`).join('')}<span>⚠ عدد الأعمال المتأخرة</span><span>🔗 مرتبط من خارجها</span></div>
   <div class="ln-scroll" role="region" aria-label="مصفوفة المحافظ بالكيان والمسار" tabindex="0">
     <table class="ln-table" data-matrix="pf">
       <thead><tr><th scope="col">الكيان</th>${M.cols.map(c => `<th scope="col" data-kind="${attr(c.id)}">${esc(c.label)}</th>`).join('')}</tr></thead>
@@ -166,6 +167,6 @@ function orgBody(cards, full) {
     ${o.councils.length ? `<ul class="ln-mini">${o.councils.map(c => `<li><span>${esc(nm(c.name))} <small class="it-muted">${esc(c.kindLabel)}</small></span>
       <span class="tnum">المقاعد ${c.seats.confirmed}/${c.seats.total}${c.reqs.seeded ? ` · المتطلبات ${c.reqs.done}/${c.reqs.total}` : ''}</span></li>`).join('')}</ul>` : '<p class="it-muted">لا مجالس.</p>'}
     <h4>المحافظ</h4>
-    ${o.kinds.length ? `<ul class="ln-mini">${o.kinds.map(k => `<li><span>${esc(k.label)} <small class="it-muted tnum">${k.pfs} محفظة · ${k.n} عمل</small></span>${bar(k.health, k.n)}</li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}
+    ${o.kinds.length ? `<ul class="ln-mini">${o.kinds.map(k => `<li><span>${esc(k.label)} <small class="it-muted tnum">${esc(countsLine({ portfolio: k.pfs, work: k.n }))}</small></span>${bar(k.health, k.n)}</li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}
   </article>`).join('')}</div>`;
 }

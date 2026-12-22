@@ -1,7 +1,8 @@
 /* L5 «قمرة القيادة»: الأرقام الثلاثة = صفوف قوائمها (مصدر واحد)، بالمستوى والصلاحيات؛ والجملة والأسهم والختم المحلي */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCockpit, pulseRows, pulseHref, pulseSentence, pulseArrow, rollStamp, pulseStampKey, PULSE_KEYS, isPulseKey } from '../js/cockpit-model.js';
+import { buildCockpit, pulseRows, pulseHref, pulseArrow, rollStamp, pulseStampKey, PULSE_KEYS, isPulseKey } from '../js/cockpit-model.js';
+import { execVerdict } from '../js/exec-summary-model.js';
 import { parseFilters, serializeFilters } from '../js/filters.js';
 
 const T = '2026-12-18';
@@ -65,12 +66,13 @@ test('رابط القائمة يحمل المستوى صريحاً، وfh يمر
   assert.ok(isPulseKey('risk') && !isPulseKey('milestone_late'));
 });
 
-test('الجملة: حتمية من الأعداد', () => {
-  assert.deepEqual(pulseSentence({ late: 2, risk: 3, need: 0 }, 20), { tone: 'green', icon: '🟢', head: 'على المسار', text: '2 متأخر و3 معرّض' });
-  assert.equal(pulseSentence({ late: 0, risk: 0, need: 0 }, 5).text, 'لا متأخر ولا معرّض');
-  assert.equal(pulseSentence({ late: 3, risk: 0, need: 0 }, 6).tone, 'amber');
-  const r = pulseSentence({ late: 1, risk: 0, need: 4 }, 10);
-  assert.equal(r.tone, 'red'); assert.equal(r.head, 'يحتاج تدخلك'); assert.equal(r.text, '4 يحتاج انتباهك · 1 متأخر');
+test('الجملة (P1a: execVerdict وحدها): بنود الطابور لا تُحمِّر الحكم، والمتأخر والمعرّض يُذكران دائماً', () => {
+  assert.equal(execVerdict({ late: 0, risk: 0, need: 0 }, 5).tone, 'green');
+  const need = execVerdict({ late: 0, risk: 0, need: 4 }, 10);
+  assert.equal(need.tone, 'amber'); assert.equal(need.text, 'المنظومة على المسار، مع 4 بنود تحتاج انتباهك');
+  assert.match(execVerdict({ late: 1, risk: 0, need: 4 }, 10).text, /على المسار، مع عمل واحد متأخر يحتاج انتباهك/);
+  const red = execVerdict({ late: 3, risk: 0, need: 0 }, 6);
+  assert.equal(red.tone, 'red'); assert.equal(red.head, 'تحتاج تدخلك');
 });
 
 test('السهم: ↑ ↓ = ولا سهم بلا سابق', () => {

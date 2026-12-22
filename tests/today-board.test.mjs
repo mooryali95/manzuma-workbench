@@ -48,7 +48,8 @@ test('neckSentence shows bottleneck even with decisions', () => {
   const s = neckSentence(m);
   assert.match(s, /العنق في/);
   assert.match(s, /لدى «ق»/);
-  assert.equal(neckSentence({ items: [{}], overWip: [], neck: null }), 'يتحرك بلا اختناق ظاهر.');
+  assert.equal(neckSentence({ items: [{}], overWip: [], neck: null }), 'لا عمل متأخر ولا واقف في محطته.');
+  assert.match(neckSentence({ items: [{}], overWip: [], neck: null }, 2), /^عملان متأخران/, 'P1a: لا جملة مطمئنة وفي المجلس متأخر');
   const b = bottlenecks([{ council: { id: 1, name_ar: 'أ' }, model: { items: [], neck: null } }, { council: { id: 2, name_ar: 'ب' }, model: m }]);
   assert.equal(b[0].id, 2);
 });

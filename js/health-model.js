@@ -20,10 +20,11 @@
  */
 
 import { APP } from '../config.js';
-import { riyadhToday, addDays } from './dates.js';
+import { riyadhToday, addDays, dayDiff } from './dates.js';
+import { count, days, forDays } from './ar.js';
 import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
 import { riskSignals, spendPct, spendAhead, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70 */
-import { phasesLateOf, phasesSoonOf, lateTask, itemHealth as metricsItemHealth, HEALTH_DEFAULTS, DELAY, isDone as statusDone } from './metrics.js';
+import { phasesLateOf, phasesSoonOf, latePhase, milestoneSoon, lateTask, itemHealth as metricsItemHealth, HEALTH_DEFAULTS, DELAY, isDone as statusDone } from './metrics.js';
 import { visibleWorks } from './visible-works.js';
 import { ctxPredicate } from './context-model.js';   /* R3 */
 import { resolveHome } from './hierarchy-model.js';   /* R1: عضوية «العمل» الواحدة (كقمرة القيادة) */
@@ -221,4 +222,67 @@ export function verdictLabel(store, raw, today = riyadhToday()) {
   const v = verdictOf(store, raw, today);
   if (v === DELAY.late && !hasBaseline(raw)) return LATE_NO_BASELINE;
   return HEALTH_LABEL[v] || HEALTH_LABEL.noplan;
+}
+
+/* ─── P1a «العمل المتأخر يشرح نفسه»: سبب الحكم بسطر واحد ───
+   المصدر الواحد لسطر الطابور وصفحة العمل ودرج القيادة: «متأخر 5 أيام: مرحلة «التأسيس القانوني» لم تكتمل». */
+const S = (v) => (v == null ? '' : String(v));
+const phaseDay = (p) => S(p?.end_date || p?.start_date).slice(0, 10);
+/* المرحلة أو المعلم الذي فات موعده ولم يكتمل (المعلم بلا نهاية يُقاس ببدايته) */
+export const overduePhase = (p, today) => !!p && !p.deleted_at && !statusDone(p.status)
+  && (latePhase(p, today) || (!!p.is_milestone && !p.end_date && !!phaseDay(p) && phaseDay(p) < today));
+/* الأسوأ: الأقدم موعداً ← { phase, name, milestone, days } أو null */
+export function worstOverdue(phases = [], today = riyadhToday()) {
+  let worst = null;
+  for (const p of phases || []) {
+    if (!overduePhase(p, today)) continue;
+    const d = dayDiff(phaseDay(p), today);
+    if (!worst || d > worst.days) worst = { phase: p, name: p.name_ar || p.name || '', milestone: !!p.is_milestone, days: d };
+  }
+  return worst;
+}
+const phaseWord = (x) => `${x.milestone ? 'معلم' : 'مرحلة'} «${x.name}»`;
+/* نص السبب من الحكم وأسوأ مرحلة وإشارات الخطة (نقي) */
+export function reasonText(verdict, { worst = null, soon = null, inputs = null, red = false, today = '', baseline = true } = {}) {
+  const tail = verdict === DELAY.late && !baseline ? ' · بلا خط أساس' : '';
+  if (worst && verdict !== DELAY.at_risk && verdict !== DELAY.late) return `${phaseWord(worst)} ${worst.milestone ? 'متأخر' : 'متأخرة'} ${forDays(worst.days)}، والحكم من خطته في المخطِّط`;
+  if (worst && verdict === DELAY.late) return `متأخر ${forDays(worst.days)}: ${phaseWord(worst)} ${worst.milestone ? 'لم يتحقق' : 'لم تكتمل'}${tail}`;
+  const i = inputs || {};
+  const gap = i.planned != null && i.actual != null ? i.planned - i.actual : 0;
+  const cfg = { ...HEALTH_DEFAULTS, ...(APP.health || {}) };
+  if (verdict === DELAY.late) {
+    if (i.criticalLate) return `متأخر: ${count(i.criticalLate, ['مهمة حرجة', 'مهمتان حرجتان', 'مهام حرجة', 'مهمة حرجة'], { oneLabel: false })} فات موعدها في خطته${tail}`;
+    if (gap >= cfg.lateGap) return `متأخر: إنجازه أقل من المخطط بـ${gap} نقطة${tail}`;
+    if (i.given === 'late') return `متأخر: أعلن المخطِّط تأخره${tail}`;
+    return `متأخر بحكم الصحة${tail}`;
+  }
+  if (verdict === DELAY.at_risk) {
+    if (red) return 'معرّض للخطر: خطر أحمر مفتوح بلا معالجة';
+    if (soon) { const d = dayDiff(today, phaseDay(soon)); return `معرّض للخطر: معلم «${soon.name_ar || soon.name || ''}» ${d === 0 ? 'موعده اليوم' : 'خلال ' + (d === 1 ? 'يوم واحد' : days(d))}`; }
+    if (i.lateTasks) return `معرّض للخطر: ${count(i.lateTasks, 'task')} فات موعدها في خطته`;
+    if (gap >= cfg.riskGap) return `معرّض للخطر: إنجازه أقل من المخطط بـ${gap} نقاط`;
+    if (i.given === 'at_risk') return 'معرّض للخطر: أعلنه المخطِّط';
+    return 'معرّض للخطر بحكم الصحة';
+  }
+  return '';
+}
+/* من المتجر: { verdict, label, text, days, worst } للعمل. المنجز والموقوف والمؤرشف بلا سبب تأخر */
+export function verdictReason(store, raw, today = riyadhToday()) {
+  const verdict = isDone(raw) ? DELAY.on_track : verdictOf(store, raw, today);
+  const label = verdictLabel(store, raw, today);
+  const none = { verdict, label, text: '', days: null, worst: null };
+  if (!raw || isDone(raw) || verdict === 'paused') return none;
+  const phases = store?.idx?.phases?.get(S(raw.id)) || (store?.full?.project_phases || []).filter(p => S(p.item_id) === S(raw.id));
+  const worst = worstOverdue(phases, today);
+  if (!worst && verdict !== DELAY.late && verdict !== DELAY.at_risk) return none;
+  let inputs = null, soon = null, red = false;
+  if (verdict === DELAY.at_risk || (verdict === DELAY.late && !worst)) {
+    const pid = S(raw.planner_project_id);
+    inputs = healthInputs({ hasPlan: !!pid, today, phases, data: pid ? store?.planDataOf?.(raw) || null : null,
+      summary: pid ? store?.planOf?.(raw) || null : null, signals: pid ? store?.planSignals?.get?.(pid) || null : null });
+    const end = addDays(today, APP.health?.riskDays ?? HEALTH_DEFAULTS.riskDays);
+    soon = phases.filter(p => milestoneSoon(p, today, end)).sort((a, b) => phaseDay(a).localeCompare(phaseDay(b)))[0] || null;
+    red = !soon && !inputs.lateTasks && riskSignals(store?.risksOf?.(raw.id) || []).unmitigatedRed;
+  }
+  return { ...none, text: reasonText(verdict, { worst, soon, inputs, red, today, baseline: hasBaseline(raw) }), days: worst ? worst.days : null, worst };
 }

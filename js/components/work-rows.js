@@ -1,7 +1,7 @@
 /**
  * components/work-rows.js (R4)
  * صف العمل الواحد في القوائم (تفصيل خلية «المنظورات» ودرج التفصيل في «القيادة»): الاسم والنوع والحالة
- * وشارة الحكم والتأخر والموطن والتاريخان والشارات. الصف من lenses-model (workOf) أو drill-model (workRow) بالشكل نفسه.
+ * وشارة الحكم (وحدها تقول «متأخر») والموطن والتاريخان والشارات. الصف من lenses-model (workOf) أو drill-model (workRow) بالشكل نفسه.
  * opts.go (C2): رابط العمل بمعامل from، فينتقل الصف إلى صفحة العمل ويعود بالرجوع.
  * opts.drill: في الدرج يصير الاسم زراً يفتح العمل في الدرج نفسه (dr=w:…) بدل الانتقال.
  */
@@ -32,7 +32,6 @@ export function workRowHtml(w, full, { drill = false, go = '' } = {}) {
     <span class="ln-wk">${esc(w.kindLabel)}</span>
     ${st ? `<span class="ln-st">${esc(st)}</span>` : ''}
     <span class="ln-h-chip" data-h="${attr(w.bucket)}">${esc(HEALTH_LABEL[w.health] || OTHER_LABEL)}</span>
-    ${w.overdue ? '<span class="ln-late">⚠ متأخر</span>' : ''}
     ${drill ? '' : w.linked ? `<span class="ln-badge" data-badge="linked" title="${attr('موطنه: ' + w.home)}">🔗 مرتبط · ${esc(w.home)}</span>` : '<span class="ln-badge" data-badge="home">📍 موطن</span>'}
     ${workRange(w)}${workBadgesFor(full, w.id)}
   </li>`;

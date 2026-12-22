@@ -7,7 +7,7 @@
  */
 
 export const DESK_SECTIONS = [
-  { key: 'today', label: 'اليوم', icon: '☀', hint: 'ما يحتاجك اليوم: الأعمال المتأخرة والمعرّضة', legacy: null },
+  { key: 'today', label: 'اليوم', icon: '☀', hint: 'مهام اليوم والمتأخرة، وحال الأعمال', legacy: null },
   { key: 'tasks', label: 'مهامي', icon: '✅', hint: 'مهامك المفتوحة بمواعيدها', legacy: 'tasks' },
   { key: 'projects', label: 'مشاريعي', icon: '📁', hint: 'الأعمال التي تديرها أو تعمل فيها', legacy: 'mine' },
   { key: 'queue', label: 'الطابور', icon: '⚖', hint: 'كل ما يحتاج انتباهك، بتحديد متعدد', legacy: 'queue' }
@@ -37,13 +37,13 @@ export function deskHref(key, params = {}) {
 }
 
 /**
- * deskCounts({ tally, openTasks, myWorks, queue }) → { today, tasks, projects, queue }
- *  tally: levelTally (health-model) — «اليوم» = المتأخر + المعرّض؛ openTasks/myWorks/queue أعداد من مصادرها (null = غير متاح)
+ * deskCounts({ dueTasks, openTasks, myWorks, queue }) → { today, tasks, projects, queue }
+ *  P1a: «اليوم» = المهام المتأخرة ومهام اليوم المعروضة في الصفحة (كان المتأخر والمعرّض من الأعمال)؛ openTasks/myWorks/queue أعداد من مصادرها (null = غير متاح)
  */
-export function deskCounts({ tally = null, openTasks = null, myWorks = null, queue = null } = {}) {
+export function deskCounts({ dueTasks = null, openTasks = null, myWorks = null, queue = null } = {}) {
   const n = (x) => (x == null || !Number.isFinite(Number(x)) ? null : Math.max(0, Number(x)));
   return {
-    today: tally ? n((tally.late || 0) + (tally.at_risk || 0)) : null,
+    today: n(dueTasks),
     tasks: n(openTasks),
     projects: n(myWorks),
     queue: n(queue)

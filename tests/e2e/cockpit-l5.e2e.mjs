@@ -130,7 +130,7 @@ async function la(page) {
   console.log(`${TAG} (a) الجملة والأرقام الثلاثة في القمة`);
   await home(page);
   const v = await page.locator('[data-ck-verdict]').innerText().catch(() => '');
-  check(/^(🟢|🟠|🔴)/.test(v.trim()) && /(على المسار|يحتاج متابعة|يحتاج تدخلك)/.test(v), 'جملة حكم واحدة', short(v));
+  check(/^(🟢|🟠|🔴)/.test(v.trim()) && /(على المسار|[يت]حتاج متابعة|[يت]حتاج تدخلك)/.test(v), 'جملة حكم واحدة', short(v));
   check(await page.locator('[data-ck-verdict]').count() === 1, 'جملة واحدة لا أكثر');
   const S = await stats(page);
   check(Object.keys(S).join(',') === 'late,risk,need', 'ثلاثة أرقام بالترتيب: متأخر · معرّض · ينتظر قراري', Object.keys(S).join(','));
@@ -138,7 +138,7 @@ async function la(page) {
   check(S.need.n >= 3, 'ينتظر قراري: احتياجات المالك كلها (لا حد 7)', S.need.n);
   const allNeeds = await page.locator('[data-ck-need]:not([data-ck-follow])').count();
   check(allNeeds === S.need.n, '«ينتظر قراري» = عدد «يحتاج قرارك» كاملاً', `${allNeeds} / ${S.need.n}`);
-  check(/يحتاج تدخلك/.test(v) && v.includes(`${S.need.n} يحتاج انتباهك`), 'الجملة حتمية من الأعداد', short(v));
+  check(/تحتاج تدخلك/.test(v) && /عملين متأخرين/.test(v), 'الجملة حتمية من الأعداد', short(v));
   check(Object.values(S).every(x => !x.arrow), 'بلا ختم سابق: لا سهم');
   check(Object.values(S).every(x => /افتح القائمة/.test(x.aria) && x.aria.includes(String(x.n))), 'aria-label بالرقم والوجهة');
   check(!/(ر\.س|ريال|SAR|﷼)/.test(await page.locator('[data-ck-pulse]').innerText()), 'بلا مبالغ');

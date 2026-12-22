@@ -7,6 +7,7 @@
  * مفاتيح الأماكن: council:ID و portfolio:ID. الرابط إلى مفهوم يُنسب إلى محفظته (أو مجلسه)،
  * والرابط إلى عمل آخر يُنسب إلى موطن ذلك العمل.
  */
+import { fixCouncilName as nm } from './terms.js';   /* P1a: أسماء المجالس للعرض */
 import { LINK_ROLES, ROLE_KEYS, visibleLinks, itemPortfolio, itemCouncil } from './links-model.js';
 
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
@@ -43,7 +44,7 @@ export function buildRelations(full, { brandId = null } = {}) {
 
   /* الأماكن: لكل مكان اسمه ومجلسه وكيانه، وعدّ ما موطنه فيه وما يرتبط به */
   const places = new Map();
-  for (const c of councils) places.set('council:' + c.id, { key: 'council:' + c.id, kind: 'council', id: String(c.id), name: c.name_ar || '', councilId: String(c.id), orgId: orgOfCouncil.get(String(c.id)), home: 0, linked: 0 });
+  for (const c of councils) places.set('council:' + c.id, { key: 'council:' + c.id, kind: 'council', id: String(c.id), name: nm(c.name_ar || ''), councilId: String(c.id), orgId: orgOfCouncil.get(String(c.id)), home: 0, linked: 0 });
   for (const p of pfs) places.set('portfolio:' + p.id, { key: 'portfolio:' + p.id, kind: 'portfolio', id: String(p.id), name: p.name_ar || '', councilId: String(p.council_id), orgId: orgOfCouncil.get(String(p.council_id)), home: 0, linked: 0 });
 
   /* الأعمال: الموطن، والروابط الحية المنسوبة إلى أماكن مرئية */

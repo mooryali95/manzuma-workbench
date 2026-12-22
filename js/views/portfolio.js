@@ -37,7 +37,7 @@ import { crumbsOf, crumbsHtml } from '../components/crumbs.js';   /* S3 */
 import { crumbsFor } from '../crumbs-model.js';
 import { portfolioHome, neighbors, filterItems, groupItems } from '../portfolio-home-model.js';
 import { getPinned, togglePin } from '../scope-model.js';
-import { HEALTH_LABEL } from '../health-model.js';
+import { HEALTH_LABEL, verdictOf, isDone } from '../health-model.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { verb } from '../ar.js';
 import { icon } from '../icons.js';
@@ -275,14 +275,14 @@ function renderItemCard(item, store, router) {
   let statusBadge = '', progressBar = '';
   /* v6.38: الحالة والتأخير للمبادرة والمشروع المربوطين بخطة فقط، ومن الخطة نفسها */
   const plan = item._kind !== 'product' ? store.planOf(item) : null;
-  if (item._kind !== 'product' && !plan) {
-    statusBadge = '<span class="status-pill" data-s="noplan" title="بلا خطة مربوطة: لا حكم بالتأخير">بلا خطة</span>';
-  }
+  /* P1a: الحكم الواحد (verdictOf)، لا صحة المخطِّط وحدها؛ والمراحل اليدوية ليست «بلا خطة» */
+  const vk = isDone(item) ? 'done' : verdictOf(store, item);
+  const PILL = { late: 'blocked', at_risk: 'in_progress', on_track: 'completed', done: 'completed', paused: 'in_progress', noplan: 'noplan' };
+  const label = vk === 'done' ? 'منجز' : HEALTH_LABEL[vk];
+  if (!plan) statusBadge = `<span class="status-pill" data-s="${PILL[vk]}">${label}</span>`;
   if (plan) {
     const prog = Math.round(Number(plan.overall_pct) || 0);
-    const H = { late: ['blocked', 'متأخرة عن خطتها'], at_risk: ['in_progress', 'معرّضة للخطر'], on_track: ['completed', 'في المسار'] };
-    const [stat, label] = prog >= 100 ? ['completed', 'مكتملة'] : H[plan.health] || ['in_progress', 'بخطة'];
-    statusBadge = `<span class="status-pill" data-s="${stat}">${label} · ${prog}%</span>`;
+    statusBadge = `<span class="status-pill" data-s="${PILL[vk]}">${label} · ${prog}%</span>`;
     progressBar = `
       <div style="height:3px;background:rgba(0,0,0,0.05);border-radius:2px;margin-top:8px;overflow:hidden;">
         <div style="height:100%;background:var(--good);width:${prog}%"></div>
