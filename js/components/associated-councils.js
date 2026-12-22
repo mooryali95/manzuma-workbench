@@ -12,7 +12,7 @@ export function associatedHtml(full, orgId, name = '') {
   if (!rows.length) return '';
   return `<section data-associated><h4>مجالس مرتبطة${name ? ' · ' + esc(name) : ''}</h4>
     <ul class="ln-mini">${rows.map(({ council, role }) =>
-      `<li><a href="#seats?council=${encodeURIComponent(council.id)}&amp;f_o=${encodeURIComponent(council.org_id || '')}">🔗 ${esc(nm(council.name_ar))}</a> · ${esc(role)}</li>`).join('')}</ul></section>`;
+      `<li><a href="#council?id=${encodeURIComponent(council.id)}">🔗 ${esc(nm(council.name_ar))}</a> · ${esc(role)}</li>`).join('')}</ul></section>`;
 }
 
 const canManage = store => store.full.features?.governance && store.canWrite && !store.isProposer &&
@@ -23,7 +23,7 @@ export function manageAssociated(store, org) {
   return `<section class="card og-card" data-associated><header class="og-head"><h3>المجالس المرتبطة</h3>
     <button class="btn sm" data-bind-council>＋ ربط مجلس قائم</button></header>
     ${rows.length ? `<ul>${rows.map(({ council, role, linkId }) => `<li>
-      <a href="#seats?council=${encodeURIComponent(council.id)}&amp;f_o=${encodeURIComponent(council.org_id || '')}">🔗 ${esc(nm(council.name_ar))}</a>
+      <a href="#council?id=${encodeURIComponent(council.id)}">🔗 ${esc(nm(council.name_ar))}</a>
       <small>${esc(store.orgOf(council.id)?.name_ar || 'بلا كيان')} · ${esc(role)}</small>
       <button class="btn sm ghost" data-detach="${attr(linkId)}">فك الارتباط</button></li>`).join('')}</ul>`
     : '<p class="it-muted">اربط مجلساً يشرف على الكيان مع بقاء مقاعده وموطنه وصلاحياته كما هي.</p>'}

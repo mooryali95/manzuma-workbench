@@ -228,7 +228,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
       ${kpi('قرارات معلّقة', decN, decN ? 'decision' : '', 'decisions')}
     </section>`}
     ${glossaryHtml()}
-    ${visible.length ? `<ul class="lead-cards">${visible.map(r => { const cc = cardOf.get(String(r.c.id)); return `<li><a class="lead-card" href="${escapeAttr(cc?.hrefs.open || '#councils?f_c=' + encodeURIComponent(r.c.id))}" data-lead-card="${escapeAttr(r.c.id)}">
+    ${visible.length ? `<ul class="lead-cards">${visible.map(r => { const cc = cardOf.get(String(r.c.id)); return `<li><a class="lead-card" href="${escapeAttr(cc?.hrefs.open || '#council?id=' + encodeURIComponent(r.c.id))}" data-lead-card="${escapeAttr(r.c.id)}">
       <span class="lead-card-head"><b>${escapeText(r.c.icon || '🏛')} ${escapeText(nm(r.c.name_ar || ''))}</b><small>${escapeText(nm(cc?.org?.name || ''))}</small></span>
       <span class="lead-card-facts tnum">${escapeText(count(r.st.portfolios.length, 'portfolio'))}${hidden ? '' : inTag && !inTag.has(String(r.c.id)) ? ' · خارج الفلتر' : ` · متأخر ${r.st.late} · قرارات ${r.st.decisions}`}</span>
     </a></li>`; }).join('')}</ul>` : '<div class="cn-empty idle">لا مجالس في هذا النطاق.</div>'}
@@ -338,12 +338,12 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
     }
   });
 
-  /* فتح المجلس يبقي تبويب المجالس ومقاعده ومتطلباته. */
+  /* T4: فتح المجلس = صفحته (#council?id=) */
   const enter = (id, view = 'council') => {
+    if (view === 'council') return router.navigate('council', { id });
     store.setCouncil(id);
     if (view === 'admin') return router.navigate('build', { c: id });   /* v6.65؛ R5؛ T5: «إعداد الهيكل» */
-    if (view !== 'council') return router.navigate(view);
-    router.navigate('councils', { f_c: id });
+    router.navigate(view);
   };
   root.querySelectorAll('[data-enter]').forEach(el =>
     el.addEventListener('click', (e) => {

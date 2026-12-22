@@ -82,9 +82,8 @@ export function renderLenses(root, store, router, params = {}) {
   }));
   /* V1: خلية «كيان × نوع المجلس»: النقر على المجلس ينقل المستوى إلى كيان صفّه */
   root.querySelectorAll('[data-corg]').forEach(b => b.addEventListener('click', () => {
-    const o = b.closest('tr[data-org]')?.dataset.org;
     const id = b.closest('[data-council]')?.dataset.council;
-    if (id) router.navigate('councils', { f_o: o === NO_ORG ? '' : o, f_c: id });
+    if (id) router.navigate('council', { id });
   }));
   root.querySelectorAll('[data-cell]').forEach(b => b.addEventListener('click', () => {
     const [o, k] = b.dataset.cell.split('|');
@@ -144,8 +143,8 @@ function councilBody(store, M, orgName, byBrand = false) {
   const one = (c) => { const br = brandOf(c); return `<li class="ln-cn" data-council="${attr(c.id)}">
     <button type="button" class="ln-cname" data-corg title="انقل المستوى إلى كيان هذا المجلس">${esc(c.icon || '🏛')} ${esc(nm(c.name))}</button>
     ${br ? `<a class="ln-brand" href="#brands?b=${attr(enc(br.id))}" data-brand="${attr(br.id)}">◆ ${esc(nm(br.name))}</a>` : ''}
-    ${sOn ? `<a class="ln-seats tnum" href="#seats?council=${attr(enc(c.id))}" data-seats${c.seats.complete ? ' data-done="1"' : ''}>المقاعد ${c.seats.confirmed}/${c.seats.total}</a>` : ''}
-    ${rOn ? `<a class="ln-reqs tnum" href="#reqs?council=${attr(enc(c.id))}" data-reqs>${c.reqs.seeded ? `المتطلبات ${c.reqs.done}/${c.reqs.total}` : 'المتطلبات —'}${c.reqs.overdue ? ` · <span class="ln-late">⚠ ${c.reqs.overdue} متأخر</span>` : ''}</a>` : ''}
+    ${sOn ? `<a class="ln-seats tnum" href="#council?id=${attr(enc(c.id))}&sec=seats" data-seats${c.seats.complete ? ' data-done="1"' : ''}>المقاعد ${c.seats.confirmed}/${c.seats.total}</a>` : ''}
+    ${rOn ? `<a class="ln-reqs tnum" href="#council?id=${attr(enc(c.id))}&sec=reqs" data-reqs>${c.reqs.seeded ? `المتطلبات ${c.reqs.done}/${c.reqs.total}` : 'المتطلبات —'}${c.reqs.overdue ? ` · <span class="ln-late">⚠ ${c.reqs.overdue} متأخر</span>` : ''}</a>` : ''}
   </li>`; };
   return `${journeyOn(store) ? `<div class="ln-scope"><button type="button" class="ln-chip" data-lb aria-pressed="${byBrand}">◆ حسب البراند</button></div>` : ''}
   <div class="ln-scroll" role="region" aria-label="مصفوفة المجالس بالكيان ونوع المجلس" tabindex="0">

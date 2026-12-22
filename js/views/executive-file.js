@@ -90,8 +90,8 @@ export function renderExecutiveFile(root,store,router,params={}) {
       const {council:r,seats,requirements:req,scope:s}=c;
       const focusCouncil={f_o:r.org_id || '',f_c:r.id,f_pf:''};
       return box(name(r),`<small>${esc(name(store.orgOf(r.id)))}</small>`+
-        (seats?link(path('seats',{council:r.id}),'المقاعد المثبتة',seats.verdict.ar,seats.confirmed+' / '+seats.total)+ratio(seats.confirmed,seats.total):'')+
-        (req?link(path('reqs',{council:r.id}),'المتطلبات',req.seeded?req.line:'لم تُحدّد بعد'):'')+
+        (seats?link(path('council',{id:r.id,sec:'seats'}),'المقاعد المثبتة',seats.verdict.ar,seats.confirmed+' / '+seats.total)+ratio(seats.confirmed,seats.total):'')+
+        (req?link(path('council',{id:r.id,sec:'reqs'}),'المتطلبات',req.seeded?req.line:'لم تُحدّد بعد'):'')+
         link(other('formation',focusCouncil),'التأسيس والتنفيذ',flags.annual?s.plan?.purpose || 'لم تُنشأ خطة للسنة':'')+
         link(other('board',focusCouncil),'لوحة المجلس','',year));
     }));

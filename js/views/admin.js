@@ -41,7 +41,7 @@ const STATUS_SEG = [['', 'الكل'], ...STATUS_FILTERS.map(s => [s, STATUS_LABE
 const badge = (st) => st === 'paused' ? `<span class="badge-paused">${STATUS_LABEL.paused}</span>`
   : st === 'archived' ? `<span class="badge-archived">${STATUS_LABEL.archived}</span>` : '';
 const openHref = (r) => r.kind === 'portfolio' ? `#portfolio?pf=${encodeURIComponent(r.id)}` : r.kind === 'line' ? `#concept?id=${encodeURIComponent(r.id)}`
-  : r.kind === 'work' ? `#item?id=${encodeURIComponent(r.id)}` : r.kind === 'brand' ? '#brands' : r.kind === 'formation' ? '#workbench' : '#councils';
+  : r.kind === 'work' ? `#item?id=${encodeURIComponent(r.id)}` : r.kind === 'brand' ? '#brands' : r.kind === 'formation' ? '#workbench' : r.kind === 'council' ? `#council?id=${encodeURIComponent(r.id)}` : '#councils';
 
 /* Q3: تبويب رابط (اللقطات) يحمل نطاق الصفحة f_* */
 const scopeQs = (params = {}) => { const q = new URLSearchParams(); for (const k of ['c', 'f_o', 'f_c', 'f_pf', 'f_b', 'f_e']) if (params[k]) q.set(k, params[k]); const s = q.toString(); return s ? '?' + s : ''; };

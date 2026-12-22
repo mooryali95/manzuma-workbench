@@ -99,7 +99,7 @@ function focusRow(store, f, lead = false) {
 }
 
 function councilCard(c) {
-  return `<a class="td-council td-${c.tone}" href="#orbit?c=${attr(c.id)}"${c.color ? ` style="--cc:${attr(c.color)}"` : ''}>
+  return `<a class="td-council td-${c.tone}" href="#council?id=${attr(encodeURIComponent(c.id))}"${c.color ? ` style="--cc:${attr(c.color)}"` : ''}>
     <span class="td-c-icon" aria-hidden="true">${esc(c.icon)}</span>
     <span class="td-c-body">
       <span class="td-c-name">${esc(nm(c.name))}</span>

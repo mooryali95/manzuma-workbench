@@ -143,7 +143,7 @@ function renderCouncilsOnly(root, store, level, today, lvQ) {
     </header>
     ${createdHtml(full, level.orgId)}
     <p class="it-muted" data-entities-empty>شبكة المحافظ تحتاج صلاحية «المحافظ»؛ تظهر هنا المجالس وحدها.</p>
-    ${cs.length ? `<ul class="ln-mini" data-councils>${cs.map(c => `<li data-council="${attr(c.id)}"><span>${esc(nm(c.name))} <small class="it-muted">${esc(c.kindLabel)}</small></span>
+    ${cs.length ? `<ul class="ln-mini" data-councils>${cs.map(c => `<li data-council="${attr(c.id)}"><span><a href="#council?id=${attr(encodeURIComponent(c.id))}">${esc(nm(c.name))}</a> <small class="it-muted">${esc(c.kindLabel)}</small></span>
       <span class="tnum">المقاعد ${c.seats.confirmed}/${c.seats.total}${c.reqs.seeded ? ` · المتطلبات ${c.reqs.done}/${c.reqs.total}` : ''}</span></li>`).join('')}</ul>` : '<p class="it-muted">لا مجالس لهذا الكيان بعد.</p>'}
   </section>`;
 }

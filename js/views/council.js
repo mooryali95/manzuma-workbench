@@ -169,7 +169,7 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
     ${tasksOn || decisions.length ? `<section class="gv-sec" data-gv-sec="tasks"><h3 class="gv-h3" tabindex="-1">المهام والاجتماع</h3><div class="gv-body">${tasksHtml({ store, id, card, T, decisions, can: can && canActOn(store, council), decide: !archived && store.canWrite && !!store.decisionsEnabled, online, hidden, today, tasksOn })}</div></section>` : ''}
     ${hidden ? '' : fold('works', 'المحافظ والأعمال', `${count(tally.n, 'work')}${tally.late ? ` · متأخر ${tally.late}` : ''}`,
       `${mine.length ? `<p class="gv-verdict">${verdictLine(V)}${outN ? `<small class="vd-flow" data-gv-out>${count(outN, 'work')} ${outsideLabel()}: معروضة خافتة ولا تُعدّ.</small>` : ''}</p>` : ''}
-      ${branch.groups.length ? branchHtml(store, branch, { open: st.nodes || openPath(branch.groups, (w) => countedWork(w) && (!activeFilter() || activeFilter()(w)) && verdictOf(store, w, today) === 'late'), today }) : '<p class="it-muted">لا محافظ ولا أعمال على هذا المجلس بعد.</p>'}`)}
+      ${branch.groups.length ? branchHtml(store, branch, { open: st.nodes || openPath(branch.groups, (w) => countedWork(w) && (!activeFilter() || activeFilter()(w)) && verdictOf(store, w, today) === 'late'), today }) : '<p class="it-muted">لا محافظ ولا أعمال على هذا المجلس بعد.</p>'}${mine.length ? `<p class="gv-more-l"><a href="#orbit?c=${attr(enc(id))}">أعمال المجلس في المدار ←</a></p>` : ''}`)}
     ${links || overseen.length ? fold('links', 'يخدم ويُخدَم', linkN + overseen.length || '', linksHtml({ links, overseen, canAdd: can && !!links })) : ''}
     ${cmp ? fold('compare', 'قارن', '', compareHtml(cmp, card, hidden)) : ''}
     ${termsHtml(store, council, { can, mi, isOpen, fold })}
