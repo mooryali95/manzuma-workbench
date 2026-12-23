@@ -129,14 +129,9 @@ export function renderMatrix(root, store, router, params = {}) {
 function shell(store, council, brand) {
   const brands = store.brandsEnabled ? store.brands : [];
   const title = council ? `المصفوفة · ${esc(nm(council.name))}` : brand ? `المصفوفة · ◆ ${esc(nm(brand.name))}` : 'المصفوفة';   /* P1b (nav-11): العنوان يبدأ باسم التبويب */
-  let lvName = 'منظومة قيمة';
-  try { if (store.orgsEnabled) lvName = levelName(store.full, resolveLevel('matrix', effectiveParams(parseHash(location.hash).params), store.full)); } catch { /* القمة */ }
   return `
     <section class="tk-hero">
       <div>
-        <nav class="mx-crumbs" aria-label="المسار">
-          <a href="#matrix">${esc(lvName)}</a>${council ? ` <i>›</i> <span>${esc(nm(council.name))}</span>` : ''}${brand ? ` <i>›</i> <span>براند</span>` : ''}
-        </nav>
         <h2 class="tk-h">${title}</h2>
         <p class="tk-sub">${council || brand
           ? 'قراءة الصف: أين يقف العنصر. قراءة العمود: أين يختنق المسار عبر الكل.'

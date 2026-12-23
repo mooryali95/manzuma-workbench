@@ -1,15 +1,16 @@
 /**
- * crumbs-model.js  (S3 «الكيان في كل مكان»، R1)
- * مسار واحد لكل صفحات التفاصيل: منظومة قيمة › الكيان › المجلس › المحفظة › المفهوم › المنتج › العمل
- * (وللمجلس: منظومة قيمة › الكيان › المجلس؛ وللبراند: منظومة قيمة › الكيان › البراند).
- * كل حلقة تفتح صفحتها هي (P1b). «منظومة قيمة» والكيان والمجلس تضبط المستوى (f_o)؛ أما المحفظة والمفهوم والمنتج
+ * crumbs-model.js  (S3 «الكيان في كل مكان»، R1، T4 ب)
+ * مسار واحد لكل الصفحات، يبدأ بـ«الكيانات»: الكيانات › الكيان › المجلس › المحفظة › المفهوم › المنتج › العمل
+ * (وللبراند: الكيانات › الكيان › البراند). صفحات التفاصيل من crumbsFor، وصفحات القوائم من crumbsForPage.
+ * كل حلقة تفتح صفحتها هي (P1b). «الكيانات» والكيان والمجلس تضبط المستوى (f_o)؛ أما المحفظة والمفهوم والمنتج
  * فصفحات عمل لا تغيّر المستوى المختار، فروابطها بلا f_o.
- * المستويات الغائبة تُتخطّى، والمجلس بلا كيان يُظهر «بلا كيان» (بلا رابط).
+ * المستويات الغائبة تُتخطّى، والمجلس بلا كيان يفتح مجموعة «بلا كيان» في «الكيانات».
  * دالة نقية بلا DOM (مختبرة في tests/crumbs-model.test.mjs). تقرأ full وحده.
  */
 import { resolveHome } from './hierarchy-model.js';
-import { TOP_NAME, liveOrg, liveBrand, brandLiveOrgs } from './level-model.js';
+import { OUTSIDE_VIEWS, liveOrg, liveBrand, brandLiveOrgs } from './level-model.js';
 import { NO_ORG_LABEL } from './entity-group-model.js';
+import { ORG_TAB_NAMES, pageName, isPulseList } from './nav-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const byId = (rows, id) => (id == null || id === '' ? null : (rows || []).find(r => S(r.id) === S(id)) || null);
@@ -17,11 +18,20 @@ const enc = encodeURIComponent;
 const WORK_TABLES = ['initiatives', 'projects'];
 
 export const CRUMB_LEVEL = {
-  top: 'المستوى', org: 'الكيان', council: 'المجلس', portfolio: 'المحفظة', concept: 'المفهوم',
+  top: 'الكل', org: 'الكيان', council: 'المجلس', portfolio: 'المحفظة', concept: 'المفهوم',
   product: 'المنتج', initiative: 'المبادرة', project: 'المشروع', brand: 'البراند'
 };
 
-const lv = (orgId) => `f_o=${enc(S(orgId))}`;
+const ROOT = { level: 'top', label: 'الكيانات', href: '#councils?f_o=' };
+const NO_ORG_CRUMB = { level: 'org', label: NO_ORG_LABEL, href: '#councils?f_o=&at=none', none: true };
+const orgCrumb = (o) => ({ level: 'org', label: o.name_ar || '', href: `#org?o=${enc(S(o.id))}&f_o=${enc(S(o.id))}` });
+/* قائمة المحافظ: تبويبها في صفحة الكيان، و«كل المحافظ» في القمة */
+const pfListCrumb = (o) => (o ? { level: 'section', label: ORG_TAB_NAMES.portfolios, href: `${orgCrumb(o).href}&tab=portfolios` }
+  : { level: 'section', label: 'كل المحافظ', href: '#councils?gv=pf&f_o=' });
+const councilCrumb = (c) => ({ level: 'council', label: c.name_ar || c.name || '', href: `#council?id=${enc(c.id)}` });
+const portfolioCrumb = (p) => ({ level: 'portfolio', label: p.name_ar || p.name || '', href: `#portfolio?pf=${enc(p.id)}` });
+/* المحفظة الافتراضية «غير مصنف» (بلا سجل) */
+export const uncatCrumbs = (label) => [ROOT, pfListCrumb(null), { level: 'portfolio', label, current: true }];
 
 /**
  * crumbsFor(full, { kind, id }) → [{ level, label, href|null, current? }]
@@ -67,20 +77,41 @@ export function crumbsFor(full, { kind, id } = {}) {
   } else if (kind === 'org') {
     org = liveOrg(full, id);
     if (!org) return [];
-    return [{ level: 'top', label: TOP_NAME, href: `#board?${lv('')}` }, { level: 'org', label: org.name_ar || '', href: null, current: true }];
+    return [ROOT, { level: 'org', label: org.name_ar || '', href: null, current: true }];
   } else return [];
   if (!org && kind !== 'brand') org = council ? liveOrg(full, council.org_id) : null;
-  const oid = org ? S(org.id) : '';
-  const out = [{ level: 'top', label: TOP_NAME, href: `#board?${lv('')}` }];
-  out.push(org ? { level: 'org', label: org.name_ar || '', href: `#org?o=${enc(oid)}&${lv(oid)}` }
-    : { level: 'org', label: NO_ORG_LABEL, href: null, none: true });
+  const out = [ROOT, org ? orgCrumb(org) : NO_ORG_CRUMB];
   /* P1b (nav-10): المجلس حلقة ثابتة بين الكيان والمحفظة، ورابطه صفحة المجلس نفسه */
-  if (kind !== 'council' && kind !== 'brand' && council) out.push({ level: 'council', label: council.name_ar || council.name || '', href: `#council?id=${enc(council.id)}` });
-  if (portfolio) out.push({ level: 'portfolio', label: portfolio.name_ar || portfolio.name || '', href: `#portfolio?pf=${enc(portfolio.id)}` });
+  if (kind !== 'council' && kind !== 'brand' && council) out.push(councilCrumb(council));
+  if (portfolio) out.push(portfolioCrumb(portfolio));
   if (concept && !concept.is_default_line) out.push({ level: 'concept', label: concept.name || '', href: `#concept?id=${enc(concept.id)}` });
   if (product) out.push({ level: 'product', label: product.name || '', href: `#item?id=${enc(product.id)}` });
   if (current) out.push(current);
   return out;
+}
+
+/* الصفحات التي يرسم الغلاف مسارها (صفحات التفاصيل ترسم مسارها بنفسها، و«الكيانات» و«الملخص» و«اليوم» و«الموارد» و«الخطة» و«الإدارة» بلا مسار) */
+const PAGES = new Set(['board', 'risks', 'structure', 'map', 'matrix', 'orbit', 'meeting', 'build', 'tags', 'reqs']);
+/**
+ * crumbsForPage(full, { view, params, level }) → حلقات صفحة القائمة أو [].
+ * level: المستوى الساري { orgId }؛ والكيان لا يُذكر فوق صفحة خارج المستوى.
+ */
+export function crumbsForPage(full, { view, params = {}, level = null } = {}) {
+  if (!full) return [];
+  const route = `${view}?${new URLSearchParams(params)}`;
+  const here = (label = pageName(route, full)) => ({ level: 'page', label, href: null, current: true });
+  if (view === 'org') {
+    const list = crumbsFor(full, { kind: 'org', id: params.o });
+    return list.length && ORG_TAB_NAMES[params.tab] ? [ROOT, orgCrumb(liveOrg(full, params.o)), here()] : list;
+  }
+  const org = OUTSIDE_VIEWS.has(view) ? null : liveOrg(full, level?.orgId);
+  const at = org ? [ROOT, orgCrumb(org)] : [ROOT];
+  if (view === 'brands' && params.pick && !params.b && !params.f_b) return [...at, { level: 'section', label: 'كل البراندات', href: '#councils?gv=brands&f_o=' }, here('اختر البراندات')];
+  if (!PAGES.has(view) || (view === 'reqs' && !params.tpl) || (isPulseList(route) && !params.bk)) return [];
+  if (view === 'board' || view === 'risks') return [...at, pfListCrumb(org), here()];
+  const council = ['orbit', 'meeting', 'matrix'].includes(view) ? byId(full.councils, params.c || params.council) : null;
+  const pf = view === 'orbit' ? byId(full.portfolios, params.pf) : null;
+  return [...at, council && councilCrumb(council), pf && portfolioCrumb(pf), here()].filter(Boolean);
 }
 
 /* حلقة قسم قبل الحالي (مثل «المقاعد» أو «المتطلبات» في صفحة المجلس) */

@@ -34,7 +34,7 @@ import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: و�
 import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
 /* v6.61: «بيت المحفظة» */
 import { crumbsOf, crumbsHtml } from '../components/crumbs.js';   /* S3 */
-import { crumbsFor } from '../crumbs-model.js';
+import { crumbsFor, uncatCrumbs } from '../crumbs-model.js';
 import { portfolioHome, neighbors, filterItems, groupItems } from '../portfolio-home-model.js';
 import { getPinned, togglePin } from '../scope-model.js';
 import { HEALTH_LABEL, verdictOf } from '../health-model.js';
@@ -94,8 +94,6 @@ function matchPf(store, i, f, skip = null) {
 
 /* v6.61: «بيت المحفظة» افتراضياً؛ الإدارة القديمة كما هي خلف «إدارة ⚙» (manage=1) و«غير مصنف» */
 /* S3: «غير مصنف» بلا كيان: منظومة قيمة › كل المحافظ › غير مصنف */
-const uncatCrumbs = (label) => [{ level: 'top', label: 'منظومة قيمة', href: '#board?f_o=' }, { level: 'section', label: 'كل المحافظ', href: '#board' }, { level: 'portfolio', label, current: true }];
-
 export function renderPortfolioDetail(root, store, router, params = {}) {
   const pf = params.pf && params.pf !== UNCAT ? (store.full?.portfolios || store.state.portfolios || []).find(p => String(p.id) === String(params.pf)) : null;
   /* P1b: «الإدارة» تحرير كلها، فـ«القيادة» تعرض بيت المحفظة ولو كان الرابط manage=1 */

@@ -7,7 +7,7 @@ import { parseFilters } from '../js/filters.js';
 import { overviewRows } from '../js/org-model.js';
 import { buildRoadmap, visibleRows } from '../js/roadmap-model.js';
 import { membersOf } from '../js/portfolio-home-model.js';
-import { itemBreadcrumb } from '../js/item-model.js';
+import { crumbsFor } from '../js/crumbs-model.js';
 import { boardModel, rowsModel } from '../js/board-model.js';
 import { planningScope, councilData, overviewOf } from '../js/council-data.js';
 import { buildBoard, filterBoard, parseBoardParams } from '../js/council-board-model.js';
@@ -58,7 +58,7 @@ for (const flat of [false, true]) test('معرّفات العمل بعد تخص�
     for (const id of expected) {
       const path = pathOf(store.hierarchy.nodes, 'item:' + id);
       assert.equal(path.find(n => n.level === 'portfolio').id, pf);
-      assert.equal(itemBreadcrumb(store, id, { flat }).crumbs.find(c => c.level === 'portfolio').href, '#portfolio?pf=' + pf);
+      assert.equal(crumbsFor(store.full, { kind: 'item', id }).find(c => c.level === 'portfolio').href, '#portfolio?pf=' + pf);
     }
   }
   const all = buildRoadmap(store.full, { groupByPortfolio:true });

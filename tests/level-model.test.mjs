@@ -218,3 +218,15 @@ test('S2 (L2): في مستوى البراند تسقط فلاتر المجلس/�
   assert.equal(r.params.f_c, 'c1');
   assert.ok(!('f_pf' in r.params));
 });
+
+test('T4: «الكيانات» وصفحة الكيان: الصريح في الرابط وحده، ولا يصفّيهما مجلس أو محفظة محفوظان', () => {
+  const o1 = { orgId: 'o1', brandId: null };
+  assert.deepEqual(L.openedPlace('councils', { f_o: '' }, L.TOP), { o: [], b: [], c: [] }, 'كل الكيانات: المستوى يعود إلى القمة');
+  assert.equal(L.openedPlace('councils', { gv: 'pf' }, o1), null, 'بلا مستوى صريح لا يُحفظ شيء');
+  assert.equal(L.openedPlace('entities', { f_o: '' }, L.TOP), null);
+  for (const [v, p] of [['councils', { gv: 'pf' }], ['org', { o: 'o1' }]]) {
+    const { params } = L.levelRouteParams(v, p, { ...p, f_o: 'o1', f_c: 'c1', f_pf: 'p1' }, o1, full);
+    assert.ok(!params.f_c && !params.f_pf, v);
+  }
+  assert.equal(L.levelRouteParams('councils', { f_o: 'o1,o2' }, { f_o: 'o1,o2' }, L.TOP, full).params.f_o, 'o1,o2', 'عدة كيانات قائمة مضيّقة');
+});

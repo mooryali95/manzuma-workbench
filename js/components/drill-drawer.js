@@ -147,7 +147,7 @@ const scrollGet = (v) => Number(sessionPrefs.get(SCROLL_KEY + v)) || 0;
 const scrollSet = (v, y) => { if (y) sessionPrefs.set(SCROLL_KEY + v, String(y)); else sessionPrefs.remove(SCROLL_KEY + v); };
 
 function setInert(on) {
-  for (const sel of ['#shell-header', '#app-root', '#section-tabs', '#ctx-bar', '#setup-banner']) {
+  for (const sel of ['#shell-header', '#app-root', '#section-tabs', '#page-crumbs', '#entity-bar', '#ctx-bar', '#setup-banner']) {
     document.querySelectorAll(sel).forEach(el => { if (on) el.setAttribute('inert', ''); else el.removeAttribute('inert'); });
   }
 }

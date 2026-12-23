@@ -223,7 +223,6 @@ function renderTemplates(root, store, router) {
   const orgOpts = [{ value: '', label: 'كل الكيانات (افتراضي)' }, ...orgs.map(o => ({ value: String(o.id), label: o.name_ar }))];
   const kindOpts = [{ value: '', label: 'كل الأنواع' }, ...kinds.map(k => ({ value: String(k.id), label: k.label_ar }))];
   root.innerHTML = `
-    <nav class="rq-crumbs" aria-label="المسار"><a href="#reqs">المتطلبات</a> <span aria-hidden="true">›</span> <span>القوالب</span></nav>
     <section class="rq-hero"><div><h2 class="rq-h">قوالب المتطلبات</h2>
       <p class="rq-sub">مبنية للكيان: الأخص يغلب (كيان ونوع ← كيان ← نوع ← الافتراضي) عند تطابق العنوان.</p></div>
       <div class="rq-acts">${can ? '<button type="button" class="btn sm primary" data-tadd>＋ قالب</button>' : ''}</div></section>

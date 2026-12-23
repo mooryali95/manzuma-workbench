@@ -159,7 +159,7 @@ test('أدوات «التشغيل» مجمّعة: متابعة · بناء · ص
   assert.deepEqual(sectionTabs('queue', { mode: 'lead' }), []);
   /* T2: التنقل واحد في الوضعين */
   assert.deepEqual(navForMode('lead').tabs.map(t => t.key), navForMode('ops').tabs.map(t => t.key));
-  assert.deepEqual(navForMode('lead').tabs.map(t => t.key), ['today', 'overview', 'hub', 'councils', 'brands', 'resources', 'plan']);
+  assert.deepEqual(navForMode('lead').tabs.map(t => t.key), ['today', 'overview', 'councils', 'resources', 'plan']);
   assert.equal(isOpsOnlyRoute('queue'), false, 'امتداد «الملخص» لا صفحة تشغيل');
 });
 

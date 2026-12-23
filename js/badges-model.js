@@ -76,8 +76,8 @@ export function workBadges(full, item) {
   return { portfolio, council, links };
 }
 
-/* الصفحات التي تفهم فلتر الصفحة (f_pf / f_c) فيبقى فيها النقر؛ غيرها ينتقل إلى «كل المحافظ» */
-export const FILTER_VIEWS = new Set(['structure', 'lenses', 'board', 'roadmap', 'matrix', 'risks', 'councils', 'seats', 'reqs', 'snapshots', 'mine', 'tasks', 'tree', 'relations']);
+/* الصفحات التي تفهم فلتر الصفحة (f_pf / f_c) فيبقى فيها النقر؛ غيرها ينتقل إلى «الأعمال» */
+export const FILTER_VIEWS = new Set(['structure', 'board', 'roadmap', 'matrix', 'risks', 'snapshots', 'mine', 'tasks', 'tree', 'relations']);
 
 /**
  * وجهة النقر على شارة فلتر: { view, params } — يستبدل فلتر الصفحة ويبقي معاملات الصفحة.
@@ -85,6 +85,8 @@ export const FILTER_VIEWS = new Set(['structure', 'lenses', 'board', 'roadmap', 
  * ويُسقط f_b ما لم يكن مجلس الهدف داخل نطاق البراند في ذلك الكيان — فالشريط والفلتر والمحتوى لا يختلفون.
  */
 export function badgeFilterRoute(view, params = {}, which, id, full = null) {
+  /* T4: في «الكيانات» وصفحة الكيان الشارة رابط إلى صفحة المجلس أو المحفظة نفسها */
+  if (view === 'councils' || view === 'org') return which === 'pf' ? { view: 'portfolio', params: { pf: S(id) } } : { view: 'council', params: { id: S(id) } };
   const p = params || {};
   const keep = {};
   for (const [k, v] of Object.entries(p)) if (!/^f_(c|pf)$/.test(k) && k !== 'council' && k !== 'cell') keep[k] = v;

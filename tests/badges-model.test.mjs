@@ -68,6 +68,10 @@ test('وجهة النقر: الفلتر في الصفحة نفسها ويبقى 
   assert.deepEqual(B.badgeFilterRoute('board', { f_o: 'o1', f_c: 'c2', g: 'line', cell: 'x' }, 'pf', 'p1'),
     { view: 'board', params: { f_o: 'o1', g: 'line', f_pf: 'p1' } });
   assert.deepEqual(B.badgeFilterRoute('item', { id: 'w1', f_o: 'o1' }, 'c', 'c1'), { view: 'board', params: { f_o: 'o1', f_c: 'c1' } });
+  for (const v of ['councils', 'org']) {
+    assert.deepEqual(B.badgeFilterRoute(v, { o: 'o1', f_o: 'o1' }, 'c', 'c1'), { view: 'council', params: { id: 'c1' } }, 'T4: الشارة تفتح الصفحة نفسها');
+    assert.deepEqual(B.badgeFilterRoute(v, {}, 'pf', 'p1'), { view: 'portfolio', params: { pf: 'p1' } });
+  }
   assert.deepEqual(B.badgeFilterRoute('mine', { f_o: 'o1', f_pf: 'p1' }, 'c', 'c1'), { view: 'mine', params: { f_o: 'o1', f_c: 'c1' } });
 });
 
