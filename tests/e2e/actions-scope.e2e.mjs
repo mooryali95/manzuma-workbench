@@ -334,7 +334,8 @@ async function s7(page, vp) {
     if (await more.count() && await more.isVisible()) { await more.click(); await wait(page, 300); bad = await unreachable(page, '.nav-more-pop', '.nav-more-item', 44); check(!bad.length, '«المزيد» في الشريط السفلي', bad.join(' | ')); await page.keyboard.press('Escape'); await wait(page, 200); }
     await gotoHash(page, '#item?id=w_c');
     const gear = page.locator('.it-hero .gear-btn').first();
-    if (await gear.count()) { await gear.click(); await wait(page, 300); bad = await unreachable(page, '.gear-pop:not([hidden])', '.gear-item', 0); check(!bad.length, 'قائمة ⚙ العمل', bad.join(' | ')); await page.keyboard.press('Escape'); await wait(page, 200); }
+    /* التمرير يغلق القائمة المنبثقة: نصل إلى الزر أولاً ثم نضغطه كما يفعل المستخدم */
+    if (await gear.count()) { await gear.evaluate(x => x.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(page, 300); await gear.click(); await wait(page, 300); bad = await unreachable(page, '.gear-pop:not([hidden])', '.gear-item', 0); check(!bad.length, 'قائمة ⚙ العمل', bad.join(' | ')); await page.keyboard.press('Escape'); await wait(page, 200); }
   }
 }
 async function s9(page) {

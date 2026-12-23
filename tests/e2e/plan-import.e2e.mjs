@@ -137,7 +137,7 @@ async function se(page, ctx, base0) {
   await ctx.setOffline(false);
   await page.waitForTimeout(300);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await page.waitForFunction(() => window.__mw.outbox.list().every(e => e.status === 'done'), null, { timeout: 10000 }).catch(() => {});   /* الإرسال بالتتابع: ينتظر النهاية لا مهلة ثابتة */
+  await page.waitForTimeout(1500);
   const left = await page.evaluate(() => window.__mw.outbox.list().filter(e => e.status !== 'done').length);
   check(left === 0, 'الطابور يُفرّغ عند العودة', String(left));
 }
