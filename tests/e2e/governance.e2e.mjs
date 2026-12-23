@@ -124,7 +124,7 @@ try {
       const newOrg = data.council_orgs[0].org_id;
       await go('org?o=' + newOrg + '&f_o=' + newOrg);
       await $('[data-associated] a').click();
-      await $('[data-terms]').waitFor();
+      await $('[data-council-page="founding"]').waitFor();
       assert.match(page.url(),/#council\?id=founding/);
       await page.goBack();
       await $('[data-associated]').waitFor();

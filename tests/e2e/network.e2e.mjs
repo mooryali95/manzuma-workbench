@@ -86,7 +86,7 @@ try {
     await direct.press('Enter');
     await page.locator('[data-council-page="founding"]').waitFor();
     assert.equal(new URL(page.url().split('#')[1], url).searchParams.get('f_o'), 'host');
-    assert.equal(await page.locator('.st-arc-mid b').innerText(), '1/8');
+    assert.equal(await page.locator('.gv-arc-n b').innerText(), '1/8');
     await page.goBack();
     await direct.waitFor();
     assert.equal(await page.evaluate(() => location.hash), original.hash);
@@ -130,7 +130,7 @@ try {
     assert.equal(selected.get('f_b'), 'alpha');
     assert.equal(selected.get('rl_work'), 'work');
     await link.press('Enter');
-    await page.locator('.st-hero-one').waitFor();
+    await page.locator('[data-council-page="founding"]').waitFor();
     assert.equal(new URL(page.url().split('#')[1], url).searchParams.get('f_o'), 'host');
     await page.goBack();
     await link.waitFor();
