@@ -8,7 +8,7 @@
  * نموذج نقي: يقرأ full ولا يكتب؛ المستوى بـapplyLevel، والصلاحية بدالة canSee.
  */
 import { applyLevel, TOP, liveOrg, liveBrand } from './level-model.js';
-import { seatsOf, seatSummary } from './seats-model.js';
+import { seatsOf, seatSummary, SEAT_STATES } from './seats-model.js';
 import { reqsOf, reqSummary } from './reqs-model.js';
 import { resolveKind, kindList } from './kind-model.js';
 import { trackLabel } from './terms.js';   /* T3: مسار المجلس من محفظته (1:1) */
@@ -19,6 +19,8 @@ import { textMatch } from './filter-model.js';
 const S = (v) => (v == null ? '' : String(v));
 const norm = (t) => S(t).trim().replace(/\s+/g, ' ');
 const nameOf = (r) => r?.name_ar || r?.name || '';
+/* T4: رابط صفحة المجلس الواحد، وsec يقفز إلى قسمها (seats|reqs|tasks|works|links|compare|terms) */
+export const councilHref = (id, sec = '') => `#council?id=${encodeURIComponent(S(id))}${sec ? '&sec=' + sec : ''}`;
 
 export const CARD_STATUS = {
   late:     { key: 'late', ar: 'متأخر', rank: 0 },
@@ -101,7 +103,7 @@ export function councilCard(full, council, { today = '', seatsOn = true, reqsOn 
   const num = parts[0][0] + parts[1][0], den = parts[0][1] + parts[1][1];
   const pct = den ? Math.round(num / den * 100) : 0;
   const seatsDone = !seats || seats.complete;
-  const reqsDone = !reqs || !reqs.total || reqs.complete;
+  const reqsDone = !reqs || (reqs.seeded && (reqs.complete || !reqs.total));   /* T4: بلا متطلبات مُنشأة ليس مكتملاً؛ وكلها «لا ينطبق» مكتمل */
   const status = reqs?.overdue ? CARD_STATUS.late : seatsDone && reqsDone && den > 0 ? CARD_STATUS.complete : CARD_STATUS.needs;
 
   return {
@@ -110,21 +112,38 @@ export function councilCard(full, council, { today = '', seatsOn = true, reqsOn 
     org: org ? { id: S(org.id), name: nameOf(org) } : null,
     brand: brand ? { id: S(brand.id), name: nameOf(brand) } : null,
     seats, reqs, meeting, pending, pct, status: status.key, status_ar: status.ar,
-    hrefs: { seats: '#seats?council=' + encodeURIComponent(cid), reqs: '#reqs?council=' + encodeURIComponent(cid),
-      open: '#councils?f_c=' + encodeURIComponent(cid), meeting: '#meeting?c=' + encodeURIComponent(cid) }
+    hrefs: { seats: councilHref(cid, 'seats'), reqs: councilHref(cid, 'reqs'), open: councilHref(cid), meeting: '#meeting?c=' + encodeURIComponent(cid) }
   };
 }
 
+const NEW_REQS = 'إنشاء متطلبات المجلس';
 /* عنوان مهمة «اطلب الإكمال» الواحدة: المقاعد غير المثبتة ثم المتطلبات الناقصة */
 export function completionItems(card) {
   const seats = (card?.seats?.open || []).map(s => `المقعد ${s.no}${s.title ? ` (${s.title})` : ''}: ${s.state_ar}${s.person ? ` · ${s.person.name_ar || ''}` : ''}`);
-  const reqs = (card?.reqs?.missing || []).filter(r => r.auto !== 'seats').map(r => `${r.title}${r.overdue ? ' (متأخر)' : ''}`);
+  const reqs = card?.reqs && !card.reqs.seeded ? [NEW_REQS]
+    : (card?.reqs?.missing || []).filter(r => r.auto !== 'seats').map(r => `${r.title}${r.overdue ? ' (متأخر)' : ''}`);
   return { seats, reqs, empty: !seats.length && !reqs.length };
 }
-/* مفتاح ثابت لمهمة الإكمال المفتوحة (العنوان يتغيّر بتغيّر النواقص) */
-export const completionPrefix = (card) => `أكمل مجلس «${card?.name || ''}»`;
-export const isCompletionTask = (t, card) => !!t && !t.deleted_at && !t.done && S(t.link_level) === 'council'
-  && S(t.link_id) === S(card?.id) && S(t.title).startsWith(completionPrefix(card));
+/* مهمة الإكمال المفتوحة على المجلس، بأي صيغة كُتبت: «أكمل مجلس» (الواحدة اليوم)، و«أكمل مقاعد» (المقاعد والطابور)،
+   و«استكمل متطلبات» (المتطلبات قبل T4)، أو مفتاح المقاعد seat_gap_id. البادئة بلا الاسم كي لا يكسرها تغيير اسم المجلس */
+const COMPLETION_TITLE = /^(أكمل مجلس|أكمل مقاعد|استكمل متطلبات) «/;
+export const isCompletionTask = (t, card) => !!t && !t.deleted_at && !t.done && !!card?.id && (S(t.seat_gap_id) === S(card.id)
+  || (S(t.link_level) === 'council' && S(t.link_id) === S(card.id) && COMPLETION_TITLE.test(S(t.title))));
+/* هل كتبت المنصة نص المهمة كله؟ كل بند فيه مقعد بصيغته أو متطلب معروف. ما عدّله أو زاد عليه شخص لا يُحدَّث ولا يُغلق تلقائياً.
+   اسم الشاغل حرّ (قد يُعاد تسميته أو يُدمج)، إلا كلاماً زائداً بعد اسم معروف. was: عناوين متطلبات تغيّرت للتو */
+const rxAny = (list) => [...new Set(list.map(S).filter(Boolean))].sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)';
+export function isMachineCompletion(title, full, council, was = []) {
+  const t = S(title), head = /^أكمل مجلس «.*?» — /.exec(t);
+  if (!head) return false;
+  const rest = t.slice(head[0].length);
+  const names = rxAny((full?.individuals || []).map(p => p.name_ar));
+  const seat = `المقعد \\d+(?: \\(.+?\\))?: (?:${rxAny(Object.values(SEAT_STATES).map(x => x.ar))})(?: · (?:${names}|(?!(?:${names}) )[^،·]*))?`;
+  const req = `(?:${rxAny([NEW_REQS, ...was, ...(full?.council_reqs || []).map(r => r.title), ...(full?.req_templates || []).map(r => r.title)])})(?: \\(متأخر\\))?`;
+  const seats = `المقاعد: ${seat}(?:، ${seat})*`, reqs = `المتطلبات: ${req}(?:، ${req})*`;
+  const all = `(?:${seats}(?: · ${reqs})?|${reqs})`;
+  /* المقصوص عند الحد (completionTaskTitle): بنده الأخير ناقص فلا يُطابَق */
+  return t.length === 298 && t.endsWith('…') ? new RegExp(`^${all}(?:، | · )`).test(rest) : new RegExp(`^${all}$`).test(rest);
+}
 export function completionTaskTitle(card) {
   const { seats, reqs } = completionItems(card);
   const parts = [];

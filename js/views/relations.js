@@ -39,7 +39,7 @@ function replaceRoute(router, f, sel = null) {
   if (h !== location.hash) history.replaceState(history.state, '', h);
   if (router) router.currentRoute = { view: 'map', params: Object.fromEntries(next) };
 }
-const placeHref = pl => pl.kind === 'portfolio' ? '#portfolio?pf=' + encodeURIComponent(pl.id) : '#seats?council=' + encodeURIComponent(pl.id);
+const placeHref = pl => pl.kind === 'portfolio' ? '#portfolio?pf=' + encodeURIComponent(pl.id) : '#council?id=' + encodeURIComponent(pl.id);
 const roleBadge = (l) => `<span class="rl-badge" data-role="${attr(l.role)}">${l.icon} ${esc(l.role_ar)}</span>`;
 
 export function renderRelations(root, store, router, params = {}, access = {}) {

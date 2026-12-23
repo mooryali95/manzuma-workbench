@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.167.0';
+const VERSION = '6.168.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -35,6 +35,7 @@ const ASSETS = [
   '/css/filters.css',
   '/css/finance.css',
   '/css/gantt.css',
+  '/css/governance.css',
   '/css/identity.css',
   '/css/item.css',
   '/css/lenses.css',
@@ -75,6 +76,7 @@ const ASSETS = [
   '/js/caps-model.js',
   '/js/close-model.js',
   '/js/cockpit-model.js',
+  '/js/completion-sync.js',
   '/js/components/access-modal.js',
   '/js/components/assessment.js',
   '/js/components/associated-councils.js',
@@ -107,6 +109,7 @@ const ASSETS = [
   '/js/components/fresh-start.js',
   '/js/components/gantt.js',
   '/js/components/gear.js',
+  '/js/components/governance-branch.js',
   '/js/components/graduation-wizard.js',
   '/js/components/guide.js',
   '/js/components/home-line.js',
@@ -167,6 +170,7 @@ const ASSETS = [
   '/js/council-card-actions.js',
   '/js/council-card-model.js',
   '/js/council-data.js',
+  '/js/council-page-model.js',
   '/js/created-by-model.js',
   '/js/crumbs-model.js',
   '/js/dash-model.js',
@@ -198,6 +202,7 @@ const ASSETS = [
   '/js/fresh-start-model.js',
   '/js/gates-model.js',
   '/js/governance-model.js',
+  '/js/governance-tree-model.js',
   '/js/graduation-model.js',
   '/js/guide-model.js',
   '/js/health-model.js',
@@ -304,6 +309,7 @@ const ASSETS = [
   '/js/utils.js',
   '/js/variance-model.js',
   '/js/vendor/supabase-js-2.117.2.js',
+  '/js/view-guard.js',
   '/js/views/admin.js',
   '/js/views/annual.js',
   '/js/views/archive.js',
@@ -314,6 +320,7 @@ const ASSETS = [
   '/js/views/compare.js',
   '/js/views/council-board.js',
   '/js/views/council-exc.js',
+  '/js/views/council.js',
   '/js/views/councils.js',
   '/js/views/data-health.js',
   '/js/views/desk.js',

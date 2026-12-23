@@ -182,15 +182,6 @@ export function groupAggregate(rows) {
 }
 export const LENSES = { org: 'حسب الكيان', kind: 'حسب نوع المجلس' };
 
-/* عنوان مهمة «اطلب الاستكمال» */
-export function completionTitle(council, list) {
-  const open = list.filter(r => r.status !== 'done' && r.status !== 'na');
-  const sum = reqSummary(list);
-  const items = open.map(r => `${r.title}${r.overdue ? ' (متأخر)' : ''}`).join('، ');
-  const t = `استكمل متطلبات «${council?.name_ar || ''}»: ${sum.missing} من ${sum.total} غير منجزة — ${items}`;
-  return t.length > 300 ? t.slice(0, 297) + '…' : t;
-}
-
 /* عنوان مهمة متطلب واحد */
 export const reqTaskTitle = (council, req) => {
   const t = `متطلب «${req?.title || ''}» لمجلس «${council?.name_ar || ''}»`;

@@ -26,6 +26,7 @@ import { seatsOf } from './seats-model.js';
 import { reqsOf } from './reqs-model.js';
 import { membersOf } from './portfolio-home-model.js';
 import { worksWithTag, canonicalTag, normTag } from './tags-model.js';   /* C3 */
+import { councilHref } from './council-card-model.js';   /* T4 */
 
 const S = (v) => (v == null ? '' : String(v));
 export const DR_TYPES = ['n', 'cell', 'k', 'pf', 'w', 'c'];
@@ -202,16 +203,15 @@ export function resolveList(full = {}, key = '', { today = '', filter = activeFi
     if (list === 'products') rows = tagged(liveRows(full.products).filter(p => ids.has(S(p.id))), 'products').sort(byName);
     else rows = pickWorks(countedBy(full, (_h, r) => ids.has(S(r.id))), list);
   } else if (owner === 'council') {
-    const enc = encodeURIComponent(S(id));
     if (list === 'works') rows = pickWorks(countedBy(full, (h) => S(h.councilId) === S(id)), 'works');
     else if (list === 'tasks') rows = (full.tasks || []).filter(t => !t.deleted_at && !t.done && S(t.link_level) === 'council' && S(t.link_id) === S(id))
       .map(t => ({ kind: 'link', id: S(t.id), title: t.title || 'مهمة', sub: t.due_date ? 'الاستحقاق ' + dualDate(S(t.due_date).slice(0, 10)) : '', href: '#tasks?node=' + encodeURIComponent('council:' + id) }));
     else if (list === 'seats-vacant') rows = seatsOf(full, o).filter(s => !s.over && s.status === 'vacant')
-      .map(s => ({ kind: 'link', id: 'seat-' + s.no, title: `المقعد ${s.no}${s.title ? ' · ' + s.title : ''}`, sub: 'شاغر', href: '#seats?council=' + enc }));
+      .map(s => ({ kind: 'link', id: 'seat-' + s.no, title: `المقعد ${s.no}${s.title ? ' · ' + s.title : ''}`, sub: 'شاغر', href: councilHref(id, 'seats') }));
     else if (list === 'reqs-open') rows = reqsOf(full, o, today).filter(r => r.status !== 'done' && r.status !== 'na')
-      .map(r => ({ kind: 'link', id: S(r.id), title: r.title, sub: r.state_ar + (r.overdue ? ' · ⚠ متأخر' : ''), href: '#reqs?council=' + enc }));
+      .map(r => ({ kind: 'link', id: S(r.id), title: r.title, sub: r.state_ar + (r.overdue ? ' · ⚠ متأخر' : ''), href: councilHref(id, 'reqs') }));
   }
-  const ownerHref = { concept: '#concept?id=', product: '#item?id=', portfolio: '#portfolio?pf=', org: '#org?o=', council: '#seats?council=' }[owner] + encodeURIComponent(S(id));
+  const ownerHref = { concept: '#concept?id=', product: '#item?id=', portfolio: '#portfolio?pf=', org: '#org?o=', council: '#council?id=' }[owner] + encodeURIComponent(S(id));
   return { key: listKey(owner, id, list), owner, id: S(id), list, title: LIST_LABEL[list], ownerName: ownerName(o), ownerHref, rows, count: rows.length };
 }
 
@@ -219,7 +219,7 @@ export function resolveList(full = {}, key = '', { today = '', filter = activeFi
 export function listOpsHref(k) {
   if (!k) return '#today';
   if (k.owner === 'tag') return '#board?tg=' + encodeURIComponent(k.id);
-  if (k.owner === 'council') return k.list === 'reqs-open' ? '#reqs?council=' + encodeURIComponent(k.id) : '#seats?council=' + encodeURIComponent(k.id);
+  if (k.owner === 'council') return councilHref(k.id, k.list === 'reqs-open' ? 'reqs' : 'seats');
   return { concept: '#concept?id=', product: '#item?id=', portfolio: '#portfolio?pf=', org: '#org?o=' }[k.owner] + encodeURIComponent(k.id)
     + (k.owner === 'concept' && k.list !== 'products' ? '&tab=works' : k.owner === 'product' ? '&tab=works' : '');
 }

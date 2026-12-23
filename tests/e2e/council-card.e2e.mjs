@@ -215,10 +215,10 @@ async function sf(page) {
   }
   await gotoHash(page, '#councils?f_o=');
   await card(page, 'council_a').locator('[data-seats]').click(); await page.waitForTimeout(600);
-  check(/^#seats\?council=council_a/.test(await hashOf(page)), 'قوس البطاقة يفتح مقاعد المجلس', await hashOf(page));
+  check(/^#council\?id=council_a.*sec=seats/.test(await hashOf(page)), 'قوس البطاقة يفتح مقاعد المجلس', await hashOf(page));
   await gotoHash(page, '#councils?f_o=');
   await card(page, 'council_a').locator('[data-reqs]').click(); await page.waitForTimeout(600);
-  check(/^#reqs\?council=council_a/.test(await hashOf(page)), 'شريط المتطلبات يفتح متطلبات المجلس', await hashOf(page));
+  check(/^#council\?id=council_a.*sec=reqs/.test(await hashOf(page)), 'شريط المتطلبات يفتح متطلبات المجلس', await hashOf(page));
   /* T2: «المجالس» في «القيادة» بالوجهة والشريط الفرعي نفسيهما في «التشغيل»؛ البطاقة للقراءة */
   const opsSub = await page.$$eval('#section-tabs a.hub-tab[data-tab]', xs => xs.map(x => x.dataset.tab).join(','));
   await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead'));
@@ -231,7 +231,7 @@ async function sf(page) {
   check(/^#councils/.test(href || ''), 'تبويب «المجالس» في القمة ← #councils', href);
   /* R2: «المجالس» في «القيادة» بطاقات قراءة (data-lead-card) تفتح المجلس نفسه، بلا أدوات البطاقة الكاملة */
   await page.locator('[data-lead-card="council_a"]').click(); await page.waitForTimeout(600);
-  check(/f_c=council_a/.test(await hashOf(page)), '«افتح المجلس» يحصر الصفحة به', await hashOf(page));
+  check(/^#council\?id=council_a/.test(await hashOf(page)), '«افتح المجلس» يفتح صفحته', await hashOf(page));
   await gotoHash(page, '#councils?f_o=');
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
 }

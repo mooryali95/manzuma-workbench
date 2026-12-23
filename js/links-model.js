@@ -121,7 +121,7 @@ export function targetName(full, kind, id) {
 }
 export function targetHref(kind, id) {
   const e = encodeURIComponent(String(id));
-  return kind === 'council' ? `#councils?council=${e}` : kind === 'portfolio' ? `#portfolio?pf=${e}`
+  return kind === 'council' ? `#council?id=${e}` : kind === 'portfolio' ? `#portfolio?pf=${e}`
     : kind === 'concept' ? `#concept?id=${e}` : `#item?id=${e}`;
 }
 

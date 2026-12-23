@@ -285,7 +285,8 @@ try {
       if (f) check(Object.entries(said).every(([, t]) => /ضمن الفلتر/.test(t)), `CMO${f}: كل حكم مصفّى يقول «ضمن الفلتر»`, JSON.stringify(said));
     }
     await go(page, '#councils?f_o=org_m&f_c=c_m_exec&xt=project');
-    check(/ضمن الفلتر/.test(await text(page, VERDICTS['#councils'])), 'حكم المجلس المضيَّق المصفّى يقول «ضمن الفلتر»', await text(page, VERDICTS['#councils']));
+    /* T4: المجلس الواحد يفتح صفحته: جملتها هي الحكم */
+    check(/ضمن الفلتر/.test(await text(page, '[data-gv-say]')), 'حكم المجلس المضيَّق المصفّى يقول «ضمن الفلتر»', await text(page, '[data-gv-say]'));
     /* السياق المحفوظ يلازم الصفحة بلا شريط */
     await go(page, '#home?f_o=&xt=project'); await go(page, '#matrix?f_o=org_c');
     check(/ضمن الفلتر/.test(await text(page, VERDICTS['#matrix'])), 'السياق المحفوظ يحكم #matrix أيضاً');

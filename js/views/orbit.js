@@ -283,7 +283,7 @@ function crumbs(store, lv) {
       const o = councilOrg(store.full, lv.councilId);
       out.push(o ? `<a href="#orbit?f_o=${encodeURIComponent(o.id)}">${escapeText(nm(o.name_ar || ''))}</a>` : `<span class="cr-none">${NO_ORG_LABEL}</span>`);
     }
-    out.push(lv.type === 'council' ? `<span class="on">${escapeText(nm(c?.name_ar || ''))}</span>`
+    out.push(lv.type === 'council' ? `<span class="on">${escapeText(nm(c?.name_ar || ''))}</span> <a href="#council?id=${encodeURIComponent(lv.councilId)}" data-council-page-link>صفحة المجلس ←</a>`
       : `<a href="#orbit?c=${encodeURIComponent(lv.councilId)}${fqs()}">${escapeText(nm(c?.name_ar || ''))}</a>`);
   }
   if (lv.type === 'portfolio') out.push(`<span class="on">${escapeText(levelTitle(store, lv))}</span>`);

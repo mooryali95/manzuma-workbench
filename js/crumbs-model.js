@@ -75,7 +75,7 @@ export function crumbsFor(full, { kind, id } = {}) {
   out.push(org ? { level: 'org', label: org.name_ar || '', href: `#org?o=${enc(oid)}&${lv(oid)}` }
     : { level: 'org', label: NO_ORG_LABEL, href: null, none: true });
   /* P1b (nav-10): المجلس حلقة ثابتة بين الكيان والمحفظة، ورابطه صفحة المجلس نفسه */
-  if (kind !== 'council' && kind !== 'brand' && council) out.push({ level: 'council', label: council.name_ar || council.name || '', href: `#councils?council=${enc(council.id)}` });
+  if (kind !== 'council' && kind !== 'brand' && council) out.push({ level: 'council', label: council.name_ar || council.name || '', href: `#council?id=${enc(council.id)}` });
   if (portfolio) out.push({ level: 'portfolio', label: portfolio.name_ar || portfolio.name || '', href: `#portfolio?pf=${enc(portfolio.id)}` });
   if (concept && !concept.is_default_line) out.push({ level: 'concept', label: concept.name || '', href: `#concept?id=${enc(concept.id)}` });
   if (product) out.push({ level: 'product', label: product.name || '', href: `#item?id=${enc(product.id)}` });

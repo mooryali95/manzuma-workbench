@@ -61,8 +61,8 @@ export function renderFoundation(root,store,router,params,opts={}) {
       <section class="fd-step"><b>٢　${org?'هيكل الكيان':'تشكيل المجلس'}</b>
         ${org ? `<div class="fd-edge">${children.map(c=>jump(null,c)).join('') || 'لا مجالس تابعة بعد'}</div>
         ${write?btn('council','＋ مجلس تابع'):''}` : `<div class="fd-edge">
-        ${seats?`<a href="${url('seats',{council:id})}">المقاعد المثبتة　${seats.confirmed} / ${seats.total} · ${seats.complete?'مكتمل':'المتبقي '+seats.missing} ←</a>`:''}
-        ${requirements?`<a href="${url('reqs',{council:id})}">${requirements.seeded?esc(requirements.line):'إعداد المتطلبات'} ←</a>`:''}
+        ${seats?`<a href="${url('council',{id,sec:'seats'})}">المقاعد المثبتة　${seats.confirmed} / ${seats.total} · ${seats.complete?'مكتمل':'المتبقي '+seats.missing} ←</a>`:''}
+        ${requirements?`<a href="${url('council',{id,sec:'reqs'})}">${requirements.seeded?esc(requirements.line):'إعداد المتطلبات'} ←</a>`:''}
         </div>`}</section>
       <section class="fd-step"><b>٣　الخطة التنفيذية · ${year}</b>
         ${full.features?.annual ? `<p>${s.plan?esc(s.plan.purpose):'لم تُنشأ خطة لهذا العام.'}</p>

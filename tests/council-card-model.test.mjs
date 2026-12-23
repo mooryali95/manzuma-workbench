@@ -43,7 +43,7 @@ test('البطاقة: الرأس والمقاعد بالحالات والمتط�
   assert.deepEqual(c.meeting, { date: '2026-12-25', taskId: 'm0', pending: 1 });
   assert.equal(c.status, 'needs');
   assert.equal(c.status_ar, 'يحتاج إكمال');
-  assert.equal(c.hrefs.seats, '#seats?council=c1');
+  assert.equal(c.hrefs.seats, '#council?id=c1&sec=seats');
 });
 
 test('الحالة: متأخر بمتطلب متأخر، ومكتمل بمقاعد ومتطلبات تامة، والبراند في الرأس', () => {

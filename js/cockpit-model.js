@@ -22,6 +22,7 @@ import { count, forDays } from './ar.js';
 import { isPendingDecision, decisionRow } from './kpi-model.js';   /* T1 */
 import { hasBaseline, countedWork, needsFormalClose, worstOverdue, reasonText } from './health-model.js';   /* P1a: سبب الحكم من مصدر واحد */
 import { visibleWorks, seesPortfolios } from './visible-works.js';
+import { councilHref } from './council-card-model.js';   /* T4 */
    /* L3: المصفاة الواحدة */
 import { ctxHref } from './context-model.js';
 
@@ -152,7 +153,7 @@ export function buildCockpit(full = {}, opts = {}) {
     const sm = seatSummary(seatsOf(full, c));
     if (!sm.vacant) continue;
     needs.push({ type: 'seats', key: 'seats:' + S(c.id), weight: sm.vacant, title: nameOf(c),
-      sub: `${sm.vacant} من ${sm.total} مقاعد شاغرة`, href: '#seats?council=' + enc(S(c.id)), follow: !may(c.id), cids: [S(c.id)], ref: S(c.id) });
+      sub: `${sm.vacant} من ${sm.total} مقاعد شاغرة`, href: councilHref(c.id, 'seats'), follow: !may(c.id), cids: [S(c.id)], ref: S(c.id) });
   }
   /* 📋 المتطلبات الناقصة: مجمّعة بالعنوان عبر المجالس */
   if (reqsOn) {
@@ -171,7 +172,7 @@ export function buildCockpit(full = {}, opts = {}) {
       const one = g.councils.length === 1;
       needs.push({ type: 'reqs', key: (g.follow ? 'reqs-f:' : 'reqs:') + g.title, follow: g.follow, weight: g.councils.length + g.overdue, title: g.title,
         sub: one ? `ناقص في ${nameOf(g.councils[0])}` : `ناقص في ${g.councils.length === 2 ? 'مجلسين' : count(g.councils.length, 'council')}`,
-        href: one ? '#reqs?council=' + enc(S(g.councils[0].id)) : '#reqs', cids: g.councils.map(c => S(c.id)), ref: g.title, overdue: g.overdue });
+        href: one ? councilHref(g.councils[0].id, 'reqs') : '#reqs', cids: g.councils.map(c => S(c.id)), ref: g.title, overdue: g.overdue });
     }
   }
   /* ⚖ الخطة المقترحة: للمالك وحده (الاعتماد من لوحة المجلس) */

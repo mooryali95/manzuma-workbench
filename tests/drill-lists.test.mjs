@@ -31,7 +31,7 @@ test('المفتاح: صالح وغير صالح، وdr=c: يمرّ في parseDr
   assert.equal(listDr('product', 'p1', 'works'), 'c:product:p1:works');
   assert.match(drillAttrs('concept', 'k1', 'projects', 6), /data-dr="c:concept:k1:projects" data-drill-n="6".*aria-label="6 مشروع — اعرض المشاريع"/);
   assert.equal(opsHref(parseDr('c:concept:k1:projects')), '#concept?id=k1&tab=works');
-  assert.equal(opsHref(parseDr('c:council:c1:reqs-open')), '#reqs?council=c1');
+  assert.equal(opsHref(parseDr('c:council:c1:reqs-open')), '#council?id=c1&sec=reqs');
 });
 
 test('المفهوم: كل قائمة عددها = صفوفها، والمغلق والمنجز والمحذوف خارجها', () => {
@@ -67,7 +67,7 @@ test('المجلس: الأعمال والمهام المفتوحة والمقا�
   assert.equal(ids(resolveList(FULL, 'council:c1:tasks')), 't1');
   const seats = resolveList(FULL, 'council:c1:seats-vacant');
   assert.equal(seats.count, 2);
-  assert.ok(seats.rows.every(x => x.kind === 'link' && x.href === '#seats?council=c1'));
+  assert.ok(seats.rows.every(x => x.kind === 'link' && x.href === '#council?id=c1&sec=seats'));
   assert.equal(ids(resolveList(FULL, 'council:c1:reqs-open')), 'r1');
   assert.equal(resolveList(FULL, 'council:c2:tasks').count, 1);
 });

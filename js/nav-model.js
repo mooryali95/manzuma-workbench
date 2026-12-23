@@ -34,12 +34,9 @@ export const PRIMARY = [...TABS, ...UTIL];
    فلم تعد صفحاتها مبعثرة في «المزيد». يظهر لمن يرى الهيكل أو المحافظ. */
 export const HUB = { key: 'hub', icon: 'hub', label: 'المحافظ', href: '#board' };   /* v6.56: يبدأ بـ«كل المحافظ» */
 
-/* v6.59: وجهة «دخول» مجلس: محفظته إن كانت واحدة، وإلا «كل المحافظ» مصفّاة به */
-export function councilTarget(store, councilId, access = null) {
-  /* من لا يرى المحافظ يدخل المجلس عبر الشجرة الكبرى مصفّاة به (صفحته المسموحة) */
-  if (access && !access.canSee('portfolios')) return access.canSee('tree') ? ['map', { mt: 'tree', f_c: councilId }] : ['today', {}];
-  const pfs = (store.scopeFor?.(councilId)?.portfolios || []).filter(p => p.is_active !== false && !p.deleted_at);   /* v6.64: المؤرشف خارج الإسقاط */
-  return pfs.length === 1 ? ['portfolio', { pf: pfs[0].id }] : ['board', { f_c: councilId }];
+/* T4: وجهة «افتح المجلس» صفحته لكل من يراه (بلا «المحافظ» تعرض مقاعده ومتطلباته ومهامه وحدها) */
+export function councilTarget(_store, councilId) {
+  return ['council', { id: String(councilId) }];
 }
 /* v6.61: المساحة ثلاثة تبويبات (كل المحافظ · المحفظة · الخطة)؛ الهيكل والخريطة والبراندات والأرشيف
    وإدارة المحافظ صارت في «المزيد» فتُبرز هناك لا على زر المحفظة */
@@ -119,7 +116,7 @@ const VARIANT = {
 /* المسار ← التبويب الفرعي؛ والفرعي ← التبويب */
 const SUB_OF = { entities: 'entities', build: 'build', tags: 'build', today: 'today', tasks: 'tasks', mine: 'mine', queue: 'queue', org: 'overview', home: 'overview',
   board: 'board', portfolio: 'portfolio', map: 'map', relations: 'map', structure: 'structure', risks: 'risks', tree: 'map',
-  councils: 'councils', seats: 'seats', reqs: 'reqs', orbit: 'orbit', meeting: 'orbit',
+  councils: 'councils', council: 'councils', seats: 'seats', reqs: 'reqs', orbit: 'orbit', meeting: 'orbit',
   brands: 'brands', matrix: 'matrix', resources: 'resources',
   workshops: 'workshops', workshop: 'workshops', workbench: 'workbench' };
 const TAB_OF_SUB = { portfolio: 'hub' };
@@ -220,7 +217,7 @@ export function pageName(route = '', full = null) {
   const rec = (tbs, id) => { for (const t of tbs) { const r = id && (full?.[t] || []).find(x => String(x.id) === String(id)); if (r) return r.name_ar || r.name || ''; } return ''; };
   const own = v === 'item' || v === 'project' ? rec(['products', 'initiatives', 'projects'], q.get('id'))
     : v === 'concept' ? rec(['concepts'], q.get('id')) : v === 'portfolio' ? rec(['portfolios'], q.get('pf'))
-    : v === 'org' ? rec(['orgs'], q.get('o')) : v === 'brands' ? rec(['brands'], q.get('b')) : '';
+    : v === 'council' ? rec(['councils'], q.get('id')) : v === 'org' ? rec(['orgs'], q.get('o')) : v === 'brands' ? rec(['brands'], q.get('b')) : '';
   if (own) return own;
   if (PAGE_NAMES[v]) return PAGE_NAMES[v];
   if (v === 'today' && DESK_NAMES[q.get('dk')]) return DESK_NAMES[q.get('dk')];
@@ -285,7 +282,7 @@ export function navForMode(_mode = DEFAULT_MODE, access = null) {
 }
 /* صفحة كثيفة بالتشغيل (أدوات وقوائم تحرير)؟ في «القيادة» تُفتح كما هي بكثافة القراءة: بلا أفعال تعديل، وبلا شريط ولا تحويل.
    صفحات القراءة: الملخص والكيانات، كل المحافظ وبيت المحفظة، المجالس، الخطة؛ وصفحات التفاصيل (العمل والمفهوم) و«اليوم» */
-const LEAD_DETAIL = new Set(['item', 'project', 'concept', 'portfolio']);
+const LEAD_DETAIL = new Set(['item', 'project', 'concept', 'portfolio', 'council']);   /* T4: وصفحة المجلس */
 /* P1b: اعتماد القرار باقٍ في «القيادة» على صفحات التفاصيل (بوابة الكتابة تستثني فعل 'decision' هناك وحده) */
 export const leadDecides = (route = '') => LEAD_DETAIL.has(String(route || '').split('?')[0]);
 /* L5: قائمة رقم «الملخص» (#structure?fh=late|risk|need|ok|noplan|paused) امتداد له لا صفحة تشغيل؛ مرآة PULSE_LIST_KEYS في cockpit-model.js */

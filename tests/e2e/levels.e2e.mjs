@@ -173,8 +173,8 @@ async function l3(page) {
   await gotoHash(page, '#board?f_c=council_n');
   check(await current(page) === 'نهر' && /f_o=org_n/.test(await hashOf(page)), 'رابط f_c لمجلس من كيان آخر ← كيانه', await hashOf(page));
   await gotoHash(page, '#org?o=org_m');
-  const ol = page.locator('[data-sec="councils"] a[href*="f_c=council_m2"]').first();
-  check(await ol.count() === 1 && /f_o=org_m/.test(await ol.getAttribute('href')), 'روابط مجالس بيت الكيان تحمل f_o', await ol.getAttribute('href').catch(() => ''));
+  const ol = page.locator('[data-sec="councils"] a[href^="#council?id=council_m2"]').first();
+  check(await ol.count() === 1, 'مجالس بيت الكيان تفتح صفحة المجلس', await ol.getAttribute('href').catch(() => ''));
   await page.reload(); await page.waitForSelector('#level-bar .lv-crumb[aria-current]');
   check(/f_o=org_m/.test(await hashOf(page)), 'المستوى ثابت عند إعادة التحميل');
   await gotoHash(page, '#board?f_o=org_n');

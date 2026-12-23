@@ -72,7 +72,7 @@ async function ra(page) {
 async function rb(page) {
   console.log(`${TAG} (b) بذر المجلس من القوالب ثم التراجع`);
   await page.locator('.rq-row[data-council="council_a"] a').click(); await page.waitForTimeout(500);
-  check(/council=council_a/.test(await page.evaluate(() => location.hash)), 'التفاصيل في الرابط');
+  check(/^#council\?id=council_a/.test(await page.evaluate(() => location.hash)), 'التفاصيل في الرابط');
   await page.locator('[data-seed]').click(); await page.waitForTimeout(200); await confirmModal(page);
   check(await page.locator('.rq-item').count() === 7, 'سبعة متطلبات من القوالب', String(await page.locator('.rq-item').count()));
   check(await reqEl(page, 'اكتمال المقاعد').getAttribute('data-st') === 'doing', 'متطلب المقاعد محسوب (1 من 2 ← جارٍ)');
@@ -86,14 +86,14 @@ async function rc(page) {
   console.log(`${TAG} (c) الحالة والتعديل والتأخر`);
   await reqEl(page, 'الميثاق أو اللائحة').locator('[data-status]').click(); await page.waitForTimeout(500);
   check((await reqRow(page, 'الميثاق أو اللائحة')).status === 'doing', 'نقرة الحالة: جارٍ');
-  await reqEl(page, 'تعيين أمين السر').locator('[data-edit]').click(); await page.waitForTimeout(300);
+  await act(reqEl(page, 'تعيين أمين السر').locator('[data-edit]')); await page.waitForTimeout(300);
   await page.locator('[data-name="due_on"]').fill('2025-02-01');
   await page.locator('[data-name="owner"]').selectOption('ind_s');
   await confirmModal(page);
   const it = reqEl(page, 'تعيين أمين السر');
   check(await it.getAttribute('data-overdue') === '1' && /سارة/.test(await it.innerText()), 'الموعد الفائت «متأخر» والمسؤول ظاهر');
   check(/متأخر/.test(await page.locator('[data-req-line]').innerText()), 'السطر يعدّ المتأخر');
-  await reqEl(page, 'التقرير الدوري الأول').locator('[data-na]').click(); await page.waitForTimeout(500);
+  await act(reqEl(page, 'التقرير الدوري الأول').locator('[data-na]')); await page.waitForTimeout(500);
   check(/المتطلبات 0\/6/.test(await page.locator('[data-req-line]').innerText()), '«لا ينطبق» خارج العدّ', await page.locator('[data-req-line]').innerText());
 }
 
@@ -120,27 +120,27 @@ async function re(page) {
   await page.locator('[data-add]').click(); await page.waitForTimeout(300);
   await page.locator('[data-name="title"]').fill('فتح الحساب البنكي');
   await confirmModal(page);
-  check(await page.locator('.rq-item').last().innerText().then(x => /فتح الحساب البنكي/.test(x)), 'متطلب مخصص في الآخر');
-  await reqEl(page, 'فتح الحساب البنكي').locator('[data-move="-1"]').click(); await page.waitForTimeout(500);
-  const titles = await page.locator('.rq-t').allInnerTexts();
+  check(await page.locator('.rq-item:not([data-req-done] *)').last().innerText().then(x => /فتح الحساب البنكي/.test(x)), 'متطلب مخصص في الآخر');
+  await act(reqEl(page, 'فتح الحساب البنكي').locator('[data-move="-1"]')); await page.waitForTimeout(500);
+  const titles = await page.locator('.rq-t:not([data-req-done] *)').allInnerTexts();
   check(titles.indexOf('فتح الحساب البنكي') === titles.length - 2, 'نُقل خطوة للأعلى');
-  await reqEl(page, 'فتح الحساب البنكي').locator('[data-del]').click(); await page.waitForTimeout(200); await confirmModal(page);
+  await act(reqEl(page, 'فتح الحساب البنكي').locator('[data-del]')); await page.waitForTimeout(200); await confirmModal(page);
   check(!(await reqRow(page, 'فتح الحساب البنكي')), 'حذف ناعم');
-  await reqEl(page, 'الاجتماع الأول').locator('[data-del]').click(); await page.waitForTimeout(200); await confirmModal(page);
+  await act(reqEl(page, 'الاجتماع الأول').locator('[data-del]')); await page.waitForTimeout(200); await confirmModal(page);
   check(await page.locator('[data-seed]').count() === 0, 'المحذوف من قالب لا يُعرض للبذر مجدداً');
   await undo(page);
   check(!!(await reqRow(page, 'الاجتماع الأول')), 'التراجع يعيده');
   await reqEl(page, 'الميثاق أو اللائحة').locator('[data-assign]').click(); await page.waitForTimeout(300); await confirmModal(page);
   const tid = (await reqRow(page, 'الميثاق أو اللائحة')).task_id;
-  await reqEl(page, 'الميثاق أو اللائحة').locator('[data-del]').click(); await page.waitForTimeout(200); await confirmModal(page);
+  await act(reqEl(page, 'الميثاق أو اللائحة').locator('[data-del]')); await page.waitForTimeout(200); await confirmModal(page);
   check(!((await LS(page)).tasks || []).some(x => x.id === tid), 'حذف المسند يحذف مهمته المفتوحة');
   await undo(page);
   check(((await LS(page)).tasks || []).some(x => x.id === tid) && !!(await reqRow(page, 'الميثاق أو اللائحة')), 'التراجع يعيد المتطلب ومهمته');
-  await page.locator('[data-request]').click(); await page.waitForTimeout(300);
+  await page.locator('[data-gv-request]').click(); await page.waitForTimeout(300);
   await page.locator('[data-name="assignee"]').fill('أمين');
   await confirmModal(page);
-  const t = ((await LS(page)).tasks || []).find(x => /استكمل متطلبات «مجلس الأهلية»/.test(x.title || ''));
-  check(t && t.link_id === 'council_a' && /أمين السر/.test(t.title), 'مهمة «استكمل المتطلبات» بالناقص', short(t?.title, 160));
+  const t = ((await LS(page)).tasks || []).find(x => /^أكمل .*مجلس الأهلية/.test(x.title || ''));
+  check(t && t.link_id === 'council_a' && /أمين السر/.test(t.title), 'مهمة الإكمال الواحدة بالناقص (T4)', short(t?.title, 160));
   await gotoHash(page, '#councils');
   const line = page.locator('[data-reqs]').first();
   check(/المتطلبات \d+\/\d+/.test(await line.innerText()), 'سطر التقدم على بطاقة المجلس', await line.innerText());
@@ -167,7 +167,7 @@ async function rg(page) {
   await reload(page);
   await gotoHash(page, '#reqs?council=council_b');
   check(await page.locator('.rq-item').count() === 2, 'يرى المتطلبات');
-  check(!(await page.locator('[data-status],[data-assign],[data-add],[data-seed],[data-request],[data-del]').count()), 'بلا أفعال كتابة');
+  check(!(await page.locator('[data-status],[data-assign],[data-add],[data-seed],[data-gv-request],[data-del]').count()), 'بلا أفعال كتابة');
   await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'editor', rows: [], all_councils: true })));
   await reload(page);
   await gotoHash(page, '#reqs?tpl=1');
@@ -182,6 +182,12 @@ const fail = (msg) => { failures.push(`${TAG} ${msg}`); console.log(`  ✗ ${msg
 const ok = (msg) => console.log(`  ✓ ${msg}`);
 const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(msg + (detail ? ` — ${detail}` : '')), !!cond);
 const short = (s, n = 200) => String(s || '').replace(/\s+/g, ' ').slice(0, n);
+/* T4: ما دون الفعل الأول في صف المقعد والمتطلب داخل «⋯» */
+async function act(loc) {
+  const more = loc.locator('xpath=ancestor::details[contains(@class,"gv-more")][1]');
+  if (await more.count() && !await more.evaluate(d => d.open)) await more.locator('summary').click();
+  await loc.click();
+}
 async function gotoHash(page, h) { await page.evaluate(x => { location.hash = x; }, h); await page.waitForTimeout(500); }
 async function reload(page) { await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await page.waitForTimeout(400); }
 async function closeAll(page) { for (let i = 0; i < 4; i++) { if (!(await page.locator('.modal[data-open="true"]').count())) return; await page.locator('#modal-cancel').click(); await page.waitForTimeout(250); } }

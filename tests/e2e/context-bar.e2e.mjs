@@ -229,17 +229,21 @@ try {
     h = await hashOf(page);
     check(!('f_c' in qp(h)) && qp(h).xc === cs[0] && await page.locator('[data-cx-clash]').count() === 0, '#board: f_c صار xc بلا تعارض', h);
     await page.locator('[data-cx-clear]').click(); await page.waitForTimeout(700);
-    /* التنبيه باقٍ حيث f_c نطاق حقيقي للصفحة (#councils) */
+    /* T4: رابط المجلس الواحد يفتح صفحته، والتنبيه عليها كما كان على «المجالس» */
     await go(page, `#councils?f_o=&f_c=${cs[0]}&xc=${cs[1]}`);
-    check(await page.locator('[data-cx-clash]').count() === 1, 'f_c وxc لا يلتقيان (#councils): تنبيه ظاهر');
+    h = await hashOf(page);
+    check(/^#council\?/.test(h) && qp(h).id === cs[0] && await page.locator('[data-cx-clash]').count() === 1, 'صفحة المجلس ووسم مجلس آخر لا يلتقيان: تنبيه ظاهر', h);
     await page.locator('[data-cx-clash-fix]').click(); await page.waitForTimeout(700);
     h = await hashOf(page);
-    check(!('xc' in qp(h)) && qp(h).f_c === cs[0] && await page.locator('[data-cx-clash]').count() === 0, '«أسقط وسم المجلس» يزيل xc ويبقي f_c', h);
+    check(!('xc' in qp(h)) && qp(h).id === cs[0] && await page.locator('[data-cx-clash]').count() === 0, '«أسقط وسم المجلس» يزيل xc ويبقي المجلس', h);
     await go(page, `#councils?f_o=&f_c=${cs[0]}&xc=${cs[0]}`);
     check(await page.locator('[data-cx-clash]').count() === 0, 'متفقان: بلا تنبيه');
+    /* وعلى القائمة المصفّاة بمجالس (f_c=أ،ب) كما كان */
+    await go(page, `#councils?f_o=&f_c=${cs[0]},&xc=${cs[1]}`);
+    check(/^#councils/.test(await hashOf(page)) && await page.locator('[data-cx-clash]').count() === 1, 'قائمة «المجالس» المصفّاة ووسم لا يلتقي بها: تنبيه ظاهر', await hashOf(page));
     await page.locator('[data-cx-clear]').click(); await page.waitForTimeout(700);
     /* R6 (مراجعة): مجلس النطاق المحفوظ (A من #councils) لا يتقاطع مع وسم xc=B على «كل المحافظ» */
-    await go(page, `#councils?f_o=&f_c=${cs[0]}`);
+    await go(page, `#councils?f_o=&f_c=${cs[0]},`);
     await go(page, `#home?f_o=&xc=${cs[1]}`);
     await go(page, '#board');
     h = await hashOf(page);
@@ -250,8 +254,8 @@ try {
     else { await go(page, '#board?gc=1'); }
     h = await hashOf(page);
     check(qp(h).xc === cs[1] && !('f_c' in qp(h)), 'تغيير أداة في اللوحة يبقي xc=B ولا يعيد f_c', h);
-    await go(page, `#councils?f_o=&f_c=${cs[0]}`);
-    check(qp(await hashOf(page)).f_c === cs[0], 'نطاق المجلس A باقٍ في #councils');
+    await go(page, `#councils?f_o=&f_c=${cs[0]},`);
+    check(qp(await hashOf(page)).f_c === `${cs[0]},`, 'نطاق المجلس A باقٍ في #councils');
     await page.locator('[data-cx-clear]').click(); await page.waitForTimeout(700);
 
     /* (7) 390px: الشريط يمرّ داخله وحده */

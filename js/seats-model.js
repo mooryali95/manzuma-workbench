@@ -115,10 +115,11 @@ export function councilsSeatBoard(full, councils) {
 }
 
 /* مرآة مشغّل قاعدة البيانات بعد نجاح الحفظ، بما في ذلك الكتابة في التبويب نفسه. */
+export const autoClosed = new Map();   /* مهام أغلقتها المنصة في هذه الجلسة لا شخص (المشغّل أو completion-sync) ← هل قيل ذلك؟ وحدها يجوز فتحها */
 export function reflectSeatCompletion(full, table, row) {
   const id = table === 'councils' ? row?.id : table === 'council_seats' ? row?.council_id : null;
   if (!id || !full.tasks?.some(t => t.seat_gap_id === id && !t.done)) return;
   const council = full.councils?.find(c => c.id === id);
   if (!council || !seatSummary(seatsOf(full, council)).complete) return;
-  for (const task of full.tasks) if (task.seat_gap_id === id && !task.done) Object.assign(task, { done: true, done_at: new Date().toISOString() });
+  for (const task of full.tasks) if (task.seat_gap_id === id && !task.done) { Object.assign(task, { done: true, done_at: new Date().toISOString() }); autoClosed.set(String(task.id), false); }
 }

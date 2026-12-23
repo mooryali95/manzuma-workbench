@@ -43,7 +43,7 @@ export const nodeHref = (n) => {
   const id = enc(S(n.rid));
   switch (n.type) {
     case 'org': return n.rid === NONE_ORG ? '#councils' : `#org?o=${id}&f_o=${id}`;
-    case 'council': return `#councils?council=${id}`;
+    case 'council': return `#council?id=${id}`;
     case 'portfolio': return `#portfolio?pf=${id}`;
     case 'concept': return `#concept?id=${id}`;
     case 'item': return `#item?id=${id}`;

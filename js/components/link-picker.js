@@ -166,7 +166,8 @@ export function openLinkPicker(store, { title = 'اربط بـ', current = null,
     if (e.key === 'ArrowDown') { e.preventDefault(); active = Math.min(all.length - 1, active + 1); mark(); return; }
     if (e.key === 'ArrowUp') { e.preventDefault(); active = Math.max(0, active - 1); mark(); return; }
     if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); active = Math.max(0, Math.min(all.length - 1, active + (e.key === 'PageDown' ? 8 : -8))); mark(); return; }
-    if (e.key === 'Enter') { e.preventDefault(); pick(all[active]?.dataset.key); return; }
+    /* الحدث للمنتقي وحده: onPick قد يفتح نافذة، ولو أكمل الحدث طريقه لأكّدتها modal.js قبل أن تُقرأ */
+    if (e.key === 'Enter') { e.preventDefault(); e.stopImmediatePropagation(); pick(all[active]?.dataset.key); return; }
     /* الأسهم الأفقية في الشجرة فقط وحين يكون البحث فارغاً (وإلا فهي لتحريك المؤشر في النص) */
     if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !q.value) {
       const o = all[active];

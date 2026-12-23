@@ -125,9 +125,9 @@ async function ld(page) {
   check(/المقاعد 1\/2/.test(await a.locator('[data-seats]').innerText()), 'المقاعد x/N');
   const b = page.locator('[data-council="council_b"] [data-reqs]');
   check(/المتطلبات 1\/2/.test(await b.innerText()) && /متأخر/.test(await b.innerText()), 'المتطلبات والمتأخر', await b.innerText());
-  check(await a.locator('a[href="#seats?council=council_a"]').count() === 1, 'رابط المقاعد');
+  check(await a.locator('a[href="#council?id=council_a&sec=seats"]').count() === 1, 'رابط المقاعد');
   await b.click(); await page.waitForTimeout(600);
-  check(/#reqs\?council=council_b/.test(await hash(page)), 'رابط المتطلبات يفتح المجلس');
+  check(/^#council\?id=council_b.*sec=reqs/.test(await hash(page)), 'رابط المتطلبات يفتح المجلس');
 }
 
 async function le(page) {

@@ -25,11 +25,17 @@ function councilOptions(full) {
 /* P1a: صفحات الحكم بلا شريط: شارة الفترة والوسوم التي حُسبت بها أرقام الصفحة، و✕ يعيدها إلى الربع الحالي بلا وسوم */
 const chipHtml = (ctx, full, now) => `<p class="cx-sum" data-cx-chip data-per="${attr(ctxRange(ctx, full, now).key)}" role="note">🗓 أرقام الصفحة لفترة: <span data-cx-summary>${esc(ctxSummary(ctx, full, now))}</span>${
   tagCount(ctx) + (ctx.per ? 1 : 0) ? ' <button type="button" class="cx-clear" data-cx-clear aria-label="مسح السياق كله والعودة إلى الربع الحالي">✕</button>' : ''}</p>`;
+/* مجلس الصفحة (f_c، أو صفحة المجلس نفسها) وxc (وسم المجلس) يتقاطعان؛ إن لم يلتقيا يُنبَّه صراحة بدل نتيجة فارغة صامتة */
+const clashHtml = (ctx, pageCouncils) => { const xc = ctx.tags?.c || [];
+  return xc.length && pageCouncils.length && !xc.some(id => pageCouncils.includes(String(id)))
+    ? '<p class="cx-note" data-cx-clash role="status">وسم المجلس لا يلتقي بمجلس الصفحة، فالنتيجة فارغة. <button type="button" class="fp-link" data-cx-clash-fix>أسقط وسم المجلس</button></p>' : ''; };
+const dropCouncilTag = (ctx) => ({ ...ctx, tags: { ...ctx.tags, c: [] } });
 export function renderContextBar(host, { show = false, chip = false, full = {}, ctx = { per: '', tags: {} }, onChange, pageCouncils = [] } = {}) {
   if (!host) return;
   host.hidden = !show && !chip;
   if (!show && chip) {
-    host.innerHTML = chipHtml(ctx, full, Date.now());
+    host.innerHTML = chipHtml(ctx, full, Date.now()) + clashHtml(ctx, pageCouncils);
+    host.querySelector('[data-cx-clash-fix]')?.addEventListener('click', () => onChange?.(dropCouncilTag(ctx)));
     host.querySelector('[data-cx-clear]')?.addEventListener('click', () => onChange?.({ per: '', tags: {} }));
     return;
   }
@@ -40,9 +46,6 @@ export function renderContextBar(host, { show = false, chip = false, full = {}, 
   const opts = periodOptions(full, now);
   const isY = per === 'y2027';
   const n = tagCount(ctx) + (ctx.per ? 1 : 0);
-  /* f_c (فلتر مجلس الصفحة، V1) وxc (وسم المجلس) يتقاطعان؛ إن لم يلتقيا يُنبَّه صراحة بدل نتيجة فارغة صامتة */
-  const xc = ctx.tags?.c || [];
-  const clash = xc.length > 0 && pageCouncils.length > 0 && !xc.some(id => pageCouncils.includes(String(id)));
   host.innerHTML = `<div class="cx" data-cx data-per="${attr(per)}" role="region" aria-label="شريط السياق">
     <div class="cx-scroll" data-cx-scroll>
       <label class="cx-per">
@@ -57,7 +60,7 @@ export function renderContextBar(host, { show = false, chip = false, full = {}, 
       ${n ? '<button type="button" class="cx-clear" data-cx-clear aria-label="مسح السياق كله والعودة إلى الربع الحالي">✕</button>' : ''}
     </div>
     <p class="cx-sum" data-cx-summary aria-live="polite">${esc(ctxSummary(ctx, full, now))}</p>
-    ${clash ? '<p class="cx-note" data-cx-clash role="status">وسم المجلس لا يلتقي بمجلس الصفحة، فالنتيجة فارغة. <button type="button" class="fp-link" data-cx-clash-fix>أسقط وسم المجلس</button></p>' : ''}
+    ${clashHtml(ctx, pageCouncils)}
   </div>`;
 
   const fire = (next) => onChange?.(next);
@@ -66,7 +69,7 @@ export function renderContextBar(host, { show = false, chip = false, full = {}, 
     fire({ ...ctx, per: v === currentPer(now) ? '' : v });
   });
   host.querySelector('[data-cx-y2027]').addEventListener('click', () => fire({ ...ctx, per: isY ? '' : 'y2027' }));
-  host.querySelector('[data-cx-clash-fix]')?.addEventListener('click', () => fire({ ...ctx, tags: { ...ctx.tags, c: [] } }));
+  host.querySelector('[data-cx-clash-fix]')?.addEventListener('click', () => fire(dropCouncilTag(ctx)));
   host.querySelector('[data-cx-clear]')?.addEventListener('click', () => fire({ per: '', tags: {} }));
 
   /* الوسوم بمكوّن الفلترة الواحد (مجموعات اختيار متعدد، تصير ورقة سفلية على الجوال) */

@@ -230,14 +230,14 @@ async function products(browser, vp) {
   await go(p, '#today?f_o=org_m&xt=product'); t = await line();
   check(!/لا أعمال في الفترة المختارة/.test(t), 'وتحت «المنتجات» كذلك', (t.match(/.{0,40}لا أعمال في الفترة.{0,10}/) || [''])[0]);
   await shot(p, 'products');
+  /* T4: المجلس الواحد يفتح صفحته، وقراراتها المعلّقة هي القائمة نفسها (decisionWorks) */
   await go(p, '#councils?f_o=org_m&f_c=c_m&per=');
-  const tile = p.locator('[data-go="decisions"]').first();
-  check(/2/.test(flat(await tile.innerText())), 'مجلس الخبرة: قراران', flat(await tile.innerText()));
-  await tile.click(); await wait(p, 700);
-  const list = await text(p, '#ob-decisions');
-  check(await attr(p, '#ob-decisions [data-one-decisions]', 'data-one-decisions') === '2' && /اعتماد المشروع/.test(list) && /اعتماد النسخة/.test(list) && await p.locator('#ob-decisions .ob-row').count() === 2, 'ويفتح قائمة بهما', list);
+  const now = await text(p, '[data-now="decision"]');
+  check(/^#council\?/.test(await hashOf(p)) && /القرارين/.test(now), 'صفحة مجلس الخبرة: قراران', now);
+  const list = flat((await p.locator('[data-gv-dec]').allInnerTexts()).join(' | '));
+  check(await p.locator('[data-gv-dec]').count() === 2 && /اعتماد المشروع/.test(list) && /اعتماد النسخة/.test(list), 'وتذكرهما كليهما', list);
   await shot(p, 'decisions');
-  await p.locator('#ob-decisions a[data-ob-dec="pr_m"]').click(); await wait(p, 500);
+  await p.locator('[data-gv-dec="pr_m"] a').first().click(); await wait(p, 500);
   check(/#item\?.*id=pr_m/.test(await hashOf(p)), 'وسطر المنتج يفتح صفحته', await hashOf(p));
   clean(p); await ctx.close();
 }

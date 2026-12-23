@@ -1,28 +1,29 @@
 import { termsOf, termPlan } from '../governance-model.js';
 import { seatCount, SEAT_STATES } from '../seats-model.js';
 import { uid } from '../models.js';
-import { riyadhToday } from '../dates.js';
+import { riyadhToday, dualDate } from '../dates.js';
 import { escapeText as esc } from '../utils.js';
 import { openForm, confirm } from './modal.js';
 import { toastError, toastSuccess } from './toast.js';
 
 const owner = store => store.canWrite && !store.isProposer && (store.auth ? store.auth.isOwner : store.adapter?.localIsOwner?.() !== false);
 
-export function termPanel(store, council) {
+/* can=false (القيادة): قراءة بلا أزرار */
+export function termPanel(store, council, { can = true } = {}) {
   if (!store.full.features?.governance) return '';
   const terms = termsOf(store.full, council.id);
   const planned = terms.find(t => t.state === 'planned');
   const active = terms.find(t => t.state === 'active');
   const closed = terms.filter(t => t.state === 'closed');
-  const summary = t => esc(t.starts_on || 'الدورة الأولى') + ' · ' + Number(t.seat_count) + ' مقاعد' +
+  const summary = t => esc(t.starts_on ? dualDate(t.starts_on) : 'الدورة الأولى') + ' · ' + Number(t.seat_count) + ' مقاعد' +
     (t.delegation ? ' · ' + esc(t.delegation) : '');
   return `<section class="rs-sec" data-terms>
     <h3 class="rs-h3">دورات المجلس والتفويض</h3>
     ${active ? `<p>الحالية · ${summary({ ...active, seat_count: seatCount(council) })}</p>` : ''}
     ${planned ? `<p data-next-term>المقبلة · ${summary(planned)}</p>` : ''}
-    ${owner(store) ? `<div class="st-acts"><button class="btn ghost sm" data-plan-term>${planned ? 'تعديل الدورة المقبلة' : 'تخطيط دورة'}</button>
-    ${planned && planned.starts_on <= riyadhToday() ? '<button class="btn primary sm" data-start-term>بدء الدورة</button>' : ''}</div>` : ''}
-    ${closed.map(t => `<details data-past-term><summary>${summary(t)} · حتى ${esc(t.ends_on)} · مثبت ${t.roster.filter(r => r.status === 'confirmed' && r.seat_no <= t.seat_count).length}</summary>
+    ${can && owner(store) ? `<div class="st-acts"><button class="btn ghost sm" data-plan-term data-mut>${planned ? 'تعديل الدورة المقبلة' : 'تخطيط دورة'}</button>
+    ${planned && planned.starts_on <= riyadhToday() ? '<button class="btn primary sm" data-start-term data-mut>بدء الدورة</button>' : ''}</div>` : ''}
+    ${closed.map(t => `<details data-past-term><summary>${summary(t)} · حتى ${esc(dualDate(t.ends_on))} · مثبت ${t.roster.filter(r => r.status === 'confirmed' && r.seat_no <= t.seat_count).length}</summary>
       <ul>${t.roster.map(r => `<li>${Number(r.seat_no)} · ${esc(r.title || 'عضو')} · ${esc(store.full.individuals?.find(p => p.id === r.individual_id)?.name_ar || (r.individual_id ? 'عضو سابق' : 'شاغر'))} · ${esc(SEAT_STATES[r.status]?.ar || '')}</li>`).join('')}</ul></details>`).join('')}
     </section>`;
 }

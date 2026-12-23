@@ -111,7 +111,7 @@ export function journeyHtml(store, b, originId) {
           ${sOn ? seatArcSvg(c.seats, { label: c.name }) : ''}
           <div class="bj-council-info">
             ${related && c.orgName ? `<a class="bj-host" href="#org?o=${attr(enc(c.council.org_id))}">${esc(nm(c.orgName))}</a>` : ''}
-            <a class="bj-seat-link" href="#seats?council=${attr(enc(c.id))}">${esc(nm(c.name))}${gap(c)}</a>
+            <a class="bj-seat-link" href="#council?id=${attr(enc(c.id))}&sec=seats">${esc(nm(c.name))}${gap(c)}</a>
             ${related ? why(c) : ''}
             <small class="bj-line tnum" data-bj-line>${esc(progressLine(sOn ? c.seatSum : null, rOn ? c.reqSum : null))}</small></div>
           ${can && c.direct ? `<button class="btn sm ghost" type="button" data-bj-unlink="${attr(c.id)}" aria-label="${attr('فكّ ' + c.name + ' عن البراند')}">✕</button>` : ''}

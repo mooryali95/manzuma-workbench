@@ -108,7 +108,7 @@ try {
       await $('.og-page .vs .ob-title').waitFor();
       assert.equal(await $('[data-focus=p]').inputValue(),'growth');
       await $('.vs-tools a[href*="look=network"]').click();
-      await $('.vs-org a[href*="council=founding"]').first().waitFor();
+      await $('.vs-org a[href*="#council?id=founding"]').first().waitFor();
       await fits();
       await $('.vs-tools a[href*="look=tasks"]').click();
       await $('[data-scene] [data-add-step=task]').click();

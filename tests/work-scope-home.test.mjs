@@ -148,6 +148,7 @@ test('فتح كيان أو مجلس اختيارٌ يُحفظ، وبقية ال�
   const O2 = { orgId: 'o2', brandId: null };
   assert.deepEqual(L.openedPlace('org', { o: 'o2' }, O2), { o: ['o2'], b: [], c: [] });
   assert.deepEqual(L.openedPlace('councils', { f_c: 'c2', f_o: 'o2' }, O2), { o: ['o2'], b: [], c: ['c2'] });
+  assert.deepEqual(L.openedPlace('council', { id: 'c2' }, O2), { o: ['o2'], b: [], c: [] }, 'T4: صفحة المجلس اختيار صريح');
   assert.deepEqual(L.openedPlace('seats', { council: 'c2' }, O2), { o: ['o2'], b: [], c: [] });
   assert.deepEqual(L.openedPlace('brands', { b: 'b1' }, { orgId: 'o1', brandId: 'b1' }), { o: ['o1'], b: ['b1'], c: [] });
   assert.deepEqual(L.openedPlace('home', { f_o: '' }, L.TOP), { o: [], b: [], c: [] }, 'والقمة صراحةً');

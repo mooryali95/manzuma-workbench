@@ -1,13 +1,13 @@
 /**
  * reqs-actions.js (U4 «متطلبات المجلس ومهامه»)
  * بذر المجلس من القوالب، والحالة، والتعديل، والإضافة، والترتيب، والحذف (ناعم)، والإسناد بمهمة،
- * والمزامنة مع المهام، و«اطلب الاستكمال» لمجلس أو أكثر، ومحرر القوالب للمالك — كلها بـ«تراجع».
+ * والمزامنة مع المهام، ومحرر القوالب للمالك — كلها بـ«تراجع».
  */
-import { REQ_STATES, MAX_TITLE, MAX_NOTE, seedRows, reqsOf, reqRowsOf, syncPatches, completionTitle, reqTaskTitle, swapOrder, liveTemplates } from './reqs-model.js';
+import { REQ_STATES, MAX_TITLE, MAX_NOTE, seedRows, reqRowsOf, syncPatches, reqTaskTitle, swapOrder, liveTemplates } from './reqs-model.js';
 import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
 import { uid } from './models.js';
-import { riyadhToday } from './dates.js';
+import { completionNote, syncCompletion } from './completion-sync.js';
 
 const nowIso = () => new Date().toISOString();
 const T = 'council_reqs';
@@ -42,7 +42,8 @@ export async function seedCouncil(store, council, { after } = {}) {
       if (row) made.push(row);
     }
     await audit(store, 'reqs_seed', council, `بذر ${made.length} متطلبات في «${council.name_ar}» من القوالب`);
-    offerUndo(`أُضيفت ${made.length} متطلبات`, async () => { for (const r of made) await store.actRemove(T, r.id); }, after);   /* حذف فعلي: يعود البذر متاحاً */
+    const said = await completionNote(store, council);
+    offerUndo(`أُضيفت ${made.length} متطلبات${said}`, async () => { for (const r of made) await store.actRemove(T, r.id); await syncCompletion(store, council, { was: made.map(r => r.title) }); }, after);   /* حذف فعلي: يعود البذر متاحاً */
     after?.();
     return made.length;
   } catch (e) {
@@ -56,10 +57,11 @@ async function patchReq(store, council, req, patch, label, action, { after } = {
   if (!row) return false;
   try {
     guard(store, council, 'متطلبات المجلس');
-    const before = pick(row, Object.keys(patch));
+    const before = pick(row, Object.keys(patch)), was = [row.title, patch.title];
     await store.actUpdate(T, row.id, { ...patch, updated_at: nowIso() }, label);
     await audit(store, action, council, label);
-    offerUndo(label, () => store.actUpdate(T, row.id, before), after);
+    const said = await completionNote(store, council, { was });
+    offerUndo(label + said, async () => { await store.actUpdate(T, row.id, before); await syncCompletion(store, council, { was }); }, after);
     after?.();
     return true;
   } catch (e) { toastError('تعذّر الحفظ: ' + (e?.message || e)); return false; }
@@ -95,14 +97,17 @@ export async function addReq(store, council, { title, due_on = null, owner_indiv
       auto_kind: null, created_at: nowIso(), updated_at: nowIso() }, `متطلب «${t}» في «${council.name_ar}»`);
     if (!row) return null;
     await audit(store, 'req_add', council, `متطلب جديد «${t}» في «${council.name_ar}»`);
-    offerUndo(`أُضيف «${t}»`, () => store.actUpdate(T, row.id, { deleted_at: nowIso() }), after);
+    const said = await completionNote(store, council);
+    offerUndo(`أُضيف «${t}»${said}`, async () => { await store.actUpdate(T, row.id, { deleted_at: nowIso() }); await syncCompletion(store, council); }, after);
     after?.();
     return row;
   } catch (e) { toastError('تعذّر الإضافة: ' + (e?.message || e)); return null; }
 }
 
-export async function moveReq(store, council, id, dir, { after } = {}) {
-  const sw = swapOrder(reqRowsOf(store.full, council.id), id, dir);
+/* within: معرّفات القسم المعروض (المتأخر/الناقص/المنجز) فيتبادل المتطلب ترتيبه مع جاره الظاهر لا مع صف مطوي */
+export async function moveReq(store, council, id, dir, { after, within = null } = {}) {
+  const rows = reqRowsOf(store.full, council.id);
+  const sw = swapOrder(within ? rows.filter(r => within.includes(String(r.id))) : rows, id, dir);
   if (!sw) return false;
   try {
     guard(store, council, 'ترتيب المتطلبات');
@@ -121,9 +126,11 @@ export async function removeReq(store, council, req, { after } = {}) {
     await store.actUpdate(T, req.id, { deleted_at: nowIso() }, `حذف «${req.title}» من «${council.name_ar}»`);
     if (openTask) await store.taskRemove(openTask.id);
     await audit(store, 'req_remove', council, `حذف المتطلب «${req.title}» من «${council.name_ar}»${openTask ? ' ومهمته المفتوحة' : ''}`);
-    offerUndo(`حُذف «${req.title}»${openTask ? ' ومهمته' : ''}`, async () => {
+    const said = await completionNote(store, council);
+    offerUndo(`حُذف «${req.title}»${openTask ? ' ومهمته' : ''}${said}`, async () => {
       if (openTask) await store.taskCreate(openTask);
       await store.actUpdate(T, req.id, { deleted_at: null });
+      await syncCompletion(store, council);
     }, after);
     after?.();
     return true;
@@ -154,7 +161,7 @@ export async function assignReq(store, council, req, { assignee = '', assignee_i
   }
 }
 
-/* مزامنة المخزَّن مع الحالة الفعلية (اكتمال المهمة، والمقاعد). هادئة: لا تراجع ولا رسائل */
+/* مزامنة المخزَّن مع الحالة الفعلية (اكتمال المهمة، والمقاعد). هادئة: لا تراجع، ولا رسالة إلا إن أُغلقت مهمة الإكمال أو فُتحت */
 let syncing = false;
 export async function syncReqs(store, councils) {
   if (syncing || store.online === false || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 0;
@@ -164,33 +171,11 @@ export async function syncReqs(store, councils) {
   let n = 0;
   try {
     for (const p of patches) { try { await store.actUpdate(T, p.id, { status: p.status, updated_at: nowIso() }); n++; } catch { /* تبقى مشتقّة حتى المحاولة التالية */ } }
+    /* متطلب تغيّر بمهمته: مهمة الإكمال تتبعه كما لو تغيّر باليد */
+    const hit = new Set(patches.map(p => String(rowOf(store, p.id)?.council_id)));
+    if (n) for (const c of councils) if (hit.has(String(c.id))) await syncCompletion(store, c);
   } finally { syncing = false; }
   return n;
-}
-
-/* «اطلب الاستكمال»: مهمة لكل مجلس غير مكتمل */
-export async function requestReqsCompletion(store, councils, { assignee = '', assignee_individual_id = null, due_date = null } = {}, { after } = {}) {
-  if (!store.tasksEnabled) { toastError('المهام غير مفعّلة'); return []; }
-  const today = riyadhToday();
-  const made = [];
-  try {
-    store.assertOnline?.('مهمة استكمال المتطلبات');
-    for (const c of councils || []) {
-      if (!canEditReqs(store, c)) continue;
-      const list = reqsOf(store.full, c, today);
-      if (!list.some(r => r.status !== 'done' && r.status !== 'na')) continue;
-      const row = await store.taskCreate({ ...(store.full.features?.governance && assignee_individual_id ? { assignee_individual_id } : {}), title: completionTitle(c, list), link_level: 'council', link_id: String(c.id),
-        assignee: String(assignee || '').trim() || null, due_date: due_date || null });
-      if (row) { made.push(row); await audit(store, 'reqs_request', c, `طلب استكمال متطلبات «${c.name_ar}»`); }
-    }
-    if (!made.length) { toastSuccess('لا متطلبات ناقصة'); return []; }
-    offerUndo(made.length === 1 ? 'أُنشئت مهمة «استكمل المتطلبات»' : `أُنشئت ${made.length} مهام استكمال`, async () => { for (const t of made) await store.taskRemove(t.id); }, after);
-    after?.();
-    return made;
-  } catch (e) {
-    toastError('تعذّر إنشاء المهام: ' + (e?.message || e));
-    return made;
-  }
 }
 
 /* ─── محرر القوالب (المالك) ─── */

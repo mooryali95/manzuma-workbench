@@ -14,6 +14,7 @@
  *   • Q3 «الخطة صفحة واحدة»: #roadmap?view=board|plan|annual|formation ← #roadmap?pv=… (plan-unify-model.js)،
  *     و#roadmap بمعاملات الجانت ← pv=gantt. الملف التنفيذي ونظرة 2027 صفحتان وثيقتان باقيتان.
  *   • N4: «الوارد من MI» في قسم «الورش»: #admin?tab=archive&sub=mi ← #workshops?sub=mi.
+ *   • T4 «صفحة المجلس»: #councils?f_c=ID (مجلس واحد) و#councils?council=ID و#seats?council=ID و#reqs?council=ID ← #council?id=ID[&sec=…].
  *   • T5 «بيت واحد لكل وظيفة»: الخرائط صفحة واحدة #map بثلاثة أوضاع (mt=tree|rel|graph)؛
  *     #relations ← #map?mt=rel، وmt=net القديم ← «حول عنصر» (#map بلا mt).
  */
@@ -75,6 +76,12 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
     if ('cs' in p && !('fs_cs' in p) && S(p.cs)) next.fs_cs = S(p.cs);
     return { view, params: next };
   }
+  /* T4: رابط صريح إلى مجلس واحد ← صفحته. القائمة (أكثر من مجلس، أو «X,» بقيت من قائمة) والفلتر الفارغ يبقيان على «المجالس»؛
+     والمجلس المحفوظ في الذاكرة لا يصل إلى هنا: التحويل من معاملات الرابط وحدها قبل استعادة المحفوظ */
+  if (['councils', 'seats', 'reqs'].includes(view)) {
+    const id = S(p.council) || (view === 'councils' && !S(p.f_c).includes(',') ? S(p.f_c) : '');
+    if (id) return { view: 'council', params: { id, ...(view === 'councils' ? {} : { sec: view }), ...without(p, 'council', 'f_c', 'f_pf', 'id', 'sec', 'tpl') } };
+  }
   /* N4: «الوارد من MI» صار في قسم «الورش»؛ #admin?tab=archive&sub=mi (ومنه #archive?sub=mi) ← #workshops?sub=mi بمعاملاته */
   if (view === 'admin' && S(p.tab) === 'archive' && S(p.sub) === 'mi') return { view: 'workshops', params: { sub: 'mi', ...without(p, 'tab', 'sub') } };
   if (view === 'board' && p.v === 'xmatrix') return { view: 'lenses', params: { lv: 'pf', ...without(p, 'v', 'lv', 'g', 'cell') } };
@@ -96,6 +103,11 @@ export const REDIRECTS = [
   ['#board?g=ckind', '#lenses?lv=council'],
   ['#lenses?lv=org', '#home'],
   ['#councils?cq=x&cs=late', '#councils?fq=x&fs_cs=late'],
+  /* T4: صفحة المجلس الواحد */
+  ['#councils?f_c=c1', '#council?id=c1'],
+  ['#councils?council=c1&f_o=o1', '#council?id=c1&f_o=o1'],
+  ['#seats?council=c1', '#council?id=c1&sec=seats'],
+  ['#reqs?council=c1', '#council?id=c1&sec=reqs'],
   ['#roadmap?view=board', '#roadmap?pv=board'],
   ['#roadmap?view=plan', '#roadmap?pv=year'],
   ['#roadmap?view=annual', '#roadmap?pv=year&ys=annual&tx=1'],

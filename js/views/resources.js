@@ -200,7 +200,7 @@ function renderOne(root, store, router, k, rec0) {
     <section class="rs-sec" data-where-sec><h3 class="rs-h3">أين يعمل</h3>
       ${w.ambiguous ? '<p class="rs-empty" data-ambiguous>يوجد أكثر من مورد بهذا الاسم. استُبعدت المهام المرتبطة من الإجمالي حتى التحقق من صاحبها.</p>' : ''}
       ${w.count ? `
-        ${w.seats.length ? `<h4 class="rs-h4">المقاعد</h4><ul class="rs-ul">${w.seats.map(s => `<li data-seat><a href="#seats?council=${encodeURIComponent(s.council_id)}">${esc(nm(s.council.name_ar || ''))}</a> · المقعد <span class="tnum">${esc(s.seat_no)}</span>${s.title ? ` (${esc(s.title)})` : ''} · <b>${esc(SEAT_STATES[s.status]?.ar || s.status)}</b></li>`).join('')}</ul>` : ''}
+        ${w.seats.length ? `<h4 class="rs-h4">المقاعد</h4><ul class="rs-ul">${w.seats.map(s => `<li data-seat><a href="#council?id=${encodeURIComponent(s.council_id)}&sec=seats">${esc(nm(s.council.name_ar || ''))}</a> · المقعد <span class="tnum">${esc(s.seat_no)}</span>${s.title ? ` (${esc(s.title)})` : ''} · <b>${esc(SEAT_STATES[s.status]?.ar || s.status)}</b></li>`).join('')}</ul>` : ''}
         ${w.formations.length ? `<h4 class="rs-h4">التشكيلات</h4><ul class="rs-ul">${w.formations.map(x => `<li>${esc(nm(x.formation.name_ar || x.formation.name || ''))}${x.council ? ` · ${esc(nm(x.council.name_ar || ''))}` : ''}</li>`).join('')}</ul>` : ''}
         ${w.tasks.length ? `<h4 class="rs-h4">المهام المطابقة بالاسم</h4><ul class="rs-ul">${w.tasks.slice(0, 20).map(t => `<li>${esc(t.title || '')} · ${t.assignee_individual_id ? 'بمعرّف الفرد' : 'تطابق اسم قديم'}${t.done ? ' <span data-done aria-label="منجزة">✓</span>' : ''}</li>`).join('')}</ul>` : ''}`
       : w.ambiguous ? '' : '<p class="rs-empty">لا يعمل في شيء بعد.</p>'}

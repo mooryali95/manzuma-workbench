@@ -117,12 +117,12 @@ async function cb(page) {
 async function cc(page) {
   console.log(`${TAG} (c) التثبيت وإلغاؤه ← الموارد وسجل الانتماء`);
   await gotoHash(page, '#seats?council=council_a');
-  await page.locator('[role="listitem"]').filter({ hasText: 'سارة' }).locator('[data-to="confirmed"]').first().click(); await page.waitForTimeout(700);
+  await act(page.locator('[role="listitem"]').filter({ hasText: 'سارة' }).locator('[data-to="confirmed"]').first()); await page.waitForTimeout(700);
   check((await indOf(page, 'ind_s')).affiliation === 'external', 'التثبيت مستقل');
   await gotoHash(page, '#resources?rt=ind&rid=ind_s');
   check(/خارجي/.test(await page.locator('[data-badge]').innerText()), 'المورد بقي خارجياً');
   await gotoHash(page, '#seats?council=council_a');
-  await page.locator('[role="listitem"]').filter({ hasText: 'سارة' }).locator('[data-to="invited"]').first().click(); await page.waitForTimeout(400);
+  await act(page.locator('[role="listitem"]').filter({ hasText: 'سارة' }).locator('[data-to="invited"]').first()); await page.waitForTimeout(400);
   check(!await page.locator('.modal[data-open=true]').count(), 'إلغاء التثبيت لا يقترح تغيير صفة الشخص');
 
   check((await seatOf(page, 's2')).status === 'invited' && (await indOf(page, 'ind_s')).affiliation === 'external', 'المقعد «مدعو» والفرد خارجي');
@@ -147,15 +147,15 @@ async function cd(page) {
   await changeAff(page, 'internal', 'انضم');
   await gotoHash(page, '#seats?council=council_a');
   await undo(page);
-  check(/^#seats/.test(await hash(page)), 'الرابط ما زال المقاعد', await hash(page));
+  check(/^#council\?id=council_a/.test(await hash(page)), 'الرابط ما زال المقاعد', await hash(page));
   check(await page.locator('.st-seats').count() === 1 && !(await page.locator('.rs-hero-one').count()), 'الصفحة الحالية هي المقاعد (لا رسم لصفحة المورد القديمة)');
   check((await indOf(page, 'ind_x')).affiliation === 'external', 'التراجع أعاد «خارجي»');
   /* تثبيت ثم تغيير يدوي ثم تراجع التثبيت: لا يكتب فوق اليدوي */
-  await page.locator('[role="listitem"]').filter({ hasText: 'وليد' }).locator('[data-to="proposed"], [data-to="invited"]').first().click().catch(() => {});
+  await act(page.locator('[role="listitem"]').filter({ hasText: 'وليد' }).locator('[data-to="proposed"], [data-to="invited"]').first()).catch(() => {});
   await page.waitForTimeout(400); await closeAll(page);
   await storeDo(page, "return store.actUpdate('individuals', 'ind_w', { affiliation: 'external', affiliation_at: null })");
   await page.waitForTimeout(300);
-  await page.locator('[role="listitem"]').filter({ hasText: 'وليد' }).locator('[data-to="confirmed"]').first().click(); await page.waitForTimeout(700);
+  await act(page.locator('[role="listitem"]').filter({ hasText: 'وليد' }).locator('[data-to="confirmed"]').first()); await page.waitForTimeout(700);
   check((await indOf(page, 'ind_w')).affiliation === 'external', 'وليد احتفظ بتصنيفه');
   await storeDo(page, "return store.actUpdate('individuals', 'ind_w', { affiliation: 'external', affiliation_at: '2026-12-20T00:00:00Z' })");
   await page.waitForTimeout(300);
@@ -219,6 +219,12 @@ const fail = (msg) => { failures.push(`${TAG} ${msg}`); console.log(`  ✗ ${msg
 const ok = (msg) => console.log(`  ✓ ${msg}`);
 const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(msg + (detail ? ` — ${detail}` : '')), !!cond);
 const short = (s, n = 200) => String(s || '').replace(/\s+/g, ' ').slice(0, n);
+/* T4: ما دون الفعل الأول في صف المقعد والمتطلب داخل «⋯» */
+async function act(loc) {
+  const more = loc.locator('xpath=ancestor::details[contains(@class,"gv-more")][1]');
+  if (await more.count() && !await more.evaluate(d => d.open)) await more.locator('summary').click();
+  await loc.click();
+}
 async function gotoHash(page, h) { await page.evaluate(x => { location.hash = x; }, h); await page.waitForTimeout(500); }
 async function reload(page) { await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await page.waitForTimeout(400); }
 async function closeAll(page) { for (let i = 0; i < 4; i++) { if (!(await page.locator('.modal[data-open="true"]').count())) return; await page.locator('#modal-cancel').click(); await page.waitForTimeout(250); } }

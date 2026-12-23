@@ -55,6 +55,12 @@ const fail = (msg) => { failures.push(`${TAG} ${msg}`); console.log(`  ✗ ${msg
 const ok = (msg) => console.log(`  ✓ ${msg}`);
 const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(msg + (detail ? ` — ${detail}` : '')), !!cond);
 const short = (s, n = 200) => String(s || '').replace(/\s+/g, ' ').slice(0, n);
+/* T4: ما دون الفعل الأول في صف المقعد والمتطلب داخل «⋯» */
+async function act(loc) {
+  const more = loc.locator('xpath=ancestor::details[contains(@class,"gv-more")][1]');
+  if (await more.count() && !await more.evaluate(d => d.open)) await more.locator('summary').click();
+  await loc.click();
+}
 async function gotoHash(page, h) { await page.evaluate(x => { location.hash = x; }, h); await page.waitForTimeout(500); }
 async function reload(page) { await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await page.waitForTimeout(400); }
 async function closeAll(page) { for (let i = 0; i < 4; i++) { if (!(await page.locator('.modal[data-open="true"]').count())) return; await page.locator('#modal-cancel').click(); await page.waitForTimeout(250); } }
@@ -180,7 +186,7 @@ async function rf(page) {
 async function rg(page) {
   console.log(`${TAG} (g) التثبيت لا يغيّر الانتماء`);
   await gotoHash(page, '#seats?council=council_a');
-  await page.locator('.st-seat[data-seat="2"] [data-to="confirmed"]').click(); await page.waitForTimeout(700);
+  await act(page.locator('.st-seat[data-seat="2"] [data-to="confirmed"]')); await page.waitForTimeout(700);
   const st = await LS(page);
   check(st.council_seats.find(s => s.id === 's2').status === 'confirmed' && !st.affiliation_log.some(r => r.subject_id === 'ind_s2'), 'التثبيت مستقل عن سجل الانتماء');
   await undo(page);

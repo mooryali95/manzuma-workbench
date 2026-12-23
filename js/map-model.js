@@ -57,7 +57,7 @@ export function pageHref(H, n) {
   const id = encodeURIComponent(n.id);
   switch (n.level) {
     case 'cmo':       return '#councils';
-    case 'council':   return `#orbit?c=${id}`;
+    case 'council':   return `#council?id=${id}`;
     case 'portfolio': return `#portfolio?pf=${id}${cq}`;
     case 'concept':   return `#concept?id=${id}${cq}`;
     case 'item':      return `#item?id=${id}${cq}`;

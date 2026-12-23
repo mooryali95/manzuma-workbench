@@ -198,8 +198,8 @@ export async function runAdminAction(a, { store, router, kind, obj, onDone = nul
     const [{ itemRecord }, { openEditItemModal }] = await Promise.all([import('./item-gear.js'), import('../views/portfolio.js')]);
     return openEditItemModal(store, router, itemRecord(store, obj._tb, obj.id));
   }
-  /* تعديل المجلس من صفحة المجالس (نموذجه داخلي فيها) */
-  if (kind === 'council' && a === 'edit') return router?.navigate?.('councils');
+  /* T4: نموذج المجلس نفسه في مكانه (كان يفتح صفحة المجالس وحدها) */
+  if (kind === 'council' && a === 'edit') return (await import('../views/councils.js')).councilForm(store, router, obj);
 }
 
 function openObj(router, kind, obj) {
@@ -207,12 +207,12 @@ function openObj(router, kind, obj) {
   if (kind === 'portfolio') return router.navigate('portfolio', { pf: obj.id });
   if (kind === 'line') return router.navigate('concept', { id: obj.id });
   if (kind === 'work') return router.navigate('item', { id: obj.id });
-  if (kind === 'council') return router.navigate('councils');
+  if (kind === 'council') return router.navigate('council', { id: obj.id });
   if (kind === 'brand') return router.navigate('brands');
   if (kind === 'formation' || kind === 'member') return router.navigate('workbench');
 }
 function linkHash(kind, obj) {
   const q = (k, v) => `?${k}=${encodeURIComponent(v)}`;
   return kind === 'portfolio' ? '#portfolio' + q('pf', obj.id) : kind === 'line' ? '#concept' + q('id', obj.id)
-    : kind === 'work' ? '#item' + q('id', obj.id) : kind === 'brand' ? '#brands' : kind === 'formation' ? '#workbench' : '#councils';
+    : kind === 'work' ? '#item' + q('id', obj.id) : kind === 'brand' ? '#brands' : kind === 'formation' ? '#workbench' : kind === 'council' ? '#council' + q('id', obj.id) : '#councils';
 }

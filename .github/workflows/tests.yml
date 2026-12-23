@@ -223,6 +223,9 @@ jobs:
       - name: "بطاقة المجلس الموحدة (Q4، e2e): المقاعد والمتطلبات والتجميع"
         if: matrix.group == 'governance'
         run: node tests/e2e/council-card.e2e.mjs
+      - name: "صفحة المجلس (T4، e2e): النواقص والمطلوب والروابط القديمة والأدوار"
+        if: matrix.group == 'governance'
+        run: node tests/e2e/council-page.e2e.mjs
       - name: "إغلاق المشروع (C1، e2e): الإغلاق والفتح و«تراجع»"
         if: matrix.group == 'governance'
         run: node tests/e2e/close.e2e.mjs

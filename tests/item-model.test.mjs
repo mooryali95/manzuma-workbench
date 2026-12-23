@@ -119,7 +119,7 @@ const opts = { today: T, healthOf: (r) => r.planner_project_id ? H[r.planner_pro
 test('v6.61 المسار الموحّد: كل المحافظ › المجلس › المحفظة › المفهوم › المنتج', () => {
   const b = itemBreadcrumb(mk(), 'late', { flat: false });
   assert.deepEqual(b.crumbs.map(c => c.level), ['all', 'council', 'portfolio', 'concept', 'product']);
-  assert.equal(b.crumbs[1].href, '#board?f_c=k');
+  assert.equal(b.crumbs[1].href, '#council?id=k');
   assert.equal(b.crumbs[2].href, '#portfolio?pf=pf');
   assert.equal(b.current.label, 'متأخر');
   assert.deepEqual(b.chips, []);
@@ -150,9 +150,9 @@ test('v6.61 المتعثرون: لا شيء حين لا غيره في المحف
   assert.equal(troubledSiblings(mk(), 'nope', opts), null);
 });
 
-test('v6.61: مسار العمل يبدأ بـ#board والمجلس ذو المحفظة الواحدة يفتحها', () => {
+test('v6.61: مسار العمل يبدأ بـ#board والمجلس يفتح صفحته', () => {
   const store = { ...mk(), scopeFor: () => ({ portfolios: [{ id: 'pf' }] }) };
   const b = itemBreadcrumb(store, 'late', { flat: false });
   assert.equal(b.crumbs[0].href, '#board');
-  assert.equal(b.crumbs[1].href, '#portfolio?pf=pf');
+  assert.equal(b.crumbs[1].href, '#council?id=k');
 });

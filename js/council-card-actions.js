@@ -4,59 +4,99 @@
  * الصلاحية من canEditSeats (الكتابة في المجلس)، ودون اتصال تُرفض (assertOnline) كالمقاعد والمتطلبات.
  */
 import { canEditSeats } from './seats-actions.js';
-import { completionItems, completionTaskTitle, meetingTitle, isMeetingTask, isCompletionTask } from './council-card-model.js';
+import { councilCard, completionItems, completionTaskTitle, meetingTitle, isMeetingTask, isCompletionTask } from './council-card-model.js';
+import { seatsOn } from './seats-model.js';
+import { reqsOn } from './reqs-model.js';
+import { personOptions } from './governance-model.js';
+import { nameText as nm } from './terms.js';
+import { count } from './ar.js';
 import { confirmDiff } from './components/impact-dialog.js';
 import { openForm } from './components/modal.js';
 import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
-import { dualDate, riyadhToday } from './dates.js';
+import { dualDate, riyadhToday, addDays } from './dates.js';
 
 export const canActOn = (store, council) => !!store?.tasksEnabled && canEditSeats(store, council);
 
-/* «اطلب الإكمال»: معاينة ثم مهمة واحدة على المجلس؛ المفتوحة من قبل لا تتكرر */
-export async function requestCardCompletion(store, card, { after } = {}) {
-  const council = card?.council;
+/**
+ * «اطلب الإكمال» الواحد (T4): بطاقة المجلس وصفحته والمقاعد والمتطلبات ومصفوفتها كلها من هنا.
+ * معاينة بما ينقص كل مجلس مع المسؤول والموعد (اختياريان)، ثم مهمة واحدة لكل مجلس بـ«تراجع».
+ * المفتوحة من قبل بأي صيغة (isCompletionTask) تُحدَّث بالنواقص الحالية ولا تتكرر؛ والمجلس الواحد يُحدَّث بلا معاينة.
+ * والمسؤول والموعد المكتوبان في نافذة عدة مجالس يُطبَّقان على الجديدة والمفتوحة معاً؛ والمتروك فارغاً لا يغيّر المفتوحة.
+ */
+export async function requestCompletionFor(store, councils, { after } = {}) {
   if (!store.tasksEnabled) { toastError('المهام غير مفعّلة'); return null; }
-  if (!canEditSeats(store, council)) { toastError('لا تملك صلاحية الكتابة في هذا المجلس'); return null; }
-  const items = completionItems(card);
-  if (items.empty) { toastSuccess('المجلس مكتمل'); return null; }
+  const mine = (councils || []).filter(c => canEditSeats(store, c));
+  if (!mine.length) { toastError('لا تملك صلاحية الكتابة في هذا المجلس'); return null; }
+  const today = riyadhToday(), gov = !!store.full.features?.governance;
+  const plan = mine.map(c => councilCard(store.full, c, { today, seatsOn: seatsOn(store), reqsOn: reqsOn(store) }))
+    .map(card => ({ card, items: completionItems(card), title: completionTaskTitle(card), open: (store.full.tasks || []).find(t => isCompletionTask(t, card)) || null }))
+    .filter(p => !p.items.empty);
+  if (!plan.length) { toastSuccess(mine.length === 1 ? 'المجلس مكتمل' : 'كل المجالس مكتملة'); return null; }
   if (store.online === false) { toastError('دون اتصال: «اطلب الإكمال» يحتاج الاتصال'); return null; }
-  const title = completionTaskTitle(card);
-  /* المفتوحة من قبل (بالمفتاح الثابت): يُحدَّث عنوانها بالنواقص الحالية بـ«تراجع»، ولا تُنشأ ثانية */
-  const open = (store.full.tasks || []).find(t => isCompletionTask(t, card));
-  if (open) {
-    if (open.title === title) { toastSuccess('توجد مهمة إكمال مفتوحة بالفعل'); return open; }
-    try {
-      store.assertOnline?.('مهمة إكمال المجلس');
-      const before = open.title;
-      await store.taskUpdate(open.id, { title });
-      offerUndo('حُدّثت مهمة «أكمل المجلس» بالنواقص الحالية', () => store.taskUpdate(open.id, { title: before }), after);
-      after?.();
-      return open;
-    } catch (e) { toastError('تعذّر تحديث المهمة: ' + (e?.message || e)); return null; }
+  const one = plan.length === 1 ? plan[0] : null;
+  if (one?.open?.title === one?.title && one?.open) { toastSuccess('توجد مهمة إكمال مفتوحة بالفعل'); return one.open; }
+  let who = {}, onOpen = {};
+  if (!one?.open) {
+    const upd = plan.filter(p => p.open).length, fresh = plan.length - upd;
+    const ok = await confirmDiff({
+      title: one ? `اطلب إكمال «${nm(one.card.name)}»` : `اطلب الإكمال (${plan.length})`, confirmLabel: one ? 'أنشئ المهمة' : !fresh ? 'حدّث المهام' : upd ? 'أنشئ وحدّث' : 'أنشئ المهام',
+      summary: one ? 'ستُنشأ مهمة واحدة على المجلس بما ينقصه:' : `مهمة واحدة لكل مجلس بما ينقصه${upd ? `؛ ${fresh ? `${count(fresh, 'task')} جديدة، و` : ''}${count(upd, 'task')} مفتوحة من قبل تُحدَّث` : ''}:`,
+      items: one ? [
+        ...(one.items.seats.length ? [{ head: `المقاعد (${one.items.seats.length})`, plus: one.items.seats }] : []),
+        ...(one.items.reqs.length ? [{ head: `المتطلبات (${one.items.reqs.length})`, plus: one.items.reqs }] : [])
+      ] : plan.map(p => ({ head: nm(p.card.name) + (p.open ? ' (مهمة مفتوحة)' : ''), plus: [...(p.items.seats.length ? [`المقاعد (${p.items.seats.length})`] : []), ...p.items.reqs] })),
+      fields: [...(gov ? [{ name: 'person', label: 'المسؤول من الدليل (اختياري)', type: 'select', options: [{ value: '', label: 'دون ربط بفرد' }, ...personOptions(store.full)] }] : []),
+        { name: 'assignee', label: 'المسؤول (اختياري)', placeholder: 'اسم أو جهة' },
+        { name: 'due_date', label: 'الموعد', type: 'date', value: upd ? '' : addDays(today, 14) }],
+      note: upd ? `المسؤول والموعد اللذان تكتبهما يُطبَّقان على كل المهام، ومنها المفتوحة. وما تتركه فارغاً يُبقي المفتوحة كما هي${fresh ? '، ويجعل موعد الجديدة بعد 14 يوماً' : ''}. وتُلغى كلها بـ«تراجع».` : 'تُلغى بـ«تراجع» بعد الإنشاء.'
+    });
+    if (!ok) return null;
+    const name = String(ok.assignee || '').trim() || null, person = gov && ok.person ? { assignee_individual_id: ok.person } : {};
+    who = { ...person, assignee: name, due_date: ok.due_date || (upd ? addDays(today, 14) : null) };
+    onOpen = { ...(name || person.assignee_individual_id ? { ...person, assignee: name } : {}), ...(ok.due_date ? { due_date: ok.due_date } : {}) };
   }
-  const ok = await confirmDiff({
-    title: `اطلب إكمال «${card.name}»`, confirmLabel: 'أنشئ المهمة',
-    summary: 'ستُنشأ مهمة واحدة على المجلس بما ينقصه:',
-    items: [
-      ...(items.seats.length ? [{ head: `المقاعد (${items.seats.length})`, plus: items.seats }] : []),
-      ...(items.reqs.length ? [{ head: `المتطلبات (${items.reqs.length})`, plus: items.reqs }] : [])
-    ],
-    note: 'تُلغى بـ«تراجع» بعد الإنشاء.'
-  });
-  if (!ok) return null;
+  const undo = [];
+  let made = 0, last = null;
+  const settle = () => {
+    if (!undo.length) return;
+    offerUndo(made ? (made === 1 && undo.length === 1 ? 'أُنشئت مهمة «أكمل المجلس»' : `أُنشئت ${count(made, 'task')} إكمال${undo.length > made ? ` وحُدّثت ${undo.length - made}` : ''}`)
+      : undo.length === 1 ? 'حُدّثت مهمة «أكمل المجلس» بالنواقص الحالية' : `حُدّثت ${count(undo.length, 'task')} إكمال`,
+    async () => { for (const f of [...undo].reverse()) await f(); }, after);
+    after?.();
+  };
   try {
     store.assertOnline?.('مهمة إكمال المجلس');
-    const tracked = store.full.features?.governance && card.seats && !card.seats.complete
-      && !(store.full.tasks || []).some(t => !t.done && !t.deleted_at && t.seat_gap_id === String(council.id));
-    const row = await store.taskCreate({ ...(tracked ? { seat_gap_id: String(council.id) } : {}),
-      title, link_level: 'council', link_id: String(council.id), assignee: null, due_date: null });
-    if (!row) return null;
-    offerUndo('أُنشئت مهمة «أكمل المجلس»', () => store.taskRemove(row.id), after);
-    after?.();
-    return row;
-  } catch (e) { toastError('تعذّر إنشاء المهمة: ' + (e?.message || e)); return null; }
+    for (const { card, items, title, open } of plan) {
+      const cid = String(card.id);
+      /* الإغلاق التلقائي باكتمال المقاعد (seat_gap_id) لمهمة المقاعد وحدها: ما فيه متطلبات لا يُغلق وهي ناقصة */
+      const seatOnly = gov && items.seats.length > 0 && !items.reqs.length;
+      if (open) {
+        const patch = Object.fromEntries(Object.entries({ title, ...(open.seat_gap_id && !seatOnly ? { seat_gap_id: null } : {}), ...onOpen }).filter(([k, v]) => String(open[k] ?? '') !== String(v ?? '')));
+        last = open;
+        if (!Object.keys(patch).length) continue;
+        if ('assignee' in patch || 'assignee_individual_id' in patch) { patch.assignee = onOpen.assignee ?? null; if (gov) patch.assignee_individual_id = onOpen.assignee_individual_id || null; }
+        const before = Object.fromEntries(Object.keys(patch).map(k => [k, open[k] ?? null]));
+        await store.taskUpdate(open.id, patch);
+        undo.push(() => store.taskUpdate(open.id, before));
+      } else {
+        const row = await store.taskCreate({ ...(seatOnly ? { seat_gap_id: cid } : {}), title, link_level: 'council', link_id: cid, ...who });
+        if (!row) continue;
+        made++; last = row;
+        undo.push(() => store.taskRemove(row.id));
+      }
+      await store.logAudit?.({ action: 'council_request', entity_type: 'council', entity_id: cid, summary_ar: `طلب إكمال «${card.name}»` });
+    }
+    if (!undo.length) toastSuccess('مهام الإكمال المفتوحة محدَّثة بالفعل');
+    settle();
+    return last;
+  } catch (e) {
+    settle();   /* ما تم قبل الفشل يبقى قابلاً للتراجع */
+    toastError('تعذّر إنشاء المهمة: ' + (e?.message || e));
+    return null;
+  }
 }
+export const requestCardCompletion = (store, card, opts) => requestCompletionFor(store, [card?.council].filter(Boolean), opts);
 
 /* «جدولة»: تاريخ الاجتماع القادم مهمةً على المجلس (يُستبدل الموعد المفتوح السابق) */
 export function scheduleMeeting(store, card, { after } = {}) {
