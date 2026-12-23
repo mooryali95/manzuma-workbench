@@ -211,6 +211,13 @@ async function sf(page) {
   check(row(s, 'orgs', ids.a).created_by_org_id === ids.m, 'حُفظ «أنشأه»');
   const li = await page.locator(`[data-org="${ids.a}"] [data-creator]`).innerText().catch(() => '');
   check(li.includes('🌱 أنشأه: منظومة'), 'في قائمة الكيانات', li);
+  /* زر الفتح أُعيد رسمه والنافذة مفتوحة: الإغلاق لا يترك التركيز في حقلها المخفي (فيوقف إعادة الرسم التلقائية) */
+  await page.locator(`[data-org-edit="${ids.a}"]`).click();
+  await page.locator('.modal[data-open="true"] [data-name="name_ar"]').focus();
+  await page.evaluate(id => document.querySelectorAll(`[data-org-edit="${id}"]`).forEach(b => b.replaceWith(b.cloneNode(true))), ids.a);
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.modal[data-open="true"]', { state: 'detached', timeout: 3000 }).catch(() => {});
+  check(await page.evaluate(() => !document.querySelector('.modal[data-open="true"]') && !document.activeElement?.closest('.modal')), 'إغلاق النافذة يخرج التركيز منها ولو أُعيد رسم زر فتحها');
   await gotoHash(page, `#org?o=${ids.a}`);
   check((await page.locator('[data-og-about] [data-creator]').textContent().catch(() => '')).includes('🌱 أنشأه: منظومة'), 'في بيت الكيان');
   /* رابط النظرة القديم يراعي المستوى المحفوظ؛ العودة للقمة تذكر f_o= صراحة. */
