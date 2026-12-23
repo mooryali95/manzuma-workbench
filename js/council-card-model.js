@@ -10,7 +10,7 @@
 import { applyLevel, TOP, liveOrg, liveBrand } from './level-model.js';
 import { seatsOf, seatSummary, SEAT_STATES } from './seats-model.js';
 import { reqsOf, reqSummary } from './reqs-model.js';
-import { resolveKind, kindList } from './kind-model.js';
+import { resolveKind, kindList, COUNCIL_KINDS } from './kind-model.js';
 import { trackLabel } from './terms.js';   /* T3: مسار المجلس من محفظته (1:1) */
 import { resolveHome } from './hierarchy-model.js';
 import { groupByEntity } from './entity-group-model.js';
@@ -23,7 +23,7 @@ const nameOf = (r) => r?.name_ar || r?.name || '';
 export const councilHref = (id, sec = '') => `#council?id=${encodeURIComponent(S(id))}${sec ? '&sec=' + sec : ''}`;
 
 export const CARD_STATUS = {
-  late:     { key: 'late', ar: 'متأخر', rank: 0 },
+  late:     { key: 'late', ar: 'متطلبات متأخرة', rank: 0 },
   needs:    { key: 'needs', ar: 'يحتاج إكمال', rank: 1 },
   complete: { key: 'complete', ar: 'مكتمل', rank: 2 }
 };
@@ -63,9 +63,9 @@ export function pendingDecisions(full, cid) {
 
 /**
  * councilCard(full, council, opts) → بطاقة واحدة
- * opts: { today, seatsOn=true, reqsOn=true, kinds (council_kinds) }
+ * opts: { today, seatsOn=true, reqsOn=true, kinds (council_kinds)، pendingOf(cid) عدد القرارات المعلّقة بتعريف الصفحة (kpi-model) }
  */
-export function councilCard(full, council, { today = '', seatsOn = true, reqsOn = true, kinds = null } = {}) {
+export function councilCard(full, council, { today = '', seatsOn = true, reqsOn = true, kinds = null, pendingOf = null } = {}) {
   const cid = S(council?.id);
   const kindRows = kinds || full?.council_kinds || [];
   let kid = null;
@@ -96,7 +96,7 @@ export function councilCard(full, council, { today = '', seatsOn = true, reqsOn 
       missing, firstMissing: missing[0]?.title || null };
   }
   const mt = nextMeeting(full, cid, today);
-  const pending = pendingDecisions(full, cid);
+  const pending = pendingOf ? Number(pendingOf(cid)) || 0 : pendingDecisions(full, cid);
   const meeting = mt ? { ...mt, pending } : null;
 
   const parts = [seats ? [seats.confirmed, seats.total] : [0, 0], reqs ? [reqs.done, reqs.total] : [0, 0]];
@@ -173,24 +173,29 @@ export function groupSummary(cards = []) {
     mostMissing: top ? { title: top.title, count: top.n, of: n, line: `${top.title} ناقص في ${top.n} من ${n}` } : null };
 }
 
-/* التجميع بالنوع: بترتيب القائمة المُدارة، و«بلا نوع» آخراً */
-function groupByType(cards, kindRows) {
+/* الأقل اكتمالاً أولاً، ثم من عليه متطلب متأخر، ثم الاسم */
+export const byIncomplete = (a, b) => a.pct - b.pct || Number(!!b.reqs?.overdue) - Number(!!a.reqs?.overdue) || a.name.localeCompare(b.name, 'ar');
+
+/* التجميع بالنوع: بترتيب القائمة المُدارة، و«بلا نوع» آخراً. other: المخصص وما بلا نوع في مجموعة «أخرى» واحدة أخيرة */
+export const OTHER_KIND = '_other';
+function groupByType(cards, kindRows, other = false) {
   const order = kindList('council', kindRows);
+  const std = new Set(COUNCIL_KINDS.map(k => k.id));
   const by = new Map();
   for (const c of cards) {
-    const k = c.kind?.id || '';
+    const k = other && !std.has(c.kind?.id) ? OTHER_KIND : c.kind?.id || '';
     if (!by.has(k)) by.set(k, []);
     by.get(k).push(c);
   }
-  const idx = (k) => { const i = order.findIndex(x => S(x.id) === k); return k ? (i < 0 ? 1e6 : i) : 1e9; };
+  const idx = (k) => { const i = order.findIndex(x => S(x.id) === k); return k && k !== OTHER_KIND ? (i < 0 ? 1e6 : i) : 1e9; };
   return [...by.entries()].sort(([a], [b]) => idx(a) - idx(b) || a.localeCompare(b))
-    .map(([k, list]) => ({ key: k || '_no_kind', name: k ? (list[0].kind?.label || k) : 'بلا نوع', cards: list, summary: groupSummary(list) }));
+    .map(([k, list]) => ({ key: k || '_no_kind', name: k === OTHER_KIND ? 'أخرى' : k ? (list[0].kind?.label || k) : 'بلا نوع', cards: list, summary: groupSummary(list) }));
 }
 
 /**
  * buildCouncilCards(full, opts) → { cards, all, groups, grouping, counts, total }
  * opts: { councils (المرئية بعد النطاق؛ الافتراضي مجالس المستوى), level, canSee(cid), today, seatsOn, reqsOn,
- *         group: 'org'|'type', byEntity (تجميع بالكيان في القمة)، q, status: [keys] }
+ *         group: 'org'|'type', other (مجموعة «أخرى» واحدة)، sort: 'incomplete'، pendingOf، byEntity (تجميع بالكيان في القمة)، q, status: [keys] }
  */
 export function buildCouncilCards(full = {}, opts = {}) {
   const { level = TOP, canSee = () => true, today = '', seatsOn = true, reqsOn = true, q = '', status = [], byEntity = true } = opts;
@@ -199,14 +204,15 @@ export function buildCouncilCards(full = {}, opts = {}) {
   /* المجلس الافتراضي (councilsEnabled=false) خارج المستوى: يبقى ظاهراً بلا فحص مستوى */
   const base = (opts.councils || L.councils).filter(c => c && !c.deleted_at && (c._virtual || (L.has(c.id) && canSee(S(c.id)))));
   const kinds = full?.council_kinds || [];
-  const all = base.map(c => councilCard(full, c, { today, seatsOn, reqsOn, kinds }));
+  const all = base.map(c => councilCard(full, c, { today, seatsOn, reqsOn, kinds, pendingOf: opts.pendingOf }));
+  if (opts.sort === 'incomplete') all.sort(byIncomplete);
   const counts = { complete: 0, needs: 0, late: 0 };
   for (const c of all) counts[c.status]++;
   const st = (status || []).filter(k => CARD_STATUS[k]);
   const cards = all.filter(c => (!st.length || st.includes(c.status))
     && textMatch(q, c.name, c.council?.description_ar, c.org?.name, c.brand?.name, c.kind?.label));
   let groups;
-  if (grouping === 'type') groups = groupByType(cards, kinds);
+  if (grouping === 'type') groups = groupByType(cards, kinds, !!opts.other);
   else if (byEntity && L.top) {
     groups = groupByEntity(cards, c => c.id, full, { kindType: 'council' }).map(g => {
       const list = g.kindGroups.flatMap(k => k.items);

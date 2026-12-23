@@ -1,7 +1,7 @@
 /* Q4 «بطاقة المجلس الموحدة»: البطاقة (المقاعد، المتطلبات، الاجتماع، الحالة)، التجميع وملخصه، الفلترة، المستوى والصلاحية */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCouncilCards, councilCard, groupSummary, completionTaskTitle, completionItems, nextMeeting,
+import { buildCouncilCards, byIncomplete, CARD_STATUS, councilCard, groupSummary, completionTaskTitle, completionItems, nextMeeting,
   meetingTitle, groupingOf, MEETING_PREFIX, isCompletionTask } from '../js/council-card-model.js';
 import { buildCockpit } from '../js/cockpit-model.js';
 import { redirectHash } from '../js/route-redirects.js';
@@ -163,4 +163,19 @@ test('المجلس الافتراضي (بلا جدول مجالس) يبقى ظا
   const v = { id: 'default', name_ar: 'المجلس', _virtual: true };
   const m = buildCouncilCards(full(), O({ councils: [v], level: { orgId: 'o1' }, canSee: () => false }));
   assert.deepEqual(m.cards.map(c => c.id), ['default']);
+});
+
+test('ترتيب «كل المجالس»: 0٪ قبل 90٪ ولو كان عليه متأخر، والمتأخر أولاً عند التساوي، ثم الاسم', () => {
+  const c = (name, pct, overdue = 0) => ({ name, pct, reqs: { overdue } });
+  assert.deepEqual([c('ب', 90, 2), c('ج', 40), c('أ', 40), c('د', 40, 1), c('هـ', 0)].sort(byIncomplete).map(x => x.name), ['هـ', 'د', 'أ', 'ج', 'ب']);
+});
+
+test('«أخرى» مجموعة واحدة أخيرة للمخصص وبلا نوع، والقرارات بتعريف الصفحة حين تُمرَّر', () => {
+  const full = { orgs: [], council_kinds: [{ id: 'audit', label_ar: 'مراجعة' }, { id: 'risk', label_ar: 'مخاطر' }],
+    councils: [['a', 'exec'], ['b', 'audit'], ['c', 'risk'], ['d', null], ['e', 'founding']].map(([id, kind]) => ({ id, name_ar: 'س ' + id, kind, is_active: true })) };
+  const g = buildCouncilCards(full, { group: 'type', other: true, pendingOf: (id) => (id === 'a' ? 4 : 0) });
+  assert.deepEqual(g.groups.map(x => [x.name, x.cards.length]), [['تأسيسي', 1], ['تنفيذي', 1], ['أخرى', 3]]);
+  assert.equal(g.all.find(x => x.id === 'a').pending, 4);
+  assert.equal(g.groups[2].cards.find(x => x.id === 'b').kind.label, 'مراجعة');
+  assert.equal(CARD_STATUS.late.ar, 'متطلبات متأخرة');
 });
