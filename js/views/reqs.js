@@ -21,12 +21,12 @@ import { riyadhToday, addDays, dualDate } from '../dates.js';
 import { currentScope, scopeCouncilIds, councilInScope, hashRoute } from '../scope.js';
 
 function replaceRoute(router, patch) {
-  const { params } = hashRoute();
+  const { view, params } = hashRoute();   /* الصفحة المضيفة للمصفوفة: #councils أو #org أو #reqs القديمة */
   const next = { ...params, ...patch };
-  for (const k of Object.keys(next)) if (next[k] == null || next[k] === '') delete next[k];
+  for (const k of Object.keys(patch)) if (next[k] == null || next[k] === '') delete next[k];   /* f_o الفارغ «الكل» الصريح يبقى */
   const qs = new URLSearchParams(next).toString();
-  history.replaceState(history.state, '', `#reqs${qs ? '?' + qs : ''}`);
-  if (router) router.currentRoute = { view: 'reqs', params: next };
+  history.replaceState(history.state, '', `#${view}${qs ? '?' + qs : ''}`);
+  if (router) router.currentRoute = { view, params: next };
   return next;
 }
 const cell = (r) => r
@@ -45,29 +45,34 @@ export function renderReqs(root, store, router, params = {}) {
   renderMatrix(root, store, router, params, all);
 }
 
-function renderMatrix(root, store, router, params, all) {
+/**
+ * مصفوفة المجالس × المتطلبات: في «كل المجالس» وصفحة الكيان (cv=reqs) وفي #reqs القديمة.
+ * opts: writeParams(patch) يكتب ql/qk/qs/qo في رابط الصفحة المضيفة، again() يعيد رسمها، lensDefault التجميع بلا ql،
+ *       embedded بلا عنوان (للصفحة عنوانها)، oneOrg داخل كيان: بلا رأس كيان، lead للقراءة بلا أفعال جماعية.
+ */
+export function renderMatrix(root, store, router, params, all, { writeParams = (p) => replaceRoute(router, p), again = null, lensDefault = 'org', embedded = false, oneOrg = false, lead = false } = {}) {
   const ids = scopeCouncilIds(store, currentScope(store));
   const councils = all.filter(c => councilInScope(store, c.id, ids));
   const today = riyadhToday();
-  const lens = params.ql === 'kind' ? 'kind' : 'org';
+  const lens = LENSES[params.ql] ? params.ql : lensDefault;
   const f = { kind: params.qk || '', status: REQ_STATES[params.qs] ? params.qs : '', overdue: params.qo === '1' };
   const M = reqMatrix(store.full, councils, { orgs: store.full?.orgs || [], kinds: store.councilKinds || [], lens, today, ...f });
   const kinds = store.councilKinds || [];
   const kindOf = (c) => kindLabel('council', resolveKind('council', c, { kinds }), kinds);   /* S1 */
-  const unseeded = councils.filter(c => canEditReqs(store, c) && seedRows(store.full, c).length);
-  const incomplete = councils.filter(c => canEditReqs(store, c) && reqsOf(store.full, c, today).some(r => r.status !== 'done' && r.status !== 'na'));
-  const draw = () => renderReqs(root, store, router, hashRoute().params);
+  const unseeded = lead ? [] : councils.filter(c => canEditReqs(store, c) && seedRows(store.full, c).length);
+  const incomplete = lead ? [] : councils.filter(c => canEditReqs(store, c) && reqsOf(store.full, c, today).some(r => r.status !== 'done' && r.status !== 'na'));
+  const draw = again || (() => renderReqs(root, store, router, hashRoute().params));
   /* S3 (R2): عدسة الكيان في «منظومة قيمة»: الكيان بترتيبه ثم نوع المجلس، و«بلا كيان» آخراً؛ داخل كيان بلا رأس كيان */
-  const top = lens === 'org' && atTopLevel(store);
+  const top = lens === 'org' && (embedded || atTopLevel(store));
   const groupsView = lens !== 'org' ? M.groups
     : top ? groupByEntity(M.groups.flatMap(g => g.rows), r => r.council.id, store.full, { kindType: 'council' }).map(eg => {
       const rows = eg.kindGroups.flatMap(k => k.items);
-      return { key: eg.key, name_ar: eg.name, eg, rows, kinds: eg.kindGroups, agg: groupAggregate(rows) };
+      return { key: eg.key, name_ar: eg.name, eg, rows, ...(oneOrg ? { head: false } : {}), kinds: eg.kindGroups, agg: groupAggregate(rows) };
     })
     : M.groups.map(g => ({ ...g, head: M.groups.length > 1 ? undefined : false }));
   root.innerHTML = `
     <section class="rq-hero">
-      <div><h2 class="rq-h">متطلبات المجالس</h2>
+      <div>${embedded ? '' : '<h2 class="rq-h">متطلبات المجالس</h2>'}
         <p class="rq-sub">${M.count} ${M.count === 1 ? 'مجلس' : 'مجالس'} · ${LENSES[lens]}</p></div>
       <div class="rq-acts">
         ${unseeded.length ? `<button type="button" class="btn sm primary" data-seed-all>＋ أضف المتطلبات من القوالب (${unseeded.length})</button>` : ''}
@@ -103,9 +108,9 @@ function renderMatrix(root, store, router, params, all) {
         </tbody>`).join('')}
       </table></div>` : '<p class="rq-empty">لا مجالس تطابق الفلاتر.</p>'}`;
 
-  root.querySelectorAll('[data-lens]').forEach(b => b.addEventListener('click', () => { replaceRoute(router, { ql: b.dataset.lens === 'org' ? '' : b.dataset.lens }); draw(); }));
+  root.querySelectorAll('[data-lens]').forEach(b => b.addEventListener('click', () => { writeParams({ ql: b.dataset.lens === lensDefault ? '' : b.dataset.lens }); draw(); }));
   root.querySelectorAll('[data-f]').forEach(el => el.addEventListener('change', () => {
-    replaceRoute(router, { [el.dataset.f]: el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value }); draw();
+    writeParams({ [el.dataset.f]: el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value }); draw();
   }));
   root.querySelector('[data-seed-all]')?.addEventListener('click', () => confirmDlg({ title: 'أضف المتطلبات من القوالب',
     message: `تُضاف متطلبات القوالب الناقصة إلى ${unseeded.length} ${unseeded.length === 1 ? 'مجلس' : 'مجالس'}: ${unseeded.map(c => `«${c.name_ar}» (${seedRows(store.full, c).length})`).join('، ')}.`,

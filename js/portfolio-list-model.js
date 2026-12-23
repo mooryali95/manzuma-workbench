@@ -12,7 +12,7 @@ import { textMatch } from './filter-model.js';
 const S = (v) => (v == null ? '' : String(v));
 
 /**
- * portfolioGroups(ctx, { orgId, q, level }) → { groups, direct, outside, outsideList, total, n }
+ * portfolioGroups(ctx, { orgId, q, level }) → { groups, direct, outside, outsideList, total, n (المعروض), all (قبل البحث) }
  *  groups: [{ kind, label, n, works, late, rows }] بترتيب الأنواع؛ الصفوف: الأكثر تأخراً ثم المعرّض ثم ترتيب الكيان ثم الاسم.
  *  direct: أعمال مرتبطة بمجالس الكيان بلا محفظة (تُسرد ولا تُعدّ). total: أعمال المحافظ المعروضة + outside.
  */
@@ -40,6 +40,6 @@ export function portfolioGroups(ctx, { orgId = null, q = '', level = {} } = {}) 
   const direct = new Map();
   if (org) for (const c of ctx.councils) if (ctx.orgOfCouncil(c) === org) for (const w of directInto(ctx, c.id)) if (!direct.has(w.id)) direct.set(w.id, { ...w, council: c.name_ar || '', councilId: S(c.id) });
   const outsideList = S(q).trim() ? [] : outsideWorks(ctx, org || null, level);
-  return { groups, direct: [...direct.values()], outside: outsideList.length, outsideList, n: rows.length,
+  return { groups, direct: [...direct.values()], outside: outsideList.length, outsideList, n: rows.length, all: ctx.portfolios.filter(p => !org || p.org === org).length,
     total: org || S(q).trim() ? groups.reduce((a, g) => a + g.works, 0) + outsideList.length : countedRows(ctx).length };
 }

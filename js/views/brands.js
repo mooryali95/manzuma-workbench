@@ -1,15 +1,13 @@
 /**
  * views/brands.js  (v6.12، أُعيد تصميمها v6.41)
  *  v6.41: البراند هو المنتج. لا يُضاف البراند منفصلاً: تُختار المنتجات التي تكون براندات من قائمة اختيار،
- *         ولكل براند خطة احترافية مستقلة من المخطِّط، ومعرض يُظهر البراندات كلها بخطتها وتطبيقاتها.
+ *         ولكل براند خطة احترافية مستقلة من المخطِّط. المعرض كله في «كل البراندات» (components/brand-gallery.js).
  *  - إلغاء اختيار المنتج يُخفي براندَه ولا يمسح وسومه ولا خطته (وإعادة اختياره تُرجعه كما كان)
  *  - براند + جهة = مبادرة «البراند – الجهة» (إنشاء جديد أو تحويل عنصر قائم)
  *  - وسم عنصر قائم بالبراند، ومهام البراند
  */
 
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { groupByEntity } from '../entity-group-model.js';
-import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { crumbsOf } from '../components/crumbs.js';   /* S3 */
 import { LEVEL, pathOf, nodeLabel, isUnder, taskKey, brandInitiativeName, canNest } from '../tasks-model.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
@@ -21,12 +19,12 @@ import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { hubTabsHtml } from '../components/hub-tabs.js';
 import { renderPlanView } from '../components/planner-view.js';
-import { HEALTH, norm } from '../plan-pick.js';
+import { norm } from '../plan-pick.js';
 import { icon } from '../icons.js';
 import { journeyHtml, wireJourney } from './brand-journey-ui.js';   /* U5 */
-import { brandsOfOrg, brandLiveOrgs } from '../level-model.js';   /* V2 */
 
 const TABLE_OF = { product: 'products', initiative: 'initiatives', project: 'projects' };
+const ALL_BRANDS = '#councils?gv=brands&f_o=';
 let pickQuery = '';
 
 export function renderBrands(root, store, router, params = {}) {
@@ -35,17 +33,15 @@ export function renderBrands(root, store, router, params = {}) {
       <div class="tk-setup">لتفعيل البراندات طبّق ترحيل <code>supabase/migrations/v6_10_brands_tasks.sql</code> ثم أعد التحميل.</div>`;
     return;
   }
-  /* V2: داخل كيان (f_o) يعرض تبويب «البراندات» براندات الكيان (الأساس والمرتبطة)؛ الاختيار يرى الكل */
-  const lvOrg = String(params.f_o || '').split(',').filter(Boolean);
-  const inOrg = !params.pick && lvOrg.length === 1 && store.orgsEnabled ? new Set(brandsOfOrg(store.full, lvOrg[0]).map(x => x.id)) : null;
-  const brands = inOrg ? store.brands.filter(x => inOrg.has(String(x.id))) : store.brands;
-  const egTop = !inOrg && atTopLevel(store);   /* S3 (R2): البراندات تحت كياناتها في «منظومة قيمة» */
+  const brands = store.brands;   /* المعرض في «كل البراندات» وصفحة الكيان؛ هنا براند واحد أو قائمة الاختيار */
   const H = store.hierarchy;
   const canWrite = store.canWrite;
   /* اختيار البراندات ينشئ براندات ويحدّث المنتجات مباشرة، فهو للمحرر لا للمقترِح */
   const canPick = canWrite && !store.isProposer;
   const picking = canPick && !!params.pick;
-  const b = brands.find(x => String(x.id) === String(params.b)) || brands.find(x => String(x.id) === String(params.f_b || '')) || brands[0] || null;
+  /* البراند المطلوب نفسه أو لا شيء: لا يُفتح براند آخر مكانه بصمت */
+  const want = String(params.b || params.f_b || '');
+  const b = want ? brands.find(x => String(x.id) === want) || null : null;
   const entities = (store.full.entities || []).slice().sort((x, y) => String(x.name_ar).localeCompare(String(y.name_ar), 'ar'));
   const entName = (id) => entities.find(e => String(e.id) === String(id))?.name_ar || '—';
   const go = (patch) => router.navigate('brands', { ...(params.b && b ? { b: b.id } : {}), ...(picking ? { pick: 1 } : {}), ...patch });
@@ -64,26 +60,6 @@ export function renderBrands(root, store, router, params = {}) {
   const apps2 = apps.filter(n => n.key !== originNode?.key);
   const withEnt = apps2.filter(n => n.entityId);
   const outputs = apps2.filter(n => pctOf(n) >= 100);
-
-  /* بطاقة كل براند في المعرض: منتجه ومفهومه ومحفظته، وخطته، وتطبيقاته */
-  const brandCard = (x) => {
-    const o = store.brandOrigin(x.id);
-    const on = H.nodes.get('item:' + o?.id);
-    const path = on ? pathOf(H.nodes, on.key) : [];
-    const concept = path.find(n => n.kind === 'concept') || (on ? H.nodes.get('concept:' + on.lineId) : null), pf = path.find(n => n.kind === 'portfolio');
-    const plan = x.planner_project_id ? store.planOf(x) : null;
-    const pct = plan && Number.isFinite(Number(plan.overall_pct)) && plan.overall_pct !== null && plan.overall_pct !== '' ? Math.round(Number(plan.overall_pct)) : null;
-    const h = HEALTH[plan?.health];
-    const nApps = H.list.filter(n => n.level === 'item' && String(n.brandId) === String(x.id) && n.key !== on?.key).length;
-    return `<a class="bx-card${b && x.id === b.id ? ' on' : ''}" href="#brands?b=${attr(x.id)}" style="--br:${attr(x.color || '#8A6D2F')}"${b && x.id === b.id ? ' aria-current="true"' : ''}>
-      <span class="bx-top"><b class="bx-name">◆ ${esc(nm(x.name))}</b>${!o ? '<span class="bx-tag">بلا منتج</span>' : ''}</span>
-      <span class="bx-path">${concept ? `💡 ${esc(nm(concept.name))}` : ''}${pf ? ` <i>·</i> 🗂 ${esc(nm(pf.name))}` : ''}${!concept && !pf ? (o && store.life.isLive('products', o) ? `📦 ${esc(nm(o.name))}` : 'براند قديم بلا منتج أصل') : ''}</span>
-      <span class="bx-plan">${x.planner_project_id
-        ? `<span class="bx-bar"><i style="width:${pct ?? 0}%"></i></span><span class="tnum">${pct !== null ? pct + '%' : '—'}</span>${h ? `<span class="pp-h ${h.cls}">${h.label}</span>` : ''}`
-        : '<span class="bx-noplan">بلا خطة بعد</span>'}</span>
-      <span class="bx-meta tnum">${nApps ? `${nApps} ${nApps === 1 ? 'تطبيق' : nApps === 2 ? 'تطبيقان' : 'تطبيقات'}` : 'لا تطبيقات بعد'}</span>
-    </a>`;
-  };
 
   /* قائمة اختيار البراندات: منتجات المجلس الحالي مجمّعة بمفاهيمها */
   const pickerHtml = () => {
@@ -133,10 +109,9 @@ export function renderBrands(root, store, router, params = {}) {
     </section>
     ${picking ? pickerHtml() : ''}
 
-    ${brands.length ? `<section class="bx-gallery${egTop ? ' eg-flow' : ''}" aria-label="كل البراندات">${egTop
-      ? entityGroupsHtml(groupByEntity(brands, () => null, store.full, { kindType: null, getOrgId: x => brandLiveOrgs(store.full, (store.full?.brands || []).find(r => String(r.id) === String(x.id)) || x)[0] ?? null }), (arr) => arr.map(brandCard).join(''), { isOwner: isOwnerOf(store), orgTag: 'h3', showKinds: false })
-      : brands.map(brandCard).join('')}</section>`
-      : `<div class="tk-empty">لا براندات بعد. ${canPick ? 'اختر من منتجاتك ما يكون برانداً من «☑ اختر البراندات».' : 'يختارها المحرر من المنتجات.'}</div>`}
+    <p class="tk-sub"><a href="${ALL_BRANDS}" data-all-brands>كل البراندات ←</a></p>
+    ${want && !b ? '<div class="tk-empty" data-brand-missing>هذا البراند غير متاح لك.</div>'
+      : !brands.length && !picking ? `<div class="tk-empty">لا براندات بعد. ${canPick ? 'اختر من منتجاتك ما يكون برانداً من «☑ اختر البراندات».' : 'يختارها المحرر من المنتجات.'}</div>` : ''}
 
     ${b ? `
     ${crumbsOf(store, { kind: 'brand', id: b.id })}
@@ -217,7 +192,7 @@ export function renderBrands(root, store, router, params = {}) {
             <select id="br-par">${parents.map(n => `<option value="${attr(n.key)}" ${n.key === originNode?.key ? 'selected' : ''}>${esc(pathOf(H.nodes, n.key).map(n => nm(nodeLabel(n))).join(' › '))}</option>`).join('')}</select></label>
           <button class="btn primary sm" id="br-apply" ${freeEnts.length && parents.length ? '' : 'disabled'}>أنشئ المبادرة</button>
         </div>
-        <p class="tk-sub sm">الجهات تُدار من «الورشة» ← الكيانات.</p>
+        <p class="tk-sub sm">الجهات تُدار من «الورشة» ← الجهات.</p>
       </section>
 
       <section class="br-card">

@@ -1,61 +1,43 @@
-import { resolveHome } from '../hierarchy-model.js';
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { workBadgesHtml } from '../components/work-badges.js';
-import { cxTagHtml } from '../components/context-bar.js';   /* R3: شارة المجلس تضبط رقاقة السياق */
 /**
- * views/councils.js  (v6.1)
- * صفحة المجالس: المستوى الأعلى فوق كل المجالس التنفيذية.
- *  - مؤشرات موحّدة عبر كل المجالس (محفظة المحافظ)
- *  - بطاقة لكل مجلس: الإنجاز، الحجم، الصحة، توزيع المحافظ
- *  - أبرز المخاطر عبر المجالس (العناصر ذات المراحل المتأخرة)
- * الدخول لمجلس يبدّل نطاق التطبيق كله إليه (الشجرة، المحافظ، الورشة).
+ * views/councils.js — صفحة «الكيانات» (#councils) بأزرارها الأربعة:
+ *   الكيانات (الافتراضي): كل كيان بمجالسه ومحافظه: المكتمل والناقص والمتأخر · gv=councils كل المجالس · gv=pf كل المحافظ · gv=brands كل البراندات.
+ * رأس واحد لها كلها: الاسم والتاريخ، وجملة الحكم، وسطر أرقام كل رقم فيه رابط إلى قائمته.
+ * الأرقام من سياق رسمة واحد (components/board-context.js)، فمجموع الصفوف = رقم الرأس. القيادة والتشغيل بالصفحة نفسها، والأفعال في التشغيل وحده.
+ * الأزرار الثلاثة الأخيرة تُحمَّل عند الحاجة. وهنا نموذج المجلس (councilForm) لكل من ينشئ مجلساً أو يعدّله.
  */
 
-import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
-import { ownStatus, STATUS_LABEL } from '../lifecycle-model.js';
+import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
 import { uid } from '../models.js';
-import { escapeText, escapeAttr } from '../utils.js';
-import { followUp } from '../decisions-model.js';
-import { scopeHealth, latePhases } from '../metrics.js';
-import { buildOrbit, flowSentence, planSignals } from '../orbit-model.js';
-import { verdictFn, verdictOf, verdictTally, worksInCouncils, withHidden } from '../health-model.js';   /* R1: مصدر الأرقام الواحد */
-import { taskInOrgScope } from '../task-pf-model.js';   /* R1: «مهامي» بالمستوى */
-import { renderFilterPanel } from '../components/filter-panel.js';
-import { getFilter, syncFilter, saveFilter, pageFilterParams, sortCouncils, parseHash } from '../filter-model.js';
-import { todayISO } from '../tasks-model.js';
-import { pageDate, riyadhToday } from '../dates.js';
-import { rollupProgress, progressOf, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
-import { count, beside } from '../ar.js';
-import { healthListHref } from '../dash-model.js';
+import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { nextOrder } from '../order-model.js';
+import { currentScope, resolveScope } from '../scope.js';   /* النطاق أعلى اليمين */
+import { parseHash, encodePageFilter } from '../filter-model.js';
 import { parseScoped, serializeFilters } from '../filters.js';
-import { activeFilter, taggedCouncils } from '../context-model.js';
-import { seesPortfolios } from '../visible-works.js';
-import { openObjectSheet } from '../components/object-sheet.js';
-import { wireReorderList, reorderAuth } from '../components/reorder.js';   /* v6.65 */
-import { nextOrder, canReorder } from '../order-model.js';   /* v6.62: ⚙ المجلس ← ورقة الإجراءات */
-import { incomingCouncilCounts, linksOn } from '../links-model.js';   /* S-2 */
-import { seatsOn } from '../seats-model.js';   /* U3 */
-import { reqsOn } from '../reqs-model.js';   /* U4 */
-import { prefs } from '../prefs.js';
+import { pageDate } from '../dates.js';
+import { count } from '../ar.js';
+import { healthListHref } from '../dash-model.js';
+import { pulseHref, NEED_TYPES } from '../cockpit-model.js';
+import { ctxHref, orgsInFilter, taggedCouncils } from '../context-model.js';
+import { verdictTally } from '../health-model.js';
+import { resolveLevel, TOP, nameAtLevel, liveBrand, brandLiveOrgs } from '../level-model.js';
+import { seatsOn } from '../seats-model.js';
+import { reqsOn } from '../reqs-model.js';
+import { homeCards } from '../home-model.js';
+import { orgLens } from '../lenses-model.js';
+import { entityCardModel, attentionBasis } from '../entity-grid-model.js';
+import { entitiesBoard, orgHref } from '../entities-board-model.js';
 import { isLeadView } from '../components/hub-tabs.js';   /* R2 */
-import { leadTallyLine } from '../exec-summary-model.js';
-import { currentScope, scopeCouncilIds, councilInScope, effectiveParams } from '../scope.js';   /* النطاق أعلى اليمين */
-import { resolveLevel, TOP, nameAtLevel, brandWorks } from '../level-model.js';
-import { buildCouncilCards, groupingOf, GROUPINGS, CARD_STATUS } from '../council-card-model.js';   /* Q4 */
-import { councilCardHtml, groupSummaryHtml } from '../components/council-card.js';
-import { requestCardCompletion, scheduleMeeting, canActOn } from '../council-card-actions.js';
-import { scopeKpis, scopeVerdict, verdictLine, namedOrbit, orbitKeep } from '../components/scope-kpis.js';   /* T1 */
-import { basisNote, isPendingDecision } from '../kpi-model.js';
-import { basisChip, glossaryHtml } from '../components/kpi-glossary.js';
-import { isDone as isDoneWork } from '../health-model.js';
+import { cockpitModel, viewAccess, unfilteredNote } from '../components/cockpit.js';
+import { scopeKpis, scopeVerdict, verdictLine } from '../components/scope-kpis.js';   /* T1 */
+import { basisChip, glossaryHtml, decHref } from '../components/kpi-glossary.js';
+import { createdHtml } from '../components/created-by.js';
+import { boardContext, contextCards } from '../components/board-context.js';
 
-const ITEM_TABLES = ['products', 'initiatives', 'projects'];
-const today = () => riyadhToday();   /* v6.58: يوم الرياض لا يوم الجهاز */
-const cnFilter = getFilter('councils');   /* v6.14 */
-let cnSort = prefs.get('cn_sort') || 'risk';
-
+const S = (v) => (v == null ? '' : String(v));
+const SCOPE_KEYS = ['f_o', 'f_c', 'f_pf', 'f_b', 'f_e'];
+const TITLES = { entities: 'الكيانات', councils: 'كل المجالس', pf: 'كل المحافظ', brands: 'كل البراندات' };
 const COLORS = [
   { value:'#8B6914', label:'ذهبي' },  { value:'#085041', label:'أخضر' },
   { value:'#3C3489', label:'بنفسجي' }, { value:'#8A2C2C', label:'عنابي' },
@@ -63,402 +45,185 @@ const COLORS = [
 ];
 const ICONS = ['🏛','🎯','📣','💼','🧭','⚙','🌱','🛡','📈','🤝'];
 
-/* ─── الحسابات ───────────────────────────────────────────────────── */
-/* inBrand: على مستوى البراند تُعدّ أعماله وحدها، ومعها ما يحملها من محافظ ومفاهيم؛ فأرقام البطاقة والجملة والقائمة لشيء واحد */
-function councilStats(store, council, pfId, inBrand = null, brandId = null) {
-  const s = { ...store.scopeFor(council.id) };
-  if (inBrand) {
-    for (const tb of ITEM_TABLES) s[tb] = (s[tb] || []).filter(inBrand);
-    const homes = ITEM_TABLES.flatMap(tb => s[tb].map(it => resolveHome(it, store.full)));
-    const cs = new Set(homes.map(h => String(h.conceptId ?? '')));
-    s.concepts = (s.concepts || []).filter(c => cs.has(String(c.id)) || String(c.brand_id ?? '') === String(brandId));
-    const ps = new Set([...homes.map(h => String(h.portfolioId ?? '')), ...s.concepts.map(c => String(c.portfolio_id ?? ''))]);
-    s.portfolios = (s.portfolios || []).filter(p => ps.has(String(p.id)));
-  }
-  if (pfId) {
-    s.portfolios = (s.portfolios || []).filter(p => String(p.id) === String(pfId));
-    for (const tb of ITEM_TABLES) s[tb] = (s[tb] || []).filter(it => resolveHome(it, store.full).portfolioId === String(pfId));
-    s.concepts = (s.concepts || []).filter(c => String(c.portfolio_id) === String(pfId));
-  }
-  const t = today();
-  const phasesBy = new Map();
-  for (const p of s.project_phases || []) {
-    const k = String(p.item_id);
-    (phasesBy.get(k) || phasesBy.set(k, []).get(k)).push(p);
-  }
-  const items = ITEM_TABLES.flatMap(tb =>
-    (s[tb] || []).filter(i => i.is_active !== false).map(i => ({ ...i, _tb: tb })));
-  /* v6.58 (L-02/L-13): الإنجاز من progressOf الموحّدة (الأعمال فقط، موزوناً بالمدة، وما بلا خطة خارج المقام) */
-  const ctx = storeCtx(store, t);
-  /* P1a: الإنجاز والمراحل المتأخرة وأبرز المخاطر بفترة شريط السياق ووسومه كالحكم؛ وعدد الهيكل (items) كامل */
-  const cx = activeFilter();
-  const live = cx ? items.filter(cx) : items;
-  const roll = rollupProgress(live, ctx);
-  let overdue = 0, blocked = 0, done = 0;
-  const risks = [];
-  for (const it of live) {
-    const ph = phasesBy.get(String(it.id)) || [];
-    /* v6.69 (PMO-3): الموقوف لا يُعدّ في التأخر والتعثّر والمخاطر (كالمدار) */
-    if (!ph.length || store.life?.isPaused?.(it._tb, it)) continue;
-    const prog = progressOf(it, ctx).pct;
-    const late = latePhases(ph, t).length;   /* v6.75: من metrics.js */
-    overdue += late;
-    if (ph.some(p => p.status === 'blocked')) blocked++;
-    if (ph.every(p => p.status === 'completed')) done++;
-    if (late) risks.push({ item: it, late, prog, council });
-  }
-  /* v6.7: ما ينتظر المجلس في اجتماعه */
-  const pending = items.filter(i => (i._tb === 'projects' || i._tb === 'initiatives') && String(i.orbit_decision || '').trim()).length;
-  /* v6.69 (PMO-4): تكليفات الأعمال الحية فقط، كالمدار والموجز */
-  const fu = followUp(s.decisions || [], items.map(i => i.id));
-  const pfs = (s.portfolios || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
-  const pfCount = (pf) => (s.concepts || []).filter(c => String(c.portfolio_id) === String(pf.id) && c.is_active !== false).length;
-  return {
-    portfolios: pfs.map(pf => ({ pf, n: pfCount(pf) })),
-    concepts: (s.concepts || []).filter(c => c.is_active !== false).length,
-    products: (s.products || []).filter(i => i.is_active !== false).length,
-    initiatives: (s.initiatives || []).filter(i => i.is_active !== false).length,
-    projects: (s.projects || []).filter(i => i.is_active !== false).length,
-    items: items.length,
-    avg: roll.pct ?? 0, pct: roll.pct, coverage: roll.coverage, all: items, live,
-    tracked: roll.coverage.withPlan, overdue, blocked, done, risks,
-    pending, actionsOpen: fu.open.length, actionsLate: fu.overdue
-  };
-}
+/* الأزرار غير الافتراضية تُجلب مرة عند أول فتح، ثم تُرسم مباشرة */
+const loaders = {
+  councils: () => import('../components/council-list.js'),
+  pf: () => Promise.all([import('../components/portfolio-list.js'), import('../portfolio-list-model.js')]).then(([a, b]) => ({ ...a, ...b })),
+  brands: () => import('../components/brand-gallery.js'),
+  loose: () => import('../components/portfolio-list.js')
+};
+const loaded = {};
+const loadPart = (k) => (loaded[k] ? Promise.resolve(loaded[k]) : loaders[k]().then(m => (loaded[k] = m)));
 
-/* v6.75 (DM-01/DM-02): صحة المجلس وعدّاد تأخره من metrics.js — العدّاد نفسه في المدار والموجز */
-const health = (st) => scopeHealth({ late: st.late || 0, blocked: st.blocked, overWip: st.overWip, tracked: st.tracked });
-
-/* ─── الرسم (v6.14: لوحة قيادة) ─────────────────────────────────
-   الترتيب من السؤال إلى التفصيل: جملة الحكم ← ما يحتاج انتباهك الآن
-   ← أربعة مؤشرات ← المجالس (فلترة وترتيب) ← أبرز المخاطر. */
-export function renderCouncils(root, store, router, access = null, opts = {}) {
-  const lead = isLeadView(opts);   /* R2: «القيادة» بطاقات وملخص بلا أدوات؛ «التشغيل» الأدوات كاملة */
-  syncFilter('councils');   /* الفلاتر من الرابط (fq/fs_/ff) */
-  const scope = currentScope(store);
-  const scopeIds = scopeCouncilIds(store, scope);
-  const scoped = scopeIds.length > 0;
-  const councils = scoped ? store.councils.filter(c => councilInScope(store, c.id, scopeIds)) : store.councils;
-  const isOwner = !store.auth || store.auth.isOwner;
-  const inTag = taggedCouncils();
-  const { params } = parseHash(location.hash);
+/* مستوى الصفحة: بلا نطاق في الرابط = كل الكيانات (لا المحفوظ)، والمجالس المختارة في f_c تضيّقها */
+function pageScope(store, params) {
+  const p = SCOPE_KEYS.some(k => k in params) ? params : { ...params, f_o: '' };
   let level = TOP;
-  try { if (store.orgsEnabled) level = resolveLevel('councils', effectiveParams(params), store.full); } catch { level = TOP; }
-  const inBrand = brandWorks(store.full, level);   /* مستوى البراند: أعماله وحدها في كل رقم */
-  const hidden = !seesPortfolios(access);   /* P1a: بلا «المحافظ» الأعمال محجوبة: لا حكم ولا «0 متأخر» */
-  const om = namedOrbit(buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id), portfolioId: scope.pfId }, Date.now(), orbitKeep(inBrand), { verdictOf: verdictFn(store) }));   /* L1: «متأخر» من الحكم الموحّد؛ P1a: وبسياق الشريط */
-  const orbitBy = new Map(om.sectors.map(sc => [sc.id, sc]));
-  const rows = councils.map(c => {
-    const st = councilStats(store, c, scope.pfId, inBrand, level.brandId);
-    const sec = orbitBy.get(c.id);
-    const its = om.items.filter(i => i.council?.id === c.id);
-    st.open = sec?.open || 0; st.wip = sec?.wip || 0; st.overWip = !!sec && sec.open > sec.wip;
-    /* P1a: قرارات المجلس بتعريف kpi-model على أعماله المعدودة (منها المنتجات)، لا أعمال المدار وحدها */
-    const cw = worksInCouncils(store, [c.id], { pfId: scope.pfId, access, level });
-    st.hidden = hidden;
-    st.decisions = hidden ? its.filter(i => i.decision).length : cw.filter(isPendingDecision).length;
-    st.critical = its.reduce((a, i) => a + (i.criticalLate || 0), 0);
-    /* R1: «متأخر» المجلس من عدّاد الحكم الواحد على أعماله (منتجات ومبادرات ومشاريع) كنظرة وكل المحافظ */
-    st.late = verdictTally(store, cw, today()).late;
-    return { c, st, h: health(st) };
+  try { if (store.orgsEnabled) level = resolveLevel('councils', p, store.full); } catch { level = TOP; }
+  const scope = resolveScope('councils', p, store);
+  const picked = (scope.councilIds || []).map(S);
+  return { p, level, councils: picked.length ? (store.councils || []).filter(c => picked.includes(S(c.id))) : null };
+}
+
+/* سطر الأرقام: كل رقم رابط إلى قائمته، والصفر نص خافت */
+const numHtml = (key, label, n, href, tone = '') => `<li class="cn-num${n && tone ? ' ' + tone : ''}${n ? '' : ' zero'}" data-one="${key}" data-n="${n}">${n && href ? `<a href="${attr(href)}">${esc(label)} <b class="tnum">${n}</b></a>` : `<span>${esc(label)} <b class="tnum">${n}</b></span>`}</li>`;
+const back = (href) => href + '&bk=councils';   /* إلى أين يعود «رجوع» من قائمة الرقم */
+
+export function renderCouncils(root, store, router, access = null, opts = {}) {
+  const lead = isLeadView(opts), acc = access || viewAccess(store);
+  const { params } = parseHash(location.hash);
+  const seePf = acc.canSee('portfolios') !== false;
+  let gv = TITLES[params.gv] && params.gv !== 'entities' ? params.gv : 'entities';
+  if ((gv === 'pf' && !seePf) || (gv === 'brands' && !store.brandsEnabled)) gv = 'entities';
+  if (gv === 'entities' && !store.orgsEnabled) gv = 'councils';
+  const { p, level, councils } = pageScope(store, params);
+  const brand = level.brandId ? liveBrand(store.full, level.brandId) : null;
+  const B = boardContext(store, { level, councils, access: acc, whole: gv === 'entities' && !councils });
+  const neither = !seePf && acc.canSee('tree') === false;
+  const cards = contextCards(store, B);
+
+  /* الحكم والأرقام: المحدِّد الواحد (كالملخص)، ومجالس مختارة بأعمالها وحدها */
+  const tally = verdictTally(store, B.works, B.today);
+  const K = councils ? null : scopeKpis(store, p);
+  const V = K ? K.verdict : scopeVerdict(store, B.councils.map(c => c.id), { access: acc, today: B.today, level,
+    name: nameAtLevel(store.full, level, B.councils.length === 1 ? B.councils[0].name_ar : councils ? 'المجالس المختارة' : 'المنظومة') });
+  const decN = K ? K.pendingDecisions : V.decisions || 0;
+  const f = parseScoped(p), q = new URLSearchParams({ f_o: '', ...serializeFilters(f) });
+  const open = cards.all.filter(c => c.status !== 'complete').length;
+  const asks = seatsOn(store) || reqsOn(store);
+  const openHref = ctxHref('#councils?' + new URLSearchParams({ gv: 'councils', f_o: level.orgId || '', ...(level.brandId ? { f_b: level.brandId } : {}), ...(params.f_c ? { f_c: params.f_c } : {}), ...encodePageFilter({ q: '', sets: { cs: ['late', 'needs'] }, flags: {} }) }));
+  const numbers = [
+    seePf && numHtml('works', 'أعمال', tally.n, ctxHref('#board?' + q)),
+    seePf && numHtml('late', 'متأخر', tally.late, back(healthListHref('late', f)), 'danger'),
+    seePf && numHtml('at_risk', 'معرّض', tally.at_risk, back(healthListHref('at_risk', f)), 'warn'),
+    seePf && numHtml('decisions', 'قرارات', decN, K ? decHref(level) : ctxHref('#orbit?' + q), 'decision'),
+    asks && B.councils.length && numHtml('open', 'مجالس ينقصها إكمال', open, openHref)
+  ].filter(Boolean);
+
+  root.innerHTML = `<section class="cn-page" data-cn-view="${gv}"${lead ? ' data-lead-page="councils"' : ''}>
+    <section class="db-hero cn-head"><div class="db-hero-text">
+      <p class="db-date">${esc(pageDate())}</p>
+      <h2 class="cn-title">${TITLES[gv]}${brand ? ` <span class="cn-brand">◆ ${esc(nm(brand.name_ar || brand.name))} <a href="${attr(ctxHref('#councils?' + new URLSearchParams({ ...(gv === 'entities' ? {} : { gv }), f_o: level.orgId || '' })))}" aria-label="ألغِ حصر البراند">✕</a></span>` : ''}</h2>
+      ${neither ? '' : `<p class="db-verdict" role="status">${verdictLine(V)}</p>`}
+      ${numbers.length ? `<ul class="cn-nums" role="list">${numbers.join('')}</ul>` : ''}
+      ${brand && gv !== 'brands' ? '<p class="it-muted cn-hint" data-whole-council>المقاعد والمتطلبات للمجلس كله.</p>' : ''}
+      ${unfilteredNote('الفلتر يصفّي الأعمال وأرقامها؛ والمقاعد والمتطلبات والبراندات للكيان كله.')}
+    </div></section>
+    <div class="cn-body" data-cn-body></div>
+    ${seePf ? glossaryHtml() : ''}
+  </section>`;
+
+  const host = root.querySelector('[data-cn-body]');
+  const again = () => { if (root.isConnected && parseHash(location.hash).view === 'councils') renderCouncils(root, store, router, access, opts); };
+  if (gv === 'entities') return drawEntities(host, store, router, { B, cards, level, brand, params, p, lead, neither, seePf });
+  const draw = (m) => ({ councils: drawCouncils, pf: drawPortfolios, brands: drawBrands })[gv](host, store, router, m, { B, level, brand, params, lead, seePf, again, works: tally.n });
+  if (loaded[gv]) return void draw(loaded[gv]);
+  host.innerHTML = '<p class="it-muted" role="status">جارٍ التحميل…</p>';
+  loadPart(gv).then(m => { if (host.isConnected) draw(m); }, () => {
+    if (!host.isConnected) return;
+    host.innerHTML = '<p class="cn-empty idle" role="alert">تعذّر تحميل القائمة. <button type="button" class="btn sm" data-retry>أعد المحاولة</button></p>';
+    host.querySelector('[data-retry]').addEventListener('click', again);
   });
-  const sum = (k) => rows.reduce((a, r) => a + r.st[k], 0);
-  /* R1: أعمال النطاق وعدّاد حكمها: الأرقام نفسها في «نظرة» و«كل المحافظ» و«اليوم» */
-  const scopeWorks = worksInCouncils(store, councils.map(c => c.id), { pfId: scope.pfId, access, level });
-  const tally = withHidden(verdictTally(store, scopeWorks, today()), access);
-  /* T1: المحدِّد الواحد؛ القرارات الرسمية = على الأعمال (المدار) + الخطة بانتظار الاعتماد */
-  const K = scopeKpis(store, params);
-  /* P1a: جملة الحكم الواحدة: حكم المستوى كالملخص، ونطاق المجلس أو المحفظة من العدّاد الواحد */
-  const narrowed = !!scope.pfId || !!scope.councilId || (scoped && !scope.orgId && !scope.brandId);
-  const ofBrand = brandWorks(store.full, level) ? nameAtLevel(store.full, level, '').replace(/ في $/, '') + ': ' : '';   /* أرقام بطاقة المجلس للبراند وحده: تسمّيه */
-  const V = K && !narrowed ? K.verdict : scopeVerdict(store, councils.map(c => c.id), { pfId: scope.pfId, access, today: today(), level,
-    name: nameAtLevel(store.full, level, councils.length === 1 && !scope.pfId ? councils[0].name_ar : scope.label?.text ? String(scope.label.text).replace(/^●\s*/, '') : 'المنظومة') });
-  const decN = narrowed ? (hidden ? om.decisions.length : V.decisions) : K ? K.pendingDecisions : om.decisions.length;   /* T1: تعريف واحد (kpi-model)؛ P1a: ونطاق المجلس أو المحفظة بأعماله وحدها */
-  const decW = narrowed ? decN : K?.decisionParts.works || 0, decP = narrowed ? 0 : K?.decisionParts.plans || 0;
-  const structN = sum('items'), pfN = rows.reduce((a, r) => a + r.st.portfolios.length, 0);
-  const doneN = rows.reduce((a, r) => a + r.st.all.filter(isDoneWork).length, 0);
-  const structNote = K && !hidden ? basisNote(structN, tally.n, [{ n: doneN, label: 'منجزة أو مغلقة' }, { n: structN - doneN - tally.n, label: 'خارج الفترة أو الفلتر' }], 'الأعمال') : null;
-  const firstLate = scopeWorks.find(w => verdictOf(store, w, today()) === 'late');
-  /* v6.58: إنجاز الكل من الدالة نفسها على كل الأعمال (لا متوسط المتوسطات) */
-  const rollAll = rollupProgress(rows.flatMap(r => r.st.live), storeCtx(store, today()));
-  const avgAll = pctText(rollAll);
-  const canWrite = store.canWrite && store.councilsEnabled;
-
-  /* ما يحتاج انتباهك: كل بطاقة تفتح مكانها بالفلتر المناسب */
-  const t0 = todayISO();
-  /* R1: «مهامي» بالمستوى (taskInOrgScope: منظومة قيمة وبلا ربط ظاهرة في كل مستوى) */
-  const myOpen = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level && taskInOrgScope(store.full, t, level)) : [];
-  const myLate = myOpen.filter(t => t.due_date && t.due_date < t0).length;
-  const myToday = myOpen.filter(t => t.due_date === t0).length;
-  const critical = sum('critical');
-  const attention = [
-    { key: 'decision', n: decN, label: isOwner ? 'قرارات معلّقة' : 'قرارات معلّقة على منظومة قيمة', tone: 'decision',
-      sub: decW ? `${decW} على الأعمال${decP ? ' + خطة بانتظار الاعتماد' : ''}` : decN ? 'خطة بانتظار الاعتماد' : 'لا قرارات معلّقة', go: narrowed ? 'decisions' : 'today' },
-    { key: 'late', n: tally.late, label: beside(tally.late, ['عمل متأخر', 'عملان متأخران', 'أعمال متأخرة', 'عملاً متأخراً']), tone: 'danger',
-      sub: tally.late ? `منها «${trimText(firstLate?.name || firstLate?.name_ar || '', 26)}»` : (tally.noplan ? `${count(tally.noplan, 'work')} بلا خطة ولا مراحل: لا حكم بالتأخير` : 'لا عمل متأخر'), go: 'late' },
-    { key: 'critical', n: critical, label: 'مهام حرجة متأخرة في الخطط', tone: 'danger',
-      sub: critical ? 'على المسار الحرج في المخطِّط' : (store.planSignals || !store.adapter.getPlans ? 'المسار الحرج سليم' : 'جارٍ قراءة الخطط…'), go: 'orbit' },
-    ...(store.tasksEnabled ? [{ key: 'tasks', n: myLate + myToday, label: 'مهامي اليوم والمتأخرة', tone: myLate ? 'danger' : 'warn',
-      sub: myLate ? `${myLate} متأخرة · ${myToday} اليوم` : (myToday ? `${myToday} لليوم` : 'لا شيء لليوم'), go: 'tasks' }] : [])
-  ].filter(a => !hidden || !['decision', 'late'].includes(a.key));   /* P1a: المحجوب لا يُعرض صفراً ولا يُربط بصفحة لا يفتحها */
-  const verdictHere = hidden ? `<small class="vd-flow">${escapeText(flowSentence(om, isOwner))}</small>` : verdictLine(V, flowSentence(om, isOwner));
-
-  /* Q4: بطاقة واحدة لكل مجلس (council-card-model)؛ الترتيب من الفرز، والبحث والحالة والتجميع في النموذج */
-  const grouping = groupingOf(params);
-  const sorted = sortCouncils(rows, cnSort);
-  const rowBy = new Map(rows.map(r => [String(r.c.id), r]));
-  const cm = buildCouncilCards(store.full, { councils: sorted.map(r => r.c), level, today: today(),
-    seatsOn: seatsOn(store), reqsOn: reqsOn(store), group: grouping, byEntity: store.orgsEnabled && !!store.orgs.length && atTopLevel(store) && !(canWrite && cnSort === 'order'),
-    q: cnFilter.q, status: cnFilter.sets.cs || [] });
-  const visible = cm.cards.map(c => rowBy.get(c.id)).filter(Boolean);
-  /* v6.65: مقبض الترتيب للكاتب في فرز «الترتيب» وبلا تصفية (الترتيب يخص القائمة كاملة) */
-  const orderable = canWrite && cnSort === 'order' && grouping === 'org' && !scoped && visible.length === rows.length && visible.length > 1 && canReorder(reorderAuth(store), 'councils').ok;
-  const visIds = new Set(visible.map(r => r.c.id));
-  const risks = rows.filter(r => visIds.has(r.c.id)).flatMap(r => r.st.risks)
-    .sort((a, b) => b.late - a.late || a.prog - b.prog).slice(0, 8);
-  const cardOf = new Map(cm.all.map(c => [c.id, c]));
-  const toggleHref = (g) => { const p = { ...params }; if (g === 'org') delete p.cg; else p.cg = g;
-    const qs = new URLSearchParams(p).toString(); return '#councils' + (qs ? '?' + qs : ''); };
-  const dateStr = pageDate();   /* R1: صيغة التاريخ الواحدة (dates.js) */
-
-  if (lead) {
-    /* R2: «القيادة»: الحكم والملخص وبطاقة قراءة لكل مجلس؛ لا فرز ولا تجميع ولا فلاتر ولا ترتيب ولا «+ مجلس جديد» */
-    root.innerHTML = `<section class="lead-page" data-lead-page="councils">
-    <section class="db-hero">
-      <div class="db-hero-text">
-        <p class="db-date">${escapeText(dateStr)}</p>
-        <h2 class="cn-title">المجالس</h2>
-        <p class="db-verdict" role="status">${verdictHere}</p>
-      </div>
-    </section>
-    <p class="lead-summary" data-lead-summary>${escapeText(leadTallyLine(tally))}</p>
-    ${hidden ? '' : `<section class="kpi-strip cn-kpis db-kpis">
-      ${kpi('أعمال', tally.n, '', 'works')}
-      ${kpi('متأخر', tally.late, tally.late ? 'danger' : '', 'late')}
-      ${kpi('معرّض للخطر', tally.at_risk, tally.at_risk ? 'warn' : '', 'at_risk')}
-      ${kpi('قرارات معلّقة', decN, decN ? 'decision' : '', 'decisions')}
-    </section>`}
-    ${glossaryHtml()}
-    ${visible.length ? `<ul class="lead-cards">${visible.map(r => { const cc = cardOf.get(String(r.c.id)); return `<li><a class="lead-card" href="${escapeAttr(cc?.hrefs.open || '#council?id=' + encodeURIComponent(r.c.id))}" data-lead-card="${escapeAttr(r.c.id)}">
-      <span class="lead-card-head"><b>${escapeText(r.c.icon || '🏛')} ${escapeText(nm(r.c.name_ar || ''))}</b><small>${escapeText(nm(cc?.org?.name || ''))}</small></span>
-      <span class="lead-card-facts tnum">${escapeText(count(r.st.portfolios.length, 'portfolio'))}${hidden ? '' : inTag && !inTag.has(String(r.c.id)) ? ' · خارج الفلتر' : ` · ${escapeText(ofBrand)}متأخر ${r.st.late} · قرارات ${r.st.decisions}`}</span>
-    </a></li>`; }).join('')}</ul>` : '<div class="cn-empty idle">لا مجالس في هذا النطاق.</div>'}
-    </section>`;
-    return;
-  }
-  root.innerHTML = `
-    <section class="db-hero">
-      <div class="db-hero-text">
-        <p class="db-date">${escapeText(dateStr)}</p>
-        <h2 class="cn-title">المجالس</h2>
-        <p class="db-verdict" role="status">${verdictHere}</p>
-      </div>
-      <div class="db-hero-actions">
-        <a class="btn sm" href="#orbit">🪐 المدار</a>
-        ${canWrite && isOwner ? '<button class="btn sm primary" id="cn-add">+ مجلس جديد</button>' : ''}
-      </div>
-    </section>
-
-    <section class="db-attn" aria-label="يحتاج انتباهك الآن">
-      ${attention.map(a => `
-        <button class="db-tile ${a.n ? 't-' + a.tone : 'calm'}" data-go="${a.go}" data-flag="${a.key}" data-n="${a.n}">
-          <span class="db-tile-n tnum">${a.n ? a.n : '✓'}</span>
-          <span class="db-tile-l">${escapeText(a.label)}</span>
-          <span class="db-tile-s">${escapeText(a.sub)}</span>
-        </button>`).join('')}
-    </section>
-
-    <section class="kpi-strip cn-kpis db-kpis">
-      ${hidden ? '' : kpi('أعمال', tally.n, '', 'works') + kpi('معرّض للخطر', tally.at_risk, tally.at_risk ? 'warn' : '', 'at_risk')}
-      ${kpi(`متوسط الإنجاز (${coverageText(rollAll.coverage)})`, avgAll)}
-      ${kpi('مراحل ومعالم متأخرة (لا أعمال)', sum('overdue'), sum('overdue') ? 'danger' : '')}
-      ${kpi('مجالس تجاوزت حدّ العمل الجاري', rows.filter(r => r.st.overWip).length, rows.some(r => r.st.overWip) ? 'danger' : '')}
-    </section>
-    <p class="db-structure tnum">
-      <span><b>${councils.length}</b> ${beside(councils.length, 'council')}</span><span><b>${pfN}</b> ${beside(pfN, 'portfolio')}</span>
-      <span><b>${sum('concepts')}</b> ${beside(sum('concepts'), 'concept')}</span><span><b>${sum('products')}</b> ${beside(sum('products'), 'product')}</span>
-      <span><b>${sum('initiatives')}</b> ${beside(sum('initiatives'), 'initiative')}</span><span><b>${sum('projects')}</b> ${beside(sum('projects'), 'project')}</span>
-      ${basisChip(structNote)}
-    </p>
-    ${scoped && scope.label?.text ? `<p class="cn-note">ضمن النطاق: ${escapeText(String(scope.label.text).replace(/^●\s*/, ''))}</p>` : ''}
-
-    <section class="db-section">
-      <header class="db-sec-head">
-        <h3 class="cn-h3">المجالس</h3>
-        <div class="db-sort" role="group" aria-label="الترتيب">
-          ${[['risk', 'الأشد أولاً'], ['progress', 'الإنجاز'], ['name', 'الاسم'], ['order', 'الترتيب']].map(([k, l]) =>
-            `<button class="db-sort-btn${cnSort === k ? ' on' : ''}" data-sort="${k}" aria-pressed="${cnSort === k}">${l}</button>`).join('')}
-        </div>
-      </header>
-      <div class="cc-bar-tools">
-        <div class="db-sort" role="group" aria-label="التجميع">
-          ${Object.entries(GROUPINGS).map(([k, l]) => `<a class="db-sort-btn${grouping === k ? ' on' : ''}" data-cg="${k}" href="${escapeAttr(toggleHref(k))}"${grouping === k ? ' aria-current="true"' : ''}>${l}</a>`).join('')}
-        </div>
-      </div>
-      <div id="cn-filters"></div>
-      <div class="cn-grid">
-        ${cardsHtml(store, cm, rowBy, canWrite, orderable)
-          || '<div class="cn-empty idle">لا مجالس تطابق الفلاتر.</div>'}
-      </div>
-    </section>
-
-    ${archivedCouncilsHtml(store, canWrite)}
-    ${!store.councilsEnabled ? `
-      <p class="cn-note">لإضافة مجالس جديدة طبّق ترحيل قاعدة البيانات <code>supabase/migrations/v6_1_councils.sql</code> مرة واحدة.</p>` : ''}
-
-    <section class="cn-risks">
-      <h3 class="cn-h3">أبرز المخاطر${visible.length < rows.length ? ' في المجالس المعروضة' : ' عبر المجالس'}</h3>
-      ${risks.length ? `<div class="cn-risk-list">${risks.map(r => riskHtml(r, store.full)).join('')}</div>`
-        : '<div class="cn-empty">لا مراحل متأخرة ✓</div>'}
-    </section>
-  `;
-
-  const host = root.querySelector('#cn-filters');
-  if (host) {
-    /* Q4: حالة البطاقة (fs_cs) والبحث (fq) في الرابط عبر مكوّن الفلترة الواحد */
-    renderFilterPanel(host, { id: 'councils', state: cnFilter,
-      search: { placeholder: 'ابحث باسم المجلس أو كيانه أو نوعه…' },
-      flags: [],
-      groups: [{ key: 'cs', label: 'الحالة', options: Object.values(CARD_STATUS)
-        .map(st => ({ value: st.key, label: st.ar, count: cm.counts[st.key] })).filter(o => o.count || (cnFilter.sets.cs || []).includes(o.value)) }],
-      onChange: (st) => { saveFilter('councils', st); renderCouncils(root, store, router, access, opts); }
-    }).setCount(visible.length, cm.total, 'مجلس');
-  }
-  if (orderable) wireReorderList(root.querySelector('.cn-grid'), { store, table: 'councils', rows: store.councils.filter(c => !c._virtual),
-    onDone: () => renderCouncils(root, store, router, access, opts) });
-  root.querySelectorAll('[data-sort]').forEach(b => b.addEventListener('click', () => {
-    cnSort = b.dataset.sort;
-    prefs.set('cn_sort', cnSort);
-    renderCouncils(root, store, router, access, opts);
-  }));
-  root.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => {
-    if (b.dataset.go === 'today') return router.navigate('today', {});   /* T1: قائمة «قرارات معلّقة» الواحدة */
-    if (b.dataset.go === 'decisions') return router.navigate('orbit', serializeFilters(parseScoped(parseHash(location.hash).params || {})));   /* P1a: نطاق المجلس: قراراته في مداره */
-    if (b.dataset.go === 'late') { location.hash = healthListHref('late', parseScoped(parseHash(location.hash).params || {})); return; }   /* P1a: قائمة المتأخر نفسها */
-    if (b.dataset.go === 'tasks') {
-      return router.navigate('tasks', pageFilterParams({ sets: { due: ['overdue', 'today'] } }));
-    }
-    /* يفتح المدار مفلتراً على السؤال نفسه */
-    router.navigate('orbit', pageFilterParams({ flags: { [b.dataset.flag]: true } }));
-  }));
-
-  /* إشارات الخطط (المهام الحرجة) تُجلب مرة في الخلفية ثم يُعاد الرسم */
-  store.loadPlanSignals(planSignals).then(fresh => {
-    if (fresh && root.isConnected && root.querySelector('.db-attn') && (location.hash || '#councils').startsWith('#councils')) {
-      renderCouncils(root, store, router, access, opts);
-    }
-  });
-
-  /* T4: فتح المجلس = صفحته (#council?id=) */
-  const enter = (id, view = 'council') => {
-    if (view === 'council') return router.navigate('council', { id });
-    store.setCouncil(id);
-    if (view === 'admin') return router.navigate('build', { c: id });   /* v6.65؛ R5؛ T5: «إعداد الهيكل» */
-    router.navigate(view);
-  };
-  root.querySelectorAll('[data-enter]').forEach(el =>
-    el.addEventListener('click', (e) => {
-      if (e.target.closest('[data-enter]') !== el || e.target.closest('[data-edit],[data-sheet],[data-cc-request],[data-cc-schedule],[data-meeting],a')) return;
-      enter(el.dataset.enter, el.dataset.view || 'council');
-    }));
-  root.querySelectorAll('.cn-card').forEach(el =>
-    el.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' && e.target === el) enter(el.dataset.enter);
-    }));
-  root.querySelectorAll('[data-risk]').forEach(el =>
-    el.addEventListener('click', () => {
-      store.setCouncil(el.dataset.council);
-      if (el.dataset.tb) router.navigate('item', { id: el.dataset.risk });
-      else enter(el.dataset.council);
-    }));
-  root.querySelectorAll('[data-meeting]').forEach(el =>
-    el.addEventListener('click', (e) => { e.stopPropagation(); router.navigate('meeting', { c: el.dataset.meeting }); }));
-  /* Q4: «اطلب الإكمال» و«جدولة» */
-  const again = () => { if (root.isConnected) renderCouncils(root, store, router, access, opts); };
-  root.querySelectorAll('[data-cc-request]').forEach(el => el.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const c = cardOf.get(el.dataset.ccRequest);
-    if (c) requestCardCompletion(store, c, { after: again });
-  }));
-  root.querySelectorAll('[data-cc-schedule]').forEach(el => el.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const c = cardOf.get(el.dataset.ccSchedule);
-    if (c) scheduleMeeting(store, c, { after: again });
-  }));
-  root.querySelector('#cn-add')?.addEventListener('click', () => councilForm(store, router));
-  root.querySelectorAll('[data-edit]').forEach(el =>
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const c = councils.find(x => x.id === el.dataset.edit);
-      if (c) councilForm(store, router, c);
-    }));
-  /* v6.62: ⚙ المجلس يفتح ورقة الإجراءات (الحذف للمالك عبر أثر الإجراء) */
-  root.querySelectorAll('[data-sheet]').forEach(el =>
-    el.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openObjectSheet({ store, router, kind: 'council', id: el.dataset.sheet, anchor: el, onDone: () => router.refresh() });
-    }));
 }
 
-/* v6.64: المجالس المؤرشفة خارج اللوحة؛ تظهر هنا بشارتها وتُستعاد أو تُحذف من ورقة إجراءاتها */
-function archivedCouncilsHtml(store, canWrite) {
-  const list = (store.allCouncils || []).filter(c => ownStatus(c) === 'archived');
-  if (!list.length) return '';
-  return `<section class="cn-archived">
-      <h3 class="cn-h3">المجالس المؤرشفة <i class="hub-n tnum">${list.length}</i></h3>
-      <ul class="cn-arch-list">${list.map(c => `<li class="cn-arch-row">
-        <span>${escapeText(c.icon || '🏛')} ${escapeText(nm(c.name_ar || c.id))} <span class="badge-archived">مؤرشف</span></span>
-        ${canWrite ? `<button class="btn-icon sm" type="button" data-sheet="${escapeAttr(c.id)}" aria-haspopup="menu" aria-label="إدارة «${escapeAttr(c.name_ar)}»" title="إدارة…">⚙</button>` : ''}
-      </li>`).join('')}</ul>
-    </section>`;
+/* ─── الكيانات: صف لكل كيان بمجالسه ومحافظه ─── */
+const NUM = { late: 'متأخر', risk: 'معرّض', need: 'يحتاج انتباهك' };
+function entityCards(store, { B, level, brand, p, seePf }) {
+  const lens = orgLens(store.full, { ctx: B.ctx }), inBrand = brand ? new Set(brandLiveOrgs(store.full, brand).map(S)) : null, inOrgs = orgsInFilter(store.full);
+  const queues = [];
+  const cards = homeCards(store.full, { ctx: B.ctx }).filter(c => !c.noOrg && (!inBrand || inBrand.has(S(c.id)))).map(card => {
+    const o = { card, lens: lens.find(x => x.id === card.id) };
+    if (inOrgs && !inOrgs.has(S(card.id))) return entityCardModel({ ...o, outside: true });
+    const m = cockpitModel(store, p, { orgId: card.id, brandId: brand ? S(brand.id) : null }, { pulseOnly: true });
+    queues.push(m.needs.all);
+    return entityCardModel({ ...o, m });
+  }).sort((a, b) => a.outside - b.outside);
+  const top = seePf && cards.length > 1 && !brand && !level.orgId ? cockpitModel(store, p, { orgId: null, brandId: null }, { pulseOnly: true }).needs.all : null;
+  return { cards, basis: top ? basisChip(attentionBasis(queues, top, t => NEED_TYPES[t]?.label || t)) : '' };
 }
 
-const trimText = (s, n) => (String(s).length > n ? String(s).slice(0, n - 1) + '…' : String(s));
+const worksText = (x) => `أعمال ${x.works}${x.late ? ` · <b class="eb-late">متأخر ${x.late}</b>` : ''}${x.linked ? ` · <span class="eb-link">🔗 ${x.linked}<span class="sr-only"> مرتبطة من خارجه</span></span>` : ''}`;
+function councilHtml(c, inTag) {
+  if (c.missing) return `<div class="eb-c none" data-missing-council="${attr(c.slot)}"><span class="eb-ct">${esc(c.label)}</span><span class="eb-no">لا مجلس</span>${c.add ? `<button type="button" class="btn-icon sm" data-add-council="${attr(c.slot + '|' + c.add)}" aria-label="أنشئ مجلساً ${attr(c.label)}" title="أنشئ مجلساً">＋</button>` : ''}</div>`;
+  const s = c.seats, r = c.reqs, w = c.works !== null;
+  const miss = !r ? '' : !r.seeded ? 'لم تُنشأ متطلبات' : r.first ? `ينقص: ${nm(r.first)}` : '';
+  return `<a class="eb-c${c.complete ? ' done' : ''}" href="${attr(c.href)}" data-council="${attr(c.id)}"${c.complete ? ' data-complete' : ''}>
+      <span class="eb-ct">${esc(c.label)}${c.showName ? ` <small>${esc(nm(c.name))}</small>` : ''}</span>
+      ${c.complete ? '<span class="eb-ok">مكتمل ✓</span>' : `${s ? `<span class="eb-seats tnum">${s.dots.length ? `<span class="eb-dots" aria-hidden="true">${s.dots.map(d => `<i class="st-dot-i" data-state="${attr(d)}"></i>`).join('')}</span>` : ''}<span class="eb-wide">مثبت ${s.confirmed} من ${s.total}</span><span class="eb-nar"><span class="sr-only">مقاعد </span>${s.confirmed}/${s.total}</span></span>` : ''}
+      ${r ? `<span class="eb-reqs tnum">${r.seeded ? `<span class="eb-wide">متطلبات ${r.done}/${r.total}</span><span class="eb-nar"><span class="sr-only">متطلبات </span>${r.done}/${r.total}</span>` : ''}${miss ? `<span class="eb-miss${r.firstLate ? ' late' : ''}">${esc(miss)}${r.firstLate ? ' (متأخر)' : ''}</span>` : ''}</span>` : ''}`}
+      ${!w ? '' : inTag && !inTag.has(c.id) ? '<span class="eb-w">خارج الفلتر</span>' : `<span class="eb-w tnum${c.late ? ' has' : ''}">${worksText(c)}</span>`}
+    </a>`;
+}
+const portfolioHtml = (x) => x.n ? `<a class="eb-p" href="${attr(x.href)}" data-pkind="${attr(x.kind)}"><span class="eb-pt">${esc(x.label)}</span><span class="eb-pw tnum">${worksText(x)}</span></a>`
+  : `<span class="eb-p none" data-pkind="${attr(x.kind)}"><span class="eb-pt">${esc(x.label)}</span><span role="img" aria-label="لا محفظة ${attr(x.label)}">—</span></span>`;
 
-function kpi(label, value, tone = '', one = '') {
-  return `<div class="kpi ${tone}"${one ? ` data-one="${escapeAttr(one)}"` : ''}><div class="kpi-label">${escapeText(label)}</div><div class="kpi-value tnum">${escapeText(String(value))}</div></div>`;
+function entityHtml(store, r, { level, lead, canAdd, isOwner, seePf, neither, inTag, loose }) {
+  const e = r.card, cs = e?.councils, org = (extra) => ctxHref(orgHref(r.id, { ...(level.brandId ? { f_b: level.brandId } : {}), ...extra }));
+  const sums = cs ? [seatsOn(store) && cs.seats.total ? `مقاعد ${cs.seats.confirmed}/${cs.seats.total}` : '', reqsOn(store) && cs.reqs.total ? `متطلبات ${cs.reqs.done}/${cs.reqs.total}` : ''].filter(Boolean).join(' · ') : '';
+  const links = [r.brands && !neither ? `<a href="${attr(org({ tab: 'brands' }))}" data-brands="${r.brands}">${esc(count(r.brands, ['براند واحد', 'براندان', 'براندات', 'براند']))}</a>` : '',
+    r.shared ? `<a href="${attr(org({ look: 'network' }))}" data-shared="${r.shared}">🔗 أعمال مشتركة ${r.shared}</a>` : '',
+    r.associated ? `<a href="${attr(org({ tab: 'councils' }))}" data-associated="${r.associated}">🔗 مجالس مرتبطة ${r.associated}</a>` : ''].filter(Boolean);
+  const type = !seePf && !neither && !r.noOrg ? createdHtml(store.full, r.id, { compact: true }) : '';
+  const slots = [...new Set(r.councils.map(c => c.slot))];
+  const head = r.noOrg ? `<h3 class="eb-name">بلا كيان</h3>${isOwner && !lead ? '<a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}`
+    : `<h3 class="eb-name"><a href="${attr(org())}">${esc(nm(r.name))}</a></h3>
+      ${neither || !e.verdict.head ? '' : `<p class="eb-verdict" data-entity-verdict="${attr(e.verdict.tone)}" title="${attr(e.verdict.text)}"><span aria-hidden="true">${e.verdict.icon}</span> ${esc(e.verdict.head)}</p>`}
+      ${neither || !e.numbers.length ? '' : `<ul class="eb-nums" role="list">${e.numbers.map(x => `<li><a class="eb-num ${attr(x.key)}${x.n ? '' : ' zero'}" href="${attr(back(pulseHref(x.key, { orgId: r.id, brandId: level.brandId })))}" data-dr="${attr(`n:${x.key}|${r.id}`)}" data-entity-num="${attr(x.key)}" data-n="${x.n}">${esc(NUM[x.key])} <b class="tnum">${x.n}</b></a></li>`).join('')}</ul>`}
+      ${sums ? `<p class="eb-sums tnum">${esc(sums)}</p>` : ''}${links.length ? `<p class="eb-links tnum">${links.join('')}</p>` : ''}${type}`;
+  return `<article class="eb-row${e?.outside ? ' out' : ''}${seePf ? '' : ' nopf'}" data-entity="${attr(r.id)}"${r.noOrg ? ' id="no-org" tabindex="-1"' : ''}${e?.outside ? ' data-outside' : ''} aria-label="${attr(nm(r.name))}">
+    <header class="eb-id">${head}</header>
+    ${r.councils.length ? `<ul class="eb-councils" role="list" aria-label="المجالس">${slots.map(k => `<li data-slot="${attr(k)}">${r.councils.filter(c => c.slot === k).map(c => councilHtml(c.missing && canAdd ? { ...c, add: r.id } : c, inTag)).join('')}</li>`).join('')}</ul>` : '<p class="eb-empty">لا مجالس بعد.</p>'}
+    ${r.portfolios.length ? `<ul class="eb-pfs" role="list" aria-label="المحافظ">${r.portfolios.map(x => `<li>${portfolioHtml(x)}</li>`).join('')}</ul>` : ''}
+    ${r.outside ? `<div class="eb-loose" data-loose-host="${attr(r.id)}">${loose(r.outsideList, 'بلا محفظة ظاهرة')}</div>` : ''}
+  </article>`;
 }
 
-/* Q4: البطاقة الموحدة؛ بالكيان (رؤوس الكيانات في القمة) أو بالنوع، وملخص فوق كل مجموعة */
-function cardsHtml(store, cm, rowBy, canWrite, orderable) {
-  const linked = linksOn(store) ? incomingCouncilCounts(store.full) : new Map();
-  const card = (cc) => {
-    const r = rowBy.get(cc.id);
-    if (!r) return '';
-    return councilCardHtml(cc, { can: canWrite && canActOn(store, r.c), current: r.c.id === store.councilId, color: r.c.color || '',
-      extra: linkedHtml(linked.get(String(r.c.id))) + (r.c._virtual ? '' : `<p class="cn-desc cx-tagrow">${cxTagHtml('c', String(r.c.id), r.c.name_ar || String(r.c.id))}</p>`) + (ownStatus(r.c) === 'paused' ? `<p class="cn-desc"><span class="badge-paused">${STATUS_LABEL.paused}</span></p>` : ''),
-      tools: (canWrite && !r.c._virtual ? `<button class="btn-icon sm" data-edit="${escapeAttr(r.c.id)}" aria-label="تعديل المجلس" title="تعديل">✎</button>
-        <button class="btn-icon sm" type="button" data-sheet="${escapeAttr(r.c.id)}" aria-haspopup="menu" aria-label="إدارة «${escapeAttr(r.c.name_ar)}»" title="إدارة…">⚙</button>` : '')
-        + (orderable ? `<span class="order-slot"></span>` : '') })
-      .replace('<article class="cn-card', orderable ? `<article data-order-key="${escapeAttr(r.c.id)}" class="cn-card` : '<article class="cn-card');
-  };
-  if (!cm.groups.length) return '';
-  if (cm.grouping === 'type') return cm.groups.map(g => `<section class="cc-group" data-cc-group="${escapeAttr(g.key)}">
-      <h4 class="cc-group-h">${escapeText(nm(g.name))} <small class="tnum">${g.cards.length}</small></h4>${groupSummaryHtml(g.summary)}${g.cards.map(card).join('')}</section>`).join('');
-  if (cm.groups[0].kindGroups) {
-    const byKey = new Map(cm.groups.map(g => [g.key, g]));
-    const html = entityGroupsHtml(cm.groups.map(g => ({ org: g.org, key: g.key, name: g.name, kindGroups: g.kindGroups })),
-      (items) => items.map(card).join(''), { isOwner: isOwnerOf(store), orgTag: 'h4', kindTag: 'h5', cls: 'cn-eg' });
-    /* الملخص بعد رأس كل كيان */
-    return html.replace(/(<section class="eg-org[^"]*" data-eg-org="([^"]*)">[\s\S]*?<\/h4>)/g, (m, head, key) => {
-      const g = byKey.get(key.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>'));
-      return head + (g ? groupSummaryHtml(g.summary) : '');
-    });
-  }
-  return groupSummaryHtml(cm.groups[0].summary) + cm.groups[0].cards.map(card).join('');
-}
-const linkedHtml = (n) => n ? `<p class="cn-desc" data-linked-n="${n}" title="أعمال موطنها في مكان آخر وتعمل لهذا المجلس">🔗 ${n} ${n === 1 ? 'عمل مرتبط' : 'أعمال مرتبطة'} من خارجه</p>` : '';
-
-function riskHtml(r, full) {
-  return `
-    <div class="cn-risk-entry"><button class="cn-risk" data-risk="${escapeAttr(r.item.id)}" data-tb="${r.item._tb}" data-council="${escapeAttr(r.council.id)}">
-      <span class="cn-risk-council" style="--cn:${escapeAttr(r.council.color || '#8B6914')}">${escapeText(r.council.icon || '🏛')} ${escapeText(nm(r.council.name_ar))}</span>
-      <span class="cn-risk-name">${escapeText(nm(r.item.name || r.item.name_ar || ''))}</span>
-      <span class="cn-risk-meta tnum">${r.prog}% · <b>${r.late} متأخرة</b></span>
-    </button>${workBadgesHtml(full, r.item)}</div>`;
+function drawEntities(host, store, router, o) {
+  const { B, cards, level, brand, params, lead, neither, seePf } = o;
+  const E = entityCards(store, o);
+  const M = entitiesBoard({ ctx: B.ctx, cards: cards.all, entityCards: E.cards, linkedByCouncil: B.linkedBy, seePf, seeTree: B.seeTree, isOwner: B.isOwner, level });
+  const canMake = !lead && B.isOwner && store.canWrite, canAdd = canMake && store.councilsEnabled;
+  const loose = (list, text) => (loaded.loose ? loaded.loose.looseHtml(list, text) : `<p class="it-muted">${esc(count(list.length, 'work'))} ${esc(text)}</p>`);
+  if (!loaded.loose && (M.elsewhere || M.rows.some(r => r.outside))) loadPart('loose').then(() => { if (host.isConnected) drawEntities(host, store, router, o); }, () => {});
+  const html = { level, lead, canAdd, isOwner: B.isOwner, seePf, neither, inTag: taggedCouncils(), loose };
+  host.innerHTML = `${canMake || E.basis ? `<div class="cc-bar-tools">${E.basis || '<span></span>'}${canMake ? '<button type="button" class="btn sm" data-new-entity>＋ كيان</button>' : ''}</div>` : ''}
+    ${M.rows.length ? `<div class="eb${seePf ? '' : ' nopf'}" data-entities="top">${M.rows.map(r => entityHtml(store, r, html)).join('')}</div>`
+      : `<p class="cn-empty idle" data-eb-empty>لا كيانات بعد.${canMake ? ' <a href="#build?at=setup">أنشئ أول كيان</a>' : ''}</p>`}
+    ${M.elsewhere ? loose(M.elsewhereList, brand ? 'للبراند في كيانات أخرى' : 'خارج الكيانات المعروضة') : ''}`;
+  host.querySelector('[data-new-entity]')?.addEventListener('click', () => import('../components/new-entity.js').then(m => m.openNewEntity(store, router), () => toastError('تعذّر الفتح. حاول مجدداً')));
+  host.querySelectorAll('[data-add-council]').forEach(b => b.addEventListener('click', () => { const [kind, orgId] = b.dataset.addCouncil.split('|'); councilForm(store, router, null, orgId, undefined, { kind }); }));
+  /* at=none (روابط «بلا كيان» القديمة): ينزل إليها مرة عند الفتح */
+  const none = params.at === 'none' ? host.querySelector('#no-org') : null;
+  if (none && drawEntities.at !== location.hash) requestAnimationFrame(() => { none.scrollIntoView({ block: 'start' }); none.focus({ preventScroll: true }); });
+  drawEntities.at = none ? location.hash : '';
 }
 
-export function councilForm(store, router, c = null, orgId = currentScope(store).orgId, onCreated) {
+/* ─── كل المجالس ─── */
+function drawCouncils(host, store, router, m, { B, level, params, lead, seePf, again, works }) {
+  host.innerHTML = m.councilListHtml(store, { orgId: level.orgId, params, lead, board: B })
+    + (!lead && seePf && params.cv !== 'reqs' && B.councils.length ? '<details class="cn-more" data-cn-more><summary>مزيد من الأرقام</summary><div data-cn-more-body></div></details>' : '');
+  m.bindCouncilList(host, store, router, { again });
+  const more = host.querySelector('[data-cn-more]');
+  const fill = () => import('../components/council-more.js').then(x => { const b = more.querySelector('[data-cn-more-body]'); if (more.open && b.isConnected && !b.childElementCount) x.mountCouncilMore(b, store, router, { councils: B.councils, level, works }); }, () => toastError('تعذّر تحميل الأرقام. حاول مجدداً'));
+  more?.addEventListener('toggle', () => { drawCouncils.open = more.open; if (more.open) fill(); });
+  if (more && drawCouncils.open) more.open = true;   /* إعادة الرسم لا تطوي ما فتحه المستخدم */
+}
+
+/* ─── كل المحافظ ─── */
+function drawPortfolios(host, store, router, m, { B, level, params, lead, again }) {
+  const model = m.portfolioGroups(B.ctx, { orgId: level.orgId, q: m.portfolioQuery(), level });
+  host.innerHTML = m.portfolioListHtml(store, model, { orgId: level.orgId, lead, canFinance: !!store.canFinance });
+  m.bindPortfolioList(host, store, router, { again, kind: S(params.k) });
+}
+
+/* ─── كل البراندات ─── */
+function drawBrands(host, store, router, m, { level, lead, again }) {
+  host.innerHTML = m.brandPageHtml(store, { orgId: level.orgId, brandId: level.brandId, lead });
+  m.bindBrandPage(host, { total: m.galleryBrands(store, { brandId: level.brandId }).length, again });
+}
+
+/* نموذج المجلس. kind: نوع مقترح عند الإنشاء من خلية نوعه الغائب */
+export function councilForm(store, router, c = null, orgId = currentScope(store).orgId, onCreated, { kind = '' } = {}) {
   const place = c ? c.org_id || '__general' : orgId || '';
   openForm({
     title: c ? `تعديل «${c.name_ar}»` : 'مجلس تنفيذي جديد',
@@ -476,7 +241,7 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
         ...(store.full.features?.brandJourney ? [{ name:'brand_id', label:'البراند المرتبط', type:'select', value:c?.brand_id || '',
           options:[{ value:'', label:'بلا براند' }, ...(store.brands || []).map(b => ({ value:b.id, label:b.name }))] }] : []),
         { name:'org_id', label:'الكيان المالك', type:'select', required:true, value:place, options:[{ value:'', label:'اختر الكيان أو النطاق العام' }, { value:'__general', label:'عام · منظومة قيمة' }, ...store.orgs.map(o => ({ value:o.id, label:o.name_ar }))] },
-        { name:'kind', label:'نوع المجلس', type:'select', value:c?.kind || '', options:[{ value:'', label:'—' }, ...store.councilKinds.map(k => ({ value:k.id, label:k.label_ar }))] }
+        { name:'kind', label:'نوع المجلس', type:'select', value:c?.kind || kind, options:[{ value:'', label:'—' }, ...store.councilKinds.map(k => ({ value:k.id, label:k.label_ar }))] }
       ] : [])
     ],
     confirm: async (d) => {
