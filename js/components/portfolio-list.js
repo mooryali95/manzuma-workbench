@@ -4,7 +4,7 @@
  *   portfolioListHtml(store, model, { orgId, lead, canFinance, kind, q, params }) حيث model من portfolioGroups،
  *   ثم bindPortfolioList(root, store, router, { again, kind }).
  */
-import { nameText as nm } from '../terms.js';
+import { nameText as nm, fixCouncilName, stripOrgSuffix } from '../terms.js';
 import { HEALTH_LABEL } from '../health-model.js';
 import { ctxHref, isTagged } from '../context-model.js';
 import { renderFilterPanel } from './filter-panel.js';
@@ -40,7 +40,7 @@ export const looseHtml = (list, text, cls = '') => (list.length ? `<details clas
     <ul class="pl-works">${list.map(w => workLine(w)).join('')}</ul></details>` : '');
 
 function rowHtml(r, orgId) {
-  const place = [orgId ? '' : r.org, r.council, r.kind === '_other' ? r.kindLabel : ''].filter(Boolean).map(nm).join(' · ');
+  const place = [orgId ? '' : r.org, stripOrgSuffix(fixCouncilName(r.council), r.org), r.kind === '_other' ? r.kindLabel : ''].filter(Boolean).map(nm).join(' · ');
   const n = r.own.length + r.links.length + r.dimmed.length;
   return `<article class="pl-row" data-pf="${attr(r.id)}">
     <div class="pl-main"><h4 class="pl-name"><a href="#portfolio?pf=${attr(enc(r.id))}">${esc(nm(r.name))}</a></h4><p class="pl-place">${esc(place)}</p></div>

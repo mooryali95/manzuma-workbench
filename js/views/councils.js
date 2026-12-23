@@ -13,7 +13,7 @@ import { uid } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nextOrder } from '../order-model.js';
 import { currentScope, resolveScope } from '../scope.js';   /* النطاق أعلى اليمين */
-import { parseHash, encodePageFilter } from '../filter-model.js';
+import { parseHash } from '../filter-model.js';
 import { parseScoped, serializeFilters } from '../filters.js';
 import { pageDate } from '../dates.js';
 import { count } from '../ar.js';
@@ -66,7 +66,7 @@ function pageScope(store, params) {
 }
 
 /* سطر الأرقام: كل رقم رابط إلى قائمته، والصفر نص خافت */
-const numHtml = (key, label, n, href, tone = '') => `<li class="cn-num${n && tone ? ' ' + tone : ''}${n ? '' : ' zero'}" data-one="${key}" data-n="${n}">${n && href ? `<a href="${attr(href)}">${esc(label)} <b class="tnum">${n}</b></a>` : `<span>${esc(label)} <b class="tnum">${n}</b></span>`}</li>`;
+const numHtml = (key, label, n, href, tone = '') => `<li class="cn-num${n && tone ? ' ' + tone : ''}${n ? '' : ' zero'}" data-one="${key}" data-n="${n}">${n && href ? `<a href="${attr(href)}">${esc(label)} <b class="kpi-value tnum">${n}</b></a>` : `<span>${esc(label)} <b class="kpi-value tnum">${n}</b></span>`}</li>`;
 const back = (href) => href + '&bk=councils';   /* إلى أين يعود «رجوع» من قائمة الرقم */
 
 export function renderCouncils(root, store, router, access = null, opts = {}) {
@@ -89,15 +89,11 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
     name: nameAtLevel(store.full, level, B.councils.length === 1 ? B.councils[0].name_ar : councils ? 'المجالس المختارة' : 'المنظومة') });
   const decN = K ? K.pendingDecisions : V.decisions || 0;
   const f = parseScoped(p), q = new URLSearchParams({ f_o: '', ...serializeFilters(f) });
-  const open = cards.all.filter(c => c.status !== 'complete').length;
-  const asks = seatsOn(store) || reqsOn(store);
-  const openHref = ctxHref('#councils?' + new URLSearchParams({ gv: 'councils', f_o: level.orgId || '', ...(level.brandId ? { f_b: level.brandId } : {}), ...(params.f_c ? { f_c: params.f_c } : {}), ...encodePageFilter({ q: '', sets: { cs: ['late', 'needs'] }, flags: {} }) }));
   const numbers = [
     seePf && numHtml('works', 'أعمال', tally.n, ctxHref('#board?' + q)),
     seePf && numHtml('late', 'متأخر', tally.late, back(healthListHref('late', f)), 'danger'),
     seePf && numHtml('at_risk', 'معرّض', tally.at_risk, back(healthListHref('at_risk', f)), 'warn'),
-    seePf && numHtml('decisions', 'قرارات', decN, K ? decHref(level) : ctxHref('#orbit?' + q), 'decision'),
-    asks && B.councils.length && numHtml('open', 'مجالس ينقصها إكمال', open, openHref)
+    seePf && numHtml('decisions', 'قرارات', decN, K ? decHref(level) : ctxHref('#orbit?' + q), 'decision')
   ].filter(Boolean);
 
   root.innerHTML = `<section class="cn-page" data-cn-view="${gv}"${lead ? ' data-lead-page="councils"' : ''}>
@@ -142,7 +138,7 @@ function entityCards(store, { B, level, brand, p, seePf }) {
   return { cards, basis: top ? basisChip(attentionBasis(queues, top, t => NEED_TYPES[t]?.label || t)) : '' };
 }
 
-const worksText = (x) => `أعمال ${x.works}${x.late ? ` · <b class="eb-late">متأخر ${x.late}</b>` : ''}${x.linked ? ` · <span class="eb-link">🔗 ${x.linked}<span class="sr-only"> مرتبطة من خارجه</span></span>` : ''}`;
+const worksText = (x) => `<span${x.late ? ' class="eb-wn"' : ''}>أعمال ${x.works}${x.late ? ' · ' : ''}</span>${x.late ? `<b class="eb-late">متأخر ${x.late}</b>` : ''}${x.linked ? `<span class="eb-link"> · 🔗 ${x.linked}<span class="sr-only"> مرتبطة من خارجه</span></span>` : ''}`;
 function councilHtml(c, inTag) {
   if (c.missing) return `<div class="eb-c none" data-missing-council="${attr(c.slot)}"><span class="eb-ct">${esc(c.label)}</span><span class="eb-no">لا مجلس</span>${c.add ? `<button type="button" class="btn-icon sm" data-add-council="${attr(c.slot + '|' + c.add)}" aria-label="أنشئ مجلساً ${attr(c.label)}" title="أنشئ مجلساً">＋</button>` : ''}</div>`;
   const s = c.seats, r = c.reqs, w = c.works !== null;
@@ -150,7 +146,7 @@ function councilHtml(c, inTag) {
   return `<a class="eb-c${c.complete ? ' done' : ''}" href="${attr(c.href)}" data-council="${attr(c.id)}"${c.complete ? ' data-complete' : ''}>
       <span class="eb-ct">${esc(c.label)}${c.showName ? ` <small>${esc(nm(c.name))}</small>` : ''}</span>
       ${c.complete ? '<span class="eb-ok">مكتمل ✓</span>' : `${s ? `<span class="eb-seats tnum">${s.dots.length ? `<span class="eb-dots" aria-hidden="true">${s.dots.map(d => `<i class="st-dot-i" data-state="${attr(d)}"></i>`).join('')}</span>` : ''}<span class="eb-wide">مثبت ${s.confirmed} من ${s.total}</span><span class="eb-nar"><span class="sr-only">مقاعد </span>${s.confirmed}/${s.total}</span></span>` : ''}
-      ${r ? `<span class="eb-reqs tnum">${r.seeded ? `<span class="eb-wide">متطلبات ${r.done}/${r.total}</span><span class="eb-nar"><span class="sr-only">متطلبات </span>${r.done}/${r.total}</span>` : ''}${miss ? `<span class="eb-miss${r.firstLate ? ' late' : ''}">${esc(miss)}${r.firstLate ? ' (متأخر)' : ''}</span>` : ''}</span>` : ''}`}
+      ${r ? `<span class="eb-reqs tnum">${r.seeded ? `<span class="eb-rn${r.overdue ? ' late' : ''}">متطلبات ${r.done}/${r.total}${r.overdue ? '<span class="sr-only"> متأخرة</span>' : ''}</span>` : ''}${miss ? `<span class="eb-miss${r.firstLate ? ' late' : ''}">${esc(miss)}${r.firstLate ? ' (متأخر)' : ''}</span>` : ''}</span>` : ''}`}
       ${!w ? '' : inTag && !inTag.has(c.id) ? '<span class="eb-w">خارج الفلتر</span>' : `<span class="eb-w tnum${c.late ? ' has' : ''}">${worksText(c)}</span>`}
     </a>`;
 }
@@ -160,14 +156,14 @@ const portfolioHtml = (x) => x.n ? `<a class="eb-p" href="${attr(x.href)}" data-
 function entityHtml(store, r, { level, lead, canAdd, isOwner, seePf, neither, inTag, loose }) {
   const e = r.card, cs = e?.councils, org = (extra) => ctxHref(orgHref(r.id, { ...(level.brandId ? { f_b: level.brandId } : {}), ...extra }));
   const sums = cs ? [seatsOn(store) && cs.seats.total ? `مقاعد ${cs.seats.confirmed}/${cs.seats.total}` : '', reqsOn(store) && cs.reqs.total ? `متطلبات ${cs.reqs.done}/${cs.reqs.total}` : ''].filter(Boolean).join(' · ') : '';
-  const links = [r.brands && !neither ? `<a href="${attr(org({ tab: 'brands' }))}" data-brands="${r.brands}">${esc(count(r.brands, ['براند واحد', 'براندان', 'براندات', 'براند']))}</a>` : '',
+  const links = [r.brands && !neither ? `<a href="${attr(org({ tab: 'brands' }))}" data-brands="${r.brands}">${esc(count(r.brands, ['براند', 'براندان', 'براندات', 'براند']))}</a>` : '',
     r.shared ? `<a href="${attr(org({ look: 'network' }))}" data-shared="${r.shared}">🔗 أعمال مشتركة ${r.shared}</a>` : '',
     r.associated ? `<a href="${attr(org({ tab: 'councils' }))}" data-associated="${r.associated}">🔗 مجالس مرتبطة ${r.associated}</a>` : ''].filter(Boolean);
   const type = !seePf && !neither && !r.noOrg ? createdHtml(store.full, r.id, { compact: true }) : '';
   const slots = [...new Set(r.councils.map(c => c.slot))];
   const head = r.noOrg ? `<h3 class="eb-name">بلا كيان</h3>${isOwner && !lead ? '<a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}`
     : `<h3 class="eb-name"><a href="${attr(org())}">${esc(nm(r.name))}</a></h3>
-      ${neither || !e.verdict.head ? '' : `<p class="eb-verdict" data-entity-verdict="${attr(e.verdict.tone)}" title="${attr(e.verdict.text)}"><span aria-hidden="true">${e.verdict.icon}</span> ${esc(e.verdict.head)}</p>`}
+      ${neither || !e.verdict.head ? '' : `<p class="eb-verdict" data-entity-verdict="${attr(e.verdict.tone)}" title="${attr(e.verdict.text)}"><span aria-hidden="true">${e.verdict.icon}</span> <span class="eb-vt">${esc(e.verdict.head)}</span></p>`}
       ${neither || !e.numbers.length ? '' : `<ul class="eb-nums" role="list">${e.numbers.map(x => `<li><a class="eb-num ${attr(x.key)}${x.n ? '' : ' zero'}" href="${attr(back(pulseHref(x.key, { orgId: r.id, brandId: level.brandId })))}" data-dr="${attr(`n:${x.key}|${r.id}`)}" data-entity-num="${attr(x.key)}" data-n="${x.n}">${esc(NUM[x.key])} <b class="tnum">${x.n}</b></a></li>`).join('')}</ul>`}
       ${sums ? `<p class="eb-sums tnum">${esc(sums)}</p>` : ''}${links.length ? `<p class="eb-links tnum">${links.join('')}</p>` : ''}${type}`;
   return `<article class="eb-row${e?.outside ? ' out' : ''}${seePf ? '' : ' nopf'}" data-entity="${attr(r.id)}"${r.noOrg ? ' id="no-org" tabindex="-1"' : ''}${e?.outside ? ' data-outside' : ''} aria-label="${attr(nm(r.name))}">

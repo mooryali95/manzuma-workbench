@@ -8,7 +8,6 @@
 import { nameText as nm } from '../terms.js';
 import { boardContext, contextCards } from './board-context.js';
 import { councilCardHtml, groupSummaryHtml } from './council-card.js';
-import { cxTagHtml } from './context-bar.js';
 import { renderFilterPanel } from './filter-panel.js';
 import { openObjectSheet } from './object-sheet.js';
 import { CARD_STATUS, councilHref } from '../council-card-model.js';
@@ -77,16 +76,16 @@ export function councilListHtml(store, { orgId = null, params = {}, access, lead
   const card = (cc) => {
     const c = cc.council, can = !lead && canActOn(store, c), manage = !lead && !c._virtual && store.canWrite && store.councilsEnabled;
     return councilCardHtml(cc, { can, color: c.color || '',
-      extra: worksLine(B, counts, c) + linkedHtml(B.linkedBy.get(cc.id)) + (lead || c._virtual ? '' : `<p class="cn-desc cx-tagrow">${cxTagHtml('c', cc.id, c.name_ar || cc.id)}</p>`)
+      extra: worksLine(B, counts, c) + linkedHtml(B.linkedBy.get(cc.id))
         + (ownStatus(c) === 'paused' ? `<p class="cn-desc"><span class="badge-paused">${STATUS_LABEL.paused}</span></p>` : ''),
-      tools: manage ? `<button class="btn-icon sm" type="button" data-edit="${attr(cc.id)}" aria-label="تعديل «${attr(cc.name)}»" title="تعديل">✎</button>
-        <button class="btn-icon sm" type="button" data-sheet="${attr(cc.id)}" aria-haspopup="menu" aria-label="إدارة «${attr(cc.name)}»" title="إدارة…">⚙</button>` : '' });
+      tools: (lead || c._virtual ? '' : `<button class="btn-icon sm" type="button" data-cx-tag="${attr('c:' + cc.id)}" aria-label="صفِّ بـ«${attr(cc.name)}»" title="صفِّ بهذا المجلس">⌖</button>`) + (manage ? `<button class="btn-icon sm" type="button" data-edit="${attr(cc.id)}" aria-label="تعديل «${attr(cc.name)}»" title="تعديل">✎</button>
+        <button class="btn-icon sm" type="button" data-sheet="${attr(cc.id)}" aria-haspopup="menu" aria-label="إدارة «${attr(cc.name)}»" title="إدارة…">⚙</button>` : '') });
   };
   const body = !cm.total ? `<p class="cn-empty idle" data-cl-empty>لا مجالس بعد.</p>`
     : !cm.cards.length ? '<p class="cn-empty idle" data-cl-empty>لا مجالس تطابق الفلاتر.</p>'
     : by === 'flat' ? `<div class="cn-grid">${cm.groups.flatMap(g => g.cards).map(card).join('')}</div>`
     : cm.groups.map(g => `<section class="cc-group" data-cc-group="${attr(g.key)}" aria-labelledby="ccg-${attr(g.key)}">
-        <h3 class="cc-group-h" id="ccg-${attr(g.key)}">${esc(nm(g.name))} <small class="tnum">${g.cards.length}</small></h3>${groupSummaryHtml(g.summary)}
+        <h3 class="cc-group-h" id="ccg-${attr(g.key)}">${esc(nm(g.name))}</h3>${groupSummaryHtml(g.summary)}
         <div class="cn-grid">${g.cards.map(card).join('')}</div></section>`).join('');
   return `<section class="cl" data-council-list="cards">${tools}${setup}
     ${cm.total > 1 ? '<div id="cn-filters"></div>' : ''}${body}

@@ -27,7 +27,7 @@
 .rq-cell[data-st="none"]{ color:var(--ink-4); }
 .rq-cell[data-overdue="1"]{ box-shadow:0 0 0 2px var(--danger); }
 
-.rq-scroll{ max-width:100%; overflow-x:auto; border:1px solid var(--line); border-radius:var(--r-xl); background:var(--paper); }
+.rq-scroll{ position:relative; max-width:100%; overflow-x:auto; border:1px solid var(--line); border-radius:var(--r-xl); background:var(--paper); }
 .rq-table{ border-collapse:collapse; width:100%; font-size:.85rem; }
 .rq-table th, .rq-table td{ padding:6px 8px; text-align:center; border-bottom:1px solid var(--line); }
 .rq-table thead th{ color:var(--ink-2); font-weight:700; vertical-align:bottom; }
