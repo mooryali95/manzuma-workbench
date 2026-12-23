@@ -14,9 +14,8 @@
  *   #workbench[?concept=ID]       → Formations workbench
  *   #workshops · #workshop?id=    → ورش العمل (W1)
  *   #map?mt=rel&rl_*=…            → خريطة العلاقات (S-3؛ T5: وضع في الخريطة، و#relations يُحوَّل)
- *   #seats · #seats?council=      → مقاعد المجالس (U3)
- *   #lenses[?lv=pf|council|org&lvo=&lvk=] → مركز المنظورات
- *   #reqs[?ql=&qk=&qs=&qo=] · #reqs?council= · #reqs?tpl=1 → متطلبات المجالس (U4)
+ *   #councils[?gv=councils|pf|brands] → «الكيانات» كلها؛ و#org?o=ID[&tab=] → صفحة الكيان
+ *   #reqs?tpl=1                   → قوالب متطلبات المجالس (U4)
  *   #resources[?rt=&rid=]         → الموارد: الأفراد والجهات (U2)
  *   #orbit[?c=ID[&pf=ID]]         → المدار
  *   #meeting[?c=ID[&pf=ID]]       → المدار مع فتح وضع الاجتماع (v6.8.3)
@@ -486,7 +485,7 @@ class Router {
       case 'compare':                                 /* v6.86: المقارنة (م2) */
         lazy('compare', () => import('./views/compare.js'), 'renderCompare');
         break;
-      case 'home':                                    /* S5: «نظرة» في القمة */
+      case 'home':                                    /* «الملخص» في كل مستوى */
         lazy('home', () => import('./views/home.js'), 'renderHome', [root, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }, { mode }]);
         break;
       case 'org':                                     /* صفحة الكيان */
@@ -513,17 +512,8 @@ class Router {
       case 'structure':
         lazy('structure', () => import('./views/structure.js'), 'renderStructure');
         break;
-      case 'seats':   /* U3: مقاعد المجالس */
-        lazy('seats', () => import('./views/seats.js'), 'renderSeats');
-        break;
-      case 'reqs':   /* U4: متطلبات المجالس */
-        lazy('reqs', () => import('./views/reqs.js'), 'renderReqs');
-        break;
-      case 'entities':   /* R4: «الكيانات» في القيادة */
-        lazy('entities', () => import('./views/entities.js'), 'renderEntities');
-        break;
-      case 'lenses':   /* مركز المنظورات */
-        lazy('lenses', () => import('./views/lenses.js'), 'renderLenses');
+      case 'reqs':   /* U4: قوالب المتطلبات (tpl=1)؛ وغيرها يحوّله route-redirects */
+        lazy('reqs', () => import('./views/reqs.js'), 'renderReqTemplates');
         break;
       case 'resources':   /* U2: الموارد */
         lazy('resources', () => import('./views/resources.js'), 'renderResources');

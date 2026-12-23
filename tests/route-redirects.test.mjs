@@ -52,8 +52,8 @@ test('T5: الخريطة صفحة واحدة بثلاثة أوضاع بأسما�
 
 test('المراجعة: صلاحية «الشجرة» وبلا كيانات', () => {
   assert.equal(redirectHash('#tree?mode=cards&f_c=c1', { canSeePortfolios: false, canSeeTree: false }), '#board?f_c=c1', 'بلا «الشجرة» لا تُرسل إلى mt=tree');
-  assert.equal(redirectHash('#home?f_o=', { orgsEnabled: false }), '#lenses?lv=org&f_o=', 'بلا كيانات: الوجهة السابقة');
-  assert.equal(redirectHash('#lenses?lv=org', { orgsEnabled: false }), null, 'ولا دوران');
+  assert.equal(redirectHash('#home?f_o=', { orgsEnabled: false }), null, 'بلا كيانات: الملخص صفحته');
+  assert.equal(redirectHash('#lenses?lv=org', { orgsEnabled: false }), '#home');
   const noTree = mapToggleHtml({}, { canSeeTree: false });
   assert.match(noTree, /href="#map" data-mt="tree"/, 'بلا «الشجرة»: «شجرة» تفتح «حول عنصر» لا الشجرة كاملة');
   assert.doesNotMatch(noTree, /mt=tree|data-tv=/, 'ولا رابط إلى الشجرة كاملة');
@@ -67,8 +67,7 @@ test('Q3: روابط الخطة القديمة تُحوَّل بفلاترها،
     assert.equal(redirectHash(h), null, h);
 });
 
-/* T4 ب: كل تحويل قفزة واحدة: وجهته لا تُحوَّل، بكل المستويات والصلاحيات والميزات.
-   المستثنى حتى تُحذف قفزات #home القديمة: بلا كيانات #home ← #lenses?lv=org */
+/* T4 ب: كل تحويل قفزة واحدة: وجهته لا تُحوَّل، بكل المستويات والصلاحيات والميزات */
 test('حارس التحويل: وجهة كل رابط قديم صفحة معتمدة، في القمة وداخل الكيان وبكل الصلاحيات', () => {
   const links = [...REDIRECTS.map(([from]) => from), '#councils?gv=councils', '#councils?gv=brands', '#councils?gv=pf&f_o=o1', '#councils?f_o=o1', '#councils?f_b=b1', '#councils?fq=x&f_o=', '#councils?f_c=a,b',
     '#entities?dr=cell:growth|c1', '#entities?f_o=o1', '#seats?f_c=a', '#seats?sq=x', '#reqs?ql=mine', '#reqs?cv=reqs&gv=pf', '#lenses?lv=pf&lvo=_none&f_o=o1', '#lenses?lvk=vision&lvo=o1', '#lenses?lv=council&lvo=o1',
@@ -78,7 +77,8 @@ test('حارس التحويل: وجهة كل رابط قديم صفحة معتم
   for (const from of links) for (const levelOrg of ['', 'o1', null]) for (const orgsEnabled of [true, false]) for (const brandsEnabled of [true, false]) for (const [canSeePortfolios, canSeeTree] of perms) {
     const opts = { levelOrg, orgsEnabled, brandsEnabled, canSeePortfolios, canSeeTree };
     const to = redirectHash(from, opts);
-    if (to === null || (!orgsEnabled && /^#(home|lenses)/.test(to))) continue;
+    if (to === null) continue;
+    assert.doesNotMatch(to, /^#(entities|seats|lenses)\b/, 'صفحة تقاعدت');
     /* الكيان الساري بعد التحويل هو المكتوب في الوجهة */
     const at = orgsEnabled ? new URLSearchParams(to.split('?')[1]).get('f_o') ?? levelOrg : '';
     assert.equal(redirectHash(to, { ...opts, levelOrg: at }), null, `${from} ← ${to} ${JSON.stringify(opts)}`);

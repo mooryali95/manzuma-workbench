@@ -1,10 +1,10 @@
 import { personOptions } from '../governance-model.js';
 /**
  * views/reqs.js (U4 «متطلبات المجلس ومهامه»)
- *   #reqs[?ql=org|kind&qk=&qs=&qo=1]  ← مصفوفة المجالس × المتطلبات، مجمّعة بالكيان (أو بنوع المجلس)، بفلاتر في الرابط
- *   #reqs?council=ID                   ← يُحوَّل إلى صفحة المجلس (#council?id=ID&sec=reqs، T4)؛ وقسم المتطلبات فيها renderReqsOf:
+ *   مصفوفة المجالس × المتطلبات (renderMatrix)، بفلاتر في رابط الصفحة المضيفة
+ *   قسم المتطلبات في صفحة المجلس (#council?id=ID&sec=reqs): renderReqsOf:
  *                                        الحالة، الموعد، المسؤول، الملاحظة، «أسند…»، «＋ متطلب»، الترتيب، والمتأخر أولاً والمنجز مطوي
- *   «القوالب…» للمالك: مجمّعة بالكيان ثم النوع.
+ *   #reqs?tpl=1 «القوالب…» للمالك: مجمّعة بالكيان ثم النوع.
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity } from '../entity-group-model.js';   /* S3 */
@@ -13,7 +13,7 @@ import { beside } from '../ar.js';
 import { resolveKind, kindLabel, councilTypes } from '../kind-model.js';
 import { REQ_STATES, REQ_KEYS, LENSES, reqsOn, reqsOf, reqSummary, reqMatrix, groupAggregate, seedRows, templateGroups } from '../reqs-model.js';
 import { canEditReqs, canEditTemplates, seedCouncil, setReqStatus, nextStatus, editReq, addReq, moveReq, removeReq, assignReq,
-  syncReqs, addTemplate, updateTemplate, moveTemplate, removeTemplate } from '../reqs-actions.js';
+  addTemplate, updateTemplate, moveTemplate, removeTemplate } from '../reqs-actions.js';
 import { requestCompletionFor } from '../council-card-actions.js';   /* T4: «اطلب الإكمال» الواحد */
 import { seatsOf } from '../seats-model.js';
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
@@ -22,7 +22,7 @@ import { riyadhToday, addDays, dualDate } from '../dates.js';
 import { currentScope, scopeCouncilIds, councilInScope, hashRoute } from '../scope.js';
 
 function replaceRoute(router, patch) {
-  const { view, params } = hashRoute();   /* الصفحة المضيفة للمصفوفة: #councils أو #org أو #reqs القديمة */
+  const { view, params } = hashRoute();   /* الصفحة المضيفة للمصفوفة: #councils أو #org */
   const next = { ...params, ...patch };
   for (const k of Object.keys(patch)) if (next[k] == null || next[k] === '') delete next[k];   /* f_o الفارغ «الكل» الصريح يبقى */
   const qs = new URLSearchParams(next).toString();
@@ -34,20 +34,8 @@ const cell = (r) => r
   ? `<span class="rq-cell" data-st="${r.status}"${r.overdue ? ' data-overdue="1"' : ''} title="${attr(`${r.title}: ${r.state_ar}${r.overdue ? ' · متأخر' : ''}`)}"><span aria-hidden="true">${r.icon}</span><span class="sr-only">${esc(r.state_ar)}${r.overdue ? '، متأخر' : ''}</span></span>`
   : '<span class="rq-cell" data-st="none" aria-label="غير مطلوب">·</span>';
 
-export function renderReqs(root, store, router, params = {}) {
-  if (!reqsOn(store)) {
-    root.innerHTML = `<section class="rq-hero"><h2 class="rq-h">متطلبات المجالس</h2></section>
-      <div class="tk-setup">لتفعيل المتطلبات طبّق ترحيل <code>v6_102_council_reqs.sql</code> ثم أعد التحميل.</div>`;
-    return;
-  }
-  const all = (store.councils || []).filter(c => !c._virtual);
-  syncReqs(store, all);   /* اكتمال المهمة المسندة ← «منجز» محفوظاً (هادئ) */
-  if (params.tpl) return renderTemplates(root, store, router);
-  renderMatrix(root, store, router, params, all);
-}
-
 /**
- * مصفوفة المجالس × المتطلبات: في «كل المجالس» وصفحة الكيان (cv=reqs) وفي #reqs القديمة.
+ * مصفوفة المجالس × المتطلبات: في «كل المجالس» وصفحة الكيان (cv=reqs).
  * opts: writeParams(patch) يكتب ql/qk/qs/qo في رابط الصفحة المضيفة، again() يعيد رسمها، lensDefault التجميع بلا ql،
  *       embedded بلا عنوان (للصفحة عنوانها)، oneOrg داخل كيان: بلا رأس كيان، lead للقراءة بلا أفعال جماعية.
  */
@@ -62,7 +50,7 @@ export function renderMatrix(root, store, router, params, all, { writeParams = (
   const kindOf = (c) => kindLabel('council', resolveKind('council', c, { kinds }), kinds);   /* S1 */
   const unseeded = lead ? [] : councils.filter(c => canEditReqs(store, c) && seedRows(store.full, c).length);
   const incomplete = lead ? [] : councils.filter(c => canEditReqs(store, c) && reqsOf(store.full, c, today).some(r => r.status !== 'done' && r.status !== 'na'));
-  const draw = again || (() => renderReqs(root, store, router, hashRoute().params));
+  const draw = again || (() => renderMatrix(root, store, router, hashRoute().params, all, { writeParams, lensDefault, embedded, oneOrg, lead }));
   /* S3 (R2): عدسة الكيان في «منظومة قيمة»: الكيان بترتيبه ثم نوع المجلس، و«بلا كيان» آخراً؛ داخل كيان بلا رأس كيان */
   const top = lens === 'org' && (embedded || atTopLevel(store));
   const groupsView = lens !== 'org' ? M.groups
@@ -215,8 +203,14 @@ function reqItem(r, can, i, n) {
   </li>`;
 }
 
-function renderTemplates(root, store, router) {
-  const draw = () => renderTemplates(root, store, router);
+/* #reqs?tpl=1 */
+export function renderReqTemplates(root, store, router) {
+  if (!reqsOn(store)) {
+    root.innerHTML = `<section class="rq-hero"><h2 class="rq-h">قوالب المتطلبات</h2></section>
+      <div class="tk-setup">لتفعيل المتطلبات طبّق ترحيل <code>v6_102_council_reqs.sql</code> ثم أعد التحميل.</div>`;
+    return;
+  }
+  const draw = () => renderReqTemplates(root, store, router);
   const can = canEditTemplates(store);
   const orgs = (store.full?.orgs || []).filter(o => !o.deleted_at);
   const kinds = store.councilKinds || [];
