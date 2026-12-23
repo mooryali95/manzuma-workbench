@@ -124,7 +124,7 @@ export function renderRisks(root, store, router, params = {}) {
     </section>`;
 
   bindFilterBar(root, f, (nf) => nav(nf), {
-    id: 'risks', state: page, noun: 'خطراً', count: R.rows.length, total: R.total,
+    id: 'risks', state: page, noun: 'risk', count: R.rows.length, total: R.total,
     search: { placeholder: 'بحث في الخطر أو العمل أو المسؤول…' },
     flags: Object.entries(FLAG_LABEL).map(([key, label]) => ({ key, label, count: R.counts[key], tone: key === 'open' ? '' : 'bad' })),
     onChange: (st) => { page = st; }

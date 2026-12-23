@@ -253,7 +253,7 @@ function mountFilters(root, store, router, all, m, level) {
   bindFilterBar(root, curF, nav, {
     id: 'orbit', state: obFilter, groups, flags,
     search: { placeholder: 'ابحث باسم العمل أو القرار…' },
-    count: m.items.length, total: all.items.length, noun: 'عملاً',
+    count: m.items.length, total: all.items.length, noun: 'work',
     onChange: (st) => { obFilter.q = st.q; obFilter.sets = st.sets; obFilter.flags = st.flags; saveFilter('orbit', obFilter); }
   });
 }

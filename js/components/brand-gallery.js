@@ -75,5 +75,5 @@ export function brandPageHtml(store, { orgId = null, brandId = '', lead = false 
 export function bindBrandPage(root, { total = 0, again = () => {} } = {}) {
   const fh = root.querySelector('#bx-filters');
   if (fh) renderFilterPanel(fh, { id: 'councilsBrands', state: filter, search: { placeholder: 'ابحث باسم البراند أو كيانه…' }, groups: [], flags: [],
-    onChange: (st) => { saveFilter('councilsBrands', st); again(); } }).setCount(root.querySelectorAll('.bx-card').length, total, 'براند');
+    onChange: (st) => { saveFilter('councilsBrands', st); again(); } }).setCount(root.querySelectorAll('.bx-card').length, total, 'brand');
 }

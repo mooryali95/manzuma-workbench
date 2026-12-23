@@ -1,9 +1,7 @@
 /**
- * lenses-model.js («مركز المنظورات»)
- * ثلاث نظرات على البيانات القائمة بلا ترحيل ولا مبالغ:
+ * lenses-model.js: حساب صفوف الكيانات بلا ترحيل ولا مبالغ:
  *  • المحافظ (pf): صفوف الكيانات × أنواع المحافظ (نمو · تأسيس · رؤية، و«أخرى» عند الحاجة)؛
  *    الخلية: عدد الأعمال، توزيع الصحة، المتأخر، والمرتبط من خارجها (🔗).
- *  • المجالس (council): صفوف الكيانات × أنواع المجالس؛ الخلية: المقاعد المثبتة والمتطلبات المنجزة والمتأخرة.
  *  • الكيانات (org): بطاقة لكل كيان بالبراندات والمجالس واكتمالها والمحافظ بنوعها.
  * نموذج نقي: يقرأ full (store.full أو بيانات الاختبار) ولا يكتب؛ النطاق يصل في opts.councils.
  * الصحة والحالة تُحقنان (healthOf / statusOf) فيبقى النموذج بلا متجر.
@@ -17,9 +15,6 @@ import { resolveKind, kindList } from './kind-model.js';
 import { resolveHome } from './hierarchy-model.js';
 import { isDone } from './health-model.js';   /* D1: تعريف المنجز الواحد */
 
-export const LENS_KEYS = ['pf', 'council', 'org'];
-export const LENS_LABEL = { pf: 'المحافظ', council: 'المجالس', org: 'الكيانات' };
-export const lensOf = (v) => (LENS_KEYS.includes(v) ? v : 'pf');
 export const OTHER = '_other';
 export const NO_ORG = '_none';
 export const HEALTH_KEYS = ['on_track', 'at_risk', 'late'];
@@ -209,20 +204,6 @@ export function pfLens(full, opts = {}) {
   return { rows: ctx.rows, cols, cells, total, sharedIds };
 }
 
-/* تفاصيل خلية: محافظ الكيان من النوع بأعمالها (📍 موطن) والمرتبطة بها (🔗) */
-export function pfCellDetail(full, orgId, kindId, opts = {}) {
-  const ctx = opts.ctx || lensContext(full, opts);
-  const col = colsOf(ctx.pkinds, new Set([kindId])).find(c => c.id === S(kindId));
-  const org = ctx.rows.find(r => r.id === S(orgId));
-  if (!org || !col) return null;
-  const portfolios = ctx.portfolios.filter(p => p.org === org.id && p.kind === col.id).map(p => {
-    const works = (ctx.worksByPf.get(p.id) || []).map(w => ({ ...w, linked: false }));
-    const own = new Set(works.map(w => w.id));
-    return { id: p.id, name: p.name, councilId: p.councilId, councilName: p.councilName, works, linked: sharedInto(ctx, p.id).filter(w => !own.has(w.id)) };
-  });
-  return { org, kind: col, portfolios };
-}
-
 /* ─── منظور المجالس ─── */
 export function councilFacts(full, c, today = '') {
   const seats = seatSummary(seatsOf(full, c));
@@ -230,17 +211,6 @@ export function councilFacts(full, c, today = '') {
   return { id: S(c.id), name: c.name_ar || '', icon: c.icon || '', seats: { confirmed: seats.confirmed, total: seats.total, complete: seats.complete },
     reqs: { done: reqs.done, total: reqs.total, overdue: reqs.overdue, seeded: reqs.seeded, complete: reqs.complete } };
 }
-export function councilLens(full, opts = {}) {
-  const ctx = opts.ctx || lensContext(full, opts);
-  const rowIds = new Set(ctx.rows.map(r => r.id));
-  const cs = ctx.councils.filter(c => rowIds.has(ctx.orgOfCouncil(c)));
-  const cols = colsOf(ctx.ckinds, new Set(cs.map(ctx.ckindOf)));
-  const cells = {};
-  for (const r of ctx.rows) for (const k of cols) cells[r.id + '|' + k.id] = [];
-  for (const c of cs) cells[ctx.orgOfCouncil(c) + '|' + ctx.ckindOf(c)]?.push(councilFacts(full, c, ctx.today));
-  return { rows: ctx.rows, cols, cells };
-}
-
 /* ─── منظور الكيانات ─── */
 export function orgLens(full, opts = {}) {
   const ctx = opts.ctx || lensContext(full, opts);
@@ -256,9 +226,4 @@ export function orgLens(full, opts = {}) {
     return { id: r.id, name: r.name, brands, councils, kinds,
       works: kinds.reduce((s, k) => s + k.n, 0), shared: ctx.sharedByOrg.get(r.id)?.size || 0 };
   });
-}
-
-/* المعاملات المقبولة في الرابط */
-export function lensParams(params = {}) {
-  return { lv: lensOf(params.lv), kind: S(params.lvk), org: S(params.lvo) };
 }

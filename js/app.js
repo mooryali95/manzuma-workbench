@@ -299,7 +299,7 @@ class Router {
       /* وغيره ينقل مستوى التبويب وحده (ولو لم يقرأ العرض النطاق بنفسه) */
       if (!work && !sameLevel(lvl, tabLevel())) { try { noteScope({ ...parseFilters(params), o: [lvl.orgId].filter(Boolean), b: [lvl.brandId].filter(Boolean) }); } catch { /* تفضيل */ } }
       const msg = work ? null : switchToast(store.full, lastLevel, lvl, { byBar: levelByBar });
-      if (msg && !hiddenOrg(view, params)) { try { toastInfo(msg); } catch {} }
+      if (msg && !hiddenOrg(view, params) && seenLevel(lvl) === lvl) { try { toastInfo(msg); } catch {} }
       lastLevel = lvl;
     } else if (store.orgsEnabled) lastLevel = resolveLevel(view, effectiveParams(params), store.full);   /* P1b: ما خارج المستويات يعرف مستوى التبويب أيضاً */
     levelByBar = false;
@@ -560,12 +560,13 @@ function routeOrg(view, params) {
   try { return resolveLevel(view, 'f_o' in params ? params : effectiveParams(params), store.full).orgId || ''; } catch { return ''; }
 }
 /* كيان في الرابط لا يراه هذا الحساب: لا يُذكر اسمه في المسار ولا العنوان ولا شريط المستوى ولا الإشعار */
+const seenLevel = (lv) => (lv?.orgId && store.orgById(lv.orgId) && !visibleOrg(store, lv.orgId) ? { orgId: null, brandId: null } : lv);
 const hiddenOrg = (view, params) => view === 'org' && !!params.o && !!store?.full && store.orgsEnabled && !visibleOrg(store, params.o);
 /* T4: أين أنا: مسار صفحات القوائم (#page-crumbs)، واسم الكيان الملتصق على الهاتف (كيان السجل في صفحة العمل، وإلا المستوى) */
 function syncPlace(view, params) {
   const hidden = hiddenOrg(view, params);
   if (hidden) params = {};
-  const ga = guardAuth(), full = store.full, level = store.orgsEnabled && !hidden ? lastLevel : null;
+  const ga = guardAuth(), full = store.full, level = store.orgsEnabled && !hidden ? seenLevel(lastLevel) : null;
   const can = (href) => canOpenHref(href, ga, store);
   setCrumbGuard(can);
   const host = document.getElementById('page-crumbs');
@@ -1131,7 +1132,7 @@ function syncCouncilTitle() {
   const full = store?.full || null;
   const outside = OUTSIDE_VIEWS.has(view);
   const hidden = hiddenOrg(view, params);
-  const level = full && store.orgsEnabled && !hidden ? resolveLevel(view, effectiveParams(params), full) : { orgId: null, brandId: null };
+  const level = full && store.orgsEnabled && !hidden ? seenLevel(resolveLevel(view, effectiveParams(params), full)) : { orgId: null, brandId: null };
   /* فلتر الصفحة (مجلس/محفظة من الرابط أو المحفوظ)؛ صفحة التفاصيل نفسها ليست فلتراً */
   const detail = ['portfolio', 'item', 'project', 'concept', 'council'].includes(view);
   const filter = !detail && ['portfolio', 'council', 'councils'].includes(label.kind)
@@ -1139,7 +1140,7 @@ function syncCouncilTitle() {
   if (el) {
     const setup = full && store.orgsEnabled && !orgsList(full).length && canSetupOrgs()
       ? { text: (store.councils || []).length ? 'رتّب المجالس في كيانات' : 'أنشئ أول كيان', href: '#build' } : null;
-    renderLevelBar(el, { full, level, view, outside: outside ? outsideNote(view) : '', filter, setup,
+    renderLevelBar(el, { full, level, view, outside: outside ? outsideNote(view) : '', filter, setup, canOrg: (id) => visibleOrg(store, id),
       onPick: (lv) => pickLevel(lv), onClearFilter: () => clearPageFilter(sc) });
   }
   const rowEl = document.getElementById('level-row');

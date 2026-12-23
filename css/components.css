@@ -1482,7 +1482,11 @@ body{ --offline-h:0px; --ent-bar-h:0px; }
   /* صفحة الكيان: لا يأخذ مكاناً، ولا يظهر حتى يخرج عنوانها */
   #entity-bar[data-over]{ margin-bottom:-44px; }
   #entity-bar[data-over="off"]{ visibility:hidden; }
-  #page-crumbs[data-view="org"] li[data-cr="org"]{ display:none; }
+  /* المسار سطر واحد: الاسم الطويل يُقصّ ويبقى ما قبله وما بعده */
+  #page-crumbs ol{ flex-wrap:nowrap; }
+  #page-crumbs li{ flex:none; white-space:nowrap; }
+  #page-crumbs li[data-cr="org"]{ flex:0 1 auto; }
+  #page-crumbs li[data-cr="org"] > a, #page-crumbs li[data-cr="org"].is-here{ display:block; overflow:hidden; text-overflow:ellipsis; min-height:0; }
 }
 body.mt-open #entity-bar, body.cb-printing #entity-bar, body.mt-open #page-crumbs, body.cb-printing #page-crumbs{ display:none !important; }
 @media print{ #entity-bar{ display:none !important; } }

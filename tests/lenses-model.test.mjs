@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { lensContext, pfLens, pfCellDetail, councilLens, orgLens, lensParams, lensOf, OTHER, NO_ORG } from '../js/lenses-model.js';
+import { lensContext, pfLens, councilFacts, sharedInto, orgLens, OTHER, NO_ORG } from '../js/lenses-model.js';
 
 const TODAY = '2026-06-01';
 const full = () => ({
@@ -30,11 +30,6 @@ const full = () => ({
   council_reqs: [{ id: 'r1', council_id: 'c2', title: 'الميثاق', status: 'done' }, { id: 'r2', council_id: 'c2', title: 'الخطة', status: 'pending', due_on: '2026-01-01' }]
 });
 
-test('المعاملات: المنظور الافتراضي المحافظ', () => {
-  assert.equal(lensOf('x'), 'pf');
-  assert.deepEqual(lensParams({ lv: 'council', lvo: 'o1', lvk: 'growth' }), { lv: 'council', kind: 'growth', org: 'o1' });
-});
-
 test('منظور المحافظ: الأعمدة والخلايا والمجموع', () => {
   const M = pfLens(full(), { today: TODAY });
   assert.deepEqual(M.rows.map(r => r.id), ['o1', 'o2', NO_ORG], 'المحذوف خارجها و«بلا كيان» آخراً');
@@ -49,15 +44,12 @@ test('منظور المحافظ: الأعمدة والخلايا والمجمو�
   assert.equal(M.total.growth.n, 3); assert.equal(M.total.founding.n, 1);
 });
 
-test('تفاصيل الخلية: 📍 موطن و🔗 مرتبط بالتواريخ', () => {
-  const D = pfCellDetail(full(), 'o1', 'growth', { today: TODAY });
-  assert.equal(D.portfolios.length, 1);
-  const p = D.portfolios[0];
+test('أعمال المحفظة: 📍 موطن و🔗 مرتبط بالتواريخ', () => {
+  const ctx = lensContext(full(), { today: TODAY }), p = { works: ctx.worksByPf.get('p1'), linked: sharedInto(ctx, 'p1') };
   assert.deepEqual(p.works.map(w => w.name), ['مبادرة ب', 'مشروع فرعي', 'منتج أ']);
   const w1 = p.works.find(w => w.id === 'w1');
   assert.equal(w1.start, '2026-01-10'); assert.equal(w1.end, '2026-03-01'); assert.equal(w1.kindLabel, 'منتج');
   assert.equal(p.linked.length, 1); assert.equal(p.linked[0].linked, true); assert.match(p.linked[0].home, /تأسيس رواد/);
-  assert.equal(pfCellDetail(full(), 'nope', 'growth', { today: TODAY }), null);
 });
 
 test('النطاق: مجالس محصورة تحصر الكيانات', () => {
@@ -68,14 +60,11 @@ test('النطاق: مجالس محصورة تحصر الكيانات', () => {
   assert.equal(M.cols.some(c => c.id === OTHER), false);
 });
 
-test('منظور المجالس: المقاعد والمتطلبات بالنوع', () => {
-  const M = councilLens(full(), { today: TODAY });
-  assert.deepEqual(M.cols.map(c => c.id), ['founding', 'exec', 'trustees', OTHER]);
-  const [c1] = M.cells['o1|exec'];
-  assert.deepEqual(c1.seats, { confirmed: 1, total: 2, complete: false });
-  const [c2] = M.cells['o2|founding'];
-  assert.equal(c2.reqs.done, 1); assert.equal(c2.reqs.total, 2); assert.equal(c2.reqs.overdue, 1);
-  assert.equal(M.cells['o1|founding'].length, 0);
+test('حقائق المجلس: المقاعد والمتطلبات', () => {
+  const f = full(), F = (id) => councilFacts(f, f.councils.find(c => c.id === id), TODAY);
+  assert.deepEqual(F('c1').seats, { confirmed: 1, total: 2, complete: false });
+  const { reqs } = F('c2');
+  assert.equal(reqs.done, 1); assert.equal(reqs.total, 2); assert.equal(reqs.overdue, 1);
 });
 
 test('منظور الكيانات: البراندات والمجالس والمحافظ بالنوع', () => {
@@ -91,7 +80,7 @@ test('بلا مبالغ: لا حقول مالية في المخرجات', () => 
   const f = full();
   f.products[0].budget = 999999;
   const ctx = lensContext(f, { today: TODAY });
-  const s = JSON.stringify([pfLens(f, { ctx }), councilLens(f, { ctx }), orgLens(f, { ctx }), pfCellDetail(f, 'o1', 'growth', { ctx })]);
+  const s = JSON.stringify([pfLens(f, { ctx }), orgLens(f, { ctx }), [...ctx.worksByPf.values()], sharedInto(ctx, 'p1')]);
   assert.doesNotMatch(s, /999999|budget|amount/);
 });
 
@@ -102,7 +91,7 @@ test('(1) المؤرشف بنفسه أو بأبيه (خط/محفظة/مجلس/ع
   let M = pfLens(f, { today: TODAY });
   assert.equal(M.cells['o1|growth'].n, 3);
   assert.equal(M.total.growth.n, 3);
-  assert.ok(!pfCellDetail(f, 'o1', 'growth', { today: TODAY }).portfolios[0].works.some(w => ['wa', 'wsub'].includes(w.id)));
+  assert.ok(!lensContext(f, { today: TODAY }).worksByPf.get('p1').some(w => ['wa', 'wsub'].includes(w.id)));
   const g = full(); g.portfolios[0].status = 'archived'; g.portfolios[0].archived_at = '2026-01-01';
   M = pfLens(g, { today: TODAY, councils: g.councils });
   assert.equal(M.cells['o1|growth'].n, 0, 'محفظة مؤرشفة ← أعمالها خارج العدّ');
@@ -121,7 +110,7 @@ test('(3) المرتبط الذي موطنه خارج النطاق لا يتسر
   const f = full();
   const M = pfLens(f, { today: TODAY, councils: [f.councils[0]], restricted: true });
   assert.equal(M.cells['o1|growth'].shared, 0, 'موطن w3 في مجلس رواد خارج النطاق');
-  assert.equal(pfCellDetail(f, 'o1', 'growth', { today: TODAY, councils: [f.councils[0]], restricted: true }).portfolios[0].linked.length, 0);
+  assert.equal(sharedInto(lensContext(f, { today: TODAY, councils: [f.councils[0]], restricted: true }), 'p1').length, 0);
   assert.equal(pfLens(f, { today: TODAY }).cells['o1|growth'].shared, 1, 'بلا نطاق يظهر');
 });
 

@@ -107,7 +107,7 @@ export function bindCouncilList(root, store, router, { again = () => router.refr
     groups: [{ key: 'cs', label: 'الحالة', options: Object.values(CARD_STATUS).map(st => ({ value: st.key, label: st.ar, count: cm.counts[st.key] }))
       .filter(o => o.count || (filter.sets.cs || []).includes(o.value)) }],
     onChange: (st) => { saveFilter('councils', st); again(); }
-  }).setCount(cm.cards.length, cm.total, 'مجلس');
+  }).setCount(cm.cards.length, cm.total, 'council');
 
   const cardOf = new Map(cm.all.map(c => [c.id, c]));
   const on = (sel, fn) => root.querySelectorAll(sel).forEach(el => el.addEventListener('click', (e) => { e.stopPropagation(); fn(el); }));

@@ -39,7 +39,6 @@ import { portfolioHome, neighbors, filterItems, groupItems } from '../portfolio-
 import { getPinned, togglePin } from '../scope-model.js';
 import { HEALTH_LABEL, verdictOf } from '../health-model.js';
 import { dualDate, riyadhToday } from '../dates.js';
-import { verb } from '../ar.js';
 import { icon } from '../icons.js';
 import { escapeAttr } from '../utils.js';
 const DUE_DAYS = 14;   /* v6.61: نافذة «مستحق خلال» — مصدر واحد للنموذج والنص */
@@ -165,7 +164,7 @@ export function renderPortfolioManage(root, store, router, params) {
         mountFilters();
         renderConceptSections(sectionsRoot, store, router, concepts);
       } });
-    fp.setCount(allItems.filter(i => matchPf(store, i, pfFilter)).length, allItems.length, 'عنصر');
+    fp.setCount(allItems.filter(i => matchPf(store, i, pfFilter)).length, allItems.length, 'item');
   };
 
   /* ─── Concept sections ─── */
@@ -701,7 +700,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
         ...(brands.length ? [{ key: 'brand', label: 'البراند', options: opts('brand', brands, i => i.brandId) }] : [])
       ],
       onChange: (st) => { saveFilter('portfolio-home', st); mountFilters(); } });
-    fp.setCount(drawList(), m.items.length, verb(m.items.length, ['عمل', 'عملان', 'أعمال']));
+    fp.setCount(drawList(), m.items.length, 'work');
   };
   mountFilters();
 

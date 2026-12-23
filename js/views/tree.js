@@ -94,7 +94,7 @@ export function renderTree(root, store, router, params = {}) {
 
   const draw = () => {
     const r = drawChart(wrap, model, store, router);
-    fp?.setCount(r.shown, r.total, 'عنصر');
+    fp?.setCount(r.shown, r.total, 'item');
   };
   syncFilter('tree');
   if (!trFilter.q && ocState.search) trFilter.q = ocState.search;

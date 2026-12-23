@@ -114,7 +114,7 @@ export function renderQueue(root, store, router, params = {}) {
   </section>`;
 
   bindFilterBar(root, f, (nf) => nav(nf), {
-    id: 'queue', state: page, noun: 'عنصراً', count: rows.length, total: all.length,
+    id: 'queue', state: page, noun: 'item', count: rows.length, total: all.length,
     search: { placeholder: 'بحث في الطابور…' },
     groups: [{ key: 'qk', label: 'النوع', options: QUEUE_KINDS.filter(k => counts[k] || qf.k.includes(k)).map(k => ({ value: k, label: `${NEED_TYPES[k].icon} ${NEED_TYPES[k].label} (${counts[k]})` })) }],
     onChange: (st) => { page = st; }

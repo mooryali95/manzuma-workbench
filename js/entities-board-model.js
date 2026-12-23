@@ -117,7 +117,7 @@ export function entitiesBoard({ ctx, cards = [], entityCards = [], linkedByCounc
     }
     const outsideList = seePf ? outsideWorks(ctx, id, level) : [];
     return { id: noOrg ? NO_ORG : id, name, noOrg, card: card || null, councils, portfolios,
-      brands: card?.brands?.length || 0, shared: seePf && !noOrg ? ctx.sharedByOrg.get(id)?.size || 0 : 0,
+      brands: (card?.brands || []).filter(b => b.own).length, linkedBrands: (card?.brands || []).filter(b => !b.own).length, shared: seePf && !noOrg ? ctx.sharedByOrg.get(id)?.size || 0 : 0,
       associated: noOrg || !(seePf || seeTree) ? 0 : associatedCouncils(ctx.full, id).length, outside: outsideList.length, outsideList };
   };
 

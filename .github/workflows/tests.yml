@@ -85,6 +85,9 @@ jobs:
       - name: "الكيان في الأعلى (T4 ب، e2e): الأزرار الأربعة وصفحة الكيان والأرقام والمسارات والصلاحيات"
         if: matrix.group == 'navigation'
         run: node tests/e2e/entity-top.e2e.mjs
+      - name: "الكيان لمن لا يرى المحافظ (T4 ب، e2e): لا اسم محجوب في الصفحة ولا القوائم"
+        if: matrix.group == 'navigation'
+        run: node tests/e2e/entity-access.e2e.mjs
       - name: "قمرة القيادة (L5): جملة الحكم والأرقام الثلاثة وقوائمها بالعدد نفسه"
         if: matrix.group == 'navigation'
         run: node tests/e2e/cockpit-l5.e2e.mjs

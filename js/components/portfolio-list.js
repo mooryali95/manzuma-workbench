@@ -76,7 +76,7 @@ export function bindPortfolioList(root, store, router, { again = () => router.re
   const { M, orgId } = last;
   const fh = root.querySelector('#pl-filters');
   if (fh) renderFilterPanel(fh, { id: 'councilsPf', state: filter, search: { placeholder: 'ابحث باسم المحفظة أو كيانها أو مجلسها…' }, groups: [], flags: [],
-    onChange: (st) => { saveFilter('councilsPf', st); again(); } }).setCount(M.n, M.all, 'محفظة');
+    onChange: (st) => { saveFilter('councilsPf', st); again(); } }).setCount(M.n, M.all, 'portfolio');
   root.querySelector('[data-pf-new]')?.addEventListener('click', () => {
     const mine = orgId ? (store.councils || []).filter(c => S(c.org_id) === S(orgId)) : [];
     portfolioForm(store, null, () => router.refresh(), mine.length === 1 ? mine[0].id : undefined);

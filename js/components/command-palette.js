@@ -12,6 +12,7 @@ import { escapeText } from '../utils.js';
 import { SHORTCUTS, shortcutTarget, councilTarget } from '../nav-model.js';
 import { loadViews } from '../saved-views-model.js';
 import { openView } from './filter-panel.js';
+import { visibleOrg } from './board-context.js';
 import { buildAdminIndex, rankAdmin, parseAdminQuery, childrenText, ADMIN_WORD, OPEN_CENTER } from '../palette-admin-model.js';
 import { prefs, strings } from '../prefs.js';
 
@@ -131,7 +132,7 @@ function buildIndex() {
       }
     }
   }
-  for (const o of (store.orgsEnabled ? store.orgs : [])) {   /* v6.71 */
+  for (const o of (store.orgsEnabled ? store.orgs.filter(x => visibleOrg(store, x.id)) : [])) {   /* v6.71 */
     out.push({ kind:'org', name:o.name_ar, sub:'كيان', council:null, go:['org', { o:o.id, f_o:o.id }], ref:'org:' + o.id });
   }
   for (const b of (store.brands || [])) {

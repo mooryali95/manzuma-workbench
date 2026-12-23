@@ -186,7 +186,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
 
   /* ─── الفلترة ─── */
   bindFilterBar(root, f, (nf) => nav(nf), {
-    id: 'cboard', state: page, noun: 'عملاً', count: view.shown, total: board.total,
+    id: 'cboard', state: page, noun: 'work', count: view.shown, total: board.total,
     search: { placeholder: 'ابحث باسم العمل…' },
     groups: [
       { key: 'bl', label: 'المسار', options: BOARD_LANES.map(l => ({ value: l.key, label: l.name, count: board.lanes.find(x => x.key === l.key)?.rows.length ?? 0 })) },

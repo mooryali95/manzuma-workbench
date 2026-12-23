@@ -66,7 +66,8 @@ export function renderOrg(root, store, router, params = {}, access = null, opts 
   const brand = brandInOrg(full, params.f_b, o.id) ? liveBrand(full, params.f_b) : null;
   const level = { orgId: S(o.id), brandId: brand ? S(brand.id) : null };
   const B = boardContext(store, { level, access: acc }), seePf = B.seePf;
-  const own = orgBrandGroups(full, o.id).filter(g => g.id === PRIMARY).flatMap(g => g.brands).filter(b => !brand || b.id === brand.id);
+  const ofBrands = (own) => orgBrandGroups(full, o.id).filter(g => (g.id === PRIMARY) === own).flatMap(g => g.brands).filter(b => !brand || b.id === brand.id);
+  const own = ofBrands(true), linkedB = ofBrands(false).length;
   const count = { councils: B.councils.length, portfolios: B.ctx.portfolios.filter(p => p.org === S(o.id)).length, brands: own.length };
   const tabs = [seePf && '', 'councils', seePf && 'portfolios', store.brandsEnabled && 'brands'].filter(t => typeof t === 'string');
   const tab = tabs.includes(params.tab || '') ? params.tab || '' : tabs[0];
@@ -89,7 +90,7 @@ export function renderOrg(root, store, router, params = {}, access = null, opts 
       ${V ? `<p class="og-verdict" role="status" data-entity-verdict="${attr(V.tone)}">${verdictLine(V)}</p>` : ''}
       ${chips}
     </header>
-    <nav class="og-tabs" data-og-tabs aria-label="أقسام الكيان">${tabs.map(t => `<a href="${attr(href(t ? { tab: t } : {}))}" data-tab="${t || 'overview'}"${t === tab ? ' aria-current="page"' : ''}>${esc(t ? ORG_TAB_NAMES[t] : 'نظرة')}${t ? ` <b class="tnum" data-n="${count[t]}">${count[t]}</b>` : ''}</a>`).join('')}</nav>
+    <nav class="og-tabs" data-og-tabs aria-label="أقسام الكيان">${tabs.map(t => `<a href="${attr(href(t ? { tab: t } : {}))}" data-tab="${t || 'overview'}"${t === tab ? ' aria-current="page"' : ''}>${esc(t ? ORG_TAB_NAMES[t] : 'نظرة')}${t ? ` <b class="tnum" data-n="${count[t]}">${count[t]}</b>${t === 'brands' && linkedB ? ` <small class="tnum" data-linked-brands="${linkedB}">🔗 ${linkedB}<span class="sr-only"> مرتبطة</span></small>` : ''}` : ''}</a>`).join('')}</nav>
     <div data-og-body></div>
   </section>`;
   root.querySelector('[data-org-switch]')?.addEventListener('change', (e) => {

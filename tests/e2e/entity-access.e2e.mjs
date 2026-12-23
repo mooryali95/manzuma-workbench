@@ -55,6 +55,16 @@ try {
       await open('o2');
       const text = await page.evaluate(() => [...document.querySelectorAll('body *')].filter(e => e.getClientRects().length && !e.children.length).map(e => e.textContent).join('\n') + document.title);
       assert.ok(text.includes('هذا الكيان غير متاح لك') && !text.includes('كيان محجوب'), 'المحجوب لا يُذكر');
+      /* ولا في قائمة المستوى ولا البحث ولا رابط يحمل الكيان إلى صفحة أخرى */
+      const body = () => page.evaluate(() => document.body.innerText + document.title);
+      for (const h of ['today', 'today?f_o=o2']) {
+        await page.goto(`${url}/index.html#${h}`); await page.reload(); await page.waitForTimeout(500);
+        assert.ok(!(await page.evaluate(() => document.querySelector('#level-bar').innerHTML + document.title)).includes('كيان محجوب'), `${h}: الشريط`);
+        const b = page.locator('#level-bar button').first();
+        if (await b.count()) { await b.click(); await page.waitForTimeout(250); const t = await body(); assert.ok(t.includes('كيان ظاهر') && !t.includes('كيان محجوب'), `${h}: قائمة المستوى`); await page.keyboard.press('Escape'); }
+      }
+      await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type('كيان'); await page.waitForTimeout(400);
+      assert.ok((await body()).includes('كيان ظاهر') && !(await body()).includes('كيان محجوب'), 'البحث يذكر الظاهر وحده');
     }
     assert.deepEqual(errors, []);
     console.log('✓', who, mode);

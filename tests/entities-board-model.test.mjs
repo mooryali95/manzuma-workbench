@@ -99,6 +99,13 @@ test('البراند في القمة: أعماله وحدها، والمقاعد
   assert.equal(b.elsewhere, 1);
 });
 
+test('عدد البراندات للكيان نفسه، والمرتبطة به وحدها على حدة', () => {
+  const full = seed(f => { f.brands.push({ id: 'br_x', name: 'براند ملكة', org_id: 'org_m', is_active: true }); f.brand_orgs = [...(f.brand_orgs || []), { id: 'bo_x', brand_id: 'br_x', org_id: 'org_a' }]; });
+  const b = board(full), a = rowOf(b, 'org_a'), m = rowOf(b, 'org_m');
+  assert.deepEqual([a.brands, a.linkedBrands], [full.brands.filter(x => x.org_id === 'org_a').length, 1]);
+  assert.deepEqual([m.brands, m.linkedBrands], [full.brands.filter(x => x.org_id === 'org_m').length, 0]);
+});
+
 test('بلا «المحافظ»: لا محافظ ولا أرقام أعمال (لا صفر يحل محل المحجوب)', () => {
   const b = board(seed(), { access: NO_PF, isOwner: false });
   for (const r of b.rows) { assert.deepEqual([r.portfolios.length, r.outside, r.shared], [0, 0, 0]); assert.ok(r.councils.every(c => c.works === null && c.late === null)); }

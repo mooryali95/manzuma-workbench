@@ -137,6 +137,8 @@ async function nav(width, mode) {
     const cr = await page.$$eval('[data-crumbs]', ns => ns.filter(n => n.getClientRects().length).map(n => [...n.querySelectorAll('li')].map(li => ({ t: li.innerText.replace(/[›\s]+/g, ' ').trim(), a: li.querySelector('a')?.getAttribute('href') || '', here: li.hasAttribute('aria-current') }))));
     const c = cr[0] || [];
     check(cr.length === 1 && /الكيانات/.test(c[0]?.t || '') && /^#councils\?/.test(c[0].a) && c.slice(1).every(x => x.a || x.here || x === c.at(-1)), `${h}: مسار واحد يبدأ بـ«الكيانات» وأجزاؤه تُفتح`, JSON.stringify(cr).slice(0, 300));
+    const cut = await page.$$eval('[data-crumbs]', ns => ns.filter(n => n.getClientRects().length).flatMap(n => [...n.querySelectorAll('li[data-cr]')]).filter(li => { const r = li.getBoundingClientRect(); return r.width < 20 || r.left < 0 || r.right > innerWidth; }).map(li => li.textContent.trim()));
+    check(!cut.length, `${h}: كل حلقات المسار ظاهرة داخل الشاشة`, cut.join('، '));
   }
   await go('#item?id=w_m_exec_ok');
   await page.locator('[data-crumbs] li a').first().click(); await page.waitForTimeout(500);

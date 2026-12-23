@@ -160,7 +160,7 @@ const portfolioHtml = (x) => x.n ? `<a class="eb-p" href="${attr(x.href)}" data-
 function entityHtml(store, r, { level, lead, canAdd, isOwner, seePf, neither, inTag, loose }) {
   const e = r.card, cs = e?.councils, org = (extra) => ctxHref(orgHref(r.id, { ...(level.brandId ? { f_b: level.brandId } : {}), ...extra }));
   const sums = cs ? [seatsOn(store) && cs.seats.total ? `مقاعد ${cs.seats.confirmed}/${cs.seats.total}` : '', reqsOn(store) && cs.reqs.total ? `متطلبات ${cs.reqs.done}/${cs.reqs.total}` : ''].filter(Boolean).join(' · ') : '';
-  const links = [r.brands && !neither ? `<a href="${attr(org({ tab: 'brands' }))}" data-brands="${r.brands}">${esc(count(r.brands, ['براند', 'براندان', 'براندات', 'براند']))}</a>` : '',
+  const links = [(r.brands || r.linkedBrands) && !neither ? `<a href="${attr(org({ tab: 'brands' }))}" data-brands="${r.brands}"${r.linkedBrands ? ` data-linked-brands="${r.linkedBrands}"` : ''}>${esc(r.brands ? count(r.brands, 'brand') : 'براندات')}${r.linkedBrands ? ` 🔗 ${r.linkedBrands}<span class="sr-only"> مرتبطة</span>` : ''}</a>` : '',
     r.shared ? `<a href="${attr(org({ look: 'network' }))}" data-shared="${r.shared}">🔗 أعمال مشتركة ${r.shared}</a>` : '',
     r.associated ? `<a href="${attr(org({ tab: 'councils' }))}" data-associated="${r.associated}">🔗 مجالس مرتبطة ${r.associated}</a>` : ''].filter(Boolean);
   const type = !seePf && !neither && !r.noOrg ? createdHtml(store.full, r.id, { compact: true }) : '';
