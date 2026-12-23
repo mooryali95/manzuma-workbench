@@ -108,12 +108,6 @@ export function openCompletionTask(full, council) {
       && (String(t.title || '').startsWith(`أكمل مقاعد «${name}»`) || String(t.title || '').startsWith(`أكمل مجلس «${name}»`))))) || null;
 }
 
-/* نظرة على كل المجالس: الأحوج أولاً */
-export function councilsSeatBoard(full, councils) {
-  return (councils || []).map(c => { const seats = seatsOf(full, c); return { council: c, seats, sum: seatSummary(seats) }; })
-    .sort((a, b) => Number(a.sum.complete) - Number(b.sum.complete) || a.sum.pct - b.sum.pct || String(a.council.name_ar || '').localeCompare(String(b.council.name_ar || ''), 'ar'));
-}
-
 /* مرآة مشغّل قاعدة البيانات بعد نجاح الحفظ، بما في ذلك الكتابة في التبويب نفسه. */
 export function reflectSeatCompletion(full, table, row) {
   const id = table === 'councils' ? row?.id : table === 'council_seats' ? row?.council_id : null;

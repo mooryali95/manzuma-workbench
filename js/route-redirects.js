@@ -69,8 +69,6 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
   }
   /* Q3: صفحات الخطة السبع صارت صفحة واحدة بمبدّل عرض (بعد توحيد النطاق أعلاه) */
   if (view === 'roadmap') { const next = legacyPlanParams(p); if (next) return { view, params: next }; }
-  /* بلا كيانات: «نظرة» تعود إلى وجهتها السابقة (#lenses?lv=org) */
-  if (view === 'home' && !orgsEnabled) return { view: 'lenses', params: { lv: 'org', ...p } };
   /* T5: «خريطة العلاقات» وضع داخل الخريطة: #relations?… ← #map?mt=rel&… بكل معاملاتها */
   if (view === 'relations') return { view: 'map', params: { mt: 'rel', ...without(p, 'mt') } };
   /* T5: معامل الوضع القديم mt=net («🗺 شبكة» = حول عنصر) ← الخريطة بلا mt */
@@ -114,7 +112,7 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
   if (view === 'board' && p.v === 'xmatrix') return toPortfolios(org);
   if (view === 'board' && p.g === 'ckind') return place(org, 'councils', p);
   if (view === 'lenses') {
-    if (S(p.lv) === 'org') return orgsEnabled ? { view: 'home', params: { ...without(p, ...OLD), ...(org ? { f_o: org } : {}) } } : null;
+    if (S(p.lv) === 'org') return { view: 'home', params: { ...without(p, ...OLD), ...(org ? { f_o: org } : {}) } };
     if (S(p.lv) === 'council') return place(org, 'councils', p);
     if (S(p.lvo) === '_none') return place('', '', without(p, 'f_o'), { at: 'none' });
     return toPortfolios(orgsEnabled && S(p.lvo) ? S(p.lvo) : org, S(p.lvk) ? { k: S(p.lvk) } : {});

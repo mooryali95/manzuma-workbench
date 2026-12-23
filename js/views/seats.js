@@ -1,63 +1,21 @@
 /**
  * views/seats.js (U3 «مقاعد المجلس»، v6.119)
- *   #seats             ← كل المجالس بقِسيّها، الأحوج أولاً، بحكم «مكتمل / يحتاج إكمال / بانتظار التثبيت»
- *   #seats?council=ID  ← يُحوَّل إلى صفحة المجلس (#council?id=ID&sec=seats، T4)؛ وقسم المقاعد فيها renderSeatsOf:
+ *   قسم المقاعد في صفحة المجلس (#council?id=ID&sec=seats): renderSeatsOf:
  *                        صف لكل مقعد بحالته وشاغله وانتمائه (داخلي/خارجي)، وأفعال: اشغل · ادعُ · ثبّت · أعِد مقترحاً · فرّغ · الصفة، وعدد المقاعد.
  * التثبيت مستقل عن الانتماء.
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { affiliationIn } from '../governance-model.js';
 import { saveMembership } from '../components/resource-memberships.js';
-import { groupByEntity } from '../entity-group-model.js';   /* S3 */
-import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
-import { SEAT_STATES, STATE_KEYS, affKey, affLabel, seatsOf, seatSummary, councilsSeatBoard, nextStates, seatsOn, seatCount, MAX_SEATS } from '../seats-model.js';
+import { SEAT_STATES, affKey, affLabel, seatsOf, seatSummary, nextStates, seatCount, MAX_SEATS } from '../seats-model.js';
 import { assignSeat, setSeatStatus, vacateSeat, setSeatTitle, setSeatCount, createPerson } from '../seats-actions.js';
-import { seatArcSvg } from '../components/seat-arc.js';
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
-import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';
+import { escapeText as esc } from '../utils.js';
 
 const STATE_VERB = { proposed: 'أعِده مقترحاً', invited: 'ادعُ', confirmed: 'ثبّت' };
 const affBadge = (a) => `<span class="st-aff" data-aff="${affKey(a)}">${affLabel(a)}</span>`;
 const verdictChip = (S) => `<span class="st-verdict" data-v="${S.verdict.key}">${S.verdict.key === 'complete' ? '🟢' : S.verdict.key === 'needs' ? '🔴' : '🟡'} ${esc(S.verdict.ar)}</span>`;
-
-export function renderSeats(root, store) {
-  const councils = (store.councils || []).filter(c => !c._virtual);
-  if (!seatsOn(store)) {
-    root.innerHTML = `<section class="st-hero"><h2 class="st-h">مقاعد المجالس</h2></section>
-      <div class="tk-setup">لتفعيل المقاعد طبّق ترحيل <code>v6_100_council_seats.sql</code> ثم أعد التحميل.</div>`;
-    return;
-  }
-  const scope = currentScope(store);
-  const ids = scopeCouncilIds(store, scope);
-  const board = councilsSeatBoard(store.full, councils.filter(c => councilInScope(store, c.id, ids)));
-  const scopeNote = scope.label?.kind && scope.label.kind !== 'all'
-    ? `<p class="st-sub">ضمن النطاق: ${esc(String(scope.label.text || '').replace(/^●\s*/, ''))}</p>` : '';
-  const need = board.filter(b => !b.sum.complete).length;
-  const top = atTopLevel(store);   /* S3 (R2): الكيان ثم نوع المجلس في «منظومة قيمة» */
-  root.innerHTML = `
-    <section class="st-hero">
-      <div>
-        <h2 class="st-h">مقاعد المجالس</h2>
-        <p class="st-sub">${board.length ? (need ? `${need} من ${board.length} ${board.length === 1 ? 'مجلس' : 'مجالس'} لم تكتمل مقاعده بعد.` : 'كل المجالس مكتملة المقاعد.') : 'لا مجالس بعد.'}</p>
-        ${scopeNote}
-        <p class="st-sub"><a href="#resources?rt=ind" data-people-link>الأفراد ←</a></p>
-      </div>
-      <div class="st-legend" aria-label="مفتاح الحالات">${STATE_KEYS.map(k => `<span class="st-lg"><i class="st-dot-i" data-state="${k}" aria-hidden="true"></i>${SEAT_STATES[k].ar}</span>`).join('')}</div>
-    </section>
-    <div class="st-grid${top ? ' eg-flow' : ''}">
-      ${top ? entityGroupsHtml(groupByEntity(board, b => b.council.id, store.full, { kindType: 'council' }), (items) => items.map(cardOf).join(''), { isOwner: isOwnerOf(store), orgTag: 'h3', kindTag: 'h4' }) : board.map(cardOf).join('')}
-    </div>`;
-}
-/* بطاقة مجلس في النظرة العامة */
-const cardOf = ({ council: c, seats, sum: S }) => `
-        <a class="st-card" href="#council?id=${encodeURIComponent(c.id)}&sec=seats" data-council="${attr(c.id)}">
-          <span class="st-card-h"><span class="st-card-n">${esc(c.icon || '🏛')} ${esc(nm(c.name_ar || ''))}</span>${verdictChip(S)}</span>
-          ${seatArcSvg(seats, { label: c.name_ar })}
-          <span class="st-line tnum">${esc(S.line)}</span>
-          <span class="st-bar" aria-hidden="true"><i style="width:${S.pct}%"></i></span>
-        </a>`;
 
 /**
  * T4: مقاعد مجلس واحد داخل صفحته (#council?id=ID، views/council.js): سطر العدّ وعدد المقاعد، ثم صف لكل مقعد.

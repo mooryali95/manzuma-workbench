@@ -4,8 +4,6 @@
 .rq-h{ margin:0; font-size:1.5rem; font-weight:800; color:var(--ink-1); }
 .rq-sub{ margin:var(--s-1) 0 0; color:var(--ink-3); line-height:1.8; }
 .rq-acts{ display:flex; flex-wrap:wrap; gap:var(--s-2); }
-.rq-crumbs{ font-size:.85rem; color:var(--ink-3); margin-bottom:var(--s-3); }
-.rq-crumbs a{ color:var(--gold-ink); }
 .rq-bar{ display:block; width:min(320px, 100%); height:6px; margin-top:var(--s-2); border-radius:var(--r-pill); background:var(--soft); overflow:hidden; }
 .rq-bar i{ display:block; height:100%; background:var(--gold-icon); border-radius:inherit; }
 .rq-empty{ color:var(--ink-3); }

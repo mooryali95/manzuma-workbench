@@ -1,9 +1,5 @@
-/* U3 «مقاعد المجلس» (v6.119) — الألوان من tokens.css فقط */
-.st-hero{ display:flex; flex-wrap:wrap; gap:var(--s-4); align-items:flex-end; justify-content:space-between; margin-bottom:var(--s-4); }
-.st-h{ margin:0; font-size:1.5rem; font-weight:800; color:var(--ink-1); }
-.st-sub{ margin:var(--s-1) 0 0; color:var(--ink-3); line-height:1.8; display:flex; flex-wrap:wrap; gap:var(--s-2); align-items:center; }
-.st-legend{ display:flex; flex-wrap:wrap; gap:var(--s-3); font-size:.82rem; color:var(--ink-2); }
-.st-lg{ display:inline-flex; align-items:center; gap:6px; }
+/* U3 «مقاعد المجلس» — الألوان من tokens.css فقط */
+
 .st-dot-i{ display:inline-block; width:12px; height:12px; border-radius:50%; border:2px solid var(--gold-icon); }
 
 /* الحالات: شاغر متقطع · مقترح فاتح · مدعو نصف · مثبت ممتلئ */
@@ -23,19 +19,6 @@
 .st-verdict[data-v="complete"]{ background:var(--good-bg); color:var(--good-ink); }
 .st-verdict[data-v="needs"]{ background:var(--danger-bg); color:var(--danger); }
 .st-verdict[data-v="pending"]{ background:var(--warn-bg); color:var(--warn-ink); }
-
-/* النظرة العامة */
-.st-grid{ display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:var(--s-4); }
-.st-card{ display:flex; flex-direction:column; align-items:center; gap:var(--s-2); text-decoration:none; color:var(--ink-1);
-  background:var(--paper); border:1px solid var(--line); border-radius:var(--r-xl); padding:var(--s-4); box-shadow:var(--shadow-sm);
-  transition:box-shadow var(--motion-med) var(--easing), transform var(--motion-fast) var(--easing); }
-.st-card:hover{ box-shadow:var(--shadow-lg); transform:translateY(-1px); }
-.st-card:focus-visible{ outline:3px solid var(--gold-icon); outline-offset:2px; }
-.st-card-h{ width:100%; display:flex; justify-content:space-between; align-items:center; gap:var(--s-2); }
-.st-card-n{ font-weight:800; }
-.st-line{ font-size:.85rem; color:var(--ink-2); }
-.st-bar{ width:100%; height:6px; border-radius:var(--r-pill); background:var(--soft); overflow:hidden; }
-.st-bar i{ display:block; height:100%; background:var(--gold-icon); border-radius:inherit; }
 
 /* مجلس واحد */
 .st-crumbs{ font-size:.85rem; color:var(--ink-3); margin-bottom:var(--s-3); }
@@ -78,10 +61,10 @@
 .cn-seats[data-v="complete"] .cn-seats-t b{ color:var(--good-ink); }
 .cn-seats[data-v="pending"] .cn-seats-t b{ color:var(--warn-ink); }
 
-@media (prefers-reduced-motion: reduce){ .st-card, .st-dot circle{ transition:none; } .st-card:hover{ transform:none; } }
+@media (prefers-reduced-motion: reduce){ .st-dot circle{ transition:none; } }
 @media (max-width: 700px){
   .st-hero-one{ flex-direction:column; align-items:stretch; padding:var(--s-3); }
   .st-arc-wrap{ align-self:center; }
-  .st-seats, .st-grid{ grid-template-columns:minmax(0, 1fr); }
+  .st-seats{ grid-template-columns:minmax(0, 1fr); }
 }
 .st-aff-warn{ font-size:.72rem; font-weight:700; color:var(--warn-ink); }
