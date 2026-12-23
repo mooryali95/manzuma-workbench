@@ -148,18 +148,18 @@ async function run(vp) {
   if (!await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false)) { fail('التطبيق لم يقلع: ' + errs.join(' | ')); await ctx.close(); return; }
   await page.waitForTimeout(800);
 
-  console.log(`${TAG} (1) body[data-mode] والشارة والبقاء بعد التحميل`);
+  console.log(`${TAG} (1) body[data-mode] والمفتاح والبقاء بعد التحميل`);
   check(await page.evaluate(() => document.body.dataset.mode) === 'lead', 'الافتراضي body[data-mode=lead]');
-  const badge = () => page.locator('[data-mode-badge]').textContent().then(t => t.trim());
-  check(await badge() === 'القيادة: ملخص للقرار', 'الشارة «القيادة: ملخص للقرار»', await badge());
+  const picked = () => page.$$eval('.mode-opt[aria-checked="true"]', x => x.map(b => b.dataset.mode).join());
+  check(await picked() === 'lead', 'المفتاح على «القيادة»', await picked());
   const ops = page.locator('.mode-opt[data-mode="ops"]');
   if (await ops.isVisible()) { await ops.click(); await page.waitForTimeout(900); }
   else await setMode(page, 'ops');
   check(await page.evaluate(() => document.body.dataset.mode) === 'ops', 'التبديل ← body[data-mode=ops]');
-  check(await badge() === 'التشغيل: مكتب العمل اليومي', 'الشارة «التشغيل: مكتب العمل اليومي»', await badge());
+  check(await picked() === 'ops', 'المفتاح على «التشغيل»', await picked());
   check(await page.locator('[data-exec-summary]').count() === 0, 'التبديل يعيد رسم الصفحة نفسها (لا ملخص تنفيذي في التشغيل)');
   await reload(page);
-  check(await page.evaluate(() => document.body.dataset.mode) === 'ops' && await badge() === 'التشغيل: مكتب العمل اليومي', 'الوضع يبقى بعد إعادة التحميل');
+  check(await page.evaluate(() => document.body.dataset.mode) === 'ops' && await picked() === 'ops', 'الوضع يبقى بعد إعادة التحميل');
 
   console.log(`${TAG} (2) الصفحات الخمس: القيادة ≠ التشغيل`);
   const S = {};

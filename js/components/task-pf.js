@@ -30,25 +30,25 @@ export function bindPfCtl(root, store, refresh) {
 
 
 /* «مهام الكيان» في #org?o=…: مهامه المباشرة أولاً ثم مهام شجرته (مجالسه ومحافظه وأعماله) */
-export function orgTasksHtml(store, org) {
+export function orgTasksHtml(store, org, { readOnly = false } = {}) {
   if (!store.tasksEnabled) return '';
   const on = orgTasksOn(store);
   const tree = (store.tasks || []).filter(t => !t.done && taskInOrgScope(store.full, t, { orgId: org.id }));
   const own = tree.filter(t => t.link_level === 'org');
   const rest = tree.filter(t => t.link_level !== 'org');
-  const may = on && canTaskOrg(taskOrgCtx(store), org.id);
+  const may = !readOnly && on && canTaskOrg(taskOrgCtx(store), org.id);
   const row = (t) => `<li class="og-task" data-task="${attr(t.id)}">
-      <input type="checkbox" class="tk-check" data-og-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}">
+      ${readOnly ? '' : `<input type="checkbox" class="tk-check" data-og-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}">`}
       <span class="og-task-t">${esc(t.title)}</span>
       ${t.due_date ? `<small class="it-muted tnum">${esc(shortDate(t.due_date))}</small>` : ''}
-      ${pfBadge(store, t)} ${pfCtl(store, t)}</li>`;
+      ${pfBadge(store, t)} ${readOnly ? '' : pfCtl(store, t)}</li>`;
   return `<section class="card og-card og-tasks" data-sec="tasks" aria-label="مهام الكيان">
-    <h3>مهام الكيان <small class="tnum">${tree.length}</small></h3>
+    <h2>مهام الكيان <small class="tnum">${tree.length}</small></h2>
     ${may ? `<form class="og-task-add" id="og-task-add" autocomplete="off">
       <input type="text" name="title" maxlength="300" required placeholder="مهمة على الكيان…" aria-label="مهمة جديدة على الكيان">
       <label class="og-task-pf">المسار <select name="pf" aria-label="المسار">${pfOptions().map(o => `<option value="${o.value}"${o.value === PF_DEFAULT ? ' selected' : ''}>${o.icon} ${o.label}</option>`).join('')}</select></label>
       <button class="btn sm primary" type="submit">أضف</button></form>`
-      : on ? '<p class="it-muted" data-og-task-ro>إضافة مهمة على الكيان للمالك ولمحرري مجالسه.</p>' : ''}
+      : on && !readOnly ? '<p class="it-muted" data-og-task-ro>إضافة مهمة على الكيان للمالك ولمحرري مجالسه.</p>' : ''}
     ${own.length ? `<ul class="og-task-list" data-og-own>${own.map(row).join('')}</ul>` : '<p class="it-muted">لا مهام على الكيان نفسه.</p>'}
     ${rest.length ? `<details class="og-task-tree"><summary>ومن مجالسه ومحافظه وأعماله (${rest.length})</summary>
       <ul class="og-task-list">${rest.map(row).join('')}</ul></details>` : ''}

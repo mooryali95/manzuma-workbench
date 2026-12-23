@@ -8,6 +8,8 @@ import { beside } from '../ar.js';
 import { countedWork } from '../health-model.js';
 
 import { bindJourney } from './overview-journey.js';
+import { councilHref } from '../council-card-model.js';
+import { NO_ORG_LABEL } from '../entity-group-model.js';
 
 const choices = [['cards','overview','ملخص'],['orbit','orbit','المدار'],['tree','tree','الشجرة'],['grid','matrix','المحافظ'],['network','structure','الروابط'],['tasks','tasks','المهام']];
 const urlOf = (view, params) => '#' + view + '?' + new URLSearchParams(params);
@@ -22,13 +24,15 @@ function artwork(n) {
   <path d="M0 -26L26 0 0 26 -26 0Z" fill="currentColor"/><path d="M0 -15L15 0 0 15 -15 0Z" class="vs-core"/></g></svg>`;
 }
 
-export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
-  const page = root.querySelector('.hm-page,.og-page');
+/* مضيفه [data-studio-host] داخل «نظرة» الكيان، أو .hm-page في الملخص؛ والمنظور المختار يخفي جيرانه وحدهم.
+   readOnly: «القيادة» بلا بناء ولا نقل */
+export function mountStudio(root,store,router,params,org,{canSeeTree=true,readOnly=false}={}) {
+  const slot = root.querySelector('[data-studio-host]'), page = slot || root.querySelector('.hm-page');
   if (!page) return;
   const model = overviewRows(store,org?.id,params);
   const {all,byId,pool,works,council,pf,councils,portfolios,tasks,bid,selectedPf,selectedCouncils} = model;
   const liveN = works.filter(countedWork).length;   /* P1a: بلا المنجز كالملخص */
-  const owner = store.canWrite && !store.isProposer && (store.auth ? store.auth.isOwner : store.adapter?.localIsOwner?.() !== false);
+  const owner = !readOnly && store.canWrite && !store.isProposer && (store.auth ? store.auth.isOwner : store.adapter?.localIsOwner?.() !== false);
   const tabs = choices.filter(([key])=> (key!=='tasks' || store.tasksEnabled) && (key!=='tree' || canSeeTree));
   const mode = tabs.some(([k])=>k===params.look) ? params.look : 'cards';
   const scope = {f_o:org?.id || '',f_b:bid || '',f_c:[...selectedCouncils].join(',') || council?.id || '',f_pf:[...selectedPf].join(','),...(params.f_e?{f_e:params.f_e}:{})};
@@ -36,7 +40,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
     const oid = byId.get(cid)?.org_id || org?.id || '';
     return format(oid?'org':'home',{...scope,...(oid?{o:oid}:{}),f_o:oid,f_c:cid,f_pf:pid,look});
   }
-  const orgName = c => nm(store.orgOf(c.id)?.name_ar || 'عام');
+  const orgName = c => nm(store.orgOf(c.id)?.name_ar || NO_ORG_LABEL);
   const select = (key,label,items) => `<label>${label}<select data-focus="${key}"><option value="">الكل</option>${items.join('')}</select></label>`;
   const scoped = !!(selectedCouncils.size || selectedPf.size || params.f_e);
   const clear = link(org?'org':'home',{f_o:org?.id || '',...(org?{o:org.id}:{}),f_b:scope.f_b,look:mode});
@@ -50,7 +54,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
   };
   const pfOptions = pool.filter(p=>selectedCouncils.size ? selectedCouncils.has(p.council_id) : !council || p.council_id===council.id);
   const custom = mode!=='cards' || scoped;
-  if (custom) for (const node of page.children) node.hidden=true;
+  if (custom) for (const node of slot ? slot.closest('[data-og-overview]').children : page.children) if (!slot || !node.contains(slot)) node.hidden=true;
   const heading = pf || council || (bid && store.brands.find(b=>b.id===bid)) || org;
   const stat = (look,count,label) => `<a href="${route(look==='tree'&&!canSeeTree?'cards':look)}"><strong class="tnum">${count}</strong>${label}</a>`;
   const buttons = [['org','كيان'],['council','مجلس'],['portfolio','محفظة'],['brand','براند'],['project','مشروع'],['task','مهمة']];
@@ -90,19 +94,19 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
     ${move('portfolio',p)}</div><details ${pf?'open':''}><summary>${inPf(p.id).length} عمل</summary>${inPf(p.id).map(row).join('') || empty}</details>
     <a href="${link('portfolio',{pf:p.id})}">فتح المحفظة ←</a></div>`;
   const branch = c => `<div class="vs-branch" data-drop-c="${attr(c.id)}"><div class="vs-line"><a href="${route('cards',c.id,'')}">${icon('councils')} ${esc(title(c))}</a>${move('council',c)}</div>
-    <a href="${link('seats',{council:c.id})}">المقاعد ←</a>
+    <a href="${attr(councilHref(c.id,'seats'))}">المقاعد ←</a>
     ${inCouncil(c.id).map(portfolio).join('') || '<p>لا محافظ بعد</p>'}
     ${works.filter(w=>!w.home.portfolioId && w.home.councilId===c.id).map(row).join('')}</div>`;
   const grid = content=>`<div class="vs-grid">${content || empty}</div>`;
   const more = (v,p,text)=>`<a class="btn sm" href="${link(v,{...scope,...p})}">${esc(text)} ←</a>`;
   if(mode==='tree'){
-    const groups=[...store.orgs,{id:'',name_ar:'عام'}].filter(o=>!org || o.id===org.id);
+    const groups=[...store.orgs,{id:'',name_ar:NO_ORG_LABEL}].filter(o=>!org || o.id===org.id);
     scene.innerHTML=more('map',{mt:'tree'},'الشجرة الكبرى')+' '+more('map',{key:pf?'portfolio:'+pf.id:council?'council:'+council.id:'cmo'},'الخريطة')+
       (owner?'<p>اسحب المجلس إلى الكيان أو المحفظة إلى المجلس، أو استخدم «نقل» لمراجعة الوجهة.</p>':'')+
       grid(groups.map(o=>({o,list:councils.filter(c=>(c.org_id||'')===o.id)})).filter(g=>!scoped||g.list.length)
-      .map(({o,list})=>`<section class="vs-org" data-drop-o="${attr(o.id)}"><h3>${o.id?`<a href="${link('org',{o:o.id,f_o:o.id,look:'tree'})}">${esc(title(o))} ←</a>`:'عام'}</h3>${list.map(branch).join('') || '<p>لا مجالس بعد</p>'}</section>`).join(''));
+      .map(({o,list})=>`<section class="vs-org" data-drop-o="${attr(o.id)}"><h3>${o.id?`<a href="${link('org',{o:o.id,f_o:o.id,look:'tree'})}">${esc(title(o))} ←</a>`:NO_ORG_LABEL}</h3>${list.map(branch).join('') || '<p>لا مجالس بعد</p>'}</section>`).join(''));
   } else if(mode==='grid'){
-    scene.innerHTML=more('board',{},'لوحة المحافظ')+' '+more('lenses',{lv:'pf'},'مصفوفة الكيانات')+
+    scene.innerHTML=more('board',{},'لوحة المحافظ')+' '+(org?more('org',{o:org.id,tab:'portfolios'},'محافظ الكيان'):more('councils',{gv:'pf',f_o:''},'كل المحافظ'))+
       grid(portfolios.map(p=>`<section class="vs-org"><small>${esc(orgName(byId.get(p.council_id)))} · ${esc(title(byId.get(p.council_id)))}</small>${portfolio(p)}</section>`).join(''));
   } else if(mode==='orbit'){
     const orbitScope = {...scope,...(council?{c:council.id}:{}),...(pf?{pf:pf.id}:{})};
@@ -123,7 +127,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
     const shared = [...incoming.values()].map(({work,home,roles})=>{
       const origin=store.orgOf(home.councilId);
       return `<section class="vs-org" data-incoming="${attr(work.id)}">
-        <small>🔗 من ${esc(nm(origin?.name_ar || 'النطاق العام'))}</small>
+        <small>🔗 من ${esc(nm(origin?.name_ar || NO_ORG_LABEL))}</small>
         <a class="vs-work" href="${attr(targetHref('item',work.id))}">${esc(title(work))} ←</a>
         <p>${esc([...roles].join(' · '))}</p>
         <a href="${attr(home.portfolioId ? targetHref('portfolio',home.portfolioId) : targetHref('council',home.councilId))}">فتح موطن العمل ←</a>
@@ -143,7 +147,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true}={}) {
       (tasks.length?'<button class="btn sm" data-export-tasks>تصدير مهام النطاق · JSON</button>':'')+
       grid(tasks.map(t=>`<a class="vs-org" href="${link('tasks',{node:t.link_level+':'+t.link_id})}"><small>${t.done?'✓ مكتملة':'قيد المتابعة'} · ${esc(t.due_date||'دون موعد')}</small><h3>${esc(t.title)}</h3></a>`).join(''));
   } else if(scoped) scene.innerHTML=more('roadmap',{view:'board'},'لوحة المجلس')+' '+
-    (council?more('seats',{council:council.id},'المقاعد'):'')+grid(councils.map(branch).join(''));
+    (council?`<a class="btn sm" href="${attr(councilHref(council.id,'seats'))}">المقاعد ←</a>`:'')+grid(councils.map(branch).join(''));
   scene.querySelector('[data-export-tasks]')?.addEventListener('click',()=>{
     const rows=tasks.map(({id,title,done,due_date,link_level,link_id,assignee_individual_id})=>
       ({id,title,done,due_date,link_level,link_id,assignee_individual_id}));

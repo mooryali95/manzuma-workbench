@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execVerdict, execCounts, execNumbers, execNeeds, execBlocks, leadTallyLine, EXEC_MAX_BLOCKS, EXEC_NEED_MAX, EXEC_BLOCKS } from '../js/exec-summary-model.js';
 import { levelTally, emptyTally } from '../js/health-model.js';
-import { MODES, modeBadge, DEFAULT_MODE } from '../js/nav-model.js';
+import { MODES } from '../js/nav-model.js';
 
 test('جملة الحكم: المثال المطلوب حرفياً', () => {
   assert.equal(execVerdict({ late: 3, risk: 1, need: 2 }, 40).text, 'المنظومة على المسار، مع 3 أعمال متأخرة تحتاج انتباهك');
@@ -61,11 +61,7 @@ test('سطر الملخص لصفحات القيادة', () => {
   assert.equal(leadTallyLine({ n: 5, late: 1, at_risk: 2, on_track: 2 }), '5 أعمال · 1 متأخر · 2 معرّض · 2 على المسار');
 });
 
-test('شارة الوضع ونصوص التلميح', () => {
-  /* T2: الشارة والتلميح بالوصف الواحد «القيادة: ملخص للقرار — التشغيل: مكتب العمل اليومي» */
-  assert.equal(modeBadge('lead'), 'القيادة: ملخص للقرار');
-  assert.equal(modeBadge('ops'), 'التشغيل: مكتب العمل اليومي');
-  assert.equal(modeBadge(DEFAULT_MODE), 'القيادة: ملخص للقرار');
+test('نصوص تلميح الوضع', () => {
   assert.match(MODES.find(m => m.key === 'lead').hint, /^ملخص للقرار/);
   assert.match(MODES.find(m => m.key === 'ops').hint, /^مكتب العمل اليومي/);
 });

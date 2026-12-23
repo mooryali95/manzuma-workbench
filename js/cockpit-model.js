@@ -24,7 +24,7 @@ import { hasBaseline, countedWork, needsFormalClose, worstOverdue, reasonText } 
 import { visibleWorks, seesPortfolios } from './visible-works.js';
 import { councilHref } from './council-card-model.js';   /* T4 */
    /* L3: المصفاة الواحدة */
-import { ctxHref } from './context-model.js';
+import { ctxHref, activeFilter, isDefaultCtx } from './context-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const nameOf = (r) => r?.name_ar || r?.name || '';
@@ -299,6 +299,15 @@ export function pulseHref(key, level = {}) {
   const q = new URLSearchParams({ fh: key, f_o: S(level.orgId || '') });
   if (level.brandId) q.set('f_b', S(level.brandId));
   return ctxHref('#structure?' + q.toString());   /* P1a: بسياق الصفحة دائماً */
+}
+
+/* «العودة» من قائمة رقم إلى الصفحة التي فُتحت منها (bk) بالمستوى نفسه: «الكيانات»، أو صفحة الكيان، وإلا الملخص.
+   بالسياق الافتراضي رابط الصفحة نفسه؛ وبغيره يحمله */
+export function pulseBack({ orgId = '', brandId = '', orgName = '' } = {}, bk = '') {
+  const lv = { f_o: S(orgId), ...(brandId ? { f_b: S(brandId) } : {}) };
+  const [view, p, label] = bk === 'councils' ? ['councils', { ...lv, f_o: '' }, 'الكيانات'] : bk === 'org' && orgId ? ['org', { o: S(orgId), ...lv }, orgName || 'الكيان'] : ['home', lv, 'الملخص'];
+  const href = `#${view}?` + new URLSearchParams(p).toString();
+  return { href: isDefaultCtx(activeFilter()?.ctx) ? href : ctxHref(href), label: 'العودة إلى ' + label };
 }
 
 /* السهم مقابل السابق؛ بلا سابق ← null (لا سهم). كل الثلاثة: النقص تحسّن */

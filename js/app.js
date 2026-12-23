@@ -46,7 +46,6 @@ import { renderRisks } from './views/risks.js';   /* v6.74 (WP12a) */
 import { renderBrands } from './views/brands.js';
 import { renderMatrix } from './views/matrix.js';
 import { renderBoard } from './views/board.js';   /* v6.56: «كل المحافظ» */
-import { renderOrg } from './views/org.js';   /* v6.71: «بيت الكيان» */
 import { redirectLegacy, hashOf, toolsMenu } from './admin-tabs-model.js';   /* v6.65 */
 import { redirectRoute, routeHash } from './route-redirects.js';
 import { syncLeadReadOnly } from './lead-readonly.js';   /* T2 */
@@ -71,7 +70,7 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navForMode, MODES, modeBadge, navKeyOf, shortcutAction, tabHref, leadReadOnly, leadDecides, pageName, documentTitle, startRouteFor, MODE_NOTE, MODE_PREF, showsTools, tabAllowed, opsToolGroups, PULSE_ROUTE_KEYS, ORG_TAB_OF_GV, GV_OF_ORG_TAB } from './nav-model.js';
+import { buildNav, navForMode, MODES, navKeyOf, shortcutAction, tabHref, leadReadOnly, leadDecides, pageName, documentTitle, startRouteFor, MODE_NOTE, MODE_PREF, showsTools, tabAllowed, opsToolGroups, PULSE_ROUTE_KEYS, ORG_TAB_OF_GV, GV_OF_ORG_TAB } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, noteScope, setPassiveScope, bootTabScope, parseScopedContext, rememberContext, noteContext, peekContext, peekScope, dropScopeFilters, dropContextCouncil } from './filters.js';
 import { currentPer } from './dates.js';
 import { parseContext, hasContextParams, contextParams, normCtx, setActiveFilter, activeFilter, CTX_PARAMS, PER_KEY, migrateLegacyTags, migrateBoardCouncil } from './context-model.js';   /* R3 */
@@ -489,8 +488,8 @@ class Router {
       case 'home':                                    /* S5: «نظرة» في القمة */
         lazy('home', () => import('./views/home.js'), 'renderHome', [root, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }, { mode }]);
         break;
-      case 'org':                                     /* v6.71: بيت الكيان */
-        renderOrg(this.appRoot, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }, { mode });
+      case 'org':                                     /* صفحة الكيان */
+        lazy('org', () => import('./views/org.js'), 'renderOrg', [root, store, this, params, null, { mode }]);
         break;
       case 'matrix':                                  /* v6.11 */
         renderMatrix(this.appRoot, store, this, params);
@@ -751,15 +750,14 @@ function renderShellHeader(rootHeader) {
       <div class="mode-sw" role="radiogroup" aria-label="وضع العرض" aria-describedby="mode-note">
         ${MODES.map(m => `<button type="button" class="mode-opt" role="radio" data-mode="${m.key}" aria-checked="${navMode() === m.key}" tabindex="${navMode() === m.key ? 0 : -1}" title="${escape(m.hint)}">${escape(m.label)}</button>`).join('')}
       </div>
-      <p class="mode-note" id="mode-note" data-mode-note>${escape(MODE_NOTE)}</p>
+      <span class="sr-only" id="mode-note" data-mode-note>${escape(MODE_NOTE)}</span>
       </div>
-      <span class="mode-badge" id="mode-badge" data-mode-badge>${escape(modeBadge(navMode()))}</span>
       <nav class="main-nav" aria-label="التنقل الرئيسي">
         ${navLinksHtml()}
       </nav>
       ${canWrite ? '<button class="btn primary qc-btn" id="btn-new" type="button" aria-label="إضافة">＋ إضافة</button>' : ''}
       <div class="tools-menu">
-        <button class="btn" id="btn-tools" aria-haspopup="menu" aria-expanded="false" aria-controls="tools-pop" aria-label="الأدوات" title="الأدوات">⚙</button>
+        <button class="btn btn-tools" id="btn-tools" aria-haspopup="menu" aria-expanded="false" aria-controls="tools-pop" aria-label="الأدوات" title="الأدوات">${icon('apps')} <span class="btn-tools-tx">الأدوات</span></button>
         <div class="tools-pop" id="tools-pop" role="menu" hidden>
           <div class="optools" id="optools-pop" role="presentation" data-optools></div>
           <div class="optools" role="presentation" data-ops-tools>${toolsHtml}</div>
@@ -854,8 +852,6 @@ function renderShellHeader(rootHeader) {
     header.querySelectorAll('.mode-mi').forEach(b => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
     document.body.dataset.navMode = mode;
     document.body.dataset.mode = mode;   /* R2: كثافة الوضع وألوانه (tokens.css) */
-    const badge = header.querySelector('#mode-badge');
-    if (badge) badge.textContent = modeBadge(mode);
     /* L4/T2: «＋ إضافة» وصيانة ⚙ في «التشغيل» وحده. وقائمة ⚙ الأدوات بالصلاحيات والمستوى ونطاق العمل:
        في «التشغيل» مجمّعة بالفعل (متابعة · بناء · صيانة)، وفي «القيادة» صفحات القراءة وحدها (وعلى الهاتف الضيق في قائمة الحساب) */
     const tools = showsTools(mode), [view, qs = ''] = route.split('?'), pf = view === 'portfolio' && new URLSearchParams(qs).get('pf');
