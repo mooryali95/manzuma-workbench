@@ -14,6 +14,7 @@ import { branchOf, openPath } from '../governance-tree-model.js';
 import { requestCompletionFor, scheduleMeeting, canActOn } from '../council-card-actions.js';
 import { canEditSeats } from '../seats-actions.js';
 import { syncReqs } from '../reqs-actions.js';
+import { syncCompletion } from '../completion-sync.js';
 import { seatsOn } from '../seats-model.js';
 import { reqsOn } from '../reqs-model.js';
 import { linksOn, LINK_ROLES, findWorkRow } from '../links-model.js';
@@ -122,6 +123,8 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
   const T = tasksOn ? councilTasks(full, id, { today, card }) : { own: [] };
   /* العدد من القائمة التي يفتحها الرابط؛ والمجلس المؤرشف خارج الهيكل فلا قائمة ولا مدار له */
   const listed = tasksOn && !archived && store.hierarchy.nodes.has('council:' + id);
+  /* بنطاق صريح (كيان المجلس، بلا براند ولا مجلس محفوظين) كي يفتح القائمة التي عُدّت */
+  const tasksHref = `#tasks?node=${enc('council:' + id)}&f_o=${enc(S(council.org_id))}&f_b=&f_c=`;
   const allTasks = listed && !hidden ? openTaskCount(store, { node: 'council:' + id }) : null;
   const canOpen = opts.canOpen || (() => true);
   const openTask = tasksOn ? (full.tasks || []).find(t => isCompletionTask(t, card)) || null : null;
@@ -180,7 +183,7 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
     ${card.seats || card.reqs ? `<div class="gv-two">
       ${card.seats ? '<section class="gv-sec" data-gv-sec="seats"><h3 class="gv-h3" tabindex="-1">المقاعد</h3><div class="gv-body" data-gv-host="seats"></div></section>' : ''}
       ${card.reqs ? '<section class="gv-sec" data-gv-sec="reqs"><h3 class="gv-h3" tabindex="-1">المتطلبات</h3><div class="gv-body" data-gv-host="reqs"></div></section>' : ''}</div>` : ''}
-    ${tasksOn || decisions.length ? `<section class="gv-sec" data-gv-sec="tasks"><h3 class="gv-h3" tabindex="-1">المهام والاجتماع</h3><div class="gv-body">${tasksHtml({ id, card, T, listed, allTasks, decisions, can: can && canActOn(store, council), decide: !archived && store.canWrite && !!store.decisionsEnabled, online, tasksOn })}</div></section>` : ''}
+    ${tasksOn || decisions.length ? `<section class="gv-sec" data-gv-sec="tasks"><h3 class="gv-h3" tabindex="-1">المهام والاجتماع</h3><div class="gv-body">${tasksHtml({ card, T, tasksHref: listed ? tasksHref : '', allTasks, decisions, can: can && canActOn(store, council), decide: !archived && store.canWrite && !!store.decisionsEnabled, online, tasksOn })}</div></section>` : ''}
     ${hidden ? '' : fold('works', 'المحافظ والأعمال', `${count(tally.n, 'work')}${tally.late ? ` · متأخر ${tally.late}` : ''}`,
       `${mine.length ? `<p class="gv-verdict">${verdictLine(V)}${outN ? `<small class="vd-flow" data-gv-out>${count(outN, 'work')} ${[...new Set(outs.map(outOf))].join(' و')}: معروضة خافتة ولا تُعدّ.</small>` : ''}</p>` : ''}
       ${branch.groups.length ? branchHtml(store, branch, { open: st.nodes || openPath(branch.groups, (w) => countedWork(w) && !outOf(w) && verdictOf(store, w, today) === 'late'), today, outOf }) : '<p class="it-muted">لا محافظ ولا أعمال على هذا المجلس بعد.</p>'}${mine.length && !archived ? `<p class="gv-more-l"><a href="#orbit?c=${attr(enc(id))}">أعمال المجلس في المدار ←</a></p>` : ''}`)}
@@ -210,10 +213,11 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
     if (el && document.activeElement !== el) el.focus({ preventScroll: true });
     if (window.scrollY !== y) window.scrollTo({ top: y, behavior: 'instant' });
   }
-  if (can && reqsOn(store)) syncReqs(store, [council]);   /* اكتمال المهمة المسندة ← «منجز»؛ لا في «القيادة» */
+  /* اكتمال المهمة المسندة ← «منجز»، ثم مهمة الإكمال بحال المجلس الآن (قد أكمله غير صاحبها)؛ لا في «القيادة» ولا بلا صلاحية */
+  if (can && online) Promise.resolve(reqsOn(store) ? syncReqs(store, [council]) : 0).then(() => syncCompletion(store, council));
 }
 
-function tasksHtml({ id, card, T, listed, allTasks, decisions, can, decide, online, tasksOn }) {
+function tasksHtml({ card, T, tasksHref, allTasks, decisions, can, decide, online, tasksOn }) {
   const m = card.meeting;
   const meet = !tasksOn ? '' : `<p class="cc-meet${m ? '' : ' none'}" data-gv-meeting="${attr(m?.date || '')}"><span aria-hidden="true">📅</span>
       <span>${m ? `الاجتماع القادم: <b>${esc(dualDate(m.date))}</b>` : 'لا اجتماع مجدول'}</span>
@@ -224,7 +228,7 @@ function tasksHtml({ id, card, T, listed, allTasks, decisions, can, decide, onli
   const own = !tasksOn ? '' : `<h4 class="gv-h4">مهام المجلس <small class="tnum">${T.own.length}</small></h4>${T.own.length ? `<ul class="gv-list">${T.own.map(t => `<li data-gv-task="${attr(t.id)}"${t.late ? ' data-late' : ''}>
       ${can ? `<button type="button" class="gv-tick" data-gv-done="${attr(t.id)}" data-mut aria-label="${attr('أنجز: ' + t.title)}"></button>` : ''}
       <span class="gv-li-t"><span>${esc(t.title)}</span><small>${t.due ? `${t.late ? '⚠ متأخرة · ' : ''}${esc(dualDate(t.due))}` : 'بلا موعد'}${t.assignee ? ` · ${esc(t.assignee)}` : ''}</small></span></li>`).join('')}</ul>` : '<p class="it-muted">لا مهام مفتوحة على المجلس.</p>'}
-      ${listed ? `<p class="gv-more-l"><a href="#tasks?node=${attr(enc('council:' + id))}" data-gv-alltasks>${allTasks ? `كل مهام المجلس وأعماله (${allTasks}) ←` : 'كل مهام المجلس ←'}</a></p>` : ''}`;
+      ${tasksHref ? `<p class="gv-more-l"><a href="${attr(tasksHref)}" data-gv-alltasks>${allTasks ? `كل مهام المجلس وأعماله (${allTasks}) ←` : 'كل مهام المجلس ←'}</a></p>` : ''}`;
   return `${meet}<div class="gv-tasks${dec ? ' two' : ''}">${dec}<div>${own}</div></div>`;
 }
 

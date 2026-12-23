@@ -7,7 +7,7 @@ import { REQ_STATES, MAX_TITLE, MAX_NOTE, seedRows, reqRowsOf, syncPatches, reqT
 import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
 import { uid } from './models.js';
-import { trackCompletion } from './completion-sync.js';
+import { completionNote, syncCompletion } from './completion-sync.js';
 
 const nowIso = () => new Date().toISOString();
 const T = 'council_reqs';
@@ -37,14 +37,13 @@ export async function seedCouncil(store, council, { after } = {}) {
   const made = [];
   try {
     guard(store, council, 'متطلبات المجلس');
-    const track = trackCompletion(store, council);
     for (const r of rows) {
       const row = await store.actCreate(T, { id: uid('req'), ...r, created_at: nowIso(), updated_at: nowIso() }, `متطلب «${r.title}» في «${council.name_ar}»`);
       if (row) made.push(row);
     }
     await audit(store, 'reqs_seed', council, `بذر ${made.length} متطلبات في «${council.name_ar}» من القوالب`);
-    const done = await track();
-    offerUndo(`أُضيفت ${made.length} متطلبات`, async () => { for (const r of made) await store.actRemove(T, r.id); await done.undo(); }, after);   /* حذف فعلي: يعود البذر متاحاً */
+    const said = await completionNote(store, council);
+    offerUndo(`أُضيفت ${made.length} متطلبات${said}`, async () => { for (const r of made) await store.actRemove(T, r.id); await syncCompletion(store, council, { was: made.map(r => r.title) }); }, after);   /* حذف فعلي: يعود البذر متاحاً */
     after?.();
     return made.length;
   } catch (e) {
@@ -58,11 +57,11 @@ async function patchReq(store, council, req, patch, label, action, { after } = {
   if (!row) return false;
   try {
     guard(store, council, 'متطلبات المجلس');
-    const before = pick(row, Object.keys(patch)), track = trackCompletion(store, council);
+    const before = pick(row, Object.keys(patch)), was = [row.title, patch.title];
     await store.actUpdate(T, row.id, { ...patch, updated_at: nowIso() }, label);
     await audit(store, action, council, label);
-    const done = await track();
-    offerUndo(label + done.note, async () => { await store.actUpdate(T, row.id, before); await done.undo(); }, after);
+    const said = await completionNote(store, council, { was });
+    offerUndo(label + said, async () => { await store.actUpdate(T, row.id, before); await syncCompletion(store, council, { was }); }, after);
     after?.();
     return true;
   } catch (e) { toastError('تعذّر الحفظ: ' + (e?.message || e)); return false; }
@@ -93,14 +92,13 @@ export async function addReq(store, council, { title, due_on = null, owner_indiv
   try {
     guard(store, council, 'متطلبات المجلس');
     const top = reqRowsOf(store.full, council.id).reduce((m, r) => Math.max(m, Number(r.sort_order) || 0), 0);
-    const track = trackCompletion(store, council);
     const row = await store.actCreate(T, { id: uid('req'), council_id: String(council.id), template_id: null, title: t, status: 'pending',
       due_on: due_on || null, owner_individual_id: owner_individual_id || null, note: clip(note, MAX_NOTE) || null, sort_order: top + 10,
       auto_kind: null, created_at: nowIso(), updated_at: nowIso() }, `متطلب «${t}» في «${council.name_ar}»`);
     if (!row) return null;
     await audit(store, 'req_add', council, `متطلب جديد «${t}» في «${council.name_ar}»`);
-    const done = await track();
-    offerUndo(`أُضيف «${t}»`, async () => { await store.actUpdate(T, row.id, { deleted_at: nowIso() }); await done.undo(); }, after);
+    const said = await completionNote(store, council);
+    offerUndo(`أُضيف «${t}»${said}`, async () => { await store.actUpdate(T, row.id, { deleted_at: nowIso() }); await syncCompletion(store, council); }, after);
     after?.();
     return row;
   } catch (e) { toastError('تعذّر الإضافة: ' + (e?.message || e)); return null; }
@@ -124,15 +122,15 @@ export async function removeReq(store, council, req, { after } = {}) {
     guard(store, council, 'متطلبات المجلس');
     /* المهمة المفتوحة المرتبطة تُحذف معه، وتعود بالتراجع */
     const task = req.task_id || req.row?.task_id ? (store.full?.tasks || []).find(t => String(t.id) === String(req.row?.task_id ?? req.task_id)) : null;
-    const openTask = task && !task.done ? { ...task } : null, track = trackCompletion(store, council);
+    const openTask = task && !task.done ? { ...task } : null;
     await store.actUpdate(T, req.id, { deleted_at: nowIso() }, `حذف «${req.title}» من «${council.name_ar}»`);
     if (openTask) await store.taskRemove(openTask.id);
     await audit(store, 'req_remove', council, `حذف المتطلب «${req.title}» من «${council.name_ar}»${openTask ? ' ومهمته المفتوحة' : ''}`);
-    const done = await track();
-    offerUndo(`حُذف «${req.title}»${openTask ? ' ومهمته' : ''}${done.note}`, async () => {
+    const said = await completionNote(store, council);
+    offerUndo(`حُذف «${req.title}»${openTask ? ' ومهمته' : ''}${said}`, async () => {
       if (openTask) await store.taskCreate(openTask);
       await store.actUpdate(T, req.id, { deleted_at: null });
-      await done.undo();
+      await syncCompletion(store, council);
     }, after);
     after?.();
     return true;
@@ -163,7 +161,7 @@ export async function assignReq(store, council, req, { assignee = '', assignee_i
   }
 }
 
-/* مزامنة المخزَّن مع الحالة الفعلية (اكتمال المهمة، والمقاعد). هادئة: لا تراجع ولا رسائل */
+/* مزامنة المخزَّن مع الحالة الفعلية (اكتمال المهمة، والمقاعد). هادئة: لا تراجع، ولا رسالة إلا إن أُغلقت مهمة الإكمال أو فُتحت */
 let syncing = false;
 export async function syncReqs(store, councils) {
   if (syncing || store.online === false || (typeof navigator !== 'undefined' && navigator.onLine === false)) return 0;
@@ -171,12 +169,11 @@ export async function syncReqs(store, councils) {
   if (!patches.length) return 0;
   syncing = true;
   let n = 0;
-  /* متطلب اكتمل بمهمته: مهمة الإكمال تتبعه كما لو أُنجز باليد */
-  const hit = new Set(patches.map(p => String(rowOf(store, p.id)?.council_id)));
-  const tracks = (councils || []).filter(c => hit.has(String(c.id))).map(c => trackCompletion(store, c));
   try {
     for (const p of patches) { try { await store.actUpdate(T, p.id, { status: p.status, updated_at: nowIso() }); n++; } catch { /* تبقى مشتقّة حتى المحاولة التالية */ } }
-    if (n) for (const t of tracks) await t();
+    /* متطلب تغيّر بمهمته: مهمة الإكمال تتبعه كما لو تغيّر باليد */
+    const hit = new Set(patches.map(p => String(rowOf(store, p.id)?.council_id)));
+    if (n) for (const c of councils) if (hit.has(String(c.id))) await syncCompletion(store, c);
   } finally { syncing = false; }
   return n;
 }

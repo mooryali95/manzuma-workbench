@@ -22,6 +22,7 @@ import { scopeHealth, latePhases } from '../metrics.js';
 import { buildOrbit, flowSentence, planSignals } from '../orbit-model.js';
 import { verdictFn, verdictOf, verdictTally, worksInCouncils, withHidden } from '../health-model.js';   /* R1: مصدر الأرقام الواحد */
 import { taskInOrgScope } from '../task-pf-model.js';   /* R1: «مهامي» بالمستوى */
+import { completionNote } from '../completion-sync.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, syncFilter, saveFilter, pageFilterParams, sortCouncils, parseHash } from '../filter-model.js';
 import { todayISO } from '../tasks-model.js';
@@ -502,7 +503,7 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
         }
         await store.logAudit({ action: c ? 'council_update' : 'council_create', entity_type:'council',
           summary_ar: `${c ? 'تعديل' : 'إنشاء'} المجلس «${rec.name_ar}»` });
-        toastSuccess(c ? 'تم الحفظ' : 'أُنشئ المجلس');
+        toastSuccess(c ? 'تم الحفظ' + await completionNote(store, c) : 'أُنشئ المجلس');   /* عدد المقاعد يغيّر مهمة الإكمال */
         if (created && onCreated) onCreated(created); else router.refresh();
       } catch (e) {
         if (e.code === 'PROPOSAL_SUBMITTED') return;
