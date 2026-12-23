@@ -21,7 +21,7 @@ import { pulseHref, PULSE, isPulseKey } from './cockpit-model.js';
 import { countedWork, isDone } from './health-model.js';
 import { dualDate } from './dates.js';
 import { visibleWorks, liveWork } from './visible-works.js';
-import { activeFilter } from './context-model.js';
+import { activeFilter, withCtx, hasContextParams, parseContext } from './context-model.js';
 import { seatsOf } from './seats-model.js';
 import { reqsOf } from './reqs-model.js';
 import { membersOf } from './portfolio-home-model.js';
@@ -169,10 +169,11 @@ const ownerRow = (full, owner, id) => {
 const ownerName = (r) => (r ? (r.name_ar || r.name || '') : '');
 
 /**
- * resolveList(full, key, { today }) → { key, owner, id, list, title, ownerName, ownerHref, rows, count } | null
+ * resolveList(full, key, { today, filter }) → { key, owner, id, list, title, ownerName, ownerHref, rows, count } | null
  * rows: { kind:'work', table, raw, id } أو { kind:'link', id, title, sub, href }
  */
-export function resolveList(full = {}, key = '', { today = '' } = {}) {
+/* filter: مرشّح سياق القائمة (الفترة والوسوم)؛ الافتراضي سياق الصفحة المعروضة. وصفحة العمل تمرّر سياق القائمة التي فُتح منها (from) */
+export function resolveList(full = {}, key = '', { today = '', filter = activeFilter() } = {}) {
   const k = typeof key === 'string' ? parseListKey(key) : key;
   if (!k) return null;
   const { owner, id, list } = k;
@@ -193,7 +194,7 @@ export function resolveList(full = {}, key = '', { today = '' } = {}) {
   } else if (owner === 'portfolio') {
     if (list === 'products') rows = tagged(liveRows(full.products).filter(p => S(resolveHome(p, full).portfolioId) === S(id)), 'products').sort(byName);
     /* «أعمال نشطة» في بيت المحفظة: أعضاؤها (والمنتجات منها، R1) بلا المنجز والمغلق — تعريف portfolioHome نفسه */
-    else if (list === 'active') rows = membersOf(full, id).items.filter(r => !isDone(r) && (!activeFilter() || activeFilter()(r)))
+    else if (list === 'active') rows = membersOf(full, id).items.filter(r => !isDone(r) && (!filter || filter(r)))
       .map(r => ({ kind: 'work', table: r._tb, raw: r, id: S(r.id) })).sort(byName);
     else rows = pickWorks(countedBy(full, (h) => S(h.portfolioId) === S(id)), list);
   } else if (owner === 'org') {
@@ -229,15 +230,16 @@ export function drillAttrs(owner, id, list, n) {
 }
 
 /* ─── العودة: from= ─── */
-/* قيمة from: مسار الأصل (بلا #) بدرجه مفتوحاً، مثل «concept?id=7&dr=c:concept:7:projects» */
-export function fromValue(originHash = '') {
-  const [v, qs = ''] = S(originHash).replace(/^#/, '').split('?');
+/* قيمة from: مسار الأصل (بلا #) بدرجه مفتوحاً، مثل «concept?id=7&dr=c:concept:7:projects»
+   ctx: سياق الصفحة النشط (إن وُجد) يُكتب فيها صراحةً، فالقائمة خارج صفحتها هي نفسها: العدد والسابق والتالي */
+export function fromValue(originHash = '', ctx = null) {
+  const [v, qs = ''] = S(ctx ? withCtx(originHash, ctx) : originHash).replace(/^#/, '').split('?');
   const q = new URLSearchParams(qs);
   q.delete('from');
   const s = q.toString();
   return v + (s ? '?' + s : '');
 }
-/* تحليل from: { origin:'#…', view, dr:spec|null, key:parsedListKey|null } أو null */
+/* تحليل from: { origin:'#…', view, dr:spec|null, key:parsedListKey|null, ctx:سياق القائمة|null } أو null */
 export function parseFrom(v) {
   const s = S(v);
   if (!s || /^[a-z]+:\/\//i.test(s) || s.startsWith('//')) return null;
@@ -245,7 +247,8 @@ export function parseFrom(v) {
   if (!/^[a-z0-9-]+$/i.test(view)) return null;
   const q = new URLSearchParams(qs);
   const spec = parseDr(q.get('dr'));
-  return { origin: '#' + view + (qs ? '?' + qs : ''), view, dr: spec, key: spec?.type === 'c' ? parseListKey(spec.a) : null };
+  return { origin: '#' + view + (qs ? '?' + qs : ''), view, dr: spec, key: spec?.type === 'c' ? parseListKey(spec.a) : null,
+    ctx: hasContextParams(Object.fromEntries(q)) ? parseContext(Object.fromEntries(q)) : null };
 }
 /* رابط عمل يحمل from */
 export const itemHrefFrom = (id, from = '') => '#item?id=' + encodeURIComponent(S(id)) + (from ? '&from=' + encodeURIComponent(from) : '');

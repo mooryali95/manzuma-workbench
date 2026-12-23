@@ -224,7 +224,7 @@ async function complete(page) {
   let db = await DB(page);
   const made = db.tasks.filter(t => /^أكمل مجلس «/.test(t.title || '') && !t.deleted_at);
   check(db.tasks.length === n0 + 1 && made.length === 1 && made[0].link_id === 'ca' && made[0].link_level === 'council', 'مهمة واحدة على المجلس', JSON.stringify(made.map(t => t.title)));
-  check(await page.locator('[data-now="asked"]').count() === 1 && /حدّث مهمة الإكمال/.test(await txt(page, '[data-gv-request]')), 'الزر صار «حدّث مهمة الإكمال» والمهمة ظاهرة');
+  check(/حدّث مهمة الإكمال/.test(await txt(page, '[data-gv-request]')) && /أكمل مجلس/.test(await txt(page, '[data-gv-sec="tasks"]')), 'الزر صار «حدّث مهمة الإكمال» والمهمة ظاهرة');
   await page.locator('[data-gv-request]').click(); await page.waitForTimeout(400);
   if (await page.locator('.modal[data-open="true"]').count()) await confirmModal(page);
   db = await DB(page);
@@ -233,7 +233,7 @@ async function complete(page) {
   await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('manzuma_wb_v4')); d.tasks = d.tasks.filter(t => !/^أكمل مجلس/.test(t.title || '')); localStorage.setItem('manzuma_wb_v4', JSON.stringify(d)); });
   await reload(page);
   await page.locator('[data-gv-request]').click(); await page.waitForTimeout(400); await confirmModal(page); await undo(page);
-  check(!(await DB(page)).tasks.some(t => /^أكمل مجلس «/.test(t.title || '') && !t.deleted_at) && await page.locator('[data-now="asked"]').count() === 0, '«تراجع» يحذفها');
+  check(!(await DB(page)).tasks.some(t => /^أكمل مجلس «/.test(t.title || '') && !t.deleted_at) && /اطلب الإكمال/.test(await txt(page, '[data-gv-request]')), '«تراجع» يحذفها');
   await clearToasts(page);
   await page.locator('[data-gv-schedule]').click(); await page.waitForTimeout(300);
   await page.locator('.modal[data-open="true"] input[type="date"]').fill(day(15)); await confirmModal(page);
@@ -284,7 +284,7 @@ async function edges(page) {
 async function lead(page) {
   console.log(`${TAG} (h) «القيادة»: قراءة إلا القرار`);
   await setMode(page, 'lead'); await go(page, '#council?id=ca');
-  const seen = await page.$$eval('[data-council-page] :is(button, [data-mut])', xs => xs.filter(x => x.offsetParent).map(x => x.outerHTML.slice(0, 80)));
+  const seen = await page.$$eval('[data-council-page] :is(button, [data-mut])', xs => xs.filter(x => x.offsetParent && !x.matches('[data-to-ops], [data-wbg]')).map(x => x.outerHTML.slice(0, 80)));
   check(seen.length === 1 && /data-gv-decide/.test(seen[0]), 'لا زر كتابة إلا «اعتمد القرار»', seen.join(' | '));
   check(await page.locator('[data-council-page] .st-seat').count() === 6 && /عدّل في التشغيل/.test(await txt(page, '.gv-acts')), 'المقاعد ظاهرة ومدخل «عدّل في التشغيل»');
   const wrote = await page.evaluate(async () => { const s = (window.__manzuma || window.__mw)?.store; if (!s?.actUpdate) return 'بلا متجر'; try { await s.actUpdate('council_seats', 's4', { status: 'confirmed' }); return 'كُتب'; } catch { return 'مُنع'; } });
@@ -306,7 +306,7 @@ async function access(page) {
   await reload(page); await go(page, '#council?id=ca');
   const t = short(await page.locator('[data-council-page]').innerText().catch(() => ''), 5000);
   check(/المقاعد/.test(t) && /المتطلبات/.test(t) && /مهام المجلس/.test(t), 'يرى المقاعد والمتطلبات والمهام', t.slice(0, 200));
-  check(await page.locator('[data-gv-sec="works"],[data-gv-sec="links"],[data-gv-dec],[data-now="work"],[data-now="decision"]').count() === 0 && !/بوابة العملاء|الأعمال 0|متأخر 1/.test(t), 'لا أعمال ولا روابط ولا قرارات ولا صفر مكانها', t.slice(0, 400));
+  check(await page.locator('[data-gv-sec="works"],[data-gv-sec="links"],[data-gv-dec],[data-now="work"],[data-now="decision"]').count() === 0 && !/بوابة العملاء|الأعمال \d|عمل واحد/.test(t), 'لا أعمال ولا روابط ولا قرارات ولا صفر مكانها', t.slice(0, 400));
   check(/أعمال المجلس غير متاحة لحسابك/.test(t), 'والسبب مكتوب');
   check(await page.locator('[data-gv-sec="compare"]').count() === 0, 'يرى مجلساً واحداً: لا مقارنة ولا «بلا مجلس»');
   check(await page.locator('[data-council-page] :is([data-gv-request],[data-fill],[data-add],[data-gv-schedule],[data-gv-gear])').count() === 0, 'المشاهد بلا أزرار كتابة');

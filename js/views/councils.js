@@ -42,7 +42,7 @@ import { prefs } from '../prefs.js';
 import { isLeadView } from '../components/hub-tabs.js';   /* R2 */
 import { leadTallyLine } from '../exec-summary-model.js';
 import { currentScope, scopeCouncilIds, councilInScope, effectiveParams } from '../scope.js';   /* النطاق أعلى اليمين */
-import { resolveLevel, TOP } from '../level-model.js';
+import { resolveLevel, TOP, nameAtLevel, brandWorks } from '../level-model.js';
 import { buildCouncilCards, groupingOf, GROUPINGS, CARD_STATUS } from '../council-card-model.js';   /* Q4 */
 import { councilCardHtml, groupSummaryHtml } from '../components/council-card.js';
 import { requestCardCompletion, scheduleMeeting, canActOn } from '../council-card-actions.js';
@@ -64,8 +64,17 @@ const COLORS = [
 const ICONS = ['🏛','🎯','📣','💼','🧭','⚙','🌱','🛡','📈','🤝'];
 
 /* ─── الحسابات ───────────────────────────────────────────────────── */
-function councilStats(store, council, pfId) {
+/* inBrand: على مستوى البراند تُعدّ أعماله وحدها، ومعها ما يحملها من محافظ ومفاهيم؛ فأرقام البطاقة والجملة والقائمة لشيء واحد */
+function councilStats(store, council, pfId, inBrand = null, brandId = null) {
   const s = { ...store.scopeFor(council.id) };
+  if (inBrand) {
+    for (const tb of ITEM_TABLES) s[tb] = (s[tb] || []).filter(inBrand);
+    const homes = ITEM_TABLES.flatMap(tb => s[tb].map(it => resolveHome(it, store.full)));
+    const cs = new Set(homes.map(h => String(h.conceptId ?? '')));
+    s.concepts = (s.concepts || []).filter(c => cs.has(String(c.id)) || String(c.brand_id ?? '') === String(brandId));
+    const ps = new Set([...homes.map(h => String(h.portfolioId ?? '')), ...s.concepts.map(c => String(c.portfolio_id ?? ''))]);
+    s.portfolios = (s.portfolios || []).filter(p => ps.has(String(p.id)));
+  }
   if (pfId) {
     s.portfolios = (s.portfolios || []).filter(p => String(p.id) === String(pfId));
     for (const tb of ITEM_TABLES) s[tb] = (s[tb] || []).filter(it => resolveHome(it, store.full).portfolioId === String(pfId));
@@ -132,16 +141,20 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const councils = scoped ? store.councils.filter(c => councilInScope(store, c.id, scopeIds)) : store.councils;
   const isOwner = !store.auth || store.auth.isOwner;
   const inTag = taggedCouncils();
+  const { params } = parseHash(location.hash);
+  let level = TOP;
+  try { if (store.orgsEnabled) level = resolveLevel('councils', effectiveParams(params), store.full); } catch { level = TOP; }
+  const inBrand = brandWorks(store.full, level);   /* مستوى البراند: أعماله وحدها في كل رقم */
   const hidden = !seesPortfolios(access);   /* P1a: بلا «المحافظ» الأعمال محجوبة: لا حكم ولا «0 متأخر» */
-  const om = namedOrbit(buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id), portfolioId: scope.pfId }, Date.now(), orbitKeep(), { verdictOf: verdictFn(store) }));   /* L1: «متأخر» من الحكم الموحّد؛ P1a: وبسياق الشريط */
+  const om = namedOrbit(buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id), portfolioId: scope.pfId }, Date.now(), orbitKeep(inBrand), { verdictOf: verdictFn(store) }));   /* L1: «متأخر» من الحكم الموحّد؛ P1a: وبسياق الشريط */
   const orbitBy = new Map(om.sectors.map(sc => [sc.id, sc]));
   const rows = councils.map(c => {
-    const st = councilStats(store, c, scope.pfId);
+    const st = councilStats(store, c, scope.pfId, inBrand, level.brandId);
     const sec = orbitBy.get(c.id);
     const its = om.items.filter(i => i.council?.id === c.id);
     st.open = sec?.open || 0; st.wip = sec?.wip || 0; st.overWip = !!sec && sec.open > sec.wip;
     /* P1a: قرارات المجلس بتعريف kpi-model على أعماله المعدودة (منها المنتجات)، لا أعمال المدار وحدها */
-    const cw = worksInCouncils(store, [c.id], { pfId: scope.pfId, access });
+    const cw = worksInCouncils(store, [c.id], { pfId: scope.pfId, access, level });
     st.hidden = hidden;
     st.decisions = hidden ? its.filter(i => i.decision).length : cw.filter(isPendingDecision).length;
     st.critical = its.reduce((a, i) => a + (i.criticalLate || 0), 0);
@@ -151,14 +164,15 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   });
   const sum = (k) => rows.reduce((a, r) => a + r.st[k], 0);
   /* R1: أعمال النطاق وعدّاد حكمها: الأرقام نفسها في «نظرة» و«كل المحافظ» و«اليوم» */
-  const scopeWorks = worksInCouncils(store, councils.map(c => c.id), { pfId: scope.pfId, access });
+  const scopeWorks = worksInCouncils(store, councils.map(c => c.id), { pfId: scope.pfId, access, level });
   const tally = withHidden(verdictTally(store, scopeWorks, today()), access);
   /* T1: المحدِّد الواحد؛ القرارات الرسمية = على الأعمال (المدار) + الخطة بانتظار الاعتماد */
-  const K = scopeKpis(store, parseHash(location.hash).params || {});
+  const K = scopeKpis(store, params);
   /* P1a: جملة الحكم الواحدة: حكم المستوى كالملخص، ونطاق المجلس أو المحفظة من العدّاد الواحد */
   const narrowed = !!scope.pfId || !!scope.councilId || (scoped && !scope.orgId && !scope.brandId);
-  const V = K && !narrowed ? K.verdict : scopeVerdict(store, councils.map(c => c.id), { pfId: scope.pfId, access, today: today(),
-    name: councils.length === 1 && !scope.pfId ? councils[0].name_ar : scope.label?.text ? String(scope.label.text).replace(/^●\s*/, '') : 'المنظومة' });
+  const ofBrand = brandWorks(store.full, level) ? nameAtLevel(store.full, level, '').replace(/ في $/, '') + ': ' : '';   /* أرقام بطاقة المجلس للبراند وحده: تسمّيه */
+  const V = K && !narrowed ? K.verdict : scopeVerdict(store, councils.map(c => c.id), { pfId: scope.pfId, access, today: today(), level,
+    name: nameAtLevel(store.full, level, councils.length === 1 && !scope.pfId ? councils[0].name_ar : scope.label?.text ? String(scope.label.text).replace(/^●\s*/, '') : 'المنظومة') });
   const decN = narrowed ? (hidden ? om.decisions.length : V.decisions) : K ? K.pendingDecisions : om.decisions.length;   /* T1: تعريف واحد (kpi-model)؛ P1a: ونطاق المجلس أو المحفظة بأعماله وحدها */
   const decW = narrowed ? decN : K?.decisionParts.works || 0, decP = narrowed ? 0 : K?.decisionParts.plans || 0;
   const structN = sum('items'), pfN = rows.reduce((a, r) => a + r.st.portfolios.length, 0);
@@ -172,9 +186,6 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
 
   /* ما يحتاج انتباهك: كل بطاقة تفتح مكانها بالفلتر المناسب */
   const t0 = todayISO();
-  const { params } = parseHash(location.hash);
-  let level = TOP;
-  try { if (store.orgsEnabled) level = resolveLevel('councils', effectiveParams(params), store.full); } catch { level = TOP; }
   /* R1: «مهامي» بالمستوى (taskInOrgScope: منظومة قيمة وبلا ربط ظاهرة في كل مستوى) */
   const myOpen = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level && taskInOrgScope(store.full, t, level)) : [];
   const myLate = myOpen.filter(t => t.due_date && t.due_date < t0).length;
@@ -230,7 +241,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
     ${glossaryHtml()}
     ${visible.length ? `<ul class="lead-cards">${visible.map(r => { const cc = cardOf.get(String(r.c.id)); return `<li><a class="lead-card" href="${escapeAttr(cc?.hrefs.open || '#council?id=' + encodeURIComponent(r.c.id))}" data-lead-card="${escapeAttr(r.c.id)}">
       <span class="lead-card-head"><b>${escapeText(r.c.icon || '🏛')} ${escapeText(nm(r.c.name_ar || ''))}</b><small>${escapeText(nm(cc?.org?.name || ''))}</small></span>
-      <span class="lead-card-facts tnum">${escapeText(count(r.st.portfolios.length, 'portfolio'))}${hidden ? '' : inTag && !inTag.has(String(r.c.id)) ? ' · خارج الفلتر' : ` · متأخر ${r.st.late} · قرارات ${r.st.decisions}`}</span>
+      <span class="lead-card-facts tnum">${escapeText(count(r.st.portfolios.length, 'portfolio'))}${hidden ? '' : inTag && !inTag.has(String(r.c.id)) ? ' · خارج الفلتر' : ` · ${escapeText(ofBrand)}متأخر ${r.st.late} · قرارات ${r.st.decisions}`}</span>
     </a></li>`; }).join('')}</ul>` : '<div class="cn-empty idle">لا مجالس في هذا النطاق.</div>'}
     </section>`;
     return;

@@ -50,7 +50,7 @@ function renderPulseList(root, store, params) {
   const scope = Object.fromEntries(['f_o', 'f_c', 'f_pf', 'f_b', 'f_e'].filter(k => params[k]).map(k => [k, params[k]]));
   const tabHref = (k) => ctxHref('#structure?' + new URLSearchParams({ fh: k, f_o: '', ...scope }).toString());
   /* العودة بالسياق الافتراضي رابط الصفحة نفسه؛ وبغيره تحمله */
-  const back = (isDefaultCtx(activeFilter()?.ctx) ? String : ctxHref)(m.orgId ? '#org?' + new URLSearchParams({ o: m.orgId, ...(m.brandId ? { f_b: m.brandId } : {}) }).toString() : '#home');
+  const back = (isDefaultCtx(activeFilter()?.ctx) ? String : ctxHref)(m.orgId ? '#org?' + new URLSearchParams({ o: m.orgId, ...(m.brandId ? { f_b: m.brandId } : {}) }).toString() : m.brandId ? '#home?' + new URLSearchParams({ f_o: '', f_b: m.brandId }).toString() : '#home');
   root.innerHTML = `<section class="px-page" data-pulse-list="${attr(key)}" data-n="${rows.length}">
     <header class="px-head"><h2>${esc(PULSE[key].icon)} ${esc(PULSE[key].title)} <span class="px-n tnum" data-pulse-count>${rows.length}</span></h2>
       <span class="it-muted">${esc(nm(m.name))}</span>

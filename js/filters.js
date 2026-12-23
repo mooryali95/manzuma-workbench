@@ -13,7 +13,7 @@ import { renderFilterPanel } from './components/filter-panel.js';
 import { healthOfItem } from './health-model.js';
 import { tagStats, matchesTags, tagsOn } from './tags-model.js';   /* C3 */
 import { prefs, sessionPrefs, isObject } from './prefs.js';
-import { parseContext, contextParams, hasContextParams, TAG_KEYS as CTX_TAGS } from './context-model.js';   /* R3 */
+import { parseContext, contextParams, hasContextParams, normCtx, isDefaultCtx, TAG_KEYS as CTX_TAGS } from './context-model.js';   /* R3 */
 
 export const FIELDS = {
   o:  { param: 'f_o',  label: 'الكيان' },   /* v6.71 */
@@ -122,7 +122,7 @@ export function filterOptions(store, f) {
 
 /* ─── شريط الفلترة (v6.54: مكوّن واحد هو filter-panel لكل الصفحات) ─── */
 /* filterBarHtml يضع حاوية فقط، وbindFilterBar يرسم فيها شريط filter-panel.
-   النطاق (مجلس/محفظة/براند/جهة) يُحفظ في الرابط ويرافقك بين الصفحات (rememberScope). */
+   النطاق (مجلس/محفظة/براند/جهة) يُحفظ في الرابط ويرافقك بين الصفحات (chooseScope). */
 let pending = null;
 export function filterBarHtml(store, f, { fields = ['o', 'c', 'pf', 'b', 'e', 'k', 's'], count = null, total = null, search = true, archived = false } = {}) {
   /* V1: الكيان والبراند هما المستوى (شريط المستوى وحده)، لا مجموعات في فلتر الصفحة */
@@ -167,7 +167,7 @@ export function bindFilterBar(root, f, onChange, extra = null) {
         const { arch: _a, ...pageFlags } = st.flags;
         extra.onChange({ q: st.q || '', sets: rest, flags: pageFlags }, true);
       }
-      rememberScope(nf);
+      chooseScope(nf, f);
       const before = location.hash;
       onChange(nf);
       /* الرابط لم يتغيّر (فلتر خاص بالصفحة، أو مسح نطاق مستعاد): أعد الرسم */
@@ -196,21 +196,40 @@ const TKEY = 'mi_scope_tab';
 let tabOn = false;   /* تعمل طبقة التبويب بعد إقلاع التطبيق (bootTabScope) */
 const tabGet = () => (tabOn ? sessionPrefs.getJSON(TKEY, null, isObject) : null);
 const pack = (f) => Object.fromEntries(SCOPE.map(k => [k, k === 'c' && f._cFromO ? [] : (f[k] || []).map(String)]));
-/* الاختيار الصريح: يغيّر التبويب والمحفوظ معاً */
+/* المحفوظ (localStorage) لا يكتبه إلا اختيار صريح: rememberScope (شريط المستوى، المبدّل، فتح كيان أو مجلس level-model.openedPlace)
+   وchooseScope (لوحة الفلاتر). والرسم يقرأ الرابط بـnoteScope فيغيّر التبويب وحده: رابط صُحّح أو رُحّل أو فقد حقلاً
+   في الرسم التالي ليس اختياراً. */
 export function rememberScope(f) {
   const next = pack(f);
   if (tabOn) sessionPrefs.setJSON(TKEY, next);
   prefs.setJSON(SKEY, next);
 }
-/* ما يقرؤه الرسم من الرابط: 'save' (الافتراضي) تغييرٌ في التبويب يُحفظ · 'tab' أول رسم من رابط: التبويب وحده ·
-   'off' صفحات العمل: لا كتابة إطلاقاً. وما يطابق مستوى التبويب لا يُعيد كتابة المحفوظ. */
-let passive = 'save';
-export function setPassiveScope(mode) { passive = ['save', 'tab', 'off'].includes(mode) ? mode : 'save'; }
+/* لوحة الفلاتر: يُحفظ ما غيّره المستخدم وحده. prev ما كانت تعرضه اللوحة؛ فتصفية حالة أو بحث على رابط مشارَك
+   لا تحفظ كيانه. الكيان والمجلس والمحفظة والبراند سلسلة واحدة تُحفظ معاً (لا مجلس تحت كيان آخر) */
+export function chooseScope(f, prev = {}) {
+  const next = pack(f), was = pack(prev);
+  if (tabOn) sessionPrefs.setJSON(TKEY, next);
+  const moved = (k) => next[k].join() !== was[k].join();
+  const path = ['o', 'c', 'pf', 'b'].some(moved);
+  if (!tabOn) { prefs.setJSON(SKEY, next); return; }
+  if (!path && !moved('e')) return;
+  const saved = pack(prefs.getJSON(SKEY, null, isObject) || {});
+  prefs.setJSON(SKEY, { ...(path ? next : saved), e: moved('e') ? next.e : saved.e });
+}
+/* وسم المجلس على «كل المحافظ» هو فلتر المجلس الوحيد: تغييره يُسقط مجلس النطاق ومحفظته، ويبقى الكيان والبراند في كل طبقة كما هما */
+export function dropScopeFilters() {
+  const cut = (s) => ({ ...pack(s || {}), c: [], pf: [] });
+  if (tabOn) sessionPrefs.setJSON(TKEY, cut(memGet()));
+  const s = prefs.getJSON(SKEY, null, isObject);
+  if (s) prefs.setJSON(SKEY, cut(s));
+}
+/* ما يقرؤه الرسم من الرابط: 'tab' (الافتراضي) سياق التبويب وحده · 'off' صفحات العمل: لا كتابة إطلاقاً.
+   قبل إقلاع التطبيق لا طبقة تبويب (اختبارات الوحدة)، فالمحفوظ هو الطبقة الواحدة. */
+let passive = 'tab';
+export function setPassiveScope(mode) { passive = mode === 'off' ? 'off' : 'tab'; }
 export function noteScope(f, mode = passive) {
   if (mode === 'off') return;
-  const next = pack(f);
-  if (mode === 'save' && JSON.stringify(next) === JSON.stringify(pack(peekScope()))) return;
-  if (mode === 'save' || !tabOn) rememberScope(next); else sessionPrefs.setJSON(TKEY, next);
+  if (tabOn) sessionPrefs.setJSON(TKEY, pack(f)); else rememberScope(f);
 }
 /* عند إقلاع الصفحة: التبويب المُعاد تحميله يُبقي مستواه، والجديد يبدأ من المحفوظ. يعيد true للتبويب الجديد */
 export function bootTabScope(reloaded = false) {
@@ -297,31 +316,46 @@ function parseScopedRaw(params = {}) {
    الرابط أولاً (per/xk/xc/xs/xt)؛ رابط بلا أي منها يستعيد آخر سياق اخترته.
    كالمستوى (P1b): لكل تبويب متصفح سياقه، والمحفوظ يبذر التبويب الجديد فقط، فرابط مشارَك في تبويب لا يغيّر سياق غيره. */
 const CKEY = 'mi_ctx', CTKEY = 'mi_ctx_tab';
-const packCtx = (ctx) => ({ per: ctx?.per || '', tags: Object.fromEntries(CTX_TAGS.map(k => [k, [...(ctx?.tags?.[k] || [])].map(String)])) });
-/* الاختيار الصريح: يغيّر التبويب والمحفوظ معاً */
+/* الفترة الافتراضية تُحفظ «افتراضية» (فارغة) لا بربعها: اختيار الربع الحالي صراحةً = «الحالي»، فيتبع الربع التالي ولا يعلق */
+const packCtx = (ctx) => { const c = normCtx(ctx); return { v: 2, per: c.per, tags: Object.fromEntries(CTX_TAGS.map(k => [k, [...(c.tags?.[k] || [])].map(String)])) }; };
+/* محفوظ قديم بلا v كُتب في الربع الرابع 2026 (صدر الشريط فيه): q4 فيه هي الافتراضي وقتها لا اختياراً */
+function readCtx(s) {
+  const tags = Object.fromEntries(CTX_TAGS.map(k => [k, Array.isArray(s?.tags?.[k]) ? s.tags[k].map(String) : []]));
+  const per = typeof s?.per === 'string' && !(s.per === 'q4' && !s.v) ? s.per : '';
+  return normCtx({ per, tags });
+}
+const savedCtx = () => readCtx(prefs.getJSON(CKEY, null, isObject));
+/* الاختيار الصريح (شريط السياق وشارته): التبويب كما اختير، والمحفوظ بما تغيّر وحده؛ فوسم يُختار على رابط مشارَك
+   لا يحفظ فترة الرابط. ومسح السياق كله يمسح المحفوظ كله. ووسم المجلس لا يُحفظ وكيان التبويب غير الكيان المحفوظ. */
 export function rememberContext(ctx) {
-  const next = packCtx(ctx);
+  const next = packCtx(ctx), prev = packCtx(peekContext()), out = packCtx(savedCtx());
+  if (isDefaultCtx(next) || !tabOn) Object.assign(out, next);
+  else {
+    if (next.per !== prev.per) out.per = next.per;
+    const lv = (s) => JSON.stringify([s?.o || [], s?.b || []]);
+    const sameLv = lv(pack(memGet() || {})) === lv(pack(prefs.getJSON(SKEY, null, isObject) || {}));
+    for (const k of CTX_TAGS) if (next.tags[k].join() !== prev.tags[k].join() && (k !== 'c' || sameLv || !next.tags.c.length)) out.tags[k] = next.tags[k];
+  }
   if (tabOn) sessionPrefs.setJSON(CTKEY, next);
-  prefs.setJSON(CKEY, next);
+  prefs.setJSON(CKEY, out);
 }
-/* ما يقرؤه الرسم من الرابط: بأوضاع noteScope نفسها. صفحة المحفظة ('off') تكتب سياق التبويب وحده */
-export function noteContext(ctx, mode = passive) {
-  const next = packCtx(ctx);
-  if (JSON.stringify(next) === JSON.stringify(packCtx(peekContext()))) return;
-  if (mode === 'save' || !tabOn) rememberContext(next); else sessionPrefs.setJSON(CTKEY, next);
+/* ما يقرؤه الرسم من الرابط: سياق التبويب وحده (ومنه صفحة المحفظة) */
+export function noteContext(ctx) {
+  if (tabOn) sessionPrefs.setJSON(CTKEY, packCtx(ctx)); else prefs.setJSON(CKEY, packCtx(ctx));
 }
-/* R6: إسقاط وسم المجلس من السياق المحفوظ (الصعود من المجلس إلى الكيان/الكل على «كل المحافظ») */
+/* R6: إسقاط وسم المجلس من السياق (الصعود من المجلس إلى الكيان/الكل على «كل المحافظ»)؛ وبقيته كما هي في كل طبقة */
 export function dropContextCouncil() {
-  const c = peekContext();
-  if (c.tags.c?.length) rememberContext({ ...c, tags: { ...c.tags, c: [] } });
+  const cut = (c) => packCtx({ ...c, tags: { ...c.tags, c: [] } });
+  const c = peekContext(), s = savedCtx();
+  if (tabOn && c.tags.c.length) sessionPrefs.setJSON(CTKEY, cut(c));
+  if (s.tags.c.length) prefs.setJSON(CKEY, cut(s));
 }
 export function peekContext() {
-  const s = (tabOn && sessionPrefs.getJSON(CTKEY, null, isObject)) || prefs.getJSON(CKEY, null, isObject);
-  const tags = Object.fromEntries(CTX_TAGS.map(k => [k, Array.isArray(s?.tags?.[k]) ? s.tags[k].map(String) : []]));
-  return { per: typeof s?.per === 'string' ? s.per : '', tags };
+  const t = tabOn && sessionPrefs.getJSON(CTKEY, null, isObject);
+  return t ? readCtx(t) : savedCtx();
 }
 export function parseScopedContext(params = {}) {
-  if (hasContextParams(params)) { const c = parseContext(params); noteContext(c); return { ctx: c, restored: false }; }
+  if (hasContextParams(params)) { const c = normCtx(parseContext(params)); noteContext(c); return { ctx: c, restored: false }; }
   const mem = parseContext(contextParams(peekContext()));
   return { ctx: mem, restored: !!(mem.per || CTX_TAGS.some(k => mem.tags[k].length)) };
 }

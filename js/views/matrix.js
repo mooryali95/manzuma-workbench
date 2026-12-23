@@ -168,7 +168,7 @@ function verdictHtml(store, v, tally, name, given = null) {
 }
 
 /* أضيق من المستوى: مجلس صريح أو محفظة أو جهة أو نوع أو حالة أو بحث أو أكثر من كيان؛ ومجالس الكيان المشتقة (_cFromO) هي المستوى نفسه */
-const narrower = () => (curF.c.length > 0 && !curF._cFromO) || curF.pf.length > 0 || curF.e.length > 0 || curF.k.length > 0 || curF.s.length > 0 || !!curF.q || !!curF.tg?.length || curF.o.length > 1 || (curF.b.length > 0 && !(curF.b.length === 1 && curF.o.length === 1));
+const narrower = () => (curF.c.length > 0 && !curF._cFromO) || curF.pf.length > 0 || curF.e.length > 0 || curF.k.length > 0 || curF.s.length > 0 || !!curF.q || !!curF.tg?.length || curF.o.length > 1 || curF.b.length > 1;
 /* اسم نطاق الصفحة: المستوى، أو «النطاق المختار» مع فلتر أضيق */
 function topName(store, councils) {
   if (narrower()) {

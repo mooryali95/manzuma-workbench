@@ -106,6 +106,9 @@ jobs:
       - name: "مكتب التشغيل (R5): أقسام «اليوم»، جدول الأعمال القابل للتحرير، الهيكل والوسوم خارج الإدارة"
         if: matrix.group == 'navigation'
         run: node tests/e2e/ops-desk.e2e.mjs
+      - name: "الوضعان (Q2، e2e): القيادة والتشغيل بهيكل واحد، والمفتاح يبقى بعد التحميل"
+        if: matrix.group == 'navigation'
+        run: node tests/e2e/modes.e2e.mjs
       - name: فحص الشارات القابلة للضغط والإضافة بالمستوى
         if: matrix.group == 'structure'
         run: node tests/e2e/badges.e2e.mjs
@@ -136,6 +139,18 @@ jobs:
       - name: فحص الربط بـ«رؤية» (المرحلة 2، «رؤية» مزيّفة)
         if: matrix.group == 'structure'
         run: node tests/e2e/ruya-link.e2e.mjs
+      - name: "بيت واحد لكل وظيفة (T5، e2e): أربعة تبويبات و«المزيد»"
+        if: matrix.group == 'structure'
+        run: node tests/e2e/one-home.e2e.mjs
+      - name: "هيكل واحد للوضعين (T2، e2e): الأسماء والوجهات والمسارات نفسها"
+        if: matrix.group == 'structure'
+        run: node tests/e2e/one-ia.e2e.mjs
+      - name: "الصلاحيات في الوضعين (L3، e2e): خمسة أدوار في القيادة والتشغيل"
+        if: matrix.group == 'structure'
+        run: node tests/e2e/roles-modes.e2e.mjs
+      - name: "العروض التنفيذية بلا مبالغ (e2e): شريط الكيانات والقرارات والخطر الأحمر"
+        if: matrix.group == 'structure'
+        run: node tests/e2e/exec.e2e.mjs
       - name: فحص اللقطات والمقارنة (خطوط الأساس م1–م2)
         if: matrix.group == 'planning'
         run: node tests/e2e/snapshots.e2e.mjs
@@ -172,6 +187,12 @@ jobs:
       - name: "فحص ترتيب بياناتك (S4)"
         if: matrix.group == 'planning'
         run: node tests/e2e/data-setup.e2e.mjs
+      - name: "الخطة صفحة واحدة (Q3، e2e): الترويسة والعروض الثلاثة"
+        if: matrix.group == 'planning'
+        run: node tests/e2e/plan-unify.e2e.mjs
+      - name: "المكتمل واحد في كل مكان (D1، e2e)"
+        if: matrix.group == 'planning'
+        run: node tests/e2e/done-unify.e2e.mjs
       - name: "فحص اجتماعات MI (الوارد والاستيراد والإقرار)"
         if: matrix.group == 'governance'
         run: node tests/e2e/mi-meetings.e2e.mjs
@@ -199,6 +220,21 @@ jobs:
       - name: رحلة البراند (e2e)
         if: matrix.group == 'governance'
         run: node tests/e2e/brand-journey.e2e.mjs
+      - name: "بطاقة المجلس الموحدة (Q4، e2e): المقاعد والمتطلبات والتجميع"
+        if: matrix.group == 'governance'
+        run: node tests/e2e/council-card.e2e.mjs
+      - name: "إغلاق المشروع (C1، e2e): الإغلاق والفتح و«تراجع»"
+        if: matrix.group == 'governance'
+        run: node tests/e2e/close.e2e.mjs
+      - name: "الإضافة والتصنيف (C3، e2e): التعبئة من الصفحة والوسوم الحرة"
+        if: matrix.group == 'governance'
+        run: node tests/e2e/add-classify.e2e.mjs
+      - name: "الأرقام تفتح ما وراءها (C2، e2e): الدرج بعدد صفوفه والعودة إليه"
+        if: matrix.group == 'governance'
+        run: node tests/e2e/drill-cycle.e2e.mjs
+      - name: "مدير المشروع (e2e): «مشاريعي» وصلاحيته على عمله"
+        if: matrix.group == 'governance'
+        run: node tests/e2e/pm.e2e.mjs
       - name: مركز المنظورات (e2e)
         if: matrix.group == 'consistency'
         run: node tests/e2e/lenses.e2e.mjs
@@ -211,6 +247,12 @@ jobs:
       - name: "مصدر واحد للأرقام (R1، e2e): نظرة وكل المحافظ والمجالس واليوم بالعدد نفسه، واليوم والخريطة بالمستوى"
         if: matrix.group == 'consistency'
         run: node tests/e2e/one-source.e2e.mjs
+      - name: "مصدر واحد لكل رقم ومسرده (T1، e2e)"
+        if: matrix.group == 'consistency'
+        run: node tests/e2e/one-number.e2e.mjs
+      - name: "لغة واحدة (T3، e2e): أسماء المجالس والكيانات والمصطلحات"
+        if: matrix.group == 'consistency'
+        run: node tests/e2e/one-language.e2e.mjs
       - name: "الثقة (e2e، P1a): حكم واحد في كل صفحة، والمتأخر يشرح نفسه، وكل رقم يفتح قائمته بعدده"
         if: matrix.group == 'consistency'
         run: node tests/e2e/trust.e2e.mjs
@@ -232,6 +274,9 @@ jobs:
       - name: "المستوى من مصدر واحد وكتابة لا تتخطى الوضع (e2e، P1b)"
         if: matrix.group == 'consistency'
         run: node tests/e2e/work-level.e2e.mjs
+      - name: "ما يُحفظ اختيار صريح، وكل رقم وجملة للنطاق نفسه (e2e، P1b)"
+        if: matrix.group == 'consistency'
+        run: node tests/e2e/level-truth.e2e.mjs
       - name: فحص الإتاحة (axe، WCAG A/AA) وعرض 390px
         if: matrix.group == 'consistency'
         run: node tests/e2e/a11y.e2e.mjs

@@ -32,7 +32,9 @@ import { count, verb } from '../ar.js';
 import { softFail } from '../soft-fail.js';
 import { viewAccess } from '../components/cockpit.js';
 import { scopeKpis, scopeVerdict, verdictLine, namedOrbit, orbitKeep } from '../components/scope-kpis.js';   /* T1 */
-import { basisNote } from '../kpi-model.js';
+import { basisNote, decisionRow } from '../kpi-model.js';
+import { nameAtLevel, applyLevel, levelName } from '../level-model.js';
+import { isTagged } from '../context-model.js';
 import { basisChip, glossaryHtml } from '../components/kpi-glossary.js';
 import { isDone as isDoneWork } from '../health-model.js';
 import { delayOfWork, DELAY } from '../metrics.js';
@@ -56,8 +58,12 @@ export function renderOrbit(root, store, router, params = {}) {
   applyStages(store.full?.orbit_stages);
   G.ringW = (RING_OUT - G.ringIn) / ORBIT.stages.length;
   /* v6.61: بلا ?c يُؤخذ المجلس من النطاق (f_c أو المحفوظ) كي يتّسق المدار مع اللوحة */
-  const sc = params.c ? null : parseScoped(params).c;
+  const sf = params.c ? null : parseScoped(params);
+  /* مستوى البراند يبقى براند ولو سكنت أعماله مجلساً واحداً: مجلسه المشتق ليس اختياراً، فلا تُعنون الصفحة باسمه */
+  const sc = sf?._cFromO && sf.b.length === 1 ? null : sf?.c;
   const level = resolveLevel(store, sc && sc.length === 1 ? { ...params, c: sc[0] } : params);
+  const BL = level.type === 'all' && sf?.b.length === 1 && sf.o.length < 2 ? applyLevel(store.full, { orgId: sf.o[0] || null, brandId: sf.b[0] }) : null;
+  if (BL?.brandId) level.councilIds = BL.councils.map(c => String(c.id));   /* قطاعات البراند: مجالسه وحدها */
   /* v6.61: لا يغيّر المدار المجلس العام؛ app.js يزامنه من الرابط عبر deriveScope */
   const levelKey = JSON.stringify(level);
   if (levelKey !== lastLevelKey) { isolated = null; lastLevelKey = levelKey; }
@@ -77,7 +83,7 @@ export function renderOrbit(root, store, router, params = {}) {
   const effF = { ...curF, k: [], s: [], ...Object.fromEntries(['c', 'pf', 'b', 'e'].filter(k => !obFields.includes(k)).map(k => [k, []])) };
   const scope = rawMatcher(store, effF);
   /* P1a: الكيان والبراند هما المستوى (مجالس f_o المشتقة ليست فلتراً أضيق منه)، فلا يُسمّى «النطاق المختار» */
-  const narrower = obFields.some(k => effF[k]?.length && !(k === 'c' && curF._cFromO) && !(k === 'b' && curF.b.length === 1 && curF.o.length === 1)) || curF.o.length > 1;
+  const narrower = obFields.some(k => effF[k]?.length && !(k === 'c' && curF._cFromO) && !(k === 'b' && curF.b.length === 1 && curF.o.length < 2)) || curF.o.length > 1;
   const scopePred = orbitKeep(scope);   /* P1a: ومعه فترة شريط السياق ووسومه، كالحكم أعلى الصفحة */
   const vo = { verdictOf: verdictFn(store) };   /* L1 */
   const all = namedOrbit(buildOrbit(store, level, Date.now(), scopePred, vo));
@@ -93,13 +99,20 @@ export function renderOrbit(root, store, router, params = {}) {
   /* T1: «قرارات معلّقة» بتعريف kpi-model الواحد على مستوى الكل بلا فلاتر العناصر؛ القائمة هنا أعمال المدار الحية منها */
   const LK = level.type === 'all' ? scopeKpis(store, params) : null;
   const obDec = m.decisions.filter(i => !isDoneWork(i.raw));
-  const title = levelTitle(store, level);
+  const title = BL?.brandId ? 'المدار · ' + levelName(store.full, BL) : levelTitle(store, level);
   /* P1a: الحكم من execVerdict: المستوى كالملخص، والمجلس والمحفظة من العدّاد الواحد بفلتر النطاق (الجهة والبراند) نفسه */
   const access = viewAccess(store);
   const V = LK && !narrower ? LK.verdict : scopeVerdict(store, level.type === 'all' ? store.councils.map(c => c.id) : [level.councilId],
-    { pfId: level.portfolioId || null, access, keep: scope, name: level.type === 'all' ? (narrower ? 'النطاق المختار' : 'المنظومة') : title });
+    { pfId: level.portfolioId || null, access, keep: scope, name: level.type === 'all' ? (narrower ? 'النطاق المختار' : 'المنظومة')
+      : nameAtLevel(store.full, { orgId: curF.o.length === 1 ? curF.o[0] : null, brandId: curF.b.length === 1 ? curF.b[0] : null }, title)
+        + ((effF.e.length || effF.pf.length || effF.b.length > 1) && !isTagged() ? ' (ضمن الفلتر)' : '') });   /* اسم المجلس وحده لا يحمل حكم بعض أعماله */
   /* P1a: القرارات بتعريف kpi-model في كل مستوى (منها المنتجات)؛ وبلا «المحافظ» لا حكم من أعمال محجوبة، وتبقى أرقام المدار وحركته */
-  const decN = pred0 || V.hidden ? m.decisions.length : LK && !narrower ? LK.pendingDecisions : V.decisions;
+  const lvDec = LK && !narrower ? LK : null;
+  const decN = pred0 || V.hidden ? m.decisions.length : lvDec ? lvDec.pendingDecisions : V.decisions;
+  /* الرقم يفتح قائمته كاملة: أعمال المدار، ثم ما لا يظهر فيه (المنتجات) والخطة بانتظار الاعتماد */
+  const inDial = new Set(obDec.map(i => String(i.id)));
+  const decMore = pred0 || V.hidden ? [] : (lvDec ? lvDec.m.decisions.rows : V.decisionWorks.map(decisionRow)).filter(r => !inDial.has(String(r.id)));
+  const planDec = !pred0 && !V.hidden && lvDec?.decisionParts.plans ? lvDec.m.decisions.planHref || '#roadmap?view=board' : '';
   /* v6.7: متابعة تكليفات القرارات في هذا المستوى */
   const fu = store.decisionsEnabled ? followUp(store.decisions, m.items.map(i => i.id)) : null;
   const itemById = new Map(m.items.map(i => [i.id, i]));
@@ -140,8 +153,8 @@ export function renderOrbit(root, store, router, params = {}) {
       <div class="ob-lists">
         <section class="ob-list" id="ob-decisions">
           <h3>${isOwner ? 'قرارات معلّقة' : 'قرارات معلّقة على منظومة قيمة'} <span class="ob-count tnum" data-one-decisions="${decN}">${decN}</span></h3>
-          ${egList(obDec, 'decision', '<p class="ob-none">لا قرارات على أعمال المدار ✓</p>')}
-          ${decN > obDec.length && !pred0 && !V.hidden ? `<p class="ob-none"><a href="#today" data-ob-dec-more>القائمة كاملة (منتجات وخطة بانتظار الاعتماد) في «اليوم» ←</a></p>` : ''}
+          ${egList(obDec, 'decision', decMore.length || planDec ? '' : '<p class="ob-none">لا قرارات معلّقة ✓</p>')}
+          ${decMore.map(moreDecHtml).join('')}${planDec ? `<a class="ob-row" href="${escapeAttr(planDec)}" data-ob-dec="plan"><span class="ob-row-name">خطة السنة</span><span class="ob-row-q">بانتظار الاعتماد</span></a>` : ''}
         </section>
         <section class="ob-list">
           <h3>الأطول وقوفاً</h3>
@@ -521,6 +534,9 @@ function rowHtml(it, mode, level) {
     <span class="ob-row-name">${escapeText(nm(it.name))}</span>
     <span class="ob-row-where">${escapeText(where || '')}${it.raw?.orbit_owner ? ` · ${escapeText(it.raw.orbit_owner)}` : ''}</span>${meta}</button>`;
 }
+
+/* قرار على عمل خارج المدار (منتج): صف يفتح صفحة العمل */
+const moreDecHtml = (r) => `<a class="ob-row" href="${escapeAttr(r.href)}" data-ob-dec="${escapeAttr(r.id)}"><span class="ob-row-name">${escapeText(nm(r.title))}</span><span class="ob-row-q">${escapeText(r.sub)}</span></a>`;
 
 function emptyHtml() {
   return `<div class="ob-empty"><div class="icon">🪐</div><div class="title">لا أعمال هنا بعد</div>

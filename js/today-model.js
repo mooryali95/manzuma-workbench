@@ -86,7 +86,7 @@ export function buildToday({ tasks = [], all = null, councils = [], isOwner = tr
     more: Math.max(0, focus.length - picked.size),
     /* P1a: عدد القرارات من kpi-model (كعنوان القسم) إن مُرّر؛ والمدار لا يعدّ قرارات المنتجات ولا الخطة */
     headline: headline(pending == null ? counts : { ...counts, decisions: pending }, isOwner, hidden),
-    councils: councils.map(({ council, model, late, hidden: h }) => councilLine(council, model, late, h))
+    councils: councils.map(({ council, model, late, hidden: h, works }) => councilLine(council, model, late, h, works))
       .sort((a, b) => b.weight - a.weight)
   };
 }
@@ -105,16 +105,18 @@ export function headline(c, isOwner = true, hidden = false) {
 
 /* سطر المجلس: حالته بكلمة، ووزن للترتيب (الأحوج للانتباه أولاً) */
 /* hidden: بلا «المحافظ» لا يُذكر المتأخر ولا «على المسار»؛ حركة المدار (القرارات والوقوف) كما هي */
-export function councilLine(council, m0, late = null, hidden = false) {
+/* works: أعمال المجلس المعدودة (بما فيها المنتجات) إن مُرّر؛ والمدار بلا منتجات، فخلوّه وحده ليس «لا أعمال» */
+export function councilLine(council, m0, late = null, hidden = false, works = 0) {
   const m = hidden ? { ...m0, late: 0 } : late == null ? m0 : { ...m0, late: Number(late) || 0 };   /* P1a: المتأخر بالحكم الواحد (بما فيه المنتجات)، لا أعمال المدار وحدها */
   const open = m.sectors.reduce((s, x) => s + x.open, 0);
-  const tone = m.decisions.length || m.late ? 'warn' : m.items.length && !hidden ? 'ok' : 'idle';
+  const any = m.items.length || Number(works) > 0;
+  const tone = m.decisions.length || m.late ? 'warn' : any && !hidden ? 'ok' : 'idle';
   const facts = [];
   if (m.decisions.length) facts.push(countAr(m.decisions.length, ['قرار معلّق', 'قراران معلّقان', 'قرارات معلّقة', 'قراراً معلّقاً']));
   /* v6.58 (L-04): «عمل/أعمال» للعدّ، و(L-01) «أطول وقوف» = neck.max لا المجموع */
   if (m.late) facts.push(countAr(m.late, ['عمل متأخر', 'عملان متأخران', 'أعمال متأخرة', 'عملاً متأخراً']));
   if (m.neck && m.neck.max > 0 && !facts.length) facts.push(`أطول وقوف ${daysAr(m.neck.max)}`);
-  if (!facts.length) facts.push(hidden ? 'الحكم غير متاح لحسابك' : m.items.length ? 'على المسار' : noWorks());
+  if (!facts.length) facts.push(hidden ? 'الحكم غير متاح لحسابك' : any ? 'على المسار' : noWorks());
   return {
     id: council.id, name: council.name_ar, icon: council.icon || '🏛', color: council.color || null,
     open, decisions: m.decisions.length, late: m.late, tone, facts,
@@ -151,8 +153,9 @@ export function pendingDecisions(decisions = [], healthOf = bandHealth) {
 
 const noWorks = () => (activeFilter() ? 'لا أعمال في الفترة المختارة' : 'لا أعمال بعد');
 /* v6.56: جملة الاختناق وحدها من نموذج المدار (تظهر دائماً، ولو وُجدت قرارات أو متأخرات) */
-export function neckSentence(m, late = null, hidden = false) {
-  if (!m || !m.items?.length) return hidden ? 'لا أعمال في مداره.' : noWorks() + '.';
+/* works: كما في councilLine؛ مجلس كل أعماله منتجات له أعمال، ومتأخره يُذكر وإن خلا المدار */
+export function neckSentence(m, late = null, hidden = false, works = 0) {
+  if (!m || (!m.items?.length && (hidden || !(Number(works) > 0)))) return hidden ? 'لا أعمال في مداره.' : noWorks() + '.';
   const n = m.neck;
   /* P1a: الجملة تبدأ بالمتأخر، ولا تقول «بلا اختناق» وفي المجلس عمل متأخر (late من الحكم الموحّد) */
   const nLate = hidden ? 0 : Number(late ?? m.late) || 0;
@@ -172,9 +175,9 @@ export function neckSentence(m, late = null, hidden = false) {
    v6.58 (NL-01): الترتيب بأطول وقوف فردي (neck.max) لا بالمجموع، فلا يتقدم المجلس الأكثر أعمالاً؛
    التعادل بالمجموع ثم الاسم */
 export function bottlenecks(councils = []) {
-  return councils.map(({ council, model, late = null, hidden = false }) => ({
+  return councils.map(({ council, model, late = null, hidden = false, works = 0 }) => ({
     id: council.id, name: council.name_ar, icon: council.icon || '🏛',
-    sentence: neckSentence(model, late, hidden), late: hidden ? 0 : Number(late ?? model?.late) || 0, days: model?.neck?.max || 0, total: model?.neck?.total ?? model?.neck?.days ?? 0
+    sentence: neckSentence(model, late, hidden, works), late: hidden ? 0 : Number(late ?? model?.late) || 0, days: model?.neck?.max || 0, total: model?.neck?.total ?? model?.neck?.days ?? 0
   })).sort((a, b) => b.days - a.days || b.total - a.total);
 }
 

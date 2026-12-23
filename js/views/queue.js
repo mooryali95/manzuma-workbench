@@ -67,7 +67,7 @@ export function queueRows(store, params = {}) {
   const full = store.full || {};
   const f = parseScoped(params);
   const orgId = f.o.length === 1 ? f.o[0] : null;
-  const level = { orgId, brandId: orgId && f.b.length === 1 ? f.b[0] : null };
+  const level = { orgId, brandId: f.o.length < 2 && f.b.length === 1 ? f.b[0] : null };
   const m = cockpitModel(store, params, level, { pulseOnly: true });
   const qf = parseQueue(params);
   const councils = f._cFromO ? [] : f.c;
@@ -90,7 +90,7 @@ export function renderQueue(root, store, router, params = {}) {
   let page = { q: qf.q, sets: qf.k.length ? { qk: [...qf.k] } : {}, flags: {} };
   const nav = (nf) => router.navigate('queue', { ...serializeFilters(nf), ...serializeQueue({ k: page.sets.qk || [], q: page.q }) });
   const refresh = () => renderQueue(root, store, router, params);
-  const back = m.orgId ? '#org?' + new URLSearchParams({ o: m.orgId, ...(m.brandId ? { f_b: m.brandId } : {}) }).toString() : '#home';
+  const back = m.orgId ? '#org?' + new URLSearchParams({ o: m.orgId, ...(m.brandId ? { f_b: m.brandId } : {}) }).toString() : m.brandId ? '#home?' + new URLSearchParams({ f_o: '', f_b: m.brandId }).toString() : '#home';
   const filtered = rows.length !== all.length;
   const closeAll = selectable.filter(r => r.type === 'close_formal');   /* D1: «أغلق الكل» = كل «أغلقه رسمياً» القابل للتحديد */
 

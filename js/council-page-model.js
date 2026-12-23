@@ -29,9 +29,10 @@ export function worstReq(card, today) {
  *  «ينقصه 3 مقاعد و«الميثاق» (متأخر 12 يوماً)، وفيه عمل واحد متأخر، ولا اجتماع مجدول»
  *  «مكتمل المقاعد والمتطلبات ولا عمل متأخراً»
  *  tally: عدّاد الحكم؛ hidden (بلا «المحافظ») ← لا كلمة عن الأعمال. works: كل أعماله ولو خارج الفترة (فلا يُقال «بلا أعمال» لما أخفته الفترة).
+ *  brand: اسم البراند على مستواه؛ العدّ عندها لأعماله وحدها فتُسمّيه الجملة.
  *  لا تطمئن أبداً مع مقعد غير مثبت أو متطلب ناقص أو لم يُنشأ أو عمل متأخر.
  */
-export function councilSentence({ card, tally = null, today = '', meetings = true, works = 0 } = {}) {
+export function councilSentence({ card, tally = null, today = '', meetings = true, works = 0, brand = '' } = {}) {
   const lack = [];
   const seatsLack = card?.seats?.missing || 0;
   if (seatsLack) lack.push(count(seatsLack, SEAT));
@@ -45,8 +46,8 @@ export function councilSentence({ card, tally = null, today = '', meetings = tru
   const parts = [];
   if (lack.length) parts.push('ينقصه ' + lack.join(' و'));
   else if (has) parts.push('مكتمل ' + has);
-  if (lateN) parts.push(`${parts.length ? 'وفيه' : 'فيه'} ${count(lateN, 'work')} ${late(lateN)}`);
-  else if (tally && !tally.hidden && !lack.length) parts.push(Number(tally.n) ? 'ولا عمل متأخراً' : works ? 'ولا أعمال في الفترة' : 'ولا أعمال عليه بعد');
+  if (lateN) parts.push(`${parts.length ? 'وفيه' : 'فيه'}${brand ? ` لـ«${brand}»` : ''} ${count(lateN, 'work')} ${late(lateN)}`);
+  else if (tally && !tally.hidden && !lack.length) parts.push((Number(tally.n) ? 'ولا عمل متأخراً' : works ? 'ولا أعمال في الفترة' : 'ولا أعمال عليه بعد') + (brand ? ` لـ«${brand}»` : ''));
   if (meetings && !card?.meeting) parts.push('ولا اجتماع مجدول');
   const text = parts.length ? parts.join('، ').replace(/^ولا /, 'لا ') : '';
   const tone = R?.overdue || lateN ? 'danger' : lack.length ? 'warn' : 'good';
@@ -57,7 +58,7 @@ export function councilSentence({ card, tally = null, today = '', meetings = tru
  * councilNow(...) → [{ key, text, sec, href?, tone }] «المطلوب الآن» مرتباً: المتأخر أولاً ثم ما ينتظر قراراً ثم النقص ثم الموعد.
  *  sec: القسم الذي يُنجز فيه، وhref للعمل الواحد. worst: { name, id, text } أسوأ عمل متأخر بسببه (verdictReason).
  */
-export function councilNow({ card, tally = null, today = '', decisions = 0, worst = null, openTask = null, meetings = true } = {}) {
+export function councilNow({ card, tally = null, today = '', decisions = 0, worst = null, meetings = true } = {}) {
   const out = [];
   const hidden = !tally || tally.hidden;
   const w = worstReq(card, today);
@@ -73,7 +74,6 @@ export function councilNow({ card, tally = null, today = '', decisions = 0, wors
   if (card?.reqs && !card.reqs.seeded) out.push({ key: 'seed', sec: 'reqs', tone: 'warn', text: 'أنشئ متطلبات المجلس' });
   else if (!w && card?.reqs?.missing?.length) { const m = card.reqs.missing.find(r => r.auto !== 'seats'); if (m) out.push({ key: 'req', sec: 'reqs', tone: 'warn', text: `أنجز «${m.title}»` }); }
   if (meetings && !card?.meeting) out.push({ key: 'meeting', sec: 'tasks', tone: 'calm', text: 'حدّد موعد الاجتماع القادم' });
-  if (openTask) out.push({ key: 'asked', sec: 'tasks', tone: 'calm', text: 'مهمة الإكمال مفتوحة: تابعها' });
   return out;
 }
 
