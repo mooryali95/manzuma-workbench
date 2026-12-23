@@ -24,6 +24,13 @@ export const ownerHere = (store) => (store.auth ? isOwnerOf(store) : store.adapt
 /* المستخدم المحصور بمجالس بعينها: لا يرى إلا كياناتها */
 const limited = (store) => !!store.auth && !store.auth.isOwner && !!store.auth.councilRows?.length;
 
+/* هل يُذكر هذا الكيان لهذا المستخدم؟ المحصور ومن بلا «المحافظ» و«الهيكل»: كيان له مجلس يراه وحده */
+export function visibleOrg(store, orgId, access = viewAccess(store)) {
+  if (!store.orgById?.(orgId) || store.orgById(orgId).deleted_at) return false;
+  return !(limited(store) || (!seesPortfolios(access) && access.canSee('tree') === false))
+    || (store.councils || []).some(c => !c._virtual && S(c.org_id) === S(orgId));
+}
+
 /**
  * boardContext(store, { level, councils, whole }) →
  *  { ctx, level, councils, works, seePf, seeTree, isOwner, today, linkedBy, pendingOf }
