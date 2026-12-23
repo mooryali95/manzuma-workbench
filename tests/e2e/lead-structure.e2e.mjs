@@ -130,7 +130,7 @@ async function run(vp) {
   console.log(`${TAG} (3) أفعال الترويسة مخفية في القيادة، والوجهات باقية`);
   await gotoHash(page, '#home');
   check(!(await visible(page, '#btn-new')), '＋ إضافة مخفية');
-  const leadTools = await page.$$eval('#tools-pop [data-optool], #tools-pop [data-ops-tools] > *', xs => xs.filter(x => !x.hidden && !x.closest('[hidden]:not(#tools-pop)')).map(x => x.dataset.optool || x.textContent.trim()).filter(Boolean));
+  const leadTools = await page.$$eval('#tools-pop [data-optool], #tools-pop [data-ops-tools] > *', xs => xs.filter(x => !x.hidden && !x.closest('[hidden]:not(#tools-pop)') && !(x.closest('[data-ops-tools]') && getComputedStyle(x.closest('[data-ops-tools]')).display === 'none')).map(x => x.dataset.optool || x.textContent.trim()).filter(Boolean));
   check(leadTools.join(',') === 'structure,build,map,orbit,matrix', 'قائمة ⚙ في القيادة صفحات قراءة وحدها', leadTools.join(','));
   check(await visible(page, '.util-link[data-nav="workbench"]'), 'الورش وجهة ظاهرة');
   check(await visible(page, '.util-link[data-nav="admin"]'), 'الإدارة وجهة ظاهرة');
@@ -191,7 +191,7 @@ async function run(vp) {
   check(await hashNow(page) === '#home', 'العودة إلى القيادة: البداية #home', await hashNow(page));
 
   console.log(`${TAG} (6) مستخدم بلا «الملخص»: البداية «اليوم»، وصفحة التشغيل تُقرأ، ولا وجهة محجوبة في أي وضع`);
-  await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: ['workbench'] })));
+  await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', all_councils: true, views: ['workbench'] })));
   await gotoHash(page, '#seats');
   await page.reload();
   await page.waitForSelector('#app-root > *', { timeout: 15000 });

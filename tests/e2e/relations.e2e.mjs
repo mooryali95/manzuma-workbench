@@ -89,7 +89,7 @@ async function sa(page) {
   /* T5: «خريطة العلاقات» وضع في «الخريطة»: #relations ← #map?mt=rel، والوضع نشط وتبويب «الخريطة» نشط */
   check((await loc(page)).startsWith('#map?mt=rel'), '#relations ← #map?mt=rel', await loc(page));
   check(await page.locator('.mp-mt [data-mt="rel"][aria-current="true"]').count() === 1 && /خريطة العلاقات/.test(await page.locator('.mp-mt [data-mt="rel"]').innerText()), 'الوضع «خريطة العلاقات» نشط');
-  check(await page.locator('#section-tabs a.hub-tab.on[data-tab="map"][aria-current="page"]').count() === 1, 'تبويب «الخريطة» نشط في قسم المحافظ');
+  check(await page.locator('#tools-pop [data-optool="map"]').count() === 1 && await page.locator('.main-nav .nav-link.active[data-nav="councils"]').count() === 1, '«الخريطة» بند في ⚙، وتبويبها «الكيانات»');
   if (await narrow(page)) {
     check((await page.locator('.rl-e').count()) === 0, 'لا خطوط على الجوال');
     check(/يؤسس لـ/.test(await page.locator('.rl-work', { hasText: 'بناء الأهلية' }).innerText()), 'شارات الأدوار بدل الخطوط');

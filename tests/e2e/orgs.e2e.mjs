@@ -234,7 +234,7 @@ async function s5(page) {
   await gotoHash(page, '#board?v=xmatrix&f_o=');
   check(/^#councils\?gv=pf/.test(decodeURIComponent(await page.evaluate(() => location.hash))), 'xmatrix ← «كل المحافظ»', await page.evaluate(() => location.hash));
   await page.waitForSelector('.pl-group', { timeout: 5000 }).catch(() => {});
-  check((await page.$$eval('.pl-group[data-pkind]', xs => xs.map(x => x.dataset.pkind))).slice(0, 2).join() === 'growth,vision', 'المحافظ مجمّعة بنوعها بالترتيب');
+  check((await page.$$eval('.pl-group[data-pkind]', xs => xs.map(x => x.dataset.pkind))).filter(k => k !== 'founding').join() === 'growth,vision', 'المحافظ مجمّعة بنوعها بالترتيب');
   check(!AMOUNT_RE.test(await page.locator('#app-root').innerText()), 'لا مبالغ في «كل المحافظ»');
   await gotoHash(page, '#councils?f_o=');
   await page.waitForSelector('[data-entity]', { timeout: 5000 }).catch(() => {});

@@ -106,13 +106,13 @@ if (!AXE_PATH) { console.error('axe-core غير مثبت (node_modules/axe-core)
 const ALLOW = [];   /* فارغة حالياً: كل المخالفات المكتشفة أُصلحت */
 const allowed = (id, target) => ALLOW.some(([r, sel]) => r === id && (!sel || target.includes(sel)));
 
-const PAGES = ['#council?id=council_manzuma', '#council?id=council_manzuma&sec=terms', '#home?per=y2027&xs=late&xt=project', '#queue', '#roadmap?view=executive&year=2031', '#roadmap?view=formation&year=2031', '#roadmap?view=annual&year=2031', '#roadmap?view=overview&year=2027', '#roadmap?view=plan&year=2027', '#today', '#home', '#map?mt=tree', '#map?mt=graph', '#lenses', '#lenses?lv=council', '#lenses?lv=org', '#orbit', '#councils', '#councils?cg=type', '#tasks', '#structure', '#map', '#relations', '#relations?rl_a=1&rl_v=tree', '#seats', '#seats?council=council_manzuma', '#reqs', '#reqs?ql=kind', '#reqs?council=council_manzuma', '#resources', '#resources?rt=ent', '#board', '#brands', '#brands?b=b_a11y', '#roadmap', '#roadmap?view=board&year=2027&z=year', '#matrix',
+const PAGES = ['#council?id=council_manzuma', '#council?id=council_manzuma&sec=terms', '#home?per=y2027&xs=late&xt=project', '#queue', '#roadmap?view=executive&year=2031', '#roadmap?view=formation&year=2031', '#roadmap?view=annual&year=2031', '#roadmap?view=overview&year=2027', '#roadmap?view=plan&year=2027', '#today', '#home', '#map?mt=tree', '#map?mt=graph', '#orbit', '#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=councils&cv=reqs&ql=kind&f_o=', '#councils?gv=pf&f_o=', '#councils?gv=brands&f_o=', '#reqs?tpl=1', '#org?o=org_a11y&f_o=org_a11y', '#tasks', '#structure', '#map', '#relations', '#relations?rl_a=1&rl_v=tree', '#seats?council=council_manzuma', '#reqs?council=council_manzuma', '#resources', '#resources?rt=ent', '#board', '#brands?b=b_a11y', '#roadmap', '#roadmap?view=board&year=2027&z=year', '#matrix',
   '#workbench', '#portfolio?pf=pf_main', '#concept?id=c1', '#item?id=w1',
   /* R5: أقسام المكتب وأداتا الهيكل والوسوم (و#admin?tab=structure يُحوَّل إلى #build) */
   '#today?dk=tasks', '#today?dk=projects', '#today?dk=queue', '#build', '#tags',
   '#admin?tab=structure', '#admin?tab=works', '#admin?tab=archive', '#admin?tab=archive&sub=library', '#admin?tab=archive&sub=mi', '#workshops', '#workshop?id=ws_a11y', '#workshop?id=ws_a11y&view=summary', '#admin?tab=data', '#admin?tab=access&sub=ready', '#snapshots?f_pf=pf_main', '#snapshot?snap=snap_a11y', '#compare?cmp=snap_a11y..live'];
 /* الترتيب مقصود: #workbench بعد صفحة العمل كان يتسع ~29px (.wb-concept) */
-const OVERFLOW_PAGES = ['#council?id=council_manzuma', '#board?per=m&xs=late,at_risk&xk=growth&xt=project', '#queue', '#roadmap?view=executive&year=2031', '#roadmap?view=formation&year=2031', '#roadmap?view=annual&year=2031', '#roadmap?view=overview&year=2027', '#roadmap?view=plan&year=2027', '#home', '#map?mt=tree', '#map?mt=graph', '#lenses', '#roadmap?view=board', '#councils', '#councils?cg=type', '#brands', '#lenses?lv=council', '#lenses?lv=org', '#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#build', '#tags', '#today?dk=tasks', '#today?dk=projects', '#today?dk=queue', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live', '#snapshot?snap=snap_a11y', '#today', '#roadmap?view=board&year=2027', '#roadmap?view=board&year=2027&z=year', '#admin?tab=data', '#admin?tab=archive&sub=library', '#admin?tab=access&sub=ready', '#workshops', '#relations', '#relations?rl_v=tree', '#seats', '#seats?council=council_manzuma', '#reqs', '#reqs?ql=kind', '#reqs?council=council_manzuma', '#reqs?tpl=1', '#resources', '#resources?rt=ent', '#brands?b=b_a11y', '#workshop?id=ws_a11y'];
+const OVERFLOW_PAGES = ['#council?id=council_manzuma', '#board?per=m&xs=late,at_risk&xk=growth&xt=project', '#queue', '#roadmap?view=executive&year=2031', '#roadmap?view=formation&year=2031', '#roadmap?view=annual&year=2031', '#roadmap?view=overview&year=2027', '#roadmap?view=plan&year=2027', '#home', '#map?mt=tree', '#map?mt=graph', '#roadmap?view=board', '#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=councils&cv=reqs&f_o=', '#councils?gv=pf&f_o=', '#councils?gv=brands&f_o=', '#org?o=org_a11y&f_o=org_a11y', '#org?o=org_a11y&f_o=org_a11y&tab=councils', '#org?o=org_a11y&f_o=org_a11y&tab=portfolios', '#org?o=org_a11y&f_o=org_a11y&tab=portfolios&by=council', '#org?o=org_a11y&f_o=org_a11y&tab=brands', '#item?id=w1', '#workbench', '#concept?id=c1', '#portfolio?pf=pf_main', '#admin?tab=structure', '#build', '#tags', '#today?dk=tasks', '#today?dk=projects', '#today?dk=queue', '#snapshots?f_pf=pf_main', '#compare?cmp=snap_a11y..live', '#snapshot?snap=snap_a11y', '#today', '#roadmap?view=board&year=2027', '#roadmap?view=board&year=2027&z=year', '#admin?tab=data', '#admin?tab=archive&sub=library', '#admin?tab=access&sub=ready', '#workshops', '#relations', '#relations?rl_v=tree', '#seats?council=council_manzuma', '#reqs?council=council_manzuma', '#reqs?tpl=1', '#resources', '#resources?rt=ent', '#brands?b=b_a11y', '#workshop?id=ws_a11y'];
 
 const failures = [];
 let TAG = '';
@@ -287,10 +287,10 @@ try {
     }
     /* R4: «الكيانات» وشبكة الكيان والدرج مفتوحاً (dialog بـaria-modal، والخلفية inert) */
     console.log(`${TAG} (a2b) الكيانات والدرج مفتوحاً`);
-    await gotoHash(page, '#entities?f_o=');
+    await gotoHash(page, '#councils?f_o=');
     {
       const v = await axe(page);
-      check(!v.length, '#entities (البطاقات) بلا مخالفات', `${v.length}: ` + v.slice(0, 20).join(' | '));
+      check(!v.length, '«الكيانات» بلا مخالفات', `${v.length}: ` + v.slice(0, 20).join(' | '));
       const num = page.locator('[data-entity-num]').first();
       if (await num.count()) {
         await num.click();
@@ -304,22 +304,30 @@ try {
         await page.waitForFunction(() => !document.querySelector('.dd-root'), null, { timeout: 4000 }).catch(() => {});
         check(await page.evaluate(() => !document.querySelector('.dd-root')), 'Esc يغلق الدرج');
       }
-      const org = await page.locator('[data-entity-open]').first().getAttribute('data-entity-open').catch(() => null);
-      if (org) {
-        await gotoHash(page, `#entities?f_o=${org}`);
+      for (const gv of ['councils', 'pf', 'brands']) {
+        await gotoHash(page, `#councils?gv=${gv}&f_o=`);
         const vg = await axe(page);
-        check(!vg.length, '#entities (شبكة الكيان) بلا مخالفات', `${vg.length}: ` + vg.slice(0, 20).join(' | '));
+        check(await page.locator(`[data-cn-view="${gv}"]`).count() === 1 && !vg.length, `«الكيانات» · ${gv} بلا مخالفات`, `${vg.length}: ` + vg.slice(0, 20).join(' | '));
+      }
+      /* صفحة الكيان بتبويباتها الأربعة، والشبكة، وأبوابها المطوية مفتوحة، واسمه الملتصق على الهاتف */
+      for (const q of ['', '&tab=councils', '&tab=portfolios', '&tab=portfolios&by=council', '&tab=brands']) {
+        await gotoHash(page, `#org?o=org_a11y&f_o=org_a11y${q}`);
+        await page.evaluate(() => document.querySelectorAll('#app-root details').forEach(d => { d.open = true; }));
+        await page.waitForTimeout(300);
+        if (vp.width <= 640) { await page.evaluate(() => window.scrollTo(0, 400)); await page.waitForTimeout(200); }
+        const vg = await axe(page);
+        check(!vg.length, `صفحة الكيان${q || ' · نظرة'} بلا مخالفات`, `${vg.length}: ` + vg.slice(0, 20).join(' | '));
       }
     }
-    /* T2: التبويبات السبعة وأيقونتا «الورش/الإدارة» خارج المستوى: اسم لقارئ الشاشة، وتركيز بلوحة المفاتيح */
-    console.log(`${TAG} (a3) التبويبات السبعة والأيقونات`);
-    await gotoHash(page, '#lenses?lv=org');
+    /* T2: التبويبات الخمسة وأيقونتا «الورش/الإدارة» خارج المستوى: اسم لقارئ الشاشة، وتركيز بلوحة المفاتيح */
+    console.log(`${TAG} (a3) التبويبات الخمسة والأيقونات`);
+    await gotoHash(page, '#home?f_o=');
     const nav = await page.evaluate(() => ({
       tabs: [...document.querySelectorAll('.main-nav .nav-link')].map(a => a.textContent.trim()),
       util: [...document.querySelectorAll('.util-nav .util-link')].map(a => ({ name: a.getAttribute('aria-label'), tab: a.tabIndex, cur: a.getAttribute('aria-current') })),
       cur: document.querySelector('.main-nav .nav-link[aria-current="page"]')?.dataset.nav || '' }));
-    /* T2: تنقل واحد في الوضعين: سبعة تبويبات بأسماء ظاهرة، «اليوم» أولاً باسمه، والنشط بـaria-current */
-    check(nav.tabs.length === 7 && nav.tabs[0].startsWith('اليوم') && nav.cur === 'overview', 'سبعة تبويبات و«اليوم» أولاً باسمه والنشط بـaria-current', JSON.stringify(nav));
+    /* T2: تنقل واحد في الوضعين: خمسة تبويبات بأسماء ظاهرة، «اليوم» أولاً باسمه، والنشط بـaria-current */
+    check(nav.tabs.length === 5 && nav.tabs[0].startsWith('اليوم') && nav.cur === 'overview', 'خمسة تبويبات و«اليوم» أولاً باسمه والنشط بـaria-current', JSON.stringify(nav));
     const note = await page.evaluate(() => { const sw = document.querySelector('.mode-sw'); const id = sw?.getAttribute('aria-describedby'); return id ? document.getElementById(id)?.textContent.trim() : ''; });
     check(/القيادة: ملخص للقرار — التشغيل: مكتب العمل اليومي/.test(note), 'مفتاح الوضع موصوف بسطر الشرح (aria-describedby)', note);
     check(nav.util.length >= 2 && nav.util.every(u => u.name && u.tab >= 0), 'الأيقونات بأسماء وقابلة للتركيز', JSON.stringify(nav.util));

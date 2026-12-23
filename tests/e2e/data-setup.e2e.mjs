@@ -212,17 +212,20 @@ async function sf(page) {
   const li = await page.locator(`[data-org="${ids.a}"] [data-creator]`).innerText().catch(() => '');
   check(li.includes('🌱 أنشأه: منظومة'), 'في قائمة الكيانات', li);
   await gotoHash(page, `#org?o=${ids.a}`);
-  check((await page.locator('.og-head [data-creator]').innerText().catch(() => '')).includes('🌱 أنشأه: منظومة'), 'في بيت الكيان');
+  check((await page.locator('[data-og-about] [data-creator]').textContent().catch(() => '')).includes('🌱 أنشأه: منظومة'), 'في بيت الكيان');
   /* رابط النظرة القديم يراعي المستوى المحفوظ؛ العودة للقمة تذكر f_o= صراحة. */
   await gotoHash(page, '#lenses?lv=org');
-  await page.waitForURL(url => url.hash.startsWith('#org?') && new URLSearchParams(url.hash.split('?')[1]).get('o') === ids.a, { timeout: 5000 });
-  check((await page.locator('.og-head [data-creator]').innerText()).includes('🌱 أنشأه: منظومة'), 'رابط النظرة يحفظ مستوى الكيان ومنشئه');
+  await page.waitForURL(url => url.hash.startsWith('#home?') && new URLSearchParams(url.hash.split('?')[1]).get('f_o') === ids.a, { timeout: 5000 });
+  check(true, 'رابط النظرة القديم يفتح ملخص الكيان الساري');
   await gotoHash(page, '#lenses?lv=org&f_o=');
   await page.locator('[data-home-page]').waitFor({ state: 'visible', timeout: 5000 });
-  const creator = page.locator(`[data-home-page] .ln-card[data-org="${ids.a}"] [data-creator]`);
-  check(await creator.isVisible() && (await creator.innerText()).includes('🌱 أنشأه: منظومة'), 'على بطاقة الكيان في نظرة المنظومة');
+  check(await page.locator('[data-home-entities]').getAttribute('href') === '#councils?f_o=', 'الملخص يحيل إلى «الكيانات»');
+  await gotoHash(page, '#councils?f_o=');
+  check(await page.locator(`[data-entity="${ids.a}"]`).count() === 1, 'الكيان صفٌّ في «الكيانات»، ومنشئه في صفحته');
   /* كيان معطّل: مجلسه يُعرض «بلا كيان» ويُعدّ في اللافتة؛ وقائمة الكيان تحفظ التركيز */
   await page.evaluate(async ({ m }) => { await window.__manzuma.store.actUpdate('orgs', m, { is_active: false }); }, ids);
+  await gotoHash(page, '#councils?f_o=');
+  check(await page.locator('[data-entity="_none"] [data-eg-move]').count() === 1, 'ومجالسه في «بلا كيان» مع «انقل إلى كيان…»');
   await gotoHash(page, '#board');
   check(/لديك 2 مجالس بلا كيان/.test(await page.locator('#setup-banner').innerText().catch(() => '')), 'مجالس الكيان المعطّل في اللافتة');
   await gotoHash(page, STRUCT);

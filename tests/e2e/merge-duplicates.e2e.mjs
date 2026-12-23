@@ -77,7 +77,8 @@ async function ma(page) {
   check(/نمو/.test(m) && await row.locator('[data-shared="1"]').count() === 1 && await row.locator('[data-brands]').count() === 1 && await row.locator('.eb-seats, [data-complete]').count() > 0, 'محتوى الصف: المقاعد والنوع والبراندات والمشترك', m.replace(/\s+/g, ' ').slice(0, 200));
   check(!/(ر\.س|ريال|SAR|﷼)/.test(await page.locator('#app-root').innerText()), 'بلا مبالغ');
   /* البراند باسمه و«أنشأه» في صفحة الكيان */
-  await row.locator('[data-brands]').click(); await page.waitForTimeout(600);
+  if (await row.locator('[data-brands]').isVisible()) { await row.locator('[data-brands]').click(); await page.waitForTimeout(600); }
+  else await gotoHash(page, '#org?o=org_m&f_o=org_m&tab=brands');   /* على الهاتف: البراندات في صفحة الكيان وحدها */
   check(/براند أ/.test(await page.locator('[data-og-body]').innerText()), 'رقم البراندات يفتح براندات الكيان بأسمائها', await hash(page));
   await gotoHash(page, '#org?o=org_m&f_o=org_m');
   check(/أنشأه: رواد/.test(await page.locator('[data-og-about]').textContent()), '«🌱 أنشأه: رواد» في نظرة الكيان');

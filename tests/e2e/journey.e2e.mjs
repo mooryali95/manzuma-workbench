@@ -60,7 +60,7 @@ const noHScroll = (page) => S(page, () => document.documentElement.scrollWidth <
 const SHOTS = process.env.N4_SHOTS || '';
 const strip = (page) => S(page, () => [...document.querySelectorAll('[data-journey] [data-j]')].map(li => {
   const a = li.querySelector('a');
-  return { k: li.dataset.j, t: a.innerText.replace(/\s+/g, ' ').trim(), h: a.getAttribute('href'), inh: li.hasAttribute('data-inherited'), cur: a.getAttribute('aria-current') };
+  return { k: li.dataset.j, t: a.textContent.replace(/\s+/g, ' ').trim(), h: a.getAttribute('href'), inh: li.hasAttribute('data-inherited'), cur: a.getAttribute('aria-current') };
 }));
 
 async function s1(page) {

@@ -49,7 +49,7 @@ const bodyText = (page) => page.evaluate(() => document.body.innerText.replace(/
 const texts = (page, sel) => page.evaluate(s => [...document.querySelectorAll(s)].map(e => e.textContent.replace(/\s+/g, ' ').trim()), sel);
 const around = (s, rx) => { const m = s.match(new RegExp('.{0,60}' + rx.source + '.{0,40}')); return m ? m[0] : ''; };
 
-const PAGES = ['#home', '#board', '#councils', '#map', '#lenses', '#today', '#tasks', '#structure', '#entities'];
+const PAGES = ['#home', '#board', '#councils', '#councils?gv=councils', '#councils?gv=pf', '#councils?gv=brands', '#org?o=org_m', '#org?o=org_m&tab=councils', '#org?o=org_m&tab=portfolios', '#map', '#today', '#tasks', '#structure'];
 const TYPO = /المجلس ال[أا]مناء/;
 const SUFFIX = /— منظومة(?! قيمة)/;
 
@@ -85,7 +85,7 @@ try {
     check(!typoAt.length, 'لا «المجلس الأمناء» في أي صفحة', short(typoAt.join(' | '), 500));
     check(!sufAt.length, 'داخل «منظومة» لا لاحقة «— منظومة»', short(sufAt.join(' | '), 500));
     check(topSuffix, 'في القمة تبقى اللاحقة لتمييز الكيانات');
-    await go(page, '#councils', 'org_m');
+    await go(page, '#org?o=org_m&tab=councils', 'org_m');
     check(/مجلس الأمناء/.test(await bodyText(page)), '«مجلس الأمناء» يظهر مصحّحاً');
 
     /* (3) المسارات بمعدودها */
@@ -101,13 +101,13 @@ try {
     const pairs = await texts(page, '[data-track-council]');
     check(pairs.some(p => p === 'نمو · المجلس التنفيذي'), 'صف/بطاقة المحفظة: «نمو · المجلس التنفيذي»', short(pairs.join(' | ')));
     check(pairs.some(p => p === 'رؤية · مجلس الأمناء'), '«رؤية · مجلس الأمناء» مصحّحاً وبلا لاحقة', short(pairs.join(' | ')));
-    await go(page, '#councils', 'org_m');
-    const cc = await texts(page, '.cc-track[data-track-council]');
-    check(!cc.length || cc.some(p => /^(تأسيس|نمو|رؤية) · /.test(p)), 'بطاقة المجلس بمسارها', short(cc.join(' | ')));
+    await go(page, '#councils?gv=councils', '');
+    const cc = await page.$$eval('.cc-card', xs => xs.map(x => [x.querySelector('.cc-name').textContent.trim(), x.querySelector('.cc-sub')?.textContent.trim() || '']));
+    check(cc.length && cc.every(([n, s]) => !s.split('·').some(t => t.trim() && n.includes(t.trim()))), 'بطاقة المجلس: سطرها الثاني لا يعيد ما في الاسم', short(JSON.stringify(cc)));
 
     /* (6) الاسم للعرض وحده: aria-label بطاقة المجلس = الاسم الظاهر */
     if (mode === 'ops') {
-    await go(page, '#councils', 'org_m');
+    await go(page, '#org?o=org_m&tab=councils', 'org_m');
     const ar = await page.evaluate(() => { const a = document.querySelector('[data-cc="c_m_trustees"]'); return a ? [a.getAttribute('aria-label'), a.querySelector('.cc-name')?.textContent.trim()] : null; });
     check(ar && ar[0] === ar[1] && ar[1] === 'مجلس الأمناء', 'aria-label بطاقة المجلس يطابق الاسم الظاهر', JSON.stringify(ar));
     }
@@ -115,7 +115,7 @@ try {
     if (mode === 'ops') {
       const TXT = 'قرار المجلس الأمناء — منظومة، ثم يُرفع (منظومة) — منظومة';
       await page.evaluate((t) => window.__mw.store.actUpdate('councils', 'c_m_trustees', { description_ar: t }, 'اختبار'), TXT);
-      await go(page, '#councils', 'org_m');
+      await go(page, '#org?o=org_m&tab=councils', 'org_m');
       await page.locator('[data-edit="c_m_trustees"]').first().click();
       await page.waitForSelector('textarea[data-name="description_ar"]', { timeout: 5000 }).catch(() => {});
       const form = await page.evaluate(() => [document.querySelector('textarea[data-name="description_ar"]')?.value, document.querySelector('input[data-name="name_ar"]')?.value]);
@@ -128,7 +128,7 @@ try {
     }
 
     /* (5) */
-    if (vp.width === 390) for (const h of ['#home', '#board', '#councils']) { await go(page, h, 'org_m'); check(!(await hScroll(page)), `${h}: لا تمرير أفقي`); }
+    if (vp.width === 390) for (const h of ['#home', '#board', '#org?o=org_m', '#org?o=org_m&tab=councils']) { await go(page, h, 'org_m'); check(!(await hScroll(page)), `${h}: لا تمرير أفقي`); }
     if (errs.length) fail(`أخطاء JavaScript: ${short(errs.join(' | '), 400)}`);
     else ok('لا أخطاء JavaScript');
     await ctx.close();

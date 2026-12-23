@@ -157,7 +157,7 @@ async function lb(page) {
   await home(page);
   check(await page.locator('[data-ck-need="milestone_late"]').count() >= 1, '«معلم متأخر» باقٍ منفصلاً في «يحتاج قرارك»');
   check(await overflow(page) <= 1, 'القائمة بلا تمرير أفقي', await overflow(page));
-  for (const [h, back] of [['#structure?fh=risk&f_o=', '#home'], ['#structure?fh=late&f_o=org_c', '#org?o=org_c']]) {
+  for (const [h, back] of [['#structure?fh=risk&f_o=', '#home'], ['#structure?fh=late&f_o=org_c', '#home?f_o=org_c'], ['#structure?fh=late&f_o=org_c&bk=org', '#org?o=org_c'], ['#structure?fh=late&f_o=&bk=councils', '#councils']]) {
     await gotoHash(page, h); await page.waitForSelector('[data-pulse-list]', { timeout: 6000 }).catch(() => {});
     const none = await page.locator('#ops-banner').count() === 0;
     const links = await page.$$eval('a', xs => xs.filter(a => a.offsetParent && a.textContent.trim() === 'العودة إلى الملخص').map(a => a.getAttribute('href')));

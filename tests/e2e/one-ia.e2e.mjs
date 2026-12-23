@@ -168,7 +168,7 @@ async function run(browser, vp) {
   for (const m of ['lead', 'ops']) {
     await setMode(page, m);
     await gotoHash(page, '#entities');
-    check((await hashNow(page)).startsWith('#councils?f_o=') && await page.locator('[data-entities]').count() > 0, `${m}: #entities ← «الكيانات»`, await hashNow(page));
+    check((await hashNow(page)) === '#councils' && await page.locator('[data-entities]').count() > 0, `${m}: #entities ← «الكيانات»`, await hashNow(page));
     await gotoHash(page, '#lenses?lv=pf');
     check((await hashNow(page)).startsWith('#councils?gv=pf') && await page.locator('[data-portfolio-list]').count() === 1, `${m}: #lenses?lv=pf ← «كل المحافظ»`, await hashNow(page));
     await gotoHash(page, '#tasks');

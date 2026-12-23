@@ -455,15 +455,14 @@ async function s9(page) {
   await page.locator('.ss-row.ss-council[data-id="council_basira"]').first().click();
   await page.waitForTimeout(700);
   check(/بصيرة/.test(await chipText(page)), 'اختيار المجلس من المبدّل يضبط الشارة', await chipText(page));
-  for (const h of ['#seats', '#councils', '#tasks', '#relations', '#workshops', '#today']) {
+  for (const h of ['#tasks', '#relations', '#workshops', '#today']) {
     await gotoHash(page, h);
     check(/بصيرة/.test(await chipText(page)), `الشارة صادقة في ${h}`, await chipText(page));
   }
-  await gotoHash(page, '#seats');
-  check(await page.locator('.st-card').count() === 1, 'المقاعد محصورة بمجلس النطاق', String(await page.locator('.st-card').count()));
+  await gotoHash(page, '#councils?gv=councils&f_o=&f_c=council_basira,');
+  check(await page.locator('.cc-card').count() === 1 && await page.locator('.cc-card[data-cc="council_basira"] [data-cc-seats]').count() === 1, '«كل المجالس» بمجلس النطاق: بطاقته ومقاعده وحدها', String(await page.locator('.cc-card').count()));
   await gotoHash(page, '#councils');
-  const cn = await rootText(page);
-  check(/بصيرة/.test(cn) && !/مجلس رواد/.test(cn), 'المجالس محصورة بالنطاق');
+  check(await page.locator('[data-entity]').count() > 1, 'و«الكيانات» تبقى كلها (لا يحصرها النطاق المحفوظ)');
   await gotoHash(page, '#tasks?f_c=council_manzuma,council_basira');
   check(/مجلسان/.test(await chipText(page)), 'عدة مجالس ← «مجلسان» لا «كل المحافظ»', await chipText(page));
   await gotoHash(page, '#board?f_c=council_basira');

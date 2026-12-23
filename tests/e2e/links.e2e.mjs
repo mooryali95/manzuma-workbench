@@ -118,7 +118,7 @@ async function sb(page) {
 
 async function sc(page) {
   console.log(`${TAG} (c) بطاقة المجلس تعدّ المرتبط من خارجه`);
-  await gotoHash(page, '#councils?f_o=');
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   await page.waitForSelector('.cn-card', { timeout: 6000 });
   const n = await page.locator('.cn-card[data-enter="council_c"] [data-linked-n]').getAttribute('data-linked-n').catch(() => null);
   check(n === '1', 'مجلس الأمناء: عمل مرتبط واحد (رابطاه يجتمعان)', String(n));

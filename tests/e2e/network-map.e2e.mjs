@@ -163,7 +163,7 @@ async function s7(page) {
   check(await page.locator('[data-nm-root]').count() === 1 && await page.locator('.mp-mt [data-mt="graph"][aria-current="true"]').count() === 1, 'مفتاح «🕸 شبكة الكيانات» في الخريطة');
   /* T5: «شبكة الكيانات» وضع في «الخريطة» (لا تبويب منفصل): اسمها مميّز، و«الخريطة» نشط في شريط القسم */
   check((await page.locator('.mp-mt [data-mt="graph"]').innerText()).includes('شبكة الكيانات'), 'الوضع باسمه «شبكة الكيانات»');
-  check(await page.locator('#section-tabs a.hub-tab.on[data-tab="map"]').count() === 1 && await page.locator('#section-tabs [data-tab="netmap"]').count() === 0, 'تبويب «الخريطة» نشط ولا تبويب «الشبكة» منفصل');
+  check(await page.locator('.main-nav .nav-link.active[data-nav="councils"]').count() === 1 && await page.locator('#tools-pop [data-optool="map"]').count() === 1 && await page.locator('[data-optool="netmap"], #section-tabs [data-tab]').count() === 0, '«الخريطة» بند واحد في ⚙ ولا بند «الشبكة» منفصل');
 }
 
 async function s8(page) {
