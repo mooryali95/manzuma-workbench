@@ -73,7 +73,7 @@ try {
       await go('resources?rt=ind&rid=twin&f_o=&f_c=');
       await $('[data-rid="twin"][class*=hero]').waitFor();
       assert.doesNotMatch(await $('[data-where-sec]').innerText(),/تكليف فريد/);
-      await go('seats?council=home&f_o=origin');
+      await go('council?id=home&sec=terms');
       // Immediate interaction must survive the delayed initial focus of the form.
       const keptFocus = await $('[data-plan-term]').evaluate(async button => {
         button.click();
@@ -98,7 +98,7 @@ try {
       await $('[data-past-term]').waitFor();
       assert.match(await $('[data-past-term]').innerText(), /مثبت 1/);
       assert.equal(await $('.st-seat').count(),8);
-      assert.equal(await $('[data-seat-gap]').count(),1);
+      assert.equal(await $('.st-seat[data-state="vacant"] [data-fill]').count(), 8);   /* T4: النواقص في الرأس وعلى الصفوف */
       await fits();
       await go('admin?tab=structure');
       await $('[data-review-homes]').click();
@@ -125,7 +125,7 @@ try {
       await go('org?o=' + newOrg + '&f_o=' + newOrg);
       await $('[data-associated] a').click();
       await $('[data-terms]').waitFor();
-      assert.match(page.url(),/council=founding/);
+      assert.match(page.url(),/#council\?id=founding/);
       await page.goBack();
       await $('[data-associated]').waitFor();
       await $('[data-bind-council]').click();

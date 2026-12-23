@@ -45,6 +45,12 @@ const fail = (msg) => { failures.push(`${TAG} ${msg}`); console.log(`  ✗ ${msg
 const ok = (msg) => console.log(`  ✓ ${msg}`);
 const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(msg + (detail ? ` — ${detail}` : '')), !!cond);
 const short = (s, n = 200) => String(s || '').replace(/\s+/g, ' ').slice(0, n);
+/* T4: ما دون الفعل الأول في صف المقعد والمتطلب داخل «⋯» */
+async function act(loc) {
+  const more = loc.locator('xpath=ancestor::details[contains(@class,"gv-more")][1]');
+  if (await more.count() && !await more.evaluate(d => d.open)) await more.locator('summary').click();
+  await loc.click();
+}
 async function gotoHash(page, h) { await page.evaluate(x => { location.hash = x; }, h); await page.waitForTimeout(500); }
 async function reload(page) { await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 }); await page.waitForTimeout(400); }
 async function closeAll(page) { for (let i = 0; i < 4; i++) { if (!(await page.locator('.modal[data-open="true"]').count())) return; await page.locator('#modal-cancel').click(); await page.waitForTimeout(250); } }
@@ -73,7 +79,7 @@ async function sa(page) {
 async function sb(page) {
   console.log(`${TAG} (b) اشغل بفرد خارجي جديد ثم التراجع`);
   await page.locator('.st-card[data-council="council_a"]').click(); await page.waitForTimeout(600);
-  check(/council=council_a/.test(await page.evaluate(() => location.hash)), 'التفاصيل في الرابط');
+  check(/^#council\?id=council_a/.test(await page.evaluate(() => location.hash)), 'التفاصيل في الرابط');
   check(await page.locator('.st-seat').count() === 6, 'ستة مقاعد');
   check(/رئيس المجلس/.test(await seatText(page, 1)) && await seatState(page, 1) === 'confirmed', 'المقعد 1 مثبت بصفته');
   check(await seatState(page, 3) === 'vacant', 'المقعد 3 شاغر');
@@ -96,9 +102,9 @@ async function sb(page) {
 
 async function sc(page) {
   console.log(`${TAG} (c) دعوة ثم تثبيت: الخارجي يحتفظ بانتمائه`);
-  await page.locator('.st-seat[data-seat="2"] [data-to="invited"]').click(); await page.waitForTimeout(600);
+  await act(page.locator('.st-seat[data-seat="2"] [data-to="invited"]')); await page.waitForTimeout(600);
   check(await seatState(page, 2) === 'invited', 'المقعد 2 «مدعو»');
-  await page.locator('.st-seat[data-seat="2"] [data-to="confirmed"]').click(); await page.waitForTimeout(700);
+  await act(page.locator('.st-seat[data-seat="2"] [data-to="confirmed"]')); await page.waitForTimeout(700);
   check(await seatState(page, 2) === 'confirmed', 'المقعد 2 «مثبت»');
   const sara = (await LS(page)).individuals.find(p => p.id === 'ind_s');
   check(sara.affiliation === 'external', 'سارة بقيت خارجية', JSON.stringify(sara));
@@ -110,7 +116,7 @@ async function sc(page) {
 
 async function sd(page) {
   console.log(`${TAG} (d) التفريغ وعدد المقاعد`);
-  await page.locator('.st-seat[data-seat="2"] [data-vacate]').click(); await page.waitForTimeout(300);
+  await act(page.locator('.st-seat[data-seat="2"] [data-vacate]')); await page.waitForTimeout(300);
   if (await page.locator('#modal-confirm').count()) await confirmModal(page);
   check(await seatState(page, 2) === 'vacant', 'فُرّغ المقعد 2');
   check(!(await seatRow(page, 2))?.individual_id, 'المقعد بلا فرد في البيانات');
@@ -124,13 +130,13 @@ async function sd(page) {
 }
 
 async function se(page) {
-  console.log(`${TAG} (e) اطلب إكمال المجلس`);
-  await page.locator('[data-complete]').click(); await page.waitForTimeout(300);
+  console.log(`${TAG} (e) اطلب الإكمال (T4: فعل واحد للمقاعد والمتطلبات)`);
+  await page.locator('[data-gv-request]').click(); await page.waitForTimeout(300);
   await page.locator('[data-name="assignee"]').fill('عمر');
   await confirmModal(page);
-  const t = ((await LS(page)).tasks || []).find(x => /أكمل مقاعد/.test(x.title || ''));
+  const t = ((await LS(page)).tasks || []).find(x => /^أكمل /.test(x.title || ''));
   check(t && t.link_level === 'council' && String(t.link_id) === 'council_a' && t.assignee === 'عمر', 'مهمة مسندة على المجلس', JSON.stringify(t));
-  check(/غير مثبتة/.test(t?.title || ''), 'المهمة تذكر الشواغر', short(t?.title, 120));
+  check(/شاغر/.test(t?.title || ''), 'المهمة تذكر الشواغر', short(t?.title, 120));
 }
 
 async function sf(page) {
@@ -139,7 +145,7 @@ async function sf(page) {
   const a = page.locator('[data-seats]').first();
   check(await a.count() > 0, 'قوس المقاعد على بطاقة المجلس');
   await a.click(); await page.waitForTimeout(600);
-  check(/#seats\?council=/.test(await page.evaluate(() => location.hash)), 'الضغط يفتح مقاعد المجلس');
+  check(/^#council\?id=.*sec=seats/.test(await page.evaluate(() => location.hash)), 'الضغط يفتح مقاعد المجلس');
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
 }
 

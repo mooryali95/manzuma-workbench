@@ -145,6 +145,9 @@ test('الذاكرة لا تكتب مجلساً في رابط «المجالس»
   assert.equal(dropStaleCouncil('board', { f_c: 'a,gone' }, s).params.f_c, 'a');
   assert.ok(!WORK_VIEWS.has('council'));
   assert.equal(pageLevel('council', { id: 'c' }, f).orgId, 'o2');
+  const g = full(); g.brands = [{ id: 'br', name_ar: 'براند', org_id: 'o2' }]; g.councils.find(c => c.id === 'c').brand_id = 'br';
+  assert.deepEqual(resolveLevel('council', { id: 'c', f_o: '' }, g), { orgId: 'o2', brandId: null }, 'مجلس تابع لبراند: كيانه لا البراند');
+  assert.deepEqual(resolveLevel('council', { id: 'c', f_o: 'o2', f_b: 'br' }, g), { orgId: 'o2', brandId: 'br' }, 'والبراند المختار يبقى');
   assert.equal(deriveScope('council', { id: 'c' }, { councils: f.councils, full: f, orgs: f.orgs }).councilId, 'c');
 });
 test('التنقل: تبويب «المجالس»، والاسم من المرئي وحده، والمسار بلا رابط إلى نفسه', () => {

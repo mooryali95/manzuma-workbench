@@ -45,7 +45,7 @@ try {
     page.setDefaultTimeout(10000);
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(url + '/index.html#brands?b=alpha');
-    const direct = page.locator('[data-bj-council="founding"] a[href^="#seats"]');
+    const direct = page.locator('[data-bj-council="founding"] a[href^="#council?id=founding"]');
     await direct.waitFor();
     assert.equal(await page.locator('[data-bj-council]').count(), disabled ? 1 : 2);
     if (!disabled) {
@@ -84,7 +84,7 @@ try {
     await page.waitForFunction(el => el === document.activeElement, await direct.elementHandle());
     const original = await page.evaluate(() => ({ hash: location.hash, y: scrollY }));
     await direct.press('Enter');
-    await page.locator('.st-hero-one').waitFor();
+    await page.locator('[data-council-page="founding"]').waitFor();
     assert.equal(new URL(page.url().split('#')[1], url).searchParams.get('f_o'), 'host');
     assert.equal(await page.locator('.st-arc-mid b').innerText(), '1/8');
     await page.goBack();

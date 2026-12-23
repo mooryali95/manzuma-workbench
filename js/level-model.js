@@ -142,7 +142,9 @@ export function pageLevel(view, params = {}, full = null) {
     if (base?.orgId) return base;
     return fallbackLevel(full, c.brand_id, base?.councilId || null);
   }
-  const cid = p.council || ((view === 'orbit' || view === 'meeting') && p.c) || (view === 'council' && p.id) || null;   /* T4: صفحة المجلس تنقل المستوى إلى كيانه */
+  /* T4: صفحة المجلس تنقل المستوى إلى كيانه، لا إلى براندٍ يتبعه المجلس (وإلا عُدّ بعض أعماله)؛ براند المستوى المختار يبقى في resolveLevel */
+  if (view === 'council' && p.id) { const l = fromCouncil(full, p.id); return l && { ...l, brandId: null }; }
+  const cid = p.council || ((view === 'orbit' || view === 'meeting') && p.c) || null;
   if (cid) return fromCouncil(full, cid);
   const pfId = (view === 'portfolio' && p.pf) || one(p.f_pf);
   if (pfId) { const pf = byId(full?.portfolios, pfId); if (pf?.council_id != null) return fromCouncil(full, pf.council_id); }
