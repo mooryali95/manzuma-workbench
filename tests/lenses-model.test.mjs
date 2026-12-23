@@ -136,3 +136,17 @@ test('(5) 🔗 المجموع والكيان أعمال مميزة', () => {
   assert.equal(M.total.growth.shared, 1, 'خليتان في العمود ← عمل واحد');
   assert.equal(orgLens(f, { today: TODAY }).find(c => c.id === 'o1').shared, 1);
 });
+
+test('خارج الفترة أو الوسم يُحفظ للمحفظة بلا عدّ (outsideByPf)، والمربوط بالمجلس نفسه في directByCouncil', () => {
+  const f = full();
+  f.item_links.push({ id: 'l2', item_id: 'w3', target_kind: 'council', target_id: 'c1', role: 'serves' });
+  const whole = lensContext(f, { today: TODAY }), ids = (m, k) => (m.get(k) || []).map(w => w.id);
+  assert.ok(ids(whole.worksByPf, 'p1').includes('w2'));
+  assert.equal(whole.outsideByPf.size, 0, 'بلا مرشّح لا شيء خارجه');
+  const works = [...whole.items.values()].map(x => x.r).filter(r => r.id !== 'w2');
+  const ctx = lensContext(f, { today: TODAY, works });
+  assert.deepEqual(ids(ctx.outsideByPf, 'p1'), ['w2'], 'الساقط وحده باهت');
+  assert.equal(ids(ctx.worksByPf, 'p1').length, ids(whole.worksByPf, 'p1').length - 1, 'ولا يُعدّ');
+  assert.deepEqual([...ctx.directByCouncil.get('c1').keys()], ['w3']);
+  assert.equal(ctx.directByCouncil.has('c2'), false);
+});

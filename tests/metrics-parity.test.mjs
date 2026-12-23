@@ -72,7 +72,7 @@ test('المرحلة اليدوية المتأخرة تُحتسب في المد�
 test('health-model يفوّض إلى metrics.js (لا تعريف ثانٍ)', () => {
   for (const inp of [{}, { hasPlan: true, planned: 60, actual: 40 }, { hasPlan: true, planned: 50, actual: 44 }, { hasPlan: true, lateTasks: 2, criticalLate: 0 }])
     assert.equal(hmItemHealth(inp, {}), itemHealth(inp, {}));
-  const src = read('js/health-model.js') + read('js/orbit-model.js') + read('js/views/councils.js');
+  const src = read('js/health-model.js') + read('js/orbit-model.js') + read('js/views/councils.js') + read('js/components/council-more.js') + read('js/entities-board-model.js') + read('js/portfolio-list-model.js');
   assert.doesNotMatch(src, /p\.end_date < t\b|function health\(st\)|it\.planHealth === 'late'/, 'تعريف تأخر محلي عاد خارج metrics.js');
 });
 

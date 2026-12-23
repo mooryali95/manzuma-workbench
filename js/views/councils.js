@@ -96,6 +96,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
     seePf && numHtml('decisions', 'قرارات', decN, K ? decHref(level) : ctxHref('#orbit?' + q), 'decision')
   ].filter(Boolean);
 
+  if (!root.querySelector('.cn-page')) drawEntities.at = '';   /* وصول من صفحة أخرى: at=none ينزل من جديد */
   root.innerHTML = `<section class="cn-page" data-cn-view="${gv}"${lead ? ' data-lead-page="councils"' : ''}>
     <section class="db-hero cn-head"><div class="db-hero-text">
       <p class="db-date">${esc(pageDate())}</p>
@@ -180,7 +181,7 @@ function drawEntities(host, store, router, o) {
   const M = entitiesBoard({ ctx: B.ctx, cards: cards.all, entityCards: E.cards, linkedByCouncil: B.linkedBy, seePf, seeTree: B.seeTree, isOwner: B.isOwner, level });
   const canMake = !lead && B.isOwner && store.canWrite, canAdd = canMake && store.councilsEnabled;
   const loose = (list, text) => (loaded.loose ? loaded.loose.looseHtml(list, text) : `<p class="it-muted">${esc(count(list.length, 'work'))} ${esc(text)}</p>`);
-  if (!loaded.loose && (M.elsewhere || M.rows.some(r => r.outside))) loadPart('loose').then(() => { if (host.isConnected) drawEntities(host, store, router, o); }, () => {});
+  if (!loaded.loose && (M.elsewhere || M.rows.some(r => r.outside))) loadPart('loose').then(() => { if (!host.isConnected) return; drawEntities.at = ''; drawEntities(host, store, router, o); }, () => {});
   const html = { level, lead, canAdd, isOwner: B.isOwner, seePf, neither, inTag: taggedCouncils(), loose };
   host.innerHTML = `${canMake || E.basis ? `<div class="cc-bar-tools">${E.basis || '<span></span>'}${canMake ? '<button type="button" class="btn sm" data-new-entity>＋ كيان</button>' : ''}</div>` : ''}
     ${M.rows.length ? `<div class="eb${seePf ? '' : ' nopf'}" data-entities="top">${M.rows.map(r => entityHtml(store, r, html)).join('')}</div>`
@@ -190,7 +191,7 @@ function drawEntities(host, store, router, o) {
   host.querySelectorAll('[data-add-council]').forEach(b => b.addEventListener('click', () => { const [kind, orgId] = b.dataset.addCouncil.split('|'); councilForm(store, router, null, orgId, undefined, { kind }); }));
   /* at=none (روابط «بلا كيان» القديمة): ينزل إليها مرة عند الفتح */
   const none = params.at === 'none' ? host.querySelector('#no-org') : null;
-  if (none && drawEntities.at !== location.hash) requestAnimationFrame(() => { none.scrollIntoView({ block: 'start' }); none.focus({ preventScroll: true }); });
+  if (none && drawEntities.at !== location.hash) requestAnimationFrame(() => { const n = document.getElementById('no-org'); n?.scrollIntoView({ block: 'start' }); n?.focus({ preventScroll: true }); });   /* بالمعرّف: قد تُعاد الرسمة قبل الإطار */
   drawEntities.at = none ? location.hash : '';
 }
 

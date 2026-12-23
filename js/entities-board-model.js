@@ -123,7 +123,8 @@ export function entitiesBoard({ ctx, cards = [], entityCards = [], linkedByCounc
   const rows = entityCards.filter(e => e.id !== LENS_NO_ORG && !e.noOrg).map(e => row(S(e.id), e.name, e));
   if (!level.orgId) {
     const none = row(LENS_NO_ORG, NO_ORG_LABEL, null);
-    if (none.councils.length || none.portfolios.length || none.outside) rows.push(none);
+    const has = level.brandId ? none.outside || none.portfolios.some(p => p.works) : none.councils.length || none.portfolios.length || none.outside;   /* ببراند: كياناته وحدها، إلا إن كان له عمل بلا كيان */
+    if (has) rows.push(none);
   }
   const seen = new Set(rows.flatMap(r => r.outsideList.map(w => w.id)));
   const shown = new Set(rows.map(r => (r.noOrg ? LENS_NO_ORG : r.id)));
