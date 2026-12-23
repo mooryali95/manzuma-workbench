@@ -1,16 +1,16 @@
 /**
  * tests/e2e/trust.e2e.mjs  (P1a «الثقة: حكم واحد ورقم يفتح قائمته»)
  * البذرة: tests/fixtures/one-source-seed.mjs + عمل متأخر بمرحلة فائتة منذ 5 أيام، ومنجز، ومغلق، ومؤرشف، وعمل بلا خطة، واجتماعا MI.
- *  (1) حكم واحد: جملة #home و#councils و#orbit و#matrix و#board بالنبرة والعدد نفسيهما، والكيان كذلك؛ ولا «بلا اختناق»؛
+ *  (1) حكم واحد: جملة #home و#councils (وصفحة الكيان) و#orbit و#matrix و#board بالنبرة والعدد نفسيهما، والكيان كذلك؛ ولا «بلا اختناق»؛
  *      و«على المسار» مع متأخر لا تُقال إلا وعدد المتأخر في الجملة نفسها.
  *  (2) المتأخر يشرح نفسه: #item (في الوضعين) ودرج «القيادة» بالشارة والسبب نفسه الذي في الطابور، والمرحلة المتأخرة موسومة،
  *      و«الخطوة التالية» تعالج التأخير أولاً؛ والمنجز 100% بلا «اربط خطته»؛ والمؤرشف باسمه وحاله وطريقه لا «غير موجود».
  *  (3) كل رقم صحة في #today (الخانات ولوحة المؤشرات) و#home يفتح قائمة بعدده بالضبط، وليست #matrix.
- *  (4) الكمية نفسها بالرقم نفسه: #lenses و#orbit و#matrix و#roadmap (أو حاشية «س = ص ± …»)، ومجموع الكيانات.
+ *  (4) الكمية نفسها بالرقم نفسه: «كل المحافظ» و#orbit و#matrix و#roadmap (أو حاشية «س = ص ± …»)، ومجموع الكيانات.
  *  (5) فلتر المجلس في شريط السياق: الكيان خارج الفلتر «خارج الفلتر» بلا حكم ولا أرقام، والحكم المصفّى يسمّي نفسه.
  *  (6) «المجلس الأمناء» لا يظهر. و390px بلا تمرير أفقي، ولا أخطاء JavaScript.
  *  (7) كل رقم صحة في #home و#today و#councils = صفوف قائمته تحت xt وxk وxc، على القمة والكيان والمجلس.
- *  (8) حكم الكيان نفسه في #entities و#org و#councils و#matrix و#orbit مع أعمال تبدأ في فترة لاحقة، والفترة مكتوبة على الصفحة بلا شريط،
+ *  (8) حكم الكيان نفسه في «الكيانات» وملخصه وصفحته و#matrix و#orbit مع أعمال تبدأ في فترة لاحقة، والفترة مكتوبة على الصفحة بلا شريط،
  *      وكل حكم مصفّى «ضمن الفلتر» باسم الكيان. (9) شريط كيانات «اليوم» «خارج الفلتر»، وبطاقة المجلس تعدّ قرار المنتج.
  *  (10) عمل موقوف بلا خطة في كل أوضاع الخريطة. (11) مجلس واحد بلا «المحافظ»: لا «0» ولا «لا عمل متأخر» ولا رابط لصفحة محجوبة.
  *   node tests/e2e/trust.e2e.mjs      (يحتاج playwright)
@@ -70,6 +70,9 @@ const LV = (o) => 'f_o=' + (o || '');
 /* الصفحات التي تنطق حكماً: محدِّد الجملة */
 const VERDICTS = { '#home': '[data-ck-verdict], [data-exec-verdict], [data-exec-block="verdict"] h2, [data-exec-block="verdict"]', '#councils': '.db-verdict [data-verdict]', '#orbit': '.ob-verdict [data-verdict]', '#matrix': '.mx-one [data-verdict]' };
 
+/* حكم الكيان في صفحته: الاسم في الرأس والجملة تحته */
+const ORG_SAY = '.og-top';
+
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
   /* TRUST_PART=ctx يشغّل أقسام السياق والحجب وحدها أثناء التطوير */
@@ -98,9 +101,9 @@ try {
       check(late > 0, `${o || 'القمة'}: في البذرة متأخر (${late})`);
       const said = {};
       for (const [h, sel] of Object.entries(VERDICTS)) {
-        if (h !== '#home') await go(page, `${h}?${LV(o)}`);
-        else await go(page, o ? `#org?o=${o}` : '#home?f_o=');
-        const t = await text(page, sel);
+        const org = o && h === '#councils';
+        await go(page, org ? `#org?o=${o}&${LV(o)}` : `${h}?${LV(o)}`);
+        const t = await text(page, org ? '.og-verdict' : sel);
         said[h] = /تحتاج تدخلك|يحتاج تدخلك/.test(t) ? 'red' : /على المسار/.test(t) ? 'ok' : '';
         check(new RegExp(`(^|\\D)${late} (أعمال متأخرة|عملاً متأخراً)`).test(t), `${o || 'القمة'} ${h}: الجملة تذكر المتأخر نفسه (${late})`, t.slice(0, 120));
         const all = await text(page, '#app-root');
@@ -109,12 +112,12 @@ try {
       check(new Set(Object.values(said)).size === 1 && said['#home'], `${o || 'القمة'}: الرأس نفسه في كل الصفحات`, JSON.stringify(said));
     }
     /* كل صفحة: «على المسار» جملةً مع متأخر لا تُقال إلا ومعها عدده */
-    for (const h of ['#home', '#entities', '#councils', '#board', '#orbit', '#today', '#portfolio?pf=pf_m_exec']) {
+    for (const h of ['#home', '#councils', '#org?o=org_m&f_o=org_m', '#board', '#orbit', '#today', '#portfolio?pf=pf_m_exec']) {
       await go(page, h + (h.includes('?') ? '' : '?f_o='));
       const bad = await page.evaluate(() => [...document.querySelectorAll('[data-verdict], [data-entity-verdict], [data-ck-verdict]')].map(e => e.innerText.replace(/\s+/g, ' ')).filter(t => /على المسار، بلا/.test(t)));
-      const cards = await page.evaluate(() => [...document.querySelectorAll('[data-entity]')].map(c => ({ t: c.querySelector('[data-entity-verdict]')?.innerText || '', late: Number(c.querySelector('[data-entity-num="late"]')?.dataset.n || 0) })));
-      check(!bad.length || h === '#entities', `${h}: لا حكم «بلا أعمال متأخرة» والمتأخر أكبر من صفر`, bad[0]);
-      if (h === '#entities') check(cards.length >= 4 && cards.every(c => !c.late || /متأخر/.test(c.t)), '#entities: كل بطاقة فيها متأخر تذكره جملتها', JSON.stringify(cards.find(c => c.late && !/متأخر/.test(c.t)) || cards.length));
+      const cards = await page.evaluate(() => [...document.querySelectorAll('[data-entity]')].map(c => ({ t: c.querySelector('[data-entity-verdict]')?.innerText || '', late: Number(c.querySelector('[data-entity-num="late"]')?.dataset.n || 0) })).filter(c => c.t));
+      check(!bad.length || h === '#councils', `${h}: لا حكم «بلا أعمال متأخرة» والمتأخر أكبر من صفر`, bad[0]);
+      if (h === '#councils') check(cards.length >= 4 && cards.every(c => !c.late || /متأخر/.test(c.t)), '«الكيانات»: كل صف فيه متأخر تذكره جملته', JSON.stringify(cards.find(c => c.late && !/متأخر/.test(c.t)) || cards.length));
     }
 
     /* (2) المتأخر يشرح نفسه */
@@ -172,9 +175,9 @@ try {
     /* (4) الكمية نفسها بالرقم نفسه */
     console.log('(4) الرقم نفسه في كل صفحة');
     const LATE = REF[''].late.n;
-    await go(page, '#lenses?lv=pf&f_o=');
-    const lens = await page.evaluate(() => { const n = (q) => [...document.querySelectorAll(q)].reduce((a, x) => a + Number(x.textContent.replace(/\D/g, '') || 0), 0); return { all: n('#app-root .ln-late'), foot: n('#app-root tr[data-total] .ln-late') }; });
-    check(lens.foot === LATE && lens.all === 2 * LATE, `#lenses: المجموع ⚠ = مجموع الخلايا = الأعمال المتأخرة (${LATE})`, JSON.stringify(lens));
+    await go(page, '#councils?gv=pf&f_o=');
+    const lens = await page.evaluate(() => [...document.querySelectorAll('[data-pf-works] summary .pl-late, [data-pf-works] summary .eb-late')].reduce((a, x) => a + Number(x.textContent.replace(/\D/g, '') || 0), 0) + document.querySelectorAll('.pl-loose:not([data-pl-direct]) [data-work] [data-h="late"]').length);
+    check(lens === LATE, `«كل المحافظ»: مجموع المتأخر في المحافظ = الأعمال المتأخرة (${LATE})`, String(lens));
     await go(page, '#matrix?f_o=');
     const mx = await page.evaluate(() => [...document.querySelectorAll('[data-mx-late]')].map(x => Number(x.dataset.mxLate || x.textContent)));
     check(mx.length && mx.reduce((a, b) => a + b, 0) === LATE, `#matrix: مجموع «أعمال متأخرة» = ${LATE}`, mx.join('+'));
@@ -190,15 +193,15 @@ try {
     await go(page, '#orbit?f_o=');
     const oc = await chipsOf();
     check(oc.some(t => new RegExp(`= ${WORKS} `).test(t)) && oc.some(t => new RegExp(`= ${LATE} `).test(t)), '#orbit: حاشيتا الأعمال والمتأخر', oc.join(' | '));
-    await go(page, '#entities?f_o=');
+    await go(page, '#councils?f_o=');
     const ent = await page.evaluate(() => [...document.querySelectorAll('[data-entity]')].reduce((a, c) => { for (const k of ['late', 'risk', 'need']) a[k] += Number(c.querySelector(`[data-entity-num="${k}"]`)?.dataset.n || 0); return a; }, { late: 0, risk: 0, need: 0 }));
     check(ent.late === LATE && ent.risk === REF[''].risk.n, '#entities: مجموع المتأخر والمعرّض = الملخص', JSON.stringify(ent));
     check(ent.need === REF[''].need.n || (await chipsOf()).some(t => t.includes(`${ent.need} = ${REF[''].need.n} `)), `#entities: مجموع «يحتاج انتباهك» (${ent.need}) مشروح مقابل ${REF[''].need.n}`, (await chipsOf()).join(' | '));
 
     /* (5) فلتر المجلس في شريط السياق */
     console.log('(5) فلتر المجلس');
-    await go(page, '#entities?f_o=&xc=c_c_exec');
-    const cards = await page.evaluate(() => [...document.querySelectorAll('[data-entity]')].map(c => ({ id: c.dataset.entity, out: c.hasAttribute('data-outside'), v: c.querySelector('[data-entity-verdict]').innerText, n: c.querySelectorAll('[data-entity-num]').length })));
+    await go(page, '#councils?f_o=&xc=c_c_exec');
+    const cards = await page.evaluate(() => [...document.querySelectorAll('[data-entity]:not(#no-org)')].map(c => ({ id: c.dataset.entity, out: c.hasAttribute('data-outside'), v: c.querySelector('[data-entity-verdict]').innerText, n: c.querySelectorAll('[data-entity-num]').length })));
     check(cards.filter(c => !c.out).map(c => c.id).join() === 'org_c', 'الكيان المختار وحده داخل الفلتر', JSON.stringify(cards.map(c => [c.id, c.out])));
     check(cards.filter(c => c.out).length && cards.filter(c => c.out).every(c => /خارج الفلتر/.test(c.v) && !/على المسار/.test(c.v) && !c.n), 'خارج الفلتر: بلا حكم ولا أرقام');
     check(await page.locator('[data-cx-unfiltered]').count() >= 1, 'ما لا يصفّيه الفلتر مسمّى');
@@ -215,7 +218,7 @@ try {
 
     /* (6) الأسماء والعرض */
     console.log('(6) الأسماء والعرض');
-    for (const h of ['#home', '#today', '#today?dk=queue', '#councils', '#orbit', '#matrix', '#entities', '#resources', '#map?mt=rel', '#map?mt=graph', '#admin?tab=works', '#roadmap?pv=gantt', '#item?id=w_late5', '#item?id=w_arch', '#structure?fh=ok&f_o=']) {
+    for (const h of ['#home', '#today', '#today?dk=queue', '#councils', '#councils?gv=councils&f_o=', '#councils?gv=pf&f_o=', '#councils?gv=brands&f_o=', '#org?o=org_m&f_o=org_m', '#orbit', '#matrix', '#resources', '#map?mt=rel', '#map?mt=graph', '#admin?tab=works', '#roadmap?pv=gantt', '#item?id=w_late5', '#item?id=w_arch', '#structure?fh=ok&f_o=']) {
       await go(page, h);
       const t = await page.evaluate(() => document.body.innerText);
       check(!/المجلس الأمناء/.test(t), `${h}: «مجلس الأمناء»`, (t.match(/.{0,30}المجلس الأمناء.{0,20}/) || [''])[0]);
@@ -246,7 +249,8 @@ try {
     for (const a of document.querySelectorAll('[data-ck-stat]')) if (a.dataset.ckStat !== 'need') out.push([a.dataset.ckStat, Number(a.dataset.n), a.getAttribute('href')]);
     for (const a of document.querySelectorAll('.td-h-tile')) out.push([a.dataset.one, Number(a.dataset.n), a.getAttribute('href')]);
     for (const a of document.querySelectorAll('[data-dash="late"], [data-dash="at_risk"]')) out.push(['اللوحة ' + a.dataset.dash, Number(a.querySelector('b').textContent), a.getAttribute('href')]);
-    for (const b of document.querySelectorAll('[data-go="late"]')) out.push(['زر المتأخر', Number(b.dataset.n), null]);
+    for (const a of document.querySelectorAll('.cn-num[data-one="late"], .cn-num[data-one="at_risk"]')) if (a.dataset.n !== '0') out.push(['الكيانات ' + a.dataset.one, Number(a.dataset.n), a.querySelector('a').getAttribute('href')]);
+    for (const a of document.querySelectorAll('[data-entity-num="late"], [data-entity-num="risk"]')) if (a.dataset.n !== '0') out.push(['الكيان ' + a.dataset.entityNum, Number(a.dataset.n), a.getAttribute('href')]);
     return out;
   });
   for (const mode of ['lead', 'ops']) {
@@ -261,7 +265,7 @@ try {
       if (h !== '#councils') check(nums.length >= 2, `${url}: أرقام الصحة ظاهرة`, nums.length);
       const bad = [];
       for (const [k, n, href] of nums) {
-        if (href == null) { await go(page, url); await page.click('[data-go="late"]'); await page.waitForTimeout(750); } else await go(page, href);
+        await go(page, href);
         const rows = await page.locator('[data-pulse-row]').count();
         if (rows !== n) bad.push(`${k}: ${n} يفتح ${rows}`);
       }
@@ -273,9 +277,9 @@ try {
     console.log('(8) حكم الكيان نفسه في كل صفحة، والسنة القادمة خارج الفترة');
     for (const f of ['', '&xt=project']) {
       const said = {};
-      await go(page, '#entities?f_o=' + f);
-      said['#entities'] = await text(page, '[data-entity="org_c"] [data-entity-verdict]');
-      for (const [h, sel] of [['#org?o=org_c', VERDICTS['#home']], ['#councils?f_o=org_c', VERDICTS['#councils']], ['#matrix?f_o=org_c', VERDICTS['#matrix']], ['#orbit?f_o=org_c', VERDICTS['#orbit']]]) {
+      await go(page, '#councils?f_o=' + f);
+      said['#councils'] = await text(page, '[data-entity="org_c"] .eb-id');
+      for (const [h, sel] of [['#home?f_o=org_c', VERDICTS['#home']], ['#org?o=org_c', ORG_SAY], ['#matrix?f_o=org_c', VERDICTS['#matrix']], ['#orbit?f_o=org_c', VERDICTS['#orbit']]]) {
         await go(page, h + f); said[h] = await text(page, sel);
         if (/org|matrix|orbit/.test(h.split('?')[0])) check(await page.locator('#ctx-bar:not([hidden]) [data-cx-summary]').count() === 1, `${h}${f}: الفترة مكتوبة على الصفحة`);
       }
@@ -303,7 +307,7 @@ try {
       check(sum.strip.reduce((a, t) => a + lateIn(t), 0) === sum.late, `#today: مجموع الكيانات = خانة المتأخر (${sum.late})`, JSON.stringify(sum));
     } else check(mode === 'lead', '#today: شريط الكيانات');
     await clear();
-    if (mode === 'lead') { await go(page, '#councils?f_o='); const card = await text(page, `[data-lead-card="${DEC_COUNCIL}"]`); check(/قرارات 1/.test(card), 'بطاقة المجلس تعدّ قرار المنتج', card); }
+    { await go(page, '#councils?gv=councils&f_o='); const card = await text(page, `.cc-card[data-cc="${DEC_COUNCIL}"] .cc-meet`); check(/1 قرار معلّق/.test(card), 'بطاقة المجلس تعدّ قرار المنتج', card); }
     await go(page, '#portfolio?pf=pf_c_exec');
     check(/متأخر \d+ (يوماً|أيام): (مرحلة|معلم) «/.test(await text(page, '#app-root')), 'صفحة المحفظة: سبب التأخر من مصدر الطابور');
 
@@ -321,7 +325,7 @@ try {
   for (const views of [['workbench'], ['tree', 'workbench']]) for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
     TAG = `[محجوب ${views.join('+')} ${vp.width}]`; console.log(`\n(11) مجلس واحد بلا «المحافظ» · ${views.join('+')} · ${vp.width}px`);
     const { ctx, page, errs } = await boot('ops', vp, { role: 'viewer', rows: [{ council_id: 'c_m_exec', role: 'viewer' }], views });
-    for (const h of ['#home', '#today', '#councils', '#orbit', '#matrix', '#entities', '#org?o=org_m']) {
+    for (const h of ['#home', '#today', '#councils', '#councils?gv=councils&f_o=', '#orbit', '#matrix', '#org?o=org_m', '#org?o=org_m&f_o=org_m&tab=councils']) {
       await go(page, h);
       const t = await text(page, '#app-root');
       check(!/لا عمل متأخر|بلا أعمال متأخرة|لا أعمال في هذا النطاق|✓ لا قرارات معلّقة/.test(t), `${h}: لا يُقال «لا متأخر» عمّا حُجب`, (t.match(/.{0,50}(لا عمل متأخر|بلا أعمال متأخرة|لا أعمال في هذا النطاق).{0,30}/) || [''])[0]);

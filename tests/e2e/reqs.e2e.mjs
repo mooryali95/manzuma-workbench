@@ -45,7 +45,9 @@ const reqRow = async (page, title, cid = 'council_a') => (await LS(page)).counci
 
 async function ra(page) {
   console.log(`${TAG} (a) المصفوفة بالكيان والعدسة والفلاتر`);
+  /* #reqs القديم ← «كل المجالس» بعرض المتطلبات (cv=reqs) بالكيان */
   await gotoHash(page, '#reqs');
+  check(/^#councils\?/.test(await page.evaluate(() => location.hash)) && /cv=reqs/.test(await page.evaluate(() => location.hash)), '#reqs ← عرض المتطلبات في «كل المجالس»', await page.evaluate(() => location.hash));
   const groups = await page.locator('.rq-grp-n').allInnerTexts();
   check(groups.join('|') === 'منظومة|رواد', 'رأس لكل كيان (S3: بترتيب الكيانات)', groups.join('|'));
   check(await page.locator('.rq-row').count() === 3, 'صف لكل مجلس');
@@ -141,9 +143,9 @@ async function re(page) {
   await confirmModal(page);
   const t = ((await LS(page)).tasks || []).find(x => /^أكمل .*مجلس الأهلية/.test(x.title || ''));
   check(t && t.link_id === 'council_a' && /أمين السر/.test(t.title), 'مهمة الإكمال الواحدة بالناقص (T4)', short(t?.title, 160));
-  await gotoHash(page, '#councils');
-  const line = page.locator('[data-reqs]').first();
-  check(/المتطلبات \d+\/\d+/.test(await line.innerText()), 'سطر التقدم على بطاقة المجلس', await line.innerText());
+  await gotoHash(page, '#councils?gv=councils');
+  const line = page.locator('.cc-card [data-cc-reqs]').first();
+  check(/\d+\/\d+/.test(await line.innerText()), 'سطر التقدم على بطاقة المجلس', await line.innerText());
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
 }
 

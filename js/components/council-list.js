@@ -10,7 +10,7 @@ import { boardContext, contextCards } from './board-context.js';
 import { councilCardHtml, groupSummaryHtml } from './council-card.js';
 import { renderFilterPanel } from './filter-panel.js';
 import { openObjectSheet } from './object-sheet.js';
-import { CARD_STATUS, councilHref } from '../council-card-model.js';
+import { CARD_STATUS, councilHref, groupSummary } from '../council-card-model.js';
 import { requestCardCompletion, scheduleMeeting, canActOn } from '../council-card-actions.js';
 import { worksPerCouncil } from '../entities-board-model.js';
 import { getFilter, syncFilter, saveFilter, parseHash } from '../filter-model.js';
@@ -81,9 +81,10 @@ export function councilListHtml(store, { orgId = null, params = {}, access, lead
       tools: (lead || c._virtual ? '' : `<button class="btn-icon sm" type="button" data-cx-tag="${attr('c:' + cc.id)}" aria-label="صفِّ بـ«${attr(cc.name)}»" title="صفِّ بهذا المجلس">⌖</button>`) + (manage ? `<button class="btn-icon sm" type="button" data-edit="${attr(cc.id)}" aria-label="تعديل «${attr(cc.name)}»" title="تعديل">✎</button>
         <button class="btn-icon sm" type="button" data-sheet="${attr(cc.id)}" aria-haspopup="menu" aria-label="إدارة «${attr(cc.name)}»" title="إدارة…">⚙</button>` : '') });
   };
+  const flat = (cards) => `${cards.length > 1 ? groupSummaryHtml(groupSummary(cards)) : ''}<div class="cn-grid">${cards.map(card).join('')}</div>`;
   const body = !cm.total ? `<p class="cn-empty idle" data-cl-empty>لا مجالس بعد.</p>`
     : !cm.cards.length ? '<p class="cn-empty idle" data-cl-empty>لا مجالس تطابق الفلاتر.</p>'
-    : by === 'flat' ? `<div class="cn-grid">${cm.groups.flatMap(g => g.cards).map(card).join('')}</div>`
+    : by === 'flat' ? flat(cm.groups.flatMap(g => g.cards))
     : cm.groups.map(g => `<section class="cc-group" data-cc-group="${attr(g.key)}" aria-labelledby="ccg-${attr(g.key)}">
         <h3 class="cc-group-h" id="ccg-${attr(g.key)}">${esc(nm(g.name))}</h3>${groupSummaryHtml(g.summary)}
         <div class="cn-grid">${g.cards.map(card).join('')}</div></section>`).join('');

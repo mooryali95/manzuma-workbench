@@ -108,7 +108,7 @@ async function sb(page) {
   await gotoHash(page, '#org?o=org_m&f_o=org_m&tab=councils');
   check(await page.locator('.cc-card').count() === 2, 'تبويب «المجالس»: مجلسا الكيان وحدهما', String(await page.locator('.cc-card').count()));
   const sums = await page.locator('[data-cc-gsum]').allInnerTexts();
-  check(sums.length === 1 && /مجلسان/.test(sums[0]) && /الميثاق أو اللائحة ناقص في 1 من 2/.test(sums[0].replace(/\s+/g, ' ')), 'ملخص الكيان: العدد والأكثر نقصاً', short(sums.join(' | '), 300));
+  check(sums.length === 1 && /2/.test(sums[0]) && /الميثاق أو اللائحة ناقص في 1 من 2/.test(sums[0].replace(/\s+/g, ' ')), 'ملخص الكيان: العدد والأكثر نقصاً', short(sums.join(' | '), 300));
   await shot(page, `org-${TAG.replace(/\D/g, '')}`);
   for (const cg of ['type', 'org']) {
     await gotoHash(page, `#councils?cg=${cg}`);
@@ -216,9 +216,9 @@ async function se(page) {
 
 async function sf(page) {
   console.log(`${TAG} (f) الروابط القديمة والتنقل`);
-  for (const [h, to, sel, n] of [['#seats', /^#councils\?.*gv=councils/, '.cc-card [data-cc-seats]', 3], ['#seats?council=council_a', /^#council\?id=council_a.*sec=seats/, '.st-seat', 6],
-    ['#reqs', /^#councils\?.*cv=reqs/, '[data-lens="org"]', 1], ['#reqs?council=council_a', /^#council\?id=council_a.*sec=reqs/, '[data-gv-sec="reqs"] [data-req]', 2],
-    ['#lenses?lv=council', /^#councils\?.*gv=councils/, '.cc-card', 3], ['#orbit', /^#orbit/, '#app-root > *', 1]]) {
+  for (const [h, to, sel, n] of [['#seats?f_o=', /^#councils\?.*gv=councils/, '.cc-card [data-cc-seats]', 3], ['#seats?council=council_a', /^#council\?id=council_a.*sec=seats/, '.st-seat', 6],
+    ['#reqs?f_o=', /^#councils\?.*cv=reqs/, '[data-lens="org"]', 1], ['#reqs?council=council_a', /^#council\?id=council_a.*sec=reqs/, '[data-gv-sec="reqs"] [data-req]', 2],
+    ['#lenses?lv=council&f_o=', /^#councils\?.*gv=councils/, '.cc-card', 3], ['#orbit', /^#orbit/, '#app-root > *', 1]]) {
     await gotoHash(page, h);
     check(to.test(await hashOf(page)) && await page.locator(sel).count() >= n, `${h} ← بيته الجديد بمحتواه`, `${await hashOf(page)} ${await page.locator(sel).count()}`);
   }
@@ -229,6 +229,7 @@ async function sf(page) {
   await card(page, 'council_a').locator('[data-reqs]').click(); await page.waitForTimeout(600);
   check(/^#council\?id=council_a.*sec=reqs/.test(await hashOf(page)), 'شريط المتطلبات يفتح متطلبات المجلس', await hashOf(page));
   /* T2: «المجالس» في «القيادة» بالوجهة والشريط الفرعي نفسيهما في «التشغيل»؛ البطاقة للقراءة */
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   const opsSub = await page.$$eval('#section-tabs a.hub-tab[data-tab]', xs => xs.map(x => x.dataset.tab).join(','));
   await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead'));
   await reload(page);

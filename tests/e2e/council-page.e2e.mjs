@@ -121,7 +121,7 @@ async function header(page) {
   const now = await page.$$eval('[data-now]', xs => xs.map(x => x.dataset.now).join());
   check(now === 'req,work,decision,seat,meeting', '«المطلوب الآن» مرتب: المتأخر ثم القرار ثم المقاعد ثم الموعد', now);
   check(/^منظومة قيمة.*منظومة.*المجلس التنفيذي لمنظومة$/.test(await txt(page, '.gv-crumbs')), 'المسار');
-  check(await page.locator('#section-tabs a.hub-tab[aria-current], #section-tabs a.hub-tab.is-active, #section-tabs a.hub-tab.on').first().getAttribute('data-tab').catch(() => '') === 'councils', 'تبويب «المجالس» مضاء');
+  check(await page.locator('.main-nav .nav-link.active').first().getAttribute('data-nav').catch(() => '') === 'councils', 'تبويب «الكيانات» مضاء');
   check(await page.title().then(t => t.startsWith('المجلس التنفيذي لمنظومة')), 'عنوان الصفحة باسم المجلس');
   check(!/ريال|ر\.س|SAR|ميزانية/.test(await page.locator('[data-council-page]').innerText()), 'لا مالية في الصفحة');
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
@@ -151,8 +151,10 @@ async function redirects(page) {
     check(!/^#council\?/.test(await hashOf(page)), 'ولا بعد إعادة التحميل', await hashOf(page));
   }
   await go(page, '#map?f_c=ca'); await go(page, '#councils');
-  check(/f_c=ca,(&|$)/.test(await hashOf(page)) && await page.locator('.cc-card').count() === 1 && /المجلس التنفيذي لمنظومة/.test(await txt(page, '.lv-filter')), 'مجلس اختاره المستخدم نطاقاً: يحصر «المجالس» قائمةً والشارة تسمّيه', `${await hashOf(page)} | ${await txt(page, '.lv-filter')}`);
-  await go(page, '#councils?f_c=');
+  check(await page.locator('[data-entity]').count() >= 2 && !/f_c=ca/.test(await hashOf(page)), '«الكيانات» كلها دائماً مهما كان المجلس المحفوظ', await hashOf(page));
+  await go(page, '#map?f_c=ca'); await go(page, '#councils?gv=councils');
+  check(/f_c=ca,(&|$)/.test(await hashOf(page)) && await page.locator('.cc-card').count() === 1 && /المجلس التنفيذي لمنظومة/.test(await txt(page, '.lv-filter')), 'مجلس اختاره المستخدم نطاقاً: يحصر «كل المجالس» قائمةً والشارة تسمّيه', `${await hashOf(page)} | ${await txt(page, '.lv-filter')}`);
+  await go(page, '#councils?gv=councils&f_c=');
   check(await page.locator('.cc-card').count() >= 2, 'و«كل المجالس» تعيد القائمة كلها', String(await page.locator('.cc-card').count()));
   await go(page, '#council?id=ca'); await go(page, '#board');
   check(!/f_c=ca|xc=ca/.test(await hashOf(page)), 'صفحة المجلس لا تترك فلتر مجلس وراءها', await hashOf(page));
@@ -167,12 +169,13 @@ async function links(page) {
     await el.evaluate(e => e.click()); await page.waitForTimeout(700);
     check(/^#council\?id=c/.test(await hashOf(page)), name, await hashOf(page));
   };
-  await open('#councils?f_o=', '.cc-card [data-seats]', 'مقاعد البطاقة');
-  await open('#councils?f_o=', '.cc-card [data-cc-open]', '«افتح المجلس» في البطاقة');
-  await open('#seats?f_o=', '.st-card[data-council="ca"]', 'بطاقة المقاعد');
+  await open('#councils?f_o=', '[data-entity="org_m"] a[data-council="ca"]', 'مجلس في صف الكيان');
+  await open('#councils?gv=councils&f_o=', '.cc-card [data-seats]', 'مقاعد البطاقة');
+  await open('#councils?gv=councils&f_o=', '.cc-card [data-cc-open]', '«افتح المجلس» في البطاقة');
+  await open('#seats?f_o=', '.cc-card[data-cc="ca"] [data-seats]', '#seats القديم ← مقاعد البطاقة');
   await open('#reqs?f_o=', '.rq-row[data-council="ca"] a', 'صف المتطلبات');
-  await open('#lenses?lv=council', '[data-council="ca"] [data-seats]', 'بطاقة «بالنوع»');
-  await open('#org?o=org_m', '[data-sec="councils"] [data-council="ca"] a', 'مجلس في صفحة الكيان');
+  await open('#lenses?lv=council', '.cc-card[data-cc="ca"] [data-seats]', '#lenses القديم ← بطاقة «كل المجالس»');
+  await open('#org?o=org_m&tab=councils', '.cc-card[data-cc="ca"] [data-cc-open]', 'مجلس في صفحة الكيان');
   await open('#orbit?c=ca', '[data-council-page-link]', 'المدار ← صفحة المجلس');
   await open('#item?id=w_pf', '.mw-crumbs a[href^="#council?"]', 'المجلس في مسار العمل');
   await go(page, '#today'); await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
@@ -291,7 +294,7 @@ async function edges(page) {
   check(await page.locator('[data-council-page="cx"] .badge-archived').count() === 1 && await page.locator('[data-council-page] :is([data-gv-request],[data-fill],[data-add],[data-gv-schedule])').count() === 0, 'المؤرشف: شارة وقراءة فقط');
   await go(page, '#council?id=nope');
   const miss = await txt(page, '#app-root');
-  check(/هذا المجلس غير متاح لك/.test(miss) && await page.locator('[data-council-missing] a[href="#councils?f_c="]').count() === 1, 'المفقود: رسالة واحدة ورابط القائمة', miss);
+  check(/هذا المجلس غير متاح لك/.test(miss) && await page.locator('[data-council-missing] a[href^="#councils?"]').count() === 1, 'المفقود: رسالة واحدة ورابط القائمة', miss);
   await go(page, '#council?id=ca');
   await page.context().setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event('offline'))); await page.waitForTimeout(500);
@@ -362,9 +365,12 @@ async function review(page) {
   }
 
   /* nav-4 */
-  await go(page, '#councils?f_o=org_m&f_pf=pf_g'); await page.locator('[data-scope-x]').first().click(); await page.waitForTimeout(700);
-  check(/^#councils/.test(await hashOf(page)) && !/f_pf=pf_g|f_c=ca/.test(await hashOf(page)) && await page.locator('.cc-card').count() === 2, 'nav-4: ✕ على فلتر المحفظة يبقيك في «المجالس» كاملة', await hashOf(page));
-  await go(page, '#council?id=ca'); await go(page, '#councils?f_c=');
+  await go(page, '#risks?f_o=org_m&f_pf=pf_g'); await page.locator('[data-scope-x]').first().click(); await page.waitForTimeout(700);
+  check(/^#risks/.test(await hashOf(page)) && !/f_pf=pf_g|f_c=ca/.test(await hashOf(page)), 'nav-4: ✕ على فلتر المحفظة يبقيك في الصفحة', await hashOf(page));
+  /* و«الكيانات» لا يضيّقها فلتر محفظة أصلاً */
+  await go(page, '#councils?f_o=&f_pf=pf_g');
+  check(await page.locator('[data-entity]').count() >= 2, 'nav-4: «الكيانات» كاملة مع فلتر محفظة في الرابط', await hashOf(page));
+  await go(page, '#council?id=ca'); await go(page, '#councils?gv=councils&f_c=');
 
   /* nav-5 وnav-6 */
   await patch((d, on) => { d.projects.find(w => w.id === 'w_far').archived_at = '2026-01-01T00:00:00Z'; d.projects.find(w => w.id === 'w_far').status = 'archived';

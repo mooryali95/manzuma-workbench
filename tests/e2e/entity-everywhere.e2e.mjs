@@ -99,14 +99,11 @@ const CK = ['founding', 'exec', 'trustees'];
 const PAGES = [
   ['المحافظ', '#board', PK],
   ['الهيكل', '#structure?tab=project', PK],
-  ['المجالس', '#councils', CK],
-  ['المقاعد', '#seats', CK],
   ['المدار', '#orbit', null],
   ['المصفوفة', '#matrix', null],
   ['لوحة المجلس', '#roadmap?view=board', null, '.cb-lane[data-lane="growth"]'],
   ['المخاطر', '#risks', null],
   ['المتطلبات', '#reqs', CK],
-  ['المنظورات', '#lenses?lv=pf', PK],
   ['البراندات', '#brands', null]
 ];
 
@@ -125,6 +122,20 @@ async function sTop(page) {
     }
     if (kinds) check(JSON.stringify(g[0].kinds) === JSON.stringify(kinds), `${name}: الأنواع بالترتيب الثابت`, g[0].kinds.join('،'));
     check(!(await hScroll(page)), `${name}: لا تمرير أفقي`);
+  }
+}
+
+/* «الكيانات» (بيت المجالس والمقاعد والمنظورات القديمة): صف لكل كيان بترتيبه، والأنواع بترتيب ثابت داخله */
+async function sEntities(page) {
+  console.log(`${TAG} (1ب) «الكيانات»: صف لكل كيان بأنواعه`);
+  for (const h of ['#councils?f_o=', '#entities?f_o=']) {
+    await gotoHash(page, h);
+    const g = await page.$$eval('[data-entity]', xs => xs.map(x => ({ org: x.dataset.entity, move: !!x.querySelector('[data-eg-move]'), slots: [...x.querySelectorAll('[data-slot]')].map(y => y.dataset.slot), kinds: [...x.querySelectorAll('[data-pkind]')].map(y => y.dataset.pkind) })));
+    check(g[0]?.org === 'o1' && g[1]?.org === 'o2', `${h}: منظومة ثم CMO (بترتيب الكيانات)`, g.map(x => x.org).join('،'));
+    check(g.length > 2 && g.at(-1).org === '_none' && g.at(-1).move, `${h}: «بلا كيان» آخراً ومعه «انقل إلى كيان…» للمالك`, JSON.stringify(g.at(-1)));
+    check(CK.every((k, i) => g[0].slots.indexOf(k) >= 0 && (!i || g[0].slots.indexOf(k) > g[0].slots.indexOf(CK[i - 1]))), `${h}: أنواع المجالس بترتيبها`, g[0].slots.join('،'));
+    check(JSON.stringify(g[0].kinds.slice(0, 3)) === JSON.stringify(PK), `${h}: أنواع المحافظ بترتيبها`, g[0].kinds.join('،'));
+    check(!(await hScroll(page)), `${h}: لا تمرير أفقي`);
   }
 }
 
@@ -204,7 +215,7 @@ try {
     await page.goto(`${base}/index.html#board`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
-    const steps = vp.width === 390 ? [sTop, sCrumbs] : [sTop, sInside, sLabels, sCrumbs];
+    const steps = vp.width === 390 ? [sTop, sEntities, sCrumbs] : [sTop, sEntities, sInside, sLabels, sCrumbs];
     for (const s of steps) {
       try { await s(page); } catch (e) { fail(`${s.name}: استثناء ${short(e.message, 300)}`); }
     }
