@@ -27,7 +27,9 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}`;
 const SHOTS = process.env.SHOTS || '';
 
-const day = (n) => new Date(Date.now() + 3 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);   /* يوم الرياض */
+/* اليوم ثابت (ساعة المتصفح نفسها): لا يفشل الفحص عند حدود الربع أو السنة. E2E_NOW يجرّبه في يوم آخر */
+const NOW = new Date(process.env.E2E_NOW || '2026-11-18T09:00:00Z').getTime();
+const day = (n) => new Date(NOW + 3 * 3600e3 + n * 86400e3).toISOString().slice(0, 10);   /* يوم الرياض */
 const MEET = 'اجتماع المجلس: ';
 const FIXTURE = {
   orgs: [{ id: 'org_m', name_ar: 'منظومة', kind: 'company', sort_order: 1, is_active: true },
@@ -149,7 +151,9 @@ async function redirects(page) {
     check(!/^#council\?/.test(await hashOf(page)), 'ولا بعد إعادة التحميل', await hashOf(page));
   }
   await go(page, '#map?f_c=ca'); await go(page, '#councils');
-  check(await page.locator('.cc-card').count() >= 2, '«المجالس» بعد ذاكرة مجلس: القائمة كلها لا مجلس واحد', String(await page.locator('.cc-card').count()));
+  check(/f_c=ca,(&|$)/.test(await hashOf(page)) && await page.locator('.cc-card').count() === 1 && /المجلس التنفيذي لمنظومة/.test(await txt(page, '.lv-filter')), 'مجلس اختاره المستخدم نطاقاً: يحصر «المجالس» قائمةً والشارة تسمّيه', `${await hashOf(page)} | ${await txt(page, '.lv-filter')}`);
+  await go(page, '#councils?f_c=');
+  check(await page.locator('.cc-card').count() >= 2, 'و«كل المجالس» تعيد القائمة كلها', String(await page.locator('.cc-card').count()));
   await go(page, '#council?id=ca'); await go(page, '#board');
   check(!/f_c=ca|xc=ca/.test(await hashOf(page)), 'صفحة المجلس لا تترك فلتر مجلس وراءها', await hashOf(page));
 }
@@ -224,7 +228,7 @@ async function complete(page) {
   let db = await DB(page);
   const made = db.tasks.filter(t => /^أكمل مجلس «/.test(t.title || '') && !t.deleted_at);
   check(db.tasks.length === n0 + 1 && made.length === 1 && made[0].link_id === 'ca' && made[0].link_level === 'council', 'مهمة واحدة على المجلس', JSON.stringify(made.map(t => t.title)));
-  check(/حدّث مهمة الإكمال/.test(await txt(page, '[data-gv-request]')) && /أكمل مجلس/.test(await txt(page, '[data-gv-sec="tasks"]')), 'الزر صار «حدّث مهمة الإكمال» والمهمة ظاهرة');
+  check(/حدّث مهمة الإكمال/.test(await txt(page, '[data-gv-request]')) && /أكمل مجلس/.test(await page.locator('[data-gv-sec="tasks"]').innerText()), 'الزر صار «حدّث مهمة الإكمال» والمهمة ظاهرة');
   await page.locator('[data-gv-request]').click(); await page.waitForTimeout(400);
   if (await page.locator('.modal[data-open="true"]').count()) await confirmModal(page);
   db = await DB(page);
@@ -316,6 +320,120 @@ async function lead(page) {
   await setMode(page, 'ops');
 }
 
+/* ملاحظات المراجعة المستقلة (nav-*، W*) */
+async function review(page) {
+  console.log(`${TAG} (ر) ملاحظات المراجعة`);
+  const patch = async (fn, arg) => { await page.evaluate(`(() => { const d = JSON.parse(localStorage.getItem('manzuma_wb_v4')); (${fn})(d, ${JSON.stringify(arg ?? null)}); localStorage.setItem('manzuma_wb_v4', JSON.stringify(d)); })()`); await reload(page); };
+  const tasks = async () => (await DB(page)).tasks.filter(t => /^أكمل مجلس «/.test(t.title || '') && !t.deleted_at);
+  await go(page, '#today');
+  const base0 = await page.evaluate(() => localStorage.getItem('manzuma_wb_v4'));
+  const reset = async () => { await clearToasts(page); await go(page, '#today'); await page.evaluate(v => localStorage.setItem('manzuma_wb_v4', v), base0); await reload(page); };
+
+  /* nav-1 */
+  await patch((d, on) => { d.council_reqs.push({ id: 'z1', council_id: 'cc', title: 'اكتمال المقاعد', auto_kind: 'seats', status: 'pending', due_on: on, sort_order: 1 }, { id: 'z2', council_id: 'cc', title: 'الميثاق', status: 'pending', sort_order: 2 }, { id: 'z3', council_id: 'cc', title: 'الخطة', status: 'pending', sort_order: 3 }); }, day(-20));
+  await go(page, '#council?id=cc');
+  check(/«اكتمال المقاعد» \(متأخر 20 يوماً\) ومتطلبان/.test(await sayOf(page)), 'nav-1: المتأخر هو المقاعد والباقيان يُذكران', await sayOf(page));
+  await reset();
+
+  /* nav-2 */
+  await go(page, '#home?f_o=org_m&xk=founding'); await go(page, '#council?id=ca');
+  check(/^ينقصه .*ولا عمل متأخراً ضمن الفلتر/.test(await sayOf(page)), 'nav-2: وسم يخفي المتأخر: لا طمأنة بلا قيد', await sayOf(page));
+  await patch((d) => { for (const s of d.council_seats) s.status = 'confirmed'; d.councils.find(c => c.id === 'ca').seat_count = 4; for (const r of d.council_reqs) r.status = 'done'; });
+  await go(page, '#council?id=ca');
+  check(/^مكتمل المقاعد والمتطلبات، ولا عمل متأخراً ضمن الفلتر/.test(await sayOf(page)) && await page.locator('[data-gv-head][data-tone="good"], .gv-head[data-tone="good"]').count() === 0, 'nav-2: المكتمل المصفّى «ضمن الفلتر» وبلا أخضر', await sayOf(page));
+  await go(page, '#home?f_o=org_m&xk=growth'); await go(page, '#council?id=ca');
+  check(/عمل واحد متأخر \(ضمن الفلتر\)/.test(await sayOf(page)), 'nav-2: والمتأخر المصفّى «(ضمن الفلتر)»', await sayOf(page));
+  await go(page, '#home?f_o=org_m&xk=&xc=cb'); await go(page, '#council?id=ca');
+  check(/ولا أعمال تطابق الفلتر/.test(await sayOf(page)) && !/لا أعمال في الفترة/.test(await sayOf(page)), 'nav-2: وسم مجلس آخر: «لا أعمال تطابق الفلتر»', await sayOf(page));
+  /* تعارض وسم المجلس مع صفحة المجلس: التنبيه والإصلاح باقيان */
+  check(await page.locator('[data-cx-clash]').count() === 1 && await overflow(page) <= 1, 'وسم مجلس آخر على صفحة المجلس: تنبيه ظاهر');
+  await page.locator('[data-cx-clash-fix]').click(); await page.waitForTimeout(700);
+  check(/^#council\?/.test(await hashOf(page)) && !/xc=/.test(await hashOf(page)) && await page.locator('[data-cx-clash]').count() === 0 && /عمل واحد متأخر/.test(await sayOf(page)), '«أسقط وسم المجلس» يعيد أعماله ويبقيك عليها', await hashOf(page));
+  await reset();
+
+  /* nav-3 = W4 */
+  for (const [id, pf] of [['cc', 'pf_r'], ['ca', '']]) {
+    await go(page, `#council?id=${id}`);
+    await page.locator('#btn-new').evaluate(e => e.click()); await page.waitForTimeout(300);
+    await page.locator('.qc-modal [data-level="initiative"]').click(); await page.waitForTimeout(400);
+    const v = await page.evaluate(() => [...document.querySelectorAll('.modal[data-open="true"] select, .modal[data-open="true"] input')].map(x => x.value));
+    check(v.includes(id) && (!pf || v.includes(pf)), `nav-3/W4: «＋ إضافة» على ${id} تعبّئ مجلسها${pf ? ' ومحفظته الوحيدة' : ''}`, v.join());
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200); await closeAll(page);
+  }
+
+  /* nav-4 */
+  await go(page, '#councils?f_o=org_m&f_pf=pf_g'); await page.locator('[data-scope-x]').first().click(); await page.waitForTimeout(700);
+  check(/^#councils/.test(await hashOf(page)) && !/f_pf=pf_g|f_c=ca/.test(await hashOf(page)) && await page.locator('.cc-card').count() === 2, 'nav-4: ✕ على فلتر المحفظة يبقيك في «المجالس» كاملة', await hashOf(page));
+  await go(page, '#council?id=ca'); await go(page, '#councils?f_c=');
+
+  /* nav-5 وnav-6 */
+  await patch((d, on) => { d.projects.find(w => w.id === 'w_far').archived_at = '2026-01-01T00:00:00Z'; d.projects.find(w => w.id === 'w_far').status = 'archived';
+    d.tasks.push({ id: 'ta', title: 'مهمة على مؤرشف', link_level: 'item', link_id: 'w_far', due_date: on, done: false }); d.projects.push({ id: 'w_x', name: 'عمل المؤرشف', entity_type: 'مشروع', council_id: 'cx', is_active: true, status: 'active' });
+    d.tasks.push({ id: 'tx', title: 'مهمة المؤرشف', link_level: 'council', link_id: 'cx', done: false }); }, day(3));
+  await go(page, '#council?id=ca');
+  const all = page.locator('[data-gv-alltasks]'), n = Number(/\((\d+)\)/.exec(await all.innerText())?.[1]);
+  await all.click(); await page.waitForTimeout(800);
+  const open = await page.locator('.tk-row:not(.done), .tk-item:not(.done), [data-task]').evaluateAll(xs => new Set(xs.map(x => x.dataset.id || x.dataset.task || x.dataset.act || x.textContent)).size);
+  check(n > 0 && n === open, 'nav-5: عدد المهام = قائمته (بلا مهام المؤرشف)', `${n} ← ${open}`);
+  await go(page, '#council?id=cx');
+  check(await page.locator('[data-council-page="cx"] :is(a[href^="#orbit"], [data-gv-alltasks])').count() === 0, 'nav-6: المؤرشف بلا روابط إلى مدار غيره ولا «مهامي» العامة');
+  await reset();
+
+  /* W1 */
+  await go(page, '#council?id=cb&sec=links');
+  await page.locator('[data-gv-link]').click(); await page.waitForTimeout(300);
+  await page.locator('#lp-q').click(); await page.keyboard.type('مشروع على المجلس'); await page.waitForTimeout(400); await page.keyboard.press('Enter'); await page.waitForTimeout(600);
+  check(await page.locator('.modal[data-open="true"] select[name="role"], .modal[data-open="true"] select').count() === 1 && !(await DB(page)).item_links.some(l => l.item_id === 'w_dir'), 'W1: Enter في المنتقي يسأل عن الصلة ولا يحفظ');
+  await page.locator('.modal[data-open="true"] select').first().selectOption('depends'); await confirmModal(page);
+  check((await DB(page)).item_links.some(l => l.item_id === 'w_dir' && l.role === 'depends' && !l.deleted_at), 'والصلة المختارة هي المحفوظة');
+  await undo(page); await reset();
+
+  /* W2 */
+  await patch((d) => { const c = d.councils.find(x => x.id === 'ca'); c.seat_count = 4; for (const r of d.council_reqs) if (r.council_id === 'ca' && r.id !== 'r3') r.status = 'done'; });
+  await go(page, '#council?id=ca'); await page.locator('[data-gv-request]').click(); await page.waitForTimeout(400); await confirmModal(page); await clearToasts(page);
+  await seat(page, 4).locator('[data-to="confirmed"]').click(); await page.waitForTimeout(800);
+  let T1 = await tasks();
+  check(T1.length === 1 && !T1[0].done && !/المقعد/.test(T1[0].title) && /مصفوفة الصلاحيات/.test(T1[0].title), 'W2: المقاعد اكتملت: المهمة باقية بما بقي', JSON.stringify(T1.map(t => t.title)));
+  await clearToasts(page);
+  await page.locator('[data-gv-host="reqs"] [data-req="r3"] [data-status]').click(); await page.waitForTimeout(700);
+  for (let i = 0; i < 3 && !(await DB(page)).council_reqs.some(r => r.id === 'r3' && r.status === 'done'); i++) { await clearToasts(page); await page.locator('[data-gv-host="reqs"] [data-req="r3"] [data-status]').click(); await page.waitForTimeout(700); }
+  T1 = await tasks();
+  check(T1.length === 1 && T1[0].done && /أُغلقت مهمة الإكمال/.test(await txt(page, '.toast-undo')), 'W2: اكتمل كل ما فيها: أُغلقت ومعها إشعار', JSON.stringify(T1));
+  await undo(page); T1 = await tasks();
+  check(!T1[0].done && /مصفوفة الصلاحيات/.test(T1[0].title), 'W2: «تراجع» يعيدها مفتوحة');
+  await clearToasts(page);
+  await patch((d) => { const t = d.tasks.find(x => /^أكمل مجلس/.test(x.title)); t.title += ' ثم أبلغ الرئيس'; });
+  await go(page, '#council?id=ca');
+  for (let i = 0; i < 3 && !(await DB(page)).council_reqs.some(r => r.id === 'r3' && r.status === 'done'); i++) { await clearToasts(page); await page.locator('[data-gv-host="reqs"] [data-req="r3"] [data-status]').click(); await page.waitForTimeout(700); }
+  T1 = await tasks();
+  check(/^مكتمل/.test(await sayOf(page)) && !T1[0].done && /ثم أبلغ الرئيس$/.test(T1[0].title), 'W2: النص المعدّل باليد لا يُغلق ولا يُستبدل', JSON.stringify(T1));
+  await reset();
+
+  /* W3 */
+  await patch((d, on) => { d.tasks.push({ id: 'old', title: 'أكمل مجلس «المجلس التنفيذي لمنظومة» — المقاعد: المقعد 6: شاغر', link_level: 'council', link_id: 'ca', due_date: on, assignee: 'أحمد', done: false }); d.council_reqs.push({ id: 'z4', council_id: 'cc', title: 'الميثاق', status: 'pending', sort_order: 1 }); }, day(9));
+  await go(page, '#reqs?f_o='); await page.locator('[data-request-all]').click(); await page.waitForTimeout(400);
+  const dlg = page.locator('.modal[data-open="true"]');
+  check(/مهمة مفتوحة/.test(await dlg.innerText()) && /يُطبَّقان على كل المهام/.test(await dlg.innerText()) && await dlg.locator('input[type="date"]').inputValue() === '', 'W3: النافذة تقول إن القيم للمفتوحة أيضاً', short(await dlg.innerText()));
+  await dlg.locator('input[name="assignee"], input[type="text"]').first().fill('متابع جديد'); await dlg.locator('input[type="date"]').fill(day(40)); await confirmModal(page);
+  T1 = await tasks();
+  check(T1.length === 2 && T1.every(t => t.assignee === 'متابع جديد' && t.due_date === day(40)) && T1.some(t => t.id === 'old'), 'W3: المسؤول والموعد على الجديدة والمفتوحة بلا تكرار', JSON.stringify(T1.map(t => [t.id, t.assignee, t.due_date])));
+  await undo(page); T1 = await tasks();
+  check(T1.length === 1 && T1[0].assignee === 'أحمد' && T1[0].due_date === day(9) && /المقعد 6: شاغر$/.test(T1[0].title), 'W3: «تراجع» يعيد القيم السابقة', JSON.stringify(T1));
+  await reset();
+
+  /* W5 وnav-7 */
+  for (const views of [['tree'], []]) {
+    await page.evaluate(v => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: v, rows: [{ council_id: 'ca', role: 'viewer' }, { council_id: 'cb', role: 'viewer' }] })), views);
+    await reload(page); await go(page, '#council?id=ca&sec=compare');
+    const hrefs = await page.$$eval('[data-council-page] a[href^="#"]', xs => [...new Set(xs.map(x => x.getAttribute('href')))]);
+    check(!hrefs.some(h => /^#org\?/.test(h)) && /منظومة/.test(await txt(page, '.gv-crumbs')), `W5: views=[${views}] الكيان نص لا رابط`, hrefs.join(' '));
+    const dead = [];
+    for (const h of hrefs) { await go(page, '#council?id=ca'); await clearToasts(page); await go(page, h); if (/غير متاحة لحسابك/.test(await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.innerText).join()))) dead.push(h); }
+    check(!dead.length, `W5: كل رابط في الصفحة يفتح (${hrefs.length})`, dead.join(' '));
+  }
+  await page.evaluate(() => localStorage.removeItem('mw-local-access')); await reset();
+}
+
 async function access(page) {
   console.log(`${TAG} (i) بلا «المحافظ»، والمجلس المحجوب`);
   await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: ['tree'], rows: [{ council_id: 'ca', role: 'viewer' }] })));
@@ -332,12 +450,13 @@ async function access(page) {
   await page.evaluate(() => localStorage.removeItem('mw-local-access')); await reload(page);
 }
 
-const STEPS = [header, redirects, links, seatsReqs, complete, works, levels, edges, lead, access];
+const STEPS = [header, redirects, links, seatsReqs, complete, works, levels, edges, review, lead, access];
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
   for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
     TAG = `[${vp.width}px]`;
     const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', deviceScaleFactor: SHOTS ? 2 : 1, ...(vp.width < 500 ? { hasTouch: true } : {}) });
+    await ctx.clock.install({ time: NOW });
     await ctx.route(u => !u.href.startsWith(base), r => r.abort());
     await ctx.addInitScript(f => {
       if (localStorage.getItem('e2e_seeded_t4a')) return;

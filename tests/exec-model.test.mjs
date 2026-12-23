@@ -1,5 +1,6 @@
 /* v6.74 (WP12a): العروض التنفيذية بلا مبالغ — شريط الكيانات، سجل المخاطر وتصديره، والموجز بالكيان */
 import test from 'node:test';
+import { canOpenView } from '../js/view-guard.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -130,7 +131,9 @@ test('النسخ المشتركة مطابقة، ودالة البريد تقر�
 
 test('الصفحة والمسار: #risks محصور بصلاحية المحافظ، وبلا toLocaleDateString ولا ألوان حرفية', () => {
   const app = readFileSync(new URL('../js/app.js', import.meta.url), 'utf8');
-  assert.match(app, /risks:'portfolios'/);
+  assert.equal(canOpenView('risks', {}, { canSee: k => k === 'tree' }), false);
+  assert.equal(canOpenView('risks', {}, { canSee: k => k === 'portfolios' }), true);
+  assert.match(app, /if \(!canOpenView\(view, params, ga, store\)\)/);
   assert.match(app, /case 'risks':/);
   const v = readFileSync(new URL('../js/views/risks.js', import.meta.url), 'utf8');
   assert.match(v, /parseScoped/);

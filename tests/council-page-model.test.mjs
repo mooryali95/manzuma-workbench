@@ -40,6 +40,23 @@ test('الجملة: المكتمل بلا متأخر، وما تخفيه الف�
   assert.match(councilSentence({ card, tally: { n: 0, late: 0 }, today: T, works: 3 }).text, /ولا أعمال في الفترة/);
   assert.match(councilSentence({ card, tally: { n: 0, late: 0 }, today: T, works: 0 }).text, /ولا أعمال عليه بعد/);
 });
+test('الجملة: المتأخر هو «المقاعد» المحسوب، فكل المتطلبات الناقصة الباقية تُذكر', () => {
+  const f = full(); f.tasks = [];
+  f.council_reqs = [{ id: 'qs', council_id: 'a', title: 'اكتمال المقاعد', auto_kind: 'seats', status: 'pending', due_on: '2026-12-10', sort_order: 1 }, { id: 'q2', council_id: 'a', title: 'الخطة', status: 'pending', sort_order: 2 }, { id: 'q3', council_id: 'a', title: 'اللائحة', status: 'pending', sort_order: 3 }];
+  const say = () => councilSentence({ card: cardOf(f, 'a'), tally: { n: 1, late: 0 }, today: T, works: 1 }).text;
+  assert.match(say(), /^ينقصه 5 مقاعد و«اكتمال المقاعد» \(متأخر 12 يوماً\) ومتطلبان،/);
+  f.council_reqs.pop();
+  assert.match(say(), /\(متأخر 12 يوماً\) و«الخطة»،/);
+  f.council_reqs.pop();
+  assert.match(say(), /\(متأخر 12 يوماً\)، ولا اجتماع/);
+});
+test('الجملة: وسم يصفّي الأعمال فالقول «ضمن الفلتر» ولا طمأنة بلا قيد', () => {
+  const f = full(), card = cardOf(f, 'b'), say = (n, late) => councilSentence({ card, tally: { n, late }, today: T, works: 3, filtered: true });
+  assert.match(say(2, 1).text, /وفيه عمل واحد متأخر \(ضمن الفلتر\)/);
+  assert.match(say(2, 0).text, /ولا عمل متأخراً ضمن الفلتر/); assert.equal(say(2, 0).tone, 'none');
+  const g = full(); assert.match(councilSentence({ card: cardOf(g, 'a'), tally: { n: 1, late: 0 }, today: T, works: 3, filtered: true }).text, /^ينقصه .*ولا عمل متأخراً ضمن الفلتر/, 'والناقص كذلك: الفلتر قد يخفي متأخراً');
+  assert.match(say(0, 0).text, /ولا أعمال تطابق الفلتر/); assert.ok(!/في الفترة/.test(say(0, 0).text));
+});
 test('الجملة والمطلوب: بلا «المحافظ» لا كلمة عن الأعمال ولا صفر', () => {
   const f = full(), card = cardOf(f, 'a');
   const s = councilSentence({ card, tally: { hidden: true, n: 0, late: 0 }, today: T });
@@ -62,10 +79,10 @@ test('المطلوب الآن: المتأخر أولاً ثم القرار ثم 
   assert.equal(n[2].text, 'اعتمد القرارين المعلّقين');
   assert.equal(n[3].text, 'اشغل 4 مقاعد شاغرة وثبّت مقعداً واحداً');
 });
-test('مهام المجلس: المفتوحة بالموعد، والاجتماع القادم وحده فلا يتكرر، وما على الأعمال عدد', () => {
+test('مهام المجلس: المفتوحة بالموعد، والاجتماع القادم وحده فلا يتكرر', () => {
   const f = full(), t = councilTasks(f, 'a', { today: T, card: cardOf(f, 'a') });
   assert.deepEqual(t.own.map(x => x.id), ['t2', 't1', 't3']);
-  assert.deepEqual([t.own[0].late, t.own[1].late, t.onWorks], [true, false, 1]);
+  assert.deepEqual([t.own[0].late, t.own[1].late], [true, false]);
 });
 test('الروابط: وارد في صف واحد بكل أدواره، وصادر بمكانه، ومجلس محجوب لا يُذكر', () => {
   const f = full(), L = councilLinks(f, 'a');
@@ -122,7 +139,7 @@ test('رابط المجلس وأنواع مهمة الإكمال القديمة'
 });
 
 import { redirectHash } from '../js/route-redirects.js';
-import { levelRouteParams, resolveLevel, pageLevel, WORK_VIEWS } from '../js/level-model.js';
+import { levelRouteParams, resolveLevel, pageLevel, WORK_VIEWS, asList } from '../js/level-model.js';
 import { dropStaleCouncil, deriveScope } from '../js/scope-sync.js';
 import { navKeyOf, pageName } from '../js/nav-model.js';
 import { crumbsFor } from '../js/crumbs-model.js';
@@ -134,10 +151,12 @@ test('التحويل: الرابط الصريح إلى مجلس واحد وحد�
   assert.equal(redirectHash('#reqs?council=a'), '#council?id=a&sec=reqs');
   for (const h of ['#councils', '#councils?f_c=', '#councils?f_c=a,b', '#councils?f_c=a,', '#councils?f_o=o1', '#seats', '#seats?f_c=a', '#reqs?tpl=1', '#reqs?f_c=a', '#council?id=a', '#board?f_c=a', '#map?f_c=a']) assert.equal(redirectHash(h), null, h);
 });
-test('الذاكرة لا تكتب مجلساً في رابط «المجالس» ولا في صفحة المجلس، والقائمة تبقى قائمة', () => {
+test('المجلس المحفوظ يحصر «المجالس» قائمةً لا رابطاً، ولا يُكتب في صفحة المجلس', () => {
   const f = full();
   const mem = levelRouteParams('councils', {}, { f_o: 'o1', f_c: 'a' }, { orgId: 'o1' }, f);
-  assert.ok(!('f_c' in (mem.params || {})), JSON.stringify(mem));
+  assert.equal(mem.params.f_c, 'a,'); assert.equal(redirectHash('#councils?f_c=' + mem.params.f_c), null);
+  assert.equal(levelRouteParams('seats', {}, { f_o: 'o1', f_c: 'a' }, { orgId: 'o1' }, f).params.f_c, 'a');
+  assert.deepEqual([asList('councils', 'a'), asList('councils', 'a,b'), asList('councils', ''), asList('board', 'a')], ['a,', 'a,b', '', 'a']);
   const one = levelRouteParams('council', { id: 'c' }, { id: 'c', f_o: 'o1', f_c: 'a' }, resolveLevel('council', { id: 'c', f_o: 'o1', f_c: 'a' }, f), f);
   assert.ok(!('f_c' in one.params)); assert.equal(one.params.f_o, 'o2', 'المستوى ينتقل إلى كيان المجلس');
   const s = { councils: f.councils };

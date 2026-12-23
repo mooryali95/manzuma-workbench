@@ -26,11 +26,9 @@ export function resolveScope(view, params = {}, store = null) {
   if (s.label.kind !== 'all' || s.councilId) return s;
   if (SCOPE_PARAMS.some(k => k in (params || {}))) return s;   /* حقل صريح (ولو فارغاً) يعني «الكل» */
   const mem = peekScope();
-  /* T4: قائمة المجالس بمستواها؛ مجلس أو محفظة باقيان في الذاكرة من صفحة أخرى لا يحصرانها (المجلس الواحد صفحته #council) */
-  const list = view === 'councils';
-  const pf = list ? [] : mem.pf.filter(id => livePf(store, id));
+  const pf = mem.pf.filter(id => livePf(store, id));
   if (pf.length === 1) return deriveScope(view, { f_pf: pf[0] }, store);
-  const cs = list ? [] : mem.c.filter(id => liveCouncil(store, id));
+  const cs = mem.c.filter(id => liveCouncil(store, id));
   if (cs.length) return deriveScope(view, { f_c: cs.join(',') }, store);
   const os = mem.o.filter(id => liveOrg(store, id));
   const bs = (mem.b || []).filter(id => liveBrand(store, id));

@@ -31,6 +31,7 @@ import { renderPortfolioDetail } from './views/portfolio.js';
 import { renderItem, renderConcept } from './views/item.js';
 import { openQuickCreate } from './components/quick-create.js';
 import { bindWorkBadges } from './components/work-badges.js';   /* V3 */
+import { canOpenView, canOpenHref } from './view-guard.js';
 import { badgeFilterRoute } from './badges-model.js';   /* V3 */
 import { syncEmptyGuide } from './components/empty-guide.js';   /* N5 */
 import { renderWorkbench } from './views/workbench.js';
@@ -78,7 +79,7 @@ import { contextFilter } from './health-model.js';   /* R3 */
 import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
 import { setDisplayScope } from './terms.js';   /* T3 «لغة واحدة» */
-import { applyLevel, resolveLevel, urlLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, WORK_VIEWS, workHome, workLevel, workRouteParams, openedPlace, awayNote, outsideNote, coherentPageFilters, listValue } from './level-model.js';   /* V1 */
+import { applyLevel, resolveLevel, urlLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, WORK_VIEWS, workHome, workLevel, workRouteParams, openedPlace, awayNote, outsideNote, coherentPageFilters, listValue, asList } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
 import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
@@ -203,6 +204,7 @@ class Router {
     catch (e) { console.warn('empty guide:', e); }
   }
   navigate(view, params = {}) {
+    if (view === 'councils' && params?.f_c) params = { ...params, f_c: asList(view, params.f_c) };   /* T4: تصفية «المجالس» بمجلس واحد من الأزرار فلتر لا رابط؛ وفتح المجلس navigate('council') */
     const qs = Object.entries(params)
       .filter(([_,v]) => v !== undefined && v !== null && v !== '')
       .map(([k,v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
@@ -307,10 +309,6 @@ class Router {
     syncRoleAttr();
 
     /* v4.8: حارس الصفحات المسموحة */
-    const VIEW_KEY = { tree:'tree', portfolios:'portfolios', portfolio:'portfolios', board:'portfolios', org:'portfolios', risks:'portfolios', snapshots:'portfolios', snapshot:'portfolios', compare:'portfolios',
-                       workbench:'workbench', workshops:'workbench', workshop:'workbench' };
-    /* v6.33: صفحة العنصر والهيكل لمن يرى الشجرة أو المحافظ */
-    const itemView = ['item', 'project', 'structure', 'concept', 'roadmap', 'map', 'relations', 'home', 'lenses', 'entities'].includes(view);   /* S5: #home و#lenses كالهيكل */
     /* v6.65: «الإدارة» للكاتب والمالك والمقترح، وللمشاهد الذي يرى الهيكل (تبويبات للقراءة)؛
        حصر التبويبات (الحوكمة للمالك، وإصلاحات البيانات له) داخل renderAdmin */
     const ga = guardAuth();   /* V2: الوضع المحلي بحصر mw-local-access */
@@ -326,11 +324,7 @@ class Router {
       this.navigate(ga.firstAllowedView());
       return;
     }
-    const adminOk = !['admin', 'build', 'tags'].includes(view) || !ga || ga.canWrite || ga.canPropose || ga.canSee('tree') || ga.canSee('portfolios');
-    if (ga && ((VIEW_KEY[view] && !ga.canSee(VIEW_KEY[view]))
-        || !adminOk
-        || (itemView && !ga.canSee('tree') && !ga.canSee('portfolios')
-            && !(['item', 'project'].includes(view) && store.isPmOf?.(params.id))))) {   /* v6.74: مدير العمل يفتح عمله */
+    if (!canOpenView(view, params, ga, store)) {
       const fallback = ga.firstAllowedView();
       toastInfo('هذه الصفحة غير متاحة لحسابك');
       this.navigate(fallback);
@@ -410,7 +404,7 @@ class Router {
         }
       } else if (hasContextParams(params) && !['item', 'project', 'concept'].includes(view)) cx = parseContext(params);   /* غيرها (الخريطة، الإدارة…): بالسياق الصريح في الرابط وحده؛ وصفحة العمل والمفهوم بلا سياق: لا فلتر خفي عليها */
       setActiveFilter(cx ? contextFilter(store, cx) : null);
-      const pageC = String(params.f_c || '').split(',').filter(Boolean);
+      const pageC = view === 'council' ? [String(params.id || '')].filter(Boolean) : String(params.f_c || '').split(',').filter(Boolean);
       renderContextBar(document.getElementById('ctx-bar'), { show: shared, chip: quiet && !['tasks', 'projects'].includes(params.dk), full: store.full || {}, ctx: cx || { per: '', tags: {} }, onChange: goContext, pageCouncils: pageC });
     }
     let pending;
@@ -450,7 +444,7 @@ class Router {
         renderCouncils(this.appRoot, store, this, viewAccess(store), { mode });
         break;
       case 'council':   /* T4: صفحة المجلس الواحد */
-        lazy('council', () => import('./views/council.js'), 'renderCouncil', [root, store, this, params, viewAccess(store), { mode }]);
+        lazy('council', () => import('./views/council.js'), 'renderCouncil', [root, store, this, params, viewAccess(store), { mode, canOpen: (href) => canOpenHref(href, ga, store) }]);
         break;
       case 'orbit':
         renderOrbit(this.appRoot, store, this, params);
@@ -1273,9 +1267,10 @@ function clearPageFilter(sc) {
   const { view, params } = hashRoute();
   const lv = store?.orgsEnabled ? resolveLevel(view, effectiveParams(params), store.full) : { orgId: null, brandId: null };
   levelByBar = true;
-  const up = params.f_pf && sc.councilId ? setScope(store, { c: [String(sc.councilId)] })
+  const toCouncil = params.f_pf && sc.councilId && view !== 'councils';   /* T4: على «المجالس» ✕ يعيد القائمة كاملة */
+  const up = toCouncil ? setScope(store, { c: [String(sc.councilId)] })
     : setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
-  if (params.f_pf && sc.councilId && lv.orgId) { up.f_o = lv.orgId; if (lv.brandId) up.f_b = lv.brandId; }
+  if (toCouncil && lv.orgId) { up.f_o = lv.orgId; if (lv.brandId) up.f_b = lv.brandId; }
   const keep = Object.fromEntries(Object.entries(params).filter(([k]) => !/^f_(o|c|pf|b|e)$/.test(k) && k !== 'council' && k !== 'dr' && k !== 'from'
     && !(['orbit', 'meeting'].includes(view) && k === 'c')));
   /* R6: على «كل المحافظ» مجلس الصفحة هو وسم xc؛ الصعود من المجلس يسقطه أيضاً */

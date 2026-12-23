@@ -363,6 +363,7 @@ export function switchToast(full, prev, next, { byBar = false } = {}) {
 }
 
 /* T4: قائمة مجالس بقي منها واحد تبقى قائمة («X,») فلا يقرؤها الموجّه رابطاً إلى صفحة ذلك المجلس */
+export const asList = (view, v) => (view === 'councils' && S(v) && !S(v).includes(',') ? S(v) + ',' : v);
 export const listValue = (view, raw, keep) => keep.join(',') + (view === 'councils' && keep.length === 1 && S(raw).includes(',') ? ',' : '');
 /**
  * معاملات الرابط بعد ضبط المستوى: تكتب f_o/f_b، وتُسقط فلاتر الصفحة (f_c، f_pf) التي لا تنتمي للكيان.
@@ -375,10 +376,10 @@ export function levelRouteParams(view, params = {}, eff = params, level = TOP, f
   /* R6: «كل المحافظ» بمجلس نطاق محفوظ: لا يُكتب شيء (المجلس وسم xc، والكتابة الصريحة تحجب نطاق المجلس عن الشارة) */
   if (fromMem && view === 'board' && eff.f_c) return { params, changed: false };
   /* فلاتر محفوظة ترافق التنقل تُكتب صراحة كي لا يمحوها المستوى الصريح */
-  /* T4: صفحة المجلس وقائمة المجالس لا يُكتب في رابطهما مجلس من الذاكرة: #councils?f_c=X رابط صريح إلى صفحة المجلس */
+  /* T4: صفحة المجلس لا يُكتب في رابطها فلتر؛ والمجلس المحفوظ يحصر «المجالس» قائمةً («X,») ولا يفتح صفحته: #councils?f_c=X رابط صريح */
   if (view === 'council') { delete out.f_c; delete out.f_pf; }
-  else if (fromMem && view !== 'councils') {
-    if (eff.f_c) out.f_c = eff.f_c;
+  else if (fromMem) {
+    if (eff.f_c) out.f_c = asList(view, eff.f_c);
     if (eff.f_pf) out.f_pf = eff.f_pf;
   }
   if (!top) {

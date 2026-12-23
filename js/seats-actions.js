@@ -8,6 +8,7 @@ import { offerUndo } from './components/undo.js';
 import { toastError } from './components/toast.js';
 import { uid } from './models.js';
 import { logAffiliationSafe } from './resources-actions.js';
+import { trackCompletion } from './completion-sync.js';
 
 const nowIso = () => new Date().toISOString();
 export const canEditSeats = (store, council) => !!(council && store.canWrite && !store.isProposer && !council._virtual
@@ -40,11 +41,13 @@ export async function assignSeat(store, council, no, individualId, { status = 'p
   if (dup) { toastError(`«${person.name_ar}» يشغل المقعد ${dup.seat_no} في هذا المجلس`); return false; }
   try {
     store.assertOnline?.('مقعد المجلس');
+    const track = trackCompletion(store, council);
     const undoSeat = await writeSeat(store, council, no, { individual_id: String(individualId), status, ...(title !== undefined ? { title: title || null } : {}) },
       `المقعد ${no} في «${council.name_ar}»: ${SEAT_STATES[status].ar} «${person.name_ar}»`);
     await store.logAudit?.({ action: 'seat_assign', entity_type: 'council', entity_id: String(council.id),
       summary_ar: `المقعد ${no} في «${council.name_ar}»: ${SEAT_STATES[status].ar} «${person.name_ar}»` });
-    offerUndo(`المقعد ${no}: ${SEAT_STATES[status].ar} «${person.name_ar}»`, undoSeat, after);
+    const done = await track();
+    offerUndo(`المقعد ${no}: ${SEAT_STATES[status].ar} «${person.name_ar}»` + done.note, async () => { await undoSeat(); await done.undo(); }, after);
     after?.();
     return true;
   } catch (e) { toastError('تعذّر حفظ المقعد: ' + (e?.message || e)); return false; }
@@ -54,10 +57,12 @@ export async function setSeatStatus(store, council, seat, status, { after } = {}
   if (!seat?.person) { toastError('المقعد شاغر: اختر فرداً أولاً'); return false; }
   try {
     store.assertOnline?.('مقعد المجلس');
+    const track = trackCompletion(store, council);
     const undoSeat = await writeSeat(store, council, seat.no, { status }, `المقعد ${seat.no} في «${council.name_ar}»: ${SEAT_STATES[status].ar}`);
     await store.logAudit?.({ action: 'seat_status', entity_type: 'council', entity_id: String(council.id),
       summary_ar: `المقعد ${seat.no} في «${council.name_ar}»: «${seat.person.name_ar}» ${SEAT_STATES[status].ar}` });
-    offerUndo(`«${seat.person.name_ar}»: ${SEAT_STATES[status].ar}`, undoSeat, after);
+    const done = await track();
+    offerUndo(`«${seat.person.name_ar}»: ${SEAT_STATES[status].ar}` + done.note, async () => { await undoSeat(); await done.undo(); }, after);
     after?.();
     return true;
   } catch (e) { toastError('تعذّر تغيير الحالة: ' + (e?.message || e)); return false; }
@@ -68,9 +73,11 @@ export async function vacateSeat(store, council, seat, { after } = {}) {
   try {
     store.assertOnline?.('مقعد المجلس');
     const name = seat.person?.name_ar || '';
+    const track = trackCompletion(store, council);
     const undoSeat = await writeSeat(store, council, seat.no, { status: 'vacant', individual_id: null }, `تفريغ المقعد ${seat.no} في «${council.name_ar}»`);
     await store.logAudit?.({ action: 'seat_vacate', entity_type: 'council', entity_id: String(council.id), summary_ar: `تفريغ المقعد ${seat.no} في «${council.name_ar}» (${name})` });
-    offerUndo(`فُرّغ المقعد ${seat.no}`, undoSeat, after);
+    const done = await track();
+    offerUndo(`فُرّغ المقعد ${seat.no}` + done.note, async () => { await undoSeat(); await done.undo(); }, after);
     after?.();
     return true;
   } catch (e) { toastError('تعذّر التفريغ: ' + (e?.message || e)); return false; }
@@ -79,8 +86,10 @@ export async function vacateSeat(store, council, seat, { after } = {}) {
 export async function setSeatTitle(store, council, seat, title, { after } = {}) {
   try {
     store.assertOnline?.('مقعد المجلس');
+    const track = trackCompletion(store, council);
     const undoSeat = await writeSeat(store, council, seat.no, { title: String(title || '').trim().slice(0, 60) || null }, `صفة المقعد ${seat.no} في «${council.name_ar}»`);
-    offerUndo(`صفة المقعد ${seat.no}`, undoSeat, after);
+    const done = await track();
+    offerUndo(`صفة المقعد ${seat.no}` + done.note, async () => { await undoSeat(); await done.undo(); }, after);
     after?.();
     return true;
   } catch (e) { toastError('تعذّر الحفظ: ' + (e?.message || e)); return false; }
@@ -93,8 +102,10 @@ export async function setSeatCount(store, council, n, { after } = {}) {
   try {
     if (!canEditSeats(store, council)) throw new Error('لا تملك صلاحية الكتابة في هذا المجلس');
     store.assertOnline?.('عدد المقاعد');
+    const track = trackCompletion(store, council);
     await store.actUpdate('councils', council.id, { seat_count: v }, `عدد مقاعد «${council.name_ar}»: ${v}`);
-    offerUndo(`عدد المقاعد: ${v}`, () => store.actUpdate('councils', council.id, { seat_count: before ?? 6 }), after);
+    const done = await track();
+    offerUndo(`عدد المقاعد: ${v}${done.note}`, async () => { await store.actUpdate('councils', council.id, { seat_count: before ?? 6 }); await done.undo(); }, after);
     after?.();
     return true;
   } catch (e) { toastError('تعذّر تعديل العدد: ' + (e?.message || e)); return false; }

@@ -8,7 +8,7 @@
  * نموذج نقي: يقرأ full ولا يكتب؛ المستوى بـapplyLevel، والصلاحية بدالة canSee.
  */
 import { applyLevel, TOP, liveOrg, liveBrand } from './level-model.js';
-import { seatsOf, seatSummary } from './seats-model.js';
+import { seatsOf, seatSummary, SEAT_STATES } from './seats-model.js';
 import { reqsOf, reqSummary } from './reqs-model.js';
 import { resolveKind, kindList } from './kind-model.js';
 import { trackLabel } from './terms.js';   /* T3: مسار المجلس من محفظته (1:1) */
@@ -116,10 +116,11 @@ export function councilCard(full, council, { today = '', seatsOn = true, reqsOn 
   };
 }
 
+const NEW_REQS = 'إنشاء متطلبات المجلس';
 /* عنوان مهمة «اطلب الإكمال» الواحدة: المقاعد غير المثبتة ثم المتطلبات الناقصة */
 export function completionItems(card) {
   const seats = (card?.seats?.open || []).map(s => `المقعد ${s.no}${s.title ? ` (${s.title})` : ''}: ${s.state_ar}${s.person ? ` · ${s.person.name_ar || ''}` : ''}`);
-  const reqs = card?.reqs && !card.reqs.seeded ? ['إنشاء متطلبات المجلس']
+  const reqs = card?.reqs && !card.reqs.seeded ? [NEW_REQS]
     : (card?.reqs?.missing || []).filter(r => r.auto !== 'seats').map(r => `${r.title}${r.overdue ? ' (متأخر)' : ''}`);
   return { seats, reqs, empty: !seats.length && !reqs.length };
 }
@@ -128,6 +129,21 @@ export function completionItems(card) {
 const COMPLETION_TITLE = /^(أكمل مجلس|أكمل مقاعد|استكمل متطلبات) «/;
 export const isCompletionTask = (t, card) => !!t && !t.deleted_at && !t.done && !!card?.id && (S(t.seat_gap_id) === S(card.id)
   || (S(t.link_level) === 'council' && S(t.link_id) === S(card.id) && COMPLETION_TITLE.test(S(t.title))));
+/* هل كتبت المنصة نص المهمة كله؟ كل بند فيه مقعد بصيغته أو متطلب معروف. ما عدّله أو زاد عليه شخص لا يُحدَّث ولا يُغلق تلقائياً */
+const rxAny = (list) => [...new Set(list.map(S).filter(Boolean))].sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)';
+export function isMachineCompletion(title, full, council) {
+  const t = S(title), head = /^أكمل مجلس «.*?» — /.exec(t);
+  if (!head) return false;
+  const rest = t.slice(head[0].length);
+  const posts = rxAny([...(full?.council_seats || []).map(s => s.title), ...seatsOf(full, council).map(s => s.title)]);
+  const names = rxAny((full?.individuals || []).map(p => p.name_ar));
+  const seat = `المقعد \\d+(?: \\((?:${posts})\\))?: (?:${rxAny(Object.values(SEAT_STATES).map(x => x.ar))})(?: · (?:${names})?)?`;
+  const req = `(?:${rxAny([NEW_REQS, ...(full?.council_reqs || []).map(r => r.title), ...(full?.req_templates || []).map(r => r.title)])})(?: \\(متأخر\\))?`;
+  const seats = `المقاعد: ${seat}(?:، ${seat})*`, reqs = `المتطلبات: ${req}(?:، ${req})*`;
+  const all = `(?:${seats}(?: · ${reqs})?|${reqs})`;
+  /* المقصوص عند الحد (completionTaskTitle): بنده الأخير ناقص فلا يُطابَق */
+  return t.length === 298 && t.endsWith('…') ? new RegExp(`^${all}(?:، | · )`).test(rest) : new RegExp(`^${all}$`).test(rest);
+}
 export function completionTaskTitle(card) {
   const { seats, reqs } = completionItems(card);
   const parts = [];

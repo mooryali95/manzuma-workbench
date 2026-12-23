@@ -74,7 +74,7 @@ export function openQuickCreate(store, router, opts = {}) {
     const level = resolveLevel(view, eff, store.full);
     const ctx = accessCtx(store);
     /* R6: على «كل المحافظ» مجلس الصفحة وسم السياق xc (مجلس واحد يُعبّأ كما كان f_c) */
-    const effC = view === 'board' && params.xc ? { ...eff, f_c: params.xc } : eff;
+    const effC = view === 'board' && params.xc ? { ...eff, f_c: params.xc } : view === 'council' && params.id ? { ...eff, f_c: params.id, f_pf: '' } : eff;   /* T4: صفحة المجلس تعبّئ مجلسها */
     const acc = { canAdd: cid => !!councilAccess(ctx, cid) };
     /* P1b: على صفحة عمل أو مفهوم أو محفظة: من موطن الصفحة وحده، ومستوى المستخدم لا يدخل */
     const prefill = WORK_VIEWS.has(view) ? homePrefill(store.full, view, params, acc)

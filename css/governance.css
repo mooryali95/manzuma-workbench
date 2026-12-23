@@ -74,7 +74,7 @@
 .gv-fold[open] > summary::after{ transform:rotate(180deg); }
 .gv-page :is(summary, a, button, .gv-h3):focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px; border-radius:var(--r-md); }
 .gv-more-l{ font-size:var(--fs-sm); }
-.gv-more-l a, .gv-g-a a{ color:var(--gold-ink); }
+.gv-more-l a, .gv-g-a a{ color:var(--gold-ink); display:inline-flex; align-items:center; min-height:24px; }   /* هدف اللمس 24px */
 .gv-about{ color:var(--ink-2); line-height:1.8; max-width:70ch; }
 
 /* سطر القسم: الحال وأفعاله */

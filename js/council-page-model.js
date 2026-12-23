@@ -10,7 +10,6 @@ import { linkedInto, visibleLinks, targetName, targetHref, LINK_ROLES } from './
 import { liveOrg, orgsList } from './level-model.js';
 import { activeOn } from './governance-model.js';
 import { groupSummary, isCompletionTask } from './council-card-model.js';
-import { taskCouncilId } from './task-pf-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const nameOf = (r) => r?.name_ar || r?.name || '';
@@ -29,28 +28,31 @@ export function worstReq(card, today) {
  *  «ينقصه 3 مقاعد و«الميثاق» (متأخر 12 يوماً)، وفيه عمل واحد متأخر، ولا اجتماع مجدول»
  *  «مكتمل المقاعد والمتطلبات ولا عمل متأخراً»
  *  tally: عدّاد الحكم؛ hidden (بلا «المحافظ») ← لا كلمة عن الأعمال. works: كل أعماله ولو خارج الفترة (فلا يُقال «بلا أعمال» لما أخفته الفترة).
+ *  filtered: وسوم الشريط تصفّي الأعمال؛ فالجملة تقول «ضمن الفلتر» ولا تطمئن بلا قيد (لا نبرة «سليم»).
  *  brand: اسم البراند على مستواه؛ العدّ عندها لأعماله وحدها فتُسمّيه الجملة.
  *  لا تطمئن أبداً مع مقعد غير مثبت أو متطلب ناقص أو لم يُنشأ أو عمل متأخر.
  */
-export function councilSentence({ card, tally = null, today = '', meetings = true, works = 0, brand = '' } = {}) {
+export function councilSentence({ card, tally = null, today = '', meetings = true, works = 0, brand = '', filtered = false } = {}) {
   const lack = [];
   const seatsLack = card?.seats?.missing || 0;
   if (seatsLack) lack.push(count(seatsLack, SEAT));
   const R = card?.reqs, rows = (R?.missing || []).filter(r => r.auto !== 'seats');
   const w = worstReq(card, today);
+  /* المتأخر المسمّى قد يكون «المقاعد» المحسوب، وهو خارج rows: يُطرح ما هو منها وحده */
+  const rest = w ? rows.filter(r => r !== w.r).length : 0;
   if (R && !R.seeded) lack.push('إنشاء متطلباته');
-  else if (w) lack.push(`«${w.r.title}» (متأخر ${forDays(w.days)})${rows.length > 1 ? ` و${count(rows.length - 1, REQ)}` : ''}`);
+  else if (w) lack.push(`«${w.r.title}» (متأخر ${forDays(w.days)})${rest ? ` و${rest === 1 && w.r.auto === 'seats' ? `«${rows[0].title}»` : count(rest, REQ)}` : ''}`);
   else if (rows.length) lack.push(rows.length === 1 ? `«${rows[0].title}»` : count(rows.length, REQ));
   const lateN = tally && !tally.hidden ? Number(tally.late) || 0 : 0;
   const has = [card?.seats ? 'المقاعد' : '', R ? 'المتطلبات' : ''].filter(Boolean).join(' و');
   const parts = [];
   if (lack.length) parts.push('ينقصه ' + lack.join(' و'));
   else if (has) parts.push('مكتمل ' + has);
-  if (lateN) parts.push(`${parts.length ? 'وفيه' : 'فيه'}${brand ? ` لـ«${brand}»` : ''} ${count(lateN, 'work')} ${late(lateN)}`);
-  else if (tally && !tally.hidden && !lack.length) parts.push((Number(tally.n) ? 'ولا عمل متأخراً' : works ? 'ولا أعمال في الفترة' : 'ولا أعمال عليه بعد') + (brand ? ` لـ«${brand}»` : ''));
+  if (lateN) parts.push(`${parts.length ? 'وفيه' : 'فيه'}${brand ? ` لـ«${brand}»` : ''} ${count(lateN, 'work')} ${late(lateN)}${filtered ? ' (ضمن الفلتر)' : ''}`);
+  else if (tally && !tally.hidden && (!lack.length || (filtered && works))) parts.push((Number(tally.n) ? 'ولا عمل متأخراً' + (filtered ? ' ضمن الفلتر' : '') : works && filtered ? 'ولا أعمال تطابق الفلتر' : works ? 'ولا أعمال في الفترة' : 'ولا أعمال عليه بعد') + (brand ? ` لـ«${brand}»` : ''));
   if (meetings && !card?.meeting) parts.push('ولا اجتماع مجدول');
   const text = parts.length ? parts.join('، ').replace(/^ولا /, 'لا ') : '';
-  const tone = R?.overdue || lateN ? 'danger' : lack.length ? 'warn' : 'good';
+  const tone = R?.overdue || lateN ? 'danger' : lack.length ? 'warn' : filtered ? 'none' : 'good';
   return { text, tone, complete: !lack.length && !lateN };
 }
 
@@ -77,21 +79,19 @@ export function councilNow({ card, tally = null, today = '', decisions = 0, wors
   return out;
 }
 
-/* مهام المجلس نفسه المفتوحة (الأقرب موعداً أولاً، وبلا موعد آخراً) وعدد المفتوح على أعماله ومحافظه.
+/* مهام المجلس نفسه المفتوحة (الأقرب موعداً أولاً، وبلا موعد آخراً). عدد ما على أعماله من قائمته نفسها (tasks.openTaskCount).
    الاجتماع القادم يُعرض وحده فلا يتكرر في القائمة */
 export function councilTasks(full, councilId, { today = '', card = null } = {}) {
   const cid = S(councilId);
   const own = [];
-  let onWorks = 0;
   for (const t of full?.tasks || []) {
-    if (t.deleted_at || t.done || !t.link_level || S(taskCouncilId(full, t)) !== cid) continue;
-    if (t.link_level !== 'council') { onWorks++; continue; }
+    if (t.deleted_at || t.done || t.link_level !== 'council' || S(t.link_id) !== cid) continue;
     if (S(t.id) === S(card?.meeting?.taskId)) continue;
     const due = S(t.due_date).slice(0, 10);
     own.push({ id: S(t.id), title: t.title || 'مهمة', due, late: !!due && !!today && due < today, assignee: t.assignee || '', completion: isCompletionTask(t, card) });
   }
   own.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.title.localeCompare(b.title, 'ar'));
-  return { own, onWorks };
+  return { own };
 }
 
 /**

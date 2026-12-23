@@ -24,6 +24,8 @@ import { worksInCouncils, verdictOf, verdictReason, verdictTally, countedWork } 
 import { decisionRow } from '../kpi-model.js';
 import { resolveLevel, nameAtLevel, brandWorks, levelName, TOP } from '../level-model.js';
 import { effectiveParams, hashRoute } from '../scope.js';
+import { isTagged } from '../context-model.js';
+import { openTaskCount } from './tasks.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { scopeVerdict, verdictLine } from '../components/scope-kpis.js';
 import { branchHtml, outsideLabel } from '../components/governance-branch.js';
@@ -117,12 +119,16 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
   /* أسوأ عمل متأخر: الأكثر أياماً بسببه من النموذج */
   const lateRows = counted.filter(w => verdictOf(store, w, today) === 'late').map(w => ({ w, r: verdictReason(store, w, today) })).sort((a, b) => (b.r.days || 0) - (a.r.days || 0));
   const worst = lateRows[0] ? { id: S(lateRows[0].w.id), name: nm(lateRows[0].w.name || lateRows[0].w.name_ar || ''), text: lateRows[0].r.text } : null;
-  const T = tasksOn ? councilTasks(full, id, { today, card }) : { own: [], onWorks: 0 };
+  const T = tasksOn ? councilTasks(full, id, { today, card }) : { own: [] };
+  /* العدد من القائمة التي يفتحها الرابط؛ والمجلس المؤرشف خارج الهيكل فلا قائمة ولا مدار له */
+  const listed = tasksOn && !archived && store.hierarchy.nodes.has('council:' + id);
+  const allTasks = listed && !hidden ? openTaskCount(store, { node: 'council:' + id }) : null;
+  const canOpen = opts.canOpen || (() => true);
   const openTask = tasksOn ? (full.tasks || []).find(t => isCompletionTask(t, card)) || null : null;
   const links = !hidden && linksOn(store) ? councilLinks(full, id) : null;
   const overseen = overseenOrgs(full, council);
   const cmp = compareOf(store, council, card, { access, today, level, brandName, complete: isOwner });
-  const say = councilSentence({ card, tally, today, meetings: tasksOn, works: mine.length, brand: brandName });
+  const say = councilSentence({ card, tally, today, meetings: tasksOn, works: mine.length, brand: brandName, filtered: isTagged() });
   const now = archived ? [] : councilNow({ card, tally, today, decisions: decisions.length, worst, meetings: tasksOn });
   const mi = isOwner ? latestForCouncil(miCached(), id) : null;
   const status = ownStatus(council);
@@ -174,12 +180,12 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
     ${card.seats || card.reqs ? `<div class="gv-two">
       ${card.seats ? '<section class="gv-sec" data-gv-sec="seats"><h3 class="gv-h3" tabindex="-1">المقاعد</h3><div class="gv-body" data-gv-host="seats"></div></section>' : ''}
       ${card.reqs ? '<section class="gv-sec" data-gv-sec="reqs"><h3 class="gv-h3" tabindex="-1">المتطلبات</h3><div class="gv-body" data-gv-host="reqs"></div></section>' : ''}</div>` : ''}
-    ${tasksOn || decisions.length ? `<section class="gv-sec" data-gv-sec="tasks"><h3 class="gv-h3" tabindex="-1">المهام والاجتماع</h3><div class="gv-body">${tasksHtml({ store, id, card, T, decisions, can: can && canActOn(store, council), decide: !archived && store.canWrite && !!store.decisionsEnabled, online, hidden, today, tasksOn })}</div></section>` : ''}
+    ${tasksOn || decisions.length ? `<section class="gv-sec" data-gv-sec="tasks"><h3 class="gv-h3" tabindex="-1">المهام والاجتماع</h3><div class="gv-body">${tasksHtml({ id, card, T, listed, allTasks, decisions, can: can && canActOn(store, council), decide: !archived && store.canWrite && !!store.decisionsEnabled, online, tasksOn })}</div></section>` : ''}
     ${hidden ? '' : fold('works', 'المحافظ والأعمال', `${count(tally.n, 'work')}${tally.late ? ` · متأخر ${tally.late}` : ''}`,
       `${mine.length ? `<p class="gv-verdict">${verdictLine(V)}${outN ? `<small class="vd-flow" data-gv-out>${count(outN, 'work')} ${[...new Set(outs.map(outOf))].join(' و')}: معروضة خافتة ولا تُعدّ.</small>` : ''}</p>` : ''}
-      ${branch.groups.length ? branchHtml(store, branch, { open: st.nodes || openPath(branch.groups, (w) => countedWork(w) && !outOf(w) && verdictOf(store, w, today) === 'late'), today, outOf }) : '<p class="it-muted">لا محافظ ولا أعمال على هذا المجلس بعد.</p>'}${mine.length ? `<p class="gv-more-l"><a href="#orbit?c=${attr(enc(id))}">أعمال المجلس في المدار ←</a></p>` : ''}`)}
+      ${branch.groups.length ? branchHtml(store, branch, { open: st.nodes || openPath(branch.groups, (w) => countedWork(w) && !outOf(w) && verdictOf(store, w, today) === 'late'), today, outOf }) : '<p class="it-muted">لا محافظ ولا أعمال على هذا المجلس بعد.</p>'}${mine.length && !archived ? `<p class="gv-more-l"><a href="#orbit?c=${attr(enc(id))}">أعمال المجلس في المدار ←</a></p>` : ''}`)}
     ${links || overseen.length ? fold('links', 'يخدم ويُخدَم', linkN + overseen.length || '', linksHtml({ links, overseen, canAdd: can && !!links })) : ''}
-    ${cmp ? fold('compare', 'قارن', '', compareHtml(cmp, card, hidden)) : ''}
+    ${cmp ? fold('compare', 'قارن', '', compareHtml(cmp, card, hidden, canOpen('#lenses?lv=council'))) : ''}
     ${termsHtml(store, council, { can, mi, isOpen, fold })}
   </article>`;
 
@@ -196,6 +202,8 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
   const seatHost = page.querySelector('[data-gv-host="seats"]'), reqHost = page.querySelector('[data-gv-host="reqs"]');
   if (seatHost) renderSeatsOf(seatHost, store, council, { can, after: again });
   if (reqHost) renderReqsOf(reqHost, store, council, { can, after: again, openDone: st.reqDone, onToggle: (v) => { st.reqDone = v; } });
+  /* رابط لا يفتح لهذا المستخدم (كيان بلا «المحافظ» مثلاً) يُعرض نصاً: لا يُخرجه من الصفحة ولا ينقل مستواه */
+  page.querySelectorAll('a[href^="#"]').forEach(a => { if (canOpen(a.getAttribute('href'))) return; const t = document.createElement('span'); t.className = a.className; t.append(...a.childNodes); a.replaceWith(t); });
   bind(page, { store, router, council, card, again, can, decisions, id, st, lead });
   if (keep) {
     const el = uniqueEl(root, fk) || root.querySelector(rowKey || null)?.querySelector('button, summary, a');
@@ -205,7 +213,7 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
   if (can && reqsOn(store)) syncReqs(store, [council]);   /* اكتمال المهمة المسندة ← «منجز»؛ لا في «القيادة» */
 }
 
-function tasksHtml({ store, id, card, T, decisions, can, decide, online, hidden, today, tasksOn }) {
+function tasksHtml({ id, card, T, listed, allTasks, decisions, can, decide, online, tasksOn }) {
   const m = card.meeting;
   const meet = !tasksOn ? '' : `<p class="cc-meet${m ? '' : ' none'}" data-gv-meeting="${attr(m?.date || '')}"><span aria-hidden="true">📅</span>
       <span>${m ? `الاجتماع القادم: <b>${esc(dualDate(m.date))}</b>` : 'لا اجتماع مجدول'}</span>
@@ -216,7 +224,7 @@ function tasksHtml({ store, id, card, T, decisions, can, decide, online, hidden,
   const own = !tasksOn ? '' : `<h4 class="gv-h4">مهام المجلس <small class="tnum">${T.own.length}</small></h4>${T.own.length ? `<ul class="gv-list">${T.own.map(t => `<li data-gv-task="${attr(t.id)}"${t.late ? ' data-late' : ''}>
       ${can ? `<button type="button" class="gv-tick" data-gv-done="${attr(t.id)}" data-mut aria-label="${attr('أنجز: ' + t.title)}"></button>` : ''}
       <span class="gv-li-t"><span>${esc(t.title)}</span><small>${t.due ? `${t.late ? '⚠ متأخرة · ' : ''}${esc(dualDate(t.due))}` : 'بلا موعد'}${t.assignee ? ` · ${esc(t.assignee)}` : ''}</small></span></li>`).join('')}</ul>` : '<p class="it-muted">لا مهام مفتوحة على المجلس.</p>'}
-      <p class="gv-more-l">${!hidden && T.onWorks ? `<a href="#tasks?node=${attr(enc('council:' + id))}">وعلى أعماله ${count(T.onWorks, 'task')} ←</a>` : `<a href="#tasks?node=${attr(enc('council:' + id))}">كل مهام المجلس ←</a>`}</p>`;
+      ${listed ? `<p class="gv-more-l"><a href="#tasks?node=${attr(enc('council:' + id))}" data-gv-alltasks>${allTasks ? `كل مهام المجلس وأعماله (${allTasks}) ←` : 'كل مهام المجلس ←'}</a></p>` : ''}`;
   return `${meet}<div class="gv-tasks${dec ? ' two' : ''}">${dec}<div>${own}</div></div>`;
 }
 
@@ -244,7 +252,7 @@ function compareOf(store, council, card, { access, today, level, brandName, comp
   if (seesPortfolios(access)) for (const g of [cmp.org, cmp.type]) for (const c of g?.rows || []) if (!late.has(c.id)) late.set(c.id, verdictTally(store, worksInCouncils(store, [c.id], { access, level }), today).late);
   return { ...cmp, late, brandName };
 }
-function compareHtml(cmp, card, hidden) {
+function compareHtml(cmp, card, hidden, byType) {
   const table = (g, title, showOrg) => !g ? '' : `<div class="gv-cmp"><h4 class="gv-h4">${esc(title)} <small class="tnum">${g.total}</small></h4>
     <ul class="gv-cmp-l">${g.rows.map(c => `<li${c.id === card.id ? ' class="is-me" aria-current="true"' : ''} data-gv-cmp="${attr(c.id)}">
       ${c.id === card.id ? `<b>${esc(nm(c.name))}</b>` : `<a href="#council?id=${attr(enc(c.id))}">${esc(nm(c.name))}</a>`}${showOrg && c.org ? `<small>${esc(c.org.name)}</small>` : ''}
@@ -252,7 +260,7 @@ function compareHtml(cmp, card, hidden) {
       <span class="gv-cmp-n tnum">${[c.seats ? `المقاعد ${c.seats.confirmed}/${c.seats.total}` : '', c.reqs ? (c.reqs.seeded ? `المتطلبات ${c.reqs.done}/${c.reqs.total}` : 'بلا متطلبات') : ''].filter(Boolean).join(' · ')}${!hidden && cmp.late.get(c.id) ? ` · <em>${cmp.brandName ? esc(cmp.brandName) + ': ' : ''}متأخر ${cmp.late.get(c.id)}</em>` : ''}</span></li>`).join('')}</ul></div>`;
   return `<p class="gv-pos tnum" data-gv-pos>${esc(cmp.line)}</p><div class="gv-cmps">${table(cmp.org, `مجالس ${card.org?.name || ''}`, false)}${table(cmp.type, `«${card.kind?.label || ''}» في الكيانات`, true)}</div>
     ${cmp.missing.length ? `<p class="gv-more-l" data-gv-missing>بلا مجلس «${esc(card.kind.label)}»: ${cmp.missing.map(o => `<a href="#org?o=${attr(enc(o.id))}">${esc(o.name)}</a>`).join('، ')}</p>` : ''}
-    ${card.kind ? '<p class="gv-more-l"><a href="#lenses?lv=council">كل المجالس بالنوع ←</a></p>' : ''}`;
+    ${card.kind && byType ? '<p class="gv-more-l"><a href="#lenses?lv=council">كل المجالس بالنوع ←</a></p>' : ''}`;
 }
 
 function termsHtml(store, council, { can, mi, fold }) {
