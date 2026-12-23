@@ -225,7 +225,7 @@ async function sf(page) {
   /* كيان معطّل: مجلسه يُعرض «بلا كيان» ويُعدّ في اللافتة؛ وقائمة الكيان تحفظ التركيز */
   await page.evaluate(async ({ m }) => { await window.__manzuma.store.actUpdate('orgs', m, { is_active: false }); }, ids);
   await gotoHash(page, '#councils?f_o=');
-  check(await page.locator('[data-entity="_none"] [data-eg-move]').count() === 1, 'ومجالسه في «بلا كيان» مع «انقل إلى كيان…»');
+  check(await page.locator('[data-entity="_no_org"] [data-eg-move]').count() === 1, 'ومجالسه في «بلا كيان» مع «انقل إلى كيان…»');
   await gotoHash(page, '#board');
   check(/لديك 2 مجالس بلا كيان/.test(await page.locator('#setup-banner').innerText().catch(() => '')), 'مجالس الكيان المعطّل في اللافتة');
   await gotoHash(page, STRUCT);

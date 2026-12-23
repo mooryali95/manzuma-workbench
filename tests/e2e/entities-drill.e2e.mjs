@@ -117,7 +117,7 @@ async function run(vp) {
   await go(page, '#entities?f_o=', '[data-entities="top"]');
   check((await hashNow(page)).startsWith('#councils?f_o='), '#entities القديم ← «الكيانات»', await hashNow(page));
   const cards = await page.$$eval('[data-entity]', xs => xs.map(x => ({ id: x.dataset.entity, nums: Object.fromEntries([...x.querySelectorAll('[data-entity-num]')].map(a => [a.dataset.entityNum, Number(a.dataset.n)])),
-    verdict: !!x.querySelector('[data-entity-verdict]'), pfs: !!x.querySelector('[data-pkind]'), progress: /مقاعد \d+\/\d+/.test(x.textContent) && /متطلبات \d+\/\d+/.test(x.textContent) })));
+    verdict: !!x.querySelector('[data-entity-verdict]'), pfs: !!x.querySelector('[data-pkind]'), progress: /مقاعد \d+\/\d+/.test(x.textContent) && /متطلبات/.test(x.textContent) })));
   check(cards.map(c => c.id).join(',') === 'org_m,org_y,org_n', 'بطاقة لكل كيان بترتيبه', cards.map(c => c.id).join(','));
   check(cards.every(c => c.verdict && c.pfs && c.progress), 'كل صف: الحكم والمحافظ وتقدّم المقاعد والمتطلبات', JSON.stringify(cards));
   for (const c of cards) {

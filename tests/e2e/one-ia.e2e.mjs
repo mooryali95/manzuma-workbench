@@ -210,7 +210,8 @@ async function run(browser, vp) {
   for (const h of ['#home', '#board', '#councils', '#councils?gv=councils', '#councils?gv=pf', '#roadmap?pv=year', '#today']) {
     await gotoHash(page, h);
     await noBanner(page, h);
-    check(await page.locator('#app-root[data-ro]').count() === 0, `${h}: صفحة قراءة بأفعال القرار (لا قناع)`);
+    if (h.startsWith('#councils')) check(await page.locator('#app-root[data-ro="lead"]').count() === 1 && (await mutating(page)).length === 0, `${h}: للقراءة بلا أفعال تعديل`);
+    else check(await page.locator('#app-root[data-ro]').count() === 0, `${h}: صفحة قراءة بأفعال القرار (لا قناع)`);
     if (h.startsWith('#councils')) { const x = await mutating(page); check(!x.length, `${h}: وبلا أفعال تعديل ظاهرة`, x.join(' | ')); }
   }
   await gotoHash(page, '#build');
@@ -237,8 +238,7 @@ async function run(browser, vp) {
   check((await note.textContent()).trim() === MODE_NOTE, 'النص «القيادة: ملخص للقرار — التشغيل: مكتب العمل اليومي»', await note.textContent());
   check(await page.locator('.mode-sw').getAttribute('aria-describedby') === 'mode-note', 'المفتاح موصوف بالسطر (aria-describedby)');
   if (!narrow) {
-    const sw = await page.locator('.mode-sw').boundingBox(), nb = await note.boundingBox();
-    check(nb && sw && nb.y >= sw.y + sw.height - 1, 'السطر تحت المفتاح', JSON.stringify({ sw, nb }));
+    check(await note.evaluate(x => x.classList.contains('sr-only')), 'وهو لقارئ الشاشة، فالترويسة سطر واحد');
   }
   for (const m of ['lead', 'ops']) {
     await setMode(page, m);

@@ -224,7 +224,7 @@ async function t7(page) {
   check(util.join(',') === '', 'الورش للكاتب والإدارة لمن يرى الهيكل', util.join(','));
   const ch = await page.locator('.main-nav .nav-link[data-nav="councils"]').getAttribute('href');
   check(/^#councils/.test(ch), '«الكيانات» تفتح أول صفحة مسموحة', ch);
-  await gotoHash(page, '#seats');
+  await gotoHash(page, '#seats?f_o=');
   const sub = await page.$$eval('#section-tabs a.hub-tab', xs => xs.map(x => x.dataset.tab));
   check(sub.join(',') === 'entities,councils,brands', 'الشريط الفرعي يُخفي «كل المحافظ» المحجوب', sub.join(','));
   await page.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));

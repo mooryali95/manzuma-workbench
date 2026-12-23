@@ -132,7 +132,7 @@ async function sEntities(page) {
     await gotoHash(page, h);
     const g = await page.$$eval('[data-entity]', xs => xs.map(x => ({ org: x.dataset.entity, move: !!x.querySelector('[data-eg-move]'), slots: [...x.querySelectorAll('[data-slot]')].map(y => y.dataset.slot), kinds: [...x.querySelectorAll('[data-pkind]')].map(y => y.dataset.pkind) })));
     check(g[0]?.org === 'o1' && g[1]?.org === 'o2', `${h}: منظومة ثم CMO (بترتيب الكيانات)`, g.map(x => x.org).join('،'));
-    check(g.length > 2 && g.at(-1).org === '_none' && g.at(-1).move, `${h}: «بلا كيان» آخراً ومعه «انقل إلى كيان…» للمالك`, JSON.stringify(g.at(-1)));
+    check(g.length > 2 && g.at(-1).org === '_no_org' && g.at(-1).move, `${h}: «بلا كيان» آخراً ومعه «انقل إلى كيان…» للمالك`, JSON.stringify(g.at(-1)));
     check(CK.every((k, i) => g[0].slots.indexOf(k) >= 0 && (!i || g[0].slots.indexOf(k) > g[0].slots.indexOf(CK[i - 1]))), `${h}: أنواع المجالس بترتيبها`, g[0].slots.join('،'));
     check(JSON.stringify(g[0].kinds.slice(0, 3)) === JSON.stringify(PK), `${h}: أنواع المحافظ بترتيبها`, g[0].kinds.join('،'));
     check(!(await hScroll(page)), `${h}: لا تمرير أفقي`);

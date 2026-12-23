@@ -245,6 +245,13 @@ export function dueTaskCount(store, level) {
   return c.overdue + c.today;
 }
 
+/* القرارات كلها بعدد الرقم؛ وما زاد على الحد تحت «الباقي» */
+function decisionsList(rows, max) {
+  const ul = (xs) => `<ul class="td-list">${xs.map(d => `<li class="td-row" data-td-decision="${attr(d.id)}"><a href="${attr(d.href)}">${esc(d.title)}</a><small class="it-muted"> · ${esc(d.sub)}</small></li>`).join('')}</ul>`;
+  const rest = rows.slice(max);
+  return ul(rows.slice(0, max)) + (rest.length ? `<details class="cn-more" data-td-dec-rest><summary>الباقي <b class="tnum">${rest.length}</b></summary>${ul(rest)}</details>` : '');
+}
+
 export function renderToday(root, store, router, params = {}, access = null, opts = {}) {
   const lead = isLeadView(opts);   /* R2: «القيادة» للحكم: قراءة بلا خانات ولا أدوات؛ «التشغيل» مكتب العمل */
   const isOwner = !store.auth || store.auth.isOwner;
@@ -315,7 +322,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
         ${decN || isOwner ? `<section class="td-sec td-decide" aria-labelledby="td-dec-h">
           <h3 class="td-sh" id="td-dec-h">قرارات معلّقة ${decN ? `<span class="tnum td-dec-n" data-one-decisions="${decN}">${decN}${trendHtml(trend('decisions'))}</span>` : ''}</h3>
           ${planDec ? `<p class="td-plan-dec"><a href="${attr(planHref)}" data-td-plan-dec>⚖ خطة السنة بانتظار الاعتماد ←</a></p>` : ''}
-          ${decisions.length ? `<ul class="td-list">${(lead ? decisions.slice(0, EXEC_NEED_MAX) : decisions).map(d => `<li class="td-row" data-td-decision="${attr(d.id)}"><a href="${attr(d.href)}">${esc(d.title)}</a><small class="it-muted"> · ${esc(d.sub)}</small></li>`).join('')}</ul>`
+          ${decisions.length ? decisionsList(decisions, lead ? EXEC_NEED_MAX : decisions.length)
             : planDec ? '' : hidden ? '<p class="it-muted" data-td-hidden>قرارات الأعمال غير متاحة لحسابك.</p>' : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
         </section>` : ''}
 

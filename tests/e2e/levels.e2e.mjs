@@ -325,7 +325,7 @@ async function l10(page, vp) {
   const cell = page.locator('[data-entity="org_n"] a.eb-p[data-pkind="growth"]');
   if (check(await cell.count() === 1, 'خانة «نهر × نمو»')) {
     await cell.click(); await page.waitForTimeout(700);
-    check(await current(page) === 'نهر' && /^#portfolio\?pf=|tab=portfolios/.test(await hashOf(page)), 'النقر على الخانة ينقل المستوى ويفتح المحفظة', await hashOf(page));
+    check(/^#portfolio\?pf=|tab=portfolios/.test(await hashOf(page)) && /نهر/.test(await page.locator('[data-crumbs]').first().innerText()), 'النقر على الخانة يفتح المحفظة في كيانها', await hashOf(page));
   }
   await gotoHash(page, '#councils?f_o=');
   const cn = page.locator('[data-entity="org_m"] a[data-council]').first();

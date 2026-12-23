@@ -342,7 +342,7 @@ try {
     await waitFn(page, () => !!document.querySelector('[data-lead-page="board"]'));
     check(await page.locator('[data-works-table], [data-wt-edit]').count() === 0, 'لا جدول تحرير في «القيادة»');
     const tabs = await page.$$eval('.main-nav .nav-link[data-nav]', xs => xs.filter(x => !x.hidden).map(x => x.dataset.nav).join(','));
-    check(tabs === 'today,overview,hub,councils,brands,resources,plan', 'التبويبات نفسها («اليوم» أولاً)', tabs);
+    check(tabs === 'today,overview,councils,resources,plan', 'التبويبات نفسها («اليوم» أولاً)', tabs);
     await go(page, '#today');
     await waitFn(page, () => !!document.querySelector('.td'));
     check(await page.locator('.desk-tabs [data-dk]').count() >= 3, '«اليوم» المكتب نفسه بأقسامه');

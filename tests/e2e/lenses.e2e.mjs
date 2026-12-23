@@ -73,7 +73,7 @@ async function la(page) {
   check(await g.locator('.bd-bar[role="img"][aria-label]').count() === 1, 'شريط الصحة باسمه');
   /* الصفوف كيانات والأعمدة أنواع: في «الكيانات» نفسها */
   await gotoHash(page, '#councils?f_o=');
-  const rows = await page.$$eval('[data-entity]:not([data-entity="_none"])', xs => xs.map(x => x.dataset.entity));
+  const rows = await page.$$eval('[data-entity]:not([data-entity="_no_org"])', xs => xs.map(x => x.dataset.entity));
   check(rows.join('|') === 'org_m|org_r', 'صف لكل كيان', rows.join('|'));
   check(await page.locator('[data-entity="org_m"] [data-pkind="growth"]').count() === 1 && await page.locator('[data-entity="org_r"] [data-pkind="founding"]').count() === 1, 'خانة لكل نوع محفظة');
 }

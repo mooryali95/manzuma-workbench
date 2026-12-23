@@ -11,6 +11,7 @@ import { councilCardHtml, groupSummaryHtml } from './council-card.js';
 import { renderFilterPanel } from './filter-panel.js';
 import { openObjectSheet } from './object-sheet.js';
 import { CARD_STATUS, councilHref, groupSummary } from '../council-card-model.js';
+import { canEditSeats } from '../seats-actions.js';
 import { requestCardCompletion, scheduleMeeting, canActOn } from '../council-card-actions.js';
 import { worksPerCouncil } from '../entities-board-model.js';
 import { getFilter, syncFilter, saveFilter, parseHash } from '../filter-model.js';
@@ -74,7 +75,7 @@ export function councilListHtml(store, { orgId = null, params = {}, access, lead
 
   const counts = B.seePf ? worksPerCouncil(B.ctx) : new Map();
   const card = (cc) => {
-    const c = cc.council, can = !lead && canActOn(store, c), manage = !lead && !c._virtual && store.canWrite && store.councilsEnabled;
+    const c = cc.council, can = !lead && canActOn(store, c), manage = !lead && canEditSeats(store, c) && !c._virtual && store.canWrite && store.councilsEnabled;
     return councilCardHtml(cc, { can, color: c.color || '',
       extra: worksLine(B, counts, c) + linkedHtml(B.linkedBy.get(cc.id))
         + (ownStatus(c) === 'paused' ? `<p class="cn-desc"><span class="badge-paused">${STATUS_LABEL.paused}</span></p>` : ''),

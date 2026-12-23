@@ -260,7 +260,7 @@ async function qf(page) {
   check(strip.some(h => h.startsWith('#today?dk=queue')), '«الطابور» في أقسام «اليوم» بالتشغيل', strip.join(','));
   await setMode(page, 'lead');
   await gotoHash(page, '#home?f_o=');
-  check(!(await page.locator('#btn-tools').isVisible()), 'القيادة: بلا «الأدوات»');
+  check(await page.$$eval('#tools-pop [data-optool]', xs => xs.length && xs.every(x => ['structure', 'build', 'map', 'orbit', 'matrix'].includes(x.dataset.optool))), 'القيادة: «الأدوات» صفحات قراءة وحدها');
   const tabs = await page.$$eval('.main-nav .nav-link', xs => xs.filter(x => !x.hidden).map(x => x.dataset.nav));
   check(tabs.join(',') === 'today,overview,councils,resources,plan', 'T2: القيادة بالتبويبات نفسها («اليوم» أولاً)', tabs.join(','));
   await queue(page, '#queue?f_o=');
