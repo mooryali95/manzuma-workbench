@@ -129,7 +129,10 @@ async function se(page, ctx, base0) {
   console.log(`${TAG} (e) دون اتصال`);
   await ctx.setOffline(true);
   await page.waitForTimeout(200);
+  await page.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
   await apply(page);
+  /* كتابات الاستيراد كلها في الطابور قبل عودة الاتصال */
+  await page.waitForFunction(() => /استُورد \d+ صف/.test(document.querySelector('.toast-container')?.textContent || ''), null, { timeout: 10000 }).catch(() => {});
   const s = await state(page);
   check(s.phases > base0.phases, 'الاستيراد يُقبل دون اتصال ويُسقط فوراً', J(s));
   const badge = await page.evaluate(() => document.getElementById('outbox-badge')?.getAttribute('aria-label') || '');
@@ -137,7 +140,7 @@ async function se(page, ctx, base0) {
   await ctx.setOffline(false);
   await page.waitForTimeout(300);
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
-  await page.waitForTimeout(1500);
+  await page.waitForFunction(() => !window.__mw.outbox.list().some(e => e.status !== 'done'), null, { timeout: 10000 }).catch(() => {});
   const left = await page.evaluate(() => window.__mw.outbox.list().filter(e => e.status !== 'done').length);
   check(left === 0, 'الطابور يُفرّغ عند العودة', String(left));
 }
