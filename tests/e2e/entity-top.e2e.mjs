@@ -43,6 +43,13 @@ function seed() {
   F.projects.filter(p => /_(ok|risk)$/.test(p.id)).slice(0, DECISIONS).forEach((p, i) => { p.orbit_decision = 'اعتماد ' + (i + 1); });
   return F;
 }
+/* براند أساسه «منظومة» ومرتبط بـ«الأهلية»، وأعماله في ثلاثة كيانات (CMO ليس من كياناته) ومجلس بلا كيان */
+function withBrand(F) {
+  F.brands.push({ id: 'br_two', name: 'براند مشترك', org_id: 'org_m', is_active: true });
+  F.brand_orgs = [{ id: 'bo2', brand_id: 'br_two', org_id: 'org_a', relation_kind: null }];
+  for (const t of ['products', 'projects']) for (const w of F[t]) if (/^w_(m_exec_ok|m_exec_late|m_trustees_ok|a_exec_risk|c_exec_ok)$/.test(w.id)) w.brand_id = 'br_two';
+  return F;
+}
 let bad = 0, TAG = '';
 const failed = [];
 const check = (c, m, d = '') => { if (!c) { bad++; failed.push(`${TAG} ${m}`); } console.log(`  ${c ? '✓' : '✗'} ${m}${c || d === '' ? '' : ' — ' + d}`); return !!c; };
@@ -51,7 +58,7 @@ const TABS = ['#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=coun
 const orgTabs = (o) => ['', '&tab=councils', '&tab=portfolios', '&tab=portfolios&by=council', '&tab=brands'].map(q => `#org?o=${o}&f_o=${o}${q}`);
 const MAIN = 'today,overview,councils,resources,plan';
 
-async function open({ width = 1280, mode = 'ops', access = null, finance = null } = {}) {
+async function open({ width = 1280, mode = 'ops', access = null, finance = null, brand = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width, height: 844 }, locale: 'ar', serviceWorkers: 'block' });
   await ctx.route(u => !u.href.startsWith(base), r => r.abort());
   await ctx.addInitScript(([f, m, a, fin]) => {
@@ -60,7 +67,7 @@ async function open({ width = 1280, mode = 'ops', access = null, finance = null 
     if (a) localStorage.setItem('mw-local-access', JSON.stringify(a));
     if (fin !== null) localStorage.setItem('mw-local-finance', fin);
     sessionStorage.setItem('s', '1');
-  }, [seed(), mode, access, finance]);
+  }, [brand ? withBrand(seed()) : seed(), mode, access, finance]);
   const page = await ctx.newPage(), errs = [];
   page.on('pageerror', e => errs.push(e.message));
   await page.goto(base + '/' + TABS[0]); await page.waitForSelector('.cn-page', { timeout: 20000 }); await page.waitForTimeout(500);
@@ -249,6 +256,67 @@ async function numbers(mode) {
 }
 
 /* (د) المسارات القديمة: قفزة واحدة، والرجوع إلى ما قبلها */
+async function brandAndFilters(mode) {
+  TAG = `[براند وفلتر ${mode}]`; console.log(TAG);
+  const { page, go, hash, count, num, done } = await open({ mode, brand: true });
+  const B = 'br_two', off = [];
+  /* كل رقم أعمال على اللوحات الأربع، ببراند وبلا براند: القائمة التي يفتحها بالعدد نفسه */
+  const listOf = async (h) => {
+    await go(h);
+    if (/^#council\?/.test(h)) return Number((await page.locator('[data-jump="works"] b').textContent()).match(/\d+/)?.[0]);
+    if (/^#board\?/.test(h)) {
+      const n = await num('[data-one-works]', 'oneWorks');
+      if (/xc=/.test(h)) { await page.locator('[data-cx-clear]').first().click(); await page.waitForTimeout(500); }   /* وسم المجلس ظاهر، وعلامة ✕ تزيله */
+      return n;
+    }
+    if (/^#portfolio\?/.test(h)) return Number(await page.locator('.ph-kpi b').first().textContent());
+    const k = new URLSearchParams(h.split('?')[1]).get('k');
+    return page.evaluate((kind) => [...document.querySelectorAll(kind ? `.pl [data-pkind="${kind}"]` : '.pl')].flatMap(x => [...x.querySelectorAll('[data-pf-works]')]).reduce((a, x) => a + Number(x.dataset.pfWorks), 0), k);
+  };
+  for (const b of ['', B]) {
+    const q = b ? `&f_b=${b}` : '';
+    let seen = 0;
+    for (const [from, sel, key] of [[`#councils?f_o=${q}`, '[data-entity] a[data-pkind]', 'works'], [`#councils?gv=councils&f_o=${q}`, 'a.cc-works', 'ccWorks']]) {
+      await go(from);
+      const xs = await page.$$eval(sel, (els, k) => els.map(x => { const a = x.matches('a') ? x : x.querySelector('a'); return { h: a?.getAttribute('href') || '', n: Number(x.dataset[k] ?? a?.dataset[k] ?? NaN) }; }), key);
+      for (const x of xs.filter(x => x.n > 0 && x.h)) { seen++; const n = await listOf(x.h); if (n !== x.n) off.push(`${b || 'بلا'} ${from} ${x.h} ${x.n}≠${n}`); }
+    }
+    /* والمتأخر والمعرّض والقرارات: في الرأس وفي كل كيان */
+    await go(`#councils?f_o=${q}`, '[data-entity]');
+    const ps = await page.$$eval('.cn-num, [data-entity-num]', els => els.map(x => ({ k: x.dataset.one || x.dataset.entityNum, n: Number(x.dataset.n), h: (x.matches('a') ? x : x.querySelector('a'))?.getAttribute('href') || '' })));
+    for (const x of ps.filter(x => x.n > 0 && x.h)) {
+      seen++; await go(x.h);
+      const n = x.k === 'works' ? await num('[data-one-works]', 'oneWorks') : await count(x.k === 'decisions' ? '[data-td-decision], [data-td-plan-dec]' : LIST);
+      if (n !== x.n) off.push(`${b || 'بلا'} ${x.k} ${x.h} ${x.n}≠${n}`);
+    }
+    /* ومجموع «كل المحافظ» = رأسه، وروابطه تحمل البراند */
+    await go(`#councils?gv=pf&f_o=${q}`, '[data-portfolio-list]');
+    const L = await page.evaluate(() => ({ n: [...document.querySelectorAll('.pl [data-pf-works]')].reduce((a, x) => a + Number(x.dataset.pfWorks), 0) + [...document.querySelectorAll('.pl [data-loose]')].reduce((a, x) => a + Number(x.dataset.loose), 0),
+      rows: document.querySelectorAll('.pl [data-work]:not(.linked):not(.dim)').length, bare: [...document.querySelectorAll('.pl a[href^="#board"], .pl a[href^="#risks"]')].filter(a => !/f_b=br_two/.test(a.getAttribute('href'))).length }));
+    if (L.n !== ps.find(x => x.k === 'works')?.n || (b && L.bare)) off.push(`${b || 'بلا'} كل المحافظ ${JSON.stringify(L)}`);
+    check(seen > (b ? 3 : 20), `${b || 'بلا براند'}: ${seen} رقماً فُتحت قوائمها`);
+  }
+  check(!off.length, 'كل رقم = قائمته ببراند وبلا براند', off.slice(0, 6).join(' · '));
+  /* فلتر الصفحة على صفحة الكيان: العدد والقائمتان والشارة */
+  const tabN = (t) => num(`[data-og-tabs] [data-tab="${t}"] b`, 'n');
+  await go('#org?o=org_m&f_o=org_m&tab=councils&f_c=c_m_exec,');
+  check(await tabN('councils') === 1 && await count('.cc-card') === 1 && await count('[data-scope-x]') === 1, 'f_c: مجلس واحد بعدده وشارته', `${await tabN('councils')} ${await count('.cc-card')} ${await hash()}`);
+  await page.locator('[data-tab="portfolios"]').click(); await page.waitForTimeout(500);
+  check(await tabN('portfolios') === await count('[data-pf]') && await count('[data-pf]') === 1, 'والمحافظ بالمجلس نفسه', String(await count('[data-pf]')));
+  await go('#org?o=org_m&f_o=org_m&tab=portfolios&f_pf=pf_m_exec');
+  check(await tabN('portfolios') === 1 && await count('[data-pf]') === 1, 'f_pf: محفظة واحدة بعددها');
+  await go('#org?o=org_m&f_o=org_m&tab=portfolios&by=council&f_pf=pf_m_exec', '[data-grid]');
+  check(await count('[data-grid] td[data-cell] a') === 1 && await tabN('portfolios') === 1, 'والشبكة بالعدد نفسه', String(await count('[data-grid] td[data-cell] a')));
+  /* الاسم الملتصق بعد إعادة رسم داخلية */
+  await page.setViewportSize({ width: 390, height: 500 });
+  await go('#org?o=org_m&f_o=org_m&tab=councils', '.cc-card');
+  await page.locator('#cn-filters [data-q]').fill('المجلس'); await page.waitForTimeout(700);
+  await page.evaluate(() => window.scrollTo(0, 900)); await page.waitForTimeout(400);
+  const y = await page.evaluate(() => ({ on: document.getElementById('entity-bar').dataset.over, y: scrollY }));
+  check(y.on === 'on' && y.y > 200, 'الاسم يلتصق بعد البحث أيضاً', JSON.stringify(y));
+  await done();
+}
+
 async function old() {
   TAG = '[المسارات القديمة]'; console.log(TAG);
   const { page, go, hash, done } = await open();
@@ -322,6 +390,7 @@ for (const width of [1280, 390, 360]) for (const mode of ['lead', 'ops']) await 
 await run('nav', () => nav(1280, 'ops'));
 await run('nav', () => nav(390, 'lead'));
 for (const mode of ['ops', 'lead']) await run('num', () => numbers(mode));
+for (const mode of ['ops', 'lead']) await run('brand', () => brandAndFilters(mode));
 await run('old', old);
 await run('acc', access);
 await browser.close(); server.close();

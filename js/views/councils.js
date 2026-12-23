@@ -154,7 +154,7 @@ function councilHtml(c, inTag) {
       ${!w ? '' : inTag && !inTag.has(c.id) ? '<span class="eb-w">خارج الفلتر</span>' : `<span class="eb-w tnum${c.late ? ' has' : ''}">${worksText(c)}</span>`}
     </a>`;
 }
-const portfolioHtml = (x) => x.n ? `<a class="eb-p" href="${attr(x.href)}" data-pkind="${attr(x.kind)}"><span class="eb-pt">${esc(x.label)}</span><span class="eb-pw tnum">${worksText(x)}</span></a>`
+const portfolioHtml = (x) => x.n ? `<a class="eb-p" href="${attr(x.href)}" data-pkind="${attr(x.kind)}" data-works="${x.works}"><span class="eb-pt">${esc(x.label)}</span><span class="eb-pw tnum">${worksText(x)}</span></a>`
   : `<span class="eb-p none" data-pkind="${attr(x.kind)}"><span class="eb-pt">${esc(x.label)}</span><span role="img" aria-label="لا محفظة ${attr(x.label)}">—</span></span>`;
 
 function entityHtml(store, r, { level, lead, canAdd, isOwner, seePf, neither, inTag, loose }) {

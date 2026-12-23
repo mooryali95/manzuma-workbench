@@ -14,9 +14,9 @@ const fixture = {
   council_kinds: [{ id: 'exec', label_ar: 'تنفيذي', sort_order: 1 }], portfolio_kinds: [{ id: 'growth', label_ar: 'نمو', sort_order: 1 }],
   portfolios: [{ id: 'p1', name_ar: 'محفظة ' + HIDE, council_id: 'c1', kind: 'growth' }],
   concepts: [{ id: 'k1', portfolio_id: 'p1', council_id: 'c1', name: 'خط ' + HIDE }],
-  products: [], initiatives: [], projects: [{ id: 'w1', parent_id: 'k1', name: 'مشروع ' + HIDE, orbit_decision: 'قرار ' + HIDE, orbit_decision_since: '2026-01-01' }],
+  products: [{ id: 'pr1', parent_id: 'k1', name: 'منتج ' + HIDE, brand_id: 'b1' }], initiatives: [], projects: [{ id: 'w1', parent_id: 'k1', name: 'مشروع ' + HIDE, brand_id: 'b1', orbit_decision: 'قرار ' + HIDE, orbit_decision_since: '2026-01-01' }],
   project_phases: [{ id: 'ph', item_id: 'w1', name_ar: 'مرحلة ' + HIDE, start_date: '2025-01-01', end_date: '2025-02-01' }],
-  finance: [{ id: 'f1', item_id: 'w1', contract_value: 777123 }], brands: [], council_seats: [], council_reqs: [], council_orgs: [], item_links: [], tasks: [], individuals: [], entities: [], decisions: []
+  finance: [{ id: 'f1', item_id: 'w1', contract_value: 777123 }], brands: [{ id: 'b1', name: 'براند ظاهر', org_id: 'o1', is_active: true }], brand_orgs: [{ id: 'bo', brand_id: 'b1', org_id: 'o2' }], council_seats: [], council_reqs: [], council_orgs: [], item_links: [], tasks: [], individuals: [], entities: [], decisions: []
 };
 const USERS = { full: ['tree', 'portfolios', 'workbench'], tree: ['tree', 'workbench'], none: ['workbench'] };
 const LEAK = new RegExp(`${HIDE}|777|رؤية|قرارات معلّقة`);
@@ -50,6 +50,17 @@ try {
       if (who === 'full') { if (!extra || extra === '&tab=portfolios') assert.match(html, LEAK, `${mode} ${extra}: الضابط`); continue; }
       assert.doesNotMatch(html, LEAK, `${who} ${mode} ${extra}`);
       assert.ok(!(await tabs()).some(t => t === 'overview' || t === 'portfolios'), 'لا تبويب محجوب');
+      /* المسار والعنوان باسم القسم المعروض لا المطلوب */
+      if (extra === '&tab=portfolios') assert.match(await page.evaluate(() => document.querySelector('#page-crumbs').textContent + document.title), /المجالس/, `${who} ${mode}: اسم القسم المعروض`);
+    }
+    /* بطاقة البراند: اسمه وكيانه، بلا خط ولا محفظة ولا منتج */
+    for (const h of ['councils?gv=brands&f_o=', 'org?o=o1&f_o=o1&tab=brands']) {
+      await page.goto(`${url}/index.html#${h}`); await page.reload(); await page.locator('[data-brand="b1"]').first().waitFor();
+      const card = await page.locator('[data-brand="b1"]').first().evaluate(x => x.outerHTML);
+      assert.ok(card.includes('براند ظاهر'), 'البراند باسمه');
+      if (who === 'full') assert.match(card, LEAK, `${mode} ${h}: الضابط`);
+      else assert.doesNotMatch(card, new RegExp(LEAK.source + '|بلا منتج|خطة|تطبيق'), `${who} ${mode} ${h}`);
+      if (who === 'none') assert.ok(!card.includes('كيان محجوب'), 'ولا كيان محجوب على بطاقته');
     }
     if (who === 'none') {
       await open('o2');
