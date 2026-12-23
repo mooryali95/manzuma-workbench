@@ -9,7 +9,7 @@ import { personOptions } from '../governance-model.js';
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity } from '../entity-group-model.js';   /* S3 */
 import { isOwnerOf, atTopLevel } from '../components/entity-groups.js';
-import { resolveKind, kindLabel } from '../kind-model.js';
+import { resolveKind, kindLabel, councilTypes } from '../kind-model.js';
 import { REQ_STATES, REQ_KEYS, LENSES, reqsOn, reqsOf, reqSummary, reqMatrix, groupAggregate, seedRows, templateGroups } from '../reqs-model.js';
 import { canEditReqs, canEditTemplates, seedCouncil, setReqStatus, nextStatus, editReq, addReq, moveReq, removeReq, assignReq,
   syncReqs, addTemplate, updateTemplate, moveTemplate, removeTemplate } from '../reqs-actions.js';
@@ -56,8 +56,8 @@ export function renderMatrix(root, store, router, params, all, { writeParams = (
   const today = riyadhToday();
   const lens = LENSES[params.ql] ? params.ql : lensDefault;
   const f = { kind: params.qk || '', status: REQ_STATES[params.qs] ? params.qs : '', overdue: params.qo === '1' };
-  const M = reqMatrix(store.full, councils, { orgs: store.full?.orgs || [], kinds: store.councilKinds || [], lens, today, ...f });
-  const kinds = store.councilKinds || [];
+  const M = reqMatrix(store.full, councils, { orgs: store.full?.orgs || [], kinds: councilTypes(store.councilKinds), lens, today, ...f });
+  const kinds = councilTypes(store.councilKinds);
   const kindOf = (c) => kindLabel('council', resolveKind('council', c, { kinds }), kinds);   /* S1 */
   const unseeded = lead ? [] : councils.filter(c => canEditReqs(store, c) && seedRows(store.full, c).length);
   const incomplete = lead ? [] : councils.filter(c => canEditReqs(store, c) && reqsOf(store.full, c, today).some(r => r.status !== 'done' && r.status !== 'na'));

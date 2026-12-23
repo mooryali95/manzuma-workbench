@@ -16,6 +16,7 @@ import { isOwnerOf } from './entity-groups.js';
 import { viewAccess } from './cockpit.js';
 import { seesPortfolios } from '../visible-works.js';
 import { riyadhToday } from '../dates.js';
+import { councilTypes, councilTypeLabel } from '../kind-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 
@@ -40,7 +41,7 @@ export function boardContext(store, { level = { orgId: null, brandId: null }, co
   const works = seePf ? worksAtLevel(store, level, access).filter(w => !councils || ids.has(S(resolveHome(w, full).councilId))) : [];
   const ctx = lensContext(full, {
     today, councils: list, restricted: !level.orgId && (limited(store) || (!!level.brandId && !whole) || (!seePf && !seeTree)),
-    orgs: store.orgsEnabled ? store.orgs : [], org: level.orgId || '', councilKinds: store.councilKinds, portfolioKinds: store.portfolioKinds,
+    orgs: store.orgsEnabled ? store.orgs : [], org: level.orgId || '', councilKinds: councilTypes(store.councilKinds), portfolioKinds: store.portfolioKinds,
     healthOf: (r) => verdictOf(store, r, today), statusOf: (r, t) => store.life?.status?.(t, r) || 'active',
     works, within: brandWorks(full, level)
   });
@@ -51,5 +52,10 @@ export function boardContext(store, { level = { orgId: null, brandId: null }, co
 }
 
 /* بطاقات المجالس من السياق نفسه: الأقل اكتمالاً أولاً، والقرارات بتعريف رأس الصفحة */
-export const contextCards = (store, B, opts = {}) => buildCouncilCards(store.full, { councils: B.councils, today: B.today, seatsOn: seatsOn(store), reqsOn: reqsOn(store),
-  pendingOf: B.pendingOf, group: 'type', other: true, sort: 'incomplete', ...opts });
+export function contextCards(store, B, opts = {}) {
+  const cm = buildCouncilCards(store.full, { councils: B.councils, today: B.today, seatsOn: seatsOn(store), reqsOn: reqsOn(store),
+    pendingOf: B.pendingOf, group: 'type', other: true, sort: 'incomplete', ...opts });
+  for (const c of cm.all) if (c.kind) c.kind = { ...c.kind, label: councilTypeLabel(c.kind.id, c.kind.label) };
+  for (const g of cm.groups) g.name = councilTypeLabel(g.key, g.name);
+  return cm;
+}

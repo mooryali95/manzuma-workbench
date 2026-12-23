@@ -45,11 +45,13 @@ test('الموقوف يُعدّ عملاً ولا يُعدّ متأخراً، و
   assert.deepEqual([g.works, g.late, g.linked], [4, 1, 1]);
 });
 
-test('مجلسان من النوع نفسه يتكدسان باسميهما، والنوع المخصص في «أخرى»', () => {
+test('اسم المجلس يُذكر حين يزيد على الكيان والنوع أو حين يلزم للتفريق، والنوع المخصص في «أخرى»', () => {
   const full = seed(f => { f.councils.push({ id: 'x1', name_ar: 'التنفيذي الثاني', org_id: 'org_m', kind: 'exec', is_active: true }, { id: 'x2', name_ar: 'لجنة المراجعة', org_id: 'org_m', kind: 'audit', is_active: true }); f.council_kinds = [{ id: 'audit', label_ar: 'مراجعة' }]; });
   const r = rowOf(board(full), 'org_m');
   assert.deepEqual(r.councils.map(c => c.slot), ['founding', 'exec', 'exec', 'trustees', '_other']);
-  assert.ok(r.councils.filter(c => c.slot === 'exec').every(c => c.showName));
+  assert.deepEqual(r.councils.filter(c => c.slot === 'exec').map(c => c.showName), [false, true], 'العام بلا اسم والمميّز باسمه');
+  const twin = seed(f => f.councils.push({ id: 'x3', name_ar: 'المجلس التنفيذي', org_id: 'org_m', kind: 'exec', is_active: true }));
+  assert.ok(rowOf(board(twin), 'org_m').councils.filter(c => c.slot === 'exec').every(c => c.showName), 'عامّان: كلاهما باسمه');
   assert.equal(r.councils[0].showName, false);   /* «المجلس التأسيسي — منظومة» لا يزيد على «تأسيسي» */
   assert.equal(r.councils.at(-1).label, 'مراجعة');
 });
@@ -106,4 +108,12 @@ test('مجموع قرارات البطاقات = قرارات الأعمال ف�
   const full = seed(f => { f.products[0].orbit_decision = 'اعتماد'; f.projects[0].orbit_decision = 'تمويل'; f.projects.at(-1).orbit_decision = 'إيقاف'; });
   const store = storeOf(full), B = boardContext(store, { access: ALL });
   assert.equal(contextCards(store, B).all.reduce((a, c) => a + c.pending, 0), 3);
+});
+
+test('نوع المجلس «تأسيسي» وإن خزّنته البذرة «تأسيس»، والمحفظة «تأسيس»؛ وتسمية المالك تبقى', () => {
+  const run = (label) => { const full = seed(), store = { ...storeOf(full), councilKinds: [{ id: 'founding', label_ar: label, sort_order: 1 }] }, B = boardContext(store, { access: ALL, whole: true });
+    const cm = contextCards(store, B), r = entitiesBoard({ ctx: B.ctx, cards: cm.all, entityCards: homeCards(full, { ctx: B.ctx }).filter(c => !c.noOrg).map(card => entityCardModel({ card, m: { counts: {}, works: 0 } })), isOwner: true }).rows[0];
+    return [r.councils[0].label, r.portfolios[0].label]; };
+  assert.deepEqual(run('تأسيس'), ['تأسيسي', 'تأسيس']);
+  assert.deepEqual(run('مجلس البناء'), ['مجلس البناء', 'تأسيس']);
 });

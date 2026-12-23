@@ -67,7 +67,7 @@ const nameAdds = (name, orgName, label) => {
 export function councilCell(card, { slot, label, orgName, stacked, counts, linked, seePf }) {
   const s = card.seats, r = card.reqs, first = r?.missing?.find(x => x.overdue) || r?.missing?.[0] || null;
   return {
-    slot, label, id: card.id, name: card.name, showName: stacked || slot === OTHER || nameAdds(card.name, orgName, label),
+    slot, label, id: card.id, name: card.name, showName: slot === OTHER || stacked || nameAdds(card.name, orgName, label),
     complete: card.status === 'complete',
     seats: s ? { confirmed: s.confirmed, proposed: s.proposed, invited: s.invited, vacant: s.vacant, total: s.total, complete: s.complete,
       dots: s.total <= MAX_DOTS ? s.list.filter(x => !x.over).map(x => x.status) : [] } : null,
@@ -96,10 +96,11 @@ export function entitiesBoard({ ctx, cards = [], entityCards = [], linkedByCounc
     const councils = [];
     for (const slot of [...std, OTHER]) {
       const here = mine.filter(c => (std.has(ctx.ckindOf(c)) ? ctx.ckindOf(c) : OTHER) === slot);
+      const alike = here.filter(c => !nameAdds(cardBy.get(S(c.id)).name, noOrg ? '' : name, labelOf(slot))).length;   /* اسمان عامّان في النوع نفسه: يُذكران للتفريق */
       for (const c of here) {
         const cc = cardBy.get(S(c.id));
         councils.push(councilCell(cc, { slot, label: slot === OTHER ? cc.kind?.label || 'أخرى' : labelOf(slot), orgName: noOrg ? '' : name,
-          stacked: here.length > 1, counts: counts.get(cc.id), linked: linkedByCouncil.get(cc.id), seePf }));
+          stacked: alike > 1 && !nameAdds(cc.name, noOrg ? '' : name, labelOf(slot)), counts: counts.get(cc.id), linked: linkedByCouncil.get(cc.id), seePf }));
       }
       if (!here.length && slot !== OTHER && isOwner && !noOrg) councils.push({ slot, label: labelOf(slot), missing: true });
     }

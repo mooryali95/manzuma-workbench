@@ -136,7 +136,7 @@ function entityCards(store, { B, level, brand, p, seePf }) {
     return entityCardModel({ ...o, m });
   }).sort((a, b) => a.outside - b.outside);
   const top = seePf && cards.length > 1 && !brand && !level.orgId ? cockpitModel(store, p, { orgId: null, brandId: null }, { pulseOnly: true }).needs.all : null;
-  return { cards, basis: top ? basisChip(attentionBasis(queues, top, t => NEED_TYPES[t]?.label || t)) : '' };
+  return { cards, basis: top ? attentionBasis(queues, top, t => NEED_TYPES[t]?.label || t) : null };
 }
 
 const worksText = (x) => `<span${x.late ? ' class="eb-wn"' : ''}>أعمال ${x.works}${x.late ? ' · ' : ''}</span>${x.late ? `<b class="eb-late">متأخر ${x.late}</b>` : ''}${x.linked ? `<span class="eb-link"> · 🔗 ${x.linked}<span class="sr-only"> مرتبطة من خارجه</span></span>` : ''}`;
@@ -147,7 +147,7 @@ function councilHtml(c, inTag) {
   return `<a class="eb-c${c.complete ? ' done' : ''}" href="${attr(c.href)}" data-council="${attr(c.id)}"${c.complete ? ' data-complete' : ''}>
       <span class="eb-ct">${esc(c.label)}${c.showName ? ` <small>${esc(nm(c.name))}</small>` : ''}</span>
       ${c.complete ? '<span class="eb-ok">مكتمل ✓</span>' : `${s ? `<span class="eb-seats tnum">${s.dots.length ? `<span class="eb-dots" aria-hidden="true">${s.dots.map(d => `<i class="st-dot-i" data-state="${attr(d)}"></i>`).join('')}</span>` : ''}<span class="eb-wide">مثبت ${s.confirmed} من ${s.total}</span><span class="eb-nar"><span class="sr-only">مقاعد </span>${s.confirmed}/${s.total}</span></span>` : ''}
-      ${r ? `<span class="eb-reqs tnum">${r.seeded ? `<span class="eb-rn${r.overdue ? ' late' : ''}">متطلبات ${r.done}/${r.total}${r.overdue ? '<span class="sr-only"> متأخرة</span>' : ''}</span>` : ''}${miss ? `<span class="eb-miss${r.firstLate ? ' late' : ''}">${esc(miss)}${r.firstLate ? ' (متأخر)' : ''}</span>` : ''}</span>` : ''}`}
+      ${r ? `<span class="eb-reqs tnum">${r.seeded ? `<span class="eb-rn${r.overdue ? ' over' : ''}">متطلبات ${r.done}/${r.total}${r.overdue ? '<span class="sr-only"> متأخرة</span>' : ''}</span>` : ''}${miss ? `<span class="eb-miss${r.firstLate ? ' late' : ''}">${esc(miss)}${r.firstLate ? ' (متأخر)' : ''}</span>` : ''}</span>` : ''}`}
       ${!w ? '' : inTag && !inTag.has(c.id) ? '<span class="eb-w">خارج الفلتر</span>' : `<span class="eb-w tnum${c.late ? ' has' : ''}">${worksText(c)}</span>`}
     </a>`;
 }
@@ -169,8 +169,8 @@ function entityHtml(store, r, { level, lead, canAdd, isOwner, seePf, neither, in
       ${sums ? `<p class="eb-sums tnum">${esc(sums)}</p>` : ''}${links.length ? `<p class="eb-links tnum">${links.join('')}</p>` : ''}${type}`;
   return `<article class="eb-row${e?.outside ? ' out' : ''}${seePf ? '' : ' nopf'}" data-entity="${attr(r.id)}"${r.noOrg ? ' id="no-org" tabindex="-1"' : ''}${e?.outside ? ' data-outside' : ''} aria-label="${attr(nm(r.name))}">
     <header class="eb-id">${head}</header>
-    ${r.councils.length ? `<ul class="eb-councils" role="list" aria-label="المجالس">${slots.map(k => `<li data-slot="${attr(k)}">${r.councils.filter(c => c.slot === k).map(c => councilHtml(c.missing && canAdd ? { ...c, add: r.id } : c, inTag)).join('')}</li>`).join('')}</ul>` : '<p class="eb-empty">لا مجالس بعد.</p>'}
-    ${r.portfolios.length ? `<ul class="eb-pfs" role="list" aria-label="المحافظ">${r.portfolios.map(x => `<li>${portfolioHtml(x)}</li>`).join('')}</ul>` : ''}
+    <div class="eb-area">${r.councils.length ? `<p class="eb-h" aria-hidden="true">المجالس</p><ul class="eb-councils" role="list" aria-label="المجالس">${slots.map(k => `<li data-slot="${attr(k)}">${r.councils.filter(c => c.slot === k).map(c => councilHtml(c.missing && canAdd ? { ...c, add: r.id } : c, inTag)).join('')}</li>`).join('')}</ul>` : '<p class="eb-empty">لا مجالس بعد.</p>'}</div>
+    ${r.portfolios.length ? `<div class="eb-area pf"><p class="eb-h" aria-hidden="true">المحافظ</p><ul class="eb-pfs" role="list" aria-label="المحافظ">${r.portfolios.map(x => `<li>${portfolioHtml(x)}</li>`).join('')}</ul></div>` : ''}
     ${r.outside ? `<div class="eb-loose" data-loose-host="${attr(r.id)}">${loose(r.outsideList, 'بلا محفظة ظاهرة')}</div>` : ''}
   </article>`;
 }
@@ -183,7 +183,9 @@ function drawEntities(host, store, router, o) {
   const loose = (list, text) => (loaded.loose ? loaded.loose.looseHtml(list, text) : `<p class="it-muted">${esc(count(list.length, 'work'))} ${esc(text)}</p>`);
   if (!loaded.loose && (M.elsewhere || M.rows.some(r => r.outside))) loadPart('loose').then(() => { if (!host.isConnected) return; drawEntities.at = ''; drawEntities(host, store, router, o); }, () => {});
   const html = { level, lead, canAdd, isOwner: B.isOwner, seePf, neither, inTag: taggedCouncils(), loose };
-  host.innerHTML = `${canMake || E.basis ? `<div class="cc-bar-tools">${E.basis || '<span></span>'}${canMake ? '<button type="button" class="btn sm" data-new-entity>＋ كيان</button>' : ''}</div>` : ''}
+  /* مجموع البطاقات قد يخالف رقم القمة (بند في كيانين، أو بلا كيان): يُشرح في «ما معنى هذا الرقم؟» لمن يسأل */
+  if (E.basis) host.closest('.cn-page')?.querySelector('.kpi-gl-list:not(:has([data-kpi-basis]))')?.insertAdjacentHTML('beforeend', `<div class="kpi-gl-row"><dt>${esc(NUM.need)} في الكيانات</dt><dd>${basisChip(E.basis)}</dd></div>`);
+  host.innerHTML = `${canMake ? '<div class="cc-bar-tools"><span></span><button type="button" class="btn sm" data-new-entity>＋ كيان</button></div>' : ''}
     ${M.rows.length ? `<div class="eb${seePf ? '' : ' nopf'}" data-entities="top">${M.rows.map(r => entityHtml(store, r, html)).join('')}</div>`
       : `<p class="cn-empty idle" data-eb-empty>لا كيانات بعد.${canMake ? ' <a href="#build?at=setup">أنشئ أول كيان</a>' : ''}</p>`}
     ${M.elsewhere ? loose(M.elsewhereList, brand ? 'للبراند في كيانات أخرى' : 'خارج الكيانات المعروضة') : ''}`;
