@@ -116,7 +116,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const host = root.querySelector('[data-cn-body]');
   const again = () => { if (root.isConnected && parseHash(location.hash).view === 'councils') renderCouncils(root, store, router, access, opts); };
   if (gv === 'entities') return drawEntities(host, store, router, { B, cards, level, brand, params, p, lead, neither, seePf });
-  const draw = (m) => ({ councils: drawCouncils, pf: drawPortfolios, brands: drawBrands })[gv](host, store, router, m, { B, level, brand, params, lead, seePf, again, works: tally.n });
+  const draw = (m) => ({ councils: drawCouncils, pf: drawPortfolios, brands: drawBrands })[gv](host, store, router, m, { B, level, brand, params, lead, seePf, again, works: tally.n, picked: !!councils });
   if (loaded[gv]) return void draw(loaded[gv]);
   host.innerHTML = '<p class="it-muted" role="status">جارٍ التحميل…</p>';
   loadPart(gv).then(m => { if (host.isConnected) draw(m); }, () => {
@@ -201,12 +201,12 @@ function drawEntities(host, store, router, o) {
 }
 
 /* ─── كل المجالس ─── */
-function drawCouncils(host, store, router, m, { B, level, params, lead, seePf, again, works }) {
+function drawCouncils(host, store, router, m, { B, level, params, lead, seePf, again, works, picked }) {
   host.innerHTML = m.councilListHtml(store, { orgId: level.orgId, params, lead, board: B })
     + (!lead && seePf && params.cv !== 'reqs' && B.councils.length ? '<details class="cn-more" data-cn-more><summary>مزيد من الأرقام</summary><div data-cn-more-body></div></details>' : '');
   m.bindCouncilList(host, store, router, { again });
   const more = host.querySelector('[data-cn-more]');
-  const fill = () => import('../components/council-more.js').then(x => { const b = more.querySelector('[data-cn-more-body]'); if (more.open && b.isConnected && !b.childElementCount) x.mountCouncilMore(b, store, router, { councils: B.councils, level, works }); }, () => toastError('تعذّر تحميل الأرقام. حاول مجدداً'));
+  const fill = () => import('../components/council-more.js').then(x => { const b = more.querySelector('[data-cn-more-body]'); if (more.open && b.isConnected && !b.childElementCount) x.mountCouncilMore(b, store, router, { councils: B.councils, picked, level, works }); }, () => toastError('تعذّر تحميل الأرقام. حاول مجدداً'));
   more?.addEventListener('toggle', () => { drawCouncils.open = more.open; if (more.open) fill(); });
   if (more && drawCouncils.open) more.open = true;   /* إعادة الرسم لا تطوي ما فتحه المستخدم */
 }

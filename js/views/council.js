@@ -8,7 +8,7 @@
  *  • المجلس المحجوب والمفقود رسالة واحدة بلا اسم.
  *  • الأرقام بسياق الصفحات الأخرى (الفترة والوسوم)؛ وما خارجه يظهر خافتاً ولا يُعدّ.
  */
-import { councilCard, buildCouncilCards, isCompletionTask } from '../council-card-model.js';
+import { councilCard, councilLink, buildCouncilCards, isCompletionTask } from '../council-card-model.js';
 import { councilSentence, councilNow, councilTasks, councilLinks, overseenOrgs, councilCompare } from '../council-page-model.js';
 import { branchOf, openPath } from '../governance-tree-model.js';
 import { requestCompletionFor, scheduleMeeting, canActOn } from '../council-card-actions.js';
@@ -180,8 +180,8 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
       ${card.seats ? `<div class="gv-arc">${card.seats.total <= 12 ? seatArcSvg(card.seats.list, { size: 'lg', label: nm(card.name) }) : ''}
         <p class="gv-arc-n tnum"><b>${seatN}</b><span>مقعد مثبت</span></p><p class="gv-arc-l tnum" data-gv-seatline>${esc(card.seats.line)}</p></div>` : ''}
     </header>
-    ${now.length ? `<section class="gv-now" aria-label="المطلوب الآن"><h3 class="gv-now-h">المطلوب الآن</h3><ol>${now.map(x => `<li data-now="${x.key}" data-tone="${x.tone}"><a href="${attr(x.href || `#council?id=${enc(id)}&sec=${x.sec}`)}"${x.href ? '' : ` data-jump="${x.sec}"`}>${esc(x.text)}</a></li>`).join('')}</ol></section>` : ''}
-    <nav class="gv-jump" aria-label="أقسام المجلس"><ul>${jumps.map(([k, l, n, tone]) => `<li><a href="#council?id=${attr(enc(id))}&sec=${k}" data-jump="${k}"${tone ? ` data-tone="${tone}"` : ''}>${l}${n !== '' ? ` <b class="tnum">${esc(S(n))}</b>` : ''}</a></li>`).join('')}</ul></nav>
+    ${now.length ? `<section class="gv-now" aria-label="المطلوب الآن"><h3 class="gv-now-h">المطلوب الآن</h3><ol>${now.map(x => `<li data-now="${x.key}" data-tone="${x.tone}"><a href="${attr(x.href || councilLink(full, id, level, x.sec))}"${x.href ? '' : ` data-jump="${x.sec}"`}>${esc(x.text)}</a></li>`).join('')}</ol></section>` : ''}
+    <nav class="gv-jump" aria-label="أقسام المجلس"><ul>${jumps.map(([k, l, n, tone]) => `<li><a href="${attr(councilLink(full, id, level, k))}" data-jump="${k}"${tone ? ` data-tone="${tone}"` : ''}>${l}${n !== '' ? ` <b class="tnum">${esc(S(n))}</b>` : ''}</a></li>`).join('')}</ul></nav>
     ${card.seats || card.reqs ? `<div class="gv-two">
       ${card.seats ? '<section class="gv-sec" data-gv-sec="seats"><h3 class="gv-h3" tabindex="-1">المقاعد</h3><div class="gv-body" data-gv-host="seats"></div></section>' : ''}
       ${card.reqs ? '<section class="gv-sec" data-gv-sec="reqs"><h3 class="gv-h3" tabindex="-1">المتطلبات</h3><div class="gv-body" data-gv-host="reqs"></div></section>' : ''}</div>` : ''}
@@ -256,12 +256,12 @@ function compareOf(store, council, card, { access, today, level, brandName, comp
   if (!cmp) return null;
   const late = new Map();
   if (seesPortfolios(access)) for (const g of [cmp.org, cmp.type]) for (const c of g?.rows || []) if (!late.has(c.id)) late.set(c.id, verdictTally(store, worksInCouncils(store, [c.id], { access, level, openCouncil: c.id }), today).late);
-  return { ...cmp, late, brandName };
+  return { ...cmp, late, brandName, link: (id) => councilLink(store.full, id, level) };
 }
 function compareHtml(cmp, card, hidden) {
   const table = (g, title, showOrg) => !g ? '' : `<div class="gv-cmp"><h4 class="gv-h4">${esc(title)} <small class="tnum">${g.total}</small></h4>
     <ul class="gv-cmp-l">${g.rows.map(c => `<li${c.id === card.id ? ' class="is-me" aria-current="true"' : ''} data-gv-cmp="${attr(c.id)}">
-      ${c.id === card.id ? `<b>${esc(nm(c.name))}</b>` : `<a href="#council?id=${attr(enc(c.id))}">${esc(nm(c.name))}</a>`}${showOrg && c.org ? `<small>${esc(c.org.name)}</small>` : ''}
+      ${c.id === card.id ? `<b>${esc(nm(c.name))}</b>` : `<a href="${attr(cmp.link(c.id))}">${esc(nm(c.name))}</a>`}${showOrg && c.org ? `<small>${esc(c.org.name)}</small>` : ''}
       <span class="gv-cmp-b" aria-hidden="true"><i style="width:${c.pct}%"></i></span>
       <span class="gv-cmp-n tnum">${[c.seats ? `المقاعد ${c.seats.confirmed}/${c.seats.total}` : '', c.reqs ? (c.reqs.seeded ? `المتطلبات ${c.reqs.done}/${c.reqs.total}` : 'بلا متطلبات') : ''].filter(Boolean).join(' · ')}${!hidden && cmp.late.get(c.id) ? ` · <em>${cmp.brandName ? esc(cmp.brandName) + ': ' : ''}متأخر ${cmp.late.get(c.id)}</em>` : ''}</span></li>`).join('')}</ul></div>`;
   return `<p class="gv-pos tnum" data-gv-pos>${esc(cmp.line)}</p><div class="gv-cmps">${table(cmp.org, `مجالس ${card.org?.name || ''}`, false)}${table(cmp.type, `«${card.kind?.label || ''}» في الكيانات`, true)}</div>

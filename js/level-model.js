@@ -268,6 +268,8 @@ export function awayNote(full, view, level, home) {
 /* الموطن الصريح للصفحة يسبق الذاكرة والرابط القديم (إلا صفحات العمل: المستوى المختار يبقى). لا نستنتج مستوى من وسوم التصفية هنا. */
 export function resolveLevel(view, params = {}, full = null) {
   const level = urlLevel(view, params, full);
+  /* البراند في القمة مكتوباً في رابط مجلس (f_o=&f_b=): صفحته بأعمال البراند فيه، ولو بلا عمل أو في كيان غير مرتبط به */
+  if (view === 'council' && level.brandId && !level.orgId) return level;
   if (OUTSIDE_VIEWS.has(view) || WORK_VIEWS.has(view)) return level;
   const detail = { ...params };
   delete detail.f_c;

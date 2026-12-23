@@ -16,6 +16,7 @@ import { orbitKeep } from './scope-kpis.js';
 import { basisNote } from '../kpi-model.js';
 import { basisChip } from './kpi-glossary.js';
 import { pageFilterParams } from '../filter-model.js';
+import { parseFilters, rawMatcher } from '../filters.js';
 import { beside } from '../ar.js';
 import { riyadhToday } from '../dates.js';
 import { escapeText, escapeAttr } from '../utils.js';
@@ -85,8 +86,8 @@ function kpi(label, value, tone = '', href = '') {
   return href ? `<a class="kpi ${tone}" href="${escapeAttr(href)}">${inner}</a>` : `<div class="kpi ${tone}">${inner}</div>`;
 }
 
-/* councils: مجالس الصفحة، level: مستواها، works: عدد أعمالها المعدودة (حاشية الأساس) */
-export function mountCouncilMore(host, store, router, { councils, level, works = 0 }) {
+/* councils: مجالس الصفحة، picked: اختيرت بعينها (f_c)، level: مستواها، works: عدد أعمالها المعدودة (حاشية الأساس) */
+export function mountCouncilMore(host, store, router, { councils, picked = false, level, works = 0 }) {
   const inBrand = brandWorks(store.full, level);
   const om = buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id) }, Date.now(), orbitKeep(inBrand), { verdictOf: verdictFn(store) });
   const sec = new Map(om.sectors.map(s => [s.id, s]));
@@ -94,7 +95,9 @@ export function mountCouncilMore(host, store, router, { councils, level, works =
   const sum = (k) => rows.reduce((a, r) => a + r[k], 0);
   const all = rollupProgress(rows.flatMap(r => r.live), storeCtx(store, today()));
   const over = councils.filter(c => { const s = sec.get(c.id); return s && s.open > s.wip; }).length;
-  const critical = om.items.reduce((a, i) => a + (i.criticalLate || 0), 0);
+  /* الأعمال ذات المهام الحرجة المتأخرة: بنطاق الصفحة وبمرشّح المدار نفسه (rawMatcher)، فالرقم = قائمته */
+  const at = { f_o: level.orgId || '', ...(level.brandId ? { f_b: level.brandId } : {}), ...(picked ? { f_c: councils.map(c => c.id).join(',') } : {}) };
+  const critical = buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id) }, Date.now(), orbitKeep(rawMatcher(store, parseFilters(at)))).items.filter(i => i.criticalLate > 0).length;
   const done = rows.reduce((a, r) => a + r.all.filter(isDone).length, 0), items = sum('items');
   const note = basisNote(items, works, [{ n: done, label: 'منجزة أو مغلقة' }, { n: items - done - works, label: 'خارج الفترة أو الفلتر' }], 'الأعمال');
   const risks = rows.flatMap(r => r.risks).sort((a, b) => b.late - a.late || a.prog - b.prog).slice(0, 8);
@@ -103,12 +106,12 @@ export function mountCouncilMore(host, store, router, { councils, level, works =
       ${kpi(`متوسط الإنجاز (${coverageText(all.coverage)})`, pctText(all))}
       ${kpi('مراحل ومعالم متأخرة (لا أعمال)', sum('overdue'), sum('overdue') ? 'danger' : '')}
       ${kpi('مجالس تجاوزت حدّ العمل الجاري', over, over ? 'danger' : '')}
-      ${kpi('مهام حرجة متأخرة في الخطط', critical, critical ? 'danger' : '', ctxHref('#orbit?' + new URLSearchParams({ f_o: level.orgId || '', ...pageFilterParams({ flags: { critical: true } }) })))}
+      ${kpi('أعمال بمهام حرجة متأخرة', critical, critical ? 'danger' : '', ctxHref('#orbit?' + new URLSearchParams({ ...at, ...pageFilterParams({ flags: { critical: true } }) })))}
     </div>
     <p class="db-structure tnum">${structure.map(([k, n]) => `<span><b>${sum(k)}</b> ${beside(sum(k), n)}</span>`).join('')} ${basisChip(note)}</p>
     <h4 class="cn-h3">أبرز المخاطر</h4>
     ${risks.length ? `<div class="cn-risk-list">${risks.map(r => riskHtml(r, store.full)).join('')}</div>` : '<div class="cn-empty">لا مراحل متأخرة ✓</div>'}`;
   host.querySelectorAll('[data-risk]').forEach(el => el.addEventListener('click', () => router.navigate('item', { id: el.dataset.risk })));
   /* إشارات الخطط (المهام الحرجة) تُجلب مرة في الخلفية ثم تُعاد هذه الأرقام وحدها */
-  store.loadPlanSignals?.(planSignals).then(fresh => { if (fresh && host.isConnected) mountCouncilMore(host, store, router, { councils, level, works }); });
+  store.loadPlanSignals?.(planSignals).then(fresh => { if (fresh && host.isConnected) mountCouncilMore(host, store, router, { councils, picked, level, works }); });
 }

@@ -90,7 +90,7 @@ export function councilListHtml(store, { orgId = null, params = {}, access, lead
         <h3 class="cc-group-h" id="ccg-${attr(g.key)}">${esc(nm(g.name))}</h3>${groupSummaryHtml(g.summary)}
         <div class="cn-grid">${g.cards.map(card).join('')}</div></section>`).join('');
   return `<section class="cl" data-council-list="cards">${tools}${setup}
-    ${cm.total > 1 ? '<div id="cn-filters"></div>' : ''}${body}
+    ${cm.total > 1 || filter.q || filter.sets.cs?.length ? '<div id="cn-filters"></div>' : ''}${body}
     ${lead ? '' : archivedHtml(store, orgId)}</section>`;
 }
 

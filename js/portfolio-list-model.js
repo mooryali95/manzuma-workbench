@@ -14,9 +14,10 @@ const S = (v) => (v == null ? '' : String(v));
 /**
  * portfolioGroups(ctx, { orgId, q, level }) → { groups, direct, outside, outsideList, total, n (المعروض), all (قبل البحث) }
  *  groups: [{ kind, label, n, works, late, rows }] بترتيب الأنواع؛ الصفوف: الأكثر تأخراً ثم المعرّض ثم ترتيب الكيان ثم الاسم.
+ *  pfs، cs: محافظ أو مجالس مختارة في الرابط؛ at: نطاق القائمة لروابطها («الأعمال ←» و«المخاطر ←»).
  *  direct: أعمال مرتبطة بمجالس الكيان بلا محفظة (تُسرد ولا تُعدّ). total: أعمال المحافظ المعروضة + outside.
  */
-export function portfolioGroups(ctx, { orgId = null, q = '', level = {}, pfs = null } = {}) {
+export function portfolioGroups(ctx, { orgId = null, q = '', level = {}, pfs = null, cs = null } = {}) {
   const org = orgId === NO_ORG ? LENS_NO_ORG : S(orgId);
   const std = new Set(PORTFOLIO_KINDS.map(k => k.id));
   const orgRank = new Map(ctx.rows.map((r, i) => [r.id, i])), orgName = new Map(ctx.rows.map(r => [r.id, r.name]));
@@ -41,6 +42,6 @@ export function portfolioGroups(ctx, { orgId = null, q = '', level = {}, pfs = n
   const direct = new Map();
   if (org && !pfs) for (const c of ctx.councils) if (ctx.orgOfCouncil(c) === org) for (const w of directInto(ctx, c.id)) if (!direct.has(w.id)) direct.set(w.id, { ...w, council: c.name_ar || '', councilId: S(c.id) });
   const outsideList = pfs || S(q).trim() ? [] : outsideWorks(ctx, org || null, level);
-  return { at: { ...(level.brandId ? { f_b: S(level.brandId) } : {}), ...(pfs ? { f_pf: [...pfs].join(',') } : {}) }, groups, direct: [...direct.values()], outside: outsideList.length, outsideList, n: rows.length, all: mine.length,
+  return { at: { ...(level.brandId ? { f_b: S(level.brandId) } : {}), ...(pfs ? { f_pf: [...pfs].join(',') } : cs ? { f_c: [...cs].join(',') } : {}) }, groups, direct: [...direct.values()], outside: outsideList.length, outsideList, n: rows.length, all: mine.length,
     total: org || pfs || S(q).trim() ? groups.reduce((a, g) => a + g.works, 0) + outsideList.length : countedRows(ctx).length };
 }

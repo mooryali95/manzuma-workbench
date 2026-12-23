@@ -198,7 +198,7 @@ function drawPortfolios(host, store, router, { B, level, params, lead, href, aga
   const sw = (on, extra, label) => `<a class="db-sort-btn${on ? ' on' : ''}" href="${attr(href({ tab: 'portfolios', ...F?.params, ...extra }))}"${on ? ' aria-current="true"' : ''}>${label}</a>`;
   host.innerHTML = `<div class="cc-bar-tools"><div class="db-sort" role="group" aria-label="ترتيب المحافظ">${sw(!grid, {}, 'بالنوع')}${sw(grid, { by: 'council' }, 'بالمجلس')}</div></div>
     ${grid ? entityGridHtml(store, { level, works: B.works.filter(inPf), today: B.today, councils: F?.councils })
-    : portfolioListHtml(store, portfolioGroups(B.ctx, { orgId: level.orgId, q: portfolioQuery(), level, pfs: F?.pfs }), { orgId: level.orgId, lead, canFinance: !!store.canFinance })}`;
+    : portfolioListHtml(store, portfolioGroups(B.ctx, { orgId: level.orgId, q: portfolioQuery(), level, pfs: F?.pfs, cs: F?.councils }), { orgId: level.orgId, lead, canFinance: !!store.canFinance })}`;
   if (!grid) bindPortfolioList(host, store, router, { again, kind: S(params.k) });
 }
 

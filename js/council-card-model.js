@@ -7,7 +7,7 @@
  * البيانات نفسها التي تقرأها «المقاعد» و«المتطلبات» و«نظرة»: seatsOf/seatSummary وreqsOf/reqSummary (لا حساب ثانٍ).
  * نموذج نقي: يقرأ full ولا يكتب؛ المستوى بـapplyLevel، والصلاحية بدالة canSee.
  */
-import { applyLevel, TOP, liveOrg, liveBrand, brandInOrg } from './level-model.js';
+import { applyLevel, TOP, liveOrg, liveBrand, brandInOrg, brandScopeCouncilIds } from './level-model.js';
 import { seatsOf, seatSummary, SEAT_STATES } from './seats-model.js';
 import { reqsOf, reqSummary } from './reqs-model.js';
 import { resolveKind, kindList, COUNCIL_KINDS } from './kind-model.js';
@@ -21,14 +21,15 @@ const norm = (t) => S(t).trim().replace(/\s+/g, ' ');
 const nameOf = (r) => r?.name_ar || r?.name || '';
 /* T4: رابط صفحة المجلس الواحد، وsec يقفز إلى قسمها (seats|reqs|tasks|works|links|compare|terms) */
 export const councilHref = (id, sec = '') => `#council?id=${encodeURIComponent(S(id))}${sec ? '&sec=' + sec : ''}`;
-/* رابط المجلس بجوار رقم يحمل المستوى الذي عُدّ به: براند في القمة يبقى عند فتح المجلس، فلا تتسع القائمة عن رقمها.
-   مجلس في كيان ليس من كيانات البراند لا مستوى له فيه: أعماله تُفتح في «الأعمال» ببراندها ومجلسها. */
+/* رابط المجلس بجوار رقم يحمل المستوى الذي عُدّ به، فتعدّ صفحته ما عدّه الرقم ولو كان صفراً: البراند داخل كيان المجلس،
+   وحيث لا مستوى للبراند هناك (كيان غير مرتبط به، أو مجلس بلا عمل منه، أو مجلس براند آخر) البراند في القمة (f_o=).
+   ولا وسم مجلس في الرابط: الوسم يبقى بعد المغادرة ويمسح الفترة والوسوم المختارة. */
 export function councilLink(full, id, level = {}, sec = '') {
   const href = councilHref(id, sec), b = S(level?.brandId);
   if (!b) return href;
   const c = (full?.councils || []).find(x => S(x.id) === S(id)), org = liveOrg(full, c?.org_id) ? S(c.org_id) : '';
-  if (org && !brandInOrg(full, b, org)) return sec === 'works' ? '#board?' + new URLSearchParams({ f_o: '', f_b: b, xc: S(id) }) : href;
-  return href + '&' + new URLSearchParams({ f_o: org, f_b: b });
+  const inside = org && (!c.brand_id || S(c.brand_id) === b) && brandInOrg(full, b, org) && brandScopeCouncilIds(full, b, org).includes(S(id));
+  return href + '&' + new URLSearchParams({ f_o: inside ? org : '', f_b: b });
 }
 
 export const CARD_STATUS = {

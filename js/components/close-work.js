@@ -204,6 +204,10 @@ export function closeChipFor(store, idOrRow) {
     : '<span class="cw-chip is-good" data-close-chip="closed">مكتمل ✓</span>';
 }
 
+/* شارة أي عمل منجز في قائمة: المغلق رسمياً، والملغى، والمكتمل بالحالة القديمة */
+export const doneChipHtml = (store, r) => (isClosed(r) ? closeChipFor(store, r) : isCancelled(r) ? '<span class="cw-chip is-muted" data-close-chip="cancelled">ملغى</span>'
+  : '<span class="cw-chip is-good" data-close-chip="completed">مكتمل</span>');
+
 /* القسم المطوي «المكتملة (n)» بتاريخ الإغلاق: لقوائم المحفظة والمفهوم وجدول الأعمال */
 export function closedSectionHtml(store, rows = [], { label = 'المكتملة' } = {}) {
   /* D1: المكتمل بالحالة القديمة بلا إغلاق رسمي يدخل أيضاً (المرسِل يصفّي بـhealth-model.isDone) */
@@ -213,8 +217,7 @@ export function closedSectionHtml(store, rows = [], { label = 'المكتملة'
     <summary>${esc(list.some(r => !isClosed(r) && isCancelled(r)) && label === 'المكتملة' ? 'المكتملة والملغاة' : label)} <span class="tnum">(${list.length})</span></summary>
     <ul class="cw-closed-list" role="list">${list.map(r => `<li data-closed-row="${attr(r.id)}">
       <a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(nm(r.name || r.name_ar || '—'))}</a>
-      ${isClosed(r) ? closeChipFor(store, r) : isCancelled(r) ? '<span class="cw-chip is-muted" data-close-chip="cancelled">ملغى</span>'
-        : '<span class="cw-chip is-good" data-close-chip="completed">مكتمل</span>'}
+      ${doneChipHtml(store, r)}
       ${isClosed(r) ? `<span class="cw-closed-date">أُغلق ${esc(dualDate(String(r.closed_at).slice(0, 10)))}</span>`
         : isCancelled(r) ? '' : '<span class="cw-closed-date" data-closed-informal>لم يُغلق رسمياً بعد</span>'}</li>`).join('')}</ul>
   </details>`;

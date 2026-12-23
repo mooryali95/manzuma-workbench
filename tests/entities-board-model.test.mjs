@@ -11,7 +11,8 @@ import { councilLink } from '../js/council-card-model.js';
 import { NO_ORG } from '../js/entity-group-model.js';
 import { lifeOf } from '../js/lifecycle-model.js';
 import { riyadhToday } from '../js/dates.js';
-import { worksAtLevel, verdictTally } from '../js/health-model.js';
+import { worksAtLevel, worksInCouncils, verdictTally } from '../js/health-model.js';
+import { resolveLevel } from '../js/level-model.js';
 
 const TODAY = riyadhToday();
 const FEATURES = { orgs: true, councilSeats: true, councilReqs: true, links: true, itemLinks: true };
@@ -140,8 +141,27 @@ test('براند في القمة: رابط كل رقم يحمل مستواه، �
   const whole = rowOf(board(full), 'org_a');
   assert.deepEqual([whole.linkedBrands, whole.associated], [1, 1]);
   assert.match(whole.portfolios.find(p => p.kind === 'growth').href, /^#portfolio\?pf=pf_a_exec$/);
-  /* مجلس خارج كيانات البراند: أعماله ببراندها ومجلسها في «الأعمال» */
-  assert.deepEqual(P(councilLink(full, 'c_c_exec', { brandId: 'b1' }, 'works')), { f_o: '', f_b: 'b1', xc: 'c_c_exec' });
+  /* مجلس خارج كيانات البراند، أو بلا عمل منه: صفحته بالبراند في القمة، بلا وسم مجلس يبقى بعد المغادرة */
+  assert.deepEqual(P(councilLink(full, 'c_c_exec', { brandId: 'b1' }, 'works')), { id: 'c_c_exec', sec: 'works', f_o: '', f_b: 'b1' });
+  assert.deepEqual(P(councilLink(full, 'c_m_founding', { brandId: 'b1' })), { id: 'c_m_founding', f_o: '', f_b: 'b1' });
+});
+
+test('رقم أعمال كل مجلس ببراند = ما تعدّه صفحته من الرابط نفسه: المشترك والغريب والصفر وبراند المجلس', () => {
+  const full = seed(f => {
+    f.brands.push({ id: 'b1', name: 'براند', org_id: 'org_m', is_active: true }, { id: 'b2', name: 'براند المجلس', org_id: 'org_m', is_active: true }); f.brand_orgs = [{ id: 'bo', brand_id: 'b1', org_id: 'org_a' }];
+    for (const id of ['w_a_exec_late', 'w_m_exec_ok', 'w_c_exec_ok', 'w_m_trustees_ok']) for (const t of ['products', 'projects']) { const w = f[t].find(x => x.id === id); if (w) w.brand_id = 'b1'; }
+    f.councils.find(c => c.id === 'c_m_trustees').brand_id = 'b2';
+  });
+  const seen = {};
+  for (const at of [{ orgId: null, brandId: 'b1' }, { orgId: 'org_m', brandId: 'b1' }]) for (const r of board(full, { level: at }).rows) for (const c of r.councils.filter(c => c.id)) {
+    const level = resolveLevel('council', Object.fromEntries(new URLSearchParams(c.href.split('?')[1])), full);
+    assert.equal(level.brandId, 'b1', c.id + ': البراند باقٍ');
+    assert.equal(worksInCouncils({ full }, [c.id], { level }).length, c.works, c.id);
+    seen[c.id] = c.works;
+  }
+  assert.deepEqual([seen.c_m_founding, seen.c_m_exec, seen.c_m_trustees, seen.c_a_exec, seen.c_c_exec], [0, 1, 1, 1, 1]);
+  /* والبراند المحفوظ (لا المكتوب في الرابط) لا يتبع مجلساً خارج نطاقه */
+  assert.equal(resolveLevel('council', { id: 'c_m_founding', f_b: 'b1' }, full).brandId, null);
 });
 
 test('🔗 المشترك يشمل المغلق كما في المجالس وصفحته، ومجلس كيان مؤرشف لا يُذكر مرتبطاً', () => {

@@ -144,7 +144,7 @@ function linkedRow(ctx, id, roles) {
   const { t, r } = ctx.items.get(id);
   const c = (ctx.full?.councils || []).find(x => S(x.id) === S(resolveHome(r, ctx.full).councilId));
   const org = c?.org_id ? (ctx.full?.orgs || []).find(o => S(o.id) === S(c.org_id) && live(o)) : null;
-  return { ...ctx.workOf(t, r), linked: true, home: homeOf(ctx.full, r)?.label || '', orgName: org?.name_ar || org?.name || 'بلا كيان', roles: [...roles].map(k => LINK_ROLES[k]?.ar || k) };
+  return { ...ctx.workOf(t, r), linked: true, done: isDone(r) ? r : null, home: homeOf(ctx.full, r)?.label || '', orgName: org?.name_ar || org?.name || 'بلا كيان', roles: [...roles].map(k => LINK_ROLES[k]?.ar || k) };
 }
 const byName = (a, b) => a.name.localeCompare(b.name, 'ar');
 /* الأعمال المرتبطة بمحفظة من خارجها (🔗) */

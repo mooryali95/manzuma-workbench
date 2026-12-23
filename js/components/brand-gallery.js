@@ -50,16 +50,17 @@ function brandCard(store, x, { orgId = null } = {}) {
 export const galleryBrands = (store, { q = '', brandId = '' } = {}) => (store.brands || []).filter(x => (!brandId || S(x.id) === S(brandId))
   && textMatch(q, x.name, x.description, ...(store.orgsEnabled ? brandLiveOrgs(store.full, rowOf(store, x)).map(id => orgName(store, id)) : [])));
 
+const NO_MATCH = 'لا براندات تطابق البحث.';
 export function brandGalleryHtml(store, { orgId = null, q = '', brandId = '' } = {}) {
   const list = galleryBrands(store, { q, brandId });
   if (orgId) {
     const seen = new Set(list.map(x => S(x.id)));
     const groups = orgBrandGroups(store.full, orgId).map(g => ({ ...g, brands: g.brands.map(b => list.find(x => S(x.id) === S(b.id))).filter(b => b && seen.has(S(b.id))) })).filter(g => g.brands.length);
-    if (!groups.length) return '<p class="tk-empty">لا براندات لهذا الكيان.</p>';
+    if (!groups.length) return `<p class="tk-empty">${q ? NO_MATCH : 'لا براندات لهذا الكيان.'}</p>`;
     return groups.map(g => `<section class="bx-rel" data-bgroup="${attr(g.id === PRIMARY ? 'primary' : g.id)}"><h3 class="eg-kind-h">${esc(g.label)} <small class="tnum">${g.brands.length}</small></h3>
       <div class="bx-gallery" aria-label="${attr(g.label)}">${g.brands.map(x => brandCard(store, x, { orgId })).join('')}</div></section>`).join('');
   }
-  if (!list.length) return `<p class="tk-empty">${q ? 'لا براندات تطابق البحث.' : 'لا براندات بعد.'}</p>`;
+  if (!list.length) return `<p class="tk-empty">${q ? NO_MATCH : 'لا براندات بعد.'}</p>`;
   const cards = (arr) => arr.map(x => brandCard(store, x)).join('');
   return `<section class="bx-gallery${store.orgsEnabled ? ' eg-flow' : ''}" aria-label="كل البراندات">${store.orgsEnabled
     ? entityGroupsHtml(groupByEntity(list, () => null, store.full, { kindType: null, getOrgId: x => brandLiveOrgs(store.full, rowOf(store, x))[0] ?? null }), cards, { isOwner: isOwnerOf(store), orgTag: 'h3', showKinds: false })
