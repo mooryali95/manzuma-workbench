@@ -132,7 +132,7 @@ function decisionsHtml(m, level) {
   return `<section class="card og-card" data-sec="decisions" data-n="${n}">
     <h2>قرارات معلّقة <small class="tnum">${n}</small></h2>
     ${n ? `<ul>${D.planHref ? `<li><span>خطة ${m.year} المقترحة</span><a class="ck-act" href="${attr(D.planHref)}" data-ck-act="approval" data-exec-approve>اعتمد</a></li>` : ''}${D.rows.slice(0, DEC_MAX).map(d =>
-      `<li><a href="${attr(d.href)}" data-decision="${attr(d.id)}">${esc(nm(d.title))}</a><small class="it-muted">${esc(d.sub)}</small></li>`).join('')}</ul>
+      `<li><a href="${attr(`#item?id=${enc(d.id)}&tab=decisions`)}" data-decision="${attr(d.id)}">${esc(nm(d.title))}</a><small class="it-muted">${esc(d.sub)}</small></li>`).join('')}</ul>
       ${D.rows.length > DEC_MAX ? `<p><a href="${attr(decHref(level))}">كل القرارات (${n}) ←</a></p>` : ''}` : '<p class="it-muted">لا قرارات معلّقة.</p>'}
   </section>`;
 }
