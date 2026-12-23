@@ -246,8 +246,6 @@ a.sx-row:hover{ background:var(--paper-cream); }
   background:linear-gradient(135deg, var(--brand-green-deep), var(--brand-green)); border-radius:var(--r-lg); box-shadow:var(--shadow-2); }
 .hub-tab{ display:flex; align-items:center; gap:10px; padding:10px 14px; border-radius:var(--r-md); color:var(--on-brand-a82);
   text-decoration:none; transition:background .15s, color .15s; min-width:0; flex:1 1 0; }
-.hub-tab.minor{ flex:0 0 auto; border-inline-start:1px solid var(--white-a14); border-start-start-radius:0; border-end-start-radius:0; }
-.hub-tab.minor.on{ border-radius:var(--r-md); }
 .hub-n{ font-style:normal; font-size:12px; min-width:18px; text-align:center; display:inline-block; line-height:16px; font-weight:800; background:var(--brand-gold); color:var(--brand-green-deep); border-radius:var(--r-pill); padding:0 6px; vertical-align:middle; }
 .hub-tab:hover{ background:var(--white-a08); color:var(--paper); }
 .hub-tab:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:1px; }

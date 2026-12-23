@@ -565,7 +565,7 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 }
 
 .tools-item{
-  border:none; background:none; cursor:pointer; text-align:right;
+  border:none; background:none; cursor:pointer; text-align:right; font-family:inherit;
   padding:9px 12px; border-radius:var(--r-sm); font-size:var(--fs-sm); color:var(--ink-1);
 }
 .tools-item:hover{ background:var(--black-a05); }
@@ -597,8 +597,6 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   .app-header .h1.brand{ font-size:22px; margin:0; }
   .brand-sub{ min-width:0; }
   .brand-sub .ver{ display:none; }
-  .council-chip{ font-size:var(--fs-sm); padding:3px 10px; max-width:52vw;
-    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; }
   .app-header .rhs{ flex-wrap:nowrap; gap:6px; flex:none; }
   .app-header .conn{ display:none; }
   .btn-search span, .btn-search kbd{ display:none; }

@@ -34,12 +34,12 @@ export function syncEntityBar({ org = null, own = false, open = true } = {}) {
   if (!org) { el.innerHTML = ''; show(false); return; }
   const id = encodeURIComponent(org.id);
   el.innerHTML = open ? `<a href="#org?o=${id}&amp;f_o=${id}" data-entity-bar="${attr(org.id)}">${esc(org.name)}</a>` : `<span data-entity-bar="${attr(org.id)}">${esc(org.name)}</span>`;
-  if (!own) { show(true); return; }
-  const h = document.querySelector('#app-root [data-org-name], #app-root h1');
-  show(false);
   /* في صفحة الكيان الاسم يعيد إلى أعلاها */
-  el.firstElementChild.addEventListener('click', (e) => { e.preventDefault(); window.scrollTo({ top: 0 }); });
-  if (!h || !window.IntersectionObserver) return;
+  if (own) el.firstElementChild.addEventListener('click', (e) => { e.preventDefault(); window.scrollTo({ top: 0 }); });
+  /* عنوان مرسوم فعلاً؛ وبلا عنوان يبقى الاسم ظاهراً */
+  const h = own && window.IntersectionObserver ? [...document.querySelectorAll('#app-root [data-org-name], #app-root h1')].find(x => x.getClientRects().length) : null;
+  if (!h) { own = false; show(true); return; }
+  show(false);
   seen = new IntersectionObserver(([x]) => { if (h.isConnected) show(!x.isIntersecting && x.boundingClientRect.top < 0); });
   seen.observe(h);
 }
