@@ -1396,9 +1396,6 @@ a.tools-item{ display:block; text-decoration:none; color:inherit; }
 
 /* ═══ R2: الوضع يصل إلى الصفحة (الألوان والكثافة من tokens.css) ═══ */
 body[data-mode]{ border-top:var(--mode-strip-h) solid var(--mode-strip); }
-.mode-badge{ display:inline-flex; align-items:center; padding:2px 10px; border-radius:999px; font-size:var(--fs-xs, .75rem); font-weight:700;
-  background:var(--mode-badge-bg); color:var(--mode-badge-ink); white-space:nowrap; }
-@media (max-width:640px){ .mode-badge{ display:none; } }
 body[data-mode="ops"] .td-row, body[data-mode="ops"] .bd-row{ padding-block:var(--mode-row-pad); }
 /* الملخص التنفيذي */
 .ex{ display:grid; gap:var(--mode-gap); }
@@ -1463,10 +1460,11 @@ ul.lead-cards > li{ display:grid; min-width:0; }
 .bd-kpis + .kpi-basis, .bd-kpis ~ .kpi-gl{ margin-top:var(--s-2); }
 @media (max-width:640px){ .kpi-gl-list{ position:static; width:auto; margin-top:6px; } }
 
-/* T2: سطر الشرح تحت مفتاح الوضع (الوضعان صفحاتهما واحدة؛ الفرق البداية والكثافة والأفعال) */
-.mode-box{ display:inline-flex; flex-direction:column; align-items:center; gap:1px; }
-.mode-note{ margin:0; font-size:10.5px; line-height:1.3; color:var(--ink-3); white-space:nowrap; }
-@media (max-width:1100px){ .mode-note{ display:none; } }
+.mode-box{ display:inline-flex; position:relative; }
+/* «الأدوات» باسمها على الشاشة العريضة، وبأيقونتها وحدها دونها */
+.btn-tools{ display:inline-flex; align-items:center; gap:6px; }
+@media (max-width:1500px){ .btn-tools-tx, .user-email{ display:none; } }
+@media (max-width:1200px){ .btn-search span, .btn-search kbd{ display:none; } }
 .mode-mi-note{ font-weight:400; color:var(--ink-3); white-space:normal; }
 /* T2: «اليوم» بند باسمه في الشريط (ومنه شارة المهام) */
 .nav-link .nav-badge{ margin-inline-start:2px; }

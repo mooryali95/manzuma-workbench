@@ -199,14 +199,12 @@ export function buildNav(access = null) {
    والكثافة (tokens.css)، والأفعال الظاهرة (القيادة قراءة إلا اعتماد القرار وهدف السنة).
    الوضع لا يمنح صلاحية: الصلاحيات تُطبَّق فوقه كما هي. التفضيل القديم «المتقدم» (wb_nav_advanced=1) يُرحَّل إلى «التشغيل». */
 export const MODES = [
-  { key: 'lead', label: 'القيادة', badge: 'القيادة: ملخص للقرار', hint: 'ملخص للقرار: الصفحات نفسها للقراءة، والفعل اعتماد القرار وهدف السنة' },
-  { key: 'ops',  label: 'التشغيل', badge: 'التشغيل: مكتب العمل اليومي', hint: 'مكتب العمل اليومي: الصفحات نفسها بالإضافة والتحرير والأدوات' }
+  { key: 'lead', label: 'القيادة', hint: 'ملخص للقرار: الصفحات نفسها للقراءة، والفعل اعتماد القرار وهدف السنة' },
+  { key: 'ops',  label: 'التشغيل', hint: 'مكتب العمل اليومي: الصفحات نفسها بالإضافة والتحرير والأدوات' }
 ];
-/* T2: سطر الشرح تحت مفتاح الوضع */
+/* T2: وصف مفتاح الوضع (لقارئ الشاشة، وظاهراً في قائمة الحساب) */
 export const MODE_NOTE = 'القيادة: ملخص للقرار — التشغيل: مكتب العمل اليومي';
 export const DEFAULT_MODE = 'lead';
-/* R2: شارة الوضع بجوار المفتاح */
-export const modeBadge = (mode = DEFAULT_MODE) => (MODES.find(m => m.key === mode) || MODES[0]).badge;
 export const MODE_PREF = 'wb_nav_mode';
 export const LEGACY_ADVANCED_PREF = 'wb_nav_advanced';
 /* modePref: القيمة المحفوظة للوضع؛ advancedPref: تفضيل «المتقدم» القديم */

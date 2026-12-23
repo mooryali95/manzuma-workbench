@@ -143,8 +143,6 @@
   --mode-num-fs:     2rem;
   --mode-exception:  var(--danger);
   --mode-calm:       var(--ink-1);
-  --mode-badge-bg:   var(--softer);
-  --mode-badge-ink:  var(--ink-2);
 }
 body[data-mode="lead"]{
   --mode-strip-h:    4px;
@@ -152,16 +150,12 @@ body[data-mode="lead"]{
   --mode-card-pad:   24px;
   --mode-row-pad:    14px;
   --mode-num-fs:     3rem;
-  --mode-badge-bg:   var(--id-teal-bg);
-  --mode-badge-ink:  var(--id-teal);
 }
 body[data-mode="ops"]{
   --mode-gap:        8px;
   --mode-card-pad:   10px;
   --mode-row-pad:    6px;
   --mode-num-fs:     1.6rem;
-  --mode-badge-bg:   var(--id-gold-bg);
-  --mode-badge-ink:  var(--id-gold-ink);
 }
 
 /* ═══ v5.1 — Design Tokens: مصدر الحقيقة الواحد ═══ */
