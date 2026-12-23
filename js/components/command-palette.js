@@ -84,7 +84,7 @@ function pagesIndex() {
   /* ما لا اختصار له: أزرار «الكيانات» وأدواتها */
   pages.push({ kind: 'page', name: 'كل المجالس', sub: 'الكيانات · المجالس بنوعها', href: '#councils?gv=councils&f_o=' });
   if (see('portfolios')) pages.push({ kind: 'page', name: 'الأعمال', sub: 'جدول أعمال المحافظ', href: '#board' });
-  if (see('portfolios') && (!access || access.canFinance !== false)) pages.push({ kind: 'page', name: 'المخاطر', sub: 'سجل مخاطر الأعمال', href: '#risks' });
+  if (see('portfolios') && store.canFinance !== false) pages.push({ kind: 'page', name: 'المخاطر', sub: 'سجل مخاطر الأعمال', href: '#risks' });
   if (store.full?.features?.councilReqs) pages.push({ kind: 'page', name: 'قوالب المتطلبات', sub: 'متطلبات كل نوع مجلس', href: '#reqs?tpl=1' });
   if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة الكبرى', sub: 'الخريطة · شجرة', href: '#map?mt=tree' });
   /* T5: أوضاع الخريطة الثلاثة بأسمائها */

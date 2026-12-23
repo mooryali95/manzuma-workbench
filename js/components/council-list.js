@@ -29,12 +29,12 @@ const filter = getFilter('councils');
 let last = null;   /* نموذج آخر رسمة، يقرؤه الربط بعدها مباشرة */
 
 /* «محافظ 2 · أعمال 5 · متأخر 1»: عدّاد الحكم الواحد بموطن العمل، والسطر رابط إلى أعمال المجلس */
-function worksLine(B, counts, c) {
+function worksLine(B, counts, c, href) {
   if (!B.seePf) return '';
   const inTag = taggedCouncils(), id = S(c.id);
   if (inTag && !inTag.has(id)) return '<p class="cc-works muted" data-cc-works="out">خارج الفلتر</p>';
   const x = counts.get(id) || { works: 0, late: 0 }, pfs = B.ctx.portfolios.filter(p => p.councilId === id).length;
-  return `<a class="cc-works tnum" href="${attr(councilHref(id, 'works'))}" data-cc-works="${x.works}" data-late="${x.late}">محافظ ${pfs} · أعمال ${x.works}${x.late ? ` · <b class="cc-late">متأخر ${x.late}</b>` : ''}</a>`;
+  return `<a class="cc-works tnum" href="${attr(href)}" data-cc-works="${x.works}" data-late="${x.late}">محافظ ${pfs} · أعمال ${x.works}${x.late ? ` · <b class="cc-late">متأخر ${x.late}</b>` : ''}</a>`;
 }
 const linkedHtml = (n) => n ? `<p class="cn-desc" data-linked-n="${n}" title="أعمال موطنها في مكان آخر وتعمل لهذا المجلس">🔗 ${n} ${n === 1 ? 'عمل مرتبط' : 'أعمال مرتبطة'} من خارجه</p>` : '';
 
@@ -77,7 +77,7 @@ export function councilListHtml(store, { orgId = null, params = {}, access, lead
   const card = (cc) => {
     const c = cc.council, can = !lead && canActOn(store, c), manage = !lead && canEditSeats(store, c) && !c._virtual && store.canWrite && store.councilsEnabled;
     return councilCardHtml(cc, { can, color: c.color || '',
-      extra: worksLine(B, counts, c) + linkedHtml(B.linkedBy.get(cc.id))
+      extra: worksLine(B, counts, c, cc.hrefs.works) + linkedHtml(B.linkedBy.get(cc.id))
         + (ownStatus(c) === 'paused' ? `<p class="cn-desc"><span class="badge-paused">${STATUS_LABEL.paused}</span></p>` : ''),
       tools: (lead || c._virtual ? '' : `<button class="btn-icon sm" type="button" data-cx-tag="${attr('c:' + cc.id)}" aria-label="صفِّ بـ«${attr(cc.name)}»" title="صفِّ بهذا المجلس">⌖</button>`) + (manage ? `<button class="btn-icon sm" type="button" data-edit="${attr(cc.id)}" aria-label="تعديل «${attr(cc.name)}»" title="تعديل">✎</button>
         <button class="btn-icon sm" type="button" data-sheet="${attr(cc.id)}" aria-haspopup="menu" aria-label="إدارة «${attr(cc.name)}»" title="إدارة…">⚙</button>` : '') });
@@ -113,7 +113,7 @@ export function bindCouncilList(root, store, router, { again = () => router.refr
   const on = (sel, fn) => root.querySelectorAll(sel).forEach(el => el.addEventListener('click', (e) => { e.stopPropagation(); fn(el); }));
   root.querySelectorAll('[data-enter]').forEach(el => el.addEventListener('click', (e) => {
     if (e.target.closest('[data-enter]') !== el || e.target.closest('[data-edit],[data-sheet],[data-cc-request],[data-cc-schedule],[data-meeting],[data-cx-tag],a')) return;
-    router.navigate('council', { id: el.dataset.enter });
+    location.hash = cardOf.get(el.dataset.enter)?.hrefs.open || councilHref(el.dataset.enter);
   }));
   on('[data-meeting]', el => router.navigate('meeting', { c: el.dataset.meeting }));
   on('[data-cc-request]', el => { const c = cardOf.get(el.dataset.ccRequest); if (c) requestCardCompletion(store, c, { after: again }); });

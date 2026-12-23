@@ -8,7 +8,7 @@ import { verdictOf, worksAtLevel } from '../health-model.js';
 import { isPendingDecision } from '../kpi-model.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { applyLevel, brandWorks } from '../level-model.js';
-import { buildCouncilCards } from '../council-card-model.js';
+import { buildCouncilCards, councilLink } from '../council-card-model.js';
 import { incomingCouncilCounts, linksOn } from '../links-model.js';
 import { seatsOn } from '../seats-model.js';
 import { reqsOn } from '../reqs-model.js';
@@ -25,11 +25,15 @@ export const ownerHere = (store) => (store.auth ? isOwnerOf(store) : store.adapt
 /* المستخدم المحصور بمجالس بعينها: لا يرى إلا كياناتها */
 const limited = (store) => !!store.auth && !store.auth.isOwner && !!store.auth.councilRows?.length;
 
-/* هل يُذكر هذا الكيان لهذا المستخدم؟ المحصور ومن بلا «المحافظ» و«الهيكل»: كيان له مجلس يراه وحده */
+/* الكيانات الممنوحة له بالاسم (wb_org_access)، ولو بلا مجلس بعد */
+const grantedOrgs = (store) => new Set((store.auth?.councilRows || []).filter(r => r.org_id != null).map(r => S(r.org_id)));
+
+/* هل يُذكر هذا الكيان لهذا المستخدم؟ المحصور ومن بلا «المحافظ» و«الهيكل»: كيان مُنح له، أو له مجلس يراه، وحده.
+   والمؤرشف كذلك (صفحته تقول إنه مؤرشف)، فالمجالس من البيانات لا من قائمة الحية */
 export function visibleOrg(store, orgId, access = viewAccess(store)) {
   if (!store.orgById?.(orgId) || store.orgById(orgId).deleted_at) return false;
   return !(limited(store) || (!seesPortfolios(access) && access.canSee('tree') === false))
-    || (store.councils || []).some(c => !c._virtual && S(c.org_id) === S(orgId));
+    || grantedOrgs(store).has(S(orgId)) || (store.full?.councils || store.councils || []).some(c => !c.deleted_at && !c._virtual && S(c.org_id) === S(orgId));
 }
 
 /**
@@ -48,7 +52,7 @@ export function boardContext(store, { level = { orgId: null, brandId: null }, co
   const works = seePf ? worksAtLevel(store, level, access).filter(w => !councils || ids.has(S(resolveHome(w, full).councilId))) : [];
   const ctx = lensContext(full, {
     today, councils: list, restricted: !level.orgId && (limited(store) || (!!level.brandId && !whole) || (!seePf && !seeTree)),
-    orgs: store.orgsEnabled ? store.orgs : [], org: level.orgId || '', councilKinds: councilTypes(store.councilKinds), portfolioKinds: store.portfolioKinds,
+    granted: limited(store) && !level.brandId ? grantedOrgs(store) : null, orgs: store.orgsEnabled ? store.orgs : [], org: level.orgId || '', councilKinds: councilTypes(store.councilKinds), portfolioKinds: store.portfolioKinds,
     healthOf: (r) => verdictOf(store, r, today), statusOf: (r, t) => store.life?.status?.(t, r) || 'active',
     works, within: brandWorks(full, level)
   });
@@ -62,6 +66,7 @@ export function boardContext(store, { level = { orgId: null, brandId: null }, co
 export function contextCards(store, B, opts = {}) {
   const cm = buildCouncilCards(store.full, { councils: B.councils, today: B.today, seatsOn: seatsOn(store), reqsOn: reqsOn(store),
     pendingOf: B.pendingOf, group: 'type', other: true, sort: 'incomplete', ...opts });
+  for (const c of cm.all) c.hrefs = { ...c.hrefs, open: councilLink(store.full, c.id, B.level), ...Object.fromEntries(['seats', 'reqs', 'works'].map(s => [s, councilLink(store.full, c.id, B.level, s)])) };
   for (const c of cm.all) if (c.kind) c.kind = { ...c.kind, label: councilTypeLabel(c.kind.id, c.kind.label) };
   for (const g of cm.groups) g.name = councilTypeLabel(g.key, g.name);
   return cm;

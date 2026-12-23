@@ -12,8 +12,8 @@ import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 /* works: أعمال المستوى المعدودة (worksAtLevel)، وlevel { orgId, brandId } */
-export function entityGridHtml(store, { level, works, today }) {
-  const G = entityGrid(store.full || {}, { orgId: level.orgId, works, healthOf: (r) => verdictOf(store, r, today), portfolioKinds: store.portfolioKinds || [] });
+export function entityGridHtml(store, { level, works, today, councils = null }) {
+  const G = entityGrid(store.full || {}, { orgId: level.orgId, councils, works, healthOf: (r) => verdictOf(store, r, today), portfolioKinds: store.portfolioKinds || [] });
   if (!G.cols.length) return '<p class="it-muted" data-grid-empty>لا مجالس لهذا الكيان بعد.</p>';
   const cell = (r, c) => {
     const key = cellKey(r.id, c.id), x = G.cells[key];

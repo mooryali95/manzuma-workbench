@@ -13,6 +13,9 @@ import { brandLiveOrgs } from '../level-model.js';
 import { orgBrandGroups, PRIMARY } from '../brand-journey-model.js';
 import { textMatch, getFilter, syncFilter, saveFilter } from '../filter-model.js';
 import { renderFilterPanel } from './filter-panel.js';
+import { viewAccess } from './cockpit.js';
+import { visibleOrg } from './board-context.js';
+import { seesPortfolios } from '../visible-works.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -21,6 +24,7 @@ const orgName = (store, id) => { const o = (store.full?.orgs || []).find(r => S(
 
 /* بطاقة البراند: منتجه ومفهومه ومحفظته، وخطته، وتطبيقاته */
 function brandCard(store, x, { orgId = null } = {}) {
+  const access = viewAccess(store), see = (id) => visibleOrg(store, id, access), seePf = seesPortfolios(access);   /* الخط والمحفظة والمنتج والخطة لمن يرى «المحافظ» وحده */
   const H = store.hierarchy, o = store.brandOrigin(x.id), on = H.nodes.get('item:' + o?.id);
   const path = on ? pathOf(H.nodes, on.key) : [];
   const concept = path.find(n => n.kind === 'concept') || (on ? H.nodes.get('concept:' + on.lineId) : null), pf = path.find(n => n.kind === 'portfolio');
@@ -30,15 +34,15 @@ function brandCard(store, x, { orgId = null } = {}) {
   const nApps = H.list.filter(n => n.level === 'item' && S(n.brandId) === S(x.id) && n.key !== on?.key).length;
   const orgs = store.orgsEnabled ? brandLiveOrgs(store.full, rowOf(store, x)) : [];
   const linked = !!orgId && orgs[0] !== S(orgId);
-  const also = linked ? orgs.slice(0, 1) : orgs.slice(1);
+  const also = (linked ? orgs.slice(0, 1) : orgs.slice(1)).filter(see);
   return `<a class="bx-card" href="#brands?b=${attr(encodeURIComponent(x.id))}" data-brand="${attr(x.id)}"${linked ? ' data-linked="1"' : ''} style="--br:${attr(x.color || 'var(--brand-gold-deep)')}">
-      <span class="bx-top"><b class="bx-name">◆ ${esc(nm(x.name))}</b>${!o ? '<span class="bx-tag">بلا منتج</span>' : ''}</span>
+      <span class="bx-top"><b class="bx-name">◆ ${esc(nm(x.name))}</b>${seePf && !o ? '<span class="bx-tag">بلا منتج</span>' : ''}</span>
       ${also.length ? `<span class="bx-link" data-brand-linked>🔗 ${linked ? 'كيانه' : 'مرتبط بـ'} ${esc(also.map(id => orgName(store, id)).join('، '))}</span>` : ''}
-      <span class="bx-path">${concept ? `💡 ${esc(nm(concept.name))}` : ''}${pf ? ` <i>·</i> 🗂 ${esc(nm(pf.name))}` : ''}${!concept && !pf ? (o && store.life.isLive('products', o) ? `📦 ${esc(nm(o.name))}` : 'براند قديم بلا منتج أصل') : ''}</span>
+      ${!seePf ? '' : `<span class="bx-path">${concept ? `💡 ${esc(nm(concept.name))}` : ''}${pf ? ` <i>·</i> 🗂 ${esc(nm(pf.name))}` : ''}${!concept && !pf ? (o && store.life.isLive('products', o) ? `📦 ${esc(nm(o.name))}` : 'براند قديم بلا منتج أصل') : ''}</span>
       <span class="bx-plan">${x.planner_project_id
         ? `<span class="bx-bar"><i style="width:${pct ?? 0}%"></i></span><span class="tnum">${pct !== null ? pct + '%' : '—'}</span>${h ? `<span class="pp-h ${h.cls}">${h.label}</span>` : ''}`
         : '<span class="bx-noplan">بلا خطة بعد</span>'}</span>
-      <span class="bx-meta tnum">${nApps ? `${nApps} ${nApps === 1 ? 'تطبيق' : nApps === 2 ? 'تطبيقان' : 'تطبيقات'}` : 'لا تطبيقات بعد'}</span>
+      <span class="bx-meta tnum">${nApps ? `${nApps} ${nApps === 1 ? 'تطبيق' : nApps === 2 ? 'تطبيقان' : 'تطبيقات'}` : 'لا تطبيقات بعد'}</span>`}
     </a>`;
 }
 

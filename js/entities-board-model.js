@@ -73,7 +73,7 @@ export function councilCell(card, { slot, label, orgName, stacked, counts, linke
       dots: s.total <= MAX_DOTS ? s.list.filter(x => !x.over).map(x => x.status) : [] } : null,
     reqs: r ? { seeded: r.seeded, done: r.done, total: r.total, overdue: r.overdue, complete: r.complete, first: first?.title || '', firstLate: !!first?.overdue } : null,
     works: seePf ? counts?.works || 0 : null, late: seePf ? counts?.late || 0 : null, linked: seePf ? linked || 0 : 0,
-    href: councilHref(card.id)
+    href: card.hrefs?.open || councilHref(card.id)
   };
 }
 
@@ -104,7 +104,7 @@ export function entitiesBoard({ ctx, cards = [], entityCards = [], linkedByCounc
       }
       if (!here.length && slot !== OTHER && isOwner && !noOrg) councils.push({ slot, label: labelOf(slot), missing: true });
     }
-    const portfolios = [];
+    const portfolios = [], at = level.brandId ? { f_b: S(level.brandId) } : {};   /* ببراند: قائمة الكيان به، لا صفحة المحفظة كلها */
     if (pf) for (const kind of [...pstd, OTHER]) {
       const cols = pf.cols.filter(c => (pstd.has(c.id) ? c.id : OTHER) === kind);
       const cells = cols.map(c => pf.cells[id + '|' + c.id]).filter(Boolean);
@@ -113,12 +113,14 @@ export function entitiesBoard({ ctx, cards = [], entityCards = [], linkedByCounc
       const sum = (f) => cells.reduce((a, x) => a + f(x), 0);
       portfolios.push({ kind, label: kind === OTHER ? 'أخرى' : cols[0]?.label || PORTFOLIO_KINDS.find(k => k.id === kind).label_ar,
         n: mineP.length, works: sum(x => x.n), late: sum(x => x.health.late), linked: new Set(cols.flatMap(c => [...(pf.sharedIds[id + '|' + c.id] || [])])).size,
-        href: mineP.length === 1 ? '#portfolio?pf=' + enc(mineP[0].id) : mineP.length ? noOrg ? '#councils?' + new URLSearchParams({ gv: 'pf', f_o: '', k: kind }) : orgHref(id, { tab: 'portfolios', k: kind }) : '' });
+        href: mineP.length === 1 && !level.brandId ? '#portfolio?pf=' + enc(mineP[0].id) : mineP.length ? noOrg ? '#councils?' + new URLSearchParams({ gv: 'pf', f_o: '', ...at, k: kind }) : orgHref(id, { ...at, tab: 'portfolios', k: kind }) : '' });
     }
     const outsideList = seePf ? outsideWorks(ctx, id, level) : [];
+    const whole = !noOrg && !level.brandId;   /* البراندات والمشترك والمجالس المرتبطة للكيان كله: لا تُذكر بجوار أرقام براند واحد */
+    const brands = whole ? card?.brands || [] : [];
     return { id: noOrg ? NO_ORG : id, name, noOrg, card: card || null, councils, portfolios,
-      brands: (card?.brands || []).filter(b => b.own).length, linkedBrands: (card?.brands || []).filter(b => !b.own).length, shared: seePf && !noOrg ? ctx.sharedByOrg.get(id)?.size || 0 : 0,
-      associated: noOrg || !(seePf || seeTree) ? 0 : associatedCouncils(ctx.full, id).length, outside: outsideList.length, outsideList };
+      brands: brands.filter(b => b.own).length, linkedBrands: brands.filter(b => !b.own).length, shared: seePf && whole ? ctx.sharedByOrg.get(id)?.size || 0 : 0,
+      associated: !whole || !(seePf || seeTree) ? 0 : associatedCouncils(ctx.full, id).length, outside: outsideList.length, outsideList };
   };
 
   const rows = entityCards.filter(e => e.id !== LENS_NO_ORG && !e.noOrg).map(e => row(S(e.id), e.name, e));

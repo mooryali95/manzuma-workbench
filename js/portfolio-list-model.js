@@ -16,11 +16,12 @@ const S = (v) => (v == null ? '' : String(v));
  *  groups: [{ kind, label, n, works, late, rows }] بترتيب الأنواع؛ الصفوف: الأكثر تأخراً ثم المعرّض ثم ترتيب الكيان ثم الاسم.
  *  direct: أعمال مرتبطة بمجالس الكيان بلا محفظة (تُسرد ولا تُعدّ). total: أعمال المحافظ المعروضة + outside.
  */
-export function portfolioGroups(ctx, { orgId = null, q = '', level = {} } = {}) {
+export function portfolioGroups(ctx, { orgId = null, q = '', level = {}, pfs = null } = {}) {
   const org = orgId === NO_ORG ? LENS_NO_ORG : S(orgId);
   const std = new Set(PORTFOLIO_KINDS.map(k => k.id));
   const orgRank = new Map(ctx.rows.map((r, i) => [r.id, i])), orgName = new Map(ctx.rows.map(r => [r.id, r.name]));
-  const rows = ctx.portfolios.filter(p => !org || p.org === org).map(p => {
+  const mine = ctx.portfolios.filter(p => (!org || p.org === org) && (!pfs || pfs.has(p.id)));   /* pfs: محافظ مختارة في الرابط */
+  const rows = mine.map(p => {
     const own = ctx.worksByPf.get(p.id) || [], ids = new Set(own.map(w => w.id));
     const links = sharedInto(ctx, p.id).filter(w => !ids.has(w.id));
     const health = { on_track: 0, at_risk: 0, late: 0, other: 0 };
@@ -38,8 +39,8 @@ export function portfolioGroups(ctx, { orgId = null, q = '', level = {} } = {}) 
       n: list.length, works: sum('works'), late: sum('late'), rows: list };
   }).filter(g => g.n);
   const direct = new Map();
-  if (org) for (const c of ctx.councils) if (ctx.orgOfCouncil(c) === org) for (const w of directInto(ctx, c.id)) if (!direct.has(w.id)) direct.set(w.id, { ...w, council: c.name_ar || '', councilId: S(c.id) });
-  const outsideList = S(q).trim() ? [] : outsideWorks(ctx, org || null, level);
-  return { groups, direct: [...direct.values()], outside: outsideList.length, outsideList, n: rows.length, all: ctx.portfolios.filter(p => !org || p.org === org).length,
-    total: org || S(q).trim() ? groups.reduce((a, g) => a + g.works, 0) + outsideList.length : countedRows(ctx).length };
+  if (org && !pfs) for (const c of ctx.councils) if (ctx.orgOfCouncil(c) === org) for (const w of directInto(ctx, c.id)) if (!direct.has(w.id)) direct.set(w.id, { ...w, council: c.name_ar || '', councilId: S(c.id) });
+  const outsideList = pfs || S(q).trim() ? [] : outsideWorks(ctx, org || null, level);
+  return { groups, direct: [...direct.values()], outside: outsideList.length, outsideList, n: rows.length, all: mine.length,
+    total: org || pfs || S(q).trim() ? groups.reduce((a, g) => a + g.works, 0) + outsideList.length : countedRows(ctx).length };
 }

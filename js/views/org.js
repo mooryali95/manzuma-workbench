@@ -22,7 +22,7 @@ import { liveOrg, liveBrand, brandInOrg } from '../level-model.js';
 import { ctxHref, orgsInFilter } from '../context-model.js';
 import { orgBrandGroups, PRIMARY } from '../brand-journey-model.js';
 import { parseHash } from '../filter-model.js';
-import { ORG_TAB_NAMES } from '../nav-model.js';
+import { ORG_TAB_NAMES, orgTabs, shownOrgTab } from '../nav-model.js';
 import { boardContext, visibleOrg } from '../components/board-context.js';
 import { cockpitModel, viewAccess, unfilteredNote } from '../components/cockpit.js';
 import { verdictLine } from '../components/scope-kpis.js';
@@ -37,6 +37,8 @@ import { orgTasksHtml, bindOrgTasks } from '../components/task-pf.js';
 import { createdHtml } from '../components/created-by.js';
 import { journeyStrip } from '../components/journey-strip.js';
 import { mountStudio } from '../components/overview-studio.js';
+import { refreshEntityBar } from '../components/entity-bar.js';
+import { resolveHome } from '../hierarchy-model.js';
 import { pageDate, dualDate } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
@@ -45,6 +47,14 @@ const enc = encodeURIComponent;
 const NUM_LABEL = { late: 'متأخر', risk: 'معرّض', need: 'يحتاج انتباهك' };
 const DEC_MAX = 8;
 const ALL_LINK = '<a class="btn sm" href="#councils?f_o=">كل الكيانات ←</a>';
+
+/* مجالس الفلتر الصريح في الرابط ومحافظه من هذا الكيان، أو null */
+function picked(full, params, orgId) {
+  const ids = (v) => S(v).split(',').filter(Boolean), own = new Map((full.councils || []).filter(c => S(c.org_id) === S(orgId)).map(c => [S(c.id), c]));
+  const pfs = (full.portfolios || []).filter(p => ids(params.f_pf).includes(S(p.id)) && own.has(S(p.council_id)));
+  const cs = pfs.length ? pfs.map(p => S(p.council_id)) : ids(params.f_c).filter(id => own.has(id));
+  return cs.length ? { councils: new Set(cs), pfs: pfs.length ? new Set(pfs.map(p => S(p.id))) : null, params: pfs.length ? { f_pf: params.f_pf } : { f_c: params.f_c } } : null;
+}
 
 export function renderOrg(root, store, router, params = {}, access = null, opts = {}) {
   const full = store.full || {}, acc = access || viewAccess(store), lead = isLeadView(opts);
@@ -65,12 +75,13 @@ export function renderOrg(root, store, router, params = {}, access = null, opts 
 
   const brand = brandInOrg(full, params.f_b, o.id) ? liveBrand(full, params.f_b) : null;
   const level = { orgId: S(o.id), brandId: brand ? S(brand.id) : null };
-  const B = boardContext(store, { level, access: acc }), seePf = B.seePf;
+  const tabs = orgTabs(acc, { brands: !!store.brandsEnabled }), tab = shownOrgTab(params.tab, tabs);
+  /* فلتر الصفحة الصريح (f_c، f_pf) يضيّق «المجالس» و«المحافظ» بأعدادهما؛ وشارته وزر ✕ في شريط المستوى */
+  const F = ['councils', 'portfolios'].includes(tab) ? picked(full, params, o.id) : null;
+  const B = boardContext(store, { level, access: acc, councils: F && store.councils.filter(c => F.councils.has(S(c.id))) }), seePf = B.seePf;
   const ofBrands = (own) => orgBrandGroups(full, o.id).filter(g => (g.id === PRIMARY) === own).flatMap(g => g.brands).filter(b => !brand || b.id === brand.id);
   const own = ofBrands(true), linkedB = ofBrands(false).length;
-  const count = { councils: B.councils.length, portfolios: B.ctx.portfolios.filter(p => p.org === S(o.id)).length, brands: own.length };
-  const tabs = [seePf && '', 'councils', seePf && 'portfolios', store.brandsEnabled && 'brands'].filter(t => typeof t === 'string');
-  const tab = tabs.includes(params.tab || '') ? params.tab || '' : tabs[0];
+  const count = { councils: B.councils.length, portfolios: B.ctx.portfolios.filter(p => p.org === S(o.id) && (!F?.pfs || F.pfs.has(p.id))).length, brands: own.length };
   const href = (extra = {}, id = o.id) => ctxHref(orgHref(id, { ...(brand && S(id) === S(o.id) ? { f_b: brand.id } : {}), ...extra }));
 
   /* الحكم والأرقام: نموذج بطاقة الكيان في «الكيانات» نفسه */
@@ -90,7 +101,7 @@ export function renderOrg(root, store, router, params = {}, access = null, opts 
       ${V ? `<p class="og-verdict" role="status" data-entity-verdict="${attr(V.tone)}">${verdictLine(V)}</p>` : ''}
       ${chips}
     </header>
-    <nav class="og-tabs" data-og-tabs aria-label="أقسام الكيان">${tabs.map(t => `<a href="${attr(href(t ? { tab: t } : {}))}" data-tab="${t || 'overview'}"${t === tab ? ' aria-current="page"' : ''}>${esc(t ? ORG_TAB_NAMES[t] : 'نظرة')}${t ? ` <b class="tnum" data-n="${count[t]}">${count[t]}</b>${t === 'brands' && linkedB ? ` <small class="tnum" data-linked-brands="${linkedB}">🔗 ${linkedB}<span class="sr-only"> مرتبطة</span></small>` : ''}` : ''}</a>`).join('')}</nav>
+    <nav class="og-tabs" data-og-tabs aria-label="أقسام الكيان">${tabs.map(t => `<a href="${attr(href({ ...(t ? { tab: t } : {}), ...(t === 'councils' || t === 'portfolios' ? F?.params : {}) }))}" data-tab="${t || 'overview'}"${t === tab ? ' aria-current="page"' : ''}>${esc(t ? ORG_TAB_NAMES[t] : 'نظرة')}${t ? ` <b class="tnum" data-n="${count[t]}">${count[t]}</b>${t === 'brands' && linkedB ? ` <small class="tnum" data-linked-brands="${linkedB}">🔗 ${linkedB}<span class="sr-only"> مرتبطة</span></small>` : ''}` : ''}</a>`).join('')}</nav>
     <div data-og-body></div>
   </section>`;
   root.querySelector('[data-org-switch]')?.addEventListener('change', (e) => {
@@ -99,10 +110,10 @@ export function renderOrg(root, store, router, params = {}, access = null, opts 
     if (id) location.hash = href({ ...(tab ? { tab } : {}), ...(params.by ? { by: params.by } : {}), ...(params.look ? { look: params.look } : {}) }, id);
   });
 
-  const again = () => { const h = parseHash(location.hash); if (root.isConnected && h.view === 'org') renderOrg(root, store, router, h.params, access, opts); };
+  const again = () => { const h = parseHash(location.hash); if (root.isConnected && h.view === 'org') { renderOrg(root, store, router, h.params, access, opts); refreshEntityBar(); } };
   const host = root.querySelector('[data-og-body]');
   const draw = { '': drawOverview, councils: drawCouncils, portfolios: drawPortfolios, brands: drawBrands }[tab];
-  draw(host, store, router, { o, B, E, m, level, brand, params, lead, seePf, count, href, again });
+  draw(host, store, router, { o, B, E, m, level, brand, params, lead, seePf, count, href, again, F });
 }
 
 const wholeNote = '<p class="it-muted" data-whole-council>المقاعد والمتطلبات للمجلس كله.</p>';
@@ -172,22 +183,22 @@ function ruyaOrgLine(store, o) {
 }
 
 /* ─── المجالس ─── */
-function drawCouncils(host, store, router, { o, B, level, brand, params, lead, seePf, again }) {
+function drawCouncils(host, store, router, { o, B, level, brand, params, lead, seePf, again, F }) {
   const about = !seePf && B.seeTree ? aboutHtml(store, o, { lead, seePf }).trim() : '';
   host.innerHTML = `${brand ? wholeNote : ''}${councilListHtml(store, { orgId: level.orgId, params, lead, by: 'flat', board: B })}
-    ${brand ? '' : associatedHtml(store, o, { lead })}
+    ${brand || F ? '' : associatedHtml(store, o, { lead })}
     ${about ? `<section class="card og-card" data-og-about><h2>عن الكيان</h2>${about}</section>` : ''}`;
   bindCouncilList(host, store, router, { again });
-  if (!brand && !lead) bindAssociated(host, store, o, again);
+  if (!brand && !F && !lead) bindAssociated(host, store, o, again);
 }
 
 /* ─── المحافظ: بالنوع، أو شبكة النوع × المجلس (by=council) ─── */
-function drawPortfolios(host, store, router, { B, level, params, lead, href, again }) {
-  const grid = params.by === 'council';
-  const sw = (on, extra, label) => `<a class="db-sort-btn${on ? ' on' : ''}" href="${attr(href({ tab: 'portfolios', ...extra }))}"${on ? ' aria-current="true"' : ''}>${label}</a>`;
+function drawPortfolios(host, store, router, { B, level, params, lead, href, again, F }) {
+  const grid = params.by === 'council', inPf = (w) => !F?.pfs || F.pfs.has(S(resolveHome(w, store.full).portfolioId));
+  const sw = (on, extra, label) => `<a class="db-sort-btn${on ? ' on' : ''}" href="${attr(href({ tab: 'portfolios', ...F?.params, ...extra }))}"${on ? ' aria-current="true"' : ''}>${label}</a>`;
   host.innerHTML = `<div class="cc-bar-tools"><div class="db-sort" role="group" aria-label="ترتيب المحافظ">${sw(!grid, {}, 'بالنوع')}${sw(grid, { by: 'council' }, 'بالمجلس')}</div></div>
-    ${grid ? entityGridHtml(store, { level, works: B.works, today: B.today })
-    : portfolioListHtml(store, portfolioGroups(B.ctx, { orgId: level.orgId, q: portfolioQuery(), level }), { orgId: level.orgId, lead, canFinance: !!store.canFinance })}`;
+    ${grid ? entityGridHtml(store, { level, works: B.works.filter(inPf), today: B.today, councils: F?.councils })
+    : portfolioListHtml(store, portfolioGroups(B.ctx, { orgId: level.orgId, q: portfolioQuery(), level, pfs: F?.pfs }), { orgId: level.orgId, lead, canFinance: !!store.canFinance })}`;
   if (!grid) bindPortfolioList(host, store, router, { again, kind: S(params.k) });
 }
 

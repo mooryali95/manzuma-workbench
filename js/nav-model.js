@@ -160,9 +160,12 @@ const PAGE_NAMES = { board: 'الأعمال', risks: 'المخاطر', map: 'ا�
   archive: 'الأرشيف', snapshots: 'اللقطات', snapshot: 'لقطة', compare: 'مقارنة اللقطات', admin: 'الإدارة' };
 const DESK_NAMES = { tasks: 'مهامي', projects: 'مشاريعي', queue: 'الطابور' };
 export const ORG_TAB_NAMES = { councils: 'المجالس', portfolios: 'المحافظ', brands: 'البراندات' };
+/* أقسام صفحة الكيان لهذا المستخدم، والقسم المعروض فعلاً: ما لا يفتحه يصير أول قسم متاح */
+export const orgTabs = (access = null, { brands = true } = {}) => { const pf = !access || access.canSee('portfolios') !== false; return [pf && '', 'councils', pf && 'portfolios', brands && 'brands'].filter(t => typeof t === 'string'); };
+export const shownOrgTab = (tab, tabs) => (tabs.includes(tab || '') ? tab || '' : tabs[0]);
 export function pageName(route = '', full = null, opts = {}) {
   const [v, q] = parse(route);
-  if (v === 'org' && ORG_TAB_NAMES[q.get('tab')]) return ORG_TAB_NAMES[q.get('tab')];
+  if (v === 'org') { const t = ORG_TAB_NAMES[shownOrgTab(q.get('tab'), orgTabs(opts.access, opts))]; if (t) return t; }
   const rec = (tbs, id) => { for (const t of tbs) { const r = id && (full?.[t] || []).find(x => String(x.id) === String(id)); if (r) return r.name_ar || r.name || ''; } return ''; };
   const own = v === 'item' || v === 'project' ? rec(['products', 'initiatives', 'projects'], q.get('id'))
     : v === 'concept' ? rec(['concepts'], q.get('id')) : v === 'portfolio' ? rec(['portfolios'], q.get('pf'))

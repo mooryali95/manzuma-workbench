@@ -48,7 +48,7 @@ export function lensContext(full, opts = {}) {
 
   /* صفوف الكيانات: ما له مجلس في النطاق، وبلا نطاق كل كيان حي؛ «بلا كيان» إن وُجد مجلس بلا كيان */
   const withCouncil = new Set(councils.map(orgOfCouncil));
-  let rows = allOrgs.filter(o => (opts.restricted ? withCouncil.has(S(o.id)) : true)).map(o => ({ id: S(o.id), name: o.name_ar || o.name || '' }));
+  let rows = allOrgs.filter(o => (opts.restricted ? withCouncil.has(S(o.id)) || !!opts.granted?.has(S(o.id)) : true)).map(o => ({ id: S(o.id), name: o.name_ar || o.name || '' }));
   if (withCouncil.has(NO_ORG)) rows.push({ id: NO_ORG, name: 'بلا كيان' });
   if (opts.org) rows = rows.filter(r => r.id === S(opts.org));
 
@@ -103,10 +103,10 @@ export function lensContext(full, opts = {}) {
   const worksByPf = new Map(), outsideByPf = new Map();
   const homeById = new Map();   /* العمل الحي ← موطنه (أي محفظة حية، داخل النطاق أو خارجه) */
   for (const { t, r } of items.values()) {
-    if (!workLive(t, r) || isDone(r)) continue;   /* D1: المنجز (المغلق والمكتمل) خارج العدّ */
+    if (!workLive(t, r)) continue;
     const pf = pfOfItem(r);
-    homeById.set(S(r.id), pf);                   /* الروابط علاقة لا صحة: لا يصفّيها شريط السياق */
-    if (!pfById.has(pf)) continue;
+    homeById.set(S(r.id), pf);                   /* الروابط علاقة لا صحة: لا يصفّيها شريط السياق ولا الإغلاق (كصفحة المجلس والخريطة) */
+    if (isDone(r) || !pfById.has(pf)) continue;   /* D1: المنجز (المغلق والمكتمل) خارج العدّ */
     if (!keep || keep(r)) put(worksByPf, pf, workOf(t, r));   /* P1a: مرشّح شريط السياق (الكيانات والملخص) */
     else if (!opts.within || opts.within(r)) put(outsideByPf, pf, workOf(t, r));
   }

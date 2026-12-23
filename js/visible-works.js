@@ -8,6 +8,7 @@
  */
 import { applyLevel, TOP } from './level-model.js';
 import { resolveHome } from './hierarchy-model.js';
+import { lifeOf } from './lifecycle-model.js';
 import { activeFilter } from './context-model.js';   /* R3: مرشّح السياق (فترة ووسوم) */
 
 const S = (v) => (v == null ? '' : String(v));
@@ -30,8 +31,10 @@ export function visibleWorks(src, access = null, { level = TOP, filter } = {}) {
   const seeC = typeof access?.canSeeCouncil === 'function' ? access.canSeeCouncil : null;
   /* R3: filter صريح (دالة)، أو false بلا سياق، وإلا مرشّح السياق النشط للعرض الحالي */
   const ctx = filter === false ? null : typeof filter === 'function' ? filter : activeFilter();
+  /* والحي بآبائه كذلك: ما أُرشف كيانه أو مجلسه أو محفظته أو خطه خارج العدّ، كالقائمة التي يفتحها الرقم (scopeFor) */
+  const life = lifeOf(full);
   return applyLevel(full, level).works.filter(w => {
-    if (!liveWork(w)) return false;
+    if (!liveWork(w) || !life.isLive('projects', w)) return false;
     if (ctx && !ctx(w)) return false;
     if (!seeC) return true;
     const cid = resolveHome(w, full).councilId;

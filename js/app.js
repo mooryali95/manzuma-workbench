@@ -69,7 +69,7 @@ import { openPasskeysModal, maybeNudgePasskey } from './components/passkeys.js';
 import { openPushSettings } from './components/push-settings.js';   /* v6.68: إشعارات الدفع */
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
-import { buildNav, navForMode, MODES, navKeyOf, shortcutAction, tabHref, leadReadOnly, leadDecides, pageName, documentTitle, startRouteFor, MODE_NOTE, MODE_PREF, showsTools, tabAllowed, opsToolGroups, PULSE_ROUTE_KEYS, ORG_TAB_OF_GV, GV_OF_ORG_TAB } from './nav-model.js';
+import { buildNav, navForMode, MODES, navKeyOf, shortcutAction, tabHref, leadReadOnly, leadDecides, pageName, orgTabs, shownOrgTab, documentTitle, startRouteFor, MODE_NOTE, MODE_PREF, showsTools, tabAllowed, opsToolGroups, PULSE_ROUTE_KEYS, ORG_TAB_OF_GV, GV_OF_ORG_TAB } from './nav-model.js';
 import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, noteScope, setPassiveScope, bootTabScope, parseScopedContext, rememberContext, noteContext, peekContext, peekScope, dropScopeFilters, dropContextCouncil } from './filters.js';
 import { currentPer } from './dates.js';
 import { parseContext, hasContextParams, contextParams, normCtx, setActiveFilter, activeFilter, CTX_PARAMS, PER_KEY, migrateLegacyTags, migrateBoardCouncil } from './context-model.js';   /* R3 */
@@ -566,6 +566,7 @@ const hiddenOrg = (view, params) => view === 'org' && !!params.o && !!store?.ful
 function syncPlace(view, params) {
   const hidden = hiddenOrg(view, params);
   if (hidden) params = {};
+  else if (view === 'org') params = { ...params, tab: shownOrgTab(params.tab, orgTabs(navAccess(), { brands: !!store.brandsEnabled })) };   /* المسار باسم القسم المعروض لا المطلوب */
   const ga = guardAuth(), full = store.full, level = store.orgsEnabled && !hidden ? seenLevel(lastLevel) : null;
   const can = (href) => canOpenHref(href, ga, store);
   setCrumbGuard(can);
@@ -1213,7 +1214,7 @@ function pickLevel(lv, { byBar = true } = {}) {
 /* R3: تغيير السياق: يُحفظ ثم يُكتب في الرابط (بقية المعاملات كما هي، ولو فارغة كـf_o=) */
 /* مجالس تحصر الصفحة فعلاً (لتنبيه تعارضها مع وسم المجلس): مجلس الصفحة نفسه، أو f_c حيث يُقرأ. صفحة الكيان والملخص و«الكيانات» وأزرارها لا تحصر به وإن حمله الرابط، إلا «كل المجالس» (gv=councils) */
 const NO_FC = new Set(['org', 'portfolio', 'home', 'board']);
-const pageCouncilsOf = (view, params) => (view === 'council' ? [String(params.id || '')] : NO_FC.has(view) || (view === 'councils' && params.gv !== 'councils') ? [] : String(params.f_c || '').split(',')).filter(Boolean);
+const pageCouncilsOf = (view, params) => (view === 'council' ? [String(params.id || '')] : NO_FC.has(view) && !(view === 'org' && ['councils', 'portfolios'].includes(params.tab)) || (view === 'councils' && params.gv !== 'councils') ? [] : String(params.f_c || '').split(',')).filter(Boolean);
 const CTX_VIEWS = new Set(['home', 'board', 'councils', 'org', 'roadmap', 'today']);   /* T4: وصفحة الكيان */
 function goContext(next) {
   const [v, qs = ''] = location.hash.slice(1).split('?');
@@ -1239,7 +1240,7 @@ function clearPageFilter(sc) {
   const { view, params } = hashRoute();
   const lv = store?.orgsEnabled ? resolveLevel(view, effectiveParams(params), store.full) : { orgId: null, brandId: null };
   levelByBar = true;
-  const toCouncil = params.f_pf && sc.councilId && view !== 'councils';   /* T4: على «المجالس» ✕ يعيد القائمة كاملة */
+  const toCouncil = params.f_pf && sc.councilId && !['councils', 'org'].includes(view);   /* T4: على «المجالس» ✕ يعيد القائمة كاملة */
   const up = toCouncil ? setScope(store, { c: [String(sc.councilId)] })
     : setScope(store, lv.brandId ? { o: [lv.orgId], b: [lv.brandId] } : lv.orgId ? { o: [lv.orgId] } : {});
   if (toCouncil && lv.orgId) { up.f_o = lv.orgId; if (lv.brandId) up.f_b = lv.brandId; }

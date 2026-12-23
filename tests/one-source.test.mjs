@@ -83,6 +83,23 @@ test('المنجز والمؤرشف خارج العدّ في كل الصفحات
   assert.deepEqual([bd.n, bd.late], [t.n, t.late]);
 });
 
+test('المؤرشف بأبيه (كيان أو مجلس أو محفظة أو مفهوم) خارج العدّ في كل الصفحات معاً', async () => {
+  const at = { status: 'archived', archived_at: '2026-12-01T00:00:00Z' };
+  const cases = { org: ['orgs', 'org_q', 28], council: ['councils', 'c_a_exec', 34], portfolio: ['portfolios', 'pf_a_exec', 34], concept: ['concepts', 'k_a_exec', 34] };
+  for (const [what, [table, id, n]] of Object.entries(cases)) {
+    const seed = oneSourceSeed(TODAY);
+    const row = seed[table].find(r => r.id === id);
+    assert.ok(row, id);
+    Object.assign(row, at);
+    const s = await boot(seed), level = LEVELS['القمة'], t = levelTally(s, { level, today: TODAY });
+    const ck = buildCockpit(s.full, { level, today: TODAY, healthOf: r => verdictOf(s, r, TODAY) });
+    const bd = rowsModel(s, parseScoped({}), { today: TODAY }).total;
+    assert.equal(t.n, n, what);
+    assert.deepEqual([bd.n, bd.late], [t.n, t.late], 'كل المحافظ · ' + what);
+    assert.deepEqual([ck.works, ck.counts.late], [t.n, t.late], 'نظرة · ' + what);
+  }
+});
+
 test('C1: العمل المغلق خارج العدّ في كل الصفحات معاً', async () => {
   const seed = oneSourceSeed(TODAY);
   seed.products.find(r => r.id === 'w_m_exec_late').closed_at = '2026-12-10T12:00:00+03:00';

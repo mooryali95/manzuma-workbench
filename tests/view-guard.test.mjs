@@ -2,7 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { canOpenView, canOpenHref } from '../js/view-guard.js';
-import { visibleOrg } from '../js/components/board-context.js';
+import { visibleOrg, boardContext } from '../js/components/board-context.js';
+import { pageName, orgTabs, shownOrgTab } from '../js/nav-model.js';
 
 const ga = (...views) => ({ canSee: (k) => views.includes(k) });
 
@@ -24,4 +25,22 @@ test('الكيان الذي لا يُذكر: بلا «المحافظ» و«ال�
   assert.equal(visibleOrg(store, 'b', ga('tree')), true);
   assert.equal(visibleOrg(store, 'x', ga('tree', 'portfolios')), false, 'محذوف');
   assert.equal(visibleOrg(store, 'zz', ga('tree', 'portfolios')), false, 'غير موجود');
+});
+
+test('الكيان الممنوح بالاسم يُذكر ولو بلا مجلس بعد، والمؤرشف منه تفتح صفحته لتقول إنه مؤرشف', () => {
+  const full = { orgs: [{ id: 'a', name_ar: 'أ' }, { id: 'b', name_ar: 'ب' }, { id: 'c', name_ar: 'ج' }, { id: 'z', name_ar: 'ي', status: 'archived', archived_at: '2026-01-01' }],
+    councils: [{ id: 'c1', org_id: 'a', kind: 'exec' }, { id: 'cz', org_id: 'z', kind: 'exec' }] };
+  const store = { full, orgsEnabled: true, orgs: full.orgs.slice(0, 3), councils: full.councils.slice(0, 1), councilKinds: [], portfolioKinds: [], orgById: (id) => full.orgs.find(o => o.id === id) || null,
+    auth: { isOwner: false, role: 'viewer', councilRows: [{ council_id: 'c1', role: 'viewer' }, { org_id: 'b', role: 'viewer' }, { council_id: 'cz', role: 'viewer' }] } };
+  const access = ga('tree', 'portfolios');
+  assert.deepEqual(['a', 'b', 'c', 'z'].map(id => visibleOrg(store, id, access)), [true, true, false, true]);
+  assert.deepEqual(boardContext(store, { access }).ctx.rows.map(r => r.id), ['a', 'b'], 'وفي «الكيانات» كذلك');
+});
+
+test('قسم محجوب في الرابط: الاسم للقسم المعروض', () => {
+  const tree = ga('tree');
+  assert.equal(shownOrgTab('portfolios', orgTabs(tree)), 'councils');
+  assert.equal(shownOrgTab('brands', orgTabs(null, { brands: false })), '');
+  assert.equal(pageName('org?o=a&tab=portfolios', {}, { access: tree }), 'المجالس');
+  assert.equal(pageName('org?o=a&tab=portfolios', {}, { access: ga('tree', 'portfolios') }), 'المحافظ');
 });

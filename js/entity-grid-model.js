@@ -40,8 +40,8 @@ export function cellTone(c) {
  *  → { orgId, rows, cols:[{id,name,kindLabel}], cells: { 'kind|council': {n, late…, ids, pfIds, tone} }, total, outside }
  *  outside: أعمال المستوى بلا محفظة من الأنواع الثلاثة أو بلا مجلس من مجالس الكيان (لا تُفقد بصمت: تُعدّ منفصلة).
  */
-export function entityGrid(full = {}, { orgId = null, works = [], healthOf = () => 'noplan', portfolioKinds = [] } = {}) {
-  const councils = (full.councils || []).filter(c => live(c) && !c._virtual && S(c.org_id) === S(orgId))
+export function entityGrid(full = {}, { orgId = null, councils: only = null, works = [], healthOf = () => 'noplan', portfolioKinds = [] } = {}) {
+  const councils = (full.councils || []).filter(c => live(c) && !c._virtual && S(c.org_id) === S(orgId) && (!only || only.has(S(c.id))))
     .slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0) || S(a.name_ar).localeCompare(S(b.name_ar), 'ar'));
   const cById = new Map(councils.map(c => [S(c.id), c]));
   const pById = new Map((full.portfolios || []).map(p => [S(p.id), p]));

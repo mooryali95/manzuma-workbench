@@ -7,6 +7,7 @@ import { entitiesBoard } from '../js/entities-board-model.js';
 import { portfolioGroups } from '../js/portfolio-list-model.js';
 import { homeCards } from '../js/home-model.js';
 import { entityCardModel } from '../js/entity-grid-model.js';
+import { councilLink } from '../js/council-card-model.js';
 import { NO_ORG } from '../js/entity-group-model.js';
 import { lifeOf } from '../js/lifecycle-model.js';
 import { riyadhToday } from '../js/dates.js';
@@ -123,4 +124,40 @@ test('نوع المجلس «تأسيسي» وإن خزّنته البذرة «ت
     return [r.councils[0].label, r.portfolios[0].label]; };
   assert.deepEqual(run('تأسيس'), ['تأسيسي', 'تأسيس']);
   assert.deepEqual(run('مجلس البناء'), ['مجلس البناء', 'تأسيس']);
+});
+
+test('براند في القمة: رابط كل رقم يحمل مستواه، وما يخص الكيان كله لا يُذكر بجواره', () => {
+  const full = seed(f => {
+    f.brands.push({ id: 'b1', name: 'براند', org_id: 'org_m', is_active: true }); f.brand_orgs = [{ id: 'bo', brand_id: 'b1', org_id: 'org_a' }];
+    for (const id of ['w_a_exec_late', 'w_m_exec_ok', 'w_c_exec_ok']) for (const t of ['products', 'projects']) { const w = f[t].find(x => x.id === id); if (w) w.brand_id = 'b1'; }
+    f.council_orgs = [{ id: 'co', council_id: 'c_m_exec', org_id: 'org_a', role: 'oversight' }];
+  });
+  const a = rowOf(board(full, { level: { orgId: null, brandId: 'b1' } }), 'org_a'), P = (h) => Object.fromEntries(new URLSearchParams(h.split('?')[1]));
+  assert.deepEqual(P(a.councils.find(c => c.slot === 'exec').href), { id: 'c_a_exec', f_o: 'org_a', f_b: 'b1' });
+  const g = a.portfolios.find(p => p.kind === 'growth');
+  assert.deepEqual([g.works, P(g.href)], [1, { o: 'org_a', f_o: 'org_a', f_b: 'b1', tab: 'portfolios', k: 'growth' }]);
+  assert.deepEqual([a.brands, a.linkedBrands, a.shared, a.associated], [0, 0, 0, 0]);
+  const whole = rowOf(board(full), 'org_a');
+  assert.deepEqual([whole.linkedBrands, whole.associated], [1, 1]);
+  assert.match(whole.portfolios.find(p => p.kind === 'growth').href, /^#portfolio\?pf=pf_a_exec$/);
+  /* مجلس خارج كيانات البراند: أعماله ببراندها ومجلسها في «الأعمال» */
+  assert.deepEqual(P(councilLink(full, 'c_c_exec', { brandId: 'b1' }, 'works')), { f_o: '', f_b: 'b1', xc: 'c_c_exec' });
+});
+
+test('🔗 المشترك يشمل المغلق كما في المجالس وصفحته، ومجلس كيان مؤرشف لا يُذكر مرتبطاً', () => {
+  const full = seed(f => { for (const t of ['products', 'projects']) { const w = f[t].find(x => x.id === 'w_a_exec_ok'); if (w) w.closed_at = '2026-12-01T00:00:00Z'; }
+    f.council_orgs = [{ id: 'co', council_id: 'c_q_exec', org_id: 'org_a', role: 'oversight' }]; });
+  const m = rowOf(board(full), 'org_m');
+  assert.equal(m.shared, 2);
+  assert.equal(m.councils.reduce((a, c) => a + c.linked, 0), 2);
+  assert.equal(m.portfolios.reduce((a, p) => a + p.linked, 0), 2);
+  assert.equal(rowOf(board(full), 'org_a').associated, 1);
+  Object.assign(full.orgs.find(o => o.id === 'org_q'), { status: 'archived', archived_at: '2026-12-01' });
+  assert.equal(rowOf(board(full), 'org_a').associated, 0);
+});
+
+test('محافظ مختارة في الرابط: القائمة والعدد لها وحدها، بلا «بلا محفظة»', () => {
+  const full = seed(), B = boardContext(storeOf(full), { level: { orgId: 'org_m', brandId: null }, access: ALL, councils: full.councils.filter(c => c.id === 'c_m_exec') });
+  const G = portfolioGroups(B.ctx, { orgId: 'org_m', pfs: new Set(['pf_m_exec']) });
+  assert.deepEqual([G.n, G.all, G.outside, G.total], [1, 1, 0, 4]);
 });

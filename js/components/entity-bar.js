@@ -5,7 +5,7 @@
  */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
-let seen = null, offline = null;
+let seen = null, offline = null, last = null;
 
 /* شريط «دون اتصال» ملتصق فوقه: ارتفاعه يُقاس ما دام في الصفحة */
 function trackOffline() {
@@ -22,6 +22,7 @@ function trackOffline() {
  * own: الصفحة صفحة هذا الكيان؛ open: يفتحها حساب المستخدم (وإلا نص).
  */
 export function syncEntityBar({ org = null, own = false, open = true } = {}) {
+  last = { org, own, open };
   const el = document.getElementById('entity-bar');
   if (!el) return;
   seen?.disconnect(); seen = null;
@@ -43,3 +44,5 @@ export function syncEntityBar({ org = null, own = false, open = true } = {}) {
   seen = new IntersectionObserver(([x]) => { if (h.isConnected) show(!x.isIntersecting && x.boundingClientRect.top < 0); });
   seen.observe(h);
 }
+/* صفحة الكيان أعادت رسم نفسها (بحث أو فلتر) بلا موجّه: عنوانها عنصر جديد يُراقَب من جديد */
+export const refreshEntityBar = () => { if (last?.own) syncEntityBar(last); };

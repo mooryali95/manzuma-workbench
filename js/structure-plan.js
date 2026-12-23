@@ -1,5 +1,6 @@
 import { resolveHome } from './hierarchy-model.js';
 import { normName } from './resources-model.js';
+import { lifeOf } from './lifecycle-model.js';
 import { activeOn } from './governance-model.js';
 import { uid } from './models.js';
 import { riyadhToday } from './dates.js';
@@ -7,8 +8,9 @@ import { riyadhToday } from './dates.js';
 export const oversightRoles = { oversight: 'إشراف', advisory: 'استشارة', founding: 'تأسيس', trustees: 'أمناء' };
 const live = r => r && !r.deleted_at && r.is_active !== false && r.status !== 'archived';
 export function associatedCouncils(full, orgId) {
+  const life = lifeOf(full);   /* مجلس كيان مؤرشف مؤرشف معه */
   return (full.council_orgs || []).filter(r => r.org_id === orgId && activeOn(r)).flatMap(r => {
-    const c = full.councils?.find(c => c.id === r.council_id && live(c));
+    const c = full.councils?.find(c => c.id === r.council_id && live(c) && life.isLive('councils', c));
     return c && c.org_id !== orgId ? [{ council: c, role: oversightRoles[r.role], linkId: r.id }] : [];
   });
 }
