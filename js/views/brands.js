@@ -109,7 +109,7 @@ export function renderBrands(root, store, router, params = {}) {
     </section>
     ${picking ? pickerHtml() : ''}
 
-    <p class="tk-sub"><a href="${ALL_BRANDS}" data-all-brands>كل البراندات ←</a></p>
+    <p class="tk-sub"><a class="btn sm ghost" href="${ALL_BRANDS}" data-all-brands>كل البراندات ←</a></p>
     ${want && !b ? '<div class="tk-empty" data-brand-missing>هذا البراند غير متاح لك.</div>'
       : !brands.length && !picking ? `<div class="tk-empty">لا براندات بعد. ${canPick ? 'اختر من منتجاتك ما يكون برانداً من «☑ اختر البراندات».' : 'يختارها المحرر من المنتجات.'}</div>` : ''}
 

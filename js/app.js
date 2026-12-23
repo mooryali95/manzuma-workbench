@@ -379,8 +379,8 @@ class Router {
         }
         const r = parseScopedContext(params);
         cx = r.ctx;
-        /* R6 (كـL6 coherentPageFilters): وسم المجلس على «كل المحافظ» لا يبقى لمجلس خارج المستوى (لا نتيجة فارغة صامتة بعد تبديل الكيان) */
-        if (view === 'board' && store.orgsEnabled && cx.tags.c?.length) {
+        /* R6 (كـL6 coherentPageFilters): وسم المجلس على «الأعمال» وصفحة الكيان لا يبقى لمجلس خارج المستوى (لا نتيجة فارغة صامتة بعد تبديل الكيان) */
+        if ((view === 'board' || view === 'org') && store.orgsEnabled && cx.tags.c?.length) {
           const inLv = applyLevel(store.full, resolveLevel(view, effectiveParams(params), store.full));
           const keepC = cx.tags.c.filter(id => inLv.has(id));
           if (keepC.length !== cx.tags.c.length) {

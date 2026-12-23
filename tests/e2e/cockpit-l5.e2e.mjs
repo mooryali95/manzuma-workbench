@@ -157,11 +157,12 @@ async function lb(page) {
   await home(page);
   check(await page.locator('[data-ck-need="milestone_late"]').count() >= 1, '«معلم متأخر» باقٍ منفصلاً في «يحتاج قرارك»');
   check(await overflow(page) <= 1, 'القائمة بلا تمرير أفقي', await overflow(page));
-  for (const [h, back] of [['#structure?fh=risk&f_o=', '#home'], ['#structure?fh=late&f_o=org_c', '#home?f_o=org_c'], ['#structure?fh=late&f_o=org_c&bk=org', '#org?o=org_c'], ['#structure?fh=late&f_o=&bk=councils', '#councils']]) {
+  for (const [h, back] of [['#structure?fh=risk&f_o=', '#home?f_o='], ['#structure?fh=late&f_o=org_c', '#home?f_o=org_c'], ['#structure?fh=late&f_o=org_c&bk=org', '#org?o=org_c&f_o=org_c'], ['#structure?fh=late&f_o=&bk=councils', '#councils?f_o=']]) {
     await gotoHash(page, h); await page.waitForSelector('[data-pulse-list]', { timeout: 6000 }).catch(() => {});
     const none = await page.locator('#ops-banner').count() === 0;
-    const links = await page.$$eval('a', xs => xs.filter(a => a.offsetParent && a.textContent.trim() === 'العودة إلى الملخص').map(a => a.getAttribute('href')));
-    check(none && links.length === 1 && links[0] === back, `القيادة: بلا شريط تشغيل ورابط عودة واحد إلى ${back} («الملخص» اسم واحد)`, `none=${none} ${links.join(',')}`);
+    const links = await page.$$eval('a', xs => xs.filter(a => a.offsetParent && /^العودة إلى /.test(a.textContent.trim())).map(a => a.getAttribute('href') + ' ' + a.textContent.trim()));
+    const to = back.startsWith('#home') ? 'الملخص' : back.startsWith('#councils') ? 'الكيانات' : 'CMO';
+    check(none && links.length === 1 && links[0] === `${back} العودة إلى ${to}`, `القيادة: بلا شريط تشغيل ورابط عودة واحد إلى ${back} باسم الصفحة`, `none=${none} ${links.join(',')}`);
   }
 }
 

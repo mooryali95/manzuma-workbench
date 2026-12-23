@@ -52,13 +52,13 @@ function rowHtml(r, orgId) {
 }
 
 export function portfolioListHtml(store, model, { orgId = null, lead = false, canFinance = false } = {}) {
-  const M = model, o = orgId ? enc(orgId) : '';
+  const M = model, at = '?' + new URLSearchParams({ f_o: S(orgId), ...M.at });   /* بالمستوى والفلتر اللذين عُدّت بهما القائمة */
   last = { M, orgId };
   const add = !lead && store.canWrite;
   return `<section class="pl" data-portfolio-list>
     <div class="cc-bar-tools"><div class="cl-links">
-      <a class="btn sm" href="${attr(ctxHref('#board?f_o=' + o))}" data-pl-board>الأعمال ←</a>
-      ${canFinance ? `<a class="btn sm" href="${attr(ctxHref('#risks?f_o=' + o))}" data-pl-risks>المخاطر ←</a>` : ''}</div>
+      <a class="btn sm" href="${attr(ctxHref('#board' + at))}" data-pl-board>الأعمال ←</a>
+      ${canFinance ? `<a class="btn sm" href="${attr(ctxHref('#risks' + at))}" data-pl-risks>المخاطر ←</a>` : ''}</div>
       ${add ? '<button class="btn sm primary" type="button" data-pf-new>＋ محفظة</button>' : ''}</div>
     ${M.all > 3 || filter.q ? '<div id="pl-filters"></div>' : ''}
     ${M.groups.length ? M.groups.map(g => `<section class="pl-group" data-pkind="${attr(g.kind)}" aria-labelledby="plg-${attr(g.kind)}">

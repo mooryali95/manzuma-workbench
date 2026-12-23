@@ -41,6 +41,6 @@ export function portfolioGroups(ctx, { orgId = null, q = '', level = {}, pfs = n
   const direct = new Map();
   if (org && !pfs) for (const c of ctx.councils) if (ctx.orgOfCouncil(c) === org) for (const w of directInto(ctx, c.id)) if (!direct.has(w.id)) direct.set(w.id, { ...w, council: c.name_ar || '', councilId: S(c.id) });
   const outsideList = pfs || S(q).trim() ? [] : outsideWorks(ctx, org || null, level);
-  return { groups, direct: [...direct.values()], outside: outsideList.length, outsideList, n: rows.length, all: mine.length,
+  return { at: { ...(level.brandId ? { f_b: S(level.brandId) } : {}), ...(pfs ? { f_pf: [...pfs].join(',') } : {}) }, groups, direct: [...direct.values()], outside: outsideList.length, outsideList, n: rows.length, all: mine.length,
     total: org || pfs || S(q).trim() ? groups.reduce((a, g) => a + g.works, 0) + outsideList.length : countedRows(ctx).length };
 }

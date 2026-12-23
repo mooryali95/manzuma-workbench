@@ -25,7 +25,7 @@ export function syncEntityBar({ org = null, own = false, open = true } = {}) {
   last = { org, own, open };
   const el = document.getElementById('entity-bar');
   if (!el) return;
-  seen?.disconnect(); seen = null;
+  seen?.forEach(o => o.disconnect()); seen = null;
   trackOffline();
   const show = (on) => {
     if (own) el.dataset.over = on ? 'on' : 'off'; else delete el.dataset.over;
@@ -41,8 +41,12 @@ export function syncEntityBar({ org = null, own = false, open = true } = {}) {
   const h = own && window.IntersectionObserver ? [...document.querySelectorAll('#app-root [data-org-name], #app-root h1')].find(x => x.getClientRects().length) : null;
   if (!h) { own = false; show(true); return; }
   show(false);
-  seen = new IntersectionObserver(([x]) => { if (h.isConnected) show(!x.isIntersecting && x.boundingClientRect.top < 0); });
-  seen.observe(h);
+  /* ويختفي ما دامت التبويبات تمر تحته، فلا يغطي أزرارها */
+  let past = false, under = false;
+  const nav = document.querySelector('#app-root [data-og-tabs]'), top = parseFloat(getComputedStyle(document.body).getPropertyValue('--offline-h')) || 0;
+  const watch = (x, fn, opts) => { const o = new IntersectionObserver(([e]) => { if (h.isConnected) { fn(e); show(past && !under); } }, opts); o.observe(x); return o; };
+  seen = [watch(h, e => { past = !e.isIntersecting && e.boundingClientRect.top < 0; })];
+  if (nav) seen.push(watch(nav, e => { under = e.isIntersecting; }, { rootMargin: `0px 0px ${Math.ceil(top) + 44 - window.innerHeight}px 0px` }));
 }
 /* صفحة الكيان أعادت رسم نفسها (بحث أو فلتر) بلا موجّه: عنوانها عنصر جديد يُراقَب من جديد */
 export const refreshEntityBar = () => { if (last?.own) syncEntityBar(last); };
