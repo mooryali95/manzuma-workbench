@@ -5,6 +5,7 @@
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { seatArcSvg } from './seat-arc.js';
+import { beside } from '../ar.js';
 import { dualDate } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
@@ -41,7 +42,7 @@ function meetingHtml(c, can) {
  */
 export function councilCardHtml(c, { can = false, current = false, extra = '', tools = '', color = '' } = {}) {
   /* المسار كلمة في السطر الثاني: الاسم فوقه مباشرة فلا يُعاد */
-  const track = c.track && c.track !== c.kind?.label ? c.track : '';
+  const track = c.track && !String(c.kind?.label || '').startsWith(c.track) ? c.track : '';
   const sub = [c.kind && { t: c.kind.label, at: ` class="kind-chip" data-kind="${attr(c.kind.id)}"` }, track && { t: track, at: ' data-track' }, c.org?.name && { t: nm(c.org.name) }, c.brand?.name && { t: c.brand.name }].filter(Boolean);
   const needsMore = c.status !== 'complete';
   return `<article class="cn-card cc-card${current ? ' current' : ''}" data-enter="${attr(c.id)}" data-cc="${attr(c.id)}" data-cc-status="${attr(c.status)}" aria-label="${attr(nm(c.name))}"${color ? ` style="--cn:${attr(color)}"` : ''}>
@@ -69,7 +70,7 @@ export function councilCardHtml(c, { can = false, current = false, extra = '', t
 export function groupSummaryHtml(s) {
   if (!s || !s.councils) return '';
   return `<p class="cc-gsum" data-cc-gsum>
-    <span><b class="tnum">${s.councils}</b> ${s.councils === 1 ? 'مجلس' : s.councils === 2 ? 'مجلسان' : 'مجالس'}</span>
+    <span><b class="tnum">${s.councils}</b> ${beside(s.councils, 'council')}</span>
     <span>متوسط الإنجاز <b class="tnum">${s.avg}٪</b></span>
     ${s.mostMissing ? `<span class="cc-gmiss" data-cc-gmiss>${esc(s.mostMissing.title)} ناقص في <b class="tnum">${s.mostMissing.count}</b> من <b class="tnum">${s.mostMissing.of}</b></span>` : '<span class="cc-gok">لا متطلبات ناقصة</span>'}
   </p>`;

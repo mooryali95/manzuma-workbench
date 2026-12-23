@@ -9,6 +9,7 @@ import { personOptions } from '../governance-model.js';
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity } from '../entity-group-model.js';   /* S3 */
 import { isOwnerOf, atTopLevel } from '../components/entity-groups.js';
+import { beside } from '../ar.js';
 import { resolveKind, kindLabel, councilTypes } from '../kind-model.js';
 import { REQ_STATES, REQ_KEYS, LENSES, reqsOn, reqsOf, reqSummary, reqMatrix, groupAggregate, seedRows, templateGroups } from '../reqs-model.js';
 import { canEditReqs, canEditTemplates, seedCouncil, setReqStatus, nextStatus, editReq, addReq, moveReq, removeReq, assignReq,
@@ -73,7 +74,7 @@ export function renderMatrix(root, store, router, params, all, { writeParams = (
   root.innerHTML = `
     <section class="rq-hero">
       <div>${embedded ? '' : '<h2 class="rq-h">متطلبات المجالس</h2>'}
-        <p class="rq-sub">${M.count} ${M.count === 1 ? 'مجلس' : 'مجالس'} · ${LENSES[lens]}</p></div>
+        <p class="rq-sub">${M.count} ${beside(M.count, 'council')} · ${LENSES[lens]}</p></div>
       <div class="rq-acts">
         ${unseeded.length ? `<button type="button" class="btn sm primary" data-seed-all>＋ أضف المتطلبات من القوالب (${unseeded.length})</button>` : ''}
         ${incomplete.length && store.tasksEnabled ? `<button type="button" class="btn sm ghost" data-request-all>📨 اطلب الإكمال (${incomplete.length})</button>` : ''}
@@ -96,7 +97,7 @@ export function renderMatrix(root, store, router, params, all, { writeParams = (
         ${groupsView.map(g => `<tbody data-group="${attr(g.key)}"${g.eg ? ` data-eg-org="${attr(g.eg.key)}"` : ''}>
           ${g.head === false ? '' : `<tr class="rq-grp"><th scope="rowgroup" colspan="${M.columns.length + 2}">
             <span class="rq-grp-n eg-org-h">${esc(nm(g.name_ar))}${g.eg && !g.eg.org && isOwnerOf(store) ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</span>
-            <span class="rq-agg tnum" data-agg>${g.agg.councils} ${g.agg.councils === 1 ? 'مجلس' : 'مجالس'} · متوسط ${g.agg.avg}%${g.agg.overdue ? ` · ⚠ ${g.agg.overdue} متأخر` : ''}${g.agg.mostMissing ? ` · الأكثر نقصاً: «${esc(g.agg.mostMissing.title)}» (${g.agg.mostMissing.count})` : ''}</span>
+            <span class="rq-agg tnum" data-agg>${g.agg.councils} ${beside(g.agg.councils, 'council')} · متوسط ${g.agg.avg}%${g.agg.overdue ? ` · ⚠ ${g.agg.overdue} متأخر` : ''}${g.agg.mostMissing ? ` · الأكثر نقصاً: «${esc(g.agg.mostMissing.title)}» (${g.agg.mostMissing.count})` : ''}</span>
           </th></tr>`}
           ${(g.kinds || [{ kind: null, items: g.rows }]).map(k => `${k.kind ? `<tr class="rq-kind" data-eg-kind="${attr(k.kind.id)}"><th scope="rowgroup" colspan="${M.columns.length + 2}" class="eg-kind-h">${esc(k.kind.label)}</th></tr>` : ''}
           ${k.items.map(r => `<tr class="rq-row" data-council="${attr(r.council.id)}">

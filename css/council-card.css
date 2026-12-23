@@ -26,6 +26,7 @@
 .cc-card a{ color:inherit; text-decoration:none; }
 .cc-seats{ display:grid; justify-items:center; gap:4px; padding:6px; border-radius:var(--r-md); }
 .cc-seats:hover, .cc-seats:focus-visible{ background:var(--gold-a10); }
+.cc-seats svg{ overflow:visible; margin-block-end:4px; }
 .cc-seats-line{ font-size:var(--fs-xs); color:var(--ink-2); text-align:center; }
 .cc-reqs{ display:grid; gap:6px; min-width:0; padding:8px 10px; border-radius:var(--r-md); border:1px solid var(--line); background:var(--paper); }
 .cc-reqs:hover, .cc-reqs:focus-visible{ border-color:var(--id-gold); }
