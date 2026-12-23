@@ -106,15 +106,13 @@ button.ln-cname:focus-visible { outline: 2px solid var(--focus-ring); outline-of
 
 /* S5: «نظرة» في القمة (#home) */
 .hm-links{ display:flex; gap:var(--s-2); flex-wrap:wrap; }
-.hm-card .ln-mini small{ margin-inline-start:var(--s-1); }
-.hm-noorg{ border-style:dashed; }
 .mp-mt{ flex-wrap:wrap; }
 
 /* مساحة النظرة */
 .vs,.vs *{box-sizing:border-box;min-width:0}
 .hm-page [hidden],.og-page [hidden]{display:none!important}
 .vs{margin-block-end:1.25rem;overflow-wrap:anywhere}
-.vs a,.hm-card a,.og-card a{text-decoration:none}
+.vs a,.og-card a{text-decoration:none}
 .vs button,.vs select{font:inherit;cursor:pointer}
 .vs-stage{display:grid;grid-template-columns:1.4fr 1fr auto;align-items:center;gap:1rem;position:relative;isolation:isolate;overflow:hidden;padding:clamp(1.25rem,3vw,2.7rem);background:radial-gradient(ellipse at 34% 0%,var(--pf-growth-ink),transparent 63%),linear-gradient(110deg,var(--brand-green-deep),var(--brand-green));color:white;border-radius:26px;box-shadow:var(--shadow-md)}
 .vs-stage h2{font-size:clamp(1.65rem,3vw,2.55rem);line-height:1.4;margin:.25rem 0 1rem;color:white}
@@ -137,13 +135,11 @@ button.ln-cname:focus-visible { outline: 2px solid var(--focus-ring); outline-of
 .vs-flow b{border-radius:50%;width:24px;line-height:24px}
 .vs-filters label{display:flex;align-items:center;gap:.5rem;font-size:.82rem;color:var(--ink-2)}
 .vs-filters select{width:clamp(120px,11vw,185px);background:var(--soft);color:var(--ink-1);border-radius:11px;border:1px solid var(--line-strong);padding:.5rem;min-height:42px}
-.vs-grid,.hm-page .ln-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:1rem;align-items:start;margin-block-start:1rem}
-.vs-grid a,.vs-filters a,.hm-card h3 a,.og-card a{color:var(--brand-green)}
-.hm-card,.vs-org,.og-page .og-card{background:var(--paper);border:1px solid var(--line);padding:1.25rem;border-radius:22px;box-shadow:var(--shadow-sm);overflow-wrap:anywhere}
-.hm-card,.vs-org{border-block-start:4px solid var(--c2-line)}
-.hm-card h3,.vs-org h3{font-size:1.2rem;margin:0 0 .6rem}
-.hm-card h3 a::after{content:'←';float:left}
-.hm-card .ln-mini li{display:flex;flex-wrap:wrap;justify-content:space-between;padding:.55rem .7rem;border-radius:10px;background:var(--soft);color:var(--ink-2)}
+.vs-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(320px,100%),1fr));gap:1rem;align-items:start;margin-block-start:1rem}
+.vs-grid a,.vs-filters a,.og-card a{color:var(--brand-green)}
+.vs-org,.og-page .og-card{background:var(--paper);border:1px solid var(--line);padding:1.25rem;border-radius:22px;box-shadow:var(--shadow-sm);overflow-wrap:anywhere}
+.vs-org{border-block-start:4px solid var(--c2-line)}
+.vs-org h3{font-size:1.2rem;margin:0 0 .6rem}
 .vs-chips a{background:var(--c2-tint);color:var(--c2-ink)}
 /* P1b: لون المسار بنوعه لا بترتيب السطر، وهو نفسه في كل صفحة (تأسيس ذهبي، نمو أخضر مزرق، رؤية وردي) */
 .ln-mini li[data-kind="founding"]{background:var(--pf-foundation-bg);color:var(--pf-foundation-ink)}
@@ -161,9 +157,9 @@ button.ln-cname:focus-visible { outline: 2px solid var(--focus-ring); outline-of
 .vs-empty{padding:1rem;color:var(--ink-2)}
 @media(prefers-reduced-motion:no-preference){
  .vs-spin{animation:vs-turn 60s linear infinite}
- .vs-grid,.vs-flow,.hm-page .ln-cards{animation:vs-in .32s ease-out}
- .hm-card,.vs a,.vs button,.og-card{transition:transform .2s,box-shadow .2s,background .2s}
- .hm-card:hover,.vs-cta a:hover,.vs button:hover,.og-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
+ .vs-grid,.vs-flow{animation:vs-in .32s ease-out}
+ .vs a,.vs button,.og-card{transition:transform .2s,box-shadow .2s,background .2s}
+ .vs-cta a:hover,.vs button:hover,.og-card:hover{transform:translateY(-2px);box-shadow:var(--shadow-md)}
 }
 @keyframes vs-turn{to{transform:rotate(360deg)}}
 @keyframes vs-in{from{opacity:0;transform:translateY(7px)}}
@@ -186,7 +182,6 @@ button.ln-cname:focus-visible { outline: 2px solid var(--focus-ring); outline-of
  #shell-header .rhs{flex:1 1 auto;justify-content:flex-end}
  #shell-header .lv-row{flex:0 1 auto}
 }
-.hm-card .ln-facts a{color:var(--green-ink);font-weight:700}
 .vs [data-orbit-host]{margin-top:1rem}
 .db-hero:has(.cn-title),.bd-page .bd-head,.bx-hero,.rs-hero,.st-hero{
  background:linear-gradient(110deg,var(--gold-bg-soft),var(--paper) 47%,var(--c2-tint));

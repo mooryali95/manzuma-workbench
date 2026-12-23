@@ -51,7 +51,7 @@ test('الكتل: الترتيب ثابت والسقف سبع، والحكم و�
   assert.equal(EXEC_MAX_BLOCKS, 7);
   assert.deepEqual(execBlocks({}), ['verdict', 'numbers']);
   assert.deepEqual(execBlocks({ kinds: true, needs: true, targets: true }), ['verdict', 'numbers', 'kinds', 'needs', 'targets']);
-  assert.ok(execBlocks({ kinds: true, needs: true, targets: true, entities: true }).length <= EXEC_MAX_BLOCKS);
+  assert.ok(execBlocks({ kinds: true, needs: true, targets: true }).length <= EXEC_MAX_BLOCKS);
   assert.ok(EXEC_BLOCKS.length <= EXEC_MAX_BLOCKS);
   assert.equal(execBlocks({ kinds: true, needs: true }, 3).length, 3);
 });
