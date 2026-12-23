@@ -71,8 +71,8 @@ export function renderLenses(root, store, router, params = {}) {
       <a class="btn sm" href="#roadmap?view=overview&year=2027">نظرة 2027</a>
     </header>
     ${body}
-    ${P.lv === 'council' && !scope.brandId ? (scope.orgId ? associatedHtml(store.full, scope.orgId) :
-      (store.orgs || []).map(o => associatedHtml(store.full, o.id, o.name_ar)).join('')) : ''}
+    ${P.lv === 'council' && !scope.brandId ? (scope.orgId ? associatedHtml(store, { id: scope.orgId }, { lead: true }) :
+      (store.orgs || []).map(o => associatedHtml(store, o, { lead: true })).join('')) : ''}
   </section>`;
 
   root.querySelector('[data-lb]')?.addEventListener('click', () => go({ lvk: params.lvk, lvo: params.lvo, lb: params.lb === '1' || params.lb === 1 ? undefined : 1 }));

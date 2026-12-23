@@ -57,7 +57,7 @@ export function renderHome(root, store, router, params = {}, access = {}, opts =
       ${c.creator ? `<p class="og-creator" data-creator>${esc(c.creator)}</p>` : ''}
       <p class="ln-facts tnum">${seatsLine(c)}${c.councils.n && !c.noOrg ? ` · <a href="#seats?f_o=${attr(enc(c.id))}" data-seats-link>المقاعد</a>` : ''}</p>
       ${c.councils.total ? `<div class="vs-coverage"><progress max="${c.councils.total}" value="${c.councils.confirmed}" aria-label="المقاعد المؤكدة"></progress><small>${c.councils.confirmed} من ${c.councils.total} مقعدًا مؤكدًا</small></div>` : ''}
-      ${associatedHtml(store.full, c.id)}
+      ${associatedHtml(store, c, { lead: true })}
       <div class="vs-chips">${c.councils.list.map(x=>`<a href="#council?id=${attr(enc(x.id))}">${esc(nm(x.name))} ←</a>`).join('')}</div>
       <h4>المحافظ <small class="tnum">${c.pfs}</small></h4>
       ${c.kinds.length ? `<ul class="ln-mini" data-kinds>${c.kinds.map(k => `<li data-kind="${attr(k.id)}"><span>${esc(k.label)}</span><span class="tnum">${esc(countsLine({ portfolio: k.pfs, work: k.n }))}</span></li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}

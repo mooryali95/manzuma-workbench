@@ -1,7 +1,7 @@
 /**
  * views/brand-journey-ui.js (U5 «البراند تحت الكيان ورحلته»)
  * قسم صفحة البراند: شريط الرحلة (نشأ ← الآن · يُؤسَّس في)، سجل المراحل بالتاريخين، «انقل إلى مرحلة…» بمعاينة،
- * علاقات الكيانات بنوعها، ومجالس البراند بقوس المقاعد وسطر المتطلبات. وبراندات «بيت الكيان» بنوع العلاقة.
+ * علاقات الكيانات بنوعها، ومجالس البراند بقوس المقاعد وسطر المتطلبات.
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { icon } from '../icons.js';
@@ -9,7 +9,7 @@ import { currentScope } from '../scope.js';
 import { APP } from '../../config.js';
 import { progressLine } from '../reqs-model.js';
 import { journeyOn, journeyOf, foundsIn, brandRelations, freeOrgs, relationKinds, brandCouncils, linkableCouncils,
-  portfolioOptions, movePreview, orgBrandGroups, PRIMARY, MAX_REASON } from '../brand-journey-model.js';
+  portfolioOptions, movePreview, MAX_REASON } from '../brand-journey-model.js';
 import { canEditJourney, canManageKinds, addRelation, changeRelation, removeRelation, addRelationKind, moveBrand, linkCouncil, unlinkCouncil } from '../brand-journey-actions.js';
 import { seatsOn } from '../seats-model.js';
 import { reqsOn } from '../reqs-model.js';
@@ -199,17 +199,4 @@ function openMove(store, b, originId, after) {
   };
   sel.addEventListener('change', draw);
   draw();
-}
-
-/* «بيت الكيان»: البراندات بنوع العلاقة */
-export function orgBrandsHtml(store, orgId, fallback) {
-  if (!journeyOn(store)) return fallback;
-  const groups = orgBrandGroups(store.full, orgId);
-  const n = groups.reduce((s, g) => s + g.brands.length, 0);
-  return `<section class="card og-card" data-sec="brands">
-    <h3>البراندات <small class="tnum">${n}</small></h3>
-    ${groups.length ? groups.map(g => `<div class="bj-og" data-bgroup="${attr(g.id === PRIMARY ? 'primary' : g.id)}"><h4>${esc(g.label)} <small class="tnum">${g.brands.length}</small></h4>
-      <ul>${g.brands.map(x => `<li><a href="#brands?b=${attr(enc(x.id))}">◆ ${esc(nm(x.name))}</a></li>`).join('')}</ul></div>`).join('')
-      : '<p class="it-muted">لا براندات.</p>'}
-  </section>`;
 }

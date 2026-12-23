@@ -129,7 +129,7 @@
 .bd-gby select{margin-inline-start:4px}
 .kind-chip{display:inline-flex; align-items:center; gap:4px; padding:1px 8px; border-radius:var(--r-pill); background:var(--soft); color:var(--ink-2); font-size:12px}
 .kind-chip i{width:8px; height:8px; border-radius:50%; display:inline-block}
-.og-page{display:grid; gap:var(--s-4)}
+.og-page{display:grid; grid-template-columns:minmax(0, 1fr); gap:var(--s-4)}
 .og-head{display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2) var(--s-3)}
 .og-head h1{margin:0}
 .og-fin{display:inline-flex; align-items:center; gap:6px; padding:2px 10px; border-radius:var(--r-pill); background:var(--softer); color:var(--ink-2); font-size:13px}

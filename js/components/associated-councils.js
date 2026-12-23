@@ -3,29 +3,24 @@ import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { uid } from '../models.js';
 import { riyadhToday } from '../dates.js';
+import { NO_ORG_LABEL } from '../entity-group-model.js';
 import { openForm, confirm } from './modal.js';
 import { toastError } from './toast.js';
 import { offerUndo } from './undo.js';
 
-export function associatedHtml(full, orgId, name = '') {
-  const rows = associatedCouncils(full, orgId);
-  if (!rows.length) return '';
-  return `<section data-associated><h4>مجالس مرتبطة${name ? ' · ' + esc(name) : ''}</h4>
-    <ul class="ln-mini">${rows.map(({ council, role }) =>
-      `<li><a href="#council?id=${encodeURIComponent(council.id)}">🔗 ${esc(nm(council.name_ar))}</a> · ${esc(role)}</li>`).join('')}</ul></section>`;
-}
+/* مجالس كيانات أخرى تشرف على هذا الكيان: تُسرد باسم كيانها ولا تُعدّ من مجالسه */
+const rowHtml = (store, { council, role, linkId }, manage) => `<li><a href="#council?id=${encodeURIComponent(council.id)}">🔗 ${esc(nm(council.name_ar))}</a>
+      <small>${esc(nm(store.orgOf(council.id)?.name_ar || NO_ORG_LABEL))} · ${esc(role)}</small>${manage ? `
+      <button class="btn sm ghost" data-detach="${attr(linkId)}">فك الارتباط</button>` : ''}</li>`;
 
 const canManage = store => store.full.features?.governance && store.canWrite && !store.isProposer &&
   (store.auth ? store.auth.isOwner : store.adapter?.localIsOwner?.() !== false);
-export function manageAssociated(store, org) {
-  if (!canManage(store)) return associatedHtml(store.full, org.id);
-  const rows = associatedCouncils(store.full, org.id);
-  return `<section class="card og-card" data-associated><header class="og-head"><h3>المجالس المرتبطة</h3>
-    <button class="btn sm" data-bind-council>＋ ربط مجلس قائم</button></header>
-    ${rows.length ? `<ul>${rows.map(({ council, role, linkId }) => `<li>
-      <a href="#council?id=${encodeURIComponent(council.id)}">🔗 ${esc(nm(council.name_ar))}</a>
-      <small>${esc(store.orgOf(council.id)?.name_ar || 'بلا كيان')} · ${esc(role)}</small>
-      <button class="btn sm ghost" data-detach="${attr(linkId)}">فك الارتباط</button></li>`).join('')}</ul>`
+export function associatedHtml(store, org, { lead = false } = {}) {
+  const manage = !lead && canManage(store), rows = associatedCouncils(store.full, org.id);
+  if (!rows.length && !manage) return '';
+  return `<section class="card og-card" data-associated><h3>🔗 مجالس مرتبطة${rows.length ? ` <small class="tnum">${rows.length}</small>` : ''}
+      ${manage ? '<button class="btn sm" data-bind-council>＋ ربط مجلس قائم</button>' : ''}</h3>
+    ${rows.length ? `<ul>${rows.map(r => rowHtml(store, r, manage)).join('')}</ul>`
     : '<p class="it-muted">اربط مجلساً يشرف على الكيان مع بقاء مقاعده وموطنه وصلاحياته كما هي.</p>'}
     </section>`;
 }
@@ -36,7 +31,7 @@ export function bindAssociated(root, store, org, draw) {
     const eligible = store.councils.filter(c => !c._virtual && c.org_id !== org.id);
     if (!eligible.length) { toastError('لا يوجد مجلس متاح خارج هذا الكيان'); return; }
     openForm({ title: 'ارتباط بمجلس قائم', fields: [
-      { name: 'cid', label: 'المجلس', type: 'select', options: eligible.map(c => ({ value:c.id, label:nm(c.name_ar) + ' · ' + (store.orgOf(c.id)?.name_ar || 'بلا كيان') })) },
+      { name: 'cid', label: 'المجلس', type: 'select', options: eligible.map(c => ({ value:c.id, label:nm(c.name_ar) + ' · ' + (store.orgOf(c.id)?.name_ar || NO_ORG_LABEL) })) },
       { name: 'role', label: 'صفة الارتباط', type: 'select', options: Object.entries(oversightRoles).map(([value,label]) => ({ value,label })) },
       { name: 'end', label: 'ينتهي في بداية يوم (اختياري)', type: 'date' }
     ], confirmLabel: 'ربط', confirm: async d => {

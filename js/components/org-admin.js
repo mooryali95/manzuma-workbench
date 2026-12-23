@@ -11,7 +11,7 @@ import { openBuilder } from './structure-builder.js';
 import { icon } from '../icons.js';
 import { proposeOrgs, planSize, reassign } from '../structure-wizard-model.js';
 import { financeSource } from '../finance-model.js';
-import { ORG_KIND_LABEL } from '../views/org.js';
+import { ORG_KIND_LABEL } from '../org-model.js';
 import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openForm } from './modal.js';

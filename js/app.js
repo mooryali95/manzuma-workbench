@@ -46,7 +46,6 @@ import { renderRisks } from './views/risks.js';   /* v6.74 (WP12a) */
 import { renderBrands } from './views/brands.js';
 import { renderMatrix } from './views/matrix.js';
 import { renderBoard } from './views/board.js';   /* v6.56: «كل المحافظ» */
-import { renderOrg } from './views/org.js';   /* v6.71: «بيت الكيان» */
 import { redirectLegacy, hashOf, toolsMenu } from './admin-tabs-model.js';   /* v6.65 */
 import { redirectRoute, routeHash } from './route-redirects.js';
 import { syncLeadReadOnly } from './lead-readonly.js';   /* T2 */
@@ -490,8 +489,8 @@ class Router {
       case 'home':                                    /* S5: «نظرة» في القمة */
         lazy('home', () => import('./views/home.js'), 'renderHome', [root, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }, { mode }]);
         break;
-      case 'org':                                     /* v6.71: بيت الكيان */
-        renderOrg(this.appRoot, store, this, params, { canSeeTree: !ga || ga.canSee('tree') }, { mode });
+      case 'org':                                     /* صفحة الكيان */
+        lazy('org', () => import('./views/org.js'), 'renderOrg', [root, store, this, params, null, { mode }]);
         break;
       case 'matrix':                                  /* v6.11 */
         renderMatrix(this.appRoot, store, this, params);
