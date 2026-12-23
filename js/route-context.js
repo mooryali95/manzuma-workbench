@@ -17,7 +17,7 @@ function rememberPosition(root) {
 }
 
 export function routeContext(root, options = {}) {
-  let entry = null, lastView = null, animation = null;
+  let entry = null, lastKey = null, animation = null;
   const saved = new Map();
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
   if (options.routeReturn) history.scrollRestoration = 'manual';
@@ -25,21 +25,22 @@ export function routeContext(root, options = {}) {
   reduced.addEventListener?.('change', stop);
 
   return {
-    begin(view) {
+    /* key: الصفحة، ومعها زر «الكيانات» أو تبويب الكيان: تبديله صفحة جديدة تبدأ من أعلاها */
+    begin(key) {
       stop();
       let position;
       if (options.routeReturn) {
-        const key = history.state?.mwEntry ?? crypto.randomUUID?.() ?? String(performance.now());
-        if (!history.state?.mwEntry) history.replaceState({ ...history.state, mwEntry: key }, '');
-        if (entry && entry !== key) {
+        const id = history.state?.mwEntry ?? crypto.randomUUID?.() ?? String(performance.now());
+        if (!history.state?.mwEntry) history.replaceState({ ...history.state, mwEntry: id }, '');
+        if (entry && entry !== id) {
           saved.set(entry, rememberPosition(root));
           if (saved.size > 40) saved.delete(saved.keys().next().value);
         }
-        if (entry !== key) position = saved.get(key);
-        entry = key;
+        if (entry !== id) position = saved.get(id);
+        entry = id;
       }
-      const changed = lastView !== null && view !== lastView;
-      lastView = view;
+      const changed = lastKey !== null && key !== lastKey;
+      lastKey = key;
       return () => {
         if (position) {
           restoreScrollers(root, position.scroll);

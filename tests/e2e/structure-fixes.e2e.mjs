@@ -102,17 +102,12 @@ async function sb(page) {
 
 async function sc(page) {
   console.log(`${TAG} (c) الأنواع`);
-  /* R4: في «القيادة» #lenses (المحافظ) صار «الكيانات» (#entities)؛ مصفوفة الأنواع صفحة «التشغيل» فتُفحص فيه */
-  await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'ops'));
-  await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
-  await gotoHash(page, '#lenses');
-  const heads = await page.evaluate(() => [...document.querySelectorAll('#app-root thead th[data-kind]')].map(t => t.textContent.trim()));
-  check(heads.join('|') === 'تأسيس|نمو|رؤية', 'أعمدة المحافظ: تأسيس ← نمو ← رؤية بلا «أخرى»', heads.join('|'));
-  await gotoHash(page, '#lenses?lv=council');
-  const ch = await page.evaluate(() => [...document.querySelectorAll('#app-root thead th[data-kind]')].map(t => t.textContent.trim()));
-  check(ch.length && !ch.includes('أخرى') && /^تأسيس/.test(ch[0]) && ch[1] === 'تنفيذي', 'أعمدة المجالس: تأسيسي ← تنفيذي ← أمناء بلا «أخرى»', ch.join('|'));
-  await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead'));
-  await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
+  await gotoHash(page, '#lenses?f_o=');   /* القديم ← «كل المحافظ» */
+  const heads = await page.$$eval('.pl-group[data-pkind]', xs => xs.map(x => x.dataset.pkind));
+  check(heads.join('|') === 'founding|growth|vision', 'مجموعات المحافظ: تأسيس ← نمو ← رؤية بلا «أخرى»', heads.join('|'));
+  await gotoHash(page, '#lenses?lv=council&f_o=');
+  const ch = await page.$$eval('.cc-card .kind-chip, .cc-card [data-kind]', xs => [...new Set(xs.map(x => x.textContent.trim()))]);
+  check(await page.locator('.cc-card').count() > 0 && !ch.includes('أخرى'), 'المجالس بأنواعها بلا «أخرى»', ch.join('|'));
   await gotoHash(page, '#structure?tab=product');
   await gotoHash(page, '#structure?tab=product&q=zzz');
   const empty = await text(page);

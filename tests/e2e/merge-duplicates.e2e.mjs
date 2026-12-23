@@ -1,6 +1,6 @@
 /**
- * tests/e2e/merge-duplicates.e2e.mjs (S5 «دمج المكرر»): #home ببطاقة لكل كيان بترتيبه و«بلا كيان» آخراً،
- *  «نظرة» داخل الكيان ← #org، المسارات القديمة تُحوَّل بمعاملاتها ومستواها (replaceState)، أوضاع الخريطة الثلاثة
+ * tests/e2e/merge-duplicates.e2e.mjs (S5 «دمج المكرر»): «الكيانات» بصف لكل كيان بترتيبه و«بلا كيان» آخراً (كانت في #home)،
+ *  «الملخص» يبقى #home داخل الكيان، المسارات القديمة تُحوَّل بمعاملاتها ومستواها (replaceState)، أوضاع الخريطة الثلاثة
  *  في الخريطة يبقى في الرابط، روابط الإدارة العميقة تفتح تبويبها ومرساتها، 390px بلا تمرير أفقي، وaxe.
  *   node tests/e2e/merge-duplicates.e2e.mjs
  */
@@ -62,29 +62,37 @@ let AXE_PATH = '';
 try { AXE_PATH = createRequire(import.meta.url).resolve('axe-core/axe.min.js', { paths: [ROOT, process.cwd()] }); } catch {}
 
 async function ma(page) {
-  console.log(`${TAG} (a) #home: بطاقة لكل كيان بترتيبه و«بلا كيان» آخراً`);
+  console.log(`${TAG} (a) «الكيانات»: صف لكل كيان بترتيبه و«بلا كيان» آخراً، و«الملخص» يحيل إليها`);
   await gotoHash(page, '#home?f_o=');
-  await page.waitForSelector('[data-home-page]', { timeout: 5000 }).catch(() => {});
-  const ids = await page.$$eval('.hm-card', xs => xs.map(x => x.dataset.org));
+  await page.waitForSelector('[data-home-entities]', { timeout: 5000 }).catch(() => {});
+  check(await page.locator('[data-entity], .hm-card').count() === 0, '«الملخص» بلا بطاقات كيانات مكررة');
+  await page.locator('[data-home-entities]').click(); await page.waitForTimeout(600);
+  check(/^#councils\?f_o=$/.test(await hash(page)), 'ورابط واحد «الكيانات ←»', await hash(page));
+  const ids = await page.$$eval('[data-entity]', xs => xs.map(x => x.dataset.entity));
   check(ids[0] === 'org_m' && ids[1] === 'org_r' && ids.length === 3 && ids[2] !== 'org_m' && ids[2] !== 'org_r', 'الترتيب: منظومة ثم رواد ثم «بلا كيان»', ids.join(','));
-  const last = page.locator('.hm-card').last();
+  const last = page.locator('[data-entity]').last();
   check(/بلا كيان/.test(await last.innerText()), '«بلا كيان» آخراً');
-  check(await last.locator('a[data-setup-link]').getAttribute('href') === '#build?at=setup', 'رابط المالك إلى بطاقة الإعداد (R5: #build)');
-  const m = await page.locator('.hm-card[data-org="org_m"]').innerText();
-  check(/مكتملة المقاعد/.test(m) && /نمو/.test(m) && /براند أ/.test(m) && /🔗 أعمال مشتركة 1/.test(m) && /🌱 أنشأه: رواد/.test(m), 'محتوى البطاقة: المقاعد والنوع والبراند والمشترك و«أنشأه»', m.replace(/\s+/g, ' ').slice(0, 200));
+  check(await last.locator('a[data-eg-move]').getAttribute('href') === '#build?at=setup', 'رابط المالك إلى بطاقة الإعداد (R5: #build)');
+  const row = page.locator('[data-entity="org_m"]'), m = await row.innerText();
+  check(/نمو/.test(m) && await row.locator('[data-shared="1"]').count() === 1 && await row.locator('[data-brands]').count() === 1 && await row.locator('.eb-seats, [data-complete]').count() > 0, 'محتوى الصف: المقاعد والنوع والبراندات والمشترك', m.replace(/\s+/g, ' ').slice(0, 200));
   check(!/(ر\.س|ريال|SAR|﷼)/.test(await page.locator('#app-root').innerText()), 'بلا مبالغ');
+  /* البراند باسمه و«أنشأه» في صفحة الكيان */
+  if (await row.locator('[data-brands]').isVisible()) { await row.locator('[data-brands]').click(); await page.waitForTimeout(600); }
+  else await gotoHash(page, '#org?o=org_m&f_o=org_m&tab=brands');   /* على الهاتف: البراندات في صفحة الكيان وحدها */
+  check(/براند أ/.test(await page.locator('[data-og-body]').innerText()), 'رقم البراندات يفتح براندات الكيان بأسمائها', await hash(page));
+  await gotoHash(page, '#org?o=org_m&f_o=org_m');
+  check(/أنشأه: رواد/.test(await page.locator('[data-og-about]').textContent()), '«🌱 أنشأه: رواد» في نظرة الكيان');
   await page.locator('.main-nav [data-nav="overview"]').first().click().catch(() => {}); await page.waitForTimeout(600);
-  check(/^#home/.test(await hash(page)), 'تبويب «نظرة» في القمة يهبط على #home', await hash(page));
 }
 
 async function mb(page) {
-  console.log(`${TAG} (b) «نظرة» داخل كيان ← بيت الكيان`);
+  console.log(`${TAG} (b) «الملخص» داخل كيان: صفحته نفسها بمستوى الكيان`);
   await gotoHash(page, '#home?f_o=org_m');
   const h = await hash(page);
-  check(/^#org\?/.test(h) && /o=org_m/.test(h), '#home بمستوى كيان ← #org', h);
+  check(/^#home\?/.test(h) && /f_o=org_m/.test(h), '#home بمستوى كيان يبقى «الملخص»', h);
   await gotoHash(page, '#board?f_o=org_m');
   await page.locator('.main-nav [data-nav="overview"]').first().click().catch(() => {}); await page.waitForTimeout(600);
-  check(/^#org\?o=org_m/.test(await hash(page)), 'تبويب «نظرة» داخل الكيان ← #org?o=', await hash(page));
+  check(/^#home\?f_o=org_m/.test(await hash(page)), 'تبويب «الملخص» داخل الكيان ← #home بمستواه', await hash(page));
   await gotoHash(page, '#home?f_o=');
 }
 
@@ -93,8 +101,8 @@ async function mc(page) {
   const cases = [
     ['#tree?mode=big&f_o=org_m&hb=br1', /^#map\?mt=tree/, ['f_o=org_m', 'hb=br1']],
     ['#tree?f_o=org_m', /^#map\?mt=tree/, ['f_o=org_m']],
-    ['#board?v=xmatrix&f_o=', /^#lenses\?lv=pf/, ['f_o=']],
-    ['#board?g=ckind&f_o=', /^#lenses\?lv=council/, ['f_o=']],
+    ['#board?v=xmatrix&f_o=', /^#councils\?.*gv=pf/, ['f_o=']],
+    ['#board?g=ckind&f_o=', /^#councils\?.*gv=councils/, ['f_o=']],
     ['#lenses?lv=org&f_o=', /^#home/, ['f_o=']]
   ];
   for (const [from, re, keep] of cases) {
@@ -105,10 +113,10 @@ async function mc(page) {
     check(await page.evaluate(() => history.length) <= len + 1, `${from}: replaceState بلا خطوة إضافية`);
   }
   await gotoHash(page, '#board?f_o=');
-  check(!(await page.locator('[data-v="xmatrix"]').count()) && await page.locator('a[data-compare-link]').count() === 1, '«كل المحافظ»: «مقارنة الكيانات» رابط إلى الصفحة المعتمدة');
+  check(!(await page.locator('[data-v="xmatrix"]').count()) && await page.locator('a[data-compare-link]').count() === 1, '«الأعمال»: «كل المحافظ» رابط إلى الصفحة المعتمدة');
   await gotoHash(page, '#map?f_o=');
-  const sub = await page.$$eval('#section-tabs a', xs => xs.map(a => a.getAttribute('href') || ''));
-  check(!sub.some(h => /#tree/.test(h)), 'الشريط الفرعي بلا «الشجرة الكبرى» المكررة', sub.join(' '));
+  const sub = await page.$$eval('#section-tabs a, #tools-pop a, #acct-pop a', xs => xs.map(a => a.getAttribute('href') || ''));
+  check(!sub.some(h => /#tree/.test(h)), 'الشريط والأدوات بلا «الشجرة الكبرى» المكررة', sub.join(' '));
 }
 
 async function md(page) {

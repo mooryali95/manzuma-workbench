@@ -1,6 +1,6 @@
 /**
  * tests/e2e/lead-structure.e2e.mjs  (L4 «هيكل القيادة»)
- * T2: «القيادة» بالتبويبات والأشرطة الفرعية نفسها في «التشغيل»، وبلا ＋/⚙ (أفعال)؛ الورش والإدارة وجهتان في الوضعين؛
+ * T2: «القيادة» بالتبويبات والأشرطة الفرعية نفسها في «التشغيل»، وبلا ＋ ولا صيانة، و⚙ صفحات قراءة وحدها؛ الورش والإدارة وجهتان في الوضعين؛
  * صفحة تشغيل برابط ← تُقرأ في مكانها بلا شريط ولا تحويل ولا أفعال تعديل، والمفتاح يعيد أفعالها؛ البداية الملخص في القيادة واليوم في التشغيل؛
  * 390px: المفتاح ظاهر بهدف ≥44px وبلا تمرير أفقي.
  *   node tests/e2e/lead-structure.e2e.mjs   (L4_SHOTS=<مجلد> لالتقاط الصور)
@@ -69,13 +69,12 @@ const ok = (msg) => console.log(`  ✓ ${msg}`);
 const check = (cond, msg, detail = '') => (cond ? ok(msg) : fail(msg + (detail ? ` — ${detail}` : '')), !!cond);
 async function gotoHash(page, h) { await page.evaluate(x => { location.hash = x; }, h); await page.waitForTimeout(600); }
 const shownTabs = (page) => page.$$eval('.main-nav .nav-link[data-nav]', xs => xs.filter(x => !x.hidden && x.offsetParent !== null).map(x => x.dataset.nav).join(','));
-/* T5: «+» بند في «المزيد ▾» */
-const subTabs = (page) => page.$$eval('#section-tabs [data-tab]', xs => xs.map(x => (x.closest('.hub-more') ? '+' : '') + x.dataset.tab + (x.classList.contains('on') ? '*' : '')).join(','));
+const subTabs = (page) => page.$$eval('#section-tabs [data-tab]', xs => xs.map(x => x.dataset.tab + (x.classList.contains('on') ? '*' : '')).join(','));
 const activeTab = (page) => page.$$eval('.main-nav .nav-link.active', xs => xs.map(x => x.dataset.nav).join(','));
 const utilKeys = (page) => page.$$eval('.util-nav .util-link', xs => xs.filter(x => !x.hidden && x.offsetParent !== null).map(x => x.dataset.nav).join(','));
 const modeOf = (page) => page.$$eval('.mode-sw .mode-opt[aria-checked="true"]', xs => xs.map(x => x.dataset.mode).join(','));
 const SHOTS = process.env.L4_SHOTS || '';
-const NAV7 = 'today,overview,hub,councils,brands,resources,plan';   /* T2: تنقل واحد في الوضعين */
+const NAV5 = 'today,overview,councils,resources,plan';   /* T2: تنقل واحد في الوضعين */
 const visible = (page, sel) => page.locator(sel).evaluateAll(xs => xs.some(x => !x.hidden && x.offsetParent !== null));
 /* المسار بلا معاملات النطاق (الموجّه قد يُلحق f_o بنطاق محفوظ) */
 /* T5: أوضاع الخريطة (mt) جزء من المسار */
@@ -117,21 +116,22 @@ async function run(vp) {
   check(await page.evaluate(() => document.body.dataset.navMode) === 'lead', 'الوضع الافتراضي «القيادة»');
   const noHScroll = async (what) => check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${what}: بلا تمرير أفقي`);
 
-  console.log(`${TAG} (2) التبويبات السبعة بوجهاتها، والشريط الفرعي كما في التشغيل`);
-  check(await shownTabs(page) === NAV7, 'سبعة: اليوم، الملخص، المحافظ، المجالس، البراندات، الموارد، الخطة', await shownTabs(page));
+  console.log(`${TAG} (2) التبويبات الخمسة بوجهاتها، والشريط الفرعي كما في التشغيل`);
+  check(await shownTabs(page) === NAV5, 'خمسة: اليوم، الملخص، الكيانات، الموارد، الخطة', await shownTabs(page));
   const hrefs = await page.$$eval('.main-nav .nav-link[data-nav]', xs => Object.fromEntries(xs.filter(x => !x.hidden).map(x => [x.dataset.nav, (x.getAttribute('href') || '').split('?')[0]])));
-  check(hrefs.today === '#today' && hrefs.overview === '#home' && hrefs.hub === '#board' && hrefs.councils === '#councils' && hrefs.plan === '#roadmap', 'الوجهات: #today، #home، #board، #councils، #roadmap', JSON.stringify(hrefs));
-  for (const [h, sub] of [['#home', 'overview*,entities'], ['#board', 'board*,map,structure,risks,+pflens,+build'], ['#councils', 'councils*,clens,seats,reqs,orbit'], ['#roadmap?pv=year', '']]) {
+  check(hrefs.today === '#today' && hrefs.overview === '#home' && hrefs.councils === '#councils' && hrefs.plan === '#roadmap', 'الوجهات: #today، #home، #councils، #roadmap', JSON.stringify(hrefs));
+  for (const [h, sub] of [['#home', ''], ['#board', ''], ['#councils', 'entities*,councils,pf,brands'], ['#councils?gv=pf', 'entities,councils,pf*,brands'], ['#roadmap?pv=year', '']]) {
     await gotoHash(page, h);
     check(await subTabs(page) === sub, `${h}: الشريط الفرعي نفسه في الوضعين`, await subTabs(page));
     check(await page.locator('#ops-banner').count() === 0, `${h}: لا شريط «صفحة تشغيل»`);
-    check(await shownTabs(page) === NAV7, `${h}: التبويبات السبعة`, await shownTabs(page));
+    check(await shownTabs(page) === NAV5, `${h}: التبويبات الخمسة`, await shownTabs(page));
   }
 
   console.log(`${TAG} (3) أفعال الترويسة مخفية في القيادة، والوجهات باقية`);
   await gotoHash(page, '#home');
   check(!(await visible(page, '#btn-new')), '＋ إضافة مخفية');
-  check(!(await visible(page, '#btn-tools')), 'قائمة ⚙ مخفية');
+  const leadTools = await page.$$eval('#tools-pop [data-optool], #tools-pop [data-ops-tools] > *', xs => xs.filter(x => !x.hidden && !x.closest('[hidden]:not(#tools-pop)') && !(x.closest('[data-ops-tools]') && getComputedStyle(x.closest('[data-ops-tools]')).display === 'none')).map(x => x.dataset.optool || x.textContent.trim()).filter(Boolean));
+  check(leadTools.join(',') === 'structure,build,map,orbit,matrix', 'قائمة ⚙ في القيادة صفحات قراءة وحدها', leadTools.join(','));
   check(await visible(page, '.util-link[data-nav="workbench"]'), 'الورش وجهة ظاهرة');
   check(await visible(page, '.util-link[data-nav="admin"]'), 'الإدارة وجهة ظاهرة');
   const sw = page.locator('.mode-sw');
@@ -145,14 +145,21 @@ async function run(vp) {
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/l4-lead-${vp.width}.png`, fullPage: false });
 
   console.log(`${TAG} (4) صفحة تشغيل برابط: تُقرأ في مكانها بلا شريط ولا تحويل ولا أفعال`);
-  for (const h of ['#map?mt=rel', '#seats', '#map', '#admin?tab=works', '#workshops', '#brands', '#structure']) {   /* T5: «العلاقات» وضع في الخريطة */
+  for (const h of ['#map?mt=rel', '#matrix', '#map', '#admin?tab=works', '#workshops', '#orbit', '#structure']) {   /* T5: «العلاقات» وضع في الخريطة */
     await gotoHash(page, h);
     check(await hashNow(page) === (h.startsWith('#map') ? h : h.split('?')[0]), `${h}: لا تحويل`, await hashNow(page));
     check(await page.locator('#ops-banner').count() === 0 && !/صفحة تشغيل|العودة إلى نظرة/.test(await page.locator('body').innerText()), `${h}: لا شريط ولا طريق مسدود`);
-    check(await shownTabs(page) === NAV7, `${h}: التبويبات نفسها`, await shownTabs(page));
+    check(await shownTabs(page) === NAV5, `${h}: التبويبات نفسها`, await shownTabs(page));
     check(await page.locator('#app-root[data-ro="lead"]').count() === 1 && await page.locator('#app-root [data-ro-hidden]').evaluateAll(xs => xs.every(x => x.hidden)), `${h}: للقراءة (أفعال التعديل مخفية)`);
   }
-  check(/structure\*/.test(await subTabs(page)), 'القيادة: الشريط الفرعي بصفحته', await subTabs(page));
+  /* المقاعد والبراندات صارتا زرّين في «الكيانات» (صفحة قراءة): الروابط القديمة تصل، وبلا أفعال تعديل */
+  for (const [h, gv, sel] of [['#seats', 'councils', '.cc-card'], ['#brands', 'brands', '.bx-card']]) {
+    await gotoHash(page, h);
+    check(page.url().includes('#councils?gv=' + gv) && await page.locator(sel).count() > 0, `${h} ← «الكيانات»`, page.url());
+    check(await page.locator('#ops-banner').count() === 0 && !(await visible(page, '#app-root [data-mut], #app-root [data-cc-request], #app-root [data-add-council], #app-root [data-new-brand]')), `${h}: للقراءة بلا شريط`);
+  }
+  await gotoHash(page, '#structure');
+  check(await subTabs(page) === '' && await activeTab(page) === 'councils', 'القيادة: «الكيانات» مُضاءة ولا شريط فوق صفحة العمل', `${await subTabs(page)} ${await activeTab(page)}`);
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/t2-lead-ops-page-${vp.width}.png`, fullPage: false });
   await noHScroll('صفحة تشغيل في القيادة');
   /* المفتاح بلوحة المفاتيح يعيد الأفعال في مكانها (الصفحة نفسها) */
@@ -164,8 +171,8 @@ async function run(vp) {
   if (!narrow) check(await page.evaluate(() => { const a = document.activeElement; return a?.classList.contains('mode-opt') && a.dataset.mode === 'ops' && a.getAttribute('aria-checked') === 'true'; }),
     'التركيز على خيار «التشغيل» المختار (لا يسقط إلى body)', await page.evaluate(() => document.activeElement?.outerHTML?.slice(0, 80)));
   check(await page.locator('#app-root[data-ro]').count() === 0, 'التشغيل: الأفعال عادت');
-  check(await shownTabs(page) === NAV7, 'التشغيل: التبويبات نفسها', await shownTabs(page));
-  check(/structure\*/.test(await subTabs(page)), 'التشغيل: الشريط الفرعي بصفحته', await subTabs(page));
+  check(await shownTabs(page) === NAV5, 'التشغيل: التبويبات نفسها', await shownTabs(page));
+  check(await subTabs(page) === '' && await activeTab(page) === 'councils', 'التشغيل: «الكيانات» مُضاءة ولا شريط فوق صفحة العمل', `${await subTabs(page)} ${await activeTab(page)}`);
 
   console.log(`${TAG} (5) التشغيل للمالك: الأدوات ظاهرة، والبداية كما كانت`);
   check(await visible(page, '#btn-new'), '＋ إضافة ظاهرة');
@@ -184,14 +191,15 @@ async function run(vp) {
   check(await hashNow(page) === '#home', 'العودة إلى القيادة: البداية #home', await hashNow(page));
 
   console.log(`${TAG} (6) مستخدم بلا «الملخص»: البداية «اليوم»، وصفحة التشغيل تُقرأ، ولا وجهة محجوبة في أي وضع`);
-  await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: ['workbench'] })));
+  await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', all_councils: true, views: ['workbench'] })));
   await gotoHash(page, '#seats');
   await page.reload();
   await page.waitForSelector('#app-root > *', { timeout: 15000 });
   await page.waitForTimeout(700);
-  check(page.url().includes('#seats') && await page.locator('#ops-banner').count() === 0, '#seats بلا شريط', page.url());
+  check(await hashNow(page) === '#councils' && page.url().includes('gv=councils') && await page.locator('.cc-card').count() > 0 && await page.locator('#ops-banner').count() === 0, '#seats ← «كل المجالس» مقروءة وبلا شريط', page.url());
   const tabsNo = await shownTabs(page);
-  check(!tabsNo.split(',').includes('hub') && !tabsNo.split(',').includes('overview') && tabsNo.startsWith('today'), 'لا «الملخص» ولا «المحافظ» بلا صلاحيتهما، و«اليوم» أولاً', tabsNo);
+  check(!tabsNo.split(',').includes('overview') && tabsNo.startsWith('today,councils'), 'لا «الملخص» بلا صلاحيته، و«اليوم» أولاً ثم «الكيانات»', tabsNo);
+  check(!(await subTabs(page)).split(',').includes('pf'), 'ولا «كل المحافظ» بلا صلاحيتها', await subTabs(page));
   await page.evaluate(() => history.replaceState(null, '', location.pathname));
   await page.reload();
   await page.waitForSelector('#app-root > *', { timeout: 15000 });

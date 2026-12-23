@@ -109,7 +109,7 @@ async function gotoHash(page, h) {
   await page.evaluate(x => { location.hash = x; }, h);
   await page.waitForFunction(x => decodeURIComponent(location.hash).startsWith(x.split('&')[0]), h, { timeout: 3000 }).catch(() => {});
 }
-/* الانتقال عبر رابط موجود في الواجهة (شريط التنقل أو «المزيد» أو تبويبات المساحة) كما ينقر المستخدم */
+/* الانتقال عبر رابط موجود في الواجهة (شريط التنقل أو قائمة ⚙ أو أزرار «الكيانات») كما ينقر المستخدم */
 async function navVia(page, href, label) {
   /* S5: الشجرة الكبرى مفتاح «شجرة» داخل الخريطة */
   if (href === '#map?mt=tree') {
@@ -129,7 +129,7 @@ async function navVia(page, href, label) {
     /* تبويبات المساحة (اللوحة، الخطة الشاملة) تظهر داخل المساحة: ادخلها من رابط «المحفظة» في التنقل ثم انقر التبويب */
     /* S-1: صفحات القسم في شريط تبويباته؛ جرّب كل قسم في التنقل حتى يظهر الرابط */
     let again = null;
-    const SEC = { '#matrix': 'brands', '#roadmap': 'plan', '#orbit': 'councils', '#tree': 'hub', '#map': 'hub' };   /* V2: التبويبات الستة */
+    const SEC = { '#board': 'councils', '#roadmap': 'plan' };   /* الأدوات (الخريطة والمدار والمصفوفة) روابط ⚙ في كل صفحة */
     const want = SEC[href.split('?')[0]];
     const secs = want ? [want] : await page.$$eval('a.nav-link[data-nav]', xs => xs.map(x => x.dataset.nav));
     for (const k of secs) {
@@ -230,8 +230,11 @@ async function s3(page) {
   console.log(`${TAG} (3) اختيار منظومة من المبدّل يحصر كل الصفحات`);
   await openSwitcher(page);
   await page.locator('.ss-row.ss-council[data-id="council_manzuma"] .ss-name').click();
-  /* R6: المبدّل يكتب f_c ثم يُنقل على «كل المحافظ» إلى وسم المجلس xc (والنطاق المحفوظ يبقى للصفحات الأخرى) */
-  await page.waitForFunction(() => /xc=council_manzuma/.test(location.hash), null, { timeout: 4000 }).catch(() => {});
+  /* المجلس من المبدّل يفتح صفحته؛ وأعماله برابط f_c الذي يُنقل إلى وسم المجلس xc */
+  await page.waitForFunction(() => /^#council\?/.test(location.hash), null, { timeout: 4000 }).catch(() => {});
+  check(/^#council\?id=council_manzuma/.test(await hashOf(page)), 'المبدّل يفتح صفحة المجلس', await hashOf(page));
+  await gotoHash(page, '#orbit?f_c=council_manzuma');   /* النطاق المحفوظ للأدوات */
+  await gotoHash(page, '#board?f_o=&f_c=council_manzuma');
   check(/xc=council_manzuma/.test(await hashOf(page)) && !/f_c=/.test(await hashOf(page)), 'الرابط يحوي xc=منظومة لا f_c', await hashOf(page));
   await page.waitForSelector('.bd-page', { timeout: 6000 });
   await page.waitForTimeout(300);
@@ -270,8 +273,11 @@ async function s4(page) {
   console.log(`${TAG} (4) «كل المحافظ» في المبدّل يعيد الكل`);
   await openSwitcher(page);
   await page.locator('.ss-row.ss-all').click();
-  await page.waitForSelector('.bd-page', { timeout: 6000 });
+  await page.waitForSelector('[data-portfolio-list]', { timeout: 6000 }).catch(() => {});
   await page.waitForTimeout(400);
+  check(/^#councils\?gv=pf/.test(await hashOf(page)) && await page.locator('[data-pf]').count() >= EXP.manzuma.portfolios, '«كل المحافظ» تفتح قائمتها كلها', await hashOf(page));
+  await page.evaluate(() => { document.querySelector('[data-cx-clear]')?.click(); }); await page.waitForTimeout(500);
+  await gotoHash(page, '#board'); await page.waitForSelector('.bd-page', { timeout: 6000 });
   check(!/f_c=/.test(await hashOf(page)), 'الرابط بلا f_c', await hashOf(page));
   check(/منظومة قيمة/.test(await chipText(page)) && !/فلتر الصفحة/.test(await chipText(page)), 'الشارة «كل المحافظ»', await chipText(page));
   const rows = await boardRows(page);
@@ -317,12 +323,12 @@ async function s6(page) {
   check(/#item\?id=p_b1/.test(await hashOf(page)), 'فُتح #item للمشروع', await hashOf(page));
   const bc = await page.waitForSelector('nav.it-path', { timeout: 5000 }).then(() => page.locator('nav.it-path').innerText(), () => '');
   check(/بصيرة/.test(bc), 'مسار الموقع يذكر بصيرة', short(bc));
-  check(/منظومة قيمة/.test(bc) && /مفهوم بصيرة/.test(bc), 'S3: المسار الموحّد يبدأ بـ«منظومة قيمة» ويذكر المفهوم', short(bc));
+  check(/الكيانات/.test(bc) && /مفهوم بصيرة/.test(bc), 'S3: المسار الموحّد يبدأ بـ«الكيانات» ويذكر المفهوم', short(bc));
 }
 
 /* ─── ٧) فلاتر الصفحات في الرابط: رابط عميق، والرجوع/التقدّم، وترحيل حالة الجلسة القديمة مرة واحدة ─── */
 const FLT_PAGES = [
-  { key: 'councils', hash: '#councils' },
+  { key: 'councils', hash: '#councils?gv=councils&f_o=' },
   { key: 'tasks', hash: '#tasks' },
   { key: 'portfolio-home', hash: '#portfolio?pf=pf_growth' },
   { key: 'orbit', hash: '#orbit' }
@@ -454,16 +460,20 @@ async function s9(page) {
   await openSwitcher(page);
   await page.locator('.ss-row.ss-council[data-id="council_basira"]').first().click();
   await page.waitForTimeout(700);
-  check(/بصيرة/.test(await chipText(page)), 'اختيار المجلس من المبدّل يضبط الشارة', await chipText(page));
-  for (const h of ['#seats', '#councils', '#tasks', '#relations', '#workshops', '#today']) {
+  check(/^#council\?id=council_basira/.test(await hashOf(page)) && /بصيرة/.test(await rootText(page)), 'المجلس من المبدّل يفتح صفحته', await hashOf(page));
+  await gotoHash(page, '#orbit?f_c=council_basira');
+  check(/بصيرة/.test(await chipText(page)), 'رابط المجلس على أداة يضبط الشارة', await chipText(page));
+  for (const h of ['#tasks', '#relations', '#workshops', '#today']) {
     await gotoHash(page, h);
     check(/بصيرة/.test(await chipText(page)), `الشارة صادقة في ${h}`, await chipText(page));
   }
-  await gotoHash(page, '#seats');
-  check(await page.locator('.st-card').count() === 1, 'المقاعد محصورة بمجلس النطاق', String(await page.locator('.st-card').count()));
-  await gotoHash(page, '#councils');
-  const cn = await rootText(page);
-  check(/بصيرة/.test(cn) && !/مجلس رواد/.test(cn), 'المجالس محصورة بالنطاق');
+  await gotoHash(page, '#councils?gv=councils&f_o=&fq=&f_c=council_basira,');
+  await page.waitForSelector('.cc-card', { timeout: 8000 }).catch(() => {});
+  check(await page.locator('.cc-card').count() === 1 && await page.locator('.cc-card[data-cc="council_basira"] [data-cc-seats]').count() === 1, '«كل المجالس» بمجلس النطاق: بطاقته ومقاعده وحدها', String(await page.locator('.cc-card').count()));
+  check(/بصيرة/.test(await chipText(page)), 'والشارة تسمّي المجلس', await chipText(page));
+  await gotoHash(page, '#councils?gv=councils&f_o=');
+  await page.waitForSelector('.cc-card', { timeout: 8000 }).catch(() => {});
+  check(await page.locator('.cc-card').count() >= 7, 'والتبويب يفتح كل المجالس (لا يحصرها النطاق المحفوظ)', String(await page.locator('.cc-card').count()));
   await gotoHash(page, '#tasks?f_c=council_manzuma,council_basira');
   check(/مجلسان/.test(await chipText(page)), 'عدة مجالس ← «مجلسان» لا «كل المحافظ»', await chipText(page));
   await gotoHash(page, '#board?f_c=council_basira');

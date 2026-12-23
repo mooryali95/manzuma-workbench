@@ -9,17 +9,17 @@ test('خريطة التحويل: كل مسار قديم ← صفحته المع�
 test('التحويل يحفظ المعاملات والمستوى (f_o/f_b)', () => {
   assert.equal(redirectHash('#tree?mode=big&f_o=o1&f_b=b1&hb=b2'), '#map?mt=tree&f_o=o1&f_b=b1&hb=b2');
   assert.equal(redirectHash('#tree?f_o=&f_c=c1'), '#map?mt=tree&f_o=&f_c=c1');
-  assert.equal(redirectHash('#board?v=xmatrix&f_o=o1&f_b=b1&cols=a'), '#lenses?lv=pf&f_o=o1&f_b=b1&cols=a');
-  assert.equal(redirectHash('#board?g=ckind&f_o=o1&gc=1'), '#lenses?lv=council&f_o=o1&gc=1');
+  assert.equal(redirectHash('#board?v=xmatrix&f_o=o1&f_b=b1&cols=a'), '#org?o=o1&f_o=o1&f_b=b1&cols=a&tab=portfolios');
+  assert.equal(redirectHash('#board?g=ckind&f_o=o1&gc=1'), '#org?o=o1&f_o=o1&gc=1&tab=councils');
   assert.equal(redirectHash('#lenses?lv=org&f_o=&f_b='), '#home?f_o=&f_b=');
   assert.equal(redirectHash('#tree?mode=cards&f_c=c1&x=1'), '#board?f_c=c1', 'البطاقات: f_* وحدها');
   assert.equal(redirectHash('#tree?mode=cards&f_c=c1', { canSeePortfolios: false }), '#map?mt=tree&f_c=c1');
 });
 
 test('المسارات المعتمدة لا تُحوَّل', () => {
-  for (const h of ['#map', '#map?mt=tree', '#lenses?lv=pf', '#lenses?lv=council', '#lenses', '#board', '#board?g=org', '#board?g=pkind', '#board?v=matrix', '#matrix', '#home', '#org?o=o1', '#admin?tab=access'])
+  for (const h of ['#map', '#map?mt=tree', '#councils?f_o=', '#councils?gv=pf&f_o=', '#councils?f_o=o1,o2', '#reqs?tpl=1', '#brands?b=b1', '#brands?pick=1', '#board', '#board?g=org', '#board?g=pkind', '#board?v=matrix', '#matrix', '#home', '#org?o=o1', '#admin?tab=access'])
     assert.equal(redirectHash(h), null, h);
-  assert.equal(redirectRoute('admin', { tab: 'works' }), null);   /* R5: structure/tags صارا #build و#tags (اختبار OPS_REDIRECTS) */
+  assert.equal(redirectRoute('admin', { tab: 'works' }), null);   /* R5: structure/tags صارا #build و#tags */
 });
 
 test('T5: الخريطة صفحة واحدة بثلاثة أوضاع بأسماء مميزة', () => {
@@ -52,8 +52,8 @@ test('T5: الخريطة صفحة واحدة بثلاثة أوضاع بأسما�
 
 test('المراجعة: صلاحية «الشجرة» وبلا كيانات', () => {
   assert.equal(redirectHash('#tree?mode=cards&f_c=c1', { canSeePortfolios: false, canSeeTree: false }), '#board?f_c=c1', 'بلا «الشجرة» لا تُرسل إلى mt=tree');
-  assert.equal(redirectHash('#home?f_o=', { orgsEnabled: false }), '#lenses?lv=org&f_o=', 'بلا كيانات: الوجهة السابقة');
-  assert.equal(redirectHash('#lenses?lv=org', { orgsEnabled: false }), null, 'ولا دوران');
+  assert.equal(redirectHash('#home?f_o=', { orgsEnabled: false }), null, 'بلا كيانات: الملخص صفحته');
+  assert.equal(redirectHash('#lenses?lv=org', { orgsEnabled: false }), '#home');
   const noTree = mapToggleHtml({}, { canSeeTree: false });
   assert.match(noTree, /href="#map" data-mt="tree"/, 'بلا «الشجرة»: «شجرة» تفتح «حول عنصر» لا الشجرة كاملة');
   assert.doesNotMatch(noTree, /mt=tree|data-tv=/, 'ولا رابط إلى الشجرة كاملة');
@@ -65,4 +65,51 @@ test('Q3: روابط الخطة القديمة تُحوَّل بفلاترها،
   assert.equal(redirectHash('#roadmap?view=formation&f_c=c1'), '#roadmap?pv=year&ys=formation&f_c=c1');
   for (const h of ['#roadmap?pv=year', '#roadmap?pv=board&bl=x', '#roadmap?view=executive&part=goals', '#roadmap?view=overview&year=2027', '#snapshots'])
     assert.equal(redirectHash(h), null, h);
+});
+
+/* T4 ب: كل تحويل قفزة واحدة: وجهته لا تُحوَّل، بكل المستويات والصلاحيات والميزات */
+test('حارس التحويل: وجهة كل رابط قديم صفحة معتمدة، في القمة وداخل الكيان وبكل الصلاحيات', () => {
+  const links = [...REDIRECTS.map(([from]) => from), '#councils?gv=councils', '#councils?gv=brands', '#councils?gv=pf&f_o=o1', '#councils?f_o=o1', '#councils?f_b=b1', '#councils?fq=x&f_o=', '#councils?f_c=a,b',
+    '#entities?dr=cell:growth|c1', '#entities?f_o=o1', '#seats?f_c=a', '#seats?sq=x', '#reqs?ql=mine', '#reqs?cv=reqs&gv=pf', '#lenses?lv=pf&lvo=_none&f_o=o1', '#lenses?lvk=vision&lvo=o1', '#lenses?lv=council&lvo=o1',
+    '#board?v=xmatrix&cell=o1|growth', '#board?g=ckind&v=rows', '#brands?f_b=', '#brands?b=&f_o=', '#governance?gt=portfolios', '#org?tab=brands', '#org?tab=portfolios&f_o=', '#home?look=orbit', '#home?look=orbit&f_o=o1', '#home?f_o='];
+  const perms = [[true, true], [true, false], [false, true], [false, false]];
+  let n = 0;
+  for (const from of links) for (const levelOrg of ['', 'o1', null]) for (const orgsEnabled of [true, false]) for (const brandsEnabled of [true, false]) for (const [canSeePortfolios, canSeeTree] of perms) {
+    const opts = { levelOrg, orgsEnabled, brandsEnabled, canSeePortfolios, canSeeTree };
+    const to = redirectHash(from, opts);
+    if (to === null) continue;
+    assert.doesNotMatch(to, /^#(entities|seats|lenses)\b/, 'صفحة تقاعدت');
+    /* الكيان الساري بعد التحويل هو المكتوب في الوجهة */
+    const at = orgsEnabled ? new URLSearchParams(to.split('?')[1]).get('f_o') ?? levelOrg : '';
+    assert.equal(redirectHash(to, { ...opts, levelOrg: at }), null, `${from} ← ${to} ${JSON.stringify(opts)}`);
+    n++;
+  }
+  assert.ok(n > 500, 'حالات: ' + n);
+});
+
+test('T4 ب: الروابط القديمة داخل كيان سارٍ تفتح تبويبها في صفحته', () => {
+  const at = (h, o = {}) => redirectHash(h, { levelOrg: 'o1', ...o });
+  assert.equal(at('#entities'), '#org?o=o1&f_o=o1');
+  assert.equal(at('#entities?dr=cell:growth'), '#org?o=o1&dr=cell%3Agrowth&f_o=o1&tab=portfolios&by=council');
+  assert.equal(at('#seats?sq=x'), '#org?o=o1&sq=x&f_o=o1&tab=councils');
+  assert.equal(at('#reqs?ql=mine'), '#org?o=o1&ql=mine&f_o=o1&tab=councils&cv=reqs');
+  assert.equal(at('#lenses?lv=pf'), '#org?o=o1&f_o=o1&tab=portfolios');
+  assert.equal(at('#lenses?lv=pf&lvo=o2'), '#org?o=o2&f_o=o2&tab=portfolios', 'الكيان المكتوب يغلب');
+  assert.equal(at('#lenses?lv=org'), '#home?f_o=o1');
+  assert.equal(at('#brands'), '#org?o=o1&f_o=o1&tab=brands');
+  assert.equal(at('#org'), '#org?o=o1&f_o=o1');
+  assert.equal(at('#home?look=orbit'), '#org?o=o1&look=orbit&f_o=o1');
+  assert.equal(at('#governance?gt=pf'), '#board?f_o=o1');
+  /* «الكيانات» كل الكيانات: المحفوظ لا يحصرها، والمكتوب في الرابط يفتح صفحة كيانه */
+  assert.equal(at('#councils'), '#councils?f_o=');
+  assert.equal(at('#councils?gv=pf'), '#councils?gv=pf&f_o=');
+  assert.equal(at('#councils?f_o=o1'), '#org?o=o1&f_o=o1&tab=councils');
+  assert.equal(at('#councils?gv=pf&f_o=o1'), '#org?o=o1&f_o=o1&tab=portfolios');
+  assert.equal(at('#councils?f_b=b1'), '#org?o=o1&f_b=b1&f_o=o1&tab=councils');
+});
+
+test('T4 ب: بلا «المحافظ» لا تهبط الروابط القديمة على صفحة محجوبة', () => {
+  assert.equal(redirectHash('#lenses?lv=pf', { canSeePortfolios: false }), '#map?mt=tree');
+  assert.equal(redirectHash('#board?v=xmatrix', { canSeePortfolios: false, canSeeTree: false }), '#councils?gv=councils&f_o=');
+  assert.equal(redirectHash('#governance?gt=pf', { canSeePortfolios: false }), '#councils?gv=councils&f_o=');
 });

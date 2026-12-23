@@ -29,7 +29,8 @@ import { confirmDiff, confirmImpact } from './impact-dialog.js';
 import { offerUndo } from './undo.js';
 import { toastError, toastInfo } from './toast.js';
 import { closedSectionHtml } from './close-work.js';   /* C1 */
-import { visibleWorks, liveWork, seesPortfolios } from '../visible-works.js';
+import { visibleWorks, liveWork, archivedIn, unarchivedScope, seesPortfolios } from '../visible-works.js';
+import { lifeOf } from '../lifecycle-model.js';
 import { basisChip } from './kpi-glossary.js';   /* T1: حاشية الأساس */
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -82,7 +83,8 @@ export function closedWorksAt(store, params = {}) {
   });
 }
 
-/* T5: المؤرشفة (لا المحذوفة) في النطاق نفسه: تظهر في الجدول للقراءة حين «يشمل المؤرشف» */
+/* T5: المؤرشفة (لا المحذوفة) في النطاق نفسه، بعلمها أو بأبيها (archivedIn: عكس visibleWorks)، فلا عمل يغيب عن القائمتين ولا يظهر فيهما.
+   مجلس مؤرشف يبقى من كيانه هنا (unarchivedScope) كي تُسرد أعماله في مستوى الكيان */
 export function archivedWorksAt(store, params = {}) {
   const full = store.full || {};
   const access = viewAccess(store);
@@ -93,8 +95,9 @@ export function archivedWorksAt(store, params = {}) {
   const cs = f._cFromO ? [] : f.c.map(String), pfs = f.pf.map(String);
   const seeC = typeof access?.canSeeCouncil === 'function' ? access.canSeeCouncil : null;
   const ctx = activeFilter();   /* السياق النشط نفسه الذي يحصر الحية (visibleWorks) */
-  return applyLevel(full, level || TOP).works.filter(w => {
-    if (!w || w.deleted_at || liveWork(w) || isDoneWork(w)) return false;
+  const archived = archivedIn(full);
+  return applyLevel(unarchivedScope(full), level || TOP).works.filter(w => {
+    if (!w || w.deleted_at || !archived(w)) return false;
     if (ctx && !ctx(w)) return false;
     if (f.tg?.length && !matchesTags(w, f.tg)) return false;
     const h = resolveHome(w, full);
@@ -128,7 +131,7 @@ function rowHtml(r, anyW, full = {}) {
   const w = r.writable && !r.archived;   /* T5: المؤرشف يُحدَّد (استعادة/حذف) ولا يُحرَّر في السطر */
   const status = w
     ? `<select class="wt-in" data-wt-edit="status" aria-label="${attr(`حالة «${r.title}»`)}">${EDIT_STATUSES.map(s => `<option value="${s}"${r.status === s ? ' selected' : ''}>${esc(STATUS_AR[s])}</option>`).join('')}</select>`
-    : r.archived ? `<span class="badge-archived" data-wt-status>${esc(STATUS_AR.archived)}</span>` : `<span data-wt-status>${esc(STATUS_AR[r.status] || '')}</span>`;
+    : r.archived ? `<span class="badge-archived" data-wt-status>${esc(STATUS_AR.archived)}</span>${r.archivedWith ? ` <small class="muted" data-wt-arch-with>مع «${esc(nm(r.archivedWith))}»</small>` : ''}` : `<span data-wt-status>${esc(STATUS_AR[r.status] || '')}</span>`;
   const owner = w
     ? `<input class="wt-in" type="text" data-wt-edit="owner" value="${attr(r.ownerField)}" placeholder="${attr(r.owner || 'بلا مسؤول')}" maxlength="80" aria-label="${attr(`مسؤول «${r.title}»`)}">`
     : `<span data-wt-owner>${esc(r.owner || '—')}</span>`;
@@ -160,10 +163,13 @@ export function renderWorksTable(host, store, router, params = {}) {
   /* T5: «يشمل المؤرشف»: المؤرشفة للقراءة (بلا تحرير ولا تحديد) بعد الحية */
   const arch = parseBoardScoped(params).arch;
   const archRaw = archivedWorksAt(store, params);
+  const life = lifeOf(store.full || {});
+  /* مؤرشف بأبيه وحده: يعود باستعادة الأب، فلا يُحدَّد هنا */
+  const withParent = new Map(archRaw.filter(liveWork).map(w => [S(w.id), life.info('projects', w).inheritedFrom?.name || '']));
   const archRows = arch ? workRows(store.full || {}, archRaw, {
     home: (w) => resolveHome(w, store.full || {}), today: riyadhToday(), verdict: () => 'paused', verdictLabel: () => STATUS_AR.archived,
     phasesOf: () => [], canWrite: (_w, cid) => canWriteCouncil(store, cid)
-  }).map(r => ({ ...r, status: 'archived', archived: true })) : [];
+  }).map(r => ({ ...r, status: 'archived', archived: true, ...(withParent.has(r.id) ? { writable: false, archivedWith: withParent.get(r.id) } : {}) })) : [];
   const rows = [...live, ...archRows];
   const closed = closedWorksAt(store, params);
   const keepQ = Object.fromEntries(Object.entries(params).filter(([k, v]) => v != null && k !== 'arch' && (v !== '' || k.startsWith('f_'))));

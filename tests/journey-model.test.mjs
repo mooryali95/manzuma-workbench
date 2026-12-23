@@ -25,7 +25,7 @@ test('product: full chain in order with counts and links', () => {
   assert.equal(j[1].label, 'قرار المجلس (2)'); assert.equal(j[1].href, '#item?id=P&tab=decisions');
   assert.equal(j[2].current, true);
   assert.equal(j[3].label, 'مهام (1/2)'); assert.equal(j[3].href, '#tasks?node=item%3AP&scope=self');
-  assert.equal(j[4].label, 'كيان «سند»'); assert.equal(j[4].href, '#org?o=oN');
+  assert.equal(j[4].label, 'كيان «سند»'); assert.equal(j[4].href, '#org?o=oN&f_o=oN');
 });
 
 test('work inherits product workshop; own workshop wins', () => {

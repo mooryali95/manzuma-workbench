@@ -4,7 +4,7 @@
  *  (1) معالج الهيكل على مجالس الفحص (منظومة، بصيرة، رواد، Mahr) ← 3 كيانات ورواد براند تحت منظومة، ثم «تراجع» يعيد الحال، ثم إعادة التطبيق.
  *  (2) كيان جديد بالقالب القياسي ← 3 مجالس (تنفيذي، تأسيس، أمناء) و3 محافظ (نمو، تأسيس، رؤية).
  *  (3) المبدّل بأربعة مستويات (المجموعة ← الكيان ← المجلس ← المحفظة) و f_o في الرابط، والرابط القديم f_c يعمل.
- *  (4) «بيت الكيان» #org?o= : المجالس بنوعها، والمحافظ بنوعها، وشارة المالية ونصها.
+ *  (4) صفحة الكيان #org?o= بتبويباتها: المجالس بنوعها، والمحافظ بنوعها، وشارة المالية ونصها.
  *  (5) «كل المحافظ»: التجميع بالكيان، والمقارنة الأفقية (الكيانات × أنواع المحافظ).
  *  (6) منحة على مستوى الكيان لغير المالك تُظهر كل مجالسه وحدها.
  *  (7) لا مبالغ مالية في تبويب المالية ولا البطاقات ولا المقارنة.
@@ -197,20 +197,26 @@ async function s3(page) {
 }
 
 async function s4(page) {
-  console.log(`${TAG} (4) بيت الكيان`);
+  console.log(`${TAG} (4) صفحة الكيان`);
   const mz = await orgIdOf(page, 'منظومة الخبرة');
   await gotoHash(page, '#org?o=' + mz);
   await page.waitForSelector('.og-page[data-org]', { timeout: 6000 }).catch(() => {});
-  const txt = await page.locator('#app-root').innerText().catch(() => '');
-  check(/منظومة الخبرة/.test(txt), 'اسم الكيان في الرأس');
-  check(await page.locator('[data-sec="councils"] [data-council]').count() === 2, 'مجلسان في بيت الكيان');
-  check(await page.locator('[data-sec="councils"] .kind-chip[data-kind="exec"]').count() >= 1, 'شارة نوع المجلس «تنفيذي»');
-  check(await page.locator('[data-pkind="growth"]').count() === 1 && await page.locator('[data-pkind="vision"]').count() === 1, 'المحافظ مجمّعة بنوعها (نمو، رؤية)');
+  /* أربعة تبويبات: نظرة · المجالس · المحافظ · البراندات */
+  const tab = async (t) => { await page.locator(`[data-og-tabs] a[data-tab="${t}"]`).click(); await page.waitForTimeout(500); return page.locator('#app-root').innerText().catch(() => ''); };
+  const about = await page.locator('[data-og-about]').textContent().catch(() => '');
+  let txt = await page.locator('#app-root').innerText().catch(() => '');
+  check((await page.locator('[data-org-name]').innerText().catch(() => '')).trim() === 'منظومة الخبرة', 'اسم الكيان في الرأس');
   check(await page.locator('[data-fin-status="unlinked"]').count() === 1, 'شارة المالية ⚠ (له مالية بلا ربط)');
-  check(/المالية من رؤية — تُربط في المرحلة 2/.test(txt), 'نص «المالية من رؤية — تُربط في المرحلة 2»');
-  check(await page.locator('[data-sec="brands"] li').count() === 1, 'براند رواد في بيت الكيان');
+  check(/المالية من رؤية — تُربط في المرحلة 2/.test(about), 'نص «المالية من رؤية — تُربط في المرحلة 2»');
   check(await page.locator('[data-sec="decisions"] li').count() === 1, 'قرار منتظر واحد');
-  check(!AMOUNT_RE.test(txt), 'لا مبالغ في بيت الكيان');
+  txt += about + await tab('councils');
+  check(await page.locator('.cc-card').count() === 2, 'مجلسان في صفحة الكيان');
+  check(await page.locator('.cc-card[data-ckind="exec"], .cc-card .kind-chip[data-kind="exec"]').count() >= 1 || /تنفيذي/.test(await page.locator('.cc-card').first().innerText()), 'نوع المجلس «تنفيذي» ظاهر');
+  txt += await tab('portfolios');
+  check(await page.locator('.pl-group[data-pkind="growth"]').count() === 1 && await page.locator('.pl-group[data-pkind="vision"]').count() === 1, 'المحافظ مجمّعة بنوعها (نمو، رؤية)');
+  txt += await tab('brands');
+  check(await page.locator('.bx-card').count() === 1, 'براند رواد في صفحة الكيان');
+  check(!AMOUNT_RE.test(txt), 'لا مبالغ في صفحة الكيان');
   const bs = await orgIdOf(page, 'بصيرة');
   await gotoHash(page, '#org?o=' + bs);
   check(await page.locator('[data-fin-status="none"]').count() === 1, 'بصيرة: — بلا مالية');
@@ -224,23 +230,28 @@ async function s5(page) {
   await gotoHash(page, '#board?g=pkind');
   const ph = await page.$$eval('.bd-ghead', xs => xs.map(x => x.childNodes[0].textContent.trim()));
   check(ph.includes('نمو') && ph.includes('رؤية'), 'التجميع بنوع المحفظة', ph.join('، '));
-  /* S5: مقارنة الكيانات صفحتها المعتمدة #lenses?lv=pf؛ #board?v=xmatrix يُحوَّل إليها بمعاملاته */
+  /* المقارنة الأفقية (كيان × نوع المحفظة) صارت «الكيانات» بخانة لكل نوع، و#board?v=xmatrix يُحوَّل إلى «كل المحافظ» مجمّعة بالنوع */
   await gotoHash(page, '#board?v=xmatrix&f_o=');
-  check(/^#lenses\?lv=pf/.test(decodeURIComponent(await page.evaluate(() => location.hash))), 'xmatrix ← #lenses?lv=pf', await page.evaluate(() => location.hash));
-  await page.waitForSelector('table[data-matrix="pf"]', { timeout: 5000 }).catch(() => {});
+  check(/^#councils\?gv=pf/.test(decodeURIComponent(await page.evaluate(() => location.hash))), 'xmatrix ← «كل المحافظ»', await page.evaluate(() => location.hash));
+  await page.waitForSelector('.pl-group', { timeout: 5000 }).catch(() => {});
+  check((await page.$$eval('.pl-group[data-pkind]', xs => xs.map(x => x.dataset.pkind))).filter(k => k !== 'founding').join() === 'growth,vision', 'المحافظ مجمّعة بنوعها بالترتيب');
+  check(!AMOUNT_RE.test(await page.locator('#app-root').innerText()), 'لا مبالغ في «كل المحافظ»');
+  await gotoHash(page, '#councils?f_o=');
+  await page.waitForSelector('[data-entity]', { timeout: 5000 }).catch(() => {});
   const mz = await orgIdOf(page, 'منظومة الخبرة');
-  const cols = await page.$$eval('table[data-matrix="pf"] thead th[data-kind]', xs => xs.map(x => x.dataset.kind));
-  check(cols.slice(0, 3).join() === 'founding,growth,vision', 'الأعمدة أنواع المحافظ', cols.join());
-  const cell = page.locator(`[data-cell="${mz}|growth"]`);
-  check(await cell.locator('[data-overdue]').count() === 1, 'خلية «منظومة × نمو» بمتأخر');
-  check((await page.locator(`table[data-matrix="pf"] tr[data-org="${mz}"] td[data-eg-kind="founding"]`).innerText().catch(() => '')).trim() === '—', 'الخلية الفارغة «—»');
+  const row = page.locator(`[data-entity="${mz}"]`);
+  const cols = await row.locator('[data-pkind]').evaluateAll(xs => xs.map(x => x.dataset.pkind));
+  check(cols.slice(0, 3).join() === 'founding,growth,vision', 'خانات أنواع المحافظ بالترتيب', cols.join());
+  const cell = row.locator('a[data-pkind="growth"]');
+  check(await cell.locator('.eb-late').count() === 1, 'خانة «منظومة × نمو» بمتأخر');
+  check(/—/.test(await row.locator('span[data-pkind="founding"]').innerText().catch(() => '')), 'الخانة الفارغة «—»');
   const nOrg = (await orgs(page)).length;
-  check(await page.locator('table[data-matrix="pf"] tbody tr[data-org]').count() >= nOrg, `صف لكل كيان (${nOrg})`);
-  check(!AMOUNT_RE.test(await page.locator('#app-root').innerText()), 'لا مبالغ في المقارنة');
-  /* التعمّق من الخلية يحفظ نوع المحفظة: محافظ النوع وحده */
+  check(await page.locator('[data-entity]').count() >= nOrg, `صف لكل كيان (${nOrg})`);
+  check(!AMOUNT_RE.test(await page.locator('#app-root').innerText()), 'لا مبالغ في «الكيانات»');
+  /* التعمّق من الخانة يحفظ نوع المحفظة: محافظ النوع وحده */
   await cell.click(); await page.waitForTimeout(600);
-  const pfs = await page.$$eval('.ln-detail [data-pf]', xs => xs.map(x => x.dataset.pf));
-  check(pfs.length > 0 && pfs.every(id => ['pf_growth', 'pf_rgrowth'].includes(id)), `التعمّق يعرض محافظ النوع وحده (${pfs.join(',')})`);
+  const pfs = await page.$$eval('.pl-group[data-pkind="growth"] [data-pf]', xs => xs.map(x => x.dataset.pf));
+  check(pfs.length > 0 && pfs.every(id => ['pf_growth', 'pf_rgrowth'].includes(id)), `التعمّق يعرض محافظ النوع وحده (${pfs.join(',')})`, await page.evaluate(() => location.hash));
 }
 
 async function s6(page) {
@@ -278,7 +289,7 @@ async function s7(page) {
 async function s8(page) {
   console.log(`${TAG} (8) 390px: لا تمرير أفقي`);
   const mz = await orgIdOf(page, 'منظومة الخبرة');
-  for (const h of ['#org?o=' + mz, '#lenses?lv=pf&f_o=', '#board?g=org', '#admin?tab=structure', '#councils']) {
+  for (const h of ['#org?o=' + mz, '#councils?f_o=', '#councils?gv=pf&f_o=', '#councils?gv=councils&f_o=', '#board?g=org', '#admin?tab=structure']) {
     await gotoHash(page, h);
     const r = await page.evaluate(() => ({ s: document.documentElement.scrollWidth, c: document.documentElement.clientWidth }));
     check(r.s <= r.c, `لا تمرير أفقي في ${h}`, `${r.s} > ${r.c}`);

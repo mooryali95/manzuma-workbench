@@ -1,8 +1,8 @@
 /**
  * components/exec-summary.js (R2 «الوضع يصل إلى الصفحة»)
- * «الملخص التنفيذي» في وضع «القيادة»: قالب واحد لـ#home (القمة) ولـ#org (الكيان والبراند).
+ * «الملخص التنفيذي» في وضع «القيادة»: قالب واحد لـ#home في كل مستوى (القمة والكيان والبراند).
  * يرسم فوق نموذج قمرة القيادة (cockpitModel) ونموذج js/exec-summary-model.js:
- *   الحكم ← الأرقام الثلاثة ← بطاقات المحافظ ← «يحتاج قرارك» (7) ← مستهدفات السنة [← الكيانات في القمة].
+ *   الحكم ← الأرقام الثلاثة ← بطاقات المحافظ ← «يحتاج قرارك» (7) ← مستهدفات السنة.
  * R4: الأرقام وبطاقات الأنواع تحمل data-dr فتفتح درج التفصيل (drill-drawer.js) بدل صفحة التشغيل.
  * للقراءة: الفعلان الوحيدان «اعتمد» على القرار، وضبط هدف السنة للمالك. بلا جداول ولا خانات ولا «＋ إضافة».
  */
@@ -26,15 +26,15 @@ function needRow(n) {
     ${n.act ? `<a class="ck-act" href="${attr(n.href)}" data-ck-act="${attr(n.type)}" data-exec-approve>${esc(n.action)}</a>` : ''}</li>`;
 }
 
-/* m: cockpitModel(...)؛ opts: { scopeName, entitiesHtml, queueHref } */
-export function execSummaryHtml(m, { scopeName = '', entitiesHtml = '', queueHref = '' } = {}) {
+/* m: cockpitModel(...)؛ opts: { scopeName, queueHref } */
+export function execSummaryHtml(m, { scopeName = '', queueHref = '' } = {}) {
   const lvl = m.brandId ? 'brand' : m.orgId ? 'org' : 'top';
   const who = scopeName || (lvl === 'top' ? 'المنظومة' : m.name);
   const k = kpisOf(m, who);
   const v = k.verdict;
   const nums = execNumbers(m.counts, (k) => k === 'need' ? queueOf(m) : m.stats.find(s => s.key === k)?.href || '').filter(x => m.stats.some(s => s.key === x.key));   /* T1: «يحتاج انتباهك» يفتح الطابور */
   const needs = execNeeds(m.needs.all, EXEC_NEED_MAX);
-  const blocks = execBlocks({ kinds: !!m.portfolios, needs: true, targets: true, entities: !!entitiesHtml });
+  const blocks = execBlocks({ kinds: !!m.portfolios, needs: true, targets: true });
   const html = {
     verdict: `<header class="ex-block ex-verdict tone-${attr(v.tone)}" data-exec-block="verdict">
         <p class="ex-eyebrow">الملخص التنفيذي · ${esc(nm(m.name))} · <span>${esc(pageDate(m.today))}</span></p>
@@ -61,8 +61,7 @@ export function execSummaryHtml(m, { scopeName = '', entitiesHtml = '', queueHre
         <p class="ck-goal" data-ck-goal>${m.goal ? esc(m.goal) : 'لم يُكتب هدف العام بعد.'}</p>
         ${m.owner && (m.annualHref || m.targets.adminHref) ? `<p><a class="btn sm ghost" href="${attr(m.annualHref || m.targets.adminHref)}" data-exec-goal>اضبط هدف السنة</a></p>` : ''}
         ${targetsHtml(m)}
-      </section>`,
-    entities: entitiesHtml ? `<section class="ex-block" data-exec-block="entities">${entitiesHtml}</section>` : ''
+      </section>`
   };
   return `<section class="ex" data-exec-summary data-cockpit data-level="${lvl}" aria-label="الملخص التنفيذي">
     ${blocks.map(k => html[k]).join('')}

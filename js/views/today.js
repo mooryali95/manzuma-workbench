@@ -28,7 +28,8 @@ import { toastFail } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { pageDate, riyadhToday, riyadhDay, dayDiff } from '../dates.js';
 import { count, verb } from '../ar.js';
-import { orgStrip, orgHref } from '../exec-model.js';   /* v6.74 (WP12a) */
+import { orgStrip } from '../exec-model.js';   /* v6.74 (WP12a) */
+import { orgHref } from '../created-by-model.js';
 import { parseScoped } from '../filters.js';
 import { dashTiles, scopeLabel, readDashOpen, writeDashOpen } from '../dash-model.js';   /* X1: لوحة المؤشرات */
 import { prefs } from '../prefs.js';
@@ -158,13 +159,13 @@ function orgStripHtml(rows) {
   if (!rows.length) return '';
   return `<section class="td-orgs" aria-label="الكيانات (Entities)">${rows.map(o => {
     const facts = [];
-    if (o.outside) return `<a class="td-org muted" href="${attr(ctxHref(orgHref(o)))}" data-org="${attr(o.id)}" data-outside><b>${esc(nm(o.name))}</b><span class="td-org-facts"><span>خارج الفلتر</span></span></a>`;
+    if (o.outside) return `<a class="td-org muted" href="${attr(ctxHref(orgHref(o.id)))}" data-org="${attr(o.id)}" data-outside><b>${esc(nm(o.name))}</b><span class="td-org-facts"><span>خارج الفلتر</span></span></a>`;
     if (o.late) facts.push(`<span class="bad">${esc(count(o.late, ['عمل متأخر', 'عملان متأخران', 'أعمال متأخرة', 'عملاً متأخراً']))}</span>`);
     if (o.atRisk) facts.push(`<span class="warn">${esc(count(o.atRisk, ['عمل معرّض للخطر', 'عملان معرّضان للخطر', 'أعمال معرّضة للخطر', 'عملاً معرّضاً للخطر']))}</span>`);
     if (o.decisions) facts.push(`<span class="warn">${esc(count(o.decisions, ['قرار معلّق', 'قراران معلّقان', 'قرارات معلّقة', 'قراراً معلّقاً']))}</span>`);
     if (o.red) facts.push(`<span class="bad">${esc(count(o.red, ['خطر أحمر', 'خطران أحمران', 'مخاطر حمراء', 'خطراً أحمر']))}</span>`);
     if (!facts.length) facts.push(o.works ? `<span>${HEALTH_LABEL.on_track}</span>` : '<span>بلا أعمال</span>');
-    return `<a class="td-org ${attr(o.tone)}" href="${attr(ctxHref(orgHref(o)))}" data-org="${attr(o.id)}">
+    return `<a class="td-org ${attr(o.tone)}" href="${attr(ctxHref(orgHref(o.id)))}" data-org="${attr(o.id)}">
       <b>${esc(nm(o.name))}</b>
       <span class="td-org-facts">${facts.join('')}<span class="tnum">${esc(count(o.councils, 'council'))}</span></span>
     </a>`;
@@ -215,7 +216,7 @@ function slipHtml(store, works) {
     .filter(r => r.portfolio);
   const top = rankPortfolios(portfolioHealth(rows));
   return `<section class="td-sec" aria-labelledby="td-slip-h">
-    <h3 class="td-sh" id="td-slip-h">من ينزلق <a class="td-sh-link" href="#board">كل المحافظ ←</a></h3>
+    <h3 class="td-sh" id="td-slip-h">من ينزلق <a class="td-sh-link" href="#board">الأعمال ←</a></h3>
     ${top.length ? `<ul class="td-list">${top.map(p => {
       const facts = [];
       if (p.late) facts.push(`${p.late} ${HEALTH_LABEL.late}`);
@@ -242,6 +243,13 @@ export function dueTaskCount(store, level) {
   if (!store.tasksEnabled) return null;
   const c = buildToday({ tasks: tasksOfLevel(store, level), isOwner: false }).counts;
   return c.overdue + c.today;
+}
+
+/* القرارات كلها بعدد الرقم؛ وما زاد على الحد تحت «الباقي» */
+function decisionsList(rows, max) {
+  const ul = (xs) => `<ul class="td-list">${xs.map(d => `<li class="td-row" data-td-decision="${attr(d.id)}"><a href="${attr(d.href)}">${esc(d.title)}</a><small class="it-muted"> · ${esc(d.sub)}</small></li>`).join('')}</ul>`;
+  const rest = rows.slice(max);
+  return ul(rows.slice(0, max)) + (rest.length ? `<details class="cn-more" data-td-dec-rest><summary>الباقي <b class="tnum">${rest.length}</b></summary>${ul(rest)}</details>` : '');
 }
 
 export function renderToday(root, store, router, params = {}, access = null, opts = {}) {
@@ -314,7 +322,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
         ${decN || isOwner ? `<section class="td-sec td-decide" aria-labelledby="td-dec-h">
           <h3 class="td-sh" id="td-dec-h">قرارات معلّقة ${decN ? `<span class="tnum td-dec-n" data-one-decisions="${decN}">${decN}${trendHtml(trend('decisions'))}</span>` : ''}</h3>
           ${planDec ? `<p class="td-plan-dec"><a href="${attr(planHref)}" data-td-plan-dec>⚖ خطة السنة بانتظار الاعتماد ←</a></p>` : ''}
-          ${decisions.length ? `<ul class="td-list">${(lead ? decisions.slice(0, EXEC_NEED_MAX) : decisions).map(d => `<li class="td-row" data-td-decision="${attr(d.id)}"><a href="${attr(d.href)}">${esc(d.title)}</a><small class="it-muted"> · ${esc(d.sub)}</small></li>`).join('')}</ul>`
+          ${decisions.length ? decisionsList(decisions, lead ? EXEC_NEED_MAX : decisions.length)
             : planDec ? '' : hidden ? '<p class="it-muted" data-td-hidden>قرارات الأعمال غير متاحة لحسابك.</p>' : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
         </section>` : ''}
 
@@ -338,7 +346,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
 
       ${m.councils.length ? `
       <section class="td-sec" aria-labelledby="td-c-h">
-        <h3 class="td-sh" id="td-c-h">المجالس <a class="td-sh-link" href="#councils">كل المجالس ←</a></h3>
+        <h3 class="td-sh" id="td-c-h">المجالس <a class="td-sh-link" href="#councils?gv=councils&f_o=">كل المجالس ←</a></h3>
         <div class="td-councils">${m.councils.map(councilCard).join('')}</div>
       </section>` : ''}
 

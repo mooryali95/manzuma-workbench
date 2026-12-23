@@ -1,7 +1,7 @@
 /**
  * tests/e2e/one-source.e2e.mjs  (R1 «مصدر واحد للأرقام»)
  * البذرة: tests/fixtures/one-source-seed.mjs (أربعة كيانات × ثلاثة مجالس × ثلاثة أعمال: مستقر/مهدد/متأخر؛ ثلثها منتجات).
- *  (1) نظرة (#home) وكل المحافظ (#board) والمجالس (#councils) واليوم (#today) تعرض العدد نفسه للأعمال والمتأخر والمعرّض،
+ *  (1) نظرة (#home) والأعمال (#board) والكيانات (#councils) واليوم (#today) تعرض العدد نفسه للأعمال والمتأخر والمعرّض،
  *      في القمة (37 · 12 · 12، بعمل موقوف) وفي الكيان (10/9 · 3 · 3).
  *  (2) «اليوم» و«مهامي» في المجالس والخريطة تتبدّل مع f_o (مهام كيان آخر لا تظهر، ومجالس الخريطة من المستوى).
  *  (3) العناوين: «المجالس»، «كل المحافظ» ← «محافظ ‹الكيان›»، رأس المصفوفة باسم المستوى، مسار الورش يبدأ بـ«الأدوات».
@@ -54,10 +54,12 @@ async function readCounts(page, fo) {
   await go(page, '#home', fo);
   out['نظرة'] = { works: await attrNum(page, '[data-one-works]', 'data-one-works'), late: await attrNum(page, '[data-ck-stat="late"]', 'data-n'), at_risk: await attrNum(page, '[data-ck-stat="risk"]', 'data-n') };
   await go(page, '#board', fo);
-  out['كل المحافظ'] = { works: await attrNum(page, '.bd-kpis', 'data-one-works'), late: await attrNum(page, '.bd-kpis', 'data-one-late'), at_risk: await attrNum(page, '.bd-kpis', 'data-one-at_risk') };
-  await go(page, '#councils', fo);
-  const kv = async (k) => Number((await text(page, `[data-one="${k}"] .kpi-value`)) || NaN);
-  out['المجالس'] = { works: await kv('works'), late: await attrNum(page, '.db-tile[data-flag="late"]', 'data-n'), at_risk: await kv('at_risk') };
+  out['الأعمال'] = { works: await attrNum(page, '.bd-kpis', 'data-one-works'), late: await attrNum(page, '.bd-kpis', 'data-one-late'), at_risk: await attrNum(page, '.bd-kpis', 'data-one-at_risk') };
+  /* الكيان الواحد: رقماه في صفحته، وأعماله رقم «الأعمال» */
+  await go(page, fo ? `#org?o=${fo}` : '#councils', fo);
+  out[fo ? 'صفحة الكيان' : 'الكيانات'] = fo
+    ? { works: out['الأعمال'].works, late: await attrNum(page, '[data-entity-num="late"]', 'data-n'), at_risk: await attrNum(page, '[data-entity-num="risk"]', 'data-n') }
+    : { works: await attrNum(page, '.cn-num[data-one="works"]', 'data-n'), late: await attrNum(page, '.cn-num[data-one="late"]', 'data-n'), at_risk: await attrNum(page, '.cn-num[data-one="at_risk"]', 'data-n') };
   await go(page, '#today', fo);
   out['اليوم'] = { works: await attrNum(page, '[data-one-works]', 'data-one-works'), late: await attrNum(page, '.td-h-tile[data-one="late"]', 'data-n'), at_risk: await attrNum(page, '.td-h-tile[data-one="at_risk"]', 'data-n') };
   return out;
@@ -92,11 +94,9 @@ try {
       const tA = await text(page, '.td-mine');
       check(/\(منظومة\)/.test(tTop), 'اليوم في القمة: مهام منظومة ظاهرة', short(tTop, 120));
       check(!/\((منظومة|CMO|ملكة)\)/.test(tA) && /\(الأهلية للأيتام\)/.test(tA), 'اليوم في الأهلية: مهام الأهلية وحدها', short(tA, 160));
-      await go(page, '#councils', '');
-      const mTop = await attrNum(page, '.db-tile[data-flag="tasks"]', 'data-n');
-      await go(page, '#councils', 'org_a');
-      const mA = await attrNum(page, '.db-tile[data-flag="tasks"]', 'data-n');
-      check(mTop > mA && mA > 0, 'مهامي في المجالس تتبدّل مع الكيان', `${mTop} ← ${mA}`);
+      const mine = async (fo) => { await go(page, '#today?dk=tasks', fo); return page.locator('.tk-row:not(.done), .tk-item:not(.done), [data-task]').evaluateAll(xs => new Set(xs.map(x => x.dataset.id || x.dataset.task || x.textContent)).size); };
+      const mTop = await mine(''), mA = await mine('org_a');
+      check(mTop > mA && mA > 0, 'مهامي تتبدّل مع الكيان', `${mTop} ← ${mA}`);
       await go(page, '#map', '');
       const mapTop = await text(page, '#app-root');
       await go(page, '#map', 'org_a');
@@ -105,13 +105,13 @@ try {
       { const m = mapA.match(/.{0,300}— (منظومة|CMO|ملكة)[^ ]*.{0,60}/); check(!m, 'الخريطة في الأهلية: لا مجالس كيان آخر', m ? m[0] : ''); }
       /* (3) العناوين */
       await go(page, '#councils', '');
-      check((await text(page, '.cn-title')) === 'المجالس', 'عنوان صفحة المجالس «المجالس»');
+      check((await text(page, '.cn-title')) === 'الكيانات', 'عنوان الصفحة «الكيانات»');
       await go(page, '#board', '');
-      check((await text(page, '.bd-head h1')) === 'الأعمال · كل المحافظ', 'القمة: «الأعمال · كل المحافظ» (P1b: يبدأ باسم التبويب)');
+      check((await text(page, '.bd-head h1')) === 'الأعمال', 'القمة: «الأعمال»', await text(page, '.bd-head h1'));
       await go(page, '#board', 'org_a');
-      check((await text(page, '.bd-head h1')) === 'الأعمال · محافظ الأهلية للأيتام', 'الكيان: «الأعمال · محافظ الأهلية للأيتام»', await text(page, '.bd-head h1'));
+      check((await text(page, '.bd-head h1')) === 'الأعمال · الأهلية للأيتام', 'الكيان: «الأعمال · الأهلية للأيتام»', await text(page, '.bd-head h1'));
       await go(page, '#matrix', 'org_a');
-      check((await text(page, '.mx-crumbs a')) === 'الأهلية للأيتام', 'رأس المصفوفة باسم المستوى', await text(page, '.mx-crumbs a'));
+      check(/^الكيانات\s*›?\s*الأهلية للأيتام/.test(await text(page, '#page-crumbs')), 'رأس المصفوفة باسم المستوى (مسار الصفحة الموحّد)', await text(page, '#page-crumbs'));
       await go(page, '#workshops', null);
       check((await text(page, '.breadcrumb a')) === 'الأدوات', 'مسار الورش يبدأ بـ«الأدوات»', await text(page, '.breadcrumb a'));
       /* (4) صيغة التاريخ الواحدة */

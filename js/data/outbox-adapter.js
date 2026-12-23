@@ -24,6 +24,7 @@ export class OutboxAdapter extends EventTarget {
     this.store = null;
     this._timer = null;
     this._running = null;
+    this._again = false;   /* طلب إعادة وصل أثناء تمريرة جارية */
     this.isOutbox = true;
     /* كل ما لم يُعرَّف هنا يُمرَّر إلى remote؛ والحساس منه يُرفض دون اتصال */
     return new Proxy(this, {
@@ -186,10 +187,11 @@ export class OutboxAdapter extends EventTarget {
   }
 
   async replay({ force = false } = {}) {
-    if (this._running) return this._running;
+    if (this._running) { this._again = true; return this._running; }
     if (!this.outbox.count()) return { applied: 0, conflicts: [] };
     if (nav().onLine === false) return { applied: 0, conflicts: [], network: true };
     const synced = [];
+    this._again = false;
     this._running = (async () => {
       /* القراءة داخل القفل: ما أرسله تبويب آخر للتو لا يُعاد */
       const res = await withReplayLock(async () => { await this.outbox.refresh(); return runReplay({
@@ -209,7 +211,15 @@ export class OutboxAdapter extends EventTarget {
       if (res.nextAt) this.schedule(res.nextAt - Date.now());
       return res;
     })();
-    try { return await this._running; } finally { this._running = null; }
+    let res = null;
+    try { return (res = await this._running); }
+    finally {
+      this._running = null;
+      const again = this._again;
+      this._again = false;
+      /* ما أُضيف بعد بدء التمريرة لم تره؛ والمقفل والمؤجَّل لهما مؤقّتهما، وانتهاء الجلسة ينتظر الدخول */
+      if (again && !(res && (res.locked || res.auth || res.nextAt)) && this.outbox.count()) this.schedule(res ? 0 : 2000);
+    }
   }
 
   async retry(id) {

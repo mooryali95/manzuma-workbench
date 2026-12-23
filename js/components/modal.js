@@ -189,6 +189,8 @@ export function close() {
   if (cb) cb();
   if (returnFocus?.isConnected) returnFocus.focus();
   returnFocus = null;
+  /* زر الفتح أُعيد رسمه: لا يبقى التركيز في حقل النافذة المغلقة، فيُحسب كتابةً توقف إعادة الرسم التلقائية */
+  if (modalEl.contains(document.activeElement)) document.activeElement.blur();
 }
 
 /* لا تنقل التركيز من حقل اختاره المستخدم قبل اكتمال ظهور النافذة. */

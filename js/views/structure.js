@@ -8,7 +8,7 @@ import { workBadgesFor } from '../components/work-badges.js';
  */
 
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { ctxHref, isDefaultCtx, activeFilter } from '../context-model.js';
+import { ctxHref } from '../context-model.js';
 import { HIDDEN_WORKS } from '../exec-summary-model.js';   /* R3: تبويبات الأرقام بالسياق نفسه */
 import { groupByEntity, homeAccessors, flattenGroups, entityLabeler } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, isOwnerOf, atTopLevel } from '../components/entity-groups.js';
@@ -24,7 +24,7 @@ import { gearHtml, wireGears } from '../components/gear.js';
 import { planningScope } from '../council-data.js';
 import { cockpitModel, needSubHtml, contextNoteHtml } from '../components/cockpit.js';   /* L5 */
 import { parseFilters } from '../filters.js';
-import { PULSE, PULSE_KEYS, PULSE_LIST_KEYS, isPulseKey, pulseRows } from '../cockpit-model.js';
+import { PULSE, PULSE_KEYS, PULSE_LIST_KEYS, isPulseKey, pulseRows, pulseBack } from '../cockpit-model.js';
 import { narrowMatcher } from '../dash-model.js';
 
 const ADD_LABEL = { concept: 'مفهوم جديد', product: 'منتج جديد', initiative: 'مبادرة جديدة', project: 'مشروع جديد' };
@@ -48,13 +48,12 @@ function renderPulseList(root, store, params) {
   const hidden = !m.portfolios;   /* P1a: بلا «المحافظ» القائمة محجوبة لا فارغة */
   const tabs = PULSE_LIST_KEYS.filter(k => hidden ? k === 'need' : PULSE_KEYS.includes(k) || k === key || rowsOf(k).length);
   const scope = Object.fromEntries(['f_o', 'f_c', 'f_pf', 'f_b', 'f_e'].filter(k => params[k]).map(k => [k, params[k]]));
-  const tabHref = (k) => ctxHref('#structure?' + new URLSearchParams({ fh: k, f_o: '', ...scope }).toString());
-  /* العودة بالسياق الافتراضي رابط الصفحة نفسه؛ وبغيره تحمله */
-  const back = (isDefaultCtx(activeFilter()?.ctx) ? String : ctxHref)(m.orgId ? '#org?' + new URLSearchParams({ o: m.orgId, ...(m.brandId ? { f_b: m.brandId } : {}) }).toString() : m.brandId ? '#home?' + new URLSearchParams({ f_o: '', f_b: m.brandId }).toString() : '#home');
+  const tabHref = (k) => ctxHref('#structure?' + new URLSearchParams({ fh: k, f_o: '', ...scope, ...(params.bk ? { bk: params.bk } : {}) }).toString());
+  const back = pulseBack({ ...m, orgName: nm(store.orgById(m.orgId)?.name_ar || '') }, params.bk);
   root.innerHTML = `<section class="px-page" data-pulse-list="${attr(key)}" data-n="${rows.length}">
     <header class="px-head"><h2>${esc(PULSE[key].icon)} ${esc(PULSE[key].title)} <span class="px-n tnum" data-pulse-count>${rows.length}</span></h2>
       <span class="it-muted">${esc(nm(m.name))}</span>
-      <a class="btn sm ghost" href="${attr(back)}">العودة إلى الملخص</a></header>
+      <a class="btn sm ghost" href="${attr(back.href)}" data-pulse-back>${esc(back.label)}</a></header>
     <nav class="px-tabs" aria-label="أرقام الملخص">${tabs.map(k => `<a class="btn sm${k === key ? ' primary' : ''}" href="${attr(tabHref(k))}"${k === key ? ' aria-current="page"' : ''}>${esc(PULSE[k].label)} <b class="tnum">${rowsOf(k).length}</b></a>`).join('')}</nav>${key === 'need' ? contextNoteHtml(m) : ''}
     ${rows.length ? `<ol class="px-rows" role="list">${rows.map(r => `<li class="px-row" data-pulse-row="${attr(r.key)}" data-pulse-type="${attr(r.type)}">
       <a href="${attr(r.href)}">${esc(r.type === 'task' ? r.title : nm(r.title))}</a><span class="px-sub">${needSubHtml(r)}</span>

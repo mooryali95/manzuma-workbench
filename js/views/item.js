@@ -16,7 +16,7 @@ import { scopedState } from '../scope-sync.js';
 import { parseFrom, resolveList, stepInList, itemHrefFrom, drillAttrs } from '../drill-model.js';   /* C2 */
 import { riyadhToday } from '../dates.js';
 import { beside } from '../ar.js';
-import { itemContext, conceptContext, KIND, itemBreadcrumb, troubledSiblings } from '../item-model.js';
+import { itemContext, conceptContext, KIND, itemChips, troubledSiblings } from '../item-model.js';
 import { mapHref } from '../map-model.js';
 import { CLIENT_STATUS } from '../hierarchy-model.js';
 import { ORBIT } from '../orbit-config.js';
@@ -447,15 +447,12 @@ function productsHtml(store, products, canWrite) {
 /* v6.37: شريط الهيكل: كل حلقة باسم مستواها وأيقونته، فيُقرأ المسار هيكلاً لا روابط متتابعة */
 /**
  * v6.61: شريط المسار الموحّد لصفحة العمل (#item و#project القديمة):
- * الحلقات من itemBreadcrumb، وشارات الخط والبراند في الوضع المسطّح،
+ * الحلقات من crumbs-model.js، وشارات الخط والبراند في الوضع المسطّح،
  * وزرّا «‹ السابق | التالي ›» بين الأعمال المتعثرة في المحفظة نفسها (يختفيان إن لم يوجد غيره).
  */
 export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=${encodeURIComponent(x)}`, from = '', router = null } = {}) {
   const wrap = document.createElement('div');
   wrap.className = 'it-navbar';
-  const bc = itemBreadcrumb(store, id);
-  if (!bc) return wrap;
-  /* S3 (R1): المسار الموحّد منظومة قيمة › الكيان › المحفظة › المفهوم › المنتج › العمل */
   const map = mapKey ? `<li class="it-path-map"><a href="${attr(mapHref(mapKey))}" title="أين يقع وما يتفرع منه"><span aria-hidden="true">🗺</span> في الخريطة</a></li>` : '';
   const cr = crumbsEl(store, { kind: 'item', id }, { variant: 'bar', extraClass: 'it-path', tail: map });
   wrap.appendChild(cr);
@@ -467,7 +464,7 @@ export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=$
     if (fromInfo?.key) step = stepInList(resolveList(store.full || store.state || {}, fromInfo.key, { today: riyadhToday(), filter: contextFilter(store, fromInfo.ctx) || null }), id);   /* بسياق القائمة لا بسياق هذه الصفحة (بلا سياق) */
   } catch { step = null; }
   const back = step ? `<a class="it-chip it-from" data-from-back href="${attr(fromInfo.origin)}" aria-label="${attr('عُد إلى ' + step.label)}"><span aria-hidden="true">›</span> ${esc(step.label)}</a>` : '';
-  const chips = back + bc.chips.map(c => `<span class="it-chip">${c.kind === 'brand' ? '🏷' : '〰'} ${esc(c.label)}</span>`).join('');
+  const chips = back + itemChips(store, id).map(c => `<span class="it-chip">${c.kind === 'brand' ? '🏷' : '〰'} ${esc(c.label)}</span>`).join('');
   let sib = null;
   if (!step) { try { sib = troubledSiblings(store, id); } catch { sib = null; } }
   const hrefFor = (s) => (step ? itemHrefFrom(s.id, from) : hrefOf(s.id));

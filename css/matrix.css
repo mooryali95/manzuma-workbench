@@ -4,10 +4,6 @@
    الأحمر يُرى من بعيد، والأخضر صامت، ولم يبدأ يكاد يختفي.
    ═══════════════════════════════════════════════════════════════ */
 
-.mx-crumbs{ font-size:var(--fs-xs); color:var(--ink-3); margin-bottom:2px; }
-.mx-crumbs a{ color:var(--brand-green); text-decoration:none; }
-.mx-crumbs a:hover{ text-decoration:underline; }
-.mx-crumbs i{ font-style:normal; color:var(--ink-4); margin:0 4px; }
 .mx-brand{ font:inherit; font-size:var(--fs-sm); border:1px solid var(--line-strong); border-radius:var(--r-pill);
   padding:5px 12px; background:var(--paper); color:var(--ink-1); max-width:100%; }
 

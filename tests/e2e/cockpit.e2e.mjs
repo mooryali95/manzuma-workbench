@@ -168,7 +168,7 @@ async function cb(page) {
   const order = ['late', 'seats', 'reqs', 'approval', 'mi', 'task'];
   const idx = types.map(t => order.indexOf(t));
   check(idx.every((v, i) => i === 0 || v >= idx[i - 1]), 'الترتيب: متأخر ← مقاعد ← متطلبات ← اعتماد ← MI ← مهام', types.join(','));
-  for (const [t, label, rx] of [['late', 'افتح', /^#item\?id=/], ['seats', 'اطلب الإكمال', /^#council\?id=.*sec=seats/], ['reqs', 'أسند', /^#reqs/],
+  for (const [t, label, rx] of [['late', 'افتح', /^#item\?id=/], ['seats', 'اطلب الإكمال', /^#council\?id=.*sec=seats/], ['reqs', 'أسند', /^#(council\?id=.*sec=reqs|councils\?.*cv=reqs|org\?.*cv=reqs)/],
     ['approval', 'اعتمد', /^#roadmap\?.*view=board/], ['mi', 'راجع', /^#workshops\?sub=mi/], ['task', 'افتح', /^#tasks/]]) {
     const a = page.locator(`[data-ck-act="${t}"]`).first();
     check(await a.count() && (await a.innerText()).trim() === label && rx.test(await a.getAttribute('href')), `${t}: «${label}»`, await a.getAttribute('href').catch(() => ''));
@@ -186,14 +186,14 @@ async function cc(page) {
   console.log(`${TAG} (c) مستوى الكيان والبراند`);
   await gotoHash(page, '#home?f_o=org_c');
   await page.waitForSelector('[data-cockpit]', { timeout: 6000 }).catch(() => {});
-  check(/^#org\?/.test(await hash(page)) && await page.locator('[data-cockpit][data-level="org"]').count() === 1, 'الكيان: اللوحة في رأس بيت الكيان', await hash(page));
+  check(/^#home\?f_o=org_c/.test(await hash(page)) && await page.locator('[data-cockpit][data-level="org"]').count() === 1, 'الكيان: اللوحة في «الملخص» نفسه', await hash(page));
   check(await page.locator('[data-ck-split]').count() === 0, 'لا توزيع على الكيانات داخل كيان');
   const g = await page.locator('[data-ck-kind="growth"] .ck-kind-n').innerText();
   check(g.trim() === '2', 'نمو CMO: عملان', g);
   const t = await needTypes(page);
   check(!t.includes('mi') || true, 'MI للمالك');
   check(!(await page.locator('[data-ck-layer="needs"]').innerText()).includes('منصة البيانات'), 'متأخر منظومة خارج CMO');
-  await gotoHash(page, '#org?o=org_m&f_o=org_m&f_b=br1');
+  await gotoHash(page, '#home?f_o=org_m&f_b=br1');
   await page.waitForSelector('[data-cockpit]', { timeout: 6000 }).catch(() => {});
   check(await page.locator('[data-cockpit][data-level="brand"]').count() === 1, 'البراند: اللوحة بمستوى البراند');
   check(/براند الأعضاء/.test(await page.locator('.ck-eyebrow').innerText()), 'اسم البراند في الرأس');

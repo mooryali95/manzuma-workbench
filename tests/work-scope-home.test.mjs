@@ -6,7 +6,7 @@ globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setIte
 const ses = new Map();
 globalThis.sessionStorage = { getItem: k => ses.has(k) ? ses.get(k) : null, setItem: (k, v) => ses.set(k, String(v)), removeItem: k => ses.delete(k) };
 const L = await import('../js/level-model.js');
-const { tabHref, sectionTabs, pageName, documentTitle } = await import('../js/nav-model.js');
+const { tabHref, opsToolGroups, pageName, documentTitle } = await import('../js/nav-model.js');
 const F = await import('../js/filters.js');
 const { homePrefill, brandFitsPortfolio } = await import('../js/badges-model.js');
 const { deriveScope } = await import('../js/scope-sync.js');
@@ -61,9 +61,10 @@ test('من بيت المحفظة: داخل المستوى تبقى فلتراً�
   assert.deepEqual(L.portfolioScopeParams(full, 'p1', { orgId: 'o1', brandId: null }), { f_o: 'o1', f_pf: 'p1' });
   assert.deepEqual(L.portfolioScopeParams(full, 'p1', { orgId: 'o2', brandId: null }), { f_o: 'o1', f_pf: 'p1' });
   const pfScope = L.portfolioScopeParams(full, 'p1', { orgId: 'o2', brandId: null });
-  const hrefs = sectionTabs('portfolio?pf=p1&f_o=o2', { pfScope }).map(t => t.href || t.route).filter(h => /structure|roadmap|board/.test(h || ''));
-  assert.ok(hrefs.length && hrefs.filter(h => /f_pf=p1/.test(h)).every(h => /f_o=o1/.test(h)), hrefs.join(' '));
-  assert.ok(hrefs.some(h => /f_pf=p1/.test(h)), 'المحفظة تصحب التبويب: ' + hrefs.join(' '));
+  for (const mode of ['lead', 'ops']) {
+    const items = opsToolGroups(null, { orgId: 'o2', brandId: null }, 'portfolio?pf=p1&f_o=o2', { mode, pfScope }).flatMap(g => g.items);
+    for (const k of ['structure', 'map', ...(mode === 'ops' ? ['risks'] : [])]) assert.equal(items.find(i => i.key === k).href, `#${k}?f_o=o1&f_pf=p1`, 'المحفظة تصحب الأداة: ' + mode);
+  }
 });
 
 test('«＋ إضافة» من موطن الصفحة وحده', () => {
@@ -151,8 +152,8 @@ test('فتح كيان أو مجلس اختيارٌ يُحفظ، وبقية ال�
   assert.deepEqual(L.openedPlace('council', { id: 'c2' }, O2), { o: ['o2'], b: [], c: [] }, 'T4: صفحة المجلس اختيار صريح');
   assert.deepEqual(L.openedPlace('seats', { council: 'c2' }, O2), { o: ['o2'], b: [], c: [] });
   assert.deepEqual(L.openedPlace('brands', { b: 'b1' }, { orgId: 'o1', brandId: 'b1' }), { o: ['o1'], b: ['b1'], c: [] });
-  assert.deepEqual(L.openedPlace('home', { f_o: '' }, L.TOP), { o: [], b: [], c: [] }, 'والقمة صراحةً');
-  for (const [v, p] of [['councils', { f_o: 'o2' }], ['board', { f_o: 'o2', xc: 'c2' }], ['structure', { f_o: 'o2', f_pf: 'p2' }], ['today', { f_o: 'o2' }], ['orbit', { c: 'c2' }], ['home', {}]]) assert.equal(L.openedPlace(v, p, O2), null, v);
+  for (const v of ['home', 'councils']) assert.deepEqual(L.openedPlace(v, { f_o: '' }, L.TOP), { o: [], b: [], c: [] }, 'والقمة صراحةً: ' + v);
+  for (const [v, p] of [['councils', {}], ['board', { f_o: 'o2', xc: 'c2' }], ['structure', { f_o: 'o2', f_pf: 'p2' }], ['today', { f_o: 'o2' }], ['orbit', { c: 'c2' }], ['home', {}]]) assert.equal(L.openedPlace(v, p, O2), null, v);
 });
 
 test('مجلس صفحة العمل من العمل نفسه، لا من فلتر باقٍ', () => {
@@ -177,14 +178,16 @@ test('سطر «📍» حين يخالف الموطن المستوى وحده', (
 
 test('التبويب الرئيسي من صفحة محفظة لا يحمل المحفظة', () => {
   assert.doesNotMatch(tabHref('councils', null, null, 'portfolio?pf=p1'), /f_pf/);
-  assert.ok(sectionTabs('portfolio?pf=p1').length > 0);
+  assert.doesNotMatch(tabHref('overview', null, null, 'portfolio?pf=p1'), /f_pf/);
 });
 
 test('اسم الصفحة كما في تبويبها أو اسم السجل، والعنوان بلا تكرار', () => {
-  assert.equal(pageName('councils', full), 'المجالس');
+  assert.equal(pageName('councils?f_o=', full), 'الكيانات');
+  assert.equal(pageName('councils?gv=pf&f_o=', full), 'كل المحافظ');
+  assert.equal(pageName('org?o=o2&tab=portfolios', full), 'المحافظ');
+  assert.equal(pageName('structure?fh=late&f_o=', full), 'الأعمال المتأخرة');
   assert.equal(pageName('board?f_o=o1', full), 'الأعمال');
   assert.equal(pageName('today?dk=tasks', full), 'مهامي');
-  assert.equal(pageName('lenses?lv=council', full), 'بالنوع');
   assert.equal(pageName('item?id=w1', full), 'عمل الأول');
   assert.equal(pageName('portfolio?pf=p1', full), 'محفظة 1');
   assert.equal(pageName('org?o=o2', full), 'الثاني');

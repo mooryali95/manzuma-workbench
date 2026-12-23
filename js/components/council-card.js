@@ -3,11 +3,11 @@
  * يرسم بطاقة المجلس فوق js/council-card-model.js: الرأس، قوس المقاعد، شريط المتطلبات، الاجتماع القادم، والأفعال.
  * والمجموعات بملخصها (عدد المجالس، متوسط الإنجاز، المتطلب الأكثر نقصاً). الألوان من css/council-card.css (tokens وحدها).
  */
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, saidIn } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { seatArcSvg } from './seat-arc.js';
+import { beside } from '../ar.js';
 import { dualDate } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { trackCouncil } from '../terms.js';   /* T3 */
 
 const tone = (k) => ({ complete: 'good', needs: 'warn', late: 'danger' }[k] || 'warn');
 
@@ -41,17 +41,16 @@ function meetingHtml(c, can) {
  * councilCardHtml(card, opts) — opts: { can (الكتابة)، current، extra (HTML بعد الرأس)، tools (أزرار ✎ ⚙) }
  */
 export function councilCardHtml(c, { can = false, current = false, extra = '', tools = '', color = '' } = {}) {
-  const sub = [c.kind?.label, c.org?.name, c.brand?.name].filter(Boolean);
-  /* T3: الزوج «نمو · المجلس التنفيذي» — المسار أولاً ثم اسم المجلس */
-  const pair = c.track ? `<p class="cc-track" data-track-council>${esc(trackCouncil(c.track, c.name))}</p>` : '';
+  /* السطر الثاني يضيف إلى الاسم ولا يعيده: ما قاله الاسم (النوع، الكيان) يسقط منه */
+  const track = c.track && !String(c.kind?.label || '').startsWith(c.track) ? c.track : '';
+  const sub = [c.kind && { t: c.kind.label, at: ` class="kind-chip" data-kind="${attr(c.kind.id)}"` }, track && { t: track, at: ' data-track' }, c.org?.name && { t: nm(c.org.name) }, c.brand?.name && { t: c.brand.name }].filter(x => x && !saidIn(c.name, x.t));
   const needsMore = c.status !== 'complete';
   return `<article class="cn-card cc-card${current ? ' current' : ''}" data-enter="${attr(c.id)}" data-cc="${attr(c.id)}" data-cc-status="${attr(c.status)}" aria-label="${attr(nm(c.name))}"${color ? ` style="--cn:${attr(color)}"` : ''}>
     <header class="cc-head">
       <span class="cc-icon" aria-hidden="true">${esc(c.icon)}</span>
       <div class="cc-title">
         <h3 class="cc-name">${esc(nm(c.name))}</h3>
-        ${pair}
-        ${sub.length ? `<p class="cc-sub">${sub.map((s, i) => `<span${i === 0 && c.kind ? ` class="kind-chip" data-kind="${attr(c.kind.id)}"` : ''}>${esc(s)}</span>`).join('<i aria-hidden="true">·</i>')}</p>` : ''}
+        ${sub.length ? `<p class="cc-sub">${sub.map(s => `<span${s.at || ''}>${esc(s.t)}</span>`).join('<i aria-hidden="true">·</i>')}</p>` : ''}
       </div>
       <span class="cc-status ${tone(c.status)}" data-cc-state>${esc(c.status_ar)}</span>
     </header>
@@ -62,7 +61,7 @@ export function councilCardHtml(c, { can = false, current = false, extra = '', t
       <button class="btn sm" type="button" data-meeting="${attr(c.id)}">▶ وضع الاجتماع</button>
       ${can && needsMore ? `<button class="btn sm" type="button" data-cc-request="${attr(c.id)}">اطلب الإكمال</button>` : ''}
       <span class="cc-tools">${tools}</span>
-      <button class="btn sm primary" type="button" data-enter="${attr(c.id)}" data-cc-open>افتح المجلس ←</button>
+      <button class="btn sm primary" type="button" data-enter="${attr(c.id)}" data-cc-open aria-label="${attr(`افتح ${nm(c.name)}`)}">افتح ←</button>
     </footer>
   </article>`;
 }
@@ -71,7 +70,7 @@ export function councilCardHtml(c, { can = false, current = false, extra = '', t
 export function groupSummaryHtml(s) {
   if (!s || !s.councils) return '';
   return `<p class="cc-gsum" data-cc-gsum>
-    <span><b class="tnum">${s.councils}</b> ${s.councils === 1 ? 'مجلس' : s.councils === 2 ? 'مجلسان' : 'مجالس'}</span>
+    <span><b class="tnum">${s.councils}</b> ${beside(s.councils, 'council')}</span>
     <span>متوسط الإنجاز <b class="tnum">${s.avg}٪</b></span>
     ${s.mostMissing ? `<span class="cc-gmiss" data-cc-gmiss>${esc(s.mostMissing.title)} ناقص في <b class="tnum">${s.mostMissing.count}</b> من <b class="tnum">${s.mostMissing.of}</b></span>` : '<span class="cc-gok">لا متطلبات ناقصة</span>'}
   </p>`;

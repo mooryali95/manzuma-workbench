@@ -208,11 +208,11 @@ function openObj(router, kind, obj) {
   if (kind === 'line') return router.navigate('concept', { id: obj.id });
   if (kind === 'work') return router.navigate('item', { id: obj.id });
   if (kind === 'council') return router.navigate('council', { id: obj.id });
-  if (kind === 'brand') return router.navigate('brands');
+  if (kind === 'brand') return router.navigate('brands', { b: obj.id });
   if (kind === 'formation' || kind === 'member') return router.navigate('workbench');
 }
 function linkHash(kind, obj) {
   const q = (k, v) => `?${k}=${encodeURIComponent(v)}`;
   return kind === 'portfolio' ? '#portfolio' + q('pf', obj.id) : kind === 'line' ? '#concept' + q('id', obj.id)
-    : kind === 'work' ? '#item' + q('id', obj.id) : kind === 'brand' ? '#brands' : kind === 'formation' ? '#workbench' : kind === 'council' ? '#council' + q('id', obj.id) : '#councils';
+    : kind === 'work' ? '#item' + q('id', obj.id) : kind === 'brand' ? '#brands' + q('b', obj.id) : kind === 'formation' ? '#workbench' : kind === 'council' ? '#council' + q('id', obj.id) : '#councils?f_o=';
 }

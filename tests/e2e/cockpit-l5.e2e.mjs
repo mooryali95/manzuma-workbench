@@ -157,11 +157,12 @@ async function lb(page) {
   await home(page);
   check(await page.locator('[data-ck-need="milestone_late"]').count() >= 1, '«معلم متأخر» باقٍ منفصلاً في «يحتاج قرارك»');
   check(await overflow(page) <= 1, 'القائمة بلا تمرير أفقي', await overflow(page));
-  for (const [h, back] of [['#structure?fh=risk&f_o=', '#home'], ['#structure?fh=late&f_o=org_c', '#org?o=org_c']]) {
+  for (const [h, back] of [['#structure?fh=risk&f_o=', '#home?f_o='], ['#structure?fh=late&f_o=org_c', '#home?f_o=org_c'], ['#structure?fh=late&f_o=org_c&bk=org', '#org?o=org_c&f_o=org_c'], ['#structure?fh=late&f_o=&bk=councils', '#councils?f_o=']]) {
     await gotoHash(page, h); await page.waitForSelector('[data-pulse-list]', { timeout: 6000 }).catch(() => {});
     const none = await page.locator('#ops-banner').count() === 0;
-    const links = await page.$$eval('a', xs => xs.filter(a => a.offsetParent && a.textContent.trim() === 'العودة إلى الملخص').map(a => a.getAttribute('href')));
-    check(none && links.length === 1 && links[0] === back, `القيادة: بلا شريط تشغيل ورابط عودة واحد إلى ${back} («الملخص» اسم واحد)`, `none=${none} ${links.join(',')}`);
+    const links = await page.$$eval('a', xs => xs.filter(a => a.offsetParent && /^العودة إلى /.test(a.textContent.trim())).map(a => a.getAttribute('href') + ' ' + a.textContent.trim()));
+    const to = back.startsWith('#home') ? 'الملخص' : back.startsWith('#councils') ? 'الكيانات' : 'CMO';
+    check(none && links.length === 1 && links[0] === `${back} العودة إلى ${to}`, `القيادة: بلا شريط تشغيل ورابط عودة واحد إلى ${back} باسم الصفحة`, `none=${none} ${links.join(',')}`);
   }
 }
 
@@ -188,12 +189,12 @@ async function lc(page) {
 
 async function ld(page) {
   console.log(`${TAG} (d) تغيّر المستوى يغيّر الأرقام وقوائمها`);
-  await home(page, '#org?o=org_c&f_o=org_c');
+  await home(page, '#home?f_o=org_c');
   const C = await stats(page);
   check(C.late.n === 1 && C.risk.n === 1, 'CMO: متأخر 1 ومعرّض 1', JSON.stringify({ l: C.late.n, r: C.risk.n }));
   check(/f_o=org_c/.test(C.late.href), 'الرابط يحمل المستوى', C.late.href);
-  await clickEach(page, 'CMO', '#org?o=org_c&f_o=org_c');
-  const M = await clickEach(page, 'منظومة', '#org?o=org_m&f_o=org_m');
+  await clickEach(page, 'CMO', '#home?f_o=org_c');
+  const M = await clickEach(page, 'منظومة', '#home?f_o=org_m');
   check(M.late.n === 1 && M.risk.n === 1, 'منظومة: متأخر 1 ومعرّض 1', JSON.stringify({ l: M.late.n, r: M.risk.n }));
 }
 

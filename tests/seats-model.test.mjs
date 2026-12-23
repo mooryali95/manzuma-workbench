@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { seatsOf, seatSummary, arcPoints, nextStates, personSeatIn, seatsOfPerson, completionTask, councilsSeatBoard, seatCount } from '../js/seats-model.js';
+import { seatsOf, seatSummary, arcPoints, nextStates, personSeatIn, seatsOfPerson, completionTask, seatCount } from '../js/seats-model.js';
 
 const F = () => ({
   councils: [{ id: 'c1', name_ar: 'مجلس الأهلية' }, { id: 'c2', name_ar: 'التنفيذي', seat_count: 3 }],
@@ -54,5 +54,4 @@ test('مهمة الإكمال ولوحة المجالس الأحوج أولاً'
   const t = completionTask(F().councils[0], seatsOf(F(), F().councils[0]));
   assert.match(t, /^أكمل مقاعد «مجلس الأهلية»: 5 من 6 غير مثبتة — 2: مقترح · خالد، 3: شاغر/);
   assert.ok(t.length <= 300);
-  assert.deepEqual(councilsSeatBoard(F(), F().councils).map(b => b.council.id), ['c1', 'c2']);
 });

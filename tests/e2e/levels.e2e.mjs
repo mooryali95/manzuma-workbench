@@ -172,9 +172,10 @@ async function l3(page) {
   check(/xc=council_m2/.test(await hashOf(page)) && !/f_c=/.test(await hashOf(page)), 'وf_c صار وسم المجلس xc (R6)', await hashOf(page));
   await gotoHash(page, '#board?f_c=council_n');
   check(await current(page) === 'نهر' && /f_o=org_n/.test(await hashOf(page)), 'رابط f_c لمجلس من كيان آخر ← كيانه', await hashOf(page));
-  await gotoHash(page, '#org?o=org_m');
-  const ol = page.locator('[data-sec="councils"] a[href^="#council?id=council_m2"]').first();
-  check(await ol.count() === 1, 'مجالس بيت الكيان تفتح صفحة المجلس', await ol.getAttribute('href').catch(() => ''));
+  await gotoHash(page, '#org?o=org_m&f_o=org_m&tab=councils');
+  await page.locator('.cc-card[data-cc="council_m2"] [data-cc-open]').click(); await page.waitForTimeout(600);
+  check(/^#council\?id=council_m2/.test(await hashOf(page)), 'مجالس صفحة الكيان تفتح صفحة المجلس', await hashOf(page));
+  await gotoHash(page, '#org?o=org_m&f_o=org_m&tab=councils');
   await page.reload(); await page.waitForSelector('#level-bar .lv-crumb[aria-current]');
   check(/f_o=org_m/.test(await hashOf(page)), 'المستوى ثابت عند إعادة التحميل');
   await gotoHash(page, '#board?f_o=org_n');
@@ -186,15 +187,15 @@ async function l3(page) {
   check(await page.locator('#level-bar [data-lv-home]').count() === 0, 'لا زر عودة في القمة');
 }
 async function l4(page) {
-  console.log(`${TAG} (4) النقر على كيان في المنظورات`);
-  await gotoHash(page, '#lenses?f_o=');
+  console.log(`${TAG} (4) النقر على كيان في «الكيانات» (كان في المنظورات)`);
+  await gotoHash(page, '#councils?f_o=');
   await clearToasts(page);
-  const btn = page.locator('[data-narrow="org_n"]').first();
-  if (!check(await btn.count() === 1, 'زر الكيان «نهر» في المنظورات')) return;
+  const btn = page.locator('[data-entity="org_n"] .eb-name a').first();
+  if (!check(await btn.count() === 1, 'اسم الكيان «نهر» في «الكيانات»')) return;
   await btn.click();
   await page.waitForTimeout(600);
   check(await current(page) === 'نهر', 'النقر على الكيان ينقل المستوى', await bar(page));
-  check(/#structure/.test(await hashOf(page)), 'يعرض أعمال الكيان في المحافظ', await hashOf(page));
+  check(/^#org\?.*o=org_n/.test(await hashOf(page)) && await page.locator('.og-page[data-org="org_n"]').count() === 1, 'يفتح صفحة الكيان', await hashOf(page));
 }
 async function l5(page) {
   console.log(`${TAG} (5) عمل مرتبط 🔗 من كيان آخر: يُفتح والمستوى كما هو (P1b)`);
@@ -220,7 +221,7 @@ async function l6(page) {
   await page.waitForTimeout(500);
   check(/f_o=org_m/.test(await hashOf(page)) && /f_b=br_s/.test(await hashOf(page)), 'الرابط باقٍ بعد التحميل', await hashOf(page));
   check((await crumbs(page)).join('|') === 'منظومة قيمة|منظومة الخبرة|براند مشترك', 'الشريط باقٍ بعد التحميل', await bar(page));
-  await gotoHash(page, '#councils');
+  await gotoHash(page, '#risks');
   check(/براند مشترك/.test(await bar(page)) && /f_b=br_s/.test(await hashOf(page)), 'آخر مستوى يرافق التنقل ويُكتب في الرابط', await hashOf(page));
 }
 async function l7(page) {
@@ -319,18 +320,18 @@ async function l10(page, vp) {
   await clearToasts(page);
   await gotoHash(page, '#orbit?c=council_m2');
   check(await current(page) === 'منظومة الخبرة' && /انتقلت إلى/.test(await lastToast(page)), 'ينتقل بعد إعادة اختيار المستوى', await bar(page));
-  await gotoHash(page, '#lenses?lv=pf&f_o=');
-  const cell = page.locator('[data-cell="org_n|growth"]');
-  if (check(await cell.count() === 1, 'خلية «نهر × نمو»')) {
+  /* خلايا المنظورات صارت خانات الصف في «الكيانات»: المحفظة تفتح بيتها والمجلس صفحته، والمستوى كيانه */
+  await gotoHash(page, '#councils?f_o=');
+  const cell = page.locator('[data-entity="org_n"] a.eb-p[data-pkind="growth"]');
+  if (check(await cell.count() === 1, 'خانة «نهر × نمو»')) {
     await cell.click(); await page.waitForTimeout(700);
-    check(await current(page) === 'نهر' && /lvo=org_n/.test(await hashOf(page)), 'النقر على الخلية ينقل المستوى ويفتح التفصيل', await hashOf(page));
-    check(await page.locator('.ln-detail').count() === 1, 'التفصيل مفتوح');
+    check(/^#portfolio\?pf=|tab=portfolios/.test(await hashOf(page)) && /نهر/.test(await page.locator('[data-crumbs]').first().innerText()), 'النقر على الخانة يفتح المحفظة في كيانها', await hashOf(page));
   }
-  await gotoHash(page, '#lenses?lv=council&f_o=');
-  const cn = page.locator('tr[data-org="org_m"] [data-corg]').first();
-  if (check(await cn.count() === 1, 'مجلس في خلية «كيان × نوع المجلس»')) {
+  await gotoHash(page, '#councils?f_o=');
+  const cn = page.locator('[data-entity="org_m"] a[data-council]').first();
+  if (check(await cn.count() === 1, 'مجلس في صف «منظومة الخبرة»')) {
     await cn.click(); await page.waitForTimeout(700);
-    check(await current(page) === 'منظومة الخبرة', 'النقر على المجلس في الخلية ينقل المستوى إلى كيانه', await bar(page));
+    check(await current(page) === 'منظومة الخبرة', 'النقر على المجلس في الصف ينقل المستوى إلى كيانه', await bar(page));
   }
 }
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});

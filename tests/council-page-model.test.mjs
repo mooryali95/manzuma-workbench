@@ -149,13 +149,17 @@ test('التحويل: الرابط الصريح إلى مجلس واحد وحد�
   assert.equal(redirectHash('#councils?council=a&f_o=o1&per=2026-Q4'), '#council?id=a&f_o=o1&per=2026-Q4');
   assert.equal(redirectHash('#seats?council=a&f_o=o1'), '#council?id=a&sec=seats&f_o=o1');
   assert.equal(redirectHash('#reqs?council=a'), '#council?id=a&sec=reqs');
-  for (const h of ['#councils', '#councils?f_c=', '#councils?f_c=a,b', '#councils?f_c=a,', '#councils?f_o=o1', '#seats', '#seats?f_c=a', '#reqs?tpl=1', '#reqs?f_c=a', '#council?id=a', '#board?f_c=a', '#map?f_c=a']) assert.equal(redirectHash(h), null, h);
+  for (const h of ['#councils?f_o=', '#councils?gv=councils&f_c=a,&f_o=', '#councils?gv=councils&f_c=a,b&f_o=', '#reqs?tpl=1', '#council?id=a', '#board?f_c=a', '#map?f_c=a']) assert.equal(redirectHash(h), null, h);
+  for (const h of ['#councils', '#councils?f_c=a,b', '#councils?f_c=a,', '#councils?f_o=o1', '#seats?f_c=a', '#reqs?f_c=a']) assert.doesNotMatch(redirectHash(h), /^#council\?/, 'قائمة لا صفحة مجلس: ' + h);
 });
-test('المجلس المحفوظ يحصر «المجالس» قائمةً لا رابطاً، ولا يُكتب في صفحة المجلس', () => {
+test('المجلس المحفوظ لا يحصر «الكيانات» ولا صفحة الكيان، ولا يُكتب في صفحة المجلس', () => {
   const f = full();
   const mem = levelRouteParams('councils', {}, { f_o: 'o1', f_c: 'a' }, { orgId: 'o1' }, f);
-  assert.equal(mem.params.f_c, 'a,'); assert.equal(redirectHash('#councils?f_c=' + mem.params.f_c), null);
-  assert.equal(levelRouteParams('seats', {}, { f_o: 'o1', f_c: 'a' }, { orgId: 'o1' }, f).params.f_c, 'a');
+  assert.ok(!('f_c' in mem.params));
+  assert.ok(!('f_c' in levelRouteParams('org', { o: 'o1' }, { o: 'o1', f_o: 'o1', f_c: 'a' }, { orgId: 'o1' }, f).params));
+  assert.equal(levelRouteParams('councils', { f_c: 'a,', f_o: '' }, { f_c: 'a,', f_o: '' }, {}, f).params.f_c, 'a,', 'والصريح يبقى');
+  assert.equal(levelRouteParams('councils', { f_o: 'o1,o2' }, { f_o: 'o1,o2' }, {}, f).params.f_o, 'o1,o2', 'وعدة كيانات قائمة');
+  assert.equal(levelRouteParams('structure', {}, { f_o: 'o1', f_c: 'a' }, { orgId: 'o1' }, f).params.f_c, 'a');
   assert.deepEqual([asList('councils', 'a'), asList('councils', 'a,b'), asList('councils', ''), asList('board', 'a')], ['a,', 'a,b', '', 'a']);
   const one = levelRouteParams('council', { id: 'c' }, { id: 'c', f_o: 'o1', f_c: 'a' }, resolveLevel('council', { id: 'c', f_o: 'o1', f_c: 'a' }, f), f);
   assert.ok(!('f_c' in one.params)); assert.equal(one.params.f_o, 'o2', 'المستوى ينتقل إلى كيان المجلس');
@@ -169,7 +173,7 @@ test('المجلس المحفوظ يحصر «المجالس» قائمةً لا 
   assert.deepEqual(resolveLevel('council', { id: 'c', f_o: 'o2', f_b: 'br' }, g), { orgId: 'o2', brandId: 'br' }, 'والبراند المختار يبقى');
   assert.equal(deriveScope('council', { id: 'c' }, { councils: f.councils, full: f, orgs: f.orgs }).councilId, 'c');
 });
-test('التنقل: تبويب «المجالس»، والاسم من المرئي وحده، والمسار بلا رابط إلى نفسه', () => {
+test('التنقل: تبويب «الكيانات»، والاسم من المرئي وحده، والمسار بلا رابط إلى نفسه', () => {
   const f = full();
   assert.equal(navKeyOf('council?id=a'), navKeyOf('councils'));
   assert.equal(pageName('council?id=a', f), 'التنفيذي');

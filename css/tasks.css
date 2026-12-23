@@ -624,7 +624,7 @@ body.tl-drag-start, body.tl-drag-end{ cursor:ew-resize; }
 /* التحديد المتعدد في الخط */
 .tl-bar.is-sel{ outline:2px solid var(--brand-gold); outline-offset:2px; box-shadow:0 0 0 5px rgba(201,162,74,.22); }
 .tl-row.is-sel > .tl-name{ background:linear-gradient(90deg, transparent, var(--gold-bg)); }
-.tl-selbar{ position:sticky; top:8px; z-index:12; display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 10px;
+.tl-selbar{ position:sticky; top:calc(8px + var(--ent-bar-h)); z-index:12; display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:0 0 10px;
   padding:8px 12px; border-radius:14px; background:var(--brand-green); color:var(--brand-gold-soft); box-shadow:var(--shadow-3);
   animation:lp-in .18s ease both; }
 .tl-selbar b{ font-weight:800; }

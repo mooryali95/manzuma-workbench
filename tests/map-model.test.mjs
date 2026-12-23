@@ -57,7 +57,7 @@ test('المؤرشف والبراند خارج الخريطة، والمفتاح
 
 test('روابط الصفحات تنقل إلى مجلس العقدة', () => {
   const n = (k) => H.nodes.get(k);
-  assert.equal(pageHref(H, n('cmo:cmo')), '#councils');
+  assert.equal(pageHref(H, n('cmo:cmo')), '#councils?f_o=');
   assert.equal(pageHref(H, n('council:k2')), '#council?id=k2');
   assert.equal(pageHref(H, n('portfolio:pf')), '#portfolio?pf=pf&council=council_manzuma');
   assert.equal(pageHref(H, n('concept:c')), '#concept?id=c&council=council_manzuma');

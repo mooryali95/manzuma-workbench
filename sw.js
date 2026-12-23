@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.168.0';
+const VERSION = '6.169.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -81,6 +81,8 @@ const ASSETS = [
   '/js/components/assessment.js',
   '/js/components/associated-councils.js',
   '/js/components/audit-panel.js',
+  '/js/components/board-context.js',
+  '/js/components/brand-gallery.js',
   '/js/components/brief-mailer.js',
   '/js/components/brief.js',
   '/js/components/bulk-bar.js',
@@ -92,6 +94,8 @@ const ASSETS = [
   '/js/components/concept-actions.js',
   '/js/components/context-bar.js',
   '/js/components/council-card.js',
+  '/js/components/council-list.js',
+  '/js/components/council-more.js',
   '/js/components/created-by.js',
   '/js/components/crumbs.js',
   '/js/components/data-setup.js',
@@ -101,6 +105,8 @@ const ASSETS = [
   '/js/components/drill-drawer.js',
   '/js/components/edit-guard.js',
   '/js/components/empty-guide.js',
+  '/js/components/entity-bar.js',
+  '/js/components/entity-grid.js',
   '/js/components/entity-groups.js',
   '/js/components/exec-summary.js',
   '/js/components/filter-panel.js',
@@ -143,6 +149,7 @@ const ASSETS = [
   '/js/components/plan-seed.js',
   '/js/components/plan-status.js',
   '/js/components/planner-view.js',
+  '/js/components/portfolio-list.js',
   '/js/components/push-settings.js',
   '/js/components/quick-create.js',
   '/js/components/reorder.js',
@@ -188,6 +195,7 @@ const ASSETS = [
   '/js/desk-model.js',
   '/js/drill-model.js',
   '/js/empty-guide-model.js',
+  '/js/entities-board-model.js',
   '/js/entity-grid-model.js',
   '/js/entity-group-model.js',
   '/js/error-ar.js',
@@ -264,6 +272,7 @@ const ASSETS = [
   '/js/planner-link.js',
   '/js/pm-model.js',
   '/js/portfolio-home-model.js',
+  '/js/portfolio-list-model.js',
   '/js/portfolio-model.js',
   '/js/prefs.js',
   '/js/progress-model.js',
@@ -324,12 +333,10 @@ const ASSETS = [
   '/js/views/councils.js',
   '/js/views/data-health.js',
   '/js/views/desk.js',
-  '/js/views/entities.js',
   '/js/views/executive-file.js',
   '/js/views/foundation.js',
   '/js/views/home.js',
   '/js/views/item.js',
-  '/js/views/lenses.js',
   '/js/views/login.js',
   '/js/views/map.js',
   '/js/views/matrix.js',

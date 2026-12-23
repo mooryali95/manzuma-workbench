@@ -113,6 +113,7 @@ async function s1(page) {
   check(await badge.count() === 1 && /تخرّج إلى كيان سند/.test(await badge.innerText()), 'شارة «🎓 تخرّج إلى كيان سند» على المنتج');
   check(await page.locator('[data-a="graduate"]').count() === 0, 'لا زر تخرّج ثانٍ');
   await gotoHash(page, `#org?o=${encodeURIComponent(s.grad)}`);
+  await page.locator('[data-og-about] > summary').click(); await page.waitForTimeout(300);   /* «عن الكيان» في «نظرة» */
   const born = await page.locator('[data-born]').innerText().catch(() => '');
   check(/🌱 تابع لـ منصة سند في كيان ألف/.test(born) && /\d{4}/.test(born) && /هـ/.test(born), 'سطر «🌱 … منصة سند في كيان ألف · التاريخين»', short(born));
   const j = await S(page, () => [...document.querySelectorAll('[data-born] [data-j]')].map(x => x.dataset.j));

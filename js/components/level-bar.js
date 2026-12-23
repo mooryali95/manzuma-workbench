@@ -99,9 +99,8 @@ function openMenu(btn, items, label, onPick, { sheet = false } = {}) {
 }
 
 /* بنود القائمة لكل مستوى */
-function itemsFor(kind, full, level) {
+function itemsFor(kind, full, level, orgs) {
   if (kind === 'top') {
-    const orgs = orgsList(full);
     return [{ name: TOP_NAME, hint: 'كل الكيانات', level: { orgId: null, brandId: null }, current: !level.orgId },
       ...(orgs.length ? [{ head: 'الكيانات' }] : []),
       ...orgs.map(o => ({ name: o.name, level: { orgId: o.id, brandId: null }, current: level.orgId === o.id && !level.brandId }))];
@@ -113,9 +112,8 @@ function itemsFor(kind, full, level) {
 }
 
 /* الورقة السفلية (390px): المستويات الثلاثة معاً */
-function sheetItems(full, level) {
+function sheetItems(full, level, orgs) {
   const out = [{ head: 'المستوى' }, { name: TOP_NAME, hint: 'كل الكيانات', level: { orgId: null, brandId: null }, current: !level.orgId }];
-  const orgs = orgsList(full);
   if (orgs.length) out.push({ head: 'الكيانات' }, ...orgs.map(o => ({ name: o.name, level: { orgId: o.id, brandId: null }, current: level.orgId === o.id && !level.brandId })));
   if (level.orgId) {
     const brands = brandsOfOrg(full, level.orgId);
@@ -124,11 +122,13 @@ function sheetItems(full, level) {
   return out;
 }
 
-export function renderLevelBar(el, { full, level, view = '', outside = '', filter = null, setup = null, onPick, onClearFilter } = {}) {
+/* canOrg: كيان لا يراه الحساب لا يُذكر في القائمة ولا الورقة */
+export function renderLevelBar(el, { full, level, view = '', outside = '', filter = null, setup = null, canOrg = () => true, onPick, onClearFilter } = {}) {
   if (!el) return;
+  const orgs = orgsList(full).filter(o => canOrg(o.id));
   const trail = levelTrail(full, level || {});
   /* S2: تحديث تلقائي بالمستوى نفسه لا يغلق قائمة أو ورقة مفتوحة */
-  const sig = JSON.stringify([trail.map(t => t.id), filter?.text || '', setup?.text || '', outside || '', orgsList(full).map(o => o.id + o.name), level?.orgId ? brandsOfOrg(full, level.orgId).map(b => b.id + b.name) : []]);
+  const sig = JSON.stringify([trail.map(t => t.id), filter?.text || '', setup?.text || '', outside || '', orgs.map(o => o.id + o.name), level?.orgId ? brandsOfOrg(full, level.orgId).map(b => b.id + b.name) : []]);
   if (menu && el.contains(menu.btn) && el.dataset.sig === sig) return;
   closeMenu(false);
   el.dataset.sig = sig;
@@ -138,7 +138,7 @@ export function renderLevelBar(el, { full, level, view = '', outside = '', filte
     const isLast = k === last;
     /* ▾: تحت «منظومة قيمة» الكيانات دائماً؛ تحت الكيان والبراند البراندات إن وُجدت */
     const menuKind = t.level === 'top' ? 'top' : (hasBrands(level.orgId) ? 'brand' : '');
-    const showDrop = t.level === 'top' ? orgsList(full).length > 0 : !!menuKind;
+    const showDrop = t.level === 'top' ? orgs.length > 0 : !!menuKind;
     return `<li class="lv-li${isLast ? ' is-last' : ''}" data-level="${t.level}">
       ${k ? '<span class="lv-sep" aria-hidden="true">›</span>' : ''}
       <button type="button" class="lv-crumb" data-lv-crumb="${t.level}" data-id="${attr(t.id || '')}"${isLast ? ' aria-current="location"' : ''}>${esc(nm(t.name))}</button>
@@ -158,7 +158,7 @@ export function renderLevelBar(el, { full, level, view = '', outside = '', filte
   el.setAttribute('aria-label', 'المستوى: ' + trail.map(t => t.name).join(' › '));
   const openSheet = (b) => {
     if (menu?.btn === b) { closeMenu(true); return; }
-    openMenu(b, sheetItems(full, level || {}), 'اختر المستوى', (it) => pick(onPick, it.level), { sheet: true });
+    openMenu(b, sheetItems(full, level || {}, orgs), 'اختر المستوى', (it) => pick(onPick, it.level), { sheet: true });
   };
   el.querySelectorAll('[data-lv-crumb]').forEach(b => b.addEventListener('click', () => {
     const k = b.dataset.lvCrumb;
@@ -170,7 +170,7 @@ export function renderLevelBar(el, { full, level, view = '', outside = '', filte
     const open = () => {
       if (menu?.btn === b) { closeMenu(true); return; }
       const kind = b.dataset.lvMenu;
-      openMenu(b, itemsFor(kind, full, level || {}), kind === 'top' ? 'الكيانات' : 'البراندات', (it) => pick(onPick, it.level));
+      openMenu(b, itemsFor(kind, full, level || {}, orgs), kind === 'top' ? 'الكيانات' : 'البراندات', (it) => pick(onPick, it.level));
     };
     b.addEventListener('click', open);
     b.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); open(); } });

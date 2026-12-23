@@ -12,7 +12,7 @@ import { emptyScopeText } from './context-model.js';
 export const EXEC_MAX_BLOCKS = 7;
 export const EXEC_NEED_MAX = 7;
 /* ترتيب الكتل في القالب (المفاتيح ثابتة: data-exec-block) */
-export const EXEC_BLOCKS = ['verdict', 'numbers', 'kinds', 'needs', 'targets', 'entities'];
+export const EXEC_BLOCKS = ['verdict', 'numbers', 'kinds', 'needs', 'targets'];
 export const EXEC_NUMBERS = [
   { key: 'late', label: 'متأخر' },
   { key: 'risk', label: 'معرّض' },

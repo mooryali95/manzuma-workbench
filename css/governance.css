@@ -46,7 +46,7 @@
 .gv-now [data-tone="decision"] a::before{ background:var(--decision); }
 
 /* شريط الأقسام: ملتصق، ويتمرر داخل نفسه على الجوال */
-.gv-jump{ position:sticky; top:0; z-index:5; background:var(--canvas); padding-block:6px; }
+.gv-jump{ position:sticky; top:var(--ent-bar-h); z-index:5; background:var(--canvas); padding-block:6px; }
 .gv-jump ul{ list-style:none; margin:0; padding:2px; display:flex; gap:6px; overflow-x:auto; scrollbar-width:none; }
 .gv-jump ul::-webkit-scrollbar{ display:none; }
 .gv-jump li{ flex:none; }

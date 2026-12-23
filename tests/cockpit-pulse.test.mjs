@@ -1,7 +1,7 @@
 /* L5 «قمرة القيادة»: الأرقام الثلاثة = صفوف قوائمها (مصدر واحد)، بالمستوى والصلاحيات؛ والجملة والأسهم والختم المحلي */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCockpit, pulseRows, pulseHref, pulseArrow, rollStamp, pulseStampKey, PULSE_KEYS, isPulseKey } from '../js/cockpit-model.js';
+import { buildCockpit, pulseRows, pulseHref, pulseBack, pulseArrow, rollStamp, pulseStampKey, PULSE_KEYS, isPulseKey } from '../js/cockpit-model.js';
 import { execVerdict } from '../js/exec-summary-model.js';
 import { parseFilters, serializeFilters } from '../js/filters.js';
 
@@ -55,6 +55,16 @@ test('صفوف المعرّض: روابط العمل، و«للمتابعة» ل
   assert.deepEqual(pulseRows(m, 'risk').map(r => [r.key, r.follow]).sort(), [['risk:i1', true], ['risk:w2', false]]);
   assert.match(pulseRows(m, 'risk')[0].href, /^#item\?id=/);
   assert.deepEqual(pulseRows(m, 'nope'), []);
+});
+
+test('«العودة» من قائمة الرقم: إلى حيث فُتحت وبالمستوى نفسه، ولا f_o فارغ لقائمة كيان', () => {
+  const E = { orgId: 'o1', brandId: '', orgName: 'منظومة' };
+  assert.deepEqual(pulseBack({}, ''), { href: '#home?f_o=', label: 'العودة إلى الملخص' });
+  assert.deepEqual(pulseBack(E), { href: '#home?f_o=o1', label: 'العودة إلى الملخص' });
+  assert.deepEqual(pulseBack(E, 'councils'), { href: '#councils?f_o=', label: 'العودة إلى الكيانات' });
+  assert.deepEqual(pulseBack({ ...E, brandId: 'b1' }, 'councils').href, '#councils?f_o=&f_b=b1');
+  assert.deepEqual(pulseBack({ ...E, brandId: 'b1' }, 'org'), { href: '#org?o=o1&f_o=o1&f_b=b1', label: 'العودة إلى منظومة' });
+  assert.equal(pulseBack({ brandId: 'b1' }, 'org').href, '#home?f_o=&f_b=b1', 'bk=org بلا كيان ← الملخص');
 });
 
 test('رابط القائمة يحمل المستوى صريحاً، وfh يمر عبر الفلاتر', () => {

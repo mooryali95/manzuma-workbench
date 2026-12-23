@@ -27,6 +27,7 @@ import { reqsOf } from './reqs-model.js';
 import { membersOf } from './portfolio-home-model.js';
 import { worksWithTag, canonicalTag, normTag } from './tags-model.js';   /* C3 */
 import { councilHref } from './council-card-model.js';   /* T4 */
+import { orgHref } from './created-by-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 export const DR_TYPES = ['n', 'cell', 'k', 'pf', 'w', 'c'];
@@ -211,7 +212,7 @@ export function resolveList(full = {}, key = '', { today = '', filter = activeFi
     else if (list === 'reqs-open') rows = reqsOf(full, o, today).filter(r => r.status !== 'done' && r.status !== 'na')
       .map(r => ({ kind: 'link', id: S(r.id), title: r.title, sub: r.state_ar + (r.overdue ? ' · ⚠ متأخر' : ''), href: councilHref(id, 'reqs') }));
   }
-  const ownerHref = { concept: '#concept?id=', product: '#item?id=', portfolio: '#portfolio?pf=', org: '#org?o=', council: '#council?id=' }[owner] + encodeURIComponent(S(id));
+  const ownerHref = owner === 'org' ? orgHref(id) : { concept: '#concept?id=', product: '#item?id=', portfolio: '#portfolio?pf=', council: '#council?id=' }[owner] + encodeURIComponent(S(id));
   return { key: listKey(owner, id, list), owner, id: S(id), list, title: LIST_LABEL[list], ownerName: ownerName(o), ownerHref, rows, count: rows.length };
 }
 
@@ -220,7 +221,8 @@ export function listOpsHref(k) {
   if (!k) return '#today';
   if (k.owner === 'tag') return '#board?tg=' + encodeURIComponent(k.id);
   if (k.owner === 'council') return councilHref(k.id, k.list === 'reqs-open' ? 'reqs' : 'seats');
-  return { concept: '#concept?id=', product: '#item?id=', portfolio: '#portfolio?pf=', org: '#org?o=' }[k.owner] + encodeURIComponent(k.id)
+  if (k.owner === 'org') return orgHref(k.id);
+  return { concept: '#concept?id=', product: '#item?id=', portfolio: '#portfolio?pf=' }[k.owner] + encodeURIComponent(k.id)
     + (k.owner === 'concept' && k.list !== 'products' ? '&tab=works' : k.owner === 'product' ? '&tab=works' : '');
 }
 

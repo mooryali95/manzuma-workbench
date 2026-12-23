@@ -5,6 +5,7 @@ import { openBuilder } from './structure-builder.js';
 import { toastSuccess, toastError, toastUndo } from './toast.js';
 import { personOptions } from '../governance-model.js';
 import { uid } from '../models.js';
+import { NO_ORG_LABEL } from '../entity-group-model.js';
 
 const field = (name,label,options,value='') => ({name,label,options:[{value:'',label:'اختر…'},...options],type:'select',value,required:true});
 const choice = (r,parent='') => ({value:r.id,label:parent+(r.name_ar || r.name)});
@@ -18,8 +19,8 @@ function relocation(store,router,kind,id,destination,follow) {
   const source=(council?store.councils:store.full.portfolios).find(r=>r.id===id);
   if (!source) return;
   const before=council?source.org_id||'__general':source.council_id;
-  const targets=council?[...store.orgs.map(o=>choice(o)),{value:'__general',label:'عام'}]:
-    store.councils.filter(c=>!c._virtual).map(c=>choice(c,(store.orgOf(c.id)?.name_ar||'عام')+' · '));
+  const targets=council?[...store.orgs.map(o=>choice(o)),{value:'__general',label:NO_ORG_LABEL}]:
+    store.councils.filter(c=>!c._virtual).map(c=>choice(c,(store.orgOf(c.id)?.name_ar||NO_ORG_LABEL)+' · '));
   const options=targets.filter(t=>t.value!==before);
   if (!options.length) return toastError('أضف وجهة أخرى قبل النقل');
   const childrenOf=()=>council?(store.full.portfolios||[]).filter(p=>p.council_id===id):(store.full.concepts||[]).filter(c=>c.portfolio_id===id);
@@ -30,7 +31,7 @@ function relocation(store,router,kind,id,destination,follow) {
   ]);
   const previous=fingerprint();
   openForm({title:'نقل «'+source.name_ar+'»',danger:true,confirmLabel:'تأكيد النقل',
-    intro:'الموضع الحالي · '+escapeText(targets.find(t=>t.value===before)?.label || 'عام')+
+    intro:'الموضع الحالي · '+escapeText(targets.find(t=>t.value===before)?.label || NO_ORG_LABEL)+
       '<br>يشمل النقل '+children.length+(council?' محفظة':' خط عمل')+' وقد تتغيّر صلاحيات الوصول إلى الأعمال المرتبطة.',
     fields:[field('dest',council?'الكيان الجديد':'المجلس الجديد',options,destination)],
     confirm:safe(async d=>{

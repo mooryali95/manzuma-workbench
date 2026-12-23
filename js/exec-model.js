@@ -48,8 +48,6 @@ export function orgStrip(store, { today = riyadhToday() } = {}) {
   return rows.length > 1 ? rows.sort((a, b) => !!a.outside - !!b.outside) : [];
 }
 
-export const orgHref = (o) => '#org?o=' + encodeURIComponent(String(o.id));
-
 /* ─── سجل المخاطر ─────────────────────────────────────────── */
 export const RISK_FLAGS = {
   red:   (r) => isRedOpen(r),

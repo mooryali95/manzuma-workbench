@@ -11,13 +11,14 @@ import { openBuilder } from './structure-builder.js';
 import { icon } from '../icons.js';
 import { proposeOrgs, planSize, reassign } from '../structure-wizard-model.js';
 import { financeSource } from '../finance-model.js';
-import { ORG_KIND_LABEL } from '../views/org.js';
+import { ORG_KIND_LABEL } from '../org-model.js';
 import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openForm } from './modal.js';
 import { toastSuccess, toastError, toastUndo } from './toast.js';
 import { creatorLine, creatorOptions } from '../data-setup-model.js';   /* S4 */
 import { isLiveOrg } from '../level-model.js';   /* S4 */
+import { orgHref } from '../created-by-model.js';
 
 /* ألوان الأنواع: أسماء رموز من tokens.css فقط */
 export const KIND_COLORS = [
@@ -44,7 +45,7 @@ export function renderOrgAdmin(host, store, { onChange = () => {} } = {}) {
         ${store.full.features?.councilSeats ? '<button type="button" class="btn sm" data-start-builder>بناء هيكل مخصص</button>' : ''}
         <button type="button" class="btn sm primary" data-org-new>＋ كيان</button></header>
       ${orgs.length ? `<ul>${orgs.map(o => { const fs = financeSource(o); return `<li data-org="${attr(o.id)}">
-        <a href="#org?o=${attr(encodeURIComponent(o.id))}">${esc(nm(o.name_ar))}</a>
+        <a href="${attr(orgHref(o.id))}">${esc(nm(o.name_ar))}</a>
         <span class="kind-chip">${esc(ORG_KIND_LABEL[o.kind] || o.kind || '')}</span>
         <small class="it-muted">${esc(count(cCount(o.id), 'council'))}</small>
         <span class="og-fin" title="${attr(fs.label)}">${esc(fs.badge)}</span>

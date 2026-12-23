@@ -1,7 +1,7 @@
 /**
  * tests/e2e/done-unify.e2e.mjs  (D1 «المكتمل واحد في كل مكان»)
  * بذرة one-source وفيها عمل مغلق رسمياً (closed_at) وآخر حالته «completed» بلا إغلاق، بالوضع المحلي:
- *  (1) نظرة وكل المحافظ والمجالس واليوم بالعدد نفسه، وكلاهما خارجه؛ «المكتملة (2)» في المحفظة تضم النوعين.
+ *  (1) الملخص والأعمال والكيانات واليوم بالعدد نفسه، وكلاهما خارجه؛ «المكتملة (2)» في المحفظة تضم النوعين.
  *  (2) «أغلقه رسمياً» في قمرة القيادة ورابط «أغلق الكل»، والصف قابل للتحديد في الطابور.
  *  (3) «أغلق الكل»: معاينة ← closed_at وclose_sync=local (لا مخطِّط) ← «تراجع» يمسحها.
  *  (4) 390px بلا تمرير أفقي، ولا أخطاء JavaScript.
@@ -57,10 +57,11 @@ async function readCounts(page, fo) {
   await go(page, '#home', fo);
   out['نظرة'] = { works: await attrNum(page, '[data-one-works]', 'data-one-works'), late: await attrNum(page, '[data-ck-stat="late"]', 'data-n'), at_risk: await attrNum(page, '[data-ck-stat="risk"]', 'data-n') };
   await go(page, '#board', fo);
-  out['كل المحافظ'] = { works: await attrNum(page, '.bd-kpis', 'data-one-works'), late: await attrNum(page, '.bd-kpis', 'data-one-late'), at_risk: await attrNum(page, '.bd-kpis', 'data-one-at_risk') };
-  await go(page, '#councils', fo);
-  const kv = async (k) => Number((await text(page, `[data-one="${k}"] .kpi-value`)) || NaN);
-  out['المجالس'] = { works: await kv('works'), late: await attrNum(page, '.db-tile[data-flag="late"]', 'data-n'), at_risk: await kv('at_risk') };
+  out['الأعمال'] = { works: await attrNum(page, '.bd-kpis', 'data-one-works'), late: await attrNum(page, '.bd-kpis', 'data-one-late'), at_risk: await attrNum(page, '.bd-kpis', 'data-one-at_risk') };
+  await go(page, fo ? `#org?o=${fo}` : '#councils', fo);   /* الكيان الواحد: رقماه في صفحته، وأعماله رقم «الأعمال» */
+  out[fo ? 'صفحة الكيان' : 'الكيانات'] = fo
+    ? { works: out['الأعمال'].works, late: await attrNum(page, '[data-entity-num="late"]', 'data-n'), at_risk: await attrNum(page, '[data-entity-num="risk"]', 'data-n') }
+    : { works: await attrNum(page, '.cn-num[data-one="works"]', 'data-n'), late: await attrNum(page, '.cn-num[data-one="late"]', 'data-n'), at_risk: await attrNum(page, '.cn-num[data-one="at_risk"]', 'data-n') };
   await go(page, '#today', fo);
   out['اليوم'] = { works: await attrNum(page, '[data-one-works]', 'data-one-works'), late: await attrNum(page, '.td-h-tile[data-one="late"]', 'data-n'), at_risk: await attrNum(page, '.td-h-tile[data-one="at_risk"]', 'data-n') };
   return out;

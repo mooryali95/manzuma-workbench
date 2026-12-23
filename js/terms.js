@@ -83,3 +83,11 @@ export function nameText(s) {
   if (parts.length > 2 && parts[parts.length - 1].trim() === scopeOrgName) parts.splice(-2);   /* «نمو · ‹الكيان›» ← «نمو» */
   return parts.join('');
 }
+
+/* الاسم بكلماته الدالّة وحدها (بلا «مجلس» و«ال» وفواصل وياء النسبة): للمقارنة لا للعرض */
+export const bareName = (s) => String(s ?? '').replace(/[أإآ]/g, 'ا').replace(/مجلس/g, ' ').replace(/[—–\-·()]/g, ' ').split(/\s+/).map(w => w.replace(/^ال/, '').replace(/(.{4,})ي$/, '$1')).filter(Boolean).join(' ');
+/* هل يقول الاسم هذا الجزء أصلاً؟ («المجلس التنفيذي — ملكة» يقول «تنفيذي» و«ملكة») */
+export const saidIn = (name, part) => {
+  const has = new Set(bareName(name).split(' ')), p = bareName(part).split(' ').filter(Boolean);
+  return p.length > 0 && p.every(w => has.has(w));
+};

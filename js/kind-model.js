@@ -91,3 +91,7 @@ export function kindOrder(type, id, kinds = []) {
   const k = kindList(type, kinds).find(x => S(x.id) === S(id));
   return k ? k.order : 1e9;
 }
+
+/* نوع المجلس «تأسيسي» لا «تأسيس» (اسم نوع المحفظة): البذرة القديمة خزّنت الاسم نفسه للاثنين. ما سمّاه المالك غير ذلك يبقى */
+export const councilTypeLabel = (id, label) => (S(id) === 'founding' && S(label).trim() === 'تأسيس' ? 'تأسيسي' : label);
+export const councilTypes = (kinds) => (kinds || []).map(k => ({ ...k, label_ar: councilTypeLabel(k.id, k.label_ar) }));

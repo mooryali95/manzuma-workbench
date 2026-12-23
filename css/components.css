@@ -531,6 +531,12 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   body[data-nav-mode="ops"] .acct-pop .tools-sep.mode-mi-head,
   body[data-nav-mode="ops"] .acct-pop .mode-mi{ display:block; }
 }
+/* T4: أدوات القراءة في «القيادة»: ⚙ في الترويسة، وعلى الهاتف الضيق (لا متسع بجوار المفتاح) في قائمة الحساب */
+.acct-tools, body[data-nav-mode="lead"] .tools-pop [data-ops-tools]{ display:none; }
+@media (max-width:420px){
+  body[data-nav-mode="lead"] .app-header .tools-menu{ display:none; }
+  body[data-nav-mode="lead"] .acct-pop .acct-tools{ display:contents; }
+}
 @media (pointer:coarse){ .mode-opt{ min-height:36px; } }
 
 
@@ -545,28 +551,8 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 .util-link .util-tx{ position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap; }
 .util-link .nav-badge{ position:absolute; top:0; inset-inline-end:0; }
 
-/* v6.23: «المزيد» في التنقل الرئيسي: أدوات العمل خارج الصفوف الأولى */
-.nav-more{ position:relative; display:inline-flex; }
-.nav-more-btn{ border:none; background:none; cursor:pointer; font-family:inherit; }
-.nav-more-pop{
-  position:absolute; top:calc(100% + 6px); inset-inline-end:0; z-index:calc(var(--z-modal) - 1);
-  min-width:260px; background:var(--paper); border:1px solid var(--line); border-radius:var(--r-md);
-  padding:6px; box-shadow:var(--shadow-3); display:flex; flex-direction:column; gap:2px;
-}
-.nav-more-pop[hidden]{ display:none; }
-.nav-more-item{
-  display:flex; align-items:center; gap:10px; padding:9px 12px; border-radius:var(--r-sm);
-  text-decoration:none; color:var(--ink-1);
-}
-.nav-more-item:hover{ background:var(--black-a05); }
-.nav-more-item.active{ background:var(--brand-green); color:var(--paper); }
-.nav-more-item.active .nmi-main span{ color:var(--white-a80); }
-.nmi-ico{ font-size:var(--fs-lg); width:24px; text-align:center; display:inline-flex; justify-content:center; }
 /* v6.57: أيقونات SVG المضمّنة (js/icons.js) بمقاس النص */
 .ic{ width:1.1em; height:1.1em; flex:none; vertical-align:-0.15em; stroke:currentColor; }
-.nmi-main{ display:flex; flex-direction:column; min-width:0; }
-.nmi-main b{ font-size:var(--fs-sm); }
-.nmi-main span{ font-size:var(--fs-xs); color:var(--ink-3); }
 
 /* قائمة الأدوات المنسدلة */
 .tools-menu{ position:relative; }
@@ -579,7 +565,7 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
 }
 
 .tools-item{
-  border:none; background:none; cursor:pointer; text-align:right;
+  border:none; background:none; cursor:pointer; text-align:right; font-family:inherit;
   padding:9px 12px; border-radius:var(--r-sm); font-size:var(--fs-sm); color:var(--ink-1);
 }
 .tools-item:hover{ background:var(--black-a05); }
@@ -611,13 +597,9 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   .app-header .h1.brand{ font-size:22px; margin:0; }
   .brand-sub{ min-width:0; }
   .brand-sub .ver{ display:none; }
-  .council-chip{ font-size:var(--fs-sm); padding:3px 10px; max-width:52vw;
-    overflow:hidden; text-overflow:ellipsis; white-space:nowrap; display:inline-block; }
   .app-header .rhs{ flex-wrap:nowrap; gap:6px; flex:none; }
   .app-header .conn{ display:none; }
   .btn-search span, .btn-search kbd{ display:none; }
-  #btn-tools{ font-size:0; }
-  #btn-tools::before{ content:'⚙'; font-size:var(--fs-lg); }
   .user-chip .user-role{ display:none; }
 
   .main-nav{
@@ -627,12 +609,6 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
     background:var(--white-a96); backdrop-filter:blur(10px);
     border-top:1px solid var(--line); box-shadow:0 -4px 16px var(--black-a05);
   }
-  /* v6.23: خمس خانات ثابتة (أربع صفحات و«المزيد») تتسع لأي هاتف بلا تمرير */
-  .nav-more{ flex:1 1 0; display:flex; position:static; }
-  .nav-more .nav-link{ flex:1; }
-  .nav-more-pop{ position:fixed; top:auto; inset-inline:8px; bottom:calc(72px + env(safe-area-inset-bottom));
-    min-width:0; max-width:none; }
-  .nav-more-item{ padding:12px; }
   .nav-link{ flex:1 1 0; flex-direction:column; gap:2px; padding:6px 4px; min-height:52px; position:relative;
     justify-content:center; font-size:var(--fs-lg); border-radius:var(--r-md); scroll-snap-align:start; }
   .nav-link span:not(.nav-badge){ display:block; font-size:12px; font-weight:700; line-height:1.2; white-space:nowrap;
@@ -641,7 +617,7 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   .nav-link.active{ background:var(--brand-green); }
   body{ padding-bottom:calc(72px + env(safe-area-inset-bottom)); }
   body.mt-open .main-nav{ display:none; }
-  /* V2: ستة تبويبات في الشريط السفلي، والأيقونات الثلاث في الترويسة بلا نص */
+  /* خمسة تبويبات في الشريط السفلي، والأيقونات في الترويسة بلا نص */
   .util-nav{ gap:0; flex:none; }
   .util-link{ width:30px; height:34px; }
   .tools-pop{ inset-inline-start:auto; inset-inline-end:0; max-width:calc(100vw - 32px); }
@@ -1418,9 +1394,6 @@ a.tools-item{ display:block; text-decoration:none; color:inherit; }
 
 /* ═══ R2: الوضع يصل إلى الصفحة (الألوان والكثافة من tokens.css) ═══ */
 body[data-mode]{ border-top:var(--mode-strip-h) solid var(--mode-strip); }
-.mode-badge{ display:inline-flex; align-items:center; padding:2px 10px; border-radius:999px; font-size:var(--fs-xs, .75rem); font-weight:700;
-  background:var(--mode-badge-bg); color:var(--mode-badge-ink); white-space:nowrap; }
-@media (max-width:640px){ .mode-badge{ display:none; } }
 body[data-mode="ops"] .td-row, body[data-mode="ops"] .bd-row{ padding-block:var(--mode-row-pad); }
 /* الملخص التنفيذي */
 .ex{ display:grid; gap:var(--mode-gap); }
@@ -1485,14 +1458,36 @@ ul.lead-cards > li{ display:grid; min-width:0; }
 .bd-kpis + .kpi-basis, .bd-kpis ~ .kpi-gl{ margin-top:var(--s-2); }
 @media (max-width:640px){ .kpi-gl-list{ position:static; width:auto; margin-top:6px; } }
 
-/* T2: سطر الشرح تحت مفتاح الوضع (الوضعان صفحاتهما واحدة؛ الفرق البداية والكثافة والأفعال) */
-.mode-box{ display:inline-flex; flex-direction:column; align-items:center; gap:1px; }
-.mode-note{ margin:0; font-size:10.5px; line-height:1.3; color:var(--ink-3); white-space:nowrap; }
-@media (max-width:1100px){ .mode-note{ display:none; } }
+.mode-box{ display:inline-flex; position:relative; }
+/* «الأدوات» باسمها على الشاشة العريضة، وبأيقونتها وحدها دونها */
+.btn-tools{ display:inline-flex; align-items:center; gap:6px; }
+@media (max-width:1500px){ .btn-tools-tx, .user-email{ display:none; } }
+@media (max-width:1200px){ .btn-search span, .btn-search kbd{ display:none; } }
 .mode-mi-note{ font-weight:400; color:var(--ink-3); white-space:normal; }
 /* T2: «اليوم» بند باسمه في الشريط (ومنه شارة المهام) */
 .nav-link .nav-badge{ margin-inline-start:2px; }
 
 /* T2: «القيادة» على صفحة تشغيل: أفعال التعديل المعلَّمة مخفية (مرآة MUT_SELECTOR في js/lead-readonly.js؛ المنع في write-gate.js) */
-#app-root[data-ro="lead"] :is([data-mut], [data-add], [data-add-here], [data-kind-add], [data-del], [data-remove], [data-edit], [data-save], [data-move], [data-tmove], [data-done], [data-sel], [data-dec], [data-prio], [data-q-sel], [data-q-close-all], [data-wt-sel], [data-wt-edit], [data-assign], [data-grant], [data-revoke], [data-gap], [data-vacate], [data-unlink], [data-unset], [data-merge], [data-aff-change], [data-ws-act], [data-ws-add], [data-ws-move], [data-mi-act], [data-tr], [data-fs], [data-pc], [data-dh], [data-bl-a], [data-pi-undo], [data-drag], .drag-handle){ display:none !important; }
+#app-root[data-ro="lead"] :is([data-mut], [data-add], [data-add-here], [data-kind-add], [data-del], [data-remove], [data-edit], [data-save], [data-move], [data-tmove], [data-tadd], [data-tedit], [data-tdel], [data-done], [data-sel], [data-dec], [data-prio], [data-q-sel], [data-q-close-all], [data-wt-sel], [data-wt-edit], [data-assign], [data-grant], [data-revoke], [data-gap], [data-vacate], [data-unlink], [data-unset], [data-merge], [data-aff-change], [data-ws-act], [data-ws-add], [data-ws-move], [data-mi-act], [data-tr], [data-fs], [data-pc], [data-dh], [data-bl-a], [data-pi-undo], [data-drag], [data-cc-request], [data-cc-schedule], [data-sheet], [data-bind-council], [data-detach], [data-seed-all], [data-request-all], [data-add-council], [data-move-org], [data-eg-move], .drag-handle){ display:none !important; }
 #app-root[data-ro="lead"] [draggable="true"]{ cursor:default; }
+
+/* ─── T4 «الكيان في الأعلى»: اسم الكيان ملتصق أعلى الهاتف (components/entity-bar.js) ───
+   --offline-h: ارتفاع شريط «دون اتصال» الملتصق فوقه (يقيسه المكوّن). --ent-bar-h يدخل في top لكل ما يلتصق بأعلى الصفحة */
+body{ --offline-h:0px; --ent-bar-h:0px; }
+#entity-bar{ display:none; }
+@media (max-width:640px){
+  body[data-ent-bar]{ --ent-bar-h:calc(44px + var(--offline-h)); }
+  #entity-bar:not([hidden]){ display:block; position:sticky; top:var(--offline-h); z-index:6; height:44px; margin:0 0 8px; background:var(--canvas); border-bottom:1px solid var(--line); }
+  #entity-bar > *{ display:block; line-height:43px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:800; color:var(--ink-1); text-decoration:none; }
+  /* صفحة الكيان: لا يأخذ مكاناً، ولا يظهر حتى يخرج عنوانها */
+  #entity-bar[data-over]{ margin-bottom:-44px; }
+  #entity-bar[data-over="off"]{ visibility:hidden; }
+  /* المسار سطر واحد: الاسم الطويل يُقصّ ويبقى ما قبله وما بعده */
+  #page-crumbs ol{ flex-wrap:nowrap; }
+  #page-crumbs li{ flex:none; white-space:nowrap; }
+  #page-crumbs li[data-cr="org"]{ flex:0 1 auto; }
+  #page-crumbs li[data-cr="org"] > a, #page-crumbs li[data-cr="org"].is-here{ display:block; overflow:hidden; text-overflow:ellipsis; min-height:0; }
+}
+body.mt-open #entity-bar, body.cb-printing #entity-bar, body.mt-open #page-crumbs, body.cb-printing #page-crumbs{ display:none !important; }
+@media print{ #entity-bar{ display:none !important; } }
+#page-crumbs:empty{ display:none; }

@@ -65,7 +65,9 @@ try {
       await fits();
       const shot=async label=>{if(process.env.SHOTS) {await page.waitForTimeout(420);await page.screenshot({path:'/tmp/vs-'+label+width+'.png'});}};
       await shot('home');
-      await $('.hm-card[data-org=host] [data-shared]').click();
+      await go('councils?f_o=');
+      const shared = $('[data-entity=host] [data-shared]');
+      if (await shared.isVisible()) await shared.click(); else await go('org?o=host&f_o=host&look=network');   /* الهاتف: الصف بلا سطر المشترك، ومنظوره في صفحة الكيان */
       await $('[data-incoming=work]').waitFor();
       assert.equal(await $('[data-incoming]').count(),1);
       assert.match(await $('[data-incoming=work]').innerText(),/كيان المحفظة/);

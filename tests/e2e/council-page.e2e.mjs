@@ -108,6 +108,7 @@ const confirmModal = async (page) => { await page.locator('.modal[data-open="tru
 const closeAll = async (page) => { for (let i = 0; i < 4 && await page.locator('.modal[data-open="true"]').count(); i++) { await page.locator('#modal-cancel').click(); await page.waitForTimeout(250); } };
 const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: join(SHOTS, `t4a-${name}-${TAG.replace(/\D/g, '')}.png`), fullPage: true }); };
 const seat = (page, n) => page.locator(`article.st-seat[data-seat="${n}"]`);
+const rootOf = (page) => page.evaluate(() => document.querySelector('#app-root').innerText);
 const setMode = async (page, m) => { await page.evaluate(x => localStorage.setItem('wb_nav_mode', x), m); await reload(page); };
 
 async function header(page) {
@@ -120,8 +121,8 @@ async function header(page) {
   check(/المقاعد 3\/6/.test(jump) && /المتطلبات 2\/5/.test(jump) && /المهام 2/.test(jump) && /الأعمال 5 · متأخر 1/.test(jump) && /الروابط 2/.test(jump), 'شريط الأقسام بأعدادها', jump);
   const now = await page.$$eval('[data-now]', xs => xs.map(x => x.dataset.now).join());
   check(now === 'req,work,decision,seat,meeting', '«المطلوب الآن» مرتب: المتأخر ثم القرار ثم المقاعد ثم الموعد', now);
-  check(/^منظومة قيمة.*منظومة.*المجلس التنفيذي لمنظومة$/.test(await txt(page, '.gv-crumbs')), 'المسار');
-  check(await page.locator('#section-tabs a.hub-tab[aria-current], #section-tabs a.hub-tab.is-active, #section-tabs a.hub-tab.on').first().getAttribute('data-tab').catch(() => '') === 'councils', 'تبويب «المجالس» مضاء');
+  check(/^الكيانات.*منظومة.*المجلس التنفيذي لمنظومة$/.test(await txt(page, '.gv-crumbs')), 'المسار');
+  check(await page.locator('.main-nav .nav-link.active').first().getAttribute('data-nav').catch(() => '') === 'councils', 'تبويب «الكيانات» مضاء');
   check(await page.title().then(t => t.startsWith('المجلس التنفيذي لمنظومة')), 'عنوان الصفحة باسم المجلس');
   check(!/ريال|ر\.س|SAR|ميزانية/.test(await page.locator('[data-council-page]').innerText()), 'لا مالية في الصفحة');
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
@@ -151,8 +152,13 @@ async function redirects(page) {
     check(!/^#council\?/.test(await hashOf(page)), 'ولا بعد إعادة التحميل', await hashOf(page));
   }
   await go(page, '#map?f_c=ca'); await go(page, '#councils');
-  check(/f_c=ca,(&|$)/.test(await hashOf(page)) && await page.locator('.cc-card').count() === 1 && /المجلس التنفيذي لمنظومة/.test(await txt(page, '.lv-filter')), 'مجلس اختاره المستخدم نطاقاً: يحصر «المجالس» قائمةً والشارة تسمّيه', `${await hashOf(page)} | ${await txt(page, '.lv-filter')}`);
-  await go(page, '#councils?f_c=');
+  check(await page.locator('[data-entity]').count() >= 2 && !/f_c=ca/.test(await hashOf(page)), '«الكيانات» كلها دائماً مهما كان المجلس المحفوظ', await hashOf(page));
+  /* T4: المجلس المحفوظ من صفحة أخرى لا يحصر «كل المجالس»؛ والصريح في الرابط يحصرها والشارة تسمّيه */
+  await go(page, '#map?f_c=ca'); await go(page, '#councils?gv=councils');
+  check(await page.locator('.cc-card').count() >= 2 && !/f_c=ca/.test(await hashOf(page)), 'مجلس محفوظ لا يحصر «كل المجالس» صامتاً', await hashOf(page));
+  await go(page, '#councils?gv=councils&f_c=ca,');
+  check(/f_c=ca,(&|$)/.test(await hashOf(page)) && await page.locator('.cc-card').count() === 1 && /المجلس التنفيذي لمنظومة/.test(await txt(page, '.lv-filter')), 'مجلس مختار فلتراً للصفحة: يحصر «كل المجالس» قائمةً والشارة تسمّيه', `${await hashOf(page)} | ${await txt(page, '.lv-filter')}`);
+  await go(page, '#councils?gv=councils&f_c=');
   check(await page.locator('.cc-card').count() >= 2, 'و«كل المجالس» تعيد القائمة كلها', String(await page.locator('.cc-card').count()));
   await go(page, '#council?id=ca'); await go(page, '#board');
   check(!/f_c=ca|xc=ca/.test(await hashOf(page)), 'صفحة المجلس لا تترك فلتر مجلس وراءها', await hashOf(page));
@@ -167,12 +173,13 @@ async function links(page) {
     await el.evaluate(e => e.click()); await page.waitForTimeout(700);
     check(/^#council\?id=c/.test(await hashOf(page)), name, await hashOf(page));
   };
-  await open('#councils?f_o=', '.cc-card [data-seats]', 'مقاعد البطاقة');
-  await open('#councils?f_o=', '.cc-card [data-cc-open]', '«افتح المجلس» في البطاقة');
-  await open('#seats?f_o=', '.st-card[data-council="ca"]', 'بطاقة المقاعد');
+  await open('#councils?f_o=', '[data-entity="org_m"] a[data-council="ca"]', 'مجلس في صف الكيان');
+  await open('#councils?gv=councils&f_o=', '.cc-card [data-seats]', 'مقاعد البطاقة');
+  await open('#councils?gv=councils&f_o=', '.cc-card [data-cc-open]', '«افتح المجلس» في البطاقة');
+  await open('#seats?f_o=', '.cc-card[data-cc="ca"] [data-seats]', '#seats القديم ← مقاعد البطاقة');
   await open('#reqs?f_o=', '.rq-row[data-council="ca"] a', 'صف المتطلبات');
-  await open('#lenses?lv=council', '[data-council="ca"] [data-seats]', 'بطاقة «بالنوع»');
-  await open('#org?o=org_m', '[data-sec="councils"] [data-council="ca"] a', 'مجلس في صفحة الكيان');
+  await open('#lenses?lv=council', '.cc-card[data-cc="ca"] [data-seats]', '#lenses القديم ← بطاقة «كل المجالس»');
+  await open('#org?o=org_m&tab=councils', '.cc-card[data-cc="ca"] [data-cc-open]', 'مجلس في صفحة الكيان');
   await open('#orbit?c=ca', '[data-council-page-link]', 'المدار ← صفحة المجلس');
   await open('#item?id=w_pf', '.mw-crumbs a[href^="#council?"]', 'المجلس في مسار العمل');
   await go(page, '#today'); await page.keyboard.press('Control+k'); await page.waitForTimeout(400);
@@ -291,7 +298,7 @@ async function edges(page) {
   check(await page.locator('[data-council-page="cx"] .badge-archived').count() === 1 && await page.locator('[data-council-page] :is([data-gv-request],[data-fill],[data-add],[data-gv-schedule])').count() === 0, 'المؤرشف: شارة وقراءة فقط');
   await go(page, '#council?id=nope');
   const miss = await txt(page, '#app-root');
-  check(/هذا المجلس غير متاح لك/.test(miss) && await page.locator('[data-council-missing] a[href="#councils?f_c="]').count() === 1, 'المفقود: رسالة واحدة ورابط القائمة', miss);
+  check(/هذا المجلس غير متاح لك/.test(miss) && await page.locator('[data-council-missing] a[href^="#councils?"]').count() === 1, 'المفقود: رسالة واحدة ورابط القائمة', miss);
   await go(page, '#council?id=ca');
   await page.context().setOffline(true);
   await page.evaluate(() => window.dispatchEvent(new Event('offline'))); await page.waitForTimeout(500);
@@ -362,9 +369,15 @@ async function review(page) {
   }
 
   /* nav-4 */
-  await go(page, '#councils?f_o=org_m&f_pf=pf_g'); await page.locator('[data-scope-x]').first().click(); await page.waitForTimeout(700);
-  check(/^#councils/.test(await hashOf(page)) && !/f_pf=pf_g|f_c=ca/.test(await hashOf(page)) && await page.locator('.cc-card').count() === 2, 'nav-4: ✕ على فلتر المحفظة يبقيك في «المجالس» كاملة', await hashOf(page));
-  await go(page, '#council?id=ca'); await go(page, '#councils?f_c=');
+  await go(page, '#risks?f_o=org_m&f_pf=pf_g'); await page.locator('[data-scope-x]').first().click(); await page.waitForTimeout(700);
+  /* ✕ درجة درجة على الصفحة نفسها: المحفظة ← مجلسها ← الكيان */
+  check(/^#risks/.test(await hashOf(page)) && !/f_pf=/.test(await hashOf(page)) && /f_c=ca/.test(await hashOf(page)) && /المجلس التنفيذي لمنظومة/.test(await txt(page, '.lv-filter')), 'nav-4: ✕ على فلتر المحفظة يبقيك في الصفحة بمجلسها', await hashOf(page));
+  await page.locator('[data-scope-x]').first().click(); await page.waitForTimeout(700);
+  check(/^#risks/.test(await hashOf(page)) && !/f_pf=pf_g|f_c=ca/.test(await hashOf(page)) && /f_o=org_m/.test(await hashOf(page)), 'nav-4: و✕ ثانية تعيد الكيان كاملاً', await hashOf(page));
+  /* و«الكيانات» لا يضيّقها فلتر محفظة أصلاً */
+  await go(page, '#councils?f_o=&f_pf=pf_g');
+  check(await page.locator('[data-entity]').count() >= 2, 'nav-4: «الكيانات» كاملة مع فلتر محفظة في الرابط', await hashOf(page));
+  await go(page, '#council?id=ca'); await go(page, '#councils?gv=councils&f_c=');
 
   /* nav-5 وnav-6 */
   await patch((d, on) => { d.projects.find(w => w.id === 'w_far').archived_at = '2026-01-01T00:00:00Z'; d.projects.find(w => w.id === 'w_far').status = 'archived';
@@ -377,6 +390,7 @@ async function review(page) {
   check(n > 0 && n === open, 'nav-5: عدد المهام = قائمته (بلا مهام المؤرشف)', `${n} ← ${open}`);
   await go(page, '#council?id=cx');
   check(await page.locator('[data-council-page="cx"] :is(a[href^="#orbit"], [data-gv-alltasks])').count() === 0, 'nav-6: المؤرشف بلا روابط إلى مدار غيره ولا «مهامي» العامة');
+  check(/\b1\b/.test(await page.locator('[data-jump="works"] b').textContent()) && /عمل المؤرشف/.test(await page.locator('[data-gv-sec="works"]').textContent()), 'صفحة المجلس المؤرشف تعرض أعماله قبل الاستعادة أو الحذف');
   await reset();
 
   /* fix-nav-1: على مستوى البراند، وfix-nav-2: ومجلس محفوظ من صفحة أخرى مع الرجوع: العدد = القائمة */
@@ -389,10 +403,15 @@ async function review(page) {
   await go(page, '#council?id=ca&f_o=org_m&f_b=br1'); await counted('fix-nav-1: بمستوى البراند العدد = القائمة');
   await go(page, '#org?o=org_m&f_b='); await go(page, '#council?id=ca'); await go(page, '#risks?f_o=org_m&f_c=cb'); await page.goBack(); await page.waitForTimeout(900);
   check(/^#council\?id=ca/.test(await hashOf(page)), 'الرجوع إلى صفحة المجلس', await hashOf(page)); await counted('fix-nav-2: بعد الرجوع ومجلس آخر محفوظ العدد = القائمة');
-  /* fix-nav-3: بيت الكيان لا يقرأ f_c */
+  /* fix-nav-3: «نظرة» الكيان لا تقرأ f_c؛ وتبويب «المجالس» يقرؤه فيُنبَّه */
   await go(page, '#org?o=org_m&f_o=org_m&f_c=ca&xc=cb');
-  check(await page.locator('[data-cx-chip]').count() === 1 && await page.locator('[data-cx-clash]').count() === 0, 'fix-nav-3: لا تنبيه تعارض على بيت الكيان', await hashOf(page));
-  await go(page, '#org?o=org_m&f_c=&xc='); await reset();
+  check(await page.locator('[data-cx-summary]').count() === 1 && await page.locator('[data-cx-clash]').count() === 0, 'fix-nav-3: لا تنبيه تعارض على بيت الكيان', await hashOf(page));
+  await go(page, '#org?o=org_m&f_o=org_m&tab=councils&f_c=ca,&xc=cb');
+  check(await page.locator('[data-cx-clash]').count() === 1, 'fix-nav-3: وعلى تبويب «المجالس» التعارض مكتوب', await hashOf(page));
+  /* صفحة الكيان من صفحات شريط السياق، فالوسم محفوظ حتى يُزال بعلامته */
+  await page.locator('[data-cx-clash] button, [data-cx-clash] a').first().click(); await page.waitForTimeout(600);
+  check(!/xc=/.test(await hashOf(page)) && await page.locator('[data-cx-clash]').count() === 0, 'و«أسقط وسم المجلس» يزيله', await hashOf(page));
+  await go(page, '#org?o=org_m&f_c='); await reset();
 
   /* W1 */
   await go(page, '#council?id=cb&sec=links');
@@ -466,7 +485,10 @@ async function review(page) {
     await page.evaluate(v => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: v, rows: [{ council_id: 'ca', role: 'viewer' }, { council_id: 'cb', role: 'viewer' }] })), views);
     await reload(page); await go(page, '#council?id=ca&sec=compare');
     const hrefs = await page.$$eval('[data-council-page] a[href^="#"]', xs => [...new Set(xs.map(x => x.getAttribute('href')))]);
-    check(!hrefs.some(h => /^#org\?/.test(h)) && /منظومة/.test(await txt(page, '.gv-crumbs')), `W5: views=[${views}] الكيان نص لا رابط`, hrefs.join(' '));
+    /* T4 ب: صفحة الكيان لكل من دخل: اسمه رابط، ويفتح مجالسه المرئية لا باباً مغلقاً */
+    check(hrefs.some(h => /^#org\?o=org_m/.test(h)), `W5: views=[${views}] الكيان رابط إلى صفحته`, hrefs.join(' '));
+    await go(page, hrefs.find(h => /^#org\?o=org_m/.test(h)) || '#x');
+    check(await page.locator('[data-org="org_m"] .cc-card').count() === 2 && !/غير متاح/.test(await rootOf(page)) && await page.locator('[data-org] [data-pf-works], [data-org] [data-entity-verdict]').count() === 0, 'W5: وتعرض مجلسيه بلا أعمال ولا محافظ', short(await rootOf(page), 200));
     const dead = [];
     for (const h of hrefs) { await go(page, '#council?id=ca'); await clearToasts(page); await go(page, h); if (/غير متاحة لحسابك/.test(await page.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.innerText).join()))) dead.push(h); }
     check(!dead.length, `W5: كل رابط في الصفحة يفتح (${hrefs.length})`, dead.join(' '));

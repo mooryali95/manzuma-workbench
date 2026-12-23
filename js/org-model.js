@@ -14,6 +14,8 @@ import { riyadhToday } from './dates.js';
 import { activeFilter } from './context-model.js';
 import { resolveKind, kindList } from './kind-model.js';
 
+export const ORG_KIND_LABEL = { company: 'شركة', nonprofit: 'غير ربحي', brand_house: 'بيت براندات', other: 'أخرى' };
+
 const KINDS = new Set(['product', 'initiative', 'project']);
 const blank = () => ({ late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 });
 

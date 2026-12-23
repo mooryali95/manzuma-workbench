@@ -1,7 +1,7 @@
 /**
  * tests/e2e/one-number.e2e.mjs  (T1 «مصدر واحد لكل رقم، ومعه مسرد»)
  * البذرة: tests/fixtures/one-source-seed.mjs + قرار منتظر على عمل، وعمل بخطة مقترحة (خطة بانتظار الاعتماد)، وعمل منجز.
- *  (1) «يحتاج انتباهك» (حجم الطابور) في الملخص = عدد #queue = بطاقة الكيان في #entities، في القمة والكيان، بالوضعين.
+ *  (1) «يحتاج انتباهك» (حجم الطابور) في الملخص = عدد #queue = صف الكيان في «الكيانات» (#councils)، في القمة والكيان، بالوضعين.
  *  (2) «قرارات معلّقة» (الرسمية وحدها) الرقم نفسه في #home و#board و#councils و#today، وأصغر من الطابور.
  *  (3) الأعمال والتغطية: #board = #home؛ وحيث يختلف الأساس (#orbit، #admin الأعمال) حاشية «س = ص ± …» بتلميح وaria.
  *  (4) المسرد «ⓘ ما معنى هذا الرقم؟» يفتح تعريفات عربية من مصدر واحد، ويُغلق.
@@ -91,9 +91,9 @@ try {
       check(await attrNum(page, '.bd-kpis', 'data-one-works') === works, `${lv}: أعمال #board = الملخص (${works})`);
       const cov = await page.evaluate(() => document.querySelector('[data-one-coverage]')?.getAttribute('data-one-coverage'));
       check(Number(cov) > 0, `${lv}: التغطية ليست 0٪ والأعمال بمراحل`, cov);
-      await go(page, '#councils', fo);
-      const cDec = mode === 'lead' ? await textNum(page, '[data-one="decisions"] .kpi-value') : await attrNum(page, '.db-tile[data-flag="decision"]');
-      check(cDec === dec, `${lv}: قرارات #councils = الملخص (${dec})`, String(cDec));
+      await go(page, fo ? `#org?o=${fo}` : '#councils', fo || '');
+      const cDec = await attrNum(page, fo ? '[data-sec="decisions"]' : '.cn-num[data-one="decisions"]');
+      check(cDec === dec, `${lv}: قرارات ${fo ? 'صفحة الكيان' : '«الكيانات»'} = الملخص (${dec})`, String(cDec));
       await go(page, '#today', fo);
       check(await attrNum(page, '[data-one-decisions]', 'data-one-decisions') === dec, `${lv}: قرارات #today = الملخص (${dec})`, String(await attrNum(page, '[data-one-decisions]', 'data-one-decisions')));
       check((await page.evaluate(() => document.querySelector('.td-h')?.textContent || '')).trim() !== '' &&
@@ -103,11 +103,11 @@ try {
       check(await attrNum(page, '#ob-decisions [data-one-decisions]', 'data-one-decisions') === dec, `${lv}: قرارات #orbit = الملخص (${dec})`, String(await attrNum(page, '#ob-decisions [data-one-decisions]', 'data-one-decisions')));
       const chip = await page.evaluate(() => { const c = document.querySelector('.ob-kpis ~ [data-kpi-basis], [data-kpi-basis]'); return c ? { t: c.textContent, aria: c.getAttribute('aria-label') || '', title: c.getAttribute('title') || '' } : null; });
       check(!!chip && new RegExp(`= ${works} `).test(chip.t) && chip.title && chip.aria, `${lv}: #orbit حاشية الأساس المختلف بتلميح وaria`, chip ? chip.t : 'لا حاشية');
-      if (mode === 'lead') {
-        await go(page, '#entities?f_o=');
+      {
+        await go(page, '#entities?f_o=');   /* القديم ← #councils */
         if (fo) {
           const card = await attrNum(page, `[data-entity="${fo}"] [data-entity-num="need"]`);
-          check(card === need, `${lv}: بطاقة الكيان في #entities = «يحتاج انتباهك» في ملخصه (${need})`, String(card));
+          check(card === need, `${lv}: صف الكيان في «الكيانات» (#councils) = «يحتاج انتباهك» في ملخصه (${need})`, String(card));
         }
       }
     }
@@ -144,7 +144,7 @@ try {
     check(!(await gl.evaluate(d => d.open)), 'المسرد يُغلق');
 
     /* لا معرّفات خام */
-    for (const h of ['#home', '#board', '#councils', '#today', '#tasks', '#queue', '#orbit', '#portfolio?pf=pf_m_exec', '#entities']) {
+    for (const h of ['#home', '#board', '#councils', '#today', '#tasks', '#queue', '#orbit', '#portfolio?pf=pf_m_exec', '#councils?gv=councils&f_o=', '#councils?gv=pf&f_o=', '#org?o=org_m&f_o=org_m']) {
       await go(page, h);
       const hit = await rawHit(page);
       check(!hit, `${h}: لا معرّف داخلي ولا undefined`, hit);

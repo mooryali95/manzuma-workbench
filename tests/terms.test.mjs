@@ -1,7 +1,7 @@
 /* T3 «لغة واحدة»: المسرد ودوال العرض (js/terms.js) */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { TERMS, trackLabel, fixCouncilName, stripOrgSuffix, displayName, trackCouncil, countsLine, setDisplayScope, nameText } from '../js/terms.js';
+import { TERMS, trackLabel, fixCouncilName, stripOrgSuffix, displayName, trackCouncil, countsLine, setDisplayScope, nameText, saidIn } from '../js/terms.js';
 import { escapeText } from '../js/utils.js';
 import { TEMPLATE } from '../js/store.js';
 
@@ -68,4 +68,10 @@ test('escapeText هروب فقط؛ nameText للأسماء بالنطاق الم
 
 test('القالب القياسي لا يولّد «المجلس الأمناء»', () => {
   for (const t of TEMPLATE) assert.equal(fixCouncilName(t.councilName), t.councilName);
+});
+
+test('saidIn: ما قاله الاسم لا يُعاد بعده', () => {
+  const n = 'المجلس التنفيذي — ملكة';
+  assert.ok(saidIn(n, 'تنفيذي')); assert.ok(saidIn(n, 'ملكة'));
+  assert.ok(!saidIn(n, 'نمو')); assert.ok(!saidIn(n, 'ملكة العطور')); assert.ok(!saidIn(n, ''));
 });

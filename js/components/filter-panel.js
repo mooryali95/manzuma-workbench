@@ -11,6 +11,7 @@
  *     و«العروض» تحفظ رابط الصفحة الحالي باسم في هذا المتصفح (saved-views-model.js) وتفتحه وتعيد تسميته وتحذفه.
  */
 
+import { NOUNS, beside } from '../ar.js';
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { activeCount } from '../filter-model.js';
@@ -227,10 +228,11 @@ export function renderFilterPanel(host, opts) {
   });
 
   return {
-    setCount(shown, total, noun = '') {
+    setCount(shown, total, noun = '') {   /* noun: نص، أو صيغ العدد [مفرد، مثنى، جمع، تمييز] من ar.js */
       const el = host.querySelector('[data-count]');
       if (!el) return;
-      el.textContent = n && total != null ? `${shown} من ${total}${noun ? ' ' + noun : ''}` : (total != null ? `${total}${noun ? ' ' + noun : ''}` : '');
+      const tx = noun ? ' ' + (NOUNS[noun] || Array.isArray(noun) ? beside(total, noun) : noun) : '';
+      el.textContent = total == null ? '' : n ? `${shown} من ${total}${tx}` : `${total}${tx}`;
       el.classList.toggle('none', n > 0 && shown === 0);
     }
   };

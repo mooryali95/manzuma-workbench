@@ -1,7 +1,7 @@
 /**
- * tests/e2e/council-card.e2e.mjs (Q4 «بطاقة المجلس الموحدة» في #councils)
+ * tests/e2e/council-card.e2e.mjs (Q4 «بطاقة المجلس الموحدة» في #councils?gv=councils)
  *  محتوى البطاقة (الرأس، قوس المقاعد وسطره، المتطلبات وأول ناقص والمتأخر، الاجتماع القادم، الحالة)،
- *  التجميع بالكيان وبالنوع (cg) وملخص المجموعة، فلاتر الحالة والبحث في الرابط وبقاؤها بعد التحميل،
+ *  «كل المجالس» بالنوع وملخص المجموعة، وبالكيان في «الكيانات» وصفحة الكيان (cg القديم يُحوَّل)، فلاتر الحالة والبحث في الرابط وبقاؤها بعد التحميل،
  *  «اطلب الإكمال» بمعاينة ومهمة واحدة و«تراجع» (ودون اتصال يُرفض)، «جدولة» الاجتماع و«تراجع»،
  *  الروابط القديمة (cq/cs، #seats، #reqs، #lenses?lv=council)، و«القيادة» بمدخل واحد؛ 1280 و390 بلا تمرير أفقي.
  *   node tests/e2e/council-card.e2e.mjs
@@ -80,7 +80,7 @@ const shot = async (page, name) => { if (SHOTS) await page.screenshot({ path: jo
 
 async function sa(page) {
   console.log(`${TAG} (a) محتوى البطاقة`);
-  await gotoHash(page, '#councils?f_o=');
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   check(await page.locator('.cc-card').count() === 3, 'بطاقة لكل مجلس', String(await page.locator('.cc-card').count()));
   const a = await cardText(page, 'council_a');
   check(/مجلس الأهلية/.test(a) && /تنفيذي/.test(a) && /منظومة/.test(a), 'الرأس: الاسم والنوع والكيان', short(a, 160));
@@ -101,25 +101,32 @@ async function sa(page) {
 
 async function sb(page) {
   console.log(`${TAG} (b) التجميع بالكيان وبالنوع والملخص`);
+  /* بالكيان: كان تجميعاً في هذه الصفحة (cg=org)، وبيته الآن «الكيانات» بترتيبها، وتبويب «المجالس» في صفحة الكيان بملخصه */
   await gotoHash(page, '#councils?f_o=');
-  const orgs = await page.$$eval('.cn-grid [data-eg-org]', xs => xs.map(x => x.dataset.egOrg));
+  const orgs = await page.$$eval('[data-entity]', xs => xs.map(x => x.dataset.entity));
   check(orgs.join(',') === 'org_m,org_c', 'بالكيان: منظومة ثم CMO', orgs.join(','));
+  await gotoHash(page, '#org?o=org_m&f_o=org_m&tab=councils');
+  check(await page.locator('.cc-card').count() === 2, 'تبويب «المجالس»: مجلسا الكيان وحدهما', String(await page.locator('.cc-card').count()));
   const sums = await page.locator('[data-cc-gsum]').allInnerTexts();
-  check(sums.length === 2 && /مجلسان/.test(sums[0]) && /الميثاق أو اللائحة ناقص في 1 من 2/.test(sums[0].replace(/\s+/g, ' ')), 'ملخص الكيان: العدد والأكثر نقصاً', short(sums.join(' | '), 300));
+  check(sums.length === 1 && /2/.test(sums[0]) && /الميثاق أو اللائحة ناقص في 1 من 2/.test(sums[0].replace(/\s+/g, ' ')), 'ملخص الكيان: العدد والأكثر نقصاً', short(sums.join(' | '), 300));
   await shot(page, `org-${TAG.replace(/\D/g, '')}`);
-  await page.locator('[data-cg="type"]').click(); await page.waitForTimeout(600);
-  check(/cg=type/.test(await hashOf(page)), 'المبدّل في الرابط cg=type', await hashOf(page));
+  for (const cg of ['type', 'org']) {
+    await gotoHash(page, `#councils?cg=${cg}`);
+    check(!/cg=/.test(await hashOf(page)) && (cg === 'org' || /gv=councils/.test(await hashOf(page))), `الرابط القديم cg=${cg} يفتح صفحته بلا cg`, await hashOf(page));
+  }
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   const groups = await page.$$eval('[data-cc-group]', xs => xs.map(x => x.dataset.ccGroup));
   check(groups.join(',') === 'exec,trustees', 'بالنوع: تنفيذي ثم أمناء', groups.join(','));
   const ex = await page.locator('[data-cc-group="exec"] [data-cc-gsum]').innerText().catch(() => '');
   check(/الميثاق أو اللائحة ناقص في 2 من 2/.test(ex.replace(/\s+/g, ' ')), 'ملخص النوع', short(ex));
   check(await page.locator('[data-eg-org]').count() === 0, 'لا رؤوس كيان في «بالنوع»');
+  /* السطر الثاني يضيف ولا يعيد: «مجلس الأمناء» بلا رقاقة «أمناء»، والكيان باقٍ */
+  const sub = await card(page, 'council_b').locator('.cc-sub').innerText().catch(() => '');
+  check(!/أمناء/.test(sub) && /منظومة/.test(sub), 'السطر الثاني بلا ما قاله الاسم', short(sub));
   await shot(page, `type-${TAG.replace(/\D/g, '')}`);
   await reload(page);
   check(await page.locator('[data-cc-group]').count() === 2, 'التجميع باقٍ بعد التحميل');
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
-  await page.locator('[data-cg="org"]').click(); await page.waitForTimeout(600);
-  check(!/cg=/.test(await hashOf(page)), '«بالكيان» الافتراضي بلا cg', await hashOf(page));
 }
 
 async function sc(page) {
@@ -132,7 +139,7 @@ async function sc(page) {
   await gotoHash(page, '#councils?f_o=&cq=' + encodeURIComponent('الأمناء'));
   check(/fq=الأمناء/.test(await hashOf(page)), 'cq= ← fq', await hashOf(page));
   check(await page.locator('.cc-card').count() === 1 && await card(page, 'council_b').count() === 1, 'البحث بالاسم');
-  await gotoHash(page, '#councils?f_o=');
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   const inp = page.locator('.fp input[data-q]').first();
   await inp.fill('CMO');
   await page.waitForFunction(() => decodeURIComponent(location.hash).includes('fq=CMO'), null, { timeout: 4000 }).catch(() => {});
@@ -140,12 +147,12 @@ async function sc(page) {
   check(await page.locator('.cc-card').count() === 1 && await card(page, 'council_c').count() === 1, 'البحث باسم الكيان');
   await reload(page);
   check(/fq=CMO/.test(await hashOf(page)) && await page.locator('.cc-card').count() === 1, 'البحث باقٍ بعد التحميل');
-  await gotoHash(page, '#councils?f_o=');
+  await gotoHash(page, '#councils?gv=councils&f_o=');
 }
 
 async function sd(page) {
   console.log(`${TAG} (d) «اطلب الإكمال»: معاينة ومهمة واحدة و«تراجع»`);
-  await gotoHash(page, '#councils?f_o=');
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   const before = ((await LS(page)).tasks || []).length;
   await card(page, 'council_a').locator('[data-cc-request]').click(); await page.waitForTimeout(400);
   const prev = await page.locator('[data-imp="diff"]').innerText().catch(() => '');
@@ -176,7 +183,7 @@ async function sd(page) {
   check((await openOf()).length === 1, 'الطلب الأول: مهمة واحدة');
   await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('manzuma_wb_v4')); d.council_reqs.find(r => r.id === 'ra1').due_on = '2020-01-01'; localStorage.setItem('manzuma_wb_v4', JSON.stringify(d)); });
   await reload(page);
-  await gotoHash(page, '#councils?f_o=');
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   await card(page, 'council_a').locator('[data-cc-request]').click(); await page.waitForTimeout(900);
   const again = await openOf();
   check(again.length === 1 && /\(متأخر\)/.test(again[0].title), 'الطلب الثاني يحدّث المفتوحة لا ينشئ ثانية', short(again.map(t => t.title).join(' | '), 300));
@@ -191,7 +198,7 @@ async function sd(page) {
 
 async function se(page) {
   console.log(`${TAG} (e) «جدولة» الاجتماع و«تراجع»`);
-  await gotoHash(page, '#councils?f_o=');
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   await card(page, 'council_c').locator('[data-cc-schedule]').click(); await page.waitForTimeout(400);
   await page.locator('.modal[data-open="true"] input[type="date"]').fill('2099-06-20');
   await page.locator('#modal-confirm').last().click(); await page.waitForTimeout(900);
@@ -209,30 +216,34 @@ async function se(page) {
 
 async function sf(page) {
   console.log(`${TAG} (f) الروابط القديمة والتنقل`);
-  for (const [h, sel] of [['#seats', '.st-card'], ['#seats?council=council_a', '.st-seat'], ['#reqs', '#app-root'], ['#reqs?council=council_a', '#app-root'], ['#lenses?lv=council', '#app-root'], ['#orbit', '#app-root']]) {
+  for (const [h, to, sel, n] of [['#seats?f_o=', /^#councils\?.*gv=councils/, '.cc-card [data-cc-seats]', 3], ['#seats?council=council_a', /^#council\?id=council_a.*sec=seats/, '.st-seat', 6],
+    ['#reqs?f_o=', /^#councils\?.*cv=reqs/, '[data-lens="org"]', 1], ['#reqs?council=council_a', /^#council\?id=council_a.*sec=reqs/, '[data-gv-sec="reqs"] [data-req]', 2],
+    ['#lenses?lv=council&f_o=', /^#councils\?.*gv=councils/, '.cc-card', 3], ['#orbit', /^#orbit/, '#app-root > *', 1]]) {
     await gotoHash(page, h);
-    check(await page.locator(sel).count() > 0, `${h} يعمل`);
+    check(to.test(await hashOf(page)) && await page.locator(sel).count() >= n, `${h} ← بيته الجديد بمحتواه`, `${await hashOf(page)} ${await page.locator(sel).count()}`);
   }
-  await gotoHash(page, '#councils?f_o=');
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   await card(page, 'council_a').locator('[data-seats]').click(); await page.waitForTimeout(600);
   check(/^#council\?id=council_a.*sec=seats/.test(await hashOf(page)), 'قوس البطاقة يفتح مقاعد المجلس', await hashOf(page));
-  await gotoHash(page, '#councils?f_o=');
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   await card(page, 'council_a').locator('[data-reqs]').click(); await page.waitForTimeout(600);
   check(/^#council\?id=council_a.*sec=reqs/.test(await hashOf(page)), 'شريط المتطلبات يفتح متطلبات المجلس', await hashOf(page));
   /* T2: «المجالس» في «القيادة» بالوجهة والشريط الفرعي نفسيهما في «التشغيل»؛ البطاقة للقراءة */
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   const opsSub = await page.$$eval('#section-tabs a.hub-tab[data-tab]', xs => xs.map(x => x.dataset.tab).join(','));
   await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead'));
   await reload(page);
-  await gotoHash(page, '#councils?f_o=');
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   const leadSub = await page.$$eval('#section-tabs a.hub-tab[data-tab]', xs => xs.map(x => x.dataset.tab).join(','));
-  check(leadSub === opsSub && leadSub.startsWith('councils'), '«القيادة»: الشريط الفرعي نفسه في المجالس', `${leadSub} ≠ ${opsSub}`);
-  check(await page.locator('[data-gov-tabs]').count() === 0, 'لا تبويبا «الحوكمة» (اسم واحد: المجالس)');
+  check(leadSub === opsSub && leadSub === 'entities,councils,pf,brands', '«القيادة»: الشريط الفرعي نفسه في المجالس', `${leadSub} ≠ ${opsSub}`);
+  check(await page.locator('[data-gov-tabs]').count() === 0, 'لا تبويبا «الحوكمة» (اسم واحد: الكيانات)');
   const href = await page.locator('.main-nav .nav-link[data-nav="councils"]').getAttribute('href');
-  check(/^#councils/.test(href || ''), 'تبويب «المجالس» في القمة ← #councils', href);
-  /* R2: «المجالس» في «القيادة» بطاقات قراءة (data-lead-card) تفتح المجلس نفسه، بلا أدوات البطاقة الكاملة */
-  await page.locator('[data-lead-card="council_a"]').click(); await page.waitForTimeout(600);
+  check(/^#councils/.test(href || ''), 'تبويب «الكيانات» في القمة ← #councils', href);
+  /* «كل المجالس» في «القيادة» البطاقة نفسها للقراءة: تفتح المجلس، بلا أفعال تعديل */
+  check(await page.locator('[data-cc-request], [data-cc-schedule], [data-add-council]').count() === 0 && await page.locator('.cc-card').count() === 3, '«القيادة»: البطاقات بلا أفعال تعديل');
+  await card(page, 'council_a').locator('[data-cc-open]').click(); await page.waitForTimeout(600);
   check(/^#council\?id=council_a/.test(await hashOf(page)), '«افتح المجلس» يفتح صفحته', await hashOf(page));
-  await gotoHash(page, '#councils?f_o=');
+  await gotoHash(page, '#councils?gv=councils&f_o=');
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
 }
 

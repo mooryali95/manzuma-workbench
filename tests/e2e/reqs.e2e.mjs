@@ -45,16 +45,20 @@ const reqRow = async (page, title, cid = 'council_a') => (await LS(page)).counci
 
 async function ra(page) {
   console.log(`${TAG} (a) المصفوفة بالكيان والعدسة والفلاتر`);
+  /* #reqs القديم ← «كل المجالس» بعرض المتطلبات (cv=reqs) بالكيان */
   await gotoHash(page, '#reqs');
+  check(/^#councils\?/.test(await page.evaluate(() => location.hash)) && /cv=reqs/.test(await page.evaluate(() => location.hash)), '#reqs ← عرض المتطلبات في «كل المجالس»', await page.evaluate(() => location.hash));
   const groups = await page.locator('.rq-grp-n').allInnerTexts();
   check(groups.join('|') === 'منظومة|رواد', 'رأس لكل كيان (S3: بترتيب الكيانات)', groups.join('|'));
   check(await page.locator('.rq-row').count() === 3, 'صف لكل مجلس');
   check(await page.locator('.rq-row[data-council="council_b"] .rq-cell[data-overdue="1"]').count() === 1, 'حلقة «متأخر» على متطلب فات موعده');
   check(/الأكثر نقصاً/.test((await page.locator('[data-agg]').allInnerTexts()).join(' ')), 'رأس المجموعة بملخصه');
+  /* «كل المجالس» بالنوع افتراضاً: العدسة الأخرى تُكتب في الرابط، والعودة إلى الافتراضي تحذفها منه */
+  check(/ql=org/.test(await page.evaluate(() => location.hash)), 'العدسة في الرابط', await page.evaluate(() => location.hash));
   await page.locator('[data-lens="kind"]').click(); await page.waitForTimeout(400);
-  check(/ql=kind/.test(await page.evaluate(() => location.hash)), 'العدسة في الرابط');
+  check(!/ql=/.test(await page.evaluate(() => location.hash)) && await page.locator('[data-lens="kind"][aria-checked="true"]').count() === 1, 'والافتراضي (النوع) بلا مفتاح', await page.evaluate(() => location.hash));
   const kg = await page.locator('.rq-grp-n').allInnerTexts();
-  check(kg[0] === 'تنفيذي' && kg[1] === 'تأسيس', 'التجميع بنوع المجلس', kg.join('|'));
+  check(kg[0] === 'تنفيذي' && kg[1] === 'تأسيسي', 'التجميع بنوع المجلس', kg.join('|'));
   check(await page.locator('tbody[data-group="founding"] .rq-row').count() === 2, 'مجالس التأسيس من كيانين معاً');
   check(/رواد/.test(await page.locator('.rq-row[data-council="council_b"] .rq-cn small').innerText()), 'الصف موسوم بكيانه');
   await page.locator('[data-f="qo"]').check(); await page.waitForTimeout(400);
@@ -141,9 +145,9 @@ async function re(page) {
   await confirmModal(page);
   const t = ((await LS(page)).tasks || []).find(x => /^أكمل .*مجلس الأهلية/.test(x.title || ''));
   check(t && t.link_id === 'council_a' && /أمين السر/.test(t.title), 'مهمة الإكمال الواحدة بالناقص (T4)', short(t?.title, 160));
-  await gotoHash(page, '#councils');
-  const line = page.locator('[data-reqs]').first();
-  check(/المتطلبات \d+\/\d+/.test(await line.innerText()), 'سطر التقدم على بطاقة المجلس', await line.innerText());
+  await gotoHash(page, '#councils?gv=councils');
+  const line = page.locator('.cc-card [data-cc-reqs]').first();
+  check(/\d+\/\d+/.test(await line.innerText()), 'سطر التقدم على بطاقة المجلس', await line.innerText());
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
 }
 

@@ -83,8 +83,8 @@ export function openNewEntity(store, router, { fromProductId = '' } = {}) {
       const snap = await store.applySetupOps(p.ops, 'org_create');
       close();
       const nm = st.name.trim();
-      toastUndo(`🏛 أُنشئ الكيان «${nm}» بالقالب القياسي`, async () => { await store.undoStructure(snap); router?.navigate?.('entities', {}); });
-      router?.navigate?.('org', { o: p.orgId });
+      toastUndo(`🏛 أُنشئ الكيان «${nm}» بالقالب القياسي`, async () => { await store.undoStructure(snap); router?.navigate?.('councils', { f_o: '' }); });
+      router?.navigate?.('org', { o: p.orgId, f_o: p.orgId });
     } catch (err) { toastError(errorArDetail(err, 'تعذّر إنشاء الكيان', { owner: true })); }
     finally { busy = false; }
   });

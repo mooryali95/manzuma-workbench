@@ -1,18 +1,19 @@
 import { personOptions } from '../governance-model.js';
 /**
  * views/reqs.js (U4 «متطلبات المجلس ومهامه»)
- *   #reqs[?ql=org|kind&qk=&qs=&qo=1]  ← مصفوفة المجالس × المتطلبات، مجمّعة بالكيان (أو بنوع المجلس)، بفلاتر في الرابط
- *   #reqs?council=ID                   ← يُحوَّل إلى صفحة المجلس (#council?id=ID&sec=reqs، T4)؛ وقسم المتطلبات فيها renderReqsOf:
+ *   مصفوفة المجالس × المتطلبات (renderMatrix)، بفلاتر في رابط الصفحة المضيفة
+ *   قسم المتطلبات في صفحة المجلس (#council?id=ID&sec=reqs): renderReqsOf:
  *                                        الحالة، الموعد، المسؤول، الملاحظة، «أسند…»، «＋ متطلب»، الترتيب، والمتأخر أولاً والمنجز مطوي
- *   «القوالب…» للمالك: مجمّعة بالكيان ثم النوع.
+ *   #reqs?tpl=1 «القوالب…» للمالك: مجمّعة بالكيان ثم النوع.
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity } from '../entity-group-model.js';   /* S3 */
 import { isOwnerOf, atTopLevel } from '../components/entity-groups.js';
-import { resolveKind, kindLabel } from '../kind-model.js';
+import { beside } from '../ar.js';
+import { resolveKind, kindLabel, councilTypes } from '../kind-model.js';
 import { REQ_STATES, REQ_KEYS, LENSES, reqsOn, reqsOf, reqSummary, reqMatrix, groupAggregate, seedRows, templateGroups } from '../reqs-model.js';
 import { canEditReqs, canEditTemplates, seedCouncil, setReqStatus, nextStatus, editReq, addReq, moveReq, removeReq, assignReq,
-  syncReqs, addTemplate, updateTemplate, moveTemplate, removeTemplate } from '../reqs-actions.js';
+  addTemplate, updateTemplate, moveTemplate, removeTemplate } from '../reqs-actions.js';
 import { requestCompletionFor } from '../council-card-actions.js';   /* T4: «اطلب الإكمال» الواحد */
 import { seatsOf } from '../seats-model.js';
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
@@ -21,54 +22,47 @@ import { riyadhToday, addDays, dualDate } from '../dates.js';
 import { currentScope, scopeCouncilIds, councilInScope, hashRoute } from '../scope.js';
 
 function replaceRoute(router, patch) {
-  const { params } = hashRoute();
+  const { view, params } = hashRoute();   /* الصفحة المضيفة للمصفوفة: #councils أو #org */
   const next = { ...params, ...patch };
-  for (const k of Object.keys(next)) if (next[k] == null || next[k] === '') delete next[k];
+  for (const k of Object.keys(patch)) if (next[k] == null || next[k] === '') delete next[k];   /* f_o الفارغ «الكل» الصريح يبقى */
   const qs = new URLSearchParams(next).toString();
-  history.replaceState(history.state, '', `#reqs${qs ? '?' + qs : ''}`);
-  if (router) router.currentRoute = { view: 'reqs', params: next };
+  history.replaceState(history.state, '', `#${view}${qs ? '?' + qs : ''}`);
+  if (router) router.currentRoute = { view, params: next };
   return next;
 }
 const cell = (r) => r
   ? `<span class="rq-cell" data-st="${r.status}"${r.overdue ? ' data-overdue="1"' : ''} title="${attr(`${r.title}: ${r.state_ar}${r.overdue ? ' · متأخر' : ''}`)}"><span aria-hidden="true">${r.icon}</span><span class="sr-only">${esc(r.state_ar)}${r.overdue ? '، متأخر' : ''}</span></span>`
   : '<span class="rq-cell" data-st="none" aria-label="غير مطلوب">·</span>';
 
-export function renderReqs(root, store, router, params = {}) {
-  if (!reqsOn(store)) {
-    root.innerHTML = `<section class="rq-hero"><h2 class="rq-h">متطلبات المجالس</h2></section>
-      <div class="tk-setup">لتفعيل المتطلبات طبّق ترحيل <code>v6_102_council_reqs.sql</code> ثم أعد التحميل.</div>`;
-    return;
-  }
-  const all = (store.councils || []).filter(c => !c._virtual);
-  syncReqs(store, all);   /* اكتمال المهمة المسندة ← «منجز» محفوظاً (هادئ) */
-  if (params.tpl) return renderTemplates(root, store, router);
-  renderMatrix(root, store, router, params, all);
-}
-
-function renderMatrix(root, store, router, params, all) {
+/**
+ * مصفوفة المجالس × المتطلبات: في «كل المجالس» وصفحة الكيان (cv=reqs).
+ * opts: writeParams(patch) يكتب ql/qk/qs/qo في رابط الصفحة المضيفة، again() يعيد رسمها، lensDefault التجميع بلا ql،
+ *       embedded بلا عنوان (للصفحة عنوانها)، oneOrg داخل كيان: بلا رأس كيان، lead للقراءة بلا أفعال جماعية.
+ */
+export function renderMatrix(root, store, router, params, all, { writeParams = (p) => replaceRoute(router, p), again = null, lensDefault = 'org', embedded = false, oneOrg = false, lead = false } = {}) {
   const ids = scopeCouncilIds(store, currentScope(store));
   const councils = all.filter(c => councilInScope(store, c.id, ids));
   const today = riyadhToday();
-  const lens = params.ql === 'kind' ? 'kind' : 'org';
+  const lens = LENSES[params.ql] ? params.ql : lensDefault;
   const f = { kind: params.qk || '', status: REQ_STATES[params.qs] ? params.qs : '', overdue: params.qo === '1' };
-  const M = reqMatrix(store.full, councils, { orgs: store.full?.orgs || [], kinds: store.councilKinds || [], lens, today, ...f });
-  const kinds = store.councilKinds || [];
+  const M = reqMatrix(store.full, councils, { orgs: store.full?.orgs || [], kinds: councilTypes(store.councilKinds), lens, today, ...f });
+  const kinds = councilTypes(store.councilKinds);
   const kindOf = (c) => kindLabel('council', resolveKind('council', c, { kinds }), kinds);   /* S1 */
-  const unseeded = councils.filter(c => canEditReqs(store, c) && seedRows(store.full, c).length);
-  const incomplete = councils.filter(c => canEditReqs(store, c) && reqsOf(store.full, c, today).some(r => r.status !== 'done' && r.status !== 'na'));
-  const draw = () => renderReqs(root, store, router, hashRoute().params);
+  const unseeded = lead ? [] : councils.filter(c => canEditReqs(store, c) && seedRows(store.full, c).length);
+  const incomplete = lead ? [] : councils.filter(c => canEditReqs(store, c) && reqsOf(store.full, c, today).some(r => r.status !== 'done' && r.status !== 'na'));
+  const draw = again || (() => renderMatrix(root, store, router, hashRoute().params, all, { writeParams, lensDefault, embedded, oneOrg, lead }));
   /* S3 (R2): عدسة الكيان في «منظومة قيمة»: الكيان بترتيبه ثم نوع المجلس، و«بلا كيان» آخراً؛ داخل كيان بلا رأس كيان */
-  const top = lens === 'org' && atTopLevel(store);
+  const top = lens === 'org' && (embedded || atTopLevel(store));
   const groupsView = lens !== 'org' ? M.groups
     : top ? groupByEntity(M.groups.flatMap(g => g.rows), r => r.council.id, store.full, { kindType: 'council' }).map(eg => {
       const rows = eg.kindGroups.flatMap(k => k.items);
-      return { key: eg.key, name_ar: eg.name, eg, rows, kinds: eg.kindGroups, agg: groupAggregate(rows) };
+      return { key: eg.key, name_ar: eg.name, eg, rows, ...(oneOrg ? { head: false } : {}), kinds: eg.kindGroups, agg: groupAggregate(rows) };
     })
     : M.groups.map(g => ({ ...g, head: M.groups.length > 1 ? undefined : false }));
   root.innerHTML = `
     <section class="rq-hero">
-      <div><h2 class="rq-h">متطلبات المجالس</h2>
-        <p class="rq-sub">${M.count} ${M.count === 1 ? 'مجلس' : 'مجالس'} · ${LENSES[lens]}</p></div>
+      <div>${embedded ? '' : '<h2 class="rq-h">متطلبات المجالس</h2>'}
+        <p class="rq-sub">${M.count} ${beside(M.count, 'council')} · ${LENSES[lens]}</p></div>
       <div class="rq-acts">
         ${unseeded.length ? `<button type="button" class="btn sm primary" data-seed-all>＋ أضف المتطلبات من القوالب (${unseeded.length})</button>` : ''}
         ${incomplete.length && store.tasksEnabled ? `<button type="button" class="btn sm ghost" data-request-all>📨 اطلب الإكمال (${incomplete.length})</button>` : ''}
@@ -91,7 +85,7 @@ function renderMatrix(root, store, router, params, all) {
         ${groupsView.map(g => `<tbody data-group="${attr(g.key)}"${g.eg ? ` data-eg-org="${attr(g.eg.key)}"` : ''}>
           ${g.head === false ? '' : `<tr class="rq-grp"><th scope="rowgroup" colspan="${M.columns.length + 2}">
             <span class="rq-grp-n eg-org-h">${esc(nm(g.name_ar))}${g.eg && !g.eg.org && isOwnerOf(store) ? ' <a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}</span>
-            <span class="rq-agg tnum" data-agg>${g.agg.councils} ${g.agg.councils === 1 ? 'مجلس' : 'مجالس'} · متوسط ${g.agg.avg}%${g.agg.overdue ? ` · ⚠ ${g.agg.overdue} متأخر` : ''}${g.agg.mostMissing ? ` · الأكثر نقصاً: «${esc(g.agg.mostMissing.title)}» (${g.agg.mostMissing.count})` : ''}</span>
+            <span class="rq-agg tnum" data-agg>${g.agg.councils} ${beside(g.agg.councils, 'council')} · متوسط ${g.agg.avg}%${g.agg.overdue ? ` · ⚠ ${g.agg.overdue} متأخر` : ''}${g.agg.mostMissing ? ` · الأكثر نقصاً: «${esc(g.agg.mostMissing.title)}» (${g.agg.mostMissing.count})` : ''}</span>
           </th></tr>`}
           ${(g.kinds || [{ kind: null, items: g.rows }]).map(k => `${k.kind ? `<tr class="rq-kind" data-eg-kind="${attr(k.kind.id)}"><th scope="rowgroup" colspan="${M.columns.length + 2}" class="eg-kind-h">${esc(k.kind.label)}</th></tr>` : ''}
           ${k.items.map(r => `<tr class="rq-row" data-council="${attr(r.council.id)}">
@@ -103,9 +97,9 @@ function renderMatrix(root, store, router, params, all) {
         </tbody>`).join('')}
       </table></div>` : '<p class="rq-empty">لا مجالس تطابق الفلاتر.</p>'}`;
 
-  root.querySelectorAll('[data-lens]').forEach(b => b.addEventListener('click', () => { replaceRoute(router, { ql: b.dataset.lens === 'org' ? '' : b.dataset.lens }); draw(); }));
+  root.querySelectorAll('[data-lens]').forEach(b => b.addEventListener('click', () => { writeParams({ ql: b.dataset.lens === lensDefault ? '' : b.dataset.lens }); draw(); }));
   root.querySelectorAll('[data-f]').forEach(el => el.addEventListener('change', () => {
-    replaceRoute(router, { [el.dataset.f]: el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value }); draw();
+    writeParams({ [el.dataset.f]: el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value }); draw();
   }));
   root.querySelector('[data-seed-all]')?.addEventListener('click', () => confirmDlg({ title: 'أضف المتطلبات من القوالب',
     message: `تُضاف متطلبات القوالب الناقصة إلى ${unseeded.length} ${unseeded.length === 1 ? 'مجلس' : 'مجالس'}: ${unseeded.map(c => `«${c.name_ar}» (${seedRows(store.full, c).length})`).join('، ')}.`,
@@ -209,8 +203,14 @@ function reqItem(r, can, i, n) {
   </li>`;
 }
 
-function renderTemplates(root, store, router) {
-  const draw = () => renderTemplates(root, store, router);
+/* #reqs?tpl=1 */
+export function renderReqTemplates(root, store, router) {
+  if (!reqsOn(store)) {
+    root.innerHTML = `<section class="rq-hero"><h2 class="rq-h">قوالب المتطلبات</h2></section>
+      <div class="tk-setup">لتفعيل المتطلبات طبّق ترحيل <code>v6_102_council_reqs.sql</code> ثم أعد التحميل.</div>`;
+    return;
+  }
+  const draw = () => renderReqTemplates(root, store, router);
   const can = canEditTemplates(store);
   const orgs = (store.full?.orgs || []).filter(o => !o.deleted_at);
   const kinds = store.councilKinds || [];
@@ -218,7 +218,6 @@ function renderTemplates(root, store, router) {
   const orgOpts = [{ value: '', label: 'كل الكيانات (افتراضي)' }, ...orgs.map(o => ({ value: String(o.id), label: o.name_ar }))];
   const kindOpts = [{ value: '', label: 'كل الأنواع' }, ...kinds.map(k => ({ value: String(k.id), label: k.label_ar }))];
   root.innerHTML = `
-    <nav class="rq-crumbs" aria-label="المسار"><a href="#reqs">المتطلبات</a> <span aria-hidden="true">›</span> <span>القوالب</span></nav>
     <section class="rq-hero"><div><h2 class="rq-h">قوالب المتطلبات</h2>
       <p class="rq-sub">مبنية للكيان: الأخص يغلب (كيان ونوع ← كيان ← نوع ← الافتراضي) عند تطابق العنوان.</p></div>
       <div class="rq-acts">${can ? '<button type="button" class="btn sm primary" data-tadd>＋ قالب</button>' : ''}</div></section>

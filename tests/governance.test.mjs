@@ -11,7 +11,7 @@ import { deriveCouncil } from '../js/decisions-model.js';
 import { placeOf } from '../js/push-model.js';
 import { miniStore } from '../js/brief-source.js';
 import { buildHierarchy, pathOf } from '../js/tasks-model.js';
-import { pfCellDetail, pfLens } from '../js/lenses-model.js';
+import { lensContext, pfLens } from '../js/lenses-model.js';
 import { visibleLinks } from '../js/links-model.js';
 import { workBadges } from '../js/badges-model.js';
 
@@ -46,8 +46,7 @@ test('الموطن واحد في الشجرة والمصفوفة ولوحة ال
   }
   assert.equal(placeOf(item.id,raw).councilId,'founding');
   assert.equal(deriveCouncil(item.id,raw),'founding');
-  const detail = pfCellDetail(f,'host','founding');
-  assert.equal(detail.portfolios[0].works.length,1);
+  assert.deepEqual(lensContext(f).worksByPf.get('target').map(w => w.id),['work']);
   assert.equal(pfLens(f).total.founding.n,1);
   assert.equal(pfLens(f).total.growth.n,0);
   store.attachAuth({ isOwner:false,canWriteIn: id => id==='home' });

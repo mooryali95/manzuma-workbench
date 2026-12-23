@@ -1,6 +1,6 @@
 /**
  * home-model.js (S5 «دمج المكرر»)
- * «نظرة» في القمة (#home): بطاقة لكل كيان بترتيبه، و«بلا كيان» آخراً.
+ * بطاقة لكل كيان بترتيبه، و«بلا كيان» آخراً: أرقام صف الكيان في «الكيانات» (#councils) ورأس صفحته (#org).
  *  البطاقة: المجالس واكتمال مقاعدها، المحافظ بعدّها لكل نوع، البراندات بنوع علاقتها،
  *  الأعمال المشتركة (🔗)، و«🌱 أنشأه». بلا مبالغ مالية.
  * نموذج نقي فوق orgLens (lenses-model) فلا يتكرر الحساب؛ لا DOM ولا متجر.
@@ -17,7 +17,7 @@ export const SETUP_HREF = '#build?at=setup';
 
 /**
  * homeCards(full, opts) → [{ id, name, noOrg, councils:{ n, complete, confirmed, total, list }, kinds:[{ id, label, pfs, n }],
- *   pfs, brands:[{ id, name, rel, href }], shared, works, creator, href }]
+ *   pfs, brands:[{ id, name, rel, own, href }], shared, works, creator, href }]
  * opts كما في lensContext (today، councils، orgs، councilKinds، portfolioKinds، healthOf، statusOf).
  */
 export function homeCards(full, opts = {}) {
@@ -26,7 +26,7 @@ export function homeCards(full, opts = {}) {
     const noOrg = o.id === NO_ORG;
     const cs = o.councils || [];
     const brands = noOrg ? [] : orgBrandGroups(full, o.id, life).flatMap(g => g.brands.map(b => ({
-      id: S(b.id), name: b.name_ar || b.name || '', rel: g.label,
+      id: S(b.id), name: b.name_ar || b.name || '', rel: g.label, own: S(b.org_id) === S(o.id),
       href: '#brands?' + new URLSearchParams({ b: S(b.id), f_o: o.id, f_b: S(b.id) })
     })));
     const org = noOrg ? null : (full?.orgs || []).find(x => S(x.id) === o.id) || null;

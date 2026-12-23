@@ -71,10 +71,10 @@ test('UX7: قائمة الطابور تحصر Tab وEsc على مستوى الو
   assert.match(s, /trapTab\(box, e\)/);
 });
 
-test('PMO-3/PMO-4: بطاقة المجلس تستثني الموقوف من التأخر وتحصر التكليفات في الأعمال الحية', () => {
-  const s = read('js/views/councils.js');
+/* الحساب انتقل مع «مزيد من الأرقام» إلى council-more.js؛ وعدّ التكليفات حُذف لأنه لم يكن يُعرض */
+test('PMO-3: أرقام المجلس الإضافية تستثني الموقوف من التأخر', () => {
+  const s = read('js/components/council-more.js');
   assert.match(s, /store\.life\?\.isPaused\?\.\(it\._tb, it\)/);
-  assert.match(s, /followUp\(s\.decisions \|\| \[\], items\.map\(i => i\.id\)\)/);
 });
 
 test('L1–L7: صياغة العدّ والمصطلحات', async () => {

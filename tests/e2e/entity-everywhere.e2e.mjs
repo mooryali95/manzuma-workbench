@@ -4,7 +4,7 @@
  *  (1) في «منظومة قيمة» كل قائمة مجمّعة بالكيان بترتيبه ثم بالنوع بترتيب ثابت، و«بلا كيان» آخراً مع «انقل إلى كيان…» للمالك:
  *      المحافظ (#board)، الهيكل (#structure)، المجالس، المقاعد، المدار، المصفوفة، لوحة المجلس، المخاطر، المتطلبات، المنظورات، البراندات.
  *  (2) داخل كيان (f_o) لا تجميع بالكيان.
- *  (3) المسار الموحّد على صفحات العمل والمنتج والمفهوم والمحفظة والمجلس والبراند: منظومة قيمة › الكيان › …، و«بلا كيان» لمجلس بلا كيان.
+ *  (3) المسار الموحّد على صفحات العمل والمنتج والمفهوم والمحفظة والمجلس والبراند: الكيانات › الكيان › …، و«بلا كيان» لمجلس بلا كيان.
  *  (4) «نمو · منظومة» و«نمو · CMO» حين يتكرر اسم المحفظة في القمة.
  *  (5) 390px: لا تمرير أفقي. ولا أخطاء JavaScript.
  *   node tests/e2e/entity-everywhere.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي؛ DUMP=1 يطبع نص الصفحات)
@@ -99,14 +99,11 @@ const CK = ['founding', 'exec', 'trustees'];
 const PAGES = [
   ['المحافظ', '#board', PK],
   ['الهيكل', '#structure?tab=project', PK],
-  ['المجالس', '#councils', CK],
-  ['المقاعد', '#seats', CK],
   ['المدار', '#orbit', null],
   ['المصفوفة', '#matrix', null],
   ['لوحة المجلس', '#roadmap?view=board', null, '.cb-lane[data-lane="growth"]'],
   ['المخاطر', '#risks', null],
   ['المتطلبات', '#reqs', CK],
-  ['المنظورات', '#lenses?lv=pf', PK],
   ['البراندات', '#brands', null]
 ];
 
@@ -125,6 +122,20 @@ async function sTop(page) {
     }
     if (kinds) check(JSON.stringify(g[0].kinds) === JSON.stringify(kinds), `${name}: الأنواع بالترتيب الثابت`, g[0].kinds.join('،'));
     check(!(await hScroll(page)), `${name}: لا تمرير أفقي`);
+  }
+}
+
+/* «الكيانات» (بيت المجالس والمقاعد والمنظورات القديمة): صف لكل كيان بترتيبه، والأنواع بترتيب ثابت داخله */
+async function sEntities(page) {
+  console.log(`${TAG} (1ب) «الكيانات»: صف لكل كيان بأنواعه`);
+  for (const h of ['#councils?f_o=', '#entities?f_o=']) {
+    await gotoHash(page, h);
+    const g = await page.$$eval('[data-entity]', xs => xs.map(x => ({ org: x.dataset.entity, move: !!x.querySelector('[data-eg-move]'), slots: [...x.querySelectorAll('[data-slot]')].map(y => y.dataset.slot), kinds: [...x.querySelectorAll('[data-pkind]')].map(y => y.dataset.pkind) })));
+    check(g[0]?.org === 'o1' && g[1]?.org === 'o2', `${h}: منظومة ثم CMO (بترتيب الكيانات)`, g.map(x => x.org).join('،'));
+    check(g.length > 2 && g.at(-1).org === '_no_org' && g.at(-1).move, `${h}: «بلا كيان» آخراً ومعه «انقل إلى كيان…» للمالك`, JSON.stringify(g.at(-1)));
+    check(CK.every((k, i) => g[0].slots.indexOf(k) >= 0 && (!i || g[0].slots.indexOf(k) > g[0].slots.indexOf(CK[i - 1]))), `${h}: أنواع المجالس بترتيبها`, g[0].slots.join('،'));
+    check(JSON.stringify(g[0].kinds.slice(0, 3)) === JSON.stringify(PK), `${h}: أنواع المحافظ بترتيبها`, g[0].kinds.join('،'));
+    check(!(await hScroll(page)), `${h}: لا تمرير أفقي`);
   }
 }
 
@@ -153,14 +164,14 @@ const crumbText = (page) => page.locator('[data-crumbs]').first().innerText().th
 async function sCrumbs(page) {
   console.log(`${TAG} (3) المسار الموحّد`);
   const cases = [
-    ['العمل', '#item?id=w_pf_o1_growth', ['منظومة قيمة', 'منظومة', 'المجلس التنفيذي لـمنظومة', 'نمو', 'مفهوم نمو منظومة', 'منتج نمو منظومة', 'مشروع نمو منظومة']],
-    ['المنتج', '#item?id=pr_pf_o2_vision', ['منظومة قيمة', 'CMO', 'المجلس', 'رؤية', 'مفهوم رؤية CMO', 'منتج رؤية CMO']],
-    ['المفهوم', '#concept?id=k_pf_o1_founding', ['منظومة قيمة', 'منظومة', 'المجلس', 'تأسيس', 'مفهوم تأسيس منظومة']],
-    ['المحفظة', '#portfolio?pf=pf_o2_growth', ['منظومة قيمة', 'CMO', 'المجلس التنفيذي لـCMO', 'نمو']],
-    ['غير مصنف', '#portfolio?pf=uncat', ['منظومة قيمة', 'كل المحافظ']],
-    ['المجلس', '#seats?council=c_o1_exec', ['منظومة قيمة', 'منظومة', 'المجلس التنفيذي لـمنظومة']],
-    ['البراند', '#brands?b=b2', ['منظومة قيمة', 'CMO', 'الأهلية']],
-    ['بلا كيان', '#item?id=w_mahr', ['منظومة قيمة', 'بلا كيان', 'نمو', 'مفهوم Mahr', 'مشروع Mahr']]
+    ['العمل', '#item?id=w_pf_o1_growth', ['الكيانات', 'منظومة', 'المجلس التنفيذي لـمنظومة', 'نمو', 'مفهوم نمو منظومة', 'منتج نمو منظومة', 'مشروع نمو منظومة']],
+    ['المنتج', '#item?id=pr_pf_o2_vision', ['الكيانات', 'CMO', 'المجلس', 'رؤية', 'مفهوم رؤية CMO', 'منتج رؤية CMO']],
+    ['المفهوم', '#concept?id=k_pf_o1_founding', ['الكيانات', 'منظومة', 'المجلس', 'تأسيس', 'مفهوم تأسيس منظومة']],
+    ['المحفظة', '#portfolio?pf=pf_o2_growth', ['الكيانات', 'CMO', 'المجلس التنفيذي لـCMO', 'نمو']],
+    ['غير مصنف', '#portfolio?pf=uncat', ['الكيانات', 'كل المحافظ']],
+    ['المجلس', '#seats?council=c_o1_exec', ['الكيانات', 'منظومة', 'المجلس التنفيذي لـمنظومة']],
+    ['البراند', '#brands?b=b2', ['الكيانات', 'CMO', 'الأهلية']],
+    ['بلا كيان', '#item?id=w_mahr', ['الكيانات', 'بلا كيان', 'نمو', 'مفهوم Mahr', 'مشروع Mahr']]
   ];
   for (const [name, hash, parts] of cases) {
     await gotoHash(page, hash);
@@ -175,9 +186,9 @@ async function sCrumbs(page) {
   /* الحلقات تضبط المستوى */
   await gotoHash(page, '#item?id=w_pf_o1_growth');
   const hrefs = await page.$$eval('[data-crumbs] a', as => as.map(a => a.getAttribute('href')));
-  check(hrefs[0] === '#board?f_o=' && /f_o=o1/.test(hrefs[1] || ''), 'روابط المسار تضبط المستوى', hrefs.join(' '));
+  check(hrefs[0] === '#councils?f_o=' && /f_o=o1/.test(hrefs[1] || ''), 'روابط المسار تضبط المستوى', hrefs.join(' '));
   await gotoHash(page, '#item?id=w_mahr');
-  check(await page.locator('[data-crumbs] [data-cr="org"] a').count() === 0, '«بلا كيان» بلا رابط');
+  check(await page.locator('[data-crumbs] [data-cr="org"] a').getAttribute('href').catch(() => '') === '#councils?f_o=&at=none', '«بلا كيان» يفتح «الكيانات» حيث قسمه');
   check(!(await hScroll(page)), 'صفحة العمل: لا تمرير أفقي');
   await gotoHash(page, '#board?f_o=');
 }
@@ -204,7 +215,7 @@ try {
     await page.goto(`${base}/index.html#board`);
     const booted = await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false);
     if (!booted) { fail(`التطبيق لم يقلع: ${errs.join(' | ') || 'بلا رسالة'}`); await ctx.close(); continue; }
-    const steps = vp.width === 390 ? [sTop, sCrumbs] : [sTop, sInside, sLabels, sCrumbs];
+    const steps = vp.width === 390 ? [sTop, sEntities, sCrumbs] : [sTop, sEntities, sInside, sLabels, sCrumbs];
     for (const s of steps) {
       try { await s(page); } catch (e) { fail(`${s.name}: استثناء ${short(e.message, 300)}`); }
     }

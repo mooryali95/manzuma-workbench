@@ -151,16 +151,15 @@ async function je(page) {
 
 async function jf(page) {
   console.log(`${TAG} (f) «بيت الكيان» ومنظور المجالس`);
-  await gotoHash(page, '#org?o=org_r');
-  const g = page.locator('[data-sec="brands"] [data-bgroup="joint"]');
+  await gotoHash(page, '#org?o=org_r&f_o=org_r&tab=brands');
+  const g = page.locator('[data-bgroup="joint"]');
   check(await g.count() === 1 && /بناء الأهلية/.test(await g.innerText()) && /مشروع مشترك/.test(await g.innerText()), 'رواد: البراند تحت «مشروع مشترك»');
-  await gotoHash(page, '#org?o=org_m');
-  check(/بناء الأهلية/.test(await page.locator('[data-sec="brands"] [data-bgroup="primary"]').innerText()), 'منظومة: تحت «الكيان الأساس»');
+  await gotoHash(page, '#org?o=org_m&f_o=org_m&tab=brands');
+  check(/بناء الأهلية/.test(await page.locator('[data-bgroup="primary"]').innerText()), 'منظومة: تحت «الكيان الأساس»');
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
-  await gotoHash(page, '#lenses?lv=council');
-  check(/بناء الأهلية/.test(await page.locator('.ln-cn[data-council="council_c"] .ln-brand').innerText().catch(() => '')), 'شارة البراند على المجلس');
-  await page.locator('[data-lb]').click(); await page.waitForTimeout(400);
-  check(/lb=1/.test(await page.evaluate(() => location.hash)) && await page.locator('[data-lb][aria-pressed="true"]').count() === 1, '«حسب البراند» في الرابط');
+  await gotoHash(page, '#lenses?lv=council&lb=1&f_o=');
+  check(/^#councils\?gv=councils/.test(await page.evaluate(() => location.hash)), 'المنظور القديم ← «كل المجالس»', await page.evaluate(() => location.hash));
+  check(/بناء الأهلية/.test(await page.locator('.cc-card[data-cc="council_c"]').innerText().catch(() => '')), 'شارة البراند على المجلس');
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
 }
 

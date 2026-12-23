@@ -34,12 +34,11 @@ import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: و�
 import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
 /* v6.61: «بيت المحفظة» */
 import { crumbsOf, crumbsHtml } from '../components/crumbs.js';   /* S3 */
-import { crumbsFor } from '../crumbs-model.js';
+import { crumbsFor, uncatCrumbs } from '../crumbs-model.js';
 import { portfolioHome, neighbors, filterItems, groupItems } from '../portfolio-home-model.js';
 import { getPinned, togglePin } from '../scope-model.js';
 import { HEALTH_LABEL, verdictOf } from '../health-model.js';
 import { dualDate, riyadhToday } from '../dates.js';
-import { verb } from '../ar.js';
 import { icon } from '../icons.js';
 import { escapeAttr } from '../utils.js';
 const DUE_DAYS = 14;   /* v6.61: نافذة «مستحق خلال» — مصدر واحد للنموذج والنص */
@@ -93,9 +92,7 @@ function matchPf(store, i, f, skip = null) {
 
 
 /* v6.61: «بيت المحفظة» افتراضياً؛ الإدارة القديمة كما هي خلف «إدارة ⚙» (manage=1) و«غير مصنف» */
-/* S3: «غير مصنف» بلا كيان: منظومة قيمة › كل المحافظ › غير مصنف */
-const uncatCrumbs = (label) => [{ level: 'top', label: 'منظومة قيمة', href: '#board?f_o=' }, { level: 'section', label: 'كل المحافظ', href: '#board' }, { level: 'portfolio', label, current: true }];
-
+/* S3: «غير مصنف» بلا كيان: الكيانات › كل المحافظ › غير مصنف */
 export function renderPortfolioDetail(root, store, router, params = {}) {
   const pf = params.pf && params.pf !== UNCAT ? (store.full?.portfolios || store.state.portfolios || []).find(p => String(p.id) === String(params.pf)) : null;
   /* P1b: «الإدارة» تحرير كلها، فـ«القيادة» تعرض بيت المحفظة ولو كان الرابط manage=1 */
@@ -167,7 +164,7 @@ export function renderPortfolioManage(root, store, router, params) {
         mountFilters();
         renderConceptSections(sectionsRoot, store, router, concepts);
       } });
-    fp.setCount(allItems.filter(i => matchPf(store, i, pfFilter)).length, allItems.length, 'عنصر');
+    fp.setCount(allItems.filter(i => matchPf(store, i, pfFilter)).length, allItems.length, 'item');
   };
 
   /* ─── Concept sections ─── */
@@ -703,7 +700,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
         ...(brands.length ? [{ key: 'brand', label: 'البراند', options: opts('brand', brands, i => i.brandId) }] : [])
       ],
       onChange: (st) => { saveFilter('portfolio-home', st); mountFilters(); } });
-    fp.setCount(drawList(), m.items.length, verb(m.items.length, ['عمل', 'عملان', 'أعمال']));
+    fp.setCount(drawList(), m.items.length, 'work');
   };
   mountFilters();
 

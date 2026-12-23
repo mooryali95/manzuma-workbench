@@ -950,7 +950,7 @@
   background:var(--paper); border:1px solid var(--line); border-radius:var(--r-md); padding:10px 14px;
   font:inherit; color:inherit; cursor:pointer; transition:border-color var(--motion-med); }
 .cn-risk:hover{ border-color:var(--danger); }
-.cn-risk-council{ --cn:var(--pf-foundation-ink); font-size:var(--fs-2xs); font-weight:700; color:var(--cn);
+.cn-risk-council{ --cn:var(--pf-foundation-ink); font-size:var(--fs-2xs); font-weight:700; color:var(--ink-2);
   background:color-mix(in srgb, var(--cn) 10%, transparent); padding:3px 8px; border-radius:var(--r-pill); white-space:nowrap; }
 .cn-risk-name{ font-size:var(--fs-md); color:var(--ink-1); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .cn-risk-meta{ font-size:var(--fs-xs); color:var(--ink-3); }
@@ -965,9 +965,6 @@
 
 /* ═══ v6.3 · المدار ═══════════════════════════════════════════════ */
 .ob{ --ob-normal:#4D8C8F; --ob-medium:var(--amber-strong); --ob-late:var(--danger-strong); --ob-decision:var(--decision); }
-.ob-crumbs{ display:flex; align-items:center; gap:8px; font-size:var(--fs-sm); color:var(--ink-3); margin-bottom:10px; flex-wrap:wrap; }
-.ob-crumbs a{ color:var(--ink-2); text-decoration:none; border-bottom:1px dashed var(--line-strong); }
-.ob-crumbs .on{ color:var(--ink-1); font-weight:700; }
 .ob-head{ margin-bottom:16px; }
 .ob-title{ font-size:var(--fs-2xl); font-weight:800; margin:0 0 6px; color:var(--ink-1); }
 .ob-verdict{ font-size:var(--fs-lg); line-height:1.8; color:var(--ink-1); margin:0; padding:12px 16px;
@@ -1343,3 +1340,40 @@ body.mt-open{ overflow:hidden; }
 .ob-legend .sw.noplan{ background:var(--line-solid); outline:1.5px dashed var(--ink-muted); outline-offset:-1px; }
 .ob-row-n.noplan, .ob-card-facts b.noplan, .mt-row-meta b.noplan{ color:var(--ink-3); }
 .cn-risk-entry .cn-risk { width:100% }
+
+/* ─── صفحة الكيان: الاسم أولاً، ثم الحكم، ثم التبويبات ─── */
+.og-top{ display:grid; gap:var(--s-1); }
+.og-id{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2) var(--s-3); }
+.og-name{ margin:0; font-size:clamp(1.75rem, 3.4vw, 2.6rem); font-weight:800; line-height:1.3; color:var(--ink-1); overflow-wrap:anywhere; min-width:0; }
+.og-switch{ min-height:36px; width:9rem; padding:0 var(--s-3); border:1px solid var(--line-strong); border-radius:var(--r-pill); background:var(--paper); color:var(--ink-2); font:inherit; font-size:var(--fs-sm); cursor:pointer; }
+.og-brand, .og-verdict, .og-meta{ margin:0; }
+.og-verdict{ font-size:var(--fs-lg); line-height:1.6; }
+.og-meta{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-1) var(--s-2); }
+.og-meta .db-date{ margin:0; }
+.og-tabs{ display:flex; gap:var(--s-1); border-bottom:1px solid var(--line-strong); }
+.og-tabs a{ display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 var(--s-4); margin-bottom:-1px; border-bottom:3px solid transparent; color:var(--ink-2); font-weight:600; text-decoration:none; white-space:nowrap; }
+.og-tabs a:hover{ color:var(--ink-1); }
+.og-tabs a[aria-current]{ color:var(--id-teal); border-bottom-color:var(--id-teal); font-weight:800; }
+.og-tabs b{ font-size:var(--fs-sm); color:var(--ink-3); }
+.og-overview{ display:grid; grid-template-columns:minmax(0, 1fr); gap:var(--s-3); }
+.og-overview .cn-more{ margin-block:0; }
+.og-overview > .card{ margin:0; }
+.og-page .og-card > :last-child{ margin-bottom:0; }
+.og-now{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2) var(--s-4); }
+.og-nums{ list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; gap:var(--s-2); }
+.og-num{ display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:4px var(--s-4); border:1px solid var(--line); border-radius:var(--r-lg); background:var(--paper); color:var(--ink-2); text-decoration:none; }
+.og-num:hover{ border-color:var(--line-vstrong); }
+.og-num b{ font-size:var(--fs-2xl); line-height:1.3; color:var(--ink-1); }
+.og-num.late b{ color:var(--danger); } .og-num.risk b{ color:var(--warn-ink); }
+.og-num.zero, .og-num.zero b{ color:var(--ink-3); font-weight:500; }
+.og-page .og-card h2{ margin:0 0 var(--s-2); font-size:var(--fs-lg); }
+.og-task-add :is(input[type=text], select){ min-height:36px; padding:0 var(--s-3); border:1px solid var(--line-strong); border-radius:var(--r-md); background:var(--paper); color:var(--ink-1); font:inherit; }
+.og-about{ display:grid; gap:var(--s-2); }
+.og-about p{ margin:0; }
+@media (max-width:640px){
+  .og-tabs a{ flex:1 1 auto; justify-content:center; padding:0 var(--s-1); font-size:var(--fs-sm); gap:4px; }
+  .og-num{ padding:2px var(--s-3); gap:5px; } .og-num b{ font-size:var(--fs-xl); }
+}
+@media print{ .og-tabs, .og-switch, .og-page [data-to-ops], .og-page .og-task-add{ display:none !important; } }
+.en-cbtn{ text-decoration:none; }
+.og-page .en-grid thead th:not(:first-child){ min-width:8.5rem; }

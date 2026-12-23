@@ -153,7 +153,10 @@ async function b4(page, vp) {
   await page.waitForTimeout(800);
   check(await current(page) === 'نهر' && /f_o=org_n/.test(await hashOf(page)), 'المستوى انتقل إلى الكيان المرتبط', await hashOf(page));
   check(/انتقلت إلى نهر/.test(await lastToast(page)), 'تنبيه «انتقلت إلى نهر»', await lastToast(page));
-  check(/^#board/.test(await hashOf(page)) && await tabOf(page) === tab0, 'يبقى في التبويب نفسه', await hashOf(page));
+  const h4 = await hashOf(page);
+  /* من اللوحة تبقى اللوحة؛ ومن صفحة العمل (الهاتف) صفحة الكيان المرتبط بمحافظه، والتبويب نفسه */
+  check((wide ? /^#board/ : /^#org\?o=org_n&tab=portfolios/).test(h4) && await tabOf(page) === tab0, 'يبقى في التبويب نفسه', h4);
+  check(!/xc=/.test(h4), 'وسم مجلس الكيان السابق لا يتبع إلى الكيان الجديد', h4);
 }
 
 async function addFlow(page, hash) {

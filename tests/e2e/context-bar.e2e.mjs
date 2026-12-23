@@ -56,10 +56,9 @@ async function readCounts(page) {
   await go(page, '#home?f_o=');
   out['نظرة'] = { works: await attrNum(page, '[data-one-works]', 'data-one-works'), late: await attrNum(page, '[data-ck-stat="late"]', 'data-n'), at_risk: await attrNum(page, '[data-ck-stat="risk"]', 'data-n') };
   await go(page, '#board?f_o=');
-  out['كل المحافظ'] = { works: await attrNum(page, '.bd-kpis', 'data-one-works'), late: await attrNum(page, '.bd-kpis', 'data-one-late'), at_risk: await attrNum(page, '.bd-kpis', 'data-one-at_risk') };
+  out['الأعمال'] = { works: await attrNum(page, '.bd-kpis', 'data-one-works'), late: await attrNum(page, '.bd-kpis', 'data-one-late'), at_risk: await attrNum(page, '.bd-kpis', 'data-one-at_risk') };
   await go(page, '#councils?f_o=');
-  const kv = async (k) => Number((await text(page, `[data-one="${k}"] .kpi-value`)) || NaN);
-  out['المجالس'] = { works: await kv('works'), late: await attrNum(page, '.db-tile[data-flag="late"]', 'data-n'), at_risk: await kv('at_risk') };
+  out['الكيانات'] = { works: await attrNum(page, '.cn-num[data-one="works"]', 'data-n'), late: await attrNum(page, '.cn-num[data-one="late"]', 'data-n'), at_risk: await attrNum(page, '.cn-num[data-one="at_risk"]', 'data-n') };
   await go(page, '#today?f_o=');
   out['اليوم'] = { works: await attrNum(page, '[data-one-works]', 'data-one-works'), late: await attrNum(page, '.td-h-tile[data-one="late"]', 'data-n'), at_risk: await attrNum(page, '.td-h-tile[data-one="at_risk"]', 'data-n') };
   return out;
@@ -98,7 +97,7 @@ try {
     /* صفحات الأرقام (الكيان، قائمة الرقم) بلا سياق في رابطها تعدّ الكل؛ تُقرأ قبل أي وسم ثم بعده */
     const followCounts = async () => {
       await go(page, '#org?o=org_m&f_o=org_m');
-      const org = await page.evaluate(() => [...document.querySelectorAll('[data-ck-stat]')].map(x => x.dataset.ckStat + '=' + x.dataset.n).join(','));
+      const org = await page.evaluate(() => [...document.querySelectorAll('[data-entity-num]')].map(x => x.dataset.entityNum + '=' + x.dataset.n).join(','));
       await go(page, '#structure?fh=late&f_o=');
       await page.waitForSelector('[data-pulse-list]', { timeout: 6000 }).catch(() => {});
       return { org, rows: await page.locator('[data-pulse-row]').count() };
@@ -139,7 +138,7 @@ try {
     if (vp.width === 1280) {
       const c = await readCounts(page);
       const vals = Object.values(c).map(v => JSON.stringify(v));
-      check(new Set(vals).size === 1, 'العدد نفسه في نظرة وكل المحافظ والمجالس واليوم', JSON.stringify(c));
+      check(new Set(vals).size === 1, 'العدد نفسه في الملخص والأعمال والكيانات واليوم', JSON.stringify(c));
       const one = Object.values(c)[0];
       check(one.works === one.late && one.at_risk === 0 && one.late > 0, '«متأخر» وحده: الأعمال = المتأخر، ولا معرّض', JSON.stringify(one));
       check(one.works < base0['نظرة'].works, 'الفلتر يغيّر العدد عن غير المفلتر', `${one.works} < ${base0['نظرة'].works}`);
@@ -161,8 +160,11 @@ try {
     for (const p of PAGES) { await go(page, p + '?f_o='); check(await barShown(page), `القيادة · ${p}: الشريط ظاهر`); }
     if (vp.width === 1280) {
       const lines = [];
-      for (const p of ['#board', '#councils', '#roadmap', '#today']) { await go(page, p + '?f_o='); lines.push(await text(page, '[data-lead-summary] .lead-summary, p.lead-summary[data-lead-summary]')); }
-      check(new Set(lines).size === 1 && lines[0], 'القيادة: سطر العدّ نفسه في المحافظ والمجالس والخطة واليوم', JSON.stringify(lines));
+      for (const p of ['#board', '#roadmap', '#today']) { await go(page, p + '?f_o='); lines.push(await text(page, '[data-lead-summary] .lead-summary, p.lead-summary[data-lead-summary]')); }
+      check(new Set(lines).size === 1 && lines[0], 'القيادة: سطر العدّ نفسه في الأعمال والخطة واليوم', JSON.stringify(lines));
+      await go(page, '#councils?f_o=');
+      const top = await page.evaluate(() => ['works', 'late', 'at_risk'].map(k => document.querySelector(`.cn-num[data-one="${k}"]`)?.dataset.n));
+      check(top.every(x => new RegExp(`(^|\\D)${x}(\\D|$)`).test(lines[0]) || x === '0'), 'والأرقام نفسها في رأس «الكيانات»', `${top} ${lines[0]}`);
     }
     await go(page, '#home?f_o=');
     const stat = page.locator('[data-ck-stat="late"]').first();
@@ -183,7 +185,7 @@ try {
     check(rows === n && n > 0, `صفوف القائمة = الرقم (${n})`, `${rows}`);
     check(await page.locator('#ctx-bar [data-cx]').count() === 0 || await page.evaluate(() => document.getElementById('ctx-bar').hidden), 'قائمة الرقم ليست صفحة مشتركة: بلا شريط');
 
-    /* (6) شارة البطاقة تضبط الرقاقة (المصفوفة للشاشة العريضة)، وشارة المجلس في «المجالس» */
+    /* (6) شارة البطاقة تضبط الرقاقة (المصفوفة للشاشة العريضة)، وشارة المجلس في «كل المجالس» */
     await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'ops'));
     await page.goto(`${base}/index.html#home?f_o=`);
     await page.waitForSelector('#app-root > *', { timeout: 15000 }).catch(() => {});
@@ -207,7 +209,7 @@ try {
       await page.locator('[data-cx-clear]').click();
       await page.waitForTimeout(700);
     }
-    await go(page, '#councils?f_o=');
+    await go(page, '#councils?gv=councils&f_o=');
     const cb = page.locator('[data-cx-tag^="c:"]').first();
     const cv = String(await cb.getAttribute('data-cx-tag')).split(':')[1];
     await cb.click();
@@ -239,11 +241,11 @@ try {
     await go(page, `#councils?f_o=&f_c=${cs[0]}&xc=${cs[0]}`);
     check(await page.locator('[data-cx-clash]').count() === 0, 'متفقان: بلا تنبيه');
     /* وعلى القائمة المصفّاة بمجالس (f_c=أ،ب) كما كان */
-    await go(page, `#councils?f_o=&f_c=${cs[0]},&xc=${cs[1]}`);
+    await go(page, `#councils?gv=councils&f_o=&f_c=${cs[0]},&xc=${cs[1]}`);
     check(/^#councils/.test(await hashOf(page)) && await page.locator('[data-cx-clash]').count() === 1, 'قائمة «المجالس» المصفّاة ووسم لا يلتقي بها: تنبيه ظاهر', await hashOf(page));
     await page.locator('[data-cx-clear]').click(); await page.waitForTimeout(700);
     /* R6 (مراجعة): مجلس النطاق المحفوظ (A من #councils) لا يتقاطع مع وسم xc=B على «كل المحافظ» */
-    await go(page, `#councils?f_o=&f_c=${cs[0]},`);
+    await go(page, `#councils?gv=councils&f_o=&f_c=${cs[0]},`);
     await go(page, `#home?f_o=&xc=${cs[1]}`);
     await go(page, '#board');
     h = await hashOf(page);
@@ -254,7 +256,7 @@ try {
     else { await go(page, '#board?gc=1'); }
     h = await hashOf(page);
     check(qp(h).xc === cs[1] && !('f_c' in qp(h)), 'تغيير أداة في اللوحة يبقي xc=B ولا يعيد f_c', h);
-    await go(page, `#councils?f_o=&f_c=${cs[0]},`);
+    await go(page, `#councils?gv=councils&f_o=&f_c=${cs[0]},`);
     check(qp(await hashOf(page)).f_c === `${cs[0]},`, 'نطاق المجلس A باقٍ في #councils');
     await page.locator('[data-cx-clear]').click(); await page.waitForTimeout(700);
 

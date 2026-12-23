@@ -162,11 +162,11 @@ async function perTab(browser, vp) {
   const two = await open(browser, vp, '#item?id=w_m', { ctx });
   check(await current(two.page) === 'منظومة قيمة', 'رابط عمل في تبويب جديد يُفتح في القمة', await current(two.page));
   check(await saved(page) === 'org_c', 'ولا يكتب فوق المستوى المحفوظ', await saved(page));
-  await tab(two.page, 'hub').click(); await wait(two.page);
+  await tab(two.page, 'overview').click(); await wait(two.page);
   check(await current(two.page) === 'منظومة قيمة' && await saved(page) === 'org_c', 'وتبويبه الرئيسي يبقى في قمته وحده');
   await go(page, '#item?id=w_c');
   check(await current(page) === 'CMO', 'والتبويب الأول على مستواه عند فتح عمل', await current(page));
-  await tab(page, 'hub').click(); await wait(page);
+  await tab(page, 'overview').click(); await wait(page);
   check(/f_o=org_c/.test(await hashOf(page)), 'وتبويبه الرئيسي يعود إلى CMO', await hashOf(page));
   await two.page.close();
   /* الإقلاع من صفحة خارج المستويات */
@@ -185,7 +185,7 @@ async function perTab(browser, vp) {
   await clearToasts(page);
   await page.goBack(); await wait(page, 600);
   check(/#item/.test(await hashOf(page)) && await current(page) === 'منظومة الخبرة' && /f_o=org_m/.test(await hashOf(page)), 'الرجوع إلى العمل يُبقي آخر مستوى اختاره المستخدم', `${await hashOf(page)} ${await current(page)}`);
-  await tab(page, 'hub').click(); await wait(page);
+  await tab(page, 'overview').click(); await wait(page);
   check(/f_o=org_m/.test(await hashOf(page)) && await saved(page) === 'org_m', 'ومنه إلى التبويب الرئيسي بالمستوى نفسه', await hashOf(page));
   /* رابط بمستوى صريح يُلصق في التبويب المفتوح: يعمل، وللتبويب وحده */
   await go(page, '#item?id=w_c&f_o=org_c');
@@ -201,7 +201,7 @@ async function together(browser, vp) {
   check(await current(page) === 'منظومة الخبرة' && !/per=|xt=/.test(await hashOf(page)), 'عمل كيان آخر: المستوى ثابت ورابطه بلا سياق', await hashOf(page));
   await page.goBack(); await wait(page, 600);
   check(/#board/.test(await hashOf(page)) && /f_o=org_m/.test(await hashOf(page)) && /per=y2027/.test(await hashOf(page)) && /xt=project/.test(await hashOf(page)) && await current(page) === 'منظومة الخبرة', 'والرجوع بالمستوى والفترة والوسم', await hashOf(page));
-  await go(page, '#item?id=w_c'); await tab(page, 'hub').click(); await wait(page);
+  await go(page, '#item?id=w_c'); await tab(page, 'overview').click(); await wait(page);
   check(/f_o=org_m/.test(await hashOf(page)) && /per=y2027/.test(await hashOf(page)) && /xt=project/.test(await hashOf(page)), 'والتبويب الرئيسي من العمل بهما كذلك', await hashOf(page));
   /* وسم مجلس لا يخفي عملاً ولا يصفّي صفحته */
   await go(page, '#home?f_o=org_m&xc=council_m2');
@@ -221,7 +221,7 @@ async function together(browser, vp) {
     check(await current(two.page) === 'CMO' && /per=q1/.test(await hashOf(two.page)) && /xt=product/.test(await hashOf(two.page)), `${h.split('?')[0]}: الرابط يُفتح بمستواه وسياقه`, await hashOf(two.page));
     check(await saved(page) === lv0 && await ctxSaved(page) === cx0, 'ولا يكتب فوق المحفوظ', `${await saved(page)} ${await ctxSaved(page)}`);
     await two.page.close();
-    await go(page, '#item?id=w_c'); await tab(page, 'hub').click(); await wait(page);
+    await go(page, '#item?id=w_c'); await tab(page, 'overview').click(); await wait(page);
     check(await current(page) === 'منظومة الخبرة' && /per=y2027/.test(await hashOf(page)) && /xt=project/.test(await hashOf(page)), 'والتبويب الأول على مستواه وسياقه', await hashOf(page));
   }
   /* بيت المحفظة: شارة السياق، والرجوع بآخر اختيار */
@@ -241,19 +241,20 @@ async function pfLinks(browser, vp) {
   const inPage = (v) => page.locator(`#app-root .ph-links a[href^="#${v}"]`);
   const run = async (level, h, click, want, moved) => {
     await go(page, `#board?f_o=${level}`); await go(page, '#portfolio?pf=pf_m1'); await clearToasts(page);
-    await click().click(); await wait(page, 700);
+    await (await click()).click(); await wait(page, 700);
     const at = await hashOf(page), t = await toasts(page);
     check(await current(page) === want && /f_pf=pf_m1/.test(at) && new RegExp(`f_o=${moved ? 'org_m' : level}(&|$)`).test(at), `${h}: المستوى «${want}» والمحفظة فلتر`, `${await current(page)} ${at}`);
     check(moved ? /انتقلت إلى منظومة الخبرة/.test(t) : !/انتقلت/.test(t), moved ? 'وبتنبيه الانتقال' : 'وبلا انتقال', t);
   };
-  const sub = (v) => () => page.locator(`#section-tabs a[href^="#${v}"]:visible`).first();
+  /* لا شريط فوق صفحات العمل: الهيكل من قائمة ⚙ */
+  const sub = (v) => async () => { await page.locator('#btn-tools').click(); await wait(page, 200); return page.locator(`#tools-pop [data-optool="${v}"]`); };
   for (const v of ['structure', 'roadmap']) {
     await run('', `القمة ← رابط ${v}`, () => inPage(v), 'منظومة قيمة', false);
     await run('org_m', `داخل الكيان ← رابط ${v}`, () => inPage(v), 'منظومة الخبرة', false);
     await run('org_c', `من CMO ← رابط ${v}`, () => inPage(v), 'منظومة الخبرة', true);
   }
-  await run('', 'القمة ← تبويب الهيكل', sub('structure'), 'منظومة قيمة', false);
-  await run('org_c', 'من CMO ← تبويب الهيكل', sub('structure'), 'منظومة الخبرة', true);
+  await run('', 'القمة ← ⚙ الهيكل', sub('structure'), 'منظومة قيمة', false);
+  await run('org_c', 'من CMO ← ⚙ الهيكل', sub('structure'), 'منظومة الخبرة', true);
   await shot(page, 'pf-out');
   await ctx.close();
 }

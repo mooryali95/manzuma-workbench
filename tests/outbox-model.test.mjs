@@ -414,3 +414,58 @@ test('v6.70: كتابة المالية بلا صلاحية تُرفض قبل ا�
   assert.equal(v670.classifyError(v670.financeError()), 'fatal');
   assert.equal(v670.SENSITIVE_METHODS.setUserFinance, 'access');
 });
+
+/* ─── ما يصل أثناء تمريرة إعادة جارية: لا يبقى عالقاً، ولا يتكرر، ولا تدور الإعادة بلا نهاية ───
+   مؤقّتات مزيّفة، وخادم يُحبس فيه الطلب بمعرّفه (gate) حتى يُفتح. */
+async function replayBench(t, { fail = () => null } = {}, run) {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1e12 });
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  let online = false;
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: { get onLine() { return online; } } });
+  const settle = async () => { for (let r = 0; r < 2; r++) { for (let i = 0; i < 300; i++) await Promise.resolve(); await new Promise(res => setImmediate(res)); } };
+  const tick = async (ms, step = 100) => { for (let x = 0; x < ms; x += step) { t.mock.timers.tick(step); await settle(); } };
+  const sent = [], gates = {};
+  let inFlight = 0, most = 0, reads = 0;
+  const call = async (id, v) => {
+    sent.push(id); most = Math.max(most, ++inFlight);
+    try { await gates[id]?.wait; const e = fail(id); if (e) throw e; return v; } finally { inFlight--; }
+  };
+  const remote = { create: (_t, r) => call(r.id, r), update: (_t, id, p) => call(id, { id, ...p }), logAudit: async () => {} };
+  const o = await new Outbox({ memory: true }).open('u'), refresh = o.refresh.bind(o);
+  o.bc?.close(); o.bc = null;   /* بلا بثّ طوابير الاختبارات الأخرى: القراءات قراءات هذا الطابور وحده */
+  o.refresh = () => { reads++; return refresh(); };
+  const ad = new OutboxAdapter(remote, o, { userId: 'u' });
+  try {
+    await run({ o, ad, sent, settle, tick, add: (id) => ad.create('concepts', { id, name: id }), left: () => o.list().map(e => `${e.key}:${e.status}`),
+      hold: (id) => { gates[id] = {}; gates[id].wait = new Promise(res => { gates[id].open = res; }); return gates[id]; },
+      connect: async () => { online = true; ad.replay({ force: true }).catch(() => {}); await settle(); }, stats: () => ({ most, reads }) });
+  } finally { clearTimeout(ad._timer); Object.defineProperty(globalThis, 'navigator', was); t.mock.timers.reset(); }
+}
+for (const [name, ms] of [['والتمريرة أطول من مؤقّته (S1)', 700], ['والتمريرة تنتهي قبل مؤقّته (S1b)', 200]]) {
+  test(`الطابور: تعديل يُضاف أثناء الإعادة يُرسل وحده بعدها، ${name}`, (t) => replayBench(t, {}, async ({ add, tick, settle, hold, connect, left, sent, stats }) => {
+    await add('a'); await add('b'); await tick(600);
+    const g = hold('b'); await connect();
+    await add('c'); await tick(ms); g.open(); await settle(); await tick(5000);
+    assert.deepEqual(left(), []); assert.deepEqual(sent, ['a', 'b', 'c']); assert.equal(stats().most, 1, 'طلب واحد في كل لحظة');
+  }));
+}
+test('الطابور: «أعد المحاولة» أثناء الإعادة تُرسل بعدها (S2)', (t) => replayBench(t, {}, async ({ o, ad, add, tick, settle, hold, connect, left, sent }) => {
+  await add('a'); await add('b'); const e = o.list()[0]; await o.put({ ...e, status: 'failed' }); await tick(600);
+  const g = hold('b'); await connect();
+  ad.retry(e.id); await settle(); g.open(); await tick(5000);
+  assert.deepEqual(left(), []); assert.deepEqual(sent, ['b', 'a']);
+}));
+test('الطابور: المحجوب بأب مرفوض يبقى معلّقاً، بتمريرة واحدة زائدة لا بدوران (S4)', (t) => replayBench(t, { fail: id => (id === 'a' ? Object.assign(new Error('rls'), { code: '42501' }) : null) }, async ({ ad, add, tick, settle, hold, connect, left, sent, stats }) => {
+  await add('a'); await add('b'); await ad.create('products', { id: 'p', concept_id: 'a' }); await tick(600);
+  const g = hold('b'); await connect(); ad.replay({ force: true }); await settle(); const before = stats().reads; g.open(); await tick(5000); const after = stats().reads; await tick(120000, 500);
+  assert.deepEqual(left(), ['a:failed', 'p:pending']); assert.deepEqual(sent, ['a', 'b'], 'المرفوض والمحجوب لا يُعاد إرسالهما');
+  assert.deepEqual([after - before, stats().reads], [2, after], 'قراءة بعد إرسال b، ثم تمريرة زائدة واحدة، ثم سكون');
+}));
+test('الطابور: استيراد 40 عملاً يعود الاتصال في منتصفه يصل كله بترتيبه بلا تكرار (S6)', (t) => replayBench(t, {}, async ({ add, tick, hold, connect, left, sent, stats }) => {
+  const ids = Array.from({ length: 40 }, (_, i) => 'i' + i);
+  for (const id of ids.slice(0, 20)) await add(id);
+  const g = hold('i19'); await connect();
+  for (const id of ids.slice(20)) { await add(id); await tick(10, 10); }
+  await tick(600); g.open(); await tick(10000);
+  assert.deepEqual(left(), []); assert.deepEqual(sent, ids); assert.equal(stats().most, 1);
+}));

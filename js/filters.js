@@ -10,6 +10,7 @@
 import { pathOf, todayISO, workBrand } from './tasks-model.js';
 import { normalizeAr } from './tasks-match.js';
 import { renderFilterPanel } from './components/filter-panel.js';
+import { visibleOrg } from './components/board-context.js';
 import { healthOfItem } from './health-model.js';
 import { tagStats, matchesTags, tagsOn } from './tags-model.js';   /* C3 */
 import { prefs, sessionPrefs, isObject } from './prefs.js';
@@ -105,7 +106,7 @@ export function rawMatcher(store, f) {
 export function filterOptions(store, f) {
   const H = store.hierarchy;
   /* v6.71: الكيانات، والمجالس والبراندات تتبع الكيان المختار */
-  const orgs = (store.orgsEnabled ? store.orgs : []).map(o => ({ id: o.id, name: o.name_ar }));
+  const orgs = (store.orgsEnabled ? store.orgs.filter(o => visibleOrg(store, o.id)) : []).map(o => ({ id: o.id, name: o.name_ar }));
   const inOrg = (cid) => !f.o?.length || f.o.includes(String(store.orgOf?.(cid)?.id ?? ''));
   const councils = H.list.filter(n => n.level === 'council' && inOrg(n.id)).map(n => ({ id: n.id, name: n.name }));
   const pfs = H.list.filter(n => n.level === 'portfolio')
@@ -174,7 +175,7 @@ export function bindFilterBar(root, f, onChange, extra = null) {
       if (location.hash === before) window.dispatchEvent(new HashChangeEvent('hashchange'));
     }
   });
-  fp.setCount(extra?.count ?? count ?? 0, extra?.total ?? total, extra?.noun || (total != null ? 'عنصراً' : ''));
+  fp.setCount(extra?.count ?? count ?? 0, extra?.total ?? total, extra?.noun || (total != null ? 'item' : ''));
 }
 const councilOfPf = (store, id) => pathOf(store.hierarchy.nodes, 'portfolio:' + id).find(x => x.level === 'council')?.id;
 

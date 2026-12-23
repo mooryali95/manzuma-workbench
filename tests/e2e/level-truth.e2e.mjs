@@ -3,7 +3,7 @@
  *  saved      رابط مشارَك ثم نقر تبويب: لا يُكتب المستوى ولا السياق المحفوظان؛ ويكتبهما شريط المستوى وشريط السياق وفتح الكيان
  *  quarter    الربع الافتراضي لا يُحفظ ولا يُكتب بربعه: الساعة على 12 يناير 2027 تفتح الربع الأول، والربع المختار غير الحالي يبقى
  *  list       العمل المفتوح من «أعمال نشطة» بعدد قائمته وترتيبها لا بكل المحفظة
- *  brand      مستوى البراند: الجملة وفاعلها والأرقام والقوائم لأعماله في #councils و#orbit (وتحت كيانه وفي القمة)
+ *  brand      مستوى البراند: الجملة وفاعلها والأرقام والقوائم لأعماله في #councils (وصفحة الكيان) و#orbit (وتحت كيانه وفي القمة)
  *  products   مجلس كل أعماله منتجات: لا «لا أعمال في الفترة» وفيه متأخر؛ و«قرارات معلّقة» يفتح قائمة بكل القرارات ومنها المنتجات
  *  undo       «تراجع» الإضافة يزيل العميل والخط العام اللذين أنشأهما الحفظ نفسه، ويُبقيهما إن استُعملا
  *   node tests/e2e/level-truth.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي؛ ONLY=saved,brand لأقسام بعينها)
@@ -101,7 +101,7 @@ async function saved(browser, vp) {
   console.log(`${TAG} saved: لا يُحفظ إلا اختيار صريح`);
   const ctx = await context(browser, vp, { mem: 'org_m' });
   const S0 = 'org_m' + NONE;
-  for (const [h, next] of [['#councils?f_o=org_c&f_c=c_c', '#board'], ['#structure?f_o=org_c&f_pf=pf_c', '#councils'], ['#today?f_o=org_c&per=q4&xt=product', '#home'], ['#today?f_o=org_c&per=y2027&xt=product', '#board'], ['#home?f_o=org_c&per=q4&xt=product', '#today']]) {
+  for (const [h, next] of [['#councils?f_o=org_c&f_c=c_c', '#board'], ['#structure?f_o=org_c&f_pf=pf_c', '#risks'], ['#today?f_o=org_c&per=q4&xt=product', '#home'], ['#today?f_o=org_c&per=y2027&xt=product', '#board'], ['#home?f_o=org_c&per=q4&xt=product', '#today']]) {
     const p = await openIn(ctx, h);
     const a = await savedBoth(p);
     check(await current(p) === 'CMO' && a === S0, `${h}: يُفتح بمستواه ولا يكتب`, `${await current(p)} ${a}`);
@@ -189,12 +189,18 @@ async function brand(browser, vp) {
     const p = await openIn(ctx, `#home?${lv}`);
     check(await current(p) === 'براند سي', `${m} ${lv}: الشريط «براند سي»`, await current(p));
     await go(p, `#councils?${lv}`);
-    const v = await text(p, '.db-verdict [data-verdict]');
+    /* داخل الكيان: صفحته محصورة بالبراند (الاسم في رأسها والحكم تحته)، وفي القمة: كيانات البراند بجملته */
+    const v = /org_c/.test(lv) ? `${await text(p, '.og-brand')} ${await text(p, '.og-verdict')}` : await text(p, '.db-verdict [data-verdict]');
     check(/^\S*\s*براند سي/.test(v) && /على المسار/.test(v) && !/متأخر[ةاً]?\b.*\d|تحتاج تدخلك/.test(v.replace(/بلا أعمال متأخرة/, '')), '#councils: الجملة للبراند', v);
     const body = await text(p, '#app-root');
     check(!/منتج المكتب المتأخر|اعتماد تسعير المكتب/.test(body), 'ولا عمل من خارج البراند على الصفحة', (body.match(/.{0,40}منتج المكتب المتأخر.{0,20}/) || [''])[0]);
-    if (m === 'lead') { const c = await text(p, '[data-lead-card="c_c"]'); check(/براند سي: متأخر 0/.test(c) && /قرارات 0/.test(c), 'وبطاقة المجلس بأعماله', c); }
-    else {
+    { /* بطاقة المجلس بأعمال البراند وحدها */
+      await go(p, /org_c/.test(lv) ? `#org?o=org_c&tab=councils&${lv}` : `#councils?gv=councils&${lv}`);
+      const w = '.cc-card[data-cc="c_c"] [data-cc-works]';
+      check(await attr(p, w, 'data-late') === '0' && /متأخر/.test(await text(p, w)) === false, 'وبطاقة المجلس بأعمال البراند', await text(p, w));
+      await go(p, `#councils?${lv}`);
+    }
+    {
       const tile = p.locator('.db-kpi, .kpi, [data-go]').filter({ hasText: 'متأخر', visible: true }).first();
       if (await tile.count() && await tile.isEnabled().catch(() => false)) {
         const n = Number((flat(await tile.innerText()).match(/\d+/) || [0])[0]);
@@ -216,7 +222,7 @@ async function brand(browser, vp) {
   /* الضابط: الكيان نفسه يعدّ المنتج المتأخر وقراره */
   const ctx = await context(browser, vp);
   const p = await openIn(ctx, '#councils?f_o=org_c');
-  check(/متأخر/.test(await text(p, '.db-verdict [data-verdict]')), 'وعلى مستوى الكيان المتأخر مذكور', await text(p, '.db-verdict [data-verdict]'));
+  check(/متأخر/.test(await text(p, '.og-verdict')), 'وعلى مستوى الكيان المتأخر مذكور', await text(p, '.og-verdict'));
   await ctx.close();
 }
 

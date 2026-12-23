@@ -4,10 +4,10 @@
  * لا يُحذف شيء للمستخدم: كل مسار قديم يُحوَّل (replaceState) بكل معاملاته ومستواه (f_o/f_b).
  *
  *  القرار:
- *   • مقارنة الكيانات (كيان × نوع المحفظة) صفحتها المعتمدة #lenses?lv=pf (وجهة «المحافظ» في القمة،
- *     وفيها تفصيل الخلية وشريط الصحة)؛ #board?v=xmatrix يُحوَّل إليها.
- *   • المجالس بالنوع صفحتها المعتمدة #lenses?lv=council؛ #board?g=ckind يُحوَّل إليها.
- *   • «نظرة» في القمة #home؛ #lenses?lv=org يُحوَّل إليه (وداخل الكيان يبقى #org?o=).
+ *   • T4 ب «الكيان في الأعلى»: «الكيانات» (#councils) كل الكيانات دائماً بأربعة أزرار (gv)، والكيان الواحد صفحته (#org?o=&tab=).
+ *     #councils بكيان مكتوب في الرابط · #entities · #seats · #reqs · #lenses · #brands بلا براند · #governance · #board?v=xmatrix|g=ckind
+ *     ← زرّها في «الكيانات»، أو تبويبها في صفحة الكيان حين يسري كيان (levelOrg). و#councils وحده يكتب f_o= فتتفق الصفحة والشريط والذاكرة.
+ *   • الملخص #home في القمة ولكل كيان؛ #lenses?lv=org يُحوَّل إليه.
  *   • الشجرة الكبرى صارت مفتاحاً داخل الخريطة (#map?mt=tree)؛ #tree و#tree?mode=big يُحوَّلان إليها،
  *     و#tree?mode=cards يبقى «كل المحافظ» كما كان (v6.61).
  *   • #matrix (المنتجات × البراندات) ليس مكرراً لمقارنة الكيانات فيبقى في «البراندات».
@@ -21,6 +21,7 @@
 
 import { legacyPlanParams } from './plan-unify-model.js';
 import { deskRedirect } from './desk-model.js';   /* R5 */
+import { ORG_TAB_OF_GV, GV_OF_ORG_TAB } from './nav-model.js';
 
 /* R5 «مكتب التشغيل»: «الهيكل» و«الوسوم» خرجا من «الإدارة» إلى أدوات التشغيل؛ الروابط العميقة القديمة تُحوَّل بمعاملاتها */
 export const ADMIN_TOOL_ROUTES = { structure: 'build', tags: 'tags' };
@@ -28,22 +29,35 @@ export const ADMIN_TOOL_ROUTES = { structure: 'build', tags: 'tags' };
 const S = (x) => String(x ?? '');
 const without = (p, ...keys) => { const o = { ...p }; for (const k of keys) delete o[k]; return o; };
 
+/* معاملات صفحات تقاعدت لا معنى لها في الصفحة الجديدة */
+const OLD = ['lv', 'lvo', 'lvk', 'lb', 'cg', 'gv', 'v', 'g', 'cell', 'gt'];
+/* قائمة من مجلس واحد تبقى قائمة («X,») فلا يقرؤها الموجّه رابطاً إلى صفحة ذلك المجلس */
+const listOf = (p) => (S(p.f_c) && !S(p.f_c).includes(',') ? { ...p, f_c: S(p.f_c) + ',' } : p);
+/* زر «الكيانات» (gv؛ '' = الزر الأول) في القمة، أو تبويب صفحة الكيان الموافق حين يسري كيان */
+function place(org, gv, p, extra = {}) {
+  const rest = without(p, ...OLD, 'o', 'tab');
+  if (org) return { view: 'org', params: { o: org, ...rest, f_o: org, ...(ORG_TAB_OF_GV[gv] ? { tab: ORG_TAB_OF_GV[gv] } : {}), ...extra } };
+  return { view: 'councils', params: { ...(gv ? { gv } : {}), ...listOf(rest), f_o: S(p.f_o).includes(',') ? p.f_o : '', ...extra } };
+}
+
 /**
- * redirectRoute(view, params, { canSeePortfolios }) → { view, params } أو null
+ * redirectRoute(view, params, opts) → { view, params } أو null. كل تحويل قفزة واحدة: وجهته لا تُحوَّل.
+ * levelOrg: الكيان الساري قبل التحويل (الرابط ثم الذاكرة، يحسبه الموجّه)؛ '' في القمة، وnull ← الكيان الواحد المكتوب في الرابط.
  */
-export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true } = {}) {
+export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true, brandsEnabled = true, levelOrg = null } = {}) {
   const p = params || {};
   /* R5/T2: #tasks · #mine · #queue ← أقسام «اليوم» (#today?dk=…) في الوضعين */
   { const d = deskRedirect(view, p); if (d) return d; }
   /* R5: #admin?tab=structure|tags ← #build | #tags (في الوضعين؛ الأداتان صفحتا تشغيل) */
   if (view === 'admin' && ADMIN_TOOL_ROUTES[S(p.tab)]) return { view: ADMIN_TOOL_ROUTES[S(p.tab)], params: without(p, 'tab') };
-  /* R4 «الكيانات والتفصيل»: «الحوكمة» اسم مستعار لتبويبيها (#governance?gt=pf ← #board، وإلا #councils) */
+  const org = !orgsEnabled ? '' : levelOrg ?? (S(p.f_o).includes(',') ? '' : S(p.f_o));
+  const toPortfolios = (o, extra) => (canSeePortfolios ? place(o, 'pf', p, extra)
+    : canSeeTree ? { view: 'map', params: { mt: 'tree', ...without(p, ...OLD, 'mt'), ...(o ? { f_o: o } : {}) } } : place(o, 'councils', p));
+  /* «الحوكمة» اسم مستعار قديم: محافظها «الأعمال» ومجالسها «كل المجالس» */
   if (view === 'governance') {
-    const gt = S(p.gt);
-    return { view: (gt === 'pf' || gt === 'portfolios') && canSeePortfolios ? 'board' : 'councils', params: without(p, 'gt') };
+    return ['pf', 'portfolios'].includes(S(p.gt)) && canSeePortfolios ? { view: 'board', params: { ...without(p, 'gt'), ...(org ? { f_o: org } : {}) } } : place(org, 'councils', p);
   }
-  /* T2 «هيكل واحد للوضعين»: لا تحويل بالوضع. #entities صفحة «الكيانات» و#lenses?lv=pf «عبر الكيانات» في الوضعين */
-  if (view === 'entities' && !orgsEnabled) return { view: 'lenses', params: { lv: 'pf', ...without(p, 'dr', 'lv') } };
+  if (view === 'entities') return org && S(p.dr).startsWith('cell:') ? place(org, 'pf', p, { by: 'council' }) : place(org, '', p);
   /* وحّد رابط الجانت قبل اشتقاق المستوى. f_pf الصريح يسبق pf القديم حتى عند المسح. */
   if ((view === 'roadmap' || view === 'structure') && ('pf' in p || 'council' in p)) {
     const next = without(p, 'pf', 'council');
@@ -55,8 +69,6 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
   }
   /* Q3: صفحات الخطة السبع صارت صفحة واحدة بمبدّل عرض (بعد توحيد النطاق أعلاه) */
   if (view === 'roadmap') { const next = legacyPlanParams(p); if (next) return { view, params: next }; }
-  /* بلا كيانات: «نظرة» تعود إلى وجهتها السابقة (#lenses?lv=org) */
-  if (view === 'home' && !orgsEnabled) return { view: 'lenses', params: { lv: 'org', ...p } };
   /* T5: «خريطة العلاقات» وضع داخل الخريطة: #relations?… ← #map?mt=rel&… بكل معاملاتها */
   if (view === 'relations') return { view: 'map', params: { mt: 'rel', ...without(p, 'mt') } };
   /* T5: معامل الوضع القديم mt=net («🗺 شبكة» = حول عنصر) ← الخريطة بلا mt */
@@ -69,24 +81,42 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
     }
     return { view: 'map', params: { mt: 'tree', ...without(p, 'mode', 'mt') } };
   }
-  /* Q4: اختصارا البطاقة الموحدة cq (البحث) وcs (الحالة) ← فلاتر الصفحة الموحّدة fq وfs_cs */
-  if (view === 'councils' && ('cq' in p || 'cs' in p)) {
-    const next = without(p, 'cq', 'cs');
-    if ('cq' in p && !('fq' in p) && S(p.cq)) next.fq = S(p.cq);
-    if ('cs' in p && !('fs_cs' in p) && S(p.cs)) next.fs_cs = S(p.cs);
-    return { view, params: next };
-  }
-  /* T4: رابط صريح إلى مجلس واحد ← صفحته. القائمة (أكثر من مجلس، أو «X,» بقيت من قائمة) والفلتر الفارغ يبقيان على «المجالس»؛
+  /* T4: رابط صريح إلى مجلس واحد ← صفحته. القائمة (أكثر من مجلس، أو «X,» بقيت من قائمة) والفلتر الفارغ يبقيان على القائمة؛
      والمجلس المحفوظ في الذاكرة لا يصل إلى هنا: التحويل من معاملات الرابط وحدها قبل استعادة المحفوظ */
   if (['councils', 'seats', 'reqs'].includes(view)) {
     const id = S(p.council) || (view === 'councils' && !S(p.f_c).includes(',') ? S(p.f_c) : '');
-    if (id) return { view: 'council', params: { id, ...(view === 'councils' ? {} : { sec: view }), ...without(p, 'council', 'f_c', 'f_pf', 'id', 'sec', 'tpl') } };
+    if (id) return { view: 'council', params: { id, ...(view === 'councils' ? {} : { sec: view }), ...without(p, 'council', 'f_c', 'f_pf', 'id', 'sec', 'tpl', 'gv', 'cg') } };
   }
+  /* «الكيانات»: الكيان المكتوب في الرابط (أو براند وحده) يفتح صفحته، والمحفوظ لا: الرابط بلا كيان يعني «الكل» */
+  if (view === 'councils') {
+    const at = S(p.f_o) || (!('f_o' in p) && S(p.f_b)) ? org : '';
+    const { cq, cs, ...rest } = p;
+    if (S(cq) && !('fq' in p)) rest.fq = S(cq);
+    if (S(cs) && !('fs_cs' in p)) rest.fs_cs = S(cs);
+    /* فلتر قائمة المجالس بلا زر ← «كل المجالس» */
+    const list = !p.gv && (p.cg === 'type' || Object.entries(rest).some(([k, v]) => S(v) && (k === 'fq' || k === 'f_c' || k.startsWith('fs_'))));
+    if (at) return place(at, ORG_TAB_OF_GV[p.gv] ? p.gv : 'councils', rest);
+    if (list || 'cq' in p || 'cs' in p || 'cg' in p || !('f_o' in p)) return place('', list ? 'councils' : S(p.gv), rest);
+    return null;
+  }
+  if (view === 'seats') return place(org, 'councils', p);
+  if (view === 'reqs' && !p.tpl) return place(org, 'councils', { ...p, ...(org || p.ql ? {} : { ql: 'org' }) }, { cv: 'reqs' });
+  if (view === 'brands' && brandsEnabled && !p.b && !p.f_b && !p.pick) return place(org, 'brands', without(p, 'b', 'f_b', 'pick'));
+  if (view === 'org' && (!p.o || !orgsEnabled)) {
+    if (org) return { view, params: { ...p, o: org, f_o: org } };
+    return p.look ? { view: 'home', params: { ...without(p, 'o', 'tab'), f_o: '' } } : place('', GV_OF_ORG_TAB[p.tab] || '', p);
+  }
+  if (view === 'home' && p.look && org) return { view: 'org', params: { o: org, ...without(p, 'o'), f_o: org } };   /* «منظور» الكيان في صفحته */
   /* N4: «الوارد من MI» صار في قسم «الورش»؛ #admin?tab=archive&sub=mi (ومنه #archive?sub=mi) ← #workshops?sub=mi بمعاملاته */
   if (view === 'admin' && S(p.tab) === 'archive' && S(p.sub) === 'mi') return { view: 'workshops', params: { sub: 'mi', ...without(p, 'tab', 'sub') } };
-  if (view === 'board' && p.v === 'xmatrix') return { view: 'lenses', params: { lv: 'pf', ...without(p, 'v', 'lv', 'g', 'cell') } };
-  if (view === 'board' && p.g === 'ckind') return { view: 'lenses', params: { lv: 'council', ...without(p, 'g', 'lv', 'v', 'cell') } };
-  if (view === 'lenses' && S(p.lv) === 'org' && orgsEnabled) return { view: 'home', params: without(p, 'lv', 'lvo', 'lvk', 'lb') };
+  if (view === 'board' && p.v === 'xmatrix') return toPortfolios(org);
+  if (view === 'board' && p.g === 'ckind') return place(org, 'councils', p);
+  if (view === 'lenses') {
+    if (S(p.lv) === 'org') return { view: 'home', params: { ...without(p, ...OLD), ...(org ? { f_o: org } : {}) } };
+    if (S(p.lv) === 'council') return place(org, 'councils', p);
+    if (S(p.lvo) === '_none') return place('', '', without(p, 'f_o'), { at: 'none' });
+    return toPortfolios(orgsEnabled && S(p.lvo) ? S(p.lvo) : org, S(p.lvk) ? { k: S(p.lvk) } : {});
+  }
   return null;
 }
 
@@ -99,10 +129,27 @@ export const REDIRECTS = [
   ['#map?mt=net&key=council%3Ac1', '#map?key=council%3Ac1'],
   ['#tree?mode=big', '#map?mt=tree'],
   ['#tree?mode=cards', '#board'],
-  ['#board?v=xmatrix', '#lenses?lv=pf'],
-  ['#board?g=ckind', '#lenses?lv=council'],
+  /* T4 ب «الكيان في الأعلى» (في القمة؛ وبكيان سارٍ ← صفحة الكيان) */
+  ['#councils', '#councils?f_o='],
+  ['#councils?gv=pf', '#councils?gv=pf&f_o='],
+  ['#councils?cq=x&cs=late', '#councils?gv=councils&fq=x&fs_cs=late&f_o='],
+  ['#councils?cg=type', '#councils?gv=councils&f_o='],
+  ['#councils?cg=org', '#councils?f_o='],
+  ['#councils?f_c=c1,', '#councils?gv=councils&f_c=c1%2C&f_o='],
+  ['#entities', '#councils?f_o='],
+  ['#seats', '#councils?gv=councils&f_o='],
+  ['#reqs', '#councils?gv=councils&ql=org&f_o=&cv=reqs'],
+  ['#lenses', '#councils?gv=pf&f_o='],
+  ['#lenses?lv=pf&lvk=growth', '#councils?gv=pf&f_o=&k=growth'],
+  ['#lenses?lv=pf&lvo=o1', '#org?o=o1&f_o=o1&tab=portfolios'],
+  ['#lenses?lv=pf&lvo=_none', '#councils?f_o=&at=none'],
+  ['#lenses?lv=council&lb=1', '#councils?gv=councils&f_o='],
   ['#lenses?lv=org', '#home'],
-  ['#councils?cq=x&cs=late', '#councils?fq=x&fs_cs=late'],
+  ['#board?v=xmatrix', '#councils?gv=pf&f_o='],
+  ['#board?g=ckind', '#councils?gv=councils&f_o='],
+  ['#brands', '#councils?gv=brands&f_o='],
+  ['#org', '#councils?f_o='],
+  ['#org?look=orbit', '#home?look=orbit&f_o='],
   /* T4: صفحة المجلس الواحد */
   ['#councils?f_c=c1', '#council?id=c1'],
   ['#councils?council=c1&f_o=o1', '#council?id=c1&f_o=o1'],
@@ -114,7 +161,7 @@ export const REDIRECTS = [
   ['#roadmap?view=formation', '#roadmap?pv=year&ys=formation'],
   ['#roadmap?zoom=quarter', '#roadmap?pv=gantt&zoom=quarter'],
   /* R4 (القيادة) */
-  ['#governance', '#councils'],
+  ['#governance', '#councils?gv=councils&f_o='],
   ['#governance?gt=pf', '#board'],
   /* R5/T2: المكتب والأدوات (في الوضعين) */
   ['#tasks', '#today?dk=tasks'],
@@ -123,9 +170,6 @@ export const REDIRECTS = [
   ['#admin?tab=structure&at=setup', '#build?at=setup'],
   ['#admin?tab=tags', '#tags']
 ];
-/* T2: لم تعد تحويلات بالوضع؛ يبقى المُصدَّران فارغين للتوافق (الوضع لا يغيّر وجهة أي رابط) */
-export const OPS_REDIRECTS = [];
-export const LEAD_REDIRECTS = [];
 
 /* تحويل رابط كامل (#view?qs) — للاختبار ولمن يحمل روابط محفوظة */
 export function redirectHash(hash = '', opts = {}) {

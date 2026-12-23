@@ -122,7 +122,7 @@ try {
       assert.equal(data.councils.length,6);
       assert.equal(data.councils.find(c => c.id === 'founding').org_id,'host');
       const newOrg = data.council_orgs[0].org_id;
-      await go('org?o=' + newOrg + '&f_o=' + newOrg);
+      await go('org?o=' + newOrg + '&f_o=' + newOrg + '&tab=councils');   /* المجالس المرتبطة في تبويب «المجالس» */
       await $('[data-associated] a').click();
       await $('[data-council-page="founding"]').waitFor();
       assert.match(page.url(),/#council\?id=founding/);

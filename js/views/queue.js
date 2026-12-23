@@ -10,7 +10,7 @@
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { cockpitModel, needSubHtml, contextNoteHtml } from '../components/cockpit.js';
 import { parseQueue, serializeQueue, filterRows, kindCounts, isSelectable, bulkPlan, contextOf, QUEUE_KINDS, BULK } from '../queue-model.js';
-import { NEED_TYPES } from '../cockpit-model.js';
+import { NEED_TYPES, pulseBack } from '../cockpit-model.js';
 import { parseScoped, serializeFilters, filterBarHtml, bindFilterBar } from '../filters.js';
 import { bulkBarHtml, bindBulkBar, runBulk } from '../components/bulk-bar.js';
 import { toastError, toastInfo } from '../components/toast.js';
@@ -88,9 +88,9 @@ export function renderQueue(root, store, router, params = {}) {
   for (const k of [...ui.sel]) if (!selKeys.has(k)) ui.sel.delete(k);
   const counts = kindCounts(all);
   let page = { q: qf.q, sets: qf.k.length ? { qk: [...qf.k] } : {}, flags: {} };
-  const nav = (nf) => router.navigate('queue', { ...serializeFilters(nf), ...serializeQueue({ k: page.sets.qk || [], q: page.q }) });
+  const nav = (nf) => router.navigate('queue', { ...serializeFilters(nf), ...serializeQueue({ k: page.sets.qk || [], q: page.q }), ...(params.bk ? { bk: params.bk } : {}) });
   const refresh = () => renderQueue(root, store, router, params);
-  const back = m.orgId ? '#org?' + new URLSearchParams({ o: m.orgId, ...(m.brandId ? { f_b: m.brandId } : {}) }).toString() : m.brandId ? '#home?' + new URLSearchParams({ f_o: '', f_b: m.brandId }).toString() : '#home';
+  const back = pulseBack({ ...m, orgName: nm(store.orgById(m.orgId)?.name_ar || '') }, params.bk);
   const filtered = rows.length !== all.length;
   const closeAll = selectable.filter(r => r.type === 'close_formal');   /* D1: «أغلق الكل» = كل «أغلقه رسمياً» القابل للتحديد */
 
@@ -99,7 +99,7 @@ export function renderQueue(root, store, router, params = {}) {
       <div><h2 id="q-h">⚖ الطابور <span class="px-n tnum" data-queue-count>${rows.length}</span></h2>
         <p class="it-muted">كل ما يحتاج انتباهك في ${esc(nm(m.name))}${filtered ? ` · <span data-queue-filtered>${rows.length} من ${all.length} بالفلتر</span>` : ''}</p></div>
       <span class="q-head-acts">${closeAll.length ? `<button class="btn sm" type="button" data-q-close-all>📁 أغلق الكل <span class="tnum">(${closeAll.length})</span></button>` : ''}
-      <a class="btn sm ghost" href="${attr(back)}">العودة إلى الملخص</a></span>
+      <a class="btn sm ghost" href="${attr(back.href)}">${esc(back.label)}</a></span>
     </header>
     ${filterBarHtml(store, f, { fields: ['c'], count: rows.length, total: all.length, search: false })}
     ${contextNoteHtml(m)}
@@ -114,7 +114,7 @@ export function renderQueue(root, store, router, params = {}) {
   </section>`;
 
   bindFilterBar(root, f, (nf) => nav(nf), {
-    id: 'queue', state: page, noun: 'عنصراً', count: rows.length, total: all.length,
+    id: 'queue', state: page, noun: 'item', count: rows.length, total: all.length,
     search: { placeholder: 'بحث في الطابور…' },
     groups: [{ key: 'qk', label: 'النوع', options: QUEUE_KINDS.filter(k => counts[k] || qf.k.includes(k)).map(k => ({ value: k, label: `${NEED_TYPES[k].icon} ${NEED_TYPES[k].label} (${counts[k]})` })) }],
     onChange: (st) => { page = st; }

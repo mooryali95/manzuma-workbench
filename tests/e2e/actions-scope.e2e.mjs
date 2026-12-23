@@ -9,7 +9,7 @@
  *  (5) تحويل مبادرة ↔ مشروع بـ«تراجع»
  *  (6) الرجوع من عمل في الدرج يعيد القائمة على موضعها
  *  (7) كل صف في الورق والقوائم قابل للنقر فوق الشريط السفلي (elementFromPoint)، و44px على 390
- *  (8) أشرطة الصحة في بيت الكيان بألوانها
+ *  (8) أشرطة الصحة في الأعمال بألوانها
  *  (9) عنوان المتصفح باسم الصفحة، والتركيز على العنوان بعد الشريط الفرعي، وEsc يعيده إلى الزر الفاتح
  *   node tests/e2e/actions-scope.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  */
@@ -112,20 +112,22 @@ async function s1(page) {
   const note = await page.locator('[data-away-note]').innerText().catch(() => '');
   check(/هذا العمل في «CMO»، ومستواك «منظومة الخبرة» كما هو/.test(note), 'سطر «📍» يقول أين يعيش العمل', note);
   await shot(page, 'away');
-  await tab(page, 'hub').click(); await wait(page);
-  check(await current(page) === 'منظومة الخبرة' && /#board/.test(await hashOf(page)) && !/محفظة CMO/.test(await rootText(page)), 'التبويب الرئيسي يعود إلى مستوى المستخدم', await hashOf(page));
+  await tab(page, 'plan').click(); await wait(page);
+  check(await current(page) === 'منظومة الخبرة' && /#roadmap/.test(await hashOf(page)), 'التبويب الرئيسي يعود إلى مستوى المستخدم', await hashOf(page));
+  await gotoHash(page, '#board');
+  check(await current(page) === 'منظومة الخبرة' && !/محفظة CMO/.test(await rootText(page)), 'والأعمال بأعمال المستوى وحده', await hashOf(page));
   for (const [h, w] of [['#concept?id=k_c', 'المفهوم'], ['#portfolio?pf=pf_c', 'المحفظة']]) {
     await gotoHash(page, h);
     check(await current(page) === 'منظومة الخبرة' && await page.locator('[data-away-note]').count() === 1, `${w} من كيان آخر: المستوى ثابت والصفحة تقول موطنها`, await current(page));
-    await tab(page, 'councils').click(); await wait(page);
-    check(await current(page) === 'منظومة الخبرة' && !/f_pf=pf_c/.test(await hashOf(page)), `ومنها إلى «المجالس» بالمستوى نفسه وبلا المحفظة`, await hashOf(page));
+    await tab(page, 'resources').click(); await wait(page);
+    check(await current(page) === 'منظومة الخبرة' && !/f_pf=pf_c/.test(await hashOf(page)), `ومنها إلى «الموارد» بالمستوى نفسه وبلا المحفظة`, await hashOf(page));
   }
   await gotoHash(page, '#item?id=w_m1');
   check(await page.locator('[data-away-note]').count() === 0, 'داخل المستوى: لا سطر زائد');
   /* من القمة: المسار يكفي، والمستوى القمة */
   await gotoHash(page, '#board?f_o='); await gotoHash(page, '#item?id=w_c');
   check(await current(page) === 'منظومة قيمة' && await page.locator('[data-away-note]').count() === 0, 'من القمة تبقى القمة', await current(page));
-  await tab(page, 'hub').click(); await wait(page);
+  await gotoHash(page, '#board');
   check(/محفظة CMO/.test(await rootText(page)) && /محفظة النمو/.test(await rootText(page)), 'والأعمال بكل الكيانات بعد فتح عمل واحد');
   /* الكيان والمجلس ينقلان المستوى كما كانا، وفتات الكيان كذلك */
   await gotoHash(page, '#item?id=w_c');
@@ -133,6 +135,9 @@ async function s1(page) {
   check(await current(page) === 'CMO', 'فتات الكيان تفتح صفحته وتنقل المستوى', await current(page));
   await gotoHash(page, '#board?f_o='); await gotoHash(page, '#councils?council=council_m');
   check(await current(page) === 'منظومة الخبرة', 'صفحة المجلس تنقل المستوى إلى كيانه', await current(page));
+  /* «الكيانات» كل الكيانات دائماً، ولو كان المستوى كياناً */
+  await tab(page, 'councils').click(); await wait(page);
+  check(await current(page) === 'منظومة قيمة' && await page.locator('[data-entity="org_m"], [data-entity="org_c"]').count() === 2, 'تبويب «الكيانات»: كل الكيانات والمستوى القمة', await hashOf(page));
   /* السابق والتالي في المحفظة، و«＋ إضافة» من صفحة العمل بموطنه لا بالمستوى */
   await gotoHash(page, '#board?f_o=org_m'); await gotoHash(page, '#portfolio?pf=pf_c');
   await page.locator('#btn-new').click(); await wait(page, 300);
@@ -314,7 +319,7 @@ async function s7(page, vp) {
   await page.locator('.lv-menu .lv-mi').last().click(); await wait(page, 600);
   check(await current(page) === 'كيان فرعي 14', 'آخر صف يُختار فعلاً', await current(page));
   await gotoHash(page, '#board?f_o=');
-  for (const [btn, box, item, name] of [['#btn-account', '#acct-pop', '.tools-item', 'قائمة الحساب'], ['#btn-tools', '#tools-pop', '.tools-item', 'الأدوات'], ['.hub-more-btn, [data-hub-more]', '.hub-more-menu', 'a, button', '«المزيد»'], ['#btn-new', '.qc-modal', 'button', '«＋ إضافة»'], ['.fp-groups [data-g], [data-g="__views"]', '.fp-pop:not([hidden])', 'label, button, input:not([type="checkbox"])', 'فلتر']]) {
+  for (const [btn, box, item, name] of [['#btn-account', '#acct-pop', '.tools-item', 'قائمة الحساب'], ['#btn-tools', '#tools-pop', '.tools-item', 'الأدوات'], ['#btn-new', '.qc-modal', 'button', '«＋ إضافة»'], ['.fp-groups [data-g], [data-g="__views"]', '.fp-pop:not([hidden])', 'label, button, input:not([type="checkbox"])', 'فلتر']]) {
     const b = page.locator(btn).first();
     if (!(await b.count()) || !(await b.isVisible())) { console.log(`  · ${name}: غير ظاهر هنا`); continue; }
     await b.click(); await wait(page, 350);
@@ -329,12 +334,13 @@ async function s7(page, vp) {
     if (await more.count() && await more.isVisible()) { await more.click(); await wait(page, 300); bad = await unreachable(page, '.nav-more-pop', '.nav-more-item', 44); check(!bad.length, '«المزيد» في الشريط السفلي', bad.join(' | ')); await page.keyboard.press('Escape'); await wait(page, 200); }
     await gotoHash(page, '#item?id=w_c');
     const gear = page.locator('.it-hero .gear-btn').first();
-    if (await gear.count()) { await gear.click(); await wait(page, 300); bad = await unreachable(page, '.gear-pop:not([hidden])', '.gear-item', 0); check(!bad.length, 'قائمة ⚙ العمل', bad.join(' | ')); await page.keyboard.press('Escape'); await wait(page, 200); }
+    /* التمرير يغلق القائمة المنبثقة: نصل إلى الزر أولاً ثم نضغطه كما يفعل المستخدم */
+    if (await gear.count()) { await gear.evaluate(x => x.scrollIntoView({ block: 'center', behavior: 'instant' })); await wait(page, 300); await gear.click(); await wait(page, 300); bad = await unreachable(page, '.gear-pop:not([hidden])', '.gear-item', 0); check(!bad.length, 'قائمة ⚙ العمل', bad.join(' | ')); await page.keyboard.press('Escape'); await wait(page, 200); }
   }
 }
 async function s9(page) {
   console.log(`${TAG} (9) العناوين والتركيز وEsc`);
-  for (const [h, want] of [['#councils?f_o=', 'المجالس · منظومة قيمة'], ['#board?f_o=', 'الأعمال · منظومة قيمة'], ['#board?f_o=org_m', 'الأعمال · منظومة الخبرة · منظومة قيمة'], ['#item?id=w_c', 'مشروع المكتب · منظومة قيمة'], ['#org?o=org_c&f_o=org_c', 'CMO · منظومة قيمة'], ['#roadmap?pv=year&f_o=', 'الخطة · منظومة قيمة'], ['#today', 'اليوم · منظومة قيمة'], ['#tags', 'الوسوم · منظومة قيمة']]) {
+  for (const [h, want] of [['#councils?f_o=', 'الكيانات · منظومة قيمة'], ['#councils?gv=councils&f_o=', 'كل المجالس · منظومة قيمة'], ['#org?o=org_m&f_o=org_m&tab=councils', 'المجالس · منظومة الخبرة · منظومة قيمة'], ['#board?f_o=', 'الأعمال · منظومة قيمة'], ['#board?f_o=org_m', 'الأعمال · منظومة الخبرة · منظومة قيمة'], ['#item?id=w_c', 'مشروع المكتب · منظومة قيمة'], ['#org?o=org_c&f_o=org_c', 'CMO · منظومة قيمة'], ['#roadmap?pv=year&f_o=', 'الخطة · منظومة قيمة'], ['#today', 'اليوم · منظومة قيمة'], ['#tags', 'الوسوم · منظومة قيمة']]) {
     await gotoHash(page, h);
     check(await page.title() === want, `${h} ← «${want}»`, await page.title());
   }
@@ -347,7 +353,7 @@ async function s9(page) {
     check(/^H[12]$/.test(f.tag) && f.inRoot, `بعد «${s.t}» التركيز على عنوان الصفحة`, JSON.stringify(f));
     await gotoHash(page, '#councils?f_o=');
   }
-  for (const [h, t] of [['#board?f_o=', 'الأعمال'], ['#orbit?f_o=', 'المدار'], ['#matrix?f_o=', 'المصفوفة'], ['#lenses?lv=pf&f_o=', 'عبر الكيانات'], ['#lenses?lv=council&f_o=', 'بالنوع']]) {
+  for (const [h, t] of [['#board?f_o=', 'الأعمال'], ['#orbit?f_o=', 'المدار'], ['#matrix?f_o=', 'المصفوفة'], ['#lenses?lv=pf&f_o=', 'كل المحافظ'], ['#lenses?lv=council&f_o=', 'كل المجالس'], ['#councils?f_o=', 'الكيانات'], ['#councils?gv=brands&f_o=', 'كل البراندات']]) {
     await gotoHash(page, h); await wait(page, 300);
     const head = await page.evaluate(() => [...document.querySelectorAll('#app-root h1, #app-root h2')].find(x => x.getClientRects().length)?.textContent.trim() || '');
     check(head.startsWith(t) && (await page.title()).startsWith(t), `«${t}»: التبويب والعنوان وعنوان المتصفح واحد`, `${head} / ${await page.title()}`);
@@ -380,10 +386,10 @@ async function s9(page) {
     }
   }
 }
-/* (8) أشرطة الصحة في بيت الكيان ملوّنة (كانت المتغيرات معرّفة في صفحتين فقط)، والبقية في a11y.e2e */
+/* (8) أشرطة الصحة ملوّنة (كانت المتغيرات معرّفة في صفحتين فقط)؛ الشريط خرج من صفحة الكيان وبقي في الأعمال، والبقية في a11y.e2e */
 async function s8(page) {
-  console.log(`${TAG} (8) أشرطة الصحة في بيت الكيان`);
-  await gotoHash(page, '#org?o=org_m&f_o=org_m');
+  console.log(`${TAG} (8) أشرطة الصحة`);
+  await gotoHash(page, '#board?f_o=org_m');
   const bars = await page.$$eval('#app-root .bd-bar > *', xs => xs.filter(x => x.getBoundingClientRect().width > 1).map(x => getComputedStyle(x).backgroundColor));
   check(bars.length > 0 && !bars.includes('rgba(0, 0, 0, 0)'), 'كل شريحة بلونها', bars.join(' '));
   await shot(page, 'org');

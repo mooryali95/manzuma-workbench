@@ -1,14 +1,14 @@
 /**
  * tests/e2e/one-home.e2e.mjs  (T5 «بيت واحد لكل وظيفة»)
- *  (1) شريط «المحافظ» الفرعي: أربعة تبويبات ظاهرة على الأكثر (الأعمال · الخريطة · الهيكل · المخاطر) وبقيتها في «المزيد ▾»،
- *      بلا اسم مقصوص على 1280 و390، والأسماء والوجهات نفسها في «القيادة» و«التشغيل».
- *  (2) الخريطة مسار واحد (#map) بثلاثة أوضاع بأسماء مميزة: «شجرة» · «خريطة العلاقات» · «شبكة الكيانات» (mt)، والتبويب «الخريطة» نشط فيها كلها.
+ *  (1) الشريط الفرعي أربعة أزرار على «الكيانات» وحدها (T4 ب) بلا اسم مقصوص على 1280 و390، والأسماء والوجهات نفسها في الوضعين؛
+ *      والهيكل والخريطة وإعداد الهيكل في ⚙، والأعمال والمخاطر من «كل المحافظ»، والمحفظة ترافقها.
+ *  (2) الخريطة مسار واحد (#map) بثلاثة أوضاع بأسماء مميزة: «شجرة» · «خريطة العلاقات» · «شبكة الكيانات» (mt)، وعنوان الصفحة «الخريطة» فيها كلها.
  *  (3) المسارات القديمة تُحوَّل إلى الوضع الصحيح بمعاملاتها (#relations · #tree · mt=net).
- *  (4) «إعداد الهيكل» بيت واحد (#build · #tags) يُبلغ من #structure و#admin و#workbench و«المزيد» والروابط القديمة.
+ *  (4) «إعداد الهيكل» بيت واحد (#build · #tags) يُبلغ من #structure و#admin و#workbench و⚙ والروابط القديمة.
  *  (5) التعديل الجماعي للأعمال في #board وحده (الإدارة ترسل «تعديل جماعي في اللوحة»)، و«يشمل المؤرشف» يشرح فرق العدد.
  *  (6) بلا تمرير أفقي على 390px، ولا أخطاء JavaScript.
  *  (7) المراجعة: المؤرشفة تتبع السياق (xc)، و«تغيير الوسم…» و«حذف…» (للمالك) و«استعادة» في اللوحة بمعاينة و«تراجع»، ونطاق «الإدارة» (f_c/f_pf)
- *      يرافق الرابط، وAlt+↑ في «حول عنصر» وحده، و«المزيد» ul/li وتُغلق بـTab، والرابط مخفي في «القيادة».
+ *      يرافق الرابط، وAlt+↑ في «حول عنصر» وحده، والرابط مخفي في «القيادة».
  *  (8) من يرى «الشجرة» بلا «المحافظ»: جماعيّ الأعمال باقٍ في «الإدارة» بلا رابط ميت.
  *   node tests/e2e/one-home.e2e.mjs
  */
@@ -94,40 +94,48 @@ async function setMode(page, m) {
   await page.waitForTimeout(400);
 }
 
-const HUB4 = ['الأعمال', 'الخريطة', 'الهيكل', 'المخاطر'];
+const FOUR = ['الكيانات', 'كل المجالس', 'كل المحافظ', 'كل البراندات'];
+/* «الأدوات» ⚙ في الترويسة، وعلى الجوال تظهر في قائمة الحساب */
+const tools = (page) => page.evaluate(() => {
+  const all = [...document.querySelectorAll('#tools-pop [data-optool], #acct-pop [data-acct-tool]')];
+  return Object.fromEntries(all.map(a => [a.dataset.optool || a.dataset.acctTool, a.getAttribute('href') || '']));
+});
 
+/* T4 ب: شريط «المحافظ» و«المزيد ▾» زالا. الشريط الفرعي أربعة أزرار على «الكيانات» وحدها، وصفحات العمل في ⚙ وفي «كل المحافظ» */
 async function subTabs(page, vp, mode, sigs) {
-  console.log(`${TAG} (1) الشريط الفرعي: أربعة ظاهرة و«المزيد ▾» بلا قصّ`);
-  for (const h of ['#board', '#map', '#structure', '#risks', '#lenses?lv=pf', '#build', '#portfolio?pf=pf_m']) {
+  console.log(`${TAG} (1) الشريط الفرعي على «الكيانات» وحدها: أربعة بلا قصّ ولا «المزيد»`);
+  for (const h of ['#board', '#map', '#structure', '#risks', '#build', '#portfolio?pf=pf_m']) {
+    await gotoHash(page, h);
+    check(await sub(page) === null, `${h}: بلا شريط فرعي`, JSON.stringify(await sub(page)));
+    const lit = await page.$$eval('.main-nav .nav-link.active[data-nav], .main-nav .nav-link[aria-current="page"][data-nav]', xs => [...new Set(xs.map(x => x.dataset.nav))]);
+    check(JSON.stringify(lit) === '["councils"]', `${h}: «الكيانات» مُضاءة`, JSON.stringify(lit));
+    if (vp.width <= 400) check(await hScroll(page) <= 1, `${h}: بلا تمرير أفقي`, String(await hScroll(page)));
+  }
+  for (const [h, key] of [['#councils?f_o=', 'entities'], ['#councils?gv=councils&f_o=', 'councils'], ['#councils?gv=pf&f_o=', 'pf'], ['#councils?gv=brands&f_o=', 'brands']]) {
     await gotoHash(page, h);
     const s = await sub(page);
-    if (!check(!!s, `${h}: شريط «المحافظ» ظاهر`)) continue;
-    check(s.keys.length <= 4 && JSON.stringify(s.labels) === JSON.stringify(HUB4), `${h}: أربعة تبويبات ظاهرة ${HUB4.join(' · ')}`, JSON.stringify(s.labels));
-    check(!s.cut.length, `${h}: لا اسم مقصوص (${vp.width}px)`, JSON.stringify(s.cut));
-    check(/المزيد/.test(s.moreBtn), `${h}: «المزيد ▾» ظاهر`, s.moreBtn);
-    check(s.on.length === 1, `${h}: تبويب ظاهر واحد نشط`, JSON.stringify(s.on));
+    if (!check(!!s, `${h}: الشريط ظاهر`)) continue;
+    const names = await page.$$eval('#section-tabs a.hub-tab[data-tab]', xs => xs.map(x => x.getAttribute('aria-label') || x.querySelector('b').textContent.trim()));
+    check(JSON.stringify(names) === JSON.stringify(FOUR), `${h}: ${FOUR.join(' · ')}`, JSON.stringify(names));
+    check(JSON.stringify(s.on) === `["${key}"]`, `${h}: زر واحد نشط`, JSON.stringify(s.on));
+    check(!s.cut.length && !s.moreBtn, `${h}: لا اسم مقصوص ولا «المزيد» (${vp.width}px)`, JSON.stringify(s.cut) + s.moreBtn);
     if (vp.width <= 400) check(await hScroll(page) <= 1, `${h}: بلا تمرير أفقي`, String(await hScroll(page)));
-    sigs.push(`${h}|${s.labels.join(',')}|${s.hrefs.join(',')}|${s.more.join(',')}`);
+    sigs.push(`${h}|${names.join(',')}|${s.hrefs.join(',')}`);
   }
-  /* «عبر الكيانات» و«إعداد الهيكل» في «المزيد» وتُبرز أباها */
-  await gotoHash(page, '#lenses?lv=pf');
-  let s = await sub(page);
-  check(s.more.includes('pflens:عبر الكيانات') && s.more.includes('build:إعداد الهيكل'), '«المزيد»: عبر الكيانات · إعداد الهيكل', JSON.stringify(s.more));
-  check(JSON.stringify(s.on) === '["board"]' && await page.locator('#section-tabs .hub-more-a[data-tab="pflens"][aria-current="page"]').count() === 1, '#lenses?lv=pf: «الأعمال» مُبرز و«عبر الكيانات» الحالي في «المزيد»', JSON.stringify(s.on));
+  /* ما كان في الشريط: الهيكل والخريطة وإعداد الهيكل في ⚙ بالوضعين، والأعمال والمخاطر من «كل المحافظ» */
+  const t = await tools(page);
+  check(['structure', 'map', 'build'].every(k => k in t), '⚙: الهيكل والخريطة وإعداد الهيكل', JSON.stringify(Object.keys(t)));
+  check(mode === 'lead' ? !('risks' in t) : 'risks' in t, mode === 'lead' ? '⚙ في القيادة: صفحات القراءة وحدها' : '⚙: المخاطر', JSON.stringify(Object.keys(t)));
+  await gotoHash(page, '#councils?gv=pf&f_o=');
+  const out = await page.$$eval('#app-root .cn-page a[href^="#board"], #app-root .cn-page a[href^="#risks"]', xs => xs.map(x => x.getAttribute('href').split('?')[0]));
+  check(out.includes('#board') && out.includes('#risks'), '«كل المحافظ»: زرا «الأعمال» و«المخاطر»', JSON.stringify(out));
+  /* من محفظة: الأدوات تبقى عليها */
   await gotoHash(page, '#portfolio?pf=pf_m');
-  s = await sub(page);
-  check(s.keys.length === 4 && s.more[0]?.startsWith('portfolio:') && JSON.stringify(s.on) === '["board"]', 'المحفظة الحالية بند في «المزيد» لا تبويب خامس', JSON.stringify(s));
-  /* فتح «المزيد» والانتقال منه */
-  await gotoHash(page, '#map');
-  await page.locator('#section-tabs [data-hub-more] > summary').click();
-  const vis = await page.locator('#section-tabs .hub-more-a[data-tab="build"]').isVisible();
-  check(vis, '«المزيد» يفتح قائمته');
-  if (vis) {
-    const r = await page.locator('#section-tabs .hub-more-menu').boundingBox();
-    check(r && r.x >= -1 && r.x + r.width <= vp.width + 1, 'القائمة داخل الشاشة', JSON.stringify(r));
-    await page.locator('#section-tabs .hub-more-a[data-tab="build"]').click(); await page.waitForTimeout(600);
-    check((await hashNow(page)).startsWith('#build'), '«المزيد ← إعداد الهيكل» ← #build', await hashNow(page));
-  }
+  const pt = await tools(page);
+  check(['structure', 'map'].every(k => /f_pf=pf_m/.test(pt[k] || '')), 'من محفظة: الهيكل والخريطة بها (f_pf)', JSON.stringify(pt));
+  /* الرابط القديم بمحتواه: «عبر الكيانات» = «كل المحافظ» */
+  await gotoHash(page, '#lenses?lv=pf');
+  check(/^#councils\?.*gv=pf/.test(await hashNow(page)) && await page.locator('.pl-row, [data-pf-works]').count() >= 2, '#lenses?lv=pf ← «كل المحافظ» بمحافظ الكيانين', await hashNow(page));
   console.log(`${TAG}   الوضع ${mode}`);
 }
 
@@ -143,7 +151,7 @@ async function maps(page, vp) {
     check(m.filter(x => /شبكة/.test(x.t)).length === 1, `${h}: «شبكة» اسم وضع واحد`);
     check(JSON.stringify(m.filter(x => x.on).map(x => x.k)) === JSON.stringify([want]), `${h}: الوضع «${want}» نشط`, JSON.stringify(m));
     check(await page.locator(root).count() > 0, `${h}: محتوى الوضع مرسوم (${root})`);
-    check((await sub(page))?.on?.[0] === 'map', `${h}: تبويب «الخريطة» نشط`);
+    check(await page.title().then(t => /^الخريطة/.test(t)), `${h}: عنوان الصفحة «الخريطة»`, await page.title());
     if (vp.width <= 400) check(await hScroll(page) <= 1, `${h}: بلا تمرير أفقي`, String(await hScroll(page)));
   }
   /* «شجرة» بعرضيها: الشجرة كاملة · حول عنصر */
@@ -193,7 +201,7 @@ async function structureHome(page, mode) {
     check(/إعداد الهيكل/.test(head), `${h}: العنوان «إعداد الهيكل»`, head);
     const segs = await page.$$eval('.adm-tabs[data-ops-tool] [data-tab]', xs => xs.map(x => x.dataset.tab + ':' + x.textContent.replace(/\s+\d+\s*$/, '').replace(/\s+/g, ' ').trim()));
     check(segs.length === 2 && /^structure:\S*\s*الكيانات والمجالس والمحافظ$/.test(segs[0]) && /^tags:\S*\s*الوسوم والبراندات$/.test(segs[1]), `${h}: قسماه (الهيكل · الوسوم والبراندات)`, JSON.stringify(segs));
-    check(JSON.stringify((await sub(page))?.on) === '["structure"]', `${h}: تبويب «الهيكل» نشط`);
+    check(await page.locator('[data-optool="build"][aria-current="page"]').count() > 0, `${h}: «إعداد الهيكل» الحالي في ⚙`);
   }
   await gotoHash(page, '#tags');
   check(await page.locator('[data-free-tags]').count() === 1, '#tags: الوسوم الحرة في البيت نفسه');
@@ -260,7 +268,7 @@ async function bulkOnBoard(page, mode) {
   await page.locator('[data-wt-sel="w_a"]').uncheck(); await page.locator('[data-wt-sel="w_b"]').uncheck();
 }
 
-/* ─── مراجعة T5: السياق للمؤرشفة، والأفعال المنقولة، والنطاق في الرابط، وAlt+↑، و«المزيد»، والقيادة ─── */
+/* ─── مراجعة T5: السياق للمؤرشفة، والأفعال المنقولة، والنطاق في الرابط، وAlt+↑، والقيادة ─── */
 const proj = (page, id) => page.evaluate(x => { const r = window.__manzuma.store.full.projects.find(p => p.id === x); return r ? { parent: r.parent_id, status: r.status || 'active', del: !!r.deleted_at } : null; }, id);
 const undoLast = async (page) => { const u = page.locator('.toast-undo .tu-btn').last(); if (!(await u.count())) return false; await u.click(); await page.waitForTimeout(700); return true; };
 const confirmIfOpen = async (page) => {
@@ -271,21 +279,7 @@ const confirmIfOpen = async (page) => {
 };
 
 async function reviewFixes(page, vp, mode) {
-  console.log(`${TAG} (7) المراجعة: السياق والأفعال والنطاق وAlt+↑ و«المزيد» والقيادة`);
-  /* 6/7: «المزيد» قائمة روابط عادية (ul/li، دور الرابط باقٍ) وتُغلق بـTab خارجها */
-  await gotoHash(page, '#map');
-  const shape = await page.evaluate(() => {
-    const m = document.querySelector('#section-tabs .hub-more-menu');
-    const as = [...(m?.querySelectorAll('a.hub-more-a') || [])];
-    return { tag: m?.tagName, li: as.every(a => a.parentElement.tagName === 'LI'), roles: as.map(a => a.getAttribute('role')).filter(Boolean), n: as.length };
-  });
-  check(shape.tag === 'UL' && shape.li && shape.n >= 2 && !shape.roles.length, '«المزيد»: ul/li بروابط عادية (بلا role يحجب دور الرابط)', JSON.stringify(shape));
-  await page.locator('#section-tabs [data-hub-more] > summary').click();
-  check(await page.evaluate(() => document.querySelector('#section-tabs [data-hub-more]').open), '«المزيد» مفتوحة');
-  await page.locator('#section-tabs .hub-more-a').last().focus();
-  await page.keyboard.press('Tab'); await page.waitForTimeout(200);
-  check(!(await page.evaluate(() => document.querySelector('#section-tabs [data-hub-more]')?.open)), 'Tab خارج «المزيد» يغلقها');
-
+  console.log(`${TAG} (7) المراجعة: السياق والأفعال والنطاق وAlt+↑ والقيادة`);
   /* 5: Alt+↑ في «حول عنصر» وحده؛ لا هدف قديم في «خريطة العلاقات» و«شبكة الكيانات» */
   await gotoHash(page, '#map?key=portfolio%3Apf_m');
   await page.locator('#mp-q').waitFor({ timeout: 5000 }).catch(() => {});

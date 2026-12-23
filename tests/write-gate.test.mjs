@@ -42,5 +42,5 @@ test('قاعدة CSS مرآة MUT_SELECTOR، ولا علامة للفلاتر أ
   const css = readFileSync(new URL('../css/components.css', import.meta.url), 'utf8');
   assert.ok(css.includes(`#app-root[data-ro="lead"] :is(${MUT_SELECTOR})`));
   for (const k of ['[data-f]', '[data-close]', '[data-sort]', '[data-cell]']) assert.ok(!MUT_SELECTOR.split(', ').includes(k), k);
-  for (const k of ['[data-prio]', '[data-remove]', '[data-mut]', '[data-q-sel]', '[data-done]']) assert.ok(MUT_SELECTOR.split(', ').includes(k), k);
+  for (const k of ['[data-tadd]', '[data-tedit]', '[data-tdel]', '[data-prio]', '[data-remove]', '[data-mut]', '[data-q-sel]', '[data-done]']) assert.ok(MUT_SELECTOR.split(', ').includes(k), k);
 });

@@ -126,7 +126,7 @@ const snap = (page) => page.evaluate(() => {
   };
 });
 
-const PAGES = [['نظرة', '#home?f_o='], ['المحافظ', '#board?f_o='], ['المجالس', '#councils'], ['الخطة', '#roadmap?pv=year'], ['اليوم', '#today']];
+const PAGES = [['نظرة', '#home?f_o='], ['الأعمال', '#board?f_o='], ['الكيانات', '#councils'], ['كل المجالس', '#councils?gv=councils&f_o='], ['كل المحافظ', '#councils?gv=pf&f_o='], ['كل البراندات', '#councils?gv=brands&f_o='], ['الخطة', '#roadmap?pv=year'], ['اليوم', '#today']];
 
 async function run(vp) {
   TAG = `[${vp.width}px]`;
@@ -148,20 +148,20 @@ async function run(vp) {
   if (!await page.waitForSelector('#app-root > *', { timeout: 15000 }).then(() => true, () => false)) { fail('التطبيق لم يقلع: ' + errs.join(' | ')); await ctx.close(); return; }
   await page.waitForTimeout(800);
 
-  console.log(`${TAG} (1) body[data-mode] والشارة والبقاء بعد التحميل`);
+  console.log(`${TAG} (1) body[data-mode] والمفتاح والبقاء بعد التحميل`);
   check(await page.evaluate(() => document.body.dataset.mode) === 'lead', 'الافتراضي body[data-mode=lead]');
-  const badge = () => page.locator('[data-mode-badge]').textContent().then(t => t.trim());
-  check(await badge() === 'القيادة: ملخص للقرار', 'الشارة «القيادة: ملخص للقرار»', await badge());
+  const picked = () => page.$$eval('.mode-opt[aria-checked="true"]', x => x.map(b => b.dataset.mode).join());
+  check(await picked() === 'lead', 'المفتاح على «القيادة»', await picked());
   const ops = page.locator('.mode-opt[data-mode="ops"]');
   if (await ops.isVisible()) { await ops.click(); await page.waitForTimeout(900); }
   else await setMode(page, 'ops');
   check(await page.evaluate(() => document.body.dataset.mode) === 'ops', 'التبديل ← body[data-mode=ops]');
-  check(await badge() === 'التشغيل: مكتب العمل اليومي', 'الشارة «التشغيل: مكتب العمل اليومي»', await badge());
+  check(await picked() === 'ops', 'المفتاح على «التشغيل»', await picked());
   check(await page.locator('[data-exec-summary]').count() === 0, 'التبديل يعيد رسم الصفحة نفسها (لا ملخص تنفيذي في التشغيل)');
   await reload(page);
-  check(await page.evaluate(() => document.body.dataset.mode) === 'ops' && await badge() === 'التشغيل: مكتب العمل اليومي', 'الوضع يبقى بعد إعادة التحميل');
+  check(await page.evaluate(() => document.body.dataset.mode) === 'ops' && await picked() === 'ops', 'الوضع يبقى بعد إعادة التحميل');
 
-  console.log(`${TAG} (2) الصفحات الخمس: القيادة ≠ التشغيل`);
+  console.log(`${TAG} (2) الصفحات: القيادة ≠ التشغيل`);
   const S = {};
   for (const m of ['lead', 'ops']) {
     await setMode(page, m);
@@ -175,11 +175,11 @@ async function run(vp) {
     check(L.add === 0, `${name}: القيادة بلا «＋ إضافة»`, String(L.add));
     check(O.add > 0, `${name}: التشغيل فيه «＋ إضافة»`, String(O.add));
   }
-  for (const name of ['المحافظ', 'اليوم']) check(S['ops' + name].boxes > 0, `${name}: التشغيل بخاناته`, String(S['ops' + name].boxes));
+  for (const name of ['الأعمال', 'اليوم']) check(S['ops' + name].boxes > 0, `${name}: التشغيل بخاناته`, String(S['ops' + name].boxes));
 
   console.log(`${TAG} (3) الملخص التنفيذي: الأرقام الكبيرة روابط إلى قوائم بعدد صفوفها`);
   await setMode(page, 'lead');
-  for (const [label, h] of [['القمة', '#home?f_o='], ['الكيان', '#org?o=org_m&f_o=org_m']]) {
+  for (const [label, h] of [['القمة', '#home?f_o='], ['الكيان', '#home?f_o=org_m']]) {
     await gotoHash(page, h);
     const nums = await page.$$eval('[data-exec-num]', xs => xs.map(x => ({ k: x.dataset.execNum, n: Number(x.dataset.n), href: x.getAttribute('href') })));
     check(nums.map(x => x.k).join(',') === 'late,risk,need', `${label}: ثلاثة أرقام (متأخر · معرّض · يحتاج انتباهك)`, JSON.stringify(nums));
@@ -232,16 +232,17 @@ async function run(vp) {
   const shape = async () => page.$$eval('[data-exec-summary] > [data-exec-block]', xs => xs.map(x => x.dataset.execBlock));
   await gotoHash(page, '#home?f_o=');
   const top = await shape();
-  await gotoHash(page, '#org?o=org_m&f_o=org_m');
+  await gotoHash(page, '#home?f_o=org_m');
   const ent = await shape();
   check(top.length <= 7 && ent.length <= 7, 'سبع كتل على الأكثر', top + ' | ' + ent);
   check(ent.length >= 5 && ent.every((k, i) => top[i] === k), 'الكيان بالكتل نفسها وترتيبها', top + ' | ' + ent);
   check(await page.locator('[data-exec-summary] table, [data-exec-summary] input[type="checkbox"]').count() === 0, 'الملخص بلا جداول ولا خانات');
   check(await page.locator('[data-exec-need]').count() <= 7, '«يحتاج قرارك» سبعة على الأكثر');
-  check(await page.locator('[data-og-done]').count() === 0, 'الكيان في القيادة بلا مهام بخانات');
-  await setMode(page, 'ops');
   await gotoHash(page, '#org?o=org_m&f_o=org_m');
-  check(await page.locator('[data-exec-summary]').count() === 0 && await page.locator('[data-cockpit]').count() === 1, 'الكيان في التشغيل: بيت الكيان بأدواته');
+  check(await page.locator('[data-org-name]').count() === 1 && await page.locator('[data-og-done]').count() === 0, 'الكيان في القيادة بلا مهام بخانات');
+  await setMode(page, 'ops');
+  await gotoHash(page, '#home?f_o=org_m');
+  check(await page.locator('[data-exec-summary]').count() === 0 && await page.locator('[data-cockpit]').count() === 1, 'ملخص الكيان في التشغيل: القمرة بأدواتها');
 
   console.log(`${TAG} (5) بلا تمرير أفقي`);
   for (const m of ['lead', 'ops']) {
