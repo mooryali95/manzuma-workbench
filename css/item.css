@@ -473,6 +473,14 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .bx-top{ display:flex; align-items:center; gap:8px; min-width:0; }
 .bx-name{ font-size:var(--fs-lg); font-weight:800; color:color-mix(in srgb, var(--br) 35%, var(--ink-1)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .bx-tag{ flex:none; font-size:var(--fs-2xs); color:var(--ink-3); background:var(--soft); border-radius:var(--r-pill); padding:1px 8px; }
+.bx-link{ font-size:var(--fs-xs); color:var(--ink-2); }
+/* «كل البراندات»: كيان براند واحد يجاور غيره، والأكثر صف كامل */
+@media (min-width:641px){
+  .cn-page .bx-gallery.eg-flow{ align-items:start; gap:var(--s-4) 12px; }
+  .cn-page .bx-gallery.eg-flow > .eg-org{ display:grid; gap:8px; grid-template-columns:minmax(0, 1fr); }
+  .cn-page .bx-gallery.eg-flow > .eg-org:has(.bx-card ~ .bx-card){ grid-column:1 / -1; grid-template-columns:repeat(auto-fill, minmax(min(240px, 100%), 1fr)); }
+}
+.bx-rel{ margin-block-end:var(--s-4); }
 .bx-path{ font-size:var(--fs-xs); color:var(--ink-3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .bx-path i{ font-style:normal; opacity:.6; }
 .bx-plan{ display:flex; align-items:center; gap:8px; font-size:var(--fs-xs); font-weight:700; color:var(--ink-2); min-height:20px; }
