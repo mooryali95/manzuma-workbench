@@ -193,8 +193,8 @@ export function outsidePeriod(store, works = []) {
   const f = contextFilter(store, { per: '', tags: {} });
   return (works || []).filter(w => countedWork(w) && !f(w)).length;
 }
-export function worksAtLevel(store, level = null, access = null, filters = null, today = riyadhToday()) {
-  return visibleWorks(store?.full || store || {}, access, { level: level || undefined, filter: contextFilter(store, filters, today) }).filter(countedWork);
+export function worksAtLevel(store, level = null, access = null, filters = null, today = riyadhToday(), { openCouncil = null } = {}) {
+  return visibleWorks(store?.full || store || {}, access, { level: level || undefined, filter: contextFilter(store, filters, today), openCouncil }).filter(countedWork);
 }
 /* عدّاد الحكم لقائمة أعمال (صفوف خام) */
 export function verdictTally(store, works = [], today = riyadhToday()) {
@@ -207,11 +207,12 @@ export function verdictTally(store, works = [], today = riyadhToday()) {
   return t;
 }
 /* الأعمال المعدودة في مجالس بعينها (موطن العمل resolveHome)، ومحفظة اختيارية: لصفحة المجالس ونطاقها.
-   level: مستوى الصفحة؛ على البراند تُعدّ أعماله وحدها (كالقائمة التي يفتحها الرقم)، لا أعمال مجالسه كلها */
-export function worksInCouncils(store, councilIds = [], { pfId = null, access = null, filters = null, level = null } = {}) {
+   level: مستوى الصفحة؛ على البراند تُعدّ أعماله وحدها (كالقائمة التي يفتحها الرقم)، لا أعمال مجالسه كلها.
+   openCouncil: مجلس الصفحة المفتوحة، تُعدّ أعماله ولو أُرشف (visibleWorks) */
+export function worksInCouncils(store, councilIds = [], { pfId = null, access = null, filters = null, level = null, openCouncil = null } = {}) {
   const full = store?.full || store || {};
   const ids = new Set((councilIds || []).map(String));
-  return worksAtLevel(store, level?.brandId ? level : null, access, filters).filter(w => {
+  return worksAtLevel(store, level?.brandId ? level : null, access, filters, undefined, { openCouncil }).filter(w => {
     const h = resolveHome(w, full);
     if (pfId != null && pfId !== '' && String(h.portfolioId ?? '') !== String(pfId)) return false;
     return h.councilId != null && ids.has(String(h.councilId));

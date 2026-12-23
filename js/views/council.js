@@ -110,12 +110,12 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
   try { if (store.orgsEnabled) level = resolveLevel('council', effectiveParams(hashRoute().params), full); } catch { level = TOP; }
   const inBrand = brandWorks(full, level), brandName = inBrand ? nm(levelName(full, level)) : '';
 
-  const counted = hidden ? [] : worksInCouncils(store, [id], { access, level });
+  const counted = hidden ? [] : worksInCouncils(store, [id], { access, level, openCouncil: id });   /* المؤرشف يعرض ما يحمله */
   const inCount = new Set(counted.map(w => S(w.id)));
   const outOf = (w) => (inCount.has(S(w.id)) ? '' : inBrand && !inBrand(w) ? 'خارج البراند' : outsideLabel());
-  const V = scopeVerdict(store, [id], { access, name: nameAtLevel(full, level, council.name_ar), today, level });
+  const V = scopeVerdict(store, [id], { access, name: nameAtLevel(full, level, council.name_ar), today, level, openCouncil: id });
   const tally = V.tally;
-  const mine = hidden ? [] : visibleWorks(full, access, { filter: false }).filter(w => S(resolveHome(w, full).councilId) === id);
+  const mine = hidden ? [] : visibleWorks(full, access, { filter: false, openCouncil: id }).filter(w => S(resolveHome(w, full).councilId) === id);
   const branch = hidden ? null : branchOf(full, id, mine);
   const decisions = hidden ? [] : V.decisionWorks.map(decisionRow);
   const card = councilCard(full, council, { today, seatsOn: seatsOn(store), reqsOn: reqsOn(store), pendingOf: () => decisions.length });
@@ -255,7 +255,7 @@ function compareOf(store, council, card, { access, today, level, brandName, comp
   const cmp = store.orgsEnabled ? councilCompare(all, all.find(c => c.id === card.id) || null, { full: store.full, complete }) : null;
   if (!cmp) return null;
   const late = new Map();
-  if (seesPortfolios(access)) for (const g of [cmp.org, cmp.type]) for (const c of g?.rows || []) if (!late.has(c.id)) late.set(c.id, verdictTally(store, worksInCouncils(store, [c.id], { access, level }), today).late);
+  if (seesPortfolios(access)) for (const g of [cmp.org, cmp.type]) for (const c of g?.rows || []) if (!late.has(c.id)) late.set(c.id, verdictTally(store, worksInCouncils(store, [c.id], { access, level, openCouncil: c.id }), today).late);
   return { ...cmp, late, brandName };
 }
 function compareHtml(cmp, card, hidden) {

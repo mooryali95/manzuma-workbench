@@ -193,3 +193,44 @@ test('R6: تعريف خط الأساس الواحد (hasBaseline): خطة مرب
   assert.equal(hasBaseline({}), false);
   assert.equal(hasBaseline(null), false);
 });
+
+/* المؤرشف بأبيه: تعريف واحد (visible-works.js: archivedIn) للعدّ ولـ«يشمل المؤرشف» ولصفحة المجلس المؤرشف */
+const { archivedWorksAt, worksTableRows, closedWorksAt } = await import('../js/components/works-table.js');
+const { visibleWorks } = await import('../js/visible-works.js');
+const archive = (s, table, id) => Object.assign(s.full[table].find(r => r.id === id), { status: 'archived', archived_at: '2026-12-01T00:00:00Z' });
+const reboot = async (fn) => { const seed = oneSourceSeed(TODAY); fn({ full: seed }); return boot(seed); };
+
+test('صفحة مجلس مؤرشف، أو في كيان مؤرشف، تعرض أعماله؛ وكل عدّ آخر يستثنيها', async () => {
+  for (const [what, id, n, go] of [
+    ['المجلس مؤرشف', 'c_m_exec', 4, s => archive(s, 'councils', 'c_m_exec')],
+    ['كيانه مؤرشف', 'c_q_exec', 3, s => archive(s, 'orgs', 'org_q')]]) {
+    const s = await reboot(go);
+    assert.equal(worksInCouncils(s, [id], { openCouncil: id }).length, n, what + ': المعدود في صفحته');
+    assert.equal(visibleWorks(s.full, null, { filter: false, openCouncil: id }).length >= n, true, what + ': قائمته');
+    assert.equal(worksInCouncils(s, [id]).length, 0, what + ': عدّ الصفحات الأخرى');
+    assert.equal(s.full.councils.some(c => c.id === id), true);
+  }
+  /* المفتوح مجلس واحد: مجلس مؤرشف آخر يبقى خارج العدّ، والعمل المؤرشف بنفسه كذلك */
+  const s = await reboot(x => { archive(x, 'councils', 'c_m_exec'); archive(x, 'councils', 'c_m_founding'); archive(x, 'projects', 'w_m_exec_ok'); });
+  assert.equal(worksInCouncils(s, ['c_m_exec', 'c_m_founding'], { openCouncil: 'c_m_exec' }).length, 3);
+  assert.equal(s.full.councils.find(c => c.id === 'c_m_exec').status, 'archived', 'لا كتابة على البيانات');
+});
+
+test('«يشمل المؤرشف»: المؤرشف بكيانه أو مجلسه أو محفظته أو خطه يظهر فيها مرة واحدة ولا يغيب عن القائمتين', async () => {
+  const ids = (xs) => xs.map(w => String(w.id)).sort();
+  const all = ids(worksTableRows(await boot(), { f_o: '' }));
+  for (const [t, id, live] of [['orgs', 'org_q', 28], ['councils', 'c_m_exec', 33], ['portfolios', 'pf_m_exec', 33], ['concepts', 'k_m_exec', 33], ['projects', 'w_m_exec_ok', 36]]) {
+    const s = await reboot(x => archive(x, t, id));
+    const L = ids(worksTableRows(s, { f_o: '' })), A = ids(archivedWorksAt(s, { f_o: '' }));
+    assert.equal(L.length, live, t + ': الحية');
+    assert.deepEqual([...L, ...A].sort(), all, t + ': الحية + المؤرشفة = الكل، بلا تكرار');
+  }
+  /* في مستوى الكيان: أعمال مجلسه المؤرشف تُسرد */
+  const s = await reboot(x => archive(x, 'councils', 'c_m_exec'));
+  assert.equal(archivedWorksAt(s, { f_o: 'org_m' }).length, 4);
+  assert.equal(archivedWorksAt(s, { f_o: 'org_a' }).length, 0);
+  /* المنجز في مجلس مؤرشف: في المؤرشفة وحدها لا في «المكتملة» أيضاً */
+  const d = await reboot(x => { archive(x, 'councils', 'c_m_exec'); x.full.projects.find(r => r.id === 'w_m_exec_ok').closed_at = '2026-12-01T00:00:00Z'; });
+  assert.equal(ids(archivedWorksAt(d, { f_o: '' })).filter(x => x === 'w_m_exec_ok').length, 1);
+  assert.equal(closedWorksAt(d, { f_o: '' }).some(w => w.id === 'w_m_exec_ok'), false);
+});

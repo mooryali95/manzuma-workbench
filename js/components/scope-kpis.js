@@ -28,8 +28,8 @@ export function scopeKpis(store, params = {}) {
 
 /* P1a «حكم واحد»: حكم مجلس أو محفظة أو نطاق مجالس من execVerdict وعدّاد الحكم الواحد (أعمال معدودة بموطنها).
    level: مستوى الصفحة (البراند يحصر الأعمال بأعماله، والاسم عندها من nameAtLevel). keep: مسند إضافي على الصف الخام (فلتر الصفحة). الاسم يُصحَّح للعرض (terms.js). */
-export function scopeVerdict(store, councilIds, { pfId = null, access = null, name = 'المنظومة', need = null, keep = null, today, level = null } = {}) {
-  const works = worksInCouncils(store, councilIds, { pfId, access, level });
+export function scopeVerdict(store, councilIds, { pfId = null, access = null, name = 'المنظومة', need = null, keep = null, today, level = null, openCouncil = null } = {}) {
+  const works = worksInCouncils(store, councilIds, { pfId, access, level, openCouncil });
   const rows = keep ? works.filter(keep) : works;
   const tally = withHidden(verdictTally(store, rows, today), access);
   const dec = rows.filter(isPendingDecision);   /* بتعريف kpi-model (منها المنتجات)؛ والقائمة هي ما عُدّ */
