@@ -120,7 +120,7 @@ async function ld(page) {
   await reload(page);
   check(await page.locator('.cc-card').count() === 2, 'باقية بعد التحميل');
   const a = page.locator('.cc-card[data-cc="council_a"]');
-  check(/1\s*من\s*2/.test(flat(await a.locator('[data-cc-seats]').innerText())), 'المقاعد: مثبت 1 من 2', flat(await a.locator('[data-cc-seats]').innerText()));
+  check(/مثبت 1/.test(flat(await a.locator('[data-cc-seats]').innerText())) && /شاغر 1|من 2/.test(flat(await a.locator('[data-cc-seats]').innerText())), 'المقاعد: المثبت والشاغر', flat(await a.locator('[data-cc-seats]').innerText()));
   const b = page.locator('.cc-card[data-cc="council_b"] a[data-reqs]');
   check(/1/.test(await b.innerText()) && /2/.test(await b.innerText()), 'المتطلبات 1 من 2', flat(await b.innerText()));
   check(/council_a.*sec=seats/.test(await a.locator('a[data-seats]').getAttribute('href')), 'رابط المقاعد');
