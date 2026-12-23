@@ -25,6 +25,7 @@ import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أث
 import { openEditConceptModal } from './portfolio.js';
 
 import { nextOrder } from '../order-model.js';   /* v6.65 */
+import { NO_ORG_LABEL } from '../entity-group-model.js';
 const UNCAT = 'uncat';
 
 export function renderPortfolios(root, store, router, params = {}) {
@@ -189,7 +190,7 @@ const PF_COLORS = [
 export function portfolioForm(store, pf, done, initialCouncil, onCreated) {
   const scope = currentScope(store);
   const councils = store.councils.filter(c => !c._virtual && (store.auth?.canWriteIn?.(c.id) ?? store.canWrite));
-  const options = councils.map(c => ({ value:c.id, label: (store.orgOf(c.id)?.name_ar || 'عام') + ' · ' + c.name_ar }));
+  const options = councils.map(c => ({ value:c.id, label: (store.orgOf(c.id)?.name_ar || NO_ORG_LABEL) + ' · ' + c.name_ar }));
   const chosen = initialCouncil || scope.councilId || (scope.councilIds?.length === 1 && scope.councilIds[0]) ||
     (scope.orgId && councils.filter(c => c.org_id === scope.orgId).length === 1 ? councils.find(c => c.org_id === scope.orgId).id : '');
   if (!pf && store.councilsEnabled && !options.length) return toastError('أنشئ مجلساً للكيان أو مجلساً عاماً أولاً');

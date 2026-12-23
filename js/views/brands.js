@@ -287,7 +287,7 @@ export function renderBrands(root, store, router, params = {}) {
             else { const t = (store.full.trash || []).find(x => x._tb === 'brands' && String(x.id) === String(b.id)); if (t) await store.restoreTrash(t); }
             router.navigate('brands', { b: b.id });
           });
-          router.navigate('brands', {});
+          location.hash = ALL_BRANDS;
         } catch (err) { if (err.code !== 'PROPOSAL_SUBMITTED') toastFail('إلغاء البراند', err); }
       }
     });

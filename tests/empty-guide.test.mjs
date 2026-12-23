@@ -13,7 +13,7 @@ test('فارغة ← دليل؛ ببيانات ← لا شيء', () => {
   assert.equal(emptyGuideFor('today', {}).key, 'today');
   assert.equal(emptyGuideFor('today', { projects: [{ id: 'p' }] }), null);
   assert.equal(emptyGuideFor('board?f_c=x', {}).key, 'board');
-  for (const r of ['item?id=x', 'portfolio?pf=x', 'council?id=x', 'org?o=x']) assert.equal(emptyGuideFor(r, {}), null, 'صفحة السجل لها رسالتها: ' + r);
+  for (const r of ['item?id=x', 'portfolio?pf=x', 'council?id=x', 'org?o=x', 'build', 'tags', 'reqs?tpl=1']) assert.equal(emptyGuideFor(r, {}), null, 'صفحة السجل لها رسالتها: ' + r);
   assert.equal(emptyGuideFor('item?id=x', {}), null);
   assert.equal(emptyGuideFor('admin?tab=data', {}).key, 'admin');
   assert.equal(emptyGuideFor('workbench', { projects: [{ id: 'p' }] }).key, 'workbench');

@@ -34,7 +34,6 @@
 .ss-all { font-weight: 700; }
 .ss-sum { font-size: var(--fs-xs); color: var(--danger); }
 .ss-go { color: var(--ink-3); }
-.ss-home { font-size: var(--fs-xs); color: var(--ink-3); white-space: nowrap; text-decoration: underline; }
 .og-head .ic, .acc-c-name .ic, .cn-org-h .ic { width: 1em; height: 1em; vertical-align: -0.125em; }
 .ss-warn { color: var(--warn-ink); background: var(--warn-bg); }
 .ss-bar { display: inline-flex; width: 48px; height: 6px; border-radius: var(--r-pill); overflow: hidden; background: var(--soft); flex: none; }

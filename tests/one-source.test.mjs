@@ -12,7 +12,7 @@ const { oneSourceSeed } = await import('./fixtures/one-source-seed.mjs');
 const { parseScoped, setOrgResolver, setLiveCouncils } = await import('../js/filters.js');
 const { buildCockpit } = await import('../js/cockpit-model.js');
 const { rowsModel, boardModel } = await import('../js/board-model.js');
-const { applyLevel, portfoliosTitle } = await import('../js/level-model.js');
+const { applyLevel, worksTitle } = await import('../js/level-model.js');
 const { pfLens, lensContext } = await import('../js/lenses-model.js');
 const { levelTally, verdictTally, worksInCouncils, worksAtLevel, verdictOf, verdictLabel, hasBaseline, LATE_NO_BASELINE, healthInputs } = await import('../js/health-model.js');
 const { itemHealth, DELAY } = await import('../js/metrics.js');
@@ -120,8 +120,8 @@ test('وسم «متأخر (بلا خط أساس)» للمتأخر بلا خطة 
 
 test('العناوين والتاريخ الواحد', async () => {
   const s = await boot();
-  assert.equal(portfoliosTitle(s.full, LEVELS['القمة']), 'كل المحافظ');
-  assert.equal(portfoliosTitle(s.full, LEVELS['الأهلية']), 'محافظ الأهلية للأيتام');
+  assert.equal(worksTitle(s.full, LEVELS['القمة']), 'الأعمال');
+  assert.equal(worksTitle(s.full, LEVELS['الأهلية']), 'الأعمال · الأهلية للأيتام');
   assert.equal(pageDate(TODAY), dualDate(TODAY));
   assert.match(pageDate(TODAY), /20 ديسمبر 2026/);
 });

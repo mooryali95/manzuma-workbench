@@ -11,16 +11,16 @@ const NEW = 'أضف أول عمل';
 export const GUIDES = {
   today:     { need: 'works', text: 'صفحة «اليوم» تجمع ما يستحق انتباهك الآن: المتأخر والقادم والقرارات المنتظرة.', first: 'ابدأ بإضافة أول عمل ليظهر هنا ما يخصّك.', act: 'new', label: NEW },
   tasks:     { need: 'works', text: '«مهامي» قائمة المهام المسندة إليك من كل الأعمال.', first: 'أضف عملاً بمراحل ومهام لتظهر مهامك هنا.', act: 'new', label: NEW },
-  board:     { need: 'execWorks', text: '«المحفظة» تعرض المحافظ وأعمالها وتقدّمها في مكان واحد.', first: 'أضف أول مفهوم أو عمل تحت محفظة.', act: 'new', label: NEW },
+  board:     { need: 'execWorks', text: '«الأعمال» جدول أعمال المحافظ وحالتها ومواعيدها.', first: 'أضف أول مفهوم أو عمل تحت محفظة.', act: 'new', label: NEW },
   orbit:     { need: 'works', text: '«المدار» يرتّب الأعمال بمراحل نضجها من الفكرة إلى التشغيل.', first: 'أضف عملاً ليأخذ مكانه في المدار.', act: 'new', label: NEW },
-  overview:  { need: 'works', text: '«الملخص» يعرض الكيانات وما يحتاج انتباهاً، أو بيت الكيان داخل مستواه.', first: 'أضف أول عمل في محفظة أحد المجالس.', act: 'new', label: NEW },
+  overview:  { need: 'works', text: '«الملخص» يعرض حال كل الكيانات وما يحتاج انتباهك.', first: 'أضف أول عمل في محفظة أحد المجالس.', act: 'new', label: NEW },
   resources: { need: 'works', text: '«الموارد» الأفراد والجهات وأين يعمل كل منهم.', first: 'أضف عملاً ثم أسند إليه موارده.', act: 'new', label: NEW },
   plan:      { need: 'works', text: '«الخطة» لوحة المجلس وجانت الأعمال بمراحلها ومعالمها.', first: 'أضف عملاً بمراحل وتواريخ ليظهر في الخطة.', act: 'new', label: NEW },
-  councils:  { need: 'works', text: '«المجالس» تلخّص لكل مجلس محافظه وأعماله ومؤشراته.', first: 'أضف أول عمل في محفظة أحد المجالس.', act: 'new', label: NEW },
+  councils:  { need: 'works', text: '«الكيانات» تعرض كل كيان بمجالسه ومحافظه: المكتمل والناقص والمتأخر.', first: 'أضف أول عمل في محفظة أحد المجالس.', act: 'new', label: NEW },
   structure: { need: 'works', text: '«الهيكل» يعرض المحافظ وما تحتها من مفاهيم وأعمال.', first: 'ابدأ بإضافة أول مفهوم تحت محفظة.', act: 'new', label: NEW },
   map:       { need: 'works', text: '«الخريطة» تبيّن أين يقع كل عنصر وما يتفرع منه.', first: 'أضف عناصر لتظهر على الخريطة.', act: 'new', label: NEW },
   brands:    { need: 'works', text: '«البراندات» المنتجات المختارة براندات وخططها.', first: 'أضف منتجاً ثم اختره براندًا.', act: 'new', label: NEW },
-  risks:     { need: 'risks', text: '«سجل المخاطر» يجمع مخاطر الأعمال في كل المحافظ بالنطاق.', first: 'افتح عملاً وسجّل خطره الأول من تبويب المخاطر.', act: 'href', href: '#board', label: 'افتح المحافظ' },
+  risks:     { need: 'risks', text: '«سجل المخاطر» يجمع مخاطر الأعمال في كل المحافظ بالنطاق.', first: 'افتح عملاً وسجّل خطره الأول من تبويب المخاطر.', act: 'href', href: '#board', label: 'افتح الأعمال' },
   matrix:    { need: 'works', text: '«المصفوفة» تضع المنتجات والبراندات في جدول واحد للمقارنة.', first: 'أضف منتجات لتملأ المصفوفة.', act: 'new', label: NEW },
   admin:     { need: 'works', text: '«الإدارة» مركز صيانة الأعمال والأرشيف والبيانات؛ الهيكل والوسوم أداتان في «التشغيل».', first: 'ابدأ بإضافة أول عمل ثم رتّبه من هنا.', act: 'new', label: NEW },
   snapshots: { need: 'works', text: '«اللقطات» صور مجمّدة للنطاق تعود إليها وتتحقّق منها بالبصمة.', first: 'اختر كياناً أو مجلساً أو محفظة ثم التقط أول لقطة.', act: 'href', href: '#snapshots', label: 'افتح اللقطات' },
@@ -28,8 +28,9 @@ export const GUIDES = {
   tree:      { need: 'works', text: '«الشجرة الكبرى» كل المجالس ومحافظها وأعمالها في شجرة واحدة.', first: 'أضف أول عمل لتنمو الشجرة.', act: 'new', label: NEW },
   workbench: { need: 'formations', text: '«الورشة» تبيّن من يصنع ماذا عبر التشكيلات، بالسحب.', first: 'أنشئ أول تشكيل من «الإدارة».', act: 'href', href: '#admin?tab=workbench', label: 'افتح تشكيلات الإدارة', writer: true }
 };
+/* صفحة السجل الواحد لها رسالتها، وأدوات الإعداد (الهيكل، الوسوم، القوالب) تعمل قبل أول عمل */
+const OWN_EMPTY = new Set(['item', 'project', 'concept', 'portfolio', 'council', 'org', 'build', 'tags', 'reqs', 'meeting']);
 /* كل مفاتيح nav-model لها دليل (يحرسه اختبار) */
-const OWN_EMPTY = new Set(['item', 'project', 'concept', 'portfolio', 'council', 'org']);
 export const NAV_KEYS = [...new Set(PRIMARY.map(i => i.key))];
 /* صفحات الأقسام التي لها دليل خاص */
 export const PAGE_GUIDE_KEYS = Object.values(SECTION_TABS).flat().map(t => t.key).filter(k => GUIDES[k]);
@@ -48,7 +49,6 @@ export function emptyGuideFor(route, state, { canWrite = true } = {}) {
   /* S-1: الصفحة التي لها دليل خاص (المخاطر، اللقطات…) تتقدّم على قسمها */
   const key = GUIDES[view] ? view : navKeyOf(route);
   if (!key || !GUIDES[key]) return null;
-  /* صفحات السجل الواحد لها رسائلها الخاصة */
   if (OWN_EMPTY.has(view)) return null;
   const g = GUIDES[key];
   if (hasData(g.need, state)) return null;

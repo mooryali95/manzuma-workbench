@@ -345,8 +345,8 @@ export function brandWorks(full, l) {
   const ids = new Set(applyLevel(full, l).works.map(w => S(w.id)));
   return (raw) => ids.has(S(raw?.id));
 }
-/* R1: عنوان «المحافظ» بالمستوى: القمة «كل المحافظ»، والكيان أو البراند «محافظ ‹الاسم›» */
-export const portfoliosTitle = (full, l) => (l?.orgId && liveOrg(full, l.orgId) ? `محافظ ${levelName(full, l)}` : 'كل المحافظ');
+/* عنوان #board بالمستوى: «الأعمال»، ومعه اسم الكيان أو البراند داخله («كل المحافظ» اسم صفحة أخرى) */
+export const worksTitle = (full, l) => (l?.orgId && liveOrg(full, l.orgId) ? `الأعمال · ${levelName(full, l)}` : 'الأعمال');
 export function levelTrail(full, l) {
   const out = [{ level: 'top', id: null, name: TOP_NAME }];
   const o = liveOrg(full, l?.orgId);

@@ -35,7 +35,7 @@ function recentRefs() {
 }
 
 const KIND = {
-  org:        { icon:'🏢', label:'بيت الكيان' },   /* v6.71 */
+  org:        { icon:'🏢', label:'كيان' },   /* v6.71 */
   council:    { icon:'🏛', label:'مجلس' },
   portfolio:  { icon:'🗂', label:'محفظة' },
   concept:    { icon:'💡', label:'مفهوم' },
@@ -80,6 +80,11 @@ function pagesIndex() {
   const hub = see('tree') || see('portfolios');
   const pages = SHORTCUTS.filter(s => shortcutTarget(s.keys.slice(2), access))
     .map(s => ({ kind: 'page', name: s.label, sub: '', hint: s.keys, href: s.href }));
+  /* ما لا اختصار له: أزرار «الكيانات» وأدواتها */
+  pages.push({ kind: 'page', name: 'كل المجالس', sub: 'الكيانات · المجالس بنوعها', href: '#councils?gv=councils&f_o=' });
+  if (see('portfolios')) pages.push({ kind: 'page', name: 'الأعمال', sub: 'جدول أعمال المحافظ', href: '#board' });
+  if (see('portfolios') && (!access || access.canFinance !== false)) pages.push({ kind: 'page', name: 'المخاطر', sub: 'سجل مخاطر الأعمال', href: '#risks' });
+  if (store.full?.features?.councilReqs) pages.push({ kind: 'page', name: 'قوالب المتطلبات', sub: 'متطلبات كل نوع مجلس', href: '#reqs?tpl=1' });
   if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة الكبرى', sub: 'الخريطة · شجرة', href: '#map?mt=tree' });
   /* T5: أوضاع الخريطة الثلاثة بأسمائها */
   if (hub) pages.push({ kind: 'page', name: 'خريطة العلاقات', sub: 'الخريطة · الأعمال المشتركة بين الكيانات', href: '#map?mt=rel' },
@@ -126,8 +131,8 @@ function buildIndex() {
       }
     }
   }
-  for (const o of (store.orgsEnabled ? store.orgs : [])) {   /* v6.71: «بيت الكيان» */
-    out.push({ kind:'org', name:o.name_ar, sub:'بيت الكيان', council:null, go:['org', { o:o.id }], ref:'org:' + o.id });
+  for (const o of (store.orgsEnabled ? store.orgs : [])) {   /* v6.71 */
+    out.push({ kind:'org', name:o.name_ar, sub:'كيان', council:null, go:['org', { o:o.id, f_o:o.id }], ref:'org:' + o.id });
   }
   for (const b of (store.brands || [])) {
     out.push({ kind:'brand', name:b.name, sub:'', council:null, go:['brands', { b:b.id }], ref:'brand:' + b.id });

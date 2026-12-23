@@ -22,7 +22,7 @@ import { taskPfKind, PF_ICON, PF_LABEL, PF_KINDS } from './task-pf-model.js';
 import { visibleLinks, LINK_ROLES } from './links-model.js';
 import { verdictOfData } from './health-model.js';
 import { riyadhToday } from './dates.js';
-import { createdEdges } from './created-by-model.js';   /* R4 */
+import { createdEdges, orgHref } from './created-by-model.js';   /* R4 */
 
 const S = (v) => (v == null ? '' : String(v));
 const live = (r) => !!r && !r.deleted_at && !r.archived_at && r.is_active !== false;
@@ -42,7 +42,7 @@ export function netFilters(params = {}) {
 export const nodeHref = (n) => {
   const id = enc(S(n.rid));
   switch (n.type) {
-    case 'org': return n.rid === NONE_ORG ? '#councils' : `#org?o=${id}&f_o=${id}`;
+    case 'org': return n.rid === NONE_ORG ? '#councils?f_o=&at=none' : orgHref(n.rid);
     case 'council': return `#council?id=${id}`;
     case 'portfolio': return `#portfolio?pf=${id}`;
     case 'concept': return `#concept?id=${id}`;

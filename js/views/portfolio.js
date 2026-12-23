@@ -93,7 +93,7 @@ function matchPf(store, i, f, skip = null) {
 
 
 /* v6.61: «بيت المحفظة» افتراضياً؛ الإدارة القديمة كما هي خلف «إدارة ⚙» (manage=1) و«غير مصنف» */
-/* S3: «غير مصنف» بلا كيان: منظومة قيمة › كل المحافظ › غير مصنف */
+/* S3: «غير مصنف» بلا كيان: الكيانات › كل المحافظ › غير مصنف */
 export function renderPortfolioDetail(root, store, router, params = {}) {
   const pf = params.pf && params.pf !== UNCAT ? (store.full?.portfolios || store.state.portfolios || []).find(p => String(p.id) === String(params.pf)) : null;
   /* P1b: «الإدارة» تحرير كلها، فـ«القيادة» تعرض بيت المحفظة ولو كان الرابط manage=1 */

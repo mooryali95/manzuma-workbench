@@ -16,7 +16,7 @@ import { trackCouncil } from '../terms.js';   /* T3 */
 import { groupByEntity, entityLabeler, isTopLevel } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, isOwnerOf } from '../components/entity-groups.js';
 import { resolveKind } from '../kind-model.js';
-import { resolveLevel, portfoliosTitle } from '../level-model.js';   /* S2 · R1 */
+import { resolveLevel, worksTitle } from '../level-model.js';   /* S2 · R1 */
 import { effectiveParams } from '../scope.js';
 import { portfolioFinance, groupByItem, valueCostPoints, quadrantOf, QUADRANTS, fmtPct, fmtSAR, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER, withoutAmounts } from '../finance-model.js';   /* v6.70 */
 import { todayISO, LEVEL } from '../tasks-model.js';
@@ -55,6 +55,7 @@ import { renderWorksTable } from '../components/works-table.js';   /* R5 */
 import { scopeKpis } from '../components/scope-kpis.js';   /* T1 */
 import { basisNote } from '../kpi-model.js';
 import { basisChip, glossaryHtml } from '../components/kpi-glossary.js';
+import { orgHref } from '../created-by-model.js';
 
 export function renderBoard(root, store, router, params = {}, opts = {}) {
   const lead = isLeadView(opts);   /* R2: «القيادة» بطاقات وملخص بلا أدوات؛ «التشغيل» الأدوات كاملة */
@@ -91,12 +92,12 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     <div class="bd-group bd-views" role="group" aria-label="العرض">
       <button type="button" class="bd-g${view === 'rows' ? ' on' : ''}" data-v="rows" aria-pressed="${view === 'rows'}">صفوف</button>
       <button type="button" class="bd-g${view === 'matrix' ? ' on' : ''}" data-v="matrix" aria-pressed="${view === 'matrix'}">مصفوفة</button>
-      ${store.orgsEnabled ? '<a class="bd-g" href="#lenses?lv=pf" data-compare-link>مقارنة الكيانات</a>' : ''}
+      ${store.orgsEnabled ? '<a class="bd-g" href="#councils?gv=pf&f_o=" data-compare-link>كل المحافظ</a>' : ''}
       ${finOn ? `<button type="button" class="bd-g${view === 'value' ? ' on' : ''}" data-v="value" aria-pressed="${view === 'value'}">مصفوفة القيمة مقابل التكلفة</button>` : ''}
     </div>
     ${view === 'rows' ? `<label class="bd-gc"><input type="checkbox" class="bd-gc-in"${gc ? ' checked' : ''}> تجميع بالمجلس</label>` : ''}
     ${view === 'rows' && store.orgsEnabled ? `<label class="bd-gc bd-gby">تجميع حسب:
-      <select class="bd-gby-in" aria-label="تجميع حسب"><option value="">—</option>${Object.entries(GROUP_BY).filter(([k]) => k !== 'ckind').map(([k, l]) => `<option value="${k}"${gby === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>${store.orgsEnabled ? ' <a class="bd-gc" href="#lenses?lv=council" data-ckind-link>المجالس بالنوع ←</a>' : ''}` : ''}
+      <select class="bd-gby-in" aria-label="تجميع حسب"><option value="">—</option>${Object.entries(GROUP_BY).filter(([k]) => k !== 'ckind').map(([k, l]) => `<option value="${k}"${gby === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></label>` : ''}
     ${view === 'rows' && finOn ? `<div class="bd-cols" role="group" aria-label="أعمدة إضافية">${FIN_COLS.map(([k, l]) =>
       `<label class="bd-gc"><input type="checkbox" data-col="${k}"${cols.has(k) ? ' checked' : ''}> ${esc(l)}</label>`).join('')}</div>` : ''}
   </div>`;
@@ -151,7 +152,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     const cards = R.rows.filter(r => !r.synthetic);
     root.innerHTML = `<section class="bd-page lead-page" data-lead-page="board">
     <header class="bd-head">
-      <div><h1>الأعمال · ${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
+      <div><h1>${esc(store.orgsEnabled ? worksTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'الأعمال')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
     </header>
     <p class="lead-summary" data-lead-summary>${esc(leadTallyLine(t))}</p>
     ${kpiHtml}
@@ -166,7 +167,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
   }
   root.innerHTML = `<section class="bd-page">
     <header class="bd-head">
-      <div><h1>الأعمال · ${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
+      <div><h1>${esc(store.orgsEnabled ? worksTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'الأعمال')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
       ${tools}
     </header>
     ${kpiHtml}
@@ -197,12 +198,12 @@ function orgMatrixHtml(store, rows) {
   const M = orgKindMatrix(store, rows);
   if (!M.rows.length || !M.cols.length) return '<div class="bd-empty"><p>لا كيانات بعد.</p><small>رتّب الهيكل من «الإدارة ← الهيكل ← معالج الهيكل».</small></div>';
   const head = `<tr><th scope="col" class="bd-corner">الكيان</th>${M.cols.map(c => `<th scope="col" data-kind="${attr(c.id)}">${c.color ? `<i class="bd-dot kind-${attr(c.color)}"></i>` : ''}محافظ ${esc(nm(c.name))}</th>`).join('')}</tr>`;
-  const body = M.rows.map(r => `<tr data-org="${attr(r.id)}"><th scope="row"><a href="${r.id.startsWith('_') ? '#board' : '#org?o=' + attr(encodeURIComponent(r.id))}">${esc(nm(r.name))}</a></th>${M.cols.map(c => {
+  const body = M.rows.map(r => `<tr data-org="${attr(r.id)}"><th scope="row"><a href="${attr(r.id.startsWith('_') ? '#councils?f_o=&at=none' : orgHref(r.id))}">${esc(nm(r.name))}</a></th>${M.cols.map(c => {
     const x = r.cells.get(c.id);
     if (!x) return `<td class="xm-cell is-empty" data-cell="${attr(c.id)}">—</td>`;
     const lab = `${HEALTH_LABEL[x.dot] || ''}${x.score != null ? ` · ${x.score}٪ على المسار` : ''} · ${count(x.n, 'work')}`;
     return `<td class="xm-cell" data-cell="${attr(c.id)}" data-dot="${attr(x.dot)}" title="${attr(x.pfs.map(p => p.name).join('، '))}">
-      <a href="${x.pfs.length === 1 ? '#portfolio?pf=' + attr(encodeURIComponent(x.pfs[0].id)) : '#board?' + attr(new URLSearchParams({ ...(r.id.startsWith('_') ? {} : { f_o: r.id }), f_pf: x.pfs.map(p => p.id).join(',') }))}" aria-label="${attr(r.name + ' · ' + c.name + ': ' + lab)}">
+      <a href="${x.pfs.length === 1 ? '#portfolio?pf=' + attr(encodeURIComponent(x.pfs[0].id)) : '#board?' + attr(new URLSearchParams({ f_o: r.id.startsWith('_') ? '' : r.id, f_pf: x.pfs.map(p => p.id).join(',') }))}" aria-label="${attr(r.name + ' · ' + c.name + ': ' + lab)}">
         <i class="bd-hdot ${attr(x.dot)}" aria-hidden="true"></i><b class="tnum">${x.score == null ? '—' : x.score + '٪'}</b><small class="tnum">${x.n}</small></a></td>`;
   }).join('')}</tr>`).join('');
   return `<section class="xm card" aria-label="مقارنة الكيانات بالمسارات">

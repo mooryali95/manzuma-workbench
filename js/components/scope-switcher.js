@@ -88,8 +88,7 @@ function render() {
           <span class="ss-ic" aria-hidden="true">${icon('org')}</span>
           <span class="ss-name">${esc(nm(o.name))}<small>${esc(count(o.councils, ['مجلس', 'مجلسان', 'مجالس', 'مجلساً']))}</small></span>
           ${o.late ? `<span class="ss-late" title="${attr(lateLabel(o.late))}">${o.late}</span>` : ''}
-          ${o.current ? '<span class="ss-check" aria-hidden="true">✓</span><span class="sr-only">(الحالي)</span>' : ''}
-          <a class="ss-home" href="#org?o=${attr(encodeURIComponent(o.id))}" data-home="${attr(o.id)}">بيت الكيان</a></li>`);
+          ${o.current ? '<span class="ss-check" aria-hidden="true">✓</span><span class="sr-only">(الحالي)</span>' : ''}</li>`);
       }
     }
     const curOrg = m.orgs.find(o => o.current);
@@ -175,12 +174,16 @@ function activate(el) {
   const act = el.dataset.act, id = el.dataset.id, r = S.router, st = S.store;   /* go() يُغلق المبدّل (S=null) قبل التنفيذ */
   const nav = (view, params) => r?.navigate ? r.navigate(view, params) : (location.hash = view + (params ? '?' + new URLSearchParams(params) : ''));
   if (act === 'pf') { pushRecent(id); go(() => nav('portfolio', { pf: id })); }
-  /* R6: على «كل المحافظ» فلتر المجلس وسم السياق xc؛ «الكل» والكيان يسقطانه كما يسقطان مجلس النطاق */
-  else if (act === 'all') { dropContextCouncil(); go(() => nav('board', setScope(st, {}))); }   /* «الكل» صريح يمسح المحفوظ */
-  else if (act === 'council') go(() => nav('board', setScope(st, { c: [id] })));
-  else if (act === 'org') { dropContextCouncil(); go(() => nav('board', setScope(st, { o: [id] }))); }   /* الكيان يمسح المجلس والمحفظة */
+  else if (act === 'all' || act === 'council' || act === 'org') openPlace(act, id, st, nav);
   else if (act === 'item') go(() => nav('item', { id }));
-  else if (act === 'warn') go(() => nav('councils'));
+  else if (act === 'warn') go(() => nav('councils', { f_o: '' }));
+}
+/* كل صف يفتح صفحة ما فيه: «كل المحافظ»، أو المجلس، أو الكيان. و«الكل» والكيان يسقطان وسم المجلس xc ومجلس النطاق المحفوظ */
+function openPlace(kind, id, store, nav) {
+  if (kind === 'council') return go(() => { setScope(store, { c: [id] }); nav('council', { id }); });
+  dropContextCouncil();
+  if (kind === 'org') return go(() => nav('org', { o: id, f_o: setScope(store, { o: [id] }).f_o }));
+  return go(() => nav('councils', { gv: 'pf', f_o: setScope(store, {}).f_o }));
 }
 
 function toggleCouncil(id) {
@@ -299,17 +302,9 @@ export function openScopeSwitcher({ store, router, anchor = null, access = null,
       e.stopPropagation();
       const lv = cr.dataset.crumb, cid = cr.dataset.id;
       const nav = (view, params) => router?.navigate ? router.navigate(view, params) : (location.hash = view + (params ? '?' + new URLSearchParams(params) : ''));
-      if (lv === 'group') go(() => nav('board', setScope(store, {})));
-      else if (lv === 'org') go(() => nav('board', setScope(store, { o: [cid] })));   /* نفس وجهة صف الكيان */
-      else if (lv === 'council') go(() => nav('board', setScope(store, { c: [cid] })));
+      if (lv === 'group') openPlace('all', '', store, nav);
+      else if (lv === 'org' || lv === 'council') openPlace(lv, cid, store, nav);   /* وجهة الصف نفسها */
       else if (lv === 'portfolio') go(() => nav('portfolio', { pf: cid }));
-      return;
-    }
-    const home = t.closest('[data-home]');   /* v6.71: «بيت الكيان» رابط ثانوي في صف الكيان */
-    if (home) {
-      e.preventDefault(); e.stopPropagation();
-      const id = home.dataset.home;
-      go(() => router?.navigate ? router.navigate('org', { o: id }) : (location.hash = 'org?o=' + encodeURIComponent(id)));
       return;
     }
     const tg = t.closest('[data-toggle]');

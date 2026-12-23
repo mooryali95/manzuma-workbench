@@ -18,6 +18,7 @@ import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { orgHref } from '../created-by-model.js';
 
 const enc = (v) => encodeURIComponent(String(v));
 export const JOURNEY_SETUP = '<div class="tk-setup" data-bj-setup>لتفعيل رحلة البراند وعلاقاته بالكيانات طبّق ترحيل <code>supabase/migrations/v6_103_brand_journey.sql</code> ثم أعد التحميل.</div>';
@@ -84,7 +85,7 @@ export function journeyHtml(store, b, originId) {
       <section aria-label="الكيانات">
         <h3 class="tk-gh">الكيانات <span class="tk-count">${rels.length}</span></h3>
         ${rels.length ? `<ul class="bj-rels">${rels.map(r => `<li class="bj-rel" data-rel="${attr(r.orgId)}" data-kind="${attr(r.kind || '')}">
-          <a href="#org?o=${attr(enc(r.orgId))}">${esc(nm(r.orgName))}</a>
+          <a href="${attr(orgHref(r.orgId))}">${esc(nm(r.orgName))}</a>
           ${r.primary || !can ? `<span class="kind-chip">${esc(r.kindLabel)}</span>`
             : `<select class="bj-sel" data-rel-kind="${attr(r.id)}" aria-label="${attr('نوع العلاقة مع ' + r.orgName)}">${kindOpts(r.kind)}</select>
                <button class="btn sm ghost" type="button" data-rel-del="${attr(r.id)}" aria-label="${attr('أزل العلاقة مع ' + r.orgName)}">✕</button>`}
@@ -110,7 +111,7 @@ export function journeyHtml(store, b, originId) {
         ${cs.length ? `<ul class="bj-councils">${cs.map(c => `<li data-bj-council="${attr(c.id)}" data-direct="${c.direct}">
           ${sOn ? seatArcSvg(c.seats, { label: c.name }) : ''}
           <div class="bj-council-info">
-            ${related && c.orgName ? `<a class="bj-host" href="#org?o=${attr(enc(c.council.org_id))}">${esc(nm(c.orgName))}</a>` : ''}
+            ${related && c.orgName ? `<a class="bj-host" href="${attr(orgHref(c.council.org_id))}">${esc(nm(c.orgName))}</a>` : ''}
             <a class="bj-seat-link" href="#council?id=${attr(enc(c.id))}&sec=seats">${esc(nm(c.name))}${gap(c)}</a>
             ${related ? why(c) : ''}
             <small class="bj-line tnum" data-bj-line>${esc(progressLine(sOn ? c.seatSum : null, rOn ? c.reqSum : null))}</small></div>

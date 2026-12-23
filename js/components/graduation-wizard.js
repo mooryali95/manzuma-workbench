@@ -11,6 +11,7 @@ import { toastUndo, toastFail, toastError } from './toast.js';
 import { dualDate } from '../dates.js';
 import { prefs } from '../prefs.js';
 import { guardEdit } from './edit-guard.js';
+import { orgHref } from '../created-by-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 /* الوضع المحلي بلا مصادقة: مرآة الدور من mw-local-access (كما في brand-journey-actions) */
@@ -28,7 +29,7 @@ export function canGraduate(store, product) {
 
 export function graduatedBadgeHtml(store, product) {
   const o = (store?.full?.orgs || []).find(x => S(x.id) === S(product?.graduated_to_org_id) && !x.deleted_at);
-  return o ? `<a class="it-chip is-good" data-graduated href="#org?o=${attr(encodeURIComponent(o.id))}">🎓 تخرّج إلى ${esc(nm(o.name_ar))}</a>` : '';
+  return o ? `<a class="it-chip is-good" data-graduated href="${attr(orgHref(o.id))}">🎓 تخرّج إلى ${esc(nm(o.name_ar))}</a>` : '';
 }
 
 export function openGraduationWizard(store, product, after) {

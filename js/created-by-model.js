@@ -13,11 +13,11 @@ import { RELATION_LABEL } from './graduation-model.js';
 import { brandRelations } from './brand-journey-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
-const enc = encodeURIComponent;
 const byId = (rows, id) => (id == null || id === '' ? null : (rows || []).find(r => S(r.id) === S(id)) || null);
 const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const liveBrand = (b) => !!b && !b.deleted_at && !b.archived_at && b.is_active !== false;
-export const orgHref = (id) => `#org?o=${enc(S(id))}&f_o=${enc(S(id))}`;
+/* رابط صفحة الكيان، الواحد في كل المنصة: orgHref(id) · orgHref(id, 'councils') تبويب · orgHref(id, { f_b }) معاملات */
+export const orgHref = (id, extra = {}) => '#org?' + new URLSearchParams({ o: S(id), f_o: S(id), ...(typeof extra === 'string' ? { tab: extra } : extra) });
 export const brandHref = (b, orgId) => '#brands?' + new URLSearchParams({ b: S(b.id), f_o: S(orgId || b.org_id || ''), f_b: S(b.id) }).toString();
 
 function productOf(full, id) {

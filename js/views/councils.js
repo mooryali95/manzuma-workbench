@@ -35,6 +35,7 @@ import { scopeKpis, scopeVerdict, verdictLine } from '../components/scope-kpis.j
 import { basisChip, glossaryHtml, decHref } from '../components/kpi-glossary.js';
 import { createdHtml } from '../components/created-by.js';
 import { boardContext, contextCards } from '../components/board-context.js';
+import { NO_ORG_LABEL } from '../entity-group-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const SCOPE_KEYS = ['f_o', 'f_c', 'f_pf', 'f_b', 'f_e'];
@@ -241,7 +242,7 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
         ...(store.full.features?.councilSeats ? [{ name:'seat_count', label:'عدد المقاعد', type:'number', min:1, max:30, value:c?.seat_count ?? 6 }] : []),
         ...(store.full.features?.brandJourney ? [{ name:'brand_id', label:'البراند المرتبط', type:'select', value:c?.brand_id || '',
           options:[{ value:'', label:'بلا براند' }, ...(store.brands || []).map(b => ({ value:b.id, label:b.name }))] }] : []),
-        { name:'org_id', label:'الكيان المالك', type:'select', required:true, value:place, options:[{ value:'', label:'اختر الكيان أو النطاق العام' }, { value:'__general', label:'عام · منظومة قيمة' }, ...store.orgs.map(o => ({ value:o.id, label:o.name_ar }))] },
+        { name:'org_id', label:'الكيان المالك', type:'select', required:true, value:place, options:[{ value:'', label:'اختر الكيان' }, { value:'__general', label:NO_ORG_LABEL }, ...store.orgs.map(o => ({ value:o.id, label:o.name_ar }))] },
         { name:'kind', label:'نوع المجلس', type:'select', value:c?.kind || kind, options:[{ value:'', label:'—' }, ...store.councilKinds.map(k => ({ value:k.id, label:k.label_ar }))] }
       ] : [])
     ],

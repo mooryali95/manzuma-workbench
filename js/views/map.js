@@ -149,11 +149,11 @@ export function renderMap(root, store, router, params = {}, access = {}) {
             ${N.status ? `<span class="mp-chip"><i class="mp-dot mp-dot-${attr(N.status)}" aria-hidden="true"></i>${statusView(N.status).t}</span>` : ''}
             ${ent ? `<span class="mp-chip">🤝 ${esc(nm(ent.name_ar))}${N.clientStatus && CLIENT_STATUS[N.clientStatus] ? ' · ' + CLIENT_STATUS[N.clientStatus] : ''}</span>` : ''}
             ${N.owner ? `<span class="mp-chip">👤 ${esc(N.owner)}</span>` : ''}
-            ${brand ? `<a class="mp-chip" href="#brands">◆ ${esc(nm(brand.name))}</a>` : ''}
+            ${brand ? `<a class="mp-chip" href="#brands?b=${attr(encodeURIComponent(brand.id))}">◆ ${esc(nm(brand.name))}</a>` : ''}
             ${N.line ? `<span class="mp-chip mp-line" title="الخط (المفهوم)">〰 ${esc(nm(N.line.name))}</span>` : ''}
           </div>
           <div class="mp-actions">
-            ${N.level !== 'cmo' ? `<a class="btn primary" href="${attr(N.href)}">↗ فتح صفحته</a>` : `<a class="btn primary" href="#councils">↗ المجالس</a>`}
+            ${N.level !== 'cmo' ? `<a class="btn primary" href="${attr(N.href)}">↗ فتح صفحته</a>` : `<a class="btn primary" href="#councils?f_o=">↗ الكيانات</a>`}
             ${isItem && N.planId ? `<button class="btn" type="button" data-plan="open" data-id="${attr(N.id)}">↗ فتح ${planWord}</button>` : ''}
             ${isItem && !N.planId && canWrite ? `<button class="btn" type="button" data-plan="create" data-id="${attr(N.id)}">＋ إنشاء ${planWord}</button>
               <button class="btn" type="button" data-plan="link" data-id="${attr(N.id)}">🔗 ربط ${planWord}</button>` : ''}

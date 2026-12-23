@@ -12,14 +12,15 @@ import { councilHref } from './council-card-model.js';
 import { associatedCouncils } from './structure-plan.js';
 import { applyLevel } from './level-model.js';
 import { resolveHome } from './hierarchy-model.js';
-import { stripOrgSuffix, fixCouncilName } from './terms.js';
+import { stripOrgSuffix, fixCouncilName, bareName as bare } from './terms.js';
+import { orgHref } from './created-by-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const enc = encodeURIComponent;
 export const MAX_DOTS = 12;   /* فوقها النص وحده */
 
 /* رابط صفحة الكيان (وتبويب فيها) */
-export const orgHref = (id, extra = {}) => '#org?' + new URLSearchParams({ o: S(id), f_o: S(id), ...extra });
+export { orgHref };
 
 /* أعمال الصفحة المعدودة، صفوفاً خاماً */
 export const countedRows = (ctx) => ctx.works || [...ctx.worksByPf.values()].flat().map(w => ctx.items.get(w.id).r);
@@ -58,7 +59,6 @@ export function worksPerCouncil(ctx) {
 }
 
 /* اسم المجلس يُذكر حين يزيد على نوعه («المجلس التأسيسي — CMO» لا يزيد على «تأسيس») */
-const bare = (s) => S(s).replace(/[أإآ]/g, 'ا').replace(/مجلس/g, ' ').replace(/[—–\-·()]/g, ' ').split(/\s+/).map(w => w.replace(/^ال/, '').replace(/(.{4,})ي$/, '$1')).filter(Boolean).join(' ');
 const nameAdds = (name, orgName, label) => {
   const own = bare(orgName), n = bare(stripOrgSuffix(fixCouncilName(name), orgName));
   return ![bare(label), `${bare(label)} ${own}`.trim()].includes(n);

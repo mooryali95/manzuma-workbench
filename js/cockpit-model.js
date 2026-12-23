@@ -25,6 +25,7 @@ import { visibleWorks, seesPortfolios } from './visible-works.js';
 import { councilHref } from './council-card-model.js';   /* T4 */
    /* L3: المصفاة الواحدة */
 import { ctxHref, activeFilter, isDefaultCtx } from './context-model.js';
+import { orgHref } from './created-by-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const nameOf = (r) => r?.name_ar || r?.name || '';
@@ -172,7 +173,8 @@ export function buildCockpit(full = {}, opts = {}) {
       const one = g.councils.length === 1;
       needs.push({ type: 'reqs', key: (g.follow ? 'reqs-f:' : 'reqs:') + g.title, follow: g.follow, weight: g.councils.length + g.overdue, title: g.title,
         sub: one ? `ناقص في ${nameOf(g.councils[0])}` : `ناقص في ${g.councils.length === 2 ? 'مجلسين' : count(g.councils.length, 'council')}`,
-        href: one ? councilHref(g.councils[0].id, 'reqs') : '#reqs', cids: g.councils.map(c => S(c.id)), ref: g.title, overdue: g.overdue });
+        href: one ? councilHref(g.councils[0].id, 'reqs') : level.orgId ? orgHref(level.orgId, { tab: 'councils', cv: 'reqs', ...(level.brandId ? { f_b: S(level.brandId) } : {}) })
+          : '#councils?' + new URLSearchParams({ gv: 'councils', cv: 'reqs', f_o: '', ...(level.brandId ? { f_b: S(level.brandId) } : {}) }), cids: g.councils.map(c => S(c.id)), ref: g.title, overdue: g.overdue });
     }
   }
   /* ⚖ الخطة المقترحة: للمالك وحده (الاعتماد من لوحة المجلس) */

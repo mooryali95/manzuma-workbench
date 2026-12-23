@@ -12,6 +12,7 @@
  * مختبر في tests/journey-model.test.mjs.
  */
 import { resolveHome } from './hierarchy-model.js';
+import { orgHref } from './created-by-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const WORK_TABLES = ['products', 'initiatives', 'projects'];
@@ -63,7 +64,7 @@ export function buildJourney(full, { kind = 'item', id } = {}, opts = {}) {
     const d = decisionStep(f, p); if (d) out.push(d);
     out.push({ key: 'product', icon: '💡', label: `منتج «${S(p.name || p.name_ar)}»`, href: `#item?id=${enc(p.id)}` });
     out.push({ key: 'org', icon: '🎓', label: `كيان «${S(org.name_ar || org.name)}»`, date: org.born_at || null,
-      href: `#org?o=${enc(org.id)}`, current: true });
+      href: orgHref(org.id), current: true });
     return out.filter(can);
   }
   const hit = findItem(f, id);
@@ -85,11 +86,11 @@ export function buildJourney(full, { kind = 'item', id } = {}, opts = {}) {
   }
   const g = product ? find(f.orgs, product.graduated_to_org_id) : null;
   if (alive(g) && isProduct) {
-    out.push({ key: 'org', icon: '🎓', label: `كيان «${S(g.name_ar || g.name)}»`, date: g.born_at || null, href: `#org?o=${enc(g.id)}` });
+    out.push({ key: 'org', icon: '🎓', label: `كيان «${S(g.name_ar || g.name)}»`, date: g.born_at || null, href: orgHref(g.id) });
   } else if (isDone(it)) {
     out.push({ key: 'done', icon: '✅', label: 'الإنجاز', date: it.done_at || null, href: `#item?id=${enc(it.id)}` });
   } else if (alive(g)) {
-    out.push({ key: 'org', icon: '🎓', label: `كيان «${S(g.name_ar || g.name)}»`, date: g.born_at || null, href: `#org?o=${enc(g.id)}` });
+    out.push({ key: 'org', icon: '🎓', label: `كيان «${S(g.name_ar || g.name)}»`, date: g.born_at || null, href: orgHref(g.id) });
   }
   return out.filter(can);
 }

@@ -106,7 +106,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true,readOn
       grid(groups.map(o=>({o,list:councils.filter(c=>(c.org_id||'')===o.id)})).filter(g=>!scoped||g.list.length)
       .map(({o,list})=>`<section class="vs-org" data-drop-o="${attr(o.id)}"><h3>${o.id?`<a href="${link('org',{o:o.id,f_o:o.id,look:'tree'})}">${esc(title(o))} ←</a>`:NO_ORG_LABEL}</h3>${list.map(branch).join('') || '<p>لا مجالس بعد</p>'}</section>`).join(''));
   } else if(mode==='grid'){
-    scene.innerHTML=more('board',{},'لوحة المحافظ')+' '+(org?more('org',{o:org.id,tab:'portfolios'},'محافظ الكيان'):more('councils',{gv:'pf',f_o:''},'كل المحافظ'))+
+    scene.innerHTML=more('board',{},'الأعمال')+' '+(org?more('org',{o:org.id,tab:'portfolios'},'محافظ الكيان'):more('councils',{gv:'pf',f_o:''},'كل المحافظ'))+
       grid(portfolios.map(p=>`<section class="vs-org"><small>${esc(orgName(byId.get(p.council_id)))} · ${esc(title(byId.get(p.council_id)))}</small>${portfolio(p)}</section>`).join(''));
   } else if(mode==='orbit'){
     const orbitScope = {...scope,...(council?{c:council.id}:{}),...(pf?{pf:pf.id}:{})};
