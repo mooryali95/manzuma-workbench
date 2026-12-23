@@ -111,7 +111,7 @@ try {
       await go(page, '#board', 'org_a');
       check((await text(page, '.bd-head h1')) === 'الأعمال · الأهلية للأيتام', 'الكيان: «الأعمال · الأهلية للأيتام»', await text(page, '.bd-head h1'));
       await go(page, '#matrix', 'org_a');
-      check((await text(page, '.mx-crumbs a')) === 'الأهلية للأيتام', 'رأس المصفوفة باسم المستوى', await text(page, '.mx-crumbs a'));
+      check(/^الكيانات\s*›?\s*الأهلية للأيتام/.test(await text(page, '#page-crumbs')), 'رأس المصفوفة باسم المستوى (مسار الصفحة الموحّد)', await text(page, '#page-crumbs'));
       await go(page, '#workshops', null);
       check((await text(page, '.breadcrumb a')) === 'الأدوات', 'مسار الورش يبدأ بـ«الأدوات»', await text(page, '.breadcrumb a'));
       /* (4) صيغة التاريخ الواحدة */

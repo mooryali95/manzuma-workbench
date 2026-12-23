@@ -20,7 +20,7 @@ import { pageDate } from '../dates.js';
 import { count } from '../ar.js';
 import { healthListHref } from '../dash-model.js';
 import { pulseHref, NEED_TYPES } from '../cockpit-model.js';
-import { ctxHref, orgsInFilter, taggedCouncils } from '../context-model.js';
+import { ctxHref, isTagged, orgsInFilter, taggedCouncils } from '../context-model.js';
 import { verdictTally } from '../health-model.js';
 import { resolveLevel, TOP, nameAtLevel, liveBrand, brandLiveOrgs } from '../level-model.js';
 import { seatsOn } from '../seats-model.js';
@@ -167,7 +167,7 @@ function entityHtml(store, r, { level, lead, canAdd, isOwner, seePf, neither, in
   const slots = [...new Set(r.councils.map(c => c.slot))];
   const head = r.noOrg ? `<h3 class="eb-name">بلا كيان</h3>${isOwner && !lead ? '<a class="eg-move" href="#build?at=setup" data-eg-move>انقل إلى كيان…</a>' : ''}`
     : `<h3 class="eb-name"><a href="${attr(org())}">${esc(nm(r.name))}</a></h3>
-      ${neither || !e.verdict.head ? '' : `<p class="eb-verdict" data-entity-verdict="${attr(e.verdict.tone)}" title="${attr(e.verdict.text)}"><span aria-hidden="true">${e.verdict.icon}</span> <span class="eb-vt">${esc(e.verdict.head)}</span></p>`}
+      ${neither || !e.verdict.head ? '' : `<p class="eb-verdict" data-entity-verdict="${attr(e.verdict.tone)}" title="${attr(e.verdict.text)}"><span aria-hidden="true">${e.verdict.icon}</span> <span class="eb-vt">${esc(e.verdict.head)}${isTagged() ? ' <small>(ضمن الفلتر)</small>' : ''}</span></p>`}
       ${neither || !e.numbers.length ? '' : `<ul class="eb-nums" role="list">${e.numbers.map(x => `<li><a class="eb-num ${attr(x.key)}${x.n ? '' : ' zero'}" href="${attr(back(pulseHref(x.key, { orgId: r.id, brandId: level.brandId })))}" data-dr="${attr(`n:${x.key}|${r.id}`)}" data-entity-num="${attr(x.key)}" data-n="${x.n}">${esc(NUM[x.key])} <b class="tnum">${x.n}</b></a></li>`).join('')}</ul>`}
       ${sums ? `<p class="eb-sums tnum">${esc(sums)}</p>` : ''}${links.length ? `<p class="eb-links tnum">${links.join('')}</p>` : ''}${type}`;
   return `<article class="eb-row${e?.outside ? ' out' : ''}${seePf ? '' : ' nopf'}" data-entity="${attr(r.id)}"${r.noOrg ? ' id="no-org" tabindex="-1"' : ''}${e?.outside ? ' data-outside' : ''} aria-label="${attr(nm(r.name))}">

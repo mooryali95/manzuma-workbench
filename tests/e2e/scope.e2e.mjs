@@ -468,8 +468,11 @@ async function s9(page) {
     check(/بصيرة/.test(await chipText(page)), `الشارة صادقة في ${h}`, await chipText(page));
   }
   await gotoHash(page, '#councils?gv=councils&f_o=&fq=&f_c=council_basira,');
+  await page.waitForSelector('.cc-card', { timeout: 8000 }).catch(() => {});
   check(await page.locator('.cc-card').count() === 1 && await page.locator('.cc-card[data-cc="council_basira"] [data-cc-seats]').count() === 1, '«كل المجالس» بمجلس النطاق: بطاقته ومقاعده وحدها', String(await page.locator('.cc-card').count()));
-  await gotoHash(page, '#councils');
+  check(/بصيرة/.test(await chipText(page)), 'والشارة تسمّي المجلس', await chipText(page));
+  await gotoHash(page, '#councils?gv=councils&f_o=');
+  await page.waitForSelector('.cc-card', { timeout: 8000 }).catch(() => {});
   check(await page.locator('.cc-card').count() >= 7, 'والتبويب يفتح كل المجالس (لا يحصرها النطاق المحفوظ)', String(await page.locator('.cc-card').count()));
   await gotoHash(page, '#tasks?f_c=council_manzuma,council_basira');
   check(/مجلسان/.test(await chipText(page)), 'عدة مجالس ← «مجلسان» لا «كل المحافظ»', await chipText(page));

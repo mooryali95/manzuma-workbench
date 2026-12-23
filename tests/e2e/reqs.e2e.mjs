@@ -53,10 +53,12 @@ async function ra(page) {
   check(await page.locator('.rq-row').count() === 3, 'صف لكل مجلس');
   check(await page.locator('.rq-row[data-council="council_b"] .rq-cell[data-overdue="1"]').count() === 1, 'حلقة «متأخر» على متطلب فات موعده');
   check(/الأكثر نقصاً/.test((await page.locator('[data-agg]').allInnerTexts()).join(' ')), 'رأس المجموعة بملخصه');
+  /* «كل المجالس» بالنوع افتراضاً: العدسة الأخرى تُكتب في الرابط، والعودة إلى الافتراضي تحذفها منه */
+  check(/ql=org/.test(await page.evaluate(() => location.hash)), 'العدسة في الرابط', await page.evaluate(() => location.hash));
   await page.locator('[data-lens="kind"]').click(); await page.waitForTimeout(400);
-  check(/ql=kind/.test(await page.evaluate(() => location.hash)), 'العدسة في الرابط');
+  check(!/ql=/.test(await page.evaluate(() => location.hash)) && await page.locator('[data-lens="kind"][aria-checked="true"]').count() === 1, 'والافتراضي (النوع) بلا مفتاح', await page.evaluate(() => location.hash));
   const kg = await page.locator('.rq-grp-n').allInnerTexts();
-  check(kg[0] === 'تنفيذي' && kg[1] === 'تأسيس', 'التجميع بنوع المجلس', kg.join('|'));
+  check(kg[0] === 'تنفيذي' && kg[1] === 'تأسيسي', 'التجميع بنوع المجلس', kg.join('|'));
   check(await page.locator('tbody[data-group="founding"] .rq-row').count() === 2, 'مجالس التأسيس من كيانين معاً');
   check(/رواد/.test(await page.locator('.rq-row[data-council="council_b"] .rq-cn small').innerText()), 'الصف موسوم بكيانه');
   await page.locator('[data-f="qo"]').check(); await page.waitForTimeout(400);

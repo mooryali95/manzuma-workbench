@@ -70,8 +70,8 @@ async function sa(page) {
   const all = await page.locator('.cc-card').evaluateAll(els => els.map(e => e.innerText.replace(/\s+/g, ' ')));
   const cards = [all.find(t => /الأهلية/.test(t)), all.find(t => /الأمناء/.test(t))];
   check(all.length === 2, 'بطاقتان للمجلسين', String(all.length));
-  check(/مثبت 1 من 6/.test(cards[0] || '') && !/مكتمل ✓/.test(cards[0] || ''), 'مقاعد «مجلس الأهلية» 1 من 6 وغير مكتمل', short(cards[0], 160));
-  check(/مثبت 2 من 3/.test(cards[1] || ''), 'مجلس بثلاثة مقاعد يُحسب من عدده', short(cards[1], 160));
+  check(/مثبت 1 · مقترح 1 · شاغر 4/.test(cards[0] || '') && !/مكتمل ✓/.test(cards[0] || ''), 'مقاعد «مجلس الأهلية» 1 من 6 وغير مكتمل', short(cards[0], 160));
+  check(/مثبت 2 · شاغر 1/.test(cards[1] || ''), 'مجلس بثلاثة مقاعد يُحسب من عدده', short(cards[1], 160));
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
 }
 

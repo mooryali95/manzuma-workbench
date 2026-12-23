@@ -115,7 +115,7 @@ try {
     for (const h of ['#home', '#councils', '#org?o=org_m&f_o=org_m', '#board', '#orbit', '#today', '#portfolio?pf=pf_m_exec']) {
       await go(page, h + (h.includes('?') ? '' : '?f_o='));
       const bad = await page.evaluate(() => [...document.querySelectorAll('[data-verdict], [data-entity-verdict], [data-ck-verdict]')].map(e => e.innerText.replace(/\s+/g, ' ')).filter(t => /على المسار، بلا/.test(t)));
-      const cards = await page.evaluate(() => [...document.querySelectorAll('[data-entity]')].map(c => ({ t: c.querySelector('[data-entity-verdict]')?.innerText || '', late: Number(c.querySelector('[data-entity-num="late"]')?.dataset.n || 0) })).filter(c => c.t));
+      const cards = await page.evaluate(() => [...document.querySelectorAll('[data-entity]')].map(c => ({ t: c.querySelector('[data-entity-verdict]')?.title || '', late: Number(c.querySelector('[data-entity-num="late"]')?.dataset.n || 0) })).filter(c => c.t));
       check(!bad.length || h === '#councils', `${h}: لا حكم «بلا أعمال متأخرة» والمتأخر أكبر من صفر`, bad[0]);
       if (h === '#councils') check(cards.length >= 4 && cards.every(c => !c.late || /متأخر/.test(c.t)), '«الكيانات»: كل صف فيه متأخر تذكره جملته', JSON.stringify(cards.find(c => c.late && !/متأخر/.test(c.t)) || cards.length));
     }
@@ -278,7 +278,9 @@ try {
     for (const f of ['', '&xt=project']) {
       const said = {};
       await go(page, '#councils?f_o=' + f);
-      said['#councils'] = await text(page, '[data-entity="org_c"] .eb-id');
+      /* الصف يعرض رأس الحكم والأرقام بجانبه، وجملته كاملة في التلميح */
+      said['#councils'] = await page.locator('[data-entity="org_c"] [data-entity-verdict]').getAttribute('title');
+      if (f) check(/ضمن الفلتر/.test(await text(page, '[data-entity="org_c"] [data-entity-verdict]')), 'والصف يقولها ظاهرة');
       for (const [h, sel] of [['#home?f_o=org_c', VERDICTS['#home']], ['#org?o=org_c', ORG_SAY], ['#matrix?f_o=org_c', VERDICTS['#matrix']], ['#orbit?f_o=org_c', VERDICTS['#orbit']]]) {
         await go(page, h + f); said[h] = await text(page, sel);
         if (/org|matrix|orbit/.test(h.split('?')[0])) check(await page.locator('#ctx-bar:not([hidden]) [data-cx-summary]').count() === 1, `${h}${f}: الفترة مكتوبة على الصفحة`);

@@ -74,7 +74,7 @@ async function s1(page) {
   check(/قرار المجلس \(2\)/.test(j[1]?.t) && j[1]?.h === '#item?id=pr_s&tab=decisions', 'قرار المجلس (2) برابط القرارات');
   check(j[2]?.cur === 'page', 'المنتج هو الصفحة الحالية');
   check(/مهام \(1\/2\)/.test(j[3]?.t) && j[3]?.h === '#tasks?node=item%3Apr_s&scope=self', 'مهام (1/2) برابط المهام المحصورة');
-  check(/كيان «كيان سند»/.test(j[4]?.t) && j[4]?.h === '#org?o=o_n', '🎓 كيان «كيان سند»');
+  check(/كيان «كيان سند»/.test(j[4]?.t) && j[4]?.h === '#org?o=o_n&f_o=o_n', '🎓 كيان «كيان سند»');
   const focusable = await S(page, () => [...document.querySelectorAll('[data-journey] a')].every(a => a.tabIndex >= 0));
   check(focusable, 'كل الخطوات روابط قابلة للتركيز');
   await page.locator('[data-journey] [data-j="tasks"] a').click(); await page.waitForTimeout(700);

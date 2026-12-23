@@ -219,6 +219,7 @@ async function e_health(page) {
   const dh = await page.locator('[data-dh="ruya-unlinked"]').innerText().catch(() => '');
   check(/برنامج التدريب الداخلي/.test(dh) && !/مشروع المالية/.test(dh), '«متعاقد بلا ربط»: w3 فقط', short(dh));
   await gotoHash(page, '#org?o=o1');
+  await page.locator('[data-og-about] > summary').click(); await page.waitForTimeout(300);   /* «عن الكيان» في «نظرة» */
   const og = await page.locator('[data-ruya-org]').innerText().catch(() => '');
   check(/مرتبط برؤية\s+2/.test(og) && /متعاقد بلا ربط\s+1/.test(og), 'بيت الكيان: 🔗 2 · ⚠ 1', short(og));
 }

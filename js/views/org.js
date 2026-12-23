@@ -89,7 +89,7 @@ export function renderOrg(root, store, router, params = {}, access = null, opts 
   const inOrgs = orgsInFilter(full);
   const E = m && entityCardModel({ card: homeCards(full, { ctx: B.ctx }).find(c => c.id === S(o.id)), lens: orgLens(full, { ctx: B.ctx }).find(x => x.id === S(o.id)), m, outside: !!inOrgs && !inOrgs.has(S(o.id)) });
   /* الاسم فوق الحكم، فلا تعيده الجملة */
-  const V = E && { ...E.verdict, text: E.verdict.text.slice(Math.max(0, E.verdict.head ? E.verdict.text.indexOf(E.verdict.head) : 0)) };
+  const V = E && { ...E.verdict, text: E.verdict.text.slice(Math.max(0, E.verdict.head ? E.verdict.text.indexOf(E.verdict.head) : 0)) + (m.filtered ? ' (ضمن الفلتر)' : '') };
   const others = store.orgs.filter(x => S(x.id) !== S(o.id) && visibleOrg(store, x.id, acc));
 
   root.innerHTML = `<section class="og-page" data-org="${attr(o.id)}" data-og-tab="${attr(tab || 'overview')}"${lead ? ' data-lead-page="org"' : ''}>
