@@ -46,8 +46,8 @@ const FIXTURE = {
     { id: 'pf_r', key: 'r', name_ar: 'محفظة نمو رواد', color: '#085041', bg_color: '#E1F5EE', sort_order: 40, council_id: 'cc', kind: 'growth' }],
   concepts: [{ id: 'k1', name: 'مفهوم التوسع', entity_type: 'مفهوم', portfolio_id: 'pf_g', council_id: 'ca', is_active: true },
     { id: 'k2', name: 'مفهوم رواد', entity_type: 'مفهوم', portfolio_id: 'pf_r', council_id: 'cc', is_active: true }],
-  products: [{ id: 'p1', name: 'منتج الخدمات الرقمية', entity_type: 'منتج', parent_id: 'k1', is_active: true, status: 'active', brand_id: 'br1' }],
-  initiatives: [{ id: 'i1', name: 'مبادرة فتح أسواق', entity_type: 'مبادرة', parent_id: 'k1', is_active: true, status: 'active' }],
+  products: [{ id: 'p1', name: 'منتج الخدمات الرقمية', entity_type: 'منتج', parent_id: 'k1', is_active: true, status: 'active' }],
+  initiatives: [{ id: 'i1', name: 'مبادرة فتح أسواق', entity_type: 'مبادرة', parent_id: 'k1', is_active: true, status: 'active', brand_id: 'br1' }],
   projects: [
     { id: 'w_late', name: 'مشروع بوابة العملاء', entity_type: 'مشروع', parent_id: 'k1', parent_item_id: 'p1', is_active: true, status: 'active', orbit_decision: 'اعتماد نطاق المرحلة الثانية' },
     { id: 'w_pf', name: 'مشروع الهيكل المؤسسي', entity_type: 'مشروع', portfolio_id: 'pf_f', is_active: true, status: 'active' },
@@ -265,6 +265,22 @@ async function works(page) {
   check(await overflow(page) <= 1, 'لا تمرير أفقي بكل الأقسام مفتوحة');
 }
 
+async function levels(page) {
+  console.log(`${TAG} (م) المستوى المحفوظ والبراند`);
+  const saved = () => page.evaluate(k => JSON.stringify(JSON.parse(localStorage.getItem(k) || '{}').o || []), 'mi_scope');
+  await go(page, '#org?o=org_m'); await go(page, '#council?id=cc');
+  check(await saved() === '["org_r"]', 'فتح المجلس اختيار صريح: يُحفظ كيانه', await saved());
+  const tab = await page.context().newPage();
+  await tab.goto(`${base}/index.html#council?id=ca`); await tab.waitForSelector('[data-council-page]', { timeout: 15000 }); await tab.waitForTimeout(500);
+  check(await saved() === '["org_r"]' && /منظومة/.test(await txt(tab, '#level-bar')), 'رابط مشارَك في تبويب جديد: كيانه للتبويب ولا يُحفظ', await saved());
+  await tab.close();
+  await go(page, '#council?id=ca&f_o=org_m&f_b=br1');
+  const say = await sayOf(page);
+  check(/ينقصه 3 مقاعد/.test(say) && !/عمل واحد متأخر/.test(say), 'مستوى البراند: المقاعد للمجلس كله والمتأخر لأعمال البراند وحدها', say);
+  check(/الأعمال 1$|الأعمال 1 /.test(await txt(page, '.gv-jump')) && await page.locator('[data-gv-work="w_late"][data-dim="out"]').count() === 1 && /خارج البراند/.test(await page.locator('[data-gv-work="w_late"]').textContent()), 'وغيرها خافت «خارج البراند» بلا عدّ', await txt(page, '.gv-jump'));
+  await go(page, '#org?o=org_m&f_b=');
+}
+
 async function edges(page) {
   console.log(`${TAG} (g) المؤرشف والمفقود ودون اتصال`);
   await go(page, '#council?id=cx');
@@ -316,7 +332,7 @@ async function access(page) {
   await page.evaluate(() => localStorage.removeItem('mw-local-access')); await reload(page);
 }
 
-const STEPS = [header, redirects, links, seatsReqs, complete, works, edges, lead, access];
+const STEPS = [header, redirects, links, seatsReqs, complete, works, levels, edges, lead, access];
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
   for (const vp of [{ width: 1280, height: 800 }, { width: 390, height: 844 }]) {
@@ -324,12 +340,12 @@ try {
     const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block', deviceScaleFactor: SHOTS ? 2 : 1, ...(vp.width < 500 ? { hasTouch: true } : {}) });
     await ctx.route(u => !u.href.startsWith(base), r => r.abort());
     await ctx.addInitScript(f => {
-      if (sessionStorage.getItem('e2e_seeded_t4a')) return;
+      if (localStorage.getItem('e2e_seeded_t4a')) return;
       localStorage.clear();
       localStorage.setItem('manzuma_wb_v4', JSON.stringify(f));
       localStorage.setItem('mi_welcome_done', '1');
       localStorage.setItem('wb_nav_mode', 'ops');
-      sessionStorage.setItem('e2e_seeded_t4a', '1');
+      localStorage.setItem('e2e_seeded_t4a', '1');
     }, FIXTURE);
     const page = await ctx.newPage();
     const errs = [];
