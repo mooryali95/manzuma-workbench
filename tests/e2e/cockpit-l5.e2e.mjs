@@ -188,12 +188,12 @@ async function lc(page) {
 
 async function ld(page) {
   console.log(`${TAG} (d) تغيّر المستوى يغيّر الأرقام وقوائمها`);
-  await home(page, '#org?o=org_c&f_o=org_c');
+  await home(page, '#home?f_o=org_c');
   const C = await stats(page);
   check(C.late.n === 1 && C.risk.n === 1, 'CMO: متأخر 1 ومعرّض 1', JSON.stringify({ l: C.late.n, r: C.risk.n }));
   check(/f_o=org_c/.test(C.late.href), 'الرابط يحمل المستوى', C.late.href);
-  await clickEach(page, 'CMO', '#org?o=org_c&f_o=org_c');
-  const M = await clickEach(page, 'منظومة', '#org?o=org_m&f_o=org_m');
+  await clickEach(page, 'CMO', '#home?f_o=org_c');
+  const M = await clickEach(page, 'منظومة', '#home?f_o=org_m');
   check(M.late.n === 1 && M.risk.n === 1, 'منظومة: متأخر 1 ومعرّض 1', JSON.stringify({ l: M.late.n, r: M.risk.n }));
 }
 
