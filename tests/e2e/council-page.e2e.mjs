@@ -121,7 +121,7 @@ async function header(page) {
   check(/المقاعد 3\/6/.test(jump) && /المتطلبات 2\/5/.test(jump) && /المهام 2/.test(jump) && /الأعمال 5 · متأخر 1/.test(jump) && /الروابط 2/.test(jump), 'شريط الأقسام بأعدادها', jump);
   const now = await page.$$eval('[data-now]', xs => xs.map(x => x.dataset.now).join());
   check(now === 'req,work,decision,seat,meeting', '«المطلوب الآن» مرتب: المتأخر ثم القرار ثم المقاعد ثم الموعد', now);
-  check(/^منظومة قيمة.*منظومة.*المجلس التنفيذي لمنظومة$/.test(await txt(page, '.gv-crumbs')), 'المسار');
+  check(/^الكيانات.*منظومة.*المجلس التنفيذي لمنظومة$/.test(await txt(page, '.gv-crumbs')), 'المسار');
   check(await page.locator('.main-nav .nav-link.active').first().getAttribute('data-nav').catch(() => '') === 'councils', 'تبويب «الكيانات» مضاء');
   check(await page.title().then(t => t.startsWith('المجلس التنفيذي لمنظومة')), 'عنوان الصفحة باسم المجلس');
   check(!/ريال|ر\.س|SAR|ميزانية/.test(await page.locator('[data-council-page]').innerText()), 'لا مالية في الصفحة');

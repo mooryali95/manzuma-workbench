@@ -185,8 +185,15 @@ async function h_riskActions(page) {
   await page.evaluate(() => localStorage.setItem('mw-local-finance', '0'));
   await reload(page, '#risks');
   check(await page.locator('[data-rk-gated]').count() === 1 && await page.locator('.rk-table').count() === 0, 'السجل محجوب بلا «المالية»');
+  /* والبحث لا يعرض صفحة لا يفتحها حسابه */
+  const inSearch = async () => {
+    await page.keyboard.press('Control+k'); await page.waitForTimeout(300); await page.keyboard.type('المخاطر'); await page.waitForTimeout(400);
+    const n = await page.locator('.cmdk-row.k-page').filter({ hasText: /^\s*\S*\s*المخاطر/ }).count(); await page.keyboard.press('Escape'); await page.waitForTimeout(200); return n;
+  };
+  check(await inSearch() === 0, 'والبحث بلا «المخاطر»');
   await page.evaluate(() => localStorage.setItem('mw-local-finance', '1'));
   await reload(page, '#risks');
+  check(await inSearch() === 1, 'وبـ«المالية» يجدها');
   await page.evaluate(async () => {
     const s = window.__mw.store;
     await s.saveRisk({ id: 'rk_b1', item_id: 'w2', title: 'خطر أول للتحديد', likelihood: 2, impact: 3 });

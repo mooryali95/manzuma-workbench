@@ -64,7 +64,7 @@ const ROUTES = ['today', 'tasks', 'orbit', 'councils', 'board', 'board?g=brand',
 /* v6.65: الروابط القديمة تُحوَّل (replace) إلى #admin */
 /* R5: «الهيكل» خرج من «الإدارة» إلى #build (#portfolios ← #admin?tab=structure ← #build) */
 const MUST_HASH = { portfolios: '#build', archive: '#admin?tab=archive', 'archive?tab=trash': '#admin?tab=archive&sub=trash', 'data-health': '#admin?tab=data' };
-const MUST_SHOW = { 'admin?tab=ruya': 'تحميل كتالوج رؤية', 'item?id=p_smoke&tab=finance': 'بيانات قديمة', 'admin?tab=structure': 'الهيكل', 'admin?tab=works': 'الإدارة', 'admin?tab=workbench': 'تشكيل أول', tree: 'الشجرة الكبرى', 'tree?mode=big': 'الشجرة الكبرى', board: 'كل المحافظ', 'board?g=brand': 'كل المحافظ', 'item?id=p_smoke': 'مشروع الفحص', 'project?id=p_smoke': 'مشروع الفحص', 'concept?id=c_smoke': 'مفهوم الفحص' };
+const MUST_SHOW = { 'admin?tab=ruya': 'تحميل كتالوج رؤية', 'item?id=p_smoke&tab=finance': 'بيانات قديمة', 'admin?tab=structure': 'الهيكل', 'admin?tab=works': 'الإدارة', 'admin?tab=workbench': 'تشكيل أول', tree: 'الشجرة الكبرى', 'tree?mode=big': 'الشجرة الكبرى', board: 'الأعمال', 'board?g=brand': 'الأعمال', 'item?id=p_smoke': 'مشروع الفحص', 'project?id=p_smoke': 'مشروع الفحص', 'concept?id=c_smoke': 'مفهوم الفحص' };
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 const failures = [];

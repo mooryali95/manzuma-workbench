@@ -232,13 +232,18 @@ a.sx-row:hover{ background:var(--paper-cream); }
 .it-path li.is-here{ background:linear-gradient(135deg, var(--brand-green-deep), var(--brand-green)); }
 .it-path li.is-here .it-path-lv, .it-path li.is-here .cr-lv{ color:var(--id-gold-on-dark); }
 .it-path li.is-here .it-path-nm, .it-path li.is-here .cr-nm{ color:var(--paper); font-weight:800; }
-/* v6.39: على الجوال سطر واحد يُمرَّر أفقياً، والحالي ظاهر أولاً */
 @media (max-width: 720px){
-  .it-path ol{ flex-wrap:nowrap; overflow-x:auto; scrollbar-width:none; scroll-snap-type:x proximity; }
-  .it-path ol::-webkit-scrollbar{ display:none; }
-  .it-path li{ flex:none; scroll-snap-align:start; }
-  .it-path a, .it-path li.is-here, .it-path li.cr-none{ padding:7px 12px; }
-  .it-path-nm, .it-path .cr-nm{ font-size:var(--fs-sm); white-space:nowrap; max-width:46vw; overflow:hidden; text-overflow:ellipsis; }
+  /* الهاتف: كل الحلقات ظاهرة تلتف بلا تمرير خفي؛ أسماؤها وحدها بفاصل، والمستوى لقارئ الشاشة */
+  .it-path ol{ padding:4px 6px; }
+  .it-path li{ align-items:center; max-width:100%; }
+  .it-path li + li::before{ content:'›'; position:static; border:0; color:var(--ink-4); }
+  .it-path li.it-path-map::before{ display:none; }
+  .it-path a, .it-path li.is-here, .it-path li.cr-none{ display:flex; align-items:center; min-height:32px; padding:2px 6px; }
+  .it-path li.is-here{ background:none; }
+  .it-path li.is-here::before{ margin-inline-end:6px; }
+  .it-path li.is-here .cr-nm{ color:var(--ink-1); }
+  .it-path .cr-lv{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .it-path-nm, .it-path .cr-nm{ font-size:var(--fs-sm); min-width:0; }
 }
 
 /* ═══ v6.40: مساحة المحفظة — تبويبات الهيكل والمحافظ ومحفظة النمو والخطة الشاملة ═══ */
