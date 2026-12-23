@@ -5,13 +5,13 @@
  * need: ما تحتاجه الصفحة كي لا تكون فارغة (works = أي عمل · formations · risks).
  * act: 'new' فعل كتابة (إنشاء سريع) يُخفى عن القارئ؛ href وجهة قراءة متاحة للجميع.
  */
-import { PRIMARY, HUB, MORE, SECTION_TABS, navKeyOf } from './nav-model.js';
+import { PRIMARY, SECTION_TABS, navKeyOf } from './nav-model.js';
 
 const NEW = 'أضف أول عمل';
 export const GUIDES = {
   today:     { need: 'works', text: 'صفحة «اليوم» تجمع ما يستحق انتباهك الآن: المتأخر والقادم والقرارات المنتظرة.', first: 'ابدأ بإضافة أول عمل ليظهر هنا ما يخصّك.', act: 'new', label: NEW },
   tasks:     { need: 'works', text: '«مهامي» قائمة المهام المسندة إليك من كل الأعمال.', first: 'أضف عملاً بمراحل ومهام لتظهر مهامك هنا.', act: 'new', label: NEW },
-  hub:       { need: 'execWorks', text: '«المحفظة» تعرض المحافظ وأعمالها وتقدّمها في مكان واحد.', first: 'أضف أول مفهوم أو عمل تحت محفظة.', act: 'new', label: NEW },
+  board:     { need: 'execWorks', text: '«المحفظة» تعرض المحافظ وأعمالها وتقدّمها في مكان واحد.', first: 'أضف أول مفهوم أو عمل تحت محفظة.', act: 'new', label: NEW },
   orbit:     { need: 'works', text: '«المدار» يرتّب الأعمال بمراحل نضجها من الفكرة إلى التشغيل.', first: 'أضف عملاً ليأخذ مكانه في المدار.', act: 'new', label: NEW },
   overview:  { need: 'works', text: '«الملخص» يعرض الكيانات وما يحتاج انتباهاً، أو بيت الكيان داخل مستواه.', first: 'أضف أول عمل في محفظة أحد المجالس.', act: 'new', label: NEW },
   resources: { need: 'works', text: '«الموارد» الأفراد والجهات وأين يعمل كل منهم.', first: 'أضف عملاً ثم أسند إليه موارده.', act: 'new', label: NEW },
@@ -29,7 +29,8 @@ export const GUIDES = {
   workbench: { need: 'formations', text: '«الورشة» تبيّن من يصنع ماذا عبر التشكيلات، بالسحب.', first: 'أنشئ أول تشكيل من «الإدارة».', act: 'href', href: '#admin?tab=workbench', label: 'افتح تشكيلات الإدارة', writer: true }
 };
 /* كل مفاتيح nav-model لها دليل (يحرسه اختبار) */
-export const NAV_KEYS = [...new Set([...PRIMARY, HUB, ...MORE].map(i => i.key))];
+const OWN_EMPTY = new Set(['item', 'project', 'concept', 'portfolio', 'council', 'org']);
+export const NAV_KEYS = [...new Set(PRIMARY.map(i => i.key))];
 /* صفحات الأقسام التي لها دليل خاص */
 export const PAGE_GUIDE_KEYS = Object.values(SECTION_TABS).flat().map(t => t.key).filter(k => GUIDES[k]);
 
@@ -45,10 +46,10 @@ export function hasData(need, state = {}) {
 export function emptyGuideFor(route, state, { canWrite = true } = {}) {
   const view = String(route || '').split('?')[0];
   /* S-1: الصفحة التي لها دليل خاص (المخاطر، اللقطات…) تتقدّم على قسمها */
-  const key = (view !== 'hub' && GUIDES[view]) ? view : navKeyOf(route, true);
+  const key = GUIDES[view] ? view : navKeyOf(route);
   if (!key || !GUIDES[key]) return null;
-  /* صفحات العنصر والمحفظة داخل المساحة لها رسائلها الخاصة */
-  if (key === 'hub' && view !== 'board') return null;
+  /* صفحات السجل الواحد لها رسائلها الخاصة */
+  if (OWN_EMPTY.has(view)) return null;
   const g = GUIDES[key];
   if (hasData(g.need, state)) return null;
   /* writer: وجهة كتابية (إنشاء تشكيل في «الإدارة») تُخفى عن القارئ كزر الإنشاء */

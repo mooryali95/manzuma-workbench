@@ -238,13 +238,13 @@ export function portfolioScopeParams(full, pfId, level = TOP) {
 }
 /**
  * P1b: هل فتح المستخدم صفحة كيان أو براند أو مجلس؟ { o, b, c } لحفظها، أو null (صفحة أخرى: مستواها للتبويب وحده).
- *  الصفحات: الكيان (#org?o=)، البراند (#brands?b=)، «الكيانات» والقمة بمستوى صريح، والمجلس (#council?id=، وروابطه القديمة #councils?f_c= · #seats · #reqs?council=).
+ *  الصفحات: الكيان (#org?o=)، البراند (#brands?b=)، «الكيانات» (كل الكيانات) والملخص بمستوى صريح، والمجلس (#council?id=، وروابطه القديمة #councils?f_c= · #seats · #reqs?council=).
  *  بقية الروابط (محفظة، خطة، قائمة رقم) تحمل المستوى ولا تختاره.
  */
 export function openedPlace(view, params = {}, level = TOP) {
   const p = params || {};
   const c = view === 'councils' ? one(p.f_c) : null;
-  const open = (view === 'org' && p.o) || (view === 'brands' && p.b) || (['home', 'entities'].includes(view) && 'f_o' in p)
+  const open = (view === 'org' && p.o) || (view === 'brands' && p.b) || (['home', 'councils'].includes(view) && 'f_o' in p)
     || (view === 'council' && p.id) || c || (['seats', 'reqs'].includes(view) && one(p.council));
   return open ? { o: level?.orgId ? [S(level.orgId)] : [], b: level?.brandId ? [S(level.brandId)] : [], c: c ? [c] : [] } : null;
 }
@@ -376,10 +376,10 @@ export function levelRouteParams(view, params = {}, eff = params, level = TOP, f
   /* R6: «كل المحافظ» بمجلس نطاق محفوظ: لا يُكتب شيء (المجلس وسم xc، والكتابة الصريحة تحجب نطاق المجلس عن الشارة) */
   if (fromMem && view === 'board' && eff.f_c) return { params, changed: false };
   /* فلاتر محفوظة ترافق التنقل تُكتب صراحة كي لا يمحوها المستوى الصريح */
-  /* T4: صفحة المجلس لا يُكتب في رابطها فلتر؛ والمجلس المحفوظ يحصر «المجالس» قائمةً («X,») ولا يفتح صفحته: #councils?f_c=X رابط صريح */
+  /* T4: صفحة المجلس لا يُكتب في رابطها فلتر؛ و«الكيانات» وصفحة الكيان لا يصفّيهما مجلس أو محفظة محفوظان: الصريح في الرابط وحده */
   if (view === 'council') { delete out.f_c; delete out.f_pf; }
-  else if (fromMem) {
-    if (eff.f_c) out.f_c = asList(view, eff.f_c);
+  else if (fromMem && view !== 'councils' && view !== 'org') {
+    if (eff.f_c) out.f_c = eff.f_c;
     if (eff.f_pf) out.f_pf = eff.f_pf;
   }
   if (!top) {
@@ -391,7 +391,8 @@ export function levelRouteParams(view, params = {}, eff = params, level = TOP, f
     out.f_o = S(level.orgId);
     if (level.brandId) out.f_b = S(level.brandId); else if (out.f_b) out.f_b = '';
   } else {
-    out.f_o = '';
+    /* «الكيانات» بعدة كيانات (f_o=a,b): قائمة مضيّقة في القمة، لا مستوى */
+    out.f_o = view === 'councils' && S(params.f_o).includes(',') ? params.f_o : '';
     if (level?.brandId) out.f_b = S(level.brandId);   /* R4: البراند في القمة */
     else if ('f_b' in out || S(eff.f_b)) out.f_b = '';
   }

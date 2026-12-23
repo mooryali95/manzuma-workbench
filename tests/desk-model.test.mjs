@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DESK_KEYS, resolveDesk, deskRedirect, deskHref, deskCounts, deskTabs } from '../js/desk-model.js';
-import { redirectHash, OPS_REDIRECTS, ADMIN_TOOL_ROUTES } from '../js/route-redirects.js';
+import { redirectHash, ADMIN_TOOL_ROUTES } from '../js/route-redirects.js';
 
 test('الأقسام الأربعة بالترتيب، والقسم من dk', () => {
   assert.deepEqual(DESK_KEYS, ['today', 'tasks', 'projects', 'queue']);
@@ -16,7 +16,6 @@ test('T2: المسارات القديمة ← قسمها في المكتب بك�
   assert.deepEqual(deskRedirect('mine', {}), { view: 'today', params: { dk: 'projects' } });
   assert.deepEqual(deskRedirect('queue', { qk: 'reqs', dk: 'zz' }), { view: 'today', params: { dk: 'queue', qk: 'reqs' } });
   assert.equal(deskRedirect('today', {}), null);
-  assert.deepEqual(OPS_REDIRECTS, [], 'لا تحويل بالوضع');
   for (const mode of ['lead', 'ops', '']) {
     assert.equal(redirectHash('#tasks', { mode }), '#today?dk=tasks', mode);
     assert.equal(redirectHash('#mine', { mode }), '#today?dk=projects', mode);

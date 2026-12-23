@@ -92,7 +92,8 @@ test('تصفية الهيكل بالمحفظة: محفظة المفهوم، أو
 });
 
 /* ─── v6.61: المسار الموحّد والتنقل بين المتعثرين ─── */
-import { itemBreadcrumb, troubledSiblings } from '../js/item-model.js';
+import { itemChips, troubledSiblings } from '../js/item-model.js';
+import { crumbsFor } from '../js/crumbs-model.js';
 
 const T = '2026-12-01';
 const mk = (over = {}) => ({
@@ -116,22 +117,19 @@ const mk = (over = {}) => ({
 const H = { L: 'late', R: 'at_risk', O: 'on_track', S: 'on_track' };
 const opts = { today: T, healthOf: (r) => r.planner_project_id ? H[r.planner_project_id] : 'noplan' };
 
-test('v6.61 المسار الموحّد: كل المحافظ › المجلس › المحفظة › المفهوم › المنتج', () => {
-  const b = itemBreadcrumb(mk(), 'late', { flat: false });
-  assert.deepEqual(b.crumbs.map(c => c.level), ['all', 'council', 'portfolio', 'concept', 'product']);
-  assert.equal(b.crumbs[1].href, '#council?id=k');
-  assert.equal(b.crumbs[2].href, '#portfolio?pf=pf');
-  assert.equal(b.current.label, 'متأخر');
-  assert.deepEqual(b.chips, []);
+test('المسار من موطن العمل، بالمحفظة الفعلية', () => {
+  const s = mk(), at = (id) => crumbsFor({ ...s.full, councils: s.councils }, { kind: 'item', id });
+  assert.deepEqual(at('late').map(c => c.level), ['top', 'org', 'council', 'portfolio', 'concept', 'product', 'project']);
+  assert.equal(at('late')[2].href, '#council?id=k');
+  assert.equal(at('late')[3].href, '#portfolio?pf=pf');
+  assert.equal(at('far').find(c => c.level === 'portfolio').label, 'أخرى');
 });
 
-test('v6.61 المسار المسطّح: بلا مفهوم ولا منتج، والخط والبراند شارات، والمحفظة الفعلية', () => {
-  const b = itemBreadcrumb(mk(), 'late', { flat: true });
-  assert.deepEqual(b.crumbs.map(c => c.level), ['all', 'council', 'portfolio']);
-  assert.deepEqual(b.chips, [{ kind: 'line', label: 'خط التعليم' }]);
-  assert.deepEqual(itemBreadcrumb(mk(), 'np', { flat: true }).chips, [{ kind: 'brand', label: 'براند أ' }]);
-  assert.equal(itemBreadcrumb(mk(), 'far', { flat: true }).crumbs[2].label, 'أخرى');
-  assert.equal(itemBreadcrumb(mk(), 'nope'), null);
+test('الوضع المسطّح: الخط والبراند شارتان', () => {
+  assert.deepEqual(itemChips(mk(), 'late', { flat: true }), [{ kind: 'line', label: 'خط التعليم' }]);
+  assert.deepEqual(itemChips(mk(), 'np', { flat: true }), [{ kind: 'brand', label: 'براند أ' }]);
+  assert.deepEqual(itemChips(mk(), 'late', { flat: false }), []);
+  assert.deepEqual(itemChips(mk(), 'nope', { flat: true }), []);
 });
 
 test('v6.61 المتعثرون: متأخر ← معرّض ← بلا خطة ← راكد، والسليم خارجها', () => {
@@ -148,11 +146,4 @@ test('v6.61 المتعثرون: متأخر ← معرّض ← بلا خطة ← 
 test('v6.61 المتعثرون: لا شيء حين لا غيره في المحفظة', () => {
   assert.equal(troubledSiblings(mk(), 'far', opts), null);
   assert.equal(troubledSiblings(mk(), 'nope', opts), null);
-});
-
-test('v6.61: مسار العمل يبدأ بـ#board والمجلس يفتح صفحته', () => {
-  const store = { ...mk(), scopeFor: () => ({ portfolios: [{ id: 'pf' }] }) };
-  const b = itemBreadcrumb(store, 'late', { flat: false });
-  assert.equal(b.crumbs[0].href, '#board');
-  assert.equal(b.crumbs[1].href, '#council?id=k');
 });

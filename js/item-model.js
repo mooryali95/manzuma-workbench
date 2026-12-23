@@ -9,7 +9,6 @@
 
 import { productLabel, productTail, CLIENT_STATUS, resolveHome } from './hierarchy-model.js';
 import { portfolioHome } from './portfolio-home-model.js'; /* v6.61 */
-import { councilTarget } from './nav-model.js'; /* v6.61: المجلس ذو المحفظة الواحدة يفتحها */
 
 export const KIND = {
   product:    { table: 'products',    ar: 'منتج',   icon: '📦', plural: 'المنتجات', none: 'منتجات' },
@@ -166,44 +165,15 @@ export function parentOptions(state, level) {
 
 const dataOfStore = (store) => store?.full || store?.state || store || {};
 
-/**
- * v6.61: «كل المحافظ › المجلس › المحفظة › العمل»، كل حلقة رابط.
- * في الوضع المسطّح لا حلقات مفهوم/منتج، ويظهر الخط والبراند شارتين.
- * يعيد { crumbs:[{level,label,href}], current:{level,label}, chips:[{kind,label}] } أو null
- */
-export function itemBreadcrumb(store, id, { flat = !!store?.flat } = {}) {
+/* v6.61: شارتا الخط والبراند في الوضع المسطّح [{kind,label}] (المسار نفسه من crumbs-model.js) */
+export function itemChips(store, id, { flat = !!store?.flat } = {}) {
   const data = dataOfStore(store);
-  const f = findItem(data, id);
-  if (!f) return null;
-  const { item, kind } = f;
-  const { conceptId, productId, portfolioId: pfId, councilId } = resolveHome(item, data);
-  const concept = byId(data.concepts, conceptId);
-  const portfolio = pfId ? byId(data.portfolios, pfId) : null;
-  const councils = store?.councils || data.councils || [];
-  const council = byId(councils, councilId);
-  const product = kind === 'product' ? null : byId(live(data.products), productId);
-  const enc = encodeURIComponent;
-  /* v6.61: «كل المحافظ» هي #board في كل مكان (#portfolios صارت «إدارة المحافظ»)، والمجلس عبر councilTarget */
-  const councilHref = (cid) => {
-    const [route, q] = councilTarget(store || {}, cid);
-    const qs = Object.entries(q).map(([k, v]) => `${k}=${enc(v)}`).join('&');
-    return `#${route}${qs ? '?' + qs : ''}`;
-  };
-  const crumbs = [
-    { level: 'all', label: 'كل المحافظ', href: '#board' },
-    council && { level: 'council', label: council.name_ar || council.name || '—', href: councilHref(council.id) },
-    portfolio && { level: 'portfolio', label: portfolio.name_ar || portfolio.name || '—', href: `#portfolio?pf=${enc(portfolio.id)}` },
-    !flat && concept && { level: 'concept', label: concept.name, href: `#concept?id=${enc(concept.id)}` },
-    !flat && product && { level: 'product', label: productTail(concept?.name, product.name), href: `#item?id=${enc(product.id)}` }
-  ].filter(Boolean);
-  const chips = [];
-  if (flat) {
-    if (concept && !concept.is_default_line && concept.name) chips.push({ kind: 'line', label: concept.name });
-    const brand = item.brand_id != null ? byId(store?.brands || data.brands, item.brand_id) : null;
-    if (brand) chips.push({ kind: 'brand', label: brand.name_ar || brand.name || '' });
-  }
-  const title = kind === 'product' ? productTail(concept?.name, item.name) : item.name;
-  return { crumbs, current: { level: kind, label: title }, chips };
+  const item = flat ? findItem(data, id)?.item : null;
+  if (!item) return [];
+  const concept = byId(data.concepts, resolveHome(item, data).conceptId);
+  const brand = item.brand_id != null ? byId(store?.brands || data.brands, item.brand_id) : null;
+  return [concept && !concept.is_default_line && concept.name && { kind: 'line', label: concept.name },
+    brand && { kind: 'brand', label: brand.name_ar || brand.name || '' }].filter(Boolean);
 }
 
 /**

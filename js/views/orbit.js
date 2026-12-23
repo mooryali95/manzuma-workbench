@@ -8,7 +8,7 @@
  */
 
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { councilOrg, NO_ORG_LABEL, groupByEntity, flattenGroups } from '../entity-group-model.js';   /* S3 */
+import { groupByEntity, flattenGroups } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, atTopLevel } from '../components/entity-groups.js';
 import { ORBIT, applyStages } from '../orbit-config.js';
 import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
@@ -121,11 +121,12 @@ export function renderOrbit(root, store, router, params = {}) {
   const fActive = scopeActive(effF) + fpActive(obFilter);
   root.innerHTML = `
     <section class="ob">
-      <nav class="ob-crumbs" aria-label="مستويات المدار">${crumbs(store, level)}</nav>
       <header class="ob-head">
         <div class="ob-title-row">
           <h2 class="ob-title">${escapeText(title.startsWith('المدار') ? nm(title) : 'المدار · ' + nm(title))}</h2>
           <span class="ob-actions">
+          ${level.type !== 'all' && store.councils.length > 1 ? `<a class="btn ghost sm" href="#orbit${fqs().replace('&', '?')}">كل المدار</a>` : ''}
+          ${level.type === 'council' ? `<a class="btn ghost sm" href="#council?id=${encodeURIComponent(level.councilId)}" data-council-page-link>صفحة المجلس ←</a>` : ''}
           ${m.items.length ? '<button class="btn sm primary" id="ob-meeting">▶ وضع الاجتماع</button>' : ''}
           ${all.items.length ? '<button class="btn sm" id="ob-brief">📋 الموجز الأسبوعي</button>' : ''}
           ${isOwner && store.full?.orbit_stages && store.adapter.saveOrbitStages
@@ -273,23 +274,6 @@ export function levelTitle(store, lv) {
   const pf = store.scopeFor(lv.councilId).portfolios.find(p => String(p.id) === String(lv.portfolioId));
   return pf?.name_ar || '';
 }
-function crumbs(store, lv) {
-  const out = [];
-  if (store.councils.length > 1) out.push(lv.type === 'all' ? '<span class="on">منظومة قيمة</span>' : `<a href="#orbit${fqs().replace('&', '?')}">منظومة قيمة</a>`);
-  if (lv.type !== 'all') {
-    const c = store.councils.find(x => x.id === lv.councilId);
-    /* S3 (R1): الكيان بين القمة والمجلس، و«بلا كيان» لمجلس بلا كيان */
-    if (store.orgsEnabled && store.councils.length > 1) {
-      const o = councilOrg(store.full, lv.councilId);
-      out.push(o ? `<a href="#orbit?f_o=${encodeURIComponent(o.id)}">${escapeText(nm(o.name_ar || ''))}</a>` : `<span class="cr-none">${NO_ORG_LABEL}</span>`);
-    }
-    out.push(lv.type === 'council' ? `<span class="on">${escapeText(nm(c?.name_ar || ''))}</span> <a href="#council?id=${encodeURIComponent(lv.councilId)}" data-council-page-link>صفحة المجلس ←</a>`
-      : `<a href="#orbit?c=${encodeURIComponent(lv.councilId)}${fqs()}">${escapeText(nm(c?.name_ar || ''))}</a>`);
-  }
-  if (lv.type === 'portfolio') out.push(`<span class="on">${escapeText(levelTitle(store, lv))}</span>`);
-  return out.join('<span class="sep">‹</span>');
-}
-
 /* ─── الرسم ─── */
 function dialSvg(m, isOwner) {
   /* على الجوال يُصغَّر القرص لنحو نصف حجمه، فتُكبَّر اللافتات كي تبقى مقروءة */

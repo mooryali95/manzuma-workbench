@@ -142,8 +142,8 @@ test('«اطلب الإكمال»: مهمة واحدة بالمقاعد والم
 });
 
 test('الروابط: cq وcs ← fq وfs_cs بباقي المعاملات', () => {
-  assert.equal(redirectHash('#councils?cg=type&cq=رواد&cs=late,needs&f_o=o1'), '#councils?cg=type&f_o=o1&fq=' + encodeURIComponent('رواد') + '&fs_cs=late%2Cneeds');
-  assert.equal(redirectHash('#councils?cg=type'), null);
+  assert.equal(redirectHash('#councils?cg=type&cq=رواد&cs=late,needs&f_o=o1'), '#org?o=o1&f_o=o1&fq=' + encodeURIComponent('رواد') + '&fs_cs=late%2Cneeds&tab=councils');
+  assert.equal(redirectHash('#councils?cq=رواد'), '#councils?gv=councils&fq=' + encodeURIComponent('رواد') + '&f_o=');
 });
 
 test('مهمة الإكمال: مفتاح ثابت يطابق المفتوحة وإن تغيّرت النواقص', () => {

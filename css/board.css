@@ -186,7 +186,7 @@
 .wt-v-good { background: var(--good-bg); color: var(--good-ink); }
 .wt-v-muted { background: var(--soft); color: var(--ink-2); }
 .wt-late { color: var(--danger); }
-.wt .tk-bulkbar { position: sticky; top: 0; z-index: 2; flex-wrap: wrap; }
+.wt .tk-bulkbar { position: sticky; top: var(--ent-bar-h); z-index: 2; flex-wrap: wrap; }
 .bd-pf-h { margin-top: var(--s-4); }
 .desk-tabs { margin-bottom: var(--s-3); }
 /* 390px: الجدول بطاقات بلا تمرير أفقي */

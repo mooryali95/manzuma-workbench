@@ -101,6 +101,7 @@ const ASSETS = [
   '/js/components/drill-drawer.js',
   '/js/components/edit-guard.js',
   '/js/components/empty-guide.js',
+  '/js/components/entity-bar.js',
   '/js/components/entity-groups.js',
   '/js/components/exec-summary.js',
   '/js/components/filter-panel.js',

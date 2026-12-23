@@ -1,11 +1,14 @@
 /**
  * components/crumbs.js  (S3، R1)
- * مكوّن المسار الوحيد لصفحات التفاصيل (العمل، المنتج، المفهوم، المحفظة، المجلس، البراند):
- *   منظومة قيمة › الكيان › المحفظة › المفهوم › المنتج › العمل
- * البيانات من crumbs-model.js (crumbsFor). variant: 'line' (سطر مضغوط) أو 'bar' (شريط بعنوان المستوى، صفحة العمل).
+ * مكوّن المسار الوحيد: صفحات التفاصيل ترسمه بنفسها (crumbsFor)، وصفحات القوائم يرسمه الغلاف في #page-crumbs (crumbsForPage).
+ *   الكيانات › الكيان › المجلس › المحفظة › المفهوم › المنتج › العمل variant: 'line' (سطر مضغوط) أو 'bar' (شريط بعنوان المستوى، صفحة العمل).
  */
 import { crumbsFor, CRUMB_LEVEL } from '../crumbs-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+
+/* يضبطها الموجّه: حلقة لا يفتحها حساب المستخدم تصير نصاً */
+let canOpen = () => true;
+export const setCrumbGuard = (fn) => { canOpen = fn; };
 
 export function crumbsHtml(list, { variant = 'line', extraClass = '', tail = '' } = {}) {
   if (!list?.length) return '';
@@ -15,7 +18,7 @@ export function crumbsHtml(list, { variant = 'line', extraClass = '', tail = '' 
       ? `<span class="cr-lv">${esc(CRUMB_LEVEL[c.level] || '')}</span><span class="cr-nm">${esc(c.label)}</span>`
       : esc(c.label);
     if (c.current) return `<li class="is-here" aria-current="page" data-cr="${attr(c.level)}">${inner}</li>`;
-    if (!c.href) return `<li class="cr-none" data-cr="${attr(c.level)}">${inner}</li>`;
+    if (!c.href || !canOpen(c.href)) return `<li class="cr-none" data-cr="${attr(c.level)}">${inner}</li>`;
     return `<li data-cr="${attr(c.level)}"><a href="${attr(c.href)}">${inner}</a></li>`;
   };
   return `<nav class="mw-crumbs ${bar ? 'cr-bar' : 'cr-line'} ${extraClass}" data-crumbs aria-label="المسار"><ol>${list.map(seg).join('')}${tail}</ol></nav>`;
