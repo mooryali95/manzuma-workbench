@@ -12,6 +12,7 @@ import { toastSuccess, toastError } from '../components/toast.js';
 import { uid } from '../models.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nextOrder } from '../order-model.js';
+import { completionNote } from '../completion-sync.js';
 import { currentScope, resolveScope } from '../scope.js';   /* النطاق أعلى اليمين */
 import { parseHash } from '../filter-model.js';
 import { parseScoped, serializeFilters } from '../filters.js';
@@ -55,9 +56,10 @@ const loaders = {
 const loaded = {};
 const loadPart = (k) => (loaded[k] ? Promise.resolve(loaded[k]) : loaders[k]().then(m => (loaded[k] = m)));
 
-/* مستوى الصفحة: بلا نطاق في الرابط = كل الكيانات (لا المحفوظ)، والمجالس المختارة في f_c تضيّقها */
-function pageScope(store, params) {
-  const p = SCOPE_KEYS.some(k => k in params) ? params : { ...params, f_o: '' };
+/* مستوى الصفحة: بلا نطاق في الرابط = كل الكيانات (لا المحفوظ). والمجالس المختارة في f_c تضيّق «كل المجالس» وحده */
+function pageScope(store, params, gv) {
+  const { f_c, f_pf, ...rest } = params, q = gv === 'councils' ? params : rest;
+  const p = SCOPE_KEYS.some(k => k in q) ? q : { ...q, f_o: '' };
   let level = TOP;
   try { if (store.orgsEnabled) level = resolveLevel('councils', p, store.full); } catch { level = TOP; }
   const scope = resolveScope('councils', p, store);
@@ -76,7 +78,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   let gv = TITLES[params.gv] && params.gv !== 'entities' ? params.gv : 'entities';
   if ((gv === 'pf' && !seePf) || (gv === 'brands' && !store.brandsEnabled)) gv = 'entities';
   if (gv === 'entities' && !store.orgsEnabled) gv = 'councils';
-  const { p, level, councils } = pageScope(store, params);
+  const { p, level, councils } = pageScope(store, params, gv);
   const brand = level.brandId ? liveBrand(store.full, level.brandId) : null;
   const B = boardContext(store, { level, councils, access: acc, whole: gv === 'entities' && !councils });
   const neither = !seePf && acc.canSee('tree') === false;
@@ -266,7 +268,7 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
         }
         await store.logAudit({ action: c ? 'council_update' : 'council_create', entity_type:'council',
           summary_ar: `${c ? 'تعديل' : 'إنشاء'} المجلس «${rec.name_ar}»` });
-        toastSuccess(c ? 'تم الحفظ' : 'أُنشئ المجلس');
+        toastSuccess(c ? 'تم الحفظ' + await completionNote(store, c) : 'أُنشئ المجلس');   /* عدد المقاعد يغيّر مهمة الإكمال */
         if (created && onCreated) onCreated(created); else router.refresh();
       } catch (e) {
         if (e.code === 'PROPOSAL_SUBMITTED') return;

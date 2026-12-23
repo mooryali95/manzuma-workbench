@@ -407,8 +407,7 @@ class Router {
         }
       } else if (hasContextParams(params) && !['item', 'project', 'concept'].includes(view)) cx = parseContext(params);   /* غيرها (الخريطة، الإدارة…): بالسياق الصريح في الرابط وحده؛ وصفحة العمل والمفهوم بلا سياق: لا فلتر خفي عليها */
       setActiveFilter(cx ? contextFilter(store, cx) : null);
-      const pageC = view === 'council' ? [String(params.id || '')].filter(Boolean) : String(params.f_c || '').split(',').filter(Boolean);
-      renderContextBar(document.getElementById('ctx-bar'), { show: shared, chip: quiet && !['tasks', 'projects'].includes(params.dk), full: store.full || {}, ctx: cx || { per: '', tags: {} }, onChange: goContext, pageCouncils: pageC });
+      renderContextBar(document.getElementById('ctx-bar'), { show: shared, chip: quiet && !['tasks', 'projects'].includes(params.dk), full: store.full || {}, ctx: cx || { per: '', tags: {} }, onChange: goContext, pageCouncils: pageCouncilsOf(view, params) });
     }
     let pending;
     const lazy = (key, loader, pick, args = [root, store, this, params]) => {
@@ -1219,6 +1218,9 @@ function pickLevel(lv, { byBar = true } = {}) {
   if (OUTSIDE_VIEWS.has(view)) { levelByBar = false; syncCouncilTitle(); }
 }
 /* R3: تغيير السياق: يُحفظ ثم يُكتب في الرابط (بقية المعاملات كما هي، ولو فارغة كـf_o=) */
+/* مجالس تحصر الصفحة فعلاً (لتنبيه تعارضها مع وسم المجلس): مجلس الصفحة نفسه، أو f_c حيث يُقرأ. صفحة الكيان والملخص و«الكيانات» وأزرارها لا تحصر به وإن حمله الرابط، إلا «كل المجالس» (gv=councils) */
+const NO_FC = new Set(['org', 'portfolio', 'home', 'board']);
+const pageCouncilsOf = (view, params) => (view === 'council' ? [String(params.id || '')] : NO_FC.has(view) || (view === 'councils' && params.gv !== 'councils') ? [] : String(params.f_c || '').split(',')).filter(Boolean);
 const CTX_VIEWS = new Set(['home', 'board', 'councils', 'org', 'roadmap', 'today']);   /* T4: وصفحة الكيان */
 function goContext(next) {
   const [v, qs = ''] = location.hash.slice(1).split('?');

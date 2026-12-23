@@ -129,16 +129,16 @@ export function completionItems(card) {
 const COMPLETION_TITLE = /^(أكمل مجلس|أكمل مقاعد|استكمل متطلبات) «/;
 export const isCompletionTask = (t, card) => !!t && !t.deleted_at && !t.done && !!card?.id && (S(t.seat_gap_id) === S(card.id)
   || (S(t.link_level) === 'council' && S(t.link_id) === S(card.id) && COMPLETION_TITLE.test(S(t.title))));
-/* هل كتبت المنصة نص المهمة كله؟ كل بند فيه مقعد بصيغته أو متطلب معروف. ما عدّله أو زاد عليه شخص لا يُحدَّث ولا يُغلق تلقائياً */
+/* هل كتبت المنصة نص المهمة كله؟ كل بند فيه مقعد بصيغته أو متطلب معروف. ما عدّله أو زاد عليه شخص لا يُحدَّث ولا يُغلق تلقائياً.
+   اسم الشاغل حرّ (قد يُعاد تسميته أو يُدمج)، إلا كلاماً زائداً بعد اسم معروف. was: عناوين متطلبات تغيّرت للتو */
 const rxAny = (list) => [...new Set(list.map(S).filter(Boolean))].sort((a, b) => b.length - a.length).map(x => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|') || '(?!)';
-export function isMachineCompletion(title, full, council) {
+export function isMachineCompletion(title, full, council, was = []) {
   const t = S(title), head = /^أكمل مجلس «.*?» — /.exec(t);
   if (!head) return false;
   const rest = t.slice(head[0].length);
-  const posts = rxAny([...(full?.council_seats || []).map(s => s.title), ...seatsOf(full, council).map(s => s.title)]);
   const names = rxAny((full?.individuals || []).map(p => p.name_ar));
-  const seat = `المقعد \\d+(?: \\((?:${posts})\\))?: (?:${rxAny(Object.values(SEAT_STATES).map(x => x.ar))})(?: · (?:${names})?)?`;
-  const req = `(?:${rxAny([NEW_REQS, ...(full?.council_reqs || []).map(r => r.title), ...(full?.req_templates || []).map(r => r.title)])})(?: \\(متأخر\\))?`;
+  const seat = `المقعد \\d+(?: \\(.+?\\))?: (?:${rxAny(Object.values(SEAT_STATES).map(x => x.ar))})(?: · (?:${names}|(?!(?:${names}) )[^،·]*))?`;
+  const req = `(?:${rxAny([NEW_REQS, ...was, ...(full?.council_reqs || []).map(r => r.title), ...(full?.req_templates || []).map(r => r.title)])})(?: \\(متأخر\\))?`;
   const seats = `المقاعد: ${seat}(?:، ${seat})*`, reqs = `المتطلبات: ${req}(?:، ${req})*`;
   const all = `(?:${seats}(?: · ${reqs})?|${reqs})`;
   /* المقصوص عند الحد (completionTaskTitle): بنده الأخير ناقص فلا يُطابَق */
