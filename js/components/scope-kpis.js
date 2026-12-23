@@ -16,7 +16,7 @@ import { escapeText as esc } from '../utils.js';
 export function scopeLevel(params = {}) {
   const f = parseScoped(params);
   const orgId = f.o.length === 1 ? f.o[0] : null;
-  return { orgId, brandId: orgId && f.b.length === 1 ? f.b[0] : null };
+  return { orgId, brandId: f.o.length < 2 && f.b.length === 1 ? f.b[0] : null };   /* R4: والبراند في القمة (f_o=&f_b=) مستوى كامل */
 }
 
 export function scopeKpis(store, params = {}) {
@@ -27,12 +27,13 @@ export function scopeKpis(store, params = {}) {
 }
 
 /* P1a «حكم واحد»: حكم مجلس أو محفظة أو نطاق مجالس من execVerdict وعدّاد الحكم الواحد (أعمال معدودة بموطنها).
-   keep: مسند إضافي على الصف الخام (فلتر الصفحة). الاسم يُصحَّح للعرض (terms.js). */
-export function scopeVerdict(store, councilIds, { pfId = null, access = null, name = 'المنظومة', need = 0, keep = null, today } = {}) {
-  const works = worksInCouncils(store, councilIds, { pfId, access });
+   level: مستوى الصفحة (البراند يحصر الأعمال بأعماله، والاسم عندها من nameAtLevel). keep: مسند إضافي على الصف الخام (فلتر الصفحة). الاسم يُصحَّح للعرض (terms.js). */
+export function scopeVerdict(store, councilIds, { pfId = null, access = null, name = 'المنظومة', need = null, keep = null, today, level = null } = {}) {
+  const works = worksInCouncils(store, councilIds, { pfId, access, level });
   const rows = keep ? works.filter(keep) : works;
   const tally = withHidden(verdictTally(store, rows, today), access);
-  return { ...tallyVerdict(tally, filteredName(name), need), tally, decisions: rows.filter(isPendingDecision).length };   /* decisions: بتعريف kpi-model (منها المنتجات) */
+  const dec = rows.filter(isPendingDecision);   /* بتعريف kpi-model (منها المنتجات)؛ والقائمة هي ما عُدّ */
+  return { ...tallyVerdict(tally, filteredName(name), need), tally, decisions: dec.length, decisionWorks: dec };
 }
 /* P1a: الحكم المصفّى بوسوم الشريط يقولها في كل صفحة، ومنها نطاق المجلس والمحفظة */
 export const filteredName = (name) => nm(name) + (isTagged() ? ' (ضمن الفلتر)' : '');

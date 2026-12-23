@@ -3,6 +3,8 @@
  * السياق الواحد للصفحات المشتركة (نظرة، المحافظ، المجالس، الخطة، اليوم) في الوضعين: فترة ووسوم.
  * الرابط:
  *   per  الفترة: y2027 | q1..q4 | m | cycle:<id>  (الافتراضي بلا per = الربع الحالي بتوقيت الرياض)
+ *        وper= الفارغ صريح: «الربع الحالي» أياً كان يوم الفتح (روابط الأرقام)، كما أن f_o= الفارغ يعني القمة.
+ *        الربع الحالي لا يُكتب ولا يُحفظ برقمه (q4) فلا يعلق عليه المستخدم بعد تغيّر الربع.
  *   xk   نوع المحفظة (founding,growth,vision)   xc  المجلس (معرّفات)
  *   xs   الحالة (on_track,at_risk,late,paused)  xt  نوع العمل (product,initiative,project)
  * مفاتيح جديدة لا تتعارض مع q/qt ولا مفاتيح اللوحة bl/bk/bs/bh/bq ولا f_*.
@@ -38,21 +40,21 @@ export function parseContext(params = {}) {
   return { per, tags };
 }
 /* هل في الرابط حقل سياق صريح؟ (خارج الصفحات المشتركة يُطبَّق السياق عندها فقط، كقائمة رقم «نظرة») */
-export const hasContextParams = (params = {}) => CTX_PARAMS.some(k => S(params[k]) !== '');
+export const hasContextParams = (params = {}) => PER_KEY in (params || {}) || CTX_PARAMS.some(k => S(params[k]) !== '');
 /* السياق الافتراضي: بلا وسوم وبالربع الحالي. الأسهم والأختام (الاتجاه) لا تُحسب إلا عليه */
 export const isDefaultCtx = (ctx, now = Date.now()) => !ctx || (!ctx.per || ctx.per === currentPer(now)) && TAG_KEYS.every(k => !(ctx.tags?.[k]?.length));
 export const tagCount = (ctx) => TAG_KEYS.reduce((a, k) => a + (ctx?.tags?.[k]?.length || 0), 0);
 
-/* معاملات الرابط للسياق. perDefault: الفترة الفعلية تُكتب حتى لو كانت الافتراضية (روابط الأرقام الكبرى) */
+/* معاملات الرابط للسياق. perDefault: الفترة الافتراضية تُكتب صراحةً «per=» (روابط الأرقام الكبرى)، لا بربعها الحالي */
 export function contextParams(ctx, { now = Date.now(), perDefault = false } = {}) {
   const out = {};
-  const per = ctx?.per || (perDefault ? currentPer(now) : '');
-  if (per) out[PER_KEY] = per;
+  const { per } = normCtx(ctx, now);
+  if (per || perDefault) out[PER_KEY] = per;
   for (const k of TAG_KEYS) if (ctx?.tags?.[k]?.length) out[TAGS[k].param] = ctx.tags[k].join(',');
   return out;
 }
 /* يضيف السياق إلى رابط hash («#structure?fh=late») دون أن يمس بقية معاملاته.
-   الفترة الفعلية تُكتب دائماً (ولو الافتراضية): صفحات الأرقام لا تطبّق إلا السياق الصريح في رابطها */
+   الفترة تُكتب دائماً (والافتراضية per= الفارغ): صفحات الأرقام لا تطبّق إلا السياق الصريح في رابطها */
 export function withCtx(href, ctx, opts = {}) {
   const [path, qs = ''] = S(href).split('?');
   const q = new URLSearchParams(qs);

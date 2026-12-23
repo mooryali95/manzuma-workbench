@@ -19,7 +19,7 @@ import { isRedOpen } from './finance-model.js';
 import { DONE } from './scope-model.js';
 import { isDone } from './metrics.js';
 import { count, forDays } from './ar.js';
-import { isPendingDecision } from './kpi-model.js';   /* T1 */
+import { isPendingDecision, decisionRow } from './kpi-model.js';   /* T1 */
 import { hasBaseline, countedWork, needsFormalClose, worstOverdue, reasonText } from './health-model.js';   /* P1a: سبب الحكم من مصدر واحد */
 import { visibleWorks, seesPortfolios } from './visible-works.js';
    /* L3: المصفاة الواحدة */
@@ -267,7 +267,7 @@ export function buildCockpit(full = {}, opts = {}) {
     noPlan: workInfo.filter(x => x.h === 'noplan').length,
     decisions: { works: works.filter(isPendingDecision).length, plans: needs.some(n => n.type === 'approval') ? 1 : 0,
       /* T1: القائمة نفسها التي عُدّت (أعمال حية غير منجزة بما فيها المنتجات) + الخطة للمالك */
-      rows: works.filter(isPendingDecision).map(w => ({ id: S(w.id), title: nameOf(w), sub: S(w.orbit_decision).trim(), href: '#item?id=' + enc(S(w.id)) })),
+      rows: works.filter(isPendingDecision).map(decisionRow),
       planHref: needs.find(n => n.type === 'approval')?.href || '' },
     pulse, counts: { late: pulse.late.length, risk: pulse.risk.length, need: pulse.need.length },
     needs: { all: act, top: act.slice(0, limit), more: Math.max(0, act.length - limit), empty: !act.length },

@@ -35,12 +35,12 @@ export function workFields(store, conceptId, item = null) {
 /**
  * يقرأ الحقول ويعيد { patch, kind } أو null عند خطأ تحقق (يعرض رسالته).
  * kind: النوع النهائي بعد الاشتقاق (product | initiative | project).
- * ينشئ العميل الجديد إن كُتب اسمه.
+ * ينشئ العميل الجديد إن كُتب اسمه، ويعيده في newClient (ليُزيله «تراجع» مع العمل)؛ والعميل القائم لا يُعاد.
  */
 export async function readWork(store, data, kind) {
   if (!clientsEnabled(store)) return { patch: {}, kind };
   if (kind === 'product') return { patch: { client_status: null }, kind };
-  let clientId = data._client || null;
+  let clientId = data._client || null, newClient = null;
   const status = data._client_status || null;
   const finalKind = kindForStatus(status) || kind;
   const err = validateWork({ kind: finalKind, productId: data._product, clientId: clientId || (data._client_new ? 'new' : null), clientStatus: status });
@@ -54,10 +54,11 @@ export async function readWork(store, data, kind) {
       const row = await store.actCreate('entities', { id: uid('ent'), name_ar: newName, kind: 'عميل' });
       if (!row) return null;
       clientId = String(row.id);
+      newClient = row;
       await store.logAudit({ action: 'entity_create', entity_type: 'entity', summary_ar: `إضافة عميل: «${newName}»` });
     }
   }
-  return { patch: { parent_item_id: data._product || null, entity_id: clientId, client_status: status }, kind: finalKind };
+  return { patch: { parent_item_id: data._product || null, entity_id: clientId, client_status: status }, kind: finalKind, newClient };
 }
 
 /* نموذج عميل (إضافة أو تعديل) — حقول openForm */

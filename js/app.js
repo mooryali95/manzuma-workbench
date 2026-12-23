@@ -71,13 +71,14 @@ import { openPushSettings } from './components/push-settings.js';   /* v6.68: إ
 import { unsubscribe as pushUnsubscribe, reconcileOwner as pushReconcileOwner } from './push.js';
 import { icon } from './icons.js';   /* v6.57 */
 import { buildNav, navForMode, MODES, modeBadge, navKeyOf, activeMore, shortcutAction, tabHref, isTabLanding, leadReadOnly, leadDecides, pageName, documentTitle, startRouteFor, MODE_NOTE, MODE_PREF, showsTools, tabAllowed, opsToolGroups, PULSE_ROUTE_KEYS } from './nav-model.js';
-import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, noteScope, setPassiveScope, bootTabScope, parseScopedContext, rememberContext, noteContext, peekContext, peekScope, dropContextCouncil } from './filters.js';
-import { parseContext, hasContextParams, contextParams, normCtx, setActiveFilter, activeFilter, CTX_PARAMS, migrateLegacyTags, migrateBoardCouncil } from './context-model.js';   /* R3 */
+import { setLiveCouncils, setOrgResolver, parseFilters, rememberScope, noteScope, setPassiveScope, bootTabScope, parseScopedContext, rememberContext, noteContext, peekContext, peekScope, dropScopeFilters, dropContextCouncil } from './filters.js';
+import { currentPer } from './dates.js';
+import { parseContext, hasContextParams, contextParams, normCtx, setActiveFilter, activeFilter, CTX_PARAMS, PER_KEY, migrateLegacyTags, migrateBoardCouncil } from './context-model.js';   /* R3 */
 import { contextFilter } from './health-model.js';   /* R3 */
 import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
 import { setDisplayScope } from './terms.js';   /* T3 «لغة واحدة» */
-import { applyLevel, resolveLevel, urlLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, WORK_VIEWS, workHome, workLevel, workRouteParams, awayNote, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
+import { applyLevel, resolveLevel, urlLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, WORK_VIEWS, workHome, workLevel, workRouteParams, openedPlace, awayNote, outsideNote, coherentPageFilters } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
 import { isTypingTarget, pinnedIndexOf, dropStaleCouncil, STALE_COUNCIL_MSG } from './scope-sync.js';   /* v6.60 */
@@ -239,8 +240,8 @@ class Router {
     /* وحّد مستوى الرابط والصفحة قبل حساب النطاق والرسم. */
     const boot = !booted; booted = true;
     const newTab = boot && bootTabScope(navReloaded());
-    setPassiveScope(WORK_VIEWS.has(view) ? 'off' : boot ? 'tab' : 'save');
-    let freshWork = true;   /* صفحة عمل بمدخل تاريخ لم يُرسم من قبل */
+    setPassiveScope(WORK_VIEWS.has(view) ? 'off' : 'tab');   /* الرسم لا يحفظ: المحفوظ للاختيار الصريح وحده */
+    const fresh = !history.state?.mwLv;   /* مدخل تاريخ لم يُرسم من قبل (لا رجوع ولا إعادة رسم) */
     setDisplayScope('');   /* T3: القمة وما خارج المستويات تُبقي لاحقة الكيان */
     if (!OUTSIDE_VIEWS.has(view) && store.orgsEnabled) {
       /* روابط خريطة العلاقات القديمة تختار المستوى نفسه. الاختيار الصريح يسبق الرابط القديم والذاكرة. */
@@ -251,10 +252,9 @@ class Router {
       }
       /* P1b: مستوى التبويب مصدر واحد: صفحة العمل تقرؤه ولا تكتبه، ورابطها يتبعه (ومنه الرجوع إليها بعد تغيير المستوى).
          يغيّره رابط مشارَك في تبويب جديد أو رابط لُصق بمستوى صريح، وللتبويب وحده لا للمحفوظ */
-      const work = WORK_VIEWS.has(view);
+      const work = WORK_VIEWS.has(view), lvBefore = peekScope();
       if (work) {
-        freshWork = !history.state?.mwLv;
-        const at = workLevel(view, params, store.full, { boot: newTab, fresh: freshWork });
+        const at = workLevel(view, params, store.full, { boot: newTab, fresh });
         if (at) noteScope({ o: [at.orgId].filter(Boolean), b: [at.brandId].filter(Boolean) }, 'tab');
         const cur = tabLevel();
         /* رجوع إلى عمل بعد تغيير المستوى: الدرج والأصل يخصان المستوى السابق فيسقطان (كما في navLevel) */
@@ -274,7 +274,7 @@ class Router {
         /* R6: على «كل المحافظ» لا يُكتب مجلس النطاق في الرابط؛ المحفوظ يبقى للصفحات الأخرى */
         try { const pf0 = parseFilters(params); if (view === 'board' && !('f_c' in params)) pf0.c = peekScope().c; noteScope(pf0); } catch {}
       }
-      if (work && !history.state?.mwLv) { try { history.replaceState({ ...history.state, mwLv: 1 }, ''); } catch { /* بلا تاريخ */ } }
+      if (fresh) { try { history.replaceState({ ...history.state, mwLv: 1 }, ''); } catch { /* بلا تاريخ */ } }
       /* R4: درج من مستوى سابق لا يبقى مفتوحاً على مستوى جديد (أي مسار غيّر المستوى) */
       /* C2: والأصل (from) كذلك: قائمة من مستوى سابق لا تُخطى في مستوى جديد */
       /* P1b: فتح عمل لا يغيّر المستوى، فالأصل يبقى معه من أي كيان (تغيير الشريط يمر بـnavLevel الذي يسقطهما صراحةً) */
@@ -285,7 +285,14 @@ class Router {
           .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join('&');
         try { history.replaceState(history.state, '', location.pathname + location.search + '#' + view + (qs ? '?' + qs : '')); } catch {}
       }
-      /* فتح كيان أو مجلس ينقل المستوى فيُحفظ (ولو لم يقرأ العرض النطاق بنفسه) */
+      /* فتح كيان أو مجلس اختيارٌ صريح للمستوى فيُحفظ: بمدخل جديد وحده، لا أول رسم من رابط مشارَك ولا رجوع إلى صفحة رُسمت،
+         ولا تبويب رئيسي يفتح كيان التبويب نفسه */
+      const place = !boot && fresh ? openedPlace(view, params, lvl) : null;
+      if (place) {
+        const at = lvBefore, same = (k) => String(at[k] || []) === String(place[k]);
+        if (!same('o') || !same('b') || (place.c.length && !same('c'))) { try { rememberScope(place); } catch { /* تفضيل */ } }
+      }
+      /* وغيره ينقل مستوى التبويب وحده (ولو لم يقرأ العرض النطاق بنفسه) */
       if (!work && !sameLevel(lvl, tabLevel())) { try { noteScope({ ...parseFilters(params), o: [lvl.orgId].filter(Boolean), b: [lvl.brandId].filter(Boolean) }); } catch { /* تفضيل */ } }
       const msg = work ? null : switchToast(store.full, lastLevel, lvl, { byBar: levelByBar });
       if (msg) { try { toastInfo(msg); } catch {} }
@@ -344,6 +351,12 @@ class Router {
     /* R3 «شريط السياق»: الصفحات المشتركة في الوضعين تحمل الفترة والوسوم (الرابط أولاً ثم آخر سياق)،
        وغيرها يطبّقها فقط إن حملها الرابط صراحة (قائمة رقم «نظرة» من رابطه) */
     {
+      /* الربع الحالي المكتوب برقمه (رابط أو علامة قديمة) يُكتب «per=»: افتراضي، فلا يُشارَك ولا يُستعاد ربعاً بعينه */
+      if (params[PER_KEY] && params[PER_KEY] === currentPer()) {
+        params = { ...params, [PER_KEY]: '' };
+        this.currentRoute = { view, params };
+        try { history.replaceState(history.state, '', '#' + view + '?' + new URLSearchParams(params).toString()); } catch { /* بلا تاريخ */ }
+      }
       /* T2: أقسام المكتب (مهامي · مشاريعي · الطابور) قوائم كصفحاتها القديمة: السياق من الرابط وحده (فعدد الطابور = رقم «ينتظر قراري») */
       const shared = CTX_VIEWS.has(view) && !(view === 'today' && params.dk && params.dk !== 'today');
       /* P1a: صفحات الحكم بلا شريط (الكيان، المصفوفة، المدار، المحفظة، المنظورات، قائمة الرقم، أقسام المكتب) بالسياق المشترك نفسه
@@ -361,7 +374,7 @@ class Router {
         /* R6: f_c على «كل المحافظ» ← وسم المجلس xc (لا رقائق مجالس ولا فلتر خفي) */
         const bc = view === 'board' ? migrateBoardCouncil(params, peekContext()) : null;
         if (bc) {
-          /* النطاق الصريح في الرابط يُحفظ كما كان يفعل parseScoped (فيبقى مجلس النطاق للصفحات الأخرى وللشارة)،
+          /* النطاق الصريح في الرابط لمستوى التبويب كما يفعل parseScoped (فيبقى مجلس النطاق للصفحات الأخرى وللشارة)،
              وحقول النطاق الفارغة (f_o= …) تُسقط كي لا تعني «الكل» صراحة فتحجب المحفوظ؛ غير الفارغة تبقى */
           noteScope(parseFilters(params));
           params = Object.fromEntries(Object.entries(bc.params).filter(([k, v]) => !(['f_o', 'f_pf', 'f_b', 'f_e'].includes(k) && !v)));
@@ -387,7 +400,7 @@ class Router {
         }
       } else if (quiet) {
         /* P1b: الرجوع إلى بيت محفظة رُسم من قبل يُبقي آخر سياق اختاره المستخدم كما يُبقي مستواه، لا سياق المدخل القديم */
-        const own = hasContextParams(params) && (view !== 'portfolio' || freshWork);
+        const own = hasContextParams(params) && (view !== 'portfolio' || fresh);
         cx = normCtx(own ? parseContext(params) : peekContext());
         noteContext(cx);
         if (!own && (hasContextParams(params) || Object.keys(contextParams(cx)).length)) {   /* المحفوظ يُكتب في الرابط كالصفحات المشتركة: يُشارَك، و✕ يغيّره */
@@ -1235,10 +1248,7 @@ const CTX_VIEWS = new Set(['home', 'board', 'councils', 'roadmap', 'today', 'ent
 function goContext(next) {
   const [v, qs = ''] = location.hash.slice(1).split('?');
   /* R6: على «كل المحافظ» وسم المجلس هو فلتر المجلس الوحيد: تغييره يُسقط مجلس النطاق المحفوظ (يبقى الكيان/البراند) */
-  if (v === 'board' && String(next?.tags?.c || []) !== String(peekContext().tags.c || [])) {
-    const mem = peekScope();
-    rememberScope({ o: mem.o, b: mem.b || [], c: [], pf: [], e: mem.e || [] });
-  }
+  if (v === 'board' && String(next?.tags?.c || []) !== String(peekContext().tags.c || [])) dropScopeFilters();
   rememberContext(next);
   const q = new URLSearchParams(qs);
   for (const k of CTX_PARAMS) q.delete(k);

@@ -42,8 +42,9 @@ export const HIDDEN_WORKS = 'أعمال المحافظ غير متاحة لحس�
 const itemsN = (n) => (n === 2 ? 'بندين' : count(n, ['بند', 'بندان', 'بنود', 'بنداً']));
 export const hiddenVerdict = (need = 0) => ({ tone: 'muted', icon: '⚪', head: '', hidden: true,
   text: HIDDEN_WORKS + (N(need) ? `، ولديك ${count(N(need), ['بند', 'بندان', 'بنود', 'بنداً'])} ${needsYou(N(need))}` : '') });
-/* works: عدد أعمال النطاق (null = غير معروف) */
+/* works: عدد أعمال النطاق (null = غير معروف)؛ need: null = لم يُحسب (نطاق بلا طابور)، فلا يُنفى ما لم يُعدّ */
 export function execVerdict({ late = 0, risk = 0, need = 0 } = {}, works = null, scopeName = 'المنظومة') {
+  const noNeed = need != null;
   late = N(late); risk = N(risk); need = N(need);
   if (works != null && !N(works) && !late && !risk && !need) return emptyVerdict();
   const who = String(scopeName || 'المنظومة');
@@ -51,14 +52,14 @@ export function execVerdict({ late = 0, risk = 0, need = 0 } = {}, works = null,
   const tone = off ? 'red' : late || risk || need ? 'amber' : 'green';
   const head = off ? (/^(ال)?مجلس(\s|$)/.test(who) ? 'يحتاج تدخلك' : 'تحتاج تدخلك') : 'على المسار';
   const out = (tail) => ({ tone, icon: VERDICT_ICON[tone], head, text: `${who} ${head}، ${tail}` });
-  if (!late && !risk && !need) return out('بلا أعمال متأخرة ولا شيء يحتاج انتباهك');
+  if (!late && !risk && !need) return out('بلا أعمال متأخرة' + (noNeed ? ' ولا شيء يحتاج انتباهك' : ''));
   if (late) return out(`مع ${works2(late)} ${agree(late, ['متأخر', 'متأخرين', 'متأخرة', 'متأخراً'])}${need ? ' ' + needsYou(late) : ''}`);
   if (risk) return out(`مع ${works2(risk)} ${agree(risk, ['معرّض', 'معرّضين', 'معرّضة', 'معرّضاً'])} للخطر${need ? ' ' + needsYou(risk) : ''}`);
   return out(`مع ${itemsN(need)} ${needsYou(need)}`);
 }
 /* الجملة من عدّاد الحكم (health-model: levelTally/verdictTally) لنطاق بلا طابور: المجلس والمحفظة والمدار */
-export function tallyVerdict(tally = {}, scopeName = '', need = 0) {
-  if (tally?.hidden) return hiddenVerdict(need);
+export function tallyVerdict(tally = {}, scopeName = '', need = null) {
+  if (tally?.hidden) return hiddenVerdict(need || 0);
   return execVerdict({ late: tally?.late, risk: tally?.at_risk, need }, N(tally?.n), scopeName);
 }
 

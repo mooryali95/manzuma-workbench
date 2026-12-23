@@ -30,6 +30,8 @@ const N = (v) => Math.max(0, Number(v) || 0);
 
 /* قرار رسمي منتظر على عمل */
 export const isPendingDecision = (raw) => !!String(raw?.orbit_decision ?? '').trim();
+/* سطر القرار في كل قائمة يفتحها رقم «قرارات معلّقة» («اليوم» والمدار) */
+export const decisionRow = (w) => ({ id: String(w.id), title: w.name_ar || w.name || '', sub: String(w.orbit_decision ?? '').trim(), href: '#item?id=' + encodeURIComponent(String(w.id)) });
 
 /* التغطية بقاعدة واحدة */
 export const coveragePct = (works, noPlan) => (N(works) ? Math.round(100 * (N(works) - Math.min(N(noPlan), N(works))) / N(works)) : null);

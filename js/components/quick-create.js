@@ -145,20 +145,22 @@ function chooseLevel(store, router, opts) {
 /* P1b (task-08): «متعاقد» يستلزم عميلاً، فلا يكون افتراضياً: المشروع يبدأ «لم يُحدَّد» والنوع يبقى كما اختير */
 const defaultStatus = (level) => (level === 'project' ? '' : 'prospect');
 
-/* هل يحمل البراندَ سجلٌ حي غير المحذوف للتو؟ (وُسم به عمل آخر بين الإضافة والتراجع: يبقى) */
-const brandInUse = (full, id) => ['products', 'initiatives', 'projects', 'councils', 'brand_orgs'].some(t => (full?.[t] || [])
-  .some(r => String(r.brand_id ?? '') === String(id) && !r.deleted_at && r.is_active !== false));
+/* ما أنشأه الحفظ نفسه مع العمل (براند، عميل، خط المحفظة العام): هل يشير إليه سجل حي الآن؟ العمل المحذوف للتو لا يُحسب،
+   وما وُسم به أو نُسب إليه بين الإضافة والتراجع (عمل، فرد، مهمة، تشكيل…) يُبقيه. أي عمود *_id في أي جدول */
+export const inUse = (full, id) => Object.entries(full || {}).some(([t, rows]) => t !== 'audit_log' && Array.isArray(rows)
+  && rows.some(r => r && !r.deleted_at && r.is_active !== false && Object.keys(r).some(k => k.endsWith('_id') && String(r[k] ?? '') === String(id))));
 
 /* P1b: «تراجع» بعد الإضافة: حذف ناعم إلى «المحذوفات» (يُستعاد منها)، ثم العودة إلى حيث كان المستخدم.
-   brand: براند أنشأته الإضافة نفسها («براند جديد») فيُزال معها؛ والبراند القائم الذي أُعيد استعماله لا يُمس.
+   extras: ما أنشأه الحفظ نفسه [{ table, row }] (براند جديد، عميل جديد، خط المحفظة العام) فيُزال معها إن لم يستعمله شيء آخر حتى الآن؛
+   والقائم الذي أُعيد استعماله لا يُمرَّر فلا يُمس.
    بلا سلة محذوفات أو لمقترِح: التنبيه وحده كما كان */
-function offerUndoCreate(store, table, row, message, { brand = null } = {}) {
+function offerUndoCreate(store, table, row, message, { extras = [] } = {}) {
   if (!store.trashEnabled || !store.canWrite || store.isProposer) { toastSuccess(message); return; }
   const from = location.hash;
   offerUndo(message, async () => {
-    await store.withBatch(async () => {   /* دفعة واحدة: يُستعادان معاً من المحذوفات */
+    await store.withBatch(async () => {   /* دفعة واحدة: تُستعاد معاً من المحذوفات */
       await store.actRemove(table, row.id);
-      if (brand && !brandInUse(store.full, brand.id)) await store.actRemove('brands', brand.id);
+      for (const x of extras) if (x?.row && !inUse(store.full, x.row.id)) await store.actRemove(x.table, x.row.id);
     });
     await store.logAudit({ action: 'undo_create', entity_type: table, entity_id: String(row.id), summary_ar: `تراجع عن إضافة «${row.name || ''}»` });
     if (new URLSearchParams(location.hash.split('?')[1] || '').get('id') === String(row.id)) location.hash = from || '#board';
@@ -217,7 +219,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
       const name = String(data.name || '').trim();
       if (!name) return false;
       try {
-        let row, href, newBrand = null;
+        let row, href, newBrand = null, newClient = null;
         if (level === 'concept') {
           row = await store.actCreate('concepts', { id: uid('cn'), name, description: data.description || null,
             portfolio_id: data._parent || null, is_active: true, sort_order: nextOrder((state.concepts || []).filter(c => String(c.portfolio_id) === String(data._parent || ''))) });
@@ -235,6 +237,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
           if (!data._product) { toastError('اختر البراند'); return false; }
           const work = await readWork(store, data, level);
           if (!work) return false;
+          newClient = work.newClient;
           const prod = (state.products || []).find(p => String(p.id) === String(data._product));
           row = await store.actCreate(TABLE[work.kind], { id: uid('itm'), name, parent_id: prod?.parent_id || null,
             entity_type: AR[work.kind], owner: data.owner || null, description: data.description || null, is_active: true, ...work.patch });
@@ -243,7 +246,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
         if (!row) return;   /* اقتراح أُرسل للمالك */
         await store.logAudit({ action: `${level}_create`, entity_type: level, entity_id: String(row.id),
           summary_ar: `إضافة ${LABEL[level]}: «${name}»` });
-        offerUndoCreate(store, level === 'concept' ? 'concepts' : level === 'product' ? 'products' : TABLE[row.entity_type === AR.project ? 'project' : 'initiative'], row, `تمت إضافة ${LABEL[level]}: ${name}`, { brand: newBrand });
+        offerUndoCreate(store, level === 'concept' ? 'concepts' : level === 'product' ? 'products' : TABLE[row.entity_type === AR.project ? 'project' : 'initiative'], row, `تمت إضافة ${LABEL[level]}: ${name}`, { extras: [{ table: 'brands', row: newBrand }, { table: 'entities', row: newClient }] });
         router.navigate(...href);
       } catch (e) {
         if (e?.message === 'PROPOSAL_SUBMITTED') return;
@@ -342,6 +345,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
         if (targetCouncil && String(prevCouncil) !== targetCouncil) store.setCouncil?.(targetCouncil);
         const restore = () => { if (String(store.councilId) !== String(prevCouncil)) store.setCouncil?.(prevCouncil); };
         let row;
+        const had = new Set((store.full?.concepts || []).map(c => String(c.id)));   /* خط المحفظة العام يُنشأ عند الحاجة: جديد هذا الحفظ أم قائم؟ */
         try {
           row = await store.createFlatWork(work.kind, { portfolioId: data._pf, lineId: data._line || null, brandId: data._brand || null, parentItemId: pre.parentItemId || null,
           name, owner: data.owner || null, description: data.description || null, ...work.patch,
@@ -352,7 +356,9 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
           summary_ar: `إضافة ${L.ar}: «${name}»` });
         const tgt = parseTargetKey(data._link_to);
         if (tgt) await addLink(store, row, tgt.kind, tgt.id, data._link_role || 'serves');
-        offerUndoCreate(store, work.kind === 'project' ? 'projects' : 'initiatives', row, `تمت إضافة ${L.ar}: ${name}`);
+        offerUndoCreate(store, work.kind === 'project' ? 'projects' : 'initiatives', row, `تمت إضافة ${L.ar}: ${name}`, { extras: [
+          { table: 'entities', row: work.newClient },
+          { table: 'concepts', row: (store.full?.concepts || []).find(c => c.is_default_line && String(c.id) === String(row.parent_id) && !had.has(String(c.id))) }] });
         router.navigate('item', { id: row.id });
       } catch (e) {
         if (e?.message === 'PROPOSAL_SUBMITTED') return;

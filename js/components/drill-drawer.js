@@ -15,6 +15,7 @@ import { entityGrid, cellWorks } from '../entity-grid-model.js';
 import { cockpitModel, viewAccess, needSubHtml } from './cockpit.js';
 import { pulseRows } from '../cockpit-model.js';
 import { worksAtLevel, verdictOf, verdictLabel, verdictReason } from '../health-model.js';
+import { activeFilter } from '../context-model.js';
 import { doneState } from './work-verdict.js';
 import { nameText as nm } from '../terms.js';
 import { resolveLevel, brandInOrg, levelName } from '../level-model.js';
@@ -130,7 +131,7 @@ function listContent(store, full, spec, scopeName) {
   const acc = viewAccess(store);
   const allowed = listAllowed(r.list, { canSee: (k) => acc.canSee(k), tasksEnabled: store.tasksEnabled !== false, seatsOn: seatsOn(store), reqsOn: reqsOn(store) });
   if (!allowed) return { title: r.title, sub: r.ownerName, count: 0, html: '<p class="it-muted" data-dd-empty data-dd-denied>لا صلاحية لعرض هذه القائمة.</p>', ops: '' };
-  const from = fromValue(withDr(location.hash || '', 'c:' + r.key));
+  const from = fromValue(withDr(location.hash || '', 'c:' + r.key), activeFilter()?.ctx);
   const works = rowsFor(store, full, r.rows.filter(x => x.kind === 'work').map(x => x.raw));
   const byId = new Map(works.map(w => [w.id, w]));
   const items = r.rows.map(x => x.kind === 'work'

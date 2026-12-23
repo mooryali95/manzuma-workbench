@@ -234,6 +234,18 @@ export function portfolioScopeParams(full, pfId, level = TOP) {
   const at = inside ? level : { orgId: pf.council_id != null ? fromCouncil(full, pf.council_id)?.orgId : null, brandId: null };
   return { f_o: S(at?.orgId), ...(at?.brandId ? { f_b: S(at.brandId) } : {}), f_pf: S(pfId) };
 }
+/**
+ * P1b: هل فتح المستخدم صفحة كيان أو براند أو مجلس؟ { o, b, c } لحفظها، أو null (صفحة أخرى: مستواها للتبويب وحده).
+ *  الصفحات: الكيان (#org?o=)، البراند (#brands?b=)، «الكيانات» والقمة بمستوى صريح، والمجلس (#councils?f_c= · #seats · #reqs?council=).
+ *  بقية الروابط (محفظة، خطة، قائمة رقم) تحمل المستوى ولا تختاره.
+ */
+export function openedPlace(view, params = {}, level = TOP) {
+  const p = params || {};
+  const c = view === 'councils' ? one(p.f_c) : null;
+  const open = (view === 'org' && p.o) || (view === 'brands' && p.b) || (['home', 'entities'].includes(view) && 'f_o' in p)
+    || c || (['seats', 'reqs'].includes(view) && one(p.council));
+  return open ? { o: level?.orgId ? [S(level.orgId)] : [], b: level?.brandId ? [S(level.brandId)] : [], c: c ? [c] : [] } : null;
+}
 const WORK_THIS = { item: 'هذا العمل', project: 'هذا العمل', concept: 'هذا المفهوم', portfolio: 'هذه المحفظة' };
 /**
  * P1b: سطر «📍» حين يعيش العمل خارج المستوى المختار: { text, name, href } أو null (داخله أو في القمة).
@@ -322,6 +334,14 @@ export function levelName(full, l) {
   const b = o || l?.brandId ? liveBrand(full, l?.brandId) : null;
   if (b) return b.name_ar || b.name || '';
   return o ? o.name_ar || '' : TOP_NAME;
+}
+/* اسم مكان (مجلس أو كيان أو محفظة) في جملة حكم: على مستوى البراند الأعمال أعمال البراند فيه وحدها، فالفاعل «البراند في المكان» لا المكان */
+export const nameAtLevel = (full, l, place) => (l?.brandId && liveBrand(full, l.brandId) ? `${levelName(full, l)} في ${place}` : place);
+/* مسند «من أعمال البراند في المستوى» على الصف الخام؛ null خارج مستوى البراند (المستوى عندها مجالسه) */
+export function brandWorks(full, l) {
+  if (!l?.brandId || !liveBrand(full, l.brandId)) return null;
+  const ids = new Set(applyLevel(full, l).works.map(w => S(w.id)));
+  return (raw) => ids.has(S(raw?.id));
 }
 /* R1: عنوان «المحافظ» بالمستوى: القمة «كل المحافظ»، والكيان أو البراند «محافظ ‹الاسم›» */
 export const portfoliosTitle = (full, l) => (l?.orgId && liveOrg(full, l.orgId) ? `محافظ ${levelName(full, l)}` : 'كل المحافظ');

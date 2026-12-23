@@ -38,7 +38,7 @@ import { tagsOf, tagStats, tagsOn } from '../tags-model.js';
 
 import { openLinkPlanModal, openInPlanner, createPlanFor } from '../components/planner-view.js';
 import { renderFinanceTab } from '../components/finance-tab.js';   /* v6.70 */
-import { healthWarnings, isDone as isDoneWork } from '../health-model.js';
+import { healthWarnings, contextFilter, isDone as isDoneWork } from '../health-model.js';
 import { loadRowHistory, ROW_HISTORY_PAGE } from '../audit-model.js';
 import { auditRowHtml } from '../components/audit-panel.js';
 import { friendlyError, toastInfo, toastError } from '../components/toast.js';
@@ -247,7 +247,7 @@ export function renderItem(root, store, router, params = {}) {
   if (params.act) {
     const act = String(params.act);
     delete params.act;   /* refresh يعيد استعمال المعاملات نفسها */
-    try { history.replaceState(null, '', location.hash.replace(/([?&])act=[^&]*&?/, '$1').replace(/[?&]$/, '')); } catch { /* بلا تاريخ */ }
+    try { history.replaceState(history.state, '', location.hash.replace(/([?&])act=[^&]*&?/, '$1').replace(/[?&]$/, '')); } catch { /* بلا تاريخ */ }
     if (act === 'open-plan' && item.planner_project_id) openInPlanner(item.planner_project_id);
     else if (act === 'close' || act === 'reopen') {
       if (!canClose) toastInfo(closeDenyReason(store));
@@ -464,7 +464,7 @@ export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=$
   let step = null, fromInfo = null;
   try {
     fromInfo = parseFrom(from);
-    if (fromInfo?.key) step = stepInList(resolveList(store.full || store.state || {}, fromInfo.key, { today: riyadhToday() }), id);
+    if (fromInfo?.key) step = stepInList(resolveList(store.full || store.state || {}, fromInfo.key, { today: riyadhToday(), filter: contextFilter(store, fromInfo.ctx) || null }), id);   /* بسياق القائمة لا بسياق هذه الصفحة (بلا سياق) */
   } catch { step = null; }
   const back = step ? `<a class="it-chip it-from" data-from-back href="${attr(fromInfo.origin)}" aria-label="${attr('عُد إلى ' + step.label)}"><span aria-hidden="true">›</span> ${esc(step.label)}</a>` : '';
   const chips = back + bc.chips.map(c => `<span class="it-chip">${c.kind === 'brand' ? '🏷' : '〰'} ${esc(c.label)}</span>`).join('');

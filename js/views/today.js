@@ -18,7 +18,7 @@ import { buildToday, greeting, countAr, decisionHref, healthHref,
 import { seesPortfolios } from '../visible-works.js';
 import { verdictOf, verdictFn, HEALTH_LABEL, levelTally, worksAtLevel, worksInCouncils, verdictTally } from '../health-model.js';
 import { activeFilter, taskInPeriod, isDefaultCtx, ctxHref, taggedCouncils } from '../context-model.js';   /* R3 */   /* R1: مصدر الأرقام الواحد */
-import { resolveLevel, applyLevel, TOP } from '../level-model.js';   /* R1: «اليوم» بالمستوى */
+import { resolveLevel, applyLevel, brandWorks, nameAtLevel, TOP } from '../level-model.js';   /* R1: «اليوم» بالمستوى */
 import { taskInOrgScope } from '../task-pf-model.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { effectiveParams } from '../scope.js';
@@ -252,15 +252,17 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   let level = TOP;
   try { if (store.orgsEnabled) level = resolveLevel('today', effectiveParams(params), store.full); } catch { level = TOP; }
   const L = applyLevel(store.full || {}, level);
+  const inBrand = brandWorks(store.full, level);   /* مستوى البراند: أعماله وحدها في سطور المجالس كما في البلاطات */
   const councils = L.top ? store.councils : store.councils.filter(c => L.has(c.id));
   const levelTasks = tasksOfLevel(store, level);
   const vo = { verdictOf: verdictFn(store, todayISO()) };   /* L1: الحكم الموحّد على أعمال المدار */
-  const all = councils.length ? namedOrbit(buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id) }, Date.now(), orbitKeep(), vo)) : null;
+  const all = councils.length ? namedOrbit(buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id) }, Date.now(), orbitKeep(inBrand), vo)) : null;
   /* P1a: المتأخر في سطر كل مجلس بالحكم الواحد على أعماله المعدودة (بما فيها المنتجات) */
   const hidden = !seesPortfolios(access);   /* بلا «المحافظ»: لا يُقال «لا عمل متأخر» عن أعمال محجوبة */
-  const lateIn = (id) => verdictTally(store, worksInCouncils(store, [id], { access }), todayISO()).late;
+  const tallyIn = (id) => { const t = verdictTally(store, worksInCouncils(store, [id], { access, level }), todayISO()); return { late: t.late, works: t.n }; };
+  const named = (c) => inBrand ? { ...c, name_ar: nameAtLevel(store.full, level, c.name_ar) } : c;   /* سطر المجلس لا يحمل حكم البراند باسمه وحده */
   const perCouncil = councils.length > 1
-    ? councils.map(c => ({ council: c, late: lateIn(c.id), model: namedOrbit(buildOrbit(store, { type: 'council', councilId: c.id }, Date.now(), orbitKeep(), vo)), hidden }))
+    ? councils.map(c => ({ council: named(c), ...tallyIn(c.id), model: namedOrbit(buildOrbit(store, { type: 'council', councilId: c.id }, Date.now(), orbitKeep(inBrand), vo)), hidden }))
     : [];
   /* النطاق أعلى اليمين: بطاقات المجالس و«عنق الزجاجة» تقتصر على مجالس النطاق */
   const scopeIds = scopeCouncilIds(store), inTag = taggedCouncils();
@@ -287,7 +289,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   const trend = isDefaultCtx(activeFilter()?.ctx) && (hw.total || decN)
     ? weekTrend(level, { late: hw.late, at_risk: hw.risk, on_track: hw.ok, noplan: hw.noPlan, decisions: decN })
     : () => null;
-  const necks = bottlenecks(perCouncil.length ? perCouncilInScope : (all && councils[0] ? [{ council: councils[0], model: all, late: lateIn(councils[0].id), hidden }] : []));
+  const necks = bottlenecks(perCouncil.length ? perCouncilInScope : (all && councils[0] ? [{ council: named(councils[0]), model: all, ...tallyIn(councils[0].id), hidden }] : []));
 
   root.innerHTML = `
     <section class="td${lead ? ' lead-page' : ''}"${lead ? ' data-lead-page="today"' : ''}>

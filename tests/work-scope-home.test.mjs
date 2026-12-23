@@ -1,5 +1,5 @@
 /* P1b «الثقة: أفعال سليمة ونطاق ثابت»: موطن العمل مقابل المستوى المختار، وأسماء الصفحات، والموطن المقترح للاعتماد والاستيراد */
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 const mem = new Map();
 globalThis.localStorage = { getItem: k => mem.has(k) ? mem.get(k) : null, setItem: (k, v) => mem.set(k, String(v)), removeItem: k => mem.delete(k) };
@@ -82,8 +82,8 @@ test('المستوى لكل تبويب، والمحفوظ لا يكتبه إلا
   assert.equal(F.bootTabScope(false), true, 'تبويب جديد يبدأ من المحفوظ');
   assert.deepEqual(F.peekScope().o, ['o1']);
   F.noteScope({ o: ['o2'] }, 'off'); assert.deepEqual([F.peekScope().o, o()], [['o1'], ['o1']], 'صفحة عمل: لا كتابة');
-  F.noteScope({ o: ['o2'] }, 'tab'); assert.deepEqual([F.peekScope().o, o()], [['o2'], ['o1']], 'أول رسم من رابط: التبويب وحده');
-  F.noteScope({ o: ['o2'] }, 'save'); assert.deepEqual(o(), ['o1'], 'رسم بلا تغيير لا يحفظ');
+  F.noteScope({ o: ['o2'] }); assert.deepEqual([F.peekScope().o, o()], [['o2'], ['o1']], 'الرسم من الرابط: التبويب وحده');
+  F.noteScope({ o: ['o3'], c: ['c9'] }); F.parseScoped({ f_o: 'o2' }); assert.deepEqual([F.peekScope().o, o()], [['o2'], ['o1']], 'ولو فقد الرابط حقلاً أو تغيّر في رسم تالٍ');
   mem.set('mi_scope', JSON.stringify({ o: ['o3'] }));
   assert.deepEqual(F.peekScope().o, ['o2'], 'تبويب آخر لا يغيّر هذا');
   assert.equal(F.bootTabScope(true), false); assert.deepEqual(F.peekScope().o, ['o2'], 'وإعادة التحميل تُبقيه');
@@ -91,19 +91,67 @@ test('المستوى لكل تبويب، والمحفوظ لا يكتبه إلا
   F.bootTabScope(false); assert.deepEqual(F.peekScope().o, ['o1']);
 });
 
-test('السياق (الفترة والوسوم) لكل تبويب كالمستوى', () => {
-  const C = (per, t = []) => ({ per, tags: { k: [], c: [], s: [], t } });
-  const saved = () => JSON.parse(mem.get('mi_ctx') || '{}').per;
-  F.rememberContext(C('q1')); F.bootTabScope(false);
-  assert.equal(F.peekContext().per, 'q1', 'التبويب الجديد من المحفوظ');
-  F.noteContext(C('y2027', ['project']), 'tab');
-  assert.deepEqual([F.peekContext(), saved()], [C('y2027', ['project']), 'q1'], 'رابط مشارَك: التبويب وحده');
-  F.setPassiveScope('off'); F.parseScopedContext({ per: 'q2' }); assert.deepEqual([F.peekContext().per, saved()], ['q2', 'q1'], 'وبيت المحفظة كذلك');
-  F.setPassiveScope('save'); F.parseScopedContext({ per: 'q2' }); assert.equal(saved(), 'q1', 'رسم بلا تغيير لا يحفظ');
-  F.parseScopedContext({ per: 'q3' }); assert.deepEqual([F.peekContext().per, saved()], ['q3', 'q3']);
-  mem.set('mi_ctx', JSON.stringify(C('q4'))); assert.equal(F.peekContext().per, 'q3', 'تبويب آخر لا يغيّر هذا');
-  F.bootTabScope(true); assert.equal(F.peekContext().per, 'q3');
-  F.rememberContext(C('')); assert.deepEqual([F.peekContext().per, saved()], ['', '']);
+test('لوحة الفلاتر تحفظ ما غيّره المستخدم وحده', () => {
+  const saved = () => { const s = JSON.parse(mem.get('mi_scope')); return [s.o, s.c, s.e].map(String); };
+  F.rememberScope({ o: ['o1'] }); F.noteScope({ o: ['o2'] });
+  F.chooseScope({ o: ['o2'] }, { o: ['o2'] });
+  assert.deepEqual(saved(), ['o1', '', ''], 'بحث أو حالة على رابط مشارَك: الكيان المحفوظ كما هو');
+  F.chooseScope({ o: ['o2'], e: ['e1'] }, { o: ['o2'] });
+  assert.deepEqual(saved(), ['o1', '', 'e1'], 'الجهة وحدها');
+  F.chooseScope({ o: ['o2'], c: ['c2'], e: ['e1'] }, { o: ['o2'], e: ['e1'] });
+  assert.deepEqual(saved(), ['o2', 'c2', 'e1'], 'ومجلس مختار يُحفظ مع كيانه');
+  F.noteScope({ o: ['o3'], c: ['c3'] }); F.dropScopeFilters();
+  assert.deepEqual([F.peekScope().o, F.peekScope().c, ...saved()], [['o3'], [], 'o2', '', 'e1'], 'إسقاط المجلس لا يحفظ كيان التبويب');
+  F.rememberScope({}); F.bootTabScope(false);
+});
+
+test('السياق (الفترة والوسوم) لكل تبويب كالمستوى، والمحفوظ لا يكتبه إلا اختيار', () => {
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-20T09:00:00Z') });
+  try {
+    const C = (per, t = [], c = []) => ({ per, tags: { k: [], c, s: [], t } });
+    const saved = () => { const s = JSON.parse(mem.get('mi_ctx') || '{}'); return [s.per || '', (s.tags?.t || []).join(), (s.tags?.c || []).join()].join('|'); };
+    F.rememberContext(C('q1')); F.bootTabScope(false);
+    assert.equal(F.peekContext().per, 'q1', 'التبويب الجديد من المحفوظ');
+    F.noteContext(C('y2027', ['project']));
+    assert.deepEqual([F.peekContext(), saved()], [C('y2027', ['project']), 'q1||'], 'رابط مشارَك: التبويب وحده');
+    F.parseScopedContext({ per: 'q2' }); F.parseScopedContext({ xt: 'product' }); F.parseScopedContext({ per: 'q3' });
+    assert.deepEqual([F.peekContext().per, saved()], ['q3', 'q1||'], 'رسم تالٍ برابط تغيّر أو فقد حقلاً: لا حفظ');
+    F.rememberContext(C('q3', ['project']));
+    assert.deepEqual([F.peekContext(), saved()], [C('q3', ['project']), 'q1|project|'], 'وسم اختير على رابط مشارَك: يُحفظ وحده لا فترة الرابط');
+    F.noteScope({ o: ['o2'] });
+    F.rememberContext(C('q3', ['project'], ['c2']));
+    assert.deepEqual([F.peekContext().tags.c, saved()], [['c2'], 'q1|project|'], 'مجلس من كيان غير المحفوظ لا يُحفظ معه');
+    F.dropContextCouncil(); assert.deepEqual([F.peekContext(), saved()], [C('q3', ['project']), 'q1|project|']);
+    mem.set('mi_ctx', JSON.stringify(C('y2027'))); assert.equal(F.peekContext().per, 'q3', 'تبويب آخر لا يغيّر هذا');
+    F.bootTabScope(true); assert.equal(F.peekContext().per, 'q3');
+    F.rememberContext(C('')); assert.deepEqual([F.peekContext().per, saved()], ['', '||'], 'ومسح السياق يمسح المحفوظ كله');
+    F.noteScope({});
+  } finally { mock.timers.reset(); }
+});
+
+test('الربع الحالي يُحفظ «افتراضياً»، فلا يعلق عليه المستخدم بعد 1 يناير', () => {
+  const C = (per) => ({ per, tags: { k: [], c: [], s: [], t: [] } });
+  const at = (iso, fn) => { mock.timers.enable({ apis: ['Date'], now: Date.parse(iso) }); try { return fn(); } finally { mock.timers.reset(); } };
+  const DEC = '2026-12-22T09:00:00Z', JAN = '2027-01-12T09:00:00Z';
+  const fresh = () => { F.bootTabScope(false); return F.peekContext().per; };
+  at(DEC, () => { F.rememberContext(C('y2027')); F.rememberContext(C('q4')); assert.equal(fresh(), '', 'q4 المختار وهو الحالي = «الحالي»');
+    assert.equal(F.parseScopedContext({ per: 'q4' }).ctx.per, '', 'ورابط به كذلك'); });
+  assert.equal(at(JAN, fresh), '');
+  mem.set('mi_ctx', JSON.stringify(C('q4')));   /* محفوظ النسخة السابقة: بلا v */
+  assert.equal(at(DEC, fresh), ''); assert.equal(at(JAN, fresh), '', 'q4 القديمة كانت الافتراضي يوم حُفظت');
+  at(DEC, () => F.rememberContext(C('q2'))); assert.equal(at(JAN, fresh), 'q2', 'وربع اختاره فعلاً يبقى');
+  at(JAN, () => F.rememberContext(C('q4'))); assert.equal(at(JAN, fresh), 'q4', 'ومنه الرابع حين لا يكون الحالي');
+  F.rememberContext(C(''));
+});
+
+test('فتح كيان أو مجلس اختيارٌ يُحفظ، وبقية الروابط تحمل المستوى ولا تختاره', () => {
+  const O2 = { orgId: 'o2', brandId: null };
+  assert.deepEqual(L.openedPlace('org', { o: 'o2' }, O2), { o: ['o2'], b: [], c: [] });
+  assert.deepEqual(L.openedPlace('councils', { f_c: 'c2', f_o: 'o2' }, O2), { o: ['o2'], b: [], c: ['c2'] });
+  assert.deepEqual(L.openedPlace('seats', { council: 'c2' }, O2), { o: ['o2'], b: [], c: [] });
+  assert.deepEqual(L.openedPlace('brands', { b: 'b1' }, { orgId: 'o1', brandId: 'b1' }), { o: ['o1'], b: ['b1'], c: [] });
+  assert.deepEqual(L.openedPlace('home', { f_o: '' }, L.TOP), { o: [], b: [], c: [] }, 'والقمة صراحةً');
+  for (const [v, p] of [['councils', { f_o: 'o2' }], ['board', { f_o: 'o2', xc: 'c2' }], ['structure', { f_o: 'o2', f_pf: 'p2' }], ['today', { f_o: 'o2' }], ['orbit', { c: 'c2' }], ['home', {}]]) assert.equal(L.openedPlace(v, p, O2), null, v);
 });
 
 test('مجلس صفحة العمل من العمل نفسه، لا من فلتر باقٍ', () => {

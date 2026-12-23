@@ -193,8 +193,8 @@ export function outsidePeriod(store, works = []) {
   const f = contextFilter(store, { per: '', tags: {} });
   return (works || []).filter(w => countedWork(w) && !f(w)).length;
 }
-export function worksAtLevel(store, level = null, access = null, filters = null) {
-  return visibleWorks(store?.full || store || {}, access, { level: level || undefined, filter: contextFilter(store, filters) }).filter(countedWork);
+export function worksAtLevel(store, level = null, access = null, filters = null, today = riyadhToday()) {
+  return visibleWorks(store?.full || store || {}, access, { level: level || undefined, filter: contextFilter(store, filters, today) }).filter(countedWork);
 }
 /* عدّاد الحكم لقائمة أعمال (صفوف خام) */
 export function verdictTally(store, works = [], today = riyadhToday()) {
@@ -206,11 +206,12 @@ export function verdictTally(store, works = [], today = riyadhToday()) {
   }
   return t;
 }
-/* الأعمال المعدودة في مجالس بعينها (موطن العمل resolveHome)، ومحفظة اختيارية: لصفحة المجالس ونطاقها */
-export function worksInCouncils(store, councilIds = [], { pfId = null, access = null, filters = null } = {}) {
+/* الأعمال المعدودة في مجالس بعينها (موطن العمل resolveHome)، ومحفظة اختيارية: لصفحة المجالس ونطاقها.
+   level: مستوى الصفحة؛ على البراند تُعدّ أعماله وحدها (كالقائمة التي يفتحها الرقم)، لا أعمال مجالسه كلها */
+export function worksInCouncils(store, councilIds = [], { pfId = null, access = null, filters = null, level = null } = {}) {
   const full = store?.full || store || {};
   const ids = new Set((councilIds || []).map(String));
-  return worksAtLevel(store, null, access, filters).filter(w => {
+  return worksAtLevel(store, level?.brandId ? level : null, access, filters).filter(w => {
     const h = resolveHome(w, full);
     if (pfId != null && pfId !== '' && String(h.portfolioId ?? '') !== String(pfId)) return false;
     return h.councilId != null && ids.has(String(h.councilId));
@@ -218,7 +219,7 @@ export function worksInCouncils(store, councilIds = [], { pfId = null, access = 
 }
 /* عدّاد المستوى كاملاً: الرقم الذي يجب أن تعرضه كل الصفحات للنطاق نفسه */
 export const levelTally = (store, { level = null, access = null, today = riyadhToday(), per, tags } = {}) =>
-  withHidden(verdictTally(store, worksAtLevel(store, level, access, per !== undefined || tags ? { per: per || '', tags: tags || {} } : null), today), access);
+  withHidden(verdictTally(store, worksAtLevel(store, level, access, per !== undefined || tags ? { per: per || '', tags: tags || {} } : null, today), today), access);
 /* P1a: بلا «المحافظ» العدّاد صفرٌ لأنه محجوب لا لأنه لا متأخر: hidden يمنع الصفحة من قوله */
 export const withHidden = (tally, access) => (seesPortfolios(access) ? tally : { ...tally, hidden: true });
 
