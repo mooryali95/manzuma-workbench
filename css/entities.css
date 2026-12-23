@@ -110,6 +110,7 @@
 .pl-open[open] > summary::after, .pl-loose[open] > summary::after, .cn-more[open] > summary::after{ transform:rotate(180deg); }
 .pl-n.none{ margin:0; font-size:var(--fs-sm); color:var(--ink-3); }
 .pl-late{ color:var(--danger); }
+.pl-open::details-content{ grid-column:1 / -1; }   /* المتصفح يلفّ محتوى details بصندوق هو خلية الشبكة */
 .pl-works{ grid-column:1 / -1; list-style:none; margin:0 0 var(--s-2); padding:0; display:grid; }
 .pl-work{ display:flex; flex-wrap:wrap; align-items:center; gap:2px var(--s-3); min-height:36px; padding:4px var(--s-3); font-size:var(--fs-md); border-block-start:1px solid var(--line); }
 .pl-work a{ color:var(--ink-1); text-decoration:none; overflow-wrap:anywhere; } .pl-work a:hover{ text-decoration:underline; text-underline-offset:4px; }

@@ -264,11 +264,7 @@ async function brandAndFilters(mode) {
   const listOf = async (h) => {
     await go(h);
     if (/^#council\?/.test(h)) return Number((await page.locator('[data-jump="works"] b').textContent()).match(/\d+/)?.[0]);
-    if (/^#board\?/.test(h)) {
-      const n = await num('[data-one-works]', 'oneWorks');
-      if (/xc=/.test(h)) { await page.locator('[data-cx-clear]').first().click(); await page.waitForTimeout(500); }   /* وسم المجلس ظاهر، وعلامة ✕ تزيله */
-      return n;
-    }
+    if (/^#board\?/.test(h)) return num('[data-one-works]', 'oneWorks');
     if (/^#portfolio\?/.test(h)) return Number(await page.locator('.ph-kpi b').first().textContent());
     const k = new URLSearchParams(h.split('?')[1]).get('k');
     return page.evaluate((kind) => [...document.querySelectorAll(kind ? `.pl [data-pkind="${kind}"]` : '.pl')].flatMap(x => [...x.querySelectorAll('[data-pf-works]')]).reduce((a, x) => a + Number(x.dataset.pfWorks), 0), k);
@@ -279,7 +275,8 @@ async function brandAndFilters(mode) {
     for (const [from, sel, key] of [[`#councils?f_o=${q}`, '[data-entity] a[data-pkind]', 'works'], [`#councils?gv=councils&f_o=${q}`, 'a.cc-works', 'ccWorks']]) {
       await go(from);
       const xs = await page.$$eval(sel, (els, k) => els.map(x => { const a = x.matches('a') ? x : x.querySelector('a'); return { h: a?.getAttribute('href') || '', n: Number(x.dataset[k] ?? a?.dataset[k] ?? NaN) }; }), key);
-      for (const x of xs.filter(x => x.n > 0 && x.h)) { seen++; const n = await listOf(x.h); if (n !== x.n) off.push(`${b || 'بلا'} ${from} ${x.h} ${x.n}≠${n}`); }
+      for (const x of xs.filter(x => (b ? x.n >= 0 : x.n > 0) && x.h)) { seen++; const n = await listOf(x.h);   /* وببراند: الصفر يفتح صفراً */
+        if (n !== x.n) off.push(`${b || 'بلا'} ${from} ${x.h} ${x.n}≠${n}`); }
     }
     /* والمتأخر والمعرّض والقرارات: في الرأس وفي كل كيان */
     await go(`#councils?f_o=${q}`, '[data-entity]');
@@ -297,12 +294,38 @@ async function brandAndFilters(mode) {
     check(seen > (b ? 3 : 20), `${b || 'بلا براند'}: ${seen} رقماً فُتحت قوائمها`);
   }
   check(!off.length, 'كل رقم = قائمته ببراند وبلا براند', off.slice(0, 6).join(' · '));
+  if (mode === 'ops') {
+    /* «مزيد من الأرقام» مفتوحاً: كل بلاطة ذات رابط = قائمة المدار، ببراند وبمجالس مختارة (عملان بمهام حرجة داخل النطاق، وواحد خارجه) */
+    await page.evaluate(() => { const s = window.__manzuma.store; s.planSignals = new Map();
+      for (const [id, n] of [['w_c_exec_ok', 2], ['w_m_exec_ok', 1], ['w_a_exec_ok', 1]]) { [...s.full.products, ...s.full.projects].find(w => w.id === id).planner_project_id = 'pl_' + id; s.planSignals.set('pl_' + id, { criticalLate: n }); } });
+    for (const [q, want] of [['&f_o=', 3], [`&f_o=&f_b=${B}`, 2], ['&f_o=&f_c=c_m_exec,c_c_exec', 2], ['&f_c=c_c_exec,', 1]]) {
+      await go('#councils?gv=councils' + q, '[data-cn-more]');
+      if (!(await count('[data-cn-more][open]'))) await page.locator('[data-cn-more] > summary').click();
+      await page.waitForSelector('[data-cn-more-body] .kpi');
+      const tiles = await page.$$eval('[data-cn-more-body] a.kpi', xs => xs.map(x => ({ h: x.getAttribute('href'), n: Number(x.querySelector('.kpi-value').textContent) })));
+      const lists = [];
+      for (const t of tiles) { await go(t.h); lists.push(await page.$$eval('.ob-dot', xs => xs.length)); }
+      check(tiles.length === 1 && tiles[0].n === want && lists[0] === want, `«مزيد من الأرقام» ${q}: ${want} = قائمته`, JSON.stringify([tiles, lists]));
+    }
+  }
+  /* الفترة والوسوم ترافق رابط المجلس (في كيان ليس من كيانات البراند)، ولا وسم مجلس يبقى بعد الرجوع */
+  await go(`#councils?gv=councils&f_o=&f_b=${B}&xt=project`, '.cc-card');
+  const card = page.locator('.cc-card a.cc-works[href*="c_c_exec"]').first(), cardN = Number(await card.getAttribute('data-cc-works'));
+  await card.click(); await page.waitForTimeout(700);
+  const pageN = Number((await page.locator('[data-jump="works"] b').textContent()).match(/\d+/)?.[0]);
+  await page.goBack(); await page.waitForTimeout(700);
+  check(cardN === 1 && pageN === 1 && /xt=project/.test(await hash()) && !/xc=/.test(await hash()), 'مجلس خارج كيانات البراند: العدد بالوسم نفسه، والرجوع بلا وسم مجلس', `${cardN} ${pageN} ${await hash()}`);
+  await go('#councils?gv=councils&f_o=&per=&xt=', '.cc-card'); await page.locator('[data-cx-clear]').first().click({ timeout: 1500 }).catch(() => {}); await page.waitForTimeout(400);
   /* فلتر الصفحة على صفحة الكيان: العدد والقائمتان والشارة */
   const tabN = (t) => num(`[data-og-tabs] [data-tab="${t}"] b`, 'n');
   await go('#org?o=org_m&f_o=org_m&tab=councils&f_c=c_m_exec,');
   check(await tabN('councils') === 1 && await count('.cc-card') === 1 && await count('[data-scope-x]') === 1, 'f_c: مجلس واحد بعدده وشارته', `${await tabN('councils')} ${await count('.cc-card')} ${await hash()}`);
   await page.locator('[data-tab="portfolios"]').click(); await page.waitForTimeout(500);
   check(await tabN('portfolios') === await count('[data-pf]') && await count('[data-pf]') === 1, 'والمحافظ بالمجلس نفسه', String(await count('[data-pf]')));
+  const listed = await page.evaluate(() => [...document.querySelectorAll('.pl [data-pf-works]')].reduce((a, x) => a + Number(x.dataset.pfWorks), 0));
+  await page.locator('[data-pl-board]').click(); await page.waitForTimeout(800);
+  check(listed > 0 && await num('[data-one-works]', 'oneWorks') === listed, 'و«الأعمال ←» بالمجلس نفسه وعدده', `${listed} ${await num('[data-one-works]', 'oneWorks')} ${await hash()}`);
+  await page.locator('[data-cx-clear]').first().click(); await page.waitForTimeout(400);
   await go('#org?o=org_m&f_o=org_m&tab=portfolios&f_pf=pf_m_exec');
   check(await tabN('portfolios') === 1 && await count('[data-pf]') === 1, 'f_pf: محفظة واحدة بعددها');
   await go('#org?o=org_m&f_o=org_m&tab=portfolios&by=council&f_pf=pf_m_exec', '[data-grid]');

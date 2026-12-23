@@ -390,6 +390,7 @@ async function review(page) {
   check(n > 0 && n === open, 'nav-5: عدد المهام = قائمته (بلا مهام المؤرشف)', `${n} ← ${open}`);
   await go(page, '#council?id=cx');
   check(await page.locator('[data-council-page="cx"] :is(a[href^="#orbit"], [data-gv-alltasks])').count() === 0, 'nav-6: المؤرشف بلا روابط إلى مدار غيره ولا «مهامي» العامة');
+  check(/\b1\b/.test(await page.locator('[data-jump="works"] b').textContent()) && /عمل المؤرشف/.test(await page.locator('[data-gv-sec="works"]').textContent()), 'صفحة المجلس المؤرشف تعرض أعماله قبل الاستعادة أو الحذف');
   await reset();
 
   /* fix-nav-1: على مستوى البراند، وfix-nav-2: ومجلس محفوظ من صفحة أخرى مع الرجوع: العدد = القائمة */
