@@ -14,6 +14,7 @@ import { icon } from '../icons.js';
 import { workFields, readWork } from './work-fields.js';
 import { openForm } from './modal.js';
 import { toastSuccess, toastError } from './toast.js';
+import { offerUndo } from './undo.js';   /* P1b */
 import { uid } from '../models.js';
 import { escapeText as esc } from '../utils.js';
 
@@ -21,14 +22,15 @@ import { LINK_ROLES, parseTargetKey, linksOn } from '../links-model.js';   /* S-
 import { addLink } from '../links-actions.js';
 import { nextOrder } from '../order-model.js';   /* v6.65 */
 import { effectiveParams, hashRoute } from '../scope.js';
-import { resolveLevel, OUTSIDE_VIEWS } from '../level-model.js';
-import { portfoliosUnder, councilAccess, addPrefill } from '../badges-model.js';   /* V3 */
+import { resolveLevel, OUTSIDE_VIEWS, WORK_VIEWS } from '../level-model.js';
+import { portfoliosUnder, councilAccess, addPrefill, homePrefill, brandFitsPortfolio } from '../badges-model.js';   /* V3 */
 import { mountTagInput } from './tag-input.js';   /* C3 */
 import { tagStats, cleanTags, tagsOn } from '../tags-model.js';
 import { pageContext, whereLine, levelPrefill } from '../quick-create-model.js';
 import { openNewEntity } from './new-entity.js';   /* C3: «🏛 كيان جديد» */
 import { isOwnerHere } from './graduation-wizard.js';
 import { errorArDetail } from '../error-ar.js';
+import { guardEdit } from './edit-guard.js';
 
 /* V3: صلاحية الإضافة في مجلس المحفظة (لا المجلس الحالي): 'write' | 'propose' | null */
 const accessCtx = (store) => ({ auth: store.auth, flatAvailable: !!store.flatAvailable,
@@ -73,8 +75,10 @@ export function openQuickCreate(store, router, opts = {}) {
     const ctx = accessCtx(store);
     /* R6: على «كل المحافظ» مجلس الصفحة وسم السياق xc (مجلس واحد يُعبّأ كما كان f_c) */
     const effC = view === 'board' && params.xc ? { ...eff, f_c: params.xc } : eff;
-    const prefill = addPrefill(store.full, level, OUTSIDE_VIEWS.has(view) ? {} : effC,
-      { canAdd: cid => !!councilAccess(ctx, cid) });
+    const acc = { canAdd: cid => !!councilAccess(ctx, cid) };
+    /* P1b: على صفحة عمل أو مفهوم أو محفظة: من موطن الصفحة وحده، ومستوى المستخدم لا يدخل */
+    const prefill = WORK_VIEWS.has(view) ? homePrefill(store.full, view, params, acc)
+      : addPrefill(store.full, level, OUTSIDE_VIEWS.has(view) ? {} : effC, acc);
     return flatForm(store, router, { ...opts, prefill });
   }
   return createForm(store, router, opts);
@@ -134,7 +138,33 @@ function chooseLevel(store, router, opts) {
     openQuickCreate(store, router, { ...opts, level: c.dataset.level });
   });
   document.body.append(bd, m);
+  guardEdit(m, { close });
   m.querySelector('[data-level]').focus();
+}
+
+/* P1b (task-08): «متعاقد» يستلزم عميلاً، فلا يكون افتراضياً: المشروع يبدأ «لم يُحدَّد» والنوع يبقى كما اختير */
+const defaultStatus = (level) => (level === 'project' ? '' : 'prospect');
+
+/* ما أنشأه الحفظ نفسه مع العمل (براند، عميل، خط المحفظة العام): هل يشير إليه سجل حي الآن؟ العمل المحذوف للتو لا يُحسب،
+   وما وُسم به أو نُسب إليه بين الإضافة والتراجع (عمل، فرد، مهمة، تشكيل…) يُبقيه. أي عمود *_id في أي جدول */
+export const inUse = (full, id) => Object.entries(full || {}).some(([t, rows]) => t !== 'audit_log' && Array.isArray(rows)
+  && rows.some(r => r && !r.deleted_at && r.is_active !== false && Object.keys(r).some(k => k.endsWith('_id') && String(r[k] ?? '') === String(id))));
+
+/* P1b: «تراجع» بعد الإضافة: حذف ناعم إلى «المحذوفات» (يُستعاد منها)، ثم العودة إلى حيث كان المستخدم.
+   extras: ما أنشأه الحفظ نفسه [{ table, row }] (براند جديد، عميل جديد، خط المحفظة العام) فيُزال معها إن لم يستعمله شيء آخر حتى الآن؛
+   والقائم الذي أُعيد استعماله لا يُمرَّر فلا يُمس.
+   بلا سلة محذوفات أو لمقترِح: التنبيه وحده كما كان */
+function offerUndoCreate(store, table, row, message, { extras = [] } = {}) {
+  if (!store.trashEnabled || !store.canWrite || store.isProposer) { toastSuccess(message); return; }
+  const from = location.hash;
+  offerUndo(message, async () => {
+    await store.withBatch(async () => {   /* دفعة واحدة: تُستعاد معاً من المحذوفات */
+      await store.actRemove(table, row.id);
+      for (const x of extras) if (x?.row && !inUse(store.full, x.row.id)) await store.actRemove(x.table, x.row.id);
+    });
+    await store.logAudit({ action: 'undo_create', entity_type: table, entity_id: String(row.id), summary_ar: `تراجع عن إضافة «${row.name || ''}»` });
+    if (new URLSearchParams(location.hash.split('?')[1] || '').get('id') === String(row.id)) location.hash = from || '#board';
+  });
 }
 
 /* ─── الخطوة 2 ─── */
@@ -168,7 +198,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
   } else {
     fields.push({ name: 'name', label: `اسم ${L.ar}`, required: true, placeholder: 'مثل: أيتام كوسوفو' });
     /* المنتج والعميل وحالته من حقول الهيكلة نفسها، والحالة مضبوطة على المستوى المختار */
-    const wf = workFields(store, conceptId, { parent_item_id: parentId, client_status: level === 'project' ? 'contracted' : 'prospect' });
+    const wf = workFields(store, conceptId, { parent_item_id: parentId, client_status: defaultStatus(level) });
     if (!wf.length) {   /* قبل ترحيل v6.29: المنتج وحده */
       fields.push({ name: '_product', label: 'البراند (المنتج)', type: 'select', required: true, value: parentId,
         options: [{ value: '', label: 'اختر البراند…' }, ...parents],
@@ -189,7 +219,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
       const name = String(data.name || '').trim();
       if (!name) return false;
       try {
-        let row, href;
+        let row, href, newBrand = null, newClient = null;
         if (level === 'concept') {
           row = await store.actCreate('concepts', { id: uid('cn'), name, description: data.description || null,
             portfolio_id: data._parent || null, is_active: true, sort_order: nextOrder((state.concepts || []).filter(c => String(c.portfolio_id) === String(data._parent || ''))) });
@@ -199,12 +229,15 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
           const c = concepts.get(String(data._parent));
           row = await store.actCreate('products', { id: uid('itm'), name: productLabel(c?.name, name),   /* «المفهوم · الفئة» دون تكرار اسم المفهوم */
             parent_id: data._parent, entity_type: 'منتج', owner: data.owner || null, description: data.description || null, is_active: true });
-          if (row) await store.ensureProductBrand?.(row);   /* «براند جديد» يصير برانداً فعلاً */
+          const had = new Set((store.full?.brands || []).map(b => String(b.id)));
+          const b = row ? await store.ensureProductBrand?.(row) : null;   /* «براند جديد» يصير برانداً فعلاً */
+          if (b && !had.has(String(b.id))) newBrand = b;
           href = ['item', { id: row?.id }];
         } else {
           if (!data._product) { toastError('اختر البراند'); return false; }
           const work = await readWork(store, data, level);
           if (!work) return false;
+          newClient = work.newClient;
           const prod = (state.products || []).find(p => String(p.id) === String(data._product));
           row = await store.actCreate(TABLE[work.kind], { id: uid('itm'), name, parent_id: prod?.parent_id || null,
             entity_type: AR[work.kind], owner: data.owner || null, description: data.description || null, is_active: true, ...work.patch });
@@ -213,7 +246,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
         if (!row) return;   /* اقتراح أُرسل للمالك */
         await store.logAudit({ action: `${level}_create`, entity_type: level, entity_id: String(row.id),
           summary_ar: `إضافة ${LABEL[level]}: «${name}»` });
-        toastSuccess(`تمت إضافة ${LABEL[level]}: ${name}`);
+        offerUndoCreate(store, level === 'concept' ? 'concepts' : level === 'product' ? 'products' : TABLE[row.entity_type === AR.project ? 'project' : 'initiative'], row, `تمت إضافة ${LABEL[level]}: ${name}`, { extras: [{ table: 'brands', row: newBrand }, { table: 'entities', row: newClient }] });
         router.navigate(...href);
       } catch (e) {
         if (e?.message === 'PROPOSAL_SUBMITTED') return;
@@ -248,14 +281,14 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
   const linesOf = (pf) => lines.filter(c => !pf || c.portfolio_id == null || String(c.portfolio_id) === String(pf));
   const lineOptions = (pf) => [{ value: '', label: '— بلا خط —' }, ...linesOf(pf).map(c => ({ value: c.id, label: c.name }))];
   const brands = store.brandsEnabled ? store.brands : [];
-  const wf = workFields(store, '', { client_status: level === 'project' ? 'contracted' : 'prospect' }).filter(f => f.name !== '_product');
+  const wf = workFields(store, '', { client_status: defaultStatus(level) }).filter(f => f.name !== '_product');
   /* V3: الأب الصريح (خط/منتج/مبادرة/مشروع) من كل البيانات، ومحفظته تغلب تعبئة المستوى وفلتر الصفحة */
   const F = store.full || state;
   const pre = workPrefill({ ...state, portfolios: pfsAny, concepts: F.concepts || state.concepts, products: F.products || state.products,
     initiatives: F.initiatives || state.initiatives, projects: F.projects || state.projects }, { parentId, conceptId, lineId, level, flat: store.flat });
   const P0 = prefill || {};
   /* الأب الصريح ذو المحفظة يغلب: لا يُستعمل كيان المستوى ولا مجلسه ولا محفظته */
-  const P = pre.portfolioId ? { brandId: P0.brandId } : P0;
+  const P = pre.portfolioId ? { brandId: brandFitsPortfolio(store.full, P0.brandId, pre.portfolioId) ? P0.brandId : '' } : P0;
   const okPf = (id) => pfs.some(p => String(p.id) === String(id));
   const pfPick = (pre.portfolioId && okPf(pre.portfolioId) ? pre.portfolioId : '') || (pfs.some(p => String(p.id) === String(P.portfolioId)) ? String(P.portfolioId) : '');
   const pfRow = pfs.find(p => String(p.id) === pfPick);
@@ -264,14 +297,14 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
   const oPick = cRow?.org_id ? String(cRow.org_id) : (orgsLive.some(o => String(o.id) === String(P.orgId)) ? String(P.orgId) : '');
   const under = (o, c) => orgMode ? portfoliosUnder(store.full, pfs, { orgId: o, councilId: c }) : pfs;
   const pfChoices = under(oPick, cPick);
-  const pf0 = pfPick || (pfChoices.length === 1 ? pfChoices[0].id : '');
+  const pf0 = pfPick || (pfChoices.length === 1 && !P.askPf ? pfChoices[0].id : '');
   const councilOptions = (o) => [{ value: '', label: o ? '— كل مجالس الكيان —' : '— كل المجالس —' }, ...councilsLive.filter(c => !o || String(c.org_id) === String(o)).map(c => ({ value: c.id, label: c.name_ar }))];
   const pfOptions = (o, c) => [{ value: '', label: 'اختر المحفظة…' }, ...under(o, c).map(p => ({ value: p.id, label: p.name_ar }))];
   const fields = [
     ...(orgMode ? [
       { name: '_org', label: 'تحت ماذا؟ الكيان', type: 'select', value: oPick,
         options: [{ value: '', label: '— كل الكيانات —' }, ...orgsLive.map(o => ({ value: o.id, label: o.name_ar }))],
-        help: 'معبّأ من المستوى الحالي، ويمكنك تغييره.' },
+        help: 'معبّأ من الصفحة أو المستوى الحالي، ويمكنك تغييره.' },
       { name: '_council', label: 'المجلس', type: 'select', value: cPick, options: councilOptions(oPick) }] : []),
     { name: '_pf', label: 'المحفظة', type: 'select', required: true, value: pf0,
       options: pfOptions(oPick, cPick) },
@@ -312,6 +345,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
         if (targetCouncil && String(prevCouncil) !== targetCouncil) store.setCouncil?.(targetCouncil);
         const restore = () => { if (String(store.councilId) !== String(prevCouncil)) store.setCouncil?.(prevCouncil); };
         let row;
+        const had = new Set((store.full?.concepts || []).map(c => String(c.id)));   /* خط المحفظة العام يُنشأ عند الحاجة: جديد هذا الحفظ أم قائم؟ */
         try {
           row = await store.createFlatWork(work.kind, { portfolioId: data._pf, lineId: data._line || null, brandId: data._brand || null, parentItemId: pre.parentItemId || null,
           name, owner: data.owner || null, description: data.description || null, ...work.patch,
@@ -322,7 +356,9 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
           summary_ar: `إضافة ${L.ar}: «${name}»` });
         const tgt = parseTargetKey(data._link_to);
         if (tgt) await addLink(store, row, tgt.kind, tgt.id, data._link_role || 'serves');
-        toastSuccess(`تمت إضافة ${L.ar}: ${name}`);
+        offerUndoCreate(store, work.kind === 'project' ? 'projects' : 'initiatives', row, `تمت إضافة ${L.ar}: ${name}`, { extras: [
+          { table: 'entities', row: work.newClient },
+          { table: 'concepts', row: (store.full?.concepts || []).find(c => c.is_default_line && String(c.id) === String(row.parent_id) && !had.has(String(c.id))) }] });
         router.navigate('item', { id: row.id });
       } catch (e) {
         if (e?.message === 'PROPOSAL_SUBMITTED') return;

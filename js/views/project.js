@@ -14,15 +14,19 @@ import { kindOptions, isKind } from '../phase-kind.js';
 import { renderGantt } from '../components/gantt.js';
 import { openForm, confirm as confirmDialog } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
-import { offerUndoDelete } from '../components/undo.js';
+import { offerUndoDelete, offerUndoConvert } from '../components/undo.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
-import { escapeText, addMonths } from '../utils.js';
-import { riyadhToday, gregorian, addDays } from '../dates.js';
+import { escapeText, escapeAttr, addMonths } from '../utils.js';
+import { riyadhToday, gregorian, addDays, dualDate, dayDiff } from '../dates.js';
+import { overduePhase } from '../health-model.js';   /* P1a: المرحلة المتأخرة بالتعريف الواحد */
+import { forDays } from '../ar.js';
 import { renderPlanView, openInPlanner } from '../components/planner-view.js';
 import { itemNavBar } from './item.js'; /* v6.61: المسار الموحّد */
 import { historyOf } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, bindDoneToggles } from '../components/decisions-ui.js';
+import { isLeadView } from '../components/hub-tabs.js';   /* P1b */
 import { renderPlanStatus, planSyncingBanner } from '../components/plan-status.js';
+import { scopedState } from '../scope-sync.js';
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
   linkAuditEntry, clickupPanelHtml
@@ -167,7 +171,8 @@ export function renderProjectDetail(root, store, router, params) {
   /* ─── Gantt ─── */
   const ganttContainer = document.createElement('div');
   root.appendChild(ganttContainer);
-  renderGantt(ganttContainer, phases, {
+  const lead = isLeadView();   /* P1b: المراحل للقراءة في «القيادة» */
+  renderGantt(ganttContainer, phases, lead ? {} : {
     onAddPhase: () => addPhaseModal(store, router, project, root),
     onPhaseClick: (phase) => editPhaseModal(store, router, project, phase, root)
   });
@@ -190,15 +195,16 @@ export function renderProjectDetail(root, store, router, params) {
       row.innerHTML = `
         <div style="flex:1;min-width:0;">
           <div style="font-weight:500;color:var(--ink-1);">${escapeText(nm(p.name_ar))}</div>
-          <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">${escapeText(p.start_date || '?')} ← ${escapeText(p.end_date || '?')}${dep ? ` · <span class="dep-meta">⛓ بعد: ${escapeText(nm(dep.name_ar))}</span>` : ''}</div>
+          <div style="font-size:11px;color:var(--ink-3);margin-top:2px;">${escapeText(p.start_date ? dualDate(p.start_date) : '—')} ← ${escapeText(p.end_date ? dualDate(p.end_date) : '—')}${dep ? ` · <span class="dep-meta">⛓ بعد: ${escapeText(nm(dep.name_ar))}</span>` : ''}</div>
         </div>
+        ${overduePhase(p, riyadhToday()) ? `<span class="status-pill" data-s="blocked" data-phase-late>متأخرة ${forDays(dayDiff(String(p.end_date || p.start_date).slice(0, 10), riyadhToday()))}</span>` : ''}
         <span class="status-pill" data-s="${p.status}">${statusLabelAr(p.status)}</span>
         <span class="tnum" style="font-size:11px;color:var(--ink-2);min-width:35px;text-align:left;">${p.progress || 0}%</span>
-        <button class="btn-icon sm" data-edit="${p.id}">✎</button>
-        <button class="btn-icon sm" data-del="${p.id}" style="color:var(--danger)">×</button>
+        ${lead ? '' : `<button class="btn-icon sm" data-edit="${escapeAttr(p.id)}" aria-label="تعديل المرحلة: ${escapeAttr(p.name_ar || '')}">✎</button>
+        <button class="btn-icon sm" data-del="${escapeAttr(p.id)}" aria-label="حذف المرحلة: ${escapeAttr(p.name_ar || '')}" style="color:var(--danger)">×</button>`}
       `;
-      row.querySelector('[data-edit]').addEventListener('click', () => editPhaseModal(store, router, project, p, root));
-      row.querySelector('[data-del]').addEventListener('click', () => deletePhase(store, router, project, p, root));
+      row.querySelector('[data-edit]')?.addEventListener('click', () => editPhaseModal(store, router, project, p, root));
+      row.querySelector('[data-del]')?.addEventListener('click', () => deletePhase(store, router, project, p, root));
       rowsRoot.appendChild(row);
     });
     rowsRoot.firstChild.style.borderTop = 'none';
@@ -208,9 +214,8 @@ export function renderProjectDetail(root, store, router, params) {
 
 function findProject(store, id) {
   /* Look in both projects and initiatives */
-  return (store.state.projects || []).find(p => String(p.id) === String(id))
-      || (store.state.initiatives || []).find(p => String(p.id) === String(id))
-      || (store.state.products || []).find(p => String(p.id) === String(id));   /* v6.33 */
+  const at = (st) => { for (const t of ['projects', 'initiatives', 'products']) { const r = (st?.[t] || []).find(p => String(p.id) === String(id)); if (r) return r; } return null; };   /* v6.33 */
+  return at(store.state) || at(scopedState(store));   /* P1b: كصفحة العمل الأم */
 }
 
 /* ─── Phase dependency helpers (v4.3) ─── */
@@ -272,7 +277,6 @@ function addPhaseModal(store, router, project, root) {
     ],
     confirm: async (data) => {
       if (!data.name_ar) return false;
-      if (phase.is_milestone) data.end_date = data.start_date;
       if (data.end_date < data.start_date) {
         toastError('تاريخ النهاية يجب أن يكون بعد البداية');
         return false;
@@ -325,6 +329,7 @@ function editPhaseModal(store, router, project, phase, root) {
     ],
     confirm: async (data) => {
       if (!data.name_ar) return false;
+      if (phase.is_milestone) data.end_date = data.start_date;   /* S2: المعلم تاريخ واحد */
       if (data.end_date < data.start_date) { toastError('تاريخ النهاية يجب أن يكون بعد البداية'); return false; }
       try {
         await store.actUpdate('project_phases', phase.id, {
@@ -377,24 +382,11 @@ function toggleKind(store, router, project) {
     confirmLabel: 'تأكيد',
     onConfirm: async () => {
       try {
-        const tblOld = isProject ? 'projects' : 'initiatives';
-        const tblNew = isProject ? 'initiatives' : 'projects';
-        await store.actUpdate(tblOld, project.id, { entity_type: newKind });
-        /* move row between in-memory categories */
-        const arrOld = store.state[tblOld] || [];
-        const arrNew = store.state[tblNew] || [];
-        const idx = arrOld.findIndex(p => String(p.id) === String(project.id));
-        if (idx > -1) {
-          const moved = arrOld.splice(idx, 1)[0];
-          moved.entity_type = newKind;
-          arrNew.push(moved);
-        }
-        await store.logAudit({
-          action: isProject ? 'project_to_initiative' : 'initiative_to_project',
-          entity_type:'project', entity_id:String(project.id),
-          summary_ar:`«${project.name}» ${isProject ? '→ مبادرة' : '→ مشروع'}`
-        });
-        toastSuccess('تم التحويل');
+        /* P1b (nav-10): التحويل المشترك (ينقل السجل ويسجّل)، وقابل للعكس كغيره */
+        const [was, now] = isProject ? ['project', 'initiative'] : ['initiative', 'project'];
+        const before = { ...project };
+        await store.convertItemKind(project, was, now);
+        offerUndoConvert(store, { before, from: was, to: now, message: `حُوّل «${project.name}» إلى ${newKind}`, after: () => router.refresh() });
         router.refresh();
       } catch (e) { toastError('فشل: ' + e.message); }
     }
@@ -482,7 +474,7 @@ function kpiCard(label, value, meta='', color='') {
 /* ─── v6.7: قسم القرارات في صفحة المشروع ─── */
 export function renderDecisionsSection(sec, store, router, project, tb) {
   const hist = historyOf(store.decisions, project.id);
-  const canDecide = store.canWrite && store.decisionsEnabled;
+  const canDecide = store.canWrite && store.decisionsEnabled;   /* باقٍ في «القيادة» (بوابة الكتابة تستثنيه) */
   const q = project.orbit_decision;
   sec.innerHTML = `
     <div class="dc-section-head">
@@ -491,7 +483,7 @@ export function renderDecisionsSection(sec, store, router, project, tb) {
     </div>
     ${q ? `<div class="ob-card-decision" data-box><span>قرار منتظر</span><p>${escapeText(q)}</p>
       ${canDecide ? '<button class="btn sm primary" data-decide-open>✓ اتخذ القرار</button>' : ''}</div>` : ''}
-    ${store.decisionsEnabled ? `<div data-hist>${historyHtml(hist, store.canWrite, 10)}</div>` : ''}`;
+    ${store.decisionsEnabled ? `<div data-hist>${historyHtml(hist, store.canWrite && !isLeadView(), 10)}</div>` : ''}`;
   const rerender = () => renderDecisionsSection(sec, store, router, project, tb);
   sec.querySelector('[data-decide-open]')?.addEventListener('click', () => {
     const box = sec.querySelector('[data-box]');

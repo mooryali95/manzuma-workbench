@@ -10,6 +10,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { toastUndo, toastFail, toastError } from './toast.js';
 import { dualDate } from '../dates.js';
 import { prefs } from '../prefs.js';
+import { guardEdit } from './edit-guard.js';
 
 const S = (v) => (v == null ? '' : String(v));
 /* الوضع المحلي بلا مصادقة: مرآة الدور من mw-local-access (كما في brand-journey-actions) */
@@ -44,6 +45,7 @@ export function openGraduationWizard(store, product, after) {
   m.className = 'modal gw-modal'; m.dataset.open = 'true';
   m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'gw-title');
   document.body.append(back, m);
+  guardEdit(m, { close: () => close() });
   const prevFocus = document.activeElement;
   const close = () => { back.remove(); m.remove(); document.removeEventListener('keydown', onKey); prevFocus?.focus?.(); };
   const topmost = () => m === [...document.querySelectorAll('.modal[data-open="true"]')].pop();

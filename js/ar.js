@@ -72,6 +72,19 @@ export function verb(n, [sing, dual, plural = sing]) {
   return sing;
 }
 
+/* الصفة بعد المعدود: [مفرد، مثنى، جمع 3–10، تمييز 11+]: «3 أعمال متأخرة» و«13 عملاً متأخراً» */
+export function agree(n, [one, two, few, many = one]) {
+  n = Math.abs(Number(n) || 0);
+  if (n === 1) return one;
+  if (n === 2) return two;
+  const mod = n % 100;
+  return n === 0 || (mod >= 3 && mod <= 10) ? few : many;
+}
+/* الاسم بجوار رقم مكتوب: «2 مبادرات» لا «2 مبادرتان» (المثنى لا يُكتب مع رقمه) */
+export const beside = (n, forms) => { const [one, , few, many] = formsOf(forms); return agree(n, [one, few, few, many]); };
+/* مدة بعد فعل: «متأخر يوماً واحداً»، «متأخر يومين»، «متأخر 5 أيام» */
+export const forDays = (n) => (Number(n) === 1 ? 'يوماً واحداً' : days(n));
+
 /* «يوم» بصيغه، مع «اليوم» للصفر (توافق daysAr القديمة) */
 export function days(n) {
   n = Number(n) || 0;

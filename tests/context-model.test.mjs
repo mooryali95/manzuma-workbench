@@ -59,7 +59,9 @@ test('الرابط: مفاتيح جديدة فريدة، والملخص، وwith
   assert.deepEqual(ctx.tags, { k: ['growth'], c: [], s: ['late'], t: ['project'] });
   assert.equal(C.ctxSummary(ctx, {}, at('2026-12-20T09:00:00Z')), 'الربع الرابع 2026 · نمو · متأخر · مشروع');
   const now = at('2026-12-20T09:00:00Z');
-  assert.equal(C.withCtx('#structure?fh=late&f_o=', { per: '', tags: { s: ['late'] } }, { now }), '#structure?fh=late&f_o=&per=q4&xs=late', 'الفترة الفعلية تُكتب دائماً');
+  assert.equal(C.withCtx('#structure?fh=late&f_o=', { per: '', tags: { s: ['late'] } }, { now }), '#structure?fh=late&f_o=&per=&xs=late', 'الافتراضية تُكتب per= الفارغ لا بربعها');
+  assert.equal(C.withCtx('#today?f_o=o', { per: 'q4', tags: {} }, { now }), '#today?f_o=o&per=', 'والربع الحالي صراحةً = الافتراضي');
+  assert.deepEqual([C.hasContextParams({ per: '' }), C.hasContextParams({ xs: '' }), C.hasContextParams({})], [true, false, false], 'per= صريح');
   assert.equal(C.withCtx('#queue?f_o=&per=m', { per: 'y2027', tags: {} }), '#queue?f_o=&per=y2027');
   assert.equal(C.parseContext({ per: '2027' }).per, '', 'قيمة غير صالحة تُهمل');
 });

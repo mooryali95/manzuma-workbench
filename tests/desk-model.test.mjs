@@ -36,8 +36,8 @@ test('رابط القسم يحمل النطاق والسياق لا معاملا
   assert.equal(deskHref('queue', { f_o: 'o1' }), '#today?dk=queue&f_o=o1');
 });
 
-test('العدّادات من مصادرها: «اليوم» = المتأخر + المعرّض من levelTally', () => {
-  const c = deskCounts({ tally: { n: 9, late: 2, at_risk: 3 }, openTasks: 4, myWorks: 1, queue: 0 });
+test('العدّادات من مصادرها: «اليوم» = المهام المستحقة المعروضة في صفحته (P1a: كان المتأخر + المعرّض من الأعمال)', () => {
+  const c = deskCounts({ dueTasks: 5, openTasks: 4, myWorks: 1, queue: 0 });
   assert.deepEqual(c, { today: 5, tasks: 4, projects: 1, queue: 0 });
   assert.deepEqual(deskCounts({}), { today: null, tasks: null, projects: null, queue: null });
   const tabs = deskTabs('queue', c, { f_o: 'o1' });

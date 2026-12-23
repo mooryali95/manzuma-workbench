@@ -5,7 +5,7 @@
  * لا يدخل شيء المنصة إلا بالاعتماد. W2: «✨ حلّل» (بمفتاح Anthropic في الخادم) يُنزل بطاقات مقترحة بثقتها واقتباسها ومطابقتها.
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { openForm } from '../components/modal.js';
+import { openForm, fieldError } from '../components/modal.js';
 import { confirmDiff } from '../components/impact-dialog.js';
 import { toastError, toastSuccess, toastInfo } from '../components/toast.js';
 import { offerUndo } from '../components/undo.js';
@@ -15,6 +15,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { uid } from '../models.js';
 import { affLabel } from '../resources-model.js';   /* G */
 import { targetOptions, readerHtml } from '../components/library-panel.js';
+import { homeChoices, worksWithin } from '../home-choices.js';   /* P1b */
 import { WS_COLS, COL_KEYS, colOf, CARD_STATES, newCard, cardsIn, moveCard, patchCard, addCard, removeCard, wsCounts,
   fromMiMeeting, suggestFromText, matchWork, summaryText, filterWorkshops, TEXT_EXT, cleanTranscript } from '../workshop-model.js';
 import { workshops, workshopById, wsCreate, wsSave, wsMutate, wsDelete, wsUpload, wsFileUrl, approveCard, unapproveCard, tagOf, matchedTarget } from '../workshop-actions.js';
@@ -338,6 +339,9 @@ function cardForm(store, ws, col, card = {}, setCards) {
 function approveFlow(store, router, ws, card, again, setWs) {
   const full = store.full;
   const works = liveWorks(full);
+  /* P1b (task-03): الموطن والاقتراح من كيان الورشة ومجلسها، ولا يُختار أول عمل أو محفظة في القائمة */
+  const at = { orgId: ws.org_id || null, councilId: ws.council_id || null };
+  const near = worksWithin(full, works, { orgId: at.orgId });
   const run = async (opts, preview) => {
     const ok = await confirmDiff({ title: 'معاينة الاعتماد', summary: preview.summary, items: preview.items || [], confirmLabel: 'اعتمد' });
     if (!ok) return;
@@ -359,28 +363,31 @@ function approveFlow(store, router, ws, card, again, setWs) {
       : { summary: `ستُضاف جهة جديدة «${card.title}» إلى الجهات (مجمّع الورشة)، موسومة بالورشة.`, items: [{ head: card.title, plus: ['جهة جديدة'] }] });
   }
   if (card.col === 'tasks' || card.col === 'decisions') {
-    const guess = aiWork(card, works) || matchWork(works.map(w => ({ id: w.value, name: w.label })), card.title);
+    const guess = aiWork(card, works) || matchWork(near.map(w => ({ id: w.value, name: w.label })), card.title);
     if (card.col === 'decisions' && !works.length) { toastError('لا عمل حياً يُسجَّل عليه القرار'); return; }
     return openForm({ title: card.col === 'tasks' ? 'اعتماد مهمة' : 'اعتماد قرار', confirmLabel: 'معاينة…',
       intro: `<p class="ws-q">«${esc(card.title)}»</p>`,
       fields: [{ name: 'item', label: card.col === 'tasks' ? 'العمل المرتبط (اختياري)' : 'على أي عمل؟', type: 'select', required: card.col === 'decisions',
-        value: S(guess?.id || (card.col === 'decisions' ? works[0].value : '')), options: [...(card.col === 'tasks' ? [{ value: '', label: '— بلا —' }] : []), ...works] }],
+        value: S(guess?.id || ''), options: [{ value: '', label: card.col === 'tasks' ? '— بلا —' : 'اختر العمل…' }, ...works] }],
       confirm: (d) => { setTimeout(() => run({ itemId: d.item || null }, { summary: card.col === 'tasks'
         ? `ستُضاف مهمة «${card.title}»${d.item ? ` مرتبطة بـ«${works.find(w => w.value === d.item)?.label}»` : ''}${card.owner ? ` للمسؤول ${card.owner}` : ''}.`
         : `سيُسجَّل القرار على «${works.find(w => w.value === d.item)?.label}».` }), 60); return true; } });
   }
   /* الأعمال والأفكار: اربط بالموجود أو أنشئ مبادرة/مشروعاً */
   const pfs = targetOptions(full);
-  const guess = aiWork(card, works) || matchWork(works.map(w => ({ id: w.value, name: w.label })), card.title);
+  const home = homeChoices(full, pfs, at);
+  const guess = aiWork(card, works) || matchWork(near.map(w => ({ id: w.value, name: w.label })), card.title);
   openForm({ title: card.col === 'ideas' ? 'حوّل الإطار إلى عمل' : 'اعتماد عمل', confirmLabel: 'معاينة…',
     intro: `<p class="ws-q">«${esc(card.title)}»</p>${guess ? `<p class="muted">يشبه عملاً موجوداً: «${esc(nm(guess.name))}».</p>` : ''}`,
     fields: [{ name: 'mode', label: 'ماذا تريد؟', type: 'select', value: guess && card.col === 'works' ? 'link' : 'create',
         options: [{ value: 'create', label: 'أنشئ عملاً جديداً' }, ...(works.length ? [{ value: 'link', label: 'اربط بعمل موجود' }] : [])] },
       { name: 'table', label: 'النوع (للجديد)', type: 'select', value: 'initiatives', options: [{ value: 'initiatives', label: '🚀 مبادرة: إطار وخطة تنفيذية' }, { value: 'projects', label: '🏗 مشروع: جدول زمني وحزم عمل' }] },
-      { name: 'pf', label: 'تحت ماذا؟ (الكيان · المجلس · المحفظة)', type: 'select', value: S(pfs[0]?.value), options: pfs.length ? pfs : [{ value: '', label: '— لا محفظة حية —' }] },
-      ...(works.length ? [{ name: 'item', label: 'العمل الموجود (للربط)', type: 'select', value: S(guess?.id || works[0].value), options: works }] : [])],
+      { name: 'pf', label: 'تحت ماذا؟ (الكيان · المجلس · المحفظة)', type: 'select', value: home.value, options: home.options,
+        help: orgName(full, ws.org_id) ? `محافظ «${orgName(full, ws.org_id)}» (كيان الورشة) أولاً.` : 'الورشة بلا كيان: اختر المحفظة بنفسك.' },
+      ...(works.length ? [{ name: 'item', label: 'العمل الموجود (للربط)', type: 'select', value: S(guess?.id || ''), options: [{ value: '', label: 'اختر العمل…' }, ...works] }] : [])],
     confirm: (d) => {
-      if (d.mode === 'create' && !d.pf) { toastError('اختر المحفظة'); return false; }
+      if (d.mode === 'create' && !d.pf) { if (!fieldError('pf', 'اختر المحفظة التي يُنشأ فيها العمل')) toastError('اختر المحفظة'); return false; }
+      if (d.mode === 'link' && !d.item) { if (!fieldError('item', 'اختر العمل الذي تُربط به البطاقة')) toastError('اختر العمل'); return false; }
       const where = pfs.find(p => p.value === d.pf)?.label;
       setTimeout(() => run(d.mode === 'link' ? { mode: 'link', itemId: d.item } : { mode: 'create', table: d.table, portfolioId: d.pf },
         d.mode === 'link' ? { summary: `تُربط البطاقة بالعمل «${works.find(w => w.value === d.item)?.label}» ولا يُنشأ جديد.` }

@@ -15,9 +15,10 @@ import { buildOrbit, daysAr, planSignals } from '../orbit-model.js';
 import { buildToday, greeting, countAr, decisionHref, healthHref,
   isoWeek, trendOf, rollWeekSnap, weekSnapKey,
   bottlenecks, portfolioHealth, rankPortfolios, coverageText, portfolioHref } from '../today-model.js';
-import { verdictOf, verdictFn, HEALTH_LABEL, levelTally, worksAtLevel } from '../health-model.js';
-import { activeFilter, taskInPeriod, isDefaultCtx } from '../context-model.js';   /* R3 */   /* R1: مصدر الأرقام الواحد */
-import { resolveLevel, applyLevel, TOP } from '../level-model.js';   /* R1: «اليوم» بالمستوى */
+import { seesPortfolios } from '../visible-works.js';
+import { verdictOf, verdictFn, HEALTH_LABEL, levelTally, worksAtLevel, worksInCouncils, verdictTally } from '../health-model.js';
+import { activeFilter, taskInPeriod, isDefaultCtx, ctxHref, taggedCouncils } from '../context-model.js';   /* R3 */   /* R1: مصدر الأرقام الواحد */
+import { resolveLevel, applyLevel, brandWorks, nameAtLevel, TOP } from '../level-model.js';   /* R1: «اليوم» بالمستوى */
 import { taskInOrgScope } from '../task-pf-model.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { effectiveParams } from '../scope.js';
@@ -37,7 +38,8 @@ import { scopeCouncilIds, councilInScope } from '../scope.js';   /* النطاق
 import { icon } from '../icons.js';
 import { isLeadView, viewMode } from '../components/hub-tabs.js';   /* R2 */
 import { leadTallyLine, EXEC_NEED_MAX } from '../exec-summary-model.js';
-import { scopeKpis } from '../components/scope-kpis.js';   /* T1 */
+import { scopeKpis, namedOrbit, orbitKeep } from '../components/scope-kpis.js';   /* T1 */
+import { unfilteredNote } from '../components/cockpit.js';
 import { glossaryHtml } from '../components/kpi-glossary.js';
 
 const WELCOME_KEY = 'mi_welcome_done';
@@ -69,7 +71,7 @@ function focusRow(store, f, lead = false) {
     return `<li class="td-row">
       <span class="td-mark td-mark-decision" aria-hidden="true">◆</span>
       <a class="td-body" href="${attr(decisionHref(it))}">
-        <span class="td-title">${esc(it.decision)}${it.lateFlag ? ' <span class="td-flag">متأخرة عن خطتها</span>' : ''}</span>
+        <span class="td-title">${esc(it.decision)}${it.lateFlag ? ' <span class="td-flag">متأخر</span>' : ''}</span>
         <span class="td-meta">${esc(nm(it.name))}${it.council ? ` · ${esc(nm(it.council.name_ar))}` : ''}</span>
       </a>
       <span class="td-when">${it.decisionDays ? 'منذ ' + esc(daysAr(it.decisionDays)) : 'اليوم'}</span>
@@ -138,16 +140,15 @@ function trendHtml(t) {
   return `<i class="td-trend ${t.good ? 'good' : 'bad'}" title="${attr(t.text)}"><span aria-hidden="true">${t.dir === 'up' ? '↑' : '↓'}</span><span class="sr-only">${esc(t.text)}</span></i>`;
 }
 
-function healthHtml(h, oneCouncil = true, trend = () => null) {
+function healthHtml(h, level = {}, trend = () => null) {
   if (!h.total) return '';
-  /* v6.41: مع مجلس واحد تفتح كل خانة الخطة الشاملة مصفّاة بحالتها.
-     v6.55: مع عدة مجالس تفتح المصفوفة لكل المجالس مصفّاة بالحالة بدل خطة شاملة بلا تصفية */
-  const tile = (n, label, tone, hint, h) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" data-one="${attr(h)}" data-n="${n}" href="${attr(healthHref(h, oneCouncil))}" title="${esc(hint)}">
+  /* P1a: كل خانة تفتح قائمة أعمالها بالحكم والمستوى والسياق نفسه (#structure?fh=…)، فعدد الصفوف = الرقم */
+  const tile = (n, label, tone, hint, h) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" data-one="${attr(h)}" data-n="${n}" href="${attr(healthHref(h, level))}" title="${esc(hint)}">
     <b class="tnum">${n}${trendHtml(trend(h))}</b><span>${label}</span></a>`;
   return `<section class="td-health" aria-label="صحة الأعمال المفتوحة" data-one-works="${h.total}">
-    ${tile(h.late, 'متأخرة عن خطتها', 'bad', 'من صحة الخطة في المخطِّط أو مهامها الحرجة المتأخرة', 'late')}
-    ${tile(h.risk, 'معرّضة للخطر', 'warn', 'تحتاج متابعة قبل أن تتأخر', 'at_risk')}
-    ${tile(h.ok, 'في مسار خططها', 'good', 'لا تحتاج تدخلاً', 'on_track')}
+    ${tile(h.late, 'متأخر', 'bad', 'مرحلة أو معلم فات موعده، أو مهمة حرجة متأخرة في المخطِّط', 'late')}
+    ${tile(h.risk, 'معرّض للخطر', 'warn', 'تحتاج متابعة قبل أن تتأخر', 'at_risk')}
+    ${tile(h.ok, 'على المسار', 'good', 'لا تحتاج تدخلاً', 'on_track')}
     ${tile(h.noPlan, 'بلا خطة', 'muted', 'اربطها بخطة لتُتابَع زمنياً', 'noplan')}
   </section>`;
 }
@@ -157,11 +158,13 @@ function orgStripHtml(rows) {
   if (!rows.length) return '';
   return `<section class="td-orgs" aria-label="الكيانات (Entities)">${rows.map(o => {
     const facts = [];
-    if (o.late) facts.push(`<span class="bad">${esc(count(o.late, 'work'))} متأخر</span>`);
-    if (o.decisions) facts.push(`<span class="warn">${esc(count(o.decisions, 'decision'))} ينتظر</span>`);
+    if (o.outside) return `<a class="td-org muted" href="${attr(ctxHref(orgHref(o)))}" data-org="${attr(o.id)}" data-outside><b>${esc(nm(o.name))}</b><span class="td-org-facts"><span>خارج الفلتر</span></span></a>`;
+    if (o.late) facts.push(`<span class="bad">${esc(count(o.late, ['عمل متأخر', 'عملان متأخران', 'أعمال متأخرة', 'عملاً متأخراً']))}</span>`);
+    if (o.atRisk) facts.push(`<span class="warn">${esc(count(o.atRisk, ['عمل معرّض للخطر', 'عملان معرّضان للخطر', 'أعمال معرّضة للخطر', 'عملاً معرّضاً للخطر']))}</span>`);
+    if (o.decisions) facts.push(`<span class="warn">${esc(count(o.decisions, ['قرار معلّق', 'قراران معلّقان', 'قرارات معلّقة', 'قراراً معلّقاً']))}</span>`);
     if (o.red) facts.push(`<span class="bad">${esc(count(o.red, ['خطر أحمر', 'خطران أحمران', 'مخاطر حمراء', 'خطراً أحمر']))}</span>`);
-    if (!facts.length) facts.push(o.works ? '<span>في المسار</span>' : '<span>بلا أعمال</span>');
-    return `<a class="td-org ${attr(o.tone)}" href="${attr(orgHref(o))}" data-org="${attr(o.id)}">
+    if (!facts.length) facts.push(o.works ? `<span>${HEALTH_LABEL.on_track}</span>` : '<span>بلا أعمال</span>');
+    return `<a class="td-org ${attr(o.tone)}" href="${attr(ctxHref(orgHref(o)))}" data-org="${attr(o.id)}">
       <b>${esc(nm(o.name))}</b>
       <span class="td-org-facts">${facts.join('')}<span class="tnum">${esc(count(o.councils, 'council'))}</span></span>
     </a>`;
@@ -169,8 +172,9 @@ function orgStripHtml(rows) {
 }
 
 /* X1: «لوحة المؤشرات» قسم قابل للطي أعلى «اليوم»؛ كل رقم رابط إلى الصفحة المفلترة التي تعطيه. بلا مبالغ */
-function dashHtml(store, f, today) {
-  const tiles = dashTiles(store, f, { today });
+function dashHtml(store, f, today, opts) {
+  const tiles = dashTiles(store, f, { today, ...opts });
+  if (!tiles.length) return '';
   let open = true;
   try { open = readDashOpen(localStorage); } catch { open = true; }
   return `<details class="td-dash" id="td-dash"${open ? ' open' : ''}>
@@ -228,6 +232,18 @@ function slipHtml(store, works) {
   </section>`;
 }
 
+/* مهام الصفحة: بالمستوى وفترة شريط السياق (R3) */
+function tasksOfLevel(store, level) {
+  const range = activeFilter()?.range || null;
+  return store.tasksEnabled ? store.tasks.filter(t => taskInOrgScope(store.full, t, level) && taskInPeriod(t, range)) : [];
+}
+/* P1a: عدّاد تبويب «اليوم» = ما تعرضه الصفحة: المهام المتأخرة ومهام اليوم (null = المهام غير مفعّلة) */
+export function dueTaskCount(store, level) {
+  if (!store.tasksEnabled) return null;
+  const c = buildToday({ tasks: tasksOfLevel(store, level), isOwner: false }).counts;
+  return c.overdue + c.today;
+}
+
 export function renderToday(root, store, router, params = {}, access = null, opts = {}) {
   const lead = isLeadView(opts);   /* R2: «القيادة» للحكم: قراءة بلا خانات ولا أدوات؛ «التشغيل» مكتب العمل */
   const isOwner = !store.auth || store.auth.isOwner;
@@ -236,21 +252,21 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   let level = TOP;
   try { if (store.orgsEnabled) level = resolveLevel('today', effectiveParams(params), store.full); } catch { level = TOP; }
   const L = applyLevel(store.full || {}, level);
+  const inBrand = brandWorks(store.full, level);   /* مستوى البراند: أعماله وحدها في سطور المجالس كما في البلاطات */
   const councils = L.top ? store.councils : store.councils.filter(c => L.has(c.id));
-  const cxRange = activeFilter()?.range || null;   /* R3: فترة شريط السياق */
-  const levelTasks = store.tasksEnabled ? store.tasks.filter(t => taskInOrgScope(store.full, t, level) && taskInPeriod(t, cxRange)) : [];
+  const levelTasks = tasksOfLevel(store, level);
   const vo = { verdictOf: verdictFn(store, todayISO()) };   /* L1: الحكم الموحّد على أعمال المدار */
-  const all = councils.length ? buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id) }, Date.now(), null, vo) : null;
+  const all = councils.length ? namedOrbit(buildOrbit(store, { type: 'all', councilIds: councils.map(c => c.id) }, Date.now(), orbitKeep(inBrand), vo)) : null;
+  /* P1a: المتأخر في سطر كل مجلس بالحكم الواحد على أعماله المعدودة (بما فيها المنتجات) */
+  const hidden = !seesPortfolios(access);   /* بلا «المحافظ»: لا يُقال «لا عمل متأخر» عن أعمال محجوبة */
+  const tallyIn = (id) => { const t = verdictTally(store, worksInCouncils(store, [id], { access, level }), todayISO()); return { late: t.late, works: t.n }; };
+  const named = (c) => inBrand ? { ...c, name_ar: nameAtLevel(store.full, level, c.name_ar) } : c;   /* سطر المجلس لا يحمل حكم البراند باسمه وحده */
   const perCouncil = councils.length > 1
-    ? councils.map(c => ({ council: c, model: buildOrbit(store, { type: 'council', councilId: c.id }, Date.now(), null, vo) }))
+    ? councils.map(c => ({ council: named(c), ...tallyIn(c.id), model: namedOrbit(buildOrbit(store, { type: 'council', councilId: c.id }, Date.now(), orbitKeep(inBrand), vo)), hidden }))
     : [];
   /* النطاق أعلى اليمين: بطاقات المجالس و«عنق الزجاجة» تقتصر على مجالس النطاق */
-  const scopeIds = scopeCouncilIds(store);
-  const perCouncilInScope = perCouncil.filter(x => councilInScope(store, x.council.id, scopeIds));
-  const m = buildToday({ tasks: levelTasks, all, councils: perCouncilInScope, isOwner });
-  /* v6.56: القرارات كاملة بقسمها، والمهام الشخصية وحدها في «مهامي اليوم» */
-  /* v6.56: قاعدة تأخر واحدة في الصفحة: healthOfItem للخانات وعلم القرار و«من ينزلق» */
-  const todayStr = todayISO();
+  const scopeIds = scopeCouncilIds(store), inTag = taggedCouncils();
+  const perCouncilInScope = perCouncil.filter(x => councilInScope(store, x.council.id, scopeIds) && (!inTag || inTag.has(String(x.council.id))));   /* P1a: مجلس خارج وسم المجلس لا يُعرض «على المسار» */
   /* T1: «قرارات معلّقة» تعريف واحد (kpi-model): القائمة نفسها التي عدّتها القمرة (أعمال حية بما فيها المنتجات)
      + الخطة بانتظار الاعتماد للمالك وحده (تقرره القمرة)؛ الرقم = طول القائمة في كل الصفحات */
   const K = scopeKpis(store, params);
@@ -258,6 +274,10 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   const planDec = K?.decisionParts.plans || 0;
   const decN = K?.pendingDecisions || 0;
   const planHref = K?.m?.decisions?.planHref || '#roadmap?view=board';
+  const m = buildToday({ tasks: levelTasks, all, councils: perCouncilInScope, isOwner, pending: decN, hidden });
+  /* v6.56: القرارات كاملة بقسمها، والمهام الشخصية وحدها في «مهامي اليوم» */
+  /* v6.56: قاعدة تأخر واحدة في الصفحة: healthOfItem للخانات وعلم القرار و«من ينزلق» */
+  const todayStr = todayISO();
   const tm = isOwner ? buildToday({ tasks: levelTasks, isOwner: false }) : m;
   const mine = tm.focus;
   /* v6.57: عدّ هذا الأسبوع (الخانات + القرارات المعلقة) يُحفظ ويُقارن بالأسبوع الماضي */
@@ -269,7 +289,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   const trend = isDefaultCtx(activeFilter()?.ctx) && (hw.total || decN)
     ? weekTrend(level, { late: hw.late, at_risk: hw.risk, on_track: hw.ok, noplan: hw.noPlan, decisions: decN })
     : () => null;
-  const necks = bottlenecks(perCouncil.length ? perCouncilInScope : (all && councils[0] ? [{ council: councils[0], model: all }] : []));
+  const necks = bottlenecks(perCouncil.length ? perCouncilInScope : (all && councils[0] ? [{ council: named(councils[0]), model: all, ...tallyIn(councils[0].id), hidden }] : []));
 
   root.innerHTML = `
     <section class="td${lead ? ' lead-page' : ''}"${lead ? ' data-lead-page="today"' : ''}>
@@ -286,6 +306,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
           ${all?.items.length ? `<button class="btn td-brief" id="td-brief" type="button">${icon('board')} الموجز الأسبوعي</button>` : ''}
         </div>`}
       </header>
+      ${unfilteredNote('فلتر الشريط العلوي يصفّي الأعمال وأرقامها؛ ومهامك هنا والمخاطر للمستوى كله.')}
 
       ${welcomeDone() || lead ? '' : welcomeHtml()}
 
@@ -294,7 +315,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
           <h3 class="td-sh" id="td-dec-h">قرارات معلّقة ${decN ? `<span class="tnum td-dec-n" data-one-decisions="${decN}">${decN}${trendHtml(trend('decisions'))}</span>` : ''}</h3>
           ${planDec ? `<p class="td-plan-dec"><a href="${attr(planHref)}" data-td-plan-dec>⚖ خطة السنة بانتظار الاعتماد ←</a></p>` : ''}
           ${decisions.length ? `<ul class="td-list">${(lead ? decisions.slice(0, EXEC_NEED_MAX) : decisions).map(d => `<li class="td-row" data-td-decision="${attr(d.id)}"><a href="${attr(d.href)}">${esc(d.title)}</a><small class="it-muted"> · ${esc(d.sub)}</small></li>`).join('')}</ul>`
-            : planDec ? '' : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
+            : planDec ? '' : hidden ? '<p class="it-muted" data-td-hidden>قرارات الأعمال غير متاحة لحسابك.</p>' : '<p class="td-clear">✓ لا قرارات معلّقة.</p>'}
         </section>` : ''}
 
         <section class="td-sec td-mine" aria-labelledby="td-focus-h">
@@ -305,11 +326,11 @@ export function renderToday(root, store, router, params = {}, access = null, opt
         </section>
       </div>
 
-      ${all && !lead ? dashHtml(store, parseScoped(params), todayStr) : ''}
+      ${all && !lead ? dashHtml(store, parseScoped(params), todayStr, { access, plans: planDec, planHref }) : ''}
 
-      ${healthHtml(hw, councils.length <= 1, trend)}
+      ${healthHtml(hw, level, trend)}
 
-      ${isOwner ? orgStripHtml(orgStrip(store, { today: todayStr })) : ''}
+      ${isOwner && L.top ? orgStripHtml(orgStrip(store, { today: todayStr })) : ''}
 
       ${lead ? '' : neckHtml(necks)}
 

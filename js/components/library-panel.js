@@ -16,7 +16,10 @@ import { importFromLibrary, undoLibraryImport } from '../fresh-actions.js';
 import { meetingEntries } from '../mi-model.js';
 import { workshopEntries } from '../workshop-model.js';
 import { miCached } from '../mi-actions.js';
-import { libraryEntries, filterLibrary, groupLibrary, libCounts, importPlan, importSummary, LIB_KINDS, LIB_ORDER } from '../library-model.js';
+import { homeChoices } from '../home-choices.js';   /* P1b */
+import { resolveHome } from '../hierarchy-model.js';
+import { currentScope } from '../scope.js';
+import { NO_ORG, libraryEntries, filterLibrary, groupLibrary, libCounts, importPlan, importSummary, LIB_KINDS, LIB_ORDER } from '../library-model.js';
 
 const list = (v) => String(v || '').split(',').map(s => s.trim()).filter(Boolean);
 export function libParams(params = {}) {
@@ -125,15 +128,30 @@ export function targetOptions(full = {}) {
   }).filter(Boolean).sort((a, b) => a.label.localeCompare(b.label, 'ar'));
 }
 
+/* P1b: من أين جاء المستورَد؟ كيان الأصول (ومجلسها) إن كان واحداً، وأصل بلا كيان ← كيان المستوى الحالي، وأصول من كيانات شتى ← بلا ترجيح */
+function sourceHome(store, entries) {
+  const full = store.full || {}, S = (v) => String(v ?? '');
+  const one = (xs) => { const u = [...new Set(xs)]; return u.length === 1 ? u[0] : ''; };
+  const src = one(entries.map(e => e.orgId));
+  if (!src) return { orgId: null, councilId: null };
+  if (src === NO_ORG) return { orgId: currentScope(store).orgId || null, councilId: null };
+  const councilId = one(entries.map(e => S(resolveHome((full[e.tb] || []).find(r => S(r.id) === S(e.id)), full).councilId)));
+  const c = (full.councils || []).find(x => S(x.id) === councilId);
+  return { orgId: src, councilId: c && S(c.org_id) === src ? councilId : null };
+}
+
 function importFlow(store, entries, again) {
   if (!entries.length) return;
   const opts = targetOptions(store.full || {});
   if (!opts.length) { toastError('لا محفظة حية تستورد إليها؛ أنشئ الهيكل أولاً'); return; }
+  const at = sourceHome(store, entries), home = homeChoices(store.full || {}, opts, at);
+  const org = (store.full?.orgs || []).find(o => String(o.id) === String(at.orgId));
   const hasConcept = entries.some(e => e.tb === 'concepts');
   const takeOpts = [{ value: 'phases', label: 'المراحل والمعالم' }, { value: 'tasks', label: 'المهام (تعود غير منجزة)' }, ...(hasConcept ? [{ value: 'works', label: 'أعمال المفهوم' }] : [])];
   openForm({ title: entries.length === 1 ? `استيراد «${entries[0].name}»` : `استيراد ${entries.length} عناصر`, confirmLabel: 'معاينة…',
     intro: '<p class="muted">يُنشأ عنصر جديد بشارة «📚 مستورد من الأرشيف»، والنص والوصف يُنسخان دائماً. الأصل يبقى في المكتبة.</p>',
-    fields: [{ name: 'pf', label: 'تحت ماذا؟ (الكيان · المجلس · المحفظة)', type: 'select', value: opts[0].value, options: opts, required: true },
+    fields: [{ name: 'pf', label: 'تحت ماذا؟ (الكيان · المجلس · المحفظة)', type: 'select', value: home.value, options: home.options, required: true,
+        help: org ? `محافظ «${org.name_ar || org.name}» أولاً.` : '' },
       { name: 'take', label: 'ماذا تأخذ أيضاً؟', type: 'checks', value: ['phases', 'works'], options: takeOpts }],
     confirm: (d) => { setTimeout(() => run(store, entries, d.pf, Object.fromEntries((d.take || []).map(k => [k, true])), opts, again), 60); return true; } });
 }

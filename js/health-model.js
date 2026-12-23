@@ -20,11 +20,12 @@
  */
 
 import { APP } from '../config.js';
-import { riyadhToday, addDays } from './dates.js';
+import { riyadhToday, addDays, dayDiff } from './dates.js';
+import { count, days, forDays } from './ar.js';
 import { isSummaryTask } from './plan-normalize.js';   /* v6.58 (D-12) */
 import { riskSignals, spendPct, spendAhead, AMOUNTS_ENABLED } from './finance-model.js';   /* v6.70 */
-import { phasesLateOf, phasesSoonOf, lateTask, itemHealth as metricsItemHealth, HEALTH_DEFAULTS, DELAY, isDone as statusDone } from './metrics.js';
-import { visibleWorks } from './visible-works.js';
+import { phasesLateOf, phasesSoonOf, latePhase, milestoneSoon, lateTask, itemHealth as metricsItemHealth, HEALTH_DEFAULTS, DELAY, isDone as statusDone } from './metrics.js';
+import { visibleWorks, seesPortfolios } from './visible-works.js';
 import { ctxPredicate } from './context-model.js';   /* R3 */
 import { resolveHome } from './hierarchy-model.js';   /* R1: عضوية «العمل» الواحدة (كقمرة القيادة) */
 import { progressOf, rollupProgress, storeCtx, kindOf } from './progress-model.js';
@@ -187,8 +188,13 @@ export function contextFilter(store, filters, today = riyadhToday()) {
   if (!filters) return undefined;
   return ctxPredicate(store?.full || store || {}, filters, { verdict: (r) => verdictOf(store, r, today), today, now: Date.parse(today + 'T12:00:00+03:00') });
 }
-export function worksAtLevel(store, level = null, access = null, filters = null) {
-  return visibleWorks(store?.full || store || {}, access, { level: level || undefined, filter: contextFilter(store, filters) }).filter(countedWork);
+/* P1a: الخطة تعرض السنة كاملة والملخص ربعه الحالي: كم من أعمالها المعدودة خارج الربع (لحاشية الفرق) */
+export function outsidePeriod(store, works = []) {
+  const f = contextFilter(store, { per: '', tags: {} });
+  return (works || []).filter(w => countedWork(w) && !f(w)).length;
+}
+export function worksAtLevel(store, level = null, access = null, filters = null, today = riyadhToday()) {
+  return visibleWorks(store?.full || store || {}, access, { level: level || undefined, filter: contextFilter(store, filters, today) }).filter(countedWork);
 }
 /* عدّاد الحكم لقائمة أعمال (صفوف خام) */
 export function verdictTally(store, works = [], today = riyadhToday()) {
@@ -200,11 +206,12 @@ export function verdictTally(store, works = [], today = riyadhToday()) {
   }
   return t;
 }
-/* الأعمال المعدودة في مجالس بعينها (موطن العمل resolveHome)، ومحفظة اختيارية: لصفحة المجالس ونطاقها */
-export function worksInCouncils(store, councilIds = [], { pfId = null, access = null, filters = null } = {}) {
+/* الأعمال المعدودة في مجالس بعينها (موطن العمل resolveHome)، ومحفظة اختيارية: لصفحة المجالس ونطاقها.
+   level: مستوى الصفحة؛ على البراند تُعدّ أعماله وحدها (كالقائمة التي يفتحها الرقم)، لا أعمال مجالسه كلها */
+export function worksInCouncils(store, councilIds = [], { pfId = null, access = null, filters = null, level = null } = {}) {
   const full = store?.full || store || {};
   const ids = new Set((councilIds || []).map(String));
-  return worksAtLevel(store, null, access, filters).filter(w => {
+  return worksAtLevel(store, level?.brandId ? level : null, access, filters).filter(w => {
     const h = resolveHome(w, full);
     if (pfId != null && pfId !== '' && String(h.portfolioId ?? '') !== String(pfId)) return false;
     return h.councilId != null && ids.has(String(h.councilId));
@@ -212,7 +219,9 @@ export function worksInCouncils(store, councilIds = [], { pfId = null, access = 
 }
 /* عدّاد المستوى كاملاً: الرقم الذي يجب أن تعرضه كل الصفحات للنطاق نفسه */
 export const levelTally = (store, { level = null, access = null, today = riyadhToday(), per, tags } = {}) =>
-  verdictTally(store, worksAtLevel(store, level, access, per !== undefined || tags ? { per: per || '', tags: tags || {} } : null), today);
+  withHidden(verdictTally(store, worksAtLevel(store, level, access, per !== undefined || tags ? { per: per || '', tags: tags || {} } : null, today), today), access);
+/* P1a: بلا «المحافظ» العدّاد صفرٌ لأنه محجوب لا لأنه لا متأخر: hidden يمنع الصفحة من قوله */
+export const withHidden = (tally, access) => (seesPortfolios(access) ? tally : { ...tally, hidden: true });
 
 /* R1: قاعدة خط الأساس موثّقة في رأس الملف (التعريف الواحد) */
 export const LATE_NO_BASELINE = 'متأخر (بلا خط أساس)';
@@ -221,4 +230,68 @@ export function verdictLabel(store, raw, today = riyadhToday()) {
   const v = verdictOf(store, raw, today);
   if (v === DELAY.late && !hasBaseline(raw)) return LATE_NO_BASELINE;
   return HEALTH_LABEL[v] || HEALTH_LABEL.noplan;
+}
+
+/* ─── P1a «العمل المتأخر يشرح نفسه»: سبب الحكم بسطر واحد ───
+   المصدر الواحد لسطر الطابور وصفحة العمل ودرج القيادة: «متأخر 5 أيام: مرحلة «التأسيس القانوني» لم تكتمل». */
+const S = (v) => (v == null ? '' : String(v));
+const phaseDay = (p) => S(p?.end_date || p?.start_date).slice(0, 10);
+/* المرحلة أو المعلم الذي فات موعده ولم يكتمل (المعلم بلا نهاية يُقاس ببدايته) */
+export const overduePhase = (p, today) => !!p && !p.deleted_at && !statusDone(p.status)
+  && (latePhase(p, today) || (!!p.is_milestone && !p.end_date && !!phaseDay(p) && phaseDay(p) < today));
+/* الأسوأ: الأقدم موعداً ← { phase, name, milestone, days } أو null */
+export function worstOverdue(phases = [], today = riyadhToday()) {
+  let worst = null;
+  for (const p of phases || []) {
+    if (!overduePhase(p, today)) continue;
+    const d = dayDiff(phaseDay(p), today);
+    if (!worst || d > worst.days) worst = { phase: p, name: p.name_ar || p.name || '', milestone: !!p.is_milestone, days: d };
+  }
+  return worst;
+}
+const phaseWord = (x) => `${x.milestone ? 'معلم' : 'مرحلة'} ${x.name ? `«${x.name}»` : 'بلا اسم'}`;
+/* نص السبب من الحكم وأسوأ مرحلة وإشارات الخطة (نقي) */
+export function reasonText(verdict, { worst = null, soon = null, inputs = null, red = false, today = '', baseline = true, linked = false } = {}) {
+  const tail = verdict === DELAY.late && !baseline ? ' · بلا خط أساس' : '';
+  /* المعلم المفتوح الذي فات موعده لا يغيّر الحكم وحده؛ والمخطِّط يُذكر لعمل مربوط به وحده (linked) */
+  if (worst && verdict !== DELAY.at_risk && verdict !== DELAY.late) return `${phaseWord(worst)} ${worst.milestone ? 'متأخر' : 'متأخرة'} ${forDays(worst.days)}${linked ? '، والحكم من خطته في المخطِّط' : ''}`;
+  if (worst && verdict === DELAY.late) return `متأخر ${forDays(worst.days)}: ${phaseWord(worst)} ${worst.milestone ? 'لم يتحقق' : 'لم تكتمل'}${tail}`;
+  const i = inputs || {};
+  const gap = i.planned != null && i.actual != null ? i.planned - i.actual : 0;
+  const cfg = { ...HEALTH_DEFAULTS, ...(APP.health || {}) };
+  if (verdict === DELAY.late) {
+    if (i.criticalLate) return `متأخر: ${count(i.criticalLate, ['مهمة حرجة', 'مهمتان حرجتان', 'مهام حرجة', 'مهمة حرجة'], { oneLabel: false })} فات موعدها في خطته${tail}`;
+    if (gap >= cfg.lateGap) return `متأخر: إنجازه أقل من المخطط بـ${gap} نقطة${tail}`;
+    if (i.given === 'late') return `متأخر: أعلن المخطِّط تأخره${tail}`;
+    return `متأخر بحكم الصحة${tail}`;
+  }
+  if (verdict === DELAY.at_risk) {
+    if (red) return 'معرّض للخطر: خطر أحمر مفتوح بلا معالجة';
+    if (soon) { const d = dayDiff(today, phaseDay(soon)); return `معرّض للخطر: معلم «${soon.name_ar || soon.name || ''}» ${d === 0 ? 'موعده اليوم' : 'خلال ' + (d === 1 ? 'يوم واحد' : days(d))}`; }
+    if (i.lateTasks) return `معرّض للخطر: ${count(i.lateTasks, 'task')} فات موعدها في خطته`;
+    if (gap >= cfg.riskGap) return `معرّض للخطر: إنجازه أقل من المخطط بـ${gap} نقاط`;
+    if (i.given === 'at_risk') return 'معرّض للخطر: أعلنه المخطِّط';
+    return 'معرّض للخطر بحكم الصحة';
+  }
+  return '';
+}
+/* من المتجر: { verdict, label, text, days, worst } للعمل. المنجز والموقوف والمؤرشف بلا سبب تأخر */
+export function verdictReason(store, raw, today = riyadhToday()) {
+  const verdict = isDone(raw) ? DELAY.on_track : verdictOf(store, raw, today);
+  const label = verdictLabel(store, raw, today);
+  const none = { verdict, label, text: '', days: null, worst: null };
+  if (!raw || isDone(raw) || verdict === 'paused') return none;
+  const phases = store?.idx?.phases?.get(S(raw.id)) || (store?.full?.project_phases || []).filter(p => S(p.item_id) === S(raw.id));
+  const worst = worstOverdue(phases, today);
+  if (!worst && verdict !== DELAY.late && verdict !== DELAY.at_risk) return none;
+  let inputs = null, soon = null, red = false;
+  if (verdict === DELAY.at_risk || (verdict === DELAY.late && !worst)) {
+    const pid = S(raw.planner_project_id);
+    inputs = healthInputs({ hasPlan: !!pid, today, phases, data: pid ? store?.planDataOf?.(raw) || null : null,
+      summary: pid ? store?.planOf?.(raw) || null : null, signals: pid ? store?.planSignals?.get?.(pid) || null : null });
+    const end = addDays(today, APP.health?.riskDays ?? HEALTH_DEFAULTS.riskDays);
+    soon = phases.filter(p => milestoneSoon(p, today, end)).sort((a, b) => phaseDay(a).localeCompare(phaseDay(b)))[0] || null;
+    red = !soon && !inputs.lateTasks && riskSignals(store?.risksOf?.(raw.id) || []).unmitigatedRed;
+  }
+  return { ...none, text: reasonText(verdict, { worst, soon, inputs, red, today, baseline: hasBaseline(raw), linked: !!raw.planner_project_id }), days: worst ? worst.days : null, worst };
 }

@@ -21,6 +21,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday } from '../dates.js';
 import { prefs, isObject } from '../prefs.js';
 import { currentToken } from '../lazy-view.js';
+import { fixCouncilName } from '../terms.js';   /* P1a: «مجلس الأمناء» */
 
 const FOLD = 'wb_net_fold';
 const NARROW = '(max-width: 700px)';
@@ -104,7 +105,7 @@ export function renderNetworkMap(root, store, router, params = {}, access = {}) 
     </section>
     <div class="nm-bar" role="group" aria-label="فلاتر الشبكة">
       <label class="nm-f"><span>المسار</span><select data-nf="pk">${opt('', 'كل المسارات', flt.pk)}${PF_KINDS.map(k => opt(k, `${PF_ICON[k]} ${PF_LABEL[k]}`, flt.pk)).join('')}</select></label>
-      <label class="nm-f"><span>المجلس</span><select data-nf="f_c">${opt('', 'كل المجالس', flt.council)}${lvCouncils.map(c => opt(String(c.id), c.name_ar || '', flt.council)).join('')}</select></label>
+      <label class="nm-f"><span>المجلس</span><select data-nf="f_c">${opt('', 'كل المجالس', flt.council)}${lvCouncils.map(c => opt(String(c.id), fixCouncilName(c.name_ar || ''), flt.council)).join('')}</select></label>
       <label class="nm-f nm-chk"><input type="checkbox" data-nf="nt"${T ? ' checked' : ''}> <span>عدد المهام</span></label>
       <label class="nm-f nm-q"><span class="sr-only">ابحث في الشبكة</span><input id="nm-q" type="search" data-nf="nq" value="${attr(flt.q)}" placeholder="ابحث عن كيان أو مجلس أو محفظة أو عمل…" autocomplete="off"></label>
       ${flt.pk || flt.council || flt.q || !T ? '<button type="button" class="btn ghost sm" data-nclear>مسح</button>' : ''}

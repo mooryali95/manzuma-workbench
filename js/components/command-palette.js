@@ -84,8 +84,8 @@ function pagesIndex() {
   /* T5: أوضاع الخريطة الثلاثة بأسمائها */
   if (hub) pages.push({ kind: 'page', name: 'خريطة العلاقات', sub: 'الخريطة · الأعمال المشتركة بين الكيانات', href: '#map?mt=rel' },
     { kind: 'page', name: 'شبكة الكيانات', sub: 'الخريطة · الكيانات ومجالسها ومحافظها وأعمالها', href: '#map?mt=graph' });
-  if (hub) for (const [name, h] of [['المتأخرة عن خطتها', 'late'], ['المعرّضة للخطر', 'at_risk'], ['الأعمال بلا خطة', 'noplan']]) {
-    pages.push({ kind: 'page', name, sub: 'الخطة الشاملة مصفّاة', href: '#roadmap?h=' + h });
+  if (hub) for (const [name, h] of [['الأعمال المتأخرة', 'late'], ['الأعمال المعرّضة للخطر', 'risk'], ['الأعمال بلا خطة', 'noplan']]) {
+    pages.push({ kind: 'page', name, sub: 'قائمة الملخص بالحكم الواحد', href: '#structure?fh=' + h + '&f_o=' });
   }
   /* v6.51: «خريطة » ثم اسم أي عنصر: أين يقع وما يتفرع منه */
   if (hub) pages.push({ kind: 'action', icon: '🗺', name: 'أين يقع…', sub: 'اكتب اسم أي مجلس أو محفظة أو مفهوم أو عمل لتراه في الخريطة', run: () => setQuery('خريطة ') });
@@ -161,7 +161,15 @@ function ensure() {
     if (e.key === 'ArrowDown') { e.preventDefault(); sel = Math.min(sel + 1, hits.length - 1); mark(); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); sel = Math.max(sel - 1, 0); mark(); }
     else if (e.key === 'Enter') { e.preventDefault(); pick(hits[sel]); }
-    else if (e.key === 'Escape') { e.preventDefault(); closePalette(); }
+  });
+  /* P1b (mob-09): Esc من أي عنصر في النافذة، والتنقل بـTab محصور فيها */
+  el.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); return; }
+    if (e.key !== 'Tab') return;
+    const f = [...el.querySelectorAll('input, button, a[href]')].filter(x => !x.disabled && x.getClientRects().length);
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
   });
   el.querySelector('.cmdk-list').addEventListener('mousedown', (e) => { if (e.target.closest('[data-toggle]')) e.preventDefault(); });
   el.querySelector('.cmdk-list').addEventListener('click', (e) => {
@@ -176,13 +184,28 @@ export function openPalette() {
   if (!store?.full) return;
   ensure();
   entries = buildIndex();
+  rememberOpener();
   el.hidden = false;
   const input = el.querySelector('.cmdk-input');
   input.value = ''; sel = 0; draw('');
   setTimeout(() => input.focus(), 0);
 }
 
-function closePalette() { if (el) el.hidden = true; }
+/* P1b: التركيز يعود إلى الزر الذي فتح البحث (والقائمة المغلقة ← زرّها)؛ الترويسة قد يُعاد رسمها فيُبحث عنه بمعرّفه */
+let opener = null, openerId = '';
+function rememberOpener() {
+  if (!el.hidden) return;
+  const a = document.activeElement;
+  opener = a && a !== document.body ? (a.closest('#tools-pop') ? document.getElementById('btn-tools') : a) : null;
+  openerId = opener?.id || '';
+}
+function closePalette(restore = true) {
+  if (!el || el.hidden) return;
+  el.hidden = true;
+  if (!restore) return;
+  const t = opener?.isConnected && opener.getClientRects().length ? opener : document.getElementById(openerId || 'btn-search');
+  t?.focus();
+}
 
 /* v6.62: وضع «إدارة» يحل محل «حذف» و«تعديل»؛ «خريطة» كما هو */
 const MODES = [{ key: 'admin', word: ADMIN_WORD, icon: '⚙' }, { key: 'map', word: 'خريطة', icon: '🗺', open: true }];
@@ -199,7 +222,7 @@ export function openManage() {
   setQuery(ADMIN_WORD + ' ');
 }
 function setQuery(v) {
-  ensure(); el.hidden = false;
+  ensure(); rememberOpener(); el.hidden = false;
   const input = el.querySelector('.cmdk-input');
   input.value = v; sel = 0; draw(v);
   setTimeout(() => { input.focus(); input.setSelectionRange(v.length, v.length); }, 0);

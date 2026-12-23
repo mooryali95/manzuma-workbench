@@ -6,6 +6,7 @@
  * <details> عنصر أصلي: يُفتح بلوحة المفاتيح ويُغلق بلا سكربت.
  */
 import { KPI_DEFS } from '../kpi-model.js';
+import { ctxHref } from '../context-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 export const GLOSSARY_KEYS = ['works', 'late', 'risk', 'needsAttention', 'pendingDecisions', 'noPlan', 'coverage', 'verdict'];
@@ -25,10 +26,11 @@ export function basisChip(note) {
 }
 
 /* «قرارات معلّقة» تفتح قسمها في «اليوم»: القائمة نفسها التي عُدّت (cockpit decisions.rows) */
-export const decHref = (m = {}) => '#today?' + new URLSearchParams({ f_o: m.orgId || '', ...(m.brandId ? { f_b: m.brandId } : {}) }).toString();
+export const decHref = (m = {}) => ctxHref('#today?' + new URLSearchParams({ f_o: m.orgId || '', ...(m.brandId ? { f_b: m.brandId } : {}) }).toString());
 
 export function decisionsChip(k, href = '#orbit') {
   const n = Number(k?.pendingDecisions) || 0;
+  if (k?.hidden && !n) return '';   /* P1a: قرارات الأعمال محجوبة عنه: لا «0» */
   const p = k?.decisionParts || {};
   const why = [p.works ? `${p.works} على الأعمال` : '', p.plans ? `${p.plans} خطة بانتظار الاعتماد` : ''].filter(Boolean).join(' · ');
   return `<a class="kpi-dec${n ? ' on' : ''}" href="${attr(href)}" data-kpi-decisions data-n="${n}"

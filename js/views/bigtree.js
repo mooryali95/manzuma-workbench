@@ -12,7 +12,7 @@
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { mapToggleHtml } from '../route-redirects.js';   /* S5 */
 import { LEVEL, pathOf, isUnder, taskKey } from '../tasks-model.js';
-import { parseScoped, serializeFilters, activeCount, matchItem, itemStatus, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
+import { parseScoped, serializeFilters, activeCount, matchItem, itemStatus, statusView, filterBarHtml, bindFilterBar, restoreSearchFocus } from '../filters.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { productTail, CLIENT_STATUS, rollupProgress } from '../hierarchy-model.js';
 import { resolveKind, kindOrder } from '../kind-model.js';
@@ -30,7 +30,6 @@ const open = new Set(['cmo:cmo']);
 const closedByUser = new Set();   /* فروع طواها المستخدم رغم أن الفلتر يفتحها */
 let lastKey = '';
 let initialized = false;
-const ST = { late: { cls: 'late', t: 'متأخر' }, plan: { cls: 'plan', t: 'بخطة' }, noplan: { cls: 'none', t: 'بلا خطة' } };
 
 export function renderBigTree(root, store, router, params = {}) {
   const f = parseScoped(params);
@@ -106,7 +105,7 @@ export function renderBigTree(root, store, router, params = {}) {
             title="${sp > 1 ? `منتشر في ${sp} مجالس — اضغط لإبراز كل مواضعه` : 'اضغط لإبراز كل مواضع البراند'}">◆ ${esc(brandName(n.brandId))}${sp > 1 ? ` <b>${sp}</b>` : ''}</button>` : ''}
         <span class="bt-meta">
           ${pctHtml(n)}
-          ${isItem ? `<span class="bt-st st-${ST[st].cls}" title="${ST[st].t}"></span>${adhoc ? `<span class="bt-adhoc" title="مهام عارضة مفتوحة">${adhoc}</span>` : ''}`
+          ${isItem ? `<span class="bt-st st-${statusView(st).cls}" title="${statusView(st).t}"></span>${adhoc ? `<span class="bt-adhoc" title="مهام عارضة مفتوحة">${adhoc}</span>` : ''}`
             : `<span class="bt-n tnum" title="عناصر تحته">${descItems(n.key)}</span>`}
         </span>
       </div>
@@ -135,7 +134,7 @@ export function renderBigTree(root, store, router, params = {}) {
     ${filtering && !matched.length ? '<div class="tk-empty">لا عناصر تطابق الفلتر.</div>' : `
     <ul class="bt" role="tree" aria-label="شجرة المحفظة">${nodeHtml(rootNode, 0)}</ul>`}
     <div class="mx-legend"><span><i class="bt-st st-late"></i>متأخر</span><span><i class="bt-st st-plan"></i>بخطة</span>
-      <span><i class="bt-st st-none"></i>بلا خطة</span><span>الرقم بجانب المستوى = عناصر تحته</span></div>`;
+      <span><i class="bt-st st-none"></i>بلا خطة</span><span><i class="bt-st st-paused"></i>موقوف</span><span>الرقم بجانب المستوى = عناصر تحته</span></div>`;
 
   const go = (nf, extra = base) => router.navigate('map', { mt: 'tree', ...serializeFilters(nf), ...extra });   /* S5: الشجرة داخل الخريطة */
   bindFilterBar(root, f, (nf) => go(nf));

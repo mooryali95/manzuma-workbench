@@ -2,7 +2,7 @@
    node --test tests/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveStage, bottleneck, toInitiative, buildOrbit, verdict, nextSteps, ageBand } from '../js/orbit-model.js';
+import { resolveStage, bottleneck, toInitiative, buildOrbit, flowSentence, nextSteps, ageBand } from '../js/orbit-model.js';
 
 globalThis.localStorage ??= { getItem: () => null, setItem() {} };
 globalThis.document ??= { hidden: false, addEventListener() {} };
@@ -55,14 +55,14 @@ test('مسار فارغ: يظهر قطاعاً بلا نقاط، والحكم ل
   assert.equal(m.sectors.find(x => x.id === 'c2').open, 0);
   assert.equal(m.items.length, 1);
   assert.equal(m.neck.stage, 'execute');
-  assert.match(verdict(m), /العنق في «تنفيذ».*عمل واحد واقف 20 يوماً/);
-  assert.equal(verdict(buildOrbit(s, { type: 'council', councilId: 'c2' }, NOW)), 'لا أعمال في هذا المستوى بعد.');
+  assert.match(flowSentence(m), /العنق في «تنفيذ».*عمل واحد واقف 20 يوماً/);
+  assert.equal(flowSentence(buildOrbit(s, { type: 'council', councilId: 'c2' }, NOW)), 'لا أعمال في هذا المستوى بعد.');
   /* v6.14: الفلتر يُفرغ القوائم لكن حِمل القطاع يبقى على الكل */
   const f = buildOrbit(s, { type: 'all' }, NOW, () => false);
   assert.equal(f.items.length, 0);
   assert.equal(f.total, 1);
   assert.equal(f.sectors.find(x => x.id === 'council_manzuma').open, 1);
-  assert.equal(verdict(f), 'لا أعمال تطابق الفلاتر الحالية.');
+  assert.equal(flowSentence(f), 'لا أعمال تطابق الفلاتر الحالية.');
 });
 
 test('حدود العمر والخطوات الثلاث التالية', () => {
@@ -146,7 +146,7 @@ test('v6.55: المتأخر المنتظر قراراً يُعدّ متأخرا�
   const [sl] = meetingSlides(m);
   assert.equal(sl.late, 2);
   assert.equal(sl.lateAndDecision, 1);
-  assert.match(verdict({ items: m.items, decisions: [m.items[0]], neck: null, overWip: [], lateAndDecision: 1 }), /منها واحدة متأخرة/);
+  assert.match(flowSentence({ items: m.items, decisions: [m.items[0]], neck: null, overWip: [], lateAndDecision: 1 }), /منها واحدة متأخرة/);
 });
 
 /* ─── v6.58: RC-03 (L-01، NL-02، G-17)، D-02/D-13، G-11 ─── */
@@ -157,8 +157,8 @@ test('v6.58 L-01: «أطول وقوف» (neck.max) لا يتجاوز أقصى it
   assert.equal(n.total, 72);
   assert.equal(n.max, 40);
   assert.ok(n.max <= Math.max(...items.map(i => i.days)));
-  assert.match(verdict({ items, decisions: [], neck: n, overWip: [] }), /3 أعمال بمتوسط وقوف 24 يوماً، أقدمها 40 يوماً/);
-  assert.doesNotMatch(verdict({ items, decisions: [], neck: n, overWip: [] }), /72/);
+  assert.match(flowSentence({ items, decisions: [], neck: n, overWip: [] }), /3 أعمال بمتوسط وقوف 24 يوماً، أقدمها 40 يوماً/);
+  assert.doesNotMatch(flowSentence({ items, decisions: [], neck: n, overWip: [] }), /72/);
 });
 
 test('v6.58 G-17: المحطة المقدّرة لا تدخل العنق', () => {

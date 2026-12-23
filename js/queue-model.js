@@ -52,8 +52,8 @@ export function contextOf(full = {}, cids = []) {
   if (!cs.length) return '';
   const orgName = (c) => nameOf((full.orgs || []).find(o => S(o.id) === S(c.org_id)));
   const orgs = [...new Set(cs.map(orgName).filter(Boolean))];
-  const org = orgs.length === 1 ? orgs[0] : orgs.length > 1 ? `${orgs.length} كيانات` : '';
-  const council = cs.length === 1 ? nameOf(cs[0]) : `${cs.length} مجالس`;
+  const org = orgs.length === 1 ? orgs[0] : orgs.length > 1 ? count(orgs.length, 'org') : '';
+  const council = cs.length === 1 ? nameOf(cs[0]) : count(cs.length, 'council');
   return [org, council].filter(Boolean).join(' › ');
 }
 

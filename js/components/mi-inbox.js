@@ -6,7 +6,9 @@
  * دون اتصال: القراءة من المحفوظ، والأفعال تُرفض برسالة (لا تُجدول).
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { openForm } from './modal.js';
+import { openForm, fieldError } from './modal.js';
+import { homeChoices, worksWithin, PICK_PF } from '../home-choices.js';   /* P1b */
+import { resolveHome } from '../hierarchy-model.js';
 import { confirmDiff } from './impact-dialog.js';
 import { toastError, toastSuccess, toastInfo } from './toast.js';
 import { offerUndo } from './undo.js';
@@ -222,27 +224,48 @@ function importFlow(store, r, again) {
   const full = store.full || {};
   const ents = miEntities(full);
   const def = defaultEntity(r, full);
-  const councils = councilsOf(full, null);
-  const wk = works(full);
+  const all = works(full);
+  /* P1b (task-12): المجالس والأعمال من الجهة المختارة وحدها، والمحفظة من المجلس المختار */
+  const orgOf = (ent) => (ent && ent !== GENERAL ? ent : null);
+  const councilOpts = (ent) => [{ value: '', label: '— بلا —' }, ...(ent ? councilsOf(full, ent) : []).map(c => ({ value: S(c.id), label: [orgOf(ent) ? '' : entityName(full, c.org_id), c.name || c.name_ar].filter(Boolean).join(' · ') }))];
+  const workOpts = (ent) => [{ value: '', label: '— بلا —' }, ...(ent ? worksWithin(full, all, { orgId: orgOf(ent) }) : [])];
+  const pfOpts = (council) => council ? homeChoices(full, portfoliosOf(full, council).map(p => ({ value: S(p.id), label: S(p.name || p.name_ar) })), { councilId: council })
+    : { value: '', fits: [], options: [{ value: '', label: '— بلا مجلس —' }] };
   openForm({ title: `استيراد «${r.title}»`, confirmLabel: 'معاينة…',
     intro: '<p class="muted">يُحفظ الاجتماع كاملاً (الملخص والقرارات والتكليفات والنص) في جهته، ويظهر في «🎙 الاجتماعات» بالمكتبة. القرارات والتكليفات تبقى مقترحة حتى تعتمدها.</p>',
     fields: [
       { name: 'ent', label: 'الجهة', type: 'select', value: def || '', required: true, options: [{ value: '', label: '— اختر —' }, ...ents.map(e => ({ value: e.key, label: e.name }))] },
-      { name: 'council', label: 'المجلس (اختياري: يُعرض ملخصه في وضع الاجتماع)', type: 'select', value: '', options: [{ value: '', label: '— بلا —' },
-        ...councils.map(c => ({ value: S(c.id), label: [entityName(full, c.org_id), c.name || c.name_ar].filter(Boolean).join(' · ') }))] },
-      { name: 'item', label: 'العمل المرتبط (اختياري: تُسجَّل عليه القرارات)', type: 'select', value: '', options: [{ value: '', label: '— بلا —' }, ...wk] }
+      { name: 'council', label: 'المجلس (اختياري: يُعرض ملخصه في وضع الاجتماع)', type: 'select', value: '', options: councilOpts(def),
+        help: 'مجالس الجهة المختارة وحدها.' },
+      { name: 'pf', label: 'المحفظة (مع المجلس)', type: 'select', value: '', options: pfOpts('').options },
+      { name: 'item', label: 'العمل المرتبط (اختياري: تُسجَّل عليه القرارات)', type: 'select', value: '', options: workOpts(def), help: 'أعمال الجهة المختارة وحدها.' }
     ],
     confirm: (d) => {
       if (!d.ent) { toastError('اختر الجهة'); return false; }
+      if (d.council && !d.pf && pfOpts(d.council).fits.length > 1) { if (!fieldError('pf', 'في المجلس أكثر من محفظة: اختر واحدة')) toastError(PICK_PF); return false; }
       setTimeout(() => runImport(store, r, d, again), 60); return true;
     } });
+  const sel = (n) => document.querySelector(`#modal-body select[data-name="${n}"]`);
+  const fill = (el, { options, value = '' }) => {
+    if (!el) return;
+    const keep = el.value;
+    el.replaceChildren(...options.map(o => new Option(o.label, o.value)));
+    el.value = options.some(o => o.value === keep && keep) ? keep : value;
+  };
+  const syncPf = () => fill(sel('pf'), pfOpts(sel('council')?.value));
+  sel('ent')?.addEventListener('change', (e) => {
+    fill(sel('council'), { options: councilOpts(e.target.value) });
+    fill(sel('item'), { options: workOpts(e.target.value) });
+    syncPf();
+  });
+  sel('council')?.addEventListener('change', syncPf);
 }
 async function runImport(store, r, d, again) {
   const full = store.full || {};
   const c = (full.councils || []).find(x => S(x.id) === S(d.council));
-  const pf = c ? portfoliosOf(full, c.id)[0] : null;
+  const pf = c ? portfoliosOf(full, c.id).find(p => S(p.id) === S(d.pf)) : null;
   const ok = await confirmDiff({ title: 'معاينة الاستيراد', confirmLabel: 'استورد',
-    summary: `سيُستورد «${r.title}» إلى ${entityName(full, d.ent)}${c ? ` · ${c.name || c.name_ar}` : ''}. ويُبلَّغ MI بأنه «مستورد».`,
+    summary: `سيُستورد «${r.title}» إلى ${entityName(full, d.ent)}${c ? ` · ${c.name || c.name_ar}` : ''}${pf ? ` · ${pf.name || pf.name_ar}` : ''}. ويُبلَّغ MI بأنه «مستورد».`,
     items: [{ head: r.title, minus: ['جديد'], plus: ['مستورد', entityName(full, d.ent), ...(d.item ? [works(full).find(w => w.value === d.item)?.label || ''] : [])].filter(Boolean) }] });
   if (!ok) return;
   try { await miImport(store, r, { entity: d.ent, councilId: c ? S(c.id) : null, portfolioId: pf ? S(pf.id) : null, itemId: d.item || null }); }
@@ -253,12 +276,19 @@ async function runImport(store, r, d, again) {
 
 function decide(store, r, i, again) {
   const full = store.full || {};
-  const wk = works(full);
+  /* P1b: أعمال جهة الاجتماع أولاً ثم بقية الأعمال الحية (والعمل المرتبط منها)، ولا يُختار أول عمل نيابة عنك */
+  const all = works(full);
+  const near = worksWithin(full, all, { orgId: r.entity_key && r.entity_key !== GENERAL ? S(r.entity_key) : null });
+  const linked = all.find(w => w.value === S(r.item_id)) || null;
+  /* ما هو خارج جهة الاجتماع يُسمّى كيانه، فلا يُختار سهواً */
+  const orgOfWork = (w) => { const c = resolveHome((full[w.tb] || []).find(x => S(x.id) === w.value), full).councilId; return S((full.councils || []).find(x => S(x.id) === S(c))?.org_id); };
+  const wk = [...new Set([...near, ...(linked ? [linked] : []), ...all])]
+    .map(w => { if (near.includes(w)) return w; const o = orgOfWork(w); return o ? { ...w, label: `${w.label} · ${entityName(full, o)}` } : w; });
   if (!wk.length) { toastError('لا عمل حياً يُسجَّل عليه القرار'); return; }
   const d = pending(r).decisions[i];
   openForm({ title: 'اعتماد قرار من الاجتماع', confirmLabel: 'معاينة…',
     intro: `<p class="mi-quote">«${esc(d.text)}»</p><p class="muted">يُسجَّل في سجل القرارات على العمل المختار (السجل لا يُحذف منه؛ يُصحَّح بـ«تصحيح»).</p>`,
-    fields: [{ name: 'item', label: 'على أي عمل؟', type: 'select', value: S(r.item_id) && wk.some(w => w.value === S(r.item_id)) ? S(r.item_id) : wk[0].value, options: wk, required: true }],
+    fields: [{ name: 'item', label: 'على أي عمل؟', type: 'select', value: linked ? linked.value : near.length === 1 ? near[0].value : wk.length === 1 ? wk[0].value : '', options: [{ value: '', label: 'اختر العمل…' }, ...wk], required: true }],
     confirm: (v) => { setTimeout(async () => {
       const w = wk.find(x => x.value === v.item);
       const ok = await confirmDiff({ title: 'معاينة القرار', summary: `سيُسجَّل قرار واحد على «${w.label}».`, items: [{ head: w.label, plus: [d.text] }], confirmLabel: 'اعتمد' });

@@ -73,7 +73,7 @@ function renderMatrix(root, store, router, params, all) {
       <div><h2 class="rq-h">متطلبات المجالس</h2>
         <p class="rq-sub">${M.count} ${M.count === 1 ? 'مجلس' : 'مجالس'} · ${LENSES[lens]}</p></div>
       <div class="rq-acts">
-        ${unseeded.length ? `<button type="button" class="btn sm primary" data-seed-all>＋ ابذر من القوالب (${unseeded.length})</button>` : ''}
+        ${unseeded.length ? `<button type="button" class="btn sm primary" data-seed-all>＋ أضف المتطلبات من القوالب (${unseeded.length})</button>` : ''}
         ${incomplete.length && store.tasksEnabled ? `<button type="button" class="btn sm ghost" data-request-all>📨 اطلب الاستكمال (${incomplete.length})</button>` : ''}
         <a class="btn sm ghost" href="#reqs?tpl=1" data-tpl>القوالب…</a>
       </div>
@@ -110,9 +110,9 @@ function renderMatrix(root, store, router, params, all) {
   root.querySelectorAll('[data-f]').forEach(el => el.addEventListener('change', () => {
     replaceRoute(router, { [el.dataset.f]: el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value }); draw();
   }));
-  root.querySelector('[data-seed-all]')?.addEventListener('click', () => confirmDlg({ title: 'ابذر المتطلبات من القوالب',
+  root.querySelector('[data-seed-all]')?.addEventListener('click', () => confirmDlg({ title: 'أضف المتطلبات من القوالب',
     message: `تُضاف متطلبات القوالب الناقصة إلى ${unseeded.length} ${unseeded.length === 1 ? 'مجلس' : 'مجالس'}: ${unseeded.map(c => `«${c.name_ar}» (${seedRows(store.full, c).length})`).join('، ')}.`,
-    confirmLabel: 'ابذر', onConfirm: async () => { for (const c of unseeded) await seedCouncil(store, c); draw(); } }));
+    confirmLabel: 'أضفها', onConfirm: async () => { for (const c of unseeded) await seedCouncil(store, c); draw(); } }));
   root.querySelector('[data-request-all]')?.addEventListener('click', () => requestForm(store, incomplete, draw));
 }
 
@@ -152,12 +152,12 @@ function renderOne(root, store, router, council) {
       </div>
     </section>
     ${list.length ? `<ol class="rq-list" aria-label="المتطلبات">${list.map((r, i) => reqItem(r, can, i, list.length)).join('')}</ol>`
-      : `<p class="rq-empty">لا متطلبات بعد${can ? ': ابذرها من القوالب أو أضف متطلباً.' : '.'}</p>`}`;
+      : `<p class="rq-empty">لا متطلبات بعد${can ? ': أضفها من القوالب أو أضف متطلباً.' : '.'}</p>`}`;
 
   const byId = (id) => list.find(r => String(r.id) === String(id));
   const opts = { after: draw };
-  root.querySelector('[data-seed]')?.addEventListener('click', () => confirmDlg({ title: 'ابذر من القوالب',
-    message: `يُضاف: ${toSeed.map(r => `«${r.title}»`).join('، ')}.`, confirmLabel: 'ابذر', onConfirm: () => seedCouncil(store, council, opts) }));
+  root.querySelector('[data-seed]')?.addEventListener('click', () => confirmDlg({ title: 'أضف المتطلبات من القوالب',
+    message: `يُضاف: ${toSeed.map(r => `«${r.title}»`).join('، ')}.`, confirmLabel: 'أضفها', onConfirm: () => seedCouncil(store, council, opts) }));
   root.querySelector('[data-request]')?.addEventListener('click', () => requestForm(store, [council], draw));
   root.querySelector('[data-add]')?.addEventListener('click', () => openForm({ title: 'متطلب جديد',
     fields: [{ name: 'title', label: 'العنوان' }, { name: 'due_on', label: 'الموعد', type: 'date' },

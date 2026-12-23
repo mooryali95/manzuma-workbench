@@ -2,37 +2,36 @@
  * views/desk.js (R5 «مكتب التشغيل»)
  * «اليوم» مكتب واحد بأقسام (#today?dk=today|tasks|projects|queue):
  *  اليوم (renderToday) · مهامي (renderTasks) · مشاريعي (renderMyWorks) · الطابور (renderQueue) — كلٌّ داخل جسم المكتب.
- *  العدّادات: «اليوم» = المتأخر + المعرّض من levelTally (health-model، المصدر الواحد)، و«مشاريعي» من myWorksList،
+ *  العدّادات: «اليوم» = المهام المتأخرة ومهام اليوم المعروضة في الصفحة (dueTaskCount)، و«مشاريعي» من myWorksList،
  *  و«الطابور» من queueRows و«مهامي» من openTaskCount: الدالتان اللتان ترسمان القسمين (بالنطاق وتكليفات القرارات).
  *  T2: الوضعان يمران من هنا؛ «القيادة» تقرأ أقسامه (lead-readonly.js) و«اليوم» بكثافتها.
  */
 import { resolveDesk, deskCounts, deskTabs } from '../desk-model.js';
-import { levelTally } from '../health-model.js';
 import { resolveLevel, TOP } from '../level-model.js';
 import { effectiveParams } from '../scope.js';
-import { renderToday } from './today.js';
+import { renderToday, dueTaskCount } from './today.js';
 import { renderTasks, openTaskCount } from './tasks.js';
 import { renderQueue, queueRows } from './queue.js';
 import { renderMyWorks, myWorksList } from './my-works.js';
-import { riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
-export function deskModel(store, params = {}, access = null) {
+export function deskModel(store, params = {}) {
   let level = TOP;
   try { if (store.orgsEnabled) level = resolveLevel('today', effectiveParams(params), store.full); } catch { level = TOP; }
-  const tally = levelTally(store, { level, access, today: riyadhToday() });
+  let dueTasks = null;
+  try { dueTasks = dueTaskCount(store, level); } catch { dueTasks = null; }
   /* R5: «مهامي» و«الطابور» بالدوال نفسها التي ترسم قسميهما (النطاق f_c/الشارة وتكليفات القرارات) */
   let openTasks = null, queue = null;
   try { openTasks = openTaskCount(store, params); } catch { openTasks = null; }
   try { queue = queueRows(store, params).rows.length; } catch { queue = null; }
   let mine = null;
   try { mine = myWorksList(store).length; } catch { mine = null; }
-  return { level, tally, counts: deskCounts({ tally, openTasks, myWorks: mine, queue }) };
+  return { level, counts: deskCounts({ dueTasks, openTasks, myWorks: mine, queue }) };
 }
 
 export function renderDesk(root, store, router, params = {}, access = null, opts = {}) {
   const dk = resolveDesk(params);
-  const { counts } = deskModel(store, params, access);
+  const { counts } = deskModel(store, params);
   const tabs = deskTabs(dk, counts, params, { tasksEnabled: !!store.tasksEnabled });
   const active = tabs.some(t => t.active) ? dk : 'today';
   root.innerHTML = `<div class="desk" data-desk="${attr(active)}">

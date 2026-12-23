@@ -1,5 +1,5 @@
 import { mountStudio } from '../components/overview-studio.js';
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, countsLine } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { associatedHtml } from '../components/associated-councils.js';
 /**
  * views/home.js (S5 «دمج المكرر») — #home: «نظرة» في القمة.
@@ -17,6 +17,7 @@ import { isLeadView } from '../components/hub-tabs.js';
 import { isOwnerOf } from '../components/entity-groups.js';
 import { resolveLevel } from '../level-model.js';
 import { effectiveParams, setScope } from '../scope.js';
+import { activeFilter } from '../context-model.js';
 import { pageDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
@@ -44,7 +45,7 @@ export function renderHome(root, store, router, params = {}, access = {}, opts =
   const cards = homeCards(full, {
     today, councils: store.councils || [],
     orgs: store.orgsEnabled ? store.orgs : [], councilKinds: store.councilKinds, portfolioKinds: store.portfolioKinds,
-    healthOf: (r) => verdictOf(store, r, today),
+    healthOf: (r) => verdictOf(store, r, today), keep: activeFilter(),
     statusOf: (r, t) => store.life?.status?.(t, r) || 'active'
   });
   const owner = isOwnerOf(store);
@@ -59,7 +60,7 @@ export function renderHome(root, store, router, params = {}, access = {}, opts =
       ${associatedHtml(store.full, c.id)}
       <div class="vs-chips">${c.councils.list.map(x=>`<a href="#${c.noOrg?'home?f_o=':'org?o='+enc(c.id)+'&amp;f_o='+enc(c.id)}&amp;f_c=${enc(x.id)}">${esc(nm(x.name))} ←</a>`).join('')}</div>
       <h4>المحافظ <small class="tnum">${c.pfs}</small></h4>
-      ${c.kinds.length ? `<ul class="ln-mini" data-kinds>${c.kinds.map(k => `<li data-kind="${attr(k.id)}"><span>${esc(k.label)}</span><span class="tnum">${k.pfs} محفظة · ${k.n} عمل</span></li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}
+      ${c.kinds.length ? `<ul class="ln-mini" data-kinds>${c.kinds.map(k => `<li data-kind="${attr(k.id)}"><span>${esc(k.label)}</span><span class="tnum">${esc(countsLine({ portfolio: k.pfs, work: k.n }))}</span></li>`).join('')}</ul>` : '<p class="it-muted">لا محافظ.</p>'}
       ${c.noOrg ? '' : `<h4>البراندات <small class="tnum">${c.brands.length}</small></h4>
       ${c.brands.length ? `<ul class="ln-mini" data-brands>${c.brands.map(b => `<li><a href="${attr(b.href)}">◆ ${esc(nm(b.name))}</a><small class="it-muted">${esc(b.rel)}</small></li>`).join('')}</ul>` : '<p class="it-muted">لا براندات.</p>'}`}
       <p class="ln-facts tnum">${c.noOrg ? `<span data-shared>🔗 أعمال مشتركة ${c.shared}</span> · الأعمال ${c.works}` : `<a data-shared href="${attr(c.href)}&amp;look=network">🔗 أعمال مشتركة ${c.shared}</a> · <a href="${attr(c.href)}&amp;look=orbit">الأعمال ${c.works} ←</a>`}</p>

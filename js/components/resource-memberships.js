@@ -19,7 +19,7 @@ export function resourceFilters(store, ids, params) {
   const available = new Set(councils.filter(c => !params.rc || String(c.id) === params.rc).map(c => String(c.id)));
   const titles = new Set((store.full.council_seats || []).filter(s => !s.deleted_at && available.has(String(s.council_id)) && s.status !== 'vacant')
     .map(s => s.title?.trim() || 'عضو'));
-  return select('rc', 'المجلس', councils.map(c => [String(c.id), c.name_ar])) +
+  return select('rc', 'المجلس', councils.map(c => [String(c.id), nm(c.name_ar)])) +
     (titles.size ? select('rtitle', 'صفة المقعد', [...titles].sort((a,b) => a.localeCompare(b,'ar')).map(v => [v,v])) : '') +
     select('rst', 'حالة العضوية', Object.entries(SEAT_STATES).filter(([k]) => k !== 'vacant').map(([k, v]) => [k, v.ar])) +
     (store.full.features?.governance ? select('rcap', 'سعة الفرد', Object.entries(states)) : '');
@@ -110,7 +110,7 @@ export function bindMemberships(root, store, rec, oid, ids, draw) {
     title: 'إسناد مهمة إلى ' + rec.name_ar, intro: `ستبقى المهمة في قائمتك الشخصية مرتبطة بمعرّف الفرد <bdi dir="ltr">${esc(rec.id)}</bdi>.`,
     fields: [{ name: 'title', label: 'المهمة', required: true }, { name: 'due_date', label: 'الموعد', type: 'date' },
       { name: 'cid', label: 'المجلس', type: 'select', options: [{ value: '', label: 'بلا مجلس' },
-        ...(store.councils || []).filter(c => !c._virtual && (!ids.length || ids.includes(String(c.id)))).map(c => ({ value: c.id, label: c.name_ar }))] }],
+        ...(store.councils || []).filter(c => !c._virtual && (!ids.length || ids.includes(String(c.id)))).map(c => ({ value: c.id, label: nm(c.name_ar) }))] }],
     confirm: async d => {
       if (!d.title?.trim()) return false;
       try {

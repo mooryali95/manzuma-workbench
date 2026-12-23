@@ -1,9 +1,9 @@
 /* Q2: الوضعان «القيادة» و«التشغيل» — العضوية والترحيل واستثناء المسار المخفي والصلاحيات */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { PULSE_KEYS } from '../js/cockpit-model.js';
+import { PULSE_LIST_KEYS } from '../js/cockpit-model.js';
 import { PULSE_ROUTE_KEYS } from '../js/nav-model.js';
-import { navForMode, resolveMode, sectionTabs, buildNav, MODES, MODE_NOTE, DEFAULT_MODE, isLeadPage, TABS, SECTION_TABS, routeTab, tabHref, isOpsOnlyRoute, leadReadOnly, startRouteFor, showsTools } from '../js/nav-model.js';
+import { navForMode, resolveMode, sectionTabs, buildNav, MODES, MODE_NOTE, DEFAULT_MODE, isLeadPage, TABS, SECTION_TABS, routeTab, tabHref, isOpsOnlyRoute, leadReadOnly, leadDecides, startRouteFor, showsTools } from '../js/nav-model.js';
 
 const keys = (l) => l.map(i => i.key);
 const sub = (r, mode, o = {}) => sectionTabs(r, { mode, ...o }).map(t => t.key + (t.active ? '*' : ''));
@@ -50,8 +50,15 @@ test('T2: صفحة التشغيل في «القيادة» تُقرأ (بلا ش�
     assert.ok(leadReadOnly(r), 'قراءة في القيادة: ' + r);
   }
   for (const r of ['tasks', 'mine', 'queue', 'today?dk=tasks', 'today?dk=projects', 'today?dk=queue']) assert.ok(leadReadOnly(r), 'أقسام المكتب قراءة: ' + r);
-  for (const r of ['home', 'org?o=o1', 'entities', 'board', 'board?f_o=o1', 'portfolio?pf=p1', 'councils', 'roadmap?pv=year', 'item?id=x', 'project?id=x', 'concept?id=x', 'today', 'today?dk=today', ''])
+  for (const r of ['home', 'org?o=o1', 'entities', 'board', 'board?f_o=o1', 'councils', 'roadmap?pv=year', 'today', 'today?dk=today', ''])
     assert.ok(!leadReadOnly(r), 'صفحة قراءة بأفعال القرار: ' + r);
+  /* P1b: صفحات التفاصيل قراءة أيضاً، والقرار وحده مستثنى فيها (leadDecides)، وليست «صفحات تشغيل» */
+  for (const r of ['portfolio?pf=p1', 'item?id=x', 'project?id=x', 'concept?id=x']) {
+    assert.ok(leadReadOnly(r), 'تفاصيل للقراءة: ' + r);
+    assert.ok(leadDecides(r), 'اعتماد القرار باقٍ: ' + r);
+    assert.ok(!isOpsOnlyRoute(r), r);
+  }
+  for (const r of ['seats', 'queue', 'admin?tab=works', 'resources']) assert.ok(!leadDecides(r), 'لا استثناء خارج التفاصيل: ' + r);
   assert.equal(routeTab('relations').tab, 'hub');
   assert.equal(routeTab('entities').tab, 'overview');
   assert.equal(routeTab('snapshots').tab, 'admin', 'Q3: اللقطات تحت «الإدارة»');
@@ -111,8 +118,8 @@ test('تبويب لا يهبط على صفحة محجوبة (الشجرة دون
 });
 
 test('L5: قائمة رقم «الملخص» ليست صفحة تشغيل، و«الهيكل» بلا fh صالح يبقى تشغيلاً', () => {
-  assert.deepEqual(PULSE_ROUTE_KEYS, PULSE_KEYS);
-  for (const k of PULSE_KEYS) {
+  assert.deepEqual(PULSE_ROUTE_KEYS, PULSE_LIST_KEYS);   /* P1a: وقوائم «على المسار» و«بلا خطة» و«موقوف» */
+  for (const k of PULSE_LIST_KEYS) {
     assert.equal(isOpsOnlyRoute(`structure?fh=${k}&f_o=`), false, k);
     assert.equal(isOpsOnlyRoute(`structure?fh=${k}&f_o=o1&f_b=b1`), false, k);
   }

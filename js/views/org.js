@@ -109,9 +109,9 @@ export function renderOrg(root, store, router, params = {}, access = {}, opts = 
           : '<p class="it-muted">لا مجالس بعد.</p>'}
       </section>
       <section class="card og-card" data-sec="decisions">
-        <h3>قرارات منتظرة <small class="tnum">${S.decisions.length}</small></h3>
+        <h3>قرارات معلّقة على الأعمال <small class="tnum">${S.decisions.length}</small></h3>
         ${S.decisions.length ? `<ul>${S.decisions.slice(0, 8).map(d => `<li><a href="#item?id=${attr(encodeURIComponent(d.id))}">${esc(nm(d.name))}</a><small class="it-muted">${esc(d.question)}</small></li>`).join('')}</ul>`
-          : '<p class="it-muted">لا قرارات منتظرة.</p>'}
+          : '<p class="it-muted">لا قرارات معلّقة.</p>'}
       </section>
       ${params.f_b ? brandsOld : orgBrandsHtml(store, o.id, brandsOld)}
     </div>

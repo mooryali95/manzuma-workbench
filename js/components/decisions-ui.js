@@ -143,6 +143,7 @@ export async function voidDecision(store, id, reason) {
   const a = store.adapter;
   if (store.online === false || a?.offline || a?.remote?.offline) throw offlineError('void');
   store.assertOnline?.('void');
+  store.markLocalWrite?.();   /* P1b: تمرّ ببوابة «القيادة» كغيرها (الإبطال ليس اعتماد قرار) */
   const rpc = a?.client?.rpc?.bind(a.client);
   let row;
   if (rpc) {

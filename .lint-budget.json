@@ -1,6 +1,6 @@
 {
   "note": "ميزانية تنازلية: لا تُرفع. node scripts/lint.mjs --update بعد الإصلاح",
   "rules": {
-    "literal-color": 114
+    "literal-color": 112
   }
 }

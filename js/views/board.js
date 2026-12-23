@@ -122,12 +122,12 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     const lab = isTopLevel(store, 'board', params, effectiveParams(params)) ? entityLabeler(R.rows.filter(r => !r.synthetic), r => r.name, r => r.councilId, store.full) : null;
     const nameOf = (r) => (lab && !r.synthetic ? lab(r) : r.name);
     const rowHtml = (r) => `<div class="bd-li" role="listitem"><a class="bd-row${r.synthetic ? ' loose' : ''}" href="${attr(r.href)}"${r.synthetic ? ' title="أعمال تحت المجلس أو مفهوم بلا محفظة — تُفتح في الشجرة الكبرى"' : ''}>
-      <span class="bd-r-name">${r.pinned ? '<span class="bd-star" aria-label="مثبّتة">★</span>' : ''}<i class="bd-dot" style="${r.color ? `background:${attr(r.color)}` : ''}"></i><b>${esc(nm(nameOf(r)))}</b>${gc ? '' : `<small data-track-council>${esc(r.synthetic ? r.councilName : trackCouncil(r.track, r.councilName))}</small>`}</span>
+      <span class="bd-r-name">${r.pinned ? '<span class="bd-star" aria-label="مثبّتة">★</span>' : ''}<i class="bd-dot" style="${r.color ? `background:${attr(r.color)}` : ''}"></i><b>${esc(nm(nameOf(r)))}</b>${gc ? '' : `<small data-track-council>${esc(r.synthetic ? nm(r.councilName) : trackCouncil(r.track, r.councilName))}</small>`}</span>
       <span class="bd-r-health">${healthBar(r.health, r.n)}<small class="tnum">${r.n}</small></span>
       <span class="bd-r-late tnum${r.late ? ' on' : ''}" title="${HEALTH_LABEL.late}"><em>${HEALTH_LABEL.late}</em>${r.late}</span>
       <span class="bd-r-cov tnum" title="تغطية الخطط"><em>التغطية</em>${r.coverage == null ? '—' : r.coverage + '٪'}</span>
       <span class="bd-r-due tnum" title="مستحق خلال ${DUE_DAYS} يوماً"><em>مستحق</em>${r.due}</span>
-      <span class="bd-r-dec tnum${r.decisions ? ' on' : ''}" title="قرارات منتظرة"><em>قرارات</em>${r.decisions}</span>
+      <span class="bd-r-dec tnum${r.decisions ? ' on' : ''}" title="قرارات معلّقة"><em>قرارات</em>${r.decisions}</span>
       <span class="bd-r-upd"><em>آخر تحديث</em>${r.updated ? esc(dualDate(r.updated)) : '—'}</span>
       ${finCells(r)}
     </a></div>`;
@@ -151,7 +151,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
     const cards = R.rows.filter(r => !r.synthetic);
     root.innerHTML = `<section class="bd-page lead-page" data-lead-page="board">
     <header class="bd-head">
-      <div><h1>${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
+      <div><h1>الأعمال · ${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
     </header>
     <p class="lead-summary" data-lead-summary>${esc(leadTallyLine(t))}</p>
     ${kpiHtml}
@@ -166,7 +166,7 @@ export function renderBoard(root, store, router, params = {}, opts = {}) {
   }
   root.innerHTML = `<section class="bd-page">
     <header class="bd-head">
-      <div><h1>${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
+      <div><h1>الأعمال · ${esc(store.orgsEnabled ? portfoliosTitle(store.full, resolveLevel('board', effectiveParams(params), store.full)) : 'كل المحافظ')}</h1><p class="bd-date">${esc(pageDate(today))}</p></div>
       ${tools}
     </header>
     ${kpiHtml}

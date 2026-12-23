@@ -1,8 +1,9 @@
 /**
  * crumbs-model.js  (S3 «الكيان في كل مكان»، R1)
- * مسار واحد لكل صفحات التفاصيل: منظومة قيمة › الكيان › المحفظة › المفهوم › المنتج › العمل
+ * مسار واحد لكل صفحات التفاصيل: منظومة قيمة › الكيان › المجلس › المحفظة › المفهوم › المنتج › العمل
  * (وللمجلس: منظومة قيمة › الكيان › المجلس؛ وللبراند: منظومة قيمة › الكيان › البراند).
- * كل حلقة رابط يضبط المستوى (f_o): «منظومة قيمة» ← f_o= فارغ (القمة)، وما تحت الكيان ← f_o=<الكيان>.
+ * كل حلقة تفتح صفحتها هي (P1b). «منظومة قيمة» والكيان والمجلس تضبط المستوى (f_o)؛ أما المحفظة والمفهوم والمنتج
+ * فصفحات عمل لا تغيّر المستوى المختار، فروابطها بلا f_o.
  * المستويات الغائبة تُتخطّى، والمجلس بلا كيان يُظهر «بلا كيان» (بلا رابط).
  * دالة نقية بلا DOM (مختبرة في tests/crumbs-model.test.mjs). تقرأ full وحده.
  */
@@ -73,11 +74,11 @@ export function crumbsFor(full, { kind, id } = {}) {
   const out = [{ level: 'top', label: TOP_NAME, href: `#board?${lv('')}` }];
   out.push(org ? { level: 'org', label: org.name_ar || '', href: `#org?o=${enc(oid)}&${lv(oid)}` }
     : { level: 'org', label: NO_ORG_LABEL, href: null, none: true });
-  /* صفحة المحفظة: المجلس بين الكيان والمحفظة (طريق العودة إلى محافظ المجلس) */
-  if (kind === 'portfolio' && council) out.push({ level: 'council', label: council.name_ar || council.name || '', href: `#board?f_c=${enc(council.id)}&${lv(oid)}` });
-  if (portfolio) out.push({ level: 'portfolio', label: portfolio.name_ar || portfolio.name || '', href: `#portfolio?pf=${enc(portfolio.id)}&${lv(oid)}` });
-  if (concept && !concept.is_default_line) out.push({ level: 'concept', label: concept.name || '', href: `#concept?id=${enc(concept.id)}&${lv(oid)}` });
-  if (product) out.push({ level: 'product', label: product.name || '', href: `#item?id=${enc(product.id)}&${lv(oid)}` });
+  /* P1b (nav-10): المجلس حلقة ثابتة بين الكيان والمحفظة، ورابطه صفحة المجلس نفسه */
+  if (kind !== 'council' && kind !== 'brand' && council) out.push({ level: 'council', label: council.name_ar || council.name || '', href: `#councils?council=${enc(council.id)}` });
+  if (portfolio) out.push({ level: 'portfolio', label: portfolio.name_ar || portfolio.name || '', href: `#portfolio?pf=${enc(portfolio.id)}` });
+  if (concept && !concept.is_default_line) out.push({ level: 'concept', label: concept.name || '', href: `#concept?id=${enc(concept.id)}` });
+  if (product) out.push({ level: 'product', label: product.name || '', href: `#item?id=${enc(product.id)}` });
   if (current) out.push(current);
   return out;
 }

@@ -22,6 +22,7 @@ export const CLOSE_LABEL = Object.freeze({
 export const PENDING_NOTE = 'سيظهر كفرق حتى تُغلق مهامه في المخطِّط';
 
 export const isClosed = (raw) => !!(raw && raw.closed_at);
+export const isCancelled = (r) => ['cancelled', 'canceled'].includes(String(r?.status ?? '').toLowerCase());
 const pctOf = (t) => Math.max(0, Math.min(100, Number(t?.percent) || 0));
 
 /* المهام الورقية المفتوحة (أقل من 100%) في بيانات خطة مطبّعة؛ الملخصات لا تُعدّ */

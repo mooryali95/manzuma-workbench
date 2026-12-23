@@ -1,7 +1,7 @@
 /* اختبارات لوحة قرار «اليوم» (v6.56) */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { landingRoute, portfolioHealth, rankPortfolios, coverageText, pendingDecisions, neckSentence, bottlenecks, portfolioHref } from '../js/today-model.js';
+import { landingRoute, portfolioHealth, rankPortfolios, coverageText, pendingDecisions, neckSentence, bottlenecks, councilLine, portfolioHref } from '../js/today-model.js';
 
 test('landingRoute: owner or no auth → today, others → board', () => {
   assert.equal(landingRoute(null), 'today');
@@ -48,7 +48,16 @@ test('neckSentence shows bottleneck even with decisions', () => {
   const s = neckSentence(m);
   assert.match(s, /العنق في/);
   assert.match(s, /لدى «ق»/);
-  assert.equal(neckSentence({ items: [{}], overWip: [], neck: null }), 'يتحرك بلا اختناق ظاهر.');
+  assert.equal(neckSentence({ items: [{}], overWip: [], neck: null }), 'لا عمل متأخر ولا واقف في محطته.');
+  assert.match(neckSentence({ items: [{}], overWip: [], neck: null }, 2), /^عملان متأخران/, 'P1a: لا جملة مطمئنة وفي المجلس متأخر');
+  /* المدار بلا منتجات: مجلس كل أعماله منتجات له أعمال */
+  const none = { items: [], sectors: [], decisions: [], overWip: [], neck: null };
+  assert.equal(neckSentence(none, 1, false, 2), 'عمل واحد متأخر عن الموعد.');
+  assert.equal(neckSentence(none, 0, false, 2), 'لا عمل متأخر ولا واقف في محطته.');
+  assert.match(neckSentence(none, 0, false, 0), /^لا أعمال/);
+  assert.equal(neckSentence(none, 1, true, 2), 'لا أعمال في مداره.', 'والمحجوب لا يُقال');
+  assert.equal(bottlenecks([{ council: { id: 'c', name_ar: 'م' }, model: none, late: 1, works: 1 }])[0].sentence, 'عمل واحد متأخر عن الموعد.');
+  assert.deepEqual([councilLine({ id: 'c', name_ar: 'م' }, none, 0, false, 1).facts, councilLine({ id: 'c', name_ar: 'م' }, none, 0, false, 0).tone], [['على المسار'], 'idle']);
   const b = bottlenecks([{ council: { id: 1, name_ar: 'أ' }, model: { items: [], neck: null } }, { council: { id: 2, name_ar: 'ب' }, model: m }]);
   assert.equal(b[0].id, 2);
 });

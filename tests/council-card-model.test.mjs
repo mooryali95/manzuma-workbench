@@ -122,7 +122,7 @@ test('البيانات واحدة مع «نظرة»: الشاغر والمتطل
     assert.equal(n.sub, `${c.seats.vacant} من ${c.seats.total} مقاعد شاغرة`);
   }
   const ch = ck.needs.all.find(x => x.type === 'reqs' && x.title === 'الميثاق');
-  assert.match(ch.sub, /2 مجالس/);
+  assert.match(ch.sub, /في مجلسين$/);
   assert.equal(m.all.filter(c => c.reqs.missing.some(r => r.title === 'الميثاق')).length, 2);
 });
 

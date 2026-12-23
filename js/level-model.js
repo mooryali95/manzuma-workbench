@@ -3,7 +3,9 @@
  * المستوى هو النطاق الوحيد: منظومة قيمة (القابضة = الكل) ← الكيان ← البراند.
  * يحدد f_o الكيان وf_b البراند. قيمة f_o الفارغة تعني القمة حتى عند وجود مستوى محفوظ.
  * المجلس (f_c، council=، c=) والمحفظة (f_pf، pf=) فلاتر داخل الصفحة لا مستويات، لكنها تكشف كيان الصفحة.
- * تفاصيل العمل والمجلس والمحفظة تحدد المستوى تلقائياً، أما وسوم الصفحة فتصفّي داخله.
+ * صفحة الكيان أو البراند أو المجلس تنقل المستوى إليها. وصفحات العمل (WORK_VIEWS: العمل والمفهوم والمحفظة) لا تغيّره (P1b):
+ *   المستوى ما اختاره المستخدم (الرابط ثم الذاكرة)، وموطن الصفحة من workHome يظهر في مسارها وفي سطر «📍» عند الاختلاف.
+ * أما وسوم الصفحة فتصفّي داخل المستوى.
  * applyLevel(full, level): البيانات داخل المستوى (المجالس والمحافظ والأعمال والبراندات) لكل صفحة تعرضها.
  * levelRouteParams: كتابة f_o/f_b في الرابط وإسقاط فلاتر الصفحة الخارجة عن الكيان.
  * R4 «نطاق البراند» (القاعدة الموثّقة): البراند مستوى كامل في كل مكان (visibleWorks والعدّ وشبكة الكيان والدرج وشريط السياق).
@@ -16,12 +18,15 @@
 import { brandCouncilPaths } from './brand-journey-model.js';
 import { itemCouncil } from './links-model.js';
 import { lifeOf } from './lifecycle-model.js';
+import { CTX_PARAMS } from './context-model.js';
 
 export const TOP_NAME = 'منظومة قيمة';
 export const LEVEL_PARAMS = { org: 'f_o', brand: 'f_b' };
 /* صفحات شخصية أو إدارية خارج المستوى: لا تتأثر به ولا تغيّره */
 export const OUTSIDE_VIEWS = new Set(['mine', 'tasks', 'workshops', 'workshop', 'workbench', 'admin', 'build', 'tags']);   /* R5: أداتا الهيكل والوسوم كالإدارة */
 export const OUTSIDE_NOTE = { admin: 'الإدارة خارج المستوى', build: 'الهيكل خارج المستوى', tags: 'الوسوم خارج المستوى', workshops: 'الورش خارج المستوى', workshop: 'الورش خارج المستوى', workbench: 'الورش خارج المستوى' };
+/* P1b: صفحات العمل: تُفتح دون أن تغيّر المستوى المختار */
+export const WORK_VIEWS = new Set(['item', 'project', 'concept', 'portfolio']);
 export const outsideNote = (view) => OUTSIDE_NOTE[view] || (OUTSIDE_VIEWS.has(view) ? 'صفحة شخصية خارج المستوى' : '');
 
 const S = (v) => (v == null ? '' : String(v));
@@ -189,10 +194,79 @@ export function urlLevel(view, params = {}, full = null) {
   return { orgId, brandId };
 }
 
-/* الموطن الصريح للصفحة يسبق الذاكرة والرابط القديم. لا نستنتج مستوى من وسوم التصفية هنا. */
+/* P1b: موطن صفحة العمل نفسها { orgId, brandId } (أو null لصفحة غيرها أو سجل غير موجود) */
+export function workHome(view, params = {}, full = null) {
+  if (!WORK_VIEWS.has(view)) return null;
+  const p = params || {};
+  const h = pageLevel(view, { id: p.id, pf: p.pf }, full);
+  return h?.known ? { orgId: h.orgId, brandId: h.brandId } : null;
+}
+/**
+ * P1b: مستوى التبويب عند فتح صفحة عمل. يعيد المستوى الجديد، أو null (يبقى ما اختاره المستخدم).
+ *  boot: أول رسم في تبويب جديد (رابط مشارَك أو جديد): مستوى الرابط، وبلا مستوى ← القمة.
+ *  fresh: مدخل تاريخ لم يُرسم من قبل (رابط لُصق بمستوى صريح f_o/f_b). الرجوع إلى مدخل رُسم ليس fresh: يبقى آخر اختيار.
+ */
+export function workLevel(view, params = {}, full = null, { boot = false, fresh = false } = {}) {
+  if (!WORK_VIEWS.has(view)) return null;
+  const p = params || {};
+  if (boot) return ['f_o', 'f_b', 'f_c', 'f_pf'].some(k => k in p) ? urlLevel(view, p, full) : { ...TOP };
+  return fresh && ('f_o' in p || 'f_b' in p) ? urlLevel(view, p, full) : null;
+}
+/* P1b: رابط صفحة العمل يحمل المستوى المختار وحده؛ فلاتر الصفحات الأخرى (f_c/f_pf/council) لا تتبعها */
+export function workRouteParams(params = {}, level = TOP, { keepCtx = false } = {}) {
+  const out = { ...params };
+  if (!keepCtx) for (const k of CTX_PARAMS) delete out[k];   /* الفترة والوسوم لا تصفّي صفحة عمل أو مفهوم؛ وبيت المحفظة يعرضها بشارته */
+  for (const k of ['f_c', 'f_pf', 'council', 'f_b']) delete out[k];
+  out.f_o = S(level?.orgId);
+  if (level?.brandId) out.f_b = S(level.brandId);
+  const keys = new Set([...Object.keys(params), ...Object.keys(out)]);
+  const changed = [...keys].some(k => (k in params) !== (k in out) || S(params[k]) !== S(out[k]));
+  return { params: changed ? out : params, changed };
+}
+/**
+ * P1b: من بيت المحفظة إلى صفحة مفلترة بها { f_o, f_b?, f_pf } (تبويبات القسم وروابط الصفحة معاً).
+ *  المحفظة داخل المستوى (أو في القمة): المستوى كما هو والمحفظة فلتر.
+ *  خارجه: ينتقل المستوى إلى كيان المحفظة (بتنبيه «انتقلت إلى…» المعتاد)، فلا يسقط الفلتر بصمت.
+ */
+export function portfolioScopeParams(full, pfId, level = TOP) {
+  const pf = byId(full?.portfolios, pfId);
+  const inside = (!level?.orgId && !level?.brandId) || !pf || applyLevel(full, level).has(pf.council_id);
+  const at = inside ? level : { orgId: pf.council_id != null ? fromCouncil(full, pf.council_id)?.orgId : null, brandId: null };
+  return { f_o: S(at?.orgId), ...(at?.brandId ? { f_b: S(at.brandId) } : {}), f_pf: S(pfId) };
+}
+/**
+ * P1b: هل فتح المستخدم صفحة كيان أو براند أو مجلس؟ { o, b, c } لحفظها، أو null (صفحة أخرى: مستواها للتبويب وحده).
+ *  الصفحات: الكيان (#org?o=)، البراند (#brands?b=)، «الكيانات» والقمة بمستوى صريح، والمجلس (#councils?f_c= · #seats · #reqs?council=).
+ *  بقية الروابط (محفظة، خطة، قائمة رقم) تحمل المستوى ولا تختاره.
+ */
+export function openedPlace(view, params = {}, level = TOP) {
+  const p = params || {};
+  const c = view === 'councils' ? one(p.f_c) : null;
+  const open = (view === 'org' && p.o) || (view === 'brands' && p.b) || (['home', 'entities'].includes(view) && 'f_o' in p)
+    || c || (['seats', 'reqs'].includes(view) && one(p.council));
+  return open ? { o: level?.orgId ? [S(level.orgId)] : [], b: level?.brandId ? [S(level.brandId)] : [], c: c ? [c] : [] } : null;
+}
+const WORK_THIS = { item: 'هذا العمل', project: 'هذا العمل', concept: 'هذا المفهوم', portfolio: 'هذه المحفظة' };
+/**
+ * P1b: سطر «📍» حين يعيش العمل خارج المستوى المختار: { text, name, href } أو null (داخله أو في القمة).
+ * القمة تضم الجميع فالمسار يكفي؛ والبراند يقارن داخل الكيان نفسه.
+ */
+export function awayNote(full, view, level, home) {
+  if (!home || (!level?.orgId && !level?.brandId)) return null;
+  const outOrg = !!level.orgId && S(home.orgId) !== S(level.orgId);
+  const outBrand = !!level.brandId && S(home.brandId) !== S(level.brandId);
+  if (!outOrg && !outBrand) return null;
+  const at = outOrg ? { orgId: home.orgId, brandId: null } : home;
+  const name = home.orgId || (!outOrg && home.brandId) ? levelName(full, at) : '';
+  const where = !name ? 'خارج أي كيان' : outOrg || home.brandId ? `في «${name}»` : 'خارج هذا البراند';
+  return { text: `${WORK_THIS[view] || 'هذا العمل'} ${where}، ومستواك «${levelName(full, level)}» كما هو`,
+    name: outOrg ? name : '', href: outOrg && home.orgId ? `#org?o=${encodeURIComponent(S(home.orgId))}&f_o=${encodeURIComponent(S(home.orgId))}` : '' };
+}
+
+/* الموطن الصريح للصفحة يسبق الذاكرة والرابط القديم (إلا صفحات العمل: المستوى المختار يبقى). لا نستنتج مستوى من وسوم التصفية هنا. */
 export function resolveLevel(view, params = {}, full = null) {
   const level = urlLevel(view, params, full);
-  if (OUTSIDE_VIEWS.has(view)) return level;
+  if (OUTSIDE_VIEWS.has(view) || WORK_VIEWS.has(view)) return level;
   const detail = { ...params };
   delete detail.f_c;
   delete detail.f_pf;
@@ -260,6 +334,14 @@ export function levelName(full, l) {
   const b = o || l?.brandId ? liveBrand(full, l?.brandId) : null;
   if (b) return b.name_ar || b.name || '';
   return o ? o.name_ar || '' : TOP_NAME;
+}
+/* اسم مكان (مجلس أو كيان أو محفظة) في جملة حكم: على مستوى البراند الأعمال أعمال البراند فيه وحدها، فالفاعل «البراند في المكان» لا المكان */
+export const nameAtLevel = (full, l, place) => (l?.brandId && liveBrand(full, l.brandId) ? `${levelName(full, l)} في ${place}` : place);
+/* مسند «من أعمال البراند في المستوى» على الصف الخام؛ null خارج مستوى البراند (المستوى عندها مجالسه) */
+export function brandWorks(full, l) {
+  if (!l?.brandId || !liveBrand(full, l.brandId)) return null;
+  const ids = new Set(applyLevel(full, l).works.map(w => S(w.id)));
+  return (raw) => ids.has(S(raw?.id));
 }
 /* R1: عنوان «المحافظ» بالمستوى: القمة «كل المحافظ»، والكيان أو البراند «محافظ ‹الاسم›» */
 export const portfoliosTitle = (full, l) => (l?.orgId && liveOrg(full, l.orgId) ? `محافظ ${levelName(full, l)}` : 'كل المحافظ');

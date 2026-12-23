@@ -8,8 +8,9 @@ import { sectionTabs, resolveMode, MODE_PREF, LEGACY_ADVANCED_PREF } from '../na
 import { prefs } from '../prefs.js';
 import { icon } from '../icons.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
-import { resolveLevel } from '../level-model.js';
+import { resolveLevel, portfolioScopeParams } from '../level-model.js';
 import { effectiveParams } from '../scope.js';
+import { settleEdits } from './edit-guard.js';
 
 let access = null;
 /* يضبطها الموجّه بصلاحيات الحساب (null = كل شيء ظاهر). acc: {canSee, canWrite, canPropose, restricted, isOwner} */
@@ -19,11 +20,15 @@ export const navMode = () => resolveMode(prefs.get(MODE_PREF), prefs.get(LEGACY_
 export function setNavMode(mode) {
   prefs.set(MODE_PREF, resolveMode(mode));
   prefs.remove(LEGACY_ADVANCED_PREF);
+  settleEdits(navMode());   /* P1b: نوافذ التعديل المفتوحة تتبع الوضع */
 }
 export const showAdvanced = () => navMode() === 'ops';   /* توافق */
 /* R2: وضع الصفحة: ما مرّره الموجّه (opts.mode) وإلا المحفوظ على الجهاز (توافق المستدعين القدامى) */
 export const viewMode = (opts = null) => (opts && (opts.mode === 'lead' || opts.mode === 'ops') ? opts.mode : navMode());
 export const isLeadView = (opts = null) => viewMode(opts) === 'lead';
+/* P1b: صفحات التفاصيل في «القيادة» للقراءة، وزرّ واحد ظاهر يبدّل الوضع ويبقى في الصفحة (js/app.js يعالجه).
+   can: من يملك التعديل فعلاً؛ فالزر لا يعد بما لا تتيحه الصلاحية */
+export const editInOpsHtml = (can, cls = 'btn primary') => (can && isLeadView() ? `<button type="button" class="${cls}" data-to-ops>✎ عدّل في التشغيل</button>` : '');
 
 /* v6.61: آخر محفظة في النطاق: تبقى تبويباً أثناء التنقل بين «المحفظة» و«الخطة»،
    وتسقط عند «كل المحافظ» (النطاق صار الكل) */
@@ -40,7 +45,8 @@ export function sectionTabsHtml(store, route = location.hash.slice(1)) {
   /* V2: روابط الشريط الفرعي تحمل المستوى (f_o/f_b) */
   let level = null;
   try { if (store?.full && store.orgsEnabled) level = resolveLevel(view, effectiveParams(Object.fromEntries(new URLSearchParams(qs))), store.full); } catch { level = null; }
-  const opts = { access, flat: !!store?.flat, pf: lastPf, pfName: pfRow?.name_ar || pfRow?.name || '', mode: navMode(), level };
+  const opts = { access, flat: !!store?.flat, pf: lastPf, pfName: pfRow?.name_ar || pfRow?.name || '', mode: navMode(), level,
+    pfScope: view === 'portfolio' && level && params.get('pf') ? portfolioScopeParams(store.full, params.get('pf'), level) : null };
   const tabs = sectionTabs(route, opts);
   if (!tabs.length) return '';
   /* على الجوال الشريط يُمرَّر أفقياً: أظهر التبويب الحالي بعد الرسم */

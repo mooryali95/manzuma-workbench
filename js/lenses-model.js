@@ -10,7 +10,6 @@
  */
 import { homeOf, LINK_ROLES, visibleLinks } from './links-model.js';
 import { lifeOf } from './lifecycle-model.js';
-import { latePhases } from './metrics.js';
 import { verdictOfData } from './health-model.js';   /* L1: الحكم الموحّد */
 import { seatsOf, seatSummary } from './seats-model.js';
 import { reqsOf, reqSummary } from './reqs-model.js';
@@ -99,15 +98,15 @@ export function lensContext(full, opts = {}) {
     const health = healthOf(r);
     return { id: S(r.id), table: t, name: r.name || r.name_ar || '', kindLabel: r.entity_type || WORK_KIND_LABEL[t],
       health, bucket: healthBucket(health), status: statusOf(r, t), start: starts[0] || '', end: ends[ends.length - 1] || '',
-      overdue: today ? latePhases(ph, today).length : 0 };
+      overdue: healthBucket(health) === 'late' ? 1 : 0 };   /* P1a: العمل المتأخر بالحكم الواحد، لا عدد مراحله */
   };
   const worksByPf = new Map();
   const homeById = new Map();   /* العمل الحي ← موطنه (أي محفظة حية، داخل النطاق أو خارجه) */
   for (const { t, r } of items.values()) {
     if (!workLive(t, r) || isDone(r)) continue;   /* D1: المنجز (المغلق والمكتمل) خارج العدّ */
     const pf = pfOfItem(r);
-    homeById.set(S(r.id), pf);
-    if (!pfById.has(pf)) continue;
+    homeById.set(S(r.id), pf);                   /* الروابط علاقة لا صحة: لا يصفّيها شريط السياق */
+    if (!pfById.has(pf) || (opts.keep && !opts.keep(r))) continue;   /* P1a: مرشّح شريط السياق (الكيانات والملخص) */
     (worksByPf.get(pf) || worksByPf.set(pf, []).get(pf)).push(workOf(t, r));
   }
   for (const list of worksByPf.values()) list.sort((a, b) => a.name.localeCompare(b.name, 'ar'));

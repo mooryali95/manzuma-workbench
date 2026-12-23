@@ -36,7 +36,7 @@ export function bindAssociated(root, store, org, draw) {
     const eligible = store.councils.filter(c => !c._virtual && c.org_id !== org.id);
     if (!eligible.length) { toastError('لا يوجد مجلس متاح خارج هذا الكيان'); return; }
     openForm({ title: 'ارتباط بمجلس قائم', fields: [
-      { name: 'cid', label: 'المجلس', type: 'select', options: eligible.map(c => ({ value:c.id, label:c.name_ar + ' · ' + (store.orgOf(c.id)?.name_ar || 'بلا كيان') })) },
+      { name: 'cid', label: 'المجلس', type: 'select', options: eligible.map(c => ({ value:c.id, label:nm(c.name_ar) + ' · ' + (store.orgOf(c.id)?.name_ar || 'بلا كيان') })) },
       { name: 'role', label: 'صفة الارتباط', type: 'select', options: Object.entries(oversightRoles).map(([value,label]) => ({ value,label })) },
       { name: 'end', label: 'ينتهي في بداية يوم (اختياري)', type: 'date' }
     ], confirmLabel: 'ربط', confirm: async d => {

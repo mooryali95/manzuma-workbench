@@ -47,7 +47,7 @@ export function validateWork({ kind, productId, clientId, clientStatus, strict =
     if (clientStatus) return 'المنتج لا يحمل عميلاً؛ العميل للمبادرة والمشروع';
     return null;
   }
-  if (clientStatus === 'contracted' && !clientId) return 'المشروع يحتاج عميلاً متعاقداً: اختر الجهة أولاً';
+  if (clientStatus === 'contracted' && !clientId) return 'حالة «متعاقد» تحتاج عميلاً متعاقداً: اختره من القائمة أو أضف جديداً';
   if (clientStatus && !CLIENT_STATUS[clientStatus]) return 'حالة عميل غير معروفة';
   if (strict && !productId) return 'اختر المنتج الذي تتبعه';
   return null;

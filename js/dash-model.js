@@ -2,19 +2,22 @@
  * dash-model.js  (Lane H، بند X1 في خارطة الطريق)
  * «لوحة المؤشرات» أعلى صفحة «اليوم»: دوال نقية بلا DOM (tests/dash-parity.test.mjs).
  * لا منطق جديد: كل رقم يُحسب بالمسند نفسه الذي تعرضه الصفحة المفلترة التي يفتحها رابطه:
- *  • المتأخر والمعرّض للخطر ← المصفوفة (#matrix?f_s=…) عبر itemsInScope (تستعملها المصفوفة نفسها) وmatchItem.
- *  • القرارات المنتظرة ← المدار (#orbit) عبر buildOrbit وrawMatcher.
+ *  • المتأخر والمعرّض للخطر ← قائمة أعمال الملخص (#structure?fh=…) عبر healthWorks: أعمال المستوى المعدودة بالحكم الواحد.
+ *  • القرارات المعلّقة ← تعريف kpi-model (قرار منتظر على عمل حي + خطة السنة بانتظار الاعتماد)، وقائمتها المدار أو لوحة الخطة.
  *  • الخطر الأحمر وبلا معالجة ← سجل المخاطر (#risks?rf=…) عبر riskRegister.
  * النطاق من parseScoped (الكيان، المجلس، المحفظة، البراند، الجهة). بلا أي مبالغ.
  */
 
 import { matchItem, rawMatcher, serializeFilters } from './filters.js';
-import { buildOrbit } from './orbit-model.js';
 import { riskRegister } from './exec-model.js';
 import { riyadhToday } from './dates.js';
 import { isRedOpen, needsMitigation } from './finance-model.js';
 import { WEEK_MS, countWas, wasRed, wasNomit, wasDecisionPending, dashTrend, countHealthWas } from './trend-model.js';   /* X3 */
-import { verdictFn } from './health-model.js';   /* L1: الحكم الموحّد */
+import { worksAtLevel, verdictOf } from './health-model.js';   /* L1: الحكم الموحّد */
+import { isPendingDecision } from './kpi-model.js';
+import { HEALTH_LIST } from './cockpit-model.js';
+import { ctxHref } from './context-model.js';
+import { seesPortfolios } from './visible-works.js';
 
 const SCOPE = ['o', 'c', 'pf', 'b', 'e'];
 export const DASH_OPEN_KEY = 'mi_dash_open';
@@ -43,43 +46,55 @@ export function itemsInScope(store, f, today = riyadhToday(), extra = () => true
   return H.list.filter(n => n.level === 'item' && extra(n) && (!on || matchItem(store, H, n, f, today)));
 }
 
-/* القرارات المنتظرة في النطاق — كما يعدّها المدار على المستوى العام */
-export function decisionsInScope(store, f, now = Date.now()) {
-  if (!store?.councils?.length) return [];
-  const m = rawMatcher(store, scopeOnly(f));
-  return buildOrbit(store, { type: 'all' }, now, m ? (i) => m(i.raw || i) : null, { verdictOf: verdictFn(store) }).decisions;
+/* P1a: ما هو أضيق من المستوى (مجلس صريح، محفظة، جهة، أو أكثر من كيان أو براند) ← مسند على الصف الخام، أو null */
+export function narrowMatcher(store, f) {
+  const s = scopeOnly(f);
+  return rawMatcher(store, { ...s, o: s.o.length > 1 ? s.o : [], c: f?._cFromO ? [] : s.c, b: s.b.length > 1 ? s.b : [] });
 }
+/* أعمال النطاق المعدودة (health-model.worksAtLevel: حيّ غير منجز، وبمرشّح السياق النشط) */
+export function healthWorks(store, f, { access = null } = {}) {
+  const one = (a) => (a?.length === 1 ? String(a[0]) : null);
+  const narrow = narrowMatcher(store, f);
+  const rows = worksAtLevel(store, { orgId: one(f?.o), brandId: one(f?.b) }, access);
+  return narrow ? rows.filter(narrow) : rows;
+}
+/* رابط قائمة رقم الصحة: قائمة الملخص نفسها بالنطاق نفسه */
+export const healthListHref = (verdict, f) => ctxHref('#structure?' + new URLSearchParams({ fh: HEALTH_LIST[verdict] || 'late', f_o: '', ...scopeParams(f) }).toString());
 
-/* خانات اللوحة: { key, n, label, tone, href } */
-export function dashTiles(store, f, { today = riyadhToday(), now = Date.now() } = {}) {
+/* خانات اللوحة: { key, n, label, tone, href }؛ plans: خطة السنة بانتظار الاعتماد (kpi.decisionParts.plans) ورابطها */
+export function dashTiles(store, f, { today = riyadhToday(), now = Date.now(), access = null, plans = 0, planHref = '' } = {}) {
   const sc = scopeOnly(f);
-  const withS = (s) => { const x = scopeOnly(f); x.s = [s]; return x; };
+  const works = healthWorks(store, sc, { access });
+  const nOf = (v) => works.filter(w => verdictOf(store, w, today) === v).length;
+  const dec = works.filter(isPendingDecision).length, pl = narrowMatcher(store, sc) ? 0 : Number(plans) || 0;
+  /* P1a: بلا «المحافظ» لا أعمال مرئية ولا صفحة تفتحها الخانات (القائمة وسجل المخاطر محجوبان): لا «0» ولا رابط ميت */
+  if (!seesPortfolios(access)) return [];
   const tiles = [
-    { key: 'late', n: itemsInScope(store, withS('late'), today).length, label: 'أعمال متأخرة عن خطتها', tone: 'bad', href: href('matrix', sc, { f_s: 'late' }) },
-    { key: 'at_risk', n: itemsInScope(store, withS('at_risk'), today).length, label: 'أعمال معرّضة للخطر', tone: 'warn', href: href('matrix', sc, { f_s: 'at_risk' }) },
-    { key: 'decisions', n: decisionsInScope(store, sc, now).length, label: 'قرارات منتظرة', tone: 'decision', href: href('orbit', sc) }
+    { key: 'late', n: nOf('late'), label: 'متأخر', tone: 'bad', href: healthListHref('late', sc) },
+    { key: 'at_risk', n: nOf('at_risk'), label: 'معرّض للخطر', tone: 'warn', href: healthListHref('at_risk', sc) },
+    { key: 'decisions', n: dec + pl, label: 'قرارات معلّقة', tone: 'decision', href: !dec && pl && planHref ? planHref : ctxHref(href('orbit', sc)) }
   ];
   if (store?.risksEnabled && Array.isArray(store?.full?.risks)) {
     const R = riskRegister(store, sc, { today });
     tiles.push({ key: 'red', n: R.counts.red, label: 'مخاطر حمراء مفتوحة', tone: 'bad', href: href('risks', sc, { rf: 'red' }) });
     tiles.push({ key: 'nomit', n: R.counts.nomit, label: 'حمراء بلا معالجة', tone: 'bad', href: href('risks', sc, { rf: 'nomit' }) });
   }
-  const prev = prevCounts(store, sc, tiles, now, today);
+  const prev = prevCounts(store, sc, tiles, now, today, works, dec);
   for (const t of tiles) t.trend = dashTrend(t.key, t.n, prev[t.key] ?? null);
   return tiles;
 }
 
 /* X3: القيمة قبل أسبوع لكل خانة يمكن اشتقاقها بأمانة من صفوف المخزن (trend-model.js)؛ غيرها null فلا سهم.
    حارس: إن لم يطابق عدُّ «الآن» من الصفوف نفسها رقمَ الخانة فالعالمان مختلفان ← null */
-function prevCounts(store, sc, tiles, now, today) {
+function prevCounts(store, sc, tiles, now, today, works, dec) {
   const w = now - WEEK_MS;
   const out = {};
   const n = (k) => tiles.find(t => t.key === k)?.n;
   const items = itemsInScope(store, sc, today).map(x => x.raw).filter(Boolean);
   const pendNow = items.filter(r => String(r.orbit_decision || '').trim()).length;
-  out.decisions = pendNow === n('decisions') ? countWas(items, wasDecisionPending, w) : null;
+  out.decisions = pendNow === dec && n('decisions') === dec ? countWas(items, wasDecisionPending, w) : null;
   /* v6.105 (م7): «متأخر» و«معرّض للخطر» من الحكم المختوم قبل أسبوع (store.healthPrev) لأعمال النطاق الآن */
-  for (const key of ['late', 'at_risk']) out[key] = store?.healthPrev ? countHealthWas(items, key, store.healthPrev) : null;
+  for (const key of ['late', 'at_risk']) out[key] = store?.healthPrev ? countHealthWas(works, key, store.healthPrev) : null;
   if (n('red') !== undefined) {
     const ids = new Set(items.map(r => String(r.id)));
     const live = riskRegister(store, sc, { today }).rows.map(x => x.raw);

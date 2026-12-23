@@ -101,5 +101,6 @@ test('روابط الخطة القديمة والاختيار الصريح وا�
   /* Q3: الخطة بلا شريط فرعي؛ التبويب الرئيسي يحمل النطاق والسنة إلى الصفحة الموحدة */
   assert.deepEqual(sectionTabs(route), []);
   assert.equal(tabHref('plan', null, null, route), '#roadmap?pv=year&f_c=home&f_pf=growth%2Csecond&year=2028');
-  assert.match(tabHref('plan', null, null, 'portfolio?pf=second'), /f_pf=second/);
+  /* P1b: التبويب الرئيسي يعيد إلى مستوى المستخدم لا إلى المحفظة المفتوحة */
+  assert.doesNotMatch(tabHref('plan', null, null, 'portfolio?pf=second'), /f_pf=/);
 });

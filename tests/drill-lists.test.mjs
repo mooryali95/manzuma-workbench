@@ -103,3 +103,17 @@ test('حارس القوائم: الصفحة والميزة', () => {
   assert.equal(listAllowed('works', { canSee: deny('portfolios') }), false);
   assert.equal(listAllowed('projects', { seatsOn: false, reqsOn: false, tasksEnabled: false }), true);
 });
+
+test('قائمة المحفظة خارج صفحتها بسياقها هي: from يحمل الفترة والوسوم، والعدد والخطوة منه', () => {
+  const only = (r) => ['w1', 'w3'].includes(r.id);
+  assert.equal(resolveList(FULL, 'portfolio:pf1:active', { filter: null }).count, 6, 'بلا سياق: كل المفتوحة (ومنها المنتجات)');
+  const r = resolveList(FULL, 'portfolio:pf1:active', { filter: only });
+  assert.equal(ids(r), 'w1,w3');
+  const st = stepInList(r, 'w1');
+  assert.deepEqual([st.index, st.total, st.prev, st.next?.id], [0, 2, null, 'w3']);
+  assert.match(st.label, /\(2\)$/);
+  const from = fromValue('#portfolio?pf=pf1&dr=c%3Aportfolio%3Apf1%3Aactive', { per: '', tags: { t: ['product'] } });
+  assert.deepEqual(parseFrom(from).ctx, { per: '', tags: { k: [], c: [], s: [], t: ['product'] } });
+  assert.match(from, /[?&]per=(&|$)/, 'والافتراضية صراحةً لا بربعها');
+  assert.equal(parseFrom(fromValue('#concept?id=k1&dr=c%3Aconcept%3Ak1%3Aprojects')).ctx, null, 'صفحة بلا سياق: لا فلتر');
+});

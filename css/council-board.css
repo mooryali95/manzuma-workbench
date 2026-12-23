@@ -22,7 +22,7 @@
 .cb-lg small{ color:var(--ink-3); }
 .cb-lg i{ width:16px; height:10px; border-radius:3px; background:var(--phc); flex:none; }
 .cb-lg:hover{ border-color:var(--gold-mid); background:var(--gold-bg-soft); }
-.cb-lg:focus-visible{ outline:2px solid var(--brand-gold-deep); outline-offset:2px; }
+.cb-lg:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px; }
 .cb-lg.off{ opacity:.45; background:var(--softer); }
 .cb-lg.off i{ background:transparent; border:1.5px solid var(--phc); }
 .cb-lg.static{ cursor:default; border-style:dashed; background:transparent; }
@@ -67,7 +67,7 @@
 .cb-lh{ margin:0; position:sticky; top:58px; z-index:4; background:linear-gradient(to left, var(--gold-bg), var(--softest)); border-bottom:1px solid var(--line); }
 .cb-lt{ position:sticky; inset-inline-start:0; display:inline-flex; align-items:center; gap:10px; padding:10px 14px; min-height:44px;
   border:0; background:transparent; font:inherit; font-size:var(--fs-md); font-weight:800; color:var(--gold-ink); cursor:pointer; }
-.cb-lt:focus-visible{ outline:2px solid var(--brand-gold-deep); outline-offset:-2px; border-radius:var(--r-sm); }
+.cb-lt:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:-2px; border-radius:var(--r-sm); }
 .cb-chev{ width:8px; height:8px; border-inline-end:2px solid currentColor; border-bottom:2px solid currentColor; transform:rotate(45deg); transition:transform .2s ease; }
 .cb-lt[aria-expanded="false"] .cb-chev{ transform:rotate(135deg); }
 .cb-ln{ font-size:var(--fs-sm); font-weight:600; color:var(--ink-3); background:var(--paper); border:1px solid var(--line); border-radius:var(--r-pill); padding:0 8px; }
@@ -82,7 +82,7 @@
 .cb-hdot.h-on_track{ background:var(--good); } .cb-hdot.h-at_risk{ background:var(--warn); } .cb-hdot.h-late{ background:var(--danger); }
 .cb-nm{ font-weight:700; color:var(--ink-1); text-decoration:none; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; }
 .cb-nm:hover{ color:var(--gold-ink); text-decoration:underline; text-underline-offset:3px; }
-.cb-nm:focus-visible{ outline:2px solid var(--brand-gold-deep); outline-offset:2px; border-radius:4px; }
+.cb-nm:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px; border-radius:4px; }
 .cb-prop{ font-size:11px; font-weight:700; color:var(--ink-2); border:1px dashed var(--ink-3); border-radius:var(--r-pill); padding:0 7px; }
 .cb-sub{ grid-column:2 / span 2; color:var(--ink-3); font-size:var(--fs-xs, 12px); }
 .cb-empty{ position:absolute; inset-inline-start:12px; top:50%; transform:translateY(-50%); color:var(--ink-3); font-size:var(--fs-xs, 12px); }
@@ -95,9 +95,9 @@
 .cb-blbl{ position:relative; display:block; padding:0 8px; font-size:11px; font-weight:700; line-height:24px; color:var(--ink-1);
   white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .cb-bar:hover, .cb-bar:focus-visible{ transform:translateY(-50%) scaleY(1.12); box-shadow:inset 0 0 0 1px var(--phc), var(--shadow-md); z-index:1; }
-.cb-bar:focus-visible{ outline:2px solid var(--brand-gold-deep); outline-offset:2px; }
+.cb-bar:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px; }
 .cb-bar.is-proposed{ box-shadow:none; outline:1.5px dashed color-mix(in srgb, var(--phc) 85%, var(--ink-1)); outline-offset:-1.5px; }
-.cb-bar.is-proposed:focus-visible{ outline:2px solid var(--brand-gold-deep); outline-offset:2px; }
+.cb-bar.is-proposed:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:2px; }
 .cb-bar.clip-s{ border-start-start-radius:0; border-end-start-radius:0; }
 .cb-bar.clip-e{ border-start-end-radius:0; border-end-end-radius:0; }
 
@@ -112,7 +112,7 @@
 .cb-ms.is-late i{ border-color:var(--danger); box-shadow:0 0 0 3px var(--danger-bg), 0 0 0 4px var(--danger); }
 .cb-ms.is-slip:not(.is-late) i{ border-color:var(--warn-ink); }
 .cb-ms:hover i, .cb-ms:focus-visible i{ transform:rotate(45deg) scale(1.3); background:var(--brand-gold); }
-.cb-ms:focus-visible{ outline:2px solid var(--brand-gold-deep); outline-offset:0; border-radius:50%; }
+.cb-ms:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:0; border-radius:50%; }
 
 /* خط اليوم: يبدأ بعد عمود الأسماء */
 .cb-now{ position:absolute; top:0; bottom:0; width:2px; pointer-events:none; z-index:2; background:var(--brand-gold-deep); opacity:.75;

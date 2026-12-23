@@ -13,6 +13,7 @@
  * الصلاحية: visibleWorks (المحافظ × رؤية المجلس × الحي)، والمؤرشف والمحذوف خارجها.
  * مختبر في tests/network-model.test.mjs.
  */
+import { fixCouncilName as nm } from './terms.js';   /* P1a: أسماء المجالس للعرض */
 import { applyLevel, TOP, orgsList } from './level-model.js';
 import { visibleWorks, seesPortfolios, liveWork } from './visible-works.js';
 import { resolveHome } from './hierarchy-model.js';
@@ -104,7 +105,7 @@ export function buildNetwork(full = {}, level = TOP, access = null, opts = {}) {
     || (a.sort_order ?? 0) - (b.sort_order ?? 0) || S(a.name_ar).localeCompare(S(b.name_ar), 'ar'));
   for (const c of sorted) {
     const oid = orgKey(c);
-    add({ id: 'council:' + c.id, rid: S(c.id), type: 'council', col: 1, label: c.name_ar || '', kind: ck(c) || '', parent: 'org:' + oid, org: oid, governs: [] });
+    add({ id: 'council:' + c.id, rid: S(c.id), type: 'council', col: 1, label: nm(c.name_ar || ''), kind: ck(c) || '', parent: 'org:' + oid, org: oid, governs: [] });
     edges.push({ from: 'org:' + oid, to: 'council:' + c.id, type: 'contain' });
   }
   /* مجموعات النوع ثم المحافظ */

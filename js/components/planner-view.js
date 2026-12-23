@@ -12,6 +12,9 @@ import { openPlanEditor } from './plan-editor.js';
 import { openPlannerTab } from '../planner-link.js';
 import { planNameFor } from '../plan-naming.js';
 import { prefs, isArray } from '../prefs.js';
+import { systemWrite } from '../write-gate.js';   /* P1b */
+import { isLeadView } from './hub-tabs.js';   /* P1b */
+import { guardEdit } from './edit-guard.js';
 
 const PLANNER_URL = 'https://planner.sunkvalue.com';
 const PENDING_KEY = 'manzuma.pendingPlans';
@@ -82,8 +85,9 @@ export async function resolvePendingPlans(store) {
       if (!found || found.item.is_active === false || found.item.planner_project_id) continue;   /* انتهى أمره */
       const matches = plans.filter(pl => !taken.has(String(pl.id)) && normName(pl.name) === normName(p.name));
       if (matches.length === 1) {
-        await store.actUpdate(found.tb, found.item.id, { planner_project_id: matches[0].id },
-          `ربط خطة «${matches[0].name}» تلقائياً`);
+        /* كتابة تلقائية لخطة أنشأها المستخدم من «التشغيل»: لا توقفها بوابة «القيادة» (الصلاحية تُفحص كما هي) */
+        await systemWrite(() => store.actUpdate(found.tb, found.item.id, { planner_project_id: matches[0].id },
+          `ربط خطة «${matches[0].name}» تلقائياً`));
         taken.add(String(matches[0].id));
         linked++;
         toastSuccess(`رُبطت خطة «${matches[0].name}» ${found.tb === 'brands' ? 'بالبراند' : 'بالمشروع'} تلقائياً`);
@@ -301,6 +305,7 @@ function pickerShell(item, isBrand = false) {
   bd.addEventListener('click', closePicker);
   m.querySelectorAll('[data-pp="x"]').forEach(b => b.addEventListener('click', closePicker));
   document.addEventListener('keydown', escClose);
+  guardEdit(m, { close: closePicker, dirty: () => false });   /* اختيار فقط: لا كتابة تضيع */
   return m;
 }
 function escClose(e) { if (e.key === 'Escape') closePicker(); }
@@ -313,6 +318,7 @@ function closePicker() {
 /* ── عرض الخطة للقراءة (يُحقن في صفحة المشروع/العنصر) ── */
 export async function renderPlanView(container, store, item, opts = {}) {
   const kind = opts.kind || 'item';
+  const canEdit = store.canWrite && !isLeadView();   /* P1b: «القيادة» قراءة: لا ربط ولا إنشاء ولا تعديل خطة */
   const again = () => renderPlanView(container, store, item, opts);
   const withBar = () => {
     const bar = document.createElement('div');
@@ -324,8 +330,8 @@ export async function renderPlanView(container, store, item, opts = {}) {
     container.innerHTML = `
       <div class="plan-empty">
         <span>📋</span> لا توجد خطة مربوطة
-        ${store.canWrite ? '<button class="btn sm plan-link-btn" id="plan-link-btn">🔗 ربط خطة</button>' : ''}
-        ${store.canWrite ? `<button class="btn sm primary" id="plan-create-btn">➕ ${pendingPlanFor(item) ? 'متابعة إنشاء الخطة' : kind === 'brand' ? 'أنشئ خطة لهذا البراند' : 'أنشئ خطة لهذا المشروع'}</button>` : ''}
+        ${canEdit ? '<button class="btn sm plan-link-btn" id="plan-link-btn">🔗 ربط خطة</button>' : ''}
+        ${canEdit ? `<button class="btn sm primary" id="plan-create-btn">➕ ${pendingPlanFor(item) ? 'متابعة إنشاء الخطة' : kind === 'brand' ? 'أنشئ خطة لهذا البراند' : 'أنشئ خطة لهذا المشروع'}</button>` : ''}
         ${pendingPlanFor(item) ? '<span class="plan-pending">بانتظار إنشاء الخطة في المخطِّط، ستُربط تلقائياً</span>' : ''}
       </div>`;
     container.querySelector('#plan-create-btn')?.addEventListener('click', () => {
@@ -386,9 +392,9 @@ export async function renderPlanView(container, store, item, opts = {}) {
       <span class="plan-title">📋 ${escapeText(nm(plan.name || 'الخطة'))}</span>
       <span class="plan-meta tnum">${plan.task_count || tasks.length} مهمة · ${summaryPct}% إنجاز${plan.dates === 'summary' ? ' · المراحل من ملخص المخطِّط' : plan.dates === 'computed' ? ' · تواريخ تقديرية' : ''}</span>
       <span class="plan-actions">
-        ${store.canWrite && store.adapter.loadPlanForEdit ? '<button class="btn sm primary" id="plan-edit">✏️ تعديل الخطة</button>' : ''}
+        ${canEdit && store.adapter.loadPlanForEdit ? '<button class="btn sm primary" id="plan-edit">✏️ تعديل الخطة</button>' : ''}
         <button class="btn sm" id="plan-open">🔗 فتح في المخطط</button>
-        ${store.canWrite ? '<button class="btn sm" id="plan-relink">⚙ تغيير الخطة</button>' : ''}
+        ${canEdit ? '<button class="btn sm" id="plan-relink">⚙ تغيير الخطة</button>' : ''}
       </span>
     </div>
     <div class="plan-edits" hidden></div>

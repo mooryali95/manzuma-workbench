@@ -5,7 +5,8 @@
  *  • بعد حفظ تعديل: «حُفظت تعديلات X · تراجع» يعيد القيم السابقة للحقول التي تغيّرت فقط.
  */
 
-import { toastUndo, toastSuccess, setUndoRepaint, navSeq } from './toast.js';
+import { toastUndo, toastSuccess, toastWarn, setUndoRepaint, navSeq } from './toast.js';
+import { kindForStatus } from '../hierarchy-model.js';
 
 /* G: «تراجع» بعد مغادرة الصفحة. القرار: يبقى التنبيه بعد التنقل (إغلاقه عند hashchange يُضيّع فرصة التراجع
    على من انتقل ليتحقق من الأثر)، لكن after المرتبط بالصفحة القديمة لا يُستدعى إن تغيّر الرابط؛ يُعاد رسم الصفحة
@@ -42,9 +43,32 @@ export function offerUndoEdit(store, table, before, patch, label, after) {
   const then = afterIfSame(after);
   toastUndo(`حُفظت تعديلات «${label}»`, async () => {
     await store.actUpdate(table, before.id, back, `تراجع عن تعديل «${label}»`);
+    if (back.client_status === 'contracted') await restoreContract(store, table, before);
     await store.logAudit({ action: 'undo_edit', entity_type: table, entity_id: String(before.id), summary_ar: `تراجع عن تعديل «${label}»` });
     then();
   });
+}
+
+/* P1b: «تراجع» عن تحويل النوع: الحقول السابقة والنوع في تحديث واحد (قاعدة الخادم wb_items_client_rule تشتق النوع من حالة
+   العميل، فتحديثان متتاليان يتركانه بالنوع الجديد)، ثم ختم التعاقد السابق.
+   before: السجل قبل التحويل؛ from/to: النوع قبله وبعده؛ was: حقول أخرى غيّرها الحفظ نفسه. */
+export function offerUndoConvert(store, { before, from, to, was = {}, message, after }) {
+  /* نوع يخالف حالة العميل (بيانات قديمة) لا يقبله الخادم من جديد: لا نعد بتراجع لا يتم */
+  const st = before.client_status || null;
+  if (from !== 'product' && st && kindForStatus(st) !== from) { toastSuccess(message); return; }
+  offerUndo(message, async () => {
+    await store.convertItemKind({ id: before.id, name: before.name }, to, from,
+      { ...was, client_status: st, entity_id: before.entity_id ?? null });
+    await restoreContract(store, from, before);
+  }, after);
+}
+const TABLE_OF_KIND = { product: 'products', initiative: 'initiatives', project: 'projects' };
+/* العودة إلى «متعاقد» تختم الآن والمستخدم الحالي في الخادم؛ والقاعدة لا تعمل على تحديث الختمين وحدهما فيعودان كما كانا.
+   إن تعذّر ذلك قيل صراحةً ما لم يُستعد. */
+async function restoreContract(store, kind, before) {
+  if (before.client_status !== 'contracted' || !before.contracted_at) return;
+  try { await store.actUpdate(TABLE_OF_KIND[kind] || kind, before.id, { contracted_at: before.contracted_at, contracted_by: before.contracted_by ?? null }); }
+  catch (e) { console.warn('contract stamp:', e?.message || e); toastWarn('عاد النوع والعميل، ولم يُستعد تاريخ التعاقد السابق ولا من سجّله'); }
 }
 
 /* v6.80: تراجع عام لفعل قابل للعكس (منح الصلاحيات): الفعل نُفِّذ، و«تراجع» يشغّل العكس */

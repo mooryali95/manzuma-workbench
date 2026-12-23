@@ -15,12 +15,12 @@ import { renderFilterPanel } from '../components/filter-panel.js';
 import { getFilter, syncFilter, saveFilter, textMatch } from '../filter-model.js';
 import { openForm } from '../components/modal.js';
 import { toastSuccess, toastError } from '../components/toast.js';
-import { offerUndoEdit } from '../components/undo.js';
+import { offerUndoEdit, offerUndoConvert } from '../components/undo.js';
 import { countsForConcept, projectStatus, uid } from '../models.js';
 import { count as arN } from '../ar.js';
 import { escapeText } from '../utils.js';
 import { workBadgesHtml, workBadgesFor } from '../components/work-badges.js';   /* V3 */
-import { prependHubTabs } from '../components/hub-tabs.js';
+import { prependHubTabs, isLeadView, editInOpsHtml } from '../components/hub-tabs.js';
 import { coverageText } from '../progress-model.js';   /* v6.58 RC-01 */
 import {
   loadClickUpBridge, clickupLinkField, parseLinkChange,
@@ -37,7 +37,7 @@ import { crumbsOf, crumbsHtml } from '../components/crumbs.js';   /* S3 */
 import { crumbsFor } from '../crumbs-model.js';
 import { portfolioHome, neighbors, filterItems, groupItems } from '../portfolio-home-model.js';
 import { getPinned, togglePin } from '../scope-model.js';
-import { HEALTH_LABEL } from '../health-model.js';
+import { HEALTH_LABEL, verdictOf } from '../health-model.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { verb } from '../ar.js';
 import { icon } from '../icons.js';
@@ -45,6 +45,8 @@ import { escapeAttr } from '../utils.js';
 const DUE_DAYS = 14;   /* v6.61: نافذة «مستحق خلال» — مصدر واحد للنموذج والنص */
 import { decideFormHtml, bindDecideForm } from '../components/decisions-ui.js';
 import { prefs } from '../prefs.js';
+import { doneState } from '../components/work-verdict.js';
+import { activeFilter, isTagged } from '../context-model.js';
 import { softFail } from '../soft-fail.js';
 import { linkedInto, linksOn } from '../links-model.js';   /* S-2 */
 /* S-2: «🔗 مرتبطة من أماكن أخرى» — خارج العدّ والصحة والمالية (المالية في الموطن وحده) */
@@ -62,6 +64,12 @@ export function linkedSectionHtml(store, kind, id) {
 }
 import { conceptItems, itemLink, computePortfolioStats } from '../portfolio-model.js';   /* CC-4 */
 import { drillAttrs } from '../drill-model.js';   /* C2 */
+import { effectiveParams, hashRoute } from '../scope.js';
+import { urlLevel, portfolioScopeParams } from '../level-model.js';
+
+/* P1b: رابط من بيت المحفظة إلى صفحة مفلترة بها، بالقاعدة نفسها لتبويبات القسم (portfolioScopeParams) */
+const pfHref = (store, view, pfId) => `#${view}?${new URLSearchParams(portfolioScopeParams(store.full, pfId,
+  store.orgsEnabled ? urlLevel('portfolio', effectiveParams(hashRoute().params), store.full) : {}))}`;
 
 const TBL_BY_KIND = { product:'products', initiative:'initiatives', project:'projects' };
 
@@ -90,7 +98,8 @@ const uncatCrumbs = (label) => [{ level: 'top', label: 'منظومة قيمة', 
 
 export function renderPortfolioDetail(root, store, router, params = {}) {
   const pf = params.pf && params.pf !== UNCAT ? (store.full?.portfolios || store.state.portfolios || []).find(p => String(p.id) === String(params.pf)) : null;
-  if (!pf || params.manage === '1' || params.focus) return renderPortfolioManage(root, store, router, params);
+  /* P1b: «الإدارة» تحرير كلها، فـ«القيادة» تعرض بيت المحفظة ولو كان الرابط manage=1 */
+  if (!pf || ((params.manage === '1' || params.focus) && !isLeadView())) return renderPortfolioManage(root, store, router, params);
   return renderPortfolioHome(root, store, router, params);
 }
 
@@ -218,8 +227,8 @@ function renderConceptSections(root, store, router, concepts) {
         </div>
         <div style="display:flex; gap:6px; align-items:center;">
           <a class="btn ghost sm" href="#workbench?concept=${encodeURIComponent(c.id)}">🛠 ورشة الهيكل</a>
-          <button class="btn ghost sm" data-act="add-project" data-concept-id="${c.id}">+ عنصر جديد</button>
-          ${store.canWrite && !store.isProposer ? conceptGearHtml(c, store) : ''}
+          <button class="btn ghost sm" data-mut data-act="add-project" data-concept-id="${c.id}">+ عنصر جديد</button>
+          ${store.canWrite && !store.isProposer && !isLeadView() ? conceptGearHtml(c, store) : ''}
           <button class="toggle" aria-label="طيّ">▾</button>
         </div>
       </div>
@@ -275,14 +284,15 @@ function renderItemCard(item, store, router) {
   let statusBadge = '', progressBar = '';
   /* v6.38: الحالة والتأخير للمبادرة والمشروع المربوطين بخطة فقط، ومن الخطة نفسها */
   const plan = item._kind !== 'product' ? store.planOf(item) : null;
-  if (item._kind !== 'product' && !plan) {
-    statusBadge = '<span class="status-pill" data-s="noplan" title="بلا خطة مربوطة: لا حكم بالتأخير">بلا خطة</span>';
-  }
+  /* P1a: الحكم الواحد (verdictOf)، لا صحة المخطِّط وحدها؛ والمراحل اليدوية ليست «بلا خطة» */
+  const over = doneState(item);
+  const vk = over ? over.key : verdictOf(store, item);
+  const PILL = { late: 'blocked', at_risk: 'in_progress', on_track: 'completed', done: 'completed', paused: 'in_progress', noplan: 'noplan', cancelled: 'not_started' };
+  const label = over ? over.label.replace(' ✓', '') : HEALTH_LABEL[vk];
+  if (!plan) statusBadge = `<span class="status-pill" data-s="${PILL[vk]}">${label}</span>`;
   if (plan) {
     const prog = Math.round(Number(plan.overall_pct) || 0);
-    const H = { late: ['blocked', 'متأخرة عن خطتها'], at_risk: ['in_progress', 'معرّضة للخطر'], on_track: ['completed', 'في المسار'] };
-    const [stat, label] = prog >= 100 ? ['completed', 'مكتملة'] : H[plan.health] || ['in_progress', 'بخطة'];
-    statusBadge = `<span class="status-pill" data-s="${stat}">${label} · ${prog}%</span>`;
+    statusBadge = `<span class="status-pill" data-s="${PILL[vk]}">${label} · ${prog}%</span>`;
     progressBar = `
       <div style="height:3px;background:rgba(0,0,0,0.05);border-radius:2px;margin-top:8px;overflow:hidden;">
         <div style="height:100%;background:var(--good);width:${prog}%"></div>
@@ -306,7 +316,7 @@ function renderItemCard(item, store, router) {
     </div>
     ${progressBar}
     <div style="display:flex;justify-content:flex-end;gap:2px;margin-top:6px;">
-      <button class="btn-icon sm" data-act="edit-item" title="تعديل">✎</button>
+      <button class="btn-icon sm" data-mut data-act="edit-item" title="تعديل">✎</button>
     </div>
   `;
 
@@ -470,6 +480,12 @@ export async function openEditItemModal(store, router, item) {
         }
         /* التراجع لما لم يغيّر النوع (تحويل النوع ينقل العنصر بين الجداول) */
         if (saved && !(data._kind && data._kind !== item._kind)) offerUndoEdit(store, TBL_BY_KIND[item._kind], item, patch, data.name, () => router.refresh());
+        else if (saved) {
+          /* P1b (nav-10): تحويل النوع يُعاد مع القيم السابقة لما تغيّر معه */
+          const was = Object.fromEntries(Object.keys(patch).filter(k => JSON.stringify(item[k] ?? null) !== JSON.stringify(patch[k] ?? null)).map(k => [k, item[k] ?? null]));
+          offerUndoConvert(store, { before: item, from: item._kind, to: data._kind, was,
+            message: `حُوّل «${data.name}» إلى ${{ product: 'منتج', initiative: 'مبادرة', project: 'مشروع' }[data._kind] || 'نوع آخر'}`, after: () => router.refresh() });
+        }
         else toastSuccess('تم التحديث');
         router.refresh();
       } catch (e) { toastError('فشل: ' + e.message); }
@@ -496,7 +512,7 @@ function kpiSmall(label, value) {
    «يحتاج تدخلك»، ثم «كل المشاريع» بالفلتر الموحّد و«جمّع حسب». */
 const phFilter = getFilter('portfolio-home');
 const HEALTH_KEYS = ['late', 'at_risk', 'on_track', 'noplan'];
-const H_SHORT = { late: 'متأخر', at_risk: 'معرّض', on_track: 'على المسار', noplan: 'بلا خطة' };
+const H_SHORT = { late: 'متأخر', at_risk: 'معرّض', on_track: 'على المسار', noplan: 'بلا خطة', paused: 'موقوف' };
 const KIND_AR = ITEM_KIND_AR;   /* T1: المنتج كان «undefined» */
 const GROUP_KEY = 'mi_pfh_group';
 const readGroup = () => prefs.get(GROUP_KEY) || 'none';
@@ -554,7 +570,8 @@ export function renderPortfolioHome(root, store, router, params = {}) {
   const { prev, next } = neighbors(m.siblings, pfId);
   const pinned = () => getPinned({ portfolios: allPfs, access }).includes(pfId);
   const name = pf.name_ar || pf.name || '';
-  const total = HEALTH_KEYS.reduce((a, k) => a + m.health[k], 0);
+  const PHK = m.health.paused ? [...HEALTH_KEYS, 'paused'] : HEALTH_KEYS;   /* P1a: الموقوف يُعدّ في «أعمال نشطة» فيظهر هنا */
+  const total = PHK.reduce((a, k) => a + m.health[k], 0);
   const K = m.kpis;
 
   const kpi = (label, val, tone = '', hint = '') => `<div class="ph-kpi${tone ? ' t-' + tone : ''}"${hint ? ` title="${attr(hint)}"` : ''}>
@@ -577,14 +594,14 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       </div>
       <div class="ph-actions">
         <button type="button" class="btn ghost sm ph-pin" data-pin aria-pressed="${pinned()}" title="تثبيت في المبدّل">${pinned() ? '★' : '☆'}</button>
-        <a class="btn sm" href="#portfolio?pf=${attr(encodeURIComponent(pfId))}&manage=1">إدارة ⚙</a>
-        ${pfId !== UNCAT ? `<button type="button" class="btn-icon sm" data-ph-sheet aria-haspopup="menu" aria-label="إدارة «${attr(name)}»" title="إدارة…">⚙</button>` : ''}
+        ${isLeadView() ? editInOpsHtml(writer, 'btn sm') : `<a class="btn sm" href="#portfolio?pf=${attr(encodeURIComponent(pfId))}&manage=1">إدارة ⚙</a>`}
+        ${pfId !== UNCAT && !isLeadView() ? `<button type="button" class="btn-icon sm" data-ph-sheet aria-haspopup="menu" aria-label="إدارة «${attr(name)}»" title="إدارة…">⚙</button>` : ''}
       </div>
     </header>
 
     <div class="ph-health" role="group" aria-label="الصحة">
-      ${total ? `<div class="ph-bar">${HEALTH_KEYS.filter(k => m.health[k]).map(k => `<button type="button" class="ph-seg h-${k}" style="flex-grow:${m.health[k]}" data-h="${k}" aria-pressed="false" aria-label="${attr(HEALTH_LABEL[k])}: ${m.health[k]}"></button>`).join('')}</div>` : ''}
-      <div class="ph-legend">${HEALTH_KEYS.map(k => `<button type="button" class="ph-lg h-${k}" data-h="${k}" aria-pressed="false"><i aria-hidden="true"></i>${H_SHORT[k]} <b class="tnum">${m.health[k]}</b></button>`).join('<span class="ph-dot" aria-hidden="true">·</span>')}</div>
+      ${total ? `<div class="ph-bar">${PHK.filter(k => m.health[k]).map(k => `<button type="button" class="ph-seg h-${k}" style="flex-grow:${m.health[k]}" data-h="${k}" aria-pressed="false" aria-label="${attr(HEALTH_LABEL[k])}: ${m.health[k]}"></button>`).join('')}</div>` : ''}
+      <div class="ph-legend">${PHK.map(k => `<button type="button" class="ph-lg h-${k}" data-h="${k}" aria-pressed="false"><i aria-hidden="true"></i>${H_SHORT[k]} <b class="tnum">${m.health[k]}</b></button>`).join('<span class="ph-dot" aria-hidden="true">·</span>')}</div>
     </div>
 
     <div class="ph-kpis">
@@ -595,6 +612,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       ${kpi(`مستحق خلال ${arN(DUE_DAYS, 'day')}`, K.due14)}
       ${kpi('قرارات معلّقة', K.decisions, K.decisions ? 'decision' : '')}
     </div>
+    ${m.outside ? `<p class="it-muted" data-ph-outside="${m.outside}">${esc(arN(m.outside, 'work'))} من المحفظة خارج الفترة أو الفلتر المعروض أعلى الصفحة؛ والمالية والمخاطر للمحفظة كلها.${isTagged() || activeFilter()?.ctx?.per === 'y2027' ? '' : ` <a href="#portfolio?pf=${attr(encodeURIComponent(pfId))}&per=y2027">اعرض 2027 ←</a>`}</p>` : ''}
     ${financeCardsHtml(m.finance, store, pfId)}
 
     <section class="ph-exc" aria-labelledby="ph-exc-h">
@@ -613,8 +631,8 @@ export function renderPortfolioHome(root, store, router, params = {}) {
     </section>
 
     <nav class="ph-links" aria-label="روابط">
-      <a href="#roadmap?f_pf=${attr(encodeURIComponent(pfId))}">${icon('roadmap')} الخطة الشاملة</a>
-      <a href="#structure?f_pf=${attr(encodeURIComponent(pfId))}">${icon('structure')} هيكل هذه المحفظة</a>
+      <a href="${attr(pfHref(store, 'roadmap', pfId))}">${icon('roadmap')} الخطة الشاملة</a>
+      <a href="${attr(pfHref(store, 'structure', pfId))}">${icon('structure')} هيكل هذه المحفظة</a>
       <a href="#map?key=${attr(encodeURIComponent('portfolio:' + pfId))}">${icon('map')} الخريطة</a>
     </nav>
 
@@ -680,7 +698,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
       search: { placeholder: 'بحث في أعمال المحفظة...' },
       groups: [
         { key: 'kind', label: 'النوع', options: opts('kind', [['project', 'مشاريع'], ['initiative', 'مبادرات']], i => i.kind) },
-        { key: 'health', label: 'الصحة', options: opts('health', HEALTH_KEYS.map(k => [k, HEALTH_LABEL[k]]), i => i.health) },
+        { key: 'health', label: 'الصحة', options: opts('health', PHK.map(k => [k, HEALTH_LABEL[k]]), i => i.health) },
         ...(lines.length ? [{ key: 'line', label: 'الخط', options: opts('line', lines, i => i.lineId) }] : []),
         ...(brands.length ? [{ key: 'brand', label: 'البراند', options: opts('brand', brands, i => i.brandId) }] : [])
       ],

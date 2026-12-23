@@ -10,10 +10,12 @@ globalThis.localStorage = { getItem: k => mem[k] ?? null, setItem: (k, v) => { m
 globalThis.sessionStorage = { getItem: k => ses[k] ?? null, setItem: (k, v) => { ses[k] = String(v); }, removeItem: k => { delete ses[k]; } };
 const { LocalAdapter } = await import('../js/data/local-adapter.js');
 const { Store } = await import('../js/store.js');
-const { parseScoped, matchItem, rawMatcher, setOrgResolver, setLiveCouncils } = await import('../js/filters.js');
+const { cockpitModel } = await import('../js/components/cockpit.js');
+const { pulseRows } = await import('../js/cockpit-model.js');
+const { parseScoped, rawMatcher, setOrgResolver, setLiveCouncils } = await import('../js/filters.js');
 const { buildOrbit } = await import('../js/orbit-model.js');
 const { riskRegister } = await import('../js/exec-model.js');
-const { dashTiles, scopeParams, scopeLabel, readDashOpen, writeDashOpen, DASH_OPEN_KEY } = await import('../js/dash-model.js');
+const { dashTiles, narrowMatcher, scopeParams, scopeLabel, readDashOpen, writeDashOpen, DASH_OPEN_KEY } = await import('../js/dash-model.js');
 
 const read = (p) => readFileSync(fileURLToPath(new URL('../' + p, import.meta.url)), 'utf8');
 const TODAY = '2026-12-01';
@@ -68,8 +70,11 @@ function pageCount(store, href) {
   const view = href.slice(1).split('?')[0];
   const f = parseScoped(paramsOf(href));
   const H = store.hierarchy;
-  if (view === 'matrix')   /* صفوف المصفوفة: كل عمل يطابق النطاق والحالة */
-    return H.list.filter(n => n.level === 'item' && matchItem(store, H, n, f, TODAY)).length;
+  if (view === 'structure') {   /* P1a: قائمة رقم الصحة (renderPulseList): قوائم نموذج القمرة بالمستوى، ثم الأضيق منه */
+    const p = paramsOf(href), narrow = narrowMatcher(store, f);
+    const m = cockpitModel(store, p, { orgId: p.f_o || null, brandId: p.f_b || null }, { pulseOnly: true });
+    return pulseRows(m, p.fh).filter(r => !narrow || narrow({ id: r.ref })).length;
+  }
   if (view === 'orbit') {  /* «ينتظر قرارك» في المدار على المستوى العام */
     const m = rawMatcher(store, { ...f, k: [], s: [] });
     return buildOrbit(store, { type: 'all' }, NOW, m ? (i) => m(i.raw || i) : null).decisions.length;
@@ -111,7 +116,7 @@ test('الأرقام المتوقعة للبيانات المزروعة (الم�
 test('الروابط تحمل النطاق صراحةً، والنطاق الفارغ يعني «الكل»', async () => {
   const s = await boot();
   const all = dashTiles(s, parseScoped({ f_c: '' }), { today: TODAY, now: NOW });
-  assert.equal(all.find(t => t.key === 'late').href, '#matrix?f_c=&f_s=late');
+  assert.equal(all.find(t => t.key === 'late').href, '#structure?fh=late&f_o=&f_c=');
   assert.equal(all.find(t => t.key === 'red').href, '#risks?f_c=&rf=red');
   assert.equal(all.find(t => t.key === 'decisions').href, '#orbit?f_c=');
   /* الكيان يُكتب وحده (مجالسه المشتقة لا تُكتب في الرابط) */

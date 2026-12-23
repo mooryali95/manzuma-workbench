@@ -44,8 +44,9 @@ function byMe(store, who) {
   return !!who && !!u && (String(who) === String(u.id) || String(who) === String(u.email));
 }
 
-export function renderFinanceTab(el, store, item, { readOnly = false } = {}) {
-  const draw = () => renderFinanceTab(el, store, item, { readOnly });
+export function renderFinanceTab(el, store, item, { readOnly: archived = false, lead = false } = {}) {
+  const readOnly = archived || lead;   /* P1b: «القيادة» قراءة */
+  const draw = () => renderFinanceTab(el, store, item, { readOnly: archived, lead });
   if (!store.financeEnabled && !store.risksEnabled) {
     el.innerHTML = '<div class="it-empty">فعّل ترحيل v6_70 (التكلفة والقيمة والمخاطر) لتظهر المالية والمخاطر هنا.</div>';
     return;
@@ -141,9 +142,9 @@ export function renderFinanceTab(el, store, item, { readOnly = false } = {}) {
 
   el.innerHTML = `
     ${warns.length ? `<div class="fin-warns">${warns.map(w => `<span class="fin-chip" data-tone="${w.key === 'risk_unmitigated' ? 'red' : 'amber'}" data-warn="${w.key}">⚠ ${esc(w.text)}</span>`).join('')}</div>` : ''}
-    ${readOnly ? '<p class="fin-note">العمل مؤرشف: للقراءة فقط.</p>' : ''}
+    ${archived ? '<p class="fin-note">العمل مؤرشف: للقراءة فقط.</p>' : ''}
     <div class="fin-cards">${budgetCard}${valueCard}</div>
-    ${changeOrdersHtml(store, item, { readOnly })}
+    ${changeOrdersHtml(store, item, { readOnly: archived })   /* P1b: قرار المجلس باقٍ في «القيادة» */}
     ${riskCard}`;
 
   /* ─── الأفعال ─── */

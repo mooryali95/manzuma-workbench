@@ -145,7 +145,7 @@ export function wireJourney(root, store, router, b, originId) {
     if (!list.length) { toastError('لا مجالس متاحة للربط'); return; }
     openForm({
       title: `اربط مجلساً بـ«${b.name}»`, confirmLabel: 'اربط',
-      fields: [{ name: 'council', label: 'المجلس', type: 'select', options: list.map(c => ({ value: c.id, label: c.name_ar + (c.linkedTo ? ` (مرتبط بـ«${c.linkedTo}»)` : '') })) }],
+      fields: [{ name: 'council', label: 'المجلس', type: 'select', options: list.map(c => ({ value: c.id, label: nm(c.name_ar) + (c.linkedTo ? ` (مرتبط بـ«${c.linkedTo}»)` : '') })) }],
       confirm: async (d) => {
         const c = list.find(x => String(x.id) === String(d.council));
         if (!c?.linkedTo) { await linkCouncil(store, b, d.council, { after }); return; }

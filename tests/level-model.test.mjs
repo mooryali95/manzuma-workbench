@@ -53,10 +53,11 @@ test('اشتقاق المستوى من الرابط: f_o وf_b، والبران�
 test('موطن التفاصيل يغلب الرابط القديم والوسم لا ينقل المستوى', () => {
   for (const [view, params, orgId, brandId = null] of [
     ['org', { o: 'o2' }, 'o2'], ['board', { f_c: 'c3' }, 'o1'],
-    ['board', { council: 'c1' }, 'o1', 'b1'], ['portfolio', { pf: 'p3' }, 'o2'],
-    ['item', { id: 'w2', f_b: 'b1' }, 'o2'], ['item', { id: 'w1' }, 'o1', 'b1'],
-    ['concept', { id: 'k1' }, 'o2'], ['orbit', { c: 'c3' }, 'o2'],
-    ['brands', { b: 'b2' }, 'o2', 'b2'], ['item', { id: 'w3' }, null]
+    ['board', { council: 'c1' }, 'o1', 'b1'],
+    /* P1b: العمل والمفهوم والمحفظة لا تغيّر المستوى المختار */
+    ['portfolio', { pf: 'p3' }, 'o1'], ['item', { id: 'w2', f_b: 'b1' }, 'o1', 'b1'], ['item', { id: 'w1' }, 'o1'],
+    ['concept', { id: 'k1' }, 'o1'], ['orbit', { c: 'c3' }, 'o2'],
+    ['brands', { b: 'b2' }, 'o2', 'b2'], ['item', { id: 'w3' }, 'o1']
   ]) assert.deepEqual(L.resolveLevel(view, { f_o: 'o1', ...params }, full), { orgId, brandId }, view);
 });
 
@@ -186,8 +187,10 @@ test('(3) القيم المتعددة: الحي الوحيد، وإلا القم
 
 test('البراند المشترك يحفظ الكيان الصحيح والعمل اليتيم يتبع برانده', () => {
   assert.deepEqual(L.resolveLevel('brands', { b: 'b3', f_o: 'o1' }, full2), { orgId: 'o1', brandId: 'b3' });
-  assert.deepEqual(L.resolveLevel('item', { id: 'w9', f_o: 'o1' }, full2), { orgId: 'o2', brandId: 'b2' });
-  assert.deepEqual(L.resolveLevel('item', { id: 'w10', f_o: 'o1' }, full2), L.TOP);
+  /* P1b: الموطن للصفحة نفسها (workHome)، والمستوى يبقى كما اختير */
+  assert.deepEqual(L.workHome('item', { id: 'w9' }, full2), { orgId: 'o2', brandId: 'b2' });
+  assert.deepEqual(L.resolveLevel('item', { id: 'w9', f_o: 'o1' }, full2), { orgId: 'o1', brandId: null });
+  assert.deepEqual(L.workHome('item', { id: 'w10' }, full2), L.TOP);
 });
 
 test('S2 (L1): رابط بفلتر مجلس وحده يبقي الكيان المحفوظ إن كان المجلس منه، وإلا كيان المجلس، ويُكتب f_o', () => {

@@ -153,13 +153,16 @@ try {
       const ck = await import('/js/components/cockpit.js');
       const s = window.__manzuma.store;
       const t = hm.levelTally(s, { access: ck.viewAccess(s) });
-      return { today: t.late + t.at_risk, n: t.n };
+      /* P1a: «اليوم» يعدّ ما تعرضه صفحته من المهام (الفائتة والمستحقة اليوم)، لا الأعمال؛ وصحة الأعمال في خاناتها */
+      const T = new Date(Date.now() + 3 * 3600e3).toISOString().slice(0, 10);
+      const due = (s.full.tasks || []).filter(x => !x.done && !x.deleted_at && x.due_date && String(x.due_date).slice(0, 10) <= T).length;
+      return { today: t.late + t.at_risk, n: t.n, due };
     });
     const nOf = (k) => page.evaluate((k) => Number(document.querySelector(`[data-desk-n="${k}"]`)?.textContent ?? NaN), k);
-    check(await nOf('today') === src.today, '«اليوم» = المتأخر + المعرّض من levelTally', `${await nOf('today')} / ${src.today}`);
+    check(await nOf('today') === src.due, '«اليوم» = المهام المتأخرة والمستحقة اليوم', `${await nOf('today')} / ${src.due}`);
     const tileLate = await page.evaluate(() => Number(document.querySelector('.td-h-tile[data-one="late"]')?.getAttribute('data-n') ?? NaN));
     const tileRisk = await page.evaluate(() => Number(document.querySelector('.td-h-tile[data-one="at_risk"]')?.getAttribute('data-n') ?? NaN));
-    check(tileLate + tileRisk === src.today, 'ويطابق بلاطتي «اليوم» نفسيهما', `${tileLate}+${tileRisk}`);
+    check(tileLate + tileRisk === src.today, 'وبلاطتا الصحة = المتأخر + المعرّض من levelTally', `${tileLate}+${tileRisk}`);
     const tkN = await nOf('tasks');
     await page.locator('.desk-tabs [data-dk="tasks"]').click();
     await waitFn(page, () => !!document.querySelector('.desk-body [data-tk-open]'));

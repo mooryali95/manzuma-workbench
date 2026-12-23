@@ -21,6 +21,14 @@ body{
   font-feature-settings:"kern";
 }
 
+/* P1b: لون الروابط من الرموز لا من المتصفح (الأصناف والأسطح الداكنة تغلبه كما كانت) */
+a{ color:var(--id-teal); text-decoration-color:var(--line-vstrong); text-underline-offset:3px; }
+
+/* P1b: الأسطح الداكنة: حلقة التركيز فاتحة، ورابط بلا صنف يرث لون السطح */
+.it-hero, .mp-focus, .ck-hero, .td-hero, .ps-hero, .oc-root, .xf-hero, .vs-stage, .ov-banner, .bj-strip, .pd-goal, .pu-goal,
+.pp-head, .bell-head, .hub-tabs, .rm-head, .tl-head, .tk-bulkbar, .tk-undo, .tl-selbar{ --focus-ring:var(--brand-gold-bright); }
+:where(.it-hero, .mp-focus, .ck-hero, .td-hero, .ps-hero, .oc-root, .xf-hero, .vs-stage, .ov-banner, .bj-strip, .pd-goal, .pu-goal, .bell-head, .tl-selbar, .tk-bulkbar) a:not([class]){ color:inherit; }
+
 /* RTL-aware */
 [dir="rtl"]{ unicode-bidi:plaintext; }
 
@@ -94,6 +102,9 @@ body{
 .mw-crumbs.cr-line .is-here{ color:var(--ink-1); font-weight:600; padding:2px 4px; }
 .mw-crumbs.cr-line .cr-none{ color:var(--ink-3); font-style:italic; padding:2px 4px; }
 .mw-crumbs .it-path-map, .mw-crumbs .cr-tail{ margin-inline-start:auto; }
+/* P1b: أين يعيش العمل حين يخالف مستوى الشريط */
+.away-note{ margin:0 0 12px; padding:6px 12px; border-radius:var(--r-md); border:1px dashed var(--gold-mid); background:var(--gold-bg); color:var(--gold-ink); font-size:var(--fs-sm); overflow-wrap:anywhere; }
+.away-note a{ font-weight:700; display:inline-flex; align-items:center; min-height:24px; }
 /* S3 (R2/R4): مجموعات الكيان ← النوع في «منظومة قيمة» */
 .eg-org{ margin:0 0 18px; }
 .eg-org-h{ font-size:var(--fs-md); font-weight:800; color:var(--ink-1); margin:14px 0 6px; padding-bottom:4px; border-bottom:2px solid var(--line-strong); display:flex; flex-wrap:wrap; align-items:baseline; gap:6px; }

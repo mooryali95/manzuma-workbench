@@ -219,7 +219,7 @@ function renderOne(root, store, router, k, rec0) {
       fields: [{ name: 'to', label: 'الانتماء الجديد', type: 'select', value: to, options: Object.entries(AFFILIATION).map(([v, a]) => ({ value: v, label: a.ar })) },
         { name: 'reason', label: 'السبب', required: true, placeholder: 'مثل: انضم إلى الفريق، انتهى التعاقد…' },
         /* G: مثبت في مقعد والتحويل إلى خارجي ⇒ تنبيه وخيار إعادة المقعد إلى «مقترح» */
-        ...(k === 'ind' && confirmedSeats.length ? [{ name: 'seats', label: `⚠ مثبت في ${confirmedSeats.length === 1 ? 'مقعد' : confirmedSeats.length + ' مقاعد'} (${confirmedSeats.map(s => `${(full.councils || []).find(c => String(c.id) === String(s.council_id))?.name_ar || ''} · ${s.seat_no}`).join('، ')}). عند التحويل إلى خارجي:`,
+        ...(k === 'ind' && confirmedSeats.length ? [{ name: 'seats', label: `⚠ مثبت في ${confirmedSeats.length === 1 ? 'مقعد' : confirmedSeats.length + ' مقاعد'} (${confirmedSeats.map(s => `${nm((full.councils || []).find(c => String(c.id) === String(s.council_id))?.name_ar || '')} · ${s.seat_no}`).join('، ')}). عند التحويل إلى خارجي:`,
           type: 'select', value: 'proposed', options: [{ value: 'proposed', label: 'أعِد المقعد إلى «مقترح»' }, { value: 'keep', label: 'يبقى مثبتاً' }] }] : [])],
       confirmLabel: 'غيّر',
       confirm: async (d) => (await setAffiliation(store, k, rec, d.to, d.reason, { after: draw, seatsToProposed: d.to === 'external' && d.seats === 'proposed' })) ? undefined : false });

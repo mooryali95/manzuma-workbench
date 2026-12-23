@@ -27,7 +27,7 @@
 .ws-col[data-drag-over="true"] { border-color: var(--gold-mid); background: var(--gold-bg); }
 .ws-col-h { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
 .ws-col-h h3 { margin: 0; font-size: 14px; }
-.ws-col-h .hub-n { font-style: normal; color: var(--ink-3); font-weight: 400; margin-inline-start: 2px; }
+.ws-col-h .hub-n { font-style: normal; background: none; color: var(--ink-3); font-weight: 400; margin-inline-start: 2px; }
 .ws-col-hint { margin: 2px 0 8px; font-size: 12px; }
 .ws-cards { display: flex; flex-direction: column; gap: 8px; min-height: 60px; flex: 1; }
 .ws-empty { font-size: 12.5px; text-align: center; padding: 14px 4px; border: 1px dashed var(--line-strong); border-radius: 10px; margin: 0; }

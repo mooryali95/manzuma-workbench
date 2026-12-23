@@ -147,24 +147,26 @@ export function buildMatrix(rows, { today, maxCols = 7 } = {}) {
    v6.58 (L-03): لا «كل شيء بخير» مع أعمال بلا خطة أو تجاوز لحد العمل (WIP)؛ يُذكران في النص الفرعي.
    unit: مفتاح في NOUNS أو صيغ [مفرد، مثنى، جمع، تمييز]؛ wip: [{ name, open, wip }] للقطاعات المتجاوزة */
 const unitForms = (u) => Array.isArray(u) ? u : NOUNS[u] || NOUNS.work;
-export function matrixVerdict(m, unit = 'work', { wip = [] } = {}) {
+/* P1a: قراءة لمسارات خطط المخطِّط وحدها لا حكم على النطاق (الحكم من execVerdict فوقها)؛
+   lateWorks: أعمال متأخرة بالحكم الواحد، فلا تقول القراءة «بلا تعثر» وفي النطاق متأخر؛ و«بلا ربط» غير «بلا خطة» (قد تكون له مراحل يدوية) */
+export function matrixVerdict(m, unit = 'work', { wip = [], lateWorks = 0 } = {}) {
   const U = unitForms(unit);
   const withPlan = m.rows.filter(r => r.hasPlan);
   const noPlan = m.rows.length - withPlan.length;
   const over = (wip || []).filter(Boolean);
   const notes = [
-    noPlan ? `${count(noPlan, U)} بلا خطة` : '',
+    noPlan ? `${count(noPlan, U)} بلا ربط بالمخطِّط` : '',
     over.length ? `تجاوز حد العمل في ${over.map(w => w.name || '—').join('، ')}` : ''
   ].filter(Boolean).join('، ');
-  if (!withPlan.length) return { tone: 'idle', text: 'لا خطط مربوطة بعد، فلا يمكن قراءة المسارات.', sub: 'اربط كل مشروع بخطته في المخطِّط لتظهر هنا.' + (over.length ? ` ${notes}.` : '') };
+  if (!withPlan.length) return { tone: 'idle', text: 'لا خطط مربوطة بالمخطِّط بعد، فلا يمكن قراءة المسارات.', sub: 'اربط كل مشروع بخطته في المخطِّط لتظهر هنا؛ والمراحل اليدوية تُحتسب في الحكم والتغطية.' + (over.length ? ` ${notes}.` : '') };
   const col = m.columns.filter(c => c.key !== OTHER && c.present).sort((a, b) => b.red - a.red || b.late - a.late)[0];
   const worst = withPlan.slice().sort((a, b) =>
     Object.values(b.cells).filter(c => c?.status === 'red').length - Object.values(a.cells).filter(c => c?.status === 'red').length
     || b.late - a.late)[0];
   const worstRed = Object.values(worst.cells).filter(c => c?.status === 'red').length;
   if (!col || (!col.red && !col.amber)) {
-    const tone = noPlan || over.length ? 'amber' : 'good';
-    return { tone, text: tone === 'good' ? 'كل المسارات تسير بلا تعثر ظاهر.' : 'المسارات المخطَّطة بلا تعثر ظاهر، لكن الصورة ناقصة.',
+    const tone = noPlan || over.length || lateWorks ? 'amber' : 'good';
+    return { tone, text: tone === 'good' ? 'كل المسارات تسير بلا تعثر ظاهر.' : lateWorks ? 'لا تعثر في مسارات الخطط المربوطة، والمتأخر من المراحل والمعالم.' : 'المسارات المخطَّطة بلا تعثر ظاهر، لكن الصورة ناقصة.',
       sub: `${count(withPlan.length, U)} بخطط مربوطة${notes ? `، و${notes}` : ''}.` };
   }
   const worstSub = worstRed || worst.late ? `الأكثر تعثراً: ${worst.label} (${worstRed ? arCount(worstRed, W.red) : arCount(worst.late, W.late)}).` : '';

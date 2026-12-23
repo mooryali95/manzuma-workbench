@@ -8,6 +8,7 @@
 import { uid } from '../models.js';
 import { CLIENT_STATUS, kindForStatus, validateWork, productOptions, SECTORS } from '../hierarchy-model.js';
 import { toastError } from './toast.js';
+import { fieldError } from './modal.js';
 
 export const clientsEnabled = (store) => !!store.full?.features?.clients;
 
@@ -27,23 +28,24 @@ export function workFields(store, conceptId, item = null) {
       options: [{ value: '', label: '— لم يُحدَّد —' },
         { value: 'prospect', label: `${CLIENT_STATUS.prospect} ← مبادرة` },
         { value: 'contracted', label: `${CLIENT_STATUS.contracted} ← مشروع` }],
-      help: 'العميل المحتمل يجعله مبادرة، والمتعاقد يجعله مشروعاً.' }
+      help: 'العميل المحتمل يجعله مبادرة، والمتعاقد يجعله مشروعاً ويلزم معه تحديد العميل.' }
   ];
 }
 
 /**
  * يقرأ الحقول ويعيد { patch, kind } أو null عند خطأ تحقق (يعرض رسالته).
  * kind: النوع النهائي بعد الاشتقاق (product | initiative | project).
- * ينشئ العميل الجديد إن كُتب اسمه.
+ * ينشئ العميل الجديد إن كُتب اسمه، ويعيده في newClient (ليُزيله «تراجع» مع العمل)؛ والعميل القائم لا يُعاد.
  */
 export async function readWork(store, data, kind) {
   if (!clientsEnabled(store)) return { patch: {}, kind };
   if (kind === 'product') return { patch: { client_status: null }, kind };
-  let clientId = data._client || null;
+  let clientId = data._client || null, newClient = null;
   const status = data._client_status || null;
   const finalKind = kindForStatus(status) || kind;
   const err = validateWork({ kind: finalKind, productId: data._product, clientId: clientId || (data._client_new ? 'new' : null), clientStatus: status });
-  if (err) { toastError(err); return null; }
+  /* P1b: الخطأ على حقل العميل نفسه (العميل إلزامي حين يُختار «متعاقد» وحده) */
+  if (err) { if (!(status === 'contracted' && fieldError('_client', err))) toastError(err); return null; }
   const newName = String(data._client_new || '').trim();
   if (newName) {
     const same = (store.state.entities || []).find(e => String(e.name_ar).trim() === newName);
@@ -52,10 +54,11 @@ export async function readWork(store, data, kind) {
       const row = await store.actCreate('entities', { id: uid('ent'), name_ar: newName, kind: 'عميل' });
       if (!row) return null;
       clientId = String(row.id);
+      newClient = row;
       await store.logAudit({ action: 'entity_create', entity_type: 'entity', summary_ar: `إضافة عميل: «${newName}»` });
     }
   }
-  return { patch: { parent_item_id: data._product || null, entity_id: clientId, client_status: status }, kind: finalKind };
+  return { patch: { parent_item_id: data._product || null, entity_id: clientId, client_status: status }, kind: finalKind, newClient };
 }
 
 /* نموذج عميل (إضافة أو تعديل) — حقول openForm */

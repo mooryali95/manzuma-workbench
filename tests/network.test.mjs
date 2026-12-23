@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { networkFixture } from './fixtures/network.mjs';
 import { brandCouncils, brandCouncilPaths, foundsIn } from '../js/brand-journey-model.js';
-import { applyLevel, brandCouncilIds, brandScopeCouncilIds, resolveLevel } from '../js/level-model.js';
+import { applyLevel, brandCouncilIds, brandScopeCouncilIds, resolveLevel, workHome } from '../js/level-model.js';
 import { buildRelations, filterWorks } from '../js/relations-model.js';
 import { incomingCouncilCounts, linkedInto, linksOf } from '../js/links-model.js';
 import { seatsOfPerson, seatCount } from '../js/seats-model.js';
@@ -17,7 +17,8 @@ test('عمل واحد وموطن واحد مع رابطين ومجلس لدى ك
   assert.equal(R.places.get('council:founding').home, 0);
   assert.equal(R.places.get('council:founding').linked, 1);
   assert.deepEqual(filterWorks(R, { org: 'host' }).map(w => w.id), ['work']);
-  assert.deepEqual(resolveLevel('item', { id: 'work', f_o: 'host' }, f), { orgId: 'origin', brandId: 'alpha' });
+  assert.deepEqual(workHome('item', { id: 'work' }, f), { orgId: 'origin', brandId: 'alpha' });
+  assert.deepEqual(resolveLevel('item', { id: 'work', f_o: 'host' }, f), { orgId: 'host', brandId: null }, 'P1b: المستوى المختار لا يغيّره فتح العمل');
   assert.equal(resolveLevel('seats', { council: 'founding', f_o: 'origin' }, f).orgId, 'host');
   assert.deepEqual(f, before);
 });

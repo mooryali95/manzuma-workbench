@@ -193,7 +193,8 @@ async function run(vp, mode) {
   console.log(`${TAG} (7) تغيير المستوى يسقط الأصل والدرج`);
   await go(page, `#item?id=w1&from=${encodeURIComponent('concept?id=k_mi&dr=' + DR('projects'))}`, '[data-from-back]');
   check(!!(await page.$('[data-from-back]')), 'العمل بالأصل');
-  await go(page, `#concept?id=k_n&dr=${encodeURIComponent(DR('projects'))}&from=x`);
+  /* P1b: فتح مفهوم لا يغيّر المستوى بعد الآن؛ الانتقال الفعلي بصفحة مستوى */
+  await go(page, `#board?f_o=org_n&dr=${encodeURIComponent(DR('projects'))}&from=x`);
   await page.waitForTimeout(300);
   const h7 = await hashNow(page);
   check(!/dr=|from=/.test(h7) && !(await ddOpen(page)), 'مستوى آخر (نهر): لا dr ولا from', h7);

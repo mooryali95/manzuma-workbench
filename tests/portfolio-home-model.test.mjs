@@ -83,7 +83,7 @@ test('T1 التغطية بتعريف «كل المحافظ»: غير المكت�
 test('ترتيب الاستثناءات: متأخر ثم معرّض ثم بلا خطة ثم بلا تحديث', () => {
   const m = portfolioHome(mkStore(), 'pA', opts);
   assert.deepEqual(m.exceptions.map(e => [e.id, e.kind]), [['a1', 'late'], ['a2', 'at_risk'], ['a3', 'noplan'], ['a5', 'stale']]);
-  assert.match(m.exceptions[0].reason, /مضى منذ 11 يوماً/);
+  assert.match(m.exceptions[0].reason, /^متأخر 11 يوماً: مرحلة/, 'السبب من verdictReason كصفحة العمل والطابور');
   assert.match(m.exceptions[1].reason, /ينتظر قراراً/);
   assert.match(m.exceptions[3].reason, /بلا تحديث منذ/);
   assert.equal(m.exceptions[0].owner, 'سارة');

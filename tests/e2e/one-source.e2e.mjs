@@ -107,9 +107,9 @@ try {
       await go(page, '#councils', '');
       check((await text(page, '.cn-title')) === 'المجالس', 'عنوان صفحة المجالس «المجالس»');
       await go(page, '#board', '');
-      check((await text(page, '.bd-head h1')) === 'كل المحافظ', 'القمة: «كل المحافظ»');
+      check((await text(page, '.bd-head h1')) === 'الأعمال · كل المحافظ', 'القمة: «الأعمال · كل المحافظ» (P1b: يبدأ باسم التبويب)');
       await go(page, '#board', 'org_a');
-      check((await text(page, '.bd-head h1')) === 'محافظ الأهلية للأيتام', 'الكيان: «محافظ الأهلية للأيتام»', await text(page, '.bd-head h1'));
+      check((await text(page, '.bd-head h1')) === 'الأعمال · محافظ الأهلية للأيتام', 'الكيان: «الأعمال · محافظ الأهلية للأيتام»', await text(page, '.bd-head h1'));
       await go(page, '#matrix', 'org_a');
       check((await text(page, '.mx-crumbs a')) === 'الأهلية للأيتام', 'رأس المصفوفة باسم المستوى', await text(page, '.mx-crumbs a'));
       await go(page, '#workshops', null);

@@ -11,6 +11,7 @@ import { actionsFor, findObject, impactOf, pathOf, childrenLabel, KIND_LABEL, st
 import { STATUS_LABEL } from '../lifecycle-model.js';
 import { escapeText as esc } from '../utils.js';
 import { toastSuccess, toastError, toastInfo } from './toast.js';
+import { guardEdit } from './edit-guard.js';
 
 let current = null;
 
@@ -106,6 +107,7 @@ export function openObjectSheet({ store, router, kind, id, anchor = null, auth =
   document.addEventListener('keydown', onKey, true);
   backdrop.addEventListener('click', closeObjectSheet);
   current = { el, backdrop, prevFocus: anchor || document.activeElement, onKey };
+  guardEdit(el, { close: closeObjectSheet });
 
   el.addEventListener('click', (e) => {
     const b = e.target.closest('.os-item');
@@ -151,6 +153,7 @@ export function openInfoSheet({ title, kicker = '', html = '', anchor = null, cl
   backdrop.addEventListener('click', closeObjectSheet);
   el.querySelector('.os-close').addEventListener('click', closeObjectSheet);
   current = { el, backdrop, prevFocus: anchor || document.activeElement, onKey };
+  guardEdit(el, { close: closeObjectSheet });
   el.querySelector('.os-close').focus();
   return el;
 }

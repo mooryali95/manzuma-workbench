@@ -4,6 +4,8 @@
  *  (a) axe-core على كل صفحة تنقّل بعرضي 390 و1280، ويفشل على مخالفات WCAG A/AA
  *      (wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22aa). axe يُحقن من node_modules محلياً، ولا شبكة أثناء الفحص.
  *  (b) 390px: لا تمرير أفقي (scrollWidth <= innerWidth) بعد زيارة العمل والمفهوم والمحفظة والإدارة واليوم.
+ *  (c) P1b: التباين فوق التدرجات والطبقات الشفافة (axe يتركها «غير محسومة»): نص ≥ 4.5 (والكبير 3) على أسوأ محطة في التدرج،
+ *      ولا رابط بأزرق المتصفح، ولا شريحة شفافة في أشرطة الصحة، وحلقة التركيز ≥ 3 على ما حولها.
  *  قائمة الاستثناءات ALLOW أدناه صغيرة وموثّقة بسبب كل بند.
  *   node tests/e2e/a11y.e2e.mjs      (يحتاج playwright و axe-core؛ PW_CHROMIUM لمسار متصفح محلي)
  * مثل admin.e2e.mjs: خادم ثابت، و config.js يُقدَّم بالوضع المحلي داخل الفحص فقط.
@@ -122,7 +124,71 @@ async function gotoHash(page, h) {
   await page.evaluate(x => { location.hash = x; }, h);
   await page.waitForTimeout(600);
 }
-async function axe(page) {
+/* (c) لكل نص ظاهر: لونه على أسوأ خلفية ممكنة تحته (كل محطات التدرجات والألوان الشفافة حتى أول سطح معتم) */
+function contrastInPage() {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  const memo = new Map();
+  const parse = (c) => {
+    if (!memo.has(c)) { cx.clearRect(0, 0, 1, 1); cx.fillStyle = '#000'; cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; memo.set(c, [d[0], d[1], d[2], d[3] / 255]); }
+    return memo.get(c);
+  };
+  const over = (f, b) => [0, 1, 2].map(i => f[i] * f[3] + b[i] * (1 - f[3])).concat(1);
+  const lum = (c) => { const v = c.slice(0, 3).map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const stops = (img) => /gradient/.test(img) ? (img.match(/(?:rgba?|color|oklch|oklab|hsla?)\([^()]*\)|#[0-9a-f]{3,8}\b|\btransparent\b/gi) || []).map(parse) : [];
+  /* طبقات background-image من الأعلى إلى الأسفل (الفواصل خارج الأقواس) */
+  const split = (img) => { const o = []; let d = 0, c = ''; for (const ch of img) { if (ch === '(') d++; if (ch === ')') d--; if (ch === ',' && !d) { o.push(c); c = ''; } else c += ch; } return [...o, c]; };
+  /* ألوان الخلفية الممكنة تحت العنصر؛ null حين تكون صورة لا تُقاس */
+  const backs = (el) => {
+    const layers = [];
+    for (let e = el; e; e = e.parentElement) {
+      const st = getComputedStyle(e);
+      if (/url\(/.test(st.backgroundImage) && !/gradient/.test(st.backgroundImage)) return null;
+      const gs = split(st.backgroundImage).map(stops).filter(g => g.length); const c = parse(st.backgroundColor);
+      layers.push(...gs);
+      if (c[3]) layers.push([c]);
+      if (c[3] === 1 || gs.some(g => g.every(x => x[3] === 1))) break;
+    }
+    let base = [[255, 255, 255, 1]];
+    for (const l of layers.reverse()) base = l.flatMap(f => base.map(b => over(f, b))).slice(0, 64);
+    return base;
+  };
+  const name = (e) => `${e.tagName.toLowerCase()}${e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 2).join('.') : ''}`;
+  const out = new Set();
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const el = n.parentElement;
+    if (!/[\p{L}\p{N}⚙✎✕×]/u.test(n.data) || !el || el.closest('svg, script, style, option, [hidden], [inert], :disabled, [aria-disabled="true"], .toast')) continue;
+    if (!el.checkVisibility?.({ opacityProperty: true, visibilityProperty: true })) continue;
+    const rg = document.createRange(); rg.selectNodeContents(n); const b = rg.getBoundingClientRect();
+    if (b.width < 2 || b.height < 2 || /inset\(50%|rect\(0/.test(getComputedStyle(el).clipPath + getComputedStyle(el).clip)) continue;
+    const st = getComputedStyle(el); const bg = backs(el);
+    if (!bg || /text/.test(st.webkitBackgroundClip || '')) continue;
+    let op = 1; for (let e = el; e; e = e.parentElement) op *= Number(getComputedStyle(e).opacity);
+    const fg = parse(st.color); const size = parseFloat(st.fontSize); const large = size >= 24 || (size >= 18.66 && Number(st.fontWeight) >= 700);
+    const r = Math.min(...bg.map(x => ratio(over([fg[0], fg[1], fg[2], fg[3] * op], x), x)));
+    if (r < (large ? 3 : 4.5) - 0.02) out.add(`${name(el)} «${n.data.trim().slice(0, 24)}» ${r.toFixed(2)}`);
+  }
+  for (const a of document.querySelectorAll('a[href]')) if (a.getClientRects().length && getComputedStyle(a).color === 'rgb(0, 0, 238)') out.add(`رابط بأزرق المتصفح ${name(a)} «${a.textContent.trim().slice(0, 24)}»`);
+  for (const b of document.querySelectorAll('.bd-bar > *')) if (b.getClientRects().length && b.getBoundingClientRect().width > 1 && parse(getComputedStyle(b).backgroundColor)[3] === 0) out.add(`شريحة شفافة ${name(b)}`);
+  return [...out];
+}
+/* حلقة التركيز: لونها على الأسطح الفاتحة والداكنة (المتغيّر نفسه الذي تقرؤه كل قواعد :focus-visible) */
+const ringsInPage = () => {
+  const nt = document.createElement('style'); nt.textContent = '*{transition:none!important}'; document.head.appendChild(nt);
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1; const cx = cv.getContext('2d');
+  const lum = (c) => { cx.fillStyle = c; cx.fillRect(0, 0, 1, 1); const d = cx.getImageData(0, 0, 1, 1).data; const v = [0, 1, 2].map(i => { const x = d[i] / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+  const bgOf = (el) => { for (let e = el; e; e = e.parentElement) { const st = getComputedStyle(e); const g = st.backgroundImage.match(/rgb\([^)]*\)/); if (g) return g[0]; if (/^rgb\(/.test(st.backgroundColor)) return st.backgroundColor; } return '#fff'; };
+  return [...document.querySelectorAll('a[href], button')].filter(x => x.getClientRects().length && !x.disabled && !x.closest('[inert]')).slice(0, 60).map(x => {
+    x.focus({ focusVisible: true, preventScroll: true }); if (document.activeElement !== x) return null;
+    const st = getComputedStyle(x); if (st.outlineStyle === 'none' || !parseFloat(st.outlineWidth)) return null;
+    const out = parseFloat(st.outlineOffset) >= 0; const [a, b] = [lum(st.outlineColor), lum(bgOf(out ? x.parentElement : x))].sort((m, n) => n - m); const r = (a + 0.05) / (b + 0.05);
+    return r < 2.98 ? `حلقة تركيز ${x.className || x.tagName} «${x.textContent.trim().slice(0, 20)}» ${r.toFixed(2)}` : null;
+  }).filter(Boolean);
+};
+async function axe(page) { return [...await axeOnly(page), ...await page.evaluate(contrastInPage)]; }
+async function axeOnly(page) {
   if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: AXE_PATH });
   const r = await page.evaluate(() => window.axe.run(document, {
     runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] },
@@ -164,11 +230,21 @@ try {
       const v = await axe(page);
       check(!v.length, `${h} بلا مخالفات`, `${v.length}: ` + v.slice(0, 30).join(' | '));
     }
+    /* P1b: مسرد «ما معنى هذا الرقم؟» مفتوحاً، وحلقة التركيز على فاتح وداكن */
+    console.log(`${TAG} (c) التباين والتركيز`);
+    for (const h of ['#today', '#home', '#item?id=w1', '#board']) {
+      await gotoHash(page, h);
+      await page.evaluate(() => document.querySelectorAll('#app-root details').forEach(d => { d.open = true; })); await page.waitForTimeout(150);
+      const v = await page.evaluate(contrastInPage);
+      check(!v.length, `${h} والمطويات مفتوحة: التباين سليم`, v.slice(0, 20).join(' | '));
+      const f = await page.evaluate(ringsInPage);
+      check(!f.length, `${h}: حلقة التركيز ≥ 3:1`, f.slice(0, 10).join(' | '));
+    }
     /* R2: الصفحات الخمس المشتركة تُرسم بالوضع؛ PAGES أعلاه في «القيادة» (الافتراضي)، وهنا نسخها في «التشغيل» */
     console.log(`${TAG} (a0) الصفحات المشتركة في «التشغيل»`);
     await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'ops'));
     await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
-    for (const h of ['#home', '#board', '#councils', '#roadmap', '#today']) {
+    for (const h of ['#home', '#board', '#councils', '#roadmap', '#today', '#map?mt=tree', '#org?o=org_a11y', '#concept?id=c1', '#portfolio?pf=pf_main', '#project?id=w1']) {
       await gotoHash(page, h);
       const v = await axe(page);
       check(!v.length, `التشغيل · ${h} بلا مخالفات`, `${v.length}: ` + v.slice(0, 30).join(' | '));

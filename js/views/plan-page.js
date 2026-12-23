@@ -10,7 +10,7 @@
 import { planHeadModel, planHeadHtml, bindPlanHead } from '../components/plan-head.js';
 import { isLeadView } from '../components/hub-tabs.js';   /* R2 */
 import { observeLeadReadOnly } from '../components/lead-page.js';
-import { viewAccess } from '../components/cockpit.js';
+import { viewAccess, unfilteredNote } from '../components/cockpit.js';
 import { levelTally } from '../health-model.js';
 import { resolveLevel, TOP } from '../level-model.js';
 import { effectiveParams } from '../scope.js';
@@ -41,6 +41,7 @@ export function renderPlanPage(root, store, router, params = {}, opts = {}) {
   root.innerHTML = `<div class="pu${lead ? ' lead-page' : ''}" data-pu="${m.pv}"${m.ys ? ` data-pu-ys="${m.ys}"` : ''}${lead ? ' data-lead-page="plan"' : ''}>
     ${planHeadHtml(m)}
     ${lead ? leadPlanSummary(store, params) : ''}
+    ${unfilteredNote('فلتر الشريط العلوي يصفّي أرقام الملخص وحدها؛ وصفوف الخطة أدناه تُصفّى من فلاتر الصفحة.')}
     <div class="pu-body" data-pu-body></div>
   </div>`;
   bindPlanHead(root, router);

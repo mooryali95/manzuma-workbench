@@ -12,16 +12,18 @@
  */
 import { parseDr, drValue, withDr, opsHref, workRow, worksOfKind, worksOfPortfolio, drTitle, workKind, resolveList, fromValue, itemHrefFrom, listAllowed } from '../drill-model.js';
 import { entityGrid, cellWorks } from '../entity-grid-model.js';
-import { cockpitModel, viewAccess } from './cockpit.js';
+import { cockpitModel, viewAccess, needSubHtml } from './cockpit.js';
 import { pulseRows } from '../cockpit-model.js';
-import { worksAtLevel, verdictOf, verdictLabel } from '../health-model.js';
+import { worksAtLevel, verdictOf, verdictLabel, verdictReason } from '../health-model.js';
+import { activeFilter } from '../context-model.js';
+import { doneState } from './work-verdict.js';
+import { nameText as nm } from '../terms.js';
 import { resolveLevel, brandInOrg, levelName } from '../level-model.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { effectiveParams } from '../scope.js';
 import { workRowHtml, workRange } from './work-rows.js';
 import { journeyStrip } from './journey-strip.js';
 import { STATUS_LABEL } from '../lifecycle-model.js';
-import { setNavMode } from './hub-tabs.js';
 import { riyadhToday } from '../dates.js';
 import { sessionPrefs } from '../prefs.js';
 import { seatsOn } from '../seats-model.js';
@@ -30,9 +32,9 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const S = (v) => (v == null ? '' : String(v));
 let state = null;          /* { el, prevFocus, onKey, value } */
-let pushed = '';           /* الرابط الذي دفعناه عند الفتح (للإغلاق بالرجوع) */
 let routerRef = null;
 
+const WORK_ROWS = new Set(['late', 'risk', 'on_track', 'noplan', 'paused']);
 const isLead = () => document.body?.dataset?.mode === 'lead';
 const findWork = (full, id) => { for (const t of ['products', 'initiatives', 'projects']) { const r = (full?.[t] || []).find(x => S(x.id) === S(id)); if (r) return { t, r }; } return null; };
 
@@ -67,11 +69,11 @@ function content(store, view, params, spec) {
     const rows = pulseRows(m, spec.a);
     const works = [], other = [];
     for (const r of rows) {
-      const id = r.ref || (/^(late|risk):/.test(r.key || '') ? S(r.key).split(':')[1] : '');
-      const w = id && (r.type === 'late' || r.type === 'risk') ? findWork(full, id) : null;
+      const id = r.ref || (/^(late|risk|on_track|noplan|paused):/.test(r.key || '') ? S(r.key).split(':')[1] : '');
+      const w = id && WORK_ROWS.has(r.type) ? findWork(full, id) : null;
       if (w) works.push(w.r); else other.push(r);
     }
-    const otherHtml = other.map(r => `<li class="ln-work dd-need" data-dd-need="${attr(r.type)}"><a class="ln-wn" href="${attr(r.href)}">${esc(r.title)}</a><span class="ln-wk">${esc(r.sub || '')}</span></li>`).join('');
+    const otherHtml = other.map(r => `<li class="ln-work dd-need" data-dd-need="${attr(r.type)}"><a class="ln-wn" href="${attr(r.href)}">${esc(r.type === 'task' ? r.title : nm(r.title))}</a><span class="ln-wk">${needSubHtml(r)}</span></li>`).join('');
     const workHtml = rowsFor(store, full, works).map(w => workRowHtml(w, full, { drill: true })).join('');
     return { title: drTitle(spec), sub: scopeName, count: rows.length,
       html: rows.length ? `<ul class="ln-works dd-list" data-dd-list>${workHtml}${otherHtml}</ul>` : '<p class="it-muted" data-dd-empty>لا شيء هنا الآن.</p>',
@@ -98,7 +100,7 @@ function content(store, view, params, spec) {
     const raws = worksOfPortfolio(full, works, spec.a);
     const pf = (full.portfolios || []).find(p => S(p.id) === spec.a);
     const council = pf ? (full.councils || []).find(c => S(c.id) === S(pf.council_id)) : null;
-    return { title: drTitle(spec, { full }), sub: council ? (council.name_ar || '') : scopeName, count: raws.length, html: list(rowsFor(store, full, raws)), ops: opsHref(spec, level) };
+    return { title: drTitle(spec, { full }), sub: council ? nm(council.name_ar || '') : scopeName, count: raws.length, html: list(rowsFor(store, full, raws)), ops: opsHref(spec, level) };
   }
   /* w: تفصيل عمل */
   const found = findWork(full, spec.a);
@@ -108,10 +110,12 @@ function content(store, view, params, spec) {
   const h = resolveHome(found.r, full);
   const pf = h.portfolioId != null ? (full.portfolios || []).find(p => S(p.id) === S(h.portfolioId)) : null;
   const council = (full.councils || []).find(c => S(c.id) === S(h.councilId ?? pf?.council_id)) || null;
-  const path = [council?.name_ar, pf?.name_ar || pf?.name].filter(Boolean).join(' › ');
+  const path = [council?.name_ar, pf?.name_ar || pf?.name].filter(Boolean).map(nm).join(' › ');
+  const over = doneState(found.r);
+  const why = over ? over.line : verdictReason(store, found.r, today).text;   /* P1a: السبب نفسه في الطابور وصفحة العمل */
   const html = `<dl class="dd-facts" data-dd-work="${attr(w.id)}">
       <div><dt>النوع</dt><dd>${esc(w.kindLabel)}</dd></div>
-      <div><dt>الحكم</dt><dd><span class="ln-h-chip" data-h="${attr(w.bucket)}">${esc(verdictLabel(store, found.r, today))}</span></dd></div>
+      <div><dt>الحكم</dt><dd><span class="ln-h-chip" data-h="${attr(over?.chip || w.bucket)}">${esc(over?.label || verdictLabel(store, found.r, today))}</span>${why ? `<small class="wv-why" data-verdict-reason>${esc(why)}</small>` : ''}</dd></div>
       ${STATUS_LABEL[w.status] ? `<div><dt>الحالة</dt><dd>${esc(STATUS_LABEL[w.status])}</dd></div>` : ''}
       ${path ? `<div><dt>الموطن</dt><dd>${esc(path)}</dd></div>` : ''}
       <div><dt>المدة</dt><dd>${workRange(w)}</dd></div>
@@ -127,7 +131,7 @@ function listContent(store, full, spec, scopeName) {
   const acc = viewAccess(store);
   const allowed = listAllowed(r.list, { canSee: (k) => acc.canSee(k), tasksEnabled: store.tasksEnabled !== false, seatsOn: seatsOn(store), reqsOn: reqsOn(store) });
   if (!allowed) return { title: r.title, sub: r.ownerName, count: 0, html: '<p class="it-muted" data-dd-empty data-dd-denied>لا صلاحية لعرض هذه القائمة.</p>', ops: '' };
-  const from = fromValue(withDr(location.hash || '', 'c:' + r.key));
+  const from = fromValue(withDr(location.hash || '', 'c:' + r.key), activeFilter()?.ctx);
   const works = rowsFor(store, full, r.rows.filter(x => x.kind === 'work').map(x => x.raw));
   const byId = new Map(works.map(w => [w.id, w]));
   const items = r.rows.map(x => x.kind === 'work'
@@ -170,8 +174,8 @@ export function closeDrawerDom() {
 
 /* إغلاق بطلب المستخدم: بالرجوع إن كان الدرج فُتح بدفعنا، وإلا بإزالة dr من الرابط */
 export function requestClose() {
-  if (pushed && location.hash === pushed) { pushed = ''; history.back(); return; }
-  pushed = '';
+  const depth = Number(history.state?.dd) || 0;
+  if (depth > 0) { history.go(-depth); return; }
   try { history.replaceState(history.state, '', location.pathname + location.search + withDr(location.hash, '')); } catch { /* بلا تاريخ */ }
   routerRef?.handle?.();
 }
@@ -180,12 +184,15 @@ export function openDrawer(value) {
   if (!value || !parseDr(value)) return;
   const next = withDr(location.hash || '#home', value);
   if (next === location.hash) return;
-  /* التنقل داخل الدرج المفتوح (خلية ← عمل) يستبدل المدخل (replaceState): للدرج مدخل تاريخ واحد،
-     فـEsc و✕ و«إغلاق» تغلقه كاملاً بضغطة واحدة، والرجوع من أي عمق يغلقه ويعود إلى الصفحة كما كانت */
+  /* P1b (task-06): كل خطوة داخل الدرج (قائمة ← عمل) مدخل تاريخ يحمل عمقه (dd)، فالرجوع من العمل يعيد القائمة
+     على موضع التمرير نفسه (scrollSet)؛ وEsc و✕ و«إغلاق» تغلق الدرج كاملاً بضغطة واحدة من أي عمق (history.go) */
+  const depth = Number(history.state?.dd) || 0;
   const inside = !!state;
+  if (inside) scrollSet(state.value, state.el.querySelector('.dd-body')?.scrollTop || 0);
   try {
-    if (inside) { history.replaceState(history.state, '', location.pathname + location.search + next); if (pushed) pushed = next; }
-    else { history.pushState({ dd: 1 }, '', location.pathname + location.search + next); pushed = next; }
+    /* درج فُتح من رابط مباشر (بلا مدخل دفعناه): التنقل داخله يستبدل كما كان، فلا يُحسب عمق ناقص */
+    if (inside && !depth) history.replaceState(history.state, '', location.pathname + location.search + next);
+    else history.pushState({ dd: inside ? depth + 1 : 1 }, '', location.pathname + location.search + next);
   } catch { location.hash = next; return; }
   routerRef?.handle?.();
 }
@@ -215,6 +222,7 @@ export function syncDrawer({ store, router, view, params = {}, mode = 'lead' }) 
         <span class="dd-grip" aria-hidden="true"></span>
         <div class="dd-titles"><h2 class="dd-h" id="dd-h">${esc(c.title)}</h2>
           <p class="dd-sub" id="dd-sub">${esc(c.sub || '')}${spec.type !== 'w' ? ` · <b class="tnum" data-dd-count="${c.count}">${c.count}</b>` : ''}</p></div>
+        ${Number(history.state?.dd) > 1 ? '<button type="button" class="btn sm ghost dd-back" data-dd-back aria-label="عُد إلى القائمة"><span aria-hidden="true">‹</span> القائمة</button>' : ''}
         <button type="button" class="btn sm ghost dd-x" data-dd-close aria-label="إغلاق الدرج">✕</button>
       </header>
       <div class="dd-body">${c.html}</div>
@@ -244,12 +252,11 @@ export function syncDrawer({ store, router, view, params = {}, mode = 'lead' }) 
     if (e.metaKey || e.ctrlKey || e.shiftKey) return;
     e.preventDefault();
     const href = e.currentTarget.getAttribute('href');
-    pushed = '';
     closeDrawerDom();
-    setNavMode('ops');
-    location.hash = href;
-    window._markActiveNav?.();
+    /* P1b (task-09): التبديل مُعلَن، والرجوع يعيد «القيادة» والدرج (js/app.js) */
+    window.dispatchEvent(new CustomEvent('manzuma:open-in-ops', { detail: { href } }));
   });
+  el.querySelector('[data-dd-back]')?.addEventListener('click', () => history.back());
   /* C2: صف القائمة ينقل إلى العمل (مدخل تاريخ جديد يحمل الأصل)؛ الرجوع يعيد الدرج على موضع التمرير نفسه */
   const body = el.querySelector('.dd-body');
   el.querySelectorAll('[data-dd-go]').forEach(a => a.addEventListener('click', (e) => {

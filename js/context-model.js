@@ -3,6 +3,8 @@
  * السياق الواحد للصفحات المشتركة (نظرة، المحافظ، المجالس، الخطة، اليوم) في الوضعين: فترة ووسوم.
  * الرابط:
  *   per  الفترة: y2027 | q1..q4 | m | cycle:<id>  (الافتراضي بلا per = الربع الحالي بتوقيت الرياض)
+ *        وper= الفارغ صريح: «الربع الحالي» أياً كان يوم الفتح (روابط الأرقام)، كما أن f_o= الفارغ يعني القمة.
+ *        الربع الحالي لا يُكتب ولا يُحفظ برقمه (q4) فلا يعلق عليه المستخدم بعد تغيّر الربع.
  *   xk   نوع المحفظة (founding,growth,vision)   xc  المجلس (معرّفات)
  *   xs   الحالة (on_track,at_risk,late,paused)  xt  نوع العمل (product,initiative,project)
  * مفاتيح جديدة لا تتعارض مع q/qt ولا مفاتيح اللوحة bl/bk/bs/bh/bq ولا f_*.
@@ -38,21 +40,21 @@ export function parseContext(params = {}) {
   return { per, tags };
 }
 /* هل في الرابط حقل سياق صريح؟ (خارج الصفحات المشتركة يُطبَّق السياق عندها فقط، كقائمة رقم «نظرة») */
-export const hasContextParams = (params = {}) => CTX_PARAMS.some(k => S(params[k]) !== '');
+export const hasContextParams = (params = {}) => PER_KEY in (params || {}) || CTX_PARAMS.some(k => S(params[k]) !== '');
 /* السياق الافتراضي: بلا وسوم وبالربع الحالي. الأسهم والأختام (الاتجاه) لا تُحسب إلا عليه */
 export const isDefaultCtx = (ctx, now = Date.now()) => !ctx || (!ctx.per || ctx.per === currentPer(now)) && TAG_KEYS.every(k => !(ctx.tags?.[k]?.length));
 export const tagCount = (ctx) => TAG_KEYS.reduce((a, k) => a + (ctx?.tags?.[k]?.length || 0), 0);
 
-/* معاملات الرابط للسياق. perDefault: الفترة الفعلية تُكتب حتى لو كانت الافتراضية (روابط الأرقام الكبرى) */
+/* معاملات الرابط للسياق. perDefault: الفترة الافتراضية تُكتب صراحةً «per=» (روابط الأرقام الكبرى)، لا بربعها الحالي */
 export function contextParams(ctx, { now = Date.now(), perDefault = false } = {}) {
   const out = {};
-  const per = ctx?.per || (perDefault ? currentPer(now) : '');
-  if (per) out[PER_KEY] = per;
+  const { per } = normCtx(ctx, now);
+  if (per || perDefault) out[PER_KEY] = per;
   for (const k of TAG_KEYS) if (ctx?.tags?.[k]?.length) out[TAGS[k].param] = ctx.tags[k].join(',');
   return out;
 }
 /* يضيف السياق إلى رابط hash («#structure?fh=late») دون أن يمس بقية معاملاته.
-   الفترة الفعلية تُكتب دائماً (ولو الافتراضية): صفحات الأرقام لا تطبّق إلا السياق الصريح في رابطها */
+   الفترة تُكتب دائماً (والافتراضية per= الفارغ): صفحات الأرقام لا تطبّق إلا السياق الصريح في رابطها */
 export function withCtx(href, ctx, opts = {}) {
   const [path, qs = ''] = S(href).split('?');
   const q = new URLSearchParams(qs);
@@ -160,6 +162,21 @@ export function ctxSummary(ctx = {}, full = {}, now = Date.now()) {
 let ACTIVE = null;
 export function setActiveFilter(fn) { ACTIVE = typeof fn === 'function' ? fn : null; }
 export const activeFilter = () => ACTIVE;
+/* P1a: الطريق الواحد لروابط الأرقام: كل رابط رقم صحة أو حكم يمر من هنا فيحمل سياق الصفحة (الفترة والوسوم)،
+   فعدد صفوف القائمة التي يفتحها = الرقم. بلا سياق نشط يبقى الرابط كما هو */
+export const ctxHref = (href) => (ACTIVE?.ctx && href ? withCtx(href, ACTIVE.ctx) : href);
+/* «لا أعمال»: بسياق نشط قد تكون أعماله خارج الفترة (السنة القادمة)، فلا يُقال «بعد» */
+export const emptyScopeText = () => (isTagged() ? 'لا أعمال تطابق الفلتر في هذا النطاق' : ACTIVE?.ctx ? 'لا أعمال في هذا النطاق ضمن الفترة المختارة' : 'لا أعمال في هذا النطاق بعد');
+/* هل على الصفحة وسوم نشطة؟ (الحكم عندها «ضمن الفلتر»؛ الفترة وحدها ليست فلتراً) */
+export const isTagged = () => tagCount(ACTIVE?.ctx) > 0;
+/* الفترة الحالية المكتوبة صراحة = الافتراضية: لا تُحفظ فلا تتقادم مع الربع التالي */
+export const normCtx = (ctx, now = Date.now()) => ({ per: ctx?.per && ctx.per !== currentPer(now) ? ctx.per : '', tags: ctx?.tags || {} });
+/* المجالس المختارة بوسم المجلس (null = بلا وسم): كيان بلا مجلس مختار «خارج الفلتر» لا «على المسار» */
+export const taggedCouncils = () => { const c = ACTIVE?.ctx?.tags?.c || []; return c.length ? new Set(c.map(S)) : null; };
+export function orgsInFilter(full = {}) {
+  const cs = taggedCouncils();
+  return cs && new Set((full.councils || []).filter(c => cs.has(S(c.id))).map(c => S(c.org_id)));
+}
 
 /* المهمة داخل الفترة: بلا موعد تبقى، وموعدها فيها، أو متأخرة مفتوحة (تُحمل كالعمل) */
 export function taskInPeriod(t, range, today = riyadhToday()) {
@@ -178,7 +195,7 @@ export function migrateLegacyTags(params = {}) {
   const out = { ...params };
   const add = (key, vals) => { const cur = S(out[key]).split(',').filter(Boolean); const v = [...new Set([...cur, ...vals])]; if (v.length) out[key] = v.join(','); };
   const k = S(params.f_k).split(',').filter(v => TAGS.t.options.some(o => o.id === v));
-  const s = S(params.f_s).split(',').flatMap(v => v === 'plan' ? ['on_track', 'at_risk'] : ['late', 'at_risk'].includes(v) ? [v] : []);
+  const s = S(params.f_s).split(',').flatMap(v => v === 'plan' ? ['on_track', 'at_risk'] : ['late', 'at_risk', 'paused'].includes(v) ? [v] : []);
   delete out.f_k; delete out.f_s;
   add('xt', k); add('xs', s);
   return out;
