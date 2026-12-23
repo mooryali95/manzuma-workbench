@@ -109,7 +109,7 @@ async function gotoHash(page, h) {
   await page.evaluate(x => { location.hash = x; }, h);
   await page.waitForFunction(x => decodeURIComponent(location.hash).startsWith(x.split('&')[0]), h, { timeout: 3000 }).catch(() => {});
 }
-/* الانتقال عبر رابط موجود في الواجهة (شريط التنقل أو «المزيد» أو تبويبات المساحة) كما ينقر المستخدم */
+/* الانتقال عبر رابط موجود في الواجهة (شريط التنقل أو قائمة ⚙ أو أزرار «الكيانات») كما ينقر المستخدم */
 async function navVia(page, href, label) {
   /* S5: الشجرة الكبرى مفتاح «شجرة» داخل الخريطة */
   if (href === '#map?mt=tree') {
@@ -129,7 +129,7 @@ async function navVia(page, href, label) {
     /* تبويبات المساحة (اللوحة، الخطة الشاملة) تظهر داخل المساحة: ادخلها من رابط «المحفظة» في التنقل ثم انقر التبويب */
     /* S-1: صفحات القسم في شريط تبويباته؛ جرّب كل قسم في التنقل حتى يظهر الرابط */
     let again = null;
-    const SEC = { '#matrix': 'brands', '#roadmap': 'plan', '#orbit': 'councils', '#tree': 'hub', '#map': 'hub' };   /* V2: التبويبات الستة */
+    const SEC = { '#board': 'councils', '#roadmap': 'plan' };   /* الأدوات (الخريطة والمدار والمصفوفة) روابط ⚙ في كل صفحة */
     const want = SEC[href.split('?')[0]];
     const secs = want ? [want] : await page.$$eval('a.nav-link[data-nav]', xs => xs.map(x => x.dataset.nav));
     for (const k of secs) {
@@ -322,7 +322,7 @@ async function s6(page) {
 
 /* ─── ٧) فلاتر الصفحات في الرابط: رابط عميق، والرجوع/التقدّم، وترحيل حالة الجلسة القديمة مرة واحدة ─── */
 const FLT_PAGES = [
-  { key: 'councils', hash: '#councils' },
+  { key: 'councils', hash: '#councils?gv=councils&f_o=' },
   { key: 'tasks', hash: '#tasks' },
   { key: 'portfolio-home', hash: '#portfolio?pf=pf_growth' },
   { key: 'orbit', hash: '#orbit' }

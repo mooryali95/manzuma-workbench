@@ -1,8 +1,8 @@
 /**
- * tests/e2e/tabs.e2e.mjs  (V2 «التبويبات الستة الثابتة»)
- * ستة تبويبات بالترتيب (نظرة · المحافظ · المجالس · البراندات · الموارد · الخطة) يتبع محتواها المستوى:
+ * tests/e2e/tabs.e2e.mjs  (V2 «التبويبات الثابتة»، T4 ب: خمسة)
+ * خمسة تبويبات بالترتيب (اليوم · الملخص · الكيانات · الموارد · الخطة) يتبع محتواها المستوى:
  * الوجهة الأفقية في «منظومة قيمة» ونسخة الكيان داخله، والتبويب ثابت عند تبديل المستوى؛ تبديل التبويب يحمل f_o/f_b؛
- * المسارات القديمة تُبرز تبويبها؛ أيقونات اليوم والورش والإدارة خارج المستوى؛ المحجوب لا يرى المحجوب؛ 390px بلا تمرير أفقي.
+ * المسارات القديمة تُبرز تبويبها؛ و«الكيانات» كل الكيانات دائماً؛ أيقونتا الورش والإدارة خارج المستوى؛ المحجوب لا يرى المحجوب؛ 390px بلا تمرير أفقي.
  *   node tests/e2e/tabs.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  */
 import { createServer } from 'node:http';
@@ -103,18 +103,18 @@ async function clickTab(page, key) {
   await page.locator(`.main-nav .nav-link[data-nav="${key}"]`).click();
   await page.waitForTimeout(700);
 }
-const ORDER = ['today', 'overview', 'hub', 'councils', 'brands', 'resources', 'plan'];   /* T2: «اليوم» أول بند باسمه */
+const ORDER = ['today', 'overview', 'councils', 'resources', 'plan'];   /* T4 ب: «الكيانات» تجمع المجالس والمحافظ والبراندات (المفتاح councils) */
 /* الوجهة الأفقية ← وجهة الكيان */
-/* L4: «المحافظ» تبدأ بـ«كل المحافظ» في المستويين (داخل الكيان مصفّاة به) */
-const TOPV = { today: /^#today/, overview: /^#home/, hub: /^#board(\?f_o=)?$/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
-const ORGV = { today: /^#today/, overview: /^#org\?o=org_m/, hub: /^#board\?f_o=org_m/, councils: /^#councils/, brands: /^#brands/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
+/* «الكيانات» كل الكيانات دائماً، والكيان الواحد صفحته #org */
+const TOPV = { today: /^#today/, overview: /^#home/, councils: /^#councils\?f_o=$/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
+const ORGV = { today: /^#today/, overview: /^#(home|org)\?/, councils: /^#org\?(.*&)?o=org_m/, resources: /^#resources/, plan: /^#roadmap\?pv=year/ };
 
 async function t1(page) {
-  console.log(`${TAG} (1) سبعة تبويبات بالترتيب («اليوم» أولاً)، والأيقونتان خارجها`);
+  console.log(`${TAG} (1) خمسة تبويبات بالترتيب («اليوم» أولاً)، والأيقونتان خارجها`);
   await gotoHash(page, '#lenses?lv=org&f_o=');
-  check((await tabs(page)).join(',') === ORDER.join(','), 'سبعة تبويبات بالترتيب', (await tabs(page)).join(','));
+  check((await tabs(page)).join(',') === ORDER.join(','), 'خمسة تبويبات بالترتيب', (await tabs(page)).join(','));
   const labels = await page.$$eval('.main-nav .nav-link', xs => xs.map(x => x.querySelector('span:not(.nav-badge)').textContent.trim()));
-  check(labels.join('|') === 'اليوم|الملخص|المحافظ|المجالس|البراندات|الموارد|الخطة', 'الأسماء العربية', labels.join('|'));
+  check(labels.join('|') === 'اليوم|الملخص|الكيانات|الموارد|الخطة', 'الأسماء العربية', labels.join('|'));
   const util = await page.$$eval('.util-nav .util-link', xs => xs.map(x => [x.dataset.nav, x.getAttribute('aria-label'), x.getAttribute('title') || '']));
   check(util.map(u => u[0]).join(',') === 'workbench,admin', 'أيقونتا الورش والإدارة («اليوم» صار تبويباً باسمه)', JSON.stringify(util));
   check(util.every(u => u[1] && u[2].startsWith(u[1])), 'لكل أيقونة اسم لقارئ الشاشة وتلميح', JSON.stringify(util));
@@ -137,34 +137,42 @@ async function t2(page) {
     const after = await rootText(page);
     check((k === 'plan' || after !== before) && after.length > 10, `${k}: المحتوى تغيّر`, short(after));
     if (['overview', 'councils'].includes(k)) check(!/مجلس نهر|براند الضفة/.test(after), `${k}: لا عناصر من كيان آخر`, short(after, 300));
-    if (k === 'brands') { const g = await page.locator('.bx-gallery').innerText().catch(() => ''); check(/براند الأفق/.test(g) && !/براند الضفة/.test(g), 'brands: براندات الكيان وحدها (الأساس والمرتبطة)', short(g, 300)); }
+    if (k === 'councils') for (const [t, yes, no] of [['councils', /مجلس الأفق/, /مجلس نهر/], ['portfolios', /محفظة الأفق/, /محفظة نهر/], ['brands', /براند الأفق/, /براند الضفة/]]) {
+      await page.locator(`[data-og-tabs] a[data-tab="${t}"]`).click(); await page.waitForTimeout(600);
+      const g = await page.locator('[data-og-body]').innerText().catch(() => '');
+      check(yes.test(g) && !no.test(g), `الكيان ← ${t}: ما للكيان وحده`, short(g, 300));
+      check(await activeTab(page) === k, `الكيان ← ${t}: «الكيانات» مُضاءة`, await activeTab(page));
+    }
+    if (k === 'councils') await gotoHash(page, '#org?o=org_m&f_o=org_m');
     await crumb(page, 'top', 'منظومة قيمة');
     h = await hashOf(page);
     check(await activeTab(page) === k, `${k}: العودة إلى القمة تبقي التبويب`, await activeTab(page) + ' ' + h);
-    if (k !== 'brands' && k !== 'resources' && k !== 'plan') check(TOPV[k].test(h), `${k}: والوجهة الأفقية تعود`, h);
+    if (k !== 'resources' && k !== 'plan') check(TOPV[k].test(h), `${k}: والوجهة الأفقية تعود`, h);
   }
 }
 
 async function t3(page) {
   console.log(`${TAG} (3) تبديل التبويب يبقي المستوى في الرابط`);
-  await gotoHash(page, '#board?f_o=org_m&f_b=br_a');
   for (const k of ORDER) {
+    await gotoHash(page, '#board?f_o=org_m&f_b=br_a');
     await clickTab(page, k);
     const h = await hashOf(page);
-    check(/f_o=org_m/.test(h) && /f_b=br_a/.test(h), `${k}: f_o وf_b محمولان`, h);
+    if (k === 'councils') check(/f_o=$/.test(h) && !/f_b=br_a/.test(h), 'councils: كل الكيانات دائماً، بلا الكيان ولا براندة', h);
+    else check(/f_o=org_m/.test(h) && /f_b=br_a/.test(h), `${k}: f_o وf_b محمولان`, h);
     check(await activeTab(page) === k, `${k}: مُبرز`, await activeTab(page));
   }
   await gotoHash(page, '#seats?f_o=org_m');
-  const sub = await page.$$eval('#section-tabs a.hub-tab', xs => xs.map(x => x.getAttribute('href')));
-  check(sub.length >= 4 && sub.every(x => /f_o=org_m/.test(x)), 'روابط الشريط الفرعي تحمل المستوى', sub.join(' '));
+  check(/^#org\?.*o=org_m.*tab=councils|^#org\?.*tab=councils.*o=org_m/.test(await hashOf(page)), '#seats?f_o=org_m ← مجالس الكيان', await hashOf(page));
+  const sub = await page.$$eval('[data-og-tabs] a', xs => xs.map(x => x.getAttribute('href')));
+  check(sub.length === 4 && sub.every(x => /f_o=org_m/.test(x)), 'تبويبات الكيان الأربعة تحمل المستوى', sub.join(' '));
   await gotoHash(page, '#board?f_o=&f_b=');
 }
 
 async function t4(page) {
   console.log(`${TAG} (4) المسارات القديمة تُبرز تبويبها`);
-  const R = { '#lenses': 'hub', '#tree?mode=big': 'hub', '#councils': 'councils', '#brands': 'brands', '#map': 'hub', '#seats': 'councils', '#reqs': 'councils',
-    '#roadmap?view=board': 'plan', '#lenses?lv=council': 'councils', '#lenses?lv=org': 'overview', '#board': 'hub', '#structure': 'hub', '#relations': 'hub', '#orbit': 'councils',
-    '#resources': 'resources', '#snapshots': 'admin', '#matrix': 'brands', '#org?o=org_n': 'overview' };
+  const R = { '#lenses': 'councils', '#tree?mode=big': 'councils', '#councils': 'councils', '#brands': 'councils', '#map': 'councils', '#seats': 'councils', '#reqs': 'councils',
+    '#roadmap?view=board': 'plan', '#lenses?lv=council': 'councils', '#lenses?lv=org': 'overview', '#board': 'councils', '#structure': 'councils', '#relations': 'councils', '#orbit': 'councils',
+    '#resources': 'resources', '#snapshots': 'admin', '#matrix': 'councils', '#risks': 'councils', '#entities': 'councils', '#org?o=org_n': 'councils', '#structure?fh=late&f_o=': 'overview', '#structure?fh=late&f_o=&bk=councils': 'councils' };
   for (const [h, k] of Object.entries(R)) {
     await gotoHash(page, h);
     check(await activeTab(page) === k, `${h} ← ${k}`, await activeTab(page));
@@ -186,7 +194,7 @@ async function t5(page) {
     check(await activeTab(page) === k, `${k}: الأيقونة مُبرزة ولا تبويب`, await activeTab(page));
     check(await page.locator('#level-bar[data-outside="1"]').count() === (inLevel ? 0 : 1), `${k}: ${inLevel ? 'داخل المستوى' : '«خارج المستوى»'}`, await bar(page));
   }
-  const href = await page.locator('.main-nav .nav-link[data-nav="councils"]').getAttribute('href');
+  const href = await page.locator('.main-nav .nav-link[data-nav="overview"]').getAttribute('href');
   check(/f_o=org_m/.test(href), 'من خارج المستوى تعود التبويبات إلى آخر مستوى', href);
   await page.locator('.main-nav .nav-link[data-nav="today"]').focus();
   await page.keyboard.press('Enter');
@@ -202,7 +210,7 @@ async function t6(page, vp) {
     check(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${h}: لا تمرير أفقي`);
   }
   const boxes = await page.$$eval('.main-nav .nav-link, .util-nav .util-link', xs => xs.map(x => { const r = x.getBoundingClientRect(); return [x.dataset.nav, Math.round(r.left), Math.round(r.right), r.width > 0]; }));
-  check(boxes.length === 9 && boxes.every(b => b[3] && b[1] >= -1 && b[2] <= vp.width + 1), 'التبويبات الستة والأيقونات الثلاث داخل الشاشة', JSON.stringify(boxes));
+  check(boxes.length === 7 && boxes.every(b => b[3] && b[1] >= -1 && b[2] <= vp.width + 1), 'التبويبات الخمسة والأيقونتان داخل الشاشة', JSON.stringify(boxes));
 }
 
 async function t7(page) {
@@ -211,14 +219,14 @@ async function t7(page) {
   await page.reload();
   await page.waitForSelector('#app-root > *', { timeout: 15000 });
   await page.waitForTimeout(500);
-  check((await tabs(page)).join(',') === 'today,councils,brands,resources', 'بلا هيكل ولا محافظ: اليوم والمجالس والبراندات والموارد وحدها', (await tabs(page)).join(','));
+  check((await tabs(page)).join(',') === 'today,councils,resources', 'بلا هيكل ولا محافظ: اليوم والكيانات والموارد وحدها', (await tabs(page)).join(','));
   const util = await page.$$eval('.util-nav .util-link', xs => xs.map(x => x.dataset.nav));
   check(util.join(',') === '', 'الورش للكاتب والإدارة لمن يرى الهيكل', util.join(','));
   const ch = await page.locator('.main-nav .nav-link[data-nav="councils"]').getAttribute('href');
-  check(/^#councils/.test(ch), 'المجالس تفتح أول صفحة مسموحة', ch);
+  check(/^#councils/.test(ch), '«الكيانات» تفتح أول صفحة مسموحة', ch);
   await gotoHash(page, '#seats');
   const sub = await page.$$eval('#section-tabs a.hub-tab', xs => xs.map(x => x.dataset.tab));
-  check(sub.includes('seats') && !sub.includes('clens'), 'الشريط الفرعي للمجالس يُخفي «بالنوع» المحجوب', sub.join(','));
+  check(sub.join(',') === 'entities,councils,brands', 'الشريط الفرعي يُخفي «كل المحافظ» المحجوب', sub.join(','));
   await page.evaluate(() => document.querySelectorAll('.toast').forEach(t => t.remove()));
   await gotoHash(page, '#board');
   await page.waitForTimeout(300);

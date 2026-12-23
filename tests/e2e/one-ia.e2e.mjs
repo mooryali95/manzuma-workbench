@@ -1,7 +1,7 @@
 /**
  * tests/e2e/one-ia.e2e.mjs  (T2 «هيكل واحد للوضعين»)
  * الأسماء والوجهات والمسارات نفسها في «القيادة» و«التشغيل»؛ البداية تختلف (الملخص #home / اليوم #today)؛
- * «اليوم» أول بند باسمه (وفي الشريط السفلي على الهاتف)؛ لا شريط «صفحة تشغيل» ولا تحويل بالوضع (#entities، #lenses، #tasks)؛
+ * «اليوم» أول بند باسمه (وفي الشريط السفلي على الهاتف)؛ لا شريط «صفحة تشغيل» ولا تحويل بالوضع (#councils، #map، #tasks)؛
  * صفحة التشغيل في «القيادة» تُقرأ بلا أفعال تعديل، والتبديل يعيدها؛ سطر الشرح تحت المفتاح؛ الوضع لا يمنح صلاحية؛ 390px.
  *   node tests/e2e/one-ia.e2e.mjs
  */
@@ -76,7 +76,6 @@ const hashNow = (page) => page.evaluate(() => location.hash.replace(/([?&])f_o=(
 /* التنقل كما يراه المستخدم: المفتاح والاسم والوجهة (بلا معاملات النطاق) */
 const navSig = (page) => page.$$eval('.main-nav .nav-link[data-nav], .util-nav .util-link[data-nav]', xs => xs.filter(x => !x.hidden && x.offsetParent !== null)
   .map(x => `${x.dataset.nav}|${(x.querySelector('span:not(.nav-badge):not(.util-tx)') || x.querySelector('.util-tx') || x).textContent.trim()}|${(x.getAttribute('href') || '').split('?')[0]}`).join(' · '));
-/* T5: الظاهر وبنود «المزيد ▾» معاً */
 const subSig = (page) => page.$$eval('#section-tabs [data-tab]', xs => xs.map(x => x.dataset.tab + '|' + (x.getAttribute('href') || '').split('?')[0]).join(','));
 const modeNow = (page) => page.evaluate(() => document.body.dataset.navMode);
 async function setMode(page, m) {
@@ -100,7 +99,7 @@ const noBanner = async (page, what) => {
   const t = await page.locator('#app-root, #section-tabs, #shell-header').allInnerTexts().then(x => x.join(' '));
   check(!/صفحة تشغيل|العودة إلى نظرة|انتقل إلى التشغيل/.test(t), `${what}: لا نص طريق مسدود`);
 };
-const OPS_PAGES = ['#seats', '#reqs', '#resources', '#matrix', '#map?mt=rel', '#map',   /* T5: «العلاقات» وضع في الخريطة */ '#build', '#tags', '#admin?tab=works', '#workshops', '#lenses?lv=pf', '#today?dk=tasks', '#today?dk=projects'];
+const OPS_PAGES = ['#reqs?tpl=1', '#resources', '#matrix', '#orbit', '#map?mt=rel', '#map',   /* T5: «العلاقات» وضع في الخريطة */ '#build', '#tags', '#admin?tab=works', '#workshops', '#today?dk=tasks', '#today?dk=projects'];
 
 async function boot(browser, vp, extra = null) {
   const ctx = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
@@ -157,7 +156,7 @@ async function run(browser, vp) {
     const tb = await today.boundingBox();
     check(box && box.y + box.height >= vp.height - 2 && tb && tb.x + tb.width >= box.x + box.width - tb.width - 2, '390px: «اليوم» أول بند في الشريط السفلي (يمين RTL)', JSON.stringify({ box, tb }));
   }
-  for (const h of ['#councils', '#home', '#board', '#brands', '#entities']) {
+  for (const h of ['#councils', '#councils?gv=councils', '#councils?gv=pf', '#home', '#board', '#brands', '#entities']) {
     await setMode(page, 'lead'); await gotoHash(page, h);
     const l = await subSig(page), lh = await hashNow(page);
     await setMode(page, 'ops'); await gotoHash(page, h);
@@ -169,9 +168,9 @@ async function run(browser, vp) {
   for (const m of ['lead', 'ops']) {
     await setMode(page, m);
     await gotoHash(page, '#entities');
-    check(await hashNow(page) === '#entities' && await page.locator('[data-entities], [data-entities-empty]').count() > 0, `${m}: #entities صفحة «الكيانات»`, await hashNow(page));
+    check((await hashNow(page)).startsWith('#councils?f_o=') && await page.locator('[data-entities]').count() > 0, `${m}: #entities ← «الكيانات»`, await hashNow(page));
     await gotoHash(page, '#lenses?lv=pf');
-    check((await hashNow(page)).startsWith('#lenses'), `${m}: #lenses?lv=pf تبقى «عبر الكيانات»`, await hashNow(page));
+    check((await hashNow(page)).startsWith('#councils?gv=pf') && await page.locator('[data-portfolio-list]').count() === 1, `${m}: #lenses?lv=pf ← «كل المحافظ»`, await hashNow(page));
     await gotoHash(page, '#tasks');
     check((await hashNow(page)).startsWith('#today') && /dk=tasks/.test(await hashNow(page)) && await page.locator('[data-desk="tasks"]').count() === 1, `${m}: #tasks ← #today?dk=tasks`, await hashNow(page));
     await gotoHash(page, '#governance');
@@ -180,7 +179,7 @@ async function run(browser, vp) {
 
   console.log(`${TAG} (4) القيادة: صفحة التشغيل تُقرأ بلا شريط ولا تحويل ولا أفعال تعديل`);
   await setMode(page, 'lead');
-  check(await page.locator('#btn-new').isHidden() && await page.locator('.tools-menu').isHidden(), 'القيادة: لا «＋ إضافة» ولا ⚙');
+  check(await page.locator('#btn-new').isHidden() && await page.locator('[data-ops-tools] [data-optool], [data-ops-tools] a:not([hidden]), [data-optools-group="build"]').evaluateAll(xs => xs.every(x => !x.getClientRects().length)), 'القيادة: لا «＋ إضافة» ولا صيانة في ⚙');
   for (const h of OPS_PAGES) {
     await gotoHash(page, h);
     check(await hashNow(page) === h, `${h}: المسار كما هو (لا تحويل)`, await hashNow(page));
@@ -190,8 +189,8 @@ async function run(browser, vp) {
     check(m.length === 0, `${h}: لا أفعال تعديل ظاهرة`, m.join(' | '));
   }
   console.log(`${TAG} (4b) الفلاتر والإغلاق باقية، والأفعال المعلَّمة مخفية، والبوابة ترفض الكتابة`);
-  await gotoHash(page, '#reqs');
-  check(await page.locator('.rq-f input[type="checkbox"][data-f="qo"]').isVisible(), '#reqs: خانة الفلتر «المتأخر فقط» باقية');
+  await gotoHash(page, '#reqs?ql=type');
+  check(await page.locator('#app-root input[type="checkbox"][data-f="qo"]').isVisible(), '#reqs ← عرض المتطلبات: خانة الفلتر «المتأخر فقط» باقية', await hashNow(page));
   await gotoHash(page, '#map?mt=rel');
   check(await page.$$eval('#app-root input[type="checkbox"]', xs => xs.some(x => x.getClientRects().length)), 'خريطة العلاقات: خانات الفلتر باقية');
   await gotoHash(page, '#map?mt=graph');
@@ -202,18 +201,17 @@ async function run(browser, vp) {
   check(await page.locator('.toast', { hasText: 'التعديل من «التشغيل»' }).count() > 0, 'الرفض برسالة هادئة «التعديل من «التشغيل»»');
   await gotoHash(page, '#workbench');
   check(await page.$$eval('#app-root [data-remove]', xs => xs.every(x => !x.getClientRects().length)), 'التشكيلات: «×» الإزالة مخفية');
-  await gotoHash(page, '#lenses?lv=pf');
-  const cell = page.locator('#app-root [data-cell]').first();
-  if (await cell.count()) { await cell.click().catch(() => {}); await page.waitForTimeout(400); }
-  const lnClose = page.locator('.ln-dh [data-close]');
-  if (await lnClose.count()) check(await lnClose.isVisible(), '«عبر الكيانات»: «إغلاق» ظاهر (ليس فعل تعديل)');
+  await gotoHash(page, '#councils?gv=pf');
+  const row = page.locator('[data-pf-works] summary').first();
+  if (await row.count()) { await row.click(); await page.waitForTimeout(300); check(await page.locator('[data-pf-works][open] [data-work]').count() > 0, '«كل المحافظ»: فتح أعمال المحفظة باقٍ في القراءة'); }
   await gotoHash(page, '#home');
   await page.keyboard.press('c'); await page.waitForTimeout(400);
   check(await page.locator('.modal[data-open="true"]').count() === 0, 'الاختصار c لا يفتح الإنشاء في القيادة');
-  for (const h of ['#home', '#board', '#councils', '#roadmap?pv=year', '#entities', '#today']) {
+  for (const h of ['#home', '#board', '#councils', '#councils?gv=councils', '#councils?gv=pf', '#roadmap?pv=year', '#today']) {
     await gotoHash(page, h);
     await noBanner(page, h);
     check(await page.locator('#app-root[data-ro]').count() === 0, `${h}: صفحة قراءة بأفعال القرار (لا قناع)`);
+    if (h.startsWith('#councils')) { const x = await mutating(page); check(!x.length, `${h}: وبلا أفعال تعديل ظاهرة`, x.join(' | ')); }
   }
   await gotoHash(page, '#build');
   if (narrow) await noHScroll('القيادة #build');
@@ -244,7 +242,7 @@ async function run(browser, vp) {
   }
   for (const m of ['lead', 'ops']) {
     await setMode(page, m);
-    for (const h of ['#home', '#today', '#seats']) { await gotoHash(page, h); await noHScroll(`${m} ${h}`); }
+    for (const h of ['#home', '#today', '#councils', '#councils?gv=councils']) { await gotoHash(page, h); await noHScroll(`${m} ${h}`); }
   }
   if (errs.length) fail(`أخطاء JavaScript: ${errs.join(' | ').slice(0, 400)}`);
   await ctx.close();

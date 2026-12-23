@@ -117,7 +117,7 @@ async function setMode(page, mode) { await page.evaluate(m => localStorage.setIt
 
 async function qa(page) {
   console.log(`${TAG} (a) صفوف الطابور = «ينتظر قراري»، ورابط «الطابور ←»`);
-  for (const [h, qh] of [['#home?f_o=', '#queue?f_o='], ['#org?o=org_c&f_o=org_c', '#queue?f_o=org_c'], ['#org?o=org_m&f_o=org_m', '#queue?f_o=org_m']]) {
+  for (const [h, qh] of [['#home?f_o=', '#queue?f_o='], ['#home?f_o=org_c', '#queue?f_o=org_c'], ['#home?f_o=org_m', '#queue?f_o=org_m']]) {
     const n = await needN(page, h);
     const link = await page.locator('[data-ck-queue]').getAttribute('href').catch(() => '');
     /* R3: الرابط يحمل سياق «نظرة» (الفترة الفعلية) فيعدّ الطابور بها؛ والمستوى كما هو */
@@ -262,7 +262,7 @@ async function qf(page) {
   await gotoHash(page, '#home?f_o=');
   check(!(await page.locator('#btn-tools').isVisible()), 'القيادة: بلا «الأدوات»');
   const tabs = await page.$$eval('.main-nav .nav-link', xs => xs.filter(x => !x.hidden).map(x => x.dataset.nav));
-  check(tabs.join(',') === 'today,overview,hub,councils,brands,resources,plan', 'T2: القيادة بالتبويبات نفسها («اليوم» أولاً)', tabs.join(','));
+  check(tabs.join(',') === 'today,overview,councils,resources,plan', 'T2: القيادة بالتبويبات نفسها («اليوم» أولاً)', tabs.join(','));
   await queue(page, '#queue?f_o=');
   check(await page.locator('#ops-banner').count() === 0 && /^#today\?dk=queue/.test(await hash(page)), 'الطابور في القيادة قسم المكتب نفسه بلا شريط «صفحة تشغيل»', await hash(page));
   check(await page.locator('[data-queue-row]').count() > 0, 'القيادة: صفوف الطابور تُقرأ');

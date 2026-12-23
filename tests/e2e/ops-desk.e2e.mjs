@@ -289,9 +289,9 @@ try {
     const at = await page.$$eval('.adm-tabs [data-tab]', xs => xs.map(x => x.dataset.tab));
     check(!at.includes('structure') && !at.includes('tags') && at.includes('works') && at.includes('archive'), '«الإدارة» صيانة وحدها (بلا الهيكل والوسوم)', at.join(','));
     await go(page, '#map');
-    /* T5: «إعداد الهيكل» بيت واحد: في «المزيد ▾» من شريط «المحافظ»، و«الوسوم» قسم داخله */
-    await waitFn(page, () => !!document.querySelector('#section-tabs [data-hub-more] a[href^="#build"]'));
-    check(await page.locator('#section-tabs [data-hub-more] a[href^="#build"]').count() === 1 && await page.locator('#section-tabs a[href^="#tags"]').count() === 0, '«إعداد الهيكل» في «المزيد» من شريط «المحافظ» (والوسوم داخله لا تبويباً)');
+    /* T5: «إعداد الهيكل» بيت واحد: في قائمة ⚙، و«الوسوم» قسم داخله */
+    await waitFn(page, () => !!document.querySelector('#tools-pop [data-optool="build"]'));
+    check(await page.locator('#tools-pop a[href^="#build"]').count() === 1 && await page.locator('#section-tabs a[href^="#tags"], #tools-pop [data-optool="tags"]').count() === 0, '«إعداد الهيكل» مرة واحدة في ⚙ (والوسوم داخله)');
     await go(page, '#build');
     await waitFn(page, () => !!document.querySelector('[data-ops-tool="build"] a[href^="#tags"]'));
     check(await page.locator('[data-ops-tool="build"] a[href^="#tags"]').count() >= 1, '«الوسوم والبراندات» قسم داخل «إعداد الهيكل»');

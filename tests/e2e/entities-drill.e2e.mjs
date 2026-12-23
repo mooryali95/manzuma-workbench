@@ -1,9 +1,9 @@
 /**
  * tests/e2e/entities-drill.e2e.mjs  (R4 «الكيانات والتفصيل»)
- * T2: تنقل واحد في الوضعين، و«الكيانات» (#entities) تحت «الملخص» بلا تحويل بالوضع؛ بطاقات الكيانات بأرقام = «الملخص» للكيان؛
+ * تنقل واحد في الوضعين، و«الكيانات» تبويب (#entities القديم ← #councils)؛ صفوف الكيانات بأرقام = «الملخص» للكيان؛
  * شبكة المحافظ × المجالس وعدد الخلية = صفوف الدرج؛ «أنشأ / أنشأه» في الاتجاهين وفي الشبكة؛ الدرج (فتح/Esc/رجوع/
  * إعادة تحميل/«افتح في التشغيل») بإتاحته؛ نطاق البراند f_b (داخل الكيان وفي القمة)؛ تحويل المسارات القديمة؛
- * التشغيل بتبويباته الستة كما هو؛ 390px ورقة سفلية بلا تمرير أفقي.
+ * شبكة المجالس × المحافظ في صفحة الكيان (tab=portfolios&by=council)؛ التشغيل بتبويباته نفسها؛ 390px ورقة سفلية بلا تمرير أفقي.
  *   node tests/e2e/entities-drill.e2e.mjs   (R4_SHOTS=<مجلد> لالتقاط الصور)
  */
 import { createServer } from 'node:http';
@@ -74,6 +74,7 @@ async function go(page, h, ready = '#app-root > *') {
   await page.waitForSelector(ready, { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(250);
 }
+const GRID = '#org?o=org_m&f_o=org_m&tab=portfolios&by=council';
 const ddOpen = (page) => page.evaluate(() => !!document.querySelector('.dd-root .dd[role="dialog"]'));
 const ddRows = (page) => page.$$eval('.dd [data-dd-list] > li', xs => xs.length);
 const ddCount = (page) => page.$eval('.dd [data-dd-count]', x => Number(x.dataset.ddCount)).catch(() => -1);
@@ -107,37 +108,38 @@ async function run(vp) {
   }, FIXTURE);
   const page = await boot(ctx, '#home?f_o=', 'lead');
 
-  console.log(`${TAG} (1) التنقل الواحد، و«الكيانات» في شريط «الملخص»`);
-  check(await shownTabs(page) === 'today,overview,hub,councils,brands,resources,plan', 'اليوم · الملخص · المحافظ · المجالس · البراندات · الموارد · الخطة', await shownTabs(page));
-  if (!narrow) check(/^.*اليوم.*،.*الملخص.*،.*المحافظ.*،.*المجالس.*،.*الخطة.*$/.test(await tabLabels(page)), 'التسميات بالعربية بالترتيب', await tabLabels(page));
-  check(await page.$$eval('#section-tabs a.hub-tab[data-tab="entities"]', xs => xs.length === 1 && /^#entities/.test(xs[0].getAttribute('href'))), '«الكيانات» تبويب فرعي تحت «الملخص» ← #entities');
+  console.log(`${TAG} (1) التنقل الواحد، و«الكيانات» تبويب`);
+  check(await shownTabs(page) === 'today,overview,councils,resources,plan', 'اليوم · الملخص · الكيانات · الموارد · الخطة', await shownTabs(page));
+  if (!narrow) check(/^.*اليوم.*،.*الملخص.*،.*الكيانات.*،.*الموارد.*،.*الخطة.*$/.test(await tabLabels(page)), 'التسميات بالعربية بالترتيب', await tabLabels(page));
+  check(await page.$eval('.main-nav .nav-link[data-nav="councils"]', x => x.getAttribute('href')) === '#councils?f_o=', '«الكيانات» ← كل الكيانات');
 
-  console.log(`${TAG} (2) بطاقات الكيانات في القمة: الأرقام = «الملخص» للكيان`);
+  console.log(`${TAG} (2) صفوف الكيانات في القمة: الأرقام = «الملخص» للكيان`);
   await go(page, '#entities?f_o=', '[data-entities="top"]');
+  check((await hashNow(page)).startsWith('#councils?f_o='), '#entities القديم ← «الكيانات»', await hashNow(page));
   const cards = await page.$$eval('[data-entity]', xs => xs.map(x => ({ id: x.dataset.entity, nums: Object.fromEntries([...x.querySelectorAll('[data-entity-num]')].map(a => [a.dataset.entityNum, Number(a.dataset.n)])),
-    verdict: !!x.querySelector('[data-entity-verdict]'), pfs: !!x.querySelector('h4'), progress: x.querySelectorAll('.en-prog').length, brands: !!x.querySelector('[data-brands], .it-muted') })));
+    verdict: !!x.querySelector('[data-entity-verdict]'), pfs: !!x.querySelector('[data-pkind]'), progress: /مقاعد \d+\/\d+/.test(x.textContent) && /متطلبات \d+\/\d+/.test(x.textContent) })));
   check(cards.map(c => c.id).join(',') === 'org_m,org_y,org_n', 'بطاقة لكل كيان بترتيبه', cards.map(c => c.id).join(','));
-  check(cards.every(c => c.verdict && c.pfs && c.progress === 2 && c.brands), 'كل بطاقة: الحكم والمحافظ وتقدّم المقاعد والمتطلبات والبراندات');
+  check(cards.every(c => c.verdict && c.pfs && c.progress), 'كل صف: الحكم والمحافظ وتقدّم المقاعد والمتطلبات', JSON.stringify(cards));
   for (const c of cards) {
-    await go(page, `#org?o=${c.id}&f_o=${c.id}`, '[data-exec-num]');
+    await go(page, `#home?f_o=${c.id}`, '[data-exec-num]');
     const home = await page.$$eval('[data-exec-num]', xs => Object.fromEntries(xs.map(a => [a.dataset.execNum, Number(a.dataset.n)])));
     check(JSON.stringify(home) === JSON.stringify(c.nums), `${c.id}: أرقام البطاقة = «الملخص» (${JSON.stringify(c.nums)})`, JSON.stringify(home));
   }
   check(cards.find(c => c.id === 'org_m')?.nums.late === 3, 'منظومة: ثلاثة متأخرة (تأسيس أ وب ومشترك منظومة)', JSON.stringify(cards.find(c => c.id === 'org_m')?.nums));
 
   console.log(`${TAG} (3) أنشأ / أنشأه في الاتجاهين وقابلة للنقر`);
-  await go(page, '#entities?f_o=', '[data-entities="top"]');
-  const madeTxt = await page.$eval('[data-entity="org_m"] [data-created]', x => x.textContent.replace(/\s+/g, ' ')).catch(() => '');
+  /* «أنشأ / أنشأه» في نظرة الكيان («عن الكيان»)؛ وفي صف الكيان لمن بلا «المحافظ» وحده (9c) */
+  await go(page, '#org?o=org_m&f_o=org_m', '[data-og-about]');
+  const madeTxt = await page.$eval('[data-og-about] [data-created]', x => x.textContent.replace(/\s+/g, ' ')).catch(() => '');
   check(/أنشأ:\s*الأهلية للأيتام/.test(madeTxt) && /من منتج منتج الرعاية/.test(madeTxt) && /2026/.test(madeTxt), 'الأم: «أنشأ: الأهلية للأيتام (من منتج … · التاريخ)»', madeTxt);
-  const byTxt = await page.$eval('[data-entity="org_y"] [data-created]', x => x.textContent.replace(/\s+/g, ' ')).catch(() => '');
-  check(/أنشأه:\s*منظومة/.test(byTxt), 'الابن: «أنشأه: منظومة»', byTxt);
   check(/براند مشترك · أنشأه:\s*نهر/.test(madeTxt), 'علاقة البراند: المرتبط يرى «◆ البراند · أنشأه: نهر»', madeTxt);
-  await page.click('[data-entity="org_y"] [data-created] a');
+  await go(page, '#org?o=org_y&f_o=org_y', '[data-og-about]');
+  const byTxt = await page.$eval('[data-og-about] [data-created]', x => x.textContent.replace(/\s+/g, ' ')).catch(() => '');
+  check(/أنشأه:\s*منظومة/.test(byTxt), 'الابن: «أنشأه: منظومة»', byTxt);
+  await page.click('[data-og-about] summary');
+  await page.click('[data-og-about] [data-created-dir="by"] a');
   await settle(page, () => location.hash.startsWith('#org?o=org_m'));
-  check((await hashNow(page)).startsWith('#org?o=org_m'), '«أنشأه» رابط إلى بيت الأم', await hashNow(page));
-  await page.waitForSelector('.og-page [data-created]', { timeout: 5000 }).catch(() => {});
-  const orgPage = await page.$eval('.og-page [data-created]', x => x.textContent).catch(() => '');
-  check(/أنشأ:\s*الأهلية للأيتام/.test(orgPage), 'صفحة الكيان (الملخص) تحمل «أنشأ»', orgPage.slice(0, 80));
+  check((await hashNow(page)).startsWith('#org?o=org_m'), '«أنشأه» رابط إلى صفحة الأم', await hashNow(page));
   await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'ops'));
   await page.reload(); await page.waitForSelector('#app-root > *'); await page.waitForTimeout(300);
   await go(page, '#map?mt=graph&f_o=', '.nm-org');
@@ -149,25 +151,25 @@ async function run(vp) {
     check(await page.$('path.nm-e-created[data-from="org:org_m"][data-to="org:org_y"]') !== null, 'الشبكة: حافة «أنشأ» من الأم إلى الابن');
   }
 
-  console.log(`${TAG} (4) التشغيل: التبويبات نفسها، و#entities الصفحة نفسها (لا تحويل بالوضع)`);
-  check((await shownTabs(page)) === 'today,overview,hub,councils,brands,resources,plan', 'التشغيل: التبويبات نفسها', await shownTabs(page));
+  console.log(`${TAG} (4) التشغيل: التبويبات نفسها، و«الكيانات» الصفحة نفسها (لا تحويل بالوضع)`);
+  check((await shownTabs(page)) === 'today,overview,councils,resources,plan', 'التشغيل: التبويبات نفسها', await shownTabs(page));
   await go(page, '#entities?f_o=');
   await settle(page, () => !!document.querySelector('[data-entities]'));
-  check((await hashNow(page)).startsWith('#entities') && await page.locator('[data-entities]').count() > 0, 'التشغيل: #entities صفحة «الكيانات» نفسها', await hashNow(page));
+  check((await hashNow(page)).startsWith('#councils?f_o=') && await page.locator('[data-entities]').count() > 0, 'التشغيل: #entities ← «الكيانات» نفسها', await hashNow(page));
   await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead'));
   await page.reload(); await page.waitForSelector('#app-root > *'); await page.waitForTimeout(300);
 
-  console.log(`${TAG} (5) المسارات القديمة في القيادة: «الحوكمة» ← المجالس/المحافظ، و«عبر الكيانات» صفحتها`);
-  for (const [from, to] of [['#lenses?lv=pf&f_o=', '#lenses?lv=pf'], ['#governance?gt=pf', '#board'], ['#governance', '#councils']]) {
+  console.log(`${TAG} (5) المسارات القديمة في القيادة: «الحوكمة» و«عبر الكيانات» ← أزرار «الكيانات»`);
+  for (const [from, to] of [['#lenses?lv=pf&f_o=', '#councils?gv=pf'], ['#governance?gt=pf', '#board'], ['#governance', '#councils?gv=councils']]) {
     await go(page, from);
     await settle(page, (t) => location.hash.startsWith(t), to);
     check((await hashNow(page)).startsWith(to), `${from} ← ${to}`, await hashNow(page));
   }
   await go(page, '#councils');
-  check(await page.$('#section-tabs [data-gov-tabs]') === null && await page.$('#section-tabs a.hub-tab[data-tab="councils"].on') !== null, 'المجالس: شريطها الفرعي (لا «الحوكمة»)');
-  check(await page.$eval('.main-nav .nav-link.active', x => x.dataset.nav).catch(() => '') === 'councils', '«المجالس» نشطة على #councils');
+  check(await page.$('#section-tabs [data-gov-tabs]') === null && await page.$('#section-tabs a.hub-tab[data-tab="entities"].on') !== null, 'الكيانات: شريطها بأزراره (لا «الحوكمة»)');
+  check(await page.$eval('.main-nav .nav-link.active', x => x.dataset.nav).catch(() => '') === 'councils', '«الكيانات» نشطة على #councils');
   await go(page, '#board');
-  check(await page.$eval('.main-nav .nav-link.active', x => x.dataset.nav).catch(() => '') === 'hub' && await page.$('#section-tabs a.hub-tab[data-tab="board"].on') !== null, '«المحافظ» نشطة على #board');
+  check(await page.$eval('.main-nav .nav-link.active', x => x.dataset.nav).catch(() => '') === 'councils' && await page.$('#section-tabs a.hub-tab') === null, '«الكيانات» نشطة على #board، بلا شريط فوقها');
   check(await page.locator('#ops-banner').count() === 0, 'لا شريط «صفحة تشغيل»');
   /* بطاقة المحفظة في الحوكمة تفتح الدرج لا صفحة المحفظة */
   await page.click('[data-lead-card="pf_m1"]');
@@ -178,7 +180,7 @@ async function run(vp) {
   await settle(page, () => !document.querySelector('.dd-root'));
 
   console.log(`${TAG} (6) شبكة الكيان: عدد الخلية = صفوف الدرج`);
-  await go(page, '#entities?f_o=org_m', '[data-grid]');
+  await go(page, GRID, '[data-grid]');
   const grid = await page.$$eval('[data-grid] td[data-cell]', xs => xs.map(x => ({ k: x.dataset.cell, n: Number(x.dataset.n), tone: x.dataset.tone || '' })));
   const rowsK = await page.$$eval('[data-grid] tbody tr', xs => xs.map(x => x.dataset.kind).join(','));
   const colsC = await page.$$eval('[data-grid] thead th[data-council]', xs => xs.map(x => x.dataset.council).join(','));
@@ -188,7 +190,7 @@ async function run(vp) {
   check(cellOf('founding|c_m1').n === 2 && cellOf('founding|c_m1').tone === 'late', 'تأسيس × مجلس التأسيس: 2 بلون «متأخر»', JSON.stringify(cellOf('founding|c_m1')));
   check(cellOf('growth|c_m2').n === 1 && cellOf('vision|c_m2').n === 1 && cellOf('growth|c_ms').n === 2, 'بقية الخلايا', JSON.stringify(grid));
   for (const g of grid.filter(x => x.n > 0)) {
-    await page.click(`[data-grid] td[data-cell="${g.k}"] button`);
+    await page.click(`[data-grid] td[data-cell="${g.k}"] a`);
     await settle(page, () => !!document.querySelector('.dd [data-dd-list]'));
     await settle(page, (n) => document.querySelectorAll('.dd [data-dd-list] > li').length === n, g.n, 3000);
     check(await ddRows(page) === g.n && await ddCount(page) === g.n, `${g.k}: الدرج ${g.n} صفوف`, `${await ddRows(page)}/${await ddCount(page)}`);
@@ -197,7 +199,7 @@ async function run(vp) {
   }
 
   console.log(`${TAG} (7) الدرج: فتح، إتاحة، Esc، رجوع، إعادة تحميل، «افتح في التشغيل»`);
-  await page.click('[data-grid] td[data-cell="founding|c_m1"] button');
+  await page.click('[data-grid] td[data-cell="founding|c_m1"] a');
   await settle(page, () => !!document.querySelector('.dd-root'));
   check(/[?&]dr=cell%3Afounding%7Cc_m1|dr=cell:founding\|c_m1/.test(decodeURIComponent(await hashNow(page))) || /dr=cell/.test(await hashNow(page)), 'الحالة في الرابط (dr=…)', await hashNow(page));
   const a11y = await page.evaluate(() => { const d = document.querySelector('.dd'); return { role: d.getAttribute('role'), modal: d.getAttribute('aria-modal'), label: !!document.getElementById(d.getAttribute('aria-labelledby')), focusIn: d.contains(document.activeElement), inert: document.querySelector('#app-root')?.closest('[inert]') !== null || document.querySelector('#app')?.hasAttribute('inert') }; });
@@ -221,9 +223,9 @@ async function run(vp) {
   await page.keyboard.press('Escape');
   await settle(page, () => !document.querySelector('.dd-root'));
   check(!(await ddOpen(page)) && !/dr=/.test(await hashNow(page)), 'فتح ← تعمّق داخل الدرج ← Esc واحد يغلقه كاملاً', await hashNow(page));
-  check((await hashNow(page)).startsWith('#entities?f_o=org_m'), 'العودة إلى الصفحة قبل الدرج', await hashNow(page) + ' len=' + preDrawer);
+  check((await hashNow(page)).startsWith('#org?o=org_m') && /by=council/.test(await hashNow(page)), 'العودة إلى الصفحة قبل الدرج', await hashNow(page) + ' len=' + preDrawer);
   /* P1b (task-06): الرجوع من العمل يعيد القائمة، والرجوع منها يغلق الدرج */
-  await page.click('[data-grid] td[data-cell="founding|c_m1"] button');
+  await page.click('[data-grid] td[data-cell="founding|c_m1"] a');
   await settle(page, () => !!document.querySelector('.dd [data-dd-list]'));
   await page.click('.dd [data-dd-list] > li:first-child .dd-open');
   await settle(page, () => document.querySelector('.dd')?.dataset.ddType === 'w');
@@ -233,7 +235,7 @@ async function run(vp) {
   await page.goBack();
   await settle(page, () => !document.querySelector('.dd-root'));
   check(!(await ddOpen(page)), 'والرجوع من القائمة يغلق الدرج ويعود إلى الصفحة');
-  await page.click('[data-grid] td[data-cell="founding|c_m1"] button');
+  await page.click('[data-grid] td[data-cell="founding|c_m1"] a');
   await settle(page, () => !!document.querySelector('.dd [data-dd-list]'));
   await page.reload(); await page.waitForSelector('#app-root > *');
   await settle(page, () => !!document.querySelector('.dd [data-dd-list]'));
@@ -241,7 +243,7 @@ async function run(vp) {
   await page.keyboard.press('Escape');
   await settle(page, () => !document.querySelector('.dd-root'));
   check(!(await ddOpen(page)) && !/dr=/.test(await hashNow(page)), 'Esc يغلق ويمسح dr', await hashNow(page));
-  await page.click('[data-grid] td[data-cell="founding|c_m1"] button');
+  await page.click('[data-grid] td[data-cell="founding|c_m1"] a');
   await settle(page, () => !!document.querySelector('.dd-root'));
   await page.goBack();
   await settle(page, () => !document.querySelector('.dd-root'));
@@ -276,14 +278,14 @@ async function run(vp) {
   await page.keyboard.press('Escape');
 
   console.log(`${TAG} (9) نطاق البراند f_b`);
-  await go(page, '#entities?f_o=org_m&f_b=br_s', '[data-grid]');
+  await go(page, GRID + '&f_b=br_s', '[data-grid]');
   const gb = await page.$$eval('[data-grid] td[data-cell]', xs => Object.fromEntries(xs.map(x => [x.dataset.cell, Number(x.dataset.n)])));
   const tot = Object.values(gb).reduce((s, n) => s + n, 0);
   check(tot === 2 && gb['growth|c_ms'] === 2, 'داخل الكيان: أعمال البراند في الكيان وحده (2، لا عمل نهر)', JSON.stringify(gb));
-  await go(page, `#org?o=org_m&f_o=org_m&f_b=br_s`, '[data-exec-num]');
+  await go(page, `#home?f_o=org_m&f_b=br_s`, '[data-exec-num]');
   const bLate = await page.$eval('[data-exec-num="late"]', a => Number(a.dataset.n));
   check(bLate === 1, 'الملخص بالبراند داخل الكيان: متأخر 1', String(bLate));
-  await go(page, '#entities?f_o=&f_b=br_s', '[data-entities="top"]');
+  await go(page, '#councils?f_o=&f_b=br_s', '[data-entities="top"]');
   const topB = await page.$$eval('[data-entity]', xs => xs.map(x => x.dataset.entity + ':' + x.querySelector('[data-entity-num="late"]').dataset.n).join(','));
   check(topB === 'org_m:1,org_n:1', 'في القمة: كيانات البراند وحدها بأعماله في كل منها', topB);
   check(/f_b=br_s/.test(await hashNow(page)) && /f_o=(&|$)/.test(await hashNow(page)), 'الرابط يحفظ البراند في القمة', await hashNow(page));
@@ -295,25 +297,27 @@ async function run(vp) {
 
   if (!narrow) {
     const th = await page.$$eval('.main-nav .nav-link[data-nav]', xs => Object.fromEntries(xs.map(x => [x.dataset.nav, x.getAttribute('href')])));
+    await go(page, '#councils?f_o=&f_b=br_s', '[data-entities="top"]');
     const ent = await page.$eval('#section-tabs a.hub-tab[data-tab="entities"]', a => a.getAttribute('href')).catch(() => '');
     check(/f_o=(&|$)/.test(th.overview) && /f_b=br_s/.test(th.overview) && /f_b=br_s/.test(th.councils) && /f_b=br_s/.test(ent), 'روابط التبويبات و«الكيانات» تحفظ البراند في القمة (f_o=&f_b=)', JSON.stringify({ ...th, ent }));
   }
 
   console.log(`${TAG} (9b) تغيير المستوى يغلق الدرج`);
-  await go(page, '#entities?f_o=org_m', '[data-grid]');
-  await page.click('[data-grid] td[data-cell="founding|c_m1"] button');
+  await go(page, GRID, '[data-grid]');
+  await page.click('[data-grid] td[data-cell="founding|c_m1"] a');
   await settle(page, () => !!document.querySelector('.dd-root'));
-  await page.evaluate(() => { location.hash = location.hash.replace('f_o=org_m', 'f_o=org_n'); });
+  await page.evaluate(() => { location.hash = location.hash.replaceAll('org_m', 'org_n'); });
   await settle(page, () => !document.querySelector('.dd-root') && !/dr=/.test(location.hash));
   check(!(await ddOpen(page)) && !/dr=/.test(await hashNow(page)), 'الانتقال إلى كيان آخر يسقط dr ويغلق الدرج', await hashNow(page));
 
-  console.log(`${TAG} (9c) مستخدم بلا «المحافظ»: المجالس وحدها بلا أنواع ولا روابط #board`);
+  console.log(`${TAG} (9c) مستخدم بلا «المحافظ»: المجالس وحدها بلا أنواع ولا أعمال ولا روابط #board`);
   await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: ['tree'], rows: [], all_councils: true })));
   await page.reload(); await page.waitForSelector('#app-root > *'); await page.waitForTimeout(300);
-  await go(page, '#entities?f_o=', '[data-entities="top"]');
-  check(await page.$('[data-entity] [data-kinds]') === null, 'البطاقات بلا أنواع المحافظ وأعدادها');
-  await go(page, '#entities?f_o=org_m', '[data-entities="org"]');
-  check(await page.$('[data-grid]') === null && await page.$('[data-entities-empty]') !== null && await page.$('[data-councils]') !== null, 'داخل الكيان: المجالس وحالة فارغة تشرح، بلا شبكة', await hashNow(page));
+  await go(page, '#councils?f_o=', '[data-entities="top"]');
+  check(await page.$('[data-entity] [data-pkind], [data-entity] .eb-w') === null, 'الصفوف بلا أنواع المحافظ وأعدادها');
+  check(await page.$('[data-entity="org_y"] [data-created]') !== null, 'والصف يقول «أنشأه» بدلاً منها');
+  await go(page, GRID, '[data-og-tabs]');
+  check(await page.$('[data-grid]') === null && await page.$('[data-og-tabs] a[data-tab="portfolios"]') === null && await page.locator('.cc-card').count() === 3, 'داخل الكيان: المجالس، بلا تبويب المحافظ ولا شبكة', await hashNow(page));
   check(await page.$('#app-root a[href^="#board"]') === null, 'لا رابط إلى #board');
   await page.evaluate(() => { location.hash = location.hash + '&dr=' + encodeURIComponent('cell:founding|c_m1'); });
   await settle(page, () => !!document.querySelector('.dd-root'));
@@ -323,11 +327,11 @@ async function run(vp) {
   await page.reload(); await page.waitForSelector('#app-root > *'); await page.waitForTimeout(300);
 
   console.log(`${TAG} (10) 390px وبلا تمرير أفقي`);
-  for (const h of ['#entities?f_o=', '#entities?f_o=org_m', '#councils', '#board']) {
+  for (const h of ['#councils?f_o=', GRID, '#councils?gv=councils&f_o=', '#board']) {
     await go(page, h);
     await noHScroll(page, h);
   }
-  if (SHOTS) { await go(page, '#entities?f_o='); await page.screenshot({ path: `${SHOTS}/r4-entities-${vp.width}.png`, fullPage: true }); }
+  if (SHOTS) { await go(page, '#councils?f_o='); await page.screenshot({ path: `${SHOTS}/r4-entities-${vp.width}.png`, fullPage: true }); }
   if (page._errs.length) fail(`أخطاء JavaScript: ${page._errs.join(' | ').slice(0, 400)}`);
   await ctx.close();
 }
