@@ -9,7 +9,7 @@
  *  • دمج المجلس (للمالك): منتقي المجلس الهدف وكتابة اسم المصدر تأكيداً، ثم store.mergeCouncils.
  */
 
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, fixCouncilName } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm } from './modal.js';
 import { toastUndo, toastSuccess, toastError } from './toast.js';
 import { escapeText as esc } from '../utils.js';
@@ -71,7 +71,7 @@ async function revert(store, { tb, rows }, to) {
 /* الإيقاف/الاستئناف/الأرشفة/الاستعادة عبر المتجر، ثم «تراجع» بالعكس (الأرشفة تُستعاد بدفعتها) */
 async function setState(store, kind, objs, action) {
   const ids = objs.map(o => o.id);
-  const label = objs.length === 1 ? `«${objs[0].name_ar || objs[0].name || ''}»` : many(objs.length, kind);
+  const label = objs.length === 1 ? `«${fixCouncilName(objs[0].name_ar || objs[0].name)}»` : many(objs.length, kind);
   if (action === 'archive') {
     const batch = await store.archive(kind, ids);
     toastUndo(`${VERB.archive} ${label}`, () => store.restoreArchived(batch, kind));
@@ -166,7 +166,7 @@ function preview(store, kind, objs, ims, action, onDone) {
 
 /* دمج مجلس (للمالك): الهدف من المجالس الحية عدا المصدر، وكتابة اسم المصدر تأكيداً */
 export function mergePicker(store, src, onDone = null) {
-  const name = src.name_ar || src.name || '';
+  const name = fixCouncilName(src.name_ar || src.name);   /* يُكتب للتأكيد كما يُعرض، ويُقبل الاسم المخزّن أيضاً */
   const targets = (store.councils || []).filter(c => String(c.id) !== String(src.id) && ownStatus(c) !== 'archived');
   if (!targets.length) { toastError('لا مجلس آخر للدمج فيه'); return false; }
   const im = impactOf(store, 'council', src.id);
@@ -184,11 +184,11 @@ export function mergePicker(store, src, onDone = null) {
     ],
     confirmLabel: 'ادمج',
     confirm: async (d) => {
-      if (String(d.confirm_name || '').trim() !== name.trim()) { toastError('الاسم المكتوب لا يطابق اسم المجلس'); return false; }
+      if (fixCouncilName(d.confirm_name).trim() !== name.trim()) { toastError('الاسم المكتوب لا يطابق اسم المجلس'); return false; }
       try {
         const n = await store.mergeCouncils(src.id, d.dst);
         const dst = targets.find(c => String(c.id) === String(d.dst));
-        toastSuccess(`دُمج «${name}» في «${dst?.name_ar || ''}» (نُقل ${count(n, 'record', { zero: false })})، والمصدر في المحذوفات`);
+        toastSuccess(`دُمج «${name}» في «${fixCouncilName(dst?.name_ar)}» (نُقل ${count(n, 'record', { zero: false })})، والمصدر في المحذوفات`);
         onDone?.();
       } catch (e) { toastError('تعذّر الدمج: ' + (e?.message || e)); return false; }
     }

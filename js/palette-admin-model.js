@@ -4,6 +4,7 @@
  * ('محفظة:' 'مجلس:' 'خط:' 'براند:' 'عمل:')، والترتيب والتجميع تحت عناوين الأنواع.
  * لا يحذف ولا يعدّل شيئاً: الاختيار يفتح ورقة الكائن فقط.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { count } from './ar.js';
 import { ownStatus, STATUS_LABEL } from './lifecycle-model.js';
 
@@ -51,7 +52,7 @@ export function buildAdminIndex(state) {
   const push = (kind, r, council, path, children, extra = {}) => {
     const name = nm(r); if (!name) return;
     const st = ownStatus(r);   /* v6.64: المؤرشف والموقوف يظهران بحالتهما (للاستعادة من الورقة) */
-    out.push({ kind, id: r.id, name, key: normAr(name), council: council == null ? null : sid(council),
+    out.push({ kind, id: r.id, name: fixCouncilName(name), key: normAr(name), council: council == null ? null : sid(council),
       path: path.filter(Boolean), children, status: st, statusLabel: st === 'active' ? '' : STATUS_LABEL[st], ...extra });
   };
   for (const c of councils) push('council', c, c.id, [], pfPerCouncil.get(sid(c.id)) || 0);

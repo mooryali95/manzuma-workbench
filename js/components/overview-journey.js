@@ -1,3 +1,4 @@
+import { nameText as nm } from '../terms.js';   /* اسم المجلس للعرض */
 import { escapeText } from '../utils.js';
 import { sessionPrefs } from '../prefs.js';
 import { openForm } from './modal.js';
@@ -8,7 +9,7 @@ import { uid } from '../models.js';
 import { NO_ORG_LABEL } from '../entity-group-model.js';
 
 const field = (name,label,options,value='') => ({name,label,options:[{value:'',label:'اختر…'},...options],type:'select',value,required:true});
-const choice = (r,parent='') => ({value:r.id,label:parent+(r.name_ar || r.name)});
+const choice = (r,parent='') => ({value:r.id,label:parent+nm(r.name_ar || r.name)});
 const safe = fn => async d => {
   try { return await fn(d); }
   catch(e) { toastError(e.message); return false; }
@@ -31,7 +32,7 @@ export function relocation(store,router,kind,id,destination,follow) {
     childrenOf().map(c=>[c.id,c.council_id]).sort()
   ]);
   const previous=fingerprint();
-  openForm({title:'نقل «'+source.name_ar+'»',danger:true,confirmLabel:'تأكيد النقل',
+  openForm({title:'نقل «'+nm(source.name_ar)+'»',danger:true,confirmLabel:'تأكيد النقل',
     intro:'الموضع الحالي · '+escapeText(targets.find(t=>t.value===before)?.label || NO_ORG_LABEL)+
       '<br>يشمل النقل '+children.length+(council?' محفظة':' خط عمل')+' وقد تتغيّر صلاحيات الوصول إلى الأعمال المرتبطة.',
     fields:[field('dest',council?'الكيان الجديد':'المجلس الجديد',options,destination)],
@@ -77,7 +78,7 @@ export function bindJourney(host,store,router,m,owner) {
     const route=(oid?'org':'home')+'?'+new URLSearchParams({...(oid?{o:oid}:{}),f_o:oid||'',f_b:'',f_c:cid,f_pf:pid,look});
     if (location.hash==='#'+route) done(); else location.hash=route;
   };
-  const pfOptions=m.portfolios.map(p=>choice(p,m.byId.get(p.council_id).name_ar+' · '));
+  const pfOptions=m.portfolios.map(p=>choice(p,nm(m.byId.get(p.council_id).name_ar)+' · '));
   const pfField=field('pf','المحفظة',pfOptions,m.pf?.id);
   const name={name:'name',label:'الاسم',required:true};
   const add=async step=>{
@@ -85,7 +86,7 @@ export function bindJourney(host,store,router,m,owner) {
       const targets=[...m.works.map(w=>['item',w,'عمل']),...m.taskPfs.map(p=>['portfolio',p,'محفظة']),
         ...m.taskCouncils.map(c=>['council',c,'مجلس']),...m.taskBrands.map(b=>['brand',b,'براند'])];
       if(!targets.length)return toastError('اختر نطاقاً يضم مجلساً أو عملاً أولاً');
-      const options=targets.map(([level,r,label])=>({value:level+':'+r.id,label:label+' · '+(r.name_ar||r.name)}));
+      const options=targets.map(([level,r,label])=>({value:level+':'+r.id,label:label+' · '+nm(r.name_ar||r.name)}));
       const suggested=project?'item:'+project.id:m.pf?'portfolio:'+m.pf.id:m.council?'council:'+m.council.id:m.bid?'brand:'+m.bid:'';
       return openForm({title:'مهمة مرتبطة',fields:[{...name,label:'المهمة'},field('node','تتبع',options,options.some(o=>o.value===suggested)?suggested:''),
         {name:'due',type:'date',label:'موعد الإنجاز'},...(store.full.features?.governance?[{name:'person',type:'select',label:'المسؤول',options:[{value:'',label:'دون إسناد'},...personOptions(store.full)]}]:[])],

@@ -12,6 +12,7 @@ export const SEAT_STATES = {
   confirmed: { ar: 'مثبت',  icon: '●', order: 3 }
 };
 export const STATE_KEYS = Object.keys(SEAT_STATES);
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { affiliationIn } from './governance-model.js';
 import { AFFILIATION, affKey, affLabel } from './resources-model.js';
 export { AFFILIATION, affKey, affLabel };
@@ -88,7 +89,7 @@ export function completionTask(council, seats) {
   const S = seatSummary(seats);
   const open = seats.filter(s => !s.over && s.status !== 'confirmed');
   const list = open.map(s => `${s.no}${s.title ? ` (${s.title})` : ''}: ${s.state_ar}${s.person ? ` · ${s.person.name_ar || ''}` : ''}`).join('، ');
-  const title = `أكمل مقاعد «${council?.name_ar || ''}»: ${S.missing} من ${S.total} غير مثبتة — ${list}`;
+  const title = `أكمل مقاعد «${fixCouncilName(council?.name_ar)}»: ${S.missing} من ${S.total} غير مثبتة — ${list}`;
   return title.length > 300 ? title.slice(0, 297) + '…' : title;
 }
 
@@ -102,10 +103,10 @@ export function completionTaskRec(full, council, { assignee = '', assignee_indiv
 /* مهمة إكمال مفتوحة للمجلس؟ seat_gap_id (كصفحة المقاعد وreflectSeatCompletion)، أو بادئة العنوان الثابتة
    («أكمل مقاعد «…»» من هنا، و«أكمل مجلس «…»» من بطاقة المجلس) لما أُنشئ بلا حوكمة */
 export function openCompletionTask(full, council) {
-  const id = String(council?.id ?? ''), name = council?.name_ar || '';
+  const id = String(council?.id ?? ''), name = fixCouncilName(council?.name_ar);   /* العنوان القديم قد يحمل الاسم قبل تصحيحه */
   return (full?.tasks || []).find(t => !t.done && !t.deleted_at && (String(t.seat_gap_id ?? '') === id
     || (String(t.link_level) === 'council' && String(t.link_id) === id
-      && (String(t.title || '').startsWith(`أكمل مقاعد «${name}»`) || String(t.title || '').startsWith(`أكمل مجلس «${name}»`))))) || null;
+      && ['مقاعد', 'مجلس'].some(w => fixCouncilName(t.title).startsWith(`أكمل ${w} «${name}»`))))) || null;
 }
 
 /* مرآة مشغّل قاعدة البيانات بعد نجاح الحفظ، بما في ذلك الكتابة في التبويب نفسه. */

@@ -4,7 +4,7 @@
  * تُنسخ نصاً للإرسال، أو تُطبع صفحة واحدة نظيفة قبل الاجتماع.
  */
 
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, fixCouncilName } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { buildBrief, briefText } from '../brief-model.js';
 import { buildOrbit, daysAr } from '../orbit-model.js';
 import { dueAr } from '../decisions-model.js';
@@ -19,16 +19,19 @@ const ID = 'brief';
 const fmtDay = (iso) => gregorian(iso, { year: false });
 
 /* level: { type:'all' } أو مستوى المدار؛ title: اسم المستوى */
+/* نموذج الموجز مشترك مع الخادم ويحمل الاسم المخزّن؛ يُصحَّح اسم المجلس هنا للعرض والنسخ دون مسّ السجل */
+const named = (b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, k === 'title' ? fixCouncilName(v) : !Array.isArray(v) ? v : v.map(r => !r?.council ? r
+  : { ...r, council: typeof r.council === 'string' ? fixCouncilName(r.council) : { ...r.council, name_ar: fixCouncilName(r.council.name_ar) } })]));
 export function openBrief(store, level = { type: 'all' }, title = 'كل المجالس') {
   const m = buildOrbit(store, level, Date.now(), null, { verdictOf: verdictFn(store) });   /* L1 */
-  let b = buildBrief({ m, decisions: store.decisions || [], risks: store.full?.risks || [], title });
+  let b = named(buildBrief({ m, decisions: store.decisions || [], risks: store.full?.risks || [], title }));
   const mm = mount();
   mm.querySelector('#br-title').textContent = 'الموجز الأسبوعي';
   mm.querySelector('.br-body').innerHTML = bodyHtml(b);
   /* v6.44: تغييرات الخطط تصل بعد الفتح فيُعاد رسم الموجز بها */
   store.adapter?.listPlanEvents?.(new Date(Date.now() - 8 * 86400000).toISOString(), 1000).then(ev => {
     if (!ev?.length || !mm.isConnected) return;
-    b = buildBrief({ m, decisions: store.decisions || [], risks: store.full?.risks || [], planEvents: ev, title });
+    b = named(buildBrief({ m, decisions: store.decisions || [], risks: store.full?.risks || [], planEvents: ev, title }));
     mm.querySelector('.br-body').innerHTML = bodyHtml(b);
   }).catch(softFail('brief:30'));
   mm.querySelector('[data-copy]').textContent = '⧉ نسخ';

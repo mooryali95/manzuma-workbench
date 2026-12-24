@@ -3,6 +3,7 @@
  * المحافظ بالأنواع (تأسيس، نمو، رؤية، أخرى)، ولكل محفظة أعمالها (own) والمرتبط بها من خارجها (links، لا يُعدّ)
  * وما خرج بالفترة أو الفلتر (dimmed، لا يُعدّ). نموذج نقي فوق lensContext.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { sharedInto, directInto, OTHER, NO_ORG as LENS_NO_ORG } from './lenses-model.js';
 import { NO_ORG, NO_ORG_LABEL } from './entity-group-model.js';
 import { PORTFOLIO_KINDS } from './kind-model.js';
@@ -40,7 +41,7 @@ export function portfolioGroups(ctx, { orgId = null, q = '', level = {}, pfs = n
       n: list.length, works: sum('works'), late: sum('late'), rows: list };
   }).filter(g => g.n);
   const direct = new Map();
-  if (org && !pfs) for (const c of ctx.councils) if (ctx.orgOfCouncil(c) === org) for (const w of directInto(ctx, c.id)) if (!direct.has(w.id)) direct.set(w.id, { ...w, council: c.name_ar || '', councilId: S(c.id) });
+  if (org && !pfs) for (const c of ctx.councils) if (ctx.orgOfCouncil(c) === org) for (const w of directInto(ctx, c.id)) if (!direct.has(w.id)) direct.set(w.id, { ...w, council: fixCouncilName(c.name_ar), councilId: S(c.id) });
   const outsideList = pfs || S(q).trim() ? [] : outsideWorks(ctx, org || null, level);
   return { at: { ...(level.brandId ? { f_b: S(level.brandId) } : {}), ...(pfs ? { f_pf: [...pfs].join(',') } : cs ? { f_c: [...cs].join(',') } : {}) }, groups, direct: [...direct.values()], outside: outsideList.length, outsideList, n: rows.length, all: mine.length,
     total: org || pfs || S(q).trim() ? groups.reduce((a, g) => a + g.works, 0) + outsideList.length : countedRows(ctx).length };

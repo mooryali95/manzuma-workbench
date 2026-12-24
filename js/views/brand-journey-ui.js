@@ -43,7 +43,7 @@ export function journeyHtml(store, b, originId) {
     if (c.workIds.length) badges.push(`<small>عبر الأعمال الموسومة (${c.workIds.length})</small>`);
     const paths = c.linkRoles.flatMap(({ role, label, works }) => works.map(w => {
       const params = new URLSearchParams({ f_o: c.council.org_id || '', rl_c: c.id, rl_r: role, rl_work: w.id });
-      const title = `اعرض على الخريطة كيف يرتبط «${w.name}» بمجلس «${c.name}»`;
+      const title = `اعرض على الخريطة كيف يرتبط «${w.name}» بمجلس «${nm(c.name)}»`;
       return `<a data-bj-role="${attr(role)}" href="#map?mt=rel&amp;${attr(params.toString())}" aria-label="${attr(title + ' · ' + label)}"><bdi>${esc(nm(w.name))}</bdi> · ${esc(label)} <span aria-hidden="true">←</span></a>`;
     }));
     return `<div class="bj-paths" data-bj-paths>${badges.join('')}${paths.slice(0, 2).join('')}</div>
@@ -150,7 +150,7 @@ export function wireJourney(root, store, router, b, originId) {
       confirm: async (d) => {
         const c = list.find(x => String(x.id) === String(d.council));
         if (!c?.linkedTo) { await linkCouncil(store, b, d.council, { after }); return; }
-        setTimeout(() => confirmDialog({ title: `«${c.name_ar}» مرتبط بـ«${c.linkedTo}»`,
+        setTimeout(() => confirmDialog({ title: `«${nm(c.name_ar)}» مرتبط بـ«${c.linkedTo}»`,
           message: `ربطه بـ«${b.name}» يفكّه عن «${c.linkedTo}». تستطيع التراجع بعده.`, confirmLabel: 'اربطه هنا', danger: true,
           onConfirm: () => linkCouncil(store, b, d.council, { after }) }), 50);
       }

@@ -7,6 +7,7 @@
  *   بعد الحفظ تُفتح صفحة العنصر الجديد مباشرة.
  */
 
+import { nameText as nm } from '../terms.js';   /* اسم المجلس للعرض */
 import { CREATE_LEVELS, parentOptions } from '../item-model.js';
 import { productLabel } from '../hierarchy-model.js';
 import { PRIMARY_CHOICES, TAG_CHOICES, TAGS_NOTE, useWorkForm, formTitle, workPrefill } from '../quick-create-model.js';
@@ -298,7 +299,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
   const under = (o, c) => orgMode ? portfoliosUnder(store.full, pfs, { orgId: o, councilId: c }) : pfs;
   const pfChoices = under(oPick, cPick);
   const pf0 = pfPick || (pfChoices.length === 1 && !P.askPf ? pfChoices[0].id : '');
-  const councilOptions = (o) => [{ value: '', label: o ? '— كل مجالس الكيان —' : '— كل المجالس —' }, ...councilsLive.filter(c => !o || String(c.org_id) === String(o)).map(c => ({ value: c.id, label: c.name_ar }))];
+  const councilOptions = (o) => [{ value: '', label: o ? '— كل مجالس الكيان —' : '— كل المجالس —' }, ...councilsLive.filter(c => !o || String(c.org_id) === String(o)).map(c => ({ value: c.id, label: nm(c.name_ar) }))];
   const pfOptions = (o, c) => [{ value: '', label: 'اختر المحفظة…' }, ...under(o, c).map(p => ({ value: p.id, label: p.name_ar }))];
   const fields = [
     ...(orgMode ? [
@@ -321,7 +322,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
       { name: '_link_to', label: 'هل يخدم مكاناً آخر؟ (اختياري)', type: 'select', value: '',
         help: 'يبقى موطنه المحفظة أعلاه، ويظهر في المكان المرتبط بشارة 🔗 دون تكرار ولا مضاعفة للمالية.',
         options: [{ value: '', label: '— لا —' },
-          ...(store.full?.councils || []).filter(c => !c.deleted_at && c.is_active !== false).map(c => ({ value: 'council:' + c.id, label: '🏛 ' + c.name_ar })),
+          ...(store.full?.councils || []).filter(c => !c.deleted_at && c.is_active !== false).map(c => ({ value: 'council:' + c.id, label: '🏛 ' + nm(c.name_ar) })),
           ...(store.full?.portfolios || []).filter(p => !p.deleted_at && p.is_active !== false).map(p => ({ value: 'portfolio:' + p.id, label: '📁 ' + p.name_ar }))] },
       { name: '_link_role', label: 'دوره هناك', type: 'select', value: 'serves',
         options: Object.entries(LINK_ROLES).map(([k, r]) => ({ value: k, label: `${r.icon} ${r.ar}` })) }] : [])

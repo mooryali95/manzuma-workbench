@@ -27,7 +27,7 @@ export function renderFoundation(root,store,router,params,opts={}) {
   const write=owner && store.canWrite && !store.isProposer && !annual.limited && !isLeadView(opts);   /* R2: «القيادة» للقراءة: لا إنشاء ولا ربط ولا فك */
   const rows=foundations(store,annual).filter(r=>!r.scope.ref.portfolio_id || f.pf.length);
   const councils=store.councils.filter(c=>!c._virtual);
-  const context=c=>[store.orgOf(c.id)?.name_ar,title(c)].filter(Boolean).join(' · ');
+  const context=c=>[store.orgOf(c.id)?.name_ar,nm(title(c))].filter(Boolean).join(' · ');
   const route=(org,council,view='formation')=>({year,view,f_o:org?.id || (council && store.orgOf(council.id)?.id) || '',f_c:council?.id || ''});
   const go=(o,c)=>router.navigate('roadmap',route(o,c));
   const jump=(o,c)=>`<a href="${url('roadmap',route(o,c))}">${esc(c?context(c):title(o))} ←</a>`;
@@ -106,7 +106,7 @@ export function renderFoundation(root,store,router,params,opts={}) {
           options.push({value:pf.id,label:context(c)+' / '+title(pf)});
       }
       if (!options.length) return toastError('أنشئ محفظة للمجلس المؤسّس أولاً.');
-      openForm({title:'مشروع تأسيس '+title(council),
+      openForm({title:'مشروع تأسيس '+nm(title(council)),
         intro:'اختر المحفظة المسؤولة عن التأسيس. سيظهر المشروع فيها ويُربط بالمجلس الجديد.',
         fields:[{name:'name',label:'اسم المشروع',required:true},
           {name:'pf',type:'select',label:'محفظة المجلس المؤسّس',required:true,options:[{value:'',label:'اختر…'},...options]}],
@@ -135,7 +135,7 @@ export function renderFoundation(root,store,router,params,opts={}) {
           if (source) options.push({value:w.id,label:context(source)+' / '+title(w),work:w});
         }
       }
-      openForm({title:'تأسيس · '+title(org || council),
+      openForm({title:'تأسيس · '+nm(title(org || council)),
         intro:options.length?'الربط يحفظ الملكية والصلاحيات الحالية.':org?'لا يوجد مجلس خارجي متاح.':'أنشئ مشروعاً أو مبادرة في المجلس المؤسّس أولاً.',
         fields:[{type:'select',name:'source',required:true,label:org?'المجلس المؤسّس':'مشروع أو مبادرة في مجلس آخر',
           options:[{value:'',label:'اختر…'},...options]}],

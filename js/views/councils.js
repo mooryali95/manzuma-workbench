@@ -90,7 +90,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const tally = verdictTally(store, B.works, B.today);
   const K = councils ? null : scopeKpis(store, p);
   const V = K ? K.verdict : scopeVerdict(store, B.councils.map(c => c.id), { access: acc, today: B.today, level,
-    name: nameAtLevel(store.full, level, B.councils.length === 1 ? B.councils[0].name_ar : councils ? 'المجالس المختارة' : 'المنظومة') });
+    name: nameAtLevel(store.full, level, B.councils.length === 1 ? nm(B.councils[0].name_ar) : councils ? 'المجالس المختارة' : 'المنظومة') });
   const decN = K ? K.pendingDecisions : V.decisions || 0;
   const f = parseScoped(p), q = new URLSearchParams({ f_o: '', ...serializeFilters(f) });
   const numbers = [
@@ -232,7 +232,7 @@ function drawBrands(host, store, router, m, { level, lead, again }) {
 export function councilForm(store, router, c = null, orgId = currentScope(store).orgId, onCreated, { kind = '' } = {}) {
   const place = c ? c.org_id || '__general' : orgId || '';
   openForm({
-    title: c ? `تعديل «${c.name_ar}»` : 'مجلس تنفيذي جديد',
+    title: c ? `تعديل «${nm(c.name_ar)}»` : 'مجلس تنفيذي جديد',
     confirmLabel: c ? 'حفظ' : 'إنشاء',
     fields: [
       { name:'name_ar', label:'اسم المجلس', required:true, value:c?.name_ar || '', placeholder:'مثل: المجلس التنفيذي لمهر' },

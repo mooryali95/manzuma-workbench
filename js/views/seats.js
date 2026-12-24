@@ -42,7 +42,7 @@ export function renderSeatsOf(host, store, council, { can = false, after = () =>
     openForm({ title: `صفة المقعد ${s.no}`, fields: [{ name: 'title', label: 'الصفة (اختياري)', value: s.title, placeholder: 'رئيس المجلس، نائب الرئيس، أمين السر…' }],
       confirm: (d) => { setSeatTitle(store, council, s, d.title, { after }); } });
   });
-  on('[data-count]', () => openForm({ title: `عدد مقاعد «${council.name_ar}»`,
+  on('[data-count]', () => openForm({ title: `عدد مقاعد «${nm(council.name_ar)}»`,
     fields: [{ name: 'n', label: `العدد (1–${MAX_SEATS})`, type: 'number', value: String(seatCount(council)) }],
     confirm: (d) => { const n = Number(d.n); if (!Number.isInteger(n) || n < 1 || n > MAX_SEATS) { toastError(`العدد بين 1 و${MAX_SEATS}`); return false; } setSeatCount(store, council, n, { after }); } }));
 }
@@ -73,7 +73,7 @@ function pickPerson(store, council, no, after) {
   const people = (store.full?.individuals || []).filter(p => !p.deleted_at)
     .sort((a, b) => String(a.name_ar || '').localeCompare(String(b.name_ar || ''), 'ar'));
   openForm({
-    title: `اشغل المقعد ${no} في «${council.name_ar}»`,
+    title: `اشغل المقعد ${no} في «${nm(council.name_ar)}»`,
     fields: [
       { name: 'person', label: 'الفرد', type: 'select', value: people.length ? '' : '__new',
         options: [{ value: '', label: '— اختر من الموارد —' }, { value: '__new', label: '＋ فرد جديد…' },

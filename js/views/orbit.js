@@ -165,7 +165,7 @@ export function renderOrbit(root, store, router, params = {}) {
           <h3>تكليفات قيد المتابعة <span class="ob-count tnum${fu.overdue ? ' warn' : ''}">${fu.open.length}</span></h3>
           ${fu.open.length ? fu.open.slice(0, 8).map(a => {
               const it = itemById.get(String(a.item_id));
-              const where = level.type === 'all' ? it?.council?.name_ar : (it?.portfolio?.name_ar || '');
+              const where = level.type === 'all' ? nm(it?.council?.name_ar) : (it?.portfolio?.name_ar || '');
               return actionRowHtml(a, it?.name, where, store.canWrite);
             }).join('') + (fu.open.length > 8 ? `<p class="ob-none">و${fu.open.length - 8} أخرى في وضع الاجتماع.</p>` : '')
             : '<p class="ob-none">لا تكليفات مفتوحة ✓</p>'}
@@ -270,7 +270,7 @@ export function resolveLevel(store, p) {
 export function levelTitle(store, lv) {
   if (lv.type === 'all') return 'المدار · كل المسارات';
   const c = store.councils.find(x => x.id === lv.councilId);
-  if (lv.type === 'council') return c?.name_ar || '';
+  if (lv.type === 'council') return nm(c?.name_ar);
   const pf = store.scopeFor(lv.councilId).portfolios.find(p => String(p.id) === String(lv.portfolioId));
   return pf?.name_ar || '';
 }
@@ -465,7 +465,7 @@ function openClassifier(items, store, refresh) {
     <p class="ob-hint">التقدير يضع أغلب الأعمال في المحطة الأولى. اختر المحطة الفعلية لكل عمل، أو اضبطها للكل ثم عدّل الاستثناءات.</p>
     <label class="ob-cl-all">للكل: <select data-all><option value="">اختر…</option>${opts('')}</select></label>
     <ul class="ob-cl-list">${list.map(i => `<li>
-      <span class="ob-cl-name"><b>${escapeText(nm(i.name))}</b><small>${escapeText([i.council?.name_ar, i.portfolio?.name_ar].filter(Boolean).join(' ‹ '))}</small></span>
+      <span class="ob-cl-name"><b>${escapeText(nm(i.name))}</b><small>${escapeText([nm(i.council?.name_ar), i.portfolio?.name_ar].filter(Boolean).join(' ‹ '))}</small></span>
       <select data-cl="${escapeAttr(i.id)}" aria-label="محطة ${escapeAttr(i.name)}">${opts(i.stage)}</select></li>`).join('')}</ul>
     <footer><button class="btn primary sm" data-save>حفظ المحطات</button><span class="ob-cl-note" data-note></span></footer></article>`;
   document.body.appendChild(bg);
@@ -509,7 +509,7 @@ function ownerSuggestions(store) {
 }
 
 function rowHtml(it, mode, level) {
-  const where = level.type === 'all' ? it.council?.name_ar : (it.portfolio?.name_ar || it.concept?.name || '');
+  const where = level.type === 'all' ? nm(it.council?.name_ar) : (it.portfolio?.name_ar || it.concept?.name || '');
   const meta = mode === 'decision'
     /* v6.55: علَم «متأخر وينتظر قراراً» داخل سطر القرار (الصف شبكة ٢×٢) */
     ? `<span class="ob-row-q">${escapeText(it.decision)}${isLateAndDecision(it) ? ' <b class="ob-latedec">متأخر وينتظر قراراً</b>' : ''}</span><span class="ob-row-n tnum">${daysAr(it.decisionDays)}</span>`
@@ -586,7 +586,7 @@ function openCard(it, store, router, refresh) {
   const canEdit = store.canWrite || store.isProposer;
   const bg = document.createElement('div');
   bg.className = 'ob-card-bg';
-  const path = [it.council?.name_ar, it.portfolio?.name_ar, it.concept?.name].filter(Boolean).join(' ‹ ');
+  const path = [nm(it.council?.name_ar), it.portfolio?.name_ar, it.concept?.name].filter(Boolean).join(' ‹ ');
   bg.innerHTML = `
     <article class="ob-card" role="dialog" aria-modal="true" aria-label="${escapeAttr(nm(it.name))}" style="--c:${escapeAttr(it.council?.color || '#8B6914')}">
       <header>

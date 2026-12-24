@@ -102,7 +102,7 @@ export function renderMatrix(root, store, router, params, all, { writeParams = (
     writeParams({ [el.dataset.f]: el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value }); draw();
   }));
   root.querySelector('[data-seed-all]')?.addEventListener('click', () => confirmDlg({ title: 'أضف المتطلبات من القوالب',
-    message: `تُضاف متطلبات القوالب الناقصة إلى ${unseeded.length} ${unseeded.length === 1 ? 'مجلس' : 'مجالس'}: ${unseeded.map(c => `«${c.name_ar}» (${seedRows(store.full, c).length})`).join('، ')}.`,
+    message: `تُضاف متطلبات القوالب الناقصة إلى ${unseeded.length} ${unseeded.length === 1 ? 'مجلس' : 'مجالس'}: ${unseeded.map(c => `«${nm(c.name_ar)}» (${seedRows(store.full, c).length})`).join('، ')}.`,
     confirmLabel: 'أضفها', onConfirm: async () => { for (const c of unseeded) await seedCouncil(store, c); draw(); } }));
   root.querySelector('[data-request-all]')?.addEventListener('click', () => requestCompletionFor(store, incomplete, { after: draw }));
 }

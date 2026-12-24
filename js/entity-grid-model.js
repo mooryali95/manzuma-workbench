@@ -64,7 +64,7 @@ export function entityGrid(full = {}, { orgId = null, councils: only = null, wor
   for (const k of Object.keys(cells)) cells[k].tone = cellTone(cells[k]);
   return {
     orgId: S(orgId), rows: GRID_ROWS.map(r => ({ ...r })),
-    cols: councils.map(c => ({ id: S(c.id), name: c.name_ar || c.name || '', icon: c.icon || '' })),
+    cols: councils.map(c => ({ id: S(c.id), name: fixCouncilName(c.name_ar || c.name), icon: c.icon || '' })),
     cells, total, outside
   };
 }

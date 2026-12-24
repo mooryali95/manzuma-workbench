@@ -4,6 +4,7 @@
  *   الكيان | المجالس والمحافظ | الأعمال
  * بطاقة لكل عقدة: الاسم، شارة النوع (🏗/🌱/🔭)، نقطة الحكم، «📋 N مهام (M متأخرة)». الضغط يفتح صفحتها.
  * المرور أو التركيز يُضيء مسارها وروابطها (🔗 متقطعة بلون الدور). الطيّ لكل كيان ومحفظة محفوظ.
+ * «🔗 خارج النطاق»: الطرف الآخر لكل رابط يعبر حدّ المستوى، بطاقة باهتة باسمها واسم كيانها ودور الرابط، خارج العدّ.
  * لوحة المفاتيح: ↑↓ بين البطاقات، ← إلى أول فرع و→ إلى الأصل (اتجاه RTL)، Home/End.
  * ≤700px: مخطط متدرج عمودي بلا خطوط (شارة 🔗 بالعدد).
  * الفلاتر في الرابط: pk (نوع المحفظة) · f_c (المجلس) · nt=0 (إخفاء المهام) · nq (البحث).
@@ -63,7 +64,7 @@ export function renderNetworkMap(root, store, router, params = {}, access = {}) 
     const label = `${TYPE_AR[n.type === 'item' ? n.kind : n.type] || ''} ${n.label}${v ? '، ' + (HEALTH_LABEL[v] || '') : ''}${T ? `، ${n.tasks} مهام مفتوحة، ${n.overdue} متأخرة` : ''}${n.links ? `، ${n.links} روابط` : ''}`;
     const body = `${dot}<span class="nm-badge" aria-hidden="true">${badge}</span>
       <span class="nm-txt"><b class="nm-name">${esc(n.label)}</b><small class="nm-sub">${esc(sub || '')}</small></span>
-      <span class="nm-meta">${T && n.tasks ? `<span class="nm-tasks${n.overdue ? ' is-late' : ''}" data-nm-tasks="${n.tasks}" data-nm-late="${n.overdue}">${tasksText(n)}</span>` : ''}${n.links ? `<span class="nm-ln" title="روابط مشتركة">🔗 ${n.links}</span>` : ''}</span>`;
+      <span class="nm-meta">${T && n.tasks ? `<span class="nm-tasks${n.overdue ? ' is-late' : ''}" data-nm-tasks="${n.tasks}" data-nm-late="${n.overdue}">${tasksText(n)}</span>` : ''}${n.links ? `<span class="nm-ln" title="روابط">🔗 ${n.links}</span>` : ''}</span>`;
     const common = `class="nm-card" data-nm="${attr(n.id)}" data-type="${attr(n.type)}" data-parent="${attr(n.parent || '')}" aria-label="${attr(label.trim())}"${extra}`;
     return n.href ? `<a ${common} href="${attr(n.href)}">${body}</a>` : `<div ${common} tabindex="-1" role="group">${body}</div>`;
   };
@@ -95,6 +96,22 @@ export function renderNetworkMap(root, store, router, params = {}, access = {}) 
     </section>`;
   };
 
+  /* الأطراف خارج المستوى: الوارد (عمل من كيان آخر يخدم مكاناً هنا) والصادر (مكان خارجه يخدمه عمل من هنا) */
+  const outCard = (id) => {
+    const n = node(id), ties = N.edges.filter(e => e.type === 'link' && (e.from === id || e.to === id))
+      .map(e => e.from === id ? `${e.icon} ${e.role_ar}: ${node(e.to).label}` : `${e.icon} ${e.role_ar} · من هنا: ${node(e.from).label}`);
+    const sub = `${n.at} · ${TYPE_AR[n.kind] || ''}`;
+    return `<a class="nm-card" data-nm="${attr(id)}" data-type="outside" data-parent="" href="${attr(n.href)}" aria-label="${attr(`خارج النطاق، ${sub}: ${n.label}، ${ties.join('، ')}`)}">
+      <span class="nm-badge" aria-hidden="true">${{ council: '⚖', portfolio: '📁' }[n.kind] || WORK_ICON[n.kind] || '•'}</span>
+      <span class="nm-txt"><b class="nm-name">${esc(n.label)}</b><small class="nm-sub">${esc(sub)}</small></span>
+      <span class="nm-meta">${ties.map(t => `<span class="nm-ln">${esc(t)}</span>`).join('')}</span></a>`;
+  };
+  const outBlock = !N.outside.length ? '' : `<section class="nm-out" data-nm-out aria-labelledby="nm-out-h">
+      <h3 id="nm-out-h">🔗 مرتبط من خارج النطاق</h3>
+      <p>تُعرض هنا للعلاقة ولا تُعدّ في الأعمال. «أعمال مشتركة»: أعمال كيان آخر المربوطة بمكان هنا.</p>
+      <div class="nm-outs">${N.outside.map(outCard).join('')}</div>
+    </section>`;
+
   root.innerHTML = `${hubTabsHtml(store)}
     <section class="mp-hero nm-hero">
       <div>
@@ -112,12 +129,13 @@ export function renderNetworkMap(root, store, router, params = {}, access = {}) 
     </div>
     <p class="nm-sum" data-nm-sum role="status">${esc(summaryLine(N.summary, { tasks: T }))}</p>
     <div class="nm-legend" aria-hidden="true"><span class="nm-lg" data-e="contain"><i></i>احتواء</span><span class="nm-lg" data-e="govern"><i></i>يحكم</span>
-      <span class="nm-lg" data-e="link"><i></i>🔗 رابط مشترك</span>
+      <span class="nm-lg" data-e="link"><i></i>🔗 رابط</span>
       ${['late', 'at_risk', 'on_track', 'noplan'].map(v => `<span class="nm-lg"><span class="nm-dot" data-v="${v}"></span>${esc(HEALTH_LABEL[v])}</span>`).join('')}</div>
     <div class="nm-wrap">
       <div class="nm-head" aria-hidden="true"><span>الكيان</span><span>المجالس والمحافظ</span><span>الأعمال</span></div>
       <div class="nm" data-nm-root role="group" aria-label="شبكة المنظومة" aria-describedby="nm-kbd">
         ${N.roots.length ? N.roots.map(orgBlock).join('') : '<p class="nm-empty">لا شيء في هذا النطاق.</p>'}
+        ${outBlock}
         <svg class="nm-svg" aria-hidden="true" focusable="false"></svg>
       </div>
       <p id="nm-kbd" class="nm-kbd">لوحة المفاتيح: ↑ ↓ بين البطاقات، ← أول فرع، → الأصل، Enter للفتح.</p>

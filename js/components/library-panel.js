@@ -124,7 +124,7 @@ export function targetOptions(full = {}) {
     const c = (full.councils || []).find(x => S(x.id) === S(p.council_id));
     if (c && !live(c)) return null;
     const o = c ? (full.orgs || []).find(x => S(x.id) === S(c.org_id)) : null;
-    return { value: S(p.id), label: [o?.name_ar || o?.name, c?.name || c?.name_ar, p.name || p.name_ar].filter(Boolean).join(' · ') };
+    return { value: S(p.id), label: [o?.name_ar || o?.name, nm(c?.name || c?.name_ar), p.name || p.name_ar].filter(Boolean).join(' · ') };
   }).filter(Boolean).sort((a, b) => a.label.localeCompare(b.label, 'ar'));
 }
 

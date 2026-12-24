@@ -4,6 +4,7 @@
  * لا حساب ثانٍ: المقاعد والمتطلبات والاجتماع من councilCard، والمتأخر من عدّاد health-model، والروابط من links-model.
  * نموذج نقي بلا DOM ولا متجر.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { count, agree, forDays } from './ar.js';
 import { dayDiff } from './dates.js';
 import { linkedInto, visibleLinks, targetName, targetHref, LINK_ROLES } from './links-model.js';
@@ -103,7 +104,7 @@ export function councilLinks(full, councilId) {
   const cid = S(councilId);
   const councils = new Map((full?.councils || []).map(c => [S(c.id), c]));
   const orgOf = (id) => { const o = liveOrg(full, councils.get(S(id))?.org_id); return o ? { id: S(o.id), name: nameOf(o) } : null; };
-  const place = (id) => ({ councilId: S(id), council: nameOf(councils.get(S(id))), org: orgOf(id) });
+  const place = (id) => ({ councilId: S(id), council: fixCouncilName(nameOf(councils.get(S(id)))), org: orgOf(id) });
   const incoming = linkedInto(full, 'council', cid).map(x => ({ id: x.id, name: x.name, roles: x.roles.map(r => r.role_ar), from: place(x.home?.councilId) }));
   const out = new Map();
   if (full?.item_links?.length) for (const { link, target, home, row } of visibleLinks(full).entries()) {

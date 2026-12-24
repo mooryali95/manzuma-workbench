@@ -442,8 +442,8 @@ async function s8(page) {
   await page.waitForFunction(x => location.hash === x, saved, { timeout: 4000 }).catch(() => {});
   check(await page.evaluate(() => location.hash) === saved, 'Ctrl+K ثم اسم العرض يفتحه بالرابط نفسه', await hashOf(page));
   /* الحذف ثم التراجع */
-  await page.waitForSelector('.fp [data-g="__views"]', { timeout: 6000 });
-  await page.locator('.fp [data-g="__views"]').first().click();
+  await page.waitForSelector('[data-gt-filter] [data-g="__views"]', { timeout: 6000 });
+  await page.locator('[data-gt-filter] [data-g="__views"]').first().click();
   await page.locator('[data-pop="__views"]:not([hidden]) [data-act="del"]').first().click();
   await page.waitForTimeout(150);
   check(await page.evaluate(() => JSON.parse(localStorage.getItem('mi_saved_views')).length) === 0, 'الحذف يزيل العرض');

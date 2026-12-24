@@ -7,6 +7,8 @@
  *  (4) الزوج «‹المسار› · ‹المجلس›» على صفوف المحافظ وبطاقاتها وبطاقات المجالس وجدول الأعمال.
  *  (6) aria-label بطاقة المجلس = الاسم الظاهر. (7) النص الحر وقيم النماذج حرفية في نموذج التعديل وبعد الحفظ.
  *  (5) 390px: لا تمرير أفقي، ولا أخطاء JavaScript.
+ *  (8) كل الصفحات ولوحة الأوامر، وكل المجالس مخزّنة بالخطأ (ومنها المؤرشف والمحذوف وبلا كيان): لا «المجلس الأمناء» في
+ *      النص، ولا عنوان المتصفح، ولا أي سمة (title وaria-label وخيارات القوائم…). قيم النماذج وحدها مستثناة: تعرض المخزّن.
  *   node tests/e2e/one-language.e2e.mjs      (يحتاج playwright)
  */
 import { createServer } from 'node:http';
@@ -52,6 +54,51 @@ const around = (s, rx) => { const m = s.match(new RegExp('.{0,60}' + rx.source +
 const PAGES = ['#home', '#board', '#councils', '#councils?gv=councils', '#councils?gv=pf', '#councils?gv=brands', '#org?o=org_m', '#org?o=org_m&tab=councils', '#councils?gv=tree', '#org?o=org_m&tab=portfolios', '#org?o=org_m&tab=tree', '#map', '#today', '#tasks', '#structure'];
 const TYPO = /المجلس ال[أا]مناء/;
 const SUFFIX = /— منظومة(?! قيمة)/;
+
+/* (8) بذرة أوسع: كل مجلس باسم خاطئ، وما يطبع اسم مجلس (مقاعد ومتطلبات وروابط وبراند ومخاطر ولقطة وورشة ومنح) */
+function everyCouncilMisnamed() {
+  const G = oneSourceSeed(TODAY), at = TODAY + 'T00:00:00Z';
+  const org = (id) => G.orgs.find(o => o.id === id)?.name_ar;
+  for (const c of G.councils) c.name_ar = 'المجلس الأمناء — ' + org(c.org_id);
+  const council = (id, name, more) => ({ id, name_ar: name, icon: '🏛', sort_order: 99, is_active: true, status: 'active', kind: 'trustees', ...more });
+  G.councils.push(council('c_none', 'المجلس الأمناء العام'), council('c_arch', 'المجلس الأمناء القديم', { org_id: 'org_m', status: 'archived', archived_at: at }),
+    council('c_del', 'المجلس الأمناء المحذوف', { org_id: 'org_m', deleted_at: at }));
+  G.projects.push({ id: 'w_direct', name: 'عمل على المجلس', council_id: 'c_m_trustees', is_active: true, status: 'active' },
+    { id: 'w_arch', name: 'عمل مؤرشف', parent_id: 'k_m_trustees', is_active: true, status: 'archived', archived_at: at },
+    { id: 'w_orphan', name: 'عمل يتيم', council_id: 'c_del', is_active: true });
+  Object.assign(G.projects.find(x => x.id === 'w_m_exec_ok'), { orbit_decision: 'قرار', orbit_decision_since: '2026-11-01' });
+  G.brands.push({ id: 'br_t', name: 'براند', org_id: 'org_m', portfolio_id: 'pf_m_trustees', is_active: true });
+  G.councils.find(c => c.id === 'c_m_exec').brand_id = 'br_t';
+  G.features = { ...G.features, itemLinks: true };
+  G.item_links = [...(G.item_links || []), { id: 'l_1', item_id: 'w_m_exec_ok', target_kind: 'council', target_id: 'c_c_trustees', role: 'serves' },
+    { id: 'l_2', item_id: 'w_c_exec_ok', target_kind: 'council', target_id: 'c_m_trustees', role: 'shares' }];
+  G.council_seats = [{ id: 's1', council_id: 'c_m_trustees', seat_no: 1, individual_id: null, status: 'vacant' }];
+  G.council_reqs = [{ id: 'r1', council_id: 'c_m_trustees', title: 'لائحة', status: 'open', due_date: '2026-01-01' }];
+  G.risks = [{ id: 'rk1', item_id: 'w_direct', title: 'خطر', likelihood: 5, impact: 5, status: 'open', created_at: at }];
+  G.workshops = [{ id: 'ws', title: 'ورشة', held_on: TODAY, org_id: 'org_m', council_id: 'c_m_trustees', status: 'draft', source: 'manual', files: [], cards: [] }];
+  G.users = [{ user_id: 'local', email: 'owner@local', role: 'owner' }, { user_id: 'u2', email: 'pm@local', role: 'viewer' }];
+  G.grants = [{ id: 1, user_id: 'u2', scope_type: 'council', scope_id: 'c_m_trustees', role: 'viewer', cap: null, effect: 'allow', granted_by: 'local', created_at: at, source: 'manual' }];
+  G.grant_seq = 1;
+  G.user_councils = [{ user_id: 'u2', council_id: 'c_m_trustees', role: 'viewer' }];
+  G.snaps = [{ id: 'sn0', batch_id: 'sn0', scope_type: 'council', scope_id: 'c_m_trustees', council_id: 'c_m_trustees', kind: 'manual', name: 'لقطة', taken_at: '2026-11-01T09:00:00Z', taken_by: 'local', schema_ver: 1, row_count: 0, bytes: 0, rollup: { method: 'count', items: 1, phases: 0, phases_done: 0, phases_late: 0, max_end: null, children: [] }, fin_included: false, content_hash: 'a'.repeat(64), prev_hash: null }];
+  G.snap_members = []; G.snap_blobs = {};
+  return G;
+}
+const EVERY_PAGE = ['#home?look=tree', '#home?look=grid', '#home?look=orbit', '#home?look=network', '#org?o=org_m&look=network', '#org?o=org_m&look=cards&f_c=c_m_trustees', '#org?o=org_m&tab=councils',
+  '#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=councils&cv=reqs&f_o=', '#councils?gv=pf&f_o=', '#council?id=c_m_trustees', '#council?id=c_none',
+  '#portfolio?pf=pf_m_trustees', '#concept?id=k_m_trustees', '#item?id=w_m_exec_ok', '#item?id=w_direct', '#board?f_o=', '#board?per=m&xc=c_m_trustees', '#today?f_o=', '#today?dk=queue&f_o=', '#tasks?f_o=',
+  '#map?f_o=', '#map?mt=tree&f_o=', '#councils?gv=tree&f_o=', '#org?o=org_m&tab=tree', '#councils?gv=tree&f_o=&at=council:c_m_trustees', '#map?mt=graph&f_o=', '#map?mt=graph&f_o=org_m', '#map?mt=rel&f_o=', '#orbit?f_o=', '#orbit?c=c_m_trustees', '#matrix?f_o=', '#matrix?c=c_m_trustees', '#brands?b=br_t', '#risks?f_o=',
+  '#resources?f_c=c_m_trustees', '#structure?f_o=', '#roadmap?pv=board&f_c=c_m_trustees', '#roadmap?pv=year&f_o=', '#roadmap?view=executive&year=2027&f_o=', '#roadmap?view=overview&year=2027&f_o=',
+  '#build', '#workshops?f_c=c_m_trustees', '#snapshots?f_c=c_m_trustees', '#compare?cmp=sn0..live', '#admin?tab=archive&sub=archived', '#admin?tab=archive&sub=trash', '#admin?tab=archive&sub=library', '#admin?tab=data', '#admin?tab=access', '#admin?tab=access&sub=ready'];
+/* أين يُطبع الاسم خطأً: النص (والمطوي منه)، وعنوان المتصفح، وكل سمة؛ value لحقول النماذج مستثناة */
+const typoIn = (page) => page.evaluate((rx) => {
+  const R = new RegExp(rx), out = [], tag = (e) => e.tagName.toLowerCase() + (typeof e.className === 'string' && e.className ? '.' + e.className.trim().split(/\s+/)[0] : '');
+  if (R.test(document.title)) out.push('document.title');
+  const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  while (w.nextNode()) if (R.test(w.currentNode.data) && !['SCRIPT', 'STYLE', 'TEXTAREA'].includes(w.currentNode.parentElement.tagName)) out.push(tag(w.currentNode.parentElement));
+  for (const e of document.querySelectorAll('body *')) for (const a of e.attributes) if (R.test(a.value) && !(a.name === 'value' && e.matches('input'))) out.push(`${tag(e)}[${a.name}]`);
+  return [...new Set(out)];
+}, 'المجلس\\s+ال[أا]مناء');
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
@@ -132,6 +179,45 @@ try {
     if (errs.length) fail(`أخطاء JavaScript: ${short(errs.join(' | '), 400)}`);
     else ok('لا أخطاء JavaScript');
     await ctx.close();
+
+    /* (8) */
+    {
+      const wide = await browser.newContext({ viewport: vp, serviceWorkers: 'block' });
+      await wide.route(u => !u.href.startsWith(base), r => r.abort());
+      await wide.addInitScript(([f, m]) => { if (!sessionStorage.getItem('s')) { localStorage.clear(); localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1'); localStorage.setItem('wb_nav_mode', m); sessionStorage.setItem('s', '1'); } }, [everyCouncilMisnamed(), mode]);
+      const p = await wide.newPage(), bad = [], errs = [];
+      p.on('pageerror', e => errs.push(e.message));
+      await p.goto(`${base}/index.html#home?f_o=`);
+      await p.waitForSelector('#app-root > *', { timeout: 15000 });
+      await p.waitForTimeout(500);
+      const scan = async (at) => { const x = await typoIn(p); if (x.length) bad.push(`${at}: ${x.join('، ')}`); };
+      await scan('#home');
+      let named = 0;
+      for (const h of EVERY_PAGE) {
+        await p.evaluate(v => { location.hash = v; }, h);
+        await p.waitForTimeout(450);
+        await scan(h);
+        if (/مجلس الأمناء/.test(await p.evaluate(() => document.body.textContent))) named++;
+      }
+      if (mode === 'ops') {   /* نموذج تعديل المجلس: عنوانه بالاسم المصحَّح، وحقله بالمخزّن كما هو */
+        await p.evaluate(() => { location.hash = '#councils?gv=councils&f_o='; });
+        await p.waitForTimeout(600);
+        await p.evaluate(() => document.querySelector('[data-edit="c_m_trustees"]')?.click());
+        const field = p.locator('input[data-name="name_ar"]').first();
+        await field.waitFor({ timeout: 4000 }).catch(() => {});
+        check(/المجلس الأمناء/.test(await field.inputValue().catch(() => '')), 'نموذج تعديل المجلس فُتح وحقله بالاسم المخزّن');
+        await scan('نموذج تعديل المجلس');
+        await p.reload(); await p.waitForSelector('#app-root > *', { timeout: 15000 });
+      }
+      await p.evaluate(() => { location.hash = '#home?f_o='; });
+      await p.waitForTimeout(400);
+      await p.keyboard.press('Control+k');
+      for (const q of ['أمناء', 'محفظة']) { await p.keyboard.press('Control+a'); await p.keyboard.type(q); await p.waitForTimeout(350); await scan(`لوحة الأوامر «${q}»`); }
+      check(named > EVERY_PAGE.length / 2, 'الصفحات المفحوصة تعرض مجالس فعلاً', `${named} من ${EVERY_PAGE.length}`);
+      check(!bad.length, `${EVERY_PAGE.length} صفحة ولوحة الأوامر: لا «المجلس الأمناء» في نص ولا عنوان ولا سمة`, bad.slice(0, 12).join(' | '));
+      check(!errs.length, 'ولا أخطاء JavaScript فيها', short(errs.join(' | '), 400));
+      await wide.close();
+    }
   }
 } finally { await browser.close(); server.close(); }
 if (failures.length) { console.error(`\nفشل فحص «لغة واحدة» (${failures.length}):\n` + failures.join('\n')); process.exit(1); }

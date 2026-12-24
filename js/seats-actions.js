@@ -3,6 +3,7 @@
  * إشغال مقعد بفرد، وتغيير حالته، والتفريغ، وعدد المقاعد — كلها بـ«تراجع».
  * حالة المقعد مستقلة عن انتماء الفرد.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { SEAT_STATES, AFFILIATION, personSeatIn, MAX_SEATS } from './seats-model.js';
 import { offerUndo } from './components/undo.js';
 import { toastError } from './components/toast.js';
@@ -42,9 +43,9 @@ export async function assignSeat(store, council, no, individualId, { status = 'p
   try {
     store.assertOnline?.('مقعد المجلس');
     const undoSeat = await writeSeat(store, council, no, { individual_id: String(individualId), status, ...(title !== undefined ? { title: title || null } : {}) },
-      `المقعد ${no} في «${council.name_ar}»: ${SEAT_STATES[status].ar} «${person.name_ar}»`);
+      `المقعد ${no} في «${fixCouncilName(council.name_ar)}»: ${SEAT_STATES[status].ar} «${person.name_ar}»`);
     await store.logAudit?.({ action: 'seat_assign', entity_type: 'council', entity_id: String(council.id),
-      summary_ar: `المقعد ${no} في «${council.name_ar}»: ${SEAT_STATES[status].ar} «${person.name_ar}»` });
+      summary_ar: `المقعد ${no} في «${fixCouncilName(council.name_ar)}»: ${SEAT_STATES[status].ar} «${person.name_ar}»` });
     const note = await completionNote(store, council);
     offerUndo(`المقعد ${no}: ${SEAT_STATES[status].ar} «${person.name_ar}»` + note, async () => { await undoSeat(); await syncCompletion(store, council); }, after);
     after?.();
@@ -56,9 +57,9 @@ export async function setSeatStatus(store, council, seat, status, { after } = {}
   if (!seat?.person) { toastError('المقعد شاغر: اختر فرداً أولاً'); return false; }
   try {
     store.assertOnline?.('مقعد المجلس');
-    const undoSeat = await writeSeat(store, council, seat.no, { status }, `المقعد ${seat.no} في «${council.name_ar}»: ${SEAT_STATES[status].ar}`);
+    const undoSeat = await writeSeat(store, council, seat.no, { status }, `المقعد ${seat.no} في «${fixCouncilName(council.name_ar)}»: ${SEAT_STATES[status].ar}`);
     await store.logAudit?.({ action: 'seat_status', entity_type: 'council', entity_id: String(council.id),
-      summary_ar: `المقعد ${seat.no} في «${council.name_ar}»: «${seat.person.name_ar}» ${SEAT_STATES[status].ar}` });
+      summary_ar: `المقعد ${seat.no} في «${fixCouncilName(council.name_ar)}»: «${seat.person.name_ar}» ${SEAT_STATES[status].ar}` });
     const note = await completionNote(store, council);
     offerUndo(`«${seat.person.name_ar}»: ${SEAT_STATES[status].ar}` + note, async () => { await undoSeat(); await syncCompletion(store, council); }, after);
     after?.();
@@ -71,8 +72,8 @@ export async function vacateSeat(store, council, seat, { after } = {}) {
   try {
     store.assertOnline?.('مقعد المجلس');
     const name = seat.person?.name_ar || '';
-    const undoSeat = await writeSeat(store, council, seat.no, { status: 'vacant', individual_id: null }, `تفريغ المقعد ${seat.no} في «${council.name_ar}»`);
-    await store.logAudit?.({ action: 'seat_vacate', entity_type: 'council', entity_id: String(council.id), summary_ar: `تفريغ المقعد ${seat.no} في «${council.name_ar}» (${name})` });
+    const undoSeat = await writeSeat(store, council, seat.no, { status: 'vacant', individual_id: null }, `تفريغ المقعد ${seat.no} في «${fixCouncilName(council.name_ar)}»`);
+    await store.logAudit?.({ action: 'seat_vacate', entity_type: 'council', entity_id: String(council.id), summary_ar: `تفريغ المقعد ${seat.no} في «${fixCouncilName(council.name_ar)}» (${name})` });
     const note = await completionNote(store, council);
     offerUndo(`فُرّغ المقعد ${seat.no}` + note, async () => { await undoSeat(); await syncCompletion(store, council); }, after);
     after?.();
@@ -83,7 +84,7 @@ export async function vacateSeat(store, council, seat, { after } = {}) {
 export async function setSeatTitle(store, council, seat, title, { after } = {}) {
   try {
     store.assertOnline?.('مقعد المجلس');
-    const undoSeat = await writeSeat(store, council, seat.no, { title: String(title || '').trim().slice(0, 60) || null }, `صفة المقعد ${seat.no} في «${council.name_ar}»`);
+    const undoSeat = await writeSeat(store, council, seat.no, { title: String(title || '').trim().slice(0, 60) || null }, `صفة المقعد ${seat.no} في «${fixCouncilName(council.name_ar)}»`);
     const note = await completionNote(store, council);
     offerUndo(`صفة المقعد ${seat.no}` + note, async () => { await undoSeat(); await syncCompletion(store, council); }, after);
     after?.();
@@ -98,7 +99,7 @@ export async function setSeatCount(store, council, n, { after } = {}) {
   try {
     if (!canEditSeats(store, council)) throw new Error('لا تملك صلاحية الكتابة في هذا المجلس');
     store.assertOnline?.('عدد المقاعد');
-    await store.actUpdate('councils', council.id, { seat_count: v }, `عدد مقاعد «${council.name_ar}»: ${v}`);
+    await store.actUpdate('councils', council.id, { seat_count: v }, `عدد مقاعد «${fixCouncilName(council.name_ar)}»: ${v}`);
     const note = await completionNote(store, council);
     offerUndo(`عدد المقاعد: ${v}${note}`, async () => { await store.actUpdate('councils', council.id, { seat_count: before ?? 6 }); await syncCompletion(store, council); }, after);
     after?.();

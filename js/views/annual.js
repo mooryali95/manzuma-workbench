@@ -53,7 +53,7 @@ export function renderAnnual(root,store,router,params,opts={}) {
   };
   const card = s => {
     const parent = s.ref.portfolio_id ? store.full.portfolios.find(p=>p.id===s.ref.portfolio_id)?.council_id : s.ref.council_id;
-    const context = parent ? [store.orgOf(parent)?.name_ar,s.ref.portfolio_id && store.councils.find(c=>c.id===parent)?.name_ar].filter(Boolean).join(' · ') : '';
+    const context = parent ? [store.orgOf(parent)?.name_ar,s.ref.portfolio_id && nm(store.councils.find(c=>c.id===parent)?.name_ar)].filter(Boolean).join(' · ') : '';
     return `<section class="card ap-card" data-ap-scope="${attr(s.key)}">
       <small>${esc([s.label,context].filter(Boolean).join('　/　'))}</small>
       <div class="ap-line"><h3><a data-ap-focus href="${focus(s)}">${esc(nm(s.name))}</a></h3>${write ? btn('plan',s.plan?'تعديل الهدف':'＋ إنشاء خطة') : ''}</div>

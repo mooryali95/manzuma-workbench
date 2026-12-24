@@ -5,6 +5,7 @@
  *
  * المستويات: الدور العام (السقف) · الدور داخل كل مجلس (يخفض ولا يرفع) · الصفحات.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 
 export const RANK = { pending: 0, viewer: 1, contributor: 2, editor: 3, owner: 4 };
 
@@ -126,7 +127,7 @@ export function accessSummary({ role, rows = [], views = null, allCouncils, fina
   const orgOf = (cid) => councils.find(c => c.id === cid)?.org_id ?? null;
   if (rows.length && rows.some(r => r.council_id != null)) {
     const effectiveRole = (g, rs, cid) => effectiveRoleOrg(g, rs, cid, undefined, orgOf);
-    const name = (id) => councils.find(c => c.id === id)?.name_ar || id;
+    const name = (id) => fixCouncilName(councils.find(c => c.id === id)?.name_ar) || id;
     const byRole = new Map();
     for (const c of councils) {
       const eff = effectiveRole(role, rows, c.id);

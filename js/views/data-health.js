@@ -50,7 +50,7 @@ export function renderDataHealthPanel(root, store, router = null, { fixes = fals
     ${advice ? `<p class="muted">${esc(advice)}</p>` : ''}
     ${n ? body : '<p class="muted">لا شيء هنا — سليم.</p>'}
   </section>`;
-  const nameRow = (type) => (x) => `<li>${x.kind === 'council' ? 'مجلس' : 'محفظة'}: ${x.kind === 'council' ? link(x.id, x.name) : `<a href="#portfolio?pf=${attr(encodeURIComponent(x.id))}">${esc(nm(x.name))}</a>`}${fixBtns(type, x.kind, x.id)}</li>`;
+  const nameRow = (type) => (x) => `<li>${x.kind === 'council' ? 'مجلس' : 'محفظة'}: ${x.kind === 'council' ? link(x.id, x.label) : `<a href="#portfolio?pf=${attr(encodeURIComponent(x.id))}">${esc(nm(x.name))}</a>`}${fixBtns(type, x.kind, x.id)}</li>`;
 
   root.innerHTML = `${fixes ? freshStartHtml(store) : ''}<section class="dh-head"><h3 class="tk-h">صحة البيانات</h3>
       <p class="muted">${fixes ? 'كل إصلاح يمر بمعاينة الأثر أو منتقي الدمج، ويُتراجع عنه.' : 'تشخيص للقراءة فقط: الإصلاح للمالك.'}</p></section>
