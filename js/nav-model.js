@@ -36,7 +36,7 @@ export const SECTION_TABS = {
     { key: 'councils', icon: 'councils', label: 'كل المجالس', short: 'المجالس', hint: 'مجالس كل الكيانات بنوعها', href: '#councils?gv=councils&f_o=' },
     { key: 'pf',       icon: 'board', label: 'كل المحافظ', short: 'المحافظ', hint: 'محافظ كل الكيانات بنوعها', href: '#councils?gv=pf&f_o=', gate: 'portfolios' },
     { key: 'brands',   icon: 'brands', label: 'كل البراندات', short: 'البراندات', hint: 'البراندات بكياناتها', href: '#councils?gv=brands&f_o=', feature: 'brands' },
-    { key: 'tree',     icon: 'tree', label: 'الشجرة', hint: 'كل كيان بكل ما تحته: مجالسه ومحافظه ومفاهيمه وأعماله', href: '#councils?gv=tree&f_o=', gate: 'tree' }
+    { key: 'tree',     icon: 'tree', label: 'الشجرة', hint: 'كل كيان بكل ما تحته', href: '#councils?gv=tree&f_o=', gate: 'tree' }
   ],
   today: [
     { key: 'today', icon: 'today', label: 'اليوم', hint: 'ما يحتاجك اليوم', href: '#today' },
