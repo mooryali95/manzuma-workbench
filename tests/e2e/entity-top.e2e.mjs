@@ -1,5 +1,5 @@
 /**
- * tests/e2e/entity-top.e2e.mjs (T4 ب) «الكيان في الأعلى»: «الكيانات» بأزرارها الأربعة وصفحة الكيان بتبويباتها الأربعة
+ * tests/e2e/entity-top.e2e.mjs (T4 ب) «الكيان في الأعلى»: «الكيانات» بأزرارها الخمسة وصفحة الكيان بتبويباتها الخمسة
  *  (أ) العرض: خمسة تبويبات، لا تمرير أفقي على 1280 و390 و360 في الوضعين، النوع سطر واحد، والقيادة بلا أفعال.
  *  (ب) التنقل: كل الكيانات دائماً ولو كان كيان محفوظاً، كل المحافظ بضغطتين، الزر باقٍ بعد التحميل، المبدّل يحفظ التبويب،
  *      المسار يبدأ بـ«الكيانات» ويُفتح، والاسم الملتصق على الهاتف، و«بلا كيان» آخراً ومعه «انقل إلى كيان…».
@@ -54,8 +54,8 @@ let bad = 0, TAG = '';
 const failed = [];
 const check = (c, m, d = '') => { if (!c) { bad++; failed.push(`${TAG} ${m}`); } console.log(`  ${c ? '✓' : '✗'} ${m}${c || d === '' ? '' : ' — ' + d}`); return !!c; };
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
-const TABS = ['#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=councils&cv=reqs&f_o=', '#councils?gv=pf&f_o=', '#councils?gv=brands&f_o='];
-const orgTabs = (o) => ['', '&tab=councils', '&tab=portfolios', '&tab=portfolios&by=council', '&tab=brands'].map(q => `#org?o=${o}&f_o=${o}${q}`);
+const TABS = ['#councils?f_o=', '#councils?gv=councils&f_o=', '#councils?gv=councils&cv=reqs&f_o=', '#councils?gv=pf&f_o=', '#councils?gv=brands&f_o=', '#councils?gv=tree&f_o='];
+const orgTabs = (o) => ['', '&tab=councils', '&tab=portfolios', '&tab=portfolios&by=council', '&tab=brands', '&tab=tree'].map(q => `#org?o=${o}&f_o=${o}${q}`);
 const MAIN = 'today,overview,councils,resources,plan';
 
 async function open({ width = 1280, mode = 'ops', access = null, finance = null, brand = false } = {}) {
@@ -121,7 +121,7 @@ async function nav(width, mode) {
   await page.locator('.main-nav [data-nav="councils"]').click(); await page.waitForSelector('[data-entity]'); await page.waitForTimeout(300);
   check(await count('[data-entity]') === 5, 'التبويب يفتح كل الكيانات ولو كان كيان محفوظاً', await hash());
   /* ضغطتان من «اليوم» إلى كل المجالس وكل المحافظ، والزر باقٍ بعد التحميل */
-  for (const [tab, sel] of [['councils', '.cc-card'], ['pf', '[data-pf]'], ['brands', '[data-brand]']]) {
+  for (const [tab, sel] of [['councils', '.cc-card'], ['pf', '[data-pf]'], ['brands', '[data-brand]'], ['tree', '[data-tree] [data-gt]']]) {
     await go('#today');
     await page.locator('.main-nav [data-nav="councils"]').click(); await page.waitForSelector('#section-tabs [data-tab]'); await page.waitForTimeout(250);
     await page.locator(`#section-tabs a[data-tab="${tab}"]`).click(); await page.waitForSelector(sel, { timeout: 8000 }).catch(() => {});
@@ -129,17 +129,17 @@ async function nav(width, mode) {
     await page.reload(); await page.waitForSelector(sel, { timeout: 15000 }).catch(() => {}); await page.waitForTimeout(400);
     check(n > 0 && await count(sel) === n && await count(`#section-tabs a.on[data-tab="${tab}"]`) === 1, `${tab}: بضغطتين، وباقٍ بعد التحميل (${n})`, await hash());
   }
-  /* صفحة الكيان: الاسم، والمبدّل يحفظ التبويب، والتبويبات الأربعة ظاهرة مع كل منظور */
+  /* صفحة الكيان: الاسم، والمبدّل يحفظ التبويب، والتبويبات الخمسة ظاهرة (خامسها «الشجرة») مع كل منظور */
   await go('#org?o=org_m&f_o=org_m&tab=councils', '.og-tabs');
   check(await count('h1[data-org-name], h1 [data-org-name]') === 1 && /منظومة/.test(await text('[data-org-name]')), 'اسم الكيان عنوان الصفحة');
   await page.selectOption('[data-org-switch]', 'org_a'); await page.waitForTimeout(700);
   check(/o=org_a/.test(await hash()) && /tab=councils/.test(await hash()) && /الأهلية/.test(await text('[data-org-name]')), 'المبدّل يغيّر الكيان ويبقي التبويب', await hash());
   for (const look of ['orbit', 'tree', 'network', 'tasks']) {
     await go(`#org?o=org_m&f_o=org_m&look=${look}`, '.og-page .vs');
-    check(await page.locator('[data-org-name]').isVisible() && await page.locator('[data-org-switch]').isVisible() && await count('[data-og-tabs] a[data-tab]') === 4 && await count('.og-page .vs') === 1, `منظور ${look}: الاسم والمبدّل والتبويبات باقية`);
+    check(await page.locator('[data-org-name]').isVisible() && await page.locator('[data-org-switch]').isVisible() && await count('[data-og-tabs] a[data-tab]') === 5 && await count('.og-page .vs') === 1, `منظور ${look}: الاسم والمبدّل والتبويبات باقية`);
   }
   /* المسار يبدأ بـ«الكيانات» وكل ما قبل الأخير يُفتح */
-  for (const h of ['#org?o=org_m&f_o=org_m', '#org?o=org_m&f_o=org_m&tab=portfolios', '#council?id=c_m_exec', '#portfolio?pf=pf_m_exec', '#brands?b=br_ahl', '#item?id=w_m_exec_ok', '#board?f_o=org_m', '#structure?fh=late&f_o=org_m&bk=org', '#map?mt=tree&f_o=']) {
+  for (const h of ['#org?o=org_m&f_o=org_m', '#org?o=org_m&f_o=org_m&tab=portfolios', '#council?id=c_m_exec', '#portfolio?pf=pf_m_exec', '#brands?b=br_ahl', '#item?id=w_m_exec_ok', '#board?f_o=org_m', '#structure?fh=late&f_o=org_m&bk=org', '#councils?gv=tree&f_o=org_m', '#map?f_o=']) {
     await go(h);
     const cr = await page.$$eval('[data-crumbs]', ns => ns.filter(n => n.getClientRects().length).map(n => [...n.querySelectorAll('li')].map(li => ({ t: li.innerText.replace(/[›\s]+/g, ' ').trim(), a: li.querySelector('a')?.getAttribute('href') || '', here: li.hasAttribute('aria-current') }))));
     const c = cr[0] || [];
@@ -387,7 +387,7 @@ async function access() {
       check(await count('.cn-num, [data-entity-num="late"], [data-entity-num="risk"], [data-pkind]') === 0, 'لا أرقام أعمال');
       await go('#org?o=org_m&f_o=org_m&tab=portfolios');
       const tabs = await page.$$eval('[data-og-tabs] a[data-tab]', xs => xs.map(x => x.dataset.tab).join());
-      check(tabs === 'councils,brands' && await count('.cc-card') === 3, 'الكيان بتبويبين، والرابط إلى المحافظ يعرض المجالس', tabs);
+      check(tabs === (want.need ? 'councils,brands,tree' : 'councils,brands') && await count('.cc-card') === 3, 'الكيان بتبويباته المسموحة («الشجرة» لمن يراها)، والرابط إلى المحافظ يعرض المجالس', tabs);
       await go('#councils?f_o=', '[data-entity]');
       const nd = await count('[data-entity-num="need"]');
       check(want.need ? nd > 0 : nd === 0 && await count('[data-entity-verdict]') === 0, want.need ? '«يحتاج انتباهك» باقٍ' : 'الاسم والمقاعد والمتطلبات وحدها', String(nd));

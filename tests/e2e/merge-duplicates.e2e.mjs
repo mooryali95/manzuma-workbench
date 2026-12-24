@@ -99,8 +99,9 @@ async function mb(page) {
 async function mc(page) {
   console.log(`${TAG} (c) المسارات القديمة تُحوَّل بمعاملاتها ومستواها`);
   const cases = [
-    ['#tree?mode=big&f_o=org_m&hb=br1', /^#map\?mt=tree/, ['f_o=org_m', 'hb=br1']],
-    ['#tree?f_o=org_m', /^#map\?mt=tree/, ['f_o=org_m']],
+    ['#tree?mode=big&f_o=org_m&hb=br1', /^#org\?.*tab=tree/, ['f_o=org_m', 'hb=br1']],
+    ['#tree?f_o=org_m', /^#org\?.*tab=tree/, ['f_o=org_m']],
+    ['#map?mt=tree&f_o=', /^#councils\?.*gv=tree/, ['f_o=']],
     ['#board?v=xmatrix&f_o=', /^#councils\?.*gv=pf/, ['f_o=']],
     ['#board?g=ckind&f_o=', /^#councils\?.*gv=councils/, ['f_o=']],
     ['#lenses?lv=org&f_o=', /^#home/, ['f_o=']]
@@ -123,24 +124,19 @@ async function md(page) {
   console.log(`${TAG} (d) الخريطة: أوضاعها الثلاثة في الرابط`);
   await gotoHash(page, '#map?f_o=');
   await page.waitForSelector('.mp-mt', { timeout: 5000 }).catch(() => {});
-  await page.locator('.mp-mt [data-mt="tree"]').click(); await page.waitForTimeout(700);
-  check(/^#map\?mt=tree/.test(await hash(page)), 'المفتاح يكتب mt=tree', await hash(page));
-  check(await page.locator('ul.bt[role="tree"]').count() === 1, 'الشجرة الكبرى داخل الخريطة');
+  /* T4: «الشجرة كاملة» خرجت من الخريطة إلى زر «الشجرة» في «الكيانات» (تفصيلها في governance-tree.e2e.mjs) */
+  await page.locator('.mp-tv [data-tv="all"]').click(); await page.waitForSelector('[data-tree] [role="tree"]', { timeout: 6000 }).catch(() => {});
+  check(/^#councils\?gv=tree/.test(await hash(page)) && await page.locator('[data-tree] [role="tree"]').count() === 1, '«الشجرة كاملة» تفتح الشجرة في «الكيانات»', await hash(page));
   await reload(page);
-  check(/mt=tree/.test(await hash(page)) && await page.locator('ul.bt[role="tree"]').count() === 1, 'تبقى بعد التحميل');
-  check(await page.locator('.mp-mt [data-mt="tree"][aria-current="true"]').count() === 1, 'الحالة معلنة (aria-current)');
-  /* لوحة المفاتيح: زر الطي قابل للتركيز والتفعيل */
-  const tog = page.locator('.bt [data-tog]').first();
-  if (await tog.count()) {
-    const before = await page.locator('.bt li').count();
-    await tog.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(500);
-    check(await page.locator('.bt li').count() !== before, 'الطي/الفتح بلوحة المفاتيح');
-  }
+  check(/gv=tree/.test(await hash(page)) && await page.locator('[data-tree] [role="tree"]').count() === 1, 'تبقى بعد التحميل');
+  await gotoHash(page, '#map?mt=rel&f_o='); await page.locator('.mp-mt [data-mt="tree"]').click(); await page.waitForTimeout(700);
+  check(/gv=tree/.test(await hash(page)), '«شجرة» من وضع آخر كذلك', await hash(page));
+  await gotoHash(page, '#map?f_o=');
   /* T5: ثلاثة أوضاع بأسماء مميزة (لا «شبكة» مكررة)، و«حول عنصر» عرض داخل «شجرة» */
   const names = await page.locator('.mp-mt [data-mt]').allInnerTexts();
   check(names.length === 3 && new Set(names.map(t => t.trim())).size === 3 && await page.locator('.mp-mt [data-mt="net"]').count() === 0, 'ثلاثة أوضاع بأسماء مميزة', names.join(' | '));
   await page.locator('.mp-tv [data-tv="focus"]').click(); await page.waitForTimeout(700);
-  check(!/mt=tree/.test(await hash(page)) && await page.locator('.mp-hero').count() === 1, '«حول عنصر» تعود إلى الخريطة حول العنصر');
+  check(/^#map/.test(await hash(page)) && await page.locator('.mp-hero').count() === 1, '«حول عنصر» في الخريطة');
   check(await page.locator('.mp-mt [data-mt="tree"][aria-current="true"]').count() === 1, '«حول عنصر» عرض داخل وضع «شجرة»');
 }
 
@@ -168,10 +164,12 @@ async function mg(page) {
   /* «بلا كيان» بلا رابط مقاعد يعرض كل المجالس */
   await gotoHash(page, '#home?f_o=');
   check(await page.locator('.hm-noorg a[data-seats-link]').count() === 0, '«بلا كيان» بلا رابط المقاعد');
-  /* الشجرة تحمل المفتاح: إلغاء الإبراز وزر الطي */
+  /* T4: العنصر المفتوح (key) يصير at فتنزل الشجرة إليه، والإبراز يبقى ويُلغى */
   await gotoHash(page, '#map?mt=tree&f_o=&key=council%3Acouncil_a&hb=br1');
-  const cancel = await page.locator('.bt-hl a.tk-act').getAttribute('href').catch(() => '');
-  check(/key=council%3Acouncil_a/.test(cancel || '') && /f_o=/.test(cancel || ''), 'إلغاء الإبراز يحمل key وf_o', cancel);
+  await page.waitForSelector('[data-hb-off]', { timeout: 6000 }).catch(() => {}); await page.waitForTimeout(300);
+  check(/at=council:council_a/.test(decodeURIComponent(await hash(page))) && await page.evaluate(() => document.activeElement?.dataset?.gt) === 'cn:council_a', 'key ← at: التركيز على العنصر', await hash(page));
+  await page.locator('[data-hb-off]').click(); await page.waitForTimeout(300);
+  check(!/hb=/.test(await hash(page)) && /f_o=/.test(await hash(page)), 'إلغاء الإبراز يبقي f_o', await hash(page));
   /* حساب محلي محصور بالمحافظ (بلا «الشجرة») */
   await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: ['portfolios'] })));
   await reload(page);
@@ -179,10 +177,10 @@ async function mg(page) {
   const h = await hash(page);
   check(/^#map/.test(h) && !/mt=tree/.test(h), 'بلا «الشجرة»: #tree ← الخريطة حول عنصر', h);
   /* T5: زر «شجرة» يفتح «حول عنصر» وحده؛ لا «الشجرة كاملة» ولا رابط إليها */
-  check(await page.locator('ul.bt[role="tree"]').count() === 0 && await page.locator('.mp-tv [data-tv="all"]').count() === 0
-    && await page.locator('a[href*="mt=tree"]').count() === 0 && await page.locator('.mp-mt [data-mt="graph"]').count() === 1, 'لا شجرة كاملة ولا رابط إليها (وتبقى «شبكة الكيانات»)');
+  check(await page.locator('[data-tree]').count() === 0 && await page.locator('.mp-tv [data-tv="all"]').count() === 0
+    && await page.locator('a[href*="mt=tree"], a[href*="gv=tree"], a[href*="tab=tree"]').count() === 0 && await page.locator('.mp-mt [data-mt="graph"]').count() === 1, 'لا شجرة كاملة ولا رابط إليها (وتبقى «شبكة الكيانات»)');
   await gotoHash(page, '#map?mt=tree&f_o=');
-  check(!/mt=tree/.test(await hash(page)), '#map?mt=tree مباشرة يُعاد إلى «حول عنصر»', await hash(page));
+  check(/^#map/.test(await hash(page)) && !/mt=tree/.test(await hash(page)), '#map?mt=tree مباشرة يُعاد إلى «حول عنصر»', await hash(page));
   /* حساب بلا هيكل ولا محافظ: #home و#lenses محجوبان */
   await page.evaluate(() => localStorage.setItem('mw-local-access', JSON.stringify({ role: 'viewer', views: ['workbench'] })));
   await reload(page);

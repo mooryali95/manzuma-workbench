@@ -120,7 +120,7 @@ async function run(vp) {
   check(await shownTabs(page) === NAV5, 'خمسة: اليوم، الملخص، الكيانات، الموارد، الخطة', await shownTabs(page));
   const hrefs = await page.$$eval('.main-nav .nav-link[data-nav]', xs => Object.fromEntries(xs.filter(x => !x.hidden).map(x => [x.dataset.nav, (x.getAttribute('href') || '').split('?')[0]])));
   check(hrefs.today === '#today' && hrefs.overview === '#home' && hrefs.councils === '#councils' && hrefs.plan === '#roadmap', 'الوجهات: #today، #home، #councils، #roadmap', JSON.stringify(hrefs));
-  for (const [h, sub] of [['#home', ''], ['#board', ''], ['#councils', 'entities*,councils,pf,brands'], ['#councils?gv=pf', 'entities,councils,pf*,brands'], ['#roadmap?pv=year', '']]) {
+  for (const [h, sub] of [['#home', ''], ['#board', ''], ['#councils', 'entities*,councils,pf,brands,tree'], ['#councils?gv=pf', 'entities,councils,pf*,brands,tree'], ['#roadmap?pv=year', '']]) {
     await gotoHash(page, h);
     check(await subTabs(page) === sub, `${h}: الشريط الفرعي نفسه في الوضعين`, await subTabs(page));
     check(await page.locator('#ops-banner').count() === 0, `${h}: لا شريط «صفحة تشغيل»`);

@@ -49,7 +49,7 @@ const bodyText = (page) => page.evaluate(() => document.body.innerText.replace(/
 const texts = (page, sel) => page.evaluate(s => [...document.querySelectorAll(s)].map(e => e.textContent.replace(/\s+/g, ' ').trim()), sel);
 const around = (s, rx) => { const m = s.match(new RegExp('.{0,60}' + rx.source + '.{0,40}')); return m ? m[0] : ''; };
 
-const PAGES = ['#home', '#board', '#councils', '#councils?gv=councils', '#councils?gv=pf', '#councils?gv=brands', '#org?o=org_m', '#org?o=org_m&tab=councils', '#org?o=org_m&tab=portfolios', '#map', '#today', '#tasks', '#structure'];
+const PAGES = ['#home', '#board', '#councils', '#councils?gv=councils', '#councils?gv=pf', '#councils?gv=brands', '#org?o=org_m', '#org?o=org_m&tab=councils', '#councils?gv=tree', '#org?o=org_m&tab=portfolios', '#org?o=org_m&tab=tree', '#map', '#today', '#tasks', '#structure'];
 const TYPO = /المجلس ال[أا]مناء/;
 const SUFFIX = /— منظومة(?! قيمة)/;
 

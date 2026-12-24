@@ -111,11 +111,12 @@ async function gotoHash(page, h) {
 }
 /* الانتقال عبر رابط موجود في الواجهة (شريط التنقل أو قائمة ⚙ أو أزرار «الكيانات») كما ينقر المستخدم */
 async function navVia(page, href, label) {
-  /* S5: الشجرة الكبرى مفتاح «شجرة» داخل الخريطة */
+  /* T4: «الشجرة كاملة» من الخريطة تفتح «الشجرة» في «الكيانات» أو صفحة الكيان بالنطاق نفسه */
   if (href === '#map?mt=tree') {
     await navVia(page, '#map', 'الخريطة');
-    await page.waitForSelector('.mp-mt [data-mt="tree"]', { timeout: 6000 }).catch(() => {});
-    await page.locator('.mp-mt [data-mt="tree"]').click(); await page.waitForTimeout(700);
+    await page.waitForSelector('.mp-tv [data-tv="all"]', { timeout: 6000 }).catch(() => {});
+    await page.locator('.mp-tv [data-tv="all"]').click(); await page.waitForSelector('[data-gt-all]', { timeout: 6000 }).catch(() => {});
+    await page.locator('[data-gt-all]').click(); await page.waitForTimeout(400);
     return;
   }
   const clicked = await page.evaluate((h) => {
@@ -252,10 +253,10 @@ async function s3(page) {
   check(num(kpiBy(ks, /قرارات/)?.v) === 0, 'قرارات منظومة = 0', `وُجد ${kpiBy(ks, /قرارات/)?.v}`);
   check(await page.locator('.bd-cchip').count() === 0 && /منظومة/.test(await page.locator('[data-cx-summary]').innerText().catch(() => '')), 'وسم منظومة في شريط السياق بدل الرقاقة (R6)', await page.locator('[data-cx-summary]').innerText().catch(() => ''));
 
-  const PAGES = [['#matrix', 'المصفوفة'], ['#roadmap', 'الخطة الشاملة'], ['#orbit', 'المدار'], ['#map?mt=tree', 'الشجرة الكبرى']];
+  const PAGES = [['#matrix', 'المصفوفة'], ['#roadmap', 'الخطة الشاملة'], ['#orbit', 'المدار'], ['#map?mt=tree', 'الشجرة']];
   for (const [href, label] of PAGES) {
     await navVia(page, href, label);
-    if (href === '#map?mt=tree') await waitText(page, 'الشجرة الكبرى');
+    if (href === '#map?mt=tree') await waitText(page, 'الشجرة');
     /* الأعمال قد تكون مطوية؛ نبحث في النص ثم في عناوين العناصر وروابطها */
     const t = await page.evaluate(() => {
       const r = document.getElementById('app-root');
@@ -284,11 +285,11 @@ async function s4(page) {
   check(rows.some(r => /بصيرة/.test(r.name + r.council)), 'بصيرة ظاهرة من جديد في اللوحة', rows.map(r => r.name).join(' | '));
   check(rows.reduce((a, r) => a + (num(r.n) || 0), 0) === EXP.total, `مجموع الأعمال عاد ${EXP.total}`);
   /* والصفحات الأخرى عادت للكل أيضاً (لا نطاق محفوظ يعود) */
-  await navVia(page, '#map?mt=tree', 'الشجرة الكبرى');
-  await waitText(page, 'الشجرة الكبرى');
+  await navVia(page, '#map?mt=tree', 'الشجرة');
+  await waitText(page, 'الشجرة');
   const t = await rootText(page);
-  check(/بصيرة/.test(t), 'الشجرة الكبرى: بصيرة ظاهرة بعد العودة للكل', `الرابط ${await hashOf(page)} · ${short(t)}`);
-  check(/منظومة قيمة/.test(await chipText(page)) && !/فلتر الصفحة/.test(await chipText(page)), 'الشجرة الكبرى: الشارة «كل المحافظ»', await chipText(page));
+  check(/بصيرة/.test(t), 'الشجرة: بصيرة ظاهرة بعد العودة للكل', `الرابط ${await hashOf(page)} · ${short(t)}`);
+  check(/منظومة قيمة/.test(await chipText(page)) && !/فلتر الصفحة/.test(await chipText(page)), 'الشجرة: الشارة «كل المحافظ»', await chipText(page));
 }
 
 async function s5(page) {
@@ -382,19 +383,19 @@ async function s8(page) {
   console.log(`${TAG} ٨) العروض المحفوظة ومسح الفلاتر`);
   const SRC = '#tree?mode=big&f_c=council_manzuma&f_k=project&q=منظومة';
   await gotoHash(page, SRC);
-  await page.waitForSelector('.fp [data-g="__views"]', { timeout: 6000 });
+  await page.waitForSelector('[data-gt-filter] .fp [data-g="__views"]', { timeout: 6000 });
   const saved = await page.evaluate(() => location.hash);
-  /* مسح الفلاتر: يزيل النوع والبحث ويُبقي المجلس */
-  const clr = page.locator('.fp [data-clear]').first();
+  /* T4: «الشجرة» صفحة بشريط سياق: النوع وسم (xt) فيه، والمجلس في لوحتها فلتر معلن لا نطاق؛ «مسح الفلاتر» يزيل ما في لوحتها ويُبقي المستوى والسياق */
+  const clr = page.locator('[data-gt-filter] .fp [data-clear]').first();
   if (check(await clr.count(), 'زر «مسح الفلاتر» ظاهر')) {
     await clr.click();
-    await page.waitForFunction(() => !/f_k=|[?&]q=/.test(location.hash), null, { timeout: 4000 }).catch(() => {});
+    await page.waitForFunction(() => !/[?&]q=/.test(location.hash), null, { timeout: 4000 }).catch(() => {});
     const h = await hashOf(page);
-    check(/f_c=council_manzuma/.test(h) && !/f_k=/.test(h) && !/[?&]q=/.test(h), '«مسح الفلاتر» يُبقي المجلس ويمسح الباقي', h);
+    check(!/f_c=c/.test(h) && !/[?&]q=/.test(h) && /xt=project/.test(h) && /gv=tree|tab=tree/.test(h), '«مسح الفلاتر» يمسح لوحة الشجرة ويُبقي السياق والمستوى', h);
   }
   await gotoHash(page, SRC);
-  await page.waitForSelector('.fp [data-g="__views"]', { timeout: 6000 });
-  await page.locator('.fp [data-g="__views"]').first().click();
+  await page.waitForSelector('[data-gt-filter] .fp [data-g="__views"]', { timeout: 6000 });
+  await page.locator('[data-gt-filter] .fp [data-g="__views"]').first().click();
   const name = page.locator('[data-pop="__views"]:not([hidden]) [data-vname]');
   await name.fill('مشاريع منظومة');
   await page.locator('[data-pop="__views"]:not([hidden]) [data-vsave] button[type=submit]').click();
@@ -412,8 +413,8 @@ async function s8(page) {
   /* إعادة التحميل على صفحة أخرى ثم الفتح من القائمة */
   await gotoHash(page, '#tree?mode=big');
   await page.reload();
-  await page.waitForSelector('.fp [data-g="__views"]', { timeout: 10000 });
-  await page.locator('.fp [data-g="__views"]').first().click();
+  await page.waitForSelector('[data-gt-filter] .fp [data-g="__views"]', { timeout: 10000 });
+  await page.locator('[data-gt-filter] .fp [data-g="__views"]').first().click();
   await page.waitForTimeout(400);
   const rows = await page.locator('[data-pop="__views"]:not([hidden]) .fp-vitem').allInnerTexts();
   check(rows.length === 1 && /مشاريع منظومة/.test(rows[0]), 'القائمة تعرض العرض السليم فقط', rows.join(' | '));
@@ -421,7 +422,7 @@ async function s8(page) {
   await page.waitForFunction(x => location.hash === x, saved, { timeout: 4000 }).catch(() => {});
   check(await page.evaluate(() => location.hash) === saved, 'الفتح من القائمة يعيد الرابط نفسه تماماً', await hashOf(page));
   /* إعادة التسمية */
-  await page.locator('.fp [data-g="__views"]').first().click();
+  await page.locator('[data-gt-filter] .fp [data-g="__views"]').first().click();
   await page.locator('[data-pop="__views"]:not([hidden]) [data-act="ren"]').first().click();
   await page.locator('[data-pop="__views"]:not([hidden]) [data-vren] input').fill('منظومة: المشاريع');
   await page.locator('[data-pop="__views"]:not([hidden]) [data-vren] button').click();

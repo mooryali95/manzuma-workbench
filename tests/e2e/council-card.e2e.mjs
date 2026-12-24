@@ -235,7 +235,7 @@ async function sf(page) {
   await reload(page);
   await gotoHash(page, '#councils?gv=councils&f_o=');
   const leadSub = await page.$$eval('#section-tabs a.hub-tab[data-tab]', xs => xs.map(x => x.dataset.tab).join(','));
-  check(leadSub === opsSub && leadSub === 'entities,councils,pf,brands', '«القيادة»: الشريط الفرعي نفسه في المجالس', `${leadSub} ≠ ${opsSub}`);
+  check(leadSub === opsSub && leadSub === 'entities,councils,pf,brands,tree', '«القيادة»: الشريط الفرعي نفسه في المجالس', `${leadSub} ≠ ${opsSub}`);
   check(await page.locator('[data-gov-tabs]').count() === 0, 'لا تبويبا «الحوكمة» (اسم واحد: الكيانات)');
   const href = await page.locator('.main-nav .nav-link[data-nav="councils"]').getAttribute('href');
   check(/^#councils/.test(href || ''), 'تبويب «الكيانات» في القمة ← #councils', href);

@@ -47,7 +47,7 @@ export function hasData(need, state = {}) {
 export function emptyGuideFor(route, state, { canWrite = true } = {}) {
   const view = String(route || '').split('?')[0];
   /* S-1: الصفحة التي لها دليل خاص (المخاطر، اللقطات…) تتقدّم على قسمها */
-  const key = GUIDES[view] ? view : navKeyOf(route);
+  const key = view === 'councils' && /[?&]gv=tree(&|$)/.test(route) ? 'tree' : GUIDES[view] ? view : navKeyOf(route);
   if (!key || !GUIDES[key]) return null;
   if (OWN_EMPTY.has(view)) return null;
   const g = GUIDES[key];

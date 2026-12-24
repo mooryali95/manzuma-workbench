@@ -185,6 +185,10 @@ async function state(width) {
   check(/arch=1/.test(await hash()) && await row('w:w_arch').getAttribute('data-dim') === 'archived' && /مؤرشف/.test(await line('w:w_arch').innerText()), '«يشمل المؤرشف»: باهت بلا عدّ');
   await go(TOP + '&f_c=c_m_exec,'); check((await keys()).filter(k => k.startsWith('cn:')).join() === 'cn:c_m_exec', 'مجلس بعينه من الرابط القديم', (await keys()).join());
 
+  await go(TOP); await page.locator('[data-gt-filter] [data-g="pf"]').click(); await page.locator('[data-pop="pf"]:not([hidden]) .fp-opt', { hasText: 'محفظة النمو · CMO' }).click();
+  await page.locator('[data-pop="pf"]:not([hidden]) .fp-done').click(); await page.waitForTimeout(700);
+  check(/f_pf=pf_c_exec/.test(await hash()) && (await keys()).filter(k => /^(cn|pf):/.test(k)).join() === 'cn:c_c_exec,pf:pf_c_exec', 'محفظة بعينها من اللوحة', `${await hash()} ${(await keys()).join()}`);
+
   /* at= */
   await go(TOP + '&at=item:w_a_trustees_risk', '[data-gt="w:w_a_trustees_risk"]');
   const box = await line('w:w_a_trustees_risk').boundingBox();
