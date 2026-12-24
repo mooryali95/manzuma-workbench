@@ -5,7 +5,7 @@ import { oneSourceSeed } from './fixtures/one-source-seed.mjs';
 import { boardContext, contextCards } from '../js/components/board-context.js';
 import { treeOf } from '../js/components/tree-context.js';
 import { treeHref } from '../js/created-by-model.js';
-import { narrow, brandSpread, keyOfAt, atOfKey, visibleRows, worstOf, isWorkNode } from '../js/governance-forest-model.js';
+import { narrow, brandSpread, keyOfAt, atOfKey, worstOf, isWorkNode } from '../js/governance-forest-model.js';
 import { walk } from '../js/governance-tree-model.js';
 import { entitiesBoard } from '../js/entities-board-model.js';
 import { homeCards } from '../js/home-model.js';
@@ -111,12 +111,17 @@ test('كل عمل مرئي في موضع واحد: «على المجلس مبا�
 
 test('🔗 المرتبط في موطنه معدوداً «يخدم»، وفي مكان خدمته بلا عدّ باسم كيانه؛ والمحجوب لا يُسمّى', () => {
   const full = seed(f => { f.item_links.push({ id: 'lk4', item_id: 'w_a_exec_late', target_kind: 'council', target_id: 'c_m_exec', target_council_id: 'c_m_exec', role: 'serves' },
-    { id: 'lk5', item_id: 'w_a_exec_risk', target_kind: 'concept', target_id: 'k_m_exec', target_council_id: 'c_m_exec', role: 'depends' }); });
+    { id: 'lk5', item_id: 'w_a_exec_risk', target_kind: 'concept', target_id: 'k_m_exec', target_council_id: 'c_m_exec', role: 'depends' },
+    { id: 'lk6', item_id: 'w_m_exec_ok', target_kind: 'portfolio', target_id: 'pf_m_exec', target_council_id: 'c_m_exec', role: 'serves' }); });
   const T = tree(full); sums(T);
+  assert.ok(!T.forest.nodes.has('l:pf:pf_m_exec:w_m_exec_ok'), 'المرتبط بمحفظته نفسها يُعرض في موطنه وحده');
   assert.deepEqual(kids(T, 'pf:pf_m_exec').at(-1), 'l:pf:pf_m_exec:w_a_exec_ok');
   assert.ok(kids(T, 'c:k_m_exec').includes('l:c:k_m_exec:w_a_exec_risk'));
   assert.deepEqual(kids(T, 'direct:c_m_exec'), ['l:direct:c_m_exec:w_a_exec_late']);
   assert.equal(T.forest.nodes.get('cn:c_m_exec').tally.n, 4, 'المرتبط لا يزيد العدّ');
+  /* رابط إلى مجلسه نفسه: لا موضع ثانٍ ولا مجموعة «على المجلس مباشرة» فارغة */
+  const own = tree(seed(f => { f.item_links.push({ id: 'lk7', item_id: 'w_a_exec_late', target_kind: 'council', target_id: 'c_a_exec', target_council_id: 'c_a_exec', role: 'serves' }); }));
+  assert.ok(![...walk(own.forest.roots)].some(n => n.type === 'direct' && !n.children.length), 'لا مجموعة فارغة');
   assert.deepEqual(T.serves(T.forest.nodes.get('w:w_a_exec_ok')).map(x => [x.role, x.name, x.org]), [['يخدم', 'محفظة النمو — منظومة', 'منظومة']]);
   assert.equal(T.homeOrg(full.projects.concat(full.products).find(w => w.id === 'w_a_exec_ok')), 'الأهلية للأيتام');
   /* مستخدم يرى منظومة وحدها: البيانات لا تحمل مجالس الأهلية (كما في RLS)، فلا أثر لاسمها في الشجرة */
@@ -182,12 +187,11 @@ test('البحث والتصفية: المطابق بآبائه وما تحته،
   assert.ok(![...late.keep].some(k => k.startsWith('l:')));
 });
 
-test('الروابط المباشرة والصفوف الظاهرة', () => {
+test('الروابط المباشرة وأسوأ حكم', () => {
   assert.equal(keyOfAt('council:c1'), 'cn:c1'); assert.equal(keyOfAt('item:a:b'), 'w:a:b'); assert.equal(keyOfAt('none'), 'o:_none'); assert.equal(keyOfAt('zzz:1'), '');
   for (const k of ['o:x', 'cn:x', 'pf:x', 'c:x', 'w:x', 'o:_none']) assert.equal(keyOfAt(atOfKey(k)), k);
   assert.equal(treeHref('o1', { at: 'council:c' }), '#org?o=o1&f_o=o1&tab=tree&at=council%3Ac');
   assert.equal(treeHref(), '#councils?gv=tree&f_o=');
   const T = tree(seed());
-  assert.equal([...visibleRows(T.forest.roots, (n) => n.type === 'org')].length, 16);
   assert.equal(worstOf(T.forest.nodes.get('o:org_m').tally), 'late'); assert.equal(worstOf({ n: 0 }), '');
 });

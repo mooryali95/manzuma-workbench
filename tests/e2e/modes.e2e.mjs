@@ -118,7 +118,7 @@ async function run(vp) {
   await gotoHash(page, '#councils');
   check(await subTabs(page) === 'entities*,councils,pf,brands,tree', 'الكيانات: خمسة أزرار في الوضعين', await subTabs(page));
   await gotoHash(page, '#seats');
-  check(await subTabs(page) === 'entities,councils*,pf,brands', 'المقاعد ← «كل المجالس»', await subTabs(page));
+  check(await subTabs(page) === 'entities,councils*,pf,brands,tree', 'المقاعد ← «كل المجالس»', await subTabs(page));
   check(await page.locator('#ops-banner').count() === 0, 'المقاعد: لا شريط «صفحة تشغيل»');
   check(await page.locator('#app-root [data-lead-page]').count() === 1 && await page.locator('[data-add-council], [data-cc-request]').count() === 0, 'المقاعد في القيادة للقراءة');
   await gotoHash(page, '#roadmap?view=board');

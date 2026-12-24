@@ -85,10 +85,9 @@ export function buildForest(full = {}, { rows = null, councils = [], orgOf = () 
     let at = (t.kind === 'concept' && nodes.get('c:' + S(t.id))) || (t.pfId && nodes.get('pf:' + S(t.pfId))) || null;
     if (!at) {
       const c = nodes.get('cn:' + S(t.councilId));
-      if (!c) continue;
+      if (!c || S(home(l.w).councilId) === c.id) continue;
       at = nodes.get('direct:' + c.id);
       if (!at) { at = { key: 'direct:' + c.id, type: 'direct', id: c.id, name: 'على المجلس مباشرة', row: null, children: [], parent: c, level: c.level + 1 }; c.children.push(at); nodes.set(at.key, at); }
-      if (S(home(l.w).councilId) === c.id) continue;
     }
     let up = nodes.get('w:' + id);
     while (up && up !== at) up = up.parent;
@@ -170,13 +169,4 @@ export function brandSpread(forest) {
     for (const p of above(n)) if (p.type === 'council') x.councils.add(p.id);
   }
   return out;
-}
-
-/* الصفوف الظاهرة بالترتيب (المفتوح وحده يُرسم)، للوحة المفاتيح وللاختبار */
-export function* visibleRows(list, isOpen, keep = null) {
-  for (const n of list) {
-    if (keep && !keep.has(n.key)) continue;
-    yield n;
-    if (n.children.length && isOpen(n)) yield* visibleRows(n.children, isOpen, keep);
-  }
 }
