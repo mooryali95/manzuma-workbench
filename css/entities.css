@@ -253,7 +253,6 @@ body.dd-open{ overflow:hidden; }
 .gt-brand:hover{ background:var(--soft); color:var(--ink-1); } .gt-brand.on{ background:var(--gold-bg); color:var(--ink-1); font-weight:700; }
 .gt-i.hb > .gt-row{ background:var(--gold-bg); }
 .gt .gear-btn{ min-inline-size:32px; min-block-size:32px; } .gt .gear{ margin-block-start:2px; } .t-org > .gt-row > .gear{ margin-block-start:7px; }
-@media (hover:hover) and (min-width:761px){ .gt .gear-btn{ opacity:.35; } .gt-row:hover .gear-btn, .gt-i:focus-within > .gt-row .gear-btn, .gt .gear-btn[aria-expanded="true"]{ opacity:1; } }
 @media (max-width:760px){
   .gt-card{ padding:var(--s-2); } .gt-acts{ inline-size:100%; } .gt-acts .btn{ min-height:44px; flex:1 1 auto; justify-content:center; }
   .gt-g{ margin-inline-start:6px; padding-inline-start:4px; }

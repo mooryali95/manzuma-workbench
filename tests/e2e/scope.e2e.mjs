@@ -383,10 +383,10 @@ async function s8(page) {
   console.log(`${TAG} ٨) العروض المحفوظة ومسح الفلاتر`);
   const SRC = '#tree?mode=big&f_c=council_manzuma&f_k=project&q=منظومة';
   await gotoHash(page, SRC);
-  await page.waitForSelector('[data-gt-filter] .fp [data-g="__views"]', { timeout: 6000 });
+  await page.waitForSelector('[data-gt-filter] [data-g="__views"]', { timeout: 6000 });
   const saved = await page.evaluate(() => location.hash);
   /* T4: «الشجرة» صفحة بشريط سياق: النوع وسم (xt) فيه، والمجلس في لوحتها فلتر معلن لا نطاق؛ «مسح الفلاتر» يزيل ما في لوحتها ويُبقي المستوى والسياق */
-  const clr = page.locator('[data-gt-filter] .fp [data-clear]').first();
+  const clr = page.locator('[data-gt-filter] [data-clear]').first();
   if (check(await clr.count(), 'زر «مسح الفلاتر» ظاهر')) {
     await clr.click();
     await page.waitForFunction(() => !/[?&]q=/.test(location.hash), null, { timeout: 4000 }).catch(() => {});
@@ -394,8 +394,8 @@ async function s8(page) {
     check(!/f_c=c/.test(h) && !/[?&]q=/.test(h) && /xt=project/.test(h) && /gv=tree|tab=tree/.test(h), '«مسح الفلاتر» يمسح لوحة الشجرة ويُبقي السياق والمستوى', h);
   }
   await gotoHash(page, SRC);
-  await page.waitForSelector('[data-gt-filter] .fp [data-g="__views"]', { timeout: 6000 });
-  await page.locator('[data-gt-filter] .fp [data-g="__views"]').first().click();
+  await page.waitForSelector('[data-gt-filter] [data-g="__views"]', { timeout: 6000 });
+  await page.locator('[data-gt-filter] [data-g="__views"]').first().click();
   const name = page.locator('[data-pop="__views"]:not([hidden]) [data-vname]');
   await name.fill('مشاريع منظومة');
   await page.locator('[data-pop="__views"]:not([hidden]) [data-vsave] button[type=submit]').click();
@@ -413,8 +413,8 @@ async function s8(page) {
   /* إعادة التحميل على صفحة أخرى ثم الفتح من القائمة */
   await gotoHash(page, '#tree?mode=big');
   await page.reload();
-  await page.waitForSelector('[data-gt-filter] .fp [data-g="__views"]', { timeout: 10000 });
-  await page.locator('[data-gt-filter] .fp [data-g="__views"]').first().click();
+  await page.waitForSelector('[data-gt-filter] [data-g="__views"]', { timeout: 10000 });
+  await page.locator('[data-gt-filter] [data-g="__views"]').first().click();
   await page.waitForTimeout(400);
   const rows = await page.locator('[data-pop="__views"]:not([hidden]) .fp-vitem').allInnerTexts();
   check(rows.length === 1 && /مشاريع منظومة/.test(rows[0]), 'القائمة تعرض العرض السليم فقط', rows.join(' | '));
@@ -422,7 +422,7 @@ async function s8(page) {
   await page.waitForFunction(x => location.hash === x, saved, { timeout: 4000 }).catch(() => {});
   check(await page.evaluate(() => location.hash) === saved, 'الفتح من القائمة يعيد الرابط نفسه تماماً', await hashOf(page));
   /* إعادة التسمية */
-  await page.locator('[data-gt-filter] .fp [data-g="__views"]').first().click();
+  await page.locator('[data-gt-filter] [data-g="__views"]').first().click();
   await page.locator('[data-pop="__views"]:not([hidden]) [data-act="ren"]').first().click();
   await page.locator('[data-pop="__views"]:not([hidden]) [data-vren] input').fill('منظومة: المشاريع');
   await page.locator('[data-pop="__views"]:not([hidden]) [data-vren] button').click();
