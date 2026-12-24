@@ -32,7 +32,7 @@ test('T2: الوضعان هيكل واحد: التبويبات والأسماء 
 
 test('T2: الشريط الفرعي واحد في الوضعين', () => {
   for (const r of ROUTES) assert.deepEqual(sub(r, 'lead'), sub(r, 'ops'), r);
-  assert.deepEqual(sub('councils', 'lead'), ['entities*', 'councils', 'pf', 'brands']);
+  assert.deepEqual(sub('councils', 'lead'), ['entities*', 'councils', 'pf', 'brands', 'tree']);
   /* «اليوم» مكتب بأقسامه فلا شريط فوقه */
   assert.deepEqual(sub('roadmap?pv=year', 'lead'), []);
   assert.deepEqual(sub('today', 'lead'), []);
@@ -85,7 +85,7 @@ test('الصلاحيات تُطبَّق فوق الوضع (والوضع لا ي�
   assert.deepEqual(keys(navForMode('ops', blind).tabs), keys(buildNav(blind).tabs));
   assert.deepEqual(keys(navForMode('lead', blind).tabs), keys(navForMode('ops', blind).tabs));
   const noPf = acc({ canSee: (k) => k !== 'portfolios' });
-  for (const m of ['lead', 'ops']) assert.deepEqual(sub('councils', m, { access: noPf }), ['entities*', 'councils', 'brands'], 'كل المحافظ محجوبة بلا صلاحية');
+  for (const m of ['lead', 'ops']) assert.deepEqual(sub('councils', m, { access: noPf }), ['entities*', 'councils', 'brands', 'tree'], 'كل المحافظ محجوبة بلا صلاحية');
 });
 
 test('L5: قائمة رقم «الملخص» ليست صفحة تشغيل، و«الهيكل» بلا fh صالح يبقى تشغيلاً', () => {

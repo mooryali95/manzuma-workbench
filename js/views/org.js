@@ -1,6 +1,6 @@
 /**
- * views/org.js — صفحة الكيان #org?o=<id>[&tab=councils|portfolios|brands].
- * الاسم كبيراً وتحته الحكم، ومبدّل «كيان آخر…»، ثم أربعة تبويبات: نظرة · المجالس · المحافظ · البراندات.
+ * views/org.js — صفحة الكيان #org?o=<id>[&tab=councils|portfolios|brands|tree].
+ * الاسم كبيراً وتحته الحكم، ومبدّل «كيان آخر…»، ثم خمسة تبويبات: نظرة · المجالس · المحافظ · البراندات · الشجرة.
  * القوائم الثلاث هي مكوّنات صفحة «الكيانات» نفسها على سياق رسمة واحد (board-context.js)، فعدد التبويب = صفوف قائمته.
  * المحتوى بالصلاحية: بلا «المحافظ» تبويبا المجالس والبراندات وحدهما، بلا أعمال ولا قرارات ولا مالية؛
  * والكيان المحجوب لا يُذكر اسمه. القيادة والتشغيل بالصفحة نفسها، والأفعال في التشغيل وحده. بلا مبالغ: المالية من «رؤية».
@@ -101,7 +101,7 @@ export function renderOrg(root, store, router, params = {}, access = null, opts 
       ${V ? `<p class="og-verdict" role="status" data-entity-verdict="${attr(V.tone)}">${verdictLine(V)}</p>` : ''}
       ${chips}
     </header>
-    <nav class="og-tabs" data-og-tabs aria-label="أقسام الكيان">${tabs.map(t => `<a href="${attr(href({ ...(t ? { tab: t } : {}), ...(t === 'councils' || t === 'portfolios' ? F?.params : {}) }))}" data-tab="${t || 'overview'}"${t === tab ? ' aria-current="page"' : ''}>${esc(t ? ORG_TAB_NAMES[t] : 'نظرة')}${t ? ` <b class="tnum" data-n="${count[t]}">${count[t]}</b>${t === 'brands' && linkedB ? ` <small class="tnum" data-linked-brands="${linkedB}">🔗 ${linkedB}<span class="sr-only"> مرتبطة</span></small>` : ''}` : ''}</a>`).join('')}</nav>
+    <nav class="og-tabs" data-og-tabs aria-label="أقسام الكيان">${tabs.map(t => `<a href="${attr(href({ ...(t ? { tab: t } : {}), ...(t === 'councils' || t === 'portfolios' ? F?.params : {}) }))}" data-tab="${t || 'overview'}"${t === tab ? ' aria-current="page"' : ''}>${esc(t ? ORG_TAB_NAMES[t] : 'نظرة')}${t in count ? ` <b class="tnum" data-n="${count[t]}">${count[t]}</b>${t === 'brands' && linkedB ? ` <small class="tnum" data-linked-brands="${linkedB}">🔗 ${linkedB}<span class="sr-only"> مرتبطة</span></small>` : ''}` : ''}</a>`).join('')}</nav>
     <div data-og-body></div>
   </section>`;
   root.querySelector('[data-org-switch]')?.addEventListener('change', (e) => {
@@ -112,8 +112,8 @@ export function renderOrg(root, store, router, params = {}, access = null, opts 
 
   const again = () => { const h = parseHash(location.hash); if (root.isConnected && h.view === 'org') { renderOrg(root, store, router, h.params, access, opts); refreshEntityBar(); } };
   const host = root.querySelector('[data-og-body]');
-  const draw = { '': drawOverview, councils: drawCouncils, portfolios: drawPortfolios, brands: drawBrands }[tab];
-  draw(host, store, router, { o, B, E, m, level, brand, params, lead, seePf, count, href, again, F });
+  const draw = { '': drawOverview, councils: drawCouncils, portfolios: drawPortfolios, brands: drawBrands, tree: drawTree }[tab];
+  draw(host, store, router, { o, B, access: acc, E, m, level, brand, params, lead, seePf, count, href, again, F });
 }
 
 const wholeNote = '<p class="it-muted" data-whole-council>المقاعد والمتطلبات للمجلس كله.</p>';
@@ -200,6 +200,18 @@ function drawPortfolios(host, store, router, { B, level, params, lead, href, aga
     ${grid ? entityGridHtml(store, { level, works: B.works.filter(inPf), today: B.today, councils: F?.councils })
     : portfolioListHtml(store, portfolioGroups(B.ctx, { orgId: level.orgId, q: portfolioQuery(), level, pfs: F?.pfs, cs: F?.councils }), { orgId: level.orgId, lead, canFinance: !!store.canFinance })}`;
   if (!grid) bindPortfolioList(host, store, router, { again, kind: S(params.k) });
+}
+
+/* ─── الشجرة: تُجلب عند أول فتح ─── */
+let treeMod = null;
+function drawTree(host, store, router, o) {
+  if (treeMod) return treeMod.renderTree(host, store, router, o);
+  host.innerHTML = '<p class="it-muted" role="status">جارٍ التحميل…</p>';
+  import('../components/governance-tree.js').then(m => { treeMod = m; if (host.isConnected) m.renderTree(host, store, router, o); }, () => {
+    if (!host.isConnected) return;
+    host.innerHTML = '<p class="cn-empty idle" role="alert">تعذّر تحميل الشجرة. <button type="button" class="btn sm" data-retry>أعد المحاولة</button></p>';
+    host.querySelector('[data-retry]').addEventListener('click', o.again);
+  });
 }
 
 /* ─── البراندات بنوع العلاقة ─── */

@@ -14,7 +14,8 @@ const safe = fn => async d => {
   catch(e) { toastError(e.message); return false; }
 };
 
-function relocation(store,router,kind,id,destination,follow) {
+/* نقل مجلس إلى كيان أو محفظة إلى مجلس: معاينة وحراسة تغيّر الهيكل و«تراجع». تستعمله «نظرة» والشجرة */
+export function relocation(store,router,kind,id,destination,follow) {
   const council=kind==='council';
   const source=(council?store.councils:store.full.portfolios).find(r=>r.id===id);
   if (!source) return;

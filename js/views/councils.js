@@ -1,9 +1,9 @@
 /**
- * views/councils.js — صفحة «الكيانات» (#councils) بأزرارها الأربعة:
- *   الكيانات (الافتراضي): كل كيان بمجالسه ومحافظه: المكتمل والناقص والمتأخر · gv=councils كل المجالس · gv=pf كل المحافظ · gv=brands كل البراندات.
+ * views/councils.js — صفحة «الكيانات» (#councils) بأزرارها الخمسة:
+ *   الكيانات (الافتراضي): كل كيان بمجالسه ومحافظه: المكتمل والناقص والمتأخر · gv=councils كل المجالس · gv=pf كل المحافظ · gv=brands كل البراندات · gv=tree الشجرة (components/governance-tree.js).
  * رأس واحد لها كلها: الاسم والتاريخ، وجملة الحكم، وسطر أرقام كل رقم فيه رابط إلى قائمته.
  * الأرقام من سياق رسمة واحد (components/board-context.js)، فمجموع الصفوف = رقم الرأس. القيادة والتشغيل بالصفحة نفسها، والأفعال في التشغيل وحده.
- * الأزرار الثلاثة الأخيرة تُحمَّل عند الحاجة. وهنا نموذج المجلس (councilForm) لكل من ينشئ مجلساً أو يعدّله.
+ * الأزرار الأربعة الأخيرة تُحمَّل عند الحاجة. وهنا نموذج المجلس (councilForm) لكل من ينشئ مجلساً أو يعدّله.
  */
 
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
@@ -39,7 +39,7 @@ import { NO_ORG_LABEL } from '../entity-group-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const SCOPE_KEYS = ['f_o', 'f_c', 'f_pf', 'f_b', 'f_e'];
-const TITLES = { entities: 'الكيانات', councils: 'كل المجالس', pf: 'كل المحافظ', brands: 'كل البراندات' };
+const TITLES = { entities: 'الكيانات', councils: 'كل المجالس', pf: 'كل المحافظ', brands: 'كل البراندات', tree: 'الشجرة' };
 const COLORS = [
   { value:'#8B6914', label:'ذهبي' },  { value:'#085041', label:'أخضر' },
   { value:'#3C3489', label:'بنفسجي' }, { value:'#8A2C2C', label:'عنابي' },
@@ -52,6 +52,7 @@ const loaders = {
   councils: () => import('../components/council-list.js'),
   pf: () => Promise.all([import('../components/portfolio-list.js'), import('../portfolio-list-model.js')]).then(([a, b]) => ({ ...a, ...b })),
   brands: () => import('../components/brand-gallery.js'),
+  tree: () => import('../components/governance-tree.js'),
   loose: () => import('../components/portfolio-list.js')
 };
 const loaded = {};
@@ -77,11 +78,11 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const { params } = parseHash(location.hash);
   const seePf = acc.canSee('portfolios') !== false;
   let gv = TITLES[params.gv] && params.gv !== 'entities' ? params.gv : 'entities';
-  if ((gv === 'pf' && !seePf) || (gv === 'brands' && !store.brandsEnabled)) gv = 'entities';
+  if ((gv === 'pf' && !seePf) || (gv === 'brands' && !store.brandsEnabled) || (gv === 'tree' && acc.canSee('tree') === false)) gv = 'entities';
   if (gv === 'entities' && !store.orgsEnabled) gv = 'councils';
   const { p, level, councils } = pageScope(store, params, gv);
   const brand = level.brandId ? liveBrand(store.full, level.brandId) : null;
-  const B = boardContext(store, { level, councils, access: acc, whole: gv === 'entities' && !councils });
+  const B = boardContext(store, { level, councils, access: acc, whole: ['entities', 'tree'].includes(gv) && !councils });
   const neither = !seePf && acc.canSee('tree') === false;
   const cards = contextCards(store, B);
 
@@ -116,7 +117,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const host = root.querySelector('[data-cn-body]');
   const again = () => { if (root.isConnected && parseHash(location.hash).view === 'councils') renderCouncils(root, store, router, access, opts); };
   if (gv === 'entities') return drawEntities(host, store, router, { B, cards, level, brand, params, p, lead, neither, seePf });
-  const draw = (m) => ({ councils: drawCouncils, pf: drawPortfolios, brands: drawBrands })[gv](host, store, router, m, { B, level, brand, params, lead, seePf, again, works: tally.n, picked: !!councils });
+  const draw = (m) => ({ councils: drawCouncils, pf: drawPortfolios, brands: drawBrands, tree: drawTree })[gv](host, store, router, m, { B, access: acc, level, brand, params, lead, seePf, again, works: tally.n, picked: !!councils });
   if (loaded[gv]) return void draw(loaded[gv]);
   host.innerHTML = '<p class="it-muted" role="status">جارٍ التحميل…</p>';
   loadPart(gv).then(m => { if (host.isConnected) draw(m); }, () => {
@@ -199,6 +200,9 @@ function drawEntities(host, store, router, o) {
   if (none && drawEntities.at !== location.hash) requestAnimationFrame(() => { const n = document.getElementById('no-org'); n?.scrollIntoView({ block: 'start' }); n?.focus({ preventScroll: true }); });   /* بالمعرّف: قد تُعاد الرسمة قبل الإطار */
   drawEntities.at = none ? location.hash : '';
 }
+
+/* ─── الشجرة ─── */
+const drawTree = (host, store, router, m, o) => m.renderTree(host, store, router, o);
 
 /* ─── كل المجالس ─── */
 function drawCouncils(host, store, router, m, { B, level, params, lead, seePf, again, works, picked }) {

@@ -18,6 +18,8 @@ const ITEM_TABLES = ['products', 'initiatives', 'projects'];
 const liveBrand = (b) => !!b && !b.deleted_at && !b.archived_at && b.is_active !== false;
 /* رابط صفحة الكيان، الواحد في كل المنصة: orgHref(id) · orgHref(id, 'councils') تبويب · orgHref(id, { f_b }) معاملات */
 export const orgHref = (id, extra = {}) => '#org?' + new URLSearchParams({ o: S(id), f_o: S(id), ...(typeof extra === 'string' ? { tab: extra } : extra) });
+/* رابط «الشجرة»: زر «الكيانات» في القمة، وتبويب الكيان داخله. extra: { at, q, hb… } */
+export const treeHref = (orgId = '', extra = {}) => (S(orgId) ? orgHref(orgId, { tab: 'tree', ...extra }) : '#councils?' + new URLSearchParams({ gv: 'tree', f_o: '', ...extra }));
 export const brandHref = (b, orgId) => '#brands?' + new URLSearchParams({ b: S(b.id), f_o: S(orgId || b.org_id || ''), f_b: S(b.id) }).toString();
 
 function productOf(full, id) {

@@ -14,7 +14,7 @@
  *   #workbench[?concept=ID]       → Formations workbench
  *   #workshops · #workshop?id=    → ورش العمل (W1)
  *   #map?mt=rel&rl_*=…            → خريطة العلاقات (S-3؛ T5: وضع في الخريطة، و#relations يُحوَّل)
- *   #councils[?gv=councils|pf|brands] → «الكيانات» كلها؛ و#org?o=ID[&tab=] → صفحة الكيان
+ *   #councils[?gv=councils|pf|brands|tree] → «الكيانات» كلها؛ و#org?o=ID[&tab=] → صفحة الكيان
  *   #reqs?tpl=1                   → قوالب متطلبات المجالس (U4)
  *   #resources[?rt=&rid=]         → الموارد: الأفراد والجهات (U2)
  *   #orbit[?c=ID[&pf=ID]]         → المدار
@@ -34,7 +34,6 @@ import { canOpenView, canOpenHref } from './view-guard.js';
 import { badgeFilterRoute } from './badges-model.js';   /* V3 */
 import { syncEmptyGuide } from './components/empty-guide.js';   /* N5 */
 import { renderWorkbench } from './views/workbench.js';
-import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
 import { renderOrbit } from './views/orbit.js';
 import { renderTasks } from './views/tasks.js';
@@ -314,18 +313,6 @@ class Router {
     /* v6.65: «الإدارة» للكاتب والمالك والمقترح، وللمشاهد الذي يرى الهيكل (تبويبات للقراءة)؛
        حصر التبويبات (الحوكمة للمالك، وإصلاحات البيانات له) داخل renderAdmin */
     const ga = guardAuth();   /* V2: الوضع المحلي بحصر mw-local-access */
-    /* S5: الشجرة داخل الخريطة تحتاج صلاحية «الشجرة»؛ من يرى المحافظ وحدها يُعاد إلى «شبكة» */
-    if (ga && view === 'map' && params.mt === 'tree' && !ga.canSee('tree')) {
-      const { mt: _mt, ...rest } = params;
-      if (ga.canSee('portfolios')) {
-        try { history.replaceState(history.state, '', location.pathname + location.search + routeHash({ view: 'map', params: rest })); } catch {}
-        this.currentRoute = { view: 'map', params: rest };
-        return this.render(arrive);
-      }
-      toastInfo('هذه الصفحة غير متاحة لحسابك');
-      this.navigate(ga.firstAllowedView());
-      return;
-    }
     if (!canOpenView(view, params, ga, store)) {
       const fallback = ga.firstAllowedView();
       toastInfo('هذه الصفحة غير متاحة لحسابك');
@@ -493,9 +480,6 @@ class Router {
         break;
       case 'matrix':                                  /* v6.11 */
         renderMatrix(this.appRoot, store, this, params);
-        break;
-      case 'tree':
-        renderTree(this.appRoot, store, this, params);
         break;
       case 'portfolio':
         renderPortfolioDetail(this.appRoot, store, this, params);

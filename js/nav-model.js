@@ -28,14 +28,15 @@ export function councilTarget(_store, councilId) {
   return ['council', { id: String(councilId) }];
 }
 
-/* الشريط الفرعي: أزرار «الكيانات» الأربعة، وأقسام «اليوم» و«الورش».
+/* الشريط الفرعي: أزرار «الكيانات» الخمسة، وأقسام «اليوم» و«الورش».
    gate/anyGate/tool/writers كما في القائمة؛ feature: ميزة قد تكون معطّلة في المساحة (orgs · brands) */
 export const SECTION_TABS = {
   councils: [
     { key: 'entities', icon: 'org', label: 'الكيانات', hint: 'كل كيان بمجالسه ومحافظه', href: '#councils?f_o=', feature: 'orgs' },
     { key: 'councils', icon: 'councils', label: 'كل المجالس', short: 'المجالس', hint: 'مجالس كل الكيانات بنوعها', href: '#councils?gv=councils&f_o=' },
     { key: 'pf',       icon: 'board', label: 'كل المحافظ', short: 'المحافظ', hint: 'محافظ كل الكيانات بنوعها', href: '#councils?gv=pf&f_o=', gate: 'portfolios' },
-    { key: 'brands',   icon: 'brands', label: 'كل البراندات', short: 'البراندات', hint: 'البراندات بكياناتها', href: '#councils?gv=brands&f_o=', feature: 'brands' }
+    { key: 'brands',   icon: 'brands', label: 'كل البراندات', short: 'البراندات', hint: 'البراندات بكياناتها', href: '#councils?gv=brands&f_o=', feature: 'brands' },
+    { key: 'tree',     icon: 'tree', label: 'الشجرة', hint: 'كل كيان بكل ما تحته: مجالسه ومحافظه ومفاهيمه وأعماله', href: '#councils?gv=tree&f_o=', gate: 'tree' }
   ],
   today: [
     { key: 'today', icon: 'today', label: 'اليوم', hint: 'ما يحتاجك اليوم', href: '#today' },
@@ -50,7 +51,7 @@ export const SECTION_TABS = {
   ]
 };
 /* زر «الكيانات» ← تبويب صفحة الكيان الداخلي (tab)؛ والزر الأول ← «نظرة» (بلا tab) */
-export const ORG_TAB_OF_GV = { councils: 'councils', pf: 'portfolios', brands: 'brands' };
+export const ORG_TAB_OF_GV = { councils: 'councils', pf: 'portfolios', brands: 'brands', tree: 'tree' };
 export const GV_OF_ORG_TAB = Object.fromEntries(Object.entries(ORG_TAB_OF_GV).map(([gv, tab]) => [tab, gv]));
 
 /* المسار ← التبويب الذي يُبرز */
@@ -159,9 +160,9 @@ const PAGE_NAMES = { board: 'الأعمال', risks: 'المخاطر', map: 'ا�
   build: 'إعداد الهيكل', tags: 'الوسوم', reqs: 'قوالب المتطلبات', brands: 'البراندات', portfolio: 'المحفظة',
   archive: 'الأرشيف', snapshots: 'اللقطات', snapshot: 'لقطة', compare: 'مقارنة اللقطات', admin: 'الإدارة' };
 const DESK_NAMES = { tasks: 'مهامي', projects: 'مشاريعي', queue: 'الطابور' };
-export const ORG_TAB_NAMES = { councils: 'المجالس', portfolios: 'المحافظ', brands: 'البراندات' };
+export const ORG_TAB_NAMES = { councils: 'المجالس', portfolios: 'المحافظ', brands: 'البراندات', tree: 'الشجرة' };
 /* أقسام صفحة الكيان لهذا المستخدم، والقسم المعروض فعلاً: ما لا يفتحه يصير أول قسم متاح */
-export const orgTabs = (access = null, { brands = true } = {}) => { const pf = !access || access.canSee('portfolios') !== false; return [pf && '', 'councils', pf && 'portfolios', brands && 'brands'].filter(t => typeof t === 'string'); };
+export const orgTabs = (access = null, { brands = true } = {}) => { const see = (k) => !access || access.canSee(k) !== false, pf = see('portfolios'); return [pf && '', 'councils', pf && 'portfolios', brands && 'brands', see('tree') && 'tree'].filter(t => typeof t === 'string'); };
 export const shownOrgTab = (tab, tabs) => (tabs.includes(tab || '') ? tab || '' : tabs[0]);
 export function pageName(route = '', full = null, opts = {}) {
   const [v, q] = parse(route);

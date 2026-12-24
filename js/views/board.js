@@ -21,7 +21,7 @@ import { effectiveParams } from '../scope.js';
 import { portfolioFinance, groupByItem, valueCostPoints, quadrantOf, QUADRANTS, fmtPct, fmtSAR, LEVELS, AMOUNTS_ENABLED, FINANCE_PLACEHOLDER, withoutAmounts } from '../finance-model.js';   /* v6.70 */
 import { todayISO, LEVEL } from '../tasks-model.js';
 import { HEALTH_LABEL } from '../health-model.js';
-import { boardModel, cellTone, rowsModel, NONE, ORDER, DUE_DAYS, GROUP_BY, groupRows, orgKindMatrix } from '../board-model.js';
+import { boardModel, cellTone, rowsModel, NONE, ORDER, DUE_DAYS, GROUP_BY, groupRows, orgKindMatrix, looseHref } from '../board-model.js';
 import { getPinned } from '../scope-model.js';
 import { count } from '../ar.js';
 import { parseBoardScoped, serializeFilters, activeCount, filterBarHtml, bindFilterBar } from '../filters.js';
@@ -241,7 +241,6 @@ function valueMatrixHtml(store, works, finIdx) {
 
 /* ─── المصفوفة (العرض الثاني، كما كانت في v6.56) ─────────────────── */
 function matrixHtml(store, f, params, today) {
-  const lvQs = (f.o?.length === 1 ? "&f_o=" + encodeURIComponent(f.o[0]) : "") + (f.b?.length === 1 ? "&f_b=" + encodeURIComponent(f.b[0]) : "");   /* S2: الرابط يحمل المستوى */
   const group = params.g === 'brand' ? 'brand' : 'line';
   const M = boardModel(store, f, group, today);
   const [selPf, selCol] = String(params.cell || '').split('|');
@@ -262,7 +261,7 @@ function matrixHtml(store, f, params, today) {
   const rows = M.councils.map(cg => `
     <tr class="bd-council"><th colspan="${M.cols.length + 2}" scope="rowgroup">${esc(nm(cg.name))}</th></tr>
     ${cg.rows.map(r => `<tr>
-      <th scope="row"${r.pf.synthetic ? ' class="bd-loose"' : ''}><a href="${r.pf.synthetic ? attr('#tree?mode=big' + lvQs + (r.pf.councilId ? '&f_c=' + encodeURIComponent(r.pf.councilId) : '')) : '#portfolio?pf=' + attr(encodeURIComponent(r.pf.id))}">${esc(nm(r.pf.name))}</a></th>
+      <th scope="row"${r.pf.synthetic ? ' class="bd-loose"' : ''}><a href="${r.pf.synthetic ? attr(looseHref(f, r.pf.councilId)) : '#portfolio?pf=' + attr(encodeURIComponent(r.pf.id))}">${esc(nm(r.pf.name))}</a></th>
       ${M.cols.map(c => {
         const cell = r.cells.get(c.key);
         if (!cell) return '<td class="bd-cell empty">·</td>';

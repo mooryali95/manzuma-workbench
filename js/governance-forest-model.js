@@ -31,10 +31,6 @@ export function atOfKey(key = '') {
   const s = S(key), i = s.indexOf(':'), t = AT_TYPE[s.slice(0, i)];
   return s === 'o:' + NONE ? 'none' : t ? `${t}:${s.slice(i + 1)}` : '';
 }
-/* رابط الشجرة: زر «الكيانات» في القمة، وتبويب الكيان داخله. extra: { at, q, hb… } */
-export const treeHref = (orgId = '', extra = {}) => (S(orgId) ? '#org?' + new URLSearchParams({ o: S(orgId), f_o: S(orgId), tab: 'tree', ...extra })
-  : '#councils?' + new URLSearchParams({ gv: 'tree', f_o: '', ...extra }));
-
 /**
  * buildForest(full, o) → { roots, nodes: Map, count, places }
  *  rows: [{ id, name, archived? }] الكيانات بترتيب العرض، و{ id: '_none' } «بلا كيان» آخرها؛ null ← الجذور مجالس (صفحة الكيان، أو منصة بلا كيانات)

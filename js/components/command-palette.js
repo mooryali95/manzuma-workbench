@@ -86,7 +86,7 @@ function pagesIndex() {
   if (see('portfolios')) pages.push({ kind: 'page', name: 'الأعمال', sub: 'جدول أعمال المحافظ', href: '#board' });
   if (see('portfolios') && store.canFinance !== false) pages.push({ kind: 'page', name: 'المخاطر', sub: 'سجل مخاطر الأعمال', href: '#risks' });
   if (store.full?.features?.councilReqs) pages.push({ kind: 'page', name: 'قوالب المتطلبات', sub: 'متطلبات كل نوع مجلس', href: '#reqs?tpl=1' });
-  if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة الكبرى', sub: 'الخريطة · شجرة', href: '#map?mt=tree' });
+  if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة', sub: 'الكيانات · كل كيان بما تحته', href: '#councils?gv=tree&f_o=' });
   /* T5: أوضاع الخريطة الثلاثة بأسمائها */
   if (hub) pages.push({ kind: 'page', name: 'خريطة العلاقات', sub: 'الخريطة · الأعمال المشتركة بين الكيانات', href: '#map?mt=rel' },
     { kind: 'page', name: 'شبكة الكيانات', sub: 'الخريطة · الكيانات ومجالسها ومحافظها وأعمالها', href: '#map?mt=graph' });

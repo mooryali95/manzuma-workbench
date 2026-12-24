@@ -111,7 +111,7 @@ test('«الكل»: كل المجالس وأعمالها خارج المحافظ
   const R = rowsModel(mkLoose(), F(), { today: T });
   const loose = R.rows.filter(r => r.synthetic);
   assert.deepEqual(loose.map(r => r.councilId).sort(), ['c3', 'c4']);
-  assert.ok(loose.every(r => r.href.startsWith('#tree?mode=big&f_c=')));
+  assert.deepEqual(loose.map(r => r.href).sort(), ['#councils?gv=tree&f_o=&at=council%3Ac3', '#councils?gv=tree&f_o=&at=council%3Ac4'], 'T4: إلى مجلسه في الشجرة، بلا تحويل');
   assert.equal(R.rows.find(r => r.id === 'c:c3').n, 2);
   assert.equal(R.total.n, 7);                       /* 4 في محافظ + 3 بلا محفظة */
   assert.equal(R.total.portfolios, 4);

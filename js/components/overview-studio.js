@@ -8,6 +8,7 @@ import { beside } from '../ar.js';
 import { countedWork } from '../health-model.js';
 
 import { bindJourney } from './overview-journey.js';
+import { treeHref } from '../created-by-model.js';
 import { councilHref } from '../council-card-model.js';
 import { NO_ORG_LABEL } from '../entity-group-model.js';
 
@@ -101,7 +102,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true,readOn
   const more = (v,p,text)=>`<a class="btn sm" href="${link(v,{...scope,...p})}">${esc(text)} ←</a>`;
   if(mode==='tree'){
     const groups=[...store.orgs,{id:'',name_ar:NO_ORG_LABEL}].filter(o=>!org || o.id===org.id);
-    scene.innerHTML=more('map',{mt:'tree'},'الشجرة الكبرى')+' '+more('map',{key:pf?'portfolio:'+pf.id:council?'council:'+council.id:'cmo'},'الخريطة')+
+    scene.innerHTML=`<a class="btn sm" href="${attr(treeHref(org?.id))}">الشجرة كاملة ←</a>`+' '+more('map',{key:pf?'portfolio:'+pf.id:council?'council:'+council.id:'cmo'},'الخريطة')+
       (owner?'<p>اسحب المجلس إلى الكيان أو المحفظة إلى المجلس، أو استخدم «نقل» لمراجعة الوجهة.</p>':'')+
       grid(groups.map(o=>({o,list:councils.filter(c=>(c.org_id||'')===o.id)})).filter(g=>!scoped||g.list.length)
       .map(({o,list})=>`<section class="vs-org" data-drop-o="${attr(o.id)}"><h3>${o.id?`<a href="${link('org',{o:o.id,f_o:o.id,look:'tree'})}">${esc(title(o))} ←</a>`:NO_ORG_LABEL}</h3>${list.map(branch).join('') || '<p>لا مجالس بعد</p>'}</section>`).join(''));
