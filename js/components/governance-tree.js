@@ -24,6 +24,7 @@ import { councilLink } from '../council-card-model.js';
 import { orgHref, treeHref } from '../created-by-model.js';
 import { TOP_NAME } from '../level-model.js';
 import { markRanges } from '../link-picker-model.js';
+import { canWriteCouncil } from '../queue-actions.js';
 import { sessionPrefs, isObject, strings } from '../prefs.js';
 import { toastError } from './toast.js';
 import { count } from '../ar.js';
@@ -84,6 +85,8 @@ function factsOf(o, n) {
   if (t.late) out.push({ k: 'late', html: `متأخر <b>${t.late}</b>`, say: `متأخر ${t.late}` });
   return out;
 }
+/* ⚙ في مسار Tab مع صفّه النشط وحده */
+const gearOf = (o, n, name) => (actions && o.canAct ? actions.treeGearHtml(o.store, n, name, { isOwner: o.B.isOwner }).replace('class="gear-btn"', 'class="gear-btn" tabindex="-1"') : '');
 function rowHtml(o, n, pos, size) {
   const { store, T, B } = o, name = labelOf(o, n), href = hrefOf(o, n), work = isWorkNode(n), kids = hasKids(o, n), open = kids && isOpen(o, n);
   const dim = work ? T.dimOf(n) : '', v = work ? (dim ? '' : T.verdict(n.row)) : n.type === 'linked' ? '' : worstOf(n.tally);
@@ -105,7 +108,7 @@ function rowHtml(o, n, pos, size) {
         ${serves.map(x => `<small class="gt-serves" title="${attr([x.name, x.org].filter(Boolean).map(nm).join(' · '))}">🔗 ${esc(x.role)}: ${esc(nm(x.org ? stripOrgSuffix(fixCouncilName(x.name), x.org) : x.name))}${x.org ? ` · ${esc(nm(x.org))}` : ''}</small>`).join('')}
         ${brand ? `<button type="button" class="gt-brand${o.hb === S(brand.id) ? ' on' : ''}" data-hb="${attr(brand.id)}" tabindex="-1" aria-pressed="${o.hb === S(brand.id)}" title="${sp.councils.size > 1 ? `في ${sp.councils.size} مجالس: ` : ''}أبرز كل مواضعه">◆ ${esc(nm(brand.name_ar || brand.name))}${sp.councils.size > 1 ? ` <b class="tnum">${sp.councils.size}</b>` : ''}</button>` : ''}
         ${why ? `<span class="gt-why">${esc(why)}</span>` : ''}</span>
-      ${actions && !o.lead ? actions.treeGearHtml(store, n, name, { isOwner: B.isOwner }) : ''}
+      ${gearOf(o, n, name)}
     </div>${open ? groupHtml(o, n.children) : ''}</li>`;
 }
 function groupHtml(o, list) {
@@ -116,13 +119,12 @@ function groupHtml(o, list) {
 /* ─── الصفحة ─── */
 export function renderTree(host, store, router, opts) {
   const { B, access, lead, again } = opts, { level, seePf } = B, redraw = () => renderTree(host, store, router, opts);   /* ما لا يغيّر بيانات يرسم الشجرة وحدها */
-  const canAct = !lead && (store.canWrite || B.isOwner) && !store.isProposer;
-  if (canAct && !actions) import('./tree-actions.js').then(m => { actions = m; if (host.isConnected && host.querySelector('[data-tree]')) redraw(); }, () => {});
+  const canAct = !lead && (B.isOwner || (store.full.councils || []).some(c => canWriteCouncil(store, c.id)));   /* الكتابة بمجلس الصف لا بالمجلس الحالي */
   const params = parseHash(location.hash).params, pf = parseFilters(params);
   /* النوع والحالة وسما سياق في الشريط أعلاه (يغيّران العدّ)، والكيان والبراند مستوى؛ فهنا الباقي وحده */
   const f = { q: pf.q, late: seePf && params.late === '1', c: pf.c, pf: seePf ? pf.pf : [], e: seePf ? pf.e : [] };
   const T = treeOf(store, B, { access, archived: pf.arch }), F = T.forest, hb = seePf ? S(params.hb) : '';
-  const o = { store, B, T, level, lead, f, hb, spread: brandSpread(F), auto: new Set() };
+  const o = { store, B, T, level, canAct, f, hb, spread: brandSpread(F), auto: new Set() };
   o.N = narrow(F, f, { label: (n) => labelOf(o, n), late: T.isLate, entity: T.entityOf });
   const lit = hb ? o.spread.get(hb) : null;
   for (const k of o.N.open) o.auto.add(k);
@@ -140,7 +142,7 @@ export function renderTree(host, store, router, opts) {
   host.innerHTML = `<section class="gt${seePf ? '' : ' nopf'}" data-tree data-scope="${attr(level.orgId || 'top')}">
     <div class="gt-tools"><div class="gt-f" data-gt-filter></div>
       <div class="gt-acts"><button type="button" class="btn sm" data-gt-all>فتح الكل</button><button type="button" class="btn sm" data-gt-none>طيّ الكل</button>${canMake && !level.orgId && store.orgsEnabled ? '<button type="button" class="btn sm" data-new-entity>＋ كيان</button>' : ''}${canMake && level.orgId && store.councilsEnabled ? '<button type="button" class="btn sm" data-new-council>＋ مجلس</button>' : ''}</div></div>
-    ${hb ? `<p class="gt-note gt-hb" data-gt-hb role="status">◆ ${brand ? `<b>${esc(nm(brand.name_ar || brand.name))}</b>: ${lit ? `${esc(count(lit.keys.size, ['موضع', 'موضعان', 'مواضع', 'موضعاً']))} في ${esc(count(lit.councils.size, 'council'))}` : 'لا موضع له هنا'}` : 'براند غير متاح'} <button type="button" class="fp-link" data-hb-off>إلغاء الإبراز</button></p>` : ''}
+    ${hb ? `<p class="gt-note gt-hb" data-gt-hb role="status">◆ ${brand ? `<b>${esc(nm(brand.name_ar || brand.name))}</b>: ${lit ? `${esc(count(lit.keys.size, ['موضع', 'موضعان', 'مواضع', 'موضعاً']))} · ${esc(count(lit.councils.size, 'council'))}` : 'لا موضع له هنا'}` : 'براند غير متاح'} <button type="button" class="fp-link" data-hb-off>إلغاء الإبراز</button></p>` : ''}
     ${want && !seen ? `<p class="gt-note" data-gt-missing role="status">${target ? 'العنصر المطلوب خارج الفلتر الحالي.' : 'العنصر المطلوب ليس في هذه الشجرة، أو غير متاح لك.'}</p>` : ''}
     ${roots.length ? `<div class="gt-card">
       ${level.orgId ? '' : `<p class="gt-root" id="gt-root" data-gt-root${seePf ? ` data-n="${F.tally.n}" data-late="${F.tally.late}"` : ''}><b>${TOP_NAME}</b>${seePf ? `<span class="gt-facts tnum"><span class="gt-n">أعمال <b>${F.tally.n}</b></span>${F.tally.late ? `<span class="gt-late">متأخر <b>${F.tally.late}</b></span>` : ''}</span>` : ''}</p>`}
@@ -149,6 +151,7 @@ export function renderTree(host, store, router, opts) {
       : `<p class="cn-empty idle" data-gt-empty role="status">${narrowed ? 'لا شيء يطابق الفلتر. <button type="button" class="btn sm" data-gt-clear>امسح الفلتر</button>' : 'لا مجالس بعد.'}</p>`}
   </section>`;
   bind(host, router, o, { again, redraw, arch: pf.arch, canAct });
+  if (canAct && !actions) import('./tree-actions.js').then(m => { actions = m; addGears(host, o); }, () => {});
   if (fresh && seen) requestAnimationFrame(() => reveal(host, want));
   else { const y = reloadY(); if (y) requestAnimationFrame(() => scrollTo({ top: y, behavior: 'instant' })); }
 }
@@ -160,6 +163,12 @@ function activate(host, li) {
   const set = (el, on) => { el.tabIndex = on ? 0 : -1; el.querySelectorAll(':scope > .gt-row :is(a, button):not(.gt-tg, .gear-item)').forEach(x => { x.tabIndex = on ? 0 : -1; }); };
   if (was && was !== li) set(was, false);
   set(li, true);
+}
+/* وصلت الأفعال بعد الرسم: تُضاف إلى الصفوف المعروضة فلا يضيع التركيز ولا الموضع */
+function addGears(host, o) {
+  for (const li of host.querySelectorAll('[data-tree] [data-gt]')) if (!li.querySelector(':scope > .gt-row > .gear')) { const n = o.T.forest.nodes.get(li.dataset.gt); if (n) li.firstElementChild.insertAdjacentHTML('beforeend', gearOf(o, n, labelOf(o, n))); }
+  const on = host.querySelector('[role="treeitem"][tabindex="0"]');
+  if (on) activate(host, on);
 }
 function reveal(host, key) {
   const li = itemOf(host, key);
@@ -248,7 +257,7 @@ function bind(host, router, o, { again, redraw, arch, canAct }) {
     go([...list.slice(i + (typed.length > 1 ? 0 : 1)), ...list.slice(0, i + 1)].find(x => name(x).startsWith(typed)));
   });
   if (canAct) wireGears(page, (a, data) => {
-    const n = F.nodes.get(data.gt);
+    const n = F.nodes.get(data.node);
     if (a === 'open') { location.hash = hrefOf(o, n); return; }
     actions.runTreeAction(a, n, store, router, act);
   });

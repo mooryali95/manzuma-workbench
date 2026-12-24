@@ -43,7 +43,7 @@ export function treeGearHtml(store, n, name, { isOwner = false } = {}) {
     if (isWorkNode(n)) { if (w) acts.push({ a: 'to-pf', icon: '⇄', label: 'انقله إلى محفظة…' }, { a: 'to-line', icon: '⇄', label: 'انقله إلى مفهوم…' }); }
     else if (n.type === 'concept' ? w : owner) acts.push({ a: 'move', icon: '⇄', label: n.type === 'concept' ? 'انقله إلى محفظة…' : n.type === 'council' ? 'انقله إلى كيان…' : 'انقلها إلى مجلس…' });
   }
-  return acts.length ? gearHtml([{ a: 'open', icon: '↗', label: 'افتح صفحته' }, ...acts], name, { gt: n.key }, { size: 'sm' }) : '';
+  return acts.length ? gearHtml([{ a: 'open', icon: '↗', label: 'افتح صفحته' }, ...acts], name, { node: n.key }, { size: 'sm' }) : '';
 }
 
 /* نقل عمل بخطة «نقل محفظة» و«تغيير الوسم» في جدول الأعمال نفسها: معاينة ثم تطبيق ثم «تراجع» */

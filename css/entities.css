@@ -223,7 +223,6 @@ body.dd-open{ overflow:hidden; }
 .gt-row:hover{ background:var(--softest); }
 .gt-i:focus-visible > .gt-row{ outline:2px solid var(--focus-ring); outline-offset:-2px; }
 .gt-i.t-org > .gt-row{ position:sticky; top:var(--ent-bar-h); z-index:2; min-height:46px; background:var(--paper); }
-.gt-i.t-org > .gt-row:has(.gear-menu:not([hidden])){ z-index:4; }
 .gt-tg{ flex:none; inline-size:32px; block-size:37px; display:grid; place-items:center; padding:0; border:0; border-radius:var(--r-sm); background:none; color:var(--ink-3); cursor:pointer; }
 .gt-tg.none{ visibility:hidden; }
 .gt-tg:not(.none)::before{ content:''; inline-size:7px; block-size:7px; border:solid currentColor; border-width:0 0 2px 2px; transform:rotate(45deg); transition:transform .12s; }
