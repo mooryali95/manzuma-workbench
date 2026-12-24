@@ -24,21 +24,22 @@ export function sortPortfolios(rows = [], kinds = [], councils = null) {
  *   node: { key, type: 'portfolio'|'direct'|'concept'|'product'|'initiative'|'project', id, name, row, archived?, kindLabel?, children: [node], n }
  *   n: عدد الأعمال تحت العقدة (ومعها هي إن كانت عملاً). مجموع n للمجموعات = count دائماً، فلا يسقط عمل بصمت.
  *   المجموعة 'direct': أعمال ومفاهيم على المجلس بلا محفظة.
+ *   homeOf: موطن العمل (الافتراضي resolveHome). archived: «يشمل المؤرشف» يسرد المحافظ والمفاهيم المؤرشفة ولو بلا أعمال، بعلامتها.
  */
-export function branchOf(full = {}, councilId, works = []) {
+export function branchOf(full = {}, councilId, works = [], { homeOf = (w) => resolveHome(w, full), archived = false } = {}) {
   const cid = S(councilId);
   const kinds = full.portfolio_kinds || [], councils = new Map((full.councils || []).map(c => [S(c.id), c]));
   const typeOf = new Map();
   for (const [tb, k] of TABLES) for (const r of full[tb] || []) typeOf.set(S(r.id), k);
   const mine = [];
   for (const w of works) {
-    const h = resolveHome(w, full);
+    const h = homeOf(w);
     if (S(h.councilId) === cid) mine.push({ w, h });
   }
   const pfRow = new Map((full.portfolios || []).map(p => [S(p.id), p]));
   const live = (p) => !p.deleted_at && !p.archived_at && p.is_active !== false;
   const used = new Set(mine.map(x => S(x.h.portfolioId)).filter(id => pfRow.has(id)));
-  const pfs = sortPortfolios([...pfRow.values()].filter(p => used.has(S(p.id)) || (S(p.council_id) === cid && live(p))), kinds, councils);
+  const pfs = sortPortfolios([...pfRow.values()].filter(p => used.has(S(p.id)) || (S(p.council_id) === cid && !p.deleted_at && (archived || live(p)))), kinds, councils);
   const groups = pfs.map(p => ({ key: 'pf:' + S(p.id), type: 'portfolio', id: S(p.id), name: nameOf(p), row: p, archived: !live(p),
     kind: kindOfPf(p, kinds, councils) || '', kindLabel: kindLabel('portfolio', kindOfPf(p, kinds, councils), kinds) || '', children: [], n: 0 }));
   const byPf = new Map(groups.map(g => [g.id, g]));
@@ -48,10 +49,10 @@ export function branchOf(full = {}, councilId, works = []) {
   /* المفاهيم الحية (غير الافتراضية) تظهر ولو بلا أعمال: هي مما يحمله المجلس */
   const concepts = new Map();
   for (const c of (full.concepts || []).slice().sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))) {
-    if (c.deleted_at || c.archived_at || c.is_active === false || c.is_default_line) continue;
+    if (c.deleted_at || c.is_default_line || (!archived && !live(c))) continue;
     const pf = pfRow.get(S(c.portfolio_id));
     if (!(pf ? byPf.has(S(pf.id)) : S(c.council_id) === cid)) continue;
-    const node = { key: 'c:' + S(c.id), type: 'concept', id: S(c.id), name: nameOf(c), row: c, children: [], n: 0 };
+    const node = { key: 'c:' + S(c.id), type: 'concept', id: S(c.id), name: nameOf(c), row: c, ...(live(c) ? {} : { archived: true }), children: [], n: 0 };
     concepts.set(node.id, { node, box: boxOf(c.portfolio_id) });
     boxOf(c.portfolio_id).children.push(node);
   }
