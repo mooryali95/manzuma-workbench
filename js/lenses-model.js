@@ -117,13 +117,15 @@ export function lensContext(full, opts = {}) {
   const linksByPf = new Map(), sharedByOrg = new Map(), directByCouncil = new Map();
   for (const { link, home, target } of graph.entries()) {
     const id = S(link.item_id), pf = target.pfId;
-    if (!homeInScope(id) || !cById.has(target.councilId) || (opts.portfolioId && pf !== S(opts.portfolioId))) continue;
+    if (!cById.has(target.councilId) || (opts.portfolioId && pf !== S(opts.portfolioId))) continue;
+    /* «أعمال مشتركة» للكيان: تعريف خريطة الشبكة ومنظور «الروابط» نفسه، فالنطاق بمجلس الموطن (العمل قد يكون على المجلس بلا محفظة) */
     const dest = orgOfCouncil(cById.get(target.councilId));
     const source = orgOfCouncil(visibleCouncils.get(S(home.councilId)));
-    if (source !== dest) {
+    if (source !== dest && (!opts.restricted || cById.has(S(home.councilId)))) {
       if (!sharedByOrg.has(dest)) sharedByOrg.set(dest, new Set());
       sharedByOrg.get(dest).add(id);
     }
+    if (!homeInScope(id)) continue;
     if (!pf) {   /* مرتبط بالمجلس مباشرة بلا محفظة: يُسرد ولا يُعدّ */
       if (S(home.councilId) !== S(target.councilId)) {
         const d = directByCouncil.get(S(target.councilId)) || directByCouncil.set(S(target.councilId), new Map()).get(S(target.councilId));

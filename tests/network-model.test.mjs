@@ -1,6 +1,8 @@
 /* N2 «خريطة الشبكة»: النموذج النقي */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { oneSourceSeed } from './fixtures/one-source-seed.mjs';
+import { lensContext } from '../js/lenses-model.js';
 import { buildNetwork, summaryLine, netFilters, aggregate, nodeHref } from '../js/network-model.js';
 
 const T0 = '2026-12-19';
@@ -89,7 +91,68 @@ test('رابط عابر للكيانات متقطع بدوره', () => {
   assert.equal(l.from, 'item:w1'); assert.equal(l.to, 'portfolio:pb_v');
   assert.equal(l.role, 'serves'); assert.equal(l.cross, true);
   assert.equal(N.summary.links, 1);
-  assert.equal(build({ orgId: 'oa' }).summary.links, 0, 'الهدف خارج المستوى');
+  assert.deepEqual([N.summary.linksIn, N.summary.linksOut, N.summary.linksInside, N.outside.length], [0, 0, 1, 0], 'في القمة لا طرف خارجي');
+});
+
+/* تغيّر المتوقع عمداً (T4 ج): كان رابط الكيان الواحد يسقط (0) لأن طرفه الآخر خارج المستوى؛ صار يبقى بطرف باهت */
+test('داخل الكيان: الرابط العابر يبقى بطرف باهت باسم كيانه، وخارج العدّ', () => {
+  const before = (o) => { const f = fx(); f.item_links = []; return build({ orgId: o }, null, {}, f).summary; };
+  const A = build({ orgId: 'oa' }), B = build({ orgId: 'ob' });
+  const same = (N, o) => { for (const k of ['orgs', 'councils', 'portfolios', 'works', 'tasks', 'overdue']) assert.equal(N.summary[k], before(o)[k], `${o} ${k}: الطرف الخارجي لا يُعدّ`); };
+  same(A, 'oa'); same(B, 'ob');
+  /* الصادر: موطن العمل هنا، ومكانه الآخر في «باء» */
+  assert.deepEqual(A.outside, ['out:portfolio:pb_v']);
+  const o = A.nodes.get('out:portfolio:pb_v');
+  assert.deepEqual([o.type, o.label, o.at, o.verdict, o.tasks, o.href], ['outside', 'رؤية باء', 'كيان باء', null, 0, '#portfolio?pf=pb_v']);
+  assert.deepEqual([A.summary.linksIn, A.summary.linksOut, A.summary.linksInside, A.summary.shared], [0, 1, 0, 0]);
+  assert.deepEqual(A.edges.filter(e => e.type === 'link').map(e => [e.from, e.to, e.way, e.cross]), [['item:w1', 'out:portfolio:pb_v', 'out', true]]);
+  /* الوارد: عمل «ألف» يخدم محفظة هنا */
+  assert.deepEqual(B.outside, ['out:project:w1']);
+  assert.deepEqual([B.nodes.get('out:project:w1').at, B.nodes.get('out:project:w1').href], ['كيان ألف', '#item?id=w1']);
+  assert.deepEqual([B.summary.linksIn, B.summary.linksOut, B.summary.shared], [1, 0, 1]);
+  assert.equal(B.nodes.get('org:ob').verdict, 'on_track', 'حكم العمل الخارجي لا يدخل حكم الكيان');
+  assert.ok(!B.roots.some(r => r.startsWith('out:')));
+});
+
+test('«أعمال مشتركة» تعريف واحد: ملخص الشبكة = صفّ الكيان، والوارد يُعدّ عملاً مرة مهما تعددت روابطه', () => {
+  const F = oneSourceSeed(T0);
+  F.item_links.push({ id: 'x1', item_id: 'w_m_exec_ok', target_kind: 'portfolio', target_id: 'pf_c_exec', role: 'serves' },
+    { id: 'x2', item_id: 'w_m_exec_ok', target_kind: 'council', target_id: 'c_c_founding', role: 'shares' },          /* العمل نفسه إلى مجلس آخر */
+    { id: 'x3', item_id: 'w_c_exec_ok', target_kind: 'concept', target_id: 'k_c_founding', role: 'depends' },          /* داخلي */
+    { id: 'x4', item_id: 'w_direct', target_kind: 'item', target_id: 'w_a_exec_ok', role: 'depends' });                /* عمل على مجلس بلا محفظة */
+  F.projects.push({ id: 'w_direct', name: 'على المجلس', council_id: 'c_c_exec', is_active: true });
+  const row = lensContext(F, { today: T0 }).sharedByOrg;
+  const at = (orgId) => buildNetwork(F, { orgId, brandId: null }, null, { today: T0 }).summary;
+  assert.deepEqual(['org_m', 'org_c', 'org_a', 'org_q'].map(o => [at(o).shared, row.get(o)?.size || 0]), [[2, 2], [2, 2], [1, 1], [0, 0]]);
+  assert.deepEqual([at('org_c').linksIn, at('org_c').linksOut, at('org_c').linksInside, at('org_c').links], [3, 2, 1, 6]);
+  /* القمة: كل رابط مرة، والعابر عمل مميز */
+  assert.deepEqual([at(null).links, at(null).linksInside, at(null).shared], [7, 7, 5]);
+  assert.match(summaryLine(at('org_c')), /أعمال مشتركة 2 · روابط 6 \(وارد 3، صادر 2، داخلي 1\)$/);
+});
+
+test('الطرف الذي لا يراه المستخدم يسقط رابطه كله ولا يُذكر له اسم', () => {
+  const names = (N) => JSON.stringify([...N.nodes.values()]);
+  /* مجلس «باء» محجوب: من بيانات المستخدم (RLS) أو بدالة الرؤية */
+  const f = fx(); f.councils = f.councils.filter(c => c.id !== 'cb');
+  for (const N of [build({ orgId: 'oa' }, null, {}, f), build({ orgId: 'oa' }, { canSee: () => true, canSeeCouncil: (c) => c !== 'cb' })]) {
+    assert.deepEqual([N.summary.links, N.outside.length], [0, 0]);
+    assert.ok(!names(N).includes('باء'));
+  }
+  /* بلا «المحافظ»: لا روابط أعمال */
+  const none = build({ orgId: 'ob' }, { canSee: (k) => k !== 'portfolios' });
+  assert.deepEqual([none.summary.links, none.summary.shared, none.outside.length], [0, 0, 0]);
+  /* مجلس ظاهر وصفّ كيانه محجوب: يبقى الرابط بلا اسم كيان */
+  const g = fx(); g.orgs = g.orgs.filter(o => o.id !== 'ob');
+  assert.equal(build({ orgId: 'oa' }, null, {}, g).nodes.get('out:portfolio:pb_v').at, 'كيان خارج نطاقك');
+});
+
+test('الفلاتر على الروابط: ما أخفاه النوع يسقط، ومجلس خارج الفلتر في الكيان نفسه يُسمّى باسمه مصحّحاً', () => {
+  assert.equal(build({ orgId: 'oa' }, null, { pk: 'growth' }).summary.links, 0, 'w1 في التأسيس');
+  const f = fx();
+  f.councils.push({ id: 'ca_t', name_ar: 'المجلس الأمناء — كيان ألف', kind: 'trustees', org_id: 'oa' });
+  f.item_links = [{ id: 'l2', item_id: 'w1', target_kind: 'council', target_id: 'ca_t', role: 'serves' }];
+  const N = build({ orgId: 'oa' }, null, { council: 'ca_f' }, f), o = N.nodes.get('out:council:ca_t');
+  assert.deepEqual([o.label, o.at, N.summary.linksOut, N.summary.shared], ['مجلس الأمناء — كيان ألف', 'مجلس الأمناء — كيان ألف', 1, 0]);
 });
 
 test('الصلاحية: بلا المحافظ لا محافظ ولا أعمال، ورؤية المجلس تحصر', () => {
@@ -113,7 +176,7 @@ test('الفلاتر: نوع المحفظة والمجلس والبحث', () => 
 
 test('سطر الملخص', () => {
   const s = build().summary;
-  assert.equal(summaryLine(s), '2 كيان · 3 مجلس · 3 محفظة · 3 عمل · 5 مهمة مفتوحة (2 متأخرة) · 1 رابط مشترك');
+  assert.equal(summaryLine(s), '2 كيان · 3 مجلس · 3 محفظة · 3 عمل · 5 مهمة مفتوحة (2 متأخرة) · أعمال مشتركة 1 · روابط 1');
   assert.ok(!summaryLine(s, { tasks: false }).includes('مهمة'));
 });
 

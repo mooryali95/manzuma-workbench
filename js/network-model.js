@@ -6,6 +6,13 @@
  *   الكيان ← مجموعات المحافظ بالنوع (🏗 تأسيس · 🌱 نمو · 🔭 رؤية) ← المحافظ ← الأعمال (المفاهيم والمنتجات والأعمال بموطنها resolveHome)
  *   المجلس ← المحافظ التي يحكمها (وصلة «يحكم»)
  *   🔗 روابط wb_item_links (متقطعة بلون الدور كخريطة العلاقات)، ومنها العابرة للكيانات.
+ *   والرابط الذي طرفه الآخر خارج المستوى يبقى: طرفه عقدة باهتة (type='outside') باسمها واسم كيانها، خارج كل عدّ.
+ *   لا طرف إلا بمجلس يراه المستخدم (visibleLinks كخريطة العلاقات): ما لا يراه يسقط رابطه كله فلا يُذكر له اسم.
+ *
+ * العدّ في الملخص:
+ *   shared «أعمال مشتركة»: الأعمال المميزة التي موطنها كيان آخر ومربوطة بمكان في كيانٍ من كيانات المستوى.
+ *          هو رقم الكيان في صفّه في «الكيانات» (lensContext.sharedByOrg) وفي منظور «الروابط» (look=network).
+ *   links  الروابط نفسها = وارد (in) + صادر (out) + داخلي (inside)؛ العمل الواحد قد يحمل أكثر من رابط.
  *   R4: «أنشأ» بين الكيانات (created_by_org_id، ومنه التخرّج N3) حافة type='created' من الأم إلى الابن.
  *
  * لكل عقدة: الاسم، النوع، الحكم (verdictOf للأعمال؛ الأسوأ للحاويات مع العدّ)، المهام المفتوحة والمتأخرة
@@ -19,7 +26,7 @@ import { visibleWorks, seesPortfolios, liveWork } from './visible-works.js';
 import { resolveHome } from './hierarchy-model.js';
 import { resolvePortfolioKind, resolveCouncilKind, kindOrder } from './kind-model.js';
 import { taskPfKind, PF_ICON, PF_LABEL, PF_KINDS } from './task-pf-model.js';
-import { visibleLinks, LINK_ROLES } from './links-model.js';
+import { visibleLinks, targetName, targetHref, LINK_ROLES } from './links-model.js';
 import { verdictOfData } from './health-model.js';
 import { riyadhToday } from './dates.js';
 import { createdEdges, orgHref } from './created-by-model.js';   /* R4 */
@@ -47,6 +54,7 @@ export const nodeHref = (n) => {
     case 'portfolio': return `#portfolio?pf=${id}`;
     case 'concept': return `#concept?id=${id}`;
     case 'item': return `#item?id=${id}`;
+    case 'outside': return targetHref(n.kind, n.rid);
     default: return '';
   }
 };
@@ -198,36 +206,63 @@ export function buildNetwork(full = {}, level = TOP, access = null, opts = {}) {
   for (const oid of orgIds) if (nodes.has('org:' + oid)) roll('org:' + oid);
   for (const n of nodes.values()) if (n.type === 'council') { const a = aggregate(n.governs.flatMap(p => Object.entries(nodes.get(p).counts).flatMap(([v, k]) => Array(k).fill(v)))); n.verdict = a.worst; n.counts = a.counts; }
 
-  /* 🔗 الروابط بين العقد الباقية */
-  let linkCount = 0;
+  /* 🔗 الروابط: بين عقدتين مرسومتين، أو بين مرسومة وطرف خارج المستوى (باهت بلا عدّ).
+     طرف داخل المستوى أخفاه فلتر النوع أو البحث يُسقط رابطه، فالملخص يطابق المرسوم */
   const LV = visibleLinks(f);
-  for (const e of LV.entries({ includeLocal: false })) {
-    const from = 'item:' + e.row.id;
-    if (!nodes.has(from)) continue;
+  const orgName = new Map(orgsList(f).map(o => [o.id, o.name]));
+  const councilRow = new Map(LV.councils.map(c => [S(c.id), c]));
+  const orgOf = (cid) => { const o = S(councilRow.get(S(cid))?.org_id); return orgName.has(o) ? o : NONE_ORG; };
+  const inLevel = new Set(lv.works.map(w => S(w.id)));
+  const outside = (k, id, cid, label) => {
+    const kind = k === 'item' ? KIND_OF_TABLE[TABLE_OF(f, id)] : k;
+    const key = `out:${kind}:${id}`;
+    if (!nodes.has(key)) {
+      const org = orgOf(cid), raw = S(councilRow.get(S(cid))?.org_id);
+      /* اسم كيانه؛ وداخل كيان المستوى نفسه (مجلس خارج الفلتر أو البراند) اسم مجلسه */
+      const at = lv.orgId && org === S(lv.orgId) ? nm(councilRow.get(S(cid))?.name_ar || '') : org === NONE_ORG ? (raw ? 'كيان خارج نطاقك' : 'بلا كيان') : orgName.get(org);
+      add({ id: key, rid: S(id), type: 'outside', col: 3, label: kind === 'council' ? nm(label) : label, kind, org, at });
+    }
+    return key;
+  };
+  const sharedIds = new Set();
+  const dir = { in: 0, out: 0, inside: 0 };
+  if (showPf) for (const e of LV.entries({ includeLocal: false })) {
+    const wid = S(e.row.id), hc = S(e.home.councilId), tc = S(e.target.councilId);
+    if (seeC && (!seeC(hc) || !seeC(tc))) continue;
+    const here = inLevel.has(wid) && cById.has(hc), there = cById.has(tc);
+    if (!here && !there) continue;
+    /* العمل على المجلس مباشرة لا بطاقة له: رابطه من بطاقة مجلسه */
+    let from = 'item:' + wid;
+    if (here && !nodes.has(from)) from = !e.home.portfolioId && !flt.pk && !flt.q ? 'council:' + hc : '';
     let to = `${e.link.target_kind}:${S(e.link.target_id)}`;
-    if (!nodes.has(to)) to = e.target.key;
-    if (!nodes.has(to) || to === from) continue;
-    const cross = nodes.get(from).org !== nodes.get(to).org;
-    edges.push({ from, to, type: 'link', role: e.link.role, icon: LINK_ROLES[e.link.role]?.icon || '🔗', role_ar: LINK_ROLES[e.link.role]?.ar || '', cross });
+    if (there && !nodes.has(to)) to = e.target.key;
+    if ((here && !nodes.has(from)) || (there && !nodes.has(to))) continue;
+    if (!here) from = outside(KIND_OF_TABLE[e.table], wid, hc, e.row.name || e.row.name_ar || '');
+    if (!there) to = outside(e.link.target_kind, e.link.target_id, tc, targetName(f, e.link.target_kind, e.link.target_id));
+    if (to === from) continue;
+    const cross = orgOf(hc) !== orgOf(tc), way = here ? (there ? 'inside' : 'out') : 'in';
+    edges.push({ from, to, type: 'link', role: e.link.role, icon: LINK_ROLES[e.link.role]?.icon || '🔗', role_ar: LINK_ROLES[e.link.role]?.ar || '', cross, way });
     nodes.get(from).links++; nodes.get(to).links++;
-    linkCount++;
+    dir[way]++;
+    if (cross && there) sharedIds.add(wid);
   }
 
   const count = (t) => [...nodes.values()].filter(n => n.type === t).length;
   const summary = {
     orgs: [...nodes.values()].filter(n => n.type === 'org' && n.rid !== NONE_ORG).length,
     councils: count('council'), portfolios: count('portfolio'), works: count('item'),
-    tasks: openTasks, overdue: overdueTasks, links: edges.filter(e => e.type === 'link').length
+    tasks: openTasks, overdue: overdueTasks, links: dir.in + dir.out + dir.inside, linksIn: dir.in, linksOut: dir.out, linksInside: dir.inside, shared: sharedIds.size
   };
   const roots = orgIds.map(o => 'org:' + o).filter(id => nodes.has(id));
-  return { nodes, roots, edges, summary, filters: flt, linkCount };
+  return { nodes, roots, edges, summary, filters: flt, outside: [...nodes.values()].filter(n => n.type === 'outside').map(n => n.id) };
 }
 
 /* سطر الملخص */
 export function summaryLine(s, { tasks = true } = {}) {
   const parts = [`${s.orgs} كيان`, `${s.councils} مجلس`, `${s.portfolios} محفظة`, `${s.works} عمل`];
   if (tasks) parts.push(`${s.tasks} مهمة مفتوحة (${s.overdue} متأخرة)`);
-  parts.push(`${s.links} رابط مشترك`);
+  parts.push(`أعمال مشتركة ${s.shared}`,
+    `روابط ${s.links}` + (s.linksIn || s.linksOut ? ` (وارد ${s.linksIn}، صادر ${s.linksOut}، داخلي ${s.linksInside})` : ''));
   return parts.join(' · ');
 }
 

@@ -114,6 +114,15 @@ test('(3) المرتبط الذي موطنه خارج النطاق لا يتسر
   assert.equal(pfLens(f, { today: TODAY }).cells['o1|growth'].shared, 1, 'بلا نطاق يظهر');
 });
 
+test('المحصور: المرتبط من مجلس يراه بلا محفظة يُعدّ لكيانه كما تعدّه خريطة الشبكة، والمحجوب لا', () => {
+  const f = full();
+  f.projects.push({ id: 'w_direct', name: 'على مجلس رواد', council_id: f.councils.find(c => c.org_id === 'o2').id, is_active: true });
+  f.item_links = [{ id: 'ld', item_id: 'w_direct', target_kind: 'portfolio', target_id: 'p1', role: 'serves' }];
+  const at = (councils) => lensContext(f, { today: TODAY, councils, restricted: true }).sharedByOrg.get('o1')?.size || 0;
+  assert.equal(at(f.councils), 1);
+  assert.equal(at([f.councils[0]]), 0);
+});
+
 test('(5) 🔗 المجموع والكيان أعمال مميزة', () => {
   const f = full();
   f.councils.push({ id: 'c4', name_ar: 'تنفيذي رواد', org_id: 'o2', kind: 'exec' });

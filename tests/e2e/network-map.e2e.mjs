@@ -8,12 +8,16 @@
  *  (6) لوحة المفاتيح: ↓ و← و→ تنقل التركيز، والمرور يضيء المسار.
  *  (7) المفتاح في الخريطة («شبكة الكيانات» وضع فيها، T5) وتبويب «الخريطة» نشط في شريط القسم.
  *  (8) 390px: مخطط عمودي بلا تمرير أفقي ولا خطوط.
+ *  (9) «أعمال مشتركة» رقم واحد لكل كيان في صفّه بـ«الكيانات» وفي ملخص الشبكة وفي منظور «الروابط»؛ وداخل الكيان
+ *      الطرف الخارجي باهت باسم كيانه، خارج العدّ، ويفتح صفحته (بذرة one-source ورابط عابر من منظومة إلى CMO).
+ * (10) المستخدم المحصور بكيان: لا طرف ولا رابط ولا اسم من كيان لا يراه، والرقم نفسه في المواضع الثلاثة.
  *   node tests/e2e/network-map.e2e.mjs
  */
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { extname, join, normalize, sep } from 'node:path';
 import { chromium } from 'playwright';
+import { oneSourceSeed } from '../fixtures/one-source-seed.mjs';
 
 const ROOT = normalize(join(import.meta.dirname, '..', '..'));
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
@@ -76,7 +80,7 @@ async function s1(page) {
   await gotoHash(page, '#map?mt=graph&f_o=');
   check(await page.waitForSelector('[data-nm-root] [data-nm="org:o_a"]', { timeout: 6000 }).then(() => true, () => false), 'الشبكة مرسومة بالكيانات');
   const s = await sum(page);
-  check(s.includes('2 كيان · 3 مجلس · 3 محفظة · 3 عمل · 4 مهمة مفتوحة (2 متأخرة) · 1 رابط مشترك'), 'سطر الملخص', s);
+  check(s.includes('2 كيان · 3 مجلس · 3 محفظة · 3 عمل · 4 مهمة مفتوحة (2 متأخرة) · أعمال مشتركة 1 · روابط 1'), 'سطر الملخص', s);
   check(JSON.stringify(await tasksOf(page, 'org:o_a')) === '[3,1]', 'الكيان: مهمته ومهمة مجلسه ومهمة عمله', JSON.stringify(await tasksOf(page, 'org:o_a')));
   check(JSON.stringify(await tasksOf(page, 'council:c_ax')) === '[2,0]', 'المجلس: مهمته ومهمة عمل محفظته');
   const order = await S(page, () => [...document.querySelectorAll('[data-nm-org="o_a"] .nm-councils [data-nm]')].map(e => e.dataset.nm));
@@ -176,6 +180,53 @@ async function s8(page) {
   check(col, 'المجالس تحت الكيان (متدرج)');
 }
 
+/* ─── (9)+(10) الرقم الواحد والطرف الخارجي ─── */
+const LINKED = oneSourceSeed(today);
+LINKED.item_links.push({ id: 'lk4', item_id: 'w_m_exec_ok', target_kind: 'portfolio', target_id: 'pf_c_exec', target_council_id: 'c_c_exec', role: 'serves' });
+/* رقم «أعمال مشتركة» للكيان في مواضعه الثلاثة */
+async function sharedAt(page, o) {
+  await gotoHash(page, '#councils?f_o=');
+  const row = await S(page, i => (document.querySelector(`[data-entity="${i}"]`) ? Number(document.querySelector(`[data-entity="${i}"] [data-shared]`)?.dataset.shared || 0) : null), o);
+  await gotoHash(page, `#org?o=${o}&f_o=${o}&look=network`);
+  await page.waitForSelector('[data-scene]', { timeout: 6000, state: 'attached' }).catch(() => {});
+  const look = await page.locator('[data-scene] [data-incoming]').count();
+  await gotoHash(page, `#map?mt=graph&f_o=${o}`);
+  await page.waitForSelector('[data-nm-sum]', { timeout: 6000 });
+  return { row, look, net: Number((await sum(page)).match(/أعمال مشتركة (\d+)/)?.[1] ?? -1) };
+}
+async function s9(page, mobile) {
+  console.log(`${TAG} (9) «أعمال مشتركة» رقم واحد، والطرف الخارجي باهت`);
+  for (const [o, n] of [['org_m', 2], ['org_c', 2], ['org_a', 0], ['org_q', 0]]) {
+    const r = await sharedAt(page, o);
+    check(r.row === n && r.look === n && r.net === n, `${o}: ${n} في الصفّ والمنظور والشبكة`, JSON.stringify(r));
+  }
+  await gotoHash(page, '#map?mt=graph&f_o=org_m');
+  const s = await sum(page);
+  check(/1 كيان · 3 مجلس · 3 محفظة · 10 عمل/.test(s) && s.includes('روابط 3 (وارد 2، صادر 1، داخلي 0)'), 'الروابط باتجاهها، والطرف الخارجي خارج أعداد الكيان', s);
+  const out = await S(page, () => [...document.querySelectorAll('[data-nm-out] [data-nm]')].map(e => ({ id: e.dataset.nm, at: e.querySelector('.nm-sub').textContent, href: e.getAttribute('href'), aria: e.getAttribute('aria-label'), dot: !!e.querySelector('.nm-dot') })));
+  check(out.length === 3 && out.every(x => !x.dot && x.aria.startsWith('خارج النطاق')), 'ثلاثة أطراف بلا حكم', JSON.stringify(out));
+  check(out.find(x => x.id === 'out:portfolio:pf_c_exec')?.at.startsWith('CMO') && out.find(x => x.id === 'out:project:w_a_exec_ok')?.at.startsWith('الأهلية للأيتام'), 'كل طرف باسم كيانه', JSON.stringify(out.map(x => x.at)));
+  check(await page.locator('.nm-e-link').count() === (mobile ? 0 : 3), mobile ? 'بلا خطوط على الجوال' : 'والخطوط الثلاثة مرسومة');
+  check(await noHScroll(page), 'لا تمرير أفقي');
+  if (!mobile) {
+    await page.locator('[data-nm="out:portfolio:pf_c_exec"]').focus();
+    const lit = await S(page, () => [...document.querySelectorAll('.nm-card.is-on')].map(e => e.dataset.nm));
+    check(lit.includes('item:w_m_exec_ok'), 'التركيز على الطرف يضيء عمله', lit.join());
+  }
+  await page.locator('[data-nm="out:project:w_a_exec_ok"]').click();
+  await page.waitForTimeout(600);
+  check(/#item\?id=w_a_exec_ok/.test(await page.evaluate(() => location.hash)), 'والضغط يفتح صفحته');
+  await gotoHash(page, '#map?mt=graph&f_o=');
+  check(await page.locator('[data-nm-out]').count() === 0 && /أعمال مشتركة 4 · روابط 4$/.test((await sum(page)).trim()), 'في القمة لا طرف خارجي', await sum(page));
+}
+async function s10(page) {
+  console.log(`${TAG} (10) المحصور بمنظومة لا يرى طرفاً من كيان محجوب`);
+  const r = await sharedAt(page, 'org_m');
+  check(r.row === 0 && r.look === 0 && r.net === 0, 'الرقم نفسه (0) في المواضع الثلاثة', JSON.stringify(r));
+  const t = await S(page, () => document.querySelector('#app-root').innerHTML);
+  check((await page.locator('[data-nm="org:org_m"]').count()) === 1 && (await sum(page)).includes('روابط 0') && !/data-nm-out|CMO|ملكة|الأهلية للأيتام/.test(t), 'لا اسم ولا طرف من كيان لا يراه', short(t.match(/.{40}(CMO|ملكة|الأهلية للأيتام).{40}/)?.[0]));
+}
+
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {
   for (const vp of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
@@ -209,6 +260,22 @@ try {
     if (errs.length) fail(`أخطاء JavaScript: ${short(errs.join(' | '), 400)}`);
     else ok('لا أخطاء JavaScript');
     await ctx.close();
+    for (const [step, access] of [[s9, null], [s10, { role: 'viewer', rows: [{ org_id: 'org_m', role: 'viewer' }] }]]) {
+      const c2 = await browser.newContext({ viewport: vp, locale: 'ar' });
+      await c2.addInitScript(([f, a]) => {
+        localStorage.setItem('manzuma_wb_v4', JSON.stringify(f)); localStorage.setItem('mi_welcome_done', '1');
+        if (a) localStorage.setItem('mw-local-access', JSON.stringify(a));
+      }, [LINKED, access]);
+      const p2 = await c2.newPage(), e2 = [];
+      p2.on('pageerror', e => e2.push(e.message));
+      await p2.goto(`${base}/index.html#councils?f_o=`);
+      await p2.waitForSelector('#app-root > *', { timeout: 15000 });
+      await p2.waitForTimeout(500);
+      try { await step(p2, vp.width === 390); } catch (e) { fail(`${step.name}: استثناء ${short(e.message, 300)}`); }
+      if (process.env.NET_SHOTS && step === s9) { await gotoHash(p2, '#map?mt=graph&f_o=org_m'); await p2.screenshot({ path: `${process.env.NET_SHOTS}/out-${vp.width}.png`, fullPage: true }); }
+      check(!e2.length, 'لا أخطاء JavaScript', short(e2.join(' | ')));
+      await c2.close();
+    }
   }
 } finally { await browser.close(); server.close(); }
 if (failures.length) { console.error(`\nفشل فحص خريطة الشبكة (${failures.length}):\n` + failures.join('\n')); process.exit(1); }
