@@ -19,7 +19,7 @@ const S = (v) => (v == null ? '' : String(v));
 function councilOptions(full) {
   return (full?.councils || []).filter(c => c && !c.deleted_at && !c.archived_at && !c._virtual)
     .sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0))
-    .map(c => ({ id: S(c.id), name: c.name_ar || c.name || S(c.id) }));
+    .map(c => ({ id: S(c.id), name: nm(c.name_ar || c.name || S(c.id)) }));
 }
 
 /* P1a: صفحات الحكم بلا شريط: شارة الفترة والوسوم التي حُسبت بها أرقام الصفحة، و✕ يعيدها إلى الربع الحالي بلا وسوم */

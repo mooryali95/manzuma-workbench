@@ -248,13 +248,13 @@ function drawList(ctx, host) {
   const rowHtml = (r, orderable) => `
     <div class="adm-row${sel.has(r.kind + ':' + r.id) ? ' is-sel' : ''}" data-kind="${r.kind}" data-id="${attr(r.id)}"${orderable ? ` data-order-key="${attr(r.id)}"` : ''}>
       <span class="order-slot"></span>
-      ${writable && (tab !== 'works' || !ctx.boardOk) ? `<label class="adm-ck"><input type="checkbox" data-sel="${attr(r.kind + ':' + r.id)}" data-table="${attr(r.table)}"${sel.has(r.kind + ':' + r.id) ? ' checked' : ''} aria-label="حدد «${attr(r.name)}»"></label>` : ''}
+      ${writable && (tab !== 'works' || !ctx.boardOk) ? `<label class="adm-ck"><input type="checkbox" data-sel="${attr(r.kind + ':' + r.id)}" data-table="${attr(r.table)}"${sel.has(r.kind + ':' + r.id) ? ' checked' : ''} aria-label="حدد «${attr(nm(r.name))}»"></label>` : ''}
       <span class="adm-main">
         <a class="adm-name" href="${attr(openHref(r))}">${esc(nm(r.name))}</a> ${badge(r.status)}
         ${r.path.length ? `<small class="adm-path">${r.path.map(x => esc(nm(x))).join(' › ')}</small>` : ''}
       </span>
       ${r.noun ? `<span class="adm-kids tnum">${esc(count(r.children, r.noun))}</span>` : '<span class="adm-kids"></span>'}
-      <button type="button" class="gear-btn adm-gear" data-sheet aria-label="إجراءات «${attr(r.name)}»" title="إجراءات">⚙</button>
+      <button type="button" class="gear-btn adm-gear" data-sheet aria-label="إجراءات «${attr(nm(r.name))}»" title="إجراءات">⚙</button>
     </div>`;
   const empty = (msg) => `<div class="tk-empty">${esc(msg)}</div>`;
   const lists = [];   /* [{ el selector, table, rows }] */

@@ -11,7 +11,7 @@ import { applyLevel, TOP, liveOrg, liveBrand, brandInOrg, brandScopeCouncilIds }
 import { seatsOf, seatSummary, SEAT_STATES } from './seats-model.js';
 import { reqsOf, reqSummary } from './reqs-model.js';
 import { resolveKind, kindList, COUNCIL_KINDS } from './kind-model.js';
-import { trackLabel } from './terms.js';   /* T3: مسار المجلس من محفظته (1:1) */
+import { trackLabel, fixCouncilName } from './terms.js';   /* T3: مسار المجلس من محفظته (1:1) */
 import { resolveHome } from './hierarchy-model.js';
 import { groupByEntity } from './entity-group-model.js';
 import { textMatch } from './filter-model.js';
@@ -43,7 +43,7 @@ export const groupingOf = (params = {}) => (S(params.cg) === 'type' ? 'type' : '
 
 /* الاجتماع المجدول: مهمة على المجلس بعنوان يبدأ بهذه البادئة وتاريخ استحقاق (بلا ترحيل) */
 export const MEETING_PREFIX = 'اجتماع المجلس: ';
-export const meetingTitle = (council) => (MEETING_PREFIX + nameOf(council)).slice(0, 300);
+export const meetingTitle = (council) => (MEETING_PREFIX + fixCouncilName(nameOf(council))).slice(0, 300);
 export const isMeetingTask = (t, cid) => !!t && !t.deleted_at && S(t.link_level) === 'council' && S(t.link_id) === S(cid)
   && S(t.title).startsWith(MEETING_PREFIX);
 
@@ -117,7 +117,7 @@ export function councilCard(full, council, { today = '', seatsOn = true, reqsOn 
   const status = reqs?.overdue ? CARD_STATUS.late : seatsDone && reqsDone && den > 0 ? CARD_STATUS.complete : CARD_STATUS.needs;
 
   return {
-    id: cid, council, name: nameOf(council), icon: council?.icon || '🏛',
+    id: cid, council, name: fixCouncilName(nameOf(council)), icon: council?.icon || '🏛',
     kind: kind ? { id: S(kind.id), label: kind.label_ar || S(kind.id) } : null, track,
     org: org ? { id: S(org.id), name: nameOf(org) } : null,
     brand: brand ? { id: S(brand.id), name: nameOf(brand) } : null,
@@ -220,7 +220,7 @@ export function buildCouncilCards(full = {}, opts = {}) {
   for (const c of all) counts[c.status]++;
   const st = (status || []).filter(k => CARD_STATUS[k]);
   const cards = all.filter(c => (!st.length || st.includes(c.status))
-    && textMatch(q, c.name, c.council?.description_ar, c.org?.name, c.brand?.name, c.kind?.label));
+    && textMatch(q, c.name, c.council?.name_ar, c.council?.description_ar, c.org?.name, c.brand?.name, c.kind?.label));
   let groups;
   if (grouping === 'type') groups = groupByType(cards, kinds, !!opts.other);
   else if (byEntity && L.top) {

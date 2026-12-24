@@ -77,7 +77,7 @@ import { contextFilter } from './health-model.js';   /* R3 */
 import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { visibleOrg } from './components/board-context.js';
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
-import { setDisplayScope } from './terms.js';   /* T3 «لغة واحدة» */
+import { setDisplayScope, fixCouncilName } from './terms.js';   /* T3 «لغة واحدة» */
 import { applyLevel, resolveLevel, urlLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, WORK_VIEWS, workHome, workLevel, workRouteParams, openedPlace, awayNote, outsideNote, coherentPageFilters, listValue, asList, portfolioScopeParams, liveOrg } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
@@ -1147,7 +1147,7 @@ function syncCouncilTitle() {
   const rowEl = document.getElementById('level-row');
   if (rowEl) rowEl.hidden = !(full && store.orgsEnabled);
   syncSetupBanner(view, full, outside || detail);
-  document.title = documentTitle([pageName(hidden ? 'org' : location.hash.slice(1), full, { access: navAccess(), orgs: !!store?.orgsEnabled, brands: !!store?.brandsEnabled }), detail ? '' : filter ? filter.text : levelName(full, level)], APP.brand);
+  document.title = documentTitle([fixCouncilName(pageName(hidden ? 'org' : location.hash.slice(1), full, { access: navAccess(), orgs: !!store?.orgsEnabled, brands: !!store?.brandsEnabled })), detail ? '' : filter ? filter.text : levelName(full, level)], APP.brand);
   window._markActiveNav?.();   /* V2: روابط التبويبات بالمستوى */
 }
 /* V1: اختيار مستوى من الشريط: يبقى في التبويب نفسه، وصفحات التفاصيل تعود إلى ما يناسب المستوى */

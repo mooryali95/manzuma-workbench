@@ -3,6 +3,7 @@
  * تشخيص نظافة البيانات للمالك: مجالس مكررة، أسماء بحروف متباعدة، أسماء لاتينية،
  * مجالس فارغة، عناصر يتيمة، وعناصر بلا خطة. وحدة نقية بلا DOM (مختبرة)، ولا تعدّل شيئاً.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { normalizeAr } from './tasks-match.js';
 import { count } from './ar.js';
 import { unlinkedWorks } from './ruya-model.js';   /* المرحلة 2 */
@@ -40,7 +41,7 @@ export function dataHealth(store) {
     const cid = String(p.council_id || '');
     arCount.set(cid, (arCount.get(cid) || 0) + 1);
   }
-  const member = (c) => ({ id: c.id, name: nameOf(c), portfolios: pfCount.get(String(c.id)) || 0,
+  const member = (c) => ({ id: c.id, name: fixCouncilName(nameOf(c)), portfolios: pfCount.get(String(c.id)) || 0,
     archivedPortfolios: arCount.get(String(c.id)) || 0, created_at: c.created_at || null });
 
   /* المجالس المكررة بالاسم المطبَّع (والاسم المتباعد يطابق نظيره المتصل) */
@@ -55,7 +56,7 @@ export function dataHealth(store) {
     .map(([key, members]) => ({ key, members: members.sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || ''))) }));
 
   const named = [
-    ...councils.map(c => ({ kind: 'council', id: c.id, name: nameOf(c) })),
+    ...councils.map(c => ({ kind: 'council', id: c.id, name: nameOf(c), label: fixCouncilName(nameOf(c)) })),
     ...portfolios.map(p => ({ kind: 'portfolio', id: p.id, name: nameOf(p), council_id: p.council_id || null }))
   ];
   const spacedNames = named.filter(x => isSpacedName(x.name));

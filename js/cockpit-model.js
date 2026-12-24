@@ -7,6 +7,7 @@
  *   3. «يحتاج قرارك»: قائمة واحدة مرتبة (متأخر ← مقاعد ← متطلبات ← اعتماد ← MI ← مهام اليوم).
  * نموذج نقي: لا DOM ولا متجر؛ الصحة والكتابة والمهام تُمرَّر بدوال. بلا مبالغ مالية.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { applyLevel, TOP } from './level-model.js';
 import { miBadge } from './mi-model.js';
 import { resolveKind } from './kind-model.js';
@@ -153,7 +154,7 @@ export function buildCockpit(full = {}, opts = {}) {
   if (seatsOn) for (const c of L.councils.filter(c => inCx(c.id))) {
     const sm = seatSummary(seatsOf(full, c));
     if (!sm.vacant) continue;
-    needs.push({ type: 'seats', key: 'seats:' + S(c.id), weight: sm.vacant, title: nameOf(c),
+    needs.push({ type: 'seats', key: 'seats:' + S(c.id), weight: sm.vacant, title: fixCouncilName(nameOf(c)),
       sub: `${sm.vacant} من ${sm.total} مقاعد شاغرة`, href: councilHref(c.id, 'seats'), follow: !may(c.id), cids: [S(c.id)], ref: S(c.id) });
   }
   /* 📋 المتطلبات الناقصة: مجمّعة بالعنوان عبر المجالس */
@@ -172,7 +173,7 @@ export function buildCockpit(full = {}, opts = {}) {
     for (const g of byTitle.values()) {
       const one = g.councils.length === 1;
       needs.push({ type: 'reqs', key: (g.follow ? 'reqs-f:' : 'reqs:') + g.title, follow: g.follow, weight: g.councils.length + g.overdue, title: g.title,
-        sub: one ? `ناقص في ${nameOf(g.councils[0])}` : `ناقص في ${g.councils.length === 2 ? 'مجلسين' : count(g.councils.length, 'council')}`,
+        sub: one ? `ناقص في ${fixCouncilName(nameOf(g.councils[0]))}` : `ناقص في ${g.councils.length === 2 ? 'مجلسين' : count(g.councils.length, 'council')}`,
         href: one ? councilHref(g.councils[0].id, 'reqs') : level.orgId ? orgHref(level.orgId, { tab: 'councils', cv: 'reqs', ...(level.brandId ? { f_b: S(level.brandId) } : {}) })
           : '#councils?' + new URLSearchParams({ gv: 'councils', cv: 'reqs', f_o: '', ...(level.brandId ? { f_b: S(level.brandId) } : {}) }), cids: g.councils.map(c => S(c.id)), ref: g.title, overdue: g.overdue });
     }

@@ -8,6 +8,7 @@
  * الحذف النهائي ليس في الورقة. حذف المحفظة والمجلس للمالك وحده، والكاتب يرى البند معطّلاً بسببه.
  */
 
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { count } from './ar.js';
 import { portfolioContents, deletionPlan } from './portfolio-model.js';
 import { conceptContents, reshapePlan } from './concept-model.js';
@@ -28,7 +29,7 @@ export const OWNER_REASON = 'للمالك — أرسل اقتراحاً';
 
 const live = (a) => (a || []).filter(r => r && r.is_active !== false && !r.deleted_at);
 const sid = (x) => String(x);
-const nm = (r) => r?.name_ar || r?.name || '—';
+const nm = (r) => fixCouncilName(r?.name_ar || r?.name) || '—';
 
 /* الجدول الفعلي للكائن: العمل يحمل _tb أو يُبحث عنه في جداول الأعمال */
 export function tableOf(kind, obj = null) {
@@ -108,7 +109,7 @@ const lifeFeature = (store, kind) => {
   if (lifecycleOn(store)) return true;
   return kind === 'line' && !!store.conceptArchiveEnabled;
 };
-export const inheritedReason = (st) => `مؤرشف تبعاً لـ«${st.inheritedFrom?.name || '—'}»`;
+export const inheritedReason = (st) => `مؤرشف تبعاً لـ«${fixCouncilName(st.inheritedFrom?.name) || '—'}»`;
 const lifecycle = (kind) => [
   { id: 'pause', label: 'إيقاف', icon: '⏸', group: 'state',
     visible: (store, obj) => statusFor(store, kind, obj).own === 'active',

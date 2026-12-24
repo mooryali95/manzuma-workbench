@@ -7,6 +7,7 @@
  * كما في boardModel، فلا منطق مكرر.
  */
 
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { pathOf } from './tasks-model.js';
 import { healthOfItem, countedWork } from './health-model.js';
 import { normalizeAr } from './tasks-match.js';
@@ -75,7 +76,7 @@ export function scopeModel(store, { pinned = [], recent = [], query = '', curren
     if (!cid && access && typeof access.canCouncil === 'function') continue;
     pfRows.set(String(n.id), {
       id: String(n.id), name: n.name || '', color: n.color || null, councilId: cid,
-      councilName: cid ? (councilById.get(cid)?.name_ar || cn.name || '') : '',
+      councilName: cid ? fixCouncilName(councilById.get(cid)?.name_ar || cn.name) : '',
       health: { late: 0, at_risk: 0, on_track: 0, noplan: 0, paused: 0 }, late: 0, active: 0,
       paused: !!store.life?.isPaused?.('portfolios', (store.full?.portfolios || []).find(p => String(p.id) === String(n.id))),
       current: String(n.id) === cur, pinned: pinSet.has(String(n.id))
@@ -115,7 +116,7 @@ export function scopeModel(store, { pinned = [], recent = [], query = '', curren
     if (q && matches(n.name, q)) {
       /* v6.60: عنصر بلا محفظة يظهر في البحث إن كان مجلسه مسموحاً */
       if (!row && (pfn || !allowed)) continue;
-      const councilName = row?.councilName || (cid ? (councilById.get(cid)?.name_ar || cn.name || '') : '');
+      const councilName = row?.councilName || (cid ? fixCouncilName(councilById.get(cid)?.name_ar || cn.name) : '');
       projects.push({ id: String(n.id), name: n.name, pfName: row?.name || '', councilName, health: h, rank: rankMatch(n.name, q) });
     }
   }
@@ -140,8 +141,8 @@ export function scopeModel(store, { pinned = [], recent = [], query = '', curren
     const k = dupKey(c.name_ar);
     const st = cStat.get(String(c.id));
     const has = (byCouncil.get(String(c.id)) || []).length > 0 || (st && st.nodes > 0);
-    if (!has) dataWarnings.push({ kind: 'empty', label: `مجلس فارغ: ${c.name_ar || c.id}` });
-    if (seen.has(k)) dataWarnings.push({ kind: 'duplicate', label: `مجلس مكرر: ${c.name_ar || c.id} ≈ ${seen.get(k).name_ar || seen.get(k).id}` });
+    if (!has) dataWarnings.push({ kind: 'empty', label: `مجلس فارغ: ${fixCouncilName(c.name_ar || c.id)}` });
+    if (seen.has(k)) dataWarnings.push({ kind: 'duplicate', label: `مجلس مكرر: ${fixCouncilName(c.name_ar || c.id)} ≈ ${fixCouncilName(seen.get(k).name_ar || seen.get(k).id)}` });
     else seen.set(k, c);
   }
 
@@ -155,7 +156,7 @@ export function scopeModel(store, { pinned = [], recent = [], query = '', curren
     const late = pfs.reduce((s, r) => s + r.late, 0) + st.loose.late;
     if (q && !councilMatch(c)) pfs = pfs.filter(r => matches(r.name, q));
     const open = pfCount > 0 && (!!q || late > 0 || String(c.id) === String(currentCouncil ?? '') || pfs.some(r => r.current));
-    return { id: String(c.id), orgId: c.org_id != null ? String(c.org_id) : null, kind: c.kind || null, name: c.name_ar || '', icon: c.icon || null, color: c.color || null, open, late,
+    return { id: String(c.id), orgId: c.org_id != null ? String(c.org_id) : null, kind: c.kind || null, name: fixCouncilName(c.name_ar), icon: c.icon || null, color: c.color || null, open, late,
       portfolios: pfs, pfCount, works: st.works, loose: st.loose, empty: !pfCount && !st.nodes,
       current: String(c.id) === String(currentCouncil ?? ''), so: c.sort_order ?? 0 };
   }).sort((a, b) => b.late - a.late || a.so - b.so).filter(c => !q || c.portfolios.length || matches(c.name, q));

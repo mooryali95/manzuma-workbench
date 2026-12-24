@@ -5,6 +5,7 @@
  * الجماعي ومعاينتها («سيُنشأ 3 مهام…»)، وخطة «تراجع» واحدة تعيد الدفعة كلها.
  * نموذج نقي: لا DOM ولا متجر؛ التنفيذ في views/queue.js. بلا مبالغ مالية.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { NEED_TYPES } from './cockpit-model.js';
 import { reqsOf, reqTaskTitle } from './reqs-model.js';
 import { completionTaskRec, openCompletionTask } from './seats-model.js';
@@ -53,7 +54,7 @@ export function contextOf(full = {}, cids = []) {
   const orgName = (c) => nameOf((full.orgs || []).find(o => S(o.id) === S(c.org_id)));
   const orgs = [...new Set(cs.map(orgName).filter(Boolean))];
   const org = orgs.length === 1 ? orgs[0] : orgs.length > 1 ? count(orgs.length, 'org') : '';
-  const council = cs.length === 1 ? nameOf(cs[0]) : count(cs.length, 'council');
+  const council = cs.length === 1 ? fixCouncilName(nameOf(cs[0])) : count(cs.length, 'council');
   return [org, council].filter(Boolean).join(' › ');
 }
 
@@ -111,7 +112,7 @@ export function bulkPlan(full = {}, rows = [], { today = '', miRows = [], closeA
           if (S(q.title).trim() !== S(r.ref ?? r.title).trim() || q.status === 'done' || q.status === 'na' || q.taskOpen) continue;
           if (seenReq.has(S(q.id))) continue;
           seenReq.add(S(q.id));
-          ops.push({ op: 'reqTask', councilId: S(c.id), reqId: S(q.id), title: `${q.title} · ${nameOf(c)}`,
+          ops.push({ op: 'reqTask', councilId: S(c.id), reqId: S(q.id), title: `${q.title} · ${fixCouncilName(nameOf(c))}`,
             task: { title: reqTaskTitle(c, q), link_level: 'council', link_id: S(c.id), due_date: q.row?.due_on || null } });
         }
       }
@@ -121,7 +122,7 @@ export function bulkPlan(full = {}, rows = [], { today = '', miRows = [], closeA
         if (!c || seenSeat.has(S(cid))) continue;
         seenSeat.add(S(cid));
         if (openCompletionTask(full, c)) continue;   /* المحمول نفسه في صفحة المقاعد وrequestCompletion */
-        ops.push({ op: 'seatTask', councilId: S(c.id), title: nameOf(c), task: completionTaskRec(full, c) });
+        ops.push({ op: 'seatTask', councilId: S(c.id), title: fixCouncilName(nameOf(c)), task: completionTaskRec(full, c) });
       }
     } else if (r.type === 'task') {
       if (!r.ref || seenTask.has(S(r.ref))) continue;

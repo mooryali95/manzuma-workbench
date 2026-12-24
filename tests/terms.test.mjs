@@ -4,6 +4,12 @@ import assert from 'node:assert/strict';
 import { TERMS, trackLabel, fixCouncilName, stripOrgSuffix, displayName, trackCouncil, countsLine, setDisplayScope, nameText, saidIn } from '../js/terms.js';
 import { escapeText } from '../js/utils.js';
 import { TEMPLATE } from '../js/store.js';
+import { buildHierarchy } from '../js/tasks-model.js';
+import { crumbsFor } from '../js/crumbs-model.js';
+import { targetName, homeOf } from '../js/links-model.js';
+import { ctxSummary } from '../js/context-model.js';
+import { deriveScope } from '../js/scope-sync.js';
+import { completionTaskRec, openCompletionTask } from '../js/seats-model.js';
 
 test('المسرد: «المسارات» للأنواع و«المحافظ» للسجلات', () => {
   assert.equal(TERMS.track.plural, 'المسارات');
@@ -74,4 +80,30 @@ test('saidIn: ما قاله الاسم لا يُعاد بعده', () => {
   const n = 'المجلس التنفيذي — ملكة';
   assert.ok(saidIn(n, 'تنفيذي')); assert.ok(saidIn(n, 'ملكة'));
   assert.ok(!saidIn(n, 'نمو')); assert.ok(!saidIn(n, 'ملكة العطور')); assert.ok(!saidIn(n, ''));
+});
+
+test('اسم المجلس من نماذج العرض مصحَّح، والسجل المخزّن كما هو', () => {
+  const council = { id: 'c1', name_ar: 'المجلس الأمناء — منظومة', org_id: 'o1', is_active: true };
+  const full = { orgs: [{ id: 'o1', name_ar: 'منظومة' }], councils: [council], portfolios: [{ id: 'p1', name_ar: 'محفظة', council_id: 'c1', is_active: true }],
+    concepts: [], products: [], initiatives: [], projects: [{ id: 'w1', name: 'عمل', portfolio_override_id: 'p1', council_id: 'c1', is_active: true }], tasks: [], item_links: [], council_seats: [] };
+  const good = 'مجلس الأمناء — منظومة';
+  assert.equal(buildHierarchy(full, full.councils).nodes.get('council:c1').name, good);
+  assert.ok(crumbsFor(full, { kind: 'council', id: 'c1' }).some(x => x.label === good));
+  assert.ok(crumbsFor(full, { kind: 'item', id: 'w1' }).some(x => x.level === 'council' && x.label === good));
+  assert.equal(targetName(full, 'council', 'c1'), good);
+  assert.match(homeOf(full, full.projects[0]).label, /مجلس الأمناء — منظومة$/);
+  assert.ok(!homeOf(full, full.projects[0]).label.includes('المجلس'));
+  assert.ok(ctxSummary({ per: '', tags: { c: ['c1'] } }, full).endsWith(good));
+  assert.equal(deriveScope('board', { f_c: 'c1' }, { full, councils: full.councils, orgs: full.orgs }).label.council, good);
+  assert.equal(council.name_ar, 'المجلس الأمناء — منظومة');
+});
+
+test('مهمة الإكمال: عنوانها الجديد بالاسم المصحَّح، والمفتوحة بالعنوان القديم تُعرف فلا تتكرر', () => {
+  const council = { id: 'c1', name_ar: 'المجلس الأمناء — منظومة', seat_count: 3 };
+  const full = { councils: [council], council_seats: [], individuals: [], tasks: [] };
+  assert.ok(completionTaskRec(full, council).title.startsWith('أكمل مقاعد «مجلس الأمناء — منظومة»'));
+  for (const w of ['أكمل مقاعد «المجلس الأمناء — منظومة»: 3', 'أكمل مجلس «مجلس الأمناء — منظومة» — المقاعد']) {
+    full.tasks = [{ id: 't1', title: w, link_level: 'council', link_id: 'c1', done: false }];
+    assert.equal(openCompletionTask(full, council)?.id, 't1', w);
+  }
 });

@@ -8,12 +8,13 @@
  * دوال نقية بلا DOM: مختبرة في tests/snap-export-model.test.mjs.
  */
 
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { csvCell } from './exec-model.js';
 import { stampTime, riyadhDay } from './dates.js';
 import { DIFF_LABEL, ENTITY_LABEL } from './baseline-model.js';
 
 export const LIVE_NO_HASH = 'الحالي — بلا بصمة (تتغير)';
-const nameOf = (r) => (r?.data?.name_ar ?? r?.data?.name ?? r?.row_id ?? '');
+const nameOf = (r) => fixCouncilName(r?.data?.name_ar ?? r?.data?.name ?? r?.row_id);
 const show = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 /* التاريخان والوقت بتوقيت الرياض دائماً (now=0 يمنع اختصار «اليوم» في ملف يُقرأ لاحقاً) */
 export const stampDay = (at) => (at ? stampTime(at, 0) || '—' : '—');

@@ -11,6 +11,7 @@
  * المرشّح النشط: app.js يضبطه لكل عرض (setActiveFilter)، وvisibleWorks وboard-model يطبّقانه،
  * فتعدّ كل الصفحات والأرقام الكبرى من المصدر نفسه. دوال نقية بلا DOM.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { periodRange, currentPer, riyadhToday, MONTHS } from './dates.js';
 import { resolveHome } from './hierarchy-model.js';
 import { resolveKind, PORTFOLIO_KINDS } from './kind-model.js';
@@ -67,7 +68,7 @@ export function withCtx(href, ctx, opts = {}) {
 /* دورات المجالس (wb_council_terms، الحوكمة v6_106): المخطَّطة والنشطة والمغلقة ذات البداية */
 const TERM_STATE = { planned: 'مخطَّطة', active: 'نشطة', closed: 'مغلقة' };
 export function cycleOptions(full = {}) {
-  const cname = new Map((full.councils || []).map(c => [S(c.id), c.name_ar || c.name || S(c.id)]));
+  const cname = new Map((full.councils || []).map(c => [S(c.id), fixCouncilName(c.name_ar || c.name || S(c.id))]));
   return (full.council_terms || []).filter(t => t && !t.deleted_at && t.starts_on && cname.has(S(t.council_id)))
     .map(t => ({ id: S(t.id), from: S(t.starts_on).slice(0, 10), to: t.ends_on ? S(t.ends_on).slice(0, 10) : null,
       label: `دورة ${cname.get(S(t.council_id))} (${TERM_STATE[t.state] || ''})`.replace(' ()', '') }))
@@ -151,7 +152,7 @@ export function ctxPredicate(full = {}, ctx = {}, { verdict = null, now = Date.n
 /* سطر الملخص: «الربع الرابع 2026 · نمو · متأخر» */
 export function ctxSummary(ctx = {}, full = {}, now = Date.now()) {
   const parts = [ctxRange(ctx, full, now).label];
-  const cname = new Map((full.councils || []).map(c => [S(c.id), c.name_ar || c.name || S(c.id)]));
+  const cname = new Map((full.councils || []).map(c => [S(c.id), fixCouncilName(c.name_ar || c.name || S(c.id))]));
   for (const k of ['k', 'c', 's', 't']) for (const v of ctx.tags?.[k] || []) {
     parts.push(k === 'c' ? (cname.get(S(v)) || v) : (TAGS[k].options.find(o => o.id === v)?.name || v));
   }

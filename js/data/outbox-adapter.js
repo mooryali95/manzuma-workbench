@@ -8,6 +8,7 @@
  *  • replay() يعيد الطابور بالترتيب تحت قفل التبويب الواحد.
  */
 
+import { fixCouncilName } from '../terms.js';   /* اسم المجلس للعرض */
 import { makeEntry, entryId, baseOf, classifyError, defaultsFor, applyToState, SENSITIVE_METHODS, offlineError, guardFinance, guardLinkedAmounts } from '../outbox-model.js';
 import { Outbox, runReplay, withReplayLock } from '../outbox.js';
 
@@ -275,7 +276,8 @@ const FIELD_AR = {
 };
 export const fieldAr = (f) => FIELD_AR[f] || `(${f})`;
 function summaryOf(op, table, row, patch = null) {
-  const name = row?.name_ar || row?.name || row?.title || row?.outcome || '';
+  const raw = row?.name_ar || row?.name || row?.title || row?.outcome || '';
+  const name = table === 'councils' ? fixCouncilName(raw) : raw;
   const what = tableAr(table);
   if (op === 'create') return `إضافة ${what}${name ? ` «${name}»` : ''}`;
   if (op === 'remove') return `حذف ${what}${name ? ` «${name}»` : ''}`;

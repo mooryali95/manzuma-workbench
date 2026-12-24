@@ -5,6 +5,7 @@
  * (30 أو 90 يوماً)، ثم يُحذف نهائياً. ما حُذف معاً (مفهوم وأعماله) يحمل deleted_batch واحداً فيُستعاد معاً.
  */
 
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { RETENTION_BY_TABLE } from './lifecycle-model.js';
 
 /* v6.64: المجلس يدخل المحذوفات (يُمحى آخراً، بعد المحافظ) */
@@ -31,7 +32,7 @@ export const TRASH_KINDS = {
 const PURGE_ORDER = ['products', 'initiatives', 'projects', 'formations', 'brands', 'concepts', 'individuals', 'entities', 'portfolios', 'councils', 'orgs'];
 export const PURGE_TABLES = PURGE_ORDER;
 
-export const nameOf = (r) => r?.name_ar || r?.name || '—';
+export const nameOf = (r) => fixCouncilName(r?.name_ar || r?.name) || '—';
 export const normRetention = (d) => RETENTION_OPTIONS.includes(Number(d)) ? Number(d) : DEFAULT_RETENTION;
 /* v6.64: مدة الاحتفاظ بحسب الجدول: 90 للمحافظ والمجالس (ثابتة)، والإعداد (30 أو 90) للباقي */
 export const retentionFor = (tb, setting) => RETENTION_BY_TABLE[tb] ?? normRetention(setting);

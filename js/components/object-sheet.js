@@ -46,7 +46,7 @@ export function openObjectSheet({ store, router, kind, id, anchor = null, auth =
   const badge = st.own === 'paused' ? `<span class="badge-paused">${STATUS_LABEL.paused}</span>`
     : st.own === 'archived' ? `<span class="badge-archived">${STATUS_LABEL.archived}</span>` : '';
   const inherited = st.inheritedFrom && st.effective !== st.own
-    ? (st.effective === 'archived' ? inheritedReason(st) : `${STATUS_LABEL.paused} تبعاً لـ«${st.inheritedFrom.name}»`) : '';
+    ? (st.effective === 'archived' ? inheritedReason(st) : `${STATUS_LABEL.paused} تبعاً لـ«${nm(st.inheritedFrom.name)}»`) : '';
 
   const backdrop = document.createElement('div');
   const anchored = !mobile && !!anchor?.getBoundingClientRect;

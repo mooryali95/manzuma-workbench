@@ -7,6 +7,7 @@
  *   ← تبويبات: نظرة عامة · الأعمال (للمنتج) · الخطة والجدول الزمني · القرارات.
  */
 
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { productLabel, productTail, CLIENT_STATUS, resolveHome } from './hierarchy-model.js';
 import { portfolioHome } from './portfolio-home-model.js'; /* v6.61 */
 
@@ -49,7 +50,7 @@ export function itemContext(state, id) {
    .sort((a, b) => (a._kind === b._kind ? 0 : a._kind === 'project' ? -1 : 1) || String(a.name).localeCompare(String(b.name), 'ar'));
   const title = kind === 'product' ? productTail(concept?.name, item.name) : item.name;
   const path = [
-    council && { level: 'council', label: council.name_ar, href: `#council?id=${encodeURIComponent(council.id)}` },
+    council && { level: 'council', label: fixCouncilName(council.name_ar), href: `#council?id=${encodeURIComponent(council.id)}` },
     portfolio && { level: 'portfolio', label: portfolio.name_ar, href: `#portfolio?pf=${encodeURIComponent(portfolio.id)}` },
     concept && { level: 'concept', label: concept.name, href: `#concept?id=${encodeURIComponent(concept.id)}` },
     product && { level: 'product', label: productTail(concept?.name, product.name), href: `#item?id=${encodeURIComponent(product.id)}` }
@@ -130,7 +131,7 @@ export function conceptContext(state, id) {
   const pIds = new Set(products.map(p => String(p.id)));
   const orphans = works.filter(w => !pIds.has(String(w._home.directProductId)));   /* F4: كما كان، بالمباشر */
   const path = [
-    council && { level: 'council', label: council.name_ar, href: `#council?id=${encodeURIComponent(council.id)}` },
+    council && { level: 'council', label: fixCouncilName(council.name_ar), href: `#council?id=${encodeURIComponent(council.id)}` },
     portfolio && { level: 'portfolio', label: portfolio.name_ar, href: `#portfolio?pf=${encodeURIComponent(portfolio.id)}` }
   ].filter(Boolean);
   return {
