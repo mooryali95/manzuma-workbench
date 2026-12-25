@@ -380,7 +380,10 @@ async function access() {
     if (!want.pf) {
       for (const h of [TABS[0], TABS[1], TABS[3], ...orgTabs('org_m')]) {
         await go(h);
-        const t = (await text()).replace(/المالية وربط/g, '');
+        /* قرار: من له «الشجرة» يرى داخلها المحافظ والأعمال وأرقامها كما في الشجرة القديمة؛ فيُستثنى مربع الشجرة وحده، وما حوله كما كان */
+        const inTree = want.need && /[?&]tab=tree/.test(h) ? await text('[data-tree]') : '';
+        if (inTree) check(/أعمال \d/.test(inTree), 'والشجرة بأرقام أعمالها لصاحب «الشجرة»');
+        const t = (await text()).replace(inTree, '').replace(/المالية وربط/g, '');
         check(!SECRET.test(t), `${h}: لا نص محفظة ولا حكم ولا صفر زائف`, (t.match(new RegExp('.{0,40}(' + SECRET.source + ').{0,30}')) || [''])[0]);
         check(await over() <= 0, `${h}: لا تمرير أفقي`);
       }

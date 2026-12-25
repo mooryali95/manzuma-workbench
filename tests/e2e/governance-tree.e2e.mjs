@@ -105,7 +105,7 @@ async function view(width, mode) {
   const tones = await page.$$eval('[data-gt]', xs => Object.fromEntries(xs.map(x => [x.dataset.gt, x.querySelector(':scope > .gt-row > .gt-dot')?.dataset.tone])));
   check(await page.$$eval('[data-gt]', xs => xs.every(x => x.getAttribute('aria-label').includes(x.querySelector(':scope > .gt-row > .gt-dot').title))), 'جملة الحكم في التلميح هي نفسها للقارئ');
   check(tones['o:_none'] === 'muted' && /موقوف/.test(await line('o:_none').locator('.gt-dot').getAttribute('title')), 'مكان كل أعماله موقوفة: «موقوف»');
-  check(await page.evaluate(() => { const c = (k) => { const e = document.querySelector(`[data-gt="${k}"] > .gt-row`); return [e.querySelector('.gt-dot'), e.querySelector('.gt-name :is(a, b)')].map(x => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; }); }; return ['o:org_m', 'o:_none'].every(k => { const [a, b] = c(k); return Math.abs(a - b) < 6; }); }), 'الاسم بمحاذاة نقطته، و«بلا كيان» كذلك');
+  check(await page.evaluate(() => { const c = (k) => { const e = document.querySelector(`[data-gt="${k}"] > .gt-row`); return [e.querySelector('.gt-dot'), e.querySelector('.gt-name :is(a, b)')].map(x => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; }); }; return ['o:org_m', 'o:_none'].every(k => { const [a, b] = c(k); return Math.abs(a - b) < 4; }); }), 'الاسم بمحاذاة نقطته، و«بلا كيان» كذلك');
   /* الأرقام */
   const root = await nums('[data-gt-root]'), head = await page.$$eval('.cn-nums [data-one="works"], .cn-nums [data-one="late"]', xs => xs.map(x => Number(x.dataset.n)));
   check(root.join() === head.join() && root[0] > 0 && root[1] > 0, 'الجذر = «أعمال» و«متأخر» في رأس الصفحة', `${root} ${head}`);
@@ -403,7 +403,7 @@ async function acc(width) {
     ['المالك', null, { tab: 1 }],
     ['مقيَّد بمجلس', { role: 'viewer', views: ['tree', 'portfolios'], rows: [{ council_id: 'c_m_exec', role: 'viewer' }] }, { tab: 1, only: 'cn:c_m_exec' }],
     ['«الشجرة» وحدها', V(['tree']), { tab: 1, same: true }],
-    ['محرر في مجلس ومقترِح في الحالي', { role: 'editor', views: null, rows: [{ council_id: 'c_m_exec', role: 'contributor' }, { council_id: 'c_c_exec', role: 'editor' }] }, { tab: 1 }],
+    ['محرر في مجلس ومقترِح في الحالي', { role: 'editor', views: null, rows: [{ council_id: 'c_m_exec', role: 'contributor' }, { council_id: 'c_c_exec', role: 'editor' }] }, { tab: 1, mix: true }],
     ['«المحافظ» وحدها', V(['portfolios']), { tab: 0 }],
     ['لا واحدة', V(['workbench']), { tab: 0 }]]) {
     TAG = `[صلاحية ${width} ${name}]`; console.log(TAG);
@@ -417,8 +417,13 @@ async function acc(width) {
       if (!access) all = mine;
       if (want.same) { check(mine === all && /أعمال <b>/.test(t), 'كل المحافظ والمفاهيم والأعمال وأرقامها كما كانت له');
         check(await count('[data-tree] a[href^="#portfolio"]') === 0 && await count('[data-gt^="pf:"]') > 0, 'واسم المحفظة بلا رابط إلى صفحة لا يفتحها');
-        await go(TOP + '&f_b=br_n', SEL); await P.all(); check((await keys()).filter(k => k.startsWith('w:')).join() === 'w:pp,w:ini,w:w_deep,w:w_done,w:w_loose' || (await keys()).includes('w:pp') && (await keys()).includes('w:w_loose'), 'وعلى مستوى البراند أعماله', (await keys()).join());
+        await go(TOP + '&f_b=br_n', SEL); await P.all(); check((await keys()).includes('w:pp') && (await keys()).includes('w:w_loose'), 'وعلى مستوى البراند أعماله', (await keys()).join());
         await go('#councils?f_o=', '[data-entity]'); check(await count('.cn-nums li') === 0 && await count('[data-entity-num="late"]') === 0, 'ولا يتسع شيء خارج الشجرة: «الكيانات» بلا أرقام أعمال'); await go(TOP, SEL); await P.all(); }
+      /* ⚙ بمجلس الصف لا بالمجلس الحالي: مقترِح في الحالي ومحرر في غيره (صلاحيات الخادم نفسها) */
+      if (want.mix) { await page.evaluate(async (a) => { const { AuthManager } = await import('/js/auth.js'), st = window.__mw.store, A = new AuthManager(null);
+          A.user = { id: 'u1', email: 'u@x' }; A.role = a.role; A.allowedViews = null; A.councilRows = a.rows; A.orgOf = (c) => st.full.councils.find(x => x.id === c)?.org_id ?? null; st.auth = A; st.setCouncil('c_m_exec'); }, access);
+        await go('#home?f_o='); await go(TOP, SEL); await P.all(); await page.waitForTimeout(300); const g = (k) => count(`[data-gt="${k}"] > .gt-row .gear-btn`);
+        check(await page.evaluate(() => window.__mw.store.isProposer && !window.__mw.store.canWrite) && await g('w:w_c_exec_ok') === 1 && await g('w:w_m_exec_ok') === 0 && await g('pf:pf_c_exec') === 1, 'قائمة ⚙ في المجلس الذي يحرره وحده', [await g('w:w_c_exec_ok'), await g('w:w_m_exec_ok')].join()); }
       if (want.only) { const K = await keys(); check(K.filter(k => k.startsWith('cn:')).join() === want.only && K.filter(k => k.startsWith('o:')).length === 1, 'مجلسه وكيانه وحدهما', K.join());
         check(!/الأهلية|ملكة|CMO/.test(await page.evaluate(() => document.querySelector('[data-tree]').textContent)), 'ولا اسم كيان محجوب، ولا في 🔗'); }
       check(!(await sums(page)).length, 'مجموع الأبناء = الأب', (await sums(page)).join(' ')); }

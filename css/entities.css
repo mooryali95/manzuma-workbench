@@ -237,7 +237,7 @@ body.dd-open{ overflow:hidden; }
 .gt-main{ flex:1 1 auto; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:2px var(--s-2); padding-block:4px; }
 .gt-name{ display:flex; align-items:baseline; gap:6px; min-width:0; overflow-wrap:anywhere; line-height:1.5; font-size:var(--fs-md); color:var(--ink-1); }
 .gt-name a, .gt-name b{ color:inherit; text-decoration:none; font-weight:inherit; }
-.gt-name a{ padding-block:4px; } .gt-name :is(a, b){ min-width:0; }
+.gt-name :is(a, b){ min-width:0; padding-block:4px; }
 .gt-name a:hover{ text-decoration:underline; text-underline-offset:4px; }
 .gt-name a:focus-visible, .gt-tg:focus-visible, .gt-brand:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:1px; border-radius:var(--r-sm); }
 .gt-name mark{ background:var(--gold-bg); color:inherit; border-radius:3px; }
