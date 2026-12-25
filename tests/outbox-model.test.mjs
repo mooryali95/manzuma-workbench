@@ -525,3 +525,36 @@ test('الطابور: استيراد 40 عملاً يعود الاتصال في 
   await tick(600); g.open(); await tick(10000);
   assert.deepEqual(left(), []); assert.deepEqual(sent, ids); assert.equal(stats().most, 1);
 }));
+
+/* المراجعة الأخيرة قبل v6.170.0 */
+test('move-1: خط المحفظة العام في المحذوفات أو المؤرشف يُستعاد قبل أن يُلحق به العمل، فلا يختفي', async () => {
+  for (const gone of [{ deleted_at: '2026-12-01T00:00:00Z', is_active: false }, { archived_at: '2026-12-01T00:00:00Z', status: 'archived' }]) {
+    const remote = fakeRemote({ w: { id: 'w', parent_id: 'old', updated_at: 't0' }, theirs: { id: 'theirs', portfolio_id: 'p1', is_default_line: true, ...gone } });
+    remote.fail.set('n1', { code: '23505', message: 'duplicate key value violates unique constraint "uq_wb_concepts_default_line"' });
+    remote.findDefaultLine = async () => remote.rows.theirs;
+    const o = await ob([line('n1', 'p1'), up('w', { parent_id: 'n1' }, { parent_id: 'old' })]);
+    const r = await runReplay({ outbox: o, remote, userId: 'u' });
+    assert.deepEqual([r.failed, r.conflicts.length, o.count(), remote.rows.w.parent_id], [0, 0, 0, 'theirs']);
+    const l = remote.rows.theirs;
+    assert.ok(!l.deleted_at && !l.archived_at && l.is_active === true && l.status !== 'archived', JSON.stringify(l));
+  }
+});
+test('لا تعارض مع القيم الافتراضية للخادم: إضافة ثم نقل ثم إيقاف، كلها دون اتصال', async () => {
+  const remote = fakeRemote({ old: { id: 'old' } }), create = remote.create;
+  remote.create = async (t, row) => { const x = await create(t, row); if (t === 'projects') Object.assign(remote.rows[row.id], { status: 'active', updated_at: 't9' }); return x; };
+  const add = M.makeEntry({ op: 'create', table: 'projects', key: 'w', payload: { id: 'w', parent_id: 'old' } });
+  const o = await ob([add, line('n1', 'p1'), up('w', { parent_id: 'n1' }, { parent_id: 'old' }), up('w', { status: 'paused' }, { status: null })]);
+  const r = await runReplay({ outbox: o, remote, userId: 'u' });
+  assert.deepEqual([r.failed, r.conflicts.length, o.count()], [0, 0, 0]);
+  assert.deepEqual([remote.rows.w.parent_id, remote.rows.w.status], ['n1', 'paused']);
+});
+test('الوقت نفسه بصيغتين ليس تعارضاً، والوقت المختلف تعارض', () => {
+  const e = up('w', { archived_at: null }, { archived_at: '2026-12-25T10:00:00.000Z' });
+  assert.deepEqual(M.detectConflict(e, { updated_at: 't1', archived_at: '2026-12-25T10:00:00+00:00' }), []);
+  assert.equal(M.detectConflict(e, { updated_at: 't1', archived_at: '2026-12-25T11:00:00+00:00' }).length, 1);
+});
+test('نقل إلى محفظة أُنشئت في الطابور (portfolio_override_id) يصل بعد إنشائها', () => {
+  const pf = M.makeEntry({ op: 'create', table: 'portfolios', key: 'pN', payload: { id: 'pN' } });
+  const q = queued([up('w', { name: 'ب' }, { name: 'أ' }), pf, up('w', { portfolio_override_id: 'pN' }, { portfolio_override_id: 'p1' })]);
+  assert.deepEqual(q.map(e => [e.op, e.key]), [['update', 'w'], ['create', 'pN'], ['update', 'w']]);
+});

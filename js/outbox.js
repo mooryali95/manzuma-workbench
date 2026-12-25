@@ -234,6 +234,11 @@ async function onDuplicate(outbox, remote, e) {
   if (e.op !== 'create' || e.table !== 'concepts' || !e.payload?.is_default_line || !remote.fetchRow || await remote.fetchRow('concepts', e.key)) return { ok: true };
   const line = await remote.findDefaultLine?.(e.payload.portfolio_id);
   if (!line) return { failed: 'أنشأ غيرك خط المحفظة العام، وتعذّرت قراءته، فالأعمال المنقولة إليه تنتظر. أعد المحاولة، أو تجاهل هذا التعديل وأعد النقل' };
+  /* خط في المحذوفات أو مؤرشف يبقى محجوزاً بالفهرس الفريد، والإلحاق به يُخفي العمل: يُستعاد أولاً */
+  if (line.deleted_at || line.is_active === false || line.archived_at || line.status === 'archived') {
+    await remote.update('concepts', line.id, { is_active: true, ...(line.deleted_at ? { deleted_at: null, deleted_by: null, deleted_batch: null } : {}),
+      ...(line.archived_at || line.status === 'archived' ? { status: 'active', archived_at: null, archived_by: null, archived_batch: null } : {}) });
+  }
   const swap = (o) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, FK_FIELDS.includes(k) && String(v) === e.key ? line.id : v]));
   for (const x of outbox.list()) {
     const y = { ...x, payload: swap(x.payload), base: x.base && { ...x.base, fields: swap(x.base.fields) } };

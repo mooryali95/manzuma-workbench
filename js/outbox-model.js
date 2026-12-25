@@ -24,6 +24,9 @@ export function makeEntry({ op, table, key, payload = null, base = null, council
 
 const J = (x) => JSON.stringify(x ?? null);
 export const same = (a, b) => J(a) === J(b);
+/* الوقت نفسه بصيغتين (…Z من المتصفح و…+00:00 من الخادم) ليس اختلافاً */
+const ISO = /^\d{4}-\d\d-\d\dT\d\d:\d\d/;
+const sameValue = (a, b) => same(a, b) || (ISO.test(a) && ISO.test(b) && Date.parse(a) === Date.parse(b));
 const pick = (row, keys) => Object.fromEntries(keys.map(k => [k, row ? (row[k] ?? null) : null]));
 
 /* الأساس: قيمة الحقول المعدَّلة قبل التعديل، ووقت آخر تحديث للصف على الخادم */
@@ -58,7 +61,10 @@ export function coalesce(queue, entry) {
     /* تعديل يشير إلى سجل أُنشئ في الطابور بعد المدخل السابق لا يُدمج فيه: يُضاف بعده، وإلا وصل الخادم قبل ما يشير إليه.
        ومتى وُجد تعديل لاحق للإنشاء فالدمج فيه هو، فلا تغلب قيمته الأقدم */
     const refs = FK_FIELDS.map(f => entry.payload?.[f]).filter(v => v != null && v !== '').map(String);
-    if (into && queue.some(e => e.op === 'create' && e.seq > into.seq && refs.includes(e.key))) return ops;
+    if (into && queue.some(e => e.op === 'create' && e.seq > into.seq && refs.includes(e.key))) {
+      if (create) ops.add = { ...entry, base: entry.base && { ...entry.base, own: true } };   /* الصف لم يصل الخادم بعد: لا أحد غيرنا عدّله */
+      return ops;
+    }
     if (create && !prev) {
       ops.put.push({ ...create, payload: { ...create.payload, ...entry.payload } });
       ops.add = null;
@@ -67,7 +73,7 @@ export function coalesce(queue, entry) {
     if (prev) {
       const payload = { ...prev.payload, ...entry.payload };
       const fields = { ...entry.base?.fields, ...prev.base?.fields };   /* الأقدم يغلب */
-      const base = prev.base || entry.base ? { updated_at: prev.base ? prev.base.updated_at : entry.base.updated_at, fields } : null;
+      const base = prev.base || entry.base ? { ...(prev.base || entry.base), fields } : null;
       ops.add = null;
       /* التراجع إلى الأساس: لا شيء يُرسل */
       if (base && Object.keys(payload).every(k => k in base.fields && same(payload[k], base.fields[k]))) ops.drop.push(prev.id);
@@ -126,12 +132,13 @@ export const rowKeyOf = (table) => (r) => LINK_KEY[table] ? `${r.formation_id}|$
 export function detectConflict(entry, serverRow) {
   if (!entry?.base || !serverRow) return null;
   const b = entry.base;
+  if (b.own) return [];   /* إنشاؤه كان في الطابور قبله: ما أضافه الخادم (قيم افتراضية) ليس تعديل غيرنا */
   if (b.updated_at != null && serverRow.updated_at === b.updated_at) return [];
   const out = [];
   for (const f of Object.keys(entry.payload || {})) {
     if (!(f in (b.fields || {}))) continue;
     const theirs = serverRow[f] ?? null;
-    if (!same(theirs, b.fields[f]) && !same(theirs, entry.payload[f])) out.push({ field: f, mine: entry.payload[f], base: b.fields[f], theirs });
+    if (!sameValue(theirs, b.fields[f]) && !sameValue(theirs, entry.payload[f])) out.push({ field: f, mine: entry.payload[f], base: b.fields[f], theirs });
   }
   return out;
 }
@@ -233,7 +240,7 @@ export function defaultsFor(table, now = new Date().toISOString()) {
 }
 
 /* المراجع (FK) في حمولة الإنشاء والتعديل: ما يعتمد على مفتاح فاشل يُحجب معه */
-export const FK_FIELDS = ['org_id', 'council_id', 'portfolio_id', 'concept_id', 'formation_id', 'parent_id', 'parent_item_id', 'brand_id', 'link_id', 'item_id', 'individual_id', 'entity_id'];
+export const FK_FIELDS = ['org_id', 'council_id', 'portfolio_id', 'portfolio_override_id', 'concept_id', 'formation_id', 'parent_id', 'parent_item_id', 'brand_id', 'link_id', 'item_id', 'individual_id', 'entity_id'];
 export function refsOf(entry) {
   const p = ['create', 'update'].includes(entry.op) ? entry.payload : (entry.op || '').startsWith('member') || (entry.op || '').startsWith('fent') ? entry.payload : null;
   if (!p) return [];

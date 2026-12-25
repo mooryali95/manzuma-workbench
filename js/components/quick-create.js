@@ -168,7 +168,11 @@ function offerUndoCreate(store, table, row, message, { extras = [], onUndone } =
     await store.withBatch(async () => {   /* دفعة واحدة: تُستعاد معاً من المحذوفات */
       const enter = () => writeRow(store, table, row.id);   /* مجلس العمل نفسه، أياً كانت الصفحة الآن */
       enter(); await store.actRemove(table, row.id);
-      for (const x of extras) if (x?.row && !inUse(store.full, x.row.id)) { enter(); await store.actRemove(x.table, x.row.id); }
+      for (const x of extras) if (x?.row && !inUse(store.full, x.row.id)) {
+        /* الخط العام في المحذوفات يبقى محجوزاً بالفهرس الفريد (uq_wb_concepts_default_line)، فتُرفض أول إضافة أو نقل بعده: يُرفع علمه أولاً */
+        if (x.row.is_default_line) { enter(); await store.actUpdate(x.table, x.row.id, { is_default_line: false }); }
+        enter(); await store.actRemove(x.table, x.row.id);
+      }
     });
     await store.logAudit({ action: 'undo_create', entity_type: table, entity_id: String(row.id), summary_ar: `تراجع عن إضافة «${row.name || ''}»` });
     if (new URLSearchParams(location.hash.split('?')[1] || '').get('id') === String(row.id)) location.hash = from || '#board';
@@ -360,7 +364,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
         let row, work;
         const had = new Set((store.full?.concepts || []).map(c => String(c.id)));   /* خط المحفظة العام يُنشأ عند الحاجة: جديد هذا الحفظ أم قائم؟ */
         try {
-          enter();
+          if (!store.canWrite) enter();   /* العميل سجل عام: يُكتب من المجلس الحالي إن كان يكتب فيه */
           work = await readWork(store, data, level);
           if (!work) { restore(); return false; }
           enter();

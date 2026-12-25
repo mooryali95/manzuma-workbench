@@ -480,6 +480,13 @@ async function mixed({ page, go, line, count }, cid) {
   const sel = await page.$$eval('[data-wt-sel]', xs => xs.map(x => x.dataset.wtSel)); check(sel.some(k => /w_c_exec/.test(k)) && !sel.some(k => /w_m_exec/.test(k)), 'الجدول: صفوف مجلسه وحدها تُحدَّد', sel.join());
   const st = page.locator('tr:has([data-wt-sel="w_c_exec_ok"]) select').first(); await st.selectOption('paused'); await page.waitForTimeout(900);
   check((await db(tb, 'w_c_exec_ok')).status === 'paused', 'حالة من الجدول', await toasts()); await away(); await undo(); check((await db(tb, 'w_c_exec_ok')).status === 'active', 'و«تراجع» يعيدها'); await clean('الجدول وتراجعه');
+  /* العكس: يكتب في الحالي ويقترح في مجلس المحفظة، مع عميل جديد: العميل يُحفظ، والعمل نفسه هو المقترح لا العميل (كان العمل يضيع) */
+  await go('#board?v=table&f_o='); await page.evaluate(async (c) => { window.__mw.store.setCouncil(c); const { openQuickCreate } = await import('/js/components/quick-create.js'); openQuickCreate(window.__mw.store, { navigate() {} }, { level: 'project', parentId: 'pf_m_exec' }); }, cid); await page.waitForTimeout(500);
+  await dlg.locator('[data-name="name"]').fill('عمل مقترح'); await dlg.locator('[data-name="_client_new"]').fill('عميل المقترح');
+  await dlg.locator('[data-name="_line"]').evaluate(e => { e.value = 'k_m_exec'; e.dispatchEvent(new Event('change', { bubbles: true })); });   /* مفهوم قائم: المقترِح لا ينشئ الخط العام */
+  await dlg.locator('#modal-confirm').click(); await page.waitForTimeout(1000);
+  const sent = await page.evaluate(() => window.__prop.map(p => JSON.stringify(p))), ent = await page.evaluate(() => window.__mw.store.full.entities.some(e => e.name_ar === 'عميل المقترح'));
+  check(sent.length === 1 && /عمل مقترح/.test(sent[0]) && /wb_items/.test(sent[0]) && ent, 'عمل بعميل جديد في مجلس يقترح فيه: المقترح هو العمل، والعميل محفوظ', JSON.stringify([ent, sent]).slice(0, 300) + await toasts());
 }
 
 const only = process.env.GT_PART || '';
