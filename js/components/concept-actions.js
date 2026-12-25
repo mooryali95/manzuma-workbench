@@ -11,38 +11,14 @@ import { escapeText as esc } from '../utils.js';
 import { gearHtml } from './gear.js';
 import { openObjectSheet } from './object-sheet.js';
 import { confirmImpact } from './impact-dialog.js';
+import { openMove } from './move-dialog.js';
 
-const UNCAT = 'uncat';
 const pfName = (store, id) => (store.state.portfolios || []).find(p => String(p.id) === String(id))?.name_ar || 'غير مصنف';
 const contentsOf = (store, concept) => conceptContents(store.full, concept.id);
 const fail = (what) => (e) => { if (e?.code !== 'PROPOSAL_SUBMITTED') toastError(`فشل ${what}: ` + (e?.message || e)); };
 
-/* ─── نقل إلى محفظة ─── */
-export function moveConcept(store, concept, done) {
-  const pfs = (store.state.portfolios || []).filter(p => String(p.id) !== String(concept.portfolio_id))
-    .sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
-  const options = [...pfs.map(p => ({ value: p.id, label: p.name_ar })), ...(concept.portfolio_id ? [{ value: UNCAT, label: 'غير مصنف' }] : [])];
-  if (!options.length) { toastInfo('لا محفظة أخرى في هذا المجلس لينقل إليها. أنشئ محفظة أولاً'); return; }
-  const c = contentsOf(store, concept);
-  openForm({
-    title: `نقل «${concept.name}»`,
-    intro: `<p class="ca-note">من «${esc(pfName(store, concept.portfolio_id))}». ينتقل معه محتواه كله: ${esc(conceptSummary(c))}.</p>`,
-    fields: [{ name: 'pf', label: 'إلى المحفظة', type: 'select', value: options[0]?.value, options }],
-    confirmLabel: 'انقل المفهوم',
-    confirm: async (d) => {
-      const to = d.pf === UNCAT ? null : d.pf;
-      try {
-        const patch = to == null && store.councilsEnabled ? { portfolio_id: null, council_id: concept.council_id || store.councilId } : { portfolio_id: to };
-        await store.actUpdate('concepts', concept.id, patch, `نقل «${concept.name}» إلى ${pfName(store, to)}`);
-        await store.logAudit({ action: 'concept_portfolio_change', entity_type: 'concept', entity_id: String(concept.id),
-          before_data: { portfolio_id: concept.portfolio_id || null }, after_data: { portfolio_id: to },
-          summary_ar: `«${concept.name}» → ${pfName(store, to)}` });
-        toastSuccess(`نُقل «${concept.name}» إلى ${pfName(store, to)}`);
-        done?.();
-      } catch (e) { fail('النقل')(e); }
-    }
-  });
-}
+/* ─── نقل إلى محفظة: خطة النقل الواحدة ومعاينتها و«تراجع» (move-dialog.js) ─── */
+export const moveConcept = (store, concept, done) => openMove(store, { kind: 'concept', id: concept.id }, done);
 
 /* ─── إعادة التشكيل: نقل المحتوى (كله أو بعضه) إلى مفهوم آخر ─── */
 export function reshapeConcept(store, concept, done) {

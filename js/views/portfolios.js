@@ -19,6 +19,7 @@ import { prependHubTabs } from '../components/hub-tabs.js';
 import { rollupProgress, portfolioWorks, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
 import { count as arN } from '../ar.js';
 import { conceptGearHtml, runConceptAction } from '../components/concept-actions.js';
+import { runMove } from '../components/move-dialog.js';
 import { gearHtml, wireGears } from '../components/gear.js';
 import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
@@ -140,26 +141,9 @@ export function renderPortfolios(root, store, router, params = {}) {
 
     /* Wire the column as a drop zone */
     wireDropZone(col, 'concept', async (payload) => {
-      const newPfId = pf.id === UNCAT ? null : pf.id;
       const concept = (store.state.concepts || []).find(c => String(c.id) === String(payload.id));
-      if (!concept) return;
-      if (concept.portfolio_id === newPfId) return;
-
-      const before = concept.portfolio_id;
-      try {
-        await store.actUpdate('concepts', concept.id, { portfolio_id: newPfId });
-        await store.logAudit({
-          action: 'concept_portfolio_change',
-          entity_type:'concept', entity_id: String(concept.id),
-          before_data:{ portfolio_id: before },
-          after_data: { portfolio_id: newPfId },
-          summary_ar: `«${concept.name}» → ${pf.name_ar}`
-        });
-        toastSuccess(`تم نقل «${concept.name}» إلى ${pf.name_ar}`);
-        renderPortfolios(root, store, router);
-      } catch (e) {
-        toastError('فشل النقل: ' + e.message);
-      }
+      if (!concept || String(concept.portfolio_id ?? '') === (pf.id === UNCAT ? '' : String(pf.id))) return;
+      await runMove(store, { kind: 'concept', id: concept.id, dest: String(pf.id) }, rerender);   /* السحب بخطة «نقل إلى محفظة» نفسها و«تراجع» */
     });
 
     /* Add-concept button */
@@ -229,8 +213,8 @@ export function portfolioForm(store, pf, done, initialCouncil, onCreated) {
           created = row;
           await store.logAudit({ action: 'portfolio_create', entity_type: 'portfolio', entity_id: String(row.id), summary_ar: `إنشاء محفظة «${name}»` });
         }
-        if (!pf) toastSuccess(`أُنشئت «${name}»`);
-        if (created && onCreated) onCreated(created); else done();
+        const told = created && onCreated ? onCreated(created) : done();   /* true: قالها المستدعي ومعها «تراجع» */
+        if (!pf && told !== true) toastSuccess(`أُنشئت «${name}»`);
       } catch (e) { if (e.code !== 'PROPOSAL_SUBMITTED') toastError('فشل الحفظ: ' + e.message); }
     }
   });

@@ -1,0 +1,80 @@
+/**
+ * components/move-dialog.js (T4 «الشجرة»)
+ * نقل عمل أو مفهوم: معاينة واحدة (من أين، إلى أين، وما ينتقل معه وما يبقى ولماذا)، ثم خطة move-model كلها أو لا شيء، ثم «تراجع».
+ * تستعمله الشجرة للأعمال، وmoveConcept في كل مكان يُنقل منه المفهوم. الكتابة بأفعال المتجر، فتمر بطابور «دون اتصال».
+ */
+import { openForm } from './modal.js';
+import { offerUndo } from './undo.js';
+import { toastError, toastInfo } from './toast.js';
+import { movePlan, destinations, movingText, UNCAT } from '../move-model.js';
+import { runUnits } from '../works-table-actions.js';
+import { canWriteCouncil, writeIn } from '../queue-actions.js';
+import { lifeOf } from '../lifecycle-model.js';
+import { uid } from '../models.js';
+import { escapeText as esc } from '../utils.js';
+import { nameText as nm } from '../terms.js';
+import { count, agree } from '../ar.js';
+
+const S = (v) => (v == null ? '' : String(v));
+const names = (list) => list.slice(0, 6).map(x => `«${esc(x.name)}»`).join('، ') + (list.length > 6 ? ` و${list.length - 6} غيرها` : '');
+
+function units(store, plan, label) {
+  return plan.steps.map(s => (s.op === 'create'
+    ? { run: () => store.actCreate(s.table, s.row, 'خط افتراضي للمحفظة'), undo: async () => {} }   /* الخط الافتراضي مخفي وواحد لكل محفظة: يبقى للنقل التالي */
+    : { run: () => store.actUpdate(s.table, s.id, s.patch, label), undo: () => store.actUpdate(s.table, s.id, s.before, 'تراجع: ' + label) }));
+}
+
+/* خطوات نقل واحدٍ ضمن دفعة (الإدارة ← نقل المحدد): الخطة نفسها بلا نافذة */
+export const moveUnits = (store, { kind, id, to = 'portfolio', dest }) => units(store, movePlan(store.full, { kind, id, to, dest }, { makeId: () => uid('cn') }), 'نقل المحدد');
+
+/** runMove(store, { kind, id, to, dest }, done): الخطة كلها أو لا شيء، ثم رسالة بالوجهة و«تراجع» واحد. done بعد النقل وبعد التراجع */
+export async function runMove(store, { kind, id, to = 'portfolio', dest }, done) {
+  const isLine = kind === 'concept', propose = isLine && store.isProposer;
+  try {
+    const now = movePlan(store.full, { kind, id, to, dest }, { makeId: () => uid('cn') }), name = now.name, where = dest === UNCAT ? 'غير مصنف' : now.dest.label;
+    if (now.same) return void toastInfo(`«${name}» في هذا المكان الآن`);
+    const label = `نقل «${name}» إلى ${where}`;
+    if (propose) { await store.actUpdate('concepts', id, now.steps.find(s => s.table === 'concepts').patch, label); return; }   /* مقترح: يعتمده المالك */
+    if (!writeIn(store, now.from.councilId)) throw new Error('لا تملك صلاحية الكتابة في مجلسه الحالي');
+    const undo = await runUnits(units(store, now, label));
+    const log = (a, b, text) => (isLine ? store.logAudit({ action: 'concept_portfolio_change', entity_type: 'concept', entity_id: S(id),
+      before_data: { portfolio_id: a.portfolioId, council_id: a.councilId }, after_data: { portfolio_id: b.portfolioId, council_id: b.councilId }, summary_ar: text }).catch(e => console.warn('audit skipped:', e?.message || e)) : null);
+    await log(now.from, now.dest, `«${name}» → ${where}`);
+    offerUndo(`نُقل «${name}»${now.moving.length ? ` ومعه ${count(now.moving.length, 'work')}` : ''} إلى ${where}`, async () => {
+      writeIn(store, now.dest.councilId);
+      await undo();
+      await log(now.dest, now.from, `تراجع عن نقل «${name}»`);
+    }, done);
+  } catch (e) {
+    if (e?.code === 'PROPOSAL_SUBMITTED') return;
+    const why = e?.message || e;
+    if (e?.undo) offerUndo(`لم يكتمل النقل، وبقي منه ${e.partial}: ${why}. «تراجع» يعيد الباقي`, e.undo, done);
+    else toastError(`تعذّر النقل: ${why}${e?.reverted ? '. أُعيد ما نُقل كما كان' : ''}`);
+  }
+  done?.();
+}
+
+/** openMove(store, { kind: 'work'|'concept', id, to: 'portfolio'|'concept' }, done): المعاينة ثم runMove */
+export function openMove(store, { kind, id, to = 'portfolio' }, done) {
+  const full = store.full, isLine = kind === 'concept', propose = isLine && store.isProposer;
+  const row = isLine ? (full.concepts || []).find(c => S(c.id) === S(id)) : ['products', 'initiatives', 'projects'].flatMap(t => full[t] || []).find(w => S(w.id) === S(id));
+  if (!row || !lifeOf(full).isLive(isLine ? 'concepts' : 'projects', row)) return toastInfo('المؤرشف لا يُنقل. استعده أولاً');
+  /* المقترِح يقترح داخل مجلسه الحالي؛ وغيره بين كل مجلسين يكتب فيهما */
+  const may = (cid) => (propose ? S(cid) === S(store.councilId) : canWriteCouncil(store, cid));
+  const options = destinations(full, { kind, id, to }, may);
+  if (!options.length) return toastInfo(to === 'concept' ? 'لا مفهوم آخر للنقل إليه' : 'لا محفظة أخرى للنقل إليها. أنشئ محفظة أولاً');
+  const P = movePlan(full, { kind, id, to, dest: options[0].value }), name = nm(row.name_ar || row.name), src = P.from.councilId;
+  if (!may(src)) return toastError('لا تملك صلاحية الكتابة في مجلسه الحالي');
+  const stay = P.staying.length, fits = P.moving.length;
+  openForm({
+    title: `نقل «${name}»`, confirmLabel: 'انقل',
+    intro: `<div class="imp-preview" data-imp="move"><ul class="imp-diff"><li><b>من</b> <span data-mv-from>${esc(P.from.label)}</span></li><li><b>إلى</b> <span data-mv-to aria-live="polite">اختر الوجهة</span></li></ul>
+      <p class="imp-sum" data-mv-with>${fits ? `ينتقل معه ${esc(movingText(P.moving))}: ${names(P.moving)}.` : isLine ? 'لا أعمال فيه.' : 'ينتقل وحده.'}</p>
+      ${stay ? `<p class="imp-note" data-mv-stay>${esc(count(stay, 'work'))} ${agree(stay, ['يبقى', 'يبقيان', 'تبقى', 'يبقى'])} في مكانه، لأن محفظته المحددة غير محفظة ${isLine ? 'المفهوم' : 'العمل'}: ${P.staying.slice(0, 6).map(x => `«${esc(x.name)}»${x.pfName ? ` في «${esc(x.pfName)}»` : ''}`).join('، ')}${stay > 6 ? ` و${stay - 6} غيرها` : ''}.</p>` : ''}
+      <p class="imp-note muted">${propose ? 'يُرسل مقترحاً إلى المالك، ويُعتمد نقل المفهوم وحده.' : '«تراجع» يعيد كل ما تغيّر كما كان.'}</p></div>`,
+    fields: [{ name: 'dest', label: to === 'concept' ? 'إلى المفهوم' : 'إلى المحفظة', type: 'select', required: true, value: '', options: [{ value: '', label: 'اختر…' }, ...options] }],
+    confirm: (d) => (options.some(o => o.value === S(d.dest)) ? void runMove(store, { kind, id, to, dest: S(d.dest) }, done) : false)
+  });
+  const sel = document.querySelector('#modal-body select[data-name="dest"]'), out = document.querySelector('#modal-body [data-mv-to]');
+  sel?.addEventListener('change', () => { out.textContent = options.find(o => o.value === sel.value)?.label || 'اختر الوجهة'; });
+}

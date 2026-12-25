@@ -17,6 +17,8 @@ import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openObjectSheet } from '../components/object-sheet.js';
 import { confirmImpact } from '../components/impact-dialog.js';
+import { moveUnits } from '../components/move-dialog.js';
+import { runUnits } from '../works-table-actions.js';
 import { wireReorderList, reorderAuth } from '../components/reorder.js';
 import { canReorder } from '../order-model.js';
 import { openForm } from '../components/modal.js';
@@ -428,8 +430,8 @@ function bulkMove(ctx, groups, after) {
       try {
         let n = 0;
         for (const g of groups) {
-          if (g.kind === 'line') for (const id of g.ids) { await store.actUpdate('concepts', id, { portfolio_id: d.pf }); n++; }
-          else if (g.kind === 'work') for (const id of g.ids) { await store.actUpdate(g.table, id, { portfolio_override_id: d.pf }); n++; }
+          /* خطة النقل الواحدة: الخط بمجلسه وأعماله، والعمل بما تحته؛ كل عنصر كله أو لا شيء */
+          if (g.kind === 'line' || g.kind === 'work') for (const id of g.ids) { await runUnits(moveUnits(store, { kind: g.kind === 'line' ? 'concept' : 'work', id, dest: d.pf })); n++; }
         }
         const skipped = groups.filter(g => g.kind !== 'line' && g.kind !== 'work').reduce((a, g) => a + g.ids.length, 0);
         toastSuccess(`نُقل ${count(n, 'item')}`);

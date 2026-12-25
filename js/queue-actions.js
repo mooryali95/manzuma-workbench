@@ -8,11 +8,17 @@ import { reopenPatch } from './close-model.js';
 
 const nowIso = () => new Date().toISOString();
 
-/* الكتابة في مجلس بعينه (مرآة canWrite في components/cockpit.js ← may(cid) في القمرة)، لا store.canWrite (المجلس الحالي) */
+/* الكتابة في مجلس بعينه (مرآة canWrite في components/cockpit.js ← may(cid) في القمرة)، لا store.canWrite (المجلس الحالي):
+   من يقترح في المجلس الحالي ويحرر في غيره يكتب في الآخر. roleIn(cid) في canWriteIn يستثني المقترِح في cid نفسه */
 export function canWriteCouncil(store, cid) {
-  if (store.isProposer || cid == null || cid === '') return false;
+  if (cid == null || cid === '' || (store.isProposer && !store.auth?.canWriteIn)) return false;
   if (!store.auth) return store.adapter?.localCanWriteCouncil ? !!store.adapter.localCanWriteCouncil(cid) : true;
   return store.auth.canWriteIn ? !!store.auth.canWriteIn(cid) : !!store.auth.canWrite;
+}
+/* بوابة المتجر (assertWrite والمقترح) تقرأ المجلس الحالي: من لا يكتب فيه ويكتب في cid ينتقل إليه قبل الفعل. false = لا كتابة */
+export function writeIn(store, cid) {
+  if (!store.canWrite && canWriteCouncil(store, cid)) store.setCouncil?.(cid);
+  return store.canWrite !== false;
 }
 /* تنفيذ الخطة خطوة خطوة؛ فشل جزئي ← عكس ما طُبّق (لا نصف دفعة بلا تراجع). يعيد دالة «تراجع» واحدة.
    «تراجع» قابل للاستئناف: كل خطوة عكس تُعلَّم عند نجاحها، فالإعادة بعد فشل تتخطى ما عُكس،

@@ -54,9 +54,13 @@ async function revert(done, reverted) {
 export async function execEdit(store, plan) {
   if (!plan || plan.empty) return null;
   if (plan.sensitive && !store.online) throw Object.assign(new Error(store.offlineReason('archive')), { code: 'OFFLINE_SENSITIVE' });
+  return runUnits(units(store, plan));
+}
+/* تنفيذ وحدات { run, undo } بالترتيب: الكل أو لا شيء، ثم «تراجع» واحد. يستعمله النقل كذلك (move-dialog.js) */
+export async function runUnits(list) {
   const done = [];
   try {
-    for (const u of units(store, plan)) { await u.run(); done.push(u); }
+    for (const u of list) { await u.run(); done.push(u); }
   } catch (e) {
     const reverted = new Set();
     try { await revert(done, reverted); e.reverted = done.length; }
