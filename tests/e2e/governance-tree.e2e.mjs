@@ -269,6 +269,13 @@ async function state(width) {
   check(shown === 'o:org_m,cn:c_m_exec' && /أُخفي \d+ مكاناً بلا أعمال ضمن الفلتر/.test(hid), 'مجلس في السياق: الأماكن بلا أعمال مخفية بعددها', `${shown} | ${hid}`);
   await page.locator('[data-gt-empties]').click(); await page.waitForTimeout(300);
   check((await keys()).includes('o:org_q') && await page.evaluate(() => 'gtEmpties' in (document.activeElement?.dataset || {})), '«أظهرها» يعيدها'); await page.locator('[data-gt-empties]').click(); await page.waitForTimeout(200);
+  /* مع البحث: المخفي يُعدّ مما طابق البحث وحده، ولا سطر حين لا يخفي شيئاً (state-numbers-1) */
+  await go('#councils?gv=tree&f_o=&xc=c_m_exec&q=' + encodeURIComponent('البوابة'), SEL); check(await count('[data-gt-hidden]') === 0 && (await keys()).includes('w:w_deep'), 'بحث لا يخفي الشريط من نتيجته شيئاً: بلا سطر «أُخفي»', await page.locator('[data-gt-hidden]').innerText({ timeout: 300 }).catch(() => ''));
+  await go('#councils?gv=tree&f_o=&xc=c_m_exec&f_c=c_m_exec,c_m_trustees', SEL); await all(); { const n = Number((await page.locator('[data-gt-hidden]').innerText()).match(/\d+/)?.[0]), placesBefore = (await keys()).filter(k => /^(o|cn|pf|c):/.test(k)).length; await page.locator('[data-gt-empties]').click(); await page.waitForTimeout(300); await all();
+    const more = (await keys()).filter(k => /^(o|cn|pf|c):/.test(k)).length; check(n > 0 && n < parseInt(hid.match(/\d+/)[0], 10) && more === n + placesBefore && more > placesBefore, 'ومع فلتر المجالس: العدد مما أبقاه الفلتر وحده، و«أظهرها» يظهره كله', [n, placesBefore, more].join()); await page.locator('[data-gt-empties]').click(); await page.waitForTimeout(200); }
+  /* صف وصل إليه الرابط يبقى في سياقه وحده، لا بعد تغيّر السياق (state-numbers-5) */
+  await go('#councils?gv=tree&f_o=&per=&xc=&at=item:w_a_trustees_risk', SEL); check(await focused() === 'w:w_a_trustees_risk', 'الرابط ينزل إلى الصف'); await go('#councils?gv=tree&f_o=&xc=c_m_exec', SEL);
+  check((await keys()).filter(k => /^(o|cn):/.test(k)).join() === shown && await page.locator('[data-gt-hidden]').innerText() === hid, 'وتغيير السياق بعده يخفيه مع غيره، والعدد كما كان', (await keys()).filter(k => /^(o|cn):/.test(k)).join());
   /* مجلس الشريط غير مجلس الرابط: التنبيه القائم يقولها، هنا وفي صفحة الكيان */
   for (const h of ['#councils?gv=tree&f_o=&xc=c_m_exec&f_c=c_m_trustees,', ORG + '&xc=c_m_exec&f_c=c_m_trustees']) { await go(h, '[data-tree]'); check(await count('[data-cx-clash]') === 1, 'تعارض المجلسين يُقال: ' + h.split('?')[0], await hash()); }
   await done();
@@ -344,6 +351,18 @@ async function acts(width) {
     const f = await focused(); check(f.startsWith(pre) && (await line(f).innerText()).includes(name) && await P.seen(f), `«${name}»: الصف الجديد ظاهر وعليه التركيز`, f);
     check(await page.locator('.toast', { hasText: name }).count() === 1, 'برسالة واحدة فيها «تراجع»'); await undo(); check(await count(`[data-gt="${f}"]`) === 0 && await page.evaluate(() => document.activeElement !== document.body), 'و«تراجع» يزيله', await focused());
   }
+  /* «أضف تحته…» يفتح صفحة الجديد: الرجوع ينزل إلى صفه مفتوحاً وعليه التركيز، و«تراجع» إلى أبيه؛ والإلغاء لا يغيّر الموضع (state-numbers-3) */
+  { const make = async (cancel) => { await pick('pf:pf_c_exec', 'أضف تحته'); await page.locator('.qc-modal [data-level="concept"]').click(); await page.waitForTimeout(400); if (!cancel) await dlg.last().locator('[data-name="name"]').fill('خط جديد من الشجرة'); await dlg.last().locator(cancel ? '#modal-cancel' : '#modal-confirm').click(); await page.waitForTimeout(900); };
+    await go('#home?f_o='); await go('#councils?gv=tree&f_o=', SEL);  if (!await count('[data-gt="pf:pf_c_exec"]')) await toggle('cn:c_c_exec');
+    await make(true); await go('#home?f_o='); await page.goBack(); await page.waitForTimeout(800); const kept = await focused();
+    await make(false); check(/^#concept\?id=/.test(await P.hash()), 'الإضافة تفتح صفحته كما كانت', await P.hash()); check(kept !== 'pf:pf_c_exec', 'والإلغاء قبله بلا أثر على العودة', kept); const id = 'c:' + (await P.hash()).match(/id=([^&]+)/)?.[1];
+    await page.goBack(); await page.waitForTimeout(1000); check(await landed(id) && await parentOf(id) === 'pf:pf_c_exec', 'والرجوع ينزل إلى صفه مفتوحاً وعليه التركيز', await focused());
+    await undo(); check(await count(`[data-gt="${id}"]`) === 0 && await focused() === 'pf:pf_c_exec', 'و«تراجع» ينزل إلى أبيه', await focused());
+    await row('o:org_m').focus(); await go('#home?f_o='); await page.goBack(); await page.waitForTimeout(800); check(await focused() === 'o:org_m', 'ومرة واحدة: عودة لاحقة لا تقفز إليه', await focused()); }
+  /* «＋ مجلس» في صفحة الكيان: لا صف له في شجرة نفسه بديلاً، فالتركيز لا يضيع (state-numbers-4) */
+  await go(ORG, SEL); await page.locator('[data-new-council]').first().click(); await page.waitForTimeout(400); await dlg.locator('[data-name="name_ar"]').fill('مجلس من الصفحة'); await dlg.locator('#modal-confirm').click(); await page.waitForTimeout(1100);
+  { const f = await focused(); check(f.startsWith('cn:'), 'مجلس جديد من صفحة الكيان: على صفه', f); await undo(); await page.waitForTimeout(300); check(/^(cn|o|pf|c|w):/.test(await focused()) && await focused() !== f, 'وبعد «تراجع» التركيز على صف في الشجرة لا على الصفحة', await focused()); }
+  await go(TOP, SEL); await all();
   /* المؤرشف وما تحته: للقراءة */
   await go(TOP + '&arch=1', SEL); await all(); check(await count('[data-gt="w:w_arch"] .gear-btn') === 0, 'العمل المؤرشف بلا قائمة'); await go(TOP, SEL); await all();
   check((await gear('cn:c_m_exec')).some(x => x.includes('انقله إلى كيان')), 'المجلس ينتقل إلى كيان'); await page.keyboard.press('Escape');
@@ -423,7 +442,8 @@ async function acc(width) {
       if (want.mix) { await page.evaluate(async (a) => { const { AuthManager } = await import('/js/auth.js'), st = window.__mw.store, A = new AuthManager(null);
           A.user = { id: 'u1', email: 'u@x' }; A.role = a.role; A.allowedViews = null; A.councilRows = a.rows; A.orgOf = (c) => st.full.councils.find(x => x.id === c)?.org_id ?? null; st.auth = A; st.setCouncil('c_m_exec'); }, access);
         await go('#home?f_o='); await go(TOP, SEL); await P.all(); await page.waitForTimeout(300); const g = (k) => count(`[data-gt="${k}"] > .gt-row .gear-btn`);
-        check(await page.evaluate(() => window.__mw.store.isProposer && !window.__mw.store.canWrite) && await g('w:w_c_exec_ok') === 1 && await g('w:w_m_exec_ok') === 0 && await g('pf:pf_c_exec') === 1, 'قائمة ⚙ في المجلس الذي يحرره وحده', [await g('w:w_c_exec_ok'), await g('w:w_m_exec_ok')].join()); }
+        check(await page.evaluate(() => window.__mw.store.isProposer && !window.__mw.store.canWrite) && await g('w:w_c_exec_ok') === 1 && await g('w:w_m_exec_ok') === 0 && await g('pf:pf_c_exec') === 1, 'قائمة ⚙ في المجلس الذي يحرره وحده', [await g('w:w_c_exec_ok'), await g('w:w_m_exec_ok')].join());
+        await mixed(P, 'c_c_exec'); }
       if (want.only) { const K = await keys(); check(K.filter(k => k.startsWith('cn:')).join() === want.only && K.filter(k => k.startsWith('o:')).length === 1, 'مجلسه وكيانه وحدهما', K.join());
         check(!/الأهلية|ملكة|CMO/.test(await page.evaluate(() => document.querySelector('[data-tree]').textContent)), 'ولا اسم كيان محجوب، ولا في 🔗'); }
       check(!(await sums(page)).length, 'مجموع الأبناء = الأب', (await sums(page)).join(' ')); }
@@ -434,6 +454,32 @@ async function acc(width) {
     if (!want.tab) check(await count('a[href*="gv=tree"], a[href*="tab=tree"], a[href*="mt=tree"]') === 0, 'لا رابط إليها');
     await done();
   }
+}
+
+/* مراجعة 2: يكتب في مجلس الصف ولا يكتب في المجلس الحالي. كل فعل من الشجرة والطابور والجدول، و«تراجعه» من صفحة المجلس الآخر، يكتب مباشرة:
+   بلا مقترح ولا خطأ. المنطق نفسه لكل الأفعال في tests/mixed-role.test.mjs */
+async function mixed({ page, go, line, count }, cid) {
+  const db = (t, id) => page.evaluate(([a, b]) => { const r = window.__mw.store.full[a].find(x => x.id === b); return r && JSON.parse(JSON.stringify(r)); }, [t, id]);
+  await page.evaluate(() => { const st = window.__mw.store; window.__prop = []; st.adapter.createProposal = async (p) => { window.__prop.push(p); }; });
+  const dlg = page.locator('.modal[data-open="true"]'), toasts = async () => (await page.locator('.toast').allInnerTexts()).join(' | ');
+  const clean = async (m) => { const t = await toasts(), n = await page.evaluate(() => window.__prop.length); check(!n && !/تعذّر|صلاحية|كمقترح/.test(t), m + ': مباشرة بلا مقترح ولا خطأ', `${n} ${t}`); };
+  const away = async () => { await go('#council?id=c_m_exec'); check(await page.evaluate(() => window.__mw.store.councilId === 'c_m_exec' && !window.__mw.store.canWrite), 'الصفحة الآن مجلس لا يكتب فيه'); };
+  const undo = async () => { await page.locator('.toast-undo .tu-btn:not([data-tu-close])').last().click(); await page.waitForTimeout(900); };
+  const pick = async (key, text) => { await line(key).evaluate(x => x.scrollIntoView({ block: 'center', behavior: 'instant' })); await page.waitForTimeout(200); await line(key).locator('.gear-btn').click(); await page.waitForTimeout(200); await page.locator('body > .gear-pop .gear-item').filter({ hasText: text }).first().click(); await page.waitForTimeout(500); };
+  /* محفظة جديدة: لغير المالك «أُنشئت» بلا «تراجع»، فالخادم لا يقبله منه (permissions-1 و6) */
+  await pick('cn:' + cid, 'أضف محفظة'); await page.evaluate(() => window.__mw.store.setCouncil('c_m_exec')); await dlg.locator('[data-name="name_ar"]').fill('محفظة المحرر'); await dlg.locator('#modal-confirm').click(); await page.waitForTimeout(1000);
+  check(await page.evaluate((c) => window.__mw.store.full.portfolios.some(p => p.name_ar === 'محفظة المحرر' && p.council_id === c), cid) && await count('.toast-undo') === 0, 'محفظة في مجلسه، ولا «تراجع» لا يقبله الخادم', await toasts()); await clean('إضافة محفظة');
+  /* نقل بين محفظتين، والتراجع من صفحة المجلس الآخر */
+  const at0 = (await db('projects', 'w_c_exec_ok')) || (await db('products', 'w_c_exec_ok')), tb = (await db('projects', 'w_c_exec_ok')) ? 'projects' : 'products';
+  await page.evaluate(() => window.__mw.store.setCouncil('c_m_exec')); await page.waitForTimeout(300);
+  await pick('w:w_c_exec_ok', 'انقله إلى محفظة'); const to = await dlg.locator('select option').evaluateAll(xs => xs.map(x => [x.value, x.textContent])); await dlg.locator('select').selectOption(to.find(x => /محفظة المحرر/.test(x[1]))[0]);
+  await dlg.getByRole('button', { name: 'انقل', exact: true }).click(); await page.waitForTimeout(900); check((await db(tb, 'w_c_exec_ok')).parent_id !== at0.parent_id, 'نقل عمل', await toasts());
+  await away(); await undo(); check((await db(tb, 'w_c_exec_ok')).parent_id === at0.parent_id, 'و«تراجع» يعيده'); await clean('النقل وتراجعه');
+  /* جدول الأعمال: تحرير في السطر */
+  await go('#board?v=table&f_o=', '[data-wt-sel]'); await page.evaluate(() => window.__mw.store.setCouncil('c_m_exec')); await page.waitForTimeout(400);
+  const sel = await page.$$eval('[data-wt-sel]', xs => xs.map(x => x.dataset.wtSel)); check(sel.some(k => /w_c_exec/.test(k)) && !sel.some(k => /w_m_exec/.test(k)), 'الجدول: صفوف مجلسه وحدها تُحدَّد', sel.join());
+  const st = page.locator('tr:has([data-wt-sel="w_c_exec_ok"]) select').first(); await st.selectOption('paused'); await page.waitForTimeout(900);
+  check((await db(tb, 'w_c_exec_ok')).status === 'paused', 'حالة من الجدول', await toasts()); await away(); await undo(); check((await db(tb, 'w_c_exec_ok')).status === 'active', 'و«تراجع» يعيدها'); await clean('الجدول وتراجعه');
 }
 
 const only = process.env.GT_PART || '';

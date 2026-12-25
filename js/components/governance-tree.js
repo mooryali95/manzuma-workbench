@@ -193,7 +193,7 @@ function land(key, other = '', part = '', opened = false) {
   const page = document.querySelector('[data-tree]'), t = page?._gt;
   if (!t) return;
   const n = t.F.nodes.get(key) || t.F.nodes.get(other);
-  if (!n) { if (document.activeElement === document.body) page.querySelector('[role="treeitem"][tabindex="0"]')?.focus({ preventScroll: true }); return; }   /* لا صف له هنا («＋ مجلس» في صفحة الكيان): الصف النشط */
+  if (!n) { const at = document.activeElement; if (at === document.body || at?.closest('.toast')) page.querySelector('[role="treeitem"][tabindex="0"]')?.focus({ preventScroll: true }); return; }   /* لا صف له هنا («＋ مجلس» في صفحة الكيان): الصف النشط، وزر التنبيه يزول بعد لحظة */
   acted = { key: n.key, at: t.here };
   const host = page.parentElement;
   const li = itemOf(host, n.key);
