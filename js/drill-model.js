@@ -14,6 +14,7 @@
  *                             العدد المعروض = resolveList(...).rows.length، فالرقم والقائمة من مصدر واحد.
  *  from=<مسار الأصل بدرجه>     C2: صفحة العمل المفتوحة من قائمة درج: رقاقة «‹ الأصل › القائمة (n)» وخطوة السابق/التالي فيها.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض */
 import { resolveKind } from './kind-model.js';
 import { resolveHome } from './hierarchy-model.js';
 import { healthBucket, WORK_KIND_LABEL } from './lenses-model.js';
@@ -109,7 +110,7 @@ export function drTitle(spec, { full = {}, grid = null } = {}) {
   if (spec.type === 'k') return `محافظ ${KIND_LABEL[spec.a] || spec.a}`;
   if (spec.type === 'cell') {
     const col = grid?.cols?.find(c => c.id === spec.b);
-    const cn = col?.name || (full?.councils || []).find(c => S(c.id) === spec.b)?.name_ar || '';
+    const cn = fixCouncilName(col?.name || (full?.councils || []).find(c => S(c.id) === spec.b)?.name_ar);
     return `${KIND_LABEL[spec.a] || spec.a} · ${cn}`;
   }
   if (spec.type === 'pf') { const p = (full?.portfolios || []).find(x => S(x.id) === spec.a); return p ? (p.name_ar || p.name || '') : 'محفظة'; }

@@ -120,7 +120,7 @@ try {
 
   for (const [hash, content, action, label] of [
     ['#tasks', '.tk-row .tk-title', '#tk-cap-in', 'المهام'],
-    ['#map?mt=tree', '.bt [data-tog]', '#bt-open', 'الشجرة الكبرى'],
+    ['#councils?gv=tree&f_o=', '[data-tree] [data-gt-toggle]', '[data-gt-all]', 'الشجرة'],   /* T4: بدل الشجرة الكبرى؛ الفعل «فتح الكل» */
     ['#matrix', '.mx-table', '#mx-reload', 'المصفوفة'],
     ['#map', '#mp-title', '#mp-q', 'الخريطة'],
     ['#roadmap', '.rm-grid .rm-row', '.rm-zoom [data-zoom="quarter"]', 'الجانت']

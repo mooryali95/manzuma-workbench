@@ -94,7 +94,7 @@ async function setMode(page, m) {
   await page.waitForTimeout(400);
 }
 
-const FOUR = ['الكيانات', 'كل المجالس', 'كل المحافظ', 'كل البراندات'];
+const FIVE = ['الكيانات', 'كل المجالس', 'كل المحافظ', 'كل البراندات', 'الشجرة'];
 /* «الأدوات» ⚙ في الترويسة، وعلى الجوال تظهر في قائمة الحساب */
 const tools = (page) => page.evaluate(() => {
   const all = [...document.querySelectorAll('#tools-pop [data-optool], #acct-pop [data-acct-tool]')];
@@ -111,12 +111,12 @@ async function subTabs(page, vp, mode, sigs) {
     check(JSON.stringify(lit) === '["councils"]', `${h}: «الكيانات» مُضاءة`, JSON.stringify(lit));
     if (vp.width <= 400) check(await hScroll(page) <= 1, `${h}: بلا تمرير أفقي`, String(await hScroll(page)));
   }
-  for (const [h, key] of [['#councils?f_o=', 'entities'], ['#councils?gv=councils&f_o=', 'councils'], ['#councils?gv=pf&f_o=', 'pf'], ['#councils?gv=brands&f_o=', 'brands']]) {
+  for (const [h, key] of [['#councils?f_o=', 'entities'], ['#councils?gv=councils&f_o=', 'councils'], ['#councils?gv=pf&f_o=', 'pf'], ['#councils?gv=brands&f_o=', 'brands'], ['#councils?gv=tree&f_o=', 'tree']]) {
     await gotoHash(page, h);
     const s = await sub(page);
     if (!check(!!s, `${h}: الشريط ظاهر`)) continue;
     const names = await page.$$eval('#section-tabs a.hub-tab[data-tab]', xs => xs.map(x => x.getAttribute('aria-label') || x.querySelector('b').textContent.trim()));
-    check(JSON.stringify(names) === JSON.stringify(FOUR), `${h}: ${FOUR.join(' · ')}`, JSON.stringify(names));
+    check(JSON.stringify(names) === JSON.stringify(FIVE), `${h}: ${FIVE.join(' · ')}`, JSON.stringify(names));
     check(JSON.stringify(s.on) === `["${key}"]`, `${h}: زر واحد نشط`, JSON.stringify(s.on));
     check(!s.cut.length && !s.moreBtn, `${h}: لا اسم مقصوص ولا «المزيد» (${vp.width}px)`, JSON.stringify(s.cut) + s.moreBtn);
     if (vp.width <= 400) check(await hScroll(page) <= 1, `${h}: بلا تمرير أفقي`, String(await hScroll(page)));
@@ -142,7 +142,7 @@ async function subTabs(page, vp, mode, sigs) {
 async function maps(page, vp) {
   console.log(`${TAG} (2) الخريطة مسار واحد بثلاثة أوضاع`);
   const modes = async () => page.$$eval('.mp-mt [data-mt]', xs => xs.map(x => ({ k: x.dataset.mt, t: x.textContent.replace(/\s+/g, ' ').trim(), on: x.getAttribute('aria-current') === 'true' })));
-  for (const [h, want, root] of [['#map', 'tree', '#mp-q'], ['#map?mt=tree', 'tree', '.bt'], ['#map?mt=rel', 'rel', '.rl-hero'], ['#map?mt=graph', 'graph', '[data-nm-root]']]) {
+  for (const [h, want, root] of [['#map', 'tree', '#mp-q'], ['#map?mt=rel', 'rel', '.rl-hero'], ['#map?mt=graph', 'graph', '[data-nm-root]']]) {
     await gotoHash(page, h);
     await page.waitForSelector(root, { timeout: 6000 }).catch(() => {});
     const m = await modes();
@@ -154,11 +154,12 @@ async function maps(page, vp) {
     check(await page.title().then(t => /^الخريطة/.test(t)), `${h}: عنوان الصفحة «الخريطة»`, await page.title());
     if (vp.width <= 400) check(await hScroll(page) <= 1, `${h}: بلا تمرير أفقي`, String(await hScroll(page)));
   }
-  /* «شجرة» بعرضيها: الشجرة كاملة · حول عنصر */
-  await gotoHash(page, '#map?mt=tree');
-  check(await page.locator('.mp-tv [data-tv="all"][aria-current="true"]').count() === 1, 'داخل «شجرة»: «الشجرة كاملة» نشط');
-  await page.locator('.mp-tv [data-tv="focus"]').click(); await page.waitForTimeout(700);
-  check((await hashNow(page)) === '#map' && await page.locator('#mp-q').count() === 1, '«حول عنصر» ← #map (البحث عن عنصر)', await hashNow(page));
+  /* T4: «الشجرة كاملة» بيتها «الكيانات» لا الخريطة، والخريطة «حول عنصر» وحده */
+  await gotoHash(page, '#map');
+  check(await page.locator('.mp-tv [data-tv="focus"][aria-current="true"]').count() === 1, 'داخل «شجرة»: «حول عنصر» نشط');
+  await page.locator('.mp-tv [data-tv="all"]').click(); await page.waitForSelector('[data-tree]', { timeout: 6000 }).catch(() => {});
+  check(/^#councils\?gv=tree/.test(await hashNow(page)) && await page.locator('[data-tree]').count() === 1, '«الشجرة كاملة» ← زر «الشجرة» في «الكيانات»', await hashNow(page));
+  await gotoHash(page, '#map');
   /* التبديل بين الأوضاع من المفتاح نفسه */
   await page.locator('.mp-mt [data-mt="rel"]').click(); await page.waitForTimeout(700);
   check((await hashNow(page)).startsWith('#map?mt=rel') && await page.locator('.rl-hero').count() === 1, 'المفتاح ← «خريطة العلاقات»', await hashNow(page));
@@ -175,8 +176,9 @@ async function redirects(page) {
   for (const [from, to, root] of [
     ['#relations', '#map?mt=rel', '.rl-hero'],
     ['#relations?rl_a=1&rl_v=tree', '#map?mt=rel&rl_a=1&rl_v=tree', '.rl-tree'],
-    ['#tree', '#map?mt=tree', '.bt'],
-    ['#tree?mode=big', '#map?mt=tree', '.bt'],
+    ['#tree', '#councils?gv=tree', '[data-tree]'],
+    ['#tree?mode=big', '#councils?gv=tree', '[data-tree]'],
+    ['#map?mt=tree', '#councils?gv=tree', '[data-tree]'],
     ['#map?mt=net', '#map', '#mp-q'],
     ['#admin?tab=structure', '#build', '[data-ops-tool="build"]'],
     ['#admin?tab=tags', '#tags', '[data-ops-tool="tags"]'],

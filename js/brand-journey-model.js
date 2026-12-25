@@ -5,6 +5,7 @@
  * «يُؤسَّس في»: روابط «يؤسس لـ» (wb_item_links) من أعمال البراند (الروابط لا تستهدف البراند نفسه).
  * نموذج نقي: يقرأ full ولا يكتب. بلا مبالغ.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { LINK_ROLES, visibleLinks, itemCouncil, itemPortfolio, targetName, targetHref } from './links-model.js';
 import { lifeOf } from './lifecycle-model.js';
 import { seatsOf, seatSummary } from './seats-model.js';
@@ -41,9 +42,9 @@ export function placeOf(full, pfId) {
   if (!pf) return null;
   const council = byId(full?.councils, pf.council_id);
   const org = byId(full?.orgs, council?.org_id);
-  return { portfolioId: S(pf.id), portfolioName: pf.name_ar || '', councilId: council ? S(council.id) : null, councilName: council?.name_ar || '',
+  return { portfolioId: S(pf.id), portfolioName: pf.name_ar || '', councilId: council ? S(council.id) : null, councilName: fixCouncilName(council?.name_ar),
     orgId: org ? S(org.id) : null, orgName: org?.name_ar || '',
-    label: [pf.name_ar, council?.name_ar, org?.name_ar].filter(Boolean).join(' · ') };
+    label: [pf.name_ar, fixCouncilName(council?.name_ar), org?.name_ar].filter(Boolean).join(' · ') };
 }
 
 /* أعمال البراند (الموسومة به، ومنها المنتج الأصل) بمحفظتها الفعلية */
@@ -172,7 +173,7 @@ export function brandCouncils(full, brandId, today = '', { related = false } = {
       const seats = seatsOf(full, c);
       const ss = seatSummary(seats);
       const rs = reqSummary(reqsOf(full, c, today));
-      return { ...path, name: c.name_ar || '', icon: c.icon || '🏛', seats, seatSum: ss, reqSum: rs, line: progressLine(ss, rs) };
+      return { ...path, name: fixCouncilName(c.name_ar), icon: c.icon || '🏛', seats, seatSum: ss, reqSum: rs, line: progressLine(ss, rs) };
     }).sort((a, b) => Number(b.direct) - Number(a.direct) || ar(a.name, b.name));
 }
 /* المجالس القابلة للربط؛ المرتبط ببراند آخر يحمل اسمه (linkedTo) ويحتاج تأكيداً */

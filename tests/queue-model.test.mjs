@@ -7,7 +7,7 @@ import { parseQueue, serializeQueue, filterRows, kindCounts, isSelectable, bulkP
 import { OPS_GROUPS, opsToolGroups, navForMode, sectionTabs, isOpsOnlyRoute, routeTab } from '../js/nav-model.js';
 import { coherentPageFilters } from '../js/level-model.js';
 import { seatsOf, seatSummary, reflectSeatCompletion, openCompletionTask, completionTaskRec } from '../js/seats-model.js';
-import { execPlan, canWriteCouncil } from '../js/queue-actions.js';
+import { execPlan, canWriteCouncil, proposesIn } from '../js/queue-actions.js';
 
 /* متجر مزيّف بقدر ما يحتاجه المنفّذ */
 function fakeStore(f, { writeIn = () => true, failRemoveOnce = null } = {}) {
@@ -198,6 +198,11 @@ test('مهمة «أكمل المقاعد» من الطابور = requestCompleti
   assert.ok(seatSummary(seatsOf(f, c1)).complete);
   reflectSeatCompletion(f, 'council_seats', f.council_seats[0]);
   assert.equal(f.tasks.find(t => t.id === made.id).done, true);
+});
+
+test('المقترِح في المجلس الحالي يكتب في مجلس يملكه ولا يقترح، ويقترح في غيره', () => {
+  const st = { isProposer: true, auth: { canWriteIn: (c) => c === 'c2' } };
+  assert.deepEqual([canWriteCouncil(st, 'c2'), proposesIn(st, 'c2'), proposesIn(st, 'c1'), proposesIn({ ...st, isProposer: false }, 'c1')], [true, false, true, false]);
 });
 
 test('الكتابة لكل صف بمجلسه: يكتب في B لا في المجلس الحالي A ← يحدد صفوف B ويطبّقها', async () => {

@@ -23,7 +23,7 @@
 .nm-org{ position:relative; z-index:1; display:grid; grid-template-columns:230px minmax(0,1fr); gap:var(--s-6); align-items:start;
   padding-bottom:var(--s-5); border-bottom:1px dashed var(--line); }
 .nm-org:last-of-type{ border-bottom:0; }
-.nm-c0{ display:flex; gap:var(--s-1); align-items:flex-start; position:sticky; top:var(--s-2); }
+.nm-c0{ display:flex; flex-wrap:wrap; gap:var(--s-1); align-items:flex-start; position:sticky; top:var(--s-2); }
 .nm-c12{ display:flex; flex-direction:column; gap:var(--s-3); border-inline-start:2px solid var(--gold-mid); padding-inline-start:var(--s-4); }
 .nm-councils{ display:flex; flex-direction:column; gap:var(--s-2); max-width:250px; }
 .nm-councils .nm-card{ width:100%; }
@@ -33,6 +33,15 @@
 .nm-pfc{ display:flex; gap:var(--s-1); align-items:flex-start; position:relative; }
 .nm-c2{ display:grid; grid-template-columns:repeat(auto-fill, minmax(200px, 1fr)); gap:var(--s-2);
   border-inline-start:2px solid var(--line-strong); padding-inline-start:var(--s-3); }
+/* الطرف الآخر لرابط يعبر حدّ المستوى: باهت بلا نقطة حكم، وبلونٍ مقروء لا بشفافية */
+.nm-out{ position:relative; z-index:1; margin-top:var(--s-4); padding-top:var(--s-3); border-top:1px dashed var(--line-strong); }
+.nm-out h3{ margin:0; font-size:.95rem; color:var(--ink-2); }
+.nm-out p{ margin:2px 0 var(--s-2); font-size:.8rem; color:var(--ink-3); }
+.nm-outs{ display:grid; grid-template-columns:repeat(auto-fill, minmax(min(240px, 100%), 1fr)); gap:var(--s-2); }
+.nm-card[data-type="outside"]{ grid-template-columns:auto minmax(0,1fr); grid-template-areas:"badge txt" "meta meta"; background:transparent; border-style:dashed; box-shadow:none; }
+.nm-card[data-type="outside"] .nm-name{ font-weight:500; color:var(--ink-3); }
+.nm-card[data-type="outside"] .nm-name, .nm-card[data-type="outside"] .nm-sub{ white-space:normal; }
+.nm-card[data-type="outside"] .nm-ln{ overflow-wrap:anywhere; }
 .nm-empty{ color:var(--ink-3); font-size:.85rem; margin:0; padding:var(--s-1) 0; }
 
 .nm-card{ position:relative; display:grid; grid-template-columns:auto auto minmax(0,1fr); grid-template-areas:"dot badge txt" "meta meta meta";
@@ -73,7 +82,8 @@ a.nm-card:hover{ border-color:var(--gold-mid); box-shadow:var(--shadow-md); }
 .nm-e-link[data-role="depends"]{ stroke:var(--c1-line); }
 .nm-e-link.is-cross{ stroke-width:2.2; }
 .nm-e-created{ stroke:var(--good); stroke-dasharray:4 3; stroke-width:2; }   /* R4: «أنشأ» بين الكيانات */
-.nm-c0 .en-created{ margin:4px 34px 0 0; font-size:.75rem; }
+.nm-c0 .nm-card{ flex:1 1 150px; }   /* «أنشأ» تحت البطاقة، فلا يضغطها حتى يختفي اسم الكيان */
+.nm-c0 .en-created{ flex:0 1 100%; margin:4px 34px 0 0; font-size:.75rem; }
 
 /* الإضاءة */
 .nm.is-dim .nm-card{ opacity:.35; }

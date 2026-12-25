@@ -1,4 +1,5 @@
 /* الحساب على معرّف المؤشر. تشترك الخطط في القراءة ولا تُجمع وحدات القياس. */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 export const quarters = ['q1','q2','q3','q4'];
 export function measurement(t) {
   const key = quarters.findLast(k => t[k] != null && t[k] !== '');
@@ -40,7 +41,7 @@ export function annualModel(store, year, f, state, owner) {
     if (c._virtual) continue;
     const ok = match(f.o,c.org_id) && match(f.c,c.id);
     if (ok) visible.add(c.id);
-    add('مجلس',c.name_ar || c.name,{council_id:c.id},ok && !f.pf.length);
+    add('مجلس',fixCouncilName(c.name_ar || c.name),{council_id:c.id},ok && !f.pf.length);
   }
   for (const p of full.portfolios || []) {
     if (p.is_active === false || !store.life.isLive('portfolios',p) || !scopes.has('c:'+p.council_id)) continue;

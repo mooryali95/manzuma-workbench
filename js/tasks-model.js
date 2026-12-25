@@ -8,6 +8,7 @@
  * البراند وسم عابر للسلسلة (brand_id على العنصر)، والمهمة قد تُربط به مباشرة.
  */
 
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { lifeOf } from './lifecycle-model.js';
 import { matchText } from './tasks-match.js';
 import { riyadhToday } from './dates.js';
@@ -59,7 +60,7 @@ export function buildHierarchy(full, councils = [], opts = {}) {
 
   const cList = councils.length ? councils : (f.councils || []);
   for (const c of cList) {
-    add({ key: 'council:' + c.id, level: 'council', kind: 'council', id: c.id, name: c.name_ar,
+    add({ key: 'council:' + c.id, level: 'council', kind: 'council', id: c.id, name: fixCouncilName(c.name_ar),
           aliases: councilAliases(c.name_ar), icon: c.icon, color: c.color, parentKey: 'cmo:' + CMO_ID });
   }
   const councilKey = (cid) => {

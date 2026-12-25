@@ -28,7 +28,7 @@ export const isLeadView = (opts = null) => viewMode(opts) === 'lead';
    can: من يملك التعديل فعلاً؛ فالزر لا يعد بما لا تتيحه الصلاحية */
 export const editInOpsHtml = (can, cls = 'btn primary') => (can && isLeadView() ? `<button type="button" class="${cls}" data-to-ops>✎ عدّل في التشغيل</button>` : '');
 
-/* الشريط الفرعي للصفحة الحالية (أزرار «الكيانات» الأربعة) يرسمه الغلاف فوقها. '' إن لم يكن للصفحة شريط */
+/* الشريط الفرعي للصفحة الحالية (أزرار «الكيانات» الخمسة) يرسمه الغلاف فوقها. '' إن لم يكن للصفحة شريط */
 export function sectionTabsHtml(store, route = location.hash.slice(1)) {
   const [view, qs = ''] = route.split('?');
   /* V2: روابط الشريط الفرعي تحمل المستوى */

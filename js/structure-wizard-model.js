@@ -10,6 +10,7 @@
  *   { orgsToCreate, brandsToCreate, councilPatches[{id, org_id, kind, prev}], portfolioPatches, brandPatches, rows }
  */
 
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { dupKey } from './scope-model.js';
 
 /* المفتاح المطبَّع ← الكيان. brandOf: المجلس براند تحت كيان آخر */
@@ -92,7 +93,7 @@ export function proposeOrgs({ councils = [], portfolios = [], brands = [], orgs 
     }
     councilOrg.set(String(c.id), String(org.id));
     councilPatches.push({ id: c.id, org_id: org.id, kind, prev: { org_id: c.org_id ?? null, kind: c.kind ?? null } });
-    rows.push({ councilId: c.id, councilName: c.name_ar, orgId: org.id, orgName: org.name_ar, newOrg: org.isNew, kind, note, proposal });
+    rows.push({ councilId: c.id, councilName: fixCouncilName(c.name_ar), orgId: org.id, orgName: org.name_ar, newOrg: org.isNew, kind, note, proposal });
   }
   for (const p of portfolios || []) {
     if (p.deleted_at || p.kind) continue;

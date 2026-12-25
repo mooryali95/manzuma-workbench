@@ -9,7 +9,7 @@
  *  • دمج المجلس (للمالك): منتقي المجلس الهدف وكتابة اسم المصدر تأكيداً، ثم store.mergeCouncils.
  */
 
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, fixCouncilName } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm } from './modal.js';
 import { toastUndo, toastSuccess, toastError } from './toast.js';
 import { escapeText as esc } from '../utils.js';
@@ -17,6 +17,7 @@ import { impactOf, impactSummary, runsImmediately, alternativesFor, moveTargets,
   findObject, authOf, OWNER_ONLY_DELETE, OWNER_REASON, tableOf } from '../admin-model.js';
 import { ownStatus } from '../lifecycle-model.js';
 import { count, verb } from '../ar.js';
+import { writeRow } from '../queue-actions.js';
 
 /* «3 محافظ» لا «3 محفظة»: المعدود بصيغته الصحيحة */
 const many = (n, kind) => count(n, kind, { zero: false });
@@ -65,16 +66,18 @@ function snapshot(store, kind, objs) {
 async function revert(store, { tb, rows }, to) {
   const by = new Map();
   for (const r of rows) if (r.status !== to && r.status !== 'archived') { if (!by.has(r.status)) by.set(r.status, []); by.get(r.status).push(r.id); }
-  for (const [st, ids] of by) await store.setStatus(tb, ids, st);
+  for (const [st, ids] of by) { writeRow(store, tb, ids[0]); await store.setStatus(tb, ids, st); }
 }
 
 /* الإيقاف/الاستئناف/الأرشفة/الاستعادة عبر المتجر، ثم «تراجع» بالعكس (الأرشفة تُستعاد بدفعتها) */
 async function setState(store, kind, objs, action) {
   const ids = objs.map(o => o.id);
-  const label = objs.length === 1 ? `«${objs[0].name_ar || objs[0].name || ''}»` : many(objs.length, kind);
+  const own = tableOf(kind, objs[0]), enter = () => writeRow(store, own, ids[0]);   /* مجلس الكائن نفسه قبل كل كتابة، تنفيذاً و«تراجعاً» */
+  enter();
+  const label = objs.length === 1 ? `«${fixCouncilName(objs[0].name_ar || objs[0].name)}»` : many(objs.length, kind);
   if (action === 'archive') {
     const batch = await store.archive(kind, ids);
-    toastUndo(`${VERB.archive} ${label}`, () => store.restoreArchived(batch, kind));
+    toastUndo(`${VERB.archive} ${label}`, () => { enter(); return store.restoreArchived(batch, kind); });
     return batch;
   }
   if (action === 'pause') {
@@ -96,14 +99,15 @@ async function setState(store, kind, objs, action) {
   const batches = [...new Set(rows.map(r => r.archived_batch).filter(Boolean))];
   const before = batches.flatMap(b => ARCH_TABLES.flatMap(t => (store.full?.[t] || [])
     .filter(r => r.archived_batch === b).map(r => ({ tb: t, id: r.id, batch: b }))));
-  for (const b of batches) await store.restoreArchived(b, kind);
-  for (const r of rows.filter(r => !r.archived_batch)) await store.restoreArchived(r, kind);
+  for (const b of batches) { enter(); await store.restoreArchived(b, kind); }
+  for (const r of rows.filter(r => !r.archived_batch)) { enter(); await store.restoreArchived(r, kind); }
   const n = Math.max(before.length, rows.length);
   toastUndo(`${VERB.restore} ${label}${n > rows.length ? ` مع ${count(n - rows.length, 'item')} ${verb(n - rows.length, ['أُرشف معه', 'أُرشفا معه', 'أُرشفت معه'])}` : ''}`, async () => {
+    enter();
     if (!before.length) return store.archive(kind, ids);
     const by = new Map();
     for (const x of before) { const k = x.tb + '|' + x.batch; if (!by.has(k)) by.set(k, { tb: x.tb, batch: x.batch, ids: [] }); by.get(k).ids.push(x.id); }
-    for (const g of by.values()) await store.setStatus(g.tb, g.ids, 'archived', { batch: g.batch });
+    for (const g of by.values()) { enter(); await store.setStatus(g.tb, g.ids, 'archived', { batch: g.batch }); }
   });
   return null;
 }
@@ -166,7 +170,7 @@ function preview(store, kind, objs, ims, action, onDone) {
 
 /* دمج مجلس (للمالك): الهدف من المجالس الحية عدا المصدر، وكتابة اسم المصدر تأكيداً */
 export function mergePicker(store, src, onDone = null) {
-  const name = src.name_ar || src.name || '';
+  const name = fixCouncilName(src.name_ar || src.name);   /* يُكتب للتأكيد كما يُعرض، ويُقبل الاسم المخزّن أيضاً */
   const targets = (store.councils || []).filter(c => String(c.id) !== String(src.id) && ownStatus(c) !== 'archived');
   if (!targets.length) { toastError('لا مجلس آخر للدمج فيه'); return false; }
   const im = impactOf(store, 'council', src.id);
@@ -184,11 +188,11 @@ export function mergePicker(store, src, onDone = null) {
     ],
     confirmLabel: 'ادمج',
     confirm: async (d) => {
-      if (String(d.confirm_name || '').trim() !== name.trim()) { toastError('الاسم المكتوب لا يطابق اسم المجلس'); return false; }
+      if (fixCouncilName(d.confirm_name).trim() !== name.trim()) { toastError('الاسم المكتوب لا يطابق اسم المجلس'); return false; }
       try {
         const n = await store.mergeCouncils(src.id, d.dst);
         const dst = targets.find(c => String(c.id) === String(d.dst));
-        toastSuccess(`دُمج «${name}» في «${dst?.name_ar || ''}» (نُقل ${count(n, 'record', { zero: false })})، والمصدر في المحذوفات`);
+        toastSuccess(`دُمج «${name}» في «${fixCouncilName(dst?.name_ar)}» (نُقل ${count(n, 'record', { zero: false })})، والمصدر في المحذوفات`);
         onDone?.();
       } catch (e) { toastError('تعذّر الدمج: ' + (e?.message || e)); return false; }
     }

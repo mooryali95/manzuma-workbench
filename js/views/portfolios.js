@@ -19,6 +19,8 @@ import { prependHubTabs } from '../components/hub-tabs.js';
 import { rollupProgress, portfolioWorks, storeCtx, coverageText, pctText } from '../progress-model.js';   /* v6.58 RC-01 */
 import { count as arN } from '../ar.js';
 import { conceptGearHtml, runConceptAction } from '../components/concept-actions.js';
+import { runMove } from '../components/move-dialog.js';
+import { writeIn } from '../queue-actions.js';
 import { gearHtml, wireGears } from '../components/gear.js';
 import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
@@ -140,26 +142,9 @@ export function renderPortfolios(root, store, router, params = {}) {
 
     /* Wire the column as a drop zone */
     wireDropZone(col, 'concept', async (payload) => {
-      const newPfId = pf.id === UNCAT ? null : pf.id;
       const concept = (store.state.concepts || []).find(c => String(c.id) === String(payload.id));
-      if (!concept) return;
-      if (concept.portfolio_id === newPfId) return;
-
-      const before = concept.portfolio_id;
-      try {
-        await store.actUpdate('concepts', concept.id, { portfolio_id: newPfId });
-        await store.logAudit({
-          action: 'concept_portfolio_change',
-          entity_type:'concept', entity_id: String(concept.id),
-          before_data:{ portfolio_id: before },
-          after_data: { portfolio_id: newPfId },
-          summary_ar: `«${concept.name}» → ${pf.name_ar}`
-        });
-        toastSuccess(`تم نقل «${concept.name}» إلى ${pf.name_ar}`);
-        renderPortfolios(root, store, router);
-      } catch (e) {
-        toastError('فشل النقل: ' + e.message);
-      }
+      if (!concept || String(concept.portfolio_id ?? '') === (pf.id === UNCAT ? '' : String(pf.id))) return;
+      await runMove(store, { kind: 'concept', id: concept.id, dest: String(pf.id) }, rerender);   /* السحب بخطة «نقل إلى محفظة» نفسها و«تراجع» */
     });
 
     /* Add-concept button */
@@ -190,7 +175,7 @@ const PF_COLORS = [
 export function portfolioForm(store, pf, done, initialCouncil, onCreated) {
   const scope = currentScope(store);
   const councils = store.councils.filter(c => !c._virtual && (store.auth?.canWriteIn?.(c.id) ?? store.canWrite));
-  const options = councils.map(c => ({ value:c.id, label: (store.orgOf(c.id)?.name_ar || NO_ORG_LABEL) + ' · ' + c.name_ar }));
+  const options = councils.map(c => ({ value:c.id, label: (store.orgOf(c.id)?.name_ar || NO_ORG_LABEL) + ' · ' + nm(c.name_ar) }));
   const chosen = initialCouncil || scope.councilId || (scope.councilIds?.length === 1 && scope.councilIds[0]) ||
     (scope.orgId && councils.filter(c => c.org_id === scope.orgId).length === 1 ? councils.find(c => c.org_id === scope.orgId).id : '');
   if (!pf && store.councilsEnabled && !options.length) return toastError('أنشئ مجلساً للكيان أو مجلساً عاماً أولاً');
@@ -223,14 +208,15 @@ export function portfolioForm(store, pf, done, initialCouncil, onCreated) {
         } else {
           if (store.councilsEnabled && !councils.some(c => c.id === d.council_id)) return false;
           const n = nextOrder((store.full.portfolios || []).filter(p => !p.deleted_at && p.council_id === d.council_id));   /* v6.65: في الآخر بفجوة */
+          if (d.council_id) writeIn(store, d.council_id);   /* المجلس المختار في النموذج، لا الحالي */
           const row = await store.actCreate('portfolios', { id: uid('pf'), ...(d.council_id ? { council_id:d.council_id } : {}), name_ar: name, description_ar: d.description_ar || null,
             color: d.color, bg_color: bg, sort_order: n, ...('kind' in d && d.kind ? { kind: d.kind } : {}) }, `محفظة جديدة «${name}»`);
           if (!row) return;
           created = row;
           await store.logAudit({ action: 'portfolio_create', entity_type: 'portfolio', entity_id: String(row.id), summary_ar: `إنشاء محفظة «${name}»` });
         }
-        if (!pf) toastSuccess(`أُنشئت «${name}»`);
-        if (created && onCreated) onCreated(created); else done();
+        const told = created && onCreated ? onCreated(created) : done();   /* true: قالها المستدعي ومعها «تراجع» */
+        if (!pf && told !== true) toastSuccess(`أُنشئت «${name}»`);
       } catch (e) { if (e.code !== 'PROPOSAL_SUBMITTED') toastError('فشل الحفظ: ' + e.message); }
     }
   });

@@ -4,6 +4,7 @@
  * لا تقرأ المتجر مباشرة؛ الصفحة تمرر المهام ونماذج المدار المبنية سلفاً.
  */
 
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { briefOf, groupTasks } from './tasks-model.js';
 import { daysAr, countAr, neckBody } from './orbit-model.js';
 import { count, verb, agree } from './ar.js';
@@ -118,7 +119,7 @@ export function councilLine(council, m0, late = null, hidden = false, works = 0)
   if (m.neck && m.neck.max > 0 && !facts.length) facts.push(`أطول وقوف ${daysAr(m.neck.max)}`);
   if (!facts.length) facts.push(hidden ? 'الحكم غير متاح لحسابك' : any ? 'على المسار' : noWorks());
   return {
-    id: council.id, name: council.name_ar, icon: council.icon || '🏛', color: council.color || null,
+    id: council.id, name: fixCouncilName(council.name_ar), icon: council.icon || '🏛', color: council.color || null,
     open, decisions: m.decisions.length, late: m.late, tone, facts,
     weight: m.decisions.length * 100 + m.late * 10 + (open ? 1 : 0)
   };
@@ -176,7 +177,7 @@ export function neckSentence(m, late = null, hidden = false, works = 0) {
    التعادل بالمجموع ثم الاسم */
 export function bottlenecks(councils = []) {
   return councils.map(({ council, model, late = null, hidden = false, works = 0 }) => ({
-    id: council.id, name: council.name_ar, icon: council.icon || '🏛',
+    id: council.id, name: fixCouncilName(council.name_ar), icon: council.icon || '🏛',
     sentence: neckSentence(model, late, hidden, works), late: hidden ? 0 : Number(late ?? model?.late) || 0, days: model?.neck?.max || 0, total: model?.neck?.total ?? model?.neck?.days ?? 0
   })).sort((a, b) => b.days - a.days || b.total - a.total);
 }

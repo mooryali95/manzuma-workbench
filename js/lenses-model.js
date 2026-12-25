@@ -6,6 +6,7 @@
  * نموذج نقي: يقرأ full (store.full أو بيانات الاختبار) ولا يكتب؛ النطاق يصل في opts.councils.
  * الصحة والحالة تُحقنان (healthOf / statusOf) فيبقى النموذج بلا متجر.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { homeOf, LINK_ROLES, visibleLinks } from './links-model.js';
 import { lifeOf } from './lifecycle-model.js';
 import { verdictOfData } from './health-model.js';   /* L1: الحكم الموحّد */
@@ -59,7 +60,7 @@ export function lensContext(full, opts = {}) {
   const ckindOf = (c) => { const k = resolveKind('council', c, { kinds: ckRaw }); return k && ckinds.some(x => S(x.id) === k) ? k : OTHER; };
 
   const portfolios = (full?.portfolios || []).filter(p => live(p) && statusOf(p, 'portfolios') !== 'archived' && (!opts.portfolioId || S(p.id) === S(opts.portfolioId)) && cById.has(S(p.council_id))).slice().sort(bySort)
-    .map(p => { const c = cById.get(S(p.council_id)); return { id: S(p.id), name: p.name_ar || '', row: p, councilId: S(c.id), councilName: c.name_ar || '', org: orgOfCouncil(c), kind: pkindOf(p, c) }; });
+    .map(p => { const c = cById.get(S(p.council_id)); return { id: S(p.id), name: p.name_ar || '', row: p, councilId: S(c.id), councilName: fixCouncilName(c.name_ar), org: orgOfCouncil(c), kind: pkindOf(p, c) }; });
   const pfById = new Map(portfolios.map(p => [p.id, p]));
 
   /* المراحل مفهرسة مرة واحدة */
@@ -117,13 +118,15 @@ export function lensContext(full, opts = {}) {
   const linksByPf = new Map(), sharedByOrg = new Map(), directByCouncil = new Map();
   for (const { link, home, target } of graph.entries()) {
     const id = S(link.item_id), pf = target.pfId;
-    if (!homeInScope(id) || !cById.has(target.councilId) || (opts.portfolioId && pf !== S(opts.portfolioId))) continue;
+    if (!cById.has(target.councilId) || (opts.portfolioId && pf !== S(opts.portfolioId))) continue;
+    /* «أعمال مشتركة» للكيان: تعريف خريطة الشبكة ومنظور «الروابط» نفسه، فالنطاق بمجلس الموطن (العمل قد يكون على المجلس بلا محفظة) */
     const dest = orgOfCouncil(cById.get(target.councilId));
     const source = orgOfCouncil(visibleCouncils.get(S(home.councilId)));
-    if (source !== dest) {
+    if (source !== dest && (!opts.restricted || cById.has(S(home.councilId)))) {
       if (!sharedByOrg.has(dest)) sharedByOrg.set(dest, new Set());
       sharedByOrg.get(dest).add(id);
     }
+    if (!homeInScope(id)) continue;
     if (!pf) {   /* مرتبط بالمجلس مباشرة بلا محفظة: يُسرد ولا يُعدّ */
       if (S(home.councilId) !== S(target.councilId)) {
         const d = directByCouncil.get(S(target.councilId)) || directByCouncil.set(S(target.councilId), new Map()).get(S(target.councilId));
@@ -208,7 +211,7 @@ export function pfLens(full, opts = {}) {
 export function councilFacts(full, c, today = '') {
   const seats = seatSummary(seatsOf(full, c));
   const reqs = reqSummary(reqsOf(full, c, today));
-  return { id: S(c.id), name: c.name_ar || '', icon: c.icon || '', seats: { confirmed: seats.confirmed, total: seats.total, complete: seats.complete },
+  return { id: S(c.id), name: fixCouncilName(c.name_ar), icon: c.icon || '', seats: { confirmed: seats.confirmed, total: seats.total, complete: seats.complete },
     reqs: { done: reqs.done, total: reqs.total, overdue: reqs.overdue, seeded: reqs.seeded, complete: reqs.complete } };
 }
 /* ─── منظور الكيانات ─── */

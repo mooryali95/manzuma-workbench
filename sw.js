@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.169.0';
+const VERSION = '6.170.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -116,6 +116,7 @@ const ASSETS = [
   '/js/components/gantt.js',
   '/js/components/gear.js',
   '/js/components/governance-branch.js',
+  '/js/components/governance-tree.js',
   '/js/components/graduation-wizard.js',
   '/js/components/guide.js',
   '/js/components/home-line.js',
@@ -134,6 +135,7 @@ const ASSETS = [
   '/js/components/mi-inbox.js',
   '/js/components/mini-gantt.js',
   '/js/components/modal.js',
+  '/js/components/move-dialog.js',
   '/js/components/new-entity.js',
   '/js/components/object-sheet.js',
   '/js/components/org-admin.js',
@@ -165,6 +167,8 @@ const ASSETS = [
   '/js/components/term-panel.js',
   '/js/components/timeline-drag.js',
   '/js/components/toast.js',
+  '/js/components/tree-actions.js',
+  '/js/components/tree-context.js',
   '/js/components/undo.js',
   '/js/components/work-badges.js',
   '/js/components/work-fields.js',
@@ -209,6 +213,7 @@ const ASSETS = [
   '/js/fresh-actions.js',
   '/js/fresh-start-model.js',
   '/js/gates-model.js',
+  '/js/governance-forest-model.js',
   '/js/governance-model.js',
   '/js/governance-tree-model.js',
   '/js/graduation-model.js',
@@ -239,6 +244,7 @@ const ASSETS = [
   '/js/mi-actions.js',
   '/js/mi-model.js',
   '/js/models.js',
+  '/js/move-model.js',
   '/js/nav-model.js',
   '/js/network-model.js',
   '/js/offline.js',

@@ -86,7 +86,7 @@ function pagesIndex() {
   if (see('portfolios')) pages.push({ kind: 'page', name: 'الأعمال', sub: 'جدول أعمال المحافظ', href: '#board' });
   if (see('portfolios') && store.canFinance !== false) pages.push({ kind: 'page', name: 'المخاطر', sub: 'سجل مخاطر الأعمال', href: '#risks' });
   if (store.full?.features?.councilReqs) pages.push({ kind: 'page', name: 'قوالب المتطلبات', sub: 'متطلبات كل نوع مجلس', href: '#reqs?tpl=1' });
-  if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة الكبرى', sub: 'الخريطة · شجرة', href: '#map?mt=tree' });
+  if (hub && see('tree')) pages.push({ kind: 'page', name: 'الشجرة', sub: 'الكيانات · كل كيان بما تحته', href: '#councils?gv=tree&f_o=' });
   /* T5: أوضاع الخريطة الثلاثة بأسمائها */
   if (hub) pages.push({ kind: 'page', name: 'خريطة العلاقات', sub: 'الخريطة · الأعمال المشتركة بين الكيانات', href: '#map?mt=rel' },
     { kind: 'page', name: 'شبكة الكيانات', sub: 'الخريطة · الكيانات ومجالسها ومحافظها وأعمالها', href: '#map?mt=graph' });
@@ -114,7 +114,7 @@ function buildIndex() {
   const out = [];
   for (const c of store.councils) {
     const s = store.scopeFor(c.id);
-    const sub = `${c.icon || '🏛'} ${c.name_ar}`;
+    const sub = `${c.icon || '🏛'} ${nm(c.name_ar)}`;
     out.push({ kind:'council', name:c.name_ar, sub:'', council:c.id, go:councilTarget(store, c.id, store.auth), ref:'council:' + c.id });
     for (const p of s.portfolios || []) out.push({ kind:'portfolio', name:p.name_ar, sub, council:c.id, go:['portfolio', { pf:p.id }], id:p.id, tb:'portfolios' });
     const conceptPf = new Map();

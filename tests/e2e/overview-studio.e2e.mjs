@@ -285,8 +285,10 @@ async function checkPlan({ page, $, go, fits, stored, confirm }) {
   await $('[data-lane=enablers] [data-row-id=missing]').waitFor();
   assert.deepEqual(await ids('.cb-row', 'rowId'), expected);
   await go('map?mt=tree&f_o=origin&f_pf=growth');
-  await $('.bt-node.lv-project.hit').first().waitFor();
-  assert.deepEqual(await $('.bt-node.lv-project.hit .bt-name').evaluateAll(rows =>
+  /* T4: الرابط القديم إلى تبويب «الشجرة» في صفحة الكيان، بالمحفظة نفسها */
+  await $('[data-gt-all]').click();
+  await $('[data-gt][data-type="project"]').first().waitFor();
+  assert.deepEqual(await $('[data-gt][data-type="project"] > .gt-row .gt-name a').evaluateAll(rows =>
     rows.map(n => new URLSearchParams(n.hash.split('?')[1]).get('id')).sort()), expected);
   await go('roadmap?pf=growth');
   await gantt();

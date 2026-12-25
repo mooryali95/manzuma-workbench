@@ -27,8 +27,7 @@ import { workBadgesFor } from '../components/work-badges.js';   /* V3 */
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { riyadhToday } from '../dates.js';
 import { prefs } from '../prefs.js';
-import { mapMode, mapTreeView, mapToggleHtml } from '../route-redirects.js';   /* S5 · T5: أوضاع الخريطة الثلاثة */
-import { renderBigTree } from './bigtree.js';
+import { mapMode, mapToggleHtml } from '../route-redirects.js';   /* S5 · T5: أوضاع الخريطة */
 import { currentToken } from '../lazy-view.js';
 import { toastError } from '../components/toast.js';
 import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
@@ -43,9 +42,7 @@ const remember = (k) => { prefs.set(LAST, k); };
 const recall = () => prefs.get(LAST) || '';
 
 export function renderMap(root, store, router, params = {}, access = {}) {
-  /* S5: الشجرة الكبرى مفتاح داخل الخريطة (#map?mt=tree)؛ لوحة مفاتيحها وإتاحتها كما هي */
   upHref = '';   /* T5: Alt+↑ لعرض «حول عنصر» وحده؛ يُعاد ضبطه هناك، فلا هدف قديم في الأوضاع الأخرى */
-  if (mapMode(params) === 'tree' && mapTreeView(params) === 'all') return renderBigTree(root, store, router, { ...params, mode: 'big' });
   /* N2: «شبكة الكيانات» (#map?mt=graph)؛ T5: «خريطة العلاقات» (#map?mt=rel، كانت #relations) — وضعان في الصفحة نفسها */
   const mode = mapMode(params);
   if (mode === 'graph' || mode === 'rel') {
@@ -199,7 +196,7 @@ export function renderMap(root, store, router, params = {}, access = {}) {
     keysBound = true;
     /* Alt+↑ للأب، كما في مستكشف الملفات */
     document.addEventListener('keydown', (e) => {
-      if (e.altKey && e.key === 'ArrowUp' && upHref && location.hash.startsWith('#map') && mapMode(hashParams()) === 'tree' && mapTreeView(hashParams()) === 'focus') { e.preventDefault(); location.hash = upHref; }
+      if (e.altKey && e.key === 'ArrowUp' && upHref && location.hash.startsWith('#map') && mapMode(hashParams()) === 'tree') { e.preventDefault(); location.hash = upHref; }
     });
   }
 }

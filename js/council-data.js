@@ -1,3 +1,4 @@
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { isPlanLane, planRows } from './council-board-model.js';
 import { resolveHome } from './hierarchy-model.js';
 import { supersedeMap } from './decisions-model.js';
@@ -65,7 +66,7 @@ export function overviewOf(store, data, match, today, year = 2027) {
   }
   const finance = store.financeIndex;
   const portfolios = new Map((store.full.portfolios || []).map(p => [String(p.id), p]));
-  const councils = new Map((store.councils || []).map(c => [String(c.id), c.name_ar]));
+  const councils = new Map((store.councils || []).map(c => [String(c.id), fixCouncilName(c.name_ar)]));
   const groups = new Map();
   const rows = planRows(data, { year, match });
   for (const row of rows) {

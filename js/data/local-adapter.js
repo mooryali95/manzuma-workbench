@@ -1055,6 +1055,11 @@ export class LocalAdapter extends DataAdapter {
     return row;
   }
 
+  /* «الكتابة دون اتصال»: الخط الافتراضي القائم لمحفظة */
+  async findDefaultLine(portfolioId) {
+    return (readStore().concepts || []).find(c => c.is_default_line && String(c.portfolio_id) === String(portfolioId)) || null;
+  }
+
   /* «الكتابة دون اتصال»: هل وصل القرار؟ (إعادة دون تكرار) */
   async findDecision(itemId, outcome, sinceIso) {
     const s = readStore();

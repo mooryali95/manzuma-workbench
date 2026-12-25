@@ -62,13 +62,15 @@ test('T4: كل مسار يُبرز تبويبه، والمسارات القدي�
   assert.deepEqual(routeTab('councils?gv=xx'), { tab: 'councils', sub: 'entities' });
 });
 
-test('T4: أزرار «الكيانات» الأربعة، بالصلاحية والميزات، ولا شريط فوق غيرها', () => {
-  assert.deepEqual(sectionTabs('councils?f_o=').map(t => [t.label, t.href]), [['الكيانات', '#councils?f_o='], ['كل المجالس', '#councils?gv=councils&f_o='], ['كل المحافظ', '#councils?gv=pf&f_o='], ['كل البراندات', '#councils?gv=brands&f_o=']]);
-  assert.deepEqual(tabKeys('councils?f_o='), ['entities*', 'councils', 'pf', 'brands']);
-  assert.deepEqual(tabKeys('councils?gv=pf&f_o='), ['entities', 'councils', 'pf*', 'brands']);
-  assert.deepEqual(tabKeys('councils?gv=pf', { access: treeOnly }), ['entities*', 'councils', 'brands'], 'زر محجوب: الصفحة ترسم الأول');
-  assert.deepEqual(tabKeys('councils', { orgs: false }), ['councils*', 'pf', 'brands'], 'بلا كيانات: المجالس أولاً');
-  assert.deepEqual(tabKeys('councils', { brands: false }), ['entities*', 'councils', 'pf']);
+test('T4: أزرار «الكيانات» الخمسة (خامسها «الشجرة»)، بالصلاحية والميزات، ولا شريط فوق غيرها', () => {
+  assert.deepEqual(sectionTabs('councils?f_o=').map(t => [t.label, t.href]), [['الكيانات', '#councils?f_o='], ['كل المجالس', '#councils?gv=councils&f_o='], ['كل المحافظ', '#councils?gv=pf&f_o='], ['كل البراندات', '#councils?gv=brands&f_o='], ['الشجرة', '#councils?gv=tree&f_o=']]);
+  assert.deepEqual(tabKeys('councils?f_o='), ['entities*', 'councils', 'pf', 'brands', 'tree']);
+  assert.deepEqual(tabKeys('councils?gv=pf&f_o='), ['entities', 'councils', 'pf*', 'brands', 'tree']);
+  assert.deepEqual(tabKeys('councils?gv=pf', { access: treeOnly }), ['entities*', 'councils', 'brands', 'tree'], 'زر محجوب: الصفحة ترسم الأول');
+  assert.deepEqual(tabKeys('councils', { orgs: false }), ['councils*', 'pf', 'brands', 'tree'], 'بلا كيانات: المجالس أولاً');
+  assert.deepEqual(tabKeys('councils', { brands: false }), ['entities*', 'councils', 'pf', 'tree']);
+  assert.deepEqual(tabKeys('councils?gv=tree&f_o='), ['entities', 'councils', 'pf', 'brands', 'tree*']);
+  assert.deepEqual(tabKeys('councils?gv=tree', { access: acc({ restricted: true, canSee: k => k === 'portfolios' }) }), ['entities*', 'councils', 'pf', 'brands'], 'بلا «الشجرة» لا زر لها');
   assert.ok(sectionTabs('councils', { level: { orgId: null, brandId: 'b1' } }).every(t => t.href.endsWith('f_o=&f_b=b1')), 'براند القمة يبقى');
   assert.deepEqual(tabKeys('mine'), ['today', 'tasks', 'mine*', 'queue']);
   assert.deepEqual(tabKeys('workshop?id=w'), ['workshops*', 'workbench']);

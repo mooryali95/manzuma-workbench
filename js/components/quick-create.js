@@ -7,6 +7,7 @@
  *   بعد الحفظ تُفتح صفحة العنصر الجديد مباشرة.
  */
 
+import { nameText as nm } from '../terms.js';   /* اسم المجلس للعرض */
 import { CREATE_LEVELS, parentOptions } from '../item-model.js';
 import { productLabel } from '../hierarchy-model.js';
 import { PRIMARY_CHOICES, TAG_CHOICES, TAGS_NOTE, useWorkForm, formTitle, workPrefill } from '../quick-create-model.js';
@@ -31,6 +32,7 @@ import { openNewEntity } from './new-entity.js';   /* C3: «🏛 كيان جدي
 import { isOwnerHere } from './graduation-wizard.js';
 import { errorArDetail } from '../error-ar.js';
 import { guardEdit } from './edit-guard.js';
+import { writeIn, writeRow } from '../queue-actions.js';
 
 /* V3: صلاحية الإضافة في مجلس المحفظة (لا المجلس الحالي): 'write' | 'propose' | null */
 const accessCtx = (store) => ({ auth: store.auth, flatAvailable: !!store.flatAvailable,
@@ -51,6 +53,8 @@ const LABEL = { concept: 'خط', product: 'براند', initiative: 'مبادر�
  *   level بلا قيمة ← تُعرض خطوة الاختيار
  *   parentId: الأب مختار مسبقاً (محفظة أو خط أو براند/منتج)
  *   conceptId: للأعمال، الخط المقترح
+ *   levels: المستويات المتاحة في خطوة الاختيار (الواحد يفتح نموذجه مباشرة)
+ *   onCreated(row, level): بعد حفظ ناجح وحده، قبل فتح صفحته · onUndone(): بعد «تراجع» عنه
  */
 export function openQuickCreate(store, router, opts = {}) {
   /* المقترِح يضيف مبادرة أو مشروعاً عبر نموذج العمل (createFlatWork يرسله اقتراحاً للمالك)؛
@@ -66,6 +70,7 @@ export function openQuickCreate(store, router, opts = {}) {
     /* سياق الصفحة يُحفظ ويُترجَم بحسب المستوى المختار (levelPrefill) */
     if (pc && !opts.parentId && !opts.conceptId && !opts.lineId && !opts.prefill) opts = { ...opts, pageCtx: pc }; }
   if (opts.level && opts.pageCtx) { const { pageCtx, ...rest } = opts; opts = { ...rest, ...levelPrefill(store.full || store.state || {}, pageCtx, opts.level) }; }
+  if (!opts.level && opts.levels?.length === 1) return openQuickCreate(store, router, { ...opts, level: opts.levels[0] });
   if (!opts.level) return chooseLevel(store, router, { ...opts, proposeOnly });
   if (useWorkForm(store, opts.level)) {
     if (opts.prefill || !store.full) return flatForm(store, router, opts);
@@ -92,15 +97,17 @@ function chooseLevel(store, router, opts) {
   m.className = 'modal qc-modal'; m.dataset.open = 'true';
   m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qc-t');
   /* في وضع التسطيح لا يُنشأ «براند» من هنا (البراند يُختار من قائمة البراندات) */
-  const tags = opts.proposeOnly ? [] : TAG_CHOICES.filter(t => !store.flat || t.key === 'concept');
+  /* levels (من صف الشجرة): ما يصح تحت ذلك الصف وحده */
+  const fits = (l) => !opts.levels || opts.levels.includes(l.key), main = PRIMARY_CHOICES.filter(fits);
+  const tags = opts.proposeOnly ? [] : TAG_CHOICES.filter(t => fits(t) && (!store.flat || t.key === 'concept'));
   const opener = document.activeElement;
   /* C3: «🏛 كيان جديد» للمالك وحده متى فُعّلت الكيانات */
-  const entityOk = !opts.proposeOnly && !!store.orgsEnabled && isOwnerHere(store);
+  const entityOk = !opts.levels && !opts.proposeOnly && !!store.orgsEnabled && isOwnerHere(store);
   m.innerHTML = `
     <div class="modal-head"><h3 id="qc-t">＋ إضافة: ما هو؟</h3><button class="btn ghost" data-x aria-label="إغلاق">✕</button></div>
     <div class="modal-body">
       <p class="qc-lead">ماذا تضيف؟</p>
-      <div class="qc-grid">${PRIMARY_CHOICES.map(l => `
+      <div class="qc-grid">${main.map(l => `
         <button type="button" class="qc-card" data-level="${l.key}">
           <span class="qc-ic" aria-hidden="true">${icon(l.icon)}</span>
           <b>${l.ar}</b><small>${esc(l.hint)}</small>
@@ -154,24 +161,31 @@ export const inUse = (full, id) => Object.entries(full || {}).some(([t, rows]) =
    extras: ما أنشأه الحفظ نفسه [{ table, row }] (براند جديد، عميل جديد، خط المحفظة العام) فيُزال معها إن لم يستعمله شيء آخر حتى الآن؛
    والقائم الذي أُعيد استعماله لا يُمرَّر فلا يُمس.
    بلا سلة محذوفات أو لمقترِح: التنبيه وحده كما كان */
-function offerUndoCreate(store, table, row, message, { extras = [] } = {}) {
-  if (!store.trashEnabled || !store.canWrite || store.isProposer) { toastSuccess(message); return; }
+function offerUndoCreate(store, table, row, message, { extras = [], onUndone } = {}) {
+  if (!store.trashEnabled || !writeRow(store, table, row.id) || store.isProposer) { toastSuccess(message); return; }
   const from = location.hash;
   offerUndo(message, async () => {
     await store.withBatch(async () => {   /* دفعة واحدة: تُستعاد معاً من المحذوفات */
-      await store.actRemove(table, row.id);
-      for (const x of extras) if (x?.row && !inUse(store.full, x.row.id)) await store.actRemove(x.table, x.row.id);
+      const enter = () => writeRow(store, table, row.id);   /* مجلس العمل نفسه، أياً كانت الصفحة الآن */
+      enter(); await store.actRemove(table, row.id);
+      for (const x of extras) if (x?.row && !inUse(store.full, x.row.id)) {
+        /* الخط العام في المحذوفات يبقى محجوزاً بالفهرس الفريد (uq_wb_concepts_default_line)، فتُرفض أول إضافة أو نقل بعده: يُرفع علمه أولاً */
+        if (x.row.is_default_line) { enter(); await store.actUpdate(x.table, x.row.id, { is_default_line: false }); }
+        enter(); await store.actRemove(x.table, x.row.id);
+      }
     });
     await store.logAudit({ action: 'undo_create', entity_type: table, entity_id: String(row.id), summary_ar: `تراجع عن إضافة «${row.name || ''}»` });
     if (new URLSearchParams(location.hash.split('?')[1] || '').get('id') === String(row.id)) location.hash = from || '#board';
+    onUndone?.();
   });
 }
 
 /* ─── الخطوة 2 ─── */
-function createForm(store, router, { level, parentId = '', conceptId = '' }) {
+function createForm(store, router, { level, parentId = '', conceptId = '', onCreated, onUndone }) {
   const L = CREATE_LEVELS.find(l => l.key === level);
   const state = store.state;
-  const parents = parentOptions(state, level);
+  const parents = parentOptions(state, level), opened = store.councilId;
+  const enter = () => writeIn(store, opened);   /* المجلس الذي فُتح النموذج فيه: إعادة رسم الصفحة قد تغيّره */
   if (!parents.length && level !== 'concept') {
     /* قبل ترحيل v6_56 يحتاج الحفظ هذا الوسم تقنياً؛ لا نقفز بالمستخدم إلى إنشائه */
     toastError(level === 'product'
@@ -221,12 +235,14 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
       try {
         let row, href, newBrand = null, newClient = null;
         if (level === 'concept') {
+          enter();
           row = await store.actCreate('concepts', { id: uid('cn'), name, description: data.description || null,
             portfolio_id: data._parent || null, is_active: true, sort_order: nextOrder((state.concepts || []).filter(c => String(c.portfolio_id) === String(data._parent || ''))) });
           href = ['concept', { id: row?.id }];
         } else if (level === 'product') {
           if (!data._parent) { toastError('اختر الخط'); return false; }
           const c = concepts.get(String(data._parent));
+          enter();
           row = await store.actCreate('products', { id: uid('itm'), name: productLabel(c?.name, name),   /* «المفهوم · الفئة» دون تكرار اسم المفهوم */
             parent_id: data._parent, entity_type: 'منتج', owner: data.owner || null, description: data.description || null, is_active: true });
           const had = new Set((store.full?.brands || []).map(b => String(b.id)));
@@ -235,10 +251,12 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
           href = ['item', { id: row?.id }];
         } else {
           if (!data._product) { toastError('اختر البراند'); return false; }
+          enter();   /* العميل الجديد يُكتب كذلك */
           const work = await readWork(store, data, level);
           if (!work) return false;
           newClient = work.newClient;
           const prod = (state.products || []).find(p => String(p.id) === String(data._product));
+          enter();
           row = await store.actCreate(TABLE[work.kind], { id: uid('itm'), name, parent_id: prod?.parent_id || null,
             entity_type: AR[work.kind], owner: data.owner || null, description: data.description || null, is_active: true, ...work.patch });
           href = ['item', { id: row?.id }];
@@ -246,7 +264,8 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
         if (!row) return;   /* اقتراح أُرسل للمالك */
         await store.logAudit({ action: `${level}_create`, entity_type: level, entity_id: String(row.id),
           summary_ar: `إضافة ${LABEL[level]}: «${name}»` });
-        offerUndoCreate(store, level === 'concept' ? 'concepts' : level === 'product' ? 'products' : TABLE[row.entity_type === AR.project ? 'project' : 'initiative'], row, `تمت إضافة ${LABEL[level]}: ${name}`, { extras: [{ table: 'brands', row: newBrand }, { table: 'entities', row: newClient }] });
+        offerUndoCreate(store, level === 'concept' ? 'concepts' : level === 'product' ? 'products' : TABLE[row.entity_type === AR.project ? 'project' : 'initiative'], row, `تمت إضافة ${LABEL[level]}: ${name}`, { onUndone, extras: [{ table: 'brands', row: newBrand }, { table: 'entities', row: newClient }] });
+        onCreated?.(row, level);
         router.navigate(...href);
       } catch (e) {
         if (e?.message === 'PROPOSAL_SUBMITTED') return;
@@ -260,7 +279,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '' }) {
 /* ─── v6.56 نموذج العمل: المحفظة إلزامية، والخط والبراند وسمان اختياريان ───
    يُستعمل متى طُبّق الترحيل، في وضع التسطيح وخارجه. بلا خط يُضاف العمل إلى خط المحفظة الافتراضي «عام».
    opts.parentId: محفظة أو خط أو منتج مختار مسبقاً؛ opts.conceptId/lineId: خط مقترح */
-function flatForm(store, router, { level, parentId = '', lineId = '', conceptId = '', prefill = null }) {
+function flatForm(store, router, { level, parentId = '', lineId = '', conceptId = '', prefill = null, onCreated, onUndone }) {
   const L = CREATE_LEVELS.find(l => l.key === level);
   const state = store.state;
   /* V3: «تحت ماذا؟» بالكيان ثم المجلس ثم المحفظة من كل المنصة (لا المجلس الحالي وحده)، معبّأة من المستوى */
@@ -298,7 +317,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
   const under = (o, c) => orgMode ? portfoliosUnder(store.full, pfs, { orgId: o, councilId: c }) : pfs;
   const pfChoices = under(oPick, cPick);
   const pf0 = pfPick || (pfChoices.length === 1 && !P.askPf ? pfChoices[0].id : '');
-  const councilOptions = (o) => [{ value: '', label: o ? '— كل مجالس الكيان —' : '— كل المجالس —' }, ...councilsLive.filter(c => !o || String(c.org_id) === String(o)).map(c => ({ value: c.id, label: c.name_ar }))];
+  const councilOptions = (o) => [{ value: '', label: o ? '— كل مجالس الكيان —' : '— كل المجالس —' }, ...councilsLive.filter(c => !o || String(c.org_id) === String(o)).map(c => ({ value: c.id, label: nm(c.name_ar) }))];
   const pfOptions = (o, c) => [{ value: '', label: 'اختر المحفظة…' }, ...under(o, c).map(p => ({ value: p.id, label: p.name_ar }))];
   const fields = [
     ...(orgMode ? [
@@ -321,7 +340,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
       { name: '_link_to', label: 'هل يخدم مكاناً آخر؟ (اختياري)', type: 'select', value: '',
         help: 'يبقى موطنه المحفظة أعلاه، ويظهر في المكان المرتبط بشارة 🔗 دون تكرار ولا مضاعفة للمالية.',
         options: [{ value: '', label: '— لا —' },
-          ...(store.full?.councils || []).filter(c => !c.deleted_at && c.is_active !== false).map(c => ({ value: 'council:' + c.id, label: '🏛 ' + c.name_ar })),
+          ...(store.full?.councils || []).filter(c => !c.deleted_at && c.is_active !== false).map(c => ({ value: 'council:' + c.id, label: '🏛 ' + nm(c.name_ar) })),
           ...(store.full?.portfolios || []).filter(p => !p.deleted_at && p.is_active !== false).map(p => ({ value: 'portfolio:' + p.id, label: '📁 ' + p.name_ar }))] },
       { name: '_link_role', label: 'دوره هناك', type: 'select', value: 'serves',
         options: Object.entries(LINK_ROLES).map(([k, r]) => ({ value: k, label: `${r.icon} ${r.ar}` })) }] : [])
@@ -335,18 +354,20 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
       if (!name) return false;
       if (!data._pf) { toastError('اختر المحفظة'); return false; }
       try {
-        const work = await readWork(store, data, level);
-        if (!work) return false;
-        /* V3: بوابة المقترح بمجلس المحفظة المختارة: يُضبط المجلس الحالي عليه قبل الإنشاء (يُعاد عند الفشل) */
+        /* V3: بوابة المقترح بمجلس المحفظة المختارة: يُضبط المجلس الحالي عليه قبل كل كتابة (يُعاد عند الفشل)، والعميل الجديد أولها */
         const pickedPf = pfs.find(p => String(p.id) === String(data._pf));
         if (!pickedPf || !pfAccess(store, pickedPf)) { toastError('لا تملك الإضافة في هذه المحفظة'); return false; }
         const prevCouncil = store.councilId;
         const targetCouncil = pickedPf.council_id != null ? String(pickedPf.council_id) : null;
-        if (targetCouncil && String(prevCouncil) !== targetCouncil) store.setCouncil?.(targetCouncil);
+        const enter = () => { if (targetCouncil && String(store.councilId) !== targetCouncil) store.setCouncil?.(targetCouncil); };
         const restore = () => { if (String(store.councilId) !== String(prevCouncil)) store.setCouncil?.(prevCouncil); };
-        let row;
+        let row, work;
         const had = new Set((store.full?.concepts || []).map(c => String(c.id)));   /* خط المحفظة العام يُنشأ عند الحاجة: جديد هذا الحفظ أم قائم؟ */
         try {
+          if (!store.canWrite) enter();   /* العميل سجل عام: يُكتب من المجلس الحالي إن كان يكتب فيه */
+          work = await readWork(store, data, level);
+          if (!work) { restore(); return false; }
+          enter();
           row = await store.createFlatWork(work.kind, { portfolioId: data._pf, lineId: data._line || null, brandId: data._brand || null, parentItemId: pre.parentItemId || null,
           name, owner: data.owner || null, description: data.description || null, ...work.patch,
           ...(tagsOn(store) && cleanTags(String(data._tags || '').split(',')).length ? { tags: cleanTags(String(data._tags || '').split(',')) } : {}) });
@@ -356,9 +377,10 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
           summary_ar: `إضافة ${L.ar}: «${name}»` });
         const tgt = parseTargetKey(data._link_to);
         if (tgt) await addLink(store, row, tgt.kind, tgt.id, data._link_role || 'serves');
-        offerUndoCreate(store, work.kind === 'project' ? 'projects' : 'initiatives', row, `تمت إضافة ${L.ar}: ${name}`, { extras: [
+        offerUndoCreate(store, work.kind === 'project' ? 'projects' : 'initiatives', row, `تمت إضافة ${L.ar}: ${name}`, { onUndone, extras: [
           { table: 'entities', row: work.newClient },
           { table: 'concepts', row: (store.full?.concepts || []).find(c => c.is_default_line && String(c.id) === String(row.parent_id) && !had.has(String(c.id))) }] });
+        onCreated?.(row, level);
         router.navigate('item', { id: row.id });
       } catch (e) {
         if (e?.message === 'PROPOSAL_SUBMITTED') return;

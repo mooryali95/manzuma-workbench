@@ -332,7 +332,7 @@ function mountTaskFilters(root, store, router, scoped, shownOpen, ctx) {
   const open = scoped.filter(t => !t.done);
   if (!host || (!open.length && !activeCount(tkFilter))) return;
   const cnt = (fn) => open.filter(fn).length;
-  const councils = store.councils.map(c => ({ value: c.id, label: `${c.icon || '🏛'} ${c.name_ar}`, count: cnt(t => ctx.councilOf(t) === c.id) }))
+  const councils = store.councils.map(c => ({ value: c.id, label: `${c.icon || '🏛'} ${nm(c.name_ar)}`, count: cnt(t => ctx.councilOf(t) === c.id) }))
     .filter(o => o.count);
   const people = [...new Set(open.map(t => t.assignee).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
   const groups = [

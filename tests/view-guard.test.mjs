@@ -40,6 +40,9 @@ test('الكيان الممنوح بالاسم يُذكر ولو بلا مجلس
 test('قسم محجوب في الرابط: الاسم للقسم المعروض', () => {
   const tree = ga('tree');
   assert.equal(shownOrgTab('portfolios', orgTabs(tree)), 'councils');
+  assert.deepEqual(orgTabs(tree), ['councils', 'brands', 'tree'], '«الشجرة» لمن يراها');
+  assert.deepEqual(orgTabs(ga('portfolios')), ['', 'councils', 'portfolios', 'brands']);
+  assert.equal(shownOrgTab('tree', orgTabs(ga('portfolios'))), '', 'تبويب محجوب ← الأول');
   assert.equal(shownOrgTab('brands', orgTabs(null, { brands: false })), '');
   assert.equal(pageName('org?o=a&tab=portfolios', {}, { access: tree }), 'المجالس');
   assert.equal(pageName('org?o=a&tab=portfolios', {}, { access: ga('tree', 'portfolios') }), 'المحافظ');

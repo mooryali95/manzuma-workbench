@@ -7,6 +7,7 @@
  * المستويات الغائبة تُتخطّى، والمجلس بلا كيان يفتح مجموعة «بلا كيان» في «الكيانات».
  * دالة نقية بلا DOM (مختبرة في tests/crumbs-model.test.mjs). تقرأ full وحده.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { resolveHome } from './hierarchy-model.js';
 import { OUTSIDE_VIEWS, liveOrg, liveBrand, brandLiveOrgs } from './level-model.js';
 import { NO_ORG_LABEL } from './entity-group-model.js';
@@ -28,7 +29,7 @@ const orgCrumb = (o) => ({ level: 'org', label: o.name_ar || '', href: `#org?o=$
 /* قائمة المحافظ: تبويبها في صفحة الكيان، و«كل المحافظ» في القمة */
 const pfListCrumb = (o) => (o ? { level: 'section', label: ORG_TAB_NAMES.portfolios, href: `${orgCrumb(o).href}&tab=portfolios` }
   : { level: 'section', label: 'كل المحافظ', href: '#councils?gv=pf&f_o=' });
-const councilCrumb = (c) => ({ level: 'council', label: c.name_ar || c.name || '', href: `#council?id=${enc(c.id)}` });
+const councilCrumb = (c) => ({ level: 'council', label: fixCouncilName(c.name_ar || c.name), href: `#council?id=${enc(c.id)}` });
 const portfolioCrumb = (p) => ({ level: 'portfolio', label: p.name_ar || p.name || '', href: `#portfolio?pf=${enc(p.id)}` });
 /* المحفظة الافتراضية «غير مصنف» (بلا سجل) */
 export const uncatCrumbs = (label) => [ROOT, pfListCrumb(null), { level: 'portfolio', label, current: true }];
@@ -68,7 +69,7 @@ export function crumbsFor(full, { kind, id } = {}) {
   } else if (kind === 'council') {
     council = byId(full.councils, id);
     if (!council) return [];
-    current = { level: 'council', label: council.name_ar || council.name || '', href: null, current: true };
+    current = { level: 'council', label: fixCouncilName(council.name_ar || council.name), href: null, current: true };
   } else if (kind === 'brand') {
     brand = liveBrand(full, id) || byId(full.brands, id);
     if (!brand) return [];

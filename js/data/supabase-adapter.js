@@ -483,6 +483,13 @@ export class SupabaseAdapter extends DataAdapter {
     return data || null;
   }
 
+  /* «الكتابة دون اتصال»: الخط الافتراضي القائم لمحفظة (واحد بفهرس فريد) حين يُرفض إنشاء ثانٍ */
+  async findDefaultLine(portfolioId) {
+    const { data, error } = await this.client.from('wb_concepts').select('*').eq('portfolio_id', String(portfolioId)).eq('is_default_line', true).limit(1);
+    if (error) throw error;
+    return (data && data[0]) || null;
+  }
+
   async update(table, id, patch) {
     if (ITEM_KIND[table]) {
       const { data, error } = await this.client.from('wb_items').update(patch).eq('id', id).select().single();

@@ -92,8 +92,8 @@ async function sb(page) {
     return ['j_alb', 'j_kos'].map(id => m.resolveHome((s.full.projects || []).find(r => r.id === id), s.full));
   });
   check(homes.every(h => h.portfolioId === 'pf_f' && h.councilId === 'council_manzuma' && h.productId === 'p_ayt'), 'resolveHome: المحفظة والمجلس والمنتج', JSON.stringify(homes));
-  await gotoHash(page, '#tree?mode=big');
-  await page.locator('#bt-open').click(); await page.waitForTimeout(300);
+  await gotoHash(page, '#tree?mode=big');   /* T4: ← «الشجرة» في «الكيانات» */
+  await page.locator('[data-gt-all]').click(); await page.waitForTimeout(300);
   const pfs = await page.evaluate(() => (document.getElementById('app-root').innerText.match(/محفظة (التأسيس|النمو|الرؤية)/g) || []).join('|'));
   check(pfs.startsWith('محفظة التأسيس|محفظة النمو|محفظة الرؤية'), 'المحافظ بالترتيب تأسيس ← نمو ← رؤية', pfs);
   const lbl = await page.evaluate(() => [...document.querySelectorAll('#app-root a, #app-root button, #app-root li')].map(a => a.innerText).filter(t => /ألبانيا/.test(t)).sort((a, b) => a.length - b.length)[0] || '');

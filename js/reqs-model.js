@@ -5,6 +5,7 @@
  * المتطلب المسند بمهمة يتبع اكتمالها (منجزة ← منجز، أُعيد فتحها ← جارٍ)، ومتطلب «المقاعد» محسوب من مقاعد المجلس.
  * نموذج نقي: يقرأ full ولا يكتب.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { seatsOf, seatSummary } from './seats-model.js';
 
 export const REQ_STATES = {
@@ -184,7 +185,7 @@ export const LENSES = { org: 'حسب الكيان', kind: 'حسب نوع الم�
 
 /* عنوان مهمة متطلب واحد */
 export const reqTaskTitle = (council, req) => {
-  const t = `متطلب «${req?.title || ''}» لمجلس «${council?.name_ar || ''}»`;
+  const t = `متطلب «${req?.title || ''}» لمجلس «${fixCouncilName(council?.name_ar)}»`;
   return t.length > 300 ? t.slice(0, 297) + '…' : t;
 };
 

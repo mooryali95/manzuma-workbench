@@ -163,7 +163,7 @@ function cardHtml(r, full, online) {
   const off = online ? '' : 'disabled';
   const meta = [r.started_at ? dualDate(r.started_at) : '', durationAr(r.duration_min), r.provider].filter(Boolean).join(' · ');
   const p = r.state === 'imported' ? pending(r) : null;
-  const where = r.state === 'imported' ? [nameOf(full.councils || [], r.council_id), nameOf(full.portfolios || [], r.portfolio_id),
+  const where = r.state === 'imported' ? [nm(nameOf(full.councils || [], r.council_id)), nameOf(full.portfolios || [], r.portfolio_id),
     nameOf([...(full.projects || []), ...(full.initiatives || []), ...(full.products || [])], r.item_id)].filter(Boolean).join(' · ') : '';
   return `<article class="lib-card mi-card" data-mi-card="${attr(r.id)}" data-state="${attr(r.state || 'new')}">
     <header class="lib-card-h">${(r.state || 'new') === 'new' ? `<input type="checkbox" data-mi="pick" value="${attr(r.id)}" aria-label="حدّد ${attr(r.title)}">` : ''}
@@ -227,7 +227,7 @@ function importFlow(store, r, again) {
   const all = works(full);
   /* P1b (task-12): المجالس والأعمال من الجهة المختارة وحدها، والمحفظة من المجلس المختار */
   const orgOf = (ent) => (ent && ent !== GENERAL ? ent : null);
-  const councilOpts = (ent) => [{ value: '', label: '— بلا —' }, ...(ent ? councilsOf(full, ent) : []).map(c => ({ value: S(c.id), label: [orgOf(ent) ? '' : entityName(full, c.org_id), c.name || c.name_ar].filter(Boolean).join(' · ') }))];
+  const councilOpts = (ent) => [{ value: '', label: '— بلا —' }, ...(ent ? councilsOf(full, ent) : []).map(c => ({ value: S(c.id), label: [orgOf(ent) ? '' : entityName(full, c.org_id), nm(c.name || c.name_ar)].filter(Boolean).join(' · ') }))];
   const workOpts = (ent) => [{ value: '', label: '— بلا —' }, ...(ent ? worksWithin(full, all, { orgId: orgOf(ent) }) : [])];
   const pfOpts = (council) => council ? homeChoices(full, portfoliosOf(full, council).map(p => ({ value: S(p.id), label: S(p.name || p.name_ar) })), { councilId: council })
     : { value: '', fits: [], options: [{ value: '', label: '— بلا مجلس —' }] };
@@ -265,7 +265,7 @@ async function runImport(store, r, d, again) {
   const c = (full.councils || []).find(x => S(x.id) === S(d.council));
   const pf = c ? portfoliosOf(full, c.id).find(p => S(p.id) === S(d.pf)) : null;
   const ok = await confirmDiff({ title: 'معاينة الاستيراد', confirmLabel: 'استورد',
-    summary: `سيُستورد «${r.title}» إلى ${entityName(full, d.ent)}${c ? ` · ${c.name || c.name_ar}` : ''}${pf ? ` · ${pf.name || pf.name_ar}` : ''}. ويُبلَّغ MI بأنه «مستورد».`,
+    summary: `سيُستورد «${r.title}» إلى ${entityName(full, d.ent)}${c ? ` · ${nm(c.name || c.name_ar)}` : ''}${pf ? ` · ${pf.name || pf.name_ar}` : ''}. ويُبلَّغ MI بأنه «مستورد».`,
     items: [{ head: r.title, minus: ['جديد'], plus: ['مستورد', entityName(full, d.ent), ...(d.item ? [works(full).find(w => w.value === d.item)?.label || ''] : [])].filter(Boolean) }] });
   if (!ok) return;
   try { await miImport(store, r, { entity: d.ent, councilId: c ? S(c.id) : null, portfolioId: pf ? S(pf.id) : null, itemId: d.item || null }); }

@@ -82,9 +82,12 @@ jobs:
       - name: فحص التبويبات الخمسة الثابتة (اليوم · الملخص · الكيانات · الموارد · الخطة)
         if: matrix.group == 'navigation'
         run: node tests/e2e/tabs.e2e.mjs
-      - name: "الكيان في الأعلى (T4 ب، e2e): الأزرار الأربعة وصفحة الكيان والأرقام والمسارات والصلاحيات"
+      - name: "الكيان في الأعلى (T4 ب، e2e): الأزرار الخمسة وصفحة الكيان والأرقام والمسارات والصلاحيات"
         if: matrix.group == 'navigation'
         run: node tests/e2e/entity-top.e2e.mjs
+      - name: "الشجرة (T4، e2e): الأرقام والمشترك والبحث والأفعال والروابط القديمة والصلاحيات"
+        if: matrix.group == 'navigation'
+        run: node tests/e2e/governance-tree.e2e.mjs
       - name: "الكيان لمن لا يرى المحافظ (T4 ب، e2e): لا اسم محجوب في الصفحة ولا القوائم"
         if: matrix.group == 'navigation'
         run: node tests/e2e/entity-access.e2e.mjs

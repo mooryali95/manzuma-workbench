@@ -1,9 +1,9 @@
 /**
- * views/councils.js — صفحة «الكيانات» (#councils) بأزرارها الأربعة:
- *   الكيانات (الافتراضي): كل كيان بمجالسه ومحافظه: المكتمل والناقص والمتأخر · gv=councils كل المجالس · gv=pf كل المحافظ · gv=brands كل البراندات.
+ * views/councils.js — صفحة «الكيانات» (#councils) بأزرارها الخمسة:
+ *   الكيانات (الافتراضي): كل كيان بمجالسه ومحافظه: المكتمل والناقص والمتأخر · gv=councils كل المجالس · gv=pf كل المحافظ · gv=brands كل البراندات · gv=tree الشجرة (components/governance-tree.js).
  * رأس واحد لها كلها: الاسم والتاريخ، وجملة الحكم، وسطر أرقام كل رقم فيه رابط إلى قائمته.
  * الأرقام من سياق رسمة واحد (components/board-context.js)، فمجموع الصفوف = رقم الرأس. القيادة والتشغيل بالصفحة نفسها، والأفعال في التشغيل وحده.
- * الأزرار الثلاثة الأخيرة تُحمَّل عند الحاجة. وهنا نموذج المجلس (councilForm) لكل من ينشئ مجلساً أو يعدّله.
+ * الأزرار الأربعة الأخيرة تُحمَّل عند الحاجة. وهنا نموذج المجلس (councilForm) لكل من ينشئ مجلساً أو يعدّله.
  */
 
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
@@ -39,7 +39,7 @@ import { NO_ORG_LABEL } from '../entity-group-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const SCOPE_KEYS = ['f_o', 'f_c', 'f_pf', 'f_b', 'f_e'];
-const TITLES = { entities: 'الكيانات', councils: 'كل المجالس', pf: 'كل المحافظ', brands: 'كل البراندات' };
+const TITLES = { entities: 'الكيانات', councils: 'كل المجالس', pf: 'كل المحافظ', brands: 'كل البراندات', tree: 'الشجرة' };
 const COLORS = [
   { value:'#8B6914', label:'ذهبي' },  { value:'#085041', label:'أخضر' },
   { value:'#3C3489', label:'بنفسجي' }, { value:'#8A2C2C', label:'عنابي' },
@@ -52,6 +52,7 @@ const loaders = {
   councils: () => import('../components/council-list.js'),
   pf: () => Promise.all([import('../components/portfolio-list.js'), import('../portfolio-list-model.js')]).then(([a, b]) => ({ ...a, ...b })),
   brands: () => import('../components/brand-gallery.js'),
+  tree: () => import('../components/governance-tree.js'),
   loose: () => import('../components/portfolio-list.js')
 };
 const loaded = {};
@@ -77,11 +78,11 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const { params } = parseHash(location.hash);
   const seePf = acc.canSee('portfolios') !== false;
   let gv = TITLES[params.gv] && params.gv !== 'entities' ? params.gv : 'entities';
-  if ((gv === 'pf' && !seePf) || (gv === 'brands' && !store.brandsEnabled)) gv = 'entities';
+  if ((gv === 'pf' && !seePf) || (gv === 'brands' && !store.brandsEnabled) || (gv === 'tree' && acc.canSee('tree') === false)) gv = 'entities';
   if (gv === 'entities' && !store.orgsEnabled) gv = 'councils';
   const { p, level, councils } = pageScope(store, params, gv);
   const brand = level.brandId ? liveBrand(store.full, level.brandId) : null;
-  const B = boardContext(store, { level, councils, access: acc, whole: gv === 'entities' && !councils });
+  const B = boardContext(store, { level, councils, access: acc, whole: ['entities', 'tree'].includes(gv) && !councils });
   const neither = !seePf && acc.canSee('tree') === false;
   const cards = contextCards(store, B);
 
@@ -89,7 +90,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const tally = verdictTally(store, B.works, B.today);
   const K = councils ? null : scopeKpis(store, p);
   const V = K ? K.verdict : scopeVerdict(store, B.councils.map(c => c.id), { access: acc, today: B.today, level,
-    name: nameAtLevel(store.full, level, B.councils.length === 1 ? B.councils[0].name_ar : councils ? 'المجالس المختارة' : 'المنظومة') });
+    name: nameAtLevel(store.full, level, B.councils.length === 1 ? nm(B.councils[0].name_ar) : councils ? 'المجالس المختارة' : 'المنظومة') });
   const decN = K ? K.pendingDecisions : V.decisions || 0;
   const f = parseScoped(p), q = new URLSearchParams({ f_o: '', ...serializeFilters(f) });
   const numbers = [
@@ -116,7 +117,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const host = root.querySelector('[data-cn-body]');
   const again = () => { if (root.isConnected && parseHash(location.hash).view === 'councils') renderCouncils(root, store, router, access, opts); };
   if (gv === 'entities') return drawEntities(host, store, router, { B, cards, level, brand, params, p, lead, neither, seePf });
-  const draw = (m) => ({ councils: drawCouncils, pf: drawPortfolios, brands: drawBrands })[gv](host, store, router, m, { B, level, brand, params, lead, seePf, again, works: tally.n, picked: !!councils });
+  const draw = (m) => ({ councils: drawCouncils, pf: drawPortfolios, brands: drawBrands, tree: drawTree })[gv](host, store, router, m, { B, access: acc, level, brand, params, lead, seePf, again, works: tally.n, picked: !!councils, ...(gv === 'tree' ? { orgVerdicts: orgVerdicts(store, { B, level, brand, p, seePf }) } : {}) });
   if (loaded[gv]) return void draw(loaded[gv]);
   host.innerHTML = '<p class="it-muted" role="status">جارٍ التحميل…</p>';
   loadPart(gv).then(m => { if (host.isConnected) draw(m); }, () => {
@@ -138,9 +139,11 @@ function entityCards(store, { B, level, brand, p, seePf }) {
     queues.push(m.needs.all);
     return entityCardModel({ ...o, m });
   }).sort((a, b) => a.outside - b.outside);
-  const top = seePf && cards.length > 1 && !brand && !level.orgId ? cockpitModel(store, p, { orgId: null, brandId: null }, { pulseOnly: true }).needs.all : null;
-  return { cards, basis: top ? attentionBasis(queues, top, t => NEED_TYPES[t]?.label || t) : null };
+  return { cards, basis: () => (seePf && cards.length > 1 && !brand && !level.orgId
+    ? attentionBasis(queues, cockpitModel(store, p, { orgId: null, brandId: null }, { pulseOnly: true }).needs.all, t => NEED_TYPES[t]?.label || t) : null) };
 }
+/* حكم كل كيان للشجرة: بطاقته نفسها، تُحسب عند أول رسمة وتبقى ما لم تتغير البيانات */
+const orgVerdicts = (store, o) => { let v = null; return () => (v ||= new Map(entityCards(store, o).cards.map(c => [S(c.id), c.verdict]))); };
 
 const worksText = (x) => `<span${x.late ? ' class="eb-wn"' : ''}>أعمال ${x.works}${x.late ? ' · ' : ''}</span>${x.late ? `<b class="eb-late">متأخر ${x.late}</b>` : ''}${x.linked ? `<span class="eb-link"> · 🔗 ${x.linked}<span class="sr-only"> مرتبطة من خارجه</span></span>` : ''}`;
 function councilHtml(c, inTag) {
@@ -180,14 +183,14 @@ function entityHtml(store, r, { level, lead, canAdd, isOwner, seePf, neither, in
 
 function drawEntities(host, store, router, o) {
   const { B, cards, level, brand, params, lead, neither, seePf } = o;
-  const E = entityCards(store, o);
+  const E = entityCards(store, o), basis = E.basis();
   const M = entitiesBoard({ ctx: B.ctx, cards: cards.all, entityCards: E.cards, linkedByCouncil: B.linkedBy, seePf, seeTree: B.seeTree, isOwner: B.isOwner, level });
   const canMake = !lead && B.isOwner && store.canWrite, canAdd = canMake && store.councilsEnabled;
   const loose = (list, text) => (loaded.loose ? loaded.loose.looseHtml(list, text) : `<p class="it-muted">${esc(count(list.length, 'work'))} ${esc(text)}</p>`);
   if (!loaded.loose && (M.elsewhere || M.rows.some(r => r.outside))) loadPart('loose').then(() => { if (!host.isConnected) return; drawEntities.at = ''; drawEntities(host, store, router, o); }, () => {});
   const html = { level, lead, canAdd, isOwner: B.isOwner, seePf, neither, inTag: taggedCouncils(), loose };
   /* مجموع البطاقات قد يخالف رقم القمة (بند في كيانين، أو بلا كيان): يُشرح في «ما معنى هذا الرقم؟» لمن يسأل */
-  if (E.basis) host.closest('.cn-page')?.querySelector('.kpi-gl-list:not(:has([data-kpi-basis]))')?.insertAdjacentHTML('beforeend', `<div class="kpi-gl-row"><dt>${esc(NUM.need)} في الكيانات</dt><dd>${basisChip(E.basis)}</dd></div>`);
+  if (basis) host.closest('.cn-page')?.querySelector('.kpi-gl-list:not(:has([data-kpi-basis]))')?.insertAdjacentHTML('beforeend', `<div class="kpi-gl-row"><dt>${esc(NUM.need)} في الكيانات</dt><dd>${basisChip(basis)}</dd></div>`);
   host.innerHTML = `${canMake ? '<div class="cc-bar-tools"><span></span><button type="button" class="btn sm" data-new-entity>＋ كيان</button></div>' : ''}
     ${M.rows.length ? `<div class="eb${seePf ? '' : ' nopf'}" data-entities="top">${M.rows.map(r => entityHtml(store, r, html)).join('')}</div>`
       : `<p class="cn-empty idle" data-eb-empty>لا كيانات بعد.${canMake ? ' <a href="#build?at=setup">أنشئ أول كيان</a>' : ''}</p>`}
@@ -199,6 +202,9 @@ function drawEntities(host, store, router, o) {
   if (none && drawEntities.at !== location.hash) requestAnimationFrame(() => { const n = document.getElementById('no-org'); n?.scrollIntoView({ block: 'start' }); n?.focus({ preventScroll: true }); });   /* بالمعرّف: قد تُعاد الرسمة قبل الإطار */
   drawEntities.at = none ? location.hash : '';
 }
+
+/* ─── الشجرة ─── */
+const drawTree = (host, store, router, m, o) => m.renderTree(host, store, router, o);
 
 /* ─── كل المجالس ─── */
 function drawCouncils(host, store, router, m, { B, level, params, lead, seePf, again, works, picked }) {
@@ -228,7 +234,7 @@ function drawBrands(host, store, router, m, { level, lead, again }) {
 export function councilForm(store, router, c = null, orgId = currentScope(store).orgId, onCreated, { kind = '' } = {}) {
   const place = c ? c.org_id || '__general' : orgId || '';
   openForm({
-    title: c ? `تعديل «${c.name_ar}»` : 'مجلس تنفيذي جديد',
+    title: c ? `تعديل «${nm(c.name_ar)}»` : 'مجلس تنفيذي جديد',
     confirmLabel: c ? 'حفظ' : 'إنشاء',
     fields: [
       { name:'name_ar', label:'اسم المجلس', required:true, value:c?.name_ar || '', placeholder:'مثل: المجلس التنفيذي لمهر' },
@@ -269,8 +275,9 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
         }
         await store.logAudit({ action: c ? 'council_update' : 'council_create', entity_type:'council',
           summary_ar: `${c ? 'تعديل' : 'إنشاء'} المجلس «${rec.name_ar}»` });
-        toastSuccess(c ? 'تم الحفظ' + await completionNote(store, c) : 'أُنشئ المجلس');   /* عدد المقاعد يغيّر مهمة الإكمال */
-        if (created && onCreated) onCreated(created); else router.refresh();
+        const said = c ? 'تم الحفظ' + await completionNote(store, c) : 'أُنشئ المجلس';   /* عدد المقاعد يغيّر مهمة الإكمال */
+        if (!(created && onCreated)) { toastSuccess(said); router.refresh(); }
+        else if (onCreated(created) !== true) toastSuccess(said);   /* true: قالها المستدعي ومعها «تراجع» */
       } catch (e) {
         if (e.code === 'PROPOSAL_SUBMITTED') return;
         toastError('فشل: ' + e.message);

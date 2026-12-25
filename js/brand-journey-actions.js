@@ -3,6 +3,7 @@
  * علاقات البراند بالكيانات، ونقله إلى مرحلة (موطن جديد) مع أعماله اختيارياً، وربط مجلس به — كلها بـ«تراجع» وسجل تدقيق.
  * نقل العمل بالطريق نفسه الذي تستعمله صفحة العمل: portfolio_override_id.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { relationProblem, movePreview, brandHome, stagesOf, kindLabel, placeOf, MAX_REASON } from './brand-journey-model.js';
 import { offerUndo } from './components/undo.js';
 import { toastError } from './components/toast.js';
@@ -136,10 +137,10 @@ export async function moveBrand(store, brand, targetPf, reason, { workIds = [], 
 export async function linkCouncil(store, brand, councilId, { after } = {}) {
   const c = (store.full.councils || []).find(x => S(x.id) === S(councilId));
   if (!c) { toastError('اختر المجلس'); return false; }
-  return setCouncilBrand(store, brand, c, S(brand.id), `رُبط «${c.name_ar}» بالبراند «${brand.name}»`, after);
+  return setCouncilBrand(store, brand, c, S(brand.id), `رُبط «${fixCouncilName(c.name_ar)}» بالبراند «${brand.name}»`, after);
 }
 export async function unlinkCouncil(store, brand, council, { after } = {}) {
-  return setCouncilBrand(store, brand, council, null, `فُكّ «${council.name_ar}» عن البراند «${brand.name}»`, after);
+  return setCouncilBrand(store, brand, council, null, `فُكّ «${fixCouncilName(council.name_ar)}» عن البراند «${brand.name}»`, after);
 }
 async function setCouncilBrand(store, brand, c, to, line, after) {
   try {

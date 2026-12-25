@@ -17,6 +17,7 @@ import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openObjectSheet } from '../components/object-sheet.js';
 import { confirmImpact } from '../components/impact-dialog.js';
+import { runMoves } from '../components/move-dialog.js';
 import { wireReorderList, reorderAuth } from '../components/reorder.js';
 import { canReorder } from '../order-model.js';
 import { openForm } from '../components/modal.js';
@@ -248,13 +249,13 @@ function drawList(ctx, host) {
   const rowHtml = (r, orderable) => `
     <div class="adm-row${sel.has(r.kind + ':' + r.id) ? ' is-sel' : ''}" data-kind="${r.kind}" data-id="${attr(r.id)}"${orderable ? ` data-order-key="${attr(r.id)}"` : ''}>
       <span class="order-slot"></span>
-      ${writable && (tab !== 'works' || !ctx.boardOk) ? `<label class="adm-ck"><input type="checkbox" data-sel="${attr(r.kind + ':' + r.id)}" data-table="${attr(r.table)}"${sel.has(r.kind + ':' + r.id) ? ' checked' : ''} aria-label="حدد «${attr(r.name)}»"></label>` : ''}
+      ${writable && (tab !== 'works' || !ctx.boardOk) ? `<label class="adm-ck"><input type="checkbox" data-sel="${attr(r.kind + ':' + r.id)}" data-table="${attr(r.table)}"${sel.has(r.kind + ':' + r.id) ? ' checked' : ''} aria-label="حدد «${attr(nm(r.name))}»"></label>` : ''}
       <span class="adm-main">
         <a class="adm-name" href="${attr(openHref(r))}">${esc(nm(r.name))}</a> ${badge(r.status)}
         ${r.path.length ? `<small class="adm-path">${r.path.map(x => esc(nm(x))).join(' › ')}</small>` : ''}
       </span>
       ${r.noun ? `<span class="adm-kids tnum">${esc(count(r.children, r.noun))}</span>` : '<span class="adm-kids"></span>'}
-      <button type="button" class="gear-btn adm-gear" data-sheet aria-label="إجراءات «${attr(r.name)}»" title="إجراءات">⚙</button>
+      <button type="button" class="gear-btn adm-gear" data-sheet aria-label="إجراءات «${attr(nm(r.name))}»" title="إجراءات">⚙</button>
     </div>`;
   const empty = (msg) => `<div class="tk-empty">${esc(msg)}</div>`;
   const lists = [];   /* [{ el selector, table, rows }] */
@@ -425,17 +426,12 @@ function bulkMove(ctx, groups, after) {
     fields: [{ name: 'pf', label: 'المحفظة', type: 'select', required: true, value: String(pfs[0].id),
       options: pfs.map(p => ({ value: String(p.id), label: p.name_ar || p.name })) }],
     confirm: async (d) => {
-      try {
-        let n = 0;
-        for (const g of groups) {
-          if (g.kind === 'line') for (const id of g.ids) { await store.actUpdate('concepts', id, { portfolio_id: d.pf }); n++; }
-          else if (g.kind === 'work') for (const id of g.ids) { await store.actUpdate(g.table, id, { portfolio_override_id: d.pf }); n++; }
-        }
-        const skipped = groups.filter(g => g.kind !== 'line' && g.kind !== 'work').reduce((a, g) => a + g.ids.length, 0);
-        toastSuccess(`نُقل ${count(n, 'item')}`);
-        if (skipped) toastInfo(`لم يُنقل ${count(skipped, 'item')}: النقل إلى محفظة للخطوط والأعمال فقط`);
-        after();
-      } catch (e) { if (e?.code !== 'PROPOSAL_SUBMITTED') toastError('تعذّر النقل: ' + (e?.message || e)); return false; }
+      /* خطة النقل الواحدة: الخط بمجلسه وأعماله، والعمل بما تحته */
+      const all = groups.flatMap(g => g.ids.map(id => ({ kind: { line: 'concept', work: 'work' }[g.kind], id })));
+      const fit = all.filter(x => x.kind), skipped = all.length - fit.length;
+      if (fit.length && !await runMoves(store, fit, d.pf, ctx.rerender)) return false;
+      if (skipped) toastInfo(`لم يُنقل ${count(skipped, 'item')}: النقل إلى محفظة للخطوط والأعمال فقط`);
+      after();
     }
   });
 }

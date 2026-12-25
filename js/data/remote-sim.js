@@ -8,7 +8,7 @@
  */
 
 const WRITES = new Set(['create', 'update', 'remove', 'upsertOrder', 'addMember', 'removeMember', 'addFormationEntity',
-  'removeFormationEntity', 'recordDecision', 'purge', 'setSetting', 'mergeCouncils', 'fetchRow', 'findDecision', 'importSnapshot', 'saveFinance', 'fetchFinance',
+  'removeFormationEntity', 'recordDecision', 'purge', 'setSetting', 'mergeCouncils', 'fetchRow', 'findDecision', 'findDefaultLine', 'importSnapshot', 'saveFinance', 'fetchFinance',
   /* v6.90 (م6): اللقطات وخطوط الأساس كتابات على الخادم */
   'captureSnapshot', 'captureSnapshotQueued', 'proposeBaseline', 'approveBaseline', 'rejectBaseline', 'setVarianceTolerance',
   'importLegacyBaselines', 'backfillSnapFin', 'sealSnapHealth']);
@@ -19,7 +19,7 @@ export function remoteDown() {
   catch { return false; }
 }
 function log(op, a) {
-  if (op === 'fetchRow' || op === 'findDecision') return;
+  if (['fetchRow', 'findDecision', 'findDefaultLine'].includes(op)) return;
   try {
     const l = JSON.parse(localStorage.getItem(LOG) || '[]');
     l.push({ op, table: typeof a[0] === 'string' ? a[0] : null, id: a[0] && typeof a[1] !== 'object' ? String(a[1] ?? '') : (a[1]?.id ?? null), at: Date.now() });

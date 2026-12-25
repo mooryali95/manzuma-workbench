@@ -24,6 +24,7 @@ import { navMode } from './hub-tabs.js';
 import { openPlanTasks, completeOps, closePatch, reopenPatch, syncFor, PENDING_NOTE, isClosed, isCancelled, closeStateOf } from '../close-model.js';
 import { guardEdit } from './edit-guard.js';
 import { plannerWrite, writeAllowed } from '../write-gate.js';
+import { canWriteCouncil, proposesIn, councilOfRow, writeRow } from '../queue-actions.js';
 
 const doneStatus = (r) => statusDone(r?.status);
 /* D1: الملغى منجز في العدّ، لكنه يُعرض «ملغى» محايداً لا «مكتمل» */
@@ -37,25 +38,27 @@ const stampOf = (day) => (/^\d{4}-\d{2}-\d{2}$/.test(day) ? `${day}T12:00:00+03:
 async function closeLocal(store, item, { day, note, sync, plannerDone = 0 }, after) {
   const table = tableOf(store, item);
   const patch = closePatch({ at: stampOf(day), by: whoAmI(store), note, sync });
+  writeRow(store, table, item.id);
   await store.actUpdate(table, item.id, patch, `إغلاق «${item.name}»`);
   try { await store.logAudit?.({ action: 'close_work', entity_type: table, entity_id: String(item.id), summary_ar: `أُغلق «${item.name}» (${sync})` }); } catch { /* السجل اختياري */ }
   after?.();
   const msg = `أُغلق «${item.name}»` + (sync === 'pending_planner' ? ` · ${PENDING_NOTE}` : '')
     + (plannerDone ? ` · أُكملت ${plannerDone} مهمة في المخطِّط (التراجع لا يعيدها)` : '');
   toastUndo(msg, async () => {
+    writeRow(store, table, item.id);
     await store.actUpdate(table, item.id, reopenPatch(), `تراجع عن إغلاق «${item.name}»`);
     after?.();
   }, { ms: 10000 });
 }
 
-/* الصلاحية الواحدة للإغلاق وإعادة الفتح (صفحة العمل والطابور): عمل لا منتج، يعدّله المستخدم،
-   ليس مقترِحاً، وخارج «وضع القيادة» (قراءة فقط) */
+/* الصلاحية الواحدة للإغلاق وإعادة الفتح (صفحة العمل والطابور): عمل لا منتج، يعدّله المستخدم في مجلسه لا في المجلس الحالي،
+   ليس مقترِحاً فيه، وخارج «وضع القيادة» (قراءة فقط) */
 export function canCloseWork(store, item, { anyMode = false } = {}) {
   if (!item || item.entity_type === 'منتج' || (store?.full?.products || []).some(p => String(p.id) === String(item.id))) return false;
-  if (store?.isProposer) return false;
+  const home = store?.full ? councilOfRow(store, tableOf(store, item), item.id) : null;
+  if (!store || proposesIn(store, home)) return false;
   if (!anyMode && navMode() === 'lead') return false;   /* anyMode: عدّ الطابور بالصلاحية وحدها */
-  const canWrite = !!store?.canWrite;
-  return canWrite || !!store?.canEditItem?.(item.id);
+  return (home == null ? !!store.canWrite : canWriteCouncil(store, home)) || !!store.isPmOf?.(item.id);
 }
 export const closeDenyReason = (store) => navMode() === 'lead' ? 'الإغلاق من «التشغيل»: «القيادة» قراءة فقط'
   : store?.isProposer ? 'المقترِح لا يُغلق الأعمال' : 'لا صلاحية تعديل لك على هذا العمل';
@@ -66,10 +69,11 @@ export async function reopenWork(store, item, after) {
   const table = tableOf(store, item);
   const back = { closed_at: item.closed_at, closed_by: item.closed_by ?? null, close_note: item.close_note ?? null, close_sync: item.close_sync ?? null };
   try {
+    writeRow(store, table, item.id);
     await store.actUpdate(table, item.id, reopenPatch(), `إعادة فتح «${item.name}»`);
   } catch (e) { toastError(errorArDetail(e, 'تعذّرت إعادة الفتح', { owner: isOwnerHere(store) })); return; }
   after?.();
-  toastUndo(`أُعيد فتح «${item.name}»`, async () => { await store.actUpdate(table, item.id, back, `تراجع عن إعادة فتح «${item.name}»`); after?.(); });
+  toastUndo(`أُعيد فتح «${item.name}»`, async () => { writeRow(store, table, item.id); await store.actUpdate(table, item.id, back, `تراجع عن إعادة فتح «${item.name}»`); after?.(); });
 }
 
 /**

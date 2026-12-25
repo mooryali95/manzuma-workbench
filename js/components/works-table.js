@@ -27,7 +27,7 @@ import { execEdit } from '../works-table-actions.js';
 import { bulkBarHtml, bindBulkBar } from './bulk-bar.js';
 import { confirmDiff, confirmImpact } from './impact-dialog.js';
 import { offerUndo } from './undo.js';
-import { toastError, toastInfo } from './toast.js';
+import { toastError, friendlyError, toastInfo } from './toast.js';
 import { closedSectionHtml } from './close-work.js';   /* C1 */
 import { visibleWorks, liveWork, archivedIn, unarchivedScope, seesPortfolios } from '../visible-works.js';
 import { lifeOf } from '../lifecycle-model.js';
@@ -127,6 +127,17 @@ export function pfOptions(store, params = {}) {
     .map(p => ({ value: S(p.id), label: p.name_ar || p.name || S(p.id) }));
 }
 
+/* «تغيير الوسم…»: الخطوط الحية في المستوى نفسه ومجلس يكتب فيه المستخدم */
+export function lineOptions(store, params = {}) {
+  const full = store.full || {};
+  let lv = null;
+  try { if (store.orgsEnabled) lv = applyLevel(full, resolveLevel('board', effectiveParams(params), full)); } catch { lv = null; }
+  const pfById = new Map((full.portfolios || []).map(p => [S(p.id), p]));
+  return (full.concepts || []).filter(c => !c.deleted_at && c.is_active !== false && c.status !== 'archived')
+    .filter(c => { const cid = pfById.get(S(c.portfolio_id))?.council_id ?? c.council_id ?? null; return canWriteCouncil(store, cid) && (!lv || cid == null || lv.has(cid)); })
+    .map(c => ({ value: S(c.id), label: nm(c.name_ar || c.name || S(c.id)) }));
+}
+
 function rowHtml(r, anyW, full = {}) {
   const w = r.writable && !r.archived;   /* T5: المؤرشف يُحدَّد (استعادة/حذف) ولا يُحرَّر في السطر */
   const status = w
@@ -197,8 +208,8 @@ export function renderWorksTable(host, store, router, params = {}) {
   const failed = (e, what) => {
     if (e?.code === 'PROPOSAL_SUBMITTED') return;
     const done = e?.reverted ? ` — أُعيد ما طُبّق (${e.reverted})` : '';
-    toastError(`${what}: ${e?.message || e}${done}`);
-    if (typeof e?.undo === 'function') offerUndo(`طُبّق جزء (${e.partial}) ولم يُعكس · تراجع`, e.undo, after);
+    toastError(`${what}: ${friendlyError(e?.message || e)}${done}`);
+    if (typeof e?.undo === 'function') offerUndo(`طُبّق جزء (${e.partial}) ولم يُعكس · تراجع`, e.undo, after, { stay: true });
   };
   const pfo = pfOptions(store, params);
   const names = { pf: Object.fromEntries((store.full?.portfolios || []).map(p => [S(p.id), p.name_ar || p.name || S(p.id)])),
@@ -234,7 +245,7 @@ export function renderWorksTable(host, store, router, params = {}) {
     if (key === 'move') { const o = pfo; if (!o.length) { toastInfo('لا محافظ للنقل إليها'); return; } fields = [{ name: 'value', label: 'المحفظة', type: 'select', required: true, value: o[0].value, options: o }]; }
     if (key === 'status') fields = [{ name: 'value', label: 'الحالة', type: 'select', required: true, value: 'paused', options: EDIT_STATUSES.map(s => ({ value: s, label: STATUS_AR[s] })) }];
     if (key === 'assign') fields = [{ name: 'value', label: 'المُسنَد إليه', required: true, value: '', placeholder: 'اسم المسؤول' }];
-    if (key === 'retag') { const o = lineOptions(); if (!o.length) { toastInfo('لا خطوط لنقل الأعمال إليها'); return; } fields = [{ name: 'value', label: 'الخط', type: 'select', required: true, value: o[0].value, options: o }]; }
+    if (key === 'retag') { const o = lineOptions(store, params); if (!o.length) { toastInfo('لا خطوط لنقل الأعمال إليها'); return; } fields = [{ name: 'value', label: 'الخط', type: 'select', required: true, value: o[0].value, options: o }]; }
     /* المعاينة: الصفوف المحددة بقيمتها الحالية؛ القيمة الجديدة تُختار فيها (والأرشفة بلا حقول) */
     const pre = editPlan(list, A.field, key === 'archive' ? '' : '\u0000', { names, archive: key === 'archive' });
     const items = key === 'archive' ? pre.items : pre.items.map(it => ({ head: it.head, minus: it.minus }));
@@ -252,16 +263,6 @@ export function renderWorksTable(host, store, router, params = {}) {
       if (undo) offerUndo(`${plan.summary} · تراجع`, undo, after);
     } catch (e) { failed(e, 'تعذّر التطبيق'); }
     after();
-  };
-  /* «تغيير الوسم…»: الخطوط الحية في المستوى نفسه ومجلس يكتب فيه المستخدم */
-  const lineOptions = () => {
-    let lv = null;
-    try { if (store.orgsEnabled) lv = applyLevel(store.full || {}, resolveLevel('board', effectiveParams(params), store.full || {})); } catch { lv = null; }
-    const pfById = new Map((store.full?.portfolios || []).map(p => [S(p.id), p]));
-    return (store.full?.concepts || []).filter(c => !c.deleted_at && c.is_active !== false && c.status !== 'archived')
-      .filter(c => { const pf = pfById.get(S(c.portfolio_id)); const cid = pf?.council_id ?? c.council_id ?? null;
-        return canWriteCouncil(store, cid) && (!lv || cid == null || lv.has(cid)); })
-      .map(c => ({ value: S(c.id), label: names.line[S(c.id)] || S(c.id) }));
   };
   /* «استعادة» و«حذف…»: معاينة الأثر نفسها (confirmImpact) لكل جدول بالتتابع، وفيها «تراجع» كما كانت في «الإدارة» */
   const impactBulk = async (A, list) => {

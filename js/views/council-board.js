@@ -73,7 +73,7 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   const idNames = (ids, rows, key = 'name_ar') => ids.map(id => { const x = (rows || []).find(r => String(r.id) === String(id)); return x?.[key] || x?.name || x?.name_ar || id; });
   const stampOf = (on = '') => scopeStamp({ year: s.year, zoom: s.zoom, q: s.q, lanes: s.lanes, kinds: s.kinds, states: s.states, health: s.health, search: s.bq,
     shown: view.shown, total: board.total, printedOn: on,
-    scope: { councils: f._cFromO ? [] : idNames(f.c, store.councils), portfolios: idNames(f.pf, store.full?.portfolios), orgs: idNames(f.o || [], store.orgs),
+    scope: { councils: f._cFromO ? [] : idNames(f.c, store.councils).map(nm), portfolios: idNames(f.pf, store.full?.portfolios), orgs: idNames(f.o || [], store.orgs),
       brands: idNames(f.b, store.brands, 'name'), entities: idNames(f.e, store.full?.entities) } });
   let page = { q: s.bq, sets: { bl: [...s.lanes], bk: [...s.kinds], bs: [...s.states], bh: [...s.health] }, flags: {} };
   const nav = (nf, patch = {}) => router.navigate('roadmap', { ...planParams(nf || f),

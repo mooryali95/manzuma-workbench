@@ -155,8 +155,8 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
       || (c && x.type === 'org' && x.id === c.parent));
   }
   cols = [{ type: 'platform', id: null, name: 'المنصة', depth: 0, parent: null }, ...cols];
-  const nameOf = new Map(cols.map(c => [key(c.type, c.id), c.name]));
-  for (const c of matrixColumns(full)) nameOf.set(key(c.type, c.id), c.name);
+  const nameOf = new Map(cols.map(c => [key(c.type, c.id), nm(c.name)]));
+  for (const c of matrixColumns(full)) nameOf.set(key(c.type, c.id), nm(c.name));
   const scopeName = (t, id) => nameOf.get(key(t, id)) || (t === 'platform' ? 'المنصة' : `${SCOPE_LABEL[t] || t} ${id ?? ''}`);
   const world = worldFrom(full);
   const userOf = (uid) => st.users.find(u => sid(u.user_id) === sid(uid)) || null;
@@ -308,7 +308,7 @@ export async function renderPermCenter(body, store, { params = {} } = {}) {
   }
 
   /* ─── المحرر ─── */
-  const scopeOpts = () => cols.map(c => ({ value: `${c.type}|${c.id ?? ''}`, label: `${'· '.repeat(c.depth)}${c.name} (${SCOPE_LABEL[c.type]})` }));
+  const scopeOpts = () => cols.map(c => ({ value: `${c.type}|${c.id ?? ''}`, label: `${'· '.repeat(c.depth)}${nm(c.name)} (${SCOPE_LABEL[c.type]})` }));
   const whatOpts = [...GRANTABLE_ROLES.map(r => ({ value: 'role:' + r, label: `دور: ${ROLE_LABEL[r]} — ${ROLE_CAPS[r].map(c => CAP_LABEL[c]).join('، ')}` })),
     ...SINGLE_CAPS.map(c => ({ value: 'cap:' + c, label: `قدرة: ${CAP_LABEL[c]}` }))];
 

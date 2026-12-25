@@ -3,6 +3,7 @@
  * «مكتبة الأرشيف»: كل ما أُرشف (المفاهيم وورش العمل والمنتجات والمبادرات والمشاريع) بطاقاتٍ مرتبة
  * بالكيان ثم النوع ثم الأحدث، والاستيراد نسخاً (لا نقلاً) إلى مكان في الهيكل الحالي.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { ITEM_TABLES, KIND_OF } from './tasks-model.js';
 import { ownStatus } from './lifecycle-model.js';
 
@@ -49,7 +50,7 @@ export function libraryEntries(full = {}) {
     const decisions = (full.decisions || []).filter(d => ids.has(S(d.item_id ?? d.entity_id)));
     const text = textOf(r);
     out.push({ key: `${tb}:${r.id}`, tb, id: S(r.id), kind, name: r.name || r.name_ar || 'بلا اسم', text, excerpt: excerpt(text),
-      orgId: org ? S(org.id) : NO_ORG, orgName: org?.name_ar || org?.name || 'بلا كيان', councilName: council?.name || council?.name_ar || '',
+      orgId: org ? S(org.id) : NO_ORG, orgName: org?.name_ar || org?.name || 'بلا كيان', councilName: fixCouncilName(council?.name || council?.name_ar),
       portfolioName: portfolio?.name || portfolio?.name_ar || '', date: S(r.archived_at || r.updated_at || r.created_at).slice(0, 10),
       batch: r.archived_batch || null, children: kids.map(k => ({ tb: k._t, id: S(k.id), name: k.name || k.name_ar || '', kind: KIND_OF[k._t] })),
       counts: { phases: phases.length, milestones: phases.filter(p => p.is_milestone).length, tasks: tasks.length, decisions: decisions.length, works: kids.length },

@@ -1,3 +1,4 @@
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { brandScopeCouncilIds } from './level-model.js';
 /**
  * org-model.js (v6.71)
@@ -85,7 +86,7 @@ export function orgSummary(store, oid, { today = riyadhToday(), brandId = null, 
   const cRows = councils.map(c => {
     const kid = resolveKind('council', c, { kinds: ckRaw });
     const k = ckinds.find(x => String(x.id) === String(kid ?? ''));
-    return { id: String(c.id), name: c.name_ar, icon: c.icon || null, kind: kid, kindLabel: k?.label_ar || '',
+    return { id: String(c.id), name: fixCouncilName(c.name_ar), icon: c.icon || null, kind: kid, kindLabel: k?.label_ar || '',
       portfolios: pfs.filter(p => p.councilId === String(c.id)).length };
   });
   return {

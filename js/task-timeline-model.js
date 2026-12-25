@@ -7,6 +7,7 @@
  * (اختياري، بعد ترحيل v6_44) إلى due_date، وما بلا بداية يوم واحد.
  * التواريخ نصوص ISO (YYYY-MM-DD) وتُحسب بالتوقيت العالمي لتسلم من فروق المناطق.
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 
 const DAY = 86400000;
 const toMs = (iso) => Date.parse(iso + 'T00:00:00Z');
@@ -167,7 +168,7 @@ export function timelineGroups(tasks, { councilOf, councils = [], linkOf, by = '
     if (!t.link_level) return ['_inbox', 'صندوق الالتقاط', '☐', 999];
     const c = councilOf?.(t);
     const i = councils.findIndex(x => x.id === c);
-    return c && i > -1 ? [c, councils[i].name_ar, councils[i].icon || '◼', i] : ['_cmo', 'منظومة قيمة', '★', 998];
+    return c && i > -1 ? [c, fixCouncilName(councils[i].name_ar), councils[i].icon || '◼', i] : ['_cmo', 'منظومة قيمة', '★', 998];
   };
   const byKey = new Map();
   for (const t of dated) {

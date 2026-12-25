@@ -9,7 +9,7 @@
  * • المشغّل (runReplay) يأخذ remote والطابور حقناً، فيُختبر في node بطابور في الذاكرة.
  */
 
-import { bySeq, same, coalesce, detectConflict, classifyError, errorText, nextDelay, isBlocked, block } from './outbox-model.js';
+import { bySeq, same, coalesce, detectConflict, classifyError, errorText, nextDelay, isBlocked, block, FK_FIELDS } from './outbox-model.js';
 const J = (x) => JSON.stringify(x ?? null);
 
 const DB = 'manzuma-outbox', STORE = 'q';
@@ -228,6 +228,25 @@ export async function applyEntry(remote, e) {
   }
 }
 
+/* 23505 عند الإنشاء يعني عادةً أن سجلنا وصل من قبل. إلا الخط الافتراضي (واحد لكل محفظة، uq_wb_concepts_default_line): قد يكون غيرنا
+   أنشأه، فمعرّفنا لا وجود له. عندها يُستعمل خطه، وما في الطابور من إشارات إلى معرّفنا يُحوَّل إليه */
+async function onDuplicate(outbox, remote, e) {
+  if (e.op !== 'create' || e.table !== 'concepts' || !e.payload?.is_default_line || !remote.fetchRow || await remote.fetchRow('concepts', e.key)) return { ok: true };
+  const line = await remote.findDefaultLine?.(e.payload.portfolio_id);
+  if (!line) return { failed: 'أنشأ غيرك خط المحفظة العام، وتعذّرت قراءته، فالأعمال المنقولة إليه تنتظر. أعد المحاولة، أو تجاهل هذا التعديل وأعد النقل' };
+  /* خط في المحذوفات أو مؤرشف يبقى محجوزاً بالفهرس الفريد، والإلحاق به يُخفي العمل: يُستعاد أولاً */
+  if (line.deleted_at || line.is_active === false || line.archived_at || line.status === 'archived') {
+    await remote.update('concepts', line.id, { is_active: true, ...(line.deleted_at ? { deleted_at: null, deleted_by: null, deleted_batch: null } : {}),
+      ...(line.archived_at || line.status === 'archived' ? { status: 'active', archived_at: null, archived_by: null, archived_batch: null } : {}) });
+  }
+  const swap = (o) => o && Object.fromEntries(Object.entries(o).map(([k, v]) => [k, FK_FIELDS.includes(k) && String(v) === e.key ? line.id : v]));
+  for (const x of outbox.list()) {
+    const y = { ...x, payload: swap(x.payload), base: x.base && { ...x.base, fields: swap(x.base.fields) } };
+    if (x.id !== e.id && !same(x, y)) await outbox.put(y, false);
+  }
+  return { ok: true, row: line };
+}
+
 /* ─── المشغّل: تمريرة واحدة بالترتيب ───
    يعيد { applied, conflicts, failed, network, auth, nextAt }.
    المفتاح الفاشل يحجب ما بعده على المفتاح نفسه وما يعتمد عليه (FK)، والباقي يستمر.
@@ -250,11 +269,11 @@ export async function runReplay({ outbox, remote, userId = null, refreshAuth = n
     await outbox.put({ ...e, status: 'inflight' }, false);
     let r;
     try {
-      r = await applyEntry(remote, e);
+      try { r = await applyEntry(remote, e); }
+      catch (err) { if (classifyError(err, e.op, online()) !== 'applied') throw err; r = await onDuplicate(outbox, remote, e); }
     } catch (err) {
       const cls = classifyError(err, e.op, online());
-      if (cls === 'applied') r = { ok: true };
-      else if (cls === 'network') {
+      if (cls === 'network') {
         const attempts = (e.attempts || 0) + 1;
         const at = now() + nextDelay(attempts - 1);
         await outbox.put({ ...e, status: 'pending', attempts, nextAt: at, lastError: errorText(err) });

@@ -137,7 +137,7 @@ async function t2(page) {
     const after = await rootText(page);
     check((k === 'plan' || after !== before) && after.length > 10, `${k}: المحتوى تغيّر`, short(after));
     if (['overview', 'councils'].includes(k)) check(!/مجلس نهر|براند الضفة/.test(after), `${k}: لا عناصر من كيان آخر`, short(after, 300));
-    if (k === 'councils') for (const [t, yes, no] of [['councils', /مجلس الأفق/, /مجلس نهر/], ['portfolios', /محفظة الأفق/, /محفظة نهر/], ['brands', /براند الأفق/, /براند الضفة/]]) {
+    if (k === 'councils') for (const [t, yes, no] of [['councils', /مجلس الأفق/, /مجلس نهر/], ['portfolios', /محفظة الأفق/, /محفظة نهر/], ['brands', /براند الأفق/, /براند الضفة/], ['tree', /مجلس الأفق/, /مجلس نهر/]]) {
       await page.locator(`[data-og-tabs] a[data-tab="${t}"]`).click(); await page.waitForTimeout(600);
       const g = await page.locator('[data-og-body]').innerText().catch(() => '');
       check(yes.test(g) && !no.test(g), `الكيان ← ${t}: ما للكيان وحده`, short(g, 300));
@@ -164,7 +164,7 @@ async function t3(page) {
   await gotoHash(page, '#seats?f_o=org_m');
   check(/^#org\?.*o=org_m.*tab=councils|^#org\?.*tab=councils.*o=org_m/.test(await hashOf(page)), '#seats?f_o=org_m ← مجالس الكيان', await hashOf(page));
   const sub = await page.$$eval('[data-og-tabs] a', xs => xs.map(x => x.getAttribute('href')));
-  check(sub.length === 4 && sub.every(x => /f_o=org_m/.test(x)), 'تبويبات الكيان الأربعة تحمل المستوى', sub.join(' '));
+  check(sub.length === 5 && sub.every(x => /f_o=org_m/.test(x)), 'تبويبات الكيان الخمسة تحمل المستوى', sub.join(' '));
   await gotoHash(page, '#board?f_o=&f_b=');
 }
 

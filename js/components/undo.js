@@ -7,6 +7,7 @@
 
 import { toastUndo, toastSuccess, toastWarn, setUndoRepaint, navSeq } from './toast.js';
 import { kindForStatus } from '../hierarchy-model.js';
+import { writeRow } from '../queue-actions.js';
 
 /* G: «تراجع» بعد مغادرة الصفحة. القرار: يبقى التنبيه بعد التنقل (إغلاقه عند hashchange يُضيّع فرصة التراجع
    على من انتقل ليتحقق من الأثر)، لكن after المرتبط بالصفحة القديمة لا يُستدعى إن تغيّر الرابط؛ يُعاد رسم الصفحة
@@ -42,6 +43,7 @@ export function offerUndoEdit(store, table, before, patch, label, after) {
   if (!Object.keys(back).length) { toastSuccess('حُفظ'); return; }
   const then = afterIfSame(after);
   toastUndo(`حُفظت تعديلات «${label}»`, async () => {
+    writeRow(store, table, before.id);   /* قد تكون الصفحة الآن مجلساً آخر */
     await store.actUpdate(table, before.id, back, `تراجع عن تعديل «${label}»`);
     if (back.client_status === 'contracted') await restoreContract(store, table, before);
     await store.logAudit({ action: 'undo_edit', entity_type: table, entity_id: String(before.id), summary_ar: `تراجع عن تعديل «${label}»` });
@@ -72,7 +74,7 @@ async function restoreContract(store, kind, before) {
 }
 
 /* v6.80: تراجع عام لفعل قابل للعكس (منح الصلاحيات): الفعل نُفِّذ، و«تراجع» يشغّل العكس */
-export function offerUndo(message, undo, after) {
+export function offerUndo(message, undo, after, opts) {
   const then = afterIfSame(after);
-  toastUndo(message, async () => { await undo(); then(); });
+  toastUndo(message, async () => { await undo(); then(); }, opts);
 }

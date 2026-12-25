@@ -23,7 +23,7 @@ export function bindReview(host, store) {
       const history = store.full.features?.governance ? await store.adapter.homeHistory() : null;
       if (!target.isConnected) return;
       const report = homeReview(store.full, history);
-      const name = id => esc((store.councils || []).find(c => c.id === id)?.name_ar || 'غير محدد');
+      const name = id => esc(nm((store.councils || []).find(c => c.id === id)?.name_ar) || 'غير محدد');
       const group = (title, rows) => rows.length ? `<details><summary>${title} · ${rows.length}</summary>
         <ul>${rows.map(r => `<li><a href="#item?id=${encodeURIComponent(r.id)}">${esc(nm(r.name))}</a>
           <small>${name(r.previous)} ← ${name(r.current)} · ${reasons[r.source] || 'يحتاج مراجعة'}</small></li>`).join('')}</ul></details>` : '';

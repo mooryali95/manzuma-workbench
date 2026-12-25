@@ -14,7 +14,11 @@ import { activeCount, matchItem } from './filters.js';
 import { addDays } from './dates.js';
 import { planSpan } from './roadmap-model.js';
 import { resolveKind, kindList } from './kind-model.js';
+import { treeHref } from './created-by-model.js';
 import { activeFilter } from './context-model.js';   /* R3: مرشّح السياق كـvisibleWorks */
+
+/* «بلا محفظة · مجلس»: مجلسه في الشجرة، بالمستوى نفسه */
+export const looseHref = (f, councilId) => treeHref(f.o?.length === 1 ? f.o[0] : '', { ...(f.b?.length === 1 ? { f_b: f.b[0] } : {}), at: councilId ? 'council:' + councilId : 'none' });
 
 export const NONE = '_';                 /* عمود «بلا خط» أو «بلا براند» */
 /* R1: «العمل» منتج أو مبادرة أو مشروع كقمرة القيادة (visibleWorks)، فيتطابق عدد «كل المحافظ» مع «نظرة» */
@@ -126,7 +130,6 @@ export function worstFirst(a, b) {
 export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today = todayISO() } = {}) {
   const H = store.hierarchy;
   /* S2: روابط «بلا محفظة» تحمل المستوى */
-  const lvQs = (f.o?.length === 1 ? '&f_o=' + encodeURIComponent(f.o[0]) : '') + (f.b?.length === 1 ? '&f_b=' + encodeURIComponent(f.b[0]) : '');
   const pinSet = new Set(pinned.map(String));
   const until = addDays(today, DUE_DAYS);
   const cOf = (key) => pathOf(H.nodes, key).find(x => x.level === 'council') || null;
@@ -165,7 +168,7 @@ export function rowsModel(store, f, { pinned = [], groupByCouncil = false, today
     const key = 'c:' + cid;
     if (!rowOf.has(key)) rowOf.set(key, mkRow({ id: key, key, synthetic: true,
       name: 'بلا محفظة · ' + (c?.name || 'بلا مجلس'), color: null, councilId: cid, councilName: c?.name || 'بلا مجلس',
-      href: '#tree?mode=big' + lvQs + (cid ? '&f_c=' + encodeURIComponent(cid) : '') }));
+      href: looseHref(f, cid) }));
     return rowOf.get(key);
   };
   /* البحث (q) يطابق اسم المحفظة أو أحد عناصرها؛ بقية الفلاتر تحصر العناصر (النطاق يُطبَّق هنا لا في matchItem) */

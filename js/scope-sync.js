@@ -7,6 +7,7 @@
  * وحدة نقية بلا DOM (مختبرة). store يكفي فيه: councils, full, councilOfNode, inScope, currentCouncil.
  */
 
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { liveBrand, listValue } from './level-model.js';
 
 /**
@@ -77,7 +78,7 @@ export function deriveScope(view, params = {}, store = null) {
 
   const label = { kind, dot: '', org: org?.name_ar || '', council: '', portfolio: '', text: '◎ كل المحافظ', short: 'كل المحافظ', color: '' };
   if (kind === 'portfolio') {
-    const cn = council?.short_ar || council?.name_ar || '';
+    const cn = fixCouncilName(council?.short_ar || council?.name_ar);
     label.dot = '●';
     label.council = cn;
     label.portfolio = portfolio.name_ar || portfolio.name || '';
@@ -99,7 +100,7 @@ export function deriveScope(view, params = {}, store = null) {
     label.text = `● ${label.org}`;
   } else if (kind === 'council') {
     label.dot = '●';
-    label.council = council.name_ar || '';
+    label.council = fixCouncilName(council.name_ar);
     label.color = council.color || '';
     label.short = label.council;
     label.text = `● ${label.council}`;

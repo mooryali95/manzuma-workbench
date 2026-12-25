@@ -3,11 +3,13 @@
  * بذر المجلس من القوالب، والحالة، والتعديل، والإضافة، والترتيب، والحذف (ناعم)، والإسناد بمهمة،
  * والمزامنة مع المهام، ومحرر القوالب للمالك — كلها بـ«تراجع».
  */
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { REQ_STATES, MAX_TITLE, MAX_NOTE, seedRows, reqRowsOf, syncPatches, reqTaskTitle, swapOrder, liveTemplates } from './reqs-model.js';
 import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
 import { uid } from './models.js';
 import { completionNote, syncCompletion } from './completion-sync.js';
+import { writeIn } from './queue-actions.js';
 
 const nowIso = () => new Date().toISOString();
 const T = 'council_reqs';
@@ -38,12 +40,12 @@ export async function seedCouncil(store, council, { after } = {}) {
   try {
     guard(store, council, 'متطلبات المجلس');
     for (const r of rows) {
-      const row = await store.actCreate(T, { id: uid('req'), ...r, created_at: nowIso(), updated_at: nowIso() }, `متطلب «${r.title}» في «${council.name_ar}»`);
+      const row = await store.actCreate(T, { id: uid('req'), ...r, created_at: nowIso(), updated_at: nowIso() }, `متطلب «${r.title}» في «${fixCouncilName(council.name_ar)}»`);
       if (row) made.push(row);
     }
-    await audit(store, 'reqs_seed', council, `بذر ${made.length} متطلبات في «${council.name_ar}» من القوالب`);
+    await audit(store, 'reqs_seed', council, `بذر ${made.length} متطلبات في «${fixCouncilName(council.name_ar)}» من القوالب`);
     const said = await completionNote(store, council);
-    offerUndo(`أُضيفت ${made.length} متطلبات${said}`, async () => { for (const r of made) await store.actRemove(T, r.id); await syncCompletion(store, council, { was: made.map(r => r.title) }); }, after);   /* حذف فعلي: يعود البذر متاحاً */
+    offerUndo(`أُضيفت ${made.length} متطلبات${said}`, async () => { for (const r of made) { writeIn(store, council.id); await store.actRemove(T, r.id); } await syncCompletion(store, council, { was: made.map(r => r.title) }); }, after);   /* حذف فعلي: يعود البذر متاحاً */
     after?.();
     return made.length;
   } catch (e) {
@@ -61,7 +63,7 @@ async function patchReq(store, council, req, patch, label, action, { after } = {
     await store.actUpdate(T, row.id, { ...patch, updated_at: nowIso() }, label);
     await audit(store, action, council, label);
     const said = await completionNote(store, council, { was });
-    offerUndo(label + said, async () => { await store.actUpdate(T, row.id, before); await syncCompletion(store, council, { was }); }, after);
+    offerUndo(label + said, async () => { writeIn(store, council.id); await store.actUpdate(T, row.id, before); await syncCompletion(store, council, { was }); }, after);
     after?.();
     return true;
   } catch (e) { toastError('تعذّر الحفظ: ' + (e?.message || e)); return false; }
@@ -71,7 +73,7 @@ export function setReqStatus(store, council, req, status, opts) {
   if (!REQ_STATES[status]) return Promise.resolve(false);
   if (req.taskOpen && status !== 'na') { toastError('المتطلب مرتبط بمهمة مفتوحة: يتبع اكتمالها'); return Promise.resolve(false); }
   if (req.auto === 'seats' && status !== 'na' && req.row?.status !== 'na') { toastError('«المقاعد» يُحسب من مقاعد المجلس'); return Promise.resolve(false); }
-  return patchReq(store, council, req, { status }, `«${req.title}» في «${council.name_ar}»: ${REQ_STATES[status].ar}`, 'req_status', opts);
+  return patchReq(store, council, req, { status }, `«${req.title}» في «${fixCouncilName(council.name_ar)}»: ${REQ_STATES[status].ar}`, 'req_status', opts);
 }
 
 /* الحالة التالية بنقرة: لم يبدأ ← جارٍ ← منجز ← لم يبدأ */
@@ -83,7 +85,7 @@ export function editReq(store, council, req, d, opts) {
   if (d.due_on !== undefined) patch.due_on = d.due_on || null;
   if (d.owner_individual_id !== undefined) patch.owner_individual_id = d.owner_individual_id || null;
   if (d.note !== undefined) patch.note = clip(d.note, MAX_NOTE) || null;
-  return patchReq(store, council, req, patch, `تعديل «${patch.title || req.title}» في «${council.name_ar}»`, 'req_edit', opts);
+  return patchReq(store, council, req, patch, `تعديل «${patch.title || req.title}» في «${fixCouncilName(council.name_ar)}»`, 'req_edit', opts);
 }
 
 export async function addReq(store, council, { title, due_on = null, owner_individual_id = null, note = '' } = {}, { after } = {}) {
@@ -94,11 +96,11 @@ export async function addReq(store, council, { title, due_on = null, owner_indiv
     const top = reqRowsOf(store.full, council.id).reduce((m, r) => Math.max(m, Number(r.sort_order) || 0), 0);
     const row = await store.actCreate(T, { id: uid('req'), council_id: String(council.id), template_id: null, title: t, status: 'pending',
       due_on: due_on || null, owner_individual_id: owner_individual_id || null, note: clip(note, MAX_NOTE) || null, sort_order: top + 10,
-      auto_kind: null, created_at: nowIso(), updated_at: nowIso() }, `متطلب «${t}» في «${council.name_ar}»`);
+      auto_kind: null, created_at: nowIso(), updated_at: nowIso() }, `متطلب «${t}» في «${fixCouncilName(council.name_ar)}»`);
     if (!row) return null;
-    await audit(store, 'req_add', council, `متطلب جديد «${t}» في «${council.name_ar}»`);
+    await audit(store, 'req_add', council, `متطلب جديد «${t}» في «${fixCouncilName(council.name_ar)}»`);
     const said = await completionNote(store, council);
-    offerUndo(`أُضيف «${t}»${said}`, async () => { await store.actUpdate(T, row.id, { deleted_at: nowIso() }); await syncCompletion(store, council); }, after);
+    offerUndo(`أُضيف «${t}»${said}`, async () => { writeIn(store, council.id); await store.actUpdate(T, row.id, { deleted_at: nowIso() }); await syncCompletion(store, council); }, after);
     after?.();
     return row;
   } catch (e) { toastError('تعذّر الإضافة: ' + (e?.message || e)); return null; }
@@ -123,12 +125,13 @@ export async function removeReq(store, council, req, { after } = {}) {
     /* المهمة المفتوحة المرتبطة تُحذف معه، وتعود بالتراجع */
     const task = req.task_id || req.row?.task_id ? (store.full?.tasks || []).find(t => String(t.id) === String(req.row?.task_id ?? req.task_id)) : null;
     const openTask = task && !task.done ? { ...task } : null;
-    await store.actUpdate(T, req.id, { deleted_at: nowIso() }, `حذف «${req.title}» من «${council.name_ar}»`);
+    await store.actUpdate(T, req.id, { deleted_at: nowIso() }, `حذف «${req.title}» من «${fixCouncilName(council.name_ar)}»`);
     if (openTask) await store.taskRemove(openTask.id);
-    await audit(store, 'req_remove', council, `حذف المتطلب «${req.title}» من «${council.name_ar}»${openTask ? ' ومهمته المفتوحة' : ''}`);
+    await audit(store, 'req_remove', council, `حذف المتطلب «${req.title}» من «${fixCouncilName(council.name_ar)}»${openTask ? ' ومهمته المفتوحة' : ''}`);
     const said = await completionNote(store, council);
     offerUndo(`حُذف «${req.title}»${openTask ? ' ومهمته' : ''}${said}`, async () => {
       if (openTask) await store.taskCreate(openTask);
+      writeIn(store, council.id);
       await store.actUpdate(T, req.id, { deleted_at: null });
       await syncCompletion(store, council);
     }, after);
@@ -150,9 +153,9 @@ export async function assignReq(store, council, req, { assignee = '', assignee_i
     const before = pick(row, ['task_id', 'status', 'due_on']);
     await store.actUpdate(T, req.id, { task_id: String(task.id), status: req.status === 'done' ? 'doing' : (req.status === 'na' ? 'doing' : (req.status === 'pending' ? 'doing' : req.status)),
       due_on: row?.due_on || due_date || null, updated_at: nowIso() }, `إسناد «${req.title}»`);
-    await audit(store, 'req_assign', council, `إسناد «${req.title}» في «${council.name_ar}»${assignee ? ` إلى ${assignee}` : ''}`);
+    await audit(store, 'req_assign', council, `إسناد «${req.title}» في «${fixCouncilName(council.name_ar)}»${assignee ? ` إلى ${assignee}` : ''}`);
     const t = task;
-    offerUndo(`أُسند «${req.title}» بمهمة`, async () => { await store.actUpdate(T, req.id, before); await store.taskRemove(t.id); }, after);
+    offerUndo(`أُسند «${req.title}» بمهمة`, async () => { writeIn(store, council.id); await store.actUpdate(T, req.id, before); await store.taskRemove(t.id); }, after);
     after?.();
     return task;
   } catch (e) {

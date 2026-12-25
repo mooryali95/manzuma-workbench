@@ -267,6 +267,8 @@ async function undo(browser, vp) {
   check(live(a.w) && live(a.e) && a.k?.is_default_line, 'أُنشئ العمل والعميل والخط العام', JSON.stringify([!!a.w, !!a.e, a.k?.name]));
   let db = await undoIt();
   check(!live(by(db.projects, a.w.id)) && !live(by(db.entities, a.e.id)) && !live(by(db.concepts, a.k.id)), '«تراجع» يزيل الثلاثة', JSON.stringify([by(db.projects, a.w.id), by(db.entities, a.e.id), by(db.concepts, a.k.id)].map(live)));
+  /* الخط المحذوف لا يبقى محجوزاً بالفهرس الفريد (واحد لكل محفظة)، وإلا رُفضت أول إضافة أو نقل بعده */
+  check(by(db.concepts, a.k.id).is_default_line === false, 'والخط العام في المحذوفات بلا علمه');
   /* استُعمل العميل والخط قبل التراجع: يبقيان */
   await go(p, '#board?f_o=org_m');
   const b = await add('مشروع ثان', 'عميل ثان');

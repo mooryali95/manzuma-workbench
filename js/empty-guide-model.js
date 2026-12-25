@@ -25,7 +25,7 @@ export const GUIDES = {
   admin:     { need: 'works', text: '«الإدارة» مركز صيانة الأعمال والأرشيف والبيانات؛ الهيكل والوسوم أداتان في «التشغيل».', first: 'ابدأ بإضافة أول عمل ثم رتّبه من هنا.', act: 'new', label: NEW },
   snapshots: { need: 'works', text: '«اللقطات» صور مجمّدة للنطاق تعود إليها وتتحقّق منها بالبصمة.', first: 'اختر كياناً أو مجلساً أو محفظة ثم التقط أول لقطة.', act: 'href', href: '#snapshots', label: 'افتح اللقطات' },
   mine:      { need: 'works', text: '«مشاريعي» الأعمال التي تديرها أو تعمل في فريقها.', first: 'حين تُسند إليك إدارة عمل أو عضوية فريقه يظهر هنا.', act: 'href', href: '#today', label: 'اذهب إلى «اليوم»' },
-  tree:      { need: 'works', text: '«الشجرة الكبرى» كل المجالس ومحافظها وأعمالها في شجرة واحدة.', first: 'أضف أول عمل لتنمو الشجرة.', act: 'new', label: NEW },
+  tree:      { need: 'works', text: '«الشجرة» كل كيان بمجالسه ومحافظه ومفاهيمه وأعماله.', first: 'أضف أول عمل لتنمو الشجرة.', act: 'new', label: NEW },
   workbench: { need: 'formations', text: '«الورشة» تبيّن من يصنع ماذا عبر التشكيلات، بالسحب.', first: 'أنشئ أول تشكيل من «الإدارة».', act: 'href', href: '#admin?tab=workbench', label: 'افتح تشكيلات الإدارة', writer: true }
 };
 /* صفحة السجل الواحد لها رسالتها، وأدوات الإعداد (الهيكل، الوسوم، القوالب) تعمل قبل أول عمل */
@@ -47,7 +47,7 @@ export function hasData(need, state = {}) {
 export function emptyGuideFor(route, state, { canWrite = true } = {}) {
   const view = String(route || '').split('?')[0];
   /* S-1: الصفحة التي لها دليل خاص (المخاطر، اللقطات…) تتقدّم على قسمها */
-  const key = GUIDES[view] ? view : navKeyOf(route);
+  const key = view === 'councils' && /[?&]gv=tree(&|$)/.test(route) ? 'tree' : GUIDES[view] ? view : navKeyOf(route);
   if (!key || !GUIDES[key]) return null;
   if (OWN_EMPTY.has(view)) return null;
   const g = GUIDES[key];

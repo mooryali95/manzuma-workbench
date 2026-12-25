@@ -116,9 +116,9 @@ async function run(vp) {
   const leadTools = await page.$$eval('#tools-pop [data-optool]', xs => xs.map(x => x.dataset.optool).join(','));
   check(leadTools === 'structure,build,map,orbit,matrix', '⚙ في القيادة: صفحات القراءة', leadTools);
   await gotoHash(page, '#councils');
-  check(await subTabs(page) === 'entities*,councils,pf,brands', 'الكيانات: أربعة أزرار في الوضعين', await subTabs(page));
+  check(await subTabs(page) === 'entities*,councils,pf,brands,tree', 'الكيانات: خمسة أزرار في الوضعين', await subTabs(page));
   await gotoHash(page, '#seats');
-  check(await subTabs(page) === 'entities,councils*,pf,brands', 'المقاعد ← «كل المجالس»', await subTabs(page));
+  check(await subTabs(page) === 'entities,councils*,pf,brands,tree', 'المقاعد ← «كل المجالس»', await subTabs(page));
   check(await page.locator('#ops-banner').count() === 0, 'المقاعد: لا شريط «صفحة تشغيل»');
   check(await page.locator('#app-root [data-lead-page]').count() === 1 && await page.locator('[data-add-council], [data-cc-request]').count() === 0, 'المقاعد في القيادة للقراءة');
   await gotoHash(page, '#roadmap?view=board');
@@ -147,7 +147,7 @@ async function run(vp) {
     await page.keyboard.press('Escape');
   }
   await gotoHash(page, '#brands');
-  check(await subTabs(page) === 'entities,councils,pf,brands*', 'البراندات ← «كل البراندات» في القيادة', await subTabs(page));
+  check(await subTabs(page) === 'entities,councils,pf,brands*,tree', 'البراندات ← «كل البراندات» في القيادة', await subTabs(page));
   await gotoHash(page, '#home');
   await noHScroll('القيادة');
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/q2-lead-${vp.width}.png`, clip: { x: 0, y: 0, width: vp.width, height: vp.width < 500 ? 844 : 260 } });

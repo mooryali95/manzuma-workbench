@@ -24,7 +24,7 @@ const nameOf = (store, type, id) => {
   const F = store.full || {};
   const find = (arr, k = 'name_ar') => { const r = (arr || []).find(x => String(x.id) === String(id)); return r ? (r[k] || r.name || r.name_ar) : null; };
   if (type === 'org') return find(F.orgs);
-  if (type === 'council') return find(F.councils);
+  if (type === 'council') return nm(find(F.councils)) || null;
   if (type === 'portfolio') return find(F.portfolios);
   if (type === 'project') return find([...(F.products || []), ...(F.initiatives || []), ...(F.projects || [])], 'name');
   return null;

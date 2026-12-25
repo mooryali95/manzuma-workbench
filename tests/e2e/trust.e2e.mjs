@@ -218,7 +218,7 @@ try {
 
     /* (6) الأسماء والعرض */
     console.log('(6) الأسماء والعرض');
-    for (const h of ['#home', '#today', '#today?dk=queue', '#councils', '#councils?gv=councils&f_o=', '#councils?gv=pf&f_o=', '#councils?gv=brands&f_o=', '#org?o=org_m&f_o=org_m', '#orbit', '#matrix', '#resources', '#map?mt=rel', '#map?mt=graph', '#admin?tab=works', '#roadmap?pv=gantt', '#item?id=w_late5', '#item?id=w_arch', '#structure?fh=ok&f_o=']) {
+    for (const h of ['#home', '#today', '#today?dk=queue', '#councils', '#councils?gv=councils&f_o=', '#councils?gv=pf&f_o=', '#councils?gv=brands&f_o=', '#councils?gv=tree&f_o=', '#org?o=org_m&f_o=org_m', '#orbit', '#matrix', '#resources', '#map?mt=rel', '#map?mt=graph', '#admin?tab=works', '#roadmap?pv=gantt', '#item?id=w_late5', '#item?id=w_arch', '#structure?fh=ok&f_o=']) {
       await go(page, h);
       const t = await page.evaluate(() => document.body.innerText);
       check(!/المجلس الأمناء/.test(t), `${h}: «مجلس الأمناء»`, (t.match(/.{0,30}المجلس الأمناء.{0,20}/) || [''])[0]);
@@ -318,7 +318,7 @@ try {
       errs.length = 0; await go(page, h); await page.waitForTimeout(400);
       const t = await text(page, '#app-root');
       check(!errs.length && t.length > 40 && !/undefined/.test(t), `${h}: تُرسم بلا خطأ ولا undefined`, errs[0] || t.slice(0, 80));
-      if (h.includes('mt=tree')) check(await page.locator('.bt-node').count() > 3, 'الشجرة الكبرى: عقدها ظاهرة', await page.locator('.bt-node').count());
+      if (h.includes('mt=tree')) { await page.locator('[data-gt-all]').click(); check(await page.locator('[data-tree] [data-gt]').count() > 3, 'الشجرة: عقدها ظاهرة', await page.locator('[data-tree] [data-gt]').count()); }
     }
     check(!errs.length, 'لا أخطاء JavaScript', errs[0]);
     await ctx.close();

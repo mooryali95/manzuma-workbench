@@ -160,10 +160,10 @@ export async function openAccessModal({ store, auth }) {
             const v = d.choice[c.id] || 'inherit';
             const viaOrg = c.org_id != null && (d.orgChoice[c.org_id] || 'none') !== 'none';
             if (viaOrg) return `<label class="acc-council is-via-org"><span class="acc-c-name">${esc(c.icon || '🏛')} ${esc(nm(c.name_ar))}</span>
-              <select disabled aria-label="الدور في ${attr(c.name_ar)}"><option>عبر منحة الكيان</option></select></label>`;
+              <select disabled aria-label="الدور في ${attr(nm(c.name_ar))}"><option>عبر منحة الكيان</option></select></label>`;
             return `<label class="acc-council">
               <span class="acc-c-name">${esc(c.icon || '🏛')} ${esc(nm(c.name_ar))}</span>
-              <select data-council="${attr(c.id)}" aria-label="الدور في ${attr(c.name_ar)}">
+              <select data-council="${attr(c.id)}" aria-label="الدور في ${attr(nm(c.name_ar))}">
                 <option value="inherit"${v === 'inherit' ? ' selected' : ''}>بالدور العام (${esc(ROLE_INFO[d.role]?.label || '')})</option>
                 ${GRANTABLE.filter(r => RANK[r] < RANK[d.role]).map(r =>
                   `<option value="${r}"${v === r ? ' selected' : ''}>${esc(ROLE_INFO[r].label)} فقط</option>`).join('')}

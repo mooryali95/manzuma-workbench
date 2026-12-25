@@ -103,7 +103,8 @@ let navCount = 0;
 try { globalThis.addEventListener?.('hashchange', () => { navCount++; }); } catch {}
 export const navSeq = () => navCount;
 export function setUndoRepaint(fn) { undoRepaint = typeof fn === 'function' ? fn : null; }
-export function toastUndo(message, onUndo, { ms = 8000, label = 'تراجع' } = {}) {
+/* stay: يبقى حتى يُغلق (بقي شيء مطبّقاً جزئياً، و«تراجع» وحده يعيده) */
+export function toastUndo(message, onUndo, { ms = 8000, label = 'تراجع', stay = false } = {}) {
   const c = ensureContainer();
   const shownAt = navCount;
   const t = document.createElement('div');
@@ -115,7 +116,13 @@ export function toastUndo(message, onUndo, { ms = 8000, label = 'تراجع' } =
   c.appendChild(t);
   let timer, done = false;
   const out = () => { if (done) return; done = true; clearTimeout(timer); t.style.animation = 'toast-out 0.25s ease forwards'; setTimeout(() => t.remove(), 300); };
-  const arm = () => { clearTimeout(timer); timer = setTimeout(out, ms); };
+  const arm = () => { clearTimeout(timer); if (!stay) timer = setTimeout(out, ms); };
+  if (stay) {
+    const x = document.createElement('button');
+    Object.assign(x, { type: 'button', className: 'tu-btn', textContent: '✕' });
+    x.dataset.tuClose = ''; x.setAttribute('aria-label', 'أغلق التنبيه');
+    x.addEventListener('click', out); t.append(x);
+  }
   t.addEventListener('mouseenter', () => clearTimeout(timer));
   t.addEventListener('mouseleave', arm);
   btn.addEventListener('click', async () => {

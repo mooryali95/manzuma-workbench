@@ -21,7 +21,7 @@ import { exportStamp, compareCsv, compareCsvName } from '../snap-export-model.js
 
 const LIVE = 'live';
 const ENT_ORDER = ['org', 'council', 'portfolio', 'concept', 'item', 'phase'];
-const nameOfRow = (r) => (r?.data?.name_ar ?? r?.data?.name ?? r?.row_id ?? '');
+const nameOfRow = (r) => nm(r?.data?.name_ar ?? r?.data?.name ?? r?.row_id);
 const show = (v) => (v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v));
 const dayStr = (n) => (n == null ? '—' : n === 0 ? 'في موعده' : n > 0 ? `تأخر ${count(n, ['يوم', 'يومان', 'أيام', 'يوماً'])}` : `أبكر ${count(-n, ['يوم', 'يومان', 'أيام', 'يوماً'])}`);
 

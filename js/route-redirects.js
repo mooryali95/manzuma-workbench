@@ -8,14 +8,14 @@
  *     #councils بكيان مكتوب في الرابط · #entities · #seats · #reqs · #lenses · #brands بلا براند · #governance · #board?v=xmatrix|g=ckind
  *     ← زرّها في «الكيانات»، أو تبويبها في صفحة الكيان حين يسري كيان (levelOrg). و#councils وحده يكتب f_o= فتتفق الصفحة والشريط والذاكرة.
  *   • الملخص #home في القمة ولكل كيان؛ #lenses?lv=org يُحوَّل إليه.
- *   • الشجرة الكبرى صارت مفتاحاً داخل الخريطة (#map?mt=tree)؛ #tree و#tree?mode=big يُحوَّلان إليها،
+ *   • الشجرة زر في «الكيانات» (#councils?gv=tree) وتبويب في صفحة الكيان (tab=tree)؛ #map?mt=tree و#tree و#tree?mode=big يُحوَّلان إليها بفلاترها (f_*, hb, arch, q)،
  *     و#tree?mode=cards يبقى «كل المحافظ» كما كان (v6.61).
  *   • #matrix (المنتجات × البراندات) ليس مكرراً لمقارنة الكيانات فيبقى في «البراندات».
  *   • Q3 «الخطة صفحة واحدة»: #roadmap?view=board|plan|annual|formation ← #roadmap?pv=… (plan-unify-model.js)،
  *     و#roadmap بمعاملات الجانت ← pv=gantt. الملف التنفيذي ونظرة 2027 صفحتان وثيقتان باقيتان.
  *   • N4: «الوارد من MI» في قسم «الورش»: #admin?tab=archive&sub=mi ← #workshops?sub=mi.
  *   • T4 «صفحة المجلس»: #councils?f_c=ID (مجلس واحد) و#councils?council=ID و#seats?council=ID و#reqs?council=ID ← #council?id=ID[&sec=…].
- *   • T5 «بيت واحد لكل وظيفة»: الخرائط صفحة واحدة #map بثلاثة أوضاع (mt=tree|rel|graph)؛
+ *   • T5 «بيت واحد لكل وظيفة»: الخرائط صفحة واحدة #map بثلاثة أوضاع (حول عنصر، mt=rel، mt=graph)؛
  *     #relations ← #map?mt=rel، وmt=net القديم ← «حول عنصر» (#map بلا mt).
  */
 
@@ -40,19 +40,29 @@ function place(org, gv, p, extra = {}) {
   return { view: 'councils', params: { ...(gv ? { gv } : {}), ...listOf(rest), f_o: S(p.f_o).includes(',') ? p.f_o : '', ...extra } };
 }
 
+/* معاملات الخريطة ← الشجرة: [الباقي، { at }] */
+/* f_s=noplan: لا وسم حالة له في شريط السياق، فتنتقل الحالات كما هي إلى vs (شارة تُزال في الشجرة) */
+const HEALTH_OF = { plan: ['on_track', 'at_risk'] };
+const treeParams = (p) => {
+  const s = S(p.f_s).split(',').filter(Boolean), vs = s.includes('noplan') ? s.flatMap(v => HEALTH_OF[v] || [v]).join(',') : '';
+  return [without(p, 'mt', 'mode', 'key', ...(vs ? ['f_s'] : [])), { .../^(council|portfolio|concept|item):/.test(S(p.key)) ? { at: p.key } : {}, ...(vs ? { vs } : {}) }];
+};
+
 /**
  * redirectRoute(view, params, opts) → { view, params } أو null. كل تحويل قفزة واحدة: وجهته لا تُحوَّل.
+ * levelBrand: البراند الساري معه، لرابط شجرة بلا مستوى مكتوب (كان يبقى فيه).
  * levelOrg: الكيان الساري قبل التحويل (الرابط ثم الذاكرة، يحسبه الموجّه)؛ '' في القمة، وnull ← الكيان الواحد المكتوب في الرابط.
  */
-export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true, brandsEnabled = true, levelOrg = null } = {}) {
+export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true, brandsEnabled = true, levelOrg = null, levelBrand = '' } = {}) {
   const p = params || {};
   /* R5/T2: #tasks · #mine · #queue ← أقسام «اليوم» (#today?dk=…) في الوضعين */
   { const d = deskRedirect(view, p); if (d) return d; }
   /* R5: #admin?tab=structure|tags ← #build | #tags (في الوضعين؛ الأداتان صفحتا تشغيل) */
   if (view === 'admin' && ADMIN_TOOL_ROUTES[S(p.tab)]) return { view: ADMIN_TOOL_ROUTES[S(p.tab)], params: without(p, 'tab') };
   const org = !orgsEnabled ? '' : levelOrg ?? (S(p.f_o).includes(',') ? '' : S(p.f_o));
-  const toPortfolios = (o, extra) => (canSeePortfolios ? place(o, 'pf', p, extra)
-    : canSeeTree ? { view: 'map', params: { mt: 'tree', ...without(p, ...OLD, 'mt'), ...(o ? { f_o: o } : {}) } } : place(o, 'councils', p));
+  const toPortfolios = (o, extra) => place(o, canSeePortfolios ? 'pf' : canSeeTree ? 'tree' : 'councils', p, canSeePortfolios ? extra : {});
+  /* T4 «الشجرة»: الروابط القديمة قفزة واحدة إليها، والعنصر المفتوح (key) ← at؛ وبلا صلاحيتها «حول عنصر» */
+  if ((view === 'map' && S(p.mt) === 'tree') || (view === 'tree' && p.mode !== 'cards')) return canSeeTree ? place(org, 'tree', ...treeParams(levelBrand && orgsEnabled && !('f_o' in p) && !('f_b' in p) ? { ...p, f_b: levelBrand } : p)) : { view: 'map', params: without(p, 'mt', 'mode') };
   /* «الحوكمة» اسم مستعار قديم: محافظها «الأعمال» ومجالسها «كل المجالس» */
   if (view === 'governance') {
     return ['pf', 'portfolios'].includes(S(p.gt)) && canSeePortfolios ? { view: 'board', params: { ...without(p, 'gt'), ...(org ? { f_o: org } : {}) } } : place(org, 'councils', p);
@@ -73,13 +83,9 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
   if (view === 'relations') return { view: 'map', params: { mt: 'rel', ...without(p, 'mt') } };
   /* T5: معامل الوضع القديم mt=net («🗺 شبكة» = حول عنصر) ← الخريطة بلا mt */
   if (view === 'map' && S(p.mt) === 'net') return { view: 'map', params: without(p, 'mt') };
-  if (view === 'tree') {
-    if (p.mode === 'cards') {
-      const keep = {};
-      for (const [k, v] of Object.entries(p)) if (k.startsWith('f_')) keep[k] = v;
-      return canSeePortfolios || !canSeeTree ? { view: 'board', params: keep } : { view: 'map', params: { mt: 'tree', ...keep } };
-    }
-    return { view: 'map', params: { mt: 'tree', ...without(p, 'mode', 'mt') } };
+  if (view === 'tree') {   /* mode=cards */
+    const keep = Object.fromEntries(Object.entries(p).filter(([k]) => k.startsWith('f_')));
+    return canSeePortfolios || !canSeeTree ? { view: 'board', params: keep } : place(org, 'tree', keep);
   }
   /* T4: رابط صريح إلى مجلس واحد ← صفحته. القائمة (أكثر من مجلس، أو «X,» بقيت من قائمة) والفلتر الفارغ يبقيان على القائمة؛
      والمجلس المحفوظ في الذاكرة لا يصل إلى هنا: التحويل من معاملات الرابط وحدها قبل استعادة المحفوظ */
@@ -122,12 +128,14 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
 
 /* المسارات القديمة للاختبار والتوثيق: القديم ← الجديد */
 export const REDIRECTS = [
-  ['#tree', '#map?mt=tree'],
-  /* T5: الخرائط الثلاث صفحة واحدة بأوضاع */
+  ['#tree', '#councils?gv=tree&f_o='],
+  ['#map?mt=tree', '#councils?gv=tree&f_o='],
+  ['#map?mt=tree&f_o=o1&hb=b1', '#org?o=o1&f_o=o1&hb=b1&tab=tree'],
+  /* T5: الخريطة صفحة واحدة بأوضاع */
   ['#relations', '#map?mt=rel'],
   ['#relations?rl_a=1&rl_v=tree', '#map?mt=rel&rl_a=1&rl_v=tree'],
   ['#map?mt=net&key=council%3Ac1', '#map?key=council%3Ac1'],
-  ['#tree?mode=big', '#map?mt=tree'],
+  ['#tree?mode=big', '#councils?gv=tree&f_o='],
   ['#tree?mode=cards', '#board'],
   /* T4 ب «الكيان في الأعلى» (في القمة؛ وبكيان سارٍ ← صفحة الكيان) */
   ['#councils', '#councils?f_o='],
@@ -183,8 +191,8 @@ export function redirectHash(hash = '', opts = {}) {
   return '#' + r.view + (s ? '?' + s : '');
 }
 
-/* T5 «بيت واحد لكل وظيفة»: الخريطة صفحة واحدة (#map) بثلاثة أوضاع بأسماء مميزة في mt:
-     tree  «🌳 شجرة»            — الشجرة كاملة (mt=tree) أو حول عنصر (بلا mt، ?key=…: «ينتمي إلى · يتفرع منه»)
+/* T5 «بيت واحد لكل وظيفة»: الخريطة صفحة واحدة (#map) بأوضاع بأسماء مميزة في mt:
+     بلا mt «🌳 شجرة»           — حول عنصر (?key=…: «ينتمي إلى · يتفرع منه»)؛ والشجرة كاملة في «الكيانات» (T4)
      rel   «🔗 خريطة العلاقات»  — الأعمال المشتركة بين الكيانات بخطوطها (كانت #relations)
      graph «🕸 شبكة الكيانات»   — الكيانات ومجالسها ومحافظها وأعمالها (كانت «الشبكة»)
    الروابط تحمل كل المعاملات (والمستوى f_o/f_b)، والحالة في mt */
@@ -194,23 +202,22 @@ export const MAP_MODES = [
   { key: 'graph', icon: '🕸', label: 'شبكة الكيانات', hint: 'الكيانات ومجالسها ومحافظها وأعمالها في شبكة واحدة' }
 ];
 export const mapMode = (params = {}) => (S(params.mt) === 'graph' ? 'graph' : S(params.mt) === 'rel' ? 'rel' : 'tree');
-/* داخل «شجرة»: الشجرة كاملة (all) أو حول عنصر (focus) */
-export const mapTreeView = (params = {}) => (S(params.mt) === 'tree' ? 'all' : 'focus');
 export function mapToggleHrefs(params = {}) {
   const base = without(params || {}, 'mt', 'mode');
   const enc = (p) => { const q = new URLSearchParams(); for (const [k, v] of Object.entries(p)) if (v !== undefined && v !== null) q.set(k, v); const s = q.toString(); return '#map' + (s ? '?' + s : ''); };
-  return { tree: enc({ mt: 'tree', ...base }), focus: enc(base), rel: enc({ mt: 'rel', ...base }), graph: enc({ mt: 'graph', ...base }) };
+  /* الشجرة كاملة خارج الخريطة: كيان واحد ← تبويبه، والعنصر المعروض ← at */
+  const [rest, at] = treeParams(base), t = place(S(base.f_o).includes(',') ? '' : S(base.f_o), 'tree', rest, at);
+  return { tree: `#${t.view}?${new URLSearchParams(t.params)}`, focus: enc(base), rel: enc({ mt: 'rel', ...base }), graph: enc({ mt: 'graph', ...base }) };
 }
 const hrefAttr = (h) => h.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 export function mapToggleHtml(params = {}, { canSeeTree = true } = {}) {
   const m = mapMode(params), h = mapToggleHrefs(params);
-  /* «شجرة» تفتح الشجرة كاملة لمن يراها، وإلا «حول عنصر» (الخريطة بلا صلاحية «الشجرة») */
-  const href = { tree: canSeeTree ? h.tree : h.focus, rel: h.rel, graph: h.graph };
+  /* «شجرة» من وضع آخر تفتح الشجرة كاملة لمن يراها، وإلا «حول عنصر» */
+  const href = { tree: canSeeTree && m !== 'tree' ? h.tree : h.focus, rel: h.rel, graph: h.graph };
   const a = (M) => `<a class="tk-seg-btn${m === M.key ? ' on' : ''}" href="${hrefAttr(href[M.key])}" data-mt="${M.key}" title="${M.hint}"${m === M.key ? ' aria-current="true"' : ''}><span aria-hidden="true">${M.icon}</span> ${M.label}</a>`;
   const main = `<div class="tk-seg mp-mt" role="group" aria-label="وضع الخريطة">${MAP_MODES.map(a).join('')}</div>`;
   if (m !== 'tree' || !canSeeTree) return main;
-  const tv = mapTreeView(params);
-  const b = (k, hr, label) => `<a class="tk-seg-btn${tv === k ? ' on' : ''}" href="${hrefAttr(hr)}" data-tv="${k}"${tv === k ? ' aria-current="true"' : ''}>${label}</a>`;
+  const b = (k, hr, label) => `<a class="tk-seg-btn${k === 'focus' ? ' on' : ''}" href="${hrefAttr(hr)}" data-tv="${k}"${k === 'focus' ? ' aria-current="true"' : ''}>${label}</a>`;
   return main + `<div class="tk-seg mp-tv" role="group" aria-label="عرض الشجرة">${b('all', h.tree, 'الشجرة كاملة')}${b('focus', h.focus, 'حول عنصر')}</div>`;
 }
 

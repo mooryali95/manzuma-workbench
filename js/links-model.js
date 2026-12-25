@@ -5,6 +5,7 @@
  * المالية لا تمر عبر الرابط: الأماكن المرتبطة تعرض العمل بشارة 🔗 خارج العدّ والمجاميع.
  */
 
+import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { lifeOf } from './lifecycle-model.js';
 import { activeOn } from './governance-model.js';
 import { resolveHome } from './hierarchy-model.js';
@@ -113,7 +114,7 @@ function placeOfTarget(full, kind, id, councilsVisible, live, works) {
 
 /* اسم الهدف للعرض */
 export function targetName(full, kind, id) {
-  if (kind === 'council') return byId(full?.councils, id)?.name_ar || 'مجلس محذوف';
+  if (kind === 'council') return fixCouncilName(byId(full?.councils, id)?.name_ar) || 'مجلس محذوف';
   if (kind === 'portfolio') return byId(full?.portfolios, id)?.name_ar || 'محفظة محذوفة';
   if (kind === 'concept') { const c = byId(full?.concepts, id); return c?.name || c?.name_ar || 'مفهوم محذوف'; }
   if (kind === 'item') { const r = findWorkRow(full, id)?.row; return r?.name || r?.name_ar || 'عمل محذوف'; }
@@ -132,7 +133,7 @@ export function homeOf(full, item) {
   const pf = byId(full?.portfolios, pfId);
   const council = byId(full?.councils, itemCouncil(full, item));
   const concept = byId(full?.concepts, item.parent_id);
-  const parts = [pf?.name_ar || (concept && !concept.is_default_line ? concept.name : null), council?.name_ar].filter(Boolean);
+  const parts = [pf?.name_ar || (concept && !concept.is_default_line ? concept.name : null), fixCouncilName(council?.name_ar)].filter(Boolean);
   return { label: parts.join(' · ') || 'بلا موطن', portfolioId: pf ? String(pf.id) : null, councilId: council ? String(council.id) : null,
     href: pf ? targetHref('portfolio', pf.id) : council ? targetHref('council', council.id) : null };
 }
@@ -208,11 +209,11 @@ const normQ = (s) => String(s || '').replace(/[أإآٱ]/g, 'ا').replace(/ة/g,
 export function linkCandidates(full = {}, q = '', { item = null, limit = 30 } = {}) {
   const k = normQ(q);
   const home = item ? homeOf(full, item) : null;
-  const cname = new Map((full.councils || []).map(c => [String(c.id), c.name_ar || c.name || '']));
+  const cname = new Map((full.councils || []).map(c => [String(c.id), fixCouncilName(c.name_ar || c.name)]));
   const out = [];
   for (const c of (full.councils || []).filter(c => live(c) && !c._virtual && c.status !== 'archived')) {
     if (home && String(home.councilId) === String(c.id)) continue;
-    out.push({ key: 'council:' + c.id, kind: 'council', id: String(c.id), name: c.name_ar || c.name || '', sub: 'مجلس', icon: '🏛' });
+    out.push({ key: 'council:' + c.id, kind: 'council', id: String(c.id), name: fixCouncilName(c.name_ar || c.name), sub: 'مجلس', icon: '🏛' });
   }
   for (const p of (full.portfolios || []).filter(p => live(p) && p.status !== 'archived')) {
     if (home && String(home.portfolioId) === String(p.id)) continue;

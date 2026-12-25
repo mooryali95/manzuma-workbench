@@ -14,7 +14,7 @@
  *   #workbench[?concept=ID]       → Formations workbench
  *   #workshops · #workshop?id=    → ورش العمل (W1)
  *   #map?mt=rel&rl_*=…            → خريطة العلاقات (S-3؛ T5: وضع في الخريطة، و#relations يُحوَّل)
- *   #councils[?gv=councils|pf|brands] → «الكيانات» كلها؛ و#org?o=ID[&tab=] → صفحة الكيان
+ *   #councils[?gv=councils|pf|brands|tree] → «الكيانات» كلها؛ و#org?o=ID[&tab=] → صفحة الكيان
  *   #reqs?tpl=1                   → قوالب متطلبات المجالس (U4)
  *   #resources[?rt=&rid=]         → الموارد: الأفراد والجهات (U2)
  *   #orbit[?c=ID[&pf=ID]]         → المدار
@@ -34,7 +34,6 @@ import { canOpenView, canOpenHref } from './view-guard.js';
 import { badgeFilterRoute } from './badges-model.js';   /* V3 */
 import { syncEmptyGuide } from './components/empty-guide.js';   /* N5 */
 import { renderWorkbench } from './views/workbench.js';
-import { renderTree } from './views/tree.js';
 import { renderCouncils } from './views/councils.js';
 import { renderOrbit } from './views/orbit.js';
 import { renderTasks } from './views/tasks.js';
@@ -77,7 +76,7 @@ import { contextFilter } from './health-model.js';   /* R3 */
 import { renderContextBar, bindContextTags } from './components/context-bar.js';   /* R3 */
 import { visibleOrg } from './components/board-context.js';
 import { resolveScope, setScope, hashRoute, effectiveParams } from './scope.js';
-import { setDisplayScope } from './terms.js';   /* T3 «لغة واحدة» */
+import { setDisplayScope, fixCouncilName } from './terms.js';   /* T3 «لغة واحدة» */
 import { applyLevel, resolveLevel, urlLevel, levelRouteParams, orgsList, switchToast, sameLevel, levelName, brandScopeCouncilIds, OUTSIDE_VIEWS, WORK_VIEWS, workHome, workLevel, workRouteParams, openedPlace, awayNote, outsideNote, coherentPageFilters, listValue, asList, portfolioScopeParams, liveOrg } from './level-model.js';   /* V1 */
 import { councilsWithoutOrg, bannerText } from './data-setup-model.js';   /* S4 */
 import { renderLevelBar } from './components/level-bar.js';   /* V1 */   /* U1 */   /* v6.61، v6.64، v6.71 */
@@ -220,7 +219,7 @@ class Router {
     let { view, params } = this.currentRoute;
     /* v6.65: الروابط القديمة ← تبويبها في «الإدارة» مع كل معاملات النطاق (replace فلا يدور زر الرجوع) */
     const adm = redirectLegacy(view, params);
-    const legacy = adm || redirectRoute(view, params, (() => { const g = guardAuth(); return { canSeePortfolios: !g || g.canSee('portfolios'), canSeeTree: !g || g.canSee('tree'), orgsEnabled: !!store.orgsEnabled, brandsEnabled: !!store.brandsEnabled, levelOrg: routeOrg(view, params) }; })());   /* S5: دمج المكرر؛ T4: بالكيان الساري */
+    const legacy = adm || redirectRoute(view, params, (() => { const g = guardAuth(); return { canSeePortfolios: !g || g.canSee('portfolios'), canSeeTree: !g || g.canSee('tree'), orgsEnabled: !!store.orgsEnabled, brandsEnabled: !!store.brandsEnabled, levelOrg: routeLevel(view, params).orgId || '', levelBrand: routeLevel(view, params).brandId || '' }; })());   /* S5: دمج المكرر؛ T4: بالكيان الساري */
     if (legacy) {
       try { history.replaceState(history.state, '', location.pathname + location.search + (adm ? hashOf(legacy) : routeHash(legacy))); } catch {}
       this.currentRoute = legacy;
@@ -314,18 +313,6 @@ class Router {
     /* v6.65: «الإدارة» للكاتب والمالك والمقترح، وللمشاهد الذي يرى الهيكل (تبويبات للقراءة)؛
        حصر التبويبات (الحوكمة للمالك، وإصلاحات البيانات له) داخل renderAdmin */
     const ga = guardAuth();   /* V2: الوضع المحلي بحصر mw-local-access */
-    /* S5: الشجرة داخل الخريطة تحتاج صلاحية «الشجرة»؛ من يرى المحافظ وحدها يُعاد إلى «شبكة» */
-    if (ga && view === 'map' && params.mt === 'tree' && !ga.canSee('tree')) {
-      const { mt: _mt, ...rest } = params;
-      if (ga.canSee('portfolios')) {
-        try { history.replaceState(history.state, '', location.pathname + location.search + routeHash({ view: 'map', params: rest })); } catch {}
-        this.currentRoute = { view: 'map', params: rest };
-        return this.render(arrive);
-      }
-      toastInfo('هذه الصفحة غير متاحة لحسابك');
-      this.navigate(ga.firstAllowedView());
-      return;
-    }
     if (!canOpenView(view, params, ga, store)) {
       const fallback = ga.firstAllowedView();
       toastInfo('هذه الصفحة غير متاحة لحسابك');
@@ -494,9 +481,6 @@ class Router {
       case 'matrix':                                  /* v6.11 */
         renderMatrix(this.appRoot, store, this, params);
         break;
-      case 'tree':
-        renderTree(this.appRoot, store, this, params);
-        break;
       case 'portfolio':
         renderPortfolioDetail(this.appRoot, store, this, params);
         break;
@@ -555,9 +539,9 @@ class Router {
 }
 
 /* T4: الكيان الساري قبل التحويل: المكتوب في الرابط، وإلا المستوى المحفوظ ('' في القمة، ومع عدة كيانات) */
-function routeOrg(view, params) {
-  if (!store?.orgsEnabled || !store.full) return '';
-  try { return resolveLevel(view, 'f_o' in params ? params : effectiveParams(params), store.full).orgId || ''; } catch { return ''; }
+function routeLevel(view, params) {
+  if (!store?.orgsEnabled || !store.full) return {};
+  try { return resolveLevel(view, 'f_o' in params ? params : effectiveParams(params), store.full) || {}; } catch { return {}; }
 }
 /* كيان في الرابط لا يراه هذا الحساب: لا يُذكر اسمه في المسار ولا العنوان ولا شريط المستوى ولا الإشعار */
 const seenLevel = (lv) => (lv?.orgId && store.orgById(lv.orgId) && !visibleOrg(store, lv.orgId) ? { orgId: null, brandId: null } : lv);
@@ -1147,7 +1131,7 @@ function syncCouncilTitle() {
   const rowEl = document.getElementById('level-row');
   if (rowEl) rowEl.hidden = !(full && store.orgsEnabled);
   syncSetupBanner(view, full, outside || detail);
-  document.title = documentTitle([pageName(hidden ? 'org' : location.hash.slice(1), full, { access: navAccess(), orgs: !!store?.orgsEnabled, brands: !!store?.brandsEnabled }), detail ? '' : filter ? filter.text : levelName(full, level)], APP.brand);
+  document.title = documentTitle([fixCouncilName(pageName(hidden ? 'org' : location.hash.slice(1), full, { access: navAccess(), orgs: !!store?.orgsEnabled, brands: !!store?.brandsEnabled })), detail ? '' : filter ? filter.text : levelName(full, level)], APP.brand);
   window._markActiveNav?.();   /* V2: روابط التبويبات بالمستوى */
 }
 /* V1: اختيار مستوى من الشريط: يبقى في التبويب نفسه، وصفحات التفاصيل تعود إلى ما يناسب المستوى */
@@ -1214,7 +1198,7 @@ function pickLevel(lv, { byBar = true } = {}) {
 /* R3: تغيير السياق: يُحفظ ثم يُكتب في الرابط (بقية المعاملات كما هي، ولو فارغة كـf_o=) */
 /* مجالس تحصر الصفحة فعلاً (لتنبيه تعارضها مع وسم المجلس): مجلس الصفحة نفسه، أو f_c حيث يُقرأ. صفحة الكيان والملخص و«الكيانات» وأزرارها لا تحصر به وإن حمله الرابط، إلا «كل المجالس» (gv=councils) */
 const NO_FC = new Set(['org', 'portfolio', 'home', 'board']);
-const pageCouncilsOf = (view, params) => (view === 'council' ? [String(params.id || '')] : NO_FC.has(view) && !(view === 'org' && ['councils', 'portfolios'].includes(params.tab)) || (view === 'councils' && params.gv !== 'councils') ? [] : String(params.f_c || '').split(',')).filter(Boolean);
+const pageCouncilsOf = (view, params) => (view === 'council' ? [String(params.id || '')] : NO_FC.has(view) && !(view === 'org' && ['councils', 'portfolios', 'tree'].includes(params.tab)) || (view === 'councils' && !['councils', 'tree'].includes(params.gv)) ? [] : String(params.f_c || '').split(',')).filter(Boolean);
 const CTX_VIEWS = new Set(['home', 'board', 'councils', 'org', 'roadmap', 'today']);   /* T4: وصفحة الكيان */
 function goContext(next) {
   const [v, qs = ''] = location.hash.slice(1).split('?');
@@ -1223,6 +1207,7 @@ function goContext(next) {
   rememberContext(next);
   const q = new URLSearchParams(qs);
   for (const k of CTX_PARAMS) q.delete(k);
+  if (q.get('at') && history.state?.mwAt === q.get('at')) q.delete('at');   /* وصل إليه من قبل: تغيير السياق لا يقفز إليه */
   for (const [k, val] of Object.entries(contextParams(next))) q.set(k, val);
   const str = q.toString();
   location.hash = (v || 'home') + (str ? '?' + str : '');
