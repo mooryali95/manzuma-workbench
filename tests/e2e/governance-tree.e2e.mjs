@@ -154,6 +154,9 @@ async function view(width, mode) {
   /* فرع أطول من الشاشة: صف الأب يظهر لا طرف فرعه، ولا صف تحت الشريط السفلي */
   await go(TOP, SEL); await all(); await row('o:org_m').focus(); await press('Home');
   { const hidden = []; for (let i = 0; i < 45; i++) { const k = await press('ArrowDown'); if (!await P.seen(k)) hidden.push(k); } check(!hidden.length, '↓ خمساً وأربعين مرة: الصف المركَّز ظاهر دائماً', hidden.slice(0, 4).join());
+    if (width < 500) { const tag = await page.addStyleTag({ content: '.main-nav{ min-height:104px !important; }' }), under = [];   /* خط الهاتف المكبَّر: شريط سفلي أعلى */
+      for (const key of ['ArrowUp', 'ArrowDown']) for (let i = 0; i < 20; i++) { const k = await press(key); if (!await P.seen(k)) under.push(k); }
+      check(!under.length, 'وكذلك وشريط الهاتف أعلى (خط مكبَّر)', under.slice(0, 4).join()); await tag.evaluate(x => x.remove()); }
     await page.setViewportSize({ width, height: 420 }); await row('l:pf:pf_m_exec:w_a_exec_ok').evaluate(x => { x.focus({ preventScroll: true }); x.firstElementChild.scrollIntoView({ block: 'center', behavior: 'instant' }); });
     const gone = !await P.seen('pf:pf_m_exec'), at = await press('ArrowRight');
     check(gone && at === 'pf:pf_m_exec' && await P.seen(at), '→ إلى أب خارج الشاشة وفرعه أطول منها: صفه يظهر', at); await page.setViewportSize({ width, height: 844 }); }

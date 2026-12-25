@@ -259,6 +259,8 @@ body.dd-open{ overflow:hidden; }
 .gt .gear-btn{ min-inline-size:32px; min-block-size:32px; } .gt .gear{ margin-block-start:2px; } .t-org > .gt-row > .gear{ margin-block-start:7px; }
 @media (max-width:760px){
   .gt-card{ padding:var(--s-2); }
+  /* أول الشجرة في الشاشة الأولى بخط المنصة نفسه: التاريخ والفراغات تفسح له */
+  .cn-page[data-cn-view="tree"] .cn-head{ margin-block-end:var(--s-2); } .cn-page[data-cn-view="tree"] .db-date{ display:none; }
   /* صفّان فقط: البحث و«العروض»، ثم شريط يُمرَّر أفقياً؛ فيظهر أول الشجرة بلا تمرير */
   .gt .fp-row{ gap:6px; } .gt .fp-search{ flex:1 1 0; } .gt .fp-search input{ min-height:42px; }
   .gt .fp-tail{ order:1; flex:0 0 auto; width:auto; margin:0; } .gt .fp-tail:not(:has(.fp-clear)) .fp-count{ display:none; }

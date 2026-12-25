@@ -186,7 +186,15 @@ function addGears(host, o) {
   const on = host.querySelector('[role="treeitem"][tabindex="0"]');
   if (on) activate(host, on);
 }
-const showRow = (li, block = 'nearest') => li.firstElementChild.scrollIntoView({ block, behavior: 'instant' });
+/* nearest يُحسب هنا: المتصفحات الأقدم (Chromium 141 مثلاً) لا تطبّق هامش التمرير على صف ظاهر جزئياً، فيبقى تحت شريط الهاتف؛ وارتفاع الشريط يُقاس لأنه يكبر بخط المستخدم */
+function showRow(li, block = 'nearest') {
+  const row = li.firstElementChild;
+  if (block !== 'nearest') { row.scrollIntoView({ block, behavior: 'instant' }); return; }
+  const r = row.getBoundingClientRect(), nav = document.querySelector('.main-nav'), fixed = nav && getComputedStyle(nav).position === 'fixed' && nav.offsetHeight;
+  const top = parseFloat(getComputedStyle(row).scrollMarginTop) || 0, low = (fixed ? nav.getBoundingClientRect().top : innerHeight) - 16;
+  const by = r.top < top ? r.top - top : r.bottom > low ? Math.min(r.bottom - low, r.top - top) : 0;
+  if (by) scrollBy({ top: by, behavior: 'instant' });
+}
 /* بعد أي فعل: الصف في الشجرة المعروضة الآن (قد تكون الصفحة رُسمت من جديد)، مفتوح الطريق ظاهراً وعليه التركيز.
    other: صف بديل إن غادر هذه الشجرة · part: زر داخل الصف يأخذ التركيز بدله */
 function land(key, other = '', part = '', opened = false) {
