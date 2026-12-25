@@ -54,13 +54,16 @@ export function coalesce(queue, entry) {
     return ops;
   }
   if (entry.op === 'update') {
-    const create = live.find(e => e.op === 'create');
-    if (create) {
+    const create = live.find(e => e.op === 'create'), prev = live.filter(e => e.op === 'update').pop(), into = prev || create;
+    /* تعديل يشير إلى سجل أُنشئ في الطابور بعد المدخل السابق لا يُدمج فيه: يُضاف بعده، وإلا وصل الخادم قبل ما يشير إليه.
+       ومتى وُجد تعديل لاحق للإنشاء فالدمج فيه هو، فلا تغلب قيمته الأقدم */
+    const refs = FK_FIELDS.map(f => entry.payload?.[f]).filter(v => v != null && v !== '').map(String);
+    if (into && queue.some(e => e.op === 'create' && e.seq > into.seq && refs.includes(e.key))) return ops;
+    if (create && !prev) {
       ops.put.push({ ...create, payload: { ...create.payload, ...entry.payload } });
       ops.add = null;
       return ops;
     }
-    const prev = live.filter(e => e.op === 'update').pop();
     if (prev) {
       const payload = { ...prev.payload, ...entry.payload };
       const fields = { ...entry.base?.fields, ...prev.base?.fields };   /* الأقدم يغلب */
@@ -229,10 +232,10 @@ export function defaultsFor(table, now = new Date().toISOString()) {
   return d;
 }
 
-/* المراجع (FK) في حمولة الإنشاء: إنشاء يعتمد على مفتاح فاشل يُحجب معه */
+/* المراجع (FK) في حمولة الإنشاء والتعديل: ما يعتمد على مفتاح فاشل يُحجب معه */
 export const FK_FIELDS = ['org_id', 'council_id', 'portfolio_id', 'concept_id', 'formation_id', 'parent_id', 'parent_item_id', 'brand_id', 'link_id', 'item_id', 'individual_id', 'entity_id'];
 export function refsOf(entry) {
-  const p = entry.op === 'create' ? entry.payload : (entry.op || '').startsWith('member') || (entry.op || '').startsWith('fent') ? entry.payload : null;
+  const p = ['create', 'update'].includes(entry.op) ? entry.payload : (entry.op || '').startsWith('member') || (entry.op || '').startsWith('fent') ? entry.payload : null;
   if (!p) return [];
   return FK_FIELDS.map(f => p[f]).filter(v => v != null && v !== '').map(String);
 }

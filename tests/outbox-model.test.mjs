@@ -111,6 +111,30 @@ test('applyToState: الإسقاط التفاؤلي', () => {
   assert.equal(full.formation_members.length, 1);
 });
 
+/* move-1: النقل يشير إلى خط أُنشئ في الطابور بعد أول تعديل للعمل */
+const up = (key, payload, fields) => M.makeEntry({ op: 'update', table: 'projects', key, payload, base: { updated_at: 't0', fields } });
+const line = (id, pf) => M.makeEntry({ op: 'create', table: 'concepts', key: id, payload: { id, portfolio_id: pf, is_default_line: true } });
+const queued = (list) => list.reduce((q, e) => M.applyOps(q, M.coalesce(q, e)), []);
+const shape = (q) => q.map(e => [e.op, e.key, e.payload.parent_id ?? e.payload.name ?? '']);
+test('coalesce: تعديل يشير إلى سجل أُنشئ بعد المدخل السابق يبقى بعده (تعديل ثم نقل، ونقل ثم نقل، وإضافة ثم نقل)', () => {
+  assert.deepEqual(shape(queued([up('w', { name: 'ب' }, { name: 'أ' }), line('n1', 'p1'), up('w', { parent_id: 'n1' }, { parent_id: 'old' })])),
+    [['update', 'w', 'ب'], ['create', 'n1', ''], ['update', 'w', 'n1']], 'تعديل ثم نقل');
+  assert.deepEqual(shape(queued([line('n1', 'p1'), up('w', { parent_id: 'n1' }, { parent_id: 'old' }), line('n2', 'p2'), up('w', { parent_id: 'n2' }, { parent_id: 'n1' })])),
+    [['create', 'n1', ''], ['update', 'w', 'n1'], ['create', 'n2', ''], ['update', 'w', 'n2']], 'نقل ثم نقل');
+  const add = M.makeEntry({ op: 'create', table: 'projects', key: 'w', payload: { id: 'w', parent_id: 'old' } });
+  const q = queued([add, line('n1', 'p1'), up('w', { parent_id: 'n1' }, { parent_id: 'old' })]);
+  assert.deepEqual(shape(q), [['create', 'w', 'old'], ['create', 'n1', ''], ['update', 'w', 'n1']], 'إضافة ثم نقل');
+  /* وما بعده يُدمج في التعديل اللاحق لا في الإنشاء، والتراجع يُسقطه وحده */
+  const q2 = M.applyOps(q, M.coalesce(q, up('w', { name: 'ج', parent_id: 'x' }, { name: 'أ', parent_id: 'n1' })));
+  assert.deepEqual(q2.map(e => [e.op, e.key, e.payload.parent_id ?? '', e.payload.name ?? '']), [['create', 'w', 'old', ''], ['create', 'n1', '', ''], ['update', 'w', 'x', 'ج']]);
+  assert.deepEqual(shape(M.applyOps(q, M.coalesce(q, up('w', { parent_id: 'old' }, { parent_id: 'n1' })))), [['create', 'w', 'old'], ['create', 'n1', '']]);
+});
+test('coalesce: الدمج المعتاد باقٍ: إشارة إلى سجل قائم، أو إلى إنشاء أسبق من المدخل', () => {
+  assert.equal(queued([up('w', { name: 'ب' }, { name: 'أ' }), line('n1', 'p1'), up('w', { parent_id: 'server' }, { parent_id: 'old' })]).length, 2);
+  const q = queued([line('n1', 'p1'), up('w', { name: 'ب' }, { name: 'أ' }), up('w', { parent_id: 'n1' }, { parent_id: 'old' })]);
+  assert.equal(q.length, 2); assert.deepEqual(q[1].payload, { name: 'ب', parent_id: 'n1' });
+});
+
 /* ─── المشغّل ─── */
 function fakeRemote(rows = {}) {
   const log = [];
@@ -164,6 +188,38 @@ test('المشغّل: خطأ الشبكة يوقف التمريرة ويجدول
   await runReplay({ outbox: o, remote, userId: 'u', now: () => Date.now() + 120000 });
   assert.equal(o.count(), 0);
   assert.deepEqual(remote.log, [['create', 'b']]);
+});
+
+test('move-1: النقل بعد تعديل يصل كاملاً: الخط قبل العمل الذي يشير إليه', async () => {
+  const remote = fakeRemote({ w: { id: 'w', name: 'أ', parent_id: 'old', updated_at: 't0' }, old: { id: 'old' } });
+  const plain = remote.update;
+  remote.update = (t, id, p) => { if (p.parent_id && !remote.rows[p.parent_id]) throw { code: '23503', message: 'violates foreign key' }; return plain(t, id, p); };
+  const o = await ob([up('w', { name: 'ب' }, { name: 'أ' }), line('n1', 'p1'), up('w', { parent_id: 'n1' }, { parent_id: 'old' })]);
+  const r = await runReplay({ outbox: o, remote, userId: 'u' });
+  assert.deepEqual([r.applied, r.failed, r.conflicts.length, o.count()], [3, 0, 0, 0]);
+  assert.deepEqual([remote.rows.w.name, remote.rows.w.parent_id], ['ب', 'n1']);
+});
+test('move-1: أنشأ غيرنا خط المحفظة العام في الأثناء (23505): ما يشير إلى خطنا يتحول إليه، ولا عمل يشير إلى معرّف لا وجود له', async () => {
+  const setup = async (found) => {
+    const remote = fakeRemote({ w: { id: 'w', parent_id: 'old', updated_at: 't0' }, theirs: { id: 'theirs', portfolio_id: 'p1', is_default_line: true } });
+    remote.fail.set('n1', { code: '23505', message: 'duplicate key value violates unique constraint "uq_wb_concepts_default_line"' });
+    remote.findDefaultLine = async (pf) => (found ? Object.values(remote.rows).find(x => x.is_default_line && x.portfolio_id === pf) : null);
+    const o = await ob([line('n1', 'p1'), up('w', { parent_id: 'n1' }, { parent_id: 'old' }), line('n2', 'p2'), up('w', { parent_id: 'n2' }, { parent_id: 'n1' })]);
+    return { remote, o, r: await runReplay({ outbox: o, remote, userId: 'u' }) };
+  };
+  const a = await setup(true);
+  assert.deepEqual(a.remote.log, [['update', 'w'], ['create', 'n2'], ['update', 'w']]);
+  assert.deepEqual([a.r.failed, a.r.conflicts.length, a.o.count(), a.remote.rows.w.parent_id], [0, 0, 0, 'n2']);
+  /* تعذّرت قراءة خطهم: الإنشاء يفشل بسببه بالعربية، والعمل ينتظر ولا يُرسل */
+  const b = await setup(false);
+  assert.equal(b.remote.rows.w.parent_id, 'old');
+  assert.deepEqual(b.o.list().map(e => [e.key, e.status]), [['n1', 'failed'], ['w', 'pending'], ['w', 'pending']]);
+  assert.match(b.o.list()[0].lastError, /خط المحفظة العام/);
+  /* وإنشاؤنا الذي وصل من قبل يبقى نجاحاً */
+  b.remote.rows.n1 = { id: 'n1' };
+  await b.o.put({ ...b.o.list()[0], status: 'pending' });
+  await runReplay({ outbox: b.o, remote: b.remote, userId: 'u' });
+  assert.deepEqual([b.o.count(), b.remote.rows.w.parent_id], [0, 'n2']);
 });
 
 test('المشغّل: التعارض، وinflight يعود pending، والمصادقة، ومستخدم آخر لا يُعاد', async () => {
