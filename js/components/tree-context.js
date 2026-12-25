@@ -72,7 +72,7 @@ export function treeOf(store, B, { access: mine = null, archived = false, orgVer
   const orgs = orgVerdicts?.() || new Map();
   const verdictAt = (n) => {
     const card = n.type === 'org' && orgs.get(n.id), v = card?.head ? card : tallyVerdict(n.tally, filteredName(nameAtLevel(full, level, n.name)));
-    return { tone: v.tone, text: v.text.slice(Math.max(0, v.text.indexOf(v.head))) + (v.head && v.text.includes(TAGGED) ? TAGGED : '') };
+    return { tone: v.tone, text: (v.short ?? v.text) + (v.head && v.text.includes(TAGGED) ? TAGGED : '') };
   };
   return { forest, seats, verdict, verdictAt, orgNameOf,
     dimOf: (n) => (counted.has(S(n.row.id)) ? '' : dead.has(n.row) ? 'archived' : countedWork(n.row) ? 'out' : 'done'),

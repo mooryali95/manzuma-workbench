@@ -31,30 +31,35 @@ export function execCounts({ tally = null, queue = 0, counts = null } = {}) {
 /* P1a «حكم واحد»: جملة الحكم الواحدة لكل نطاق (المنظومة، الكيان، المجلس، المحفظة) في كل صفحة وفي الوضعين.
    «تحتاج تدخلك» (أحمر) إن تأخر ربع الأعمال أو أكثر، وإلا «على المسار»؛ وبنود الطابور وحدها لا تُحمِّر الحكم:
    «على المسار، مع 7 بنود تحتاج انتباهك». المتأخر والمعرّض يُذكران دائماً إن وُجدا، فلا تناقض الجملة الأرقام بجوارها.
-   { tone, icon, head, text } — الفعل يتبع الاسم: «المجلس … يحتاج» و«المنظومة تحتاج». */
+   { tone, icon, head, text, short } — short: الجملة بلا اسم المكان، لما يُكتب الاسم فوقه. الفعل يتبع الاسم: «المجلس … يحتاج» و«المنظومة تحتاج». */
 export const VERDICT_ICON = { red: '🔴', amber: '🟠', green: '🟢' };
 const works2 = (n) => (n === 2 ? 'عملين' : count(n, 'work'));   /* بعد «مع» */
 const needsYou = (n) => agree(n, ['يحتاج', 'يحتاجان', 'تحتاج', 'يحتاج']) + ' انتباهك';
 /* نطاق بلا أعمال ولا بنود: لا «على المسار» لما لا شيء فيه */
-const emptyVerdict = () => ({ tone: 'muted', icon: '⚪', head: 'لا أعمال', text: emptyScopeText() });
+const emptyVerdict = () => ({ tone: 'muted', icon: '⚪', head: 'لا أعمال', text: emptyScopeText(), short: emptyScopeText() });
 /* بلا صلاحية «المحافظ» الأعمال محجوبة: لا حكم ولا «0 متأخر»، بل يُقال إنها غير متاحة (والبنود الأخرى تُذكر) */
 export const HIDDEN_WORKS = 'أعمال المحافظ غير متاحة لحسابك';
 const itemsN = (n) => (n === 2 ? 'بندين' : count(n, ['بند', 'بندان', 'بنود', 'بنداً']));
-export const hiddenVerdict = (need = 0) => ({ tone: 'muted', icon: '⚪', head: '', hidden: true,
-  text: HIDDEN_WORKS + (N(need) ? `، ولديك ${count(N(need), ['بند', 'بندان', 'بنود', 'بنداً'])} ${needsYou(N(need))}` : '') });
-/* نطاق كل أعماله موقوفة: لا متأخر ولا «على المسار» */
-const pausedVerdict = (who) => ({ tone: 'muted', icon: '⚪', head: 'موقوف', text: `${who}: موقوف، كل الأعمال موقوفة` });
+export const hiddenVerdict = (need = 0) => {
+  const text = HIDDEN_WORKS + (N(need) ? `، ولديك ${count(N(need), ['بند', 'بندان', 'بنود', 'بنداً'])} ${needsYou(N(need))}` : '');
+  return { tone: 'muted', icon: '⚪', head: '', hidden: true, text, short: text };
+};
+/* نطاق كل أعماله موقوفة: لا متأخر ولا «على المسار»، وإن انتظرتك فيه بنود ذُكرت (كهرماني) */
+const pausedVerdict = (who, need) => {
+  const tone = need ? 'amber' : 'muted', short = 'موقوف، كل الأعمال موقوفة' + (need ? `، مع ${itemsN(need)} ${needsYou(need)}` : '');
+  return { tone, icon: need ? VERDICT_ICON.amber : '⚪', head: 'موقوف', text: `${who}: ${short}`, short };
+};
 /* works: عدد أعمال النطاق (null = غير معروف)؛ need: null = لم يُحسب (نطاق بلا طابور)، فلا يُنفى ما لم يُعدّ */
 export function execVerdict({ late = 0, risk = 0, need = 0, paused = 0 } = {}, works = null, scopeName = 'المنظومة') {
   const noNeed = need != null;
   late = N(late); risk = N(risk); need = N(need);
   if (works != null && !N(works) && !late && !risk && !need) return emptyVerdict();
   const who = String(scopeName || 'المنظومة');
-  if (N(works) && N(paused) === N(works) && !late && !risk && !need) return pausedVerdict(who);
+  if (N(works) && N(paused) === N(works) && !late && !risk) return pausedVerdict(who, need);
   const off = late > 0 && late * 4 >= Math.max(1, N(works));
   const tone = off ? 'red' : late || risk || need ? 'amber' : 'green';
   const head = off ? (/^(ال)?مجلس(\s|$)/.test(who) ? 'يحتاج تدخلك' : 'تحتاج تدخلك') : 'على المسار';
-  const out = (tail) => ({ tone, icon: VERDICT_ICON[tone], head, text: `${who} ${head}، ${tail}` });
+  const out = (tail) => ({ tone, icon: VERDICT_ICON[tone], head, text: `${who} ${head}، ${tail}`, short: `${head}، ${tail}` });
   if (!late && !risk && !need) return out('بلا أعمال متأخرة' + (noNeed ? ' ولا شيء يحتاج انتباهك' : ''));
   if (late) return out(`مع ${works2(late)} ${agree(late, ['متأخر', 'متأخرين', 'متأخرة', 'متأخراً'])}${need ? ' ' + needsYou(late) : ''}`);
   if (risk) return out(`مع ${works2(risk)} ${agree(risk, ['معرّض', 'معرّضين', 'معرّضة', 'معرّضاً'])} للخطر${need ? ' ' + needsYou(risk) : ''}`);
