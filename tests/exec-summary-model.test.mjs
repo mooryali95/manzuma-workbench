@@ -1,7 +1,7 @@
 /* R2: نموذج «الملخص التنفيذي» (js/exec-summary-model.js): جملة الحكم، الأرقام الثلاثة = عدّاد المستوى وطابور القرار، سقف الكتل */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { execVerdict, execCounts, execNumbers, execNeeds, execBlocks, leadTallyLine, EXEC_MAX_BLOCKS, EXEC_NEED_MAX, EXEC_BLOCKS } from '../js/exec-summary-model.js';
+import { execVerdict, tallyVerdict, execCounts, execNumbers, execNeeds, execBlocks, leadTallyLine, EXEC_MAX_BLOCKS, EXEC_NEED_MAX, EXEC_BLOCKS } from '../js/exec-summary-model.js';
 import { levelTally, emptyTally } from '../js/health-model.js';
 import { MODES } from '../js/nav-model.js';
 
@@ -64,4 +64,11 @@ test('سطر الملخص لصفحات القيادة', () => {
 test('نصوص تلميح الوضع', () => {
   assert.match(MODES.find(m => m.key === 'lead').hint, /^ملخص للقرار/);
   assert.match(MODES.find(m => m.key === 'ops').hint, /^مكتب العمل اليومي/);
+});
+
+test('كل الأعمال موقوفة: «موقوف» لا «على المسار»، وعمل واحد غير موقوف يعيد الحكم المعتاد', () => {
+  const v = tallyVerdict({ n: 2, paused: 2 }, 'المجلس التنفيذي');
+  assert.deepEqual([v.tone, v.head], ['muted', 'موقوف']); assert.match(v.text, /^المجلس التنفيذي: موقوف/);
+  assert.equal(tallyVerdict({ n: 3, paused: 2, on_track: 1 }, 'x').tone, 'green');
+  assert.equal(tallyVerdict({ n: 2, paused: 2 }, 'x', 1).tone, 'amber', 'وبند ينتظر يُذكر');
 });

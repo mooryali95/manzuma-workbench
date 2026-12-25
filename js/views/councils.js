@@ -117,7 +117,7 @@ export function renderCouncils(root, store, router, access = null, opts = {}) {
   const host = root.querySelector('[data-cn-body]');
   const again = () => { if (root.isConnected && parseHash(location.hash).view === 'councils') renderCouncils(root, store, router, access, opts); };
   if (gv === 'entities') return drawEntities(host, store, router, { B, cards, level, brand, params, p, lead, neither, seePf });
-  const draw = (m) => ({ councils: drawCouncils, pf: drawPortfolios, brands: drawBrands, tree: drawTree })[gv](host, store, router, m, { B, access: acc, level, brand, params, lead, seePf, again, works: tally.n, picked: !!councils });
+  const draw = (m) => ({ councils: drawCouncils, pf: drawPortfolios, brands: drawBrands, tree: drawTree })[gv](host, store, router, m, { B, access: acc, level, brand, params, lead, seePf, again, works: tally.n, picked: !!councils, ...(gv === 'tree' ? { orgVerdicts: orgVerdicts(store, { B, level, brand, p, seePf }) } : {}) });
   if (loaded[gv]) return void draw(loaded[gv]);
   host.innerHTML = '<p class="it-muted" role="status">جارٍ التحميل…</p>';
   loadPart(gv).then(m => { if (host.isConnected) draw(m); }, () => {
@@ -139,9 +139,11 @@ function entityCards(store, { B, level, brand, p, seePf }) {
     queues.push(m.needs.all);
     return entityCardModel({ ...o, m });
   }).sort((a, b) => a.outside - b.outside);
-  const top = seePf && cards.length > 1 && !brand && !level.orgId ? cockpitModel(store, p, { orgId: null, brandId: null }, { pulseOnly: true }).needs.all : null;
-  return { cards, basis: top ? attentionBasis(queues, top, t => NEED_TYPES[t]?.label || t) : null };
+  return { cards, basis: () => (seePf && cards.length > 1 && !brand && !level.orgId
+    ? attentionBasis(queues, cockpitModel(store, p, { orgId: null, brandId: null }, { pulseOnly: true }).needs.all, t => NEED_TYPES[t]?.label || t) : null) };
 }
+/* حكم كل كيان للشجرة: بطاقته نفسها، تُحسب عند أول رسمة وتبقى ما لم تتغير البيانات */
+const orgVerdicts = (store, o) => { let v = null; return () => (v ||= new Map(entityCards(store, o).cards.map(c => [S(c.id), c.verdict]))); };
 
 const worksText = (x) => `<span${x.late ? ' class="eb-wn"' : ''}>أعمال ${x.works}${x.late ? ' · ' : ''}</span>${x.late ? `<b class="eb-late">متأخر ${x.late}</b>` : ''}${x.linked ? `<span class="eb-link"> · 🔗 ${x.linked}<span class="sr-only"> مرتبطة من خارجه</span></span>` : ''}`;
 function councilHtml(c, inTag) {
@@ -181,14 +183,14 @@ function entityHtml(store, r, { level, lead, canAdd, isOwner, seePf, neither, in
 
 function drawEntities(host, store, router, o) {
   const { B, cards, level, brand, params, lead, neither, seePf } = o;
-  const E = entityCards(store, o);
+  const E = entityCards(store, o), basis = E.basis();
   const M = entitiesBoard({ ctx: B.ctx, cards: cards.all, entityCards: E.cards, linkedByCouncil: B.linkedBy, seePf, seeTree: B.seeTree, isOwner: B.isOwner, level });
   const canMake = !lead && B.isOwner && store.canWrite, canAdd = canMake && store.councilsEnabled;
   const loose = (list, text) => (loaded.loose ? loaded.loose.looseHtml(list, text) : `<p class="it-muted">${esc(count(list.length, 'work'))} ${esc(text)}</p>`);
   if (!loaded.loose && (M.elsewhere || M.rows.some(r => r.outside))) loadPart('loose').then(() => { if (!host.isConnected) return; drawEntities.at = ''; drawEntities(host, store, router, o); }, () => {});
   const html = { level, lead, canAdd, isOwner: B.isOwner, seePf, neither, inTag: taggedCouncils(), loose };
   /* مجموع البطاقات قد يخالف رقم القمة (بند في كيانين، أو بلا كيان): يُشرح في «ما معنى هذا الرقم؟» لمن يسأل */
-  if (E.basis) host.closest('.cn-page')?.querySelector('.kpi-gl-list:not(:has([data-kpi-basis]))')?.insertAdjacentHTML('beforeend', `<div class="kpi-gl-row"><dt>${esc(NUM.need)} في الكيانات</dt><dd>${basisChip(E.basis)}</dd></div>`);
+  if (basis) host.closest('.cn-page')?.querySelector('.kpi-gl-list:not(:has([data-kpi-basis]))')?.insertAdjacentHTML('beforeend', `<div class="kpi-gl-row"><dt>${esc(NUM.need)} في الكيانات</dt><dd>${basisChip(basis)}</dd></div>`);
   host.innerHTML = `${canMake ? '<div class="cc-bar-tools"><span></span><button type="button" class="btn sm" data-new-entity>＋ كيان</button></div>' : ''}
     ${M.rows.length ? `<div class="eb${seePf ? '' : ' nopf'}" data-entities="top">${M.rows.map(r => entityHtml(store, r, html)).join('')}</div>`
       : `<p class="cn-empty idle" data-eb-empty>لا كيانات بعد.${canMake ? ' <a href="#build?at=setup">أنشئ أول كيان</a>' : ''}</p>`}
@@ -273,8 +275,9 @@ export function councilForm(store, router, c = null, orgId = currentScope(store)
         }
         await store.logAudit({ action: c ? 'council_update' : 'council_create', entity_type:'council',
           summary_ar: `${c ? 'تعديل' : 'إنشاء'} المجلس «${rec.name_ar}»` });
-        toastSuccess(c ? 'تم الحفظ' + await completionNote(store, c) : 'أُنشئ المجلس');   /* عدد المقاعد يغيّر مهمة الإكمال */
-        if (created && onCreated) onCreated(created); else router.refresh();
+        const said = c ? 'تم الحفظ' + await completionNote(store, c) : 'أُنشئ المجلس';   /* عدد المقاعد يغيّر مهمة الإكمال */
+        if (!(created && onCreated)) { toastSuccess(said); router.refresh(); }
+        else if (onCreated(created) !== true) toastSuccess(said);   /* true: قالها المستدعي ومعها «تراجع» */
       } catch (e) {
         if (e.code === 'PROPOSAL_SUBMITTED') return;
         toastError('فشل: ' + e.message);

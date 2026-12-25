@@ -82,7 +82,7 @@ export function entityCardModel({ card, lens = null, m = null, outside = false }
   const counts = execCounts({ counts: m?.counts || { late: 0, risk: 0, need: 0 } });
   const works = Number(m?.works) || 0, hidden = m?.portfolios === false;   /* بلا «المحافظ»: لا «0 متأخر» */
   const verdict = outside ? { tone: 'muted', icon: '⚪', head: 'خارج الفلتر', text: 'خارج الفلتر: لا مجلس مختاراً في هذا الكيان' }
-    : hidden ? hiddenVerdict(counts.need) : execVerdict(counts, works, (m?.brandId ? `${m.name} في ` : '') + fixCouncilName(card?.name || '') + (m?.filtered ? ' (ضمن الفلتر)' : ''));
+    : hidden ? hiddenVerdict(counts.need) : execVerdict({ ...counts, paused: m?.pulse?.paused?.length }, works, (m?.brandId ? `${m.name} في ` : '') + fixCouncilName(card?.name || '') + (m?.filtered ? ' (ضمن الفلتر)' : ''));
   const cs = lens?.councils || [];
   const reqs = { done: cs.reduce((s, c) => s + (c.reqs?.seeded ? c.reqs.done || 0 : 0), 0), total: cs.reduce((s, c) => s + (c.reqs?.seeded ? c.reqs.total || 0 : 0), 0) };
   return {
