@@ -52,6 +52,7 @@ const LABEL = { concept: 'خط', product: 'براند', initiative: 'مبادر�
  *   level بلا قيمة ← تُعرض خطوة الاختيار
  *   parentId: الأب مختار مسبقاً (محفظة أو خط أو براند/منتج)
  *   conceptId: للأعمال، الخط المقترح
+ *   levels: المستويات المتاحة في خطوة الاختيار (الواحد يفتح نموذجه مباشرة)
  */
 export function openQuickCreate(store, router, opts = {}) {
   /* المقترِح يضيف مبادرة أو مشروعاً عبر نموذج العمل (createFlatWork يرسله اقتراحاً للمالك)؛
@@ -67,6 +68,7 @@ export function openQuickCreate(store, router, opts = {}) {
     /* سياق الصفحة يُحفظ ويُترجَم بحسب المستوى المختار (levelPrefill) */
     if (pc && !opts.parentId && !opts.conceptId && !opts.lineId && !opts.prefill) opts = { ...opts, pageCtx: pc }; }
   if (opts.level && opts.pageCtx) { const { pageCtx, ...rest } = opts; opts = { ...rest, ...levelPrefill(store.full || store.state || {}, pageCtx, opts.level) }; }
+  if (!opts.level && opts.levels?.length === 1) return openQuickCreate(store, router, { ...opts, level: opts.levels[0] });
   if (!opts.level) return chooseLevel(store, router, { ...opts, proposeOnly });
   if (useWorkForm(store, opts.level)) {
     if (opts.prefill || !store.full) return flatForm(store, router, opts);
@@ -93,15 +95,17 @@ function chooseLevel(store, router, opts) {
   m.className = 'modal qc-modal'; m.dataset.open = 'true';
   m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'qc-t');
   /* في وضع التسطيح لا يُنشأ «براند» من هنا (البراند يُختار من قائمة البراندات) */
-  const tags = opts.proposeOnly ? [] : TAG_CHOICES.filter(t => !store.flat || t.key === 'concept');
+  /* levels (من صف الشجرة): ما يصح تحت ذلك الصف وحده */
+  const fits = (l) => !opts.levels || opts.levels.includes(l.key), main = PRIMARY_CHOICES.filter(fits);
+  const tags = opts.proposeOnly ? [] : TAG_CHOICES.filter(t => fits(t) && (!store.flat || t.key === 'concept'));
   const opener = document.activeElement;
   /* C3: «🏛 كيان جديد» للمالك وحده متى فُعّلت الكيانات */
-  const entityOk = !opts.proposeOnly && !!store.orgsEnabled && isOwnerHere(store);
+  const entityOk = !opts.levels && !opts.proposeOnly && !!store.orgsEnabled && isOwnerHere(store);
   m.innerHTML = `
     <div class="modal-head"><h3 id="qc-t">＋ إضافة: ما هو؟</h3><button class="btn ghost" data-x aria-label="إغلاق">✕</button></div>
     <div class="modal-body">
       <p class="qc-lead">ماذا تضيف؟</p>
-      <div class="qc-grid">${PRIMARY_CHOICES.map(l => `
+      <div class="qc-grid">${main.map(l => `
         <button type="button" class="qc-card" data-level="${l.key}">
           <span class="qc-ic" aria-hidden="true">${icon(l.icon)}</span>
           <b>${l.ar}</b><small>${esc(l.hint)}</small>

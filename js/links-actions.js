@@ -8,9 +8,13 @@ import { activeOn } from './governance-model.js';
 import { findWorkRow, linkProblem, linkRecord, targetName, LINK_ROLES, linksOn } from './links-model.js';
 import { offerUndo } from './components/undo.js';
 import { toastError } from './components/toast.js';
+import { resolveHome } from './hierarchy-model.js';
+import { writeIn } from './queue-actions.js';
 
-export const canLink = (store, item) => !!(linksOn(store) && item && !store.isProposer && store.canWriteItem?.(item) !== false
+/* بمجلس العمل نفسه لا بالمجلس الحالي: canWriteItem يقرؤه حين يعرف auth المجالس */
+export const canLink = (store, item) => !!(linksOn(store) && item && !(store.isProposer && !store.auth?.canWriteIn) && store.canWriteItem?.(item) !== false
   && (store.auth ? store.auth.canWrite !== false : true));
+const enter = (store, item) => writeIn(store, resolveHome(item, store.full).councilId);   /* بوابة المتجر بالمجلس الحالي */
 
 export async function addLink(store, item, kind, id, role, { after, valid_until = null } = {}) {
   if (!canLink(store, item)) { toastError('لا تملك حق ربط العمل'); return null; }
@@ -19,6 +23,7 @@ export async function addLink(store, item, kind, id, role, { after, valid_until 
   if (why) { toastError(why); return null; }
   try {
     store.assertOnline?.('رابط');
+    enter(store, item);
     const record = linkRecord(store.full, item, kind, id, role);
     if (store.full.features?.governance) Object.assign(record, { valid_from: riyadhToday(), valid_until: valid_until || null, source: 'manual' });
     const row = await store.actCreate('item_links', record,
@@ -41,6 +46,7 @@ export async function removeLink(store, link, { after } = {}) {
   if (!canLink(store, source?.row)) { toastError('لا تملك حق فك الرابط'); return false; }
   try {
     store.assertOnline?.('فكّ رابط');
+    enter(store, source.row);
     await store.actUpdate('item_links', link.id, { deleted_at: new Date().toISOString() });
     const name = targetName(store.full, link.target_kind, link.target_id);
     await store.logAudit?.({ action: 'link_remove', entity_type: 'item', entity_id: String(link.item_id),

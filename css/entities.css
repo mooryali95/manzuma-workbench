@@ -212,13 +212,17 @@ body.dd-open{ overflow:hidden; }
 .gt-f{ flex:1 1 320px; min-width:0; } .gt-acts{ display:flex; flex-wrap:wrap; gap:var(--s-2); }
 .gt-note{ margin:0 0 var(--s-2); font-size:var(--fs-sm); color:var(--ink-2); }
 .gt-note .fp-link{ min-height:32px; padding-inline:var(--s-2); }
+.gt-strip{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2); min-width:0; } .gt .fp{ margin-block-end:0; }
+/* الإبراز يبقى ملتصقاً أعلى الشجرة الطويلة: عدده وإلغاؤه في المتناول */
+.gt-hb{ position:sticky; top:var(--ent-bar-h); z-index:3; margin:0 0 var(--s-2); padding:var(--s-1) var(--s-3); background:var(--gold-bg); border-radius:var(--r-md); }
+.gt.hb-on .gt-i.t-org > .gt-row{ position:static; }
 .gt-card{ padding:var(--s-3) var(--s-4) var(--s-4); background:var(--paper); border:1px solid var(--line); border-radius:var(--r-xl); box-shadow:var(--shadow-sm); min-width:0; }
 .gt-root{ display:flex; flex-wrap:wrap; align-items:baseline; gap:2px var(--s-4); margin:0; padding:var(--s-1) var(--s-2) var(--s-2); font-size:var(--fs-md); color:var(--ink-2); border-block-end:1px solid var(--line); }
 .gt-tree, .gt-g{ list-style:none; margin:0; padding:0; min-width:0; }
 .gt-g{ margin-inline-start:15px; padding-inline-start:9px; border-inline-start:1px solid var(--line); }
-.gt-i{ min-width:0; outline:none; scroll-margin-top:calc(var(--ent-bar-h) + 60px); }
+.gt-i{ min-width:0; outline:none; }
 .gt-i.t-org + .gt-i.t-org{ border-block-start:1px solid var(--line); }
-.gt-row{ display:flex; align-items:flex-start; gap:var(--s-1); min-height:36px; border-radius:var(--r-md); cursor:default; }
+.gt-row{ display:flex; align-items:flex-start; gap:var(--s-1); min-height:36px; border-radius:var(--r-md); cursor:default; scroll-margin:calc(var(--ent-bar-h) + 60px) 0 var(--s-4); }   /* الصف لا الفرع: فرع أطول من الشاشة لا يخفي صفه */
 .gt-i[aria-expanded] > .gt-row{ cursor:pointer; }
 .gt-row:hover{ background:var(--softest); }
 .gt-i:focus-visible > .gt-row{ outline:2px solid var(--focus-ring); outline-offset:-2px; }
@@ -229,11 +233,11 @@ body.dd-open{ overflow:hidden; }
 .gt-i[aria-expanded="true"] > .gt-row > .gt-tg::before{ transform:rotate(-45deg); }
 .gt-tg:hover{ background:var(--soft); color:var(--ink-1); }
 .gt-dot{ flex:none; inline-size:9px; block-size:9px; margin-block-start:14px; margin-inline-end:4px; border-radius:50%; background:var(--bd-noplan); }
-.gt-dot[data-h="late"]{ background:var(--bd-late); } .gt-dot[data-h="at_risk"]{ background:var(--bd-at_risk); } .gt-dot[data-h="on_track"]{ background:var(--bd-on_track); }
+.gt-dot[data-tone="red"]{ background:var(--bd-late); } .gt-dot[data-tone="amber"]{ background:var(--bd-at_risk); } .gt-dot[data-tone="green"]{ background:var(--bd-on_track); }
 .gt-main{ flex:1 1 auto; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:2px var(--s-2); padding-block:4px; }
-.gt-name{ min-width:0; overflow-wrap:anywhere; line-height:1.5; font-size:var(--fs-md); color:var(--ink-1); }
+.gt-name{ display:flex; align-items:baseline; gap:6px; min-width:0; overflow-wrap:anywhere; line-height:1.5; font-size:var(--fs-md); color:var(--ink-1); }
 .gt-name a, .gt-name b{ color:inherit; text-decoration:none; font-weight:inherit; }
-.gt-name a{ display:inline-block; padding-block:4px; }
+.gt-name a{ padding-block:4px; } .gt-name :is(a, b){ min-width:0; }
 .gt-name a:hover{ text-decoration:underline; text-underline-offset:4px; }
 .gt-name a:focus-visible, .gt-tg:focus-visible, .gt-brand:focus-visible{ outline:2px solid var(--focus-ring); outline-offset:1px; border-radius:var(--r-sm); }
 .gt-name mark{ background:var(--gold-bg); color:inherit; border-radius:3px; }
@@ -243,7 +247,7 @@ body.dd-open{ overflow:hidden; }
 .t-portfolio > .gt-row .gt-name{ font-weight:600; }
 .t-concept > .gt-row .gt-name{ font-weight:500; }
 :is(.t-direct, .t-nocouncil) > .gt-row .gt-name{ font-weight:500; font-size:var(--fs-sm); color:var(--ink-3); }
-.gt-ic{ font-size:.85em; }
+.gt-ic{ flex:none; font-size:.85em; }   /* الأيقونة لا تنفصل عن أول الاسم */
 .gt-facts{ display:inline-flex; flex-wrap:wrap; gap:2px var(--s-3); font-size:var(--fs-sm); color:var(--ink-3); white-space:nowrap; }
 .gt-facts b{ color:var(--ink-2); } .gt-late, .gt-late b{ color:var(--danger); } .gt-late{ font-weight:700; }
 .gt-k, .gt-home, .gt-serves{ font-size:var(--fs-xs); color:var(--ink-3); }
@@ -254,9 +258,15 @@ body.dd-open{ overflow:hidden; }
 .gt-i.hb > .gt-row{ background:var(--gold-bg); }
 .gt .gear-btn{ min-inline-size:32px; min-block-size:32px; } .gt .gear{ margin-block-start:2px; } .t-org > .gt-row > .gear{ margin-block-start:7px; }
 @media (max-width:760px){
-  .gt-card{ padding:var(--s-2); } .gt-acts{ inline-size:100%; } .gt-acts .btn{ min-height:44px; flex:1 1 auto; justify-content:center; }
+  .gt-card{ padding:var(--s-2); }
+  /* صفّان فقط: البحث و«العروض»، ثم شريط يُمرَّر أفقياً؛ فيظهر أول الشجرة بلا تمرير */
+  .gt .fp-row{ gap:6px; } .gt .fp-search{ flex:1 1 0; } .gt .fp-search input{ min-height:42px; }
+  .gt .fp-tail{ order:1; flex:0 0 auto; width:auto; margin:0; } .gt .fp-tail:not(:has(.fp-clear)) .fp-count{ display:none; }
+  .gt .fp-tail:has(.fp-clear){ order:3; flex:1 1 100%; justify-content:space-between; }
+  .gt-strip{ order:2; flex:1 1 100%; flex-wrap:nowrap; gap:6px; overflow-x:auto; scrollbar-width:none; } .gt-strip::-webkit-scrollbar{ display:none; }
+  .gt-strip > *{ flex:none; flex-wrap:nowrap; max-width:none; overflow:visible; padding:0; } .gt :is(.fp-flag, .fp-gbtn, .fp-clear), .gt-acts .btn{ min-height:44px; }
   .gt-g{ margin-inline-start:6px; padding-inline-start:4px; }
-  .gt-row{ min-height:44px; gap:2px; } .gt-tg{ inline-size:32px; block-size:44px; } .gt-dot{ margin-block-start:18px; } .gt .gear-btn{ min-inline-size:44px; min-block-size:44px; } .gt .gt-row > .gear{ margin-block-start:0; }
-  .gt-brand, .gt-note .fp-link{ min-height:44px; } .gt-name a{ padding-block:8px; }
+  .gt-row{ min-height:44px; gap:2px; scroll-margin-bottom:calc(84px + env(safe-area-inset-bottom)); } .gt-tg{ inline-size:44px; margin-inline-start:-8px; block-size:44px; } .gt-dot{ margin-block-start:18px; } .gt .gear-btn{ min-inline-size:44px; min-block-size:44px; } .gt .gt-row > .gear{ margin-block-start:0; }
+  .gt-brand, .gt-note .fp-link{ min-height:44px; } .gt-main{ padding-block:0; } .gt-name{ align-items:center; min-height:44px; } .gt-name a{ display:flex; align-items:center; min-block-size:44px; min-inline-size:44px; padding-block:2px; }
 }
 @media (prefers-reduced-motion:reduce){ .gt-tg::before{ transition:none; } }

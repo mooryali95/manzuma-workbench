@@ -16,7 +16,7 @@ const safe = fn => async d => {
 };
 
 /* نقل مجلس إلى كيان أو محفظة إلى مجلس: معاينة وحراسة تغيّر الهيكل و«تراجع». تستعمله «نظرة» والشجرة */
-export function relocation(store,router,kind,id,destination,follow) {
+export function relocation(store,router,kind,id,destination,follow,back=()=>router.refresh()) {   /* back: إعادة الرسم بعد «تراجع» */
   const council=kind==='council';
   const source=(council?store.councils:store.full.portfolios).find(r=>r.id===id);
   if (!source) return;
@@ -52,7 +52,7 @@ export function relocation(store,router,kind,id,destination,follow) {
         if (moved!==fingerprint()) return toastError('تغيّر الهيكل بعد النقل. راجع الموضع الحالي قبل التراجع');
         await store.undoStructure(snapshot);
         if (location.hash===to && from!==to) location.hash=from;
-        else router.refresh();
+        else back();
       });
     })});
 }
