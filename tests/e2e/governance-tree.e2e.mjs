@@ -5,7 +5,7 @@
  *  state الفتح والطيّ والبحث والفلتر والموضع بعد الرجوع وإعادة التحميل وتعديل، ولكل نافذة حالتها؛ at= يفتح الطريق وينزل؛ الإبراز؛ «امسح الفلتر».
  *  acts  ⚙ في التشغيل وحده: أضف واربط وانقل بالنماذج القائمة بمعاينتها و«تراجع»؛ ولا حذف ولا سحب. والقيادة بلا قائمة.
  *  old   الروابط القديمة قفزة واحدة بفلاترها، والمداخل كلها إلى الشجرة الجديدة مباشرة.
- *  acc   المالك، والمقيَّد بمجلس، و«الشجرة» وحدها، و«المحافظ» وحدها، ولا واحدة: لا اسم محجوب ولا زر ميت.
+ *  acc   المالك، والمقيَّد بمجلس، و«الشجرة» وحدها (كل ما كان لها)، و«المحافظ» وحدها، ولا واحدة: لا اسم محجوب ولا زر ميت.
  *   node tests/e2e/governance-tree.e2e.mjs        GT_PART=view|state|acts|old|acc يشغّل قسماً وحده
  */
 import { createServer } from 'node:http';
@@ -35,10 +35,14 @@ function seed() {
   F.councils.push({ id: 'c_free', name_ar: 'مجلس المبادرات', org_id: null, kind: 'exec', seat_count: 5, sort_order: 91, ...on });
   F.portfolios.push({ id: 'pf_free', name_ar: 'محفظة المبادرات', council_id: 'c_free', kind: 'growth', sort_order: 91 });
   F.concepts.push({ id: 'k_free', name: 'مبادرات', portfolio_id: 'pf_free', council_id: 'c_free', is_active: true }, { id: 'k_loose', name: 'مفهوم سائب', council_id: 'c_c_exec', is_active: true },
-    { id: 'k_two', name: 'مفهوم الشراكات', portfolio_id: 'pf_m_exec', council_id: 'c_m_exec', is_active: true });
+    { id: 'k_two', name: 'مفهوم الشراكات', portfolio_id: 'pf_m_exec', council_id: 'c_m_exec', is_active: true }, { id: 'k_mv', name: 'مفهوم للنقل', portfolio_id: 'pf_m_exec', council_id: 'c_m_exec', is_active: true });
+  /* كل عمل من نموذج الإضافة يحمل محفظة صريحة: w_mv1 وابن المنتج يتبعان المفهوم، وw_mv2 في محفظة أخرى فيبقى */
+  F.products.push({ id: 'p_mv', name: 'منتج للنقل', parent_id: 'k_mv', portfolio_override_id: 'pf_m_exec', ...on });
+  F.projects.push({ id: 'w_mv1', name: 'عمل يتبع المفهوم', parent_id: 'k_mv', portfolio_override_id: 'pf_m_exec', ...on }, { id: 'w_mvk', name: 'ابن المنتج', parent_item_id: 'p_mv', portfolio_override_id: 'pf_m_exec', ...on },
+    { id: 'w_mv2', name: 'عمل محفظته أخرى', parent_id: 'k_mv', portfolio_override_id: 'pf_m_founding', ...on });
   F.products.push({ id: 'pp', name: 'منصة التحول الرقمي للخدمات المؤسسية المشتركة', parent_id: 'k_m_exec', brand_id: 'br_n', ...on });
   F.initiatives.push({ id: 'ini', name: 'مبادرة البوابة', parent_id: 'pp', ...on });
-  F.projects.push({ id: 'w_free', name: 'ملتقى الشركاء', parent_id: 'k_free', ...on }, { id: 'w_loose', name: 'دليل الهوية', parent_id: 'k_loose', brand_id: 'br_n', ...on },
+  F.projects.push({ id: 'w_free', name: 'ملتقى الشركاء', parent_id: 'k_free', is_active: true, status: 'paused' }, { id: 'w_loose', name: 'دليل الهوية', parent_id: 'k_loose', brand_id: 'br_n', ...on },
     { id: 'w_deep', name: 'مشروع إعادة تصميم تجربة المستفيد في البوابة الرقمية', parent_id: 'pp', ...on }, { id: 'w_done', name: 'إطلاق النسخة الأولى', parent_id: 'pp', is_active: true, status: 'done', completed: true },
     { id: 'w_arch', name: 'عمل قديم مؤرشف', parent_id: 'k_m_exec', is_active: true, status: 'active', archived_at: '2026-01-01T00:00:00Z' });
   F.brands.push({ id: 'br_n', name: 'نبض', org_id: 'org_m', is_active: true });
@@ -69,6 +73,10 @@ async function open({ width = 1280, mode = 'ops', access = null, start = TOP, se
   return { ctx, page, go, row, line,
     hash: () => page.evaluate(() => decodeURIComponent(location.hash)),
     count: (s) => page.locator(s).count(),
+    /* الصف كله داخل المعروض: تحت الشريط الملتصق وفوق شريط الهاتف */
+    seen: (key) => page.evaluate(k => { const r = document.querySelector(`[data-gt="${k}"] > .gt-row`)?.getBoundingClientRect(), nav = document.querySelector('.main-nav')?.getBoundingClientRect();
+      const low = nav && innerWidth <= 760 ? nav.top : innerHeight; return !!r && r.top >= 0 && r.bottom <= low + 1; }, key),
+    db: (t, id) => page.evaluate(([a, b]) => JSON.parse(localStorage.getItem('manzuma_wb_v4'))[a].find(x => x.id === b), [t, id]),
     keys: () => page.$$eval('[data-gt]', xs => xs.map(x => x.dataset.gt)),
     nums: (s) => page.evaluate(q => { const e = document.querySelector(q); return e ? [Number(e.dataset.n), Number(e.dataset.late)] : null; }, s),
     focused: () => page.evaluate(() => document.activeElement?.dataset?.gt || document.activeElement?.className || ''),
@@ -91,6 +99,13 @@ async function view(width, mode) {
   check((await keys()).every(k => /^(o|cn):/.test(k)), 'أول فتح: الكيانات إلى مجالسها، وما تحتها ليس في الصفحة');
   check(await page.$$eval('[data-gt="o:org_m"] > .gt-g > li', xs => xs.map(x => x.dataset.gt).join()) === 'cn:c_m_founding,cn:c_m_exec,cn:c_m_trustees', 'تأسيسي ثم تنفيذي ثم أمناء');
   check(!/المجلس الأمناء/.test(await page.locator(SEL).innerText()) && (await line('cn:c_m_trustees').innerText()).includes('مجلس الأمناء'), '«مجلس الأمناء» باسمه، والكيان لا يُعاد في اسمه');
+  if (width < 500) check(await P.seen('o:org_m') && (await page.evaluate(() => { const t = document.querySelector('[data-gt="cn:c_m_founding"] .gt-name').getBoundingClientRect(), n = document.querySelector('.main-nav').getBoundingClientRect(); return t.bottom <= n.top && scrollY === 0; }))
+    && await page.locator('.gt-tools').evaluate(x => x.getBoundingClientRect().height) < 120, 'أول الصفوف ظاهرة بلا تمرير، والأدوات صفّان');
+  /* نقطة الحكم: الدرجة والجملة نفسها بصرياً وللقارئ */
+  const tones = await page.$$eval('[data-gt]', xs => Object.fromEntries(xs.map(x => [x.dataset.gt, x.querySelector(':scope > .gt-row > .gt-dot')?.dataset.tone])));
+  check(await page.$$eval('[data-gt]', xs => xs.every(x => x.getAttribute('aria-label').includes(x.querySelector(':scope > .gt-row > .gt-dot').title))), 'جملة الحكم في التلميح هي نفسها للقارئ');
+  check(tones['o:_none'] === 'muted' && /موقوف/.test(await line('o:_none').locator('.gt-dot').getAttribute('title')), 'مكان كل أعماله موقوفة: «موقوف»');
+  check(await page.evaluate(() => { const c = (k) => { const e = document.querySelector(`[data-gt="${k}"] > .gt-row`); return [e.querySelector('.gt-dot'), e.querySelector('.gt-name :is(a, b)')].map(x => { const r = x.getBoundingClientRect(); return r.top + r.height / 2; }); }; return ['o:org_m', 'o:_none'].every(k => { const [a, b] = c(k); return Math.abs(a - b) < 6; }); }), 'الاسم بمحاذاة نقطته، و«بلا كيان» كذلك');
   /* الأرقام */
   const root = await nums('[data-gt-root]'), head = await page.$$eval('.cn-nums [data-one="works"], .cn-nums [data-one="late"]', xs => xs.map(x => Number(x.dataset.n)));
   check(root.join() === head.join() && root[0] > 0 && root[1] > 0, 'الجذر = «أعمال» و«متأخر» في رأس الصفحة', `${root} ${head}`);
@@ -109,10 +124,16 @@ async function view(width, mode) {
     return { tab: t.filter(x => x.tabIndex === 0).length, stops: t.filter(x => [...x.querySelectorAll(':scope > .gt-row :is(a, button)')].some(b => b.tabIndex === 0)).length, level: t.every(x => +x.getAttribute('aria-level') === (() => { let n = 0; for (let e = x; e; e = e.parentElement) if (e.getAttribute?.('role') === 'treeitem') n++; return n; })()),
       group: t.every(x => (x.getAttribute('aria-expanded') === 'true') === !!x.querySelector(':scope > [role="group"]')), label: t.every(x => x.getAttribute('aria-label')),
       over: document.documentElement.scrollWidth - innerWidth, name: Math.min(...[...document.querySelectorAll('.t-work > .gt-row > .gt-main')].map(x => x.getBoundingClientRect().width)),
-      small: [...document.querySelectorAll('.gt-tg:not(.none), .gt-brand, .gt .gear-btn')].map(x => x.getBoundingClientRect()).filter(r => r.width && (r.width < 32 || r.height < (innerWidth < 500 ? 44 : 32))).length }; });
+      small: [...document.querySelectorAll(innerWidth < 500 ? '.gt-tg:not(.none), .gt-name a, .gt-brand, .gt .gear-btn, .gt-strip button' : '.gt-tg:not(.none), .gt-brand, .gt .gear-btn')].map(x => x.getBoundingClientRect()).filter(r => r.width && (innerWidth < 500 ? r.width < 43.5 || r.height < 43.5 : r.width < 32 || r.height < 32)).length,
+      split: [...document.querySelectorAll('.gt-name')].filter(x => { const i = x.querySelector('.gt-ic'), t = x.querySelector('a, b'); if (!i) return false; const a = i.getBoundingClientRect(), b = t.getBoundingClientRect(); return a.left < b.right - 1; }).length }; });
   check(a.tab === 1 && a.stops === 1 && a.level && a.group && a.label, 'tree/treeitem/group بمستوياتها، وصف واحد في مسار Tab', JSON.stringify(a));
   check(a.over <= 0 && a.name >= 200, `لا تمرير أفقي، وأعمق اسم ${Math.round(a.name)}px ≥ 200`, JSON.stringify(a));
-  check(!a.small, 'أهداف الضغط كافية', String(a.small));
+  check(!a.small, width < 500 ? 'أهداف اللمس 44×44، ومنها الاسم والسهم' : 'أهداف الضغط كافية', String(a.small));
+  check(!a.split, 'الأيقونة بجانب أول الاسم دائماً', String(a.split));
+  /* ما يسمعه القارئ = ما يُرى */
+  const say = (k) => row(k).getAttribute('aria-label');
+  check(/منجز/.test(await say('w:w_done')) && /من الأهلية/.test(await say('l:pf:pf_m_exec:w_a_exec_ok')) && /يخدم: .*منظومة/.test(await say('w:w_a_exec_ok')) && /متأخر \d+/.test(await say('w:w_m_exec_late')) && /براند نبض/.test(await say('w:pp')),
+    'اسم الصف للقارئ: المنجز، ومصدر 🔗، ومن يخدم، وسبب التأخر، والبراند', [await say('w:w_done'), await say('w:w_a_exec_ok')].join(' | '));
   await page.addScriptTag({ path: AXE });
   const axe = await page.evaluate(async () => (await window.axe.run('#app-root', { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'] })).violations.map(v => v.id + ': ' + v.nodes.slice(0, 2).map(n => n.target).join(' ')));
   check(!axe.length, 'axe بلا مخالفات والكل مفتوح', axe.join(' | '));
@@ -130,7 +151,15 @@ async function view(width, mode) {
   await press('Home'); await press('ArrowRight'); check(await row('o:org_m').getAttribute('aria-expanded') === 'false', '→ يطوي');
   await press('Enter'); await page.waitForTimeout(600); check(/^#org\?o=org_m/.test(await P.hash()), 'Enter يفتح الصفحة', await P.hash());
 
+  /* فرع أطول من الشاشة: صف الأب يظهر لا طرف فرعه، ولا صف تحت الشريط السفلي */
+  await go(TOP, SEL); await all(); await row('o:org_m').focus(); await press('Home');
+  { const hidden = []; for (let i = 0; i < 45; i++) { const k = await press('ArrowDown'); if (!await P.seen(k)) hidden.push(k); } check(!hidden.length, '↓ خمساً وأربعين مرة: الصف المركَّز ظاهر دائماً', hidden.slice(0, 4).join());
+    await page.setViewportSize({ width, height: 420 }); await row('l:pf:pf_m_exec:w_a_exec_ok').evaluate(x => { x.focus({ preventScroll: true }); x.firstElementChild.scrollIntoView({ block: 'center', behavior: 'instant' }); });
+    const gone = !await P.seen('pf:pf_m_exec'), at = await press('ArrowRight');
+    check(gone && at === 'pf:pf_m_exec' && await P.seen(at), '→ إلى أب خارج الشاشة وفرعه أطول منها: صفه يظهر', at); await page.setViewportSize({ width, height: 844 }); }
+
   /* صفحة الكيان */
+  await go('#org?o=org_m&f_o=org_m', '[data-og-tabs]');
   await page.locator('[data-og-tabs] a[data-tab="tree"]').click(); await page.waitForSelector(SEL); await page.waitForTimeout(300);
   check((await keys()).join() === 'cn:c_m_founding,cn:c_m_exec,cn:c_m_trustees' && await count('[data-og-tabs] a[data-tab]') === 5, 'التبويب الخامس: مجالس الكيان وحده', (await keys()).join());
   const cs = await page.$$eval('[data-tree] [data-gt^="cn:"]', xs => xs.map(x => [+x.dataset.n, +x.dataset.late]).reduce((s, x) => [s[0] + x[0], s[1] + x[1]], [0, 0]).join());
@@ -138,12 +167,17 @@ async function view(width, mode) {
   check(/الكيانات.*منظومة.*الشجرة/s.test(await page.locator('#page-crumbs').innerText()), 'المسار: الكيانات ← منظومة ← الشجرة');
   await page.selectOption('[data-org-switch]', 'org_a'); await page.waitForTimeout(700);
   check(/o=org_a/.test(await P.hash()) && /tab=tree/.test(await P.hash()) && (await keys())[0] === 'cn:c_a_founding', 'تبديل الكيان يبقي «الشجرة»', await P.hash());
-  /* الأرقام نفسها في «الكيانات» وبطاقات المجالس */
+  /* الأرقام نفسها في «الكيانات» وبطاقات المجالس، والحكم نفسه، وفي صفحة كل مجلس */
   await go('#councils?f_o=', '[data-entity]');
+  const ent = await page.$$eval('[data-entity]', xs => xs.map(x => [x.dataset.entity, x.querySelector('[data-entity-verdict]')?.dataset.entityVerdict]).filter(x => x[1]));
+  check(ent.length === 4 && ent.every(([id, t]) => tones['o:' + id] === t) && new Set(ent.map(x => x[1])).size > 1, 'نقطة كل كيان = حكمه في «الكيانات»', JSON.stringify([ent, tones]));
   const eb = await page.$$eval('[data-entity]', xs => Object.fromEntries(xs.map(x => [x.dataset.entity, { late: x.querySelector('[data-entity-num="late"]')?.dataset.n, councils: Object.fromEntries([...x.querySelectorAll('[data-council]')].map(c => [c.dataset.council, c.querySelector('.eb-w')?.textContent.replace(/\s+/g, ' ')])) }])));
   check(['org_m', 'org_c', 'org_a', 'org_q'].every(o => eb[o].late === byOrg[o].split(',')[1] && Object.values(eb[o].councils).reduce((s, t) => s + +(/أعمال (\d+)/.exec(t)?.[1] || 0), 0) === +byOrg[o].split(',')[0]), 'أعمال كل كيان ومتأخره = صفه في «الكيانات»', JSON.stringify([eb, byOrg]));
   const card = await page.$$eval('[data-council]', xs => xs.map(x => [x.dataset.council, x.querySelector('.eb-seats')?.innerText.match(/(\d+)\s*(?:من|\/)\s*(\d+)/)?.slice(1).join('/')]));
   check(card.length > 5 && card.every(([id, t]) => !t || t === seats[id]), 'المقاعد = بطاقة المجلس', JSON.stringify([card, seats]));
+  if (mode === 'ops') { const off = [], cs2 = Object.keys(tones).filter(k => k.startsWith('cn:'));
+    for (const k of cs2) { await go('#council?id=' + k.slice(3), '[data-verdict]'); const v = await page.getAttribute('[data-verdict]', 'data-verdict'); if (v !== tones[k]) off.push(`${k} ${tones[k]}≠${v}`); }
+    check(cs2.length > 10 && !off.length, 'نقطة كل مجلس = حكم صفحته', off.join('، ')); }
   await done();
 }
 
@@ -185,14 +219,30 @@ async function state(width) {
   check(/arch=1/.test(await hash()) && await row('w:w_arch').getAttribute('data-dim') === 'archived' && /مؤرشف/.test(await line('w:w_arch').innerText()), '«يشمل المؤرشف»: باهت بلا عدّ');
   await go(TOP + '&f_c=c_m_exec,'); check((await keys()).filter(k => k.startsWith('cn:')).join() === 'cn:c_m_exec', 'مجلس بعينه من الرابط القديم', (await keys()).join());
 
-  await go(TOP); await page.locator('[data-gt-filter] [data-g="pf"]').click(); await page.locator('[data-pop="pf"]:not([hidden]) .fp-opt', { hasText: 'محفظة النمو · CMO' }).click();
-  await page.locator('[data-pop="pf"]:not([hidden]) .fp-done').click(); await page.waitForTimeout(700);
-  check(/f_pf=pf_c_exec/.test(await hash()) && (await keys()).filter(k => /^(cn|pf):/.test(k)).join() === 'cn:c_c_exec,pf:pf_c_exec', 'محفظة بعينها من اللوحة', `${await hash()} ${(await keys()).join()}`);
+  /* «مجلس بعينه» و«محفظة بعينها» خرجا من اللوحة: شريط السياق فيه الاثنان. والرابط القديم يصفّي بشارة واحدة تُزال */
+  await go(TOP + '&f_pf=pf_c_exec', SEL);
+  check((await keys()).filter(k => /^(cn|pf):/.test(k)).join() === 'cn:c_c_exec,pf:pf_c_exec' && await count('[data-gt-filter] :is([data-g="pf"], [data-g="c"])') === 0 && /محفظة النمو/.test(await page.locator('.lv-filter').innerText()) && await count('.fp-pill') === 0, 'محفظة من رابط قديم: تصفّي بشارة واحدة باسمها', (await keys()).join());
+  await page.locator('[data-gt-filter] [data-clear]').click(); await page.waitForTimeout(700);
+  check(!/f_pf=/.test(await hash()) && await count('.lv-filter') === 0 && (await keys()).includes('o:org_q'), 'و«مسح الفلاتر» يزيلها من الاثنين', await hash());
+  /* «بلا خطة» القديم: لا وسم له في الشريط، فيصفّي بشارته */
+  await go('#map?mt=tree&f_o=&f_s=noplan', '[data-tree]'); await page.waitForTimeout(300);
+  check(/vs=noplan/.test(await hash()) && /بلا خطة/.test(await page.locator('.fp-pill').innerText()) && await page.$$eval('.t-work .ln-h-chip', xs => xs.length > 0 && xs.every(x => x.dataset.h === 'noplan')), 'f_s=noplan القديم يصفّي بشارة «بلا خطة»', await hash());
+  await page.locator('.fp-pill').click(); await page.waitForTimeout(400); check(!/vs=/.test(await hash()) && await count('.fp-pill') === 0, 'وتُزال');
 
   /* at= */
   await go(TOP + '&at=item:w_a_trustees_risk', '[data-gt="w:w_a_trustees_risk"]');
   const box = await line('w:w_a_trustees_risk').boundingBox();
   check(await focused() === 'w:w_a_trustees_risk' && box.y > 0 && box.y < 844, 'at= يفتح الطريق وينزل ويركّز', `${await focused()} ${box?.y}`);
+  /* مرة واحدة: الفترة والرجوع لا يعيدان إليه */
+  await all(); const top = () => page.evaluate(() => Math.round(scrollY));
+  await page.evaluate(() => scrollTo({ top: 300, behavior: 'instant' })); await page.waitForTimeout(150);
+  await go(TOP + '&at=item:w_m_trustees_ok', '[data-gt="w:w_m_trustees_ok"]'); await page.goBack(); await page.waitForTimeout(700);
+  check(Math.abs(await top() - 300) < 60, 'الرجوع إلى رابط at= قديم: حيث كان المستخدم', String(await top()));
+  await page.evaluate(() => scrollTo({ top: 300, behavior: 'instant' })); await page.waitForTimeout(150);
+  await page.evaluate(() => document.querySelector('[data-cx-y2027]').click()); await page.waitForTimeout(800); check(/per=/.test(await hash()) && Math.abs(await top() - 300) < 60, 'وتغيير الفترة لا يقفز إليه', `${await top()} ${await hash()}`);
+  /* موضع التحميل لزيارته وحدها */
+  await go(TOP, SEL); await all(); await page.evaluate(() => scrollTo({ top: 1500, behavior: 'instant' })); await page.waitForTimeout(150); await page.reload(); await page.waitForSelector(SEL); await page.waitForTimeout(700);
+  await go('#home?f_o='); await page.reload(); await page.waitForTimeout(900); await go(TOP, SEL); check(await top() < 50, 'أول فتح بعد تحميل صفحة أخرى يبدأ من الأعلى', String(await top()));
   { const f = await ctx.newPage(); await f.goto(base + '/' + ORG + '&at=item:w_m_trustees_ok'); await f.waitForSelector('[data-tree] .gear-btn'); await f.waitForTimeout(500);
     check(await f.evaluate(() => document.activeElement?.dataset?.gt) === 'w:w_m_trustees_ok', 'ورابط at= في نافذة جديدة: التركيز باقٍ بعد وصول الأفعال'); await f.close(); }
   await go(TOP + '&at=item:zz'); check(await count('[data-gt-missing]') === 1, 'at لعنصر غير متاح: تنبيه بلا اسم');
@@ -200,56 +250,116 @@ async function state(width) {
   /* الإبراز */
   await go(TOP); await page.locator('[data-gt-none]').click(); await go(TOP + '&hb=br_n');
   check(await count('.gt-i.hb') === 2 && /نبض: موضعان · مجلسان/.test(await page.locator('[data-gt-hb]').innerText()), 'hb يفتح كل مواضع البراند بعددها ومجالسه', await page.locator('[data-gt-hb]').innerText().catch(() => ''));
-  await page.locator('[data-hb-off]').click(); await page.waitForTimeout(250);
+  await page.locator('[data-hb-off]').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(250);
+  check(await focused() !== '' && await page.evaluate(() => document.activeElement !== document.body), 'والتركيز لا يسقط بعد الإلغاء', await focused());
   check(!/hb=/.test(await hash()) && await count('.gt-i.hb') === 0, 'إلغاء الإبراز');
   await all(); await page.locator('[data-gt="w:pp"] > .gt-row [data-hb]').click(); await page.waitForTimeout(250);
   check(/hb=br_n/.test(await hash()) && await count('.gt-i.hb') === 2, '◆ على العمل يبرز');
+  check(await page.evaluate(() => document.activeElement?.dataset.hb === 'br_n' && !!document.activeElement.closest('[data-gt="w:pp"]')) && await P.seen('w:pp') && await page.locator('[data-hb-off]').evaluate(x => { const r = x.getBoundingClientRect(); return r.top >= 0 && r.bottom < innerHeight; }), 'والتركيز على زره، وعدد المواضع وإلغاؤه في المعروض');
+  await page.locator('[data-hb-off]').click(); await page.locator('[data-flag="late"]').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
+  check(await page.evaluate(() => document.activeElement?.dataset.flag) === 'late', '«المتأخر فقط» يبقي التركيز على زره'); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
 
   /* الفترة: خارجها باهت بسببه */
   await go('#councils?gv=tree&f_o=&xt=product'); await all();
   check(await row('w:w_m_exec_ok').getAttribute('data-dim') === 'out' && await count('[data-gt="w:w_m_exec_ok"] [data-out]') === 1 && !(await sums(page)).length, 'خارج الوسم باهت بسببه وبلا عدّ');
+  check(/منتج|الفلتر|الفترة/.test(await row('w:w_m_exec_ok').getAttribute('aria-label')), 'والقارئ يسمع السبب', await row('w:w_m_exec_ok').getAttribute('aria-label'));
+  /* مجلس في شريط السياق: ما لا أعمال فيه يُطوى في سطر، وبزر يعود */
+  await go('#councils?gv=tree&f_o=&xc=c_m_exec', SEL); await all();
+  const shown = (await keys()).filter(k => /^(o|cn):/.test(k)).join(), hid = await page.locator('[data-gt-hidden]').innerText();
+  check(shown === 'o:org_m,cn:c_m_exec' && /أُخفي \d+ مكاناً بلا أعمال ضمن الفلتر/.test(hid), 'مجلس في السياق: الأماكن بلا أعمال مخفية بعددها', `${shown} | ${hid}`);
+  await page.locator('[data-gt-empties]').click(); await page.waitForTimeout(300);
+  check((await keys()).includes('o:org_q') && await page.evaluate(() => 'gtEmpties' in (document.activeElement?.dataset || {})), '«أظهرها» يعيدها'); await page.locator('[data-gt-empties]').click(); await page.waitForTimeout(200);
+  /* مجلس الشريط غير مجلس الرابط: التنبيه القائم يقولها، هنا وفي صفحة الكيان */
+  for (const h of ['#councils?gv=tree&f_o=&xc=c_m_exec&f_c=c_m_trustees,', ORG + '&xc=c_m_exec&f_c=c_m_trustees']) { await go(h, '[data-tree]'); check(await count('[data-cx-clash]') === 1, 'تعارض المجلسين يُقال: ' + h.split('?')[0], await hash()); }
   await done();
 }
 
 async function acts(width) {
   TAG = `[أفعال ${width}]`; console.log(TAG);
-  const P = await open({ width }), { page, go, row, line, count, keys, nums, all, toggle, done } = P;
+  const P = await open({ width }), { page, go, row, line, count, keys, nums, focused, all, toggle, done } = P;
   await toggle('cn:c_m_exec'); await toggle('pf:pf_m_exec'); await toggle('c:k_m_exec');
   const gear = async (key) => { await line(key).evaluate(x => x.scrollIntoView({ block: 'center', behavior: 'instant' })); await page.waitForTimeout(200); await line(key).locator('.gear-btn').click(); await page.waitForTimeout(200); return page.locator('body > .gear-pop .gear-item').allInnerTexts(); };
   const pick = async (key, text) => { await gear(key); await page.locator('body > .gear-pop .gear-item').filter({ hasText: text }).first().click(); await page.waitForTimeout(500); };
   const W = await gear('w:w_m_exec_ok');
-  check(['افتح صفحته', 'أضف تحته', 'اربطه', 'انقله إلى محفظة', 'انقله إلى مفهوم'].every(t => W.some(x => x.includes(t))) && !W.some(x => /حذف|احذف|أرشف/.test(x)), 'قائمة العمل، بلا حذف', W.join('، '));
+  check(['افتح صفحته', 'اربطه', 'انقله إلى محفظة', 'انقله إلى مفهوم'].every(t => W.some(x => x.includes(t))) && !W.some(x => /حذف|احذف|أرشف/.test(x)), 'قائمة العمل، بلا حذف', W.join('، '));
   await page.keyboard.press('Escape');
   check(await count('[data-tree] [draggable="true"], [data-tree] .drag-handle') === 0, 'بلا سحب');
-  /* نقل عمل إلى مفهوم: معاينة ثم تطبيق ثم تراجع، والمفتوح باقٍ */
-  await pick('w:w_m_exec_ok', 'انقله إلى مفهوم');
-  const dlg = page.locator('dialog[open], [role="dialog"]').last();
-  check(/معاينة/.test(await dlg.innerText()), 'النقل بمعاينته', (await dlg.innerText()).slice(0, 80));
-  await dlg.locator('select').selectOption('k_two'); await dlg.getByRole('button', { name: 'انقل', exact: true }).click(); await page.waitForTimeout(800);
-  await toggle('c:k_two').catch(() => {}); await page.waitForTimeout(150);
-  check(await count('[data-gt="c:k_two"] [data-gt="w:w_m_exec_ok"]') === 1 && await count('[data-gt="c:k_m_exec"] [data-gt="w:w_m_exec_ok"]') === 0 && await count('[data-gt="w:pp"]') === 1, 'انتقل، والمفتوح باقٍ', (await keys()).join());
-  await page.getByRole('button', { name: 'تراجع' }).last().click(); await page.waitForTimeout(800);
-  check(await count('[data-gt="c:k_m_exec"] [data-gt="w:w_m_exec_ok"]') === 1, '«تراجع» يعيده');
+  /* النقل: خطة واحدة. الصف ينتهي حيث قالت النافذة، ومعه ما تحته، و«تراجع» واحد يعيد كل سجل، والتركيز على الصف في الحالتين */
+  const dlg = page.locator('.modal[data-open="true"]'), F = ['parent_id', 'parent_item_id', 'portfolio_id', 'portfolio_override_id', 'council_id'];
+  const snap = () => page.evaluate(f => { const d = JSON.parse(localStorage.getItem('manzuma_wb_v4')); return JSON.stringify(['concepts', 'products', 'initiatives', 'projects', 'formations'].flatMap(t => (d[t] || []).filter(x => !x.is_default_line).map(x => [x.id, ...f.map(k => x[k] ?? null)]))); }, F);
+  const parentOf = (key) => page.evaluate(k => document.querySelector(`[data-gt="${k}"]`)?.parentElement.closest('[data-gt]')?.dataset.gt || '', key);
+  const move = async (key, text, dest) => { await pick(key, text); const t = await dlg.innerText(); const first = await dlg.locator('select').inputValue(); await dlg.locator('select').selectOption(dest); const to = await dlg.locator('[data-mv-to]').innerText();
+    await dlg.getByRole('button', { name: 'انقل', exact: true }).click(); await page.waitForTimeout(900); return { t, first, to, toast: await page.locator('.toast-undo .tu-msg').last().innerText({ timeout: 600 }).catch(() => '') }; };
+  const undo = async () => { await page.locator('.toast-undo .tu-btn').last().click(); await page.waitForTimeout(900); };
+  const landed = async (key) => await focused() === key && await P.seen(key);
+  const was = await snap(), wasNums = (await nums('[data-gt-root]')).join();
+  await toggle('c:k_mv');
+  { const m = await move('w:w_mv1', 'انقله إلى مفهوم', 'k_two');
+    check(m.first === '' && /من[\s\S]*منظومة · المجلس التنفيذي[\s\S]*مفهوم للنقل/.test(m.t) && /مفهوم الشراكات/.test(m.to), 'المعاينة: من مكانه الحالي إلى المختار، والاختيار الأول فارغ', JSON.stringify(m));
+    check(await parentOf('w:w_mv1') === 'c:k_two' && await landed('w:w_mv1') && await count('[data-gt="w:pp"]') === 1, 'عمل بمحفظة صريحة ينتقل فعلاً، ويُفتح إليه ويُركَّز، والمفتوح باقٍ', `${await parentOf('w:w_mv1')} ${await focused()}`);
+    check(/مفهوم الشراكات/.test(m.toast), 'والرسالة تسمّي الوجهة', m.toast);
+    await undo(); check(await snap() === was && await parentOf('w:w_mv1') === 'c:k_mv' && await landed('w:w_mv1'), '«تراجع» يعيده وعليه التركيز', await focused()); }
+  { const m = await move('w:w_mv1', 'انقله إلى مفهوم', 'k_loose');
+    check(await parentOf('w:w_mv1') === 'c:k_loose' && (await P.db('projects', 'w_mv1')).portfolio_override_id == null && /CMO/.test(m.to), 'وإلى مفهوم في كيان آخر بلا محفظة: لا تشده محفظته القديمة', await parentOf('w:w_mv1')); await undo(); check(await snap() === was, 'والتراجع كامل'); }
+  await toggle('w:p_mv');
+  { const m = await move('w:p_mv', 'انقله إلى محفظة', 'pf_a_exec');
+    check(/ابن المنتج/.test(m.t) && await parentOf('w:w_mvk') === 'w:p_mv' && await page.evaluate(() => !!document.querySelector('[data-gt="pf:pf_a_exec"] [data-gt="w:p_mv"]')) && await landed('w:p_mv'), 'المنتج إلى محفظة كيان آخر ومعه عمله', `${await parentOf('w:p_mv')} ${await parentOf('w:w_mvk')}`); await undo(); check(await snap() === was, 'والتراجع يعيد الاثنين'); }
+  { const m = await move('c:k_mv', 'انقله إلى محفظة', 'pf_a_exec'), c = await P.db('concepts', 'k_mv');
+    check(/يبقى/.test(await m.t) && /عمل محفظته أخرى/.test(m.t), 'المفهوم: ما يبقى وسببه في المعاينة', m.t.slice(0, 400));
+    check(c.portfolio_id === 'pf_a_exec' && c.council_id === 'c_a_exec' && await parentOf('c:k_mv') === 'pf:pf_a_exec' && await parentOf('w:w_mv1') === 'c:k_mv' && await parentOf('w:p_mv') === 'c:k_mv' && await landed('c:k_mv'), 'المفهوم إلى مجلس آخر ومعه أعماله ذات المحفظة الصريحة', JSON.stringify([c.council_id, await parentOf('w:w_mv1'), await focused()]));
+    check((await nums('[data-gt-root]')).join() === wasNums, 'ولا رقم ضاع في الجذر'); await undo(); check(await snap() === was && await landed('c:k_mv'), 'و«تراجع» واحد يعيد كل شيء'); }
+  /* خطوة مرفوضة في المنتصف: يعود ما نُفِّذ، والرسالة تقولها */
+  await page.evaluate(() => { const st = window.__mw.store; window.__act = st.actUpdate; let n = 0; st.actUpdate = function (...a) { if (++n === 2) throw new Error('رفض الخادم'); return window.__act.apply(this, a); }; });
+  await move('c:k_mv', 'انقله إلى محفظة', 'pf_a_exec');
+  check(await snap() === was && /رفض الخادم[\s\S]*أُعيد/.test((await page.locator('.toast').allInnerTexts()).join('\n')), 'رفض خطوة: لا مفهوم نُقل بنصف أعماله، وتُقال', (await page.locator('.toast').allInnerTexts()).join(' | '));
+  await page.evaluate(() => { window.__mw.store.actUpdate = window.__act; });
+  /* دون اتصال: النقل والتراجع عبر الطابور، والنتيجة على الخادم بعد العودة */
+  await page.context().setOffline(true); await move('c:k_mv', 'انقله إلى محفظة', 'pf_a_exec');
+  check(await parentOf('w:w_mv1') === 'c:k_mv' && await parentOf('c:k_mv') === 'pf:pf_a_exec' && await snap() === was && await page.evaluate(() => window.__mw.outbox.list().length) > 1, 'دون اتصال: ظاهر هنا ومنتظر في الطابور');
+  await page.context().setOffline(false); await page.waitForFunction(() => !window.__mw.outbox.list().length, null, { timeout: 15000 }); await page.waitForTimeout(500);
+  { const c = await P.db('concepts', 'k_mv'), w = await P.db('projects', 'w_mv1'); check(c.council_id === 'c_a_exec' && w.portfolio_override_id === 'pf_a_exec', 'ثم وصل كله'); }
+  await page.context().setOffline(true); await undo(); await page.context().setOffline(false); await page.waitForFunction(() => !window.__mw.outbox.list().length, null, { timeout: 15000 }); await page.waitForTimeout(500);
+  check(await snap() === was, 'و«تراجع» دون اتصال يعيد كل شيء بعد العودة');
+  /* ومن صفحة المفهوم نفسها بالخطة نفسها */
+  await go('#concept?id=k_mv', '.gear-btn'); await page.locator('.gear-btn').first().click(); await page.locator('body > .gear-pop .gear-item').filter({ hasText: 'محفظة' }).first().click(); await page.waitForTimeout(400);
+  await dlg.locator('select[data-name="dest"]').selectOption('pf_q_exec'); await dlg.getByRole('button', { name: 'انقل', exact: true }).click(); await page.waitForTimeout(900);
+  { const c = await P.db('concepts', 'k_mv'), w = await P.db('projects', 'w_mv1'); check(c.council_id === 'c_q_exec' && w.portfolio_override_id === 'pf_q_exec', 'ومن صفحة المفهوم: المجلس والأعمال معه', JSON.stringify([c.council_id, w.portfolio_override_id])); }
+  await undo(); check(await snap() === was, 'وتراجعها كامل');
+  await go(TOP, SEL); await all();
   /* ربط: المكان معبّأ، والعدّ لا يتغير */
   const before = (await nums('[data-gt-root]')).join();
   await pick('w:w_m_exec_ok', 'اربطه');
   check(await page.locator('dialog[open], [role="dialog"]').last().innerText().then(t => /اربط «/.test(t)), 'الربط بالمنتقي القائم');
   await page.keyboard.press('Escape'); await page.waitForTimeout(250);
-  /* الإضافة: النموذج القائم بالأب */
-  await pick('pf:pf_m_exec', 'أضف تحته');
-  check(await page.locator('dialog[open], [role="dialog"]').count() >= 1, 'الإضافة بنموذجها القائم');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+  /* الإضافة: ما يصح تحت الصف وحده */
+  const lv = async (key) => { await pick(key, 'أضف تحته'); const x = await page.$$eval('.qc-modal [data-level], .qc-modal [data-new-entity]', xs => xs.map(b => b.dataset.level || 'entity').join()); const t = await page.locator('[role="dialog"]').last().innerText(); await page.keyboard.press('Escape'); await page.waitForTimeout(250); return x || t; };
+  check(await lv('pf:pf_m_exec') === 'initiative,project,concept' && await lv('c:k_two') === 'initiative,project,product' && await lv('w:pp') === 'initiative,project', 'المستويات بحسب الصف: لا خط تحت مفهوم ولا كيان من صف');
+  check(/مشروع/.test(await lv('w:ini')) && !(await gear('w:w_deep')).some(x => x.includes('أضف تحته')), 'تحت المبادرة مشروع مباشرة، ولا إضافة تحت المشروع'); await page.keyboard.press('Escape');
+  /* مجلس ومحفظة جديدان: الصف الجديد في المعروض وعليه التركيز، وبـ«تراجع» */
   await pick('o:org_m', 'أضف مجلساً');
   check(await page.locator('dialog[open], [role="dialog"]').last().locator('select, input').evaluateAll(xs => xs.some(x => x.value === 'org_m')), 'مجلس جديد وكيانه معبّأ');
-  await page.keyboard.press('Escape'); await page.waitForTimeout(250);
+  for (const [key, text, name, pre] of [[null, '', 'مجلس الاختبار', 'cn:'], ['cn:c_m_exec', 'أضف محفظة', 'محفظة الاختبار', 'pf:']]) {
+    if (key) await pick(key, text);
+    await dlg.locator('[data-name="name_ar"]').fill(name); await dlg.locator('#modal-confirm').click(); await page.waitForTimeout(1000);
+    const f = await focused(); check(f.startsWith(pre) && (await line(f).innerText()).includes(name) && await P.seen(f), `«${name}»: الصف الجديد ظاهر وعليه التركيز`, f);
+    check(await page.locator('.toast', { hasText: name }).count() === 1, 'برسالة واحدة فيها «تراجع»'); await undo(); check(await count(`[data-gt="${f}"]`) === 0 && await page.evaluate(() => document.activeElement !== document.body), 'و«تراجع» يزيله', await focused());
+  }
+  /* المؤرشف وما تحته: للقراءة */
+  await go(TOP + '&arch=1', SEL); await all(); check(await count('[data-gt="w:w_arch"] .gear-btn') === 0, 'العمل المؤرشف بلا قائمة'); await go(TOP, SEL); await all();
   check((await gear('cn:c_m_exec')).some(x => x.includes('انقله إلى كيان')), 'المجلس ينتقل إلى كيان'); await page.keyboard.press('Escape');
   check((await gear('pf:pf_m_exec')).some(x => x.includes('انقلها إلى مجلس')), 'والمحفظة إلى مجلس'); await page.keyboard.press('Escape');
   check((await nums('[data-gt-root]')).join() === before, 'الأرقام كما كانت');
   /* المرتبط يفتح موطنه */
   await pick('l:pf:pf_m_exec:w_a_exec_ok', 'اعرضه في موطنه');
   check(await P.focused() === 'w:w_a_exec_ok', '«اعرضه في موطنه» ينزل إليه', await P.focused());
+  await go(TOP + '&f_pf=pf_m_exec', SEL); await all(); await pick('l:pf:pf_m_exec:w_a_exec_ok', 'اعرضه في موطنه'); await page.waitForTimeout(700);
+  check(await landed('w:w_a_exec_ok') && !/f_pf=/.test(await P.hash()), 'وفلتر يخفي موطنه يُمسح له', await P.hash() + ' ' + await focused());
   await go(ORG, SEL); await all(); await pick('l:pf:pf_m_exec:w_a_exec_ok', 'اعرضه في موطنه'); await page.waitForTimeout(700);
   check(/^#councils\?gv=tree/.test(await P.hash()) && await P.focused() === 'w:w_a_exec_ok', 'ومن صفحة كيان: في الشجرة الكاملة', await P.hash() + ' ' + await P.focused());
+  /* «الإدارة ← نقل المحدد»: الخطة نفسها، فالخط يأخذ مجلسه وأعماله */
+  if (width > 500) { await go('#tags?council=c_m_exec', '[data-sel="line:k_mv"]'); await page.locator('[data-sel="line:k_mv"]').check(); await page.locator('.bulk-bar [data-bulk="move"]').click(); await page.waitForTimeout(300);
+    await dlg.locator('[data-name="pf"]').selectOption('pf_a_exec'); await dlg.locator('#modal-confirm').click(); await page.waitForTimeout(900);
+    const c = await P.db('concepts', 'k_mv'), w = await P.db('projects', 'w_mv1'); check(c.council_id === 'c_a_exec' && w.portfolio_override_id === 'pf_a_exec' && (await P.db('projects', 'w_mv2')).portfolio_override_id === 'pf_m_founding', 'نقل المحدد في الإدارة بالخطة نفسها', JSON.stringify([c, w])); }
   await done();
   /* القيادة والمشاهد: قراءة */
   for (const [n, o] of [['القيادة', { mode: 'lead' }], ['مشاهد', { access: { role: 'viewer', views: ['tree', 'portfolios'], all_councils: true, rows: [] } }]]) {
@@ -288,11 +398,12 @@ async function old(width) {
 
 async function acc(width) {
   const V = (views, more = {}) => ({ role: 'viewer', all_councils: true, rows: [], views, ...more });
-  const PF = /محفظة|مفهوم|مشروع|منتج|أعمال \d/;
+  let all = null;
   for (const [name, access, want] of [
     ['المالك', null, { tab: 1 }],
     ['مقيَّد بمجلس', { role: 'viewer', views: ['tree', 'portfolios'], rows: [{ council_id: 'c_m_exec', role: 'viewer' }] }, { tab: 1, only: 'cn:c_m_exec' }],
-    ['«الشجرة» وحدها', V(['tree']), { tab: 1, nopf: true }],
+    ['«الشجرة» وحدها', V(['tree']), { tab: 1, same: true }],
+    ['محرر في مجلس ومقترِح في الحالي', { role: 'editor', views: null, rows: [{ council_id: 'c_m_exec', role: 'contributor' }, { council_id: 'c_c_exec', role: 'editor' }] }, { tab: 1 }],
     ['«المحافظ» وحدها', V(['portfolios']), { tab: 0 }],
     ['لا واحدة', V(['workbench']), { tab: 0 }]]) {
     TAG = `[صلاحية ${width} ${name}]`; console.log(TAG);
@@ -301,10 +412,16 @@ async function acc(width) {
     await go(TOP); check(await count(SEL) === want.tab && (want.tab || await count('.cn-page')) === 1, want.tab ? 'الشجرة تفتح' : 'الرابط يفتح «الكيانات» بلا صفحة ميتة');
     if (want.tab) { await P.all();
       const t = await page.locator('[data-tree]').evaluate(x => x.outerHTML);
-      if (want.nopf) check(!PF.test(t.replace(/<!--.*?-->/g, '').replace(/محفظة بعينها/g, '')) && (await keys()).every(k => /^(o|cn):/.test(k)) && /مقاعد/.test(t), 'الكيانات والمجالس والمقاعد وحدها، لا محفظة ولا عمل ولا عدد', (PF.exec(t) || [''])[0]);
+      /* كان يُثبت أن «الشجرة» وحدها بلا محافظ ولا أعمال؛ والقرار ردّ ما كان لصاحبها في الشجرة القديمة: الصفوف والأرقام كلها كما يراها المالك، ولا رابط إلى صفحة محفظة ترتدّ */
+      const mine = await page.$$eval('[data-gt]', xs => xs.map(x => [x.dataset.gt, x.dataset.n, x.dataset.late].join('/')).join());
+      if (!access) all = mine;
+      if (want.same) { check(mine === all && /أعمال <b>/.test(t), 'كل المحافظ والمفاهيم والأعمال وأرقامها كما كانت له');
+        check(await count('[data-tree] a[href^="#portfolio"]') === 0 && await count('[data-gt^="pf:"]') > 0, 'واسم المحفظة بلا رابط إلى صفحة لا يفتحها');
+        await go(TOP + '&f_b=br_n', SEL); await P.all(); check((await keys()).filter(k => k.startsWith('w:')).join() === 'w:pp,w:ini,w:w_deep,w:w_done,w:w_loose' || (await keys()).includes('w:pp') && (await keys()).includes('w:w_loose'), 'وعلى مستوى البراند أعماله', (await keys()).join());
+        await go('#councils?f_o=', '[data-entity]'); check(await count('.cn-nums li') === 0 && await count('[data-entity-num="late"]') === 0, 'ولا يتسع شيء خارج الشجرة: «الكيانات» بلا أرقام أعمال'); await go(TOP, SEL); await P.all(); }
       if (want.only) { const K = await keys(); check(K.filter(k => k.startsWith('cn:')).join() === want.only && K.filter(k => k.startsWith('o:')).length === 1, 'مجلسه وكيانه وحدهما', K.join());
         check(!/الأهلية|ملكة|CMO/.test(await page.evaluate(() => document.querySelector('[data-tree]').textContent)), 'ولا اسم كيان محجوب، ولا في 🔗'); }
-      if (!want.nopf) check(!(await sums(page)).length, 'مجموع الأبناء = الأب', (await sums(page)).join(' ')); }
+      check(!(await sums(page)).length, 'مجموع الأبناء = الأب', (await sums(page)).join(' ')); }
     await go(ORG); const tabs = await page.$$eval('[data-og-tabs] a[data-tab]', xs => xs.map(x => x.dataset.tab));
     check(tabs.includes('tree') === !!want.tab, want.tab ? 'تبويب الكيان ظاهر' : 'ولا تبويب', tabs.join());
     if (want.tab) check(await count(SEL) === 1, 'ويفتح');
