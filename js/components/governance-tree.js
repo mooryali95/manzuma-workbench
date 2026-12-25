@@ -28,7 +28,7 @@ import { TOP_NAME } from '../level-model.js';
 import { markRanges } from '../link-picker-model.js';
 import { canWriteCouncil } from '../queue-actions.js';
 import { sessionPrefs, isObject, strings } from '../prefs.js';
-import { toastError } from './toast.js';
+import { toastError, navSeq } from './toast.js';
 import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
@@ -36,7 +36,9 @@ const S = (v) => (v == null ? '' : String(v));
 const enc = encodeURIComponent;
 const TYPE_AR = { org: 'كيان', council: 'مجلس', portfolio: 'محفظة', concept: 'مفهوم', product: 'منتج', initiative: 'مبادرة', project: 'مشروع', linked: 'عمل مرتبط', direct: '', nocouncil: '' };
 const Y_KEY = 'mw:tree:y';
-let actions = null, reloaded = null, emptyShown = '', acted = '';   /* acted: آخر صف وصل إليه فعل، فلا يُخفى */
+let actions = null, reloaded = null, emptyShown = '';
+let acted = { key: '', at: '' };   /* آخر صف وصل إليه فعل وسياقه: لا يُخفى ما دام المستخدم فيه */
+let due = null;   /* { key, other, seq }: صف أُضيف ففُتحت صفحته، أو تُراجع عنه: تنزل إليه أول رسمة بعد العودة، مرة */
 
 /* ─── حالة النافذة: المفتوح لكل نطاق ─── */
 const stateKey = (level) => `mw:tree:${S(level.orgId) || 'top'}${level.brandId ? ':' + level.brandId : ''}`;
@@ -143,7 +145,8 @@ export function renderTree(host, store, router, opts) {
   writeState(level, o.st);
   /* وسوم السياق تُفرغ أماكن من أعمالها: تُطوى في سطر واحد؛ ويبقى ما وُجد بالبحث وما وصل إليه رابط أو فعل، والمؤرشف المطلوب */
   const ctxKey = isTagged() ? JSON.stringify(activeFilter()?.ctx?.tags) : '', all = ctxKey === emptyShown;
-  const E = ctxKey ? emptyPlaces(F, [...o.N.hits, want, acted, ...(pf.arch ? [...F.nodes.values()].filter(n => n.archived || n.under).map(n => n.key) : [])]) : { hide: o.hide, count: 0 };
+  const here = JSON.stringify([ctxKey, level.orgId, level.brandId]);
+  const E = ctxKey ? emptyPlaces(F, [...o.N.hits, want, acted.at === here ? acted.key : '', ...(pf.arch ? [...F.nodes.values()].filter(n => n.archived || n.under).map(n => n.key) : [])], o.N.keep) : { hide: o.hide, count: 0 };
   if (!all) o.hide = E.hide;
 
   const roots = F.roots.filter(n => isShown(o, n)), narrowed = isNarrowed(f), canMake = !lead && B.isOwner && store.canWrite;
@@ -160,9 +163,12 @@ export function renderTree(host, store, router, opts) {
       ${narrowed ? '<p class="gt-note it-muted">الأرقام للمكان كله، والمعروض ما طابق الفلتر.</p>' : ''}`
       : `<p class="cn-empty idle" data-gt-empty role="status">${narrowed ? 'لا شيء يطابق الفلتر. <button type="button" class="btn sm" data-gt-clear>امسح الفلتر</button>' : E.count ? 'لا أعمال تطابق الفلتر أعلى الصفحة.' : level.brandId ? 'لا أعمال لهذا البراند هنا بعد.' : 'لا مجالس بعد.'}</p>`}
   </section>`;
-  bind(host, router, o, { again, redraw, arch: pf.arch, canAct, ctxKey, all });
+  bind(host, router, o, { again, redraw, arch: pf.arch, canAct, ctxKey, here, all });
   if (canAct && !actions) import('./tree-actions.js').then(m => { actions = m; addGears(host, o); }, () => {});
+  const back = due && due.seq !== navSeq() ? due : null;
+  if (back) due = null;
   if (fresh) requestAnimationFrame(() => land(want));
+  else if (back) requestAnimationFrame(() => land(back.key, back.other));
   else { const y = reloadY(); if (y) requestAnimationFrame(() => scrollTo({ top: y, behavior: 'instant' })); }
 }
 
@@ -187,8 +193,8 @@ function land(key, other = '', part = '', opened = false) {
   const page = document.querySelector('[data-tree]'), t = page?._gt;
   if (!t) return;
   const n = t.F.nodes.get(key) || t.F.nodes.get(other);
-  if (!n) return;
-  acted = n.key;
+  if (!n) { if (document.activeElement === document.body) page.querySelector('[role="treeitem"][tabindex="0"]')?.focus({ preventScroll: true }); return; }   /* لا صف له هنا («＋ مجلس» في صفحة الكيان): الصف النشط */
+  acted = { key: n.key, at: t.here };
   const host = page.parentElement;
   const li = itemOf(host, n.key);
   if (!li) return void (opened || (t.open(n), land(n.key, '', part, true)));
@@ -202,7 +208,7 @@ function landSoon(key, other = '', tries = 40) {
   requestAnimationFrame(() => (tries && document.querySelector('.modal[data-open="true"]') ? setTimeout(() => landSoon(key, other, tries - 1), 25) : land(key, other)));
 }
 
-function bind(host, router, o, { again, redraw, arch, canAct, ctxKey, all: allShown }) {
+function bind(host, router, o, { again, redraw, arch, canAct, ctxKey, here, all: allShown }) {
   const page = host.firstElementChild, F = o.T.forest, { store, level } = o;
   /* فلاتر الشجرة في الرابط بلا خطوة تاريخ؛ والمجلس الواحد «X,» فلا يقرؤه الموجّه رابطاً إلى صفحته */
   const write = (patch) => {
@@ -234,18 +240,19 @@ function bind(host, router, o, { again, redraw, arch, canAct, ctxKey, all: allSh
   page.querySelector('.fp-search').after(strip);
   strip.append(...page.querySelectorAll('.fp-flags, .fp-groups, .gt-acts'));
   page.querySelector('[data-gt-clear]')?.addEventListener('click', () => { write(NO); hold(); });
-  page.querySelector('[data-hb-off]')?.addEventListener('click', () => { const n = F.nodes.get(acted); write({ hb: '' }); S(n?.row?.brand_id) === o.hb ? land(n.key) : hold(); });
+  page.querySelector('[data-hb-off]')?.addEventListener('click', () => { const n = F.nodes.get(acted.key); write({ hb: '' }); S(n?.row?.brand_id) === o.hb ? land(n.key) : hold(); });
   page.querySelector('[data-gt-empties]')?.addEventListener('click', () => { emptyShown = allShown ? '' : ctxKey; redraw(); hold('[data-gt-empties]'); });
 
   const save = () => writeState(level, o.st);
   const openTo = (key) => { for (let n = F.nodes.get(key); n; n = n.parent) { o.st.open.add(n.key); o.st.shut.delete(n.key); } };
   /* ما يحتاجه land من هذه الرسمة: صف يخفيه الفلتر يُمسح له الفلتر، والمطويّ يُفتح طريقه */
-  page._gt = { F, open: (n) => {
+  page._gt = { F, here, open: (n) => {
     if (n.parent) openTo(n.parent.key);
     save();
     if (o.N.keep && !o.N.keep.has(n.key)) write(NO); else redraw();
   } };
   const act = { after: (key, other = '') => () => { again(); landSoon(key, other); },
+    later: (key, other = '', now = false) => { due = { key, other, seq: now ? -1 : navSeq() }; },   /* now: بلا انتظار تنقّل */
     home: (key) => { if (F.nodes.has(key)) land(key); else location.hash = treeHref('', { at: atOfKey(key) }); } };   /* موطنه في كيان آخر: الشجرة الكاملة */
   const toggle = (li, want = null) => {
     const n = F.nodes.get(li.dataset.gt), open = li.getAttribute('aria-expanded') === 'true';

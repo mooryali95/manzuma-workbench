@@ -164,7 +164,7 @@ test('حكم المكان جملة المنصة الواحدة: متأخر قل�
   assert.equal(at('cn:c_m_exec').tone, 'amber'); assert.match(at('cn:c_m_exec').text, /^على المسار، مع عمل واحد متأخر/);
   assert.equal(at('cn:c_q_exec').tone, 'red');
   for (const k of ['cn:c_p', 'pf:pf_p', 'o:_none']) { assert.equal(at(k).tone, 'muted'); assert.match(at(k).text, /^موقوف/); }
-  const C = tree(full, { orgVerdicts: () => new Map([['org_m', { tone: 'amber', head: 'على المسار', text: 'منظومة على المسار، مع بندين يحتاجان انتباهك' }]]) });
+  const C = tree(full, { orgVerdicts: () => new Map([['org_m', { tone: 'amber', head: 'على المسار', text: 'منظومة على المسار، مع بندين يحتاجان انتباهك', short: 'على المسار، مع بندين يحتاجان انتباهك' }]]) });   /* short من execVerdict نفسه، لا قص الاسم من النص */
   assert.deepEqual(C.verdictAt(C.forest.nodes.get('o:org_m')), { tone: 'amber', text: 'على المسار، مع بندين يحتاجان انتباهك' });
 });
 
@@ -233,6 +233,10 @@ test('وسم في السياق: ما لا عمل معدوداً تحته يُخ�
     assert.deepEqual(F.roots.filter(n => !E.hide.has(n.key)).map(n => n.key), ['o:org_m']);
     assert.equal(E.count, [...E.hide].filter(k => /^(o|cn|pf|c):/.test(k)).length);
     const K = emptyPlaces(F, ['cn:c_q_exec']); assert.ok(!K.hide.has('cn:c_q_exec') && !K.hide.has('o:org_q') && K.hide.has('cn:c_q_trustees'));
+    /* مع بحث الشجرة: لا يُعدّ مخفياً إلا ما طابق البحث نفسه؛ وما لا مخفي فيه صفر */
+    const found = narrow(F, { q: 'النمو' }), W = emptyPlaces(F, [], found.keep);
+    assert.ok(W.count && W.count < E.count && [...W.hide].every(k => found.keep.has(k)));
+    assert.equal(emptyPlaces(F, [], narrow(F, { q: 'النمو المستقر (منظومة)' }).keep).count, 0);
   } finally { setActiveFilter(null); }
 });
 

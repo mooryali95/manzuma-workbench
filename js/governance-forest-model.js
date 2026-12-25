@@ -158,17 +158,18 @@ export function narrow(forest, f = {}, { label = (n) => n.name, verdict = () => 
 }
 
 /**
- * emptyPlaces(forest, keep) → { hide: Set, count }: ما لا عمل معدوداً تحته حين يحصر السياق (مجلس، نوع، حالة…).
+ * emptyPlaces(forest, keep, within) → { hide: Set, count }: ما لا عمل معدوداً تحته حين يحصر السياق (مجلس، نوع، حالة…).
  *  count: الأماكن وحدها (كيان ومجلس ومحفظة ومفهوم). keep: مفاتيح تبقى بآبائها (نتيجة بحث، أو صف وصل إليه المستخدم).
+ *  within: ما أبقاه narrow (null = الكل)؛ فلا يُعدّ مخفياً ما أسقطه البحث أو الفلتر نفسه.
  */
 const PLACE = new Set(['org', 'council', 'portfolio', 'concept']);
-export function emptyPlaces(forest, keep = []) {
+export function emptyPlaces(forest, keep = [], within = null) {
   const hide = new Set(), stay = new Set();
   for (const k of keep) { const n = forest.nodes.get(k); if (n) { stay.add(n.key); for (const p of above(n)) stay.add(p.key); } }
   let count = 0;
   const visit = (n, gone) => {
     gone ||= !isWorkNode(n) && n.type !== 'linked' && !n.tally.n;
-    if (gone && !stay.has(n.key)) { hide.add(n.key); if (PLACE.has(n.type)) count++; }
+    if (gone && !stay.has(n.key) && (!within || within.has(n.key))) { hide.add(n.key); if (PLACE.has(n.type)) count++; }
     for (const c of n.children) visit(c, gone);
   };
   for (const r of forest.roots) visit(r, false);
