@@ -783,6 +783,7 @@ export class Store {
   async createFlatWork(kind, { portfolioId, lineId = null, brandId = null, parentItemId = null, ...fields } = {}) {
     const table = kind === 'project' ? 'projects' : 'initiatives';
     const pf = (this.full?.portfolios || []).find(p => String(p.id) === String(portfolioId));
+    const cid = this.councilId;
     const planNow = () => flatWorkPlan(this.full, { portfolioId, lineId, brandId, councilId: pf?.council_id || null }, () => uid('cn'));
     let plan = planNow();
     /* v6.56: الخط المختار من محفظة أخرى يُتجاهل ويُستعمل الخط الافتراضي، مع تنبيه */
@@ -809,6 +810,7 @@ export class Store {
         }
       }
     }
+    if (this.councilId !== cid) this.setCouncil(cid);   /* إعادة رسم بعد إنشاء الخط قد تغيّر المجلس، والبوابة تقرؤه */
     return this.actCreate(table, { id: uid('itm'), entity_type: kind === 'project' ? 'مشروع' : 'مبادرة',
       is_active: true, ...fields, ...plan.patch,
       /* الربط بالأب (منتج أو مبادرة) حين يُضاف العمل من صفحته؛ flatWorkPlan يصفّره افتراضياً */
@@ -1206,9 +1208,11 @@ export class Store {
     }
     /* كل صف يعود إلى حالته قبل الأرشفة (الموقوف يبقى موقوفاً) */
     let n = 0;
+    const cid = this.councilId;
     for (const [tb, rows] of Object.entries(groups)) {
       for (const st of ['active', 'paused']) {
         const ids = rows.filter(r => restoredStatus(r) === st).map(r => r.id);
+        if (ids.length && this.councilId !== cid) this.setCouncil(cid);   /* إعادة رسم بين دفعتين */
         if (ids.length) { await this.setStatus(tb, ids, st); n += ids.length; }
       }
     }

@@ -5,9 +5,9 @@
  */
 import { openForm } from './modal.js';
 import { offerUndo } from './undo.js';
-import { toastError, toastInfo } from './toast.js';
-import { movePlan, destinations, movingText, UNCAT } from '../move-model.js';
-import { runUnits } from '../works-table-actions.js';
+import { toastError, toastInfo, friendlyError } from './toast.js';
+import { movePlan, parentsFirst, destinations, movingText, UNCAT } from '../move-model.js';
+import { runUnits, unmoved } from '../works-table-actions.js';
 import { canWriteCouncil, proposesIn, writeIn } from '../queue-actions.js';
 import { lifeOf } from '../lifecycle-model.js';
 import { uid } from '../models.js';
@@ -18,14 +18,35 @@ import { count, agree } from '../ar.js';
 const S = (v) => (v == null ? '' : String(v));
 const names = (list) => list.slice(0, 6).map(x => `«${esc(x.name)}»`).join('، ') + (list.length > 6 ? ` و${list.length - 6} غيرها` : '');
 
+/* كل خطوة تدخل مجلسها قبل أن تكتب: المصدر تنفيذاً والوجهة تراجعاً. وcheck: لا تراجع عمّا نُقل ثانية بعدها */
 function units(store, plan, label) {
+  const enter = (at) => { if (!writeIn(store, at.councilId)) throw new Error('لا تملك صلاحية الكتابة في هذا المجلس'); };
   return plan.steps.map(s => (s.op === 'create'
-    ? { run: () => store.actCreate(s.table, s.row, 'خط افتراضي للمحفظة'), undo: async () => {} }   /* الخط الافتراضي مخفي وواحد لكل محفظة: يبقى للنقل التالي */
-    : { run: () => store.actUpdate(s.table, s.id, s.patch, label), undo: () => store.actUpdate(s.table, s.id, s.before, 'تراجع: ' + label) }));
+    ? { run: () => { enter(plan.from); return store.actCreate(s.table, s.row, 'خط افتراضي للمحفظة'); }, undo: async () => {} }   /* الخط الافتراضي مخفي وواحد لكل محفظة: يبقى للنقل التالي */
+    : { run: () => { enter(plan.from); return store.actUpdate(s.table, s.id, s.patch, label); }, check: (seen) => unmoved(store, s, seen),
+      undo: () => { enter(plan.dest); return store.actUpdate(s.table, s.id, s.before, 'تراجع: ' + label); } }));
 }
 
-/* خطوات نقل واحدٍ ضمن دفعة (الإدارة ← نقل المحدد): الخطة نفسها بلا نافذة */
-export const moveUnits = (store, { kind, id, to = 'portfolio', dest }) => units(store, movePlan(store.full, { kind, id, to, dest }, { makeId: () => uid('cn') }), 'نقل المحدد');
+const failed = (e, done) => {
+  if (e?.code === 'PROPOSAL_SUBMITTED') return;
+  const why = friendlyError(e?.message || e);   /* السبب وحده يُترجم، فلا يبتلع ما بعده */
+  if (e?.undo) offerUndo(`لم يكتمل النقل، وبقي منه ${e.partial}: ${why}. «تراجع» يعيد الباقي`, e.undo, done, { stay: true });
+  else toastError(`تعذّر النقل: ${why}${e?.reverted ? '. أُعيد ما نُقل كما كان' : ''}`);
+};
+
+/** runMoves(store, [{ kind, id }], dest, done) → نجح؟ دفعة بلا نافذة (الإدارة ← نقل المحدد): الآباء قبل الأبناء فلا ينفك عمل عن منتجه،
+    وخطة كل عنصر تُحسب بعد تنفيذ ما قبله، والدفعة كلها أو لا شيء، و«تراجع» واحد */
+export async function runMoves(store, picked, dest, done) {
+  const list = parentsFirst(store.full, picked);
+  let n = 0;
+  function* steps() { for (const x of list) for (const u of units(store, movePlan(store.full, { ...x, dest }, { makeId: () => uid('cn') }), 'نقل المحدد')) { n++; yield u; } }
+  try {
+    const undo = await runUnits(steps());
+    if (n) offerUndo(`نُقل ${count(list.length, 'item')}`, undo, done); else toastInfo('المحدد في هذه المحفظة الآن');
+    return true;
+  }
+  catch (e) { failed(e, done); return false; }
+}
 
 /** runMove(store, { kind, id, to, dest }, done): الخطة كلها أو لا شيء، ثم رسالة بالوجهة و«تراجع» واحد. done بعد النقل وبعد التراجع */
 export async function runMove(store, { kind, id, to = 'portfolio', dest }, done) {
@@ -41,15 +62,12 @@ export async function runMove(store, { kind, id, to = 'portfolio', dest }, done)
       before_data: { portfolio_id: a.portfolioId, council_id: a.councilId }, after_data: { portfolio_id: b.portfolioId, council_id: b.councilId }, summary_ar: text }).catch(e => console.warn('audit skipped:', e?.message || e)) : null);
     await log(now.from, now.dest, `«${name}» → ${where}`);
     offerUndo(`نُقل «${name}»${now.moving.length ? ` ومعه ${count(now.moving.length, 'work')}` : ''} إلى ${where}`, async () => {
-      writeIn(store, now.dest.councilId);
       await undo();
       await log(now.dest, now.from, `تراجع عن نقل «${name}»`);
     }, done);
   } catch (e) {
+    failed(e, done);
     if (e?.code === 'PROPOSAL_SUBMITTED') return;
-    const why = e?.message || e;
-    if (e?.undo) offerUndo(`لم يكتمل النقل، وبقي منه ${e.partial}: ${why}. «تراجع» يعيد الباقي`, e.undo, done);
-    else toastError(`تعذّر النقل: ${why}${e?.reverted ? '. أُعيد ما نُقل كما كان' : ''}`);
   }
   done?.();
 }

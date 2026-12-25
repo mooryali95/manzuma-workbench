@@ -80,9 +80,9 @@ export function renderQueue(root, store, router, params = {}) {
   const { f, m, qf, councils, all, rows } = queueRows(store, params);
   const follow = filterRows(m.follow.all, { k: qf.k, c: councils, q: qf.q }, full);
   const owner = isOwner(store);
-  /* D1: «أغلق» للمالك والمحرر (الصف نفسه مرّ بـcanCloseWork وإلا صار «للمتابعة»)؛ لا للمقترِح ولا في «القيادة» */
+  /* D1: «أغلق» للمالك والمحرر (الصف نفسه مرّ بـcanCloseWork بمجلسه وإلا صار «للمتابعة»)؛ لا في «القيادة» */
   const can = { tasks: !!store.tasksEnabled, writeIn: (cid) => canWriteCouncil(store, cid), mi: owner && !!store.adapter?.miCall,
-    close: !store.isProposer && navMode() !== 'lead' };
+    close: navMode() !== 'lead' };
   const selectable = rows.filter(r => isSelectable(r, can));
   const selKeys = new Set(selectable.map(r => r.key));
   for (const k of [...ui.sel]) if (!selKeys.has(k)) ui.sel.delete(k);

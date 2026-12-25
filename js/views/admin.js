@@ -17,8 +17,7 @@ import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { openObjectSheet } from '../components/object-sheet.js';
 import { confirmImpact } from '../components/impact-dialog.js';
-import { moveUnits } from '../components/move-dialog.js';
-import { runUnits } from '../works-table-actions.js';
+import { runMoves } from '../components/move-dialog.js';
 import { wireReorderList, reorderAuth } from '../components/reorder.js';
 import { canReorder } from '../order-model.js';
 import { openForm } from '../components/modal.js';
@@ -427,17 +426,12 @@ function bulkMove(ctx, groups, after) {
     fields: [{ name: 'pf', label: 'المحفظة', type: 'select', required: true, value: String(pfs[0].id),
       options: pfs.map(p => ({ value: String(p.id), label: p.name_ar || p.name })) }],
     confirm: async (d) => {
-      try {
-        let n = 0;
-        for (const g of groups) {
-          /* خطة النقل الواحدة: الخط بمجلسه وأعماله، والعمل بما تحته؛ كل عنصر كله أو لا شيء */
-          if (g.kind === 'line' || g.kind === 'work') for (const id of g.ids) { await runUnits(moveUnits(store, { kind: g.kind === 'line' ? 'concept' : 'work', id, dest: d.pf })); n++; }
-        }
-        const skipped = groups.filter(g => g.kind !== 'line' && g.kind !== 'work').reduce((a, g) => a + g.ids.length, 0);
-        toastSuccess(`نُقل ${count(n, 'item')}`);
-        if (skipped) toastInfo(`لم يُنقل ${count(skipped, 'item')}: النقل إلى محفظة للخطوط والأعمال فقط`);
-        after();
-      } catch (e) { if (e?.code !== 'PROPOSAL_SUBMITTED') toastError('تعذّر النقل: ' + (e?.message || e)); return false; }
+      /* خطة النقل الواحدة: الخط بمجلسه وأعماله، والعمل بما تحته */
+      const all = groups.flatMap(g => g.ids.map(id => ({ kind: { line: 'concept', work: 'work' }[g.kind], id })));
+      const fit = all.filter(x => x.kind), skipped = all.length - fit.length;
+      if (fit.length && !await runMoves(store, fit, d.pf, ctx.rerender)) return false;
+      if (skipped) toastInfo(`لم يُنقل ${count(skipped, 'item')}: النقل إلى محفظة للخطوط والأعمال فقط`);
+      after();
     }
   });
 }

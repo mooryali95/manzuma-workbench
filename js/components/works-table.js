@@ -27,7 +27,7 @@ import { execEdit } from '../works-table-actions.js';
 import { bulkBarHtml, bindBulkBar } from './bulk-bar.js';
 import { confirmDiff, confirmImpact } from './impact-dialog.js';
 import { offerUndo } from './undo.js';
-import { toastError, toastInfo } from './toast.js';
+import { toastError, friendlyError, toastInfo } from './toast.js';
 import { closedSectionHtml } from './close-work.js';   /* C1 */
 import { visibleWorks, liveWork, archivedIn, unarchivedScope, seesPortfolios } from '../visible-works.js';
 import { lifeOf } from '../lifecycle-model.js';
@@ -208,8 +208,8 @@ export function renderWorksTable(host, store, router, params = {}) {
   const failed = (e, what) => {
     if (e?.code === 'PROPOSAL_SUBMITTED') return;
     const done = e?.reverted ? ` — أُعيد ما طُبّق (${e.reverted})` : '';
-    toastError(`${what}: ${e?.message || e}${done}`);
-    if (typeof e?.undo === 'function') offerUndo(`طُبّق جزء (${e.partial}) ولم يُعكس · تراجع`, e.undo, after);
+    toastError(`${what}: ${friendlyError(e?.message || e)}${done}`);
+    if (typeof e?.undo === 'function') offerUndo(`طُبّق جزء (${e.partial}) ولم يُعكس · تراجع`, e.undo, after, { stay: true });
   };
   const pfo = pfOptions(store, params);
   const names = { pf: Object.fromEntries((store.full?.portfolios || []).map(p => [S(p.id), p.name_ar || p.name || S(p.id)])),

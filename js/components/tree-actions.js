@@ -2,6 +2,7 @@
  * components/tree-actions.js (T4 «الشجرة»)
  * أفعال ⚙ لكل صف في الشجرة (التشغيل وحده). لا تدفق جديد هنا: كل فعل يفتح نموذجه القائم بالمكان معبّأً،
  * بمعاينته وفحص صلاحيته و«تراجع» وطابوره كما هي، ثم يعود بالمستخدم إلى الصف الذي فعله (act.after):
+ *   والإضافة التي تفتح صفحة الجديد تنزل إليه عند الرجوع (act.later):
  *   أضف (openQuickCreate بما يصح تحت الصف، councilForm، portfolioForm) · اربط (openLinkPicker ثم pickRoleAndLink) ·
  *   انقل: العمل والمفهوم بخطة واحدة (move-dialog.js)، والمحفظة والمجلس relocation. والمؤرشف وما تحته للقراءة.
  */
@@ -13,6 +14,7 @@ import { openMove } from './move-dialog.js';
 import { moveConcept } from './concept-actions.js';
 import { relocation } from './overview-journey.js';
 import { offerUndo } from './undo.js';
+import { isOwnerHere } from './graduation-wizard.js';
 import { toastError } from './toast.js';
 import { canWriteCouncil } from '../queue-actions.js';
 import { canLink, pickRoleAndLink } from '../links-actions.js';
@@ -46,10 +48,11 @@ export function treeGearHtml(store, n, name, { isOwner = false, open = true } = 
   return acts.length ? gearHtml([open && { a: 'open', icon: '↗', label: 'افتح صفحته' }, ...acts], name, { node: n.key }, { size: 'sm' }) : '';
 }
 
-/* «تراجع» عن إضافة مجلس أو محفظة من الشجرة: إلى المحذوفات، ما دام فارغاً */
+/* «تراجع» عن إضافة مجلس أو محفظة من الشجرة: إلى المحذوفات، ما دام فارغاً. للمالك وحده، فالخادم لا يقبل حذفهما من غيره (wb_soft_delete_owner_guard)؛
+   وغيره يرى «أُنشئت» بلا وعد بتراجع */
 const TABLES = ['portfolios', 'concepts', 'products', 'initiatives', 'projects'];
 function undoAdd(store, table, row, back) {
-  if (!store.trashEnabled) return false;
+  if (!store.trashEnabled || !isOwnerHere(store)) return false;
   offerUndo(`أُضيف «${nm(row.name_ar)}»`, async () => {
     if (TABLES.some(t => (store.full[t] || []).some(r => !r.deleted_at && r.is_active !== false && [r.council_id, r.portfolio_id, r.portfolio_override_id].some(v => S(v) === S(row.id))))) throw new Error('صار تحته محتوى. انقله أو احذفه أولاً');
     await store.actRemove(table, row.id);
@@ -68,7 +71,7 @@ export function runTreeAction(a, n, store, router, act) {
     const cid = councilOf(store, n);
     if (cid) store.setCouncil(cid);   /* نموذج الخط يقرأ مجلسه الحالي، كما في صفحة المجلس */
     if (cid && S(store.councilId) !== cid) return toastError('تعذّر فتح مجلس هذا الصف. حدّث الصفحة ثم أعد المحاولة');
-    return openQuickCreate(store, router, { levels: BELOW[n.type], ...(n.type === 'council' ? { prefill: { orgId: S(n.row.org_id), councilId: n.id, askPf: true } } : { parentId: n.id }) });
+    return openQuickCreate(store, router, { levels: BELOW[n.type], onCreated: (row, level) => act.later((level === 'concept' ? 'c:' : 'w:') + S(row.id), n.key), onUndone: () => act.later(n.key, up, true), ...(n.type === 'council' ? { prefill: { orgId: S(n.row.org_id), councilId: n.id, askPf: true } } : { parentId: n.id }) });
   }
   if (a === 'link') return openLinkPicker(store, { title: isWorkNode(n) ? `اربط «${title}» بـ` : `أي عمل يخدم «${title}»؟`, onPick: (key) => {
     const t = parseTargetKey(key), w = isWorkNode(n) ? n.row : t?.kind === 'item' ? findWorkRow(store.full, t.id)?.row : null;

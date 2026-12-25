@@ -20,6 +20,7 @@ import { rollupProgress, portfolioWorks, storeCtx, coverageText, pctText } from 
 import { count as arN } from '../ar.js';
 import { conceptGearHtml, runConceptAction } from '../components/concept-actions.js';
 import { runMove } from '../components/move-dialog.js';
+import { writeIn } from '../queue-actions.js';
 import { gearHtml, wireGears } from '../components/gear.js';
 import { openObjectSheet } from '../components/object-sheet.js';   /* v6.62: ورقة الإجراءات */
 import { confirmImpact } from '../components/impact-dialog.js';   /* v6.62: أثر الإجراء */
@@ -207,6 +208,7 @@ export function portfolioForm(store, pf, done, initialCouncil, onCreated) {
         } else {
           if (store.councilsEnabled && !councils.some(c => c.id === d.council_id)) return false;
           const n = nextOrder((store.full.portfolios || []).filter(p => !p.deleted_at && p.council_id === d.council_id));   /* v6.65: في الآخر بفجوة */
+          if (d.council_id) writeIn(store, d.council_id);   /* المجلس المختار في النموذج، لا الحالي */
           const row = await store.actCreate('portfolios', { id: uid('pf'), ...(d.council_id ? { council_id:d.council_id } : {}), name_ar: name, description_ar: d.description_ar || null,
             color: d.color, bg_color: bg, sort_order: n, ...('kind' in d && d.kind ? { kind: d.kind } : {}) }, `محفظة جديدة «${name}»`);
           if (!row) return;

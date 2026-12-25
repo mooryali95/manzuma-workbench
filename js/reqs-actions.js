@@ -9,6 +9,7 @@ import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
 import { uid } from './models.js';
 import { completionNote, syncCompletion } from './completion-sync.js';
+import { writeIn } from './queue-actions.js';
 
 const nowIso = () => new Date().toISOString();
 const T = 'council_reqs';
@@ -44,7 +45,7 @@ export async function seedCouncil(store, council, { after } = {}) {
     }
     await audit(store, 'reqs_seed', council, `بذر ${made.length} متطلبات في «${fixCouncilName(council.name_ar)}» من القوالب`);
     const said = await completionNote(store, council);
-    offerUndo(`أُضيفت ${made.length} متطلبات${said}`, async () => { for (const r of made) await store.actRemove(T, r.id); await syncCompletion(store, council, { was: made.map(r => r.title) }); }, after);   /* حذف فعلي: يعود البذر متاحاً */
+    offerUndo(`أُضيفت ${made.length} متطلبات${said}`, async () => { for (const r of made) { writeIn(store, council.id); await store.actRemove(T, r.id); } await syncCompletion(store, council, { was: made.map(r => r.title) }); }, after);   /* حذف فعلي: يعود البذر متاحاً */
     after?.();
     return made.length;
   } catch (e) {
@@ -62,7 +63,7 @@ async function patchReq(store, council, req, patch, label, action, { after } = {
     await store.actUpdate(T, row.id, { ...patch, updated_at: nowIso() }, label);
     await audit(store, action, council, label);
     const said = await completionNote(store, council, { was });
-    offerUndo(label + said, async () => { await store.actUpdate(T, row.id, before); await syncCompletion(store, council, { was }); }, after);
+    offerUndo(label + said, async () => { writeIn(store, council.id); await store.actUpdate(T, row.id, before); await syncCompletion(store, council, { was }); }, after);
     after?.();
     return true;
   } catch (e) { toastError('تعذّر الحفظ: ' + (e?.message || e)); return false; }
@@ -99,7 +100,7 @@ export async function addReq(store, council, { title, due_on = null, owner_indiv
     if (!row) return null;
     await audit(store, 'req_add', council, `متطلب جديد «${t}» في «${fixCouncilName(council.name_ar)}»`);
     const said = await completionNote(store, council);
-    offerUndo(`أُضيف «${t}»${said}`, async () => { await store.actUpdate(T, row.id, { deleted_at: nowIso() }); await syncCompletion(store, council); }, after);
+    offerUndo(`أُضيف «${t}»${said}`, async () => { writeIn(store, council.id); await store.actUpdate(T, row.id, { deleted_at: nowIso() }); await syncCompletion(store, council); }, after);
     after?.();
     return row;
   } catch (e) { toastError('تعذّر الإضافة: ' + (e?.message || e)); return null; }
@@ -130,6 +131,7 @@ export async function removeReq(store, council, req, { after } = {}) {
     const said = await completionNote(store, council);
     offerUndo(`حُذف «${req.title}»${openTask ? ' ومهمته' : ''}${said}`, async () => {
       if (openTask) await store.taskCreate(openTask);
+      writeIn(store, council.id);
       await store.actUpdate(T, req.id, { deleted_at: null });
       await syncCompletion(store, council);
     }, after);
@@ -153,7 +155,7 @@ export async function assignReq(store, council, req, { assignee = '', assignee_i
       due_on: row?.due_on || due_date || null, updated_at: nowIso() }, `إسناد «${req.title}»`);
     await audit(store, 'req_assign', council, `إسناد «${req.title}» في «${fixCouncilName(council.name_ar)}»${assignee ? ` إلى ${assignee}` : ''}`);
     const t = task;
-    offerUndo(`أُسند «${req.title}» بمهمة`, async () => { await store.actUpdate(T, req.id, before); await store.taskRemove(t.id); }, after);
+    offerUndo(`أُسند «${req.title}» بمهمة`, async () => { writeIn(store, council.id); await store.actUpdate(T, req.id, before); await store.taskRemove(t.id); }, after);
     after?.();
     return task;
   } catch (e) {

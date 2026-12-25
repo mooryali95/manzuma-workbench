@@ -33,6 +33,18 @@ function homer(full) {
 }
 const works = (full) => TABLES.flatMap(t => (full[t] || []).filter(r => !r.deleted_at && r.is_active !== false).map(r => ({ t, r })));
 
+/* ترتيب دفعة [{ kind, id }] للنقل: المفاهيم، ثم كل عمل بعد ما هو تحته؛ فمن سبق أباه انفك عنه */
+export function parentsFirst(full, list = []) {
+  const byId = new Map(works(full).map(({ r }) => [S(r.id), r]));
+  const depth = (x) => {
+    if (x.kind === 'concept') return -1;
+    let d = 0;
+    for (let r = byId.get(S(x.id)), seen = new Set(); r && !seen.has(S(r.id)); d++) { seen.add(S(r.id)); r = byId.get(S(r.parent_item_id)) || byId.get(S(r.parent_id)); }
+    return d;
+  };
+  return list.map((x, i) => ({ x, i, d: depth(x) })).sort((a, b) => a.d - b.d || a.i - b.i).map(o => o.x);
+}
+
 /* البيانات بعد الخطوات: نسخة، والأصل كما هو */
 export function afterSteps(full, steps = []) {
   const out = { ...full };
