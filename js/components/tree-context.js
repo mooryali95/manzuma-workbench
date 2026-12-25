@@ -6,22 +6,27 @@
 import { buildForest, NONE } from '../governance-forest-model.js';
 import { contextCards, visibleOrg } from './board-context.js';
 import { visibleWorks, archivedIn, unarchivedScope } from '../visible-works.js';
-import { applyLevel, TOP } from '../level-model.js';
+import { applyLevel, brandLiveOrgs, nameAtLevel, TOP } from '../level-model.js';
+import { filteredName } from './scope-kpis.js';
+import { tallyVerdict } from '../exec-summary-model.js';
 import { resolveHome } from '../hierarchy-model.js';
-import { verdictFn, verdictTally, countedWork } from '../health-model.js';
+import { verdictFn, verdictTally, countedWork, worksAtLevel } from '../health-model.js';
 import { visibleLinks, linksOn, targetName, targetCouncil, LINK_ROLES } from '../links-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
+const TAGGED = ' (ضمن الفلتر)';   /* filteredName */
 const isArch = (r) => !!r && !r.deleted_at && (!!r.archived_at || r.status === 'archived');
 
 /**
- * treeOf(store, B, { access, archived }) → { forest, seats: Map, verdict, orgName(council), dimOf(row), linkText(n) }
+ * treeOf(store, B, { access, archived, orgVerdicts }) → { forest, seats, verdict(row), verdictAt(n), orgNameOf(councilId), dimOf(n), serves(n), homeOrg(row), entityOf(row) }
+ *  orgVerdicts(): حكم كل كيان كما في «الكيانات» (Map) · صلاحية «الشجرة» وحدها تكفي لمحافظها وأعمالها هنا، ولا توسّع شيئاً خارجها
  *  B: boardContext الصفحة؛ أعماله هي المعدودة، وما عداها من المرئي يُعرض باهتاً بسببه: 'done' | 'out' | 'archived'
  */
-export function treeOf(store, B, { access = null, archived = false } = {}) {
-  const full = store.full || {}, { level, seePf, ctx } = B;
+export function treeOf(store, B, { access: mine = null, archived = false, orgVerdicts = null } = {}) {
+  const full = store.full || {}, { level, ctx } = B;
+  const access = B.seePf ? mine : { ...mine, canSee: (k) => k === 'portfolios' || mine.canSee(k) }, own = B.seePf ? B.works : worksAtLevel(store, level, access);
   const orgById = new Map((full.orgs || []).map(o => [S(o.id), o])), councilById = new Map((full.councils || []).map(c => [S(c.id), c]));
-  const counted = new Set(B.works.map(w => S(w.id)));
+  const counted = new Set(own.map(w => S(w.id)));
   let works = visibleWorks(full, access, { level, filter: false }), councils = B.councils, homeOf = (w) => resolveHome(w, full);
   let rows = store.orgsEnabled && !level.orgId ? ctx.rows : null;
   const dead = new Set();
@@ -30,7 +35,7 @@ export function treeOf(store, B, { access = null, archived = false } = {}) {
     const raise = (list) => (list || []).map(r => (isArch(r) ? { ...r, archived_at: null, status: 'active' } : r));
     const up = { ...unarchivedScope(full), portfolios: raise(full.portfolios), concepts: raise(full.concepts) };
     const gone = archivedIn(full), seeC = typeof access?.canSeeCouncil === 'function' ? access.canSeeCouncil : () => true;
-    const extra = seePf ? applyLevel(up, level).works.filter(w => !w.deleted_at && gone(w) && seeC(S(resolveHome(w, up).councilId))) : [];
+    const extra = applyLevel(up, level).works.filter(w => !w.deleted_at && gone(w) && seeC(S(resolveHome(w, up).councilId)));
     for (const w of extra) dead.add(w);
     works = [...works, ...extra];
     homeOf = (w) => resolveHome(w, dead.has(w) ? up : full);
@@ -46,20 +51,30 @@ export function treeOf(store, B, { access = null, archived = false } = {}) {
   const kindRank = new Map(ctx.ckinds.map((k, i) => [S(k.id), i]));
   /* روابط الأعمال التي يراها المستخدم؛ entries لا يعطي إلا ما كان مجلسه وهدفه وكيانهما ظاهرة حية */
   const links = [];
-  if (seePf && linksOn(store)) {
+  if (linksOn(store)) {
     const see = new Set(visibleWorks(full, access, { level: TOP, filter: false }).filter(w => !level.brandId || S(w.brand_id) === S(level.brandId)).map(w => S(w.id)));
     for (const { link, target, row } of visibleLinks(full).entries()) {
       if (see.has(S(row.id))) links.push({ w: row, role: link.role, target: { kind: link.target_kind, id: S(link.target_id), pfId: target.pfId, councilId: target.councilId } });
     }
   }
+  /* بلا مجلس معروض: مجلس مؤرشف ← «بلا كيان» كصف «الكيانات»، وإلا أول كيان حي لبرانده (الأساس ثم المرتبط)، فيُعدّ مرة واحدة كقاعدة applyLevel */
+  const orgOfLoose = (w) => {
+    if (homeOf(w).councilId) return NONE;
+    const brand = (full.brands || []).find(b => S(b.id) === S(w.brand_id));
+    return (brand && brandLiveOrgs(full, brand).map(S).find(id => inRows.has(id))) || NONE;
+  };
   const verdict = verdictFn(store, B.today);
   const forest = buildForest(full, { rows, councils, orgOf, rankOf: (c) => kindRank.get(ctx.ckindOf(c)) ?? 99, works, counted: (w) => counted.has(S(w.id)),
-    tallyOf: (list) => verdictTally(store, list, B.today), homeOf, links, archived, seePf, prune: !!level.brandId,
-    orgOfLoose: (w) => orgOf(councilById.get(S(homeOf(w).councilId)) || { org_id: (full.brands || []).find(b => S(b.id) === S(w.brand_id))?.org_id }) });
+    tallyOf: (list) => verdictTally(store, list, B.today), homeOf, links, archived, dead, prune: !!level.brandId, orgOfLoose });
   const seats = new Map(contextCards(store, B).all.map(c => [S(c.id), c.seats]));
   const orgNameOf = (councilId) => { const o = orgById.get(S(councilById.get(S(councilId))?.org_id)); return o && visibleOrg(store, o.id, access) ? o.name_ar || '' : ''; };
-  return { forest, seats, verdict, orgNameOf,
-    isLate: (w) => verdict(w) === 'late',
+  /* حكم المكان: حكم الكيان من بطاقته في «الكيانات»، وغيره جملة صفحة المجلس من العدّاد نفسه؛ بلا اسم المكان لأنه مكتوب في الصف */
+  const orgs = orgVerdicts?.() || new Map();
+  const verdictAt = (n) => {
+    const card = n.type === 'org' && orgs.get(n.id), v = card?.head ? card : tallyVerdict(n.tally, filteredName(nameAtLevel(full, level, n.name)));
+    return { tone: v.tone, text: v.text.slice(Math.max(0, v.text.indexOf(v.head))) + (v.head && v.text.includes(TAGGED) ? TAGGED : '') };
+  };
+  return { forest, seats, verdict, verdictAt, orgNameOf,
     dimOf: (n) => (counted.has(S(n.row.id)) ? '' : dead.has(n.row) ? 'archived' : countedWork(n.row) ? 'out' : 'done'),
     /* «🔗 يخدم: X» عند الموطن: كل هدف مرئي مرة، بدوره ومجلسه وكيانه */
     serves: (n) => { const seen = new Map();

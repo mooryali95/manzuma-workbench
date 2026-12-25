@@ -37,19 +37,20 @@ export function atOfKey(key = '') {
  *  councils: مجالس الصفحة · orgOf(c) ← معرّف صفه · rankOf(c) ← ترتيب نوعه
  *  works: صفوف خام لكل عمل يُعرض · counted(w) ← هل يُعدّ · tallyOf(rows) ← verdictTally
  *  homeOf(w) ← موطنه · orgOfLoose(w) ← صف العمل بلا مجلس · links: [{ w, target:{ kind, id, pfId, councilId }, role }]
- *  seePf: بلا «المحافظ» الشجرة كيانات ومجالس وحدها · prune: مستوى البراند يُسقط الأماكن بلا أعمال
+ *  prune: مستوى البراند يُسقط الأماكن بلا أعمال
+ *  under على العقدة: تحت مكان مؤرشف (وهو على العمل المؤرشف من dead) ← للقراءة وحدها
  */
 export function buildForest(full = {}, { rows = null, councils = [], orgOf = () => '', rankOf = () => 0, works = [], counted = () => true, tallyOf,
-  homeOf = (w) => resolveHome(w, full), orgOfLoose = () => NONE, links = [], archived = false, seePf = true, prune = false } = {}) {
+  homeOf = (w) => resolveHome(w, full), orgOfLoose = () => NONE, links = [], archived = false, dead = new Set(), prune = false } = {}) {
   const homes = new Map(), home = (w) => homes.get(w) || homes.set(w, homeOf(w)).get(w);
   const here = new Set(councils.map(c => S(c.id))), byCouncil = new Map(), loose = [];
-  for (const w of seePf ? works : []) {
+  for (const w of works) {
     const c = S(home(w).councilId);
     if (here.has(c)) (byCouncil.get(c) || byCouncil.set(c, []).get(c)).push(w); else loose.push(w);
   }
   const cnode = (c) => {
     const id = S(c.id), dead = !!(c.archived_at || c.status === 'archived');
-    const groups = seePf ? branchOf(full, id, byCouncil.get(id) || [], { homeOf: home, archived }).groups : [];
+    const groups = branchOf(full, id, byCouncil.get(id) || [], { homeOf: home, archived }).groups;
     for (const g of groups) if (g.type === 'direct') g.key = 'direct:' + id;
     return { key: 'cn:' + id, type: 'council', id, name: nameOf(c), row: c, ...(dead ? { archived: true } : {}), children: groups };
   };
@@ -74,12 +75,12 @@ export function buildForest(full = {}, { rows = null, councils = [], orgOf = () 
   } else if (loose.length) roots = [...inOrder, nocouncil('', loose)];
 
   const nodes = new Map();
-  const index = (list, parent, level) => { for (const n of list) { n.parent = parent; n.level = level; nodes.set(n.key, n); index(n.children, n, level + 1); } };
+  const index = (list, parent, level) => { for (const n of list) { n.parent = parent; n.level = level; if (parent?.archived || parent?.under || dead.has(n.row)) n.under = true; nodes.set(n.key, n); index(n.children, n, level + 1); } };
   index(roots, null, 1);
 
   /* 🔗 في مكان الخدمة: تحت المفهوم المستهدف، وإلا محفظته، وإلا «على المجلس مباشرة»؛ وما موطنه في المكان نفسه لا يُكرَّر */
   const serves = new Map();
-  for (const l of seePf ? links : []) {
+  for (const l of links) {
     const id = S(l.w.id), t = l.target;
     (serves.get(id) || serves.set(id, []).get(id)).push(l);
     let at = (t.kind === 'concept' && nodes.get('c:' + S(t.id))) || (t.pfId && nodes.get('pf:' + S(t.pfId))) || null;
@@ -116,45 +117,62 @@ export function buildForest(full = {}, { rows = null, councils = [], orgOf = () 
   return { roots, nodes, tally: total };
 }
 
-/* أسوأ حكم في المكان: نقطة الصف. '' = لا أعمال معدودة فيه */
-export const worstOf = (t) => (!t || !t.n ? '' : ['late', 'at_risk', 'on_track'].find(k => t[k]) || 'noplan');
-
 /* آباء عقدة من الأقرب إلى الجذر */
 export function* above(n) { for (let p = n?.parent; p; p = p.parent) yield p; }
 
-const SETS = ['c', 'pf', 'e'];
+const SETS = ['c', 'pf', 'e', 'v'];
 /* هل في الشجرة تصفية محلية؟ (وليست فترة أو وسماً أو مستوى: تلك تغيّر العدّ نفسه) */
 export const isNarrowed = (f = {}) => !!(f.q || f.late || SETS.some(k => f[k]?.length));
 
 /**
  * narrow(forest, f, tests) → { keep: Set|null, hits: Set, open: Set, works }
- *  f: { q, late, c, pf, e } (النوع والحالة وسما سياق، لا هنا) · tests: { label(n) اسم العقدة المعروض · late(row) · entity(row) جهة العمل }
+ *  f: { q, late, c, pf, e, v } (النوع والحالة وسما سياق، لا هنا؛ وv أحكام من رابط قديم فيه «بلا خطة») · tests: { label(n) اسم العقدة المعروض · verdict(row) · entity(row) جهة العمل }
  *  keep: ما يبقى بآبائه (null = الكل) · hits: ما طابق اسمه البحث · open: آباء المطابق (تُفتح) · works: الأعمال المعدودة المطابقة
  */
-export function narrow(forest, f = {}, { label = (n) => n.name, late = () => false, entity = () => '' } = {}) {
+export function narrow(forest, f = {}, { label = (n) => n.name, verdict = () => '', entity = () => '' } = {}) {
   const hits = new Set(), open = new Set();
   if (!isNarrowed(f)) return { keep: null, hits, open, works: forest.tally.n };
   const q = normalizeAr(f.q), keep = new Set(), has = (k, v) => !f[k]?.length || f[k].map(S).includes(S(v));
-  const byWork = !!(f.late || f.e?.length);
+  const byWork = !!(f.late || f.e?.length || f.v?.length), wanted = (w) => { const v = verdict(w); return (!f.late || v === 'late') && has('v', v); };
   let works = 0;
-  const visit = (n, inC, inP, inQ) => {
+  /* الجهة على العمل أو على أي عمل فوقه (منتجه مثلاً)، كمطابقة الفلتر في بقية الصفحات (filters.js: matchItem) */
+  const visit = (n, inC, inP, inQ, inE) => {
+    inE ||= isWorkNode(n) && has('e', entity(n.row));
     inC ||= n.type === 'council' && has('c', n.id);
     inP ||= n.type === 'portfolio' && has('pf', n.id);
     const hit = !!q && normalizeAr(label(n)).includes(q);
     inQ ||= hit;
     let ok = inC && inP && inQ;
-    if (byWork) ok &&= isWorkNode(n) && (!f.late || (!!n.own && late(n.row))) && has('e', entity(n.row));
+    if (byWork) ok &&= isWorkNode(n) && (!(f.late || f.v?.length) || (!!n.own && wanted(n.row))) && inE;
     if (ok && n.own) works++;
     let kids = false;
-    for (const c of n.children) if (visit(c, inC, inP, inQ)) kids = true;
+    for (const c of n.children) if (visit(c, inC, inP, inQ, inE)) kids = true;
     if (!ok && !kids) return false;
     keep.add(n.key);
     if (hit && (ok || kids)) hits.add(n.key);
     if (ok && (byWork || hit || (!q && (n.type === 'council' || n.type === 'portfolio') && (f.c?.length || f.pf?.length)))) for (const p of above(n)) open.add(p.key);
     return true;
   };
-  for (const r of forest.roots) visit(r, !f.c?.length, !f.pf?.length, !q);
+  for (const r of forest.roots) visit(r, !f.c?.length, !f.pf?.length, !q, !f.e?.length);
   return { keep, hits, open, works };
+}
+
+/**
+ * emptyPlaces(forest, keep) → { hide: Set, count }: ما لا عمل معدوداً تحته حين يحصر السياق (مجلس، نوع، حالة…).
+ *  count: الأماكن وحدها (كيان ومجلس ومحفظة ومفهوم). keep: مفاتيح تبقى بآبائها (نتيجة بحث، أو صف وصل إليه المستخدم).
+ */
+const PLACE = new Set(['org', 'council', 'portfolio', 'concept']);
+export function emptyPlaces(forest, keep = []) {
+  const hide = new Set(), stay = new Set();
+  for (const k of keep) { const n = forest.nodes.get(k); if (n) { stay.add(n.key); for (const p of above(n)) stay.add(p.key); } }
+  let count = 0;
+  const visit = (n, gone) => {
+    gone ||= !isWorkNode(n) && n.type !== 'linked' && !n.tally.n;
+    if (gone && !stay.has(n.key)) { hide.add(n.key); if (PLACE.has(n.type)) count++; }
+    for (const c of n.children) visit(c, gone);
+  };
+  for (const r of forest.roots) visit(r, false);
+  return { hide, count };
 }
 
 /**

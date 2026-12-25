@@ -6,6 +6,7 @@
  *  - قوائم اختيار متعدد في نافذة صغيرة، تصير ورقة سفلية على الجوال
  *  - شارات الفلاتر النشطة قابلة للإزالة، وعدّاد «١٢ من ٣٠»، ومسح الكل
  * الحالة بشكل filter-model.js: { q, sets, flags }، والمكوّن يعدّلها ثم يستدعي onChange.
+ *  - مجموعة chip:true بلا قائمة: قيمتها من رابط قديم، وتُعرض شارة تُزال فقط
  * الصفحة قد تعيد رسم نفسها كاملة بعد كل تغيير؛ المكوّن يستعيد التركيز وموضع المؤشر.
  * N6: «مسح الفلاتر» يُبقي مفاتيح النطاق (scopeKeys: الكيان، المجلس، المحفظة، البراند، الجهة)،
  *     و«العروض» تحفظ رابط الصفحة الحالي باسم في هذا المتصفح (saved-views-model.js) وتفتحه وتعيد تسميته وتحذفه.
@@ -83,7 +84,7 @@ export function renderFilterPanel(host, opts) {
       ${flags.length ? `<div class="fp-flags" role="group" aria-label="فلاتر سريعة">${flags.map(f => `
         <button type="button" class="fp-flag${state.flags[f.key] ? ' on' : ''}${f.tone ? ' t-' + attr(f.tone) : ''}" data-flag="${attr(f.key)}" aria-pressed="${!!state.flags[f.key]}">
           ${esc(f.label)}${f.count != null ? `<span class="tnum">${f.count}</span>` : ''}</button>`).join('')}</div>` : ''}
-      ${groups.length ? `<div class="fp-groups">${groups.map(groupBtn).join('')}</div>` : ''}
+      ${groups.some(g => !g.chip) ? `<div class="fp-groups">${groups.filter(g => !g.chip).map(groupBtn).join('')}</div>` : ''}
       <span class="fp-tail">
         <span class="fp-count tnum" data-count aria-live="polite"></span>
         ${nFilters ? '<button type="button" class="fp-link fp-clear" data-clear>مسح الفلاتر</button>' : ''}

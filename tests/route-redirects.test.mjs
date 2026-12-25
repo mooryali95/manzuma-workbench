@@ -12,6 +12,12 @@ test('التحويل يحفظ المعاملات والمستوى (f_o/f_b)', ()
   for (const h of ['#tree?f_o=&f_c=c1&q=x&arch=1', '#map?mt=tree&f_o=&f_c=c1&q=x&arch=1']) assert.equal(redirectHash(h), '#councils?gv=tree&f_o=&f_c=c1%2C&q=x&arch=1');
   assert.equal(redirectHash('#map?mt=tree&f_o=o1&key=council%3Ac1'), '#org?o=o1&f_o=o1&tab=tree&at=council%3Ac1', 'العنصر المفتوح ← at');
   assert.equal(redirectHash('#map?mt=tree&key=cmo'), '#councils?gv=tree&f_o=');
+  /* «بلا خطة» لا وسم لها في شريط السياق: تنتقل الحالات إلى vs فلا يضيع الفلتر بصمت؛ وغيرها يبقى f_s للشريط */
+  assert.equal(redirectHash('#map?mt=tree&f_o=&f_s=late,noplan'), '#councils?gv=tree&f_o=&vs=late%2Cnoplan');
+  assert.equal(redirectHash('#map?mt=tree&f_o=&f_s=late'), '#councils?gv=tree&f_o=&f_s=late');
+  /* رابط شجرة بلا مستوى مكتوب يبقى في البراند الساري، والمستوى المكتوب يغلبه */
+  assert.equal(redirectHash('#map?mt=tree', { levelOrg: 'o1', levelBrand: 'b1' }), '#org?o=o1&f_b=b1&f_o=o1&tab=tree');
+  assert.equal(redirectHash('#tree?f_o=o1', { levelOrg: 'o1', levelBrand: 'b1' }), '#org?o=o1&f_o=o1&tab=tree');
   assert.equal(redirectHash('#board?v=xmatrix&f_o=o1&f_b=b1&cols=a'), '#org?o=o1&f_o=o1&f_b=b1&cols=a&tab=portfolios');
   assert.equal(redirectHash('#board?g=ckind&f_o=o1&gc=1'), '#org?o=o1&f_o=o1&gc=1&tab=councils');
   assert.equal(redirectHash('#lenses?lv=org&f_o=&f_b='), '#home?f_o=&f_b=');

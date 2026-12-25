@@ -5,7 +5,7 @@ import { oneSourceSeed } from './fixtures/one-source-seed.mjs';
 import { boardContext, contextCards } from '../js/components/board-context.js';
 import { treeOf } from '../js/components/tree-context.js';
 import { treeHref } from '../js/created-by-model.js';
-import { narrow, brandSpread, keyOfAt, atOfKey, worstOf, isWorkNode } from '../js/governance-forest-model.js';
+import { narrow, brandSpread, emptyPlaces, keyOfAt, atOfKey, isWorkNode } from '../js/governance-forest-model.js';
 import { walk } from '../js/governance-tree-model.js';
 import { entitiesBoard } from '../js/entities-board-model.js';
 import { homeCards } from '../js/home-model.js';
@@ -21,9 +21,9 @@ const seed = (edit = () => {}) => { const f = oneSourceSeed(TODAY); f.features =
 const storeOf = (full, more = {}) => ({ full, councils: full.councils.filter(c => !c.deleted_at && !c.archived_at), orgs: full.orgs, orgsEnabled: true, councilKinds: [], portfolioKinds: [], canWrite: true,
   life: lifeOf(full), orgById: (id) => full.orgs.find(o => o.id === String(id)) || null, ...more });
 const ALL = { canSee: () => true }, NO_PF = { canSee: (k) => k !== 'portfolios' };
-function tree(full, { level = { orgId: null, brandId: null }, access = ALL, archived = false, store = storeOf(full) } = {}) {
+function tree(full, { level = { orgId: null, brandId: null }, access = ALL, archived = false, store = storeOf(full), orgVerdicts = null } = {}) {
   const B = boardContext(store, { level, access, whole: !level.orgId });
-  return { store, B, ...treeOf(store, B, { access, archived }) };
+  return { store, B, ...treeOf(store, B, { access, archived, orgVerdicts }) };
 }
 const kids = (T, key) => T.forest.nodes.get(key)?.children.map(c => c.key);
 /* الثابت: رقم كل عقدة = مجموع أبنائها + هي إن كانت عملاً معدوداً */
@@ -133,11 +133,39 @@ test('🔗 المرتبط في موطنه معدوداً «يخدم»، وفي �
   assert.ok(![...walk(L.forest.roots)].some(n => /الأهلية|ملكة|CMO/.test(n.name) && n.type === 'org'));
 });
 
-test('بلا «المحافظ»: كيانات ومجالس بمقاعدها وحدها، بلا اسم محفظة ولا عمل ولا رقم', () => {
-  const T = tree(seed(), { access: NO_PF });
-  assert.deepEqual([...new Set([...walk(T.forest.roots)].map(n => n.type))], ['org', 'council']);
-  assert.equal(T.forest.tally.n, 0);
-  assert.equal(T.seats.get('c_m_exec').total, 6);
+/* كان الاختبار يثبت أن «الشجرة» وحدها كيانات ومجالس بلا أعمال؛ والقرار: ما كان لصاحبها في الشجرة القديمة يبقى له، لا أقل ولا أكثر */
+test('«الشجرة» وحدها: المحافظ والأعمال والأرقام كما كانت، في كل مستوى، ولا تتسع الصلاحية خارج الشجرة', () => {
+  const full = seed(f => { f.projects[0].brand_id = 'br_ahl'; }), rows = (T) => [...walk(T.forest.roots)].map(n => [n.key, n.tally.n, n.tally.late]);
+  for (const level of [{ orgId: null, brandId: null }, { orgId: 'org_m', brandId: null }, { orgId: null, brandId: 'br_ahl' }]) {
+    const mine = tree(full, { level, access: NO_PF }), all = tree(full, { level });
+    assert.ok(all.forest.tally.n > 0);
+    assert.deepEqual(rows(mine), rows(all));
+    assert.deepEqual([mine.B.seePf, mine.B.works.length], [false, 0], 'سياق الصفحة نفسه بلا أعمال');
+  }
+});
+
+test('بلا مجلس معروض: أول كيان حي للبراند ولو بالارتباط وحده، والمجلس المؤرشف ← «بلا كيان»، كصفوف «الكيانات»', () => {
+  const at = (edit) => { const T = tree(seed(edit)); sums(T); const n = T.forest.nodes.get('w:w_x'); assert.ok(n); return n.parent.key; };
+  const work = (f, more) => f.projects.push({ id: 'w_x', name: 'سائب', is_active: true, status: 'active', ...more });
+  const brand = (f, org) => { f.brands.push({ id: 'bx', name_ar: 'براند', org_id: org }); f.brand_orgs = [{ brand_id: 'bx', org_id: 'org_m' }]; work(f, { brand_id: 'bx' }); };
+  assert.equal(at(f => brand(f, null)), 'nc:org_m');
+  assert.equal(at(f => { f.orgs.push({ id: 'org_old', name_ar: 'قديم', archived_at: '2026-01-01', status: 'archived' }); brand(f, 'org_old'); }), 'nc:org_m');
+  assert.equal(at(f => brand(f, 'org_c')), 'nc:org_c', 'الأساس أولاً ومرة واحدة');
+  assert.equal(at(f => { f.councils.find(c => c.id === 'c_m_trustees').archived_at = '2026-01-01'; work(f, { parent_item_id: 'w_m_trustees_late' }); }), 'nc:_none');
+});
+
+test('حكم المكان جملة المنصة الواحدة: متأخر قليل برتقالي، وكله موقوف «موقوف»، والكيان من بطاقته', () => {
+  const full = seed(f => {
+    for (let i = 0; i < 4; i++) f.projects.push({ id: 'w_n' + i, name: 'إضافي', parent_id: 'k_m_exec', is_active: true, status: 'active' });
+    f.councils.push({ id: 'c_p', name_ar: 'مجلس الموقوف', org_id: null, is_active: true }); f.portfolios.push({ id: 'pf_p', name_ar: 'محفظة', council_id: 'c_p' });
+    f.projects.push({ id: 'w_p', name: 'موقوف', portfolio_override_id: 'pf_p', is_active: true, status: 'paused' });
+  });
+  const T = tree(full), at = (k) => T.verdictAt(T.forest.nodes.get(k));
+  assert.equal(at('cn:c_m_exec').tone, 'amber'); assert.match(at('cn:c_m_exec').text, /^على المسار، مع عمل واحد متأخر/);
+  assert.equal(at('cn:c_q_exec').tone, 'red');
+  for (const k of ['cn:c_p', 'pf:pf_p', 'o:_none']) { assert.equal(at(k).tone, 'muted'); assert.match(at(k).text, /^موقوف/); }
+  const C = tree(full, { orgVerdicts: () => new Map([['org_m', { tone: 'amber', head: 'على المسار', text: 'منظومة على المسار، مع بندين يحتاجان انتباهك' }]]) });
+  assert.deepEqual(C.verdictAt(C.forest.nodes.get('o:org_m')), { tone: 'amber', text: 'على المسار، مع بندين يحتاجان انتباهك' });
 });
 
 test('البراند: أعماله وحدها، والأماكن الخالية منها تغيب؛ ومواضعه تُعدّ', () => {
@@ -177,21 +205,41 @@ test('البحث والتصفية: المطابق بآبائه وما تحته،
   assert.ok(q.keep.has('o:org_q') && q.keep.has('w:w_q_exec_ok') && !q.keep.has('o:org_m'));
   assert.ok(q.open.has('pf:pf_q_exec') && !q.open.has('c:k_q_exec'));
   assert.equal(q.works, 3);
-  const late = narrow(F, { late: true }, { late: T.isLate });
+  const late = narrow(F, { late: true }, { verdict: T.verdict });
   assert.equal(late.works, F.tally.late);
   assert.ok(![...late.keep].some(k => /_(ok|risk)$/.test(k)));
-  assert.equal(narrow(F, { c: ['c_m_exec'], late: true }, { late: T.isLate }).works, 1);
+  assert.equal(narrow(F, { c: ['c_m_exec'], late: true }, { verdict: T.verdict }).works, 1);
   assert.equal(narrow(F, { pf: ['pf_m_exec'] }).works, 4);
+  assert.equal(narrow(F, { v: ['late'] }, { verdict: T.verdict }).works, F.tally.late, 'vs من رابط قديم: الأحكام المذكورة');
+  assert.equal(narrow(F, { v: ['noplan'] }, { verdict: T.verdict }).works, F.tally.noplan);
   assert.equal(narrow(F, { q: 'لا شيء كهذا' }).keep.size, 0);
   /* المرتبط يغيب مع «المتأخر»: موطنه يقوله */
   assert.ok(![...late.keep].some(k => k.startsWith('l:')));
 });
 
-test('الروابط المباشرة وأسوأ حكم', () => {
+test('الجهة: على العمل أو على ما فوقه من الأعمال، كفلتر بقية الصفحات', () => {
+  const T = tree(seed(f => { f.products.find(x => x.id === 'w_m_founding_late').entity_id = 'e1';
+    f.projects.push({ id: 'w_kid', name: 'فرع', parent_item_id: 'w_m_founding_late', entity_id: 'e2', is_active: true, status: 'active' }); }));
+  const by = (e) => narrow(T.forest, { e: [e] }, { entity: T.entityOf }).works;
+  assert.deepEqual([by('e1'), by('e2'), by('e3')], [2, 1, 0]);
+});
+
+test('وسم في السياق: ما لا عمل معدوداً تحته يُخفى بعدده، ويبقى ما وُجد بالبحث بآبائه', () => {
+  const full = seed();
+  setActiveFilter(Object.assign((w) => String(w.id).startsWith('w_m_exec'), { ctx: { per: '', tags: { c: ['c_m_exec'] } } }));
+  try {
+    const F = tree(full).forest, E = emptyPlaces(F), left = [...walk(F.roots)].filter(n => !E.hide.has(n.key));
+    assert.ok(left.length && left.every(n => n.tally?.n || isWorkNode(n) || n.type === 'linked'));
+    assert.deepEqual(F.roots.filter(n => !E.hide.has(n.key)).map(n => n.key), ['o:org_m']);
+    assert.equal(E.count, [...E.hide].filter(k => /^(o|cn|pf|c):/.test(k)).length);
+    const K = emptyPlaces(F, ['cn:c_q_exec']); assert.ok(!K.hide.has('cn:c_q_exec') && !K.hide.has('o:org_q') && K.hide.has('cn:c_q_trustees'));
+  } finally { setActiveFilter(null); }
+});
+
+/* «أسوأ حكم» (worstOf) أُزيل: كان متأخر واحد يحمّر الكيان كله خلاف حكمه في «الكيانات»؛ وحكم المكان مختبر أعلاه */
+test('الروابط المباشرة', () => {
   assert.equal(keyOfAt('council:c1'), 'cn:c1'); assert.equal(keyOfAt('item:a:b'), 'w:a:b'); assert.equal(keyOfAt('none'), 'o:_none'); assert.equal(keyOfAt('zzz:1'), '');
   for (const k of ['o:x', 'cn:x', 'pf:x', 'c:x', 'w:x', 'o:_none']) assert.equal(keyOfAt(atOfKey(k)), k);
   assert.equal(treeHref('o1', { at: 'council:c' }), '#org?o=o1&f_o=o1&tab=tree&at=council%3Ac');
   assert.equal(treeHref(), '#councils?gv=tree&f_o=');
-  const T = tree(seed());
-  assert.equal(worstOf(T.forest.nodes.get('o:org_m').tally), 'late'); assert.equal(worstOf({ n: 0 }), '');
 });

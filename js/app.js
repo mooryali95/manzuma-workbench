@@ -219,7 +219,7 @@ class Router {
     let { view, params } = this.currentRoute;
     /* v6.65: الروابط القديمة ← تبويبها في «الإدارة» مع كل معاملات النطاق (replace فلا يدور زر الرجوع) */
     const adm = redirectLegacy(view, params);
-    const legacy = adm || redirectRoute(view, params, (() => { const g = guardAuth(); return { canSeePortfolios: !g || g.canSee('portfolios'), canSeeTree: !g || g.canSee('tree'), orgsEnabled: !!store.orgsEnabled, brandsEnabled: !!store.brandsEnabled, levelOrg: routeOrg(view, params) }; })());   /* S5: دمج المكرر؛ T4: بالكيان الساري */
+    const legacy = adm || redirectRoute(view, params, (() => { const g = guardAuth(); return { canSeePortfolios: !g || g.canSee('portfolios'), canSeeTree: !g || g.canSee('tree'), orgsEnabled: !!store.orgsEnabled, brandsEnabled: !!store.brandsEnabled, levelOrg: routeLevel(view, params).orgId || '', levelBrand: routeLevel(view, params).brandId || '' }; })());   /* S5: دمج المكرر؛ T4: بالكيان الساري */
     if (legacy) {
       try { history.replaceState(history.state, '', location.pathname + location.search + (adm ? hashOf(legacy) : routeHash(legacy))); } catch {}
       this.currentRoute = legacy;
@@ -539,9 +539,9 @@ class Router {
 }
 
 /* T4: الكيان الساري قبل التحويل: المكتوب في الرابط، وإلا المستوى المحفوظ ('' في القمة، ومع عدة كيانات) */
-function routeOrg(view, params) {
-  if (!store?.orgsEnabled || !store.full) return '';
-  try { return resolveLevel(view, 'f_o' in params ? params : effectiveParams(params), store.full).orgId || ''; } catch { return ''; }
+function routeLevel(view, params) {
+  if (!store?.orgsEnabled || !store.full) return {};
+  try { return resolveLevel(view, 'f_o' in params ? params : effectiveParams(params), store.full) || {}; } catch { return {}; }
 }
 /* كيان في الرابط لا يراه هذا الحساب: لا يُذكر اسمه في المسار ولا العنوان ولا شريط المستوى ولا الإشعار */
 const seenLevel = (lv) => (lv?.orgId && store.orgById(lv.orgId) && !visibleOrg(store, lv.orgId) ? { orgId: null, brandId: null } : lv);
@@ -1198,7 +1198,7 @@ function pickLevel(lv, { byBar = true } = {}) {
 /* R3: تغيير السياق: يُحفظ ثم يُكتب في الرابط (بقية المعاملات كما هي، ولو فارغة كـf_o=) */
 /* مجالس تحصر الصفحة فعلاً (لتنبيه تعارضها مع وسم المجلس): مجلس الصفحة نفسه، أو f_c حيث يُقرأ. صفحة الكيان والملخص و«الكيانات» وأزرارها لا تحصر به وإن حمله الرابط، إلا «كل المجالس» (gv=councils) */
 const NO_FC = new Set(['org', 'portfolio', 'home', 'board']);
-const pageCouncilsOf = (view, params) => (view === 'council' ? [String(params.id || '')] : NO_FC.has(view) && !(view === 'org' && ['councils', 'portfolios'].includes(params.tab)) || (view === 'councils' && params.gv !== 'councils') ? [] : String(params.f_c || '').split(',')).filter(Boolean);
+const pageCouncilsOf = (view, params) => (view === 'council' ? [String(params.id || '')] : NO_FC.has(view) && !(view === 'org' && ['councils', 'portfolios', 'tree'].includes(params.tab)) || (view === 'councils' && !['councils', 'tree'].includes(params.gv)) ? [] : String(params.f_c || '').split(',')).filter(Boolean);
 const CTX_VIEWS = new Set(['home', 'board', 'councils', 'org', 'roadmap', 'today']);   /* T4: وصفحة الكيان */
 function goContext(next) {
   const [v, qs = ''] = location.hash.slice(1).split('?');
@@ -1207,6 +1207,7 @@ function goContext(next) {
   rememberContext(next);
   const q = new URLSearchParams(qs);
   for (const k of CTX_PARAMS) q.delete(k);
+  if (q.get('at') && history.state?.mwAt === q.get('at')) q.delete('at');   /* وصل إليه من قبل: تغيير السياق لا يقفز إليه */
   for (const [k, val] of Object.entries(contextParams(next))) q.set(k, val);
   const str = q.toString();
   location.hash = (v || 'home') + (str ? '?' + str : '');

@@ -41,13 +41,19 @@ function place(org, gv, p, extra = {}) {
 }
 
 /* معاملات الخريطة ← الشجرة: [الباقي، { at }] */
-const treeParams = (p) => [without(p, 'mt', 'mode', 'key'), /^(council|portfolio|concept|item):/.test(S(p.key)) ? { at: p.key } : {}];
+/* f_s=noplan: لا وسم حالة له في شريط السياق، فتنتقل الحالات كما هي إلى vs (شارة تُزال في الشجرة) */
+const HEALTH_OF = { plan: ['on_track', 'at_risk'] };
+const treeParams = (p) => {
+  const s = S(p.f_s).split(',').filter(Boolean), vs = s.includes('noplan') ? s.flatMap(v => HEALTH_OF[v] || [v]).join(',') : '';
+  return [without(p, 'mt', 'mode', 'key', ...(vs ? ['f_s'] : [])), { .../^(council|portfolio|concept|item):/.test(S(p.key)) ? { at: p.key } : {}, ...(vs ? { vs } : {}) }];
+};
 
 /**
  * redirectRoute(view, params, opts) → { view, params } أو null. كل تحويل قفزة واحدة: وجهته لا تُحوَّل.
+ * levelBrand: البراند الساري معه، لرابط شجرة بلا مستوى مكتوب (كان يبقى فيه).
  * levelOrg: الكيان الساري قبل التحويل (الرابط ثم الذاكرة، يحسبه الموجّه)؛ '' في القمة، وnull ← الكيان الواحد المكتوب في الرابط.
  */
-export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true, brandsEnabled = true, levelOrg = null } = {}) {
+export function redirectRoute(view, params = {}, { canSeePortfolios = true, canSeeTree = true, orgsEnabled = true, brandsEnabled = true, levelOrg = null, levelBrand = '' } = {}) {
   const p = params || {};
   /* R5/T2: #tasks · #mine · #queue ← أقسام «اليوم» (#today?dk=…) في الوضعين */
   { const d = deskRedirect(view, p); if (d) return d; }
@@ -56,7 +62,7 @@ export function redirectRoute(view, params = {}, { canSeePortfolios = true, canS
   const org = !orgsEnabled ? '' : levelOrg ?? (S(p.f_o).includes(',') ? '' : S(p.f_o));
   const toPortfolios = (o, extra) => place(o, canSeePortfolios ? 'pf' : canSeeTree ? 'tree' : 'councils', p, canSeePortfolios ? extra : {});
   /* T4 «الشجرة»: الروابط القديمة قفزة واحدة إليها، والعنصر المفتوح (key) ← at؛ وبلا صلاحيتها «حول عنصر» */
-  if ((view === 'map' && S(p.mt) === 'tree') || (view === 'tree' && p.mode !== 'cards')) return canSeeTree ? place(org, 'tree', ...treeParams(p)) : { view: 'map', params: without(p, 'mt', 'mode') };
+  if ((view === 'map' && S(p.mt) === 'tree') || (view === 'tree' && p.mode !== 'cards')) return canSeeTree ? place(org, 'tree', ...treeParams(levelBrand && orgsEnabled && !('f_o' in p) && !('f_b' in p) ? { ...p, f_b: levelBrand } : p)) : { view: 'map', params: without(p, 'mt', 'mode') };
   /* «الحوكمة» اسم مستعار قديم: محافظها «الأعمال» ومجالسها «كل المجالس» */
   if (view === 'governance') {
     return ['pf', 'portfolios'].includes(S(p.gt)) && canSeePortfolios ? { view: 'board', params: { ...without(p, 'gt'), ...(org ? { f_o: org } : {}) } } : place(org, 'councils', p);
