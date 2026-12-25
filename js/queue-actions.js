@@ -15,6 +15,8 @@ export function canWriteCouncil(store, cid) {
   if (!store.auth) return store.adapter?.localCanWriteCouncil ? !!store.adapter.localCanWriteCouncil(cid) : true;
   return store.auth.canWriteIn ? !!store.auth.canWriteIn(cid) : !!store.auth.canWrite;
 }
+/* المقترِح في المجلس الحالي قد يكون كاتباً في cid: عندها يكتب ولا يقترح */
+export const proposesIn = (store, cid) => !!store.isProposer && !canWriteCouncil(store, cid);
 /* بوابة المتجر (assertWrite والمقترح) تقرأ المجلس الحالي: من لا يكتب فيه ويكتب في cid ينتقل إليه قبل الفعل. false = لا كتابة */
 export function writeIn(store, cid) {
   if (!store.canWrite && canWriteCouncil(store, cid)) store.setCouncil?.(cid);

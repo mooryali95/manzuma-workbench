@@ -8,7 +8,7 @@ import { offerUndo } from './undo.js';
 import { toastError, toastInfo } from './toast.js';
 import { movePlan, destinations, movingText, UNCAT } from '../move-model.js';
 import { runUnits } from '../works-table-actions.js';
-import { canWriteCouncil, writeIn } from '../queue-actions.js';
+import { canWriteCouncil, proposesIn, writeIn } from '../queue-actions.js';
 import { lifeOf } from '../lifecycle-model.js';
 import { uid } from '../models.js';
 import { escapeText as esc } from '../utils.js';
@@ -29,12 +29,12 @@ export const moveUnits = (store, { kind, id, to = 'portfolio', dest }) => units(
 
 /** runMove(store, { kind, id, to, dest }, done): الخطة كلها أو لا شيء، ثم رسالة بالوجهة و«تراجع» واحد. done بعد النقل وبعد التراجع */
 export async function runMove(store, { kind, id, to = 'portfolio', dest }, done) {
-  const isLine = kind === 'concept', propose = isLine && store.isProposer;
+  const isLine = kind === 'concept';
   try {
     const now = movePlan(store.full, { kind, id, to, dest }, { makeId: () => uid('cn') }), name = now.name, where = dest === UNCAT ? 'غير مصنف' : now.dest.label;
     if (now.same) return void toastInfo(`«${name}» في هذا المكان الآن`);
     const label = `نقل «${name}» إلى ${where}`;
-    if (propose) { await store.actUpdate('concepts', id, now.steps.find(s => s.table === 'concepts').patch, label); return; }   /* مقترح: يعتمده المالك */
+    if (isLine && proposesIn(store, now.from.councilId)) { await store.actUpdate('concepts', id, now.steps.find(s => s.table === 'concepts').patch, label); return; }   /* مقترح: يعتمده المالك */
     if (!writeIn(store, now.from.councilId)) throw new Error('لا تملك صلاحية الكتابة في مجلسه الحالي');
     const undo = await runUnits(units(store, now, label));
     const log = (a, b, text) => (isLine ? store.logAudit({ action: 'concept_portfolio_change', entity_type: 'concept', entity_id: S(id),
@@ -56,9 +56,10 @@ export async function runMove(store, { kind, id, to = 'portfolio', dest }, done)
 
 /** openMove(store, { kind: 'work'|'concept', id, to: 'portfolio'|'concept' }, done): المعاينة ثم runMove */
 export function openMove(store, { kind, id, to = 'portfolio' }, done) {
-  const full = store.full, isLine = kind === 'concept', propose = isLine && store.isProposer;
+  const full = store.full, isLine = kind === 'concept';
   const row = isLine ? (full.concepts || []).find(c => S(c.id) === S(id)) : ['products', 'initiatives', 'projects'].flatMap(t => full[t] || []).find(w => S(w.id) === S(id));
   if (!row || !lifeOf(full).isLive(isLine ? 'concepts' : 'projects', row)) return toastInfo('المؤرشف لا يُنقل. استعده أولاً');
+  const propose = isLine && proposesIn(store, (full.portfolios || []).find(p => S(p.id) === S(row.portfolio_id))?.council_id ?? row.council_id);
   /* المقترِح يقترح داخل مجلسه الحالي؛ وغيره بين كل مجلسين يكتب فيهما */
   const may = (cid) => (propose ? S(cid) === S(store.councilId) : canWriteCouncil(store, cid));
   const options = destinations(full, { kind, id, to }, may);
