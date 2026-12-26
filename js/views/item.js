@@ -133,7 +133,7 @@ export function renderItem(root, store, router, params = {}) {
         ${closeBadgeHtml(closeSt, item)}
         ${workBadgesHtml(store.full, item)}
         ${kind === 'product' ? (() => { const n = resolveList(store.full || store.state, `product:${item.id}:works`)?.count ?? 0;   /* C2: الرقم من قائمته */
-          return `<button type="button" class="it-chip is-drill" ${drillAttrs('product', item.id, 'works', n)}><b class="tnum">${n}</b> ${beside(n, 'work')} تحته</button>`; })() : ''}
+          return !n ? '' : `<button type="button" class="it-chip is-drill" ${drillAttrs('product', item.id, 'works', n)}><b class="tnum">${n}</b> ${beside(n, 'work')} تحته</button>`; })() : ''}
         ${owner ? `<span class="it-chip">👤 المسؤول: ${esc(nm(owner))}</span>` : finished ? '' : '<span class="it-chip is-none">👤 بلا مسؤول</span>'}
         ${kind !== 'product' ? (ent
           ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(nm(ent.name_ar))}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
@@ -161,7 +161,7 @@ export function renderItem(root, store, router, params = {}) {
         ], item.name) : ''}
       </div>
     </div>
-    ${steps ? ringHtml(steps.total ? Math.round(steps.done / steps.total * 100) : 0, { text: `${steps.done} من ${steps.total}`, cap: 'في الخطة العامة' }) : ringHtml(pct, { cap: pctSrc })}`;
+    ${steps ? ringHtml(steps.total ? Math.round(steps.done / steps.total * 100) : 0, { text: `${steps.done} من ${steps.total}`, cap: 'مراحل ومعالم' }) : ringHtml(pct, { cap: pctSrc })}`;
   root.appendChild(hero);
   if (general) {
     const slots = document.createElement('div');
@@ -257,7 +257,7 @@ export function renderItem(root, store, router, params = {}) {
   };
   hero.addEventListener('click', (e) => {
     if (e.target.closest('.gear')) return;
-    if (e.target.closest('[data-planner-line]') && tab === 'overview' && page.showPlanLate()) return e.preventDefault();
+    if (e.target.closest('[data-planner-line]') && page.showPlanner(tab)) return e.preventDefault();
     const a = e.target.closest('[data-a]')?.dataset.a; if (a) heroAct(a);
   });
   wireGears(hero, heroAct);
@@ -473,7 +473,8 @@ export function itemNavBar(store, id, { mapKey = '', hrefOf = (x) => `#item?id=$
   const map = mapKey ? `<li class="it-path-map"><a href="${attr(mapHref(mapKey))}" title="أين يقع وما يتفرع منه"><span aria-hidden="true">🗺</span> في الخريطة</a></li>` : '';
   const cr = crumbsEl(store, { kind: 'item', id }, { variant: 'bar', extraClass: 'it-path', tail: map });
   wrap.appendChild(cr);
-  requestAnimationFrame(() => cr.querySelector?.('.is-here')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
+  /* تُمرَّر الحلقات أفقياً وحدها: الشريط يُعاد رسمه بعد كل كتابة، فلا تقفز الصفحة إليه من تحت الإصبع */
+  requestAnimationFrame(() => { const y = window.scrollY; cr.querySelector?.('.is-here')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }); if (window.scrollY !== y) window.scrollTo(window.scrollX, y); });
   /* C2: جاء من قائمة عدّاد (from=…&dr=c:…): رقاقة العودة باسم الأصل والقائمة، والسابق/التالي فيها */
   let step = null, fromInfo = null;
   try {

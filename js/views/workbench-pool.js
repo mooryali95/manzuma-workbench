@@ -99,7 +99,7 @@ export function renderPool(store, router, viewRoot) {
         { name:'concept_id', label:'المفهوم الأم', type:'select', required:true,
           value:String(concepts[0].id),
           options: concepts.map(c => ({ value:String(c.id), label:c.name })) },
-        { name:'owner', label:'المالك (اختياري)' }
+        { name:'owner', label:'المسؤول (اختياري)' }
       ],
       confirm: async (data) => {
         if (!data.name || !data.concept_id) return false;

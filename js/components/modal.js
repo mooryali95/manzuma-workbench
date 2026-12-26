@@ -6,12 +6,14 @@
 import { escapeText, escapeAttr } from '../utils.js';
 import { toastError, toastInfo } from './toast.js';
 import { guardEdit } from './edit-guard.js';
+import { focusKey, uniqueEl } from '../auto-refresh.js';
 
 let modalEl = null, backdropEl = null;
 let onConfirm = null, onCancel = null;
 let dirty = false;            /* v6.7: حماية ما كُتب من الإغلاق العرضي */
 let isDanger = false;         /* v6.7: Enter لا يؤكد فعلاً خطراً */
 let returnFocus = null;       /* v6.7: يعود التركيز لما فتح النافذة */
+let returnKey = null;         /* P3: ومفتاحه إن أُعيد رسم الصفحة قبل الإغلاق */
 let initial = null;           /* v6.48: قيم النموذج عند فتحه (نماذج التعديل) */
 let discardArmed = false, discardTimer = null;
 const sameData = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -189,7 +191,8 @@ export function close() {
   if (cbn?.dataset.label) { cbn.textContent = cbn.dataset.label; delete cbn.dataset.label; cbn.classList.remove('confirm-discard'); }
   if (cb) cb();
   if (returnFocus?.isConnected) returnFocus.focus();
-  returnFocus = null;
+  else uniqueEl(document, returnKey)?.focus({ preventScroll: true });
+  returnFocus = returnKey = null;
   /* زر الفتح أُعيد رسمه: لا يبقى التركيز في حقل النافذة المغلقة، فيُحسب كتابةً توقف إعادة الرسم التلقائية */
   if (modalEl.contains(document.activeElement)) document.activeElement.blur();
 }
@@ -204,7 +207,7 @@ function focusOnOpen(target, delay) {
 }
 
 function openShell() {
-  if (modalEl.dataset.open !== 'true') returnFocus = document.activeElement;
+  if (modalEl.dataset.open !== 'true') { returnFocus = document.activeElement; returnKey = focusKey(returnFocus); }
   dirty = false;
   /* فوق أي نافذة أخرى مفتوحة (مثل لوحة المقترحات) */
   document.body.append(backdropEl, modalEl);

@@ -155,6 +155,7 @@
 .gantt-legend-item .sw.in_progress{ background:var(--warn); }
 .gantt-legend-item .sw.not_started{ background:rgba(0,0,0,0.06); border:1px dashed rgba(0,0,0,0.3); }
 .gantt-legend-item .sw.blocked    { background:var(--danger); }
+.gantt-legend-item .sw.milestone  { display:grid; place-items:center; color:var(--ink-2); }
 
 /* Phase add row */
 .gantt-add-phase{
@@ -203,7 +204,10 @@
 
 /* S1: شارة نوع المرحلة */
 .ph-kind{display:inline-block;margin-inline-start:6px;padding:0 6px;border-radius:var(--r-pill);font-size:var(--fs-2xs);line-height:18px;color:var(--ink);background:color-mix(in srgb,var(--phk) 22%,transparent);border:1px solid var(--phk)}
-.gantt-row .row-ms{position:absolute;top:50%;width:14px;height:14px;margin:-7px -7px 0 0;transform:rotate(45deg);background:var(--danger);border:2px solid var(--paper);cursor:pointer;z-index:2}
+.gantt-row .row-ms{position:absolute;top:50%;width:14px;height:14px;margin:-7px -7px 0 0;transform:rotate(45deg);background:var(--ink-2);border:2px solid var(--paper);cursor:pointer;z-index:2}
+/* P3: لون المعلم من حاله كألوان الدليل */
+.gantt-row .row-ms[data-s="completed"]{background:var(--good)}
+.gantt-row .row-ms[data-s="blocked"], .gantt-row .row-ms[data-late]{background:var(--danger)}
 .ph-proposed{display:inline-block;margin-inline-start:6px;padding:0 6px;border-radius:var(--r-pill);font-size:var(--fs-2xs);line-height:18px;color:var(--ink-2);border:1px dashed var(--line)}
 /* S2: تبويب «خطة 2027» */
 .plan-import .pi-sum{display:flex;flex-wrap:wrap;gap:8px 16px;list-style:none;padding:0;margin:8px 0}
