@@ -104,7 +104,7 @@ async function load({ force = false } = {}) {
   inflight?.abort();
   const ctl = inflight = new AbortController();
   const stale = () => my !== seq || !mounted(u);
-  if (force) Object.assign(e, { lines: null, end: false, ops: new Map(), people: new Map(), fresh: false, err: null, open: new Set([...e.open].filter(k => k.startsWith('who:'))) });
+  if (force) Object.assign(e, { lines: null, end: false, older: '', ops: new Map(), people: new Map(), fresh: false, err: null, open: new Set([...e.open].filter(k => k.startsWith('who:'))) });
   askUsers(u);
   if (legacy) return loadLegacy(e, st, stale);
   const f = M.filterOf(st), opt = { signal: ctl.signal };
@@ -166,14 +166,15 @@ async function older(who = '') {
   const u = ui, st = u.st, e = entryOf(st), box = who ? e.people.get(who) : e;
   if (!box?.lines || box.older === 'busy') return;
   box.older = 'busy'; drawContent();
-  const last = box.lines[box.lines.length - 1], had = box.lines.length;
+  const was = box.lines, last = was[was.length - 1], had = was.length;
   try {
     const rows = legacy ? legacyCards(u, await u.a.listServerAudit(legacyArgs(st, had)))
       : await u.a.auditLines(M.filterOf(who ? { ...st, who: [who] } : st), { at: last.at, id: last.cur_id }, { limit: PAGE });
-    const seen = new Set(box.lines.map(l => l.op));
+    if (box.lines !== was) return;   /* «أحداث جديدة، اعرضها» بدأت القائمة من جديد */
+    const seen = new Set(was.map(l => l.op));
     box.lines = [...box.lines, ...rows.filter(l => !seen.has(l.op))];
     box.end = rows.length < PAGE; box.older = '';
-  } catch (x) { console.warn('activity-log:', x?.message || x); box.older = 'err'; }
+  } catch (x) { if (box.lines !== was) return; console.warn('activity-log:', x?.message || x); box.older = 'err'; }
   if (!mounted(u) || entryOf(ui.st) !== e) return;
   drawContent();
   /* الزر غاب أو انتقل: التركيز على أول سطر جديد */
@@ -423,11 +424,13 @@ const daysHtml = (lines, e, { days = null, hint = true, person = true } = {}) =>
   <ol class="lg-lines">${g.lines.map(l => lineHtml(l, e, person)).join('')}</ol></article>`).join('');
 const chip = (c) => { const v = M.evOf(c.ev); return `<span class="lg-chip" data-tone="${v.tone}">${esc(v.label)}</span>`; };
 const cid = (s) => 'lg-' + S(s).replace(/[^A-Za-z0-9_-]/g, '-');
+/* كل جزء معزول الاتجاه: بريد يتلوه عدد كان يعكس الترتيب */
+const parts = (xs) => xs.map(x => `<bdi>${esc(x)}</bdi>`).join(' · ');
 function lineHtml(l, e, person) {
   const ctx = context(), d = M.describe(l, ctx), open = e.open.has(S(l.id)), id = cid(l.id);
   const sub = [...(person ? [M.personName(l, ctx)] : []), ...M.subParts(l, ctx)];
   return `<li class="lg-line" data-tone="${M.evOf(l.ev).tone}"><button type="button" class="lg-line-b" data-lg="line:${attr(l.id)}" aria-expanded="${open}"${open ? ` aria-controls="${id}"` : ''} aria-label="${attr(M.lineLabel(l, ctx))}">
-    <span class="lg-t">${chip(l)}<b>${esc(d.title)}</b></span><time class="lg-time tnum">${esc(clockTime(l.at))}</time>${sub.length ? `<span class="lg-s">${sub.map(esc).join(' · ')}</span>` : ''}</button>
+    <span class="lg-t">${chip(l)}<b>${esc(d.title)}</b></span><time class="lg-time tnum">${esc(clockTime(l.at))}</time>${sub.length ? `<span class="lg-s">${parts(sub)}</span>` : ''}</button>
     ${open ? `<div class="lg-more" id="${id}">${moreHtml(l, e, ctx)}</div>` : ''}</li>`;
 }
 
@@ -443,8 +446,8 @@ function moreHtml(l, e, ctx) {
   if (shown !== op.events && shown.length < Number(l.n_all)) btns.push(`<button type="button" class="btn sm" data-lg="op-all:${attr(l.id)}">اعرض العملية كاملة</button>`);
   else if (!op.end) btns.push(`<button type="button" class="btn sm" data-lg="op-more:${attr(l.id)}"${op.busy ? ' aria-disabled="true"' : ''}>${op.busy ? 'جارٍ التحميل…' : 'حمّل بقية العملية'}</button>`);
   return `<ul class="lg-op">${rows.map(c => {
-    const k = `${l.id}/${c.id}`, open = e.open.has(k), d = M.describe({ ...c, n: 1 }, ctx), id = cid(k), sub = M.subParts({ ...c, n: 1, n_all: 1 }, ctx).join(' · ');
-    return `<li><button type="button" class="lg-op-b" data-lg="ev:${attr(k)}" aria-expanded="${open}"${open ? ` aria-controls="${id}"` : ''} aria-label="${attr(d.full)}">${chip(c)}<span><b>${esc(d.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></button>
+    const k = `${l.id}/${c.id}`, open = e.open.has(k), d = M.describe({ ...c, n: 1 }, ctx), id = cid(k), sub = M.subParts({ ...c, n: 1, n_all: 1 }, ctx);
+    return `<li><button type="button" class="lg-op-b" data-lg="ev:${attr(k)}" aria-expanded="${open}"${open ? ` aria-controls="${id}"` : ''} aria-label="${attr(d.full)}">${chip(c)}<span><b>${esc(d.title)}</b>${sub.length ? `<small>${parts(sub)}</small>` : ''}</span></button>
       ${open ? `<div class="lg-op-m" id="${id}">${eventHtml(c, k, e, ctx)}</div>` : ''}</li>`;
   }).join('')}</ul>${op.err ? '<p class="lg-empty">تعذّر تحميل التفاصيل.</p>' : ''}${btns.length ? `<p class="lg-btns">${btns.join('')}</p>` : ''}`;
 }

@@ -130,6 +130,9 @@ jobs:
       - name: فحص الإدارة والترتيب (end to end)
         if: matrix.group == 'structure'
         run: node tests/e2e/admin.e2e.mjs
+      - name: "سجل المنصة (e2e، v6_114: الشجرة والخط الزمني وحسب الشخص، والتفصيل والتصدير وكل الحالات)"
+        if: matrix.group == 'structure'
+        run: node tests/e2e/activity-log.e2e.mjs
       - name: فحص الكتابة دون اتصال (end to end)
         if: matrix.group == 'structure'
         run: node tests/e2e/offline.e2e.mjs

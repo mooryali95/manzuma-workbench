@@ -86,7 +86,13 @@ export function renderAdmin(root, store, router, params = {}, authOverride, opts
     </nav>
     <div class="adm-body" data-tab="${tab}"></div>
     <div class="bulk-bar" role="region" aria-label="العناصر المحددة" hidden></div>`;
-  requestAnimationFrame(() => root.querySelector('.adm-tabs .hub-tab.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
+  /* التبويب المختار يظهر في شريطه أفقياً فقط: scrollIntoView كان يرفع الصفحة كلها بعد كل إعادة رسم */
+  requestAnimationFrame(() => {
+    const on = root.querySelector('.adm-tabs .hub-tab.on'), strip = on?.parentElement;
+    if (!on) return;
+    const t = on.getBoundingClientRect(), n = strip.getBoundingClientRect();
+    strip.scrollLeft += t.left < n.left ? t.left - n.left : t.right > n.right ? t.right - n.right : 0;
+  });
 
   const body = root.querySelector('.adm-body');
   /* T5: من لا يفتح «اللوحة» (#board: صلاحية «المحافظ») يبقى جماعيّ الأعمال هنا كما كان، ولا رابط ميت إليها */
