@@ -36,6 +36,7 @@ import { exportBackup, importBackup, pinBaseline, toggleFlat, govOpeners } from 
 const sel = new Map();          /* key → { kind, id, table } */
 let selTab = '';
 const qBy = {};
+let logMod = null;   /* «سجل المنصة» بعد أول تحميل: يُرسم متزامناً، فيبقى موضع الصفحة عند إعادة الرسم والرجوع */
 
 const sid = (x) => String(x ?? '');
 const STATUS_SEG = [['', 'الكل'], ...STATUS_FILTERS.map(s => [s, STATUS_LABEL[s]])];
@@ -55,7 +56,9 @@ export function renderAdmin(root, store, router, params = {}, authOverride, opts
   /* الكتابة الفعلية: دور الحساب وصلاحيته في المجلس الحالي */
   const writable = role.write && (authOverride !== undefined || !store.auth || (store.canWrite && !store.isProposer));
   const tabs = tool ? toolTabs(auth) : maintTabs(auth);
-  const tab = tool ? (tool === 'build' ? 'structure' : 'tags') : resolveMaintTab(params.tab, auth);
+  /* دون اتصال تُخفى تبويبات المالك (OfflineAuth.isOwner = false): رابط السجل يقول السبب بدل أن يفتح تبويباً آخر */
+  const offLog = !tool && params.tab === 'log' && !!auth?.offline && auth.role === 'owner';
+  const tab = tool ? (tool === 'build' ? 'structure' : 'tags') : offLog ? 'log' : resolveMaintTab(params.tab, auth);
   if (selTab !== tab) { sel.clear(); selTab = tab; }
   parseScoped(params);   /* يحفظ النطاق الصريح ليرافق التنقل */
   const councilId = sid(params.c || params.council || '');
@@ -93,6 +96,10 @@ export function renderAdmin(root, store, router, params = {}, authOverride, opts
   else if (tab === 'archive') renderArchivePanel(body, store, router, { ...params, sub: params.sub || 'archived' }, auth);
   else if (tab === 'data') dataTab(ctx);
   else if (tab === 'governance') governanceTab(ctx);
+  else if (tab === 'log') {
+    const show = (m) => m.renderActivityLog(body, store, { router, params });
+    if (logMod) show(logMod); else import('../components/activity-log.js').then(m => { logMod = m; if (body.isConnected) show(m); });
+  }
   else if (tab === 'ruya') import('../ruya-link.js').then(m => m.renderRuyaLinkTab(body, store));
   else if (tab === 'plan2027') {   /* الجدول الزمني ثم نموذج المحفظة (الرموز والدول والمستهدفات)، وكلٌّ يعيد رسم الآخر */
     body.innerHTML = '<div data-plan-import></div><div data-plan-seed></div>';
@@ -485,7 +492,7 @@ function governanceTab(ctx) {
     <section class="adm-sec">
       <div class="adm-gov">
         ${btn('proposals', '📥 المقترحات', 'اعتماد أو رفض ما اقترحه المساهمون')}
-        ${btn('audit', '📜 سجل التغييرات', 'من غيّر ماذا ومتى')}
+        <a class="adm-gov-b" href="#admin?tab=log" data-gov-log><b>📜 سجل المنصة</b><small>من فعل ماذا، ومتى، وأين</small></a>
         ${btn('users', '👥 الصلاحيات', 'الأدوار والصفحات المسموحة لكل حساب')}
         ${btn('briefMail', '✉ الموجز بالبريد', 'إرسال الموجز وجدولته')}
         ${btn('reports', '🩺 الأخطاء والملاحظات', 'بلاغات المستخدمين وأخطاء الواجهة')}

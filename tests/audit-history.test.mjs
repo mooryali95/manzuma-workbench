@@ -1,7 +1,7 @@
 /* v6.82 (N3 + X4): سجل العنصر وتصدير CSV — منطق نقي في js/audit-model.js */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fieldLabel, labeledDiff, scanRowHistory, auditCsv, AUDIT_CSV_COLS } from '../js/audit-model.js';
+import { fieldLabel, labeledDiff, scanRowHistory } from '../js/audit-model.js';
 
 test('labeledDiff: تسميات عربية للحقول والمفتاح المجهول كما هو', () => {
   const l = labeledDiff({ old_row: { name: 'أ', zzz: 1 }, new_row: { name: 'ب', zzz: 2 } });
@@ -42,17 +42,3 @@ test('scanRowHistory: جدول غير مغطى أو معرّف فارغ لا ي�
   assert.equal(r.done, false);
 });
 
-test('auditCsv: BOM وعناوين عربية وصف لكل حقل، والأسرار محجوبة، وحماية من حقن الصيغ', () => {
-  const csv = auditCsv([
-    { at: '2026-12-01T10:00:00Z', actor_email: 'o@x.y', table_name: 'wb_invites', row_id: 'r1', action: 'UPDATE',
-      old_row: { role: 'viewer', token: 'SECRET-1' }, new_row: { role: '=cmd()', token: 'SECRET-2' } },
-    { at: '2026-12-01T10:00:00Z', actor: null, table_name: 'wb_items', row_id: 'r2', action: 'DELETE', old_row: null, new_row: null },
-  ]);
-  assert.ok(csv.startsWith('﻿'));
-  const lines = csv.slice(1).split('\r\n');
-  assert.equal(lines[0], AUDIT_CSV_COLS.join(','));
-  assert.equal(lines.length, 3);
-  assert.ok(!csv.includes('SECRET'));
-  assert.ok(lines[1].includes('الدور') && lines[1].includes("'=cmd()") && lines[1].includes('الدعوات') && lines[1].includes('تعديل'));
-  assert.ok(lines[2].includes('النظام') && lines[2].includes('حذف'));
-});

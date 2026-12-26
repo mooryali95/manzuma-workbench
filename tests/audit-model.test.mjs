@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { auditQuery, pageInfo, redact, isSecretKey, changedKeys, diffLines, tableLabel, actorLabel, PERMISSION_TABLES } from '../js/audit-model.js';
+import { auditQuery, redact, isSecretKey, changedKeys, diffLines, tableLabel, actorLabel, PERMISSION_TABLES } from '../js/audit-model.js';
 
 test('auditQuery: مرشّحات صالحة تتحول لمعاملات wb_audit_list', () => {
   const q = auditQuery({ table: 'wb_invites', actor: 'AAAAAAAA-1111-2222-3333-444444444444', from: '2026-12-01', to: '2026-12-03' }, 2, 50);
@@ -19,11 +19,6 @@ test('auditQuery: القيم غير الصالحة تُهمل، والمدى ا�
   assert.equal(q.p_to, '2027-01-01T00:00:00+03:00');
   assert.equal(q.p_limit, 200);
   assert.equal(q.p_offset, 0);
-});
-
-test('pageInfo يقرأ total من أول صف', () => {
-  assert.deepEqual(pageInfo([{ total: 120 }], 1, 50), { total: 120, page: 1, pages: 3, hasPrev: true, hasNext: true });
-  assert.deepEqual(pageInfo([], 0, 50), { total: 0, page: 0, pages: 1, hasPrev: false, hasNext: false });
 });
 
 test('الحجب: الرموز والأسرار لا تظهر', () => {

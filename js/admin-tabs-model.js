@@ -19,6 +19,7 @@ export const ADMIN_TABS = [
   { key: 'archive', label: 'الأرشيف والمحذوفات', icon: '🗄' },
   { key: 'data', label: 'البيانات', icon: '🗃' },
   { key: 'governance', label: 'الحوكمة', icon: '🛡', owner: true },
+  { key: 'log', label: 'سجل المنصة', icon: '📜', owner: true },        /* v6_114: من فعل ماذا، ومتى، وأين (components/activity-log.js) */
   { key: 'ruya', label: 'الربط بـ«رؤية»', icon: '🔗', owner: true },   /* المرحلة 2 */
   { key: 'access', label: 'الصلاحيات', icon: '🔑', owner: true },      /* v6.80: مركز الصلاحيات (الظل) */
   { key: 'plan2027', label: 'خطة 2027', icon: '🗓', owner: true },     /* S2: استيراد «الجدول الزمني 2027» */
@@ -203,8 +204,8 @@ export function toolsMenu(auth, { trash = 0 } = {}) {
     { id: 'btn-proposals', label: 'المقترحات', icon: '📥', badgeId: 'pending-badge' },
     { id: 'btn-users', label: 'الصلاحيات', icon: '👥' },
     { id: 'btn-reports', label: 'الأخطاء والملاحظات', icon: '🩺', badgeId: 'reports-badge' },
-    /* السقف 8: السجل والموجز بالبريد ومفتاح «المسطّح» في تبويب الحوكمة، على نقرة واحدة من هنا */
-    { id: 'tm-gov', label: 'الحوكمة… (السجل، البريد، المسطّح)', icon: '🛡', href: '#admin?tab=governance' }] });
+    /* السقف 8: الموجز بالبريد ومفتاح «المسطّح» في تبويب الحوكمة، على نقرة واحدة من هنا */
+    { id: 'tm-gov', label: 'الحوكمة… (البريد، المسطّح)', icon: '🛡', href: '#admin?tab=governance' }] });
   return groups;
 }
 export const toolsCount = (groups) => groups.reduce((a, g) => a + g.items.length, 0);

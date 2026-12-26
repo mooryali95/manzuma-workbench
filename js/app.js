@@ -59,7 +59,6 @@ import { exportBackup, importBackup, pinBaseline, registerOpeners } from './comp
 /* T2: البداية بالوضع (startRouteFor في nav-model.js): القيادة ← الملخص، التشغيل ← اليوم */
 import { initCommandPalette, setPaletteAccess, rememberVisit, openManage } from './components/command-palette.js';
 import { resolvePendingPlans, setPlannerSSO } from './components/planner-view.js';
-import { renderAuditPanel } from './components/audit-panel.js';   /* v6.77 */
 import { AuthManager, ROLE_LABELS, readAuthLink } from './auth.js';
 import { renderLogin, renderPending, renderSetPassword } from './views/login.js';
 import { openAccessModal } from './components/access-modal.js';
@@ -923,8 +922,6 @@ function renderShellHeader(rootHeader) {
   /* المقترحات (owner) */
   rootHeader.querySelector('#btn-proposals')?.addEventListener('click', () => openProposalsModal());
 
-  /* سجل التغييرات (owner) */
-  rootHeader.querySelector('#btn-audit')?.addEventListener('click', () => openAuditModal());
   /* v6.65: مفتاح المحفظة المسطّحة انتقل إلى «الإدارة ← الحوكمة» (data-tools.toggleFlat) */
   if (store) mountPlanBell(store, rootHeader.querySelector('#plan-bell-slot'));
 
@@ -1060,40 +1057,6 @@ async function refreshPendingBadge() {
     if (b) { b.textContent = n; b.hidden = n === 0; }
     if (t) t.classList.toggle('has-pending', n > 0);
   } catch {}
-}
-
-/* ─── نافذة سجل التغييرات (v5.5 — للأدمن، عبر الأدوات) ─── */
-function openAuditModal() {
-  ensureAuditModal();
-  const m = document.getElementById('audit-modal');
-  /* v6.77: السجل الموثوق (wb_audit) أولاً، وملخصات الواجهة (wb_audit_log) في تبويب موسوم */
-  renderAuditPanel(m.querySelector('#audit-modal-list'), { adapter: store.adapter, localLog: store.state.audit_log || [], isOwner: !auth || !!auth.isOwner });
-  m.dataset.open = 'true';
-  document.getElementById('audit-backdrop').dataset.open = 'true';
-}
-function ensureAuditModal() {
-  if (document.getElementById('audit-modal')) return;
-  const bd = document.createElement('div');
-  bd.className = 'backdrop'; bd.id = 'audit-backdrop';
-  bd.addEventListener('click', closeAuditModal);
-  document.body.appendChild(bd);
-  const m = document.createElement('div');
-  m.className = 'modal audit-modal'; m.id = 'audit-modal';
-  m.innerHTML = `
-    <div class="modal-head"><h3>📜 سجل التغييرات</h3></div>
-    <div class="modal-body"><div id="audit-modal-list"></div></div>
-    <div class="modal-foot"><button class="btn" id="audit-close">إغلاق</button></div>`;
-  document.body.appendChild(m);
-  m.querySelector('#audit-close').addEventListener('click', closeAuditModal);
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && m.dataset.open === 'true') closeAuditModal();
-  });
-}
-function closeAuditModal() {
-  const m = document.getElementById('audit-modal');
-  if (m) m.dataset.open = 'false';
-  const bd = document.getElementById('audit-backdrop');
-  if (bd) bd.dataset.open = 'false';
 }
 
 /* v6.1: عنوان الترويسة = المجلس الحالي (يُحدَّث دون إعادة رسم الترويسة) */
@@ -1629,7 +1592,7 @@ async function boot() {
 
   /* v6.65: فاتحات الحوكمة لتبويب «الإدارة ← الحوكمة» */
   registerOpeners({
-    proposals: () => openProposalsModal(), audit: () => openAuditModal(),
+    proposals: () => openProposalsModal(),
     users: () => openAccessModal({ store, auth }), briefMail: () => openBriefMailer(store),
     reports: () => openReports(store.adapter)
   });

@@ -1,9 +1,6 @@
 /* v6.77: نموذج عرض سجل التدقيق الموثوق (wb_audit) — منطق نقي بلا DOM، مختبَر في tests/audit-model.test.mjs
  * المصدر الموثوق: wb_audit يكتبه مشغّل القاعدة ولا تكتبه الواجهة. wb_audit_log ملخصات نصية تكتبها الواجهة. */
 
-import { csvCell } from './exec-model.js';
-import { dateTime } from './dates.js';
-
 export const AUDIT_PAGE = 50;
 
 /* الجداول المغطاة بالمشغّل وتسمياتها (v6_56b + v6_77) */
@@ -133,20 +130,6 @@ export async function loadRowHistory({ forRow, list } = {}, state = {}, { table,
   return { rows: res.rows, done: res.done, state: { ...state, mode: 'scan', offset: res.offset } };
 }
 
-/* v6.82 (X4): CSV لما يظهر بالضبط — صف لكل حقل متغيّر بقيم محجوبة كما في العرض. BOM لـ Excel العربي */
-export const AUDIT_CSV_COLS = ['التاريخ', 'المستخدم', 'الجدول', 'المعرّف (ID)', 'الإجراء', 'الحقل', 'قبل', 'بعد'];
-export function auditCsv(rows = [], { max = 8 } = {}) {
-  const line = (a) => a.map(csvCell).join(',');
-  const body = [];
-  for (const r of rows) {
-    const base = [dateTime(r.at), actorLabel(r), tableLabel(r.table_name), r.row_id ?? '', ACTION_LABEL[r.action] || r.action || ''];
-    const lines = labeledDiff(r, max);
-    if (!lines.length) body.push(line([...base, '', '', '']));
-    for (const [, l, a, b] of lines) body.push(line([...base, l, a, b]));
-  }
-  return '\uFEFF' + [line(AUDIT_CSV_COLS), ...body].join('\r\n');
-}
-
 /* تحويل مرشّحات الواجهة إلى معاملات wb_audit_list بعد التحقق */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -167,12 +150,6 @@ export function auditQuery(f = {}, page = 0, size = AUDIT_PAGE) {
     p_limit: lim,
     p_offset: Math.max(Number(page) || 0, 0) * lim,
   };
-}
-
-export function pageInfo(rows, page = 0, size = AUDIT_PAGE) {
-  const total = Number(rows?.[0]?.total ?? 0) || 0;
-  const pages = Math.max(1, Math.ceil(total / size));
-  return { total, page, pages, hasPrev: page > 0, hasNext: (page + 1) * size < total };
 }
 
 /* اسم الفاعل: البريد إن وُجد، وإلا «النظام» لعمليات القاعدة بلا مستخدم */
