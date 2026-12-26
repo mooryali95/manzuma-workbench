@@ -574,6 +574,12 @@ function syncAwayNote(root, view, params) {
   const nav = root.querySelector('.it-navbar, .breadcrumb, [data-crumbs]');
   if (nav) nav.after(p); else root.prepend(p);
 }
+/* التذييل: الاسم والإصدار هنا، ورابط «Powered by Milestone Impact» ثابت في index.html (يظهر حتى في شاشة الدخول) */
+function stampFooter() {
+  const el = document.querySelector('.shell-footer .pb-app');
+  if (el) el.innerHTML = `${escape(APP.brand)} <b>الإصدار ${escape(APP.version)}</b>`;
+}
+
 /* P1b (mob-08): بعد النقر على الشريط الفرعي ينتقل التركيز إلى عنوان الصفحة الجديدة (كان يضيع على body) */
 let focusTitleNext = false;
 function focusPageTitle(root) {
@@ -1403,8 +1409,7 @@ async function offlineBoot(appRoot, snap, reason = '') {
   watchNetwork(oa, { conn: false });
   const canEdit = auth.canWrite;
   setConn('error', canEdit ? 'دون اتصال · تعديلاتك تُحفظ محلياً' : 'دون اتصال · للقراءة');
-  const foot = document.querySelector('.shell-footer');
-  if (foot) foot.innerHTML = `<span class="pb-label">${escape(APP.name_ar)}</span><span class="pb-name">الإصدار ${escape(APP.version)}</span>`;
+  stampFooter();
   const bar = document.createElement('div');
   bar.className = 'offline-bar';
   bar.setAttribute('role', 'status');
@@ -1566,9 +1571,7 @@ async function boot() {
     if (auth.user?.id) pushReconcileOwner(auth.user.id).catch(() => {});
   }
 
-  /* v6.7: التذييل كان «Powered by» بلا اسم؛ صار يعرض الإصدار */
-  const foot = document.querySelector('.shell-footer');
-  if (foot) foot.innerHTML = `<span class="pb-label">${escape(APP.name_ar)}</span><span class="pb-name">الإصدار ${escape(APP.version)}</span>`;
+  stampFooter();
   /* «الكتابة دون اتصال»: الطابور حول المحوّل في الوضعين */
   const userId = auth?.user?.id || (BACKEND === 'local' ? 'local' : null);
   adapter = await wrapOutbox(BACKEND === 'local' ? remoteSim(adapter) : adapter, userId,
