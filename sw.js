@@ -313,6 +313,8 @@ const ASSETS = [
   '/js/structure-plan.js',
   '/js/structure-wizard-model.js',
   '/js/tags-model.js',
+  '/js/task-actions.js',
+  '/js/task-core.js',
   '/js/task-pf-model.js',
   '/js/task-timeline-model.js',
   '/js/tasks-match.js',
