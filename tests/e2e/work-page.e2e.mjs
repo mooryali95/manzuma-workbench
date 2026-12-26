@@ -313,11 +313,15 @@ async function offline(browser, w, h) {
   await ctx.close();
 }
 /* ─── (10) ─── */
+async function axe(page, sel) {
+  if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: AXE_PATH });
+  return page.evaluate(s => window.axe.run(s || document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] }).then(r => r.violations.map(x => `${x.id}: ${x.nodes[0].target}`)), sel);
+}
 async function a11y(page, hashes) {
   for (const h of hashes) {
     await go(page, h);
-    if (!(await page.evaluate(() => !!window.axe))) await page.addScriptTag({ path: AXE_PATH });
-    const v = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] }).then(r => r.violations.map(x => `${x.id}: ${x.nodes[0].target}`)));
+    await until(page, () => !document.querySelector('.toast'), null, 12000);   /* إشعار يتلاشى ليس حالة تُقاس؛ والإشعار الثابت يُفحص في keyboard */
+    const v = await axe(page);
     check(!v.length, `axe ${h}`, v.join(' | ').slice(0, 300));
     check(await over(page) <= 0, `${h}: لا تمرير أفقي`, String(await over(page)));
   }
@@ -339,6 +343,8 @@ async function keyboard(page) {
   await page.keyboard.press('Space');
   check(await toast(page, 'أُنجزت «بالمفاتيح»'), 'Space ينجزها'); await page.waitForTimeout(300);
   check(await focusAttr(page) !== 'body', 'والتركيز لا يضيع', await focusAttr(page));
+  const v = await axe(page, '.toast-undo');
+  check(!v.length, 'axe: تنبيه «تراجع»', v.join(' | '));
 }
 
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});

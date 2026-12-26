@@ -1138,4 +1138,6 @@ button.is-drill:focus-visible{ outline:2px solid var(--focus-ring); outline-offs
   .wp-slots{ grid-template-columns:minmax(0, 1fr); gap:8px; margin-top:10px; }
   .wp-row{ flex-wrap:wrap; }
   .wp-row .wp-main{ flex-basis:55%; }
+  #phase-rows .wp-main{ flex-basis:calc(100% - 64px); }
+  #phase-rows .wp-state{ margin-inline:52px auto; }
 }
