@@ -14,6 +14,7 @@ import { toastSuccess, toastInfo } from './toast.js';
 import { gregorian } from '../dates.js';
 import { softFail } from '../soft-fail.js';
 import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
+import { noteExport } from '../app-events.js';
 
 const ID = 'brief';
 const fmtDay = (iso) => gregorian(iso, { year: false });
@@ -41,6 +42,7 @@ export function openBrief(store, level = { type: 'all' }, title = 'كل المج
   };
   mm.querySelector('[data-print]').onclick = () => {
     document.body.classList.add('br-printing');
+    noteExport(store.adapter, 'brief', 'print');
     window.print();
   };
   open(mm);

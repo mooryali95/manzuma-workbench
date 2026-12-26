@@ -13,15 +13,17 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { fixCouncilName } from '../terms.js';
 import { sessionPrefs, isObject } from '../prefs.js';
 import { focusKey, uniqueEl } from '../auto-refresh.js';
+import { downloadFile, csvBlob } from '../download.js';
 import { renderFilterPanel } from './filter-panel.js';
+import { toastSuccess, toastInfo, toastError } from './toast.js';
 
-const PAGE = 50, OP_PAGE = 100, LONG = 160, TREE_KEY = 'wb_log_tree';
+const PAGE = 50, OP_PAGE = 100, CSV_PAGE = 200, LONG = 160, TREE_KEY = 'wb_log_tree';
 const S = (v) => String(v ?? '');
 
 /* ═══ ذاكرة الوحدة ═══ */
 const cache = new Map();         /* مفتاح الحالة ← { lines, end, summary, open, ops, people, base, fresh, err } */
 const roster = new Map();        /* أشخاص رُئيوا في أي ملخص أو في قائمة المستخدمين: خيارات المرشّح لا تنقص بالترشيح */
-let usersAsked = false, legacy = false, lastTree = null, seq = 0, inflight = null, ui = null, sheet = null, typing = null;
+let usersAsked = false, legacy = false, lastTree = null, seq = 0, inflight = null, ui = null, sheet = null, typing = null, exporting = -1;   /* exporting: عدد ما جُمع للتصدير، أو -1 */
 
 const dataKey = (st) => JSON.stringify([riyadhToday(), M.stateParams({ ...st, view: 'tree' }), legacy]);
 const treeKey = (st) => dataKey({ ...st, node: null, item: '' });
@@ -193,6 +195,34 @@ function drawTools() {
   const d = M.periodDays(st), today = riyadhToday();
   paint(box.children[0], `<div class="lg-seg lg-per" role="group" aria-label="الفترة">${M.PERIODS.map(([k, l]) => `<button type="button" data-lg="per:${k}" aria-pressed="${st.per === k}">${l}</button>`).join('')}</div>${st.per === 'custom'
     ? `<div class="lg-dates"><label>من <input type="date" data-lg="from" value="${d.from}" min="${M.LOG_START}" max="${today}"></label><label>إلى <input type="date" data-lg="to" value="${d.to}" min="${M.LOG_START}" max="${today}"></label></div>` : ''}`);
+  drawExport();
+}
+function drawExport() {
+  const box = el('.lg-acts'), on = exporting >= 0;
+  paint(box, legacy ? '' : `<button type="button" class="btn" data-lg="export"${on ? ' aria-disabled="true"' : ''}>${on ? `جارٍ التصدير… <span class="tnum">${exporting.toLocaleString('en-US')}</span>` : 'تصدير (CSV لبرنامج Excel)'}</button>`);
+}
+/* كل أحداث المرشّح الحالي (لا المعروض وحده) بصفحات، صف لكل حقل، وأقصاه 5,000 حدث */
+async function exportCsv() {
+  if (exporting >= 0) return;
+  const { a, st, store } = ui, f = M.filterOf(st), ctx = context(), cards = [];
+  exporting = 0; drawExport(); live('جارٍ التصدير…');
+  try {
+    for (let more = true; more && cards.length < M.EXPORT_CAP + 1;) {
+      const last = cards.at(-1), rows = await a.auditEvents(f, null, last ? { at: last.at, id: last.id } : null, { limit: CSV_PAGE });
+      cards.push(...rows); more = rows.length === CSV_PAGE;
+      exporting = Math.min(cards.length, M.EXPORT_CAP); drawExport();
+    }
+    const capped = cards.length > M.EXPORT_CAP, out = cards.slice(0, M.EXPORT_CAP);
+    if (!out.length) toastInfo('لا أحداث للتصدير بهذه الفلاتر');
+    else {
+      const d = M.periodDays(st);
+      downloadFile(`manzuma-log-${d.from}_${d.to}.csv`, csvBlob(M.csvText(out, ctx)), { adapter: store.adapter, what: 'activity_log', rows: out.length });
+      if (capped) toastInfo(M.CAP_MESSAGE); else toastSuccess(`صُدّر السجل: ${count(out.length, 'event')}`);
+      live(capped ? M.CAP_MESSAGE : '');
+    }
+  } catch (x) { console.warn('activity-log export:', x?.message || x); toastError('تعذّر التصدير، تحقّق من الاتصال وأعد المحاولة'); live(''); }
+  exporting = -1;
+  if (ui.host.isConnected) drawExport();
 }
 
 function context() {
@@ -501,6 +531,7 @@ function onClick(ev) {
     drop: () => go(arg === 'item' ? { item: '' } : { node: null }),
     clear: () => go({ ...NO_FILTERS }), everywhere: () => go({ per: 'custom', from: M.LOG_START, to: riyadhToday() }),
     retry: () => (el('.lg-tools')?.firstChild ? load({ force: true }) : renderActivityLog(ui.host, ui.store, { router: ui.router, params: ui.router?.currentRoute?.params || {} })),
+    export: exportCsv,
     fresh: () => { load({ force: true }); el('.lg-main')?.scrollIntoView({ block: 'start' }); },
     older: () => older(arg),
     line: () => { if (flip(arg)) { const l = findLine(e, arg); if (Number(l?.n_all) > 1 && !e.ops.get(arg)?.events) loadOp(arg); } },

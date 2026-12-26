@@ -9,6 +9,7 @@ import { confirm as confirmDialog } from './modal.js';
 import { toastError, toastSuccess } from './toast.js';
 import { riyadhToday } from '../dates.js';
 import { count } from '../ar.js';
+import { downloadFile, jsonBlob } from '../download.js';
 
 /* فاتحات الحوكمة: { proposals, audit, users, briefMail, reports } */
 export const govOpeners = {};
@@ -18,12 +19,7 @@ export function registerOpeners(o = {}) { Object.assign(govOpeners, o); }
 export function exportBackup(store) {
   try {
     const snap = store.exportSnapshot();
-    const blob = new Blob([JSON.stringify(snap, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `manzuma-workbench-${riyadhToday()}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    downloadFile(`manzuma-workbench-${riyadhToday()}.json`, jsonBlob(snap), { adapter: store.adapter, what: 'backup' });
     toastSuccess('تم تصدير النسخة الاحتياطية');
   } catch (e) { toastError('فشل التصدير: ' + e.message); }
 }

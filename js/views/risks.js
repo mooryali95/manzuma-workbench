@@ -25,6 +25,7 @@ import { ensureOwnersList } from '../components/decisions-ui.js';
 import { bulkBarHtml, bindBulkBar, runBulk } from '../components/bulk-bar.js';
 import { offerUndo } from '../components/undo.js';
 import { finishTask } from '../task-actions.js';
+import { downloadFile, csvBlob } from '../download.js';
 
 const ui = { bulk: false, sel: new Set() };
 
@@ -196,12 +197,7 @@ export function renderRisks(root, store, router, params = {}) {
 
   root.querySelector('#rk-csv')?.addEventListener('click', () => {
     try {
-      const blob = new Blob([riskCsv(R.rows)], { type: 'text/csv;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `risk-register-${today}.csv`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadFile(`risk-register-${today}.csv`, csvBlob(riskCsv(R.rows)), { adapter: store.adapter, what: 'risks', rows: R.rows.length });
     } catch { toastInfo('تعذّر التصدير في هذا المتصفح'); }
   });
 }

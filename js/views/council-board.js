@@ -31,6 +31,8 @@ import { hubTabsHtml } from '../components/hub-tabs.js';
 import { prefs } from '../prefs.js';
 import { closeChipFor } from '../components/close-work.js';   /* C1 */
 import { milestoneVariance, slipText, approvalPlan, approvalSummary, approvalOps, approvalUndo, approvalSnapName, APPROVE_SCOPE_ALL } from '../gates-model.js';
+import { downloadFile, csvBlob } from '../download.js';
+import { noteExport } from '../app-events.js';
 
 const FOLD_KEY = 'mw-cboard-folded';
 const readFold = () => new Set(prefs.getJSON(FOLD_KEY, [], (v) => Array.isArray(v) ? v : undefined) || []);
@@ -326,12 +328,10 @@ export function renderCouncilBoard(root, store, router, params = {}) {
   /* ─── نسخة المجلس: طباعة 16:9 وتصدير CSV ─── */
   root.querySelector('[data-cb-csv]')?.addEventListener('click', () => {
     const csv = boardCsv(view, { hijriOf: (d) => hijri(d), stamp: stampOf(dualDate(today)) });
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: boardCsvName(s.year, today) });
-    document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    downloadFile(boardCsvName(s.year, today), csvBlob(csv), { adapter: store.adapter, what: 'council_board' });
   });
   root.querySelector('[data-cb-print]')?.addEventListener('click', () => {
+    noteExport(store.adapter, 'council_board', 'print');
     if (printing) return printBoard(root);
     /* ربع أو مسار مطويّ: تُرسم نسخة السنة كاملة للطباعة ثم تعود الصفحة كما كانت */
     renderCouncilBoard(root, store, router, { ...params, __print: 1 });

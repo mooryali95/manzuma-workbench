@@ -107,6 +107,7 @@ import { resetAiProbe } from './workshop-ai-actions.js';
 import { installAutoRefresh } from './auto-refresh.js';   /* G */
 import { setUndoRefresh } from './components/undo.js';   /* G */
 import { isOpenTask, myTasks } from './task-core.js';
+import { noteSignIn } from './app-events.js';
 
 let store = null;
 let router = null;
@@ -1488,6 +1489,7 @@ async function boot() {
     setConn('loading', 'التحقق من الجلسة…');
     try { await auth.restore(); } catch (e) { console.warn('session restore failed:', e.message); }
     if (authLink) history.replaceState(null, '', location.pathname);
+    if (authLink && authLink.kind !== 'error' && auth.user) noteSignIn(adapter);   /* فتح رابط الدخول أو الدعوة أو الاستعادة دخولٌ صريح */
     /* v6.32: دون اتصال تتعذّر استعادة الجلسة أو قراءة الدور؛ النسخة المحفوظة تُفتح للقراءة */
     if (!navigator.onLine && await tryOffline(appRoot, auth.user?.id || null)) return;
     if (auth.user && auth.role === null) {   /* v6.42.1: محاولة ثانية قبل النسخة المحفوظة */
@@ -1506,7 +1508,7 @@ async function boot() {
     if (!auth.user) {
       setConn('local', 'غير مسجّل');
       await new Promise((resolve) => {
-        renderLogin(appRoot, auth, () => resolve(),
+        renderLogin(appRoot, auth, () => { noteSignIn(adapter); resolve(); },
           { notice: authLink?.kind === 'error' ? authLink.message : '' });
       });
     }

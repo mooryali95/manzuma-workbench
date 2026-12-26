@@ -218,3 +218,17 @@ test('قبل الترحيل: صف wb_audit_list بطاقة بالجمل نفسه
   assert.equal(M.notApplied({ code: 'PGRST202' }), true); assert.equal(M.notApplied({ code: '42883' }), true);
   assert.equal(M.notApplied({ code: '42501' }), false); assert.equal(M.notApplied({ message: 'wb_audit_summary does not exist' }), false);
 });
+
+test('cardMatches: المطابق من عملية وصلت كاملة، بالفعل والمكان والنص', () => {
+  const c = { ev: 'archive', branch: 'place', org: 'o1', council: 'c1', portfolio: null, item: null, name: 'مبادرة الشركاء', who: 'a@x.y', place: ['منظومة', 'المجلس التنفيذي', null, null] };
+  const st = (p) => ({ ...M.parseState({}), ...p });
+  assert.equal(M.cardMatches(c, st({})), true);
+  assert.equal(M.cardMatches(c, st({ node: { b: 'place', o: 'o1', c: 'c1' } })), true);
+  assert.equal(M.cardMatches(c, st({ node: { b: 'place', o: 'o1', c: 'c1', p: null } })), true);
+  assert.equal(M.cardMatches(c, st({ node: { b: 'place', o: 'o1', c: 'c2' } })), false);
+  assert.equal(M.cardMatches(c, st({ item: 'w1' })), false);
+  assert.equal(M.cardMatches(c, st({ ev: ['add'] })), false);
+  assert.equal(M.cardMatches(c, st({ q: 'مبادره' })), true);
+  assert.equal(M.cardMatches(c, st({ q: 'التنفيذى' })), true);
+  assert.equal(M.cardMatches({ ev: 'add', hidden: true }, st({ node: { b: 'place' } })), false);
+});

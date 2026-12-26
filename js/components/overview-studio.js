@@ -11,6 +11,7 @@ import { bindJourney } from './overview-journey.js';
 import { treeHref } from '../created-by-model.js';
 import { councilHref } from '../council-card-model.js';
 import { NO_ORG_LABEL } from '../entity-group-model.js';
+import { downloadFile, jsonBlob } from '../download.js';
 
 const choices = [['cards','overview','ملخص'],['orbit','orbit','المدار'],['tree','tree','الشجرة'],['grid','matrix','المحافظ'],['network','structure','الروابط'],['tasks','tasks','المهام']];
 const urlOf = (view, params) => '#' + view + '?' + new URLSearchParams(params);
@@ -152,10 +153,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true,readOn
   scene.querySelector('[data-export-tasks]')?.addEventListener('click',()=>{
     const rows=tasks.map(({id,title,done,due_date,link_level,link_id,assignee_individual_id})=>
       ({id,title,done,due_date,link_level,link_id,assignee_individual_id}));
-    const url=URL.createObjectURL(new Blob([JSON.stringify({version:1,tasks:rows},null,2)],{type:'application/json'}));
-    const a=document.createElement('a');
-    a.href=url; a.download='manzuma-tasks.json'; a.click();
-    setTimeout(()=>URL.revokeObjectURL(url),1000);
+    downloadFile('manzuma-tasks.json',jsonBlob({version:1,tasks:rows}),{adapter:store.adapter,what:'scope_tasks',rows:rows.length});
   });
   bindJourney(host,store,router,model,owner);
 }
