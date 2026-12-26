@@ -204,6 +204,7 @@ export const stateKey = (st) => JSON.stringify(stateParams(st));
 export const logHash = (st) => '#admin?' + Object.entries({ tab: 'log', ...stateParams({ ...DEFAULT, ...st }) }).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
 export const workLogHref = (id) => logHash({ per: '30', item: S(id) });
 export const queryOf = (st) => { const t = S(st.q).trim(); return t.length >= 2 ? t : ''; };
+const searchable = (s) => S(s).replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase();
 export const hasFilters = (st) => !!(st.who.length || st.ev.length || queryOf(st) || st.node || st.item);
 /* المرشّح كما تفهمه القاعدة */
 export function filterOf(st, now = Date.now()) {
@@ -215,6 +216,16 @@ export function filterOf(st, now = Date.now()) {
   if (st.item) f.node = { w: st.item };
   else if (st.node) f.node = { ...st.node };
   return f;
+}
+/* هل يطابق حدثٌ من عملية المرشّحَ الحالي؟ (العملية تأتي من القاعدة كاملة، فيُقدَّم المطابق منها) */
+export function cardMatches(c, st) {
+  const node = st.item ? { w: st.item } : st.node;
+  if (st.ev.length && !st.ev.includes(c.ev)) return false;
+  if (node && c.hidden) return false;
+  const at = { b: c.branch, o: c.org, c: c.council, p: c.portfolio, w: c.item };
+  if (node && !NODE_KEYS.every(k => !has(node, k) || (at[k] ?? null) === node[k])) return false;
+  const text = searchable(queryOf(st));
+  return !text || [c.name, c.who, c.person, c.subject, c.subject_person, ...(c.place || [])].some(x => searchable(x).includes(text));
 }
 
 /* ═══ الأشخاص ═══ */
@@ -629,7 +640,7 @@ export function groupDays(lines) {
 
 /* نص البحث يطابق مكاناً: حتى ثلاث شرائح */
 export function placeMatches(text, full, max = 3) {
-  const norm = (s) => S(s).replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/ى/g, 'ي').replace(/\s+/g, ' ').trim().toLowerCase();
+  const norm = searchable;
   const t = norm(text);
   if (t.length < 2) return [];
   const live = (r) => r && !r.deleted_at, orgOf = new Map((full?.councils || []).map(c => [S(c.id), c.org_id || null])), out = [];
