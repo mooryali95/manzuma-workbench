@@ -39,6 +39,7 @@ import { openLinkPicker } from '../components/link-picker.js';
 import { openObjectSheet } from '../components/object-sheet.js';
 import { openForm } from '../components/modal.js';
 import { offerUndo } from '../components/undo.js';
+import { finishWithToast } from '../components/task-done.js';
 import { toastError } from '../components/toast.js';
 import { isLeadView, editInOpsHtml } from '../components/hub-tabs.js';
 import { renderSeatsOf } from './seats.js';
@@ -300,16 +301,7 @@ function bind(page, { store, router, council, card, again, can, decisions, id, s
   on('[data-gv-request]', () => requestCompletionFor(store, [council], { after: again }));
   on('[data-gv-schedule]', () => scheduleMeeting(store, card, { after: again }));
   bindTerms(page, store, council, again);
-  on('[data-gv-done]', async (el) => {
-    const t = (store.full.tasks || []).find(x => S(x.id) === el.dataset.gvDone);
-    if (!t) return;
-    const before = { done: false, done_at: t.done_at ?? null };
-    try {
-      await store.taskUpdate(t.id, { done: true, done_at: new Date().toISOString() });
-      offerUndo('أُنجزت المهمة', () => store.taskUpdate(t.id, before), again);
-      again();
-    } catch (e) { toastError('تعذّر الحفظ: ' + (e?.message || e)); }
-  });
+  on('[data-gv-done]', (el) => finishWithToast(store, el.dataset.gvDone, again));
   on('[data-gv-link]', () => openLinkPicker(store, { title: `أي عمل يخدم «${nm(council.name_ar)}»؟`, onPick: (key) => {
     const m = /^item:(.+)$/.exec(S(key)), w = m && findWorkRow(store.full, m[1])?.row;
     if (!w) { toastError('اختر عملاً (منتجاً أو مبادرة أو مشروعاً)'); return; }

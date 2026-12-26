@@ -438,8 +438,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
       return;
     }
     tl.sel.clear();
-    try { for (const id of ids) await complete(id); refresh(); }
-    catch (err) { toastFail('تحديث المهام', err); refresh(); }
+    await complete(ids);
   }));
   wrap.addEventListener('focusout', () => { if (!tl.keyPending) tip.hidden = true; });
 
@@ -450,8 +449,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
 
   /* إنجاز من الخط، وموعد من الدُرج */
   host.querySelectorAll('[data-tl-done]').forEach(c => c.addEventListener('change', async () => {
-    try { await complete(c.dataset.tlDone); refresh(); }
-    catch (err) { toastFail('تحديث المهمة', err); refresh(); }
+    await complete(c.dataset.tlDone);
   }));
   host.querySelectorAll('[data-tl-due]').forEach(inp => {
     inp.addEventListener('pointerdown', (e) => e.stopPropagation());
@@ -529,8 +527,7 @@ function openCard(store, t, anchor, { hasStart, refresh, commit, complete, relin
   });
   el.querySelector('[data-done]').addEventListener('click', async () => {
     close();
-    try { await complete(t.id); refresh(); }
-    catch (err) { toastFail('تحديث المهمة', err); }
+    await complete(t.id);
   });
   el.querySelector('input')?.focus();
 }

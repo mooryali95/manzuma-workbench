@@ -163,6 +163,7 @@ const ASSETS = [
   '/js/components/structure-builder.js',
   '/js/components/structure.js',
   '/js/components/tag-input.js',
+  '/js/components/task-done.js',
   '/js/components/task-pf.js',
   '/js/components/term-panel.js',
   '/js/components/timeline-drag.js',

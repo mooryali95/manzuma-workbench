@@ -6,6 +6,7 @@
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { taskPfTag, taskInOrgScope, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn, PF_OWN_LEVELS, PF_LABEL, PF_ICON, PF_DEFAULT } from '../task-pf-model.js';
 import { toastFail, toastSuccess } from './toast.js';
+import { finishWithToast } from './task-done.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { shortDate, riyadhToday } from '../dates.js';
 
@@ -71,8 +72,5 @@ export function bindOrgTasks(root, store, org, refresh) {
       refresh();
     } catch (err) { toastFail('حفظ المهمة', err); }
   });
-  host.querySelectorAll('[data-og-done]').forEach(c => c.addEventListener('change', async () => {
-    try { await store.taskUpdate(c.dataset.ogDone, { done: true, done_at: new Date().toISOString(), is_new: false }); refresh(); }
-    catch (err) { toastFail('تحديث المهمة', err); refresh(); }
-  }));
+  host.querySelectorAll('[data-og-done]').forEach(c => c.addEventListener('change', () => finishWithToast(store, c.dataset.ogDone, refresh)));
 }

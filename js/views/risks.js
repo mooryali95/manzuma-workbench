@@ -24,6 +24,7 @@ import { openForm } from '../components/modal.js';
 import { ensureOwnersList } from '../components/decisions-ui.js';
 import { bulkBarHtml, bindBulkBar, runBulk } from '../components/bulk-bar.js';
 import { offerUndo } from '../components/undo.js';
+import { finishTask } from '../task-actions.js';
 
 const ui = { bulk: false, sel: new Set() };
 
@@ -141,9 +142,9 @@ export function renderRisks(root, store, router, params = {}) {
         offerUndo(`حُوّل «${r.title}» إلى مهمة`, () => store.taskRemove(task.id), refresh);
       } else if (a === 'treat') {
         const { task, created } = await convertRisk(store, r);
-        await store.taskUpdate(task.id, { done: true, done_at: new Date().toISOString() });
+        const { undo } = await finishTask(store, task.id);
         refresh();
-        offerUndo(`عُلِّم «${r.title}» معالَجاً`, () => created ? store.taskRemove(task.id) : store.taskUpdate(task.id, { done: false, done_at: null }), refresh);
+        offerUndo(`عُلِّم «${r.title}» معالَجاً`, () => created ? store.taskRemove(task.id) : undo(), refresh);
       } else if (a === 'owner') {
         ensureOwnersList(store);
         const cur = riskTaskOf(store, r.id);
@@ -180,8 +181,8 @@ export function renderRisks(root, store, router, params = {}) {
             const { task, created } = await convertRisk(store, r);
             if (created) undo.push(() => store.taskRemove(task.id));
             if (treat && !task.done) {
-              await store.taskUpdate(task.id, { done: true, done_at: new Date().toISOString() });
-              if (!created) undo.push(() => store.taskUpdate(task.id, { done: false, done_at: null }));
+              const f = await finishTask(store, task.id);
+              if (!created) undo.push(f.undo);
             }
           }
         } catch (e) { await revert().catch(() => {}); throw e; } /* فشل جزئي: لا يبقى نصف تطبيق بلا تراجع */

@@ -1,6 +1,7 @@
 /* إنجاز المهمة من مكان واحد: التالية للمتكررة، والتراجع، والفشل — تشغيل: node --test tests/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
 import { finishTask, createWorkTask, removeTaskWithUndo } from '../js/task-actions.js';
 import { Store } from '../js/store.js';
 
@@ -51,4 +52,10 @@ test('الحذف والتراجع بالمعرّف نفسه، والمصدر ا�
   assert.equal(s.full.tasks.length, 0);
   await undo(); await undo();
   assert.deepEqual(s.full.tasks.map(t => [t.id, t.pf_kind, t.source]), [['r', 'growth', 'manual']]);
+});
+test('لا خانة إنجاز تكتب done بنفسها: كلها من finishTask، وإلا انقطعت المتكررة بصمت', () => {
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap(e => e.isDirectory() ? walk(`${d}/${e.name}`) : e.name.endsWith('.js') ? [`${d}/${e.name}`] : []);
+  const root = new URL('../js', import.meta.url).pathname;
+  const bad = walk(root).filter(p => !p.endsWith('/task-actions.js') && /taskUpdate\([^)]*\{\s*done: true/.test(readFileSync(p, 'utf8')));
+  assert.deepEqual(bad.map(p => p.slice(root.length)), []);
 });

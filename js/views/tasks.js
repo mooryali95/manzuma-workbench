@@ -16,7 +16,7 @@ import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات
 import {
   LEVEL, taskKey, pathOf, nodeLabel, isUnder, matchNodes,
   briefOf, groupTasks, nearPlanTasks, todayISO, chain, parseCapture, postponeTo,
-  PRIORITY, RECUR, nextOccurrence, decisionTasks, taskSource
+  PRIORITY, RECUR, decisionTasks, taskSource
 } from '../tasks-model.js';
 import { statePill, bindDoneToggles } from '../components/decisions-ui.js';
 import { bulkBarHtml, bindBulkBar } from '../components/bulk-bar.js';
@@ -28,7 +28,9 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { renderTaskTimeline, smoothly } from './tasks-timeline.js';
 import { openLinkPicker } from '../components/link-picker.js';
 import { linkIndex, searchLinks, recentLinks, rememberLink, openCounts } from '../link-picker-model.js';
-import { duePatch, spanOf, addDays } from '../task-timeline-model.js';
+import { duePatch } from '../task-timeline-model.js';
+import { removeTaskWithUndo } from '../task-actions.js';
+import { finishWithToast } from '../components/task-done.js';
 import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
 import { prefs } from '../prefs.js';
@@ -320,7 +322,7 @@ export function renderTasks(root, store, router, params = {}) {
   if (actsHost) bindDoneToggles(actsHost, store, () => router.refresh(), 'data-dec', { bulk: true });
   mountTaskFilters(root, store, router, [...scoped, ...scopedActs], all.filter(t => !t.done).length + acts.length, ctx);
   if (isTl) renderTaskTimeline(root.querySelector('#tk-tl'), store, scoped, {
-    ctx, match: fpred, refresh: () => router.refresh(), undoBar, complete: (id) => completeTask(store, id),
+    ctx, match: fpred, refresh: () => router.refresh(), undoBar, complete: (ids) => finishWithToast(store, ids, () => router.refresh()),
     relink: (ids, key) => moveTasks(store, router, ids, key),
     clearFilters: () => { tkFilter.q = ''; tkFilter.sets = {}; tkFilter.flags = {}; saveFilter('tasks', tkFilter); } });
   else renderPlans(root, store, scopeKey, scopeSelf);
@@ -443,8 +445,8 @@ function bind(root, store, router, params) {
 
   root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
     try {
-      if (c.checked) await completeTask(store, c.dataset.done);
-      else await store.taskUpdate(c.dataset.done, { done: false, done_at: null, is_new: false });
+      if (c.checked) return void await finishWithToast(store, c.dataset.done, refresh);
+      await store.taskUpdate(c.dataset.done, { done: false, done_at: null, is_new: false });
       refresh();
     } catch (err) { toastFail('تحديث المهمة', err); refresh(); }
   }));
@@ -507,13 +509,9 @@ function bind(root, store, router, params) {
     const t = store.tasks.find(x => String(x.id) === b.dataset.del);
     if (!t) return;
     try {
-      await store.taskRemove(t.id);
+      const undo = await removeTaskWithUndo(store, t);
       refresh();
-      undoBar('حُذفت المهمة', async () => {
-        const { id, ...rest } = t;
-        await store.taskCreate({ ...rest, is_new: false });
-        refresh();
-      });
+      undoBar('حُذفت المهمة', async () => { await undo(); refresh(); });
     } catch (err) { toastFail('الحذف', err); }
   }));
   root.querySelector('#tk-confirm-all')?.addEventListener('click', async () => {
@@ -536,30 +534,12 @@ function bind(root, store, router, params) {
       onPick: (key) => { const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear(); moveTasks(store, router, ids, key); } }),
     done: async () => {
       const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear();
-      try { for (const id of ids) await completeTask(store, id, { quiet: true }); refresh(); }
-      catch (err) { toastFail('التحديث', err); refresh(); }
+      await finishWithToast(store, ids, refresh);
     }
   } });
   root.querySelector('.tk-done-wrap')?.addEventListener('toggle', (e) => { ui.showDone = e.target.open; });
 
   bindCaptureSettings(root, store, router);
-}
-
-/* إنجاز مهمة؛ المتكررة تولّد التالية بموعدها (v6.22) */
-async function completeTask(store, id, { quiet = false } = {}) {
-  const t = store.tasks.find(x => String(x.id) === String(id));
-  await store.taskUpdate(id, { done: true, done_at: new Date().toISOString(), is_new: false });
-  if (!t?.recur || !store.taskPriorityEnabled) return;
-  const due = nextOccurrence(t.due_date, t.recur);
-  const span = spanOf(t);   /* v6.44: التالية تحمل مدة الأصل */
-  await store.taskCreate({
-    ...(store.taskStartEnabled && span?.days > 1 ? { start_date: addDays(due, 1 - span.days) } : {}),
-    title: t.title, link_level: t.link_level, link_id: t.link_id, confidence: 'confirmed',
-    ...(t.assignee_individual_id ? { assignee_individual_id: t.assignee_individual_id } : {}),
-    assignee: t.assignee || null, source: t.source || 'manual', priority: Number(t.priority) || 2,
-    recur: t.recur, due_date: due, is_new: false
-  });
-  if (!quiet) toastInfo(`↻ التالية ${dueLabel(due)}`);
 }
 
 /* نقل مهمة أو أكثر إلى عقدة، مع سجل وتراجع */

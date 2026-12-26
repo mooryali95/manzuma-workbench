@@ -167,7 +167,7 @@ export function bulkPlan(full = {}, rows = [], { today = '', miRows = [], closeA
 /**
  * undoPlan(done) → خطوات العكس بالترتيب المعكوس (آخر ما طُبّق يُعكس أولاً).
  *  done: [{ op, taskId?, reqId?, before?, id? }] كما سجّله المنفّذ بعد كل خطوة ناجحة.
- *  الخطوات: { undo:'removeTask', id } · { undo:'restoreReq', id, before } · { undo:'taskOpen', id } · { undo:'miState', id, state:'new' }
+ *  الخطوات: { undo:'removeTask', id } · { undo:'restoreReq', id, before } · { undo:'taskOpen', id, before?, nextId? } · { undo:'miState', id, state:'new' }
  */
 export function undoPlan(done = []) {
   const steps = [];
@@ -176,7 +176,7 @@ export function undoPlan(done = []) {
       if (d.reqId && d.before) steps.push({ undo: 'restoreReq', id: S(d.reqId), before: d.before });
       if (d.taskId) steps.push({ undo: 'removeTask', id: S(d.taskId) });
     } else if (d.op === 'seatTask') { if (d.taskId) steps.push({ undo: 'removeTask', id: S(d.taskId) }); }
-    else if (d.op === 'taskDone') steps.push({ undo: 'taskOpen', id: S(d.id) });
+    else if (d.op === 'taskDone') steps.push({ undo: 'taskOpen', id: S(d.id), ...(d.before ? { before: d.before } : {}), ...(d.nextId ? { nextId: S(d.nextId) } : {}) });   /* التالية للمتكررة تُحذف معه */
     else if (d.op === 'miIgnore') steps.push({ undo: 'miState', id: S(d.id), state: 'new' });
     else if (d.op === 'closeFormal') steps.push({ undo: 'reopen', table: d.table, id: S(d.id) });
   }
