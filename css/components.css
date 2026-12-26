@@ -455,9 +455,16 @@ body[data-wb-role="contributor"] [data-zone="entities"] .dropzone-empty{
   max-width:1280px; margin:30px auto 18px; padding:14px 24px;
   text-align:center; font-size:var(--fs-xs); color:var(--ink-3);
   border-top:1px solid var(--line);
-  display:flex; justify-content:center; gap:6px; align-items:center;
+  display:flex; flex-wrap:wrap; justify-content:center; gap:2px 14px; align-items:center;
 }
-.shell-footer .pb-name{ font-weight:700; color:var(--ink-3); min-width:8px; }
+.shell-footer .pb-app:empty{ display:none; }
+.shell-footer .pb-app b{ font-weight:700; margin-inline-start:6px; }
+.shell-footer .pb-credit{
+  display:inline-block; line-height:44px; padding:0 8px;
+  color:var(--ink-3); text-decoration:none; border-radius:var(--r-sm);
+}
+.shell-footer .pb-credit b{ font-weight:700; color:var(--gold-ink); text-decoration:underline; text-decoration-color:var(--gold-mid); text-underline-offset:4px; }
+.shell-footer .pb-credit:hover b{ color:var(--ink-1); text-decoration-color:currentColor; }
 
 /* ─── طي/توسيع العمود الجانبي (v4.7) ────────────────────────────── */
 .pool{ transition:width .22s ease, padding .22s ease; }
