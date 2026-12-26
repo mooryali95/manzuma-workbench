@@ -174,7 +174,7 @@ async function lc(page) {
     const all = JSON.parse(localStorage.getItem('mw-pulse-stamp') || '{}');
     const k = Object.keys(all).find(x => x.endsWith('#top'));
     if (!k) return null;
-    all[k] = { day: '2000-01-01', cur: { late: 0, risk: 5, need: n }, prev: null };
+    all[k] = { day: '2000-01-01', cur: { late: 0, risk: 5, need: n }, prev: null, rule: 'h2' };   /* P3: بلا إصدار القاعدة يُترك سابق «متأخر» و«معرّض» */
     localStorage.setItem('mw-pulse-stamp', JSON.stringify(all));
     return k;
   }, [S0.need.n]);

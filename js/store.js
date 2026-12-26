@@ -13,7 +13,8 @@
 import { resolveHome, inHomeCouncil, invalidateHome } from './hierarchy-model.js';
 import { reflectSeatCompletion } from './seats-model.js';
 import { taskIdentity } from './governance-model.js';
-import { planToPhases, todayIso } from './plan-phases.js';
+import { planToPhases } from './plan-phases.js';
+import { riyadhToday } from './dates.js';
 import { migrate } from './schema.js';
 import { checkWriteGate } from './write-gate.js';   /* T2: «القيادة» للقراءة على صفحات التشغيل */
 import { toastSuccess, toast, toastFail } from './components/toast.js';
@@ -690,7 +691,7 @@ export class Store {
     if (!data?.tasks?.length) return null;
     const key = `${item.planner_project_id}|${item.id}`;
     this._planPhases ??= new Map();
-    if (!this._planPhases.has(key)) this._planPhases.set(key, planToPhases(data, item.id, todayIso()));
+    if (!this._planPhases.has(key)) this._planPhases.set(key, planToPhases(data, item.id, riyadhToday()));
     const phases = this._planPhases.get(key);
     return phases.length ? phases : null;
   }

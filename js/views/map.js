@@ -31,6 +31,7 @@ import { mapMode, mapToggleHtml } from '../route-redirects.js';   /* S5 · T5: �
 import { currentToken } from '../lazy-view.js';
 import { toastError } from '../components/toast.js';
 import { verdictFn } from '../health-model.js';   /* L1: الحكم الموحّد */
+import { JUDGE_NOTE } from '../kpi-model.js';
 
 const LAST = 'wb_map_key';
 let q = '', upHref = '', keysBound = false;
@@ -240,7 +241,7 @@ function planSection(store, H, node, canWrite, lvData = null) {
   return `<section class="mp-plan" aria-label="الخطة والجدول الزمني">
     <header class="mp-plan-hd">
       <div><h3 class="mp-gh">🗓 الخطة والجدول الزمني</h3>
-        <p class="mp-plan-sub">لكل مبادرة ومشروع خطته، ولكل منتج خطة جاهزيته. يُحكم بالتأخير على كل عمل فات موعد مرحلته أو معلمه، وما لا خط أساس له يُوسم «متأخر (بلا خط أساس)».</p></div>
+        <p class="mp-plan-sub">لكل مبادرة ومشروع خطته، ولكل منتج خطة جاهزيته. يُحكم بالتأخير على كل عمل فات موعد مرحلته أو معلمه، وما لا خط أساس له يُوسم «متأخر (بلا خط أساس)». ${JUDGE_NOTE}</p></div>
       <a class="btn ghost sm" href="${attr(rmHref)}">🗓 في الخطة الشاملة</a>
     </header>
     <div class="mp-covs">

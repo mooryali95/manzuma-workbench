@@ -90,10 +90,10 @@ async function b_seal(page) {
   await page.waitForFunction(() => (JSON.parse(localStorage.getItem('manzuma_wb_v4')).snap_health_seal || []).length > 0, null, { timeout: 8000 }).catch(() => {});
   const s = await store(page);
   const seal = (s.snap_health_seal || [])[0];
-  check(!!seal && seal.rule === 'h1' && seal.n === 2, 'خُتم الحكم بالقاعدة h1 لعملي اللقطة', JSON.stringify(seal));
+  check(!!seal && seal.rule === 'h2' && seal.n === 2, 'خُتم الحكم بالقاعدة h2 لعملي اللقطة', JSON.stringify(seal));
   const v = Object.fromEntries((s.snap_health || []).map(h => [h.item_id, h.verdict]));
   check(v.w1 === 'late' && v.w2 === 'noplan', 'الحكم كما تعرضه اللوحة (متأخر، بلا خطة)', JSON.stringify(v));
-  const r = await call(page, 'sealSnapHealth', seal?.snap_id, [{ item_id: 'w1', verdict: 'on_track' }], 'h1');
+  const r = await call(page, 'sealSnapHealth', seal?.snap_id, [{ item_id: 'w1', verdict: 'on_track' }], 'h2');
   check(r.ok && r.v.exists === true && r.v.sealed === false, 'لا يُعاد الختم');
   return seal?.snap_id;
 }

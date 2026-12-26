@@ -43,6 +43,7 @@ import { leadTallyLine, EXEC_NEED_MAX } from '../exec-summary-model.js';
 import { scopeKpis, namedOrbit, orbitKeep } from '../components/scope-kpis.js';   /* T1 */
 import { unfilteredNote } from '../components/cockpit.js';
 import { glossaryHtml } from '../components/kpi-glossary.js';
+import { JUDGE_NOTE } from '../kpi-model.js';
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => prefs.get(WELCOME_KEY) === '1';
@@ -148,7 +149,7 @@ function healthHtml(h, level = {}, trend = () => null) {
   const tile = (n, label, tone, hint, h) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" data-one="${attr(h)}" data-n="${n}" href="${attr(healthHref(h, level))}" title="${esc(hint)}">
     <b class="tnum">${n}${trendHtml(trend(h))}</b><span>${label}</span></a>`;
   return `<section class="td-health" aria-label="صحة الأعمال المفتوحة" data-one-works="${h.total}">
-    ${tile(h.late, 'متأخر', 'bad', 'مرحلة أو معلم فات موعده، أو مهمة حرجة متأخرة في المخطِّط', 'late')}
+    ${tile(h.late, 'متأخر', 'bad', 'مرحلة أو معلم فات موعده، أو مهمة حرجة متأخرة في المخطِّط. ' + JUDGE_NOTE, 'late')}
     ${tile(h.risk, 'معرّض للخطر', 'warn', 'تحتاج متابعة قبل أن تتأخر', 'at_risk')}
     ${tile(h.ok, 'على المسار', 'good', 'لا تحتاج تدخلاً', 'on_track')}
     ${tile(h.noPlan, 'بلا خطة', 'muted', 'اربطها بخطة لتُتابَع زمنياً', 'noplan')}

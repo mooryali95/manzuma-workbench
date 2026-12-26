@@ -9,7 +9,7 @@
  */
 
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { planOverview, todayIso, daysBetween, HEALTH_AR } from '../plan-phases.js';
+import { planOverview, daysBetween, HEALTH_AR } from '../plan-phases.js';
 import { renderGantt } from './gantt.js';
 import { renderPlanView, openInPlanner, openLinkPlanModal, syncPlansNow } from './planner-view.js';
 import { plannedCurve, plannedActual, baselineShift } from '../plan-normalize.js';
@@ -17,13 +17,13 @@ import { toastSuccess, toastError } from './toast.js';
 import { confirm as confirmDialog } from './modal.js';
 import { statusLabelAr } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
-import { shortDate } from '../dates.js';
+import { shortDate, riyadhToday } from '../dates.js';
 import { isLeadView } from './hub-tabs.js';   /* P1b */
 import { plannerWrite } from '../write-gate.js';
 
 export function renderPlanStatus(root, store, project, phases) {
   const plan = store.planDataOf(project);
-  const today = todayIso();
+  const today = riyadhToday();
   const o = planOverview(plan, today);
   const h = HEALTH_AR[o.health];
   const pid = project.planner_project_id;

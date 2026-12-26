@@ -12,7 +12,7 @@ import { resolveHome } from './hierarchy-model.js';
  */
 
 import { ORBIT, stageKeys, finalStage } from './orbit-config.js';
-import { delayOfWork, isLateWork, phasesLateOf, phasesSoonOf, delayRollup, DELAY, HEALTH_DEFAULTS } from './metrics.js';
+import { delayOfWork, isLateWork, phasesLateOf, hasGeneralPlan, phasesSoonOf, delayRollup, DELAY, HEALTH_DEFAULTS } from './metrics.js';
 
 /* v6.58 (RC-02، D-13): اليوم وفرق الأيام بتقويم الرياض (UTC+3 بلا توقيت صيفي).
    نسخة مطابقة لـriyadhToday/riyadhDay/dayDiff في js/dates.js، مضمّنة هنا لأن هذا الملف
@@ -133,6 +133,8 @@ export function toInitiative(raw, ctx, now = Date.now()) {
     planHealth: ctx.planHealth || null,
     /* v6.75: مرحلة يدوية متأخرة تُحتسب كما في health-model وصفحة المجالس */
     phasesLate: phasesLateOf(ctx.phases || [], new Date(now + 3 * 3600e3).toISOString().slice(0, 10)),
+    /* P3: تحكمه خطته العامة (منتج أو مبادرة)، فلا يحكمه المخطِّط في delayOfWork */
+    general: hasGeneralPlan(ctx.tb, ctx.phases),
     /* R6: للعمل مراحل يدوية ← ليس «بلا خطة» في الموجز (تكافؤ verdictOf) */
     hasPhases: (ctx.phases || []).length > 0,
     /* R1: معلم مفتوح خلال riskDays ← «معرّض» (الموجز في الخادم بلا verdict) */

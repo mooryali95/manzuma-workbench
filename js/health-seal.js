@@ -15,7 +15,10 @@ import { riyadhToday } from './dates.js';
 import { WEEK_MS, prevMap } from './trend-model.js';
 export { prevMap, countHealthWas } from './trend-model.js';
 
-export const HEALTH_RULE = 'h1';            /* إصدار قاعدة الحكم (APP.health)؛ يُرفع إن تغيّرت القاعدة */
+export const HEALTH_RULE = 'h2';            /* إصدار قاعدة الحكم (APP.health)؛ يُرفع إن تغيّرت القاعدة. h2 (P3): الخطة العامة تحكم المنتج والمبادرة */
+/* يوم إطلاق القاعدة h2 (بتوقيت الرياض): يُضبط عند الإصدار. ما خُتم قبله بالقاعدة h1 لا يُقارن به عمل مربوط بالمخطِّط تحكمه خطته العامة.
+   حدّ معروف: متصفح لم يحدّث نسخته قد يختم بعده بالقاعدة h1، والخادم لا يعيد القاعدة مع الختم؛ علاجه ترحيل لاحق */
+export const HEALTH_RULE_RELEASE_DAY = '2026-12-27';
 export const SEAL_WINDOW_MS = 36 * 3600e3;  /* مرآة شرط الخادم */
 export const PREV_DAYS = 2;                 /* نافذة البحث عن ختم قبل أسبوع: ±يومان */
 export const SEALABLE = ['late', 'at_risk'];
@@ -87,7 +90,7 @@ export async function loadHealthPrev(store, { now = Date.now() } = {}) {
   if (typeof ad?.listHealthPrev !== 'function') { store.healthPrev = null; return null; }
   try {
     const rows = await ad.listHealthPrev(new Date(now - WEEK_MS).toISOString(), PREV_DAYS);
-    store.healthPrev = prevMap(rows);
+    store.healthPrev = prevMap(rows, Date.parse(HEALTH_RULE_RELEASE_DAY + 'T00:00:00+03:00'));
   } catch (e) {
     console.warn('health trend unavailable:', e?.message || e);
     store.healthPrev = null;

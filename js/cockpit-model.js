@@ -332,12 +332,15 @@ export function pulseStampKey({ userId = '', role = '', views = null, councils =
 }
 
 /* الختم المحلي السابق (حين لا يكفي ختم الصحة): مرة لكل يوم؛ «السابق» = آخر يوم قبل اليوم.
-   stored: { day, cur:{late,risk,need}, prev:{…}|null } أو null ← { prev, next } */
-export function rollStamp(stored, today, counts) {
+   stored: { day, cur:{late,risk,need}, prev:{…}|null, rule } أو null ← { prev, next }
+   P3: rule إصدار قاعدة الحكم؛ إن غاب أو اختلف فسابق «متأخر» و«معرّض» من قاعدة أخرى: يُترك، ويبقى «يحتاج انتباهك» */
+export function rollStamp(stored, today, counts, rule) {
+  const same = stored?.rule === rule, tag = rule ? { rule } : {};
   const ok = (o) => o && PULSE_KEYS.every(k => Number.isFinite(Number(o[k])));
+  const keep = (o) => (!o || !Number.isFinite(Number(o.need)) ? null : same ? o : { need: o.need });
   const cur = Object.fromEntries(PULSE_KEYS.map(k => [k, Number(counts?.[k]) || 0]));
-  if (!stored || !ok(stored.cur) || !stored.day) return { prev: null, next: { day: today, cur, prev: null } };
-  if (S(stored.day) < S(today)) return { prev: stored.cur, next: { day: today, cur, prev: stored.cur } };
-  const prev = ok(stored.prev) ? stored.prev : null;
-  return { prev, next: { day: S(stored.day), cur, prev } };
+  if (!stored || !ok(stored.cur) || !stored.day) return { prev: null, next: { day: today, cur, prev: null, ...tag } };
+  if (S(stored.day) < S(today)) { const prev = keep(stored.cur); return { prev, next: { day: today, cur, prev, ...tag } }; }
+  const prev = keep(stored.prev);
+  return { prev, next: { day: S(stored.day), cur, prev, ...tag } };
 }

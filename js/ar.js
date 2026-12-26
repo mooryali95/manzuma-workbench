@@ -30,6 +30,7 @@ export const NOUNS = {
   action:     ['تكليف', 'تكليفان', 'تكليفات', 'تكليفاً'],
   capture:    ['التقاط', 'التقاطان', 'التقاطات', 'التقاطاً'],
   plan:       ['خطة', 'خطتان', 'خطط', 'خطة'],
+  milestone:  ['معلم', 'معلمان', 'معالم', 'معلماً'],
   phase:      ['مرحلة', 'مرحلتان', 'مراحل', 'مرحلة'],
   stream:     ['مسار', 'مساران', 'مسارات', 'مساراً'],
   risk:       ['خطر', 'خطران', 'مخاطر', 'خطراً'],
@@ -84,6 +85,8 @@ export function agree(n, [one, two, few, many = one]) {
 export const beside = (n, forms) => { const [one, , few, many] = formsOf(forms); return agree(n, [one, few, few, many]); };
 /* مدة بعد فعل: «متأخر يوماً واحداً»، «متأخر يومين»، «متأخر 5 أيام» */
 export const forDays = (n) => (Number(n) === 1 ? 'يوماً واحداً' : days(n));
+/* مدة بعد «قبل»: «قبل يوم واحد»، «قبل يومين»، «قبل 5 أيام» */
+export const agoDays = (n) => (Number(n) === 1 ? 'يوم واحد' : days(n));
 
 /* «يوم» بصيغه، مع «اليوم» للصفر (توافق daysAr القديمة) */
 export function days(n) {
