@@ -29,6 +29,7 @@ const WORK_TABLES_RUYA = ['products', 'initiatives', 'projects'];
 import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
 import * as pm from './pm-model.js';
+import { inOneOp } from './one-op.js';
 import { lifeOf, ownStatus, statusPatch, restoredStatus } from './lifecycle-model.js';
 import { prefs } from './prefs.js';
 import { softFail } from './soft-fail.js';
@@ -1604,4 +1605,10 @@ export class Store {
     const live = buildMembers(this.full || {}, 'council', this.councilId, { defaultCouncil: DEFAULT_COUNCIL }) || [];
     return toLegacyChanges(diffMembers(this.cmp.rows || [], live, { live: true }).rows);
   }
+}
+
+/* «سجل المنصة»: كل فعل من هذه يكتب صفوفاً كثيرة، فيُسجَّل عملية واحدة (one-op.js). الأسماء والأجسام كما هي */
+for (const name of ['_applyOps', 'undoStructure', 'setStatus', 'restoreArchived', 'purgeTrash', 'withBatch', 'restoreTrash', 'actReorder']) {
+  const body = Store.prototype[name];
+  Store.prototype[name] = function (...args) { return inOneOp(this.adapter, () => body.apply(this, args)); };
 }

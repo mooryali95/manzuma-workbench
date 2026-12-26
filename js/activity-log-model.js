@@ -334,7 +334,6 @@ export function diffRows(card) {
 
 /* ═══ أسماء السجلات والأماكن ═══ */
 const KIND_NOUN = { product: 'منتج', initiative: 'مبادرة', project: 'مشروع' };
-const KIND_FORMS = { product: 'product', initiative: 'initiative', project: 'project' };
 /* أسماء تكفي وحدها في الجملة، وما عداها يُسبق بنوعه: «مرحلة «…»» */
 const BARE = new Set(['wb_items', 'wb_concepts', 'wb_councils', 'wb_portfolios', 'wb_orgs', 'wb_brands']);
 const PARENTS = new Set(['wb_orgs', 'wb_councils', 'wb_portfolios', 'wb_concepts']);

@@ -4,6 +4,7 @@
  * وينشئ مشاريع الدول الخمس تحت برنامج الأيتام، وخطة السنة بهدفها ومستهدفاتها السبعة بحالة اعتمادها.
  * معاينة قبل التنفيذ، ولا يُكتب فوق شيء قائم، وتراجع بالدفعة. المنطق في plan-seed-model.js.
  */
+import { inOneOp } from '../one-op.js';
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { SEED_2027 } from '../plan-2027-seed.js';
 import { seedPreview, seedSummary, seedOps, seedUndoOps, seedBatches, SEED_STATUS, SEED_PREFIX } from '../plan-seed-model.js';
@@ -19,7 +20,8 @@ const uidBatch = () => `${SEED_PREFIX}${riyadhToday().replace(/-/g, '')}_${Math.
 const makeId = (p) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 const ST = { add: 'new', exists: 'matched', unmatched: 'unmatched' };   /* ألوان شارات الاستيراد القائمة */
 
-async function run(store, ops) {
+const run = (store, ops) => inOneOp(store.adapter, () => runOps(store, ops));   /* عملية واحدة في السجل */
+async function runOps(store, ops) {
   for (const o of ops) {
     if (o.op === 'create') await store.actCreate(o.table, o.record);
     else if (o.op === 'update') await store.actUpdate(o.table, o.id, o.patch);

@@ -251,6 +251,7 @@ const ASSETS = [
   '/js/nav-model.js',
   '/js/network-model.js',
   '/js/offline.js',
+  '/js/one-op.js',
   '/js/orbit-config.js',
   '/js/orbit-model.js',
   '/js/order-model.js',

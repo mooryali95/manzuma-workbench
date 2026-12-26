@@ -8,6 +8,7 @@ import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات
 import { PLAN_2027 } from '../plan-2027-data.js';
 import { matchPlan, summary, buildOps, undoOps, batchesOf, STATUS_LABEL, spanDates, dayOf } from '../plan-import-model.js';
 import { PHASE_KINDS } from '../phase-kind.js';
+import { inOneOp } from '../one-op.js';
 import { runBulk } from './bulk-bar.js';
 import { confirmDiff } from './impact-dialog.js';
 import { toastSuccess, toastError } from './toast.js';
@@ -20,7 +21,8 @@ const force = new Set();   /* قرار المالك في الصفوف الملت
 const uidBatch = () => `imp_${riyadhToday().replace(/-/g, '')}_${Math.random().toString(36).slice(2, 7)}`;
 const makeId = (p) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 
-async function run(store, ops) {
+const run = (store, ops) => inOneOp(store.adapter, () => runOps(store, ops));   /* عملية واحدة في السجل */
+async function runOps(store, ops) {
   const done = [];
   for (const o of ops) {
     if (o.op === 'create') { await store.actCreate(o.table, o.record); done.push(o); }
