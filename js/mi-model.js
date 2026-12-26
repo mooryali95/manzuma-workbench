@@ -88,7 +88,7 @@ export function withApplied(applied = {}, kind, i, id) {
 /* التكليف ← مهمة */
 export function taskFromAction(row = {}, a = {}, itemId = null) {
   return { title: S(a.text).slice(0, 300), link_level: itemId ? 'item' : null, link_id: itemId ? S(itemId) : null, confidence: 'confirmed',
-    due_date: /^\d{4}-\d{2}-\d{2}$/.test(S(a.due)) ? a.due : null, assignee: S(a.owner).trim() || null, source: 'mi', is_new: true,
+    due_date: /^\d{4}-\d{2}-\d{2}$/.test(S(a.due)) ? a.due : null, assignee: S(a.owner).trim() || null, source: 'manual', is_new: true,   /* قيد القاعدة لا يقبل 'mi'؛ الأصل في السجل */
     history: [{ text: `من اجتماع MI: ${S(row.title)}`, mi_meeting: S(row.id) }] };
 }
 

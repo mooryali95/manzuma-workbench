@@ -16,7 +16,7 @@ import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات
 import {
   LEVEL, taskKey, pathOf, nodeLabel, isUnder, matchNodes,
   briefOf, groupTasks, nearPlanTasks, todayISO, chain, parseCapture, postponeTo,
-  PRIORITY, RECUR, nextOccurrence, decisionTasks
+  PRIORITY, RECUR, nextOccurrence, decisionTasks, taskSource
 } from '../tasks-model.js';
 import { statePill, bindDoneToggles } from '../components/decisions-ui.js';
 import { bulkBarHtml, bindBulkBar } from '../components/bulk-bar.js';
@@ -36,7 +36,7 @@ import { currentScope, scopeCouncilIds } from '../scope.js';   /* U1 */
 import { taskPfKind, taskInOrgScope, orgTaskInCouncils, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn } from '../task-pf-model.js';   /* N1 */
 import { pfBadge, pfCtl, bindPfCtl } from '../components/task-pf.js';
 
-const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
+const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة', mi: 'اجتماع', workshop: 'ورشة' };
 const SRC_F = { ...SRC, decision: 'قرار' };   /* v6.24: فلتر المصدر يشمل تكليفات القرارات */
 const VKEY = 'tk_view';
 const ui = { bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false,
@@ -107,7 +107,7 @@ function taskRow(store, t, { brief = false } = {}) {
       ${alts}
       <div class="tk-tags">
         ${prioCtl}
-        <span class="tk-tag tk-src-${attr(t.source)}">${SRC[t.source] || 'يدوي'}</span>
+        <span class="tk-tag tk-src-${attr(taskSource(t))}">${SRC[taskSource(t)] || 'يدوي'}</span>
         <label class="tk-due${late ? ' late' : ''}" title="الموعد">
           <span>${t.start_date && t.due_date && t.start_date < t.due_date ? `من <span title="${attr(hijri(t.start_date))}">${esc(shortDate(t.start_date))}</span> حتى ` : ''}${t.due_date ? esc(dueLabel(t.due_date)) : '＋ موعد'}</span>
           <input type="date" data-due="${attr(t.id)}" value="${attr(t.due_date || '')}" aria-label="تغيير الموعد">
@@ -136,7 +136,7 @@ function reviewCard(store, t) {
   const alts = reviewAlts(t, k => N.has(k));
   return `
   <li class="tk-rv-card" data-id="${attr(t.id)}">
-    <div class="tk-title">${esc(t.title)}${t.source && SRC[t.source] && t.source !== 'manual' ? `<span class="tk-rv-src">${SRC[t.source]}</span>` : ''}</div>
+    <div class="tk-title">${esc(t.title)}${taskSource(t) !== 'manual' && SRC[taskSource(t)] ? `<span class="tk-rv-src">${SRC[taskSource(t)]}</span>` : ''}</div>
     <div class="tk-meta">${pathHtml(store, key)}</div>
     ${alts.length ? `<div class="tk-rv-alts"><span class="tk-rv-lbl">أو:</span>${alts.map(a => {
       const n = N.get(a.key);
@@ -350,7 +350,7 @@ function mountTaskFilters(root, store, router, scoped, shownOpen, ctx) {
       { value: '_none', label: 'أنا', count: cnt(t => !t.assignee) }] }] : []),
     ...(store.taskPriorityEnabled ? [{ key: 'priority', label: 'الأولوية', options: [3, 2, 1].map(v =>
       ({ value: String(v), label: PRIORITY[v], count: cnt(t => (Number(t.priority) || 2) === v) })).filter(o => o.count) }] : []),
-    { key: 'source', label: 'المصدر', options: Object.entries(SRC_F).map(([v, l]) => ({ value: v, label: l, count: cnt(t => (t.source || 'manual') === v) }))
+    { key: 'source', label: 'المصدر', options: Object.entries(SRC_F).map(([v, l]) => ({ value: v, label: l, count: cnt(t => taskSource(t) === v) }))
       .filter(o => o.count) }
   ];
   const flags = [

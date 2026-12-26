@@ -248,6 +248,16 @@ export function groupTasks(tasks, now = Date.now()) {
   };
 }
 
+/* المصدر المقبول في القاعدة (قيد v6_10)، وأصل المهمة للعرض والفلترة:
+   ما جاء من اجتماع MI أو ورشة يُحفظ «manual» وأصله في سجل المهمة، والصفوف الأقدم تحمله في source نفسه */
+export const TASK_SOURCES = ['manual', 'siri', 'photo'];
+export const dbSource = (t) => (TASK_SOURCES.includes(t?.source) ? t.source : 'manual');
+export function taskSource(t) {
+  if (t?.source && t.source !== 'manual') return t.source;
+  const h = Array.isArray(t?.history) ? t.history : [];
+  return h.some(x => x?.mi_meeting) ? 'mi' : h.some(x => x?.workshop) ? 'workshop' : 'manual';
+}
+
 /* مهام الخطة القريبة من خطة المخطِّط: ورقية، غير مكتملة، تنتهي خلال days أو متأخرة */
 /* v6.24: تكليفات القرارات المفتوحة بشكل المهمة، لتمرّ بالنطاق والفلاتر نفسها.
    المتأخر والأقرب أولاً، وما بلا موعد آخراً. */

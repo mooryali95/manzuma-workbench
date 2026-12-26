@@ -23,6 +23,7 @@ import { DataAdapter } from './adapter.js';
 import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { canTaskOrg } from '../task-pf-model.js';   /* N1 */
+import { TASK_SOURCES } from '../tasks-model.js';
 import { councilOf } from '../trash-model.js';
 import { explainRows, previewChanges, applyChanges, validateChange, worldFrom, switchDiff, switchOn } from '../caps-model.js';   /* v6.80 · v6.83 */
 import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers, validateProposal, validateReject, canTransition, nextSeq, sha256Hex,
@@ -92,6 +93,8 @@ const TASK_PF = ['founding', 'growth', 'vision'];
 export function guardTaskRow(s, row, acc = localAccess(), prev = null) {
   if (row.link_level != null && !TASK_LEVELS.includes(row.link_level)) throw new Error('مستوى ربط المهمة غير معروف');
   if (row.pf_kind != null && !TASK_PF.includes(row.pf_kind)) throw new Error('نوع المحفظة غير معروف');
+  /* قيد v6_10 على المصدر: يُفحص حين يُكتب، والصفوف المحلية الأقدم تبقى */
+  if (row.source != null && row.source !== prev?.source && !TASK_SOURCES.includes(row.source)) throw new Error('مصدر المهمة غير مقبول في القاعدة: ' + row.source);
   /* كالزناد trg_wb_tasks_org_guard: الفحص عند الربط بكيان لأول مرة أو بكيان آخر فقط */
   const relink = !prev || prev.link_level !== 'org' || String(prev.link_id) !== String(row.link_id);
   if (row.link_level === 'org' && relink && !canTaskOrg({ councils: s.councils, acc }, row.link_id)) throw new Error('لا صلاحية لإضافة مهمة على هذا الكيان');

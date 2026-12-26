@@ -115,7 +115,7 @@ async function approveInner(store, ws, card, opts) {
     if (!store.tasksEnabled) throw new Error('المهام غير مفعّلة');
     const w = opts.itemId ? findWork(store, opts.itemId) : null;
     const t = await store.taskCreate({ title: card.title, link_level: w ? 'item' : null, link_id: w ? S(w.row.id) : null, confidence: 'confirmed',
-      due_date: card.due || null, assignee: card.owner || null, source: 'workshop', is_new: true, history: [{ text: tag, workshop: S(ws.id) }] });
+      due_date: card.due || null, assignee: card.owner || null, source: 'manual' /* قيد القاعدة؛ الأصل في السجل */, is_new: true, history: [{ text: tag, workshop: S(ws.id) }] });
     if (!t) throw new Error('لم تُنشأ المهمة');
     result = { table: 'tasks', id: S(t.id) }; created.push({ table: 'tasks', id: S(t.id) });
   }

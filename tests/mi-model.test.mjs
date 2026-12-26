@@ -1,6 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { miParams, miQuery, miEntities, miBadge, defaultEntity, filterMi, miCounts, pending, withApplied, taskFromAction, meetingEntries, latestForCouncil, GENERAL } from '../js/mi-model.js';
+import { TASK_SOURCES, taskSource } from '../js/tasks-model.js';
+import { taskPredicate } from '../js/filter-model.js';
 
 const FULL = {
   orgs: [{ id: 'org_m', name_ar: 'منظومة', name_en: 'Manzoma', is_active: true, sort_order: 1 }, { id: 'org_c', name_ar: 'CMO', is_active: true, sort_order: 2 }],
@@ -50,6 +52,11 @@ test('المقترحات والمعتمد منها، والتكليف مهمةً
   const t = taskFromAction(row, row.actions[0], 'w1');
   assert.equal(t.link_id, 'w1'); assert.equal(t.assignee, 'سارة'); assert.equal(t.due_date, '2026-12-20');
   assert.equal(taskFromAction(row, { text: 'x', due: 'غداً' }).due_date, null);
+  /* قيد v6_10 يقبل manual/siri/photo وحدها؛ والأصل يبقى في السجل فيُقرأ منه */
+  assert.ok(TASK_SOURCES.includes(t.source)); assert.equal(taskSource(t), 'mi');
+  assert.equal(taskSource({ source: 'mi' }), 'mi', 'الصف الأقدم'); assert.equal(taskSource({ source: 'manual', history: [{ text: 'ورشة', workshop: 'w' }] }), 'workshop');
+  assert.equal(taskSource({ source: 'siri', history: [{ text: 'نُقلت' }] }), 'siri'); assert.equal(taskSource({}), 'manual');
+  assert.equal(taskPredicate({ q: '', sets: { source: ['mi'] }, flags: {} })(t), true, 'فلتر المصدر');
 });
 test('المكتبة: المستورد وحده، والشريحة: الأحدث للمجلس', () => {
   const rows = [{ id: 'a', state: 'imported', entity_key: 'org_m', council_id: 'c1', started_at: '2026-12-01', title: 'أ' },
