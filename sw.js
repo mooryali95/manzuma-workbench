@@ -377,6 +377,7 @@ const ASSETS = [
   '/js/views/workbench.js',
   '/js/views/workshops.js',
   '/js/visible-works.js',
+  '/js/work-page-model.js',
   '/js/works-table-actions.js',
   '/js/works-table-model.js',
   '/js/workshop-actions.js',

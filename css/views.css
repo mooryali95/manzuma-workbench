@@ -1093,7 +1093,6 @@
 
 /* ═══ v6.13 — حالة المشروع مستوردة من المخطِّط ═══════════════════ */
 .ps-hero{
-  --h: var(--good); --h-bg: var(--good-bg);
   display:flex; align-items:center; justify-content:space-between; gap:var(--s-6);
   padding:var(--s-6) var(--s-8); margin-bottom:var(--s-4);
   border-radius:var(--r-lg); color:var(--softer); position:relative; overflow:hidden;
@@ -1102,9 +1101,6 @@
     linear-gradient(135deg, var(--brand-green) 0%, var(--brand-green-deep) 100%);
   box-shadow:var(--shadow-2);
 }
-.ps-hero[data-h="risk"],   .ps-health[data-h="risk"]   { --h: var(--warn);   --h-bg: var(--warn-bg); }
-.ps-hero[data-h="blocked"],.ps-health[data-h="blocked"]{ --h: var(--danger); --h-bg: var(--danger-bg); }
-.ps-hero[data-h="done"],   .ps-health[data-h="done"]   { --h: var(--brand-gold-deep); --h-bg: var(--brand-gold-soft); }
 .ps-hero-main{ flex:1; min-width:0; position:relative; z-index:1; }
 .ps-eyebrow{
   display:flex; align-items:center; gap:8px; margin:0 0 6px;
@@ -1114,12 +1110,8 @@
 @keyframes ps-pulse{ 50%{ opacity:.35; } }
 .ps-title{ margin:0; font-size:26px; font-weight:800; color:var(--paper); line-height:1.2; }
 .ps-plan{ margin:6px 0 12px; font-size:var(--fs-sm); color:var(--softer-a72); }
-.ps-health{
-  display:inline-flex; align-items:center; gap:6px; padding:4px 12px; border-radius:var(--r-pill);
-  font-size:var(--fs-sm); font-weight:800; background:var(--h-bg); color:var(--h);
-}
 .ps-stats{
-  display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:var(--s-3);
+  display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:var(--s-3);
   margin:var(--s-5) 0 var(--s-4); padding:0;
 }
 .ps-stats > div{
@@ -1129,8 +1121,6 @@
 .ps-stats dt{ font-size:var(--fs-2xs); color:var(--softer-a60); margin-bottom:4px; }
 .ps-stats dd{ margin:0; font-size:var(--fs-lg); font-weight:800; color:var(--paper); }
 .ps-stats dd small{ font-size:var(--fs-2xs); font-weight:500; color:var(--softer-a60); margin-inline-start:4px; }
-.ps-stats dd.is-bad{ color:#F4A7A7; }
-.ps-stats dd.is-good{ color:#B9DB8F; }
 .ps-actions{ display:flex; gap:var(--s-2); flex-wrap:wrap; }
 .ps-actions .btn{ background:var(--white-a08); border-color:var(--white-a18); color:var(--softer); }
 .ps-actions .btn:hover{ background:var(--white-a16); color:var(--paper); }

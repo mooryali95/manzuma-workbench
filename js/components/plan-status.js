@@ -9,7 +9,7 @@
  */
 
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { planOverview, daysBetween, HEALTH_AR } from '../plan-phases.js';
+import { planOverview, daysBetween } from '../plan-phases.js';
 import { renderGantt } from './gantt.js';
 import { renderPlanView, openInPlanner, openLinkPlanModal, syncPlansNow } from './planner-view.js';
 import { plannedCurve, plannedActual, baselineShift } from '../plan-normalize.js';
@@ -17,6 +17,7 @@ import { toastSuccess, toastError } from './toast.js';
 import { confirm as confirmDialog } from './modal.js';
 import { statusLabelAr } from '../models.js';
 import { escapeText, escapeAttr } from '../utils.js';
+import { workTable } from '../health-model.js';
 import { shortDate, riyadhToday } from '../dates.js';
 import { isLeadView } from './hub-tabs.js';   /* P1b */
 import { plannerWrite } from '../write-gate.js';
@@ -25,16 +26,13 @@ export function renderPlanStatus(root, store, project, phases) {
   const plan = store.planDataOf(project);
   const today = riyadhToday();
   const o = planOverview(plan, today);
-  const h = HEALTH_AR[o.health];
   const pid = project.planner_project_id;
   const canLink = store.canWrite && !store.isProposer && !isLeadView();   /* P1b */
 
   /* ─── لوحة الحالة ─── */
   const hero = document.createElement('section');
   hero.className = 'ps-hero';
-  hero.dataset.h = o.health;
-  const varianceTxt = o.variance === 0 ? 'مطابق للخطة'
-    : o.variance > 0 ? `متقدم ${o.variance} نقطة` : `متأخر ${Math.abs(o.variance)} نقطة`;
+  /* P3: لا شارة حكم ولا «انحراف» هنا: الحكم وسببه في ترويسة العمل وحدها */
   const remaining = o.daysLeft === null ? '—'
     : o.health === 'done' ? 'أُنجز'
     : o.daysLeft >= 0 ? `${o.daysLeft} يوماً` : `تجاوز ${Math.abs(o.daysLeft)} يوماً`;
@@ -42,12 +40,10 @@ export function renderPlanStatus(root, store, project, phases) {
   hero.innerHTML = `
     <div class="ps-hero-main">
       <p class="ps-eyebrow"><span class="ps-live" aria-hidden="true"></span> مستوردة تلقائياً من المخطِّط</p>
-      <h2 class="ps-title">حالة المشروع</h2>
+      <h2 class="ps-title">${workTable(store, project) === 'projects' ? 'حالة المشروع' : 'حالة خطة المخطِّط'}</h2>
       <p class="ps-plan">خطة «${escapeText(nm(o.name || project.name))}» · <span class="tnum">${o.taskCount}</span> مهمة · <span class="tnum">${phases.length}</span> مراحل أساسية</p>
-      <span class="ps-health" data-h="${o.health}"><span aria-hidden="true">${h.icon}</span> ${h.label}</span>
       <dl class="ps-stats">
-        <div><dt>المخطط حتى اليوم</dt><dd class="tnum">${o.planned}%</dd></div>
-        <div><dt>الانحراف</dt><dd class="${o.variance < -9 ? 'is-bad' : o.variance > 0 ? 'is-good' : ''}">${varianceTxt}</dd></div>
+        <div><dt>المقرر إنجازه حتى اليوم</dt><dd class="tnum">${o.planned}%</dd></div>
         <div><dt>المهام المنجزة</dt><dd><span class="tnum">${o.done}</span> من <span class="tnum">${o.taskCount - countMilestones(plan)}</span></dd></div>
         <div><dt>المتبقي حتى الختام</dt><dd>${remaining}${o.end ? ` <small class="tnum">${fmt(o.end)}</small>` : ''}</dd></div>
       </dl>
@@ -143,7 +139,7 @@ export function renderPlanStatus(root, store, project, phases) {
 
   /* المراحل اليدوية السابقة تبقى محفوظة لكنها لم تعد المصدر */
   const manual = store.manualPhasesOf(project.id).length;
-  if (manual) {
+  if (manual && workTable(store, project) === 'projects') {   /* P3: مراحل المنتج والمبادرة خطتهما العامة، وتظهر في صفحتهما */
     const note = document.createElement('p');
     note.className = 'ps-note';
     note.textContent = `يوجد ${manual} مراحل يدوية مسجّلة قبل الربط؛ محفوظة كما هي، والمخطِّط الآن هو مصدر المراحل.`;

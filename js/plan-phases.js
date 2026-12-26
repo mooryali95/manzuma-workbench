@@ -162,10 +162,3 @@ export function planOverview(plan, today = riyadhToday()) {
     nextMilestone: next ? { name: next.name || '—', date: next.finish || next.start } : null
   };
 }
-
-export const HEALTH_AR = {
-  ok:      { label: 'في المسار',    icon: '✓' },
-  risk:    { label: 'معرّض للخطر', icon: '!' },
-  blocked: { label: 'متعثر',       icon: '■' },
-  done:    { label: 'مكتمل',        icon: '◆' }
-};

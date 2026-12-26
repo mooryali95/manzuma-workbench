@@ -157,6 +157,7 @@ function clearField(wrap) {
 export function fieldError(name, msg) {
   const inp = modalEl?.dataset.open === 'true' ? modalEl.querySelector(`[data-name="${CSS.escape(String(name))}"]`) : null;
   if (!inp || !markField(inp, msg)) return false;
+  { const d = inp.closest('details'); if (d) d.open = true; }
   inp.focus();
   inp.closest('.field').scrollIntoView({ block: 'nearest' });
   return true;
@@ -215,7 +216,8 @@ function openShell() {
 /**
  * openForm({ title, fields, confirm, cancel })
  *
- * fields: [{ name, label, type?, value?, options?, placeholder?, required? }]
+ * fields: [{ name, label, type?, value?, options?, placeholder?, required?, more? }]
+ * more: true يضع الحقل تحت «تفاصيل أكثر» المطوية (P3)، للحقول التي لا يحتاجها أغلب الإدخال
  */
 export function openForm({ title='إضافة', fields=[], confirm, cancel, confirmLabel='حفظ', cancelLabel='إلغاء', intro='', danger=false, edit=false }) {
   ensure();
@@ -230,7 +232,9 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
   body.innerHTML = '';
   /* v6.41: مقدمة HTML موثوقة (يبنيها المستدعي مهرَّبة) فوق الحقول، مثل تحذير الحذف */
   if (intro) body.insertAdjacentHTML('beforeend', `<div class="modal-intro">${intro}</div>`);
+  let more = null;
   for (const f of fields) {
+    if (f.more && !more) { more = document.createElement('details'); more.className = 'field-more'; more.innerHTML = '<summary>تفاصيل أكثر</summary>'; }
     const wrap = document.createElement('div');
     wrap.className = 'field';
     let inputHtml = '';
@@ -264,7 +268,7 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
     wrap.innerHTML = `<label for="${lid}">${escapeText(f.label)}${reqStar}</label>${inputHtml}` +
       (f.required ? `<div class="field-error">هذا الحقل مطلوب</div>` : '') +
       (f.help ? `<div class="field-help">${escapeText(f.help)}</div>` : '');
-    body.appendChild(wrap);
+    (f.more ? more : body).appendChild(wrap);
     { const c = wrap.querySelector('[data-name]'); if (c) c.id = lid; else wrap.querySelector('label')?.removeAttribute('for'); }
     wrap.addEventListener('input', () => clearField(wrap));
     if (f.required) {
@@ -273,6 +277,8 @@ export function openForm({ title='إضافة', fields=[], confirm, cancel, confi
       inp.setAttribute('aria-required', 'true');
     }
   }
+
+  if (more) body.appendChild(more);
 
   onConfirm = (data) => {
     if (confirm) return confirm(data);

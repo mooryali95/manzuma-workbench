@@ -36,6 +36,20 @@ export function councilOfRow(store, table, id) {
   return ['products', 'initiatives', 'projects'].includes(table) ? resolveHome(r, f).councilId : r.council_id ?? null;
 }
 export const writeRow = (store, table, id) => writeIn(store, councilOfRow(store, table, id));
+/* P3: خطة العمل العامة (مراحله ومعالمه) بمجلس موطنه لا بالمجلس الحالي ← { cid, write, propose }
+   write: يكتب ويُتم ويحذف؛ propose: المقترِح يضيف ويعدّل فيصير مقترحاً. مدير العمل بلا كتابة في المجلس يقرأ المراحل فقط */
+export function planAccess(store, item) {
+  const cid = resolveHome(item, store.full || store.state || {}).councilId ?? null;
+  const write = cid != null ? canWriteCouncil(store, cid) : !store.isProposer && !!store.canWriteItem?.(item);
+  return { cid, write, propose: !write && (store.auth?.canProposeIn ? cid != null && !!store.auth.canProposeIn(cid) : proposesIn(store, cid)) };
+}
+/* البوابة قبل كل كتابة في خطة العمل، و«تراجع» منها: قد يكون المستخدم انتقل إلى مجلس آخر */
+export function enterPlan(store, item, { propose = false } = {}) {
+  const a = planAccess(store, item);
+  if (!a.write && !(propose && a.propose)) throw new Error('صلاحيتك على مجلس هذا العمل للقراءة فقط');
+  if (a.propose && String(store.councilId ?? '') !== String(a.cid)) store.setCouncil?.(a.cid);
+  else writeIn(store, a.cid);
+}
 /* تنفيذ الخطة خطوة خطوة؛ فشل جزئي ← عكس ما طُبّق (لا نصف دفعة بلا تراجع). يعيد دالة «تراجع» واحدة.
    «تراجع» قابل للاستئناف: كل خطوة عكس تُعلَّم عند نجاحها، فالإعادة بعد فشل تتخطى ما عُكس،
    والمهمة الغائبة أصلاً (حُذفت) تُعدّ معكوسة. */

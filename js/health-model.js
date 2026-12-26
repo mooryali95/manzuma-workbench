@@ -123,13 +123,13 @@ export function healthWarnings(store, raw, today = riyadhToday()) {
 const phasesOfRaw = (store, raw) => store?.idx?.phases?.get(S(raw?.id)) || (store?.full?.project_phases || []).filter(p => S(p.item_id) === S(raw?.id));
 /* جدول العمل: من _tb، ثم entity_type، ثم الجدول الذي يحمل معرّفه */
 const TB_OF = { 'منتج': 'products', product: 'products', 'مبادرة': 'initiatives', initiative: 'initiatives', 'مشروع': 'projects', project: 'projects' };
-const tableOf = (store, raw) => raw?._tb || TB_OF[raw?.entity_type]
+export const workTable = (store, raw) => raw?._tb || TB_OF[raw?.entity_type]
   || ['products', 'initiatives', 'projects'].find(t => (store?.full?.[t] || []).some(r => S(r?.id) === S(raw?.id))) || null;
 /* P3: من يحكم على العمل ← 'general' خطته العامة | 'planner' المخطِّط | 'phases' مراحله اليدوية | 'none' */
 export function judgeOf(store, raw) {
   if (!raw) return 'none';
   const phases = phasesOfRaw(store, raw).filter(p => !p.deleted_at);
-  if (phases.length && hasGeneralPlan(tableOf(store, raw), phases)) return 'general';
+  if (phases.length && hasGeneralPlan(workTable(store, raw), phases)) return 'general';
   return raw.planner_project_id ? 'planner' : phases.length ? 'phases' : 'none';
 }
 /* مربوط بالمخطِّط وتحكمه خطته العامة: حكمه المختوم بالقاعدة السابقة لا يُقارن به (trend-model) */

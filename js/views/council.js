@@ -38,7 +38,6 @@ import { decideFormHtml, bindDecideForm } from '../components/decisions-ui.js';
 import { openLinkPicker } from '../components/link-picker.js';
 import { openObjectSheet } from '../components/object-sheet.js';
 import { openForm } from '../components/modal.js';
-import { offerUndo } from '../components/undo.js';
 import { finishWithToast } from '../components/task-done.js';
 import { toastError } from '../components/toast.js';
 import { isLeadView, editInOpsHtml } from '../components/hub-tabs.js';
