@@ -16,6 +16,7 @@ import { buildToday, greeting, countAr, decisionHref, healthHref,
   isoWeek, trendOf, rollWeekSnap, weekSnapKey,
   bottlenecks, portfolioHealth, rankPortfolios, coverageText, portfolioHref } from '../today-model.js';
 import { seesPortfolios } from '../visible-works.js';
+import { HEALTH_RULE } from '../health-seal.js';
 import { verdictOf, verdictFn, HEALTH_LABEL, levelTally, worksAtLevel, worksInCouncils, verdictTally } from '../health-model.js';
 import { activeFilter, taskInPeriod, isDefaultCtx, ctxHref, taggedCouncils } from '../context-model.js';   /* R3 */   /* R1: مصدر الأرقام الواحد */
 import { resolveLevel, applyLevel, brandWorks, nameAtLevel, TOP } from '../level-model.js';   /* R1: «اليوم» بالمستوى */
@@ -133,7 +134,7 @@ function weekTrend(level, counts) {
   const key = weekSnapKey(level);
   let stored = null;
   try { stored = JSON.parse(localStorage.getItem(key) || 'null'); } catch { stored = null; }
-  const { snaps, prev } = rollWeekSnap(stored, counts, isoWeek(new Date()));
+  const { snaps, prev } = rollWeekSnap(stored, counts, isoWeek(new Date()), HEALTH_RULE);
   try { localStorage.setItem(key, JSON.stringify(snaps)); } catch { /* لا تخزين: بلا اتجاه لاحقاً */ }
   return (key) => trendOf(prev, { counts }, key);
 }

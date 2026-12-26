@@ -8,7 +8,7 @@
  */
 import { trackLabel } from './terms.js';
 import { pathOf, brandOf, todayISO } from './tasks-model.js';
-import { verdictOf as healthOfItem, countedWork, isDone } from './health-model.js';
+import { verdictOf as healthOfItem, countedWork, isDone, judgeOf } from './health-model.js';
 /* R1: الحكم الموحّد بذاكرته */
 import { activeCount, matchItem } from './filters.js';
 import { addDays } from './dates.js';
@@ -107,14 +107,15 @@ export const cellTone = (c) => !c?.n ? '' : ORDER.find(h => c[h] > 0) || 'noplan
 export const DUE_DAYS = 14;
 
 /* v6.61: موعد العمل بتعريف «بيت المحفظة» نفسه (portfolio-home-model dueOf) ليتطابق «مستحق خلال 14 يوماً» بين الصفحتين:
-   نهاية الخطة المربوطة، وإلا آخر نهاية مرحلة يدوية. مُصدَّر ليستعمله بيت المحفظة بدل نسخته. */
+   نهاية الخطة المربوطة، وإلا آخر نهاية مرحلة يدوية. P3: ومن تحكمه خطته العامة فآخر موعد معتمد مفتوح فيها، فلا يناقض التاريخ حكمه. مُصدَّر ليستعمله بيت المحفظة بدل نسخته. */
 export function dueDateOf(store, raw, today = todayISO()) {
-  const data = raw?.planner_project_id ? store?.planDataOf?.(raw) : null;
+  const general = !!raw?.planner_project_id && judgeOf(store, raw) === 'general';
+  const data = raw?.planner_project_id && !general ? store?.planDataOf?.(raw) : null;
   const fin = data ? planSpan(data, today)?.finish : null;
   if (fin) return String(fin).slice(0, 10);
   const ph = store?.manualPhasesOf ? store.manualPhasesOf(raw.id)
     : (store?.idx?.phases?.get(String(raw.id)) || (store?.full || store?.state || {}).project_phases || []).filter(p => String(p.item_id) === String(raw.id));
-  const ends = (ph || []).map(p => p?.end_date).filter(Boolean).map(d => String(d).slice(0, 10)).sort();
+  const ends = (ph || []).filter(p => !general || (!p.deleted_at && !isDone(p) && p.plan_state !== 'proposed')).map(p => p?.end_date).filter(Boolean).map(d => String(d).slice(0, 10)).sort();
   return ends.length ? ends[ends.length - 1] : null;
 }
 const latestOf = (a, b) => (!a ? b : !b ? a : (String(a) > String(b) ? a : b));

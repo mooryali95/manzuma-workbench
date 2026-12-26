@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { finishTask, createWorkTask, removeTaskWithUndo } from '../js/task-actions.js';
+import { finishTask, createWorkTask, editWorkTask, removeTaskWithUndo } from '../js/task-actions.js';
 import { Store } from '../js/store.js';
 
 const build = (tasks, features = { taskPriority: true, taskStart: true }, over = {}) => {
@@ -58,4 +58,20 @@ test('لا خانة إنجاز تكتب done بنفسها: كلها من finishT
   const root = new URL('../js', import.meta.url).pathname;
   const bad = walk(root).filter(p => !p.endsWith('/task-actions.js') && /taskUpdate\([^)]*\{\s*done: true/.test(readFileSync(p, 'utf8')));
   assert.deepEqual(bad.map(p => p.slice(root.length)), []);
+});
+test('مسؤول حُذف من الدليل لا يعطّل المتكررة: التالية باسمه نصاً', async () => {
+  const s = build([{ ...R }], { taskPriority: true, taskStart: true, governance: true });
+  s.full.individuals[0].deleted_at = '2026-01-01';
+  const f = await finishTask(s, 'r'), n = s.full.tasks.find(t => t.id === f.nextId);
+  assert.equal(s.full.tasks.find(t => t.id === 'r').done, true);
+  assert.deepEqual([n.assignee, n.assignee_individual_id ?? null], ['سارة', null]);
+});
+test('تعديل الموعد وحده لا يعيد اسماً قديماً، ولا يكتب شيئاً إن لم يتغيّر شيء', async () => {
+  const s = build([{ id: 'x', title: 'قديم', due_date: '2027-01-01', done: false }]), opened = { ...s.full.tasks[0] };
+  await s.taskUpdate('x', { title: 'جديد' });
+  const undo = await editWorkTask(s, opened, { title: 'قديم', assignee: '', due: '2027-02-01' });
+  const row = () => { const t = s.full.tasks[0]; return [t.title, t.due_date]; };
+  assert.deepEqual(row(), ['جديد', '2027-02-01']);
+  await undo(); assert.deepEqual(row(), ['جديد', '2027-01-01']);
+  assert.equal(await editWorkTask(s, s.full.tasks[0], { title: ' جديد ', due: '2027-01-01' }), null);
 });

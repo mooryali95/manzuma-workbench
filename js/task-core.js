@@ -57,8 +57,10 @@ export function levelTest(full, { orgId = null, brandId = null } = {}, { loose =
   const councils = brandId == null ? null : new Set(brandScopeCouncilIds(full, brandId, orgId).map(S));
   return (t) => {
     if (isLoose(t)) return loose;
-    if (taskInOrgScope(full, t, { orgId, brandId })) return true;
     const cid = councils && taskCouncilId(full, t);
+    /* براند مشترك بين كيانين: مجلس الكيان المختار وحده */
+    if (cid != null && orgId != null && S((full.councils || []).find(c => S(c.id) === S(cid))?.org_id) !== S(orgId)) return false;
+    if (taskInOrgScope(full, t, { orgId, brandId })) return true;
     return cid != null && !!councils?.has(S(cid));
   };
 }

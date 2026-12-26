@@ -233,6 +233,7 @@ function editTask(p, t) {
   ], confirm: async (v) => {
     try {
       const undo = await editWorkTask(p.store, t, v);
+      if (!undo) return;   /* لم يتغيّر شيء */
       repaint(p.id);
       offerUndo('حُفظت المهمة', undo, () => repaint(p.id));
     } catch (e) { toastFail('حفظ المهمة', e); return false; }

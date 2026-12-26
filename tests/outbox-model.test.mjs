@@ -570,3 +570,12 @@ test('تعديل يشير إلى مسؤول أو مرحلة أُنشئا بعد�
     assert.deepEqual(M.refsOf(q[2]), ['r']);
   }
 });
+
+test('حذف ثم «تراجع» ثم حذف دون اتصال: الحذف الأول يبقى فيصل الخادم', () => {
+  const q = queued([
+    E({ op: 'remove', table: 'tasks', key: 't' }, 1),
+    E({ op: 'create', table: 'tasks', key: 't', payload: { id: 't', title: 'أ' } }, 2),
+    E({ op: 'remove', table: 'tasks', key: 't' }, 3)
+  ]);
+  assert.deepEqual(q.map(e => [e.op, e.key]), [['remove', 't']]);
+});

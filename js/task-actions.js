@@ -9,6 +9,8 @@ import { softFail } from './soft-fail.js';
 
 const find = (store, id) => (store.full?.tasks || []).find(t => String(t.id) === String(id));
 const directory = (full) => (full?.features?.governance ? (full.individuals || []).filter(p => !p.deleted_at) : []);
+/* المحذوف من الدليل يرفضه المتجر معرّفاً، فيبقى اسمه نصاً ولا تتعطل المتكررة */
+const inDirectory = (full, id) => !full?.features?.governance || directory(full).some(p => String(p.id) === String(id));
 
 /* المهمة التالية للمتكررة، أو null */
 function nextRec(store, t) {
@@ -19,7 +21,7 @@ function nextRec(store, t) {
     ...(store.taskStartEnabled && span?.days > 1 ? { start_date: addDays(due, 1 - span.days) } : {}),
     title: t.title, link_level: t.link_level, link_id: t.link_id, confidence: 'confirmed',
     ...(t.pf_kind ? { pf_kind: t.pf_kind } : {}),
-    ...(t.assignee_individual_id ? { assignee_individual_id: t.assignee_individual_id } : {}),
+    ...(t.assignee_individual_id && inDirectory(store.full, t.assignee_individual_id) ? { assignee_individual_id: t.assignee_individual_id } : {}),
     assignee: t.assignee || null, source: dbSource(t), priority: Number(t.priority) || 2,
     recur: t.recur, due_date: due, is_new: false
   };
@@ -58,10 +60,13 @@ export function createWorkTask(store, item, { title, assignee = '', due = '' } =
   return store.taskCreate({ title: String(title || '').trim().slice(0, 300), link_level: 'item', link_id: String(item.id), source: 'manual', confidence: 'confirmed',
     is_new: false, due_date: due || null, ...assigneeOf(store, assignee) });
 }
-/* تعديل العنوان والمسؤول والموعد؛ يعيد دالة التراجع */
+/* تعديل العنوان والمسؤول والموعد: يُكتب ما غيّره المستخدم وحده، فلا يُعاد اسم قديم فوق تعديل من جهاز آخر.
+   يعيد دالة التراجع، أو null إن لم يتغيّر شيء */
 export async function editWorkTask(store, task, { title, assignee = '', due = '' } = {}) {
-  const same = String(assignee || '').trim() === String(task.assignee || '').trim();
-  const patch = { title: String(title || '').trim().slice(0, 300), ...duePatch(task, due || null), ...(same ? {} : assigneeOf(store, assignee, task)) };
+  const T = (v) => String(v || '').trim(), day = String(due || '').slice(0, 10);
+  const patch = { ...(T(title) === T(task.title) ? {} : { title: T(title).slice(0, 300) }),
+    ...(day === String(task.due_date || '').slice(0, 10) ? {} : duePatch(task, day || null)), ...(T(assignee) === T(task.assignee) ? {} : assigneeOf(store, assignee, task)) };
+  if (!Object.keys(patch).length) return null;
   const before = Object.fromEntries(Object.keys(patch).map(k => [k, task[k] ?? null]));
   await store.taskUpdate(task.id, patch);
   return async () => { if (find(store, task.id)) await store.taskUpdate(task.id, before); };

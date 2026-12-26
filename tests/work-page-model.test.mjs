@@ -101,3 +101,16 @@ test('الملغى بلا قوائم، ومراحل المخطِّط لا تدخ
   const { store } = mk({ plan: LATE, phases: [ph('s', '2027-01-05', { sort_order: 2 }), ph('r', '2027-01-04', { sort_order: 1 }), ph('d', '2027-01-04', { deleted_at: 'x' })] });
   assert.deepEqual(generalPhases(store, 'p').map(x => x.id), ['r', 's']);
 });
+test('لا يُقال «لا تغيّره» والمهمة الفائتة نفسها سبب «معرّض»؛ والمعلم الفائت وحده ليس سبباً', () => {
+  const near = [pt('تم', '2026-12-01', 100, { duration: 70 }), pt('لاحق', '2027-02-01', 28, { duration: 30, start: '2026-12-10' })];
+  const a = mk({ plan: { tasks: [...near, pt('ب', '2026-12-17', 95, { duration: 30 })] }, pct: 75 }).m;
+  assert.equal(a.verdict, 'at_risk'); assert.equal(a.late.n, 1); assert.equal(a.note, '');
+  const b = mk({ plan: { tasks: [...near, pt('ب', '2026-12-17', 95, { duration: 0, milestone: true, start: '2026-12-17' })] }, pct: 75 }).m;
+  assert.equal(b.late.n, 1); assert.notEqual(b.verdict, 'late'); assert.match(b.note, /من خطة المخطِّط/, b.verdict);
+});
+test('العمل المتأخر بمخطِّطه يُرتَّب بأيامه الحقيقية', () => {
+  const { m } = mk({ linked: false, plan: { tasks: [pt('عقد', '2026-04-01', 0, { critical: true }), pt('لاحق', '2027-03-01')] }, kids: [...[1, 2, 3, 4, 5].map(n => kid('late' + n)), kid('old', { planner_project_id: 'X' })],
+    phases: [1, 2, 3, 4, 5].map(n => ({ ...ph('s' + n, `2026-12-${20 - n}`), item_id: 'late' + n })) });
+  assert.deepEqual(keys(m.late.rows), ['old', 'late5', 'late4', 'late3', 'late2', 'late1']);
+  assert.equal(m.late.rows[0].days, 263); assert.ok(shownRows(m.late.rows, 'late', { narrow: true }).some(r => r.id === 'old'));
+});

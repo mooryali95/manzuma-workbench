@@ -66,7 +66,7 @@ function actionRow(a, today) {
 function workRow(store, { tb, raw: r }, today) {
   const kind = tb === 'projects' ? 'project' : 'initiative', done = isDone(r), v = done ? '' : verdictOf(store, r, today), late = v === 'late';
   const why = late ? verdictReason(store, r, today) : null, closed = riyadhDay(r.closed_at);
-  return { key: 'work:' + r.id, id: S(r.id), kind, name: r.name || 'بلا اسم', raw: r, days: why ? why.days ?? why.ended ?? 0 : 0, at: null, title: closed ? dualDate(closed) : '',
+  return { key: 'work:' + r.id, id: S(r.id), kind, name: r.name || 'بلا اسم', raw: r, days: why?.days ?? why?.oldest ?? why?.ended ?? 0, at: null, title: closed ? dualDate(closed) : '',
     small: done ? (closed ? `أُغلق في ${gregorian(closed)}` : kind === 'initiative' ? 'اكتملت' : 'اكتمل') : late ? why.text || HEALTH_LABEL.late : HEALTH_LABEL[v] || HEALTH_LABEL.noplan,
     slot: done ? 'ready' : late ? 'late' : 'left' };
 }
@@ -115,11 +115,12 @@ export function workSlots(store, item, { today = riyadhToday(), added = [], onli
   const waiting = planner === 'loading' || planner === 'absent', total = out.ready.n + out.left.n + out.late.n;
   const overall = store.planOf?.(item)?.overall_pct, pct = item.planner_project_id && Number.isFinite(Number(overall ?? NaN)) ? Math.round(Number(overall)) : null;
   const verdict = isDone(item) ? 'done' : verdictOf(store, item, today);
+  const cause = judge === 'planner' && verdict === 'at_risk' && split.late.some(t => !t.milestone);   /* المهام الفائتة نفسها سبب الحكم */
   const why = verdict === 'done' || verdict === 'paused' ? verdict : judge === 'phases' ? 'general' : judge;
   return {
     ...out, late: { ...out.late, n: waiting && !out.late.n ? null : out.late.n },
     judge, planner, pct, verdict, planDone: split.ready.length,
-    note: verdict !== 'late' && out.late.n ? NOTE[why] : '',
+    note: verdict !== 'late' && out.late.n && !cause ? NOTE[why] : '',
     empty: !total && !item.planner_project_id, cancelled: isCancelled(item) && !item.closed_at,
     steps: { done: phases.filter(p => p.slot === 'ready').length, total: phases.length }, tasks: tasks.length
   };
