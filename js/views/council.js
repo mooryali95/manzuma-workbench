@@ -227,7 +227,7 @@ function tasksHtml({ card, T, tasksHref, allTasks, decisions, can, decide, onlin
   const dec = decisions.length ? `<div class="gv-dec"><h4 class="gv-h4">قرارات معلّقة <small class="tnum">${decisions.length}</small></h4><ul class="gv-list">${decisions.map(w => `<li data-gv-dec="${attr(w.id)}">
       <span class="gv-li-t"><a href="${attr(w.href)}">${esc(nm(w.title))}</a><small>${esc(w.sub)}</small></span>
       ${decide ? `<button type="button" class="btn sm" data-gv-decide="${attr(w.id)}">اعتمد القرار</button>` : ''}<div class="gv-form" hidden></div></li>`).join('')}</ul></div>` : '';
-  const own = !tasksOn ? '' : `<h4 class="gv-h4">مهام المجلس <small class="tnum">${T.own.length}</small></h4>${T.own.length ? `<ul class="gv-list">${T.own.map(t => `<li data-gv-task="${attr(t.id)}"${t.late ? ' data-late' : ''}>
+  const own = !tasksOn ? '' : `<h4 class="gv-h4">مهام المجلس <small class="tnum">${T.own.length}</small></h4><p class="gv-note" data-gv-private>المهام هنا مهامك أنت، ولا يراها بقية الأعضاء.</p>${T.own.length ? `<ul class="gv-list">${T.own.map(t => `<li data-gv-task="${attr(t.id)}"${t.late ? ' data-late' : ''}>
       ${can ? `<button type="button" class="gv-tick" data-gv-done="${attr(t.id)}" data-mut aria-label="${attr('أنجز: ' + t.title)}"></button>` : ''}
       <span class="gv-li-t"><span>${esc(t.title)}</span><small>${t.due ? `${t.late ? '⚠ متأخرة · ' : ''}${esc(dualDate(t.due))}` : 'بلا موعد'}${t.assignee ? ` · ${esc(t.assignee)}` : ''}</small></span></li>`).join('')}</ul>` : '<p class="it-muted">لا مهام مفتوحة على المجلس.</p>'}
       ${tasksHref ? `<p class="gv-more-l"><a href="${attr(tasksHref)}" data-gv-alltasks>${allTasks ? `كل مهام المجلس وأعماله (${allTasks}) ←` : 'كل مهام المجلس ←'}</a></p>` : ''}`;

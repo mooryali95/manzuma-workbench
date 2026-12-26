@@ -727,7 +727,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
     if (!it) return;
     openForm({ title: `تكليف · ${it.name}`, confirmLabel: 'إضافة المهمة', fields: [
       { name: 'title', label: 'المهمة', required: true, value: `متابعة: ${it.name}` },
-      { name: 'assignee', label: 'المسؤول', value: it.owner || '' },
+      { name: 'assignee', label: 'المسؤول', value: it.owner || '', help: 'تبقى المهمة في قائمتك، ولا تصل إلى المسؤول تلقائياً.' },
       { name: 'due', label: 'الموعد', type: 'date', value: today }
     ], confirm: async (d) => {
       try {

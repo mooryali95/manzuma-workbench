@@ -1438,7 +1438,7 @@ ul.lead-cards > li{ display:grid; min-width:0; }
 .ls-roles { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
 .it-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 6px; min-width: 0; }
 .it-tags-l { font-size: var(--fs-xs); color: var(--ink-3); }
-.it-hero .it-tags-l, .it-hero .wbg-tag, .it-hero .wbg-tag > span { color: var(--on-brand); }
+.it-hero .wbg-tag, .it-hero .wbg-tag > span { color: var(--on-brand); }
 .it-tags > div { flex: 1 1 14em; min-width: 0; }
 
 /* ─── T1: «قرارات معلّقة» والمسرد وحاشية الأساس المختلف ─── */

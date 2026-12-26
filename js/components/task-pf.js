@@ -47,6 +47,7 @@ export function orgTasksHtml(store, org, { readOnly = false } = {}) {
       ${pfBadge(store, t)} ${readOnly ? '' : pfCtl(store, t)}</li>`;
   return `<section class="card og-card og-tasks" data-sec="tasks" aria-label="مهام الكيان">
     <h2>مهام الكيان <small class="tnum">${tree.length}</small></h2>
+    <p class="gv-note" data-org-private>هذه مهامك أنت على الكيان وما تحته.</p>
     ${may ? `<form class="og-task-add" id="og-task-add" autocomplete="off">
       <input type="text" name="title" maxlength="300" required placeholder="مهمة على الكيان…" aria-label="مهمة جديدة على الكيان">
       <label class="og-task-pf">المسار <select name="pf" aria-label="المسار">${pfOptions().map(o => `<option value="${o.value}"${o.value === PF_DEFAULT ? ' selected' : ''}>${o.icon} ${o.label}</option>`).join('')}</select></label>
