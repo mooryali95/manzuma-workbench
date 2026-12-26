@@ -1,13 +1,14 @@
 /**
- * views/item.js (v6.33)
- * صفحة العنصر الموحّدة: منتج أو مبادرة أو مشروع، بالشكل نفسه.
+ * views/item.js (v6.33، P3)
+ * صفحة العمل الموحّدة: منتج أو مبادرة أو مشروع.
  *
  *   المسار: المجلس ← المحفظة ← المفهوم ← المنتج
- *   الواجهة: النوع والاسم، العميل وحالته، المسؤول، الإنجاز، والأفعال
- *   المراحل: محطات المدار (تعريف ← تخطيط ← تنفيذ ← مراجعة ← تسليم)
- *   التبويبات: نظرة عامة · الأعمال (للمنتج) · الخطة والجدول الزمني · القرارات · المالية · السجل (v6.82)
+ *   الواجهة: النوع والاسم، الحكم وسببه، الشارات، الإنجاز بمصدره، والأفعال
+ *   المنتج والمبادرة: «الجاهز، المتبقي، المتأخر» وسطر المهمة (components/work-plan.js)، والحكم من خطتهما العامة ما دامت مفتوحة
+ *   المشروع: خطته في المخطِّط، ومهامك عليه، والمتأخر منها بأسمائه
+ *   التبويبات: نظرة · المهام والخطة (المشروع: الخطة والجدول الزمني) · الأعمال (للمنتج) · القرارات · المزيد (المالية، السجل)
  *
- * #item?id=…&tab=overview|works|plan|decisions|finance|history
+ * #item?id=…&tab=overview|works|plan|decisions|finance|history (المفاتيح القديمة باقية، وmore وtasks اسمان لها)
  */
 
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
@@ -49,17 +50,23 @@ import { renderHomeLine } from '../components/home-line.js';   /* S-2 */
 import { journeyStrip } from '../components/journey-strip.js';   /* N4 */
 import { canGraduate, graduatedBadgeHtml, openGraduationWizard } from '../components/graduation-wizard.js';   /* N3 */
 import { closeStateOf, splitClosed } from '../close-model.js';   /* C1 */
-import { workVerdictHtml, lateNextHtml, findGone, goneHtml, doneState } from '../components/work-verdict.js';   /* P1a */
+import { workVerdictHtml, plannerLineHtml, lateNextHtml, findGone, goneHtml, doneState } from '../components/work-verdict.js';   /* P1a */
+import { workPage } from '../components/work-plan.js';   /* P3 */
 import { openCloseSheet, reopenWork, closeBadgeHtml, closedSectionHtml, canCloseWork, closeDenyReason } from '../components/close-work.js';   /* C1 */
 
 const TABS = [
-  { key: 'overview',  label: 'نظرة عامة' },
-  { key: 'works',     label: 'الأعمال',              only: 'product' },
-  { key: 'plan',      label: 'الخطة والجدول الزمني' },
+  { key: 'overview',  label: 'نظرة' },
+  { key: 'plan',      label: 'المهام والخطة' },
+  { key: 'works',     label: 'الأعمال', only: 'product' },
   { key: 'decisions', label: 'القرارات' },
-  { key: 'finance',   label: 'المالية والمخاطر' },  /* v6.70 */
-  { key: 'history',   label: 'السجل' }             /* v6.82 (N3): سجل التدقيق الموثوق للعنصر */
+  { key: 'finance',   label: 'المزيد' }   /* المالية والمخاطر، والسجل */
 ];
+const MORE = { finance: 'المالية والمخاطر', history: 'السجل' };
+/* المفتاح من الرابط: القديم باقٍ، وغير المعروف يفتح «نظرة» */
+function tabOf(key, kind) {
+  const k = key === 'more' ? 'finance' : key === 'tasks' ? (kind === 'project' ? 'overview' : 'plan') : key;
+  return k === 'history' || TABS.some(t => t.key === k && (!t.only || t.only === kind)) ? k : 'overview';
+}
 
 export function renderItem(root, store, router, params = {}) {
   const ctx = itemContext(store.state, params.id) || itemContext(scopedState(store), params.id);   /* P1b: من كل البيانات الظاهرة إن غاب عن مجلس الإسقاط */
@@ -76,7 +83,7 @@ export function renderItem(root, store, router, params = {}) {
       <div style="margin-top:14px"><a href="#structure" class="btn">← الهيكل</a></div></div>`;
     return;
   }
-  const { item, kind, table, concept, product, children } = ctx;
+  const { item, kind, table, children } = ctx;
   const K = KIND[kind];
   const plan = store.planOf(item);
   const phases = store.planPhasesOf(item) || store.phasesOfProject?.(item.id) || [];
@@ -86,7 +93,8 @@ export function renderItem(root, store, router, params = {}) {
   const pct = over?.key === 'done' ? 100 : plan ? Math.round(Number(plan.overall_pct) || 0)
     : phases.length ? projectProgress(store, item.id)
     : kidPcts.length ? Math.round(kidPcts.reduce((a, b) => a + Number(b), 0) / kidPcts.length) : null;
-  const pctSrc = over?.key === 'done' ? 'منجز' : over && !plan && !phases.length && !kidPcts.length ? 'ملغى' : plan ? 'من الخطة' : phases.length ? 'من المراحل' : kidPcts.length ? `متوسط ${kidPcts.length} من أعماله` : 'لا خطة ولا مراحل';
+  const pctSrc = over?.key === 'done' ? 'منجز' : over && pct === null ? 'ملغى' : plan ? 'من المخطِّط' : phases.length ? 'من المراحل' : kidPcts.length ? 'متوسط أعماله' : 'بلا خطة';
+  const owner = item.orbit_owner || item.owner || '';
   const ent = (store.state.entities || []).find(e => String(e.id) === String(item.entity_id));
   const decisions = historyOf(store.decisions, item.id);
   const openActions = decisions.filter(d => ['open', 'soon', 'overdue'].includes(actionState(d))).length;
@@ -100,10 +108,12 @@ export function renderItem(root, store, router, params = {}) {
   const closeSt = kind !== 'product' ? closeStateOf(store, item) : 'open';
   const isClosedNow = closeSt === 'closed' || closeSt === 'closed_pending';
   const canClose = kind !== 'product' && canCloseWork(store, item);
-  const tabs = TABS.filter(t => !t.only || t.only === kind);
-  const tab = tabs.some(t => t.key === params.tab) ? params.tab : 'overview';
+  const tabs = TABS.filter(t => !t.only || t.only === kind), tab = tabOf(params.tab, kind);
   const { stage, estimated } = resolveStage(item, phases, !!item.planner_project_id);
-  const stIdx = over?.key === 'done' ? ORBIT.stages.length : Math.max(0, ORBIT.stages.findIndex(s => s.key === stage));
+  /* P3: المنتج والمبادرة بخطتهما العامة؛ وحين تحكم هي يعدّ الخاتم مراحلها ومعالمها لا نسبة المخطِّط */
+  const general = kind !== 'project';
+  const page = workPage(store, router, (store.full?.[table] || []).find(r => String(r.id) === String(item.id)) || item, kind);
+  const steps = general && !over && page.model().judge === 'general' ? page.model().steps : null;
 
   /* ─── المسار ─── */
   /* v6.61: المسار الموحّد (كل المحافظ › المجلس › المحفظة › العمل) مع التنقل بين المتعثرين */
@@ -117,38 +127,30 @@ export function renderItem(root, store, router, params = {}) {
     <div class="it-hero-main">
       <span class="it-kind"><span aria-hidden="true">${K.icon}</span> ${K.ar}</span>
       <h1 class="it-title">${esc(ctx.title)}</h1>
-      <p class="it-sub">${esc([concept?.name, product && kind !== 'product' ? ctx.path.find(p => p.level === 'product')?.label : null].filter(Boolean).join(' · ') || '—')}</p>
-      ${workVerdictHtml(store, item)}
-      ${kind !== 'product' && linksOn(store) ? '<div class="it-home" data-home></div>' : ''}
+      ${workVerdictHtml(store, item, { short: general })}
+      ${general ? plannerLineHtml(store, item) : ''}
       <div class="it-chips">
         ${closeBadgeHtml(closeSt, item)}
         ${workBadgesHtml(store.full, item)}
+        ${kind === 'product' ? (() => { const n = resolveList(store.full || store.state, `product:${item.id}:works`)?.count ?? 0;   /* C2: الرقم من قائمته */
+          return `<button type="button" class="it-chip is-drill" ${drillAttrs('product', item.id, 'works', n)}><b class="tnum">${n}</b> ${beside(n, 'work')} تحته</button>`; })() : ''}
+        ${owner ? `<span class="it-chip">👤 المسؤول: ${esc(nm(owner))}</span>` : finished ? '' : '<span class="it-chip is-none">👤 بلا مسؤول</span>'}
         ${kind !== 'product' ? (ent
           ? `<span class="it-chip ${item.client_status === 'contracted' ? 'is-good' : ''}">🤝 ${esc(nm(ent.name_ar))}${item.client_status ? ' · ' + CLIENT_STATUS[item.client_status] : ''}</span>`
           : finished ? '' : '<span class="it-chip is-warn">بلا عميل بعد</span>') : ''}
+        ${kind !== 'product' && !finished && !estimated && stage ? `<span class="it-chip" data-station>محطته في المدار: ${esc(ORBIT.stages.find(s => s.key === stage)?.label || '')}</span>` : ''}
         ${item.imported_from ? `<a class="it-chip" data-imported href="#admin?tab=archive&sub=library" title="الأصل في مكتبة الأرشيف">📚 مستورد من الأرشيف</a>` : ''}
-        ${item.orbit_owner || item.owner ? `<span class="it-chip">👤 ${esc(item.orbit_owner || item.owner)}</span>` : ''}
-        ${kind !== 'product' ? (item.planner_project_id
-          ? `<span class="it-chip is-good" title="مربوط بخطة في المخطِّط">📋 خطته: ${esc(nm(plan?.name || 'خطة مربوطة'))}</span>`
-          : finished ? '' : phases.length ? '<span class="it-chip" title="مراحله تُدار هنا، وليس مربوطاً بخطة في المخطِّط">📋 مراحل يدوية، بلا ربط بالمخطِّط</span>'
-          : '<span class="it-chip is-warn" title="لا خطة مربوطة بعد، وزر الإنشاء يُنشئ خطة جديدة باسمه">📋 لا خطة مربوطة</span>') : ''}
         ${kind === 'product' ? graduatedBadgeHtml(store, item) : ''}
-        ${kind === 'product' ? (() => { const n = resolveList(store.full || store.state, `product:${item.id}:works`)?.count ?? 0;   /* C2: الرقم من قائمته */
-          return `<button type="button" class="it-chip is-drill" ${drillAttrs('product', item.id, 'works', n)}><b class="tnum">${n}</b> ${beside(n, 'work')} تحته</button>`; })() : ''}
         ${(() => { const rs = store.ruyaStatus?.(item); return rs ? `<a class="it-chip" data-ruya-chip href="#item?id=${attr(item.id)}&tab=finance">${ruyaBadgeHtml(rs)}</a>` : ''; })()}
         ${healthWarnings(store, item).map(w => `<a class="it-chip is-warn" data-warn="${attr(w.key)}" href="#item?id=${attr(item.id)}&tab=finance">⚠ ${esc(w.text)}</a>`).join('')}
+        ${isPm ? '<span class="it-chip it-pm-chip" title="تعدّل هذا العمل بصفتك مديره">مدير المشروع (PM)</span>' : ''}
       </div>
       <div class="it-actions">
         ${canEdit ? '<button class="btn primary" type="button" data-a="edit">✎ تعديل</button>' : ''}${editInOpsHtml(mayEdit)}
         ${canClose && !isClosedNow ? `<button class="btn${closeSt === 'ready' ? ' primary' : ''}" type="button" data-a="close-work">✅ ${kind === 'project' ? 'أغلق المشروع' : 'أغلق المبادرة'}</button>` : ''}
         ${canClose && isClosedNow ? '<button class="btn" type="button" data-a="reopen-work">↺ أعد فتح</button>' : ''}
-        ${isPm ? '<span class="chip it-pm-chip" title="تعدّل هذا العمل بصفتك مديره">مدير المشروع (PM)</span>' : ''}
-        ${item.planner_project_id
-          ? `<button class="btn primary it-open-planner" type="button" data-a="open-plan" title="يفتح خطته المربوطة${plan?.name ? ' «' + attr(plan.name) + '»' : ''} في المخطِّط">فتح في المخطِّط ↗</button>`
-          : canWrite && !finished ? '<button class="btn" type="button" data-a="link-plan">🔗 ربط خطة</button>' : ''}
-        ${canWrite && kind === 'product' ? '<button class="btn" type="button" data-a="add-work" data-add-here>＋ مشروع / مبادرة</button>' : ''}
+        ${kind === 'project' && item.planner_project_id ? `<button class="btn it-open-planner" type="button" data-a="open-plan" title="يفتح خطته المربوطة${plan?.name ? ' «' + attr(plan.name) + '»' : ''} في المخطِّط">فتح في المخطِّط ↗</button>` : ''}
         ${kind === 'product' && !lead && canGraduate(store, item) ? '<button class="btn" type="button" data-a="graduate">🎓 تخرّج إلى كيان…</button>' : ''}
-        <a class="btn ghost" href="#tasks?node=${attr('item:' + item.id)}">✓ المهام</a>
         ${canWrite ? gearHtml([
           { a: 'edit', icon: '✎', label: 'تعديل…' },
           item.planner_project_id ? { a: 'open-plan', icon: '↗', label: 'فتح خطته المربوطة' } : { a: 'link-plan', icon: '🔗', label: 'ربط خطة…' },
@@ -159,53 +161,24 @@ export function renderItem(root, store, router, params = {}) {
         ], item.name) : ''}
       </div>
     </div>
-    ${ringHtml(pct)}`;
+    ${steps ? ringHtml(steps.total ? Math.round(steps.done / steps.total * 100) : 0, { text: `${steps.done} من ${steps.total}`, cap: 'في الخطة العامة' }) : ringHtml(pct, { cap: pctSrc })}`;
   root.appendChild(hero);
-  /* S-2: «📍 يعيش في … — 🔗 …» */
-  const homeEl = hero.querySelector('[data-home]');
-  if (homeEl) renderHomeLine(homeEl, store, item);
-  /* C3: الوسوم الحرة للمحرر (خارج «القيادة»)، بالحفظ الفوري و«تراجع» (actUpdate يعمل دون اتصال عبر الطابور) */
-  if (kind !== 'product' && tagsOn(store) && canEdit) {
-    const box = document.createElement('div');
-    box.className = 'it-tags'; box.dataset.itTags = '';
-    box.innerHTML = '<span class="it-tags-l" id="it-tags-l">🏷 وسوم حرة</span><div data-tagin-host></div>';
-    hero.querySelector('.it-chips')?.after(box);
-    mountTagInput(box.querySelector('[data-tagin-host]'), { value: tagsOf(item), stats: tagStats(store.full || {}), label: 'وسوم حرة',
-      onChange: async (next) => {
-        const before = Array.isArray(item.tags) ? [...item.tags] : [];
-        try {
-          await store.actUpdate(table, item.id, { tags: next }, `وسوم «${item.name || ''}»`);
-          item.tags = next;
-          offerUndo('عُدّلت الوسوم', async () => { await store.actUpdate(table, item.id, { tags: before }); item.tags = before; }, () => router.refresh());
-          const chips = hero.querySelector('.it-chips .wbg-tags');
-          const html = freeTagsHtml(store.full, { ...item, tags: next });
-          if (chips) chips.outerHTML = html || ''; else if (html) hero.querySelector('.it-chips')?.insertAdjacentHTML('afterbegin', html);
-        } catch (e) { if (e?.code !== 'PROPOSAL_SUBMITTED') toastError(errorArDetail(e, 'تعذّر حفظ الوسوم', { owner: !store.auth || !!store.auth.isOwner })); }
-      } });
+  if (general) {
+    const slots = document.createElement('div');
+    root.appendChild(slots);
+    if (tab === 'overview') { page.slots(slots); const add = document.createElement('div'); root.appendChild(add); page.add(add); }
+    else page.line(slots);
   }
-  /* N4: شريط الرحلة (ورشة ← قرار ← منتج ← مهام ← إنجاز/كيان) */
-  const jr = journeyStrip(store, { kind: 'item', id: item.id }, { label: kind === 'product' ? 'رحلة المنتج' : 'رحلة العمل' });
-  if (jr) hero.insertAdjacentHTML('afterend', jr);
-
-  /* ─── المراحل ─── */
-  const steps = document.createElement('ol');
-  steps.className = 'it-steps';
-  steps.setAttribute('aria-label', `المرحلة الحالية: ${over ? over.label.replace(' ✓', '') : ORBIT.stages[stIdx]?.label || ''}${estimated ? ' (مقدّرة)' : ''}`);
-  steps.innerHTML = ORBIT.stages.map((s, i) => `
-    <li class="${i < stIdx ? 'is-done' : i === stIdx ? 'is-now' : ''}">
-      <span class="it-step-dot" aria-hidden="true">${i < stIdx ? '✓' : i + 1}</span>
-      <span class="it-step-lbl">${esc(s.label)}${i === stIdx && estimated ? ' <small>مقدّرة</small>' : ''}</span>
-    </li>`).join('');
-  root.appendChild(steps);
-
   /* ─── التبويبات ─── */
   const tl = document.createElement('div');
   tl.className = 'it-tabs';
   tl.setAttribute('role', 'tablist');
   const redRisks = (store.risksOf?.(item.id) || []).filter(r => Number(r.score) >= 15 && r.status !== 'closed').length;
-  const badge = (k) => k === 'works' ? children.length : k === 'decisions' ? (openActions || decisions.length || '') : k === 'finance' ? (redRisks || '') : '';
-  tl.innerHTML = tabs.map(t => `<a role="tab" aria-selected="${t.key === tab}" class="it-tab${t.key === tab ? ' on' : ''}"
-      href="#item?id=${attr(item.id)}&tab=${t.key}">${kind === 'product' && t.key === 'plan' ? 'خطة الجاهزية والجدول الزمني' : t.label}${badge(t.key) !== '' ? ` <small>${badge(t.key)}</small>` : ''}</a>`).join('');
+  const badge = (k) => (k === 'decisions' ? openActions : k === 'finance' ? redRisks : 0) || '';
+  const label = (t) => (t.key === 'finance' && MORE[tab] ? `المزيد: ${MORE[tab]}` : t.key === 'plan' && !general ? 'الخطة والجدول الزمني' : t.label);
+  const isOn = (t) => t.key === tab || (t.key === 'finance' && tab === 'history');
+  tl.innerHTML = tabs.map(t => `<a role="tab" aria-selected="${isOn(t)}" class="it-tab${isOn(t) ? ' on' : ''}"
+      href="#item?id=${attr(item.id)}&tab=${t.key}">${label(t)}${badge(t.key) !== '' ? ` <small>${badge(t.key)}</small>` : ''}</a>`).join('');
   root.appendChild(tl);
 
   const panel = document.createElement('section');
@@ -213,11 +186,24 @@ export function renderItem(root, store, router, params = {}) {
   panel.setAttribute('role', 'tabpanel');
   root.appendChild(panel);
 
-  if (tab === 'overview') renderOverview(panel, store, ctx, { pct, pctSrc, decisions, openActions, ent, lead });
+  if (MORE[tab]) {
+    panel.innerHTML = `<nav class="it-more-nav" aria-label="المزيد">${Object.entries(MORE).map(([k, l]) => `<a class="btn sm${k === tab ? ' on' : ''}" href="#item?id=${attr(item.id)}&tab=${k}"${k === tab ? ' aria-current="page"' : ''}>${l}</a>`).join('')}</nav><div></div>`;
+  }
+  const more = panel.lastElementChild;
+  if (tab === 'overview') {
+    panel.innerHTML = (general ? nextGeneralHtml(page, { item, kind, canEdit }) : nextProjectHtml(store, item, { canWrite, canEdit, lead }))
+      + (general ? '' : '<div data-wp-project></div>')
+      + (item.orbit_decision ? `<div class="it-pending"><b>قرار منتظر</b> ${esc(item.orbit_decision)}</div>` : '')
+      + (general ? '' : projectKpisHtml({ item, pct, pctSrc, decisions, openActions, ent }))
+      + `<section class="it-desc card" data-it-about><h3>عن ${{ product: 'هذا المنتج', initiative: 'هذه المبادرة', project: 'هذا المشروع' }[kind]}</h3><p>${item.description ? esc(item.description) : '<span class="it-muted">لا وصف بعد.</span>'}</p>${kind !== 'product' && linksOn(store) ? '<div class="it-home" data-home></div>' : ''}</section>`;
+    if (!general) page.project(panel.querySelector('[data-wp-project]'));
+    aboutExtras(panel.querySelector('[data-it-about]'));
+  }
   else if (tab === 'works') panel.innerHTML = worksHtml(store, children, canWrite);
+  else if (tab === 'plan' && general) page.plan(panel);
   else if (tab === 'plan') renderProjectDetail(panel, store, router, { id: item.id, embedded: true });
-  else if (tab === 'finance') renderFinanceTab(panel, store, item, { readOnly: store.statusOf?.(table, item.id)?.effective === 'archived', lead });
-  else if (tab === 'history') renderHistoryTab(panel, store, 'wb_items', item.id);   /* المنتج والمبادرة والمشروع كلها في wb_items */
+  else if (tab === 'finance') renderFinanceTab(more, store, item, { readOnly: store.statusOf?.(table, item.id)?.effective === 'archived', lead });
+  else if (tab === 'history') renderHistoryTab(more, store, 'wb_items', item.id);   /* المنتج والمبادرة والمشروع كلها في wb_items */
   else if (tab === 'decisions') {
     if (item.orbit_decision || decisions.length) {
       const sec = document.createElement('section');
@@ -225,6 +211,34 @@ export function renderItem(root, store, router, params = {}) {
       panel.appendChild(sec);
       renderDecisionsSection(sec, store, router, item, table);
     } else panel.innerHTML = '<div class="it-empty">لا قرارات على هذا العنصر بعد. القرار المنتظر يُرفع من بطاقته في المدار.</div>';
+  }
+
+  /* «عن هذا العمل»: موطنه وروابطه، ووسومه، ورحلته */
+  function aboutExtras(card) {
+    const homeEl = card.querySelector('[data-home]');   /* S-2: «📍 يعيش في … — 🔗 …» */
+    if (homeEl) renderHomeLine(homeEl, store, item);
+    /* C3: الوسوم الحرة للمحرر (خارج «القيادة»)، بالحفظ الفوري و«تراجع» (actUpdate يعمل دون اتصال عبر الطابور) */
+    if (kind !== 'product' && tagsOn(store) && canEdit) {
+      const box = document.createElement('div');
+      box.className = 'it-tags'; box.dataset.itTags = '';
+      box.innerHTML = '<span class="it-tags-l" id="it-tags-l">🏷 وسوم حرة</span><div data-tagin-host></div>';
+      card.appendChild(box);
+      mountTagInput(box.querySelector('[data-tagin-host]'), { value: tagsOf(item), stats: tagStats(store.full || {}), label: 'وسوم حرة',
+        onChange: async (next) => {
+          const before = Array.isArray(item.tags) ? [...item.tags] : [];
+          try {
+            await store.actUpdate(table, item.id, { tags: next }, `وسوم «${item.name || ''}»`);
+            item.tags = next;
+            offerUndo('عُدّلت الوسوم', async () => { await store.actUpdate(table, item.id, { tags: before }); item.tags = before; }, () => router.refresh());
+            const chips = hero.querySelector('.it-chips .wbg-tags');
+            const html = freeTagsHtml(store.full, { ...item, tags: next });
+            if (chips) chips.outerHTML = html || ''; else if (html) hero.querySelector('.it-chips')?.insertAdjacentHTML('afterbegin', html);
+          } catch (e) { if (e?.code !== 'PROPOSAL_SUBMITTED') toastError(errorArDetail(e, 'تعذّر حفظ الوسوم', { owner: !store.auth || !!store.auth.isOwner })); }
+        } });
+    }
+    /* N4: شريط الرحلة (ورشة ← قرار ← منتج ← مهام ← إنجاز/كيان) */
+    const jr = journeyStrip(store, { kind: 'item', id: item.id }, { label: kind === 'product' ? 'رحلة المنتج' : 'رحلة العمل' });
+    if (jr) card.insertAdjacentHTML('beforeend', jr);
   }
 
   /* ─── الأفعال ─── */
@@ -241,7 +255,11 @@ export function renderItem(root, store, router, params = {}) {
     else if (a === 'reopen-work') reopenWork(store, liveItem(), () => router.refresh());
     else if (a === 'graduate') openGraduationWizard(store, (store.full?.products || []).find(p => String(p.id) === String(item.id)) || item, () => router.refresh());
   };
-  hero.addEventListener('click', (e) => { if (e.target.closest('.gear')) return; const a = e.target.closest('[data-a]')?.dataset.a; if (a) heroAct(a); });
+  hero.addEventListener('click', (e) => {
+    if (e.target.closest('.gear')) return;
+    if (e.target.closest('[data-planner-line]') && tab === 'overview' && page.showPlanLate()) return e.preventDefault();
+    const a = e.target.closest('[data-a]')?.dataset.a; if (a) heroAct(a);
+  });
   wireGears(hero, heroAct);
   /* C1: أفعال «يحتاج قرارك» (?act=close|reopen|open-plan) تُنفَّذ مرة ثم تُزال من الرابط */
   if (params.act) {
@@ -261,37 +279,36 @@ export function renderItem(root, store, router, params = {}) {
     if (a === 'add-work') openQuickCreate(store, router, { level: 'initiative', parentId: item.id });
     else if (a === 'link-plan') openLinkPlanModal(store, item, () => router.refresh());
     else if (a === 'create-plan') createPlanFor(store, item);
+    else if (a === 'open-plan') openInPlanner(item.planner_project_id);
+    else if (a === 'add-stage') page.addStage();
   });
 }
 
-function renderOverview(panel, store, ctx, { pct, pctSrc, decisions, openActions, ent, lead = false }) {
-  const { item, kind, children } = ctx;
-  const done = children.filter(c => (store.planOf(c)?.overall_pct ?? 0) >= 100).length;
+/* P3: خطوة المنتج والمبادرة التالية، ولا تُقال ومعها متأخر (قائمة «المتأخر» فوقها تكفي) */
+function nextGeneralHtml(page, { item, kind, canEdit }) {
+  const m = page.model();
+  if (page.lead || page.finished || m.late.n !== 0) return '';
+  const next = (text, act = '') => `<div class="it-next"><b>الخطوة التالية</b><span>${text}</span>${act ? `<span class="it-next-acts">${act}</span>` : ''}</div>`;
+  if (m.steps.total && m.steps.done === m.steps.total && page.mayStage) return next(`اكتملت كل المراحل. ${kind === 'product' ? 'أضف المرحلة التالية إن بقي عمل.' : 'أضف المرحلة التالية أو أغلق المبادرة.'}`, '<button class="btn sm" type="button" data-a="add-stage">＋ مرحلة</button>');
+  return kind === 'initiative' && !item.entity_id && canEdit ? next('حدّد العميل من «تعديل»: المحتمل يجعله مبادرة، والمتعاقد يجعله مشروعاً.') : '';
+}
+/* P1a: المنجز بلا خطوة تالية، والمتأخر يُعالَج تأخيره أولاً ثم يُقترح الربط. P3: والأزرار لمن يملكها */
+function nextProjectHtml(store, item, { canWrite, canEdit, lead }) {
   const late = lateNextHtml(store, item);
-  /* P1a: المنجز بلا خطوة تالية، والمتأخر يُعالَج تأخيره أولاً ثم يُقترح الربط */
-  const nextStep = lead || isDoneWork(item) ? '' : !item.planner_project_id && kind !== 'product'
+  const next = lead || isDoneWork(item) ? '' : !item.planner_project_id && canWrite
     ? `<div class="it-next"><b>الخطوة التالية</b><span>اربط هذا العمل بخطته في المخطِّط ليظهر جدوله الزمني وإنجازه هنا.</span>
         <span class="it-next-acts"><button class="btn sm primary" type="button" data-a="link-plan">🔗 ربط خطة</button>
         <button class="btn sm" type="button" data-a="create-plan">＋ أنشئ خطة</button></span></div>`
-    : kind !== 'product' && !item.entity_id
-      ? '<div class="it-next"><b>الخطوة التالية</b><span>حدّد العميل من «تعديل»: المحتمل يجعله مبادرة، والمتعاقد يجعله مشروعاً.</span></div>'
-      : kind === 'product' && !children.length
-        ? '<div class="it-next"><b>الخطوة التالية</b><span>أضف أول مبادرة أو مشروع تحت هذا المنتج.</span><span class="it-next-acts"><button class="btn sm primary" type="button" data-a="add-work">＋ مبادرة أو مشروع</button></span></div>'
-        : '';
-  panel.innerHTML = `
-    ${late}${late ? nextStep.replace('<b>الخطوة التالية</b>', '<b>وبعدها</b>') : nextStep}
-    <dl class="it-kpis">
+    : item.planner_project_id && !item.entity_id && canEdit
+      ? '<div class="it-next"><b>الخطوة التالية</b><span>حدّد العميل من «تعديل»: المحتمل يجعله مبادرة، والمتعاقد يجعله مشروعاً.</span></div>' : '';
+  return late + (late ? next.replace('<b>الخطوة التالية</b>', '<b>وبعدها</b>') : next);
+}
+function projectKpisHtml({ item, pct, pctSrc, decisions, openActions, ent }) {
+  return `<dl class="it-kpis">
       <div><dt>الإنجاز</dt><dd class="tnum">${pct === null ? '—' : pct + '%'}<small>${pctSrc}</small></dd></div>
-      ${kind === 'product'
-        ? `<div><dt>الأعمال</dt><dd class="tnum">${children.length}<small>${children.filter(c => c._kind === 'project').length} مشروع · ${children.filter(c => c._kind === 'initiative').length} مبادرة</small></dd></div>
-           <div><dt>المكتمل</dt><dd class="tnum">${done}<small>من ${children.length}</small></dd></div>`
-        : `<div><dt>العميل</dt><dd>${esc(nm(ent?.name_ar || '—'))}<small>${CLIENT_STATUS[item.client_status] || 'لم يُحدَّد'}</small></dd></div>`}
+      <div><dt>العميل</dt><dd>${esc(nm(ent?.name_ar || '—'))}<small>${CLIENT_STATUS[item.client_status] || 'لم يُحدَّد'}</small></dd></div>
       <div><dt>القرارات</dt><dd class="tnum">${decisions.length}<small>${openActions ? `${openActions} تكليف مفتوح` : 'لا تكليفات مفتوحة'}</small></dd></div>
-    </dl>
-    ${item.orbit_decision ? `<div class="it-pending"><b>قرار منتظر</b> ${esc(item.orbit_decision)}</div>` : ''}
-    <div class="it-desc card"><h3>الوصف</h3><p>${item.description ? esc(item.description) : '<span class="it-muted">لا وصف بعد.</span>'}</p></div>
-    ${kind === 'product' && children.length ? `<h3 class="it-h3">الأعمال تحت المنتج</h3>${worksHtml(store, children.slice(0, 6), false)}
-      ${children.length > 6 ? `<a class="it-more" href="#item?id=${attr(item.id)}&tab=works">كل الأعمال (${children.length}) ←</a>` : ''}` : ''}`;
+    </dl>`;
 }
 
 function worksHtml(store, children, canWrite) {
@@ -313,14 +330,14 @@ function worksHtml(store, children, canWrite) {
     ${closedSectionHtml(store, closed)}`;
 }
 
-function ringHtml(pct) {
-  const r = 34, c = 2 * Math.PI * r, v = pct === null ? 0 : Math.max(0, Math.min(100, pct));
-  return `<figure class="it-ring" aria-label="${pct === null ? 'لا إنجاز محسوب' : `الإنجاز ${v}%`}">
+function ringHtml(pct, { text = '', cap = 'الإنجاز' } = {}) {
+  const r = 34, c = 2 * Math.PI * r, v = pct === null ? 0 : Math.max(0, Math.min(100, pct)), t = text || (pct === null ? '—' : v + '%');
+  return `<figure class="it-ring${text ? ' is-steps' : ''}" role="img" aria-label="${attr(pct === null ? 'لا إنجاز محسوب' : cap === 'الإنجاز' ? `الإنجاز ${v}%` : `الإنجاز ${t} ${cap}`)}">
     <svg viewBox="0 0 84 84" width="96" height="96" aria-hidden="true">
       <circle cx="42" cy="42" r="${r}" class="it-ring-track"/>
       ${v > 0 ? `<circle cx="42" cy="42" r="${r}" class="it-ring-val" stroke-dasharray="${(v / 100) * c} ${c}" transform="rotate(-90 42 42)"/>` : ''}
     </svg>
-    <figcaption><b class="tnum">${pct === null ? '—' : v + '%'}</b><span>الإنجاز</span></figcaption></figure>`;
+    <figcaption><b class="tnum">${t}</b><span>${cap}</span></figcaption></figure>`;
 }
 
 /* ═══ v6.34: صفحة المفهوم #concept?id=…&tab=overview|products|works ═══ */

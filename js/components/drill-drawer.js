@@ -16,7 +16,7 @@ import { cockpitModel, viewAccess, needSubHtml } from './cockpit.js';
 import { pulseRows } from '../cockpit-model.js';
 import { worksAtLevel, verdictOf, verdictLabel, verdictReason } from '../health-model.js';
 import { activeFilter } from '../context-model.js';
-import { doneState } from './work-verdict.js';
+import { doneState, plannerLineHtml } from './work-verdict.js';
 import { nameText as nm } from '../terms.js';
 import { resolveLevel, brandInOrg, levelName } from '../level-model.js';
 import { resolveHome } from '../hierarchy-model.js';
@@ -115,7 +115,7 @@ function content(store, view, params, spec) {
   const why = over ? over.line : verdictReason(store, found.r, today).text;   /* P1a: السبب نفسه في الطابور وصفحة العمل */
   const html = `<dl class="dd-facts" data-dd-work="${attr(w.id)}">
       <div><dt>النوع</dt><dd>${esc(w.kindLabel)}</dd></div>
-      <div><dt>الحكم</dt><dd><span class="ln-h-chip" data-h="${attr(over?.chip || w.bucket)}">${esc(over?.label || verdictLabel(store, found.r, today))}</span>${why ? `<small class="wv-why" data-verdict-reason>${esc(why)}</small>` : ''}</dd></div>
+      <div><dt>الحكم</dt><dd><span class="ln-h-chip" data-h="${attr(over?.chip || w.bucket)}">${esc(over?.label || verdictLabel(store, found.r, today))}</span>${why ? `<small class="wv-why" data-verdict-reason>${esc(why)}</small>` : ''}${plannerLineHtml(store, found.r, { today })}</dd></div>
       ${STATUS_LABEL[w.status] ? `<div><dt>الحالة</dt><dd>${esc(STATUS_LABEL[w.status])}</dd></div>` : ''}
       ${path ? `<div><dt>الموطن</dt><dd>${esc(path)}</dd></div>` : ''}
       <div><dt>المدة</dt><dd>${workRange(w)}</dd></div>
