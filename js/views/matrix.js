@@ -32,6 +32,7 @@ import { itemsInScope } from '../dash-model.js';
 import { resolveLevel, levelName } from '../level-model.js';   /* R1: رأس المصفوفة باسم المستوى */
 import { effectiveParams } from '../scope.js';
 import { parseHash } from '../filter-model.js';   /* X1: مسند صفوف المصفوفة وخانات «لوحة المؤشرات» */
+import { isOpenTask, myTasks } from '../task-core.js';
 let curF = parseFilters({});   /* v6.13: الفلتر الحالي يرافق التنقل داخل المصفوفة */
 
 const plans = { cache: new Map(), busy: null };
@@ -67,7 +68,7 @@ function councilOf(H, key) { return pathOf(H.nodes, key).find(n => n.level === '
 
 function itemRows(store, filter, today = todayISO()) {
   const H = store.hierarchy;
-  const open = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
+  const open = store.tasksEnabled ? myTasks(store).filter(t => isOpenTask(t) && t.link_level) : [];
   const ctx = storeCtx(store, today);
   const under = countUnder(H.nodes, open.map(taskKey));   /* v6.74: بدل isUnder لكل صف × كل مهمة */
   const cx = activeFilter();   /* P1a: فترة شريط السياق ووسومه، فأرقام الصفحة وحكمها = الملخص */

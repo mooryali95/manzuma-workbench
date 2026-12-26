@@ -19,7 +19,7 @@ import { seesPortfolios } from '../visible-works.js';
 import { verdictOf, verdictFn, HEALTH_LABEL, levelTally, worksAtLevel, worksInCouncils, verdictTally } from '../health-model.js';
 import { activeFilter, taskInPeriod, isDefaultCtx, ctxHref, taggedCouncils } from '../context-model.js';   /* R3 */   /* R1: مصدر الأرقام الواحد */
 import { resolveLevel, applyLevel, brandWorks, nameAtLevel, TOP } from '../level-model.js';   /* R1: «اليوم» بالمستوى */
-import { taskInOrgScope } from '../task-pf-model.js';
+import { levelTest, myTasks } from '../task-core.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { effectiveParams } from '../scope.js';
 import { openBrief } from '../components/brief.js';
@@ -237,7 +237,9 @@ function slipHtml(store, works) {
 /* مهام الصفحة: بالمستوى وفترة شريط السياق (R3) */
 function tasksOfLevel(store, level) {
   const range = activeFilter()?.range || null;
-  return store.tasksEnabled ? store.tasks.filter(t => taskInOrgScope(store.full, t, level) && taskInPeriod(t, range)) : [];
+  if (!store.tasksEnabled) return [];
+  const inLv = levelTest(store.full, level);   /* والبراند يشمل مهام مجالس أعماله كالطابور */
+  return myTasks(store).filter(t => inLv(t) && taskInPeriod(t, range));
 }
 /* P1a: عدّاد تبويب «اليوم» = ما تعرضه الصفحة: المهام المتأخرة ومهام اليوم (null = المهام غير مفعّلة) */
 export function dueTaskCount(store, level) {
@@ -257,7 +259,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   const lead = isLeadView(opts);   /* R2: «القيادة» للحكم: قراءة بلا خانات ولا أدوات؛ «التشغيل» مكتب العمل */
   const isOwner = !store.auth || store.auth.isOwner;
   applyStages(store.full?.orbit_stages);
-  /* R1: «اليوم» بالمستوى المختار (f_o/f_b): المجالس والمهام والأرقام؛ المهام بقاعدة taskInOrgScope (منظومة قيمة وبلا ربط في كل مستوى) */
+  /* R1: «اليوم» بالمستوى المختار (f_o/f_b): المجالس والمهام والأرقام؛ المهام بقاعدة levelTest (منظومة قيمة وبلا ربط في كل مستوى) */
   let level = TOP;
   try { if (store.orgsEnabled) level = resolveLevel('today', effectiveParams(params), store.full); } catch { level = TOP; }
   const L = applyLevel(store.full || {}, level);

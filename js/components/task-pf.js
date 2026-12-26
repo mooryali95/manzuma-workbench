@@ -4,9 +4,10 @@
  * و«مهام الكيان» في بيت الكيان. النموذج في js/task-pf-model.js.
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { taskPfTag, taskInOrgScope, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn, PF_OWN_LEVELS, PF_LABEL, PF_ICON, PF_DEFAULT } from '../task-pf-model.js';
+import { taskPfTag, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn, PF_OWN_LEVELS, PF_LABEL, PF_ICON, PF_DEFAULT } from '../task-pf-model.js';
 import { toastFail, toastSuccess } from './toast.js';
 import { finishWithToast } from './task-done.js';
+import { isOpenTask, levelTest, myTasks } from '../task-core.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { shortDate, riyadhToday } from '../dates.js';
 
@@ -34,7 +35,8 @@ export function bindPfCtl(root, store, refresh) {
 export function orgTasksHtml(store, org, { readOnly = false } = {}) {
   if (!store.tasksEnabled) return '';
   const on = orgTasksOn(store);
-  const tree = (store.tasks || []).filter(t => !t.done && taskInOrgScope(store.full, t, { orgId: org.id }));
+  const inOrg = levelTest(store.full, { orgId: org.id });
+  const tree = myTasks(store).filter(t => isOpenTask(t) && inOrg(t));
   const own = tree.filter(t => t.link_level === 'org');
   const rest = tree.filter(t => t.link_level !== 'org');
   const may = !readOnly && on && canTaskOrg(taskOrgCtx(store), org.id);

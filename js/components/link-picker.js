@@ -9,13 +9,14 @@
  *
  * openLinkPicker(store, { title, current, count, onPick(key), onClose(), tasks })
  *   current: مفتاح الجهة الحالية (يُعلَّم ويُفتح عليه)
- *   tasks:   المهام لعدّ المفتوح في كل جهة (افتراضياً store.tasks)
+ *   tasks:   المهام لعدّ المفتوح في كل جهة (افتراضياً مهامي)
  */
 
 import { LEVEL, taskKey, nodeLabel } from '../tasks-model.js';
 import { LINK_LEVELS, levelOf, linkIndex, searchLinks, openCounts, openPathKeys, markRanges, recentLinks, rememberLink, parseLinkQuery } from '../link-picker-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { prefs, isArray } from '../prefs.js';
+import { myTasks } from '../task-core.js';
 
 const VISITS = 'manzuma.recent';   /* ما زرته من البحث العام (command-palette) */
 const visits = () => prefs.getJSON(VISITS, [], isArray);
@@ -34,7 +35,7 @@ export function openLinkPicker(store, { title = 'اربط بـ', current = null,
   const H = store.hierarchy;
   const index = linkIndex(H);
   const byKey = new Map(index.map(e => [e.key, e]));
-  const counts = openCounts(tasks || store.tasks, taskKey);
+  const counts = openCounts(tasks || myTasks(store), taskKey);
   const recent = [...new Set([...recentLinks(), ...visits()])].filter(k => byKey.has(k));
   const levelCount = Object.fromEntries(Object.keys(LINK_LEVELS).map(k => [k, k === 'all' ? index.length : index.filter(e => e.level === k).length]));
 

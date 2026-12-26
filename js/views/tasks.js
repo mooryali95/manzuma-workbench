@@ -30,6 +30,7 @@ import { openLinkPicker } from '../components/link-picker.js';
 import { linkIndex, searchLinks, recentLinks, rememberLink, openCounts } from '../link-picker-model.js';
 import { duePatch } from '../task-timeline-model.js';
 import { removeTaskWithUndo } from '../task-actions.js';
+import { myTasks, worksUnder } from '../task-core.js';
 import { finishWithToast } from '../components/task-done.js';
 import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
@@ -176,7 +177,9 @@ export function taskLists(store, params = {}) {
   const scopeKey = params.node && H.nodes.has(params.node) ? params.node : null;
   const scopeSelf = params.scope === 'self';
   const scopeOrg = scopeKey && H.nodes.get(scopeKey)?.level === 'org' ? H.nodes.get(scopeKey).id : null;
-  const inScope = (t) => !scopeKey || (scopeSelf ? taskKey(t) === scopeKey
+  /* تحت عمل: بأبيه الفعلي (task-core)، فسلسلة الهيكل يقطعها وضع التسطيح عن المنتج */
+  const under = scopeKey?.startsWith('item:') && !scopeSelf ? worksUnder(store.full, scopeKey.slice(5), { isLive: store.life.isLive }) : null;
+  const inScope = (t) => !scopeKey || (under ? t.link_level === 'item' && under.has(String(t.link_id)) : scopeSelf ? taskKey(t) === scopeKey
     : scopeOrg != null ? taskInOrgScope(store.full, t, { orgId: scopeOrg })   /* N1: شجرة الكيان كلها */
     : isUnder(H.nodes, taskKey(t), scopeKey));
   /* U1: نطاق الشارة؛ المربوطة بمجلس/محفظة خارجه تُخفى، وغير المربوطة (الشخصية) تبقى */
@@ -195,7 +198,7 @@ export function taskLists(store, params = {}) {
     const pf = ch.find(n => n.level === 'portfolio')?.id;
     return !gScope.pfId || pf == null || String(pf) === String(gScope.pfId);
   };
-  const scoped = store.tasks.filter(t => inScope(t) && inGlobal(t));
+  const scoped = myTasks(store).filter(t => inScope(t) && inGlobal(t));
   /* v6.24: تكليفات القرارات المفتوحة في النطاق نفسه وبالفلاتر نفسها */
   const scopedActs = store.decisionsEnabled ? decisionTasks(store.decisions).filter(a => H.nodes.has('item:' + a.link_id) && inScope(a) && inGlobal(a)) : [];
   return { H, scopeKey, scopeSelf, scoped, scopedActs };
@@ -515,7 +518,7 @@ function bind(root, store, router, params) {
     } catch (err) { toastFail('الحذف', err); }
   }));
   root.querySelector('#tk-confirm-all')?.addEventListener('click', async () => {
-    const sure = briefOf(store.tasks).sure;
+    const sure = briefOf(myTasks(store)).sure;
     try {
       await Promise.all(sure.map(t => store.taskUpdate(t.id, { is_new: false, confidence: 'confirmed' })));
       toastSuccess(`أُكّدت ${sure.length} مهام`);
@@ -627,7 +630,7 @@ function bindHashLinks(store, inp, box, onPick) {
     frag = fragAt();
     if (!frag) return hide();
     index ??= linkIndex(H);
-    res = searchLinks(index, frag.q, { recent: recentLinks(), counts: openCounts(store.tasks, taskKey), limit: 7 });
+    res = searchLinks(index, frag.q, { recent: recentLinks(), counts: openCounts(myTasks(store), taskKey), limit: 7 });
     act = 0;
     paint();
   });

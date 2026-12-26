@@ -30,6 +30,7 @@ import { visibleLinks, targetName, targetHref, LINK_ROLES } from './links-model.
 import { verdictOfData } from './health-model.js';
 import { riyadhToday } from './dates.js';
 import { createdEdges, orgHref } from './created-by-model.js';   /* R4 */
+import { isLateTask } from './task-core.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const live = (r) => !!r && !r.deleted_at && !r.archived_at && r.is_active !== false;
@@ -181,7 +182,7 @@ export function buildNetwork(full = {}, level = TOP, access = null, opts = {}) {
   for (const t of tasks) {
     const home = homeOf(t);
     if (!home || !nodes.has(home)) continue;
-    const late = !!t.due_date && t.due_date < today;
+    const late = isLateTask(t, today);
     const hit = new Set();
     for (let id = home; id && nodes.has(id); id = nodes.get(id).parent) hit.add(id);
     if (workConcept.has(home) && nodes.has(workConcept.get(home))) hit.add(workConcept.get(home));

@@ -126,7 +126,7 @@ function content(store, view, params, spec) {
 
 /* C2: قائمة عدّاد: الصفوف من resolveList نفسها التي رسمت الرقم */
 function listContent(store, full, spec, scopeName) {
-  const r = resolveList(full, spec.a, { today: riyadhToday() });
+  const r = resolveList(full, spec.a, { today: riyadhToday(), me: store.myUserId });
   if (!r) return { title: 'قائمة', sub: scopeName, count: 0, html: '<p class="it-muted" data-dd-empty>القائمة غير متاحة.</p>', ops: '' };
   const acc = viewAccess(store);
   const allowed = listAllowed(r.list, { canSee: (k) => acc.canSee(k), tasksEnabled: store.tasksEnabled !== false, seatsOn: seatsOn(store), reqsOn: reqsOn(store) });

@@ -102,7 +102,7 @@ export function cockpitModel(store, params = {}, level = { orgId: null, brandId:
     miOn: owner && !!store.adapter?.miCall, miRows: owner && store.adapter?.miCall ? miRowsOf(full) : [],
     seatsOn: seatsOn(store), reqsOn: !!full.features?.councilReqs, tasksOn: !!store.tasksEnabled,
     closeOf: (r) => closeStateOf(store, r), closeCan: (r) => canCloseWork(store, r, { anyMode: true }),   /* C1؛ P1a: العدد بالصلاحية لا بالوضع، فيتساوى الطابور في الوضعين */
-    councilOfTask: (t) => { try { return store.councilOfNode?.(t.link_level + ':' + t.link_id) ?? null; } catch { return null; } }
+    me: store.myUserId
   });
   const lv = { orgId: m.orgId, brandId: m.brandId };
   const prev = pulseOnly ? {} : pulsePrev(store, m, lv, access, today);

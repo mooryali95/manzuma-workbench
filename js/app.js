@@ -107,6 +107,7 @@ import { mountPlanBell } from './components/plan-bell.js';
 import { resetAiProbe } from './workshop-ai-actions.js';
 import { installAutoRefresh } from './auto-refresh.js';   /* G */
 import { setUndoRefresh } from './components/undo.js';   /* G */
+import { isOpenTask, myTasks } from './task-core.js';
 
 let store = null;
 let router = null;
@@ -1359,7 +1360,7 @@ async function wrapOutbox(remote, userId, refreshAuth = null) {
 function syncTasksBadge() {
   const b = document.getElementById('nav-tasks-badge');
   if (!b || !store?.tasksEnabled) return;
-  const n = store.tasks.filter(t => t.is_new && !t.done).length;
+  const n = myTasks(store).filter(t => t.is_new && isOpenTask(t)).length;
   b.textContent = n; b.hidden = n === 0;
 }
 

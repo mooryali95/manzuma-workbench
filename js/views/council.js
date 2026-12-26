@@ -123,7 +123,7 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
   /* أسوأ عمل متأخر: الأكثر أياماً بسببه من النموذج */
   const lateRows = counted.filter(w => verdictOf(store, w, today) === 'late').map(w => ({ w, r: verdictReason(store, w, today) })).sort((a, b) => (b.r.days || 0) - (a.r.days || 0));
   const worst = lateRows[0] ? { id: S(lateRows[0].w.id), name: nm(lateRows[0].w.name || lateRows[0].w.name_ar || ''), text: lateRows[0].r.text } : null;
-  const T = tasksOn ? councilTasks(full, id, { today, card }) : { own: [] };
+  const T = tasksOn ? councilTasks(full, id, { today, card, me: store.myUserId }) : { own: [] };
   /* العدد من القائمة التي يفتحها الرابط؛ والمجلس المؤرشف خارج الهيكل فلا قائمة ولا مدار له */
   const listed = tasksOn && !archived && store.hierarchy.nodes.has('council:' + id);
   /* بنطاق صريح (كيان المجلس، بلا براند ولا مجلس محفوظين) كي يفتح القائمة التي عُدّت */

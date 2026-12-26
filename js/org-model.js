@@ -14,6 +14,7 @@ import { financeSource } from './finance-model.js';
 import { riyadhToday } from './dates.js';
 import { activeFilter } from './context-model.js';
 import { resolveKind, kindList } from './kind-model.js';
+import { myTasks } from './task-core.js';
 
 export const ORG_KIND_LABEL = { company: 'شركة', nonprofit: 'غير ربحي', brand_house: 'بيت براندات', other: 'أخرى' };
 
@@ -142,6 +143,6 @@ export function overviewRows(store, oid, params = {}) {
     const parent = line.portfolio_id ? 'portfolio:'+line.portfolio_id : 'council:'+line.council_id;
     if (line.is_active!==false && store.life.isLive('concepts',line) && targets.has(parent)) targets.add('concept:'+line.id);
   }
-  const tasks = (f.tasks || []).filter(t => !t.deleted_at && targets.has(t.link_level+':'+t.link_id));
+  const tasks = myTasks(store).filter(t => targets.has(t.link_level+':'+t.link_id));
   return {oid,all,byId,pool,works,council,pf,councils,portfolios,tasks,bid,taskPfs,taskBrands,taskCouncils,selectedPf,selectedCouncils};
 }
