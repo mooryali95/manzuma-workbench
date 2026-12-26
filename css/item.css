@@ -786,9 +786,9 @@ a.rm-nm:hover{ color:var(--brand-green); text-decoration:underline; }
 .formation-head .gear{ margin-inline-start:2px; }
 .sx-acts .gear-btn{ border-color:var(--line); background:var(--paper); }
 .toast.toast-undo{ animation:toast-in .25s ease; padding:6px 8px 6px 18px; gap:12px; }
-.tu-btn{ font:inherit; font-size:var(--fs-sm); font-weight:800; color:inherit; background:var(--white-a18); border:1px solid var(--white-a45);
+.tu-btn{ font:inherit; font-size:var(--fs-sm); font-weight:800; color:inherit; background:transparent; border:1px solid var(--white-a65);   /* P3: طبقة بيضاء فوق الأخضر أنزلت التباين عن 4.5 */
   border-radius:var(--r-pill); padding:4px 12px; cursor:pointer; }
-.tu-btn:hover, .tu-btn:focus-visible{ background:var(--white-a30); outline:none; }
+.tu-btn:hover, .tu-btn:focus-visible{ background:var(--paper); color:var(--ink-1); outline:none; }
 .modal-foot .btn.confirm-discard{ background:var(--danger); color:var(--paper); border-color:var(--danger); }
 .modal-diff{ margin:0 0 12px; padding:10px 12px; background:var(--softest); border:1px solid var(--line); border-radius:var(--r-md); font-size:var(--fs-xs); color:var(--ink-2); }
 
