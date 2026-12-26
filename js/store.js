@@ -58,6 +58,11 @@ const rowKey = (table, r) =>
   table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
   table === 'formation_entities' ? `${r.formation_id}|${r.entity_id}` :
   table === 'orbit_stages'       ? String(r.key) : String(r.id);
+/* الصف يدخل مرة واحدة: البث الحيّ قد يصل قبل رد الإنشاء، فيُحدَّث الموجود بدل تكراره */
+const putOnce = (table, arr, row, front = false) => {
+  const i = arr.findIndex(x => rowKey(table, x) === rowKey(table, row));
+  if (i > -1) arr[i] = { ...arr[i], ...row }; else if (front) arr.unshift(row); else arr.push(row);
+};
 
 /* v6.71: القالب القياسي للكيان الجديد (قرار المالك): ثلاثة أزواج مجلس ↔ محفظة */
 export const TEMPLATE = [
@@ -825,22 +830,23 @@ export class Store {
       id: uid('task'), confidence: 'confirmed', source: 'manual', is_new: true, done: false,
       history: [], created_at: now, updated_at: now, ...rec
     });
-    if (row) { this._arr('tasks').unshift(row); this.emit(); }
+    if (row) { putOnce('tasks', this._arr('tasks'), row, true); this.emit(); }
     return row;
   }
   async taskUpdate(id, patch) {
     this.markLocalWrite();
-    const arr = this._arr('tasks');
-    const i = arr.findIndex(t => String(t.id) === String(id));
-    const prev = i > -1 ? { ...arr[i] } : null;
+    /* الموضع يُقرأ من جديد في كل مرة: القائمة تتغيّر أثناء الانتظار (إضافة أو بث حيّ أو إعادة تحميل) */
+    const swap = (fn) => { const arr = this._arr('tasks'), i = arr.findIndex(t => String(t.id) === String(id)); if (i > -1) arr[i] = fn(arr[i]); return i > -1; };
+    const cur = this._arr('tasks').find(t => String(t.id) === String(id));
+    const prev = cur ? { ...cur } : null;
     patch = taskIdentity(this.full, patch, prev);
-    if (i > -1) { arr[i] = { ...arr[i], ...patch }; this.emit(); }   /* تفاؤلي */
+    if (swap(t => ({ ...t, ...patch }))) this.emit();   /* تفاؤلي */
     try {
       const row = await this.adapter.update('tasks', id, patch);
-      if (row && i > -1) arr[i] = { ...arr[i], ...row };
+      if (row) swap(t => ({ ...t, ...row }));
       return row;
     } catch (e) {
-      if (prev && i > -1) { arr[i] = prev; this.emit(); }
+      if (prev && swap(() => prev)) this.emit();
       throw e;
     }
   }
@@ -1053,7 +1059,7 @@ export class Store {
     this.markLocalWrite();
     const row = await this.adapter.create(table, record);
     if (row) {
-      this._arr(table).push(row);
+      putOnce(table, this._arr(table), row);
       reflectSeatCompletion(this.full, table, row);
       this.emit();
     }

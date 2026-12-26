@@ -558,3 +558,15 @@ test('نقل إلى محفظة أُنشئت في الطابور (portfolio_overr
   const q = queued([up('w', { name: 'ب' }, { name: 'أ' }), pf, up('w', { portfolio_override_id: 'pN' }, { portfolio_override_id: 'p1' })]);
   assert.deepEqual(q.map(e => [e.op, e.key]), [['update', 'w'], ['create', 'pN'], ['update', 'w']]);
 });
+
+test('تعديل يشير إلى مسؤول أو مرحلة أُنشئا بعده في الطابور يُرسل بعدهما', () => {
+  for (const [table, refTable, field] of [['tasks', 'individuals', 'assignee_individual_id'], ['project_phases', 'project_phases', 'depends_on_phase_id']]) {
+    const q = queued([
+      E({ op: 'create', table, key: 'a', payload: { id: 'a' } }, 1),
+      E({ op: 'create', table: refTable, key: 'r', payload: { id: 'r' } }, 2),
+      E({ op: 'update', table, key: 'a', payload: { [field]: 'r' } }, 3)
+    ]);
+    assert.deepEqual(q.map(e => [e.op, e.key]), [['create', 'a'], ['create', 'r'], ['update', 'a']], field);
+    assert.deepEqual(M.refsOf(q[2]), ['r']);
+  }
+});
