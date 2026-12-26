@@ -260,7 +260,7 @@ export function verdictLabel(store, raw, today = riyadhToday()) {
 
 /* ─── P1a «العمل المتأخر يشرح نفسه»: سبب الحكم بسطر واحد ───
    المصدر الواحد لسطر الطابور وصفحة العمل ودرج القيادة: «متأخر 5 أيام: مرحلة «التأسيس القانوني» لم تكتمل». */
-const phaseDay = (p) => S(p?.end_date || p?.start_date).slice(0, 10);
+export const phaseDay = (p) => S(p?.end_date || p?.start_date).slice(0, 10);
 /* المرحلة أو المعلم الذي فات موعده ولم يكتمل (المعلم بلا نهاية يُقاس ببدايته) */
 export const overduePhase = (p, today) => !!p && !p.deleted_at && !statusDone(p.status)
   && (latePhase(p, today) || (!!p.is_milestone && !p.end_date && !!phaseDay(p) && phaseDay(p) < today));

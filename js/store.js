@@ -671,6 +671,7 @@ export class Store {
       for (const i of this.full?.[tb] || []) if (i.planner_project_id && i.is_active !== false) ids.add(String(i.planner_project_id));
     }
     this._planDataAt = Date.now();
+    const first = !this.planData && !this._planDataFail;   /* P3: أول نتيجة تُعيد الرسم ولو خلت أو تعذّرت، فلا تبقى الصفحة «تُحمّل…» */
     if (!ids.size) { const had = !!this.planData?.size; this.planData = new Map(); this._planPhases = new Map(); return had; }
     try {
       const got = await this.adapter.getPlans([...ids]);
@@ -678,8 +679,9 @@ export class Store {
       const before = JSON.stringify([...(this.planData || new Map())]);
       this.planData = new Map([...map].map(([k, v]) => [String(k), v]));
       this._planPhases = new Map();
-      return before !== JSON.stringify([...this.planData]);
-    } catch (e) { console.warn('plan data unavailable:', e.message); return false; }
+      this._planDataFail = false;
+      return first || before !== JSON.stringify([...this.planData]);
+    } catch (e) { console.warn('plan data unavailable:', e.message); this._planDataFail = true; return first; }
   }
   /* بيانات الخطة الكاملة لعنصر (null إن لم تُربط أو لم تُحمّل بعد) */
   planDataOf(item) {

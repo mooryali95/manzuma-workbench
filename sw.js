@@ -173,6 +173,7 @@ const ASSETS = [
   '/js/components/undo.js',
   '/js/components/work-badges.js',
   '/js/components/work-fields.js',
+  '/js/components/work-plan.js',
   '/js/components/work-rows.js',
   '/js/components/work-verdict.js',
   '/js/components/works-table.js',

@@ -3,7 +3,7 @@
  * الإنجاز يولّد التالية للمهمة المتكررة، والتراجع يعيد كل شيء كما كان ويُستأنف بأمان إن تعثّر.
  */
 import { nextOccurrence, dbSource } from './tasks-model.js';
-import { spanOf, addDays } from './task-timeline-model.js';
+import { spanOf, addDays, duePatch } from './task-timeline-model.js';
 import { isOpenTask } from './task-core.js';
 import { softFail } from './soft-fail.js';
 
@@ -48,11 +48,23 @@ export async function finishTask(store, id) {
   return { undo: () => reopenTask(store, id, { before, nextId }), nextDue: next ? rec.due_date : null, nextId, before };
 }
 
-/* مهمة على عمل؛ الاسم المطابق لفرد واحد في الدليل يُربط به */
-export function createWorkTask(store, item, { title, assignee = '', due = '' } = {}) {
+/* المسؤول بالاسم؛ المطابق لفرد واحد في الدليل يُربط به */
+function assigneeOf(store, assignee, was = null) {
   const name = String(assignee || '').trim(), who = name ? directory(store.full).filter(p => String(p.name_ar || '').trim() === name) : [];
+  return { assignee: name || null, ...(who.length === 1 ? { assignee_individual_id: who[0].id } : was?.assignee_individual_id ? { assignee_individual_id: null } : {}) };
+}
+/* مهمة على عمل */
+export function createWorkTask(store, item, { title, assignee = '', due = '' } = {}) {
   return store.taskCreate({ title: String(title || '').trim().slice(0, 300), link_level: 'item', link_id: String(item.id), source: 'manual', confidence: 'confirmed',
-    is_new: false, due_date: due || null, assignee: name || null, ...(who.length === 1 ? { assignee_individual_id: who[0].id } : {}) });
+    is_new: false, due_date: due || null, ...assigneeOf(store, assignee) });
+}
+/* تعديل العنوان والمسؤول والموعد؛ يعيد دالة التراجع */
+export async function editWorkTask(store, task, { title, assignee = '', due = '' } = {}) {
+  const same = String(assignee || '').trim() === String(task.assignee || '').trim();
+  const patch = { title: String(title || '').trim().slice(0, 300), ...duePatch(task, due || null), ...(same ? {} : assigneeOf(store, assignee, task)) };
+  const before = Object.fromEntries(Object.keys(patch).map(k => [k, task[k] ?? null]));
+  await store.taskUpdate(task.id, patch);
+  return async () => { if (find(store, task.id)) await store.taskUpdate(task.id, before); };
 }
 
 /* حذف مهمة؛ التراجع يعيد الصف نفسه بمعرّفه، فتبقى إشارة المتطلب إليها (council_reqs.task_id) */
