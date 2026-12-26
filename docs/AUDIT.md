@@ -1,85 +1,80 @@
-# سجل تدقيق البيانات (v6.56)
+# «سجل المنصة» (wb_audit)
 
-الترحيل: `supabase/migrations/v6_56b_audit.sql`، الجدول `wb_audit`.
+من فعل ماذا، ومتى، وأين. للمالك وحده، في «الإدارة ← سجل المنصة» (`#admin?tab=log`).
+
+الترحيلات: `v6_56b_audit.sql` (الجدول والمشغّل)، `v6_77_audit_grants.sql` (الصلاحيات والحجب)،
+`v6_82_audit_row_filter.sql` (سجل العنصر الواحد)، `v6_114_activity_log.sql` (المكان والعملية والخصوصية والصفحة).
+التحقق بعد التطبيق: `docs/sql/v6_114_verify.sql`. قبل تطبيق v6_114 تعمل الصفحة على `wb_audit_list` وتقول ذلك.
 
 ## ما الذي يُسجَّل
-كل إضافة (INSERT) وتعديل (UPDATE) وحذف (DELETE) على الجداول:
-`wb_items`، `wb_concepts`، `wb_portfolios`، `wb_brands`، `wb_councils`، `wb_decisions`، `wb_council_access`
-(الموجود منها فقط وقت تشغيل الترحيل؛ أعد تشغيله بعد إنشاء جدول جديد من القائمة).
+48 جدولاً. القائمة في القسم 4 من `v6_114_activity_log.sql`، والمستثنى وسبب استثنائه في `tests/audit-coverage.test.mjs`
+(الاختبار يفشل عند إضافة جدول `wb_*` بلا قرار: يُسجَّل، أو يُستثنى بسبب).
 
-لكل تغيير صف فيه: الوقت `at`، المنفّذ `actor` (معرّف المستخدم `auth.uid()`، فارغ إن كان التغيير من خادم/مهمة)،
-`table_name`، `row_id` (قيمة `id`، أو `user_id:council_id` لصلاحيات المجالس)، `action`،
-وصورة الصف قبل `old_row` وبعد `new_row` بصيغة jsonb.
-التعديل الذي لا يغيّر شيئاً لا يُسجَّل.
+| العمود | المعنى |
+|---|---|
+| `at` · `actor` | الوقت، والفاعل (`auth.uid()`؛ فارغ حين يكتب النظام أو الخدمة) |
+| `ev` | add edit complete move archive delete restore perm signin export |
+| `table_name` · `row_id` · `name` | السجل واسمه لحظة الحدث |
+| `branch` · `org_id` · `council_id` · `portfolio_id` · `item_id` | المكان لحظة الحدث. يبقى بعد النقل والحذف النهائي |
+| `subject` | صاحب الصلاحية أو المهمة |
+| `op` | مفتاح العملية الواحدة: معرّف من التطبيق، ثم الدفعة، ثم إعادة الترتيب، ثم المعاملة |
+| `src` | user service system capture invite auto app |
+| `old_row` · `new_row` | في التعديل: **الحقول المتغيّرة وحدها**. في الإضافة والحذف: الصف بلا الفارغ |
+| `err` | رمز تعذّر التفاصيل. الحدث نفسه باقٍ: من ومتى وأي سجل |
+
+- تعديل لا يمس إلا أعمدة الآلة (`updated_at` ونحوه) لا يُسجَّل.
+- الدخول والتصدير (`table_name = 'app'`) يرسلهما التطبيق عبر `wb_audit_app_event`، ولا تتحقق منهما القاعدة.
+- إن تعذّرت كتابة حدث يزيد العدّاد `wb_audit_lost` ويظهر في الصفحة. كتابة المستخدم تمضي في كل الأحوال.
+
+### لا يُحفظ نصه، ويُسجَّل أنه تغيّر («[لا يُسجَّل نصه]»)
+- عنوان مهمة صاحبها ليس مالكاً ونصها. ومهمة الغير الخاصة تظهر للمالك: من ومتى ونوع الفعل فقط.
+- الهاتف والبريد وجهة التواصل والملاحظات للأشخاص والجهات.
+- محضر اجتماع MI وملخصه والمشاركون، ومتن الورشة وملخصها وملفاتها.
+- مستلمو الموجز، وأعضاء دورة المجلس، وملاحظات التقييم، ومحتوى المقترحات.
+- أي عمود اسمه رمز أو سر أو بصمة (`wb_audit_redact`، v6.77).
 
 ## الصلاحيات
-- القراءة للمالك (owner) فقط عبر سياسة RLS تستعمل `wb_current_role()`.
-- لا أحد يكتب أو يعدّل أو يحذف مباشرة؛ الكتابة من دالة المشغّل `wb_audit_row()` فقط.
-- الحذف الوحيد المسموح هو التقليم عبر `wb_audit_prune`: للمالك، أو لأدوار القاعدة المميّزة
-  (`postgres`، `service_role`، `supabase_admin`) عند التشغيل من pg_cron أو محرر SQL.
+- لا دور في المنصة يقرأ `wb_audit` أو يكتبه مباشرة، ولا `service_role`.
+- القراءة للمالك عبر `wb_audit_summary` و`wb_audit_lines` و`wb_audit_events` (والقديمتان `wb_audit_list` و`wb_audit_for_row`).
+- `wb_audit_prune` للمهمة المجدولة وحدها؛ لا يستدعيها أحد من التطبيق.
 
-## «من غيّر هذا العنصر؟»
+## الاحتفاظ
+- **للأبد:** الصلاحيات، والحذف، والقرارات وسؤال القرار وسبب سحبه، ودمج المجالس، وما تعذّرت تفاصيله.
+- **سنة:** ما عدا ذلك، ومنه الدخول والتصدير. الحد الأدنى 365 يوماً، وما دونه يُرفض.
+- المهمة `wb-audit-prune` يومياً 00:40 بتوقيت الرياض إن كان `pg_cron` مفعّلاً:
 ```sql
-SELECT a.at, a.action, u.email, a.old_row, a.new_row
-FROM public.wb_audit a
-LEFT JOIN auth.users u ON u.id = a.actor
-WHERE a.table_name = 'wb_items' AND a.row_id = '<معرّف العنصر>'
-ORDER BY a.at DESC;
+SELECT jobname, schedule FROM cron.job WHERE jobname = 'wb-audit-prune';
 ```
 
-الحقول التي تغيّرت فقط في كل تعديل:
-```sql
-SELECT a.at, a.actor, k AS field, a.old_row->k AS before, a.new_row->k AS after
-FROM public.wb_audit a, jsonb_object_keys(a.new_row) k
-WHERE a.table_name = 'wb_items' AND a.row_id = '<معرّف العنصر>'
-  AND a.action = 'UPDATE' AND a.old_row->k IS DISTINCT FROM a.new_row->k
-ORDER BY a.at DESC;
-```
-
-آخر التغييرات عامة:
-```sql
-SELECT at, table_name, row_id, action, actor FROM public.wb_audit ORDER BY at DESC LIMIT 100;
-```
-
-## استعادة صف من `old_row`
-(من محرر SQL في Supabase بصلاحية الخدمة.)
-
-صف حُذف — إعادته كما كان:
+## استعادة صف (من محرر SQL في Supabase)
+**صف حُذف**، كما كان، عدا ما لا يُحفظ نصه (القائمة أعلاه):
 ```sql
 INSERT INTO public.wb_items
 SELECT * FROM jsonb_populate_record(NULL::public.wb_items,
-  (SELECT old_row FROM public.wb_audit WHERE id = <رقم سطر التدقيق>));
+  (SELECT old_row FROM public.wb_audit WHERE id = <رقم الحدث>));
 ```
 
-تعديل خاطئ — إرجاع الصف لحالته السابقة:
+**تعديل خاطئ**: `old_row` يحمل الحقول المتغيّرة وحدها، فيُطبَّق فوق الصف الحي:
 ```sql
 UPDATE public.wb_items t
-SET (title, status) = (r.title, r.status)   -- الأعمدة المراد إرجاعها
-FROM jsonb_populate_record(NULL::public.wb_items,
-  (SELECT old_row FROM public.wb_audit WHERE id = <رقم سطر التدقيق>)) r
-WHERE t.id = r.id;
+SET (name, status) = (r.name, r.status)          -- الأعمدة المراد إرجاعها، من مفاتيح old_row فقط
+FROM public.wb_audit a
+JOIN public.wb_items live ON live.id = a.row_id
+CROSS JOIN LATERAL jsonb_populate_record(live, a.old_row) r
+WHERE a.id = <رقم الحدث> AND t.id = live.id;
 ```
-الاستعادة نفسها تُسجَّل في السجل كتغيير جديد.
+حقل قيمته «[لا يُسجَّل نصه]» في `new_row` محفوظ فارغاً في `old_row`، فلا يُسترد. والاستعادة نفسها تُسجَّل حدثاً جديداً.
 
-## الاحتفاظ
-الافتراضي سنة. التقليم يدوي أو بمهمة مجدولة، والحد الأدنى 30 يوماً.
-يُسمح به للمالك من التطبيق، ولأدوار القاعدة المميّزة (`postgres`، `service_role`، `supabase_admin`)
-لأن `auth.uid()` فارغ في pg_cron ومحرر SQL (الفحص على `session_user`):
+## خطر معروف: إغراق السجل
+مستخدم مسجّل يستطيع إضافة مهام خاصة وحذفها بالآلاف، والحذف يبقى للأبد بقرار المالك. الأعداد تظهر في «حسب الشخص».
+التنظيف من محرر SQL، بعد التحقق من الشخص والفترة:
 ```sql
-SELECT public.wb_audit_prune();      -- أقدم من 365 يوماً
-SELECT public.wb_audit_prune(180);   -- أقدم من 180 يوماً
-```
-تُرجع الدالة عدد الصفوف المحذوفة.
-
-جدولة شهرية بـ pg_cron (فعّل الامتداد `pg_cron` من Extensions أولاً؛ تعمل بدور `postgres`):
-```sql
-SELECT cron.schedule('wb-audit-prune', '17 3 1 * *', $$SELECT public.wb_audit_prune(365)$$);
--- مراجعة التشغيلات: SELECT * FROM cron.job_run_details ORDER BY start_time DESC LIMIT 5;
--- الإلغاء:          SELECT cron.unschedule('wb-audit-prune');
+DELETE FROM public.wb_audit WHERE table_name = 'wb_tasks' AND actor = '<uuid>' AND at BETWEEN '<from>' AND '<to>';
 ```
 
-## v6.77: تغييرات الصلاحيات والقراءة المصفّاة
-- الترحيل `supabase/migrations/v6_77_audit_grants.sql` يضيف المشغّل إلى `wb_user_roles` و`wb_org_access` و`wb_invites`.
-- `wb_audit_redact` تحجب أي عمود اسمه رمز أو سر أو بصمة (`token`، `secret`، `password`، `hash`، `otp`، `api_key`) قبل الكتابة وعند القراءة.
-- `wb_audit_list(p_table, p_actor, p_from, p_to, p_limit, p_offset)` للمالك فقط، بحد أقصى 200 صف للصفحة، ويعيد `total` للترقيم.
-- نافذة «سجل التغييرات» تعرض «السجل الموثوق (الخادم)» من `wb_audit` أولاً، و«ملخصات الواجهة» من `wb_audit_log` في تبويب موسوم بأنه ليس مصدراً معتمداً.
+## لمن يضيف جدولاً أو عموداً
+- جدول جديد: المشغّل `wb_audit_trg` في ترحيله، واسم في `TABLE_NOUN` وتسميات في `FIELD_MORE` (`js/activity-log-model.js`). اختبار التغطية يفرض ذلك.
+- عمود جديد في `wb_tasks` يظهر «تغيّر، ولا يُسجَّل نصه» حتى يُضاف إلى قاعدة `wb_tasks` في `wb_audit_enrich`.
+- المشاركة (v6_115): يُعاد تعريف `wb_audit_shared_tasks()` و`wb_audit_people()` وحدهما، ويبقيان SECURITY DEFINER ومسحوبَين من كل دور.
+
+`wb_audit_log` جدول آخر: ملخصات نصية تكتبها الواجهة. يبقى كما هو، وليس مصدراً للإثبات.
