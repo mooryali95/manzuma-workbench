@@ -54,6 +54,7 @@ const ASSETS = [
   '/css/views.css',
   '/css/workshops.css',
   '/js/access-model.js',
+  '/js/activity-log-model.js',
   '/js/admin-model.js',
   '/js/admin-tabs-model.js',
   '/js/annual-model.js',

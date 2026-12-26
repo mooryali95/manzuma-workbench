@@ -259,7 +259,7 @@ const TABLE_AR = {
 export const tableAr = (t) => TABLE_AR[t] || t;
 
 /* أسماء الحقول بالعربية لحوار التعارض؛ غير المعروف يظهر بين قوسين */
-const FIELD_AR = {
+export const FIELD_AR = {
   name: 'الاسم', name_ar: 'الاسم', name_en: 'الاسم (English)', title: 'العنوان', description: 'الوصف', notes: 'الملاحظات',
   org_id: 'الكيان', kind: 'النوع', has_finance: 'له مالية',
   status: 'الحالة', stage: 'المرحلة', progress: 'نسبة الإنجاز', priority: 'الأولوية', sort_order: 'الترتيب',

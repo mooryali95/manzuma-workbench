@@ -70,3 +70,24 @@ test('كل جدول wb_* في الترحيلات: مسجَّل أو مستثنى
   assert.deepEqual(undecided, [], 'أضف الجدول إلى المشغّل في ترحيله، أو إلى EXCLUDED بسبب');
   for (const [t, why] of Object.entries(EXCLUDED)) assert.ok(String(why).trim(), `${t} بلا سبب`);
 });
+
+/* أعمدة لا تصل إلى العرض: أعمدة الآلة، وما لا يسمح به الترحيل (القائمتان نفسهما في wb_audit_enrich) */
+const ENRICH = LOG_SQL.slice(LOG_SQL.indexOf('FUNCTION public.wb_audit_enrich('));
+const NOISE = ENRICH.match(/noise CONSTANT text\[\] := ARRAY\[([\s\S]*?)\]/)[1].match(/\w+/g);
+const ALLOW = Object.fromEntries([...ENRICH.matchAll(/WHEN '(wb_\w+)'\s+THEN '\+([\w,]+)'/g)].map(m => [m[1], m[2].split(',')]));
+ALLOW.wb_tasks.push(...ENRICH.match(/rule := rule \|\| ',([\w,]+)'/)[1].split(','));
+
+test('كل جدول مسجَّل له اسم بأربع صيغ، وكل عمود يصل إلى العرض له تسمية أو مخفي', async () => {
+  const m = await import('../js/activity-log-model.js');
+  const cols = columnsByTable();
+  assert.equal(NOISE.length, 14); assert.equal(Object.keys(ALLOW).length, 6);
+  assert.deepEqual(LOGGED.filter(t => m.TABLE_NOUN[t]?.[0]?.length !== 4), []);
+  assert.deepEqual(Object.keys(m.TABLE_NOUN).filter(t => !LOGGED.includes(t)), [], 'اسم لجدول لا يُسجَّل');
+  const bad = [];
+  for (const t of LOGGED) for (const c of cols[t] || []) {
+    if (NOISE.includes(c) || (ALLOW[t] && !ALLOW[t].includes(c)) || m.isHidden(c)) continue;
+    const l = m.fieldName(c);
+    if (l === m.UNKNOWN_FIELD || !/[\u0600-\u06ff]/.test(l)) bad.push(`${t}.${c}`);
+  }
+  assert.deepEqual(bad, [], 'أضف التسمية إلى FIELD_MORE أو أخفه في HIDDEN');
+});
