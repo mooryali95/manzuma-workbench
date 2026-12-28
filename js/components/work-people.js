@@ -55,7 +55,7 @@ export function openPeople(store, item, kind, { after } = {}) {
 export function openFollow(store, item, kind, { after } = {}) {
   const w = WORD[kind], cs = followCouncils(store), now = item.follow_council_id == null ? '' : S(item.follow_council_id);
   const home = S(resolveHome(item, store.full).councilId), first = now || (cs.some(c => S(c.id) === home) ? home : S(cs[0]?.id));
-  openForm({ title: `المجلس المتابع ل${w.the.replace(/^ا/, '')}`, edit: true,
+  openForm({ title: `المجلس المتابع ل${w.the.replace(/^ا/, '')}`, edit: !!now,   /* أول اختيار يُحفظ ولو لم يغيّر المقترح */
     intro: `تنتقل معه المهام التي اختار كتّابها أن تتبع مجلس ${w.the}. المهام الخاصة تبقى خاصة.`,
     fields: [{ name: 'council', label: 'المجلس', type: 'select', value: first, options: [...(now ? [{ value: '', label: `لا مجلس ${w.by}` }] : []), ...cs.map(c => ({ value: S(c.id), label: nm(fixCouncilName(c.name_ar)) }))] }],
     confirm: async (d) => {

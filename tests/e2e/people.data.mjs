@@ -121,6 +121,7 @@ export function kit(base, failures) {
   }
   /* أهداف اللمس: كل زر ورابط وخانة ظاهرة داخل sel بارتفاع 44 أو أكثر (بمساحة الصف أو العنوان) */
   const small = (page, sel) => page.evaluate(s => [...document.querySelectorAll(`${s} :is(button,select,a[href],input:not([type=hidden]))`)].filter(e => e.offsetParent && !e.closest('.rs-crumbs,.wp-name,.rs-dup,dd,.it-sub,.rs-ul')).map(e => {
-    const r = (e.matches('input[type=checkbox]') && e.closest('label') || e).getBoundingClientRect(); return r.height < 43.5 ? `${e.tagName}.${e.className} «${(e.innerText || '').trim().slice(0, 20)}» ${Math.round(r.height)}` : ''; }).filter(Boolean), sel);
+    const r = (e.matches('input[type=checkbox]') && e.closest('label') || e).getBoundingClientRect(), hit = Math.max(r.height, parseFloat(getComputedStyle(e, '::after').height) || 0);   /* الخانة الدائرية مساحتها من ::after */
+    return hit < 43.5 ? `${e.tagName}.${e.className} «${(e.innerText || '').trim().slice(0, 20)}» ${Math.round(r.height)}` : ''; }).filter(Boolean), sel);
   return { state, fail, check, T, over, LS, until, toast, undo, go, open, axe, small };
 }
