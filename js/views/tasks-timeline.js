@@ -27,6 +27,8 @@ import { toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { prefs as P, isObject } from '../prefs.js';
 import { inOneOp } from '../one-op.js';
+import { mayEdit } from '../task-core.js';
+import { reopenWithToast } from '../components/task-done.js';
 
 /* تفضيلات العرض تُتذكّر على الجهاز */
 const PKEY = 'tk_tl';
@@ -301,7 +303,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   };
   const restore = (id) => { for (const x of mates(id, 'move')) { const t = byId.get(x); if (t) place(x, spanOf(t)); } tip.hidden = true; };
   /* v6.52: سحب شريط محدد يحرّك كل المحدد معاً (التحريك فقط؛ تغيير المدة لشريطه وحده) */
-  const mates = (id, mode) => mode === 'move' && tl.sel.has(id) && tl.sel.size > 1 ? [id, ...[...tl.sel].filter(x => x !== id && byId.has(x))] : [id];
+  const mates = (id, mode) => mode === 'move' && tl.sel.has(id) && tl.sel.size > 1 ? [id, ...[...tl.sel].filter(x => x !== id && byId.has(x) && mayEdit(store, byId.get(x)))] : [id];
   const previewAll = (id, mode, d) => {
     const ids = mates(id, mode);
     for (const x of ids.slice(1)) { const t = byId.get(x); if (t) place(x, applyDrag(spanOf(t), mode, d)); }
@@ -310,7 +312,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   };
   const commitMany = async (ids, mode, d) => {
     tip.hidden = true;
-    const rows = ids.map(x => byId.get(x)).filter(Boolean);
+    const rows = ids.map(x => byId.get(x)).filter(t => t && mayEdit(store, t));
     const prevs = rows.map(t => ({ id: String(t.id), p: hasStart ? { start_date: t.start_date ?? null, due_date: t.due_date ?? null } : { due_date: t.due_date ?? null } }));
     try {
       await inOneOp(store, async (s) => { for (const t of rows) await s.taskUpdate(t.id, { ...patchFor(applyDrag(spanOf(t), mode, d), hasStart), is_new: false }); });
@@ -324,7 +326,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
 
   const commit = async (id, next) => {
     const t = byId.get(id);
-    if (!t) return;
+    if (!t || !mayEdit(store, t)) return void restore(id);
     const cur = spanOf(t);
     tip.hidden = true;
     if (cur && cur.start === next.start && cur.end === next.end) return;
@@ -444,8 +446,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
   wrap.addEventListener('focusout', () => { if (!tl.keyPending) tip.hidden = true; });
 
   host.querySelectorAll('[data-tl-undone]').forEach(c => c.addEventListener('change', async () => {
-    try { await store.taskUpdate(c.dataset.tlUndone, { done: false, done_at: null }); refresh(); }
-    catch (err) { toastFail('تحديث المهمة', err); refresh(); }
+    await reopenWithToast(store, c.dataset.tlUndone, refresh);
   }));
 
   /* إنجاز من الخط، وموعد من الدُرج */

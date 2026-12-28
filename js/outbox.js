@@ -9,7 +9,7 @@
  * • المشغّل (runReplay) يأخذ remote والطابور حقناً، فيُختبر في node بطابور في الذاكرة.
  */
 
-import { bySeq, same, coalesce, detectConflict, classifyError, errorText, nextDelay, isBlocked, block, FK_FIELDS } from './outbox-model.js';
+import { bySeq, same, coalesce, detectConflict, classifyError, errorText, goneText, nextDelay, isBlocked, block, FK_FIELDS } from './outbox-model.js';
 const J = (x) => JSON.stringify(x ?? null);
 
 const DB = 'manzuma-outbox', STORE = 'q';
@@ -178,12 +178,12 @@ export async function applyEntry(remote, e) {
     case 'update': {
       if (e.base && remote.fetchRow) {
         const server = await remote.fetchRow(e.table, e.key);
-        if (!server) return { failed: 'السجل حُذف على الخادم' };
+        if (!server) return { failed: goneText(e.table) };
         const diffs = detectConflict(e, server);
         if (diffs && diffs.length) return { conflict: { server, diffs } };
       }
       const row = await remote.update(e.table, e.key, p);
-      if (row == null && remote.fetchRow) return { failed: 'السجل حُذف على الخادم' };
+      if (row == null && remote.fetchRow) return { failed: goneText(e.table) };
       return { ok: true, row };
     }
     case 'remove': {
@@ -276,7 +276,7 @@ export async function runReplay({ outbox, remote, userId = null, refreshAuth = n
       if (cls === 'network') {
         const attempts = (e.attempts || 0) + 1;
         const at = now() + nextDelay(attempts - 1);
-        await outbox.put({ ...e, status: 'pending', attempts, nextAt: at, lastError: errorText(err) });
+        await outbox.put({ ...e, status: 'pending', attempts, nextAt: at, lastError: errorText(err, e.table) });
         res.network = true; res.nextAt = at;
         break;
       } else if (cls === 'auth') {
@@ -284,14 +284,14 @@ export async function runReplay({ outbox, remote, userId = null, refreshAuth = n
         if (refreshAuth) { try { ok = !!(await refreshAuth()); } catch { ok = false; } }
         if (ok) {
           try { r = await applyEntry(remote, e); }
-          catch (err2) { r = { failed: errorText(err2), auth: classifyError(err2, e.op) === 'auth' }; }
+          catch (err2) { r = { failed: errorText(err2, e.table), auth: classifyError(err2, e.op) === 'auth' }; }
         } else {
           await outbox.put({ ...e, status: 'auth', lastError: 'انتهت الجلسة؛ سجّل الدخول ليُرسَل' });
           res.auth = true;
           break;
         }
       } else {
-        r = { failed: errorText(err) };
+        r = { failed: errorText(err, e.table) };
       }
     }
     if (r?.ok) {

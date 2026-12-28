@@ -3,28 +3,44 @@
  * منفصل عن task-actions.js لأن undo.js يستورد queue-actions.js، وهذا يستورد task-actions.js.
  * after يُستدعى بعد الإنجاز وبعد «تراجع». يعيد false إن تعذّر (والرسالة هنا).
  */
-import { finishTask } from '../task-actions.js';
+import { finishTask, reopenTask, freshen } from '../task-actions.js';
+import { sharingOn, isWriter } from '../task-core.js';
 import { offerUndo } from './undo.js';
 import { toastFail } from './toast.js';
 import { count } from '../ar.js';
-import { undoable } from '../one-op.js';
+import { inOneOp, undoable } from '../one-op.js';
 import { gregorian } from '../dates.js';
 
 export async function finishWithToast(store, ids, after) {
   const list = [].concat(ids).map(String), done = [];
+  let all = [];
   try {
     const undo = await undoable(store, async (s) => {   /* عملية واحدة في «سجل المنصة»، و«تراجعها» عملية */
-      const revert = async () => { while (done.length) { await done[done.length - 1].undo(); done.pop(); } };   /* يُستأنف من حيث توقف */
+      const revert = async () => { while (done.length) { await done[done.length - 1].undo(); done.pop(); } freshen(store, all); };   /* يُستأنف من حيث توقف */
       try { for (const id of list) done.push(await finishTask(s, id)); }
       catch (e) { await revert().catch(() => {}); throw e; }   /* لا نصف دفعة بلا تراجع */
+      all = done.slice();
       return revert;
     });
     const t = (store.full.tasks || []).find(x => String(x.id) === list[0]), due = done[0]?.nextDue;
-    if (list.length) offerUndo(list.length > 1 ? `أُنجزت ${count(list.length, 'task')}` : `أُنجزت «${t?.title || ''}»${due ? ` · التالية ${gregorian(due)}` : ''}`, undo, after);
+    const others = sharingOn(store.full) && !store.online && list.some(id => { const x = (store.full.tasks || []).find(r => String(r.id) === id); return x && !isWriter(x, store.myUserId); });
+    if (others) offerUndo('حُفظ الإنجاز على جهازك، ويُرسل حين يعود الاتصال.', undo, after);
+    else if (list.length) offerUndo(list.length > 1 ? `أُنجزت ${count(list.length, 'task')}` : `أُنجزت «${t?.title || ''}»${due ? ` · التالية ${gregorian(due)}` : ''}`, undo, after);
     after?.();
-    return true;
   } catch (e) {
     toastFail('إنجاز المهمة', e); after?.();
     return false;
   }
+  freshen(store, all);   /* خارج try: فشل القراءة لا يقول إن الإنجاز فشل */
+  return true;
+}
+
+/* «أعد فتحها» من قائمة المنجز في أي صفحة */
+export async function reopenWithToast(store, id, after, opts) {
+  let res = null;
+  try { res = await inOneOp(store, (s) => reopenTask(s, id, opts)); }
+  catch (e) { toastFail('تحديث المهمة', e); after?.(); return false; }
+  after?.();
+  freshen(store, res);
+  return true;
 }

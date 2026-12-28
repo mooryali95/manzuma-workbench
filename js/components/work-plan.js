@@ -7,7 +7,7 @@ import { nameText as nm } from '../terms.js';
 import { workSlots, generalPhases, emptyText, plannerText, plannerStateOf, shownRows, phaseRow, taskRow, planRow, KIND_WORD } from '../work-page-model.js';
 import { planSplit } from '../plan-phases.js';
 import { ownTasks, worksUnder, isOpenTask, myTasks } from '../task-core.js';
-import { createWorkTask, editWorkTask, removeTaskWithUndo, reopenTask } from '../task-actions.js';
+import { createWorkTask, editWorkTask, removeTaskWithUndo } from '../task-actions.js';
 import { planAccess, enterPlan } from '../queue-actions.js';
 import { focusKey, uniqueEl } from '../auto-refresh.js';
 import { isDone } from '../health-model.js';
@@ -15,7 +15,7 @@ import { count } from '../ar.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { addPhaseModal, addMilestoneModal, editPhaseModal, deletePhase, donePhase } from '../views/project.js';
-import { finishWithToast } from './task-done.js';
+import { finishWithToast, reopenWithToast } from './task-done.js';
 import { offerUndo } from './undo.js';
 import { toastFail, toastSuccess, toastSticky, friendlyError } from './toast.js';
 import { openForm } from './modal.js';
@@ -250,7 +250,7 @@ async function tick(p, box) {
   let first = true;
   const after = () => { repaint(p.id); if (!first) back(); first = false; };   /* الثانية بعد «تراجع» */
   try {
-    if (kind === 'task' && !box.checked) { await reopenTask(p.store, id); toastSuccess('عادت المهمة مفتوحة'); }
+    if (kind === 'task' && !box.checked) { if (await reopenWithToast(p.store, id)) toastSuccess('عادت المهمة مفتوحة'); }
     else if (kind === 'task') await finishWithToast(p.store, id, after);
     else { await doneAction(p, id, back); }
   } catch (err) { toastFail(kind === 'task' ? 'تحديث المهمة' : 'إنجاز التكليف', err); }

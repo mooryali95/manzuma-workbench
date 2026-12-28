@@ -5,6 +5,7 @@
  * والتراجع store.undoStructure.
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { writtenTasks } from '../task-core.js';
 import { planGraduation, candidates, foundingCandidate, isGraduated, RELATIONS, RELATION_LABEL } from '../graduation-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { toastUndo, toastFail, toastError } from './toast.js';
@@ -34,7 +35,7 @@ export function graduatedBadgeHtml(store, product) {
 
 export function openGraduationWizard(store, product, after) {
   const full = store.full;
-  const cand = candidates(full, product.id);
+  const cand = candidates(full, product.id, { tasks: writtenTasks(store) });
   const foundingId = foundingCandidate(full, product);
   const founding = (full.councils || []).find(c => S(c.id) === S(foundingId));
   const st = { step: 1, name: '', relation: 'born_from', template: true, moveFounding: false,
@@ -64,7 +65,7 @@ export function openGraduationWizard(store, product, after) {
   back.addEventListener('click', close);
 
   const plan = () => planGraduation(full, product.id, { name: st.name, relation: st.relation, template: st.template,
-    foundingCouncilId: st.moveFounding ? foundingId : null, moveWorkIds: [...st.works], moveTaskIds: [...st.tasks], orgTasks });
+    foundingCouncilId: st.moveFounding ? foundingId : null, moveWorkIds: [...st.works], moveTaskIds: [...st.tasks], orgTasks, tasks: writtenTasks(store) });
 
   const steps = ['الاسم والعلاقة', 'الهيكل', 'ما ينتقل', 'المعاينة'];
   function body() {

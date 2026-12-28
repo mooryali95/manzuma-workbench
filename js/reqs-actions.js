@@ -11,6 +11,7 @@ import { uid } from './models.js';
 import { completionNote, syncCompletion } from './completion-sync.js';
 import { writeIn } from './queue-actions.js';
 import { inOneOp } from './one-op.js';
+import { isWriter } from './task-core.js';
 
 const nowIso = () => new Date().toISOString();
 const T = 'council_reqs';
@@ -126,7 +127,7 @@ export async function removeReq(store, council, req, { after } = {}) {
     guard(store, council, 'متطلبات المجلس');
     /* المهمة المفتوحة المرتبطة تُحذف معه، وتعود بالتراجع */
     const task = req.task_id || req.row?.task_id ? (store.full?.tasks || []).find(t => String(t.id) === String(req.row?.task_id ?? req.task_id)) : null;
-    const openTask = task && !task.done ? { ...task } : null;
+    const openTask = task && !task.done && isWriter(task, store.myUserId) ? { ...task } : null;   /* مهمة كتبها غيري تبقى */
     await store.actUpdate(T, req.id, { deleted_at: nowIso() }, `حذف «${req.title}» من «${fixCouncilName(council.name_ar)}»`);
     if (openTask) await store.taskRemove(openTask.id);
     await audit(store, 'req_remove', council, `حذف المتطلب «${req.title}» من «${fixCouncilName(council.name_ar)}»${openTask ? ' ومهمته المفتوحة' : ''}`);

@@ -4,6 +4,7 @@
  */
 import { freshPlan, freshOps, freshSummary, freshBatchId } from './fresh-start-model.js';
 import { importPlan, importSummary } from './library-model.js';
+import { myTasks, writtenTasks } from './task-core.js';
 import { flatWorkPlan } from './portfolio-model.js';
 import { uid } from './models.js';
 import { inOneOp } from './one-op.js';
@@ -15,7 +16,7 @@ export async function freshStart(store, today) {
   if (!store.lifecycleEnabled) throw new Error('يحتاج ترحيل دورة الحياة (v6.64)');
   store.assertOnline('fresh');
   if (store.pendingWrites > 0) throw Object.assign(new Error('لديك تعديلات بانتظار الإرسال؛ أرسلها أو احسمها قبل البداية الجديدة'), { code: 'OUTBOX_PENDING' });
-  const plan = freshPlan(store.full);
+  const plan = freshPlan(store.full, { tasks: myTasks(store) });
   if (plan.empty) return null;
   const batch = freshBatchId(store.full, today);
   await inOneOp(store, async (s) => {
@@ -30,7 +31,7 @@ async function copyFromLibrary(store, entry, { portfolioId, lineId = null, take 
   store.assertWrite();
   const pf = (store.full?.portfolios || []).find(p => String(p.id) === String(portfolioId) && !p.deleted_at);
   if (!pf) throw new Error('اختر المحفظة');
-  const plan = importPlan(store.full, entry, { take, makeId: (t) => uid(t === 'concepts' ? 'cn' : t === 'project_phases' ? 'ph' : 'itm') });
+  const plan = importPlan(store.full, entry, { take, tasks: writtenTasks(store), makeId: (t) => uid(t === 'concepts' ? 'cn' : t === 'project_phases' ? 'ph' : 'itm') });
   const lib = !!store.full?.features?.library;   /* قبل ترحيل v6_96 لا عمود imported_from */
   const strip = (f) => { if (lib) return f; const { imported_from, ...r } = f; return r; };
   const created = [];

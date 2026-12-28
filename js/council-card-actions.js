@@ -16,6 +16,7 @@ import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
 import { dualDate, riyadhToday, addDays } from './dates.js';
 import { inOneOp } from './one-op.js';
+import { writtenTasks } from './task-core.js';
 
 export const canActOn = (store, council) => !!store?.tasksEnabled && canEditSeats(store, council);
 
@@ -32,7 +33,7 @@ async function requestCompletionForIn(store, councils, { after } = {}) {
   if (!mine.length) { toastError('لا تملك صلاحية الكتابة في هذا المجلس'); return null; }
   const today = riyadhToday(), gov = !!store.full.features?.governance;
   const plan = mine.map(c => councilCard(store.full, c, { today, seatsOn: seatsOn(store), reqsOn: reqsOn(store) }))
-    .map(card => ({ card, items: completionItems(card), title: completionTaskTitle(card), open: (store.full.tasks || []).find(t => isCompletionTask(t, card)) || null }))
+    .map(card => ({ card, items: completionItems(card), title: completionTaskTitle(card), open: writtenTasks(store).find(t => isCompletionTask(t, card)) || null }))
     .filter(p => !p.items.empty);
   if (!plan.length) { toastSuccess(mine.length === 1 ? 'المجلس مكتمل' : 'كل المجالس مكتملة'); return null; }
   if (store.online === false) { toastError('دون اتصال: «اطلب الإكمال» يحتاج الاتصال'); return null; }
@@ -114,7 +115,7 @@ export function scheduleMeeting(store, card, { after } = {}) {
       if (date < riyadhToday()) { toastError('اختر اليوم أو تاريخاً بعده'); return false; }
       try {
         store.assertOnline?.('جدولة الاجتماع');
-        const prev = (store.full.tasks || []).find(t => isMeetingTask(t, council.id) && !t.done);
+        const prev = writtenTasks(store).find(t => isMeetingTask(t, council.id) && !t.done);
         let undo;
         if (prev) {
           const before = prev.due_date ?? null;

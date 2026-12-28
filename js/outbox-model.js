@@ -137,6 +137,7 @@ export function detectConflict(entry, serverRow) {
   const out = [];
   for (const f of Object.keys(entry.payload || {})) {
     if (!(f in (b.fields || {}))) continue;
+    if (f === 'done_at' && entry.table === 'tasks' && 'done' in entry.payload && !!serverRow.done === !!entry.payload.done) continue;   /* أنجزها اثنان: الوقت وحده ليس تعارضاً */
     const theirs = serverRow[f] ?? null;
     if (!sameValue(theirs, b.fields[f]) && !sameValue(theirs, entry.payload[f])) out.push({ field: f, mine: entry.payload[f], base: b.fields[f], theirs });
   }
@@ -162,10 +163,12 @@ export function classifyError(e, op = null, online = true) {
   if (status === 0 || status === 408 || status === 429 || status >= 500) return 'network';
   return 'fatal';
 }
-export function errorText(e) {
+/* السجل غاب عن الخادم. المهمة قد تكون باقية عند كاتبها وانتهت مشاركتها */
+export const goneText = (table) => (table === 'tasks' ? 'لم تعد هذه المهمة متاحة لك.' : 'السجل حُذف على الخادم');
+export function errorText(e, table = null) {
   const code = String(e?.code ?? ''), status = Number(e?.status ?? NaN);
   if (status === 403 || code === '42501' || /row-level security/i.test(String(e?.message))) return 'لا تملك صلاحية هذا التعديل الآن';
-  if (code === 'PGRST116') return 'السجل حُذف على الخادم';
+  if (code === 'PGRST116') return goneText(table);
   return String(e?.message || e || 'خطأ غير معروف').slice(0, 200);
 }
 
@@ -240,7 +243,8 @@ export function defaultsFor(table, now = new Date().toISOString()) {
 }
 
 /* المراجع (FK) في حمولة الإنشاء والتعديل: ما يعتمد على مفتاح فاشل يُحجب معه */
-export const FK_FIELDS = ['org_id', 'council_id', 'portfolio_id', 'portfolio_override_id', 'concept_id', 'formation_id', 'parent_id', 'parent_item_id', 'brand_id', 'link_id', 'item_id', 'individual_id', 'entity_id', 'assignee_individual_id', 'depends_on_phase_id'];
+export const FK_FIELDS = ['org_id', 'council_id', 'portfolio_id', 'portfolio_override_id', 'concept_id', 'formation_id', 'parent_id', 'parent_item_id', 'brand_id', 'link_id', 'item_id', 'individual_id', 'entity_id', 'assignee_individual_id', 'depends_on_phase_id',
+  'responsible_id', 'follow_council_id', 'phase_id', 'share_person_id'];   /* v6_115 */
 export function refsOf(entry) {
   const p = ['create', 'update'].includes(entry.op) ? entry.payload : (entry.op || '').startsWith('member') || (entry.op || '').startsWith('fent') ? entry.payload : null;
   if (!p) return [];

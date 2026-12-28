@@ -4,7 +4,7 @@
  */
 import { nextOccurrence, dbSource } from './tasks-model.js';
 import { spanOf, addDays, duePatch } from './task-timeline-model.js';
-import { isOpenTask } from './task-core.js';
+import { isOpenTask, isWriter, sharingOn } from './task-core.js';
 import { softFail } from './soft-fail.js';
 
 const find = (store, id) => (store.full?.tasks || []).find(t => String(t.id) === String(id));
@@ -12,7 +12,9 @@ const directory = (full) => (full?.features?.governance ? (full.individuals || [
 /* المحذوف من الدليل يرفضه المتجر معرّفاً، فيبقى اسمه نصاً ولا تتعطل المتكررة */
 const inDirectory = (full, id) => !full?.features?.governance || directory(full).some(p => String(p.id) === String(id));
 
-/* المهمة التالية للمتكررة، أو null */
+/* معرّف التالية من أصلها وموعدها (مرآة wb_tasks_next_for_writer): إنجازان لمهمة واحدة لا يولّدان تاليتين */
+export const nextIdOf = (id, due) => `${String(id).split('~')[0]}~${String(due).replace(/-/g, '')}`;
+/* المهمة التالية للمتكررة، أو null. مع المشاركة: يراها من يرى الأصل، وعلى مرحلته */
 function nextRec(store, t) {
   if (!t.recur || !store.taskPriorityEnabled) return null;
   const due = nextOccurrence(t.due_date, t.recur), span = spanOf(t);   /* v6.44: التالية تحمل مدة الأصل */
@@ -23,31 +25,61 @@ function nextRec(store, t) {
     ...(t.pf_kind ? { pf_kind: t.pf_kind } : {}),
     ...(t.assignee_individual_id && inDirectory(store.full, t.assignee_individual_id) ? { assignee_individual_id: t.assignee_individual_id } : {}),
     assignee: t.assignee || null, source: dbSource(t), priority: Number(t.priority) || 2,
-    recur: t.recur, due_date: due, is_new: false
+    recur: t.recur, due_date: due, is_new: false,
+    ...(sharingOn(store.full) ? {
+      id: nextIdOf(t.id, due), history: [{ at: new Date().toISOString(), text: 'التالية لمهمة متكررة', next_of: String(t.id) }],
+      ...(t.phase_id ? { phase_id: t.phase_id } : {}),
+      ...(t.follow_work ? { follow_work: true } : t.follow_council_id ? { follow_council_id: t.follow_council_id } : {}),
+      ...(t.share_person_id && inDirectory(store.full, t.share_person_id) ? { share_person_id: t.share_person_id } : {})
+    } : {})
   };
 }
 
-/* التراجع عن الإنجاز: التالية تُحذف ما بقيت مفتوحة، ثم تعود المهمة. ما حُذف أو أُنجز منذئذٍ يُترك */
-export async function reopenTask(store, id, { before = {}, nextId = null } = {}) {
-  if (nextId && isOpenTask(find(store, nextId))) await store.taskRemove(nextId);
+/* التالية التي ولّدتها هذه المهمة، كتبتُها ولم يمسّها أحد: updated_at كما وُلدت */
+const untouchedNext = (store, id) => (store.full?.tasks || []).find(t => isOpenTask(t) && isWriter(t, store.myUserId)
+  && (t.history || []).some(h => h?.next_of != null && String(h.next_of) === String(id)) && t.updated_at != null && Date.parse(t.updated_at) === Date.parse(t.created_at));
+
+/* إعادة الفتح من كل مكان: التالية تُحذف ما بقيت مفتوحة، ثم تعود المهمة. ما حُذف أو أُنجز منذئذٍ يُترك.
+   مهمة غيري: done وحده، والخادم يحذف تاليتها. بلا nextId (من قائمة المنجز، وnull يعني لا تالية) تُحذف تالية هذه المهمة التي لم تُمس */
+export async function reopenTask(store, id, { before = {}, nextId } = {}) {
+  const t = find(store, id);
+  if (t && !isWriter(t, store.myUserId)) { await store.taskUpdate(id, { done: false, done_at: null }); return { reload: !!t.recur }; }
+  const next = nextId === undefined ? untouchedNext(store, id) : nextId && find(store, nextId);
+  if (next && isOpenTask(next)) await store.taskRemove(next.id);
   if (find(store, id)) await store.taskUpdate(id, { done: false, done_at: null, ...before });
+  return { reload: false };
 }
 
-/* يعيد { undo, nextDue, nextId, before }. إن تعذّرت التالية عادت المهمة مفتوحة وأُبلغ الخطأ، فلا تنقطع السلسلة بصمت */
+/* يعيد { undo, nextDue, nextId, before, reload }. إن تعذّرت التالية عادت المهمة مفتوحة وأُبلغ الخطأ، فلا تنقطع السلسلة بصمت.
+   مهمة كتبها غيري: يُرسل الإنجاز وحده، والخادم يولّد تاليتها لكاتبها. reload: على الخادم ما لم يصل (يقرؤه freshen) */
 export async function finishTask(store, id) {
   const t = find(store, id);
   if (!t) throw new Error('المهمة غير موجودة');
-  if (t.done) return { undo: async () => {}, nextDue: null, nextId: null, before: null };
+  if (t.done) return { undo: async () => {}, nextDue: null, nextId: null, before: null, reload: false };
+  const done_at = new Date().toISOString();
+  if (!isWriter(t, store.myUserId)) {
+    await store.taskUpdate(id, { done: true, done_at });
+    return { undo: () => reopenTask(store, id), nextDue: null, nextId: null, before: { done: false, done_at: null }, reload: !!t.recur };
+  }
   const before = { done: false, done_at: t.done_at ?? null, is_new: !!t.is_new };
   const rec = nextRec(store, t);
-  await store.taskUpdate(id, { done: true, done_at: new Date().toISOString(), is_new: false });
-  let next = null;
-  if (rec) {
+  await store.taskUpdate(id, { done: true, done_at, is_new: false });
+  let next = null, reload = false;
+  if (rec && !(rec.id && find(store, rec.id))) {
     try { next = await store.taskCreate(rec); }
-    catch (e) { await store.taskUpdate(id, before).catch(softFail('task:rollback')); throw e; }
+    catch (e) {
+      /* 23505: وُلدت التالية نفسها من جهاز آخر أو من الخادم. الإنجاز صحيح، ولا يحذفها «تراجع» هذا */
+      if (rec.id && e?.code === '23505') reload = true;
+      else { await store.taskUpdate(id, before).catch(softFail('task:rollback')); throw e; }
+    }
   }
   const nextId = next ? String(next.id) : null;
-  return { undo: () => reopenTask(store, id, { before, nextId }), nextDue: next ? rec.due_date : null, nextId, before };
+  return { undo: () => reopenTask(store, id, { before, nextId }), nextDue: next ? rec.due_date : null, nextId, before, reload };
+}
+/* بعد إنجاز ولّد الخادم تاليته: قراءة واحدة حين يوجد اتصال. فشلها لا يمس الإنجاز */
+export function freshen(store, results) {
+  if (![].concat(results).some(r => r?.reload) || !store.online) return null;
+  return store.reload().catch(softFail('task:next'));
 }
 
 /* المسؤول بالاسم؛ المطابق لفرد واحد في الدليل يُربط به */

@@ -24,6 +24,7 @@
 import { restorable, NEW_TABLES, NEW_TBL, RESTORE_AFTER, INSERT_ONLY, restorePlan, newRealtimeTables } from './realtime-tables.js';   /* G */
 import { hexOf } from '../baseline-model.js';   /* v6.85 */
 import { DataAdapter } from './adapter.js';
+import { goneText } from '../outbox-model.js';
 import { SUPABASE } from '../../config.js';
 import { opClient } from '../one-op.js';   /* «سجل المنصة»: معرّف العملية */
 import { AMOUNTS_ENABLED } from '../finance-model.js';   /* v6.76 */
@@ -509,27 +510,22 @@ export class SupabaseAdapter extends DataAdapter {
     const dbTbl = TBL[table];
     if (!dbTbl) throw new Error('Unknown table: ' + table);
     const { data, error } = await this.client.from(dbTbl).update(patch).eq('id', id).select().single();
-    if (error) throw error;
+    if (error) throw table === 'tasks' && error.code === 'PGRST116' ? Object.assign(new Error(goneText('tasks')), { code: error.code }) : error;
     return data;
   }
 
   async remove(table, id) {
-    /* Soft-delete for concepts & items to preserve history */
-    if (table === 'concepts') {
-      const { error } = await this.client.from('wb_concepts').update({ is_active:false }).eq('id', id);
-      if (error) throw error;
-      return true;
-    }
-    if (ITEM_KIND[table]) {
-      const { error } = await this.client.from('wb_items').update({ is_active:false }).eq('id', id);
-      if (error) throw error;
-      return true;
-    }
-    /* Hard delete for everything else (individuals, entities, formations, phases…) */
-    const dbTbl = TBL[table];
+    const dbTbl = ITEM_KIND[table] ? 'wb_items' : TBL[table];
     if (!dbTbl) throw new Error('Unknown table: ' + table);
-    const { error } = await this.client.from(dbTbl).delete().eq('id', id);
+    /* Soft-delete for concepts & items to preserve history; hard delete for everything else (individuals, entities, formations, phases…) */
+    const soft = table === 'concepts' || !!ITEM_KIND[table], q = this.client.from(dbTbl);
+    const { data, error } = await (soft ? q.update({ is_active:false }) : q.delete()).eq('id', id).select('id');
     if (error) throw error;
+    /* لم يُحذف شيء: ما زال قائماً ← لا صلاحية، ولا يُقال «حُذف». وما غاب من قبل فقد حُذف */
+    if (Array.isArray(data) && !data.length) {
+      const row = await this.fetchRow(table, id);
+      if (row && !(soft && row.is_active === false)) throw Object.assign(new Error('لم يُحذف: لا تملك صلاحية حذف هذا السجل'), { code: '42501' });
+    }
     return true;
   }
 
@@ -1243,7 +1239,12 @@ export class SupabaseAdapter extends DataAdapter {
     await up('wb_formation_entities', snap.formation_entities, 'formation_id,entity_id');
     await up('wb_project_phases', snap.project_phases);
     /* G: جداول v6_98..v6_103 (بعد آبائها) */
-    for (const t of RESTORE_AFTER) if (has(t)) await up(NEW_TBL[t], restorable(t, snap[t]), 'id', INSERT_ONLY.has(t));   /* السجل: on conflict do nothing */
+    for (const t of RESTORE_AFTER) if (has(t) && t === 'person_accounts') {   /* من رُبط من قبل يبقى على ربطه، والحساب الذي لم يعد موجوداً لا يوقف الاستعادة */
+      const { data: now } = await c.from('wb_person_accounts').select('individual_id, user_id');
+      const taken = new Set((now || []).flatMap(r => [String(r.individual_id), String(r.user_id)]));
+      const rows = (snap.person_accounts || []).filter(r => !taken.has(String(r.individual_id)) && !taken.has(String(r.user_id))).map(({ individual_id, user_id }) => ({ individual_id, user_id }));
+      await up('wb_person_accounts', rows, 'individual_id', true).catch(e => { counts.wb_person_accounts = 0; console.warn('person accounts skipped:', e.message); });
+    } else if (has(t)) await up(NEW_TBL[t], restorable(t, snap[t]), 'id', INSERT_ONLY.has(t));   /* السجل: on conflict do nothing */
     return counts;
   }
 

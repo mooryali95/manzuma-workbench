@@ -60,7 +60,7 @@ export function parentOrgOf(full, product) {
 }
 
 /* المرشحون للنقل: أعمال المنتج ومهامه، والافتراضي المحدد: المفتوح منها */
-export function candidates(full, productId) {
+export function candidates(full, productId, { tasks: written = full?.tasks } = {}) {
   const f = full || {};
   const works = [];
   for (const t of WORK_TABLES) for (const w of f[t] || []) {
@@ -68,7 +68,7 @@ export function candidates(full, productId) {
     if (resolveHome(w, f).productId !== S(productId)) continue;
     works.push({ id: S(w.id), table: t, name: w.name || w.name_ar || '', done: isWorkDone(w), kind: pfKind(f, resolveHome(w, f).portfolioId) || 'founding' });
   }
-  const tasks = (f.tasks || []).filter(t => t.link_level === 'item' && S(t.link_id) === S(productId) && !t.deleted_at)
+  const tasks = (written || []).filter(t => t.link_level === 'item' && S(t.link_id) === S(productId) && !t.deleted_at)
     .map(t => ({ id: S(t.id), name: t.title || t.name || '', done: !!t.done }));
   return { works, tasks };
 }
@@ -89,7 +89,7 @@ export function planGraduation(full, productId, opts = {}) {
   const uid = opts.uid || defUid;
   const now = opts.now || new Date().toISOString();
   const parent = parentOrgOf(f, product);
-  const cand = candidates(f, productId);
+  const cand = candidates(f, productId, { tasks: opts.tasks || f.tasks });   /* opts.tasks: ما كتبه المستخدم وحده */
   /* المراجعة: نقل المجلس التأسيسي اختيار صريح فقط (الافتراضي لا نقل) لأنه ينقل كل ما فيه، والمنتج نفسه إن كان موطنه */
   const foundingId = opts.foundingCouncilId ? S(opts.foundingCouncilId) : null;
   const founding = foundingId ? find(f.councils, foundingId) : null;

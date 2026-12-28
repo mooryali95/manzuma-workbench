@@ -30,13 +30,14 @@ import { flatWorkPlan } from './portfolio-model.js';
 import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, councilOf, normRetention, nameOf, retentionFor } from './trash-model.js';
 import * as pm from './pm-model.js';
 import { inOneOp } from './one-op.js';
+import { sharingOn, writtenTasks } from './task-core.js';
 import { lifeOf, ownStatus, statusPatch, restoredStatus } from './lifecycle-model.js';
 import { prefs } from './prefs.js';
 import { softFail } from './soft-fail.js';
 import { ITEM_KIND_AR, ITEM_KIND_TABLE, TABLE_KIND_AR } from './labels.js';
 import * as auditSum from './audit-summary.js';
 import { buildMembers, diffMembers, activeBaseline, toLegacyChanges } from './baseline-model.js';   /* v6.90 (م6) */
-import { NEW_DB_TABLE, NEW_TBL } from './data/realtime-tables.js';   /* G */
+import { NEW_DB_TABLE, NEW_TBL, restoreShape } from './data/realtime-tables.js';   /* G */
 import { isLiveOrg } from './level-model.js';   /* S4 */
 
 /* v6.1: المجلس الافتراضي — كل سجل بلا council_id ينتمي إليه
@@ -56,7 +57,16 @@ const DB_TABLE = {
   ...NEW_DB_TABLE   /* G: جداول v6_98..v6_103 (المقاعد، سجل الانتماء، المتطلبات، البراند، الورش، الروابط) */
 };
 const NEW_SOFT = new Set(Object.values(NEW_DB_TABLE));
+/* v6_115: من يرى المهام تغيّر (مجلس العمل المتابع، أو خيار المجلس، أو ربط حساب). لا يصل حدث المهمة لمن لم يكن يراها، فتلزم قراءة كاملة */
+function audienceOf(full, p) {
+  if (!sharingOn(full)) return '';
+  const id = String(p?.new?.id ?? p?.old?.id ?? ''), at = (ts) => ts.flatMap(t => full[t] || []).find(r => String(r.id) === id);
+  if (p?.table === 'wb_items') return String(at(ITEM_TABLES)?.follow_council_id ?? '');
+  if (p?.table === 'wb_councils') return String(!!at(['councils'])?.members_see_tasks);
+  return p?.table === 'wb_person_accounts' ? JSON.stringify((full.person_accounts || []).map(r => [r.individual_id, r.user_id])) : '';
+}
 const rowKey = (table, r) =>
+  table === 'person_accounts'   ? String(r.individual_id) :
   table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
   table === 'formation_entities' ? `${r.formation_id}|${r.entity_id}` :
   table === 'orbit_stages'       ? String(r.key) : String(r.id);
@@ -1468,12 +1478,15 @@ export class Store {
     };
     const ok = await this.adapter.subscribe((payload) => {
       let changed;
-      try { changed = this.applyRemote(payload); }
+      const was = audienceOf(this.full, payload);
+      try { changed = this.applyRemote(payload); if (changed === true && was !== audienceOf(this.full, payload)) changed = null; }
       catch (e) { console.warn('realtime patch failed, full reload:', e.message); changed = null; }
       if (changed === false) return;              /* صدى أو لا جديد */
+      if (changed === null) this._rtFull = true;   /* حدث لاحق في المهلة نفسها لا يلغي التحميل الكامل */
       clearTimeout(this._rtTimer);
       this._rtTimer = setTimeout(async () => {
-        if (changed === null) {                   /* حدث غير معروف: تحميل كامل احتياطي */
+        const full = this._rtFull; this._rtFull = false;
+        if (full) {                   /* حدث غير معروف: تحميل كامل احتياطي */
           try { const raw = await this.adapter.loadAll(); this.full = migrate(raw); this._reapply(); }
           catch (e) { console.warn('realtime reload failed:', e.message); return; }
         }
@@ -1544,6 +1557,7 @@ export class Store {
     const data = structuredClone(this.full);   /* v6.1: كل المجالس */
     delete data.baselines;   /* history stays server-side */
     delete data.audit_log;
+    if (sharingOn(this.full) && data.tasks) data.tasks = structuredClone(writtenTasks(this));   /* مهام غيري ليست نسختي، ولا تُستعاد باسمي */
     return {
       meta: {
         app: 'manzuma-workbench',
@@ -1560,7 +1574,7 @@ export class Store {
       throw new Error('ملف غير صالح — ليس نسخة احتياطية من الورشة');
     }
     this.markLocalWrite();
-    const counts = await this.adapter.importSnapshot(parsed.data);
+    const counts = await this.adapter.importSnapshot(restoreShape(parsed.data, { sharing: sharingOn(this.full), owner: this.auth ? !!this.auth.isOwner : true }));
     await this.reload();
     return counts;
   }

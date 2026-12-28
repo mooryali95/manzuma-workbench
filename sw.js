@@ -187,6 +187,7 @@ const ASSETS = [
   '/js/council-card-actions.js',
   '/js/council-card-model.js',
   '/js/council-data.js',
+  '/js/council-gate.js',
   '/js/council-page-model.js',
   '/js/created-by-model.js',
   '/js/crumbs-model.js',

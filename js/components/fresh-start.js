@@ -10,6 +10,7 @@ import { confirmDiff } from './impact-dialog.js';
 import { exportBackup } from './data-tools.js';
 import { riyadhToday, dualDate } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { myTasks } from '../task-core.js';
 import { freshPlan, freshSummary, freshBatches, confirmFresh, FRESH_WORD, UNDO_DAYS } from '../fresh-start-model.js';
 import { ownStatus } from '../lifecycle-model.js';
 import { freshStart } from '../fresh-actions.js';
@@ -20,7 +21,7 @@ export const refName = (today) => `مرجع ما قبل البداية الجد�
 export function freshStartHtml(store) {
   if (!isOwnerOf(store)) return '';
   const today = riyadhToday();
-  const plan = freshPlan(store.full || {});
+  const plan = freshPlan(store.full || {}, { tasks: myTasks(store) });
   const batches = freshBatches(store.full || {}, today);
   const off = !store.online;
   const life = store.lifecycleEnabled;
@@ -48,7 +49,7 @@ export function wireFreshStart(root, store, again) {
 }
 
 function startFlow(store, again) {
-  const plan = freshPlan(store.full || {});
+  const plan = freshPlan(store.full || {}, { tasks: myTasks(store) });
   if (plan.empty) return;
   openForm({ title: 'البداية الجديدة', danger: true, confirmLabel: 'معاينة الأثر…',
     intro: `<p>${esc(freshSummary(plan))}</p><ol class="fs-steps"><li>لقطة مختومة لكل مجلس (مرجع للقراءة في «اللقطات»).</li><li>ملف احتياطي كامل يُنزَّل إلى جهازك.</li><li>أرشفة المحتوى في دفعة واحدة، تُسترجع كاملة خلال ${UNDO_DAYS} يوماً.</li></ol>`,

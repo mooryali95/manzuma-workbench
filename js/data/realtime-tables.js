@@ -13,6 +13,7 @@ export const NEW_TABLES = [
   { table: 'resource_orgs', db: 'wb_resource_orgs', feature: 'governance' },
   { table: 'council_terms', db: 'wb_council_terms', feature: 'governance' },
   { table: 'council_orgs', db: 'wb_council_orgs', feature: 'governance' },
+  { table: 'person_accounts', db: 'wb_person_accounts', feature: 'sharing' },   /* v6_115: حساب الفرد. إن تعذّر تحميله فلا حسابات مرتبطة، ولا تُطفأ ميزة */
   { table: 'workshops',            db: 'wb_workshops',            feature: 'workshops' },      /* W1 (v6_98) */
   { table: 'item_links',           db: 'wb_item_links',           feature: 'itemLinks' },      /* S-2 (v6_99) */
   { table: 'council_seats',        db: 'wb_council_seats',        feature: 'councilSeats' },   /* U3 (v6_100) */
@@ -35,9 +36,30 @@ export const newRealtimeTables = (features = {}) => NEW_TABLES.filter(t => featu
    ثم يُرقَّع brand_id للمجالس. والكيانات وأنواع المجالس والمحافظ قبل الجميع (org_id/kind، وقوالب المتطلبات) */
 export const RESTORE_HEAD = ['orgs', 'council_kinds', 'portfolio_kinds'];
 /* أسطر السجل تاريخ لا يُعدَّل: إدراج بلا تحديث (on conflict do nothing) */
-export const INSERT_ONLY = new Set(['affiliation_log', 'council_terms']);
+export const INSERT_ONLY = new Set(['affiliation_log', 'council_terms', 'person_accounts']);
 /* سجلات الدورات السابقة والحالية يحميها الخادم. تسمح الاستعادة بخطط الدورات المقبلة فقط. */
 export const restorable = (t, rows) => t === 'council_terms' ? (rows || []).filter(r => r.state === 'planned') : rows;
+/* v6_115: ما لا يعود من النسخة الاحتياطية كما هو. follow_prev_id يكتبه الخادم وحده، والمجلس المتابع يعود إن كان حياً.
+   غير المالك لا يكتب المجلس المتابع ولا فتح المهام للأعضاء ولا سطور انتماء الكيانات ولا ربط الحسابات، فتبقى على ما هي في القاعدة.
+   وقبل الترحيل لا ترسل أعمدته */
+const SHARE_COLS = { items: ['responsible_id', 'team_ids', 'follow_council_id'], councils: ['members_see_tasks'], individuals: ['job_title'], resource_orgs: ['seat_prev'], affiliation_log: ['org_id'] };
+export function restoreShape(snap = {}, { sharing = false, owner = true } = {}) {
+  const ITEMS = ['products', 'initiatives', 'projects'], out = { ...snap };
+  const has = (rows, k) => (rows || []).some(r => r && k in r);
+  const drop = (t, keys) => { if (keys.some(k => has(out[t], k))) out[t] = out[t].map(r => Object.fromEntries(Object.entries(r).filter(([k]) => !keys.includes(k)))); };
+  const live = new Set((snap.councils || []).filter(c => !c.deleted_at).map(c => String(c.id)));
+  for (const t of ITEMS) {
+    drop(t, ['follow_prev_id', ...(sharing ? (owner ? [] : ['follow_council_id']) : SHARE_COLS.items)]);
+    if (has(out[t], 'follow_council_id')) out[t] = out[t].map(r => (r.follow_council_id != null && !live.has(String(r.follow_council_id)) ? { ...r, follow_council_id: null } : r));
+  }
+  if (!sharing || !owner) {
+    if (has(out.affiliation_log, 'org_id')) out.affiliation_log = out.affiliation_log.filter(r => r.org_id == null);
+    drop('councils', SHARE_COLS.councils);
+    if (out.person_accounts) out.person_accounts = [];
+  }
+  if (!sharing) for (const t of ['individuals', 'resource_orgs', 'affiliation_log']) drop(t, SHARE_COLS[t]);
+  return out;
+}
 /* ترتيب الاستعادة الكامل لمجموعة جداول (مساعد للاختبار وللمحوّلين) */
 export function restorePlan(snap = {}) {
   const steps = [...RESTORE_HEAD.map(t => ({ table: t }))];
@@ -47,5 +69,6 @@ export function restorePlan(snap = {}) {
   steps.push({ table: 'individuals' }, { table: 'entities' }, { table: 'workshops' });
   return steps;
 }
+/* resource_orgs قبل council_seats: مشغّل المقعد المثبت يكتب انتماءً (v6_115)، فيسبقه المستعاد. وperson_accounts بعد الأفراد وإدراج وحده */
 /* req_templates قبل council_reqs (template_id)، وbrand_relation_kinds قبل brand_orgs (relation_kind) */
-export const RESTORE_AFTER = ['council_seats', 'resource_orgs', 'council_terms', 'council_orgs', 'req_templates', 'council_reqs', 'brand_relation_kinds', 'brand_orgs', 'brand_stages', 'affiliation_log', 'item_links', 'annual_plans', 'annual_targets', 'annual_links'];
+export const RESTORE_AFTER = ['person_accounts', 'resource_orgs', 'council_seats', 'council_terms', 'council_orgs', 'req_templates', 'council_reqs', 'brand_relation_kinds', 'brand_orgs', 'brand_stages', 'affiliation_log', 'item_links', 'annual_plans', 'annual_targets', 'annual_links'];

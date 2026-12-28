@@ -87,7 +87,7 @@ export function councilTasks(full, councilId, { today = '', card = null, me = nu
   const cid = S(councilId);
   const own = [];
   for (const t of full?.tasks || []) {
-    if (!isOpenTask(t) || !isMine(t, me) || t.link_level !== 'council' || S(t.link_id) !== cid) continue;
+    if (!isOpenTask(t) || !isMine(t, me, full) || t.link_level !== 'council' || S(t.link_id) !== cid) continue;
     if (S(t.id) === S(card?.meeting?.taskId)) continue;
     const due = dueOf(t);
     own.push({ id: S(t.id), title: t.title || 'مهمة', due, late: !!today && isLateTask(t, today), assignee: t.assignee || '', completion: isCompletionTask(t, card) });

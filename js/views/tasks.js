@@ -30,8 +30,8 @@ import { openLinkPicker } from '../components/link-picker.js';
 import { linkIndex, searchLinks, recentLinks, rememberLink, openCounts } from '../link-picker-model.js';
 import { duePatch } from '../task-timeline-model.js';
 import { removeTaskWithUndo } from '../task-actions.js';
-import { myTasks, worksUnder } from '../task-core.js';
-import { finishWithToast } from '../components/task-done.js';
+import { myTasks, writtenTasks, mayEdit, mayFinish, worksUnder } from '../task-core.js';
+import { finishWithToast, reopenWithToast } from '../components/task-done.js';
 import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
 import { prefs } from '../prefs.js';
@@ -448,11 +448,7 @@ function bind(root, store, router, params) {
   });
 
   root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
-    try {
-      if (c.checked) return void await finishWithToast(store, c.dataset.done, refresh);
-      await store.taskUpdate(c.dataset.done, { done: false, done_at: null, is_new: false });
-      refresh();
-    } catch (err) { toastFail('تحديث المهمة', err); refresh(); }
+    await (c.checked ? finishWithToast(store, c.dataset.done, refresh) : reopenWithToast(store, c.dataset.done, refresh, { before: { is_new: false } }));
   }));
   root.querySelectorAll('[data-prio]').forEach(sel => sel.addEventListener('change', async () => {
     try { await store.taskUpdate(sel.dataset.prio, { priority: Number(sel.value) }); refresh(); }
@@ -519,7 +515,7 @@ function bind(root, store, router, params) {
     } catch (err) { toastFail('الحذف', err); }
   }));
   root.querySelector('#tk-confirm-all')?.addEventListener('click', async () => {
-    const sure = briefOf(myTasks(store)).sure;
+    const sure = briefOf(writtenTasks(store)).sure;
     try {
       await inOneOp(store, (s) => Promise.all(sure.map(t => s.taskUpdate(t.id, { is_new: false, confidence: 'confirmed' }))));
       toastSuccess(`أُكّدت ${sure.length} مهام`);
@@ -537,7 +533,7 @@ function bind(root, store, router, params) {
     move: () => openLinkPicker(store, { title: 'اربط المحدد بـ', count: ui.sel.size,
       onPick: (key) => { const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear(); moveTasks(store, router, ids, key); } }),
     done: async () => {
-      const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear();
+      const ids = [...ui.sel].filter(id => mayFinish(store, store.tasks.find(x => String(x.id) === id))); ui.bulk = false; ui.sel.clear();
       await finishWithToast(store, ids, refresh);
     }
   } });
@@ -558,7 +554,7 @@ async function moveTasks(store, router, ids, key) {
     const undo = await undoable(store, async (s) => {
     for (const id of ids) {
       const t = store.tasks.find(x => String(x.id) === String(id));
-      if (!t) continue;
+      if (!t || !mayEdit(store, t)) continue;   /* مهمة كتبها غيري لا تُنقل */
       before.push({ id, link_level: t.link_level, link_id: t.link_id, confidence: t.confidence, alts: t.alts, history: t.history || [], due_date: t.due_date, is_new: t.is_new });
       const fromKey = taskKey(t);
       const from = fromKey ? pathOf(H.nodes, fromKey).map(nodeLabel).join(' › ') : 'الصندوق';
@@ -573,7 +569,8 @@ async function moveTasks(store, router, ids, key) {
     return async () => { for (const b of before) { const { id, ...patch } = b; await s.taskUpdate(id, patch); } };
     });
     router.refresh();
-    undoBar(`نُقلت ${ids.length > 1 ? ids.length + ' مهام' : 'المهمة'} إلى ${nodeLabel(n)}`, async () => {
+    if (!before.length) return void toastInfo('لا تُنقل مهمة كتبها غيرك.');
+    undoBar(`نُقلت ${before.length > 1 ? before.length + ' مهام' : 'المهمة'} إلى ${nodeLabel(n)}`, async () => {
       await undo();
       router.refresh();
     });

@@ -25,8 +25,7 @@ import { resolveHome } from '../hierarchy-model.js';
 import { effectiveParams } from '../scope.js';
 import { openBrief } from '../components/brief.js';
 import { taskKey, pathOf, nodeLabel, todayISO } from '../tasks-model.js';
-import { toastFail } from '../components/toast.js';
-import { finishWithToast } from '../components/task-done.js';
+import { finishWithToast, reopenWithToast } from '../components/task-done.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { pageDate, riyadhToday, riyadhDay, dayDiff } from '../dates.js';
 import { count, verb } from '../ar.js';
@@ -374,11 +373,8 @@ export function renderToday(root, store, router, params = {}, access = null, opt
     root.querySelector('.td-welcome')?.remove();
   });
   root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
-    if (c.checked) return void finishWithToast(store, c.dataset.done, () => router.refresh());
-    try {
-      await store.taskUpdate(c.dataset.done, { done: false, done_at: null, is_new: false });
-      router.refresh();
-    } catch (err) { toastFail('تحديث المهمة', err); router.refresh(); }
+    const again = () => router.refresh();
+    await (c.checked ? finishWithToast(store, c.dataset.done, again) : reopenWithToast(store, c.dataset.done, again, { before: { is_new: false } }));
   }));
 
   /* أيام الوقوف تتدقق بإشارات الخطط: تُجلب مرة ثم يعاد الرسم إن بقي المستخدم هنا */

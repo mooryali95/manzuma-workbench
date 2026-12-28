@@ -1,7 +1,7 @@
 /* تعريف المهمة الواحد: مفتوحة، متأخرة، لي، بلا ربط، تحت عمل، داخل مستوى — تشغيل: node --test tests/ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isOpenTask, isLateTask, taskState, isMine, myTasks, isLoose, underWork, worksUnder, inLevel, openActionRows, ownTasks } from '../js/task-core.js';
+import { isOpenTask, isLateTask, taskState, isMine, myTasks, isLoose, underWork, worksUnder, inLevel, openActionRows, ownTasks, isWriter, mayEdit, mayFinish, writtenTasks, myPerson } from '../js/task-core.js';
 import { buildHierarchy, isUnder, taskKey } from '../js/tasks-model.js';
 import { taskInOrgScope } from '../js/task-pf-model.js';
 
@@ -13,8 +13,8 @@ test('مفتوحة ومتأخرة وبلا موعد: اليوم ليس متأخ�
   assert.equal(isLateTask({ due_date: D }, D), false); assert.equal(isLateTask({ due_date: '2026-12-25T10:00:00Z' }, D), true);
   assert.deepEqual([{}, { link_level: 'cmo' }, { link_level: 'item', link_id: 1 }].map(isLoose), [true, true, false]);
 });
-test('مهامي: بلا مالك أو بلا مستخدم معروف لي، وصف غيري خارجها', () => {
-  assert.equal(isMine({ id: 1 }, 'me'), true); assert.equal(isMine({ owner_id: 'x' }, null), true); assert.equal(isMine({ owner_id: 'x' }, 'me'), false); assert.equal(isMine({ owner_id: 'me' }, 'me'), true);
+test('مهامي: بلا كاتب لي، وصف غيري خارجها، ومع دخول لم يُحمّل حسابه لا يُحسب صف لأحد', () => {
+  assert.equal(isMine({ id: 1 }, 'me'), true); assert.equal(isMine({ owner_id: 'x' }, null), false); assert.equal(isWriter({ owner_id: 'x' }, null), false); assert.equal(isMine({ owner_id: 'x' }, 'me'), false); assert.equal(isMine({ owner_id: 'me' }, 'me'), true);
   const full = { tasks: [{ id: 'a' }, { id: 'b', owner_id: 'x' }, { id: 'c', owner_id: 'me', deleted_at: 'x' }, { id: 'd', owner_id: 'me', link_level: 'item', link_id: 7 }, { id: 'e', owner_id: 'x', link_level: 'item', link_id: '7' }] };
   assert.deepEqual(myTasks({ full, myUserId: 'me' }).map(t => t.id), ['a', 'd']);
   assert.deepEqual(ownTasks(full, '7', 'me').map(t => t.id), ['d']);
@@ -54,4 +54,28 @@ test('التكليف المفتوح: لا مُبطَل ولا مُصحَّح و�
   const rows = openActionRows([d(1, { action_due: '2026-12-30' }), d(2, { voided_at: 'x' }), d(3), d(4, { supersedes_id: 3, action_due: '2026-12-20' }), d(5, { item_id: null }), d(6, { action_done_at: 'x' }), d(7)]);
   assert.deepEqual(rows.map(r => r.decisionId), [4, 1, 7]);
   assert.deepEqual([rows[0].id, rows[0].link_level, rows[0].source], ['dec:4', 'item', 'decision']);
+});
+
+/* ─── v6_115: كتبتها، تخصّني، لي أن أنجزها ─── */
+const shared = (over = {}, ctx = {}) => ({ myUserId: 'u2', full: { features: { sharing: true }, individuals: [{ id: 'p2', name_ar: 'سالم' }], councils: [{ id: 'c1' }, { id: 'c2', deleted_at: 'x' }], person_accounts: [{ individual_id: 'p2', user_id: 'u2' }], tasks: [], ...over }, auth: { canWriteIn: (c) => c === 'c1' || c === 'c2' }, ...ctx });
+test('المسؤول المرسلة إليه: في قوائمه وينجزها ولا يعدّلها؛ والقيمة وحدها بلا إرسال لا تكفي', () => {
+  const st = shared(), t = { id: 't', owner_id: 'u1', assignee_individual_id: 'p2', share_person_id: 'p2' };
+  assert.equal(myPerson(st.full, 'u2'), 'p2');
+  assert.deepEqual([isMine(t, 'u2', st.full), mayFinish(st, t), mayEdit(st, t)], [true, true, false]);
+  const not = { ...t, share_person_id: null };
+  assert.deepEqual([isMine(not, 'u2', st.full), mayFinish(st, not)], [false, false]);
+  assert.equal(isMine(t, 'u2', { ...st.full, features: {} }), false, 'العلم مطفأ');
+  assert.equal(isMine(t, 'u2', { ...st.full, individuals: [{ id: 'p2', deleted_at: 'x' }] }), false, 'الفرد في المحذوفات');
+  assert.equal(isMine(t, 'u2', { ...st.full, person_accounts: [] }), false, 'بلا حساب مرتبط');
+});
+test('محرر المجلس المتابع ينجز وليست في مهامه؛ والمجلس المحذوف أو الذي لا يكتب فيه لا يفتح شيئاً', () => {
+  const st = shared(), t = (c) => ({ id: 't', owner_id: 'u1', follow_council_id: c });
+  assert.deepEqual([mayFinish(st, t('c1')), isMine(t('c1'), 'u2', st.full), mayEdit(st, t('c1'))], [true, false, false]);
+  assert.deepEqual([mayFinish(st, t('c2')), mayFinish(st, t('c9')), mayFinish({ ...st, auth: { canWriteIn: () => false } }, t('c1'))], [false, false, false]);
+  assert.equal(mayFinish(shared({ features: {} }), t('c1')), false, 'العلم مطفأ');
+});
+test('ما يكتب وحده أو بالجملة يبدأ مما كتبته أنا وحده', () => {
+  const st = shared({ tasks: [{ id: 'a', owner_id: 'u2' }, { id: 'b', owner_id: 'u1', share_person_id: 'p2' }, { id: 'c', owner_id: 'u1', follow_council_id: 'c1' }, { id: 'd' }, { id: 'e', owner_id: 'u2', deleted_at: 'x' }] });
+  assert.deepEqual(writtenTasks(st).map(t => t.id), ['a', 'd']);
+  assert.deepEqual(myTasks(st).map(t => t.id), ['a', 'b', 'd']);
 });

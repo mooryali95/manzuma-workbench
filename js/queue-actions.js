@@ -7,18 +7,14 @@ import { miSetState } from './mi-actions.js';
 import { reopenPatch } from './close-model.js';
 import { resolveHome } from './hierarchy-model.js';
 import { findWorkRow } from './links-model.js';
-import { finishTask, reopenTask } from './task-actions.js';
+import { finishTask, reopenTask, freshen } from './task-actions.js';
 import { undoable } from './one-op.js';
+import { canWriteCouncil } from './council-gate.js';
+
+export { canWriteCouncil };
 
 const nowIso = () => new Date().toISOString();
 
-/* الكتابة في مجلس بعينه (مرآة canWrite في components/cockpit.js ← may(cid) في القمرة)، لا store.canWrite (المجلس الحالي):
-   من يقترح في المجلس الحالي ويحرر في غيره يكتب في الآخر. roleIn(cid) في canWriteIn يستثني المقترِح في cid نفسه */
-export function canWriteCouncil(store, cid) {
-  if (cid == null || cid === '' || (store.isProposer && !store.auth?.canWriteIn)) return false;
-  if (!store.auth) return store.adapter?.localCanWriteCouncil ? !!store.adapter.localCanWriteCouncil(cid) : true;
-  return store.auth.canWriteIn ? !!store.auth.canWriteIn(cid) : !!store.auth.canWrite;
-}
 /* المقترِح في المجلس الحالي قد يكون كاتباً في cid: عندها يكتب ولا يقترح */
 export const proposesIn = (store, cid) => !!store.isProposer && !canWriteCouncil(store, cid);
 /* بوابة المتجر (assertWrite والمقترح) تقرأ المجلس الحالي لحظة كل كتابة، وإعادة الرسم بين كتابتين قد تعيده إلى مجلس الصفحة:
@@ -77,8 +73,8 @@ async function runPlan(store, plan) {
         if (!task) throw new Error('تعذّر إنشاء المهمة');
         done.push({ op: o.op, taskId: String(task.id) });
       } else if (o.op === 'taskDone') {
-        const { before, nextId } = await finishTask(store, o.id);
-        done.push({ op: o.op, id: o.id, before, nextId });
+        const { before, nextId, reload } = await finishTask(store, o.id);
+        done.push({ op: o.op, id: o.id, before, nextId, reload });
       } else if (o.op === 'miIgnore') {
         await miSetState(store, { id: o.id }, 'ignored');
         done.push({ op: o.op, id: o.id });
@@ -91,7 +87,8 @@ async function runPlan(store, plan) {
     }
   } catch (e) { await revertSteps(store, undoPlan(done), new Set()).catch(() => {}); throw e; }
   const steps = undoPlan(done), reverted = new Set();
-  return () => revertSteps(store, steps, reverted);
+  freshen(store, done);
+  return async () => { await revertSteps(store, steps, reverted); freshen(store, done); };
 }
 const hasTask = (store, id) => (store.full?.tasks || []).some(t => String(t.id) === String(id) && !t.deleted_at);
 export async function revertSteps(store, steps, reverted) {
