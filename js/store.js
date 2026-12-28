@@ -31,6 +31,8 @@ import { TRASH_TABLES, SOFT_TABLES, sweepTrash, batchOf, purgeOrder, isExpired, 
 import * as pm from './pm-model.js';
 import { inOneOp } from './one-op.js';
 import { sharingOn, writtenTasks } from './task-core.js';
+import { linkWas, linkBack } from './task-share.js';
+import { setSharing } from './outbox-model.js';
 import { lifeOf, ownStatus, statusPatch, restoredStatus } from './lifecycle-model.js';
 import { prefs } from './prefs.js';
 import { softFail } from './soft-fail.js';
@@ -111,7 +113,7 @@ export class Store {
   offlineReason(kind) { return SENSITIVE_REASON[kind] || SENSITIVE_REASON.other; }
   assertOnline(kind = 'other') { if (!this.online) throw offlineError(kind); }
   get pendingWrites() { return this.adapter?.pendingCount ?? 0; }
-  _reapply() { if (this.adapter?.reapply && this.full) this.adapter.reapply(this.full); }
+  _reapply() { setSharing(sharingOn(this.full)); if (this.adapter?.reapply && this.full) this.adapter.reapply(this.full); }
 
   /* ─── Indexes (v6.0) ─────────────────────────────────────────
      المحددات كانت تمسح المصفوفات خطياً لكل استدعاء (O(n×m) في الشجرة).
@@ -475,7 +477,7 @@ export class Store {
         } else {
           const arr = this._arr(o.table);
           const i = arr.findIndex(r => String(r.id) === String(o.id));
-          const prev = i > -1 ? Object.fromEntries(Object.keys(o.patch).map(k => [k, arr[i][k] ?? null])) : null;
+          const prev = i > -1 ? { ...Object.fromEntries(Object.keys(o.patch).map(k => [k, arr[i][k] ?? null])), ...(o.table === 'tasks' ? linkWas(this.full, arr[i]) : {}) } : null;
           const row = await this.adapter.update(o.table, o.id, o.patch);
           if (i > -1) arr[i] = { ...arr[i], ...(row || o.patch) };
           if (prev) undo.push({ op: 'update', table: o.table, id: o.id, patch: prev });
@@ -500,9 +502,10 @@ export class Store {
     const now = new Date().toISOString();
     for (const u of snap.undo) {
       if (u.op === 'update') {
-        const row = await this.adapter.update(u.table, u.id, u.patch);
+        const patch = u.table === 'tasks' ? linkBack(this.full, u.patch) : u.patch;
+        const row = await this.adapter.update(u.table, u.id, patch);
         const arr = this._arr(u.table); const i = arr.findIndex(r => String(r.id) === String(u.id));
-        if (i > -1) arr[i] = { ...arr[i], ...(row || u.patch) };
+        if (i > -1) arr[i] = { ...arr[i], ...(row || patch) };
       } else if (u.op === 'uncreate') {
         const patch = u.table === 'orgs' || u.table === 'councils' || u.table === 'brands' || u.table === 'portfolios'
           ? { deleted_at: now, deleted_batch: snap.batch, ...(u.table !== 'orgs' ? { is_active: false } : {}) } : { deleted_at: now };
@@ -854,9 +857,10 @@ export class Store {
     const cur = this._arr('tasks').find(t => String(t.id) === String(id));
     const prev = cur ? { ...cur } : null;
     patch = taskIdentity(this.full, patch, prev);
-    if (swap(t => ({ ...t, ...patch }))) this.emit();   /* تفاؤلي */
     try {
-      const row = await this.adapter.update('tasks', id, patch);
+      const sent = this.adapter.update('tasks', id, patch);   /* قبل التفاؤل: الطابور يأخذ أساس المقارنة من الصف كما كان */
+      if (swap(t => ({ ...t, ...patch }))) this.emit();   /* تفاؤلي */
+      const row = await sent;
       if (row) swap(t => ({ ...t, ...row }));
       return row;
     } catch (e) {

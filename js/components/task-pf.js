@@ -6,7 +6,7 @@
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { taskPfTag, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn, PF_OWN_LEVELS, PF_LABEL, PF_ICON, PF_DEFAULT } from '../task-pf-model.js';
 import { toastFail, toastSuccess } from './toast.js';
-import { finishWithToast } from './task-done.js';
+import { finishWithToast, tooSoon } from './task-done.js';
 import { isOpenTask, levelTest, myTasks, mayEdit, mayFinish, sharingOn } from '../task-core.js';
 import { fromText } from '../task-share.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -76,5 +76,5 @@ export function bindOrgTasks(root, store, org, refresh) {
       refresh();
     } catch (err) { toastFail('حفظ المهمة', err); }
   });
-  host.querySelectorAll('[data-og-done]').forEach(c => c.addEventListener('change', () => finishWithToast(store, c.dataset.ogDone, refresh)));
+  host.querySelectorAll('[data-og-done]').forEach(c => c.addEventListener('change', () => tooSoon(store, c) || finishWithToast(store, c.dataset.ogDone, refresh)));
 }

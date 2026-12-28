@@ -29,9 +29,11 @@ export function shareField(host, store, draft, { mem = {}, task = null, auto = f
     /* مهمة قائمة لم يتغيّر منفّذها تبقى كما هي؛ ومن اختير الآن تُرسل إليه ما لم يُلغَ */
     const still = task && (task.assignee_individual_id != null ? String(task.assignee_individual_id) === String(who) : !!task.assignee && String(task.assignee).trim() === String(d.assignee || '').trim());
     const send = can && (mem.send ?? (auto ? false : still ? task.share_person_id != null : true));
-    return { d, w, follow, reach, can, send };
+    /* لم يتغيّر مسؤولها ولم يلمس أحد الخانة: لا يُكتب من أُرسلت إليه، ولو غاب حسابه الآن */
+    const keep = !!task && still && task.assignee_individual_id != null && mem.send == null;
+    return { d, w, follow, reach, can, send, keep };
   };
-  const row = (s) => ({ ...s.d, ...(task && s.reach === 'work' && s.follow == null ? { id: task.id } : {}), ...reachPatch(s.reach), share_person_id: s.send ? String(s.d.assignee_individual_id) : null });
+  const row = (s) => ({ ...s.d, ...(task && s.reach === 'work' && s.follow == null ? { id: task.id } : {}), ...reachPatch(s.reach), share_person_id: s.keep ? task.share_person_id ?? null : s.send ? String(s.d.assignee_individual_id) : null });
   host.classList.add('sf');
   const paint = () => {
     const s = now(), other = s.reach !== 'work' && s.reach !== 'me', cs = councils();
@@ -62,7 +64,7 @@ export function shareField(host, store, draft, { mem = {}, task = null, auto = f
     patch() {
       const s = now(), who = s.d.assignee_individual_id ?? null;
       if (!task) return { ...reachPatch(s.reach), ...(who != null ? { share_person_id: s.send ? String(who) : null } : {}) };
-      const send = s.send ? String(who) : null, moved = String(who ?? '') !== String(task.assignee_individual_id ?? '') || String(send ?? '') !== String(task.share_person_id ?? '');
+      const send = s.send ? String(who) : null, moved = !s.keep && (String(who ?? '') !== String(task.assignee_individual_id ?? '') || String(send ?? '') !== String(task.share_person_id ?? ''));
       return { ...(s.reach === reachOf(task) ? {} : reachPatch(s.reach, { existing: true })), ...(moved ? { assignee_individual_id: who, share_person_id: send } : {}) };
     }
   };

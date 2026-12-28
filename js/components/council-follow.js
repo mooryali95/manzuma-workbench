@@ -7,7 +7,7 @@ import { mayFinish, isWriter } from '../task-core.js';
 import { isPrivate, fromText } from '../task-share.js';
 import { setFollow, mayFollow, followCouncils } from '../follow-actions.js';
 import { openShareTasks } from './work-people.js';
-import { finishWithToast } from './task-done.js';
+import { finishWithToast, tooSoon } from './task-done.js';
 import { openForm } from './modal.js';
 import { offerUndo } from './undo.js';
 import { toastFail } from './toast.js';
@@ -45,7 +45,7 @@ export function councilTasksHtml(store, council, v, { lead = false, archived = f
 
 /* الخانة تُربط لكل من له أن ينجز، قبل بوابة المحرر في الصفحة */
 export function bindCouncilTasks(page, store, council, v, { again }) {
-  page.querySelectorAll('[data-gv-done]').forEach(b => b.addEventListener('click', () => finishWithToast(store, b.dataset.gvDone, again)));
+  page.querySelectorAll('[data-gv-done]').forEach(b => b.addEventListener('click', () => tooSoon(store) || finishWithToast(store, b.dataset.gvDone, again)));
   page.querySelector('[data-gv-share]')?.addEventListener('click', () => openShareTasks(store, sharable(v.mine.map(l => l.task), store.myUserId), S(council.id), { council: nameOf(council), after: again }));
   page.querySelector('[data-gv-followall]')?.addEventListener('click', () => followAll(store, council, again));
 }

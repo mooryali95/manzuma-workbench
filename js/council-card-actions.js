@@ -18,7 +18,8 @@ import { toastError, toastSuccess } from './components/toast.js';
 import { dualDate, riyadhToday, addDays } from './dates.js';
 import { inOneOp } from './one-op.js';
 import { writtenTasks, sharingOn, isWriter } from './task-core.js';
-import { shareDefault, writerName, councilReach } from './task-share.js';
+import { shareDefault, writerName, councilReach, reachOf, reachPatch, reachText, assigneeWas } from './task-share.js';
+import { alive } from './task-actions.js';
 
 /* v6_115: مهمة المجلس التي كتبها محرر آخر (اجتماع أو إكمال) تظهر، ويعدّلها كاتبها. اسمه، أو '' */
 export const byOther = (store, t) => (t && sharingOn(store.full) && !isWriter(t, store.myUserId) ? writerName(store.full, t) : '');
@@ -68,7 +69,7 @@ async function requestCompletionForIn(store, councils, { after } = {}) {
       fields: [...(gov ? [{ name: 'person', label: 'المسؤول من الدليل (اختياري)', type: 'select', options: [{ value: '', label: 'دون ربط بفرد' }, ...personOptions(store.full)] }] : []),
         { name: 'assignee', label: 'المسؤول (اختياري)', placeholder: 'اسم أو جهة' },
         { name: 'due_date', label: 'الموعد', type: 'date', value: upd ? '' : addDays(today, 14) }],
-      note: upd ? `المسؤول والموعد اللذان تكتبهما يُطبَّقان على كل المهام، ومنها المفتوحة. وما تتركه فارغاً يُبقي المفتوحة كما هي${fresh ? '، ويجعل موعد الجديدة بعد 14 يوماً' : ''}. وتُلغى كلها بـ«تراجع».` : `تُلغى بـ«تراجع» بعد الإنشاء.${!sharingOn(store.full) ? '' : one ? ` ${councilReach(store, one.card.council)}` : ' ويرى كل مهمة محررو مجلسها.'}`
+      note: upd ? `المسؤول والموعد اللذان تكتبهما يُطبَّقان على كل المهام، ومنها المفتوحة. وما تتركه فارغاً يُبقي المفتوحة كما هي${fresh ? '، ويجعل موعد الجديدة بعد 14 يوماً' : ''}. وتُلغى كلها بـ«تراجع».${fresh && sharingOn(store.full) && gov ? ' والجديدة تظهر أيضاً في «مهامي» عند الفرد الذي تختاره من الدليل إن كان حسابه مرتبطاً.' : ''}` : `تُلغى بـ«تراجع» بعد الإنشاء.${!sharingOn(store.full) ? '' : one ? ` ${councilReach(store, one.card.council)}` : ' ويرى كل مهمة محررو مجلسها.'}${sharingOn(store.full) && gov ? ' وتظهر أيضاً في «مهامي» عند الفرد الذي تختاره من الدليل إن كان حسابه مرتبطاً.' : ''}`
     });
     if (!ok) return null;
     const name = String(ok.assignee || '').trim() || null, person = gov && ok.person ? { assignee_individual_id: ok.person } : {};
@@ -95,9 +96,9 @@ async function requestCompletionForIn(store, councils, { after } = {}) {
         last = open;
         if (!Object.keys(patch).length) continue;
         if ('assignee' in patch || 'assignee_individual_id' in patch) { patch.assignee = onOpen.assignee ?? null; if (gov) patch.assignee_individual_id = onOpen.assignee_individual_id || null; }
-        const before = Object.fromEntries(Object.keys(patch).map(k => [k, open[k] ?? null]));
+        const before = { ...Object.fromEntries(Object.keys(patch).map(k => [k, open[k] ?? null])), ...('assignee' in patch ? assigneeWas(store.full, open) : {}) };
         await store.taskUpdate(open.id, patch);
-        undo.push(() => store.taskUpdate(open.id, before));
+        undo.push(() => store.taskUpdate(open.id, sharingOn(store.full) ? alive(store, before) : before));
       } else {
         const row = await store.taskCreate({ ...(seatOnly ? { seat_gap_id: cid } : {}), title, link_level: 'council', link_id: cid, ...who,
           ...shareDefault(store.full, store.myUserId, { link_level: 'council', link_id: cid, ...who }) });
@@ -125,8 +126,12 @@ export function scheduleMeeting(store, card, { after } = {}) {
   if (store.online === false) { toastError('دون اتصال: الجدولة تحتاج الاتصال'); return; }
   const by = byOther(store, (store.full.tasks || []).find(t => String(t.id) === card.meeting?.taskId));
   if (by) { toastError(`جدوله ${by}، وتعديله له.`); return; }
+  /* الجملة تصف ما يُحفظ: موعد كتبتُه وهو خاص يُشارك مع المجلس الآن، وما شُورك من قبل يبقى كما هو */
+  const mineOpen = () => writtenTasks(store).find(t => isMeetingTask(t, council.id) && !t.done) || null;
+  const shareOf = (t) => (sharingOn(store.full) && reachOf(t) === 'me' ? reachPatch(council.id, { existing: true }) : {});
+  const was = mineOpen();
   openForm({
-    title: `جدولة اجتماع «${card.name}»`, confirmLabel: 'اعتمد الموعد', intro: esc(councilReach(store, council)),
+    title: `جدولة اجتماع «${card.name}»`, confirmLabel: 'اعتمد الموعد', intro: esc(was ? reachText(store.full, { ...was, ...shareOf(was) }, store.myUserId) : councilReach(store, council)),
     fields: [{ name: 'date', label: 'تاريخ الاجتماع', type: 'date', required: true, value: card.meeting?.date || '' }],
     confirm: async (d) => {
       const date = String(d.date || '').slice(0, 10);
@@ -134,12 +139,12 @@ export function scheduleMeeting(store, card, { after } = {}) {
       if (date < riyadhToday()) { toastError('اختر اليوم أو تاريخاً بعده'); return false; }
       try {
         store.assertOnline?.('جدولة الاجتماع');
-        const prev = writtenTasks(store).find(t => isMeetingTask(t, council.id) && !t.done);
+        const prev = mineOpen();
         let undo;
         if (prev) {
-          const before = prev.due_date ?? null;
-          await store.taskUpdate(prev.id, { due_date: date });
-          undo = () => store.taskUpdate(prev.id, { due_date: before });
+          const share = shareOf(prev), before = { due_date: prev.due_date ?? null, ...(share.follow_council_id ? reachPatch('me', { existing: true }) : {}) };
+          await store.taskUpdate(prev.id, { due_date: date, ...share });
+          undo = () => store.taskUpdate(prev.id, before);
         } else {
           const row = await store.taskCreate({ title: meetingTitle(council), link_level: 'council', link_id: String(council.id), due_date: date,
             ...shareDefault(store.full, store.myUserId, { link_level: 'council', link_id: council.id }) });

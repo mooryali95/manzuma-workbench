@@ -62,12 +62,16 @@ test('إنجازان دون اتصال لمهمة واحدة ليسا تعارض
   assert.ok(!M.detectConflict(entry, { id: 't', updated_at: 'y', done: true, done_at: '2026-01-02T09:00:00Z' })?.length);
   assert.ok(M.detectConflict({ ...entry, payload: { done: true, title: 'أ' }, base: { updated_at: 'x', fields: { done: false, title: 'ب' } } }, { id: 't', updated_at: 'y', done: true, title: 'ج' })?.length);
 });
-test('مهمة لم تعد متاحة: جملتها، وغيرها كما كان', async () => {
+test('مهمة لم تعد متاحة: جملتها مع المشاركة وحدها، وغيرها وبلا الترحيل كما كان', async () => {
+  M.setSharing(false);
+  for (const t of ['tasks', 'projects']) assert.equal(M.errorText({ code: 'PGRST116' }, t), 'السجل حُذف على الخادم', t);
+  M.setSharing(true);
   assert.equal(M.errorText({ code: 'PGRST116' }, 'tasks'), 'لم تعد هذه المهمة متاحة لك.');
   assert.equal(M.errorText({ code: 'PGRST116' }, 'projects'), 'السجل حُذف على الخادم');
   for (const k of ['responsible_id', 'follow_council_id', 'phase_id', 'share_person_id']) assert.ok(M.FK_FIELDS.includes(k), k);
   const { applyEntry } = await import('../js/outbox.js');
   assert.deepEqual(await applyEntry({ fetchRow: async () => null }, entry), { failed: 'لم تعد هذه المهمة متاحة لك.' });
+  M.setSharing(false); assert.deepEqual(await applyEntry({ fetchRow: async () => null }, entry), { failed: 'السجل حُذف على الخادم' });
 });
 
 /* ─── الاستعادة ─── */
@@ -94,4 +98,17 @@ test('الفحص: بلا v6_115 العلم مطفأ ولا تُقرأ الحسا
   assert.equal(f.features.sharing, false); assert.equal(f.features.governance, true); assert.deepEqual(f.person_accounts, []); assert.ok(!a.client.asked.some(x => x.startsWith('wb_person_')));
   [f, a] = await load((t) => (t === 'wb_person_accounts' ? { data: null, error: { code: '42P01', message: 'x' } } : null));
   assert.deepEqual([f.features.sharing, f.person_accounts, f.features.governance], [true, [], true]); assert.ok(!a.client.asked.some(x => x.startsWith('wb_person_contacts')));
+});
+test('الفحص: فشل القراءة ليس «لم يُطبَّق» ولا «لا حساب»: يُعاد مرة، ثم يبقى ما عُرف، وإلا فشل التحميل', async () => {
+  const a = new SupabaseAdapter(), acc = [{ user_id: 'u', individual_id: 'p' }], net = { data: null, error: { code: '', message: 'Failed to fetch' } };
+  let probe = null, accounts = null, asked = 0;
+  a.client = fakeClient((t, s) => (t === 'wb_tasks' && /share_person_id/.test(s) ? (asked++, probe) : t === 'wb_person_accounts' ? accounts || { data: acc, error: null, count: 1 } : null));
+  probe = net; await assert.rejects(a.loadAll(), /Load failed \(sharing\)/); assert.equal(asked, 2, 'أُعيدت مرة');
+  probe = null; accounts = net; let f = await a.loadAll();
+  assert.deepEqual([f.features.sharing, f.features.accountsUnknown, f.person_accounts], [true, true, []]);
+  accounts = null; f = await a.loadAll(); assert.deepEqual([f.features.accountsUnknown, f.person_accounts], [false, acc]);
+  accounts = net; f = await a.loadAll(); assert.deepEqual([f.features.accountsUnknown, f.person_accounts], [false, acc], 'تبقى القائمة السابقة');
+  probe = net; f = await a.loadAll(); assert.equal(f.features.sharing, true, 'يبقى ما عُرف');
+  probe = { data: null, error: { code: 'PGRST204', message: 'x' } }; f = await a.loadAll(); assert.equal(f.features.sharing, false);
+  probe = net; f = await a.loadAll(); assert.equal(f.features.sharing, false);
 });

@@ -95,7 +95,7 @@ export function createWorkTask(store, item, { title, assignee = '', due = '', ph
     is_new: false, due_date: due || null, ...(phase ? { phase_id: phase } : {}), ...assigneeOf(store, assignee), ...share });
 }
 /* ما يكتبه «تراجع»: مسؤول حُذف من الدليل يعود باسمه بلا معرّفه، وإلا رفضه المتجر وضاعت المهمة */
-const alive = (store, row) => {
+export const alive = (store, row) => {
   const { follow_council_id, ...rest } = row, out = row.follow_work ? rest : row;   /* مجلس العمل تملؤه القاعدة */
   return row.assignee_individual_id && !inDirectory(store.full, row.assignee_individual_id) ? { ...out, assignee_individual_id: null, ...(row.share_person_id ? { share_person_id: null } : {}) } : out;
 };

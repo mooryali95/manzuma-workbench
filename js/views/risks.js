@@ -24,8 +24,9 @@ import { openForm } from '../components/modal.js';
 import { ensureOwnersList } from '../components/decisions-ui.js';
 import { bulkBarHtml, bindBulkBar, runBulk } from '../components/bulk-bar.js';
 import { offerUndo } from '../components/undo.js';
-import { finishTask } from '../task-actions.js';
+import { finishTask, alive } from '../task-actions.js';
 import { writtenTasks } from '../task-core.js';
+import { assigneeWas } from '../task-share.js';
 import { undoable } from '../one-op.js';
 import { downloadFile, csvBlob } from '../download.js';
 
@@ -158,10 +159,10 @@ export function renderRisks(root, store, router, params = {}) {
             const name = String(d.owner || '').trim(); if (!name) return false;
             try {
               const { task, created } = await convertRisk(store, r);
-              const was = task.assignee ?? null;
+              const was = assigneeWas(store.full, task);
               await store.taskUpdate(task.id, { assignee: name });
               refresh();
-              offerUndo(`عُيّن «${name}» مالكاً`, () => created ? store.taskRemove(task.id) : store.taskUpdate(task.id, { assignee: was }), refresh);
+              offerUndo(`عُيّن «${name}» مالكاً`, () => created ? store.taskRemove(task.id) : store.taskUpdate(task.id, alive(store, was)), refresh);
             } catch (err) { toastFail('التعيين', err); }
           } });
         document.querySelector('#modal-body [data-name="owner"]')?.setAttribute('list', 'dc-owners');

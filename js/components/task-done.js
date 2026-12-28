@@ -11,6 +11,15 @@ import { count } from '../ar.js';
 import { inOneOp, undoable } from '../one-op.js';
 import { gregorian } from '../dates.js';
 
+/* نقرة مزدوجة: القائمة تُعاد فيقع الصف التالي تحت المؤشر، والنقرة الثانية تنجزه. فتُهمل علامة تتبع أخرى قبل 400 مللي ثانية */
+let lastTick = -Infinity;
+export function tooSoon(store, box) {
+  if (!sharingOn(store.full)) return false;
+  const now = performance.now(), hit = now - lastTick < 400;
+  if (!hit) lastTick = now;
+  else if (box?.type === 'checkbox') box.checked = !box.checked;
+  return hit;
+}
 export async function finishWithToast(store, ids, after) {
   const list = [].concat(ids).map(String), done = [];
   let all = [];

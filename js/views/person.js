@@ -12,7 +12,7 @@ import { membershipPanel, bindMemberships } from '../components/resource-members
 import { mayFinish, isWriter } from '../task-core.js';
 import { isPrivate, fromText, personName } from '../task-share.js';
 import { openTaskForm } from '../components/task-form.js';
-import { finishWithToast, reopenWithToast } from '../components/task-done.js';
+import { finishWithToast, reopenWithToast, tooSoon } from '../components/task-done.js';
 import { editInOpsHtml, FINISH_IN_OPS, isLeadView } from '../components/hub-tabs.js';
 import { SEAT_STATES } from '../seats-model.js';
 import { verdictOf, HEALTH_LABEL, isDone } from '../health-model.js';
@@ -58,7 +58,7 @@ export function renderPerson(root, store, router, rec, ctx) {
 
   root.querySelector('[data-assign-person]')?.addEventListener('click', () => openTaskForm(store, { title: `أسند مهمة إلى ${rec.name_ar}`, person: rec, after: draw }));
   root.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('change', async () => {
-    await (b.checked ? finishWithToast(store, b.dataset.pt, draw) : reopenWithToast(store, b.dataset.pt, draw));
+    if (!tooSoon(store, b)) await (b.checked ? finishWithToast(store, b.dataset.pt, draw) : reopenWithToast(store, b.dataset.pt, draw));
   }));
   root.querySelector('[data-psn-done]')?.addEventListener('toggle', (e) => { mem.done = e.target.open; });
   if (tab === 'data') bindData(root, store, rec, ctx, { can, lead, draw });

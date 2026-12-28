@@ -31,10 +31,10 @@ import { linkIndex, searchLinks, recentLinks, rememberLink, openCounts } from '.
 import { duePatch } from '../task-timeline-model.js';
 import { removeTaskWithUndo, assigneeOf } from '../task-actions.js';
 import { myTasks, writtenTasks, mayEdit, mayFinish, worksUnder, sharingOn } from '../task-core.js';
-import { reachText, fromText, historyText, isPrivate, arrived, markSeen } from '../task-share.js';
+import { reachText, fromText, historyText, isPrivate, arrived, markSeen, linkWas, linkBack } from '../task-share.js';
 import { openTaskForm } from '../components/task-form.js';
 import { shareField } from '../components/share-field.js';
-import { finishWithToast, reopenWithToast } from '../components/task-done.js';
+import { finishWithToast, reopenWithToast, tooSoon } from '../components/task-done.js';
 import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
 import { prefs } from '../prefs.js';
@@ -482,7 +482,7 @@ function bind(root, store, router, params) {
   });
 
   root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
-    await (c.checked ? finishWithToast(store, c.dataset.done, refresh) : reopenWithToast(store, c.dataset.done, refresh, { before: { is_new: false } }));
+    if (!tooSoon(store, c)) await (c.checked ? finishWithToast(store, c.dataset.done, refresh) : reopenWithToast(store, c.dataset.done, refresh, { before: { is_new: false } }));
   }));
   root.querySelectorAll('[data-te]').forEach(b => b.addEventListener('click', () => {
     const t = store.tasks.find(x => String(x.id) === b.dataset.te);
@@ -593,7 +593,7 @@ async function moveTasks(store, router, ids, key) {
     for (const id of ids) {
       const t = store.tasks.find(x => String(x.id) === String(id));
       if (!t || !mayEdit(store, t)) continue;   /* مهمة كتبها غيري لا تُنقل */
-      before.push({ id, link_level: t.link_level, link_id: t.link_id, confidence: t.confidence, alts: t.alts, history: t.history || [], due_date: t.due_date, is_new: t.is_new });
+      before.push({ id, link_level: t.link_level, link_id: t.link_id, confidence: t.confidence, alts: t.alts, history: t.history || [], due_date: t.due_date, is_new: t.is_new, ...linkWas(store.full, t) });
       const fromKey = taskKey(t);
       const from = fromKey ? pathOf(H.nodes, fromKey).map(nodeLabel).join(' › ') : 'الصندوق';
       const to = pathOf(H.nodes, key).map(nodeLabel).join(' › ');
@@ -604,7 +604,7 @@ async function moveTasks(store, router, ids, key) {
         history: fromKey === key ? (t.history || []) : [...(t.history || []), entry]
       });
     }
-    return async () => { for (const b of before) { const { id, ...patch } = b; await s.taskUpdate(id, patch); } };
+    return async () => { for (const b of before) { const { id, ...patch } = b; await s.taskUpdate(id, linkBack(store.full, patch)); } };
     });
     router.refresh();
     if (!before.length) return void toastInfo('لا تُنقل مهمة كتبها غيرك.');

@@ -163,8 +163,11 @@ export function classifyError(e, op = null, online = true) {
   if (status === 0 || status === 408 || status === 429 || status >= 500) return 'network';
   return 'fatal';
 }
-/* السجل غاب عن الخادم. المهمة قد تكون باقية عند كاتبها وانتهت مشاركتها */
-export const goneText = (table) => (table === 'tasks' ? 'لم تعد هذه المهمة متاحة لك.' : 'السجل حُذف على الخادم');
+/* السجل غاب عن الخادم. ومع v6_115 المهمة قد تكون باقية عند كاتبها وانتهت مشاركتها؛ وبلا الترحيل لا تغيب إلا بحذفها.
+   المتجر يخبره بعد كل تحميل (setSharing) */
+let sharing = false;
+export const setSharing = (on) => { sharing = !!on; };
+export const goneText = (table, on = sharing) => (on && table === 'tasks' ? 'لم تعد هذه المهمة متاحة لك.' : 'السجل حُذف على الخادم');
 export function errorText(e, table = null) {
   const code = String(e?.code ?? ''), status = Number(e?.status ?? NaN);
   if (status === 403 || code === '42501' || /row-level security/i.test(String(e?.message))) return 'لا تملك صلاحية هذا التعديل الآن';

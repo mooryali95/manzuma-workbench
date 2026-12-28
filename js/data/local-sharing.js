@@ -47,8 +47,8 @@ export function guardTask(s, row, prev, c) {
   const n = { ...row };
   if (!same(n.share_person_id, n.assignee_individual_id)) n.share_person_id = null;
   if (prev && !mine(prev, c)) {
-    if (!seesTask(prev, c)) deny(goneText('tasks'), 'PGRST116');
-    if (!mayFinishLocal(prev, c)) deny(goneText('tasks'), 'PGRST116');
+    if (!seesTask(prev, c)) deny(goneText('tasks', true), 'PGRST116');
+    if (!mayFinishLocal(prev, c)) deny(goneText('tasks', true), 'PGRST116');
     const free = new Set(['done', 'done_at', 'is_new', 'updated_at']), keys = new Set([...Object.keys(n), ...Object.keys(prev)]);
     for (const k of keys) if (!free.has(k) && JSON.stringify(n[k] ?? null) !== JSON.stringify(prev[k] ?? null)) deny('هذه المهمة كتبها غيرك: لك أن تنجزها، ولا تعدّلها');
     const out = { ...prev, done: !!n.done };

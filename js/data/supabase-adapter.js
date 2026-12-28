@@ -149,6 +149,20 @@ export class SupabaseAdapter extends DataAdapter {
     return true;
   }
 
+  /* v6_115: المشاركة وحسابات الأفراد. العمود أو الجدول الغائب وحده يعني أن الترحيل لم يُطبَّق؛ وفشل القراءة يُعاد مرة،
+     ثم يبقى ما عُرف من قبل، وإلا فشل التحميل. وحسابات لم تُقرأ ليست «لا حساب»: تبقى السابقة، وإلا accountsUnknown */
+  async _readSharing(probe, readAccounts) {
+    const absent = (r) => ['42703', 'PGRST204', '42P01', 'PGRST205'].includes(String(r.error?.code));
+    let r = await probe();
+    if (r.error && !absent(r)) r = await probe();
+    if (r.error && !absent(r) && this._sharing == null) return { on: false, error: r.error };
+    this._sharing = r.error ? !absent(r) && this._sharing : true;
+    if (!this._sharing) return { on: false };
+    const a = await readAccounts();
+    if (!a.error) this._accounts = a.data || [];
+    return { on: true, accounts: this._accounts || null };
+  }
+
   async loadAll() {
     const c = this.client;
     /* v6.74: تقدّم التحميل — مجموع الصفوف المجلوبة لكل جدول يُبلَّغ لـ onLoadProgress (شريط الاتصال) */
@@ -183,9 +197,8 @@ export class SupabaseAdapter extends DataAdapter {
     const tagsP = c.from('wb_items').select('tags').limit(1);   /* C3 (v6_113): الوسوم الحرة */
     const gradP = c.from('wb_orgs').select('born_from_item_id, born_relation, born_at').limit(1);   /* N3 (v6_111): تخرّج المنتج إلى كيان */
     const wsP = fetchAll(() => c.from('wb_workshops').select('*').is('deleted_at', null).order('held_on', { ascending: false }), P('workshops'));   /* W1 (v6_98) */
-    /* v6_115: المشاركة وحساب الفرد. الحسابات تُقرأ بعد الفحص، وفشلها يعني «لا حسابات مرتبطة» ولا يطفئ ميزة */
-    const shareP = c.from('wb_tasks').select('id,follow_council_id,follow_work,share_person_id,phase_id').limit(1)
-      .then(async (r) => (r.error ? null : await fetchAll(() => c.from('wb_person_accounts').select('*'), P('person_accounts', 'individual_id'))));
+    const shareP = this._readSharing(() => c.from('wb_tasks').select('id,follow_council_id,follow_work,share_person_id,phase_id').limit(1),
+      () => fetchAll(() => c.from('wb_person_accounts').select('*'), P('person_accounts', 'individual_id')));
     const annualP = Promise.all(NEW_TABLES.filter(t => t.feature === 'annual').map(async t =>
       [t.table, await fetchAll(() => c.from(t.db).select('*').order('id'), P(t.table))]));
     const governanceP = Promise.all(NEW_TABLES.filter(t => t.feature === 'governance').map(async t =>
@@ -272,8 +285,10 @@ export class SupabaseAdapter extends DataAdapter {
     features.councilSeats = !seatsR.error;   /* U3: بلا الترحيل يظهر تنبيه التفعيل */
     features.itemLinks = !itemLinksR.error;   /* S-2: بلا الترحيل تختفي الروابط بهدوء */
     features.workshops = !wsR.error; features.workshopOrigin = !(await wsItemP).error;   /* W1 */   /* v6.56، v6.64، v6_96 */
-    const accounts = this.hasTasks ? await shareP : null;
-    features.sharing = !!accounts;
+    const share = await shareP;
+    if (this.hasTasks && share.error) throw new Error(`Load failed (sharing): ${share.error.message}`);
+    features.sharing = this.hasTasks && share.on;
+    features.accountsUnknown = features.sharing && !share.accounts;
     this.featureFlags = features;   /* G: الاشتراك الحي يشمل جداول الميزات المطبَّقة فقط */
     /* v6.48: المفاهيم والعناصر المحذوفة (is_active=false) تُحمَّل للمحذوفات ما دام deleted_at مختوماً */
     if (features.trash) {
@@ -344,7 +359,7 @@ export class SupabaseAdapter extends DataAdapter {
       brand_orgs:           brOrgsR.error ? [] : (brOrgsR.data || []),
       brand_stages:         brStagesR.error ? [] : (brStagesR.data || []),
       brand_relation_kinds: brKindsR.error ? [] : (brKindsR.data || []),
-      person_accounts:    accounts && !accounts.error ? accounts.data || [] : [],
+      person_accounts:    (features.sharing && share.accounts) || [],
       affiliation_log:    affLogR.error ? [] : (affLogR.data || []),
       councils:           this.hasCouncils ? (councils.data || []) : undefined,
       orbit_stages:       this.hasStages ? (stages.data || []) : undefined,
@@ -516,7 +531,7 @@ export class SupabaseAdapter extends DataAdapter {
     const dbTbl = TBL[table];
     if (!dbTbl) throw new Error('Unknown table: ' + table);
     const { data, error } = await this.client.from(dbTbl).update(patch).eq('id', id).select().single();
-    if (error) throw table === 'tasks' && error.code === 'PGRST116' ? Object.assign(new Error(goneText('tasks')), { code: error.code }) : error;
+    if (error) throw table === 'tasks' && this.featureFlags?.sharing && error.code === 'PGRST116' ? Object.assign(new Error(goneText('tasks')), { code: error.code }) : error;
     return data;
   }
 

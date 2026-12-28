@@ -19,6 +19,9 @@ export function linkedWork(full, t) {
 }
 export const personName = (full, id) => live(full?.individuals, id)?.name_ar || '';
 export const hasAccount = (full, personId) => personId != null && (full?.person_accounts || []).some(a => same(a.individual_id, personId));
+/* v6_115: قائمة الحسابات لم تُقرأ (اتصال). فلا يُقال «لا حساب»، ومن أُرسلت إليه المهمة يبقى كما هو */
+const unread = (full) => !!full?.features?.accountsUnknown;
+const reaches = (full, personId) => hasAccount(full, personId) || (personId != null && unread(full));
 const councilName = (full, id) => { const c = live(full?.councils, id); return c ? fixCouncilName(c.name_ar) : ''; };
 /* المجلس الذي يتابعه: من المهمة، وإلا من عملها في المسودة (القاعدة تملؤه عند الحفظ) */
 export const councilOfTask = (full, t) => t?.follow_council_id ?? (t?.follow_work && !t.id ? linkedWork(full, t)?.row.follow_council_id ?? null : null);
@@ -47,13 +50,24 @@ export function reachPatch(choice, { existing = false } = {}) {
   return { ...(existing ? { follow_work: false } : {}), follow_council_id: S(choice) };
 }
 
+/* نقل المهمة إلى عمل آخر يُسقط مرحلتها ومتابعة مجلس عملها: ما يُحفظ قبله (linkWas) وما يكتبه «تراجع» (linkBack).
+   لا follow_council_id: القاعدة تملؤه من العمل. والمرحلة إن بقيت */
+export const linkWas = (full, t) => (!sharingOn(full) ? {} : { ...(t.phase_id != null ? { phase_id: t.phase_id } : {}), ...(t.follow_work ? { follow_work: true } : {}) });
+export function linkBack(full, patch) {
+  if (patch.phase_id == null || (full?.project_phases || []).some(p => same(p.id, patch.phase_id))) return patch;
+  const { phase_id, ...rest } = patch;
+  return rest;
+}
+/* المسؤول كما كان، ومن أُرسلت إليه: لا يعود الاسم وحده */
+export const assigneeWas = (full, t) => ({ assignee: t.assignee ?? null, ...(sharingOn(full) ? { assignee_individual_id: t.assignee_individual_id ?? null, share_person_id: t.share_person_id ?? null } : {}) });
+
 /* مهمة لا يراها إلا كاتبها */
-export const isPrivate = (full, t) => councilOfTask(full, t) == null && !(hasAccount(full, t?.share_person_id));
+export const isPrivate = (full, t) => councilOfTask(full, t) == null && !reaches(full, t?.share_person_id);
 
 /** جملة واحدة: من يراها، ومن ينجزها، وهل تصل إلى المسؤول عنها. '' بلا الترحيل */
 export function reachText(full, t, me) {
   if (!sharingOn(full) || !t) return '';
-  const out = [], cid = councilOfTask(full, t), w = linkedWork(full, t), sent = hasAccount(full, t.share_person_id);
+  const out = [], cid = councilOfTask(full, t), w = linkedWork(full, t), sent = reaches(full, t.share_person_id);
   const c = cid == null ? null : live(full.councils, cid);
   const who = t.assignee_individual_id, name = who != null ? personName(full, who) : S(t.assignee).trim();
   const self = who != null && same(who, myPerson(full, me));
@@ -67,7 +81,8 @@ export function reachText(full, t, me) {
   } else if (!sent || self) out.push('🔒 تراها أنت وحدك.');
   if (name && !self) {
     if (who == null) out.push(`«${name}» اسم للتذكير فقط، ولا تصل إليه.`);
-    else if (!hasAccount(full, who)) out.push(`لن تصل إلى ${name} حتى يربط المالك حسابه.`);
+    else if (!sent && unread(full)) out.push(`تعذّرت قراءة الحسابات الآن، فلن تُرسل إلى ${name}.`);
+    else if (!sent && !hasAccount(full, who)) out.push(`لن تصل إلى ${name} حتى يربط المالك حسابه.`);
     else if (sent) out.push(`${out.length ? 'وتظهر' : 'تراها أنت، وتظهر'} في «مهامي» عند ${name} وينجزها، بلا إشعار.`);
     else out.push(cid == null ? `لن تظهر عند ${name}: لم ترسلها إليه.` : `لن تظهر في «مهامي» عند ${name}: لم ترسلها إليه.`);
   }
@@ -120,4 +135,7 @@ export function markSeen(store, tasks) {
 }
 
 /* جملة مهام المجلس (الاجتماع والإكمال والمتطلب) في نوافذها. '' بلا الترحيل */
-export const councilReach = (store, council) => reachText(store.full, { link_level: 'council', link_id: S(council?.id), follow_council_id: council?.id }, store.myUserId);
+export function councilReach(store, council, who = {}) {
+  const t = { ...who, link_level: 'council', link_id: S(council?.id) };
+  return reachText(store.full, { ...t, ...shareDefault(store.full, store.myUserId, t), follow_council_id: council?.id }, store.myUserId);
+}

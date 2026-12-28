@@ -19,7 +19,7 @@ import { count } from '../ar.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { addPhaseModal, addMilestoneModal, editPhaseModal, deletePhase, donePhase } from '../views/project.js';
-import { finishWithToast, reopenWithToast } from './task-done.js';
+import { finishWithToast, reopenWithToast, tooSoon } from './task-done.js';
 import { offerUndo } from './undo.js';
 import { toastFail, toastSuccess, toastSticky, friendlyError } from './toast.js';
 import { openForm } from './modal.js';
@@ -243,6 +243,7 @@ const taskOf = (p, id) => (p.store.full?.tasks || []).find(t => String(t.id) ===
 async function tick(p, box) {
   const key = box.dataset.wtTick, [kind, id] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
   if (busy.has(key)) { box.checked = !box.checked; return; }
+  if (tooSoon(p.store, box)) return;
   /* بعد الإنجاز ينتقل التركيز إلى الخانة التالية، وإلا إلى عنوان القائمة */
   const all = [...box.closest('ul').querySelectorAll('[data-wt-tick]')], i = all.indexOf(box), next = (all[i + 1] || all[i - 1])?.dataset.wtTick;
   const own = sel('wt-tick', key), head = focusKey(box.closest('details, section')?.querySelector('summary, [data-wp-head]'));
