@@ -13,6 +13,7 @@
  */
 import { resolveHome } from './hierarchy-model.js';
 import { orgHref } from './created-by-model.js';
+import { ownTasks } from './task-core.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const WORK_TABLES = ['products', 'initiatives', 'projects'];
@@ -40,7 +41,6 @@ function originOf(full, item, mi) {
 }
 
 const decisionsOf = (full, id) => (full.decisions || []).filter(d => S(d.item_id) === S(id) && !d.deleted_at);
-const tasksOf = (full, id) => (full.tasks || []).filter(t => t.link_level === 'item' && S(t.link_id) === S(id) && !t.deleted_at);
 
 function decisionStep(full, it) {
   const ds = decisionsOf(full, it.id);
@@ -78,7 +78,7 @@ export function buildJourney(full, { kind = 'item', id } = {}, opts = {}) {
   const d = decisionStep(f, it); if (d) out.push(d);
   if (product) out.push({ key: 'product', icon: '💡', label: `منتج «${S(product.name || product.name_ar)}»`,
     href: `#item?id=${enc(product.id)}`, ...(isProduct ? { current: true } : {}) });
-  const ts = tasksOf(f, it.id);
+  const ts = ownTasks(f, it.id, opts.me);
   if (ts.length) {
     const done = ts.filter(t => !!t.done).length;
     out.push({ key: 'tasks', icon: '📋', label: `مهام (${done}/${ts.length})`, done, total: ts.length,

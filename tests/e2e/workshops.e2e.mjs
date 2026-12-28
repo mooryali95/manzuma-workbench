@@ -140,7 +140,7 @@ async function sd(page) {
   await cardEl(page, 'إعداد المسودة').locator('[data-ws-act="approve"]').click(); await page.waitForTimeout(300);
   await confirmModal(page); await confirmDiffDlg(page);
   s = await LS(page);
-  check((s.tasks || []).some(t => t.title === 'إعداد المسودة' && t.source === 'workshop'), 'المهمة في المهام');
+  check((s.tasks || []).some(t => t.title === 'إعداد المسودة' && t.source === 'manual' && (t.history || []).some(h => h.workshop)), 'المهمة في المهام');
   check(await page.locator('.ws-c.approved').count() === 5, 'خمس بطاقات معتمدة على اللوحة');
 }
 async function se(page) {

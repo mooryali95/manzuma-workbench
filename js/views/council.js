@@ -38,7 +38,7 @@ import { decideFormHtml, bindDecideForm } from '../components/decisions-ui.js';
 import { openLinkPicker } from '../components/link-picker.js';
 import { openObjectSheet } from '../components/object-sheet.js';
 import { openForm } from '../components/modal.js';
-import { offerUndo } from '../components/undo.js';
+import { finishWithToast } from '../components/task-done.js';
 import { toastError } from '../components/toast.js';
 import { isLeadView, editInOpsHtml } from '../components/hub-tabs.js';
 import { renderSeatsOf } from './seats.js';
@@ -122,7 +122,7 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
   /* أسوأ عمل متأخر: الأكثر أياماً بسببه من النموذج */
   const lateRows = counted.filter(w => verdictOf(store, w, today) === 'late').map(w => ({ w, r: verdictReason(store, w, today) })).sort((a, b) => (b.r.days || 0) - (a.r.days || 0));
   const worst = lateRows[0] ? { id: S(lateRows[0].w.id), name: nm(lateRows[0].w.name || lateRows[0].w.name_ar || ''), text: lateRows[0].r.text } : null;
-  const T = tasksOn ? councilTasks(full, id, { today, card }) : { own: [] };
+  const T = tasksOn ? councilTasks(full, id, { today, card, me: store.myUserId }) : { own: [] };
   /* العدد من القائمة التي يفتحها الرابط؛ والمجلس المؤرشف خارج الهيكل فلا قائمة ولا مدار له */
   const listed = tasksOn && !archived && store.hierarchy.nodes.has('council:' + id);
   /* بنطاق صريح (كيان المجلس، بلا براند ولا مجلس محفوظين) كي يفتح القائمة التي عُدّت */
@@ -227,7 +227,7 @@ function tasksHtml({ card, T, tasksHref, allTasks, decisions, can, decide, onlin
   const dec = decisions.length ? `<div class="gv-dec"><h4 class="gv-h4">قرارات معلّقة <small class="tnum">${decisions.length}</small></h4><ul class="gv-list">${decisions.map(w => `<li data-gv-dec="${attr(w.id)}">
       <span class="gv-li-t"><a href="${attr(w.href)}">${esc(nm(w.title))}</a><small>${esc(w.sub)}</small></span>
       ${decide ? `<button type="button" class="btn sm" data-gv-decide="${attr(w.id)}">اعتمد القرار</button>` : ''}<div class="gv-form" hidden></div></li>`).join('')}</ul></div>` : '';
-  const own = !tasksOn ? '' : `<h4 class="gv-h4">مهام المجلس <small class="tnum">${T.own.length}</small></h4>${T.own.length ? `<ul class="gv-list">${T.own.map(t => `<li data-gv-task="${attr(t.id)}"${t.late ? ' data-late' : ''}>
+  const own = !tasksOn ? '' : `<h4 class="gv-h4">مهام المجلس <small class="tnum">${T.own.length}</small></h4><p class="gv-note" data-gv-private>المهام هنا مهامك أنت، ولا يراها بقية الأعضاء.</p>${T.own.length ? `<ul class="gv-list">${T.own.map(t => `<li data-gv-task="${attr(t.id)}"${t.late ? ' data-late' : ''}>
       ${can ? `<button type="button" class="gv-tick" data-gv-done="${attr(t.id)}" data-mut aria-label="${attr('أنجز: ' + t.title)}"></button>` : ''}
       <span class="gv-li-t"><span>${esc(t.title)}</span><small>${t.due ? `${t.late ? '⚠ متأخرة · ' : ''}${esc(dualDate(t.due))}` : 'بلا موعد'}${t.assignee ? ` · ${esc(t.assignee)}` : ''}</small></span></li>`).join('')}</ul>` : '<p class="it-muted">لا مهام مفتوحة على المجلس.</p>'}
       ${tasksHref ? `<p class="gv-more-l"><a href="${attr(tasksHref)}" data-gv-alltasks>${allTasks ? `كل مهام المجلس وأعماله (${allTasks}) ←` : 'كل مهام المجلس ←'}</a></p>` : ''}`;
@@ -300,16 +300,7 @@ function bind(page, { store, router, council, card, again, can, decisions, id, s
   on('[data-gv-request]', () => requestCompletionFor(store, [council], { after: again }));
   on('[data-gv-schedule]', () => scheduleMeeting(store, card, { after: again }));
   bindTerms(page, store, council, again);
-  on('[data-gv-done]', async (el) => {
-    const t = (store.full.tasks || []).find(x => S(x.id) === el.dataset.gvDone);
-    if (!t) return;
-    const before = { done: false, done_at: t.done_at ?? null };
-    try {
-      await store.taskUpdate(t.id, { done: true, done_at: new Date().toISOString() });
-      offerUndo('أُنجزت المهمة', () => store.taskUpdate(t.id, before), again);
-      again();
-    } catch (e) { toastError('تعذّر الحفظ: ' + (e?.message || e)); }
-  });
+  on('[data-gv-done]', (el) => finishWithToast(store, el.dataset.gvDone, again));
   on('[data-gv-link]', () => openLinkPicker(store, { title: `أي عمل يخدم «${nm(council.name_ar)}»؟`, onPick: (key) => {
     const m = /^item:(.+)$/.exec(S(key)), w = m && findWorkRow(store.full, m[1])?.row;
     if (!w) { toastError('اختر عملاً (منتجاً أو مبادرة أو مشروعاً)'); return; }

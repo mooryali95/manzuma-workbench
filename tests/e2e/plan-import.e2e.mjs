@@ -104,6 +104,9 @@ async function sc(page) {
   check(after.products > before.products && after.inits > before.inits, 'أعمال جديدة أُنشئت');
   await gotoHash(page, '#project?id=p_nadwa');
   await page.waitForTimeout(400);
+  /* P3: «الجدول الزمني» مطوي على الجوال، فيُفتح كما يفتحه المستخدم */
+  const fold = page.locator('[data-wp-part="gantt"]:not([open]) > summary');
+  if (await fold.count()) { await fold.click(); await page.waitForTimeout(300); }
   check(await page.locator('.row-ms').count() === 3, 'الجانت يرسم 3 معالم ◆', String(await page.locator('.row-ms').count()));
   check(await page.locator('.row-bar').count() >= 4, 'الجانت يرسم المراحل');
   check(await page.locator('.ph-proposed').count() >= 4, 'شارة «مقترح» ظاهرة');

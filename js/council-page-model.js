@@ -11,6 +11,7 @@ import { linkedInto, visibleLinks, targetName, targetHref, LINK_ROLES } from './
 import { liveOrg, orgsList } from './level-model.js';
 import { activeOn } from './governance-model.js';
 import { groupSummary, isCompletionTask } from './council-card-model.js';
+import { dueOf, isLateTask, isMine, isOpenTask } from './task-core.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const nameOf = (r) => r?.name_ar || r?.name || '';
@@ -82,14 +83,14 @@ export function councilNow({ card, tally = null, today = '', decisions = 0, wors
 
 /* مهام المجلس نفسه المفتوحة (الأقرب موعداً أولاً، وبلا موعد آخراً). عدد ما على أعماله من قائمته نفسها (tasks.openTaskCount).
    الاجتماع القادم يُعرض وحده فلا يتكرر في القائمة */
-export function councilTasks(full, councilId, { today = '', card = null } = {}) {
+export function councilTasks(full, councilId, { today = '', card = null, me = null } = {}) {
   const cid = S(councilId);
   const own = [];
   for (const t of full?.tasks || []) {
-    if (t.deleted_at || t.done || t.link_level !== 'council' || S(t.link_id) !== cid) continue;
+    if (!isOpenTask(t) || !isMine(t, me) || t.link_level !== 'council' || S(t.link_id) !== cid) continue;
     if (S(t.id) === S(card?.meeting?.taskId)) continue;
-    const due = S(t.due_date).slice(0, 10);
-    own.push({ id: S(t.id), title: t.title || 'مهمة', due, late: !!due && !!today && due < today, assignee: t.assignee || '', completion: isCompletionTask(t, card) });
+    const due = dueOf(t);
+    own.push({ id: S(t.id), title: t.title || 'مهمة', due, late: !!today && isLateTask(t, today), assignee: t.assignee || '', completion: isCompletionTask(t, card) });
   }
   own.sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.title.localeCompare(b.title, 'ar'));
   return { own };

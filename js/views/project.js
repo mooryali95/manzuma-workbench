@@ -1,36 +1,28 @@
 /**
  * views/project.js
- * Project Detail view:
- *  - Breadcrumb (portfolios → portfolio → concept → project)
- *  - Header with toggle between Initiative ↔ Project
- *  - KPIs (phases counts)
- *  - Gantt chart
- *  - Phase CRUD (add/edit/delete)
- *  - Description + owner
+ * خطة المشروع داخل صفحة العمل (تبويب «الخطة والجدول الزمني»): مراحله من خطته في المخطِّط، وإلا يدوية بجدولها الزمني.
+ * ومنه نماذج المراحل والمعالم التي تستعملها الخطة العامة للمنتج والمبادرة أيضاً (P3)، وقسم القرارات.
  */
-
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { kindOptions, isKind } from '../phase-kind.js';
 import { renderGantt } from '../components/gantt.js';
-import { openForm, confirm as confirmDialog } from '../components/modal.js';
-import { toastSuccess, toastError } from '../components/toast.js';
-import { offerUndoDelete, offerUndoConvert } from '../components/undo.js';
+import { openForm, fieldError, confirm as confirmDialog } from '../components/modal.js';
+import { toastSuccess, toastInfo, toastError } from '../components/toast.js';
+import { offerUndo } from '../components/undo.js';
 import { PHASE_STATUSES, statusLabelAr, uid, projectProgress, projectStatus } from '../models.js';
-import { escapeText, escapeAttr, addMonths } from '../utils.js';
-import { riyadhToday, gregorian, addDays, dualDate, dayDiff } from '../dates.js';
-import { overduePhase } from '../health-model.js';   /* P1a: المرحلة المتأخرة بالتعريف الواحد */
+import { escapeText, escapeAttr } from '../utils.js';
+import { riyadhToday, dualDate, dayDiff } from '../dates.js';
+import { overduePhase, judgeOf, plannerDelay, isDone, workTable } from '../health-model.js';   /* P1a: المرحلة المتأخرة بالتعريف الواحد */
+import { generalPhases } from '../work-page-model.js';
+import { planAccess, enterPlan } from '../queue-actions.js';
 import { forDays } from '../ar.js';
-import { renderPlanView, openInPlanner } from '../components/planner-view.js';
-import { itemNavBar } from './item.js'; /* v6.61: المسار الموحّد */
+import { softFail } from '../soft-fail.js';
+import { renderPlanView } from '../components/planner-view.js';
 import { historyOf } from '../decisions-model.js';
 import { decideFormHtml, bindDecideForm, historyHtml, bindDoneToggles } from '../components/decisions-ui.js';
 import { isLeadView } from '../components/hub-tabs.js';   /* P1b */
 import { renderPlanStatus, planSyncingBanner } from '../components/plan-status.js';
 import { scopedState } from '../scope-sync.js';
-import {
-  loadClickUpBridge, clickupLinkField, parseLinkChange,
-  linkAuditEntry, clickupPanelHtml
-} from '../components/clickup-link.js';
 
 export function renderProjectDetail(root, store, router, params) {
   root.innerHTML = '';
@@ -45,72 +37,9 @@ export function renderProjectDetail(root, store, router, params) {
     return;
   }
 
-  /* ─── Locate parent concept + portfolio ─── */
-  const concept = (store.state.concepts || []).find(c => String(c.id) === String(project.parent_id))
-    || { id: null, name:'—', portfolio_id: null };
-  const portfolio = (store.state.portfolios || []).find(p => p.id === concept.portfolio_id) || {
-    id:'uncat', name_ar:'غير مصنف'
-  };
-
-  const isProject = project.entity_type === 'مشروع';
-  const isInitiative = project.entity_type === 'مبادرة';
-
-  /* v6.33: مضمَّنة داخل صفحة العنصر الموحّدة (تبويب «الخطة والجدول الزمني»)
-     فلا مسار ولا ترويسة ولا قرارات هنا: الصفحة الأم تعرضها */
-  const embedded = !!params.embedded;
-  const isProduct = project.entity_type === 'منتج';
-  const prog = isProject || isProduct ? projectProgress(store, project.id) : 0;
-  const stat = isProject || isProduct ? projectStatus(store, project.id) : 'not_started';
-
-  /* ─── Breadcrumb ─── v6.61: المسار الموحّد من item-model (لا تنفيذ مكرر هنا) */
-  if (!embedded) {
-  root.appendChild(itemNavBar(store, project.id, { mapKey: 'item:' + project.id, hrefOf: (id) => `#project?id=${encodeURIComponent(id)}` }));
-
-  /* ─── Header ─── */
-  const header = document.createElement('header');
-  header.className = 'app-header';
-  const kindLabel = isProject ? '🏗 مشروع' : isProduct ? '📦 منتج' : '🚀 مبادرة';
-
-  header.innerHTML = `
-    <div class="lhs">
-      <h1 class="h1" style="display:flex;align-items:center;gap:10px;">
-        ${escapeText(nm(project.name))}
-        <span class="kind-badge" data-kind="${isProject ? 'project' : 'initiative'}">${kindLabel}</span>
-      </h1>
-      <p class="sub">${escapeText(nm(concept.name || '—'))} · ${escapeText(nm(portfolio.name_ar))}</p>
-    </div>
-    <div class="rhs">
-      ${project.planner_project_id ? '<button class="btn primary" data-act="open-plan" title="يفتح خطته المربوطة في المخطِّط">فتح في المخطِّط ↗</button>' : ''}
-      <button class="btn" data-act="toggle-kind">${isProject ? '↩ إرجاع كمبادرة' : '🚀 تحويل إلى مشروع'}</button>
-      <button class="btn" data-act="edit">✎ تعديل</button>
-      <button class="btn danger" data-act="delete">حذف</button>
-    </div>
-  `;
-  root.appendChild(header);
-
-  header.querySelector('[data-act="open-plan"]')?.addEventListener('click', () => openInPlanner(project.planner_project_id)); /* v6.61 */
-  header.querySelector('[data-act="toggle-kind"]').addEventListener('click', () => toggleKind(store, router, project));
-  header.querySelector('[data-act="edit"]').addEventListener('click', () => editProject(store, router, project, root));
-  header.querySelector('[data-act="delete"]').addEventListener('click', () => deleteProject(store, router, project));
-  }
-
-  /* ─── ClickUp live panel (phase 2 — read-only) ─── */
-  if (!embedded && project.linked_bot_entity_id) {
-    const cuRoot = document.createElement('div');
-    cuRoot.innerHTML = '<div class="cu-panel"><div class="cu-panel-note">جارٍ تحميل بيانات كليك أب…</div></div>';
-    root.appendChild(cuRoot);
-    loadClickUpBridge(store)
-      .then(() => { cuRoot.innerHTML = clickupPanelHtml(store, project); })
-      .catch(() => { cuRoot.innerHTML = '<div class="cu-panel"><div class="cu-panel-note">تعذّر تحميل بيانات كليك أب.</div></div>'; });
-  }
-
-  /* v6.7: القرارات والتكليفات (المدار يرفع السؤال، والمجلس يقرر ويكلّف) */
-  if (!embedded && (project.orbit_decision || historyOf(store.decisions, project.id).length)) {
-    const dec = document.createElement('section');
-    dec.className = 'card dc-section';
-    root.appendChild(dec);
-    renderDecisionsSection(dec, store, router, project, isProject ? 'projects' : 'initiatives');
-  }
+  const isInitiative = workTable(store, project) === 'initiatives';
+  const prog = projectProgress(store, project.id), stat = projectStatus(store, project.id);
+  const redraw = () => (router?.refresh ? router.refresh() : renderProjectDetail(root, store, router, params));
 
   /* ─── v6.13: الخطة المربوطة هي مصدر الحالة والمراحل ─── */
   const planPhases = store.planPhasesOf(project);
@@ -171,10 +100,12 @@ export function renderProjectDetail(root, store, router, params) {
   /* ─── Gantt ─── */
   const ganttContainer = document.createElement('div');
   root.appendChild(ganttContainer);
-  const lead = isLeadView();   /* P1b: المراحل للقراءة في «القيادة» */
-  renderGantt(ganttContainer, phases, lead ? {} : {
-    onAddPhase: () => addPhaseModal(store, router, project, root),
-    onPhaseClick: (phase) => editPhaseModal(store, router, project, phase, root)
+  /* P1b: المراحل للقراءة في «القيادة»؛ P3: وفي التشغيل بصلاحية مجلس العمل (المقترِح يضيف ويعدّل، ولا يحذف) */
+  const acc = planAccess(store, project), lead = isLeadView();
+  const mayEdit = !lead && (acc.write || acc.propose), mayDel = !lead && acc.write;
+  renderGantt(ganttContainer, phases, !mayEdit ? {} : {
+    onAddPhase: () => addPhaseModal(store, project, { onDone: redraw }),
+    onPhaseClick: (phase) => editPhaseModal(store, project, phase, { onDone: redraw })
   });
 
   /* ─── Phase list ─── */
@@ -200,11 +131,11 @@ export function renderProjectDetail(root, store, router, params) {
         ${overduePhase(p, riyadhToday()) ? `<span class="status-pill" data-s="blocked" data-phase-late>متأخرة ${forDays(dayDiff(String(p.end_date || p.start_date).slice(0, 10), riyadhToday()))}</span>` : ''}
         <span class="status-pill" data-s="${p.status}">${statusLabelAr(p.status)}</span>
         <span class="tnum" style="font-size:11px;color:var(--ink-2);min-width:35px;text-align:left;">${p.progress || 0}%</span>
-        ${lead ? '' : `<button class="btn-icon sm" data-edit="${escapeAttr(p.id)}" aria-label="تعديل المرحلة: ${escapeAttr(p.name_ar || '')}">✎</button>
-        <button class="btn-icon sm" data-del="${escapeAttr(p.id)}" aria-label="حذف المرحلة: ${escapeAttr(p.name_ar || '')}" style="color:var(--danger)">×</button>`}
+        ${mayEdit ? `<button class="btn-icon sm" data-edit="${escapeAttr(p.id)}" aria-label="تعديل المرحلة: ${escapeAttr(p.name_ar || '')}">✎</button>` : ''}
+        ${mayDel ? `<button class="btn-icon sm" data-del="${escapeAttr(p.id)}" aria-label="حذف المرحلة: ${escapeAttr(p.name_ar || '')}" style="color:var(--danger)">×</button>` : ''}
       `;
-      row.querySelector('[data-edit]')?.addEventListener('click', () => editPhaseModal(store, router, project, p, root));
-      row.querySelector('[data-del]')?.addEventListener('click', () => deletePhase(store, router, project, p, root));
+      row.querySelector('[data-edit]')?.addEventListener('click', () => editPhaseModal(store, project, p, { onDone: redraw }));
+      row.querySelector('[data-del]')?.addEventListener('click', () => deletePhase(store, project, p, { onDone: redraw }));
       rowsRoot.appendChild(row);
     });
     rowsRoot.firstChild.style.borderTop = 'none';
@@ -221,7 +152,7 @@ function findProject(store, id) {
 /* ─── Phase dependency helpers (v4.3) ─── */
 /* Phases that would create a cycle if chosen as predecessor of `phase`:
    phase itself + everything that (transitively) depends on it. */
-function dependencyOptions(phases, phase) {
+export function dependencyOptions(phases, phase) {
   const blocked = new Set(phase ? [String(phase.id)] : []);
   if (phase) {
     let grew = true;
@@ -251,66 +182,107 @@ function warnDependencyDates(phases, depId, startDate) {
   }
 }
 
-/* ─── Add phase modal ─── */
-function addPhaseModal(store, router, project, root) {
-  const phases = store.phasesOfProject(project.id);
-  const today = riyadhToday();   /* v6.58 (D-03): يوم الرياض من dates.js */
-  const lastEnd = phases.length ? phases[phases.length-1].end_date : null;
-  const defaultStart = lastEnd || today;
-  const defaultEnd = addMonths(defaultStart, 1);
+/* ═══ P3: كتابة المراحل والمعالم (للمشروع وللخطة العامة) ═══
+   قائمة المراحل من generalPhases دائماً: phasesOfProject تعيد مراحل المخطِّط متى وصلت خطته، فتُعرض معرّفات لا وجود لها في الجدول.
+   كل كتابة، و«تراجع» منها، تدخل مجلس العمل قبلها مباشرة (enterPlan). onDone: ما يُعاد رسمه بعدها. */
+const phaseName = (p) => (p.is_milestone ? 'معلم' : 'مرحلة') + ` «${p.name_ar || ''}»`;
+/* خبر تبدّل الحاكم على عمل مربوط بالمخطِّط، أو '' */
+function judgeNews(store, item, was) {
+  const now = judgeOf(store, item);
+  if (!item.planner_project_id || was === now) return '';
+  if (now === 'general') return /late|at_risk/.test(plannerDelay(store, item)?.state) ? 'صار الحكم من الخطة العامة، وتأخر المخطِّط باقٍ في سطره.' : 'صار الحكم من الخطة العامة.';
+  if (was !== 'general') return '';
+  return generalPhases(store, item.id).some(p => !isDone(p)) ? 'عاد الحكم إلى خطة المخطِّط، فلا مرحلة مفتوحة بموعد معتمد في الخطة العامة.' : 'عاد الحكم إلى خطة المخطِّط، فلا مرحلة مفتوحة في الخطة العامة.';
+}
+/* السجل بعد نجاح الكتابة: تعذّره لا يُظهر الحفظ فاشلاً */
+const note = (store, rec) => Promise.resolve(store.logAudit({ entity_type: 'phase', ...rec })).catch(softFail('phase-audit'));
+/* كتابة واحدة ثم تنبيهها: run، وundo إن أمكن العكس. المقترِح: المتجر أرسل المقترح وأعلنه، فيُعاد رمي رمزه لتُغلق النافذة بلا «فشل» */
+async function writePhase(store, item, { run, undo = null, audit, message, onDone, propose = false }) {
+  const was = judgeOf(store, item), say = (m, w) => [m, judgeNews(store, item, w)].filter(Boolean).join(' · ');
+  try {
+    enterPlan(store, item, { propose });
+    await run();
+    await note(store, audit);
+  } catch (e) {
+    if (e?.code === 'PROPOSAL_SUBMITTED') throw e;
+    toastError('فشل: ' + (e?.message || e));
+    return false;
+  }
+  if (undo) offerUndo(say(message, was), async () => {
+    const w = judgeOf(store, item);
+    enterPlan(store, item);
+    await undo();
+    await note(store, { action: 'phase_undo', summary_ar: `تراجع: ${audit.summary_ar}` });
+    const news = judgeNews(store, item, w);
+    if (news) toastInfo(news);
+  }, onDone);
+  else toastSuccess(say(message, was));
+  onDone?.();
+  return true;
+}
+const nextOrder = (phases) => phases.reduce((m, p) => Math.max(m, Number(p.sort_order) || 0), -1) + 1;
+/* البداية الفارغة: اليوم، أو النهاية إن سبقته */
+export const startOr = (start, end, today = riyadhToday()) => start || (end < today ? end : today);
 
+export function addPhaseModal(store, project, { onDone } = {}) {
+  const phases = generalPhases(store, project.id);
+  const linked = project.planner_project_id && judgeOf(store, project) === 'planner' && workTable(store, project) !== 'projects';
   openForm({
     title: `إضافة مرحلة جديدة لـ «${project.name}»`,
+    intro: linked ? '<p data-judge-help>بعد الحفظ يُحكم على هذا العمل من خطته العامة، ويبقى تأخر المخطِّط ظاهراً في سطر مستقل.</p>' : '',
+    /* النهاية فارغة عمداً: تاريخ مقترح يصير موعداً مخترعاً يُحكم به على العمل */
     fields: [
       { name:'name_ar', label:'اسم المرحلة', required:true, placeholder:'مثل: التخطيط' },
-      { name:'kind', label:'النوع', type:'select', value:'', options: kindOptions(), help:'تصميم، بناء، تشغيل، مستمر، CMO، EMO. «تلقائي» يستنتجه من الاسم.' },
-      { name:'start_date', label:'تاريخ البداية', type:'date', value: defaultStart, required:true },
-      { name:'end_date',   label:'تاريخ النهاية', type:'date', value: defaultEnd, required:true },
-      { name:'status', label:'الحالة', type:'select', value:'not_started',
+      { name:'end_date',   label:'تاريخ النهاية', type:'date', value:'', required:true },
+      { name:'start_date', label:'تاريخ البداية', type:'date', value:'', more:true, help:'إن تُركت فارغة تبدأ اليوم' },
+      { name:'kind', label:'النوع', type:'select', value:'', more:true, options: kindOptions(), help:'تصميم، بناء، تشغيل، مستمر، CMO، EMO. «تلقائي» يستنتجه من الاسم.' },
+      { name:'status', label:'الحالة', type:'select', value:'not_started', more:true,
         options: Object.entries(PHASE_STATUSES).map(([k,v]) => ({ value:k, label:v.label_ar }))
       },
-      { name:'progress', label:'نسبة الإنجاز (%)', type:'number', value:0, min:0, max:100 },
-      { name:'depends_on_phase_id', label:'تعتمد على (مرحلة سابقة)', type:'select',
+      { name:'progress', label:'نسبة الإنجاز (%)', type:'number', value:0, min:0, max:100, more:true },
+      { name:'depends_on_phase_id', label:'تعتمد على (مرحلة سابقة)', type:'select', more:true,
         value:'', options: dependencyOptions(phases, null),
         help:'لا تبدأ هذه المرحلة منطقياً قبل اكتمال المرحلة المختارة — يظهر الربط كسهم في المخطط الزمني.' },
-      { name:'description_ar', label:'وصف (اختياري)', type:'textarea' }
+      { name:'description_ar', label:'وصف (اختياري)', type:'textarea', more:true }
     ],
-    confirm: async (data) => {
-      if (!data.name_ar) return false;
-      if (data.end_date < data.start_date) {
-        toastError('تاريخ النهاية يجب أن يكون بعد البداية');
-        return false;
-      }
-      try {
-        await store.actCreate('project_phases', {
-          id: uid('ph'),
-          item_id: project.id,
-          name_ar: data.name_ar,
-          ...(isKind(data.kind) ? { kind: data.kind } : {}),   /* يُرسل فقط إن حُدِّد (يعمل قبل تطبيق v6_93) */
-          description_ar: data.description_ar || null,
-          start_date: data.start_date,
-          end_date: data.end_date,
-          status: data.status || 'not_started',
-          progress: Number(data.progress) || 0,
-          depends_on_phase_id: data.depends_on_phase_id || null,
-          sort_order: phases.length
-        });
-        warnDependencyDates(phases, data.depends_on_phase_id, data.start_date);
-        await store.logAudit({
-          action:'phase_create', entity_type:'phase',
-          summary_ar:`إضافة مرحلة «${data.name_ar}» للمشروع «${project.name}»`
-        });
-        toastSuccess('تمت إضافة المرحلة');
-        renderProjectDetail(root, store, router, { id: project.id });
-      } catch (e) { toastError('فشل: ' + e.message); }
+    confirm: (data) => {
+      const start = startOr(data.start_date, data.end_date);
+      if (data.end_date < start) { fieldError('end_date', 'تاريخ النهاية قبل البداية'); return false; }
+      return createPhase(store, project, {
+        name_ar: data.name_ar,
+        ...(isKind(data.kind) ? { kind: data.kind } : {}),   /* يُرسل فقط إن حُدِّد (يعمل قبل تطبيق v6_93) */
+        description_ar: data.description_ar || null,
+        start_date: start, end_date: data.end_date,
+        status: data.status || 'not_started', progress: Number(data.progress) || 0,
+        depends_on_phase_id: data.depends_on_phase_id || null
+      }, 'تمت إضافة المرحلة', () => { warnDependencyDates(phases, data.depends_on_phase_id, start); onDone?.(); });
     }
   });
 }
-
-function editPhaseModal(store, router, project, phase, root) {
-  const phases = store.phasesOfProject(project.id);
+export function addMilestoneModal(store, project, { onDone } = {}) {
   openForm({
-    title: `تعديل مرحلة «${phase.name_ar}»`,
+    title: `إضافة معلم لـ «${project.name}»`,
+    fields: [
+      { name:'name_ar', label:'اسم المعلم', required:true, placeholder:'مثل: إطلاق الخدمة' },
+      { name:'end_date', label:'الموعد', type:'date', value:'', required:true },
+      { name:'description_ar', label:'وصف (اختياري)', type:'textarea' }
+    ],
+    /* المعلم تاريخ واحد: قيد القاعدة (v6_94) يرفض بداية تخالف نهايته */
+    confirm: (data) => createPhase(store, project, { name_ar: data.name_ar, description_ar: data.description_ar || null, is_milestone: true,
+      start_date: data.end_date, end_date: data.end_date, status: 'not_started', progress: 0 }, 'أُضيف المعلم', onDone)
+  });
+}
+function createPhase(store, project, fields, message, onDone) {
+  const row = { id: uid('ph'), item_id: project.id, ...fields, sort_order: nextOrder(generalPhases(store, project.id)) };
+  const summary = `إضافة ${phaseName(row)} إلى «${project.name}»`;
+  return writePhase(store, project, { propose: true, message, onDone, audit: { action: 'phase_create', summary_ar: summary },
+    run: () => store.actCreate('project_phases', row, summary), undo: () => store.actRemove('project_phases', row.id) });
+}
+
+export function editPhaseModal(store, project, phase, { onDone } = {}) {
+  const phases = generalPhases(store, project.id);
+  openForm({
+    title: `تعديل ${phaseName(phase)}`,
     fields: [
       { name:'name_ar', label:'الاسم', required:true, value: phase.name_ar },
       { name:'kind', label:'النوع', type:'select', value: phase.kind || '', options: kindOptions() },
@@ -327,139 +299,48 @@ function editPhaseModal(store, router, project, phase, root) {
         help:'المراحل التي تعتمد على هذه المرحلة مستبعدة من القائمة لمنع الحلقات.' },
       { name:'description_ar', label:'وصف', type:'textarea', value: phase.description_ar || '' }
     ],
-    confirm: async (data) => {
-      if (!data.name_ar) return false;
+    confirm: (data) => {
       if (phase.is_milestone) data.end_date = data.start_date;   /* S2: المعلم تاريخ واحد */
-      if (data.end_date < data.start_date) { toastError('تاريخ النهاية يجب أن يكون بعد البداية'); return false; }
-      try {
-        await store.actUpdate('project_phases', phase.id, {
-          name_ar: data.name_ar,
-          ...((isKind(data.kind) ? data.kind : null) !== (phase.kind || null) ? { kind: isKind(data.kind) ? data.kind : null } : {}),
-          description_ar: data.description_ar || null,
-          start_date: data.start_date,
-          end_date: data.end_date,
-          status: data.status,
-          progress: Number(data.progress) || 0,
-          depends_on_phase_id: data.depends_on_phase_id || null
-        });
-        warnDependencyDates(phases, data.depends_on_phase_id, data.start_date);
-        await store.logAudit({ action:'phase_update', entity_type:'phase', summary_ar:`تعديل «${data.name_ar}»` });
-        toastSuccess('تم التحديث');
-        renderProjectDetail(root, store, router, { id: project.id });
-      } catch (e) { toastError('فشل: ' + e.message); }
+      if (data.end_date < data.start_date) { fieldError('end_date', 'تاريخ النهاية قبل البداية'); return false; }
+      const patch = {
+        name_ar: data.name_ar,
+        ...((isKind(data.kind) ? data.kind : null) !== (phase.kind || null) ? { kind: isKind(data.kind) ? data.kind : null } : {}),
+        description_ar: data.description_ar || null,
+        start_date: data.start_date, end_date: data.end_date,
+        status: data.status, progress: Number(data.progress) || 0,
+        depends_on_phase_id: data.depends_on_phase_id || null
+      };
+      return updatePhase(store, project, phase, patch, { propose: true, message: 'تم التحديث', summary: `تعديل ${phaseName(phase)}`,
+        onDone: () => { warnDependencyDates(phases, data.depends_on_phase_id, data.start_date); onDone?.(); } });
     }
   });
 }
+/* تعديل وعكسه بالقيم السابقة للحقول المكتوبة نفسها */
+function updatePhase(store, project, phase, patch, { propose = false, message, summary, onDone }) {
+  const back = Object.fromEntries(Object.keys(patch).map(k => [k, phase[k] ?? null]));
+  return writePhase(store, project, { propose, message, onDone, audit: { action: 'phase_update', summary_ar: summary },
+    run: () => store.actUpdate('project_phases', phase.id, patch, summary), undo: () => store.actUpdate('project_phases', phase.id, back) });
+}
 
-function deletePhase(store, router, project, phase, root) {
+/* «✓» على مرحلة: تكتمل بـ100% و«تراجع» يعيد حالتها ونسبتها. والمعلم يسأل أولاً: تحقّقه يُسجَّل لقطةً لا تُمحى */
+export function donePhase(store, project, phase, { onDone } = {}) {
+  if (isDone(phase)) return;
+  const run = (verb) => updatePhase(store, project, phase, { status: 'completed', progress: 100 }, { message: `${verb} ${phaseName(phase)}`, summary: `اكتمال ${phaseName(phase)}`, onDone });
+  if (!phase.is_milestone) return run('اكتملت');
+  confirmDialog({ title: 'تأكيد المعلم', message: `هل تحقّق معلم «${phase.name_ar}»؟ يُسجَّل ذلك في السجل المشترك ولا يُمحى منه.`, confirmLabel: 'نعم، تحقّق', onConfirm: () => run('تحقّق') });
+}
+
+export function deletePhase(store, project, phase, { onDone } = {}) {
+  const ms = !!phase.is_milestone;
   confirmDialog({
-    title: 'حذف المرحلة',
-    message: `حذف المرحلة «${phase.name_ar}» يزيلها من الجدول الزمني ومن تقدّم «${project.name}». المراحل لا تنتقل إلى 🗑 المحذوفات، فلا تُستعاد بعد الحذف.`,
+    title: ms ? 'حذف المعلم' : 'حذف المرحلة',
+    message: ms ? `حذف المعلم «${phase.name_ar}» يزيله من الجدول الزمني. المعالم لا تنتقل إلى 🗑 المحذوفات، فلا تُستعاد بعد الحذف.`
+      : `حذف المرحلة «${phase.name_ar}» يزيلها من الجدول الزمني ومن تقدّم «${project.name}». المراحل لا تنتقل إلى 🗑 المحذوفات، فلا تُستعاد بعد الحذف.`,
     danger: true,
-    confirmLabel: 'حذف المرحلة',
-    onConfirm: async () => {
-      try {
-        await store.actRemove('project_phases', phase.id);
-        await store.logAudit({ action:'phase_remove', entity_type:'phase', summary_ar:`حذف «${phase.name_ar}»` });
-        toastSuccess('تم الحذف');
-        renderProjectDetail(root, store, router, { id: project.id });
-      } catch (e) { toastError('فشل: ' + e.message); }
-    }
+    confirmLabel: ms ? 'حذف المعلم' : 'حذف المرحلة',
+    onConfirm: () => writePhase(store, project, { message: 'تم الحذف', onDone, audit: { action: 'phase_remove', summary_ar: `حذف ${phaseName(phase)}` },
+      run: () => store.actRemove('project_phases', phase.id) })
   });
-}
-
-/* ─── Toggle kind: initiative ↔ project ─── */
-function toggleKind(store, router, project) {
-  const isProject = project.entity_type === 'مشروع';
-  const newKind = isProject ? 'مبادرة' : 'مشروع';
-  const msg = isProject
-    ? `تحويل «${project.name}» إلى مبادرة سيخفي مراحلها (تبقى محفوظة في قاعدة البيانات). متابعة؟`
-    : `تحويل «${project.name}» إلى مشروع — يفعّل المراحل والجدول الزمني. متابعة؟`;
-
-  confirmDialog({
-    title: isProject ? 'إرجاع كمبادرة' : 'تحويل إلى مشروع',
-    message: msg,
-    confirmLabel: 'تأكيد',
-    onConfirm: async () => {
-      try {
-        /* P1b (nav-10): التحويل المشترك (ينقل السجل ويسجّل)، وقابل للعكس كغيره */
-        const [was, now] = isProject ? ['project', 'initiative'] : ['initiative', 'project'];
-        const before = { ...project };
-        await store.convertItemKind(project, was, now);
-        offerUndoConvert(store, { before, from: was, to: now, message: `حُوّل «${project.name}» إلى ${newKind}`, after: () => router.refresh() });
-        router.refresh();
-      } catch (e) { toastError('فشل: ' + e.message); }
-    }
-  });
-}
-
-async function editProject(store, router, project, root) {
-  await loadClickUpBridge(store).catch(() => {});
-  openForm({
-    title: `تعديل «${project.name}»`,
-    fields: [
-      { name:'name', label:'الاسم', required:true, value: project.name },
-      { name:'portfolio_override_id', label:'المحفظة الفعلية (اختياري)', type:'select',
-        value: project.portfolio_override_id ? String(project.portfolio_override_id) : '',
-        options: [{ value:'', label:'— حسب المفهوم الأم (افتراضي) —' },
-                  ...store.state.portfolios.map(p => ({ value:String(p.id), label:p.name_ar }))],
-        help:'انقل هذا العنصر وحده لمرحلة نضج مختلفة — يبقى ابن مفهومه ويُحتسب في المحفظة المختارة.' },
-      clickupLinkField(store, project.linked_bot_entity_id)
-    ],
-    confirm: async (data) => {
-      if (!data.name) return false;
-      const tbl = project.entity_type === 'مشروع' ? 'projects' : 'initiatives';
-      try {
-        const link = parseLinkChange(project, data.linked_bot_entity_id);
-        const newPf = data.portfolio_override_id || null;
-        const pfChanged = String(newPf || '') !== String(project.portfolio_override_id || '');
-        await store.actUpdate(tbl, project.id, { name: data.name, portfolio_override_id: newPf, linked_bot_entity_id: link.next });
-        if (pfChanged) {
-          const pfName = newPf ? (store.portfolioById(newPf)?.name_ar || newPf) : 'حسب المفهوم الأم';
-          await store.logAudit({ action:'item_portfolio_move', entity_type:tbl.replace(/s$/,''), entity_id:String(project.id),
-            summary_ar:`نقل «${data.name}» إلى المحفظة الفعلية: ${pfName}` });
-        }
-        if (data.name !== project.name) {
-          await store.logAudit({ action:'project_rename', entity_type:tbl.replace(/s$/,''), summary_ar:`إعادة تسمية «${project.name}» → «${data.name}»` });
-        }
-        if (link.changed) {
-          await store.logAudit(linkAuditEntry(tbl.replace(/s$/,''), { ...project, name: data.name }, store, link.next));
-        }
-        toastSuccess('تم التحديث');
-        renderProjectDetail(root, store, router, { id: project.id });
-      } catch (e) { toastError('فشل: ' + e.message); }
-    }
-  });
-}
-
-function deleteProject(store, router, project) {
-  confirmDialog({
-    title: 'حذف المشروع',
-    message: deleteProjectMessage(store, project),
-    danger: true,
-    confirmLabel: project.entity_type === 'مشروع' ? 'حذف المشروع' : 'حذف المبادرة',
-    onConfirm: async () => {
-      const tbl = project.entity_type === 'مشروع' ? 'projects' : 'initiatives';
-      try {
-        await store.actRemove(tbl, project.id);
-        await store.logAudit({ action:'project_remove', entity_type:tbl.replace(/s$/,''), summary_ar:`حذف «${project.name}»` });
-        offerUndoDelete(store, tbl, project.id, project.name, () => router.navigate('project', { id: project.id }));
-        router.navigate('board');
-      } catch (e) { toastError('فشل: ' + e.message); }
-    }
-  });
-}
-
-/* UF-5: العاقبة ومدة الاحتفاظ الحقيقية. المشاريع والمبادرات صفوف في wb_items، وwb_purge_trash
-   (supabase/migrations/v6_71_orgs.sql) يمحوها بعد trash_retention_days (30 أو 90، الافتراضي 30)؛
-   الـ90 الثابتة للمحافظ والمجالس والكيانات فقط. store.retentionOf يطبّق القاعدة نفسها (trash-model.retentionFor). */
-function deleteProjectMessage(store, project) {
-  const tbl = project.entity_type === 'مشروع' ? 'projects' : 'initiatives';
-  const kind = tbl === 'projects' ? 'المشروع' : 'المبادرة';
-  const lead = `حذف ${kind} «${project.name}» يخفيه من المحفظة وكل صفحاتها.`;
-  if (!store.trashEnabled) return `${lead}\nلا يمكن التراجع عن الحذف.`;
-  const days = store.retentionOf(tbl);
-  return `${lead}\nينتقل إلى 🗑 المحذوفات وتستطيع استعادته خلال ${days} يوماً (حتى ${gregorian(addDays(riyadhToday(), days))})، ثم يُمحى نهائياً ولا يُستعاد.`;
 }
 
 /* ─── Helpers ─── */

@@ -27,6 +27,8 @@ import { councilHref } from './council-card-model.js';   /* T4 */
    /* L3: المصفاة الواحدة */
 import { ctxHref, activeFilter, isDefaultCtx } from './context-model.js';
 import { orgHref } from './created-by-model.js';
+import { dueOf, isMine, isOpenTask, levelTest } from './task-core.js';
+import { taskCouncilId } from './task-pf-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const nameOf = (r) => r?.name_ar || r?.name || '';
@@ -73,14 +75,14 @@ export function ringOf(t) {
 /**
  * buildCockpit(full, opts) → { top, level, year, goal, targets, kinds, needs }
  * opts: { level, today, year, owner, canWrite(cid), canFinance, healthOf(raw), targets (deckTargets), goal,
- *         portfolioKinds, miRows, miOn, seatsOn, reqsOn, tasksOn, councilOfTask(t), limit, access }
+ *         portfolioKinds, miRows, miOn, seatsOn, reqsOn, tasksOn, me (صاحب المهام), limit, access }
  * L3: access { canSee(key), canSeeCouncil?(cid) } يحصر ما يُسرد (الرؤية)؛ canWrite يقرر زر الفعل وحده:
  *   ما يُرى ولا يُكتب فيه يبقى مسروداً «للمتابعة» (follow: true) بلا زر، ولا يُعدّ في «يحتاج قرارك».
  */
 export function buildCockpit(full = {}, opts = {}) {
   const { level = TOP, today = '', year = 2027, owner = false, canWrite = () => owner, canFinance = false,
     healthOf = () => 'noplan', targets = [], goal = '', portfolioKinds = [], miRows = [], miOn = false,
-    seatsOn = false, reqsOn = false, tasksOn = false, councilOfTask = () => null, limit = NEED_LIMIT, access = null,
+    seatsOn = false, reqsOn = false, tasksOn = false, me = null, limit = NEED_LIMIT, access = null,
     closeOf = null, closeCan = null,   /* C1: closeOf(raw) ← open | ready | closed | closed_pending */
     /* P1a: reasonOf(raw) ← سبب الحكم من المتجر (verdictReason)؛ onlyCouncils: وسم المجلس في شريط السياق يصفّي كل مكوّنات الرقم */
     reasonOf = null, onlyCouncils = null } = opts;
@@ -201,14 +203,12 @@ export function buildCockpit(full = {}, opts = {}) {
       sub: 'بانتظار المراجعة والاستيراد', href: '#workshops?sub=mi', cids: [], ids: fresh.map(r => S(r.id)) });
   }
   /* ✅ المهام المستحقة: مهام اليوم والمتأخرة المفتوحة (P1a: المتأخرة كانت خارج الطابور) */
+  /* مهام المستخدم نفسه: لا تُحجب بصلاحية الكتابة؛ وداخل المستوى بقاعدة «اليوم» نفسها، إلا غير المربوطة ففي القمة وحدها */
+  const taskIn = tasksOn ? levelTest(full, L, { loose: false }) : null;
   if (tasksOn) for (const t of full.tasks || []) {
-    const due = S(t.due_date).slice(0, 10);
-    if (t.deleted_at || t.done || !due || due > today) continue;
-    /* مهام المستخدم نفسه (RLS): لا تُحجب بصلاحية الكتابة؛ وبلا مجلس تظهر في القمة وحدها */
-    const cid = councilOfTask(t);
-    /* N1: مهمة الكيان بلا مجلس: تظهر في القمة وفي مستوى كيانها (وبراند من براندات كيانها) */
-    if (t.link_level === 'org') { if (L.orgId && S(t.link_id) !== L.orgId) continue; }
-    else if (L.councilIds && (cid == null || !L.has(cid))) continue;
+    const due = dueOf(t);
+    if (!isOpenTask(t) || !isMine(t, me) || !due || due > today || !taskIn(t)) continue;
+    const cid = taskCouncilId(full, t);
     if (!inCx(cid)) continue;
     const lateBy = due < today ? dayDiff(due, today) : 0;
     needs.push({ type: 'task', key: 'task:' + S(t.id), weight: lateBy * 10 + (Number(t.priority) || 2), title: S(t.title), overdue: lateBy,
@@ -332,12 +332,15 @@ export function pulseStampKey({ userId = '', role = '', views = null, councils =
 }
 
 /* الختم المحلي السابق (حين لا يكفي ختم الصحة): مرة لكل يوم؛ «السابق» = آخر يوم قبل اليوم.
-   stored: { day, cur:{late,risk,need}, prev:{…}|null } أو null ← { prev, next } */
-export function rollStamp(stored, today, counts) {
+   stored: { day, cur:{late,risk,need}, prev:{…}|null, rule } أو null ← { prev, next }
+   P3: rule إصدار قاعدة الحكم؛ إن غاب أو اختلف فسابق «متأخر» و«معرّض» من قاعدة أخرى: يُترك، ويبقى «يحتاج انتباهك» */
+export function rollStamp(stored, today, counts, rule) {
+  const same = stored?.rule === rule, tag = rule ? { rule } : {};
   const ok = (o) => o && PULSE_KEYS.every(k => Number.isFinite(Number(o[k])));
+  const keep = (o) => (!o || !Number.isFinite(Number(o.need)) ? null : same ? o : { need: o.need });
   const cur = Object.fromEntries(PULSE_KEYS.map(k => [k, Number(counts?.[k]) || 0]));
-  if (!stored || !ok(stored.cur) || !stored.day) return { prev: null, next: { day: today, cur, prev: null } };
-  if (S(stored.day) < S(today)) return { prev: stored.cur, next: { day: today, cur, prev: stored.cur } };
-  const prev = ok(stored.prev) ? stored.prev : null;
-  return { prev, next: { day: S(stored.day), cur, prev } };
+  if (!stored || !ok(stored.cur) || !stored.day) return { prev: null, next: { day: today, cur, prev: null, ...tag } };
+  if (S(stored.day) < S(today)) { const prev = keep(stored.cur); return { prev, next: { day: today, cur, prev, ...tag } }; }
+  const prev = keep(stored.prev);
+  return { prev, next: { day: S(stored.day), cur, prev, ...tag } };
 }

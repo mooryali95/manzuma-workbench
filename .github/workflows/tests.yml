@@ -121,6 +121,9 @@ jobs:
       - name: فحص الشارات القابلة للضغط والإضافة بالمستوى
         if: matrix.group == 'structure'
         run: node tests/e2e/badges.e2e.mjs
+      - name: "صفحة العمل (P3): الجاهز والمتبقي والمتأخر، وسطر المهمة، والخطة العامة"
+        if: matrix.group == 'structure'
+        run: node tests/e2e/work-page.e2e.mjs
       - name: فحص دورة الحياة (الإدارة والحذف والتراجع)
         if: matrix.group == 'structure'
         run: node tests/e2e/lifecycle.e2e.mjs

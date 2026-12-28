@@ -16,7 +16,7 @@ import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات
 import {
   LEVEL, taskKey, pathOf, nodeLabel, isUnder, matchNodes,
   briefOf, groupTasks, nearPlanTasks, todayISO, chain, parseCapture, postponeTo,
-  PRIORITY, RECUR, nextOccurrence, decisionTasks
+  PRIORITY, RECUR, decisionTasks, taskSource
 } from '../tasks-model.js';
 import { statePill, bindDoneToggles } from '../components/decisions-ui.js';
 import { bulkBarHtml, bindBulkBar } from '../components/bulk-bar.js';
@@ -28,7 +28,10 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { renderTaskTimeline, smoothly } from './tasks-timeline.js';
 import { openLinkPicker } from '../components/link-picker.js';
 import { linkIndex, searchLinks, recentLinks, rememberLink, openCounts } from '../link-picker-model.js';
-import { duePatch, spanOf, addDays } from '../task-timeline-model.js';
+import { duePatch } from '../task-timeline-model.js';
+import { removeTaskWithUndo } from '../task-actions.js';
+import { myTasks, worksUnder } from '../task-core.js';
+import { finishWithToast } from '../components/task-done.js';
 import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
 import { prefs } from '../prefs.js';
@@ -36,7 +39,7 @@ import { currentScope, scopeCouncilIds } from '../scope.js';   /* U1 */
 import { taskPfKind, taskInOrgScope, orgTaskInCouncils, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn } from '../task-pf-model.js';   /* N1 */
 import { pfBadge, pfCtl, bindPfCtl } from '../components/task-pf.js';
 
-const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة' };
+const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة', mi: 'اجتماع', workshop: 'ورشة' };
 const SRC_F = { ...SRC, decision: 'قرار' };   /* v6.24: فلتر المصدر يشمل تكليفات القرارات */
 const VKEY = 'tk_view';
 const ui = { bulk: false, sel: new Set(), showDone: false, planCache: null, planBusy: false,
@@ -107,7 +110,7 @@ function taskRow(store, t, { brief = false } = {}) {
       ${alts}
       <div class="tk-tags">
         ${prioCtl}
-        <span class="tk-tag tk-src-${attr(t.source)}">${SRC[t.source] || 'يدوي'}</span>
+        <span class="tk-tag tk-src-${attr(taskSource(t))}">${SRC[taskSource(t)] || 'يدوي'}</span>
         <label class="tk-due${late ? ' late' : ''}" title="الموعد">
           <span>${t.start_date && t.due_date && t.start_date < t.due_date ? `من <span title="${attr(hijri(t.start_date))}">${esc(shortDate(t.start_date))}</span> حتى ` : ''}${t.due_date ? esc(dueLabel(t.due_date)) : '＋ موعد'}</span>
           <input type="date" data-due="${attr(t.id)}" value="${attr(t.due_date || '')}" aria-label="تغيير الموعد">
@@ -136,7 +139,7 @@ function reviewCard(store, t) {
   const alts = reviewAlts(t, k => N.has(k));
   return `
   <li class="tk-rv-card" data-id="${attr(t.id)}">
-    <div class="tk-title">${esc(t.title)}${t.source && SRC[t.source] && t.source !== 'manual' ? `<span class="tk-rv-src">${SRC[t.source]}</span>` : ''}</div>
+    <div class="tk-title">${esc(t.title)}${taskSource(t) !== 'manual' && SRC[taskSource(t)] ? `<span class="tk-rv-src">${SRC[taskSource(t)]}</span>` : ''}</div>
     <div class="tk-meta">${pathHtml(store, key)}</div>
     ${alts.length ? `<div class="tk-rv-alts"><span class="tk-rv-lbl">أو:</span>${alts.map(a => {
       const n = N.get(a.key);
@@ -174,7 +177,9 @@ export function taskLists(store, params = {}) {
   const scopeKey = params.node && H.nodes.has(params.node) ? params.node : null;
   const scopeSelf = params.scope === 'self';
   const scopeOrg = scopeKey && H.nodes.get(scopeKey)?.level === 'org' ? H.nodes.get(scopeKey).id : null;
-  const inScope = (t) => !scopeKey || (scopeSelf ? taskKey(t) === scopeKey
+  /* تحت عمل: بأبيه الفعلي (task-core)، فسلسلة الهيكل يقطعها وضع التسطيح عن المنتج */
+  const under = scopeKey?.startsWith('item:') && !scopeSelf ? worksUnder(store.full, scopeKey.slice(5), { isLive: store.life.isLive }) : null;
+  const inScope = (t) => !scopeKey || (under ? t.link_level === 'item' && under.has(String(t.link_id)) : scopeSelf ? taskKey(t) === scopeKey
     : scopeOrg != null ? taskInOrgScope(store.full, t, { orgId: scopeOrg })   /* N1: شجرة الكيان كلها */
     : isUnder(H.nodes, taskKey(t), scopeKey));
   /* U1: نطاق الشارة؛ المربوطة بمجلس/محفظة خارجه تُخفى، وغير المربوطة (الشخصية) تبقى */
@@ -193,7 +198,7 @@ export function taskLists(store, params = {}) {
     const pf = ch.find(n => n.level === 'portfolio')?.id;
     return !gScope.pfId || pf == null || String(pf) === String(gScope.pfId);
   };
-  const scoped = store.tasks.filter(t => inScope(t) && inGlobal(t));
+  const scoped = myTasks(store).filter(t => inScope(t) && inGlobal(t));
   /* v6.24: تكليفات القرارات المفتوحة في النطاق نفسه وبالفلاتر نفسها */
   const scopedActs = store.decisionsEnabled ? decisionTasks(store.decisions).filter(a => H.nodes.has('item:' + a.link_id) && inScope(a) && inGlobal(a)) : [];
   return { H, scopeKey, scopeSelf, scoped, scopedActs };
@@ -320,7 +325,7 @@ export function renderTasks(root, store, router, params = {}) {
   if (actsHost) bindDoneToggles(actsHost, store, () => router.refresh(), 'data-dec', { bulk: true });
   mountTaskFilters(root, store, router, [...scoped, ...scopedActs], all.filter(t => !t.done).length + acts.length, ctx);
   if (isTl) renderTaskTimeline(root.querySelector('#tk-tl'), store, scoped, {
-    ctx, match: fpred, refresh: () => router.refresh(), undoBar, complete: (id) => completeTask(store, id),
+    ctx, match: fpred, refresh: () => router.refresh(), undoBar, complete: (ids) => finishWithToast(store, ids, () => router.refresh()),
     relink: (ids, key) => moveTasks(store, router, ids, key),
     clearFilters: () => { tkFilter.q = ''; tkFilter.sets = {}; tkFilter.flags = {}; saveFilter('tasks', tkFilter); } });
   else renderPlans(root, store, scopeKey, scopeSelf);
@@ -350,7 +355,7 @@ function mountTaskFilters(root, store, router, scoped, shownOpen, ctx) {
       { value: '_none', label: 'أنا', count: cnt(t => !t.assignee) }] }] : []),
     ...(store.taskPriorityEnabled ? [{ key: 'priority', label: 'الأولوية', options: [3, 2, 1].map(v =>
       ({ value: String(v), label: PRIORITY[v], count: cnt(t => (Number(t.priority) || 2) === v) })).filter(o => o.count) }] : []),
-    { key: 'source', label: 'المصدر', options: Object.entries(SRC_F).map(([v, l]) => ({ value: v, label: l, count: cnt(t => (t.source || 'manual') === v) }))
+    { key: 'source', label: 'المصدر', options: Object.entries(SRC_F).map(([v, l]) => ({ value: v, label: l, count: cnt(t => taskSource(t) === v) }))
       .filter(o => o.count) }
   ];
   const flags = [
@@ -443,8 +448,8 @@ function bind(root, store, router, params) {
 
   root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
     try {
-      if (c.checked) await completeTask(store, c.dataset.done);
-      else await store.taskUpdate(c.dataset.done, { done: false, done_at: null, is_new: false });
+      if (c.checked) return void await finishWithToast(store, c.dataset.done, refresh);
+      await store.taskUpdate(c.dataset.done, { done: false, done_at: null, is_new: false });
       refresh();
     } catch (err) { toastFail('تحديث المهمة', err); refresh(); }
   }));
@@ -507,17 +512,13 @@ function bind(root, store, router, params) {
     const t = store.tasks.find(x => String(x.id) === b.dataset.del);
     if (!t) return;
     try {
-      await store.taskRemove(t.id);
+      const undo = await removeTaskWithUndo(store, t);
       refresh();
-      undoBar('حُذفت المهمة', async () => {
-        const { id, ...rest } = t;
-        await store.taskCreate({ ...rest, is_new: false });
-        refresh();
-      });
+      undoBar('حُذفت المهمة', async () => { await undo(); refresh(); });
     } catch (err) { toastFail('الحذف', err); }
   }));
   root.querySelector('#tk-confirm-all')?.addEventListener('click', async () => {
-    const sure = briefOf(store.tasks).sure;
+    const sure = briefOf(myTasks(store)).sure;
     try {
       await Promise.all(sure.map(t => store.taskUpdate(t.id, { is_new: false, confidence: 'confirmed' })));
       toastSuccess(`أُكّدت ${sure.length} مهام`);
@@ -536,30 +537,12 @@ function bind(root, store, router, params) {
       onPick: (key) => { const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear(); moveTasks(store, router, ids, key); } }),
     done: async () => {
       const ids = [...ui.sel]; ui.bulk = false; ui.sel.clear();
-      try { for (const id of ids) await completeTask(store, id, { quiet: true }); refresh(); }
-      catch (err) { toastFail('التحديث', err); refresh(); }
+      await finishWithToast(store, ids, refresh);
     }
   } });
   root.querySelector('.tk-done-wrap')?.addEventListener('toggle', (e) => { ui.showDone = e.target.open; });
 
   bindCaptureSettings(root, store, router);
-}
-
-/* إنجاز مهمة؛ المتكررة تولّد التالية بموعدها (v6.22) */
-async function completeTask(store, id, { quiet = false } = {}) {
-  const t = store.tasks.find(x => String(x.id) === String(id));
-  await store.taskUpdate(id, { done: true, done_at: new Date().toISOString(), is_new: false });
-  if (!t?.recur || !store.taskPriorityEnabled) return;
-  const due = nextOccurrence(t.due_date, t.recur);
-  const span = spanOf(t);   /* v6.44: التالية تحمل مدة الأصل */
-  await store.taskCreate({
-    ...(store.taskStartEnabled && span?.days > 1 ? { start_date: addDays(due, 1 - span.days) } : {}),
-    title: t.title, link_level: t.link_level, link_id: t.link_id, confidence: 'confirmed',
-    ...(t.assignee_individual_id ? { assignee_individual_id: t.assignee_individual_id } : {}),
-    assignee: t.assignee || null, source: t.source || 'manual', priority: Number(t.priority) || 2,
-    recur: t.recur, due_date: due, is_new: false
-  });
-  if (!quiet) toastInfo(`↻ التالية ${dueLabel(due)}`);
 }
 
 /* نقل مهمة أو أكثر إلى عقدة، مع سجل وتراجع */
@@ -647,7 +630,7 @@ function bindHashLinks(store, inp, box, onPick) {
     frag = fragAt();
     if (!frag) return hide();
     index ??= linkIndex(H);
-    res = searchLinks(index, frag.q, { recent: recentLinks(), counts: openCounts(store.tasks, taskKey), limit: 7 });
+    res = searchLinks(index, frag.q, { recent: recentLinks(), counts: openCounts(myTasks(store), taskKey), limit: 7 });
     act = 0;
     paint();
   });

@@ -346,7 +346,7 @@ export function openAddProjectModal(store, router, concept, { productId = null }
           { value:'منتج',   label:'منتج' }
         ]
       },
-      { name:'owner', label:'المالك (اختياري)' },
+      { name:'owner', label:'المسؤول (اختياري)' },
       { name:'description', label:'الوصف (اختياري)', type:'textarea' },
       ...workFields(store, concept.id, productId ? { parent_item_id: productId } : null)
     ],
@@ -423,6 +423,7 @@ export function deleteConcept(store, router, concept) {
 /* ─── Item edit / delete ─── */
 export async function openEditItemModal(store, router, item) {
   await loadClickUpBridge(store).catch(softFail('portfolio:404'));
+  const lead = item.orbit_owner || item.owner || '';   /* P3: المسؤول كما تعرضه الترويسة؛ وتغييره يغيّر مسؤول المدار أيضاً */
   openForm({
     title: `تعديل «${item.name}»`,
     edit: true, confirmLabel: 'حفظ التعديلات',
@@ -435,7 +436,7 @@ export async function openEditItemModal(store, router, item) {
           { value:'project',    label:'مشروع' }
         ],
         help:'تحويل النوع ينقل العنصر بين التصنيفات — مراحل المشروع تبقى محفوظة وإن أُخفيت.' },
-      { name:'owner', label:'المالك (اختياري)', value: item.owner || '' },
+      { name:'owner', label:'المسؤول (اختياري)', value: lead },
       { name:'description', label:'الوصف', type:'textarea', value: item.description || '' },
       { name:'portfolio_override_id', label:'المحفظة الفعلية (اختياري)', type:'select',
         value: item.portfolio_override_id ? String(item.portfolio_override_id) : '',
@@ -455,7 +456,8 @@ export async function openEditItemModal(store, router, item) {
         const link = parseLinkChange(item, data.linked_bot_entity_id);
         const newPf = data.portfolio_override_id || null;
         const pfChanged = String(newPf || '') !== String(item.portfolio_override_id || '');
-        const patch = { name: data.name, owner: data.owner || null, description: data.description || null,
+        const who = data.owner === lead ? {} : { owner: data.owner || null, ...(item.orbit_owner ? { orbit_owner: data.owner || null } : {}) };
+        const patch = { name: data.name, ...who, description: data.description || null,
           portfolio_override_id: newPf, linked_bot_entity_id: link.next, ...work.patch };
         const saved = await store.actUpdate(TBL_BY_KIND[item._kind], item.id, patch);
         if (work.patch.client_status === 'contracted' && item.client_status !== 'contracted') {
@@ -727,7 +729,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
     if (!it) return;
     openForm({ title: `تكليف · ${it.name}`, confirmLabel: 'إضافة المهمة', fields: [
       { name: 'title', label: 'المهمة', required: true, value: `متابعة: ${it.name}` },
-      { name: 'assignee', label: 'المسؤول', value: it.owner || '' },
+      { name: 'assignee', label: 'المسؤول', value: it.owner || '', help: 'تبقى المهمة في قائمتك، ولا تصل إلى المسؤول تلقائياً.' },
       { name: 'due', label: 'الموعد', type: 'date', value: today }
     ], confirm: async (d) => {
       try {

@@ -27,7 +27,8 @@ import { seatsOf } from './seats-model.js';
 import { reqsOf } from './reqs-model.js';
 import { membersOf } from './portfolio-home-model.js';
 import { worksWithTag, canonicalTag, normTag } from './tags-model.js';   /* C3 */
-import { councilHref } from './council-card-model.js';   /* T4 */
+import { councilCard, councilHref } from './council-card-model.js';   /* T4 */
+import { councilTasks } from './council-page-model.js';
 import { orgHref } from './created-by-model.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -171,11 +172,11 @@ const ownerRow = (full, owner, id) => {
 const ownerName = (r) => (r ? (r.name_ar || r.name || '') : '');
 
 /**
- * resolveList(full, key, { today, filter }) → { key, owner, id, list, title, ownerName, ownerHref, rows, count } | null
+ * resolveList(full, key, { today, filter, me }) → { key, owner, id, list, title, ownerName, ownerHref, rows, count } | null
  * rows: { kind:'work', table, raw, id } أو { kind:'link', id, title, sub, href }
  */
 /* filter: مرشّح سياق القائمة (الفترة والوسوم)؛ الافتراضي سياق الصفحة المعروضة. وصفحة العمل تمرّر سياق القائمة التي فُتح منها (from) */
-export function resolveList(full = {}, key = '', { today = '', filter = activeFilter() } = {}) {
+export function resolveList(full = {}, key = '', { today = '', filter = activeFilter(), me = null } = {}) {
   const k = typeof key === 'string' ? parseListKey(key) : key;
   if (!k) return null;
   const { owner, id, list } = k;
@@ -206,8 +207,8 @@ export function resolveList(full = {}, key = '', { today = '', filter = activeFi
     else rows = pickWorks(countedBy(full, (_h, r) => ids.has(S(r.id))), list);
   } else if (owner === 'council') {
     if (list === 'works') rows = pickWorks(countedBy(full, (h) => S(h.councilId) === S(id)), 'works');
-    else if (list === 'tasks') rows = (full.tasks || []).filter(t => !t.deleted_at && !t.done && S(t.link_level) === 'council' && S(t.link_id) === S(id))
-      .map(t => ({ kind: 'link', id: S(t.id), title: t.title || 'مهمة', sub: t.due_date ? 'الاستحقاق ' + dualDate(S(t.due_date).slice(0, 10)) : '', href: '#tasks?node=' + encodeURIComponent('council:' + id) }));
+    else if (list === 'tasks') rows = councilTasks(full, id, { today, card: councilCard(full, o, { today }), me }).own   /* قائمة صفحة المجلس نفسها: بلا مهمة الاجتماع */
+      .map(t => ({ kind: 'link', id: t.id, title: t.title, sub: t.due ? 'الاستحقاق ' + dualDate(t.due) : '', href: '#tasks?node=' + encodeURIComponent('council:' + id) }));
     else if (list === 'seats-vacant') rows = seatsOf(full, o).filter(s => !s.over && s.status === 'vacant')
       .map(s => ({ kind: 'link', id: 'seat-' + s.no, title: `المقعد ${s.no}${s.title ? ' · ' + s.title : ''}`, sub: 'شاغر', href: councilHref(id, 'seats') }));
     else if (list === 'reqs-open') rows = reqsOf(full, o, today).filter(r => r.status !== 'done' && r.status !== 'na')

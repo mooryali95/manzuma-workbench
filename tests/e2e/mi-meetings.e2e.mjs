@@ -169,7 +169,7 @@ async function se(page) {
   await card(page, 'mi_1').locator('[data-mi-act="tasks"]').click(); await page.waitForTimeout(300);
   await confirmDiffDlg(page);
   s = await LS(page);
-  const made = (s.tasks || []).filter(t => t.source === 'mi');
+  const made = (s.tasks || []).filter(t => t.source === 'manual' && (t.history || []).some(h => h.mi_meeting));   /* القاعدة لا تقبل المصدر 'mi': الأصل في السجل */
   check(s.tasks.length === t0 + 2 && made.every(t => t.link_id === 'j_pl') && made.some(t => t.assignee === 'سارة' && t.due_date === '2026-12-20'), 'التكليفان مهمتان مرتبطتان بالمسؤول والتاريخ', J(made.map(t => t.title)));
   await page.locator('.toast-undo .tu-btn').last().click(); await page.waitForTimeout(700);
   s = await LS(page);

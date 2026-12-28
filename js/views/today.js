@@ -16,15 +16,17 @@ import { buildToday, greeting, countAr, decisionHref, healthHref,
   isoWeek, trendOf, rollWeekSnap, weekSnapKey,
   bottlenecks, portfolioHealth, rankPortfolios, coverageText, portfolioHref } from '../today-model.js';
 import { seesPortfolios } from '../visible-works.js';
+import { HEALTH_RULE } from '../health-seal.js';
 import { verdictOf, verdictFn, HEALTH_LABEL, levelTally, worksAtLevel, worksInCouncils, verdictTally } from '../health-model.js';
 import { activeFilter, taskInPeriod, isDefaultCtx, ctxHref, taggedCouncils } from '../context-model.js';   /* R3 */   /* R1: مصدر الأرقام الواحد */
 import { resolveLevel, applyLevel, brandWorks, nameAtLevel, TOP } from '../level-model.js';   /* R1: «اليوم» بالمستوى */
-import { taskInOrgScope } from '../task-pf-model.js';
+import { levelTest, myTasks } from '../task-core.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { effectiveParams } from '../scope.js';
 import { openBrief } from '../components/brief.js';
 import { taskKey, pathOf, nodeLabel, todayISO } from '../tasks-model.js';
 import { toastFail } from '../components/toast.js';
+import { finishWithToast } from '../components/task-done.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { pageDate, riyadhToday, riyadhDay, dayDiff } from '../dates.js';
 import { count, verb } from '../ar.js';
@@ -42,6 +44,7 @@ import { leadTallyLine, EXEC_NEED_MAX } from '../exec-summary-model.js';
 import { scopeKpis, namedOrbit, orbitKeep } from '../components/scope-kpis.js';   /* T1 */
 import { unfilteredNote } from '../components/cockpit.js';
 import { glossaryHtml } from '../components/kpi-glossary.js';
+import { JUDGE_NOTE } from '../kpi-model.js';
 
 const WELCOME_KEY = 'mi_welcome_done';
 const welcomeDone = () => prefs.get(WELCOME_KEY) === '1';
@@ -131,7 +134,7 @@ function weekTrend(level, counts) {
   const key = weekSnapKey(level);
   let stored = null;
   try { stored = JSON.parse(localStorage.getItem(key) || 'null'); } catch { stored = null; }
-  const { snaps, prev } = rollWeekSnap(stored, counts, isoWeek(new Date()));
+  const { snaps, prev } = rollWeekSnap(stored, counts, isoWeek(new Date()), HEALTH_RULE);
   try { localStorage.setItem(key, JSON.stringify(snaps)); } catch { /* لا تخزين: بلا اتجاه لاحقاً */ }
   return (key) => trendOf(prev, { counts }, key);
 }
@@ -147,7 +150,7 @@ function healthHtml(h, level = {}, trend = () => null) {
   const tile = (n, label, tone, hint, h) => `<a class="td-h-tile ${tone}${n ? '' : ' zero'}" data-one="${attr(h)}" data-n="${n}" href="${attr(healthHref(h, level))}" title="${esc(hint)}">
     <b class="tnum">${n}${trendHtml(trend(h))}</b><span>${label}</span></a>`;
   return `<section class="td-health" aria-label="صحة الأعمال المفتوحة" data-one-works="${h.total}">
-    ${tile(h.late, 'متأخر', 'bad', 'مرحلة أو معلم فات موعده، أو مهمة حرجة متأخرة في المخطِّط', 'late')}
+    ${tile(h.late, 'متأخر', 'bad', 'مرحلة أو معلم فات موعده، أو مهمة حرجة متأخرة في المخطِّط. ' + JUDGE_NOTE, 'late')}
     ${tile(h.risk, 'معرّض للخطر', 'warn', 'تحتاج متابعة قبل أن تتأخر', 'at_risk')}
     ${tile(h.ok, 'على المسار', 'good', 'لا تحتاج تدخلاً', 'on_track')}
     ${tile(h.noPlan, 'بلا خطة', 'muted', 'اربطها بخطة لتُتابَع زمنياً', 'noplan')}
@@ -236,7 +239,9 @@ function slipHtml(store, works) {
 /* مهام الصفحة: بالمستوى وفترة شريط السياق (R3) */
 function tasksOfLevel(store, level) {
   const range = activeFilter()?.range || null;
-  return store.tasksEnabled ? store.tasks.filter(t => taskInOrgScope(store.full, t, level) && taskInPeriod(t, range)) : [];
+  if (!store.tasksEnabled) return [];
+  const inLv = levelTest(store.full, level);   /* والبراند يشمل مهام مجالس أعماله كالطابور */
+  return myTasks(store).filter(t => inLv(t) && taskInPeriod(t, range));
 }
 /* P1a: عدّاد تبويب «اليوم» = ما تعرضه الصفحة: المهام المتأخرة ومهام اليوم (null = المهام غير مفعّلة) */
 export function dueTaskCount(store, level) {
@@ -256,7 +261,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   const lead = isLeadView(opts);   /* R2: «القيادة» للحكم: قراءة بلا خانات ولا أدوات؛ «التشغيل» مكتب العمل */
   const isOwner = !store.auth || store.auth.isOwner;
   applyStages(store.full?.orbit_stages);
-  /* R1: «اليوم» بالمستوى المختار (f_o/f_b): المجالس والمهام والأرقام؛ المهام بقاعدة taskInOrgScope (منظومة قيمة وبلا ربط في كل مستوى) */
+  /* R1: «اليوم» بالمستوى المختار (f_o/f_b): المجالس والمهام والأرقام؛ المهام بقاعدة levelTest (منظومة قيمة وبلا ربط في كل مستوى) */
   let level = TOP;
   try { if (store.orgsEnabled) level = resolveLevel('today', effectiveParams(params), store.full); } catch { level = TOP; }
   const L = applyLevel(store.full || {}, level);
@@ -369,8 +374,9 @@ export function renderToday(root, store, router, params = {}, access = null, opt
     root.querySelector('.td-welcome')?.remove();
   });
   root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
+    if (c.checked) return void finishWithToast(store, c.dataset.done, () => router.refresh());
     try {
-      await store.taskUpdate(c.dataset.done, { done: c.checked, done_at: c.checked ? new Date().toISOString() : null, is_new: false });
+      await store.taskUpdate(c.dataset.done, { done: false, done_at: null, is_new: false });
       router.refresh();
     } catch (err) { toastFail('تحديث المهمة', err); router.refresh(); }
   }));

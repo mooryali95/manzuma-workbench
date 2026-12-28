@@ -84,6 +84,9 @@ test('المحوّل المحلي يقبل link_level «org» ويرفض الم�
   assert.throws(() => guardTaskRow(s, { link_level: 'org', link_id: 'o1' }, viewer), /صلاحية/);
   assert.throws(() => guardTaskRow(s, { link_level: 'org', link_id: 'o2' }, editor), /صلاحية/);
   assert.doesNotThrow(() => guardTaskRow(s, { link_level: 'council', link_id: 'c2' }, viewer));
+  /* قيد v6_10 على المصدر: الكتابة به تُرفض، وتعديل صف أقدم يحمله لا يُرفض */
+  assert.throws(() => guardTaskRow(s, { source: 'mi' }, null), /مصدر/);
+  assert.doesNotThrow(() => guardTaskRow(s, { source: 'mi', done: true }, null, { source: 'mi' }));
 });
 
 test('منظومة قيمة وغير المربوطة ظاهرة تحت أي نطاق كيان أو براند (كما في main)', () => {

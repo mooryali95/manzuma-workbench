@@ -8,13 +8,11 @@
  */
 
 import { lateTask } from './metrics.js';
+import { riyadhToday } from './dates.js';
+import { isSummaryTask } from './plan-normalize.js';
 
 const DAY = 86400000;
 
-export function todayIso(d = new Date()) {
-  const p = (n) => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-}
 export const daysBetween = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 
 const pct = (t) => Math.max(0, Math.min(100, Number(t.percent) || 0));
@@ -30,7 +28,7 @@ function weighted(rows, val) {
   for (const r of rows) { const w = weightOf(r); n += val(r) * w; d += w; }
   return d ? n / d : 0;
 }
-const isLeaf = (tasks, i) => !(tasks[i + 1] && (tasks[i + 1].level || 0) > (tasks[i].level || 0));
+const isLeaf = (tasks, i) => !isSummaryTask(tasks, i);
 /* L1: تعريف المهمة المتأخرة الواحد من metrics.js (كما في حكم الصحة planTaskSignals) */
 const isLate = lateTask;
 
@@ -49,7 +47,7 @@ function groups(tasks) {
  * planToPhases — مراحل أساسية من خطة المخطِّط.
  * @returns {Array} بنفس شكل wb_project_phases + حقول _ إضافية
  */
-export function planToPhases(plan, itemId, today = todayIso()) {
+export function planToPhases(plan, itemId, today = riyadhToday()) {
   const tasks = (plan?.tasks || []).filter(Boolean);
   if (!tasks.length) return [];
   const phases = [];
@@ -105,9 +103,30 @@ export function planToPhases(plan, itemId, today = todayIso()) {
 }
 
 /**
+ * planSplit — كل ورقة في الخطة (والمعالم منها) في قائمة واحدة: ready المكتملة، وlate التي فات موعدها، وleft الباقية.
+ * منها تُسمّى المتأخرات في صفحة العمل وفي سبب الحكم، فلا يختلف العدد عن الأسماء. end: آخر موعد في الخطة.
+ */
+export function planSplit(plan, today = riyadhToday()) {
+  const tasks = (plan?.tasks || []).filter(Boolean);
+  const out = { ready: [], late: [], left: [], end: null };
+  tasks.forEach((t, i) => {
+    if (!isLeaf(tasks, i)) return;
+    const late = isLate(t, today);
+    if (t.finish && (!out.end || t.finish > out.end)) out.end = t.finish;
+    out[pct(t) >= 100 ? 'ready' : late ? 'late' : 'left'].push({
+      id: String(t.id ?? t.wbs ?? i), name: t.name || '—', wbs: t.wbs || '', critical: !!t.critical, milestone: !!t.milestone,
+      stage: plan.dates === 'summary' && !t.milestone,   /* صفوف الملخص مراحل لا مهام */
+      owner: t.owner || '', start: t.start || null, finish: t.finish || null, percent: pct(t), daysLate: late ? daysBetween(t.finish, today) : 0
+    });
+  });
+  out.late.sort((a, b) => b.daysLate - a.daysLate);
+  return out;
+}
+
+/**
  * planOverview — حالة المشروع كلها من الخطة (للوحة الحالة في صفحة المشروع).
  */
-export function planOverview(plan, today = todayIso()) {
+export function planOverview(plan, today = riyadhToday()) {
   const tasks = (plan?.tasks || []).filter(Boolean);
   const leaves = tasks.filter((_, i) => isLeaf(tasks, i));
   const work = leaves.filter(t => !t.milestone);
@@ -115,9 +134,7 @@ export function planOverview(plan, today = todayIso()) {
   const planned = Math.round(weighted(work, t => expected(t.start, t.finish, today)));
   const variance = actual - planned;
 
-  const late = leaves.filter(t => isLate(t, today))
-    .map(t => ({ name: t.name || '—', wbs: t.wbs || '', critical: !!t.critical,
-                 finish: t.finish, daysLate: daysBetween(t.finish, today) }))
+  const late = planSplit(plan, today).late
     .sort((a, b) => (b.critical - a.critical) || (b.daysLate - a.daysLate));
   const critLate = late.filter(t => t.critical).length;
 
@@ -145,10 +162,3 @@ export function planOverview(plan, today = todayIso()) {
     nextMilestone: next ? { name: next.name || '—', date: next.finish || next.start } : null
   };
 }
-
-export const HEALTH_AR = {
-  ok:      { label: 'في المسار',    icon: '✓' },
-  risk:    { label: 'معرّض للخطر', icon: '!' },
-  blocked: { label: 'متعثر',       icon: '■' },
-  done:    { label: 'مكتمل',        icon: '◆' }
-};

@@ -94,8 +94,8 @@ export function coalesce(queue, entry) {
   }
   if (entry.op === 'remove') {
     const create = live.find(e => e.op === 'create');
-    if (create) {   /* أُنشئ وحُذف قبل الإرسال: لا شيء يصل الخادم */
-      ops.drop.push(...live.map(e => e.id));
+    if (create) {   /* أُنشئ وحُذف قبل الإرسال: لا شيء يصل الخادم. وحذفٌ أسبق (حُذف ثم تُراجع عنه) لصف الخادم نفسه يبقى */
+      ops.drop.push(...live.filter(e => e.op !== 'remove').map(e => e.id));
       ops.add = null;
       return ops;
     }
@@ -240,7 +240,7 @@ export function defaultsFor(table, now = new Date().toISOString()) {
 }
 
 /* المراجع (FK) في حمولة الإنشاء والتعديل: ما يعتمد على مفتاح فاشل يُحجب معه */
-export const FK_FIELDS = ['org_id', 'council_id', 'portfolio_id', 'portfolio_override_id', 'concept_id', 'formation_id', 'parent_id', 'parent_item_id', 'brand_id', 'link_id', 'item_id', 'individual_id', 'entity_id'];
+export const FK_FIELDS = ['org_id', 'council_id', 'portfolio_id', 'portfolio_override_id', 'concept_id', 'formation_id', 'parent_id', 'parent_item_id', 'brand_id', 'link_id', 'item_id', 'individual_id', 'entity_id', 'assignee_individual_id', 'depends_on_phase_id'];
 export function refsOf(entry) {
   const p = ['create', 'update'].includes(entry.op) ? entry.payload : (entry.op || '').startsWith('member') || (entry.op || '').startsWith('fent') ? entry.payload : null;
   if (!p) return [];

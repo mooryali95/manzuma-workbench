@@ -13,7 +13,8 @@ import { activeFilter, ctxHref, isTagged, isDefaultCtx } from '../context-model.
 import { annualModel } from '../annual-model.js';
 import { deckTargets, topPlan, TARGET_STATES } from '../plan-deck-model.js';
 import { planningScope, planParams } from '../council-data.js';
-import { verdictOf, verdictReason, HEALTH_LABEL } from '../health-model.js';
+import { verdictOf, verdictReason, rejudged, HEALTH_LABEL } from '../health-model.js';
+import { HEALTH_RULE } from '../health-seal.js';
 import { count, beside } from '../ar.js';
 import { levelName } from '../level-model.js';
 import { seatsOn } from '../seats-model.js';
@@ -66,13 +67,13 @@ function pulsePrev(store, m, level, access, today) {
   if (!isDefaultCtx(activeFilter()?.ctx)) return {};   /* R3: بسياق مفلتر لا ختم ولا سهم (الختم للعدّ الكامل وحده) */
   const all = prefs.getJSON(PULSE_STAMP, {}) || {};
   const k = pulseStampKey(whoOf(store), level);
-  const { prev, next } = rollStamp(all[k], today, m.counts);
+  const { prev, next } = rollStamp(all[k], today, m.counts, HEALTH_RULE);
   try { prefs.setJSON(PULSE_STAMP, { ...all, [k]: next }); } catch { /* التخزين غير متاح: بلا سهم لاحقاً */ }
   const out = { ...(prev || {}) };
   if (store.healthPrev) {
     const works = visibleWorks(store.full || {}, access, { level });
     for (const [key, v] of [['late', 'late'], ['risk', 'at_risk']]) {
-      const was = countHealthWas(works, v, store.healthPrev);
+      const was = countHealthWas(works, v, store.healthPrev, (r) => rejudged(store, r));
       if (was != null) out[key] = was;
     }
   }
@@ -102,7 +103,7 @@ export function cockpitModel(store, params = {}, level = { orgId: null, brandId:
     miOn: owner && !!store.adapter?.miCall, miRows: owner && store.adapter?.miCall ? miRowsOf(full) : [],
     seatsOn: seatsOn(store), reqsOn: !!full.features?.councilReqs, tasksOn: !!store.tasksEnabled,
     closeOf: (r) => closeStateOf(store, r), closeCan: (r) => canCloseWork(store, r, { anyMode: true }),   /* C1؛ P1a: العدد بالصلاحية لا بالوضع، فيتساوى الطابور في الوضعين */
-    councilOfTask: (t) => { try { return store.councilOfNode?.(t.link_level + ':' + t.link_id) ?? null; } catch { return null; } }
+    me: store.myUserId
   });
   const lv = { orgId: m.orgId, brandId: m.brandId };
   const prev = pulseOnly ? {} : pulsePrev(store, m, lv, access, today);

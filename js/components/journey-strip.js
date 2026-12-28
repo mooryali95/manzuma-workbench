@@ -24,7 +24,7 @@ export function journeyCan(store) {
 export function journeySteps(store, ref) {
   let mi = [];
   try { if (!store?.auth || store.auth.isOwner) mi = miCached() || []; } catch { mi = []; }
-  return buildJourney(store?.full || {}, ref, { mi, can: journeyCan(store) });
+  return buildJourney(store?.full || {}, ref, { mi, can: journeyCan(store), me: store?.myUserId });
 }
 
 /* التاريخ في السطر للمنشأ والإنجاز فقط (يبقى السطر قصيراً)؛ الباقي في صفحته */

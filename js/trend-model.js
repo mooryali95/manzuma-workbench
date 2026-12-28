@@ -21,14 +21,17 @@ export const WEEK_MS = 7 * 864e5;
 /* دلالة الاتجاه لكل مؤشر: 'down' يعني أن النقص تحسّن. مؤشر غير مذكور لا يُشتق له سابق */
 /* ─── v6.105 (م7): الحكم المختوم ─── */
 /* صفوف wb_snap_health_prev ← Map item_id → verdict، ومعها at = أحدث وقت ختم (حد «أُنشئ بعده يقيناً») */
-export function prevMap(rows = []) {
+/* since: بدء القاعدة الحالية؛ m.old = الأعمال التي خُتمت قبله بقاعدة سابقة */
+export function prevMap(rows = [], since = null) {
   const m = new Map();
+  m.old = new Set();
   let at = null;
   for (const r of rows || []) {
     if (r?.item_id == null) continue;
     m.set(String(r.item_id), r.verdict);
     const t = Date.parse(r.sealed_at);
     if (Number.isFinite(t) && (at === null || t > at)) at = t;
+    if (since !== null && !(t >= since)) m.old.add(String(r.item_id));
   }
   m.at = at;
   return m;
@@ -37,14 +40,16 @@ export function prevMap(rows = []) {
 /**
  * كم عملاً من items كان حكمه key عند الختم السابق؟ null إن تعذّر الجواب بأمانة:
  *  • العمل في الختم ← حكمه المختوم.
+ *  • خُتم بقاعدة سابقة وتغيّر من يحكم عليه (rejudged) ← لا نعرف ← null للمؤشر كله (P3).
  *  • ليس فيه وأُنشئ بعد أحدث ختم ← لم يكن موجوداً (لا يُعدّ).
  *  • ليس فيه وأُنشئ قبله (أو بلا تاريخ) ← لا نعرف ← null للمؤشر كله.
  */
-export function countHealthWas(items = [], key, prev) {
+export function countHealthWas(items = [], key, prev, rejudged = null) {
   if (!prev || !prev.size || prev.at == null) return null;
   let n = 0;
   for (const r of items || []) {
-    const v = prev.get(String(r?.id ?? ''));
+    const id = String(r?.id ?? ''), v = prev.get(id);
+    if (v !== undefined && prev.old?.has(id) && rejudged?.(r)) return null;
     if (v !== undefined) { if (v === key) n++; continue; }
     const c = Date.parse(r?.created_at);
     if (Number.isFinite(c) && c > prev.at) continue;

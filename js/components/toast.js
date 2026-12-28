@@ -81,7 +81,7 @@ export const toastFail = (context, err) =>
 
 /* v6.48: إشعار بزر «تراجع» (أفضل من سؤال إضافي للفعل القابل للعكس). يبقى 8 ثوانٍ، ويتوقف عدّه عند المرور عليه */
 /* G: خطأ دائم: لا يختفي بمؤقت، يُغلق بزر «إغلاق» (role=alert). لتنبيه لا يجوز أن يفوت (تغيير حُفظ بلا سطر سجله) */
-export function toastSticky(message, { key } = {}) {
+export function toastSticky(message, { key, retry } = {}) {   /* retry: زر «أعد المحاولة» قبل الإغلاق */
   const c = ensureContainer();
   if (key) c.querySelectorAll(`.toast[data-key="${CSS.escape(key)}"]`).forEach(x => x.remove());
   const t = document.createElement('div');
@@ -92,6 +92,11 @@ export function toastSticky(message, { key } = {}) {
   t.innerHTML = '<span class="tu-msg"></span><button type="button" class="tu-btn" aria-label="إغلاق التنبيه">✕ إغلاق</button>';
   t.querySelector('.tu-msg').textContent = message;
   t.querySelector('.tu-btn').addEventListener('click', () => t.remove());
+  if (retry) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'tu-btn', textContent: 'أعد المحاولة' });
+    b.addEventListener('click', () => { t.remove(); retry(); });
+    t.querySelector('.tu-msg').after(b);
+  }
   c.appendChild(t);
   return t;
 }

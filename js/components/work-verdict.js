@@ -4,11 +4,12 @@
  * التي يأخذ منها الطابور سطره. ومعها «الخطوة التالية» للمتأخر، وحال المنجز، وصفحة العمل المؤرشف أو المحذوف.
  */
 import { nameText as nm } from '../terms.js';
-import { verdictReason, isDone, HEALTH_LABEL } from '../health-model.js';
+import { verdictReason, plannerDelay, isDone, HEALTH_LABEL } from '../health-model.js';
 import { healthBucket } from '../lenses-model.js';
 import { KIND } from '../item-model.js';
 import { isCancelled } from '../close-model.js';
 import { dualDate, riyadhToday } from '../dates.js';
+import { agoDays } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const S = (v) => (v == null ? '' : String(v));
@@ -19,13 +20,21 @@ export const doneState = (raw) => !raw || !isDone(raw) ? null : isCancelled(raw)
 export const closedLine = (raw) => (raw?.closed_at ? `أُغلق في ${dualDate(S(raw.closed_at).slice(0, 10))}` : 'مكتمل، ولم يُغلق رسمياً بعد');
 
 /* الشارة والسبب: «متأخر» · «متأخر 5 أيام: مرحلة «…» لم تكتمل»؛ والمنجز بلا حكم تأخر */
-export function workVerdictHtml(store, raw, { today = riyadhToday(), tag = 'p' } = {}) {
+export function workVerdictHtml(store, raw, { today = riyadhToday(), tag = 'p', short = false } = {}) {
   if (!raw) return '';
   const d = doneState(raw);
   if (d) return `<${tag} class="wv" data-work-verdict="${d.key}"><span class="ln-h-chip" data-h="${d.chip}">${esc(d.label)}</span> <span class="wv-why">${esc(d.line)}</span></${tag}>`;
-  const r = verdictReason(store, raw, today);
+  const r = verdictReason(store, raw, today), why = short ? shortWhy(r) : r.text;
   return `<${tag} class="wv" data-work-verdict="${attr(r.verdict)}"><span class="ln-h-chip" data-h="${attr(healthBucket(r.verdict))}">${esc(HEALTH_LABEL[r.verdict] || r.label)}</span>${
-    r.text ? ` <span class="wv-why" data-verdict-reason>${esc(r.text)}</span>` : ''}</${tag}>`;
+    why ? ` <span class="wv-why" data-verdict-reason>${esc(why)}</span>` : ''}</${tag}>`;
+}
+/* P3: ترويسة المنتج والمبادرة: ما تسمّيه قائمة «المتأخر» تحتها لا يُعاد هنا */
+const shortWhy = (r) => (r.ended != null ? `انتهى موعد خطته قبل ${agoDays(r.ended)}` : ['late', 'phase'].includes(r.kind) ? '' : r.body || r.text);
+/* P3: تأخر المخطِّط لعمل تحكمه خطته العامة: سطر مستقل لا يدخل العدّ، أو ''. يقود إلى أسماء المتأخر في «نظرة»، وإلى الخطة إن لم يفت فيها موعد؛ go=planner يوصل إلى الموضع نفسه من أي صفحة */
+export function plannerLineHtml(store, raw, { today = riyadhToday(), href = '' } = {}) {
+  const d = plannerDelay(store, raw, today);
+  if (!d?.text) return '';
+  return `<a class="wv-plan" data-planner-line href="${attr(href || `#item?id=${encodeURIComponent(S(raw.id))}${d.late.length ? '' : '&tab=plan'}&go=planner`)}">${esc(d.text)}</a>`;
 }
 
 /* الخطوة التالية للمتأخر: تعالج التأخير قبل أي اقتراح آخر. '' لغير المتأخر */

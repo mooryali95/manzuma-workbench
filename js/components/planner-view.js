@@ -331,7 +331,7 @@ export async function renderPlanView(container, store, item, opts = {}) {
       <div class="plan-empty">
         <span>📋</span> لا توجد خطة مربوطة
         ${canEdit ? '<button class="btn sm plan-link-btn" id="plan-link-btn">🔗 ربط خطة</button>' : ''}
-        ${canEdit ? `<button class="btn sm primary" id="plan-create-btn">➕ ${pendingPlanFor(item) ? 'متابعة إنشاء الخطة' : kind === 'brand' ? 'أنشئ خطة لهذا البراند' : 'أنشئ خطة لهذا المشروع'}</button>` : ''}
+        ${canEdit ? `<button class="btn sm primary" id="plan-create-btn">➕ ${pendingPlanFor(item) ? 'متابعة إنشاء الخطة' : `أنشئ خطة ${{ brands: 'لهذا البراند', products: 'لهذا المنتج', initiatives: 'لهذه المبادرة' }[findItem(store, item.id)?.tb] || 'لهذا المشروع'}`}</button>` : ''}
         ${pendingPlanFor(item) ? '<span class="plan-pending">بانتظار إنشاء الخطة في المخطِّط، ستُربط تلقائياً</span>' : ''}
       </div>`;
     container.querySelector('#plan-create-btn')?.addEventListener('click', () => {

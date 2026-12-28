@@ -4,8 +4,10 @@
  * و«مهام الكيان» في بيت الكيان. النموذج في js/task-pf-model.js.
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { taskPfTag, taskInOrgScope, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn, PF_OWN_LEVELS, PF_LABEL, PF_ICON, PF_DEFAULT } from '../task-pf-model.js';
+import { taskPfTag, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn, PF_OWN_LEVELS, PF_LABEL, PF_ICON, PF_DEFAULT } from '../task-pf-model.js';
 import { toastFail, toastSuccess } from './toast.js';
+import { finishWithToast } from './task-done.js';
+import { isOpenTask, levelTest, myTasks } from '../task-core.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { shortDate, riyadhToday } from '../dates.js';
 
@@ -33,7 +35,8 @@ export function bindPfCtl(root, store, refresh) {
 export function orgTasksHtml(store, org, { readOnly = false } = {}) {
   if (!store.tasksEnabled) return '';
   const on = orgTasksOn(store);
-  const tree = (store.tasks || []).filter(t => !t.done && taskInOrgScope(store.full, t, { orgId: org.id }));
+  const inOrg = levelTest(store.full, { orgId: org.id });
+  const tree = myTasks(store).filter(t => isOpenTask(t) && inOrg(t));
   const own = tree.filter(t => t.link_level === 'org');
   const rest = tree.filter(t => t.link_level !== 'org');
   const may = !readOnly && on && canTaskOrg(taskOrgCtx(store), org.id);
@@ -44,6 +47,7 @@ export function orgTasksHtml(store, org, { readOnly = false } = {}) {
       ${pfBadge(store, t)} ${readOnly ? '' : pfCtl(store, t)}</li>`;
   return `<section class="card og-card og-tasks" data-sec="tasks" aria-label="مهام الكيان">
     <h2>مهام الكيان <small class="tnum">${tree.length}</small></h2>
+    <p class="gv-note" data-org-private>هذه مهامك أنت على الكيان وما تحته.</p>
     ${may ? `<form class="og-task-add" id="og-task-add" autocomplete="off">
       <input type="text" name="title" maxlength="300" required placeholder="مهمة على الكيان…" aria-label="مهمة جديدة على الكيان">
       <label class="og-task-pf">المسار <select name="pf" aria-label="المسار">${pfOptions().map(o => `<option value="${o.value}"${o.value === PF_DEFAULT ? ' selected' : ''}>${o.icon} ${o.label}</option>`).join('')}</select></label>
@@ -71,8 +75,5 @@ export function bindOrgTasks(root, store, org, refresh) {
       refresh();
     } catch (err) { toastFail('حفظ المهمة', err); }
   });
-  host.querySelectorAll('[data-og-done]').forEach(c => c.addEventListener('change', async () => {
-    try { await store.taskUpdate(c.dataset.ogDone, { done: true, done_at: new Date().toISOString(), is_new: false }); refresh(); }
-    catch (err) { toastFail('تحديث المهمة', err); refresh(); }
-  }));
+  host.querySelectorAll('[data-og-done]').forEach(c => c.addEventListener('change', () => finishWithToast(store, c.dataset.ogDone, refresh)));
 }

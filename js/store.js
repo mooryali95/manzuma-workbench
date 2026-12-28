@@ -13,7 +13,8 @@
 import { resolveHome, inHomeCouncil, invalidateHome } from './hierarchy-model.js';
 import { reflectSeatCompletion } from './seats-model.js';
 import { taskIdentity } from './governance-model.js';
-import { planToPhases, todayIso } from './plan-phases.js';
+import { planToPhases } from './plan-phases.js';
+import { riyadhToday } from './dates.js';
 import { migrate } from './schema.js';
 import { checkWriteGate } from './write-gate.js';   /* T2: «القيادة» للقراءة على صفحات التشغيل */
 import { toastSuccess, toast, toastFail } from './components/toast.js';
@@ -58,6 +59,11 @@ const rowKey = (table, r) =>
   table === 'formation_members'  ? `${r.formation_id}|${r.individual_id}` :
   table === 'formation_entities' ? `${r.formation_id}|${r.entity_id}` :
   table === 'orbit_stages'       ? String(r.key) : String(r.id);
+/* الصف يدخل مرة واحدة: البث الحيّ قد يصل قبل رد الإنشاء، فيُحدَّث الموجود بدل تكراره */
+const putOnce = (table, arr, row, front = false) => {
+  const i = arr.findIndex(x => rowKey(table, x) === rowKey(table, row));
+  if (i > -1) arr[i] = { ...arr[i], ...row }; else if (front) arr.unshift(row); else arr.push(row);
+};
 
 /* v6.71: القالب القياسي للكيان الجديد (قرار المالك): ثلاثة أزواج مجلس ↔ محفظة */
 export const TEMPLATE = [
@@ -665,6 +671,7 @@ export class Store {
       for (const i of this.full?.[tb] || []) if (i.planner_project_id && i.is_active !== false) ids.add(String(i.planner_project_id));
     }
     this._planDataAt = Date.now();
+    const first = !this.planData && !this._planDataFail;   /* P3: أول نتيجة تُعيد الرسم ولو خلت أو تعذّرت، فلا تبقى الصفحة «تُحمّل…» */
     if (!ids.size) { const had = !!this.planData?.size; this.planData = new Map(); this._planPhases = new Map(); return had; }
     try {
       const got = await this.adapter.getPlans([...ids]);
@@ -672,8 +679,9 @@ export class Store {
       const before = JSON.stringify([...(this.planData || new Map())]);
       this.planData = new Map([...map].map(([k, v]) => [String(k), v]));
       this._planPhases = new Map();
-      return before !== JSON.stringify([...this.planData]);
-    } catch (e) { console.warn('plan data unavailable:', e.message); return false; }
+      this._planDataFail = false;
+      return first || before !== JSON.stringify([...this.planData]);
+    } catch (e) { console.warn('plan data unavailable:', e.message); this._planDataFail = true; return first; }
   }
   /* بيانات الخطة الكاملة لعنصر (null إن لم تُربط أو لم تُحمّل بعد) */
   planDataOf(item) {
@@ -685,7 +693,7 @@ export class Store {
     if (!data?.tasks?.length) return null;
     const key = `${item.planner_project_id}|${item.id}`;
     this._planPhases ??= new Map();
-    if (!this._planPhases.has(key)) this._planPhases.set(key, planToPhases(data, item.id, todayIso()));
+    if (!this._planPhases.has(key)) this._planPhases.set(key, planToPhases(data, item.id, riyadhToday()));
     const phases = this._planPhases.get(key);
     return phases.length ? phases : null;
   }
@@ -825,22 +833,23 @@ export class Store {
       id: uid('task'), confidence: 'confirmed', source: 'manual', is_new: true, done: false,
       history: [], created_at: now, updated_at: now, ...rec
     });
-    if (row) { this._arr('tasks').unshift(row); this.emit(); }
+    if (row) { putOnce('tasks', this._arr('tasks'), row, true); this.emit(); }
     return row;
   }
   async taskUpdate(id, patch) {
     this.markLocalWrite();
-    const arr = this._arr('tasks');
-    const i = arr.findIndex(t => String(t.id) === String(id));
-    const prev = i > -1 ? { ...arr[i] } : null;
+    /* الموضع يُقرأ من جديد في كل مرة: القائمة تتغيّر أثناء الانتظار (إضافة أو بث حيّ أو إعادة تحميل) */
+    const swap = (fn) => { const arr = this._arr('tasks'), i = arr.findIndex(t => String(t.id) === String(id)); if (i > -1) arr[i] = fn(arr[i]); return i > -1; };
+    const cur = this._arr('tasks').find(t => String(t.id) === String(id));
+    const prev = cur ? { ...cur } : null;
     patch = taskIdentity(this.full, patch, prev);
-    if (i > -1) { arr[i] = { ...arr[i], ...patch }; this.emit(); }   /* تفاؤلي */
+    if (swap(t => ({ ...t, ...patch }))) this.emit();   /* تفاؤلي */
     try {
       const row = await this.adapter.update('tasks', id, patch);
-      if (row && i > -1) arr[i] = { ...arr[i], ...row };
+      if (row) swap(t => ({ ...t, ...row }));
       return row;
     } catch (e) {
-      if (prev && i > -1) { arr[i] = prev; this.emit(); }
+      if (prev && swap(() => prev)) this.emit();
       throw e;
     }
   }
@@ -1053,7 +1062,7 @@ export class Store {
     this.markLocalWrite();
     const row = await this.adapter.create(table, record);
     if (row) {
-      this._arr(table).push(row);
+      putOnce(table, this._arr(table), row);
       reflectSeatCompletion(this.full, table, row);
       this.emit();
     }

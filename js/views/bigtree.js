@@ -17,6 +17,7 @@ import { parseScoped, serializeFilters, activeCount, matchItem, itemStatus, stat
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { productTail, CLIENT_STATUS, rollupProgress } from '../hierarchy-model.js';
 import { resolveKind, kindOrder } from '../kind-model.js';
+import { isOpenTask, myTasks } from '../task-core.js';
 
 /* v6.29: العميل وحالته بجانب المبادرة والمشروع */
 function btClient(n, store) {
@@ -80,7 +81,7 @@ export function renderBigTree(root, store, router, params = {}) {
     const t = n.level === 'item' ? `الإنجاز من الخطة ${r.pct}%` : `متوسط إنجاز ${r.n} ${r.n === 1 ? 'عنصر' : 'عناصر'} بخطة تحته: ${r.pct}%`;
     return `<span class="bt-pct tnum" title="${attr(t)}"><span class="bt-pbar"><i style="width:${r.pct}%"></i></span>${r.pct}%</span>`;
   };
-  const openTasks = store.tasksEnabled ? store.tasks.filter(t => !t.done && t.link_level) : [];
+  const openTasks = store.tasksEnabled ? myTasks(store).filter(t => isOpenTask(t) && t.link_level) : [];
   const descItems = (key) => items.filter(n => visible.has(n.key) && n.key !== key && isUnder(H.nodes, n.key, key)).length;
   const brandName = (id) => H.nodes.get('brand:' + id)?.name || '';
 

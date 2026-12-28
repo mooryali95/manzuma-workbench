@@ -12,7 +12,7 @@
 import { normalizeAr } from './tasks-match.js';
 import { isLate } from './orbit-model.js';
 import { delayOfWork, DELAY } from './metrics.js';
-import { todayISO } from './tasks-model.js';
+import { todayISO, taskSource } from './tasks-model.js';
 
 export const emptyFilter = () => ({ q: '', sets: {}, flags: {} });
 
@@ -93,7 +93,7 @@ export function taskPredicate(f, ctx = {}, now = Date.now()) {
   return (t) => {
     if (!textMatch(f.q, t.title, t.assignee, ctx.pathText?.(t))) return false;
     if (!inSet(f, 'council', ctx.councilOf?.(t) || '_none')) return false;
-    if (!inSet(f, 'source', t.source || 'manual')) return false;
+    if (!inSet(f, 'source', taskSource(t))) return false;
     if (!inSet(f, 'assignee', t.assignee || '_none')) return false;
     if (!inSet(f, 'priority', Number(t.priority) || 2)) return false;   /* v6.22 */
     if (ctx.pfOf && !inSet(f, 'pf', ctx.pfOf(t))) return false;   /* N1: وسم المحفظة */

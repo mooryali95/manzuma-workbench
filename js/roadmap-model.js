@@ -19,6 +19,7 @@ import { norm } from './plan-pick.js';
 import { itemHealth, healthInputs, isDone } from './health-model.js';
 import { isCancelled } from './close-model.js';
 import { lifeOf } from './lifecycle-model.js';
+import { hasGeneralPlan } from './metrics.js';
 import { riskSignals } from './finance-model.js';
 
 const DAY = 86400000;
@@ -167,11 +168,13 @@ export function buildRoadmap(state, { planOf = () => null, planDataOf = () => nu
     };
     /* v6.56: الحكم الموحّد (نفس healthOfItem في الفلتر والمصفوفة): فجوة الخطة + الحرجة المتأخرة + المراحل.
        verdict لكل عمل؛ health (لون الشريط والتجميع) للعمل المخطَّط فقط، واليدوي يبقى محايداً */
-    const hIn = healthInputs({ hasPlan: !!r.planner_project_id, data: planDataOf(r), summary: sum, phases: phasesOf.get(String(r.id)) || [], today });
+    /* P3: المبادرة بخطة عامة مفتوحة لا يحكمها المخطِّط (judgeOf) */
+    const own = phasesOf.get(String(r.id)) || [], general = hasGeneralPlan(k + 's', own);
+    const hIn = healthInputs({ hasPlan: !!r.planner_project_id && !general, data: planDataOf(r), summary: sum, phases: own, today });
     row.paused = L.isPaused(k === 'project' ? 'projects' : 'initiatives', r);
     /* L1: الحكم الموحّد الممرَّر (verdictOf، بتصعيد الخطر الأحمر)؛ وبلا متجر: القاعدة نفسها من البيانات */
     row.verdict = row.paused ? 'paused' : healthOf ? healthOf(r) : escalate(itemHealth(hIn), r.id);
-    if (span) row.health = actual >= 100 ? 'done' : row.verdict;
+    if (span) row.health = actual >= 100 && !general ? 'done' : row.verdict;
     counts.works++;
     if (span) counts.planned++; else counts.noPlan++;
     if (manual) counts.manual++;

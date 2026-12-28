@@ -13,7 +13,7 @@ import { riskRegister } from './exec-model.js';
 import { riyadhToday } from './dates.js';
 import { isRedOpen, needsMitigation } from './finance-model.js';
 import { WEEK_MS, countWas, wasRed, wasNomit, wasDecisionPending, dashTrend, countHealthWas } from './trend-model.js';   /* X3 */
-import { worksAtLevel, verdictOf } from './health-model.js';   /* L1: الحكم الموحّد */
+import { worksAtLevel, verdictOf, rejudged } from './health-model.js';   /* L1: الحكم الموحّد */
 import { isPendingDecision } from './kpi-model.js';
 import { HEALTH_LIST } from './cockpit-model.js';
 import { ctxHref } from './context-model.js';
@@ -94,7 +94,7 @@ function prevCounts(store, sc, tiles, now, today, works, dec) {
   const pendNow = items.filter(r => String(r.orbit_decision || '').trim()).length;
   out.decisions = pendNow === dec && n('decisions') === dec ? countWas(items, wasDecisionPending, w) : null;
   /* v6.105 (م7): «متأخر» و«معرّض للخطر» من الحكم المختوم قبل أسبوع (store.healthPrev) لأعمال النطاق الآن */
-  for (const key of ['late', 'at_risk']) out[key] = store?.healthPrev ? countHealthWas(works, key, store.healthPrev) : null;
+  for (const key of ['late', 'at_risk']) out[key] = store?.healthPrev ? countHealthWas(works, key, store.healthPrev, (r) => rejudged(store, r)) : null;
   if (n('red') !== undefined) {
     const ids = new Set(items.map(r => String(r.id)));
     const live = riskRegister(store, sc, { today }).rows.map(x => x.raw);

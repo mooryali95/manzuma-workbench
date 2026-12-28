@@ -10,6 +10,8 @@
  *   late      مهمة حرجة متأخرة، أو أعلن المخطِّط «متأخر»، أو مرحلة يدوية متأخرة.
  *   at_risk   أعلن المخطِّط «معرّض»، أو (R1) معلم مفتوح يحلّ موعده خلال riskDays (٧) أيام.
  *   on_track  ما سوى ذلك.
+ * P3 «من يحكم»: المنتج والمبادرة من خطتهما العامة (مراحلهما) ما دامت فيها مرحلة أو معلم مفتوح بموعد وغير مقترح
+ *   (hasGeneralPlan)، وعندها لا يدخل المخطِّط الحكم؛ وإلا فمن المخطِّط. والمشروع من المخطِّط دائماً.
  * وحدة نقية بلا استيراد، منسوخة حرفياً إلى supabase/functions/_shared/metrics.js (الموجز في الخادم).
  */
 
@@ -52,6 +54,11 @@ export const milestoneSoon = (p, today, end) =>
   !!(p && p.is_milestone && !p.deleted_at && !isDone(p.status) && p.end_date && String(p.end_date).slice(0, 10) >= today && String(p.end_date).slice(0, 10) <= end);
 export const phasesSoonOf = (phases, today, end) => (phases || []).some(p => milestoneSoon(p, today, end));
 
+/* P3: للمنتج أو المبادرة خطة عامة تحكم: مرحلة أو معلم غير محذوف ولا منجز، بموعد نهاية، وغير «مقترح».
+   المكتملة كلها أو المقترحة وحدها أو التي بلا موعد لا تأخذ الحكم من المخطِّط */
+export const hasGeneralPlan = (table, phases) => (table === 'products' || table === 'initiatives')
+  && (phases || []).some(p => p && !p.deleted_at && p.end_date && !isDone(p.status) && p.plan_state !== 'proposed');
+
 /* حكم التأخر لعمل واحد من إشاراته */
 /* R1: phasesSoon (معلم مفتوح خلال riskDays) ← «معرّض» كما في itemHealth، فيتفق الموجز في الخادم مع الواجهة */
 /* R6: «بلا خطة» لما لا خطة له ولا مراحل يدوية فقط؛ المراحل اليدوية غير المتأخرة «على المسار» كما في verdictOf (hasPhases) */
@@ -68,7 +75,8 @@ export function delayBand({ hasPlan = false, planHealth = null, criticalLate = 0
    وإلا (الموجز في الخادم) فمن الإشارات */
 const VERDICTS = new Set(Object.values(DELAY));
 export const delayOfWork = (it) => it?.paused ? DELAY.paused : VERDICTS.has(it?.verdict) ? it.verdict : delayBand({
-  hasPlan: !!it?.planId, planHealth: it?.planHealth || null, criticalLate: it?.criticalLate || 0,
+  /* P3: من تحكمه خطته العامة لا يدخل المخطِّط حكمه */
+  hasPlan: !it?.general && !!it?.planId, planHealth: (!it?.general && it?.planHealth) || null, criticalLate: it?.general ? 0 : it?.criticalLate || 0,
   phasesLate: !!it?.phasesLate, paused: !!it?.paused, phasesSoon: !!it?.phasesSoon, hasPhases: !!it?.hasPhases
 });
 export const isLateWork = (it) => delayOfWork(it) === DELAY.late;

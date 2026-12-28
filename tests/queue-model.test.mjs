@@ -257,3 +257,16 @@ test('اتساق المستوى: المحفظة أو المجلس المحذوف
   const g = full(); g.portfolios[0].is_active = false;
   assert.deepEqual(coherentPageFilters(g, { orgId: 'o1' }, { f_pf: 'p1' }), { f_c: '', f_pf: '' });
 });
+
+test('إنجاز مهمة متكررة من الطابور يولّد التالية، والتراجع يحذفها ويُستأنف بعد فشل', async () => {
+  const f = full();
+  const t = f.tasks.find(x => x.id === 't1'); Object.assign(t, { recur: 'weekly', pf_kind: 'growth' });
+  const st = Object.assign(fakeStore(f, { failRemoveOnce: 'new1' }), { taskPriorityEnabled: true });
+  const undo = await execPlan(st, bulkPlan(f, [{ type: 'task', ref: 't1' }], { today: T }));
+  assert.equal(f.tasks.find(x => x.id === 't1').done, true);
+  assert.equal(f.tasks.find(x => x.id === 'new1').pf_kind, 'growth', 'التالية بمسارها');
+  await assert.rejects(undo());
+  await undo();
+  assert.ok(!f.tasks.some(x => x.id === 'new1'));
+  assert.equal(f.tasks.find(x => x.id === 't1').done, false);
+});

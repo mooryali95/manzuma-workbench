@@ -22,6 +22,7 @@ import { renderPlanView } from '../components/planner-view.js';
 import { norm } from '../plan-pick.js';
 import { icon } from '../icons.js';
 import { journeyHtml, wireJourney } from './brand-journey-ui.js';   /* U5 */
+import { isOpenTask, myTasks } from '../task-core.js';
 
 const TABLE_OF = { product: 'products', initiative: 'initiatives', project: 'projects' };
 const ALL_BRANDS = '#councils?gv=brands&f_o=';
@@ -51,7 +52,7 @@ export function renderBrands(root, store, router, params = {}) {
   const freeEnts = entities.filter(e => !usedEnts.has(String(e.id)));
   const parents = H.list.filter(n => n.kind === 'concept' || n.kind === 'product');
   const untagged = H.list.filter(n => n.level === 'item' && !n.brandId);
-  const bTasks = b ? store.tasks.filter(t => !t.done && isUnder(H.nodes, taskKey(t), 'brand:' + b.id)) : [];
+  const bTasks = b ? myTasks(store).filter(t => isOpenTask(t) && isUnder(H.nodes, taskKey(t), 'brand:' + b.id)) : [];
   const origin = b ? store.brandOrigin(b.id) : null;
   const originNode = origin ? H.nodes.get('item:' + origin.id) : null;
   /* v6.56: في المسطّح المفهوم مخفي خارج المسار ← من lineId */

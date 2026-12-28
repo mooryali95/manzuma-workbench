@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.170.1';
+const VERSION = '6.171.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -163,6 +163,7 @@ const ASSETS = [
   '/js/components/structure-builder.js',
   '/js/components/structure.js',
   '/js/components/tag-input.js',
+  '/js/components/task-done.js',
   '/js/components/task-pf.js',
   '/js/components/term-panel.js',
   '/js/components/timeline-drag.js',
@@ -172,6 +173,7 @@ const ASSETS = [
   '/js/components/undo.js',
   '/js/components/work-badges.js',
   '/js/components/work-fields.js',
+  '/js/components/work-plan.js',
   '/js/components/work-rows.js',
   '/js/components/work-verdict.js',
   '/js/components/works-table.js',
@@ -313,6 +315,8 @@ const ASSETS = [
   '/js/structure-plan.js',
   '/js/structure-wizard-model.js',
   '/js/tags-model.js',
+  '/js/task-actions.js',
+  '/js/task-core.js',
   '/js/task-pf-model.js',
   '/js/task-timeline-model.js',
   '/js/tasks-match.js',
@@ -374,6 +378,7 @@ const ASSETS = [
   '/js/views/workbench.js',
   '/js/views/workshops.js',
   '/js/visible-works.js',
+  '/js/work-page-model.js',
   '/js/works-table-actions.js',
   '/js/works-table-model.js',
   '/js/workshop-actions.js',
