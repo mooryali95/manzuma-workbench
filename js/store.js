@@ -759,7 +759,7 @@ export class Store {
   }
 
   /* ─── البراندات والمهام العارضة (v6.10) ─────────────────────────
-     المهام شخصية (RLS بالمالك) وعابرة للمجالس، فتُقرأ من this.full مباشرة
+     المهام لكاتبها، ومع v6_115 لمن شاركها معه (RLS)، وعابرة للمجالس، فتُقرأ من this.full مباشرة
      ولا تمر ببوابة المقترحات. الهيكل يُبنى من كل المجالس ويُبطل مع كل emit. */
   get tasksEnabled()  { return Array.isArray(this.full?.tasks); }
   get brandsEnabled() { return Array.isArray(this.full?.brands); }

@@ -164,3 +164,43 @@ test('الترتيب: المتأخر الأقدم، ثم الأقرب، ثم ب�
   const rows = [l(false, 0, null), l(false, 0, '2030-02-01'), l(true, 1, '2020-02-01'), l(false, 0, '2030-01-01'), l(true, 9, '2020-01-01')].sort(byUrgency);
   assert.deepEqual(rows.map(r => r.task.due_date), ['2020-01-01', '2020-02-01', '2030-01-01', '2030-02-01', null]);
 });
+
+/* ─── الكتابة: بوابة المجلس قبل كل كتابة، وعملية واحدة، والفشل يعيد ما سبقه ─── */
+const FA = await import('../js/follow-actions.js');
+function writer(full, { failAt = 0 } = {}) {
+  let n = 0; const log = [];
+  const s = { ...S(full), councils: full.councils, canWriteIn: () => true, auth: null, isProposer: false, reload: async () => {}, assertOnline() {}, markLocalWrite() {},
+    actUpdate: async (t, id, p) => { if (failAt && ++n === failAt) throw new Error('انقطع'); log.push([t, id, p]); return Object.assign(full[t].find(r => r.id === id), p); },
+    taskUpdate: async (id, p) => { log.push(['tasks', id, p]); return Object.assign(full.tasks.find(t => t.id === id), p); } };
+  return { s, log };
+}
+test('المتابعة بالجملة: كلها أو لا شيء، و«تراجع» واحد يعيدها، والمشاريع لا يتابعها مجلس', async () => {
+  const f = F(), works = unfollowedWorks(f, 'c1'), at = () => works.map(w => w.raw.follow_council_id ?? null).join();
+  let { s } = writer(f); const undo = await FA.setFollow(s, works, 'c1');
+  assert.equal(at(), 'c1,c1'); await undo(); assert.equal(at(), ',');
+  ({ s } = writer(f, { failAt: 2 })); await assert.rejects(() => FA.setFollow(s, works, 'c1')); assert.equal(at(), ',', 'الأول عاد كما كان');
+  assert.equal(FA.mayFollow(s, 'projects', f.projects[0]), false);
+  assert.equal(FA.mayFollow({ ...s, full: F(false) }, 'products', f.products[1]), false);
+});
+test('مشاركة القائمة: ما كتبته أنا وحده، و«تراجع» يعيد كل مهمة إلى حالها', async () => {
+  const f = F(), { s, log } = writer(f), pick = ['t4', 't8'].map(id => f.tasks.find(t => t.id === id));
+  const undo = await FA.shareTasks(s, pick, 'work');
+  assert.deepEqual(log, [['tasks', 't4', { follow_work: true }]], 'مهمة سالم لا تُمس'); await undo();
+  assert.deepEqual(log.at(-1), ['tasks', 't4', { follow_work: false, follow_council_id: null }]);
+  assert.equal(await FA.shareTasks(s, [f.tasks.find(t => t.id === 't8')], 'work'), null);
+});
+test('المسؤول والفريق كتابة واحدة، ولا كتابة حين لا يتغير شيء، و«تراجع» يعيد الاسمين القديمين', async () => {
+  const f = F(), { s, log } = writer(f), w = f.products[1];
+  const undo = await FA.setPeople(s, 'products', w, { ...responsiblePatch(f.individuals[2]), team_ids: ['ind2'] });
+  assert.equal(log.length, 1); assert.equal(w.orbit_owner, 'فيصل الدوسري');
+  assert.equal(await FA.setPeople(s, 'products', w, { team_ids: ['ind2'] }), null); await undo();
+  assert.deepEqual([w.responsible_id, w.orbit_owner, w.owner, w.team_ids], [null, 'خالد', 'هند', []]);
+});
+test('كل كتابة و«تراجعها» تدخل مجلس العمل قبلها مباشرة، ومن لا يكتب فيه لا يُعرض عليه شيء', async () => {
+  const f = F(), { s, log } = writer(f); let at = 'c3'; const entered = [];
+  Object.defineProperty(s, 'canWrite', { get: () => at === 'c1' });
+  s.setCouncil = (c) => { at = c; entered.push(`${c}@${log.length}`); }; s.auth = { canWriteIn: (c) => c === 'c1' };
+  const undo = await FA.setFollow(s, [{ table: 'products', raw: f.products[1] }], 'c1');
+  assert.deepEqual(entered, ['c1@0']); at = 'c3'; await undo(); assert.deepEqual(entered, ['c1@0', 'c1@1']);
+  s.auth = { canWriteIn: () => false }; assert.equal(await FA.setFollow(s, unfollowedWorks(f, 'c1'), 'c1'), null); assert.equal(FA.followCouncils(s).length, 0);
+});

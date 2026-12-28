@@ -63,7 +63,7 @@ const TBL = {
   councils:           'wb_councils',   /* v6.1 */
   decisions:          'wb_decisions',   /* v6.7 */
   brands:             'wb_brands',     /* v6.10 */
-  tasks:              'wb_tasks',      /* v6.10: مهام عارضة شخصية (RLS بالمالك) */
+  tasks:              'wb_tasks',      /* v6.10: لكاتبها، ومع v6_115 لمن شاركها معه (RLS) */
   risks:              'wb_risks',      /* v6.70: سجل المخاطر */
   orgs:               'wb_orgs',       /* v6.71: الكيانات */
   council_kinds:      'wb_council_kinds',

@@ -133,6 +133,17 @@ test('G3: تغييرات المقعد مستقلة عن الانتماء الع�
   assert.ok(store.writes.every(([,table]) => table === 'council_seats'));
 });
 
+test('v6_115: التثبيت يجعله داخلياً في كيان المجلس وحده (تكتبه القاعدة)، والعام كما هو، ونقرأ بعد الفعل و«تراجعه»', async () => {
+  const full = { ...baseFull(), features: { resources: true, governance: true, sharing: true }, orgs: [{ id: 'o1', name_ar: 'منظومة' }], resource_orgs: [] }; const store = fakeStore(full);
+  Object.assign(full.councils[0], { org_id: 'o1' }); Object.assign(full.council_seats[0], { status: 'invited', individual_id: 'p2' });
+  let reads = 0;
+  store.reload = async () => { reads++; full.resource_orgs = full.council_seats[0].status === 'confirmed' ? [{ id: 'r', org_id: 'o1', individual_id: 'p2', affiliation: 'internal', seat_prev: 'none' }] : []; };
+  await sa.setSeatStatus(store, full.councils[0], { no: 1, row: full.council_seats[0], person: full.individuals[1], status: 'invited' }, 'confirmed');
+  assert.equal(reads, 1); assert.ok(store.writes.every(([, table]) => table === 'council_seats'), 'لا كتابة انتماء من الواجهة');
+  assert.equal(full.individuals[1].affiliation, null); assert.equal(full.affiliation_log.length, 0);
+  assert.ok(toasts().some(t => /وصار داخلياً في «منظومة»/.test(t.textContent)), 'الرسالة تقول ما حدث');
+});
+
 test('G1: isBusy — نافذة aria-modal أو حقل مركّز يؤجل الرسم', () => {
   const mk = (els, active) => ({ querySelectorAll: (s) => els.filter(e => e.sel === s), activeElement: active, body: {} });
   const visible = { sel: '[aria-modal="true"]', hidden: false, closest: () => null, getAttribute: () => null };
