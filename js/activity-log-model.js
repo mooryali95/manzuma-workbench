@@ -38,7 +38,7 @@ import { DAY_NAMES } from './brief-schedule.js';
 export const HIDDEN = new Set(['id','sort_order','created_at','created_by','template_id','plan_id','mi_meeting_id',
   'key','auto_kind','close_sync','red_since','score','imported_from','snap_id','self_approved','supersedes_id','superseded_by','superseded_at',
   'ruya_project_id','ruya_risk_id','ruya_company_id','ruya_change_order_id','table_name','target_table','record_id','entity_key',
-  'affiliation_at','merge_src','moved','by','seq',
+  'affiliation_at','seat_prev','follow_prev_id','merge_src','moved','by','seq',
   'status_at','spent_updated_at','imported_at','synced_at','last_used_at','last_ok_at','last_seen','hits','fail_count','is_new','confidence',   /* ضجيج الترحيل: يصل مع الإضافة والحذف */
   'applied','ack_pending','provider','has_summary','summary_preview','suggested_entity','tag']);
 export const isHidden = (k) => k !== 'contracted_by' && (HIDDEN.has(k) || /_(batch|by|prev_status)$/.test(k));
@@ -68,6 +68,8 @@ export const FIELD_MORE = {
   dimensions:'الأبعاد', competencies:'الكفاءات', assessor_email:'المقيِّم',
   body:'النص', summary:'الملخص', cards:'البطاقات', files:'الملفات', transcript:'النص المفرَّغ', decisions:'القرارات', actions:'التكليفات', participants:'الحضور', duration_min:'المدة (دقيقة)',
   op:'العملية', value:'القيمة', green:'حد الأخضر', red:'حد الأحمر', level:'المستوى', slip_days:'أيام الانزياح', slip_pct:'نسبة الانزياح',
+  phone:'الهاتف', job_title:'المسمى', responsible_id:'المسؤول', team_ids:'الفريق', follow_council_id:'المجلس المتابع',
+  members_see_tasks:'كل الأعضاء يرون مهام المجلس', phase_id:'المرحلة', follow_work:'تتبع مجلس عملها', share_person_id:'أُرسلت إلى',
   valid_from:'سارٍ من', valid_until:'سارٍ حتى', contracted_by:'تعاقد عن طريق', merged_into:'دُمج في', withdrawn_reason:'سبب السحب', what:'ماذا', format:'الصيغة', rows:'عدد السجلات',
 };
 /* الجدول: [صيغ العدد لـ count()، بديل الاسم حين يغيب name (n = اسم العمل أو المكان من place)] */
@@ -87,6 +89,7 @@ export const TABLE_NOUN = {
   wb_invites:[['دعوة','دعوتان','دعوات','دعوة'],'دعوة'], wb_capture_tokens:[['رمز التقاط','رمزا التقاط','رموز التقاط','رمز التقاط'],'رمز التقاط'],
   wb_baseline:[['خط أساس','خطا أساس','خطوط أساس','خط أساس'],'خط أساس «{n}»'],
   wb_individuals:[['شخص','شخصان','أشخاص','شخصاً'],'شخص'], wb_entities:[['جهة','جهتان','جهات','جهة'],'جهة'],
+  wb_person_accounts:[['ربط حساب','ربطا حساب','روابط حسابات','ربط حساب'],'ربط حساب'], wb_person_contacts:[['بيانات تواصل','بيانات تواصل','بيانات تواصل','بيانات تواصل'],'بيانات تواصل'],
   wb_resource_orgs:[['تبعية مورد','تبعيتا مورد','تبعيات موارد','تبعية مورد'],'تبعية مورد'], wb_assessments:[['تقييم','تقييمان','تقييمات','تقييماً'],'تقييم'],
   wb_council_orgs:[['ربط مجلس بكيان','ربطا مجلس بكيان','روابط مجالس بكيانات','ربط مجلس بكيان'],'ربط كيان بـ«{n}»'],
   wb_council_seats:[['مقعد','مقعدان','مقاعد','مقعداً'],'مقعد في «{n}»'], wb_council_terms:[['دورة مجلس','دورتا مجلس','دورات مجالس','دورة مجلس'],'دورة «{n}»'],
@@ -283,7 +286,7 @@ const VALUE = {
   link_level: LINK_LEVEL, scope_type: { ...SCOPE_LABEL, brand: 'البراند', phase: 'المرحلة' }, target_kind: TARGET_KIND, target_type: TARGET_KIND,
   level: { ...LINK_LEVEL, project: 'العمل' },
   priority: PRIORITY, recur: { ...RECUR, daily: 'يومي', weekly: 'أسبوعي', monthly: 'شهري' }, orbit_importance: ORBIT.importance,
-  source: { manual: 'يدوي', siri: 'Siri', photo: 'صورة', file: 'ملف', mi: 'اجتماعات MI', gov: 'المنصة', ruya: '«رؤية»', legacy: 'سابق', backfill: 'ترحيل' },
+  source: { manual: 'يدوي', siri: 'Siri', photo: 'صورة', workshop: 'ورشة', file: 'ملف', mi: 'اجتماعات MI', gov: 'المنصة', ruya: '«رؤية»', legacy: 'سابق', backfill: 'ترحيل' },
   value_kind: { amount: 'مبلغ', level: 'مستوى' }, value_level: LEVELS, cap: CAP_LABEL, effect: { allow: 'سماح', deny: 'منع' },
   op: { ...OP_LABEL, create: 'إضافة', update: 'تعديل', delete: 'حذف' }, reason_code: BL_REASONS, change_verdict: VERDICT,
   born_relation: RELATION_LABEL, relation_kind: byId(DEFAULT_RELATION_KINDS), what: EXPORT_NAME, format: FORMATS,
@@ -303,6 +306,13 @@ const REF_KEYS = new Set(['parent_id', 'parent_item_id', 'item_id', 'born_from_i
   'owner_individual_id', 'depends_on_phase_id', 'user_id', 'accepted_user', 'action_owner_id', 'link_id', 'scope_id', 'target_id', 'orbit_stage']);
 /* ومعرّفات لا يعيد لها اسماً */
 const LINKED = new Set(['seat_gap_id', 'decision_id', 'workshop_id', 'task_id', 'linked_bot_entity_id', 'planner_project_id', 'contracted_by']);
+/* أعمدة v6_115: معرّفات لا يعيد الخادم أسماءها، فتُقرأ من بيانات المنصة المحمّلة عند المالك */
+const LIVE_REF = { responsible_id: 'individuals', team_ids: 'individuals', share_person_id: 'individuals', follow_council_id: 'councils', phase_id: 'phases' };
+let live = {};
+export function useRefs(full = {}) {
+  live = Object.fromEntries(['individuals', 'councils', 'phases'].map(k => [k, new Map((full[k] || []).map(x => [x.id, x.name_ar || x.name || '']))]));
+}
+const liveName = (key, id) => { const n = live[LIVE_REF[key]]?.get(id); return n ? fixCouncilName(n) : LOST_REF; };
 const MONEY = new Set(['budget', 'spent', 'value_amount']);
 const PLAIN_NUMBER = new Set(['year', 'phone', 'mobile']);
 const CODE = /^[a-z][a-z0-9_.-]*$/;
@@ -315,6 +325,7 @@ export function valueText(table, key, raw, ref = null) {
   if (raw === null || raw === undefined || raw === '' || (Array.isArray(raw) && !raw.length)) return emptyText(fieldName(key));
   if (raw === WITHHELD) return WITHHELD_TEXT;
   if (REF_KEYS.has(key)) return ref ? fixCouncilName(ref) : LOST_REF;
+  if (has(LIVE_REF, key)) return [].concat(raw).map(id => liveName(key, id)).join('، ');
   if (LINKED.has(key)) return 'سجل مربوط';
   if (typeof raw === 'boolean') return raw ? 'نعم' : 'لا';
   const map = VALUE[`${table}.${key}`] || VALUE[key];
@@ -352,8 +363,11 @@ export function diffRows(card) {
   const whole = card?.action === 'INSERT' || card?.action === 'DELETE';
   return visibleKeys(card).filter(k => !whole || !(card.d[k].some(v => v === false) || k === 'is_active')).map(k => {
     const [b, a] = card.d[k], [rb, ra] = card.refs?.[k] || [];
-    const withheld = a === WITHHELD || b === WITHHELD;
-    return { key: k, label: fieldName(k), before: valueText(card.table, k, b, rb), after: valueText(card.table, k, a, ra), withheld, cut: (card.cut || []).includes(k) };
+    /* نسخة مشاركة وأخرى خاصة (v6_115): يظهر نص المشاركة، ويقال عن الأخرى إنه لم يُحفظ */
+    const mixed = (a === WITHHELD) !== (b === WITHHELD) && (a === WITHHELD ? b : a) != null;
+    const say = (v, r) => (mixed && v === WITHHELD ? 'نص لم يُحفظ' : valueText(card.table, k, v, r));
+    const withheld = !mixed && (a === WITHHELD || b === WITHHELD);
+    return { key: k, label: fieldName(k), before: say(b, rb), after: say(a, ra), withheld, cut: (card.cut || []).includes(k) };
   });
 }
 
@@ -411,6 +425,10 @@ function permText(c, P, ctx = {}) {
     if (!has(d, 'value')) return two(`أكّد ${P} حالة مركز الصلاحيات دون تغيير`, 'حالة مركز الصلاحيات دون تغيير');
     const on = d.value?.[1] === true;
     return two(`${on ? 'فعّل' : 'أوقف'} ${P} مركز الصلاحيات`, on ? 'تفعيل مركز الصلاحيات' : 'إيقاف مركز الصلاحيات');
+  }
+  if (t === 'wb_person_accounts') {
+    const nm = q(clip(c.name || 'شخص محذوف', 60)), mail = c.subject || 'حساب';
+    return c.action === 'DELETE' ? two(`فصل ${P} الحساب ${mail} عن ${nm}`, `فصل الحساب ${mail} عن ${nm}`) : two(`ربط ${P} الحساب ${mail} بـ${nm}`, `ربط الحساب ${mail} بـ${nm}`);
   }
   if (t === 'wb_capture_tokens') {
     const nm = S(c.name).trim() ? ` ${q(clip(c.name, 60))}` : '';

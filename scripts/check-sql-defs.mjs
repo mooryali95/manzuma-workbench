@@ -38,6 +38,11 @@ export const ALLOWLIST = {
   'function:public.wb_council_can_write(text)': 'v6_83 غلاف مركز الصلاحيات بالتوقيع نفسه',
   'function:public.wb_has_finance()': 'v6_83 غلاف مركز الصلاحيات بالتوقيع نفسه',
   'function:public.wb_has_finance_for(uuid)': 'v6_83 غلاف مركز الصلاحيات بالتوقيع نفسه',
+  'function:public.wb_merge_councils(text,text)': 'v6_115 ينقل المجلس المتابع مع الدمج',
+  'function:public.wb_tasks_org_guard()': 'v6_115 يفحص كاتب المهمة، لا من أنجز المتكررة',
+  'function:public.wb_audit_shared_tasks()': 'خطّاف v6_114 الذي يعرّفه v6_115: المهام المشاركة الآن',
+  'function:public.wb_audit_people()': 'خطّاف v6_114 الذي يعرّفه v6_115: الاسم من ربط الحساب',
+  'function:public.wb_audit_fill()': 'v6_115 يضيف بعد اشتقاق v6_114 نص النسخة المشاركة وأعمدة المشاركة',
 };
 
 /* يحذف التعليقات والنصوص ويستبدل كل كتلة $tag$…$tag$ بعلامة؛ يُبقي المستوى الأعلى فقط */

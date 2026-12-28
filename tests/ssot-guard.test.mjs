@@ -88,7 +88,8 @@ test('لا حقول هوية مكررة جديدة (نسخ أسماء) في تر
   const re = /ADD COLUMN(?: IF NOT EXISTS)?\s+\w*_?(name|name_ar|owner_name|plan_name|title)\s+text/i;
   /* استثناء مقصود: السجل يحفظ اسم الشيء كما كان لحظة الحدث؛ المرجع وحده يضيع بعد إعادة التسمية أو الحذف النهائي */
   const LOG_KEEPS_NAME = new Set(['v6_114_activity_log.sql']);
-  const bad = later.filter(n => !LOG_KEEPS_NAME.has(n) && re.test(readFileSync(join(dir, n), 'utf8')));
+  /* job_title (v6_115) مسمى الفرد نفسه، لا نسخة اسم سجل آخر: يُستثنى العمود وحده لا الملف */
+  const bad = later.filter(n => !LOG_KEEPS_NAME.has(n) && re.test(readFileSync(join(dir, n), 'utf8').replace(/\bjob_title\b/g, '')));
   assert.deepEqual(bad, [], 'أضف مرجعاً (id) لا نسخة اسم');
 });
 

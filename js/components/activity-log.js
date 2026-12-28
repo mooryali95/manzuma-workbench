@@ -44,7 +44,7 @@ export function renderActivityLog(host, store, { router = null, params = {} } = 
   clearTimeout(typing);
   const st = M.parseState(params);
   ui = { host, store, router, st, a: store.adapter || {}, full: store.full || store.state || {} };
-  M.useKinds({ portfolio: store.portfolioKinds, council: store.councilKinds, relation: ui.full.brand_relation_kinds });   /* أنواع أضافها المالك بأسمائها */
+  M.useKinds({ portfolio: store.portfolioKinds, council: store.councilKinds, relation: ui.full.brand_relation_kinds }); M.useRefs(ui.full);   /* أنواع أضافها المالك بأسمائها */
   host.innerHTML = `<div class="lg-page" data-lg-view="${st.view}">
     <header class="lg-head"><div><h3 class="lg-title" id="lg-title">سجل المنصة</h3><p class="lg-subtitle">من فعل ماذا، ومتى، وأين. للمالك وحده.</p></div><div class="lg-segs"></div></header>
     <div class="lg-tools"></div><div class="lg-notes"></div><div class="lg-content"></div>
