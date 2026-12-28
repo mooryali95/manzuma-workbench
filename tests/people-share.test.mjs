@@ -53,9 +53,9 @@ test('جملة «من يراها؟» لكل حال', () => {
   has(r({ id: 't1', ...on, follow_work: true }, wait), 'خاصة الآن، وتعود إلى «المجلس التنفيذي» إن عاد يتابع المنتج.');
   const hidden = r({ follow_council_id: 'zz' });
   has(hidden, 'مجلسها لا يظهر لك، وقد يراها محرروه.'); assert.ok(!hidden.includes('zz'), 'لا معرّف خام');
-  has(r({ assignee: 'د. نورة القحطاني', assignee_individual_id: 'ind1', share_person_id: 'ind1' }), 'في «مهامي» عند د. نورة القحطاني وينجزها، بلا إشعار.');
-  has(r({ assignee_individual_id: 'ind1' }), 'لن تظهر عند د. نورة القحطاني: لم ترسلها إليه.');
-  has(r({ assignee_individual_id: 'ind3' }), 'لن تصل إلى فيصل الدوسري حتى يربط المالك حسابه.');
+  has(r({ assignee: 'د. نورة القحطاني', assignee_individual_id: 'ind1', share_person_id: 'ind1' }), 'في «مهامي» عند د. نورة القحطاني للإنجاز، بلا إشعار.');
+  has(r({ assignee_individual_id: 'ind1' }), 'لن تظهر في «مهامي» عند د. نورة القحطاني: لم تُرسل.');
+  has(r({ assignee_individual_id: 'ind3' }), 'لن تصل إلى فيصل الدوسري قبل ربط الحساب.');
   has(r({ assignee: 'خالد' }), 'اسم للتذكير فقط، ولا تصل إليه.');
   has(r({ link_level: 'org', link_id: 'o1', follow_council_id: 'c1' }), 'وسيعرف من يراها أنها على «منظومة».');
   assert.ok(!r({ link_level: 'org', link_id: 'o1' }).includes('منظومة'), 'الخاصة لا تحتاج التنبيه');

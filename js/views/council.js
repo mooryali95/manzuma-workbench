@@ -51,6 +51,7 @@ import { nameText as nm } from '../terms.js';
 import { count } from '../ar.js';
 import { sharingOn, isWriter } from '../task-core.js';
 import { writerName } from '../task-share.js';
+import { LATE_TASK } from '../person-model.js';
 import { councilTaskView, councilTasksHtml, bindCouncilTasks, mayFinishHere } from '../components/council-follow.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -96,6 +97,14 @@ function jumpTo(root, id, sec, { smooth = true } = {}) {
   const calm = !smooth || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   el.scrollIntoView({ block: 'start', behavior: calm ? 'instant' : 'smooth' });
   (el.querySelector('.gv-h3') || el).focus?.({ preventScroll: true });
+}
+
+/* v6_115: الحكم من خطط الأعمال وحدها، والمهام المتأخرة تُقال معه في الجملة نفسها. العدد لمن يعرفه */
+function lateNote(V, F, tally) {
+  const n = F && F.number !== '' ? F.followed.late : 0;
+  if (!n || V.hidden || V.tone === 'red' || tally.late || !tally.n) return V;
+  const tasks = `وعليه ${count(n, LATE_TASK)}`;
+  return { ...V, text: V.tone === 'green' ? `${V.text.split('، ')[0]} بحسب خطط أعماله، ${tasks}` : `${V.text}، ${tasks}` };
 }
 
 function draw(root, store, router, council, access, opts, { keep = false } = {}) {
@@ -148,7 +157,7 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
   const isOpen = (sec) => st.sec[sec] ?? (sec !== 'terms' && !narrow());
   const needs = card.status !== 'complete';
   const asked = byOther(openTask);
-  const request = can && tasksOn && needs && asked ? `<span class="gv-note" data-gv-asked>طلبه ${esc(asked)}</span>` : can && tasksOn && needs ? `<button type="button" class="btn primary" data-gv-request data-mut${online ? '' : ' disabled aria-describedby="gv-off"'}>${openTask ? 'حدّث مهمة الإكمال' : 'اطلب الإكمال'}</button>` : '';
+  const request = can && tasksOn && needs && asked ? `<span class="gv-note" data-gv-asked>الطلب من ${esc(asked)}</span>` : can && tasksOn && needs ? `<button type="button" class="btn primary" data-gv-request data-mut${online ? '' : ' disabled aria-describedby="gv-off"'}>${openTask ? 'حدّث مهمة الإكمال' : 'اطلب الإكمال'}</button>` : '';
   const seatN = card.seats ? `${card.seats.confirmed}/${card.seats.total}` : '';
   const reqN = card.reqs ? (card.reqs.seeded ? `${card.reqs.done}/${card.reqs.total}` : 'لم تُنشأ') : '';
   const linkN = links ? links.incoming.length + links.outgoing.length : 0;
@@ -194,7 +203,7 @@ function draw(root, store, router, council, access, opts, { keep = false } = {})
       ${card.reqs ? '<section class="gv-sec" data-gv-sec="reqs"><h3 class="gv-h3" tabindex="-1">المتطلبات</h3><div class="gv-body" data-gv-host="reqs"></div></section>' : ''}</div>` : ''}
     ${tasksOn || decisions.length ? `<section class="gv-sec" data-gv-sec="tasks"><h3 class="gv-h3" tabindex="-1">المهام والاجتماع</h3><div class="gv-body">${tasksHtml({ card, T, shared: F ? { html: councilTasksHtml(store, council, F, { lead, archived }), by: byOther((full.tasks || []).find(t => S(t.id) === S(card.meeting?.taskId))) } : null, tasksHref: listed ? tasksHref : '', allTasks, decisions, can: can && canActOn(store, council), decide: !archived && store.canWrite && !!store.decisionsEnabled, online, tasksOn })}</div></section>` : ''}
     ${hidden ? '' : fold('works', 'المحافظ والأعمال', `${count(tally.n, 'work')}${tally.late ? ` · متأخر ${tally.late}` : ''}`,
-      `${mine.length ? `<p class="gv-verdict">${verdictLine(V)}${outN ? `<small class="vd-flow" data-gv-out>${count(outN, 'work')} ${[...new Set(outs.map(outOf))].join(' و')}: معروضة خافتة ولا تُعدّ.</small>` : ''}</p>` : ''}
+      `${mine.length ? `<p class="gv-verdict">${verdictLine(lateNote(V, F, tally))}${outN ? `<small class="vd-flow" data-gv-out>${count(outN, 'work')} ${[...new Set(outs.map(outOf))].join(' و')}: معروضة خافتة ولا تُعدّ.</small>` : ''}</p>` : ''}
       ${branch.groups.length ? branchHtml(store, branch, { open: st.nodes || openPath(branch.groups, (w) => countedWork(w) && !outOf(w) && verdictOf(store, w, today) === 'late'), today, outOf }) : '<p class="it-muted">لا محافظ ولا أعمال على هذا المجلس بعد.</p>'}${mine.length && !archived ? `<p class="gv-more-l"><a href="#orbit?c=${attr(enc(id))}">أعمال المجلس في المدار ←</a></p>` : ''}`)}
     ${links || overseen.length ? fold('links', 'يخدم ويُخدَم', linkN + overseen.length || '', linksHtml({ links, overseen, canAdd: can && !!links })) : ''}
     ${cmp ? fold('compare', 'قارن', '', compareHtml(cmp, card, hidden)) : ''}
@@ -230,7 +239,7 @@ function tasksHtml({ card, T, shared, tasksHref, allTasks, decisions, can, decid
   const m = card.meeting;
   const meet = !tasksOn ? '' : `<p class="cc-meet${m ? '' : ' none'}" data-gv-meeting="${attr(m?.date || '')}"><span aria-hidden="true">📅</span>
       <span>${m ? `الاجتماع القادم: <b>${esc(dualDate(m.date))}</b>` : 'لا اجتماع مجدول'}</span>
-      ${shared?.by ? `<small class="gv-note" data-gv-by>جدوله ${esc(shared.by)}، وتعديله له.</small>` : can ? `<button type="button" class="btn sm" data-gv-schedule data-mut${online ? '' : ' disabled aria-describedby="gv-off"'}>${m ? 'تعديل' : 'جدولة'}</button>` : ''}</p>`;
+      ${shared?.by ? `<small class="gv-note" data-gv-by>الموعد من ${esc(shared.by)}، ولا يعدّله غير كاتبه.</small>` : can ? `<button type="button" class="btn sm" data-gv-schedule data-mut${online ? '' : ' disabled aria-describedby="gv-off"'}>${m ? 'تعديل' : 'جدولة'}</button>` : ''}</p>`;
   const dec = decisions.length ? `<div class="gv-dec"><h4 class="gv-h4">قرارات معلّقة <small class="tnum">${decisions.length}</small></h4><ul class="gv-list">${decisions.map(w => `<li data-gv-dec="${attr(w.id)}">
       <span class="gv-li-t"><a href="${attr(w.href)}">${esc(nm(w.title))}</a><small>${esc(w.sub)}</small></span>
       ${decide ? `<button type="button" class="btn sm" data-gv-decide="${attr(w.id)}">اعتمد القرار</button>` : ''}<div class="gv-form" hidden></div></li>`).join('')}</ul></div>` : '';

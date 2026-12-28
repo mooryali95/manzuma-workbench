@@ -7,7 +7,7 @@
 import { judgeOf, verdictOf, verdictReason, overduePhase, phaseDay, isDone, HEALTH_LABEL } from './health-model.js';
 import { planSplit } from './plan-phases.js';
 import { openActionRows, visibleTasksOn, isWriter, sharingOn, dueOf, isLateTask } from './task-core.js';
-import { isPrivate, fromText } from './task-share.js';
+import { isPrivate, namesText } from './task-share.js';
 import { resolveHome } from './hierarchy-model.js';
 import { isCancelled } from './close-model.js';
 import { gregorian, dualDate, dayDiff, riyadhToday, riyadhDay } from './dates.js';
@@ -57,7 +57,7 @@ export function phaseRow(p, today) {
 export function taskRow(t, today, { full = null, me = null } = {}) {
   const due = dueOf(t), late = isLateTask(t, today), days = late ? dayDiff(due, today) : 0;
   return { key: 'task:' + t.id, id: S(t.id), kind: 'task', name: t.title || 'بلا عنوان', own: true, lock: !sharingOn(full) || (isWriter(t, me) && isPrivate(full, t)), raw: t, days, at: due || null,
-    small: t.done ? 'أُنجزت' : join(late ? `${LATE.task} ${forDays(days)}` : due ? gregorian(due) : 'بلا موعد', t.assignee, fromText(full, t, me)), title: due ? dualDate(due) : '',
+    small: t.done ? 'أُنجزت' : join(late ? `${LATE.task} ${forDays(days)}` : due ? gregorian(due) : 'بلا موعد', ...namesText(full, t, me)), title: due ? dualDate(due) : '',
     slot: t.done ? 'ready' : late ? 'late' : 'left' };
 }
 function actionRow(a, today) {

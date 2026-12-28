@@ -30,9 +30,9 @@ select t.ok('finisher '||n||' '||c, t.x(n,'update wb_tasks set '||c||$$ where id
 select t.ok('viewer4/other5 finish '||n, t.x(n,$$update wb_tasks set done=true where id='s1'$$),'0 rows') from (values(4),(5),(6)) a(n);
 select t.ok('delete by '||n, t.x(n,$$delete from wb_tasks where id='s1'$$),'0 rows') from (values(1),(2),(7)) a(n);
 select t.ok('assignee finishes', t.x(7,$$update wb_tasks set done=true,done_at='2000-01-01',is_new=true where id='s1'$$),'1 rows');
-select t.ok('server time and line', t.v($$select done||' '||(done_at>now()-interval '1 hour')||' '||(history->-1->>'text') from wb_tasks where id='s1'$$),'true true أنجزها «سالم»');
+select t.ok('server time and line', t.v($$select done||' '||(done_at>now()-interval '1 hour')||' '||(history->-1->>'text') from wb_tasks where id='s1'$$),'true true الإنجاز: «سالم»');
 select t.ok('editor reopens', t.x(2,$$update wb_tasks set done=false where id='s1'$$),'1 rows');
-select t.ok('reopen line', t.v($$select done||' '||coalesce(done_at::text,'null')||' '||(history->-1->>'text') from wb_tasks where id='s1'$$),'false null أعاد فتحها محرر المجلس المتابع');
+select t.ok('reopen line', t.v($$select done||' '||coalesce(done_at::text,'null')||' '||(history->-1->>'text') from wb_tasks where id='s1'$$),'false null إعادة الفتح: محرر المجلس المتابع');
 -- members option
 select t.ok('members opt by '||n, t.x(n,$$update wb_councils set members_see_tasks=true where id='a'$$),w) from (values(2,'42501%'),(4,'0 rows'),(1,'1 rows')) a(n,w);
 select t.ok('viewer sees', t.q(4,$$select id from wb_tasks order by id$$),'(s1) ; (s2)');

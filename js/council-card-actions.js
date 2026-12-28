@@ -49,7 +49,7 @@ async function requestCompletionForIn(store, councils, { after } = {}) {
   /* طلبه محرر آخر: مهمته ظاهرة، فلا تُكرَّر */
   const asked = plan.filter(p => !p.open && openCompletion(store, p.card));
   if (asked.length) {
-    if (asked.length === plan.length) { toastSuccess(asked.length === 1 ? `طلبه ${byOther(store, openCompletion(store, asked[0].card))}` : 'طُلب إكمالها كلها من قبل'); return null; }
+    if (asked.length === plan.length) { toastSuccess(asked.length === 1 ? `الطلب من ${byOther(store, openCompletion(store, asked[0].card))}` : 'طُلب إكمالها كلها من قبل'); return null; }
     for (const p of asked) plan.splice(plan.indexOf(p), 1);
   }
   if (!plan.length) { toastSuccess(mine.length === 1 ? 'المجلس مكتمل' : 'كل المجالس مكتملة'); return null; }
@@ -125,7 +125,7 @@ export function scheduleMeeting(store, card, { after } = {}) {
   if (!canActOn(store, council)) { toastError('لا تملك صلاحية الجدولة في هذا المجلس'); return; }
   if (store.online === false) { toastError('دون اتصال: الجدولة تحتاج الاتصال'); return; }
   const by = byOther(store, (store.full.tasks || []).find(t => String(t.id) === card.meeting?.taskId));
-  if (by) { toastError(`جدوله ${by}، وتعديله له.`); return; }
+  if (by) { toastError(`الموعد من ${by}، ولا يعدّله غير كاتبه.`); return; }
   /* الجملة تصف ما يُحفظ: موعد كتبتُه وهو خاص يُشارك مع المجلس الآن، وما شُورك من قبل يبقى كما هو */
   const mineOpen = () => writtenTasks(store).find(t => isMeetingTask(t, council.id) && !t.done) || null;
   const shareOf = (t) => (sharingOn(store.full) && reachOf(t) === 'me' ? reachPatch(council.id, { existing: true }) : {});

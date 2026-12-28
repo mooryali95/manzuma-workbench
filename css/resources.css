@@ -60,6 +60,8 @@
 
 .rs-crumbs{ font-size:.85rem; color:var(--ink-3); margin-bottom:var(--s-3); overflow-wrap:anywhere; }
 .rs-crumbs a{ color:var(--gold-ink); }
+.psn-crumbs a, .psn-hero .it-sub a, .wp-foot[data-loose] a{ display:inline-flex; align-items:center; min-height:44px; }
+.modal-intro [data-leave]{ min-height:44px; }
 .rs-hero-one{ background:var(--paper); border:1px solid var(--line); border-radius:var(--r-xl); padding:var(--s-4) var(--s-5); box-shadow:var(--shadow-sm); align-items:stretch; }
 .rs-hero-t{ display:flex; flex-direction:column; gap:var(--s-2); min-width:0; flex:1; }
 .rs-acts{ display:flex; flex-wrap:wrap; gap:var(--s-2); }
@@ -140,7 +142,7 @@ a.psn-all{ min-height:44px; color:var(--gold-ink); font-weight:700; }
 
 /* v6_115: المسؤول والفريق والمجلس المتابع في ترويسة العمل */
 .it-hero .it-chip a{ color:inherit; font-weight:700; text-decoration:underline; text-underline-offset:3px; position:relative; }
-.it-hero .it-chip a::after, .it-hero .wp-chipb::after{ content:''; position:absolute; inset:-12px -4px; }
+.it-hero .it-chip a::after, .it-hero .wp-chipb::after{ content:""; position:absolute; inset:-15px -4px; }
 .wp-chipb{ position:relative; margin-inline-start:6px; padding:0 4px; border:0; background:none; font:inherit; color:var(--brand-gold-soft); text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 .it-hero button.it-chip[data-follow]{ position:relative; font-family:inherit; cursor:pointer; }
 .it-hero button.it-chip[data-follow]::after{ content:''; position:absolute; inset:-8px 0; }
@@ -171,6 +173,8 @@ a.psn-all{ min-height:44px; color:var(--gold-ink); font-weight:700; }
 .mt-tasks .mt-row{ cursor:default; }
 
 @media (max-width:760px){
+  /* شارات مكدّسة بروابط: 44 بين الصف والصف */
+  .it-hero .it-chips:has([data-responsible]){ row-gap:20px; }
   .it-hero.psn-hero:not([data-kind="concept"]){ display:flex; flex-flow:row wrap; gap:12px; align-items:flex-start; }
   .it-hero.psn-hero:not([data-kind="concept"]) .it-title{ padding-inline-end:0; }
   .psn-face{ width:60px; height:60px; font-size:1.15rem; border-width:2px; }

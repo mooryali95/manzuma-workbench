@@ -3,6 +3,7 @@
  *   (1) المجلس المتابع للمنتج: اختياره ومشاركة القائمة، وإضافة مهمة بجملتها، وجعلها خاصة  (2) القائمة نفسها في المنتج والمجلس ونافذة العدد وشريحة الاجتماع
  *   (3) المسؤول الذي ليس محرراً ينجز من صفحة المجلس، ولا يعدّل  (4) النصوص الثلاثة حين لا مهام  (5) المتابعة بالجملة و«تراجع»
  *   (6) اجتماع كتبه محرر آخر بلا زر تعديل  (7) المسؤول والفريق  (8) «القيادة» قراءة، و«أنجزها في التشغيل» توصل إلى خانة
+ *   (10) ما أصلحته المراجعة: نقرة مزدوجة، والتركيز بعد الإنجاز، وموعد خاص يُشارك، وجملة المتطلب، والحكم مع المهام المتأخرة، والنقل و«تراجع»
  *   (9) بلا v6_115: صفحات المرحلة الأولى بلا عنصر جديد
  * التشغيل: node tests/e2e/council-follow.e2e.mjs
  */
@@ -108,7 +109,7 @@ async function meeting(browser, w, h) {
   for (const [who, own] of [['u2', false], ['local', true]]) {
     const { ctx, page } = await open(browser, { w, h, hash: '#councils?gv=councils&f_o=', wait: '[data-cc=c1]', seed: { tasks: [row(who)] } });
     const c = page.locator('[data-cc=c1]');
-    check(own ? await c.locator('[data-cc-schedule]').count() === 1 && await c.locator('[data-cc-by]').count() === 0 : await c.locator('[data-cc-schedule]').count() === 0 && /جدوله سالم الأحمد، وتعديله له/.test(await c.innerText()), own ? 'لكاتبه زر التعديل' : 'لغيره اسم من جدوله بلا زر', (await c.innerText()).slice(0, 200));
+    check(own ? await c.locator('[data-cc-schedule]').count() === 1 && await c.locator('[data-cc-by]').count() === 0 : await c.locator('[data-cc-schedule]').count() === 0 && /الموعد من سالم الأحمد، ولا يعدّله غير كاتبه/.test(await c.innerText()), own ? 'لكاتبه زر التعديل' : 'لغيره اسم من جدوله بلا زر', (await c.innerText()).slice(0, 200));
     await ctx.close();
   }
 }
@@ -138,6 +139,53 @@ async function lead(browser, w, h) {
     await ctx.close();
   }
 }
+async function review(browser, w, h) {
+  console.log(`${state.tag} (10) ما أصلحته المراجعة`);
+  const doneNow = async (page) => (await LS(page, 'tasks')).filter(t => t.done && t.id !== 't6').map(t => t.id);
+  let { ctx, page } = await open(browser, { w, h, hash: COUNCIL, wait: '[data-gv-done]' });
+  check(/على المسار بحسب خطط أعماله، وعليه 3 مهام متأخرة/.test(await page.locator('.gv-verdict').first().textContent()), 'الحكم والمهام المتأخرة في جملة واحدة', await page.locator('.gv-verdict').first().textContent());
+  check((await T(page, '[data-gv-task=t7]')).split('سالم الأحمد').length === 2, 'من كتبها لنفسه يُسمّى مرة', await T(page, '[data-gv-task=t7]'));
+  await page.locator('[data-gv-share]').click(); await page.waitForSelector('#modal-body input[type=checkbox]');
+  check(/ما لا تختاره يبقى كما هو/.test(await T(page, '#modal-body')), 'جملة المشاركة صحيحة لكل مهمة'); await page.locator('#modal-confirm').click();
+  check(await toast(page, 'حدّد مهمة واحدة على الأقل'), 'وبلا اختيار تقول ما ينقص'); await page.locator('#modal-cancel').click(); await page.waitForTimeout(300);
+  await page.locator('[data-gv-done]').first().scrollIntoViewIfNeeded(); const b = await page.locator('[data-gv-done]').first().boundingBox();
+  await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(170); await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2); await page.waitForTimeout(700);
+  check((await doneNow(page)).length === 1, 'نقرة مزدوجة تنجز مهمة واحدة', (await doneNow(page)).join());
+  await page.locator('[data-gv-done]').first().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(600);
+  check((await doneNow(page)).length === 2 && await page.evaluate(() => !!document.activeElement?.closest('[data-gv-sec=tasks]')), 'ونقرة لاحقة تعمل، والتركيز يبقى في القائمة', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
+  await ctx.close();
+  /* موعد كتبتُه قبل المشاركة: النافذة تقول إن المجلس يراه، فيُشارك، و«تراجع» يعيده خاصاً */
+  const mt = { ...FIXTURE.tasks[8], id: 'mt1', title: 'اجتماع المجلس: المجلس التنفيذي', due_date: day(3) };
+  ({ ctx, page } = await open(browser, { w, h, hash: COUNCIL, wait: '[data-gv-schedule]', seed: { tasks: [mt] } }));
+  await page.locator('[data-gv-schedule]').first().click(); await page.waitForSelector('#modal-body [data-name=date]');
+  check(/يراها محررو «المجلس التنفيذي»/.test(await T(page, '#modal-body')), 'الجدولة: الجملة'); await page.locator('#modal-body [data-name=date]').fill(day(6)); await save(page);
+  const mtg = async () => { const t = (await LS(page, 'tasks')).find(x => x.id === 'mt1'); return [t.due_date, t.follow_council_id ?? null].join(); };
+  check(await mtg() === `${day(6)},c1`, 'والموعد الخاص صار للمجلس كما قالت', await mtg()); await undo(page); check(await mtg() === `${day(3)},`, 'و«تراجع» يعيده خاصاً', await mtg());
+  await ctx.close();
+  /* المتطلب: الجملة تتبع من اختير */
+  ({ ctx, page } = await open(browser, { w, h, hash: '#council?id=c1&sec=reqs', wait: '[data-assign]', seed: { council_reqs: [{ id: 'rq1', council_id: 'c1', title: 'اللائحة', status: 'pending', sort_order: 1 }] } }));
+  await page.locator('[data-assign]').first().click(); await page.waitForSelector('#modal-body [data-reach]');
+  check(!/نورة/.test(await T(page, '#modal-body [data-reach]')), 'المتطلب: بلا فرد');
+  await page.locator('#modal-body [data-name=assignee_individual_id]').selectOption('ind1');
+  check(/في «مهامي» عند د. نورة القحطاني للإنجاز/.test(await T(page, '#modal-body [data-reach]')), 'والجملة تذكر من اختير', await T(page, '#modal-body [data-reach]')); await ctx.close();
+  /* المجلس في ترويسة المنتج مرة واحدة، و«القيادة» بلا إرشاد إلى زر لا يظهر */
+  ({ ctx, page } = await open(browser, { w, h, hash: '#item?id=pr1', wait: '[data-follow]' }));
+  check((await T(page, '.it-hero')).split('المجلس التنفيذي').length === 2, 'المجلس المتابع هو مجلس المنتج: يُذكر مرة', await T(page, '.it-hero'));
+  const hit = await page.evaluate(() => [...document.querySelectorAll('.it-hero .it-chip[data-responsible] a, .it-hero .it-chip[data-team] a, .it-hero .it-chip[data-follow] a')].map(e => {
+    const r = e.getBoundingClientRect(), x = r.left + r.width / 2; let n = 0; for (let y = r.top - 30; y < r.bottom + 30; y++) if (e.contains(document.elementFromPoint(x, y))) n++; return n; }));
+  check(hit.length === 3 && hit.every(n => n >= (43)), 'أسماء الترويسة تستجيب على مساحة كافية', hit.join()); await ctx.close();
+  ({ ctx, page } = await open(browser, { w, h, mode: 'lead', hash: COUNCIL, wait: '[data-gv-none]', seed: { tasks: [] } }));
+  check(await T(page, '[data-gv-none]') === 'لا مهام يتابعها المجلس.', '«القيادة»: بلا إرشاد إلى زر لا يظهر', await T(page, '[data-gv-none]')); await ctx.close();
+  /* النقل من «مهامي» ثم «تراجع» */
+  const withPhase = FIXTURE.tasks.map(t => (t.id === 't1' ? { ...t, phase_id: 'ph1' } : t));
+  ({ ctx, page } = await open(browser, { w, h, hash: '#tasks', wait: '[data-te=t1]', seed: { tasks: withPhase } }));
+  const at = async () => { const t = (await LS(page, 'tasks')).find(x => x.id === 't1'); return [t.link_id, t.phase_id ?? null, !!t.follow_work, t.follow_council_id ?? null].join(); }, was = await at();
+  await page.locator('[data-move=t1]').first().click(); await page.waitForSelector('[data-lp-q], .lp input, #lp-q');
+  await page.locator('[data-lp-q], .lp input, #lp-q').first().fill('منصة التعلم'); await page.waitForTimeout(300); await page.keyboard.press('Enter'); await page.waitForTimeout(500);
+  check((await at()).startsWith('pr2,,false'), 'نُقلت، ومرحلتها لا تنتقل', await at());
+  await page.locator('button').filter({ hasText: 'تراجع' }).last().click(); await page.waitForTimeout(500);
+  check(await at() === was, '«تراجع» يعيد المرحلة ومتابعة المجلس', `${await at()} ≠ ${was}`); await ctx.close();
+}
 async function off(browser, w, h) {
   console.log(`${state.tag} (9) بلا v6_115`);
   const NEW = '[data-follow],[data-team],[data-a=people],[data-gv-group],[data-gv-loose],[data-gv-share],[data-gv-reach],[data-reach],[data-wp-reach],[data-wp-share],[data-sf-edit],[data-arrived],[data-te],[data-contact],[data-responsible],[data-mt=followed]';
@@ -155,7 +203,7 @@ const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath
 try {
   for (const [w, h] of [[1280, 900], [390, 844]]) {
     state.tag = `[${w}]`;
-    for (const f of [follow, oneList, person, empty, bulk, meeting, people, lead, off]) { try { await f(browser, w, h); } catch (e) { fail(`${f.name}: ${String(e.message).split('\n').slice(0, 3).join(' ')}`); } }
+    for (const f of [follow, oneList, person, empty, bulk, meeting, people, lead, review, off]) { try { await f(browser, w, h); } catch (e) { fail(`${f.name}: ${String(e.message).split('\n').slice(0, 3).join(' ')}`); } }
   }
 } finally { await browser.close(); server.close(); }
 if (failures.length) { console.log(`\n✗ council-follow: ${failures.length} إخفاق`); process.exit(1); }

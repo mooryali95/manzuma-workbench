@@ -91,3 +91,21 @@ test('نقرة مزدوجة: الثانية تُهمل والخانة تعود،
     at(1e6 + 450); assert.equal(tooSoon(on), false);
   } finally { performance.now = real; }
 });
+
+test('صفحة المجلس: عنوان مهامي صادق حين تصلني من غيري، والمفرد والمثنى بصيغتهما', async () => {
+  const { councilTasksHtml } = await import('../js/components/council-follow.js');
+  const council = { id: 'c', name_ar: 'المجلس التنفيذي' }, line = (owner_id) => ({ id: owner_id, when: '', date: '', task: { id: owner_id, owner_id, title: 'أ', link_level: 'council', link_id: 'c' } });
+  const work = (id) => ({ id, name: id, council_id: 'c' }), store = { myUserId: 'me', online: true, canWrite: true, councils: [council], full: { features: F, councils: [council], products: [], individuals: [], person_accounts: [] } };
+  const html = (mine, opts = {}) => councilTasksHtml(store, council, { followed: { n: 0, late: 0, groups: [] }, mine, open: false, writer: true, number: 0 }, opts);
+  assert.match(html([line('me')]), /مهامك الخاصة على المجلس/); assert.match(html([line('me'), line('u2')]), /مهام تخصك على المجلس ولا يتابعها/);
+  assert.match(html([]), /اختر «يتابعه»/); assert.doesNotMatch(html([], { lead: true }), /اختر «يتابعه»/); assert.doesNotMatch(html([], { archived: true }), /اختر «يتابعه»/);
+});
+test('من كتب المهمة لنفسه يُسمّى مرة، ومن كتبها لغيره يُذكر', async () => {
+  const { namesText } = await import('../js/task-share.js'), full = { features: F, individuals: [{ id: 'p', name_ar: 'سالم' }], person_accounts: [{ user_id: 'u', individual_id: 'p' }] };
+  const T = (id, name) => namesText(full, { owner_id: 'u', assignee: name, assignee_individual_id: id }, 'me').filter(Boolean);
+  assert.deepEqual(T('p', 'سالم'), ['سالم']); assert.deepEqual(T('q', 'نورة'), ['نورة', 'من: سالم']);
+});
+test('نصوص الأفراد لا تفترض جنساً', () => {
+  const src = ['views/person.js', 'task-share.js', 'components/share-field.js', 'seats-actions.js', 'person-model.js', 'person-actions.js'].map(f => readFileSync(new URL('../js/' + f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')).join('\n');
+  for (const x of ['يمثّل', 'وصار داخلياً', 'حتى يربط المالك حسابه', 'لم ترسلها إليه', 'أرسلها إليه', 'ليس مسؤولاً', 'منتمياً', 'بيانات تواصله']) assert.ok(!src.includes(x), x);
+});

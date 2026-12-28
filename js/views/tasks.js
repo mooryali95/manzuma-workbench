@@ -317,7 +317,7 @@ export function renderTasks(root, store, router, params = {}) {
         ${brief.sure.length ? `<button class="btn sm primary" id="tk-confirm-all">${brief.low.length || brief.inbox.length ? 'أكّد المربوط بثقة' : 'كله صحيح ✓'}</button>` : ''}
       </header>
       <ul class="tk-list">${[...brief.low, ...brief.inbox, ...brief.sure].map(t => taskRow(store, t, { brief: true })).join('')}</ul>
-    </section>` : (!scopeKey ? '<p class="tk-allclear">✓ لا جديد منذ آخر زيارة، وكل الروابط مؤكدة.</p>' : '')}
+    </section>` : (!scopeKey && !all.some(t => ui.arrived.has(String(t.id))) ? '<p class="tk-allclear">✓ لا جديد منذ آخر زيارة، وكل الروابط مؤكدة.</p>' : '')}
 
     ${review.length ? `
     <section class="tk-group tk-review" id="tk-review"><h3 class="tk-gh">تحتاج مراجعة<span class="tk-count">${review.length}</span>

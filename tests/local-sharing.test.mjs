@@ -39,8 +39,8 @@ test('غير الكاتب ينجز ولا يعدّل ولا يحذف، ويُك�
     for (const p of [{ title: 'x' }, { due_date: '2026-01-01' }, { share_person_id: null }, { follow_council_id: null }, { owner_id: 'ed' }, { priority: 3 }]) await assert.rejects(A.update('tasks', 't', p), /كتبها غيرك/);
     await assert.rejects(A.remove('tasks', 't'), /لم يُحذف/); }
   await A.update('tasks', 't', { done: true, done_at: '2001-01-01' });
-  assert.match(raw().tasks[0].history[1].text, /^أنجزها «نورة»$/); assert.ok(raw().tasks[0].done_at > '2025');
-  ED(); await A.update('tasks', 't', { done: false }); assert.equal(raw().tasks[0].history[2].text, 'أعاد فتحها محرر المجلس المتابع');
+  assert.match(raw().tasks[0].history[1].text, /^الإنجاز: «نورة»$/); assert.ok(raw().tasks[0].done_at > '2025');
+  ED(); await A.update('tasks', 't', { done: false }); assert.equal(raw().tasks[0].history[2].text, 'إعادة الفتح: محرر المجلس المتابع');
   as('own'); await A.update('tasks', 't', { assignee_individual_id: 'p1' }); assert.equal(raw().tasks[0].share_person_id, null, 'تغيير المسؤول وحده ينهي المشاركة');
 });
 test('المجلس المتابع: أ ← ب ينقل follow_work وحدها، والإزالة تجعلها خاصة، والعودة للمجلس نفسه وحده تعيدها', async () => {

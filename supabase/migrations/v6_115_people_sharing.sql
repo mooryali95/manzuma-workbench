@@ -440,7 +440,7 @@ BEGIN
         IF NOT NEW.done THEN NEW.seat_gap_id := NULL; END IF;   -- مفتاح الإغلاق الآلي فريد لكل كاتب، وقد تكون له مهمة أحدث لا يراها من أعاد الفتح
         SELECT i.name_ar INTO who FROM public.wb_individuals i WHERE i.id = public.wb_my_person();
         NEW.history := coalesce(OLD.history, '[]'::jsonb) || jsonb_build_object('at', now(), 'by', auth.uid(),
-          'text', CASE WHEN NEW.done THEN 'أنجزها ' ELSE 'أعاد فتحها ' END || coalesce('«' || who || '»', 'محرر المجلس المتابع'));
+          'text', CASE WHEN NEW.done THEN 'الإنجاز: ' ELSE 'إعادة الفتح: ' END || coalesce('«' || who || '»', 'محرر المجلس المتابع'));
       END IF;
       RETURN NEW;
     END IF;

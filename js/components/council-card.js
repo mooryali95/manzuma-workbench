@@ -32,7 +32,7 @@ function meetingHtml(c, can, by = '') {
   const m = c.meeting;
   if (m) return `<p class="cc-meet" data-cc-meeting="${attr(m.date)}"><span aria-hidden="true">📅</span>
       <span>الاجتماع القادم: <b>${esc(dualDate(m.date))}</b>${m.pending ? ` · <span class="tnum">${m.pending}</span> ${m.pending === 1 ? 'قرار معلّق' : 'قرارات معلّقة'}` : ''}</span>
-      ${by ? `<small class="cc-muted" data-cc-by>جدوله ${esc(by)}، وتعديله له.</small>` : can ? `<button class="btn sm" type="button" data-cc-schedule="${attr(c.id)}">تعديل</button>` : ''}</p>`;
+      ${by ? `<small class="cc-muted" data-cc-by>الموعد من ${esc(by)}، ولا يعدّله غير كاتبه.</small>` : can ? `<button class="btn sm" type="button" data-cc-schedule="${attr(c.id)}">تعديل</button>` : ''}</p>`;
   return `<p class="cc-meet none" data-cc-meeting=""><span aria-hidden="true">📅</span><span>لا اجتماع مجدول${c.pending ? ` · <span class="tnum">${c.pending}</span> ${c.pending === 1 ? 'قرار معلّق' : 'قرارات معلّقة'}` : ''}</span>
       ${can ? `<button class="btn sm" type="button" data-cc-schedule="${attr(c.id)}">جدولة</button>` : ''}</p>`;
 }
@@ -59,7 +59,7 @@ export function councilCardHtml(c, { can = false, current = false, extra = '', t
     ${meetingHtml(c, can, by.meeting)}
     <footer class="cc-actions">
       <button class="btn sm" type="button" data-meeting="${attr(c.id)}">▶ وضع الاجتماع</button>
-      ${can && needsMore && by.request ? `<small class="cc-muted" data-cc-asked>طلبه ${esc(by.request)}</small>` : can && needsMore ? `<button class="btn sm" type="button" data-cc-request="${attr(c.id)}">اطلب الإكمال</button>` : ''}
+      ${can && needsMore && by.request ? `<small class="cc-muted" data-cc-asked>الطلب من ${esc(by.request)}</small>` : can && needsMore ? `<button class="btn sm" type="button" data-cc-request="${attr(c.id)}">اطلب الإكمال</button>` : ''}
       <span class="cc-tools">${tools}</span>
       <button class="btn sm primary" type="button" data-enter="${attr(c.id)}" data-cc-open aria-label="${attr(`افتح ${nm(c.name)}`)}">افتح ←</button>
     </footer>

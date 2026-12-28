@@ -122,7 +122,7 @@ async function s3(page) {
   const list = await who.getAttribute('list'), opts = await page.$$eval(`#${list} option`, xs => xs.map(x => x.value));
   check(opts.includes('سارة الأحمد'), 'القائمة تضم الأفراد', opts.join(' | '));
   await who.fill('سارة الأحمد'); await page.waitForTimeout(150);
-  check(/لن تصل إلى سارة الأحمد حتى يربط المالك حسابه/.test(await page.locator('#modal-body [data-reach]').innerText()), 'والجملة تقول إنها لا تصل بعد');
+  check(/لن تصل إلى سارة الأحمد قبل ربط الحساب/.test(await page.locator('#modal-body [data-reach]').innerText()), 'والجملة تقول إنها لا تصل بعد');
   await page.locator('#modal-confirm').click(); await page.waitForTimeout(500);
   const a = await page.evaluate(() => window.__manzuma.store.tasks.find(t => String(t.id) === 't1')?.assignee);
   check(a === 'سارة الأحمد', 'حُفظ المسؤول', String(a));

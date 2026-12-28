@@ -58,7 +58,7 @@ export async function createResource(store, kind, data = {}, { after, org = null
     /* G: الإنشاء «داخلياً» يكتب سطراً في السجل (— ← داخلي) */
     const undoLog = aff === 'internal' ? await logAffiliationSafe(store, k, row.id, null, 'internal', 'إنشاء', name) : null;
     await store.logAudit?.({ action: k === 'ind' ? 'individual_create' : 'entity_create', entity_type: KIND[k].subject, entity_id: String(row.id), summary_ar: `إضافة ${KIND[k].ar}: «${name}»` });
-    offerUndo(inside ? `أُضيف «${name}» إلى «${here.name}»` : here ? `أُضيف «${name}» إلى الموارد. ربطه بـ«${here.name}» لمحرريه.` : `أُضيف «${name}»`, async () => { await undoLog?.(); await store.actRemove(KIND[k].table, row.id); }, after);
+    offerUndo(inside ? `أُضيف ملف «${name}» إلى «${here.name}»` : here ? `أُضيف ملف «${name}» إلى الموارد. ربطه بـ«${here.name}» لمحرريه.` : `أُضيف «${name}»`, async () => { await undoLog?.(); await store.actRemove(KIND[k].table, row.id); }, after);
     after?.();
     return row;
   } catch (e) { fail('تعذّرت الإضافة', e); return null; }
@@ -141,7 +141,7 @@ export async function removeMembership(store, person, row, orgName, { after } = 
   try {
     guard(store, 'الانتماء');
     if (store.auth ? !store.auth.isOwner : store.adapter?.localIsOwner?.() === false) throw new Error('الانتماء يزيله المالك');
-    await store.actUpdate('resource_orgs', row.id, { deleted_at: nowIso() }, `«${person.name_ar}» لم يعد منتمياً إلى «${orgName}»`);
+    await store.actUpdate('resource_orgs', row.id, { deleted_at: nowIso() }, `أُزيل انتماء «${person.name_ar}» إلى «${orgName}»`);
     offerUndo(`أُزيل انتماء «${person.name_ar}» إلى «${orgName}»`, () => store.actUpdate('resource_orgs', row.id, { deleted_at: null }), after);
     after?.();
     return true;
@@ -171,9 +171,9 @@ export async function mergeTies(store, from) {
     (full.person_accounts || []).some(a => hit(a.individual_id)) && 'حساب مرتبط',
     (contact?.phone || contact?.email) && 'بيانات التواصل',
     (full.tasks || []).some(t => live(t) && hit(t.assignee_individual_id) && isWriter(t, store.myUserId)) && 'مهام كتبتها أنت',
-    works.some(w => hit(w.responsible_id)) && 'أعمال هو مسؤول عنها',
-    works.some(w => (w.team_ids || []).some(hit)) && 'أعمال هو في فريقها',
-    (full.brands || []).some(b => live(b) && hit(b.owner_individual_id)) && 'براند هو مسؤول عنه',
+    works.some(w => hit(w.responsible_id)) && 'مسؤولية عن أعمال',
+    works.some(w => (w.team_ids || []).some(hit)) && 'فريق أعمال',
+    (full.brands || []).some(b => live(b) && hit(b.owner_individual_id)) && 'مسؤولية عن براند',
     (full.council_reqs || []).some(r => live(r) && hit(r.owner_individual_id)) && 'متطلب مجلس'
   ].filter(Boolean);
 }

@@ -31,7 +31,7 @@ export const TABS = [{ key: 'overview', label: 'نظرة' }, { key: 'works', lab
 export const tabsFor = (store, id) => TABS.filter(t => t.key !== 'data' || maySeeData(store, id));
 export const tabOf = (store, id, key) => (tabsFor(store, id).some(t => t.key === key) ? key : 'overview');
 
-const LATE_TASK = ['مهمة متأخرة', 'مهمتان متأخرتان', 'مهام متأخرة', 'مهمة متأخرة'], SEAT = ['مقعد', 'مقعدان', 'مقاعد', 'مقعداً'];
+export const LATE_TASK = ['مهمة متأخرة', 'مهمتان متأخرتان', 'مهام متأخرة', 'مهمة متأخرة'], SEAT = ['مقعد', 'مقعدان', 'مقاعد', 'مقعداً'];
 export function attentionText(late, seats) {
   const a = [late && count(late, LATE_TASK), seats && `${count(seats, SEAT)} بانتظار التثبيت`].filter(Boolean);
   return a.length ? `${a.join('، و')}.` : '';
@@ -53,7 +53,7 @@ export function personPage(store, rec, { ids = [], orgId = null, today = riyadhT
   for (const l of open) (groups.get(l.place.key) || groups.set(l.place.key, { place: l.place, rows: [] }).get(l.place.key)).rows.push(l);
   return {
     initials: initials(rec.name_ar), role: S(rec.job_title).trim() || S(rec.sector).trim(), entity: ent && { id: ent.id, name: nm(ent.name_ar || '') },
-    chips: [...orgs.map(({ o, m }) => ({ key: m.affiliation, text: `${affLabel(m.affiliation)} في ${nm(o.name_ar)}` })).sort((a, b) => Number(b.key === 'internal') - Number(a.key === 'internal')),
+    chips: [...orgs.map(({ o, m }) => ({ key: m.affiliation, text: `انتماء ${affLabel(m.affiliation)}: ${nm(o.name_ar)}` })).sort((a, b) => Number(b.key === 'internal') - Number(a.key === 'internal')),
       ...(confirmed ? [{ key: 'seats', text: confirmed === 1 ? 'عضو في مجلس' : confirmed === 2 ? 'عضو في مجلسين' : `عضو في ${count(confirmed, 'council')}` }] : [])],
     seats, open, done, loose: w.loose || 0, ambiguous: w.ambiguous, formations: w.formations, groups: [...groups.values()],
     responsible: works.filter(({ raw }) => S(raw.responsible_id) === id), team: works.filter(({ raw }) => S(raw.responsible_id) !== id && (raw.team_ids || []).some(x => S(x) === id)),
@@ -68,6 +68,6 @@ export function affiliationLines(full, id) {
     .map(r => {
       const org = r.org_id != null ? find(full.orgs, r.org_id) : null;
       return { at: r.created_at, reason: r.reason || '', where: r.org_id == null ? 'الانتماء العام' : org ? `في ${nm(org.name_ar)}` : 'في كيان لا يظهر لك',
-        from: affLabel(r.from_aff), to: r.to_aff == null ? 'لم يعد منتمياً' : affLabel(r.to_aff) };
+        from: affLabel(r.from_aff), to: r.to_aff == null ? 'بلا انتماء' : affLabel(r.to_aff) };
     });
 }

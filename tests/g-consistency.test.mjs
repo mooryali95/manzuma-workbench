@@ -141,7 +141,7 @@ test('v6_115: التثبيت يجعله داخلياً في كيان المجل�
   await sa.setSeatStatus(store, full.councils[0], { no: 1, row: full.council_seats[0], person: full.individuals[1], status: 'invited' }, 'confirmed');
   assert.equal(reads, 1); assert.ok(store.writes.every(([, table]) => table === 'council_seats'), 'لا كتابة انتماء من الواجهة');
   assert.equal(full.individuals[1].affiliation, null); assert.equal(full.affiliation_log.length, 0);
-  assert.ok(toasts().some(t => /وصار داخلياً في «منظومة»/.test(t.textContent)), 'الرسالة تقول ما حدث');
+  assert.ok(toasts().some(t => /والانتماء إلى «منظومة»: داخلي/.test(t.textContent)), 'الرسالة تقول ما حدث');
 });
 
 test('G1: isBusy — نافذة aria-modal أو حقل مركّز يؤجل الرسم', () => {

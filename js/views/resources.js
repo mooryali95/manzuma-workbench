@@ -265,9 +265,9 @@ function bindActions(root, store, router, k, rec, draw) {
     } }));
   root.querySelector('[data-rep]')?.addEventListener('click', () => {
     const ents = listOf(full, 'ent').sort((a, b) => String(a.name_ar).localeCompare(String(b.name_ar), 'ar'));
-    openForm({ title: `«${rec.name_ar}» يمثل جهة`,
-      fields: [{ name: 'entity_id', label: 'الجهة', type: 'select', value: String(rec.entity_id || ''), options: [{ value: '', label: '— لا يمثل جهة —' }, ...ents.map(e => ({ value: String(e.id), label: e.name_ar }))] }],
-      confirm: async (d) => (await updateResource(store, 'ind', rec, { entity_id: d.entity_id || null }, { after: draw, label: d.entity_id ? `«${rec.name_ar}» يمثل «${ents.find(e => String(e.id) === d.entity_id)?.name_ar || ''}»` : `«${rec.name_ar}» لا يمثل جهة` })) ? undefined : false });
+    openForm({ title: titled ? `جهة «${rec.name_ar}»` : `«${rec.name_ar}» يمثل جهة`,
+      fields: [{ name: 'entity_id', label: 'الجهة', type: 'select', value: String(rec.entity_id || ''), options: [{ value: '', label: titled ? '— بلا جهة —' : '— لا يمثل جهة —' }, ...ents.map(e => ({ value: String(e.id), label: e.name_ar }))] }],
+      confirm: async (d) => (await updateResource(store, 'ind', rec, { entity_id: d.entity_id || null }, { after: draw, label: titled ? `جهة «${rec.name_ar}»: ${ents.find(e => String(e.id) === d.entity_id)?.name_ar || 'بلا جهة'}` : d.entity_id ? `«${rec.name_ar}» يمثل «${ents.find(e => String(e.id) === d.entity_id)?.name_ar || ''}»` : `«${rec.name_ar}» لا يمثل جهة` })) ? undefined : false });
   });
   root.querySelectorAll('[data-role-t]').forEach(b => b.addEventListener('click', () => toggleRole(store, rec, b.dataset.roleT, { after: draw })));
   root.querySelector('[data-merge]')?.addEventListener('click', () => {
@@ -275,7 +275,7 @@ function bindActions(root, store, router, k, rec, draw) {
     const dupIds = new Set(dups.map(d => String(d.id)));
     others.sort((a, b) => Number(dupIds.has(String(b.id))) - Number(dupIds.has(String(a.id))) || String(a.name_ar).localeCompare(String(b.name_ar), 'ar'));
     if (!others.length) { toastError('لا مورد آخر للدمج فيه'); return; }
-    openForm({ title: `ادمج «${rec.name_ar}» في…`, intro: 'يُنقل كل ما يخصه (المقاعد والتشكيلات والممثلون والأعمال التي هو عميلها) إلى المورد المختار، ثم يذهب هو إلى المحذوفات.',
+    openForm({ title: `ادمج «${rec.name_ar}» في…`, intro: titled ? 'تُنقل المقاعد والتشكيلات إلى المورد المختار، ثم يذهب هذا الملف إلى المحذوفات.' : 'يُنقل كل ما يخصه (المقاعد والتشكيلات والممثلون والأعمال التي هو عميلها) إلى المورد المختار، ثم يذهب هو إلى المحذوفات.',
       fields: [{ name: 'into', label: 'المورد الباقي', type: 'select', value: String(others[0].id),
         options: others.map(r => ({ value: String(r.id), label: `${r.name_ar}${dupIds.has(String(r.id)) ? ' · اسم مشابه · ' + r.id : ''}` })) }],
       confirmLabel: 'معاينة',
@@ -288,7 +288,7 @@ function bindActions(root, store, router, k, rec, draw) {
         if (ties.length) { setTimeout(() => confirmDlg({ title: 'لا يُدمج بعد', message: `انقل هذه أولاً أو أزلها:\n${ties.map(t => '• ' + t).join('\n')}`, confirmLabel: 'افتح الملف',
           onConfirm: () => { location.hash = hrefOf({ rt: 'ind', rid: rec.id, tab: 'works' }); } }), 50); return; }
         setTimeout(() => confirmDlg({ title: 'معاينة الدمج',
-          message: `«${rec.name_ar}» ← «${into.name_ar}»: يُنقل ${plan.line}${plan.clash.length ? ' — تعارض: الاثنان في مقعدين بالمجلس نفسه' : ''}، ثم يُحذف «${rec.name_ar}» (قابل للتراجع).${titled ? '\nمهام كتبها غيرك وأُسندت إليه تبقى باسمه.' + (isOwner(store) ? '' : '\nوإن كانت له بيانات تواصل فلن تنتقل؛ يراها المالك.') : ''}`,
+          message: `«${rec.name_ar}» ← «${into.name_ar}»: يُنقل ${plan.line}${plan.clash.length ? ' — تعارض: الاثنان في مقعدين بالمجلس نفسه' : ''}، ثم يُحذف «${rec.name_ar}» (قابل للتراجع).${titled ? '\nمهام كتبها غيرك تبقى على الاسم القديم.' + (isOwner(store) ? '' : '\nوبيانات التواصل إن وُجدت لا تنتقل؛ يراها المالك.') : ''}`,
           confirmLabel: 'ادمج', danger: true,
           onConfirm: () => mergeResource(store, k, rec, into, { after: () => { replaceRoute(router, { rt: k, rid: into.id }); renderResources(root, store, router, hashRoute().params); } }) }), 50);
       } });

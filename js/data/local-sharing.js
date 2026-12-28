@@ -56,7 +56,7 @@ export function guardTask(s, row, prev, c) {
       const who = (s.individuals || []).find(p => same(p.id, c.person))?.name_ar;
       out.done_at = n.done ? now() : null;
       if (!n.done) out.seat_gap_id = null;
-      out.history = [...(prev.history || []), { at: now(), by: c.me, text: (n.done ? 'أنجزها ' : 'أعاد فتحها ') + (who ? `«${who}»` : 'محرر المجلس المتابع') }];
+      out.history = [...(prev.history || []), { at: now(), by: c.me, text: (n.done ? 'الإنجاز: ' : 'إعادة الفتح: ') + (who ? `«${who}»` : 'محرر المجلس المتابع') }];
     }
     return out;
   }

@@ -42,11 +42,11 @@ async function writeSeat(store, council, no, patch, summary) {
 /* v6_115: القاعدة تكتب انتماء الكيان مع المقعد، فنقرؤه بعد كل كتابة وتراجع */
 const readBack = async (store) => { if (sharingOn(store.full)) await store.reload().catch(() => {}); };
 const insideNow = (store, council, id) => sharingOn(store.full) && affiliationIn(store.full, { id }, council.org_id) === 'internal';
-/* «ثُبِّت فلان، وصار داخلياً في «الكيان»» حين يغيّره هذا الفعل وحده */
+/* «ثُبِّت مقعد «فلان»، والانتماء إلى «الكيان»: داخلي» حين يغيّره هذا الفعل وحده */
 function becameInside(store, council, id, was, name) {
   if (was || !insideNow(store, council, id)) return '';
   const org = (store.full.orgs || []).find(o => String(o.id) === String(council.org_id));
-  return `ثُبِّت «${name}»، وصار داخلياً في «${org?.name_ar || 'الكيان'}»`;
+  return `ثُبِّت مقعد «${name}»، والانتماء إلى «${org?.name_ar || 'الكيان'}»: داخلي`;
 }
 
 const personOf = (store, id) => (store.full?.individuals || []).find(p => String(p.id) === String(id)) || null;

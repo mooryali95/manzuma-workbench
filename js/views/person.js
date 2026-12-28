@@ -12,7 +12,7 @@ import { membershipPanel, bindMemberships } from '../components/resource-members
 import { mayFinish, isWriter } from '../task-core.js';
 import { isPrivate, fromText, personName } from '../task-share.js';
 import { openTaskForm } from '../components/task-form.js';
-import { finishWithToast, reopenWithToast, tooSoon } from '../components/task-done.js';
+import { finishWithToast, reopenWithToast, tooSoon, focusBack } from '../components/task-done.js';
 import { editInOpsHtml, FINISH_IN_OPS, isLeadView } from '../components/hub-tabs.js';
 import { SEAT_STATES } from '../seats-model.js';
 import { verdictOf, HEALTH_LABEL, isDone } from '../health-model.js';
@@ -27,7 +27,7 @@ import { count } from '../ar.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 
 const lock = '<span class="wp-lock" role="img" aria-label="لك وحدك" title="لك وحدك">🔒</span>';
-const mem = { id: null, contact: undefined, users: null, done: false };   /* ما قُرئ وما فُتح يبقى بعد إعادة الرسم، ويُنسى مع فرد آخر */
+const mem = { id: null, contact: undefined, users: null, done: false, tab: null };   /* ما قُرئ وما فُتح يبقى بعد إعادة الرسم، ويُنسى مع فرد آخر */
 
 /** renderPerson(root, store, router, rec, ctx) — ctx من resources.js: { hrefOf, ids, orgId, outside, bindActions, index } */
 export function renderPerson(root, store, router, rec, ctx) {
@@ -39,13 +39,13 @@ export function renderPerson(root, store, router, rec, ctx) {
   const focused = root.contains(document.activeElement) ? focusKey(document.activeElement) : null;
 
   root.innerHTML = `
-    <nav class="rs-crumbs" aria-label="المسار"><a href="${attr(ctx.hrefOf({}))}">الموارد</a> <span aria-hidden="true">›</span> <a href="${attr(ctx.hrefOf({ rt: 'ind' }))}">الأفراد</a> <span aria-hidden="true">›</span> <span aria-current="page">${esc(nm(rec.name_ar || ''))}</span></nav>
+    <nav class="rs-crumbs psn-crumbs" aria-label="المسار"><a href="${attr(ctx.hrefOf({}))}">الموارد</a> <span aria-hidden="true">›</span> <a href="${attr(ctx.hrefOf({ rt: 'ind' }))}">الأفراد</a> <span aria-hidden="true">›</span> <span aria-current="page">${esc(nm(rec.name_ar || ''))}</span></nav>
     ${ctx.outside ? `<p class="psn-note" data-outside role="status">هذا الفرد خارج «${esc(ctx.outside)}».</p>` : ''}
     <header class="it-hero psn-hero" data-rid="${attr(id)}">
       <span class="psn-face" aria-hidden="true">${esc(m.initials)}</span>
       <div class="it-hero-main">
         <h1 class="it-title">${esc(nm(rec.name_ar || ''))}</h1>
-        ${m.role || m.entity ? `<p class="it-sub">${[m.role && esc(m.role), m.entity && `يمثّل <a href="${attr(ctx.hrefOf({ rt: 'ent', rid: m.entity.id }))}">${esc(m.entity.name)}</a>`].filter(Boolean).join(' · ')}</p>` : ''}
+        ${m.role || m.entity ? `<p class="it-sub">${[m.role && esc(m.role), m.entity && `عن <a href="${attr(ctx.hrefOf({ rt: 'ent', rid: m.entity.id }))}">${esc(m.entity.name)}</a>`].filter(Boolean).join(' · ')}</p>` : ''}
         ${m.chips.length ? `<div class="it-chips">${m.chips.map(c => `<span class="it-chip" data-chip="${c.key}">${esc(c.text)}</span>`).join('')}</div>` : ''}
       </div>
       ${store.tasksEnabled && !lead ? '<button type="button" class="btn primary psn-assign" data-assign-person data-mut><span aria-hidden="true">+</span> أسند مهمة</button>' : ''}
@@ -58,8 +58,14 @@ export function renderPerson(root, store, router, rec, ctx) {
 
   root.querySelector('[data-assign-person]')?.addEventListener('click', () => openTaskForm(store, { title: `أسند مهمة إلى ${rec.name_ar}`, person: rec, after: draw }));
   root.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('change', async () => {
-    if (!tooSoon(store, b)) await (b.checked ? finishWithToast(store, b.dataset.pt, draw) : reopenWithToast(store, b.dataset.pt, draw));
+    if (tooSoon(store, b)) return;
+    const back = focusBack('data-pt', b.dataset.pt, '[data-card="tasks"] h2'), after = () => { draw(); back(); };
+    await (b.checked ? finishWithToast(store, b.dataset.pt, after) : reopenWithToast(store, b.dataset.pt, after));
   }));
+  /* التبويب المختار بلوحة المفاتيح يبقى في التركيز بعد أن تُعاد الصفحة */
+  root.querySelectorAll('.it-tab').forEach(a => a.addEventListener('click', (e) => { mem.tab = e.detail === 0 ? a.dataset.tab : null; }));
+  if (mem.tab === tab && document.activeElement === document.body) root.querySelector('.it-tab.on')?.focus({ preventScroll: true });
+  mem.tab = null;
   root.querySelector('[data-psn-done]')?.addEventListener('toggle', (e) => { mem.done = e.target.open; });
   if (tab === 'data') bindData(root, store, rec, ctx, { can, lead, draw });
   if (focused) uniqueEl(root, focused)?.focus({ preventScroll: true });
@@ -73,17 +79,19 @@ function rowHtml(store, l, { lead, place = true }) {
     <span class="wp-main"><span class="wp-name">${esc(t.title || 'بلا عنوان')}${mine && isPrivate(store.full, t) ? ' ' + lock : ''}</span><small>${esc(small)}</small>${l.date ? `<small class="psn-date">${esc(l.date)}</small>` : ''}</span></li>`;
 }
 const onlyMine = (store, id) => (isSelf(store, id) ? '' : '<p class="wp-foot">تظهر لك المهام التي يحق لك رؤيتها فقط.</p>');
-const looseHtml = (m) => (m.loose ? `<p class="wp-foot" data-loose>و${count(m.loose, 'task')} بلا ربط، لا تُعدّ هنا.</p>` : '');
+/* داخل كيان: ما بلا ربط لا يُعدّ، ورابطه يفتح الصفحة نفسها بكل المجالس */
+const looseHtml = (m) => (m.loose ? `<p class="wp-foot" data-loose>${m.open.length ? 'و' : ''}${count(m.loose, 'task')} بلا ربط، لا تُعدّ هنا. <a href="${attr(`#resources?rt=ind&rid=${encodeURIComponent(mem.id)}&tab=works&f_o=&f_c=&f_b=`)}">${m.loose === 2 ? 'اعرضهما' : 'اعرضها'}</a></p>` : '');
+const noTasks = (m) => (m.ambiguous || m.loose ? '' : none('لا مهام ظاهرة لك.'));
 const ambiguous = '<p class="wp-foot" data-ambiguous>يوجد أكثر من مورد بهذا الاسم. استُبعدت المهام المرتبطة من الإجمالي حتى التحقق من صاحبها.</p>';
 const card = (key, title, side, body) => `<section class="wp-card psn-card" data-card="${key}"><div class="wp-head"><h2 class="it-h3">${title}</h2>${side || ''}</div>${body}</section>`;
 const none = (t) => `<p class="wp-none">${t}</p>`;
 
 function overviewHtml(store, m, { lead, id, href }) {
   const seats = m.seats.length ? `<ul class="wp-list">${m.seats.map(s => `<li class="wp-row" data-seat><span class="wp-main"><span class="wp-name"><a href="#council?id=${encodeURIComponent(s.council_id)}&sec=seats">${esc(s.councilName)}</a></span>
-      <small>${esc([s.org, `المقعد ${s.seat_no}`, s.title || 'عضو'].filter(Boolean).join(' · '))}</small></span><span class="psn-pill" data-state="${attr(s.status)}">${s.status === 'confirmed' ? '✓ ' : ''}${esc(SEAT_STATES[s.status]?.ar || s.status)}</span></li>`).join('')}</ul>` : none('لا مقعد له بعد.');
+      <small>${esc([s.org, `المقعد ${s.seat_no}`, s.title || 'عضو'].filter(Boolean).join(' · '))}</small></span><span class="psn-pill" data-state="${attr(s.status)}">${s.status === 'confirmed' ? '✓ ' : ''}${esc(SEAT_STATES[s.status]?.ar || s.status)}</span></li>`).join('')}</ul>` : none('لا مقعد بعد.');
   const all = m.open.length + m.done.length, side = all ? `<a class="psn-all" href="${attr(href({ tab: 'works' }))}">${m.open.length ? `<span class="tnum">${m.open.length}</span> مفتوحة · ` : ''}كلها</a>` : '';
-  const tasks = (m.open.length ? `<ul class="wp-list">${m.open.slice(0, 4).map(l => rowHtml(store, l, { lead })).join('')}</ul>` : m.ambiguous ? '' : none('لا مهام ظاهرة لك.')) + (m.ambiguous ? ambiguous : '') + looseHtml(m) + onlyMine(store, id);
-  return `<div class="psn-grid" data-tall="tasks">${card('seats', 'المجالس', '', seats)}${store.tasksEnabled ? card('tasks', 'المهام', side, tasks) : ''}${card('responsible', 'مسؤول عن', m.responsible.length ? `<span class="psn-all">${esc(count(m.responsible.length, 'work'))}</span>` : '', worksList(store, m.responsible, 'ليس مسؤولاً عن عمل بعد.'))}</div>`;
+  const tasks = (m.open.length ? `<ul class="wp-list">${m.open.slice(0, 4).map(l => rowHtml(store, l, { lead })).join('')}</ul>` : noTasks(m)) + (m.ambiguous ? ambiguous : '') + looseHtml(m) + onlyMine(store, id);
+  return `<div class="psn-grid" data-tall="tasks">${card('seats', 'المجالس', '', seats)}${store.tasksEnabled ? card('tasks', 'المهام', side, tasks) : ''}${card('responsible', 'المسؤولية', m.responsible.length ? `<span class="psn-all">${esc(count(m.responsible.length, 'work'))}</span>` : '', worksList(store, m.responsible, 'لا مسؤولية عن عمل بعد.'))}</div>`;
 }
 function worksList(store, works, empty) {
   if (!works.length) return none(empty);
@@ -96,8 +104,8 @@ function worksList(store, works, empty) {
 function worksHtml(store, m, lead) {
   const groups = m.groups.map(g => `<div class="psn-group"><h3 class="wp-group">${g.place.href ? `<a href="${attr(g.place.href)}">${esc(g.place.name)}</a>` : esc(g.place.name)} <span class="tnum">· ${g.rows.length}</span></h3><ul class="wp-list">${g.rows.map(l => rowHtml(store, l, { lead, place: false })).join('')}</ul></div>`).join('');
   const done = m.done.length ? `<details class="wp-fold" data-psn-done${mem.done ? ' open' : ''}><summary>المنجزة (${m.done.length})</summary><ul class="wp-list">${m.done.slice(0, 50).map(l => rowHtml(store, l, { lead })).join('')}</ul></details>` : '';
-  return `${store.tasksEnabled ? card('tasks', 'المهام المفتوحة', '', (groups || (m.ambiguous ? '' : none('لا مهام ظاهرة لك.'))) + (m.ambiguous ? ambiguous : '') + looseHtml(m) + done + onlyMine(store, mem.id)) : ''}
-    <div class="psn-grid">${card('responsible', 'مسؤول عنها', '', worksList(store, m.responsible, 'ليس مسؤولاً عن عمل بعد.'))}
+  return `${store.tasksEnabled ? card('tasks', 'المهام المفتوحة', '', (groups || noTasks(m)) + (m.ambiguous ? ambiguous : '') + looseHtml(m) + done + onlyMine(store, mem.id)) : ''}
+    <div class="psn-grid">${card('responsible', 'المسؤولية', '', worksList(store, m.responsible, 'لا مسؤولية عن عمل بعد.'))}
     ${m.team.length ? card('team', 'في الفريق', '', worksList(store, m.team, '')) : ''}
     ${m.formations.length ? card('formations', 'التشكيلات', '', `<ul class="wp-list">${m.formations.map(x => `<li class="wp-row"><span class="wp-main"><span class="wp-name">${esc(nm(x.formation.name_ar || x.formation.name || ''))}</span>${x.council ? `<small>${esc(nm(x.council.name_ar || ''))}</small>` : ''}</span></li>`).join('')}</ul>`) : ''}</div>`;
 }
@@ -108,8 +116,8 @@ function dataHtml(store, rec, ctx, { can, lead }) {
   const ent = rec.entity_id ? (store.full.entities || []).find(e => String(e.id) === String(rec.entity_id) && !e.deleted_at) : null;
   const lines = affiliationLines(store.full, id);
   return `<div class="psn-grid" data-tall="data">
-    ${card('data', 'البيانات', '', `<dl class="psn-dl">${dd('المسمى', rec.job_title ? esc(rec.job_title) : dash)}${dd('القطاع', rec.sector ? esc(rec.sector) : dash)}${dd('يمثّل', ent ? `<a href="${attr(ctx.hrefOf({ rt: 'ent', rid: ent.id }))}">${esc(nm(ent.name_ar || ''))}</a>` : dash)}${dd('الانتماء العام', `<span data-badge>${esc(affLabel(rec.affiliation))}</span>`)}${dd('ملاحظات', rec.notes ? `<span class="psn-pre">${esc(rec.notes)}</span>` : dash)}</dl>
-      ${can ? `<p class="wp-foot">لا تكتب هنا هاتفاً ولا بريداً؛ مكانهما «بيانات التواصل».</p><div class="wp-acts"><button type="button" class="btn sm" data-edit>✎ تعديل</button><button type="button" class="btn sm" data-rep data-mut>🏢 يمثّل جهة</button></div>` : ''}`)}
+    ${card('data', 'البيانات', '', `<dl class="psn-dl">${dd('المسمى', rec.job_title ? esc(rec.job_title) : dash)}${dd('القطاع', rec.sector ? esc(rec.sector) : dash)}${dd('الجهة', ent ? `<a href="${attr(ctx.hrefOf({ rt: 'ent', rid: ent.id }))}">${esc(nm(ent.name_ar || ''))}</a>` : dash)}${dd('الانتماء العام', `<span data-badge>${esc(affLabel(rec.affiliation))}</span>`)}${dd('ملاحظات', rec.notes ? `<span class="psn-pre">${esc(rec.notes)}</span>` : dash)}</dl>
+      ${can ? `<p class="wp-foot">لا تكتب هنا هاتفاً ولا بريداً؛ مكانهما «بيانات التواصل».</p><div class="wp-acts"><button type="button" class="btn sm" data-edit>✎ تعديل</button><button type="button" class="btn sm" data-rep data-mut>🏢 ربط بجهة</button></div>` : ''}`)}
     ${owner || isSelf(store, id) ? card('contact', 'بيانات التواصل', '', `<div data-contact>${contactHtml(mem.contact)}</div><p class="wp-foot">يراها المالك وصاحبها فقط.</p>${owner && !lead ? '<div class="wp-acts"><button type="button" class="btn sm" data-contact-edit data-mut>✎ عدّلها</button></div>' : ''}`) : ''}
     ${owner ? card('account', 'الحساب', '', `<div data-account>${accountHtml(store, id, lead)}</div>`) : ''}
     </div>
@@ -127,8 +135,9 @@ const linkOf = (store, id) => (store.full.person_accounts || []).find(a => Strin
 const emailOf = (uid) => mem.users?.find?.(u => String(u.user_id) === String(uid))?.email || '';
 function accountHtml(store, id, lead) {
   const a = linkOf(store, id), mail = a && emailOf(a.user_id);
+  if (!a && store.full.features?.accountsUnknown) return none('تعذّرت قراءة الحسابات الآن.');
   return a ? `<p class="wp-none">الحساب: ${mail ? `<bdi dir="ltr">${esc(mail)}</bdi>` : mem.users === null ? 'تُقرأ…' : 'مرتبط'}</p>${lead ? '' : '<div class="wp-acts"><button type="button" class="btn sm" data-unlink-account data-mut>افصل</button></div>'}`
-    : `<p class="wp-none">لا حساب مرتبط. لن تصل إليه المهام ولن ينجزها.</p>${lead ? '' : '<div class="wp-acts"><button type="button" class="btn sm" data-link-account data-mut>اربط حساباً…</button></div>'}`;
+    : `<p class="wp-none">لا حساب مرتبط، فلا تصل المهام ولا تُنجز من هنا.</p>${lead ? '' : '<div class="wp-acts"><button type="button" class="btn sm" data-link-account data-mut>اربط حساباً…</button></div>'}`;
 }
 
 function bindData(root, store, rec, ctx, { can, lead, draw }) {
@@ -165,13 +174,13 @@ async function pickAccount(store, rec, draw) {
   const free = users.filter(u => !takenBy(u)), taken = users.filter(takenBy);
   if (!free.length) return toastError(users.length ? 'كل الحسابات مرتبطة بأفراد آخرين.' : 'لا حسابات بعد.');
   openForm({ title: `اربط حساباً بـ«${rec.name_ar}»`, confirmLabel: 'التالي',
-    intro: taken.length ? `<p>مرتبطة بغيره: ${taken.map(u => `<bdi dir="ltr">${esc(u.email)}</bdi> (${esc(personName(store.full, takenBy(u).individual_id) || 'فرد آخر')})`).join('، ')}</p>` : '',
+    intro: taken.length ? `<p>مرتبطة بأفراد آخرين: ${taken.map(u => `<bdi dir="ltr">${esc(u.email)}</bdi> (${esc(personName(store.full, takenBy(u).individual_id) || 'فرد آخر')})`).join('، ')}</p>` : '',
     fields: [{ name: 'user', label: 'الحساب', type: 'select', value: free[0].user_id, options: free.map(u => ({ value: u.user_id, label: `${u.email}${!u.role || u.role === 'pending' ? ' · ' + ROLES.pending.label : ''}` })) }],
     confirm: (d) => {
       const u = free.find(x => String(x.user_id) === String(d.user));
       if (!u) return false;
       setTimeout(() => confirmDlg({ title: 'ربط الحساب', confirmLabel: 'اربط',
-        message: `سيرى ${u.email} المهام المشتركة مع ${rec.name_ar} وينجزها، ويرى بيانات تواصله.${!u.role || u.role === 'pending' ? '\nالحساب غير مفعّل بعد، فلن يرى شيئاً حتى يُفعَّل.' : ''}`,
+        message: `يعرض الحساب ${u.email} بعد الربط المهام المشتركة مع ${rec.name_ar} لإنجازها، وبيانات التواصل.${!u.role || u.role === 'pending' ? '\nالحساب غير مفعّل بعد، فلا يعرض شيئاً قبل تفعيله.' : ''}`,
         onConfirm: () => linkPerson(store, rec, u, { after: draw }) }), 50);
     } });
 }

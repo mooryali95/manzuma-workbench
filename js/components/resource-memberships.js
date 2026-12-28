@@ -84,7 +84,7 @@ export function membershipPanel(store, rec, oid, { person = false, lead = false 
     const load = loadIn(store.full, rec.id, o.id);
     if (!m && !load.used) return '';
     return `<li>${facetLine({ name: o.name_ar, aff: m?.affiliation, ...load })}
-      ${owner(store) && !lead ? `<button class="btn ghost sm" data-member="${attr(o.id)}"${person ? ` data-mut aria-label="${attr(`تعديل انتمائه إلى ${o.name_ar}`)}"` : ''}>تعديل</button>` : ''}</li>`;
+      ${owner(store) && !lead ? `<button class="btn ghost sm" data-member="${attr(o.id)}"${person ? ` data-mut aria-label="${attr(`تعديل الانتماء إلى ${o.name_ar}`)}"` : ''}>تعديل</button>` : ''}</li>`;
   }).join('');
   return `<section class="rs-sec" data-memberships><h3 class="rs-h3">انتماء الفرد وسعته في كل كيان</h3>
     <p class="rs-sub">تُحسب المقاعد المشغولة، بما فيها الدعوات والترشيحات. يبقى التصنيف العام مستقلاً.</p>
@@ -112,8 +112,8 @@ export function bindMemberships(root, store, rec, oid, ids, draw) {
       { name: 'org', label: 'الكيان', type: 'select', value: id, options: choices.map(o => ({ value: o.id, label: o.name_ar })) },
       { name: 'aff', label: 'الانتماء هنا', type: 'select', value: m?.affiliation || 'external',
         options: [{ value: 'internal', label: 'داخلي' }, { value: 'external', label: 'خارجي' }] },
-      { name: 'cap', label: 'عدد المقاعد المتزامنة المتاحة له في الكيان (اختياري)', type: 'number', min: 0, max: 999, value: m?.capacity ?? '' }
-    ], ...(m && sharingOn(store.full) ? { intro: `<button type="button" class="btn sm" data-leave data-mut>أزل الانتماء</button>${confirmedHere(store.full, rec.id, id) ? ' <span class="wp-foot">له مقعد مثبت هنا؛ يبقى مقعده ويزول انتماؤه.</span>' : ''}` } : {}), confirm: async d => {
+      { name: 'cap', label: sharingOn(store.full) ? 'عدد المقاعد المتزامنة المتاحة في الكيان (اختياري)' : 'عدد المقاعد المتزامنة المتاحة له في الكيان (اختياري)', type: 'number', min: 0, max: 999, value: m?.capacity ?? '' }
+    ], ...(m && sharingOn(store.full) ? { intro: `<button type="button" class="btn sm" data-leave data-mut>أزل الانتماء</button>${confirmedHere(store.full, rec.id, id) ? ' <span class="wp-foot">يبقى المقعد المثبت هنا، ويزول الانتماء وحده.</span>' : ''}` } : {}), confirm: async d => {
       try { await saveMembership(store, rec, d.org, d.aff, d.cap === '' || d.cap == null ? null : Number(d.cap)); draw(); }
       catch (e) { toastError(e.message); return false; }
     } });

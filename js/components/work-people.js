@@ -9,7 +9,7 @@ import { sharable } from '../council-follow-model.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { openForm } from './modal.js';
 import { offerUndo } from './undo.js';
-import { toastFail } from './toast.js';
+import { toastFail, toastError } from './toast.js';
 import { taskLine } from '../task-lines.js';
 import { fixCouncilName, nameText as nm } from '../terms.js';
 import { count } from '../ar.js';
@@ -75,11 +75,11 @@ export function openFollow(store, item, kind, { after } = {}) {
 /* «شارك مهامك القائمة هنا (N)…»: كلها غير محددة، ثم «شارك المحدد» */
 export const sharableOn = (store, item) => (sharingOn(store.full) && item.follow_council_id != null ? sharable(visibleTasksOn(store.full, item.id, store.myUserId), store.myUserId) : []);
 export function openShareTasks(store, tasks, choice, { council, after } = {}) {
-  openForm({ title: 'شارك مهامك القائمة', confirmLabel: 'شارك المحدد', intro: `اختر ما يراه «${esc(council)}». ما لا تختاره يبقى لك وحدك.`,
+  openForm({ title: 'شارك مهامك القائمة', confirmLabel: 'شارك المحدد', intro: `اختر ما يراه «${esc(council)}». ما لا تختاره يبقى كما هو.`,
     fields: [{ name: 'ids', label: 'المهام', type: 'checks', rows: true, value: [], options: tasks.map(t => ({ value: S(t.id), label: `${t.title || 'بلا عنوان'} · ${taskLine(store.full, t).when}` })) }],
     confirm: async (d) => {
       const picked = tasks.filter(t => (d.ids || []).includes(S(t.id)));
-      if (!picked.length) return false;
+      if (!picked.length) { toastError('حدّد مهمة واحدة على الأقل'); return false; }
       try {
         const undo = await shareTasks(store, picked, choice);
         if (undo) offerUndo(`شُوركت ${count(picked.length, 'task')} مع «${council}»`, undo, after);

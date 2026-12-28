@@ -2,7 +2,7 @@
  * components/share-field.js (v6_115): «من يراها؟» في كل نموذج مهمة: جملة واحدة، و«غيّر» يفتح الاختيار.
  * القواعد والنصوص في task-share.js. بلا الترحيل لا يُرسم شيء.
  */
-import { shareDefault, reachText, reachPatch, reachOf, linkedWork, hasAccount } from '../task-share.js';
+import { shareDefault, reachText, reachPatch, reachOf, linkedWork, hasAccount, personName } from '../task-share.js';
 import { sharingOn, myPerson } from '../task-core.js';
 import { nameText as nm } from '../terms.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -40,9 +40,9 @@ export function shareField(host, store, draft, { mem = {}, task = null, auto = f
     const work = s.follow != null || s.reach === 'work' ? `<option value="work"${s.reach === 'work' ? ' selected' : ''}>${esc(`مجلس ${s.w?.the || 'العمل'}: ${nm(cs.find(c => String(c.id) === String(s.follow))?.name_ar || (s.follow == null ? 'لا مجلس الآن' : 'لا يظهر لك'))}`)}</option>` : '';
     host.innerHTML = `<p class="sf-line"><span data-reach aria-live="polite">${esc(reachText(full, row(s), me))}</span> <button type="button" class="wp-link" data-sf-edit aria-expanded="${!!mem.open}" aria-controls="${id}">غيّر<span class="sr-only"> من يراها</span></button></p>
       <div class="sf-more" id="${id}"${mem.open ? '' : ' hidden'}>
-        <label>من يراها؟<select data-sf-reach>${work}<option value="me"${s.reach === 'me' ? ' selected' : ''}>${s.send ? 'أنا ومن أُسندت إليه' : 'أنا وحدي'}</option>${cs.length ? `<option value="other"${other ? ' selected' : ''}>${work ? 'مجلس آخر…' : 'مجلس…'}</option>` : ''}</select></label>
+        <label>من يراها؟<select data-sf-reach>${work}<option value="me"${s.reach === 'me' ? ' selected' : ''}>${s.send ? `أنا و${esc(nm(personName(full, s.d.assignee_individual_id)))}` : 'أنا وحدي'}</option>${cs.length ? `<option value="other"${other ? ' selected' : ''}>${work ? 'مجلس آخر…' : 'مجلس…'}</option>` : ''}</select></label>
         ${other ? `<label>المجلس<select data-sf-council>${cs.map(c => `<option value="${attr(c.id)}"${String(c.id) === s.reach ? ' selected' : ''}>${esc(nm(c.name_ar))}</option>`).join('')}${visible(s.reach) ? '' : `<option value="${attr(s.reach)}" selected>مجلس لا يظهر لك</option>`}</select></label>` : ''}
-        ${s.can ? `<label class="sf-send"><input type="checkbox" data-sf-send${s.send ? ' checked' : ''}> أرسلها إليه</label>` : ''}
+        ${s.can ? `<label class="sf-send"><input type="checkbox" data-sf-send${s.send ? ' checked' : ''}> أرسلها إلى ${esc(nm(personName(full, s.d.assignee_individual_id)))}</label>` : ''}
       </div><input type="hidden" data-name="reach" value="${attr(`${s.reach}|${s.send}`)}">`;
   };
   /* إعادة الرسم لا تُضيّع التركيز في «من يراها؟» */

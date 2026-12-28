@@ -20,6 +20,19 @@ export function tooSoon(store, box) {
   else if (box?.type === 'checkbox') box.checked = !box.checked;
   return hit;
 }
+/* بعد الإنجاز يعود التركيز إلى الخانة التالية، وبعد «تراجع» إلى الخانة نفسها، وإلا إلى عنوان القائمة. لا يُسحب ممن انتقل */
+export function focusBack(key, id, head) {
+  const all = [...document.querySelectorAll(`[${key}]`)].map(x => x.getAttribute(key)), i = all.indexOf(String(id)), next = all[i + 1] ?? all[i - 1];
+  let ids = [next, id];
+  return () => {
+    const a = document.activeElement;
+    if (a && a !== document.body) return;
+    const el = ids.map(v => [...document.querySelectorAll(`[${key}]`)].find(x => x.getAttribute(key) === String(v) && x.offsetParent)).find(Boolean) || document.querySelector(head);
+    ids = [id, next];
+    if (el && !el.matches('a[href],button,input,[tabindex]')) el.tabIndex = -1;
+    el?.focus({ preventScroll: true });
+  };
+}
 export async function finishWithToast(store, ids, after) {
   const list = [].concat(ids).map(String), done = [];
   let all = [];

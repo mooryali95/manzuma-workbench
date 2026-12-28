@@ -82,9 +82,9 @@ export function reachText(full, t, me) {
   if (name && !self) {
     if (who == null) out.push(`«${name}» اسم للتذكير فقط، ولا تصل إليه.`);
     else if (!sent && unread(full)) out.push(`تعذّرت قراءة الحسابات الآن، فلن تُرسل إلى ${name}.`);
-    else if (!sent && !hasAccount(full, who)) out.push(`لن تصل إلى ${name} حتى يربط المالك حسابه.`);
-    else if (sent) out.push(`${out.length ? 'وتظهر' : 'تراها أنت، وتظهر'} في «مهامي» عند ${name} وينجزها، بلا إشعار.`);
-    else out.push(cid == null ? `لن تظهر عند ${name}: لم ترسلها إليه.` : `لن تظهر في «مهامي» عند ${name}: لم ترسلها إليه.`);
+    else if (!sent && !hasAccount(full, who)) out.push(`لن تصل إلى ${name} قبل ربط الحساب.`);
+    else if (sent) out.push(`${out.length ? 'وتظهر' : 'تراها أنت، وتظهر'} في «مهامي» عند ${name} للإنجاز، بلا إشعار.`);
+    else out.push(`لن تظهر في «مهامي» عند ${name}: لم تُرسل.`);
   }
   const place = t.link_level === 'org' ? live(full.orgs, t.link_id) : t.link_level === 'brand' ? live(full.brands, t.link_id) : null;
   if (place && (cid != null || (sent && !self))) out.push(`وسيعرف من يراها أنها على «${place.name_ar || place.name || ''}».`);
@@ -96,6 +96,12 @@ export function writerName(full, t) {
   return personName(full, id) || 'عضو آخر';
 }
 export const fromText = (full, t, me) => (sharingOn(full) && !isWriter(t, me) ? `من: ${writerName(full, t)}` : '');
+
+/* المسؤول ومن كتبها في سطر واحد؛ ومن كتبها لنفسه يُسمّى مرة */
+export function namesText(full, t, me) {
+  const from = fromText(full, t, me), id = from && (full.person_accounts || []).find(a => same(a.user_id, t.owner_id))?.individual_id;
+  return [t.assignee, from && !(id != null && same(id, t.assignee_individual_id)) ? from : ''];
+}
 
 /* سطر السجل بأسمائه لمن يحق له قراءتها: القاعدة تحفظ في المهمة المشاركة المعرّفات وحدها */
 export function historyText(full, e) {

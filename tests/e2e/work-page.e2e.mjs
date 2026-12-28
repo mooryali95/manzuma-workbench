@@ -150,7 +150,7 @@ async function tasks(page, w) {
   await page.keyboard.type('دعوة الشركاء');
   check(await page.locator('.wp-add-more').isVisible(), 'المسؤول والموعد يظهران بعد الكتابة');
   await page.locator('[data-wp-who]').fill('سارة الأحمد');
-  check((await T(page, '[data-wp-reach]')).includes('لن تصل إلى سارة الأحمد حتى يربط المالك حسابه.'), 'السطر يقول إنها لا تصل إليه', await T(page, '[data-wp-reach]'));
+  check((await T(page, '[data-wp-reach]')).includes('لن تصل إلى سارة الأحمد قبل ربط الحساب.'), 'السطر يقول إنها لا تصل إليه', await T(page, '[data-wp-reach]'));
   await page.locator('[data-wp-due]').fill(day(5)); await page.locator('[data-wp-due]').press('Enter');
   check(await seen(page, 'مهمة: دعوة الشركاء', '[data-slot="left"]') && await focusAttr(page) === 'data-wp-title=', 'الثانية بموعدها ومسؤولها، والتركيز عاد إلى الحقل', await focusAttr(page));
   check(await N(page, 'left') === '6' && (await page.locator('[data-slot="left"] .wp-row').count()) >= 3, 'العدد 6');

@@ -19,7 +19,7 @@ import { riyadhToday } from '../dates.js';
 import { beside } from '../ar.js';
 import { itemContext, conceptContext, KIND, itemChips, troubledSiblings } from '../item-model.js';
 import { mapHref } from '../map-model.js';
-import { CLIENT_STATUS } from '../hierarchy-model.js';
+import { CLIENT_STATUS, resolveHome } from '../hierarchy-model.js';
 import { ORBIT } from '../orbit-config.js';
 import { resolveStage } from '../orbit-model.js';
 import { historyOf, actionState } from '../decisions-model.js';
@@ -125,6 +125,8 @@ export function renderItem(root, store, router, params = {}) {
   root.appendChild(itemNavBar(store, item.id, { mapKey: 'item:' + item.id, hrefOf: (id) => `#item?id=${encodeURIComponent(id)}`, from: params.from, router }));
 
   /* ─── الواجهة ─── */
+  /* المجلس المتابع هو مجلس العمل: يُذكر مرة، في «يتابعه» */
+  const followsHome = sharingOn(store.full) && kind !== 'project' && page.item.follow_council_id != null && String(resolveHome(page.item, store.full).councilId) === String(page.item.follow_council_id);
   const hero = document.createElement('header');
   hero.className = 'it-hero';
   hero.dataset.kind = kind;
@@ -136,7 +138,7 @@ export function renderItem(root, store, router, params = {}) {
       ${general ? plannerLineHtml(store, item) : ''}
       <div class="it-chips">
         ${closeBadgeHtml(closeSt, item)}
-        ${workBadgesHtml(store.full, item)}
+        ${workBadgesHtml(store.full, item, followsHome ? { skip: ['c'] } : {})}
         ${kind === 'product' ? (() => { const n = resolveList(store.full || store.state, `product:${item.id}:works`)?.count ?? 0;   /* C2: الرقم من قائمته */
           return !n ? '' : `<button type="button" class="it-chip is-drill" ${drillAttrs('product', item.id, 'works', n)}><b class="tnum">${n}</b> ${beside(n, 'work')} تحته</button>`; })() : ''}
         ${sharingOn(store.full) ? peopleChips(store, page.item, kind, { canEdit, finished, lead }) : owner ? `<span class="it-chip">👤 المسؤول: ${esc(nm(owner))}</span>` : finished ? '' : '<span class="it-chip is-none">👤 بلا مسؤول</span>'}
