@@ -114,7 +114,7 @@ try {
       await fits();
       await $('.vs-tools a[href*="look=tasks"]').click();
       await $('[data-scene] [data-add-step=task]').click();
-      await $('[data-name=name]').fill('تحقق من التنفيذ');
+      await $('[data-name=title]').fill('تحقق من التنفيذ');
       await confirm();
       assert.equal((await stored()).tasks[0].link_id,'growth');
       const download=page.waitForEvent('download');
@@ -145,8 +145,9 @@ try {
       const project=created.projects.find(w=>w.name==='مشروع التجربة');
       assert.equal(project.brand_id,brand.id);
       await $('[data-journey] [data-add-step=task]').click();
-      assert.equal(await $('[data-name=node]').inputValue(),'item:'+project.id);
-      await $('[data-name=name]').fill('متابعة المشروع');
+      assert.match(await $('[data-tf-link]').innerText(),/مشروع التجربة/);   /* v6_115: نموذج المهمة الواحد، والعمل مختار مسبقاً */
+      assert.match(await $('#modal-body [data-reach]').innerText(),/تراها أنت وحدك/);
+      await $('[data-name=title]').fill('متابعة المشروع');
       await confirm();
       assert.equal((await stored()).tasks.find(t=>t.title==='متابعة المشروع').link_id,project.id);
       await go('home?f_o=&f_c=&f_pf=');

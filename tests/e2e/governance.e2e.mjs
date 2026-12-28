@@ -62,17 +62,18 @@ try {
       await $('select[data-f=rcap]').selectOption('available');
       assert.match(await $('.rs-card').innerText(),/خارجي/);
       await $('.rs-card').click();
+      await $('[data-tab=data]').click();   /* v6_115: الانتماء والسعة في «البيانات والسجل» */
       await $('[data-member="host"]').click();
       await $('[data-name=cap]').fill('3');
       await confirm();
       assert.equal((await stored()).resource_orgs.find(r => r.id === 'rb').capacity, 3);
-      await $('[data-person-task]').click();
+      await $('[data-assign-person]').click();
       await $('[data-name=title]').fill('تكليف فريد');
       await confirm();
       assert.equal((await stored()).tasks[0].assignee_individual_id, 'person');
       await go('resources?rt=ind&rid=twin&f_o=&f_c=');
       await $('[data-rid="twin"][class*=hero]').waitFor();
-      assert.doesNotMatch(await $('[data-where-sec]').innerText(),/تكليف فريد/);
+      assert.doesNotMatch(await $('[data-panel]').innerText(),/تكليف فريد/);
       await go('council?id=home&sec=terms');
       // Immediate interaction must survive the delayed initial focus of the form.
       const keptFocus = await $('[data-plan-term]').evaluate(async button => {
