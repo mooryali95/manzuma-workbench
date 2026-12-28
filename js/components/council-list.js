@@ -12,7 +12,7 @@ import { renderFilterPanel } from './filter-panel.js';
 import { openObjectSheet } from './object-sheet.js';
 import { CARD_STATUS, councilHref, groupSummary } from '../council-card-model.js';
 import { canEditSeats } from '../seats-actions.js';
-import { requestCardCompletion, scheduleMeeting, canActOn } from '../council-card-actions.js';
+import { requestCardCompletion, scheduleMeeting, canActOn, writtenByOthers } from '../council-card-actions.js';
 import { worksPerCouncil } from '../entities-board-model.js';
 import { getFilter, syncFilter, saveFilter, parseHash } from '../filter-model.js';
 import { ownStatus, STATUS_LABEL } from '../lifecycle-model.js';
@@ -76,7 +76,7 @@ export function councilListHtml(store, { orgId = null, params = {}, access, lead
   const counts = B.seePf ? worksPerCouncil(B.ctx) : new Map();
   const card = (cc) => {
     const c = cc.council, can = !lead && canActOn(store, c), manage = !lead && canEditSeats(store, c) && !c._virtual && store.canWrite && store.councilsEnabled;
-    return councilCardHtml(cc, { can, color: c.color || '',
+    return councilCardHtml(cc, { can, by: can ? writtenByOthers(store, cc) : {}, color: c.color || '',
       extra: worksLine(B, counts, c, cc.hrefs.works) + linkedHtml(B.linkedBy.get(cc.id))
         + (ownStatus(c) === 'paused' ? `<p class="cn-desc"><span class="badge-paused">${STATUS_LABEL.paused}</span></p>` : ''),
       tools: (lead || c._virtual ? '' : `<button class="btn-icon sm" type="button" data-cx-tag="${attr('c:' + cc.id)}" aria-label="صفِّ بـ«${attr(cc.name)}»" title="صفِّ بهذا المجلس">⌖</button>`) + (manage ? `<button class="btn-icon sm" type="button" data-edit="${attr(cc.id)}" aria-label="تعديل «${attr(cc.name)}»" title="تعديل">✎</button>

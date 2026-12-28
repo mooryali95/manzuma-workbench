@@ -10,13 +10,23 @@ import { reqsOn } from './reqs-model.js';
 import { personOptions } from './governance-model.js';
 import { nameText as nm } from './terms.js';
 import { count } from './ar.js';
+import { escapeText as esc } from './utils.js';
 import { confirmDiff } from './components/impact-dialog.js';
 import { openForm } from './components/modal.js';
 import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
 import { dualDate, riyadhToday, addDays } from './dates.js';
 import { inOneOp } from './one-op.js';
-import { writtenTasks } from './task-core.js';
+import { writtenTasks, sharingOn, isWriter } from './task-core.js';
+import { shareDefault, writerName, councilReach } from './task-share.js';
+
+/* v6_115: مهمة المجلس التي كتبها محرر آخر (اجتماع أو إكمال) تظهر، ويعدّلها كاتبها. اسمه، أو '' */
+export const byOther = (store, t) => (t && sharingOn(store.full) && !isWriter(t, store.myUserId) ? writerName(store.full, t) : '');
+const openCompletion = (store, card) => (sharingOn(store.full) ? store.full.tasks || [] : []).find(t => isCompletionTask(t, card) && !isWriter(t, store.myUserId)) || null;
+
+/* { meeting, request }: اسم المحرر الآخر الذي جدول الاجتماع القادم أو طلب الإكمال */
+export const writtenByOthers = (store, card) => ({
+  meeting: byOther(store, card.meeting && (store.full.tasks || []).find(t => String(t.id) === card.meeting.taskId)), request: byOther(store, openCompletion(store, card)) });
 
 export const canActOn = (store, council) => !!store?.tasksEnabled && canEditSeats(store, council);
 
@@ -35,6 +45,12 @@ async function requestCompletionForIn(store, councils, { after } = {}) {
   const plan = mine.map(c => councilCard(store.full, c, { today, seatsOn: seatsOn(store), reqsOn: reqsOn(store) }))
     .map(card => ({ card, items: completionItems(card), title: completionTaskTitle(card), open: writtenTasks(store).find(t => isCompletionTask(t, card)) || null }))
     .filter(p => !p.items.empty);
+  /* طلبه محرر آخر: مهمته ظاهرة، فلا تُكرَّر */
+  const asked = plan.filter(p => !p.open && openCompletion(store, p.card));
+  if (asked.length) {
+    if (asked.length === plan.length) { toastSuccess(asked.length === 1 ? `طلبه ${byOther(store, openCompletion(store, asked[0].card))}` : 'طُلب إكمالها كلها من قبل'); return null; }
+    for (const p of asked) plan.splice(plan.indexOf(p), 1);
+  }
   if (!plan.length) { toastSuccess(mine.length === 1 ? 'المجلس مكتمل' : 'كل المجالس مكتملة'); return null; }
   if (store.online === false) { toastError('دون اتصال: «اطلب الإكمال» يحتاج الاتصال'); return null; }
   const one = plan.length === 1 ? plan[0] : null;
@@ -52,7 +68,7 @@ async function requestCompletionForIn(store, councils, { after } = {}) {
       fields: [...(gov ? [{ name: 'person', label: 'المسؤول من الدليل (اختياري)', type: 'select', options: [{ value: '', label: 'دون ربط بفرد' }, ...personOptions(store.full)] }] : []),
         { name: 'assignee', label: 'المسؤول (اختياري)', placeholder: 'اسم أو جهة' },
         { name: 'due_date', label: 'الموعد', type: 'date', value: upd ? '' : addDays(today, 14) }],
-      note: upd ? `المسؤول والموعد اللذان تكتبهما يُطبَّقان على كل المهام، ومنها المفتوحة. وما تتركه فارغاً يُبقي المفتوحة كما هي${fresh ? '، ويجعل موعد الجديدة بعد 14 يوماً' : ''}. وتُلغى كلها بـ«تراجع».` : 'تُلغى بـ«تراجع» بعد الإنشاء.'
+      note: upd ? `المسؤول والموعد اللذان تكتبهما يُطبَّقان على كل المهام، ومنها المفتوحة. وما تتركه فارغاً يُبقي المفتوحة كما هي${fresh ? '، ويجعل موعد الجديدة بعد 14 يوماً' : ''}. وتُلغى كلها بـ«تراجع».` : `تُلغى بـ«تراجع» بعد الإنشاء.${!sharingOn(store.full) ? '' : one ? ` ${councilReach(store, one.card.council)}` : ' ويرى كل مهمة محررو مجلسها.'}`
     });
     if (!ok) return null;
     const name = String(ok.assignee || '').trim() || null, person = gov && ok.person ? { assignee_individual_id: ok.person } : {};
@@ -83,7 +99,8 @@ async function requestCompletionForIn(store, councils, { after } = {}) {
         await store.taskUpdate(open.id, patch);
         undo.push(() => store.taskUpdate(open.id, before));
       } else {
-        const row = await store.taskCreate({ ...(seatOnly ? { seat_gap_id: cid } : {}), title, link_level: 'council', link_id: cid, ...who });
+        const row = await store.taskCreate({ ...(seatOnly ? { seat_gap_id: cid } : {}), title, link_level: 'council', link_id: cid, ...who,
+          ...shareDefault(store.full, store.myUserId, { link_level: 'council', link_id: cid, ...who }) });
         if (!row) continue;
         made++; last = row;
         undo.push(() => store.taskRemove(row.id));
@@ -106,8 +123,10 @@ export function scheduleMeeting(store, card, { after } = {}) {
   const council = card?.council;
   if (!canActOn(store, council)) { toastError('لا تملك صلاحية الجدولة في هذا المجلس'); return; }
   if (store.online === false) { toastError('دون اتصال: الجدولة تحتاج الاتصال'); return; }
+  const by = byOther(store, (store.full.tasks || []).find(t => String(t.id) === card.meeting?.taskId));
+  if (by) { toastError(`جدوله ${by}، وتعديله له.`); return; }
   openForm({
-    title: `جدولة اجتماع «${card.name}»`, confirmLabel: 'اعتمد الموعد',
+    title: `جدولة اجتماع «${card.name}»`, confirmLabel: 'اعتمد الموعد', intro: esc(councilReach(store, council)),
     fields: [{ name: 'date', label: 'تاريخ الاجتماع', type: 'date', required: true, value: card.meeting?.date || '' }],
     confirm: async (d) => {
       const date = String(d.date || '').slice(0, 10);
@@ -122,7 +141,8 @@ export function scheduleMeeting(store, card, { after } = {}) {
           await store.taskUpdate(prev.id, { due_date: date });
           undo = () => store.taskUpdate(prev.id, { due_date: before });
         } else {
-          const row = await store.taskCreate({ title: meetingTitle(council), link_level: 'council', link_id: String(council.id), due_date: date });
+          const row = await store.taskCreate({ title: meetingTitle(council), link_level: 'council', link_id: String(council.id), due_date: date,
+            ...shareDefault(store.full, store.myUserId, { link_level: 'council', link_id: council.id }) });
           if (!row) return false;
           undo = () => store.taskRemove(row.id);
         }

@@ -42,6 +42,7 @@ import { dualDate, riyadhToday } from '../dates.js';
 import { icon } from '../icons.js';
 import { escapeAttr } from '../utils.js';
 import { sharingOn } from '../task-core.js';
+import { openTaskForm } from '../components/task-form.js';
 import { ownerField, ownerPatch, responsibleName } from '../responsible.js';
 const DUE_DAYS = 14;   /* v6.61: نافذة «مستحق خلال» — مصدر واحد للنموذج والنص */
 import { decideFormHtml, bindDecideForm } from '../components/decisions-ui.js';
@@ -729,6 +730,7 @@ export function renderPortfolioHome(root, store, router, params = {}) {
   host.querySelectorAll('[data-assign]').forEach(b => b.addEventListener('click', () => {
     const it = byId.get(b.dataset.assign);
     if (!it) return;
+    if (sharingOn(store.full)) return void openTaskForm(store, { title: `تكليف · ${it.name}`, name: `متابعة: ${it.name}`, who: it.owner || '', due: today, link: { link_level: 'item', link_id: it.id }, fixed: true, after: () => router.refresh() });
     openForm({ title: `تكليف · ${it.name}`, confirmLabel: 'إضافة المهمة', fields: [
       { name: 'title', label: 'المهمة', required: true, value: `متابعة: ${it.name}` },
       { name: 'assignee', label: 'المسؤول', value: it.owner || '', help: 'تبقى المهمة في قائمتك، ولا تصل إلى المسؤول تلقائياً.' },

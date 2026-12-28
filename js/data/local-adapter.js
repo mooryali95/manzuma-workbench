@@ -24,7 +24,7 @@ import { maskFinanceAll, riskScore, redSinceFor } from '../finance-model.js';
 import { effectiveRole, canSeeOrg } from '../access-model.js';
 import { canTaskOrg } from '../task-pf-model.js';   /* N1 */
 import * as LS from './local-sharing.js';   /* v6_115: مرآة المشاركة والانتماء */
-import { TASK_SOURCES } from '../tasks-model.js';
+import { sourcesOf } from '../tasks-model.js';
 import { councilOf } from '../trash-model.js';
 import { explainRows, previewChanges, applyChanges, validateChange, worldFrom, switchDiff, switchOn } from '../caps-model.js';   /* v6.80 · v6.83 */
 import { buildMembers, rollup, rowHash, rootHash, extracted, validateCapture, diffMembers, validateProposal, validateReject, canTransition, nextSeq, sha256Hex,
@@ -91,11 +91,11 @@ const ACC_KEY = 'mw-local-access';
    للمالك أو لمحرر فأعلى في مجلس من مجالسه (wb_can_task_org) */
 const TASK_LEVELS = ['cmo', 'council', 'portfolio', 'concept', 'item', 'brand', 'org'];
 const TASK_PF = ['founding', 'growth', 'vision'];
-export function guardTaskRow(s, row, acc = localAccess(), prev = null) {
+export function guardTaskRow(s, row, acc = localAccess(), prev = null, wide = false) {
   if (row.link_level != null && !TASK_LEVELS.includes(row.link_level)) throw new Error('مستوى ربط المهمة غير معروف');
   if (row.pf_kind != null && !TASK_PF.includes(row.pf_kind)) throw new Error('نوع المحفظة غير معروف');
   /* قيد v6_10 على المصدر: يُفحص حين يُكتب، والصفوف المحلية الأقدم تبقى */
-  if (row.source != null && row.source !== prev?.source && !TASK_SOURCES.includes(row.source)) throw new Error('مصدر المهمة غير مقبول في القاعدة: ' + row.source);
+  if (row.source != null && row.source !== prev?.source && !sourcesOf(wide).includes(row.source)) throw new Error('مصدر المهمة غير مقبول في القاعدة: ' + row.source);
   /* كالزناد trg_wb_tasks_org_guard: الفحص عند الربط بكيان لأول مرة أو بكيان آخر فقط */
   const relink = !prev || prev.link_level !== 'org' || String(prev.link_id) !== String(row.link_id);
   if (row.link_level === 'org' && relink && !canTaskOrg({ councils: s.councils, acc }, row.link_id)) throw new Error('لا صلاحية لإضافة مهمة على هذا الكيان');
@@ -857,7 +857,7 @@ export class LocalAdapter extends DataAdapter {
     if (table === 'risks') record = riskRow(record);
     /* مرآة الخادم: الصف المنشأ يحمل updated_at (أساس فحص التعارض دون اتصال) */
     record = { ...record, updated_at: record.updated_at || new Date().toISOString() };
-    if (table === 'tasks') guardTaskRow(s, record);   /* N1: مرآة قيود v6_110 */
+    if (table === 'tasks') guardTaskRow(s, record, localAccess(), null, LS.localSharingOn());   /* N1: مرآة قيود v6_110 */
     if (table === 'tasks' && record.seat_gap_id && !record.done && s.tasks.some(t => !t.done && t.seat_gap_id === record.seat_gap_id))
       throw new Error('يوجد طلب مفتوح للمجلس');
     const sharing = LS.localSharingOn(), c = sharing ? LS.localCtx(s, localAccess()) : null, seats = sharing ? LS.confirmedOf(s) : null;
@@ -908,7 +908,7 @@ export class LocalAdapter extends DataAdapter {
       await this._autoSnap('project', id, 'قبل الأرشفة: ' + String(before.name ?? id).slice(0, 120), { event: 'archive', item_id: String(id) }, 'pre_action');
       return this.update(table, id, patch, true);   /* أُعيد قراءة المخزن بعد اللقطة، مرة واحدة */
     }
-    if (table === 'tasks') guardTaskRow(s, { ...rows[idx], ...patch }, localAccess(), rows[idx]);   /* N1 */
+    if (table === 'tasks') guardTaskRow(s, { ...rows[idx], ...patch }, localAccess(), rows[idx], LS.localSharingOn());   /* N1 */
     const sharing = LS.localSharingOn(), c = sharing ? LS.localCtx(s, localAccess()) : null, seats = sharing ? LS.confirmedOf(s) : null;
     if (sharing && table === 'tasks') patch = LS.guardTask(s, { ...before, ...patch }, before, c);
     if (sharing && isItem) patch = LS.guardFollow({ ...before, ...patch }, before, c);

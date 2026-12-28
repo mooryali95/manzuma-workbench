@@ -144,6 +144,16 @@ a.psn-all{ min-height:44px; color:var(--gold-ink); font-weight:700; }
 .wp-chipb{ position:relative; margin-inline-start:6px; padding:0 4px; border:0; background:none; font:inherit; color:var(--brand-gold-soft); text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
 .it-hero button.it-chip[data-follow]{ position:relative; font-family:inherit; cursor:pointer; }
 .it-hero button.it-chip[data-follow]::after{ content:''; position:absolute; inset:-8px 0; }
+.wp-add select{ box-sizing:border-box; width:100%; min-height:44px; min-width:0; padding:0 10px; border:1px solid var(--line-strong); border-radius:var(--r-md); background:var(--paper); color:var(--ink-1); font:inherit; }
+/* المهام المشاركة في «مهامي» و«اليوم» */
+.tk-reach{ margin:4px 0 0; font-size:var(--fs-sm); line-height:1.7; color:var(--ink-2); }
+.tk-reach .late{ color:var(--danger-strong); }
+.tk-new{ display:inline-block; padding:0 8px; border-radius:var(--r-pill); background:var(--brand-gold-soft); color:var(--brand-green-deep); font-size:var(--fs-xs); font-weight:700; }
+.tk-arrived{ margin:0 0 12px; }
+.tk-arrived a{ display:inline-flex; align-items:center; min-height:44px; padding:0 16px; border:1px solid var(--line-strong); border-radius:var(--r-pill); background:var(--paper); color:var(--brand-green); font-weight:700; text-decoration:none; }
+.tk-cap-share{ flex-basis:100%; grid-column:1/-1; }
+.tk-cap-share[hidden]{ display:none; }
+.tl-card .sf-line{ font-size:var(--fs-xs); }
 /* خانات النوافذ صفوفاً: خانة ثم اسمها، بمساحة لمس كاملة */
 #modal-body .field-checks.as-rows{ display:grid; gap:0; max-height:min(44vh, 360px); overflow:auto; border:1px solid var(--line); border-radius:var(--r-md); }
 #modal-body .field-checks.as-rows .check-chip{ display:flex; align-items:center; gap:10px; min-height:44px; margin:0; padding:6px 12px; border:0; border-radius:0; background:none; font-size:var(--fs-md); color:var(--ink-1); }

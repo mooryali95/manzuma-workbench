@@ -86,9 +86,10 @@ export function withApplied(applied = {}, kind, i, id) {
   return ap;
 }
 /* التكليف ← مهمة */
-export function taskFromAction(row = {}, a = {}, itemId = null) {
+/* opts (v6_115): { wide: المصدر «اجتماع» مقبول في القاعدة، share: ما اختاره المعتمِد في «من يراها؟» } */
+export function taskFromAction(row = {}, a = {}, itemId = null, { wide = false, share = {} } = {}) {
   return { title: S(a.text).slice(0, 300), link_level: itemId ? 'item' : null, link_id: itemId ? S(itemId) : null, confidence: 'confirmed',
-    due_date: /^\d{4}-\d{2}-\d{2}$/.test(S(a.due)) ? a.due : null, assignee: S(a.owner).trim() || null, source: 'manual', is_new: true,   /* قيد القاعدة لا يقبل 'mi'؛ الأصل في السجل */
+    due_date: /^\d{4}-\d{2}-\d{2}$/.test(S(a.due)) ? a.due : null, assignee: S(a.owner).trim() || null, source: wide ? 'mi' : 'manual', ...share, is_new: true,   /* قيد القاعدة لا يقبل 'mi'؛ الأصل في السجل */
     history: [{ text: `من اجتماع MI: ${S(row.title)}`, mi_meeting: S(row.id) }] };
 }
 

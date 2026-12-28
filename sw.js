@@ -169,6 +169,7 @@ const ASSETS = [
   '/js/components/structure-builder.js',
   '/js/components/structure.js',
   '/js/components/tag-input.js',
+  '/js/components/task-arrived.js',
   '/js/components/task-done.js',
   '/js/components/task-form.js',
   '/js/components/task-pf.js',

@@ -118,3 +118,6 @@ export function markSeen(store, tasks) {
   for (const t of tasks) seen.add(S(t.id));
   try { localStorage.setItem(seenKey(me), JSON.stringify([...seen].filter(id => here.has(id)))); } catch { /* محجوب: تبقى جديدة */ }
 }
+
+/* جملة مهام المجلس (الاجتماع والإكمال والمتطلب) في نوافذها. '' بلا الترحيل */
+export const councilReach = (store, council) => reachText(store.full, { link_level: 'council', link_id: S(council?.id), follow_council_id: council?.id }, store.myUserId);

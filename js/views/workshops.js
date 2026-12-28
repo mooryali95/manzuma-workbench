@@ -7,6 +7,7 @@
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm, fieldError } from '../components/modal.js';
 import { confirmDiff } from '../components/impact-dialog.js';
+import { shareInModal } from '../components/share-field.js';
 import { toastError, toastSuccess, toastInfo } from '../components/toast.js';
 import { offerUndo } from '../components/undo.js';
 import { wireDraggable, wireDropZone, TOUCH } from '../components/drag-drop.js';
@@ -344,10 +345,11 @@ function approveFlow(store, router, ws, card, again, setWs) {
   const at = { orgId: ws.org_id || null, councilId: ws.council_id || null };
   const near = worksWithin(full, works, { orgId: at.orgId });
   const run = async (opts, preview) => {
-    const ok = await confirmDiff({ title: 'معاينة الاعتماد', summary: preview.summary, items: preview.items || [], confirmLabel: 'اعتمد' });
-    if (!ok) return;
+    const wait = confirmDiff({ title: 'معاينة الاعتماد', summary: preview.summary, items: preview.items || [], confirmLabel: 'اعتمد' });
+    const sf = card.col === 'tasks' ? shareInModal(store, () => ({ ...(opts.itemId ? { link_level: 'item', link_id: S(opts.itemId) } : {}), assignee: card.owner || null })) : null;
+    if (!(await wait)) return;
     let res;
-    try { res = await approveCard(store, ws, card, opts); } catch (e) { toastError(e?.message || String(e)); return; }
+    try { res = await approveCard(store, ws, card, { ...opts, ...(sf ? { share: sf.patch() } : {}) }); } catch (e) { toastError(e?.message || String(e)); return; }
     setWs(res.ws); again();
     const msg = card.col === 'decisions' ? 'سُجّل القرار (السجل لا يُحذف منه؛ يُصحَّح بـ«تصحيح»)' : 'اعتُمدت البطاقة';
     if (card.col === 'decisions') toastSuccess(msg);

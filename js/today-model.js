@@ -48,8 +48,8 @@ export { countAr };   /* v6.25: نُقلت إلى orbit-model لتُستخدم �
  *  limit:    أقصى عدد لبنود «ابدأ بهذا»
  */
 export const DECISION_QUOTA = 3;
-export function buildToday({ tasks = [], all = null, councils = [], isOwner = true, now = Date.now(), limit = 6, pending = null, hidden = false } = {}) {
-  const brief = briefOf(tasks);
+export function buildToday({ tasks = [], all = null, councils = [], isOwner = true, now = Date.now(), limit = 6, pending = null, hidden = false, wrote = null } = {}) {
+  const brief = briefOf(wrote ? tasks.filter(wrote) : tasks);   /* wrote: مراجعة الجديد لكاتبه وحده (v6_115) */
   /* الملتقطة بربط غير مؤكد تُعرض كبند واحد للمراجعة، وما عداها في قوائمه */
   const lowIds = new Set(brief.low.map(t => String(t.id)));
   const g = groupTasks(tasks.filter(t => !lowIds.has(String(t.id))), now);

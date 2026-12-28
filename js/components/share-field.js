@@ -67,3 +67,10 @@ export function shareField(host, store, draft, { mem = {}, task = null, auto = f
     }
   };
 }
+/* «من يراها؟» داخل نافذة معاينة مفتوحة (الاجتماع والورشة)، والافتراض «أنا وحدي» */
+export function shareInModal(store, draft) {
+  if (!sharingOn(store.full)) return null;
+  const host = document.createElement('div');
+  document.querySelector('#modal-body')?.append(host);
+  return shareField(host, store, draft, { auto: true });
+}

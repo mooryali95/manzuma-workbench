@@ -24,7 +24,7 @@ function nextRec(store, t) {
     title: t.title, link_level: t.link_level, link_id: t.link_id, confidence: 'confirmed',
     ...(t.pf_kind ? { pf_kind: t.pf_kind } : {}),
     ...(t.assignee_individual_id && inDirectory(store.full, t.assignee_individual_id) ? { assignee_individual_id: t.assignee_individual_id } : {}),
-    assignee: t.assignee || null, source: dbSource(t), priority: Number(t.priority) || 2,
+    assignee: t.assignee || null, source: dbSource(t, sharingOn(store.full)), priority: Number(t.priority) || 2,
     recur: t.recur, due_date: due, is_new: false,
     ...(sharingOn(store.full) ? {
       id: nextIdOf(t.id, due), history: [{ at: new Date().toISOString(), text: 'التالية لمهمة متكررة', next_of: String(t.id) }],
@@ -116,7 +116,7 @@ export async function editWorkTask(store, task, { title, assignee = '', due = ''
 
 /* حذف مهمة؛ التراجع يعيد الصف نفسه بمعرّفه، فتبقى إشارة المتطلب إليها (council_reqs.task_id) */
 export async function removeTaskWithUndo(store, task) {
-  const row = { ...task, source: dbSource(task) };
+  const row = { ...task, source: dbSource(task, sharingOn(store.full)) };
   await store.taskRemove(row.id);
   return async () => { if (!find(store, row.id)) await store.taskCreate(alive(store, row)); };
 }

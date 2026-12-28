@@ -20,7 +20,8 @@ import { HEALTH_RULE } from '../health-seal.js';
 import { verdictOf, verdictFn, HEALTH_LABEL, levelTally, worksAtLevel, worksInCouncils, verdictTally } from '../health-model.js';
 import { activeFilter, taskInPeriod, isDefaultCtx, ctxHref, taggedCouncils } from '../context-model.js';   /* R3 */   /* R1: مصدر الأرقام الواحد */
 import { resolveLevel, applyLevel, brandWorks, nameAtLevel, TOP } from '../level-model.js';   /* R1: «اليوم» بالمستوى */
-import { levelTest, myTasks } from '../task-core.js';
+import { levelTest, myTasks, mayEdit, mayFinish, sharingOn } from '../task-core.js';
+import { arrivedLine } from '../components/task-arrived.js';
 import { resolveHome } from '../hierarchy-model.js';
 import { effectiveParams } from '../scope.js';
 import { openBrief } from '../components/brief.js';
@@ -92,7 +93,7 @@ function focusRow(store, f, lead = false) {
   const t = f.task;
   const where = whereOf(store, t);
   return `<li class="td-row">
-    ${lead ? '<span class="td-mark" aria-hidden="true">•</span>' : `<input type="checkbox" class="tk-check" data-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}" ${store.canWrite ? '' : 'disabled'}>`}
+    ${lead ? '<span class="td-mark" aria-hidden="true">•</span>' : `<input type="checkbox" class="tk-check" data-done="${attr(t.id)}" aria-label="تمّت: ${attr(t.title)}" ${store.canWrite || (sharingOn(store.full) && mayFinish(store, t)) ? '' : 'disabled'}>`}
     <a class="td-body" href="#tasks">
       <span class="td-title">${esc(t.title)}${t.assignee ? `<span class="tk-assignee">← ${esc(t.assignee)}</span>` : ''}</span>
       ${where ? `<span class="td-meta">${esc(where)}</span>` : ''}
@@ -245,7 +246,7 @@ function tasksOfLevel(store, level) {
 /* P1a: عدّاد تبويب «اليوم» = ما تعرضه الصفحة: المهام المتأخرة ومهام اليوم (null = المهام غير مفعّلة) */
 export function dueTaskCount(store, level) {
   if (!store.tasksEnabled) return null;
-  const c = buildToday({ tasks: tasksOfLevel(store, level), isOwner: false }).counts;
+  const c = buildToday({ wrote: (t) => mayEdit(store, t), tasks: tasksOfLevel(store, level), isOwner: false }).counts;
   return c.overdue + c.today;
 }
 
@@ -286,11 +287,11 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   const planDec = K?.decisionParts.plans || 0;
   const decN = K?.pendingDecisions || 0;
   const planHref = K?.m?.decisions?.planHref || '#roadmap?view=board';
-  const m = buildToday({ tasks: levelTasks, all, councils: perCouncilInScope, isOwner, pending: decN, hidden });
+  const m = buildToday({ wrote: (t) => mayEdit(store, t), tasks: levelTasks, all, councils: perCouncilInScope, isOwner, pending: decN, hidden });
   /* v6.56: القرارات كاملة بقسمها، والمهام الشخصية وحدها في «مهامي اليوم» */
   /* v6.56: قاعدة تأخر واحدة في الصفحة: healthOfItem للخانات وعلم القرار و«من ينزلق» */
   const todayStr = todayISO();
-  const tm = isOwner ? buildToday({ tasks: levelTasks, isOwner: false }) : m;
+  const tm = isOwner ? buildToday({ wrote: (t) => mayEdit(store, t), tasks: levelTasks, isOwner: false }) : m;
   const mine = tm.focus;
   /* v6.57: عدّ هذا الأسبوع (الخانات + القرارات المعلقة) يُحفظ ويُقارن بالأسبوع الماضي */
   /* R1: العدّاد الواحد للمستوى (levelTally) كنظرة وكل المحافظ والمجالس */
@@ -318,6 +319,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
           ${all?.items.length ? `<button class="btn td-brief" id="td-brief" type="button">${icon('board')} الموجز الأسبوعي</button>` : ''}
         </div>`}
       </header>
+      ${arrivedLine(store)}
       ${unfilteredNote('فلتر الشريط العلوي يصفّي الأعمال وأرقامها؛ ومهامك هنا والمخاطر للمستوى كله.')}
 
       ${welcomeDone() || lead ? '' : welcomeHtml()}

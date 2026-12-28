@@ -1,4 +1,6 @@
 import { nameText as nm } from '../terms.js';   /* اسم المجلس للعرض */
+import { sharingOn } from '../task-core.js';
+import { openTaskForm } from './task-form.js';
 import { escapeText } from '../utils.js';
 import { sessionPrefs } from '../prefs.js';
 import { openForm } from './modal.js';
@@ -88,6 +90,10 @@ export function bindJourney(host,store,router,m,owner) {
       if(!targets.length)return toastError('اختر نطاقاً يضم مجلساً أو عملاً أولاً');
       const options=targets.map(([level,r,label])=>({value:level+':'+r.id,label:label+' · '+nm(r.name_ar||r.name)}));
       const suggested=project?'item:'+project.id:m.pf?'portfolio:'+m.pf.id:m.council?'council:'+m.council.id:m.bid?'brand:'+m.bid:'';
+      if(sharingOn(store.full)){
+        const [level,id]=options.some(o=>o.value===suggested)?[suggested.slice(0,suggested.indexOf(':')),suggested.slice(suggested.indexOf(':')+1)]:[];
+        return openTaskForm(store,{title:'مهمة مرتبطة',link:level?{link_level:level,link_id:id}:null,after:done});
+      }
       return openForm({title:'مهمة مرتبطة',fields:[{...name,label:'المهمة'},field('node','تتبع',options,options.some(o=>o.value===suggested)?suggested:''),
         {name:'due',type:'date',label:'موعد الإنجاز'},...(store.full.features?.governance?[{name:'person',type:'select',label:'المسؤول',options:[{value:'',label:'دون إسناد'},...personOptions(store.full)]}]:[])],
         confirm:safe(async d=>{

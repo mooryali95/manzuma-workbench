@@ -28,11 +28,11 @@ function reqsHtml(c) {
       ${r.firstMissing ? `<span class="cc-miss" data-cc-first>الناقص أولاً: ${esc(r.firstMissing)}</span>` : '<span class="cc-miss done">كل المتطلبات منجزة</span>'}</a>`;
 }
 
-function meetingHtml(c, can) {
+function meetingHtml(c, can, by = '') {
   const m = c.meeting;
   if (m) return `<p class="cc-meet" data-cc-meeting="${attr(m.date)}"><span aria-hidden="true">📅</span>
       <span>الاجتماع القادم: <b>${esc(dualDate(m.date))}</b>${m.pending ? ` · <span class="tnum">${m.pending}</span> ${m.pending === 1 ? 'قرار معلّق' : 'قرارات معلّقة'}` : ''}</span>
-      ${can ? `<button class="btn sm" type="button" data-cc-schedule="${attr(c.id)}">تعديل</button>` : ''}</p>`;
+      ${by ? `<small class="cc-muted" data-cc-by>جدوله ${esc(by)}، وتعديله له.</small>` : can ? `<button class="btn sm" type="button" data-cc-schedule="${attr(c.id)}">تعديل</button>` : ''}</p>`;
   return `<p class="cc-meet none" data-cc-meeting=""><span aria-hidden="true">📅</span><span>لا اجتماع مجدول${c.pending ? ` · <span class="tnum">${c.pending}</span> ${c.pending === 1 ? 'قرار معلّق' : 'قرارات معلّقة'}` : ''}</span>
       ${can ? `<button class="btn sm" type="button" data-cc-schedule="${attr(c.id)}">جدولة</button>` : ''}</p>`;
 }
@@ -40,7 +40,7 @@ function meetingHtml(c, can) {
 /**
  * councilCardHtml(card, opts) — opts: { can (الكتابة)، current، extra (HTML بعد الرأس)، tools (أزرار ✎ ⚙) }
  */
-export function councilCardHtml(c, { can = false, current = false, extra = '', tools = '', color = '' } = {}) {
+export function councilCardHtml(c, { can = false, current = false, extra = '', tools = '', color = '', by = {} } = {}) {
   /* السطر الثاني يضيف إلى الاسم ولا يعيده: ما قاله الاسم (النوع، الكيان) يسقط منه */
   const track = c.track && !String(c.kind?.label || '').startsWith(c.track) ? c.track : '';
   const sub = [c.kind && { t: c.kind.label, at: ` class="kind-chip" data-kind="${attr(c.kind.id)}"` }, track && { t: track, at: ' data-track' }, c.org?.name && { t: nm(c.org.name) }, c.brand?.name && { t: c.brand.name }].filter(x => x && !saidIn(c.name, x.t));
@@ -56,10 +56,10 @@ export function councilCardHtml(c, { can = false, current = false, extra = '', t
     </header>
     ${extra}
     <div class="cc-body">${seatsHtml(c)}${reqsHtml(c)}</div>
-    ${meetingHtml(c, can)}
+    ${meetingHtml(c, can, by.meeting)}
     <footer class="cc-actions">
       <button class="btn sm" type="button" data-meeting="${attr(c.id)}">▶ وضع الاجتماع</button>
-      ${can && needsMore ? `<button class="btn sm" type="button" data-cc-request="${attr(c.id)}">اطلب الإكمال</button>` : ''}
+      ${can && needsMore && by.request ? `<small class="cc-muted" data-cc-asked>طلبه ${esc(by.request)}</small>` : can && needsMore ? `<button class="btn sm" type="button" data-cc-request="${attr(c.id)}">اطلب الإكمال</button>` : ''}
       <span class="cc-tools">${tools}</span>
       <button class="btn sm primary" type="button" data-enter="${attr(c.id)}" data-cc-open aria-label="${attr(`افتح ${nm(c.name)}`)}">افتح ←</button>
     </footer>
