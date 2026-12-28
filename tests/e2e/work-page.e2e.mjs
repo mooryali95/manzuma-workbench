@@ -387,7 +387,7 @@ async function review(browser, w, h) {
   const left = () => page.locator('[data-wp-line] a').nth(1).innerText(), l0 = parseInt((await left()).replace(/\D+/g, ''), 10);
   await page.locator('[data-wp-title]').fill('الأحدث'); await page.locator('[data-wp-title]').press('Enter'); await seen(page, 'الأحدث', '[data-wp-mine]');
   check(parseInt((await left()).replace(/\D+/g, ''), 10) === l0 + 1 && await focusAttr(page) === 'data-wp-title=', 'سطر الأعداد يزيد فوراً والتركيز في الحقل', `${l0} ← ${await left()}`);
-  check((await T(page, '[data-wp-mine] .wp-row .wp-name')) === 'الأحدث', 'والمضاف أول «مهامك على…»', await T(page, '[data-wp-mine] .wp-row .wp-name'));
+  check((await T(page, '[data-wp-mine] .wp-row .wp-name')) === 'الأحدث 🔒', 'والمضاف أول «مهامك على…»', await T(page, '[data-wp-mine] .wp-row .wp-name'));
   /* حفظ بطيء ونقرتان */
   await page.evaluate(() => {
     const s = window.__manzuma.store, up = s.adapter.update.bind(s.adapter); window.__writes = [];

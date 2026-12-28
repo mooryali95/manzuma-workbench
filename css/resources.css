@@ -128,7 +128,7 @@ a.psn-all{ min-height:44px; color:var(--gold-ink); font-weight:700; }
 /* «من يراها؟» في نموذج المهمة */
 .sf{ margin:6px 0 0; }
 .sf-line{ margin:0; font-size:var(--fs-sm); line-height:1.8; color:var(--ink-2); }
-.sf-line .wp-link{ font-size:var(--fs-sm); }
+.sf-line .wp-link{ font-size:var(--fs-sm); margin-block:-10px; }   /* مساحة لمس 44 بلا إبعاد السطور */
 .sf-more{ display:grid; gap:8px; padding:4px 0 8px; }
 .sf-more[hidden]{ display:none; }
 .sf-more label{ display:grid; gap:4px; font-size:var(--fs-sm); color:var(--ink-2); }

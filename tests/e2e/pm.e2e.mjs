@@ -114,13 +114,16 @@ async function s3(page) {
   const bar = page.locator('[data-tl-bar="t1"]').first();
   if (!check(await bar.count() > 0, 'شريط المهمة في الخط الزمني')) return;
   await bar.focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(300);
-  const card = page.locator('#tl-card [data-k="assignee"]');
-  if (!check(await card.count() > 0, 'حقل «المسؤول» في بطاقة المهمة')) return;
-  check(await card.inputValue() === 'اسم قديم', 'النص القديم ظاهر كما هو');
-  check(await card.getAttribute('list') === 'dc-owners', 'الحقل مرتبط بقائمة المسؤولين');
-  const opts = await page.$$eval('#dc-owners option', xs => xs.map(x => x.value));
+  /* v6_115: المسؤول يُغيَّر في نموذج المهمة، ومعه جملة «من يراها؟» */
+  const edit = page.locator('#tl-card [data-card-edit]');
+  if (!check(await edit.count() > 0, 'زر التعديل في بطاقة المهمة')) return;
+  await edit.click(); const who = page.locator('#modal-body [data-name="who"]'); await who.waitFor();
+  check(await who.inputValue() === 'اسم قديم', 'النص القديم ظاهر كما هو');
+  const list = await who.getAttribute('list'), opts = await page.$$eval(`#${list} option`, xs => xs.map(x => x.value));
   check(opts.includes('سارة الأحمد'), 'القائمة تضم الأفراد', opts.join(' | '));
-  await card.fill('سارة الأحمد'); await card.dispatchEvent('change'); await page.waitForTimeout(400);
+  await who.fill('سارة الأحمد'); await page.waitForTimeout(150);
+  check(/لن تصل إلى سارة الأحمد حتى يربط المالك حسابه/.test(await page.locator('#modal-body [data-reach]').innerText()), 'والجملة تقول إنها لا تصل بعد');
+  await page.locator('#modal-confirm').click(); await page.waitForTimeout(500);
   const a = await page.evaluate(() => window.__manzuma.store.tasks.find(t => String(t.id) === 't1')?.assignee);
   check(a === 'سارة الأحمد', 'حُفظ المسؤول', String(a));
 }
