@@ -82,27 +82,34 @@ export function freshen(store, results) {
   return store.reload().catch(softFail('task:next'));
 }
 
-/* المسؤول بالاسم؛ المطابق لفرد واحد في الدليل يُربط به */
-function assigneeOf(store, assignee, was = null) {
-  const name = String(assignee || '').trim(), who = name ? directory(store.full).filter(p => String(p.name_ar || '').trim() === name) : [];
-  return { assignee: name || null, ...(who.length === 1 ? { assignee_individual_id: who[0].id } : was?.assignee_individual_id ? { assignee_individual_id: null } : {}) };
+/* المسؤول بالاسم؛ المطابق لفرد واحد في الدليل يُربط به. والمتشابهون يُختارون بمعرّفهم: «الاسم · المعرّف» */
+export const personLabel = (p, same) => (same ? `${p.name_ar} · ${p.id}` : p.name_ar);
+export function assigneeOf(store, assignee, was = null) {
+  const name = String(assignee || '').trim(), all = name ? directory(store.full) : [];
+  const exact = all.filter(p => personLabel(p, true) === name), who = exact.length ? exact : all.filter(p => String(p.name_ar || '').trim() === name);
+  return { assignee: exact.length ? exact[0].name_ar : name || null, ...(who.length === 1 ? { assignee_individual_id: who[0].id } : was?.assignee_individual_id ? { assignee_individual_id: null } : {}) };
 }
-/* مهمة على عمل */
-export function createWorkTask(store, item, { title, assignee = '', due = '' } = {}) {
+/* مهمة على عمل. share: ما اختاره الكاتب في «من يراها؟» (task-share.js) */
+export function createWorkTask(store, item, { title, assignee = '', due = '', phase = '', share = {} } = {}) {
   return store.taskCreate({ title: String(title || '').trim().slice(0, 300), link_level: 'item', link_id: String(item.id), source: 'manual', confidence: 'confirmed',
-    is_new: false, due_date: due || null, ...assigneeOf(store, assignee) });
+    is_new: false, due_date: due || null, ...(phase ? { phase_id: phase } : {}), ...assigneeOf(store, assignee), ...share });
 }
 /* ما يكتبه «تراجع»: مسؤول حُذف من الدليل يعود باسمه بلا معرّفه، وإلا رفضه المتجر وضاعت المهمة */
-const alive = (store, row) => (row.assignee_individual_id && !inDirectory(store.full, row.assignee_individual_id) ? { ...row, assignee_individual_id: null } : row);
+const alive = (store, row) => {
+  const { follow_council_id, ...rest } = row, out = row.follow_work ? rest : row;   /* مجلس العمل تملؤه القاعدة */
+  return row.assignee_individual_id && !inDirectory(store.full, row.assignee_individual_id) ? { ...out, assignee_individual_id: null, ...(row.share_person_id ? { share_person_id: null } : {}) } : out;
+};
 
 /* تعديل العنوان والمسؤول والموعد: يُكتب ما غيّره المستخدم وحده، فلا يُعاد اسم قديم فوق تعديل من جهاز آخر.
    يعيد دالة التراجع، أو null إن لم يتغيّر شيء */
-export async function editWorkTask(store, task, { title, assignee = '', due = '' } = {}) {
-  const T = (v) => String(v || '').trim(), day = String(due || '').slice(0, 10);
+export async function editWorkTask(store, task, { title, assignee = '', due = '', phase, share = {} } = {}) {
+  const T = (v) => String(v || '').trim(), day = String(due || '').slice(0, 10), found = assigneeOf(store, assignee, task);
+  const named = T(assignee) === T(task.assignee) || (found.assignee === (task.assignee || null) && String(found.assignee_individual_id ?? '') === String(task.assignee_individual_id ?? '')) ? {} : found;
   const patch = { ...(T(title) === T(task.title) ? {} : { title: T(title).slice(0, 300) }),
-    ...(day === String(task.due_date || '').slice(0, 10) ? {} : duePatch(task, day || null)), ...(T(assignee) === T(task.assignee) ? {} : assigneeOf(store, assignee, task)) };
+    ...(day === String(task.due_date || '').slice(0, 10) ? {} : duePatch(task, day || null)), ...named,
+    ...(phase === undefined || String(phase || '') === String(task.phase_id || '') ? {} : { phase_id: phase || null }), ...share };
   if (!Object.keys(patch).length) return null;
-  const before = Object.fromEntries(Object.keys(patch).map(k => [k, task[k] ?? null]));
+  const before = Object.fromEntries([...new Set([...Object.keys(patch), ...('follow_work' in patch ? ['follow_council_id'] : []), ...('follow_council_id' in patch ? ['follow_work'] : [])])].map(k => [k, task[k] ?? (k === 'follow_work' ? false : null)]));
   await store.taskUpdate(task.id, patch);
   return async () => { if (find(store, task.id)) await store.taskUpdate(task.id, alive(store, before)); };
 }

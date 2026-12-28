@@ -1,10 +1,12 @@
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { membership, loadIn, affiliationIn } from '../governance-model.js';
-import { affLabel, affKey, whereOf, inScope } from '../resources-model.js';
+import { affLabel, affKey, whereOf, inScope, taskPlace } from '../resources-model.js';
+import { isLoose, sharingOn } from '../task-core.js';
 import { SEAT_STATES } from '../seats-model.js';
 import { uid } from '../models.js';
-import { openForm } from './modal.js';
+import { openForm, close } from './modal.js';
+import { removeMembership } from '../resources-actions.js';
 import { toastError, toastSuccess } from './toast.js';
 
 const states = { available: 'متاح', full: 'مكتمل السعة', over: 'فوق السعة', unset: 'سعة غير محددة' };
@@ -25,12 +27,19 @@ export function resourceFilters(store, ids, params) {
     (store.full.features?.governance ? select('rcap', 'سعة الفرد', Object.entries(states)) : '');
 }
 
-export function scopedWhere(full, k, id, index, ids) {
+/* النطاق كيان كامل بلا مجلس ولا براند ⇒ معرّفه، وإلا null */
+export const wholeOrg = (scope) => (scope?.orgId && !scope.brandId && !scope.councilIds?.length ? String(scope.orgId) : null);
+
+/* loose: مهام بلا ربط (v6_115)، لا تُعد داخل كيان ولا مجلس */
+export function scopedWhere(full, k, id, index, ids, orgId = null) {
   const w = whereOf(full, k, id, index);
   if (!ids?.length) return w;
   w.seats = w.seats.filter(s => ids.includes(String(s.council_id)));
   w.formations = w.formations.filter(f => ids.includes(String(f.councilId)));
-  w.tasks = w.tasks.filter(t => t.link_level === 'council' && ids.includes(String(t.link_id)));
+  if (index?.places) {
+    w.loose = w.tasks.filter(t => isLoose(t) && !t.done).length;
+    w.tasks = w.tasks.filter(t => { const p = taskPlace(index, t); return !!p && (ids.includes(p.councilId) || (orgId != null && p.orgId === String(orgId))); });
+  } else w.tasks = w.tasks.filter(t => t.link_level === 'council' && ids.includes(String(t.link_id)));
   w.count = w.seats.length + w.formations.length + w.tasks.length;
   return w;
 }
@@ -43,11 +52,11 @@ export function resourceRows(store, list, k, scope, ids, params, index) {
   const oid = rc ? full.councils?.find(c => String(c.id) === rc)?.org_id : scope.orgId;
   const byOrg = k === 'ind' && full.features?.governance;
   return list.flatMap(person => {
-    const included = !filterIds.length || inScope(full, k, person, filterIds, index);
+    const included = !filterIds.length || inScope(full, k, person, filterIds, index, rc ? null : wholeOrg(scope));
     const direct = byOrg && oid && !rc && !scope.brandId && !scope.councilIds?.length && membership(full, person.id, oid);
     if (!included && !direct) return [];
     if (k !== 'ind') return [person];
-    const w = scopedWhere(full, k, person.id, index, filterIds);
+    const w = scopedWhere(full, k, person.id, index, filterIds, rc ? null : wholeOrg(scope));
     if ((params.rst || params.rtitle) && !w.seats.some(s => (!params.rst || s.status === params.rst) &&
       (!params.rtitle || (s.title?.trim() || 'عضو') === params.rtitle))) return [];
     const orgs = byOrg ? orgsOf(store, oid).filter(o => oid || membership(full, person.id, o.id)) : [];
@@ -65,20 +74,23 @@ export function facetLine(f) {
     <bdi class="tnum" dir="ltr">${f.used}/${f.capacity ?? '—'}</bdi><span class="rs-load-state">${state}</span></span>`;
 }
 
-export function membershipPanel(store, rec, oid) {
+const confirmedHere = (full, pid, oid) => (full.council_seats || []).some(s => !s.deleted_at && s.status === 'confirmed' && String(s.individual_id) === String(pid)
+  && (full.councils || []).some(c => String(c.id) === String(s.council_id) && !c.deleted_at && String(c.org_id) === String(oid)));
+/* person: داخل صفحة الفرد (v6_115): مهمته من الترويسة، ولا أزرار في «القيادة» */
+export function membershipPanel(store, rec, oid, { person = false, lead = false } = {}) {
   if (!store.full.features?.governance) return '';
   const rows = orgsOf(store, oid).map(o => {
     const m = membership(store.full, rec.id, o.id);
     const load = loadIn(store.full, rec.id, o.id);
     if (!m && !load.used) return '';
     return `<li>${facetLine({ name: o.name_ar, aff: m?.affiliation, ...load })}
-      ${owner(store) ? `<button class="btn ghost sm" data-member="${attr(o.id)}">تعديل</button>` : ''}</li>`;
+      ${owner(store) && !lead ? `<button class="btn ghost sm" data-member="${attr(o.id)}"${person ? ` data-mut aria-label="${attr(`تعديل انتمائه إلى ${o.name_ar}`)}"` : ''}>تعديل</button>` : ''}</li>`;
   }).join('');
   return `<section class="rs-sec" data-memberships><h3 class="rs-h3">انتماء الفرد وسعته في كل كيان</h3>
     <p class="rs-sub">تُحسب المقاعد المشغولة، بما فيها الدعوات والترشيحات. يبقى التصنيف العام مستقلاً.</p>
     ${rows ? '<ul class="rs-ul">' + rows + '</ul>' : ''}
-    <div class="rs-acts">${owner(store) && orgsOf(store, oid).some(o => !membership(store.full, rec.id, o.id)) ? '<button class="btn sm" data-member="">＋ ربط بكيان</button>' : ''}
-    ${store.tasksEnabled ? '<button class="btn sm primary" data-person-task>＋ إسناد مهمة</button>' : ''}</div></section>`;
+    <div class="rs-acts">${owner(store) && !lead && orgsOf(store, oid).some(o => !membership(store.full, rec.id, o.id)) ? `<button class="btn sm" data-member=""${person ? ' data-mut' : ''}>＋ ربط بكيان</button>` : ''}
+    ${store.tasksEnabled && !person ? '<button class="btn sm primary" data-person-task>＋ إسناد مهمة</button>' : ''}</div></section>`;
 }
 
 export async function saveMembership(store, person, orgId, affiliation, capacity = null) {
@@ -101,10 +113,11 @@ export function bindMemberships(root, store, rec, oid, ids, draw) {
       { name: 'aff', label: 'الانتماء هنا', type: 'select', value: m?.affiliation || 'external',
         options: [{ value: 'internal', label: 'داخلي' }, { value: 'external', label: 'خارجي' }] },
       { name: 'cap', label: 'عدد المقاعد المتزامنة المتاحة له في الكيان (اختياري)', type: 'number', min: 0, max: 999, value: m?.capacity ?? '' }
-    ], confirm: async d => {
+    ], ...(m && sharingOn(store.full) ? { intro: `<button type="button" class="btn sm" data-leave data-mut>أزل الانتماء</button>${confirmedHere(store.full, rec.id, id) ? ' <span class="wp-foot">له مقعد مثبت هنا؛ يبقى مقعده ويزول انتماؤه.</span>' : ''}` } : {}), confirm: async d => {
       try { await saveMembership(store, rec, d.org, d.aff, d.cap === '' || d.cap == null ? null : Number(d.cap)); draw(); }
       catch (e) { toastError(e.message); return false; }
     } });
+    document.querySelector('#modal-body [data-leave]')?.addEventListener('click', () => { close(); removeMembership(store, rec, m, choices[0]?.name_ar || '', { after: draw }); });
   });
   root.querySelector('[data-person-task]')?.addEventListener('click', () => openForm({
     title: 'إسناد مهمة إلى ' + rec.name_ar, intro: `ستبقى المهمة في قائمتك الشخصية مرتبطة بمعرّف الفرد <bdi dir="ltr">${esc(rec.id)}</bdi>.`,

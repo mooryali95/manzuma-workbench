@@ -7,6 +7,7 @@ import { uid } from './models.js';
 import { flatWorkPlan } from './portfolio-model.js';
 import { newWorkshop, patchCard, matchEntity, workshopTag } from './workshop-model.js';
 import { resolveMatch } from './workshop-match-model.js';
+import { addInsideOrNull, councilOrg } from './person-add.js';
 
 const S = (v) => (v == null ? '' : String(v));
 export const workshops = (store) => (store.full?.workshops || []).filter(w => !w.deleted_at);
@@ -75,7 +76,7 @@ async function approveInner(store, ws, card, opts) {
     else {
       const rec = { id: uid('ind'), name_ar: card.title, notes: [card.note, tag].filter(Boolean).join('\n'),
         ...(store.full?.features?.resources ? { affiliation: 'external', affiliation_at: new Date().toISOString() } : {}) };
-      const row = await store.actCreate('individuals', rec, 'فرد من ورشة');
+      const row = await addInsideOrNull(store, ws.org_id || councilOrg(store.full, ws.council_id), rec) || await store.actCreate('individuals', rec, 'فرد من ورشة');
       if (!row) throw new Error('لم يُنشأ الفرد');
       result = { table: 'individuals', id: S(row.id) }; created.push({ table: 'individuals', id: S(row.id) });
     }

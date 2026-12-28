@@ -7,6 +7,8 @@ import { offerUndo } from './components/undo.js';
 import { toastError, toastSticky } from './components/toast.js';
 import { uid } from './models.js';
 import { inOneOp } from './one-op.js';
+import { sharingOn } from './task-core.js';
+import { canAddInside, addPersonInside } from './person-add.js';
 
 const nowIso = () => new Date().toISOString();
 export const canEditResources = (store) => !!(store?.canWrite && !store.isProposer);
@@ -38,7 +40,8 @@ export async function logAffiliation(store, kind, id, from, to, reason) {
   return row ? () => store.actRemove('affiliation_log', row.id) : null;
 }
 
-export async function createResource(store, kind, data = {}, { after } = {}) {
+/* org: الكيان الذي يعمل فيه المستخدم {id, name} (v6_115)؛ الفرد يُضاف إليه مباشرة إن كان يحرره */
+export async function createResource(store, kind, data = {}, { after, org = null } = {}) {
   const k = kindKey(kind);
   const name = String(data.name_ar || '').trim();
   if (!name) { toastError('اكتب الاسم'); return null; }
@@ -48,12 +51,13 @@ export async function createResource(store, kind, data = {}, { after } = {}) {
     const rec = { id: uid(k), name_ar: name, sector: data.sector || null, notes: data.notes || null, affiliation: aff, affiliation_at: nowIso() };
     if (k === 'ent') rec.roles = (data.roles || []).filter(r => ENTITY_ROLES[r]);
     if (k === 'ind' && data.entity_id) rec.entity_id = String(data.entity_id);
-    const row = await store.actCreate(KIND[k].table, rec, `إضافة ${KIND[k].ar}: «${name}»`);
+    const here = k === 'ind' && org?.id && sharingOn(store.full) ? org : null, inside = here && canAddInside(store, here.id);
+    const row = inside ? await addPersonInside(store, here.id, rec) : await store.actCreate(KIND[k].table, rec, `إضافة ${KIND[k].ar}: «${name}»`);
     if (!row) return null;
     /* G: الإنشاء «داخلياً» يكتب سطراً في السجل (— ← داخلي) */
     const undoLog = aff === 'internal' ? await logAffiliationSafe(store, k, row.id, null, 'internal', 'إنشاء', name) : null;
     await store.logAudit?.({ action: k === 'ind' ? 'individual_create' : 'entity_create', entity_type: KIND[k].subject, entity_id: String(row.id), summary_ar: `إضافة ${KIND[k].ar}: «${name}»` });
-    offerUndo(`أُضيف «${name}»`, async () => { await undoLog?.(); await store.actRemove(KIND[k].table, row.id); }, after);
+    offerUndo(inside ? `أُضيف «${name}» إلى «${here.name}»` : here ? `أُضيف «${name}» إلى الموارد. ربطه بـ«${here.name}» لمحرريه.` : `أُضيف «${name}»`, async () => { await undoLog?.(); await store.actRemove(KIND[k].table, row.id); }, after);
     after?.();
     return row;
   } catch (e) { fail('تعذّرت الإضافة', e); return null; }
@@ -131,6 +135,18 @@ export const toggleRole = (store, ent, role, opts) => {
   return updateResource(store, 'ent', ent, { roles }, { ...opts, label: `«${ent.name_ar}»: ${cur.includes(role) ? 'بلا' : ''} دور ${ENTITY_ROLES[role]?.ar || role}`.replace('  ', ' ') });
 };
 
+/* «أزل الانتماء» (المالك): ختم deleted_at، و«تراجع» يعيده كما كان */
+export async function removeMembership(store, person, row, orgName, { after } = {}) {
+  try {
+    guard(store, 'الانتماء');
+    if (store.auth ? !store.auth.isOwner : store.adapter?.localIsOwner?.() === false) throw new Error('الانتماء يزيله المالك');
+    await store.actUpdate('resource_orgs', row.id, { deleted_at: nowIso() }, `«${person.name_ar}» لم يعد منتمياً إلى «${orgName}»`);
+    offerUndo(`أُزيل انتماء «${person.name_ar}» إلى «${orgName}»`, () => store.actUpdate('resource_orgs', row.id, { deleted_at: null }), after);
+    after?.();
+    return true;
+  } catch (e) { return fail('تعذّر إزالة الانتماء', e); }
+}
+
 /* إرجاع المحذوف: من المحذوفات إن انتقل إليها، وإلا بختم deleted_at فارغاً (أو إعادة إنشائه بلا المحذوفات) */
 async function restoreRow(store, table, rec) {
   if (!store.trashEnabled) return store.actCreate(table, { ...rec });
@@ -139,11 +155,33 @@ async function restoreRow(store, table, rec) {
   return store.actUpdate(table, rec.id, { deleted_at: null, deleted_by: null, deleted_batch: null });
 }
 
+/* ما لا ينقله الدمج عن الفرد (v6_115). الانتماء الآلي (seat_prev = none) لا يمنع: نقل المقعد ينقله.
+   بيانات التواصل يراها المالك وصاحبها، فغيرهما يُقال له إنها لا تنتقل (contactsUnknown) */
+export async function mergeTies(store, from) {
+  const full = store.full || {}, id = String(from.id), hit = (v) => v != null && String(v) === id, live = (r) => r && !r.deleted_at;
+  const works = ['products', 'initiatives', 'projects'].flatMap(t => full[t] || []).filter(live);
+  let contact = null;
+  try { contact = await store.adapter?.personContact?.(id); } catch { contact = null; }
+  return [
+    (full.resource_orgs || []).some(r => live(r) && hit(r.individual_id) && r.seat_prev !== 'none') && 'انتماء إلى كيان',
+    (full.person_accounts || []).some(a => hit(a.individual_id)) && 'حساب مرتبط',
+    (contact?.phone || contact?.email) && 'بيانات التواصل',
+    (full.tasks || []).some(t => live(t) && hit(t.assignee_individual_id)) && 'مهام مسندة إليه',
+    works.some(w => hit(w.responsible_id)) && 'أعمال هو مسؤول عنها',
+    works.some(w => (w.team_ids || []).some(hit)) && 'أعمال هو في فريقها',
+    (full.brands || []).some(b => live(b) && hit(b.owner_individual_id)) && 'براند هو مسؤول عنه',
+    (full.council_reqs || []).some(r => live(r) && hit(r.owner_individual_id)) && 'متطلب مجلس'
+  ].filter(Boolean);
+}
+
 /* الدمج: يُنقل كل ما يشير إلى from إلى into، ثم يُحذف from (إلى المحذوفات)؛ والتراجع يعيد كل شيء */
 export const mergeResource = (store, ...a) => inOneOp(store, (s) => mergeResourceIn(s, ...a));   /* عملية واحدة في «سجل المنصة» */
 async function mergeResourceIn(store, kind, from, into, { after } = {}) {
   const k = kindKey(kind);
-  if (k === 'ind' && (store.full.resource_orgs?.some(r => !r.deleted_at && r.individual_id === from.id)
+  if (k === 'ind' && sharingOn(store.full)) {
+    const ties = await mergeTies(store, from);
+    if (ties.length) { toastError(`انقل هذه أولاً أو أزلها: ${ties.join('، ')}.`); return false; }
+  } else if (k === 'ind' && (store.full.resource_orgs?.some(r => !r.deleted_at && r.individual_id === from.id)
     || store.full.tasks?.some(t => t.assignee_individual_id === from.id))) {
     toastError('راجع ارتباطات الكيانات والتكليفات قبل دمج هذا المورد'); return false;
   }

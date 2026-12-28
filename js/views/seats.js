@@ -2,7 +2,7 @@
  * views/seats.js (U3 «مقاعد المجلس»، v6.119)
  *   قسم المقاعد في صفحة المجلس (#council?id=ID&sec=seats): renderSeatsOf:
  *                        صف لكل مقعد بحالته وشاغله وانتمائه (داخلي/خارجي)، وأفعال: اشغل · ادعُ · ثبّت · أعِد مقترحاً · فرّغ · الصفة، وعدد المقاعد.
- * التثبيت مستقل عن الانتماء.
+ * التثبيت يجعل الفرد داخلياً في كيان المجلس وحده حين يُطبَّق v6_115 (تكتبه القاعدة)، ولا يمس الانتماء العام.
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { affiliationIn } from '../governance-model.js';
@@ -12,6 +12,7 @@ import { assignSeat, setSeatStatus, vacateSeat, setSeatTitle, setSeatCount, crea
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
 import { escapeText as esc } from '../utils.js';
+import { sharingOn } from '../task-core.js';
 
 const STATE_VERB = { proposed: 'أعِده مقترحاً', invited: 'ادعُ', confirmed: 'ثبّت' };
 const affBadge = (a) => `<span class="st-aff" data-aff="${affKey(a)}">${affLabel(a)}</span>`;
@@ -89,8 +90,8 @@ function pickPerson(store, council, no, after) {
       if (!id) { toastError('اختر فرداً أو «فرد جديد»'); return false; }
       if (id === '__new') {
         if (!String(d.new_name || '').trim()) { toastError('اكتب اسم الفرد الجديد'); return false; }
-        try { const p = await createPerson(store, { name_ar: d.new_name, affiliation: d.new_aff }); id = p?.id;
-          if (id && council.org_id && store.full.features?.governance && (!store.auth || store.auth.isOwner))
+        try { const p = await createPerson(store, { name_ar: d.new_name, affiliation: d.new_aff, orgId: council.org_id }); id = p?.id;
+          if (id && council.org_id && !sharingOn(store.full) && store.full.features?.governance && (!store.auth || store.auth.isOwner))
             await saveMembership(store, p, council.org_id, d.new_aff);
         }
         catch (e) { toastError('تعذّر إضافة الفرد: ' + (e?.message || e)); return false; }

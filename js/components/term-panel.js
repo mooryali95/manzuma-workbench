@@ -4,6 +4,7 @@ import { uid } from '../models.js';
 import { riyadhToday, dualDate } from '../dates.js';
 import { escapeText as esc } from '../utils.js';
 import { openForm, confirm } from './modal.js';
+import { sharingOn } from '../task-core.js';
 import { toastError, toastSuccess } from './toast.js';
 
 const owner = store => store.canWrite && !store.isProposer && (store.auth ? store.auth.isOwner : store.adapter?.localIsOwner?.() !== false);
@@ -50,7 +51,7 @@ export function bindTerms(root, store, council, draw) {
   }));
   root.querySelector('[data-start-term]')?.addEventListener('click', () => confirm({
     title: 'بدء دورة جديدة', danger: true, confirmLabel: 'احفظ السابقة وابدأ',
-    message: 'سيُحفظ سجل المقاعد السابقة للقراءة فقط وتبدأ دورة اليوم بـ' + plan.seat_count + ' مقاعد شاغرة. لا يمكن التراجع عن بدء الدورة.',
+    message: 'سيُحفظ سجل المقاعد السابقة للقراءة فقط وتبدأ دورة اليوم بـ' + plan.seat_count + ' مقاعد شاغرة.' + (sharingOn(store.full) ? ' ينتهي انتماء من ثبّته المقعد وحده حتى يُثبَّت من جديد.' : '') + ' لا يمكن التراجع عن بدء الدورة.',
     onConfirm: async () => {
       try {
         store.assertOnline('الدورات');

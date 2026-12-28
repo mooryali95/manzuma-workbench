@@ -23,6 +23,7 @@ import { escapeText, svgPerson, svgBuilding } from '../utils.js';
 import { renderWorkbench } from './workbench.js';
 import { openAssessmentModal } from '../components/assessment.js';
 import { prefs } from '../prefs.js';
+import { addInsideOrNull, councilOrg } from '../person-add.js';
 
 export function renderPool(store, router, viewRoot) {
   const pool = document.createElement('aside');
@@ -338,7 +339,8 @@ function addIndividual(store, viewRoot, router) {
     confirm: async (data) => {
       if (!data.name_ar) return false;
       try {
-        await store.actCreate('individuals', { id: uid('ind'), ...data });
+        const rec = { id: uid('ind'), ...data };
+        await addInsideOrNull(store, councilOrg(store.full, store.councilId), rec) || await store.actCreate('individuals', rec);
         await store.logAudit({ action:'individual_create', entity_type:'individual', summary_ar:`إضافة فرد: «${data.name_ar}»` });
         toastSuccess('تم الإضافة');
         renderWorkbench(viewRoot, store, router, {});
