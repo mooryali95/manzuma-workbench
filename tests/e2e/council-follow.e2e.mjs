@@ -185,6 +185,12 @@ async function review(browser, w, h) {
   check((await at()).startsWith('pr2,,false'), 'نُقلت، ومرحلتها لا تنتقل', await at());
   await page.locator('button').filter({ hasText: 'تراجع' }).last().click(); await page.waitForTimeout(500);
   check(await at() === was, '«تراجع» يعيد المرحلة ومتابعة المجلس', `${await at()} ≠ ${was}`); await ctx.close();
+  /* مالك الخطر: «تراجع» يعيد الاسم والمعرّف والمشاركة */
+  const risk = { id: 'r1', item_id: 'pr1', title: 'تأخر الاعتماد', likelihood: 3, impact: 3, score: 9, status: 'open', created_at: new Date().toISOString() };
+  ({ ctx, page } = await open(browser, { w, h, hash: '#risks', wait: '[data-rk-a=owner]', seed: { risks: [risk], tasks: [{ ...FIXTURE.tasks[2], id: 'rt', history: [{ at: risk.created_at, risk_id: 'r1', text: 'من سجل المخاطر' }] }] } }));
+  const who = async () => { const t = (await LS(page, 'tasks')).find(x => x.id === 'rt'); return [t.assignee, t.assignee_individual_id ?? null, t.share_person_id ?? null].join(); }, had = await who();
+  await page.locator('[data-rk-a=owner]').first().click(); await page.waitForSelector('#modal-body [data-name=owner]'); await page.locator('#modal-body [data-name=owner]').fill('خالد'); await save(page);
+  check(/^خالد,,/.test(await who()), 'الخطر: مالك جديد بالاسم', await who()); await undo(page); check(await who() === had, 'و«تراجع» يعيد الفرد ومشاركته', await who()); await ctx.close();
 }
 async function off(browser, w, h) {
   console.log(`${state.tag} (9) بلا v6_115`);
