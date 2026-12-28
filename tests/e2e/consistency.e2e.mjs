@@ -73,7 +73,7 @@ async function ca(page) {
   check(ids.length === 1 && ids[0] === 'ind_u', 'المرشّح «غير محدد» يحصر الفارغ', ids.join(','));
   await page.locator('select[data-f="ra"]').selectOption('external'); await page.waitForTimeout(400);
   check(!(await page.locator('.rs-card[data-rid="ind_u"]').count()), 'الفارغ ليس في «خارجي»');
-  await gotoHash(page, '#resources?rt=ind&rid=ind_u');
+  await gotoHash(page, '#resources?rt=ind&rid=ind_u&tab=data');
   check(/غير محدد/.test(await page.locator('[data-badge]').innerText()), 'صفحة الفرد: «غير محدد»');
   await page.locator('[data-aff-change]').click(); await page.waitForTimeout(300);
   check(/غير محدد/.test(await page.locator('[data-aff-now]').innerText()), 'النموذج: «الآن: غير محدد»');
@@ -91,7 +91,7 @@ async function cb(page) {
   console.log(`${TAG} (b) الموارد ← المقاعد ← الورشة بلا إعادة تحميل، والإعادة التلقائية`);
   await gotoHash(page, '#workshop?id=ws1');
   check(/فرد جديد \(خارجي\)/.test(await page.locator('#app-root').innerText()), 'بطاقة الورشة من السجل الحي: (خارجي)');
-  await gotoHash(page, '#resources?rt=ind&rid=ind_w');
+  await gotoHash(page, '#resources?rt=ind&rid=ind_w&tab=data');
   await page.evaluate(() => { const r = window.__manzuma.router; window.__sr = 0; if (!r.__w) { const o = r.softRefresh.bind(r); r.softRefresh = () => { window.__sr++; o(); }; r.__w = 1; } });
   await changeAff(page, 'internal', 'انضم إلى الفريق');
   check(await page.evaluate(() => window.__sr) === 0, 'AR1: الحفظ بـafter لا يرسم الصفحة مرة ثانية تلقائياً', String(await page.evaluate(() => window.__sr)));
@@ -118,8 +118,9 @@ async function cc(page) {
   console.log(`${TAG} (c) التثبيت وإلغاؤه ← الموارد وسجل الانتماء`);
   await gotoHash(page, '#seats?council=council_a');
   await act(page.locator('[role="listitem"]').filter({ hasText: 'سارة' }).locator('[data-to="confirmed"]').first()); await page.waitForTimeout(700);
-  check((await indOf(page, 'ind_s')).affiliation === 'external', 'التثبيت مستقل');
-  await gotoHash(page, '#resources?rt=ind&rid=ind_s');
+  check((await indOf(page, 'ind_s')).affiliation === 'external', 'التثبيت لا يغيّر الانتماء العام');
+  check(/داخلي/.test(await page.locator('[role="listitem"]').filter({ hasText: 'سارة' }).first().innerText()), 'وصار داخلياً في كيان المجلس (v6_115)');
+  await gotoHash(page, '#resources?rt=ind&rid=ind_s&tab=data');
   check(/خارجي/.test(await page.locator('[data-badge]').innerText()), 'المورد بقي خارجياً');
   await gotoHash(page, '#seats?council=council_a');
   await act(page.locator('[role="listitem"]').filter({ hasText: 'سارة' }).locator('[data-to="invited"]').first()); await page.waitForTimeout(400);
@@ -127,11 +128,12 @@ async function cc(page) {
 
   check((await seatOf(page, 's2')).status === 'invited' && (await indOf(page, 'ind_s')).affiliation === 'external', 'المقعد «مدعو» والفرد خارجي');
   const lg = await logOf(page, 'ind_s');
-  check(!lg.some(r => /مقعد/.test(r.reason || '')), 'لا قيد انتماء عند تغيير المقعد');
-  await gotoHash(page, '#resources?rt=ind&rid=ind_s');
+  check(!lg.some(r => !r.org_id && /مقعد/.test(r.reason || '')), 'لا قيد للانتماء العام عند تغيير المقعد');
+  check(lg.filter(r => r.org_id === 'org_m').map(r => r.to_aff ?? '—').join() === 'internal,—', 'وفي كيان المجلس: داخلي مع التثبيت، ثم انتهى مع انتهائه', lg.map(r => `${r.org_id}:${r.to_aff}`).join());
+  await gotoHash(page, '#resources?rt=ind&rid=ind_s&tab=data');
   check(/خارجي/.test(await page.locator('[data-badge]').innerText()), 'الموارد: سارة «خارجي»');
   console.log(TAG, 'تعديل الانتماء العام مستقل عن المقعد');
-  await gotoHash(page, '#resources?rt=ind&rid=ind_k');
+  await gotoHash(page, '#resources?rt=ind&rid=ind_k&tab=data');
   await page.locator('[data-aff-change]').click(); await page.waitForTimeout(300);
   check(!await page.locator('[data-name=seats]').count(), 'لا تُعدل المقاعد من الانتماء العام');
   await closeAll(page);
@@ -143,12 +145,12 @@ async function cc(page) {
 
 async function cd(page) {
   console.log(`${TAG} (d) «تراجع» بعد مغادرة الصفحة، وتراجع لا يكتب فوق تغيير لاحق`);
-  await gotoHash(page, '#resources?rt=ind&rid=ind_x&f_o=&f_c=');
+  await gotoHash(page, '#resources?rt=ind&rid=ind_x&tab=data&f_o=&f_c=');
   await changeAff(page, 'internal', 'انضم');
   await gotoHash(page, '#seats?council=council_a');
   await undo(page);
   check(/^#council\?id=council_a/.test(await hash(page)), 'الرابط ما زال المقاعد', await hash(page));
-  check(await page.locator('.st-seats').count() === 1 && !(await page.locator('.rs-hero-one').count()), 'الصفحة الحالية هي المقاعد (لا رسم لصفحة المورد القديمة)');
+  check(await page.locator('.st-seats').count() === 1 && !(await page.locator('.rs-hero-one, .psn-hero').count()), 'الصفحة الحالية هي المقاعد (لا رسم لصفحة المورد القديمة)');
   check((await indOf(page, 'ind_x')).affiliation === 'external', 'التراجع أعاد «خارجي»');
   /* تثبيت ثم تغيير يدوي ثم تراجع التثبيت: لا يكتب فوق اليدوي */
   await act(page.locator('[role="listitem"]').filter({ hasText: 'وليد' }).locator('[data-to="proposed"], [data-to="invited"]').first()).catch(() => {});
@@ -192,7 +194,7 @@ async function ce(page) {
 async function cf(page) {
   console.log(`${TAG} (f) رفض سطر السجل: التغيير يبقى بخطأ دائم ظاهر`);
   await page.evaluate(() => localStorage.setItem('mw-reject-insert', 'affiliation_log'));
-  await gotoHash(page, '#resources?rt=ind&rid=ind_s');
+  await gotoHash(page, '#resources?rt=ind&rid=ind_s&tab=data');
   const n0 = (await logOf(page, 'ind_s')).length;
   await changeAff(page, 'internal', 'اختبار الرفض');
   check((await indOf(page, 'ind_s')).affiliation === 'internal', 'الانتماء بقي «داخلي» (لا إرجاع صامت)');

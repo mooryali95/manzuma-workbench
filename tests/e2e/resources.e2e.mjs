@@ -110,8 +110,8 @@ async function rb(page) {
 
 async function rc(page) {
   console.log(`${TAG} (c) تغيير الانتماء بسبب، والسجل، والتراجع`);
-  await gotoHash(page, '#resources?rt=ind&rid=ind_n');
-  check(await page.locator('.rs-hero-one').count() === 1, 'صفحة المورد');
+  await gotoHash(page, '#resources?rt=ind&rid=ind_n&tab=data');
+  check(await page.locator('.psn-hero').count() === 1, 'صفحة المورد');
   await page.locator('[data-aff-change]').click(); await page.waitForTimeout(300);
   await confirmModal(page);
   check(await page.locator('.modal[data-open="true"]').count() > 0, 'السبب إلزامي');
@@ -137,7 +137,7 @@ async function rd(page) {
   await page.locator('[data-role-t="donor"]').click(); await page.waitForTimeout(500);
   check(JSON.stringify((await LS(page)).entities.find(e => e.id === 'ent_g').roles) === '["partner"]', 'إلغاء «مانح»');
   check(/فريق التمويل/.test(await page.locator('[data-where-sec]').innerText()), 'أين يعمل: التشكيل');
-  await gotoHash(page, '#resources?rt=ind&rid=ind_k');
+  await gotoHash(page, '#resources?rt=ind&rid=ind_k&tab=data');
   await page.locator('[data-rep]').click(); await page.waitForTimeout(300);
   await page.locator('[data-name="entity_id"]').selectOption('ent_g');
   await confirmModal(page);
@@ -149,9 +149,10 @@ async function rd(page) {
 async function re(page) {
   console.log(`${TAG} (e) «أين يعمل» بالمقعد، ودمج المكرر بمعاينة وتراجع`);
   await gotoHash(page, '#resources?rt=ind&rid=ind_s2');
-  const w = await page.locator('[data-where-sec]').innerText();
+  const w = await page.locator('[data-card="seats"]').innerText();
   check(/مجلس الأهلية/.test(w) && /مقترح/.test(w), 'أين يعمل: مقعد في مجلس الأهلية', short(w));
   check(await page.locator('[data-dup]').count() === 1, 'تنبيه الاسم المشابه');
+  await gotoHash(page, '#resources?rt=ind&rid=ind_s2&tab=data');
   await page.locator('[data-merge]').click(); await page.waitForTimeout(300);
   await page.locator('[data-name="into"]').selectOption('ind_s');
   await confirmModal(page);
@@ -184,13 +185,14 @@ async function rf(page) {
 }
 
 async function rg(page) {
-  console.log(`${TAG} (g) التثبيت لا يغيّر الانتماء`);
+  console.log(`${TAG} (g) التثبيت: سطر واحد لكيان المجلس، والانتماء العام كما هو`);
   await gotoHash(page, '#seats?council=council_a');
   await act(page.locator('.st-seat[data-seat="2"] [data-to="confirmed"]')); await page.waitForTimeout(700);
   const st = await LS(page);
-  check(st.council_seats.find(s => s.id === 's2').status === 'confirmed' && !st.affiliation_log.some(r => r.subject_id === 'ind_s2'), 'التثبيت مستقل عن سجل الانتماء');
+  check(st.council_seats.find(s => s.id === 's2').status === 'confirmed' && !st.affiliation_log.some(r => r.subject_id === 'ind_s2' && !r.org_id), 'لا سطر للانتماء العام');
+  check(st.affiliation_log.filter(r => r.subject_id === 'ind_s2' && r.org_id === 'org_m' && r.to_aff === 'internal').length === 1 && st.individuals.find(x => x.id === 'ind_s2').affiliation === 'external', 'وسطر واحد في كيان المجلس');
   await undo(page);
-  check(!(await LS(page)).affiliation_log.some(r => r.subject_id === 'ind_s2'), 'التراجع لا يغير الانتماء');
+  check(!(await LS(page)).resource_orgs.some(r => r.individual_id === 'ind_s2' && !r.deleted_at) && (await LS(page)).individuals.find(x => x.id === 'ind_s2').affiliation === 'external', 'التراجع يعيد انتماء الكيان كما كان');
   check(await overflow(page) <= 1, 'لا تمرير أفقي');
 }
 

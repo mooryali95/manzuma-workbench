@@ -7,7 +7,7 @@
 import { personPage, affiliationLines, tabsFor, tabOf, isOwner, isSelf, WORK_KIND } from '../person-model.js';
 import { canEditResources } from '../resources-actions.js';
 import { linkPerson, unlinkPerson, saveContact } from '../person-actions.js';
-import { dupsOf, listOf } from '../resources-model.js';
+import { dupsOf, listOf, affLabel } from '../resources-model.js';
 import { membershipPanel, bindMemberships } from '../components/resource-memberships.js';
 import { mayFinish, isWriter } from '../task-core.js';
 import { isPrivate, fromText, personName } from '../task-share.js';
@@ -108,7 +108,7 @@ function dataHtml(store, rec, ctx, { can, lead }) {
   const ent = rec.entity_id ? (store.full.entities || []).find(e => String(e.id) === String(rec.entity_id) && !e.deleted_at) : null;
   const lines = affiliationLines(store.full, id);
   return `<div class="psn-grid" data-tall="data">
-    ${card('data', 'البيانات', '', `<dl class="psn-dl">${dd('المسمى', rec.job_title ? esc(rec.job_title) : dash)}${dd('القطاع', rec.sector ? esc(rec.sector) : dash)}${dd('يمثّل', ent ? `<a href="${attr(ctx.hrefOf({ rt: 'ent', rid: ent.id }))}">${esc(nm(ent.name_ar || ''))}</a>` : dash)}${dd('ملاحظات', rec.notes ? `<span class="psn-pre">${esc(rec.notes)}</span>` : dash)}</dl>
+    ${card('data', 'البيانات', '', `<dl class="psn-dl">${dd('المسمى', rec.job_title ? esc(rec.job_title) : dash)}${dd('القطاع', rec.sector ? esc(rec.sector) : dash)}${dd('يمثّل', ent ? `<a href="${attr(ctx.hrefOf({ rt: 'ent', rid: ent.id }))}">${esc(nm(ent.name_ar || ''))}</a>` : dash)}${dd('الانتماء العام', `<span data-badge>${esc(affLabel(rec.affiliation))}</span>`)}${dd('ملاحظات', rec.notes ? `<span class="psn-pre">${esc(rec.notes)}</span>` : dash)}</dl>
       ${can ? `<p class="wp-foot">لا تكتب هنا هاتفاً ولا بريداً؛ مكانهما «بيانات التواصل».</p><div class="wp-acts"><button type="button" class="btn sm" data-edit>✎ تعديل</button><button type="button" class="btn sm" data-rep data-mut>🏢 يمثّل جهة</button></div>` : ''}`)}
     ${owner || isSelf(store, id) ? card('contact', 'بيانات التواصل', '', `<div data-contact>${contactHtml(mem.contact)}</div><p class="wp-foot">يراها المالك وصاحبها فقط.</p>${owner && !lead ? '<div class="wp-acts"><button type="button" class="btn sm" data-contact-edit data-mut>✎ عدّلها</button></div>' : ''}`) : ''}
     ${owner ? card('account', 'الحساب', '', `<div data-account>${accountHtml(store, id, lead)}</div>`) : ''}

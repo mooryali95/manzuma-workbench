@@ -100,15 +100,17 @@ async function sb(page) {
 }
 
 async function sc(page) {
-  console.log(`${TAG} (c) دعوة ثم تثبيت: الخارجي يحتفظ بانتمائه`);
+  console.log(`${TAG} (c) دعوة ثم تثبيت: داخلي في كيان المجلس، والانتماء العام كما هو`);
   await act(page.locator('.st-seat[data-seat="2"] [data-to="invited"]')); await page.waitForTimeout(600);
   check(await seatState(page, 2) === 'invited', 'المقعد 2 «مدعو»');
   await act(page.locator('.st-seat[data-seat="2"] [data-to="confirmed"]')); await page.waitForTimeout(700);
   check(await seatState(page, 2) === 'confirmed', 'المقعد 2 «مثبت»');
   const sara = (await LS(page)).individuals.find(p => p.id === 'ind_s');
   check(sara.affiliation === 'external', 'سارة بقيت خارجية', JSON.stringify(sara));
-  check(/غير محدد/.test(await seatText(page, 2)), 'الانتماء غير محدد داخل الكيان');
+  check(/داخلي/.test(await seatText(page, 2)), 'داخلي في كيان المجلس (v6_115)');
+  check((await LS(page)).resource_orgs.some(r => r.individual_id === 'ind_s' && r.org_id === 'org_m' && r.affiliation === 'internal' && !r.deleted_at), 'وانتماؤه محفوظ');
   await undo(page);
+  check((await LS(page)).resource_orgs.some(r => r.individual_id === 'ind_s' && r.org_id === 'org_m' && r.affiliation === 'internal' && !r.deleted_at), 'ومقعدها المثبت في «مجلس الأمناء» يُبقيها داخلية في الكيان نفسه');
   const sara2 = (await LS(page)).individuals.find(p => p.id === 'ind_s');
   check(await seatState(page, 2) === 'invited' && sara2.affiliation === 'external', 'التراجع يعيد «مدعو» و«خارجي»', JSON.stringify(sara2));
 }
