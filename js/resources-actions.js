@@ -7,8 +7,9 @@ import { offerUndo } from './components/undo.js';
 import { toastError, toastSticky } from './components/toast.js';
 import { uid } from './models.js';
 import { inOneOp } from './one-op.js';
-import { sharingOn } from './task-core.js';
+import { sharingOn, isWriter } from './task-core.js';
 import { canAddInside, addPersonInside } from './person-add.js';
+import { keepAffiliation } from './seat-affiliation.js';
 
 const nowIso = () => new Date().toISOString();
 export const canEditResources = (store) => !!(store?.canWrite && !store.isProposer);
@@ -155,18 +156,21 @@ async function restoreRow(store, table, rec) {
   return store.actUpdate(table, rec.id, { deleted_at: null, deleted_by: null, deleted_batch: null });
 }
 
-/* ما لا ينقله الدمج عن الفرد (v6_115). الانتماء الآلي (seat_prev = none) لا يمنع: نقل المقعد ينقله.
+/* ما لا ينقله الدمج عن الفرد (v6_115). انتماء داخلي ومعه مقعد مثبت في الكيان لا يمنع: نقل المقعد ينقله.
+   والمهمة التي كتبها غيري لا تمنع: لا يغيّر مسؤولها إلا كاتبها، وتبقى باسمه.
    بيانات التواصل يراها المالك وصاحبها، فغيرهما يُقال له إنها لا تنتقل (contactsUnknown) */
 export async function mergeTies(store, from) {
   const full = store.full || {}, id = String(from.id), hit = (v) => v != null && String(v) === id, live = (r) => r && !r.deleted_at;
   const works = ['products', 'initiatives', 'projects'].flatMap(t => full[t] || []).filter(live);
+  const seated = new Set((full.council_seats || []).filter(s => live(s) && s.status === 'confirmed' && hit(s.individual_id))
+    .map(s => (full.councils || []).find(c => live(c) && String(c.id) === String(s.council_id))?.org_id).filter(o => o != null).map(String));
   let contact = null;
   try { contact = await store.adapter?.personContact?.(id); } catch { contact = null; }
   return [
-    (full.resource_orgs || []).some(r => live(r) && hit(r.individual_id) && r.seat_prev !== 'none') && 'انتماء إلى كيان',
+    (full.resource_orgs || []).some(r => live(r) && hit(r.individual_id) && !(r.affiliation === 'internal' && seated.has(String(r.org_id)))) && 'انتماء إلى كيان',
     (full.person_accounts || []).some(a => hit(a.individual_id)) && 'حساب مرتبط',
     (contact?.phone || contact?.email) && 'بيانات التواصل',
-    (full.tasks || []).some(t => live(t) && hit(t.assignee_individual_id)) && 'مهام مسندة إليه',
+    (full.tasks || []).some(t => live(t) && hit(t.assignee_individual_id) && isWriter(t, store.myUserId)) && 'مهام كتبتها أنت',
     works.some(w => hit(w.responsible_id)) && 'أعمال هو مسؤول عنها',
     works.some(w => (w.team_ids || []).some(hit)) && 'أعمال هو في فريقها',
     (full.brands || []).some(b => live(b) && hit(b.owner_individual_id)) && 'براند هو مسؤول عنه',
@@ -189,7 +193,11 @@ async function mergeResourceIn(store, kind, from, into, { after } = {}) {
   if (!plan) { toastError('اختر مورداً آخر للدمج'); return false; }
   if (plan.clash.length) { toastError(`«${into.name_ar}» يشغل مقعداً في المجلس نفسه؛ فرّغ أحد المقعدين أولاً`); return false; }
   const undos = [];
-  const runUndo = async () => { for (const u of undos.slice().reverse()) await u().catch(() => {}); };
+  const affBack = keepAffiliation(store, plan.seats.flatMap(s => [from.id, into.id].map(id => ({ id, council: (store.full.councils || []).find(c => String(c.id) === String(s.council_id)) }))));
+  const runUndo = async () => {
+    for (const u of undos.slice().reverse()) await u().catch(() => {});
+    if (plan.seats.length && sharingOn(store.full)) { await store.reload().catch(() => {}); await affBack(); }
+  };
   try {
     guard(store, 'دمج الموارد');
     for (const s of plan.seats) {

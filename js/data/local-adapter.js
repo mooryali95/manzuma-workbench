@@ -838,6 +838,7 @@ export class LocalAdapter extends DataAdapter {
   async savePersonContact(id, v) { return this._share((s, c) => LS.writeContact(s, id, v, c)); }
   async linkAccount(personId, userId) { return this._share((s, c) => LS.linkAccount(s, personId, userId, c)); }
   async unlinkAccount(personId) { return this._share((s, c) => LS.unlinkAccount(s, personId, c)); }
+  async seatUndo(councilId, personId) { return this._share((s, c) => LS.seatUndo(s, councilId, personId, c)); }
   async addPersonIn(orgId, person) { return this._share((s, c) => LS.addPersonIn(s, orgId, person, c)); }
   mergeFollow(src, dst) { return LS.localSharingOn() ? this._share((s) => LS.mergeFollow(s, src, dst)) : null; }
   localIsOwner() { const access = localAccess(); return !access || access.role === 'owner'; }
@@ -845,7 +846,7 @@ export class LocalAdapter extends DataAdapter {
     if (!this.localIsOwner()) throw new Error('بدء الدورة للمالك');
     const data = readStore(), seats = LS.confirmedOf(data);
     startLocalTerm(data, id);
-    if (LS.localSharingOn()) LS.syncAffiliation(data, seats);
+    if (LS.localSharingOn()) LS.syncAffiliation(data, seats, LS.localUser(localAccess()));
     writeStore(data);
   }
 
@@ -869,7 +870,7 @@ export class LocalAdapter extends DataAdapter {
     if (sharing && table === 'councils') LS.guardCouncil(record, null, c);
     s[table].push(record);
     if (sharing && table === 'resource_orgs') LS.logOrg(s, record, null);
-    if (sharing && ['council_seats', 'councils'].includes(table)) LS.syncAffiliation(s, seats);
+    if (sharing && ['council_seats', 'councils'].includes(table)) LS.syncAffiliation(s, seats, LS.localUser(localAccess()));
     reflectSeatCompletion(s, table, record);
     writeStore(s);
     return record;
@@ -920,7 +921,7 @@ export class LocalAdapter extends DataAdapter {
     if (sharing && table === 'tasks') LS.nextForWriter(s, saved, before, c);
     if (sharing && isItem) LS.followTasks(s, saved, before);
     if (sharing && table === 'resource_orgs') LS.logOrg(s, saved, before);
-    if (sharing && ['council_seats', 'councils'].includes(table)) LS.syncAffiliation(s, seats);
+    if (sharing && ['council_seats', 'councils'].includes(table)) LS.syncAffiliation(s, seats, LS.localUser(localAccess()));
     reflectSeatCompletion(s, table, saved);
     writeStore(s);
     const out = saved;
@@ -986,7 +987,7 @@ export class LocalAdapter extends DataAdapter {
     const s = readStore(), sharing = LS.localSharingOn(), seats = sharing ? LS.confirmedOf(s) : null;
     if (sharing && table === 'tasks') { const c = LS.localCtx(s, localAccess()), t = (s.tasks || []).find(r => r.id === id); if (t && t.owner_id != null && String(t.owner_id) !== c.me) throw Object.assign(new Error('لم يُحذف: لا تملك صلاحية حذف هذا السجل'), { code: '42501' }); }
     if (s[table]) s[table] = s[table].filter(r => r.id !== id);
-    if (sharing && table === 'councils') LS.syncAffiliation(s, seats);
+    if (sharing && table === 'councils') LS.syncAffiliation(s, seats, LS.localUser(localAccess()));
     writeStore(s);
     return true;
   }

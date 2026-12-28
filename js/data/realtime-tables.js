@@ -42,7 +42,7 @@ export const restorable = (t, rows) => t === 'council_terms' ? (rows || []).filt
 /* v6_115: ما لا يعود من النسخة الاحتياطية كما هو. follow_prev_id يكتبه الخادم وحده، والمجلس المتابع يعود إن كان حياً.
    غير المالك لا يكتب المجلس المتابع ولا فتح المهام للأعضاء ولا سطور انتماء الكيانات ولا ربط الحسابات، فتبقى على ما هي في القاعدة.
    وقبل الترحيل لا ترسل أعمدته */
-const SHARE_COLS = { items: ['responsible_id', 'team_ids', 'follow_council_id'], councils: ['members_see_tasks'], individuals: ['job_title'], resource_orgs: ['seat_prev'], affiliation_log: ['org_id'] };
+const SHARE_COLS = { items: ['responsible_id', 'team_ids', 'follow_council_id'], councils: ['members_see_tasks'], individuals: ['job_title'], affiliation_log: ['org_id'] };
 export function restoreShape(snap = {}, { sharing = false, owner = true } = {}) {
   const ITEMS = ['products', 'initiatives', 'projects'], out = { ...snap };
   const has = (rows, k) => (rows || []).some(r => r && k in r);
@@ -57,7 +57,7 @@ export function restoreShape(snap = {}, { sharing = false, owner = true } = {}) 
     drop('councils', SHARE_COLS.councils);
     if (out.person_accounts) out.person_accounts = [];
   }
-  if (!sharing) for (const t of ['individuals', 'resource_orgs', 'affiliation_log']) drop(t, SHARE_COLS[t]);
+  if (!sharing) for (const t of ['individuals', 'affiliation_log']) drop(t, SHARE_COLS[t]);
   return out;
 }
 /* ترتيب الاستعادة الكامل لمجموعة جداول (مساعد للاختبار وللمحوّلين) */

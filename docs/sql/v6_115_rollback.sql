@@ -20,13 +20,14 @@ ALTER TABLE public.wb_tasks DROP CONSTRAINT wb_tasks_source_chk, ADD CONSTRAINT 
 ALTER TABLE public.wb_items DROP CONSTRAINT IF EXISTS wb_items_team_chk, DROP COLUMN responsible_id, DROP COLUMN team_ids,
   DROP COLUMN follow_council_id, DROP COLUMN follow_prev_id;
 ALTER TABLE public.wb_councils DROP COLUMN members_see_tasks; ALTER TABLE public.wb_individuals DROP COLUMN job_title;
-UPDATE public.wb_resource_orgs SET deleted_at = now() WHERE seat_prev = 'none' AND deleted_at IS NULL;
-UPDATE public.wb_resource_orgs SET affiliation = 'external' WHERE seat_prev = 'external' AND deleted_at IS NULL;
-ALTER TABLE public.wb_resource_orgs DROP COLUMN seat_prev;
+-- ما أنشأه المقعد يُحذف لا يُختم: ختمه يمنع الترحيل من إعادته إن طُبّق ثانية. وما أزاله المالك بيده يبقى مزالاً
+DELETE FROM public.wb_resource_orgs r USING public.wb_resource_orgs_prev m WHERE m.id = r.id AND m.prev = 'none' AND r.deleted_at IS NULL;
+UPDATE public.wb_resource_orgs r SET affiliation = 'external' FROM public.wb_resource_orgs_prev m WHERE m.id = r.id AND m.prev = 'external' AND r.deleted_at IS NULL;
+DROP TABLE public.wb_resource_orgs_prev;
 DROP TABLE public.wb_person_contacts, public.wb_person_accounts;
 DROP FUNCTION public.wb_tasks_share_guard(), public.wb_tasks_next_for_writer(), public.wb_items_follow_guard(), public.wb_items_follow_tasks(),
   public.wb_councils_share_guard(), public.wb_council_affiliation(), public.wb_seat_affiliation(), public.wb_seat_in(text,text),
-  public.wb_seat_out(text,text,text), public.wb_add_person_in(text,text,text,text,text,text,text,text), public.wb_resource_orgs_hand(),
+  public.wb_seat_restore(text,text), public.wb_seat_undo(text,text), public.wb_seat_out(text,text,text), public.wb_add_person_in(text,text,text,text,text,text,text,text), public.wb_resource_orgs_hand(),
   public.wb_resource_orgs_log(), public.wb_person_contacts_audit(), public.wb_my_task_councils(boolean), public.wb_my_person();
 -- «سجل المنصة»: نص ما كان مشاركاً لا يُعرف بعد حذف أعمدة المشاركة، والخطّافان يعودان كما في v6_114 فتعود مهام الغير مخفية
 CREATE OR REPLACE FUNCTION public.wb_audit_shared_tasks()
@@ -50,6 +51,19 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.wb_audit_shared_tasks(), public.wb_audit_people(), public.wb_audit_fill() FROM PUBLIC, anon, authenticated, service_role;
 DROP FUNCTION IF EXISTS public.wb_audit_people_sharing(public.wb_audit, jsonb, jsonb), public.wb_task_shared(jsonb);
+-- القراءة: نص v6_114 المحفوظ باسم _114 يعود إلى اسمه (أو هو في مكانه إن أُعيد تشغيل v6_114 بعد v6_115)
+DO $$ BEGIN
+  IF (SELECT prosrc LIKE '%wb_audit_card_114%' FROM pg_proc WHERE oid = 'public.wb_audit_card(public.wb_audit,boolean,int,jsonb)'::regprocedure) THEN
+    DROP FUNCTION public.wb_audit_card(public.wb_audit, boolean, int, jsonb);
+    ALTER FUNCTION public.wb_audit_card_114(public.wb_audit, boolean, int, jsonb) RENAME TO wb_audit_card;
+  END IF;
+  IF (SELECT prosrc LIKE '%wb_audit_rows_114%' FROM pg_proc WHERE oid = 'public.wb_audit_rows(jsonb)'::regprocedure) THEN
+    DROP FUNCTION public.wb_audit_rows(jsonb);
+    ALTER FUNCTION public.wb_audit_rows_114(jsonb) RENAME TO wb_audit_rows;
+  END IF;
+END $$;
+DROP FUNCTION IF EXISTS public.wb_audit_card_114(public.wb_audit, boolean, int, jsonb), public.wb_audit_rows_114(jsonb), public.wb_audit_veil(public.wb_audit);
+ALTER TABLE public.wb_audit DROP COLUMN shared_old, DROP COLUMN shared_new;
 -- ثم تعريف wb_merge_councils من v6_64 وwb_tasks_org_guard من v6_110 كما هما
 -- v6_64 حرفياً
 CREATE OR REPLACE FUNCTION public.wb_merge_councils(src text, dst text)

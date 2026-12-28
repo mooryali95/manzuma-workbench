@@ -19,7 +19,7 @@ export const EXCLUDED = {
   wb_plan_events: 'سجل المخطِّط', wb_plan_history: 'سجل المخطِّط', wb_plan_sync: 'مزامنة المخطِّط', wb_plans: 'نسخة تكتبها المزامنة',
   wb_push_log: 'سجل تقني', wb_push_prefs: 'تفضيل شخصي', wb_push_subscriptions: 'رموز أجهزة',
   wb_brief_log: 'سجل إرسال', wb_capture_log: 'سجل تقني', wb_sso_tickets: 'تذاكر دخول قصيرة', wb_reports: 'سجل أخطاء',
-  wb_work_homes: 'هو نفسه سجل المواطن', wb_grant_log: 'سجل الصلاحيات الملحق', wb_affiliation_log: 'هو نفسه سجل',
+  wb_work_homes: 'هو نفسه سجل المواطن', wb_grant_log: 'سجل الصلاحيات الملحق', wb_affiliation_log: 'هو نفسه سجل', wb_resource_orgs_prev: 'ذاكرة الانتماء الآلي، يكتبها الخادم وحده',
   wb_audit: 'السجل نفسه', wb_audit_log: 'ملخصات الواجهة',
   wb_roles: 'قديم غير مستعمل', wb_baselines: 'قديم غير مستعمل',
 };

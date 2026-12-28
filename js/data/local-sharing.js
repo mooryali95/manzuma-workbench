@@ -64,8 +64,9 @@ export function guardTask(s, row, prev, c) {
   const moved = !!prev && (S(n.link_level) !== S(prev.link_level) || S(n.link_id) !== S(prev.link_id));
   if (!prev || (n.follow_work && !prev.follow_work)) {
     if (n.follow_work) {
-      n.follow_council_id = n.link_level === 'item' ? ITEMS.flatMap(t => s[t] || []).find(w => same(w.id, n.link_id))?.follow_council_id ?? null : null;
-      n.follow_work = n.follow_council_id != null;
+      const w = n.link_level === 'item' ? ITEMS.flatMap(t => s[t] || []).find(x => same(x.id, n.link_id)) : null;
+      n.follow_council_id = w?.follow_council_id ?? null;
+      n.follow_work = (n.follow_council_id ?? w?.follow_prev_id) != null;   /* أُزيل مجلسه: تنتظر عودته هو */
     }
   } else if (prev.follow_work && n.follow_work && (moved || S(n.follow_council_id) !== S(prev.follow_council_id))) n.follow_work = false;
   if (!n.follow_work && n.follow_council_id != null && (!prev || S(n.follow_council_id) !== S(prev.follow_council_id)) && !c.see(n.follow_council_id)) deny('لا تشارك مهمة مع مجلس لا تراه');
@@ -112,16 +113,16 @@ export function guardCouncil(row, prev, c) {
 }
 
 /* ─── الانتماء والمقعد المثبت ─── */
+/* بلا سبب: السطر يقرؤه من يرى الكيان، والسبب يكشف مقعداً في مجلس لا يراه */
 export function logOrg(s, row, prev, reason = null) {
   const a = prev && !prev.deleted_at ? prev.affiliation : null, b = row.deleted_at ? null : row.affiliation;
   if (a === b) return;
   (s.affiliation_log ??= []).push({ id: 'aff_' + Math.random().toString(36).slice(2, 11), subject_kind: 'individual', subject_id: S(row.individual_id), from_aff: a, to_aff: b, org_id: S(row.org_id), reason, created_at: now() });
 }
-/* ما غيّره المالك بيده لا يعيده انتهاء المقعد؛ وتعديل السعة وحدها لا يغيّر الأصل */
-export function handOrg(row, prev) {
-  if (row.affiliation === prev.affiliation && S(row.deleted_at) === S(prev.deleted_at)) return { ...row, ...(prev.seat_prev !== undefined ? { seat_prev: prev.seat_prev } : {}) };
-  return { ...row, seat_prev: null };
-}
+/* seat_prev هنا وحده مرآة جدول wb_resource_orgs_prev، ولا يقرؤه أحد من المتصفح: لا تعتمد عليه واجهة.
+   ما غيّره المالك بيده لا يعيده انتهاء المقعد؛ وتعديل السعة، أو الإزالة ثم «تراجع»، لا يغيّر الأصل */
+const FORGET = { seat_prev: null, seat_by: null, seat_at: null };
+export const handOrg = (row, prev) => (row.affiliation === prev.affiliation || !prev.seat_prev ? row : { ...row, ...FORGET });
 /* المثبتون الآن: فرد في مجلس من كيان (المجلس المؤرشف باقٍ، والمحذوف لا) */
 export function confirmedOf(s) {
   const org = new Map((s.councils || []).filter(c => !c.deleted_at && c.org_id != null).map(c => [S(c.id), S(c.org_id)]));
@@ -129,21 +130,33 @@ export function confirmedOf(s) {
     .map(x => ({ p: S(x.individual_id), o: org.get(S(x.council_id)), k: `${x.individual_id}|${x.council_id}|${org.get(S(x.council_id))}` }));
 }
 /* بعد كل كتابة على المقاعد أو المجالس: من ثُبّت صار داخلياً في كيان مجلسه، ومن انتهى آخر مقاعده فيه عاد إلى ما كان */
-export function syncAffiliation(s, before) {
+export function syncAffiliation(s, before, me = null) {
   const after = confirmedOf(s), had = new Set(before.map(x => x.k)), has = new Set(after.map(x => x.k)), rows = (s.resource_orgs ??= []);
-  const liveRow = (x) => rows.find(r => !r.deleted_at && same(r.individual_id, x.p) && same(r.org_id, x.o));
-  const put = (r, patch, why) => { const prev = { ...r }; Object.assign(r, patch, { updated_at: now() }); logOrg(s, r, prev, why); };
-  for (const x of before) if (!has.has(x.k) && !after.some(y => y.p === x.p && y.o === x.o)) {
-    const r = liveRow(x);
-    if (r?.seat_prev === 'none') put(r, { deleted_at: now() }, 'انتهى مقعده المثبت');
-    else if (r?.seat_prev === 'external') put(r, { affiliation: 'external', seat_prev: null }, 'انتهى مقعده المثبت');
-  }
+  for (const x of before) if (!has.has(x.k) && !after.some(y => y.p === x.p && y.o === x.o)) seatRestore(s, x.p, x.o);
   for (const x of after) if (!had.has(x.k)) {
-    const r = liveRow(x), id = `ro:${x.o}:${x.p}`, old = rows.find(y => y.id === id);
-    if (r) { if (r.affiliation === 'external') put(r, { affiliation: 'internal', seat_prev: 'external' }, 'ثُبِّت في مقعد'); }
-    else if (old) put(old, { affiliation: 'internal', seat_prev: 'none', deleted_at: null }, 'ثُبِّت في مقعد');
-    else { const n = { id, org_id: x.o, individual_id: x.p, affiliation: 'internal', seat_prev: 'none', created_at: now(), updated_at: now() }; rows.push(n); logOrg(s, n, null, 'ثُبِّت في مقعد'); }
+    const r = liveOrg(s, x.p, x.o), id = `ro:${x.o}:${x.p}`, mark = (seat_prev) => ({ affiliation: 'internal', seat_prev, seat_by: me, seat_at: now(), deleted_at: null });
+    if (r) { if (r.affiliation === 'external') putOrg(s, r, mark('external')); continue; }
+    const old = rows.find(y => y.id === id);
+    if (old) putOrg(s, old, mark('none'));
+    else { const n = { id, org_id: x.o, individual_id: x.p, ...mark('none'), created_at: now(), updated_at: now() }; rows.push(n); logOrg(s, n, null); }
   }
+}
+const liveOrg = (s, p, o) => (s.resource_orgs || []).find(r => !r.deleted_at && same(r.individual_id, p) && same(r.org_id, o));
+const putOrg = (s, r, patch) => { const prev = { ...r }; Object.assign(r, patch, { updated_at: now() }); logOrg(s, r, prev); };
+/* wb_seat_restore */
+function seatRestore(s, p, o) {
+  const r = liveOrg(s, p, o);
+  if (r?.seat_prev === 'none') putOrg(s, r, { deleted_at: now() }); else if (r?.seat_prev === 'external') putOrg(s, r, { affiliation: 'external' });
+  for (const x of s.resource_orgs || []) if (same(x.individual_id, p) && same(x.org_id, o) && x.seat_prev) Object.assign(x, FORGET);
+}
+/* wb_seat_undo: ما كتبه المستخدم نفسه للتو يعود كما كان، ولو بقي مقعد مثبت */
+export function seatUndo(s, councilId, personId, c) {
+  const o = c.live(councilId)?.org_id;
+  if (o == null || !c.write(councilId)) deny('التراجع عن المقعد لمن يكتب في المجلس');
+  const r = liveOrg(s, personId, o);
+  if (!r?.seat_prev || !same(r.seat_by, c.me) || Date.parse(r.seat_at) < Date.now() - 36e5) return false;
+  seatRestore(s, personId, o);
+  return true;
 }
 
 /* ─── فرد داخل كيان، والحساب، والتواصل ─── */

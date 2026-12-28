@@ -1076,6 +1076,12 @@ export class SupabaseAdapter extends DataAdapter {
     if (error) throw error;
     return true;
   }
+  /* «تراجع» عن مقعد: القاعدة تعيد الانتماء الذي حفظته قبله (seat-affiliation.js) */
+  async seatUndo(councilId, personId) {
+    const { data, error } = await this.client.rpc('wb_seat_undo', { p_council: councilId, p_person: personId });
+    if (error) throw error;
+    return data === true;
+  }
   async addPersonIn(orgId, p) {
     const { data, error } = await this.client.rpc('wb_add_person_in', { p_org: orgId, p_id: p.id, p_name: p.name_ar, p_affiliation: p.affiliation || 'external',
       p_job_title: p.job_title || null, p_sector: p.sector || null, p_notes: p.notes || null, p_entity: p.entity_id || null });

@@ -6,7 +6,8 @@
 --  1) الحساب والفرد: wb_person_accounts يكتبه المالك وحده. لا بريد ولا اسم يربط حساباً بفرد تلقائياً.
 --  2) بيانات التواصل: wb_person_contacts يقرؤها المالك وصاحبها، ويكتبها المالك، ويُسجَّل تغييرها بلا قيمها.
 --  3) الانتماء لكل كيان: تثبيت المقعد يجعله داخلياً في كيان ذلك المجلس وحده، وانتهاء آخر مقعد مثبت هناك (أو «تراجع»، أو حذف
---     المجلس أو دمجه أو نقله) يعيد ما كان. seat_prev يحفظ ما كان ('none' بلا انتماء، 'external' خارجي)؛ فارغ = كتبه المالك بيده فلا يُمس.
+--     المجلس أو دمجه أو نقله) يعيد ما كان. wb_resource_orgs_prev يحفظ ما كان ('none' بلا انتماء، 'external' خارجي)؛ بلا صف فيه = كتبه المالك
+--     بيده فلا يُمس. لا يقرؤه أحد من المتصفح: الانتماء يراه كل من يرى الكيان، ووجود المقعد قد يكون في مجلس لا يراه.
 --     من يُضاف داخل كيان: wb_add_person_in تنشئه وتربطه في معاملة واحدة، ولا يُكتب الكيان على صف الفرد (يقرؤه كل الحسابات).
 --  4) العمل: responsible_id (مسؤول واحد)، team_ids (الفريق)، follow_council_id (المجلس المتابع). لا يمنح أي منها صلاحية على العمل.
 --     follow_prev_id: آخر مجلس أُزيل؛ فلا تنكشف مهامه لمجلس آخر حين يُعيَّن بعده.
@@ -18,8 +19,10 @@
 -- الزنادات الحارسة بصلاحية المستدعي عمداً (SECURITY INVOKER): current_user = 'authenticated' يميّز كتابة المتصفح
 --   عن دوال الخادم وإجراءات المفاتيح (ON DELETE SET NULL)، ولا يستطيع المتصفح تزويره.
 --
--- سجل المنصة (v6_114): نص مهمة الغير يُحفظ في السجل للنسخة المشاركة من صفها وحدها، القديمة والجديدة كلٌّ بحكمها، ويُقرأ ما دامت مشاركة.
---   يعيد هذا الملف تعريف الخطّافين wb_audit_shared_tasks وwb_audit_people، وwb_audit_fill. إن أُعيد تشغيل v6_114 بعده فأعد تشغيل هذا.
+-- سجل المنصة (v6_114): مهمة الغير تظهر ما دامت مشاركة، ونصها ومكانها من النسخ التي كانت مشاركة وقت كتابتها وحدها (wb_audit.shared_old/new)؛
+--   وما كُتب وهي خاصة يبقى محجوباً بعد المشاركة أيضاً، في القراءة وفي البحث. ومهام القارئ نفسه كاملة.
+--   يعيد هذا الملف تعريف الخطّافين wb_audit_shared_tasks وwb_audit_people، وwb_audit_fill، ويغلّف wb_audit_rows وwb_audit_card.
+--   إن أُعيد تشغيل v6_114 بعده خفيت مهام الغير كلها؛ فأعد تشغيل هذا.
 --
 -- التراجع: docs/sql/v6_115_rollback.sql. يحذف الاختيارات المخزنة لا المهام ولا الأفراد.
 -- ═══════════════════════════════════════════════════════════════
@@ -116,10 +119,15 @@ CREATE TRIGGER wb_person_contacts_audit AFTER INSERT OR UPDATE OR DELETE ON publ
   FOR EACH ROW EXECUTE FUNCTION public.wb_person_contacts_audit();
 
 -- ─── 3) الانتماء لكل كيان ───
-ALTER TABLE public.wb_resource_orgs ADD COLUMN IF NOT EXISTS seat_prev text;
-ALTER TABLE public.wb_resource_orgs DROP CONSTRAINT IF EXISTS wb_resource_orgs_seat_prev_chk;
-ALTER TABLE public.wb_resource_orgs ADD CONSTRAINT wb_resource_orgs_seat_prev_chk
-  CHECK (seat_prev IS NULL OR (seat_prev IN ('none','external') AND affiliation = 'internal'));
+-- ما كان قبل المقعد المثبت. جدول وحده لا عمود: من يقرأ الانتماء لا يعرف منه أن للفرد مقعداً في مجلس لا يراه
+CREATE TABLE IF NOT EXISTS public.wb_resource_orgs_prev (
+  id      text PRIMARY KEY REFERENCES public.wb_resource_orgs(id) ON DELETE CASCADE,
+  prev    text NOT NULL CHECK (prev IN ('none','external')),
+  by_user uuid DEFAULT auth.uid(),          -- من ثبّت، لـ«تراجع» وحده (wb_seat_undo)
+  at      timestamptz NOT NULL DEFAULT now()
+);
+ALTER TABLE public.wb_resource_orgs_prev ENABLE ROW LEVEL SECURITY;   -- بلا سياسة: دوال هذا الملف وحدها
+REVOKE ALL ON public.wb_resource_orgs_prev FROM public, anon, authenticated;
 -- كان صف انتماء واحد يوقف محو كل الأفراد أو كل الكيانات من المحذوفات (wb_purge_trash يتخطى الدفعة كلها)
 DO $$
 DECLARE r record;
@@ -147,18 +155,17 @@ CREATE POLICY wb_affiliation_log_org_ins ON public.wb_affiliation_log AS RESTRIC
 CREATE POLICY wb_affiliation_log_org_del ON public.wb_affiliation_log AS RESTRICTIVE FOR DELETE TO authenticated
   USING (org_id IS NULL OR (select public.wb_current_role()) = 'owner');
 
+-- سطر واحد لكل تغيّر، بلا سبب ولا كاتب سواء كتبه المقعد أو المالك: يقرؤه كل من يرى الكيان، والسبب يكشف مقعداً في مجلس لا يراه.
+-- ومن غيّره ومتى في «سجل المنصة» للمالك
 CREATE OR REPLACE FUNCTION public.wb_resource_orgs_log()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
-DECLARE a text; b text := CASE WHEN NEW.deleted_at IS NULL THEN NEW.affiliation END; why text;
+DECLARE a text; b text := CASE WHEN NEW.deleted_at IS NULL THEN NEW.affiliation END;
 BEGIN
   IF TG_OP = 'UPDATE' AND OLD.deleted_at IS NULL THEN a := OLD.affiliation; END IF;
   IF a IS NOT DISTINCT FROM b THEN RETURN NULL; END IF;
-  IF pg_trigger_depth() > 1 THEN why := CASE WHEN b = 'internal' THEN 'ثُبِّت في مقعد' ELSE 'انتهى مقعده المثبت' END;
-  ELSIF TG_OP = 'INSERT' AND NEW.seat_prev IS NOT NULL THEN why := 'مثبت في مقعد من قبل';
-  ELSIF TG_OP = 'INSERT' AND EXISTS (SELECT 1 FROM wb_individuals WHERE id = NEW.individual_id AND created_at = now()) THEN why := 'أُضيف داخل الكيان';
-  END IF;
-  INSERT INTO wb_affiliation_log (subject_kind, subject_id, from_aff, to_aff, org_id, reason)
-  VALUES ('individual', NEW.individual_id, a, b, NEW.org_id, why);
+  INSERT INTO wb_affiliation_log (subject_kind, subject_id, from_aff, to_aff, org_id, created_by, reason)
+  VALUES ('individual', NEW.individual_id, a, b, NEW.org_id, NULL,
+          CASE WHEN TG_OP = 'INSERT' AND EXISTS (SELECT 1 FROM wb_individuals WHERE id = NEW.individual_id AND created_at = now()) THEN 'أُضيف داخل الكيان' END);
   RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION public.wb_resource_orgs_log() FROM public, anon, authenticated;
@@ -166,32 +173,47 @@ DROP TRIGGER IF EXISTS wb_resource_orgs_log ON public.wb_resource_orgs;
 CREATE TRIGGER wb_resource_orgs_log AFTER INSERT OR UPDATE ON public.wb_resource_orgs
   FOR EACH ROW EXECUTE FUNCTION public.wb_resource_orgs_log();
 
--- ما غيّره المالك بيده لا يعيده انتهاء المقعد؛ وتعديل السعة وحدها لا يغيّر الأصل
+-- ما غيّره المالك بيده لا يعيده انتهاء المقعد؛ وتعديل السعة، أو الإزالة ثم «تراجع»، لا يغيّر الأصل.
+-- شرط WHEN يُقيَّم بصلاحية المستدعي، فلا يعمل لكتابة دوال هذا الملف
 CREATE OR REPLACE FUNCTION public.wb_resource_orgs_hand()
-RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
 BEGIN
-  IF current_user IN ('authenticated', 'anon') THEN
-    NEW.seat_prev := CASE WHEN NEW.affiliation = OLD.affiliation AND NEW.deleted_at IS NOT DISTINCT FROM OLD.deleted_at THEN OLD.seat_prev END;
-  END IF;
-  RETURN NEW;
+  DELETE FROM wb_resource_orgs_prev WHERE id = NEW.id;
+  RETURN NULL;
 END $$;
 REVOKE ALL ON FUNCTION public.wb_resource_orgs_hand() FROM public, anon, authenticated;
 DROP TRIGGER IF EXISTS trg_wb_resource_orgs_hand ON public.wb_resource_orgs;
-CREATE TRIGGER trg_wb_resource_orgs_hand BEFORE UPDATE ON public.wb_resource_orgs
-  FOR EACH ROW EXECUTE FUNCTION public.wb_resource_orgs_hand();
+CREATE TRIGGER trg_wb_resource_orgs_hand AFTER UPDATE ON public.wb_resource_orgs
+  FOR EACH ROW WHEN (current_user IN ('authenticated', 'anon') AND OLD.affiliation IS DISTINCT FROM NEW.affiliation)
+  EXECUTE FUNCTION public.wb_resource_orgs_hand();
 
 -- صار له مقعد مثبت في الكيان ← داخلي، ويُحفظ ما كان
 CREATE OR REPLACE FUNCTION public.wb_seat_in(p_person text, p_org text)
 RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE r text; was text := 'external';
 BEGIN
   IF p_person IS NULL OR p_org IS NULL THEN RETURN; END IF;
-  UPDATE wb_resource_orgs SET affiliation = 'internal', seat_prev = 'external'
-   WHERE org_id = p_org AND individual_id = p_person AND deleted_at IS NULL AND affiliation = 'external';
-  IF NOT EXISTS (SELECT 1 FROM wb_resource_orgs WHERE org_id = p_org AND individual_id = p_person AND deleted_at IS NULL) THEN
-    INSERT INTO wb_resource_orgs (id, org_id, individual_id, affiliation, seat_prev)
-    VALUES ('ro:' || p_org || ':' || p_person, p_org, p_person, 'internal', 'none')
-    ON CONFLICT (id) DO UPDATE SET affiliation = 'internal', seat_prev = 'none', deleted_at = NULL;
+  UPDATE wb_resource_orgs SET affiliation = 'internal'
+   WHERE org_id = p_org AND individual_id = p_person AND deleted_at IS NULL AND affiliation = 'external' RETURNING id INTO r;
+  IF r IS NULL AND NOT EXISTS (SELECT 1 FROM wb_resource_orgs WHERE org_id = p_org AND individual_id = p_person AND deleted_at IS NULL) THEN
+    was := 'none';
+    INSERT INTO wb_resource_orgs (id, org_id, individual_id, affiliation) VALUES ('ro:' || p_org || ':' || p_person, p_org, p_person, 'internal')
+    ON CONFLICT (id) DO UPDATE SET affiliation = 'internal', deleted_at = NULL RETURNING id INTO r;
   END IF;
+  IF r IS NOT NULL THEN
+    INSERT INTO wb_resource_orgs_prev (id, prev) VALUES (r, was)
+    ON CONFLICT (id) DO UPDATE SET prev = EXCLUDED.prev, by_user = EXCLUDED.by_user, at = EXCLUDED.at;
+  END IF;
+END $$;
+-- يعيد ما كان قبل المقعد، وينسى
+CREATE OR REPLACE FUNCTION public.wb_seat_restore(p_person text, p_org text)
+RETURNS void LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+BEGIN
+  UPDATE wb_resource_orgs r SET deleted_at = now() FROM wb_resource_orgs_prev m
+   WHERE m.id = r.id AND m.prev = 'none' AND r.org_id = p_org AND r.individual_id = p_person AND r.deleted_at IS NULL;
+  UPDATE wb_resource_orgs r SET affiliation = 'external' FROM wb_resource_orgs_prev m
+   WHERE m.id = r.id AND m.prev = 'external' AND r.org_id = p_org AND r.individual_id = p_person AND r.deleted_at IS NULL;
+  DELETE FROM wb_resource_orgs_prev m USING wb_resource_orgs r WHERE m.id = r.id AND r.org_id = p_org AND r.individual_id = p_person;
 END $$;
 -- لم يبقَ له مقعد مثبت في الكيان ← ما كان قبل المقعد. p_skip: مجلس يُحذف الآن فلا يُعد
 CREATE OR REPLACE FUNCTION public.wb_seat_out(p_person text, p_org text, p_skip text DEFAULT NULL)
@@ -200,13 +222,28 @@ BEGIN
   IF p_person IS NULL OR p_org IS NULL OR EXISTS (
        SELECT 1 FROM wb_council_seats s JOIN wb_councils c ON c.id = s.council_id AND c.org_id = p_org AND c.deleted_at IS NULL
         WHERE s.individual_id = p_person AND s.status = 'confirmed' AND s.deleted_at IS NULL AND c.id IS DISTINCT FROM p_skip) THEN RETURN; END IF;
-  UPDATE wb_resource_orgs SET deleted_at = now()
-   WHERE org_id = p_org AND individual_id = p_person AND deleted_at IS NULL AND seat_prev = 'none';
-  UPDATE wb_resource_orgs SET affiliation = 'external', seat_prev = NULL
-   WHERE org_id = p_org AND individual_id = p_person AND deleted_at IS NULL AND seat_prev = 'external';
+  PERFORM public.wb_seat_restore(p_person, p_org);
 END $$;
-REVOKE ALL ON FUNCTION public.wb_seat_in(text, text) FROM public, anon, authenticated;
-REVOKE ALL ON FUNCTION public.wb_seat_out(text, text, text) FROM public, anon, authenticated;
+REVOKE ALL ON FUNCTION public.wb_seat_in(text, text), public.wb_seat_restore(text, text), public.wb_seat_out(text, text, text) FROM public, anon, authenticated;
+
+-- «تراجع» عن فعل على مقعد: ما كتبه المستخدم نفسه للتو في انتماء الفرد يعود كما كان، ولو بقي له مقعد مثبت (كان المالك جعله خارجياً مع مقعده).
+-- لا تأخذ انتماءً من المستدعي: تعيد المحفوظ وحده، ولمن يكتب في المجلس. true = عاد
+CREATE OR REPLACE FUNCTION public.wb_seat_undo(p_council text, p_person text)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path = public, pg_temp AS $$
+DECLARE o text := (SELECT org_id FROM wb_councils WHERE id = p_council AND deleted_at IS NULL);
+BEGIN
+  IF o IS NULL OR NOT coalesce(public.wb_council_can_write(p_council), false) THEN
+    RAISE EXCEPTION 'التراجع عن المقعد لمن يكتب في المجلس' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM wb_resource_orgs r JOIN wb_resource_orgs_prev m ON m.id = r.id
+                  WHERE r.org_id = o AND r.individual_id = p_person AND r.deleted_at IS NULL AND m.by_user = auth.uid() AND m.at > now() - interval '1 hour') THEN
+    RETURN false;
+  END IF;
+  PERFORM public.wb_seat_restore(p_person, o);
+  RETURN true;
+END $$;
+REVOKE ALL ON FUNCTION public.wb_seat_undo(text, text) FROM public, anon;
+GRANT EXECUTE ON FUNCTION public.wb_seat_undo(text, text) TO authenticated;
 
 -- محرر المجلس يثبّت المقعد ولا يكتب الانتماء؛ فالزناد يكتبه في المعاملة نفسها، ولكيان ذلك المجلس وحده
 CREATE OR REPLACE FUNCTION public.wb_seat_affiliation()
@@ -251,14 +288,16 @@ CREATE TRIGGER wb_council_affiliation_del BEFORE DELETE ON public.wb_councils   
   FOR EACH ROW EXECUTE FUNCTION public.wb_council_affiliation();
 
 -- المثبتون من قبل بلا أي انتماء في كيان مجلسهم («غير محدد»). من له صف في الكيان، قائماً أو أزاله المالك، لا يُمس ولو أُعيد التشغيل
-INSERT INTO public.wb_resource_orgs (id, org_id, individual_id, affiliation, seat_prev)
-SELECT DISTINCT 'ro:' || c.org_id || ':' || s.individual_id, c.org_id, s.individual_id, 'internal', 'none'
-  FROM public.wb_council_seats s
-  JOIN public.wb_councils c ON c.id = s.council_id AND c.deleted_at IS NULL AND c.org_id IS NOT NULL
-  JOIN public.wb_individuals i ON i.id = s.individual_id AND i.deleted_at IS NULL
- WHERE s.status = 'confirmed' AND s.deleted_at IS NULL
-   AND NOT EXISTS (SELECT 1 FROM public.wb_resource_orgs r WHERE r.org_id = c.org_id AND r.individual_id = s.individual_id)
-ON CONFLICT DO NOTHING;
+WITH n AS (
+  INSERT INTO public.wb_resource_orgs (id, org_id, individual_id, affiliation)
+  SELECT DISTINCT 'ro:' || c.org_id || ':' || s.individual_id, c.org_id, s.individual_id, 'internal'
+    FROM public.wb_council_seats s
+    JOIN public.wb_councils c ON c.id = s.council_id AND c.deleted_at IS NULL AND c.org_id IS NOT NULL
+    JOIN public.wb_individuals i ON i.id = s.individual_id AND i.deleted_at IS NULL
+   WHERE s.status = 'confirmed' AND s.deleted_at IS NULL
+     AND NOT EXISTS (SELECT 1 FROM public.wb_resource_orgs r WHERE r.org_id = c.org_id AND r.individual_id = s.individual_id)
+  ON CONFLICT DO NOTHING RETURNING id)
+INSERT INTO public.wb_resource_orgs_prev (id, prev) SELECT id, 'none' FROM n;
 
 -- إضافة فرد داخل كيان: الفرد وربطه في معاملة واحدة. للمالك ولمحرر مجلس من مجالس الكيان
 CREATE OR REPLACE FUNCTION public.wb_add_person_in(p_org text, p_id text, p_name text, p_affiliation text DEFAULT 'external',
@@ -381,7 +420,7 @@ CREATE OR REPLACE FUNCTION public.wb_tasks_share_guard()
 RETURNS trigger LANGUAGE plpgsql SET search_path = public, pg_temp AS $$
 DECLARE
   free text[] := ARRAY['done','done_at','is_new','updated_at'];
-  moved boolean; who text;
+  moved boolean; who text; prev text;
 BEGIN
   -- قبل الاستثناء: تغيير المسؤول وحده، أو محو الفرد نهائياً، يُنهي المشاركة معه
   IF NEW.share_person_id IS DISTINCT FROM NEW.assignee_individual_id THEN NEW.share_person_id := NULL; END IF;
@@ -413,8 +452,9 @@ BEGIN
   IF TG_OP = 'INSERT' OR (NEW.follow_work AND NOT OLD.follow_work) THEN
     IF NEW.follow_work THEN
       NEW.follow_council_id := NULL;
-      IF NEW.link_level = 'item' THEN SELECT w.follow_council_id INTO NEW.follow_council_id FROM public.wb_items w WHERE w.id = NEW.link_id; END IF;
-      NEW.follow_work := NEW.follow_council_id IS NOT NULL;
+      -- عمل أُزيل مجلسه: تنتظر عودته هو، كما تنتظر أخواتها (wb_items_follow_tasks)، فلا يضيعها حذف ثم «تراجع»
+      IF NEW.link_level = 'item' THEN SELECT w.follow_council_id, w.follow_prev_id INTO NEW.follow_council_id, prev FROM public.wb_items w WHERE w.id = NEW.link_id; END IF;
+      NEW.follow_work := coalesce(NEW.follow_council_id, prev) IS NOT NULL;
     END IF;
   ELSIF OLD.follow_work AND NEW.follow_work AND (moved OR NEW.follow_council_id IS DISTINCT FROM OLD.follow_council_id) THEN
     NEW.follow_work := false;   -- النقل لا يغيّر من يراها: يبقى مجلسها الحالي حتى يختار الكاتب غيره
@@ -528,15 +568,19 @@ RETURNS boolean LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, p
 $$;
 REVOKE ALL ON FUNCTION public.wb_task_shared(jsonb) FROM public, anon, authenticated, service_role;
 
--- الخطّاف الأول: المهام المشاركة الآن، ومعها ما حُذف وهو مشارك. ومن أُوقفت مشاركتها تعود مخفية بكل أحداثها
+-- هل كانت المهمة مشاركة في نسختيها، القديمة والجديدة، وقت الحدث؟ يُكتب مع الحدث ولا يُعاد حسابه. فارغ = لا يُعرف، فتُعامل خاصة
+ALTER TABLE public.wb_audit ADD COLUMN IF NOT EXISTS shared_old boolean, ADD COLUMN IF NOT EXISTS shared_new boolean;
+
+-- الخطّاف الأول: المهام المشاركة الآن، ومعها ما حُذف وهو مشارك (بحكم آخر حذف وحده). ومن أُوقفت مشاركتها تعود مخفية بكل أحداثها
 CREATE OR REPLACE FUNCTION public.wb_audit_shared_tasks()
 RETURNS SETOF text LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
   SELECT t.id FROM wb_tasks t
    WHERE t.follow_council_id IS NOT NULL OR EXISTS (SELECT 1 FROM wb_person_accounts p WHERE p.individual_id = t.share_person_id)
   UNION ALL
   SELECT a.row_id FROM wb_audit a
-   WHERE a.table_name = 'wb_tasks' AND a.action = 'DELETE' AND a.old_row ? 'title' AND public.wb_task_shared(a.old_row)
-     AND NOT EXISTS (SELECT 1 FROM wb_tasks t WHERE t.id = a.row_id);
+   WHERE a.table_name = 'wb_tasks' AND a.action = 'DELETE' AND a.shared_old
+     AND NOT EXISTS (SELECT 1 FROM wb_tasks t WHERE t.id = a.row_id)
+     AND NOT EXISTS (SELECT 1 FROM wb_audit b WHERE b.table_name = 'wb_tasks' AND b.row_id = a.row_id AND b.action = 'DELETE' AND b.id > a.id);
 $$;
 -- الخطّاف الثاني: اسم صاحب الحساب من الربط الذي كتبه المالك وحده، لا من بريد مكتوب على فرد
 CREATE OR REPLACE FUNCTION public.wb_audit_people()
@@ -560,7 +604,8 @@ BEGIN
     a.branch := 'people'; a.name := wb_audit_name('wb_individuals', a.row_id);
   ELSIF a.table_name = 'wb_tasks' AND a.err IS NULL THEN
     so := wb_task_shared(o); sn := wb_task_shared(n);
-    mine := EXISTS (SELECT 1 FROM wb_user_roles u WHERE u.user_id = a.subject AND u.role = 'owner');   -- مهمة المالك يحفظ v6_114 نصها
+    a.shared_old := so; a.shared_new := sn;
+    mine := EXISTS (SELECT 1 FROM wb_user_roles u WHERE u.user_id = a.subject AND u.role = 'owner');   -- مهمة المالك يحفظ v6_114 نصها كله؛ ويحجبه عن غيره wb_audit_veil
     FOREACH k IN ARRAY ARRAY['phase_id','follow_council_id','follow_work','share_person_id','title','assignee'] LOOP
       CONTINUE WHEN mine AND k IN ('title','assignee');
       IF a.action = 'UPDATE' THEN
@@ -587,7 +632,71 @@ BEGIN
   IF NEW.ev = 'skip' THEN RETURN NULL; END IF;
   RETURN public.wb_audit_people_sharing(NEW, o, n);
 END $$;
-REVOKE ALL ON FUNCTION public.wb_audit_shared_tasks(), public.wb_audit_people(), public.wb_audit_fill(),
+
+-- الحدث كما يراه قارئ ليس كاتب المهمة: النسخة الخاصة منه بلا قيمها (إلا الإنجاز والمجلس المتابع)، والاسم والمكان للحدث الذي انتهى مشاركاً وحده
+CREATE OR REPLACE FUNCTION public.wb_audit_veil(a public.wb_audit)
+RETURNS public.wb_audit LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE
+  mask CONSTANT jsonb := to_jsonb('[لا يُسجَّل نصه]'::text);
+  clear CONSTANT text[] := ARRAY['done','done_at','follow_council_id','follow_work'];
+  so boolean := coalesce(a.shared_old, false); sn boolean := coalesce(a.shared_new, false);
+BEGIN
+  IF a.table_name <> 'wb_tasks' OR a.subject IS NOT DISTINCT FROM auth.uid() THEN RETURN a; END IF;
+  IF NOT so THEN   -- في تعديل بين نسختين خاصتين تكفي العبارة مرة
+    SELECT jsonb_object_agg(e.key, CASE WHEN e.key = ANY (clear) OR e.value = 'null' THEN e.value WHEN a.action = 'UPDATE' AND NOT sn THEN 'null' ELSE mask END)
+      INTO a.old_row FROM jsonb_each(a.old_row) e;
+  END IF;
+  IF NOT sn THEN
+    SELECT jsonb_object_agg(e.key, CASE WHEN e.key = ANY (clear) OR (e.value = 'null' AND (a.action <> 'UPDATE' OR so)) THEN e.value ELSE mask END)
+      INTO a.new_row FROM jsonb_each(a.new_row) e;
+  END IF;
+  IF NOT (CASE WHEN a.action = 'DELETE' THEN so ELSE sn END) THEN
+    a.name := NULL; a.branch := 'tasks'; a.org_id := NULL; a.council_id := NULL; a.portfolio_id := NULL; a.item_id := NULL;
+  END IF;
+  RETURN a;
+END $$;
+
+-- دالتا v6_114 تبقيان بنصهما باسم جديد، وفوق كل منهما غلاف بالاسم الأصلي. بعد إعادة v6_114 يعود النص الأصلي إلى اسمه، فيُنقل من جديد
+DO $$ BEGIN
+  IF (SELECT prosrc NOT LIKE '%wb_audit_card_114%' FROM pg_proc WHERE oid = 'public.wb_audit_card(public.wb_audit,boolean,int,jsonb)'::regprocedure) THEN
+    DROP FUNCTION IF EXISTS public.wb_audit_card_114(public.wb_audit, boolean, int, jsonb);
+    ALTER FUNCTION public.wb_audit_card(public.wb_audit, boolean, int, jsonb) RENAME TO wb_audit_card_114;
+  END IF;
+  IF (SELECT prosrc NOT LIKE '%wb_audit_rows_114%' FROM pg_proc WHERE oid = 'public.wb_audit_rows(jsonb)'::regprocedure) THEN
+    DROP FUNCTION IF EXISTS public.wb_audit_rows_114(jsonb);
+    ALTER FUNCTION public.wb_audit_rows(jsonb) RENAME TO wb_audit_rows_114;
+  END IF;
+END $$;
+CREATE OR REPLACE FUNCTION public.wb_audit_card(a public.wb_audit, p_hidden boolean, p_cut int, p_ppl jsonb)
+RETURNS jsonb LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
+  SELECT public.wb_audit_card_114(public.wb_audit_veil(a), p_hidden, p_cut, p_ppl);
+$$;
+-- الصف الخاص من مهمة مشاركة الآن: بلا مكان، والبحث فيه في عنوانها الحالي ومن فعل، لا في اسمه القديم ولا في عمله
+CREATE OR REPLACE FUNCTION public.wb_audit_rows(f jsonb)
+RETURNS TABLE (id bigint, at timestamptz, actor uuid, ev text, tbl text, op text, b text, o text, c text, p text, w text,
+               hidden boolean, in_node boolean, pri int)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+#variable_conflict use_column
+DECLARE
+  v_q text[] := (SELECT array_agg('%' || replace(replace(replace(x, '\', '\\'), '%', '\%'), '_', '\_') || '%')
+                   FROM unnest(string_to_array(public.wb_audit_norm(left(f ->> 'q', 80)), ' ')) x WHERE x <> '');
+  nd  jsonb := coalesce(nullif(f -> 'node', 'null'), '{}');
+  ppl jsonb := CASE WHEN f ->> 'q' <> '' THEN public.wb_audit_people() END;
+BEGIN
+  RETURN QUERY
+  SELECT r.id, r.at, r.actor, r.ev, r.tbl, r.op, CASE WHEN v.priv THEN 'tasks' ELSE r.b END,
+         CASE WHEN NOT v.priv THEN r.o END, CASE WHEN NOT v.priv THEN r.c END, CASE WHEN NOT v.priv THEN r.p END, CASE WHEN NOT v.priv THEN r.w END, r.hidden,
+         CASE WHEN NOT v.priv THEN r.in_node ELSE (NOT nd ? 'b' OR nd ->> 'b' = 'tasks')
+           AND nd ->> 'o' IS NULL AND nd ->> 'c' IS NULL AND nd ->> 'p' IS NULL AND nd ->> 'w' IS NULL END, r.pri
+    FROM public.wb_audit_rows_114(f) r
+    LEFT JOIN wb_audit a ON a.id = r.id AND r.tbl = 'wb_tasks' AND NOT r.hidden
+    CROSS JOIN LATERAL (SELECT a.id IS NOT NULL AND a.subject IS DISTINCT FROM auth.uid()
+      AND NOT coalesce(CASE WHEN a.action = 'DELETE' THEN a.shared_old ELSE a.shared_new END, false) AS priv) v
+   WHERE NOT v.priv OR v_q IS NULL OR (SELECT public.wb_audit_norm(concat_ws(' ', (SELECT t.title FROM wb_tasks t WHERE t.id = a.row_id), u.email, ppl ->> lower(u.email),
+           CASE WHEN u.role = 'owner' THEN 'المالك' END)) FROM (SELECT 1) one LEFT JOIN wb_user_roles u ON u.user_id = r.actor) LIKE ALL (v_q);
+END $$;
+REVOKE ALL ON FUNCTION public.wb_audit_shared_tasks(), public.wb_audit_people(), public.wb_audit_fill(), public.wb_audit_rows(jsonb), public.wb_audit_rows_114(jsonb),
+  public.wb_audit_card(public.wb_audit, boolean, int, jsonb), public.wb_audit_card_114(public.wb_audit, boolean, int, jsonb), public.wb_audit_veil(public.wb_audit),
   public.wb_audit_people_sharing(public.wb_audit, jsonb, jsonb) FROM PUBLIC, anon, authenticated, service_role;
 
 -- ─── 7) دمج المجالس (v6_64 حرفياً) ومعه المجلس المتابع ───

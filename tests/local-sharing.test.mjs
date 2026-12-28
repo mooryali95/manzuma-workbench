@@ -79,7 +79,29 @@ test('المقعد المثبت: داخلي في كيان مجلسه وحده، 
   const id = raw().resource_orgs.find(r => !r.deleted_at).id;
   await A.update('resource_orgs', id, { affiliation: 'external' }); await A.update('council_seats', 's2', { status: 'proposed' }); assert.equal(aff(), 'external', 'اختيار المالك');
   await A.update('council_seats', 's2', { status: 'confirmed' }); assert.equal(aff(), 'internal'); await A.update('council_seats', 's2', { status: 'proposed' }); assert.equal(aff(), 'external');
-  assert.ok(raw().affiliation_log.every(l => l.org_id === 'o1'));
+  assert.ok(raw().affiliation_log.every(l => l.org_id === 'o1' && !l.reason), 'السطر لا يقول إن السبب مقعد');
+});
+test('«تراجع» عن المقعد (wb_seat_undo): ما كان قبله بالضبط ولو بقي مقعد، ولمن فعله وحده', async () => {
+  seed(); as('own'); const row = () => (raw().resource_orgs || []).find(x => x.individual_id === 'p1' && !x.deleted_at), aff = () => row()?.affiliation ?? null;
+  await A.create('council_seats', { id: 's1', council_id: 'c1', seat_no: 1, individual_id: 'p1', status: 'confirmed' });
+  await A.update('resource_orgs', row().id, { affiliation: 'external' });
+  ED(); await A.create('council_seats', { id: 's2', council_id: 'c2', seat_no: 1, individual_id: 'p1', status: 'confirmed' }); assert.equal(aff(), 'internal');
+  await A.update('council_seats', 's2', { status: 'vacant', individual_id: null }); assert.equal(aff(), 'internal', 'بقي المقعد الأول');
+  await assert.rejects(A.seatUndo('c1', 'p1'), /لمن يكتب/);
+  as('own2'); assert.equal(await A.seatUndo('c2', 'p1'), false); assert.equal(aff(), 'internal', 'لغير من فعله: لا شيء');
+  ED(); assert.equal(await A.seatUndo('c2', 'p1'), true); assert.equal(aff(), 'external'); assert.equal(await A.seatUndo('c2', 'p1'), false);
+  /* إزالة الانتماء الآلي ثم «تراجع»: يبقى آلياً فينتهي مع المقعد */
+  as('own'); await A.update('council_seats', 's1', { status: 'proposed' }); await A.update('resource_orgs', row().id, { deleted_at: 'x' });
+  await A.update('council_seats', 's1', { status: 'confirmed' }); const id = row().id;
+  await A.update('resource_orgs', id, { deleted_at: 'x' }); await A.update('resource_orgs', id, { deleted_at: null }); assert.equal(aff(), 'internal');
+  await A.update('council_seats', 's1', { status: 'proposed' }); assert.equal(aff(), null);
+});
+test('مهمة تنتظر عودة مجلس عملها: حذفها ثم «تراجع» لا يضيع انتظارها', async () => {
+  seed(); as('own'); await A.update('products', 'w', { follow_council_id: 'c1' }); const T = { id: 'f', title: 'أ', link_level: 'item', link_id: 'w', follow_work: true };
+  await A.create('tasks', T); await A.update('products', 'w', { follow_council_id: null });
+  await A.remove('tasks', 'f'); await A.create('tasks', T); assert.deepEqual([raw().tasks[0].follow_work, raw().tasks[0].follow_council_id], [true, null]);
+  await A.update('tasks', 'f', { follow_work: false }); await A.update('tasks', 'f', { follow_work: true });
+  await A.update('products', 'w', { follow_council_id: 'c1' }); assert.equal(raw().tasks[0].follow_council_id, 'c1');
 });
 test('فرد داخل كيان: للمالك ومحرر الكيان، كله أو لا شيء، ولا كيان على صف الفرد', async () => {
   seed(); ED(); const r = await A.addPersonIn('o1', { id: 'n1', name_ar: 'جديد', affiliation: 'internal', job_title: 'مدير' });
@@ -96,7 +118,7 @@ test('التواصل والحساب: المالك وصاحبها، ولا يدخ
 test('الأفعال الأربعة تُرفض دون اتصال ولا يبقى منها شيء على الجهاز', async () => {
   seed(); const ob = new Outbox({ memory: true }), a = new OutboxAdapter(remoteSim(new LocalAdapter()), ob, { userId: 'local' });
   a.netDown = true; mem['mw-remote-down'] = '1';
-  for (const [m, ...args] of [['savePersonContact', 'p1', { phone: '0555' }], ['linkAccount', 'p1', 'u'], ['unlinkAccount', 'p2'], ['addPersonIn', 'o1', { id: 'z', name_ar: 'ز' }]]) await assert.rejects(async () => a[m](...args), { code: 'OFFLINE_SENSITIVE' }, m);
+  for (const [m, ...args] of [['savePersonContact', 'p1', { phone: '0555' }], ['linkAccount', 'p1', 'u'], ['unlinkAccount', 'p2'], ['addPersonIn', 'o1', { id: 'z', name_ar: 'ز' }], ['seatUndo', 'c1', 'p1']]) await assert.rejects(async () => a[m](...args), { code: 'OFFLINE_SENSITIVE' }, m);
   assert.equal(ob.list().length, 0); delete mem['mw-remote-down'];
 });
 test('v6_115 غير مطبَّق: لا مشاركة ولا حسابات ولا أعمدة جديدة على الصف', async () => {

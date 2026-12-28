@@ -60,6 +60,15 @@ select t.ok('back to a does not reshare', t.x(8,$$update wb_items set follow_cou
 select t.ok('writer follows again', t.x(3,$$update wb_tasks set follow_work=true where id='s1'$$)||t.v($$select follow_council_id from wb_tasks where id='s1'$$),'1 rowsa');
 select t.ok('direct a->b moves follow_work only', t.x(8,$$update wb_items set follow_council_id='b' where id='wa'$$)||t.v($$select string_agg(id||':'||coalesce(follow_council_id,'-'),' ' order by id) from wb_tasks where id in('s1','s2','priv','legacy')$$),'1 rowslegacy:- priv:- s1:b s2:a');
 select t.x(8,$$update wb_items set follow_council_id='a' where id='wa'$$);
+-- مهمة تنتظر عودة مجلسها: حذفها أو جعلها خاصة ثم «تراجع» لا يضيع انتظارها، ولا يفتحها لغيره
+select t.x(3,$$insert into wb_tasks(id,title,link_level,link_id,follow_work) values('w1','x','item','wa',true),('w2','x','item','wa',true)$$), t.x(8,$$update wb_items set follow_council_id=null where id='wa'$$);
+select t.x(3,$$delete from wb_tasks where id='w1'$$), t.x(3,$$insert into wb_tasks(id,title,link_level,link_id,follow_work) values('w1','x','item','wa',true)$$), t.x(3,$$update wb_tasks set follow_work=false where id='w2'$$), t.x(3,$$update wb_tasks set follow_work=true where id='w2'$$);
+select t.ok('waiting survives undo, private meanwhile', t.v($$select string_agg(follow_work||':'||coalesce(follow_council_id,'-'),' ' order by id) from wb_tasks where id in('w1','w2')$$),'true:- true:-');
+select t.x(8,$$update wb_items set follow_council_id='a' where id='wa'$$); select t.ok('its council returns', t.v($$select string_agg(follow_council_id,' ' order by id) from wb_tasks where id in('w1','w2')$$),'a a');
+select t.x(8,$$update wb_items set follow_council_id=null where id='wa'$$), t.x(3,$$delete from wb_tasks where id='w1'$$), t.x(3,$$insert into wb_tasks(id,title,link_level,link_id,follow_work) values('w1','x','item','wa',true)$$), t.x(8,$$update wb_items set follow_council_id='b' where id='wa'$$);
+select t.ok('another council does not get them', t.v($$select string_agg(follow_work||':'||coalesce(follow_council_id,'-'),' ' order by id) from wb_tasks where id in('w1','w2')$$),'false:- false:-');
+select t.ok('no council ever: nothing to wait for', t.x(3,$$insert into wb_tasks(id,title,link_level,link_id,follow_work) values('w3','x','item','wa2',true)$$)||t.v($$select follow_work::text from wb_tasks where id='w3'$$),'1 rowsfalse');
+delete from wb_tasks where id in('w1','w2','w3'); select t.x(8,$$update wb_items set follow_council_id='a' where id='wa'$$); select t.x(3,$$update wb_tasks set follow_work=true where id='s1'$$);
 select t.ok('moving keeps council, drops phase', t.x(3,$$update wb_tasks set phase_id='pha' where id='s1'$$)||t.x(3,$$update wb_tasks set link_id='wa2' where id='s1'$$)||t.v($$select follow_council_id||' '||follow_work||' '||coalesce(phase_id,'null') from wb_tasks where id='s1'$$),'1 rows1 rowsa false null');
 -- history/alts cleaning
 select t.ok('ins with names', t.x(1,$$insert into wb_tasks(id,title,link_level,link_id,assignee_individual_id,history,alts) values('o1','x','item','wa','p','[{"text":"من اجتماع MI: سر","mi_meeting":"m1"},{"text":"من ورشة: خطة الاستحواذ","workshop":"w1"},{"text":"من سجل المخاطر: خطر","risk_id":"r1"},{"text":"نُقلت من «كيان سري» إلى «ب»","from":"org:org_سري","to":"item:wa","at":"x"},{"text":"أي شيء"}]','[{"level":"council","id":"b"}]')$$),'1 rows');
@@ -85,9 +94,9 @@ select t.x(3,$$insert into wb_tasks(id,title,seat_gap_id,follow_council_id,done)
 select t.ok('reopen with a second open gap task', t.x(2,$$update wb_tasks set done=false where id='g1'$$),'1 rows');
 select t.ok('org next not judged by the finisher', t.x(8,$$insert into wb_tasks(id,title,link_level,link_id,recur,due_date,assignee_individual_id,share_person_id) values('ot','x','org','ob','daily',current_date,'p','p')$$)||t.x(7,$$update wb_tasks set done=true where id='ot'$$)||t.v($$select count(*) from wb_tasks where id like 'ot~%'$$),'1 rows1 rows1');
 -- seats and affiliation
-select t.ok('backfill', t.v($$select string_agg(individual_id||':'||org_id||':'||affiliation||':'||coalesce(seat_prev,'-'),' ' order by individual_id) from wb_resource_orgs where deleted_at is null$$),'old:oa:internal:none x:ob:external:-');
+select t.ok('backfill', t.v($$select string_agg(individual_id||':'||org_id||':'||affiliation||':'||coalesce(m.prev,'-'),' ' order by individual_id) from wb_resource_orgs r left join wb_resource_orgs_prev m on m.id=r.id where deleted_at is null$$),'old:oa:internal:none x:ob:external:-');
 select t.ok('q confirmed by editor', t.x(2,$$insert into wb_council_seats(id,council_id,seat_no,individual_id,status) values('sq','a',1,'q','confirmed')$$),'1 rows');
-create function t.m(p text,o text) returns text language sql as $$ select coalesce((select affiliation||':'||coalesce(seat_prev,'-') from wb_resource_orgs where individual_id=p and org_id=o and deleted_at is null),'none') $$;
+create function t.m(p text,o text) returns text language sql as $$ select coalesce((select affiliation||':'||coalesce(m.prev,'-') from wb_resource_orgs r left join wb_resource_orgs_prev m on m.id=r.id where individual_id=p and org_id=o and deleted_at is null),'none') $$;
 select t.ok('q internal', t.m('q','oa'),'internal:none');
 select t.x(1,$$insert into wb_council_seats(id,council_id,seat_no,individual_id,status) values('sq2','a2',1,'q','confirmed')$$), t.x(2,$$update wb_council_seats set status='proposed' where id='sq'$$);
 select t.ok('second seat keeps it', t.m('q','oa'),'internal:none');
@@ -104,11 +113,37 @@ insert into wb_orgs(id,name_ar) values('oc','ج'),('od','د'); insert into wb_co
 insert into wb_council_seats(id,council_id,seat_no,individual_id,status) values('scc','cc',1,'p','confirmed'); select t.ok('p in oc', t.m('p','oc'),'internal:none');
 delete from wb_councils where id='cc'; select t.ok('council hard delete ends it', t.m('p','oc'),'none');
 update wb_orgs set deleted_at=now()-interval '200 days' where id in('oc','od'); select t.as(1); select wb_purge_trash(); select t.ok('entities purged', t.v($$select count(*) from wb_orgs where id in('oc','od')$$),'0');
-select t.ok('org log', t.v($$select string_agg(coalesce(from_aff,'-')||'>'||coalesce(to_aff,'-')||':'||coalesce(reason,'-'),' ' order by ctid) from (select ctid,* from wb_affiliation_log where subject_id='q' and org_id='oa' order by ctid limit 2) z$$),'->internal:ثُبِّت في مقعد internal>-:انتهى مقعده المثبت');
+select t.ok('org log', t.v($$select string_agg(coalesce(from_aff,'-')||'>'||coalesce(to_aff,'-')||':'||coalesce(reason,'-'),' ' order by ctid) from (select ctid,* from wb_affiliation_log where subject_id='q' and org_id='oa' order by ctid limit 2) z$$),'->internal:- internal>-:-');
+-- السجل والانتماء لا يقولان إن السبب مقعد، ولا من كتبه؛ والذاكرة لا يقرؤها أحد
+select t.ok('org log never names a seat or its writer', t.v($$select count(*) from wb_affiliation_log where org_id is not null and (reason like '%مقعد%' or created_by is not null)$$),'0');
+select t.ok('seat memory closed '||n, t.x(n,$$select * from wb_resource_orgs_prev$$),'42501%') from (values(1),(2),(4)) a(n);
+select t.ok('membership row says nothing of a seat', t.v($$select count(*) from information_schema.columns where table_schema='public' and table_name='wb_resource_orgs' and column_name like '%seat%'$$),'0');
 select t.ok('viewer4 no log of ob', t.q(4,$$select 1 from wb_affiliation_log where org_id='ob'$$),'-');
 select t.ok('editor forges org log', t.x(2,$$insert into wb_affiliation_log(subject_kind,subject_id,to_aff,org_id) values('individual','p','internal','oa')$$),'42501%');
 select t.ok('general line needs to_aff', t.x(2,$$insert into wb_affiliation_log(subject_kind,subject_id,to_aff) values('individual','p',null)$$),'23514%');
 select t.ok('editor writes membership', t.x(2,$$update wb_resource_orgs set affiliation='external'$$)||t.x(2,$$insert into wb_resource_orgs(id,org_id,individual_id,affiliation) values('h','oa','x','internal')$$),'0 rows42501%');
+-- «تراجع» عن فعل على مقعد يعيد ما كان بالضبط (wb_seat_undo)
+insert into wb_individuals(id,name_ar) values('u1','ر١'),('u2','ر٢'),('u3','ر٣');
+insert into wb_council_seats(id,council_id,seat_no,individual_id,status) values('u1a','a',2,'u1','confirmed'),('u2a','a2',2,'u2','confirmed'),('u3a','a',3,'u3','confirmed');
+select t.x(1,$$update wb_resource_orgs set affiliation='external' where individual_id in('u1','u2')$$);
+select t.ok('hand external with a seat', t.m('u1','oa')||' '||t.m('u2','oa'),'external:- external:-');
+-- (أ) خارجي بيد المالك ومقعده مثبت: إنزال ثم تراجع
+select t.x(2,$$update wb_council_seats set status='proposed' where id='u1a'$$), t.x(2,$$update wb_council_seats set status='confirmed' where id='u1a'$$);
+select t.ok('confirming makes it internal', t.m('u1','oa'),'internal:external');
+select t.ok('undo refused '||n, t.x(n,$$select wb_seat_undo('a','u1')$$),'42501%') from (values(3),(4),(5),(7)) a(n);
+select t.ok('undo anon', t.x(0,$$select wb_seat_undo('a','u1')$$,'anon'),'42501%');
+select t.ok('undo by another writer does nothing', t.q(8,$$select wb_seat_undo('a','u1')$$)||t.m('u1','oa'),'(f)internal:external');
+select t.ok('undo restores the hand choice', t.q(2,$$select wb_seat_undo('a','u1')$$)||t.m('u1','oa'),'(t)external:-');
+select t.ok('undo twice does nothing', t.q(2,$$select wb_seat_undo('a','u1')$$)||t.m('u1','oa'),'(f)external:-');
+-- (ب) مقعد ثانٍ يثبّته المحرر ثم يتراجع
+select t.x(2,$$insert into wb_council_seats(id,council_id,seat_no,individual_id,status) values('u2b','a',4,'u2','confirmed')$$), t.x(2,$$update wb_council_seats set status='vacant',individual_id=null where id='u2b'$$);
+select t.ok('first seat still holds it', t.m('u2','oa'),'internal:external');
+select t.ok('second seat undone, first as it was', t.q(2,$$select wb_seat_undo('a','u2')$$)||t.m('u2','oa'),'(t)external:-');
+-- (ج) إزالة الانتماء الآلي ثم تراجع: يبقى آلياً، فينتهي بانتهاء المقعد
+select t.x(1,$$update wb_resource_orgs set deleted_at=now() where individual_id='u3'$$), t.x(1,$$update wb_resource_orgs set deleted_at=null where individual_id='u3'$$);
+select t.ok('removal undone keeps the memory', t.m('u3','oa'),'internal:none');
+select t.x(2,$$update wb_council_seats set status='proposed' where id='u3a'$$); select t.ok('and ends with the seat', t.m('u3','oa'),'none');
+delete from wb_council_seats where id in('u1a','u2a','u2b','u3a');
 -- add person in
 select t.ok('editor adds in his entity', t.q(2,$$select name_ar,affiliation,job_title from wb_add_person_in('oa','np1',' نورة ','external','مستشارة')$$),'(نورة,external,مستشارة)');
 select t.ok('linked and logged', t.m('np1','oa')||' '||t.v($$select reason from wb_affiliation_log where subject_id='np1'$$),'external:- أُضيف داخل الكيان');
@@ -118,7 +153,7 @@ select t.ok('add anon', t.x(0,$$select wb_add_person_in('oa','np2','x')$$,'anon'
 select t.ok('add bad affiliation', t.x(1,$$select wb_add_person_in('oa','np2','x','y')$$),'23514%');
 select t.ok('nothing half saved', t.v($$select count(*) from wb_individuals where id='np2'$$),'0');
 select t.ok('no entity on the person row', t.v($$select count(*) from information_schema.columns where table_name='wb_individuals' and column_name like '%org%'$$),'0');
-select t.ok('internal helpers closed', t.x(1,$$select wb_seat_in('p','oa')$$)||t.x(1,$$select wb_seat_out('p','oa')$$)||t.x(1,$$select wb_task_shared('{}')$$),'42501%42501%42501%');
+select t.ok('internal helpers closed', t.x(1,$$select wb_seat_restore('p','oa')$$)||t.x(1,$$select wb_seat_in('p','oa')$$)||t.x(1,$$select wb_seat_out('p','oa')$$)||t.x(1,$$select wb_task_shared('{}')$$),'42501%42501%42501%42501%');
 -- log helper
 select t.ok('task_shared', wb_task_shared('{"title":"x"}')||' '||wb_task_shared('{"follow_council_id":"a"}')||' '||wb_task_shared('{"share_person_id":"p"}')||' '||wb_task_shared('{"share_person_id":"q"}')||' '||wb_task_shared(null),'false true true false false');
 -- PM guard, capability switch

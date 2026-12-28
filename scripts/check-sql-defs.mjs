@@ -42,6 +42,8 @@ export const ALLOWLIST = {
   'function:public.wb_tasks_org_guard()': 'v6_115 يفحص كاتب المهمة، لا من أنجز المتكررة',
   'function:public.wb_audit_shared_tasks()': 'خطّاف v6_114 الذي يعرّفه v6_115: المهام المشاركة الآن',
   'function:public.wb_audit_people()': 'خطّاف v6_114 الذي يعرّفه v6_115: الاسم من ربط الحساب',
+  'function:public.wb_audit_card(wb_audit,boolean,int,jsonb)': 'v6_115 يغلّف نص v6_114 (المنقول إلى wb_audit_card_114) بحجب النسخ الخاصة',
+  'function:public.wb_audit_rows(jsonb)': 'v6_115 يغلّف نص v6_114 (المنقول إلى wb_audit_rows_114) كي لا يطابق البحث نسخة خاصة',
   'function:public.wb_audit_fill()': 'v6_115 يضيف بعد اشتقاق v6_114 نص النسخة المشاركة وأعمدة المشاركة',
 };
 

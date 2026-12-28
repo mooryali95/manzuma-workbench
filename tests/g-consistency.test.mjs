@@ -137,7 +137,7 @@ test('v6_115: التثبيت يجعله داخلياً في كيان المجل�
   const full = { ...baseFull(), features: { resources: true, governance: true, sharing: true }, orgs: [{ id: 'o1', name_ar: 'منظومة' }], resource_orgs: [] }; const store = fakeStore(full);
   Object.assign(full.councils[0], { org_id: 'o1' }); Object.assign(full.council_seats[0], { status: 'invited', individual_id: 'p2' });
   let reads = 0;
-  store.reload = async () => { reads++; full.resource_orgs = full.council_seats[0].status === 'confirmed' ? [{ id: 'r', org_id: 'o1', individual_id: 'p2', affiliation: 'internal', seat_prev: 'none' }] : []; };
+  store.reload = async () => { reads++; full.resource_orgs = full.council_seats[0].status === 'confirmed' ? [{ id: 'r', org_id: 'o1', individual_id: 'p2', affiliation: 'internal' }] : []; };
   await sa.setSeatStatus(store, full.councils[0], { no: 1, row: full.council_seats[0], person: full.individuals[1], status: 'invited' }, 'confirmed');
   assert.equal(reads, 1); assert.ok(store.writes.every(([, table]) => table === 'council_seats'), 'لا كتابة انتماء من الواجهة');
   assert.equal(full.individuals[1].affiliation, null); assert.equal(full.affiliation_log.length, 0);

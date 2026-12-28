@@ -10,7 +10,7 @@ import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات
 import { resourceRows, resourceFilters, scopedWhere, membershipPanel, bindMemberships, facetLine, wholeOrg } from '../components/resource-memberships.js';
 import { AFFILIATION, AFF_FILTER, affKey, affLabel, affNext, ENTITY_ROLES, ROLE_KEYS, KIND, kindKey, resourcesOn, listOf, resourceTaskIndex, whereLine, filterResources,
   affHistory, representatives, sectorsOf, dupCandidates, dupsOf, mergePlan } from '../resources-model.js';
-import { canEditResources, createResource, updateResource, setAffiliation, confirmedSeatsOf, toggleRole, mergeResource } from '../resources-actions.js';
+import { canEditResources, createResource, updateResource, setAffiliation, confirmedSeatsOf, toggleRole, mergeResource, mergeTies } from '../resources-actions.js';
 import { SEAT_STATES } from '../seats-model.js';
 import { openForm, confirm as confirmDlg } from '../components/modal.js';
 import { toastError } from '../components/toast.js';
@@ -279,10 +279,14 @@ function bindActions(root, store, router, k, rec, draw) {
       fields: [{ name: 'into', label: 'المورد الباقي', type: 'select', value: String(others[0].id),
         options: others.map(r => ({ value: String(r.id), label: `${r.name_ar}${dupIds.has(String(r.id)) ? ' · اسم مشابه · ' + r.id : ''}` })) }],
       confirmLabel: 'معاينة',
-      confirm: (d) => {
+      confirm: async (d) => {
         const into = others.find(r => String(r.id) === String(d.into));
         const plan = into && mergePlan(full, k, rec, into);
         if (!plan) return false;
+        /* ما يمنع الدمج يُقال قبل زر «ادمج»، لا بعده */
+        const ties = titled ? await mergeTies(store, rec) : [];
+        if (ties.length) { setTimeout(() => confirmDlg({ title: 'لا يُدمج بعد', message: `انقل هذه أولاً أو أزلها:\n${ties.map(t => '• ' + t).join('\n')}`, confirmLabel: 'افتح الملف',
+          onConfirm: () => { location.hash = hrefOf({ rt: 'ind', rid: rec.id, tab: 'works' }); } }), 50); return; }
         setTimeout(() => confirmDlg({ title: 'معاينة الدمج',
           message: `«${rec.name_ar}» ← «${into.name_ar}»: يُنقل ${plan.line}${plan.clash.length ? ' — تعارض: الاثنان في مقعدين بالمجلس نفسه' : ''}، ثم يُحذف «${rec.name_ar}» (قابل للتراجع).${titled ? '\nمهام كتبها غيرك وأُسندت إليه تبقى باسمه.' + (isOwner(store) ? '' : '\nوإن كانت له بيانات تواصل فلن تنتقل؛ يراها المالك.') : ''}`,
           confirmLabel: 'ادمج', danger: true,
