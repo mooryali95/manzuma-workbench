@@ -240,9 +240,12 @@ async function freshness(page) {
 async function searching(page) {
   await goto(page, '#admin?tab=log');
   const calls = () => page.evaluate(() => window.__log.calls.filter(c => c[0] === 'lines').length), c0 = await calls();
+  /* المهلة تُقاس داخل الصفحة بين آخر حرف وإرسال الطلب، فلا تتأثر بسرعة الجهاز الذي يشغّل الفحص */
+  await page.evaluate(() => { const c = window.__log.calls; document.addEventListener('input', () => { window.__typed = Date.now(); }, true); c.push = function (x) { if (x[0] === 'lines') window.__sent = Date.now(); return Array.prototype.push.call(this, x); }; });
   await page.locator('.lg-fp [data-q]').pressSequentially('البذرة الأولى', { delay: 25 });
-  await settle(page, 300); check(await calls() === c0, 'البحث ينتظر نصف ثانية بعد الكتابة');
   await page.getByText('لا نتيجة في آخر 7 أيام.').waitFor({ timeout: 3000 }).catch(() => {});
+  const gap = await page.evaluate(() => window.__sent - window.__typed);
+  check(gap >= 490, 'البحث ينتظر نصف ثانية بعد الكتابة', `${gap}ms`);
   check(await calls() === c0 + 1 && await page.evaluate(() => document.activeElement?.matches('[data-q]')), 'طلب واحد، والمؤشر باقٍ في الحقل', `${await calls() - c0}`);
   await page.getByText('ابحث في كل السجل').click(); await settle(page);
   const h = await hash(page);
