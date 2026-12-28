@@ -105,6 +105,11 @@ export function kit(base, failures) {
     await page.goto(`${base}/index.html${hash}`);
     await page.waitForSelector(wait, { timeout: 15000 });
     await page.waitForTimeout(300);
+    /* الوضع المحلي بلا مصادقة يعدّ كل حساب محرراً؛ والمنشور يمنع «المشاهد» من الكتابة (auth.canWrite). هذا مثله */
+    if (ACCOUNTS[as]?.role === 'viewer') {
+      await page.evaluate(() => { const { store, router } = window.__manzuma; Object.defineProperty(store, 'canWrite', { get: () => false }); router.refresh(); });
+      await page.waitForTimeout(350);
+    }
     return { ctx, page };
   }
   const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js', { paths: [ROOT, process.cwd()] });
