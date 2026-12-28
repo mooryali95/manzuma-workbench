@@ -261,6 +261,12 @@ export function renderItem(root, store, router, params = {}) {
     const a = e.target.closest('[data-a]')?.dataset.a; if (a) heroAct(a);
   });
   wireGears(hero, heroAct);
+  /* P3: من سطر المخطِّط في تبويب آخر أو صفحة أخرى: إلى الموضع نفسه مرة واحدة، بعد أن يضبط الموجّه أعلى الصفحة */
+  if (params.go) {
+    delete params.go;
+    try { history.replaceState(history.state, '', location.hash.replace(/([?&])go=[^&]*&?/, '$1').replace(/[?&]$/, '')); } catch { /* بلا تاريخ */ }
+    setTimeout(() => { if (hero.isConnected) page.showPlanner(tab); }, 80);
+  }
   /* C1: أفعال «يحتاج قرارك» (?act=close|reopen|open-plan) تُنفَّذ مرة ثم تُزال من الرابط */
   if (params.act) {
     const act = String(params.act);

@@ -60,6 +60,9 @@ export function createWorkTask(store, item, { title, assignee = '', due = '' } =
   return store.taskCreate({ title: String(title || '').trim().slice(0, 300), link_level: 'item', link_id: String(item.id), source: 'manual', confidence: 'confirmed',
     is_new: false, due_date: due || null, ...assigneeOf(store, assignee) });
 }
+/* ما يكتبه «تراجع»: مسؤول حُذف من الدليل يعود باسمه بلا معرّفه، وإلا رفضه المتجر وضاعت المهمة */
+const alive = (store, row) => (row.assignee_individual_id && !inDirectory(store.full, row.assignee_individual_id) ? { ...row, assignee_individual_id: null } : row);
+
 /* تعديل العنوان والمسؤول والموعد: يُكتب ما غيّره المستخدم وحده، فلا يُعاد اسم قديم فوق تعديل من جهاز آخر.
    يعيد دالة التراجع، أو null إن لم يتغيّر شيء */
 export async function editWorkTask(store, task, { title, assignee = '', due = '' } = {}) {
@@ -69,12 +72,12 @@ export async function editWorkTask(store, task, { title, assignee = '', due = ''
   if (!Object.keys(patch).length) return null;
   const before = Object.fromEntries(Object.keys(patch).map(k => [k, task[k] ?? null]));
   await store.taskUpdate(task.id, patch);
-  return async () => { if (find(store, task.id)) await store.taskUpdate(task.id, before); };
+  return async () => { if (find(store, task.id)) await store.taskUpdate(task.id, alive(store, before)); };
 }
 
 /* حذف مهمة؛ التراجع يعيد الصف نفسه بمعرّفه، فتبقى إشارة المتطلب إليها (council_reqs.task_id) */
 export async function removeTaskWithUndo(store, task) {
   const row = { ...task, source: dbSource(task) };
   await store.taskRemove(row.id);
-  return async () => { if (!find(store, row.id)) await store.taskCreate(row); };
+  return async () => { if (!find(store, row.id)) await store.taskCreate(alive(store, row)); };
 }

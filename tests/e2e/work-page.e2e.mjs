@@ -405,6 +405,7 @@ async function review(browser, w, h) {
   const lateC = await col('.gantt-legend .sw.blocked'), doneC = await col('.gantt-legend .sw.completed');
   check(await ms('m1') !== lateC && await ms('m2') === doneC, 'المعلم القادم ليس بلون المتأخر، والمتحقّق بلون المكتمل', J([await ms('m1'), await ms('m2')]));
   check(/◆\s*معلم/.test(await T(page, '.gantt-legend')), 'الدليل يذكر «◆ معلم»');
+  check(await page.$eval('.gantt-legend .sw.milestone', e => { const c = getComputedStyle(e); return c.borderTopWidth === '0px' && c.backgroundColor === 'rgba(0, 0, 0, 0)'; }), 'وعلامته ◆ وحدها بلا مربع');
   check((await page.$$eval('[data-wp-part="gantt"] .ph-kind', xs => xs.map(x => x.textContent))).join() === 'CMO', 'النوع المؤكد وحده يظهر');
   /* سطر المخطِّط */
   await page.locator('[data-planner-line]').click(); await page.waitForTimeout(500);
@@ -423,6 +424,35 @@ async function review(browser, w, h) {
   await go(page, '#item?id=pr'); if (!(await page.locator('[data-slot="left"]').evaluate(d => d.open))) await page.locator('[data-wp-sum="left"]').click();
   const hit = await page.evaluate(() => { const m = document.querySelector('[data-slot="left"] .wp-name a').closest('.wp-main'); m.scrollIntoView({ block: 'center' }); const r = m.getBoundingClientRect(), x = r.left + 12; return [r.top - 3, r.bottom + 2].map(y => !!document.elementFromPoint(x, y)?.closest('a')); });
   check(hit.every(Boolean), 'رابط العمل يُضغط من الصف كله', J(hit));
+  /* سطر المخطِّط من تبويب آخر أو من درج «القيادة»: الهدف في الشاشة والتركيز عليه */
+  const landed = (s) => page.evaluate(x => { const e = document.querySelector(x), t = e?.getBoundingClientRect(); return { y: t && Math.round(t.top), in: !!t && t.top >= 0 && t.bottom <= innerHeight, focus: document.activeElement === e, url: location.hash }; }, s);
+  await page.evaluate(d => Promise.all([1, 2, 3, 4, 5, 6].map(i => window.__manzuma.store.taskCreate({ title: 'فائتة ' + i, link_level: 'item', link_id: 'il', source: 'manual', confidence: 'confirmed', is_new: false, due_date: d }))), day(-3));
+  await go(page, '#item?id=il&tab=plan'); await page.locator('[data-planner-line]').click(); await page.waitForTimeout(600);
+  let l = await landed('#wp-plan-late'); check(l.in && l.focus && !/go=|tab=plan/.test(l.url), 'ومعه مهام فائتة كثيرة: المجموعة في الشاشة والتركيز عليها', J(l));
+  await go(page, '#item?id=ig'); await page.locator('[data-planner-line]').click(); await page.waitForTimeout(600);
+  l = await landed('[data-wp-part="planner"] > summary'); check(l.in && l.focus && /tab=plan/.test(l.url) && !/go=/.test(l.url), 'ومن «نظرة» إلى «خطة المخطِّط» مفتوحة في الشاشة', J(l));
+  {
+    const o = await open(browser, { w, h, mode: 'lead', seed: { project_phases: phases, tasks }, hash: '#item?id=ig' }), q = o.page;
+    await go(q, '#today?dr=w:ig'); await q.locator('[data-dd-work] [data-planner-line]').click(); await q.waitForTimeout(800);
+    const r = await q.evaluate(() => { const d = document.querySelector('[data-wp-part="planner"]'), t = d?.firstElementChild.getBoundingClientRect(); return { open: d?.open, in: !!t && t.top >= 0 && t.bottom <= innerHeight, url: location.hash }; });
+    check(r.open && r.in && /id=ig/.test(r.url), 'ومن درج «القيادة» كذلك', J(r)); await o.ctx.close();
+  }
+  /* إعادة فتح منجزة بحفظ بطيء: خانتها فارغة من أول لحظة */
+  await go(page, '#item?id=il&tab=plan');
+  const doneId = await page.evaluate(async () => { const s = window.__manzuma.store, t = s.full.tasks.find(x => x.title === 'فائتة 1'); await s.taskUpdate(t.id, { done: true, done_at: new Date().toISOString() }); return t.id; });
+  await go(page, '#item?id=il'); await go(page, '#item?id=il&tab=plan');
+  const dn = page.locator(`[data-wt-tick="task:${doneId}"]`); if (!(await dn.isVisible())) await page.locator('[data-wp-mine] details > summary').last().click();
+  await page.evaluate(() => { const a = window.__manzuma.store.adapter, up = window.__up2 = a.update.bind(a); a.update = async (...x) => { await new Promise(r => setTimeout(r, 900)); return up(...x); }; });
+  await dn.click(); await page.waitForTimeout(300); const mid = await page.locator(`[data-wt-tick="task:${doneId}"]`).evaluateAll(x => x.map(b => b.checked));
+  check(mid.every(c => !c), 'إعادة الفتح بحفظ بطيء: الخانة فارغة أثناءه', J(mid)); await page.waitForTimeout(900);
+  await page.evaluate(() => { window.__manzuma.store.adapter.update = window.__up2; });
+  /* المسؤول من جدول الأعمال هو نفسه في صفحة العمل */
+  await go(page, '#board?lens=table'); const cell = page.locator('[data-wt-row="po"] [data-wt-edit="owner"]'); await cell.waitFor();
+  check(await cell.inputValue() === 'أحمد العمري', 'الجدول يعرض المسؤول كما في صفحة العمل', await cell.inputValue());
+  await cell.fill('سارة الأحمد'); await cell.press('Tab'); await toast(page, 'سارة الأحمد');
+  const own = () => page.evaluate(() => { const x = window.__manzuma.store.full.products.find(y => y.id === 'po'); return [x.owner ?? null, x.orbit_owner ?? null]; });
+  check(J(await own()) === J(['سارة الأحمد', 'سارة الأحمد']), 'والتغيير منه يصل إلى الصفحة', J(await own()));
+  await undo(page); check(J(await own()) === J([null, 'أحمد العمري']), 'و«تراجع» يعيد الاثنين', J(await own()));
   /* المسؤول */
   await go(page, '#item?id=po');
   check((await T(page, '.it-hero .it-chips')).includes('المسؤول') && !(await T(page, '.it-hero .it-chips')).includes('تحته'), 'منتج بلا أعمال: لا «0 أعمال تحته»', await T(page, '.it-hero .it-chips'));

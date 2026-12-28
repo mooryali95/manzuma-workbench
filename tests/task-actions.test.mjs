@@ -75,3 +75,13 @@ test('تعديل الموعد وحده لا يعيد اسماً قديماً، �
   await undo(); assert.deepEqual(row(), ['جديد', '2027-01-01']);
   assert.equal(await editWorkTask(s, s.full.tasks[0], { title: ' جديد ', due: '2027-01-01' }), null);
 });
+test('«تراجع» بعد حذف المهمة أو تغيير مسؤولها يعمل ولو حُذف المسؤول السابق من الدليل', async () => {
+  const s = build([{ ...R }, { ...R, id: 'e' }], { taskPriority: true, taskStart: true, governance: true });
+  s.full.individuals[0].deleted_at = '2026-01-01';
+  const t = (id) => { const x = s.full.tasks.find(y => y.id === id); return [x?.assignee, x?.assignee_individual_id ?? null]; };
+  const back = await removeTaskWithUndo(s, s.full.tasks[0]);
+  await back(); assert.deepEqual(t('r'), ['سارة', null]);
+  const e = s.full.tasks.find(x => x.id === 'e'), undo = await editWorkTask(s, { ...e }, { title: e.title, assignee: 'منى', due: e.due_date });
+  assert.equal(t('e')[0], 'منى');
+  await undo(); assert.deepEqual(t('e'), ['سارة', null]);
+});

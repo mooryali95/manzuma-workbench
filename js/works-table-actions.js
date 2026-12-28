@@ -36,10 +36,11 @@ export function units(store, plan) {
   for (const s of plan.steps) {
     if (!FIELD_PATCH[s.field]) continue;
     const table = s.field === 'due' ? 'project_phases' : s.table, id = s.field === 'due' ? s.phaseId : s.id;
+    const to = s.was ? { owner: s.after || null, orbit_owner: s.after || null } : FIELD_PATCH[s.field](s.after), back = s.was || FIELD_PATCH[s.field](s.before);
     out.push({ kind: s.field, table, ids: [id],
-      ...(s.field === 'pf' || s.field === 'line' ? { check: (seen) => unmoved(store, { table, id, patch: FIELD_PATCH[s.field](s.after) }, seen) } : {}),
-      run: () => { writeRow(store, table, id); return store.actUpdate(table, id, FIELD_PATCH[s.field](s.after), LABEL[s.field]); },
-      undo: () => { writeRow(store, table, id); return store.actUpdate(table, id, FIELD_PATCH[s.field](s.before), 'تراجع: ' + LABEL[s.field]); } });
+      ...(s.field === 'pf' || s.field === 'line' ? { check: (seen) => unmoved(store, { table, id, patch: to }, seen) } : {}),
+      run: () => { writeRow(store, table, id); return store.actUpdate(table, id, to, LABEL[s.field]); },
+      undo: () => { writeRow(store, table, id); return store.actUpdate(table, id, back, 'تراجع: ' + LABEL[s.field]); } });
   }
   return out;
 }

@@ -77,7 +77,8 @@ export function workRows(full = {}, works = [], { home = () => ({}), verdict = (
       pfId: pf ? S(pf.id) : '', portfolio: pf ? (pf.name_ar || pf.name || '') : '',
       councilId: c ? S(c.id) : (h.councilId != null ? S(h.councilId) : ''), council: c ? fixCouncilName(c.name_ar || c.name) : '',
       track: pf ? trackLabel(pf, { council: c }) : '',   /* T3: «نمو · المجلس التنفيذي» */
-      owner: S(w.owner || w.orbit_owner || ''), ownerField: S(w.owner || ''), pfOverride: S(w.portfolio_override_id || ''), lineId: S(w.parent_id || ''),
+      owner: S(w.orbit_owner || w.owner || ''), ownerField: S(w.orbit_owner || w.owner || ''),   /* المسؤول كما تعرضه صفحة العمل */
+      ownerWas: w.orbit_owner ? { owner: w.owner || null, orbit_owner: w.orbit_owner } : null, pfOverride: S(w.portfolio_override_id || ''), lineId: S(w.parent_id || ''),
       status: w.status === 'paused' ? 'paused' : w.status === 'archived' ? 'archived' : 'active',
       verdict: v, verdictText: verdictLabel ? verdictLabel(w) : v,
       next: next ? next.name : '', nextMilestone: !!next?.milestone, due: next ? next.date : '', dueId: next ? next.id : '', late: !!next?.late,
@@ -97,7 +98,8 @@ const shown = (field, v, names = {}) => {
 
 /**
  * editPlan(rows, field, value, { names, archive }) → { field, value, steps, items, summary, empty, sensitive }
- *  steps: [{ table, id, field, before, after, phaseId? }] لما يتغيّر فعلاً (الصفوف بلا كتابة تُتخطى وتُعدّ)
+ *  steps: [{ table, id, field, before, after, phaseId?, was? }] لما يتغيّر فعلاً (الصفوف بلا كتابة تُتخطى وتُعدّ)
+ *  was: حقلا المسؤول كما كانا، لعمل له مسؤول في المدار: يُكتبان معاً ويعودان معاً
  *  items: [{ head, plus, minus }] لـ confirmDiff
  */
 export const PF_DENIED = 'المحفظة المختارة خارج ما تملك الكتابة فيه في هذا المستوى';
@@ -115,7 +117,7 @@ export function editPlan(rows = [], field, value, { names = {}, archive = false,
     if (f === 'due' && !r.dueId) { skipped++; continue; }
     const before = current(r, f);
     if (S(before) === after) { same++; continue; }
-    steps.push({ table: f === 'due' ? 'project_phases' : r.table, id: r.id, field: f, before, after, ...(f === 'due' ? { phaseId: r.dueId } : {}) });
+    steps.push({ table: f === 'due' ? 'project_phases' : r.table, id: r.id, field: f, before, after, ...(f === 'due' ? { phaseId: r.dueId } : {}), ...(f === 'owner' && r.ownerWas ? { was: r.ownerWas } : {}) });
     items.push({ head: r.title, plus: [`${FIELD_AR[f]}: ${shown(f, after, names)}`], minus: [`${FIELD_AR[f]}: ${shown(f, before, names)}`] });
   }
   const verb = archive ? 'أرشفة' : `تغيير ${FIELD_AR[f]}`;

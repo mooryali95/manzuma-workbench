@@ -155,7 +155,7 @@
 .gantt-legend-item .sw.in_progress{ background:var(--warn); }
 .gantt-legend-item .sw.not_started{ background:rgba(0,0,0,0.06); border:1px dashed rgba(0,0,0,0.3); }
 .gantt-legend-item .sw.blocked    { background:var(--danger); }
-.gantt-legend-item .sw.milestone  { display:grid; place-items:center; color:var(--ink-2); }
+.gantt-legend-item .sw.milestone  { display:inline-grid; place-items:center; width:auto; height:auto; border:0; background:none; line-height:1; color:var(--ink-2); }
 
 /* Phase add row */
 .gantt-add-phase{

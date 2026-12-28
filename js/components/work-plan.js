@@ -106,13 +106,13 @@ const div = () => document.createElement('div');
 function section(host, name) { const s = document.createElement('section'); s.className = 'card wp-card'; s.setAttribute(name, ''); return host.appendChild(s); }
 
 /* ─── الصفوف ─── */
-const busy = new Set();   /* ما يُحفظ الآن: خانته معلّمة وإن أُعيد الرسم */
-const tickHtml = (r, label, checked = false) => `<label class="wp-tick"><input type="checkbox" data-wt-tick="${attr(r.key)}"${checked || busy.has(r.key) ? ' checked' : ''} aria-label="${attr(label)}"></label>`;
+const busy = new Map();   /* ما يُحفظ الآن وما ستصير إليه خانته: تبقى كذلك وإن أُعيد الرسم */
+const tickHtml = (r, label, checked = false) => `<label class="wp-tick"><input type="checkbox" data-wt-tick="${attr(r.key)}"${busy.get(r.key) ?? checked ? ' checked' : ''} aria-label="${attr(label)}"></label>`;
 const tickLabel = (r) => `أنجزت: ${KIND_WORD[r.kind]} «${nm(r.name)}»`;
 const mayTick = (p, r) => !r.plan && r.slot !== 'ready' && (r.kind === 'task' ? p.mayTask : ['phase', 'milestone', 'action'].includes(r.kind) && p.mayPlan);
 const lockHtml = '<span class="wp-lock" role="img" aria-label="لك وحدك" title="لك وحدك">🔒</span>';
 function rowHtml(p, r) {
-  const name = r.key.startsWith('work:') ? `<a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(nm(r.name))}</a>` : esc(nm(r.name));
+  const name = r.key.startsWith('work:') ? `<a href="#item?id=${attr(encodeURIComponent(r.id))}"${r.title ? ` title="${attr(r.title)}"` : ''}>${esc(nm(r.name))}</a>` : esc(nm(r.name));
   return `<li class="wp-row" data-wp-row="${attr(r.key)}"${r.slot === 'late' ? ' data-late' : ''}>${mayTick(p, r) ? tickHtml(r, tickLabel(r)) : ''}
     <span class="wp-main"><span class="wp-name">${KIND_WORD[r.kind]}: ${name}${r.own ? ' ' + lockHtml : ''}</span><small${r.title ? ` title="${attr(r.title)}"` : ''}>${esc(nm(r.small))}</small></span></li>`;
 }
@@ -240,13 +240,13 @@ async function tick(p, box) {
     if (!x) return;
     if (x.is_milestone) box.checked = false;   /* يسأل أولاً، ويُعلَّم بعد الحفظ */
     let first = true;
-    busy.add(key);   /* حفظ بطيء ونقرة ثانية: كتابة واحدة وسطر سجل واحد */
+    busy.set(key, true);   /* حفظ بطيء ونقرة ثانية: كتابة واحدة وسطر سجل واحد */
     let ok = false;
     try { ok = await donePhase(p.store, p.item, x, { onDone: () => { p.router.refresh(); first ? move() : back(); first = false; } }); }
     finally { busy.delete(key); if (!ok && !x.is_milestone) repaint(p.id); }
     return;
   }
-  busy.add(key);
+  busy.set(key, box.checked);
   let first = true;
   const after = () => { repaint(p.id); if (!first) back(); first = false; };   /* الثانية بعد «تراجع» */
   try {
