@@ -67,6 +67,8 @@ export const SUPABASE_ONLY = {
   saveOrbitStages: 'مراحل المدار تُحفظ بالخادم؛ محلياً من الإعداد',
 };
 export const LOCAL_ONLY = {
+  localUserId: 'هوية المستخدم المحلي (mw-local-access)؛ على الخادم تأتي من الدخول (store.auth)',
+  mergeFollow: 'على الخادم داخل wb_merge_councils (v6_115)',
   importLegacyBaselines: 'ترحيل baselines المحلية القديمة؛ wb_baselines أُزيل من الخادم في v6_91 بعد ترحيله',
   localIsOwner: 'محاكاة دور المالك للدورات والروابط في الوضع المحلي فقط',
   localCanWriteCouncil: 'محاكاة سياسة الكتابة على المجلس (RLS) في الوضع المحلي؛ الخادم يفرضها بنفسه',

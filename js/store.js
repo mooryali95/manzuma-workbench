@@ -154,7 +154,7 @@ export class Store {
   }
 
   /* ─── v6.74: مدير المشروع على مستوى العمل ─── */
-  get myUserId() { return this.auth?.user?.id ?? (this.auth ? null : pm.LOCAL_USER); }
+  get myUserId() { return this.auth?.user?.id ?? (this.auth ? null : this.adapter?.localUserId?.() ?? pm.LOCAL_USER); }
   get itemMembers() { return this._itemMembers || []; }
   isPmOf(itemId) { return pm.isPmOf(this.itemMembers, this.myUserId, itemId); }
   canEditItem(itemId) { return pm.canEditItem({ canWrite: this.canWrite, isProposer: this.isProposer, rows: this.itemMembers, userId: this.myUserId }, itemId); }
@@ -1267,9 +1267,11 @@ export class Store {
           r.council_id = dst; moved++;
         }
       }
+      await this.adapter.mergeFollow?.(src, dst);   /* v6_115: المجلس المتابع ينتقل مع الدمج */
       await this.adapter.update('councils', src, del);
       Object.assign(s, del);
     }
+    if (sharingOn(this.full)) await this.reload().catch(softFail('merge:reload'));   /* المتابعة والانتماء ينقلهما الخادم */
     if (this.councilId === src) { this.councilId = dst; prefs.set(COUNCIL_KEY, dst); }
     sweepTrash(this.full);
     this.emit();

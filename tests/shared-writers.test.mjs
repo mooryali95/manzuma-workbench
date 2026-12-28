@@ -83,3 +83,15 @@ test('الاستعادة: الانتماء قبل المقاعد، والحسا�
   assert.equal(snap.products[0].follow_prev_id, 'c9', 'لا يعدّل المدخل');
   assert.ok(newRealtimeTables({ sharing: true }).includes('wb_person_accounts') && !newRealtimeTables({}).includes('wb_person_accounts'));
 });
+
+/* ─── الفحص عند التحميل ─── */
+const fakeClient = (reply) => { const asked = []; const q = (table) => { let sel = ''; const b = new Proxy(function () {}, { get: (_t, k) => k === 'then' ? (ok, no) => Promise.resolve(reply(table, sel) || { data: [], error: null, count: 0 }).then(ok, no) : (...a) => { if (k === 'select') { sel = a[0]; asked.push(table + ':' + sel); } return b; } }); return b; };
+  return { asked, from: q, rpc: () => q('rpc') }; };
+test('الفحص: بلا v6_115 العلم مطفأ ولا تُقرأ الحسابات؛ وفشل قراءة الحسابات لا يطفئ العلم', async () => {
+  const load = async (reply) => { const a = new SupabaseAdapter(); a.client = fakeClient(reply); return [await a.loadAll(), a]; };
+  const missing = { data: null, error: { code: '42703', message: 'column does not exist' } };
+  let [f, a] = await load((t, s) => (t === 'wb_tasks' && /share_person_id/.test(s) ? missing : null));
+  assert.equal(f.features.sharing, false); assert.equal(f.features.governance, true); assert.deepEqual(f.person_accounts, []); assert.ok(!a.client.asked.some(x => x.startsWith('wb_person_')));
+  [f, a] = await load((t) => (t === 'wb_person_accounts' ? { data: null, error: { code: '42P01', message: 'x' } } : null));
+  assert.deepEqual([f.features.sharing, f.person_accounts, f.features.governance], [true, [], true]); assert.ok(!a.client.asked.some(x => x.startsWith('wb_person_contacts')));
+});

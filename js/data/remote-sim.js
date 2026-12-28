@@ -11,6 +11,7 @@ const WRITES = new Set(['create', 'update', 'remove', 'upsertOrder', 'addMember'
   'removeFormationEntity', 'recordDecision', 'purge', 'setSetting', 'mergeCouncils', 'fetchRow', 'findDecision', 'findDefaultLine', 'importSnapshot', 'saveFinance', 'fetchFinance',
   /* v6.90 (م6): اللقطات وخطوط الأساس كتابات على الخادم */
   'captureSnapshot', 'captureSnapshotQueued', 'proposeBaseline', 'approveBaseline', 'rejectBaseline', 'setVarianceTolerance',
+  'savePersonContact', 'linkAccount', 'unlinkAccount', 'addPersonIn', 'personContact',
   'importLegacyBaselines', 'backfillSnapFin', 'sealSnapHealth']);
 const LOG = 'mw-remote-log';
 

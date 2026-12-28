@@ -197,6 +197,7 @@ const ASSETS = [
   '/js/data/adapter.js',
   '/js/data/clickup-adapter.js',
   '/js/data/local-adapter.js',
+  '/js/data/local-sharing.js',
   '/js/data/outbox-adapter.js',
   '/js/data/realtime-tables.js',
   '/js/data/remote-sim.js',

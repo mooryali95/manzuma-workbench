@@ -187,6 +187,8 @@ export const SENSITIVE_REASON = {
   baseline: 'اقتراح خط الأساس واعتماده ورفضه تحتاج اتصالاً',   /* v6.90 (م6) */
   bulk:     'الأفعال الجماعية في «الطابور» تحتاج اتصالاً — أعد المحاولة حين يعود الاتصال',   /* L6 */
   archive:  'الأرشفة من جدول الأعمال تحتاج اتصالاً — أعد المحاولة حين يعود الاتصال',   /* R5 */
+  contact:  'بيانات التواصل تحتاج اتصالاً، ولا تُحفظ على هذا الجهاز',   /* v6_115 */
+  person:   'إضافة فرد داخل كيان تحتاج الاتصال.',
   other:    'هذا الإجراء يحتاج اتصالاً'
 };
 export const isSensitive = (kind) => Object.prototype.hasOwnProperty.call(SENSITIVE_REASON, kind);
@@ -210,6 +212,7 @@ export const SENSITIVE_METHODS = {
   /* v6.90 (م6): خطوط الأساس أفعال حساسة؛ الالتقاط وحده يُطابَر (op: snap_capture) */
   proposeBaseline: 'baseline', approveBaseline: 'baseline', rejectBaseline: 'baseline',
   setVarianceTolerance: 'settings', importLegacyBaselines: 'other', backfillSnapFin: 'other',
+  savePersonContact: 'contact', linkAccount: 'access', unlinkAccount: 'access', addPersonIn: 'person',   /* v6_115: لا يُحفظ رقم ولا بريد على الجهاز */
   sealSnapHealth: 'other'   /* v6.105 (م7): الحكم يمثّل لحظة حسابه؛ لا يُؤجَّل */
 };
 
