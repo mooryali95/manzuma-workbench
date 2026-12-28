@@ -120,6 +120,22 @@ try {
   assert.ok(r.some(x => x.new_row?.merged_into === 'c2' && x.ev === 'move'));
   ok('المكان يبقى بعد الأرشفة والنقل والحذف والدمج، والمجلس الفعلي يغلب المكتوب');
 
+  /* ─── ربط مجلس بكيان آخر، وأسماء ما يشير إليه السجل ─── */
+  m = await maxId(); await as(1);
+  await run("insert into wb_council_orgs(id,org_id,council_id,role,valid_from,source) values('co1','o2','c1','founding','2026-12-01','manual')"); await run("update wb_council_orgs set deleted_at=now() where id='co1'");
+  r = await raw(m);
+  assert.deepEqual(r.map(x => [x.ev, x.name, x.o, x.c]), [['add', 'كيان ب', 'o1', 'c1'], ['delete', 'كيان ب', 'o1', 'c1']], 'الربط تحت كيان المجلس نفسه، وباسم الكيان المربوط');
+  await as(1);
+  assert.ok((await lines({ node: { b: 'place', o: 'o1', c: 'c1' } })).some(x => x.table === 'wb_council_orgs'));
+  assert.ok(!(await summary()).tree.some(t => t[1] === 'o2' && t[2] === 'c1'), 'ولا عقدة لمجلس تحت كيان ليس كيانه');
+  await root_();   /* الجداول تُكتب بدوالها؛ والمطلوب هنا اسم المشار إليه */
+  await run(`insert into wb_annual_plans(id,year,org_id,purpose) values('ap1',2027,'o1','خطة'),('ap2',2027,null,'خطة أخرى'); insert into wb_annual_targets(id,year,plan_id,title,unit,goal) values('at0',2027,'ap1','إيرادات الكيان','ر.س',10);
+    insert into wb_annual_links(id,year,plan_id,target_id) values('al1',2027,'ap2','at0'); insert into wb_entities(id,name) values('en1','وزارة'); insert into wb_assessments(id,target_type,target_id) values('as1','entity','en1');`);
+  await as(1);
+  const refs = Object.fromEntries((await events()).filter(x => ['wb_annual_links', 'wb_assessments'].includes(x.table)).map(x => [x.table, x.refs.target_id]));
+  assert.deepEqual(refs, { wb_annual_links: [null, 'إيرادات الكيان'], wb_assessments: [null, 'وزارة'] });
+  ok('ربط المجلس في مكانه وباسم الكيان، والهدف والجهة بأسمائهما');
+
   /* ─── الخصوصية ─── */
   await as(4);
   await run(`insert into wb_tasks(id,owner_id,title,link_level,link_id,assignee) values('t-priv','${uid(4)}','MARKERX اتصل','item','i1','MARKERX');

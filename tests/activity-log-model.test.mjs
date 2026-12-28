@@ -115,6 +115,12 @@ test('مجلسان بالاسم نفسه في كيانين: الكيان يظه�
   assert.deepEqual([...M.contextOf(one, [['c1', ['المجلس التنفيذي — منظومة', 'منظومة']], ['c2', ['المجلس التنفيذي — رواد', 'رواد']]]).dup].sort(), ['c1', 'c2']);
 });
 
+test('ربط مجلس بكيان: الكيان المربوط بالاسم، ولا يُقرأ إضافة كيان', () => {
+  const link = { table: 'wb_council_orgs', place: ['منظومة', 'المجلس التنفيذي', null, null] };
+  is({ ...link, ev: 'add', action: 'INSERT', name: 'رواد', d: { org_id: [null, 'o2'], role: [null, 'founding'] } }, 'أضاف المالك ربط مجلس بكيان «رواد»');
+  is({ ...link, ev: 'delete', name: null, d: { deleted_at: [null, AT] } }, 'نقل المالك ربط كيان بـ«المجلس التنفيذي» إلى المحذوفات');
+});
+
 test('السجل لا يُعدّ مرافقاً لنفسه: دمج، وسحب سؤال، ومركز الصلاحيات', () => {
   is({ ev: 'move', table: 'wb_councils', name: 'مجلس مكرر', d: { merged_into: [null, 'c1'] }, refs: { merged_into: [null, 'المجلس التنفيذي'] }, n: 3, n_all: 3, kinds: { wb_councils: 2, wb_portfolios: 1 }, evs: { move: 3 } },
     'دمج المالك «مجلس مكرر» في «المجلس التنفيذي»، ومعه محفظة واحدة');

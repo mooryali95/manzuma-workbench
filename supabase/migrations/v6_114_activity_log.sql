@@ -241,6 +241,7 @@ BEGIN
 
   -- (هـ) المكان: عمل ← مفهوم ← محفظة ← مجلس ← كيان
   v_org := r ->> 'org_id'; v_cn := r ->> 'council_id';
+  IF t = 'wb_council_orgs' THEN v_org := NULL; END IF;   -- الكيان المربوط ليس مكان المجلس: مكانه كيانه هو
   IF t <> 'wb_brands' THEN v_pf := r ->> 'portfolio_id'; END IF;
   CASE t WHEN 'wb_orgs' THEN v_org := a.row_id; WHEN 'wb_councils' THEN v_cn := a.row_id;
          WHEN 'wb_portfolios' THEN v_pf := a.row_id; WHEN 'wb_concepts' THEN v_ct := a.row_id;
@@ -303,6 +304,7 @@ BEGIN
     a.name := left(coalesce(r ->> 'name_ar', r ->> 'name', r ->> 'title', r ->> 'outcome', r ->> 'label_ar', r ->> 'label',
       CASE WHEN t IN ('wb_council_seats','wb_resource_orgs','wb_formation_members') THEN wb_audit_name('wb_individuals', r ->> 'individual_id') END,
       CASE WHEN t = 'wb_formation_entities' THEN wb_audit_name('wb_entities', r ->> 'entity_id') END,
+      CASE WHEN t = 'wb_council_orgs' THEN wb_audit_name('wb_orgs', r ->> 'org_id') END,
       CASE WHEN t IN ('wb_brand_orgs','wb_brand_stages') THEN wb_audit_name('wb_brands', r ->> 'brand_id') END,
       CASE WHEN t = 'wb_assessments' THEN wb_audit_name(CASE r ->> 'target_type' WHEN 'individual' THEN 'wb_individuals' ELSE 'wb_entities' END, r ->> 'target_id') END,
       CASE WHEN a.branch = 'access' THEN coalesce(r ->> 'email', wb_audit_user(a.subject)) END,
@@ -514,7 +516,8 @@ BEGIN
       x := (SELECT s.label FROM wb_orbit_stages s WHERE s.key = x); y := (SELECT s.label FROM wb_orbit_stages s WHERE s.key = y);
     ELSIF tb = 'any' THEN
       SELECT max(wb_audit_name(z, x)), max(wb_audit_name(z, y)) INTO x, y
-        FROM unnest(ARRAY['wb_items','wb_councils','wb_portfolios','wb_concepts','wb_brands','wb_orgs','wb_individuals']) z;
+        FROM unnest(ARRAY['wb_items','wb_councils','wb_portfolios','wb_concepts','wb_brands','wb_orgs','wb_individuals',
+          'wb_entities','wb_annual_targets']) z;
     ELSIF tb IS NOT NULL THEN x := wb_audit_name(tb, x); y := wb_audit_name(tb, y);
     ELSE CONTINUE; END IF;
     IF coalesce(x, y) IS NOT NULL THEN refs := refs || jsonb_build_object(k, jsonb_build_array(x, y)); END IF;
