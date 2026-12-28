@@ -38,7 +38,7 @@ import { DAY_NAMES } from './brief-schedule.js';
 export const HIDDEN = new Set(['id','sort_order','created_at','created_by','template_id','plan_id','mi_meeting_id',
   'key','auto_kind','close_sync','red_since','score','imported_from','snap_id','self_approved','supersedes_id','superseded_by','superseded_at',
   'ruya_project_id','ruya_risk_id','ruya_company_id','ruya_change_order_id','table_name','target_table','record_id','entity_key',
-  'affiliation_at','seat_prev','follow_prev_id','merge_src','moved','by','seq',
+  'affiliation_at','follow_prev_id','merge_src','moved','by','seq',
   'status_at','spent_updated_at','imported_at','synced_at','last_used_at','last_ok_at','last_seen','hits','fail_count','is_new','confidence',   /* ضجيج الترحيل: يصل مع الإضافة والحذف */
   'applied','ack_pending','provider','has_summary','summary_preview','suggested_entity','tag']);
 export const isHidden = (k) => k !== 'contracted_by' && (HIDDEN.has(k) || /_(batch|by|prev_status)$/.test(k));
@@ -307,10 +307,10 @@ const REF_KEYS = new Set(['parent_id', 'parent_item_id', 'item_id', 'born_from_i
 /* ومعرّفات لا يعيد لها اسماً */
 const LINKED = new Set(['seat_gap_id', 'decision_id', 'workshop_id', 'task_id', 'linked_bot_entity_id', 'planner_project_id', 'contracted_by']);
 /* أعمدة v6_115: معرّفات لا يعيد الخادم أسماءها، فتُقرأ من بيانات المنصة المحمّلة عند المالك */
-const LIVE_REF = { responsible_id: 'individuals', team_ids: 'individuals', share_person_id: 'individuals', follow_council_id: 'councils', phase_id: 'phases' };
+const LIVE_REF = { responsible_id: 'individuals', team_ids: 'individuals', share_person_id: 'individuals', follow_council_id: 'councils', phase_id: 'project_phases' };
 let live = {};
 export function useRefs(full = {}) {
-  live = Object.fromEntries(['individuals', 'councils', 'phases'].map(k => [k, new Map((full[k] || []).map(x => [x.id, x.name_ar || x.name || '']))]));
+  live = Object.fromEntries(['individuals', 'councils', 'project_phases'].map(k => [k, new Map((full[k] || []).map(x => [x.id, x.name_ar || x.name || '']))]));
 }
 const liveName = (key, id) => { const n = live[LIVE_REF[key]]?.get(id); return n ? fixCouncilName(n) : LOST_REF; };
 const MONEY = new Set(['budget', 'spent', 'value_amount']);

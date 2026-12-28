@@ -311,9 +311,11 @@ test('v6_115: ربط الحساب صلاحية بجملتها، والتواصل
   const k = c({ ev: 'edit', table: 'wb_person_contacts', branch: 'people', name: 'سالم', d: { phone: [null, W] } });
   assert.match(M.describe(k).full, /هاتف بيانات تواصل «سالم»$/);
   assert.equal(M.diffRows(k)[0].withheld, true);
-  M.useRefs({ councils: [{ id: 'c1', name_ar: 'المجلس التنفيذي' }], individuals: [{ id: 'p1', name_ar: 'سالم' }, { id: 'p2', name_ar: 'سارة' }], phases: [] });
+  M.useRefs({ councils: [{ id: 'c1', name_ar: 'المجلس التنفيذي' }], individuals: [{ id: 'p1', name_ar: 'سالم' }, { id: 'p2', name_ar: 'سارة' }], project_phases: [{ id: 'ph1', name_ar: 'الاختبار' }] });
   const r = M.diffRows(c({ table: 'wb_items', d: { follow_council_id: [null, 'c1'], team_ids: [[], ['p1', 'p2']], responsible_id: ['gone', 'p1'] } }));
   assert.deepEqual(r.map(x => [x.label, x.before, x.after]).sort(), [['الفريق', 'بلا فريق', 'سالم، سارة'], ['المجلس المتابع', 'فارغ', 'المجلس التنفيذي'], ['المسؤول', 'سجل محذوف', 'سالم']].sort());
+  const [ph] = M.diffRows(c({ table: 'wb_tasks', d: { phase_id: [null, 'ph1'] } }));
+  assert.equal(ph.after, 'الاختبار', 'اسم المرحلة من project_phases');
   /* نسخة خاصة ثم مشاركة: يظهر نص المشاركة وحده */
   const [t] = M.diffRows(c({ table: 'wb_tasks', d: { title: [W, 'عنوان مشترك'] } }));
   assert.deepEqual([t.before, t.after, t.withheld], ['نص لم يُحفظ', 'عنوان مشترك', false]);
