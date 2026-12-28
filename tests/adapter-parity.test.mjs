@@ -63,6 +63,7 @@ export const SUPABASE_ONLY = {
   sendReport: 'البلاغات جدول خادمي',
   setReportStatus: 'البلاغات جدول خادمي',
   mergeCouncils: 'دمج المجالس دالة خادمية ذرّية (RPC)',
+  scoped: 'معرّف العملية الواحدة لـ«سجل المنصة»، والسجل خادمي',
   saveOrbitStages: 'مراحل المدار تُحفظ بالخادم؛ محلياً من الإعداد',
 };
 export const LOCAL_ONLY = {

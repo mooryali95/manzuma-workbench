@@ -21,7 +21,7 @@ const force = new Set();   /* قرار المالك في الصفوف الملت
 const uidBatch = () => `imp_${riyadhToday().replace(/-/g, '')}_${Math.random().toString(36).slice(2, 7)}`;
 const makeId = (p) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 
-const run = (store, ops) => inOneOp(store.adapter, () => runOps(store, ops));   /* عملية واحدة في السجل */
+const run = (store, ops) => inOneOp(store, (s) => runOps(s, ops));   /* عملية واحدة في السجل */
 async function runOps(store, ops) {
   const done = [];
   for (const o of ops) {
@@ -31,7 +31,7 @@ async function runOps(store, ops) {
   }
   return done.length;
 }
-const undoBatch = (store, batch) => store.withBatch(() => run(store, undoOps(store.full, batch)));
+const undoBatch = (store, batch) => store.withBatch((s) => run(s, undoOps(store.full, batch)));
 
 function rowHtml(m) {
   const segs = (m.row.segs || []).map(([k, f, t]) => { const d = spanDates(PLAN_2027.year, f, t);

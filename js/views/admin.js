@@ -31,6 +31,7 @@ import { viewAccess } from '../components/cockpit.js';
 import { seesPortfolios } from '../visible-works.js';
 import { isDone as isDoneWork } from '../health-model.js';
 import { exportBackup, importBackup, pinBaseline, toggleFlat, govOpeners } from '../components/data-tools.js';
+import { inOneOp } from '../one-op.js';
 
 /* حالة الوحدة: التحديد (kind:id) والبحث لكل تبويب */
 const sel = new Map();          /* key → { kind, id, table } */
@@ -463,7 +464,7 @@ function bulkRetag(ctx, groups, after) {
     confirm: async (d) => {
       try {
         let n = 0;
-        for (const g of works) for (const id of g.ids) { await store.actUpdate(g.table, id, { parent_id: d.line }); n++; }
+        await inOneOp(store, async (s) => { for (const g of works) for (const id of g.ids) { await s.actUpdate(g.table, id, { parent_id: d.line }); n++; } });
         toastSuccess(`غُيّر خط ${count(n, 'work')}`);
         after();
       } catch (e) { if (e?.code !== 'PROPOSAL_SUBMITTED') toastError('تعذّر التغيير: ' + (e?.message || e)); return false; }

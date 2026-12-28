@@ -25,8 +25,7 @@ import { restorable, NEW_TABLES, NEW_TBL, RESTORE_AFTER, INSERT_ONLY, restorePla
 import { hexOf } from '../baseline-model.js';   /* v6.85 */
 import { DataAdapter } from './adapter.js';
 import { SUPABASE } from '../../config.js';
-import { uid } from '../models.js';
-import { opFetch } from '../one-op.js';   /* «سجل المنصة»: معرّف العملية */
+import { opClient } from '../one-op.js';   /* «سجل المنصة»: معرّف العملية */
 import { AMOUNTS_ENABLED } from '../finance-model.js';   /* v6.76 */
 const CO_COLS = 'id, item_id, ruya_project_id, description, change_type, duration_impact, status, gov_decision_id, created_at, as_of, synced_at';
 
@@ -126,13 +125,15 @@ export class SupabaseAdapter extends DataAdapter {
     super();
     this.client = null;
     this.rtChannel = null;
-    this._op = null;
   }
-  /* كل كتابة داخل fn سطر واحد في السجل. المتداخلة تتبع الخارجية، والمعرّف يُمسح ولو فشلت */
-  async withOp(fn) {
-    if (this._op) return fn();
-    this._op = uid('op');
-    try { return await fn(); } finally { this._op = null; }
+  /* «سجل المنصة»: المحوّل نفسه لعملية واحدة، طلباته تحمل معرّفها (one-op.js) */
+  scoped(getOp) {
+    let of = null, mine = null;
+    return new Proxy(this, { get: (t, p, r) => {
+      if (p !== 'client') return Reflect.get(t, p, r);
+      if (of !== t.client) { of = t.client; mine = opClient(of, getOp); }
+      return mine;
+    } });
   }
 
   async init() {
@@ -140,8 +141,7 @@ export class SupabaseAdapter extends DataAdapter {
     try { mod = await import(SUPABASE_LOCAL); }
     catch (e) { console.warn('local supabase-js failed, using esm.sh:', e.message); mod = await import(SUPABASE_ESM); }
     this.client = mod.createClient(SUPABASE.url, SUPABASE.anon, {
-      auth: { persistSession: true, autoRefreshToken: true },
-      global: { fetch: opFetch(() => this._op) }
+      auth: { persistSession: true, autoRefreshToken: true }
     });
     /* v4.4: لا فحص للبيانات هنا — RLS يمنع القراءة قبل المصادقة.
        يكفي نجاح إنشاء العميل؛ التحقق الفعلي يتم بعد تسجيل الدخول. */

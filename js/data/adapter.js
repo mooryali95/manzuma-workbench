@@ -38,8 +38,6 @@ export class DataAdapter {
 
   /* ─── Audit ─── */
   async logAudit(entry) { throw new Error('logAudit() not implemented'); }
-  /* العملية الواحدة في «سجل المنصة»: المحوّل الخادمي يعطي ما بداخلها معرّفاً واحداً */
-  async withOp(fn) { return fn(); }
 
   /* ─── Planner (optional) ─── */
   async listPlans() { return []; }

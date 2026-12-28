@@ -17,6 +17,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { MI_STATES, GENERAL, miParams, miQuery, miEntities, miBadge, defaultEntity, entityName, filterMi, miCounts, durationAr, pending } from '../mi-model.js';
 import { miClearCache, miCached, miCacheAt, miRefresh, miDetail, miAudio, miImport, miSetState, miUndoImport, miApproveDecision, miApproveActions, miUndoActions, miPushEntities } from '../mi-actions.js';
 import { readerHtml } from './library-panel.js';
+import { inOneOp } from '../one-op.js';
 
 let synced = false;   /* مزامنة واحدة عند أول فتح في الجلسة، ثم «تحديث» */
 
@@ -118,9 +119,9 @@ export function renderMiInbox(panel, store, router, params = {}, scope = {}) {
       items: list.map(r => ({ head: r.title, minus: ['جديد'], plus: ['متجاهَل'] })), confirmLabel: 'تجاهل' });
     if (!ok) return;
     const done = [];
-    for (const r of list) { try { await miSetState(store, r, 'ignored'); done.push(r); } catch (e) { toastError(e?.message || String(e)); break; } }
+    await inOneOp(store, async (s) => { for (const r of list) { try { await miSetState(s, r, 'ignored'); done.push(r); } catch (e) { toastError(e?.message || String(e)); break; } } });
     again();
-    if (done.length) offerUndo(`تُجوهل ${done.length} اجتماع`, async () => { for (const r of done) await miSetState(store, byId(r.id) || r, 'new'); }, again);
+    if (done.length) offerUndo(`تُجوهل ${done.length} اجتماع`, () => inOneOp(store, async (s) => { for (const r of done) await miSetState(s, byId(r.id) || r, 'new'); }), again);
   });
 
   /* أفعال البطاقة */

@@ -12,6 +12,7 @@ import { gearHtml } from './gear.js';
 import { openObjectSheet } from './object-sheet.js';
 import { confirmImpact } from './impact-dialog.js';
 import { openMove } from './move-dialog.js';
+import { inOneOp } from '../one-op.js';
 
 const pfName = (store, id) => (store.state.portfolios || []).find(p => String(p.id) === String(id))?.name_ar || 'غير مصنف';
 const contentsOf = (store, concept) => conceptContents(store.full, concept.id);
@@ -48,7 +49,7 @@ export function reshapeConcept(store, concept, done) {
       const target = targets.find(t => String(t.id) === String(d.target));
       try {
         const steps = reshapePlan(store.full, concept.id, d.target, all ? null : d.items);
-        for (const x of steps) await store.actUpdate(x.table, x.id, x.patch);
+        await inOneOp(store, async (s) => { for (const x of steps) await s.actUpdate(x.table, x.id, x.patch); });
         await store.logAudit({ action: 'concept_reshape', entity_type: 'concept', entity_id: String(concept.id),
           after_data: { target: d.target, moved: steps.map(x => x.id) },
           summary_ar: `إعادة تشكيل «${concept.name}»: نقل ${steps.length} إلى «${target?.name}»` });

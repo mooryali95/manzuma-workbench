@@ -10,6 +10,7 @@ import { councilTarget } from '../nav-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { freshStartHtml, wireFreshStart } from '../components/fresh-start.js';
 import { orphanCounts, orphanOps, undoOps, orphanSummary, ORPHAN_REASONS, ORPHAN_REASON_LABEL } from '../readiness-model.js';
+import { inOneOp } from '../one-op.js';
 
 /* S5: الأعمال اليتيمة مصنفة بالسبب، مع الإصلاح المقترح، وتحديد متعدد للمالك */
 function orphanHtml(rows, fixes, fixBtns) {
@@ -81,7 +82,7 @@ async function fixOrphans(root, store, router) {
     return;
   }
   const batch = 'orphans-' + Date.now();
-  const apply = (o) => o.fix === 'move' ? store.actUpdate(o.table, o.id, o.patch) : store.setStatus(o.table, [o.id], o.status, { batch });
+  const apply = (s, o) => o.fix === 'move' ? s.actUpdate(o.table, o.id, o.patch) : s.setStatus(o.table, [o.id], o.status, { batch });
   const { confirmDiff } = await import('../components/impact-dialog.js');
   const ok = await confirmDiff({ title: 'إصلاح الأعمال اليتيمة', summary: orphanSummary(ops), confirmLabel: 'أصلح',
     items: rows.map(r => ({ head: `${r.name} · ${ORPHAN_REASON_LABEL[r.reason]}`, plus: r.fix === 'move' ? [`إلى «${r.target.name}»`] : [], minus: r.fix === 'archive' ? ['أرشفة'] : [] })),
@@ -91,13 +92,13 @@ async function fixOrphans(root, store, router) {
   const { toastError, toastSuccess } = await import('../components/toast.js');
   const { offerUndo } = await import('../components/undo.js');
   const done = [];
-  try { for (const o of ops) { await apply(o); done.push(o); } }
+  try { await inOneOp(store, async (s) => { for (const o of ops) { await apply(s, o); done.push(o); } }); }
   catch (e) { toastError('توقّف الإصلاح: ' + (e?.message || e)); }
   try { await store.logAudit?.({ action: 'orphans_fix', entity_type: 'wb_items', entity_id: 'batch', summary_ar: `إصلاح ${done.length} عملاً يتيماً: ${orphanSummary(done)}` }); } catch { /* اختياري */ }
   again();
   if (!done.length) return;
   offerUndo(`أُصلح ${done.length} عملاً يتيماً`, async () => {
-    for (const u of undoOps(done)) await apply(u);
+    await inOneOp(store, async (s) => { for (const u of undoOps(done)) await apply(s, u); });
     toastSuccess('تم التراجع');
   }, again);
 }

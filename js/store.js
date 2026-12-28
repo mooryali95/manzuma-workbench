@@ -1322,7 +1322,7 @@ export class Store {
   async withBatch(fn) {
     const outer = this._batch;
     this._batch = outer || uid('del');
-    try { return await fn(); } finally { this._batch = outer; }
+    try { return await fn(this); } finally { this._batch = outer; }   /* fn(s): المتجر الذي تحمل كتاباته معرّف العملية (one-op.js) */
   }
   async restoreTrash(entry) {
     this.assertWrite();
@@ -1610,5 +1610,5 @@ export class Store {
 /* «سجل المنصة»: كل فعل من هذه يكتب صفوفاً كثيرة، فيُسجَّل عملية واحدة (one-op.js). الأسماء والأجسام كما هي */
 for (const name of ['_applyOps', 'undoStructure', 'setStatus', 'restoreArchived', 'purgeTrash', 'withBatch', 'restoreTrash', 'actReorder']) {
   const body = Store.prototype[name];
-  Store.prototype[name] = function (...args) { return inOneOp(this.adapter, () => body.apply(this, args)); };
+  Store.prototype[name] = function (...args) { return inOneOp(this, (s) => body.apply(s, args)); };
 }

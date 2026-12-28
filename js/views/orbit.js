@@ -38,6 +38,7 @@ import { isTagged } from '../context-model.js';
 import { basisChip, glossaryHtml } from '../components/kpi-glossary.js';
 import { isDone as isDoneWork } from '../health-model.js';
 import { delayOfWork, DELAY } from '../metrics.js';
+import { inOneOp } from '../one-op.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -482,12 +483,12 @@ function openClassifier(items, store, refresh) {
     btn.disabled = true;
     let done = 0;
     try {
-      for (const sel of bg.querySelectorAll('[data-cl]')) {
+      await inOneOp(store, async (s) => { for (const sel of bg.querySelectorAll('[data-cl]')) {
         const it = list.find(x => x.id === sel.dataset.cl);
         note.textContent = `جارٍ الحفظ ${++done} من ${list.length}…`;
         /* v6.58 (NL-02): بدء عدّاد الوقوف مع كل تسجيل محطة، في الرقعة نفسها (يغطي LocalAdapter أيضاً) */
-        await store.actUpdate(it.tb, it.raw.id, stagePatch(sel.value), `تصنيف محطة «${it.name}»`);
-      }
+        await s.actUpdate(it.tb, it.raw.id, stagePatch(sel.value), `تصنيف محطة «${it.name}»`);
+      } });
       store.logAudit?.({ action: 'orbit_classify', entity_type: 'orbit',
         summary_ar: `تصنيف محطات ${count(list.length, 'work')} دفعة واحدة` }).catch?.(softFail('orbit:463'));
       toastSuccess(`سُجّلت محطات ${count(list.length, 'work')}`);

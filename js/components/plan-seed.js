@@ -20,7 +20,7 @@ const uidBatch = () => `${SEED_PREFIX}${riyadhToday().replace(/-/g, '')}_${Math.
 const makeId = (p) => `${p}_${Math.random().toString(36).slice(2, 10)}`;
 const ST = { add: 'new', exists: 'matched', unmatched: 'unmatched' };   /* ألوان شارات الاستيراد القائمة */
 
-const run = (store, ops) => inOneOp(store.adapter, () => runOps(store, ops));   /* عملية واحدة في السجل */
+const run = (store, ops) => inOneOp(store, (s) => runOps(s, ops));   /* عملية واحدة في السجل */
 async function runOps(store, ops) {
   for (const o of ops) {
     if (o.op === 'create') await store.actCreate(o.table, o.record);
@@ -28,7 +28,7 @@ async function runOps(store, ops) {
     else if (o.op === 'remove') await store.actRemove(o.table, o.id);
   }
 }
-const undoBatch = (store, batch) => store.withBatch(() => run(store, seedUndoOps(store.full, batch)));
+const undoBatch = (store, batch) => store.withBatch((s) => run(s, seedUndoOps(store.full, batch)));
 const row = (head, x) => `<li class="pi-row" data-ps-status="${x.status}"><div class="pi-h"><b>${head}</b>
   <span class="pi-st" data-st="${ST[x.status]}">${SEED_STATUS[x.status]}</span><small class="muted">${esc(x.reason)}</small></div></li>`;
 

@@ -9,6 +9,7 @@ import { offerUndo } from './components/undo.js';
 import { toastError } from './components/toast.js';
 import { uid } from './models.js';
 import { riyadhToday, riyadhDay } from './dates.js';
+import { inOneOp } from './one-op.js';
 
 /* الوضع المحلي بلا مصادقة: مرآة الدور من mw-local-access (كما في reqs-actions) */
 function localRole() { try { return JSON.parse(globalThis.localStorage?.getItem('mw-local-access') || 'null')?.role || 'owner'; } catch { return 'owner'; } }
@@ -87,7 +88,8 @@ export async function addRelationKind(store, label, { after } = {}) {
 }
 
 /* ─── النقل إلى مرحلة ─── */
-export async function moveBrand(store, brand, targetPf, reason, { workIds = [], originId = null, after } = {}) {
+export const moveBrand = (store, ...a) => inOneOp(store, (s) => moveBrandIn(s, ...a));   /* عملية واحدة في «سجل المنصة» */
+async function moveBrandIn(store, brand, targetPf, reason, { workIds = [], originId = null, after } = {}) {
   const why = S(reason).trim();
   if (!why) { toastError('اكتب سبب النقل'); return false; }
   const P = movePreview(store.full, brand, targetPf, originId);
@@ -127,7 +129,7 @@ export async function moveBrand(store, brand, targetPf, reason, { workIds = [], 
     }
     const to = placeOf(store.full, targetPf);
     await audit(store, 'brand_move', brand, `نقل «${brand.name}» إلى ${to?.label || ''}${works.length ? ` مع ${works.length} من أعماله` : ''} (${why})`);
-    offerUndo(`نُقل «${brand.name}» إلى ${to?.portfolioName || ''}${works.length ? ` مع ${works.length} من أعماله` : ''}`, () => runUndo('تراجع'), after);
+    offerUndo(`نُقل «${brand.name}» إلى ${to?.portfolioName || ''}${works.length ? ` مع ${works.length} من أعماله` : ''}`, () => inOneOp(store, () => runUndo('تراجع')), after);
     after?.();
     return true;
   } catch (e) { await runUndo('إلغاء تلقائي بعد فشل').catch(() => {}); return fail('تعذّر نقل البراند', e); }

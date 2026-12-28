@@ -33,6 +33,7 @@ import { closeChipFor } from '../components/close-work.js';   /* C1 */
 import { milestoneVariance, slipText, approvalPlan, approvalSummary, approvalOps, approvalUndo, approvalSnapName, APPROVE_SCOPE_ALL } from '../gates-model.js';
 import { downloadFile, csvBlob } from '../download.js';
 import { noteExport } from '../app-events.js';
+import { inOneOp } from '../one-op.js';
 
 const FOLD_KEY = 'mw-cboard-folded';
 const readFold = () => new Set(prefs.getJSON(FOLD_KEY, [], (v) => Array.isArray(v) ? v : undefined) || []);
@@ -385,7 +386,7 @@ async function approvePlan(root, store, router, params, ids, year, full) {
       note: `بعدها: لقطة «${approvalSnapName(year, laneLabel)}» تُعتمد خط أساس للمجلس. «تراجع» يعيد «مقترح»، وتبقى اللقطة في السجل.` });
     if (!ok) return;
     const ops = approvalOps(plan), done = [];
-    try { for (const o of ops) { await store.actUpdate(o.table, o.id, o.patch); done.push(o); } }
+    try { await inOneOp(store, async (s) => { for (const o of ops) { await s.actUpdate(o.table, o.id, o.patch); done.push(o); } }); }
     catch (e) { toast.toastError('توقّف الاعتماد: ' + (e?.message || e)); }
     const complete = done.length === ops.length;   /* لا خط أساس لخطة نصف معتمدة */
     try { await store.logAudit?.({ action: 'plan_approve', entity_type: 'wb_items', entity_id: lane, summary_ar: `اعتماد ${laneLabel || 'الخطة كاملة'} ${year}: ${approvalSummary(plan)} (السبب: ${reason})` }); } catch { /* اختياري */ }
@@ -410,7 +411,7 @@ async function approvePlan(root, store, router, params, ids, year, full) {
     if (!done.length) return;
     offerUndo(`اعتُمد ${done.length} بنداً${bl}`, async () => {
       let n = 0;
-      try { for (const u of approvalUndo(done)) { await store.actUpdate(u.table, u.id, u.patch); n++; } }
+      try { await inOneOp(store, async (s) => { for (const u of approvalUndo(done)) { await s.actUpdate(u.table, u.id, u.patch); n++; } }); }
       catch (e) { toast.toastError(`تراجع جزئي: أُعيد ${n} من ${done.length} — ${e?.message || e}`); return; }
       toast.toastSuccess('تم التراجع: عاد «مقترح» (اللقطة باقية في السجل)');
     }, () => { if (root.isConnected) renderCouncilBoard(root, store, router, params); });

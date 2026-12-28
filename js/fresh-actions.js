@@ -18,14 +18,14 @@ export async function freshStart(store, today) {
   const plan = freshPlan(store.full);
   if (plan.empty) return null;
   const batch = freshBatchId(store.full, today);
-  await inOneOp(store.adapter, async () => {
-    for (const op of freshOps(plan)) await store.setStatus(op.table, op.ids, 'archived', { batch, audit: false });
+  await inOneOp(store, async (s) => {
+    for (const op of freshOps(plan)) await s.setStatus(op.table, op.ids, 'archived', { batch, audit: false });
   });
   await store.logAudit({ action: 'fresh_start', entity_type: 'workspace', entity_id: batch, summary_ar: 'البداية الجديدة: ' + freshSummary(plan) }).catch(softFail('store:fresh'));
   return { batch, plan };
 }
 /* H0: الاستيراد من «مكتبة الأرشيف» نسخاً إلى محفظة (وخط اختياري). يعيد ما أُنشئ للتراجع */
-export const importFromLibrary = (store, entry, opts) => inOneOp(store.adapter, () => copyFromLibrary(store, entry, opts));
+export const importFromLibrary = (store, entry, opts) => inOneOp(store, (s) => copyFromLibrary(s, entry, opts));
 async function copyFromLibrary(store, entry, { portfolioId, lineId = null, take = {} } = {}) {
   store.assertWrite();
   const pf = (store.full?.portfolios || []).find(p => String(p.id) === String(portfolioId) && !p.deleted_at);
@@ -61,10 +61,10 @@ async function copyFromLibrary(store, entry, { portfolioId, lineId = null, take 
   return { created, plan };
 }
 /* تراجع الاستيراد: ما أُنشئ يُحذف بعكس الترتيب (الأعمال والمفاهيم إلى المحذوفات) */
-export const undoLibraryImport = (store, created = []) => inOneOp(store.adapter, async () => {
+export const undoLibraryImport = (store, created = []) => inOneOp(store, async (s) => {
   for (const c of created.slice().reverse()) {
-    if (c.table === 'tasks') await store.taskRemove(c.id);
-    else await store.actRemove(c.table, c.id);
+    if (c.table === 'tasks') await s.taskRemove(c.id);
+    else await s.actRemove(c.table, c.id);
   }
 });
 

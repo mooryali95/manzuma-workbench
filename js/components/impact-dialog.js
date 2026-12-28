@@ -18,6 +18,7 @@ import { impactOf, impactSummary, runsImmediately, alternativesFor, moveTargets,
 import { ownStatus } from '../lifecycle-model.js';
 import { count, verb } from '../ar.js';
 import { writeRow } from '../queue-actions.js';
+import { inOneOp } from '../one-op.js';
 
 /* «3 محافظ» لا «3 محفظة»: المعدود بصيغته الصحيحة */
 const many = (n, kind) => count(n, kind, { zero: false });
@@ -66,7 +67,7 @@ function snapshot(store, kind, objs) {
 async function revert(store, { tb, rows }, to) {
   const by = new Map();
   for (const r of rows) if (r.status !== to && r.status !== 'archived') { if (!by.has(r.status)) by.set(r.status, []); by.get(r.status).push(r.id); }
-  for (const [st, ids] of by) { writeRow(store, tb, ids[0]); await store.setStatus(tb, ids, st); }
+  await inOneOp(store, async (s) => { for (const [st, ids] of by) { writeRow(s, tb, ids[0]); await s.setStatus(tb, ids, st); } });
 }
 
 /* الإيقاف/الاستئناف/الأرشفة/الاستعادة عبر المتجر، ثم «تراجع» بالعكس (الأرشفة تُستعاد بدفعتها) */
@@ -99,15 +100,17 @@ async function setState(store, kind, objs, action) {
   const batches = [...new Set(rows.map(r => r.archived_batch).filter(Boolean))];
   const before = batches.flatMap(b => ARCH_TABLES.flatMap(t => (store.full?.[t] || [])
     .filter(r => r.archived_batch === b).map(r => ({ tb: t, id: r.id, batch: b }))));
-  for (const b of batches) { enter(); await store.restoreArchived(b, kind); }
-  for (const r of rows.filter(r => !r.archived_batch)) { enter(); await store.restoreArchived(r, kind); }
+  await inOneOp(store, async (s) => {
+    for (const b of batches) { enter(); await s.restoreArchived(b, kind); }
+    for (const r of rows.filter(r => !r.archived_batch)) { enter(); await s.restoreArchived(r, kind); }
+  });
   const n = Math.max(before.length, rows.length);
   toastUndo(`${VERB.restore} ${label}${n > rows.length ? ` مع ${count(n - rows.length, 'item')} ${verb(n - rows.length, ['أُرشف معه', 'أُرشفا معه', 'أُرشفت معه'])}` : ''}`, async () => {
     enter();
     if (!before.length) return store.archive(kind, ids);
     const by = new Map();
     for (const x of before) { const k = x.tb + '|' + x.batch; if (!by.has(k)) by.set(k, { tb: x.tb, batch: x.batch, ids: [] }); by.get(k).ids.push(x.id); }
-    for (const g of by.values()) { enter(); await store.setStatus(g.tb, g.ids, 'archived', { batch: g.batch }); }
+    await inOneOp(store, async (s) => { for (const g of by.values()) { enter(); await s.setStatus(g.tb, g.ids, 'archived', { batch: g.batch }); } });
   });
   return null;
 }
@@ -205,10 +208,10 @@ async function execute(store, kind, objs, ims, { mode = 'all', target = null }) 
   const full = store.full || store.state;
   const plans = objs.map(o => deleteSteps(full, kind, o.id, { mode, target, flat: !!store.flat,
     councilId: store.councilsEnabled ? (o.council_id || store.councilId) : null }));
-  await store.withBatch(async () => {
+  await store.withBatch(async (s) => {
     for (const p of plans) {
-      for (const u of p.updates) await store.actUpdate(u.table, u.id, u.patch);
-      for (const r of p.removes) await store.actRemove(r.table, r.id);
+      for (const u of p.updates) await s.actUpdate(u.table, u.id, u.patch);
+      for (const r of p.removes) await s.actRemove(r.table, r.id);
     }
   });
   const label = objs.length === 1 ? `«${ims[0].name}»` : many(objs.length, kind);

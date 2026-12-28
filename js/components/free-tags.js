@@ -20,6 +20,7 @@ const ask = (title, intro, fields) => new Promise((resolve) => {
 import { offerUndo } from './undo.js';
 import { toastError, toastInfo } from './toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { inOneOp } from '../one-op.js';
 
 export function freeTagsSectionHtml(store) {
   if (!tagsOn(store)) return '';
@@ -44,14 +45,14 @@ async function applyPlan(store, plan, label, after) {
   if (!res) return;
   const done = [];
   try {
-    for (const c of plan.changes) { await store.actUpdate(c.table, c.id, { tags: c.after }, `وسم: ${label}`); done.push(c); }
+    await inOneOp(store, async (s) => { for (const c of plan.changes) { await s.actUpdate(c.table, c.id, { tags: c.after }, `وسم: ${label}`); done.push(c); } });
     await store.logAudit?.({ action: 'tags_retag', entity_type: 'settings', summary_ar: `${label} (${done.length})` });
   } catch (e) {
     if (e?.code !== 'PROPOSAL_SUBMITTED') toastError(errorArDetail(e, 'تعذّر التطبيق', { owner: isOwnerHere(store) }));
   }
-  if (done.length) offerUndo(`${label} · ${done.length}`, async () => {
-    for (const c of done.slice().reverse()) await store.actUpdate(c.table, c.id, { tags: c.before });
-  }, after);
+  if (done.length) offerUndo(`${label} · ${done.length}`, () => inOneOp(store, async (s) => {
+    for (const c of done.slice().reverse()) await s.actUpdate(c.table, c.id, { tags: c.before });
+  }), after);
   after?.();
 }
 

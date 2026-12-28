@@ -14,6 +14,21 @@ import { Outbox, runReplay, withReplayLock } from '../outbox.js';
 
 const nav = () => (typeof navigator !== 'undefined' ? navigator : { onLine: true });
 
+/* كل ما لم يُعرَّف في المحوّل يُمرَّر إلى remote؛ والحساس منه يُرفض دون اتصال */
+const face = (self) => new Proxy(self, {
+  get: (t, p) => {
+    if (p in t) { const own = Reflect.get(t, p); return typeof own === 'function' ? own.bind(t) : own; }
+    const v = t.remote?.[p];
+    if (typeof v !== 'function') return v;
+    const kind = SENSITIVE_METHODS[p];
+    if (kind) return (...a) => { if (!t.online) throw offlineError(kind); return t._direct(() => v.apply(t.remote, a)); };
+    return v.bind(t.remote);
+  },
+  has: (t, p) => p in t || (t.remote != null && p in t.remote)
+});
+/* لا يتبع عملية بعينها: الإعادة ترسل كتابات غيرها، والأحداث على الكائن الأصلي */
+const SHARED = new Set(['schedule', 'replay', 'dispatchEvent', 'addEventListener', 'removeEventListener']);
+
 export class OutboxAdapter extends EventTarget {
   constructor(remote, outbox = new Outbox({ memory: true }), { userId = null, refreshAuth = null } = {}) {
     super();
@@ -27,18 +42,17 @@ export class OutboxAdapter extends EventTarget {
     this._running = null;
     this._again = false;   /* طلب إعادة وصل أثناء تمريرة جارية */
     this.isOutbox = true;
-    /* كل ما لم يُعرَّف هنا يُمرَّر إلى remote؛ والحساس منه يُرفض دون اتصال */
-    return new Proxy(this, {
-      get(t, p, r) {
-        if (p in t) { const own = Reflect.get(t, p); return typeof own === 'function' ? own.bind(t) : own; }
-        const v = t.remote?.[p];
-        if (typeof v !== 'function') return v;
-        const kind = SENSITIVE_METHODS[p];
-        if (kind) return (...a) => { if (!t.online) throw offlineError(kind); return t._direct(() => v.apply(t.remote, a)); };
-        return v.bind(t.remote);
-      },
-      has(t, p) { return p in t || (t.remote != null && p in t.remote); }
-    });
+    return face(this);
+  }
+  /* «سجل المنصة»: المحوّل نفسه لعملية واحدة: كتاباته المباشرة تحمل معرّفها (one-op.js)، والطابور وإعادته وأحداثه مشتركة */
+  scoped(getOp) {
+    if (typeof this.remote?.scoped !== 'function') return face(this);
+    const remote = this.remote.scoped(getOp);
+    return face(new Proxy(this, { get: (t, p, r) => {
+      if (p === 'remote') return remote;
+      const v = Reflect.get(t, p, r);
+      return SHARED.has(p) ? v.bind(t) : v;
+    } }));
   }
 
   attachStore(store) { this.store = store; }
