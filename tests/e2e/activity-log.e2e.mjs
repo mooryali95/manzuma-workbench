@@ -329,6 +329,18 @@ async function countsFail(page) {
   await page.evaluate((E) => { window.__log.fail = { lines: E }; }, ERR);
   await page.getByText('حمّل أقدم').click(); await settle(page);
   check(await lines(page) === 50 && (await said(page)).at(-1) === 'تعذّر تحميل السجل.', 'وفشل «حمّل أقدم» يُعلن كذلك');
+  /* فشل أسطر الشخص ثم نجاح إعادتها: رسالة الخطأ تُرفع عن القارئ الآلي */
+  await page.evaluate((E) => { window.__log.fail = {}; }, ERR); await goto(page, '#admin?tab=log&jv=who&jp=30'); await page.evaluate((E) => { window.__log.fail = { lines: E }; }, ERR);
+  await page.locator(`[data-lg="who:${PEOPLE.noura.actor}"]`).click(); await settle(page);
+  const now = () => page.locator('.lg-live').textContent(), failed = await now();
+  await page.evaluate(() => { window.__log.fail = {}; }); await page.locator('[data-lg^="who-again:"]').click(); await settle(page);
+  check(failed === 'تعذّر تحميل السجل.' && await now() === '' && await page.locator('.lg-person .lg-line').count() > 0, 'وأسطر الشخص بعد نجاح الإعادة بلا رسالة خطأ', `${failed} / ${await now()}`);
+  /* حدث وقع بين فشل الأعداد وإعادتها: يُعرض زره ولا يضيع بصمت */
+  await page.reload(); await page.waitForSelector('.lg-page, [data-gov-log]'); await fake(page); await goto(page, '#admin?tab=governance'); await goto(page, '#admin?tab=log&jv=time');
+  await page.evaluate((E) => { window.__log.fail = { summary: E }; }, ERR); await page.locator('[data-lg="per:30"]').click(); await settle(page);
+  await page.evaluate((P) => { const e = window.__log.events[0]; window.__log.events.unshift({ ...e, id: 99998, op: 'i:99998', at: new Date(Date.now() - 1000).toISOString(), ...P, name: 'عمل أثناء الفشل', row: 'w_mid' }); window.__log.fail = {}; }, PEOPLE.salem);
+  await page.locator('[data-lg="retry-counts"]').filter({ visible: true }).click(); await settle(page);
+  check(await page.locator('[data-lg="fresh"]').count() === 1, 'ما وقع أثناء الفشل يُعرض بزر «أحداث جديدة»');
 }
 
 /* التاريخ يُكتب ويُعدَّل بالأسهم دون أن يضيع ما كُتب */

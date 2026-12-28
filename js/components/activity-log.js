@@ -134,7 +134,9 @@ async function load({ force = false } = {}) {
   const summary = u.a.auditSummary(f, opt).then(s => {
     if (stale()) return;
     const first = !e.summary || force || needLines;
-    if (first) e.base = s.total; else if (s.total !== e.base) e.fresh = true;
+    /* أعداد وصلت بعد إعادة المحاولة والأسطر أقدم منها: ما فاتها يُعرض بزر «أحداث جديدة» */
+    if (first) { e.base = s.total; if (!needLines && e.lines && (s.people || []).some(p => p.last > S(e.lines[0]?.at))) e.fresh = true; }
+    else if (s.total !== e.base) e.fresh = true;
     e.summary = s; e.sumErr = null;
     lastTree = { key: treeKey(st), summary: s };
     for (const p of s.people || []) roster.set(M.personKey(p), { ...p });
@@ -150,7 +152,7 @@ function askUsers(u) {
   usersAsked = true;
   Promise.resolve().then(() => u.a.listUsers()).then(rows => {
     for (const r of rows || []) if (r?.user_id && !roster.has(r.user_id)) roster.set(r.user_id, { actor: r.user_id, who: r.email, person: null, owner: r.role === 'owner' });
-    if (mounted(u)) { drawPanel(); drawContent(); }   /* قد يظهر مالك ثانٍ: «المالك» يصير بريداً */
+    if (ui?.host?.isConnected && el('.lg-fp')) { drawPanel(); drawContent(); }   /* وإن أُعيد رسم الصفحة أثناء الطلب. قد يظهر مالك ثانٍ: «المالك» يصير بريداً */
   }).catch(e => { usersAsked = false; console.warn('activity-log users:', e?.message || e); });
 }
 
@@ -550,7 +552,7 @@ async function loadPerson(k) {
   e.people.set(k, box); drawContent();
   try { const rows = await u.a.auditLines(M.filterOf({ ...st, who: [k] }), null, { limit: PAGE }); box.lines = rows; box.end = rows.length < PAGE; }
   catch (x) { console.warn('activity-log:', x?.message || x); box.older = 'err'; }
-  if (shown(e)) { drawContent(); if (box.older === 'err') live(LOAD_ERR); }
+  if (shown(e)) { drawContent(); live(box.older === 'err' ? LOAD_ERR : ''); }
 }
 
 /* ═══ الأفعال ═══ */
