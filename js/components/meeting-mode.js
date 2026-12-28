@@ -16,11 +16,12 @@ import { softFail } from '../soft-fail.js';
 
 const stageLabel = (k) => ORBIT.stages.find(s => s.key === k)?.label || k;
 
-export function openMeeting(m, { title, isOwner, verdict = null, lateCount = m.late, onOpenItem, followUp, minutes, miSummary }) {
+export function openMeeting(m, { title, isOwner, verdict = null, lateCount = m.late, onOpenItem, followUp, followed = null, minutes, miSummary }) {
   /* v6.8.3: التكليفات المفتوحة أول الاجتماع، والمحضر آخره (حين يتوفر سجل القرارات) */
   const slides = [
     { kind: 'cover' },
     ...(followUp && followUp().length ? [{ kind: 'follow' }] : []),
+    ...(followed && followed().n ? [{ kind: 'followed' }] : []),   /* v6_115: «يتابعها المجلس» */
     ...meetingSlides(m).map(s => ({ kind: 'sector', s })),
     { kind: 'decisions' },
     ...(miSummary ? [{ kind: 'mi' }] : []),   /* MI: آخر اجتماع مستورد للمجلس، قبل المحضر */
@@ -79,6 +80,13 @@ export function openMeeting(m, { title, isOwner, verdict = null, lateCount = m.l
             <span class="mt-row-name">${escapeText(a.action)}</span>
             <span class="mt-row-meta">${escapeText(a.itemName || '')}${a.action_owner ? ` · ${escapeText(a.action_owner)}` : ''} · <b class="${a.state === 'overdue' ? 'late' : ''}">${escapeText(a.stateLabel)}</b></span>
           </button>`).join('')}</div></div>`;
+    }
+    if (sl.kind === 'followed') {
+      const f = followed();
+      return `<div class="mt-sector" data-mt="followed">
+        <header><h2>يتابعها المجلس</h2><span class="mt-sub">${count(f.n, 'task')}${f.late ? ` · متأخر ${f.late}` : ''}</span></header>
+        ${f.groups.map(g => `<h3>${escapeText(g.name)}</h3><ul class="mt-list wide mt-tasks">${g.rows.map(l => `<li class="mt-row"><span class="mt-row-name">${escapeText(l.task.title || 'بلا عنوان')}</span>
+          <span class="mt-row-meta">${l.task.assignee ? escapeText(l.task.assignee) + ' · ' : ''}${l.late ? `<b class="late">${escapeText(l.when)}</b>` : escapeText(l.when)}</span></li>`).join('')}</ul>`).join('')}</div>`;
     }
     if (sl.kind === 'mi') {
       const r = miSummary;

@@ -18,6 +18,7 @@ import { toastSuccess, toastError } from './toast.js';
 import { offerUndo } from './undo.js';   /* P1b */
 import { uid } from '../models.js';
 import { escapeText as esc } from '../utils.js';
+import { ownerField, ownerPatch } from '../responsible.js';
 
 import { LINK_ROLES, parseTargetKey, linksOn } from '../links-model.js';   /* S-2 */
 import { addLink } from '../links-actions.js';
@@ -222,7 +223,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '', onCre
       ? { ...f, label: 'البراند (المنتج)', required: true, options: [{ value: '', label: 'اختر البراند…' }, ...f.options.filter(o => o.value !== '')], help: 'البراند يحدد محفظة العمل وخطه في هذا الإصدار.' }
       : f));
   }
-  fields.push({ name: 'owner', label: 'المسؤول (اختياري)' });
+  fields.push(ownerField(store.full));
   fields.push({ name: 'description', label: 'الوصف (اختياري)', type: 'textarea' });
 
   openForm({
@@ -244,7 +245,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '', onCre
           const c = concepts.get(String(data._parent));
           enter();
           row = await store.actCreate('products', { id: uid('itm'), name: productLabel(c?.name, name),   /* «المفهوم · الفئة» دون تكرار اسم المفهوم */
-            parent_id: data._parent, entity_type: 'منتج', owner: data.owner || null, description: data.description || null, is_active: true });
+            parent_id: data._parent, entity_type: 'منتج', ...ownerPatch(store.full, data.owner), description: data.description || null, is_active: true });
           const had = new Set((store.full?.brands || []).map(b => String(b.id)));
           const b = row ? await store.ensureProductBrand?.(row) : null;   /* «براند جديد» يصير برانداً فعلاً */
           if (b && !had.has(String(b.id))) newBrand = b;
@@ -258,7 +259,7 @@ function createForm(store, router, { level, parentId = '', conceptId = '', onCre
           const prod = (state.products || []).find(p => String(p.id) === String(data._product));
           enter();
           row = await store.actCreate(TABLE[work.kind], { id: uid('itm'), name, parent_id: prod?.parent_id || null,
-            entity_type: AR[work.kind], owner: data.owner || null, description: data.description || null, is_active: true, ...work.patch });
+            entity_type: AR[work.kind], ...ownerPatch(store.full, data.owner), description: data.description || null, is_active: true, ...work.patch });
           href = ['item', { id: row?.id }];
         }
         if (!row) return;   /* اقتراح أُرسل للمالك */
@@ -333,7 +334,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
     ...(brands.length ? [{ name: '_brand', label: 'البراند (اختياري)', type: 'select', value: brands.some(b => String(b.id) === (pre.brandId || String(P.brandId || ''))) ? (pre.brandId || String(P.brandId || '')) : '',
       options: [{ value: '', label: '— بلا براند —' }, ...brands.map(b => ({ value: b.id, label: b.name }))] }] : []),
     ...wf,
-    { name: 'owner', label: 'المسؤول (اختياري)' },
+    ownerField(store.full),
     { name: 'description', label: 'الوصف (اختياري)', type: 'textarea' },
     /* S-2: الخطوة الثالثة «هل يخدم مكاناً آخر؟» (رابط واحد هنا، والمزيد من صفحته) */
     ...(linksOn(store) && !store.isProposer ? [
@@ -369,7 +370,7 @@ function flatForm(store, router, { level, parentId = '', lineId = '', conceptId 
           if (!work) { restore(); return false; }
           enter();
           row = await store.createFlatWork(work.kind, { portfolioId: data._pf, lineId: data._line || null, brandId: data._brand || null, parentItemId: pre.parentItemId || null,
-          name, owner: data.owner || null, description: data.description || null, ...work.patch,
+          name, ...ownerPatch(store.full, data.owner), description: data.description || null, ...work.patch,
           ...(tagsOn(store) && cleanTags(String(data._tags || '').split(',')).length ? { tags: cleanTags(String(data._tags || '').split(',')) } : {}) });
         } catch (e) { restore(); throw e; }
         if (!row) { restore(); return; }   /* اقتراح أُرسل للمالك */

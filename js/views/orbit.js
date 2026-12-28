@@ -27,7 +27,7 @@ import { miCached } from '../mi-actions.js';
 import { latestForCouncil } from '../mi-model.js';
 import { openBrief } from '../components/brief.js';
 import { orbitPredicate, getFilter, syncFilter, saveFilter, pageFilterParams, activeCount as fpActive } from '../filter-model.js';
-import { dualDate } from '../dates.js';
+import { dualDate, riyadhToday } from '../dates.js';
 import { count, verb } from '../ar.js';
 import { softFail } from '../soft-fail.js';
 import { viewAccess } from '../components/cockpit.js';
@@ -39,6 +39,10 @@ import { basisChip, glossaryHtml } from '../components/kpi-glossary.js';
 import { isDone as isDoneWork } from '../health-model.js';
 import { delayOfWork, DELAY } from '../metrics.js';
 import { inOneOp } from '../one-op.js';
+import { ownerIn, ownerOptions, ownerPatch } from '../responsible.js';
+import { sharingOn } from '../task-core.js';
+import { councilFollowed } from '../council-follow-model.js';
+import { nextMeeting } from '../council-card-model.js';
 
 /* الأبعاد (وحدات SVG، المركز عند 0,0) */
 const G = { center: 46, waitIn: 54, waitOut: 92, ringIn: 100, ringW: 34, loadIn: 276, loadW: 9, labelR: 304 };
@@ -88,15 +92,15 @@ export function renderOrbit(root, store, router, params = {}) {
   const scopePred = orbitKeep(scope);   /* P1a: ومعه فترة شريط السياق ووسومه، كالحكم أعلى الصفحة */
   const vo = { verdictOf: verdictFn(store) };   /* L1 */
   const all = namedOrbit(buildOrbit(store, level, Date.now(), scopePred, vo));
-  const pred0 = orbitPredicate(obFilter);
+  const pred0 = orbitPredicate(obFilter, { ownerOf: ownerIn(store) });
   const pred = pred0 ? (scopePred ? (i) => scopePred(i) && pred0(i) : pred0) : null;
   const m = pred ? namedOrbit(buildOrbit(store, level, Date.now(), pred, vo)) : all;
   /* S3 (R2): في «منظومة قيمة» قطاعات المجالس بترتيب الكيان ثم نوع المجلس، والقوائم تحت كياناتها */
   const egTop = level.type === 'all' && atTopLevel(store);
   if (egTop) for (const mm of new Set([m, all])) mm.sectors = flattenGroups(groupByEntity(mm.sectors, sc => sc.id, store.full, { kindType: 'council' }));
   const egList = (items, mode, none) => !items.length ? none
-    : egTop ? entityGroupsHtml(groupByEntity(items, i => i.council?.id, store.full, { kindType: null }), (arr) => arr.map(i => rowHtml(i, mode, level)).join(''), { isOwner, orgTag: 'h4', showKinds: false })
-    : items.map(i => rowHtml(i, mode, level)).join('');
+    : egTop ? entityGroupsHtml(groupByEntity(items, i => i.council?.id, store.full, { kindType: null }), (arr) => arr.map(i => rowHtml(i, mode, level, ownerIn(store)(i.raw))).join(''), { isOwner, orgTag: 'h4', showKinds: false })
+    : items.map(i => rowHtml(i, mode, level, ownerIn(store)(i.raw))).join('');
   /* T1: «قرارات معلّقة» بتعريف kpi-model الواحد على مستوى الكل بلا فلاتر العناصر؛ القائمة هنا أعمال المدار الحية منها */
   const LK = level.type === 'all' ? scopeKpis(store, params) : null;
   const obDec = m.decisions.filter(i => !isDoneWork(i.raw));
@@ -204,6 +208,7 @@ export function renderOrbit(root, store, router, params = {}) {
       onOpenItem: (it) => openCard(it, store, router, () => renderOrbit(root, store, router, routeParams(level))),
       followUp: store.decisionsEnabled ? () => followUp(store.decisions, ids).open
         .map(a => ({ ...a, itemName: nameOf(a.item_id), stateLabel: a.action_due ? dueAr(a) : STATE[a.state] })) : null,
+      followed: level.councilId && store.tasksEnabled && sharingOn(store.full) ? () => councilFollowed(store.full, level.councilId, riyadhToday(), { skip: nextMeeting(store.full, level.councilId, riyadhToday())?.taskId }) : null,
       minutes: store.decisionsEnabled ? () => {
         const made = (store.decisions || []).filter(d => ids.has(String(d.item_id)) && String(d.decided_at || '') >= since);
         const names = new Map(m.items.map(i => [String(i.id), i.name]));
@@ -239,10 +244,10 @@ function mountFilters(root, store, router, all, m, level) {
       { value: 'initiatives', label: 'مبادرات', count: cnt(i => i.tb === 'initiatives') }] }
   ];
   if (store.ownersEnabled) {   /* v6.22: المسؤول */
-    const owners = [...new Set(all.items.map(i => i.raw?.orbit_owner).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+    const owners = [...new Set(all.items.map(i => ownerIn(store)(i.raw)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
     groups.push({ key: 'owner', label: 'المسؤول', options: [
-      ...owners.map(o => ({ value: o, label: o, count: cnt(i => i.raw?.orbit_owner === o) })),
-      { value: '_none', label: 'بلا مسؤول', count: cnt(i => !i.raw?.orbit_owner) }] });
+      ...owners.map(o => ({ value: o, label: o, count: cnt(i => ownerIn(store)(i.raw) === o) })),
+      { value: '_none', label: 'بلا مسؤول', count: cnt(i => !ownerIn(store)(i.raw)) }] });
   }
   const flags = [
     { key: 'decision', label: 'ينتظر قراراً', tone: 'decision', count: all.decisions.length },
@@ -438,7 +443,7 @@ function openList(items, title, level, onPick) {
   bg.className = 'ob-card-bg';
   bg.innerHTML = `<article class="ob-card ob-cluster-list" role="dialog" aria-modal="true" aria-label="${escapeAttr(title)}">
     <header><div><h3>${escapeText(title)}</h3></div><button class="btn-icon" data-close aria-label="إغلاق">✕</button></header>
-    <div class="ob-list">${items.map(i => rowHtml(i, i.decision ? 'decision' : 'days', level)).join('')}</div></article>`;
+    <div class="ob-list">${items.map(i => rowHtml(i, i.decision ? 'decision' : 'days', level, ownerIn(store)(i.raw))).join('')}</div></article>`;
   document.body.appendChild(bg);
   const close = () => { bg.remove(); document.removeEventListener('keydown', onKey); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
@@ -509,7 +514,7 @@ function ownerSuggestions(store) {
   return [...names].sort((a, b) => a.localeCompare(b, 'ar')).slice(0, 200);
 }
 
-function rowHtml(it, mode, level) {
+function rowHtml(it, mode, level, who) {
   const where = level.type === 'all' ? nm(it.council?.name_ar) : (it.portfolio?.name_ar || it.concept?.name || '');
   const meta = mode === 'decision'
     /* v6.55: علَم «متأخر وينتظر قراراً» داخل سطر القرار (الصف شبكة ٢×٢) */
@@ -517,7 +522,7 @@ function rowHtml(it, mode, level) {
     : `<span class="ob-row-q">${escapeText(stageLabel(it.stage))}${it.estimated ? ' (مقدّرة)' : ''}</span><span class="ob-row-n tnum ${planBand(it)}">${daysAr(it.days)}</span>`;
   return `<button class="ob-row" data-item="${escapeAttr(it.id)}">
     <span class="ob-row-name">${escapeText(nm(it.name))}</span>
-    <span class="ob-row-where">${escapeText(where || '')}${it.raw?.orbit_owner ? ` · ${escapeText(it.raw.orbit_owner)}` : ''}</span>${meta}</button>`;
+    <span class="ob-row-where">${escapeText(where || '')}${who ? ` · ${escapeText(who)}` : ''}</span>${meta}</button>`;
 }
 
 /* قرار على عمل خارج المدار (منتج): صف يفتح صفحة العمل */
@@ -598,7 +603,7 @@ function openCard(it, store, router, refresh) {
         <div><span>المحطة</span><b>${escapeText(stageLabel(it.stage))}${it.estimated ? ' <em>مقدّرة</em>' : ''}</b></div>
         <div><span>أيام الوقوف</span><b class="tnum ${planBand(it)}">${it.days}</b></div>
         <div><span>الأهمية</span><b>${ORBIT.importance[it.importance]}</b></div>
-        ${store.ownersEnabled ? `<div><span>المسؤول</span><b class="ob-owner">${escapeText(it.raw?.orbit_owner || '—')}</b></div>` : ''}
+        ${store.ownersEnabled ? `<div><span>المسؤول</span><b class="ob-owner">${escapeText(ownerIn(store)(it.raw) || '—')}</b></div>` : ''}
       </div>
       ${it.planId ? `<div class="ob-card-signals">
         <span>آخر مَعلَم مكتمل: <b class="tnum">${escapeText(it.lastMilestone || 'لا يوجد بعد')}</b></span>
@@ -612,7 +617,7 @@ function openCard(it, store, router, refresh) {
       <form class="ob-card-edit" data-edit>
         <label>المحطة<select name="orbit_stage">${ORBIT.stages.map(s => `<option value="${s.key}"${s.key === it.stage && !it.estimated ? ' selected' : ''}>${s.label}</option>`).join('')}${it.estimated ? '<option value="" selected>غير محددة</option>' : ''}</select></label>
         <label>الأهمية<select name="orbit_importance">${[1, 2, 3].map(v => `<option value="${v}"${v === it.importance ? ' selected' : ''}>${ORBIT.importance[v]}</option>`).join('')}</select></label>
-        ${store.ownersEnabled ? `<label class="wide">المسؤول<input name="orbit_owner" list="ob-owners" maxlength="80" value="${escapeAttr(it.raw?.orbit_owner || '')}" placeholder="اسم المسؤول عن المبادرة">
+        ${sharingOn(store.full) ? `<label class="wide">المسؤول<select name="responsible">${(({ value, options }) => options.map(o => `<option value="${escapeAttr(o.value)}"${o.value === value ? ' selected' : ''}>${escapeText(o.label)}</option>`).join(''))(ownerOptions(store.full, it.raw))}</select></label>` : store.ownersEnabled ? `<label class="wide">المسؤول<input name="orbit_owner" list="ob-owners" maxlength="80" value="${escapeAttr(it.raw?.orbit_owner || '')}" placeholder="اسم المسؤول عن المبادرة">
           <datalist id="ob-owners">${ownerSuggestions(store).map(n => `<option value="${escapeAttr(n)}"></option>`).join('')}</datalist></label>` : ''}
         <label class="wide">القرار المنتظر (يُحسم من «اتخاذ القرار»، لا بمسح النص)<textarea name="orbit_decision" rows="2" maxlength="280">${escapeText(it.decision || '')}</textarea></label>
         <button class="btn primary sm" type="submit">حفظ</button>
@@ -677,7 +682,8 @@ function openCard(it, store, router, refresh) {
     /* v6.62 (G-01): النموذج لا يمسح قراراً منتظراً؛ الحسم من نافذة «اتخاذ القرار» (wb_record_decision) */
     let keptDecision = false;
     if (clearsPendingDecision(it.decision, patch.orbit_decision)) { delete patch.orbit_decision; keptDecision = true; }
-    if (store.ownersEnabled) patch.orbit_owner = String(f.get('orbit_owner') || '').trim().slice(0, 80) || null;
+    if (sharingOn(store.full)) Object.assign(patch, ownerPatch(store.full, f.get('responsible'), it.raw));
+    else if (store.ownersEnabled) patch.orbit_owner = String(f.get('orbit_owner') || '').trim().slice(0, 80) || null;
     const st = f.get('orbit_stage');
     /* v6.58 (NL-02): تغيّر المحطة يعيّن orbit_stage_at = الآن في الرقعة نفسها */
     if (st && st !== it.raw?.orbit_stage) Object.assign(patch, stagePatch(st));

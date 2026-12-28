@@ -34,6 +34,8 @@ import { lifeOf } from '../lifecycle-model.js';
 import { basisChip } from './kpi-glossary.js';   /* T1: حاشية الأساس */
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
+import { sharingOn } from '../task-core.js';
+import { peopleOptions, oldOption, OLD } from '../responsible.js';
 import { matchesTags } from '../tags-model.js';   /* C3: فلتر الوسوم الحرة (tg) */
 import { freeTagsHtml } from './work-badges.js';
 import { findWorkRow } from '../links-model.js';
@@ -138,13 +140,14 @@ export function lineOptions(store, params = {}) {
     .map(c => ({ value: S(c.id), label: nm(c.name_ar || c.name || S(c.id)) }));
 }
 
-function rowHtml(r, anyW, full = {}) {
+function rowHtml(r, anyW, full = {}, people = []) {
   const w = r.writable && !r.archived;   /* T5: المؤرشف يُحدَّد (استعادة/حذف) ولا يُحرَّر في السطر */
   const status = w
     ? `<select class="wt-in" data-wt-edit="status" aria-label="${attr(`حالة «${r.title}»`)}">${EDIT_STATUSES.map(s => `<option value="${s}"${r.status === s ? ' selected' : ''}>${esc(STATUS_AR[s])}</option>`).join('')}</select>`
     : r.archived ? `<span class="badge-archived" data-wt-status>${esc(STATUS_AR.archived)}</span>${r.archivedWith ? ` <small class="muted" data-wt-arch-with>مع «${esc(nm(r.archivedWith))}»</small>` : ''}` : `<span data-wt-status>${esc(STATUS_AR[r.status] || '')}</span>`;
-  const owner = w
-    ? `<input class="wt-in" type="text" data-wt-edit="owner" value="${attr(r.ownerField)}" placeholder="${attr(r.owner || 'بلا مسؤول')}" maxlength="80" aria-label="${attr(`مسؤول «${r.title}»`)}">`
+  const owner = w && sharingOn(full)
+    ? `<select class="wt-in" data-wt-edit="owner" aria-label="${attr(`مسؤول «${r.title}»`)}">${[...(r.ownerField === OLD ? [oldOption(r.owner)] : []), ...people].map(o => `<option value="${attr(o.value)}"${o.value === r.ownerField ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`
+    : w ? `<input class="wt-in" type="text" data-wt-edit="owner" value="${attr(r.ownerField)}" placeholder="${attr(r.owner || 'بلا مسؤول')}" maxlength="80" aria-label="${attr(`مسؤول «${r.title}»`)}">`
     : `<span data-wt-owner>${esc(r.owner || '—')}</span>`;
   const due = w && r.dueId
     ? `<input class="wt-in" type="date" data-wt-edit="due" value="${attr(r.due)}" aria-label="${attr(`موعد «${r.title}»`)}"><small class="wt-dual">${esc(dualDate(r.due))}</small>`
@@ -183,6 +186,7 @@ export function renderWorksTable(host, store, router, params = {}) {
   }).map(r => ({ ...r, status: 'archived', archived: true, ...(withParent.has(r.id) ? { writable: false, archivedWith: withParent.get(r.id) } : {}) })) : [];
   const rows = [...live, ...archRows];
   const closed = closedWorksAt(store, params);
+  const people = sharingOn(store.full) ? peopleOptions(store.full) : [];
   const keepQ = Object.fromEntries(Object.entries(params).filter(([k, v]) => v != null && k !== 'arch' && (v !== '' || k.startsWith('f_'))));
   const archHref = '#board?' + new URLSearchParams({ ...keepQ, arch: '1' }).toString();
   const offHref = '#board' + (Object.keys(keepQ).length ? '?' + new URLSearchParams(keepQ).toString() : '');
@@ -198,7 +202,7 @@ export function renderWorksTable(host, store, router, params = {}) {
     ${anyW ? bulkBarHtml({ prefix: 'wt', count: sel.size, total: ids.size, label: 'تحديد الأعمال', actions: acts.map(a => ({ key: a.key, label: a.label })) }) : ''}
     ${rows.length ? `<table class="wt-table">
       <thead><tr>${anyW ? '<th scope="col" class="wt-ck"><span class="sr-only">تحديد</span></th>' : ''}<th scope="col">العنوان</th><th scope="col">النوع</th><th scope="col">المحفظة</th><th scope="col">المسار · المجلس</th><th scope="col">المسؤول</th><th scope="col">الحالة/الحكم</th><th scope="col">المعلم التالي</th><th scope="col">الموعد</th></tr></thead>
-      <tbody>${rows.map(r => rowHtml(r, anyW, store.full || {})).join('')}</tbody></table>`
+      <tbody>${rows.map(r => rowHtml(r, anyW, store.full || {}, people)).join('')}</tbody></table>`
       : '<p class="wt-empty muted" data-wt-empty>لا أعمال في هذا النطاق.</p>'}
     ${closedSectionHtml(store, closed)}
   </section>`;
@@ -213,7 +217,8 @@ export function renderWorksTable(host, store, router, params = {}) {
   };
   const pfo = pfOptions(store, params);
   const names = { pf: Object.fromEntries((store.full?.portfolios || []).map(p => [S(p.id), p.name_ar || p.name || S(p.id)])),
-    line: Object.fromEntries((store.full?.concepts || []).map(c => [S(c.id), nm(c.name_ar || c.name || S(c.id))])) };
+    line: Object.fromEntries((store.full?.concepts || []).map(c => [S(c.id), nm(c.name_ar || c.name || S(c.id))])),
+    ...(sharingOn(store.full) ? { owner: Object.fromEntries((store.full.individuals || []).map(p => [S(p.id), p.name_ar || ''])) } : {}) };
   const pfAllowed = new Set(pfo.map(o => o.value));
 
   /* التحرير في السطر: تنفيذ ثم «تراجع» */
@@ -244,7 +249,7 @@ export function renderWorksTable(host, store, router, params = {}) {
     let fields = [];
     if (key === 'move') { const o = pfo; if (!o.length) { toastInfo('لا محافظ للنقل إليها'); return; } fields = [{ name: 'value', label: 'المحفظة', type: 'select', required: true, value: o[0].value, options: o }]; }
     if (key === 'status') fields = [{ name: 'value', label: 'الحالة', type: 'select', required: true, value: 'paused', options: EDIT_STATUSES.map(s => ({ value: s, label: STATUS_AR[s] })) }];
-    if (key === 'assign') fields = [{ name: 'value', label: 'المُسنَد إليه', required: true, value: '', placeholder: 'اسم المسؤول' }];
+    if (key === 'assign') fields = [sharingOn(store.full) ? { name: 'value', label: 'المسؤول', type: 'select', required: true, value: '', options: peopleOptions(store.full, 'اختر من الموارد') } : { name: 'value', label: 'المُسنَد إليه', required: true, value: '', placeholder: 'اسم المسؤول' }];
     if (key === 'retag') { const o = lineOptions(store, params); if (!o.length) { toastInfo('لا خطوط لنقل الأعمال إليها'); return; } fields = [{ name: 'value', label: 'الخط', type: 'select', required: true, value: o[0].value, options: o }]; }
     /* المعاينة: الصفوف المحددة بقيمتها الحالية؛ القيمة الجديدة تُختار فيها (والأرشفة بلا حقول) */
     const pre = editPlan(list, A.field, key === 'archive' ? '' : '\u0000', { names, archive: key === 'archive' });
@@ -253,7 +258,7 @@ export function renderWorksTable(host, store, router, params = {}) {
       items, note: '«تراجع» واحد يعيد الدفعة كلها.', confirmLabel: 'طبّق', danger: key === 'archive', fields });
     if (!res) return;
     const value = key === 'archive' ? '' : S(res.value).trim();
-    if (key === 'assign' && !value) { toastError('اكتب اسم المُسنَد إليه'); return; }
+    if (key === 'assign' && !value) { toastError(sharingOn(store.full) ? 'اختر المسؤول' : 'اكتب اسم المُسنَد إليه'); return; }
     const plan = editPlan(list, A.field, value, { names, archive: key === 'archive', pfAllowed });
     if (plan.denied) { toastError(plan.denied); return; }
     if (plan.empty) { toastInfo(plan.summary); return; }

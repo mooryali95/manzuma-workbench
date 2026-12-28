@@ -12,6 +12,8 @@
  *    archive الأرشفة (فعل حساس: يُرفض دون اتصال) — store.setStatus(…, 'archived') و«تراجع» بدفعتها
  */
 
+import { sharingOn } from './task-core.js';
+import { responsibleName, ownerOptions } from './responsible.js';
 import { trackLabel, fixCouncilName } from './terms.js';   /* T3 */
 
 export const WORK_TABLES = ['products', 'initiatives', 'projects'];
@@ -58,6 +60,11 @@ export function nextMilestone(phases = [], today = '') {
   return { id: S(pick.id), name: pick.name_ar || pick.name || '', date: day(pick.end_date), milestone: !!pick.is_milestone, late: !!today && day(pick.end_date) < today };
 }
 
+/* v6_115: المسؤول بمعرّفه، وما يعود إليه «تراجع» هو الأعمدة كلها كما كانت */
+function ownerCell(full, w) {
+  return { owner: responsibleName(full, w), ownerField: ownerOptions(full, w).value,
+    ownerWas: { responsible_id: w.responsible_id ?? null, orbit_owner: w.orbit_owner || null, owner: w.owner || null, team_ids: w.team_ids || [] } };
+}
 /**
  * workRows(full, works, { home, verdict, verdictLabel, phasesOf, today, canWrite }) → صفوف الجدول
  *  home(raw) → { portfolioId, councilId } (resolveHome)؛ verdict(raw) → مفتاح الحكم؛ phasesOf(id) → المراحل اليدوية
@@ -65,6 +72,7 @@ export function nextMilestone(phases = [], today = '') {
 export function workRows(full = {}, works = [], { home = () => ({}), verdict = () => 'noplan', verdictLabel = null, phasesOf = () => [], today = '', canWrite = () => true } = {}) {
   const pfs = new Map((full.portfolios || []).map(p => [S(p.id), p]));
   const cs = new Map((full.councils || []).map(c => [S(c.id), c]));
+  const on = sharingOn(full);
   return (works || []).map(w => {
     const table = tableOf(full, w);
     const h = home(w) || {};
@@ -77,8 +85,9 @@ export function workRows(full = {}, works = [], { home = () => ({}), verdict = (
       pfId: pf ? S(pf.id) : '', portfolio: pf ? (pf.name_ar || pf.name || '') : '',
       councilId: c ? S(c.id) : (h.councilId != null ? S(h.councilId) : ''), council: c ? fixCouncilName(c.name_ar || c.name) : '',
       track: pf ? trackLabel(pf, { council: c }) : '',   /* T3: «نمو · المجلس التنفيذي» */
+      ...(on ? ownerCell(full, w) : {
       owner: S(w.orbit_owner || w.owner || ''), ownerField: S(w.orbit_owner || w.owner || ''),   /* المسؤول كما تعرضه صفحة العمل */
-      ownerWas: w.orbit_owner ? { owner: w.owner || null, orbit_owner: w.orbit_owner } : null, pfOverride: S(w.portfolio_override_id || ''), lineId: S(w.parent_id || ''),
+      ownerWas: w.orbit_owner ? { owner: w.owner || null, orbit_owner: w.orbit_owner } : null }), pfOverride: S(w.portfolio_override_id || ''), lineId: S(w.parent_id || ''),
       status: w.status === 'paused' ? 'paused' : w.status === 'archived' ? 'archived' : 'active',
       verdict: v, verdictText: verdictLabel ? verdictLabel(w) : v,
       next: next ? next.name : '', nextMilestone: !!next?.milestone, due: next ? next.date : '', dueId: next ? next.id : '', late: !!next?.late,
@@ -89,7 +98,8 @@ export function workRows(full = {}, works = [], { home = () => ({}), verdict = (
 
 /* قيمة الحقل الحالية في الصف (للمعاينة والعكس) */
 const current = (row, field) => field === 'status' ? row.status : field === 'owner' ? row.ownerField : field === 'pf' ? row.pfOverride : field === 'due' ? row.due : field === 'line' ? (row.lineId || '') : '';
-const shown = (field, v, names = {}) => {
+const shown = (field, v, names = {}, row = null) => {
+  if (field === 'owner' && names.owner) return v ? names.owner[v] || row?.owner || v : 'بلا مسؤول';
   if (field === 'status') return STATUS_AR[v] || v || '—';
   if (field === 'pf') return v ? (names.pf?.[v] || v) : 'حسب الخط الأم';
   if (field === 'line') return v ? (names.line?.[v] || v) : '—';
@@ -118,7 +128,7 @@ export function editPlan(rows = [], field, value, { names = {}, archive = false,
     const before = current(r, f);
     if (S(before) === after) { same++; continue; }
     steps.push({ table: f === 'due' ? 'project_phases' : r.table, id: r.id, field: f, before, after, ...(f === 'due' ? { phaseId: r.dueId } : {}), ...(f === 'owner' && r.ownerWas ? { was: r.ownerWas } : {}) });
-    items.push({ head: r.title, plus: [`${FIELD_AR[f]}: ${shown(f, after, names)}`], minus: [`${FIELD_AR[f]}: ${shown(f, before, names)}`] });
+    items.push({ head: r.title, plus: [`${FIELD_AR[f]}: ${shown(f, after, names)}`], minus: [`${FIELD_AR[f]}: ${shown(f, before, names, r)}`] });
   }
   const verb = archive ? 'أرشفة' : `تغيير ${FIELD_AR[f]}`;
   const parts = [`${verb}: ${steps.length} ${steps.length === 1 ? 'عمل' : 'أعمال'}`];

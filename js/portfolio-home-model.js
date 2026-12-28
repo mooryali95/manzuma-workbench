@@ -13,6 +13,7 @@
  * v6.61: القرار المعلّق = orbit_decision غير فارغ على العنصر (كما في orbit-model).
  */
 
+import { responsibleName } from './responsible.js';
 import { portfolioFinance, financeIndexSSOT, groupByItem, withoutAmounts } from './finance-model.js';   /* v6.70 */
 import { verdictOf, verdictReason, isDone } from './health-model.js';
 import { activeFilter } from './context-model.js';
@@ -87,7 +88,7 @@ export function portfolioHome(store, pfId, { today = riyadhToday(), staleDays = 
     const done = isDone(raw);   /* D1: تعريف المنجز الواحد */
     return {
       id: String(raw.id), name: raw.name || '—', kind: raw._tb === 'projects' ? 'project' : raw._tb === 'products' ? 'product' : 'initiative', tb: raw._tb,
-      health: hOf(raw), due, updated, owner: raw.owner || null, done,
+      health: hOf(raw), due, updated, owner: responsibleName(store?.full, raw, raw.owner) || null, done,
       decision: String(raw.orbit_decision || '').trim() || null,
       lineId: line && !line.is_default_line ? String(line.id) : null, lineName: line && !line.is_default_line ? (line.name || '') : '',
       brandId: brand ? String(brand.id) : null, brandName: brand ? (brand.name_ar || brand.name || '') : '',

@@ -5,11 +5,10 @@
 import { scopedWhere } from './components/resource-memberships.js';
 import { affLabel, resourceTaskIndex, AFFILIATION } from './resources-model.js';
 import { membership } from './governance-model.js';
-import { isLateTask, dueOf, isLoose, myPerson } from './task-core.js';
-import { taskKey } from './tasks-model.js';
-import { linkedWork } from './task-share.js';
-import { dayDiff, dualDate, riyadhToday } from './dates.js';
-import { count, forDays } from './ar.js';
+import { myPerson } from './task-core.js';
+import { taskLine, byUrgency } from './task-lines.js';
+import { riyadhToday } from './dates.js';
+import { count } from './ar.js';
 import { fixCouncilName, nameText as nm } from './terms.js';
 import { canEditResources } from './resources-actions.js';
 
@@ -37,25 +36,6 @@ export function attentionText(late, seats) {
   const a = [late && count(late, LATE_TASK), seats && `${count(seats, SEAT)} بانتظار التثبيت`].filter(Boolean);
   return a.length ? `${a.join('، و')}.` : '';
 }
-
-/* مكان المهمة للعرض: لا معرّف خام ولا اسم لا يظهر للناظر */
-export function placeOf(full, t) {
-  if (isLoose(t)) return { key: 'none', name: t.link_level === 'cmo' ? 'منظومة قيمة' : 'بلا ربط', href: null };
-  const w = linkedWork(full, t);
-  if (w) return { key: 'item:' + w.row.id, name: nm(w.row.name || ''), href: `#item?id=${encodeURIComponent(w.row.id)}` };
-  const row = { council: full.councils, portfolio: full.portfolios, concept: full.concepts, org: full.orgs, brand: full.brands }[t.link_level];
-  const r = row && find(row, t.link_id);
-  return r ? { key: taskKey(t), name: t.link_level === 'council' ? fixCouncilName(r.name_ar) : nm(r.name_ar || r.name || ''), href: t.link_level === 'council' ? `#council?id=${encodeURIComponent(r.id)}` : null }
-    : { key: 'hidden', name: 'أعمال لا تظهر لك', href: null };
-}
-
-export function taskLine(full, t, today = riyadhToday()) {
-  const due = dueOf(t), late = isLateTask(t, today), place = placeOf(full, t);
-  return { task: t, id: S(t.id), late, days: late ? dayDiff(due, today) : 0, place, byName: !t.assignee_individual_id,
-    when: t.done ? 'أُنجزت' : late ? `متأخرة ${forDays(dayDiff(due, today))}` : due ? dualDate(due) : 'بلا موعد', date: late ? dualDate(due) : '' };
-}
-/* المتأخرة أولاً (الأقدم)، ثم الأقرب موعداً، ثم ما بلا موعد */
-export const byUrgency = (a, b) => Number(b.late) - Number(a.late) || b.days - a.days || (dueOf(a.task) || '9').localeCompare(dueOf(b.task) || '9');
 
 /** personPage(store, rec, { ids, orgId }) — ids فارغة: بلا نطاق */
 export function personPage(store, rec, { ids = [], orgId = null, today = riyadhToday(), index } = {}) {

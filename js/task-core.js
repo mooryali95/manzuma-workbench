@@ -101,6 +101,9 @@ export function openActionRows(decisions, now = Date.now()) {
       || S(a.decided_at).localeCompare(S(b.decided_at)));
 }
 
+/* كل مهمة حية على هذا العمل يحق لي رؤيتها (القاعدة تعيد ما يحق وحده): قوائم صفحة العمل ورحلته. بلا v6_115 مهامي وحدها */
+export const visibleTasksOn = (full, itemId, me) => (sharingOn(full)
+  ? (full.tasks || []).filter(t => !t.deleted_at && t.link_level === 'item' && S(t.link_id) === S(itemId)) : ownTasks(full, itemId, me));
 /* مهامي المربوطة بهذا العمل نفسه */
 export const ownTasks = (full, itemId, me) => (full?.tasks || [])
   .filter(t => !t.deleted_at && t.link_level === 'item' && S(t.link_id) === S(itemId) && isMine(t, me, full));

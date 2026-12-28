@@ -138,6 +138,28 @@ a.psn-all{ min-height:44px; color:var(--gold-ink); font-weight:700; }
 .tf-l{ display:block; margin-bottom:6px; font-size:var(--fs-sm); color:var(--ink-2); font-weight:600; }
 .tf-link{ width:100%; min-height:44px; justify-content:flex-start; text-align:start; overflow-wrap:anywhere; white-space:normal; }
 
+/* v6_115: المسؤول والفريق والمجلس المتابع في ترويسة العمل */
+.it-hero .it-chip a{ color:inherit; font-weight:700; text-decoration:underline; text-underline-offset:3px; position:relative; }
+.it-hero .it-chip a::after, .it-hero .wp-chipb::after{ content:''; position:absolute; inset:-12px -4px; }
+.wp-chipb{ position:relative; margin-inline-start:6px; padding:0 4px; border:0; background:none; font:inherit; color:var(--brand-gold-soft); text-decoration:underline; text-underline-offset:3px; cursor:pointer; }
+.it-hero button.it-chip[data-follow]{ position:relative; font-family:inherit; cursor:pointer; }
+.it-hero button.it-chip[data-follow]::after{ content:''; position:absolute; inset:-8px 0; }
+/* خانات النوافذ صفوفاً: خانة ثم اسمها، بمساحة لمس كاملة */
+#modal-body .field-checks.as-rows{ display:grid; gap:0; max-height:min(44vh, 360px); overflow:auto; border:1px solid var(--line); border-radius:var(--r-md); }
+#modal-body .field-checks.as-rows .check-chip{ display:flex; align-items:center; gap:10px; min-height:44px; margin:0; padding:6px 12px; border:0; border-radius:0; background:none; font-size:var(--fs-md); color:var(--ink-1); }
+#modal-body .field-checks.as-rows .check-chip + .check-chip{ border-block-start:1px solid var(--line); }
+#modal-body .field-checks.as-rows input{ flex:none; width:20px; height:20px; margin:0; accent-color:var(--brand-green); }
+/* «يتابعها المجلس» في صفحة المجلس، وشريحته في الاجتماع */
+.gv-tg{ margin-block-end:8px; }
+.gv-tg-h{ display:flex; align-items:center; gap:6px; margin:4px 0 0; min-height:44px; font-size:var(--fs-sm); font-weight:700; color:var(--ink-2); }
+.gv-tg-h a{ display:inline-flex; align-items:center; min-height:44px; color:var(--brand-green); }
+.gv-tg-h small{ color:var(--ink-3); font-weight:400; }
+.gv-loose{ margin-block:12px; padding:8px 12px; border:1px dashed var(--line-strong); border-radius:var(--r-md); font-size:var(--fs-sm); line-height:1.8; }
+.gv-loose p{ margin:0; }
+.gv-mine{ margin-block-start:16px; }
+.mt-tasks{ list-style:none; margin:0; padding:0; }
+.mt-tasks .mt-row{ cursor:default; }
+
 @media (max-width:760px){
   .it-hero.psn-hero:not([data-kind="concept"]){ display:flex; flex-flow:row wrap; gap:12px; align-items:flex-start; }
   .it-hero.psn-hero:not([data-kind="concept"]) .it-title{ padding-inline-end:0; }

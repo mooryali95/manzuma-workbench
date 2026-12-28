@@ -15,6 +15,7 @@ import { escapeText } from '../utils.js';
 import { projectStatus, statusLabelAr } from '../models.js';
 import { APP } from '../../config.js';
 import { renderFilterPanel } from '../components/filter-panel.js';
+import { ownerIn } from '../responsible.js';
 import { treePredicate, textMatch, getFilter, syncFilter, saveFilter } from '../filter-model.js';
 import { renderBigTree } from './bigtree.js';
 import { riyadhToday } from '../dates.js';
@@ -293,7 +294,7 @@ function buildModel(store) {
 function drawChart(wrap, model, store, router) {
   const q = ocState.search;
   const hit = (txt) => !!q && textMatch(q, txt);
-  const pred = treePredicate(trFilter);   /* فلاتر الحالة والنوع والخطة: تُبقي العناصر المطابقة فقط */
+  const pred = treePredicate(trFilter, { ownerOf: ownerIn(store) });   /* فلاتر الحالة والنوع والخطة: تُبقي العناصر المطابقة فقط */
 
   /* v6.14: البطاقات تُعرض بعناصرها المطابقة، والأرقام تُحسب على المعروض */
   const filtered = !pred ? model : {
@@ -406,10 +407,10 @@ function mountTreeFilters(host, model, store, onChange) {
       { value: '_none', label: 'بلا براند', count: cnt(n => !n.item.brand_id) }] });
   }
   if (store.ownersEnabled) {   /* v6.22 */
-    const owners = [...new Set(nodes.map(n => n.item.orbit_owner).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
+    const owners = [...new Set(nodes.map(n => ownerIn(store)(n.item)).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ar'));
     groups.push({ key: 'owner', label: 'المسؤول', options: [
-      ...owners.map(o => ({ value: o, label: o, count: cnt(n => n.item.orbit_owner === o) })),
-      { value: '_none', label: 'بلا مسؤول', count: cnt(n => !n.item.orbit_owner) }] });
+      ...owners.map(o => ({ value: o, label: o, count: cnt(n => ownerIn(store)(n.item) === o) })),
+      { value: '_none', label: 'بلا مسؤول', count: cnt(n => !ownerIn(store)(n.item)) }] });
   }
   const flags = [
     { key: 'late', label: 'فيها مراحل متأخرة', tone: 'danger', count: cnt(n => n.overdue > 0) },
@@ -566,7 +567,7 @@ function columnHtml(p, store, q, hit) {
 }
 
 function cardHtml(card, pf, store, q, hit) {
-  const open = (treePredicate(trFilter) && card.nodes.length <= 6) ||
+  const open = (treePredicate(trFilter, { ownerOf: ownerIn(store) }) && card.nodes.length <= 6) ||
     (q ? card.nodes.some(n => hit(n.item.name)) || ocState.openCards.has(card.key)
        : ocState.openCards.has(card.key));
   const a = card.agg;
@@ -632,7 +633,7 @@ function itemRowHtml(n, card, pf, store, hit, depth = 0) {
        role="link" tabindex="0"
        title="${escapeText(KIND_LABEL[n.item._kind] || '')} · ${escapeText(statusLabelAr(n.status))}${n.progress !== null ? ' · ' + n.progress + '%' : ''}${n.overdue ? ' · ' + n.overdue + ' متأخرة' : ''}">
     <span class="oc-item-icon" aria-label="${escapeText(KIND_LABEL[n.item._kind] || '')}">${KIND_ICON[n.item._kind] || '▫️'}</span>
-    <span class="oc-item-name">${escapeText(n.item._kind === 'product' && card.concept ? productTail(card.concept.name, n.item.name) : n.item.name)}${n.item.orbit_owner ? `<small class="oc-owner"> · ${escapeText(n.item.orbit_owner)}</small>` : ''}${clientChip(n.item, store)}</span>
+    <span class="oc-item-name">${escapeText(n.item._kind === 'product' && card.concept ? productTail(card.concept.name, n.item.name) : n.item.name)}${ownerIn(store)(n.item) ? `<small class="oc-owner"> · ${escapeText(ownerIn(store)(n.item))}</small>` : ''}${clientChip(n.item, store)}</span>
     ${card.kind === 'incoming' && n.homeConcept
       ? `<span class="tn-tag">↩ ${escapeText(nm(n.homeConcept.name))}</span>` : ''}
     <span class="oc-item-meta tnum">

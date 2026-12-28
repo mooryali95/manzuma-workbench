@@ -1,13 +1,17 @@
 /**
  * components/work-plan.js (P3): «الجاهز، المتبقي، المتأخر» وسطر المهمة السريع وخطة العمل العامة، لصفحة العمل (views/item.js).
  * النموذج في work-page-model.js، والإنجاز في task-done.js، وكتابة المراحل في views/project.js.
- * المهام لصاحبها وحده (wb_tasks)، والمراحل مشتركة بصلاحية مجلس العمل. «القيادة» قراءة: لا سطر إضافة ولا خانات ولا أزرار.
+ * المهام ما يحق للناظر رؤيته منها (task-core: visibleTasksOn): يعدّلها كاتبها وحده، وينجزها من تصل إليه. والمراحل مشتركة بصلاحية مجلس العمل. «القيادة» قراءة: لا سطر إضافة ولا خانات ولا أزرار.
  */
 import { nameText as nm } from '../terms.js';
 import { workSlots, generalPhases, emptyText, plannerText, plannerStateOf, shownRows, phaseRow, taskRow, planRow, KIND_WORD } from '../work-page-model.js';
 import { planSplit } from '../plan-phases.js';
-import { ownTasks, worksUnder, isOpenTask, myTasks } from '../task-core.js';
-import { createWorkTask, editWorkTask, removeTaskWithUndo } from '../task-actions.js';
+import { visibleTasksOn, worksUnder, isOpenTask, myTasks, mayEdit, mayFinish, sharingOn } from '../task-core.js';
+import { createWorkTask, editWorkTask, removeTaskWithUndo, assigneeOf } from '../task-actions.js';
+import { shareField } from './share-field.js';
+import { openTaskForm, ensurePeopleList, phaseOptions } from './task-form.js';
+import { sharableOn, openShareTasks } from './work-people.js';
+import { fixCouncilName } from '../terms.js';
 import { planAccess, enterPlan } from '../queue-actions.js';
 import { focusKey, uniqueEl } from '../auto-refresh.js';
 import { isDone } from '../health-model.js';
@@ -32,7 +36,7 @@ const narrow = () => !!mq?.matches;
 
 /* ما يجب أن يبقى بعد إعادة الرسم (auto-refresh): المسودة، وما فُتح أو طُوي، وما أُضيف في هذه الزيارة */
 const MEM = new Map();
-const hasDraft = (d) => !!(d.title || d.who || d.due);
+const hasDraft = (d) => !!(d.title || d.who || d.due || d.phase);
 function memOf(id) {
   for (const [k, m] of MEM) if (k !== id) { if (hasDraft(m.draft)) MEM.set(k, { draft: m.draft, open: {}, added: [] }); else MEM.delete(k); }
   if (!MEM.has(id)) MEM.set(id, { draft: {}, open: {}, added: [] });
@@ -109,12 +113,12 @@ function section(host, name) { const s = document.createElement('section'); s.cl
 const busy = new Map();   /* ما يُحفظ الآن وما ستصير إليه خانته: تبقى كذلك وإن أُعيد الرسم */
 const tickHtml = (r, label, checked = false) => `<label class="wp-tick"><input type="checkbox" data-wt-tick="${attr(r.key)}"${busy.get(r.key) ?? checked ? ' checked' : ''} aria-label="${attr(label)}"></label>`;
 const tickLabel = (r) => `أنجزت: ${KIND_WORD[r.kind]} «${nm(r.name)}»`;
-const mayTick = (p, r) => !r.plan && r.slot !== 'ready' && (r.kind === 'task' ? p.mayTask : ['phase', 'milestone', 'action'].includes(r.kind) && p.mayPlan);
+const mayTick = (p, r) => !r.plan && r.slot !== 'ready' && (r.kind === 'task' ? p.mayTask && mayFinish(p.store, r.raw) : ['phase', 'milestone', 'action'].includes(r.kind) && p.mayPlan);
 const lockHtml = '<span class="wp-lock" role="img" aria-label="لك وحدك" title="لك وحدك">🔒</span>';
 function rowHtml(p, r) {
   const name = r.key.startsWith('work:') ? `<a href="#item?id=${attr(encodeURIComponent(r.id))}"${r.title ? ` title="${attr(r.title)}"` : ''}>${esc(nm(r.name))}</a>` : esc(nm(r.name));
   return `<li class="wp-row" data-wp-row="${attr(r.key)}"${r.slot === 'late' ? ' data-late' : ''}>${mayTick(p, r) ? tickHtml(r, tickLabel(r)) : ''}
-    <span class="wp-main"><span class="wp-name">${KIND_WORD[r.kind]}: ${name}${r.own ? ' ' + lockHtml : ''}</span><small${r.title ? ` title="${attr(r.title)}"` : ''}>${esc(nm(r.small))}</small></span></li>`;
+    <span class="wp-main"><span class="wp-name">${KIND_WORD[r.kind]}: ${name}${r.own && r.lock ? ' ' + lockHtml : ''}</span><small${r.title ? ` title="${attr(r.title)}"` : ''}>${esc(nm(r.small))}</small></span></li>`;
 }
 /* قائمة بحدّها، والباقي ينكشف في مكانه */
 function listHtml(p, rows, slot, group) {
@@ -149,7 +153,12 @@ function slotsHtml(p) {
       ${s.n || (s.n === null && wait) ? '' : `<p class="wp-none">${esc(emptyText(k, m))}</p>`}
       ${wait ? `<p class="wp-none" data-wp-wait>${wait}</p>` : ''}</details>`;
   };
-  return `<div class="wp-slots">${order.map(slot).join('')}</div>${p.lead && m.tasks ? `<p class="wp-private">منها ${m.tasks} من مهامك، ولا يراها غيرك.</p>` : ''}`;
+  return `<div class="wp-slots">${order.map(slot).join('')}</div>${p.lead && m.tasks ? `<p class="wp-private">منها ${m.tasks} من مهامك، ولا يراها غيرك.</p>` : ''}${shareLineHtml(p)}`;
+}
+/* v6_115: مهام كتبتُها قبل أن يتابع العمل مجلس. تُشارك باختيار كاتبها وحده */
+function shareLineHtml(p) {
+  const n = p.mayTask ? sharableOn(p.store, p.item).length : 0;
+  return n ? `<p class="wp-foot"><button type="button" class="wp-link" data-wp-share data-mut>شارك مهامك القائمة هنا (${n})…</button></p>` : '';
 }
 /* على بقية التبويبات: سطر واحد يعيد إلى «نظرة» */
 function lineHtml(p) {
@@ -161,26 +170,27 @@ function lineHtml(p) {
 /* ─── سطر المهمة السريع ─── */
 const lockLine = (who) => `🔒 ما تكتبه هنا تراه أنت وحدك${who ? `، ولن تصل المهمة إلى ${who}` : ''}.`;
 function addLine(p, host) {
-  const d = p.mem.draft, label = `مهمة جديدة على ${THIS[p.kind]}`;
+  const d = p.mem.draft, label = `مهمة جديدة على ${THIS[p.kind]}`, on = sharingOn(p.store.full), phases = on ? phaseOptions(p.store, p.id, d.phase) : '';
   host.innerHTML = `<form class="wp-add" data-wp-add novalidate>
     <div class="wp-add-row"><input type="text" data-wp-title name="title" maxlength="300" autocomplete="off" placeholder="${label}" aria-label="${label}"><button type="submit" class="btn primary" data-wp-submit>أضف</button></div>
-    <div class="wp-add-more" hidden><label>من ينفّذها؟<input type="text" data-wp-who name="who" list="dc-owners" maxlength="80" autocomplete="off"></label><label>الموعد<input type="date" data-wp-due name="due"></label></div>
-    <p class="wp-private" data-wp-private></p></form>`;
+    <div class="wp-add-more" hidden><label>من ينفّذها؟<input type="text" data-wp-who name="who" list="dc-owners" maxlength="80" autocomplete="off"></label><label>الموعد<input type="date" data-wp-due name="due"></label>${phases ? `<label>المرحلة<select data-wp-phase name="phase">${phases}</select></label>` : ''}</div>
+    ${on ? '<div data-wp-reach></div>' : '<p class="wp-private" data-wp-private></p>'}</form>`;
   const f = host.firstElementChild, el = f.elements, id = p.id;
-  ensureOwnersList(p.store);
+  if (on) el.who.setAttribute('list', ensurePeopleList(p.store)); else ensureOwnersList(p.store);
+  const share = shareField(on ? f.querySelector('[data-wp-reach]') : null, p.store, () => ({ link_level: 'item', link_id: id, ...assigneeOf(p.store, d.who) }), { mem: p.mem.share ??= {} });
   const sync = () => {
     f.querySelector('.wp-add-more').hidden = !hasDraft(d);
-    f.querySelector('[data-wp-private]').textContent = lockLine(String(d.who || '').trim());
+    if (on) share.sync(); else f.querySelector('[data-wp-private]').textContent = lockLine(String(d.who || '').trim());
   };
-  const fill = () => { for (const k of ['title', 'who', 'due']) el[k].value = d[k] || ''; sync(); };
+  const fill = () => { for (const k of ['title', 'who', 'due', 'phase']) if (el[k]) el[k].value = d[k] || ''; sync(); };
   p.fillAdd = fill;
-  const clear = () => { d.title = d.who = d.due = ''; fill(); };
+  const clear = () => { d.title = d.who = d.due = d.phase = ''; fill(); };
   fill();
-  f.addEventListener('input', () => { d.title = el.title.value; d.who = el.who.value; d.due = el.due.value; sync(); });
+  f.addEventListener('input', (e) => { d.title = el.title.value; d.who = el.who.value; d.due = el.due.value; d.phase = el.phase?.value || ''; if (e.target.closest('[data-wp-reach]')) return; sync(); });
   f.addEventListener('keydown', (e) => { if (e.key === 'Escape' && hasDraft(d)) { e.stopPropagation(); clear(); el.title.focus(); } });
   f.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const v = { title: String(d.title || '').trim(), assignee: String(d.who || '').trim(), due: d.due || '' };
+    const v = { title: String(d.title || '').trim(), assignee: String(d.who || '').trim(), due: d.due || '', ...(on ? { phase: d.phase || '', share: share.patch() } : {}) };
     el.title.focus();
     if (!v.title) return;
     clear();   /* يُفرَّغ فوراً: تُكتب التالية والأولى تُحفظ */
@@ -200,7 +210,7 @@ function addLine(p, host) {
       const now = MEM.get(id).draft;
       if (hasDraft(now)) { toastSticky(`تعذّر حفظ المهمة «${v.title}»: ${friendlyError(err?.message || '')}`, { retry: () => save(v) }); return; }
       toastFail('حفظ المهمة', err);
-      Object.assign(now, { title: v.title, who: v.assignee, due: v.due });
+      Object.assign(now, { title: v.title, who: v.assignee, due: v.due, phase: v.phase || '' });
       if (current?.id === id) current.fillAdd?.();
     }
   }
@@ -218,6 +228,7 @@ function wire(p, host) {
     const done = { onDone: () => { p.router.refresh(); settle([...(d.wpEdit || d.wpDel ? [sel(d.wpEdit ? 'wp-edit' : 'wp-del', d.wpEdit || d.wpDel)] : []), ...near, ...HEADS.phase]); } };
     if (d.wpOpenPlan !== undefined) openInPlanner(p.item.planner_project_id);
     else if (d.wpAll) { const k = 'all:' + d.wpAll; p.mem.open[k] = !p.mem.open[k]; p.paint(); }
+    else if (d.wpShare !== undefined) openShareTasks(p.store, sharableOn(p.store, p.item), 'work', { council: followName(p), after: () => { repaint(p.id); settle(HEADS.task); } });
     else if (d.wpStage === 'phase') addPhaseModal(p.store, p.item, done);
     else if (d.wpStage === 'milestone') addMilestoneModal(p.store, p.item, done);
     else if (d.wpEdit || d.wpDel) { const x = phaseOf(p, d.wpEdit || d.wpDel); if (x) (d.wpEdit ? editPhaseModal : deletePhase)(p.store, p.item, x, done); }
@@ -225,6 +236,7 @@ function wire(p, host) {
   });
   host.addEventListener('change', (e) => { if (e.target.dataset?.wtTick) tick(p, e.target); });
 }
+const followName = (p) => nm(fixCouncilName((p.store.full.councils || []).find(c => String(c.id) === String(p.item.follow_council_id))?.name_ar || 'مجلسه'));
 const phaseOf = (p, id) => generalPhases(p.store, p.id).find(x => String(x.id) === String(id));
 const taskOf = (p, id) => (p.store.full?.tasks || []).find(t => String(t.id) === String(id));
 
@@ -264,6 +276,7 @@ async function doneAction(p, id, back) {
   offerUndo('أُنجز التكليف', () => set(false), () => { repaint(p.id); back(); });
 }
 function editTask(p, t) {
+  if (sharingOn(p.store.full)) return openTaskForm(p.store, { title: 'تعديل المهمة', task: t, after: () => { repaint(p.id); settle([sel('wt-edit', t.id), ...HEADS.task]); } });
   openForm({ title: 'تعديل المهمة', fields: [
     { name: 'title', label: 'المهمة', required: true, value: t.title || '' },
     { name: 'assignee', label: 'من ينفّذها؟', value: t.assignee || '', help: 'المهمة تراها أنت وحدك، ولا تصل إليه.' },
@@ -333,21 +346,23 @@ function stagesHtml(p) {
   return `<div class="wp-head"><h3 class="it-h3" data-wp-head="stages" tabindex="-1">المراحل والمعالم</h3>${p.mayStage && !p.finished ? '<span class="wp-acts"><button type="button" class="btn sm" data-wp-stage="phase">＋ مرحلة</button><button type="button" class="btn sm" data-wp-stage="milestone"><span aria-hidden="true">◆</span> معلم</button></span>' : ''}</div>
     ${rows ? `<ul class="wp-list" id="phase-rows">${rows}</ul>` : '<p class="wp-none">لا مراحل بعد. المرحلة لها بداية ونهاية، والمعلم موعد واحد.</p>'}`;
 }
-const tasksHead = (p) => `<h3 class="it-h3" data-wp-head="tasks" tabindex="-1">مهامك على ${THIS[p.kind]}</h3>`;
+/* مهام غيرك قد تظهر هنا: يتابعه مجلس، أو وصلتك منها مهمة */
+const othersHere = (p) => sharingOn(p.store.full) && (p.item.follow_council_id != null || visibleTasksOn(p.store.full, p.id, p.store.myUserId).some(t => !mayEdit(p.store, t)));
+const tasksHead = (p) => `<h3 class="it-h3" data-wp-head="tasks" tabindex="-1">${othersHere(p) ? 'المهام' : 'مهامك'} على ${THIS[p.kind]}</h3>`;
 function tasksHtml(p) {
-  const { store, id } = p, today = riyadhToday(), rows = ownTasks(store.full, id, store.myUserId).map(t => taskRow(t, today));
+  const { store, id } = p, today = riyadhToday(), on = sharingOn(store.full), rows = visibleTasksOn(store.full, id, store.myUserId).map(t => taskRow(t, today, { full: store.full, me: store.myUserId }));
   const rank = { late: 0, left: 1 }, fresh = (r) => p.mem.added.indexOf(r.id);   /* ما أُضيف في هذه الزيارة أولاً، والأحدث قبله */
   const open = rows.filter(r => r.slot !== 'ready').sort((a, b) => fresh(b) - fresh(a) || rank[a.slot] - rank[b.slot] || b.days - a.days || String(a.at || '9').localeCompare(String(b.at || '9')));
   const done = rows.filter(r => r.slot === 'ready').sort((a, b) => String(b.raw.done_at || '').localeCompare(String(a.raw.done_at || '')));
-  const row = (r) => `<li class="wp-row" data-wp-row="${attr(r.key)}"${r.slot === 'late' ? ' data-late' : ''}>${p.mayTask ? tickHtml(r, r.slot === 'ready' ? `أعد فتح: مهمة «${nm(r.name)}»` : tickLabel(r), r.slot === 'ready') : ''}
-      <span class="wp-main"><span class="wp-name">${esc(nm(r.name))}</span><small${r.title ? ` title="${attr(r.title)}"` : ''}>${esc(nm(r.small))}</small></span>
-      ${p.mayTask ? `<span class="wp-acts"><button type="button" class="wp-ico" data-wt-edit="${attr(r.id)}" aria-label="${attr(`عدّل مهمة «${nm(r.name)}»`)}">عدّل</button><button type="button" class="wp-ico" data-wt-del="${attr(r.id)}" aria-label="${attr(`احذف مهمة «${nm(r.name)}»`)}">احذف</button></span>` : ''}</li>`;
+  const row = (r) => `<li class="wp-row" data-wp-row="${attr(r.key)}"${r.slot === 'late' ? ' data-late' : ''}>${p.mayTask && mayFinish(store, r.raw) ? tickHtml(r, r.slot === 'ready' ? `أعد فتح: مهمة «${nm(r.name)}»` : tickLabel(r), r.slot === 'ready') : ''}
+      <span class="wp-main"><span class="wp-name">${esc(nm(r.name))}${on && r.lock ? ' ' + lockHtml : ''}</span><small${r.title ? ` title="${attr(r.title)}"` : ''}>${esc(nm(r.small))}</small></span>
+      ${p.mayTask && mayEdit(store, r.raw) ? `<span class="wp-acts"><button type="button" class="wp-ico" data-wt-edit="${attr(r.id)}" aria-label="${attr(`عدّل مهمة «${nm(r.name)}»`)}">عدّل</button><button type="button" class="wp-ico" data-wt-del="${attr(r.id)}" aria-label="${attr(`احذف مهمة «${nm(r.name)}»`)}">احذف</button></span>` : ''}</li>`;
   let below = 0;
   if (p.kind === 'product') { const under = worksUnder(store.full, id); under.delete(id); below = myTasks(store).filter(t => isOpenTask(t) && t.link_level === 'item' && under.has(String(t.link_id))).length; }
   return `${p.kind === 'project' ? '' : tasksHead(p)}
-    ${open.length ? `<ul class="wp-list">${open.map(row).join('')}</ul>` : '<p class="wp-none">لا مهام لك هنا بعد.</p>'}
+    ${open.length ? `<ul class="wp-list">${open.map(row).join('')}</ul>` : `<p class="wp-none">لا مهام ${othersHere(p) ? '' : 'لك '}هنا بعد.</p>`}
     ${done.length ? `<details class="wp-fold"${p.mem.open.done ? ' open' : ''}><summary data-wp-sum="done">المنجزة (${done.length})</summary><ul class="wp-list">${done.map(row).join('')}</ul></details>` : ''}
-    ${below ? `<p class="wp-foot"><a href="#tasks?node=${attr(encodeURIComponent('item:' + id))}">ومن أعماله: ${below === 1 ? 'مهمة مفتوحة واحدة' : below === 2 ? 'مهمتان مفتوحتان' : `${count(below, 'task')} مفتوحة`} ←</a></p>` : ''}`;
+    ${below ? `<p class="wp-foot"><a href="#tasks?node=${attr(encodeURIComponent('item:' + id))}">ومن أعماله: ${below === 1 ? 'مهمة مفتوحة واحدة' : below === 2 ? 'مهمتان مفتوحتان' : `${count(below, 'task')} مفتوحة`} ←</a></p>` : ''}${shareLineHtml(p)}`;
 }
 /* المشروع: متأخرات خطته بأسمائها */
 function planLateHtml(p) {

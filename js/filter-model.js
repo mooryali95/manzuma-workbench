@@ -39,16 +39,17 @@ const inSet = (f, key, value) => {
 };
 
 /* ─── المدار: مبادرة من buildOrbit ─────────────────────────────── */
-export function orbitPredicate(f) {
+/* ownerOf: المسؤول كما تعرضه الصفحة (responsible.js مع v6_115)، وإلا مسؤول المدار كما كان */
+export function orbitPredicate(f, { ownerOf = (raw) => raw?.orbit_owner } = {}) {
   if (!isActive(f)) return null;
   const fl = f.flags || {};
   return (it) => {
-    if (!textMatch(f.q, it.name, it.decision, it.raw?.orbit_owner, it.portfolio?.name_ar, it.concept?.name, it.council?.name_ar)) return false;
+    if (!textMatch(f.q, it.name, it.decision, ownerOf(it.raw), it.portfolio?.name_ar, it.concept?.name, it.council?.name_ar)) return false;
     if (!inSet(f, 'importance', it.importance)) return false;
     if (!inSet(f, 'stage', it.stage)) return false;
     if (!inSet(f, 'kind', it.tb)) return false;
     if (!inSet(f, 'brand', it.raw?.brand_id || '_none')) return false;
-    if (!inSet(f, 'owner', it.raw?.orbit_owner || '_none')) return false;   /* v6.22 */
+    if (!inSet(f, 'owner', ownerOf(it.raw) || '_none')) return false;   /* v6.22 */
     if (fl.decision && !it.decision) return false;
     if (fl.late && !isLate(it)) return false;   /* v6.38: متأخر عن خطته */
     if (fl.critical && !it.criticalLate) return false;
@@ -59,7 +60,7 @@ export function orbitPredicate(f) {
 }
 
 /* ─── الشجرة: عقدة عنصر { item, status, overdue, plan } ───────── */
-export function treePredicate(f) {
+export function treePredicate(f, { ownerOf = (raw) => raw?.orbit_owner } = {}) {
   const structural = { ...f, q: '' };
   if (!isActive(structural)) return null;
   const fl = f.flags || {};
@@ -67,7 +68,7 @@ export function treePredicate(f) {
     if (!inSet(f, 'kind', n.item._kind)) return false;
     if (!inSet(f, 'status', n.status)) return false;
     if (!inSet(f, 'brand', n.item.brand_id || '_none')) return false;
-    if (!inSet(f, 'owner', n.item.orbit_owner || '_none')) return false;   /* v6.22 */
+    if (!inSet(f, 'owner', ownerOf(n.item) || '_none')) return false;   /* v6.22 */
     if (fl.late && !n.overdue) return false;
     if (fl.plan && !n.plan) return false;
     if (fl.noPlan && n.plan) return false;
