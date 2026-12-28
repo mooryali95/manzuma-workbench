@@ -18,6 +18,7 @@ import { hubTabsHtml } from '../components/hub-tabs.js';
 import { verdictFn, verdictOf, countedWork, outsidePeriod, HEALTH_LABEL } from '../health-model.js';   /* L1: الحكم الموحّد */
 import { basisNote } from '../kpi-model.js';
 import { basisChip } from '../components/kpi-glossary.js';
+import { noteExport } from '../app-events.js';
 
 const collapsed = new Set();
 const ICON = { portfolio: '🗂', concept: '💡', product: '📦', initiative: '🚀', project: '🏗', loose: '▫️', brand: '◆', readiness: '🎯' };
@@ -225,7 +226,7 @@ export function renderRoadmap(root, store, router, params = {}) {
   });
   bindFilterBar(root, f, nf => go({}, nf));
   root.querySelectorAll('[data-zoom]').forEach(b => b.addEventListener('click', () => go({ zoom: b.dataset.zoom === 'month' ? undefined : b.dataset.zoom })));
-  root.querySelector('.rm-hero').addEventListener('click', (e) => { if (e.target.closest('[data-a="print"]')) window.print(); });
+  root.querySelector('.rm-hero').addEventListener('click', (e) => { if (e.target.closest('[data-a="print"]')) { noteExport(store.adapter, 'roadmap', 'print'); window.print(); } });
   const inp = root.querySelector('.rm-search input');
   let timer;
   inp.addEventListener('input', () => {

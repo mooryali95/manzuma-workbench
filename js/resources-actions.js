@@ -6,6 +6,7 @@ import { AFFILIATION, ENTITY_ROLES, KIND, kindKey, mergePlan } from './resources
 import { offerUndo } from './components/undo.js';
 import { toastError, toastSticky } from './components/toast.js';
 import { uid } from './models.js';
+import { inOneOp } from './one-op.js';
 
 const nowIso = () => new Date().toISOString();
 export const canEditResources = (store) => !!(store?.canWrite && !store.isProposer);
@@ -72,7 +73,8 @@ export async function updateResource(store, kind, rec, patch, { after, label } =
 }
 
 /* opts.seatsToProposed: عند التحويل إلى خارجي، يُعاد كل مقعد مثبت له إلى «مقترح» ضمن التراجع نفسه */
-export async function setAffiliation(store, kind, rec, to, reason, { after, seatsToProposed = false } = {}) {
+export const setAffiliation = (store, ...a) => inOneOp(store, (s) => setAffiliationIn(s, ...a));   /* عملية واحدة في «سجل المنصة» */
+async function setAffiliationIn(store, kind, rec, to, reason, { after, seatsToProposed = false } = {}) {
   const k = kindKey(kind);
   if (!AFFILIATION[to]) return false;
   if (!String(reason || '').trim()) { toastError('اكتب سبب التحول'); return false; }
@@ -102,7 +104,7 @@ export async function setAffiliation(store, kind, rec, to, reason, { after, seat
     await store.logAudit?.({ action: 'affiliation_change', entity_type: KIND[k].subject, entity_id: String(rec.id),
       summary_ar: `«${rec.name_ar}»: ${from ? AFFILIATION[from].ar : 'غير محدد'} ← ${AFFILIATION[to].ar} (${String(reason).trim()})${moved ? ` · ${moved} مقعد أُعيد إلى «مقترح»` : ''}` });
     const runUndo = async () => { for (const u of undos.slice().reverse()) await u(); };
-    offerUndo(`«${rec.name_ar}» أصبح ${AFFILIATION[to].ar}اً${moved ? ' · المقعد مقترح' : ''}`, runUndo, after);
+    offerUndo(`«${rec.name_ar}» أصبح ${AFFILIATION[to].ar}اً${moved ? ' · المقعد مقترح' : ''}`, () => inOneOp(store, runUndo), after);
     after?.();
     return true;
   } catch (e) {
@@ -138,7 +140,8 @@ async function restoreRow(store, table, rec) {
 }
 
 /* الدمج: يُنقل كل ما يشير إلى from إلى into، ثم يُحذف from (إلى المحذوفات)؛ والتراجع يعيد كل شيء */
-export async function mergeResource(store, kind, from, into, { after } = {}) {
+export const mergeResource = (store, ...a) => inOneOp(store, (s) => mergeResourceIn(s, ...a));   /* عملية واحدة في «سجل المنصة» */
+async function mergeResourceIn(store, kind, from, into, { after } = {}) {
   const k = kindKey(kind);
   if (k === 'ind' && (store.full.resource_orgs?.some(r => !r.deleted_at && r.individual_id === from.id)
     || store.full.tasks?.some(t => t.assignee_individual_id === from.id))) {
@@ -177,7 +180,7 @@ export async function mergeResource(store, kind, from, into, { after } = {}) {
     await store.actRemove(KIND[k].table, from.id);
     undos.push(() => restoreRow(store, KIND[k].table, from));
     await store.logAudit?.({ action: 'resource_merge', entity_type: KIND[k].subject, entity_id: String(into.id), summary_ar: `دمج «${from.name_ar}» في «${into.name_ar}» (${plan.line})` });
-    offerUndo(`دُمج «${from.name_ar}» في «${into.name_ar}»`, runUndo, after);
+    offerUndo(`دُمج «${from.name_ar}» في «${into.name_ar}»`, () => inOneOp(store, runUndo), after);
     after?.();
     return true;
   } catch (e) { await runUndo(); return fail('تعذّر الدمج', e); }

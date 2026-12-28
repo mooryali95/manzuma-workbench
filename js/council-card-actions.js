@@ -15,6 +15,7 @@ import { openForm } from './components/modal.js';
 import { offerUndo } from './components/undo.js';
 import { toastError, toastSuccess } from './components/toast.js';
 import { dualDate, riyadhToday, addDays } from './dates.js';
+import { inOneOp } from './one-op.js';
 
 export const canActOn = (store, council) => !!store?.tasksEnabled && canEditSeats(store, council);
 
@@ -24,7 +25,8 @@ export const canActOn = (store, council) => !!store?.tasksEnabled && canEditSeat
  * المفتوحة من قبل بأي صيغة (isCompletionTask) تُحدَّث بالنواقص الحالية ولا تتكرر؛ والمجلس الواحد يُحدَّث بلا معاينة.
  * والمسؤول والموعد المكتوبان في نافذة عدة مجالس يُطبَّقان على الجديدة والمفتوحة معاً؛ والمتروك فارغاً لا يغيّر المفتوحة.
  */
-export async function requestCompletionFor(store, councils, { after } = {}) {
+export const requestCompletionFor = (store, ...a) => inOneOp(store, (s) => requestCompletionForIn(s, ...a));   /* عملية واحدة في «سجل المنصة» */
+async function requestCompletionForIn(store, councils, { after } = {}) {
   if (!store.tasksEnabled) { toastError('المهام غير مفعّلة'); return null; }
   const mine = (councils || []).filter(c => canEditSeats(store, c));
   if (!mine.length) { toastError('لا تملك صلاحية الكتابة في هذا المجلس'); return null; }
@@ -62,7 +64,7 @@ export async function requestCompletionFor(store, councils, { after } = {}) {
     if (!undo.length) return;
     offerUndo(made ? (made === 1 && undo.length === 1 ? 'أُنشئت مهمة «أكمل المجلس»' : `أُنشئت ${count(made, 'task')} إكمال${undo.length > made ? ` وحُدّثت ${undo.length - made}` : ''}`)
       : undo.length === 1 ? 'حُدّثت مهمة «أكمل المجلس» بالنواقص الحالية' : `حُدّثت ${count(undo.length, 'task')} إكمال`,
-    async () => { for (const f of [...undo].reverse()) await f(); }, after);
+    () => inOneOp(store, async () => { for (const f of [...undo].reverse()) await f(); }), after);
     after?.();
   };
   try {

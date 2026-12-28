@@ -13,6 +13,7 @@ import { toastSuccess, toastError } from './toast.js';
 import { offlineError } from '../outbox-model.js';
 import { reasonDialog } from './modal.js';
 import { bulkBarHtml, bindBulkBar, runBulk } from './bulk-bar.js';
+import { undoable } from '../one-op.js';
 
 const STATE_LABEL = { done: 'أُنجز', overdue: 'متأخر', soon: 'قريب', open: 'مفتوح' };
 const day = (iso) => String(iso || '').slice(0, 10);
@@ -255,15 +256,15 @@ function bindActionsBulk(root, store, onChange, attrName, mode) {
       runBulk({ title: 'أثر التحديد', summary: `إنجاز ${ids.length} تكليف`, confirmLabel: 'أنجزها',
         items: [{ head: 'تُعلَّم «أُنجز»', plus: names }],
         undoLabel: `أُنجز ${ids.length} تكليف`,
-        apply: async () => {
+        apply: () => undoable(store, async (s) => {
           const isDone = (id) => !!(store.full?.decisions || []).find(d => String(d.id) === String(id))?.action_done_at;
           const changed = [];
-          const revert = async () => { for (const id of changed) await store.setActionDone(id, false); };
+          const revert = async () => { for (const id of changed) await s.setActionDone(id, false); };
           try {
-            for (const id of ids) { if (isDone(id)) continue; await store.setActionDone(id, true); changed.push(id); }
+            for (const id of ids) { if (isDone(id)) continue; await s.setActionDone(id, true); changed.push(id); }
           } catch (e) { await revert().catch(() => {}); throw e; }
           return revert; /* التراجع يعيد ما تغيّر فقط، لا ما كان منجزاً قبل */
-        },
+        }),
         after: () => onChange?.() });
     } } });
   });

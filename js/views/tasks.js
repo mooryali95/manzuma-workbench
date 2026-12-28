@@ -38,6 +38,7 @@ import { prefs } from '../prefs.js';
 import { currentScope, scopeCouncilIds } from '../scope.js';   /* U1 */
 import { taskPfKind, taskInOrgScope, orgTaskInCouncils, canTaskOrg, taskOrgCtx, pfOptions, orgTasksOn } from '../task-pf-model.js';   /* N1 */
 import { pfBadge, pfCtl, bindPfCtl } from '../components/task-pf.js';
+import { inOneOp, undoable } from '../one-op.js';
 
 const SRC = { manual: 'يدوي', siri: 'سيري', photo: 'صورة', mi: 'اجتماع', workshop: 'ورشة' };
 const SRC_F = { ...SRC, decision: 'قرار' };   /* v6.24: فلتر المصدر يشمل تكليفات القرارات */
@@ -520,7 +521,7 @@ function bind(root, store, router, params) {
   root.querySelector('#tk-confirm-all')?.addEventListener('click', async () => {
     const sure = briefOf(myTasks(store)).sure;
     try {
-      await Promise.all(sure.map(t => store.taskUpdate(t.id, { is_new: false, confidence: 'confirmed' })));
+      await inOneOp(store, (s) => Promise.all(sure.map(t => s.taskUpdate(t.id, { is_new: false, confidence: 'confirmed' }))));
       toastSuccess(`أُكّدت ${sure.length} مهام`);
       refresh();
     } catch (err) { toastFail('التأكيد', err); }
@@ -554,6 +555,7 @@ async function moveTasks(store, router, ids, key) {
   if (n.level === 'org' && !canTaskOrg(taskOrgCtx(store), n.id)) { toastFail('النقل', new Error('لا صلاحية لربط مهمة بهذا الكيان')); return; }
   const before = [];
   try {
+    const undo = await undoable(store, async (s) => {
     for (const id of ids) {
       const t = store.tasks.find(x => String(x.id) === String(id));
       if (!t) continue;
@@ -562,15 +564,17 @@ async function moveTasks(store, router, ids, key) {
       const from = fromKey ? pathOf(H.nodes, fromKey).map(nodeLabel).join(' › ') : 'الصندوق';
       const to = pathOf(H.nodes, key).map(nodeLabel).join(' › ');
       const entry = { at: new Date().toISOString(), from: fromKey, to: key, text: `نُقلت من «${from}» إلى «${to}»` };
-      await store.taskUpdate(id, {
+      await s.taskUpdate(id, {
         link_level: n.level, link_id: n.id, confidence: 'confirmed', alts: null, is_new: false,
         due_date: t.due_date || todayISO(),
         history: fromKey === key ? (t.history || []) : [...(t.history || []), entry]
       });
     }
+    return async () => { for (const b of before) { const { id, ...patch } = b; await s.taskUpdate(id, patch); } };
+    });
     router.refresh();
     undoBar(`نُقلت ${ids.length > 1 ? ids.length + ' مهام' : 'المهمة'} إلى ${nodeLabel(n)}`, async () => {
-      for (const b of before) { const { id, ...patch } = b; await store.taskUpdate(id, patch); }
+      await undo();
       router.refresh();
     });
   } catch (err) { toastFail('النقل', err); router.refresh(); }

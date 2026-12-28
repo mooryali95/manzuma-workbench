@@ -310,7 +310,7 @@ async function sg(page) {
   });
   check(J(vtool.tabs) === J(['structure', 'tags']) && vtool.ck === 0 && vtool.rows > 0, 'المشاهد: «تحرير الهيكل» و«الوسوم» للقراءة بلا تحديد', J(vtool));
   await gotoHash(page, '#admin?tab=governance');
-  check(await page.locator('.adm-body [data-gov="audit"]').count() === 1, 'تبويب «الحوكمة» يعرض أزراره');
+  check(await page.locator('.adm-body [data-gov="proposals"]').count() === 1 && await page.locator('.adm-body a[data-gov-log]').getAttribute('href') === '#admin?tab=log', 'تبويب «الحوكمة» يعرض أزراره، و«سجل المنصة» رابط إلى تبويبه');
 }
 
 async function sh(page) {
@@ -323,49 +323,14 @@ async function sh(page) {
     const rowOv = await page.$$eval('#app-root .adm-row', rs => rs.filter(r => r.scrollWidth > r.clientWidth + 1).length);
     check(rowOv === 0, `${t} صفوف لا تفيض عن عرضها`, `${rowOv} صف`);
   }
-  /* v6.77: «سجل التغييرات» — السجل الموثوق (wb_audit) بتغذية مزيّفة، مرشّحات وصفحات وحجب، عند 390px */
+  /* «سجل المنصة» (v6_114): في الوضع المحلي ملخصات هذا الجهاز، ولا نافذة قديمة؛ فحصه الكامل في activity-log.e2e.mjs */
   await gotoHash(page, '#admin?tab=governance');
-  await page.evaluate(() => {
-    const a = window.__manzuma.store.adapter;
-    a.__auditCalls = [];
-    a.listServerAudit = async (q) => {
-      a.__auditCalls.push(q);
-      const row = (i) => ({ id: i, at: '2026-12-01T10:00:00Z', actor: '11111111-1111-1111-1111-111111111111', actor_email: 'owner@x.y',
-        table_name: 'wb_invites', row_id: 'new.person@very-long-domain-name.example.com', action: 'UPDATE',
-        old_row: { role: 'viewer', token: 'SECRET-OLD' }, new_row: { role: 'editor', token: 'SECRET-NEW' }, total: 60 });
-      return q.p_offset ? [row(51)] : Array.from({ length: 50 }, (_, i) => row(i + 1));
-    };
-  });
-  await page.locator('.adm-body [data-gov="audit"]').click();
-  await page.waitForSelector('#audit-modal .aud-row');
-  check(await page.locator('#audit-modal .aud-tab[data-tab="server"]').getAttribute('aria-selected') === 'true', 'السجل الموثوق هو التبويب الأول');
-  check(await page.locator('#audit-modal .aud-row').count() === 50, 'صفحة من 50 تغييراً');
-  await page.locator('#audit-modal .aud-row summary').first().click();
-  const txt = await page.locator('#audit-modal .aud-list').innerText();
-  check(!txt.includes('SECRET') && txt.includes('editor'), 'الرموز محجوبة في العرض والفروق ظاهرة');
-  await page.locator('#audit-modal [data-pg="1"]').click();
-  await page.waitForFunction(() => document.querySelectorAll('#audit-modal .aud-row').length === 1);
-  await page.selectOption('#audit-modal select[name="table"]', 'wb_user_roles');
-  await page.waitForTimeout(150);
-  const calls = await page.evaluate(() => window.__manzuma.store.adapter.__auditCalls);
-  check(calls[1]?.p_offset === 50 && calls.at(-1).p_table === 'wb_user_roles' && calls.at(-1).p_offset === 0, 'الصفحات والمرشّح يُمرَّران ويعيد المرشّح الصفحة الأولى', J(calls.slice(-2)));
-  let aov = await page.evaluate(() => { const m = document.getElementById('audit-modal'); return Math.max(document.documentElement.scrollWidth - window.innerWidth, m.scrollWidth - m.clientWidth); });
-  check(aov <= 0, 'نافذة السجل بلا تمرير أفقي على 390px', `${aov}px`);
-  /* v6.82 (X4): التصدير يطابق ما يظهر (صفحة واحدة بعد المرشّح) والرموز تبقى محجوبة مع BOM */
-  {
-    await page.waitForSelector('#audit-modal [data-aud-csv]:not([disabled])');
-    const [dl] = await Promise.all([page.waitForEvent('download'), page.locator('#audit-modal [data-aud-csv]').click()]);
-    const fs = await import('node:fs');
-    const csv = fs.readFileSync(await dl.path(), 'utf8');
-    const shown = await page.locator('#audit-modal .aud-row').count();
-    const lines = csv.replace(/^\uFEFF/, '').split('\r\n');
-    check(csv.startsWith('\uFEFF') && lines[0].includes('الحقل') && lines.length - 1 === shown && !csv.includes('SECRET') && csv.includes('الدور'),
-      'تصدير CSV يطابق ما يظهر والقيم المحجوبة محجوبة', `${lines.length - 1}/${shown}`);
-  }
-  await page.locator('#audit-modal .aud-tab[data-tab="ui"]').click();
-  check(await page.locator('#audit-modal [data-pane="ui"]').isVisible() && (await page.locator('#audit-modal [data-pane="ui"] .aud-note').innerText()).includes('ليست مصدراً معتمداً'), 'ملخصات الواجهة موسومة بأنها غير معتمدة');
-  await page.locator('#audit-close').click();
-  await page.evaluate(() => { delete window.__manzuma.store.adapter.listServerAudit; });
+  await page.locator('.adm-body a[data-gov-log]').click();
+  await page.waitForSelector('.lg-page .lg-note');
+  check((await page.locator('.lg-page .lg-note').first().innerText()).startsWith('السجل الموثوق يعمل مع الخادم فقط.') && !(await page.locator('#audit-modal').count()), '«سجل المنصة» يفتح صفحته ويقول إن السجل الموثوق مع الخادم');
+  check(await page.locator('.adm-tabs [data-tab="log"]').getAttribute('aria-selected') === 'true', 'تبويب «سجل المنصة» مختار');
+  const lov = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(lov <= 0, '«سجل المنصة» بلا تمرير أفقي على 390px', `${lov}px`);
 
   await gotoHash(page, '#workbench');
   check(await page.locator('.wb-mtabs').isVisible(), 'الورشة بتبويبين على الجوال');
@@ -397,6 +362,7 @@ async function sh(page) {
     check(ht.includes('المرحلة') && !ht.includes('SECRET'), 'الفروق بتسميات عربية والأسرار محجوبة');
     const hc = await page.evaluate(() => window.__manzuma.store.adapter.__histCalls);
     check(hc.every(q => q.p_table === 'wb_items'), 'القراءة مقيّدة بجدول الأعمال', J(hc[0]));
+    check(await page.locator('.it-hist-all a').getAttribute('href') === '#admin?tab=log&jp=30&ji=' + iid, '«كل ما حدث في هذا العمل» يفتح سجل المنصة على العمل وحده');
     await page.locator('.it-hist [data-hist-more]').click();
     await page.waitForFunction(() => document.querySelectorAll('.it-hist .aud-row').length === 30);
     check(await page.locator('.it-hist-more').isHidden(), '«المزيد» يختفي عند نهاية السجل');

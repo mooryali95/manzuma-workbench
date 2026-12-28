@@ -26,6 +26,7 @@ import { TOUCH } from '../components/drag-drop.js';
 import { toastFail, toastInfo } from '../components/toast.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { prefs as P, isObject } from '../prefs.js';
+import { inOneOp } from '../one-op.js';
 
 /* تفضيلات العرض تُتذكّر على الجهاز */
 const PKEY = 'tk_tl';
@@ -312,10 +313,10 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
     const rows = ids.map(x => byId.get(x)).filter(Boolean);
     const prevs = rows.map(t => ({ id: String(t.id), p: hasStart ? { start_date: t.start_date ?? null, due_date: t.due_date ?? null } : { due_date: t.due_date ?? null } }));
     try {
-      for (const t of rows) await store.taskUpdate(t.id, { ...patchFor(applyDrag(spanOf(t), mode, d), hasStart), is_new: false });
+      await inOneOp(store, async (s) => { for (const t of rows) await s.taskUpdate(t.id, { ...patchFor(applyDrag(spanOf(t), mode, d), hasStart), is_new: false }); });
       refresh();
       undoBar(`حُرّكت ${rows.length} مهام ${Math.abs(d)} ${Math.abs(d) === 1 ? 'يوماً' : 'أيام'} ${d > 0 ? 'لاحقاً' : 'مبكراً'}`, async () => {
-        for (const x of prevs) await store.taskUpdate(x.id, x.p);
+        await inOneOp(store, async (s) => { for (const x of prevs) await s.taskUpdate(x.id, x.p); });
         refresh();
       });
     } catch (err) { toastFail('نقل المهام', err); refresh(); }

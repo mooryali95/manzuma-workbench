@@ -238,7 +238,11 @@ WITH checks(ord, grp, item, ok, fix) AS (VALUES
       CASE WHEN to_regprocedure('public.wb_audit_prune(int)') IS NULL THEN false
            ELSE pg_temp.fsrc('wb_audit_prune', 'wb_decisions')
                 AND NOT has_function_privilege('anon', 'public.wb_audit_prune(int)', 'EXECUTE') END,
-      'شغّل migrations/v6_73c_prune_keep_decisions.sql'),
+      'شغّل migrations/v6_114_activity_log.sql (آخر تعريف له، بعد v6_73c)'),
+  (60, 'v6.114', '«سجل المنصة»: wb_audit_fill_trg يكتب من وماذا وأين، والجدول لا يُقرأ مباشرة',
+      pg_temp.tg('wb_audit','wb_audit_fill_trg')
+      AND CASE WHEN pg_temp.t('wb_audit') THEN NOT has_table_privilege('authenticated', 'public.wb_audit', 'SELECT') ELSE false END,
+      'شغّل migrations/v6_114_activity_log.sql ثم docs/sql/v6_114_verify.sql'),
 
   -- ─── إعدادات الإطلاق ───
   (40, 'إطلاق', 'RLS مفعّل على كل جداول الورشة',

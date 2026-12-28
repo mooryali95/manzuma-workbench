@@ -45,6 +45,10 @@ export const SUPABASE_ONLY = {
   syncPlans: 'مزامنة المخطِّط خادمية',
   listAuditForRow: 'سجل التدقيق الخادمي (wb_audit)',
   listServerAudit: 'سجل التدقيق الخادمي',
+  auditSummary: '«سجل المنصة» يُقرأ من الخادم وحده (wb_audit_summary)',
+  auditLines: '«سجل المنصة» خادمي (wb_audit_lines)',
+  auditEvents: '«سجل المنصة» خادمي (wb_audit_events)',
+  auditAppEvent: 'الدخول والتصدير يُسجَّلان في الخادم وحده (wb_audit_app_event)',
   listCouncilAccess: 'صلاحيات المجالس تُدار بسياسات الخادم (RLS)',
   listOrgAccess: 'صلاحيات الكيانات تُدار بسياسات الخادم',
   setUserCouncilRoles: 'إدارة المستخدمين خادمية',
@@ -59,6 +63,7 @@ export const SUPABASE_ONLY = {
   sendReport: 'البلاغات جدول خادمي',
   setReportStatus: 'البلاغات جدول خادمي',
   mergeCouncils: 'دمج المجالس دالة خادمية ذرّية (RPC)',
+  scoped: 'معرّف العملية الواحدة لـ«سجل المنصة»، والسجل خادمي',
   saveOrbitStages: 'مراحل المدار تُحفظ بالخادم؛ محلياً من الإعداد',
 };
 export const LOCAL_ONLY = {

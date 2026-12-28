@@ -4,6 +4,7 @@
  * وقارئ مريح بالنص كما كُتب، وبحث وفلاتر في الرابط (lq/lk/lo/lf/lt)، و«استورد…» نسخاً إلى مكان في الهيكل الحالي
  * بمعاينة و«تراجع». التحديد المتعدد يستورد عدة بطاقات إلى المكان نفسه.
  */
+import { inOneOp } from '../one-op.js';
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { openForm } from './modal.js';
 import { confirmDiff } from './impact-dialog.js';
@@ -167,7 +168,7 @@ async function run(store, entries, pf, take, opts, again) {
     note: '«تراجع» يحذف النسخ الجديدة (إلى المحذوفات)، والأصل لا يتأثر.' });
   if (!ok) return;
   const created = [];
-  try { for (const { e } of plans) { const r = await importFromLibrary(store, e, { portfolioId: pf, take }); created.push(...r.created); } }
+  try { await inOneOp(store, async (s) => { for (const { e } of plans) { const r = await importFromLibrary(s, e, { portfolioId: pf, take }); created.push(...r.created); } }); }
   catch (err) { toastError('توقّف الاستيراد: ' + (err?.message || err)); }
   again();
   if (!created.length) return;

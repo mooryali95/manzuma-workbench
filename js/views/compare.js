@@ -18,6 +18,8 @@ import { count } from '../ar.js';
 import { toastFail } from '../components/toast.js';
 import { loadVariance, bindVariance } from './variance.js';   /* v6.88: م4 */
 import { exportStamp, compareCsv, compareCsvName } from '../snap-export-model.js';   /* v6.90: م6 */
+import { downloadFile, csvBlob } from '../download.js';
+import { noteExport } from '../app-events.js';
 
 const LIVE = 'live';
 const ENT_ORDER = ['org', 'council', 'portfolio', 'concept', 'item', 'phase'];
@@ -106,7 +108,7 @@ export function renderCompare(root, store, router, params = {}) {
       + ganttHtml(sv)
       + stampHtml({ a, b, bIsLive });
     bindPickers(body, go);
-    bindExport(body, { a, b, bIsLive, rows, sv });
+    bindExport(body, { a, b, bIsLive, rows, sv }, store.adapter);
     bindVariance(body, store, () => renderCompare(root, store, router, params));
     body.querySelectorAll('[data-cmp-at]').forEach(el => el.addEventListener('click', (ev) => {
       ev.preventDefault();
@@ -193,17 +195,15 @@ function stampHtml(ctx, now = new Date()) {
   return `<footer class="cmp-stamp" data-cmp-stamp aria-label="ختم التصدير"><h3 class="snp-month">ختم التصدير</h3>
     <dl>${exportStamp({ ...ctx, now }).map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${/SHA-256/.test(k) ? `<code>${esc(v)}</code>` : esc(v)}</dd></div>`).join('')}</dl></footer>`;
 }
-function bindExport(body, ctx) {
+function bindExport(body, ctx, adapter) {
   body.querySelector('[data-cmp-export="csv"]')?.addEventListener('click', () => {
     const now = new Date();
-    const blob = new Blob([compareCsv({ ...ctx, now })], { type: 'text/csv;charset=utf-8' });
-    const el = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: compareCsvName(ctx.a, ctx.b, ctx.bIsLive, now) });
-    document.body.appendChild(el); el.click(); el.remove();
-    setTimeout(() => URL.revokeObjectURL(el.href), 1000);
+    downloadFile(compareCsvName(ctx.a, ctx.b, ctx.bIsLive, now), csvBlob(compareCsv({ ...ctx, now })), { adapter, what: 'compare', rows: ctx.rows.length });
   });
   body.querySelector('[data-cmp-export="print"]')?.addEventListener('click', () => {
     const st = body.querySelector('[data-cmp-stamp]');
     if (st) st.outerHTML = stampHtml(ctx, new Date());   /* وقت التصدير = لحظة الطباعة */
+    noteExport(adapter, 'compare', 'print', ctx.rows.length);
     window.print();
   });
 }

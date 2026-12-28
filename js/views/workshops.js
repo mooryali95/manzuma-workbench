@@ -25,6 +25,7 @@ import { renderMiInbox } from '../components/mi-inbox.js';   /* N4 */
 import { aiProbe, aiAnalyze, aiUndo, aiSetMatch, aiLastBatch, matchSources } from '../workshop-ai-actions.js';
 import { matchKindOf, confidenceLabel } from '../workshop-match-model.js';
 import { currentScope, scopeCouncilIds, councilInScope } from '../scope.js';
+import { noteExport } from '../app-events.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const srcOpen = new Map();   /* حال لوحة المصدر لكل ورشة عبر إعادة الرسم */
@@ -480,7 +481,7 @@ function renderSummary(root, store, router, ws) {
     <div class="ws-print-acts no-print"><button class="btn primary" data-ws="print-btn">🖨 اطبع</button>
       <button class="btn" data-ws="copy">📋 انسخ نصاً</button>
       <a class="btn ghost" href="#workshop?id=${attr(encodeURIComponent(ws.id))}">← عودة إلى الورشة</a></div>`;
-  root.querySelector('[data-ws="print-btn"]').addEventListener('click', () => window.print());
+  root.querySelector('[data-ws="print-btn"]').addEventListener('click', () => { noteExport(store.adapter, 'workshop', 'print'); window.print(); });
   root.querySelector('[data-ws="copy"]').addEventListener('click', async (e) => {
     const text = summaryText(ws, { orgName: orgName(full, ws.org_id), date: ws.held_on ? dualDate(ws.held_on) : '', resultName: name });
     try { await navigator.clipboard.writeText(text); e.target.textContent = '✓ نُسخ'; } catch { toastInfo('تعذّر النسخ'); }

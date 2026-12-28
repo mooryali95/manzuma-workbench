@@ -25,6 +25,8 @@ import { ensureOwnersList } from '../components/decisions-ui.js';
 import { bulkBarHtml, bindBulkBar, runBulk } from '../components/bulk-bar.js';
 import { offerUndo } from '../components/undo.js';
 import { finishTask } from '../task-actions.js';
+import { undoable } from '../one-op.js';
+import { downloadFile, csvBlob } from '../download.js';
 
 const ui = { bulk: false, sel: new Set() };
 
@@ -173,22 +175,22 @@ export function renderRisks(root, store, router, params = {}) {
       items: [{ head: treat ? 'تُعلَّم معالَجة (مهمة منجزة)' : 'تُنشأ مهمة مربوطة بعمل الخطر', plus: rs.map(r => r.title) }],
       note: 'المالك وحالة المعالجة على المهمة نفسها.',
       undoLabel: `${treat ? 'عولجت' : 'حُوّلت'} ${rs.length} من المخاطر`,
-      apply: async () => {
+      apply: () => undoable(store, async (s) => {
         const undo = [];
         const revert = async () => { for (const u of undo.reverse()) await u(); };
         try {
           for (const r of rs) {
-            const { task, created } = await convertRisk(store, r);
-            if (created) undo.push(() => store.taskRemove(task.id));
+            const { task, created } = await convertRisk(s, r);
+            if (created) undo.push(() => s.taskRemove(task.id));
             if (treat && !task.done) {
-              const f = await finishTask(store, task.id);
+              const f = await finishTask(s, task.id);
               if (!created) undo.push(f.undo);
             }
           }
         } catch (e) { await revert().catch(() => {}); throw e; } /* فشل جزئي: لا يبقى نصف تطبيق بلا تراجع */
         ui.bulk = false; ui.sel.clear();
         return revert;
-      },
+      }),
       after: refresh });
   };
   bindBulkBar(root, { prefix: 'rk', sel: ui.sel, boxAttr: 'data-rk-sel', actions: {
@@ -196,12 +198,7 @@ export function renderRisks(root, store, router, params = {}) {
 
   root.querySelector('#rk-csv')?.addEventListener('click', () => {
     try {
-      const blob = new Blob([riskCsv(R.rows)], { type: 'text/csv;charset=utf-8' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `risk-register-${today}.csv`;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadFile(`risk-register-${today}.csv`, csvBlob(riskCsv(R.rows)), { adapter: store.adapter, what: 'risks', rows: R.rows.length });
     } catch { toastInfo('تعذّر التصدير في هذا المتصفح'); }
   });
 }

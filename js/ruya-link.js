@@ -14,6 +14,7 @@ import { dateTime, dualDate } from './dates.js';
 import { escapeText as esc, escapeAttr as attr } from './utils.js';
 import { toastSuccess, toastError, toastInfo } from './components/toast.js';
 import { errorAr } from './error-ar.js';
+import { downloadFile, csvBlob } from './download.js';
 
 const sid = (x) => String(x ?? '');
 const WORK_TABLES = ['products', 'initiatives', 'projects'];
@@ -218,10 +219,7 @@ export function renderRuyaLinkTab(el, store) {
     if (act === 'clear') return run(() => store.setFinanceLink(id, null, 'none'), 'أُلغي القرار');
     if (act === 'org-approve') return run(() => store.actUpdate('orgs', b.dataset.org, { ruya_company_id: b.dataset.c, has_finance: true }), 'رُبط الكيان');
     if (act === 'csv') {
-      const blob = new Blob([parallelCsv(par)], { type: 'text/csv;charset=utf-8' });
-      const a = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: parallelCsvName() });
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      downloadFile(parallelCsvName(), csvBlob(parallelCsv(par)), { adapter: store.adapter, what: 'ruya_compare', rows: par.length });
     }
   };
   el.onchange = (e) => {

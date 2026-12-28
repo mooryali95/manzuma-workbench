@@ -145,28 +145,6 @@
   letter-spacing:0.14em; text-transform:uppercase;
   margin:0 0 10px;
 }
-.changes-list{
-  display:flex; flex-direction:column;
-  max-height:240px; overflow-y:auto;
-}
-.change-row{
-  display:flex; align-items:center; gap:8px;
-  padding:7px 0;
-  font-size:var(--fs-sm); color:var(--ink-2);
-  border-top:1px dashed var(--line);
-}
-.change-row:first-child{ border-top:0; }
-.change-row .icon{ flex-shrink:0; font-weight:700; font-size:var(--fs-md); }
-.change-row .icon.add{ color:var(--good); }
-.change-row .icon.move{ color:var(--info); }
-.change-row .icon.del{ color:var(--danger); }
-.change-row .icon.edit{ color:var(--warn); }
-.change-row .summary{ flex:1; }
-.change-row .ago{
-  font-size:var(--fs-2xs); color:var(--ink-3);
-  font-feature-settings:"tnum";
-  flex-shrink:0;
-}
 
 /* ═══════════════════════════════════════════════════════════════
    PORTFOLIO DETAIL VIEW

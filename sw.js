@@ -11,7 +11,7 @@
  *   عند الخروج وعند سحب «المالية» (رسالة wipe-data، R9).
  * VERSION يساوي APP.version، وASSETS يطابق ملفات js وcss؛ يحرسهما tests/offline.test.mjs؛ يحدّثهما scripts/gen-sw.mjs.
  */
-const VERSION = '6.171.0';
+const VERSION = '6.172.0';
 const CACHE = 'mi-' + VERSION;
 const LIBS = 'mi-libs-v1';
 const ASSETS = [
@@ -23,6 +23,7 @@ const ASSETS = [
   '/icons/icon-512.png',
   '/icons/apple-touch-icon.png',
   '/icons/mark-gold.svg',
+  '/css/activity-log.css',
   '/css/admin.css',
   '/css/base.css',
   '/css/board.css',
@@ -54,9 +55,11 @@ const ASSETS = [
   '/css/views.css',
   '/css/workshops.css',
   '/js/access-model.js',
+  '/js/activity-log-model.js',
   '/js/admin-model.js',
   '/js/admin-tabs-model.js',
   '/js/annual-model.js',
+  '/js/app-events.js',
   '/js/app.js',
   '/js/ar.js',
   '/js/audit-model.js',
@@ -78,6 +81,7 @@ const ASSETS = [
   '/js/cockpit-model.js',
   '/js/completion-sync.js',
   '/js/components/access-modal.js',
+  '/js/components/activity-log.js',
   '/js/components/assessment.js',
   '/js/components/associated-councils.js',
   '/js/components/audit-panel.js',
@@ -199,6 +203,7 @@ const ASSETS = [
   '/js/dates.js',
   '/js/decisions-model.js',
   '/js/desk-model.js',
+  '/js/download.js',
   '/js/drill-model.js',
   '/js/empty-guide-model.js',
   '/js/entities-board-model.js',
@@ -250,6 +255,7 @@ const ASSETS = [
   '/js/nav-model.js',
   '/js/network-model.js',
   '/js/offline.js',
+  '/js/one-op.js',
   '/js/orbit-config.js',
   '/js/orbit-model.js',
   '/js/order-model.js',

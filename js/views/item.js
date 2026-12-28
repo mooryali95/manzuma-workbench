@@ -41,6 +41,7 @@ import { openLinkPlanModal, openInPlanner, createPlanFor } from '../components/p
 import { renderFinanceTab } from '../components/finance-tab.js';   /* v6.70 */
 import { healthWarnings, contextFilter, isDone as isDoneWork } from '../health-model.js';
 import { loadRowHistory, ROW_HISTORY_PAGE } from '../audit-model.js';
+import { workLogHref } from '../activity-log-model.js';
 import { auditRowHtml } from '../components/audit-panel.js';
 import { friendlyError, toastInfo, toastError } from '../components/toast.js';
 import { offerUndo } from '../components/undo.js';   /* C3 */
@@ -535,7 +536,8 @@ function renderHistoryTab(panel, store, table, id) {
   if (typeof list !== 'function') { host.innerHTML = '<p class="aud-note">السجل الموثوق متاح مع الخادم فقط.</p>'; return; }
   host.innerHTML = `<p class="aud-note">آخر التغييرات على هذا العنصر من السجل الموثوق (يكتبه مشغّل القاعدة، لا الواجهة). الرموز والأسرار محجوبة.</p>
     <div class="aud-list" aria-live="polite"><div class="aud-empty">جارٍ التحميل…</div></div>
-    <div class="it-hist-more" hidden><button type="button" class="btn" data-hist-more>المزيد</button></div>`;
+    <div class="it-hist-more" hidden><button type="button" class="btn" data-hist-more>المزيد</button></div>
+    <p class="it-hist-all"><a href="${attr(workLogHref(id))}">كل ما حدث في هذا العمل</a></p>`;
   const box = host.querySelector('.aud-list');
   const more = host.querySelector('.it-hist-more');
   const btn = more.querySelector('button');

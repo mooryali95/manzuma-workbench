@@ -25,6 +25,7 @@ import { restorable, NEW_TABLES, NEW_TBL, RESTORE_AFTER, INSERT_ONLY, restorePla
 import { hexOf } from '../baseline-model.js';   /* v6.85 */
 import { DataAdapter } from './adapter.js';
 import { SUPABASE } from '../../config.js';
+import { opClient } from '../one-op.js';   /* «سجل المنصة»: معرّف العملية */
 import { AMOUNTS_ENABLED } from '../finance-model.js';   /* v6.76 */
 const CO_COLS = 'id, item_id, ruya_project_id, description, change_type, duration_impact, status, gov_decision_id, created_at, as_of, synced_at';
 
@@ -124,6 +125,15 @@ export class SupabaseAdapter extends DataAdapter {
     super();
     this.client = null;
     this.rtChannel = null;
+  }
+  /* «سجل المنصة»: المحوّل نفسه لعملية واحدة، طلباته تحمل معرّفها (one-op.js) */
+  scoped(getOp) {
+    let of = null, mine = null;
+    return new Proxy(this, { get: (t, p, r) => {
+      if (p !== 'client') return Reflect.get(t, p, r);
+      if (of !== t.client) { of = t.client; mine = opClient(of, getOp); }
+      return mine;
+    } });
   }
 
   async init() {
@@ -985,6 +995,25 @@ export class SupabaseAdapter extends DataAdapter {
     const { data, error } = await this.client.rpc('wb_audit_list', query);
     if (error) throw error;
     return data || [];
+  }
+  /* «سجل المنصة» (v6_114): المالك وحده، يُفرض في القاعدة. signal يلغي الطلب الأقدم. الخطأ يُمرَّر برمزه */
+  async _auditRpc(fn, args, signal) {
+    let req = this.client.rpc(fn, args);
+    if (signal) req = req.abortSignal(signal);
+    const { data, error } = await req;
+    if (error) throw error;
+    return data;
+  }
+  async auditSummary(filter, { signal } = {}) { return await this._auditRpc('wb_audit_summary', { p_filter: filter }, signal) || {}; }
+  async auditLines(filter, cursor = null, { limit = 50, signal } = {}) {
+    return await this._auditRpc('wb_audit_lines', { p_filter: filter, p_before: cursor?.at ?? null, p_before_id: cursor?.id ?? null, p_limit: limit }, signal) || [];
+  }
+  /* تفصيل عملية (op) كاملةً، أو كل المرشّح للتصدير (op = null) */
+  async auditEvents(filter, op = null, cursor = null, { limit = 100, signal } = {}) {
+    return await this._auditRpc('wb_audit_events', { p_filter: filter, p_op: op, p_before: cursor?.at ?? null, p_before_id: cursor?.id ?? null, p_limit: limit }, signal) || [];
+  }
+  async auditAppEvent(kind, what = null, format = null, rows = null) {
+    return this._auditRpc('wb_audit_app_event', { p_kind: kind, p_what: what, p_format: format, p_rows: rows });
   }
   /* v6.82 (K): سجل عنصر واحد بمرشّح في الخادم (wb_audit_for_row — المالك فقط). الخطأ يُمرَّر برمزه ليرجع النموذج إلى المسح قبل الترحيل */
   async listAuditForRow(query) {

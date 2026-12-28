@@ -3,6 +3,7 @@
  * الصفوف تُحفظ في ذاكرة محلية (manzuma_mi_cache_v1) فتُقرأ دون اتصال؛ الاستيراد والتجاهل يحتاجان الاتصال (MI يُبلَّغ بـack).
  */
 import { miEntities, pending, withApplied, taskFromAction } from './mi-model.js';
+import { inOneOp } from './one-op.js';
 
 const KEY = 'manzuma_mi_cache_v1';
 let rows = null;
@@ -89,7 +90,8 @@ export async function miApproveDecision(store, row, i, item) {
   return patchApplied(store, row, 'd', i, dec.id);
 }
 /* التكليفات ← المهام (واحداً أو دفعة)؛ يعيد ما أُنشئ للتراجع */
-export async function miApproveActions(store, row, idxs, itemId = null) {
+export const miApproveActions = (store, ...a) => inOneOp(store, (s) => miApproveActionsIn(s, ...a));   /* عملية واحدة في «سجل المنصة» */
+async function miApproveActionsIn(store, row, idxs, itemId = null) {
   need(store);
   if (!store.online) throw offline('اعتماد التكليفات');
   let cur = row; const created = [];
@@ -108,7 +110,8 @@ export async function miApproveActions(store, row, idxs, itemId = null) {
   return { row: cur, created };
 }
 /* التراجع: يُفكّ الربط في الاجتماع أولاً ثم تُحذف المهمة (فلا يبقى «✓ في المهام» على محذوف) */
-export async function miUndoActions(store, row, created) {
+export const miUndoActions = (store, ...a) => inOneOp(store, (s) => miUndoActionsIn(s, ...a));   /* عملية واحدة في «سجل المنصة» */
+async function miUndoActionsIn(store, row, created) {
   need(store);
   if (!store.online) throw offline('التراجع');
   let cur = row;

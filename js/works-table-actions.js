@@ -7,6 +7,7 @@
  */
 import { groupStatus } from './works-table-model.js';
 import { writeRow } from './queue-actions.js';
+import { undoable } from './one-op.js';
 
 const FIELD_PATCH = {
   owner: (v) => ({ owner: v || null }),
@@ -69,11 +70,11 @@ async function revert(done, reverted) {
   }
 }
 
-/* execEdit(store, plan) → undo() */
+/* execEdit(store, plan) → undo(). الفعل عملية واحدة في «سجل المنصة»، و«تراجعه» عملية */
 export async function execEdit(store, plan) {
   if (!plan || plan.empty) return null;
   if (plan.sensitive && !store.online) throw Object.assign(new Error(store.offlineReason('archive')), { code: 'OFFLINE_SENSITIVE' });
-  return runUnits(units(store, plan));
+  return undoable(store, (s) => runUnits(units(s, plan)));
 }
 /* تنفيذ وحدات { run, undo } بالترتيب: الكل أو لا شيء، ثم «تراجع» واحد. يستعمله النقل كذلك (move-dialog.js)، ودفعته تُولَّد خطوة خطوة */
 export async function runUnits(list) {

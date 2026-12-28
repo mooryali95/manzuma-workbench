@@ -273,29 +273,6 @@ function renderConceptCard(concept, store, router, canWrite = false, rerender = 
   return card;
 }
 
-export function renderAuditList(root, log) {
-  root.innerHTML = '';
-  if (!log.length) {
-    root.innerHTML = '<div style="font-size:11px;color:var(--ink-4);padding:8px 0">لا توجد تغييرات بعد</div>';
-    return;
-  }
-  log.slice(0, 12).forEach(e => {
-    const row = document.createElement('div');
-    row.className = 'change-row';
-    const iconClass = e.action?.includes('create') ? 'add'
-                   : e.action?.includes('remove') ? 'del'
-                   : e.action?.includes('portfolio') ? 'move'
-                   : 'edit';
-    const iconSym = iconClass === 'add' ? '+' : iconClass === 'del' ? '−' : iconClass === 'move' ? '↗' : '✎';
-    row.innerHTML = `
-      <span class="icon ${iconClass}">${iconSym}</span>
-      <span class="summary">${escapeText(e.summary_ar || e.action || '—')}</span>
-      <span class="ago">${timeAgo(e.created_at)}</span>
-    `;
-    root.appendChild(row);
-  });
-}
-
 /* ─── Helpers ─── */
 function kpiCard(label, value) {
   return `<div class="kpi"><div class="kpi-label">${escapeText(label)}</div><div class="kpi-value">${escapeText(value)}</div></div>`;

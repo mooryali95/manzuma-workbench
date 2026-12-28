@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 82 (غير المطبّق: 0). الكائنات: 280.
+الترحيلات: 83 (غير المطبّق: 1). الكائنات: 296.
 
 ## الدوال (FUNCTION)
 
@@ -19,11 +19,26 @@
 | `public.wb_apply_invite_on_signup()` | `v6_70_finance_risk.sql` | `v6_18_permissions.sql`، `v6_62c_council_access_closed.sql` |
 | `public.wb_apply_write_policies(text,text)` | `v6_84_write_policies_helper.sql` | — |
 | `public.wb_assignable_users()` | `v6_78_item_members.sql` | `v6_62_decision_integrity.sql` |
-| `public.wb_audit_for_row(text,text,timestamp with time zone,int,bigint)` | `v6_82_audit_row_filter.sql` | — |
-| `public.wb_audit_list(text,uuid,timestamp with time zone,timestamp with time zone,int,int)` | `v6_77_audit_grants.sql` | — |
-| `public.wb_audit_prune(int)` | `v6_73c_prune_keep_decisions.sql` | `v6_56b_audit.sql` |
+| `public.wb_audit_app_event(text,text,text,int)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_card(wb_audit,boolean,int,jsonb)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_cut(jsonb,int)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_enrich(wb_audit,boolean)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_events(jsonb,text,timestamp with time zone,bigint,int)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_fill()` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_for_row(text,text,timestamp with time zone,int,bigint)` | `v6_114_activity_log.sql` «غير مطبّق» | `v6_82_audit_row_filter.sql` |
+| `public.wb_audit_lines(jsonb,timestamp with time zone,bigint,int)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_list(text,uuid,timestamp with time zone,timestamp with time zone,int,int)` | `v6_114_activity_log.sql` «غير مطبّق» | `v6_77_audit_grants.sql` |
+| `public.wb_audit_name(text,text)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_norm(text)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_people()` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_prune(int)` | `v6_114_activity_log.sql` «غير مطبّق» | `v6_56b_audit.sql`، `v6_73c_prune_keep_decisions.sql` |
 | `public.wb_audit_redact(jsonb)` | `v6_77_audit_grants.sql` | — |
-| `public.wb_audit_row()` | `v6_77_audit_grants.sql` | `v6_56b_audit.sql` |
+| `public.wb_audit_rid(text)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_row()` | `v6_114_activity_log.sql` «غير مطبّق» | `v6_56b_audit.sql`، `v6_77_audit_grants.sql` |
+| `public.wb_audit_rows(jsonb)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_shared_tasks()` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_summary(jsonb)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
+| `public.wb_audit_user(uuid)` | `v6_114_activity_log.sql` «غير مطبّق» | — |
 | `public.wb_baseline_approve(uuid,text)` | `v6_87_baseline_approval.sql` | — |
 | `public.wb_baseline_can(text,text,text)` | `v6_87_baseline_approval.sql` | — |
 | `public.wb_baseline_propose(uuid,text,text)` | `v6_87_baseline_approval.sql` | — |
@@ -269,6 +284,7 @@
 | `public.trg_wb_tasks_org_guard ON public.wb_tasks` | `v6_110_org_tasks.sql` | — |
 | `public.trg_wb_tasks_touch ON public.wb_tasks` | `v6_10_brands_tasks.sql` | — |
 | `public.wb_apply_invite ON public.wb_user_roles` | `v6_18_permissions.sql` | — |
+| `public.wb_audit_fill_trg ON public.wb_audit` | `v6_114_activity_log.sql` «غير مطبّق» | — |
 | `public.wb_audit_trg ON public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
 | `public.wb_baseline_guard ON public.wb_baseline` | `v6_87_baseline_approval.sql` | — |
 | `public.wb_baseline_no_truncate ON public.wb_baseline` | `v6_87_baseline_approval.sql` | — |

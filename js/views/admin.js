@@ -31,11 +31,13 @@ import { viewAccess } from '../components/cockpit.js';
 import { seesPortfolios } from '../visible-works.js';
 import { isDone as isDoneWork } from '../health-model.js';
 import { exportBackup, importBackup, pinBaseline, toggleFlat, govOpeners } from '../components/data-tools.js';
+import { inOneOp } from '../one-op.js';
 
 /* حالة الوحدة: التحديد (kind:id) والبحث لكل تبويب */
 const sel = new Map();          /* key → { kind, id, table } */
 let selTab = '';
 const qBy = {};
+let logMod = null;   /* «سجل المنصة» بعد أول تحميل: يُرسم متزامناً، فيبقى موضع الصفحة عند إعادة الرسم والرجوع */
 
 const sid = (x) => String(x ?? '');
 const STATUS_SEG = [['', 'الكل'], ...STATUS_FILTERS.map(s => [s, STATUS_LABEL[s]])];
@@ -55,7 +57,9 @@ export function renderAdmin(root, store, router, params = {}, authOverride, opts
   /* الكتابة الفعلية: دور الحساب وصلاحيته في المجلس الحالي */
   const writable = role.write && (authOverride !== undefined || !store.auth || (store.canWrite && !store.isProposer));
   const tabs = tool ? toolTabs(auth) : maintTabs(auth);
-  const tab = tool ? (tool === 'build' ? 'structure' : 'tags') : resolveMaintTab(params.tab, auth);
+  /* دون اتصال تُخفى تبويبات المالك (OfflineAuth.isOwner = false): رابط السجل يقول السبب بدل أن يفتح تبويباً آخر */
+  const offLog = !tool && params.tab === 'log' && !!auth?.offline && auth.role === 'owner';
+  const tab = tool ? (tool === 'build' ? 'structure' : 'tags') : offLog ? 'log' : resolveMaintTab(params.tab, auth);
   if (selTab !== tab) { sel.clear(); selTab = tab; }
   parseScoped(params);   /* يحفظ النطاق الصريح ليرافق التنقل */
   const councilId = sid(params.c || params.council || '');
@@ -83,7 +87,13 @@ export function renderAdmin(root, store, router, params = {}, authOverride, opts
     </nav>
     <div class="adm-body" data-tab="${tab}"></div>
     <div class="bulk-bar" role="region" aria-label="العناصر المحددة" hidden></div>`;
-  requestAnimationFrame(() => root.querySelector('.adm-tabs .hub-tab.on')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }));
+  /* التبويب المختار يظهر في شريطه أفقياً فقط: scrollIntoView كان يرفع الصفحة كلها بعد كل إعادة رسم */
+  requestAnimationFrame(() => {
+    const on = root.querySelector('.adm-tabs .hub-tab.on'), strip = on?.parentElement;
+    if (!on) return;
+    const t = on.getBoundingClientRect(), n = strip.getBoundingClientRect();
+    strip.scrollLeft += t.left < n.left ? t.left - n.left : t.right > n.right ? t.right - n.right : 0;
+  });
 
   const body = root.querySelector('.adm-body');
   /* T5: من لا يفتح «اللوحة» (#board: صلاحية «المحافظ») يبقى جماعيّ الأعمال هنا كما كان، ولا رابط ميت إليها */
@@ -93,6 +103,10 @@ export function renderAdmin(root, store, router, params = {}, authOverride, opts
   else if (tab === 'archive') renderArchivePanel(body, store, router, { ...params, sub: params.sub || 'archived' }, auth);
   else if (tab === 'data') dataTab(ctx);
   else if (tab === 'governance') governanceTab(ctx);
+  else if (tab === 'log') {
+    const show = (m) => m.renderActivityLog(body, store, { router, params });
+    if (logMod) show(logMod); else import('../components/activity-log.js').then(m => { logMod = m; if (body.isConnected) show(m); });
+  }
   else if (tab === 'ruya') import('../ruya-link.js').then(m => m.renderRuyaLinkTab(body, store));
   else if (tab === 'plan2027') {   /* الجدول الزمني ثم نموذج المحفظة (الرموز والدول والمستهدفات)، وكلٌّ يعيد رسم الآخر */
     body.innerHTML = '<div data-plan-import></div><div data-plan-seed></div>';
@@ -450,7 +464,7 @@ function bulkRetag(ctx, groups, after) {
     confirm: async (d) => {
       try {
         let n = 0;
-        for (const g of works) for (const id of g.ids) { await store.actUpdate(g.table, id, { parent_id: d.line }); n++; }
+        await inOneOp(store, async (s) => { for (const g of works) for (const id of g.ids) { await s.actUpdate(g.table, id, { parent_id: d.line }); n++; } });
         toastSuccess(`غُيّر خط ${count(n, 'work')}`);
         after();
       } catch (e) { if (e?.code !== 'PROPOSAL_SUBMITTED') toastError('تعذّر التغيير: ' + (e?.message || e)); return false; }
@@ -485,7 +499,7 @@ function governanceTab(ctx) {
     <section class="adm-sec">
       <div class="adm-gov">
         ${btn('proposals', '📥 المقترحات', 'اعتماد أو رفض ما اقترحه المساهمون')}
-        ${btn('audit', '📜 سجل التغييرات', 'من غيّر ماذا ومتى')}
+        <a class="adm-gov-b" href="#admin?tab=log" data-gov-log><b>📜 سجل المنصة</b><small>من فعل ماذا، ومتى، وأين</small></a>
         ${btn('users', '👥 الصلاحيات', 'الأدوار والصفحات المسموحة لكل حساب')}
         ${btn('briefMail', '✉ الموجز بالبريد', 'إرسال الموجز وجدولته')}
         ${btn('reports', '🩺 الأخطاء والملاحظات', 'بلاغات المستخدمين وأخطاء الواجهة')}

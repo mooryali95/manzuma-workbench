@@ -165,13 +165,13 @@ function offerUndoCreate(store, table, row, message, { extras = [], onUndone } =
   if (!store.trashEnabled || !writeRow(store, table, row.id) || store.isProposer) { toastSuccess(message); return; }
   const from = location.hash;
   offerUndo(message, async () => {
-    await store.withBatch(async () => {   /* دفعة واحدة: تُستعاد معاً من المحذوفات */
-      const enter = () => writeRow(store, table, row.id);   /* مجلس العمل نفسه، أياً كانت الصفحة الآن */
-      enter(); await store.actRemove(table, row.id);
+    await store.withBatch(async (s) => {   /* دفعة واحدة: تُستعاد معاً من المحذوفات */
+      const enter = () => writeRow(s, table, row.id);   /* مجلس العمل نفسه، أياً كانت الصفحة الآن */
+      enter(); await s.actRemove(table, row.id);
       for (const x of extras) if (x?.row && !inUse(store.full, x.row.id)) {
         /* الخط العام في المحذوفات يبقى محجوزاً بالفهرس الفريد (uq_wb_concepts_default_line)، فتُرفض أول إضافة أو نقل بعده: يُرفع علمه أولاً */
-        if (x.row.is_default_line) { enter(); await store.actUpdate(x.table, x.row.id, { is_default_line: false }); }
-        enter(); await store.actRemove(x.table, x.row.id);
+        if (x.row.is_default_line) { enter(); await s.actUpdate(x.table, x.row.id, { is_default_line: false }); }
+        enter(); await s.actRemove(x.table, x.row.id);
       }
     });
     await store.logAudit({ action: 'undo_create', entity_type: table, entity_id: String(row.id), summary_ar: `تراجع عن إضافة «${row.name || ''}»` });

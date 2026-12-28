@@ -10,6 +10,7 @@ import { toastError, toastSuccess } from './components/toast.js';
 import { uid } from './models.js';
 import { completionNote, syncCompletion } from './completion-sync.js';
 import { writeIn } from './queue-actions.js';
+import { inOneOp } from './one-op.js';
 
 const nowIso = () => new Date().toISOString();
 const T = 'council_reqs';
@@ -33,7 +34,8 @@ function guard(store, council, what) {
 const audit = (store, action, council, summary_ar) => store.logAudit?.({ action, entity_type: 'council', entity_id: String(council.id), summary_ar });
 
 /* بذر المجلس من قوالبه: يعيد عدد المضاف */
-export async function seedCouncil(store, council, { after } = {}) {
+export const seedCouncil = (store, ...a) => inOneOp(store, (s) => seedCouncilIn(s, ...a));   /* عملية واحدة في «سجل المنصة» */
+async function seedCouncilIn(store, council, { after } = {}) {
   const rows = seedRows(store.full, council);
   if (!rows.length) { toastSuccess('المتطلبات مكتملة من القوالب'); return 0; }
   const made = [];
@@ -45,7 +47,7 @@ export async function seedCouncil(store, council, { after } = {}) {
     }
     await audit(store, 'reqs_seed', council, `بذر ${made.length} متطلبات في «${fixCouncilName(council.name_ar)}» من القوالب`);
     const said = await completionNote(store, council);
-    offerUndo(`أُضيفت ${made.length} متطلبات${said}`, async () => { for (const r of made) { writeIn(store, council.id); await store.actRemove(T, r.id); } await syncCompletion(store, council, { was: made.map(r => r.title) }); }, after);   /* حذف فعلي: يعود البذر متاحاً */
+    offerUndo(`أُضيفت ${made.length} متطلبات${said}`, () => inOneOp(store, async () => { for (const r of made) { writeIn(store, council.id); await store.actRemove(T, r.id); } await syncCompletion(store, council, { was: made.map(r => r.title) }); }), after);   /* حذف فعلي: يعود البذر متاحاً */
     after?.();
     return made.length;
   } catch (e) {

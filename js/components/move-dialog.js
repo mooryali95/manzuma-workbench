@@ -8,6 +8,7 @@ import { offerUndo } from './undo.js';
 import { toastError, toastInfo, friendlyError } from './toast.js';
 import { movePlan, parentsFirst, destinations, movingText, UNCAT } from '../move-model.js';
 import { runUnits, unmoved } from '../works-table-actions.js';
+import { undoable } from '../one-op.js';
 import { canWriteCouncil, proposesIn, writeIn } from '../queue-actions.js';
 import { lifeOf } from '../lifecycle-model.js';
 import { uid } from '../models.js';
@@ -39,9 +40,9 @@ const failed = (e, done) => {
 export async function runMoves(store, picked, dest, done) {
   const list = parentsFirst(store.full, picked);
   let n = 0;
-  function* steps() { for (const x of list) for (const u of units(store, movePlan(store.full, { ...x, dest }, { makeId: () => uid('cn') }), 'نقل المحدد')) { n++; yield u; } }
+  function* steps(s) { for (const x of list) for (const u of units(s, movePlan(store.full, { ...x, dest }, { makeId: () => uid('cn') }), 'نقل المحدد')) { n++; yield u; } }
   try {
-    const undo = await runUnits(steps());
+    const undo = await undoable(store, (s) => runUnits(steps(s)));
     if (n) offerUndo(`نُقل ${count(list.length, 'item')}`, undo, done); else toastInfo('المحدد في هذه المحفظة الآن');
     return true;
   }
@@ -57,14 +58,14 @@ export async function runMove(store, { kind, id, to = 'portfolio', dest }, done)
     const label = `نقل «${name}» إلى ${where}`;
     if (isLine && proposesIn(store, now.from.councilId)) { await store.actUpdate('concepts', id, now.steps.find(s => s.table === 'concepts').patch, label); return; }   /* مقترح: يعتمده المالك */
     if (!writeIn(store, now.from.councilId)) throw new Error('لا تملك صلاحية الكتابة في مجلسه الحالي');
-    const undo = await runUnits(units(store, now, label));
-    const log = (a, b, text) => (isLine ? store.logAudit({ action: 'concept_portfolio_change', entity_type: 'concept', entity_id: S(id),
+    const log = (s, a, b, text) => (isLine ? s.logAudit({ action: 'concept_portfolio_change', entity_type: 'concept', entity_id: S(id),
       before_data: { portfolio_id: a.portfolioId, council_id: a.councilId }, after_data: { portfolio_id: b.portfolioId, council_id: b.councilId }, summary_ar: text }).catch(e => console.warn('audit skipped:', e?.message || e)) : null);
-    await log(now.from, now.dest, `«${name}» → ${where}`);
-    offerUndo(`نُقل «${name}»${now.moving.length ? ` ومعه ${count(now.moving.length, 'work')}` : ''} إلى ${where}`, async () => {
-      await undo();
-      await log(now.dest, now.from, `تراجع عن نقل «${name}»`);
-    }, done);
+    const undo = await undoable(store, async (s) => {
+      const back = await runUnits(units(s, now, label));
+      await log(s, now.from, now.dest, `«${name}» → ${where}`);
+      return async () => { await back(); await log(s, now.dest, now.from, `تراجع عن نقل «${name}»`); };
+    });
+    offerUndo(`نُقل «${name}»${now.moving.length ? ` ومعه ${count(now.moving.length, 'work')}` : ''} إلى ${where}`, undo, done);
   } catch (e) {
     failed(e, done);
     if (e?.code === 'PROPOSAL_SUBMITTED') return;

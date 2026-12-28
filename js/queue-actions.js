@@ -8,6 +8,7 @@ import { reopenPatch } from './close-model.js';
 import { resolveHome } from './hierarchy-model.js';
 import { findWorkRow } from './links-model.js';
 import { finishTask, reopenTask } from './task-actions.js';
+import { undoable } from './one-op.js';
 
 const nowIso = () => new Date().toISOString();
 
@@ -53,7 +54,8 @@ export function enterPlan(store, item, { propose = false } = {}) {
 /* تنفيذ الخطة خطوة خطوة؛ فشل جزئي ← عكس ما طُبّق (لا نصف دفعة بلا تراجع). يعيد دالة «تراجع» واحدة.
    «تراجع» قابل للاستئناف: كل خطوة عكس تُعلَّم عند نجاحها، فالإعادة بعد فشل تتخطى ما عُكس،
    والمهمة الغائبة أصلاً (حُذفت) تُعدّ معكوسة. */
-export async function execPlan(store, plan) {
+export const execPlan = (store, plan) => undoable(store, (s) => runPlan(s, plan));   /* الفعل عملية واحدة في «سجل المنصة»، و«تراجعه» عملية */
+async function runPlan(store, plan) {
   const done = [];
   const assertWrite = (cid) => { if (!canWriteCouncil(store, cid)) throw new Error('لا تملك صلاحية الكتابة في هذا المجلس'); };
   try {
