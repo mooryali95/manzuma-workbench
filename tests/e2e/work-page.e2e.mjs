@@ -8,6 +8,7 @@
  *  (5) تبدّل الحاكم: أول مرحلة مفتوحة على عمل مربوط متأخر، ثم إتمامها.
  *  (6) المشروع: مهامك عليه، ومتأخرات خطته بأسمائها.
  *  (7) الروابط القديمة وأسماء التبويبات. (8) الصلاحيات والقيادة. (9) دون اتصال. (10) axe ولوحة المفاتيح.
+ *  (11) الصفحة تبقى في مكانها بعد كل إنجاز وتعديل وحفظ، والحقل كذلك. (12) التركيز وسطر المخطِّط والحفظ البطيء والمرفوض، وألوان الجدول الزمني.
  *   node tests/e2e/work-page.e2e.mjs      (يحتاج playwright و axe-core؛ PW_CHROMIUM لمسار متصفح محلي)
  */
 import { createServer } from 'node:http';
@@ -41,7 +42,7 @@ const FIXTURE = {
   concepts: [{ id: 'k', name: 'مفهوم', entity_type: 'مفهوم', portfolio_id: 'pf', council_id: 'cm', is_active: true, updated_at: NOW }],
   products: [work('pr', 'تأهيل القيادات الناشئة', 'منتج', { planner_project_id: 'P9' })],
   initiatives: [...['الشركاء', 'التدريب', 'المحتوى', 'الأثر'].map((n, i) => work('in' + i, 'مبادرة ' + n, 'مبادرة', { parent_item_id: 'pr' })),
-    work('ie', 'مبادرة الاستقطاب', 'مبادرة'), work('il', 'مبادرة مربوطة', 'مبادرة', { planner_project_id: 'P8' })],
+    work('ie', 'مبادرة الاستقطاب', 'مبادرة'), work('ig', 'مبادرة بفجوة', 'مبادرة', { planner_project_id: 'P6' }), work('il', 'مبادرة مربوطة', 'مبادرة', { planner_project_id: 'P8' })],
   projects: [work('pj', 'تنفيذ الدفعة', 'مشروع', { planner_project_id: 'P7' })],
   tasks: [], project_phases: [], decisions: [], individuals: [{ id: 'ind1', name_ar: 'سارة الأحمد' }], entities: [], formations: [], formation_members: [], formation_entities: [],
   item_members: [{ item_id: 'pj', user_id: 'local', role: 'pm' }]
@@ -51,6 +52,7 @@ const pt = (id, name, end, percent, x = {}) => ({ id, name, level: 0, wbs: id, s
 const PLANS = [
   ['P9', { id: 'P9', name: 'خطة المنتج', tasks: NAMES.map((n, i) => pt('t' + i, n, -LATE[i], i ? 0 : 63)) }, 9],
   ['P8', { id: 'P8', name: 'خطة المبادرة', tasks: [pt('a1', 'كتابة المنهج', -20, 30), pt('a2', 'اختيار المدارس', -6, 0)] }, 15],
+  ['P6', { id: 'P6', name: 'خطة بفجوة', tasks: [pt('g1', 'بلا فوات', 10, 60, { start: day(-30) })] }, 60],
   ['P7', { id: 'P7', name: 'خطة الدفعة', tasks: [pt('b1', 'تسجيل المشاركين', -12, 60, { owner: 'خالد' }), pt('b2', 'التنفيذ', 40, 0)] }, 30]];
 
 /* ─── أدوات ─── */
@@ -192,7 +194,7 @@ async function stages(page) {
   await f('name_ar').fill('الإطلاق'); await f('end_date').fill(day(30)); await page.locator('#modal-confirm').click(); await page.waitForTimeout(450);
   const m = (await LS(page, 'project_phases')).find(p => p.is_milestone) || {};
   check(m.start_date === day(30) && m.end_date === day(30), 'المعلم تاريخ واحد', J(m));
-  check(/0 من 2/.test(await T(page, '.it-ring')) && /في الخطة العامة/.test(await T(page, '.it-ring')), 'الخاتم «0 من 2 في الخطة العامة»', await T(page, '.it-ring'));
+  check(/0 من 2/.test(await T(page, '.it-ring')) && /مراحل ومعالم/.test(await T(page, '.it-ring')), 'الخاتم «0 من 2 مراحل ومعالم»', await T(page, '.it-ring'));
   await page.evaluate(id => window.__manzuma.store.actUpdate('project_phases', id, { status: 'in_progress', progress: 40 }), s.id); await page.waitForTimeout(400);
   await page.locator(`[data-wt-tick="phase:${s.id}"]`).click();
   check(await toast(page, 'اكتملت مرحلة «التصميم»'), 'إتمام المرحلة بتنبيهه');
@@ -326,8 +328,158 @@ async function a11y(page, hashes) {
     check(await over(page) <= 0, `${h}: لا تمرير أفقي`, String(await over(page)));
   }
 }
+/* ─── (11) ─── */
+const Y = (page) => page.evaluate(() => Math.round(scrollY));
+const LONG = {
+  project_phases: Array.from({ length: 6 }, (_, i) => ({ id: 'L' + i, item_id: 'pr', name_ar: 'محطة ' + i, start_date: day(i), end_date: day(i + 10), status: 'not_started', progress: 0, sort_order: i })),
+  tasks: Array.from({ length: 30 }, (_, i) => ({ id: 'T' + i, title: 'بند ' + i, link_level: 'item', link_id: 'pr', owner_id: null, done: false, source: 'manual', confidence: 'confirmed', due_date: day(i - 3), created_at: NOW }))
+};
+async function scroll(browser, w, h) {
+  console.log(`${TAG} (11) الصفحة لا تقفز`);
+  const { ctx, page } = await open(browser, { w, h, seed: LONG, hash: '#item?id=pr&tab=plan' });
+  const still = async (msg, sel, act) => {
+    if (sel) { await page.evaluate(s => document.querySelector(s).scrollIntoView({ block: 'center' }), sel); await page.waitForTimeout(150); }
+    const y = await Y(page); await act(); await page.waitForTimeout(1300);
+    check(y > 200 && Math.abs(await Y(page) - y) <= 2, msg, `${y} ← ${await Y(page)}`);
+  };
+  await still('إنجاز مهمة في الوسط', '[data-wt-tick="task:T14"]', () => page.locator('[data-wt-tick="task:T14"]').click());
+  const next = await page.evaluate(() => { const r = document.activeElement.getBoundingClientRect(); return [document.activeElement.dataset.wtTick, r.top > 0 && r.bottom < innerHeight]; });
+  check(next[0] === 'task:T15' && next[1], 'والخانة التالية مركّزة وظاهرة', J(next));
+  await still('والتي بعدها مباشرة', null, () => page.locator('[data-wt-tick="task:T15"]').click());
+  await still('تعديل مهمة وحفظها', '[data-wt-edit="T18"]', async () => { await page.locator('[data-wt-edit="T18"]').click(); await page.locator('#modal-body [data-name="title"]').fill('بند معدّل'); await page.locator('#modal-confirm').click(); });
+  await still('تعديل مرحلة وحفظها', '[data-wp-edit="L4"]', async () => { await page.locator('[data-wp-edit="L4"]').click(); await page.locator('#modal-body [data-name="name_ar"]').fill('محطة معدّلة'); await page.locator('#modal-confirm').click(); });
+  await still('إتمام مرحلة', '[data-wt-tick="phase:L3"]', () => page.locator('[data-wt-tick="phase:L3"]').click());
+  /* الحقل يبقى تحت الإصبع مع كل إضافة، ثم لا قفز بعد مغادرته */
+  await go(page, '#item?id=pr'); await page.setViewportSize({ width: w, height: 500 });
+  const inp = page.locator('[data-wp-title]'), at = async () => (await top(page, '[data-wp-title]'))[0];
+  await inp.evaluate(e => e.scrollIntoView({ block: 'center' })); await inp.focus();
+  const f0 = await at(), seenAt = [];
+  for (let i = 0; i < 6; i++) { await page.keyboard.type('متتالية ' + i); await page.keyboard.press('Enter'); await seen(page, 'متتالية ' + i, '[data-slot="left"]'); await page.waitForTimeout(150); seenAt.push(await at()); }
+  check(seenAt.every(v => Math.abs(v - f0) <= 2), 'حقل الإضافة ثابت في مكانه بعد ست إضافات', J([f0, seenAt]));
+  await still('مغادرة الحقل', null, () => page.evaluate(() => document.activeElement.blur()));
+  await still('إنجاز من «نظرة»', '[data-slot="late"] [data-wt-tick]', () => page.locator('[data-slot="late"] [data-wt-tick]').first().click());
+  await ctx.close();
+}
+/* ─── (12) ─── */
+async function review(browser, w, h) {
+  console.log(`${TAG} (12) التركيز وسطر المخطِّط والحفظ البطيء والمرفوض`);
+  const phases = [['a', 'التصميم', 5, { is_milestone: false }], ['m1', 'معلم قادم', 20, { is_milestone: true, kind: 'cmo' }], ['m2', 'معلم تم', -9, { is_milestone: true, status: 'completed' }]]
+    .map(([id, name_ar, e, x], i) => ({ id, item_id: 'il', name_ar, start_date: day(x.is_milestone ? e : e - 9), end_date: day(e), status: 'not_started', progress: 0, sort_order: i, ...x }));
+  phases.push({ id: 'm3', item_id: 'ie', name_ar: 'معلم فات', start_date: day(-2), end_date: day(-2), status: 'not_started', is_milestone: true, sort_order: 0 }, { id: 'g', item_id: 'ig', name_ar: 'إعداد', start_date: day(0), end_date: day(9), status: 'not_started', sort_order: 0 });
+  const tasks = ['x1', 'x2', 'x3'].map((id, i) => ({ id, title: 'مهمة ' + id, link_level: 'item', link_id: 'il', owner_id: null, done: false, source: 'manual', confidence: 'confirmed', due_date: day(i + 1), created_at: NOW }));
+  const { ctx, page } = await open(browser, { w, h, seed: { project_phases: phases, tasks, products: [...FIXTURE.products, work('po', 'منتج وحيد', 'منتج', { orbit_owner: 'أحمد العمري' })] }, hash: '#item?id=il&tab=plan' });
+  const is = async (want, msg) => { await page.waitForTimeout(450); const f = await focusAttr(page); check(f === want, msg, f); };
+  /* التركيز */
+  await page.locator('[data-wt-edit="x1"]').focus(); await page.keyboard.press('Enter'); await page.locator('#modal-body [data-name="title"]').fill('مهمة أولى'); await page.locator('#modal-confirm').click();
+  await is('data-wt-edit=x1', 'بعد حفظ تعديل المهمة: زرها نفسه');
+  await page.locator('[data-wt-del="x2"]').focus(); await page.keyboard.press('Enter');
+  await is('data-wt-del=x3', 'بعد حذف مهمة: زر التالية');
+  await undo(page); await is('data-wt-del=x2', 'وبعد «تراجع»: زر العائدة');
+  await page.locator('[data-wt-tick="task:x1"]').focus(); await page.keyboard.press('Space'); await toast(page, 'أُنجزت'); await undo(page);
+  await is('data-wt-tick=task:x1', 'تراجع الإنجاز: خانته');
+  await page.locator('[data-wp-stage="phase"]').first().focus(); await page.keyboard.press('Enter');
+  await page.locator('#modal-body [data-name="name_ar"]').fill('إضافية'); await page.locator('#modal-body [data-name="end_date"]').fill(day(40)); await page.locator('#modal-confirm').click();
+  await is('data-wp-stage=phase', 'بعد إضافة مرحلة: زر الإضافة');
+  const extra = (await LS(page, 'project_phases')).find(x => x.name_ar === 'إضافية').id;
+  await page.locator(`[data-wp-del="${extra}"]`).focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(250); await page.locator('#modal-confirm').click();
+  await page.waitForTimeout(450); check(/^data-wp-(del|head)=/.test(await focusAttr(page)), 'بعد حذف مرحلة: جارتها أو العنوان', await focusAttr(page));
+  /* السطر والقائمة، والمضاف أولاً */
+  const left = () => page.locator('[data-wp-line] a').nth(1).innerText(), l0 = parseInt((await left()).replace(/\D+/g, ''), 10);
+  await page.locator('[data-wp-title]').fill('الأحدث'); await page.locator('[data-wp-title]').press('Enter'); await seen(page, 'الأحدث', '[data-wp-mine]');
+  check(parseInt((await left()).replace(/\D+/g, ''), 10) === l0 + 1 && await focusAttr(page) === 'data-wp-title=', 'سطر الأعداد يزيد فوراً والتركيز في الحقل', `${l0} ← ${await left()}`);
+  check((await T(page, '[data-wp-mine] .wp-row .wp-name')) === 'الأحدث', 'والمضاف أول «مهامك على…»', await T(page, '[data-wp-mine] .wp-row .wp-name'));
+  /* حفظ بطيء ونقرتان */
+  await page.evaluate(() => {
+    const s = window.__manzuma.store, up = s.adapter.update.bind(s.adapter); window.__writes = [];
+    s.adapter.update = async (tb, ...a) => { if (tb === 'project_phases') { window.__writes.push(a[0]); await new Promise(r => setTimeout(r, 900)); } return up(tb, ...a); };
+    window.__up = up;
+  });
+  const box = page.locator('[data-wt-tick="phase:a"]');
+  await box.click(); await page.waitForTimeout(300);
+  check(await box.isChecked(), 'الخانة معلّمة أثناء الحفظ'); await box.click(); await toast(page, 'اكتملت مرحلة «التصميم»'); await page.waitForTimeout(1100);
+  check((await page.evaluate(() => window.__writes.length)) === 1 && await page.locator('.toast').filter({ hasText: 'اكتملت مرحلة' }).count() === 1, 'نقرتان: كتابة واحدة وتنبيه واحد', String(await page.evaluate(() => window.__writes.length)));
+  await page.evaluate(() => { window.__manzuma.store.adapter.update = window.__up; }); await undo(page);
+  /* الجدول الزمني */
+  if (!(await page.locator('[data-wp-part="gantt"]').evaluate(d => d.open))) { await page.locator('[data-wp-part="gantt"] > summary').click(); await page.waitForSelector('.gantt-legend'); }
+  const col = (s) => page.evaluate(x => getComputedStyle(document.querySelector(x)).backgroundColor, s), ms = (id) => col(`.row-ms[data-phase-id="${id}"]`);
+  const lateC = await col('.gantt-legend .sw.blocked'), doneC = await col('.gantt-legend .sw.completed');
+  check(await ms('m1') !== lateC && await ms('m2') === doneC, 'المعلم القادم ليس بلون المتأخر، والمتحقّق بلون المكتمل', J([await ms('m1'), await ms('m2')]));
+  check(/◆\s*معلم/.test(await T(page, '.gantt-legend')), 'الدليل يذكر «◆ معلم»');
+  check(await page.$eval('.gantt-legend .sw.milestone', e => { const c = getComputedStyle(e); return c.borderTopWidth === '0px' && c.backgroundColor === 'rgba(0, 0, 0, 0)'; }), 'وعلامته ◆ وحدها بلا مربع');
+  check((await page.$$eval('[data-wp-part="gantt"] .ph-kind', xs => xs.map(x => x.textContent))).join() === 'CMO', 'النوع المؤكد وحده يظهر');
+  /* سطر المخطِّط */
+  await page.locator('[data-planner-line]').click(); await page.waitForTimeout(500);
+  check(!/tab=plan/.test(page.url()) && (await T(page, '#wp-plan-late')).includes('في خطة المخطِّط · 2'), 'من «المهام والخطة» إلى أسماء المتأخر في «نظرة»', page.url());
+  await page.locator('[data-planner-line]').focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(200);
+  check(await page.evaluate(() => document.activeElement.id) === 'wp-plan-late', 'والتركيز ينتقل إلى المجموعة');
+  check((await top(page, '[data-planner-line]')).reduce((a, b) => b - a) >= 44, 'سطر المخطِّط 44px');
+  await go(page, '#item?id=ig&tab=plan');
+  check(await page.locator('[data-planner-line]').count() === 1, 'فجوة بلا موعد فائت: السطر ظاهر');
+  await page.locator('[data-planner-line]').click(); await page.waitForTimeout(300);
+  check(await page.locator('[data-wp-part="planner"]').evaluate(d => d.open && d.getBoundingClientRect().top < innerHeight), 'ويفتح «خطة المخطِّط» في مكانها');
+  await go(page, '#item?id=ie&tab=plan');
+  if (!(await page.locator('[data-wp-part="gantt"]').evaluate(d => d.open))) { await page.locator('[data-wp-part="gantt"] > summary').click(); await page.waitForSelector('.gantt-legend'); }
+  check(await ms('m3') === lateC, 'والمعلم الفائت بلون المتأخر');
+  /* مساحة لمس العمل: الصف لا النص */
+  await go(page, '#item?id=pr'); if (!(await page.locator('[data-slot="left"]').evaluate(d => d.open))) await page.locator('[data-wp-sum="left"]').click();
+  const hit = await page.evaluate(() => { const m = document.querySelector('[data-slot="left"] .wp-name a').closest('.wp-main'); m.scrollIntoView({ block: 'center' }); const r = m.getBoundingClientRect(), x = r.left + 12; return [r.top - 3, r.bottom + 2].map(y => !!document.elementFromPoint(x, y)?.closest('a')); });
+  check(hit.every(Boolean), 'رابط العمل يُضغط من الصف كله', J(hit));
+  /* سطر المخطِّط من تبويب آخر أو من درج «القيادة»: الهدف في الشاشة والتركيز عليه */
+  const landed = (s) => page.evaluate(x => { const e = document.querySelector(x), t = e?.getBoundingClientRect(); return { y: t && Math.round(t.top), in: !!t && t.top >= 0 && t.bottom <= innerHeight, focus: document.activeElement === e, url: location.hash }; }, s);
+  await page.evaluate(d => Promise.all([1, 2, 3, 4, 5, 6].map(i => window.__manzuma.store.taskCreate({ title: 'فائتة ' + i, link_level: 'item', link_id: 'il', source: 'manual', confidence: 'confirmed', is_new: false, due_date: d }))), day(-3));
+  await go(page, '#item?id=il&tab=plan'); await page.locator('[data-planner-line]').click(); await page.waitForTimeout(600);
+  let l = await landed('#wp-plan-late'); check(l.in && l.focus && !/go=|tab=plan/.test(l.url), 'ومعه مهام فائتة كثيرة: المجموعة في الشاشة والتركيز عليها', J(l));
+  await go(page, '#item?id=ig'); await page.locator('[data-planner-line]').click(); await page.waitForTimeout(600);
+  l = await landed('[data-wp-part="planner"] > summary'); check(l.in && l.focus && /tab=plan/.test(l.url) && !/go=/.test(l.url), 'ومن «نظرة» إلى «خطة المخطِّط» مفتوحة في الشاشة', J(l));
+  {
+    const o = await open(browser, { w, h, mode: 'lead', seed: { project_phases: phases, tasks }, hash: '#item?id=ig' }), q = o.page;
+    await go(q, '#today?dr=w:ig'); await q.locator('[data-dd-work] [data-planner-line]').click(); await q.waitForTimeout(800);
+    const r = await q.evaluate(() => { const d = document.querySelector('[data-wp-part="planner"]'), t = d?.firstElementChild.getBoundingClientRect(); return { open: d?.open, in: !!t && t.top >= 0 && t.bottom <= innerHeight, url: location.hash }; });
+    check(r.open && r.in && /id=ig/.test(r.url), 'ومن درج «القيادة» كذلك', J(r)); await o.ctx.close();
+  }
+  /* إعادة فتح منجزة بحفظ بطيء: خانتها فارغة من أول لحظة */
+  await go(page, '#item?id=il&tab=plan');
+  const doneId = await page.evaluate(async () => { const s = window.__manzuma.store, t = s.full.tasks.find(x => x.title === 'فائتة 1'); await s.taskUpdate(t.id, { done: true, done_at: new Date().toISOString() }); return t.id; });
+  await go(page, '#item?id=il'); await go(page, '#item?id=il&tab=plan');
+  const dn = page.locator(`[data-wt-tick="task:${doneId}"]`); if (!(await dn.isVisible())) await page.locator('[data-wp-mine] details > summary').last().click();
+  await page.evaluate(() => { const a = window.__manzuma.store.adapter, up = window.__up2 = a.update.bind(a); a.update = async (...x) => { await new Promise(r => setTimeout(r, 900)); return up(...x); }; });
+  await dn.click(); await page.waitForTimeout(300); const mid = await page.locator(`[data-wt-tick="task:${doneId}"]`).evaluateAll(x => x.map(b => b.checked));
+  check(mid.every(c => !c), 'إعادة الفتح بحفظ بطيء: الخانة فارغة أثناءه', J(mid)); await page.waitForTimeout(900);
+  await page.evaluate(() => { window.__manzuma.store.adapter.update = window.__up2; });
+  /* المسؤول من جدول الأعمال هو نفسه في صفحة العمل */
+  await go(page, '#board?lens=table'); const cell = page.locator('[data-wt-row="po"] [data-wt-edit="owner"]'); await cell.waitFor();
+  check(await cell.inputValue() === 'أحمد العمري', 'الجدول يعرض المسؤول كما في صفحة العمل', await cell.inputValue());
+  await cell.fill('سارة الأحمد'); await cell.press('Tab'); await toast(page, 'سارة الأحمد');
+  const own = () => page.evaluate(() => { const x = window.__manzuma.store.full.products.find(y => y.id === 'po'); return [x.owner ?? null, x.orbit_owner ?? null]; });
+  check(J(await own()) === J(['سارة الأحمد', 'سارة الأحمد']), 'والتغيير منه يصل إلى الصفحة', J(await own()));
+  await undo(page); check(J(await own()) === J([null, 'أحمد العمري']), 'و«تراجع» يعيد الاثنين', J(await own()));
+  /* المسؤول */
+  await go(page, '#item?id=po');
+  check((await T(page, '.it-hero .it-chips')).includes('المسؤول') && !(await T(page, '.it-hero .it-chips')).includes('تحته'), 'منتج بلا أعمال: لا «0 أعمال تحته»', await T(page, '.it-hero .it-chips'));
+  await page.locator('.it-actions [data-a="edit"]').first().click(); const who = page.locator('#modal-body [data-name="owner"]'); await who.waitFor();
+  check(await who.inputValue() === 'أحمد العمري' && (await T(page, '#modal-body')).includes('المسؤول (اختياري)'), 'النموذج بالمسؤول الظاهر وكلمته', await who.inputValue());
+  await who.fill('سارة الأحمد'); await page.locator('#modal-confirm').click(); await page.waitForTimeout(500);
+  check((await T(page, '.it-hero .it-chips')).includes('المسؤول: سارة الأحمد'), 'والحفظ يغيّره في الترويسة', await T(page, '.it-hero .it-chips'));
+  await undo(page); check((await T(page, '.it-hero .it-chips')).includes('المسؤول: أحمد العمري'), 'و«تراجع» يعيده', await T(page, '.it-hero .it-chips'));
+  /* الحفظ المرفوض لا يضيّع ما كُتب */
+  await page.evaluate(() => { const s = window.__manzuma.store, c = s.adapter.create.bind(s.adapter); window.__c = c;
+    s.adapter.create = async (tb, r) => { if (tb !== 'tasks') return c(tb, r); await new Promise(x => setTimeout(x, 700)); const e = new Error('رفض الخادم'); e.status = 401; throw e; }; });
+  const inp = page.locator('[data-wp-title]');
+  await inp.fill('الأولى'); await inp.press('Enter'); await page.keyboard.type('الثانية'); await page.waitForTimeout(1000);
+  check(await toast(page, 'تعذّر حفظ المهمة «الأولى»') && await inp.inputValue() === 'الثانية', 'كُتبت التالية: المرفوضة باسمها في إشعار، والمسودة باقية', await inp.inputValue());
+  await page.evaluate(() => { window.__manzuma.store.adapter.create = window.__c; });
+  await btn(page, 'أعد المحاولة').click(); check(await seen(page, 'مهمة: الأولى', '[data-slot="left"]'), 'و«أعد المحاولة» يحفظها');
+  await page.evaluate(() => { const s = window.__manzuma.store; s.adapter.create = async () => { await new Promise(x => setTimeout(x, 700)); const e = new Error('رفض الخادم'); e.status = 401; throw e; }; });
+  await inp.fill('قبل المغادرة'); await inp.press('Enter'); await go(page, '#item?id=ie'); await page.waitForTimeout(700); await go(page, '#item?id=po');
+  check(await inp.inputValue() === 'قبل المغادرة', 'غادر الصفحة: النص في الحقل عند العودة', await inp.inputValue());
+  await inp.press('Escape');
+  /* المشروع قبل وصول خطته */
+  await go(page, '#item?id=pj'); await page.evaluate(() => { const s = window.__manzuma.store; s.planData = null; s._planDataFail = true; s.emit(); window.__manzuma.router.refresh(); }); await page.waitForTimeout(400);
+  check((await T(page, '[data-wp-plan-late]')).includes('لم تصل مهام المخطِّط'), 'المشروع بلا مهام خطته يقول ذلك', await T(page, '[data-wp-plan-late]'));
+  await ctx.close();
+}
 async function smallTargets(page) {
-  const bad = await page.evaluate(() => [...document.querySelectorAll('.wp-slots summary, .wp-tick, .wp-more, .wp-ico, .wp-link, .wp-add input, .wp-add button, .wp-card .btn, .wp-line a')].filter(e => e.offsetParent).map(e => [e.className || e.tagName, Math.round(e.getBoundingClientRect().height)]).filter(x => x[1] < 44));
+  const bad = await page.evaluate(() => [...document.querySelectorAll('.wv-plan, .wp-slots summary, .wp-tick, .wp-more, .wp-ico, .wp-link, .wp-add input, .wp-add button, .wp-card .btn, .wp-line a')].filter(e => e.offsetParent).map(e => [e.className || e.tagName, Math.round(e.getBoundingClientRect().height)]).filter(x => x[1] < 44));
   check(!bad.length, 'أهداف اللمس 44px', J(bad.slice(0, 5)));
 }
 async function keyboard(page) {
@@ -368,6 +520,7 @@ try {
     await o.ctx.close();
     TAG = `[${w}px]`;
     await roles(browser, w, h); await offline(browser, w, h);
+    await scroll(browser, w, h); await review(browser, w, h);
   }
 } catch (e) { fail('توقف الفحص: ' + e.message); console.error(e); }
 await browser.close(); server.close();

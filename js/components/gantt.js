@@ -15,7 +15,7 @@
  * Phase shape: { id, name_ar, start_date, end_date, status, progress }
  */
 import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
-import { kindChip } from '../phase-kind.js';
+import { kindChip, phaseKindOf } from '../phase-kind.js';
 
 import { escapeText, escapeAttr } from '../utils.js';
 import { overduePhase } from '../health-model.js';   /* P1a: المرحلة المتأخرة بالتعريف الواحد */
@@ -111,12 +111,12 @@ export function renderGantt(root, phases, opts = {}) {
 
     row.innerHTML = `
       <div class="row-label">
-        ${p.is_milestone ? '◆ ' : ''}${escapeText(nm(p.name_ar || 'بلا اسم'))}${kindChip(p, escapeAttr)}${p.plan_state === 'proposed' ? '<span class="ph-proposed" title="من استيراد خطة 2027">مقترح</span>' : ''}
+        ${p.is_milestone ? '◆ ' : ''}${escapeText(nm(p.name_ar || 'بلا اسم'))}${phaseKindOf(p).source === 'set' ? kindChip(p, escapeAttr) : ''}${p.plan_state === 'proposed' ? '<span class="ph-proposed" title="من استيراد خطة 2027">مقترح</span>' : ''}
         <span class="row-meta"${start && end ? ` title="${escapeAttr(`${dualDate(p.start_date)} ← ${dualDate(p.end_date)}`)}"` : ''}>${escapeText(dateRange)}</span>
       </div>
       <div class="row-track" style="--months:${monthsCount}">
         ${ p.is_milestone && start
-          ? `<span class="row-ms" style="right:${rightPct.toFixed(3)}%" data-phase-id="${escapeAttr(p.id)}" title="◆ ${escapeAttr(p.name_ar || '')} · ${escapeAttr(dualDate(p.start_date))}"></span>`
+          ? `<span class="row-ms" data-s="${escapeAttr(p.status)}"${late ? ' data-late' : ''} style="right:${rightPct.toFixed(3)}%" data-phase-id="${escapeAttr(p.id)}" title="◆ ${escapeAttr(p.name_ar || '')} · ${escapeAttr(dualDate(p.start_date))}"></span>`
           : start && end
           ? `<div class="row-bar" data-s="${escapeAttr(p.status)}"${late ? ' data-late' : ''} style="right:${rightPct.toFixed(3)}%;width:${widthPct.toFixed(3)}%" data-phase-id="${escapeAttr(p.id)}">
                 ${ p.status === 'in_progress' && p.progress
@@ -206,6 +206,7 @@ export function renderGantt(root, phases, opts = {}) {
     <span class="gantt-legend-item"><span class="sw in_progress"></span>قيد التنفيذ</span>
     <span class="gantt-legend-item"><span class="sw not_started"></span>لم يبدأ</span>
     <span class="gantt-legend-item"><span class="sw blocked"></span>متأخر أو متعثر</span>
+    <span class="gantt-legend-item"><span class="sw milestone" aria-hidden="true">◆</span>معلم</span>
   `;
   root.appendChild(legend);
 }

@@ -134,3 +134,14 @@ test('f_c يحصر كل رقم في المجلس، والتعارض مع الم�
   const M = boardModel(mkLoose(), F({ f_c: 'c4' }), 'line', T);
   assert.equal(M.kpi.active, 1); assert.equal(M.kpi.late, 1);
 });
+
+/* P3: من تحكمه خطته العامة فموعده منها، لا من مخطِّط انتهى */
+test('dueDateOf: آخر مرحلة معتمدة مفتوحة حين تحكم الخطة العامة، والمخطِّط حين يحكم هو', () => {
+  const plan = { tasks: [{ id: 't', name: 'م', level: 0, start: '2026-01-01', finish: '2026-10-21', percent: 0 }] };
+  const mk = (phases) => ({ full: { products: [{ id: 'p', name: 'م', planner_project_id: 'X' }], project_phases: phases }, planDataOf: () => plan });
+  const raw = { id: 'p', planner_project_id: 'X' }, ph = (id, end_date, x = {}) => ({ id, item_id: 'p', name_ar: id, start_date: '2026-12-01', end_date, status: 'not_started', ...x });
+  const general = mk([ph('a', '2026-12-30'), ph('b', '2027-05-01', { plan_state: 'proposed' }), ph('c', '2027-04-01', { status: 'completed' }), ph('d', '2027-06-01', { deleted_at: 'x' })]);
+  assert.equal(_dd(general, { ...general.full.products[0] }, '2026-12-20'), '2026-12-30');
+  const planner = mk([ph('b', '2027-05-01', { plan_state: 'proposed' })]);
+  assert.equal(_dd(planner, raw, '2026-12-20'), '2026-10-21', 'لا مرحلة معتمدة: المخطِّط');
+});

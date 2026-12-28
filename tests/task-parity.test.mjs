@@ -82,3 +82,12 @@ test('مهام المنتج تشمل مبادراته، في وضع التسطي
     assert.deepEqual(taskLists(s, { node: 'item:P', scope: 'self' }).scoped.map(t => t.id), ['unsure']);
   }
 });
+test('براند مشترك بين كيانين: كل كيان بمهامه، والعمل المؤرشف لا يختفي', () => {
+  const f = full();
+  f.brands[0].id = 'b1'; f.brand_orgs = [{ org_id: 'o2', brand_id: 'b1' }];
+  f.projects.push({ id: 'B9', name: 'موسوم 2', portfolio_id: 'f9', brand_id: 'b1' }, { id: 'BX', name: 'مؤرشف موسوم', portfolio_id: 'f9', brand_id: 'b1', status: 'archived', archived_at: '2026-01-01' });
+  f.tasks = [{ id: 't1', title: 'أ', due_date: L, link_level: 'item', link_id: 'B' }, { id: 't2', title: 'ب', due_date: L, link_level: 'item', link_id: 'B9' }, { id: 'tx', title: 'ج', due_date: L, link_level: 'item', link_id: 'BX' }];
+  assert.deepEqual(queue(f, { orgId: 'o1', brandId: 'b1' }), ['t1']);
+  assert.deepEqual(queue(f, { orgId: 'o2', brandId: 'b1' }), ['t2', 'tx']);
+  assert.deepEqual(queue(f, { brandId: 'b1' }), ['t1', 't2', 'tx']);
+});

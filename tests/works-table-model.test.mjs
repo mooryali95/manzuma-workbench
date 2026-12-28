@@ -18,7 +18,7 @@ test('الصفوف: النوع والمحفظة والمجلس والمسؤول 
   assert.equal(a.id, 'w1'); assert.equal(a.kind, 'مبادرة'); assert.equal(a.portfolio, 'نمو'); assert.equal(a.council, 'مجلس أ');
   assert.equal(a.owner, 'سارة'); assert.equal(a.status, 'active'); assert.equal(a.verdict, 'late');
   assert.equal(a.next, 'الإطلاق'); assert.equal(a.due, '2027-02-01'); assert.equal(a.dueId, 'ph2'); assert.ok(a.nextMilestone, 'المعلم يسبق المرحلة الأقرب');
-  assert.equal(b.table, 'projects'); assert.equal(b.owner, 'خالد', 'orbit_owner احتياطاً'); assert.equal(b.ownerField, ''); assert.equal(b.status, 'paused'); assert.equal(b.due, '');
+  assert.equal(b.table, 'projects'); assert.equal(b.owner, 'خالد', 'orbit_owner احتياطاً'); assert.equal(b.ownerField, 'خالد', 'والحقل يعرضه كما في صفحة العمل'); assert.equal(b.status, 'paused'); assert.equal(b.due, '');
   assert.equal(tableOf(full, { id: 'zz', entity_type: 'منتج' }), 'products');
 });
 
@@ -117,8 +117,9 @@ test('فشل العكس نفسه: الخطأ يحمل «تراجع» لما بق
 test('النجاح: «تراجع» واحد يعكس الكل بالترتيب المعاكس', async () => {
   const s = fakeStore();
   const undo = await execEdit(s, editPlan(rows(), 'owner', 'نورة'));
+  assert.equal(s.log[1], 'act:projects:w2:{"owner":"نورة","orbit_owner":"نورة"}', 'مسؤول المدار يُكتب معه');
   await undo();
-  assert.deepEqual(s.log.slice(2), ['act:projects:w2:{"owner":null}', 'act:initiatives:w1:{"owner":"سارة"}']);
+  assert.deepEqual(s.log.slice(2), ['act:projects:w2:{"owner":null,"orbit_owner":"خالد"}', 'act:initiatives:w1:{"owner":"سارة"}']);
 });
 
 test('وجهة النقل خارج المحافظ المسموحة تُرفض بسبب', () => {

@@ -4,7 +4,7 @@
  * المهام لصاحبها وحده (wb_tasks)، والمراحل مشتركة بصلاحية مجلس العمل. «القيادة» قراءة: لا سطر إضافة ولا خانات ولا أزرار.
  */
 import { nameText as nm } from '../terms.js';
-import { workSlots, generalPhases, emptyText, plannerText, shownRows, phaseRow, taskRow, planRow, KIND_WORD } from '../work-page-model.js';
+import { workSlots, generalPhases, emptyText, plannerText, plannerStateOf, shownRows, phaseRow, taskRow, planRow, KIND_WORD } from '../work-page-model.js';
 import { planSplit } from '../plan-phases.js';
 import { ownTasks, worksUnder, isOpenTask, myTasks } from '../task-core.js';
 import { createWorkTask, editWorkTask, removeTaskWithUndo, reopenTask } from '../task-actions.js';
@@ -17,7 +17,7 @@ import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { addPhaseModal, addMilestoneModal, editPhaseModal, deletePhase, donePhase } from '../views/project.js';
 import { finishWithToast } from './task-done.js';
 import { offerUndo } from './undo.js';
-import { toastFail, toastSuccess } from './toast.js';
+import { toastFail, toastSuccess, toastSticky, friendlyError } from './toast.js';
 import { openForm } from './modal.js';
 import { ensureOwnersList } from './decisions-ui.js';
 import { renderGantt } from './gantt.js';
@@ -43,6 +43,20 @@ function memOf(id) {
 let current = null;
 const repaint = (id) => { if (current?.id === id) current.paint(); };
 mq?.addEventListener?.('change', () => current?.paint());
+/* بعد الحفظ أو الحذف أو «تراجع» قد يزول العنصر المركَّز: التركيز إلى أول ما بقي من keys، لا إلى أعلى الصفحة.
+   بمهلة قصيرة: النافذة والإشعار يُغلقان بعد إعادة الرسم. own: مفتاح العنصر الذي ضُغط، فالبقاء عليه ليس انتقالاً */
+const HEADS = { task: ['[data-wp-head="tasks"]', '[data-wp-sum="left"]', '[data-wp-sum="late"]'], phase: ['[data-wp-head="stages"]', '[data-wp-sum="left"]', '[data-wp-sum="late"]'] };
+const settle = (keys, own = null) => setTimeout(() => {
+  const a = document.activeElement;
+  if (a && a !== document.body && !a.closest('.toast') && !(own && a.matches(own))) return;   /* انتقل المستخدم بنفسه */
+  for (const k of keys) { const el = uniqueEl(document, k); el?.focus({ preventScroll: true }); if (el && document.activeElement === el) return; }
+}, 60);
+const sel = (name, v) => `[data-${name}="${CSS.escape(String(v))}"]`;
+/* مفتاح الزر نفسه في الصف التالي، وإلا السابق */
+function besideKey(name, id) {
+  const all = [...document.querySelectorAll(`[data-${name}]`)], i = all.findIndex(b => b.getAttribute('data-' + name) === String(id)), b = all[i + 1] || all[i - 1];
+  return b ? [sel(name, b.getAttribute('data-' + name))] : [];
+}
 
 /**
  * workPage(store, router, item, kind) → أدوات صفحة العمل: slots(host) وline(host) وadd(host) وplan(host) وproject(host).
@@ -64,15 +78,24 @@ export function workPage(store, router, item, kind) {
   current = p;
   const mount = (draw) => (host) => { p.painters.push([host, draw]); draw(host); wire(p, host); };
   p.slots = mount((h) => { h.innerHTML = slotsHtml(p); });
-  p.line = (h) => { h.innerHTML = lineHtml(p); };
+  p.line = mount((h) => { h.innerHTML = lineHtml(p); });
   p.add = (h) => { if (p.mayTask && !finished) addLine(p, h); };
   p.stages = mount((h) => { h.innerHTML = stagesHtml(p); });
   p.tasks = mount((h) => { h.innerHTML = tasksHtml(p); });
   p.planLate = mount((h) => { h.innerHTML = planLateHtml(p); });
   p.plan = (h) => planPanel(p, h);
   p.addStage = () => addPhaseModal(store, item, { onDone: () => router.refresh() });
-  /* سطر المخطِّط في الترويسة يقود إلى مجموعته في «المتأخر» */
-  p.showPlanLate = () => { p.mem.open.late = true; p.paint(); const g = document.getElementById('wp-plan-late'); g?.scrollIntoView({ block: 'center' }); return !!g; };
+  /* سطر المخطِّط في الترويسة يقود إلى مجموعته في «المتأخر»، أو إلى «خطة المخطِّط» إن لم يفت فيها موعد. يعيد true إن كان الهدف في هذا التبويب */
+  p.showPlanner = (tab) => {
+    const late = !!p.model().late.plan.length;
+    p.mem.open[late ? 'late' : 'part:planner'] = true;
+    if (tab !== (late ? 'overview' : 'plan')) return false;
+    if (late) p.paint();
+    const part = late ? null : document.querySelector('[data-wp-part="planner"]'), g = late ? document.getElementById('wp-plan-late') : part?.firstElementChild;
+    if (part) part.open = true;
+    g?.scrollIntoView({ block: 'center' }); g?.focus({ preventScroll: true });
+    return !!g;
+  };
   p.project = (h) => {
     if (store.tasksEnabled) { const s = section(h, 'data-wp-mine'); s.innerHTML = tasksHead(p); p.add(s.appendChild(div())); p.tasks(s.appendChild(div())); }
     p.planLate(h.appendChild(div()));
@@ -83,12 +106,13 @@ const div = () => document.createElement('div');
 function section(host, name) { const s = document.createElement('section'); s.className = 'card wp-card'; s.setAttribute(name, ''); return host.appendChild(s); }
 
 /* ─── الصفوف ─── */
-const tickHtml = (r, label, checked = false) => `<label class="wp-tick"><input type="checkbox" data-wt-tick="${attr(r.key)}"${checked ? ' checked' : ''} aria-label="${attr(label)}"></label>`;
+const busy = new Map();   /* ما يُحفظ الآن وما ستصير إليه خانته: تبقى كذلك وإن أُعيد الرسم */
+const tickHtml = (r, label, checked = false) => `<label class="wp-tick"><input type="checkbox" data-wt-tick="${attr(r.key)}"${busy.get(r.key) ?? checked ? ' checked' : ''} aria-label="${attr(label)}"></label>`;
 const tickLabel = (r) => `أنجزت: ${KIND_WORD[r.kind]} «${nm(r.name)}»`;
 const mayTick = (p, r) => !r.plan && r.slot !== 'ready' && (r.kind === 'task' ? p.mayTask : ['phase', 'milestone', 'action'].includes(r.kind) && p.mayPlan);
 const lockHtml = '<span class="wp-lock" role="img" aria-label="لك وحدك" title="لك وحدك">🔒</span>';
 function rowHtml(p, r) {
-  const name = r.key.startsWith('work:') ? `<a href="#item?id=${attr(encodeURIComponent(r.id))}">${esc(nm(r.name))}</a>` : esc(nm(r.name));
+  const name = r.key.startsWith('work:') ? `<a href="#item?id=${attr(encodeURIComponent(r.id))}"${r.title ? ` title="${attr(r.title)}"` : ''}>${esc(nm(r.name))}</a>` : esc(nm(r.name));
   return `<li class="wp-row" data-wp-row="${attr(r.key)}"${r.slot === 'late' ? ' data-late' : ''}>${mayTick(p, r) ? tickHtml(r, tickLabel(r)) : ''}
     <span class="wp-main"><span class="wp-name">${KIND_WORD[r.kind]}: ${name}${r.own ? ' ' + lockHtml : ''}</span><small${r.title ? ` title="${attr(r.title)}"` : ''}>${esc(nm(r.small))}</small></span></li>`;
 }
@@ -101,7 +125,7 @@ const planFoot = '<p class="wp-foot">تُنجَز في خطتها في المخ�
 function planGroupHtml(p, s, slot) {
   if (!s.plan.length) return '';
   const title = `في خطة المخطِّط · ${s.plan.length}`, body = listHtml(p, s.plan, slot, 'plan') + planFoot;
-  if (slot === 'late' || !s.rows.length) return `<div data-wp-plan="${slot}"><p class="wp-group" id="wp-plan-${slot}">${title}</p>${body}</div>`;
+  if (slot === 'late' || !s.rows.length) return `<div data-wp-plan="${slot}"><p class="wp-group" id="wp-plan-${slot}" tabindex="-1">${title}</p>${body}</div>`;
   const key = 'plan:' + slot;
   return `<details class="wp-fold" data-wp-plan="${slot}"${p.mem.open[key] ? ' open' : ''}><summary data-wp-sum="${key}">${title}</summary>${body}</details>`;
 }
@@ -142,13 +166,14 @@ function addLine(p, host) {
     <div class="wp-add-row"><input type="text" data-wp-title name="title" maxlength="300" autocomplete="off" placeholder="${label}" aria-label="${label}"><button type="submit" class="btn primary" data-wp-submit>أضف</button></div>
     <div class="wp-add-more" hidden><label>من ينفّذها؟<input type="text" data-wp-who name="who" list="dc-owners" maxlength="80" autocomplete="off"></label><label>الموعد<input type="date" data-wp-due name="due"></label></div>
     <p class="wp-private" data-wp-private></p></form>`;
-  const f = host.firstElementChild, el = f.elements;
+  const f = host.firstElementChild, el = f.elements, id = p.id;
   ensureOwnersList(p.store);
   const sync = () => {
     f.querySelector('.wp-add-more').hidden = !hasDraft(d);
     f.querySelector('[data-wp-private]').textContent = lockLine(String(d.who || '').trim());
   };
   const fill = () => { for (const k of ['title', 'who', 'due']) el[k].value = d[k] || ''; sync(); };
+  p.fillAdd = fill;
   const clear = () => { d.title = d.who = d.due = ''; fill(); };
   fill();
   f.addEventListener('input', () => { d.title = el.title.value; d.who = el.who.value; d.due = el.due.value; sync(); });
@@ -159,28 +184,38 @@ function addLine(p, host) {
     el.title.focus();
     if (!v.title) return;
     clear();   /* يُفرَّغ فوراً: تُكتب التالية والأولى تُحفظ */
+    save(v);
+  });
+  async function save(v) {
     try {
-      const t = await createWorkTask(p.store, p.item, v);
+      const t = await createWorkTask(p.store, p.item, v), y = f.getBoundingClientRect().top;
       p.mem.added.push(String(t.id));
       p.mem.open[taskRow(t, riyadhToday()).slot] = true;
-      repaint(p.id);
-      offerUndo('أُضيفت المهمة', () => p.store.taskRemove(t.id), () => repaint(p.id));
+      repaint(id);
+      if (f.isConnected) window.scrollBy(0, f.getBoundingClientRect().top - y);   /* الحقل في مكانه وإن طالت القائمة فوقه */
+      offerUndo('أُضيفت المهمة', () => p.store.taskRemove(t.id), () => { repaint(id); settle(HEADS.task); });
     } catch (err) {
+      /* المرفوضة لا تضيع: تعود إلى مسودة هذا العمل وإن غادره، فإن بُدئت غيرها ففي إشعار باسمها */
+      if (!MEM.has(id)) MEM.set(id, { draft: {}, open: {}, added: [] });
+      const now = MEM.get(id).draft;
+      if (hasDraft(now)) { toastSticky(`تعذّر حفظ المهمة «${v.title}»: ${friendlyError(err?.message || '')}`, { retry: () => save(v) }); return; }
       toastFail('حفظ المهمة', err);
-      if (!hasDraft(d)) { Object.assign(d, { title: v.title, who: v.assignee, due: v.due }); fill(); }
+      Object.assign(now, { title: v.title, who: v.assignee, due: v.due });
+      if (current?.id === id) current.fillAdd?.();
     }
-  });
+  }
 }
 
 /* ─── الأفعال ─── */
-const busy = new Set();
 function wire(p, host) {
   host.addEventListener('click', (e) => {
     const sum = e.target.closest('[data-wp-sum]');
     if (sum) { p.mem.open[sum.dataset.wpSum] = !sum.parentElement.open; return; }   /* قبل أن يتبدّل */
     const b = e.target.closest('button');
     if (!b) return;
-    const d = b.dataset, done = { onDone: () => p.router.refresh() };
+    const d = b.dataset, near = d.wpDel ? besideKey('wp-del', d.wpDel) : [];
+    /* يُستدعى بعد الكتابة وبعد «تراجع»: إلى الصف نفسه إن وُجد، وإلا جاره */
+    const done = { onDone: () => { p.router.refresh(); settle([...(d.wpEdit || d.wpDel ? [sel(d.wpEdit ? 'wp-edit' : 'wp-del', d.wpEdit || d.wpDel)] : []), ...near, ...HEADS.phase]); } };
     if (d.wpOpenPlan !== undefined) openInPlanner(p.item.planner_project_id);
     else if (d.wpAll) { const k = 'all:' + d.wpAll; p.mem.open[k] = !p.mem.open[k]; p.paint(); }
     else if (d.wpStage === 'phase') addPhaseModal(p.store, p.item, done);
@@ -198,32 +233,35 @@ async function tick(p, box) {
   if (busy.has(key)) { box.checked = !box.checked; return; }
   /* بعد الإنجاز ينتقل التركيز إلى الخانة التالية، وإلا إلى عنوان القائمة */
   const all = [...box.closest('ul').querySelectorAll('[data-wt-tick]')], i = all.indexOf(box), next = (all[i + 1] || all[i - 1])?.dataset.wtTick;
-  const head = focusKey(box.closest('details, section')?.querySelector('summary, [data-wp-head]'));
-  const move = () => setTimeout(() => {
-    const a = document.activeElement;
-    if (a && a !== document.body && a.dataset?.wtTick !== key) return;   /* انتقل المستخدم بنفسه */
-    ((next && uniqueEl(document, `[data-wt-tick="${CSS.escape(next)}"]`)) || uniqueEl(document, head))?.focus({ preventScroll: true });
-  }, 60);
+  const own = sel('wt-tick', key), head = focusKey(box.closest('details, section')?.querySelector('summary, [data-wp-head]'));
+  const move = () => settle([...(next ? [sel('wt-tick', next)] : []), head], own), back = () => settle([own, head]);
   if (kind === 'phase') {
-    box.checked = false;   /* يُعلَّم بعد الحفظ؛ والمعلم يسأل أولاً */
     const x = phaseOf(p, id);
-    if (x) await donePhase(p.store, p.item, x, { onDone: () => { p.router.refresh(); move(); } });
+    if (!x) return;
+    if (x.is_milestone) box.checked = false;   /* يسأل أولاً، ويُعلَّم بعد الحفظ */
+    let first = true;
+    busy.set(key, true);   /* حفظ بطيء ونقرة ثانية: كتابة واحدة وسطر سجل واحد */
+    let ok = false;
+    try { ok = await donePhase(p.store, p.item, x, { onDone: () => { p.router.refresh(); first ? move() : back(); first = false; } }); }
+    finally { busy.delete(key); if (!ok && !x.is_milestone) repaint(p.id); }
     return;
   }
-  busy.add(key);
+  busy.set(key, box.checked);
+  let first = true;
+  const after = () => { repaint(p.id); if (!first) back(); first = false; };   /* الثانية بعد «تراجع» */
   try {
     if (kind === 'task' && !box.checked) { await reopenTask(p.store, id); toastSuccess('عادت المهمة مفتوحة'); }
-    else if (kind === 'task') await finishWithToast(p.store, id, () => repaint(p.id));
-    else await doneAction(p, id);
+    else if (kind === 'task') await finishWithToast(p.store, id, after);
+    else { await doneAction(p, id, back); }
   } catch (err) { toastFail(kind === 'task' ? 'تحديث المهمة' : 'إنجاز التكليف', err); }
   finally { busy.delete(key); }
   repaint(p.id); move();
 }
 /* التكليف على القرار سجل المجلس: بوابته قبل كل كتابة، و«تراجع» منها */
-async function doneAction(p, id) {
+async function doneAction(p, id, back) {
   const set = async (v) => { enterPlan(p.store, p.item); await p.store.setActionDone(id, v); };
   await set(true);
-  offerUndo('أُنجز التكليف', () => set(false), () => repaint(p.id));
+  offerUndo('أُنجز التكليف', () => set(false), () => { repaint(p.id); back(); });
 }
 function editTask(p, t) {
   openForm({ title: 'تعديل المهمة', fields: [
@@ -233,18 +271,20 @@ function editTask(p, t) {
   ], confirm: async (v) => {
     try {
       const undo = await editWorkTask(p.store, t, v);
+      if (!undo) return;   /* لم يتغيّر شيء */
       repaint(p.id);
-      offerUndo('حُفظت المهمة', undo, () => repaint(p.id));
+      offerUndo('حُفظت المهمة', undo, () => { repaint(p.id); settle([sel('wt-edit', t.id), ...HEADS.task]); });
     } catch (e) { toastFail('حفظ المهمة', e); return false; }
   } });
   ensureOwnersList(p.store);
   document.querySelector('#modal-body [data-name="assignee"]')?.setAttribute('list', 'dc-owners');
 }
 async function deleteTask(p, t) {
+  const near = besideKey('wt-del', t.id);
   try {
     const undo = await removeTaskWithUndo(p.store, t);
-    repaint(p.id);
-    offerUndo('حُذفت المهمة', undo, () => repaint(p.id));
+    repaint(p.id); settle([...near, ...HEADS.task]);
+    offerUndo('حُذفت المهمة', undo, () => { repaint(p.id); settle([sel('wt-del', t.id), ...HEADS.task]); });
   } catch (e) { toastFail('حذف المهمة', e); }
 }
 
@@ -296,7 +336,8 @@ function stagesHtml(p) {
 const tasksHead = (p) => `<h3 class="it-h3" data-wp-head="tasks" tabindex="-1">مهامك على ${THIS[p.kind]}</h3>`;
 function tasksHtml(p) {
   const { store, id } = p, today = riyadhToday(), rows = ownTasks(store.full, id, store.myUserId).map(t => taskRow(t, today));
-  const rank = { late: 0, left: 1 }, open = rows.filter(r => r.slot !== 'ready').sort((a, b) => rank[a.slot] - rank[b.slot] || b.days - a.days || String(a.at || '9').localeCompare(String(b.at || '9')));
+  const rank = { late: 0, left: 1 }, fresh = (r) => p.mem.added.indexOf(r.id);   /* ما أُضيف في هذه الزيارة أولاً، والأحدث قبله */
+  const open = rows.filter(r => r.slot !== 'ready').sort((a, b) => fresh(b) - fresh(a) || rank[a.slot] - rank[b.slot] || b.days - a.days || String(a.at || '9').localeCompare(String(b.at || '9')));
   const done = rows.filter(r => r.slot === 'ready').sort((a, b) => String(b.raw.done_at || '').localeCompare(String(a.raw.done_at || '')));
   const row = (r) => `<li class="wp-row" data-wp-row="${attr(r.key)}"${r.slot === 'late' ? ' data-late' : ''}>${p.mayTask ? tickHtml(r, r.slot === 'ready' ? `أعد فتح: مهمة «${nm(r.name)}»` : tickLabel(r), r.slot === 'ready') : ''}
       <span class="wp-main"><span class="wp-name">${esc(nm(r.name))}</span><small${r.title ? ` title="${attr(r.title)}"` : ''}>${esc(nm(r.small))}</small></span>
@@ -310,7 +351,8 @@ function tasksHtml(p) {
 }
 /* المشروع: متأخرات خطته بأسمائها */
 function planLateHtml(p) {
-  const data = p.store.planDataOf(p.item);
+  const data = p.store.planDataOf(p.item), wait = data || p.finished ? '' : plannerText(plannerStateOf(p.store, p.item));
+  if (wait) return `<section class="card wp-card" data-wp-plan-late><h3 class="it-h3">متأخر في خطة المخطِّط</h3><p class="wp-none" data-wp-wait>${wait}</p></section>`;   /* الغياب ليس «لا متأخر» */
   const rows = data && !p.finished ? planSplit(data, riyadhToday()).late.map(t => planRow(t, 'late')) : [];
   return rows.length ? `<section class="card wp-card" data-wp-plan-late><h3 class="it-h3">متأخر في خطة المخطِّط · ${rows.length}</h3>${listHtml(p, rows, 'late', 'plan')}${planFoot}</section>` : '';
 }

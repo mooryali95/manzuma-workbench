@@ -317,12 +317,12 @@ function reasonOfVerdict(verdict, { worst = null, soon = null, inputs = null, sp
   return w ? say(w.kind, w.body, w.days) : { kind: 'other', text: `${HEALTH_LABEL[verdict]} بحكم الصحة${tail}` };
 }
 export const reasonText = (verdict, opts = {}) => reasonOfVerdict(verdict, opts).text;
-/* من المتجر: { verdict, label, text, days, worst, kind, body, ended } للعمل. المنجز والموقوف والمؤرشف بلا سبب تأخر.
-   body: السبب بلا بادئته؛ ended: أيام مضت على انتهاء موعد خطته */
+/* من المتجر: { verdict, label, text, days, worst, kind, body, ended, oldest } للعمل. المنجز والموقوف والمؤرشف بلا سبب تأخر.
+   body: السبب بلا بادئته؛ ended: أيام مضت على انتهاء موعد خطته؛ oldest: أيام تأخر أقدم مهمة فائتة في المخطِّط */
 export function verdictReason(store, raw, today = riyadhToday()) {
   const verdict = isDone(raw) ? DELAY.on_track : verdictOf(store, raw, today);
   const label = verdictLabel(store, raw, today);
-  const none = { verdict, label, text: '', days: null, worst: null, kind: '', body: '', ended: null };
+  const none = { verdict, label, text: '', days: null, worst: null, kind: '', body: '', ended: null, oldest: null };
   if (!raw || isDone(raw) || verdict === 'paused') return none;
   const phases = phasesOfRaw(store, raw), planner = judgeOf(store, raw) === 'planner';
   const worst = worstOverdue(phases, today);
@@ -336,7 +336,8 @@ export function verdictReason(store, raw, today = riyadhToday()) {
     red = !soon && !inputs.lateTasks && riskSignals(store?.risksOf?.(raw.id) || []).unmitigatedRed;
   }
   const r = reasonOfVerdict(verdict, { worst, soon, inputs, split, red, today, baseline: hasBaseline(raw), linked: planner });
-  return { ...none, text: r.text, kind: r.kind, body: r.body || r.text, ended: r.kind === 'ended' ? r.days : null, days: worst ? worst.days : null, worst };
+  return { ...none, text: r.text, kind: r.kind, body: r.body || r.text, ended: r.kind === 'ended' ? r.days : null, days: worst ? worst.days : null, worst,
+    oldest: split?.late.length ? Math.max(...split.late.map(t => t.daysLate)) : null };
 }
 
 /* P3: تأخر المخطِّط لعمل تحكمه خطته العامة: سطر مستقل بالقاعدة نفسها بلا مراحل، ولا يدخل عدّاً ← { state, pct, late, ended, text } أو null */

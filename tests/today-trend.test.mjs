@@ -32,3 +32,16 @@ test('rollWeekSnap keeps current + previous only', () => {
   assert.equal(rollWeekSnap(null, { late: 1 }, '2026-W49').prev, null);
   assert.equal(rollWeekSnap('garbage', { late: 1 }, '2026-W49').prev, null);
 });
+/* P3: قاعدة الحكم تغيّرت: لا سهم على ما يتبعها، والقرارات باقية بسهمها */
+test('rollWeekSnap: سابق بلا قاعدة أو بقاعدة أخرى لا يُقارن حكمه', () => {
+  const old = { late: 3, at_risk: 1, on_track: 5, noplan: 2, decisions: 2 }, now = { late: 0, at_risk: 0, on_track: 8, noplan: 2, decisions: 1 };
+  for (const stored of [[{ week: '2026-W50', counts: old }], [{ week: '2026-W50', counts: old, rule: 'h1' }]]) {
+    const r = rollWeekSnap(stored, now, '2026-W51', 'h2');
+    for (const k of ['late', 'at_risk', 'on_track']) assert.equal(trendOf(r.prev, { counts: now }, k), null, k);
+    assert.equal(trendOf(r.prev, { counts: now }, 'decisions').dir, 'down');
+    assert.deepEqual(r.snaps[0], stored[0], 'المخزَّن كما هو بقاعدته');
+    assert.equal(r.snaps[1].rule, 'h2');
+  }
+  const same = rollWeekSnap([{ week: '2026-W51', counts: old, rule: 'h2' }], now, '2026-W52', 'h2');
+  assert.equal(trendOf(same.prev, { counts: now }, 'late').dir, 'down', 'القاعدة نفسها تُقارن');
+});

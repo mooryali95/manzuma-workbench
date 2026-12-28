@@ -30,11 +30,11 @@ export function workVerdictHtml(store, raw, { today = riyadhToday(), tag = 'p', 
 }
 /* P3: ترويسة المنتج والمبادرة: ما تسمّيه قائمة «المتأخر» تحتها لا يُعاد هنا */
 const shortWhy = (r) => (r.ended != null ? `انتهى موعد خطته قبل ${agoDays(r.ended)}` : ['late', 'phase'].includes(r.kind) ? '' : r.body || r.text);
-/* P3: تأخر المخطِّط لعمل تحكمه خطته العامة: سطر مستقل لا يدخل العدّ، أو '' */
+/* P3: تأخر المخطِّط لعمل تحكمه خطته العامة: سطر مستقل لا يدخل العدّ، أو ''. يقود إلى أسماء المتأخر في «نظرة»، وإلى الخطة إن لم يفت فيها موعد؛ go=planner يوصل إلى الموضع نفسه من أي صفحة */
 export function plannerLineHtml(store, raw, { today = riyadhToday(), href = '' } = {}) {
   const d = plannerDelay(store, raw, today);
   if (!d?.text) return '';
-  return `<a class="wv-plan" data-planner-line href="${attr(href || `#item?id=${encodeURIComponent(S(raw.id))}&tab=plan`)}">${esc(d.text)}</a>`;
+  return `<a class="wv-plan" data-planner-line href="${attr(href || `#item?id=${encodeURIComponent(S(raw.id))}${d.late.length ? '' : '&tab=plan'}&go=planner`)}">${esc(d.text)}</a>`;
 }
 
 /* الخطوة التالية للمتأخر: تعالج التأخير قبل أي اقتراح آخر. '' لغير المتأخر */

@@ -242,12 +242,15 @@ export function trendOf(prev, cur, key) {
   const good = UP_IS_GOOD.has(key) ? delta > 0 : delta < 0;
   return { dir, delta, good, text: `${delta > 0 ? 'أكثر' : 'أقل'} بـ ${arDigits(Math.abs(delta))} من الأسبوع الماضي` };
 }
-/* يدمج عدّ هذا الأسبوع في اللقطات ويعيد {snaps, prev}: يبقى الحالي والسابق فقط */
-export function rollWeekSnap(stored, counts, week) {
+/* يدمج عدّ هذا الأسبوع في اللقطات ويعيد {snaps, prev}: يبقى الحالي والسابق فقط.
+   P3: rule إصدار قاعدة الحكم؛ السابق المعدود بقاعدة أخرى يُترك منه ما يتبعها (المتأخر والمعرّض وعلى المسار)، كختم الملخص */
+export function rollWeekSnap(stored, counts, week, rule = null) {
   const list = (Array.isArray(stored) ? stored : stored ? [stored] : [])
     .filter(s => s && typeof s.week === 'string' && s.counts);
   const older = list.filter(s => s.week < week).sort((a, b) => (a.week < b.week ? 1 : -1));
   const prev = older[0] || null;
-  const snaps = [...(prev ? [prev] : []), { week, counts: { ...counts } }];
-  return { snaps, prev };
+  const snaps = [...(prev ? [prev] : []), { week, counts: { ...counts }, ...(rule ? { rule } : {}) }];
+  if (!prev || !rule || prev.rule === rule) return { snaps, prev };
+  const { decisions, noplan } = prev.counts;
+  return { snaps, prev: { ...prev, counts: { decisions, noplan } } };
 }
