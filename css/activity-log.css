@@ -43,13 +43,14 @@
 .lg-fp .fp-pill{ font-size:var(--fs-md); }
 /* الترشيح قراءة: يبقى في «القيادة» */
 #app-root[data-ro="lead"] .lg-page .fp-pill[data-unset]{ display:inline-flex !important; }
+#app-root[data-ro="lead"] .lg-page .fp-done{ display:inline-flex !important; }
 .lg-acts{ padding-block:2px; }
 .lg-acts:empty{ display:none; }
 .lg-acts .btn{ font-size:var(--fs-md); min-height:38px; }
 
 /* ─── الملاحظات ─── */
 .lg-notes{ display:grid; gap:8px; }
-.lg-notes:empty, .lg-segs:empty{ display:none; }
+.lg-notes:empty, .lg-segs:empty, .lg-dates:empty{ display:none; }
 .lg-note{ padding:10px 14px; border-radius:var(--r-lg); background:var(--info-bg); color:var(--ink-1); line-height:1.8; }
 .lg-places{ display:flex; flex-wrap:wrap; align-items:center; gap:8px; color:var(--ink-3); }
 .lg-chipbtn{ min-height:34px; padding:4px 14px; border-radius:var(--r-pill); border:1px solid var(--line-strong); background:var(--paper); color:var(--id-teal); font-size:var(--fs-md); font-weight:700; cursor:pointer; text-align:start; }
@@ -61,12 +62,12 @@
 .lg-content{ display:grid; grid-template-columns:minmax(0,1fr); gap:16px; align-items:start; }
 .lg-content[data-mode="tree"]{ grid-template-columns:300px minmax(0,1fr); }
 .lg-side{ padding:16px 12px; position:sticky; top:calc(var(--ent-bar-h, 0px) + 12px); max-height:calc(100vh - 24px); overflow:auto; }
-.lg-side[aria-busy="true"] .lg-tree{ opacity:.55; }
 .lg-side-h{ font-size:var(--fs-lg); font-weight:800; padding:0 8px 10px; }
 .lg-main{ display:grid; grid-template-columns:minmax(0,1fr); gap:14px; position:relative; }
 .lg-top{ display:flex; flex-wrap:wrap; gap:8px; }
 .lg-top .lg-where{ display:none; }
 .lg-chips{ display:flex; flex-wrap:wrap; gap:8px; }
+.lg-cnt[data-side]{ display:none; }
 .lg-side-note{ display:inline-flex; gap:8px; align-items:center; min-height:38px; padding:6px 14px; border:1px solid var(--line); border-radius:var(--r-lg); background:var(--paper); color:var(--id-teal); font-size:var(--fs-md); font-weight:700; cursor:pointer; }
 
 /* ─── الشجرة ─── */
@@ -76,7 +77,7 @@
 .lg-tree [aria-selected="true"] > .lg-row{ background:var(--id-teal-bg); color:var(--brand-green-deep); font-weight:800; }
 .lg-caret{ flex:none; width:18px; height:26px; display:grid; place-items:center; color:var(--ink-3); font-size:var(--fs-md); }
 .lg-name{ min-width:0; }
-.lg-n{ margin-inline-start:auto; padding-inline-start:8px; color:var(--ink-3); font-weight:500; }
+.lg-n{ flex:none; margin-inline-start:auto; padding-inline-start:8px; color:var(--ink-3); font-weight:500; }
 .lg-tree > li > .lg-row{ font-weight:700; }
 .lg-del{ flex:none; font-size:var(--fs-2xs); padding:0 8px; border-radius:var(--r-pill); background:var(--danger-bg); color:var(--danger); font-weight:700; }
 
@@ -178,7 +179,7 @@
 /* ─── الجوال ─── */
 @media (max-width:860px){
   .lg-content[data-mode="tree"]{ grid-template-columns:minmax(0,1fr); }
-  .lg-side{ display:none; }
+  .lg-side{ display:none; } .lg-cnt[data-side]{ display:block; }
   .lg-top{ display:grid; grid-template-columns:minmax(0,1fr); }
   .lg-top .lg-where{ display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; min-height:48px; padding:8px 16px; border:1px solid var(--line-strong); border-radius:var(--r-lg); background:var(--paper); color:var(--ink-1); font-size:var(--fs-lg); text-align:start; cursor:pointer; }
   .lg-where b{ color:var(--brand-green-deep); }

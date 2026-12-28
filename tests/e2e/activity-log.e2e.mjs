@@ -8,6 +8,7 @@
  *  (f) البحث بلا نتيجة ← «ابحث في كل السجل»، وشريحة المكان، و«في المحذوفات»، ورابط صفحة العمل.
  *  (g) الحالات: قبل الترحيل، دون اتصال، الوضع المحلي، الخطأ مع الإعادة، بلا نتائج، الناقص والمفقود، ملاحظة الدخول.
  *  (h) غير المالك بلا تبويب، و«القيادة» تعرض الصفحة وكل أزرارها تعمل.
+ *  (j) فشل الأعداد وحدها أو الأسطر وحدها بأي ترتيب، والتاريخ بلوحة المفاتيح، ورد بطيء مع تغيير زميل، وعملية كبيرة داخل مجلس واحد.
  *  (i) 390: ورقة الشجرة تحبس التركيز وتُغلق بـEsc وتعيده، ولا تمرير أفقي، وaxe سليم على 390 و1280.
  *   node tests/e2e/activity-log.e2e.mjs      (يحتاج playwright وaxe-core؛ PW_CHROMIUM لمسار متصفح محلي)
  */
@@ -66,6 +67,9 @@ async function openAndViews(page) {
   const head = await page.locator('.lg-day-h').first().innerText();
   check(head.includes('السبت، 26 ديسمبر 2026') && head.includes('هـ') && /\d+ حدثاً/.test(head) && head.includes('الأعداد أحداث، والعملية الواحدة سطر واحد.'), 'رأس اليوم بالتاريخين وعدد أحداثه', short(head));
   check((await line(page, 'إدارة المشاريع للقادة').getAttribute('aria-label')).startsWith('عدّل المالك «إدارة المشاريع للقادة»: '), 'اسم السطر للقارئ الآلي جملة كاملة', await line(page, 'إدارة المشاريع للقادة').getAttribute('aria-label'));
+  const mute = await page.locator(LINE).evaluateAll(xs => xs.flatMap(x => { const n = x.getAttribute('aria-label'); return [...x.querySelectorAll('.lg-s bdi')].slice(1).map(b => b.textContent).filter(t => !n.includes(t)); }));
+  check(!mute.length, 'اسم السطر يحمل المكان والمصدر وما في السطر الثاني', mute.slice(0, 3).join(' | '));
+  check((await page.locator('.lg-line', { hasText: 'مبادرة الشركاء' }).first().innerText()).includes('مبادرة · '), 'نوع العمل كما تخزّنه القاعدة يظهر في السطر');
   await page.locator('[data-lg="view:time"]').click(); await settle(page);
   check(!(await page.locator('.lg-tree').count()) && await lines(page) > 0 && (await hash(page)).includes('jv=time'), '«خط زمني» بلا شجرة، في الرابط');
   await page.locator('[data-lg="view:who"]').click(); await settle(page);
@@ -160,6 +164,8 @@ async function treeAndPeople(page) {
   await page.keyboard.press('Home'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await settle(page);
   check((await hash(page)) === `#admin?tab=log&jn=${C1}` && await page.locator(`[data-lg="node:${C1}"]`).getAttribute('aria-selected') === 'true', 'Enter يختار المكان ويكتبه في الرابط', await hash(page));
   check(await page.locator('.lg-tree [tabindex="0"]').count() === 1, 'صف واحد في ترتيب Tab');
+  const tall = await page.evaluate(() => { const n = document.querySelector('.lg-tree .lg-name'), was = n.textContent, c = n.parentElement.querySelector('.lg-n'), h = c.getBoundingClientRect().height; n.textContent = 'برنامج تأهيل القيادات التنفيذية في الجهات الحكومية والخاصة'; const h2 = c.getBoundingClientRect().height; n.textContent = was; return [h, h2]; });
+  check(tall[0] === tall[1], 'الاسم الطويل يلتف وعدده في سطر واحد', tall.join('/'));
   const day = await page.locator('.lg-day-h').first().innerText();
   check(day.includes('5 أحداث'), 'عدد اليوم لهذا المكان وحده', short(day));
   const note = page.locator('.lg-side-note');
@@ -222,6 +228,13 @@ async function freshness(page) {
   await page.goBack(); await settle(page, 700);
   const y4 = await page.evaluate(() => scrollY);
   check(await page.locator(`[data-lg="${wk}"]`).getAttribute('aria-expanded') === 'true' && await lines(page) === 100 && Math.abs(y4 - y3) < 60, 'الرجوع يعيد الموضع والسطر المفتوح والصفحات', `${y3}→${y4} · ${await lines(page)}`);
+  /* تبويب آخر من «الإدارة» باختصار أو رابط: يبدأ من أعلاه، والرجوع إلى الموضع */
+  await page.evaluate(() => document.activeElement?.blur()); await page.keyboard.press('g'); await page.keyboard.press('a'); await settle(page, 700);
+  const top = await page.evaluate(() => [scrollY, Math.round(document.querySelector('.adm-tabs').getBoundingClientRect().top)]);
+  check((await hash(page)).includes('tab=archive') && top[0] < 300 && top[1] >= 0, 'تبويب آخر يبدأ من أعلاه وشريط التبويبات ظاهر', `${await hash(page)} ${top}`);
+  await page.goBack(); await settle(page, 700);
+  const y5 = await page.evaluate(() => scrollY);
+  check(Math.abs(y5 - y4) < 60, 'والرجوع إلى موضعه في السجل', `${y4}→${y5}`);
 }
 
 async function searching(page) {
@@ -284,6 +297,88 @@ async function states(page, ctx) {
   check(!(await page.locator('.adm-tabs [data-tab="log"]').count()) && !(await page.locator('.lg-page').count()), 'غير المالك: لا تبويب، والرابط يعود إلى تبويب آخر');
 }
 
+const ERR = { code: '57014' };
+const sayings = (page) => page.evaluate(() => { const p = document.querySelector('.lg-live'); window.__said = []; new MutationObserver(() => window.__said.push(p.textContent)).observe(p, { childList: true, characterData: true, subtree: true }); });
+const said = (page) => page.evaluate(() => window.__said);
+/* الأعداد والأسطر طلبان: فشل أحدهما لا يمحو الآخر ولا يعرض أرقام فترة سابقة */
+async function countsFail(page) {
+  for (const [view, summary, lns, name] of [['time', 500, 0, 'الأسطر أولاً'], ['tree', 500, 0, 'الأسطر أولاً مع الشجرة'], ['tree', 0, 400, 'الخطأ قبل الأسطر']]) {
+    await goto(page, `#admin?tab=log&jv=${view}`);
+    await page.evaluate(([E, d]) => { window.__log.fail = { summary: E }; window.__log.delay = d; }, [ERR, { summary, lines: lns }]);
+    await page.locator('[data-lg="per:30"]').click(); await settle(page, 900);
+    const err = page.locator('.lg-empty', { hasText: 'تعذّر تحميل الأعداد.' }).filter({ visible: true });
+    check(await lines(page) === 50 && await err.count() === 1 && !(await main(page).innerText()).includes('تعذّر تحميل السجل'), `فشل الأعداد وحدها (${name}): الأسطر باقية وجملة واحدة`, `${await lines(page)} · ${await err.count()}`);
+    if (view === 'tree') {
+      check(!(await page.locator('.lg-side .lg-n').count()) && await page.locator('.lg-side').getAttribute('aria-busy') === 'false', 'ولا أعداد فترة سابقة في الشجرة');
+      await axe(page, 'فشل الأعداد');
+    }
+    await page.evaluate(() => { window.__log.fail = {}; window.__log.delay = {}; });
+    await page.locator('[data-lg="retry-counts"]').filter({ visible: true }).click(); await settle(page);
+    check(await lines(page) === 50 && !(await err.count()) && await page.evaluate(() => document.activeElement !== document.body), '«أعد المحاولة» يعيد الأعداد وحدها، والتركيز لا يضيع');
+    if (view === 'tree') check(await page.locator('[data-lg="node:"] > .lg-row .lg-n').isVisible(), 'والشجرة بأعدادها');
+    await goto(page, '#admin?tab=governance'); await page.reload(); await page.waitForSelector('[data-gov-log]'); await fake(page);   /* ذاكرة الوحدة من جديد */
+  }
+  /* العكس: الأسطر فشلت أولاً ثم وصلت الأعداد */
+  await goto(page, '#admin?tab=log&jv=time'); await sayings(page);
+  await page.evaluate((E) => { window.__log.fail = { lines: E }; window.__log.delay = { summary: 400, lines: 50 }; }, ERR);
+  await page.locator('[data-lg="per:30"]').click(); await settle(page, 800);
+  check(await main(page).locator('[data-lg="retry"]').count() === 1 && !(await main(page).innerText()).includes('جارٍ تحميل'), 'فشل الأسطر ثم وصول الأعداد: الخطأ وزره باقيان', short(await main(page).innerText()));
+  check((await said(page)).at(-1) === 'تعذّر تحميل السجل.', 'والخطأ يُعلن للقارئ الآلي', JSON.stringify(await said(page)));
+  await page.evaluate(() => { window.__log.fail = {}; window.__log.delay = {}; });
+  await main(page).getByText('أعد المحاولة').click(); await settle(page);
+  await page.evaluate((E) => { window.__log.fail = { lines: E }; }, ERR);
+  await page.getByText('حمّل أقدم').click(); await settle(page);
+  check(await lines(page) === 50 && (await said(page)).at(-1) === 'تعذّر تحميل السجل.', 'وفشل «حمّل أقدم» يُعلن كذلك');
+}
+
+/* التاريخ يُكتب ويُعدَّل بالأسهم دون أن يضيع ما كُتب */
+async function dates(page) {
+  await goto(page, '#admin?tab=log&jv=time&jp=custom&jf=2026-12-20&jt=2026-12-26');
+  const from = page.locator('[data-lg="from"]'), to = page.locator('[data-lg="to"]');
+  await page.evaluate(() => { const i = document.createElement('input'); i.type = 'date'; i.id = 'plain'; i.value = '2026-12-20'; document.querySelector('.lg-foot').after(i); });
+  const type = async (loc, keys) => { await loc.focus(); for (const k of keys) { await page.keyboard.press(k); await settle(page, 60); } await settle(page, 200); };
+  await type(page.locator('#plain'), [...'12152026']); await type(from, [...'12152026']);
+  check(await from.inputValue() === '2026-12-15' && await page.locator('#plain').inputValue() === '2026-12-15' && (await hash(page)).includes('jf=2026-12-15'), 'التاريخ يُكتب بلوحة المفاتيح كما في أي حقل', `${await from.inputValue()} ${await hash(page)}`);
+  check(await page.evaluate(() => document.activeElement?.dataset.lg) === 'from', 'والتركيز باقٍ في الحقل');
+  const setTo = async (v) => { await to.fill(v); await settle(page); };
+  await setTo('2026-12-10');
+  check(await from.inputValue() === '2026-12-15' && await to.inputValue() === '2026-12-10' && (await page.evaluate(() => window.__log.calls.filter(c => c[0] === 'lines').at(-1)[1].f.from)) === '2026-12-10T00:00:00+03:00', 'التاريخان بالعكس: كل حقل يبقى كما كُتب، والفترة صحيحة');
+  await setTo('2026-12-18');
+  check(await from.inputValue() === '2026-12-15' && await to.inputValue() === '2026-12-18' && (await hash(page)).includes('jf=2026-12-15&jt=2026-12-18'), 'والتعديل التالي في الحقل نفسه', await hash(page));
+  await page.locator('[data-lg="per:7"]').click(); await settle(page);
+  check(!(await from.count()), 'والحقلان يختفيان مع فترة أخرى');
+}
+
+/* رد بطيء يصل بعد إعادة رسم سببها زميل، وعملية من 300 سجل في مجالس كثيرة */
+async function slowAndBig(page) {
+  const later = (ms) => page.evaluate((x) => { window.__log.delay = { lines: x, events: x, summary: (() => { let n = 0; return () => (n++ ? 0 : 3000); })() }; }, ms);
+  const colleague = async () => { await settle(page, 150); await page.evaluate(() => window.__manzuma.store.emit()); await settle(page, 1100); };
+  await goto(page, '#admin?tab=log&jv=time&jp=30');
+  await later(600); await page.getByText('حمّل أقدم').click(); await colleague();
+  check(await lines(page) === 100, 'تغيير زميل أثناء «حمّل أقدم»: الصفحة تُرسم حين تصل', await lines(page));
+  await page.evaluate(() => { window.__log.delay = {}; }); await settle(page, 200);
+  await later(600); await line(page, 'مبادرة الشركاء، ومعها').click(); await colleague();
+  check(await page.locator('.lg-op > li').count() === 7, 'وأثناء فتح عملية جماعية', await page.locator('.lg-op > li').count());
+  await page.evaluate(() => { window.__log.delay = {}; });
+  await goto(page, '#admin?tab=log&jv=who&jp=30');
+  await later(600); await page.locator(`[data-lg="who:${PEOPLE.noura.actor}"]`).click(); await colleague();
+  check(await page.locator('.lg-person .lg-line').count() > 0, 'وأثناء فتح شخص');
+  await page.evaluate(() => {
+    window.__log.delay = {};
+    const L = window.__log, at = new Date(Date.now() - 30 * 60000).toISOString(), first = L.events.find(e => e.table === 'wb_items' && e.council === 'council_exec');
+    /* الأحدث أولاً: مجلس آخر في 250 سجلاً، ثم 8 في المجلس التنفيذي، ثم البقية */
+    for (let i = 0; i < 300; i++) { const mine = i >= 250 && i < 258; L.events.push({ ...first, id: 80000 - i, op: 'op_big', at, ev: 'archive', name: mine ? `سجل التنفيذي ${i - 249}` : `سجل آخر ${i}`, row: `big_${i}`, item: null, council: mine ? 'council_exec' : 'council_mkt', org: mine ? first.org : 'org_cmo', portfolio: null, place: [mine ? 'منظومة' : 'مكتب إدارة المشاريع', mine ? 'المجلس التنفيذي' : 'مجلس التسويق', null, null], d: { status: ['active', 'archived'] } }); }
+  });
+  await goto(page, `#admin?tab=log&jp=today&jn=${C1}`);
+  const big = line(page, 'سجل التنفيذي 1');
+  check((await big.innerText()).includes('8 من 300 سجلاً هنا'), 'العملية الكبيرة: «8 من 300 سجلاً هنا»', short(await big.innerText()));
+  await big.click(); await settle(page, 500);
+  const names = await page.locator('.lg-op-b b').allInnerTexts();
+  check(names.length === 8 && names.every(n => n.startsWith('سجل التنفيذي')), 'وفتحها يعرض ثمانية هذا المجلس وحدها', `${names.length} ${names[0]}`);
+  await page.getByText('اعرض العملية كاملة').click(); await settle(page);
+  check(await page.locator('.lg-op > li').count() === 300, 'و«اعرض العملية كاملة» يعرضها كلها', await page.locator('.lg-op > li').count());
+}
+
 async function legacy(page) {
   await page.evaluate(() => {
     window.__log.fail.summary = { code: 'PGRST202' }; window.__log.fail.lines = { code: 'PGRST202' };
@@ -317,6 +412,10 @@ async function lead(page) {
   check(await page.locator('#app-root').getAttribute('data-ro') === 'lead' && await lines(page) > 0, 'الصفحة تُفتح في «القيادة»');
   const hidden = await page.locator('.lg-page button, .lg-page [role="treeitem"], .lg-page input[type="search"]').evaluateAll(xs => xs.filter(x => !x.closest('[hidden]') && !x.closest('.lg-top .lg-where') && !x.getClientRects().length).map(x => x.dataset.lg || x.className));
   check(!hidden.length, 'كل أزرارها ظاهرة', hidden.join('، '));
+  check(short(await page.locator('.lg-fp').innerText()).includes('الأشخاص: سالم الأحمد') && !short(await page.locator('.lg-fp').innerText()).includes('كل الأشخاص:'), 'الشريحة تقول «الأشخاص: …»', short(await page.locator('.lg-fp').innerText()));
+  await page.locator('.lg-fp [data-g="ev"]').click();
+  check(await page.locator('.fp-pop:not([hidden]) [data-done]').isVisible(), 'زر «تم» ظاهر في «القيادة»');
+  await page.locator('.fp-pop:not([hidden]) [data-done]').click(); await settle(page);
   await page.locator('.lg-fp .fp-pill').click(); await settle(page);
   check(!(await hash(page)).includes('jw='), 'إزالة شريحة الشخص تعمل');
   await line(page, 'إدارة المشاريع للقادة').click();
@@ -330,6 +429,22 @@ async function phone(page) {
   const btn = page.locator('[data-lg="sheet"]');
   check(/^أين حدث؟ المنصة كلها \(\d+\)/.test(short(await btn.innerText())) && !(await page.locator('.lg-side').isVisible()), 'زر «أين حدث؟» بدل العمود', short(await btn.innerText()));
   await axe(page, '«سجل المنصة» على 390');
+  /* فترة جديدة وأعدادها لم تصل: لا أرقام قديمة، والورقة المفتوحة تتحدث */
+  await page.evaluate(() => { window.__log.delay = { summary: 900 }; });
+  await page.locator('[data-lg="per:30"]').click(); await settle(page, 200);
+  check(short(await btn.innerText()).startsWith('أين حدث؟ المنصة كلها ▾'), 'زر المكان بلا عدد قديم أثناء التحميل', short(await btn.innerText()));
+  await btn.click(); await settle(page, 100);
+  check(!(await page.locator('.lg-sheet .lg-n').count()), 'والورقة كذلك');
+  await settle(page, 1000);
+  check(Number(await page.locator('.lg-sheet .lg-n').first().innerText()) > 100 && await page.evaluate(() => !!document.activeElement.closest('.lg-sheet')), 'ثم تصل أعدادها والتركيز فيها');
+  await page.keyboard.press('Escape'); await page.evaluate(() => { window.__log.delay = {}; });
+  await goto(page, '#admin?tab=log&jp=30&ji=w_guide');
+  check(short(await btn.innerText()) === 'أين حدث؟ اختر مكاناً ▾', 'سجل عمل واحد: الزر لا يقول «المنصة كلها»', short(await btn.innerText()));
+  await page.evaluate((E) => { window.__log.fail = { summary: E }; }, ERR);
+  await page.locator('[data-lg="per:quarter"]').click(); await settle(page);
+  check(await page.locator('[data-lg="retry-counts"]').filter({ visible: true }).count() === 1 && await lines(page) > 0, 'فشل الأعداد على الجوال: الأسطر والجملة وزرها');
+  await page.evaluate(() => { window.__log.fail = {}; });
+  await goto(page, '#admin?tab=log');
   await btn.click(); await settle(page, 350);
   const dlg = page.locator('.lg-sheet [role="dialog"]');
   check(await dlg.getAttribute('aria-modal') === 'true' && await page.evaluate(() => !!document.activeElement.closest('.lg-sheet')), 'ورقة الشجرة حوار والتركيز فيها');
@@ -370,7 +485,7 @@ async function localMode(page) {
 
 /* ─── التشغيل ─── */
 const WIDE = { width: 1280, height: 900 }, NARROW = { width: 390, height: 844 };
-const RUN = [[openAndViews, WIDE], [expansion, WIDE], [pagingAndExport, WIDE], [treeAndPeople, WIDE], [freshness, WIDE], [searching, WIDE], [states, WIDE], [legacy, WIDE], [lead, WIDE], [axeDesktop, WIDE], [localMode, WIDE, false], [phone, NARROW], [localMode, NARROW, false]];
+const RUN = [[openAndViews, WIDE], [expansion, WIDE], [pagingAndExport, WIDE], [treeAndPeople, WIDE], [freshness, WIDE], [searching, WIDE], [states, WIDE], [countsFail, WIDE], [dates, WIDE], [slowAndBig, WIDE], [legacy, WIDE], [lead, WIDE], [axeDesktop, WIDE], [localMode, WIDE, false], [phone, NARROW], [localMode, NARROW, false]];
 const only = process.env.E2E_ONLY;
 const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
 try {

@@ -197,7 +197,7 @@ class Router {
     }
     this.currentRoute = { view, params };
     this._drawn = true;
-    this.render(this.context?.begin([view, view === 'councils' ? params.gv : view === 'org' ? params.tab : ''].filter(Boolean).join('/')));
+    this.render(this.context?.begin([view, view === 'councils' ? params.gv : view === 'org' || view === 'admin' ? params.tab : ''].filter(Boolean).join('/')));
   }
   /* N5: يُستدعى عند الرسم وعند كل تغيّر في البيانات (أول عمل يُضاف يُخفي الدليل) */
   syncGuide(view = this.currentRoute?.view) {

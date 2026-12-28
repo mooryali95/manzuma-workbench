@@ -31,7 +31,7 @@ function entryOf(st) {
   const k = dataKey(st);
   let e = cache.get(k);
   if (e) cache.delete(k);
-  else e = { lines: null, end: false, summary: null, open: new Set(), ops: new Map(), people: new Map(), base: null, fresh: false, err: null, older: '' };
+  else e = { lines: null, end: false, summary: null, open: new Set(), ops: new Map(), people: new Map(), base: null, fresh: false, err: null, sumErr: null, older: '' };
   cache.set(k, e);
   if (cache.size > 12) cache.delete(cache.keys().next().value);
   return e;
@@ -44,6 +44,7 @@ export function renderActivityLog(host, store, { router = null, params = {} } = 
   clearTimeout(typing);
   const st = M.parseState(params);
   ui = { host, store, router, st, a: store.adapter || {}, full: store.full || store.state || {} };
+  M.useKinds({ portfolio: store.portfolioKinds, council: store.councilKinds, relation: ui.full.brand_relation_kinds });   /* أنواع أضافها المالك بأسمائها */
   host.innerHTML = `<div class="lg-page" data-lg-view="${st.view}">
     <header class="lg-head"><div><h3 class="lg-title" id="lg-title">سجل المنصة</h3><p class="lg-subtitle">من فعل ماذا، ومتى، وأين. للمالك وحده.</p></div><div class="lg-segs"></div></header>
     <div class="lg-tools"></div><div class="lg-notes"></div><div class="lg-content"></div>
@@ -52,6 +53,7 @@ export function renderActivityLog(host, store, { router = null, params = {} } = 
   page.addEventListener('click', onClick);
   page.addEventListener('keydown', onKey);
   page.addEventListener('change', onChange);
+  page.addEventListener('focusout', (ev) => { const i = ev.target; if (i.dataset?.v && i.value !== i.dataset.v) i.value = i.dataset.v; });   /* تاريخ ناقص أو خارج المدى: يعود المطبَّق */
   if (store.online === false || ui.a.offline) return plain('السجل يحتاج اتصالاً بالخادم.', { retry: true });
   if (typeof ui.a.auditSummary !== 'function') return localMode();
   draw();
@@ -60,6 +62,8 @@ export function renderActivityLog(host, store, { router = null, params = {} } = 
 const el = (sel) => ui?.host.querySelector(sel);
 const live = (t) => { const p = el('.lg-live'); if (p) p.textContent = t; };
 const mounted = (u) => u === ui && u.host.isConnected;
+/* ما زال هذا المرشّح معروضاً؟ ولو أُعيد رسم الصفحة (تعديل زميل) أثناء الانتظار */
+const shown = (e) => ui.host.isConnected && !!ui.st && entryOf(ui.st) === e;
 
 /* رسم جزء مع بقاء التركيز على العنصر نفسه */
 function paint(box, html) {
@@ -98,43 +102,47 @@ function go(patch) {
 }
 const NO_FILTERS = { who: [], ev: [], q: '', node: null, item: '' };
 
-/* ═══ التحميل: الأسطر والملخص معاً، والأسطر تُرسم أولاً ═══ */
+/* ═══ التحميل: الأسطر والملخص معاً، والأسطر تُرسم أولاً. لكلٍّ علم خطئه: err للأسطر وsumErr للأعداد ═══ */
+const LOAD_ERR = 'تعذّر تحميل السجل.', COUNT_ERR = 'تعذّر تحميل الأعداد.';
 async function load({ force = false } = {}) {
   const u = ui, st = u.st, e = entryOf(st), my = ++seq;
   inflight?.abort();
   const ctl = inflight = new AbortController();
   const stale = () => my !== seq || !mounted(u);
-  if (force) Object.assign(e, { lines: null, end: false, older: '', ops: new Map(), people: new Map(), fresh: false, err: null, open: new Set([...e.open].filter(k => k.startsWith('who:'))) });
+  if (force) Object.assign(e, { lines: null, end: false, older: '', ops: new Map(), people: new Map(), fresh: false, err: null, sumErr: null, open: new Set([...e.open].filter(k => k.startsWith('who:'))) });
   askUsers(u);
   if (legacy) return loadLegacy(e, st, stale);
   const f = M.filterOf(st), opt = { signal: ctl.signal };
   const needLines = !e.lines && st.view !== 'who';
-  if (needLines || !e.summary) { e.err = null; live('جارٍ تحميل السجل…'); }
-  if (force || needLines) drawContent();
-  const fail = (x) => {
+  const again = e.sumErr;
+  if (needLines) e.err = null;
+  if (!e.summary) e.sumErr = null;
+  if (needLines || !e.summary) live('جارٍ تحميل السجل…');
+  if (force || needLines || again) drawContent();
+  const fail = (flag) => (x) => {
     if (stale()) return;
     if (M.notApplied(x)) { legacy = true; ctl.abort(); draw(); load(); return; }
-    /* ملخص هادئ فشل وعندنا ما يُعرض: يبقى المعروض */
-    if (e.lines ? e.summary : st.view === 'who' && e.summary) return;
+    if (flag === 'sumErr' && e.summary) return;   /* ملخص هادئ فشل وعندنا ما يُعرض: يبقى المعروض */
     console.warn('activity-log:', x?.message || x);
-    e.err = true; drawContent(); live('');
+    e[flag] = true; drawContent(); live(e.err || st.view === 'who' ? LOAD_ERR : COUNT_ERR);
   };
   const lines = !needLines ? null : u.a.auditLines(f, null, { limit: PAGE, ...opt }).then(rows => {
     if (stale()) return;
     e.lines = rows; e.end = rows.length < PAGE; e.err = null;
-    drawContent(); live('');
+    drawContent(); live(e.sumErr ? COUNT_ERR : '');
   });
   const summary = u.a.auditSummary(f, opt).then(s => {
     if (stale()) return;
     const first = !e.summary || force || needLines;
     if (first) e.base = s.total; else if (s.total !== e.base) e.fresh = true;
-    e.summary = s; e.err = null;
+    e.summary = s; e.sumErr = null;
     lastTree = { key: treeKey(st), summary: s };
     for (const p of s.people || []) roster.set(M.personKey(p), { ...p });
-    draw(); live(first ? count(s.total, 'event') : '');
+    draw(); if (sheet) syncSheet();
+    live(e.err ? LOAD_ERR : first ? count(s.total, 'event') : '');
     if (st.view === 'who') for (const k of e.open) if (k.startsWith('who:') && !e.people.has(k.slice(4))) loadPerson(k.slice(4));
   });
-  await Promise.all([lines, summary].map(p => Promise.resolve(p).catch(fail)));
+  await Promise.all([lines?.catch(fail('err')), summary.catch(fail('sumErr'))]);
 }
 /* أسماء من لم يفعل شيئاً في الفترة أيضاً، مرة في الجلسة */
 function askUsers(u) {
@@ -142,7 +150,7 @@ function askUsers(u) {
   usersAsked = true;
   Promise.resolve().then(() => u.a.listUsers()).then(rows => {
     for (const r of rows || []) if (r?.user_id && !roster.has(r.user_id)) roster.set(r.user_id, { actor: r.user_id, who: r.email, person: null, owner: r.role === 'owner' });
-    if (mounted(u)) drawPanel();
+    if (mounted(u)) { drawPanel(); drawContent(); }   /* قد يظهر مالك ثانٍ: «المالك» يصير بريداً */
   }).catch(e => { usersAsked = false; console.warn('activity-log users:', e?.message || e); });
 }
 
@@ -158,7 +166,7 @@ async function loadLegacy(e, st, stale) {
     if (stale()) return;
     e.lines = legacyCards(u, rows); e.end = rows.length < PAGE;
   } catch (x) { if (stale()) return; console.warn('activity-log:', x?.message || x); e.err = true; }
-  live(''); drawContent();
+  live(e.err ? LOAD_ERR : ''); drawContent();
 }
 
 /* «حمّل أقدم»: للقائمة، ولأسطر شخص. الخطأ يبقي الزر */
@@ -175,8 +183,9 @@ async function older(who = '') {
     box.lines = [...box.lines, ...rows.filter(l => !seen.has(l.op))];
     box.end = rows.length < PAGE; box.older = '';
   } catch (x) { if (box.lines !== was) return; console.warn('activity-log:', x?.message || x); box.older = 'err'; }
-  if (!mounted(u) || entryOf(ui.st) !== e) return;
+  if (!shown(e)) return;
   drawContent();
+  if (box.older === 'err') { live(LOAD_ERR); return; }
   /* الزر غاب أو انتقل: التركيز على أول سطر جديد */
   const next = box.lines[had];
   if (next && (document.activeElement === document.body || document.activeElement?.dataset?.lg?.startsWith('older'))) el(`[data-lg="line:${CSS.escape(S(next.id))}"]`)?.focus({ preventScroll: true });
@@ -192,10 +201,17 @@ function drawSegs() {
 }
 function drawTools() {
   const { st } = ui, box = el('.lg-tools');
-  if (!box.firstChild) box.innerHTML = '<div class="lg-pers"></div><div class="lg-fp"></div><div class="lg-acts"></div>';
-  const d = M.periodDays(st), today = riyadhToday();
-  paint(box.children[0], `<div class="lg-seg lg-per" role="group" aria-label="الفترة">${M.PERIODS.map(([k, l]) => `<button type="button" data-lg="per:${k}" aria-pressed="${st.per === k}">${l}</button>`).join('')}</div>${st.per === 'custom'
-    ? `<div class="lg-dates"><label>من <input type="date" data-lg="from" value="${d.from}" min="${M.LOG_START}" max="${today}"></label><label>إلى <input type="date" data-lg="to" value="${d.to}" min="${M.LOG_START}" max="${today}"></label></div>` : ''}`);
+  if (!box.firstChild) box.innerHTML = '<div class="lg-pers"><div class="lg-seg lg-per" role="group" aria-label="الفترة"></div><div class="lg-dates"></div></div><div class="lg-fp"></div><div class="lg-acts"></div>';
+  const [per, dates] = box.firstChild.children, today = riyadhToday();
+  paint(per, M.PERIODS.map(([k, l]) => `<button type="button" data-lg="per:${k}" aria-pressed="${st.per === k}">${l}</button>`).join(''));
+  /* حقلا التاريخ يبقيان نفسهما ما بقيت الفترة مخصصة: إعادة رسمهما أثناء الكتابة تُضيع الجزء المكتوب */
+  if (st.per !== 'custom') dates.textContent = '';
+  else if (!dates.firstChild) dates.innerHTML = [['from', 'من'], ['to', 'إلى']].map(([k, l]) => `<label>${l} <input type="date" data-lg="${k}" min="${M.LOG_START}"></label>`).join('');
+  for (const i of dates.querySelectorAll('input')) {
+    if (i.max !== today) i.max = today;   /* الكتابة في السمة نفسها تعيد الحقل إلى جزئه الأول */
+    const v = st[i.dataset.lg];
+    if (i.dataset.v !== v) i.value = i.dataset.v = v;
+  }
   drawExport();
 }
 function drawExport() {
@@ -228,7 +244,11 @@ async function exportCsv() {
 
 function context() {
   const s = lastTree?.summary, owners = [...roster.values()].filter(p => p.owner && p.actor).length;
-  return { ...M.contextOf(s), multiOwner: owners > 1 };
+  ui.councils ??= (() => {
+    const org = new Map((ui.full.orgs || []).map(o => [S(o.id), o.name_ar || o.name || '']));
+    return (ui.full.councils || []).filter(c => c?.id).map(c => [S(c.id), [c.name_ar || c.name || '', org.get(S(c.org_id)) || '']]);
+  })();
+  return { ...M.contextOf(s, ui.councils), multiOwner: owners > 1 };
 }
 function drawPanel() {
   const { st } = ui, host = el('.lg-fp');
@@ -242,8 +262,8 @@ function drawPanel() {
     .map(([k, p]) => ({ value: k, label: M.personFull(p, ctx), count: legacy ? null : now.get(k) ?? (st.who.length ? null : 0) }))
     .sort((a, b) => (b.count || 0) - (a.count || 0) || a.label.localeCompare(b.label, 'ar'));
   for (const id of st.who) if (!roster.has(id)) people.push({ value: id, label: id === 'system' ? 'النظام' : 'حساب محذوف' });
-  const groups = [{ key: 'who', label: 'كل الأشخاص', options: people }];
-  if (!legacy) groups.push({ key: 'ev', label: 'كل الأفعال', options: Object.entries(M.EVS).map(([k, v]) => ({ value: k, label: v.label })) });
+  const groups = [{ key: 'who', label: st.who.length ? 'الأشخاص' : 'كل الأشخاص', options: people }];
+  if (!legacy) groups.push({ key: 'ev', label: st.ev.length ? 'الأفعال' : 'كل الأفعال', options: Object.entries(M.EVS).map(([k, v]) => ({ value: k, label: v.label })) });
   renderFilterPanel(host, {
     id: 'activity-log', groups, search: legacy ? null : { placeholder: 'ابحث باسم عمل أو شخص' },
     state: { q: st.q, sets: { ...(st.who.length ? { who: [...st.who] } : {}), ...(st.ev.length ? { ev: [...st.ev] } : {}) }, flags: {} },
@@ -277,6 +297,7 @@ function drawNotes(e) {
   paint(el('.lg-foot'), `<p>تعديلات الخطط في المخطِّط لها سجلها في صفحة الخطة. وما كُتب دون اتصال يظهر بوقت وصوله إلى الخادم. والدخول والتصدير يرسلهما التطبيق، ولا تتحقق منهما قاعدة البيانات.</p><p>${SIGNIN_NOTE}</p>`);
 }
 
+const countErr = (button) => `<p class="lg-empty">${COUNT_ERR}${button ? ' <button type="button" class="lg-link" data-lg="retry-counts">أعد المحاولة</button>' : ''}</p>`;
 function drawContent() {
   const { st } = ui, e = entryOf(st), box = el('.lg-content');
   if (!box) return;
@@ -287,7 +308,7 @@ function drawContent() {
     box.dataset.mode = tree ? 'tree' : 'one';
     box.innerHTML = `${tree ? '<aside class="lg-card lg-side" data-lg-side aria-label="أين حدث؟"></aside>' : ''}<section class="lg-main" tabindex="-1" aria-label="${st.view === 'who' && !legacy ? 'حسب الشخص' : 'الأحداث'}"></section>`;
   }
-  if (tree) { const side = el('.lg-side'); paint(side, `<h4 class="lg-side-h">أين حدث؟</h4>${tree.root ? treeHtml(tree) : '<p class="lg-empty">جارٍ التحميل…</p>'}`); side.setAttribute('aria-busy', String(tree.old)); }
+  if (tree) { const side = el('.lg-side'); paint(side, `<h4 class="lg-side-h">أين حدث؟</h4>${tree.old && e.sumErr ? countErr(!e.err) : tree.root ? treeHtml(tree) : '<p class="lg-empty">جارٍ التحميل…</p>'}`); side.setAttribute('aria-busy', String(tree.old && !e.sumErr)); }
   paint(el('.lg-main'), mainHtml(e, tree));
 }
 
@@ -306,14 +327,15 @@ function treeOf() {
   const root = rootOf();
   return { root, path: M.findPath(root, ui.st.item ? null : ui.st.node), old: lastTree.key !== treeKey(ui.st), saved: openTree() };
 }
+/* old: الشجرة لفترة سابقة حتى يصل الملخص، فأسماؤها بلا أعدادها */
 /* مفتوح افتراضاً: الجذر والكيانات، والمختار وما فوقه */
 const isOpen = (t, n) => (n.key in t.saved ? !!t.saved[n.key] : n.type === 'root' || n.type === 'wb_orgs' || (t.path || []).includes(n));
 function treeHtml(t) {
   const sel = ui.st.item || (ui.st.node && !t.path) ? null : t.path[t.path.length - 1];
   const row = (n, level) => {
     const kids = n.kids.length > 0, open = kids && isOpen(t, n), on = n === sel;
-    return `<li role="treeitem" aria-level="${level}" aria-selected="${on}"${kids ? ` aria-expanded="${open}"` : ''} tabindex="${on || (!sel && level === 1) ? 0 : -1}" data-lg="node:${attr(n.key)}" aria-label="${attr(`${n.label}${n.deleted ? '، محذوف' : ''}، ${count(n.n, 'event')}`)}">
-      <div class="lg-row" style="--lv:${Math.max(level - 2, 0)}"><span class="lg-caret"${kids ? ` data-lg="fold:${attr(n.key)}"` : ''} aria-hidden="true">${kids ? (open ? '▾' : '◂') : ''}</span><span class="lg-name">${esc(n.label)}</span>${n.deleted ? '<span class="lg-del">محذوف</span>' : ''}<span class="lg-n tnum">${n.n.toLocaleString('en-US')}</span></div>
+    return `<li role="treeitem" aria-level="${level}" aria-selected="${on}"${kids ? ` aria-expanded="${open}"` : ''} tabindex="${on || (!sel && level === 1) ? 0 : -1}" data-lg="node:${attr(n.key)}" aria-label="${attr(`${n.label}${n.deleted ? '، محذوف' : ''}${t.old ? '' : `، ${count(n.n, 'event')}`}`)}">
+      <div class="lg-row" style="--lv:${Math.max(level - 2, 0)}"><span class="lg-caret"${kids ? ` data-lg="fold:${attr(n.key)}"` : ''} aria-hidden="true">${kids ? (open ? '▾' : '◂') : ''}</span><span class="lg-name">${esc(n.label)}</span>${n.deleted ? '<span class="lg-del">محذوف</span>' : ''}${t.old ? '' : `<span class="lg-n tnum">${n.n.toLocaleString('en-US')}</span>`}</div>
       ${open ? `<ul role="group">${n.kids.map(k => row(k, level + 1)).join('')}</ul>` : ''}</li>`;
   };
   return `<ul class="lg-tree" role="tree" aria-label="أين حدث؟">${row(t.root, 1)}</ul>`;
@@ -330,6 +352,11 @@ function fold(key, want) {
 function redrawTree() {
   if (sheet) paint(sheet.querySelector('.lg-sheet-b'), treeHtml(treeOf()));
   else drawContent();
+}
+/* وصل الملخص والورقة مفتوحة: الأعداد الجديدة، والتركيز يبقى داخلها ولو ذهب صفه */
+function syncSheet() {
+  redrawTree();
+  if (!sheet.contains(document.activeElement)) (sheet.querySelector('[role="treeitem"][tabindex="0"]') || sheet.querySelector('button')).focus({ preventScroll: true });
 }
 function select(key) {
   const node = key ? M.decodeNode(key) : null;
@@ -385,9 +412,9 @@ function closeSheet(back = true) {
 
 /* ═══ المحتوى ═══ */
 function mainHtml(e, tree) {
-  const { st } = ui, total = tree?.path?.at(-1)?.n;
+  const { st } = ui, total = tree?.old || st.item ? null : tree?.path?.at(-1)?.n;
   const top = [];
-  if (tree) top.push(`<button type="button" class="lg-where" data-lg="sheet" aria-haspopup="dialog"${tree.root ? '' : ' disabled'}><span>أين حدث؟ <b>${esc(placeLabel(st.node))}</b>${total != null ? ` (<span class="tnum">${total.toLocaleString('en-US')}</span>)` : ''}</span><span aria-hidden="true">▾</span></button>`);
+  if (tree) top.push(`<button type="button" class="lg-where" data-lg="sheet" aria-haspopup="dialog"${tree.root ? '' : ' disabled'}><span>أين حدث؟ <b>${esc(st.item ? 'اختر مكاناً' : placeLabel(st.node))}</b>${total != null ? ` (<span class="tnum">${total.toLocaleString('en-US')}</span>)` : ''}</span><span aria-hidden="true">▾</span></button>`);
   const chips = [];
   if (st.item) chips.push(['item', `العمل: ${fixCouncilName(nameIn('wb_items', st.item) || e.lines?.map(l => (l.item === st.item ? l.place?.[3] : '')).find(Boolean) || 'عمل واحد')}`]);
   else if (st.node && (st.view !== 'tree' || (tree?.root && !tree.path)) && !legacy) chips.push(['node', `المكان: ${placeLabel(st.node)}`]);
@@ -397,15 +424,16 @@ function mainHtml(e, tree) {
   if (tree && n) top.push(`<button type="button" class="lg-side-note" data-lg="access:${attr(c)}">${esc(M.accessNote(n))} <span aria-hidden="true">←</span></button>`);
   if (st.node?.w && !st.item) top.push(`<button type="button" class="lg-side-note" data-lg="all-of:${attr(st.node.w)}">كل ما حدث لهذا العمل <span aria-hidden="true">←</span></button>`);
   const fresh = e.fresh ? '<div class="lg-fresh"><button type="button" class="btn primary" data-lg="fresh">أحداث جديدة، اعرضها</button></div>' : '';
+  /* الأسطر وصلت وأعدادها تعذّرت: السطر الهادئ هنا، وعلى الشاشة الواسعة في عمود الشجرة إن كان الخطأ فيها */
+  if (e.sumErr && !e.err && !e.summary && st.view !== 'who') top.push(`<div class="lg-cnt"${tree?.old ? ' data-side' : ''}>${countErr(true)}</div>`);
   return `${top.length ? `<div class="lg-top">${top.join('')}</div>` : ''}${fresh}${bodyHtml(e)}`;
 }
 const wait = '<div class="lg-card lg-state"><p>جارٍ تحميل السجل…</p></div>';
 const failed = '<div class="lg-card lg-state"><p>تعذّر تحميل السجل.</p><button type="button" class="btn" data-lg="retry">أعد المحاولة</button></div>';
 function bodyHtml(e) {
   const { st } = ui;
-  if (e.err) return failed;
-  if (st.view === 'who' && !legacy) return !e.summary ? wait : e.summary.people?.length ? peopleHtml(e) : noneHtml();
-  if (!e.lines) return wait;
+  if (st.view === 'who' && !legacy) return !e.summary ? (e.sumErr ? failed : wait) : e.summary.people?.length ? peopleHtml(e) : noneHtml();
+  if (!e.lines) return e.err ? failed : wait;
   return e.lines.length ? daysHtml(e.lines, e, { days: e.summary?.days }) + olderHtml(e) : noneHtml();
 }
 function noneHtml() {
@@ -447,7 +475,7 @@ function moreHtml(l, e, ctx) {
   else if (!op.end) btns.push(`<button type="button" class="btn sm" data-lg="op-more:${attr(l.id)}"${op.busy ? ' aria-disabled="true"' : ''}>${op.busy ? 'جارٍ التحميل…' : 'حمّل بقية العملية'}</button>`);
   return `<ul class="lg-op">${rows.map(c => {
     const k = `${l.id}/${c.id}`, open = e.open.has(k), d = M.describe({ ...c, n: 1 }, ctx), id = cid(k), sub = M.subParts({ ...c, n: 1, n_all: 1 }, ctx);
-    return `<li><button type="button" class="lg-op-b" data-lg="ev:${attr(k)}" aria-expanded="${open}"${open ? ` aria-controls="${id}"` : ''} aria-label="${attr(d.full)}">${chip(c)}<span><b>${esc(d.title)}</b>${sub.length ? `<small>${parts(sub)}</small>` : ''}</span></button>
+    return `<li><button type="button" class="lg-op-b" data-lg="ev:${attr(k)}" aria-expanded="${open}"${open ? ` aria-controls="${id}"` : ''} aria-label="${attr([d.full, ...sub].join('، '))}">${chip(c)}<span><b>${esc(d.title)}</b>${sub.length ? `<small>${parts(sub)}</small>` : ''}</span></button>
       ${open ? `<div class="lg-op-m" id="${id}">${eventHtml(c, k, e, ctx)}</div>` : ''}</li>`;
   }).join('')}</ul>${op.err ? '<p class="lg-empty">تعذّر تحميل التفاصيل.</p>' : ''}${btns.length ? `<p class="lg-btns">${btns.join('')}</p>` : ''}`;
 }
@@ -490,11 +518,17 @@ async function loadOp(id) {
   Object.assign(op, { busy: true, err: false });
   e.ops.set(id, op); drawContent();
   try {
-    const last = op.events?.at(-1), rows = await u.a.auditEvents(M.filterOf(st), l.op, last ? { at: last.at, id: last.id } : null, { limit: OP_PAGE });
-    op.events = [...(op.events || []), ...rows]; op.end = rows.length < OP_PAGE || op.events.length >= Number(l.n_all);
+    /* عملية كبيرة وبعضها فقط هنا: تُجلب صفحاتها حتى يكتمل ما يطابق المكان المختار، ثم تُرسم */
+    const part = Number(l.n) < Number(l.n_all), limit = part ? CSV_PAGE : OP_PAGE, got = [...(op.events || [])];
+    for (let more = true; more;) {
+      const last = got.at(-1), rows = await u.a.auditEvents(M.filterOf(st), l.op, last ? { at: last.at, id: last.id } : null, { limit });
+      got.push(...rows); op.end = rows.length < limit || got.length >= Number(l.n_all);
+      more = part && !op.end && got.filter(c => M.cardMatches(c, st)).length < Number(l.n);
+    }
+    op.events = got;
   } catch (x) { console.warn('activity-log:', x?.message || x); op.err = true; }
   op.busy = false;
-  if (mounted(u) && entryOf(ui.st) === e) drawContent();
+  if (shown(e)) drawContent();
 }
 const findLine = (e, id) => [e, ...e.people.values()].flatMap(b => b.lines || []).find(l => S(l.id) === id);
 
@@ -516,7 +550,7 @@ async function loadPerson(k) {
   e.people.set(k, box); drawContent();
   try { const rows = await u.a.auditLines(M.filterOf({ ...st, who: [k] }), null, { limit: PAGE }); box.lines = rows; box.end = rows.length < PAGE; }
   catch (x) { console.warn('activity-log:', x?.message || x); box.older = 'err'; }
-  if (mounted(u) && entryOf(ui.st) === e) drawContent();
+  if (shown(e)) { drawContent(); if (box.older === 'err') live(LOAD_ERR); }
 }
 
 /* ═══ الأفعال ═══ */
@@ -534,6 +568,7 @@ function onClick(ev) {
     drop: () => go(arg === 'item' ? { item: '' } : { node: null }),
     clear: () => go({ ...NO_FILTERS }), everywhere: () => go({ per: 'custom', from: M.LOG_START, to: riyadhToday() }),
     retry: () => (el('.lg-tools')?.firstChild ? load({ force: true }) : renderActivityLog(ui.host, ui.store, { router: ui.router, params: ui.router?.currentRoute?.params || {} })),
+    'retry-counts': () => { el('.lg-main')?.focus({ preventScroll: true }); load(); },
     export: exportCsv,
     fresh: () => { load({ force: true }); el('.lg-main')?.scrollIntoView({ block: 'start' }); },
     older: () => older(arg),
@@ -552,7 +587,7 @@ function onChange(ev) {
   const k = ev.target.dataset?.lg;
   if (k !== 'from' && k !== 'to') return;
   const v = ev.target.value;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= M.LOG_START && v <= riyadhToday()) go({ [k]: v });
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v) && v >= M.LOG_START && v <= riyadhToday()) { ev.target.dataset.v = v; go({ [k]: v }); }
 }
 /* لوحة المفاتيح في الشجرة كما في components/governance-tree.js: العربية، فاليسار إلى الداخل */
 let typed = '', typedAt = 0;
