@@ -36,6 +36,8 @@ const FIXTURE = {
     { id: 's2', council_id: 'council_a', seat_no: 2, individual_id: 'ind_s', status: 'proposed' },
     { id: 'b1', council_id: 'council_b', seat_no: 1, individual_id: 'ind_k', status: 'confirmed' },
     { id: 'b2', council_id: 'council_b', seat_no: 2, individual_id: 'ind_s', status: 'confirmed' }],
+  /* ما يكتبه v6_115 عند تطبيقه لمن له مقعد مثبت: لا مقعد مثبت بلا انتماء في القاعدة الحقيقية */
+  resource_orgs: ['ind_k', 'ind_s'].map(p => ({ id: `ro:org_m:${p}`, org_id: 'org_m', individual_id: p, affiliation: 'internal', seat_prev: 'none' })),
   users: [{ user_id: 'local', email: 'owner@local', role: 'owner' }]
 };
 
