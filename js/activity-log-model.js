@@ -38,7 +38,9 @@ import { DAY_NAMES } from './brief-schedule.js';
 export const HIDDEN = new Set(['id','sort_order','created_at','created_by','template_id','plan_id','mi_meeting_id',
   'key','auto_kind','close_sync','red_since','score','imported_from','snap_id','self_approved','supersedes_id','superseded_by','superseded_at',
   'ruya_project_id','ruya_risk_id','ruya_company_id','ruya_change_order_id','table_name','target_table','record_id','entity_key',
-  'affiliation_at','merge_src','moved','by','seq']);
+  'affiliation_at','merge_src','moved','by','seq',
+  'status_at','spent_updated_at','imported_at','synced_at','last_used_at','last_ok_at','last_seen','hits','fail_count','is_new','confidence',   /* ضجيج الترحيل: يصل مع الإضافة والحذف */
+  'applied','ack_pending','provider','has_summary','summary_preview','suggested_entity','tag']);
 export const isHidden = (k) => k !== 'contracted_by' && (HIDDEN.has(k) || /_(batch|by|prev_status)$/.test(k));
 /* إضافات فوق FIELD_LABEL (audit-model) ثم FIELD_AR (outbox-adapter) ثم FIELD (app.js) */
 export const FIELD_MORE = {
@@ -63,6 +65,8 @@ export const FIELD_MORE = {
   accepted_at:'تاريخ القبول', accepted_user:'من قبل الدعوة', finance:'المالية', grants:'صلاحيات المجالس', views:'الصفحات المسموحة',
   currency:'العملة', kpi_unit:'وحدة المؤشر', graduated_to_org_id:'الكيان الذي صار إليه', workshop_id:'الورشة', held_on:'تاريخ الورشة', ignored_at:'التجاهل',
   born_at:'تاريخ التأسيس', born_from_item_id:'العمل الذي نشأ منه', created_by_org_id:'أنشأه كيان', paired_council_kind:'نوع المجلس المقابل', council_kind:'نوع المجلس',
+  dimensions:'الأبعاد', competencies:'الكفاءات', assessor_email:'المقيِّم',
+  body:'النص', summary:'الملخص', cards:'البطاقات', files:'الملفات', transcript:'النص المفرَّغ', decisions:'القرارات', actions:'التكليفات', participants:'الحضور', duration_min:'المدة (دقيقة)',
   op:'العملية', value:'القيمة', green:'حد الأخضر', red:'حد الأحمر', level:'المستوى', slip_days:'أيام الانزياح', slip_pct:'نسبة الانزياح',
   valid_from:'سارٍ من', valid_until:'سارٍ حتى', contracted_by:'تعاقد عن طريق', merged_into:'دُمج في', withdrawn_reason:'سبب السحب', what:'ماذا', format:'الصيغة', rows:'عدد السجلات',
 };
@@ -84,7 +88,7 @@ export const TABLE_NOUN = {
   wb_baseline:[['خط أساس','خطا أساس','خطوط أساس','خط أساس'],'خط أساس «{n}»'],
   wb_individuals:[['شخص','شخصان','أشخاص','شخصاً'],'شخص'], wb_entities:[['جهة','جهتان','جهات','جهة'],'جهة'],
   wb_resource_orgs:[['تبعية مورد','تبعيتا مورد','تبعيات موارد','تبعية مورد'],'تبعية مورد'], wb_assessments:[['تقييم','تقييمان','تقييمات','تقييماً'],'تقييم'],
-  wb_council_orgs:[['ربط مجلس بكيان','ربطا مجلس بكيان','روابط مجالس بكيانات','ربط مجلس بكيان'],'كيان «{n}»'],
+  wb_council_orgs:[['ربط مجلس بكيان','ربطا مجلس بكيان','روابط مجالس بكيانات','ربط مجلس بكيان'],'ربط كيان بـ«{n}»'],
   wb_council_seats:[['مقعد','مقعدان','مقاعد','مقعداً'],'مقعد في «{n}»'], wb_council_terms:[['دورة مجلس','دورتا مجلس','دورات مجالس','دورة مجلس'],'دورة «{n}»'],
   wb_council_reqs:[['متطلب','متطلبان','متطلبات','متطلباً'],'متطلب في «{n}»'], wb_req_templates:[['قالب متطلب','قالبا متطلب','قوالب متطلبات','قالب متطلب'],'قالب متطلب'],
   wb_brand_orgs:[['ربط براند بكيان','ربطا براند بكيان','روابط براندات بكيانات','ربط براند بكيان'],'ربط براند بكيان'],
@@ -240,11 +244,14 @@ export function personFull(c, ctx = {}) {
   return c?.actor && c.person && c.who && n === c.person ? `${n} (${c.who})` : n;
 }
 export const personKey = (c) => c?.actor || 'system';
-export const contextOf = (summary) => {
+/* councils: [[المعرّف، [الاسم، اسم كيانه]]] من البيانات المحمّلة، فيُعرف تشابه الاسمين ولو لم يكن لأحدهما أحداث في الفترة */
+export const contextOf = (summary, councils = []) => {
   const names = summary?.names || {}, seen = new Map(), dup = new Set();
-  for (const [k, v] of Object.entries(names)) {
-    if (!k.startsWith('wb_councils:') || !v) continue;
-    const id = k.slice(12), n = fixCouncilName(v);
+  const all = new Map(councils);
+  const orgOf = new Map((summary?.tree || []).filter(r => r[1] && r[2]).map(r => [r[2], names[`wb_orgs:${r[1]}`] || '']));
+  for (const [k, v] of Object.entries(names)) if (k.startsWith('wb_councils:') && v) all.set(k.slice(12), [v, orgOf.get(k.slice(12)) || all.get(k.slice(12))?.[1] || '']);
+  for (const [id, [v, org]] of all) {
+    const n = displayName(v, org);   /* كما يُعرض: بلا اسم الكيان في آخره */
     if (seen.has(n)) { dup.add(id); dup.add(seen.get(n)); } else seen.set(n, id);
   }
   return { multiOwner: (summary?.people || []).filter(p => p.owner && p.actor).length > 1, dup };
@@ -283,6 +290,13 @@ const VALUE = {
   allowed_views: Object.fromEntries(PAGES.map(p => [p.key, p.label])), views: Object.fromEntries(PAGES.map(p => [p.key, p.label])),
   send_days: Object.fromEntries(DAY_NAMES.map((d, i) => [i, d]))
 };
+/* الأنواع التي أضافها المالك أو غيّر اسمها: من بيانات المنصة فوق الثابتة */
+export function useKinds({ portfolio = [], council = [], relation = [] } = {}) {
+  const put = (rows, ...maps) => { for (const r of rows) if (r?.id && r.label_ar) for (const m of maps) VALUE[m][r.id] = r.label_ar; };
+  put(portfolio, 'wb_portfolios.kind', 'pf_kind');
+  put(council, 'wb_councils.kind', 'council_kind', 'paired_council_kind');
+  put(relation, 'relation_kind');
+}
 /* معرّفات يعيد الخادم أسماءها في refs؛ بلا اسم = «سجل محذوف» */
 const REF_KEYS = new Set(['parent_id', 'parent_item_id', 'item_id', 'born_from_item_id', 'portfolio_id', 'portfolio_override_id', 'council_id', 'target_council_id',
   'merged_into', 'org_id', 'created_by_org_id', 'graduated_to_org_id', 'brand_id', 'entity_id', 'concept_id', 'formation_id', 'individual_id', 'assignee_individual_id',
@@ -344,7 +358,8 @@ export function diffRows(card) {
 }
 
 /* ═══ أسماء السجلات والأماكن ═══ */
-const KIND_NOUN = { product: 'منتج', initiative: 'مبادرة', project: 'مشروع' };
+/* القاعدة تخزّن النوع بالعربية، والمفاتيح الإنجليزية من سجلات قديمة */
+const KIND_NOUN = { product: 'منتج', initiative: 'مبادرة', project: 'مشروع', 'منتج': 'منتج', 'مبادرة': 'مبادرة', 'مشروع': 'مشروع' };
 /* أسماء تكفي وحدها في الجملة، وما عداها يُسبق بنوعه: «مرحلة «…»» */
 const BARE = new Set(['wb_items', 'wb_concepts', 'wb_councils', 'wb_portfolios', 'wb_orgs', 'wb_brands']);
 const PARENTS = new Set(['wb_orgs', 'wb_councils', 'wb_portfolios', 'wb_concepts']);
@@ -369,7 +384,9 @@ export function recordName(c) {
 
 /* ═══ الجمل: full كاملة (للقارئ الآلي وCSV)، وtitle بلا الشخص والفعل (السطر الظاهر) ═══ */
 const list = (names) => (names.length <= 3 ? names.join(' و') : `${names.slice(0, 2).join(' و')} و${names.length - 2} غيرهما`);
-const kindCounts = (c) => Object.entries(c.kinds || {}).map(([t, n]) => [t, t === c.table ? n - 1 : n]).filter(([, n]) => n > 0)
+/* الدمج وسحب السؤال ومركز الصلاحيات: حدثان على السجل نفسه، فلا يُعدّ مرافقاً لنفسه */
+const selfEvents = (c) => (has(c.d, 'merged_into') || has(c.d, 'withdrawn_reason') || (c.table === 'wb_settings' && c.row === 'caps_enforce') ? 2 : 1);
+const kindCounts = (c) => Object.entries(c.kinds || {}).map(([t, n]) => [t, t === c.table ? n - selfEvents(c) : n]).filter(([, n]) => n > 0)
   .sort((a, b) => (a[0] === 'wb_items' ? -1 : b[0] === 'wb_items' ? 1 : b[1] - a[1]));
 export function companions(c) {
   const ks = kindCounts(c);
@@ -380,17 +397,18 @@ export function companions(c) {
 const onlyOrder = (c) => { const k = Object.keys(c.d || {}); return k.length === 1 && k[0] === 'sort_order'; };
 const SHORT = 40;
 
-function permText(c, P) {
+function permText(c, P, ctx = {}) {
   const d = c.d || {}, t = c.table, who = c.subject_person || c.subject || 'مستخدم', pl = placeNames(c);
   const roleOf = (v) => (v ? q(ROLES[v] || 'دور آخر') : '');
   const [r0, r1] = d.role || [];
   const scope = t === 'wb_grants' ? S(d.scope_type?.[1] ?? d.scope_type?.[0]) : '';
-  const where = t === 'wb_council_access' || scope === 'council' ? (pl.council ? withNoun('مجلس', pl.council) : 'مجلس محذوف')
+  const where = t === 'wb_council_access' || scope === 'council' ? (pl.council ? `${withNoun('مجلس', pl.council)}${pl.org && ctx.dup?.has(c.council) ? ` (${pl.org})` : ''}` : 'مجلس محذوف')
     : t === 'wb_org_access' || scope === 'org' ? (pl.org ? q(pl.org) : 'كيان محذوف')
       : t === 'wb_item_members' || scope === 'project' ? (pl.work ? q(clip(pl.work, 60)) : 'عمل محذوف')
         : scope === 'portfolio' ? (pl.portfolio ? withNoun('محفظة', pl.portfolio) : 'محفظة محذوفة') : 'المنصة';
   const two = (full, title) => ({ full, title });
   if (t === 'wb_settings') {
+    if (!has(d, 'value')) return two(`أكّد ${P} حالة مركز الصلاحيات دون تغيير`, 'حالة مركز الصلاحيات دون تغيير');
     const on = d.value?.[1] === true;
     return two(`${on ? 'فعّل' : 'أوقف'} ${P} مركز الصلاحيات`, on ? 'تفعيل مركز الصلاحيات' : 'إيقاف مركز الصلاحيات');
   }
@@ -447,11 +465,12 @@ function sentenceOf(c, P, ctx) {
     return f === 'print' ? two(`طبع ${P} ${what}`, `${what} (طباعة)`) : two(`صدّر ${P} ${what} (${FORMATS[f] || 'CSV'})`, `${what} (${FORMATS[f] || 'CSV'})`);
   }
   if (c.err && !Object.keys(d).length) return two(`${ev.verb} ${P} ${c.ev === 'perm' ? 'صلاحية' : 'سجلاً'}، وتعذّر حفظ التفاصيل`, `${c.ev === 'perm' ? 'صلاحية' : 'سجل'} تعذّر حفظ تفاصيله`);
-  if (c.ev === 'perm') return permText(c, P);
+  if (c.ev === 'perm') return permText(c, P, ctx);
   const r = recordName(c);
   if (onlyOrder(c)) {
     const same = c.n > 1 && Object.keys(c.kinds || {}).length === 1;
-    const what = same ? count(c.n, TABLE_NOUN[c.table]?.[0] || 'record') : r.ref;
+    const forms = TABLE_NOUN[c.table]?.[0] || ['سجل', 'سجلان', 'سجلات', 'سجلاً'];
+    const what = !same ? r.ref : c.n === 2 ? forms[1].replace(/^(\S+)ا(ن?)(?=\s|$)/, '$1ي$2') : count(c.n, forms);   /* بعد «ترتيب»: عملين، نوعي مجلس */
     return two(`أعاد ${P} ترتيب ${what}`, `ترتيب ${what}`);
   }
   if (has(d, 'merged_into')) {
@@ -490,6 +509,7 @@ function sentenceOf(c, P, ctx) {
       }
       if (ks.length > 1) { const l = list(ks.map(fieldName)); return two(`عدّل ${P} ${r.ref}: ${l}`, `${r.bare}: ${l}`); }
       const [row] = diffRows(c), l = row.label;
+      if (d[ks[0]].some(v => typeof v === 'boolean')) return two(`عدّل ${P} ${r.ref}: ${l} من ${row.before} إلى ${row.after}`, `${r.bare}: ${l} من ${row.before} إلى ${row.after}`);
       const of = single(l) ? `${l.slice(2)} ${r.ref}` : `${l} في ${r.ref}`;
       const vals = !row.withheld && row.before.length <= SHORT && row.after.length <= SHORT ? ` من ${row.before} إلى ${row.after}` : '';
       return two(`غيّر ${P} ${of}${vals}`, `${of}${vals && `:${vals}`}`);
@@ -530,7 +550,7 @@ export function opNote(c) {
 }
 /* السطر الثاني: الشخص، النوع، المكان، العملية، المصدر */
 export const subParts = (c, ctx = {}) => [kindPhrase(c), pathOf(c, ctx), c.ev === 'export' && c.d?.rows?.[1] ? count(c.d.rows[1], 'record') : '', opNote(c), SOURCE_MARK[c.src] || ''].filter(Boolean);
-export const lineLabel = (c, ctx = {}) => [describe(c, ctx).full, opNote(c), clockTime(c.at)].filter(Boolean).join('، ');
+export const lineLabel = (c, ctx = {}) => [describe(c, ctx).full, ...subParts(c, ctx), clockTime(c.at)].filter(Boolean).join('، ');
 
 /* إلى أين يقود التفصيل: { kind:'open'|'trash'|'gone'|'', table, id } — حيٌّ في البيانات المحمّلة، أو في المحذوفات، أو ذهب نهائياً */
 export function endOf(c, look) {

@@ -63,7 +63,7 @@ export function buildEvents() {
   add(95, 'salem', 'complete', 'wb_tasks', 'pm', 'مراجعة عقد المدرّبين', { done: [false, true] });
   add(227, 'owner', 'perm', 'wb_council_access', 'exec', null, { user_id: [null, PEOPLE.salem.actor], council_id: [null, C1], role: [null, 'editor'] },
     { action: 'INSERT', branch: 'access', portfolio: null, item: null, subject: PEOPLE.salem.who, subject_person: PEOPLE.salem.person, refs: { council_id: [null, 'المجلس التنفيذي'], user_id: [null, PEOPLE.salem.who] } });
-  add(270, 'owner', 'archive', 'wb_items', 'partners', 'مبادرة الشركاء', { status: ['active', 'archived'] }, { op: 'op_archive_partners', row: 'w_partners', d: { status: ['active', 'archived'], entity_type: ['initiative', 'initiative'] } });
+  add(270, 'owner', 'archive', 'wb_items', 'partners', 'مبادرة الشركاء', { status: ['active', 'archived'] }, { op: 'op_archive_partners', row: 'w_partners', d: { status: ['active', 'archived'], entity_type: ['مبادرة', 'مبادرة'] } });
   for (let i = 0; i < 6; i++) add(270, 'owner', 'archive', 'wb_tasks', i < 2 ? 'partners' : 'launch', `متابعة الشريك ${['الأول', 'الثاني', 'الثالث', 'الرابع', 'الخامس', 'السادس'][i]}`, { status: ['active', 'archived'] }, { op: 'op_archive_partners' });
   add(399, 'editor', 'export', 'app', 'none', null, { what: [null, 'council_board'], format: [null, 'csv'], rows: [null, 48] }, { src: 'app', branch: 'access' });
   add(431, 'editor', 'signin', 'app', 'none', null, {}, { src: 'app', branch: 'access' });
@@ -74,7 +74,7 @@ export function buildEvents() {
   add(1500, 'owner', 'delete', 'wb_items', 'old', 'دراسة سوق قديمة', { deleted_at: [null, '2026-12-25T16:50:00Z'] }, { row: 'w_old' });
   add(1560, 'noura', 'edit', 'wb_project_phases', 'pm', 'التصميم التنفيذي', { start_date: ['2026-12-20', '2026-12-27'], end_date: ['2027-01-10', '2027-01-20'] });
   add(1600, 'noura', 'edit', 'wb_items', 'guide', 'دليل الحوكمة', { description: ['مسودة أولى.', 'دليل يشرح أدوار المجالس ودورة القرار والتصعيد، '.repeat(5).trim() + '…'] }, { row: 'w_guide', cut: ['description'], long: { description: ['مسودة أولى.', 'دليل يشرح أدوار المجالس ودورة القرار والتصعيد، '.repeat(9) + 'والنهاية الكاملة للنص.'] } });
-  add(1750, 'system', 'delete', 'wb_items', 'found', 'مشروع تجريبي', { name: ['مشروع تجريبي', null], entity_type: ['project', null] }, { action: 'DELETE', src: 'auto', row: 'w_gone', trashed: { at: '2026-11-25T10:00:00Z', ...PEOPLE.owner } });
+  add(1750, 'system', 'delete', 'wb_items', 'found', 'مشروع تجريبي', { name: ['مشروع تجريبي', null], entity_type: ['مشروع', null] }, { action: 'DELETE', src: 'auto', row: 'w_gone', trashed: { at: '2026-11-25T10:00:00Z', ...PEOPLE.owner } });
   add(1800, 'owner', 'edit', 'wb_settings', 'none', null, { value: [30, 60] }, { row: 'trash_retention_days', branch: 'settings' });
   add(1900, 'salem', 'add', 'wb_individuals', 'none', 'ريم العتيبي', { name_ar: [null, 'ريم العتيبي'], mobile: [null, '[محجوب]'] }, { branch: 'people' });
   add(2000, 'owner', 'perm', 'wb_council_access', 'exec', null, { role: ['viewer', 'proposer'] }, { branch: 'access', subject: PEOPLE.noura.who, subject_person: PEOPLE.noura.person });
@@ -91,7 +91,7 @@ export function buildEvents() {
     else add(min, p, 'signin', 'app', 'none', null, {}, { src: 'app', branch: 'access' });
   }
   /* قبل 200 يوم: لا يظهر إلا بالبحث في كل السجل */
-  add(200 * 1440, 'owner', 'add', 'wb_items', 'found', 'مشروع البذرة الأولى', { name: [null, 'مشروع البذرة الأولى'], entity_type: [null, 'project'] }, { row: 'w_seed' });
+  add(200 * 1440, 'owner', 'add', 'wb_items', 'found', 'مشروع البذرة الأولى', { name: [null, 'مشروع البذرة الأولى'], entity_type: [null, 'مشروع'] }, { row: 'w_seed' });
   return out;
 }
 

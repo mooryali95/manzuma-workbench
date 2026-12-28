@@ -71,7 +71,12 @@ test('كل جدول wb_* في الترحيلات: مسجَّل أو مستثنى
   for (const [t, why] of Object.entries(EXCLUDED)) assert.ok(String(why).trim(), `${t} بلا سبب`);
 });
 
-/* أعمدة لا تصل إلى العرض: أعمدة الآلة، وما لا يسمح به الترحيل (القائمتان نفسهما في wb_audit_enrich) */
+/* أعمدة لا تصل إلى العرض وحدها. وما عداها يصل: أعمدة الآلة مع الإضافة والحذف، والمحجوب نصه باسمه بلا قيمته */
+const UNSEEN = new Set([
+  'wb_tasks.owner_id',   /* صاحب المهمة: مهامه الخاصة مخفية، والعمود لا يتغيّر */
+  'wb_capture_tokens.token_hash',   /* بصمة الرمز: لا تُعدَّل بعد إنشائها */
+]);
+/* القائمتان في wb_audit_enrich */
 const ENRICH = LOG_SQL.slice(LOG_SQL.indexOf('FUNCTION public.wb_audit_enrich('));
 const NOISE = ENRICH.match(/noise CONSTANT text\[\] := ARRAY\[([\s\S]*?)\]/)[1].match(/\w+/g);
 const ALLOW = Object.fromEntries([...ENRICH.matchAll(/WHEN '(wb_\w+)'\s+THEN '\+([\w,]+)'/g)].map(m => [m[1], m[2].split(',')]));
@@ -85,7 +90,7 @@ test('كل جدول مسجَّل له اسم بأربع صيغ، وكل عمود
   assert.deepEqual(Object.keys(m.TABLE_NOUN).filter(t => !LOGGED.includes(t)), [], 'اسم لجدول لا يُسجَّل');
   const bad = [];
   for (const t of LOGGED) for (const c of cols[t] || []) {
-    if (NOISE.includes(c) || (ALLOW[t] && !ALLOW[t].includes(c)) || m.isHidden(c)) continue;
+    if (UNSEEN.has(`${t}.${c}`) || m.isHidden(c)) continue;
     const l = m.fieldName(c);
     if (l === m.UNKNOWN_FIELD || !/[\u0600-\u06ff]/.test(l)) bad.push(`${t}.${c}`);
   }

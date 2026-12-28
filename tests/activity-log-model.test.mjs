@@ -13,7 +13,7 @@ const all = [];
 const is = (x, f, t) => { const r = M.describe(card(x)); all.push(r.full, r.title, ...M.subParts(card(x))); assert.equal(r.full, f); if (t) assert.equal(r.title, t); };
 
 test('الجمل: إضافة وتعديل وتغيير تقني', () => {
-  is({ ev: 'add', action: 'INSERT', d: { entity_type: [null, 'project'], name: [null, 'إدارة المشاريع للقادة'] } }, 'أضاف المالك مشروع «إدارة المشاريع للقادة»', 'إدارة المشاريع للقادة');
+  is({ ev: 'add', action: 'INSERT', d: { entity_type: [null, 'مشروع'], name: [null, 'إدارة المشاريع للقادة'] } }, 'أضاف المالك مشروع «إدارة المشاريع للقادة»', 'إدارة المشاريع للقادة');
   is({ d: { status: ['active', 'paused'] } }, 'غيّر المالك حالة «إدارة المشاريع للقادة» من نشط إلى موقوف', 'حالة «إدارة المشاريع للقادة»: من نشط إلى موقوف');
   is({ d: { status: ['active', 'paused'], owner: [null, 'سالم'], progress: [0, 5], description: [null, 'نص'] } },
     'عدّل المالك «إدارة المشاريع للقادة»: الحالة ونسبة الإنجاز و2 غيرهما', 'إدارة المشاريع للقادة: الحالة ونسبة الإنجاز و2 غيرهما');
@@ -44,7 +44,7 @@ test('الجمل: أرشفة واستعادة والحذف بصيغه الثلا
     'حذف النظام «إدارة المشاريع للقادة» نهائياً بعد مدة المحذوفات. نقله إلى المحذوفات المالك في 20 نوفمبر 2026');
   is({ ev: 'delete', action: 'DELETE', n: 5, n_all: 5, kinds: { wb_items: 1, wb_project_phases: 3, wb_risks: 1 }, evs: { delete: 5 } },
     'حذف المالك «إدارة المشاريع للقادة» نهائياً، ومعه 3 مراحل وخطر واحد', 'إدارة المشاريع للقادة، نهائياً، ومعه 3 مراحل وخطر واحد');
-  is({ ev: 'add', action: 'INSERT', name: 'مبادرة الشركاء', d: { entity_type: [null, 'initiative'] }, n: 4, n_all: 4, kinds: { wb_items: 1, wb_project_phases: 3 }, evs: { add: 4 } }, 'أضاف المالك مبادرة «مبادرة الشركاء»، ومعها 3 مراحل', 'مبادرة الشركاء، ومعها 3 مراحل');
+  is({ ev: 'add', action: 'INSERT', name: 'مبادرة الشركاء', d: { entity_type: [null, 'مبادرة'] }, n: 4, n_all: 4, kinds: { wb_items: 1, wb_project_phases: 3 }, evs: { add: 4 } }, 'أضاف المالك مبادرة «مبادرة الشركاء»، ومعها 3 مراحل', 'مبادرة الشركاء، ومعها 3 مراحل');
 });
 
 test('الجمل: الصلاحيات بصيغها، والشخص بريده أو اسمه', () => {
@@ -89,6 +89,70 @@ test('السطر الثاني: المكان والعملية والمصدر', ()
   assert.equal(M.opNote(card({ n: 2, n_all: 2, evs: { delete: 2 } })), 'عملية واحدة · سجلان');
   assert.deepEqual([1, 2, 3, 11].map(n => count(n, 'event')), ['حدث واحد', 'حدثان', '3 أحداث', '11 حدثاً']);
   assert.match(M.pathOf(card(), { dup: new Set(['c1']) }), /^منظومة › المجلس/);
+});
+
+test('النوع كما تخزّنه القاعدة (بالعربية) في الجملة والسطر الثاني', () => {
+  for (const [k, noun] of [['منتج', 'منتج'], ['مبادرة', 'مبادرة'], ['مشروع', 'مشروع'], ['project', 'مشروع']]) {
+    const c = card({ ev: 'add', action: 'INSERT', name: 'برنامج القادة', d: { entity_type: [null, k] } });
+    assert.equal(M.describe(c).full, `أضاف المالك ${noun} «برنامج القادة»`);
+    assert.equal(M.subParts(c)[0], noun);
+  }
+});
+
+test('مجلسان بالاسم نفسه في كيانين: الكيان يظهر في المسار وفي جملة الصلاحية', () => {
+  const summary = { names: { 'wb_orgs:o1': 'منظومة', 'wb_orgs:o2': 'رواد', 'wb_councils:c1': 'المجلس التنفيذي — منظومة', 'wb_councils:c2': 'المجلس التنفيذي — رواد', 'wb_councils:c3': 'مجلس التسويق' },
+    tree: [['place', 'o1', 'c1', null, null, 2], ['place', 'o2', 'c2', null, null, 1], ['place', 'o2', 'c3', null, null, 1]] };
+  const ctx = M.contextOf(summary);
+  assert.deepEqual([...ctx.dup].sort(), ['c1', 'c2']);
+  const two = card({ council: 'c2', org: 'o2', place: ['رواد', 'المجلس التنفيذي — رواد', 'محفظة نمو', 'عمل'] });
+  assert.equal(M.pathOf(two, ctx), 'رواد › المجلس التنفيذي › محفظة نمو');
+  const perm = { ev: 'perm', branch: 'access', table: 'wb_council_access', subject: 'noura@x.sa', action: 'INSERT', d: { role: [null, 'editor'] } };
+  assert.equal(M.describe(card({ ...perm, council: 'c2', place: ['رواد', 'المجلس التنفيذي — رواد', null, null] }), ctx).full, 'منح المالك noura@x.sa دور «محرر» في المجلس التنفيذي (رواد)');
+  assert.equal(M.describe(card({ ...perm, council: 'c3', place: ['رواد', 'مجلس التسويق', null, null] }), ctx).full, 'منح المالك noura@x.sa دور «محرر» في مجلس التسويق');
+  /* الآخر بلا أحداث في الفترة: يُعرف من البيانات المحمّلة */
+  const one = { names: { 'wb_councils:c1': 'المجلس التنفيذي — منظومة', 'wb_orgs:o1': 'منظومة' }, tree: [['place', 'o1', 'c1', null, null, 2]] };
+  assert.equal(M.contextOf(one).dup.size, 0);
+  assert.deepEqual([...M.contextOf(one, [['c1', ['المجلس التنفيذي — منظومة', 'منظومة']], ['c2', ['المجلس التنفيذي — رواد', 'رواد']]]).dup].sort(), ['c1', 'c2']);
+});
+
+test('السجل لا يُعدّ مرافقاً لنفسه: دمج، وسحب سؤال، ومركز الصلاحيات', () => {
+  is({ ev: 'move', table: 'wb_councils', name: 'مجلس مكرر', d: { merged_into: [null, 'c1'] }, refs: { merged_into: [null, 'المجلس التنفيذي'] }, n: 3, n_all: 3, kinds: { wb_councils: 2, wb_portfolios: 1 }, evs: { move: 3 } },
+    'دمج المالك «مجلس مكرر» في «المجلس التنفيذي»، ومعه محفظة واحدة');
+  is({ d: { withdrawn_reason: [null, 'لم يعد لازماً'] }, n: 2, n_all: 2, kinds: { wb_items: 2 }, evs: { edit: 2 } }, 'سحب المالك سؤال القرار في «إدارة المشاريع للقادة»، والسبب: لم يعد لازماً');
+  const caps = { ev: 'perm', table: 'wb_settings', row: 'caps_enforce', branch: 'access', name: null, place: [null, null, null, null], n: 2, n_all: 2, kinds: { wb_settings: 2 }, evs: { perm: 2 } };
+  is({ ...caps, d: { value: [false, true], reason: [null, 'جاهز'] } }, 'فعّل المالك مركز الصلاحيات');
+  is({ ...caps, d: { value: [true, false] } }, 'أوقف المالك مركز الصلاحيات');
+  is({ ...caps, d: { reason: [null, 'تجربة'] } }, 'أكّد المالك حالة مركز الصلاحيات دون تغيير');
+});
+
+test('الورشة والاجتماع: الحقل باسمه ونصه محجوب، ولا أعمدة تقنية مع الإضافة', () => {
+  const w = { table: 'wb_workshops', name: 'ورشة الاستراتيجية', place: [null, null, null, null] }, X = [M.WITHHELD, M.WITHHELD];
+  is({ ...w, d: { body: X } }, 'غيّر المالك نص ورشة «ورشة الاستراتيجية»');
+  is({ ...w, d: { cards: X } }, 'غيّر المالك بطاقات ورشة «ورشة الاستراتيجية»');
+  is({ ...w, d: { status: ['draft', 'done'], summary: X } }, 'عدّل المالك ورشة «ورشة الاستراتيجية»: الحالة والملخص');
+  assert.deepEqual(M.diffRows(card({ action: 'INSERT', table: 'wb_council_seats', d: { status: [null, 'vacant'], status_at: [null, AT], spent_updated_at: [null, AT] } })).map(x => x.key), ['status']);
+});
+
+test('ترتيب سجلين بصيغة المثنى الصحيحة، ونعم ولا في جملة تُقرأ', () => {
+  const two = (t) => ({ table: t, d: { sort_order: [1, 2] }, n: 2, n_all: 2, kinds: { [t]: 2 }, evs: { edit: 2 } });
+  is(two('wb_items'), 'أعاد المالك ترتيب عملين', 'ترتيب عملين');
+  is(two('wb_portfolios'), 'أعاد المالك ترتيب محفظتين');
+  is(two('wb_orbit_stages'), 'أعاد المالك ترتيب محطتي مدار');
+  is(two('wb_council_kinds'), 'أعاد المالك ترتيب نوعي مجلس');
+  is({ d: { has_finance: [false, true] } }, `عدّل المالك «إدارة المشاريع للقادة»: ${M.fieldName('has_finance')} من لا إلى نعم`, `إدارة المشاريع للقادة: ${M.fieldName('has_finance')} من لا إلى نعم`);
+});
+
+test('الأنواع التي أضافها المالك تظهر بأسمائها', () => {
+  assert.equal(M.valueText('wb_portfolios', 'kind', 'pk'), 'قيمة أخرى');
+  M.useKinds({ portfolio: [{ id: 'pk', label_ar: 'تشغيل' }], council: [{ id: 'ck1', label_ar: 'مجلس تشغيل' }], relation: [{ id: 'rk', label_ar: 'امتداد' }] });
+  assert.equal(M.valueText('wb_portfolios', 'kind', 'pk'), 'تشغيل'); assert.equal(M.valueText('wb_tasks', 'pf_kind', 'pk'), 'تشغيل');
+  assert.equal(M.valueText('wb_councils', 'kind', 'ck1'), 'مجلس تشغيل'); assert.equal(M.valueText('wb_brand_orgs', 'relation_kind', 'rk'), 'امتداد');
+  M.useKinds({});
+});
+
+test('اسم السطر للقارئ الآلي يحمل كل ما في السطر الثاني', () => {
+  const c = card({ table: 'wb_tasks', name: 'مراجعة العقد', ev: 'complete', src: 'capture' });
+  for (const p of [...M.subParts(c), '8:42 م']) assert.ok(M.lineLabel(c).includes(p), p);
 });
 
 test('لا اسم جدول ولا معرّف خام ولا اسم عمود إنجليزي في أي جملة', () => {
