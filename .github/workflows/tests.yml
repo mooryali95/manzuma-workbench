@@ -304,6 +304,9 @@ jobs:
       - name: "ما يُحفظ اختيار صريح، وكل رقم وجملة للنطاق نفسه (e2e، P1b)"
         if: matrix.group == 'consistency'
         run: node tests/e2e/level-truth.e2e.mjs
+      - name: "البطاقات: تأكيد البوابة والأعضاء والأيام المقترحة بحكم واحد في كل الصفحات (e2e، خطة 2027)"
+        if: matrix.group == 'consistency'
+        run: node tests/e2e/cards.e2e.mjs
       - name: فحص الإتاحة (axe، WCAG A/AA) وعرض 390px
         if: matrix.group == 'consistency'
         run: node tests/e2e/a11y.e2e.mjs

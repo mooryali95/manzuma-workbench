@@ -247,7 +247,7 @@ steps.e = async () => {
   await f1.locator('[data-a="f-add"][data-r="r1"]').click(); await page.keyboard.type('عضو رابع'); await f1.locator('[type=submit]').click(); await page.waitForTimeout(900);
   check((await text(req(page, 'r2'))).includes('20 فبراير') && !(await text(req(page, 'r2'))).includes('3 مارس') && (await text(req(page, 'r1'))).includes('عضو رابع'), 'تعديل الأيام وإضافة عضو');
   await card(page, 'w4').locator('[data-a="main"]').click(); await page.locator('.modal [data-name="person"]').selectOption('p4'); await page.locator('#modal-confirm').click(); await page.waitForTimeout(800);
-  check(await page.locator('[data-person="p4"] [data-card="w4"]').count() === 1, '«اختر من يحدّث» ينقلها إلى كتلته'); await undo(page); check(await page.locator('[data-orphans] [data-card="w4"]').count() === 1, 'و«تراجع»');
+  check(await page.locator('[data-person="p4"] [data-card="w4"]').count() === 1, '«اختر من يحدّث» ينقلها إلى كتلته'); await undo(page); check(await page.locator('[data-orphans] [data-card="w4"]').count() === 1, 'و«تراجع» عن الاختيار', J((await LS(page)).card_people.slice(-2)) + (await text(page.locator('.plc-side'))).slice(0,150) + (await page.locator('[class*=toast]').allInnerTexts()).join(' | ').slice(0, 300));
   await ctx.close();
 };
 steps.f = async () => {
@@ -286,6 +286,7 @@ steps.g = async () => {
       if (axe) { await page.evaluate(axe); const v = await page.evaluate(() => axe.run(document.querySelector('[data-pu-body]'), { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] }).then(r => r.violations.map(x => `${x.id}: ${x.nodes.slice(0, 2).map(n => n.html.slice(0, 120)).join(' ')}`))); check(!v.length, `${name}: axe نظيف`, v.join(' | ')); }
     };
     await run('الصفحة');
+    check(await page.locator('.pu-switch').evaluate(e => [...e.querySelectorAll('.pu-seg')].every(a => a.scrollWidth <= a.clientWidth + 1 && a.getBoundingClientRect().height < 60)), 'أسماء العروض الأربعة في سطر واحد');
     if (touch) check(await page.evaluate(() => document.querySelector('.plc-side').getBoundingClientRect().top > document.querySelector('.plc-block').getBoundingClientRect().top), 'اللوحة تحت القائمة في الجوال');
     await card(page, 'w1').locator('[data-a="form"]').click(); await page.locator('[data-form="w1"] [value="yes"]').check(); await page.waitForTimeout(200); await page.locator('[data-form="w1"] [data-a="f-add"][data-r="r1"]').click(); await shot(page, `form-${w}`); await run('النموذج');
     await page.locator('[data-form="w1"] [data-a="form-close"]').click(); await page.waitForTimeout(300);

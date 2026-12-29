@@ -11,6 +11,7 @@ const LOG_SQL = read(MIG + 'v6_114_activity_log.sql');
 
 /* المستثنى: الجدول ← لماذا لا يُسجَّل */
 export const EXCLUDED = {
+  wb_card_updates: 'هو نفسه سجل البطاقات', wb_card_entries: 'أسماء لم تُؤكد لا يراها كل من يرى السجل، وتأكيدها يُسجَّل في المقعد', wb_card_links: 'رموز روابط لا يقرؤها المتصفح',
   wb_snap: 'تكتبه الآلة وله سجله wb_snap_log', wb_snap_blob: 'متن اللقطة، ثابت بالبصمة', wb_snap_fin: 'متن مالي للقطة',
   wb_snap_fin_seal: 'ختم آلي', wb_snap_health: 'ختم آلي', wb_snap_health_seal: 'ختم آلي', wb_snap_member: 'متن اللقطة',
   wb_snap_queue: 'طابور آلي', wb_snap_log: 'هو نفسه سجل',
@@ -64,10 +65,10 @@ const LATER_TRG = [...LATER.matchAll(/CREATE TRIGGER wb_audit_trg AFTER INSERT O
 const OWN_TRIGGER = ['wb_person_contacts', 'wb_person_names'];
 export const LOGGED = [...LOGGED_114, ...LATER_TRG, ...OWN_TRIGGER];
 
-test('48 جدولاً مسجَّلاً في v6_114 وجدولا v6_115 وجدول v6_116 بلا تكرار، ولا جدول مسجَّل ومستثنى معاً', () => {
+test('48 جدولاً مسجَّلاً في v6_114 وجدولا v6_115 وجدول v6_116 وجدولا v6_118 بلا تكرار، ولا جدول مسجَّل ومستثنى معاً', () => {
   assert.equal(LOGGED_114.length, 48);
-  assert.deepEqual(LATER_TRG, ['wb_person_accounts']);
-  assert.equal(new Set(LOGGED).size, 51);
+  assert.deepEqual(LATER_TRG, ['wb_person_accounts', 'wb_card_people', 'wb_card_reqs']);
+  assert.equal(new Set(LOGGED).size, 53);
   assert.deepEqual(LOGGED.filter(t => EXCLUDED[t]), []);
 });
 

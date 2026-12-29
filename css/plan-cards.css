@@ -95,3 +95,8 @@
   .plc-block > header, .plc-card{ padding-inline:var(--s-3); }
   .plc-block > header .plc-acts{ margin-inline-start:0; }
 }
+/* أربعة عروض في سطر الجوال: الاسم أولى من الأيقونة */
+@media (max-width: 480px){
+  .pu-switch .pu-seg{ white-space:nowrap; padding-inline:4px; }
+  .pu-switch .pu-seg > span[aria-hidden]{ display:none; }
+}

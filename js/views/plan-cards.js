@@ -22,7 +22,7 @@ import { addDays } from '../dates.js';
 const S = (v) => (v == null ? '' : String(v));
 /* الحقول المفتوحة وما فيها. forms: البطاقة ← { draft, last, err } · seat: السطر ← المقعد المختار · codes: السطر ← ما ردّ به الخادم */
 const ui = { forms: new Map(), seat: new Map(), codes: new Map(), links: null, linksOff: false };
-const btn = (a, label, { cls = '', data = {}, off = false } = {}) => `<button type="button" class="btn ${cls}" data-mut data-a="${a}"${Object.entries(data).map(([k, v]) => ` data-${k}="${attr(S(v))}"`).join('')}${off ? ' disabled' : ''}>${esc(label)}</button>`;
+const btn = (a, label, { cls = '', data = {} } = {}) => `<button type="button" class="btn ${cls}" data-mut data-a="${a}"${Object.entries(data).map(([k, v]) => ` data-${k}="${attr(S(v))}"`).join('')}>${esc(label)}</button>`;
 const chip = (tone, text) => `<span class="plc-chip" data-tone="${tone}">${esc(text)}</span>`;
 const GATE_TONE = { done: 'good', pending: 'gold', late: 'bad', active: 'info', todo: 'mute' };
 const quote = (t) => `<p class="plc-back">أعاده المكتب: ${esc(t)}</p>`;
@@ -141,7 +141,7 @@ function cardHtml(c, ctx) {
   return `<article class="plc-card" id="plc-${attr(c.id)}" data-card="${attr(c.id)}" tabindex="-1">
     <div class="plc-top"><div class="plc-name"><h3><a href="#item?id=${attr(encodeURIComponent(c.id))}">${esc(c.name)}</a></h3>${c.contributors.length ? `<small>ومعه ${esc(c.contributors.map(p => nm(p.name_ar)).join('، '))}</small>` : ''}</div>
       <div class="plc-gate">${g ? `<b>${esc(g.name)}</b> <span data-gate-when>${esc(gateWhen(g, c.reqs))}</span> <span data-gate-state="${c.now.state.key}">${chip(GATE_TONE[c.now.state.key], c.now.state.ar)}</span>${c.now.state.note ? `<small>${esc(c.now.state.note)}</small>` : ''}` : c.gates.length ? `<span data-gate-state="done">${chip('good', 'أُغلقت البوابات كلها')}</span>` : '<span class="plc-soft">لا بوابات بعد</span>'}</div>
-      ${act ? btn('form', open ? 'النموذج مفتوح' : c.main ? 'حدّث نيابة عنه' : 'حدّث', { data: { c: c.id }, off: open }) : ''}</div>
+      ${act && !open ? btn('form', c.main ? 'حدّث نيابة عنه' : 'حدّث', { data: { c: c.id } }) : ''}</div>
     <p class="plc-last">${last}</p>
     ${c.blocker ? `<p class="plc-blk"><b>عائق${c.blocker.withAr ? ` عند ${esc(c.blocker.withAr)}` : ''}:</b> ${esc(c.blocker.text)} ${act ? btn('reply', c.blockerRow.reply ? 'عدّل الرد' : 'رد', { cls: 'plc-link', data: { c: c.id } }) : ''}${c.blockerRow.reply ? `<small>رد المكتب: ${esc(c.blockerRow.reply)}</small>` : ''}</p>` : ''}
     ${u ? `<div class="plc-ok"><p>أُبلغ بإغلاق «<b>${esc(u.gate_name)}</b>» بتاريخ ${esc(dayText(u.gate_on))}${u.evidence ? ` · الدليل: ${linkify(u.evidence)}` : ''}</p>${act ? `<div class="plc-acts">${btn('gate', `أكّد «${u.gate_name}»`, { cls: 'primary', data: { c: c.id } })}${btn('gate-back', 'أعِدها', { data: { c: c.id } })}</div>` : ''}</div>` : ''}
@@ -167,6 +167,7 @@ function sideHtml(m) {
     ${s.decisions.length ? `<hr><h3>قرارات الاجتماع</h3><ul>${s.decisions.map(x => `<li><a href="#item?id=${attr(encodeURIComponent(x.card.id))}">${esc(x.text)} · ${esc(x.card.name)}</a></li>`).join('')}</ul>` : ''}</aside>`;
 }
 
+let live = null;
 export function renderPlanCards(body, store, router, params = {}, opts = {}) {
   const full = store.full || {};
   body.onclick = body.oninput = body.onchange = body.onsubmit = null;
@@ -184,11 +185,12 @@ export function renderPlanCards(body, store, router, params = {}, opts = {}) {
       ${m.cards.length ? '' : `<div class="plc-none"><p><b>${m.total ? 'لا بطاقات في هذا النطاق.' : 'لا بطاقات بعد.'}</b></p></div>`}
     </div>${m.cards.length ? sideHtml(m) : ''}</div>`;
 
-  /* الرسم نفسه بعد كل فعل، ما دامت الصفحة معروضة؛ والمؤشر يعود إلى حقله */
+  /* الرسم الحيّ بعد كل فعل، ولو أعادت الصفحة رسم نفسها بينهما؛ والمؤشر يعود إلى حقله */
+  live = { body, again: () => renderPlanCards(body, store, router, params, opts) };
   const draw = () => {
-    if (!body.isConnected || !body.querySelector('[data-plc]')) return;
-    const a = document.activeElement, id = body.contains(a) ? a.id : '';
-    renderPlanCards(body, store, router, params, opts);
+    if (!live.body.isConnected || !live.body.querySelector('[data-plc]')) return;
+    const a = document.activeElement, id = live.body.contains(a) ? a.id : '';
+    live.again();
     if (id) document.getElementById(id)?.focus({ preventScroll: true });
   };
   const loadLinks = async () => { const l = await linksState(store); const next = JSON.stringify(l), was = JSON.stringify(ui.links); ui.linksOff = l == null; ui.links = l; if (next !== was) draw(); };
