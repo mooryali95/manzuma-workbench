@@ -52,3 +52,9 @@ test('الرجوع دون اتصال يجلب الأصل الثابت من مخ�
   assert.equal(await request('/js/app.js', { offline: true }), 'offline:/js/app.js');
   assert.deepEqual(reads, ['/', '/workbench.html', '/js/app.js']);
 });
+
+test('v6.118: رابط صاحب البطاقة ليس من شأن عامل الخدمة: لا يُجاب ولا يُحفظ، ولو دون اتصال', async () => {
+  const { request, writes, reads } = worker();
+  for (const path of ['/card', '/card.html']) for (const offline of [false, true]) assert.equal(await request(path, { mode: 'navigate', offline }), undefined, path);
+  assert.deepEqual([writes, reads], [[], []]); assert.ok(!/['"]\/card(\.html)?['"]/.test(code), 'card.html ليست في قائمة الملفات');
+});

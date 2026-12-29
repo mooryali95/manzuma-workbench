@@ -118,7 +118,7 @@ for (const width of [390, 360]) {
   await T('#f-name').fill('اسم لم يُضف'); await pg.reload(); await has(/ماجد المعدل/); assert.equal(await T('#f-name').inputValue(), 'اسم لم يُضف', 'المسودة والنموذج يبقيان بعد التحميل');
   await tap('مرشح'); await check('03-members-draft');
   await tap('أرسل القائمة'); await has(/وصل تحديثك/); const b1 = last(); assert.deepEqual(b1.cards.map(c => c.id), ['k1'], 'هذه البطاقة وحدها');
-  assert.deepEqual(b1.cards[0].entries.map(e => [e.name, e.title, e.stage].filter(Boolean).join()).sort(), ['agreed', 'اسم لم يُضف,named', 'ماجد المعدل,عضو']); assert.ok(!('next' in b1.cards[0]) || b1.cards[0].next); await check('04-receipt');
+  assert.deepEqual(b1.cards[0].entries.map(e => [e.name, e.title, e.stage].filter(Boolean).join()).sort(), ['agreed', 'اسم لم يُضف,named', 'ماجد المعدل,عضو']); assert.ok(!('next' in b1.cards[0]), 'لا «قادم» لمن أرسل القائمة وحدها'); await check('04-receipt');
   ok(`${width}: الأعضاء: إضافة وتعديل وحذف ومكرر ورفض جوال وحالة بعد التأكيد واسم خبيث`);
 
   /* ─── المواعيد المقترحة ─── */
@@ -150,9 +150,9 @@ for (const width of [390, 360]) {
   ok(`${width}: الرد الضائع يُعاد بالمفتاح نفسه بعد تحميل الصفحة ولا يُحفظ مرتين`);
 
   /* ─── التحديث، والبوابة، والتعديل بعد رد ضائع ─── */
-  await tap('عُد إلى بطاقاتي'); await has(/حدّثت كل بطاقاتك/); await tap('اكتب تحديث براند النخلة'); await T('#done').fill('أُرسلت الدعوة'); await tap('يوجد عائق'); await tap('أرسل التحديث'); await has(/اكتب العائق/); await T('#blocker').fill('لا مالك'); await tap('مدير المحفظة');
+  await tap('عُد إلى بطاقاتي'); await has(/حدّثت كل بطاقاتك/); await tap('اكتب تحديث براند النخلة'); assert.equal(await T('#next').inputValue(), 'أعضاء المجلس التأسيسي'); await T('#done').fill('أُرسلت الدعوة'); await tap('يوجد عائق'); await tap('أرسل التحديث'); await has(/اكتب العائق/); await T('#blocker').fill('لا مالك'); await tap('مدير المحفظة');
   await tap(/أُغلقت بوابة «تجهيز»؟/); await T('#gate_on').fill(plus(2)); await tap('أرسل التحديث'); await has(/لا يكون بعد اليوم/); await T('#gate_on').fill(today); await T('#evidence').fill('محضر الاجتماع'); await check('13-update');
-  quietNet = true; S.mode = 'lost'; await tap('أرسل التحديث'); await has(/لم يُرسل/); S.mode = 'ok'; const k2 = last().key; await T('#done').fill('أُرسلت الدعوة ووصلت'); await tap('أرسل التحديث'); await has(/وصل تحديثك/); quietNet = false; assert.notEqual(last().key, k2, 'تغيّر النص فتغيّر المفتاح'); assert.equal(card(last(), 'k1').done, 'أُرسلت الدعوة ووصلت'); assert.deepEqual(card(last(), 'k1').gate, { id: 'g1', on: today, evidence: 'محضر الاجتماع' }); assert.deepEqual(card(last(), 'k1').blocker, { text: 'لا مالك', with: 'manager' }); await has(/بانتظار تأكيد المكتب/);
+  quietNet = true; S.mode = 'lost'; await tap('أرسل التحديث'); await has(/لم يُرسل/); S.mode = 'ok'; const k2 = last().key; await T('#done').fill('أُرسلت الدعوة ووصلت'); await tap('أعد الإرسال'); await has(/وصل تحديثك/); quietNet = false; assert.notEqual(last().key, k2, 'تغيّر النص فتغيّر المفتاح'); assert.equal(card(last(), 'k1').done, 'أُرسلت الدعوة ووصلت'); assert.deepEqual(card(last(), 'k1').gate, { id: 'g1', on: today, evidence: 'محضر الاجتماع' }); assert.deepEqual(card(last(), 'k1').blocker, { text: 'لا مالك', with: 'manager' }); await has(/بانتظار تأكيد المكتب/);
   await tap(/عدّل ما أرسلت/); assert.equal(await T('#done').inputValue(), 'أُرسلت الدعوة ووصلت'); const n0 = S.bodies.length; await tap('أرسل التحديث'); await has(/لم تكتب شيئاً/); assert.equal(S.bodies.length, n0, 'ما لم يتغير لا يُرسل ثانية'); await T('#done').fill('أُرسلت ووصلت كلها'); await tap('أرسل التحديث'); await has(/وصل تحديثك/); assert.equal(S.bodies.length, n0 + 1);
   ok(`${width}: التحديث والعائق وبلاغ البوابة، والتعديل بعد رد ضائع بمفتاح جديد`);
 

@@ -23,3 +23,11 @@ test('الأصول والحجم والفعل المجهول وبلا ترحيل 
   assert.equal((await handle(req({ action: 'open', token: T }), env, async () => new Response('{}', { status: 404 }))).status, 503);
   const r = await handle(req({ action: 'open', token: T }), env, async () => { throw new Error(T); }); assert.equal(r.status, 502); assert.ok(!(await r.text()).includes(T));
 });
+
+test('أصول CORS هي أصول _shared/cors.js نفسها', async () => {
+  const { corsOriginAllowed } = await import('../supabase/functions/_shared/cors.js');
+  for (const o of ['https://dash.manzoma.sa', 'https://manzuma-workbench.pages.dev', 'https://feat-x.manzuma-workbench.pages.dev', 'http://localhost:8080', 'http://localhost', 'https://evil.com', 'https://dash.manzoma.sa.evil.com', 'https://a.b.manzuma-workbench.pages.dev', 'https://localhost:3000', 'http://127.0.0.1:80', 'null']) {
+    const r = await handle(new Request('https://x/functions/v1/card', { method: 'OPTIONS', headers: { Origin: o } }), { url: 'x', key: 'y' });
+    assert.equal(r.headers.get('Access-Control-Allow-Origin') === o, corsOriginAllowed(o), o);
+  }
+});
