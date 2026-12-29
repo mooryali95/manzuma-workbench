@@ -122,6 +122,7 @@ async function ownerCase(page, { w, limit, lead }) {
   const first = await top(page, '[data-slot="late"] .wp-row'), third = await top(page, '[data-slot="late"] .wp-row:nth-child(3)');
   check(first && first[1] < limit - 30, `أول اسم متأخر فوق ${limit}px بهامش`, J(first));
   check(third && third[1] < limit, `وثالث الأسماء كذلك`, J(third));
+  if (lead) check(await page.locator('.it-hero .it-chips').evaluate(e => getComputedStyle(e).rowGap) === '6px', 'وشارات لا تُضغط متقاربة، فلا تُنزل القائمة');
   check(/مهمة: دراسة السوق متأخرة 269 يوماً/.test(await T(page, '[data-slot="late"] .wp-row')), 'بالاسم والمدة', await T(page, '[data-slot="late"] .wp-row'));
   check(await over(page) <= 0, 'لا تمرير أفقي', String(await over(page)));
   const order = await page.$$eval('[data-slot]', xs => xs.map(x => x.dataset.slot).join());

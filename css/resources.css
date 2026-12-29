@@ -173,8 +173,8 @@ a.psn-all{ min-height:44px; color:var(--gold-ink); font-weight:700; }
 .mt-tasks .mt-row{ cursor:default; }
 
 @media (max-width:760px){
-  /* شارات مكدّسة بروابط: 44 بين الصف والصف */
-  .it-hero .it-chips:has([data-responsible]){ row-gap:20px; }
+  /* شارات مكدّسة تُضغط: 44 بين الصف والصف. وبلا ما يُضغط تبقى متقاربة، فتظهر أسماء المتأخر أعلى الشاشة */
+  .it-hero .it-chips:has(:is([data-responsible], [data-team], [data-follow]) :is(a, button), button[data-follow]){ row-gap:20px; }
   .it-hero.psn-hero:not([data-kind="concept"]){ display:flex; flex-flow:row wrap; gap:12px; align-items:flex-start; }
   .it-hero.psn-hero:not([data-kind="concept"]) .it-title{ padding-inline-end:0; }
   .psn-face{ width:60px; height:60px; font-size:1.15rem; border-width:2px; }
