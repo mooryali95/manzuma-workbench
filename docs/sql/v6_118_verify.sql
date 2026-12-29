@@ -10,6 +10,9 @@ SELECT
   has_function_privilege('service_role', 'public.wb_card_open(text)', 'EXECUTE') AND NOT has_function_privilege('authenticated', 'public.wb_card_open(text)', 'EXECUTE')
     AND NOT has_function_privilege('anon', 'public.wb_card_send(text,jsonb)', 'EXECUTE') AND has_function_privilege('authenticated', 'public.wb_card_members(text,jsonb)', 'EXECUTE')
     AND NOT has_function_privilege('authenticated', 'public.wb_card_write(text,text,text,jsonb,uuid)', 'EXECUTE') AS functions_ok,
+  has_function_privilege('authenticated', 'public.wb_card_ties(text)', 'EXECUTE') AND NOT has_function_privilege('anon', 'public.wb_card_ties(text)', 'EXECUTE') AS ties_ok,
+  position('reported_on' IN pg_get_functiondef('public.wb_snap_capture_core(text,text,text,text,text,jsonb,uuid,timestamptz)'::regprocedure)) > 0
+    AND NOT has_function_privilege('authenticated', 'public.wb_snap_capture_core(text,text,text,text,text,jsonb,uuid,timestamptz)', 'EXECUTE') AS snapshot_ok,
   (SELECT count(*) FROM pg_trigger WHERE NOT tgisinternal AND tgenabled <> 'D' AND ((tgname = 'wb_audit_trg' AND tgrelid IN ('public.wb_card_people'::regclass, 'public.wb_card_reqs'::regclass))
      OR tgname IN ('trg_wb_phases_done_on', 'trg_wb_card_req_lock'))) = 4 AS triggers_ok,
   NOT EXISTS (SELECT 1 FROM pg_publication_tables WHERE schemaname = 'public' AND tablename = 'wb_card_links') AS links_not_live,

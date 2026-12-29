@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 87 (غير المطبّق: 1). الكائنات: 367.
+الترحيلات: 87 (غير المطبّق: 1). الكائنات: 368.
 
 ## الدوال (FUNCTION)
 
@@ -80,6 +80,7 @@
 | `public.wb_card_seats(text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
 | `public.wb_card_send(text,jsonb)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
 | `public.wb_card_text(text,int,text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
+| `public.wb_card_ties(text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
 | `public.wb_card_undo(jsonb)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
 | `public.wb_card_view(text)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
 | `public.wb_card_write(text,text,text,jsonb,uuid)` | `v6_118_plan_cards.sql` «غير مطبّق» | — |
@@ -191,7 +192,7 @@
 | `public.wb_snap_append_only()` | `v6_85_snap_core.sql` | — |
 | `public.wb_snap_backfill_fin()` | `v6_90_snap_legacy_import.sql` | — |
 | `public.wb_snap_can_read(text,text,text)` | `v6_85_snap_core.sql` | — |
-| `public.wb_snap_capture_core(text,text,text,text,text,jsonb,uuid,timestamp with time zone)` | `v6_89_snap_events_schedule.sql` | — |
+| `public.wb_snap_capture_core(text,text,text,text,text,jsonb,uuid,timestamp with time zone)` | `v6_118_plan_cards.sql` «غير مطبّق» | `v6_89_snap_events_schedule.sql` |
 | `public.wb_snap_capture_fin(text,text,text,text)` | `v6_88_snap_finance_variance.sql` | — |
 | `public.wb_snap_capture_queued(text,text,text,text,timestamp with time zone,text)` | `v6_90_snap_legacy_import.sql` | — |
 | `public.wb_snap_capture(text,text,text,text)` | `v6_89_snap_events_schedule.sql` | `v6_85_snap_core.sql` |

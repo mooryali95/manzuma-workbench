@@ -24,6 +24,7 @@ for (const f of (await readdir(new URL('supabase/migrations', ROOT))).filter(f =
   if (f === 'v6_115_people_sharing.sql') await db.exec(await text('tests/sql/fixtures/people-seed.sql'));
   try { await db.exec(await text('supabase/migrations/' + f)); } catch { try { await db.exec('ROLLBACK'); } catch { /* */ } }
 }
+const CORE = Object.values((await db.query(`select prosrc from pg_proc where proname='wb_snap_capture_core'`)).rows[0])[0];
 const sql = await readFile(SQL, 'utf8');
 await db.exec(sql);
 const verify = (await db.exec(sql)).at(-1).rows[0];
@@ -282,7 +283,43 @@ for (const t of cases.refused) await no(db.query(`select wb_card_text($1,300,'x'
   await go([{ id: U(823), req: 'd2', name: 'دولة أ' }]); L = await rq('d2'); assert.deepEqual([L.filled, L.needed], [1, 2]);
   assert.deepEqual([await val('select count(*) from wb_individuals'), await val('select count(*) from wb_entities')], [inds, ents]); assert.ok(!/جهة أولى|دولة أ|خاصة/.test(JSON.stringify((await db.query(`select recs from wb_card_updates where item_id='kd'`)).rows))); await no(as(2, `select wb_card_members('dl','[]')`), /غير موجودة/); ok('القائمة تُعرض فوراً بلا مورد ولا جهة، وتكتمل بالعدد أو بقول صاحبها');
 }
+{
+  /* قبل الدمج والحذف: جوابان بلا أسماء، ولو كانت البطاقة خارج ما يراه السائل */
+  await db.exec(`insert into wb_individuals(id,name_ar) values('tie1','مربوط'),('tie2','حر'); insert into wb_items(id,name,entity_type,parent_id,card_type) values('kt','خطة ب2','مشروع','cb','project'); insert into wb_card_people(item_id,individual_id,role) values('kt','tie1','contributor');`);
+  await as(1, `select wb_card_link('new','tie1',current_date+30)`);
+  assert.equal(await as(2, `select count(*)::int from wb_card_people where individual_id='tie1'`), 0, 'المحرر لا يرى بطاقته'); assert.equal(await as(2, `select count(*)::int from wb_card_links_state() where person_id='tie1'`), 0);
+  assert.deepEqual(await as(2, `select wb_card_ties('tie1')`), { cards: true, link: true }); assert.deepEqual(await as(2, `select wb_card_ties('tie2')`), { cards: false, link: false });
+  await no(as(4, `select wb_card_ties('tie1')`), /42501/); assert.equal(await val(`select has_function_privilege('anon','public.wb_card_ties(text)','execute')`), false);
+  await as(1, `update wb_items set archived_at=now() where id='kt'`); await as(1, `select wb_card_link('stop','tie1')`); assert.deepEqual(await as(2, `select wb_card_ties('tie1')`), { cards: false, link: false }); ok('«يحدّث بطاقات» و«له رابط»: جوابان لمن يكتب، ولو كانت خارج صلاحيته');
+
+  /* «رابط لشخص» بتراجع واحد: الرابط الذي أنشأه الفعل يقف، ومن أضافه يُحذف إن لم يُستعمل */
+  await db.exec(`insert into wb_individuals(id,name_ar) values('ind_new1','مضاف أ'),('ind_new2','مضاف ب')`);
+  const flow = async (id) => { await db.query(`insert into wb_card_people(item_id,individual_id,role) values('k2',$1,'contributor')`, [id]); return as(1, `select wb_card_link('new',$1,current_date+30)`, [id]); };
+  const l1 = await flow('ind_new1'), l2 = await flow('ind_new2'), un = (id, l, made = true, n = 1) => as(n, 'select wb_card_undo($1)', [{ kind: 'person_link', person: id, link: l.id, made }]);
+  const gone = (id) => val('select deleted_at is not null from wb_individuals where id=$1', [id]), live = (id) => val(`select count(*)::int from wb_card_links where person_id=$1 and stopped_at is null`, [id]);
+  await no(un('ind_new1', l1, true, 2), /42501/); await un('ind_new1', l1); assert.equal(await gone('ind_new1'), false, 'بقيت له بطاقة'); assert.equal(await live('ind_new1'), 0);
+  await db.exec(`update wb_card_people set deleted_at=now() where individual_id in ('ind_new1','ind_new2')`);
+  await un('ind_new1', l1); await un('ind_new1', l1); assert.equal(await gone('ind_new1'), true, 'والإعادة آمنة');
+  const later = await as(1, `select wb_card_link('new','ind_new2',current_date+40)`); await un('ind_new2', l2); assert.equal(await live('ind_new2'), 1, 'رابط أحدث لا يقف'); assert.equal(await gone('ind_new2'), false);
+  await db.exec(`update wb_brands set owner_individual_id='ind_new2' where id='br1'`); await un('ind_new2', later); assert.equal(await gone('ind_new2'), false, 'مستعمل في مكان آخر'); await db.exec(`update wb_brands set owner_individual_id=null where id='br1'`);
+  await un('ind_new2', later, false); assert.equal(await gone('ind_new2'), false, 'لم يضفه الفعل'); ok('تراجع «رابط لشخص»: يوقف رابطه وحده، ويحذف من أضافه إن لم يُستعمل');
+
+  /* مجلس القائمة: حُذف أو دُمج ← يُختار غيره ولو أُكد فيه اسم، والتراجع يمر. والقائم المؤكد فيه يثبت، ومن لا يراه لا يغيّره */
+  await db.exec(`insert into wb_councils(id,name_ar,org_id) values('m1','مجلس مدموج','oa'),('m2','مجلس باقٍ','oa'); insert into wb_card_reqs(id,item_id,kind,title,council_id) values('rm1','k2','members','قائمة','m1'),('rb','k2','members','قائمة سرية','b');
+    insert into wb_card_entries(id,req_id,item_id,channel,state,name) values('${U(901)}','rm1','k2','office','proposed','عضو مدموج');`);
+  assert.equal((await as(1, `select wb_card_members('rm1',$1)`, [JSON.stringify([{ entry: U(901), name: 'عضو مدموج', title: null }])])).rows[0].ok, true);
+  const to = (n, id, c) => as(n, 'update wb_card_reqs set council_id=$2 where id=$1', [id, c]), at = (id) => val('select council_id from wb_card_reqs where id=$1', [id]);
+  await no(to(1, 'rm1', 'm2'), /أُكد أعضاء/);
+  await as(1, `select wb_merge_councils('m1','m2')`); await to(1, 'rm1', 'm2'); assert.equal(await at('rm1'), 'm2'); await to(1, 'rm1', 'm1'); assert.equal(await at('rm1'), 'm1', 'والتراجع يمر');
+  await no(to(2, 'rb', 'a'), /42501.*خارج صلاحيتك/); assert.equal(await at('rb'), 'b'); await to(1, 'rb', 'a'); assert.equal(await at('rb'), 'a'); ok('مجلس القائمة: المدموج يُستبدل ولو أُكد فيه، والقائم يثبت، والمخفي لا يُستبدل');
+
+  /* اللقطة: البلاغ في موعده ليس تأخراً */
+  await db.exec(`insert into wb_items(id,name,entity_type,parent_id) values('ks','عمل اللقطة','مشروع','ca'); insert into wb_project_phases(id,item_id,name_ar,start_date,end_date,status,reported_on) values
+    ('s1','ks','في موعدها',current_date-9,current_date-2,'in_progress',current_date-3),('s2','ks','بعد موعدها',current_date-9,current_date-4,'in_progress',current_date-3),('s3','ks','بلا بلاغ',current_date-9,current_date-2,'in_progress',null)`);
+  assert.equal((await as(1, `select wb_snap_capture('project','ks','لقطة')`)).rollup.phases_late, 2); ok('اللقطة: بلاغ في موعده لا يُعدّ متأخراً');
+}
 assert.equal(Number(await val(`select count(*) from wb_audit where err is not null`)), 0);
 const back2 = await readFile(new URL('docs/sql/v6_118_rollback.sql', ROOT), 'utf8');
-await db.exec(back2); assert.equal(Number(await val(`select count(*) from pg_proc where proname like 'wb\\_card\\_%'`)), 0); await db.exec(sql); ok('التراجع نظيف، والترحيل يعود بعده');
+await db.exec(back2); assert.equal(Number(await val(`select count(*) from pg_proc where proname like 'wb\\_card\\_%'`)), 0);
+assert.equal(await val(`select prosrc from pg_proc where proname='wb_snap_capture_core'`), CORE, 'ودالة اللقطة كما كانت'); await db.exec(sql); ok('التراجع نظيف، والترحيل يعود بعده');
 console.log('تم'); process.exit(0);
