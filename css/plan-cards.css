@@ -143,3 +143,6 @@
   .pu-switch .pu-seg{ white-space:nowrap; padding-inline:4px; }
   .pu-switch .pu-seg > span[aria-hidden]{ display:none; }
 }
+@media screen and (max-width:760px) and (pointer:coarse){
+  .plc-line a, .plc-ent a, .plc-ok a, .plc-err a{ display:inline-flex; align-items:center; min-height:var(--tap); }
+}
