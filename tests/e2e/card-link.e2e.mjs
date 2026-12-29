@@ -144,7 +144,7 @@ for (const width of [390, 360]) {
   /* ─── أرسل الكل: يسمّي ما يُسجَّل «لا جديد»، ولا يمس ما حُدّث ─── */
   S.w.cards[0].mine_at = null; await pg.reload(); await tap(/أرسل الكل/); await has(/تُسجَّل «لا جديد» براند النخلة/); await has(/فلا تتغير مبادرة السدرة/); await check('11-confirm');
   /* الرد الضائع: وصل في الخادم وانقطع الرد */
-  quietNet = true; S.mode = 'lost'; await tap('أرسل', { exact: true }); await has(/لم يُرسل\. ما كتبته محفوظ في جوالك/); await check('12-failed'); const k1 = last().key; assert.deepEqual(last().cards.map(c => [c.id, Object.keys(c).length]), [['k1', 1], ['k2', 3]]);
+  quietNet = true; S.mode = 'lost'; await tap('أرسل', { exact: true }); await has(/لم يُرسل\. ما كتبته محفوظ في جوالك/); await check('12-failed'); const k1 = last().key; assert.deepEqual(last().cards.map(c => [c.id, Object.keys(c).length]), [['k1', 1], ['k2', 2]]);
   await tap('أعد الإرسال'); await has(/أعد الإرسال/); await pg.reload(); await has(/لا اتصال الآن/); assert.ok(!(await main()).includes('سالم'), 'لا اسم بلا فتح'); S.mode = 'ok'; await tap('أعد المحاولة'); await has(/لم يُرسل\. ما كتبته/);
   const ups = S.w.cards[1].updates.length; await tap('أعد الإرسال'); await has(/وصل تحديثك/); assert.equal(last().key, k1, 'الجسم نفسه بمفتاحه'); assert.equal(S.w.cards[1].updates.length, ups, 'لم يُحفظ مرتين'); quietNet = false;
   ok(`${width}: الرد الضائع يُعاد بالمفتاح نفسه بعد تحميل الصفحة ولا يُحفظ مرتين`);
@@ -160,6 +160,12 @@ for (const width of [390, 360]) {
   await tap('عُد إلى بطاقاتي'); await tap('اكتب تحديث براند النخلة'); await T('#done').fill('اتصل ٠٥٠١٢٣٤٥٦٧'); await tap('أرسل التحديث'); await has(/لا تكتب رقم جوال أو بريداً في «تم»/); assert.equal(S.bodies.length, n0 + 1, 'لا يصل إلى الخادم'); await T('#done').fill('سليم'); S.mode = 'refuse'; await tap('أرسل التحديث'); await has(/لا تكتب رقم جوال/); assert.equal(await T('#done').inputValue(), 'سليم');
   await pg.goBack(); await tap('افتح بطاقة براند النخلة'); await tap(/قائمة الجهات/); await T('#f-name').fill('جهة ثانية'); await tap('أضف واكتب التالي'); S.mode = 'stale'; await tap(/أرسل القائمة/); await has(/سقط من مسودتك سطر واحد/); await tap(/اكتب تحديث براند النخلة/); assert.equal(await T('#done').inputValue(), 'سليم', 'بقي ما له مكان');
   await tap('أرسل التحديث'); await has(/وصل تحديثك/);
+
+  /* ─── اكتملت القائمة: المقاعد كلها مؤكدة، وما زاد يختار منه المكتب ─── */
+  const full = S.w.cards[0].reqs[0], was = { ...full }; Object.assign(full, { filled: 6, fixed: 6, entries: Array.from({ length: 6 }, (_, i) => ({ id: `20000000-0000-4000-8000-00000000000${i}`, mine: true, state: 'confirmed', name: `عضو المثال ${'أبجدهو'[i]}`, title: 'عضو', stage: 'agreed', seat: 'accepted' })) });
+  await pg.reload(); await tap('افتح بطاقة براند النخلة'); await has(/اكتملت الأسماء/); await tap(/أعضاء المجلس التأسيسي/); await has(/6 من 6 مقاعد/); assert.equal(await T('.seats .f').count(), 6); await check('17-members-full');
+  await T('#f-name').fill('اسم زائد'); await tap('أضف واكتب التالي'); await has(/الأسماء أكثر من المقاعد\. المكتب يختار/); await tap('أرسل القائمة'); await has(/وصل تحديثك/); assert.deepEqual(card(last(), 'k1').entries.map(e => e.name), ['اسم زائد']);
+  Object.assign(full, was); ok(`${width}: القائمة المكتملة: 6 من 6، والاسم الزائد يصل والمكتب يختار`);
 
   /* ─── لست فلاناً، والموقوف والمنتهي (جواب واحد) ─── */
   await tap('عُد إلى بطاقاتي'); await tap(/لست سالم التجريبي/); await check('14-wrong'); await tap(/لست المقصود/); await has(/وصل بلاغك/); assert.equal(last().wrong, true); await pg.goBack();
