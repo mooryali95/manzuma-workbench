@@ -69,6 +69,7 @@ export function restorePlan(snap = {}) {
   steps.push({ table: 'individuals' }, { table: 'entities' }, { table: 'workshops' });
   return steps;
 }
-/* resource_orgs قبل council_seats: مشغّل المقعد المثبت يكتب انتماءً (v6_115)، فيسبقه المستعاد. وperson_accounts بعد الأفراد وإدراج وحده */
+/* resource_orgs قبل council_seats: مشغّل المقعد المثبت يكتب انتماءً (v6_115)، فيسبقه المستعاد. وما كان قبل المقعد ليس في النسخة:
+   انتماء ضاع صفه ثم استُعيد يُعد مكتوباً بيد المالك، فلا ينتهي مع المقعد. وperson_accounts بعد الأفراد وإدراج وحده */
 /* req_templates قبل council_reqs (template_id)، وbrand_relation_kinds قبل brand_orgs (relation_kind) */
 export const RESTORE_AFTER = ['person_accounts', 'resource_orgs', 'council_seats', 'council_terms', 'council_orgs', 'req_templates', 'council_reqs', 'brand_relation_kinds', 'brand_orgs', 'brand_stages', 'affiliation_log', 'item_links', 'annual_plans', 'annual_targets', 'annual_links'];

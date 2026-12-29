@@ -96,6 +96,28 @@ test('«تراجع» عن المقعد (wb_seat_undo): ما كان قبله با
   await A.update('resource_orgs', id, { deleted_at: 'x' }); await A.update('resource_orgs', id, { deleted_at: null }); assert.equal(aff(), 'internal');
   await A.update('council_seats', 's1', { status: 'proposed' }); assert.equal(aff(), null);
 });
+test('«تراجع» لا يزيل انتماءً اعتمد عليه تثبيت لاحق، واستعادة مجلس تعيد ما أنهاه حذفه وحده', async () => {
+  const row = () => (raw().resource_orgs || []).find(x => x.individual_id === 'p1' && !x.deleted_at), aff = () => row()?.affiliation ?? null;
+  const seat = (id, c) => A.create('council_seats', { id, council_id: c, seat_no: 1, individual_id: 'p1', status: 'confirmed' }), st = (id, status) => A.update('council_seats', id, { status }), trash = (c, on) => A.update('councils', c, { deleted_at: on ? 'x' : null });
+  seed(); as('own'); await seat('s1', 'c1'); await seat('s2', 'c2'); await st('s1', 'proposed');
+  assert.equal(await A.seatUndo('c1', 'p1'), false); assert.equal(aff(), 'internal'); await st('s2', 'proposed'); assert.equal(aff(), null);
+  /* آلي: ينتهي بالحذف ويعود بالاستعادة، ولو جاء مقعد آخر وذهب بينهما */
+  await st('s1', 'confirmed'); await trash('c1', true); assert.equal(aff(), null); await st('s2', 'confirmed'); await st('s2', 'proposed'); await trash('c1', false); assert.equal(aff(), 'internal');
+  /* أزاله المالك ومقعداه قائمان: لا يعود */
+  await st('s2', 'confirmed'); const id = row().id; await A.update('resource_orgs', id, { deleted_at: 'x' }); await trash('c1', true); await trash('c1', false); assert.equal(aff(), null);
+  /* جعله المالك خارجياً: يبقى خارجياً */
+  await A.update('resource_orgs', id, { deleted_at: null }); await A.update('resource_orgs', id, { affiliation: 'external' }); const n = raw().affiliation_log.length;
+  await trash('c1', true); await trash('c1', false); assert.equal(aff(), 'external'); assert.equal(raw().affiliation_log.length, n, 'بلا سطر سجل');
+  /* صار داخلياً بالمقعد بعد أن كان خارجياً: يعود خارجياً بالحذف وداخلياً بالاستعادة */
+  await st('s2', 'proposed'); await st('s1', 'proposed'); await st('s1', 'confirmed'); await trash('c1', true); assert.equal(aff(), 'external'); await trash('c1', false); assert.equal(aff(), 'internal');
+  await A.remove('councils', 'c1'); assert.equal(aff(), 'external', 'والحذف النهائي ينهيه');
+});
+test('مهمة تُحفظ وعملها بلا مجلس لا تحمل اسم اجتماع: يشاركها عودة المجلس بلا مرور بالحارس', async () => {
+  seed(); as('own'); await A.update('products', 'w', { follow_council_id: 'c1' }); await A.update('products', 'w', { follow_council_id: null });
+  await A.create('tasks', { id: 'wt', title: 'أ', link_level: 'item', link_id: 'w', follow_work: true, alts: [{ label: 'سري' }], history: [{ text: 'من اجتماع MI: سري', mi_meeting: 'm' }] });
+  await A.update('products', 'w', { follow_council_id: 'c1' }); const t = raw().tasks[0];
+  assert.deepEqual([t.follow_council_id, t.alts, t.history], ['c1', null, [{ text: 'من اجتماع', mi_meeting: 'm' }]]);
+});
 test('مهمة تنتظر عودة مجلس عملها: حذفها ثم «تراجع» لا يضيع انتظارها', async () => {
   seed(); as('own'); await A.update('products', 'w', { follow_council_id: 'c1' }); const T = { id: 'f', title: 'أ', link_level: 'item', link_id: 'w', follow_work: true };
   await A.create('tasks', T); await A.update('products', 'w', { follow_council_id: null });

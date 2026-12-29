@@ -273,3 +273,79 @@ async function fresh() {
   ok('ما كُتب بغياب v6_115 يبقى محجوباً بعد إعادته');
   await db.close();
 }
+
+/* ─── 5) المراجعة الثانية: «تراجع» لا يزيل ما اعتمد عليه تثبيت لاحق، واستعادة المجلس، ومهمة تنتظر، ومجلس محذوف، وسرعة السجل ─── */
+{
+  const { db, val, x, q } = await fresh();
+  await db.exec(sql);
+  const m = (p, o) => val(`select coalesce((select r.affiliation||':'||coalesce(m.prev,'-') from wb_resource_orgs r left join wb_resource_orgs_prev m on m.id=r.id where r.individual_id=$1 and r.org_id=$2 and r.deleted_at is null),'none')`, [p, o]);
+  const seat = (n, id, c, no, p) => x(n, `insert into wb_council_seats(id,council_id,seat_no,individual_id,status) values('${id}','${c}',${no},'${p}','confirmed')`);
+  const undo = (n, c, p) => q(n, `select wb_seat_undo('${c}','${p}')`), st = (n, id, s) => x(n, `update wb_council_seats set status='${s}' where id='${id}'`), trash = (c, on) => x(1, `update wb_councils set deleted_at=${on ? 'now()' : 'null'} where id='${c}'`);
+  /* seats-1: محرر a يثبّت، ثم المالك يثبّت في a2، ثم يتراجع المحرر */
+  await seat(2, 'k1', 'a', 1, 'q'); await seat(1, 'k2', 'a2', 1, 'q'); await st(2, 'k1', 'proposed');
+  assert.deepEqual([await undo(2, 'a', 'q'), await m('q', 'oa')], ['(f)', 'internal:none'], 'المقعد اللاحق يبقيه داخلياً');
+  await st(1, 'k2', 'proposed'); assert.equal(await m('q', 'oa'), 'none', 'وينتهي مع آخر مقعد');
+  await st(2, 'k1', 'confirmed'); await st(2, 'k1', 'proposed'); await st(2, 'k1', 'confirmed'); assert.equal(await undo(2, 'a', 'q'), '(t)', 'والمنفرد يُتراجع عنه كما كان'); await st(2, 'k1', 'proposed');
+  ok('«تراجع» عن تثبيت لا يزيل انتماءً يعتمد عليه تثبيت لاحق في الكيان');
+
+  /* seats-2: حذف المجلس ثم استعادته */
+  assert.deepEqual([await m('x', 'ob'), await m('gone', 'oa')], ['external:-', 'none']);
+  const logs = () => val(`select count(*) from wb_affiliation_log where subject_id in ('x','gone')`), n0 = await logs();
+  await trash('b', true); await trash('b', false); await trash('a2', true); await trash('a2', false);
+  assert.deepEqual([await m('x', 'ob'), await m('gone', 'oa'), await logs()], ['external:-', 'none', n0], 'ما اختاره المالك يبقى، بلا سطر سجل');
+  await st(2, 'k1', 'confirmed'); await trash('a', true); assert.equal(await m('q', 'oa'), 'none');
+  await trash('a', false); assert.equal(await m('q', 'oa'), 'internal:none', 'والآلي يعود');
+  await st(5, 's8', 'proposed'); await st(5, 's8', 'confirmed'); await trash('b', true); assert.equal((await m('x', 'ob')).split(':')[0], 'external');
+  await trash('b', false); assert.equal(await m('x', 'ob'), 'internal:external');
+  /* أثناء الحذف: مقعد آخر جاء وذهب لا يُنسي ما ينتظر؛ وما أزاله المالك وله مقعدان لا يعود */
+  await trash('a', true); await st(1, 'k2', 'confirmed'); await st(1, 'k2', 'proposed'); assert.equal(await m('q', 'oa'), 'none');
+  await trash('a', false); assert.equal(await m('q', 'oa'), 'internal:none');
+  await st(1, 'k2', 'confirmed'); await x(1, `update wb_resource_orgs set deleted_at=now() where individual_id='q'`);
+  await trash('a', true); await trash('a', false); assert.equal(await m('q', 'oa'), 'none', 'أزاله المالك ومقعداه قائمان');
+  await x(1, `update wb_resource_orgs set deleted_at=null where individual_id='q'`); assert.equal(await m('q', 'oa'), 'internal:none');
+  /* النقل إلى كيان آخر والعودة كما كان: يجعله داخلياً حيث صار المجلس */
+  await x(1, `update wb_councils set org_id='ob' where id='a'`); assert.equal(await m('q', 'ob'), 'internal:none'); await x(1, `update wb_councils set org_id='oa' where id='a'`);
+  assert.deepEqual([await m('q', 'ob'), await m('q', 'oa')], ['none', 'internal:none']);
+  /* التراجع عن الترحيل والمجلس محذوف: ما أنهاه الحذف لا يمنع عودته */
+  await st(1, 'k2', 'proposed'); await trash('a', true); assert.equal(await m('q', 'oa'), 'none');
+  await db.exec(await text('docs/sql/v6_115_rollback.sql')); await db.exec(sql);
+  await trash('a', false); assert.equal(await m('q', 'oa'), 'internal:none');
+  assert.equal(Number(await val('select count(*) from wb_audit where err is not null')), 0);
+  ok('استعادة مجلس محذوف تعيد ما أنهاه حذفه وحده، ولا تغيّر ما اختاره المالك');
+
+  /* log-privacy-2: مهمة تُحفظ وعملها بلا مجلس */
+  await x(2, `update wb_items set follow_council_id='a' where id='wa'`); await x(2, `update wb_items set follow_council_id=null where id='wa'`);
+  await x(3, `insert into wb_tasks(id,title,link_level,link_id,follow_work,history,alts) values('wt','x','item','wa',true,'[{"text":"من اجتماع MI: تسريح الفريق","mi_meeting":"m9"}]','[{"label":"مكان سري"}]')`);
+  assert.equal(await q(2, `select id from wb_tasks where id='wt'`), '-');
+  await x(2, `update wb_items set follow_council_id='a' where id='wa'`);
+  assert.deepEqual((await db.query(`select follow_council_id c, history, alts from wb_tasks where id='wt'`)).rows[0], { c: 'a', history: [{ text: 'من اجتماع', mi_meeting: 'm9' }], alts: null });
+  ok('مهمة تنتظر عودة مجلس عملها لا تحمل اسم اجتماع ولا مكاناً مقترحاً');
+
+  /* log-privacy-3: مجلس في المحذوفات، ومن أرسل إلى فرده هو */
+  const cards = async (row) => { await db.query(`select set_config('request.jwt.claims','{"role":"authenticated","sub":"${uid(1)}"}',false)`); await db.exec('set role authenticated');
+    try { return (await db.query(`select x from wb_audit_events('{}'::jsonb,null,null,null,200) x`)).rows.map(r => r.x).filter(c => c.table === 'wb_tasks' && (row ? c.row === row : c.hidden)); } finally { await db.exec('reset role'); } };
+  await x(1, `insert into wb_person_accounts(individual_id,user_id) values('p','${uid(7)}')`);
+  await x(5, `insert into wb_tasks(id,title,follow_council_id) values('tc','عام','b')`); assert.equal((await cards('tc')).length, 1);
+  await trash('b', true); await x(5, `update wb_tasks set title='كُتب والمجلس محذوف' where id='tc'`);
+  assert.deepEqual([await q(1, `select id from wb_tasks where id='tc'`), (await cards('tc')).length], ['-', 0], 'لا يقرؤها المالك، ولا يظهر نصها في السجل');
+  await trash('b', false); let e = await cards('tc'); assert.equal(e.length, 2);
+  assert.deepEqual(e[0].d.title, [null, '[لا يُسجَّل نصه]'], 'وما كُتب والمجلس محذوف يبقى محجوباً بعد استعادته'); assert.deepEqual(e[1].d.title, [null, 'عام'], 'وما كُتب وهي مشاركة يُقرأ');
+  await x(5, `update wb_tasks set title='بعد العودة' where id='tc'`); assert.equal((await cards('tc'))[0].d.title[1], 'بعد العودة');
+  await x(7, `insert into wb_tasks(id,title,assignee_individual_id,share_person_id) values('me7','خاصة بي وحدي','p','p')`);
+  assert.deepEqual([await q(1, `select id from wb_tasks where id='me7'`), (await cards('me7')).length], ['-', 0]); assert.ok(!JSON.stringify(await cards()).includes('خاصة بي'));
+  await x(3, `insert into wb_tasks(id,title,assignee_individual_id,share_person_id,follow_council_id) values('both','بالطريقين','p','p','a')`); assert.equal((await cards('both')).length, 1, 'المشاركة بالطريقين حدث واحد لا اثنان');
+  ok('مهمة مجلسها محذوف أو أرسلها كاتبها إلى نفسه: خاصة في السجل، وكل نسخة بحكمها وقت كتابتها');
+
+  /* log-privacy-1: القراءة الثامنة على الاتصال نفسه بسرعة خطة مخصصة (بلا الإصلاح: نحو 20 ضعفاً) */
+  await db.exec(`insert into wb_tasks(id,title,owner_id,follow_council_id) select 'm'||g,'مهمة '||g,'${uid(3)}',case when g<=1000 then 'a' end from generate_series(1,6000) g;
+    update wb_tasks set title=title||' ٢' where id like 'm%'; update wb_tasks set title=title||' ٣' where id like 'm%'; update wb_audit set at=at-(id%300)*interval '1 day'; analyze;`);
+  await db.query(`select set_config('request.jwt.claims','{"role":"authenticated","sub":"${uid(1)}"}',false)`); await db.exec('set role authenticated');
+  const year = JSON.stringify({ from: new Date(Date.now() - 365 * 864e5).toISOString() }), one = async () => { const t = performance.now(); await db.query('select wb_audit_summary($1::jsonb)', [year]); return performance.now() - t; };
+  await db.exec('set plan_cache_mode=force_custom_plan'); await one(); const best = await one(); await db.exec('reset plan_cache_mode');
+  const ms = []; for (let i = 0; i < 8; i++) ms.push(await one());
+  await db.exec('reset role');
+  assert.ok(Math.min(...ms.slice(5)) < 6 * best, `القراءة المتكررة لا تبطؤ: ${Math.round(best)} ثم ${ms.map(Math.round).join(' ')}`);
+  assert.deepEqual(await val(`select proconfig from pg_proc where oid='public.wb_audit_rows(jsonb)'::regprocedure`), ['search_path=public', 'plan_cache_mode=force_custom_plan']);
+  ok('سرعة «سجل المنصة» لا تتغير بعد القراءة الخامسة على الاتصال نفسه');
+  await db.close();
+}

@@ -74,7 +74,7 @@ export function guardTask(s, row, prev, c) {
       && !(n.link_level === 'item' && (s.project_phases || []).some(p => same(p.id, n.phase_id) && same(p.item_id, n.link_id)))) {
     if (moved && same(n.phase_id, prev.phase_id)) n.phase_id = null; else deny('المرحلة ليست من مراحل هذا العمل', '23514');
   }
-  if (n.share_person_id != null || n.follow_council_id != null) { n.alts = null; if (Array.isArray(n.history)) n.history = n.history.map(neutral); }
+  if (n.share_person_id != null || n.follow_council_id != null || n.follow_work) { n.alts = null; if (Array.isArray(n.history)) n.history = n.history.map(neutral); }
   return n;
 }
 /* مرآة wb_tasks_next_for_writer: تالية المتكررة لكاتبها حين ينجزها غيره */
@@ -121,21 +121,27 @@ export function logOrg(s, row, prev, reason = null) {
 }
 /* seat_prev هنا وحده مرآة جدول wb_resource_orgs_prev، ولا يقرؤه أحد من المتصفح: لا تعتمد عليه واجهة.
    ما غيّره المالك بيده لا يعيده انتهاء المقعد؛ وتعديل السعة، أو الإزالة ثم «تراجع»، لا يغيّر الأصل */
-const FORGET = { seat_prev: null, seat_by: null, seat_at: null };
+const FORGET = { seat_prev: null, seat_by: null, seat_at: null, seat_ended: null };
 export const handOrg = (row, prev) => (row.affiliation === prev.affiliation || !prev.seat_prev ? row : { ...row, ...FORGET });
-/* المثبتون الآن: فرد في مجلس من كيان (المجلس المؤرشف باقٍ، والمحذوف لا) */
+/* المثبتون الآن: فرد في مجلس من كيان (المجلس المؤرشف باقٍ، والمحذوف off لا يُعد، ويُحفظ لأجل استعادته) */
 export function confirmedOf(s) {
-  const org = new Map((s.councils || []).filter(c => !c.deleted_at && c.org_id != null).map(c => [S(c.id), S(c.org_id)]));
+  const org = new Map((s.councils || []).filter(c => c.org_id != null).map(c => [S(c.id), S(c.org_id)])), trashed = new Set((s.councils || []).filter(c => c.deleted_at).map(c => S(c.id)));
   return (s.council_seats || []).filter(x => !x.deleted_at && x.status === 'confirmed' && x.individual_id != null && org.has(S(x.council_id)))
-    .map(x => ({ p: S(x.individual_id), o: org.get(S(x.council_id)), k: `${x.individual_id}|${x.council_id}|${org.get(S(x.council_id))}` }));
+    .map(x => ({ p: S(x.individual_id), o: org.get(S(x.council_id)), off: trashed.has(S(x.council_id)), k: `${x.individual_id}|${x.council_id}|${org.get(S(x.council_id))}` }));
 }
-/* بعد كل كتابة على المقاعد أو المجالس: من ثُبّت صار داخلياً في كيان مجلسه، ومن انتهى آخر مقاعده فيه عاد إلى ما كان */
+/* بعد كل كتابة على المقاعد أو المجالس: من ثُبّت صار داخلياً في كيان مجلسه، ومن انتهى آخر مقاعده فيه عاد إلى ما كان.
+   واستعادة مجلس تعيد ما أنهاه حذفه وحده: من جعله المالك خارجياً أو أزاله ومقعده قائم يبقى كما اختار */
 export function syncAffiliation(s, before, me = null) {
-  const after = confirmedOf(s), had = new Set(before.map(x => x.k)), has = new Set(after.map(x => x.k)), rows = (s.resource_orgs ??= []);
-  for (const x of before) if (!has.has(x.k) && !after.some(y => y.p === x.p && y.o === x.o)) seatRestore(s, x.p, x.o);
+  const now_ = confirmedOf(s), after = now_.filter(x => !x.off), rows = (s.resource_orgs ??= []);
+  const had = new Set(before.filter(x => !x.off).map(x => x.k)), was = new Set(before.map(x => x.k)), has = new Set(after.map(x => x.k)), any = new Set(now_.map(x => x.k));
+  for (const x of before) if (!(x.off ? any : has).has(x.k) && !after.some(y => y.p === x.p && y.o === x.o)) seatRestore(s, x.p, x.o);
   for (const x of after) if (!had.has(x.k)) {
-    const r = liveOrg(s, x.p, x.o), id = `ro:${x.o}:${x.p}`, mark = (seat_prev) => ({ affiliation: 'internal', seat_prev, seat_by: me, seat_at: now(), deleted_at: null });
-    if (r) { if (r.affiliation === 'external') putOrg(s, r, mark('external')); continue; }
+    const r = liveOrg(s, x.p, x.o), id = `ro:${x.o}:${x.p}`, mark = (seat_prev) => ({ affiliation: 'internal', seat_prev, seat_by: me, seat_at: now(), seat_ended: null, deleted_at: null });
+    if (was.has(x.k)) {   /* استُعيد مجلسه */
+      const all = rows.filter(y => same(y.individual_id, x.p) && same(y.org_id, x.o));
+      if (all.length && !(r ? r.seat_prev : all.some(y => y.seat_ended && y.seat_prev === 'none'))) continue;
+    }
+    if (r) { if (r.affiliation === 'external') putOrg(s, r, mark('external')); else if (r.seat_prev) r.seat_by = null; continue; }   /* داخلي بمقعد آخر: لا يزيله «تراجع» عن الأول */
     const old = rows.find(y => y.id === id);
     if (old) putOrg(s, old, mark('none'));
     else { const n = { id, org_id: x.o, individual_id: x.p, ...mark('none'), created_at: now(), updated_at: now() }; rows.push(n); logOrg(s, n, null); }
@@ -143,11 +149,11 @@ export function syncAffiliation(s, before, me = null) {
 }
 const liveOrg = (s, p, o) => (s.resource_orgs || []).find(r => !r.deleted_at && same(r.individual_id, p) && same(r.org_id, o));
 const putOrg = (s, r, patch) => { const prev = { ...r }; Object.assign(r, patch, { updated_at: now() }); logOrg(s, r, prev); };
-/* wb_seat_restore */
+/* wb_seat_restore: يعيد ما كان وينسى، إلا إن بقي له مقعد في مجلس محذوف من الكيان */
 function seatRestore(s, p, o) {
-  const r = liveOrg(s, p, o);
+  const r = liveOrg(s, p, o), keep = confirmedOf(s).some(x => x.off && same(x.p, p) && same(x.o, o));
   if (r?.seat_prev === 'none') putOrg(s, r, { deleted_at: now() }); else if (r?.seat_prev === 'external') putOrg(s, r, { affiliation: 'external' });
-  for (const x of s.resource_orgs || []) if (same(x.individual_id, p) && same(x.org_id, o) && x.seat_prev) Object.assign(x, FORGET);
+  for (const x of s.resource_orgs || []) if (same(x.individual_id, p) && same(x.org_id, o) && x.seat_prev) Object.assign(x, keep && x === r ? { seat_by: null, seat_ended: true } : FORGET);
 }
 /* wb_seat_undo: ما كتبه المستخدم نفسه للتو يعود كما كان، ولو بقي مقعد مثبت */
 export function seatUndo(s, councilId, personId, c) {

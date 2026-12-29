@@ -20,8 +20,8 @@ ALTER TABLE public.wb_tasks DROP CONSTRAINT wb_tasks_source_chk, ADD CONSTRAINT 
 ALTER TABLE public.wb_items DROP CONSTRAINT IF EXISTS wb_items_team_chk, DROP COLUMN responsible_id, DROP COLUMN team_ids,
   DROP COLUMN follow_council_id, DROP COLUMN follow_prev_id;
 ALTER TABLE public.wb_councils DROP COLUMN members_see_tasks; ALTER TABLE public.wb_individuals DROP COLUMN job_title;
--- ما أنشأه المقعد يُحذف لا يُختم: ختمه يمنع الترحيل من إعادته إن طُبّق ثانية. وما أزاله المالك بيده يبقى مزالاً
-DELETE FROM public.wb_resource_orgs r USING public.wb_resource_orgs_prev m WHERE m.id = r.id AND m.prev = 'none' AND r.deleted_at IS NULL;
+-- ما أنشأه المقعد يُحذف لا يُختم: ختمه يمنع الترحيل من إعادته إن طُبّق ثانية. وكذلك ما أنهاه حذف مجلسه (ended)، فيعود إن استُعيد المجلس. وما أزاله المالك بيده يبقى مزالاً
+DELETE FROM public.wb_resource_orgs r USING public.wb_resource_orgs_prev m WHERE m.id = r.id AND m.prev = 'none' AND (r.deleted_at IS NULL OR m.ended);
 UPDATE public.wb_resource_orgs r SET affiliation = 'external' FROM public.wb_resource_orgs_prev m WHERE m.id = r.id AND m.prev = 'external' AND r.deleted_at IS NULL;
 DROP TABLE public.wb_resource_orgs_prev;
 DROP TABLE public.wb_person_contacts, public.wb_person_accounts;
