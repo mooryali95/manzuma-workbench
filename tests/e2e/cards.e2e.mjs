@@ -405,6 +405,15 @@ steps.l = async () => {
   await f.locator('[data-d="done"]').fill('كتابة'); await cards(page, 'office_send', 'fail', 600); await f.locator('[type=submit]').click(); await page.waitForTimeout(200); check(await f.evaluate(e => e.inert) && (await text(f.locator('[type=submit]'))) === 'جارٍ الحفظ…', 'النموذج مقفل حتى يصل الرد');
   await page.waitForTimeout(900); check(!(await f.evaluate(e => e.inert)) && await f.locator('[data-d="done"]').inputValue() === 'كتابة', 'وإن فشل بقي ما كُتب وفُتح'); await ctx.close();
 };
+steps.r = async () => {
+  const { page, ctx } = await open(), f = page.locator('[data-form="w3"]'), start = () => card(page, 'w3').locator('[data-a="form"]').click();
+  await start(); await f.locator('[data-r="r6"]').check(); await f.locator('[type=submit]').click(); await page.waitForTimeout(900);
+  await start(); check(await f.locator('[data-r="r6"]').isChecked(), 'العلامة المسجلة تظهر'); await f.locator('[data-r="r6"]').uncheck(); await f.locator('[value="yes"]').check(); await page.waitForTimeout(300);
+  check(!(await f.locator('[data-r="r6"]').isChecked()), 'أزالها ثم أعيد الرسم: تبقى مزالة'); await ctx.close();
+  const b = await open(), h = b.page.locator('[data-person="p1"] > header'); await h.locator('[data-a="link-new"]').click(); await pressOk(b.page, 700);
+  await b.page.evaluate(() => { const c = navigator.clipboard; c.write = c.writeText = () => Promise.reject(new DOMException('Write permission denied.', 'NotAllowedError')); });
+  await h.locator('[data-a="copy"]').click(); await b.page.waitForTimeout(500); const t = await toastsOf(b.page) + await b.page.locator('.modal').innerText(); check(!/denied/i.test(t) && /المتصفح منع النسخ/.test(t), 'رفض الحافظة يُقال بالعربية', t.slice(0, 200)); await b.ctx.close();
+};
 steps.m = async () => {
   const { page, ctx } = await open();   /* النافذة لا تُغلق برفض */
   await page.locator('[data-a="gate-back"]').first().click(); await page.locator('#modal-reason').fill('اتصل بي 0551234567'); await pressOk(page, 400);
