@@ -50,9 +50,11 @@ jobs:
         run: supabase functions deploy mi-proxy --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: نشر workshop-analyze (تحليل الورش؛ يتحقق من الجلسة وحق الكتابة بنفسه)
         run: supabase functions deploy workshop-analyze --no-verify-jwt --yes --project-ref "$PROJECT_REF"
+      - name: نشر card (رابط صاحب البطاقة؛ يتحقق من رمز الرابط في القاعدة)
+        run: supabase functions deploy card --no-verify-jwt --yes --project-ref "$PROJECT_REF"
       - name: التحقق من أن الدوال تعمل
         run: |
-          for f in planner-sync brief-mailer plan-edit planner-sso invite push-send ruya-sync mi-proxy workshop-analyze; do
+          for f in planner-sync brief-mailer plan-edit planner-sso invite push-send ruya-sync mi-proxy workshop-analyze card; do
             code=$(curl -s -o /dev/null -w '%{http_code}' -X OPTIONS "https://$PROJECT_REF.supabase.co/functions/v1/$f")
             echo "$f → $code"
             if [ "$code" = "404" ]; then echo "::error::$f لم تُنشر"; exit 1; fi

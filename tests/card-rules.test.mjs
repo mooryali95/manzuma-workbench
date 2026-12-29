@@ -83,6 +83,7 @@ test('البوابة التي في اليد، وما عليه، وما بعده�
   assert.deepEqual([n.gate.id, n.due.map(x => x.id), n.next.text, n.next.when], ['a', ['1'], 'الموعد', 'فبراير']);
   card.gates[0].reported_on = '2027-01-05'; n = R.cardNow(card, '2027-01-05'); assert.equal(n.gate.id, 'b'); assert.deepEqual(n.due.map(x => x.id), ['1', '2']); assert.equal(n.next, null);
   assert.equal(R.planNext(card, '2027-01-05'), 'قائمة');
+  card.gates[0].reported_on = null; card.reqs[1].entries = [{ state: 'returned', mine: true }]; assert.deepEqual(R.cardNow(card, '2027-01-05').due.map(x => x.id), ['1', '2'], 'المُعاد عليه الآن ولو كان لبوابة قادمة');
   assert.deepEqual(R.cardNow({}, '2027-01-05'), { gate: null, state: null, due: [], next: null });
 });
 

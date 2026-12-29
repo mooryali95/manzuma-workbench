@@ -108,7 +108,8 @@ export const kindOf = (k) => Object.hasOwn(KINDS, k ?? '') ? KINDS[k] : TEXT;
 export const reqStatus = (req, gate = null) => kindOf(req.kind).status(req, gate);
 export const reqComplete = (req) => kindOf(req.kind).complete(req);
 /* هل بقي على صاحب البطاقة شيء فيه؟ ما أرسله وينتظر المكتب ليس عليه */
-export const reqOpen = (req) => rowsOf(req, 'returned').some(e => e.mine !== false) || kindOf(req.kind).open(req);
+const backed = (req) => rowsOf(req, 'returned').some(e => e.mine !== false);   /* أعاده المكتب إليه: عليه الآن ولو كان لبوابة قادمة */
+export const reqOpen = (req) => backed(req) || kindOf(req.kind).open(req);
 /* سطور المطلوب كما ستكون بعد المسودة: ما وصل، وعليه ما كُتب ولم يُرسل (local) */
 export function reqRows(req, draft) {
   const mine = Object.entries(draft?.entries || {}).filter(([, e]) => e.req === req.id && !('closed' in e)), by = new Map(mine);
@@ -121,7 +122,7 @@ export function cardNow(card, today) {
   const gates = card.gates || [], reqs = card.reqs || [];
   const left = gates.filter(g => g.status !== 'completed');
   const gate = left.find(g => !g.reported_on) || left[0] || null, at = gates.indexOf(gate);
-  const now = (r) => { const i = gates.findIndex(g => g.id === r.gate); return i < 0 || !gate || i <= at; };
+  const now = (r) => { if (backed(r)) return true; const i = gates.findIndex(g => g.id === r.gate); return i < 0 || !gate || i <= at; };
   const open = reqs.filter(reqOpen), due = open.filter(now), laterReq = open.find(r => !now(r)), laterGate = gate ? gates[at + 1] : null;
   const next = laterReq ? { kind: 'req', text: laterReq.title, when: gateWhen(gates.find(g => g.id === laterReq.gate) || {}, reqs) }
     : laterGate ? { kind: 'gate', text: laterGate.name ?? laterGate.name_ar, when: gateWhen(laterGate, reqs) } : null;
