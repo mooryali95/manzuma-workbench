@@ -135,11 +135,11 @@ function tapsInPage(allow) {
 
 /* اختبار اللمس: العناصر التي في مركزها شيء آخر (each: يُمرَّر كلٌ إلى وسط الشاشة أولاً؛ وفي ورقة أو شريط ثابت لا تمرير) */
 function coveredInPage([sel, scroll]) {
-  /* في قائمة تتمرّر داخلها: ما يظهر من عناصرها وحده */
-  const shown = (e) => { const p = !scroll && e.closest('[role=menu]'); if (!p) return true; const r = e.getBoundingClientRect(), b = p.getBoundingClientRect(), y = r.top + r.height / 2; return y > b.top && y < b.bottom; };
-  return [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && !e.disabled && shown(e)).map(e => {
+  /* في قائمة تتمرّر داخلها: وسط الجزء الظاهر من العنصر، وما لا يظهر منه شيء لا يُختبر */
+  const part = (e) => { const r = e.getClientRects()[0], m = !scroll && e.closest('[role=menu]')?.getBoundingClientRect(); return { x: r.x + r.width / 2, a: m ? Math.max(r.top, m.top) : r.top, b: m ? Math.min(r.bottom, m.bottom) : r.bottom }; };
+  return [...document.querySelectorAll(sel)].filter(e => e.getClientRects().length && !e.disabled && part(e).b - part(e).a >= 8).map(e => {
     if (scroll) e.scrollIntoView({ block: 'center' });
-    const r = e.getClientRects()[0], h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    const r = part(e), h = document.elementFromPoint(r.x, (r.a + r.b) / 2);
     return h && (e === h || e.contains(h)) ? '' : `${(e.getAttribute('aria-label') || e.textContent).trim().slice(0, 24)} ← ${h ? h.tagName + '.' + String(h.className?.baseVal ?? h.className).split(' ')[0] : 'خارج الشاشة'}`;
   }).filter(Boolean);
 }
@@ -501,7 +501,7 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await gotoHash(page, '#council?id=council_manzuma');
   const seat = await page.evaluate(async () => { const m = [...document.querySelectorAll('details.gv-more')].find(e => e.getClientRects().length); if (!m) return null;
-    m.scrollIntoView(); scrollBy(0, m.getBoundingClientRect().top - (innerHeight - 260)); document.querySelectorAll('.toast').forEach(t => t.remove());
+    m.scrollIntoView(); scrollBy(0, m.getBoundingClientRect().top - (innerHeight - 190)); document.querySelectorAll('.toast').forEach(t => t.remove());
     (await import('./js/components/toast.js')).toastUndo('رسالة الفحص', () => {}, { ms: 60000 }); m.open = true; await new Promise(r => setTimeout(r, 500));
     const a = m.querySelector('.gv-more-a').getBoundingClientRect(), t = document.querySelector('.toast-undo').getBoundingClientRect(); return { a: [Math.round(a.top), Math.round(a.bottom)], t: [Math.round(t.top), Math.round(t.bottom)] }; });
   check(seat && (seat.t[1] <= seat.a[0] || seat.t[0] >= seat.a[1]), 'قائمة المقعد ⋯ لا تغطيها الرسالة', JSON.stringify(seat));
