@@ -9,7 +9,7 @@
 
 في الإنتاج أُنشئت `public.wb_can_write()` خارج الريبو. الترحيل `v6_62b_roles_baseline.sql` ينشئها شرطياً (داخل `EXECUTE` إن لم تكن موجودة) فقد لا تظهر في الجدول أدناه بتعريفها الأول، وجسمها القديم مثبَّت في `v6_83`.
 
-الترحيلات: 84 (غير المطبّق: 2). الكائنات: 332.
+الترحيلات: 85 (غير المطبّق: 3). الكائنات: 335.
 
 ## الدوال (FUNCTION)
 
@@ -127,6 +127,7 @@
 | `public.wb_org_link_owner_guard()` | `v6_71_orgs.sql` | — |
 | `public.wb_owner_all_councils()` | `v6_62c_council_access_closed.sql` | — |
 | `public.wb_person_contacts_audit()` | `v6_115_people_sharing.sql` «غير مطبّق» | — |
+| `public.wb_person_names_audit()` | `v6_116_person_names.sql` «غير مطبّق» | — |
 | `public.wb_plan_set_baseline(text)` | `v6_31_plan_baseline.sql` | — |
 | `public.wb_planner_sync_secret()` | `v6_30_planner_sync.sql` | — |
 | `public.wb_purge_owner_guard()` | `v6_64_lifecycle_archive.sql` | — |
@@ -250,6 +251,7 @@
 | `public.wb_orgs` | `v6_71_orgs.sql` | — |
 | `public.wb_person_accounts` | `v6_115_people_sharing.sql` «غير مطبّق» | — |
 | `public.wb_person_contacts` | `v6_115_people_sharing.sql` «غير مطبّق» | — |
+| `public.wb_person_names` | `v6_116_person_names.sql` «غير مطبّق» | — |
 | `public.wb_plan_events` | `v6_43_plan_events.sql` | — |
 | `public.wb_plan_history` | `v6_31_plan_baseline.sql` | — |
 | `public.wb_plan_sync` | `v6_30_planner_sync.sql` | — |
@@ -335,6 +337,7 @@
 | `public.wb_owner_all_councils ON public.wb_user_roles` | `v6_62c_council_access_closed.sql` | — |
 | `public.wb_person_contacts_audit ON public.wb_person_contacts` | `v6_115_people_sharing.sql` «غير مطبّق» | — |
 | `public.wb_person_contacts_touch ON public.wb_person_contacts` | `v6_115_people_sharing.sql` «غير مطبّق» | — |
+| `public.wb_person_names_audit ON public.wb_person_names` | `v6_116_person_names.sql` «غير مطبّق» | — |
 | `public.wb_resource_orgs_log ON public.wb_resource_orgs` | `v6_115_people_sharing.sql` «غير مطبّق» | — |
 | `public.wb_risk_touch ON public.wb_risks` | `v6_70_finance_risk.sql` | — |
 | `public.wb_risks_source_freeze ON public.wb_risks` | `v6_76_ruya_risks_import.sql` | — |
