@@ -154,6 +154,17 @@ async function review(browser, w, h) {
   await page.locator('[data-gv-done]').first().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(600);
   check((await doneNow(page)).length === 2 && await page.evaluate(() => !!document.activeElement?.closest('[data-gv-sec=tasks]')), 'ونقرة لاحقة تعمل، والتركيز يبقى في القائمة', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
   await ctx.close();
+  /* المراجعة الثانية: مفتاح مضغوط، والتركيز بعد «تراجع»، واسم فيه «، » */
+  const named = FIXTURE.councils.map(c => (c.id === 'c1' ? { ...c, name_ar: 'مجلس الحوكمة، والمخاطر' } : c));
+  ({ ctx, page } = await open(browser, { w, h, hash: COUNCIL, wait: '[data-gv-done]', seed: { councils: named } }));
+  check(/مجلس الحوكمة، والمخاطر على المسار بحسب خطط أعماله، وعليه 3 مهام متأخرة/.test(await page.locator('.gv-verdict').first().textContent()), 'اسم فيه فاصلة لا يقطع الحكم', await page.locator('.gv-verdict').first().textContent());
+  const hold = async (key) => { for (let i = 0; i < 25; i++) { await page.keyboard.down(key); await page.waitForTimeout(i ? 60 : 500); } await page.keyboard.up(key); await page.waitForTimeout(600); };
+  const first = await page.locator('[data-gv-done]').first().getAttribute('data-gv-done');
+  await page.locator('[data-gv-done]').first().focus(); await hold('Enter'); check((await doneNow(page)).length === 1, 'Enter مضغوطاً ينجز مهمة واحدة', (await doneNow(page)).join());
+  await page.locator('.toast .tu-btn').last().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+  check(!(await doneNow(page)).length && await page.evaluate(() => document.activeElement?.dataset?.gvDone) === first, '«تراجع» بلوحة المفاتيح يعيد التركيز إلى خانتها', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
+  await page.waitForTimeout(300); await hold(' '); check((await doneNow(page)).length === 1, 'والمسافة مضغوطةً كذلك', (await doneNow(page)).join());
+  await ctx.close();
   /* موعد كتبتُه قبل المشاركة: النافذة تقول إن المجلس يراه، فيُشارك، و«تراجع» يعيده خاصاً */
   const mt = { ...FIXTURE.tasks[8], id: 'mt1', title: 'اجتماع المجلس: المجلس التنفيذي', due_date: day(3) };
   ({ ctx, page } = await open(browser, { w, h, hash: COUNCIL, wait: '[data-gv-schedule]', seed: { tasks: [mt] } }));

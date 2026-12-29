@@ -10,6 +10,9 @@ import { toastError } from './components/toast.js';
 
 const inside = (store, orgId, id) => membership(store.full, id, orgId)?.affiliation === 'internal';
 
+/* فعل يحرّك أكثر من مقعد: تُستدعى بعد إرجاع كل مقعد وحده، لا بعدها كلها؛ فالمقعد التالي يعتمد على انتماء السابق ولا يُتراجع عنه بعده */
+export const seatBack = async (store, affBack) => { if (!sharingOn(store.full)) return; await store.reload().catch(() => {}); await affBack(); };
+
 /* pairs: [{ council, id }] قبل الفعل. تعيد دالة تُستدعى بعد إرجاع المقعد وقراءة الانتماء */
 export function keepAffiliation(store, pairs) {
   if (!sharingOn(store.full)) return async () => {};

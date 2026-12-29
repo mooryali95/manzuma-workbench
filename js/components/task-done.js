@@ -20,13 +20,17 @@ export function tooSoon(store, box) {
   else if (box?.type === 'checkbox') box.checked = !box.checked;
   return hit;
 }
-/* بعد الإنجاز يعود التركيز إلى الخانة التالية، وبعد «تراجع» إلى الخانة نفسها، وإلا إلى عنوان القائمة. لا يُسحب ممن انتقل */
+/* مفتاح واحد ينجز مهمة واحدة: من أبقى Enter مضغوطاً ينتقل تركيزه إلى الخانة التالية، فيُهمل تكرار المفتاح عليها */
+export const dropRepeat = (store, e) => { if (e.repeat && (e.key === 'Enter' || e.key === ' ') && sharingOn(store.full)) e.preventDefault(); };
+export const oneKey = (store, boxes) => { for (const b of boxes) b.addEventListener('keydown', (e) => dropRepeat(store, e)); };
+/* بعد الإنجاز يعود التركيز إلى الخانة التالية، وبعد «تراجع» إلى الخانة نفسها، وإلا إلى عنوان القائمة. لا يُسحب ممن انتقل؛
+   وزر «تراجع» في الإشعار يزول بعد الضغط، فالتركيز عليه مفقود */
 export function focusBack(key, id, head) {
   const all = [...document.querySelectorAll(`[${key}]`)].map(x => x.getAttribute(key)), i = all.indexOf(String(id)), next = all[i + 1] ?? all[i - 1];
   let ids = [next, id];
   return () => {
     const a = document.activeElement;
-    if (a && a !== document.body) return;
+    if (a && a !== document.body && !a.closest('.toast')) return;
     const el = ids.map(v => [...document.querySelectorAll(`[${key}]`)].find(x => x.getAttribute(key) === String(v) && x.offsetParent)).find(Boolean) || document.querySelector(head);
     ids = [id, next];
     if (el && !el.matches('a[href],button,input,[tabindex]')) el.tabIndex = -1;

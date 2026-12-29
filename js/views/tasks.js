@@ -34,7 +34,7 @@ import { myTasks, writtenTasks, mayEdit, mayFinish, worksUnder, sharingOn } from
 import { reachText, fromText, historyText, isPrivate, arrived, markSeen, linkWas, linkBack } from '../task-share.js';
 import { openTaskForm } from '../components/task-form.js';
 import { shareField } from '../components/share-field.js';
-import { finishWithToast, reopenWithToast, tooSoon } from '../components/task-done.js';
+import { finishWithToast, reopenWithToast, tooSoon, oneKey } from '../components/task-done.js';
 import { dualDate, shortDate, hijri, weekdayName } from '../dates.js';
 import { reviewQueue, reviewAlts } from '../review-model.js';   /* v6.56 */
 import { prefs } from '../prefs.js';
@@ -481,6 +481,7 @@ function bind(root, store, router, params) {
     } catch (err) { toastFail('حفظ المهمة', err); }
   });
 
+  oneKey(store, root.querySelectorAll('[data-done]'));
   root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
     if (!tooSoon(store, c)) await (c.checked ? finishWithToast(store, c.dataset.done, refresh) : reopenWithToast(store, c.dataset.done, refresh, { before: { is_new: false } }));
   }));

@@ -12,7 +12,7 @@ import { membershipPanel, bindMemberships } from '../components/resource-members
 import { mayFinish, isWriter } from '../task-core.js';
 import { isPrivate, fromText, personName } from '../task-share.js';
 import { openTaskForm } from '../components/task-form.js';
-import { finishWithToast, reopenWithToast, tooSoon, focusBack } from '../components/task-done.js';
+import { finishWithToast, reopenWithToast, tooSoon, oneKey, focusBack } from '../components/task-done.js';
 import { editInOpsHtml, FINISH_IN_OPS, isLeadView } from '../components/hub-tabs.js';
 import { SEAT_STATES } from '../seats-model.js';
 import { verdictOf, HEALTH_LABEL, isDone } from '../health-model.js';
@@ -57,6 +57,7 @@ export function renderPerson(root, store, router, rec, ctx) {
     <div class="psn-body" data-panel="${tab}">${tab === 'works' ? worksHtml(store, m, lead) : tab === 'data' ? dataHtml(store, rec, ctx, { can, lead }) : overviewHtml(store, m, { lead, id, href })}</div>`;
 
   root.querySelector('[data-assign-person]')?.addEventListener('click', () => openTaskForm(store, { title: `أسند مهمة إلى ${rec.name_ar}`, person: rec, after: draw }));
+  oneKey(store, root.querySelectorAll('[data-pt]'));
   root.querySelectorAll('[data-pt]').forEach(b => b.addEventListener('change', async () => {
     if (tooSoon(store, b)) return;
     const back = focusBack('data-pt', b.dataset.pt, '[data-card="tasks"] h2'), after = () => { draw(); back(); };

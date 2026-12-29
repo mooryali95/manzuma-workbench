@@ -288,7 +288,7 @@ function bindActions(root, store, router, k, rec, draw) {
         if (ties.length) { setTimeout(() => confirmDlg({ title: 'لا يُدمج بعد', message: `انقل هذه أولاً أو أزلها:\n${ties.map(t => '• ' + t).join('\n')}`, confirmLabel: 'افتح الملف',
           onConfirm: () => { location.hash = hrefOf({ rt: 'ind', rid: rec.id, tab: 'works' }); } }), 50); return; }
         setTimeout(() => confirmDlg({ title: 'معاينة الدمج',
-          message: `«${rec.name_ar}» ← «${into.name_ar}»: يُنقل ${plan.line}${plan.clash.length ? ' — تعارض: الاثنان في مقعدين بالمجلس نفسه' : ''}، ثم يُحذف «${rec.name_ar}» (قابل للتراجع).${titled ? '\nمهام كتبها غيرك تبقى على الاسم القديم.' + (isOwner(store) ? '' : '\nوبيانات التواصل إن وُجدت لا تنتقل؛ يراها المالك.') : ''}`,
+          message: `«${rec.name_ar}» ← «${into.name_ar}»: يُنقل ${plan.line}${plan.clash.length ? ' — تعارض: الاثنان في مقعدين بالمجلس نفسه' : ''}، ثم يُحذف «${rec.name_ar}» (قابل للتراجع).${titled ? '\nالمهام المنجزة ومهام كتبها غيرك تبقى على الاسم القديم.' + (isOwner(store) ? '' : '\nوبيانات التواصل إن وُجدت لا تنتقل؛ يراها المالك.') : ''}`,
           confirmLabel: 'ادمج', danger: true,
           onConfirm: () => mergeResource(store, k, rec, into, { after: () => { replaceRoute(router, { rt: k, rid: into.id }); renderResources(root, store, router, hashRoute().params); } }) }), 50);
       } });

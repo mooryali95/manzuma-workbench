@@ -19,7 +19,7 @@ import { count } from '../ar.js';
 import { dualDate, riyadhToday } from '../dates.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { addPhaseModal, addMilestoneModal, editPhaseModal, deletePhase, donePhase } from '../views/project.js';
-import { finishWithToast, reopenWithToast, tooSoon } from './task-done.js';
+import { finishWithToast, reopenWithToast, tooSoon, dropRepeat } from './task-done.js';
 import { offerUndo } from './undo.js';
 import { toastFail, toastSuccess, toastSticky, friendlyError } from './toast.js';
 import { openForm } from './modal.js';
@@ -235,6 +235,7 @@ function wire(p, host) {
     else if (d.wtEdit || d.wtDel) { const t = taskOf(p, d.wtEdit || d.wtDel); if (t) (d.wtEdit ? editTask : deleteTask)(p, t); }
   });
   host.addEventListener('change', (e) => { if (e.target.dataset?.wtTick) tick(p, e.target); });
+  host.addEventListener('keydown', (e) => { if (e.target.dataset?.wtTick) dropRepeat(p.store, e); });
 }
 const followName = (p) => nm(fixCouncilName((p.store.full.councils || []).find(c => String(c.id) === String(p.item.follow_council_id))?.name_ar || 'مجلسه'));
 const phaseOf = (p, id) => generalPhases(p.store, p.id).find(x => String(x.id) === String(id));

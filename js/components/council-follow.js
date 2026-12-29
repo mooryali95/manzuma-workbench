@@ -7,7 +7,7 @@ import { mayFinish, isWriter } from '../task-core.js';
 import { isPrivate, namesText } from '../task-share.js';
 import { setFollow, mayFollow, followCouncils } from '../follow-actions.js';
 import { openShareTasks } from './work-people.js';
-import { finishWithToast, tooSoon, focusBack } from './task-done.js';
+import { finishWithToast, tooSoon, oneKey, focusBack } from './task-done.js';
 import { openForm } from './modal.js';
 import { offerUndo } from './undo.js';
 import { toastFail, toastError } from './toast.js';
@@ -45,6 +45,7 @@ export function councilTasksHtml(store, council, v, { lead = false, archived = f
 
 /* الخانة تُربط لكل من له أن ينجز، قبل بوابة المحرر في الصفحة */
 export function bindCouncilTasks(page, store, council, v, { again }) {
+  oneKey(store, page.querySelectorAll('[data-gv-done]'));
   page.querySelectorAll('[data-gv-done]').forEach(b => b.addEventListener('click', () => {
     if (tooSoon(store)) return;
     const back = focusBack('data-gv-done', b.dataset.gvDone, '[data-gv-sec="tasks"] .gv-h3');

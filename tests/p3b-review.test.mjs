@@ -32,6 +32,7 @@ test('mergeTies: مهمة كتبها غيري لا تمنع الدمج، وان�
   assert.deepEqual(await mergeTies(store, { id: 'p' }), []);
   store.full.tasks.push({ id: 'm', owner_id: 'me', assignee_individual_id: 'p' }); store.full.resource_orgs.push({ org_id: 'o2', individual_id: 'p', affiliation: 'internal' });
   assert.deepEqual(await mergeTies(store, { id: 'p' }), ['انتماء إلى كيان', 'مهام كتبتها أنت']);
+  store.full.tasks[1].done = true; assert.deepEqual(await mergeTies(store, { id: 'p' }), ['انتماء إلى كيان'], 'والمنجزة لا تمنع');
 });
 
 test('taskUpdate: أساس المقارنة في الطابور هو الصف قبل التعديل', async () => {
@@ -108,4 +109,51 @@ test('من كتب المهمة لنفسه يُسمّى مرة، ومن كتبه�
 test('نصوص الأفراد لا تفترض جنساً', () => {
   const src = ['views/person.js', 'task-share.js', 'components/share-field.js', 'seats-actions.js', 'person-model.js', 'person-actions.js'].map(f => readFileSync(new URL('../js/' + f, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')).join('\n');
   for (const x of ['يمثّل', 'وصار داخلياً', 'حتى يربط المالك حسابه', 'لم ترسلها إليه', 'أرسلها إليه', 'ليس مسؤولاً', 'منتمياً', 'بيانات تواصله']) assert.ok(!src.includes(x), x);
+});
+
+/* ─── المراجعة الثانية ─── */
+/* مخزن حقيقي فوق LocalAdapter وإشعار مزيّف: نضغط «تراجع» كما في الصفحة */
+async function liveStore(seats) {
+  const { LocalAdapter } = await import('../js/data/local-adapter.js'), { Store } = await import('../js/store.js');
+  localStorage.removeItem('mw-local-access');
+  localStorage.setItem('manzuma_wb_v4', JSON.stringify({ orgs: [], council_kinds: [], portfolio_kinds: [], portfolios: [], concepts: [], products: [], tasks: [], councils: [{ id: 'c1', name_ar: 'أ', org_id: 'o1' }, { id: 'c2', name_ar: 'ب', org_id: 'o1' }],
+    individuals: [{ id: 'p', name_ar: 'سالم', affiliation: 'internal' }, { id: 'q', name_ar: 'سالم م', affiliation: 'internal' }], resource_orgs: [{ id: 'm', org_id: 'o1', individual_id: 'p', affiliation: 'external' }], affiliation_log: [],
+    council_seats: seats.map((c, i) => ({ id: 's' + i, council_id: c, seat_no: 1, individual_id: 'p', status: 'confirmed' })) }));
+  const s = new Store(new LocalAdapter()); await s.reload(); s.full.features = { ...s.full.features, sharing: true, governance: false };
+  const load = s.reload.bind(s); s.reload = async (...a) => { const r = await load(...a); s.full.features = { ...s.full.features, sharing: true, governance: false }; return r; };
+  const raw = () => JSON.parse(localStorage.getItem('manzuma_wb_v4'));
+  return { s, raw, aff: (p = 'p') => raw().resource_orgs.find(r => r.individual_id === p && !r.deleted_at)?.affiliation ?? null };
+}
+/* أقل ما يحتاجه toast.js من الصفحة */
+function fakePage() {
+  const made = [], node = () => { const on = {}, kids = {}, n = { on, children: [], style: {}, dataset: {}, setAttribute() {}, append() {}, appendChild: (c) => c, remove() {}, addEventListener: (k, f) => { on[k] = f; },
+    querySelector: (q) => (kids[q] ??= node()), querySelectorAll: () => [] }; made.push(n); return n; };
+  const was = globalThis.document; globalThis.document = { createElement: node, body: node(), querySelector: () => null, querySelectorAll: () => [] };
+  return { made, end: () => { globalThis.document = was; } };
+}
+test('تغيير الانتماء العام يعيد مقاعده إلى «مقترح»: «تراجع» يعيد الانتماء إلى الكيان كما كان، ولو بمقعدين فيه، وكذلك فشل الفعل', async () => {
+  const { setAffiliation } = await import('../js/resources-actions.js');
+  for (const seats of [['c1'], ['c1', 'c2']]) {
+    const page = fakePage();
+    try {
+      const { s, raw, aff } = await liveStore(seats), st = () => raw().council_seats.map(x => x.status).join();
+      assert.equal(await setAffiliation(s, 'ind', s.full.individuals[0], 'external', 'سبب', { seatsToProposed: true }), true); assert.equal(st(), seats.map(() => 'proposed').join());
+      const btn = page.made.filter(n => n.on.click && /تراجع/.test(n.textContent || '')).pop(); assert.ok(btn, 'زر «تراجع»');
+      await btn.on.click();
+      assert.deepEqual([raw().individuals[0].affiliation, st(), aff()], ['internal', seats.map(() => 'confirmed').join(), 'external'], seats.join());
+      /* فشل بعد تحريك المقاعد */
+      const b = await liveStore(seats); b.s.logAudit = async () => { throw new Error('سجل'); };
+      assert.equal(await setAffiliation(b.s, 'ind', b.s.full.individuals[0], 'external', 'سبب', { seatsToProposed: true }), false);
+      assert.deepEqual([b.raw().council_seats.every(x => x.status === 'confirmed'), b.aff()], [true, 'external'], 'فشل: ' + seats.join());
+    } finally { page.end(); }
+  }
+});
+test('مفتاح واحد ينجز مهمة واحدة: تكرار Enter والمسافة يُهمل على كل قائمة، ومفاتيح التنقل لا، وبلا الترحيل كما كان', async () => {
+  const { oneKey } = await import('../js/components/task-done.js'), on = { full: { features: F } }, off = { full: { features: {} } };
+  const press = (store, e) => { let f, stopped = false; oneKey(store, [{ addEventListener: (k, fn) => { assert.equal(k, 'keydown'); f = fn; } }]); f({ preventDefault: () => { stopped = true; }, ...e }); return stopped; };
+  assert.deepEqual([press(on, { key: 'Enter', repeat: true }), press(on, { key: ' ', repeat: true }), press(on, { key: 'Enter', repeat: false }), press(on, { key: 'Tab', repeat: true }), press(off, { key: 'Enter', repeat: true })], [true, true, false, false, false]);
+  /* كل صفحة تستعمل حارس النقرة المزدوجة تستعمل هذا */
+  const walk = (d) => readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(new URL(e.name + '/', d)) : [new URL(e.name, d)]));
+  const lists = walk(new URL('../js/', import.meta.url)).filter(f => !/task-done\.js$/.test(f.pathname)).map(f => [f.pathname.split('/').pop(), readFileSync(f, 'utf8')]).filter(([, x]) => /tooSoon\(/.test(x));
+  assert.equal(lists.length, 6); for (const [n, x] of lists) assert.match(x, /oneKey\(|dropRepeat\(/, n);
 });

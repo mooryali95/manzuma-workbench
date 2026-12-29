@@ -26,7 +26,7 @@ import { resolveHome } from '../hierarchy-model.js';
 import { effectiveParams } from '../scope.js';
 import { openBrief } from '../components/brief.js';
 import { taskKey, pathOf, nodeLabel, todayISO } from '../tasks-model.js';
-import { finishWithToast, reopenWithToast, tooSoon } from '../components/task-done.js';
+import { finishWithToast, reopenWithToast, tooSoon, oneKey } from '../components/task-done.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
 import { pageDate, riyadhToday, riyadhDay, dayDiff } from '../dates.js';
 import { count, verb } from '../ar.js';
@@ -374,6 +374,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
     markWelcome();
     root.querySelector('.td-welcome')?.remove();
   });
+  oneKey(store, root.querySelectorAll('[data-done]'));
   root.querySelectorAll('[data-done]').forEach(c => c.addEventListener('change', async () => {
     const again = () => router.refresh();
     if (!tooSoon(store, c)) await (c.checked ? finishWithToast(store, c.dataset.done, again) : reopenWithToast(store, c.dataset.done, again, { before: { is_new: false } }));

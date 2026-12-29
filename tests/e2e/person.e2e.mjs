@@ -65,6 +65,8 @@ async function assign(browser, w, h) {
   check((await LS(page, 'tasks')).find(x => x.id === 't2').done === true, 'الخانة تنجز بلوحة المفاتيح');
   await undo(page);
   check((await LS(page, 'tasks')).find(x => x.id === 't2').done === false, 'و«تراجع» يفتحها');
+  await tick.focus(); await page.keyboard.press('Space'); await page.waitForTimeout(600); await page.locator('.toast .tu-btn').last().focus(); await page.keyboard.press('Enter'); await page.waitForTimeout(900);
+  check(await page.evaluate(() => document.activeElement?.dataset?.pt) === 't2', '«تراجع» بلوحة المفاتيح يعيد التركيز إلى خانتها', await page.evaluate(() => document.activeElement?.outerHTML.slice(0, 80)));
   await page.locator('[data-tab=works]').focus(); await page.keyboard.press('Enter'); await page.waitForSelector('[data-panel=works]'); await page.waitForTimeout(200);
   check(await page.evaluate(() => document.activeElement?.dataset?.tab) === 'works', 'والتبويب المختار بلوحة المفاتيح يبقى في التركيز');
   await ctx.close();
@@ -146,9 +148,9 @@ async function merge(browser, w, h) {
   const ask = async () => { await page.locator('[data-merge]').click(); await page.waitForSelector('#modal-body [data-name=into]'); await page.locator('#modal-confirm').click(); await page.waitForTimeout(500); };
   await ask(); check(/انقل هذه أولاً/.test(await T(page, '#modal-body')) && /مهام كتبتها أنت/.test(await T(page, '#modal-body')) && !/^ادمج$/.test(await T(page, '#modal-confirm')), 'ما يمنع الدمج يُقال قبل زر «ادمج»', await T(page, '#modal'));
   await ctx.close();
-  const others = [{ ...FIXTURE.tasks[6], assignee: 'فيصل الدوسري', assignee_individual_id: 'ind3' }];
+  const others = [{ ...FIXTURE.tasks[6], assignee: 'فيصل الدوسري', assignee_individual_id: 'ind3' }, { ...FIXTURE.tasks[0], id: 'old', assignee: 'فيصل الدوسري', assignee_individual_id: 'ind3', share_person_id: null, done: true, done_at: `${day(-40)}T09:00:00Z` }];
   ({ ctx, page } = await open(browser, { w, h, hash: '#resources?rt=ind&rid=ind3&tab=data', seed: { tasks: others } }));
-  await ask(); check(/مهام كتبها غيرك تبقى على الاسم القديم/.test(await T(page, '#modal-body')), 'مهمة كتبها غيري لا تمنع', await T(page, '#modal-body')); await page.locator('#modal-confirm').click(); await page.waitForTimeout(600);
+  await ask(); check(/المهام المنجزة ومهام كتبها غيرك تبقى على الاسم القديم/.test(await T(page, '#modal-body')), 'مهمة كتبها غيري، ومنجزة كتبتها، لا تمنعان', await T(page, '#modal-body')); await page.locator('#modal-confirm').click(); await page.waitForTimeout(600);
   check(!(await LS(page, 'individuals')).some(p => p.id === 'ind3' && !p.deleted_at && p.is_active !== false), 'ويتم الدمج'); await ctx.close();
   ({ ctx, page } = await open(browser, { w, h, as: 'noura', hash: '#tasks', wait: '.tk-new, .tk-allclear' }));
   check(await has(page, '.tk-new') > 0 && await has(page, '.tk-allclear') === 0, 'لا «لا جديد» وفي الصفحة ما وصل الآن'); await ctx.close();

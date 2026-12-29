@@ -9,7 +9,7 @@ import { uid } from './models.js';
 import { inOneOp } from './one-op.js';
 import { sharingOn, isWriter } from './task-core.js';
 import { canAddInside, addPersonInside } from './person-add.js';
-import { keepAffiliation } from './seat-affiliation.js';
+import { keepAffiliation, seatBack } from './seat-affiliation.js';
 
 const nowIso = () => new Date().toISOString();
 export const canEditResources = (store) => !!(store?.canWrite && !store.isProposer);
@@ -77,6 +77,7 @@ export async function updateResource(store, kind, rec, patch, { after, label } =
   } catch (e) { return fail('تعذّر الحفظ', e); }
 }
 
+const councilOf = (store, seat) => (store.full.councils || []).find(c => String(c.id) === String(seat.council_id));
 /* opts.seatsToProposed: عند التحويل إلى خارجي، يُعاد كل مقعد مثبت له إلى «مقترح» ضمن التراجع نفسه */
 export const setAffiliation = (store, ...a) => inOneOp(store, (s) => setAffiliationIn(s, ...a));   /* عملية واحدة في «سجل المنصة» */
 async function setAffiliationIn(store, kind, rec, to, reason, { after, seatsToProposed = false } = {}) {
@@ -98,10 +99,11 @@ async function setAffiliationIn(store, kind, rec, to, reason, { after, seatsToPr
     if (undoLog) undos.push(undoLog);
     let moved = 0;
     if (k === 'ind' && to === 'external' && seatsToProposed) {
-      for (const seat of confirmedSeatsOf(store.full, rec.id)) {
+      const seats = confirmedSeatsOf(store.full, rec.id), affBack = keepAffiliation(store, seats.map(s => ({ id: rec.id, council: councilOf(store, s) })));
+      for (const seat of seats) {
         const prev = { status: seat.status, status_at: seat.status_at ?? null };
         await store.actUpdate('council_seats', seat.id, { status: 'proposed', status_at: nowIso(), updated_at: nowIso() }, `المقعد ${seat.seat_no}: مقترح (تحوّل «${rec.name_ar}» إلى خارجي)`);
-        const back = () => store.actUpdate('council_seats', seat.id, prev);
+        const back = async () => { await store.actUpdate('council_seats', seat.id, prev); await seatBack(store, affBack); };
         undos.push(back); seatUndos.push(back);
         moved++;
       }
@@ -157,7 +159,7 @@ async function restoreRow(store, table, rec) {
 }
 
 /* ما لا ينقله الدمج عن الفرد (v6_115). انتماء داخلي ومعه مقعد مثبت في الكيان لا يمنع: نقل المقعد ينقله.
-   والمهمة التي كتبها غيري لا تمنع: لا يغيّر مسؤولها إلا كاتبها، وتبقى باسمه.
+   والمهمة المنجزة، والتي كتبها غيري، لا تمنعان وتبقيان على الاسم القديم (الثانية لا يغيّر مسؤولها إلا كاتبها).
    بيانات التواصل يراها المالك وصاحبها، فغيرهما يُقال له إنها لا تنتقل (contactsUnknown) */
 export async function mergeTies(store, from) {
   const full = store.full || {}, id = String(from.id), hit = (v) => v != null && String(v) === id, live = (r) => r && !r.deleted_at;
@@ -170,7 +172,7 @@ export async function mergeTies(store, from) {
     (full.resource_orgs || []).some(r => live(r) && hit(r.individual_id) && !(r.affiliation === 'internal' && seated.has(String(r.org_id)))) && 'انتماء إلى كيان',
     (full.person_accounts || []).some(a => hit(a.individual_id)) && 'حساب مرتبط',
     (contact?.phone || contact?.email) && 'بيانات التواصل',
-    (full.tasks || []).some(t => live(t) && hit(t.assignee_individual_id) && isWriter(t, store.myUserId)) && 'مهام كتبتها أنت',
+    (full.tasks || []).some(t => live(t) && !t.done && hit(t.assignee_individual_id) && isWriter(t, store.myUserId)) && 'مهام كتبتها أنت',
     works.some(w => hit(w.responsible_id)) && 'مسؤولية عن أعمال',
     works.some(w => (w.team_ids || []).some(hit)) && 'فريق أعمال',
     (full.brands || []).some(b => live(b) && hit(b.owner_individual_id)) && 'مسؤولية عن براند',
@@ -193,16 +195,13 @@ async function mergeResourceIn(store, kind, from, into, { after } = {}) {
   if (!plan) { toastError('اختر مورداً آخر للدمج'); return false; }
   if (plan.clash.length) { toastError(`«${into.name_ar}» يشغل مقعداً في المجلس نفسه؛ فرّغ أحد المقعدين أولاً`); return false; }
   const undos = [];
-  const affBack = keepAffiliation(store, plan.seats.flatMap(s => [from.id, into.id].map(id => ({ id, council: (store.full.councils || []).find(c => String(c.id) === String(s.council_id)) }))));
-  const runUndo = async () => {
-    for (const u of undos.slice().reverse()) await u().catch(() => {});
-    if (plan.seats.length && sharingOn(store.full)) { await store.reload().catch(() => {}); await affBack(); }
-  };
+  const affBack = keepAffiliation(store, plan.seats.flatMap(s => [from.id, into.id].map(id => ({ id, council: councilOf(store, s) }))));
+  const runUndo = async () => { for (const u of undos.slice().reverse()) await u().catch(() => {}); };
   try {
     guard(store, 'دمج الموارد');
     for (const s of plan.seats) {
       await store.actUpdate('council_seats', s.id, { individual_id: String(into.id) });
-      undos.push(() => store.actUpdate('council_seats', s.id, { individual_id: String(from.id) }));
+      undos.push(async () => { await store.actUpdate('council_seats', s.id, { individual_id: String(from.id) }); await seatBack(store, affBack); });
     }
     for (const m of plan.members) {
       if (k === 'ind') {

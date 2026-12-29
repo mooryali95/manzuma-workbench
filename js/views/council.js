@@ -104,7 +104,7 @@ function lateNote(V, F, tally) {
   const n = F && F.number !== '' ? F.followed.late : 0;
   if (!n || V.hidden || V.tone === 'red' || tally.late || !tally.n) return V;
   const tasks = `وعليه ${count(n, LATE_TASK)}`;
-  return { ...V, text: V.tone === 'green' ? `${V.text.split('، ')[0]} بحسب خطط أعماله، ${tasks}` : `${V.text}، ${tasks}` };
+  return { ...V, text: V.tone === 'green' ? `${V.text.slice(0, V.text.length - V.short.length)}${V.head} بحسب خطط أعماله، ${tasks}` : `${V.text}، ${tasks}` };
 }
 
 function draw(root, store, router, council, access, opts, { keep = false } = {}) {
