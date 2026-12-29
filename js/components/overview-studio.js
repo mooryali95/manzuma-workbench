@@ -1,5 +1,5 @@
 import { renderOrbit } from '../views/orbit.js';
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, TOP_NAME } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { targetHref, targetName, LINK_ROLES, visibleLinks } from '../links-model.js';
 import { overviewRows } from '../org-model.js';
 import { escapeText as esc, escapeAttr as attr } from '../utils.js';
@@ -62,7 +62,7 @@ export function mountStudio(root,store,router,params,org,{canSeeTree=true,readOn
   const buttons = [['org','كيان'],['council','مجلس'],['portfolio','محفظة'],['brand','براند'],['project','مشروع'],['task','مهمة']];
   const host = document.createElement('div');
   host.className='vs';
-  host.innerHTML=`<section class="vs-stage"><div><span class="vs-kicker">${esc(nm(org?.name_ar || 'منظومة قيمة'))}　 /　 الملخص</span>
+  host.innerHTML=`<section class="vs-stage"><div><span class="vs-kicker"><bdi>${esc(nm(org?.name_ar || TOP_NAME))}</bdi>　 /　 الملخص</span>
     <h2>${heading ? esc(title(heading)) : 'المشهد الشامل'}</h2>
     <div class="vs-stats">${!org?stat('tree',store.orgs.length,beside(store.orgs.length,'org')):''}${stat('tree',councils.length,beside(councils.length,'council'))}${stat('grid',portfolios.length,beside(portfolios.length,'portfolio'))}${stat('orbit',liveN,beside(liveN,'work'))}</div>
     </div>${artwork(councils.length)}

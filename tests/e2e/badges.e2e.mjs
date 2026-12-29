@@ -188,7 +188,7 @@ async function b5(page) {
   /* R6: وسم المجلس سياق يرافق التنقل (R3)؛ «كل المجالس» الصريح على اللوحة هو f_c= الفارغ فيُسقطه */
   await gotoHash(page, '#board?f_o=&f_c=');
   v = await addFlow(page, '#board');
-  check(await current(page) === 'منظومة قيمة' && !v.o && !v.c && !v.pf, 'في «منظومة قيمة» لا شيء مختار', JSON.stringify(v));
+  check(await current(page) === 'Value' && !v.o && !v.c && !v.pf, 'في «Value» لا شيء مختار', JSON.stringify(v));
   await closeModal(page);
 }
 

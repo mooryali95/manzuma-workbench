@@ -137,19 +137,19 @@ async function s5(page) {
   const t = await S(page, () => [...document.querySelectorAll('.tk-row .tk-title')].map(x => x.innerText).sort());
   check(t.length === 2 && t.some(x => /الكيان الأولى/.test(x)) && t.some(x => /مشروع ألف/.test(x)), 'كيان ألف: مهمته ومهمة مشروعه', t.join('، '));
   check(!t.some(x => /محفظة باء/.test(x)), 'لا مهام كيان باء');
-  /* مهمة منظومة قيمة ظاهرة تحت نطاق الكيان، ومهمة كيان باء محجوبة تحت مجالس كيان ألف */
+  /* مهمة Value ظاهرة تحت نطاق الكيان، ومهمة كيان باء محجوبة تحت مجالس كيان ألف */
   await S(page, async () => {
     const s = window.__mw.store;
-    await s.taskCreate({ title: 'مهمة منظومة قيمة', link_level: 'cmo', link_id: null, due_date: null });
+    await s.taskCreate({ title: 'مهمة Value', link_level: 'cmo', link_id: null, due_date: null });
     await s.taskCreate({ title: 'مهمة كيان باء', link_level: 'org', link_id: 'o_b', due_date: null });
   });
   await gotoHash(page, '#tasks?f_o=o_a');
   const tc = await S(page, () => [...document.querySelectorAll('.tk-row .tk-title')].map(x => x.innerText));
-  check(tc.some(x => /منظومة قيمة/.test(x)) && !tc.some(x => /كيان باء/.test(x)), 'منظومة قيمة ظاهرة تحت نطاق الكيان، وكيان باء لا', tc.join('، '));
+  check(tc.some(x => /Value/.test(x)) && !tc.some(x => /كيان باء/.test(x)), 'Value ظاهرة تحت نطاق الكيان، وكيان باء لا', tc.join('، '));
   await gotoHash(page, '#tasks?f_o=&f_c=c_a,c_a2');
   const tm = await S(page, () => [...document.querySelectorAll('.tk-row .tk-title')].map(x => x.innerText));
   check(tm.some(x => /الكيان الأولى/.test(x)) && !tm.some(x => /كيان باء/.test(x)), 'f_c=c_a,c_a2: مهمة كيان ألف ظاهرة ومهمة كيان باء محجوبة', tm.join('، '));
-  await S(page, async () => { const s = window.__mw.store; for (const t of s.tasks.filter(t => /منظومة قيمة|كيان باء/.test(t.title))) await s.taskRemove(t.id); });
+  await S(page, async () => { const s = window.__mw.store; for (const t of s.tasks.filter(t => /Value|كيان باء/.test(t.title))) await s.taskRemove(t.id); });
   await gotoHash(page, '#tasks?node=org%3Ao_b&f_o=');
   const t2 = await S(page, () => [...document.querySelectorAll('.tk-row .tk-title')].map(x => x.innerText));
   check(t2.length === 1 && /محفظة باء/.test(t2[0]), 'نطاق #tasks?node=org:o_b: شجرة كيان باء', t2.join('، '));

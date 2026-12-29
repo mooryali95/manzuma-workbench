@@ -126,7 +126,7 @@
 .scope-x:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .scope-x[hidden] { display: none; }
 
-/* ─── V1: شريط المستوى بجوار الشعار (منظومة قيمة ← الكيان ← البراند) ─── */
+/* ─── V1: شريط المستوى بجوار الشعار (Value ← الكيان ← البراند) ─── */
 /* S2: صف المستوى كامل العرض تحت الترويسة */
 .lv-row { display: flex; align-items: center; gap: var(--s-2); flex-wrap: wrap; margin: -12px 0 var(--s-3); padding: 6px 12px; background: var(--gold-bg); border: 1px solid var(--gold-mid); border-radius: var(--r-md); min-width: 0; }
 .lv-bar { display: flex; align-items: center; gap: var(--s-1); min-width: 0; max-width: 100%; flex: 1 1 auto; flex-wrap: wrap; font-size: var(--fs-md); }

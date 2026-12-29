@@ -1,13 +1,13 @@
 /**
  * views/orbit.js (v6.3)
  * المدار: قرص واحد يجيب عن ثلاثة أسئلة — أين نقف؟ أين يتكدّس العمل؟ ماذا ينتظر قراري؟
- * الشكل نفسه في كل مستوى (منظومة قيمة ← المجلس ← المحفظة)، والحساب كله في orbit-model.js
+ * الشكل نفسه في كل مستوى (Value ← المجلس ← المحفظة)، والحساب كله في orbit-model.js
  *
  * هندسة القرص (من المركز للخارج):
  *   المركز (القرارات) · منطقة الانتظار · خمس حلقات للمحطات · طوق الحِمل
  */
 
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, TOP_NAME } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity, flattenGroups } from '../entity-group-model.js';   /* S3 */
 import { entityGroupsHtml, atTopLevel } from '../components/entity-groups.js';
 import { ORBIT, applyStages } from '../orbit-config.js';
@@ -95,7 +95,7 @@ export function renderOrbit(root, store, router, params = {}) {
   const pred0 = orbitPredicate(obFilter, { ownerOf: ownerIn(store) });
   const pred = pred0 ? (scopePred ? (i) => scopePred(i) && pred0(i) : pred0) : null;
   const m = pred ? namedOrbit(buildOrbit(store, level, Date.now(), pred, vo)) : all;
-  /* S3 (R2): في «منظومة قيمة» قطاعات المجالس بترتيب الكيان ثم نوع المجلس، والقوائم تحت كياناتها */
+  /* S3 (R2): في «Value» قطاعات المجالس بترتيب الكيان ثم نوع المجلس، والقوائم تحت كياناتها */
   const egTop = level.type === 'all' && atTopLevel(store);
   if (egTop) for (const mm of new Set([m, all])) mm.sectors = flattenGroups(groupByEntity(mm.sectors, sc => sc.id, store.full, { kindType: 'council' }));
   const egList = (items, mode, none) => !items.length ? none
@@ -158,7 +158,7 @@ export function renderOrbit(root, store, router, params = {}) {
 
       <div class="ob-lists">
         <section class="ob-list" id="ob-decisions">
-          <h3>${isOwner ? 'قرارات معلّقة' : 'قرارات معلّقة على منظومة قيمة'} <span class="ob-count tnum" data-one-decisions="${decN}">${decN}</span></h3>
+          <h3>${isOwner ? 'قرارات معلّقة' : `قرارات معلّقة على <bdi>${TOP_NAME}</bdi>`} <span class="ob-count tnum" data-one-decisions="${decN}">${decN}</span></h3>
           ${egList(obDec, 'decision', decMore.length || planDec ? '' : '<p class="ob-none">لا قرارات معلّقة ✓</p>')}
           ${decMore.map(moreDecHtml).join('')}${planDec ? `<a class="ob-row" href="${escapeAttr(planDec)}" data-ob-dec="plan"><span class="ob-row-name">خطة السنة</span><span class="ob-row-q">بانتظار الاعتماد</span></a>` : ''}
         </section>

@@ -191,9 +191,9 @@ test('اسم الصفحة كما في تبويبها أو اسم السجل، و
   assert.equal(pageName('item?id=w1', full), 'عمل الأول');
   assert.equal(pageName('portfolio?pf=p1', full), 'محفظة 1');
   assert.equal(pageName('org?o=o2', full), 'الثاني');
-  assert.equal(documentTitle(['المجالس', 'منظومة قيمة'], 'منظومة قيمة'), 'المجالس · منظومة قيمة');
-  assert.equal(documentTitle(['المجالس', 'الأول'], 'منظومة قيمة'), 'المجالس · الأول · منظومة قيمة');
-  assert.equal(documentTitle(['الأول', 'الأول'], 'منظومة قيمة'), 'الأول · منظومة قيمة');
+  assert.equal(documentTitle(['المجالس', 'Value'], 'Value'), 'المجالس · Value');
+  assert.equal(documentTitle(['المجالس', 'الأول'], 'Value'), 'المجالس · الأول · Value');
+  assert.equal(documentTitle(['الأول', 'الأول'], 'Value'), 'الأول · Value');
 });
 
 test('الموطن المقترح من كيان الورشة، ولا يُختار أول القائمة', () => {

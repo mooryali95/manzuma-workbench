@@ -1,6 +1,6 @@
 /**
  * level-model.js (V1 «شريط المستوى»)
- * المستوى هو النطاق الوحيد: منظومة قيمة (القابضة = الكل) ← الكيان ← البراند.
+ * المستوى هو النطاق الوحيد: Value (القابضة = الكل) ← الكيان ← البراند.
  * يحدد f_o الكيان وf_b البراند. قيمة f_o الفارغة تعني القمة حتى عند وجود مستوى محفوظ.
  * المجلس (f_c، council=، c=) والمحفظة (f_pf، pf=) فلاتر داخل الصفحة لا مستويات، لكنها تكشف كيان الصفحة.
  * صفحة الكيان أو البراند أو المجلس تنقل المستوى إليها. وصفحات العمل (WORK_VIEWS: العمل والمفهوم والمحفظة) لا تغيّره (P1b):
@@ -19,8 +19,9 @@ import { brandCouncilPaths } from './brand-journey-model.js';
 import { itemCouncil } from './links-model.js';
 import { lifeOf } from './lifecycle-model.js';
 import { CTX_PARAMS } from './context-model.js';
+import { TOP_NAME } from './terms.js';
 
-export const TOP_NAME = 'منظومة قيمة';
+export { TOP_NAME };
 export const LEVEL_PARAMS = { org: 'f_o', brand: 'f_b' };
 /* صفحات شخصية أو إدارية خارج المستوى: لا تتأثر به ولا تغيّره */
 export const OUTSIDE_VIEWS = new Set(['mine', 'tasks', 'workshops', 'workshop', 'workbench', 'admin', 'build', 'tags']);   /* R5: أداتا الهيكل والوسوم كالإدارة */
@@ -108,7 +109,7 @@ function fallbackLevel(full, brandId, councilId) {
 
 /**
  * ما تقوله الصفحة عن كيانها: { known, orgId|null, brandId|null, councilId|null } أو null (لا شيء).
- * known=true مع orgId=null ⇒ الصفحة خارج أي كيان (مجلس بلا كيان) ⇒ المستوى «منظومة قيمة».
+ * known=true مع orgId=null ⇒ الصفحة خارج أي كيان (مجلس بلا كيان) ⇒ المستوى «Value».
  */
 export function pageLevel(view, params = {}, full = null) {
   const p = params || {};
@@ -130,7 +131,7 @@ export function pageLevel(view, params = {}, full = null) {
       const bid = r.brand_id && liveBrand(full, r.brand_id) && brandInOrg(full, r.brand_id, base.orgId) ? S(r.brand_id) : base.brandId;
       return { ...base, brandId: bid };
     }
-    /* عمل يتيم أو مجلسه بلا كيان: براند العمل ← كيانه، وإلا «منظومة قيمة» (لا يبقى كيان قديم) */
+    /* عمل يتيم أو مجلسه بلا كيان: براند العمل ← كيانه، وإلا «Value» (لا يبقى كيان قديم) */
     return fallbackLevel(full, r.brand_id, base?.councilId || null);
   }
   if (view === 'concept' && p.id) {
@@ -332,7 +333,7 @@ export const levelKey = (l) => `${S(l?.orgId)}|${S(l?.brandId)}`;
 export const sameLevel = (a, b) => levelKey(a) === levelKey(b);
 export const levelParams = (l) => ({ f_o: S(l?.orgId), f_b: S(l?.brandId) });
 
-/* اسم المستوى: البراند ثم الكيان ثم «منظومة قيمة» */
+/* اسم المستوى: البراند ثم الكيان ثم «Value» */
 export function levelName(full, l) {
   const o = liveOrg(full, l?.orgId);
   const b = o || l?.brandId ? liveBrand(full, l?.brandId) : null;
@@ -353,7 +354,7 @@ export function levelTrail(full, l) {
   const out = [{ level: 'top', id: null, name: TOP_NAME }];
   const o = liveOrg(full, l?.orgId);
   if (o) out.push({ level: 'org', id: S(o.id), name: o.name_ar || '' });
-  const b = liveBrand(full, l?.brandId);   /* R4: والبراند في القمة تحت «منظومة قيمة» مباشرة */
+  const b = liveBrand(full, l?.brandId);   /* R4: والبراند في القمة تحت «Value» مباشرة */
   if (b) out.push({ level: 'brand', id: S(b.id), name: b.name_ar || b.name || '' });
   return out;
 }

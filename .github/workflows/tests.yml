@@ -67,7 +67,7 @@ jobs:
       - name: فحص النطاق طرفياً (end to end)
         if: matrix.group == 'navigation'
         run: node tests/e2e/scope.e2e.mjs
-      - name: فحص شريط المستوى (منظومة قيمة ← الكيان ← البراند)
+      - name: فحص شريط المستوى (Value ← الكيان ← البراند)
         if: matrix.group == 'navigation'
         run: node tests/e2e/levels.e2e.mjs
       - name: فحص علاقات البراند والرجوع وتقليل الحركة

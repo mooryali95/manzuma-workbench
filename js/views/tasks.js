@@ -3,7 +3,7 @@
  * «مهامي»: المهام العارضة بجانب مهام الخطط، عبر كل المجالس.
  *  - موجز «منذ آخر زيارة»: كل ما التُقط ولم تؤكده بعد، والملتبس أولاً
  *  - التقاط سريع بالنص مع معاينة الربط قبل الحفظ
- *  - الربط بأي مستوى (منظومة قيمة · مجلس · محفظة · مفهوم · عنصر · براند)
+ *  - الربط بأي مستوى (Value · مجلس · محفظة · مفهوم · عنصر · براند)
  *  - نقل فردي وجماعي مع تراجع وسجل لكل نقل
  *  - نطاق جهة: #tasks?node=council:ID (هذا المستوى فقط / وكل ما تحته)
  *  - مهام الخطط القريبة من المخطِّط (قراءة فقط)
@@ -12,7 +12,7 @@
  *  - v6.44: عرض «خط زمني» بجانب القائمة، بالسحب والإفلات (views/tasks-timeline.js)
  */
 
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, TOP_NAME } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import {
   LEVEL, taskKey, pathOf, nodeLabel, isUnder, matchNodes,
   briefOf, groupTasks, nearPlanTasks, todayISO, chain, parseCapture, postponeTo,
@@ -377,7 +377,7 @@ function mountTaskFilters(root, store, router, scoped, shownOpen, ctx) {
       { value: 'week', label: 'خلال أسبوع' },
       { value: 'undated', label: 'بلا موعد', count: cnt(t => !t.due_date) }] },
     ...(councils.length > 1 ? [{ key: 'council', label: 'المجلس', options: [...councils,
-      { value: '_none', label: 'منظومة قيمة وبلا ربط', count: cnt(t => !ctx.councilOf(t)) }] }] : []),
+      { value: '_none', label: `${TOP_NAME} وبلا ربط`, count: cnt(t => !ctx.councilOf(t)) }] }] : []),
     { key: 'pf', label: 'المحفظة', options: pfOptions().map(o => ({ value: o.value, label: `${o.icon} ${o.label}`, count: cnt(t => ctx.pfOf(t) === o.value) }))
       .filter(o => o.count || tkFilter.sets.pf?.includes(o.value)) },   /* N1 */
     ...(people.length ? [{ key: 'assignee', label: 'المسؤول', options: [

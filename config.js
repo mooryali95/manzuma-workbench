@@ -15,7 +15,7 @@ export const SUPABASE = {
 };
 
 export const APP = {
-  brand: 'منظومة قيمة',                        /* v6.7: اسم المنصة الجامعة لكل المجالس */
+  brand: 'Value',                              /* D3: اسم المنصة والقمة «Value» وحده (= TOP_NAME في js/terms.js) */
   name_ar: 'المجلس التنفيذي لمنظومة',   /* اسم المجلس الافتراضي (قبل تحميل المجالس) */
   version: '6.174.0',
   schema_version: 4,

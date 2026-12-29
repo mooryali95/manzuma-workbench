@@ -2,7 +2,7 @@
  * tests/e2e/structure-fixes.e2e.mjs  (S1 «تصحيح سريع للهيكل»)
  * بيانات بشكل الإنتاج: بلا كيانات، مجلس «المجلس التنفيذي لمنظومة» بنوع 'executive'، وثلاث محافظ بأنواع
  * 'foundation'/'growth'/'vision'، وأعمال بالشكل القديم (مفهوم ← منتج ← مشروع عبر parent_id إلى المنتج).
- *  (a) لا «MI» في الترويسة ولا العنوان، والاسم «منظومة قيمة».
+ *  (a) لا «MI» في الترويسة ولا العنوان، والاسم «Value».
  *  (b) صفر أعمال يتيمة («بلا مجلس/بلا محفظة») على المحافظ والمصفوفة وبيت المحفظة والهيكل والشجرة.
  *  (c) الأنواع تظهر تأسيس/نمو/رؤية لا «أخرى» (المنظورات).
  *  (d) #map بلا تمرير أفقي على 390px ولا فيض يساري على 1280px. ولا أخطاء JavaScript.
@@ -68,7 +68,7 @@ const ORPHAN = /بلا مجلس|بلا محفظة/;
 async function sa(page) {
   console.log(`${TAG} (a) الاسم`);
   const t = await page.title();
-  check(!/\bMI\b/.test(t) && /منظومة قيمة/.test(t), 'العنوان «منظومة قيمة» بلا MI', t);
+  check(!/\bMI\b/.test(t) && /Value/.test(t), 'العنوان «Value» بلا MI', t);
   const head = await page.evaluate(() => document.querySelector('header, #root-header, .app-header')?.innerText || '');
   check(!/\bMI\b/.test(head), 'لا «MI» في الترويسة', short(head));
   const brandVisible = await page.evaluate(() => { const s = document.querySelector('.h1.brand span'); return s ? s.getBoundingClientRect().width > 2 : false; });

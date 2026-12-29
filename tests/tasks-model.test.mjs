@@ -54,10 +54,11 @@ test('المطابقة: الاسم الأطول والأدق يفوز', () => {
   assert.deepEqual([b.level, b.id], ['brand', 'b1']);
 });
 
-test('المطابقة: اسم المجلس المختصر، ومستوى منظومة قيمة، والصندوق', () => {
+test('المطابقة: اسم المجلس المختصر، ومستوى Value، والصندوق', () => {
   assert.deepEqual([matchNodes('مهمة لمجلس مهر: جدولة الاجتماع', H).id], ['c_mohr']);
   assert.equal(matchNodes('مهمة لمنظومة: مراجعة الربع', H).id, 'council_manzuma');
-  assert.equal(matchNodes('مهمة لمنظومة قيمة: الميزانية', H).level, 'cmo');
+  assert.equal(matchNodes('مهمة لـ Value: الميزانية', H).level, 'cmo');
+  assert.equal(matchNodes('مهمة لمنظومة قيمة: الميزانية', H).level, 'cmo', 'الاسم السابق في نص قديم يُطابق كما كان');
   assert.equal(matchNodes('شراء هدية', H), null);
 });
 
@@ -117,8 +118,9 @@ test('نسخة المطابقة في دالة الالتقاط مطابقة حر
   assert.equal(a, b);
 });
 
-test('«لمنظومة قيمة» تُطابق وتُحذف من العنوان', () => {
+test('«لـ Value» و«لمنظومة قيمة» (الاسم السابق) تُطابق وتُحذف من العنوان', () => {
   assert.equal(cleanTitle('مهمة لمنظومة قيمة: مراجعة الميزانية', 'منظومة قيمة'), 'مراجعة الميزانية');
+  assert.equal(cleanTitle('مهمة لـ Value: مراجعة الميزانية', 'Value'), 'مراجعة الميزانية');
 });
 
 test('نسخة الملف الواحد للوحة Supabase تحمل المطابقة الحالية', () => {

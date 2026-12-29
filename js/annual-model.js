@@ -1,5 +1,5 @@
 /* الحساب على معرّف المؤشر. تشترك الخطط في القراءة ولا تُجمع وحدات القياس. */
-import { fixCouncilName } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
+import { fixCouncilName, TOP_NAME } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 export const quarters = ['q1','q2','q3','q4'];
 export function measurement(t) {
   const key = quarters.findLast(k => t[k] != null && t[k] !== '');
@@ -34,7 +34,7 @@ export function annualModel(store, year, f, state, owner) {
   }
   const match = (ids, id) => !ids.length || ids.includes(id);
   const narrow = f.pf.length || (f.c.length && !f._cFromO);
-  if (owner) add('المجموعة','منظومة قيمة',{},!narrow && !f.o.length);
+  if (owner) add('المجموعة',TOP_NAME,{},!narrow && !f.o.length);
   for (const o of store.orgs) add('كيان',o.name_ar || o.name,{org_id:o.id},!narrow && match(f.o,o.id));
   const visible = new Set();
   for (const c of store.councils) {
