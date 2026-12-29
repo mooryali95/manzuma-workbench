@@ -77,7 +77,7 @@ for (const bad of ['x', 'f'.repeat(64), '', null]) assert.equal((await open(bad)
 const E1 = U(1), E2 = U(2), E3 = U(3), E4 = U(4);
 const body = { key: U(100), cards: [{ id: 'k2' }, { id: 'k1', done: 'أُرسلت الدعوة', next: 'الانعقاد', blocker: { text: 'لا مالك', with: 'manager' },
   gate: { id: 'g1', on: today, evidence: 'محضر' },
-  entries: [{ id: E1, req: 'r1', name: 'عضو أول', title: 'عضو', stage: 'agreed' }, { id: E2, req: 'r1', name: 'سالم', stage: 'named' }, { id: E3, req: 'r1', name: 'عضو ثالث', stage: 'approached' }, { id: U(9), req: 'r2', on: '2030-02-10' }, { id: U(10), req: 'r3', text: 'https://example.com/0512345678' }] }] };
+  entries: [{ id: E1, req: 'r1', name: 'عضو أول', title: 'عضو', stage: 'agreed' }, { id: E2, req: 'r1', name: 'سالم', stage: 'named' }, { id: E3, req: 'r1', name: 'عضو ثالث', stage: 'approached' }, { id: U(9), req: 'r2', on: today }, { id: U(10), req: 'r3', text: 'https://example.com/0512345678' }] }] };
 let r = await send(T, body); assert.equal(r.ok, true, JSON.stringify(r)); assert.equal(r.again, false);
 r = await send(T, body); assert.equal(r.again, true);
 assert.deepEqual((await db.query('select item_id, nothing from wb_card_updates order by item_id')).rows, [{ item_id: 'k1', nothing: false }, { item_id: 'k2', nothing: true }]);
@@ -89,7 +89,7 @@ assert.equal(await val(`select status from wb_project_phases where id='g1'`), 'n
 const n0 = await val('select count(*) from wb_card_updates');
 const bads = [[{ id: 'k3', done: 'x' }, 'stale'], [{ id: 'k1', done: 'اتصل 05٠ 123 4567 8'.replace('05٠ 123 4567 8', '0501234567') }, 'contact'], [{ id: 'k1', next: 'a@b.co' }, 'contact'], [{ id: 'k1', done: 'ا'.repeat(301) }, 'long'],
   [{ id: 'k1', gate: { id: 'g1', on: '2099-01-01' } }, 'invalid'], [{ id: 'k1', gate: { id: 'g3', on: today } }, 'stale'], [{ id: 'k1', entries: [{ id: U(20), req: 'r4', name: 'اسم' }] }, 'stale'],
-  [{ id: 'k1', entries: [{ id: 'nope', req: 'r1', name: 'اسم' }] }, 'invalid'], [{ id: 'k1', entries: [{ id: U(20), req: 'r1', name: 'محمد ٠٥٠١٢٣٤٥٦٧' }] }, 'contact']];
+  [{ id: 'k1', entries: [{ id: 'nope', req: 'r1', name: 'اسم' }] }, 'invalid'], [{ id: 'k1', entries: [{ id: U(21), req: 'r2', on: '2030-02-10' }] }, 'invalid'], [{ id: 'k1', entries: [{ id: U(20), req: 'r1', name: 'محمد ٠٥٠١٢٣٤٥٦٧' }] }, 'contact']];
 await calm(); let i = 200;
 for (const [c, code] of bads) assert.equal((await send(T, { key: U(i++), cards: [{ id: 'k2', done: 'لا يُحفظ' }, c].filter((x, j) => j || c.id !== 'k2') })).code, code, JSON.stringify(c));
 assert.equal(await val('select count(*) from wb_card_updates'), n0); ok('المرفوض يُرفض كله ولا يُحفظ منه شيء');
@@ -256,10 +256,19 @@ for (const t of cases.refused) await no(db.query(`select wb_card_text($1,300,'x'
   await no(as(1, 'select wb_card_undo($1)', [c.undo]), /بعد فعلك/); await as(2, 'select wb_card_undo($1)', [c.undo]); assert.equal(await states(), 'proposed,proposed,proposed'); assert.equal((await gate()).e, '2030-02-28'); await no(as(2, 'select wb_card_undo($1)', [c.undo]), /بعد فعلك/); ok('المكتب يختار ما رآه، والثاني يُخبَر، واليوم يثبت على البوابة والتراجع يعيده');
   /* حُرّكت البوابة بعد الاختيار: لا تراجع */
   c = await pick('dd', await seen(), U(801)); await as(2, `update wb_project_phases set end_date='2030-02-20' where id='dg'`); await no(as(2, 'select wb_card_undo($1)', [c.undo]), /تغيّرت البوابة/); await as(2, `update wb_project_phases set end_date='2030-02-10' where id='dg'`); await as(2, 'select wb_card_undo($1)', [c.undo]);
+  c = await pick('dd', await seen(), U(801)); await as(2, `update wb_project_phases set start_date='2030-01-15' where id='dg'`); await no(as(2, 'select wb_card_undo($1)', [c.undo]), /تغيّرت البوابة/); assert.equal((await gate()).s, '2030-01-15', 'بداية غيّرها زميل لا تُمحى'); await as(2, `update wb_project_phases set start_date='2030-02-01' where id='dg'`); await as(2, 'select wb_card_undo($1)', [c.undo]);
+  /* بوابة هي معلم: يومها واحد، فتنتقل بدايتها معها، والتراجع يعيدهما */
+  await db.exec(`update wb_project_phases set is_milestone=true, start_date='2030-02-06', end_date='2030-02-06' where id='dg'`);
+  for (const id of [U(801), U(802)]) { c = await pick('dd', await seen(), id); assert.equal(c.why, 'fixed'); assert.deepEqual(await gate(), { s: c.on, e: c.on, status: 'not_started' }); await as(2, 'select wb_card_undo($1)', [c.undo]); assert.equal((await gate()).s, '2030-02-06'); }
+  await db.exec(`update wb_project_phases set is_milestone=false, start_date='2030-02-01', end_date='2030-02-28' where id='dg'`); ok('التراجع يقف إن غيّر زميل بداية البوابة، والمعلم يُثبَّت ليومه');
   /* خارج الشهر: يُحفظ ولا يتحرك شيء */
   const all0 = (await db.query(`select to_jsonb(g) from wb_project_phases g where item_id='kd' order by id`)).rows; c = await pick('dd', await seen(), U(803)); assert.deepEqual([c.ok, c.why, c.undo.gate], [true, 'outside', undefined]); assert.deepEqual((await db.query(`select to_jsonb(g) from wb_project_phases g where item_id='kd' order by id`)).rows, all0); assert.equal((await rq('dd')).entries.find(x => x.state === 'confirmed').on, '2030-04-05'); await as(2, 'select wb_card_undo($1)', [c.undo]);
   /* الإعادة بسبب، والتراجع عنها، ثم التعديل بعدها */
   await no(pick('dd', await seen(), null, ' '), /سبب/); c = await pick('dd', await seen(), null, 'كلها في رمضان'); assert.equal(await states(), 'returned,returned,returned'); assert.equal((await rq('dd')).entries[0].reason, 'كلها في رمضان'); await as(2, 'select wb_card_undo($1)', [c.undo]); assert.equal(await states(), 'proposed,proposed,proposed');
+  /* أُعيدت الثلاثة: يومان عُدّلا في إرسال واحد يبقيان ويسقط الثالث، ثم شريكه يقترح يوماً ولا تحبسه أيام غيره المُعادة */
+  c = await pick('dd', await seen(), null, 'x'); let z3 = await go([D(801, '2030-02-05'), D(802, '2030-02-07')]); assert.deepEqual([z3.ok, z3.skipped], [true, []]); assert.equal(await states(), 'proposed,proposed');
+  c = await pick('dd', await seen(), null, 'x'); const Q2 = (await as(1, `select wb_card_link('new','q',current_date+30)`)).token; z3 = await go([D(805, '2030-02-05')], Q2); assert.deepEqual([z3.ok, z3.skipped], [true, []], z3.error); assert.equal(await states(), 'proposed'); await no(as(2, 'select wb_card_undo($1)', [c.undo]), /بعد فعلك/); ok('اليوم الجديد يحل محل كل ما أُعيد، من صاحبه أو من شريكه');
+  await db.exec(`delete from wb_card_entries where req_id='dd'`); await go([D(801, '2030-02-10'), D(802, '2030-02-14'), D(803, '2030-04-05')]);
   c = await pick('dd', await seen(), null, 'كلها في رمضان'); await go([D(801, '2030-02-05'), { id: U(802), req: 'dd', remove: true }, { id: U(803), req: 'dd', remove: true }]); assert.equal(await states(), 'proposed'); await no(as(2, 'select wb_card_undo($1)', [c.undo]), /بعد فعلك/); ok('خارج الشهر يُحفظ ولا تتحرك الخطة، والإعادة بسبب ثم التعديل');
   /* بلا بوابة، ويوم مضى قبل الاختيار */
   await go([D(811, '2030-02-10', '', 'dn')]); assert.equal((await pick('dn', await seen('dn'), U(811))).why, 'no_gate'); await db.exec(`update wb_card_entries set value_on='2020-01-01' where id='${U(801)}'`); assert.equal((await pick('dd', await seen(), U(801))).code, 'past');

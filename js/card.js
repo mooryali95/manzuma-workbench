@@ -7,7 +7,7 @@ import { SUPABASE } from '../config.js';
 import { clockTime, dualDate, riyadhDay, riyadhToday } from './dates.js';
 import { escapeAttr as a, escapeText as t } from './utils.js';
 import { BLOCKER_WITH, CARD_TYPES, LIMITS, SEAT_WORDS, STAGES, cardBody, cardNow, cleanText, count, datesInfo, dayText, draftError, gateState, gateWhen, isEmptyCard,
-  listInfo, membersInfo, newDraft, nextMeeting, planNext, recText, reqComplete, reqOpen, reqRows, reqStatus, sameName, sendBody, updatedThisWeek } from './card-rules.js';
+  listInfo, membersInfo, newDraft, nextMeeting, planNext, recText, reqComplete, reqOpen, reqRows, reqStatus, sameName, sendBody, staleDay, updatedThisWeek } from './card-rules.js';
 
 const API = SUPABASE.url + '/functions/v1/card';
 const root = document.getElementById('app'), live = document.getElementById('say');
@@ -50,6 +50,15 @@ function pruned(card) {
   return { ...d, entries: Object.fromEntries(rows) };
 }
 const dirty = (card) => { const d = pruned(card); return !!d && !isEmptyCard(d) && !(d.from && d.from === JSON.stringify(cardBody(card.id, d))); };
+/* نموذج الاسم المفتوح: فيه اسم لم يُضف؟ وفتح «عدّل» بلا تغيير ليس كتابة */
+const typed = (card, req) => {
+  const f = st.forms[req.id]; if (!f || !cleanText(f.name)) return false;
+  const e = f.id && reqRows(req, st.drafts[card.id]).find(x => x.id === f.id);
+  return !e || ['name', 'title', 'text', 'stage'].some(k => cleanText(f[k]) !== cleanText(e[k]));
+};
+const unsent = (card) => dirty(card) || card.reqs.some(r => typed(card, r));
+/* «عدّل ما أرسلت» فُتح ولم يتغير فيه شيء: لا يبقى بعد مغادرة بطاقته، وإلا أُرسل القديم مع أول كتابة لاحقة */
+function tidy(keep = '') { for (const c of page?.cards || []) if (c.id !== keep && st.drafts[c.id]?.from && !dirty(c)) delete st.drafts[c.id]; save(); }
 const touched = (req, d) => Object.values(d?.entries || {}).some(e => e.req === req.id);
 function removeRow(card, req, id) {
   const d = draftOf(card.id);
@@ -61,8 +70,10 @@ const LOGO = '<svg class="logo" viewBox="0 -9 1926.5 618" role="img" aria-label=
 const top = (title, { back = '', sub = '', more = '' } = {}) => `<header class="top"><div class="kick">${back ? `<button type="button" class="back" data-do="back"><span aria-hidden="true">›</span> ${t(back)}</button>` : '<span>بطاقاتي · خطة منظومة <bdi>2027</bdi></span>'}${LOGO}</div><h1 tabindex="-1">${t(title)}</h1>${sub ? `<p class="sub">${t(sub)}</p>` : ''}${more}</header>`;
 const btn = (act, label, { cls = '', data = {}, off = false, extra = '' } = {}) => `<button type="button" class="btn ${cls}" data-do="${act}"${Object.entries(data).map(([k, v]) => ` data-${k}="${a(v)}"`).join('')}${off || busy ? ' disabled' : ''}${extra}>${label}</button>`;
 const link = (act, label, data = {}, name = '') => `<button type="button" class="lk" data-do="${act}"${Object.entries(data).map(([k, v]) => ` data-${k}="${a(v)}"`).join('')}${name ? ` aria-label="${a(name)}"` : ''}>${label}</button>`;
-const field = (id, label, control, { hint = '', bad = '' } = {}) => `<div class="fd"><label for="${id}">${label}</label>${control}${hint ? `<p class="hint" id="${id}-h">${hint}</p>` : ''}${bad ? `<p class="bad" id="${id}-e" role="alert">${t(bad)}</p>` : ''}</div>`;
+const field = (id, label, control, { hint = '', bad = '', live = false } = {}) => `<div class="fd"><label for="${id}">${label}</label>${control}${hint || live ? `<p class="hint" id="${id}-h">${hint}</p>` : ''}${bad ? `<p class="bad" id="${id}-e" role="alert">${t(bad)}</p>` : ''}</div>`;
 const desc = (id, hint, bad) => (hint || bad ? ` aria-describedby="${[hint && id + '-h', bad && id + '-e'].filter(Boolean).join(' ')}"` : '') + (bad ? ' aria-invalid="true"' : '');
+/* تحت خانة اليوم: بالميلادي والهجري. تبقى في مكانها وتُحدَّث وحدها، فلا تُستبدل الخانة أثناء الكتابة من لوحة المفاتيح */
+const dayHint = (on, g = null) => !on || on < '2020' ? '' : t(dualDate(on, { weekday: true })) + (g && !inMonths(on, g.gate) ? `<br><b>خارج شهر الخطة (${t(g.month)})</b>` : '');
 const seg = (name, value, opts, label) => `<div class="seg" role="group" aria-label="${a(label)}">${opts.map(([k, v]) => `<button type="button" class="opt" data-do="seg" data-name="${name}" data-val="${k}" aria-pressed="${value === k}">${v}</button>`).join('')}</div>`;
 const bad = (card, name) => err?.card === card.id && err.field === name ? err.text : '';
 const pill = (cls, text) => `<span class="pill ${cls}">${t(text)}</span>`;
@@ -80,17 +91,19 @@ function strip(card) {
 /* ─── رسّام لكل نوع ─── act: كلمة الزر · body(card, req, d): المحرر · head: ما يضاف إلى الرأس */
 const value = (req, d) => { const rows = reqRows(req, d).filter(e => e.mine !== false && e.state !== 'confirmed'); return rows.at(-1) || null; };
 const others = (req) => req.entries.filter(e => e.mine === false && e.state === 'recorded');
+/* علّمها غيره: تُرى تامة ولا تُضغط، فالضغط يستبدل سطر غيره */
+const ticked = (label) => `<div class="tick on"><i aria-hidden="true"></i><span>${t(label)}<small>سجّله غيرك</small></span></div>`;
 const sent = (e, word) => e.local ? pill('p-local', 'لم يُرسل') : e.state === 'returned' ? pill('p-back', 'أعاده المكتب') : pill('p-ok', word);
 const reason = (e) => e.state === 'returned' && e.reason && !e.local ? `<p class="back-why">أعاده المكتب: ${t(e.reason)}</p>` : '';
 function one(card, req, d, control, clear = true) {
   const v = value(req, d), o = others(req);
   return `<section class="box">${v ? reason(v) : ''}${o.length ? `<p class="quiet">سجّله غيرك: <b>${t(o.at(-1).on ? dayText(o.at(-1).on) : o.at(-1).text || 'تم')}</b></p>` : ''}${control(v)}${v && (v.on || v.text) ? `<div class="row">${sent(v, 'سُجّل')}${clear ? link('drop', 'احذف', { id: v.id }) : ''}</div>` : ''}</section>`;
 }
-const TEXT = { act: 'اكتب', body: (card, req, d) => one(card, req, d, (v) => { const b = bad(card, 'req:' + req.id); return field('v', 'النص أو الرابط', `<textarea id="v" rows="3" dir="auto" maxlength="${LIMITS.value}" data-one="text" data-id="${a(v?.id || '')}"${desc('v', '', b)}>${t(v?.text || '')}</textarea>`, { bad: b }); }) };
+const TEXT = { act: 'اكتب', body: (card, req, d) => one(card, req, d, (v) => { const b = bad(card, 'req:' + req.id); return field('v', 'النص أو الرابط', `<textarea id="v" rows="3" dir="auto" data-one="text" data-id="${a(v?.id || '')}"${desc('v', '', b)}>${t(v?.text || '')}</textarea>`, { bad: b }); }) };
 const RENDER = {
   text: TEXT,
-  date: { act: 'سجّل اليوم', body: (card, req, d) => one(card, req, d, (v) => { const b = bad(card, 'req:' + req.id); return field('v', 'في أي يوم تم؟', `<input id="v" type="date" max="2035-12-31" value="${a(v?.on || '')}" data-one="on" data-id="${a(v?.id || '')}"${desc('v', v?.on, b)}>`, { hint: v?.on ? t(dualDate(v.on, { weekday: true })) : '', bad: b }); }) },
-  tick: { act: 'علّم', body: (card, req, d) => { const v = value(req, d); return `<section class="box">${v ? reason(v) : ''}<button type="button" class="tick" data-do="tick" data-card="${a(card.id)}" data-req="${a(req.id)}" aria-pressed="${!!v}"><i aria-hidden="true"></i><span>${v ? 'تم' : 'اضغط إن تم'}</span></button>${v ? `<div class="row">${sent(v, 'سُجّل')}</div>` : ''}</section>`; } },
+  date: { act: 'سجّل اليوم', body: (card, req, d) => one(card, req, d, (v) => { const b = bad(card, 'req:' + req.id); return field('v', 'في أي يوم تم؟', `<input id="v" type="date" max="${day()}" value="${a(v?.on || '')}" data-one="on" data-id="${a(v?.id || '')}"${desc('v', true, b)}>`, { live: true, hint: dayHint(v?.on), bad: b }); }) },
+  tick: { act: 'علّم', body: (card, req, d) => { const v = value(req, d); if (!v && others(req).length) return `<section class="box">${ticked('تم')}</section>`; return `<section class="box">${v ? reason(v) : ''}<button type="button" class="tick" data-do="tick" data-card="${a(card.id)}" data-req="${a(req.id)}" aria-pressed="${!!v}"><i aria-hidden="true"></i><span>${v ? 'تم' : 'اضغط إن تم'}</span></button>${v ? `<div class="row">${sent(v, 'سُجّل')}</div>` : ''}</section>`; } },
   dates: { act: 'اقترح الأيام', body: drawDates },
   list: { act: 'سجّل الأسماء', body: (card, req, d) => drawNames(card, req, d, false) },
   members: { act: 'سجّل الأعضاء', body: (card, req, d) => drawNames(card, req, d, true), head: seats },
@@ -105,18 +118,17 @@ function drawDates(card, req, d) {
   }
   let rows = reqRows(req, d).filter(e => e.state !== 'unchosen');
   if (!rows.length) rows = [{ id: '', mine: true }];
-  const month = g ? gateWhen(g, card.reqs) : '';
-  return `<section class="box">${info.returned.length ? `<p class="back-why">أعادها المكتب: ${t(info.returned[0].reason)}</p>` : ''}
+  const month = g ? gateWhen(g, card.reqs) : '', live = rows.filter(e => !staleDay(req, e));
+  return `<section class="box">${info.returned.length ? `<p class="back-why">أعادها المكتب: ${t(info.returned[0].reason)}</p><p class="hint">اقترح أياماً جديدة أو عدّل هذه. ما لا تعدّله يسقط حين ترسل.</p>` : ''}
     ${rows.map((e, i) => {
-      const n = `اليوم ${['الأول', 'الثاني', 'الثالث'][i] || i + 1}`;
+      const at = live.indexOf(e), n = at < 0 ? `يوم أُعيد: ${dayText(e.on)}` : `اليوم ${['الأول', 'الثاني', 'الثالث'][at] || at + 1}`;
       if (e.mine === false) return `<div class="day"><p><b>${t(dayText(e.on, { weekday: true }))}</b>${e.text ? ` · ${t(e.text)}` : ''}</p><p class="quiet">اقترحه غيرك</p></div>`;
-      const out = e.on && g && !inMonths(e.on, g);
-      return `<fieldset class="day"><legend>${n}</legend>${field('d' + i, 'التاريخ', `<input id="d${i}" type="date" min="${day()}" max="2035-12-31" value="${a(e.on || '')}" data-day="on" data-id="${a(e.id)}"${desc('d' + i, e.on, '')}>`, { hint: e.on ? t(dualDate(e.on, { weekday: true })) + (out ? `<br><b>خارج شهر الخطة (${t(month)})</b>` : '') : '' })}
+      return `<fieldset class="day"><legend>${n}</legend>${field('d' + i, 'التاريخ', `<input id="d${i}" type="date" min="${day()}" max="2035-12-31" value="${a(e.on || '')}" data-day="on" data-id="${a(e.id)}"${desc('d' + i, true, '')}>`, { live: true, hint: dayHint(e.on, g && { gate: g, month }) })}
         ${field('n' + i, 'الوقت (اختياري)', `<input id="n${i}" type="text" maxlength="${LIMITS.dayNote}" placeholder="بعد العصر" value="${a(e.text || '')}" data-day="text" data-id="${a(e.id)}">`)}
         ${e.id ? `<div class="row">${e.on ? sent(e, 'بانتظار المكتب') : '<span></span>'}${link('drop', 'احذف', { id: e.id }, 'احذف ' + n)}</div>` : ''}</fieldset>`;
     }).join('')}
     ${b ? `<p class="bad" role="alert">${t(b)}</p>` : ''}
-    ${rows.length < LIMITS.days ? btn('addday', 'أضف يوماً آخر') : ''}
+    ${live.length < LIMITS.days ? btn('addday', 'أضف يوماً آخر') : ''}
     <p class="hint">يوم إلى ثلاثة أيام.${month ? ` شهر الخطة: ${t(month)}.` : ''} المكتب يختار واحداً.</p></section>`;
 }
 const inMonths = (on, g) => !g.end || (on.slice(0, 7) >= String(g.start || g.end).slice(0, 7) && on.slice(0, 7) <= String(g.end).slice(0, 7));
@@ -160,19 +172,19 @@ function seats(card, req, d) {
 /* ─── الشاشات ─── */
 const officeNote = (card) => {
   const u = card.updates.find(x => x.mine && x.reply && (!card.mine_at || (x.reply_at || x.at) >= card.mine_at)), g = card.updates.find(x => x.mine && x.gate);
-  return (u ? `<p class="reply"><b>رد المكتب:</b> ${t(u.reply)}</p>` : '') + (g?.gate_state === 'returned' ? `<p class="back-why">لم تُغلق بوابة «${t(g.gate)}»: ${t(g.gate_reason)}</p>` : '');
+  return (u ? `<p class="reply"><b>رد المكتب:</b> ${t(u.reply)}</p>` : '') + (g?.gate_state === 'returned' && !card.gates.some(x => x.name === g.gate && x.status === 'completed') ? `<p class="back-why">لم تُغلق بوابة «${t(g.gate)}»: ${t(g.gate_reason)}</p>` : '');
 };
 function reqButton(card, req) {
   const d = st.drafts[card.id], back = req.entries.find(e => e.state === 'returned' && e.mine !== false && !d?.entries[e.id]);
-  if (req.kind === 'tick') { const v = value(req, d); return `<button type="button" class="tick" data-do="tick" data-card="${a(card.id)}" data-req="${a(req.id)}" aria-pressed="${!!v}"><i aria-hidden="true"></i><span>${t(req.title)}<small>${back ? 'أعاده المكتب: ' + t(back.reason) : v?.local ? 'لم يُرسل' : v ? 'سُجّل' : 'اضغط إن تم'}</small></span></button>`; }
-  return `<button type="button" class="todo" data-do="req" data-card="${a(card.id)}" data-req="${a(req.id)}"><span class="tt">${t(req.title)}<small>${back ? 'أعاده المكتب: ' + t(back.reason) : touched(req, d) ? 'كتبت فيه، ولم يُرسل' : t(reqStatus(req, gateBy(card, req.gate)))}</small></span><span class="go">${draw(req.kind).act}</span></button>`;
+  if (req.kind === 'tick') { const v = value(req, d); if (!v && others(req).length) return ticked(req.title); return `<button type="button" class="tick" data-do="tick" data-card="${a(card.id)}" data-req="${a(req.id)}" aria-pressed="${!!v}"><i aria-hidden="true"></i><span>${t(req.title)}<small>${back ? 'أعاده المكتب: ' + t(back.reason) : v?.local ? 'لم يُرسل' : v ? 'سُجّل' : 'اضغط إن تم'}</small></span></button>`; }
+  return `<button type="button" class="todo" data-do="req" data-card="${a(card.id)}" data-req="${a(req.id)}"><span class="tt">${t(req.title)}<small>${back ? 'أعاده المكتب: ' + t(back.reason) : touched(req, d) || typed(card, req) ? 'كتبت فيه، ولم يُرسل' : t(reqStatus(req, gateBy(card, req.gate)))}</small></span><span class="go">${draw(req.kind).act}</span></button>`;
 }
 const doneThisWeek = (c) => updatedThisWeek(c.mine_at, day());
 function meeting() { const m = nextMeeting(day()); return m === day() ? 'اجتماع اليوم' : `اجتماع ${dayText(m, { weekday: true })}`; }
 
 const VIEWS = {
   list() {
-    const left = page.cards.filter(c => !doneThisWeek(c)).length, some = page.cards.some(dirty);
+    const left = page.cards.filter(c => !doneThisWeek(c)).length, some = page.cards.some(unsent);
     const sub = !page.cards.length ? '' : left ? `${left === 1 ? 'بطاقة واحدة لتحديثها' : left === 2 ? 'بطاقتان لتحديثهما' : count(left, '', '', 'بطاقات', 'بطاقة') + ' لتحديثها'} قبل ${meeting()}` : `حدّثت كل بطاقاتك قبل ${meeting()}`;
     const cards = page.cards.map(c => {
       const n = cardNow(c, day()), wait = c.reqs.filter(r => !reqOpen(r) && !reqComplete(r));
@@ -183,8 +195,8 @@ const VIEWS = {
         ${n.due.length ? `<div class="sand"><p class="lab">عليك هذا الأسبوع</p>${n.due.map(r => reqButton(c, r)).join('')}</div>` : '<p class="soft">لا مطلوب عليك هذا الأسبوع.</p>'}
         ${wait.length ? `<p class="quiet">بانتظار المكتب: ${wait.map(r => t(r.title)).join('، ')}</p>` : ''}
         ${n.next ? `<p class="quiet">بعدها: <b>${t(n.next.text)}${n.next.when ? ' · ' + t(n.next.when) : ''}</b></p>` : ''}
-        <div class="two">${btn('go', dirty(c) ? 'أكمل التحديث' : 'اكتب التحديث', { data: { v: 'update', card: c.id }, extra: ` aria-label="اكتب تحديث ${a(c.name)}"` })}${btn('go', 'افتح البطاقة', { data: { v: 'card', card: c.id }, extra: ` aria-label="افتح بطاقة ${a(c.name)}"` })}</div>
-        <p class="quiet">${dirty(c) ? 'فيها ما لم يُرسل، وهو محفوظ في جوالك.' : doneThisWeek(c) ? `وصل تحديثك ${t(dayText(riyadhDay(c.mine_at), { weekday: true }))}.` : ''}</p></article>`;
+        <div class="two">${btn('go', unsent(c) ? 'أكمل التحديث' : 'اكتب التحديث', { data: { v: 'update', card: c.id }, extra: ` aria-label="اكتب تحديث ${a(c.name)}"` })}${btn('go', 'افتح البطاقة', { data: { v: 'card', card: c.id }, extra: ` aria-label="افتح بطاقة ${a(c.name)}"` })}</div>
+        <p class="quiet">${unsent(c) ? 'فيها ما لم يُرسل، وهو محفوظ في جوالك.' : doneThisWeek(c) ? `وصل تحديثك ${t(dayText(riyadhDay(c.mine_at), { weekday: true }))}.` : ''}</p></article>`;
     }).join('');
     const n = targets().length;
     const bar = !page.cards.length ? '' : `<div class="bar">${failBar()}${st.fail ? '' : n ? btn('all', some ? `أرسل الكل (<bdi>${n}</bdi>)` : 'أرسل: لا جديد في كل بطاقاتي', { cls: 'main' }) : '<p class="done">حدّثت كل بطاقاتك</p>'}</div>`;
@@ -206,16 +218,17 @@ const VIEWS = {
   update(c) {
     const d = draftOf(c.id); planIn(c, d); save();
     const n = cardNow(c, day()), g = d.gate ? gateBy(c, d.gate.id) : c.gates.find(x => x.status !== 'completed' && !x.reported_on), B = (f) => bad(c, f);
-    const area = (id, label, val, extra = {}) => field(id, label, `<textarea id="${id}" rows="2" dir="auto" maxlength="${LIMITS.text}" data-f="${id}"${desc(id, extra.hint, B(id))}>${t(val)}</textarea>`, { ...extra, bad: B(id) });
+    const told = d.gate && d.from && JSON.parse(d.from).gate?.id === d.gate.id;   /* البلاغ نفسه وصل من قبل، وحذفه من هنا لا يسحبه */
+    const area = (id, label, val, extra = {}) => field(id, label, `<textarea id="${id}" rows="2" dir="auto" data-f="${id}"${desc(id, extra.hint, B(id))}>${t(val)}</textarea>`, { ...extra, bad: B(id) });
     return top('تحديث الأسبوع', { back: view.b || 'بطاقاتي', sub: c.name }) + `<main>${alertBox()}<section class="box">
       ${area('done', '<i class="dt d1"></i>ما الذي تم؟', d.done)}
       ${area('next', '<i class="dt d2"></i>القادم', d.next ?? d.plan, { hint: d.next == null && d.plan ? 'مأخوذ من الخطة. عدّله إن اختلف.' : '' })}
       <p class="lab"><i class="dt d3"></i>العائق</p>${seg('block', d.block || '', [['no', 'لا عائق'], ['yes', 'يوجد عائق']], 'العائق')}
       ${d.block === 'yes' ? area('blocker', 'ما العائق؟', d.blocker) + `<p class="lab">عند من؟</p>${seg('with', d.with, Object.entries(BLOCKER_WITH), 'عند من؟')}` : ''}</section>
       ${n.due.length ? `<section class="box"><h2>المطلوب هذا الأسبوع</h2><div class="reqs">${n.due.map(r => reqButton(c, r)).join('')}</div></section>` : ''}
-      ${!g ? '' : d.gate ? `<section class="box dash"><div class="row"><h2>أُغلقت بوابة «${t(g.name)}»</h2>${link('nogate', 'ألغِ', {}, 'ألغِ بلاغ الإغلاق')}</div>
-        ${field('gate_on', 'تاريخ الإغلاق', `<input id="gate_on" type="date" max="${day()}" value="${a(d.gate.on)}" data-f="gate_on"${desc('gate_on', d.gate.on, B('gate_on'))}>`, { hint: d.gate.on ? t(dualDate(d.gate.on, { weekday: true })) : '', bad: B('gate_on') })}
-        ${field('evidence', 'الدليل (اختياري)', `<input id="evidence" type="text" dir="auto" maxlength="${LIMITS.text}" value="${a(d.gate.evidence)}" data-f="evidence"${desc('evidence', '', B('evidence'))}>`, { bad: B('evidence') })}
+      ${!g ? '' : d.gate ? `<section class="box dash"><div class="row"><h2>أُغلقت بوابة «${t(g.name)}»</h2>${told ? '' : link('nogate', 'ألغِ', {}, 'ألغِ بلاغ الإغلاق')}</div>${told ? '<p class="quiet">البلاغ وصل. لإلغائه كلّم المكتب.</p>' : ''}
+        ${field('gate_on', 'تاريخ الإغلاق', `<input id="gate_on" type="date" max="${day()}" value="${a(d.gate.on)}" data-f="gate_on"${desc('gate_on', true, B('gate_on'))}>`, { live: true, hint: dayHint(d.gate.on), bad: B('gate_on') })}
+        ${field('evidence', 'الدليل (اختياري)', `<input id="evidence" type="text" dir="auto" value="${a(d.gate.evidence)}" data-f="evidence"${desc('evidence', '', B('evidence'))}>`, { bad: B('evidence') })}
         <p class="hint">تظهر «بانتظار التأكيد» حتى يؤكدها المكتب.</p></section>` : `<p class="center">${link('gate', `أُغلقت بوابة «${t(g.name)}»؟`, { id: g.id })}</p>`}
       ${B('entries') ? `<p class="bad" role="alert">${t(B('entries'))}</p>` : ''}${failBar(false)}${btn('send', busy ? 'نرسل…' : st.fail ? 'أعد الإرسال' : 'أرسل التحديث', { cls: 'main', data: { card: c.id } })}<p class="center quiet">محفوظ في جوالك حتى ترسله</p></main>`;
   },
@@ -230,7 +243,7 @@ const VIEWS = {
   },
 
   confirm() {
-    const go = targets(), write = go.filter(dirty), none = go.filter(c => !dirty(c)), keep = page.cards.filter(c => !go.includes(c)), names = (x) => `<ul class="plain">${x.map(c => `<li>${t(c.name)}</li>`).join('')}</ul>`;
+    const go = targets(), write = go.filter(unsent), none = go.filter(c => !unsent(c)), keep = page.cards.filter(c => !go.includes(c)), names = (x) => `<ul class="plain">${x.map(c => `<li>${t(c.name)}</li>`).join('')}</ul>`;
     return top('قبل الإرسال', { back: 'بطاقاتي' }) + `<main>${alertBox()}${write.length ? `<section class="box"><h2>يُرسل ما كتبته</h2>${names(write)}</section>` : ''}${none.length ? `<section class="box"><h2>تُسجَّل «لا جديد»</h2>${names(none)}</section>` : ''}${keep.length ? `<section class="box"><h2>حدّثتها هذا الأسبوع، فلا تتغير</h2>${names(keep)}</section>` : ''}
       ${failBar()}${go.length && !st.fail ? btn('sendall', busy ? 'نرسل…' : 'أرسل', { cls: 'main' }) : ''}</main>`;
   },
@@ -270,20 +283,21 @@ function render({ focus = '', head = false } = {}) {
   const c = view.card ? cardOf(view.card) : null, r = view.req ? c?.reqs.find(x => x.id === view.req) : null;
   if ((view.card && !c) || (view.req && !r)) view = { v: 'list' };
   root.innerHTML = (VIEWS[view.v] || VIEWS.list)(c, r);
-  root.classList.toggle('has-bar', !!root.querySelector('.bar'));
+  const main = root.querySelector('main'); if (main) main.inert = busy;   /* ما يُكتب أثناء الإرسال كان يُمحى عند النجاح */
   if (head) { scrollTo(0, 0); root.querySelector('h1')?.focus({ preventScroll: true }); }
   const el = focus && root.querySelector(focus); if (el) { el.focus(); el.scrollIntoView({ block: 'center' }); }
 }
 const say = (x) => { live.textContent = ''; setTimeout(() => { live.textContent = x; }, 60); };
 /* العنوان لا يتغير، فيبقى الرمز كما وصل */
 function go(v, { replace = false } = {}) {
-  view = { ...v, b: ['list', 'receipt', 'confirm', 'wrong'].includes(view.v) ? 'بطاقاتي' : cardOf(view.card)?.name || 'بطاقاتي' }; err = null; note = ''; ask = null; history[replace ? 'replaceState' : 'pushState']({ view: v }, ''); render({ head: true });
+  view = { ...v, b: ['list', 'receipt', 'confirm', 'wrong'].includes(view.v) ? 'بطاقاتي' : cardOf(view.card)?.name || 'بطاقاتي' }; err = null; note = ''; ask = null; tidy(v.card); history[replace ? 'replaceState' : 'pushState']({ view: v }, ''); render({ head: true });
 }
 
 /* ─── الإرسال ─── */
-const targets = () => page.cards.filter(c => dirty(c) || !doneThisWeek(c));
-/* اسم كُتب في النموذج ولم يُضف: يُضاف قبل الإرسال */
-function flushForm() { const c = view.v === 'req' && cardOf(view.card), r = c && c.reqs.find(x => x.id === view.req), f = r && st.forms[r.id]; return !(f && cleanText(f.name)) || addRow(c, r, false); }
+const targets = () => page.cards.filter(c => unsent(c) || !doneThisWeek(c));
+/* اسم كُتب في النموذج ولم يُضف، في أي مطلوب من هذه البطاقات: يُضاف قبل الإرسال، وإن رُفض فُتح مكانه */
+function flushReq(c, r) { if (typed(c, r)) return addRow(c, r, false); if (st.forms[r.id]?.id) { delete st.forms[r.id]; save(); } return true; }
+const flush = (cards) => cards.every(c => c.reqs.every(r => flushReq(c, r)));
 async function submit(ids) {
   if (busy) return;
   const cards = ids.map(cardOf).filter(Boolean);
@@ -299,7 +313,7 @@ async function submit(ids) {
   busy = false;
   if (res.ok) {
     page = res; openedAt = Date.now();
-    for (const b of body.cards) { delete st.drafts[b.id]; for (const e of b.entries || []) delete st.forms[e.req]; }
+    for (const b of body.cards) delete st.drafts[b.id];
     st.last = null; st.fail = null; save(); receipt = { at: res.sent_at, cards: body.cards, skipped: (res.skipped || []).length };
     go({ v: 'receipt' }, { replace: view.v !== 'list' }); say('وصل تحديثك'); return;
   }
@@ -323,7 +337,7 @@ function adopt(res) {
     if (d.gate && !(gateBy(c, d.gate.id) && gateBy(c, d.gate.id).status !== 'completed')) { d.gate = null; n++; }
     for (const [eid, e] of Object.entries(d.entries || {})) if (!c.reqs.some(r => r.id === e.req)) { delete d.entries[eid]; n++; }
   }
-  save(); return n;
+  tidy(); return n;
 }
 
 /* ─── الأفعال ─── */
@@ -332,19 +346,20 @@ function addRow(c, r, again) {
   f.name = cleanText(f.name); f.title = cleanText(f.title); f.text = cleanText(f.text);
   const row = { req: r.id, name: f.name, ...(people ? { ...(f.title ? { title: f.title } : {}), ...(f.stage ? { stage: f.stage } : {}) } : f.text ? { text: f.text } : {}) };
   f.bad = draftError({ ...newDraft(), entries: { [id]: row } }, day(), [{ ...r, entries: [] }])?.text || '';
-  if (f.bad) { render({ focus: '#f-name' }); say(f.bad); return false; }
-  if (!again && reqRows(r, d).some(e => e.id !== id && sameName(e.name, f.name))) { ask = 'same'; render(); root.querySelector('.form .alert button')?.focus(); return false; }
+  const show = () => { if (view.v !== 'req' || view.req !== r.id) go({ v: 'req', card: c.id, req: r.id }); };
+  if (f.bad) { show(); render({ focus: '#f-name' }); say(f.bad); return false; }
+  if (!again && reqRows(r, d).some(e => e.id !== id && sameName(e.name, f.name))) { show(); ask = 'same'; render(); root.querySelector('.form .alert button')?.focus(); return false; }
   ask = null; d.entries[id] = row; delete st.forms[r.id]; save(); return true;
 }
 const ACT = {
   back() { if (view.b && view.v !== 'receipt') history.back(); else go({ v: 'list' }, { replace: true }); },
   go: (b) => go({ v: b.v, ...(b.card ? { card: b.card } : {}) }),
   req: (b) => go({ v: 'req', card: b.card, req: b.req }),
-  all: () => go({ v: 'confirm' }),
-  sendall: () => submit(targets().map(c => c.id)),
-  send(b) { if (!flushForm()) return; const c = cardOf(b.card); if (!dirty(c)) { st.fail = null; save(); note = 'لم تكتب شيئاً بعد.'; render(); scrollTo(0, 0); return; } submit([b.card]); },
+  all() { if (flush(targets())) go({ v: 'confirm' }); },
+  sendall() { const go = targets(); if (flush(go)) submit(go.map(c => c.id)); },
+  send(b) { if (!flush([cardOf(b.card)])) return; const c = cardOf(b.card); if (!dirty(c)) { st.fail = null; save(); note = 'لم تكتب شيئاً بعد.'; render(); scrollTo(0, 0); return; } submit([b.card]); },
   /* حُذف ما كُتب بعد الفشل: لا يُرسل «لا جديد» مكانه بلا علمه */
-  retry() { const was = st.last?.body?.cards || []; if (st.fail.ids.some(id => cardOf(id) && !dirty(cardOf(id)) && Object.keys(was.find(x => x.id === id) || {}).length > 1)) { st.fail = null; save(); go({ v: 'confirm' }); } else submit(st.fail.ids); },
+  retry() { if (!flush(st.fail.ids.map(cardOf).filter(Boolean))) return; const was = st.last?.body?.cards || []; if (st.fail.ids.some(id => cardOf(id) && !dirty(cardOf(id)) && Object.keys(was.find(x => x.id === id) || {}).length > 1)) { st.fail = null; save(); go({ v: 'confirm' }); } else submit(st.fail.ids); },
   seg(b) {
     const c = cardOf(view.card);
     if (b.name === 'stage') { const f = formOf(c.reqs.find(r => r.id === view.req)); f.stage = f.stage === b.val ? '' : b.val; }
@@ -362,7 +377,7 @@ const ACT = {
   add(b) { const c = cardOf(view.card), r = c.reqs.find(x => x.id === view.req), name = cleanText(formOf(r).name); if (addRow(c, r, !!b.again)) { err = null; render({ focus: '#f-name' }); say(`أُضيف ${name}، ولم يُرسل بعد`); } },
   noask() { ask = null; render({ focus: '#f-name' }); },
   noedit() { delete st.forms[view.req]; save(); render({ focus: '#f-name' }); },
-  edit(b) { const c = cardOf(view.card), r = c.reqs.find(x => x.id === view.req), e = reqRows(r, st.drafts[c.id]).find(x => x.id === b.id); st.forms[r.id] = { id: e.id, name: e.name || '', title: e.title || '', text: e.text || '', stage: e.stage || '' }; ask = null; save(); render({ focus: '#f-name' }); },
+  edit(b) { const c = cardOf(view.card), r = c.reqs.find(x => x.id === view.req); if (!flushReq(c, r)) return; const e = reqRows(r, st.drafts[c.id]).find(x => x.id === b.id); st.forms[r.id] = { id: e.id, name: e.name || '', title: e.title || '', text: e.text || '', stage: e.stage || '' }; ask = null; save(); render({ focus: '#f-name' }); },
   drop(b) { const c = cardOf(view.card), r = c.reqs.find(x => x.id === view.req); removeRow(c, r, b.id); if (st.forms[r.id]?.id === b.id) delete st.forms[r.id]; err = null; save(); render({ head: false, focus: 'h1' }); say('حُذف، ولم يُرسل بعد'); },
   undrop(b) { delete draftOf(view.card).entries[b.id]; save(); render({ focus: `[data-do="edit"][data-id="${b.id}"]` }); },
   stage(b) { const c = cardOf(view.card); draftOf(c.id).entries[b.id] = { req: view.req, stage: b.val }; save(); render({ focus: `[data-do="unstage"][data-id="${b.id}"]` }); },
@@ -403,12 +418,17 @@ root.addEventListener('input', (ev) => {
   }
   save();
 });
-/* بعد اختيار اليوم: يظهر بالميلادي والهجري */
-root.addEventListener('change', (ev) => { if (ev.target.type === 'date') { err = null; render({ focus: '#' + ev.target.id }); } });
+/* بعد اختيار اليوم: يظهر بالميلادي والهجري تحت الخانة نفسها، بلا إعادة رسم */
+root.addEventListener('change', (ev) => {
+  const el = ev.target; if (el.type !== 'date') return;
+  const c = cardOf(view.card), g = el.dataset.day && gateBy(c, c.reqs.find(r => r.id === view.req)?.gate);
+  err = null; root.querySelector(`#${el.id}-h`).innerHTML = dayHint(el.value, g ? { gate: g, month: gateWhen(g, c.reqs) } : null);
+  el.removeAttribute('aria-invalid'); el.closest('section').querySelectorAll('.bad').forEach(x => x.remove());
+});
 root.addEventListener('keydown', (ev) => { if (ev.key === 'Enter' && ev.target.dataset?.form && !ev.isComposing) { ev.preventDefault(); ACT.add({}); } });
-addEventListener('popstate', (ev) => { view = ev.state?.view || { v: 'list' }; err = null; note = ''; ask = null; render({ head: true }); });
+addEventListener('popstate', (ev) => { view = ev.state?.view || { v: 'list' }; err = null; note = ''; ask = null; tidy(view.card); render({ head: true }); });
 addEventListener('hashchange', () => { if (location.hash.slice(1).trim() !== token) location.reload(); });
-addEventListener('online', () => { if (st.fail) { say('عاد الاتصال. أعد الإرسال'); render(); } });
+addEventListener('online', () => { if (st.fail) { say('عاد الاتصال. أعد الإرسال'); } });
 /* صفحة بقيت مفتوحة: تُقرأ من جديد حين يعود إليها، ولا تُقاطع كتابته */
 document.addEventListener('visibilitychange', () => { if (!document.hidden && page && !busy && view.v === 'list' && Date.now() - openedAt > 600000) refresh(); });
 

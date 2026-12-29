@@ -29,7 +29,6 @@ bdi{ unicode-bidi:isolate; }
 .mt b{ color:var(--on-brand); }
 
 main{ display:flex; flex-direction:column; gap:12px; padding:12px 12px 24px; }
-.has-bar main{ padding-bottom:120px; }
 .box{ background:var(--paper); border-radius:18px; padding:16px; }
 .box.form{ border:2px solid var(--ink-1); }
 .box.dash{ border:1.5px dashed var(--id-teal-mid); }
@@ -75,15 +74,15 @@ h2{ font-size:18px; line-height:1.45; }
 .go{ flex:none; background:var(--ink-1); color:var(--on-brand); border-radius:10px; padding:8px 12px; font-size:15px; font-weight:700; }
 .tick{ justify-content:flex-start; }
 .tick i{ flex:none; width:30px; height:30px; border:2px solid var(--ink-2); border-radius:9px; background:var(--paper); position:relative; }
-.tick[aria-pressed="true"] i{ background:var(--ink-1); border-color:var(--ink-1); }
-.tick[aria-pressed="true"] i::after{ content:''; position:absolute; left:9px; top:3px; width:7px; height:13px; border:solid var(--on-brand); border-width:0 3px 3px 0; transform:rotate(45deg); }
+.tick[aria-pressed="true"] i,.tick.on i{ background:var(--ink-1); border-color:var(--ink-1); }
+.tick[aria-pressed="true"] i::after,.tick.on i::after{ content:''; position:absolute; left:9px; top:3px; width:7px; height:13px; border:solid var(--on-brand); border-width:0 3px 3px 0; transform:rotate(45deg); }
 
 .btn{ width:100%; min-height:48px; border-radius:14px; border:1.5px solid var(--ink-4); background:var(--paper); font-weight:700; text-align:center; padding:8px 12px; }
 .btn.line{ border-color:var(--ink-1); }
 .btn.main{ min-height:54px; background:var(--ink-1); border-color:var(--ink-1); color:var(--on-brand); font-size:17px; }
 .two{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
 .lk{ min-height:44px; min-width:44px; text-decoration:underline; text-underline-offset:5px; font-size:15px; padding:0 2px; }
-.bar{ position:fixed; inset-inline:0; bottom:0; max-width:520px; margin:0 auto; background:var(--canvas); border-top:1px solid var(--line-strong); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); }
+.bar{ position:sticky; bottom:0; max-width:520px; margin:0 auto; background:var(--canvas); border-top:1px solid var(--line-strong); padding:10px 12px calc(10px + env(safe-area-inset-bottom)); }
 .bar .fail{ margin-bottom:8px; }
 .done{ text-align:center; font-weight:700; padding:10px; }
 footer{ text-align:center; color:var(--ink-3); font-size:15px; padding-top:8px; }
