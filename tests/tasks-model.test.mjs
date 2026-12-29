@@ -75,6 +75,22 @@ test('«Value» في أول النص عنوان للقمة، وفي وسطه ك�
   assert.deepEqual(cap('Luxe: value chain'), ['brand', 'b2', 'high', 'value chain']);
   assert.deepEqual(cap('تأسيس: تقرير earned value'), ['portfolio', 'p4', 'high', 'تقرير earned value']);
   assert.deepEqual(cap('Value Hub: فتح حساب'), ['brand', 'b3', 'high', 'فتح حساب']);
+  /* الشرطة تكمل الكلمة الإنجليزية كما يكملها الفراغ */
+  inbox('لـ Value-based pricing دراسة'); inbox('لـ value-add review'); inbox('لـ Value–based care');
+  top('لـ Value - الميزانية', 'الميزانية'); top('لـ Value: budget', 'budget');
+  /* «مهمة:» والبادئة المنطوقة */
+  top('مهمة: لـ Value الميزانية', 'الميزانية'); top('مهمة، لـ Value: الميزانية', 'الميزانية');
+  top('يا سيري مهمة لـ Value: الميزانية', 'الميزانية'); top('سيري، لـ Value الميزانية', 'الميزانية');
+  /* كيان أو براند يبدأ اسمه بـ«Value» أخصّ من القمة، ولا يكفي أن يبدأ به لفظ أطول منه */
+  {
+    const H2 = buildHierarchy({ ...FULL, features: { ...(FULL.features || {}), orgTasks: true }, orgs: [{ id: 'o9', name_ar: 'Value القابضة' }],
+      brands: [...FULL.brands, { id: 'b9', name: 'Value العقارية' }] }, FULL.councils || []);
+    const cap2 = (t) => { const m = matchNodes(t, H2); return m && [m.level, m.id, cleanTitle(t, m.said)]; };
+    assert.deepEqual(cap2('لـ Value العقارية: توقيع العقد'), ['brand', 'b9', 'توقيع العقد']);
+    assert.deepEqual(cap2('مهمة لـ Value القابضة: توقيع العقد'), ['org', 'o9', 'توقيع العقد']);
+    assert.deepEqual(cap2('لـ Value العقاريةالجديدة الميزانية'), ['cmo', 'cmo', 'العقاريةالجديدة الميزانية']);
+    assert.deepEqual(cap2('لـ Value الميزانية'), ['cmo', 'cmo', 'الميزانية']);
+  }
   top('لـ Value الميزانية', 'الميزانية'); top('لValue: الميزانية', 'الميزانية'); top('Value: الميزانية', 'الميزانية');
   top('value: الميزانية', 'الميزانية'); top('Value، الميزانية', 'الميزانية'); top('مهمة لـ value: الميزانية', 'الميزانية');
   top('مهمة لمنظومة قيمة: الميزانية', 'الميزانية');

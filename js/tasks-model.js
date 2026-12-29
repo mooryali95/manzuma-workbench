@@ -10,7 +10,7 @@
 
 import { fixCouncilName, TOP_NAME, TOP_NAME_WAS } from './terms.js';   /* اسم المجلس للعرض: «مجلس الأمناء» */
 import { lifeOf } from './lifecycle-model.js';
-import { matchText } from './tasks-match.js';
+import { matchText, normalizeAr } from './tasks-match.js';
 import { riyadhToday } from './dates.js';
 import { resolveHome } from './hierarchy-model.js';
 import { openActionRows } from './task-core.js';
@@ -204,12 +204,17 @@ export function countUnder(nodes, keys) {
   return out;
 }
 
-/* القمة تُخاطَب باسمها في أول النص وحده: «لـ Value …»، «مهمة لـ value: …»، «Value: …». said كما كُتبت، فيُحذف من العنوان بحالته */
-const TOP_ADDRESS = /^(?:مهم[ةه]\s+)?(?:(?:لـ|ل|إلى|الى)\s*(value)(?=[\s:：،,\-–]|$)(?!\s+[a-z])|(value)\s*(?=[:：،]|$))/i;
+/* القمة تُخاطَب باسمها في أول النص وحده: «لـ Value …»، «مهمة: لـ value: …»، «يا سيري مهمة لـ Value»، «Value: …». الثانية ما كُتب من الاسم، فيُحذف من العنوان بحالته.
+   ليست عنواناً: «لـ Value proposition» و«لـ Value-based pricing» (الاسم يكمله حرف لاتيني) */
+const TOP_ADDRESS = /^((?:(?:يا\s*)?سيري[،,\s]+)?(?:مهم[ةه][\s:：،,\-–]+)?)(?:((?:لـ|ل|إلى|الى)\s*)(value)(?=[\s:：،,]|[-–](?!\s*[a-z])|$)(?!\s+[a-z])|(value)\s*(?=[:：،]|$))/i;
+/* كيان أو براند أو مجلس يبدأ اسمه بـ«Value» («Value العقارية») أخصّ من القمة */
+const namesNode = (rest, hierarchy) => { const t = normalizeAr(rest) + ' ';
+  return hierarchy.list.some(n => n.level !== 'cmo' && [n.name, ...(n.aliases || [])].some(x => { const k = normalizeAr(x);
+    return /^value./.test(k) && t.startsWith(k) && !/[\p{L}\p{N}]/u.test(t[k.length]); })); };
 /* مطابقة نص الالتقاط بكل المستويات */
 export function matchNodes(text, hierarchy) {
-  const at = String(text || '').trim().match(TOP_ADDRESS);
-  if (at) return { level: 'cmo', id: CMO_ID, said: at[1] || at[2], confidence: 'high', alts: null };
+  const s = String(text || '').trim(), at = s.match(TOP_ADDRESS);
+  if (at && !namesNode(s.slice(at[1].length + (at[2] || '').length), hierarchy)) return { level: 'cmo', id: CMO_ID, said: at[3] || at[4], confidence: 'high', alts: null };
   /* «Value» كلمة إنجليزية شائعة (value proposition، earned value): لا تدخل المطابقة بالاحتواء */
   const pool = hierarchy.list.map(n => ({ id: n.key, level: n.level, name: n.level === 'cmo' ? TOP_NAME_WAS : n.name, aliases: n.aliases, depth: n.depth }));
   const m = matchText(text, pool);

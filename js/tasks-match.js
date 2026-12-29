@@ -47,7 +47,7 @@ export function matchText(text, nodes) {
 export function cleanTitle(text, said) {
   let s = String(text || '').trim()
     .replace(/^(يا\s*)?سيري[،,\s]*/, '')
-    .replace(/^مهمه|^مهمة/, '').trim();
+    .replace(/^مهم[هة][\s:：،,\-–]*/, '').trim();
   if (said) {
     const esc = said.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const lam = /^ال/.test(said) ? '|لل' + esc.slice(2) : '';   /* «للمكتب الأم» */
