@@ -54,11 +54,48 @@ test('المطابقة: الاسم الأطول والأدق يفوز', () => {
   assert.deepEqual([b.level, b.id], ['brand', 'b1']);
 });
 
-test('المطابقة: اسم المجلس المختصر، ومستوى منظومة قيمة، والصندوق', () => {
+test('المطابقة: اسم المجلس المختصر، ومستوى Value، والصندوق', () => {
   assert.deepEqual([matchNodes('مهمة لمجلس مهر: جدولة الاجتماع', H).id], ['c_mohr']);
   assert.equal(matchNodes('مهمة لمنظومة: مراجعة الربع', H).id, 'council_manzuma');
-  assert.equal(matchNodes('مهمة لمنظومة قيمة: الميزانية', H).level, 'cmo');
+  assert.equal(matchNodes('مهمة لـ Value: الميزانية', H).level, 'cmo');
+  assert.equal(matchNodes('مهمة لمنظومة قيمة: الميزانية', H).level, 'cmo', 'الاسم السابق في نص قديم يُطابق كما كان');
   assert.equal(matchNodes('شراء هدية', H), null);
+});
+
+test('«Value» في أول النص عنوان للقمة، وفي وسطه كلمة عادية لا تربط ولا تُقصّ من العنوان', () => {
+  const F = { ...FULL, portfolios: [...FULL.portfolios, { id: 'p3', name_ar: 'نمو', council_id: 'c_mohr' }, { id: 'p4', name_ar: 'تأسيس', council_id: 'c_mohr' }],
+    brands: [...FULL.brands, { id: 'b2', name: 'Luxe' }, { id: 'b3', name: 'Value Hub' }] };
+  const H2 = buildHierarchy(F, COUNCILS);
+  const cap = (t) => { const m = matchNodes(t, H2); return [m?.level || 'inbox', m?.id ?? null, m?.confidence ?? null, cleanTitle(t, m?.said)]; };
+  const inbox = (t, title = t) => assert.deepEqual(cap(t), ['inbox', null, null, title], t);
+  const top = (t, title) => assert.deepEqual(cap(t), ['cmo', 'cmo', 'high', title], t);
+  inbox('Value proposition for the new brand'); inbox('Value proposition: صياغة العرض'); inbox('undervalued assets review'); inbox('ورشة values الفريق');
+  inbox('مهمة لـ value proposition جديد', 'لـ value proposition جديد');
+  assert.deepEqual(cap('مهمة نمو: مراجعة value proposition'), ['portfolio', 'p3', 'high', 'مراجعة value proposition']);
+  assert.deepEqual(cap('Luxe: value chain'), ['brand', 'b2', 'high', 'value chain']);
+  assert.deepEqual(cap('تأسيس: تقرير earned value'), ['portfolio', 'p4', 'high', 'تقرير earned value']);
+  assert.deepEqual(cap('Value Hub: فتح حساب'), ['brand', 'b3', 'high', 'فتح حساب']);
+  /* الشرطة تكمل الكلمة الإنجليزية كما يكملها الفراغ */
+  inbox('لـ Value-based pricing دراسة'); inbox('لـ value-add review'); inbox('لـ Value–based care');
+  top('لـ Value - الميزانية', 'الميزانية'); top('لـ Value: budget', 'budget');
+  /* «مهمة:» والبادئة المنطوقة */
+  top('مهمة: لـ Value الميزانية', 'الميزانية'); top('مهمة، لـ Value: الميزانية', 'الميزانية');
+  top('يا سيري مهمة لـ Value: الميزانية', 'الميزانية'); top('سيري، لـ Value الميزانية', 'الميزانية');
+  /* كيان أو براند يبدأ اسمه بـ«Value» أخصّ من القمة، ولا يكفي أن يبدأ به لفظ أطول منه */
+  {
+    const H2 = buildHierarchy({ ...FULL, features: { ...(FULL.features || {}), orgTasks: true }, orgs: [{ id: 'o9', name_ar: 'Value القابضة' }],
+      brands: [...FULL.brands, { id: 'b9', name: 'Value العقارية' }] }, FULL.councils || []);
+    const cap2 = (t) => { const m = matchNodes(t, H2); return m && [m.level, m.id, cleanTitle(t, m.said)]; };
+    assert.deepEqual(cap2('لـ Value العقارية: توقيع العقد'), ['brand', 'b9', 'توقيع العقد']);
+    assert.deepEqual(cap2('مهمة لـ Value القابضة: توقيع العقد'), ['org', 'o9', 'توقيع العقد']);
+    assert.deepEqual(cap2('لـ Value العقاريةالجديدة الميزانية'), ['cmo', 'cmo', 'العقاريةالجديدة الميزانية']);
+    assert.deepEqual(cap2('لـ Value الميزانية'), ['cmo', 'cmo', 'الميزانية']);
+  }
+  top('لـ Value الميزانية', 'الميزانية'); top('لValue: الميزانية', 'الميزانية'); top('Value: الميزانية', 'الميزانية');
+  top('value: الميزانية', 'الميزانية'); top('Value، الميزانية', 'الميزانية'); top('مهمة لـ value: الميزانية', 'الميزانية');
+  top('مهمة لمنظومة قيمة: الميزانية', 'الميزانية');
+  /* العنوان الصريح يغلب اسماً أطول يرد بعده */
+  top('مهمة لـ Value: مراجعة خطة منظومة', 'مراجعة خطة منظومة'); top('مهمة لـ Value: تأسيس الشركة', 'تأسيس الشركة');
 });
 
 test('الالتباس: تساوي الطول يعيد الأعمق مع البدائل وثقة منخفضة', () => {
@@ -117,8 +154,9 @@ test('نسخة المطابقة في دالة الالتقاط مطابقة حر
   assert.equal(a, b);
 });
 
-test('«لمنظومة قيمة» تُطابق وتُحذف من العنوان', () => {
+test('«لـ Value» و«لمنظومة قيمة» (الاسم السابق) تُطابق وتُحذف من العنوان', () => {
   assert.equal(cleanTitle('مهمة لمنظومة قيمة: مراجعة الميزانية', 'منظومة قيمة'), 'مراجعة الميزانية');
+  assert.equal(cleanTitle('مهمة لـ Value: مراجعة الميزانية', 'Value'), 'مراجعة الميزانية');
 });
 
 test('نسخة الملف الواحد للوحة Supabase تحمل المطابقة الحالية', () => {

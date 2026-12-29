@@ -23,6 +23,13 @@ export const TERMS = Object.freeze({
 });
 
 export const TRACK_NOUN = ['مسار', 'مساران', 'مسارات', 'مساراً'];
+/* D3 (قرار المالك): اسم القمة واسم المنصة «Value» وحده، بلا ترجمة. المصدر الواحد لكل js/ (level-model يعيد تصديره)؛
+   config.js (APP.brand) وindex.html والبيان يحملون القيمة نفسها، وorbit-model نسخة خادمية فيكتبها حرفاً: اختبار no-legacy-root-name يحرسها */
+export const TOP_NAME = 'Value';
+/* الاسم داخل جملة نصّية (بلا HTML): بعده علامة اتجاه (U+200F) كي لا يقفز رقم يلي الفاصلة إلى يمين الاسم اللاتيني («تنتظر Value، 15 مهمة») */
+export const TOP_SAY = TOP_NAME + '\u200F';
+/* الاسم السابق: للمطابقة في نص قديم فقط («مهمة لمنظومة قيمة: …»)، ولا يُعرض */
+export const TOP_NAME_WAS = 'منظومة قيمة';
 const S = (v) => (v == null ? '' : String(v));
 
 /* اسم المسار من معرّف النوع أو من صف المحفظة («نمو») */

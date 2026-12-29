@@ -95,7 +95,7 @@ export function taskPfTag(full, task) {
  */
 export function taskInOrgScope(full, task, { orgId = null, brandId = null } = {}) {
   if (orgId == null && brandId == null) return true;
-  if (!task?.link_level || task.link_level === 'cmo') return true;   /* منظومة قيمة وبلا ربط: ظاهرة في كل نطاق */
+  if (!task?.link_level || task.link_level === 'cmo') return true;   /* Value وبلا ربط: ظاهرة في كل نطاق */
   const f = full || {};
   if (brandId != null) {
     if (task?.link_level === 'brand') return S(task.link_id) === S(brandId);

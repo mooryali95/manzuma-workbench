@@ -36,7 +36,7 @@ export function renderWorkbench(root, store, router, params) {
 
   /* ─── Header ─── */
   const header = document.createElement('header');
-  header.className = 'app-header';
+  header.className = 'ws-head';
   header.innerHTML = `
     <div class="lhs">
       <h1 class="h1" style="font-size:22px;">🛠 ورشة التشكيلات</h1>
@@ -108,7 +108,7 @@ function renderConceptBlock(concept, store, router, viewRoot, params) {
   block.innerHTML = `
     <div class="wb-concept-head">
       <div class="wb-concept-name">${escapeText(nm(concept.name))}</div>
-      <div style="font-size:11px;color:var(--ink-3);">${formations.length} تشكيل · ${store.productsOfConcept(concept.id).length} منتج · ${store.projectsOfConcept(concept.id).length} مشروع</div>
+      <div style="font-size:var(--m-sm, 11px);color:var(--ink-3);">${formations.length} تشكيل · ${store.productsOfConcept(concept.id).length} منتج · ${store.projectsOfConcept(concept.id).length} مشروع</div>
     </div>
     <div class="wb-concept-body"></div>
   `;
@@ -329,8 +329,8 @@ function renderProd(prod, formation, store, viewRoot, router) {
   const el = document.createElement('button');
   el.className = 'card-item';
   el.dataset.kind = isInit ? 'initiative' : 'product';
-  el.style.cssText = 'border-top:2px solid var(--c2-mid);padding:7px 10px;font-size:11.5px;text-align:right;background:#fff;display:inline-flex;align-items:center;gap:6px;';
-  el.innerHTML = `${escapeText(nm(prod.name))} <span style="font-size:10px;color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
+  el.style.cssText = 'border-top:2px solid var(--c2-mid);padding:7px 10px;font-size:var(--m-sm, 11.5px);text-align:right;background:#fff;display:inline-flex;align-items:center;gap:6px;';
+  el.innerHTML = `${escapeText(nm(prod.name))} <span style="font-size:var(--m-sm, 10px);color:var(--ink-3);">${isInit ? 'مبادرة' : 'منتج'}</span>`;
   wireDraggable(el, { type:'product', id: prod.id, kind: isInit ? 'initiative' : 'product' });
   /* v6.33: كل عنصر يفتح صفحته (المنتج كان لا يستجيب) */
   el.title = 'افتح صفحة العنصر';

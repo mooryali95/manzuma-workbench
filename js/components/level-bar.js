@@ -1,9 +1,9 @@
 /**
  * components/level-bar.js (V1 «شريط المستوى»)
- * بجوار الشعار: «📍 منظومة قيمة ▾ › <كيان> ▾ › <براند> ▾» و«× عودة إلى منظومة قيمة» داخل الكيان.
+ * بجوار الشعار: «📍 Value ▾ › <كيان> ▾ › <براند> ▾» و«× عودة إلى Value» داخل الكيان.
  * هو أداة النطاق الوحيدة، ويعكس موطن الصفحة الحالية.
- * بلا كيانات: «منظومة قيمة» ودعوة لطيفة «أنشئ أول كيان» / «رتّب المجالس في كيانات» إلى معالج الهيكل (setup).
- * كل فتات (crumb) يعود إلى مستواه، وكل ▾ يفتح قائمة: تحت «منظومة قيمة» الكيانات، وتحت الكيان براندات الكيان
+ * بلا كيانات: «Value» ودعوة لطيفة «أنشئ أول كيان» / «رتّب المجالس في كيانات» إلى معالج الهيكل (setup).
+ * كل فتات (crumb) يعود إلى مستواه، وكل ▾ يفتح قائمة: تحت «Value» الكيانات، وتحت الكيان براندات الكيان
  * (org_id أو wb_brand_orgs)، وتحت البراند براندات الكيان نفسه للتبديل.
  * فلتر الصفحة (مجلس أو محفظة) يظهر بعد الشريط رقاقةً صغيرة بـ✕، وليس مستوى.
  * لوحة المفاتيح: Enter/Space/↓ يفتح، ↑↓ Home End للتنقل، Enter للاختيار، Esc يغلق ويعيد التركيز.
@@ -136,7 +136,7 @@ export function renderLevelBar(el, { full, level, view = '', outside = '', filte
   const hasBrands = (lv) => brandsOfOrg(full, lv).length > 0;
   const crumb = (t, k) => {
     const isLast = k === last;
-    /* ▾: تحت «منظومة قيمة» الكيانات دائماً؛ تحت الكيان والبراند البراندات إن وُجدت */
+    /* ▾: تحت «Value» الكيانات دائماً؛ تحت الكيان والبراند البراندات إن وُجدت */
     const menuKind = t.level === 'top' ? 'top' : (hasBrands(level.orgId) ? 'brand' : '');
     const showDrop = t.level === 'top' ? orgs.length > 0 : !!menuKind;
     return `<li class="lv-li${isLast ? ' is-last' : ''}" data-level="${t.level}">
@@ -151,7 +151,7 @@ export function renderLevelBar(el, { full, level, view = '', outside = '', filte
   el.innerHTML = `<span class="lv-pin" aria-hidden="true">📍</span>
     <button type="button" class="lv-more" data-lv-more aria-haspopup="menu" aria-expanded="false" aria-label="المستوى الحالي: ${attr(cur.name)} — اختر المستوى"><span aria-hidden="true">📍</span></button>
     <ol class="lv-trail" aria-label="مسار المستوى">${trail.map(crumb).join('')}</ol>
-    ${level?.orgId ? `<button type="button" class="lv-home" data-lv-home>× عودة إلى ${esc(TOP_NAME)}</button>` : ''}
+    ${level?.orgId ? `<button type="button" class="lv-home" data-lv-home>× عودة إلى <bdi>${esc(TOP_NAME)}</bdi></button>` : ''}
     ${setup ? `<a class="lv-setup" data-lv-setup href="${attr(setup.href)}">＋ ${esc(setup.text)}</a>` : ''}
     ${filter ? `<span class="lv-filter" data-kind="${attr(filter.kind || '')}"><span class="lv-ftag">فلتر الصفحة:</span> <span class="lv-fname">${esc(filter.text)}</span><button type="button" class="scope-x" data-scope-x aria-label="إزالة فلتر الصفحة (${attr(filter.text)})" title="إزالة الفلتر">✕</button></span>` : ''}
     ${outside ? `<span class="lv-note">${esc(outside)}</span>` : ''}`;

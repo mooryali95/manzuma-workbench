@@ -208,7 +208,7 @@ async function run(vp) {
   check(one.late === lateN && one.risk === riskN, 'الرقمان = عدّاد المستوى الواحد (levelTally) في «المحافظ»', JSON.stringify({ lateN, riskN, one }));
   await gotoHash(page, '#home?f_o=');
   const verdict = await page.locator('[data-exec-verdict]').textContent();
-  check(/^المنظومة (على المسار|تحتاج تدخلك)،/.test(verdict.trim()), 'جملة الحكم الواحدة في القمة', verdict);
+  check(/^Value\u200F (على المسار|تحتاج تدخلك)،/.test(verdict.trim()), 'جملة الحكم الواحدة في القمة', verdict);
 
   console.log(`${TAG} (3b) الفلترة قراءة: فلاتر لوحة الخطة تعمل في «القيادة»، وأدوات التحرير غائبة`);
   await gotoHash(page, '#roadmap?view=board&year=2027');

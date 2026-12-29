@@ -209,8 +209,9 @@ async function run(vp) {
   check(await page.evaluate(() => document.querySelector('.dd').contains(document.activeElement)), 'حصر التركيز: Tab لا يخرج من الدرج');
   await page.keyboard.press('Shift+Tab');
   check(await page.evaluate(() => document.querySelector('.dd').contains(document.activeElement)), 'حصر التركيز: Shift+Tab');
-  const side = await page.evaluate(() => { const r = document.querySelector('.dd').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight }; });
-  if (narrow) check(side.b >= side.h - 1 && side.l <= 1 && side.r >= side.w - 1 && side.t > 40, '390px: ورقة سفلية بعرض الشاشة', JSON.stringify(side));
+  const side = await page.evaluate(async () => { await Promise.all(document.querySelector('.dd').getAnimations().map(a => a.finished)); const r = document.querySelector('.dd').getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: innerWidth, h: innerHeight, nav: document.querySelector('.main-nav').getBoundingClientRect().top }; });
+  /* S4: الورقة تنتهي عند رأس الشريط السفلي (لا تحته)، فأزرارها كلها تُضغط */
+  if (narrow) check(Math.abs(side.b - side.nav) <= 2 && side.l <= 1 && side.r >= side.w - 1 && side.t > 40, '390px: ورقة سفلية بعرض الشاشة وفوق الشريط السفلي', JSON.stringify(side));
   else check(side.r >= side.w - 1 && side.l > side.w / 3, 'الحاسوب: درج يمين الشاشة (RTL)', JSON.stringify(side));
   if (SHOTS) await page.screenshot({ path: `${SHOTS}/r4-drawer-${vp.width}.png` });
   await noHScroll(page, 'الدرج');

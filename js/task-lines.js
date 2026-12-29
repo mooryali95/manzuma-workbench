@@ -6,14 +6,14 @@ import { taskKey } from './tasks-model.js';
 import { linkedWork } from './task-share.js';
 import { dayDiff, dualDate, riyadhToday } from './dates.js';
 import { forDays } from './ar.js';
-import { fixCouncilName, nameText as nm } from './terms.js';
+import { fixCouncilName, nameText as nm, TOP_NAME } from './terms.js';
 
 const S = (v) => (v == null ? '' : String(v));
 const find = (rows, id) => (rows || []).find(r => S(r.id) === S(id) && !r.deleted_at) || null;
 
 /* مكان المهمة للعرض: لا معرّف خام ولا اسم لا يظهر للناظر */
 export function placeOf(full, t) {
-  if (isLoose(t)) return { key: 'none', name: t.link_level === 'cmo' ? 'منظومة قيمة' : 'بلا ربط', href: null };
+  if (isLoose(t)) return { key: 'none', name: t.link_level === 'cmo' ? TOP_NAME : 'بلا ربط', href: null };
   const w = linkedWork(full, t);
   if (w) return { key: 'item:' + w.row.id, name: nm(w.row.name || ''), href: `#item?id=${encodeURIComponent(w.row.id)}` };
   const row = { council: full.councils, portfolio: full.portfolios, concept: full.concepts, org: full.orgs, brand: full.brands }[t.link_level];

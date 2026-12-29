@@ -1,14 +1,14 @@
 /**
  * views/matrix.js  (v6.11)
  * مصفوفة البراندات: أين يقف كل عنصر، وأين يختنق المجلس كله.
- *   #matrix            منظومة قيمة: المجالس صفوفاً بمؤشرات موحّدة + حكم عبر الكل
+ *   #matrix            Value: المجالس صفوفاً بمؤشرات موحّدة + حكم عبر الكل
  *   #matrix?c=ID       المجلس: العناصر × مسارات العمل (من خطط المخطِّط)
  *   #matrix?b=ID       البراند: كل تطبيقاته عبر المجالس × مساراتها
  *   &cell=ROW|COL      تفاصيل خلية: مهام المسار، المتأخر أولاً
  * قراءة الصف: أين يقف هذا العنصر. قراءة العمود: أين يختنق المجلس.
  */
 
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, TOP_SAY } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import { groupByEntity } from '../entity-group-model.js';   /* S3 */
 import { isOwnerOf, atTopLevel } from '../components/entity-groups.js';
 import { buildMatrix, matrixVerdict, cellTasks, OTHER } from '../matrix-model.js';
@@ -173,7 +173,7 @@ function topName(store, councils) {
   }
   let name = '';
   try { if (store.orgsEnabled) { const lv = resolveLevel('matrix', effectiveParams(parseHash(location.hash).params), store.full); name = lv?.orgId || lv?.brandId ? levelName(store.full, lv) : ''; } } catch { name = ''; }
-  return name || 'المنظومة';
+  return name || TOP_SAY;
 }
 /* ─── المستوى الأعلى: المجالس ─────────────────────────────────── */
 function renderTop(root, store, router) {
@@ -218,7 +218,7 @@ function renderTop(root, store, router) {
           <td class="tnum">${p.adhoc || '<span class="mx-na">0</span>'}</td>
           <td class="mx-wide">${p.worstCol ? `<span class="mx-chip tone-${p.worstCol.red ? 'red' : 'amber'}">${esc(nm(p.worstCol.name))} · ${p.worstCol.red || p.worstCol.amber}/${p.worstCol.present}</span>` : `<span class="mx-na">${p.withPlan ? 'لا تعثر' : '—'}</span>`}</td>
         </tr>`;
-        /* S3 (R2): في «منظومة قيمة» صفوف المجالس تحت الكيان ثم نوع المجلس، و«بلا كيان» آخراً */
+        /* S3 (R2): في «Value» صفوف المجالس تحت الكيان ثم نوع المجلس، و«بلا كيان» آخراً */
         if (!atTopLevel(store)) return `<tbody>${per.map(rowOf).join('')}</tbody>`;
         const owner = isOwnerOf(store);
         return groupByEntity(per, p => p.c.id, store.full, { kindType: 'council' }).map(g => `<tbody data-eg-org="${attr(g.key)}">

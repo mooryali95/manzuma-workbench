@@ -18,11 +18,11 @@ import { doneState, workVerdictHtml, findGone } from '../js/components/work-verd
 const T = '2026-12-22';
 
 test('execVerdict: بنود الطابور وحدها «على المسار، مع N بنود…»، والمتأخر يُذكر دائماً', () => {
-  assert.equal(execVerdict({ need: 7 }, 20).text, 'المنظومة على المسار، مع 7 بنود تحتاج انتباهك');
+  assert.equal(execVerdict({ need: 7 }, 20).text, 'Value\u200F على المسار، مع 7 بنود تحتاج انتباهك');
   assert.equal(execVerdict({ need: 7 }, 20).tone, 'amber');
-  assert.equal(execVerdict({ need: 2 }, 20).text, 'المنظومة على المسار، مع بندين يحتاجان انتباهك');
-  assert.equal(execVerdict({ late: 2, need: 1 }, 20).text, 'المنظومة على المسار، مع عملين متأخرين يحتاجان انتباهك');
-  assert.equal(execVerdict({ late: 13, need: 40 }, 43).text, 'المنظومة تحتاج تدخلك، مع 13 عملاً متأخراً يحتاج انتباهك');
+  assert.equal(execVerdict({ need: 2 }, 20).text, 'Value\u200F على المسار، مع بندين يحتاجان انتباهك');
+  assert.equal(execVerdict({ late: 2, need: 1 }, 20).text, 'Value\u200F على المسار، مع عملين متأخرين يحتاجان انتباهك');
+  assert.equal(execVerdict({ late: 13, need: 40 }, 43).text, 'Value\u200F تحتاج تدخلك، مع 13 عملاً متأخراً يحتاج انتباهك');
   assert.equal(execVerdict({ late: 1 }, 2, 'مجلس الأمناء').head, 'يحتاج تدخلك');
   for (const late of [1, 2, 3, 11]) for (const works of [1, 12, 100]) assert.match(execVerdict({ late }, works).text, /متأخر/, `${late}/${works}`);
 });
@@ -32,7 +32,7 @@ test('execVerdict وtallyVerdict: الدالة نفسها، والنطاق ال�
   assert.deepEqual(tallyVerdict({ n: 8, late: 3, at_risk: 1 }, 'نهر'), execVerdict({ late: 3, risk: 1 }, 8, 'نهر'));
 });
 test('kpisOf: الحكم المصفّى يسمّي نفسه «ضمن الفلتر»', () => {
-  assert.match(kpisOf({ top: true, works: 9, counts: { late: 1 }, filtered: true }).verdict.text, /^المنظومة \(ضمن الفلتر\) /);
+  assert.match(kpisOf({ top: true, works: 9, counts: { late: 1 }, filtered: true }).verdict.text, /^Value\u200F \(ضمن الفلتر\) /);
   assert.doesNotMatch(kpisOf({ top: true, works: 9, counts: { late: 1 } }).verdict.text, /الفلتر/);
 });
 test('العدد: الصفة بعد المعدود، والاسم بجوار رقمه، والمدة', () => {

@@ -12,7 +12,7 @@
  * المهمة تبقى مهمة: الشريط بلون أولويتها، بلا حكم تأخر أو صحة.
  */
 
-import { nameText as nm } from '../terms.js';   /* T3: أسماء السجلات للعرض */
+import { nameText as nm, TOP_NAME } from '../terms.js';   /* T3: أسماء السجلات للعرض */
 import {
   spanOf, axisRange, axisTicks, applyDrag, patchFor, timelineGroups, addDays, diffDays, fmtDay, ZOOM, zoomOf,
   PERIODS, periodOf, periodRange, overlaps, fitRange, GROUP_BY, SORT_BY, groupOf, sortOf
@@ -152,7 +152,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
       where: shortPath(store, sib) || '☐ صندوق الالتقاط'
     };
     const k = row?.dataset.grp || '';
-    if (k === '_cmo') return { link: { link_level: 'cmo', link_id: 'cmo' }, where: '★ منظومة قيمة' };
+    if (k === '_cmo') return { link: { link_level: 'cmo', link_id: 'cmo' }, where: `★ ${TOP_NAME}` };
     if (k.startsWith('a:')) return { link: {}, assignee: k.slice(2), where: `← ${esc(k.slice(2))}` };
     if (/^p[123]$/.test(k) && P) return { link: {}, priority: Number(k[1]), where: '☐ صندوق الالتقاط' };
     const node = k.startsWith('l:') ? store.hierarchy.nodes.get(k.slice(2)) : store.councils.some(c => c.id === k) ? store.hierarchy.nodes.get('council:' + k) : null;
@@ -229,7 +229,7 @@ export function renderTaskTimeline(host, store, tasks, { ctx, refresh, undoBar, 
                 </div>
                 <div class="tl-track" data-tl-track>
                   <span class="tl-sum" style="inset-inline-start:${at(g.start)}px;width:${(diffDays(g.start, g.end) + 1) * px}px"
-                    title="${attr(`${g.label}: ${fmtDay(g.start)} ← ${fmtDay(g.end)}`)}"></span>
+                    title="${attr(`${g.label}\u200F: ${fmtDay(g.start)} ← ${fmtDay(g.end)}`)}"></span>
                   ${shut ? `<span class="tl-blbl tl-sum-lbl" style="inset-inline-start:${at(g.start) + (diffDays(g.start, g.end) + 1) * px + 6}px">${g.tasks.length} ${g.tasks.length > 2 && g.tasks.length < 11 ? 'مهام' : 'مهمة'} · ${fmtDay(g.start)} ← ${fmtDay(g.end)}</span>` : ''}
                 </div>
               </div>`}

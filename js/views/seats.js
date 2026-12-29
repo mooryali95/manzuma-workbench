@@ -59,7 +59,7 @@ function seatCard(s, can) {
       <span class="st-title">${esc(s.title)}</span>` : ''}</div>
     <span class="st-pill" data-state="${s.status}">${SEAT_STATES[s.status].icon} ${esc(s.state_ar)}</span>
     ${can ? `<div class="st-seat-a">
-      ${s.person ? '' : `<button type="button" class="btn sm primary" data-fill="${s.no}" data-mut>＋ اشغل</button>`}
+      ${s.person ? '' : `<button type="button" class="btn sm" data-fill="${s.no}" data-mut>＋ اشغل</button>`}
       ${first ? move(first) : ''}</div>
       <details class="gv-more"><summary aria-label="أفعال المقعد ${s.no}" title="أفعال أخرى">⋯</summary><div class="gv-more-a">
       ${moves.filter(m => m !== first).map(move).join('')}

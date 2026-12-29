@@ -261,7 +261,7 @@ export function renderToday(root, store, router, params = {}, access = null, opt
   const lead = isLeadView(opts);   /* R2: «القيادة» للحكم: قراءة بلا خانات ولا أدوات؛ «التشغيل» مكتب العمل */
   const isOwner = !store.auth || store.auth.isOwner;
   applyStages(store.full?.orbit_stages);
-  /* R1: «اليوم» بالمستوى المختار (f_o/f_b): المجالس والمهام والأرقام؛ المهام بقاعدة levelTest (منظومة قيمة وبلا ربط في كل مستوى) */
+  /* R1: «اليوم» بالمستوى المختار (f_o/f_b): المجالس والمهام والأرقام؛ المهام بقاعدة levelTest (Value وبلا ربط في كل مستوى) */
   let level = TOP;
   try { if (store.orgsEnabled) level = resolveLevel('today', effectiveParams(params), store.full); } catch { level = TOP; }
   const L = applyLevel(store.full || {}, level);

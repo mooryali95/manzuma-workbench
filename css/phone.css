@@ -1,0 +1,144 @@
+/* ═══════════════════════════════════════════════════════════════════════
+   phone.css · S4 «لغة شكل واحدة على الهاتف» — آخر ملف يُحمَّل
+   درجات النص من tokens.css (القراءة 15، الثانوي 13، والعدّادات وأسماء الشريط السفلي 12)،
+   وهدف اللمس --tap (44px)، وحقول الإدخال 16px كي لا يكبّر الآيفون الصفحة.
+   screen دائماً: الطباعة والتصدير لا يتغيّران. الجانت ولوحة المجلس بدرجاتهما كما هما.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+@media screen and (max-width:760px){
+  /* الرسوم الزمنية (لوحة المجلس، الجانت، الجدول الزمني، الجانت المصغّر، مخطط المهام) تبقى بدرجاتها:
+     عروضها وصفوفها محسوبة على هذه الأحجام */
+  .cb-wrap, .rm-wrap, .gantt, .gantt-wrap, .mg, .tl-wrap{
+    --fs-2xs:12px; --fs-xs:12px; --fs-sm:12px; --fs-md:13px; --fs-lg:15px; --fs-xl:17px; --fs-2xl:21px;
+    --m-sm:initial; --m-md:initial;
+  }
+
+  /* 12px: العدّادات وأسماء الشريط السفلي وحدها */
+  .nav-link span:not(.nav-badge), .nav-link .nav-badge, .hub-n, .rs-n, .chip-count, .pending-badge, .bell-badge{ font-size:var(--fs-count); }
+
+  /* أقسام المكتب الأربعة في سطر بلا تمرير، كتبويبات الأقسام: الاسم والعدد بلا الأيقونة */
+  .desk-tabs{ gap:0; }
+  .desk-tabs .hub-tab{ flex:1 0 auto; justify-content:center; padding-inline:4px; }
+  .desk-tabs .hub-ic{ display:none; }
+  /* جدول «الأعمال»: السطر الثانوي 13 (قيمه في board.css بوحدة rem لسطح المكتب) */
+  .wt-dual, .wt-v, .bd-r-upd, .bd-row em, .kind-chip, .gt-ic{ font-size:13px; }
+  :where(small){ font-size:13px; }
+
+  /* ترويسة العمل: النص الأوضح أطال السطور، فيُستردّ الفرق من الفراغ، وتبقى أول ثلاثة أسماء متأخرة في الشاشة الأولى */
+  .it-path{ margin:0 0 8px; }
+  .it-navrow{ margin-bottom:2px; }
+  .it-chips{ margin-top:0; }
+  .it-actions{ margin-top:4px; }
+  .it-hero:not([data-kind="concept"]){ padding-block:10px; }
+
+  /* التبويبات أقرب إلى سطر واحد، وبعدها فراغ قبل المحتوى */
+  .it-tab{ padding-inline:10px; }
+  .ws-tabs, .ar-tabs, .mi-tabs{ margin-bottom:12px; }
+  .ws-head h1{ font-size:24px !important; }
+  .ws-head .lhs{ flex:1 1 100%; }
+
+  /* القوائم المنسدلة من الترويسة تنتهي قبل الشريط السفلي وتُمرَّر */
+  .plan-actions{ flex-wrap:wrap; }   /* أزرار الخطة المربوطة لا تدفع الصفحة */
+  #tools-pop, .tools-pop{ max-height:calc(100dvh - var(--nav-h) - 132px); overflow-y:auto; overscroll-behavior:contain; }
+
+  /* الخريطة «تحتاج خطة»: الاسم كاملاً في سطره، ثم النوع والأزرار */
+  .mp-miss li{ flex-wrap:wrap; }
+  .mp-miss .mp-pill{ flex:1 1 100%; max-width:none; }
+
+  /* «أو أضف وسوم اختيارية» في سطرها، ورابطاها معاً تحتها */
+  #qc-tags-l{ flex:1 1 100%; text-align:center; }
+  /* أنواع «الهيكل» الأربعة: الاسم والعدد في سطرين بلا الأيقونة */
+  .sx-tabs[role=tablist] .sx-tab{ border-radius:var(--r-md); display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  .sx-tabs[role=tablist] .sx-tab > [aria-hidden]{ display:none; }
+
+  /* الآيفون يكبّر الصفحة عند لمس حقل أصغر من 16 */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea{ font-size:16px !important; }
+}
+
+/* ═══ أهداف اللمس: كل ما يُضغط 44×44 على الهاتف اللمسي ═══
+   الاستثناء (موثّق في tests/e2e/a11y.e2e.mjs): علامات داخل الرسوم الزمنية وشرائط النسب، فموضعها وعرضها بيانات */
+@media screen and (max-width:760px) and (pointer:coarse){
+  :is(button, summary, select, [role=tab], [role=button], [role=menuitem],
+    input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]):not([type=hidden]):not([type=file])):not(:is(.cb-wrap, .rm-wrap, .gantt-wrap, .tl-wrap, .mg, .ph-bar, svg) *):not(:is(.tk-due, .tk-act, .tl-pick, .tl-chip-due) > *){
+    min-height:var(--tap) !important;
+  }
+  /* الحقل الشفاف فوق عنوانه (الموعد، الأولوية، التكرار، أجّل، المسار): الهدف هو العنوان، والحقل بمقاسه لا يخرج عنه فوق الزر المجاور */
+  .tk-due, label.tk-act, .tl-pick{ display:inline-flex; align-items:center; gap:.3em; min-height:var(--tap); }
+  .gantt-wrap .add-btn, .tl-fold{ min-height:var(--tap); }
+  /* العرض: للأزرار الأيقونية والقصيرة وحدها؛ الأزرار بنصّها تأخذ عرض نصّها ولا تنكمش عنه */
+  .gear-btn, .lv-drop, .lv-more, .lv-home, .lv-crumb, .scope-x, .drag-handle, .hl-x, .gv-tick, .rq-st, .wp-ico, .wp-chipb, .wp-link, .chip, .cx-chip, .tk-act, button.pc-c, .it-kpi-n, .it-sub-n, .sx-n,
+  .hint-trigger, .modal-close, .btn-icon, .eb-num, .td-close, .kpi-gl-btn, .user-chip, .tl-fold, .gt-tg, .oc-toggle,
+  .ds-x, .cx-clear, .nm-fold, [data-tagin-x], .ci-gear, .card-ind [data-remove], .card-ent [data-remove]{ min-width:var(--tap) !important; }
+  .it-tab, .hub-tab, .rs-tab{ flex-shrink:0; }
+  .btn, .user-chip{ justify-content:center; }
+  summary{ align-content:center; }
+  /* مفتاح التشغيل: الهدف 44 والمفتاح المرسوم 26 */
+  .sw{ height:var(--tap); border:9px solid transparent; border-inline-width:0; background-clip:padding-box; }
+
+  /* روابط بشكل الأزرار: صندوقها نفسه 44 */
+  .hub-tab, .eb-p, .eb-num, .rs-tab, .tk-seg-btn, .mp-pill, .mp-go, .mp-card-hd, .pu-seg, .pu-chip, .sx-tab, .db-sort-btn, .adm-seg-b,
+  .sx-card-h, .util-link, .wbg:not(.cb-wrap *), .lv-crumb, .lv-go, a.chip, a.btn, .h1.brand a, .kpi-dec, .td-jump a, .ph-links a, .vs-tools a, .cn-num > a, .xf-year a, .xf nav a, .bj-seat-link, .ph-menu li > a{
+    min-height:var(--tap) !important; min-width:var(--tap);
+  }
+  .h1.brand a, .eb-p, .eb-num, .td-jump a, .ph-links a, .cn-num > a, .xf-year a, .xf nav a, .tk-seg-btn, .db-sort-btn, .adm-seg-b{ display:inline-flex; align-items:center; justify-content:center; gap:.3em; }
+
+  /* روابط النص (اسم عمل، «الكل ←»، مسار): تبقى نصاً يلتفّ، وحولها هامش لمس يكمل السطر إلى 44 */
+  .adm-name, .ck-act, .ck-link, .tk-path, .cc-works, .td-sh-link, .td-more, .gv-all, .shell-footer a, .mw-crumbs.mw-crumbs.mw-crumbs a, #page-crumbs a, .breadcrumb a, .rs-crumbs a, a.wt-in,
+  :is(th, td) > a:not([class]), :is(.ap-line, .ov-group) h3 > a, .ap-grid > .card > a:not([class]), .pd-work > a, .eb-name > a, .eg-org-h > a, .wp-name > a, .vs-stats a,
+  [data-ph-outside] a, .pl-name > a, .hl-home > a, .hl-link > a, .sx-name > a, .td-plan-dec > a, .gv-sub > a, .gv-more-l > a, .og-overview p > a, .og-org-link, .ds-banner a, .eg-move, .pn-ev-t, .cmp-crumbs a, .cmp-groups a, .dd h3 > a, .dd li a:not([class]), .ck-need-title, a.tk-act,
+  .gv-g-a > a, .gv-c-h > a, .gv-w-l > a, .bj-strip b > a, .bj-stages b > a, .br-steps b > a, .bj-paths a, .rl-tw > a, .fd-edge > a, .pl-work > a, .xf-box > header > a, .card:not(.cb-wait) > ul > li > a:not([class]){
+    display:inline-block; min-width:var(--tap); padding-block:max(0px, (var(--tap) - 1lh) / 2);
+  }
+  /* الهامش يأكل من حشو الصف نفسه لا من الصف المجاور */
+  :is(th, td) > a:not([class]), .adm-name, a.wt-in, .eg-org-h > a, .eb-name > a, .hl-home > a, .hl-link > a, .cc-works, .tk-path{ margin-block:-6px; }
+  /* المسار: الفراغ يؤخذ من حاوية المسار لا من بين سطريه، فلا يركب هدف على هدف حين يلتفّ */
+  .mw-crumbs.cr-line{ margin-block:-8px; }
+  .breadcrumb{ margin-block:-8px 0; }   /* الورشة: العنوان بعده مباشرة، فلا يركب على أسفل الروابط */
+  /* شريط بإطار (العمل والمفهوم): الفراغ من حشوه، والحلقة الأخيرة يعيدها عنوان الصفحة تحته، وذيل الكيان في حلقته: لقارئ الشاشة وحده، فيبقى سطرين */
+  .mw-crumbs.cr-bar ol{ padding:0 4px; position:relative; }
+  .mw-crumbs.cr-bar .it-path-map a{ padding-inline:0; }
+  .mw-crumbs.cr-bar :is(li.is-here, .cr-sfx){ position:absolute; inline-size:1px; block-size:1px; min-block-size:0; padding:0; overflow:hidden; clip-path:inset(50%); }
+  .rs-crumbs{ margin-block:-8px calc(var(--s-3) - 8px); }
+  .ds-banner{ padding-block:0; }
+  /* الأهداف 44 طوّلت الترويسة: تُستردّ من فراغها، فيبقى أول المحتوى في الشاشة الأولى */
+  .app-header{ row-gap:2px; padding-bottom:6px; margin-bottom:8px; }
+  .cn-page .cn-head{ padding-block:10px 4px; }
+  .cn-page .cn-head .db-hero-text{ gap:0; }
+  .cn-num > :is(a, span){ min-height:var(--tap); align-items:center; }   /* الصفر نص والباقي روابط: على سطر واحد */
+  .vs-cta a, [data-ph-outside] a{ min-height:var(--tap); }
+  .empty-guide{ margin-block-end:16px; }
+  .td-plan-dec{ margin:0; }
+  .td-plan-dec > a{ margin-block:-8px; }
+  input[type=date]:not(:is(.tk-due, .tl-chip-due) > *){ min-width:10.5em; }   /* السنة كاملة بعد خط 16 */
+  .it-chip{ align-content:center; }
+  .ob-actions{ margin-block-end:8px; }
+  #entity-bar > *{ line-height:44px; }
+
+  /* خانات الاختيار: الخانة 44 والمربع المرسوم 20. وداخل عنوانها (label) العنوان كله هو الهدف */
+  :where(label:has(> :is(input[type=checkbox], input[type=radio]))){ display:inline-flex; align-items:center; gap:8px; }
+  label:has(> :is(input[type=checkbox], input[type=radio])){ min-height:var(--tap); min-width:var(--tap); }
+  input[type=checkbox]:not(label *){
+    appearance:none; -webkit-appearance:none; flex:none; box-sizing:border-box; width:var(--tap); height:var(--tap); padding:0; border:0; background:none;
+    display:inline-grid; place-items:center; margin:-12px; cursor:pointer;
+  }
+  input[type=checkbox]:not(label *)::before{
+    content:''; box-sizing:border-box; width:20px; height:20px; border:1.5px solid var(--ink-3); border-radius:5px; background:var(--paper);
+    display:grid; place-items:center; font-size:14px; font-weight:800; line-height:1; color:var(--paper);
+  }
+  input[type=checkbox]:not(label *):checked::before{ content:'✓'; background:var(--brand-green); border-color:var(--brand-green); }
+  input[type=checkbox]:not(label *):indeterminate::before{ content:'–'; background:var(--brand-green); border-color:var(--brand-green); }
+  input[type=checkbox]:not(label *):disabled{ opacity:.5; }
+
+  /* شريط المستوى: الهدف 44 والحبة المرسومة أقصر (الإطار الشفاف خارج الخلفية) */
+  .lv-crumb, .lv-drop, .lv-more, .lv-home{ border:5px solid transparent !important; background-clip:padding-box !important; }
+
+  /* أفعال صف المهمة: الهدف 44 يغني عن الفراغ بين السطرين */
+  .tk-tags{ row-gap:0; margin-top:0; }
+}
+/* 360: الأشرطة القصيرة في سطر واحد */
+@media screen and (max-width:380px){
+  .mp-mt{ flex-wrap:nowrap; } .mp-mt .tk-seg-btn{ padding-inline:7px; white-space:nowrap; }
+  .mode-opt{ padding-inline:3px !important; }              /* الترويسة سطران في «القيادة» */
+  .app-header .rhs{ column-gap:3px !important; }            /* وفراغ يكفي الخط الاحتياطي العريض */
+  .sec-tabs .hub-tab{ padding-inline:3px !important; }     /* أقسام «الكيانات» الخمسة بلا تمرير */
+}

@@ -10,7 +10,7 @@ import { parseScoped } from '../filters.js';
 import { verdictTally, worksInCouncils, withHidden } from '../health-model.js';
 import { tallyVerdict } from '../exec-summary-model.js';
 import { verdictHtml } from './cockpit.js';
-import { nameText as nm } from '../terms.js';
+import { nameText as nm, TOP_SAY } from '../terms.js';
 import { escapeText as esc } from '../utils.js';
 
 export function scopeLevel(params = {}) {
@@ -28,7 +28,7 @@ export function scopeKpis(store, params = {}) {
 
 /* P1a «حكم واحد»: حكم مجلس أو محفظة أو نطاق مجالس من execVerdict وعدّاد الحكم الواحد (أعمال معدودة بموطنها).
    level: مستوى الصفحة (البراند يحصر الأعمال بأعماله، والاسم عندها من nameAtLevel). keep: مسند إضافي على الصف الخام (فلتر الصفحة). الاسم يُصحَّح للعرض (terms.js). */
-export function scopeVerdict(store, councilIds, { pfId = null, access = null, name = 'المنظومة', need = null, keep = null, today, level = null, openCouncil = null } = {}) {
+export function scopeVerdict(store, councilIds, { pfId = null, access = null, name = TOP_SAY, need = null, keep = null, today, level = null, openCouncil = null } = {}) {
   const works = worksInCouncils(store, councilIds, { pfId, access, level, openCouncil });
   const rows = keep ? works.filter(keep) : works;
   const tally = withHidden(verdictTally(store, rows, today), access);

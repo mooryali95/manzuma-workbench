@@ -221,7 +221,7 @@ export function syncDrawer({ store, router, view, params = {}, mode = 'lead' }) 
       <header class="dd-head">
         <span class="dd-grip" aria-hidden="true"></span>
         <div class="dd-titles"><h2 class="dd-h" id="dd-h">${esc(c.title)}</h2>
-          <p class="dd-sub" id="dd-sub">${esc(c.sub || '')}${spec.type !== 'w' ? ` · <b class="tnum" data-dd-count="${c.count}">${c.count}</b>` : ''}</p></div>
+          <p class="dd-sub" id="dd-sub"><bdi>${esc(c.sub || '')}</bdi>${spec.type !== 'w' ? ` · <b class="tnum" data-dd-count="${c.count}">${c.count}</b>` : ''}</p></div>
         ${Number(history.state?.dd) > 1 ? '<button type="button" class="btn sm ghost dd-back" data-dd-back aria-label="عُد إلى القائمة"><span aria-hidden="true">‹</span> القائمة</button>' : ''}
         <button type="button" class="btn sm ghost dd-x" data-dd-close aria-label="إغلاق الدرج">✕</button>
       </header>

@@ -83,7 +83,7 @@
 .ph-all-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--s-2); margin-bottom: var(--s-2); }
 .ph-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1); font-size: var(--fs-sm); color: var(--ink-3); }
 .ph-gbtn { border: 1px solid var(--line); background: var(--paper); color: var(--ink-2); border-radius: var(--r-pill); padding: 2px var(--s-3); cursor: pointer; font: inherit; }
-.ph-gbtn[aria-pressed="true"] { background: var(--ink-1); color: var(--on-brand); border-color: var(--ink-1); }
+.ph-gbtn[aria-pressed="true"] { background: var(--brand-green); color: var(--on-brand); border-color: var(--brand-green); }
 .ph-gh { font-size: var(--fs-sm); color: var(--ink-2); margin-top: var(--s-3) !important; }
 .ph-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--s-3);
   padding: var(--s-2); border-top: 1px solid var(--line); color: var(--ink-1); text-decoration: none; }

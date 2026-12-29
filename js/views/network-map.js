@@ -134,7 +134,7 @@ export function renderNetworkMap(root, store, router, params = {}, access = {}) 
       ${['late', 'at_risk', 'on_track', 'noplan'].map(v => `<span class="nm-lg"><span class="nm-dot" data-v="${v}"></span>${esc(HEALTH_LABEL[v])}</span>`).join('')}</div>
     <div class="nm-wrap">
       <div class="nm-head" aria-hidden="true"><span>الكيان</span><span>المجالس والمحافظ</span><span>الأعمال</span></div>
-      <div class="nm" data-nm-root role="group" aria-label="شبكة المنظومة" aria-describedby="nm-kbd">
+      <div class="nm" data-nm-root role="group" aria-label="شبكة الكيانات" aria-describedby="nm-kbd">
         ${N.roots.length ? N.roots.map(orgBlock).join('') : '<p class="nm-empty">لا شيء في هذا النطاق.</p>'}
         ${outBlock}
         <svg class="nm-svg" aria-hidden="true" focusable="false"></svg>

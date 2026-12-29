@@ -1,7 +1,7 @@
 /**
  * tests/e2e/tabs.e2e.mjs  (V2 «التبويبات الثابتة»، T4 ب: خمسة)
  * خمسة تبويبات بالترتيب (اليوم · الملخص · الكيانات · الموارد · الخطة) يتبع محتواها المستوى:
- * الوجهة الأفقية في «منظومة قيمة» ونسخة الكيان داخله، والتبويب ثابت عند تبديل المستوى؛ تبديل التبويب يحمل f_o/f_b؛
+ * الوجهة الأفقية في «Value» ونسخة الكيان داخله، والتبويب ثابت عند تبديل المستوى؛ تبديل التبويب يحمل f_o/f_b؛
  * المسارات القديمة تُبرز تبويبها؛ و«الكيانات» كل الكيانات دائماً؛ أيقونتا الورش والإدارة خارج المستوى؛ المحجوب لا يرى المحجوب؛ 390px بلا تمرير أفقي.
  *   node tests/e2e/tabs.e2e.mjs      (يحتاج playwright؛ PW_CHROMIUM لمسار متصفح محلي)
  */
@@ -127,7 +127,7 @@ async function t2(page) {
     await gotoHash(page, '#lenses?lv=org&f_o=');
     await clickTab(page, k);
     let h = await hashOf(page);
-    check(TOPV[k].test(h) && !/f_o=org/.test(h), `${k}: الوجهة الأفقية في «منظومة قيمة»`, h);
+    check(TOPV[k].test(h) && !/f_o=org/.test(h), `${k}: الوجهة الأفقية في «Value»`, h);
     check(await activeTab(page) === k, `${k}: التبويب مُبرز`, await activeTab(page));
     const before = await rootText(page);
     await pick(page, 'top', 'منظومة الخبرة');
@@ -144,7 +144,7 @@ async function t2(page) {
       check(await activeTab(page) === k, `الكيان ← ${t}: «الكيانات» مُضاءة`, await activeTab(page));
     }
     if (k === 'councils') await gotoHash(page, '#org?o=org_m&f_o=org_m');
-    await crumb(page, 'top', 'منظومة قيمة');
+    await crumb(page, 'top', 'Value');
     h = await hashOf(page);
     check(await activeTab(page) === k, `${k}: العودة إلى القمة تبقي التبويب`, await activeTab(page) + ' ' + h);
     if (k !== 'resources' && k !== 'plan') check(TOPV[k].test(h), `${k}: والوجهة الأفقية تعود`, h);
