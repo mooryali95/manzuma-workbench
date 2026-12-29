@@ -419,8 +419,10 @@ try {
     const n = await page.locator('.tk-row').count(), cv = await page.evaluate(coveredInPage, [ACTS, true]);
     check(n >= 3 && !cv.length, `${mode} ${width}: كل فعل في صف المهمة هو ما يُلمس في مركزه (${n} صفوف)`, cv.slice(0, 6).join(' | '));
     await gotoHash(page, '#councils?gv=tree&f_o=');   /* على المستوى الأعلى بلا محفظة مختارة */
-    const hd = await page.evaluate(() => Math.round(document.querySelector('.app-header').getBoundingClientRect().height));
-    check(hd <= 110, `${mode} ${width}: الترويسة سطران على الأكثر`, `${hd}px`);
+    /* الخط الحقيقي (محجوب هنا بلا شبكة) أعرض بنحو 13px في سطر الأدوات: فيلزم فيه فراغ 20 */
+    const hd = await page.evaluate(() => { const h = document.querySelector('.app-header'), row = h.querySelector('.rhs').getBoundingClientRect(), bs = [...h.querySelectorAll('.rhs button, .rhs a')].filter(e => e.checkVisibility() && !e.closest('.main-nav')).map(e => e.getBoundingClientRect());
+      return { h: Math.round(h.getBoundingClientRect().height), spare: Math.round(row.width - Math.max(...bs.map(r => r.right)) + Math.min(...bs.map(r => r.left))) }; });
+    check(hd.h <= 110 && hd.spare >= 20, `${mode} ${width}: الترويسة سطران على الأكثر وفي سطر الأدوات فراغ`, `${hd.h}px · فراغ ${hd.spare}`);
     const tab = await page.evaluate(() => { const b = document.querySelector('.sec-tabs'), a = b.querySelector('.on').getBoundingClientRect(), r = b.getBoundingClientRect(); return a.left >= r.left - 1 && a.right <= r.right + 1; });
     check(tab, `${mode} ${width}: التبويب المفتوح ظاهر كاملاً في شريطه`);
     await gotoHash(page, '#item?id=w1&tab=finance');
@@ -430,6 +432,11 @@ try {
     const cr = await page.evaluate(() => [...document.querySelectorAll('.mw-crumbs a')].filter(e => e.getClientRects().length).map(e => { const r = e.getBoundingClientRect(); return [r.top + 4, r.bottom - 4].every(y => { const h = document.elementFromPoint(r.x + r.width / 2, y); return h && e.contains(h); }) ? '' : e.textContent.trim(); }).filter(Boolean));
     check(!cr.length, `${mode} ${width}: أهداف المسار لا يركب بعضها على بعض`, cr.join(' | '));
   }
+  /* رقائق مستويات منتقي الجهة كانت تُقص إلى نصفها */
+  await gotoHash(page, '#tasks'); await page.locator('button', { hasText: 'الجهة' }).filter({ visible: true }).first().tap(); await page.waitForTimeout(500);
+  const lp = await page.evaluate(() => { const b = document.querySelector('.lp-levels'); return [b.clientHeight, b.querySelector('button').offsetHeight]; });
+  check(lp[0] >= lp[1] && lp[1] >= 44, 'منتقي الجهة: رقائق المستويات كاملة الارتفاع', lp.join('/'));
+  await page.keyboard.press('Escape');
   await page.setViewportSize({ width: 390, height: 844 });
   await page.evaluate(() => localStorage.setItem('wb_nav_mode', 'lead')); await page.reload(); await page.waitForSelector('#app-root > *', { timeout: 15000 });
   await gotoHash(page, '#home?f_o=&dr=n:noplan');   /* درج العمل في «القيادة» */
