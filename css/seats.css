@@ -15,19 +15,19 @@
 .st-dot-i[data-state="invited"]{ background:var(--gold-mid); }
 .st-dot-i[data-state="confirmed"]{ background:var(--gold-icon); border-color:var(--gold-ink); }
 
-.st-verdict{ display:inline-flex; align-items:center; gap:4px; font-size:.8rem; font-weight:700; border-radius:var(--r-pill); padding:2px 10px; white-space:nowrap; }
+.st-verdict{ display:inline-flex; align-items:center; gap:4px; font-size:var(--m-sm, .8rem); font-weight:700; border-radius:var(--r-pill); padding:2px 10px; white-space:nowrap; }
 .st-verdict[data-v="complete"]{ background:var(--good-bg); color:var(--good-ink); }
 .st-verdict[data-v="needs"]{ background:var(--danger-bg); color:var(--danger); }
 .st-verdict[data-v="pending"]{ background:var(--warn-bg); color:var(--warn-ink); }
 
 /* مجلس واحد */
-.st-crumbs{ font-size:.85rem; color:var(--ink-3); margin-bottom:var(--s-3); }
+.st-crumbs{ font-size:var(--m-sm, .85rem); color:var(--ink-3); margin-bottom:var(--s-3); }
 .st-crumbs a{ color:var(--gold-ink); }
 .st-hero-one{ align-items:center; justify-content:flex-start; background:var(--paper); border:1px solid var(--line); border-radius:var(--r-xl);
   padding:var(--s-4) var(--s-5); box-shadow:var(--shadow-sm); }
 .st-arc-wrap{ position:relative; max-width:100%; }
 .st-arc-lg{ max-width:100%; height:auto; }
-.st-arc-mid{ position:absolute; inset:auto 0 6px 0; display:flex; flex-direction:column; align-items:center; color:var(--ink-3); font-size:.8rem; }
+.st-arc-mid{ position:absolute; inset:auto 0 6px 0; display:flex; flex-direction:column; align-items:center; color:var(--ink-3); font-size:var(--m-sm, .8rem); }
 .st-arc-mid b{ font-size:1.6rem; color:var(--gold-ink); line-height:1.1; }
 .st-hero-t{ display:flex; flex-direction:column; gap:var(--s-2); min-width:0; }
 .st-acts{ display:flex; flex-wrap:wrap; gap:var(--s-2); }
@@ -37,26 +37,26 @@
 .st-seat[data-state="vacant"]{ border-style:dashed; border-color:var(--line-vstrong); background:var(--softest); }
 .st-seat[data-state="confirmed"]{ border-color:var(--gold-mid); }
 .st-seat-h{ display:flex; align-items:center; gap:var(--s-2); }
-.st-no{ display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; background:var(--soft); color:var(--ink-1); font-weight:800; font-size:.85rem; }
+.st-no{ display:inline-grid; place-items:center; width:28px; height:28px; border-radius:50%; background:var(--soft); color:var(--ink-1); font-weight:800; font-size:var(--m-sm, .85rem); }
 .st-title{ font-weight:700; color:var(--ink-2); flex:1; min-width:0; }
-.st-pill{ font-size:.78rem; border-radius:var(--r-pill); padding:2px 10px; white-space:nowrap; background:var(--soft); color:var(--ink-2); }
+.st-pill{ font-size:var(--m-sm, .78rem); border-radius:var(--r-pill); padding:2px 10px; white-space:nowrap; background:var(--soft); color:var(--ink-2); }
 .st-pill[data-state="proposed"]{ background:var(--gold-bg); color:var(--gold-ink); }
 .st-pill[data-state="invited"]{ background:var(--warn-bg); color:var(--warn-ink); }
 .st-pill[data-state="confirmed"]{ background:var(--gold-ink); color:var(--paper); }
 .st-person{ display:flex; flex-wrap:wrap; align-items:center; gap:var(--s-2); min-height:28px; }
 .st-empty{ color:var(--ink-3); }
-.st-aff{ font-size:.72rem; font-weight:700; border-radius:var(--r-pill); padding:1px 9px; }
+.st-aff{ font-size:var(--m-sm, .72rem); font-weight:700; border-radius:var(--r-pill); padding:1px 9px; }
 .st-aff[data-aff="internal"]{ background:var(--gold-bg); color:var(--gold-ink); border:1px solid var(--gold-mid); }
 .st-aff[data-aff="external"]{ background:var(--paper); color:var(--c2-ink); border:1px solid var(--c2-line); }
 .st-aff[data-aff="unset"]{ background:var(--paper); color:var(--ink-3); border:1px dashed var(--ink-4); }
-.st-over{ margin:0; font-size:.8rem; color:var(--warn-ink); }
+.st-over{ margin:0; font-size:var(--m-sm, .8rem); color:var(--warn-ink); }
 .st-seat-a{ display:flex; flex-wrap:wrap; gap:var(--s-1); }
 
 /* بطاقة المجلس في #councils */
 .cn-seats{ display:flex; align-items:center; gap:var(--s-3); text-decoration:none; color:var(--ink-1); margin:var(--s-2) 0;
   padding:var(--s-2) var(--s-3); border-radius:14px; background:var(--softest); border:1px solid var(--line); }
 .cn-seats:hover{ border-color:var(--gold-mid); }
-.cn-seats-t{ display:flex; flex-direction:column; gap:2px; font-size:.82rem; color:var(--ink-2); }
+.cn-seats-t{ display:flex; flex-direction:column; gap:2px; font-size:var(--m-sm, .82rem); color:var(--ink-2); }
 .cn-seats[data-v="needs"] .cn-seats-t b{ color:var(--danger); }
 .cn-seats[data-v="complete"] .cn-seats-t b{ color:var(--good-ink); }
 .cn-seats[data-v="pending"] .cn-seats-t b{ color:var(--warn-ink); }
@@ -67,4 +67,4 @@
   .st-arc-wrap{ align-self:center; }
   .st-seats{ grid-template-columns:minmax(0, 1fr); }
 }
-.st-aff-warn{ font-size:.72rem; font-weight:700; color:var(--warn-ink); }
+.st-aff-warn{ font-size:var(--m-sm, .72rem); font-weight:700; color:var(--warn-ink); }

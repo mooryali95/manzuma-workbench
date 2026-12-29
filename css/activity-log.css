@@ -19,11 +19,11 @@
 .lg-head{ display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px 24px; margin-block-start:4px; }
 .lg-title{ font-size:var(--fs-2xl); font-weight:800; line-height:1.4; color:var(--brand-green-deep); }
 .lg-subtitle{ color:var(--ink-3); }
-.lg-seg{ display:inline-flex; flex-wrap:wrap; gap:2px; padding:4px; background:var(--paper); border:1px solid var(--line); border-radius:var(--r-pill); }
+.lg-seg{ display:inline-flex; flex-wrap:wrap; gap:2px; padding:4px; background:var(--soft); border-radius:var(--r-pill); }
 .lg-seg button{ border:0; background:transparent; color:var(--ink-2); font-size:var(--fs-md); font-weight:500; line-height:1.6; min-height:34px; padding:4px 16px; border-radius:var(--r-pill); cursor:pointer;
   transition:background var(--motion-fast); white-space:nowrap; }
 .lg-seg button:hover{ background:var(--id-teal-bg); color:var(--brand-green-deep); }
-.lg-seg button[aria-pressed="true"]{ background:var(--brand-green); color:var(--on-brand); font-weight:700; }
+.lg-seg button[aria-pressed="true"]{ background:var(--paper); color:var(--brand-green); font-weight:700; box-shadow:var(--shadow-1); }
 
 /* ─── بطاقة الفلاتر ─── */
 .lg-card, .lg-tools{ background:var(--paper); border:1px solid var(--line); border-radius:var(--r-xl); }

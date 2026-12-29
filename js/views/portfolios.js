@@ -72,7 +72,7 @@ export function renderPortfolios(root, store, router, params = {}) {
       <span class="changes" id="bl-changes-count">— تغييرات</span>
     `;
   } else {
-    bl.innerHTML = `<span>لم يُثبَّت خط أساس بعد</span><span style="font-size:10px">اعتمده من «اللقطات» لتتبع التغييرات منذ تلك اللحظة</span>`;
+    bl.innerHTML = `<span>لم يُثبَّت خط أساس بعد</span><span style="font-size:var(--m-sm, 10px)">اعتمده من «اللقطات» لتتبع التغييرات منذ تلك اللحظة</span>`;
   }
   root.appendChild(bl);
 

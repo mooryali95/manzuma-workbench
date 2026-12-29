@@ -71,7 +71,7 @@ function renderMiTab(root, store, router, params) {
   const scope = {};
   for (const k of MI_SCOPE) if (params[k]) scope[k] = params[k];
   root.innerHTML = `${crumbs('الوارد من MI')}
-    <header class="app-header ws-head"><div class="lhs"><h1>📥 الوارد من MI</h1></div></header>
+    <header class="ws-head"><div class="lhs"><h1>📥 الوارد من MI</h1></div></header>
     ${wsTabs(store, 'mi')}<div class="ws-mi-panel"></div>`;
   bindWsTabs(root, router, scope);
   const panel = root.querySelector('.ws-mi-panel');
@@ -85,7 +85,7 @@ function renderNamesTab(root, store, router, params) {
   const scope = {}, again = () => router.softRefresh();
   for (const k of MI_SCOPE) if (params[k]) scope[k] = params[k];
   root.innerHTML = `${crumbs('أسماء بلا مورد')}
-    <header class="app-header ws-head"><div class="lhs"><h1>👤 أسماء بلا مورد</h1></div></header>
+    <header class="ws-head"><div class="lhs"><h1>👤 أسماء بلا مورد</h1></div></header>
     ${wsTabs(store, 'names')}<div class="ws-names-panel"></div>`;
   bindWsTabs(root, router, scope);
   renderNamesPanel(root.querySelector('.ws-names-panel'), store, again);
@@ -109,7 +109,7 @@ export function renderWorkshops(root, store, router, params = {}) {
   const go = (patch) => { const p = { wq: f.q, wo: f.org, wst: f.status, ...patch }; for (const k of Object.keys(p)) if (!p[k]) delete p[k]; router.navigate('workshops', p); };
   const mis = isOwner(store) ? miCached().filter(r => r.state === 'imported') : [];
   root.innerHTML = `${crumbs()}
-    <header class="app-header ws-head"><div class="lhs"><h1>🧩 ورش العمل</h1>
+    <header class="ws-head"><div class="lhs"><h1>🧩 ورش العمل</h1>
       <p class="tk-sub">ابدأ ورشة، الصق محضرها أو أرفق ملفاتها، ثم رتّب ما ذُكر في ستة أعمدة واعتمد ما يدخل المنصة.</p></div>
       <div class="rhs">${canEdit(store) ? `<button class="btn primary" data-ws="new">＋ ورشة جديدة</button>
         ${mis.length ? '<button class="btn" data-ws="from-mi">📥 من اجتماع MI…</button>' : ''}` : ''}</div></header>
@@ -177,7 +177,7 @@ function renderOne(root, store, router, params) {
   const c = wsCounts(ws);
   const tag = tagOf(store, ws);
   root.innerHTML = `${crumbs(ws.title)}
-    <header class="app-header ws-head"><div class="lhs"><h1>🧩 ${esc(ws.title)}</h1>
+    <header class="ws-head"><div class="lhs"><h1>🧩 ${esc(ws.title)}</h1>
       <p class="tk-sub" data-ws="meta">${esc([ws.held_on ? dualDate(ws.held_on) : 'بلا تاريخ', orgName(full, ws.org_id) || 'بلا جهة', ws.source === 'mi' ? '📥 من اجتماع MI' : ''].filter(Boolean).join(' · '))}
         · <span class="ws-st ${ws.status}">${ws.status === 'done' ? 'منتهية' : 'جارية'}</span></p>
       <p class="ws-tag" title="${ws.mi_meeting_id ? 'ورشة من اجتماع MI: ما يولد منها لا يحمل اسمها' : 'يُختم على كل ما يولد من الورشة'}">🏷 ${esc(tag)}</p></div>
